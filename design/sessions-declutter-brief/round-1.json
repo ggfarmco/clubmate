@@ -1,0 +1,17 @@
+{
+  "title": "Sessions declutter · round 1",
+  "fit": 1200,
+  "intro": [
+    "Claude Design, 28 Nov 2026. Principle: every row in the tree is something you can open and type into; a queue, a filter, a time or a waiting doc goes where it belongs or shows only when it needs you. What you set once (model, mode, finish, activity, limits) goes behind the context ring.",
+    "Designer's picks: Q1 the landing queue leaves the tree for the Land gates dock row (\"2 in line\", unfolds to numbered branches). Q2 the chips go: a funnel and is:running tokens in the search field; < and > are freed. Q3 no time on rows, only words you act on (asks you, failed, landing, review, doc); time goes to hover and the popover. Q4 the ring popover becomes the session card (Agent · mode, Model · effort, Finish as menus; Activity, Branch, Context, Limits; Context ⌘I); the caption leaves the header. Q5 the full composer footer only before the first message; after it, only clip and Send plus one amber chip for a non-default setting. Q6 status bar hints go: only \"? keys\" (reading) or \"⌘/ keys\" (typing) and ⌘K. Q7 a waiting doc is a \"doc\" mark on the session row (never amber, not in Needs you); it opens when you go there; 2+ docs give a header chip.",
+    "Other directions for each question are on the two direction sheets (B, C under each Q).",
+    "Agent's note: at 640 the boards say \"⌘B sessions\"; ⌘B is Toggle Chat, the sidebar is ⌃⌘S (docs/shortcuts.md), so the hint would read \"⌃⌘S sessions\"."
+  ],
+  "boards": [
+    {"file": "r1-Agents-1280-Mate.dc.html", "w": 1280, "title": "Pick assembled · Agents view · 1280 Mate dark", "caption": "Every pick applied: one header row in the sidebar (search with funnel, +, New in worktree), rows without times, Land gates unfolded in the dock, the ring popover open as the session card, the slim composer, the short status bar."},
+    {"file": "r1-Drawer-640-MateLight.dc.html", "w": 640, "title": "Pick · the sidebar drawer at 640 · Mate light", "caption": "is:running token in the search field, the doc mark on a row, the queue in the dock."},
+    {"file": "r1-C-Agents.dc.html", "w": 393, "title": "Pick · Companion Agents list · dark", "caption": "Same groups and counts as the Mac: no times, \"landing\", \"wants to show agents.md\", Land gates \"2 in line\" at the end of the list."},
+    {"file": "r1-Dir-List.dc.html", "w": 1280, "title": "Directions · sessions list (Q1 Q2 Q3 Q7)", "caption": "2–3 directions per question with a one-line pitch; the pick is marked."},
+    {"file": "r1-Dir-Session.dc.html", "w": 1280, "title": "Directions · inside a session (Q4 Q5 Q6)", "caption": "The ring popover, the composer footer, the status bar hints; the pick is marked."}
+  ]
+}
