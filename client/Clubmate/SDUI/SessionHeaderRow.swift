@@ -61,6 +61,9 @@ struct SessionHeaderRow: View {
                     .equatable()
                     .fixedSize()
             }
+            if let docs = node.headerDocs, !docs.items.isEmpty {
+                LaterDocsChip(docs: docs)
+            }
             ContextRing(node: node, percent: fold.percent, shown: $detailsShown)
             let shown = Array(actions.prefix(fold.inline))
             let more = Array(actions.dropFirst(fold.inline)) + forcedMore
@@ -150,6 +153,48 @@ struct SessionHeaderRow: View {
         var props = button.props
         props["iconOnly"] = .bool(true)
         return SDUINode(type: button.type, id: button.id, props: props, children: button.children)
+    }
+}
+
+private struct LaterDocsChip: View {
+    let docs: SDUIHeaderDocs
+
+    @Environment(\.theme) private var theme
+    @Environment(\.sduiDispatch) private var dispatch
+
+    var body: some View {
+        Menu {
+            ForEach(Array(docs.items.enumerated()), id: \.offset) { _, item in
+                Button(item.label) { open(item) }
+                    .help(item.help ?? item.label)
+            }
+        } label: {
+            HStack(spacing: theme.spacing.s) {
+                Text("▤").foregroundStyle(theme.muted)
+                Text(docs.label).foregroundStyle(theme.text2)
+                Image(systemName: SymbolName.resolve("chevron.down"))
+                    .foregroundStyle(theme.muted)
+            }
+            .font(theme.uiSmall)
+            .lineLimit(1)
+            .fixedSize()
+            .padding(.horizontal, theme.spacing.m)
+            .frame(height: theme.rowHeight)
+            .background(RoundedRectangle(cornerRadius: theme.radius.m).fill(theme.surface1))
+            .overlay(RoundedRectangle(cornerRadius: theme.radius.m).stroke(theme.borderStrong, lineWidth: 1))
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .focusable(false)
+        .help(([docs.help].compactMap { $0 } + docs.items.map { $0.help ?? $0.label }).joined(separator: "\n"))
+        .accessibilityLabel(docs.help ?? docs.label)
+        .testMenu(docs.id, docs.items.map { LayoutMenuItem(title: $0.label) })
+    }
+
+    private func open(_ item: SDUIHeaderDocs.Item) {
+        dispatch(SDUINode(type: "button", id: docs.id, props: ["action": .string(docs.action)]), .named(docs.action, .string(item.value)))
     }
 }
 

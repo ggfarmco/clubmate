@@ -238,7 +238,7 @@ func TestDockShowsQueuesThenFoldsIdleGates(t *testing.T) {
 	assert.Equal(t, []string{"Land gates", "3", "1 to trust"}, []string{gates.Label, gates.Detail, gates.State})
 	assert.True(t, gates.Attention)
 	assert.Equal(t, []string{"lq:q1", gatePrefix + "gt_infra", gatesMoreID}, ids(gates.Rows))
-	assert.Equal(t, []string{"shop → main", "2 in line"}, []string{gates.Rows[0].Label, gates.Rows[0].Detail})
+	assert.Equal(t, []string{"shop → main", "merge train"}, []string{gates.Rows[0].Label, gates.Rows[0].Detail})
 	var line [][]string
 	for _, e := range gates.Rows[0].Children {
 		line = append(line, []string{e.ID, e.Place, e.Icon, e.Label, e.Detail, e.DetailTone})

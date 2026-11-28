@@ -160,6 +160,7 @@ const (
 	docsReadyTopic     = "docs.ready"
 	codeNotFound       = -32004
 	maxDocMisses       = 5
+	laterDocSep        = "|"
 )
 
 type presentedDoc struct {
@@ -503,7 +504,7 @@ func (a *app) openOnSelect(s *session) {
 	s.openingDocs = true
 	s.mu.Unlock()
 	go func() {
-		settled, missed := a.replayDocs(docs)
+		settled, missed := a.replayDocs(docs[:1])
 		s.mu.Lock()
 		again := s.openAgain
 		s.openingDocs, s.openAgain = false, false
@@ -512,6 +513,12 @@ func (a *app) openOnSelect(s *session) {
 			if slices.Contains(missed, d) {
 				left[i].Missed++
 			}
+		}
+		rest := docs[1:]
+		if len(rest) > 0 && slices.Contains(settled, docs[0]) {
+			later := slices.DeleteFunc(slices.Clone(left), func(d gatedDoc) bool { return !slices.Contains(rest, d) })
+			left = slices.DeleteFunc(left, func(d gatedDoc) bool { return slices.Contains(rest, d) })
+			s.rec.DocsLater = s.rec.DocsLater.with(docs[0], later)
 		}
 		s.rec.OpenOnSelect = left
 		s.mu.Unlock()
@@ -522,6 +529,79 @@ func (a *app) openOnSelect(s *session) {
 			a.openOnSelect(s)
 		}
 	}()
+}
+
+type docsLater struct {
+	Lead string     `json:"lead"`
+	Docs []gatedDoc `json:"docs"`
+}
+
+func sameDoc(a, b gatedDoc) bool {
+	return a.For == b.For && a.Path == b.Path
+}
+
+func (l *docsLater) with(lead gatedDoc, docs []gatedDoc) *docsLater {
+	out := &docsLater{Lead: docName(lead)}
+	if l != nil {
+		out.Docs = slices.DeleteFunc(slices.Clone(l.Docs), func(d gatedDoc) bool {
+			return sameDoc(d, lead) || slices.ContainsFunc(docs, func(n gatedDoc) bool { return sameDoc(d, n) })
+		})
+	}
+	out.Docs = append(out.Docs, docs...)
+	return out
+}
+
+var errLaterDocDown = errors.New("the docs plugin is not running; the doc stays in the header list")
+
+func laterDocValue(d gatedDoc) string {
+	return d.For + laterDocSep + d.Path
+}
+
+func (a *app) openLaterDoc(s *session, value string) error {
+	forID, path, _ := strings.Cut(value, laterDocSep)
+	s.mu.Lock()
+	var doc gatedDoc
+	found := false
+	if l := s.rec.DocsLater; l != nil {
+		doc, found = laterDoc(l.Docs, forID, path)
+	}
+	s.mu.Unlock()
+	if !found {
+		return nil
+	}
+	settled, missed := a.replayDocs([]gatedDoc{doc})
+	s.mu.Lock()
+	if l := s.rec.DocsLater; l != nil {
+		rest := slices.Clone(l.Docs)
+		if len(settled) > 0 {
+			rest = slices.DeleteFunc(rest, func(d gatedDoc) bool { return sameDoc(d, doc) })
+		}
+		for i, d := range rest {
+			if len(missed) > 0 && sameDoc(d, doc) {
+				rest[i].Missed++
+			}
+		}
+		s.rec.DocsLater = nil
+		if len(rest) > 0 {
+			s.rec.DocsLater = &docsLater{Lead: l.Lead, Docs: rest}
+		}
+	}
+	s.mu.Unlock()
+	if len(settled) > 0 || len(missed) > 0 {
+		s.changed(changeUpdate, true)
+	}
+	if len(settled) == 0 {
+		return errLaterDocDown
+	}
+	return nil
+}
+
+func laterDoc(docs []gatedDoc, forID, path string) (gatedDoc, bool) {
+	i := slices.IndexFunc(docs, func(d gatedDoc) bool { return d.For == forID && d.Path == path })
+	if i < 0 {
+		return gatedDoc{}, false
+	}
+	return docs[i], true
 }
 
 func (a *app) openAllOnSelect() {
@@ -541,9 +621,9 @@ func (a *app) openAllOnSelect() {
 
 func (a *app) dropUnseenOfClosed(s *session) {
 	s.mu.Lock()
-	dropped := s.rec.closed() && len(s.rec.OpenOnSelect) > 0
+	dropped := s.rec.closed() && (len(s.rec.OpenOnSelect) > 0 || s.rec.DocsLater != nil)
 	if dropped {
-		s.rec.OpenOnSelect = nil
+		s.rec.OpenOnSelect, s.rec.DocsLater = nil, nil
 	}
 	s.mu.Unlock()
 	if dropped {

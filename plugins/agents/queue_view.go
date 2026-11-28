@@ -20,6 +20,7 @@ const (
 	queueBranchIcon = "arrow.triangle.branch"
 	queueTitle      = "%s → %s"
 	queueInLine     = "%d in line"
+	queueTrainWord  = "merge train"
 	queueNeedYou    = "%d %s you"
 	queueLineText   = "%s of %d in line · %s"
 	queueShares     = "Shares %s with %s"
@@ -402,7 +403,10 @@ func queueOwners(queues []landQueue, owners map[string]string, recs []record) ma
 func queueDockItems(queues []queueRow) []sdui.TreeItem {
 	out := make([]sdui.TreeItem, 0, len(queues))
 	for _, q := range queues {
-		row := sdui.TreeItem{ID: landLinePrefix + q.ID, Label: q.Title, Icon: q.Glyph, Detail: q.Detail, DetailTone: q.DetailTone, Truncate: "middle"}
+		row := sdui.TreeItem{ID: landLinePrefix + q.ID, Label: q.Title, Icon: q.Glyph, Detail: queueTrainWord, Truncate: "middle", Help: q.Title + " · " + fmt.Sprintf(queueInLine, len(q.Entries))}
+		if q.DetailTone != "" {
+			row.Detail, row.DetailTone = q.Detail, q.DetailTone
+		}
 		for _, e := range q.Entries {
 			row.Children = append(row.Children, queueDockEntry(q, e))
 		}
