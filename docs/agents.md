@@ -729,7 +729,7 @@ A call a Tool call gate holds is never folded, on the Mac or the phone, also whe
 
 ## Turn end line
 
-Every ended turn closes with one muted line in the Mac transcript: "Turn N · checkpoint saved · K files changed". "checkpoint saved" shows when the turn has a checkpoint (`turns[].checkpointSha`), "K files changed" counts the distinct paths that the turn's completed edit calls wrote, and a stopped turn adds its stop note ("Turn 2 · checkpoint saved · Stopped"). `agents.transcript` marks such a turn with `turns[].ended`. The phone does not draw the line yet; backlog #1211 adds it there.
+An ended turn closes with one muted line in the Mac transcript only when it has something to say: "Turn N · K files changed" when the turn's completed edit calls wrote K distinct paths, with "no checkpoint" added when such a turn has no checkpoint (`turns[].checkpointSha`, e.g. a folder outside git), and the stop note of a stopped turn ("Turn 2 · Stopped"). A turn that ended normally and changed no file gets no line, so a saved checkpoint, the usual case, is never named. `agents.transcript` marks an ended turn with `turns[].ended`. The phone does not draw the line yet; backlog #1211 adds it there.
 
 ## Transcript cursor
 

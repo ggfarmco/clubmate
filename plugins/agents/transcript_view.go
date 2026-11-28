@@ -453,25 +453,29 @@ func turnNotes(v transcriptView) map[int]string {
 	}
 	notes := map[int]string{}
 	for _, t := range v.Turns {
-		if note := strings.Join(nonEmpty(turnEndLine(t, len(files[t.Turn])), stopNote(t.StopReason)), " · "); note != "" {
+		if note := turnNote(t, len(files[t.Turn])); note != "" {
 			notes[t.Turn] = note
 		}
 	}
 	return notes
 }
 
-func turnEndLine(t turnInfo, files int) string {
+func turnNote(t turnInfo, files int) string {
+	stop := stopNote(t.StopReason)
 	if !t.Ended {
-		return ""
+		return stop
 	}
-	parts := []string{"Turn " + strconv.Itoa(t.Turn)}
-	if t.CheckpointSha != "" {
-		parts = append(parts, "checkpoint saved")
-	}
+	var parts []string
 	if files > 0 {
 		parts = append(parts, plural(files, "1 file changed", strconv.Itoa(files)+" files changed"))
+		if t.CheckpointSha == "" {
+			parts = append(parts, "no checkpoint")
+		}
 	}
-	return strings.Join(parts, " · ")
+	if parts = nonEmpty(append(parts, stop)...); len(parts) == 0 {
+		return ""
+	}
+	return strings.Join(append([]string{"Turn " + strconv.Itoa(t.Turn)}, parts...), " · ")
 }
 
 func stopNote(reason string) string {

@@ -4,6 +4,8 @@ Claude Design, four rounds on the canvas "Clubmate · Onboarding" (https://claud
 
 Audience: people who already use Claude Code and want to run agents on a Mac.
 
+The turn-end line on these boards ("Turn N · checkpoint saved · K files changed") is superseded (28 Nov 2026, the user's pick): a turn gets a line only for an exception, "Turn N · K files changed" (+ "no checkpoint"), or "Turn N · Stopped"; see `docs/agents.md` § Turn end line.
+
 ## Ruling
 
 | Question | Pick | Board |
@@ -119,7 +121,7 @@ Tags: (a) token or renderer, client SwiftUI · (b) new SDUI node or prop · (c) 
 | 8 | Composer: suggestion prop, ⇥ accepts, first session only. | (b) |
 | 9 | Permission card: note prop (one caption line), first request only. | (b) |
 | 10 | Notifications: request at the first session start, not at launch; denied → Settings › General row. | (a) |
-| 11 | Transcript: turn-end line "Turn N · checkpoint saved · K files changed", if not shown today. | (c) |
+| 11 | Transcript: turn-end line "Turn N · checkpoint saved · K files changed", if not shown today (superseded 28 Nov 2026: exceptions only, see above). | (c) |
 | 12 | Phone offer: Remote plugin sets `companion.state = offer` after the first finished turn; in-place dashed row with a second action (Not now). | (b) |
 | 13 | Status bar: "Pair iPhone" item when `companion.state = dismissed`; opens the pairing sheet. | (a) |
 | 14 | Palette and Clubmate menu: Pair iPhone or iPad…. | (c) |
