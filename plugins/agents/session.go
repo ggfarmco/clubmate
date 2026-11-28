@@ -56,6 +56,7 @@ type session struct {
 	runState
 	changeState
 	hookState
+	steerState
 }
 
 type setup struct {

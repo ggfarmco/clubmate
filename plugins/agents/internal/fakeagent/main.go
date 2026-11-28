@@ -30,6 +30,7 @@ type script struct {
 	NewSleep              int                       `json:"newSleep"`
 	AdditionalDirectories bool                      `json:"additionalDirectories"`
 	Steering              bool                      `json:"steering"`
+	Steer                 []step                    `json:"steer"`
 	Idle                  bool                      `json:"idle"`
 	FailSetMode           bool                      `json:"failSetMode"`
 	Modes                 *acp.SessionModeState     `json:"modes"`
@@ -236,6 +237,9 @@ func (a *agent) Request(ctx context.Context, _, method string, params json.RawMe
 		}
 		if a.script.Idle || a.turns.Load() == 0 {
 			return acp.SteerResponse{Outcome: acp.SteerPromptRequired}, nil
+		}
+		if err := a.run(ctx, acp.PromptRequest{SessionID: steer.SessionID, Prompt: steer.Prompt}, a.script.Steer); err != nil {
+			return nil, err
 		}
 		return acp.SteerResponse{Outcome: acp.SteerInjected}, nil
 	case acp.MethodSessionSetMode:

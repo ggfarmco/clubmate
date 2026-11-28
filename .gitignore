@@ -45,3 +45,4 @@ __pycache__/
 /plugins/voice/voice
 /plugins/wiki/wiki
 /wiki
+/plugins/agents/fakeagent
