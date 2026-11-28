@@ -81,6 +81,7 @@ var (
 		"agents.jump":           withArgs((*app).jumpCommand),
 		"agents.last":           (*app).lastCommand,
 		"agents.needs":          withArgs((*app).needsCommand),
+		"agents.open-toggle":    (*app).openToggleCommand,
 		"agents.reviewed":       withSession((*app).reviewedCommand),
 		"agents.send-review":    withArgs((*app).sendReviewCommand),
 		"agents.reminders":      withArgs((*app).remindersCommand),
@@ -506,7 +507,7 @@ func (a *app) sessionsCommand(ctx context.Context, cmd pluginsdk.CommandRun, arg
 func (a *app) listInfos(ctx context.Context, workspaceID, home string, runs []graphs.RunSnapshot) []sessionInfo {
 	infos := a.infos(workspaceID)
 	setOrder(infos, home)
-	setListFilters(infos, a.runNeeds.byRun(workspaceID))
+	setListRows(infos, a.runNeeds.byRun(workspaceID))
 	setGroupLabels(infos, func(worktree string) string {
 		return branchLabel(a.branches.name(ctx, workspaceID, worktree))
 	})

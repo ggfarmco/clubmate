@@ -42,9 +42,8 @@ func TestNumbersGoToShownTopLevelRowsOnly(t *testing.T) {
 	}
 	want := map[string]int{"p": 1, runPrefix + "gr_1": 2, "r": 3}
 
-	assert.Equal(t, want, numbersOf(treeItems(t, rows, map[string]bool{"/r/b": true}, "")))
-	assert.Equal(t, want, numbersOf(treeItems(t, rows, map[string]bool{"/r/b": true, expandPrefix + "p": false}, "")))
-	assert.Equal(t, map[string]int{"r": 1}, numbersOf(treeItems(t, rows, map[string]bool{}, filterRunning)))
+	assert.Equal(t, want, numbersOf(treeItems(t, rows, map[string]bool{"/r/b": true})))
+	assert.Equal(t, want, numbersOf(treeItems(t, rows, map[string]bool{"/r/b": true, expandPrefix + "p": false})))
 }
 
 func TestNeedsGoOldestFirstAndWrap(t *testing.T) {
@@ -82,7 +81,7 @@ func TestARunInTwoWorktreesGetsOneNumber(t *testing.T) {
 		{Rec: record{ID: "q", Worktree: "/r/b", Status: statusDone, CreatedAt: at.Add(2 * time.Minute)}},
 	}
 
-	assert.Equal(t, map[string]int{runPrefix + "gr_1": 1, "q": 2}, numbersOf(treeItems(t, rows, map[string]bool{}, "")))
+	assert.Equal(t, map[string]int{runPrefix + "gr_1": 1, "q": 2}, numbersOf(treeItems(t, rows, map[string]bool{})))
 }
 
 func TestRunRowsAreNumberedOnlyAtTheTop(t *testing.T) {

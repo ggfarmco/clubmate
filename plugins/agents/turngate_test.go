@@ -1140,7 +1140,6 @@ func TestGateWaitingForTrustNeedsYouOnceUntilTrusted(t *testing.T) {
 	type entry struct {
 		ID, Kind, Title, RowDetail, ListGroupKey string
 		NeedsYou                                 bool
-		ListFilters                              []string
 	}
 	list := func() []entry {
 		var out []entry
@@ -1153,13 +1152,13 @@ func TestGateWaitingForTrustNeedsYouOnceUntilTrusted(t *testing.T) {
 	g := d.f.gates(t, d.workspace)[0]
 
 	held := got[slices.IndexFunc(got, func(e entry) bool { return e.ID == d.session })]
-	assert.Equal(t, entry{ID: d.gate, Kind: "gate", Title: g.Name, RowDetail: "Graph changed · 1 waits", NeedsYou: true, ListFilters: []string{"needs"}}, got[gate(got)])
+	assert.Equal(t, entry{ID: d.gate, Kind: "gate", Title: g.Name, RowDetail: "Graph changed · 1 waits", NeedsYou: true}, got[gate(got)])
 	assert.NotEmpty(t, held.ListGroupKey)
 	d.f.h.WaitSlot(t, d.workspace, "agents.gates.sidebar", func(n sdui.Node) bool {
 		items, ok := n.Props["items"].([]any)
 		return ok && len(items) > 0 && items[0].(map[string]any)["detail"] == got[gate(got)].RowDetail
 	})
-	assert.NotContains(t, held.ListFilters, "needs")
+	assert.False(t, held.NeedsYou)
 	d.f.waitNotes(t, func(n []notePost) bool {
 		return slices.Contains(n, notePost{d.workspace, d.gate, g.Name, "Graph changed · 1 waits", "needs-input"})
 	})

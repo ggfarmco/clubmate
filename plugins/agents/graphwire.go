@@ -148,7 +148,7 @@ func (a *app) shownPage(workspace string) (string, bool) {
 	p := a.workspaceState(workspace)
 	a.uiMu.Lock()
 	defer a.uiMu.Unlock()
-	return p.selected, pageID(p.selected) && p.filter != filterOpen
+	return p.selected, pageID(p.selected) && !p.queue
 }
 
 func (a *app) deadPage(ctx context.Context, workspace, id string) bool {

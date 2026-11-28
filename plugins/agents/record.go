@@ -173,7 +173,7 @@ type sessionInfo struct {
 	SlotHold        *slotHoldView      `json:"slotHold,omitempty"`
 	SlotWaits       bool               `json:"slotWaits,omitempty"`
 	TurnHeld        bool               `json:"turnHeld,omitempty"`
-	PendingDocs     int                `json:"pendingDocs,omitempty"`
+	DocsWaiting     []docWaiting       `json:"docsWaiting,omitempty"`
 	CallHeld        bool               `json:"callHeld,omitempty"`
 	Calls           []callView         `json:"calls,omitempty"`
 	HeldRound       *heldRoundView     `json:"heldRound,omitempty"`
@@ -185,7 +185,9 @@ type sessionInfo struct {
 	ListKey         string             `json:"listKey,omitempty"`
 	ListGroupKey    string             `json:"listGroupKey,omitempty"`
 	ListGroupLabel  string             `json:"listGroupLabel,omitempty"`
-	ListFilters     []string           `json:"listFilters,omitempty"`
+	RowWord         string             `json:"rowWord,omitempty"`
+	RowLine         string             `json:"rowLine,omitempty"`
+	RowTone         string             `json:"rowTone,omitempty"`
 	ListOpen        int                `json:"listOpen,omitempty"`
 	Older           bool               `json:"older,omitempty"`
 	InboxKey        string             `json:"inboxKey,omitempty"`
@@ -193,6 +195,11 @@ type sessionInfo struct {
 	inbox           inboxEntry
 	gatePoint       string
 	olderRoot       string
+}
+
+type docWaiting struct {
+	Path  string `json:"path"`
+	Title string `json:"title"`
 }
 
 type loadStamps struct {

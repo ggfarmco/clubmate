@@ -177,7 +177,7 @@ func TestOneCardHoldsTheOpenSetAndFoldsWhenLater(t *testing.T) {
 	assert.NotEmpty(t, nodesOf(open, "choice"))
 }
 
-func TestSidebarOpenFilterCountsItemsAndKeepsAMayAskRow(t *testing.T) {
+func TestSidebarOpenRowsKeepTheCountAndTipAMayAsk(t *testing.T) {
 	t.Parallel()
 	rows := []sessionRow{
 		{Rec: record{ID: "a", Status: statusDone, Worktree: "/r", OpenCount: 3}},
@@ -185,20 +185,16 @@ func TestSidebarOpenFilterCountsItemsAndKeepsAMayAskRow(t *testing.T) {
 		{Rec: record{ID: "c", Status: statusDone, Worktree: "/r", MayAsk: true}},
 		{Rec: record{ID: "d", Status: statusDone, Worktree: "/r"}},
 	}
-	view := sidebarView(rows, "", nil, time.Now(), "/r", nil, false, filterOpen, sidebarSearch{}, 0, sidebarPlus{}, nil)
+	view := sidebarView(rows, "", nil, time.Now(), "/r", nil, false, sidebarSearch{}, 0, sidebarPlus{}, nil)
 	require.NoError(t, internalsdui.Validate(view))
-	var tabs []sdui.Item
-	raw, _ := json.Marshal(nodesOf(view, "tabs")[0].Props["items"])
-	require.NoError(t, json.Unmarshal(raw, &tabs))
-	assert.Equal(t, "5", tabs[2].Badge)
-	assert.Equal(t, openFilterKey, tabs[2].Shortcut)
+	assert.Empty(t, nodesOf(view, "tabs"))
 	var items []sdui.TreeItem
-	raw, _ = json.Marshal(nodesOf(view, "tree")[0].Props["items"])
+	raw, _ := json.Marshal(nodesOf(view, "tree")[0].Props["items"])
 	require.NoError(t, json.Unmarshal(raw, &items))
-	require.Len(t, items, 3)
+	require.Len(t, items, 4)
 	assert.True(t, items[0].Badges[0].Outline)
-	assert.Equal(t, mayAskDetail, items[2].Detail)
-	assert.True(t, items[2].DetailFaint)
+	assert.Empty(t, items[2].Detail)
+	assert.Contains(t, items[2].Help, mayAskDetail)
 }
 
 func TestRadioPickAndOtherExcludeEachOther(t *testing.T) {

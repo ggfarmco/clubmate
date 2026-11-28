@@ -219,13 +219,13 @@ func TestDocOpenOfAnUnselectedSessionOpensOnSelect(t *testing.T) {
 	g.newSession(t, g.ws)
 
 	assert.Equal(t, []string{unseenNote, ""}, []string{g.agentDoc(t, "docs.open"), g.agentDoc(t, "docs.present")})
-	testutil.Eventually(t, func() bool { return g.session(t, g.ws, g.sid).PendingDocs == 1 }, wait)
+	testutil.Eventually(t, func() bool { return len(g.session(t, g.ws, g.sid).DocsWaiting) == 1 }, wait)
 	g.restartAgents(t, g.ws)
 	testutil.Never(t, func() bool { return g.shown(t, "docs.opened") }, quiet)
 
 	g.h.Event(t, g.ws, "agents.sidebar", "sessions", "select", g.sid)
 
-	testutil.Eventually(t, func() bool { return g.shown(t, "docs.opened") && g.session(t, g.ws, g.sid).PendingDocs == 0 }, wait)
+	testutil.Eventually(t, func() bool { return g.shown(t, "docs.opened") && len(g.session(t, g.ws, g.sid).DocsWaiting) == 0 }, wait)
 	write(t, g.hold, "")
 }
 
@@ -237,7 +237,7 @@ func TestReleasedDocOfAnUnselectedSessionWaitsForSelect(t *testing.T) {
 
 	require.NoError(t, g.run(t, g.ws, "agents.cancel", map[string]any{"session": g.sid}, nil))
 
-	testutil.Eventually(t, func() bool { return g.session(t, g.ws, g.sid).PendingDocs == 1 }, wait)
+	testutil.Eventually(t, func() bool { return len(g.session(t, g.ws, g.sid).DocsWaiting) == 1 }, wait)
 	testutil.Never(t, func() bool { return g.shown(t, "docs.opened") }, quiet)
 	g.h.Event(t, g.ws, "agents.sidebar", "sessions", "select", g.sid)
 	testutil.Eventually(t, func() bool { return g.shown(t, "docs.opened") }, wait)
@@ -251,7 +251,7 @@ func TestClosingSessionDropsItsUnseenDocs(t *testing.T) {
 
 	require.NoError(t, g.run(t, g.ws, "agents.close", map[string]any{"session": g.sid}, nil))
 
-	testutil.Eventually(t, func() bool { return g.session(t, g.ws, g.sid).PendingDocs == 0 }, wait)
+	testutil.Eventually(t, func() bool { return len(g.session(t, g.ws, g.sid).DocsWaiting) == 0 }, wait)
 	g.h.Event(t, g.ws, "agents.sidebar", "sessions", "select", g.sid)
 	testutil.Never(t, func() bool { return g.shown(t, "docs.opened") }, quiet)
 }
@@ -263,10 +263,10 @@ func TestUnseenDocOpensWhenTheDocsPluginIsBack(t *testing.T) {
 	require.Equal(t, unseenNote, g.agentDoc(t, "docs.open"))
 	require.NoError(t, g.h.Sup.SetEnabled(t.Context(), "docs", false))
 	g.h.Event(t, g.ws, "agents.sidebar", "sessions", "select", g.sid)
-	testutil.Never(t, func() bool { return g.session(t, g.ws, g.sid).PendingDocs == 0 }, quiet)
+	testutil.Never(t, func() bool { return len(g.session(t, g.ws, g.sid).DocsWaiting) == 0 }, quiet)
 
 	require.NoError(t, g.h.Sup.SetEnabled(t.Context(), "docs", true))
 
-	testutil.Eventually(t, func() bool { return g.shown(t, "docs.opened") && g.session(t, g.ws, g.sid).PendingDocs == 0 }, wait)
+	testutil.Eventually(t, func() bool { return g.shown(t, "docs.opened") && len(g.session(t, g.ws, g.sid).DocsWaiting) == 0 }, wait)
 	write(t, g.hold, "")
 }

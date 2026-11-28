@@ -48,7 +48,7 @@ func TestDoneGateCardAtCap(t *testing.T) {
 	var list []record
 	require.NoError(t, d.f.run(t, d.workspace, "agents.sessions", map[string]any{}, &list))
 	assert.Len(t, slices.DeleteFunc(list, func(r record) bool { return !r.NeedsYou }), 1)
-	testutil.Eventually(t, func() bool { return d.f.sidebarItem(t, d.workspace, d.session).Detail == "asking" }, wait)
+	testutil.Eventually(t, func() bool { return d.f.sidebarItem(t, d.workspace, d.session).Detail == "↑ asks" }, wait)
 	assert.Equal(t, []string{req}, d.f.phoneSession(t, d.workspace, d.session).Requests)
 	card := d.card(t)
 	assert.Equal(t, "Opus review still asks for changes after 1 round", card["title"])
@@ -301,7 +301,7 @@ func TestToolGateCardAtCap(t *testing.T) {
 	}
 	assert.Equal(t, [][3]string{{"merge", "Run anyway", "opt+1"}, {"more", "One more round", "opt+2"}, {"leave", "Stop", "opt+3"}}, got)
 	assert.Equal(t, "danger", options[2].(map[string]any)["tone"])
-	testutil.Eventually(t, func() bool { return f.sidebarItem(t, workspace, session).Detail == "asking" }, wait)
+	testutil.Eventually(t, func() bool { return f.sidebarItem(t, workspace, session).Detail == "↑ asks" }, wait)
 	f.cardNote(t, req)
 	require.Error(t, f.runAs(t, workspace, session, "agents.gate-answer", map[string]any{"request": req, "action": "accept"}, nil))
 }

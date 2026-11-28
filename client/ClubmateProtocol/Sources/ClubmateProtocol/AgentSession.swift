@@ -78,7 +78,9 @@ public struct AgentSession: Codable, Sendable, Hashable, Identifiable {
     public let composerDraft: ComposerDraft?
     public let listGroupKey: String?
     public let listGroupLabel: String?
-    public let listFilters: [String]?
+    public let rowWord: String?
+    public let rowLine: String?
+    public let rowTone: String?
     public let listOpen: Int
     public let inboxKey: String?
     public let older: Bool
@@ -102,7 +104,7 @@ public struct AgentSession: Codable, Sendable, Hashable, Identifiable {
         limitShare: [String: Double] = [:], shareLabel: String? = nil, shareWords: [String: String] = [:], shareDetail: String? = nil, listKey: String? = nil,
         hidden: Bool = false, rowUnder: String? = nil, gateRound: GateRound? = nil, landing: SessionLanding? = nil, ungated: SessionUngated? = nil, turnHeld: Bool = false, heldRound: HeldRound? = nil,
         aside: AsideInfo? = nil, canAside: Bool = false, forkedFrom: String? = nil, composerDraft: ComposerDraft? = nil,
-        listGroupKey: String? = nil, listGroupLabel: String? = nil, listFilters: [String]? = nil, listOpen: Int = 0, inboxKey: String? = nil, older: Bool = false
+        listGroupKey: String? = nil, listGroupLabel: String? = nil, rowWord: String? = nil, rowLine: String? = nil, rowTone: String? = nil, listOpen: Int = 0, inboxKey: String? = nil, older: Bool = false
     ) {
         self.id = id
         self.workspace = workspace
@@ -181,7 +183,9 @@ public struct AgentSession: Codable, Sendable, Hashable, Identifiable {
         self.composerDraft = composerDraft
         self.listGroupKey = listGroupKey
         self.listGroupLabel = listGroupLabel
-        self.listFilters = listFilters
+        self.rowWord = rowWord
+        self.rowLine = rowLine
+        self.rowTone = rowTone
         self.listOpen = listOpen
         self.inboxKey = inboxKey
         self.older = older
@@ -196,7 +200,7 @@ public struct AgentSession: Codable, Sendable, Hashable, Identifiable {
         case limitShare, shareLabel, shareWords, shareDetail, listKey
         case hidden, rowUnder, gateRound, landing, ungated, turnHeld, heldRound
         case aside, canAside, forkedFrom, composerDraft, suggestion, callHeld, slotWaits, numbered, needsRank
-        case listGroupKey, listGroupLabel, listFilters, listOpen, inboxKey, older
+        case listGroupKey, listGroupLabel, rowWord, rowLine, rowTone, listOpen, inboxKey, older
     }
 
     public init(from decoder: any Decoder) throws {
@@ -284,7 +288,9 @@ public struct AgentSession: Codable, Sendable, Hashable, Identifiable {
             composerDraft: try? c.decodeIfPresent(ComposerDraft.self, forKey: .composerDraft),
             listGroupKey: try optional(.listGroupKey),
             listGroupLabel: try optional(.listGroupLabel),
-            listFilters: try c.decodeIfPresent([String].self, forKey: .listFilters),
+            rowWord: try optional(.rowWord),
+            rowLine: try optional(.rowLine),
+            rowTone: try optional(.rowTone),
             listOpen: try c.decodeIfPresent(Int.self, forKey: .listOpen) ?? 0,
             inboxKey: try optional(.inboxKey),
             older: try flag(.older)
@@ -373,7 +379,9 @@ public struct AgentSession: Codable, Sendable, Hashable, Identifiable {
         try c.encodeIfPresent(needsRank, forKey: .needsRank)
         try c.encodeIfPresent(listGroupKey, forKey: .listGroupKey)
         try c.encodeIfPresent(listGroupLabel, forKey: .listGroupLabel)
-        try c.encodeIfPresent(listFilters, forKey: .listFilters)
+        try c.encodeIfPresent(rowWord, forKey: .rowWord)
+        try c.encodeIfPresent(rowLine, forKey: .rowLine)
+        try c.encodeIfPresent(rowTone, forKey: .rowTone)
         if listOpen > 0 { try c.encode(listOpen, forKey: .listOpen) }
         try c.encodeIfPresent(inboxKey, forKey: .inboxKey)
         if hidden { try c.encode(hidden, forKey: .hidden) }
@@ -642,18 +650,22 @@ extension AgentSession {
     }
 }
 
-public enum ListFilter: String, CaseIterable, Sendable, Identifiable {
-    case all
-    case needs
-    case open
-    case running
+extension AgentSession {
+    public static let inboxNeeds = "0"
+    public static let asksWord = "↑ asks"
 
-    public var id: String { rawValue }
+    public var inNeedsYou: Bool {
+        inboxKey?.hasPrefix(Self.inboxNeeds) == true
+    }
+
+    public var pointsToNeedsYou: Bool {
+        rowWord == Self.asksWord
+    }
 }
 
 extension Sequence where Element == AgentSession {
-    public func listed(in filter: ListFilter) -> Int {
-        reduce(0) { $0 + ($1.listFilters?.contains(filter.rawValue) == true ? 1 : 0) }
+    public var needsYouCount: Int {
+        reduce(0) { $0 + ($1.inNeedsYou ? 1 : 0) }
     }
 
     public var listedOpen: Int {

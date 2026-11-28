@@ -193,7 +193,7 @@ func TestAOnTheOpenQueueShowsTheAsideBeside(t *testing.T) {
 	workspace := f.workspace(t, newRepo(t))
 	parent := f.promptedParent(t, workspace)
 	f.postItems(t, workspace, parent.ID, decision("Lists"))
-	f.h.Event(t, workspace, "agents.sidebar", "filter", "filter", "open")
+	require.NoError(t, f.run(t, workspace, "agents.open-toggle", map[string]any{}, nil))
 	f.h.WaitSlot(t, workspace, "agents.main", shows("openQueue"))
 
 	f.h.Event(t, workspace, "agents.main", "openQueue", "openKey", "a")
@@ -376,7 +376,7 @@ func TestAClickInTheQueueDisarms(t *testing.T) {
 	workspace := f.workspace(t, newRepo(t))
 	parent := f.promptedParent(t, workspace)
 	f.postItems(t, workspace, parent.ID, decision("Lists"), decision("Grouping"))
-	f.h.Event(t, workspace, "agents.sidebar", "filter", "filter", "open")
+	require.NoError(t, f.run(t, workspace, "agents.open-toggle", map[string]any{}, nil))
 	armed := func(n sdui.Node) bool {
 		k := nodesWithID(n, "openQueue")
 		return len(k) == 1 && k[0].Props["hints"] == "1–4 ask aside about · ⎋ cancel"

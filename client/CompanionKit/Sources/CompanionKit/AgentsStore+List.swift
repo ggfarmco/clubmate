@@ -18,13 +18,9 @@ extension AgentsStore {
         departed + older.filter { row in !departed.contains { $0.id == row.id } }
     }
 
-    public var listCounts: [ListFilter: Int] {
-        AgentsTree.counts(sessions)
-    }
-
     public var shownSections: [ShownSection] {
         let latest = Dictionary(sessions.map { ($0.id, $0) }, uniquingKeysWith: { $1 })
-        return AgentsTree.sections(hold.shown ?? sessions, filter: listFilter, older: olderRows, olderCount: olderShown ? olderCount : 0).map { section in
+        return AgentsTree.sections(hold.shown ?? sessions, older: olderRows, olderCount: olderShown ? olderCount : 0).map { section in
             ShownSection(section: section, rows: section.rows(expanded: expanded, folded: foldedTasks, unfolded: unfoldedSections).map { $0.restyled(latest) })
         }
     }
@@ -47,8 +43,8 @@ extension AgentsStore {
         guard treeMode, fetched else { return hold.land(sessions) }
         let older = olderRows
         let olderCount = olderShown ? olderCount : 0
-        hold.offer(sessions, layout: { [listFilter, expanded, foldedTasks, unfoldedSections] sessions in
-            let sections = AgentsTree.sections(sessions, filter: listFilter, older: older, olderCount: olderCount)
+        hold.offer(sessions, layout: { [expanded, foldedTasks, unfoldedSections] sessions in
+            let sections = AgentsTree.sections(sessions, older: older, olderCount: olderCount)
             return (sections, AgentsTree.layout(sections, expanded: expanded, folded: foldedTasks, unfolded: unfoldedSections))
         }, visible: visibleRows, onScreen: listOnScreen)
     }

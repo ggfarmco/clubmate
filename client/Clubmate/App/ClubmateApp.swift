@@ -247,6 +247,9 @@ private struct WorkspaceCommands: Commands {
             Button("Previous Session That Needs You") { run { AgentsSection.needs(-1, section: $0.selectedSection, commands: $1) } }
                 .keyboardShortcut(AppShortcuts.previousNeeds)
                 .disabled(!canJumpSession)
+            Button("Open Items Queue") { run { AgentsSection.openToggle(section: $0.selectedSection, commands: $1) } }
+                .keyboardShortcut(AppShortcuts.openItems)
+                .disabled(!canJumpSession)
             Menu("Go to Session") {
                 ForEach(1..<10, id: \.self) { index in
                     Button("Session \(index)") { run { AgentsSection.jump(index, section: $0.selectedSection, commands: $1) } }

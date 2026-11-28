@@ -50,14 +50,14 @@ func TestSidebarRunRowInWorktreeGroup(t *testing.T) {
 		{Rec: record{ID: "agt_r", Worktree: "/r/a", Run: run, Title: "Review gate · Reviewer", Status: statusIdle, CreatedAt: now.Add(time.Second), UpdatedAt: now}, RunRow: rr},
 		{Rec: record{ID: "agt_x", Worktree: "/r/b", Title: "Solo", Status: statusDone, UpdatedAt: now}},
 	}
-	tree := sidebarView(rows, "", map[string]bool{}, now, "/r/a", nil, false, filterAll, sidebarSearch{}, 0, plusDock(), nil)
+	tree := sidebarView(rows, "", map[string]bool{}, now, "/r/a", nil, false, sidebarSearch{}, 0, plusDock(), nil)
 	require.NoError(t, internalsdui.Validate(tree))
 	items := nodesOf(tree, "tree")[0].Props["items"].([]sdui.TreeItem)
 	group := findItem(items, groupPrefix+"/r/a")
 	require.NotNil(t, group)
 	item := findItem(group.Children, runPrefix+"gr_1")
 	require.NotNil(t, item)
-	assert.Equal(t, []any{"run", "turn 2", []string{"agt_c", "agt_r"}}, []any{item.Open, item.Detail, ids(item.Children)})
+	assert.Equal(t, []any{"run", "", "turn 2", []string{"agt_c", "agt_r"}}, []any{item.Open, item.Detail, item.Help, ids(item.Children)})
 }
 
 func TestSidebarEmptiedRunInClosed(t *testing.T) {
@@ -66,13 +66,13 @@ func TestSidebarEmptiedRunInClosed(t *testing.T) {
 	plus := plusDock()
 	plus.runs = []api.RunRow{{ID: "gr_9", Title: "Nightly", State: runEmptied, Detail: "no sessions", Home: homeClosed, Sessions: []string{}}}
 	rows := []sessionRow{{Rec: record{ID: "agt_x", Worktree: "/r/a", Title: "Solo", Status: statusDone, UpdatedAt: now}}}
-	tree := sidebarView(rows, "", map[string]bool{closedKey: false}, now, "/r/a", nil, false, filterAll, sidebarSearch{}, 0, plus, nil)
+	tree := sidebarView(rows, "", map[string]bool{closedKey: false}, now, "/r/a", nil, false, sidebarSearch{}, 0, plus, nil)
 	require.NoError(t, internalsdui.Validate(tree))
 	closed := findItem(nodesOf(tree, "tree")[0].Props["items"].([]sdui.TreeItem), groupPrefix+closedKey)
 	require.NotNil(t, closed)
 	item := findItem(closed.Children, runPrefix+"gr_9")
 	require.NotNil(t, item)
-	assert.Equal(t, []any{"Nightly", "no sessions", true, "run"}, []any{item.Label, item.Detail, item.Faint, item.Open})
+	assert.Equal(t, []any{"Nightly", "", "no sessions", true, "run"}, []any{item.Label, item.Detail, item.Help, item.Faint, item.Open})
 }
 
 func TestSidebarServiceInDock(t *testing.T) {
@@ -84,7 +84,7 @@ func TestSidebarServiceInDock(t *testing.T) {
 	}
 	plus := plusDock()
 	plus.open = dockService
-	tree := sidebarView(rows, "", map[string]bool{}, now, "/r/a", nil, false, filterAll, sidebarSearch{}, 0, plus, nil)
+	tree := sidebarView(rows, "", map[string]bool{}, now, "/r/a", nil, false, sidebarSearch{}, 0, plus, nil)
 	require.NoError(t, internalsdui.Validate(tree))
 	items := nodesOf(tree, "tree")[0].Props["items"].([]sdui.TreeItem)
 	assert.Nil(t, findItem(items, groupPrefix+serviceKey))
@@ -111,7 +111,7 @@ func TestSearchUnfoldsDockMatch(t *testing.T) {
 	now := time.Now()
 	rows := []sessionRow{{Rec: record{ID: "agt_x", Worktree: "/r/a", Title: "Solo", Status: statusDone, UpdatedAt: now}}}
 	search := sidebarSearch{query: "night", results: []searchResult{{Session: "agt_x", Title: "Solo", UpdatedAt: now}}}
-	dock := dockOf(t, sidebarView(rows, "", map[string]bool{}, now, "/r/a", nil, false, filterAll, search, 0, plusDock(), nil))
+	dock := dockOf(t, sidebarView(rows, "", map[string]bool{}, now, "/r/a", nil, false, search, 0, plusDock(), nil))
 	i := slices.IndexFunc(dock, func(d sdui.TreeDock) bool { return d.ID == dockGraphs })
 	assert.True(t, dock[i].Expanded)
 	assert.Equal(t, []string{"graph:nightly"}, ids(dock[i].Rows))
@@ -144,7 +144,7 @@ func TestRemoveBySelectionAlwaysConfirms(t *testing.T) {
 	plus := plusDock()
 	plus.gates = append(plus.gates, sdui.TreeItem{ID: gatePrefix + "lg_1", Label: "shop", Menu: gateRemoveMenu("Landing into main", "/src/shop")})
 	plus.open = dockGates
-	tree := sidebarView(rows, "", map[string]bool{}, now, "/r/a", nil, false, filterAll, sidebarSearch{}, 0, plus, nil)
+	tree := sidebarView(rows, "", map[string]bool{}, now, "/r/a", nil, false, sidebarSearch{}, 0, plus, nil)
 	require.NoError(t, internalsdui.Validate(tree))
 	items := nodesOf(tree, "tree")[0].Props["items"].([]sdui.TreeItem)
 	removal := func(item *sdui.TreeItem) sdui.MenuEntry {
@@ -168,7 +168,7 @@ func TestRunInTwoScopesKeepsIDsUnique(t *testing.T) {
 		{Rec: record{ID: "agt_r", Worktree: "/r/a", Run: run, Title: "Reviewer", Status: statusIdle, CreatedAt: now, UpdatedAt: now}, RunRow: rr},
 		{Rec: record{ID: "agt_t", Worktree: "/r/a", Run: run, Title: "Tester", Status: statusClosed, CreatedAt: now, UpdatedAt: now}, RunRow: rr},
 	}
-	tree := sidebarView(rows, "run:gr_1", map[string]bool{closedKey: false}, now, "/r/a", nil, false, filterAll, sidebarSearch{}, 0, plusDock(), nil)
+	tree := sidebarView(rows, "run:gr_1", map[string]bool{closedKey: false}, now, "/r/a", nil, false, sidebarSearch{}, 0, plusDock(), nil)
 	require.NoError(t, internalsdui.Validate(tree))
 	items := nodesOf(tree, "tree")[0].Props["items"].([]sdui.TreeItem)
 	assert.NotNil(t, findItem(items, "run:gr_1"))
@@ -181,7 +181,7 @@ func TestEmptiedRunShowsWithoutSessions(t *testing.T) {
 	t.Parallel()
 	plus := plusDock()
 	plus.runs = []api.RunRow{{ID: "gr_9", Title: "Nightly", State: runEmptied, Detail: "no sessions", Home: homeClosed, Sessions: []string{}}}
-	tree := sidebarView(nil, "", map[string]bool{closedKey: false}, time.Now(), "/r/a", nil, false, filterAll, sidebarSearch{}, 0, plus, nil)
+	tree := sidebarView(nil, "", map[string]bool{closedKey: false}, time.Now(), "/r/a", nil, false, sidebarSearch{}, 0, plus, nil)
 	require.NoError(t, internalsdui.Validate(tree))
 	closed := findItem(nodesOf(tree, "tree")[0].Props["items"].([]sdui.TreeItem), groupPrefix+closedKey)
 	require.NotNil(t, closed)
@@ -193,19 +193,19 @@ func TestSearchListsAServiceSessionOnce(t *testing.T) {
 	now := time.Now()
 	rows := []sessionRow{{Rec: record{ID: "agt_v", Worktree: "/r/a", Title: "Voice", Status: statusIdle, SystemPrompt: "x", UpdatedAt: now}}}
 	search := sidebarSearch{query: "voice", results: []searchResult{{Session: "agt_v", Title: "Voice", UpdatedAt: now}}}
-	raw, err := json.Marshal(sidebarView(rows, "", map[string]bool{}, now, "/r/a", nil, false, filterAll, search, 0, plusDock(), nil))
+	raw, err := json.Marshal(sidebarView(rows, "", map[string]bool{}, now, "/r/a", nil, false, search, 0, plusDock(), nil))
 	require.NoError(t, err)
 	assert.Equal(t, 1, strings.Count(string(raw), `"id":"agt_v"`))
 }
 
-func TestOpenTabKeepsMainEventsOffAPage(t *testing.T) {
+func TestOpenQueueKeepsMainEventsOffAPage(t *testing.T) {
 	t.Parallel()
 	a := &app{registry: newRegistry(), uiState: newUIState()}
 	p := a.workspaceState("ws")
 	p.selected = gatePrefix + "lg_1"
 	_, ok := a.shownPage("ws")
 	assert.True(t, ok)
-	p.filter = filterOpen
+	p.queue = true
 	_, ok = a.shownPage("ws")
 	assert.False(t, ok)
 }
@@ -229,7 +229,7 @@ func TestDockShowsQueuesThenFoldsIdleGates(t *testing.T) {
 	plus.open = dockGates
 	gatesOf := func(unfolded bool) sdui.TreeDock {
 		plus.gates = gateDock(rows, []queueRow{q}, now, unfolded)
-		dock := dockOf(t, sidebarView(nil, "", map[string]bool{}, now, "/src/shop", nil, false, filterAll, sidebarSearch{}, 0, plus, nil))
+		dock := dockOf(t, sidebarView(nil, "", map[string]bool{}, now, "/src/shop", nil, false, sidebarSearch{}, 0, plus, nil))
 		return dock[slices.IndexFunc(dock, func(d sdui.TreeDock) bool { return d.ID == dockGates })]
 	}
 

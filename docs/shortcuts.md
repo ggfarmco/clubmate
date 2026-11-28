@@ -21,8 +21,9 @@ Plugin keys are declared in each plugin's `plugin.json` (`contributes.shortcuts`
 | ⌘= (⌘+), ⌘-, ⌘0 | Font size up, down, reset where focus is: in a terminal or nvim (or with nothing focused) the terminal font for all terminals; in the agent chat (composer) the chat font, shared by every chat; in another pane (e.g. the Backlog sidebar) that plugin's font, both its sidebar and its main pane. The terminal font is Settings → Terminals → Font size, the chat font Settings → Agents → Chat font size and a plugin's font its own Settings page → Font size; a plugin follows Settings → General → Interface font size until zoomed or set there, ⌘0 puts it back (General → Plugin fonts resets them all); sizes are kept across restarts. While the popup shows a doc and has focus it zooms the doc instead, see below | `ClubmateApp.swift`, `WorkspaceLayout.swift`, `WorkspacePanes.swift` (`ClubmateKit/PaneFocus.swift`, `AppSettings.swift`) |
 | ⌘1…⌘9 | Switch to the Nth section in the rail, in your order (drag icons to reorder; right-click the rail to reset). Graphs and Gates are not in the rail: they are docked at the bottom of the Agents sidebar (see § Trees), so ⌘8 and ⌘9 go to the sections after them | `ClubmateApp.swift` |
 | ⌃⌘→, ⌃⌘← | Next, previous workspace | `ClubmateApp.swift` |
-| ⌃⌘↓, ⌃⌘↑ | In Agents: next, previous session, the row below or above the selected one among the rows the sidebar shows (filter, search and folded groups apply), wrapping around; focus goes to its prompt (`agents.step`) | `ClubmateApp.swift`, `ClubmateKit/CommandInvocation.swift` (`AgentsSection`), `plugins/agents/sidebar.go` (`stepSession`) |
-| ⌃⌘1…⌃⌘9 | In Agents: open the Nth numbered row of the sidebar: the first nine top-level sessions and graph runs it shows (filter, search and folded groups apply), never asides, graph steps, reviewer rows or inbox copies; a session's prompt gets the focus, a run opens its page (`agents.jump`). Hold ⌃ for ½ s in Agents to see the digits on the rows (Window › Go to Session) | `ClubmateApp.swift`, `ClubmateKit/CommandInvocation.swift` (`AgentsSection`), `plugins/agents/jump.go`, `Windows/Workspace/AgentsSessionKeys.swift` |
+| ⌃⌘↓, ⌃⌘↑ | In Agents: next, previous session, the row below or above the selected one among the rows the sidebar shows (search and folded groups apply), wrapping around; focus goes to its prompt (`agents.step`) | `ClubmateApp.swift`, `ClubmateKit/CommandInvocation.swift` (`AgentsSection`), `plugins/agents/sidebar.go` (`stepSession`) |
+| ⌃⌘1…⌃⌘9 | In Agents: open the Nth numbered row of the sidebar: the first nine top-level sessions and graph runs it shows (search and folded groups apply), never asides, graph steps, reviewer rows or inbox copies; a session's prompt gets the focus, a run opens its page (`agents.jump`). Hold ⌃ for ½ s in Agents to see the digits on the rows (Window › Go to Session) | `ClubmateApp.swift`, `ClubmateKit/CommandInvocation.swift` (`AgentsSection`), `plugins/agents/jump.go`, `Windows/Workspace/AgentsSessionKeys.swift` |
+| ⌥O | In Agents: show or hide the open items queue in the main pane (`agents.open-toggle`, Window › Open Items Queue) | `ClubmateApp.swift`, `plugins/agents/open_actions.go` |
 | ⌃⌘J, ⌃⇧⌘J | In Agents: next, previous session that needs you, oldest first (asides, graph steps and runs included), wrapping around; focus goes to its prompt; "nothing needs you" when none waits (`agents.needs`) | `ClubmateApp.swift`, `plugins/agents/jump.go` |
 | ⌃⇥ | In Agents, with focus in any Agents pane (the prompt too): the last session, and back with a second ⌃⇥; "no previous session" when it is closed or gone (`agents.last`). Not a menu key: in terminals, nvim and text fields of other sections ⌃⇥ keeps its own meaning | `Windows/Workspace/AgentsSessionKeys.swift`, `plugins/agents/jump.go` |
 | Esc, ⌃[ | In Agents (sessions tree, transcript, prompt, cards, aside): step out, prompt → transcript → tree → the prompt you left (an aside's transcript steps to its parent's transcript first; a session with no messages skips its transcript). Open things close first (a menu, the palette, a sheet, the / command list, the Always allow confirm, text in the tree's search field). Agents always takes Esc, also where there is nothing to step out of (the status bar then says why, e.g. "No session open · ↩ open · ⌘N new"), so Esc never reaches the window and never ends full screen there; ⌃⌘F, Globe F or the green button do. Other sections keep their Esc | `SDUI/Agents/AgentsFocus.swift`, `SDUI/KeyMonitor.swift` (a fallback monitor that runs after all others), `ClubmateKit/AgentsKeys.swift` |
@@ -148,7 +149,7 @@ The title picker adds these to the keys above:
 | gt, gi | Agents: stay in the tree, go to the prompt |
 | ⌃J, ⌃K | Agents: go to the prompt, the transcript, as ⌥⌘↓, ⌥⌘↑ (see § App and windows); other trees move the cursor as j, k |
 | ? | Agents: show or hide the keys of the focused pane, as ⌘/ |
-| < / > | Previous / next chip of the sidebar's filter row, when it has one (Agents: All · Needs you · Open · Running) |
+| < / > | Backlog: previous / next tag chip of the sidebar. Free in Agents: the sidebar has no filter row |
 | Esc, ⌃[ | Fold the open docked row (also from a row inside it); elsewhere back to the main pane (in Agents: the prompt you last typed in, see § App and windows) |
 | ⌃L (sidebar on the left), ⌃H (sidebar on the right) | Back to the main pane |
 
@@ -379,7 +380,7 @@ An aside opens beside its parent (a split in a wide window, under it in a narrow
 
 | Keys | Action |
 |---|---|
-| ⌥O | Open filter: every open item of the workspace, one queue |
+| ⌥O | Open queue: every open item of the workspace, one queue in the main pane; ⌥O again goes back (Window › Open Items Queue) |
 | ↑ ↓, J K | Move between items; the offers are walked one by one |
 | 1 2 3 4 | Pick that option of the focused decision, or tick that offer |
 | X | Tick the focused offer |
@@ -392,7 +393,7 @@ An aside opens beside its parent (a split in a wide window, under it in a narrow
 | ⇧⌫ | No to all of the session's open items |
 | ↩ | In the queue: open the item's session |
 
-Defined by the `keys` scope in `plugins/agents/open_view.go`, handled in `plugins/agents/open_actions.go`. ⌥O is the `shortcut` on the sidebar's Open chip.
+Defined by the `keys` scope in `plugins/agents/open_view.go`, handled in `plugins/agents/open_actions.go`. ⌥O is the Window menu's Open Items Queue (`ClubmateApp.swift`, `AppShortcuts.openItems`), which runs `agents.open-toggle`.
 
 ## Companion on iPad / Fold (hardware keyboard)
 

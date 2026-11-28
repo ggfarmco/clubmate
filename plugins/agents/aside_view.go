@@ -136,9 +136,7 @@ func (a *app) showBeside(ctx context.Context, workspaceID, parent, aside string)
 	a.setBeside(workspaceID, parent, aside)
 	p := a.workspaceState(workspaceID)
 	a.uiMu.Lock()
-	if p.filter == filterOpen {
-		p.filter = filterAll
-	}
+	p.queue = false
 	selected := p.selected
 	a.uiMu.Unlock()
 	if selected != parent {

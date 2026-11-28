@@ -1198,9 +1198,9 @@ final class AgentsOlderTests: XCTestCase {
 
     func testARestoredRowStaysInOlderUntilTheHeldListLands() async throws {
         let runner = ScriptedRunner(replies: [], sessions: [
-            #"{"sessions":[{"id":"a","status":"done","listKey":"t1 a","listGroupKey":"0","listFilters":["all"]}],"removed":[],"cursor":"e.1","olderCount":2}"#,
+            #"{"sessions":[{"id":"a","status":"done","listKey":"t1 a","listGroupKey":"0"}],"removed":[],"cursor":"e.1","olderCount":2}"#,
             Self.page(["o1", "o2"], count: 2),
-            Self.delta(#"{"id":"o1","status":"done","listKey":"t0 o1","listGroupKey":"0","listFilters":["all"]}"#, count: 1, cursor: 2),
+            Self.delta(#"{"id":"o1","status":"done","listKey":"t0 o1","listGroupKey":"0"}"#, count: 1, cursor: 2),
             Self.page(["o2"], count: 1),
         ])
         let store = AgentsStore(workspace: "w", runner: runner)
@@ -1218,7 +1218,7 @@ final class AgentsOlderTests: XCTestCase {
     }
 
     func testLandingAListWithNothingNewLeavesTheHoldUntouched() async throws {
-        let runner = ScriptedRunner(replies: [], sessions: [#"{"sessions":[{"id":"a","status":"done","listKey":"t1 a","listGroupKey":"0","listFilters":["all"]}],"removed":[],"cursor":"e.1"}"#])
+        let runner = ScriptedRunner(replies: [], sessions: [#"{"sessions":[{"id":"a","status":"done","listKey":"t1 a","listGroupKey":"0"}],"removed":[],"cursor":"e.1"}"#])
         let store = AgentsStore(workspace: "w", runner: runner)
         await store.refresh()
         store.landList()

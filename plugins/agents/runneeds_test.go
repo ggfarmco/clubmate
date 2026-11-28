@@ -49,11 +49,9 @@ func TestSidebarRunNeedsYou(t *testing.T) {
 		{Rec: record{ID: "agt_r", Worktree: "/r/a", Run: run, Title: "Review gate · Reviewer", Status: statusIdle, CreatedAt: now, UpdatedAt: now}, RunNeed: need},
 		{Rec: record{ID: "agt_x", Worktree: "/r/a", Title: "Solo", Status: statusDone, UpdatedAt: now}},
 	}
-	tree := sidebarView(rows, "", map[string]bool{expandPrefix + runPrefix + "gr_1": false}, now, "/r/a", nil, false, filterNeeds, sidebarSearch{}, 0, sidebarPlus{}, nil)
+	tree := sidebarView(rows, "", map[string]bool{expandPrefix + runPrefix + "gr_1": false}, now, "/r/a", nil, false, sidebarSearch{}, 0, sidebarPlus{}, nil)
 	require.NoError(t, internalsdui.Validate(tree))
-	tabs := nodesOf(tree, "tabs")[0].Props["items"].([]sdui.Item)
-	assert.Equal(t, "1", tabs[1].Badge)
 	items := nodesOf(tree, "tree")[0].Props["items"].([]sdui.TreeItem)
-	require.Len(t, items, 1)
-	assert.Equal(t, []any{"Review gate", "Tests wants to run make test", "warning", true}, []any{items[0].Label, items[0].Detail, items[0].Tone, items[0].Expanded})
+	require.Len(t, items, 2)
+	assert.Equal(t, []any{"Review gate", "", "Tests wants to run make test", "warning", true}, []any{items[0].Label, items[0].Detail, items[0].Help, items[0].Tone, items[0].Expanded})
 }

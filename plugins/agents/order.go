@@ -78,7 +78,7 @@ func setGroupLabels(infos []sessionInfo, label func(worktree string) string) {
 	}
 }
 
-func setListFilters(infos []sessionInfo, needs map[string]runNeed) {
+func setListRows(infos []sessionInfo, needs map[string]runNeed) {
 	var recs []record
 	for _, info := range infos {
 		if info.Kind == "" {
@@ -90,12 +90,22 @@ func setListFilters(infos []sessionInfo, needs map[string]runNeed) {
 	index := make(map[string]int, len(infos))
 	for i, info := range infos {
 		index[info.ID] = i
+		if strings.HasPrefix(info.InboxKey, inboxNeeds) && info.Kind != kindGate {
+			infos[i].RowWord, infos[i].RowLine = asksWord, asksWord
+		}
 		if info.Kind != "" {
 			continue
 		}
-		row := sessionRow{Rec: info.record, Children: info.ChildStatus, Landing: info.Landing, Ungated: info.Ungated}
+		row := sessionRow{Rec: info.record, Children: info.ChildStatus, Landing: info.Landing, Ungated: info.Ungated, Owner: info.QueueOwner}
 		row.attachNeeds(needs, nest)
 		rows = append(rows, row)
+		for _, doc := range info.OpenOnSelect {
+			infos[i].DocsWaiting = append(infos[i].DocsWaiting, docWaiting{Path: doc.Path, Title: docName(doc)})
+		}
+		if infos[i].RowWord == "" {
+			words := rowWordsOf(row)
+			infos[i].RowWord, infos[i].RowLine, infos[i].RowTone = words.Word, words.Line, words.Tone
+		}
 	}
 	roots, kids := sidebarTree(rows)
 	for id := range numberedSet(roots) {
@@ -106,17 +116,12 @@ func setListFilters(infos []sessionInfo, needs map[string]runNeed) {
 			infos[i].Numbered = true
 		}
 	}
-	runs, _ := markRoots(roots, kids)
-	tallyFilters(roots, runs, needEntries(needs, infos), func(id, filter string, n int) {
-		i, ok := index[id]
-		if !ok {
-			return
+	markRoots(roots, kids)
+	for _, row := range roots {
+		if !row.Rec.closed() && !row.Rec.restricted() && row.Open > 0 {
+			infos[index[row.Rec.ID]].ListOpen = row.Open
 		}
-		infos[i].ListFilters = append(infos[i].ListFilters, filter)
-		if filter == filterOpen {
-			infos[i].ListOpen += n
-		}
-	})
+	}
 }
 
 func (a *app) home(ctx context.Context, workspaceID string) (string, error) {

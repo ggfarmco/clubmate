@@ -30,16 +30,16 @@ func TestReviewDetailOnOpenerRow(t *testing.T) {
 	reviewEvent(t, b, reviewPayload{WorkspaceID: "ws", ID: "rv_2", Opener: "agt_9", Recipient: "agt_2", Reviewed: 2, Total: 6, Open: 0})
 	now := time.Now()
 	done := sessionRow{Rec: record{ID: "agt_1", Status: statusDone, UpdatedAt: now.Add(-2 * time.Hour)}, Review: b.progress("agt_1")}
-	assert.Equal(t, "5/15 · 1", sessionItem(done, 0, now).Detail)
+	assert.Equal(t, []string{"", "5/15 · 1\n" + timeHelp(done.Rec.UpdatedAt, now)}, []string{sessionItem(done, 0, now).Detail, sessionItem(done, 0, now).Help})
 	assert.Equal(t, statusIcons[statusReview], sessionItem(done, 0, now).Icon)
 	assert.Equal(t, &reviewProgress{ID: "rv_2", Reviewed: 2, Total: 6, Text: "review 2/6 · 0", Short: "2/6"}, b.progress("agt_2"))
 	changed := sessionRow{Rec: record{ID: "agt_1", Status: statusDone, Review: true}, Review: b.progress("agt_1")}
-	assert.Equal(t, "5/15 · 1", sessionItem(changed, 0, now).Detail)
+	assert.Equal(t, "5/15 · 1", sessionItem(changed, 0, now).Help)
 	running := sessionRow{Rec: record{ID: "agt_1", Status: statusRunning}, Activity: "fixing review", Review: b.progress("agt_1")}
-	assert.Equal(t, "fixing review", sessionItem(running, 0, now).Detail)
+	assert.Equal(t, "fixing review", sessionItem(running, 0, now).Help)
 	assert.Equal(t, statusIcons[statusRunning], sessionItem(running, 0, now).Icon)
 	closed := sessionRow{Rec: record{ID: "agt_1", Status: statusClosed, UpdatedAt: now}, Review: b.progress("agt_1")}
-	assert.Equal(t, "just now", sessionItem(closed, 0, now).Detail)
+	assert.Equal(t, timeHelp(now, now), sessionItem(closed, 0, now).Help)
 	assert.Nil(t, b.progress("agt_3"))
 }
 
@@ -59,7 +59,7 @@ func TestReviewDetailDropsOnClose(t *testing.T) {
 	assert.Nil(t, b.progress("agt_1"))
 	now := time.Now()
 	row := sessionRow{Rec: record{ID: "agt_1", Status: statusDone, UpdatedAt: now}, Review: b.progress("agt_1")}
-	assert.Equal(t, "just now", sessionItem(row, 0, now).Detail)
+	assert.Equal(t, timeHelp(now, now), sessionItem(row, 0, now).Help)
 }
 
 func TestReviewHeaderButton(t *testing.T) {

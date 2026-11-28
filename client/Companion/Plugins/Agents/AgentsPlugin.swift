@@ -243,18 +243,6 @@ struct SessionListView: View {
 
     @ViewBuilder
     private var tree: some View {
-        Section {
-        } header: {
-            FilterChips(counts: store.listCounts, selected: store.listFilter) { filter in
-                Motion.disclose {
-                    store.listFilter = filter
-                    store.landList()
-                }
-            }
-            .textCase(nil)
-            .padding(.top, 4)
-            .listRowInsets(EdgeInsets())
-        }
         let shown = store.shownSections
         ForEach(shown) { listSection($0) }
     }
@@ -417,7 +405,7 @@ struct SessionListView: View {
                 if let repo = item.repo {
                     PendingRepoRow(row: repo)
                 } else {
-                    SessionRow(session: item.node.session, depth: item.depth, waitingChildren: item.node.waitingDescendants, waitingAsides: item.node.waitingAsides, chevron: item.toggleCount == nil, taskRow: item.taskRow, place: row.place)
+                    SessionRow(session: item.node.session, depth: item.depth, waitingChildren: item.node.waitingDescendants, waitingAsides: item.node.waitingAsides, chevron: item.toggleCount == nil, taskRow: item.taskRow, place: row.place, mirror: row.section.hasPrefix(ListSection.inboxPrefix), words: store.treeMode)
                 }
                 if let count = item.toggleCount, !wide {
                     SubagentToggle(count: count, expanded: item.expanded) {
@@ -510,44 +498,6 @@ struct OlderPageRow: View {
     }
 }
 
-struct FilterChips: View {
-    let counts: [ListFilter: Int]
-    let selected: ListFilter
-    let pick: (ListFilter) -> Void
-
-    var body: some View {
-        ScrollView(.horizontal) {
-            HStack(spacing: 8) {
-                ForEach(ListFilter.allCases) { filter in
-                    let count = counts[filter] ?? 0
-                    let on = filter == selected
-                    Button { pick(filter) } label: {
-                        HStack(spacing: 6) {
-                            Text(filter.title)
-                                .fontWeight(on ? .semibold : .regular)
-                                .foregroundStyle(.primary)
-                            Text("\(count)")
-                                .monospacedDigit()
-                                .fontWeight(filter == .needs && count > 0 ? .semibold : .regular)
-                                .foregroundStyle(filter == .needs && count > 0 ? Color.warningInk : Color(.tertiaryLabel))
-                        }
-                        .font(.subheadline)
-                        .padding(.horizontal, 12)
-                        .frame(minHeight: 32)
-                        .background(Capsule().fill(on ? Color(.tertiarySystemFill) : Color(.quaternarySystemFill)))
-                        .contentShape(.capsule)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(on ? .isSelected : [])
-                    .accessibilityIdentifier("chip." + filter.rawValue)
-                }
-            }
-        }
-        .scrollIndicators(.hidden)
-        .scrollClipDisabled()
-    }
-}
-
 struct HoldPill: View {
     let text: String
     let land: () -> Void
@@ -605,11 +555,13 @@ struct SessionRow: View {
     var chevron = false
     var taskRow: RepoRow?
     var place: String?
+    var mirror = false
+    var words = true
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 30)) { timeline in
             HStack(alignment: .top, spacing: 12) {
-                SessionGlyphView(glyph: session.glyph(waitingChildren: waitingChildren), size: depth > 0 ? 24 : 28, review: session.gateRound != nil)
+                SessionGlyphView(glyph: session.glyph(waitingChildren: waitingChildren), size: depth > 0 ? 24 : 28, muted: words && !mirror && session.pointsToNeedsYou, review: session.gateRound != nil)
                 VStack(alignment: .leading, spacing: 2) {
                     if depth > 0, session.repo == nil, session.gateRound == nil {
                         Text(session.subagentLabel)
@@ -637,8 +589,8 @@ struct SessionRow: View {
                             .font(.subheadline)
                             .foregroundStyle(taskRow?.tone.toneInk(default: Color.captionInk) ?? Color.captionInk)
                             .lineLimit(1)
-                    } else {
-                        StateLineText(line: placed(session.stateLine(now: timeline.date, waitingChildren: waitingChildren, waitingAsides: waitingAsides)))
+                    } else if let line = session.listLine(now: timeline.date, mirror: mirror, words: words, place: place, waitingChildren: waitingChildren, waitingAsides: waitingAsides) {
+                        StateLineText(line: line)
                             .font(.subheadline)
                             .lineLimit(1)
                     }
@@ -654,13 +606,6 @@ struct SessionRow: View {
             .contentShape(.rect)
             .accessibilityElement(children: .combine)
         }
-    }
-
-    private func placed(_ line: SessionStateLine) -> SessionStateLine {
-        guard let place else { return line }
-        var line = line
-        line.age = place
-        return line
     }
 }
 

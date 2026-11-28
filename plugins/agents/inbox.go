@@ -233,10 +233,10 @@ func mirrorItem(item sdui.TreeItem, row sessionRow, entry inboxEntry, now time.T
 	}
 	where, _, _ = strings.Cut(where, "/")
 	where = clipRunes(where, mirrorWhere)
-	item.Detail = strings.Join(nonEmpty(where, waited(now.Sub(entry.Since))), " · ")
-	item.DetailFaint, item.DetailTone = false, ""
+	item.Help = strings.Join(nonEmpty(where, timeHelp(entry.Since, now)), " · ")
+	item.Detail, item.DetailFaint, item.DetailTone = "", false, ""
 	if !entry.Open {
-		item.DetailTone = statusTones[statusWaiting]
+		item.Tone = statusTones[statusWaiting]
 	}
 	return item
 }
@@ -251,16 +251,4 @@ func gateInboxItem(entry inboxEntry) sdui.TreeItem {
 		Badges:   []sdui.HeaderBadge{{Text: gateToTrust, Tone: toneWarning}},
 		Help:     entry.Words,
 	}
-}
-
-func waited(d time.Duration) string {
-	switch {
-	case d < time.Minute:
-		return "now"
-	case d < time.Hour:
-		return strconv.Itoa(int(d/time.Minute)) + " min"
-	case d < 24*time.Hour:
-		return strconv.Itoa(int(d/time.Hour)) + " h"
-	}
-	return strconv.Itoa(int(d/(24*time.Hour))) + " d"
 }

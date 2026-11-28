@@ -136,7 +136,7 @@ enum LandReviewFixture {
         ]
         guard GateTrustFixture.on else { return rows }
         return rows + [record(GateTrustFixture.gate, GateTrustFixture.name, status: "waiting", group: "needsYou", ago: 240, [
-            "kind": .string("gate"), "rowDetail": .string("Graph changed · 1 waits"), "needsYou": .bool(true), "needsYouSince": stamp(240), "listFilters": .array([.string("needs")]),
+            "kind": .string("gate"), "rowDetail": .string("Graph changed · 1 waits"), "needsYou": .bool(true), "needsYouSince": stamp(240),
         ])]
     }
 

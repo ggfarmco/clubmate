@@ -597,7 +597,6 @@ func (a *app) infosOf(workspaceID string, recs []record) []sessionInfo {
 		info.SlotWaits = a.slotWaits(rec.ID, info.SlotWait)
 		info.Ungated = a.ungated(info.record)
 		info.TurnHeld = a.turnHeld(info.record)
-		info.PendingDocs = len(info.OpenOnSelect)
 		info.CallHeld = info.record.callHeld()
 		info.Calls = a.callViews(info.record)
 		info.HeldRound = a.heldRound(info.record)

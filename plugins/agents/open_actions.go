@@ -117,7 +117,7 @@ func (a *app) revealOpen(ctx context.Context, workspaceID string, s *session, st
 func (a *app) queueSelect(ctx context.Context, workspaceID, sid string) error {
 	p := a.workspaceState(workspaceID)
 	a.uiMu.Lock()
-	queue, selected := p.filter == filterOpen, p.selected
+	queue, selected := p.queue, p.selected
 	a.uiMu.Unlock()
 	if !queue || selected == sid {
 		return nil
@@ -125,10 +125,52 @@ func (a *app) queueSelect(ctx context.Context, workspaceID, sid string) error {
 	return a.selectSession(ctx, workspaceID, sid)
 }
 
+func (a *app) leaveQueue(workspaceID, sid string) {
+	p := a.workspaceState(workspaceID)
+	a.uiMu.Lock()
+	on := p.queue
+	a.uiMu.Unlock()
+	if !on || slices.ContainsFunc(a.openQueue(workspaceID), func(e openQueueEntry) bool { return e.Session == sid }) {
+		return
+	}
+	a.uiMu.Lock()
+	p.queue = false
+	a.uiMu.Unlock()
+}
+
+func (a *app) openToggleCommand(ctx context.Context, cmd pluginsdk.CommandRun) (any, error) {
+	if a.bySession(cmd) {
+		return nil, errUserAction
+	}
+	return nil, a.toggleQueue(ctx, cmd.WorkspaceID)
+}
+
+func (a *app) toggleQueue(ctx context.Context, workspaceID string) error {
+	p := a.workspaceState(workspaceID)
+	a.uiMu.Lock()
+	p.queue = !p.queue
+	on := p.queue
+	a.uiMu.Unlock()
+	if on {
+		if queue := a.openQueue(workspaceID); len(queue) > 0 {
+			if err := a.selectSession(ctx, workspaceID, queue[0].Session); err != nil {
+				return err
+			}
+		}
+	}
+	if err := a.render(ctx, workspaceID); err != nil {
+		return err
+	}
+	if !on {
+		return nil
+	}
+	return a.host.Focus(ctx, workspaceID, sectionID, mainSlot)
+}
+
 func (a *app) showOpenSession(ctx context.Context, workspaceID, sid string) error {
 	p := a.workspaceState(workspaceID)
 	a.uiMu.Lock()
-	p.filter, p.focusAfter = filterAll, focusComposer
+	p.queue, p.focusAfter = false, focusComposer
 	a.uiMu.Unlock()
 	return a.selectSession(ctx, workspaceID, sid)
 }

@@ -2085,7 +2085,7 @@ actor FixtureServer {
         let ids = Set(list.compactMap { $0["id"]?.stringValue })
         return list.map { fields in
             var fields = fields
-            for key in ["inboxKey", "listFilters", "listOpen"] { fields[key] = nil }
+            for key in ["inboxKey", "rowWord", "rowLine", "rowTone", "listOpen"] { fields[key] = nil }
             let worktree = fields["worktree"]?.stringValue ?? homeWorktree
             let home = worktree == homeWorktree
             if fields["kind"] == .string("gate") {
@@ -2101,12 +2101,19 @@ actor FixtureServer {
             guard root, status != "closed" else { return fields }
             let open = Int(fields["openCount"]?.numberValue ?? 0)
             let service = fields["service"] == .bool(true)
-            var filters = service ? [] : ["all"]
-            if group == "needsYou" { filters.append("needs") }
-            if !service, open > 0 || fields["mayAsk"] == .bool(true) { filters.append("open") }
-            if !service, status == "running" || fields["childStatus"] == .string("running") { filters.append("running") }
-            fields["listFilters"] = .array(filters.map(JSONValue.string))
             if open > 0, !service { fields["listOpen"] = .number(Double(open)) }
+            if !service, group == "needsYou", fields["kind"] != .string("gate") {
+                fields["rowWord"] = .string(AgentSession.asksWord)
+                fields["rowLine"] = .string(AgentSession.asksWord)
+            } else if status == "error", fields["paused"] != .bool(true) {
+                fields["rowWord"] = .string("failed")
+                fields["rowLine"] = .string("failed")
+                fields["rowTone"] = .string("danger")
+            } else if case .object(let landing)? = fields["landing"], let words = landing["words"]?.stringValue, !words.isEmpty {
+                fields["rowWord"] = .string(words)
+                fields["rowLine"] = landing["line"] ?? .string(words)
+                fields["rowTone"] = landing["tone"]
+            }
             let id = fields["id"]?.stringValue ?? ""
             if !service, group == "needsYou" {
                 fields["inboxKey"] = .string("0 " + (fields["needsYouSince"]?.stringValue ?? fields["updatedAt"]?.stringValue ?? "") + " " + id)
