@@ -727,6 +727,9 @@ func (a *app) selectSession(ctx context.Context, workspaceID, sid string) error 
 	if err := a.host.StorageSet(ctx, selectedKey+workspaceID, sid); err != nil {
 		return err
 	}
+	if s := a.session(sid); s != nil {
+		a.openOnSelect(s)
+	}
 	open := map[string]bool{}
 	if a.older(workspaceID, sid) {
 		open[olderKey] = false

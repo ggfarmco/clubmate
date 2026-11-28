@@ -48,6 +48,8 @@ type session struct {
 	minor         int64
 	replayingDocs bool
 	replayAgain   bool
+	openingDocs   bool
+	openAgain     bool
 	replayTurns   map[string]int
 
 	transcriptState

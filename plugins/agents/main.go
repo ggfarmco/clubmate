@@ -326,6 +326,7 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 	go a.ageOpenLoop(envDelay(openAfterEnv, openAfter))
 	go a.roundResetLoop(a.roundAfter)
 	a.settleAllGatedDocs()
+	go a.openAllOnSelect()
 	go a.continueCutOff(cut)
 	go a.ensureSelf(context.WithoutCancel(ctx))
 	go a.nightLoop()
@@ -384,6 +385,7 @@ func (a *app) busEvent(ctx context.Context, _ *pluginsdk.Host, sub string, ev pl
 		}
 	case docsReadyTopic:
 		a.settleAllGatedDocs()
+		go a.openAllOnSelect()
 	case remoteChangedTopic:
 		go a.loadCompanion(context.Background())
 	case contract.TopicRemoteWatching:
@@ -593,6 +595,7 @@ func (a *app) infosOf(workspaceID string, recs []record) []sessionInfo {
 		info.SlotWaits = a.slotWaits(rec.ID, info.SlotWait)
 		info.Ungated = a.ungated(info.record)
 		info.TurnHeld = a.turnHeld(info.record)
+		info.PendingDocs = len(info.OpenOnSelect)
 		info.CallHeld = info.record.callHeld()
 		info.Calls = a.callViews(info.record)
 		info.HeldRound = a.heldRound(info.record)

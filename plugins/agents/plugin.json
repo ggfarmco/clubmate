@@ -64,7 +64,7 @@
             "repo": {"type": "string", "description": "Path of a workspace folder: starts the child of that repo of a task. A repo that is no folder of the workspace is refused; connect it first with agents.connect-repo."},
             "slug": {"type": "string", "description": "The task's slug, only with repo: branch feat/<slug>, worktree .worktrees/<slug>."},
             "base": {"type": "string", "enum": ["default"], "description": "Only with repo: start from origin/<default> after a fetch, or the local default branch with a note. It is what repo does anyway."},
-            "background": {"type": "boolean", "description": "Don't select the new top-level session on the Mac (Backlog passes it for a Start from the phone). A session started from the phone, a cron job or a trigger is never selected."},
+            "background": {"type": "boolean", "description": "Don't select the new top-level session on the Mac (Backlog passes it for a Start from the phone). A session started from the phone, a cron job, a trigger or as a graph run's node is never selected."},
             "prompt": {"type": "string", "description": "First prompt; omit to start the session idle."},
             "title": {"type": "string", "description": "Session title; defaults to the first line of the first prompt."},
             "notify": {"type": "string", "enum": ["all", "needs-input", "muted"], "default": "all", "description": "Notification policy of the session: all notifications, only needs-input, permission and question ones, or none. A session's children are limited by it too."},
@@ -1613,7 +1613,7 @@
         "id": "agents.doc-gate",
         "title": "Queue a doc for a gated turn",
         "hidden": true,
-        "description": "Only the docs plugin, from an agent's docs.open or docs.present: session is the calling agent session, for the session the doc is for (default session); queued is true while the session's turn runs and its repo has an active Done gate holding its kind; the agents plugin then opens or presents the doc (gated: false) when the turn ends not held or its gate releases it, and drops it when the session closes.",
+        "description": "Only the docs plugin, from an agent's docs.open or docs.present: session is the calling agent session, for the session the doc is for (default session); queued is true while the session's turn runs and its repo has an active Done gate holding its kind; the agents plugin then opens or presents the doc (gated: false) when the turn ends not held or its gate releases it, and drops it when the session closes. For mode open, when session is not the session selected on the Mac, queued and unseen are true: the agents plugin keeps the call in the session's openOnSelect and opens it (gated: false) when the user selects that session.",
         "args": {
           "properties": {
             "session": {"type": "string"}, "for": {"type": "string"}, "path": {"type": "string"},

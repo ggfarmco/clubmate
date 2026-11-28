@@ -422,6 +422,7 @@ type docGateArgs struct {
 
 type docGateResult struct {
 	Queued bool `json:"queued"`
+	Unseen bool `json:"unseen,omitempty"`
 }
 
 func (a *app) docGateCommand(ctx context.Context, cmd pluginsdk.CommandRun, args docGateArgs) (any, error) {
@@ -432,22 +433,140 @@ func (a *app) docGateCommand(ctx context.Context, cmd pluginsdk.CommandRun, args
 		return nil, errDocGateArg
 	}
 	s := a.session(args.Session)
-	if s == nil {
+	if s == nil || s.snapshot().Workspace != cmd.WorkspaceID {
 		return docGateResult{}, nil
 	}
-	rec := a.afkRec(s.snapshot())
-	if rec.Workspace != cmd.WorkspaceID || !turnRunning(rec) {
-		return docGateResult{}, nil
-	}
-	gates, err := a.gates(ctx)
+	doc := gatedDoc{Workspace: cmd.WorkspaceID, For: cmp.Or(args.For, args.Session), Path: args.Path, Mode: args.Mode, Title: args.Title}
+	held, err := a.doneHolds(ctx, s)
 	if err != nil {
 		return nil, err
 	}
-	gates = doneGates(gates, rec)
-	if !turnGated(gates) || !mayHoldDone(ctx, gates, rec) {
+	if held && s.queueDoc(doc, a.parentAnswers(s)) {
+		return docGateResult{Queued: true}, nil
+	}
+	if args.Mode != docGateOpen {
 		return docGateResult{}, nil
 	}
-	return docGateResult{Queued: s.queueDoc(gatedDoc{Workspace: rec.Workspace, For: cmp.Or(args.For, args.Session), Path: args.Path, Mode: args.Mode, Title: args.Title}, a.parentAnswers(s))}, nil
+	shown, err := a.macOn(ctx, cmd.WorkspaceID, args.Session)
+	if err != nil || shown {
+		return docGateResult{}, err
+	}
+	s.keepUnseen([]gatedDoc{doc})
+	if shown, err := a.macOn(ctx, cmd.WorkspaceID, args.Session); err == nil && shown {
+		a.openOnSelect(s)
+	}
+	return docGateResult{Queued: true, Unseen: true}, nil
+}
+
+func (a *app) doneHolds(ctx context.Context, s *session) (bool, error) {
+	rec := a.afkRec(s.snapshot())
+	if !turnRunning(rec) {
+		return false, nil
+	}
+	gates, err := a.gates(ctx)
+	if err != nil {
+		return false, err
+	}
+	gates = doneGates(gates, rec)
+	return turnGated(gates) && mayHoldDone(ctx, gates, rec), nil
+}
+
+func (s *session) keepUnseen(docs []gatedDoc) {
+	if len(docs) == 0 {
+		return
+	}
+	s.mu.Lock()
+	s.loadLocked()
+	for _, doc := range docs {
+		if doc.At.IsZero() {
+			doc.At = time.Now().UTC()
+		}
+		if doc.Turn == 0 && doc.For == s.rec.ID {
+			doc.Turn = s.turn
+		}
+		doc.Missed = 0
+		kept := slices.DeleteFunc(slices.Clone(s.rec.OpenOnSelect), func(d gatedDoc) bool { return d.For == doc.For && d.Path == doc.Path })
+		s.rec.OpenOnSelect = append(kept, doc)
+	}
+	s.mu.Unlock()
+	s.changed(changeUpdate, true)
+}
+
+func (a *app) openOnSelect(s *session) {
+	s.mu.Lock()
+	docs := s.rec.OpenOnSelect
+	s.openAgain = s.openingDocs
+	if len(docs) == 0 || s.openingDocs {
+		s.mu.Unlock()
+		return
+	}
+	s.openingDocs = true
+	s.mu.Unlock()
+	go func() {
+		settled, missed := a.replayDocs(docs)
+		s.mu.Lock()
+		again := s.openAgain
+		s.openingDocs, s.openAgain = false, false
+		left := slices.DeleteFunc(slices.Clone(s.rec.OpenOnSelect), func(d gatedDoc) bool { return slices.Contains(settled, d) })
+		for i, d := range left {
+			if slices.Contains(missed, d) {
+				left[i].Missed++
+			}
+		}
+		s.rec.OpenOnSelect = left
+		s.mu.Unlock()
+		if len(settled) > 0 || len(missed) > 0 {
+			s.changed(changeUpdate, true)
+		}
+		if again {
+			a.openOnSelect(s)
+		}
+	}()
+}
+
+func (a *app) openAllOnSelect() {
+	for _, s := range a.allSessions() {
+		rec := s.snapshot()
+		if len(rec.OpenOnSelect) == 0 {
+			continue
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+		shown, err := a.macOn(ctx, rec.Workspace, rec.ID)
+		cancel()
+		if err == nil && shown {
+			a.openOnSelect(s)
+		}
+	}
+}
+
+func (a *app) dropUnseenOfClosed(s *session) {
+	s.mu.Lock()
+	dropped := s.rec.closed() && len(s.rec.OpenOnSelect) > 0
+	if dropped {
+		s.rec.OpenOnSelect = nil
+	}
+	s.mu.Unlock()
+	if dropped {
+		go s.changed(changeUpdate, true)
+	}
+}
+
+func (a *app) unseenOpens(s *session, docs []gatedDoc) (shown, unseen []gatedDoc) {
+	rec := s.snapshot()
+	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+	on, err := a.macOn(ctx, rec.Workspace, rec.ID)
+	cancel()
+	if err != nil || on {
+		return docs, nil
+	}
+	for _, d := range docs {
+		if d.Mode == docGateOpen {
+			unseen = append(unseen, d)
+		} else {
+			shown = append(shown, d)
+		}
+	}
+	return shown, unseen
 }
 
 func mayHoldDone(ctx context.Context, gates []gateConfig, rec record) bool {
@@ -509,6 +628,7 @@ func turnRunning(rec record) bool {
 }
 
 func (a *app) settleGatedDocs(s *session) {
+	a.dropUnseenOfClosed(s)
 	toParent := a.parentAnswers(s)
 	s.mu.Lock()
 	docs, closed := s.rec.GatedDocs, s.rec.closed()
@@ -527,7 +647,10 @@ func (a *app) settleGatedDocs(s *session) {
 			s.changed(changeUpdate, true)
 			return
 		}
+		docs, unseen := a.unseenOpens(s, docs)
 		settled, missed := a.replayDocs(docs)
+		s.keepUnseen(unseen)
+		settled = append(settled, unseen...)
 		s.mu.Lock()
 		again := s.replayAgain
 		s.replayingDocs, s.replayAgain = false, false

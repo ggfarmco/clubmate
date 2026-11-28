@@ -107,6 +107,7 @@ type record struct {
 	Calls           []*callHold    `json:"calls,omitempty"`
 	Spare           []callSpare    `json:"spare,omitempty"`
 	GatedDocs       []gatedDoc     `json:"gatedDocs,omitempty"`
+	OpenOnSelect    []gatedDoc     `json:"openOnSelect,omitempty"`
 	LimitWait       *limitWait     `json:"limitWait,omitempty"`
 	AuthWait        bool           `json:"authWait,omitempty"`
 	Aside           *asideInfo     `json:"asideInfo,omitempty"`
@@ -171,6 +172,7 @@ type sessionInfo struct {
 	SlotHold        *slotHoldView      `json:"slotHold,omitempty"`
 	SlotWaits       bool               `json:"slotWaits,omitempty"`
 	TurnHeld        bool               `json:"turnHeld,omitempty"`
+	PendingDocs     int                `json:"pendingDocs,omitempty"`
 	CallHeld        bool               `json:"callHeld,omitempty"`
 	Calls           []callView         `json:"calls,omitempty"`
 	HeldRound       *heldRoundView     `json:"heldRound,omitempty"`
