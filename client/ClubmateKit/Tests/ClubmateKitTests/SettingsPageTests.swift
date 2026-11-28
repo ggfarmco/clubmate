@@ -5,6 +5,7 @@ import ClubmateKit
 
 final class SettingsPageTests: XCTestCase {
     func testSettingsPageArgument() {
+        XCTAssertEqual(SettingsPage(argument: "this-mac"), .thisMac)
         XCTAssertEqual(SettingsPage(argument: "general"), .general)
         XCTAssertEqual(SettingsPage(argument: "shortcuts"), .shortcuts)
         XCTAssertEqual(SettingsPage(argument: "remote"), .plugin("remote"))

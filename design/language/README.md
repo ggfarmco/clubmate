@@ -39,7 +39,7 @@ Claude Design's answer to `design/brief/prompt.md`: the review, the design langu
          * types blue, not the warning amber;
          * diff fills at 15%, words at 28%;
          * the themes ship by name through `colors/clubmate.lua`.
-   * `Mac-Settings-Remote`: the Settings → Remote page as built (native form; Remote is one plugin page in the Settings sidebar) with this Mac's name and colour, the title-bar option and paired devices.
+   * `Mac-Settings-Remote`: the Settings → Remote page as built before the settings redesign (native form). Replaced by `design/features/settings/final-ThisMac` (this Mac's name, colour and title-bar option on the This Mac page) and the rules in `design/features/settings/rules.md`; Remote keeps a pointer row, the device list and pairing.
    * `Mac-AlwaysAllow`: the Mac confirm for Always allow…. ⌥2 opens it, and ⌥2 again stores the rule.
    * `Mac-ChatGraphStep`: the Code chat on a graph step, off until the loop runs it.
    * `K1-Check-Mac`, `K2-Check-Companion`: the build check of 1 Nov 2026 (divergences per screen with impact, class a–d and fix; verdicts; decisions). The fix list that goes with them is `design/check/fix-list.md`.

@@ -132,7 +132,7 @@ struct DevicesPreviewView: View {
                     openSettings()
                 }
             } else {
-                DevicesSettings(model: model, client: nil, active: true)
+                DevicesSettings(model: model, client: nil, active: true, mac: ThisMacIdentity(model: model, remote: nil, loaded: false)) { _ in }
             }
         }
         .frame(width: 460, height: 560)

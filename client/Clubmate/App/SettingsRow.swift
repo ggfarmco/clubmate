@@ -8,14 +8,7 @@ struct SettingsRow<Control: View>: View {
     @ViewBuilder let control: Control
 
     var body: some View {
-        HStack(spacing: 10) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                if !detail.isEmpty {
-                    SettingsDetail(detail)
-                }
-            }
-            Spacer(minLength: 10)
+        SettingsLabelRow(title: title, detail: detail) {
             control
         }
     }
@@ -29,10 +22,7 @@ struct SettingsDetail: View {
     }
 
     var body: some View {
-        Text(text)
-            .font(.subheadline)
-            .foregroundStyle(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
+        SettingsCaption(text)
     }
 }
 
@@ -44,13 +34,7 @@ struct SettingsStepper: View {
 
     var body: some View {
         SettingsRow(title: title, detail: detail) {
-            HStack(spacing: 6) {
-                Text(settingsPoints(value))
-                    .monospacedDigit()
-                Stepper(title, value: $value, in: range, step: 1)
-                    .labelsHidden()
-            }
-            .fixedSize()
+            SettingsStepperControl(title: title, value: $value, range: range)
         }
     }
 }
@@ -62,9 +46,7 @@ struct SettingsToggle: View {
 
     var body: some View {
         SettingsRow(title: title, detail: detail) {
-            Toggle(title, isOn: $isOn)
-                .toggleStyle(.switch)
-                .labelsHidden()
+            SettingsSwitch(title: title, isOn: $isOn)
         }
     }
 }

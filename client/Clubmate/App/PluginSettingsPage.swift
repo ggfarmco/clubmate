@@ -120,35 +120,23 @@ final class SettingsPlugins {
     }
 }
 
-extension PluginStatus {
-    var statusColor: Color {
-        switch state {
-        case "running": .green
-        case "starting", "backoff": .orange
-        case "failed": .red
-        default: .secondary
-        }
-    }
-}
-
 struct PluginSidebarRow: View {
     let plugin: PluginStatus
     let icon: String
+    let selected: Bool
+    let action: () -> Void
+
+    @Environment(\.theme) private var theme
 
     var body: some View {
-        HStack {
-            Label {
-                Text(plugin.name)
-            } icon: {
-                SymbolIcon(name: icon, size: 17)
+        SettingsSidebarRow(title: plugin.name, icon: icon, muted: !plugin.isEnabled, selected: selected, action: action) {
+            if !plugin.isEnabled {
+                Text("off")
+                    .font(theme.uiSmall)
+                    .foregroundStyle(theme.muted)
+            } else if plugin.state == "failed" {
+                BadgeLabel(text: "failed", tone: theme.danger)
             }
-            .lineLimit(1)
-            .foregroundStyle(plugin.isEnabled ? .primary : .secondary)
-            Spacer(minLength: 4)
-            Circle()
-                .fill(plugin.statusColor)
-                .frame(width: 6, height: 6)
-                .help(plugin.stateLabel)
         }
     }
 }
@@ -157,6 +145,7 @@ struct PluginSettingsPage: View {
     let plugin: PluginStatus
     let plugins: SettingsPlugins
     @Bindable var settings: AppSettings
+    let mac: ThisMacIdentity
     let select: (SettingsPage) -> Void
 
     @Environment(AppModel.self) private var app
@@ -170,30 +159,26 @@ struct PluginSettingsPage: View {
                     if let error = await plugins.restart(plugin.id) { banner?.show(error) }
                 }
             }
-            Divider()
             if !plugin.isEnabled {
-                Form {
-                    Section {
-                        Text("\(plugin.name) is off. It doesn't run, and its section, commands and agent tools are gone until you turn it on.")
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
+                SettingsPageBody {
+                    SettingsCaption("\(plugin.name) is off. It doesn't run, and its section, commands and agent tools are gone until you turn it on with the switch above.", tone: theme.text2)
                 }
-                .formStyle(.grouped)
-            } else if plugin.id == "remote" {
-                DevicesSettings(model: app.remoteDevices, client: app.supervisor.client, active: true)
+            } else if plugin.id == ThisMacIdentity.plugin {
+                VStack(spacing: 0) {
+                    failure
+                    DevicesSettings(model: app.remoteDevices, client: app.supervisor.client, active: true, mac: mac, select: select)
+                }
             } else {
-                Form {
+                SettingsPageBody {
+                    failure
                     if PluginNativeRows.has(plugin.id) || plugin.declaresSettings || !PaneFontRows.has(plugin) {
-                        Section {
+                        SettingsGroup(title: sectionTitle) {
                             PluginNativeRows(plugin: plugin.id, settings: settings, select: select)
                             pluginView
-                        } header: {
-                            if let sectionTitle { Text(sectionTitle) }
                         }
                     }
                     if PaneFontRows.has(plugin) {
-                        Section("Font") {
+                        SettingsGroup(title: "Font") {
                             PaneFontRows(title: "Font", key: plugin.id, settings: settings)
                             if plugin.id == "agents" {
                                 PaneFontRows(title: "Chat font", key: PaneFont.chat, settings: settings)
@@ -205,9 +190,17 @@ struct PluginSettingsPage: View {
                     }
                     shortcuts
                 }
-                .formStyle(.grouped)
                 .task(id: plugin.id) { if plugin.id == "agents" { await app.claude.refresh() } }
             }
+        }
+    }
+
+    @ViewBuilder private var failure: some View {
+        if plugin.isEnabled, !plugin.healthy, !plugin.lastError.isEmpty {
+            SettingsCaption(plugin.lastError, tone: theme.danger)
+                .lineLimit(3)
+                .textSelection(.enabled)
+                .padding(plugin.id == ThisMacIdentity.plugin ? EdgeInsets(top: SettingsMetrics.page.top, leading: SettingsMetrics.page.leading, bottom: 0, trailing: SettingsMetrics.page.trailing) : EdgeInsets())
         }
     }
 
@@ -230,7 +223,7 @@ struct PluginSettingsPage: View {
 
     @ViewBuilder private var shortcuts: some View {
         if !plugin.shortcuts.shortcuts.isEmpty {
-            Section("Shortcuts") {
+            SettingsGroup(title: "Shortcuts") {
                 ShortcutRows(group: plugin.shortcuts)
             }
         }
@@ -241,13 +234,14 @@ struct PluginSettingsPage: View {
             SDUISettingsRows(tree: view.tree, slot: slot, rev: view.rev) { [store] event in
                 await store.send(event)
             }
-            .environment(\.theme, theme.interface(family: FontFamily.system, size: NSFont.systemFontSize).withoutGutter())
+            .environment(\.theme, theme.withoutGutter())
+            .tint(theme.foreground)
         } else if plugin.declaresSettings, plugin.healthy || plugin.state == "starting" {
             ProgressView().controlSize(.small)
         } else if plugin.declaresSettings {
-            Text("Shows once \(plugin.name) is running").foregroundStyle(.secondary)
+            SettingsCaption("Shows once \(plugin.name) is running.", tone: theme.text2)
         } else if !PluginNativeRows.has(plugin.id), !PaneFontRows.has(plugin) {
-            Text("No settings.").foregroundStyle(.secondary)
+            SettingsCaption("No settings.", tone: theme.text2)
         }
     }
 }
@@ -260,47 +254,38 @@ private struct PluginSettingsHeader: View {
     @Binding var enabled: Bool
     let restart: () -> Void
 
+    @Environment(\.theme) private var theme
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 10) {
-                SymbolIcon(name: icon, size: 17)
-                    .foregroundStyle(.secondary)
-                Text(plugin.name)
-                    .font(.title3.weight(.semibold))
-                    .lineLimit(1)
-                    .layoutPriority(1)
-                Text("\(plugin.id) \(plugin.manifest.version)")
-                    .font(.caption.monospaced())
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                Spacer(minLength: 10)
-                HStack(spacing: 6) {
-                    Circle().fill(plugin.statusColor).frame(width: 7, height: 7)
-                    Text(plugin.stateLabel).lineLimit(1)
-                }
-                .font(.caption)
-                if plugin.isEnabled {
-                    Button("Restart", action: restart)
-                        .disabled(restarting || switching || plugin.state == "starting")
-                        .help("Stop \(plugin.name) and start it again")
-                }
-                Toggle("Enabled", isOn: $enabled)
-                    .toggleStyle(.switch)
-                    .labelsHidden()
-                    .disabled(switching)
-                    .help(enabled ? "Turn \(plugin.name) off" : "Turn \(plugin.name) on")
+        SettingsPageHeader(title: plugin.name, caption: "\(plugin.id) \(plugin.manifest.version)") {
+            SymbolIcon(name: icon, size: 16)
+                .foregroundStyle(plugin.isEnabled ? theme.foreground : theme.muted)
+        } trailing: {
+            if plugin.isEnabled {
+                BadgeLabel(text: badge.text, tone: badge.tone)
+                    .help(plugin.stateLabel)
             }
-            if plugin.isEnabled, !plugin.healthy, !plugin.lastError.isEmpty {
-                Text(plugin.lastError)
-                    .font(.caption)
-                    .foregroundStyle(.red)
-                    .lineLimit(2)
-                    .textSelection(.enabled)
+            Spacer(minLength: theme.spacing.l)
+            if plugin.isEnabled {
+                Button(action: restart) {
+                    Label("Restart", systemImage: "arrow.clockwise")
+                }
+                .buttonStyle(SettingsButtonStyle(kind: plugin.state == "failed" ? .secondary : .ghost))
+                .disabled(restarting || switching || plugin.state == "starting")
+                .help("Stop \(plugin.name) and start it again")
             }
+            SettingsSwitch(title: enabled ? "Turn \(plugin.name) off" : "Turn \(plugin.name) on", isOn: $enabled)
+                .disabled(switching)
         }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 12)
+    }
+
+    private var badge: (text: String, tone: Color?) {
+        switch plugin.state {
+        case "running": ("running", nil)
+        case "failed": ("failed", theme.danger)
+        case "backoff": (plugin.stateLabel, theme.warning)
+        default: (plugin.stateLabel, nil)
+        }
     }
 }
 
@@ -320,20 +305,14 @@ private struct PluginNativeRows: View {
         switch plugin {
         case "terminals":
             SettingsRow(title: "Family", detail: "Every terminal and nvim, and code, commands and diffs in the interface.") {
-                Picker("Font", selection: fontFamily) {
-                    Text("\(BundledFonts.mono) (built-in)").tag("")
-                    ForEach(FontFamilies.monospaced.filter { $0 != BundledFonts.mono }, id: \.self) { Text($0).tag($0) }
-                }
-                .labelsHidden()
-                .fixedSize()
+                SettingsPicker(title: "Font", selection: fontFamily, options: [("", "\(BundledFonts.mono) (built-in)")] + FontFamilies.monospaced.filter { $0 != BundledFonts.mono }.map { ($0, $0) })
             }
             SettingsStepper(title: "Font size", detail: "Every terminal and nvim. ⌘+ in a terminal changes this too.", value: terminalFontSize, range: AppSettings.terminalFontRange)
             SettingsRow(title: "Config file", detail: "Clubmate's own Ghostty config; ~/.config/ghostty is not read. Font and size above are written here.") {
-                HStack(spacing: 6) {
-                    Button("Open") { NSWorkspace.shared.open(GhosttyApp.configFileForEditing()) }
-                    Button("Reload") { GhosttyApp.shared.reloadConfig() }
-                }
-                .fixedSize()
+                Button("Open") { NSWorkspace.shared.open(GhosttyApp.configFileForEditing()) }
+                    .buttonStyle(SettingsButtonStyle())
+                Button("Reload") { GhosttyApp.shared.reloadConfig() }
+                    .buttonStyle(SettingsButtonStyle())
             }
             if let source = GhosttyConfigReader.systemConfig {
                 SettingsRow(title: "Import from Ghostty", detail: "Copies \(source.path(percentEncoded: false).replacingOccurrences(of: NSHomeDirectory(), with: "~")) into Clubmate's config, except its theme and colours.") {
@@ -344,12 +323,13 @@ private struct PluginNativeRows: View {
                             banner?.show("Import failed: \(error.localizedDescription)")
                         }
                     }
-                    .fixedSize()
+                    .buttonStyle(SettingsButtonStyle())
                 }
             }
         case "editor-nvim":
             SettingsRow(title: "Font", detail: "nvim runs in a terminal and uses the Terminals font; the chat beside it uses Agents → Chat font.") {
-                Button("Open Terminals") { select(.plugin("terminals")) }
+                Button("Open Terminals ›") { select(.plugin("terminals")) }
+                    .buttonStyle(SettingsButtonStyle(kind: .ghost))
             }
         default:
             EmptyView()
@@ -371,38 +351,43 @@ private struct ClaudeCodeSettings: View {
 
     private static let tool = CommandLineTool.name(flavor: ClaudeConnector.bundleFlavor())
 
+    @Environment(\.theme) private var theme
+
     @ViewBuilder var body: some View {
         if app.claude.phase != .missing {
-            Section("Claude Code") {
-                LabeledContent("Connection") {
+            SettingsGroup(title: "Claude Code") {
+                SettingsRow(title: "Connection") {
                     switch app.claude.phase {
                     case .checking, .missing:
                         ProgressView().controlSize(.small)
                     case .disconnected:
                         Button("Connect Claude Code") { Task { await app.claude.connect() } }
+                            .buttonStyle(SettingsButtonStyle())
                             .disabled(app.claude.busy)
                     case .other(let command):
-                        HStack {
-                            Text("\(app.claude.serverName) runs \(command.isEmpty ? "another command" : command)")
-                                .lineLimit(1)
-                                .truncationMode(.middle)
-                            Button("Reconnect") { Task { await app.claude.connect() } }
-                                .disabled(app.claude.busy)
-                        }
+                        Text("\(app.claude.serverName) runs \(command.isEmpty ? "another command" : command)")
+                            .foregroundStyle(theme.text2)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                        Button("Reconnect") { Task { await app.claude.connect() } }
+                            .buttonStyle(SettingsButtonStyle())
+                            .disabled(app.claude.busy)
                     case .connected:
-                        HStack {
-                            Text("Connected")
-                            Button("Reconnect") { Task { await app.claude.connect() } }
-                                .disabled(app.claude.busy)
-                        }
+                        Text("Connected")
+                            .foregroundStyle(theme.text2)
+                        Button("Reconnect") { Task { await app.claude.connect() } }
+                            .buttonStyle(SettingsButtonStyle(kind: .ghost))
+                            .disabled(app.claude.busy)
                     }
                 }
                 SettingsRow(title: "Notification hooks", detail: "Merge into ~/.claude/settings.json; needs the “\(Self.tool)” command and jq.") {
                     Button(hooksCopied ? "Copied" : "Copy Hooks") { copyHooks() }
+                        .buttonStyle(SettingsButtonStyle())
                 }
                 if !app.claude.output.isEmpty {
                     Text(app.claude.output)
-                        .font(.caption.monospaced())
+                        .font(theme.uiSmall)
+                        .foregroundStyle(theme.text2)
                         .textSelection(.enabled)
                 }
             }
@@ -434,19 +419,13 @@ struct PaneFontRows: View {
         SettingsRow(title: title) {
             FontFamilyPicker(selection: family, inherited: settings.interfaceFontFamily, probe: "font.\(key)")
         }
-        SettingsRow(title: "\(title) size") {
-            HStack(spacing: 10) {
-                if settings.paneFontSizes[key] != nil {
-                    Button("Reset") { settings.resetPaneFont(key) }
-                        .help("Follow the interface font size again")
-                }
-                Text(settings.paneFontSizes[key] == nil ? "General · \(settingsPoints(settings.paneFontSize(key)))" : settingsPoints(settings.paneFontSize(key)))
-                    .monospacedDigit()
-                    .foregroundStyle(settings.paneFontSizes[key] == nil ? .secondary : .primary)
-                Stepper("\(title) size", value: size, in: AppSettings.interfaceFontRange, step: 1)
-                    .labelsHidden()
+        SettingsRow(title: "\(title) size", detail: settings.paneFontSizes[key] == nil ? "Follows General." : "") {
+            SettingsStepperControl(title: "\(title) size", value: size, range: AppSettings.interfaceFontRange, text: settingsPoints(settings.paneFontSize(key)))
+            if settings.paneFontSizes[key] != nil {
+                Button("Reset") { settings.resetPaneFont(key) }
+                    .buttonStyle(SettingsButtonStyle(kind: .ghost))
+                    .help("Follow the interface font size again")
             }
-            .fixedSize()
         }
     }
 
@@ -486,9 +465,9 @@ struct FontFamilyPicker: View {
                 .labelsHidden()
             }
         } label: {
-            Text(title)
+            SettingsMenuLabel(text: title)
         }
-        .fixedSize()
+        .settingsMenu()
         .testNode(probe, role: "menu")
     }
 
