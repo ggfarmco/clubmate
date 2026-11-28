@@ -407,7 +407,7 @@ struct SessionListView: View {
                 } else {
                     SessionRow(session: item.node.session, depth: item.depth, waitingChildren: item.node.waitingDescendants, waitingAsides: item.node.waitingAsides, chevron: item.toggleCount == nil, taskRow: item.taskRow, place: row.place, mirror: row.section.hasPrefix(ListSection.inboxPrefix), words: store.treeMode)
                 }
-                if let count = item.toggleCount, !wide {
+                if let count = item.toggleCount {
                     SubagentToggle(count: count, expanded: item.expanded) {
                         Motion.disclose { store.toggleTree(item) }
                     }
@@ -419,13 +419,6 @@ struct SessionListView: View {
             .tag(item.id)
             .selectionDisabled(item.repo != nil)
             .columnRow(selected: picked == item.id)
-            .contextMenu {
-                if let count = item.toggleCount, wide {
-                    Button(item.expanded ? "Hide \(count) Subagents" : "Show \(count) Subagents", systemImage: item.expanded ? "chevron.up" : "chevron.down") {
-                        Motion.disclose { store.toggleTree(item) }
-                    }
-                }
-            }
             .accessibilityIdentifier(row.section.hasPrefix("inbox") ? "inbox." + item.id : "row." + item.id)
             .onAppear { store.visibleRows.insert(row.id) }
             .onDisappear { store.visibleRows.remove(row.id) }

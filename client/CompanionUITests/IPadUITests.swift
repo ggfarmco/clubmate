@@ -34,6 +34,25 @@ final class IPadUITests: XCTestCase {
         XCTAssertTrue(shown(row))
     }
 
+    func testTheSubagentCountUnfoldsTheTreeWithoutOpeningTheParent() {
+        let app = launch(open: "tab:agents", ["-perfFixture", "YES"])
+        let show = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Show ' AND label ENDSWITH ' subagents'")).firstMatch
+        let child = app.staticTexts["row.agt_000000000000093d"]
+        let list = app.collectionViews.firstMatch
+        XCTAssertTrue(app.staticTexts["Add stock reservation expiry #0"].waitForExistence(timeout: 15))
+        for _ in 0..<12 where !(show.exists && show.isHittable) {
+            list.swipeUp()
+        }
+        XCTAssertTrue(shown(show))
+        XCTAssertFalse(child.exists)
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.lifetime = .keepAlways
+        add(shot)
+        show.tap()
+        XCTAssertTrue(child.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["No Session Selected"].exists)
+    }
+
     func testNoTabBarNoWorkspaceTabNoListTitle() {
         let app = launch(open: "tab:agents")
         _ = sessionRow(app)

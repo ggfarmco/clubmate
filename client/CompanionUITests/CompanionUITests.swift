@@ -137,6 +137,22 @@ final class CompanionUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Show 1 subagents"].exists)
     }
 
+    func testTheSubagentCountUnfoldsTheTreeAndStaysOnTheList() {
+        let app = launch(open: "agents", ["-perfFixture", "YES"])
+        let show = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Show ' AND label ENDSWITH ' subagents'")).firstMatch
+        let child = app.staticTexts["row.agt_000000000000093d"]
+        XCTAssertTrue(app.staticTexts["Add stock reservation expiry #0"].waitForExistence(timeout: 15))
+        for _ in 0..<15 where !(show.exists && show.isHittable && clearOfTabBar(show, in: app)) {
+            app.swipeUp()
+        }
+        XCTAssertTrue(show.exists && show.isHittable, "the subagent toggle is not on screen")
+        XCTAssertFalse(child.exists)
+        add(screenshot(app, "folded"))
+        show.tap()
+        XCTAssertTrue(child.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.textViews["composer"].exists)
+    }
+
     func testALandReviewerHasNoRowUnlessItAsksThenItNestsUnderItsLander() {
         let app = launch(open: "agents", ["-landReview", "YES"])
         XCTAssertTrue(app.descendants(matching: .any)["inbox.agt_00000000000000b1"].waitForExistence(timeout: 10))
