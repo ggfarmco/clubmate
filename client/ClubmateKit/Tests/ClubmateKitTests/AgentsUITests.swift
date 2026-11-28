@@ -217,15 +217,16 @@ final class AgentsUITests: XCTestCase {
         ])])
 
         XCTAssertEqual(composer.pickers().map(\.label), ["Opus 5.5", "Effort: High", "Advisor: Default"])
-        XCTAssertEqual(SDUIPicker.summary(composer.pickers()), "Opus 5.5 · High")
-        let merging = SDUINode(type: "composer", props: ["pickers": .array([
-            .object(["id": .string("finish"), "title": .string("Finish"), "value": .string("merge"), "options": .array([option("ask", "Ask"), option("merge", "Merge to main")])]),
-        ])])
-        XCTAssertEqual(SDUIPicker.summary(merging.pickers()), "Merge to main")
-        let toggles = SDUINode(type: "composer", props: ["pickers": .array(["fast", "ultracode", "afk"].map { id in
-            .object(["id": .string(id), "title": .string(id), "value": .string(id == "ultracode" ? "false" : "true"), "options": .array([]), "toggle": .bool(true)])
-        })])
-        XCTAssertEqual(SDUIPicker.summary(toggles.pickers()), "fast")
+        let chipped = SDUINode(type: "composer", props: [
+            "chip": .array([.object(["text": .string("Claude Plan"), "nonDefault": .bool(true)]), .object(["text": .string("Opus 5.5")])]),
+            "pickers": .array([
+                .object(["id": .string("model"), "value": .string("opus"), "options": .array([]), "section": .string("Model and effort")]),
+                .object(["id": .string("finish"), "value": .string("ask"), "options": .array([]), "section": .string("Finish")]),
+                .object(["id": .string("advisor"), "value": .string(""), "options": .array([]), "section": .string("Model and effort")]),
+            ]),
+        ])
+        XCTAssertEqual(chipped.composerChip().map(\.nonDefault), [true, false])
+        XCTAssertEqual(SDUIPicker.sections(chipped.pickers()).map { "\($0.title): \($0.pickers.map(\.id))" }, ["Model and effort: [\"model\", \"advisor\"]", "Finish: [\"finish\"]"])
 }
 
     func testTranscriptGroupsAdjacentToolCards() {

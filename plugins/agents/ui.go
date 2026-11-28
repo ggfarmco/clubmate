@@ -55,6 +55,7 @@ type uiState struct {
 	steers         map[string]bool
 	noResume       map[string]bool
 	advisors       map[string]string
+	defaults       defaultCache
 	present        map[string]bool
 	sections       map[string]string
 	watched        map[string][]string
@@ -572,6 +573,10 @@ func (a *app) screen(ctx context.Context, workspaceID string, s *session, childr
 		forked = cmp.Or(f.snapshot().Title, "New session")
 	}
 	share := a.usage.sessionShare(a.spendTree().of(sid))
+	weekResets := a.usage.snapshot().Windows[windowSevenDay].ResetsAt
+	queueLine := a.queueLine(sid)
+	linked := linkedWorktree(v.Session.Worktree)
+	defaults := a.defaultsOf(ctx, v)
 	a.uiMu.Lock()
 	defer a.uiMu.Unlock()
 	st.open.prune(open.Items)
@@ -607,6 +612,10 @@ func (a *app) screen(ctx context.Context, workspaceID string, s *session, childr
 		Children:     row.Children,
 		Row:          row,
 		Share:        share,
+		WeekResets:   weekResets,
+		QueueLine:    queueLine,
+		Linked:       linked,
+		Defaults:     defaults,
 		Now:          time.Now(),
 		FromTitles:   fromTitles,
 		Context:      ctxScreen,

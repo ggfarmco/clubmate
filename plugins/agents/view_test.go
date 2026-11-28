@@ -3,6 +3,7 @@ package main
 import (
 	"cmp"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"reflect"
 	"slices"
@@ -827,13 +828,50 @@ func TestConfigPickers(t *testing.T) {
 
 	got := nodesOf(tree, "composer")[0].Props["pickers"].([]sdui.Picker)
 	require.Len(t, got, 6)
-	assert.Equal(t, sdui.Picker{ID: "model", Help: "Model", Value: "opus", Options: []sdui.Option{{Value: "sonnet", Label: "Sonnet 5"}, {Value: "opus", Label: "Opus 5.5"}}}, got[0])
+	assert.Equal(t, sdui.Picker{ID: "model", Help: "Model", Value: "opus", Options: []sdui.Option{{Value: "sonnet", Label: "Sonnet 5"}, {Value: "opus", Label: "Opus 5.5"}}, Section: sectionModel}, got[0])
+	assert.Equal(t, []string{sectionModel, sectionModel, sectionFinish, sectionFinish, sectionFinish}, []string{got[1].Section, got[2].Section, got[3].Section, got[4].Section, got[5].Section})
 	assert.Equal(t, []string{"Effort", "Advisor", "Finish", "Handoff", "AFK"}, []string{got[1].Title, got[2].Title, got[3].Title, got[4].Title, got[5].Title})
 	assert.Equal(t, []string{"opus", "ask", "off", "false"}, []string{got[2].Value, got[3].Value, got[4].Value, got[5].Value})
 
 	v.Session.ParentSession = "agt_0"
 	child := nodesOf(mainView(screen{View: v, Composer: "agt_1/composer/0", Advisor: "opus"}), "composer")[0].Props["pickers"].([]sdui.Picker)
 	assert.Equal(t, "Advisor", child[len(child)-1].Title)
+}
+
+func TestComposerChipMarksPartsThatDifferFromTheDefaults(t *testing.T) {
+	t.Parallel()
+	var configs []acp.SessionConfigOption
+	require.NoError(t, json.Unmarshal([]byte(`[
+		{"id":"model","name":"Model","category":"model","type":"select","currentValue":"opus","options":[{"value":"sonnet","name":"Sonnet 5"},{"value":"opus","name":"Opus 5.5"}]},
+		{"id":"effort","name":"Effort","category":"thought_level","type":"select","currentValue":"high","options":[{"value":"high","name":"High"}]},
+		{"id":"fast","name":"Fast","type":"boolean","currentValue":true},
+		{"id":"thinking","name":"Thinking","type":"boolean","currentValue":false}
+	]`), &configs))
+	v := transcriptView{
+		Session: record{ID: "agt_1", Worktree: "/r/a", Agent: agentClaude, Status: statusIdle, Mode: "plan", Finish: finishMerge},
+		Modes:   []acp.SessionMode{{ID: "default", Name: "Default"}, {ID: "plan", Name: "Plan"}},
+		Configs: configs,
+	}
+	sc := screen{View: v, Composer: "agt_1/composer/0", Defaults: sessionDefaults{Mode: "default", Configs: map[string]string{"model": "sonnet", "effort": "high", "thinking": "true"}, Finish: finishMerge}}
+	tree := mainView(sc)
+	require.NoError(t, internalsdui.Validate(tree))
+	assert.Equal(t, []sdui.ComposerChipPart{{Text: "Claude Plan", NonDefault: true}, {Text: "Opus 5.5", NonDefault: true}, {Text: "High"}, {Text: "Fast"}, {Text: "Thinking off", NonDefault: true}, {Text: "Merge to main"}}, nodesOf(tree, "composer")[0].Props["chip"])
+
+	sc.View.Session.ParentSession = "agt_0"
+	assert.Len(t, composerChip(sc), 5)
+}
+
+func TestDefaultCacheRetriesAReadErrorAndKeepsNotFound(t *testing.T) {
+	t.Parallel()
+	var c defaultCache
+	reads := 0
+	failing := func() (string, error) { reads++; return "", errors.New("storage down") }
+	assert.Empty(t, c.get("mode/a", failing))
+	assert.Equal(t, "plan", c.get("mode/a", func() (string, error) { reads++; return "plan", nil }))
+	assert.Equal(t, "plan", c.get("mode/a", failing))
+	assert.Empty(t, c.get("mode/b", func() (string, error) { reads++; return "", nil }))
+	assert.Empty(t, c.get("mode/b", failing))
+	assert.Equal(t, 3, reads)
 }
 
 func TestComposerClipsCommandDescriptions(t *testing.T) {
@@ -961,24 +999,28 @@ func TestHeaderMetaRepeatsTheSidebarDetail(t *testing.T) {
 
 func TestSessionHeaderSendsDetailsContextAndUrgentBadgesFirst(t *testing.T) {
 	t.Parallel()
-	rec := record{ID: "agt_p", Worktree: "/r/a", Agent: agentClaude, Status: statusError, AFK: true}
+	now := time.Date(2026, 11, 28, 17, 0, 0, 0, time.Local)
+	rec := record{ID: "agt_p", Worktree: "/r/a", Agent: agentClaude, Status: statusError, AFK: true, CreatedAt: now.Add(-2 * time.Minute), UpdatedAt: now.Add(-time.Minute)}
 	sc := screen{
-		View:     transcriptView{Session: rec, Usage: &acp.UsageUpdate{Used: 85, Size: 100}},
-		Row:      sessionRow{Notify: notifyMuted, Ungated: &ungatedView{Badge: "ungated"}},
-		Share:    map[string]float64{windowFiveHour: 6, windowSevenDay: 0.2},
-		Now:      time.Now(),
-		Composer: "agt_p/composer/0",
+		View:       transcriptView{Session: rec, Usage: &acp.UsageUpdate{Used: 170_000, Size: 200_000}},
+		Row:        sessionRow{Notify: notifyMuted, Ungated: &ungatedView{Badge: "ungated"}},
+		Branch:     "main",
+		QueueLine:  "1/2 → main · testing",
+		Share:      map[string]float64{windowFiveHour: 6, windowSevenDay: 0.2},
+		WeekResets: time.Date(2026, 11, 30, 9, 0, 0, 0, time.Local).Unix(),
+		Now:        now,
+		Composer:   "agt_p/composer/0",
 	}
 	tree := mainView(sc)
 	require.NoError(t, internalsdui.Validate(tree))
 
 	h := nodesOf(tree, "header")[0]
 	assert.Equal(t, []sdui.HeaderDetail{
-		{Label: "Context", Value: "85%"},
-		{Label: "5h window", Value: "≈6%"},
-		{Label: "7d window", Value: "<1%"},
-		{Label: "AFK", Value: "on"},
-		{Label: "Notify", Value: "Muted"},
+		{Label: "Activity", Value: "1 min ago · since 16:58"},
+		{Label: "Branch", Value: "main · no worktree"},
+		{Label: "Landing", Value: "1/2 → main · testing"},
+		{Label: "Context", Value: "85% · 170k / 200k"},
+		{Label: "Limits", Value: "5 h ≈6% · 7 d <1% · resets Mon"},
 	}, h.Props["details"])
 	assert.Equal(t, sdui.HeaderContext{Fill: 85, Tone: "warning"}, h.Props["context"])
 	assert.Equal(t, true, h.Props["compact"])
@@ -1240,7 +1282,7 @@ func TestThoughtCarriesItsDuration(t *testing.T) {
 	assert.Equal(t, []any{4, nil}, seconds)
 }
 
-func TestSessionHeaderNamesStatusAgentBranchAndMode(t *testing.T) {
+func TestSessionHeaderHasNoCaption(t *testing.T) {
 	t.Parallel()
 	v := transcriptView{
 		Session: record{ID: "agt_1", Worktree: "/r/a", Agent: agentClaude, Title: "Rate-limit", Status: statusWaiting, Mode: "default"},
@@ -1250,7 +1292,10 @@ func TestSessionHeaderNamesStatusAgentBranchAndMode(t *testing.T) {
 	require.NoError(t, internalsdui.Validate(tree))
 
 	h := nodesOf(tree, "header")[0]
-	assert.Equal(t, []any{"Rate-limit", "waiting", "Claude", "detached · 03a9ff5f", "Ask before edits"}, []any{h.Props["title"], h.Props["status"], h.Props["agent"], h.Props["branch"], h.Props["mode"]})
+	assert.Equal(t, []any{"Rate-limit", "waiting"}, []any{h.Props["title"], h.Props["status"]})
+	assert.NotContains(t, h.Props, "agent")
+	assert.NotContains(t, h.Props, "branch")
+	assert.NotContains(t, h.Props, "mode")
 	assert.Equal(t, []sdui.HeaderBadge{{Text: "waiting for you", Tone: "warning"}}, h.Props["badges"])
 	assert.Equal(t, []string{"agt_1/stop"}, []string{h.Children[0].ID})
 }
@@ -1282,18 +1327,23 @@ func TestComposerPlaceholderFollowsState(t *testing.T) {
 	for _, tc := range []struct {
 		rec     record
 		pending map[string]bool
+		sent    bool
 		want    string
 	}{
-		{record{Status: statusIdle}, nil, "Message Claude…"},
-		{record{Status: statusRunning}, nil, "Queue a message"},
-		{record{Status: statusDone, Asks: true}, nil, "Answer Claude…"},
-		{record{Status: statusWaiting}, map[string]bool{"elicitation-1": true}, "Answer Claude…"},
+		{record{Status: statusIdle}, nil, false, "Message Claude… · / commands, @ files"},
+		{record{Status: statusIdle}, nil, true, "Message Claude…"},
+		{record{Status: statusRunning}, nil, true, "Queue a message"},
+		{record{Status: statusDone, Asks: true}, nil, true, "Answer Claude…"},
+		{record{Status: statusWaiting}, map[string]bool{"elicitation-1": true}, true, "Answer Claude…"},
 	} {
 		tc.rec.ID, tc.rec.Agent = "agt_1", agentClaude
-		v := transcriptView{Session: tc.rec, Entries: []*entry{{Kind: entryElicitation, ID: "elicitation-1", Turn: 1}}}
-		n := composer(screen{View: v, Composer: "agt_1/composer/0", Pending: tc.pending})
+		entries := []*entry{{Kind: entryElicitation, ID: "elicitation-1", Turn: 1}}
+		if tc.sent {
+			entries = append(entries, &entry{Kind: entryUser, ID: "prompt-1", Turn: 1, Text: "hi"})
+		}
+		n := composer(screen{View: transcriptView{Session: tc.rec, Entries: entries}, Composer: "agt_1/composer/0", Pending: tc.pending})
 		assert.Equal(t, tc.want, n.Props["placeholder"], tc.rec.Status)
-		assert.Equal(t, composerHint, n.Props["hint"])
+		assert.Nil(t, n.Props["hint"])
 	}
 }
 

@@ -283,6 +283,12 @@ type Picker struct {
 	Value   string   `json:"value"`
 	Options []Option `json:"options"`
 	Toggle  bool     `json:"toggle,omitempty"`
+	Section string   `json:"section,omitempty"`
+}
+
+type ComposerChipPart struct {
+	Text       string `json:"text"`
+	NonDefault bool   `json:"nonDefault,omitempty"`
 }
 
 type ComposerProps struct {
@@ -292,6 +298,7 @@ type ComposerProps struct {
 	Modes       []Option
 	Mode        string
 	Pickers     []Picker
+	Chip        []ComposerChipPart
 	Commands    []Command
 	Attach      []string
 	Attachments []Attachment
@@ -892,9 +899,6 @@ type HeaderProps struct {
 	Status     string
 	StatusTone string
 	Segments   []string
-	Agent      string
-	Branch     string
-	Mode       string
 	Field      string
 	Error      string
 	Details    []HeaderDetail
@@ -904,7 +908,7 @@ type HeaderProps struct {
 
 func Header(title string, p HeaderProps, actions ...Node) Node {
 	props := withOptional(withOptional(map[string]any{"title": title}, "icon", p.Icon), "meta", p.Meta)
-	for _, kv := range [][2]string{{"status", p.Status}, {"statusTone", p.StatusTone}, {"agent", p.Agent}, {"branch", p.Branch}, {"mode", p.Mode}, {"field", p.Field}, {"error", p.Error}} {
+	for _, kv := range [][2]string{{"status", p.Status}, {"statusTone", p.StatusTone}, {"field", p.Field}, {"error", p.Error}} {
 		props = withOptional(props, kv[0], kv[1])
 	}
 	if len(p.Badges) > 0 {
@@ -1147,6 +1151,9 @@ func Composer(id string, p ComposerProps) Node {
 	}
 	if len(p.Pickers) > 0 {
 		props["pickers"] = p.Pickers
+	}
+	if len(p.Chip) > 0 {
+		props["chip"] = p.Chip
 	}
 	if len(p.Commands) > 0 {
 		props["commands"] = p.Commands

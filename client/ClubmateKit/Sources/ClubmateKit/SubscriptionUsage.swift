@@ -13,6 +13,13 @@ public struct UsageWindow: Sendable, Equatable {
             }
         }
 
+        public var spaced: String {
+            switch self {
+            case .fiveHour: "5 h"
+            case .sevenDay: "7 d"
+            }
+        }
+
         public var title: String {
             switch self {
             case .fiveHour: "5-hour limit"
@@ -41,6 +48,16 @@ public struct UsageWindow: Sendable, Equatable {
 
     public var label: String {
         "\(kind.short) \(used)%"
+    }
+
+    public var barLabel: String {
+        "\(kind.spaced) \(used)%"
+    }
+
+    public static let shownFrom = 75
+
+    public var shown: Bool {
+        used >= Self.shownFrom || status != .allowed
     }
 
     public func resetLabel(now: Date, calendar: Calendar = .autoupdatingCurrent) -> String {
@@ -92,6 +109,10 @@ public struct SubscriptionUsage: Sendable, Equatable {
 
     public func current(now: Date) -> [UsageWindow] {
         windows.filter { $0.resetsAt > now }
+    }
+
+    public func shown(now: Date) -> [UsageWindow] {
+        current(now: now).filter(\.shown)
     }
 }
 

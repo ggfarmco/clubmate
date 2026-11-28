@@ -278,7 +278,7 @@ var (
 			required: []string{"title"},
 			props: map[string]propCheck{
 				"title": isString, "icon": isString, "meta": isString, "badges": listOf(headerBadgeCheck),
-				"status": oneOf(sessionStatuses), "statusTone": oneOf(badgeTones), "segments": listOf(isString), "agent": isString, "branch": isString, "mode": isString,
+				"status": oneOf(sessionStatuses), "statusTone": oneOf(badgeTones), "segments": listOf(isString),
 				"field": nonEmptyString, "error": isString, "inline": isBool,
 				"details": listOf(objectCheck([]string{"label", "value"}, map[string]propCheck{"label": isString, "value": isString})),
 				"compact": isBool,
@@ -440,7 +440,7 @@ var (
 		},
 		"composer": {
 			props: map[string]propCheck{
-				"placeholder": isString, "hint": isString, "agent": isString, "modes": listOf(optionCheck), "mode": isString, "pickers": listOf(pickerCheck),
+				"placeholder": isString, "hint": isString, "agent": isString, "modes": listOf(optionCheck), "mode": isString, "pickers": listOf(pickerCheck), "chip": listOf(chipPartCheck),
 				"commands": listOf(commandCheck), "attach": listOf(oneOf(attachSources)), "attachments": attachmentsCheck, "running": isBool, "steers": isBool, "docked": isBool, "disabled": isBool, "context": isString, "suggestion": isString, "continue": isString,
 				"draft": objectCheck([]string{"text", "rev"}, map[string]propCheck{"text": isString, "rev": countNumber}),
 			},
@@ -1023,8 +1023,12 @@ func connectEffectCheck(c *validator, v any) error {
 
 func pickerCheck(c *validator, v any) error {
 	return objectCheck([]string{"id", "value", "options"}, map[string]propCheck{
-		"id": isString, "title": isString, "help": isString, "value": isString, "options": listOf(optionCheck), "toggle": isBool,
+		"id": isString, "title": isString, "help": isString, "value": isString, "options": listOf(optionCheck), "toggle": isBool, "section": isString,
 	})(c, v)
+}
+
+func chipPartCheck(c *validator, v any) error {
+	return objectCheck([]string{"text"}, map[string]propCheck{"text": isString, "nonDefault": isBool})(c, v)
 }
 
 func commandCheck(c *validator, v any) error {

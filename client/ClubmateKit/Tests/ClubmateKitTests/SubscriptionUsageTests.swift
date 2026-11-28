@@ -29,6 +29,12 @@ final class SubscriptionUsageTests: XCTestCase {
         XCTAssertEqual(usage.updatedAt, Date(timeIntervalSince1970: 1_793_879_000))
     }
 
+    func testTheBarShowsAWindowFrom75PercentOrWhenItWarns() {
+        let at = { (used: Int, status: UsageWindow.Status) in UsageWindow(kind: .sevenDay, used: used, resetsAt: self.now.addingTimeInterval(86400), status: status) }
+        XCTAssertEqual([at(74, .allowed), at(75, .allowed), at(40, .warning)].map(\.shown), [false, true, true])
+        XCTAssertEqual(at(79, .allowed).barLabel, "7 d 79%")
+    }
+
     func testLabelShowsTimeWithinADayAndWeekdayBeyond() {
         let soon = UsageWindow(kind: .fiveHour, used: 42, resetsAt: now.addingTimeInterval(3 * 3600), status: .allowed)
         let later = UsageWindow(kind: .sevenDay, used: 18, resetsAt: now.addingTimeInterval(3 * 86400), status: .allowed)

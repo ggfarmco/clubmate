@@ -350,8 +350,6 @@ func asideHeader(sc screen) sdui.Node {
 		Icon:   asideIcon,
 		Badges: badges,
 		Status: display,
-		Agent:  agentLabel(rec.Agent),
-		Mode:   sessionModeLabel(sc.View),
 	}, buttons...)
 }
 

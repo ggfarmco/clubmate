@@ -29,16 +29,11 @@ const (
 	starterPrefix  = "starter/"
 	starterNote    = "It sees the file and selection you're on. Ask anything, or start from one of these."
 	commandRunes   = 300
-	composerHint   = "/ for commands, @ for files"
 	waitingBadge   = "waiting for you"
 	installingNote = "Installing %s adapter…"
 	queuedNote     = "Queued, sent when the turn ends"
 	heldNote       = "Queued, not sent"
 	queuePrefix    = "queue/"
-	detailActivity = "Activity"
-	detailContext  = "Context"
-	detailNotify   = "Notify"
-	detailReview   = "Review"
 
 	advisorHelp = "Advisor model for new sessions in this worktree"
 	finishHelp  = "What the agent does once the task is done"
@@ -93,6 +88,10 @@ type screen struct {
 	Children     string
 	Row          sessionRow
 	Share        map[string]float64
+	WeekResets   int64
+	QueueLine    string
+	Linked       bool
+	Defaults     sessionDefaults
 	Now          time.Time
 	FromTitles   map[string]string
 	Context      *contextScreen
@@ -342,7 +341,6 @@ func header(sc screen) sdui.Node {
 		meta = append(meta, nonEmpty(fill)...)
 	}
 	meta = append(meta, shareParts(sc.Share)...)
-	details := headerDetails(head, rec, notify, activity, sc.View.Usage, sc.Share)
 	var buttons []sdui.Node
 	if turnActive(rec) {
 		buttons = append(buttons, sdui.WithShortcut(sdui.WithVariant(sdui.WithAction(sdui.Button(sid+"/stop", "Stop", "stop.fill"), actStop), sdui.VariantGhost), stopKey))
@@ -435,10 +433,7 @@ func header(sc screen) sdui.Node {
 			Status:     display,
 			StatusTone: statusTone,
 			Segments:   segments,
-			Agent:      agentLabel(rec.Agent),
-			Branch:     sc.Branch,
-			Mode:       sessionModeLabel(sc.View),
-			Details:    details,
+			Details:    headerDetails(sc),
 			Context:    headerContext(sc.View.Usage),
 			Compact:    true,
 		}, buttons...)
@@ -455,28 +450,6 @@ func header(sc screen) sdui.Node {
 		problem = append(problem, failureButton(sid, act))
 	}
 	return sdui.VStack(append(children, sdui.HStack(problem...))...)
-}
-
-func headerDetails(review []string, rec record, notify, activity string, u *acp.UsageUpdate, share map[string]float64) []sdui.HeaderDetail {
-	var out []sdui.HeaderDetail
-	add := func(label, value string) {
-		if value != "" {
-			out = append(out, sdui.HeaderDetail{Label: label, Value: value})
-		}
-	}
-	add(detailActivity, activity)
-	if fill, ok := contextFill(u); ok {
-		add(detailContext, strconv.Itoa(fill)+"%")
-	}
-	for _, name := range usageWindows {
-		add(shareLabels[name]+" window", shareAmount(share[name]))
-	}
-	if rec.AFK {
-		add(afkLabel, "on")
-	}
-	add(detailNotify, notify)
-	add(detailReview, strings.Join(review, " · "))
-	return out
 }
 
 func headerContext(u *acp.UsageUpdate) *sdui.HeaderContext {
@@ -502,10 +475,6 @@ func byUrgency(badges []sdui.HeaderBadge) []sdui.HeaderBadge {
 	}
 	slices.SortStableFunc(badges, func(a, b sdui.HeaderBadge) int { return rank(a) - rank(b) })
 	return badges
-}
-
-func sessionModeLabel(v transcriptView) string {
-	return modeWord(v.Session.Mode, v.Modes)
 }
 
 func modeWord(mode string, modes []acp.SessionMode) string {
@@ -569,7 +538,7 @@ func composer(sc screen) sdui.Node {
 	if rec.isAside() {
 		modes = nil
 	}
-	placeholder, hint := composerPlaceholder(sc), composerHint
+	placeholder, hint := composerPlaceholder(sc), ""
 	if w, ok := dockedQuiz(sc); ok {
 		placeholder, hint = w.Labels.SayIt, w.Labels.AnswerHint
 	}
@@ -580,6 +549,7 @@ func composer(sc screen) sdui.Node {
 		Modes:       modes,
 		Mode:        rec.Mode,
 		Pickers:     pickers(sc),
+		Chip:        composerChip(sc),
 		Commands:    commands,
 		Attach:      []string{"file", "selection"},
 		Attachments: attachments,
@@ -625,6 +595,8 @@ func composerPlaceholder(sc screen) string {
 		return "Queue a message"
 	case rec.OpenCount > 0:
 		return "Message " + agent + "…" + withAnswers
+	case !messaged(sc):
+		return "Message " + agent + "…" + firstHint
 	}
 	return "Message " + agent + "…"
 }
@@ -644,7 +616,7 @@ func pickers(sc screen) []sdui.Picker {
 			continue
 		}
 		if o.Type == acp.ConfigBoolean {
-			out = append(out, sdui.Picker{ID: o.ID, Title: o.Name, Help: cmp.Or(o.Description, o.Name), Value: o.Current(), Options: toggleOptions, Toggle: true})
+			out = append(out, sdui.Picker{ID: o.ID, Title: o.Name, Help: cmp.Or(o.Description, o.Name), Value: o.Current(), Options: toggleOptions, Toggle: true, Section: sectionModel})
 			continue
 		}
 		choices := o.Choices()
@@ -652,7 +624,7 @@ func pickers(sc screen) []sdui.Picker {
 		for _, c := range choices {
 			options = append(options, sdui.Option{Value: c.Value, Label: cmp.Or(c.Name, c.Value)})
 		}
-		p := sdui.Picker{ID: o.ID, Help: cmp.Or(o.Description, o.Name), Value: o.Current(), Options: options}
+		p := sdui.Picker{ID: o.ID, Help: cmp.Or(o.Description, o.Name), Value: o.Current(), Options: options, Section: sectionModel}
 		if o.Category != acp.CategoryModel {
 			p.Title = o.Name
 		}
@@ -665,8 +637,8 @@ func pickers(sc screen) []sdui.Picker {
 	for _, c := range advisorChoices {
 		options = append(options, sdui.Option{Value: c.value, Label: c.label})
 	}
-	out = append(out, sdui.Picker{ID: advisorID, Title: "Advisor", Help: advisorHelp, Value: sc.Advisor, Options: options})
-	if sc.View.Session.ParentSession != "" {
+	out = append(out, sdui.Picker{ID: advisorID, Title: "Advisor", Help: advisorHelp, Value: sc.Advisor, Options: options, Section: sectionModel})
+	if !finishes(sc.View.Session) {
 		return out
 	}
 	finish := make([]sdui.Option, 0, len(finishChoices))
@@ -678,9 +650,9 @@ func pickers(sc screen) []sdui.Picker {
 		handoff = append(handoff, sdui.Option{Value: c.value, Label: c.label})
 	}
 	return append(out,
-		sdui.Picker{ID: finishID, Title: "Finish", Help: finishHelp, Value: cmp.Or(sc.View.Session.Finish, finishAsk), Options: finish},
-		sdui.Picker{ID: handoffID, Title: "Handoff", Help: handoffHelp, Value: cmp.Or(sc.View.Session.Handoff, handoffOff), Options: handoff},
-		sdui.Picker{ID: afkID, Title: afkLabel, Help: afkHelp, Value: strconv.FormatBool(sc.View.Session.AFK), Options: toggleOptions, Toggle: true},
+		sdui.Picker{ID: finishID, Title: "Finish", Help: finishHelp, Value: cmp.Or(sc.View.Session.Finish, finishAsk), Options: finish, Section: sectionFinish},
+		sdui.Picker{ID: handoffID, Title: "Handoff", Help: handoffHelp, Value: cmp.Or(sc.View.Session.Handoff, handoffOff), Options: handoff, Section: sectionFinish},
+		sdui.Picker{ID: afkID, Title: afkLabel, Help: afkHelp, Value: strconv.FormatBool(sc.View.Session.AFK), Options: toggleOptions, Toggle: true, Section: sectionFinish},
 	)
 }
 

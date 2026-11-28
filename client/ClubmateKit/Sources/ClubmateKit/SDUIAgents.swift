@@ -180,6 +180,7 @@ public struct SDUIPicker: Sendable, Equatable, Identifiable {
     public let value: String
     public let options: [SDUIOption]
     public let toggle: Bool
+    public let section: String?
 
     public var isOn: Bool {
         value == "true"
@@ -194,12 +195,17 @@ public struct SDUIPicker: Sendable, Equatable, Identifiable {
         return "\(title): \(current)"
     }
 
-    public static func summary(_ pickers: [SDUIPicker]) -> String {
-        let model = pickers.first { $0.title == nil }?.current.replacingOccurrences(of: " (recommended)", with: "")
-        let effort = pickers.first { $0.id == "effort" }?.current
-        let finish = pickers.first { $0.id == "finish" && $0.value == AgentFinishMode.merge.rawValue }?.current
-        let toggles = pickers.filter { $0.toggle && $0.isOn && $0.id != "afk" }.map { $0.title ?? $0.id }
-        return ([model, effort, finish].compactMap { $0 } + toggles).joined(separator: " · ")
+    public static func sections(_ pickers: [SDUIPicker]) -> [SDUIPickerSection] {
+        var out: [SDUIPickerSection] = []
+        for picker in pickers {
+            let title = picker.section ?? ""
+            if let i = out.firstIndex(where: { $0.title == title }) {
+                out[i].pickers.append(picker)
+            } else {
+                out.append(SDUIPickerSection(title: title, pickers: [picker]))
+            }
+        }
+        return out
     }
 
     init?(_ json: JSONValue) {
@@ -210,6 +216,25 @@ public struct SDUIPicker: Sendable, Equatable, Identifiable {
         self.value = value
         options = fields["options"]?.arrayValue?.compactMap(SDUIOption.init) ?? []
         toggle = fields["toggle"]?.boolValue ?? false
+        section = fields["section"]?.stringValue
+    }
+}
+
+public struct SDUIPickerSection: Sendable, Equatable, Identifiable {
+    public let title: String
+    public var pickers: [SDUIPicker]
+
+    public var id: String { title }
+}
+
+public struct ComposerChipPart: Sendable, Equatable {
+    public let text: String
+    public let nonDefault: Bool
+
+    init?(_ json: JSONValue) {
+        guard let fields = json.objectValue, let text = fields["text"]?.stringValue else { return nil }
+        self.text = text
+        nonDefault = fields["nonDefault"]?.boolValue ?? false
     }
 }
 
@@ -281,6 +306,10 @@ extension SDUINode {
 
     public func pickers() -> [SDUIPicker] {
         props["pickers"]?.arrayValue?.compactMap(SDUIPicker.init) ?? []
+    }
+
+    public func composerChip() -> [ComposerChipPart] {
+        props["chip"]?.arrayValue?.compactMap(ComposerChipPart.init) ?? []
     }
 
     public func attachKinds() -> [String] {

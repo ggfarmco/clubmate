@@ -483,9 +483,6 @@ struct HeaderNodeView: View {
             } else {
                 titleRow(title, session: session, inline: inline)
             }
-            if !inline, let caption = sessionCaption {
-                captionText(caption)
-            }
             if !metaInline, let meta = node.string("meta") {
                 Text(meta)
                     .font(theme.uiSmall)
@@ -522,20 +519,6 @@ struct HeaderNodeView: View {
         }
     }
 
-    private var sessionCaption: String? {
-        let parts = ["agent", "branch", "mode"].compactMap { node.string($0) }.filter { !$0.isEmpty }
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
-    }
-
-    private func captionText(_ caption: String) -> some View {
-        Text(caption)
-            .font(theme.uiSmall)
-            .foregroundStyle(theme.muted)
-            .lineLimit(1)
-            .truncationMode(.middle)
-            .help(caption)
-    }
-
     private func titleRow(_ title: String, session: Bool, inline: Bool) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: theme.spacing.m) {
             if let icon = node.string("icon") {
@@ -554,9 +537,6 @@ struct HeaderNodeView: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .help(title)
                     .layoutPriority(1)
-            }
-            if inline, let caption = sessionCaption {
-                captionText(caption)
             }
             if !session { badges }
             Spacer(minLength: 0)

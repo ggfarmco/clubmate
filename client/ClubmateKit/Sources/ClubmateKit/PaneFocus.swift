@@ -17,6 +17,9 @@ public enum FocusedPane: Equatable, Sendable {
     case field
     case terminal
 
+    public static let readingKeys = "? keys"
+    public static let typingKeys = "⌘/ keys"
+
     public var hints: String? {
         switch self {
         case .tree(let field): field ? "j/k · ↩ open · gc field" : "j/k · ↩ open"
@@ -25,9 +28,8 @@ public enum FocusedPane: Equatable, Sendable {
         case .graph(let history, let edges, let output, let opens): (opens ? "j/k · ↩ open" : "j/k") + (edges ? " · tab edge" : "") + (output ? " · o output" : "") + (history ? " · h history" : "")
         case .lanes(let title): title ? "←/→ · ↩ open · h fold" : "←/→ · ↩ open"
         case .runstrip(let title): title ? "←/→ run · h fold" : "←/→ run"
-        case .composer(let running, let queues, false): queues ? "↩ queue · Esc stop" : running ? "↩ send · Esc stop" : "↩ send"
-        case .composer(let running, let queues, true): (queues ? "↩ queue" : "↩ send") + " · ⎋ read · ⌥⌘← tree" + (running ? " · ⌘. stop" : "")
-        case .transcript: "j/k block · h/l fold · G newest · i type · ? keys"
+        case .composer(let running, let queues, _): queues ? "↩ queue · Esc stop" : running ? "↩ send · Esc stop" : "↩ send"
+        case .transcript: FocusedPane.readingKeys
         case .openItems: "1–4 pick · L later · ⌘↩ send"
         case .connectCard: "⌥1 connect · space un-tick · ⌥3 don't"
         case .quiz: "↑↓ line · ⇧↑↓ range · ↩ pick · 1–3 rate · ⌥Q fold"
@@ -54,7 +56,16 @@ public final class PaneFocus {
     public var whichKey: String?
     public var keysShown = false
 
-    public var hints: String? { note ?? whichKey ?? pane?.hints }
+    public var hints: String? { note ?? whichKey ?? agentsKeys ?? pane?.hints }
+
+    private var agentsKeys: String? {
+        guard AgentsKeys.isAgents(slot: slot) else { return nil }
+        switch pane {
+        case .tree, .transcript: return FocusedPane.readingKeys
+        case nil: return nil
+        default: return FocusedPane.typingKeys
+        }
+    }
 
     public var mode: String? {
         guard AgentsKeys.isAgents(slot: slot) else { return nil }

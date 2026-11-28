@@ -9,7 +9,6 @@ struct SessionHeaderRow: View {
     @Environment(\.theme) private var theme
 
     private struct Fold: Hashable {
-        var caption = true
         var titleWidth: CGFloat?
         var allBadges = true
         var inline: Int
@@ -35,13 +34,13 @@ struct SessionHeaderRow: View {
 
     private var folds: [Fold] {
         let n = actions.count
-        var out = [Fold(inline: n), Fold(caption: false, inline: n), Fold(caption: false, titleWidth: Self.titleMin, inline: n)]
+        var out = [Fold(inline: n), Fold(titleWidth: Self.titleMin, inline: n)]
         for k in stride(from: n, through: 0, by: -1) {
-            out.append(Fold(caption: false, titleWidth: Self.titleMin, allBadges: false, inline: k))
+            out.append(Fold(titleWidth: Self.titleMin, allBadges: false, inline: k))
         }
-        out.append(Fold(caption: false, titleWidth: Self.titleMinNarrow, allBadges: false, inline: 0))
-        out.append(Fold(caption: false, titleWidth: Self.titleMinNarrow, allBadges: false, inline: 0, percent: false))
-        out.append(Fold(caption: false, titleWidth: Self.titleMinNarrow, allBadges: false, inline: 0, percent: false, compactStop: true))
+        out.append(Fold(titleWidth: Self.titleMinNarrow, allBadges: false, inline: 0))
+        out.append(Fold(titleWidth: Self.titleMinNarrow, allBadges: false, inline: 0, percent: false))
+        out.append(Fold(titleWidth: Self.titleMinNarrow, allBadges: false, inline: 0, percent: false, compactStop: true))
         return out
     }
 
@@ -52,13 +51,6 @@ struct SessionHeaderRow: View {
                     .foregroundStyle(theme.tone(node.headerStatusTone) ?? theme.muted)
             }
             title(fold.titleWidth)
-            if fold.caption, let caption {
-                Text(caption)
-                    .font(theme.uiSmall)
-                    .foregroundStyle(segments.isEmpty ? theme.muted : theme.faint)
-                    .lineLimit(1)
-                    .fixedSize()
-            }
             if let pill = node.headerPill {
                 HeaderPillView(node: pill.node)
             }
@@ -69,7 +61,7 @@ struct SessionHeaderRow: View {
                     .equatable()
                     .fixedSize()
             }
-            ContextRing(node: node, caption: caption, percent: fold.percent, shown: $detailsShown)
+            ContextRing(node: node, percent: fold.percent, shown: $detailsShown)
             let shown = Array(actions.prefix(fold.inline))
             let more = Array(actions.dropFirst(fold.inline)) + forcedMore
             if !shown.isEmpty || !more.isEmpty {
@@ -148,11 +140,6 @@ struct SessionHeaderRow: View {
         theme.border.frame(width: 1, height: theme.uiSize + 2)
     }
 
-    private var caption: String? {
-        let parts = ["agent", "branch", "mode"].compactMap { node.string($0) }.filter { !$0.isEmpty }
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
-    }
-
     static func compact(_ button: SDUINode) -> SDUINode {
         let variant = button.string("variant")
         guard button.string("icon") != nil, variant == nil || variant == "ghost" else { return button }
@@ -168,7 +155,6 @@ struct SessionHeaderRow: View {
 
 private struct ContextRing: View {
     let node: SDUINode
-    let caption: String?
     let percent: Bool
     @Binding var shown: Bool
 
@@ -207,7 +193,7 @@ private struct ContextRing: View {
             .accessibilityLabel(node.string("meta") ?? "Session details")
             .testNode("header.details", role: "button", label: "Session details")
             .popover(isPresented: $shown, arrowEdge: .bottom) {
-                SessionDetailsPopover(caption: caption, details: details, context: context, contextButton: contextButton)
+                SessionDetailsPopover(details: details, context: context, contextButton: contextButton)
                     .environment(\.theme, theme)
             }
         }
@@ -237,49 +223,63 @@ private struct ContextRing: View {
 }
 
 private struct SessionDetailsPopover: View {
-    let caption: String?
     let details: [SDUIHeaderDetail]
     let context: SDUIHeaderContext?
     let contextButton: SDUINode?
 
     @Environment(\.theme) private var theme
 
+    private static let separator = " · "
+    private static let contextLabel = "Context"
+
     var body: some View {
         VStack(alignment: .leading, spacing: theme.spacing.l) {
-            if let caption {
-                Text(caption)
-                    .font(theme.uiSmall)
-                    .foregroundStyle(theme.muted)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-            }
             Grid(alignment: .leading, horizontalSpacing: theme.spacing.xl, verticalSpacing: theme.spacing.m) {
                 ForEach(Array(details.enumerated()), id: \.offset) { _, row in
                     GridRow {
                         Text(row.label)
                             .foregroundStyle(theme.muted)
-                        HStack(spacing: theme.spacing.m) {
-                            Text(row.value)
-                                .foregroundStyle(theme.foreground)
-                                .textSelection(.enabled)
-                            if row.label == "Context", let context {
-                                ProgressBar(fraction: Double(context.fill) / 100, tone: theme.tone(context.tone) ?? theme.accent)
-                            }
-                        }
+                        value(row)
+                            .textSelection(.enabled)
                     }
                     .font(theme.ui)
                 }
             }
             if let contextButton {
                 theme.border.frame(height: 1)
-                SDUINodeView(node: contextButton)
-                    .equatable()
-                    .fixedSize()
+                HStack(spacing: theme.spacing.m) {
+                    SDUINodeView(node: contextButton)
+                        .equatable()
+                        .fixedSize()
+                    Spacer(minLength: theme.spacing.xl)
+                    Text("read-only")
+                        .font(theme.uiSmall)
+                        .foregroundStyle(theme.faint)
+                }
             }
         }
         .padding(theme.spacing.xl)
         .frame(minWidth: 240, alignment: .leading)
         .background(theme.surface3)
+    }
+
+    @ViewBuilder
+    private func value(_ row: SDUIHeaderDetail) -> some View {
+        let parts = row.value.components(separatedBy: Self.separator)
+        if row.label == Self.contextLabel, let context {
+            HStack(spacing: theme.spacing.m) {
+                Text(parts[0]).foregroundStyle(theme.foreground)
+                ProgressBar(fraction: Double(context.fill) / 100, tone: theme.tone(context.tone) ?? theme.accent)
+                if parts.count > 1 {
+                    Text(parts.dropFirst().joined(separator: Self.separator)).foregroundStyle(theme.muted)
+                }
+            }
+        } else if parts.count > 1 {
+            Text(parts.dropLast().joined(separator: Self.separator)).foregroundStyle(theme.foreground)
+                + Text(Self.separator + parts[parts.count - 1]).foregroundStyle(theme.muted)
+        } else {
+            Text(row.value).foregroundStyle(theme.foreground)
+        }
     }
 }
 
