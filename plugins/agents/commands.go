@@ -389,7 +389,7 @@ func (a *app) newCommand(ctx context.Context, cmd pluginsdk.CommandRun, args new
 	if err != nil {
 		return nil, err
 	}
-	selected := res.parent == "" && !restricted && !fromAway(cmd) && !args.Background
+	selected := res.parent == "" && args.Run == "" && !restricted && !fromAway(cmd) && !args.Background
 	if selected {
 		if err := a.selectSession(ctx, cmd.WorkspaceID, res.Session); err != nil {
 			return nil, err

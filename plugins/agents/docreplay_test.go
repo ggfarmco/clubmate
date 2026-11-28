@@ -18,7 +18,7 @@ import (
 
 func replayApp(t *testing.T, rec record, run func(context.Context) error) (*app, *session, *atomic.Int32) {
 	t.Helper()
-	a := &app{registry: newRegistry()}
+	a := &app{registry: newRegistry(), ui: map[string]*workspaceUI{rec.Workspace: {restored: true, selected: rec.ID}}}
 	var calls atomic.Int32
 	a.docsRun = func(ctx context.Context, _, _ string, _ map[string]any) error {
 		calls.Add(1)
@@ -186,4 +186,24 @@ func TestReplayTurnIsDroppedWhenItsDocShowsElsewhere(t *testing.T) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	assert.Empty(t, s.replayTurns)
+}
+
+func TestDocKeptWhileKeptDocsOpenOpensToo(t *testing.T) {
+	t.Parallel()
+	first := gatedDoc{Workspace: "ws", For: "s1", Path: "/r/a.md", Mode: docGateOpen}
+	rec := record{ID: "s1", Workspace: "ws", Status: statusDone, OpenOnSelect: []gatedDoc{first}}
+	release := make(chan struct{})
+	a, s, calls := replayApp(t, rec, func(context.Context) error { <-release; return nil })
+	a.openOnSelect(s)
+	testutil.Eventually(t, func() bool { return calls.Load() == 1 }, 10*time.Second)
+
+	s.keepUnseen([]gatedDoc{{Workspace: "ws", For: "s1", Path: "/r/b.md", Mode: docGateOpen}})
+	a.openOnSelect(s)
+	close(release)
+
+	testutil.Eventually(t, func() bool {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		return calls.Load() == 2 && !s.openingDocs && len(s.rec.OpenOnSelect) == 0
+	}, 10*time.Second)
 }

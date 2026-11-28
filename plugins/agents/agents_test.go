@@ -93,6 +93,7 @@ type record struct {
 	Kind          string `json:"kind"`
 	RowUnder      string `json:"rowUnder"`
 	TurnHeld      bool   `json:"turnHeld"`
+	PendingDocs   int    `json:"pendingDocs"`
 	CallHeld      bool   `json:"callHeld"`
 	HeldRound     *struct {
 		Text string `json:"text"`
@@ -3811,4 +3812,38 @@ func serviceDocked(t *testing.T, tree sdui.Node) bool {
 	var dock []sdui.TreeDock
 	require.NoError(t, json.Unmarshal(raw, &dock))
 	return len(dock) > 0 && dock[0].ID == "service" && len(dock[0].Rows) == 1
+}
+
+func TestStartedByCronOrGraphNotSelected(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		plugin string
+		args   map[string]any
+	}{
+		{"cron", map[string]any{"cronJob": "cj_1"}},
+		{"agents", map[string]any{"title": "Loop · Coder", "run": "gr_1", "runTitle": "Loop"}},
+	} {
+		t.Run(tc.plugin, func(t *testing.T) {
+			t.Parallel()
+			f := start(t, nil)
+			workspace := f.workspace(t, newRepo(t))
+			first := f.newSession(t, workspace)
+
+			params := map[string]any{"id": "agents.new", "workspaceId": workspace, "args": tc.args}
+			require.NoError(t, f.h.PluginCall(t, tc.plugin, "command.run", params))
+
+			ids := listedIDs(t, f, workspace)
+			require.Len(t, ids, 2)
+			started := ids[slices.IndexFunc(ids, func(id string) bool { return id != first })]
+			f.h.WaitSlot(t, workspace, "agents.sidebar", func(n sdui.Node) bool {
+				trees := cardsOf(n, "tree")
+				if len(trees) == 0 {
+					return false
+				}
+				raw, err := json.Marshal(trees[0].Props["items"])
+				require.NoError(t, err)
+				return strings.Contains(string(raw), started) && trees[0].Props["selected"] == first
+			})
+		})
+	}
 }

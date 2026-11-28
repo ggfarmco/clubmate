@@ -24,6 +24,7 @@ const (
 	agentsPlugin   = "agents"
 	docGateCommand = "agents.doc-gate"
 	queuedNote     = "queued: shown when this turn is reviewed"
+	unseenNote     = "queued: opens when the user selects your session"
 )
 
 var errGatedArg = errors.New("invalid_params: only the agents plugin sets gated")
@@ -62,6 +63,7 @@ type docGateArgs struct {
 
 type docGateResult struct {
 	Queued bool `json:"queued"`
+	Unseen bool `json:"unseen"`
 }
 
 type readArgs struct {
@@ -194,8 +196,8 @@ func (d *docs) open(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.Comman
 	if err != nil {
 		return nil, err
 	}
-	if cmd.Agent && d.queued(ctx, h, ws.ID, docGateArgs{Session: cmd.Caller, For: session, Path: withAnchor(abs, anchor), Mode: "open"}) {
-		return openResult{Path: abs, Note: queuedNote}, nil
+	if note := d.queued(ctx, h, cmd, docGateArgs{Session: cmd.Caller, For: session, Path: withAnchor(abs, anchor), Mode: "open"}); note != "" {
+		return openResult{Path: abs, Note: note}, nil
 	}
 	s := d.space(ws.ID)
 	s.mu.Lock()
@@ -232,8 +234,8 @@ func (d *docs) present(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.Com
 	if err != nil {
 		return nil, err
 	}
-	if cmd.Agent && d.queued(ctx, h, ws.ID, docGateArgs{Session: cmd.Caller, For: session, Path: abs, Mode: "present", Title: args.Title}) {
-		return openResult{Path: abs, Note: queuedNote}, nil
+	if note := d.queued(ctx, h, cmd, docGateArgs{Session: cmd.Caller, For: session, Path: abs, Mode: "present", Title: args.Title}); note != "" {
+		return openResult{Path: abs, Note: note}, nil
 	}
 	if _, err := h.Publish(ctx, presentedTopic, presentedEvent{Workspace: ws.ID, Session: session, Path: abs, Title: args.Title}); err != nil {
 		return nil, err
@@ -241,16 +243,22 @@ func (d *docs) present(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.Com
 	return openResult{Path: abs}, nil
 }
 
-func (d *docs) queued(ctx context.Context, h *pluginsdk.Host, workspaceID string, args docGateArgs) bool {
-	if args.Session == "" {
-		return false
+func (d *docs) queued(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.CommandRun, args docGateArgs) string {
+	if !cmd.Agent || args.Session == "" {
+		return ""
 	}
 	var res docGateResult
-	if err := h.RunCommand(ctx, docGateCommand, workspaceID, args, &res); err != nil {
-		logError("ask the Done gate", err)
-		return false
+	if err := h.RunCommand(ctx, docGateCommand, cmd.WorkspaceID, args, &res); err != nil {
+		logError("ask the doc gate", err)
+		return ""
 	}
-	return res.Queued
+	switch {
+	case res.Unseen:
+		return unseenNote
+	case res.Queued:
+		return queuedNote
+	}
+	return ""
 }
 
 func (d *docs) read(ctx context.Context, h *pluginsdk.Host, workspaceID, path string) (any, error) {
