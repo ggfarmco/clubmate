@@ -234,11 +234,11 @@ enum Confirmation {
         await ask(request.message, detail: request.detail, facts: request.facts, body: request.displayBody, font: font, action: "Allow", cancel: "Deny", cancelFirst: true, window: window, expiry: expiry)
     }
 
-    static func ask(_ message: String, detail: String = "", facts: String = "", body: String? = nil, font: NSFont = .monospacedSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular), action: String, cancel: String = "Cancel", destructive: Bool = false, cancelFirst: Bool = false, window: NSWindow? = nil, expiry: ConfirmExpiry? = nil) async -> Bool {
+    static func ask(_ message: String, detail: String = "", facts: String = "", body: String? = nil, font: NSFont? = nil, action: String, cancel: String = "Cancel", destructive: Bool = false, cancelFirst: Bool = false, window: NSWindow? = nil, expiry: ConfirmExpiry? = nil) async -> Bool {
         let alert = NSAlert()
         alert.messageText = message
         alert.informativeText = detail
-        alert.accessoryView = accessory(facts: facts, body: body, font: font)
+        alert.accessoryView = accessory(facts: facts, body: body, font: font ?? GhosttyApp.shared.theme.nsMono(size: NSFont.smallSystemFontSize, bold: false))
         if TestMode.current, let view = alert.window.contentView {
             TestHarness.shared.probe("alert.detail", role: "text", label: detail, filling: view)
         }

@@ -188,7 +188,7 @@ private struct FileRow: View {
                         .frame(width: 22)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(verbatim: file.name)
-                            .font(.subheadline.monospaced())
+                            .font(.mono(.subheadline))
                             .foregroundStyle(Color.primary)
                             .lineLimit(1)
                             .truncationMode(.middle)

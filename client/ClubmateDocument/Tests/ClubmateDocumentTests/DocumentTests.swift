@@ -1,3 +1,4 @@
+import CoreText
 import Foundation
 import WebKit
 import XCTest
@@ -52,8 +53,23 @@ final class DocumentTests: XCTestCase {
 
     func testTemplateHasStrictCSPAndNoRemoteURL() throws {
         let html = try String(contentsOf: DocumentPage.web.appendingPathComponent("document.html"), encoding: .utf8)
-        XCTAssertTrue(html.contains(#"<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src data:">"#))
+        XCTAssertTrue(html.contains(#"<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src data:; font-src 'self'">"#))
         XCTAssertFalse(html.replacingOccurrences(of: "http-equiv", with: "").contains("http"))
+    }
+
+    func testBundledMonoIsRegisteredAndLoadsInPages() async throws {
+        XCTAssertTrue(BundledFonts.register())
+        let font = CTFontCreateWithName(BundledFonts.mono as CFString, 12, nil)
+        XCTAssertEqual(CTFontCopyFamilyName(font) as String, BundledFonts.mono)
+        let page = DocumentController()
+        page.show(DocumentContent(path: "/r/a.md", html: "<pre><code>x</code></pre>", rev: 1), theme: .mate(dark: true), size: .fill)
+        await page.settled()
+        let js = """
+        await Promise.all(['1em', '600 1em', 'italic 1em'].map((f) => document.fonts.load(`${f} "JetBrains Mono"`)));
+        return [...document.fonts].filter((f) => f.family.includes('JetBrains Mono') && f.status === 'loaded').length
+        """
+        let loaded = try await page.webView.callAsyncJavaScript(js, contentWorld: .page) as? Int
+        XCTAssertEqual(loaded, 2)
     }
 
     func testColumnPlacesProseMarginAndCode() async throws {

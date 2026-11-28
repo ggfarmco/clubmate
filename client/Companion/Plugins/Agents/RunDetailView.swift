@@ -219,7 +219,7 @@ struct RunNodeRow: View {
                     .font(.body.weight(.semibold))
                     .lineLimit(1)
                 Text(line.detail)
-                    .font(line.step ? .subheadline.monospaced() : .subheadline)
+                    .font(line.step ? .mono(.subheadline) : .subheadline)
                     .foregroundStyle(Color.captionInk)
                     .lineLimit(1)
                     .truncationMode(.tail)
@@ -441,7 +441,7 @@ struct CommandText: View {
 
     var body: some View {
         Text(text)
-            .font(.callout.monospaced())
+            .font(.mono(.callout))
             .textSelection(.enabled)
             .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, 14)

@@ -236,7 +236,7 @@ struct VoicePromptRow: View {
             if expanded {
                 ScrollView {
                     Text(prompt.json)
-                        .font(.footnote.monospaced())
+                        .font(.mono(.footnote))
                         .foregroundStyle(Color.captionInk)
                         .textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -267,13 +267,13 @@ private struct UserText: View {
             VStack(alignment: .leading, spacing: 8) {
                 if expanded {
                     ScrollView {
-                        Text(MarkdownCache.inline(text))
+                        Text(MarkdownCache.inline(text).monoCode())
                             .textSelection(.enabled)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     .frame(maxHeight: 480)
                 } else {
-                    Text(MarkdownCache.inline(long.preview))
+                    Text(MarkdownCache.inline(long.preview).monoCode())
                         .textSelection(.enabled)
                 }
                 Button {
@@ -288,7 +288,7 @@ private struct UserText: View {
                 .buttonStyle(.plain)
             }
         } else {
-            Text(MarkdownCache.inline(text))
+            Text(MarkdownCache.inline(text).monoCode())
                 .textSelection(.enabled)
         }
     }
@@ -457,7 +457,7 @@ struct MarkdownView: View {
     }
 
     private func inline(_ text: String) -> AttributedString {
-        MarkdownCache.inline(text, docLinks: docLinks, imageLinks: openImage == nil ? [:] : imageLinks, taskLinks: openTask == nil ? [:] : taskLinks)
+        MarkdownCache.inline(text, docLinks: docLinks, imageLinks: openImage == nil ? [:] : imageLinks, taskLinks: openTask == nil ? [:] : taskLinks).monoCode()
     }
 
     var body: some View {
@@ -824,7 +824,7 @@ struct ToolLine: View {
                         .frame(width: 20)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(tool.displayTitle)
-                            .font(tool.kind == .execute ? .callout.monospaced() : .callout)
+                            .font(tool.kind == .execute ? .mono(.callout) : .callout)
                             .lineLimit(1)
                             .foregroundStyle(tool.countsFailed ? Color.danger : .primary)
                         if tool.stoppable {
@@ -1165,7 +1165,7 @@ struct CodeBlock: View {
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             Text(text)
-                .font(.callout.monospaced())
+                .font(.mono(.callout))
                 .lineLimit(lines)
                 .textSelection(.enabled)
                 .padding(.horizontal, 14)
@@ -1203,7 +1203,7 @@ private struct MarkdownCodeBlock: View {
             .padding(.leading, 14)
             ScrollView(.horizontal, showsIndicators: false) {
                 Text(text)
-                    .font(.callout.monospaced())
+                    .font(.mono(.callout))
                     .padding([.horizontal, .bottom], 14)
             }
         }
@@ -1253,7 +1253,7 @@ struct DiffView: View {
                                 .frame(width: 10)
                             Text(line.text.isEmpty ? " " : line.text)
                         }
-                        .font(.caption.monospaced())
+                        .font(.mono(.caption))
                         .padding(.horizontal, 10)
                         .padding(.vertical, 1)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -1351,7 +1351,7 @@ struct AnsweredRow: View {
 
     var body: some View {
         Label {
-            (Text(request.verdict + " · ") + Text(request.subject).font(.footnote.monospaced()) + Text(time))
+            (Text(request.verdict + " · ") + Text(request.subject).font(.mono(.footnote)) + Text(time))
                 .lineLimit(1)
                 .truncationMode(.middle)
                 .accessibilityLabel(request.summary)
@@ -1534,7 +1534,7 @@ struct PermissionCard: View {
                 .lineLimit(1)
                 .fixedSize()
             Text(subject)
-                .font(.callout.monospaced())
+                .font(.mono(.callout))
                 .lineLimit(1)
                 .fixedSize()
                 .padding(.horizontal, 14)
@@ -2259,7 +2259,7 @@ struct HeldCallBlock: View {
                                 .foregroundStyle(Color.captionInk)
                         }
                         Text(block.input ?? "")
-                            .font(.footnote.monospaced())
+                            .font(.mono(.footnote))
                             .lineLimit(3)
                             .textSelection(.enabled)
                             .frame(maxWidth: .infinity, alignment: .leading)

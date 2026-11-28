@@ -84,6 +84,8 @@
   const draw = async (source, id) => {
     await load();
     if (typeof mermaid !== 'object') return { error: 'mermaid is not loaded' };
+    const root = getComputedStyle(document.documentElement);
+    await Promise.all(['font', 'code-font'].flatMap((v) => ['1em', '600 1em'].map((f) => document.fonts.load(`${f} ${root.getPropertyValue(`--${v}`)}`)))).catch(() => {});
     try {
       return { svg: (await mermaid.render(id, source)).svg };
     } catch (error) {

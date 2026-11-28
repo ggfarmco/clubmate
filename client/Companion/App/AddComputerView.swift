@@ -53,7 +53,7 @@ struct AddComputerView: View {
                     TextField("clubmate://pair?…", text: $typed, axis: .vertical)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
-                        .font(.callout.monospaced())
+                        .font(.mono(.callout))
                         .submitLabel(.go)
                         .onSubmit { pair(typed) }
                     Button("Pair") { pair(typed) }

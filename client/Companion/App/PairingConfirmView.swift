@@ -47,7 +47,7 @@ struct PairingConfirmView: View {
                             VStack(alignment: .leading, spacing: 3) {
                                 Text("Through Clubmate relay")
                                 Text(relay.url.host() ?? relay.url.absoluteString)
-                                    .font(.footnote.monospaced())
+                                    .font(.mono(.footnote))
                                     .foregroundStyle(Color.captionInk)
                                     .lineLimit(1)
                                     .truncationMode(.middle)
@@ -74,7 +74,7 @@ struct PairingConfirmView: View {
                     Section {
                         ForEach(review.link.hosts, id: \.self) { host in
                             HStack {
-                                Text(host).font(.callout.monospaced())
+                                Text(host).font(.mono(.callout))
                                 Spacer()
                                 if review.addedHosts.contains(host) {
                                     Text("New").font(.caption.weight(.semibold)).foregroundStyle(Color.warningInk)
@@ -83,7 +83,7 @@ struct PairingConfirmView: View {
                         }
                         ForEach(review.removedHosts, id: \.self) { host in
                             HStack {
-                                Text(host).font(.callout.monospaced()).strikethrough()
+                                Text(host).font(.mono(.callout)).strikethrough()
                                 Spacer()
                                 Text("Removed").font(.caption.weight(.semibold)).foregroundStyle(Color.captionInk)
                             }

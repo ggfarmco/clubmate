@@ -1,5 +1,6 @@
 import SwiftUI
 
+import ClubmateDocument
 import ClubmateKit
 
 struct SettingsView: View {
@@ -150,7 +151,7 @@ private struct GeneralSettings: View {
 
     private var interfaceFontDetail: String {
         let base = "Sidebars, lists, forms and chats. Code, commands and diffs use the Terminals font"
-        return FontFamilyPicker.terminalFamily == nil ? base + " (unset: SF Mono here, Ghostty's built-in in terminals)." : base + "."
+        return FontFamilyPicker.terminalFamily == nil ? base + " (unset: \(BundledFonts.mono), built in)." : base + "."
     }
 
     private var interfaceFamily: Binding<String?> {

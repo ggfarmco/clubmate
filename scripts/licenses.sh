@@ -237,6 +237,15 @@ fonts_section() {
   for f in README.md OFL.txt MIT.txt BSD-2-Clause.txt; do block "$f" "$res/$f"; done
 }
 
+document_section() {
+  local web="client/ClubmateDocument/Sources/ClubmateDocument/Web"
+  printf '## Files bundled in ClubmateDocument (Clubmate.app and the Companion)\n\n'
+  printf '### %s\n\nSource: https://github.com/JetBrains/JetBrainsMono (the variable fonts, as `JetBrainsMono.ttf` and `JetBrainsMono-Italic.ttf`).\n\n' "$(head -1 "$web/JETBRAINS_MONO_VERSION")"
+  block OFL.txt "$web/JETBRAINS_MONO_LICENSE"
+  printf '### %s\n\nSource: https://github.com/mermaid-js/mermaid\n\n' "$(head -1 "$web/MERMAID_VERSION")"
+  block LICENSE "$web/MERMAID_LICENSE"
+}
+
 sparkle_section() {
   printf '## Sparkle %s\n\nSource: https://github.com/sparkle-project/Sparkle\n\n' "$SPARKLE_VERSION"
   block LICENSE "$SPARKLE_SRC/LICENSE"
@@ -261,6 +270,7 @@ trap 'rm -rf "$TMP"' EXIT
   bundled_tools_section
   nvim_distro_section
   fonts_section
+  document_section
   sparkle_section
 } >"$OUT.tmp"
 mv "$OUT.tmp" "$OUT"

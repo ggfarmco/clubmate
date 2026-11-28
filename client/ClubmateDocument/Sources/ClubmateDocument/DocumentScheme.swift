@@ -6,7 +6,7 @@ final class DocumentScheme: NSObject, WKURLSchemeHandler {
     static let name = "clubmate-document"
     static let base = URL(string: "\(name)://bundle/")!
 
-    private static let files = ["document.css": "text/css", "document.js": "text/javascript", "mermaid.min.js": "text/javascript"]
+    private static let files = ["document.css": "text/css", "document.js": "text/javascript", "mermaid.min.js": "text/javascript", "JetBrainsMono.ttf": "font/ttf", "JetBrainsMono-Italic.ttf": "font/ttf"]
 
     func webView(_ webView: WKWebView, start task: any WKURLSchemeTask) {
         guard let url = task.request.url,
@@ -18,7 +18,7 @@ final class DocumentScheme: NSObject, WKURLSchemeHandler {
             task.didFailWithError(URLError(.fileDoesNotExist))
             return
         }
-        task.didReceive(URLResponse(url: url, mimeType: type, expectedContentLength: data.count, textEncodingName: "utf-8"))
+        task.didReceive(URLResponse(url: url, mimeType: type, expectedContentLength: data.count, textEncodingName: type.hasPrefix("font/") ? nil : "utf-8"))
         task.didReceive(data)
         task.didFinish()
     }

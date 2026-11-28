@@ -23,7 +23,7 @@ public struct DocumentTheme: Hashable, Sendable {
     public init(
         background: String, text: String, muted: String, accent: String, border: String, codeBackground: String,
         success: String, warning: String, danger: String,
-        font: String = DocumentTheme.systemFont, codeFont: String = DocumentTheme.monoFont, fontSize: Double = 15, dark: Bool
+        font: String = DocumentTheme.systemFont, codeFont: String = DocumentTheme.bundledMonoFont, fontSize: Double = 15, dark: Bool
     ) {
         self.background = background
         self.text = text
@@ -42,6 +42,7 @@ public struct DocumentTheme: Hashable, Sendable {
 
     public static let systemFont = "-apple-system, system-ui, sans-serif"
     public static let monoFont = "ui-monospace, \"SF Mono\", Menlo, monospace"
+    public static let bundledMonoFont = "\"\(BundledFonts.mono)\", " + monoFont
 
     public static func system(dark: Bool) -> DocumentTheme {
         dark
@@ -51,8 +52,8 @@ public struct DocumentTheme: Hashable, Sendable {
 
     public static func mate(dark: Bool) -> DocumentTheme {
         dark
-            ? DocumentTheme(background: "#151B17", text: "#E3E3D3", muted: "#7D8077", accent: "#A6D85B", border: "#2E332E", codeBackground: "#232924", success: "#4FB3A0", warning: "#F2B84B", danger: "#FF6B5E", font: monoFont, fontSize: 13, dark: true)
-            : DocumentTheme(background: "#F6F1E6", text: "#2B2A22", muted: "#7E7C72", accent: "#357A27", border: "#DED9CE", codeBackground: "#E8E3D8", success: "#1F7F70", warning: "#B5761E", danger: "#C93A30", font: monoFont, fontSize: 13, dark: false)
+            ? DocumentTheme(background: "#151B17", text: "#E3E3D3", muted: "#7D8077", accent: "#A6D85B", border: "#2E332E", codeBackground: "#232924", success: "#4FB3A0", warning: "#F2B84B", danger: "#FF6B5E", font: bundledMonoFont, fontSize: 13, dark: true)
+            : DocumentTheme(background: "#F6F1E6", text: "#2B2A22", muted: "#7E7C72", accent: "#357A27", border: "#DED9CE", codeBackground: "#E8E3D8", success: "#1F7F70", warning: "#B5761E", danger: "#C93A30", font: bundledMonoFont, fontSize: 13, dark: false)
     }
 
     public var css: String {
