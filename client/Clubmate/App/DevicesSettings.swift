@@ -6,26 +6,23 @@ struct DevicesSettings: View {
     let model: RemoteDevicesModel
     let client: CoreClient?
     let active: Bool
+    let mac: ThisMacIdentity
+    let select: (SettingsPage) -> Void
 
     @Environment(\.theme) private var theme
 
     var body: some View {
-        Form {
+        SettingsPageBody {
+            SettingsGroup {
+                ThisMacPointerRow(mac: mac) { select(.thisMac) }
+            }
             switch model.phase {
             case .loading:
                 ProgressView().controlSize(.small)
             case .unavailable(let detail):
                 unavailable(detail)
             case .ready:
-                if let status = model.status, let computer = status.computer {
-                    ThisMacSection(status: status, computer: computer, busy: model.busy) { name in
-                        await model.setName(name)
-                    } setColour: { colour in
-                        Task { await model.setColour(colour) }
-                    } setTitleBar: { enabled in
-                        Task { await model.setTitleBarColour(enabled) }
-                    }
-                }
+                status
                 if let status = model.status, status.enabled, let tunnel = status.tunnel {
                     RelaySection(relay: status.relay, tunnel: tunnel, busy: model.busy) { on in
                         Task { await model.setTunnel(on) }
@@ -33,17 +30,13 @@ struct DevicesSettings: View {
                         Task { await model.rotateRelayKey() }
                     }
                 }
-                status
                 devices
             }
             if let error = model.error {
-                Text(error)
-                    .font(.caption)
-                    .foregroundStyle(.red)
+                SettingsCaption(error, tone: theme.danger)
                     .textSelection(.enabled)
             }
         }
-        .formStyle(.grouped)
         .task(id: DevicesKey(client: client.map(ObjectIdentifier.init), active: active)) { await follow() }
         .sheet(isPresented: pairing) { PairDeviceSheet(model: model, presenter: RemoteDevicesModel.settingsPresenter) }
     }
@@ -54,57 +47,53 @@ struct DevicesSettings: View {
     }
 
     private func unavailable(_ detail: String) -> some View {
-        Section {
-            Label("Companion service unavailable", systemImage: "exclamationmark.triangle.fill")
-                .foregroundStyle(.orange)
-            Text(detail)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .textSelection(.enabled)
-                .fixedSize(horizontal: false, vertical: true)
-            Button("Retry") { Task { await model.load() } }
+        SettingsGroup(title: "Companion devices") {
+            SettingsRow(title: "Companion service", detail: detail) {
+                Text("Unavailable")
+                    .foregroundStyle(theme.warning)
+                Button("Retry") { Task { await model.load() } }
+                    .buttonStyle(SettingsButtonStyle())
+            }
         }
     }
 
     @ViewBuilder private var status: some View {
-        Section {
-            SettingsToggle(title: "Allow companion devices", isOn: enabled)
-                .disabled(model.busy || model.status == nil)
+        SettingsGroup(title: "Companion devices") {
+            SettingsRow(title: "Allow companion devices", detail: model.pairHint) {
+                SettingsSwitch(title: "Allow companion devices", isOn: enabled)
+                    .disabled(model.busy || model.status == nil)
+            }
             if let status = model.status {
                 let line = statusLine(status)
-                HStack(spacing: theme.spacing.s) {
-                    Circle().fill(line.dot).frame(width: 7, height: 7)
-                    Text(line.text)
-                        .foregroundStyle(line.ink)
-                        .lineLimit(2)
-                        .truncationMode(.label)
-                        .help(line.text)
-                        .textSelection(.enabled)
-                }
-                .font(.subheadline)
-                if !model.pairHint.isEmpty {
-                    SettingsDetail(model.pairHint)
+                SettingsRow(title: "Status") {
+                    HStack(spacing: theme.spacing.s) {
+                        Circle().fill(line.dot).frame(width: 7, height: 7)
+                        Text(line.text)
+                            .foregroundStyle(line.ink)
+                            .lineLimit(2)
+                            .truncationMode(.label)
+                            .help(line.text)
+                            .textSelection(.enabled)
+                    }
                 }
             }
             if let notice = model.notice {
-                Label(notice, systemImage: "checkmark.circle.fill")
-                    .foregroundStyle(.green)
+                SettingsCaption(notice, tone: theme.success)
                     .lineLimit(1)
-                    .truncationMode(.label)
             }
-            SettingsRow(title: "Pair an iPhone or iPad") {
+            SettingsRow(title: "Pair a device", detail: "Shows a code to scan with Clubmate on your iPhone or iPad.") {
                 Button("Pair Device…") { Task { await model.pair() } }
+                    .buttonStyle(SettingsButtonStyle())
                     .disabled(model.busy)
             }
         }
     }
 
     @ViewBuilder private var devices: some View {
-        Section("Devices") {
+        SettingsGroup(title: "Devices") {
             if model.devices.isEmpty {
-                VStack(alignment: .leading, spacing: theme.spacing.xs) {
-                    Text("No devices paired yet").foregroundStyle(.secondary)
-                    SettingsDetail("Pair Device… shows a code to scan with Clubmate on your iPhone or iPad. Works over Tailscale, or through the relay without it.")
+                SettingsRow(title: "Paired", detail: "Pair Device… shows a code to scan with Clubmate on your iPhone or iPad. Works over Tailscale, or through the relay without it.") {
+                    Text("No devices paired yet").foregroundStyle(theme.text2)
                 }
             }
             ForEach(model.devices) { device in
@@ -122,141 +111,22 @@ struct DevicesSettings: View {
     }
 
     private func statusLine(_ status: RemoteStatus) -> (text: String, dot: Color, ink: Color) {
-        guard let tailnet = status.tailnet else { return (status.summary, color(status.state), theme.foreground) }
+        guard let tailnet = status.tailnet else { return (status.summary, color(status.state), theme.text2) }
         switch tailnet.severity {
-        case .ok: return (tailnet.detail, theme.success, theme.foreground)
+        case .ok: return (tailnet.detail, theme.success, theme.text2)
         case .note: return (tailnet.detail, theme.faint, theme.muted)
-        case .warn: return (tailnet.detail, theme.warning, theme.foreground)
-        case .error: return (tailnet.detail, theme.danger, theme.foreground)
+        case .warn: return (tailnet.detail, theme.warning, theme.text2)
+        case .error: return (tailnet.detail, theme.danger, theme.text2)
         }
     }
 
     private func color(_ state: RemoteStatus.State) -> Color {
         switch state {
-        case .listening: .green
-        case .starting: .orange
-        case .failed: .red
-        case .off: .secondary
+        case .listening: theme.success
+        case .starting: theme.warning
+        case .failed: theme.danger
+        case .off: theme.faint
         }
-    }
-}
-
-private struct ThisMacSection: View {
-    let status: RemoteStatus
-    let computer: RemoteComputer
-    let busy: Bool
-    let setName: (String) async -> Bool
-    let setColour: (String) -> Void
-    let setTitleBar: (Bool) -> Void
-
-    @Environment(\.theme) private var theme
-    @Environment(\.colorScheme) private var colorScheme
-    @State private var name = ""
-    @FocusState private var editing: Bool
-
-    var body: some View {
-        Section("This Mac") {
-            VStack(alignment: .leading, spacing: theme.spacing.m) {
-                TextField("Name", text: $name, prompt: Text(status.systemName))
-                    .multilineTextAlignment(.trailing)
-                    .focused($editing)
-                    .onSubmit(commitName)
-                    .onChange(of: editing) { if !editing { commitName() } }
-                    .onChange(of: computer.name, initial: true) { name = computer.name }
-                    .accessibilityIdentifier("remote.name")
-                    .disabled(busy)
-                SettingsDetail(nameCaption)
-            }
-            VStack(alignment: .leading, spacing: theme.spacing.m) {
-                LabeledContent("Colour") {
-                    HStack(spacing: theme.spacing.m) {
-                        ForEach(Theme.identities, id: \.self) { token in
-                            Swatch(token: token, selected: token == selected, takenBy: takenBy(token), busy: busy) { setColour(token) }
-                        }
-                    }
-                }
-                SettingsDetail(caption)
-            }
-            SettingsToggle(
-                title: "Title bar",
-                detail: status.titleBarColour && !status.titleDot ? "Show the colour in the workspace pill once a phone has another Mac paired" : "Show the colour in the workspace pill",
-                isOn: Binding { status.titleBarColour } set: { setTitleBar($0) }
-            )
-            .disabled(busy)
-            preview
-        }
-    }
-
-    private var nameCaption: String {
-        let system = status.systemName.isEmpty ? "the macOS computer name" : "“\(status.systemName)”"
-        return "Shown on your iPhone and iPad and in their notifications. Leave it empty to use \(system)."
-    }
-
-    private func commitName() {
-        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard trimmed != computer.name, !(trimmed.isEmpty && computer.name == status.systemName) else {
-            name = computer.name
-            return
-        }
-        let before = computer.name
-        Task {
-            if await !setName(trimmed) { name = before }
-        }
-    }
-
-    private var selected: String? {
-        computer.colour.isEmpty ? nil : Theme.identities.contains(computer.colour) ? computer.colour : "graphite"
-    }
-
-    private func takenBy(_ token: String) -> [String] {
-        status.otherMacs.filter { (Theme.identities.contains($0.colour) ? $0.colour : "graphite") == token }.map(\.name)
-    }
-
-    private var caption: String {
-        let shown = "Shown next to “\(computer.name)” on your iPhone and iPad."
-        let own = selected.map { "\(Theme.identityName($0)). \(shown)" } ?? "No colour yet. \(shown)"
-        let others = Theme.identities.compactMap { token -> String? in
-            let names = takenBy(token)
-            guard !names.isEmpty else { return nil }
-            return "\(Theme.identityName(token).lowercased()) is \(names.formatted(.list(type: .and)))"
-        }
-        guard !others.isEmpty else { return own }
-        let line = others.joined(separator: ", ")
-        return own + "\n" + line.prefix(1).uppercased() + line.dropFirst() + " (marked •)."
-    }
-
-    private var preview: some View {
-        Grid(alignment: .leading, horizontalSpacing: theme.spacing.xl, verticalSpacing: theme.spacing.l) {
-            GridRow {
-                Text("Mac").foregroundStyle(.secondary)
-                TitlePill {
-                    if status.titleBarColour { MacDot(colour: selected, dark: colorScheme == .dark) }
-                    Text("clubmate")
-                        .lineLimit(1)
-                    Text("/").foregroundStyle(theme.faint)
-                    Image(systemName: "arrow.triangle.branch").font(theme.ui).foregroundStyle(theme.muted)
-                    Text("main").foregroundStyle(theme.foreground)
-                }
-                .fixedSize()
-            }
-            GridRow {
-                Text("iPhone").foregroundStyle(.secondary)
-                HStack(spacing: theme.spacing.m) {
-                    MacDot(colour: selected, dark: colorScheme == .dark)
-                    Text("\(computer.name) · clubmate · Run go test ./...?")
-                        .lineLimit(1)
-                        .truncationMode(.label)
-                }
-                .font(.system(size: theme.uiSize + 1))
-                .foregroundStyle(theme.foreground)
-                .padding(.horizontal, theme.spacing.l)
-                .frame(height: theme.control)
-                .background(RoundedRectangle(cornerRadius: theme.radius.l).fill(theme.background))
-            }
-        }
-        .font(.caption)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Preview")
     }
 }
 
@@ -270,7 +140,7 @@ private struct RelaySection: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
-        Section("Relay") {
+        SettingsGroup(title: "Relay") {
             SettingsToggle(
                 title: "Connect through Clubmate relay",
                 detail: "Phones reach this Mac through Clubmate’s relay when Tailscale can’t. End‑to‑end encrypted.",
@@ -278,8 +148,9 @@ private struct RelaySection: View {
             )
             .disabled(busy)
             if let relay, relay.mode == "manual", !relay.host.isEmpty {
-                LabeledContent("Relay") {
+                SettingsRow(title: "Relay") {
                     Text(relay.host)
+                        .foregroundStyle(theme.text2)
                         .lineLimit(1)
                         .truncationMode(.label)
                         .help(relay.url)
@@ -287,20 +158,22 @@ private struct RelaySection: View {
                 }
             }
             if let line {
-                HStack(spacing: theme.spacing.s) {
-                    Circle().fill(line.colour).frame(width: 7, height: 7)
-                    Text(line.text)
-                        .lineLimit(2)
-                        .truncationMode(.label)
-                        .help(line.text)
-                        .textSelection(.enabled)
+                SettingsRow(title: "Status") {
+                    HStack(spacing: theme.spacing.s) {
+                        Circle().fill(line.colour).frame(width: 7, height: 7)
+                        Text(line.text)
+                            .foregroundStyle(theme.text2)
+                            .lineLimit(2)
+                            .truncationMode(.label)
+                            .help(line.text)
+                            .textSelection(.enabled)
+                    }
                 }
-                .font(.subheadline)
             }
             if tunnel.on {
                 SettingsRow(title: "Relay key") {
                     Button("Make a new relay key") { rotate() }
-                        .fixedSize()
+                        .buttonStyle(SettingsButtonStyle())
                         .disabled(busy)
                 }
             }
@@ -309,7 +182,7 @@ private struct RelaySection: View {
 
     private var line: (text: String, colour: Color)? {
         if let relay, relay.state == "signing-up" || relay.state == "error", !relay.detail.isEmpty {
-            return (relay.detail, relay.state == "error" ? Color.red : Color.orange)
+            return (relay.detail, relay.state == "error" ? theme.danger : theme.warning)
         }
         guard !tunnel.detail.isEmpty else { return nil }
         return (tunnel.detail, colour(tunnel.state))
@@ -317,65 +190,11 @@ private struct RelaySection: View {
 
     private func colour(_ state: String) -> Color {
         switch state {
-        case "connected": .green
-        case "connecting": .orange
-        case "error": .red
-        default: .secondary
+        case "connected": theme.success
+        case "connecting": theme.warning
+        case "error": theme.danger
+        default: theme.faint
         }
-    }
-}
-
-private struct Swatch: View {
-    let token: String
-    let selected: Bool
-    let takenBy: [String]
-    let busy: Bool
-    let choose: () -> Void
-
-    @Environment(\.colorScheme) private var colorScheme
-
-    private static let side: CGFloat = 18
-
-    var body: some View {
-        Button(action: choose) {
-            Circle()
-                .fill(colour)
-                .frame(width: Self.side, height: Self.side)
-                .overlay {
-                    if selected {
-                        Image(systemName: "checkmark")
-                            .font(.system(size: Self.side / 2, weight: .bold))
-                            .foregroundStyle(.background)
-                    }
-                }
-                .padding(3)
-                .overlay {
-                    if selected { Circle().stroke(colour, lineWidth: 2) }
-                }
-                .overlay(alignment: .bottomTrailing) {
-                    if !takenBy.isEmpty {
-                        Circle()
-                            .fill(.secondary)
-                            .frame(width: 7, height: 7)
-                            .overlay(Circle().stroke(.background, lineWidth: 1.5))
-                    }
-                }
-                .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .disabled(busy)
-        .help(help)
-        .accessibilityLabel(help)
-        .accessibilityAddTraits(selected ? .isSelected : [])
-    }
-
-    private var colour: Color {
-        Theme.identity(token, dark: colorScheme == .dark)
-    }
-
-    private var help: String {
-        let name = Theme.identityName(token)
-        return takenBy.isEmpty ? name : "\(name) — \(takenBy.formatted(.list(type: .and)))"
     }
 }
 
@@ -392,34 +211,34 @@ private struct DeviceRow: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
-        HStack(spacing: theme.spacing.l) {
-            VStack(alignment: .leading, spacing: theme.spacing.xs) {
-                Text(device.title)
-                    .fontWeight(.medium)
-                    .lineLimit(1)
-                    .truncationMode(.label)
-                    .help(device.title)
+        HStack(alignment: .top, spacing: SettingsMetrics.labelGap) {
+            Text(device.title)
+                .foregroundStyle(theme.text2)
+                .lineLimit(1)
+                .truncationMode(.label)
+                .help(device.title)
+                .frame(width: SettingsMetrics.labelColumn, height: theme.control, alignment: .leading)
+            VStack(alignment: .leading, spacing: SettingsMetrics.captionGap) {
+                Button("Revoke…", action: revoke)
+                    .buttonStyle(SettingsButtonStyle(kind: .danger))
+                    .disabled(busy)
                 TimelineView(.everyMinute) { context in
                     let detail = detail(context.date)
                     HStack(spacing: theme.spacing.s) {
                         Circle()
-                            .fill(device.connected ? Color.green : Color.secondary.opacity(0.4))
+                            .fill(device.connected ? theme.success : theme.faint)
                             .frame(width: 7, height: 7)
                         Text(detail)
                             .lineLimit(1)
                             .truncationMode(.label)
                             .help(detail)
                     }
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .font(theme.uiSmall)
+                    .foregroundStyle(theme.muted)
                 }
             }
-            .layoutPriority(1)
-            Spacer(minLength: theme.spacing.l)
-            Button("Revoke…", action: revoke)
-                .fixedSize()
-                .disabled(busy)
         }
+        .font(theme.ui)
     }
 
     private func detail(_ now: Date) -> String {

@@ -1,0 +1,16 @@
+{
+  "title": "Settings · final",
+  "fit": 1200,
+  "css": ["st.css"],
+  "intro": [
+    "Claude Design, 28 Nov 2026. The user agreed with every pick of round 1: Q1 A Mate form, Q2 This Mac at the top of the sidebar, Q3 the shortcut editor as drawn. Ruling: design/features/settings/rules.md."
+  ],
+  "boards": [
+    {"file": "final-General.dc.html", "w": 800, "title": "General · Mate dark", "caption": "800×600, This Mac row on top, flat sections, label column, VS Code \"off\"."},
+    {"file": "final-Agents.dc.html", "w": 800, "title": "Agents plugin page · Mate light", "caption": "Plugin header: icon, name, version, running, Restart, on/off; sections New sessions, Review gate, Resources."},
+    {"file": "final-ThisMac.dc.html", "w": 800, "title": "This Mac · Mate dark", "caption": "Name, Colour, Title bar; where it shows; a pointer to Remote for devices."},
+    {"file": "final-Shortcuts.dc.html", "w": 800, "title": "Shortcuts · idle · Mate dark", "caption": "Changed keys with ↺ reset, a hover row, locked macOS keys, standard key rows, the Neovim and Ghostty footer."},
+    {"file": "final-Shortcuts-states.dc.html", "w": 1280, "title": "Shortcuts · recording, refused, conflict, reset", "caption": "The conflict card in the window; recording, a refused key, reset one and the Reset all… alert in the notes."},
+    {"file": "final-Rules.dc.html", "w": 1600, "title": "Rules · handoff for the SwiftUI build", "caption": "Window, sidebar, headers, page body, controls, Mate tokens, the shortcut editor."}
+  ]
+}
