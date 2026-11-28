@@ -93,7 +93,7 @@ func (a *app) submit(s *session, args *promptArgs) error {
 	if args != nil && args.User {
 		a.resetRounds(s, time.Time{})
 	}
-	if args != nil && !args.Queued && a.steered(s, *args) {
+	if args != nil && !args.Queued && (a.holdSteer(s, *args) || a.steered(s, *args)) {
 		return nil
 	}
 	unlock, err := a.lockAsideParent(s)
@@ -236,14 +236,17 @@ func (a *app) steer(s *session, p *agentProc, rec record, args promptArgs) bool 
 		req.Prompt[0].Text = fromPrefix(args.From, fromTitle) + req.Prompt[0].Text
 	}
 	req.Prompt = sendable(req.Prompt)
+	w := s.watchSteer(args.From, fromTitle)
 	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
 	defer cancel()
 	var res acp.SteerResponse
-	if err := p.conn.Call(ctx, acp.MethodSessionSteering, req, &res); err != nil {
-		fmt.Fprintln(os.Stderr, "agents: steer:", err)
-		return false
-	}
-	if res.Outcome != acp.SteerInjected {
+	err := p.conn.Call(ctx, acp.MethodSessionSteering, req, &res)
+	injected := err == nil && res.Outcome == acp.SteerInjected
+	s.steerAnswered(w, injected)
+	if !injected {
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "agents: steer:", err)
+		}
 		return false
 	}
 	s.mu.Lock()
@@ -374,6 +377,7 @@ func (a *app) playTurn(s *session, turn, epoch int, args promptArgs) (int, int, 
 	if !s.current(epoch) {
 		return 0, 0, promptArgs{}
 	}
+	s.awaitSteer()
 	status := ""
 	if err != nil {
 		status = failureStatus(err)
@@ -434,7 +438,7 @@ func (a *app) playTurn(s *session, turn, epoch int, args promptArgs) (int, int, 
 		if handover {
 			s.cycle, s.started = true, time.Now()
 		}
-	case !cancelled && len(s.queue) > 0:
+	case !cancelled && len(s.queue) > 0 && !s.steeringLocked():
 		s.recordLocked(s.actor(), kindTurnEnd, turnEndPayload{StopReason: res.StopReason})
 		next, _ = s.dequeueLocked()
 		nextTurn, nextEpoch = s.beginTurnLocked()
@@ -617,6 +621,7 @@ func (s *session) beginTurnLocked() (int, int) {
 	s.turn++
 	s.stampRecLocked()
 	s.superseded = nil
+	s.steerer = nil
 	s.asked = false
 	s.ending = nil
 	s.answered, s.late = false, false

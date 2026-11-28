@@ -46,6 +46,7 @@ type transcriptState struct {
 	failedTurn string
 	entries    []*entry
 	index      map[string]int
+	openTools  map[string]int
 	commands   []acp.AvailableCommand
 	modes      []acp.SessionMode
 	configs    []acp.SessionConfigOption
@@ -512,9 +513,13 @@ func (s *session) update(params json.RawMessage) {
 	ran := s.endedCallLocked(e.AgentSession, head.SessionUpdate, was, n.Update)
 	slot := slotCallOf(head.SessionUpdate, n.Update)
 	edit := s.editedCallLocked(e.AgentSession, head.SessionUpdate, n.Update)
-	var started, ended bool
+	var started, ended, free bool
+	var cut *steerCut
 	if e.AgentSession == "" {
 		started, ended = s.trackLocked(head.SessionUpdate, n.Update)
+		if isToolUpdate(head.SessionUpdate) {
+			free, cut = s.steerToolLocked(was, n.Update)
+		}
 	}
 	meta := title != s.rec.Title || mode != s.rec.Mode
 	s.mu.Unlock()
@@ -539,6 +544,12 @@ func (s *session) update(params json.RawMessage) {
 	}
 	if edit != nil && s.queueEdit != nil {
 		go s.queueEdit(*edit)
+	}
+	if free && s.toolsFree != nil {
+		go s.toolsFree()
+	}
+	if cut != nil && s.steerCut != nil {
+		go s.steerCut(*cut)
 	}
 	if s.moved != nil && (head.SessionUpdate == acp.UpdateToolCall || head.SessionUpdate == acp.UpdateToolCallUpdate) {
 		s.moved()
@@ -827,6 +838,7 @@ func (s *session) applyTool(create bool, turn int, payload json.RawMessage) {
 	}
 	maps.Copy(tool, fields)
 	en.Tool = tool
+	s.noteToolLocked(en)
 	var kind string
 	if json.Unmarshal(en.Tool["kind"], &kind) == nil && slices.Contains(editKinds, kind) {
 		s.edited = true
@@ -892,6 +904,7 @@ func (s *session) cancelTools(turn int) {
 		}
 		if closed, ok := closeTool(en.Tool); ok {
 			en.Tool = closed
+			s.noteToolLocked(en)
 			s.touch(en)
 		}
 	}
@@ -901,18 +914,34 @@ func (s *session) openCalls() []string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.loadLocked()
+	return s.openCallsLocked()
+}
+
+func (s *session) openCallsLocked() []string {
 	var out []string
-	for _, en := range s.entries {
-		if en.Kind != entryTool || en.Turn != s.turn || en.sub != nil {
-			continue
-		}
-		var status string
-		_ = json.Unmarshal(en.Tool["status"], &status)
-		if slices.Contains(openToolStatuses, status) {
-			out = append(out, en.ID)
+	for id, turn := range s.openTools {
+		switch {
+		case turn == s.turn:
+			out = append(out, id)
+		case turn < s.turn:
+			delete(s.openTools, id)
 		}
 	}
+	slices.SortFunc(out, func(a, b string) int { return s.index[key(entryTool, a)] - s.index[key(entryTool, b)] })
 	return out
+}
+
+func (s *session) noteToolLocked(en *entry) {
+	var status string
+	_ = json.Unmarshal(en.Tool["status"], &status)
+	if en.sub == nil && slices.Contains(openToolStatuses, status) {
+		if s.openTools == nil {
+			s.openTools = map[string]int{}
+		}
+		s.openTools[en.ID] = en.Turn
+		return
+	}
+	delete(s.openTools, en.ID)
 }
 
 func closeTool(tool map[string]json.RawMessage) (map[string]json.RawMessage, bool) {

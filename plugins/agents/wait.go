@@ -91,7 +91,7 @@ func (a *app) wait(ctx context.Context, workspaceID, caller string, args waitArg
 		if msg != nil {
 			a.saveNow(ctx, self)
 		}
-		if expired || moved(first, out) || msg != nil {
+		if expired || moved(first, out) || msg != nil || self.heldForWait() {
 			a.observed(caller, out)
 			return waitOutput{Sessions: out, Message: msg}, nil
 		}

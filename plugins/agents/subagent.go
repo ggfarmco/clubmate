@@ -98,6 +98,9 @@ func (s *session) announceSubagent(parent *subagent, turn int, payload json.RawM
 			sub.entry = parent.upsert(entryTool, u.SessionID)
 		}
 		sub.entry.sub = sub
+		if parent == nil {
+			delete(s.openTools, sub.entry.ID)
+		}
 		s.subagents[u.SessionID] = sub
 	}
 	if u.Title != nil {

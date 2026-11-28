@@ -33,6 +33,8 @@ type queuedPrompt struct {
 	Gate        bool         `json:"gate,omitempty"`
 	Message     *gateMessage `json:"message,omitempty"`
 	Relayed     bool         `json:"relayed,omitempty"`
+	AfterTool   bool         `json:"afterTool,omitempty"`
+	Steering    bool         `json:"steering,omitempty"`
 }
 
 func (s *session) enqueueLocked(args promptArgs) {
@@ -73,6 +75,9 @@ func storedQueue(queue []queuedPrompt) []queuedPrompt {
 func (s *session) restoreQueue(queue []queuedPrompt) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	for i := range queue {
+		queue[i].AfterTool, queue[i].Steering = false, false
+	}
 	s.queue = queue
 }
 
@@ -88,7 +93,7 @@ func (s *session) queuedLocked(args promptArgs) queuedPrompt {
 
 func (s *session) dequeueLocked() (promptArgs, bool) {
 	s.requeueSendingLocked()
-	if len(s.queue) == 0 {
+	if len(s.queue) == 0 || s.steeringLocked() {
 		return promptArgs{}, false
 	}
 	from, voice := s.queue[0].From, s.queue[0].Voice

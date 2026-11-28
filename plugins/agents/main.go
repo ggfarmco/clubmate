@@ -483,6 +483,8 @@ func (a *app) addSession(rec record, loaded bool, ready *setup) *session {
 	s.ran = func(c endedCall) { a.judgeCall(s, c) }
 	s.slotted = func(c slotCall) { a.slotCallEnded(rec.ID, c) }
 	s.queueEdit = func(c editedCall) { a.warnEdit(s, c) }
+	s.toolsFree = func() { a.sendAfterTool(s) }
+	s.steerCut = func(c steerCut) { a.tellSteerCut(s, c) }
 	s.queuedLand = a.queues.live.Load
 	var tree treeKeyCache
 	s.moved = func() { a.overlapCache.move(tree.of(s.snapshot().Worktree)) }
