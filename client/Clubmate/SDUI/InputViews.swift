@@ -24,7 +24,7 @@ struct ButtonNodeView: View {
     private static let stopCombo = KeyCombo("cmd+.")
 
     private var ownsKey: Bool {
-        combo != Self.stopCombo || AgentsKeys.stopsHere(button: dispatch.slot, focused: panes?.slot)
+        node.string("shortcut").flatMap(KeyCombo.init) != Self.stopCombo || AgentsKeys.stopsHere(button: dispatch.slot, focused: panes?.slot)
     }
 
     private var variant: String? { node.string("variant") }
@@ -183,14 +183,15 @@ struct ButtonPress {
     var dismiss: (() -> Void)?
     var client: (@MainActor (String) -> Bool)?
 
-    var combo: KeyCombo? { node.string("shortcut").flatMap(KeyCombo.init) }
+    var combos: [KeyCombo] { ShortcutOverrides.shared.combos(node.string("shortcut"), slot: dispatch.slot) }
+    var combo: KeyCombo? { combos.first }
     var loading: String? { node.string("loading").flatMap { $0.isEmpty ? nil : $0 } }
     var unanswered: Bool { form?.unanswered == true && (node.string("action") == nil || node.bool("withForm") == true) }
     var disabled: Bool { node.bool("disabled") == true || loading != nil || unanswered }
     var saving: String? { form?.saving == true && node.string("action") == nil ? UIFormSave.verb : nil }
 
     func handle(_ event: NSEvent) -> Bool {
-        guard combo?.fires(on: event) == true else { return false }
+        guard combos.contains(where: { $0.fires(on: event) }) else { return false }
         click()
         return true
     }
@@ -721,7 +722,7 @@ struct SelectNodeView: View {
 
     private var label: String { options.first { $0.value == value }?.label ?? value }
 
-    private var combo: KeyCombo? { node.string("shortcut").flatMap(KeyCombo.init) }
+    private var combo: KeyCombo? { ShortcutOverrides.shared.combos(node.string("shortcut"), slot: dispatch.slot).first }
 
     var body: some View {
         HStack(spacing: theme.spacing.m) {

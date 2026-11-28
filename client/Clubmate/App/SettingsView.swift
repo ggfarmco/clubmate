@@ -71,12 +71,7 @@ struct SettingsView: View {
             ThisMacSettings(mac: thisMac, model: app.remoteDevices) { page = $0 }
                 .eventBanner()
         case .shortcuts:
-            VStack(spacing: 0) {
-                SettingsPageHeader(title: "Shortcuts") {
-                    Image(systemName: "command").foregroundStyle(theme.muted)
-                }
-                ShortcutsSettings(plugins: plugins)
-            }
+            ShortcutsSettings(plugins: plugins)
         case .plugin(let id):
             if let plugin = plugins.list?.first(where: { $0.id == id }) {
                 PluginSettingsPage(plugin: plugin, plugins: plugins, settings: settings, mac: thisMac) { page = $0 }

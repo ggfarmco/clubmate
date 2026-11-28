@@ -16,9 +16,8 @@ struct KeysNodeView: View {
 
     private var combos: [(name: String, combo: KeyCombo)] {
         (node.props["keys"]?.arrayValue ?? []).compactMap { value in
-            guard let name = value.stringValue, let combo = KeyCombo(name) else { return nil }
-            return (name, combo)
-        }
+            value.stringValue.map { name in ShortcutOverrides.shared.combos(name, slot: dispatch.slot).map { (name, $0) } }
+        }.flatMap(\.self)
     }
 
     var body: some View {

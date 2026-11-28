@@ -230,7 +230,7 @@ struct StartupNote: View {
                 Button { app.showLog() } label: {
                     HStack(spacing: theme.spacing.s) {
                         Text("Show log")
-                        Text(Shortcut.label(AppShortcuts.showLog.key)).foregroundStyle(theme.muted)
+                        Text(ShortcutOverrides.shared.label(AppShortcuts.showLog) ?? "").foregroundStyle(theme.muted)
                     }
                 }
                 .buttonStyle(.plain)
@@ -257,8 +257,8 @@ struct StartupFailure: View {
                 .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: theme.spacing.l) {
-                CardButton(label: "Retry", shortcut: Shortcut.label(AppShortcuts.retry.key), tone: .primary) { app.retry() }
-                CardButton(label: "Show log", shortcut: Shortcut.label(AppShortcuts.showLog.key)) { app.showLog() }
+                CardButton(label: "Retry", shortcut: ShortcutOverrides.shared.label(AppShortcuts.retry), tone: .primary) { app.retry() }
+                CardButton(label: "Show log", shortcut: ShortcutOverrides.shared.label(AppShortcuts.showLog)) { app.showLog() }
                     .keyboardShortcut(AppShortcuts.showLog)
             }
         }

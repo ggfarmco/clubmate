@@ -50,7 +50,7 @@ struct StatusBar<Trailing: View>: View {
                 Button(action: retry) {
                     HStack(spacing: theme.spacing.s) {
                         Text("Retry")
-                        Text(Shortcut.label(AppShortcuts.retry.key)).foregroundStyle(theme.muted)
+                        Text(ShortcutOverrides.shared.label(AppShortcuts.retry) ?? "").foregroundStyle(theme.muted)
                     }
                 }
                 .buttonStyle(.plain)
@@ -82,7 +82,7 @@ struct StatusBar<Trailing: View>: View {
                 .accessibilityIdentifier("statusbar.pair-phone")
             }
             if sessionsKey {
-                Text("\(Shortcut.label(AppShortcuts.toggleSidebar.key)) sessions")
+                Text("\(ShortcutOverrides.shared.label(AppShortcuts.toggleSidebar) ?? "Toggle Sidebar") sessions")
                     .foregroundStyle(theme.muted)
                     .fixedSize()
                     .testNode("statusbar.sessions", role: "text", label: "sessions")
@@ -99,10 +99,12 @@ struct StatusBar<Trailing: View>: View {
                     .help(hints)
                     .layoutPriority(-1)
             }
-            Text("⌘K")
-                .foregroundStyle(theme.muted)
-                .fixedSize()
-                .help("Command palette (⌘K)")
+            if let palette = ShortcutOverrides.shared.label(AppShortcuts.palette) {
+                Text(palette)
+                    .foregroundStyle(theme.muted)
+                    .fixedSize()
+                    .help("Command palette (\(palette))")
+            }
         }
         .font(theme.uiSmall)
         .lineLimit(1)

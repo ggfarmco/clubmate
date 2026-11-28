@@ -54,7 +54,7 @@ struct WorkspaceLayout: View {
             .background {
                 Group {
                     Button("Increase Font Size") { [panes, store] in app.stepFont(1, panes: panes, store: store) }
-                        .keyboardShortcut(AppShortcuts.fontIncrease, key: AppShortcuts.fontIncrease.keys[1])
+                        .keyboardShortcut(AppShortcuts.fontIncrease, slot: 1)
                 }
                 .opacity(0)
                 .allowsHitTesting(false)
