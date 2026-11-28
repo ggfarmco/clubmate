@@ -40,11 +40,19 @@ public struct KeyCombo: Equatable, Sendable {
 
     public var label: String {
         let names: [UInt16: String] = [36: "↩", 48: "⇥", 49: "Space", 51: "⌫", 53: "⎋", 123: "←", 124: "→", 125: "↓", 126: "↑"]
-        let key = names[keyCode] ?? written.uppercased()
+        let key = names[keyCode] ?? Self.functionKeys.first { $0.code == keyCode }.map { "F\($0.number)" } ?? written.uppercased()
         return (control ? "⌃" : "") + (option ? "⌥" : "") + (shift ? "⇧" : "") + (command ? "⌘" : "") + key
     }
 
     public var bare: Bool { !(command || control || option) }
+
+    public var isFunctionKey: Bool { Self.functionKeys.contains { $0.code == keyCode } }
+
+    public static func name(keyCode: UInt16, command: Bool, control: Bool, option: Bool, shift: Bool) -> String? {
+        guard let key = names[keyCode] else { return nil }
+        let modifiers = [(control, "ctrl+"), (option, "opt+"), (shift, "shift+"), (command, "cmd+")]
+        return modifiers.filter(\.0).map(\.1).joined() + key
+    }
 
     public var movesCaret: Bool { option && !command && !control && (123...126).contains(keyCode) }
 
@@ -87,6 +95,15 @@ public struct KeyCombo: Equatable, Sendable {
         for (symbol, code, shifted) in symbols {
             keys[symbol] = Key(code: code, text: symbol, shifted: shifted)
         }
+        for key in functionKeys {
+            keys["f\(key.number)"] = Key(code: key.code, text: String(UnicodeScalar(0xF703 + key.number)!), shifted: nil)
+        }
         return keys
     }()
+
+    private static let functionKeys: [(number: UInt32, code: UInt16)] = [
+        (1, 122), (2, 120), (3, 99), (4, 118), (5, 96), (6, 97), (7, 98), (8, 100), (9, 101), (10, 109), (11, 103), (12, 111),
+    ]
+
+    private static let names: [UInt16: String] = Dictionary(keys.map { ($0.value.code, $0.key) }, uniquingKeysWith: min)
 }

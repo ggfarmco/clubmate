@@ -68,8 +68,8 @@ struct TabsNodeView: View {
                 dispatch(node, .select(item.id))
             }
             .id(item.id)
-            .keyMonitor(active: item.shortcut != nil) { event in
-                guard item.shortcut.flatMap(KeyCombo.init)?.fires(on: event) == true else { return false }
+            .keyMonitor(active: !ShortcutOverrides.shared.combos(item.shortcut, slot: dispatch.slot).isEmpty) { event in
+                guard ShortcutOverrides.shared.combos(item.shortcut, slot: dispatch.slot).contains(where: { $0.fires(on: event) }) else { return false }
                 selected = item.id
                 dispatch(node, .select(item.id))
                 return true
