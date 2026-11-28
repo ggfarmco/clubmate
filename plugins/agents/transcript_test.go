@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"clubmate/pkg/sdui"
+	"clubmate/plugins/agents/acp"
 )
 
 func TestReplayedEntriesCarryTheirLogTimes(t *testing.T) {
@@ -341,9 +342,15 @@ func TestTheTurnEndLineCountsFilesOnceTheEditCompletes(t *testing.T) {
 	s := newSession(record{ID: "agt_1", Agent: agentClaude}, nil, true, nil)
 	s.applyTool(true, 1, json.RawMessage(`{"sessionUpdate":"tool_call","toolCallId":"c1","kind":"edit","status":"in_progress","locations":[{"path":"/r/a.go"}],"content":[{"type":"diff","path":"/r/a.go","newText":"x"},{"type":"diff","path":"/r/b.go","newText":"y"}]}`))
 	s.turnInfo(1).Ended = true
-	assert.Equal(t, "Turn 1", turnNotes(s.view(0))[1])
+	s.turnInfo(1).CheckpointSha = "abc"
+	assert.NotContains(t, turnNotes(s.view(0)), 1)
 
 	s.applyTool(false, 1, json.RawMessage(`{"sessionUpdate":"tool_call_update","toolCallId":"c1","status":"completed"}`))
 
 	assert.Equal(t, "Turn 1 · 2 files changed", turnNotes(s.view(0))[1])
+}
+
+func TestTheTurnEndLineNamesOnlyExceptions(t *testing.T) {
+	assert.Equal(t, "Turn 2 · 1 file changed · no checkpoint", turnNote(turnInfo{Turn: 2, Ended: true}, 1))
+	assert.Equal(t, "Turn 3 · Stopped", turnNote(turnInfo{Turn: 3, CheckpointSha: "abc", StopReason: acp.StopCancelled, Ended: true}, 0))
 }

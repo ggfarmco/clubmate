@@ -41,7 +41,6 @@ func TestFirstRunHintsShowOncePerMacAcrossARestart(t *testing.T) {
 	f.waitStatus(t, workspace, first, "done")
 	done := f.h.WaitSlot(t, workspace, "agents.main", func(n sdui.Node) bool { return len(cardsOf(n, "offer")) == 1 })
 	assert.Equal(t, phoneOffer, cardsOf(done, "offer")[0].Props["text"])
-	assert.Contains(t, lines(done), "Turn 1 · checkpoint saved")
 	assert.Empty(t, suggestion(done))
 
 	f.restartAgentsAmong(t, workspace)
@@ -59,7 +58,7 @@ func TestFirstRunHintsShowOncePerMacAcrossARestart(t *testing.T) {
 	f.h.WaitSlot(t, workspace, "agents.main", func(n sdui.Node) bool { return len(cardsOf(n, "offer")) == 1 })
 	f.h.Event(t, workspace, "agents.main", first+"/phone/not-now", "phoneNotNow", nil)
 	f.h.WaitSlot(t, workspace, "agents.main", func(n sdui.Node) bool {
-		return slices.Contains(lines(n), "Turn 1 · checkpoint saved") && len(cardsOf(n, "offer")) == 0
+		return len(cardsOf(n, "composer")) == 1 && len(cardsOf(n, "offer")) == 0
 	})
 	for _, id := range []string{first, second} {
 		require.NoError(t, f.run(t, workspace, "agents.delete", map[string]any{"session": id}, nil))
@@ -67,14 +66,6 @@ func TestFirstRunHintsShowOncePerMacAcrossARestart(t *testing.T) {
 	f.h.WaitSlot(t, workspace, "agents.main", func(n sdui.Node) bool {
 		return n.Type == "empty" && n.Props["title"] != firstRunTitle
 	})
-}
-
-func lines(n sdui.Node) []string {
-	var out []string
-	for _, c := range cardsOf(n, "text") {
-		out = append(out, c.Props["text"].(string))
-	}
-	return out
 }
 
 func suggestion(n sdui.Node) string {

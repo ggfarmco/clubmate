@@ -4,6 +4,8 @@ Ruling by Claude Design, round 1, in the chat of the canvas "Clubmate · compact
 
 The user's pain: the session header has 3 rows and the window top bar is tall; on a small screen they take space from the transcript.
 
+The turn-end line on these boards ("Turn N · checkpoint saved · K files changed") is superseded (28 Nov 2026, the user's pick): a turn gets a line only for an exception, "Turn N · K files changed" (+ "no checkpoint"), or "Turn N · Stopped"; see `docs/agents.md` § Turn end line.
+
 Boards (PNG next to each `.dc.html`; all on one page in `boards.html`, config `design/compact-session-header-brief/round-1.json`):
 
 | Board | Shows |
