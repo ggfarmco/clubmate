@@ -632,7 +632,7 @@ func TestQueueSendsAnswersPerSession(t *testing.T) {
 	f.postItems(t, workspace, first, decision("Lists"))
 	f.postItems(t, workspace, second, decision("Grouping"), offer("add a screen"))
 
-	f.h.Event(t, workspace, "agents.sidebar", "filter", "filter", "open")
+	require.NoError(t, f.run(t, workspace, "agents.open-toggle", map[string]any{}, nil))
 	f.h.WaitSlot(t, workspace, "agents.main", func(n sdui.Node) bool { return len(nodesWithID(n, "openQueue")) == 1 })
 	f.h.Event(t, workspace, "agents.main", "openQueue", "openKey", "1")
 	f.h.Event(t, workspace, "agents.main", "openQueue", "openKey", "j")

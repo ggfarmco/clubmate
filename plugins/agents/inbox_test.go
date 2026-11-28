@@ -136,11 +136,11 @@ func TestSidebarInboxMirrorsSessionsOnTop(t *testing.T) {
 		rows = append(rows, row)
 	}
 	rows = append(rows, sessionRow{Rec: record{ID: "agt_n", Worktree: orderHome, Status: statusDone, CreatedAt: inboxT0, Run: &api.Run{ID: "run_1", Title: "Nightly"}}})
-	view := func(filter string, inbox []inboxEntry) sdui.Node {
-		return sidebarView(rows, "agt_b", nil, inboxAt(90), orderHome, map[string]string{orderHome: homeListGroup, "/r/b": "1"}, false, filter, sidebarSearch{}, 0, sidebarPlus{}, inbox)
+	view := func(inbox []inboxEntry) sdui.Node {
+		return sidebarView(rows, "agt_b", nil, inboxAt(90), orderHome, map[string]string{orderHome: homeListGroup, "/r/b": "1"}, false, sidebarSearch{}, 0, sidebarPlus{}, inbox)
 	}
-	tree := nodesOf(view(filterAll, inboxOf(infos)), "tree")[0]
-	assert.Equal(t, filterAll, tree.Props["hold"])
+	tree := nodesOf(view(inboxOf(infos)), "tree")[0]
+	assert.Equal(t, sessionsTree, tree.Props["hold"])
 	items := tree.Props["items"].([]sdui.TreeItem)
 	require.GreaterOrEqual(t, len(items), 3)
 	needs, open := items[0], items[1]
@@ -151,20 +151,24 @@ func TestSidebarInboxMirrorsSessionsOnTop(t *testing.T) {
 		mirrored = append(mirrored, item.MirrorOf)
 		assert.Equal(t, mirrorPrefix+item.MirrorOf, item.ID)
 		assert.Empty(t, item.Children)
+		assert.Empty(t, item.Detail)
+		assert.Equal(t, toneWarning, item.Tone)
 	}
 	assert.Equal(t, []string{"agt_p", "agt_b", runPrefix + "run_1", "agt_a"}, mirrored)
-	assert.Equal(t, "chore · 1 min", needs.Children[1].Detail)
+	assert.Equal(t, "chore · "+timeHelp(inboxAt(10), inboxAt(90)), needs.Children[1].Help)
 	assert.Equal(t, groupPrefix+inboxOpenKey, open.ID)
 	require.Len(t, open.Children, 1)
 	assert.Equal(t, "agt_o", open.Children[0].MirrorOf)
 	assert.Equal(t, groupPrefix+orderHome, items[2].ID)
-	assert.NotNil(t, findItem(items[2:], "agt_a"))
+	home := findItem(items[2:], "agt_a")
+	require.NotNil(t, home)
+	assert.Equal(t, asksWord, home.Detail)
+	assert.Empty(t, home.Tone)
+	assert.Empty(t, home.DetailTone)
+	assert.Empty(t, findItem(items[2:], "agt_o").Detail)
 	assert.NotContains(t, shownSessions(items), mirrorPrefix+"agt_b")
 
-	needsOnly := nodesOf(view(filterNeeds, inboxOf(infos)), "tree")[0].Props["items"].([]sdui.TreeItem)
-	assert.Nil(t, findItem(needsOnly, groupPrefix+inboxNeedsKey))
-
-	flat := nodesOf(view(filterAll, nil), "tree")[0].Props["items"].([]sdui.TreeItem)
+	flat := nodesOf(view(nil), "tree")[0].Props["items"].([]sdui.TreeItem)
 	assert.Nil(t, findItem(flat, groupPrefix+inboxNeedsKey))
 }
 
@@ -186,7 +190,7 @@ func TestSidebarInboxCopiesARunOnce(t *testing.T) {
 	setGroups(infos)
 	var memo inboxMemo
 	memo.apply("ws", infos)
-	tree := nodesOf(sidebarView(rows, "", nil, inboxAt(90), orderHome, map[string]string{orderHome: homeListGroup}, false, filterAll, sidebarSearch{}, 0, sidebarPlus{}, inboxOf(infos)), "tree")[0]
+	tree := nodesOf(sidebarView(rows, "", nil, inboxAt(90), orderHome, map[string]string{orderHome: homeListGroup}, false, sidebarSearch{}, 0, sidebarPlus{}, inboxOf(infos)), "tree")[0]
 	require.NoError(t, internalsdui.Validate(tree))
 	items := tree.Props["items"].([]sdui.TreeItem)
 	require.Equal(t, groupPrefix+inboxNeedsKey, items[0].ID)
@@ -202,7 +206,7 @@ func TestSidebarInboxDrawsAGateWaitingForTrustOnOneLine(t *testing.T) {
 	setGroups(infos)
 	var memo inboxMemo
 	memo.apply("ws", infos)
-	tree := nodesOf(sidebarView([]sessionRow{{Rec: held.record}}, "", nil, inboxAt(90), orderHome, map[string]string{orderHome: homeListGroup}, false, filterAll, sidebarSearch{}, 0, sidebarPlus{}, inboxOf(infos)), "tree")[0]
+	tree := nodesOf(sidebarView([]sessionRow{{Rec: held.record}}, "", nil, inboxAt(90), orderHome, map[string]string{orderHome: homeListGroup}, false, sidebarSearch{}, 0, sidebarPlus{}, inboxOf(infos)), "tree")[0]
 	require.NoError(t, internalsdui.Validate(tree))
 
 	got := tree.Props["items"].([]sdui.TreeItem)[0].Children
@@ -211,20 +215,4 @@ func TestSidebarInboxDrawsAGateWaitingForTrustOnOneLine(t *testing.T) {
 		ID: mirrorPrefix + gatePrefix + "gt_1", MirrorOf: gatePrefix + "gt_1", Label: "plans and specs", Icon: gateDoneIcon, Tone: toneWarning,
 		Badges: []sdui.HeaderBadge{{Text: "to trust", Tone: toneWarning}}, Help: "Graph changed · 2 waits",
 	}}, got)
-}
-
-func TestNeedsYouFilterListsAGateWaitingForTrust(t *testing.T) {
-	t.Parallel()
-	held := inboxInfo(record{ID: "agt_h", Worktree: orderHome, Status: statusRunning}, 0)
-	infos := []sessionInfo{held, trustInfo("ws", trustNeed{Gate: "gt_1", Name: gateNameDone + "plans and specs", Point: gatePointTurn, Waits: 2, Since: inboxAt(5)})}
-	setGroups(infos)
-	var memo inboxMemo
-	memo.apply("ws", infos)
-
-	view := sidebarView([]sessionRow{{Rec: held.record}}, "", nil, inboxAt(90), orderHome, map[string]string{orderHome: homeListGroup}, false, filterNeeds, sidebarSearch{}, 0, sidebarPlus{}, inboxOf(infos))
-
-	trees := nodesOf(view, "tree")
-	require.Len(t, trees, 1)
-	require.NoError(t, internalsdui.Validate(trees[0]))
-	assert.Equal(t, []string{mirrorPrefix + gatePrefix + "gt_1"}, ids(trees[0].Props["items"].([]sdui.TreeItem)))
 }

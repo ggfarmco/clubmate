@@ -439,7 +439,7 @@ func TestCmUIEventInAnAgentSessionIsNotTheUser(t *testing.T) {
 
 	require.ErrorContains(t, press(), "only the user")
 	assert.Equal(t, "waiting", f.session(t, workspace, session).Status)
-	require.NoError(t, cm(t, "ui", "event", "--workspace", workspace, "--slot", "agents.main", "--node", "filter", "--action", "filter", "--value", `"all"`))
+	require.NoError(t, cm(t, "ui", "event", "--workspace", workspace, "--slot", "agents.sidebar", "--node", "search", "--action", "search", "--value", `""`))
 
 	t.Setenv("CLUBMATE_AGENT_SESSION", "agt_of_another_core")
 	require.NoError(t, press())
@@ -483,7 +483,7 @@ func TestCmUIKeyInAnAgentSessionIsNotTheUser(t *testing.T) {
 	session := f.newSession(t, workspace)
 	f.testApp(t, func(key string) map[string]any {
 		if key == "f" {
-			return map[string]any{"workspaceId": workspace, "slot": "agents.main", "nodeId": "filter", "action": "filter", "value": "all"}
+			return map[string]any{"workspaceId": workspace, "slot": "agents.sidebar", "nodeId": "search", "action": "search", "value": ""}
 		}
 		perms := ofKind(f.transcript(t, workspace, session).Entries, "permission")
 		request := perms[len(perms)-1].ID

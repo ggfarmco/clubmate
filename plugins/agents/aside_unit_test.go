@@ -68,7 +68,7 @@ func asideRows(n int) []sessionRow {
 
 func parentItem(t *testing.T, rows []sessionRow) sdui.TreeItem {
 	t.Helper()
-	view := sidebarView(rows, "", map[string]bool{expandPrefix + "p": false}, time.Now(), "/w", nil, false, "", sidebarSearch{}, 0, sidebarPlus{}, nil)
+	view := sidebarView(rows, "", map[string]bool{expandPrefix + "p": false}, time.Now(), "/w", nil, false, sidebarSearch{}, 0, sidebarPlus{}, nil)
 	tree := view.Children[len(view.Children)-1]
 	items, ok := tree.Props["items"].([]sdui.TreeItem)
 	require.True(t, ok)
@@ -101,13 +101,6 @@ func TestAsideAsksListsItsParent(t *testing.T) {
 	t.Parallel()
 	rows := asideRows(1)
 	rows[2].Rec.Status = statusWaiting
-	view := sidebarView(rows, "", map[string]bool{}, time.Now(), "/w", nil, false, filterNeeds, sidebarSearch{}, 0, sidebarPlus{}, nil)
-	tree := view.Children[len(view.Children)-1]
-	items, ok := tree.Props["items"].([]sdui.TreeItem)
-	require.True(t, ok)
-	require.Len(t, items, 1)
-	assert.Equal(t, "p", items[0].ID)
-
 	infos := []sessionInfo{{record: rows[0].Rec}, {record: rows[2].Rec, NeedsYou: true}}
 	setGroups(infos)
 	assert.Equal(t, groupNeedsYou, infos[0].Group)
@@ -140,9 +133,9 @@ func TestAsideLeavesTaskSummaryAndArchivable(t *testing.T) {
 	assert.Equal(t, before.TaskRows, after.TaskRows)
 }
 
-func treeItems(t *testing.T, rows []sessionRow, collapsed map[string]bool, filter string) []sdui.TreeItem {
+func treeItems(t *testing.T, rows []sessionRow, collapsed map[string]bool) []sdui.TreeItem {
 	t.Helper()
-	view := sidebarView(rows, "", collapsed, time.Now(), "/w", nil, false, filter, sidebarSearch{}, 0, sidebarPlus{}, nil)
+	view := sidebarView(rows, "", collapsed, time.Now(), "/w", nil, false, sidebarSearch{}, 0, sidebarPlus{}, nil)
 	items, ok := view.Children[len(view.Children)-1].Props["items"].([]sdui.TreeItem)
 	require.True(t, ok)
 	return items
@@ -152,18 +145,10 @@ func TestAsidesHangUnderATaskParent(t *testing.T) {
 	t.Parallel()
 	rows := asideRows(1)
 	rows[0].Rec.Task = &taskRecord{Slug: "pause", Repos: []taskRepo{{Path: "/ads", Name: "ads", Session: "c", State: landWaits}}}
-	items := treeItems(t, rows, map[string]bool{expandPrefix + "p": false}, "")
+	items := treeItems(t, rows, map[string]bool{expandPrefix + "p": false})
 	i := slices.IndexFunc(items, func(it sdui.TreeItem) bool { return it.ID == "p" })
 	require.GreaterOrEqual(t, i, 0)
 	assert.True(t, slices.ContainsFunc(items[i].Children, func(it sdui.TreeItem) bool { return it.ID == "a0" }))
-}
-
-func TestNestedAsideAskingListsTheRoot(t *testing.T) {
-	t.Parallel()
-	rows := asideRows(1)
-	rows[2].Rec.ParentSession, rows[2].Rec.Status = "c", statusWaiting
-	items := treeItems(t, rows, map[string]bool{}, filterNeeds)
-	assert.True(t, slices.ContainsFunc(items, func(it sdui.TreeItem) bool { return it.ID == "p" }))
 }
 
 func TestDeleteConfirmCountsNoAsides(t *testing.T) {

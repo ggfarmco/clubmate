@@ -32,7 +32,6 @@ public final class AgentsStore {
         }
     }
     public private(set) var sessions: [AgentSession] = []
-    public var listFilter: ListFilter = .all
     public var unfoldedSections: Set<String> = []
     public internal(set) var hold = ListHold()
     @ObservationIgnored var awaited: String?

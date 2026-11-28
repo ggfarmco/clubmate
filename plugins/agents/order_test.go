@@ -36,7 +36,7 @@ func sidebarOrder(recs []record) []string {
 	for _, rec := range recs {
 		rows = append(rows, sessionRow{Rec: rec})
 	}
-	tree := sidebarView(rows, "", map[string]bool{expandPrefix + "agt_b2": false, closedKey: false}, time.Now(), orderHome, groupKeys(recs, orderHome), false, "", sidebarSearch{}, 0, sidebarPlus{}, nil)
+	tree := sidebarView(rows, "", map[string]bool{expandPrefix + "agt_b2": false, closedKey: false}, time.Now(), orderHome, groupKeys(recs, orderHome), false, sidebarSearch{}, 0, sidebarPlus{}, nil)
 	var walk func(items []sdui.TreeItem) []string
 	walk = func(items []sdui.TreeItem) []string {
 		var out []string
@@ -138,71 +138,68 @@ func idsOf(infos []sessionInfo) []string {
 	return out
 }
 
-func TestListFiltersAddUpToTheMacBadges(t *testing.T) {
+func TestListRowsSendTheMacRowWords(t *testing.T) {
 	t.Parallel()
 	t0 := time.Date(2026, 11, 16, 10, 0, 0, 0, time.UTC)
 	at := func(s int) time.Time { return t0.Add(time.Duration(s) * time.Second) }
 	recs := []record{
-		{ID: "agt_m1", Worktree: orderHome, Status: statusWaiting, CreatedAt: at(1)},
-		{ID: "agt_m2", Worktree: orderHome, Status: statusRunning, CreatedAt: at(2)},
-		{ID: "agt_m3", Worktree: orderHome, Status: statusDone, OpenCount: 2, CreatedAt: at(3)},
-		{ID: "agt_p", Worktree: "/r/b", Status: statusDone, CreatedAt: at(4)},
-		{ID: "agt_k", Worktree: "/r/b", lineage: lineage{ParentSession: "agt_p"}, Status: statusRunning, CreatedAt: at(5)},
-		{ID: "agt_s", Worktree: orderHome, Night: "deps", Status: statusWaiting, CreatedAt: at(6)},
-		{ID: "agt_x", Worktree: orderHome, Status: statusClosed, OpenCount: 1, CreatedAt: at(7)},
-		{ID: "agt_g", Worktree: "/r/b", Run: &api.Run{ID: "run_1"}, Status: statusDone, CreatedAt: at(8)},
-		{ID: "agt_l", Worktree: "/r/c", Status: statusDone, CreatedAt: at(10)},
-		{ID: "agt_r", Worktree: orderHome, Status: statusRunning, CreatedAt: at(12)},
-		{ID: "agt_rk", Worktree: orderHome, lineage: lineage{ParentSession: "agt_r"}, Status: statusWaiting, CreatedAt: at(13)},
-		{ID: "agt_e", Worktree: orderHome, Status: statusError, CreatedAt: at(14)},
-		{ID: "agt_ek", Worktree: orderHome, lineage: lineage{ParentSession: "agt_e"}, Status: statusWaiting, CreatedAt: at(15)},
-		{ID: "agt_c", Worktree: orderHome, Status: statusClosed, CreatedAt: at(16)},
-		{ID: "agt_ck", Worktree: orderHome, lineage: lineage{ParentSession: "agt_c"}, Status: statusWaiting, CreatedAt: at(17)},
+		{ID: "agt_w", Worktree: orderHome, Status: statusWaiting, CreatedAt: at(1), UpdatedAt: at(1)},
+		{ID: "agt_e", Worktree: orderHome, Status: statusError, Error: "claude: exit status 2", CreatedAt: at(2), UpdatedAt: at(2)},
+		{ID: "agt_d", Worktree: orderHome, Status: statusRunning, OpenOnSelect: []gatedDoc{{Path: "/r/m/docs/agents.md"}, {Path: "/r/m/a.md", Title: "Plan"}}, CreatedAt: at(3), UpdatedAt: at(3)},
+		{ID: "agt_o", Worktree: orderHome, Status: statusDone, OpenCount: 2, CreatedAt: at(4), UpdatedAt: at(4)},
+		{ID: "agt_ok", Worktree: orderHome, lineage: lineage{ParentSession: "agt_o"}, Status: statusDone, OpenCount: 1, CreatedAt: at(5), UpdatedAt: at(5)},
+		{ID: "agt_x", Worktree: orderHome, Status: statusClosed, OpenCount: 1, CreatedAt: at(6), UpdatedAt: at(6)},
+		{ID: "agt_n", Worktree: orderHome, Status: statusDone, Run: &api.Run{ID: "run_1"}, CreatedAt: at(7), UpdatedAt: at(7)},
+		{ID: "agt_q", Worktree: orderHome, Status: statusIdle, CreatedAt: at(8), UpdatedAt: at(8)},
 	}
-	needs := map[string]runNeed{
-		"run_1": {Run: "run_1", Kind: needStep, Request: "step-1", Since: at(9)},
-		"run_g": {Run: "run_g", Kind: needStep, Request: "step-2", Since: at(11)},
-		"run_o": {Run: "run_o", Kind: needStep, Request: "step-3", Since: at(18)},
-	}
-	landings := map[string]*landingView{"agt_l": {Run: "run_g"}}
-	children := childStatuses(recs, nil)
+	owned := &queueOwned{Queue: "q1", Into: "main", Branches: 2, Word: wordLanding, Tone: toneAccent, Line: "landing · 2 branches → main"}
 	infos := make([]sessionInfo, 0, len(recs)+2)
 	rows := make([]sessionRow, 0, len(recs))
 	for _, rec := range recs {
-		infos = append(infos, sessionInfo{record: rec, ChildStatus: children[rec.ID], Landing: landings[rec.ID]})
-		row := sessionRow{Rec: rec, Children: children[rec.ID], Landing: landings[rec.ID]}
-		if rec.Run != nil {
-			row.RunNeed = new(needs["run_1"])
+		info := sessionInfo{record: rec, NeedsYou: needsYou(rec)}
+		row := sessionRow{Rec: rec}
+		if rec.ID == "agt_q" {
+			info.QueueOwner, row.Owner = owned, owned
 		}
-		if l := landings[rec.ID]; l != nil {
-			row.GateAsk = new(needs[l.Run])
-		}
+		infos = append(infos, info)
 		rows = append(rows, row)
 	}
-	infos = append(infos, runInfo("w", needs["run_1"]), runInfo("w", needs["run_g"]), runInfo("w", needs["run_o"]), trustInfo("w", trustNeed{Gate: "gt_1", Name: "Done · plans and specs", Waits: 2, Since: at(19)}))
-	setListFilters(infos, needs)
+	infos = append(infos, runInfo("w", runNeed{Run: "run_1", Kind: needStep, Request: "step-1", Since: at(7)}), trustInfo("w", trustNeed{Gate: "gt_1", Waits: 1, Since: at(8)}))
+	setGroups(infos)
+	var memo inboxMemo
+	memo.apply("w", infos)
+	setListRows(infos, nil)
 
-	phone := map[string]int{}
+	words := map[string][3]string{}
 	for _, info := range infos {
-		for _, f := range info.ListFilters {
-			if f != filterOpen {
-				phone[f]++
-			}
+		words[info.ID] = [3]string{info.RowWord, info.RowLine, info.RowTone}
+	}
+	assert.Equal(t, map[string][3]string{
+		"agt_w":  {asksWord, asksWord, ""},
+		"agt_e":  {"failed · exit 2", "failed · exit 2", toneDanger},
+		"agt_d":  {docWord, "▤ wants to show agents.md", ""},
+		"agt_o":  {},
+		"agt_ok": {},
+		"agt_x":  {},
+		"agt_n":  {},
+		"agt_q":  {wordLanding, "landing · 2 branches → main", toneAccent},
+		"run_1":  {asksWord, asksWord, ""},
+		"gt_1":   {},
+	}, words)
+	assert.Equal(t, []docWaiting{{Path: "/r/m/docs/agents.md", Title: "agents.md"}, {Path: "/r/m/a.md", Title: "Plan"}}, infos[2].DocsWaiting)
+	assert.Equal(t, []int{0, 0, 0, 3, 0, 0}, []int{infos[0].ListOpen, infos[1].ListOpen, infos[2].ListOpen, infos[3].ListOpen, infos[4].ListOpen, infos[5].ListOpen})
+
+	tree := sidebarView(rows, "", map[string]bool{}, t0, orderHome, groupKeys(recs, orderHome), false, sidebarSearch{}, 0, sidebarPlus{}, inboxOf(infos))
+	items := nodesOf(tree, "tree")[0].Props["items"].([]sdui.TreeItem)
+	for _, id := range []string{"agt_w", "agt_e", "agt_d", "agt_o", "agt_q", runPrefix + "run_1"} {
+		item := findItem(items, id)
+		if assert.NotNil(t, item, id) {
+			want := words[strings.TrimPrefix(id, runPrefix)]
+			assert.Equal(t, [2]string{want[0], want[2]}, [2]string{item.Detail, item.DetailTone}, id)
 		}
-		phone[filterOpen] += info.ListOpen
 	}
-	tree := sidebarView(rows, "", map[string]bool{}, t0, orderHome, groupKeys(recs, orderHome), false, "", sidebarSearch{}, 0, sidebarPlus{needRuns: []string{"run_1", "run_g", "run_o", "gt_1"}}, nil)
-	mac := map[string]int{}
-	for _, item := range nodesOf(tree, "tabs")[0].Props["items"].([]sdui.Item) {
-		var n int
-		fmt.Sscan(item.Badge, &n)
-		mac[item.ID] = n
-	}
-	assert.Equal(t, map[string]int{filterAll: 8, filterNeeds: 9, filterOpen: 2, filterRunning: 3}, mac)
-	assert.Equal(t, mac, phone)
-	assert.Equal(t, []string{"agt_m1", "agt_s", "agt_l", "agt_r", "agt_e", "agt_c", "run_1", "run_o", "gt_1"}, idsOf(slices.DeleteFunc(slices.Clone(infos), func(info sessionInfo) bool {
-		return !slices.Contains(info.ListFilters, filterNeeds)
-	})))
+	assert.Equal(t, groupPrefix+inboxNeedsKey, items[0].ID)
+	assert.Equal(t, "3", items[0].Detail)
 }
 
 func TestGroupLabelsNameTheBranchAndRunsSitWithTheirFirstNode(t *testing.T) {

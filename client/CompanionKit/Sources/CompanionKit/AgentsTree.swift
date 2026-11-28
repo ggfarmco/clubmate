@@ -2,17 +2,6 @@ import Foundation
 
 import ClubmateProtocol
 
-extension ListFilter {
-    public var title: String {
-        switch self {
-        case .all: "All"
-        case .needs: "Needs you"
-        case .open: "Open"
-        case .running: "Running"
-        }
-    }
-}
-
 public struct ListSection: Sendable, Equatable, Identifiable {
     public enum Kind: Sendable, Equatable {
         case needsYou
@@ -30,6 +19,7 @@ public struct ListSection: Sendable, Equatable, Identifiable {
     public let count: Int
 
     public static let olderID = "older"
+    public static let inboxPrefix = "inbox"
 
     public init(kind: Kind, title: String?, nodes: [SessionNode], count: Int? = nil) {
         self.kind = kind
@@ -94,28 +84,18 @@ public struct LayoutEntry: Sendable, Hashable {
 
 public enum AgentsTree {
     public static func supported(_ sessions: [AgentSession]) -> Bool {
-        guard sessions.contains(where: { $0.listFilters != nil }) else { return false }
+        guard sessions.contains(where: { $0.listGroupKey != nil }) else { return false }
         return sessions.contains { $0.inboxKey != nil } || !sessions.contains { $0.parentSession == nil && ($0.group == .needsInput || $0.group == .open) }
     }
 
-    public static func counts(_ sessions: [AgentSession]) -> [ListFilter: Int] {
-        var out: [ListFilter: Int] = [:]
-        for filter in ListFilter.allCases {
-            out[filter] = filter == .open ? sessions.listedOpen : sessions.listed(in: filter)
-        }
-        return out
-    }
-
-    public static func sections(_ sessions: [AgentSession], filter: ListFilter = .all, older: [AgentSession] = [], olderCount: Int = 0) -> [ListSection] {
-        let all = AgentSession.trees(sessions).filter { filter == .all || $0.matches(filter) }
+    public static func sections(_ sessions: [AgentSession], older: [AgentSession] = [], olderCount: Int = 0) -> [ListSection] {
+        let all = AgentSession.trees(sessions)
         var out: [ListSection] = []
-        if filter == .all {
-            let inbox = all.flatMap(\.inboxed).sorted(by: SessionNode.inboxFirst)
-            let needs = inbox.filter { $0.session.inboxKey?.hasPrefix(Self.needsSection) == true }
-            let open = inbox.filter { $0.session.inboxKey?.hasPrefix(Self.needsSection) != true }
-            if !needs.isEmpty { out.append(ListSection(kind: .needsYou, title: "Needs you", nodes: needs)) }
-            if !open.isEmpty { out.append(ListSection(kind: .open, title: "Open", nodes: open)) }
-        }
+        let inbox = all.flatMap(\.inboxed).sorted(by: SessionNode.inboxFirst)
+        let needs = inbox.filter(\.session.inNeedsYou)
+        let open = inbox.filter { !$0.session.inNeedsYou }
+        if !needs.isEmpty { out.append(ListSection(kind: .needsYou, title: "Needs you", nodes: needs)) }
+        if !open.isEmpty { out.append(ListSection(kind: .open, title: "Open", nodes: open)) }
         var closed: [SessionNode] = []
         var service: [SessionNode] = []
         var paused: [Date?: [SessionNode]] = [:]
@@ -125,7 +105,7 @@ public enum AgentsTree {
                 closed.append(root)
             } else if root.session.service {
                 service.append(root)
-            } else if filter == .all, root.session.inboxOnly {
+            } else if root.session.inboxOnly {
                 continue
             } else if root.session.group == .paused {
                 paused[root.session.pausedUntil, default: []].append(root)
@@ -133,20 +113,16 @@ public enum AgentsTree {
                 groups[root.groupKey, default: []].append(root)
             }
         }
-        let rowOrder = filter == .needs ? SessionNode.inboxFirst : SessionNode.listedFirst
         for until in paused.keys.sorted(by: { ($0 ?? .distantFuture) < ($1 ?? .distantFuture) }) {
             out.append(ListSection(kind: .paused(until), title: "Paused", nodes: (paused[until] ?? []).sorted(by: SessionNode.listedFirst)))
         }
-        var worktrees = groups.map { key, nodes in (key: key, nodes: nodes.sorted(by: rowOrder)) }.sorted { $0.key < $1.key }
-        if filter == .needs {
-            worktrees.sort { rowOrder($0.nodes[0], $1.nodes[0]) }
-        }
+        let worktrees = groups.map { key, nodes in (key: key, nodes: nodes.sorted(by: SessionNode.listedFirst)) }.sorted { $0.key < $1.key }
         for (key, nodes) in worktrees {
             let lone = worktrees.count == 1 && key == homeGroup && !out.contains(where: \.mirrors)
             out.append(ListSection(kind: .worktree(key), title: lone ? nil : nodes[0].groupLabel, nodes: nodes))
         }
         if !closed.isEmpty { out.append(ListSection(kind: .closed, title: SessionGroup.closed.title, nodes: closed.sorted(by: SessionNode.newerFirst))) }
-        if filter == .all, olderCount > 0 {
+        if olderCount > 0 {
             let listed = Set(sessions.map(\.id))
             let rows = older.filter { !$0.hidden && !listed.contains($0.id) }
             out.append(ListSection(kind: .older, title: Self.olderTitle, nodes: AgentSession.trees(rows), count: olderCount))
@@ -164,7 +140,6 @@ public enum AgentsTree {
     static let homeGroup = "0"
     public static let olderTitle = "Older"
     public static let olderPage = 30
-    static let needsSection = "0"
 }
 
 extension AgentSession {
@@ -200,10 +175,6 @@ extension SessionNode {
 
     var inboxed: [SessionNode] {
         (session.inboxKey == nil ? [] : [self]) + children.flatMap(\.inboxed)
-    }
-
-    func matches(_ filter: ListFilter) -> Bool {
-        session.listFilters?.contains(filter.rawValue) == true || children.contains { $0.matches(filter) }
     }
 
     func restyled(_ latest: [String: AgentSession]) -> SessionNode {

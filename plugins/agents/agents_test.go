@@ -93,9 +93,12 @@ type record struct {
 	Kind          string `json:"kind"`
 	RowUnder      string `json:"rowUnder"`
 	TurnHeld      bool   `json:"turnHeld"`
-	PendingDocs   int    `json:"pendingDocs"`
-	CallHeld      bool   `json:"callHeld"`
-	HeldRound     *struct {
+	DocsWaiting   []struct {
+		Path  string `json:"path"`
+		Title string `json:"title"`
+	} `json:"docsWaiting"`
+	CallHeld  bool `json:"callHeld"`
+	HeldRound *struct {
 		Text string `json:"text"`
 		Run  string `json:"run"`
 	} `json:"heldRound"`

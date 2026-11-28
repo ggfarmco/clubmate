@@ -77,7 +77,7 @@ func TestSidebarGroupsByWorktree(t *testing.T) {
 		{Rec: record{ID: "agt_4", Worktree: "/r/b", Agent: agentClaude, Title: "Docs", Status: statusDone, Asks: true, UpdatedAt: now}},
 		{Rec: record{ID: "agt_5", Worktree: "/r/c", lineage: lineage{ParentSession: "agt_gone"}, Agent: agentClaude, Status: statusClosed, UpdatedAt: now}},
 	}
-	tree := sidebarView(rows, "agt_2", nil, now, "/r/a", nil, false, "", sidebarSearch{}, 0, sidebarPlus{}, nil)
+	tree := sidebarView(rows, "agt_2", nil, now, "/r/a", nil, false, sidebarSearch{}, 0, sidebarPlus{}, nil)
 	require.NoError(t, internalsdui.Validate(tree))
 
 	groups := nodesOf(tree, "tree")[0].Props["items"].([]sdui.TreeItem)
@@ -94,8 +94,8 @@ func TestSidebarGroupsByWorktree(t *testing.T) {
 	assert.Equal(t, groupPrefix+closedKey, groups[2].ID)
 	assert.False(t, groups[2].Expanded)
 	assert.Empty(t, groups[2].Children)
-	assert.Equal(t, "waiting", a[0].Detail)
-	assert.Equal(t, "Muted · 12 min ago", b[0].Detail)
+	assert.Equal(t, []string{"", ""}, []string{a[0].Detail, b[0].Detail})
+	assert.Equal(t, "Muted\n"+timeHelp(rows[1].Rec.UpdatedAt, now), b[0].Help)
 	assert.Equal(t, []string{"warning", ""}, []string{a[0].Tone, b[0].Tone})
 	assert.Equal(t, []string{actNotifyNeeds, actNotifyMuted, actClose, actDelete}, menuActions(a[0].Menu))
 }
@@ -117,7 +117,7 @@ func TestSidebarExpandedClosedGroup(t *testing.T) {
 		{Rec: record{ID: "agt_3", Worktree: "/r/a", Agent: agentClaude, Status: statusClosed, ClosedStatus: statusDone, UpdatedAt: now.Add(-time.Minute)}},
 		{Rec: record{ID: "agt_4", Worktree: "/r/a", Agent: agentClaude, Status: statusClosed, ClosedStatus: statusError, UpdatedAt: now.Add(-2 * time.Minute)}},
 	}
-	tree := sidebarView(rows, "", map[string]bool{closedKey: false}, now, "/r/a", nil, false, "", sidebarSearch{}, 0, sidebarPlus{}, nil)
+	tree := sidebarView(rows, "", map[string]bool{closedKey: false}, now, "/r/a", nil, false, sidebarSearch{}, 0, sidebarPlus{}, nil)
 	require.NoError(t, internalsdui.Validate(tree))
 
 	items := nodesOf(tree, "tree")[0].Props["items"].([]sdui.TreeItem)
@@ -127,7 +127,8 @@ func TestSidebarExpandedClosedGroup(t *testing.T) {
 	assert.True(t, closed.Expanded)
 	require.Len(t, closed.Children, 3)
 	assert.Equal(t, "agt_2", closed.Children[0].ID)
-	assert.Equal(t, "just now", closed.Children[0].Detail)
+	assert.Empty(t, closed.Children[0].Detail)
+	assert.Equal(t, timeHelp(now, now), closed.Children[0].Help)
 	assert.Equal(t, []string{actHandoff, actNotifyNeeds, actNotifyMuted, actDelete}, menuActions(closed.Children[0].Menu))
 	var glyphs [][2]string
 	for _, kid := range closed.Children {
@@ -141,7 +142,7 @@ func TestSidebarBranchRowWhenTheOnlyWorktreeIsNotTheWindows(t *testing.T) {
 	now := time.Now()
 	rows := []sessionRow{{Rec: record{ID: "agt_1", Worktree: "/r/b", Agent: agentClaude, Status: statusDone, UpdatedAt: now}, Branch: "feat/b"}}
 
-	items := nodesOf(sidebarView(rows, "", nil, now, "/r/a", nil, false, "", sidebarSearch{}, 0, sidebarPlus{}, nil), "tree")[0].Props["items"].([]sdui.TreeItem)
+	items := nodesOf(sidebarView(rows, "", nil, now, "/r/a", nil, false, sidebarSearch{}, 0, sidebarPlus{}, nil), "tree")[0].Props["items"].([]sdui.TreeItem)
 	require.Len(t, items, 1)
 	assert.Equal(t, "feat/b", items[0].Label)
 	assert.Equal(t, "agt_1", items[0].Children[0].ID)
@@ -158,7 +159,7 @@ func TestSidebarClosedShowsNewestWithWorktreeAndMore(t *testing.T) {
 		rows = append(rows, sessionRow{Rec: record{ID: fmt.Sprintf("agt_old%d", i), Worktree: "/r/a", Agent: agentClaude, Status: statusClosed, UpdatedAt: now.Add(-time.Duration(i+1) * time.Hour)}, Branch: "main"})
 	}
 
-	closed := nodesOf(sidebarView(rows, "agt_0", map[string]bool{closedKey: false}, now, "/r/a", nil, false, "", sidebarSearch{}, 0, sidebarPlus{}, nil), "tree")[0].Props["items"].([]sdui.TreeItem)[0]
+	closed := nodesOf(sidebarView(rows, "agt_0", map[string]bool{closedKey: false}, now, "/r/a", nil, false, sidebarSearch{}, 0, sidebarPlus{}, nil), "tree")[0].Props["items"].([]sdui.TreeItem)[0]
 	assert.Equal(t, []string{"Closed", "31"}, []string{closed.Label, closed.Detail})
 	var got [][2]string
 	var actions []bool
@@ -183,7 +184,7 @@ func TestSidebarOlderGroupFollowsClosedFoldedWithItsUnitCount(t *testing.T) {
 	}
 	plus := sidebarPlus{older: olderSide{count: 7, left: 5, rank: map[string]int{"agt_o1": 0, "agt_o0": 1}}}
 	view := func(collapsed map[string]bool) []sdui.TreeItem {
-		return nodesOf(sidebarView(rows, "", collapsed, now, "/r/a", nil, false, "", sidebarSearch{}, 0, plus, nil), "tree")[0].Props["items"].([]sdui.TreeItem)
+		return nodesOf(sidebarView(rows, "", collapsed, now, "/r/a", nil, false, sidebarSearch{}, 0, plus, nil), "tree")[0].Props["items"].([]sdui.TreeItem)
 	}
 
 	items := view(nil)
@@ -223,48 +224,6 @@ func TestOlderSidebarPagesNewestUnitsFirstAndAddsTheSelectedUnit(t *testing.T) {
 		assert.True(t, show[selected] && show[root] && show["agt_k1"], selected)
 		assert.False(t, show["agt_r3"], selected)
 	}
-}
-
-func TestSidebarFilter(t *testing.T) {
-	t.Parallel()
-	now := time.Now()
-	rows := []sessionRow{
-		{Rec: record{ID: "agt_1", Worktree: "/r/a", Agent: agentClaude, Title: "Refunds", Status: statusWaiting}, Since: now.Add(-time.Minute)},
-		{Rec: record{ID: "agt_2", Worktree: "/r/b", Agent: agentClaude, Title: "Auth", Status: statusRunning}},
-		{Rec: record{ID: "agt_3", Worktree: "/r/b", Agent: agentClaude, Status: statusClosed, UpdatedAt: now}},
-		{Rec: record{ID: "agt_4", Worktree: "/r/b", Agent: agentClaude, Title: "Docs", Status: statusDone, Asks: true, UpdatedAt: now.Add(-time.Hour)}},
-		{Rec: record{ID: "agt_5", Worktree: "/r/c", Agent: agentClaude, Title: "Orchestrator", Status: statusDone}, Children: statusWaiting},
-		{Rec: record{ID: "agt_6", Worktree: "/r/c", Agent: agentClaude, lineage: lineage{ParentSession: "agt_gone"}, Title: "Child", Status: statusDone, Asks: true}},
-	}
-	tabs := func(tree sdui.Node) []sdui.Item { return nodesOf(tree, "tabs")[0].Props["items"].([]sdui.Item) }
-	ids := func(tree sdui.Node) []string {
-		var out []string
-		for _, item := range nodesOf(tree, "tree")[0].Props["items"].([]sdui.TreeItem) {
-			if !strings.HasPrefix(item.ID, groupPrefix) {
-				out = append(out, item.ID)
-			}
-			for _, kid := range item.Children {
-				out = append(out, kid.ID)
-			}
-		}
-		return out
-	}
-
-	needs := sidebarView(rows, "", nil, now, "/r/a", nil, false, filterNeeds, sidebarSearch{}, 0, sidebarPlus{}, nil)
-	require.NoError(t, internalsdui.Validate(needs))
-	items := tabs(needs)
-	assert.Equal(t, []string{"5", "3", "0", "1"}, []string{items[0].Badge, items[1].Badge, items[2].Badge, items[3].Badge})
-	assert.Equal(t, []string{"", "warning", "", ""}, []string{items[0].Tone, items[1].Tone, items[2].Tone, items[3].Tone})
-	assert.Equal(t, filterNeeds, nodesOf(needs, "tabs")[0].Props["selected"])
-	assert.Equal(t, []string{"agt_4", "agt_1", "agt_5"}, ids(needs))
-	assert.Equal(t, []string{"agt_2"}, ids(sidebarView(rows, "", nil, now, "/r/a", nil, false, filterRunning, sidebarSearch{}, 0, sidebarPlus{}, nil)))
-
-	calm := sidebarView(rows[1:3], "", nil, now, "/r/a", nil, false, filterNeeds, sidebarSearch{}, 0, sidebarPlus{}, nil)
-	assert.Empty(t, tabs(calm)[1].Tone)
-	assert.Empty(t, nodesOf(calm, "tree"))
-	require.NoError(t, internalsdui.Validate(calm))
-	assert.Equal(t, noneNeedYou, nodesOf(calm, "empty")[0].Props["text"])
-	assert.Equal(t, actFilterAll, nodesOf(calm, "button")[2].Props["action"])
 }
 
 func TestDoneAsksWhenLastAgentMessageIsQuestion(t *testing.T) {
@@ -319,14 +278,14 @@ func TestSidebarNestsChildren(t *testing.T) {
 		{Rec: record{ID: "agt_p", Worktree: "/r/a", Agent: agentClaude, Status: statusDone, UpdatedAt: now}},
 	}
 
-	folded := nodesOf(sidebarView(rows, "", map[string]bool{}, now, "/r/a", nil, false, "", sidebarSearch{}, 0, sidebarPlus{}, nil), "tree")[0].Props["items"].([]sdui.TreeItem)[0]
+	folded := nodesOf(sidebarView(rows, "", map[string]bool{}, now, "/r/a", nil, false, sidebarSearch{}, 0, sidebarPlus{}, nil), "tree")[0].Props["items"].([]sdui.TreeItem)[0]
 	assert.True(t, folded.HasChildren)
 	assert.False(t, folded.Expanded)
 	assert.Empty(t, folded.Children)
 	assert.Equal(t, "session", folded.Open, "↩ on a parent session opens it instead of folding it")
 	assert.True(t, folded.KeepFolded, "opening a parent session leaves its children folded")
 
-	tree := sidebarView(rows, "agt_c", map[string]bool{"s:agt_p": false}, now, "/r/a", nil, false, "", sidebarSearch{}, 0, sidebarPlus{}, nil)
+	tree := sidebarView(rows, "agt_c", map[string]bool{"s:agt_p": false}, now, "/r/a", nil, false, sidebarSearch{}, 0, sidebarPlus{}, nil)
 	require.NoError(t, internalsdui.Validate(tree))
 
 	items := nodesOf(tree, "tree")[0].Props["items"].([]sdui.TreeItem)
@@ -348,14 +307,14 @@ func TestSidebarNestsGraphRunSessions(t *testing.T) {
 		{Rec: record{ID: "agt_k", Worktree: "/r/a", lineage: lineage{ParentSession: "agt_p"}, Run: &api.Run{ID: "gr_2", Title: "Fix"}, Title: "Fix · Tester", Status: statusRunning}},
 		{Rec: record{ID: "agt_p", Worktree: "/r/a", Title: "Boss", Status: statusDone, UpdatedAt: now}},
 	}
-	tree := sidebarView(rows, "", map[string]bool{"s:agt_p": false}, now, "/r/a", nil, false, "", sidebarSearch{}, 0, sidebarPlus{}, nil)
+	tree := sidebarView(rows, "", map[string]bool{"s:agt_p": false}, now, "/r/a", nil, false, sidebarSearch{}, 0, sidebarPlus{}, nil)
 	require.NoError(t, internalsdui.Validate(tree))
 
 	wt := nodesOf(tree, "tree")[0].Props["items"].([]sdui.TreeItem)
 	require.Len(t, wt, 3)
 	loop := wt[0]
 	assert.Equal(t, runPrefix+"gr_1", loop.ID)
-	assert.Equal(t, []string{"Review loop", "Coder needs you", graphIcon}, []string{loop.Label, loop.Detail, loop.Icon})
+	assert.Equal(t, []string{"Review loop", "", "Coder needs you", graphIcon}, []string{loop.Label, loop.Detail, loop.Help, loop.Icon})
 	assert.True(t, loop.Expanded)
 	require.Len(t, loop.Children, 2)
 	assert.Equal(t, []string{"Coder", "Reviewer"}, []string{loop.Children[0].Label, loop.Children[1].Label})
@@ -364,10 +323,10 @@ func TestSidebarNestsGraphRunSessions(t *testing.T) {
 	fix := wt[2].Children
 	require.Len(t, fix, 1)
 	assert.Equal(t, runPrefix+"gr_2", fix[0].ID)
-	assert.Equal(t, statusLabels[statusRunning], fix[0].Detail)
+	assert.Equal(t, []string{"", statusLabels[statusRunning]}, []string{fix[0].Detail, fix[0].Help})
 	assert.Equal(t, "Tester", fix[0].Children[0].Label)
 
-	folded := nodesOf(sidebarView(rows, "", map[string]bool{expandPrefix + runPrefix + "gr_1": true}, now, "/r/a", nil, false, "", sidebarSearch{}, 0, sidebarPlus{}, nil), "tree")[0].Props["items"].([]sdui.TreeItem)
+	folded := nodesOf(sidebarView(rows, "", map[string]bool{expandPrefix + runPrefix + "gr_1": true}, now, "/r/a", nil, false, sidebarSearch{}, 0, sidebarPlus{}, nil), "tree")[0].Props["items"].([]sdui.TreeItem)
 	assert.Empty(t, folded[0].Children)
 }
 
@@ -965,13 +924,14 @@ func TestSidebarShowsParentWaitingForChildren(t *testing.T) {
 		{statusWaiting, "exclamationmark.circle", "warning", "Child session waiting", false},
 	} {
 		rows := []sessionRow{{Rec: record{ID: "agt_p", Worktree: "/r/a", Agent: agentClaude, Status: statusDone, UpdatedAt: now, AFK: tc.afk}, Children: tc.children}}
-		tree := sidebarView(rows, "", nil, now, "/r/a", nil, false, "", sidebarSearch{}, 0, sidebarPlus{}, nil)
+		tree := sidebarView(rows, "", nil, now, "/r/a", nil, false, sidebarSearch{}, 0, sidebarPlus{}, nil)
 		require.NoError(t, internalsdui.Validate(tree))
 
 		items := nodesOf(tree, "tree")[0].Props["items"].([]sdui.TreeItem)
 		require.Len(t, items, 1, tc.children)
 		item := items[0]
-		assert.Equal(t, []string{tc.icon, tc.tone, tc.detail}, []string{item.Icon, item.Tone, item.Detail}, tc.children)
+		assert.Equal(t, []string{tc.icon, tc.tone, ""}, []string{item.Icon, item.Tone, item.Detail}, tc.children)
+		assert.Contains(t, item.Help, tc.detail, tc.children)
 	}
 }
 
@@ -1173,10 +1133,10 @@ func TestFailedSessionReadsInWords(t *testing.T) {
 	}
 	for _, tc := range cases {
 		rec := record{ID: "agt_1", Worktree: "/r/a", Agent: agentClaude, Status: statusError, Error: tc.err}
-		tree := sidebarView([]sessionRow{{Rec: rec}}, "", nil, time.Now(), "/r/a", nil, false, "", sidebarSearch{}, 0, sidebarPlus{}, nil)
+		tree := sidebarView([]sessionRow{{Rec: rec}}, "", nil, time.Now(), "/r/a", nil, false, sidebarSearch{}, 0, sidebarPlus{}, nil)
 		require.NoError(t, internalsdui.Validate(tree))
 		item := nodesOf(tree, "tree")[0].Props["items"].([]sdui.TreeItem)[0]
-		assert.Equal(t, []string{"xmark.circle", "danger", tc.detail}, []string{item.Icon, item.Tone, item.Detail}, tc.err)
+		assert.Equal(t, []string{"xmark.circle", "danger", strings.TrimSuffix("failed · "+tc.detail, " · Stopped")}, []string{item.Icon, item.Tone, item.Detail}, tc.err)
 
 		main := mainView(screen{View: transcriptView{Session: rec}, Composer: "agt_1/composer/0"})
 		require.NoError(t, internalsdui.Validate(main))
@@ -1218,7 +1178,7 @@ func TestSidebarNeverFoldsSessionThatNeedsYou(t *testing.T) {
 		{Rec: record{ID: "agt_p", Worktree: "/r/a", Agent: agentClaude, Status: statusRunning}},
 		{Rec: record{ID: "agt_c", Worktree: "/r/a", Agent: agentClaude, Status: statusWaiting, lineage: lineage{ParentSession: "agt_p"}}, Since: now},
 	}
-	tree := sidebarView(rows, "", map[string]bool{"/r/a": true, expandPrefix + "agt_p": true}, now, "/r/a", nil, false, "", sidebarSearch{}, 0, sidebarPlus{}, nil)
+	tree := sidebarView(rows, "", map[string]bool{"/r/a": true, expandPrefix + "agt_p": true}, now, "/r/a", nil, false, sidebarSearch{}, 0, sidebarPlus{}, nil)
 	require.NoError(t, internalsdui.Validate(tree))
 
 	parent := nodesOf(tree, "tree")[0].Props["items"].([]sdui.TreeItem)[0]
@@ -1236,13 +1196,10 @@ func TestSidebarLeavesServiceSessionsToTheDock(t *testing.T) {
 		{Rec: record{ID: "agt_v", Worktree: "/r/a", Agent: agentClaude, Title: "Voice", Status: statusRunning, SystemPrompt: "route"}},
 	}
 	groups := func(rows []sessionRow) []sdui.TreeItem {
-		tree := sidebarView(rows, "", map[string]bool{"/r/a": true}, now, "/r/a", nil, false, "", sidebarSearch{}, 0, sidebarPlus{}, nil)
+		tree := sidebarView(rows, "", map[string]bool{"/r/a": true}, now, "/r/a", nil, false, sidebarSearch{}, 0, sidebarPlus{}, nil)
 		require.NoError(t, internalsdui.Validate(tree))
 		return nodesOf(tree, "tree")[0].Props["items"].([]sdui.TreeItem)
 	}
-	tabs := nodesOf(sidebarView(rows, "", nil, now, "/r/a", nil, false, "", sidebarSearch{}, 0, sidebarPlus{}, nil), "tabs")[0].Props["items"].([]sdui.Item)
-	assert.Equal(t, []string{"1", "0", "1"}, []string{tabs[0].Badge, tabs[1].Badge, tabs[3].Badge})
-
 	rows[2].Rec.Status, rows[2].Since = statusWaiting, now
 	assert.Equal(t, []string{"agt_1", groupPrefix + closedKey}, ids(groups(rows)))
 }
@@ -1254,8 +1211,9 @@ func TestChildAskingParentShowsAsAskingParent(t *testing.T) {
 
 	item := sessionItem(sessionRow{Rec: kid}, 0, time.Now())
 	assert.Equal(t, "arrow.up.circle", item.Icon)
-	assert.Equal(t, "asking parent", item.Detail)
-	assert.False(t, matchesFilter(sessionRow{Rec: kid}, filterNeeds))
+	assert.Empty(t, item.Detail)
+	assert.Contains(t, item.Help, "asking parent")
+	assert.False(t, needsYou(kid))
 	assert.Equal(t, statusRunning, childStatuses([]record{parent, kid}, nil)["agt_p"])
 }
 
@@ -1446,7 +1404,7 @@ func TestSidebarPausedGroupsPerResetAboveTheWorktrees(t *testing.T) {
 		paused("agt_a", "/r/a", soon),
 		paused("agt_b", "/r/b", soon),
 	}
-	tree := sidebarView(rows, "", nil, now, "/r/a", nil, false, "", sidebarSearch{}, 0, sidebarPlus{}, nil)
+	tree := sidebarView(rows, "", nil, now, "/r/a", nil, false, sidebarSearch{}, 0, sidebarPlus{}, nil)
 	require.NoError(t, internalsdui.Validate(tree))
 
 	items := nodesOf(tree, "tree")[0].Props["items"].([]sdui.TreeItem)
@@ -1456,10 +1414,11 @@ func TestSidebarPausedGroupsPerResetAboveTheWorktrees(t *testing.T) {
 	require.Len(t, items[0].Children, 2)
 	assert.Equal(t, []string{"agt_a", "agt_b"}, []string{items[0].Children[0].ID, items[0].Children[1].ID})
 	assert.Equal(t, []string{pausedIcon, ""}, []string{items[0].Children[0].Icon, items[0].Children[0].Tone})
-	assert.Equal(t, "resumes "+soon.Format("15:04"), items[0].Children[0].Detail)
+	assert.Empty(t, items[0].Children[0].Detail)
+	assert.Contains(t, items[0].Children[0].Help, "resumes "+soon.Format("15:04"))
 	assert.Equal(t, pausedKey, foldKey(items[1].ID))
 
-	folded := nodesOf(sidebarView(rows, "", map[string]bool{pausedKey: true}, now, "/r/a", nil, false, "", sidebarSearch{}, 0, sidebarPlus{}, nil), "tree")[0].Props["items"].([]sdui.TreeItem)
+	folded := nodesOf(sidebarView(rows, "", map[string]bool{pausedKey: true}, now, "/r/a", nil, false, sidebarSearch{}, 0, sidebarPlus{}, nil), "tree")[0].Props["items"].([]sdui.TreeItem)
 	assert.Empty(t, folded[0].Children)
 	assert.Empty(t, folded[1].Children)
 }

@@ -44,7 +44,6 @@ const (
 	openIcon       = "checkmark.circle"
 	openGap        = 8
 	queueGap       = 0
-	openFilterKey  = "opt+o"
 	openTone       = "warning"
 	mayAskDetail   = "may have left a question"
 	mayAskNote     = "Its last message may have left a question."

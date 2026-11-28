@@ -350,6 +350,7 @@ struct TreeNodeView: View {
     @State private var selected: String?
     @State private var cursor: String?
     @State private var activated: String?
+    @State private var origin: String?
     @State private var leader = false
     @State private var ownScroll: ScrollViewProxy?
     @FocusState private var focused: Bool
@@ -440,9 +441,10 @@ struct TreeNodeView: View {
             chevron: rows.contains { !$0.section && $0.depth == 0 && $0.item.hasChildren },
             icon: rows.contains { !$0.section && $0.item.item.icon?.isEmpty == false }
         )
+        let primary = TreeSelection.primary(rows.map { TreeSelection.Row(id: $0.id, target: $0.item.target, mirror: $0.item.mirrorOf != nil) }, selected: selected, origin: origin)
         return LazyVStack(alignment: .leading, spacing: 0) {
             ForEach(rows) { row in
-                itemRow(row, columns: columns, selected: row.item.target == selected, cursor: focused && row.id == cursor) {
+                itemRow(row, columns: columns, selected: row.item.target == selected, soft: row.id != primary, cursor: focused && row.id == cursor) {
                     cursor = row.id
                     focused = true
                     if case .fold(let expand) = row.item.tap {
@@ -505,7 +507,7 @@ struct TreeNodeView: View {
     }
 
     @ViewBuilder
-    private func itemRow(_ row: Row, columns: Columns, selected: Bool, cursor: Bool, action: @escaping () -> Void) -> some View {
+    private func itemRow(_ row: Row, columns: Columns, selected: Bool, soft: Bool = false, cursor: Bool, action: @escaping () -> Void) -> some View {
         if row.section {
             SectionLabel(item: row.item, spaced: !row.first, cursor: cursor) {
                 self.cursor = row.id
@@ -514,7 +516,7 @@ struct TreeNodeView: View {
             }
         } else {
             let digit = leader || rowNumbers.shown ? row.item.number.map(String.init) : nil
-            ItemRow(item: row.item.item, selected: selected, active: focused, cursor: cursor, muted: row.item.muted, faint: row.item.faint, tone: row.item.tone, detailTone: row.item.detailTone, detailFaint: row.item.detailFaint, detailHidden: digit != nil, depth: row.depth, badges: row.item.badges, changes: row.item.changes, labelIcon: row.item.labelIcon, help: row.item.help, reserveIcon: columns.icon, keyCap: digit, action: action) {
+            ItemRow(item: row.item.item, selected: selected, active: focused && !soft, cursor: cursor, muted: row.item.muted, faint: row.item.faint, tone: row.item.tone, detailTone: row.item.detailTone, detailFaint: row.item.detailFaint, detailHidden: digit != nil, depth: row.depth, badges: row.item.badges, changes: row.item.changes, labelIcon: row.item.labelIcon, help: row.item.help, reserveIcon: columns.icon, keyCap: digit, action: action) {
                 Disclosure(hasChildren: row.item.hasChildren, expanded: row.item.expanded, reserve: columns.chevron) { expanded in
                     dispatch(node, expanded ? .collapse(row.id) : .expand(row.id))
                 }
@@ -532,7 +534,7 @@ struct TreeNodeView: View {
     private func select(_ id: String) {
         let item = rows.first(where: { $0.id == id })?.item ?? dock.flatMap(\.rows).first(where: { $0.id == id })
         let target = item?.target ?? id
-        if item?.action != true { selected = target } else if item?.hasChildren == false { activated = id }
+        if item?.action != true { selected = target; origin = id } else if item?.hasChildren == false { activated = id }
         dispatch(node, .select(target))
         if let item, case .open(_, unfold: true) = item.tap { dispatch(node, .expand(id)) }
     }

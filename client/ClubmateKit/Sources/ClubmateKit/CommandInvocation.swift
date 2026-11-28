@@ -85,6 +85,7 @@ public enum AgentsSection {
     public static let jumpCommand = "agents.jump"
     public static let lastCommand = "agents.last"
     public static let needsCommand = "agents.needs"
+    public static let openToggleCommand = "agents.open-toggle"
     public static let sidebarSlot = "agents.sidebar"
     public static let asideSlot = "agents.aside"
     public static let mainSlot = "agents.main"
@@ -124,6 +125,11 @@ public enum AgentsSection {
     public static func needs(_ by: Int, section: String?, commands: [Command]) -> CommandInvocation? {
         guard section == id, commands.contains(where: { $0.id == needsCommand }) else { return nil }
         return CommandInvocation(id: needsCommand, args: .object(["by": .number(Double(by))]))
+    }
+
+    public static func openToggle(section: String?, commands: [Command]) -> CommandInvocation? {
+        guard section == id, commands.contains(where: { $0.id == openToggleCommand }) else { return nil }
+        return CommandInvocation(id: openToggleCommand, args: .object([:]))
     }
 
     public static func last(section: String?, commands: [Command]) -> CommandInvocation? {

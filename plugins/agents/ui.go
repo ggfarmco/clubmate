@@ -78,7 +78,7 @@ type workspaceUI struct {
 	throttle   *throttle
 	tick       *ticker
 	selected   string
-	filter     string
+	queue      bool
 	query      string
 	closed     int
 	older      int
@@ -291,6 +291,7 @@ func (a *app) renderSlots(ctx context.Context, workspaceID string, slots []strin
 			row.Group, row.Until = info.Group, *info.PausedUntil
 		}
 		row.Older = info.Older
+		row.Owner = info.QueueOwner
 		row.attachNeeds(needs, nest)
 		if rec.Run != nil {
 			row.RunRow = runRows[rec.Run.ID]
@@ -311,7 +312,7 @@ func (a *app) renderSlots(ctx context.Context, workspaceID string, slots []strin
 	a.uiMu.Lock()
 	collapsed := maps.Clone(p.collapsed)
 	branchOpen := p.branch
-	filter := p.filter
+	queue := p.queue
 	search := sidebarSearch{query: p.query}
 	closedExtra := p.closed
 	dock := p.dock
@@ -322,13 +323,13 @@ func (a *app) renderSlots(ctx context.Context, workspaceID string, slots []strin
 	plus := graphs.plus(dock, collapsed)
 	plus.needRuns = needEntries(needs, infos)
 	plus.older = side
-	if err := a.push(ctx, p, workspaceID, sidebarSlot, sidebarView(rows, selected, collapsed, time.Now(), home, groups, branchOpen, filter, search, closedExtra, plus, inboxOf(infos))); err != nil {
+	if err := a.push(ctx, p, workspaceID, sidebarSlot, sidebarView(rows, selected, collapsed, time.Now(), home, groups, branchOpen, search, closedExtra, plus, inboxOf(infos))); err != nil {
 		return err
 	}
 	var shown *screen
 	if slices.Contains(slots, mainSlot) {
 		main := pickSessionView(workspace.Home, a.setupState(), len(all) == 0 && a.emptyFirst())
-		if filter == filterOpen {
+		if queue {
 			q := a.openQueueScreen(workspaceID, rows, selected)
 			q.Now = time.Now()
 			main = openQueueView(q)
@@ -348,7 +349,7 @@ func (a *app) renderSlots(ctx context.Context, workspaceID string, slots []strin
 			return err
 		}
 		aside := sdui.Empty("")
-		if filter != filterOpen && !pageID(selected) {
+		if !queue && !pageID(selected) {
 			if id := a.besideOf(workspaceID, selected); id != "" {
 				if sc, ok := a.asideScreen(ctx, workspaceID, id, children[id]); ok {
 					sc.Workspace, sc.Folders = workspace.Name, workspace

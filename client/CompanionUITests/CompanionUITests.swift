@@ -703,13 +703,17 @@ final class CompanionUITests: XCTestCase {
         XCTAssertTrue(back.tabBars.buttons["Backlog"].isSelected)
     }
 
-    func testFilterChipsStartInLineWithTheTitle() {
+    func testTheListStartsWithTheNeedsYouGroupAndNoChips() {
         let app = launch(open: "agents", ["-macs", "3"])
         let title = app.navigationBars["Agents"].staticTexts["Agents"].firstMatch
-        let first = app.buttons["chip.all"]
+        let first = app.staticTexts["Needs you"].firstMatch
+        let mirror = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'inbox.agt_'")).firstMatch
+        let home = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'row.agt_'")).firstMatch
         XCTAssertTrue(title.waitForExistence(timeout: 10))
         XCTAssertTrue(first.waitForExistence(timeout: 10))
-        XCTAssertTrue(poll { abs(first.frame.minX - title.frame.minX) <= 2 }, "first chip at \(first.frame.minX), title at \(title.frame.minX)")
+        XCTAssertTrue(mirror.waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["chip.all"].exists)
+        XCTAssertTrue(poll { title.frame.maxY < first.frame.minY && first.frame.maxY <= mirror.frame.minY && mirror.frame.maxY <= home.frame.minY }, "title ends at \(title.frame.maxY), Needs you at \(first.frame.minY), first copy at \(mirror.frame.minY), first tree row at \(home.frame.minY)")
     }
 
     private func largeTitle(_ app: XCUIApplication, _ title: String) -> Bool {

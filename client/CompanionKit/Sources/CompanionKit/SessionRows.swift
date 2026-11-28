@@ -37,6 +37,16 @@ public struct SessionStateLine: Sendable, Equatable {
         case danger
         case accent
         case success
+
+        init(word: String?) {
+            switch word {
+            case "accent": self = .accent
+            case "success": self = .success
+            case "warning": self = .needsYou
+            case "danger": self = .danger
+            default: self = .secondary
+            }
+        }
     }
 
     public var lead: String?
@@ -89,6 +99,16 @@ extension AgentSession {
 
     public func glyph(waitingChildren: Int) -> SessionGlyph {
         waitingChildren > 0 && !glyph.needsYou ? .childWaiting : glyph
+    }
+
+    public func listLine(now: Date, mirror: Bool, words: Bool = true, place: String? = nil, waitingChildren: Int = 0, waitingAsides: Int = 0) -> SessionStateLine? {
+        if !words || mirror || isAside || glyph.needsYou && !pointsToNeedsYou {
+            var line = stateLine(now: now, waitingChildren: waitingChildren, waitingAsides: waitingAsides)
+            line.age = words ? (mirror ? place : nil) : place ?? line.age
+            return line
+        }
+        guard let rowLine else { return nil }
+        return SessionStateLine(text: rowLine, tone: SessionStateLine.Tone(word: rowTone))
     }
 
     public func stateLine(now: Date, waitingChildren: Int = 0, waitingAsides: Int = 0) -> SessionStateLine {
@@ -179,12 +199,7 @@ extension SessionLanding {
     }
 
     var lineTone: SessionStateLine.Tone {
-        switch tone {
-        case "accent": .accent
-        case "success": .success
-        case "warning": .needsYou
-        default: .secondary
-        }
+        tone == "danger" ? .secondary : SessionStateLine.Tone(word: tone)
     }
 }
 

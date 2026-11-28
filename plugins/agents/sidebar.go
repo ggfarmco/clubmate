@@ -40,19 +40,17 @@ const (
 	noSessions    = "No agent sessions"
 	deleteConfirm = "Delete this agent session, its transcript and its checkpoints?"
 	deleteTree    = "Delete this agent session and its %d child sessions, their transcripts and checkpoints?"
-	noneNeedYou   = "Nothing needs you"
-	noneRunning   = "No running sessions"
 
 	searchNode = "search"
 	searchTree = "searchResults"
 	hitPrefix  = "hit:"
 	noMatches  = "No sessions match “%s”"
 
-	filterNode    = "filter"
-	filterAll     = "all"
-	filterNeeds   = "needs"
-	filterOpen    = "open"
-	filterRunning = "running"
+	asksWord    = "↑ asks"
+	failedWord  = "failed"
+	docWord     = "▤ doc"
+	docWaitLine = "▤ wants to show %s"
+	clockForm   = "15:04"
 
 	statusAsks       = "asks"
 	statusAsksParent = "asksParent"
@@ -102,7 +100,6 @@ var (
 	closedGlyphs = map[string]string{statusDone: statusDone, statusError: statusError}
 	hitIcons     = map[string]string{hitPrompt: "person", hitReply: "text.bubble"}
 	childDisplay = map[string]string{statusRunning: childrenRunning, statusWaiting: childrenWaiting}
-	filterEmpty  = map[string]string{filterNeeds: noneNeedYou, filterOpen: noneOpen, filterRunning: noneRunning}
 	notifyLabels = map[string]string{notifyNeedsInput: "Input only", notifyMuted: "Muted"}
 	notifyMenu   = []notifyChoice{
 		{action: actNotifyAll, policy: notifyAll, label: "Notify About Everything"},
@@ -134,6 +131,7 @@ type sessionRow struct {
 	Group     string
 	Until     int64
 	Older     bool
+	Owner     *queueOwned
 }
 
 type sidebarPlus struct {
@@ -230,7 +228,7 @@ type notifyChoice struct {
 	label  string
 }
 
-func sidebarView(rows []sessionRow, selected string, collapsed map[string]bool, now time.Time, home string, worktreeOrder map[string]string, branchOpen bool, filter string, search sidebarSearch, closedExtra int, plus sidebarPlus, inbox []inboxEntry) sdui.Node {
+func sidebarView(rows []sessionRow, selected string, collapsed map[string]bool, now time.Time, home string, worktreeOrder map[string]string, branchOpen bool, search sidebarSearch, closedExtra int, plus sidebarPlus, inbox []inboxEntry) sdui.Node {
 	top := sdui.HStack(sdui.WithAction(sdui.Button("new", "New", "plus"), actNew), sdui.WithAction(sdui.Button("branch", "New in worktree…", "arrow.triangle.branch"), actShowBranch))
 	if branchOpen {
 		top = sdui.WithAction(sdui.Form(actNewBranch,
@@ -279,28 +277,8 @@ func sidebarView(rows []sessionRow, selected string, collapsed map[string]bool, 
 		}
 		return sdui.VStack(top, field, docked(results))
 	}
-	filter = cmp.Or(filter, filterAll)
 	numbered := numberedSet(roots)
-	runs, oldest := markRoots(roots, kids)
-	tabs := filterTabs(roots, filter, runs, plus.needRuns)
-	roots = slices.DeleteFunc(roots, func(row sessionRow) bool {
-		return !matchesFilter(row, filter) && (filter != filterNeeds || len(runs[row.Rec.ID]) == 0)
-	})
-	if filter == filterNeeds {
-		slices.SortStableFunc(roots, func(x, y sessionRow) int { return compareSince(oldest[x.Rec.ID], oldest[y.Rec.ID]) })
-	}
-	var gates []sdui.TreeItem
-	if filter == filterNeeds {
-		for _, entry := range inbox {
-			if entry.Gate {
-				gates = append(gates, gateInboxItem(entry))
-			}
-		}
-	}
-	if len(roots) == 0 && len(gates) == 0 {
-		all := sdui.WithAction(sdui.Button("filterAll", "Show all", ""), actFilterAll)
-		return dockOnly(top, field, tabs, sdui.EmptyState(filterEmpty[filter], sdui.EmptyProps{Action: &all}))
-	}
+	_, oldest := markRoots(roots, kids)
 	type bucket struct {
 		label    string
 		detached bool
@@ -337,13 +315,8 @@ func sidebarView(rows []sessionRow, selected string, collapsed map[string]bool, 
 		}
 		b.open = append(b.open, row)
 	}
-	if filter != filterNeeds {
-		slices.SortStableFunc(order, func(x, y string) int { return cmp.Compare(worktreeOrder[x], worktreeOrder[y]) })
-	}
-	var mirrors []sdui.TreeItem
-	if filter == filterAll {
-		mirrors = inboxGroups(inbox, roots, kids, collapsed, now, oldest)
-	}
+	slices.SortStableFunc(order, func(x, y string) int { return cmp.Compare(worktreeOrder[x], worktreeOrder[y]) })
+	mirrors := inboxGroups(inbox, roots, kids, collapsed, now, oldest)
 	var groups []sdui.TreeItem
 	for _, wt := range order {
 		b := buckets[wt]
@@ -357,7 +330,7 @@ func sidebarView(rows []sessionRow, selected string, collapsed map[string]bool, 
 		group.Faint = b.detached
 		groups = append(groups, group)
 	}
-	groups = append(append(append(gates, mirrors...), pausedGroups(resets, paused, kids, collapsed, now, oldest)...), groups...)
+	groups = append(append(mirrors, pausedGroups(resets, paused, kids, collapsed, now, oldest)...), groups...)
 	if len(closed) > 0 || len(emptied) > 0 {
 		folded, ok := collapsed[closedKey]
 		items := closedItems(closed, selected, closedShown+closedExtra, kids, collapsed, now, oldest)
@@ -373,16 +346,40 @@ func sidebarView(rows []sessionRow, selected string, collapsed map[string]bool, 
 		group.Detail = strconv.Itoa(plus.older.count)
 		groups = append(groups, group)
 	}
+	pointHome(groups, asksHome(inbox))
 	uniqueRunIDs(groups, map[string]int{})
 	numberRows(groups, numbered)
-	return sdui.VStack(top, field, tabs, docked(sdui.WithTreeHold(sdui.Tree(sessionsTree, groups, selected), filter)))
+	return sdui.VStack(top, field, docked(sdui.WithTreeHold(sdui.Tree(sessionsTree, groups, selected), sessionsTree)))
+}
+
+func asksHome(inbox []inboxEntry) map[string]bool {
+	out := map[string]bool{}
+	for _, entry := range inbox {
+		switch {
+		case entry.Open, entry.Gate:
+		case entry.Run:
+			out[runPrefix+entry.ID] = true
+		default:
+			out[entry.ID] = true
+		}
+	}
+	return out
+}
+
+func pointHome(items []sdui.TreeItem, asks map[string]bool) {
+	for i := range items {
+		if asks[items[i].ID] {
+			items[i].Detail, items[i].DetailTone, items[i].DetailFaint, items[i].Tone = asksWord, "", false, ""
+		}
+		pointHome(items[i].Children, asks)
+	}
 }
 
 func (plus sidebarPlus) emptiedRuns() []sdui.TreeItem {
 	var out []sdui.TreeItem
 	for _, r := range plus.runs {
 		if len(r.Sessions) == 0 {
-			out = append(out, sdui.TreeItem{ID: runPrefix + r.ID, Label: cmp.Or(r.Title, graphRun), Icon: graphIcon, Detail: r.Detail, Faint: true, Open: openRun, Menu: runMenu(r)})
+			out = append(out, sdui.TreeItem{ID: runPrefix + r.ID, Label: cmp.Or(r.Title, graphRun), Icon: graphIcon, Help: r.Detail, Faint: true, Open: openRun, Menu: runMenu(r)})
 		}
 	}
 	return out
@@ -512,7 +509,7 @@ func searchResults(search sidebarSearch, selected string, now time.Time, numbere
 	}
 	items := make([]sdui.TreeItem, 0, len(search.results))
 	for _, res := range search.results {
-		item := sdui.TreeItem{ID: res.Session, Label: cmp.Or(res.Title, "New session"), Detail: ago(res.UpdatedAt, now), Icon: statusIcons[res.Status], Tone: statusTones[res.Status]}
+		item := sdui.TreeItem{ID: res.Session, Label: cmp.Or(res.Title, "New session"), Help: timeHelp(res.UpdatedAt, now), Icon: statusIcons[res.Status], Tone: statusTones[res.Status]}
 		for i, hit := range res.Hits {
 			if hit.Kind == hitTitle {
 				continue
@@ -658,72 +655,6 @@ func (t *treeTally) walk(row sessionRow, root bool) time.Time {
 	return at
 }
 
-func tallyFilters(roots []sessionRow, runs map[string][]string, needRuns []string, add func(id, filter string, n int)) {
-	counted := map[string]bool{}
-	for _, row := range roots {
-		var fresh string
-		for _, run := range runs[row.Rec.ID] {
-			if !counted[run] && fresh == "" {
-				fresh = run
-			}
-			counted[run] = true
-		}
-		if fresh != "" && !ownNeeds(row) {
-			add(fresh, filterNeeds, 1)
-		}
-		if row.Rec.closed() || row.Rec.restricted() {
-			if matchesFilter(row, filterNeeds) {
-				add(row.Rec.ID, filterNeeds, 1)
-			}
-			continue
-		}
-		for _, f := range []string{filterAll, filterNeeds, filterRunning} {
-			if matchesFilter(row, f) {
-				add(row.Rec.ID, f, 1)
-			}
-		}
-		if row.Open > 0 {
-			add(row.Rec.ID, filterOpen, row.Open)
-		}
-	}
-	for _, run := range needRuns {
-		if !counted[run] {
-			add(run, filterNeeds, 1)
-		}
-	}
-}
-
-func filterTabs(roots []sessionRow, filter string, runs map[string][]string, needRuns []string) sdui.Node {
-	counts := map[string]int{}
-	tallyFilters(roots, runs, needRuns, func(_, f string, n int) { counts[f] += n })
-	needs := sdui.Item{ID: filterNeeds, Label: "Needs you", Icon: statusIcons[statusWaiting], Badge: strconv.Itoa(counts[filterNeeds])}
-	if counts[filterNeeds] > 0 {
-		needs.Tone = statusTones[statusWaiting]
-	}
-	return sdui.WithAction(sdui.Tabs(filterNode, []sdui.Item{
-		{ID: filterAll, Label: "All", Badge: strconv.Itoa(counts[filterAll])},
-		needs,
-		{ID: filterOpen, Label: "Open", Icon: statusIcons[statusDone], Badge: strconv.Itoa(counts[filterOpen]), Shortcut: openFilterKey},
-		{ID: filterRunning, Label: "Running", Icon: statusIcons[statusRunning], Badge: strconv.Itoa(counts[filterRunning])},
-	}, filter), actFilter)
-}
-
-func ownNeeds(row sessionRow) bool {
-	return needsYou(row.Rec) || row.Children == statusWaiting || row.TreeNeeds || row.GateAsk != nil
-}
-
-func matchesFilter(row sessionRow, filter string) bool {
-	switch filter {
-	case filterNeeds:
-		return ownNeeds(row)
-	case filterRunning:
-		return !row.Rec.restricted() && (row.Rec.Status == statusRunning || row.Children == statusRunning)
-	case filterOpen:
-		return !row.Rec.restricted() && (row.Open > 0 || row.Rec.MayAsk)
-	}
-	return true
-}
-
 func compareSince(x, y time.Time) int {
 	switch {
 	case x.IsZero() || y.IsZero():
@@ -864,15 +795,18 @@ func runItems(rows []sessionRow, scope string, kids map[string][]sessionRow, col
 		if run.Expanded {
 			run.Children = nodes
 		}
-		run.Detail = runActivity(e.rows, now)
+		run.Help = runActivity(e.rows, now)
 		if rr := e.rows[0].RunRow; rr != nil {
-			run.Detail = rr.Detail
+			run.Help = rr.Detail
 			run.Menu = runMenu(*rr)
+			if rr.Pointer != "" {
+				run.Detail = rr.Detail
+			}
 			if rr.NeedsYou {
 				run.Tone = statusTones[statusWaiting]
 			}
 		} else if n := e.rows[0].RunNeed; n != nil {
-			run.Detail, run.Tone = n.Text, statusTones[statusWaiting]
+			run.Help, run.Tone = n.Text, statusTones[statusWaiting]
 		}
 		items = append(items, run)
 	}
@@ -961,36 +895,74 @@ func sessionItem(row sessionRow, descendants int, now time.Time) sdui.TreeItem {
 	if l := row.Landing; l != nil && l.Glyph != "" && display != statusError && display != statusAsks && !needsYou(rec) {
 		icon, tone = l.Glyph, l.GlyphTone
 	}
-	act := rowActivity(row, now)
 	var badges []sdui.HeaderBadge
 	if rec.OpenCount > 0 && (display == statusDone || display == statusReview) {
 		badges = append(badges, openBadge(rec.OpenCount))
-		if display == statusDone {
-			act = ""
-		}
 	}
-	mayAsk := rec.MayAsk && display == statusDone && rec.OpenCount == 0
-	if mayAsk {
-		act = mayAskDetail
+	var mayAsk string
+	if rec.MayAsk && display == statusDone && rec.OpenCount == 0 {
+		mayAsk = mayAskDetail
 	}
-	var detailTone string
-	if word, tone := rowGateChip(row); word != "" {
-		act, detailTone, mayAsk = word, tone, false
-	}
+	words := rowWordsOf(row)
 	return sdui.TreeItem{
-		ID:          rec.ID,
-		Label:       cmp.Or(rec.Title, "New session"),
-		Detail:      strings.Join(nonEmpty(afkDetail(rec), notifyLabels[row.Notify], act), " · "),
-		DetailTone:  detailTone,
-		DetailFaint: mayAsk,
-		Icon:        icon,
-		Tone:        tone,
-		Menu:        menu,
-		Badges:      badges,
-		Open:        openSessionPage,
-		KeepFolded:  true,
-		Help:        rowHelp(row),
+		ID:         rec.ID,
+		Label:      cmp.Or(rec.Title, "New session"),
+		Detail:     words.Word,
+		DetailTone: words.Tone,
+		Icon:       icon,
+		Tone:       tone,
+		Menu:       menu,
+		Badges:     badges,
+		Open:       openSessionPage,
+		KeepFolded: true,
+		Help:       strings.Join(nonEmpty(rowHelp(row), strings.Join(nonEmpty(afkDetail(rec), notifyLabels[row.Notify], tipActivity(row, now), mayAsk), " · "), timeHelp(rec.UpdatedAt, now)), "\n"),
 	}
+}
+
+type rowWords struct {
+	Word string
+	Line string
+	Tone string
+}
+
+func rowWordsOf(row sessionRow) rowWords {
+	rec := row.Rec
+	switch {
+	case rec.closed():
+		return rowWords{}
+	case rec.Status == statusError && !rec.LimitWait.pausing():
+		word := strings.Join(nonEmpty(failedWord, failureWord(rec.Error)), " · ")
+		return rowWords{Word: word, Line: word, Tone: toneDanger}
+	}
+	if word, tone := rowGateChip(row); word != "" {
+		return rowWords{Word: word, Line: cmp.Or(row.Landing.Line, word), Tone: tone}
+	}
+	if o := row.Owner; o != nil {
+		return rowWords{Word: o.Word, Line: o.Line, Tone: o.Tone}
+	}
+	if docs := rec.OpenOnSelect; len(docs) > 0 {
+		return rowWords{Word: docWord, Line: fmt.Sprintf(docWaitLine, docName(docs[0]))}
+	}
+	return rowWords{}
+}
+
+func docName(doc gatedDoc) string {
+	return cmp.Or(doc.Title, filepath.Base(doc.Path))
+}
+
+func tipActivity(row sessionRow, now time.Time) string {
+	act := rowActivity(row, now)
+	if act == ago(row.Rec.UpdatedAt, now) {
+		return ""
+	}
+	return act
+}
+
+func timeHelp(t, now time.Time) string {
+	if t.IsZero() {
+		return ""
+	}
+	return t.Local().Format(clockForm) + " · " + ago(t, now)
 }
 
 func rowHelp(row sessionRow) string {

@@ -34,10 +34,8 @@
     "listKey": "20261030T094100.000000000Z agt_0000000000000001",
     "listGroupKey": "0",
     "listGroupLabel": "main",
-    "listFilters": [
-      "all",
-      "needs"
-    ],
+    "rowWord": "↑ asks",
+    "rowLine": "↑ asks",
     "inboxKey": "020261030T094100.000000000Z agt_0000000000000001"
   },
   {
@@ -70,10 +68,8 @@
     "listKey": "20261030T094100.000000000Z agt_0000000000000002",
     "listGroupKey": "0",
     "listGroupLabel": "main",
-    "listFilters": [
-      "all",
-      "needs"
-    ],
+    "rowWord": "↑ asks",
+    "rowLine": "↑ asks",
     "inboxKey": "020261030T094100.000000000Z agt_0000000000000002"
   },
   {

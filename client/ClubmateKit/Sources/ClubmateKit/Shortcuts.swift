@@ -69,6 +69,7 @@ public enum AppShortcuts {
     public static let lastSession = Shortcut("app.last-session", ["ctrl+tab"], "Last agent session, and back", when: "Agents pane focused")
     public static let nextNeeds = Shortcut("app.next-needs", ["ctrl+cmd+j"], "Next agent session that needs you, oldest first", when: "Agents")
     public static let previousNeeds = Shortcut("app.previous-needs", ["ctrl+cmd+shift+j"], "Previous agent session that needs you", when: "Agents")
+    public static let openItems = Shortcut("app.open-items", ["opt+o"], "Show or hide the open items queue", when: "Agents")
     public static let workspaceSwitcher = Shortcut("app.workspace-switcher", ["ctrl+cmd+w"], "Workspace switcher")
     public static let notifications = Shortcut("app.notifications", ["cmd+shift+i"], "Notifications")
     public static let keepAwake = Shortcut("app.keep-awake", ["cmd+opt+a"], "Keep Awake: Until Turned Off, or Turn Off while a choice is active")
@@ -87,7 +88,7 @@ public enum AppShortcuts {
     public static let groups: [ShortcutGroup] = [
         ShortcutGroup(id: "app", title: "App and windows", shortcuts: [
             new, newHomeTerminal, openFolder, openHome, openDoc, close, closeSession, palette, toggleChat, toggleSidebar,
-            fontIncrease, fontDecrease, fontReset, section, nextWorkspace, previousWorkspace, nextSession, previousSession, jumpSession, lastSession, nextNeeds, previousNeeds, workspaceSwitcher, notifications, keepAwake, retry, showLog,
+            fontIncrease, fontDecrease, fontReset, section, nextWorkspace, previousWorkspace, nextSession, previousSession, jumpSession, lastSession, nextNeeds, previousNeeds, openItems, workspaceSwitcher, notifications, keepAwake, retry, showLog,
             Shortcut("voice.talk", ["opt+space"], "Voice: hold to talk, release to send", when: "While voice is on"),
             Shortcut("voice.confirm", ["return", "esc"], "Voice confirmation: yes, no", when: "Voice panel"),
             Shortcut("voice.cancel", ["esc"], "Cancel the utterance before it is sent", when: "Voice panel, Sending"),
@@ -118,7 +119,7 @@ public enum AppShortcuts {
             Shortcut("trees.last", ["gl"], "Last agent session, and back", when: "Agents sidebar focused"),
             Shortcut("trees.needs", ["gn", "gN"], "Next, previous agent session that needs you", when: "Agents sidebar focused"),
             Shortcut("trees.panes", ["gt", "gi"], "Stay in the tree, go to the prompt", when: "Agents sidebar focused"),
-            Shortcut("trees.chips", ["<", ">"], "Previous, next filter chip", when: "Sidebar focused"),
+            Shortcut("trees.chips", ["<", ">"], "Previous, next tag chip", when: "Backlog sidebar focused"),
             Shortcut("trees.keys", ["?"], "Show the keys of the focused pane", when: "Agents sidebar focused"),
             Shortcut("trees.back", ["esc", "ctrl+l", "ctrl+h"], "Back to the main pane", when: "Sidebar focused"),
         ]),

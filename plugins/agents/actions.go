@@ -25,8 +25,6 @@ const (
 	actShowBranch  = "showBranch"
 	actHideBranch  = "hideBranch"
 	actSelect      = "select"
-	actFilter      = "filter"
-	actFilterAll   = "filterAll"
 	actSearch      = "search"
 	actExpand      = "expand"
 	actCollapse    = "collapse"
@@ -87,7 +85,6 @@ var (
 	errNoSelection   = errors.New("no selection in the editor")
 	errNoCheckpoint  = errors.New("no checkpoint to review yet")
 	errNoOutput      = errors.New("tool has no output")
-	errUnknownFilter = errors.New("unknown filter")
 	errUserAction    = errors.New("only the user presses this")
 )
 
@@ -315,13 +312,8 @@ func (a *app) act(ctx context.Context, ev pluginsdk.UIEvent) error {
 			return err
 		}
 		s.invalidateChanges()
+		a.leaveQueue(ev.WorkspaceID, id)
 		return a.selectSession(ctx, ev.WorkspaceID, id)
-	case actFilterAll:
-		p := a.workspaceState(ev.WorkspaceID)
-		a.uiMu.Lock()
-		p.filter = filterAll
-		a.uiMu.Unlock()
-		return nil
 	case actSearch:
 		var query string
 		if err := json.Unmarshal(ev.Value, &query); err != nil {
@@ -331,28 +323,6 @@ func (a *app) act(ctx context.Context, ev pluginsdk.UIEvent) error {
 		a.uiMu.Lock()
 		p.query = strings.TrimSpace(query)
 		a.uiMu.Unlock()
-		return nil
-	case actFilter:
-		id, err := itemID(ev)
-		if err != nil {
-			return err
-		}
-		if !slices.Contains([]string{filterAll, filterNeeds, filterOpen, filterRunning}, id) {
-			return fmt.Errorf("%w: %s", errUnknownFilter, id)
-		}
-		p := a.workspaceState(ev.WorkspaceID)
-		a.uiMu.Lock()
-		p.filter = id
-		if id == filterOpen {
-			p.focusAfter = focusQueue
-		}
-		a.uiMu.Unlock()
-		if id != filterOpen {
-			return nil
-		}
-		if queue := a.openQueue(ev.WorkspaceID); len(queue) > 0 {
-			return a.selectSession(ctx, ev.WorkspaceID, queue[0].Session)
-		}
 		return nil
 	case actOpenKey:
 		return a.openKey(ctx, ev)

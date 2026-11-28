@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -198,7 +199,7 @@ func TestSlotCardShowsTheWaitAndTheDenial(t *testing.T) {
 func TestSlotWaitRowKeepsItsWordAndNamesTheLineInTheTooltip(t *testing.T) {
 	l := &landingView{Words: "test slot", Glyph: slotWaitGlyph, MacLine: "waits for test slot · next in line · 1 of 1 in use · 3 min"}
 	item := sessionItem(sessionRow{Rec: record{ID: "agt_a", Title: "Companion UI tests", Status: statusRunning}, Landing: l}, 0, time.Now())
-	assert.Equal(t, []string{"test slot", "hourglass", "", "Companion UI tests · waits for test slot · next in line · 1 of 1 in use · 3 min"}, []string{item.Detail, item.Icon, item.Tone, item.Help})
+	assert.Equal(t, []string{"test slot", "hourglass", "", "Companion UI tests · waits for test slot · next in line · 1 of 1 in use · 3 min"}, []string{item.Detail, item.Icon, item.Tone, strings.Split(item.Help, "\n")[0]})
 }
 
 func TestCachedToolCardPicksUpASlotWait(t *testing.T) {
