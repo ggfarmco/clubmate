@@ -892,6 +892,20 @@ type HeaderContext struct {
 	Tone string `json:"tone,omitempty"`
 }
 
+type HeaderDocs struct {
+	ID     string      `json:"id"`
+	Action string      `json:"action"`
+	Label  string      `json:"label"`
+	Help   string      `json:"help,omitempty"`
+	Items  []HeaderDoc `json:"items"`
+}
+
+type HeaderDoc struct {
+	Label string `json:"label"`
+	Value string `json:"value"`
+	Help  string `json:"help,omitempty"`
+}
+
 type HeaderProps struct {
 	Icon       string
 	Meta       string
@@ -903,6 +917,7 @@ type HeaderProps struct {
 	Error      string
 	Details    []HeaderDetail
 	Context    *HeaderContext
+	Docs       *HeaderDocs
 	Compact    bool
 }
 
@@ -922,6 +937,9 @@ func Header(title string, p HeaderProps, actions ...Node) Node {
 	}
 	if p.Context != nil {
 		props["context"] = *p.Context
+	}
+	if p.Docs != nil {
+		props["docs"] = *p.Docs
 	}
 	if p.Compact {
 		props["compact"] = true

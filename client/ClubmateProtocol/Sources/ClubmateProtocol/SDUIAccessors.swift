@@ -234,6 +234,32 @@ public struct SDUIHeaderDetail: Sendable, Equatable {
     }
 }
 
+public struct SDUIHeaderDocs: Sendable, Equatable {
+    public struct Item: Sendable, Equatable {
+        public let label: String
+        public let value: String
+        public let help: String?
+    }
+
+    public let id: String
+    public let action: String
+    public let label: String
+    public let help: String?
+    public let items: [Item]
+
+    public init?(_ json: JSONValue) {
+        guard let fields = json.objectValue, let id = fields["id"]?.stringValue, let action = fields["action"]?.stringValue, let label = fields["label"]?.stringValue else { return nil }
+        self.id = id
+        self.action = action
+        self.label = label
+        help = fields["help"]?.stringValue
+        items = fields["items"]?.arrayValue?.compactMap { item in
+            guard let o = item.objectValue, let label = o["label"]?.stringValue, let value = o["value"]?.stringValue else { return nil }
+            return Item(label: label, value: value, help: o["help"]?.stringValue)
+        } ?? []
+    }
+}
+
 public struct SDUIHeaderContext: Sendable, Equatable {
     public let fill: Int
     public let tone: String?
@@ -820,6 +846,10 @@ extension SDUINode {
 
     public var headerContext: SDUIHeaderContext? {
         props["context"].flatMap(SDUIHeaderContext.init)
+    }
+
+    public var headerDocs: SDUIHeaderDocs? {
+        props["docs"].flatMap(SDUIHeaderDocs.init)
     }
 
     public var headerField: SDUIChild? {

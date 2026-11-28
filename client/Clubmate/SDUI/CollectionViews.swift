@@ -516,7 +516,7 @@ struct TreeNodeView: View {
             }
         } else {
             let digit = leader || rowNumbers.shown ? row.item.number.map(String.init) : nil
-            ItemRow(item: row.item.item, selected: selected, active: focused && !soft, cursor: cursor, muted: row.item.muted, faint: row.item.faint, tone: row.item.tone, detailTone: row.item.detailTone, detailFaint: row.item.detailFaint, detailHidden: digit != nil, depth: row.depth, badges: row.item.badges, changes: row.item.changes, labelIcon: row.item.labelIcon, help: row.item.help, reserveIcon: columns.icon, keyCap: digit, action: action) {
+            ItemRow(item: row.item.item, selected: selected, active: focused && !soft, cursor: cursor, muted: row.item.muted, faint: row.item.faint, tone: row.item.tone, detailTone: row.item.detailTone, detailFaint: row.item.detailFaint, detailHidden: digit != nil, depth: row.depth, badges: row.item.badges, changes: row.item.changes, labelIcon: row.item.labelIcon, help: row.item.help, reserveIcon: columns.icon, keyCap: digit, wordEms: TreeWords.ems, action: action) {
                 Disclosure(hasChildren: row.item.hasChildren, expanded: row.item.expanded, reserve: columns.chevron) { expanded in
                     dispatch(node, expanded ? .collapse(row.id) : .expand(row.id))
                 }
@@ -722,6 +722,10 @@ struct Disclosure: View {
     }
 }
 
+enum TreeWords {
+    static let ems: CGFloat = 12
+}
+
 struct ItemRow<Leading: View>: View {
     let item: SDUIItem
     let selected: Bool
@@ -743,6 +747,7 @@ struct ItemRow<Leading: View>: View {
     var reserveTrailing: CGFloat = 0
     var keyCap: String?
     var badgeTone: String?
+    var wordEms: CGFloat = 6
     let action: () -> Void
     @ViewBuilder let leading: () -> Leading
 
@@ -867,7 +872,7 @@ struct ItemRow<Leading: View>: View {
         return theme.tone(detailTone ?? tone) ?? theme.muted
     }
 
-    private var keptDetail: CGFloat { theme.uiSize * 6 }
+    private var keptDetail: CGFloat { theme.uiSize * wordEms }
 
     private var keptLabel: CGFloat { theme.uiSize * 10 }
 

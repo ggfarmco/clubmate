@@ -435,6 +435,7 @@ func header(sc screen) sdui.Node {
 			Segments:   segments,
 			Details:    headerDetails(sc),
 			Context:    headerContext(sc.View.Usage),
+			Docs:       laterDocsChip(rec),
 			Compact:    true,
 		}, buttons...)
 	}
@@ -450,6 +451,18 @@ func header(sc screen) sdui.Node {
 		problem = append(problem, failureButton(sid, act))
 	}
 	return sdui.VStack(append(children, sdui.HStack(problem...))...)
+}
+
+func laterDocsChip(rec record) *sdui.HeaderDocs {
+	l := rec.DocsLater
+	if l == nil || len(l.Docs) == 0 {
+		return nil
+	}
+	chip := sdui.HeaderDocs{ID: rec.ID + "/" + laterDocsNode, Action: actOpenLaterDoc, Label: l.Lead + " +" + strconv.Itoa(len(l.Docs)), Help: laterDocsHelp}
+	for _, d := range l.Docs {
+		chip.Items = append(chip.Items, sdui.HeaderDoc{Label: docName(d), Value: laterDocValue(d), Help: d.Path})
+	}
+	return &chip
 }
 
 func headerContext(u *acp.UsageUpdate) *sdui.HeaderContext {

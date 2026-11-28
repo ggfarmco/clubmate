@@ -47,12 +47,17 @@ func (g gatedDocs) agentDoc(t *testing.T, command string) string {
 
 func (g gatedDocs) shown(t *testing.T, topic string) bool {
 	t.Helper()
+	return g.shownAt(t, topic, g.spec)
+}
+
+func (g gatedDocs) shownAt(t *testing.T, topic, path string) bool {
+	t.Helper()
 	return slices.ContainsFunc(testutil.WaitEvents(t, g.h.Bus, topic, func([]bus.Event) bool { return true }), func(e bus.Event) bool {
 		var p struct {
 			Path string `json:"path"`
 		}
 		require.NoError(t, json.Unmarshal(e.Payload, &p))
-		return p.Path == g.spec
+		return p.Path == path
 	})
 }
 
@@ -226,6 +231,47 @@ func TestDocOpenOfAnUnselectedSessionOpensOnSelect(t *testing.T) {
 	g.h.Event(t, g.ws, "agents.sidebar", "sessions", "select", g.sid)
 
 	testutil.Eventually(t, func() bool { return g.shown(t, "docs.opened") && len(g.session(t, g.ws, g.sid).DocsWaiting) == 0 }, wait)
+	write(t, g.hold, "")
+}
+
+func laterDocs(t *testing.T, n sdui.Node) *sdui.HeaderDocs {
+	t.Helper()
+	headers := cardsOf(n, "header")
+	if len(headers) == 0 || headers[0].Props["docs"] == nil {
+		return nil
+	}
+	raw, err := json.Marshal(headers[0].Props["docs"])
+	require.NoError(t, err)
+	var docs sdui.HeaderDocs
+	require.NoError(t, json.Unmarshal(raw, &docs))
+	return &docs
+}
+
+func TestSecondKeptDocWaitsInTheHeaderChip(t *testing.T) {
+	t.Parallel()
+	g := startGatedDocs(t, []string{"child"})
+	g.newSession(t, g.ws)
+	notes := filepath.Join(filepath.Dir(g.spec), "notes.md")
+	write(t, notes, "# Notes\n")
+	for _, path := range []string{g.spec, notes} {
+		require.NoError(t, g.runAs(t, g.ws, g.sid, "docs.open", map[string]any{"path": path}, nil))
+	}
+	testutil.Eventually(t, func() bool { return len(g.session(t, g.ws, g.sid).DocsWaiting) == 2 }, wait)
+
+	g.h.Event(t, g.ws, "agents.sidebar", "sessions", "select", g.sid)
+	testutil.Eventually(t, func() bool { return g.shown(t, "docs.opened") && len(g.session(t, g.ws, g.sid).DocsWaiting) == 0 }, wait)
+	testutil.Never(t, func() bool { return g.shownAt(t, "docs.opened", notes) }, quiet)
+	g.restartAgents(t, g.ws)
+	g.h.Event(t, g.ws, "agents.sidebar", "sessions", "select", g.sid)
+	main := g.h.WaitSlot(t, g.ws, "agents.main", func(n sdui.Node) bool { return laterDocs(t, n) != nil })
+	chip := laterDocs(t, main)
+	assert.Equal(t, "spec.md +1", chip.Label)
+	assert.Equal(t, []sdui.HeaderDoc{{Label: "notes.md", Value: g.sid + "|" + notes, Help: notes}}, chip.Items)
+
+	g.h.Event(t, g.ws, "agents.main", chip.ID, chip.Action, chip.Items[0].Value)
+
+	testutil.Eventually(t, func() bool { return g.shownAt(t, "docs.opened", notes) }, wait)
+	g.h.WaitSlot(t, g.ws, "agents.main", func(n sdui.Node) bool { return len(cardsOf(n, "header")) > 0 && laterDocs(t, n) == nil })
 	write(t, g.hold, "")
 }
 

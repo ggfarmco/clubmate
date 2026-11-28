@@ -282,6 +282,10 @@ var (
 				"field": nonEmptyString, "error": isString, "inline": isBool,
 				"details": listOf(objectCheck([]string{"label", "value"}, map[string]propCheck{"label": isString, "value": isString})),
 				"compact": isBool,
+				"docs": objectCheck([]string{"id", "action", "label", "items"}, map[string]propCheck{
+					"id": nonEmptyString, "action": actionCheck, "label": isString, "help": isString,
+					"items": listOf(objectCheck([]string{"label", "value"}, map[string]propCheck{"label": isString, "value": isString, "help": isString})),
+				}),
 				"context": objectCheck([]string{"fill"}, map[string]propCheck{"fill": countNumber, "tone": oneOf(badgeTones)}),
 			},
 			children: childRule{min: 0, max: 9, only: []string{"button", "textField", "guide.strip"}, once: []string{"textField", "guide.strip"}},

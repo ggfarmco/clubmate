@@ -207,3 +207,30 @@ func TestDocKeptWhileKeptDocsOpenOpensToo(t *testing.T) {
 		return calls.Load() == 2 && !s.openingDocs && len(s.rec.OpenOnSelect) == 0
 	}, 10*time.Second)
 }
+
+func TestLaterDocStaysInTheChipWhenItsReplayFails(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		err    error
+		missed int
+	}{
+		"docs plugin down":   {rpcError(contract.CodePluginUnavailable, ""), 0},
+		"command not loaded": {rpcError(codeNotFound, ""), 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			doc := gatedDoc{Workspace: "ws", For: "s1", Path: "/r/b.md", Mode: docGateOpen}
+			other := gatedDoc{Workspace: "ws", For: "s2", Path: "/r/b.md", Mode: docGateOpen}
+			rec := record{ID: "s1", Workspace: "ws", Status: statusDone, DocsLater: &docsLater{Lead: "a.md", Docs: []gatedDoc{other, doc}}}
+			a, s, calls := replayApp(t, rec, func(context.Context) error { return tc.err })
+
+			err := a.openLaterDoc(s, laterDocValue(doc))
+
+			require.ErrorIs(t, err, errLaterDocDown)
+			assert.Equal(t, int32(1), calls.Load())
+			want := doc
+			want.Missed = tc.missed
+			assert.Equal(t, &docsLater{Lead: "a.md", Docs: []gatedDoc{other, want}}, s.snapshot().DocsLater)
+		})
+	}
+}

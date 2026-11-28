@@ -254,7 +254,7 @@ func TestQueueEntryRowsCarryMenuAndFileGroups(t *testing.T) {
 	items := queueDockItems([]queueRow{q})
 
 	require.Len(t, items, 1)
-	assert.Equal(t, []string{"r → feat/x", "3 in line", queueGlyph}, []string{items[0].Label, items[0].Detail, items[0].Icon})
+	assert.Equal(t, []string{"r → feat/x", "merge train", queueGlyph}, []string{items[0].Label, items[0].Detail, items[0].Icon})
 	kids := items[0].Children
 	assert.Equal(t, []string{"landing", "ready", "blocked"}, []string{kids[0].Detail, kids[1].Detail, kids[2].Detail})
 	assert.Equal(t, []string{"T b", "fix/a", queueUserEdits}, []string{kids[0].Label, kids[1].Label, kids[2].Label})
