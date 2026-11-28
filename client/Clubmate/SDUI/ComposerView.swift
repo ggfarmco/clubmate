@@ -69,7 +69,6 @@ struct ComposerNodeView: View {
         VStack(alignment: .leading, spacing: theme.spacing.l) {
             if !model.suggestions.isEmpty { suggestions }
             editor
-            controls
         }
         .padding(.horizontal, theme.gutter * 2)
         .padding(.vertical, theme.gutter + theme.spacing.s)
@@ -153,6 +152,7 @@ struct ComposerNodeView: View {
                             .allowsHitTesting(false)
                     }
                 }
+            controls
         }
         .padding(theme.gutter)
         .background(RoundedRectangle(cornerRadius: theme.radius.l).fill(theme.surface2))

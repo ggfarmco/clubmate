@@ -3670,8 +3670,11 @@ func TestNewInWorktree(t *testing.T) {
 	repo := newRepo(t)
 	workspace := f.workspace(t, repo)
 	tree := filepath.Join(repo, ".worktrees", "t1")
+	c := f.h.Client(t)
+	require.NoError(t, c.Call(t.Context(), "ui.subscribe", map[string]string{"workspaceId": workspace}, nil))
 
-	f.h.Event(t, workspace, "agents.sidebar", "branch", "showBranch", nil)
+	f.h.Event(t, workspace, "agents.sidebar", "worktree", "showBranch", nil)
+	waitFocus(t, c, "agents", "agents.sidebar", "branch")
 	branchField := func(n sdui.Node) bool {
 		return slices.ContainsFunc(cardsOf(n, "textField"), func(f sdui.Node) bool { return f.ID == "branch" })
 	}

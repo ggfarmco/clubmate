@@ -20,6 +20,23 @@ public enum CodeSection {
     }
 }
 
+public enum SidebarDrawer {
+    public static let narrowBelow: Double = 900
+    public static let section = AgentsSection.id
+    static let groupPrefix = "wt:"
+    static let opens: Set<String> = ["new", "newBranch"]
+
+    public static func narrow(width: Double) -> Bool {
+        width > 0 && width < narrowBelow
+    }
+
+    public static func closes(_ event: UIEvent) -> Bool {
+        if opens.contains(event.action) { return true }
+        guard event.action == "select", let target = event.value.stringValue else { return false }
+        return !target.hasPrefix(groupPrefix)
+    }
+}
+
 public enum ChatColumn {
     public static let suffix = ".chat"
     public static let stackedBelow: Double = 1100

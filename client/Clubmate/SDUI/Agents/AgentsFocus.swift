@@ -17,7 +17,9 @@ struct AgentsFocus {
 
     func apply(_ move: AgentsMove) {
         switch move {
-        case .focus(.tree): router.request(AgentsSection.sidebarSlot)
+        case .focus(.tree):
+            openDrawer()
+            router.request(AgentsSection.sidebarSlot)
         case .focus(.composer(let column)): router.request(column.slot)
         case .focus(.transcript(let column)): router.request(column.slot + AgentsKeys.transcriptSuffix)
         case .note(let text): panes.flash(text)
@@ -33,7 +35,9 @@ struct AgentsFocus {
         case .last: invocation = AgentsSection.last(section: AgentsSection.id, commands: commands)
         case .tree: return apply(.focus(.tree))
         case .composer: return apply(AgentsKeys.move(.composer, from: .transcript(column), in: layout))
-        case .focusField: return router.request(AgentsSection.sidebarSlot + SidebarField.suffix)
+        case .focusField:
+            openDrawer()
+            return router.request(AgentsSection.sidebarSlot + SidebarField.suffix)
         }
         guard let invocation else { return }
         Task { [store, panes] in
@@ -58,6 +62,10 @@ struct AgentsFocus {
             return true
         }
         let text = responder as? NSTextView
+        if chord == .stepOut, store.drawerOpen, inDrawer(text) {
+            store.closeDrawer()
+            return true
+        }
         let layout = layout
         var place: AgentsPlace?
         switch panes.pane {
@@ -96,6 +104,18 @@ struct AgentsFocus {
         apply(AgentsKeys.move(chord, from: place, in: layout))
         if running, StopHint().show() { panes.flash(StopHint.text) }
         return true
+    }
+
+    private func openDrawer() {
+        if store.sidebarDrawer { store.revealSidebar(AgentsSection.id) }
+    }
+
+    private func inDrawer(_ text: NSTextView?) -> Bool {
+        switch panes.pane {
+        case .tree: panes.slot == AgentsSection.sidebarSlot
+        case .field: panes.slot == AgentsSection.sidebarSlot + SidebarField.suffix && text?.string.isEmpty != false
+        default: false
+        }
     }
 
     private func column(of responder: NSResponder?) -> AgentsColumn? {

@@ -23,13 +23,14 @@ import (
 )
 
 const (
-	sidebarSlot   = "agents.sidebar"
-	mainSlot      = "agents.main"
-	sectionID     = "agents"
-	codeSlot      = "editor-nvim.chat"
-	editorSection = "editor-nvim"
-	wikiChatSlot  = "wiki.chat"
-	wikiSection   = "wiki"
+	sidebarSlot     = "agents.sidebar"
+	branchFieldNode = "branch"
+	mainSlot        = "agents.main"
+	sectionID       = "agents"
+	codeSlot        = "editor-nvim.chat"
+	editorSection   = "editor-nvim"
+	wikiChatSlot    = "wiki.chat"
+	wikiSection     = "wiki"
 
 	renderEvery    = 100 * time.Millisecond
 	tickEvery      = 30 * time.Second

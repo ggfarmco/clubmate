@@ -214,6 +214,45 @@ final class StoresTests: XCTestCase {
         await client.close()
     }
 
+    func testNarrowAgentsSidebarIsADrawer() async throws {
+        let client = try await startCore()
+        let workspace = try await client.createWorkspace(name: "demo")
+        let store = WorkspaceUIStore(client: client, workspaceID: workspace.id)
+        try await store.start()
+        store.selectedSection = AgentsSection.id
+        store.narrow = true
+        XCTAssertNil(store.sidebarSlot)
+        store.toggleSidebar()
+        XCTAssertEqual(store.sidebarSlot, AgentsSection.sidebarSlot)
+        XCTAssertEqual(store.sidebarHidden, [:])
+        store.closeDrawer()
+        XCTAssertNil(store.sidebarSlot)
+        store.revealSidebar(AgentsSection.id)
+        XCTAssertTrue(store.drawerOpen)
+        store.selectedSection = "terminals"
+        store.selectedSection = AgentsSection.id
+        XCTAssertFalse(store.drawerOpen)
+        store.toggleSidebar()
+
+        store.narrow = false
+        XCTAssertFalse(store.drawerOpen)
+        XCTAssertEqual(store.sidebarSlot, AgentsSection.sidebarSlot)
+        await store.stop()
+        await client.close()
+    }
+
+    func testDrawerClosesOnASelectedRowNotAGroup() {
+        let event = { (action: String, value: String) in UIEvent(workspaceId: "w", slot: AgentsSection.sidebarSlot, nodeId: "sessions", action: action, value: .string(value)) }
+        XCTAssertTrue(SidebarDrawer.closes(event("select", "agt_1")))
+        XCTAssertFalse(SidebarDrawer.closes(event("select", "wt:closed:")))
+        XCTAssertFalse(SidebarDrawer.closes(event("expand", "agt_1")))
+        XCTAssertTrue(SidebarDrawer.closes(UIEvent(workspaceId: "w", slot: AgentsSection.sidebarSlot, nodeId: "new", action: "new")))
+        XCTAssertFalse(SidebarDrawer.closes(UIEvent(workspaceId: "w", slot: AgentsSection.sidebarSlot, nodeId: "worktree", action: "showBranch")))
+        XCTAssertFalse(SidebarDrawer.narrow(width: 0))
+        XCTAssertTrue(SidebarDrawer.narrow(width: 640))
+        XCTAssertFalse(SidebarDrawer.narrow(width: 1280))
+    }
+
     func testCodeSectionHasNoSidebar() async throws {
         let client = try await startCore()
         let workspace = try await client.createWorkspace(name: "demo")

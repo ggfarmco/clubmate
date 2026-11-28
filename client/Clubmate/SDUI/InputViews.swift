@@ -425,6 +425,8 @@ struct TextFieldNodeView: View {
 
     private var drops: Bool { node.bool("drop") == true }
 
+    private var searches: Bool { sidebarSlot != nil && node.id == sidebarField && live }
+
     private var lines: Int? {
         node.props["lines"]?.numberValue.flatMap { Int(exactly: $0) }.flatMap { $0 >= 2 ? min($0, 50) : nil }
     }
@@ -485,6 +487,16 @@ struct TextFieldNodeView: View {
             }
         } else if let lines {
             TextField("", text: binding, prompt: prompt, axis: .vertical).lineLimit(2...lines)
+        } else if searches {
+            HStack(spacing: theme.spacing.m) {
+                Image(systemName: "magnifyingglass")
+                    .font(theme.uiSmall)
+                    .foregroundStyle(theme.muted)
+                TextField("", text: binding, prompt: prompt)
+                if !focused, text.isEmpty, (treeHold?.pending ?? 0) == 0 {
+                    KeyCapLabel(label: SidebarField.key)
+                }
+            }
         } else {
             TextField("", text: binding, prompt: prompt)
         }

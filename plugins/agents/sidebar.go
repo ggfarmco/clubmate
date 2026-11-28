@@ -229,12 +229,17 @@ type notifyChoice struct {
 }
 
 func sidebarView(rows []sessionRow, selected string, collapsed map[string]bool, now time.Time, home string, worktreeOrder map[string]string, branchOpen bool, search sidebarSearch, closedExtra int, plus sidebarPlus, inbox []inboxEntry) sdui.Node {
-	top := sdui.HStack(sdui.WithAction(sdui.Button("new", "New", "plus"), actNew), sdui.WithAction(sdui.Button("branch", "New in worktree…", "arrow.triangle.branch"), actShowBranch))
-	if branchOpen {
-		top = sdui.WithAction(sdui.Form(actNewBranch,
-			sdui.TextField("branch", "", "branch…"),
-			sdui.HStack(sdui.Button("start", "Start", "arrow.triangle.branch"), sdui.WithAction(sdui.Button("cancel", "Cancel", "xmark"), actHideBranch)),
-		), actNewBranch)
+	newButton := sdui.WithHint(sdui.WithIconOnly(sdui.WithVariant(sdui.WithAction(sdui.Button("new", "New", "plus"), actNew), sdui.VariantGhost)), "cmd+n")
+	branchButton := sdui.WithIconOnly(sdui.WithVariant(sdui.WithAction(sdui.Button("worktree", "New in worktree…", "arrow.triangle.branch"), actShowBranch), sdui.VariantGhost))
+	head := func(lead sdui.Node) []sdui.Node {
+		nodes := []sdui.Node{sdui.HStack(lead, newButton, branchButton)}
+		if branchOpen {
+			nodes = append(nodes, sdui.WithAction(sdui.Form(actNewBranch,
+				sdui.TextField(branchFieldNode, "", "branch…"),
+				sdui.HStack(sdui.Button("start", "Start", "arrow.triangle.branch"), sdui.WithAction(sdui.Button("cancel", "Cancel", "xmark"), actHideBranch)),
+			), actNewBranch))
+		}
+		return nodes
 	}
 	roots, kids := sidebarTree(rows)
 	var serviceRows []sessionRow
@@ -267,15 +272,15 @@ func sidebarView(rows []sessionRow, selected string, collapsed map[string]bool, 
 		return sdui.VStack(nodes...)
 	}
 	if !slices.ContainsFunc(rows, func(row sessionRow) bool { return row.Nest == nil || row.Nest.Shown }) {
-		return dockOnly(top, sdui.Empty(noSessions))
+		return dockOnly(append(head(sdui.Spacer()), sdui.Empty(noSessions))...)
 	}
 	field := sdui.WithAction(sdui.WithLive(sdui.TextField(searchNode, search.query, "Search sessions")), actSearch)
 	if search.query != "" {
 		results := searchResults(search, selected, now, numberedSet(roots))
 		if results.Type != "tree" {
-			return dockOnly(top, field, results)
+			return dockOnly(append(head(field), results)...)
 		}
-		return sdui.VStack(top, field, docked(results))
+		return sdui.VStack(append(head(field), docked(results))...)
 	}
 	numbered := numberedSet(roots)
 	_, oldest := markRoots(roots, kids)
@@ -349,7 +354,7 @@ func sidebarView(rows []sessionRow, selected string, collapsed map[string]bool, 
 	pointHome(groups, asksHome(inbox))
 	uniqueRunIDs(groups, map[string]int{})
 	numberRows(groups, numbered)
-	return sdui.VStack(top, field, docked(sdui.WithTreeHold(sdui.Tree(sessionsTree, groups, selected), sessionsTree)))
+	return sdui.VStack(append(head(field), docked(sdui.WithTreeHold(sdui.Tree(sessionsTree, groups, selected), sessionsTree)))...)
 }
 
 func asksHome(inbox []inboxEntry) map[string]bool {

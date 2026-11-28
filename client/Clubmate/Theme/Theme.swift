@@ -16,6 +16,7 @@ struct Theme: Sendable {
     var fontFamily: String?
     var interfaceFamily = FontFamily.terminal
     var uiSize: CGFloat = 12
+    var typeStep: CGFloat = 0
     var isDark: Bool
     var backgroundHex: String
     var foregroundHex: String
@@ -94,10 +95,11 @@ struct Theme: Sendable {
     var strong: Font { font(size: uiSize).weight(.semibold) }
     var title: Font { font(size: uiSize + 1).weight(.semibold) }
     var heading: Font { font(size: uiSize + 4).weight(.semibold) }
-    var count: Font { font(size: max(9, uiSize - 2)).weight(.semibold) }
-    var glyph: Font { .system(size: uiSize - 4, weight: .semibold) }
-    var mono: Font { Self.font(fontFamily, size: uiSize) }
-    var monoSmall: Font { Self.font(fontFamily, size: uiSize - 1) }
+    var count: Font { Self.font(uiFamily, size: max(9, typeSize - 2)).weight(.semibold) }
+    var glyph: Font { .system(size: typeSize - 4, weight: .semibold) }
+    var mono: Font { Self.font(fontFamily, size: typeSize) }
+    var monoSmall: Font { Self.font(fontFamily, size: typeSize - 1) }
+    var typeSize: CGFloat { uiSize + typeStep }
 
     var rowHeight: CGFloat { (uiSize * 5 / 3).rounded() }
     var labelMaxWidth: CGFloat { (uiSize * 12).rounded() }
@@ -177,6 +179,12 @@ struct Theme: Sendable {
         return theme
     }
 
+    func stepped(_ step: Double) -> Theme {
+        var theme = self
+        theme.typeStep = step
+        return theme
+    }
+
     func interface(family: String, size: Double) -> Theme {
         var theme = scaled(size)
         theme.interfaceFamily = family
@@ -198,7 +206,7 @@ struct Theme: Sendable {
     }
 
     private func font(size: CGFloat) -> Font {
-        Self.font(uiFamily, size: size)
+        Self.font(uiFamily, size: size + typeStep)
     }
 
     private static func font(_ family: String?, size: CGFloat) -> Font {

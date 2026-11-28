@@ -17,6 +17,7 @@ public final class WorkspaceUIStore {
     private var launchSettled = false
     public var selectedSection: String? {
         didSet {
+            if selectedSection != oldValue { drawerOpen = false }
             guard !restoring, selectedSection != oldValue, let selectedSection else { return }
             updateState("section", .string(selectedSection))
             refocus(selectedSection)
@@ -45,6 +46,10 @@ public final class WorkspaceUIStore {
         }
     }
     public private(set) var chatHintShown = false
+    public var narrow = false {
+        didSet { if !narrow { drawerOpen = false } }
+    }
+    public private(set) var drawerOpen = false
     public var chatWidth: Double? {
         didSet {
             guard !restoring, chatWidth != oldValue, let chatWidth else { return }
@@ -283,8 +288,17 @@ public final class WorkspaceUIStore {
     }
 
     public var sidebarSlot: String? {
-        guard let selectedSection, selectedSection != CodeSection.id, !isSidebarHidden(selectedSection) else { return nil }
+        guard let selectedSection, selectedSection != CodeSection.id else { return nil }
+        guard sidebarDrawer ? drawerOpen : !isSidebarHidden(selectedSection) else { return nil }
         return "\(selectedSection).sidebar"
+    }
+
+    public var sidebarDrawer: Bool {
+        narrow && selectedSection == SidebarDrawer.section
+    }
+
+    public func closeDrawer() {
+        drawerOpen = false
     }
 
     public var togglesSidebar: Bool {
@@ -311,6 +325,10 @@ public final class WorkspaceUIStore {
 
     public func toggleSidebar() {
         guard let selectedSection, selectedSection != CodeSection.id else { return }
+        if sidebarDrawer {
+            drawerOpen.toggle()
+            return
+        }
         if selectedSection == ChatHint.section { dismissChatHint() }
         setSidebarHidden(selectedSection, !isSidebarHidden(selectedSection))
     }
@@ -340,6 +358,10 @@ public final class WorkspaceUIStore {
     }
 
     public func revealSidebar(_ section: String) {
+        if sidebarDrawer, section == selectedSection {
+            drawerOpen = true
+            return
+        }
         setSidebarHidden(section, false)
     }
 
