@@ -256,9 +256,7 @@ struct SessionListView: View {
             .listRowInsets(EdgeInsets())
         }
         let shown = store.shownSections
-        ForEach(shown.filter { $0.section.kind == .needsYou }) { listSection($0) }
-        queueSections
-        ForEach(shown.filter { $0.section.kind != .needsYou }) { listSection($0) }
+        ForEach(shown) { listSection($0) }
     }
 
     @ViewBuilder
@@ -316,15 +314,8 @@ struct SessionListView: View {
         }
     }
 
-    private var queueSections: some View {
-        ForEach(store.shownQueues) { queue in
-            LandQueueSection(queue: queue, store: store) { context.navigation.select($0, tab: .agents) }
-        }
-    }
-
     @ViewBuilder
     private var stateSections: some View {
-        queueSections
         ForEach(store.groups) { group in
             let items = group.sessions.flatMap { $0.rows(expanded: store.expanded, folded: store.foldedTasks) }.map { ListRow(section: group.id, item: $0, place: nil) }
             let count = group.sessions.count

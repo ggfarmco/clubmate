@@ -106,10 +106,8 @@ public enum AgentsTree {
         return out
     }
 
-    public static func sections(_ sessions: [AgentSession], filter: ListFilter = .all, older: [AgentSession] = [], olderCount: Int = 0, inLine: Set<String> = []) -> [ListSection] {
+    public static func sections(_ sessions: [AgentSession], filter: ListFilter = .all, older: [AgentSession] = [], olderCount: Int = 0) -> [ListSection] {
         let all = AgentSession.trees(sessions).filter { filter == .all || $0.matches(filter) }
-        let hidden = filter == .all ? inLine : []
-        let roots = hidden.isEmpty ? all : AgentSession.trees(sessions.filter { !hidden.contains($0.id) }).filter { filter == .all || $0.matches(filter) }
         var out: [ListSection] = []
         if filter == .all {
             let inbox = all.flatMap(\.inboxed).sorted(by: SessionNode.inboxFirst)
@@ -122,7 +120,7 @@ public enum AgentsTree {
         var service: [SessionNode] = []
         var paused: [Date?: [SessionNode]] = [:]
         var groups: [String: [SessionNode]] = [:]
-        for root in roots {
+        for root in all {
             if root.session.isClosed {
                 closed.append(root)
             } else if root.session.service {

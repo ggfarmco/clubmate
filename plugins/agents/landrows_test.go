@@ -1,7 +1,6 @@
 package main
 
 import (
-	"slices"
 	"testing"
 	"time"
 
@@ -247,76 +246,61 @@ func TestGateCaptionCountsRoundsInWords(t *testing.T) {
 	assert.Equal(t, "The review asked for changes 2 times", gateCaption(landReview{Rounds: 2}))
 }
 
-func TestQueueRowsInTreeOrder(t *testing.T) {
+func TestQueueEntryRowsCarryMenuAndFileGroups(t *testing.T) {
 	t.Parallel()
-	now := time.Now()
-	open := func(id, wt string) sessionRow {
-		return sessionRow{Rec: record{ID: id, Worktree: wt, Agent: agentClaude, Title: "T " + id, Status: statusIdle, UpdatedAt: now}}
-	}
-	rows := []sessionRow{open("own", "/r/int"), open("a", "/r/a"), open("b", "/r/b"), open("c", "/r/c")}
-	rows[2].Rec.ParentSession = "own"
-	q := queueRow{ID: "q1", Into: "feat/x", Owner: "own", Entries: []queueEntryRow{
+	q := queueRow{ID: "q1", Repo: "/r", Into: "feat/x", Entries: []queueEntryRow{
 		{ID: "e1", Session: "b", Title: "T b", State: queueHead, Mode: queueModeBranch, Place: 1, Files: []string{"x.go"}},
-		{ID: "e2", Session: "a", State: queueReady, Mode: queueModeBranch, Place: 2, Files: []string{"x.go"}, Overlaps: []string{"e1"}},
-		{ID: "e3", Session: "c", State: queueWaiting, Mode: queueModeBranch, Place: 3},
+		{ID: "e2", Session: "a", Source: "fix/a", State: queueReady, Mode: queueModeBranch, Place: 2, Files: []string{"x.go"}, Overlaps: []string{"e1"}},
+		{ID: "e3", Mode: queueModeDirty, State: queueBlocked, Place: 3, Title: queueUserEdits},
 	}}
 	dressQueue(&q, nil)
-	view := sidebarView(rows, "", nil, now, "/r/int", nil, false, "", sidebarSearch{}, 0, sidebarPlus{queues: []queueRow{q}}, nil)
-	require.NoError(t, internalsdui.Validate(view))
-	items, ok := nodesOf(view, "tree")[0].Props["items"].([]sdui.TreeItem)
-	require.True(t, ok)
-	owner := findItem(items, "own")
-	require.NotNil(t, owner)
-	require.NotEmpty(t, owner.Children)
-	group := owner.Children[0]
-	assert.Equal(t, "Landing into feat/x", group.Label)
-	assert.Equal(t, "3 in line", group.Detail)
-	var ids, words []string
-	for _, kid := range group.Children {
-		ids, words = append(ids, kid.ID), append(words, kid.Detail)
+
+	items := queueDockItems([]queueRow{q})
+
+	require.Len(t, items, 1)
+	assert.Equal(t, []string{"r → feat/x", "3 in line", queueGlyph}, []string{items[0].Label, items[0].Detail, items[0].Icon})
+	kids := items[0].Children
+	assert.Equal(t, []string{"landing", "ready", "blocked"}, []string{kids[0].Detail, kids[1].Detail, kids[2].Detail})
+	assert.Equal(t, []string{"T b", "fix/a", queueUserEdits}, []string{kids[0].Label, kids[1].Label, kids[2].Label})
+	assert.Equal(t, []string{queueBranchIcon, queueBranchIcon, glyphBlocked}, []string{kids[0].Icon, kids[1].Icon, kids[2].Icon})
+	var menu []string
+	for _, m := range kids[1].Menu {
+		menu = append(menu, m.Label)
 	}
-	assert.Equal(t, []string{"b", "a", "c"}, ids)
-	assert.Equal(t, []string{"landing", "ready", "waits"}, words)
-	assert.Equal(t, "2nd of 3 in line · ready", group.Children[1].Menu[0].Label)
-	var shown int
-	var walk func([]sdui.TreeItem)
-	walk = func(items []sdui.TreeItem) {
-		for _, it := range items {
-			if it.ID == "a" || it.ID == "b" || it.ID == "c" {
-				shown++
-			}
-			walk(it.Children)
-		}
-	}
-	walk(items)
-	assert.Equal(t, 3, shown)
-	up := func(e queueEntryRow) bool { return e.Actions[0].Enabled }
-	assert.False(t, up(q.Entries[0]))
-	assert.True(t, up(q.Entries[1]))
+	assert.Equal(t, []string{"2nd of 3 in line · ready", "Move up", "Move down", "Skip once", "Open session", "Remove from line"}, menu)
+	assert.False(t, q.Entries[0].Actions[0].Enabled)
+	assert.True(t, q.Entries[1].Actions[0].Enabled)
 	assert.Equal(t, "Shares 1 file with T b", q.Entries[1].FileGroups[0].Title)
+	qid, eid, ok := queueItemOf(kids[1].ID)
+	assert.Equal(t, []any{"q1", "e2", true}, []any{qid, eid, ok})
 }
 
-func TestSessionWithTwoEntriesShowsOneSessionRow(t *testing.T) {
+func TestQueueOwnerIsTheTargetHolderElseTheParentElseTheLander(t *testing.T) {
 	t.Parallel()
-	now := time.Now()
-	rows := []sessionRow{{Rec: record{ID: "own", Worktree: "/r", Agent: agentClaude, Title: "T own", Status: statusIdle, UpdatedAt: now}}}
-	q := queueRow{ID: "q1", Into: "main", Grouped: true, Entries: []queueEntryRow{
-		{ID: "e1", Session: "own", Source: "feat/a", State: queueHead, Mode: queueModeBranch, Place: 1},
-		{ID: "e2", Session: "own", Source: "fix/b", State: queueReady, Mode: queueModeBranch, Place: 2},
-	}}
-	dressQueue(&q, nil)
-	view := sidebarView(rows, "", nil, now, "/r", nil, false, "", sidebarSearch{}, 0, sidebarPlus{queues: []queueRow{q}}, nil)
-	require.NoError(t, internalsdui.Validate(view))
-	items, ok := nodesOf(view, "tree")[0].Props["items"].([]sdui.TreeItem)
-	require.True(t, ok)
-	group := findItem(items, groupPrefix+"lq:q1")
-	require.NotNil(t, group)
-	require.Len(t, group.Children, 2)
-	repeat := group.Children[1]
-	assert.Equal(t, []string{"own", "lqf:own:e2", "fix/b", "ready"}, []string{group.Children[0].ID, repeat.ID, repeat.Label, repeat.Detail})
-	target, ok := queueRowTarget(repeat.ID)
-	assert.True(t, ok)
-	assert.Equal(t, "own", target)
+	recs := []record{
+		{ID: "own", Worktree: "/r/int"},
+		{ID: "orch", Worktree: "/r"},
+		{ID: "a", Worktree: "/r/a", ParentSession: "orch"},
+		{ID: "b", Worktree: "/r/b", ParentSession: "orch"},
+		{ID: "c", Worktree: "/r/c"},
+		{ID: "d", Worktree: "/r/d", ParentSession: "own"},
+	}
+	queues := []landQueue{
+		{ID: "q1", Into: "main", Entries: []queueEntry{
+			{ID: "e1", Session: "a", Mode: queueModeBranch},
+			{ID: "e2", Session: "b", Mode: queueModeBranch},
+			{ID: "e3", Session: "c", Mode: queueModeBranch},
+			{ID: "e4", Session: "orch", Mode: queueModeDirty},
+		}},
+		{ID: "q2", Into: "feat/x", Entries: []queueEntry{{ID: "e5", Session: "d", Mode: queueModeBranch}}},
+	}
+
+	owners := queueOwners(queues, map[string]string{"q2": "own"}, recs)
+
+	assert.Equal(t, &queueOwned{Queue: "q1", Into: "main", Branches: 2, Word: "landing", Tone: toneAccent, Line: "landing · 2 branches → main"}, owners["orch"])
+	assert.Equal(t, "landing · 1 branch → main", owners["c"].Line)
+	assert.Equal(t, "landing · 1 branch → feat/x", owners["own"].Line)
+	assert.Len(t, owners, 3)
 }
 
 func TestQueueRowNeedsYouOnAsks(t *testing.T) {
@@ -340,43 +324,4 @@ func TestQueueRowNeedsYouOnAsks(t *testing.T) {
 	assert.Equal(t, "2 need you", row.Detail)
 	assert.Equal(t, "warning", row.DetailTone)
 	assert.True(t, row.NeedsYou)
-}
-
-func TestOwnerWithDirtyEntryStaysOwner(t *testing.T) {
-	t.Parallel()
-	now := time.Now()
-	open := func(id, wt string) sessionRow {
-		return sessionRow{Rec: record{ID: id, Worktree: wt, Agent: agentClaude, Title: "T " + id, Status: statusIdle, UpdatedAt: now}}
-	}
-	rows := []sessionRow{open("own", "/r/int"), open("b", "/r/b"), open("c", "/r/c")}
-	q := landQueue{ID: "q1", Into: "feat/x", Repo: "/r", Target: "/r/int", Entries: []queueEntry{
-		{ID: "e0", Session: "own", Mode: queueModeDirty, State: queueBlocked, Files: []string{"x.go"}},
-		{ID: "e1", Session: "b", Mode: queueModeBranch, State: queueBlocked, Files: []string{"x.go"}},
-		{ID: "e2", Session: "c", Mode: queueModeBranch, State: queueReady},
-	}}
-	a := &app{}
-	recs := []record{rows[0].Rec, rows[1].Rec, rows[2].Rec}
-	require.Equal(t, "own", a.queueOwner(q, recs))
-	row := a.queueRowOf(q, now)
-	row.Owner = "own"
-	view := sidebarView(rows, "", nil, now, "/r/int", nil, false, "", sidebarSearch{}, 0, sidebarPlus{queues: []queueRow{row}}, nil)
-	items, ok := nodesOf(view, "tree")[0].Props["items"].([]sdui.TreeItem)
-	require.True(t, ok)
-	i := slices.IndexFunc(items, func(it sdui.TreeItem) bool { return it.ID == "own" })
-	require.GreaterOrEqual(t, i, 0)
-	group := items[i].Children[0]
-	assert.Equal(t, []string{"lq:q1:e0", "b", "c"}, []string{group.Children[0].ID, group.Children[1].ID, group.Children[2].ID})
-}
-
-func TestQueueFileRowsMarkSharedFilesNotTheirGroup(t *testing.T) {
-	t.Parallel()
-	e := queueEntryRow{ID: "e2", Session: "a", Why: "w", Files: []string{"x.go", "y.go"}, FileGroups: []queueFileGroup{
-		{Title: "Shares 1 file with T b", Shared: true, Files: []string{"x.go"}},
-		{Title: queueAlso, Files: []string{"y.go"}},
-	}}
-	var icons []string
-	for _, it := range entryFileItems(e) {
-		icons = append(icons, it.Label+"="+it.Icon)
-	}
-	assert.Equal(t, []string{"w=" + queueWhyIcon, "Shares 1 file with T b=", "x.go=" + queueShareIcon, queueAlso + "=", "y.go=" + queueFileIcon}, icons)
 }

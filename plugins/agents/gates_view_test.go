@@ -452,10 +452,10 @@ func TestDoneGatesSortAfterLandingGatesAndShowTheirMatch(t *testing.T) {
 	}
 
 	sortGateRows(rows)
-	repo := gateDock(rows, time.Now())[1]
+	more := gateDock(rows, nil, time.Now(), true)[0]
 
-	assert.Equal(t, []string{gatePrefix + "gt_any", gatePrefix + "gt_done"}, ids(repo.Children))
-	assert.Equal(t, []string{"any turn", gateDoneIcon}, []string{repo.Children[1].Label, repo.Children[1].Icon})
+	assert.Equal(t, []string{gatePrefix + "gt_any", gatePrefix + "gt_done", dockGateHelp}, ids(more.Children))
+	assert.Equal(t, []string{"any turn", gateDoneIcon}, []string{more.Children[1].Label, more.Children[1].Icon})
 }
 
 func TestHeldBlockListsRounds(t *testing.T) {
@@ -509,16 +509,22 @@ func TestSheetHoldsDone(t *testing.T) {
 	assert.Equal(t, errGateWrote.Error(), nodesOf(sheets[2], "textField")[0].Props["error"])
 }
 
-func TestGatesDockRowShowsHeldTurnsOnlyWithoutALanding(t *testing.T) {
+func TestLandGatesDockRowReadsAskingThenInLineThenHeld(t *testing.T) {
 	t.Parallel()
 	done := gateRow{gateConfig: gateConfig{ID: "gt_done", Point: gatePointTurn}, Name: gateNamePlanSpecs, Landings: []gateLanding{{State: gateStateReview}}}
-	land := gateRow{gateConfig: gateConfig{ID: "gt_land", Point: gatePointLand}, Name: "Landing into main", Landings: []gateLanding{{State: gateStateReview}, {State: gateStateReview}}}
+	land := gateRow{gateConfig: gateConfig{ID: "gt_land", Point: gatePointLand}, Name: "Landing into main", Landings: []gateLanding{{State: gateStateReview}}}
+	line := []queueRow{{ID: "q1", Entries: []queueEntryRow{{Mode: queueModeBranch, State: queueHead}, {Mode: queueModeBranch, State: queueReady}, {Mode: queueModeDirty, State: queueBlocked}}}}
+	asks := []queueRow{{ID: "q1", Entries: []queueEntryRow{{Mode: queueModeBranch, State: queueAsks}}}}
 
-	only := dockRows(nil, gateCounts([]gateRow{done}, 0), nil)[1]
-	both := dockRows(nil, gateCounts([]gateRow{land, done}, 0), nil)[1]
+	read := func(rows []gateRow, queues []queueRow) []string {
+		r := dockRows(nil, gateCounts(rows, queues, 0), nil)[1]
+		return []string{r.Label, r.Detail, r.PhoneDetail, r.State}
+	}
 
-	assert.Equal(t, []string{"1", "1 held", "plans and specs"}, []string{only.Detail, only.State, only.Which})
-	assert.Equal(t, []string{"2", "2 landing", "into main"}, []string{both.Detail, both.State, both.Which})
+	assert.Equal(t, []string{"Land gates", "1 held", "1 held", ""}, read([]gateRow{done}, nil))
+	assert.Equal(t, []string{"Land gates", "2 in line", "2 in line", ""}, read([]gateRow{land, done}, line))
+	assert.Equal(t, []string{"Land gates", "1 asking", "1 asking", ""}, read([]gateRow{land, done}, asks))
+	assert.Equal(t, []string{"Land gates", "2", "2", ""}, read([]gateRow{land, {gateConfig: gateConfig{ID: "gt_idle", Point: gatePointLand}}}, nil))
 }
 
 func TestGatesDockCountsCallsNotHolds(t *testing.T) {
@@ -527,9 +533,9 @@ func TestGatesDockCountsCallsNotHolds(t *testing.T) {
 	origin := gateRow{gateConfig: gateConfig{ID: "gt_origin", Point: gatePointTool}, Name: "Tool call · origin", Landings: []gateLanding{{State: gateStateReview, held: "agt_1/c1"}}}
 	now := time.Date(2026, 11, 23, 13, 0, 0, 0, time.UTC)
 
-	gates := dockRows(nil, gateCounts([]gateRow{push, origin}, 0), nil)[1]
+	gates := dockRows(nil, gateCounts([]gateRow{push, origin}, nil, 0), nil)[1]
 
-	assert.Equal(t, []string{"2 held", ""}, []string{gates.State, gates.Which})
+	assert.Equal(t, []string{"2 held", ""}, []string{gates.Detail, gates.State})
 	assert.Equal(t, []string{"2 held", "1 held"}, []string{gateItem(push, now, "git push").Detail, gateItem(origin, now, "origin").Detail})
 }
 
@@ -771,4 +777,23 @@ func TestCheckFindingShowsItsOutputTailAsAMonoBlock(t *testing.T) {
 	require.Len(t, nodes, 2)
 	assert.Equal(t, "· tests: make test failed (exit 1)", nodes[0].Props["text"])
 	assert.Equal(t, []any{"--- FAIL: TestCart", "mono"}, []any{nodes[1].Props["text"], nodes[1].Props["style"]})
+}
+
+func TestDockHidesOnlyTheGateAQueueStandsFor(t *testing.T) {
+	t.Parallel()
+	rows := []gateRow{
+		{gateConfig: gateConfig{ID: "gt_main", Repo: "/src/shop", Point: gatePointLand, Into: gateIntoDefault}, Name: "Landing into main"},
+		{gateConfig: gateConfig{ID: "gt_base", Repo: "/src/shop", Point: gatePointLand, Into: gateIntoBase}, Name: "Landing into the parent's branch"},
+		{gateConfig: gateConfig{ID: "gt_rel", Repo: "/src/shop", Point: gatePointLand, Into: "release/*"}, Name: "Landing into release/*", Landings: []gateLanding{{Lander: "agt_r", State: gateStateReview}}},
+	}
+	main := queueRow{ID: "q1", Repo: "/src/shop", Into: "main", Entries: []queueEntryRow{{ID: "e1", Session: "agt_a", Mode: queueModeBranch, State: queueHead, Place: 1}}}
+	rel := queueRow{ID: "q2", Repo: "/src/shop", Into: "release/1", Entries: []queueEntryRow{{ID: "e2", Session: "agt_r", Mode: queueModeBranch, State: queueHead, Place: 1}}}
+
+	onlyMain := gateDock(rows, []queueRow{main}, time.Now(), true)
+	both := gateDock(rows, []queueRow{main, rel}, time.Now(), true)
+
+	assert.Equal(t, []string{"lq:q1", gatePrefix + "gt_rel", gatesMoreID}, ids(onlyMain))
+	assert.Equal(t, []string{gatePrefix + "gt_base", dockGateHelp}, ids(onlyMain[2].Children))
+	assert.Equal(t, "1 more gate · nothing in line", onlyMain[2].Label)
+	assert.Equal(t, []string{"lq:q1", "lq:q2", gatesMoreID}, ids(both))
 }

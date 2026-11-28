@@ -57,7 +57,7 @@ func TestDockRowKeepsItsCountAndSaysTheStateApart(t *testing.T) {
 	rows := dockRows(asking, gateCount{Gated: 2, Asking: 1}, defs)
 	assert.Equal(t, []string{"service", "gates", "graphs"}, []string{rows[0].ID, rows[1].ID, rows[2].ID})
 	assert.Equal(t, api.DockRow{ID: "service", Label: "Service", Icon: rows[0].Icon, Detail: "1", PhoneDetail: "1", State: "asks you", Attention: true}, rows[0])
-	assert.Equal(t, []any{"2", "1 asking", "", false}, []any{rows[1].Detail, rows[1].State, rows[1].Which, rows[1].Attention})
+	assert.Equal(t, []any{"1 asking", "1 asking", "", false}, []any{rows[1].Detail, rows[1].PhoneDetail, rows[1].State, rows[1].Attention})
 	assert.Equal(t, []any{"2", "", false}, []any{rows[2].Detail, rows[2].State, rows[2].Attention})
 
 	defs[0].WaitsTrust = true
@@ -72,7 +72,7 @@ func TestDockRowKeepsItsCountAndSaysTheStateApart(t *testing.T) {
 
 func TestUntrustedGraphRowReadsToTrust(t *testing.T) {
 	t.Parallel()
-	plus := graphState{defs: []graphs.Definition{{Name: "nightly", Title: "Nightly", Untrusted: true, Nodes: 3}}}.plus("")
+	plus := graphState{defs: []graphs.Definition{{Name: "nightly", Title: "Nightly", Untrusted: true, Nodes: 3}}}.plus("", nil)
 	assert.Equal(t, []string{"to trust", "warning"}, []string{plus.graphs[1].Detail, plus.graphs[1].DetailTone})
 }
 

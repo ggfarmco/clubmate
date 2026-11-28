@@ -165,21 +165,51 @@ func gatesSidebar(rows []gateRow, selected string, now time.Time) sdui.Node {
 	return sdui.Tree(gatesTreeID, items, cmp.Or(selected, gateHelpID))
 }
 
-func gateDock(rows []gateRow, now time.Time) []sdui.TreeItem {
-	items := []sdui.TreeItem{{ID: dockGateHelp, Label: gateHelpTitle, Icon: "info.circle", Open: openGate}}
-	for _, g := range gateGroups(rows) {
-		repo := sdui.TreeItem{ID: gateRepoPrefix + g.Repo, Label: filepath.Base(g.Repo), Icon: gateRepoIcon, Expanded: true}
+func gateDock(rows []gateRow, queues []queueRow, now time.Time, unfolded bool) []sdui.TreeItem {
+	items := queueDockItems(queues)
+	queued := map[string]bool{}
+	for _, q := range queues {
+		var sessions []string
+		for _, e := range q.Entries {
+			sessions = append(sessions, e.Session)
+		}
+		queued[queueGateOf(q.Repo, q.Into, sessions, rows)] = true
+	}
+	groups := gateGroups(rows)
+	var idle []sdui.TreeItem
+	for _, g := range groups {
 		for _, r := range g.Rows {
 			item := gateItem(r, now, dockGateLabel(r.Name))
 			item.ID, item.Open, item.Menu = gatePrefix+r.ID, openGate, gateRemoveMenu(r.Name, r.Repo)
-			if item.Detail == gateNoLandings || item.Detail == gateNoTurnsShort || item.Detail == gateNoCallsShort {
-				item.Detail, item.DetailFaint = "", false
+			if len(groups) > 1 {
+				item.Label = filepath.Base(r.Repo) + " · " + item.Label
 			}
-			repo.Children = append(repo.Children, item)
+			asking, landing := r.landingCounts()
+			switch {
+			case r.State == gateStateTrust, asking > 0:
+				items = append(items, item)
+			case queued[r.ID]:
+			case landing > 0:
+				items = append(items, item)
+			default:
+				item.Detail, item.DetailFaint = "", false
+				idle = append(idle, item)
+			}
 		}
-		items = append(items, repo)
 	}
-	return items
+	help := sdui.TreeItem{ID: dockGateHelp, Label: gateHelpTitle, Icon: "info.circle", Open: openGate}
+	if len(idle) == 0 {
+		return append(items, help)
+	}
+	label := fmt.Sprintf(gatesIdle, counted(len(idle), "gate"))
+	if len(items) > 0 {
+		label = fmt.Sprintf(gatesMore, len(idle), plural(len(idle), "gate", "gates"))
+	}
+	more := sdui.TreeItem{ID: gatesMoreID, Label: label, Icon: gateIcon, Faint: true, Action: true}
+	if unfolded {
+		more.Children = append(idle, help)
+	}
+	return append(items, more)
 }
 
 type gateGroup struct {

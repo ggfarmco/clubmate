@@ -168,6 +168,7 @@ type sessionInfo struct {
 	RowUnder        string             `json:"rowUnder,omitempty"`
 	Landing         *landingView       `json:"landing,omitempty"`
 	LandQueue       *queuePlace        `json:"landQueue,omitempty"`
+	QueueOwner      *queueOwned        `json:"queueOwner,omitempty"`
 	SlotWait        *slotWaitView      `json:"slotWait,omitempty"`
 	SlotHold        *slotHoldView      `json:"slotHold,omitempty"`
 	SlotWaits       bool               `json:"slotWaits,omitempty"`
