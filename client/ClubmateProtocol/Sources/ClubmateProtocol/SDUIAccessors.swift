@@ -95,6 +95,7 @@ public struct SDUITreeItem: Sendable, Equatable, Identifiable {
     public let keepFolded: Bool
     public let help: String?
     public let number: Int?
+    public let place: String?
 
     public var id: String { item.id }
 
@@ -139,6 +140,7 @@ public struct SDUITreeItem: Sendable, Equatable, Identifiable {
         keepFolded = fields["keepFolded"]?.boolValue ?? false
         help = fields["help"]?.stringValue
         number = fields["number"]?.numberValue.map(Int.init)
+        place = fields["place"]?.stringValue
     }
 }
 

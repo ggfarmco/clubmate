@@ -2,6 +2,7 @@ package main
 
 import (
 	"cmp"
+	"fmt"
 	"strconv"
 
 	"clubmate/plugins/agents/api"
@@ -20,12 +21,9 @@ type gateCount struct {
 	Gated   int
 	Asking  int
 	Trust   int
-	Landing int
+	InLine  int
 	Held    int
-	asked   []string
 	trusted []string
-	landing []string
-	held    []string
 }
 
 type gateRound struct {
@@ -43,32 +41,30 @@ type reviewerNest struct {
 	Open    bool
 }
 
-func gateCounts(rows []gateRow, reviewersAsking int) gateCount {
+func gateCounts(rows []gateRow, queues []queueRow, reviewersAsking int) gateCount {
 	c := gateCount{Gated: len(rows), Asking: reviewersAsking}
+	for _, q := range queues {
+		for _, e := range q.Entries {
+			if e.Mode != queueModeDirty {
+				c.InLine++
+			}
+			if e.State == queueAsks {
+				c.Asking++
+			}
+		}
+	}
 	calls := map[string]bool{}
 	for _, r := range rows {
 		asking, landing := r.landingCounts()
 		label := dockGateLabel(r.Name)
 		c.Asking += asking
-		if asking > 0 {
-			c.asked = append(c.asked, label)
-		}
-		switch {
-		case landing == 0:
-		case heldPoint(r.Point):
+		if landing > 0 && heldPoint(r.Point) {
 			c.Held += r.newCalls(calls)
-			c.held = append(c.held, label)
-		default:
-			c.Landing += landing
-			c.landing = append(c.landing, label)
 		}
 		if r.State == gateStateTrust {
 			c.Trust++
 			c.trusted = append(c.trusted, label)
 		}
-	}
-	if reviewersAsking > 0 {
-		c.asked = nil
 	}
 	return c
 }
@@ -91,17 +87,18 @@ func dockRows(service []sessionInfo, gates gateCount, defs []graphs.Definition) 
 	if asks > 0 {
 		svc.State, svc.Attention = "asks you", true
 	}
-	gate := countRow(dockGates, "Gates", gatesIcon, gates.Gated)
+	gate := countRow(dockGates, "Land gates", gatesIcon, gates.Gated)
 	switch {
 	case gates.Trust > 0:
 		gate.State, gate.Which, gate.Attention = strconv.Itoa(gates.Trust)+" to trust", onlyOne(gates.trusted), true
 	case gates.Asking > 0:
-		gate.State, gate.Which = strconv.Itoa(gates.Asking)+" asking", onlyOne(gates.asked)
-	case gates.Landing > 0:
-		gate.State, gate.Which = landingCount(gates.Landing), onlyOne(gates.landing)
+		gate.Detail = strconv.Itoa(gates.Asking) + " asking"
+	case gates.InLine > 0:
+		gate.Detail = fmt.Sprintf(queueInLine, gates.InLine)
 	case gates.Held > 0:
-		gate.State, gate.Which = heldCount(gates.Held), onlyOne(gates.held)
+		gate.Detail = heldCount(gates.Held)
 	}
+	gate.PhoneDetail = gate.Detail
 	var waiting []string
 	for _, d := range defs {
 		if d.WaitsTrust {

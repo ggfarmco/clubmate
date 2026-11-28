@@ -565,6 +565,7 @@ func (a *app) infosOf(workspaceID string, recs []record) []sessionInfo {
 	kids := kidsOf(recs)
 	nest := reviewNests(recs)
 	tree := a.spendTree()
+	owners := a.queueOwners(workspaceID, recs)
 	out := make([]sessionInfo, 0, len(recs))
 	for _, rec := range recs {
 		rec.DocIndex, rec.NeighboursTold, rec.QueueTold, rec.LandOverlap = nil, nil, nil, nil
@@ -591,6 +592,7 @@ func (a *app) infosOf(workspaceID string, recs []record) []sessionInfo {
 		info.Gate = a.gateState(info.record)
 		info.Landing = a.landing(info.record)
 		info.LandQueue = a.queuePlaceOf(rec.ID)
+		info.QueueOwner = owners[rec.ID]
 		info.SlotWait, info.SlotHold = a.slotView(rec.ID)
 		info.SlotWaits = a.slotWaits(rec.ID, info.SlotWait)
 		info.Ungated = a.ungated(info.record)

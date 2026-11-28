@@ -68,6 +68,7 @@ type TreeItem struct {
 	KeepFolded  bool          `json:"keepFolded,omitempty"`
 	Help        string        `json:"help,omitempty"`
 	Number      int           `json:"number,omitempty"`
+	Place       string        `json:"place,omitempty"`
 }
 
 type TreeDock struct {

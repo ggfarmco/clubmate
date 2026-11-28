@@ -1086,7 +1086,7 @@ func treeItemCheck(c *validator, v any) error {
 		"muted": isBool, "faint": isBool, "action": isBool, "hasChildren": isBool, "expanded": isBool, "children": listOf(treeItemCheck),
 		"badges": listOf(headerBadgeCheck), "changes": changesCheck, "detailTone": oneOf(detailTones), "detailFaint": isBool,
 		"labelIcon": isString, "pinned": isBool, "open": oneOf(treeOpens), "mirrorOf": isString, "keepFolded": isBool, "help": isString,
-		"number": rowNumber,
+		"number": rowNumber, "place": isString,
 	}
 	for k, f := range itemFields {
 		if k == "caption" || k == "section" {

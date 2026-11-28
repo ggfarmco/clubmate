@@ -1,6 +1,7 @@
 package main_test
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"slices"
@@ -12,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"clubmate/internal/testutil"
+	"clubmate/pkg/sdui"
 	"clubmate/plugins/internal/landgate"
 )
 
@@ -544,6 +546,50 @@ func TestHumanDirtyOverlapNeedsYou(t *testing.T) {
 	assert.True(t, qv.NeedsYou)
 	remove := map[string]any{"queue": qv.ID, "entry": qv.Entries[0].ID}
 	require.ErrorContains(t, q.f.run(t, q.workspace, "agents.land-queue-remove", remove, nil), "stays until its files are committed")
+}
+
+func TestDockedBranchOpensItsLanderAndTheUsersEditsOpenTheGate(t *testing.T) {
+	t.Parallel()
+	q := startQueue(t, true)
+	a := q.lander(t, "A", "a.go")
+	q.headBlocked(t, a)
+	qv := q.queue(t)
+	var line []sdui.TreeItem
+	q.f.h.WaitSlot(t, q.workspace, "agents.sidebar", func(n sdui.Node) bool {
+		line = queueDockRows(t, n, qv.ID)
+		return len(line) == 2
+	})
+	assert.Equal(t, []string{"1", "2"}, []string{line[0].Place, line[1].Place})
+	assert.Equal(t, []string{"blocked", "blocked"}, []string{line[0].Detail, line[1].Detail})
+
+	q.f.h.Event(t, q.workspace, "agents.sidebar", "sessions", "select", line[1].ID)
+	q.f.h.WaitSlot(t, q.workspace, "agents.sidebar", func(n sdui.Node) bool { return cardsOf(n, "tree")[0].Props["selected"] == a.id })
+
+	q.f.h.Event(t, q.workspace, "agents.sidebar", "sessions", "select", line[0].ID)
+	q.f.h.WaitSlot(t, q.workspace, "agents.sidebar", func(n sdui.Node) bool {
+		selected, _ := cardsOf(n, "tree")[0].Props["selected"].(string)
+		return strings.HasPrefix(selected, "gate:")
+	})
+}
+
+func queueDockRows(t *testing.T, n sdui.Node, queue string) []sdui.TreeItem {
+	t.Helper()
+	trees := cardsOf(n, "tree")
+	if len(trees) == 0 {
+		return nil
+	}
+	raw, err := json.Marshal(trees[0].Props["dock"])
+	require.NoError(t, err)
+	var dock []sdui.TreeDock
+	require.NoError(t, json.Unmarshal(raw, &dock))
+	for _, d := range dock {
+		for _, row := range d.Rows {
+			if row.ID == "lq:"+queue {
+				return row.Children
+			}
+		}
+	}
+	return nil
 }
 
 func TestDisjointDirtyFilesDoNotBlock(t *testing.T) {

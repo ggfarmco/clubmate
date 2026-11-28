@@ -422,6 +422,8 @@ struct TreeNodeView: View {
                     cursor = id
                     focused = true
                     select(id)
+                } choose: { row, entry in
+                    dispatch.choose(entry, item: row.target, in: node)
                 }
             })
         }

@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -15,18 +16,18 @@ import (
 
 const (
 	landLinePrefix  = "lq:"
-	queueFilePrefix = "lqf:"
 	queueGlyph      = "arrow.down.to.line"
-	queueShareIcon  = "doc.on.doc"
-	queueFileIcon   = "doc"
-	queueWhyIcon    = "info.circle"
+	queueBranchIcon = "arrow.triangle.branch"
+	queueTitle      = "%s → %s"
 	queueInLine     = "%d in line"
 	queueNeedYou    = "%d %s you"
-	queueAlone      = "Landing into %s · alone in line"
 	queueLineText   = "%s of %d in line · %s"
 	queueShares     = "Shares %s with %s"
 	queueAlso       = "Also changes"
-	queueMore       = "+%d more"
+	queueOwnedLine  = "%s · %s → %s"
+	gatesMoreID     = "gate-more"
+	gatesMore       = "%d more %s · nothing in line"
+	gatesIdle       = "%s · nothing in line"
 	queueUserEdits  = "Edits by the user"
 	queueRemoveAsk  = "Remove this landing from the line? The session and its branch stay."
 	markCarried     = "carried"
@@ -68,7 +69,6 @@ const (
 	queueActUp     = "up"
 	queueActDown   = "down"
 	queueActSkip   = "skip"
-	queueActFiles  = "files"
 	queueActOpen   = "open"
 	queueActRemove = "remove"
 
@@ -76,7 +76,6 @@ const (
 	actQueueUp     = "queueUp"
 	actQueueDown   = "queueDown"
 	actQueueSkip   = "queueSkip"
-	actQueueFiles  = "queueFiles"
 	actQueueOpen   = "queueOpen"
 	actQueueRemove = "queueRemove"
 )
@@ -85,7 +84,6 @@ var queueMenuActions = map[string]string{
 	queueActUp:     actQueueUp,
 	queueActDown:   actQueueDown,
 	queueActSkip:   actQueueSkip,
-	queueActFiles:  actQueueFiles,
 	queueActOpen:   actQueueOpen,
 	queueActRemove: actQueueRemove,
 }
@@ -109,11 +107,6 @@ type queueFileGroup struct {
 	Title  string   `json:"title"`
 	Shared bool     `json:"shared,omitempty"`
 	Files  []string `json:"files"`
-}
-
-type queueGroup struct {
-	row  queueRow
-	rows map[string]sessionRow
 }
 
 func entryLook(state, step string, needs bool) (string, string, string) {
@@ -242,15 +235,11 @@ func dressQueue(row *queueRow, steps map[string]string) {
 			needs++
 		}
 	}
-	row.Title = fmt.Sprintf(landingInto, row.Into)
+	row.Title = fmt.Sprintf(queueTitle, cmp.Or(filepath.Base(row.Repo), row.Repo), row.Into)
 	row.Glyph = queueGlyph
 	row.Detail = fmt.Sprintf(queueInLine, n)
-	row.Grouped = n > 1
 	if needs > 0 {
 		row.Detail, row.DetailTone = fmt.Sprintf(queueNeedYou, needs, plural(needs, "needs", "need")), toneWarning
-	}
-	if n == 1 {
-		row.Help = fmt.Sprintf(queueAlone, row.Into)
 	}
 }
 
@@ -265,8 +254,7 @@ func entryActions(entries []queueEntryRow, i int, steps map[string]string) []que
 		{ID: queueActUp, Label: "Move up", Enabled: up, To: max(i, 1)},
 		{ID: queueActDown, Label: "Move down", Enabled: down, To: min(i+2, n)},
 		{ID: queueActSkip, Label: "Skip once", Enabled: down},
-		{ID: queueActFiles, Label: "Show changed files", Enabled: len(e.Files) > 0 && !committing(i), Divider: true},
-		{ID: queueActOpen, Label: "Open session", Enabled: e.Session != "" && !committing(i)},
+		{ID: queueActOpen, Label: "Open session", Enabled: e.Session != "" && !committing(i), Divider: true},
 		{ID: queueActRemove, Label: "Remove from line", Enabled: movable, Confirm: queueRemoveAsk, Divider: true},
 	}
 }
@@ -355,140 +343,86 @@ func withSessionState(row *queueRow, recs []record) {
 	}
 }
 
-func placeQueues(rows []sessionRow, queues []queueRow) []*queueGroup {
-	at := make(map[string]int, len(rows))
-	for i, row := range rows {
-		at[row.Rec.ID] = i
+type queueOwned struct {
+	Queue    string `json:"queue"`
+	Into     string `json:"into"`
+	Branches int    `json:"branches"`
+	Word     string `json:"word"`
+	Tone     string `json:"tone"`
+	Line     string `json:"line"`
+}
+
+func (a *app) queueOwners(workspaceID string, recs []record) map[string]*queueOwned {
+	var queues []landQueue
+	owners := map[string]string{}
+	for _, q := range a.queueList() {
+		if a.queueInWorkspace(q, workspaceID) {
+			queues = append(queues, q)
+			owners[q.ID] = a.queueOwner(q, recs)
+		}
 	}
-	var roots []*queueGroup
-	seen := map[string]bool{}
+	return queueOwners(queues, owners, recs)
+}
+
+func queueOwners(queues []landQueue, owners map[string]string, recs []record) map[string]*queueOwned {
+	byID := make(map[string]record, len(recs))
+	for _, rec := range recs {
+		byID[rec.ID] = rec
+	}
+	out := map[string]*queueOwned{}
 	for _, q := range queues {
-		if !q.Grouped {
-			if len(q.Entries) == 1 {
-				if i, ok := at[q.Entries[0].Session]; ok && q.Entries[0].Mode != queueModeDirty && !seen[q.Entries[0].Session] {
-					e := q.Entries[0]
-					rows[i].Alone, rows[i].AloneHelp = &e, q.Help
-					seen[e.Session] = true
-				}
-			}
-			continue
-		}
-		g := &queueGroup{row: q, rows: map[string]sessionRow{}}
-		owner, owned := at[q.Owner]
-		if owned && rows[owner].Rec.closed() {
-			owned = false
-		}
+		counts := map[string]int{}
+		var order []string
 		for _, e := range q.Entries {
-			if i, ok := at[e.Session]; ok && e.Session != "" && e.Mode != queueModeDirty && !seen[e.Session] {
-				seen[e.Session] = true
-				rows[i].InLine = landLinePrefix + q.ID
-				if owned {
-					rows[i].InLine = q.Owner
-				}
-				g.rows[e.Session] = rows[i]
+			rec, ok := byID[e.Session]
+			if !ok || e.Mode == queueModeDirty {
+				continue
 			}
-		}
-		if owned {
-			rows[owner].Queues = append(rows[owner].Queues, g)
-			continue
-		}
-		roots = append(roots, g)
-	}
-	return roots
-}
-
-func queueNeeds(groups []*queueGroup, oldest map[string]time.Time) bool {
-	return slices.ContainsFunc(groups, func(g *queueGroup) bool {
-		if g.row.NeedsYou {
-			return true
-		}
-		for id := range g.rows {
-			if !oldest[id].IsZero() {
-				return true
+			owner := owners[q.ID]
+			if parent, ok := byID[rec.ParentSession]; owner == "" && ok && !parent.closed() {
+				owner = parent.ID
 			}
+			owner = cmp.Or(owner, rec.ID)
+			if counts[owner] == 0 {
+				order = append(order, owner)
+			}
+			counts[owner]++
 		}
-		return false
-	})
-}
-
-func queueItems(groups []*queueGroup, kids map[string][]sessionRow, collapsed map[string]bool, now time.Time, path map[string]bool, oldest map[string]time.Time) []sdui.TreeItem {
-	out := make([]sdui.TreeItem, 0, len(groups))
-	for _, g := range groups {
-		out = append(out, queueGroupItem(g, kids, collapsed, now, path, oldest))
+		for _, id := range order {
+			if prev := out[id]; prev != nil && prev.Branches >= counts[id] {
+				continue
+			}
+			n := counts[id]
+			out[id] = &queueOwned{Queue: q.ID, Into: q.Into, Branches: n, Word: wordLanding, Tone: toneAccent, Line: fmt.Sprintf(queueOwnedLine, wordLanding, strconv.Itoa(n)+" "+plural(n, "branch", "branches"), q.Into)}
+		}
 	}
 	return out
 }
 
-func queueGroupItem(g *queueGroup, kids map[string][]sessionRow, collapsed map[string]bool, now time.Time, path map[string]bool, oldest map[string]time.Time) sdui.TreeItem {
-	q := g.row
-	children := make([]sdui.TreeItem, 0, len(q.Entries))
-	shown := map[string]bool{}
-	for _, e := range q.Entries {
-		if _, ok := g.rows[e.Session]; ok && shown[e.Session] && e.Mode != queueModeDirty {
-			children = append(children, repeatEntryItem(e))
-			continue
+func queueDockItems(queues []queueRow) []sdui.TreeItem {
+	out := make([]sdui.TreeItem, 0, len(queues))
+	for _, q := range queues {
+		row := sdui.TreeItem{ID: landLinePrefix + q.ID, Label: q.Title, Icon: q.Glyph, Detail: q.Detail, DetailTone: q.DetailTone, Truncate: "middle"}
+		for _, e := range q.Entries {
+			row.Children = append(row.Children, queueDockEntry(q, e))
 		}
-		shown[e.Session] = true
-		children = append(children, queueEntryItem(q, e, g.rows, kids, collapsed, now, path, oldest))
+		out = append(out, row)
 	}
-	key := landLinePrefix + q.ID
-	group := groupItem(key, q.Title, q.Glyph, children, !collapsed[key] || q.NeedsYou)
-	group.Detail, group.DetailTone = q.Detail, q.DetailTone
-	group.Pinned = q.NeedsYou
-	return group
+	return out
 }
 
-func queueEntryItem(q queueRow, e queueEntryRow, rows map[string]sessionRow, kids map[string][]sessionRow, collapsed map[string]bool, now time.Time, path map[string]bool, oldest map[string]time.Time) sdui.TreeItem {
-	row, ok := rows[e.Session]
-	if !ok || e.Mode == queueModeDirty {
-		item := sdui.TreeItem{ID: landLinePrefix + q.ID + ":" + e.ID, Label: e.Title, Action: true, Pinned: e.NeedsYou}
-		dressEntry(&item, e)
-		return item
+func queueDockEntry(q queueRow, e queueEntryRow) sdui.TreeItem {
+	item := sdui.TreeItem{ID: landLinePrefix + q.ID + ":" + e.ID, Label: cmp.Or(e.Source, e.Title), Icon: queueBranchIcon, Tone: e.Tone, Detail: e.Word, DetailTone: e.Tone, Place: strconv.Itoa(e.Place), Truncate: "middle", Menu: queueMenu(e)}
+	if e.Mode != queueModeBranch {
+		item.Icon = e.Glyph
 	}
-	item := nestedItem(row, kids, collapsed, now, path, oldest)
-	dressEntry(&item, e)
-	item.Menu = append(queueMenu(e), item.Menu...)
-	if len(item.Menu) > len(e.Actions)+1 {
-		item.Menu[len(e.Actions)+1].Divider = true
-	}
-	item.Pinned = e.NeedsYou || !oldest[row.Rec.ID].IsZero()
-	files := entryFileItems(e)
-	if len(files) == 0 {
-		return item
-	}
-	folded, set := collapsed[expandPrefix+row.Rec.ID]
-	item.HasChildren = true
-	if item.Expanded || set && !folded {
-		item.Expanded = true
-		item.Children = append(files, item.Children...)
-	}
-	return item
-}
-
-func repeatEntryItem(e queueEntryRow) sdui.TreeItem {
-	item := sdui.TreeItem{ID: queueFilePrefix + e.Session + ":" + e.ID, Label: cmp.Or(e.Source, e.Title), Action: true, Pinned: e.NeedsYou}
-	dressEntry(&item, e)
-	return item
-}
-
-func dressEntry(item *sdui.TreeItem, e queueEntryRow) {
-	item.Icon, item.Tone = e.Glyph, e.Tone
-	item.Detail, item.DetailTone, item.DetailFaint = e.Word, "", false
 	help := []string{item.Label, e.Line}
 	for _, m := range e.Marks {
 		item.Badges = append(item.Badges, sdui.HeaderBadge{Text: m.Label, Outline: true})
 		help = append(help, m.Help)
 	}
 	item.Help = strings.Join(nonEmpty(append(help, e.Why)...), " · ")
-}
-
-func dressAlone(item *sdui.TreeItem, row sessionRow) {
-	e := row.Alone
-	if e == nil {
-		return
-	}
-	dressEntry(item, *e)
-	item.Help = strings.Join(nonEmpty(item.Label, row.AloneHelp, e.Why), " · ")
+	return item
 }
 
 func queueMenu(e queueEntryRow) []sdui.MenuEntry {
@@ -499,40 +433,93 @@ func queueMenu(e queueEntryRow) []sdui.MenuEntry {
 	return menu
 }
 
-func entryFileItems(e queueEntryRow) []sdui.TreeItem {
-	if len(e.Files) == 0 {
-		return nil
+func queueItemOf(id string) (qid, eid string, ok bool) {
+	rest, ok := strings.CutPrefix(id, landLinePrefix)
+	if !ok {
+		return "", "", false
 	}
-	base := queueFilePrefix + e.Session + ":" + e.ID + ":"
-	var out []sdui.TreeItem
-	if e.Why != "" {
-		out = append(out, sdui.TreeItem{ID: base + "why", Label: e.Why, Icon: queueWhyIcon, Muted: true, Action: true})
-	}
-	for gi, g := range e.FileGroups {
-		icon := queueFileIcon
-		if g.Shared {
-			icon = queueShareIcon
-		}
-		out = append(out, sdui.TreeItem{ID: base + "g" + strconv.Itoa(gi), Label: g.Title, Muted: true, Action: true})
-		for fi, f := range g.Files {
-			out = append(out, sdui.TreeItem{ID: base + strconv.Itoa(gi) + "/" + strconv.Itoa(fi), Label: f, Icon: icon, Truncate: "middle", Action: true})
-		}
-	}
-	if e.More > 0 {
-		out = append(out, sdui.TreeItem{ID: base + "more", Label: fmt.Sprintf(queueMore, e.More), Muted: true, Action: true})
-	}
-	return out
+	qid, eid, _ = strings.Cut(rest, ":")
+	return qid, eid, true
 }
 
-func queueRowTarget(id string) (string, bool) {
-	if rest, ok := strings.CutPrefix(id, queueFilePrefix); ok {
-		session, _, _ := strings.Cut(rest, ":")
-		return session, true
+func (a *app) queueEntryRow(qid, eid string) (landQueue, queueEntryRow, bool) {
+	for _, q := range a.queueList() {
+		if q.ID != qid {
+			continue
+		}
+		row := a.queueRowOf(q, time.Now().UTC())
+		i := slices.IndexFunc(row.Entries, func(e queueEntryRow) bool { return e.ID == eid })
+		if i < 0 {
+			return q, queueEntryRow{}, false
+		}
+		return q, row.Entries[i], true
 	}
-	if strings.HasPrefix(id, landLinePrefix) {
-		return "", true
+	return landQueue{}, queueEntryRow{}, false
+}
+
+func (a *app) openQueueItem(ctx context.Context, workspaceID, qid, eid string) error {
+	q, e, ok := a.queueEntryRow(qid, eid)
+	if ok && e.Session != "" {
+		if s := a.session(e.Session); s != nil && s.snapshot().Workspace == workspaceID {
+			return a.selectSession(ctx, workspaceID, e.Session)
+		}
 	}
-	return "", false
+	if q.ID == "" {
+		return errQueueUnknown
+	}
+	gate := a.queueGate(ctx, workspaceID, q)
+	if gate == "" {
+		return a.selectPage(ctx, workspaceID, dockGateHelp)
+	}
+	return a.selectPage(ctx, workspaceID, gatePrefix+gate)
+}
+
+func (a *app) queueGate(ctx context.Context, workspaceID string, q landQueue) string {
+	gates, _, err := a.workspaceGates(ctx, workspaceID)
+	if err != nil {
+		return ""
+	}
+	rows := make([]gateRow, 0, len(gates))
+	for _, g := range gates {
+		rows = append(rows, gateRow{gateConfig: g, Landings: a.gateLandings(workspaceID, g.ID)})
+	}
+	var sessions []string
+	for _, e := range q.Entries {
+		sessions = append(sessions, e.Session)
+	}
+	return queueGateOf(q.Repo, q.Into, sessions, rows)
+}
+
+func queueGateOf(repo, into string, sessions []string, rows []gateRow) string {
+	best, rank := "", 0
+	for _, r := range rows {
+		if r.Repo != repo || r.Point != gatePointLand {
+			continue
+		}
+		if slices.ContainsFunc(r.Landings, func(l gateLanding) bool { return l.Lander != "" && slices.Contains(sessions, l.Lander) }) {
+			return r.ID
+		}
+		if n := intoRank(r.Into, into, "", ""); n > rank {
+			best, rank = r.ID, n
+		}
+	}
+	return best
+}
+
+func (a *app) toggleGatesMore(ctx context.Context, workspaceID string) error {
+	if err := a.restoreCollapsed(ctx, workspaceID); err != nil {
+		return err
+	}
+	p := a.workspaceState(workspaceID)
+	a.uiMu.Lock()
+	unfolded := gatesMoreUnfolded(p.collapsed)
+	a.uiMu.Unlock()
+	return a.setCollapsed(ctx, workspaceID, map[string]bool{gatesMoreID: unfolded})
+}
+
+func gatesMoreUnfolded(collapsed map[string]bool) bool {
+	folded, ok := collapsed[gatesMoreID]
+	return ok && !folded
 }
 
 func (a *app) queueAct(ctx context.Context, ev pluginsdk.UIEvent) error {
@@ -543,7 +530,11 @@ func (a *app) queueAct(ctx context.Context, ev pluginsdk.UIEvent) error {
 	if ev.Action == actQueuePlace {
 		return nil
 	}
-	qid, e, ok := a.entryOfSession(id)
+	qid, eid, ok := queueItemOf(id)
+	if !ok {
+		return errQueueUnknown
+	}
+	_, e, ok := a.queueEntryRow(qid, eid)
 	if !ok {
 		return errQueueUnknown
 	}
@@ -559,10 +550,8 @@ func (a *app) queueAct(ctx context.Context, ev pluginsdk.UIEvent) error {
 		return a.skipEntry(ctx, args)
 	case actQueueRemove:
 		return a.removeEntry(ctx, args)
-	case actQueueFiles:
-		return a.setCollapsed(ctx, ev.WorkspaceID, map[string]bool{expandPrefix + id: false})
 	}
-	return a.selectSession(ctx, ev.WorkspaceID, id)
+	return a.openQueueItem(ctx, ev.WorkspaceID, qid, eid)
 }
 
 func entryAction(e queueEntryRow, action string) (queueAction, bool) {
@@ -572,16 +561,4 @@ func entryAction(e queueEntryRow, action string) (queueAction, bool) {
 		}
 	}
 	return queueAction{}, false
-}
-
-func (a *app) entryOfSession(session string) (string, queueEntryRow, bool) {
-	for _, q := range a.queueList() {
-		i := slices.IndexFunc(q.Entries, func(e queueEntry) bool { return e.Session == session && e.Mode != queueModeDirty })
-		if i < 0 {
-			continue
-		}
-		row := a.queueRowOf(q, time.Now().UTC())
-		return q.ID, row.Entries[i], true
-	}
-	return "", queueEntryRow{}, false
 }

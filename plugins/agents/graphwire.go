@@ -124,11 +124,12 @@ func (a *app) graphState(ctx context.Context, workspace string, infos []sessionI
 	for _, info := range infos {
 		recs = append(recs, info.record)
 	}
-	return graphState{runs: runRows(runs, byID), dock: dockRows(service, gateCounts(rows, asking), defs), defs: defs, gates: rows, queues: a.queueTrees(workspace, recs), now: time.Now()}
+	queues := a.queueTrees(workspace, recs)
+	return graphState{runs: runRows(runs, byID), dock: dockRows(service, gateCounts(rows, queues, asking), defs), defs: defs, gates: rows, queues: queues, now: time.Now()}
 }
 
-func (st graphState) plus(open string) sidebarPlus {
-	plus := sidebarPlus{runs: st.runs, dock: st.dock, open: open, gates: gateDock(st.gates, st.now), queues: st.queues}
+func (st graphState) plus(open string, collapsed map[string]bool) sidebarPlus {
+	plus := sidebarPlus{runs: st.runs, dock: st.dock, open: open, gates: gateDock(st.gates, st.queues, st.now, gatesMoreUnfolded(collapsed))}
 	plus.graphs = append(plus.graphs, sdui.TreeItem{ID: dockGraphHelp, Label: "How graphs work", Icon: "info.circle", Open: openGraph})
 	for _, d := range st.defs {
 		item := sdui.TreeItem{ID: graphPrefix + d.Name, Label: cmp.Or(d.Title, d.Name), Icon: "doc", Detail: strconv.Itoa(d.Nodes) + " nodes", Open: openGraph}

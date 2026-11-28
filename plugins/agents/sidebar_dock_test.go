@@ -210,34 +210,45 @@ func TestOpenTabKeepsMainEventsOffAPage(t *testing.T) {
 	assert.False(t, ok)
 }
 
-func TestDockGroupsGatesByRepo(t *testing.T) {
+func TestDockShowsQueuesThenFoldsIdleGates(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 16, 13, 0, 0, 0, time.UTC)
 	approved := &gateVerdict{Outcome: gateApproved, By: "reviewer", At: now.Add(-4 * time.Minute)}
 	rows := []gateRow{
-		{gateConfig: gateConfig{ID: "gt_main", Repo: "/src/shop", Into: gateIntoDefault}, Name: "Landing into main", State: gateStateActive, Last: approved},
-		{gateConfig: gateConfig{ID: "gt_base", Repo: "/src/shop", Into: gateIntoBase}, Name: "Landing into the parent's branch", State: gateStateReview, Landings: []gateLanding{{State: gateStateReview}}},
-		{gateConfig: gateConfig{ID: "gt_infra", Repo: "/src/infra", Into: gateIntoDefault, Paused: true}, Name: "Landing into main", State: gateStateTrust},
+		{gateConfig: gateConfig{ID: "gt_main", Repo: "/src/shop", Point: gatePointLand, Into: gateIntoDefault}, Name: "Landing into main", State: gateStateReview, Landings: []gateLanding{{State: gateStateReview}}},
+		{gateConfig: gateConfig{ID: "gt_plans", Repo: "/src/shop", Point: gatePointTurn}, Name: gateNamePlanSpecs, State: gateStateActive, Last: approved},
+		{gateConfig: gateConfig{ID: "gt_infra", Repo: "/src/infra", Point: gatePointLand, Into: gateIntoDefault, Paused: true}, Name: "Landing into main", State: gateStateTrust},
 	}
+	q := queueRow{ID: "q1", Repo: "/src/shop", Into: "main", Entries: []queueEntryRow{
+		{ID: "e1", Session: "a", Source: "fix/land-yes", Mode: queueModeBranch, State: queueHead, Place: 1},
+		{ID: "e2", Session: "b", Source: "feat/slot-wait", Mode: queueModeBranch, State: queueReady, Place: 2},
+	}}
+	dressQueue(&q, map[string]string{"e1": headTesting})
 	plus := plusDock()
-	plus.gates = gateDock(rows, now)
-	plus.dock = dockRows(nil, gateCounts(rows, 0), nil)
+	plus.dock = dockRows(nil, gateCounts(rows, []queueRow{q}, 0), nil)
 	plus.open = dockGates
+	gatesOf := func(unfolded bool) sdui.TreeDock {
+		plus.gates = gateDock(rows, []queueRow{q}, now, unfolded)
+		dock := dockOf(t, sidebarView(nil, "", map[string]bool{}, now, "/src/shop", nil, false, filterAll, sidebarSearch{}, 0, plus, nil))
+		return dock[slices.IndexFunc(dock, func(d sdui.TreeDock) bool { return d.ID == dockGates })]
+	}
 
-	dock := dockOf(t, sidebarView(nil, "", map[string]bool{}, now, "/src/shop", nil, false, filterAll, sidebarSearch{}, 0, plus, nil))
-	gates := dock[slices.IndexFunc(dock, func(d sdui.TreeDock) bool { return d.ID == dockGates })]
+	gates := gatesOf(false)
 
-	assert.Equal(t, []string{"Gates", "3", "1 to trust"}, []string{gates.Label, gates.Detail, gates.State})
+	assert.Equal(t, []string{"Land gates", "3", "1 to trust"}, []string{gates.Label, gates.Detail, gates.State})
 	assert.True(t, gates.Attention)
-	assert.Equal(t, []string{dockGateHelp, gateRepoPrefix + "/src/infra", gateRepoPrefix + "/src/shop"}, ids(gates.Rows))
-	shop := gates.Rows[2]
-	var got [][]string
-	for _, g := range shop.Children {
-		got = append(got, []string{g.ID, g.Label, g.Icon, g.Detail, g.Open})
+	assert.Equal(t, []string{"lq:q1", gatePrefix + "gt_infra", gatesMoreID}, ids(gates.Rows))
+	assert.Equal(t, []string{"shop → main", "2 in line"}, []string{gates.Rows[0].Label, gates.Rows[0].Detail})
+	var line [][]string
+	for _, e := range gates.Rows[0].Children {
+		line = append(line, []string{e.ID, e.Place, e.Icon, e.Label, e.Detail, e.DetailTone})
 	}
 	assert.Equal(t, [][]string{
-		{gatePrefix + "gt_main", "into main", gateLandIcon, "approved 4m", openGate},
-		{gatePrefix + "gt_base", "into the parent's branch", gateLandIcon, "1 landing", openGate},
-	}, got)
-	assert.Equal(t, "to trust", gates.Rows[1].Children[0].Detail)
+		{"lq:q1:e1", "1", queueBranchIcon, "fix/land-yes", "testing", toneAccent},
+		{"lq:q1:e2", "2", queueBranchIcon, "feat/slot-wait", "ready", ""},
+	}, line)
+	assert.Equal(t, []string{"infra · into main", "to trust"}, []string{gates.Rows[1].Label, gates.Rows[1].Detail})
+	assert.Equal(t, "1 more gate · nothing in line", gates.Rows[2].Label)
+	assert.Empty(t, gates.Rows[2].Children)
+	assert.Equal(t, []string{gatePrefix + "gt_plans", dockGateHelp}, ids(gatesOf(true).Rows[2].Children))
 }

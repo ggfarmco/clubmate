@@ -292,11 +292,11 @@ func (a *app) act(ctx context.Context, ev pluginsdk.UIEvent) error {
 		if strings.HasPrefix(id, groupPrefix) {
 			return nil
 		}
-		if target, ok := queueRowTarget(id); ok {
-			if target == "" {
-				return nil
-			}
-			id = target
+		if id == gatesMoreID {
+			return a.toggleGatesMore(ctx, ev.WorkspaceID)
+		}
+		if qid, eid, ok := queueItemOf(id); ok {
+			return a.openQueueItem(ctx, ev.WorkspaceID, qid, eid)
 		}
 		if repo, ok := strings.CutPrefix(id, gateRepoPrefix); ok {
 			return a.openRepoGate(ctx, ev.WorkspaceID, repo)
@@ -417,7 +417,7 @@ func (a *app) act(ctx context.Context, ev pluginsdk.UIEvent) error {
 			a.uiMu.Unlock()
 		}
 		return a.setCollapsed(ctx, ev.WorkspaceID, map[string]bool{key: ev.Action == actCollapse})
-	case actQueuePlace, actQueueUp, actQueueDown, actQueueSkip, actQueueFiles, actQueueOpen, actQueueRemove:
+	case actQueuePlace, actQueueUp, actQueueDown, actQueueSkip, actQueueOpen, actQueueRemove:
 		return a.queueAct(ctx, ev)
 	case actClose, actDelete, actHandoff:
 		s, err := a.rowSession(ev)

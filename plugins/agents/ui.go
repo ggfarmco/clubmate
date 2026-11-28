@@ -318,7 +318,7 @@ func (a *app) renderSlots(ctx context.Context, workspaceID string, slots []strin
 	if search.query != "" {
 		search.results = a.search(workspaceID, search.query)
 	}
-	plus := graphs.plus(dock)
+	plus := graphs.plus(dock, collapsed)
 	plus.needRuns = needEntries(needs, infos)
 	plus.older = side
 	if err := a.push(ctx, p, workspaceID, sidebarSlot, sidebarView(rows, selected, collapsed, time.Now(), home, groups, branchOpen, filter, search, closedExtra, plus, inboxOf(infos))); err != nil {

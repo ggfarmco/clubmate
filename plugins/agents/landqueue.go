@@ -210,9 +210,7 @@ type queueRow struct {
 	Glyph      string          `json:"glyph"`
 	Detail     string          `json:"detail"`
 	DetailTone string          `json:"detailTone,omitempty"`
-	Grouped    bool            `json:"grouped"`
 	Owner      string          `json:"owner,omitempty"`
-	Help       string          `json:"help,omitempty"`
 }
 
 type queueEntryRow struct {
