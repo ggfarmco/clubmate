@@ -32,8 +32,6 @@ final class PaneFocusTests: XCTestCase {
         XCTAssertEqual(FocusedPane.graph(history: false, edges: true, opens: false).hints, "j/k · tab edge")
         XCTAssertEqual(FocusedPane.composer(running: false, queues: false).hints, "↩ send")
         XCTAssertEqual(FocusedPane.composer(running: true, queues: true).hints, "↩ queue · Esc stop")
-        XCTAssertEqual(FocusedPane.composer(running: true, queues: false, steps: true).hints, "↩ send · ⎋ read · ⌥⌘← tree · ⌘. stop")
-        XCTAssertEqual(FocusedPane.composer(running: false, queues: false, steps: true).hints, "↩ send · ⎋ read · ⌥⌘← tree")
         XCTAssertNil(FocusedPane.terminal.hints)
     }
 
@@ -55,9 +53,13 @@ final class PaneFocusTests: XCTestCase {
         XCTAssertEqual(focus.mode, "READ")
         focus.report(.composer(running: false, queues: false), from: "c", slot: "code.chat", focused: true)
         XCTAssertNil(focus.mode)
+        XCTAssertEqual(focus.hints, "↩ send")
         focus.report(.composer(running: true, queues: false, steps: true), from: "c", slot: "agents.aside", focused: true)
         XCTAssertEqual(focus.mode, "TYPE")
         XCTAssertEqual(focus.typedIn, "agents.aside")
+        XCTAssertEqual(focus.hints, "⌘/ keys")
+        focus.report(.tree(field: false), from: "s", slot: "agents.sidebar", focused: true)
+        XCTAssertEqual(focus.hints, "? keys")
 
         focus.flash(StopHint.text, for: .seconds(60))
 

@@ -322,14 +322,16 @@ struct ComposerNodeView: View {
     private var controls: some View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: theme.gutter) {
-                settings
+                settings.fixedSize()
+                tools
                 hint
                 Spacer(minLength: theme.gutter)
                 actions
             }
             VStack(alignment: .leading, spacing: theme.spacing.s) {
-                FlowLayout(spacing: theme.gutter) { settings }
+                settings
                 HStack(spacing: theme.gutter) {
+                    tools
                     hint
                     Spacer(minLength: theme.gutter)
                     actions
@@ -340,41 +342,102 @@ struct ComposerNodeView: View {
         .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
     }
 
-    @ViewBuilder private var settings: some View {
-        if disabled {
-            let modes = node.modes()
-            let mode = modes.first { $0.value == node.string("mode") }?.label ?? node.string("mode")
-            Text([node.string("agent"), mode].compactMap { $0 }.joined(separator: " · "))
-                .foregroundStyle(theme.muted)
-                .lineLimit(1)
-        } else {
-            enabledSettings
+    @ViewBuilder private var tools: some View {
+        if !disabled {
+            attachMenu
+            mic
         }
     }
 
-    @ViewBuilder private var enabledSettings: some View {
-        if let agent = node.string("agent") {
-            Text(agent)
-                .foregroundStyle(theme.foreground)
+    private var chipParts: [ComposerChipPart] { node.composerChip() }
+
+    private var chipHelp: String {
+        let parts = chipParts.map(\.text)
+        if !parts.isEmpty { return parts.joined(separator: " · ") }
+        let mode = node.modes().first { $0.value == node.string("mode") }?.label ?? node.string("mode")
+        return [node.string("agent"), mode].compactMap { $0 }.joined(separator: " · ")
+    }
+
+    private func chipLabel(menu: Bool) -> Text {
+        let parts = chipParts
+        guard !parts.isEmpty else { return Text(chipHelp).foregroundStyle(theme.faint) }
+        var label = Text("")
+        for (i, part) in parts.enumerated() {
+            if i > 0 { label = label + Text(" · ").foregroundStyle(theme.faint) }
+            label = label + Text(part.text).foregroundStyle(part.nonDefault ? theme.warning : theme.faint)
         }
+        return menu ? label + Text(" \(Image(systemName: "chevron.down"))").foregroundStyle(theme.faint) : label
+    }
+
+    @ViewBuilder private var settings: some View {
+        if disabled {
+            chipLabel(menu: false)
+                .font(theme.uiSmall)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .help(chipHelp)
+        } else {
+            settingsMenu
+        }
+    }
+
+    private var settingsMenu: some View {
         let modes = node.modes()
-        if !modes.isEmpty {
-            Menu {
-                ForEach(modes) { mode in
-                    Button(mode.label) { dispatch(node, .named("mode", .object(["mode": .string(mode.value)]))) }
+        let sections = SDUIPicker.sections(node.pickers())
+        return Menu {
+            Section(Self.modeSection) {
+                if let agent = node.string("agent") {
+                    Text(agent)
                 }
-            } label: {
-                Text(modes.first { $0.value == node.string("mode") }?.label ?? node.string("mode") ?? "Mode")
-                    .font(theme.ui)
+                ForEach(modes) { mode in
+                    Toggle(mode.label, isOn: Binding(get: { mode.value == node.string("mode") }, set: { _ in
+                        dispatch(node, .named("mode", .object(["mode": .string(mode.value)])))
+                    }))
+                }
             }
-            .menuStyle(.borderlessButton)
-            .fixedSize()
-            .help("Permission mode")
-            .testMenu("\(node.id ?? "composer").mode", modes.map { LayoutMenuItem(title: $0.label) })
+            ForEach(sections) { section in
+                Section(section.title) {
+                    ForEach(section.pickers) { picker in pickerItem(picker) }
+                }
+            }
+        } label: {
+            chipLabel(menu: true)
+                .font(theme.uiSmall)
+                .lineLimit(1)
+                .truncationMode(.tail)
         }
-        pickers
-        attachMenu
-        mic
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .help(chipHelp)
+        .accessibilityLabel("Session settings: \(chipHelp)")
+        .testMenu("\(node.id ?? "composer").settings", [LayoutMenuItem(title: Self.modeSection, children: modes.map { LayoutMenuItem(title: ($0.value == node.string("mode") ? "✓ " : "") + $0.label) })] + sections.map { section in
+            LayoutMenuItem(title: section.title, children: section.pickers.map { picker in
+                picker.toggle
+                    ? LayoutMenuItem(title: (picker.isOn ? "✓ " : "") + (picker.title ?? picker.id))
+                    : LayoutMenuItem(title: picker.title ?? "Model", children: picker.options.map { LayoutMenuItem(title: ($0.value == picker.value ? "✓ " : "") + $0.label) })
+            })
+        })
+    }
+
+    private static let modeSection = "Agent and mode"
+
+    @ViewBuilder private func pickerItem(_ picker: SDUIPicker) -> some View {
+        if picker.toggle {
+            Toggle(picker.title ?? picker.id, isOn: Binding(get: { picker.isOn }, set: { on in
+                dispatch(node, .named("config", .object(["id": .string(picker.id), "value": .string(on ? "true" : "false")])))
+            }))
+            .help(picker.help ?? picker.label)
+        } else {
+            Menu(picker.label) {
+                ForEach(picker.options) { option in
+                    Toggle(option.label, isOn: Binding(get: { option.value == picker.value }, set: { _ in
+                        dispatch(node, .named("config", .object(["id": .string(picker.id), "value": .string(option.value)])))
+                    }))
+                }
+            }
+            .help(picker.help ?? picker.label)
+        }
     }
 
     @ViewBuilder private var mic: some View {
@@ -397,12 +460,14 @@ struct ComposerNodeView: View {
         }
     }
 
-    private var hint: some View {
-        Text(disabled ? "" : node.string("hint") ?? pane.hints ?? "")
-            .font(theme.uiSmall)
-            .foregroundStyle(theme.muted)
-            .lineLimit(1)
-            .fixedSize()
+    @ViewBuilder private var hint: some View {
+        if !disabled, let hint = node.string("hint"), !hint.isEmpty {
+            Text(hint)
+                .font(theme.uiSmall)
+                .foregroundStyle(theme.muted)
+                .lineLimit(1)
+                .fixedSize()
+        }
     }
 
     @ViewBuilder private var actions: some View {
@@ -410,42 +475,6 @@ struct ComposerNodeView: View {
             if case .send(let text) = model.handle(.send) { send(text) }
         }
         .fixedSize()
-    }
-
-    @ViewBuilder private var pickers: some View {
-        let pickers = node.pickers()
-        if !pickers.isEmpty {
-            Menu {
-                ForEach(pickers) { picker in
-                    if picker.toggle {
-                        Toggle(picker.title ?? picker.id, isOn: Binding(get: { picker.isOn }, set: { on in
-                            dispatch(node, .named("config", .object(["id": .string(picker.id), "value": .string(on ? "true" : "false")])))
-                        }))
-                        .help(picker.help ?? picker.label)
-                    } else {
-                        Menu(picker.title ?? "Model") {
-                            ForEach(picker.options) { option in
-                                Toggle(option.label, isOn: Binding(get: { option.value == picker.value }, set: { _ in
-                                    dispatch(node, .named("config", .object(["id": .string(picker.id), "value": .string(option.value)])))
-                                }))
-                            }
-                        }
-                        .help(picker.help ?? picker.label)
-                    }
-                }
-            } label: {
-                Text("\(Image(systemName: "slider.horizontal.3")) \(SDUIPicker.summary(pickers).isEmpty ? "Options" : SDUIPicker.summary(pickers))")
-                    .font(theme.ui)
-            }
-            .menuStyle(.borderlessButton)
-            .fixedSize()
-            .help(pickers.map(\.label).joined(separator: "\n"))
-            .testMenu("\(node.id ?? "composer").options", pickers.map { picker in
-                picker.toggle
-                    ? LayoutMenuItem(title: (picker.isOn ? "✓ " : "") + (picker.title ?? picker.id))
-                    : LayoutMenuItem(title: picker.title ?? "Model", children: picker.options.map { LayoutMenuItem(title: ($0.value == picker.value ? "✓ " : "") + $0.label) })
-            })
-        }
     }
 
     @ViewBuilder private var attachMenu: some View {

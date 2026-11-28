@@ -345,10 +345,6 @@ struct HeaderNode: View {
     @Environment(\.sduiPage) private var page
     @Environment(\.sectionLine) private var sectionLine
 
-    private var line: String {
-        [node.string("agent"), node.string("branch"), node.string("mode")].compactMap { $0?.isEmpty == false ? $0 : nil }.joined(separator: " · ")
-    }
-
     var body: some View {
         if let page, node.isPageHeader {
             PageHeaderInline(node: node, page: page, sectionLine: sectionLine, inset: inset)
@@ -386,13 +382,6 @@ struct HeaderNode: View {
                     .tint(Color.captionInk)
                     .accessibilityLabel("More Actions")
                 }
-            }
-            if !line.isEmpty {
-                Text(line)
-                    .font(.footnote)
-                    .foregroundStyle(Color.captionInk)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
             }
             let badges = node.headerBadges()
             if !badges.isEmpty {

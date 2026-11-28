@@ -157,7 +157,7 @@ func TestAConnectRequestDocksBeforeALandRequest(t *testing.T) {
 
 	assert.Equal(t, "request.connectRepo", dockedRequest(t, sc).Type)
 	assert.Equal(t, "Answer Claude…", composerPlaceholder(sc))
-	assert.Equal(t, "Message Claude…", composerPlaceholder(landScreen()))
+	assert.Equal(t, "Message Claude… · / commands, @ files", composerPlaceholder(landScreen()))
 }
 
 func TestLandBadgeCountsLandRequests(t *testing.T) {

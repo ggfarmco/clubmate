@@ -17,6 +17,7 @@ struct StatusBar<Trailing: View>: View {
     let awake: KeepAwakeModel?
     let hints: String?
     var mode: String?
+    var sessionsKey = false
     var note: String?
     var pairPhone: (() -> Void)?
     let retry: () -> Void
@@ -79,6 +80,12 @@ struct StatusBar<Trailing: View>: View {
                 .fixedSize()
                 .help("Pair an iPhone or iPad")
                 .accessibilityIdentifier("statusbar.pair-phone")
+            }
+            if sessionsKey {
+                Text("\(Shortcut.label(AppShortcuts.toggleSidebar.key)) sessions")
+                    .foregroundStyle(theme.muted)
+                    .fixedSize()
+                    .testNode("statusbar.sessions", role: "text", label: "sessions")
             }
             trailing
                 .lineLimit(1)
@@ -192,13 +199,9 @@ private struct AgentCounts: View {
         HStack(spacing: 0) {
             if active, tally.active > 0 {
                 Text(tally.active == 1 ? "1 agent" : "\(tally.active) agents").foregroundStyle(theme.muted)
-                if tally.needYou > 0 { Text(" · ").foregroundStyle(theme.muted) }
-            }
-            if tally.needYou > 0 {
-                Text(tally.needYouLabel).foregroundStyle(theme.warning)
             }
             if tally.open > 0 {
-                if active && tally.active > 0 || tally.needYou > 0 { Text(" · ").foregroundStyle(theme.muted) }
+                if active && tally.active > 0 { Text(" · ").foregroundStyle(theme.muted) }
                 Text("\(tally.open) open").foregroundStyle(theme.muted)
             }
         }
@@ -214,12 +217,13 @@ private struct UsageStatus: View {
 
     var body: some View {
         TimelineView(.everyMinute) { context in
-            let windows = usage?.current(now: context.date) ?? []
+            let windows = usage?.shown(now: context.date) ?? []
             if !windows.isEmpty {
                 HStack(spacing: 0) {
                     ForEach(Array(windows.enumerated()), id: \.element.kind) { index, window in
                         if index > 0 { Text(" · ").foregroundStyle(theme.muted) }
-                        Text("\(window.label) \(Image(systemName: "arrow.clockwise"))\(window.resetLabel(now: context.date))").foregroundStyle(tone(window.status))
+                        Text(window.barLabel).foregroundStyle(tone(window.status))
+                        Text(" · \(window.resetLabel(now: context.date))").foregroundStyle(theme.muted)
                     }
                 }
                 .fixedSize()

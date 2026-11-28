@@ -325,3 +325,20 @@ func TestQueueRowNeedsYouOnAsks(t *testing.T) {
 	assert.Equal(t, "warning", row.DetailTone)
 	assert.True(t, row.NeedsYou)
 }
+
+func TestQueueLineNamesTheSessionsFirstPlace(t *testing.T) {
+	t.Parallel()
+	a := &app{registry: registry{sessions: map[string]*session{}}}
+	a.queues.byID = map[string]*landQueue{
+		"q1": {ID: "q1", Into: "main", Entries: []queueEntry{
+			{ID: "e1", Session: "agt_b", Mode: queueModeBranch, State: queueHead},
+			{ID: "e2", Session: "agt_a", Mode: queueModeBranch, State: queueReady},
+		}},
+		"q2": {ID: "q2", Into: "feat/x", Entries: []queueEntry{
+			{ID: "e3", Session: "agt_c", Mode: queueModeBranch, State: queueHead},
+			{ID: "e4", Session: "agt_a", Mode: queueModeDirty, State: queueBlocked},
+		}},
+	}
+	assert.Equal(t, "2/2 → main · ready", a.queueLine("agt_a"))
+	assert.Empty(t, a.queueLine("agt_z"))
+}

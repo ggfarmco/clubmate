@@ -56,7 +56,7 @@ func (a *app) setMode(ctx context.Context, workspaceID string, args modeArgs) er
 	if err := a.sendMode(ctx, s, args.Mode); err != nil {
 		return err
 	}
-	return a.host.StorageSet(ctx, modeStorageKey(worktree), args.Mode)
+	return a.storeDefault(ctx, modeStorageKey(worktree), args.Mode)
 }
 
 func (a *app) sendMode(ctx context.Context, s *session, mode string) error {
@@ -112,7 +112,7 @@ func (a *app) setConfig(ctx context.Context, workspaceID string, args configArgs
 	if _, err := a.sendConfig(ctx, s, option, args.Value); err != nil {
 		return err
 	}
-	return a.host.StorageSet(ctx, configStorageKey(args.ID, worktree), args.Value)
+	return a.storeDefault(ctx, configStorageKey(args.ID, worktree), args.Value)
 }
 
 func (a *app) sendConfig(ctx context.Context, s *session, option acp.SessionConfigOption, value string) ([]acp.SessionConfigOption, error) {
@@ -194,7 +194,7 @@ func (a *app) setFinishDefault(ctx context.Context, value string) error {
 	if !validFinish(value) {
 		return fmt.Errorf("%w: %s=%s", errUnknownValue, finishID, value)
 	}
-	if err := a.host.StorageSet(ctx, finishKey, value); err != nil {
+	if err := a.storeDefault(ctx, finishKey, value); err != nil {
 		return err
 	}
 	a.refreshSettings(ctx)
