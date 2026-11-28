@@ -169,6 +169,7 @@ extension EnvironmentValues {
 
 enum SidebarField {
     static let suffix = ".field"
+    static let key = "/"
 }
 
 private struct SidebarFieldKey: EnvironmentKey {

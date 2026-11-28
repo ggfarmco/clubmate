@@ -8,6 +8,7 @@ struct SlotPane: View {
     let slot: String
     var paneTheme: Theme?
     var hold: TreeHold?
+    var sent: ((UIEvent) -> Void)?
 
     @Environment(AppModel.self) private var app
     @Environment(\.theme) private var theme
@@ -27,15 +28,16 @@ struct SlotPane: View {
 
     @ViewBuilder private var pane: some View {
         if let view = store.slot(slot) {
-            SDUIView(node: view.tree, slot: slot, workspaceID: store.workspaceID, rev: view.rev, drafts: store.drafts) { [store, hold] event in
+            SDUIView(node: view.tree, slot: slot, workspaceID: store.workspaceID, rev: view.rev, drafts: store.drafts) { [store, hold, sent] event in
                 await hold?.act()
                 let result = await store.send(event)
+                sent?(event)
                 if let hold { Task { await hold.acted() } }
                 return result
             }
             .equatable()
             .environment(\.railKeys, SectionHosting.railKeys(app.settings.ordered(store.sections)))
-            .environment(\.theme, paneTheme ?? theme.interface(family: app.settings.paneFontFamily(fontKey), size: app.settings.paneFontSize(fontKey)))
+            .environment(\.theme, (paneTheme ?? theme.interface(family: app.settings.paneFontFamily(fontKey), size: app.settings.paneFontSize(fontKey))).stepped(PaneFont.typeStep(slot: slot)))
         } else {
             EmptyNodeView(text: "")
         }
@@ -50,6 +52,7 @@ struct SidebarPane: View {
     let store: WorkspaceUIStore
     let slot: String
     let side: SidebarSide
+    var sent: ((UIEvent) -> Void)?
 
     @State private var hold = TreeHold()
     @Environment(\.theme) private var theme
@@ -58,7 +61,7 @@ struct SidebarPane: View {
         ResizablePane(id: slot + "/resize", side: side, saved: store.sidebarWidth.map { CGFloat($0) } ?? 248, range: 200...320) { [store] width in
             store.sidebarWidth = width
         } content: {
-            SlotPane(store: store, slot: slot, hold: hold)
+            SlotPane(store: store, slot: slot, hold: hold, sent: sent)
                 .environment(\.sidebarSlot, slot)
                 .environment(\.sidebarField, store.textFieldID(slot))
                 .environment(\.sidebarTabs, store.firstTabs(slot))

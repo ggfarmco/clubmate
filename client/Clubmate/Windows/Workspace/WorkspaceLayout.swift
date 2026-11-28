@@ -23,7 +23,7 @@ struct WorkspaceLayout: View {
         let sidebar = store.sidebarSlot
         let column = store.columnSlot
         let stacked = column != nil && ChatColumn.stacksChat(width: Double(rowWidth))
-        let content = stacked ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
+        let drawer = store.sidebarDrawer
         VStack(spacing: 0) {
             HStack(spacing: 0) {
                 Rail(
@@ -35,24 +35,22 @@ struct WorkspaceLayout: View {
                     resetOrder: app.settings.sectionOrder == nil ? nil : { [app] in app.settings.sectionOrder = nil }
                 )
                 theme.border.frame(width: 1)
-                if let sidebar, side == .left {
-                    SidebarPane(store: store, slot: sidebar, side: .left)
-                }
-                if let sidebar, side == .right, !stacked {
-                    mainPane
-                    SidebarPane(store: store, slot: sidebar, side: .right)
-                    chatColumn(column, stacked: false)
-                } else {
-                    content {
-                        mainPane
-                        chatColumn(column, stacked: stacked)
+                panes(sidebar: drawer ? nil : sidebar, column: column, stacked: stacked, side: side)
+                    .overlay(alignment: side == .left ? .leading : .trailing) {
+                        if drawer, let sidebar {
+                            SidebarPane(store: store, slot: sidebar, side: side) { [store] event in
+                                if SidebarDrawer.closes(event) { store.closeDrawer() }
+                            }
+                            .compositingGroup()
+                            .shadow(color: .black.opacity(0.35), radius: 16, y: 6)
+                            .testNode("sidebar.drawer", role: "drawer")
+                        }
                     }
-                    if let sidebar, side == .right {
-                        SidebarPane(store: store, slot: sidebar, side: .right)
-                    }
-                }
             }
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { rowWidth = $0 }
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { [store] width in
+                rowWidth = width
+                store.narrow = SidebarDrawer.narrow(width: Double(width))
+            }
             .background {
                 Group {
                     Button("Increase Font Size") { [panes, store] in app.stepFont(1, panes: panes, store: store) }
@@ -83,7 +81,7 @@ struct WorkspaceLayout: View {
                         .padding(voice.dictating ? .top : .bottom, theme.spacing.xl)
                 }
             }
-            StatusBar(voice: voice, connection: connection, agents: app.notifications.agents[store.workspaceID], usage: app.usage.usage, awake: app.awake, hints: panes?.hints, mode: panes?.mode, sessionsKey: section == AgentsSection.id && store.togglesSidebar && sidebar == nil, note: panes?.note, pairPhone: pairPhone) { [app] in
+            StatusBar(voice: voice, connection: connection, agents: app.notifications.agents[store.workspaceID], usage: app.usage.usage, awake: app.awake, hints: panes?.hints, mode: panes?.mode, sessionsKey: section == AgentsSection.id && store.togglesSidebar && (drawer || sidebar == nil), note: panes?.note, pairPhone: pairPhone) { [app] in
                 app.retry()
             } awakeSettings: { [app, openSettings] in
                 app.settingsRequest = .plugin("awake")
@@ -97,6 +95,9 @@ struct WorkspaceLayout: View {
             }
         }
         .environment(\.voice, voice)
+        .onChange(of: store.drawerOpen) { _, open in
+            if open { router?.request(AgentsSection.sidebarSlot) }
+        }
         .modifier(AgentsKeysSink(focus: agentsFocus))
         .onChange(of: reviewLayout, initial: true) { _, layout in
             guard let layout else { return }
@@ -107,6 +108,28 @@ struct WorkspaceLayout: View {
         .onChange(of: section) { mainFind?.hide() }
         .onChange(of: app.voiceSettings.isOn) { _, on in
             if !on { app.sessions.existing(store.workspaceID)?.voice.cancel() }
+        }
+    }
+
+    private func panes(sidebar: String?, column: String?, stacked: Bool, side: SidebarSide) -> some View {
+        let content = stacked ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
+        return HStack(spacing: 0) {
+            if let sidebar, side == .left {
+                SidebarPane(store: store, slot: sidebar, side: .left)
+            }
+            if let sidebar, side == .right, !stacked {
+                mainPane
+                SidebarPane(store: store, slot: sidebar, side: .right)
+                chatColumn(column, stacked: false)
+            } else {
+                content {
+                    mainPane
+                    chatColumn(column, stacked: stacked)
+                }
+                if let sidebar, side == .right {
+                    SidebarPane(store: store, slot: sidebar, side: .right)
+                }
+            }
         }
     }
 
@@ -194,7 +217,7 @@ struct WorkspaceLayout: View {
     }
 
     private var mainWidth: CGFloat {
-        let sidebar = store.sidebarSlot == nil ? 0 : CGFloat(store.sidebarWidth ?? 248) + 1
+        let sidebar = store.sidebarSlot == nil || store.sidebarDrawer ? 0 : CGFloat(store.sidebarWidth ?? 248) + 1
         return max(0, rowWidth - theme.rail - 1 - sidebar)
     }
 

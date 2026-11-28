@@ -115,4 +115,8 @@ public enum PaneFont {
     public static func key(slot: String, composer: Bool) -> String {
         composer ? chat : String(slot.prefix { $0 != "." })
     }
+
+    public static func typeStep(slot: String) -> Double {
+        slot == AgentsSection.sidebarSlot ? -1 : 0
+    }
 }

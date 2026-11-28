@@ -252,3 +252,24 @@ func TestDockShowsQueuesThenFoldsIdleGates(t *testing.T) {
 	assert.Empty(t, gates.Rows[2].Children)
 	assert.Equal(t, []string{gatePrefix + "gt_plans", dockGateHelp}, ids(gatesOf(true).Rows[2].Children))
 }
+
+func TestSidebarTopRowHoldsSearchAndNewButtons(t *testing.T) {
+	t.Parallel()
+	rows := []sessionRow{{Rec: record{ID: "agt_a", Worktree: "/w", Title: "A", Status: statusIdle, CreatedAt: time.Now()}}}
+	ids := func(n sdui.Node) []string {
+		var out []string
+		for _, c := range n.Children {
+			out = append(out, c.ID)
+		}
+		return out
+	}
+
+	view := sidebarView(rows, "", nil, time.Now(), "/w", nil, false, sidebarSearch{}, 0, sidebarPlus{}, nil)
+	top := view.Children[0]
+	assert.Equal(t, []string{searchNode, "new", "worktree"}, ids(top))
+	assert.Equal(t, true, top.Children[1].Props["iconOnly"])
+
+	open := sidebarView(rows, "", nil, time.Now(), "/w", nil, true, sidebarSearch{}, 0, sidebarPlus{}, nil)
+	assert.Equal(t, ids(top), ids(open.Children[0]))
+	assert.Equal(t, "form", open.Children[1].Type)
+}

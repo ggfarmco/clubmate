@@ -557,6 +557,10 @@ struct TreeNodeView: View {
             panes.keysShown.toggle()
             return true
         }
+        if sidebarHasField, flags.intersection([.command, .control, .option]).isEmpty, event.charactersIgnoringModifiers == SidebarField.key {
+            chord(.focusField)
+            return true
+        }
         if plain, let key = event.charactersIgnoringModifiers, menuKey(key) { return true }
         if sidebarSlot == AgentsSection.sidebarSlot, AgentsChord.control(keyCode: event.keyCode, command: flags.contains(.command), control: flags.contains(.control), option: flags.contains(.option), shift: flags.contains(.shift)) { return false }
         let rows = TreeCursor.rows(node.treeItems(), dock: dock)
@@ -872,9 +876,9 @@ struct ItemRow<Leading: View>: View {
         return theme.tone(detailTone ?? tone) ?? theme.muted
     }
 
-    private var keptDetail: CGFloat { theme.uiSize * wordEms }
+    private var keptDetail: CGFloat { theme.typeSize * wordEms }
 
-    private var keptLabel: CGFloat { theme.uiSize * 10 }
+    private var keptLabel: CGFloat { theme.typeSize * 10 }
 
     private var guides: some View {
         ForEach(0..<depth, id: \.self) { level in
