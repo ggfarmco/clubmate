@@ -178,7 +178,7 @@ struct QuizCard: View {
             Spacer(minLength: 0)
             if wide {
                 Text("⌥Q")
-                    .font(.caption2.monospaced())
+                    .font(.mono(.caption2))
                     .foregroundStyle(Color.captionInk)
                     .padding(.horizontal, 5)
                     .padding(.vertical, 2)
@@ -272,7 +272,7 @@ struct QuizCard: View {
                 } label: {
                     HStack(spacing: 10) {
                         Text(option.key)
-                            .font(.footnote.monospaced().weight(.semibold))
+                            .font(.mono(.footnote).weight(.semibold))
                             .foregroundStyle(option.on ? Color.onAccent : Color.captionInk)
                             .frame(width: 24, height: 24)
                             .background(option.on ? Color.accentColor : Color.surface2, in: .circle)
@@ -309,7 +309,7 @@ struct QuizCard: View {
                                 .minimumScaleFactor(0.8)
                             if wide {
                                 Text(level.key)
-                                    .font(.caption2.monospaced())
+                                    .font(.mono(.caption2))
                                     .foregroundStyle(on ? Color.onAccent : Color.captionInk)
                             }
                         }
@@ -498,7 +498,7 @@ struct QuizExcerptView: View {
                 .layoutPriority(1)
             if !excerpt.commit.isEmpty {
                 Text("@ " + excerpt.commit)
-                    .font(.caption.monospaced())
+                    .font(.mono(.caption))
                     .foregroundStyle(Color.captionInk)
                     .lineLimit(1)
             }
@@ -546,11 +546,11 @@ struct QuizExcerptView: View {
                 .opacity(mark == nil ? 0 : 1)
                 .frame(width: 10)
             Text("\(line.n)")
-                .font(.caption.monospaced())
+                .font(.mono(.caption))
                 .foregroundStyle(Color(uiColor: .tertiaryLabel))
                 .frame(width: 22, alignment: .trailing)
             Text(excerpt.text(line, dropIndent: true).isEmpty ? " " : excerpt.text(line, dropIndent: true))
-                .font(.system(size: 13, design: .monospaced))
+                .font(.mono(size: 13))
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
             if let label = line.label {
@@ -632,7 +632,7 @@ struct QuizKeyHint: View {
 
     var body: some View {
         Text(text)
-            .font(.caption2.monospaced())
+            .font(.mono(.caption2))
             .foregroundStyle(Color.captionInk)
             .lineLimit(1)
             .padding(.horizontal, 5)
@@ -675,7 +675,7 @@ struct QuizRecord: View {
             }
             if let reveal = quiz.reveal {
                 if let why = reveal.why, !why.isEmpty {
-                    Text(Self.inline(why))
+                    Text(Self.inline(why).monoCode(.subheadline))
                         .font(.subheadline)
                         .lineLimit(2)
                         .environment(\.openURL, OpenURLAction { url in MarkdownLinkPolicy.allows(url) ? .systemAction : .discarded })
@@ -690,7 +690,7 @@ struct QuizRecord: View {
                 HStack(spacing: 6) {
                     if let ref = wide ? reveal.ref : reveal.shortRef {
                         Text(ref)
-                            .font(.footnote.monospaced())
+                            .font(.mono(.footnote))
                             .foregroundStyle(Color.accentColor)
                             .underline()
                             .lineLimit(1)
@@ -698,7 +698,7 @@ struct QuizRecord: View {
                     }
                     if wide, let commit = quiz.excerpt?.commit, !commit.isEmpty {
                         Text("@ " + commit)
-                            .font(.caption.monospaced())
+                            .font(.mono(.caption))
                             .foregroundStyle(Color.captionInk)
                     }
                     Spacer(minLength: 6)

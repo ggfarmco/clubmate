@@ -208,7 +208,7 @@ private struct AttemptRow: View {
                     .lineLimit(3)
                 ForEach(Array(attempt.tries.enumerated().filter { !$0.element.ok }), id: \.offset) { _, entry in
                     Text(verbatim: entry.host + " · " + Self.seconds(entry.milliseconds) + " · " + entry.outcome)
-                        .font(.caption.monospaced())
+                        .font(.mono(.caption))
                         .lineLimit(3)
                         .textSelection(.enabled)
                 }

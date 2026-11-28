@@ -127,7 +127,7 @@ struct ConnectRepoCard: View {
     private func facts(_ repo: ConnectCard.Repo) -> some View {
         if let path = repo.path {
             Text(path)
-                .font(.subheadline.monospaced())
+                .font(.mono(.subheadline))
                 .foregroundStyle(Color.captionInk)
                 .lineLimit(1)
                 .truncationMode(.middle)
@@ -522,7 +522,7 @@ struct LandReviewSheet: View {
                 ForEach(commits.commits) { commit in
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
                         Text(commit.sha)
-                            .font(.footnote.monospaced())
+                            .font(.mono(.footnote))
                             .foregroundStyle(Color.captionInk)
                         Text(verbatim: commit.title)
                             .font(.subheadline)
@@ -853,7 +853,7 @@ struct QueueNoteRow: View {
                     Text(note.text)
                         .font(.subheadline.weight(.semibold))
                     Text(detail)
-                        .font(.caption.monospaced())
+                        .font(.mono(.caption))
                         .foregroundStyle(Color.captionInk)
                         .lineLimit(1)
                         .truncationMode(.middle)

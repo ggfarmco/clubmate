@@ -3,6 +3,7 @@ import Network
 import SwiftUI
 import UIKit
 
+import ClubmateDocument
 import CompanionKit
 
 @main
@@ -19,6 +20,7 @@ struct CompanionApp: App {
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
+        BundledFonts.register()
         let support = URL.applicationSupportDirectory.appending(path: "Companion", directoryHint: .isDirectory)
         let device = DeviceIdentity.stable(defaults: .standard, name: UIDevice.current.name, model: UIDevice.current.model)
         #if DEBUG

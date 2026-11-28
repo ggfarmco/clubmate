@@ -143,7 +143,7 @@ struct VoicePanel: View {
             }
             ScrollView(.vertical) {
                 Text(confirm.line)
-                    .font(.callout.monospaced())
+                    .font(.mono(.callout))
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 14)

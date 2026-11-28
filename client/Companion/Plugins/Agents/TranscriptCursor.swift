@@ -94,7 +94,7 @@ struct PaneKeysSheet: View {
                 ForEach(PaneKeysTable.transcript, id: \.keys) { row in
                     HStack(alignment: .firstTextBaseline, spacing: 12) {
                         Text(row.keys)
-                            .font(.callout.monospaced())
+                            .font(.mono(.callout))
                             .foregroundStyle(.tint)
                             .frame(minWidth: 96, alignment: .leading)
                         Text(row.action)

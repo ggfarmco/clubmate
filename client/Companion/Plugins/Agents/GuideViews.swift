@@ -58,7 +58,7 @@ struct StepControlsRow: View {
                     .lineLimit(1)
                 if wide, let key = action.key {
                     Text(key.label)
-                        .font(.caption2.monospaced())
+                        .font(.mono(.caption2))
                         .foregroundStyle(action.primary ? Color.onAccent.opacity(0.8) : Color.captionInk)
                 }
             }

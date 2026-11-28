@@ -20,7 +20,7 @@ struct SDUIGalleryScreen: View {
                 .navigationBarTitleDisplayMode(.inline)
                 .safeAreaInset(edge: .bottom) {
                     Text(last)
-                        .font(.caption.monospaced())
+                        .font(.mono(.caption))
                         .lineLimit(2)
                         .padding(.horizontal, 16)
                         .padding(.vertical, 10)

@@ -44,7 +44,7 @@ struct NeedsYouRow: View {
 
     private var title: Text {
         guard let command = item.command else { return Text(item.title) }
-        return Text("Run \(Text(command).monospaced())?")
+        return Text("Run \(Text(command).font(.mono(.body).weight(.semibold)))?")
     }
 }
 

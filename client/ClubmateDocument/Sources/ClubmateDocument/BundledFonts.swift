@@ -1,0 +1,20 @@
+import CoreText
+import Foundation
+
+public enum BundledFonts {
+    public static let mono = "JetBrains Mono"
+    static let files = ["JetBrainsMono.ttf", "JetBrainsMono-Italic.ttf"]
+
+    @discardableResult
+    public static func register() -> Bool {
+        registered
+    }
+
+    private static let registered: Bool = files.allSatisfy { file in
+        var error: Unmanaged<CFError>?
+        let url = DocumentPage.web.appendingPathComponent(file) as CFURL
+        if CTFontManagerRegisterFontsForURL(url, .process, &error) { return true }
+        guard let error = error?.takeRetainedValue() else { return false }
+        return CFErrorGetCode(error) == CTFontManagerError.alreadyRegistered.rawValue
+    }
+}

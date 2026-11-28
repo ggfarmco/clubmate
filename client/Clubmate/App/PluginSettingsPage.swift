@@ -2,6 +2,7 @@ import AppKit
 import Observation
 import SwiftUI
 
+import ClubmateDocument
 import ClubmateKit
 
 @MainActor
@@ -320,8 +321,8 @@ private struct PluginNativeRows: View {
         case "terminals":
             SettingsRow(title: "Family", detail: "Every terminal and nvim, and code, commands and diffs in the interface.") {
                 Picker("Font", selection: fontFamily) {
-                    Text("Ghostty's built-in").tag("")
-                    ForEach(FontFamilies.monospaced, id: \.self) { Text($0).tag($0) }
+                    Text("\(BundledFonts.mono) (built-in)").tag("")
+                    ForEach(FontFamilies.monospaced.filter { $0 != BundledFonts.mono }, id: \.self) { Text($0).tag($0) }
                 }
                 .labelsHidden()
                 .fixedSize()
@@ -360,7 +361,7 @@ private struct PluginNativeRows: View {
     }
 
     private var fontFamily: Binding<String> {
-        Binding { GhosttyApp.shared.theme.fontFamily ?? "" } set: { GhosttyApp.shared.setConfig("font-family", $0.isEmpty ? nil : "\"\($0)\"") }
+        Binding { GhosttyApp.shared.theme.fontFamily.flatMap { $0 == BundledFonts.mono ? nil : $0 } ?? "" } set: { GhosttyApp.shared.setConfig("font-family", $0.isEmpty ? nil : "\"\($0)\"") }
     }
 }
 
@@ -503,7 +504,7 @@ struct FontFamilyPicker: View {
 
     static func name(_ family: String) -> String {
         switch family {
-        case FontFamily.terminal: "Terminals font · \(terminalFamily ?? "SF Mono")"
+        case FontFamily.terminal: "Terminals font · \(terminalFamily ?? BundledFonts.mono)"
         case FontFamily.system: "System"
         case FontFamily.systemMonospaced: "System monospaced"
         default: family

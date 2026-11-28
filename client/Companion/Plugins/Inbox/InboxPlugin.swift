@@ -218,7 +218,7 @@ struct InboxRow: View {
 
     private var summary: Text {
         if let command {
-            return Text("Run \(Text(command).font(.system(.subheadline, design: .monospaced)))")
+            return Text("Run \(Text(command).font(.mono(.subheadline)))")
         }
         return Text(item.message.isEmpty ? item.displayTitle : item.message)
     }

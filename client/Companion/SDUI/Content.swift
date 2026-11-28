@@ -16,7 +16,7 @@ struct DiffLinesNode: View {
                 switch row {
                 case .line(let line):
                     Text(sign(line.kind) + " " + (line.text.isEmpty ? " " : line.text))
-                        .font(.caption.monospaced())
+                        .font(.mono(.caption))
                         .foregroundStyle(line.kind == .context ? Color.captionInk : .primary)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.horizontal, 12)
@@ -26,7 +26,7 @@ struct DiffLinesNode: View {
                 case .unchanged(let count):
                     Button { Motion.disclose { expanded = true } } label: {
                         Text("  \(count) unchanged \(count == 1 ? "line" : "lines")")
-                            .font(.caption.monospaced())
+                            .font(.mono(.caption))
                             .foregroundStyle(Color.captionInk)
                             .padding(.horizontal, 12)
                             .padding(.vertical, 2)
@@ -83,7 +83,7 @@ struct TextNode: View {
         switch node.string("style") {
         case "muted": .subheadline
         case "title": .title3.weight(.semibold)
-        case "mono", "block": .callout.monospaced()
+        case "mono", "block": .mono(.callout)
         default: .body
         }
     }
@@ -500,7 +500,7 @@ struct EmptyNode: View {
                 if title != nil { Text(text) }
                 if let hint = node.string("hint"), !hint.isEmpty {
                     Text(hint)
-                        .font(.footnote.monospaced())
+                        .font(.mono(.footnote))
                         .foregroundStyle(Color.captionInk)
                 }
             }

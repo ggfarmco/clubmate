@@ -695,7 +695,7 @@ struct StateLineText: View {
 
     var body: some View {
         let lead = Text(line.lead.map { $0 + " " } ?? "").foregroundStyle(Color.warningInk)
-        let text = Text(line.text).monospaced(line.mono).foregroundStyle(color)
+        let text = (line.mono ? Text(line.text).font(.mono(.subheadline)) : Text(line.text)).foregroundStyle(color)
         HStack(spacing: 0) {
             Text("\(lead)\(text)")
                 .lineLimit(1)

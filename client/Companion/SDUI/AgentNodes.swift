@@ -302,7 +302,7 @@ struct ToolCardLine: View {
                         .foregroundStyle(Color.captionInk)
                         .frame(width: 20)
                     Text(node.string("title") ?? "")
-                        .font(kind == .execute ? .callout.monospaced() : .callout)
+                        .font(kind == .execute ? .mono(.callout) : .callout)
                         .lineLimit(1)
                         .truncationMode(.middle)
                         .foregroundStyle(status == .failed && statusLine == nil ? Color.danger : status == .cancelled ? Color.captionInk : .primary)

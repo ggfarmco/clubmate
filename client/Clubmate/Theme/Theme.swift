@@ -204,7 +204,8 @@ struct Theme: Sendable {
     private static func font(_ family: String?, size: CGFloat) -> Font {
         switch family {
         case FontFamily.system: .system(size: size)
-        case nil, "", FontFamily.systemMonospaced: .system(size: size, design: .monospaced)
+        case FontFamily.systemMonospaced: .system(size: size, design: .monospaced)
+        case nil, "": .custom(BundledFonts.mono, size: size)
         case let family?: .custom(family, size: size)
         }
     }
@@ -212,7 +213,8 @@ struct Theme: Sendable {
     private static func nsFont(_ family: String?, size: CGFloat, bold: Bool) -> NSFont {
         let weight: NSFont.Weight = bold ? .semibold : .regular
         if family == FontFamily.system { return .systemFont(ofSize: size, weight: weight) }
-        guard let family, !family.isEmpty, family != FontFamily.systemMonospaced,
+        let family = family.flatMap { $0.isEmpty ? nil : $0 } ?? BundledFonts.mono
+        guard family != FontFamily.systemMonospaced,
               let font = NSFontManager.shared.font(withFamily: family, traits: bold ? .boldFontMask : [], weight: 5, size: size) ?? NSFont(name: family, size: size)
         else { return .monospacedSystemFont(ofSize: size, weight: weight) }
         return bold ? NSFontManager.shared.convert(font, toHaveTrait: .boldFontMask) : font
@@ -221,7 +223,8 @@ struct Theme: Sendable {
     private static func css(_ family: String?) -> String {
         switch family {
         case FontFamily.system: DocumentTheme.systemFont
-        case nil, "", FontFamily.systemMonospaced: DocumentTheme.monoFont
+        case FontFamily.systemMonospaced: DocumentTheme.monoFont
+        case nil, "": DocumentTheme.bundledMonoFont
         case let family?: "\"\(family)\", \(FontFamilies.isFixedPitch(family) ? DocumentTheme.monoFont : DocumentTheme.systemFont)"
         }
     }

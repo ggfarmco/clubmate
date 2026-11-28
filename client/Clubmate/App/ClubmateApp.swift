@@ -1,10 +1,12 @@
 import AppKit
 import SwiftUI
 
+import ClubmateDocument
 import ClubmateKit
 
 @main
 struct ClubmateApp: App {
+    private let fonts = BundledFonts.register()
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @State private var app = AppModel()
 

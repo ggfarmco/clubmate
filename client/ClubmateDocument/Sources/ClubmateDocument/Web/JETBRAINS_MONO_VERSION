@@ -1,0 +1,5 @@
+JetBrains Mono 2.304
+files fonts/variable/JetBrainsMono[wght].ttf, fonts/variable/JetBrainsMono-Italic[wght].ttf from https://deps.files.ghostty.org/JetBrainsMono-2.304.tar.gz (the archive libghostty embeds)
+shasum 5388d147615378aeca4ac31df1d35e9842620788 JetBrainsMono.ttf
+shasum b7fccf756a0d9efb8c6173b9a838a338d1a1583a JetBrainsMono-Italic.ttf
+license OFL-1.1 (JETBRAINS_MONO_LICENSE)
