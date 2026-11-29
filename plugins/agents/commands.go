@@ -7,7 +7,10 @@ import (
 	"fmt"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/agents/api"
@@ -50,6 +53,7 @@ var (
 		"agents.sessions-older": withArgs((*app).sessionsOlderCommand),
 		"agents.search":         withArgs((*app).searchCommand),
 		"agents.notify":         withArgs((*app).notifyCommand),
+		"agents.rename":         withArgs((*app).renameCommand),
 		"agents.finish-default": withArgs((*app).finishDefaultCommand),
 		"agents.afk":            withArgs((*app).afkCommand),
 		"agents.afk-default":    withArgs((*app).afkDefaultCommand),
@@ -143,6 +147,7 @@ var (
 	errUnknownCmd    = errors.New("unknown command")
 	errRelativeRoot  = errors.New("stop-root: path must be absolute")
 	errNotDescendant = errors.New("the session was not started by this agent")
+	errRenameTitle   = fmt.Errorf("invalid_params: title must be 1 to %d characters with no line breaks or other control characters", renameRunes)
 	errHeldByGate    = errors.New("a Done gate holds this session's turn; only the user can stop it")
 	errVoiceOnly     = errors.New("invalid_params: only the voice plugin may set disallowedTools, systemPrompt or mode")
 	errOriginOnly    = errors.New("invalid_params: only the cron plugin may set cronJob and only the triggers plugin may set trigger")
@@ -266,6 +271,15 @@ type permissionArgs struct {
 	Session string `json:"session"`
 	Request string `json:"request"`
 	Option  string `json:"option"`
+}
+
+type renameArgs struct {
+	Session string `json:"session"`
+	Title   string `json:"title"`
+}
+
+type renameResult struct {
+	Title string `json:"title"`
 }
 
 type notifyArgs struct {
@@ -534,6 +548,23 @@ func (a *app) notifyCommand(_ context.Context, cmd pluginsdk.CommandRun, args no
 	}
 	a.setNotify(s, args.Policy)
 	return nil, nil
+}
+
+func (a *app) renameCommand(_ context.Context, cmd pluginsdk.CommandRun, args renameArgs) (any, error) {
+	title := strings.TrimSpace(args.Title)
+	if title == "" || strings.IndexFunc(title, unicode.IsControl) >= 0 || utf8.RuneCountInString(title) > renameRunes {
+		return nil, errRenameTitle
+	}
+	args.Session = cmp.Or(args.Session, cmd.Caller)
+	s, err := a.lookup(cmd.WorkspaceID, args.Session)
+	if err != nil {
+		return nil, err
+	}
+	self := a.bySession(cmd) && args.Session == cmd.Caller
+	if a.bySession(cmd) && !self && !a.descendantOf(args.Session, cmd.Caller) {
+		return nil, errNotDescendant
+	}
+	return renameResult{Title: a.rename(s, title, !self)}, nil
 }
 
 func (a *app) finishDefaultCommand(ctx context.Context, cmd pluginsdk.CommandRun, args finishArgs) (any, error) {

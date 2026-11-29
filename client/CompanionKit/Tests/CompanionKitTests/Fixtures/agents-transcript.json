@@ -6,6 +6,7 @@
     "agent": "claude",
     "agentSessionId": "claude-session-1",
     "title": "Refactor the cart total into its own function",
+    "titleAsks": 1,
     "status": "waiting",
     "mode": "default",
     "modeLabel": "Ask before edits",

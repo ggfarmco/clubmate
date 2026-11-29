@@ -357,7 +357,7 @@ func TestComposerAttachesADroppedImageByItsBytes(t *testing.T) {
 		}
 		blocks = append(blocks, b.Type)
 	}
-	assert.Equal(t, []string{"text", "image", "image", "resource_link logo.png", "resource_link notes.txt", "text"}, blocks)
+	assert.Equal(t, []string{"text", "image", "image", "resource_link logo.png", "resource_link notes.txt", "text", "text"}, blocks)
 	assert.Equal(t, "image/png", p.Prompt[1].MimeType)
 	data, err := base64.StdEncoding.DecodeString(p.Prompt[1].Data)
 	require.NoError(t, err)

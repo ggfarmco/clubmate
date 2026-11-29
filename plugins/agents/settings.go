@@ -322,6 +322,20 @@ func (a *app) effectiveAFK(rec record) bool {
 	return false
 }
 
+func (a *app) rename(s *session, title string, force bool) string {
+	s.mu.Lock()
+	set := force || !s.rec.TitleSet
+	if set {
+		s.rec.Title, s.rec.TitleSet = title, true
+	}
+	title = s.rec.Title
+	s.mu.Unlock()
+	if set {
+		s.changed(changeUpdate, true)
+	}
+	return title
+}
+
 func (a *app) setNotify(s *session, policy string) {
 	s.mu.Lock()
 	s.rec.Notify = storedNotify(policy)
