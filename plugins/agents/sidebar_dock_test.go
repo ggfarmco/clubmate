@@ -177,6 +177,27 @@ func TestRunInTwoScopesKeepsIDsUnique(t *testing.T) {
 	assert.Equal(t, foldKey("run:gr_1"), foldKey("run:gr_1@2"))
 }
 
+func TestDuplicateItemIDKeepsTreeValidAndOpensTheSession(t *testing.T) {
+	t.Parallel()
+	now := time.Now()
+	rows := []sessionRow{
+		{Rec: record{ID: "own", Worktree: "/r", Title: "T own", Status: statusIdle, UpdatedAt: now}},
+		{Rec: record{ID: "own", Worktree: "/r/b", Title: "T own", Status: statusIdle, UpdatedAt: now}},
+	}
+	tree := sidebarView(rows, "own", nil, now, "/r", nil, false, sidebarSearch{}, 0, sidebarPlus{}, nil)
+	require.NoError(t, internalsdui.Validate(tree))
+	items := nodesOf(tree, "tree")[0].Props["items"].([]sdui.TreeItem)
+	repeat := findItem(items, "own"+dupMark+"2")
+	require.NotNil(t, findItem(items, "own"))
+	require.NotNil(t, repeat)
+	value, err := json.Marshal(repeat.ID)
+	require.NoError(t, err)
+	id, err := treeItemID(pluginsdk.UIEvent{Action: actSelect, Value: value})
+	require.NoError(t, err)
+	assert.Equal(t, "own", id)
+	assert.Equal(t, []string{"own"}, shownSessions(items))
+}
+
 func TestEmptiedRunShowsWithoutSessions(t *testing.T) {
 	t.Parallel()
 	plus := plusDock()

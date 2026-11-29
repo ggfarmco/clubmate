@@ -4,11 +4,13 @@ import (
 	"cmp"
 	"fmt"
 	"math"
+	"os"
 	"path"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"clubmate/pkg/sdui"
@@ -350,10 +352,19 @@ func sidebarView(rows []sessionRow, selected string, collapsed map[string]bool, 
 		groups = append(groups, group)
 	}
 	pointHome(groups, asksHome(inbox))
-	uniqueRunIDs(groups, map[string]int{})
+	uniqueItemIDs(groups, map[string]int{})
 	numberRows(groups, numbered)
 	return sdui.VStack(append(head(field), docked(sdui.WithTreeHold(sdui.Tree(sessionsTree, groups, selected), sessionsTree)))...)
 }
+
+const dupMark = "@dup"
+
+const dupLogKeep = 256
+
+var dupLogged = struct {
+	mu   sync.Mutex
+	seen map[string]bool
+}{seen: map[string]bool{}}
 
 func asksHome(inbox []inboxEntry) map[string]bool {
 	out := map[string]bool{}
@@ -388,16 +399,39 @@ func (plus sidebarPlus) emptiedRuns() []sdui.TreeItem {
 	return out
 }
 
-func uniqueRunIDs(items []sdui.TreeItem, seen map[string]int) {
+func uniqueItemIDs(items []sdui.TreeItem, seen map[string]int) {
 	for i := range items {
-		if strings.HasPrefix(items[i].ID, runPrefix) {
-			seen[items[i].ID]++
-			if n := seen[items[i].ID]; n > 1 {
-				items[i].ID += "@" + strconv.Itoa(n)
+		id := items[i].ID
+		seen[id]++
+		if n := seen[id]; n > 1 {
+			items[i].ID = id + dupMark + strconv.Itoa(n)
+			if !strings.HasPrefix(id, runPrefix) {
+				logDuplicate(id, items[i].ID)
 			}
 		}
-		uniqueRunIDs(items[i].Children, seen)
+		uniqueItemIDs(items[i].Children, seen)
 	}
+}
+
+func logDuplicate(id, shown string) {
+	dupLogged.mu.Lock()
+	defer dupLogged.mu.Unlock()
+	if dupLogged.seen[id] {
+		return
+	}
+	if len(dupLogged.seen) >= dupLogKeep {
+		clear(dupLogged.seen)
+	}
+	dupLogged.seen[id] = true
+	fmt.Fprintf(os.Stderr, "agents: sidebar tree: duplicate item id %.120q, shown as %s\n", id, shown)
+}
+
+func undup(id string) string {
+	base, n, ok := strings.Cut(id, dupMark)
+	if !ok || n == "" || strings.Trim(n, "0123456789") != "" {
+		return id
+	}
+	return base
 }
 
 func pausedGroups(resets []int64, paused map[int64][]sessionRow, kids map[string][]sessionRow, collapsed map[string]bool, now time.Time, oldest map[string]time.Time) []sdui.TreeItem {
@@ -558,7 +592,7 @@ func findTree(n sdui.Node) (sdui.Node, bool) {
 func shownSessions(items []sdui.TreeItem) []string {
 	var ids []string
 	for _, item := range items {
-		if !strings.HasPrefix(item.ID, groupPrefix) && !strings.HasPrefix(item.ID, mirrorPrefix) && !strings.HasPrefix(item.ID, hitPrefix) && !strings.HasPrefix(item.ID, repoPrefix) && !strings.HasPrefix(item.ID, runPrefix) {
+		if undup(item.ID) == item.ID && !strings.HasPrefix(item.ID, groupPrefix) && !strings.HasPrefix(item.ID, mirrorPrefix) && !strings.HasPrefix(item.ID, hitPrefix) && !strings.HasPrefix(item.ID, repoPrefix) && !strings.HasPrefix(item.ID, runPrefix) {
 			ids = append(ids, item.ID)
 		}
 		ids = append(ids, shownSessions(item.Children)...)
