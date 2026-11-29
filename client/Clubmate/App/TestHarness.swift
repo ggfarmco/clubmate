@@ -159,13 +159,13 @@ final class TestHarness {
                 routes.append("voice")
             } else if KeyMonitorView.ordered(monitors.allObjects).contains(where: { $0.deliver(down) }) {
                 routes.append(overTerminal ? "monitor over terminal" : "monitor")
-            } else if combo.command || combo.control, overTerminal, let title = menuKey(down, targeted: true) {
+            } else if combo.command || combo.control || combo.option, overTerminal, let title = menuKey(down, targeted: true) {
                 routes.append("menu \(title) over terminal")
             } else if overTerminal {
                 throw TestModeError("a terminal has focus and neither a key monitor nor an app command took \(combo.label); keys are never sent to terminals")
             } else if combo.command, window.performKeyEquivalent(with: down) {
                 routes.append("shortcut")
-            } else if combo.command || combo.control, let title = menuKey(down) {
+            } else if combo.command || combo.control || combo.option, let title = menuKey(down) {
                 routes.append("menu \(title)")
             } else if window.isAlert {
                 NSApp.postEvent(down, atStart: false)
