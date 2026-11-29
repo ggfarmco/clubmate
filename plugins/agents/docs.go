@@ -177,6 +177,9 @@ type docsPresented struct {
 }
 
 func (a *app) docPresented(mode string, p docsPresented) {
+	if mode == docGateOpen {
+		a.dropSeenDoc(p)
+	}
 	s := a.session(p.Session)
 	if s == nil || p.Path == "" {
 		return
@@ -198,6 +201,37 @@ func (a *app) docPresented(mode string, p docsPresented) {
 	if shown {
 		s.changed(changeUpdate, false)
 	}
+}
+
+func (a *app) dropSeenDoc(p docsPresented) {
+	file := docFile(p.Path)
+	seen := func(d gatedDoc) bool { return d.Workspace == p.Workspace && docFile(d.Path) == file }
+	for _, s := range a.allSessions() {
+		if s.dropKeptDocs(seen) {
+			s.changed(changeUpdate, true)
+		}
+	}
+}
+
+func (s *session) dropKeptDocs(seen func(gatedDoc) bool) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	kept := slices.DeleteFunc(slices.Clone(s.rec.OpenOnSelect), seen)
+	dropped := len(kept) < len(s.rec.OpenOnSelect)
+	if dropped {
+		s.rec.OpenOnSelect = kept
+	}
+	if l := s.rec.DocsLater; l != nil {
+		rest := slices.DeleteFunc(slices.Clone(l.Docs), seen)
+		if len(rest) < len(l.Docs) {
+			dropped = true
+			s.rec.DocsLater = nil
+			if len(rest) > 0 {
+				s.rec.DocsLater = &docsLater{Lead: l.Lead, Docs: rest}
+			}
+		}
+	}
+	return dropped
 }
 
 func (s *session) present(turn int, p presentedDoc) {
@@ -823,8 +857,12 @@ func (a *app) runDocs(ctx context.Context, id, workspaceID string, args map[stri
 }
 
 func replayKey(mode, path string) string {
+	return mode + "\x00" + docFile(path)
+}
+
+func docFile(path string) string {
 	file, _, _ := strings.Cut(path, "#")
-	return mode + "\x00" + gitrepo.Canonical(file)
+	return gitrepo.Canonical(file)
 }
 
 func (s *session) expectReplay(d gatedDoc) {

@@ -259,7 +259,9 @@ func TestNewestKeptDocOpensAndOlderWaitInTheHeaderChip(t *testing.T) {
 	testutil.Eventually(t, func() bool { return len(g.session(t, g.ws, g.sid).DocsWaiting) == 2 }, wait)
 
 	g.h.Event(t, g.ws, "agents.sidebar", "sessions", "select", g.sid)
-	testutil.Eventually(t, func() bool { return g.shownAt(t, "docs.opened", notes) && len(g.session(t, g.ws, g.sid).DocsWaiting) == 0 }, wait)
+	testutil.Eventually(t, func() bool {
+		return g.shownAt(t, "docs.opened", notes) && len(g.session(t, g.ws, g.sid).DocsWaiting) == 0
+	}, wait)
 	testutil.Never(t, func() bool { return g.shownAt(t, "docs.opened", g.spec) }, quiet)
 	g.restartPlugin(t, g.ws)
 	g.h.Event(t, g.ws, "agents.sidebar", "sessions", "select", g.sid)
@@ -272,6 +274,60 @@ func TestNewestKeptDocOpensAndOlderWaitInTheHeaderChip(t *testing.T) {
 
 	testutil.Eventually(t, func() bool { return g.shownAt(t, "docs.opened", g.spec) }, wait)
 	g.h.WaitSlot(t, g.ws, "agents.main", func(n sdui.Node) bool { return len(cardsOf(n, "header")) > 0 && laterDocs(t, n) == nil })
+	write(t, g.hold, "")
+}
+
+func TestDocOpenedByAnotherSessionStopsWaiting(t *testing.T) {
+	t.Parallel()
+	g := startGatedDocs(t, []string{"child"})
+	other := g.newSession(t, g.ws)
+	dir := filepath.Dir(g.spec)
+	notes, plan := filepath.Join(dir, "notes.md"), filepath.Join(dir, "plan.md")
+	write(t, notes, "# Notes\n")
+	write(t, plan, "# Plan\n")
+	for _, path := range []string{g.spec, notes, plan} {
+		require.NoError(t, g.runAs(t, g.ws, g.sid, "docs.open", map[string]any{"path": path}, nil))
+	}
+	waiting := func() []string {
+		var out []string
+		for _, d := range g.session(t, g.ws, g.sid).DocsWaiting {
+			out = append(out, filepath.Base(d.Path))
+		}
+		return out
+	}
+	testutil.Eventually(t, func() bool { return len(waiting()) == 3 }, wait)
+
+	g.h.Event(t, g.ws, "agents.sidebar", "sessions", "select", other)
+	require.NoError(t, g.runAs(t, g.ws, other, "docs.open", map[string]any{"path": plan}, nil))
+	testutil.Eventually(t, func() bool { return slices.Equal(waiting(), []string{"notes.md", "spec.md"}) }, wait)
+
+	g.h.Event(t, g.ws, "agents.sidebar", "sessions", "select", g.sid)
+	main := g.h.WaitSlot(t, g.ws, "agents.main", func(n sdui.Node) bool { return laterDocs(t, n) != nil })
+	assert.Equal(t, "notes.md +1", laterDocs(t, main).Label)
+
+	g.h.Event(t, g.ws, "agents.sidebar", "sessions", "select", other)
+	require.NoError(t, g.runAs(t, g.ws, other, "docs.open", map[string]any{"path": g.spec + "#top"}, nil))
+	g.restartPlugin(t, g.ws)
+	g.h.Event(t, g.ws, "agents.sidebar", "sessions", "select", g.sid)
+	g.h.WaitSlot(t, g.ws, "agents.main", func(n sdui.Node) bool { return len(cardsOf(n, "header")) > 0 && laterDocs(t, n) == nil })
+	assert.Empty(t, waiting())
+	write(t, g.hold, "")
+}
+
+func TestDocKeptForAnotherSessionOpensAndStopsItsOwnCopy(t *testing.T) {
+	t.Parallel()
+	g := startGatedDocs(t, []string{"child"})
+	other := g.newSession(t, g.ws)
+	g.h.Event(t, g.ws, "agents.sidebar", "sessions", "select", g.newSession(t, g.ws))
+	require.NoError(t, g.runAs(t, g.ws, other, "docs.open", map[string]any{"path": g.spec}, nil))
+	require.NoError(t, g.runAs(t, g.ws, g.sid, "docs.open", map[string]any{"path": g.spec, "session": other}, nil))
+	testutil.Eventually(t, func() bool {
+		return len(g.session(t, g.ws, g.sid).DocsWaiting) == 1 && len(g.session(t, g.ws, other).DocsWaiting) == 1
+	}, wait)
+
+	g.h.Event(t, g.ws, "agents.sidebar", "sessions", "select", g.sid)
+
+	testutil.Eventually(t, func() bool { return g.shown(t, "docs.opened") && len(g.session(t, g.ws, other).DocsWaiting) == 0 }, wait)
 	write(t, g.hold, "")
 }
 
