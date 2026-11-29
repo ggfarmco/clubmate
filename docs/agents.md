@@ -229,7 +229,7 @@ Groups. The plugin also sends each session's `group` in `agents.sessions`, the s
 
 Oldest first. A session that needs you also carries `needsYouSince` in `agents.sessions`: when its pending request was made, or when its turn ended with the question. Every list of sessions that need you is ordered by it, oldest first, ties by session id: the Needs you group on top of the Mac and phone lists (a top-level session counts with the oldest request in its subtree, see § Needs you inbox in [Session order](#session-order)), the bell's pinned items and the phone's "Needs you" list across workspaces and Macs.
 
-A session that needs you is never folded. In the Mac sidebar the worktree group, the Service group, the graph run and every parent above it are expanded while it needs you, whatever the user folded. The exception is a parent with repos, which folds and keeps that row pinned under it (see [Task tree](#task-tree)). On the phone a subagent or child that asks is a nested row under its parent, one step in (24pt) with no separator between them, never hidden in a folded group.
+A session that needs you is never folded. In the Mac sidebar the Needs you group never folds (its `collapse` is not stored, a fold stored by an older build is ignored; the phone never folds it either), and the worktree group, the Service group, the graph run and every parent above it are expanded while it needs you, whatever the user folded. The exception is a parent with repos, which folds and keeps that row pinned under it (see [Task tree](#task-tree)). On the phone a subagent or child that asks is a nested row under its parent, one step in (24pt) with no separator between them, never hidden in a folded group.
 
 ### Needs an answer
 

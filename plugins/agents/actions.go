@@ -379,6 +379,9 @@ func (a *app) act(ctx context.Context, ev pluginsdk.UIEvent) error {
 			return nil
 		}
 		key := foldKey(id)
+		if key == inboxNeedsKey {
+			return nil
+		}
 		if (key == closedKey || key == olderKey) && ev.Action == actCollapse {
 			p := a.workspaceState(ev.WorkspaceID)
 			a.uiMu.Lock()
