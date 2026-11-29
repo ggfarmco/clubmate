@@ -18,7 +18,7 @@
       {"keys": "opt+8", "action": "Pick the question's 8th option", "when": "a question is pending"},
       {"keys": "opt+9", "action": "Pick the question's 9th option", "when": "a question is pending"},
       {"keys": "space", "action": "Un-tick or tick the focused repo", "when": "a connect card has focus"},
-      {"keys": "opt+o", "action": "Open the Open filter: every open item of the workspace, one queue", "when": "in Agents"},
+      {"keys": "opt+o", "action": "Show or hide the open items queue of the workspace in the main pane", "when": "in Agents"},
       {"keys": "j", "action": "Next open item", "when": "an open items card or the Open queue has focus"},
       {"keys": "down", "action": "Next open item, or the next repo on a connect card", "when": "an open items card, the Open queue or a connect card has focus"},
       {"keys": "k", "action": "Previous open item", "when": "an open items card or the Open queue has focus"},

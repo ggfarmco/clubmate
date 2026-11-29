@@ -44,10 +44,8 @@ type reviewerNest struct {
 func gateCounts(rows []gateRow, queues []queueRow, reviewersAsking int) gateCount {
 	c := gateCount{Gated: len(rows), Asking: reviewersAsking}
 	for _, q := range queues {
+		c.InLine += q.inLine()
 		for _, e := range q.Entries {
-			if e.Mode != queueModeDirty {
-				c.InLine++
-			}
 			if e.State == queueAsks {
 				c.Asking++
 			}

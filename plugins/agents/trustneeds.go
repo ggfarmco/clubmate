@@ -193,16 +193,6 @@ func trustInfo(workspace string, n trustNeed) sessionInfo {
 	}
 }
 
-func needEntries(needs map[string]runNeed, infos []sessionInfo) []string {
-	out := slices.Sorted(maps.Keys(needs))
-	for _, info := range infos {
-		if info.Kind == kindGate {
-			out = append(out, info.ID)
-		}
-	}
-	return out
-}
-
 func (a *app) pollTrust(r holdRef) {
 	id := r.s.snapshot().ID + "/" + r.gate
 	if a.trustPoll <= 0 {

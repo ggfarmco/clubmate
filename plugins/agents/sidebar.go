@@ -109,39 +109,37 @@ var (
 )
 
 type sessionRow struct {
-	Rec       record
-	Ungated   *ungatedView
-	Activity  string
-	Started   time.Time
-	Notify    string
-	Children  string
-	CloseAsk  string
-	Branch    string
-	Detached  bool
-	Asking    bool
-	Since     time.Time
-	Review    *reviewProgress
-	RunNeed   *runNeed
-	GateAsk   *runNeed
-	RunRow    *api.RunRow
-	Nest      *reviewerNest
-	Open      int
-	Landing   *landingView
-	TreeNeeds bool
-	Group     string
-	Until     int64
-	Older     bool
-	Owner     *queueOwned
+	Rec      record
+	Ungated  *ungatedView
+	Activity string
+	Started  time.Time
+	Notify   string
+	Children string
+	CloseAsk string
+	Branch   string
+	Detached bool
+	Asking   bool
+	Since    time.Time
+	Review   *reviewProgress
+	RunNeed  *runNeed
+	GateAsk  *runNeed
+	RunRow   *api.RunRow
+	Nest     *reviewerNest
+	Open     int
+	Landing  *landingView
+	Group    string
+	Until    int64
+	Older    bool
+	Owner    *queueOwned
 }
 
 type sidebarPlus struct {
-	runs     []api.RunRow
-	dock     []api.DockRow
-	gates    []sdui.TreeItem
-	graphs   []sdui.TreeItem
-	open     string
-	needRuns []string
-	older    olderSide
+	runs   []api.RunRow
+	dock   []api.DockRow
+	gates  []sdui.TreeItem
+	graphs []sdui.TreeItem
+	open   string
+	older  olderSide
 }
 
 type olderSide struct {
@@ -283,7 +281,7 @@ func sidebarView(rows []sessionRow, selected string, collapsed map[string]bool, 
 		return sdui.VStack(append(head(field), docked(results))...)
 	}
 	numbered := numberedSet(roots)
-	_, oldest := markRoots(roots, kids)
+	oldest := markRoots(roots, kids)
 	type bucket struct {
 		label    string
 		detached bool
@@ -610,29 +608,23 @@ type treeTally struct {
 	kids   map[string][]sessionRow
 	oldest map[string]time.Time
 	seen   map[string]bool
-	runs   []string
 	open   int
-	needs  bool
 }
 
-func markRoots(roots []sessionRow, kids map[string][]sessionRow) (map[string][]string, map[string]time.Time) {
-	runs := map[string][]string{}
+func markRoots(roots []sessionRow, kids map[string][]sessionRow) map[string]time.Time {
 	t := treeTally{kids: kids, oldest: map[string]time.Time{}, seen: map[string]bool{}}
 	for i, row := range roots {
 		clear(t.seen)
-		t.runs, t.open, t.needs = nil, 0, false
-		t.walk(row, true)
-		runs[row.Rec.ID], roots[i].Open, roots[i].TreeNeeds = t.runs, t.open, t.needs
+		t.open = 0
+		t.walk(row)
+		roots[i].Open = t.open
 	}
-	return runs, t.oldest
+	return t.oldest
 }
 
-func (t *treeTally) walk(row sessionRow, root bool) time.Time {
+func (t *treeTally) walk(row sessionRow) time.Time {
 	t.seen[row.Rec.ID] = true
 	t.open += row.Rec.OpenCount
-	if !root && (needsYou(row.Rec) || row.GateAsk != nil) {
-		t.needs = true
-	}
 	var at time.Time
 	if needsYou(row.Rec) {
 		at = cmp.Or(row.Since, row.Rec.UpdatedAt)
@@ -641,7 +633,6 @@ func (t *treeTally) walk(row sessionRow, root bool) time.Time {
 		if n == nil {
 			continue
 		}
-		t.runs = append(t.runs, n.Run)
 		if at.IsZero() || n.Since.Before(at) {
 			at = n.Since
 		}
@@ -650,7 +641,7 @@ func (t *treeTally) walk(row sessionRow, root bool) time.Time {
 		if t.seen[kid.Rec.ID] {
 			continue
 		}
-		if k := t.walk(kid, false); !k.IsZero() && (at.IsZero() || k.Before(at)) {
+		if k := t.walk(kid); !k.IsZero() && (at.IsZero() || k.Before(at)) {
 			at = k
 		}
 	}

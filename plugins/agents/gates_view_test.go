@@ -527,6 +527,17 @@ func TestLandGatesDockRowReadsAskingThenInLineThenHeld(t *testing.T) {
 	assert.Equal(t, []string{"Land gates", "2", "2", ""}, read([]gateRow{land, {gateConfig: gateConfig{ID: "gt_idle", Point: gatePointLand}}}, nil))
 }
 
+func TestQueueTooltipAndDockRowCountBranchesNotDirtyEdits(t *testing.T) {
+	t.Parallel()
+	q := queueRow{ID: "q1", Title: "main", Entries: []queueEntryRow{{ID: "e1", Mode: queueModeBranch, State: queueHead}, {ID: "e2", Mode: queueModeDirty, State: queueBlocked}}}
+	land := gateRow{gateConfig: gateConfig{ID: "gt_land", Point: gatePointLand}, Name: "Landing into main"}
+
+	assert.Equal(t, "1 in line", dockRows(nil, gateCounts([]gateRow{land}, []queueRow{q}, 0), nil)[1].Detail)
+	assert.Equal(t, "main · 1 in line", queueDockItems([]queueRow{q})[0].Help)
+	dressQueue(&q, nil)
+	assert.Equal(t, "1 in line", q.Detail)
+}
+
 func TestGatesDockCountsCallsNotHolds(t *testing.T) {
 	t.Parallel()
 	push := gateRow{gateConfig: gateConfig{ID: "gt_push", Point: gatePointTool}, Name: "Tool call · git push", Landings: []gateLanding{{State: gateStateReview, held: "agt_1/c1"}, {State: gateStateReview, held: "agt_1/c2"}}}
