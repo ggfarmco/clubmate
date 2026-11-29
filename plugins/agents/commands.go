@@ -13,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/agents/agent"
 	"clubmate/plugins/agents/api"
 	"clubmate/plugins/agents/graphs"
 )
@@ -58,6 +59,7 @@ var (
 		"agents.afk":            withArgs((*app).afkCommand),
 		"agents.afk-default":    withArgs((*app).afkDefaultCommand),
 		"agents.model-arms":     withArgs((*app).armsCommand),
+		"agents.models":         withArgs((*app).modelsCommand),
 		"agents.usage":          (*app).usageCommand,
 		"agents.activity":       (*app).activityCommand,
 		"agents.stop-root":      withArgs((*app).stopRootCommand),
@@ -659,7 +661,7 @@ func (a *app) transcriptCommand(ctx context.Context, cmd pluginsdk.CommandRun, a
 	}
 	if args.Last {
 		v = v.lastTurn()
-	} else if v.Session.Agent == agentClaude {
+	} else if agent.Can(agentOf(v.Session)).Advisor {
 		v.Advisor = a.sessionAdvisor(ctx, v.Session)
 	}
 	if args.Slim {

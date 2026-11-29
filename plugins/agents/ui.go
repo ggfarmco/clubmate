@@ -17,6 +17,7 @@ import (
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
+	"clubmate/plugins/agents/agent/npm"
 	"clubmate/plugins/agents/api"
 	"clubmate/plugins/agents/internal/claudectx"
 	"clubmate/plugins/internal/gitrepo"
@@ -49,6 +50,7 @@ type uiState struct {
 	reposChecked   map[string]bool
 	auth           map[string]authCommand
 	signIns        map[string]string
+	browserAuth    map[string]context.CancelFunc
 	nodeProblem    string
 	installing     bool
 	resumable      map[string]bool
@@ -135,7 +137,7 @@ type sessionUI struct {
 
 func newUIState() uiState {
 	return uiState{
-		ui: map[string]*workspaceUI{}, goneWorkspaces: map[string]bool{}, reposChecked: map[string]bool{}, auth: map[string]authCommand{}, signIns: map[string]string{},
+		ui: map[string]*workspaceUI{}, goneWorkspaces: map[string]bool{}, reposChecked: map[string]bool{}, auth: map[string]authCommand{}, signIns: map[string]string{}, browserAuth: map[string]context.CancelFunc{},
 		resumable: map[string]bool{}, forks: map[string]bool{}, steers: map[string]bool{}, noResume: map[string]bool{}, advisors: map[string]string{},
 		present: map[string]bool{}, sections: map[string]string{}, watched: map[string][]string{}, editorFiles: map[string]editorFile{},
 		currentReviews: map[string]map[string]string{}, wikiPages: map[string]wikiPage{},
@@ -599,6 +601,8 @@ func (a *app) screen(ctx context.Context, workspaceID string, s *session, childr
 		Composer:     sid + "/composer/" + strconv.Itoa(st.gen),
 		Steers:       a.steers[v.Session.Agent],
 		NeedsAuth:    needsAuth,
+		SignInLabel:  a.signInLabelLocked(v.Session),
+		Browsing:     a.browserAuth[v.Session.Agent] != nil,
 		Continue:     cannotResume,
 		SignIn:       st.signIn,
 		NodeProblem:  a.nodeProblem,
@@ -863,6 +867,7 @@ func (a *app) setCollapsed(ctx context.Context, workspaceID string, keys map[str
 
 func (a *app) recoveryLocked(rec record) (needsAuth, cannotResume bool) {
 	_, needsAuth = a.auth[rec.ID]
+	needsAuth = needsAuth || rec.SignIn != ""
 	resumable, known := a.resumable[rec.Agent]
 	return needsAuth, rec.AgentSessionID != "" && (a.noResume[rec.ID] || known && !resumable)
 }
@@ -889,7 +894,7 @@ func (a *app) setInstalling(on bool) {
 
 func (a *app) setNodeProblem(err error) {
 	text := ""
-	var nv nodeVersionError
+	var nv npm.VersionError
 	if errors.As(err, &nv) {
 		text = nv.Error()
 	}

@@ -39,6 +39,9 @@ type script struct {
 	Prompt                []step                    `json:"prompt"`
 	After                 []step                    `json:"after"`
 	AfterFail             bool                      `json:"afterFail"`
+	Profile               string                    `json:"profile"`
+	AuthWait              string                    `json:"authWait"`
+	Rollouts              string                    `json:"rollouts"`
 }
 
 type step struct {
@@ -68,7 +71,11 @@ type step struct {
 	Complete    string          `json:"complete"`
 }
 
-const loginArg = "--fake-login"
+const (
+	loginArg     = "--fake-login"
+	profileCodex = "codex"
+	chatGPT      = "chat-gpt"
+)
 
 func login(path string) int {
 	if err := os.WriteFile(path, []byte("ok"), 0o600); err != nil {
@@ -94,6 +101,7 @@ type agent struct {
 	turns     atomic.Int64
 	placesMu  sync.Mutex
 	places    map[string]place
+	withdrawn sync.Map
 }
 
 type place struct {
@@ -127,6 +135,9 @@ func main() {
 		os.Exit(login(a.script.AuthFile))
 	}
 	a.record("start", map[string]string{"workspace": contract.WorkspaceFromEnv(), "ppid": strconv.Itoa(os.Getppid())})
+	if a.script.Profile == profileCodex {
+		a.record("env", ownEnv())
+	}
 	fmt.Fprintln(os.Stdout, "fakeagent: not a JSON line")
 	a.conn = acp.NewConn(os.Stdin, os.Stdout, a, nil)
 	a.conn.Start()
@@ -147,8 +158,25 @@ func (a *agent) record(method string, params any) {
 	_, _ = a.log.Write(append(line, '\n'))
 }
 
+func ownEnv() map[string]string {
+	out := map[string]string{}
+	for _, kv := range os.Environ() {
+		name, value, _ := strings.Cut(kv, "=")
+		if strings.HasPrefix(name, "CLUBMATE_") || strings.HasPrefix(name, "GIT_CONFIG_") || name == "CODEX_CONFIG" {
+			out[name] = value
+		}
+	}
+	return out
+}
+
 func (a *agent) Notify(method string, params json.RawMessage) {
 	a.record(method, params)
+	if method == acp.MethodCancelRequest {
+		var n acp.CancelRequestNotification
+		if json.Unmarshal(params, &n) == nil {
+			a.withdrawn.Store(acp.RequestKey(n.RequestID), true)
+		}
+	}
 	if method == acp.MethodSessionCancel {
 		var req acp.SessionRequest
 		_ = json.Unmarshal(params, &req)
@@ -156,7 +184,7 @@ func (a *agent) Notify(method string, params json.RawMessage) {
 	}
 }
 
-func (a *agent) Request(ctx context.Context, _, method string, params json.RawMessage) (any, error) {
+func (a *agent) Request(ctx context.Context, id, method string, params json.RawMessage) (any, error) {
 	a.record(method, params)
 	var req acp.SessionRequest
 	_ = json.Unmarshal(params, &req)
@@ -176,10 +204,14 @@ func (a *agent) Request(ctx context.Context, _, method string, params json.RawMe
 		if a.script.Steering {
 			res.Meta = &acp.InitializeMeta{Steering: acp.SteeringMeta{Supported: true}}
 		}
-		if a.script.AuthFile != "" {
+		if a.script.Profile == profileCodex {
+			res.AuthMethods = []json.RawMessage{json.RawMessage(`{"id":"api-key","name":"API Key"}`), json.RawMessage(`{"id":"` + chatGPT + `","name":"ChatGPT"}`)}
+		} else if a.script.AuthFile != "" {
 			res.AuthMethods = []json.RawMessage{json.RawMessage(`{"id":"login","name":"Fake login","type":"terminal","args":["` + loginArg + `"],"env":{"FAKEAGENT_SCRIPT":` + strconv.Quote(os.Getenv("FAKEAGENT_SCRIPT")) + `}}`)}
 		}
 		return res, nil
+	case acp.MethodAuthenticate:
+		return a.authenticate(id, params)
 	case acp.MethodSessionNew:
 		if a.script.AuthFile != "" {
 			if _, err := os.Stat(a.script.AuthFile); err != nil {
@@ -206,6 +238,11 @@ func (a *agent) Request(ctx context.Context, _, method string, params json.RawMe
 	case acp.MethodSessionResume:
 		var resume acp.ResumeSessionRequest
 		_ = json.Unmarshal(params, &resume)
+		if a.script.Rollouts != "" {
+			if _, err := os.Stat(filepath.Join(a.script.Rollouts, req.SessionID)); err != nil {
+				return nil, &acp.Error{Code: acp.CodeInternal, Message: "no rollout found for thread id " + req.SessionID}
+			}
+		}
 		a.remember(req.SessionID, resume.Cwd, resume.Meta)
 		go a.announce(req.SessionID)
 		return acp.ResumeSessionResponse{Modes: a.script.Modes, ConfigOptions: a.script.Configs}, nil
@@ -213,6 +250,9 @@ func (a *agent) Request(ctx context.Context, _, method string, params json.RawMe
 		var prompt acp.PromptRequest
 		_ = json.Unmarshal(params, &prompt)
 		a.cancelled.Delete(prompt.SessionID)
+		if a.script.Rollouts != "" {
+			_ = os.WriteFile(filepath.Join(a.script.Rollouts, prompt.SessionID), nil, 0o600)
+		}
 		a.turns.Add(1)
 		defer a.turns.Add(-1)
 		if err := a.run(ctx, prompt, a.script.Prompt); err != nil {
@@ -461,4 +501,24 @@ func (a *agent) run(ctx context.Context, prompt acp.PromptRequest, steps []step)
 		}
 	}
 	return nil
+}
+
+func (a *agent) authenticate(id string, params json.RawMessage) (any, error) {
+	var req acp.AuthenticateRequest
+	_ = json.Unmarshal(params, &req)
+	if a.script.Profile != profileCodex || req.MethodID != chatGPT {
+		return nil, &acp.Error{Code: -32602, Message: "unknown auth method " + req.MethodID}
+	}
+	if a.script.AuthWait != "" {
+		for _, err := os.Stat(a.script.AuthWait); err != nil; _, err = os.Stat(a.script.AuthWait) {
+			if _, gone := a.withdrawn.Load(id); gone {
+				return nil, &acp.Error{Code: acp.CodeInternal, Message: "Account login has ended"}
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+	}
+	if err := os.WriteFile(a.script.AuthFile, []byte("ok"), 0o600); err != nil {
+		return nil, &acp.Error{Code: acp.CodeInternal, Message: err.Error()}
+	}
+	return struct{}{}, nil
 }

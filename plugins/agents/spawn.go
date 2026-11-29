@@ -12,6 +12,7 @@ import (
 
 	"clubmate/pkg/id"
 	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/agents/agent"
 	"clubmate/plugins/agents/api"
 	"clubmate/plugins/internal/automation"
 	"clubmate/plugins/internal/gitrepo"
@@ -58,10 +59,11 @@ type worktreeOp struct {
 }
 
 func (a *app) newSession(ctx context.Context, h *pluginsdk.Host, workspaceID, from string, args newArgs) (newResult, error) {
-	agent := cmp.Or(args.Agent, agentClaude)
-	if agent != agentClaude {
-		return newResult{}, fmt.Errorf("%w: %s", errUnknownAgent, agent)
+	ag, err := a.startAgent(workspaceID, from, args)
+	if err != nil {
+		return newResult{}, err
 	}
+	agentID := ag.ID()
 	p, root, err := workspaceRoot(ctx, h, workspaceID)
 	if err != nil {
 		return newResult{}, err
@@ -70,11 +72,11 @@ func (a *app) newSession(ctx context.Context, h *pluginsdk.Host, workspaceID, fr
 		return newResult{}, fmt.Errorf("%w: %s=%s", errUnknownValue, finishID, args.Finish)
 	}
 	sid := id.New(api.IDPrefix)
-	exp, model, err := a.startExp(ctx, sid, args)
+	exp, model, err := a.startExp(ctx, sid, args, ag)
 	if err != nil {
 		return newResult{}, err
 	}
-	rec := record{ID: sid, Workspace: workspaceID, Agent: agent, Title: titleOf(args.Title), TitleSet: args.Title != "", Notify: storedNotify(args.Notify), DisallowedTools: args.DisallowedTools, SystemPrompt: args.SystemPrompt, StartMode: args.Mode, FirstMode: args.FirstMode, StartModel: model, StartEffort: args.Effort, Exp: exp, CronJob: args.CronJob, Trigger: args.Trigger}
+	rec := record{ID: sid, Workspace: workspaceID, Agent: agentID, Title: titleOf(args.Title), TitleSet: args.Title != "", Notify: storedNotify(args.Notify), DisallowedTools: args.DisallowedTools, SystemPrompt: args.SystemPrompt, StartMode: args.Mode, FirstMode: args.FirstMode, StartModel: model, StartEffort: args.Effort, Exp: exp, CronJob: args.CronJob, Trigger: args.Trigger}
 	if args.gate != nil {
 		rec.GateFor, rec.DisallowedTools = args.gate, gateReviewerDenied
 	}
@@ -114,6 +116,9 @@ func (a *app) newSession(ctx context.Context, h *pluginsdk.Host, workspaceID, fr
 		root = args.worktree
 	}
 	rec.Worktree = root
+	if err := a.toolGatesAllow(ctx, ag, root); err != nil {
+		return newResult{}, err
+	}
 	if prec.ID == "" {
 		rec.StartedBy = cmp.Or(args.startedBy, a.agentStarter(from, args))
 	}
@@ -313,4 +318,60 @@ func (a *app) newWorktree(ctx context.Context, workspaceID string, args worktree
 		return "", fmt.Errorf("create worktree %s: %w", args.Branch, err)
 	}
 	return note, nil
+}
+
+func (a *app) startAgent(workspaceID, from string, args newArgs) (agent.Agent, error) {
+	id := args.Agent
+	if id == "" {
+		id = agentClaude
+		if caller, err := a.lookup(workspaceID, from); err == nil {
+			id = caller.snapshot().Agent
+		}
+	}
+	ag, ok := agent.Get(id)
+	if !ok {
+		return nil, fmt.Errorf("%w: %s", errUnknownAgent, id)
+	}
+	if _, ok := ag.(agent.Service); ok {
+		return ag, nil
+	}
+	for _, arg := range []struct {
+		name string
+		set  bool
+	}{{"disallowedTools", len(args.DisallowedTools) > 0}, {"mode", args.Mode != ""}} {
+		if arg.set {
+			return nil, fmt.Errorf("invalid_params: %s is only for %s", arg.name, strings.Join(serviceAgents(), ", "))
+		}
+	}
+	return ag, nil
+}
+
+func serviceAgents() []string {
+	var out []string
+	for _, id := range agent.IDs() {
+		if ag, _ := agent.Get(id); ag != nil {
+			if _, ok := ag.(agent.Service); ok {
+				out = append(out, id)
+			}
+		}
+	}
+	return out
+}
+
+func (a *app) toolGatesAllow(ctx context.Context, ag agent.Agent, root string) error {
+	if agent.Can(ag).CallGates {
+		return nil
+	}
+	gates, err := a.gates(ctx)
+	if err != nil {
+		return err
+	}
+	repos := toolGatedRepos(gates)
+	if len(repos) == 0 {
+		return nil
+	}
+	if primary := primaryOf(ctx, root); primary != "" && slices.Contains(repos, primary) {
+		return fmt.Errorf("%s can't run here: this repo has Tool call gates", ag.Label())
+	}
+	return nil
 }

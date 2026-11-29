@@ -19,6 +19,7 @@ import (
 
 	"clubmate/internal/proc"
 	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/agent"
 	"clubmate/plugins/internal/gitrepo"
 	"clubmate/plugins/internal/toolgate"
 )
@@ -352,7 +353,7 @@ func gitMarker(worktree string) os.FileInfo {
 }
 
 func hookable(rec record) bool {
-	return rec.GateFor == nil && rec.Night == ""
+	return rec.GateFor == nil && rec.Night == "" && agent.Can(agentOf(rec)).CallGates
 }
 
 func (a *app) toolHookDir(ctx context.Context, rec record) string {

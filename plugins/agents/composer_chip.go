@@ -8,6 +8,7 @@ import (
 
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/agent"
 )
 
 const (
@@ -26,11 +27,11 @@ type sessionDefaults struct {
 }
 
 func (a *app) defaultsOf(ctx context.Context, v transcriptView) sessionDefaults {
-	wt := v.Session.Worktree
-	d := sessionDefaults{Mode: a.storedDefault(ctx, modeStorageKey(wt)), Configs: map[string]string{}, Finish: a.storedDefault(ctx, finishKey)}
+	wt, ag := v.Session.Worktree, v.Session.Agent
+	d := sessionDefaults{Mode: a.storedDefault(ctx, modeStorageKey(ag, wt)), Configs: map[string]string{}, Finish: a.storedDefault(ctx, finishKey)}
 	for _, o := range v.Configs {
 		if pickable(o) {
-			d.Configs[o.ID] = a.storedDefault(ctx, configStorageKey(o.ID, wt))
+			d.Configs[o.ID] = a.storedDefault(ctx, configStorageKey(ag, o.ID, wt))
 		}
 	}
 	return d
@@ -90,7 +91,7 @@ func composerChip(sc screen) []sdui.ComposerChipPart {
 	d := sc.Defaults
 	head := sdui.ComposerChipPart{Text: agentLabel(rec.Agent)}
 	if !rec.isAside() && rec.Mode != "" {
-		head.Text += " " + modeWord(rec.Mode, v.Modes)
+		head.Text += " " + modeWord(rec.Agent, rec.Mode, v.Modes)
 		head.NonDefault = d.Mode != "" && d.Mode != rec.Mode
 	}
 	out := []sdui.ComposerChipPart{head}
@@ -126,7 +127,7 @@ func composerChip(sc screen) []sdui.ComposerChipPart {
 }
 
 func finishes(rec record) bool {
-	return rec.Agent == agentClaude && rec.ParentSession == ""
+	return agent.Can(agentOf(rec)).Finish && rec.ParentSession == ""
 }
 
 func messaged(sc screen) bool {

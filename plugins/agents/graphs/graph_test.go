@@ -85,9 +85,9 @@ func TestStepGraphParses(t *testing.T) {
 }
 
 func TestNodeModelAndEffortParse(t *testing.T) {
-	g, err := parseGraph("g", []byte(`{"nodes":[{"id":"r","prompt":"p","start":true,"model":"fable","effort":"high"}]}`))
+	g, err := parseGraph("g", []byte(`{"nodes":[{"id":"r","prompt":"p","start":true,"agent":"codex","model":"fable","effort":"high"}]}`))
 	require.NoError(t, err)
-	assert.Equal(t, []string{"fable", "high"}, []string{g.node("r").Model, g.node("r").Effort})
+	assert.Equal(t, []string{"codex", "fable", "high"}, []string{g.node("r").Agent, g.node("r").Model, g.node("r").Effort})
 }
 
 func TestParseGraphRejects(t *testing.T) {
@@ -124,6 +124,8 @@ func TestParseGraphRejects(t *testing.T) {
 		{"nine agent nodes", `{"nodes":[{"id":"a0","prompt":"p","start":true},{"id":"a1","prompt":"p","start":true},{"id":"a2","prompt":"p","start":true},{"id":"a3","prompt":"p","start":true},{"id":"a4","prompt":"p","start":true},{"id":"a5","prompt":"p","start":true},{"id":"a6","prompt":"p","start":true},{"id":"a7","prompt":"p","start":true},{"id":"a8","prompt":"p","start":true}],"edges":[]}`, "at most 8 agent nodes"},
 		{"seventeen nodes", `{"nodes":[{"id":"a","prompt":"p","start":true},{"id":"s0","run":"x"},{"id":"s1","run":"x"},{"id":"s2","run":"x"},{"id":"s3","run":"x"},{"id":"s4","run":"x"},{"id":"s5","run":"x"},{"id":"s6","run":"x"},{"id":"s7","run":"x"},{"id":"s8","run":"x"},{"id":"s9","run":"x"},{"id":"s10","run":"x"},{"id":"s11","run":"x"},{"id":"s12","run":"x"},{"id":"s13","run":"x"},{"id":"s14","run":"x"},{"id":"s15","run":"x"}],"edges":[]}`, "at most 16 nodes"},
 		{"model on a step", `{"nodes":[{"id":"a","prompt":"p","start":true},{"id":"s","run":"x","model":"fable"}],"edges":[]}`, "model and effort are only for agent nodes"},
+		{"unknown agent", `{"nodes":[{"id":"a","prompt":"p","start":true,"agent":"gemini"}],"edges":[]}`, `agent: unknown agent "gemini"`},
+		{"gate graph with a codex reviewer", `{"gate":true,"nodes":[{"id":"a","prompt":"Review. {{input}}","start":true,"agent":"codex","outcomes":["approved","changes"]}],"edges":[]}`, "Codex can't review a landing yet"},
 		{"effort too long", `{"nodes":[{"id":"a","prompt":"p","start":true,"effort":"` + strings.Repeat("x", 33) + `"}],"edges":[]}`, "effort: at most 32 characters"},
 		{"placeholder of an unknown node", `{"nodes":[{"id":"a","prompt":"p","start":true}],"edges":[{"from":"a","to":"a","text":"{{node.b}}"}]}`, "{{node.b}}"},
 	}

@@ -19,6 +19,7 @@ import (
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/agent"
 	"clubmate/plugins/agents/api"
 	"clubmate/plugins/agents/graphs"
 	"clubmate/plugins/internal/delta"
@@ -41,6 +42,7 @@ var (
 type app struct {
 	host         *pluginsdk.Host
 	stateDir     string
+	catalog      *catalog
 	sendHold     time.Duration
 	takeHold     time.Duration
 	closeGate    string
@@ -166,6 +168,7 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 		return errNoStateDir
 	}
 	a.notes = newNotifier(h, a.stateDir)
+	a.catalog = newCatalog(a.stateDir)
 	a.sendHold = envDelay(sendHoldEnv, 0)
 	a.rechecks = recheckDelays(envDelay(recheckEnv, 0))
 	a.trustPoll = envDelay(trustPollEnv, trustPollDefault)
@@ -572,6 +575,7 @@ func (a *app) infosOf(workspaceID string, recs []record) []sessionInfo {
 	for _, rec := range recs {
 		rec.DocIndex, rec.NeighboursTold, rec.QueueTold, rec.LandOverlap = nil, nil, nil, nil
 		info := baseInfo(rec, nest)
+		info.AgentLabel, info.Can = agentLabel(rec.Agent), agent.Can(agentOf(rec))
 		info.NotifyEffective, info.ChildStatus = a.effectiveNotify(rec), children[rec.ID]
 		if s := a.session(rec.ID); s != nil {
 			info.Pending = s.pending()
@@ -585,7 +589,7 @@ func (a *app) infosOf(workspaceID string, recs []record) []sessionInfo {
 			info.Activity, info.TurnStartedAt = &toolActivity{Title: reminderActivity(at), At: rec.UpdatedAt}, nil
 		}
 		if info.ModeLabel == "" {
-			info.ModeLabel = modeWord(rec.Mode, nil)
+			info.ModeLabel = modeWord(rec.Agent, rec.Mode, nil)
 		}
 		info.ReviewProgress = a.reviews.progress(rec.ID)
 		if share := a.usage.sessionShare(tree.of(rec.ID)); len(share) > 0 {
@@ -609,8 +613,9 @@ func (a *app) infosOf(workspaceID string, recs []record) []sessionInfo {
 			failure := failureOf(rec)
 			a.uiMu.Lock()
 			needsAuth, cannotResume := a.recoveryLocked(rec)
+			label := a.signInLabelLocked(rec)
 			a.uiMu.Unlock()
-			failure.Actions = failureActions(rec.ID, needsAuth, cannotResume, rec.LimitWait.pausing())
+			failure.Actions = labelSignIn(failureActions(rec.ID, needsAuth, cannotResume, rec.LimitWait.pausing()), label)
 			info.Failure = &failure
 		}
 		if rec.closed() && rec.HandoffTo == "" {

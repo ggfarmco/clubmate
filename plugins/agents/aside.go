@@ -13,6 +13,7 @@ import (
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/agent"
 )
 
 const (
@@ -131,7 +132,7 @@ func asideViewOf(rec record) *asideView {
 }
 
 func (a *app) canAside(rec record) bool {
-	if rec.isAside() || rec.closed() || rec.restricted() || rec.AgentSessionID == "" {
+	if rec.isAside() || rec.closed() || rec.restricted() || rec.AgentSessionID == "" || !agent.Can(agentOf(rec)).Aside {
 		return false
 	}
 	if s := a.session(rec.ID); s == nil || !s.forkable() {

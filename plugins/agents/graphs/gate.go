@@ -33,6 +33,7 @@ var (
 
 type GateNode struct {
 	Title   string
+	Agent   string
 	Run     string
 	Model   string
 	Effort  string

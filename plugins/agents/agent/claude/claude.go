@@ -1,0 +1,219 @@
+package claude
+
+import (
+	"context"
+	"encoding/json"
+	"maps"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"time"
+
+	"clubmate/pkg/contract"
+	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/agent"
+	"clubmate/plugins/agents/agent/npm"
+	"clubmate/plugins/agents/api"
+)
+
+const (
+	ID            = "claude"
+	Package       = "@agentclientprotocol/claude-agent-acp"
+	Version       = "0.108.0"
+	Bin           = "claude-agent-acp"
+	Dir           = "claude-acp"
+	APIKeyEnv     = "ANTHROPIC_API_KEY"
+	MinNode       = 22
+	label         = "Claude"
+	chromeFlag    = "chrome"
+	autoMemoryEnv = "CLAUDE_CODE_DISABLE_AUTO_MEMORY"
+	advisorOffEnv = "CLAUDE_CODE_DISABLE_ADVISOR_TOOL"
+	pluginType    = "local"
+	mcpName       = "clubmate"
+	probeTimeout  = 15 * time.Second
+	askTool       = "AskUserQuestion"
+)
+
+var (
+	npmPackage = npm.Package{Name: Package, Version: Version, Bin: Bin, Label: label}
+	arms       = []string{"opus", "sonnet"}
+	modeLabels = func() map[string]string {
+		labels := make(map[string]string, len(api.ClaudeModes))
+		for _, m := range api.ClaudeModes {
+			labels[m.ID] = m.Label
+		}
+		return labels
+	}()
+)
+
+type Agent struct{}
+
+func New() Agent { return Agent{} }
+
+func (Agent) ID() string                    { return ID }
+func (Agent) Label() string                 { return label }
+func (Agent) Bin() string                   { return Bin }
+func (Agent) Scope() agent.Scope            { return agent.PerWorktree }
+func (Agent) Auth() agent.Auth              { return agent.Auth{Terminal: true, Unset: []string{APIKeyEnv}} }
+func (Agent) ModeLabels() map[string]string { return modeLabels }
+func (Agent) Arms() []string                { return slices.Clone(arms) }
+func (Agent) ToolNames() agent.ToolNames    { return agent.ToolNames{Ask: askTool} }
+func (Agent) CallGates()                    {}
+func (Agent) Slots()                        {}
+func (Agent) Advisor()                      {}
+func (Agent) ContextReader()                {}
+func (Agent) Usage()                        {}
+func (Agent) BackgroundTasks()              {}
+func (Agent) SteerHold()                    {}
+func (Agent) Asides()                       {}
+func (Agent) Service()                      {}
+func (Agent) Reviewer()                     {}
+
+func Env(env []string) []string {
+	return agent.DropEnv(env, APIKeyEnv)
+}
+
+func Install(ctx context.Context, stateDir string, env []string, installing func(bool)) (string, error) {
+	return npm.Install(ctx, filepath.Join(stateDir, Dir), npmPackage, env, installing)
+}
+
+func (Agent) Launch(ctx context.Context, in agent.LaunchInput) (agent.Launch, error) {
+	env := Env(in.Env)
+	if in.Command != "" {
+		return agent.Launch{Argv: []string{in.Command}, Env: env}, nil
+	}
+	node, err := npm.Node(ctx, MinNode, label)
+	if err != nil {
+		return agent.Launch{}, err
+	}
+	env = npm.WithPathDir(env, filepath.Dir(node))
+	ictx, cancel := context.WithTimeout(ctx, npm.InstallTimeout)
+	defer cancel()
+	script, err := Install(ictx, in.StateDir, env, in.Installing)
+	if err != nil {
+		return agent.Launch{}, err
+	}
+	return agent.Launch{Argv: []string{node, script}, Env: env, Registered: in.MCP && registered(ctx, in.Root, env)}, nil
+}
+
+func registered(ctx context.Context, root string, env []string) bool {
+	claude, err := exec.LookPath("claude")
+	if err != nil {
+		return false
+	}
+	name := mcpName + "-dev"
+	if pluginsdk.Flavor() == "release" {
+		name = mcpName
+	}
+	ctx, cancel := context.WithTimeout(ctx, probeTimeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, claude, "mcp", "get", name)
+	cmd.Dir = root
+	cmd.Env = agent.DropEnv(slices.Clone(env), contract.WorkspaceEnv)
+	return cmd.Run() == nil
+}
+
+func (Agent) Session(in agent.SessionInput) agent.SessionParams {
+	env := map[string]string{}
+	maps.Copy(env, in.Env)
+	opts := acp.ClaudeCodeOptions{Env: env, DisallowedTools: in.DisallowedTools}
+	if in.Chrome && !in.Restricted && chromeByDefault() {
+		opts.ExtraArgs = map[string]*string{chromeFlag: nil}
+	}
+	switch {
+	case in.Advisor != "":
+		opts.Settings = &acp.ClaudeCodeSettings{AdvisorModel: in.Advisor}
+	case in.Lean:
+		opts.Env[advisorOffEnv] = "1"
+	}
+	if in.Restricted {
+		opts.Env[autoMemoryEnv] = "1"
+		opts.SettingSources = []string{}
+		opts.StrictMcpConfig = true
+	}
+	if in.Night != nil {
+		opts.Tools, opts.MaxTurns = in.Night.Tools, in.Night.MaxTurns
+		if opts.Settings == nil {
+			opts.Settings = &acp.ClaudeCodeSettings{}
+		}
+		opts.Settings.Permissions = &acp.ClaudeCodePermissions{Allow: in.Night.Allow}
+	}
+	if in.Self.PluginDir != "" {
+		opts.Plugins = []acp.ClaudeCodePlugin{{Type: pluginType, Path: in.Self.PluginDir}}
+	}
+	if in.Lean {
+		LeanOptions(&opts, UserPlugins())
+	}
+	meta := &acp.SessionMeta{ClaudeCode: acp.ClaudeCodeMeta{Options: opts}}
+	if in.SystemText != "" {
+		meta.SystemPrompt = &acp.SystemPromptMeta{Append: in.SystemText}
+	}
+	return agent.SessionParams{Meta: meta}
+}
+
+func LeanOptions(opts *acp.ClaudeCodeOptions, plugins []string) {
+	if opts.Settings == nil {
+		opts.Settings = &acp.ClaudeCodeSettings{}
+	}
+	opts.Settings.DisableClaudeAiConnectors = true
+	if len(plugins) > 0 {
+		opts.Settings.EnabledPlugins = make(map[string]bool, len(plugins))
+		for _, id := range plugins {
+			opts.Settings.EnabledPlugins[id] = false
+		}
+	}
+	opts.StrictMcpConfig = true
+}
+
+func configDir(home func(string) string) string {
+	if dir := os.Getenv("CLAUDE_CONFIG_DIR"); dir != "" {
+		return dir
+	}
+	h, err := os.UserHomeDir()
+	if err != nil {
+		return ""
+	}
+	return home(h)
+}
+
+func chromeByDefault() bool {
+	dir := configDir(func(h string) string { return h })
+	if dir == "" {
+		return false
+	}
+	data, err := os.ReadFile(filepath.Join(dir, ".claude.json"))
+	if err != nil {
+		return false
+	}
+	var cfg struct {
+		On bool `json:"claudeInChromeDefaultEnabled"`
+	}
+	return json.Unmarshal(data, &cfg) == nil && cfg.On
+}
+
+func UserPlugins() []string {
+	dir := configDir(func(h string) string { return filepath.Join(h, ".claude") })
+	if dir == "" {
+		return nil
+	}
+	data, err := os.ReadFile(filepath.Join(dir, "settings.json"))
+	if err != nil {
+		return nil
+	}
+	var cfg struct {
+		Plugins map[string]json.RawMessage `json:"enabledPlugins"`
+	}
+	if json.Unmarshal(data, &cfg) != nil {
+		return nil
+	}
+	out := make([]string, 0, len(cfg.Plugins))
+	for id, on := range cfg.Plugins {
+		if string(on) != "false" {
+			out = append(out, id)
+		}
+	}
+	slices.Sort(out)
+	return out
+}

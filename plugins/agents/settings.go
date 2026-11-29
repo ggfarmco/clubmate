@@ -48,7 +48,7 @@ func (a *app) setMode(ctx context.Context, workspaceID string, args modeArgs) er
 	}
 	s.mu.Lock()
 	known := slices.ContainsFunc(s.modes, func(m acp.SessionMode) bool { return m.ID == args.Mode })
-	worktree := s.rec.Worktree
+	worktree, agentID := s.rec.Worktree, s.rec.Agent
 	s.mu.Unlock()
 	if !known {
 		return fmt.Errorf("%w: %s", errUnknownMode, args.Mode)
@@ -56,7 +56,7 @@ func (a *app) setMode(ctx context.Context, workspaceID string, args modeArgs) er
 	if err := a.sendMode(ctx, s, args.Mode); err != nil {
 		return err
 	}
-	return a.storeDefault(ctx, modeStorageKey(worktree), args.Mode)
+	return a.storeDefault(ctx, modeStorageKey(agentID, worktree), args.Mode)
 }
 
 func (a *app) sendMode(ctx context.Context, s *session, mode string) error {
@@ -104,7 +104,7 @@ func (a *app) setConfig(ctx context.Context, workspaceID string, args configArgs
 	if i >= 0 {
 		option = s.configs[i]
 	}
-	worktree := s.rec.Worktree
+	worktree, agentID := s.rec.Worktree, s.rec.Agent
 	s.mu.Unlock()
 	if i < 0 || !option.Valid(args.Value) {
 		return fmt.Errorf("%w: %s=%s", errUnknownValue, args.ID, args.Value)
@@ -112,7 +112,7 @@ func (a *app) setConfig(ctx context.Context, workspaceID string, args configArgs
 	if _, err := a.sendConfig(ctx, s, option, args.Value); err != nil {
 		return err
 	}
-	return a.storeDefault(ctx, configStorageKey(args.ID, worktree), args.Value)
+	return a.storeDefault(ctx, configStorageKey(agentID, args.ID, worktree), args.Value)
 }
 
 func (a *app) sendConfig(ctx context.Context, s *session, option acp.SessionConfigOption, value string) ([]acp.SessionConfigOption, error) {

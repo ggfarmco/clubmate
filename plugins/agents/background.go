@@ -259,6 +259,6 @@ func (a *app) settleBackground(s *session) {
 	s.cycleSignedIn = false
 	s.mu.Unlock()
 	if signedIn {
-		a.continueSignedIn()
+		a.continueSignedIn(s.snapshot().Agent)
 	}
 }

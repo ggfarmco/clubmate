@@ -12,14 +12,17 @@ import (
 	"unicode"
 
 	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/agents/agent"
+	_ "clubmate/plugins/agents/agent/modules"
 	"clubmate/plugins/agents/api"
 )
 
 const (
-	userOwner    = "user"
-	agentOwner   = "agent"
-	sessionPfx   = api.IDPrefix + "_"
-	remotePlugin = "remote"
+	userOwner     = "user"
+	agentOwner    = "agent"
+	sessionPfx    = api.IDPrefix + "_"
+	remotePlugin  = "remote"
+	maxStartValue = 32
 
 	kindAdded    = "added"
 	kindUpdated  = "updated"
@@ -156,6 +159,8 @@ type commandArgs struct {
 
 type startOptions struct {
 	Agent  string `json:"agent"`
+	Model  string `json:"model"`
+	Effort string `json:"effort"`
 	Mode   string `json:"mode"`
 	Where  string `json:"where"`
 	Prompt string `json:"prompt"`
@@ -164,8 +169,12 @@ type startOptions struct {
 
 func (o startOptions) check() error {
 	switch {
-	case o.Agent != "" && o.Agent != agentClaude:
+	case o.Agent != "" && !known(o.Agent):
 		return fmt.Errorf("%w: unknown agent %q", errStartOption, o.Agent)
+	case len(o.Model) > maxStartValue || len(o.Effort) > maxStartValue:
+		return fmt.Errorf("%w: model and effort are at most %d characters", errStartOption, maxStartValue)
+	case o.Mode != "" && cmp.Or(o.Agent, agentClaude) != agentClaude:
+		return fmt.Errorf("%w: mode is only for %s", errStartOption, agentClaude)
 	case o.Mode != "" && !slices.ContainsFunc(api.ClaudeModes, func(m api.Mode) bool { return m.ID == o.Mode }):
 		return fmt.Errorf("%w: unknown mode %q", errStartOption, o.Mode)
 	case o.Where != "" && o.Where != whereNew:
@@ -551,8 +560,10 @@ func (b *backlog) startAgent(ctx context.Context, workspaceID, caller string, id
 	if opts.phone {
 		args["background"] = true
 	}
-	if opts.Mode != "" {
-		args["firstMode"] = opts.Mode
+	for key, value := range map[string]string{"agent": opts.Agent, "model": opts.Model, "effort": opts.Effort, "firstMode": opts.Mode} {
+		if value != "" {
+			args[key] = value
+		}
 	}
 	if opts.Where == whereNew {
 		args["branch"] = branchFor(&t)
@@ -810,4 +821,9 @@ func startBody(t Task, linked map[int]Task) string {
 
 func ownsLine(id int) string {
 	return fmt.Sprintf("You own backlog task #%d. Finish it with backlog_done and a note naming the commit, or backlog_release with a note if you stop.", id)
+}
+
+func known(id string) bool {
+	_, ok := agent.Get(id)
+	return ok
 }

@@ -906,13 +906,21 @@
             },
             "agent": {
               "type": "string",
-              "enum": ["claude"],
-              "description": "Agent to run."
+              "enum": ["claude", "codex"],
+              "description": "Agent to run (agents.new agent); omit for claude. agents.models lists the agents with their models and effort levels."
+            },
+            "model": {
+              "type": "string",
+              "description": "Model the session starts on (agents.new model), at most 32 characters; omit for the agent's default."
+            },
+            "effort": {
+              "type": "string",
+              "description": "Effort level the session starts with (agents.new effort), at most 32 characters; omit for the agent's default."
             },
             "mode": {
               "type": "string",
               "enum": ["default", "acceptEdits", "plan", "bypassPermissions"],
-              "description": "Mode the session starts in (agents.new firstMode); omit for the worktree's last used mode."
+              "description": "Mode the session starts in (agents.new firstMode); omit for the worktree's last used mode. Claude only."
             },
             "where": {
               "type": "string",

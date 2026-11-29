@@ -790,6 +790,18 @@ func TestStartAgentOptions(t *testing.T) {
 	e.neverEchoed("agents.new", "Fails on CI.")
 }
 
+func TestBacklogStartAgentModel(t *testing.T) {
+	e := newEnv(t, testutil.EchoPluginDirAs(t, agentsManifest))
+	tk := e.add("Port the switcher", nil)
+
+	_, err := e.user("backlog.start", map[string]any{"id": tk.ID, "agent": "codex", "mode": "plan"})
+	assert.ErrorContains(t, err, "mode is only for claude")
+	_, err = e.user("backlog.start", map[string]any{"id": tk.ID, "agent": "codex", "model": "gpt-a", "effort": "high"})
+	require.NoError(t, err)
+
+	e.waitEchoed("agents.new", `"agent":"codex"`, `"model":"gpt-a"`, `"effort":"high"`)
+}
+
 func TestStartFromThePhoneStartsInTheBackground(t *testing.T) {
 	e := newEnv(t, testutil.EchoPluginDirAs(t, agentsManifest))
 	tk := e.add("Fix the flaky switcher test", nil)

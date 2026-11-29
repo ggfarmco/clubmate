@@ -1,0 +1,118 @@
+package codex
+
+import (
+	"context"
+	"encoding/json"
+	"path/filepath"
+	"strings"
+
+	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/agent"
+	"clubmate/plugins/agents/agent/npm"
+)
+
+const (
+	ID         = "codex"
+	Package    = "@agentclientprotocol/codex-acp"
+	Version    = "2.12.1"
+	Bin        = "codex-acp"
+	Dir        = "codex-acp"
+	MinNode    = 22
+	ConfigEnv  = "CODEX_CONFIG"
+	label      = "Codex"
+	askTool    = "request_user_input"
+	sessionEnv = "CLUBMATE_AGENT_SESSION"
+)
+
+var (
+	dropped    = []string{"OPENAI_API_KEY", "CODEX_API_KEY"}
+	npmPackage = npm.Package{Name: Package, Version: Version, Bin: Bin, Label: label}
+)
+
+type Agent struct{}
+
+func New() Agent { return Agent{} }
+
+func (Agent) ID() string                 { return ID }
+func (Agent) Label() string              { return label }
+func (Agent) Bin() string                { return Bin }
+func (Agent) Scope() agent.Scope         { return agent.PerSession }
+func (Agent) ToolNames() agent.ToolNames { return agent.ToolNames{Ask: askTool} }
+
+func (Agent) Auth() agent.Auth {
+	return agent.Auth{MethodID: "chat-gpt", Label: "Sign in with ChatGPT", Unset: dropped}
+}
+
+func (Agent) Launch(ctx context.Context, in agent.LaunchInput) (agent.Launch, error) {
+	env, err := withSessionEnv(agent.DropEnv(in.Env, dropped...), in.SessionEnv)
+	if err != nil {
+		return agent.Launch{}, err
+	}
+	if in.Command != "" {
+		return agent.Launch{Argv: []string{in.Command}, Env: env}, nil
+	}
+	node, err := npm.Node(ctx, MinNode, label)
+	if err != nil {
+		return agent.Launch{}, err
+	}
+	env = npm.WithPathDir(env, filepath.Dir(node))
+	ictx, cancel := context.WithTimeout(ctx, npm.InstallTimeout)
+	defer cancel()
+	script, err := npm.Install(ictx, filepath.Join(in.StateDir, Dir), npmPackage, env, in.Installing)
+	if err != nil {
+		return agent.Launch{}, err
+	}
+	return agent.Launch{Argv: []string{node, script}, Env: env}, nil
+}
+
+func withSessionEnv(env []string, set map[string]string) ([]string, error) {
+	if len(set) == 0 {
+		return env, nil
+	}
+	config := map[string]any{}
+	for _, kv := range env {
+		if raw, ok := strings.CutPrefix(kv, ConfigEnv+"="); ok {
+			_ = json.Unmarshal([]byte(raw), &config)
+		}
+	}
+	policy, _ := config["shell_environment_policy"].(map[string]any)
+	if policy == nil {
+		policy = map[string]any{}
+	}
+	vars, _ := policy["set"].(map[string]any)
+	if vars == nil {
+		vars = map[string]any{}
+	}
+	env = agent.DropEnv(env, append(keys(set), ConfigEnv)...)
+	for k, v := range set {
+		vars[k] = v
+		env = append(env, k+"="+v)
+	}
+	policy["set"] = vars
+	config["shell_environment_policy"] = policy
+	raw, err := json.Marshal(config)
+	if err != nil {
+		return nil, err
+	}
+	return append(env, ConfigEnv+"="+string(raw)), nil
+}
+
+func keys(m map[string]string) []string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	return out
+}
+
+func (Agent) Session(in agent.SessionInput) agent.SessionParams {
+	var p agent.SessionParams
+	if in.SystemText != "" {
+		p.SystemPrompt = acp.AppendSystemPrompt(in.SystemText)
+	}
+	if in.GitCommonDir != "" {
+		p.ExtraDirs = []string{in.GitCommonDir}
+	}
+	p.McpEnv = map[string]string{sessionEnv: in.RecordID}
+	return p
+}
