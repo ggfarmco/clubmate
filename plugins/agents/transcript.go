@@ -573,6 +573,21 @@ func (s *session) notice(title, description string) {
 	s.noticeUpdate(noticeUpdate{SessionUpdate: acp.UpdateNotice, Title: title, Description: description})
 }
 
+func (s *session) noticeOnce(title, description string) {
+	s.mu.Lock()
+	s.loadLocked()
+	if n := len(s.entries); n > 0 && s.entries[n-1].Kind == entryNotice {
+		var last noticeUpdate
+		if json.Unmarshal(s.entries[n-1].Notice, &last) == nil && last.Title == title {
+			s.mu.Unlock()
+			return
+		}
+	}
+	s.recordLocked(actorClubmate, kindUpdate, noticeUpdate{SessionUpdate: acp.UpdateNotice, Title: title, Description: description})
+	s.mu.Unlock()
+	s.changed(changeUpdate, false)
+}
+
 func (s *session) setStartNotice(text string) {
 	s.mu.Lock()
 	s.rec.StartNotice = text

@@ -217,14 +217,21 @@ func (a *app) deleteRefs(ctx context.Context, rec record) error {
 	return errors.Join(errs...)
 }
 
-func (a *app) stopRoot(ctx context.Context, root string) error {
+func (a *app) stopRoot(ctx context.Context, root, except string) error {
 	ctx, cancel := context.WithTimeout(ctx, stopRootWait)
 	defer cancel()
 	root = gitrepo.Canonical(root)
 	inside := func(dir string) bool { return gitrepo.Within(gitrepo.Canonical(dir), root) }
 	a.mu.Lock()
 	var hit []*session
+	var kept *agentProc
 	for id, s := range a.sessions {
+		if id == except {
+			s.mu.RLock()
+			kept = s.proc
+			s.mu.RUnlock()
+			continue
+		}
 		if inside(s.snapshot().Worktree) {
 			a.dropped[id] = max(a.dropped[id], dropClosed)
 			hit = append(hit, s)
@@ -237,12 +244,12 @@ func (a *app) stopRoot(ctx context.Context, root string) error {
 	a.mu.Lock()
 	var procs []*agentProc
 	for p := range a.live {
-		if inside(p.root) {
+		if p != kept && inside(p.root) {
 			procs = append(procs, p)
 		}
 	}
 	for k, slot := range a.procs {
-		if slot.proc != nil && inside(slot.proc.root) {
+		if slot.proc != nil && slot.proc != kept && inside(slot.proc.root) {
 			delete(a.procs, k)
 		}
 	}

@@ -3483,6 +3483,89 @@ func TestChildWithRemovedWorktreeClosedAfterParentTurn(t *testing.T) {
 	f.waitStatus(t, workspace, kid.Session, "closed")
 }
 
+func TestPromptToASessionWithRemovedWorktreeIsRefused(t *testing.T) {
+	t.Parallel()
+	f, repo, workspace, parent := startWithGit(t)
+	kid := f.newChild(t, workspace, parent, map[string]any{"branch": "c1", "prompt": "plan"})
+	f.waitBranchChildDone(t, workspace, kid.Session)
+	git(t, repo, "worktree", "remove", "--force", kid.Worktree)
+
+	err := f.runAs(t, workspace, parent, "agents.prompt", map[string]any{"session": kid.Session, "text": "again"}, nil)
+
+	require.ErrorContains(t, err, "This session's worktree was removed (landed or deleted).")
+	assert.NotEqual(t, "error", f.session(t, workspace, kid.Session).Status)
+}
+
+func TestReopeningASessionWithRemovedWorktreeNotesItOnce(t *testing.T) {
+	t.Parallel()
+	f, repo, workspace, parent := startWithGit(t)
+	kid := f.newChild(t, workspace, parent, map[string]any{"branch": "c1", "prompt": "plan"})
+	f.waitBranchChildDone(t, workspace, kid.Session)
+	git(t, repo, "worktree", "remove", "--force", kid.Worktree)
+	notices := func() int { return len(ofKind(f.transcript(t, workspace, kid.Session).Entries, "notice")) }
+
+	require.NoError(t, f.run(t, workspace, "agents.resume", map[string]any{"session": kid.Session}, nil))
+	testutil.Eventually(t, func() bool { return notices() == 1 }, wait)
+	require.NoError(t, f.run(t, workspace, "agents.resume", map[string]any{"session": kid.Session}, nil))
+
+	testutil.Never(t, func() bool { return notices() > 1 }, 500*time.Millisecond)
+	assert.Equal(t, "done", f.session(t, workspace, kid.Session).Status)
+}
+
+func TestStopRootKeepsTheExceptedSession(t *testing.T) {
+	t.Parallel()
+	repo := newRepo(t)
+	f := start(t, map[string]any{})
+	workspace := f.workspace(t, repo)
+	lander := f.newSession(t, workspace)
+	other := f.newSession(t, workspace)
+	f.prompt(t, workspace, lander, "go")
+	f.waitStatus(t, workspace, lander, "done")
+
+	require.NoError(t, f.run(t, workspace, "agents.stop-root", map[string]any{"path": repo, "except": lander}, nil))
+
+	assert.Equal(t, "closed", f.session(t, workspace, other).Status)
+	assert.Equal(t, "done", f.session(t, workspace, lander).Status)
+	starts := f.calls(t, "start")
+	require.Len(t, starts, 1)
+	require.NoError(t, syscall.Kill(starts[0].PID, 0))
+	f.prompt(t, workspace, lander, "again")
+	f.waitCall(t, "session/prompt", func(c fakeCall) bool { return promptText(t, c) == "again" })
+	f.waitStatus(t, workspace, lander, "done")
+	assert.Len(t, f.calls(t, "start"), 1)
+}
+
+func TestQueuedPromptIsDroppedWhenTheWorktreeWasRemoved(t *testing.T) {
+	t.Parallel()
+	f := start(t, map[string]any{"prompt": []map[string]any{{"sleep": 1500}}}, testutil.BuildPluginDir(t, "clubmate/plugins/git", "plugins/git/plugin.json"))
+	repo := newRepo(t)
+	git(t, repo, "checkout", "-qb", "feat")
+	workspace := f.workspace(t, repo)
+	parent := f.newSession(t, workspace)
+	kid := f.newChild(t, workspace, parent, map[string]any{"branch": "c1", "prompt": "plan"})
+	f.waitCall(t, "session/prompt", func(c fakeCall) bool { return strings.Contains(promptText(t, c), "plan") })
+	f.prompt(t, workspace, kid.Session, "queued")
+	git(t, repo, "worktree", "remove", "--force", kid.Worktree)
+
+	var waited struct {
+		Sessions []struct {
+			Error string `json:"error"`
+			Asks  bool   `json:"asks"`
+		} `json:"sessions"`
+	}
+	require.NoError(t, f.runAs(t, workspace, parent, "agents.wait", map[string]any{"sessions": []string{kid.Session}, "timeout": 30}, &waited))
+	got := f.waitStatus(t, workspace, kid.Session, "done")
+
+	require.Len(t, waited.Sessions, 1)
+	assert.Empty(t, waited.Sessions[0].Error)
+	assert.False(t, waited.Sessions[0].Asks)
+	assert.Empty(t, got.Error)
+	notices := ofKind(f.transcript(t, workspace, kid.Session).Entries, "notice")
+	require.Len(t, notices, 1)
+	assert.Contains(t, string(notices[0].Notice), "Not sent: the worktree was removed")
+	assert.Len(t, f.calls(t, "session/prompt"), 1)
+}
+
 func mergeChild(t *testing.T, f *fixture, repo, workspace, parent string, kid child) {
 	t.Helper()
 	f.waitBranchChildDone(t, workspace, kid.Session)

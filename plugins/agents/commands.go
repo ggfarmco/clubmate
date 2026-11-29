@@ -325,6 +325,11 @@ type pathArgs struct {
 	Path string `json:"path"`
 }
 
+type stopRootArgs struct {
+	Path   string `json:"path"`
+	Except string `json:"except"`
+}
+
 type transcriptArgs struct {
 	Session   string `json:"session"`
 	FromTurn  int    `json:"fromTurn"`
@@ -609,11 +614,11 @@ func (a *app) afkDefaultCommand(ctx context.Context, cmd pluginsdk.CommandRun, a
 	return afkResult{On: *args.On}, a.host.StorageSet(ctx, afkKey, *args.On)
 }
 
-func (a *app) stopRootCommand(ctx context.Context, _ pluginsdk.CommandRun, args pathArgs) (any, error) {
+func (a *app) stopRootCommand(ctx context.Context, _ pluginsdk.CommandRun, args stopRootArgs) (any, error) {
 	if !filepath.IsAbs(args.Path) {
 		return nil, errRelativeRoot
 	}
-	return nil, a.stopRoot(ctx, filepath.Clean(args.Path))
+	return nil, a.stopRoot(ctx, filepath.Clean(args.Path), args.Except)
 }
 
 func (a *app) waitCommand(ctx context.Context, cmd pluginsdk.CommandRun, args waitArgs) (any, error) {

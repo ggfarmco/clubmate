@@ -37,6 +37,8 @@ var (
 	errNoSession  = errors.New("unknown agent session")
 	errNoTurn     = errors.New("the session has no such turn")
 	errClosed     = errors.New("the session is closed")
+
+	errWorktreeRemoved = errors.New("This session's worktree was removed (landed or deleted).")
 )
 
 type app struct {

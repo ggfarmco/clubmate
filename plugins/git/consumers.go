@@ -22,9 +22,10 @@ type consumers struct {
 }
 
 type worktreeEvent struct {
-	Path  string `json:"path,omitempty"`
-	Root  string `json:"root"`
-	Force bool   `json:"force,omitempty"`
+	Path   string `json:"path,omitempty"`
+	Root   string `json:"root"`
+	Force  bool   `json:"force,omitempty"`
+	Except string `json:"except,omitempty"`
 }
 
 type handlerInfo struct {
@@ -44,8 +45,8 @@ func (c consumers) removing(ctx context.Context, path, root string, force bool) 
 	return refusal(c.h.Broadcast(ctx, topicRemoving, c.workspaceID, worktreeEvent{Path: path, Root: root, Force: force}))
 }
 
-func (c consumers) vacating(ctx context.Context, path, root string) error {
-	return c.h.Broadcast(ctx, topicVacating, c.workspaceID, worktreeEvent{Path: path, Root: root})
+func (c consumers) vacating(ctx context.Context, path, root, except string) error {
+	return c.h.Broadcast(ctx, topicVacating, c.workspaceID, worktreeEvent{Path: path, Root: root, Except: except})
 }
 
 func (c consumers) released(ctx context.Context, path, root string) error {

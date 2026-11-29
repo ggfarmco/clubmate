@@ -2,6 +2,7 @@ package main_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -348,6 +349,18 @@ func TestLandKeepsAWorktreeOpenInTheEditor(t *testing.T) {
 	assert.DirExists(t, feat)
 	assert.Equal(t, "two", git(t, repo, "log", "-1", "--format=%s", "feat"))
 	testutil.Never(t, func() bool { return len(commandArgs(t, h, "editor-nvim.stop-root", 0)) > 0 }, 250*time.Millisecond)
+}
+
+func TestLandVacatesAgentSessionsOfTheRemovedWorktree(t *testing.T) {
+	repo, feat := featWorktree(t)
+	h, id := open(t, repo, testutil.EchoPluginDirAs(t, agentsManifest))
+
+	var res landed
+	require.NoError(t, runCommand(t, h, id, "git.land", map[string]string{"path": feat, "message": "feat: b"}, &res))
+
+	assert.True(t, res.Removed)
+	args := commandArgs(t, h, "agents.stop-root", 1)
+	assert.JSONEq(t, fmt.Sprintf(`{"path":%q,"root":%q}`, feat, feat), string(args[0]))
 }
 
 func TestMergeTreeOnSyntheticParentEqualsRealSquash(t *testing.T) {
