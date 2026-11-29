@@ -351,6 +351,7 @@ type queueOwned struct {
 	Word     string `json:"word"`
 	Tone     string `json:"tone"`
 	Line     string `json:"line"`
+	Waits    bool   `json:"-"`
 }
 
 func (a *app) queueOwners(workspaceID string, recs []record) map[string]*queueOwned {
@@ -373,6 +374,7 @@ func queueOwners(queues []landQueue, owners map[string]string, recs []record) ma
 	out := map[string]*queueOwned{}
 	for _, q := range queues {
 		counts := map[string]int{}
+		waits := map[string]bool{}
 		var order []string
 		for _, e := range q.Entries {
 			rec, ok := byID[e.Session]
@@ -388,13 +390,16 @@ func queueOwners(queues []landQueue, owners map[string]string, recs []record) ma
 				order = append(order, owner)
 			}
 			counts[owner]++
+			waits[owner] = waits[owner] || entryWaits(e)
 		}
 		for _, id := range order {
-			if prev := out[id]; prev != nil && prev.Branches >= counts[id] {
+			prev := out[id]
+			if prev != nil && prev.Branches >= counts[id] {
+				prev.Waits = prev.Waits || waits[id]
 				continue
 			}
 			n := counts[id]
-			out[id] = &queueOwned{Queue: q.ID, Into: q.Into, Branches: n, Word: wordLanding, Tone: toneAccent, Line: fmt.Sprintf(queueOwnedLine, wordLanding, strconv.Itoa(n)+" "+plural(n, "branch", "branches"), q.Into)}
+			out[id] = &queueOwned{Queue: q.ID, Into: q.Into, Branches: n, Word: wordLanding, Tone: toneAccent, Line: fmt.Sprintf(queueOwnedLine, wordLanding, strconv.Itoa(n)+" "+plural(n, "branch", "branches"), q.Into), Waits: waits[id] || prev != nil && prev.Waits}
 		}
 	}
 	return out

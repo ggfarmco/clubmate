@@ -104,7 +104,7 @@ func setListRows(infos []sessionInfo, needs map[string]runNeed) {
 		}
 		if infos[i].RowWord == "" {
 			words := rowWordsOf(row)
-			infos[i].RowWord, infos[i].RowLine, infos[i].RowTone = words.Word, words.Line, words.Tone
+			infos[i].RowWord, infos[i].RowLine, infos[i].RowTone, infos[i].RowGlyph = words.Word, words.Line, words.Tone, words.Glyph
 		}
 	}
 	roots, kids := sidebarTree(rows)

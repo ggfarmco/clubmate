@@ -149,6 +149,7 @@ extension SessionGlyph {
         case SessionLanding.shield: self = .held
         case SessionLanding.hourglass: self = .slotWait
         case SessionLanding.trust: self = .trust
+        case SessionLanding.queue: self = .landing
         default: return nil
         }
     }

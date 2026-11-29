@@ -319,7 +319,7 @@ func (a *app) notifyEnd(s *session, t api.Turn) {
 		kind = notifyAsks
 	}
 	rec := s.snapshot()
-	if kind == notifyDone && rec.gateWaits() {
+	if kind == notifyDone && (rec.gateWaits() || a.queueWaits(rec.ID) || a.childWaits(rec.ID)) {
 		return
 	}
 	if _, reminded := a.reminders.at(rec.Workspace, rec.ID); reminded && kind != notifyStuck {

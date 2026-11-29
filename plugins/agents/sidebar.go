@@ -922,8 +922,11 @@ func sessionItem(row sessionRow, descendants int, now time.Time) sdui.TreeItem {
 	if display == statusError && rec.LimitWait.pausing() {
 		icon, tone = pausedIcon, ""
 	}
+	words := rowWordsOf(row)
 	if l := row.Landing; l != nil && l.Glyph != "" && display != statusError && display != statusAsks && !needsYou(rec) {
 		icon, tone = l.Glyph, l.GlyphTone
+	} else if words.Glyph != "" {
+		icon, tone = words.Glyph, words.Tone
 	}
 	var badges []sdui.HeaderBadge
 	if rec.OpenCount > 0 && (display == statusDone || display == statusReview) {
@@ -933,7 +936,6 @@ func sessionItem(row sessionRow, descendants int, now time.Time) sdui.TreeItem {
 	if rec.MayAsk && display == statusDone && rec.OpenCount == 0 {
 		mayAsk = mayAskDetail
 	}
-	words := rowWordsOf(row)
 	return sdui.TreeItem{
 		ID:         rec.ID,
 		Label:      cmp.Or(rec.Title, "New session"),
@@ -950,9 +952,10 @@ func sessionItem(row sessionRow, descendants int, now time.Time) sdui.TreeItem {
 }
 
 type rowWords struct {
-	Word string
-	Line string
-	Tone string
+	Word  string
+	Line  string
+	Tone  string
+	Glyph string
 }
 
 func rowWordsOf(row sessionRow) rowWords {
@@ -968,7 +971,11 @@ func rowWordsOf(row sessionRow) rowWords {
 		return rowWords{Word: word, Line: cmp.Or(row.Landing.Line, word), Tone: tone}
 	}
 	if o := row.Owner; o != nil {
-		return rowWords{Word: o.Word, Line: o.Line, Tone: o.Tone}
+		words := rowWords{Word: o.Word, Line: o.Line, Tone: o.Tone}
+		if d := displayStatus(rec, row.Children); o.Waits && (d == statusDone || d == statusIdle) {
+			words.Glyph = queueGlyph
+		}
+		return words
 	}
 	if docs := rec.OpenOnSelect; len(docs) > 0 {
 		return rowWords{Word: docWord, Line: fmt.Sprintf(docWaitLine, docName(docs[0]))}
