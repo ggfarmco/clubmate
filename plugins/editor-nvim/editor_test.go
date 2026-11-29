@@ -291,16 +291,12 @@ func TestPluginRestartReconnects(t *testing.T) {
 	assert.Equal(t, []string{e.sessionID}, e.running(t))
 }
 
-func TestExitedShowsRestart(t *testing.T) {
+func TestQuitNeovimStartsItAgain(t *testing.T) {
 	e := startEditor(t)
 	require.NoError(t, e.h.Svc.CheckTransitions(t.Context()))
-	v := dial(t, e.sock)
-	_ = v.Command("qa!")
+	_ = dial(t, e.sock).Command("qa!")
 	testutil.Eventually(t, func() bool { return e.h.GetSession(t, e.sessionID).State != session.StateRunning }, 5*time.Second)
 	require.NoError(t, e.h.Svc.CheckTransitions(t.Context()))
-	e.h.WaitSlot(t, e.workspaceID, mainSlot, func(n sdui.Node) bool { return contains(n, "button") })
-	e.h.WaitSlot(t, e.workspaceID, statusSlot, func(n sdui.Node) bool { return !contains(n, "badge") })
-	e.h.Event(t, e.workspaceID, mainSlot, "restart", "restart", nil)
 	main := e.h.WaitSlot(t, e.workspaceID, mainSlot, func(n sdui.Node) bool {
 		return n.Type == "surface" && n.Props["sessionId"] != e.sessionID
 	})

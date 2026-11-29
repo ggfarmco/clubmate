@@ -24,6 +24,7 @@ const (
 	sectionID    = "terminals"
 	titlePrefix  = "Terminal "
 	refreshEvery = 2 * time.Second
+	respawnGuard = 10 * time.Second
 )
 
 var (
@@ -51,10 +52,11 @@ type busyResult struct {
 }
 
 type app struct {
-	mu       sync.Mutex
-	known    map[string]string
-	seen     map[string]time.Time
-	rendered map[string]views
+	mu        sync.Mutex
+	known     map[string]string
+	seen      map[string]time.Time
+	rendered  map[string]views
+	respawned map[string]time.Time
 }
 
 type views struct {
@@ -64,7 +66,7 @@ type views struct {
 }
 
 func main() {
-	a := &app{known: map[string]string{}, seen: map[string]time.Time{}, rendered: map[string]views{}}
+	a := &app{known: map[string]string{}, seen: map[string]time.Time{}, rendered: map[string]views{}, respawned: map[string]time.Time{}}
 	pluginsdk.Main(pluginsdk.Plugin{Init: a.init, UIEvent: a.uiEvent, Command: a.command, BusEvent: a.busEvent})
 }
 
@@ -200,6 +202,11 @@ func (a *app) busEvent(ctx context.Context, h *pluginsdk.Host, _ string, ev plug
 	if workspaceID == "" {
 		return
 	}
+	if ev.Topic == contract.TopicSessionExited {
+		if err := a.respawn(ctx, h, workspaceID, ev); err != nil {
+			fmt.Fprintln(os.Stderr, "terminals: respawn:", err)
+		}
+	}
 	if err := a.render(ctx, h, workspaceID); err != nil {
 		fmt.Fprintln(os.Stderr, "terminals: render:", err)
 	}
@@ -265,7 +272,11 @@ func (a *app) create(ctx context.Context, h *pluginsdk.Host, workspaceID string,
 		}
 		title = titlePrefix + strconv.Itoa(maxNumber(sessions)+1)
 	}
-	return a.spawn(ctx, h, workspaceID, title, args.Cwd, args.Command)
+	id, err := a.spawn(ctx, h, workspaceID, title, args.Cwd, args.Command)
+	if err != nil {
+		return "", err
+	}
+	return id, h.StorageSet(ctx, selectedKey(workspaceID), id)
 }
 
 func (a *app) restart(ctx context.Context, h *pluginsdk.Host, workspaceID string) error {
@@ -281,10 +292,50 @@ func (a *app) restart(ctx context.Context, h *pluginsdk.Host, workspaceID string
 	if idx < 0 || sessions[idx].State == contract.SessionStateRunning {
 		return nil
 	}
-	if _, err := a.spawn(ctx, h, workspaceID, sessions[idx].Title, sessions[idx].Cwd, nil); err != nil {
+	_, err = a.replace(ctx, h, workspaceID, sessions[idx], selected)
+	return err
+}
+
+func (a *app) respawn(ctx context.Context, h *pluginsdk.Host, workspaceID string, ev pluginsdk.Event) error {
+	var exited contract.SessionExited
+	if err := json.Unmarshal(ev.Payload, &exited); err != nil {
 		return err
 	}
-	return a.removeSession(ctx, h, sessions[idx])
+	now := time.Now()
+	if at, ok := a.respawned[exited.ID]; ok && now.Sub(at) < respawnGuard {
+		return nil
+	}
+	sessions, err := h.ListSessions(ctx, workspaceID, true)
+	if err != nil {
+		return err
+	}
+	idx := slices.IndexFunc(sessions, func(s pluginsdk.Session) bool { return s.ID == exited.ID })
+	if idx < 0 || sessions[idx].State == contract.SessionStateRunning || !loginShell(sessions[idx].Command) {
+		return nil
+	}
+	selected, err := a.selected(ctx, h, workspaceID)
+	if err != nil {
+		return err
+	}
+	id, err := a.replace(ctx, h, workspaceID, sessions[idx], selected)
+	if err != nil {
+		return err
+	}
+	a.respawned[id] = now
+	return nil
+}
+
+func (a *app) replace(ctx context.Context, h *pluginsdk.Host, workspaceID string, old pluginsdk.Session, selected string) (string, error) {
+	id, err := a.spawn(ctx, h, workspaceID, old.Title, old.Cwd, nil)
+	if err != nil {
+		return "", err
+	}
+	if old.ID == selected {
+		if err := h.StorageSet(ctx, selectedKey(workspaceID), id); err != nil {
+			return "", err
+		}
+	}
+	return id, a.removeSession(ctx, h, old)
 }
 
 func (a *app) closeSession(ctx context.Context, h *pluginsdk.Host, workspaceID, id string) error {
@@ -321,6 +372,7 @@ func (a *app) removeSession(ctx context.Context, h *pluginsdk.Host, s pluginsdk.
 		return err
 	}
 	delete(a.seen, s.ID)
+	delete(a.respawned, s.ID)
 	return h.StorageDelete(ctx, bellKey(s.ID))
 }
 
@@ -334,7 +386,7 @@ func (a *app) spawn(ctx context.Context, h *pluginsdk.Host, workspaceID, title, 
 		return "", err
 	}
 	a.known[s.ID] = workspaceID
-	return s.ID, h.StorageSet(ctx, selectedKey(workspaceID), s.ID)
+	return s.ID, nil
 }
 
 func (a *app) render(ctx context.Context, h *pluginsdk.Host, workspaceID string) error {
@@ -482,6 +534,10 @@ func maxNumber(sessions []pluginsdk.Session) int {
 
 func selectedKey(workspaceID string) string {
 	return "selected/" + workspaceID
+}
+
+func loginShell(command []string) bool {
+	return len(command) == 2 && command[1] == "-l"
 }
 
 func bellKey(sessionID string) string {

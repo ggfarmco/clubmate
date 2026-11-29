@@ -19,7 +19,10 @@ import (
 	"clubmate/plugins/internal/editorroot"
 )
 
-const RootBudget = 55 * time.Second
+const (
+	RootBudget       = 55 * time.Second
+	autoRestartGuard = 10 * time.Second
+)
 
 var (
 	ErrUnsaved       = errors.New("unsaved buffers")
@@ -353,7 +356,11 @@ func (o *Host[C, X]) IsStopping(workspaceID, root string) bool {
 }
 
 func (o *Host[C, X]) Quiet(err error) bool {
-	return errors.Is(err, ErrMissing) || errors.Is(err, ErrDeleted) || errors.Is(err, ErrStopping)
+	return errors.Is(err, ErrMissing) || errors.Is(err, ErrDeleted) || errors.Is(err, ErrStopping) || workspaceDeleting(err)
+}
+
+func workspaceDeleting(err error) bool {
+	return err != nil && strings.Contains(err.Error(), contract.ErrWorkspaceDeleting.Error())
 }
 
 func logError(h *pluginsdk.Host, what string, err error) {

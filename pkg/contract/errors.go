@@ -1,6 +1,11 @@
 package contract
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"errors"
+)
+
+var ErrWorkspaceDeleting = errors.New("the workspace is being removed")
 
 const (
 	CodePluginUnavailable = -32012

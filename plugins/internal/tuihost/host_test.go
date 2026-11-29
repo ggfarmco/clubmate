@@ -56,6 +56,13 @@ func (d *demo) stopped(t *testing.T, id string) {
 	require.NoError(t, d.h.Svc.CheckTransitions(t.Context()))
 }
 
+func (d *demo) exit(t *testing.T, id string) {
+	t.Helper()
+	require.NoError(t, d.h.Svc.CheckTransitions(t.Context()))
+	_, _ = d.h.Svc.SendSession(t.Context(), id, "\x04", false)
+	d.stopped(t, id)
+}
+
 func (d *demo) running(t *testing.T) []string {
 	t.Helper()
 	sessions, err := d.h.Svc.ListSessions(t.Context(), session.ListFilter{Owner: "tuidemo"})
@@ -88,18 +95,20 @@ func TestStartsOneSessionPerWorktreeAndAdoptsItAfterRestart(t *testing.T) {
 	assert.Equal(t, []string{id}, d.running(t))
 }
 
-func TestExitShowsRestartAndRestartStartsAgain(t *testing.T) {
+func TestExitRestartsAtOnceAndQuickSecondExitShowsRestart(t *testing.T) {
 	d := startDemo(t)
 	id := d.surface(t, "")
-	require.NoError(t, d.h.Svc.CheckTransitions(t.Context()))
-	_, err := d.h.Svc.SendSession(t.Context(), id, "\x04", false)
-	require.NoError(t, err)
-	d.stopped(t, id)
+	d.exit(t, id)
+	again := d.surface(t, id)
+	assert.Equal(t, []string{again}, d.running(t))
+
+	d.exit(t, again)
 	d.h.WaitSlot(t, d.ws, mainSlot, func(n sdui.Node) bool { return hasText(n, "Demo exited (code 0)") })
+	testutil.Never(t, func() bool { return len(d.running(t)) > 0 }, time.Second)
 
 	d.h.Event(t, d.ws, mainSlot, "restart", "restart", nil)
 
-	next := d.surface(t, id)
+	next := d.surface(t, again)
 	assert.Equal(t, []string{next}, d.running(t))
 }
 

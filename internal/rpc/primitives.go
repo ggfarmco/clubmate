@@ -79,7 +79,7 @@ var primitives = browserPrimitives(map[string]primitive{
 		agentScoped: true,
 	},
 	"session.create": {
-		cmd: coreCommand("session.create", "Create Session", "Start a login-shell session in the workspace.", &schema.Object{
+		cmd: coreCommand("session.create", "Create Session", "Start a login-shell session in the workspace. Fails with \"the workspace is being removed\" while the workspace is being deleted.", &schema.Object{
 			Properties: map[string]schema.Prop{
 				"cwd":   {Type: "string", Description: "Working directory; the first workspace folder (or home) when absent."},
 				"title": {Type: "string", Description: "Session title."},
@@ -90,7 +90,7 @@ var primitives = browserPrimitives(map[string]primitive{
 		params:         withWorkspace,
 	},
 	"session.kill": {
-		cmd: destructive(coreCommand("session.kill", "Kill Session", "Kill a session's process group.", &schema.Object{
+		cmd: destructive(coreCommand("session.kill", "Kill Session", "Kill a session's process group. A login-shell terminal of the Terminals section, Neovim and lazygit start again at once in a new session; terminals.close removes a terminal for good.", &schema.Object{
 			Properties: map[string]schema.Prop{
 				"id": {Type: "string", Description: "Session id."},
 			},

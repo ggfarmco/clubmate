@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"time"
 
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
@@ -48,6 +49,9 @@ func (o *Host[C, X]) EnsureLocked(ctx context.Context, h *pluginsdk.Host, e *Ins
 	s, addr, err := o.session(ctx, h, e)
 	if errors.Is(err, ErrMissing) {
 		return zero, errors.Join(err, o.Render(ctx, h, e, o.spec.MainSlot, MissingView(err)))
+	}
+	if workspaceDeleting(err) {
+		return zero, err
 	}
 	if err != nil {
 		return zero, errors.Join(err, o.Render(ctx, h, e, o.spec.MainSlot, FailedView(o.spec.Name, err)))
@@ -255,6 +259,15 @@ func (o *Host[C, X]) Exited(ctx context.Context, h *pluginsdk.Host, ev contract.
 			go c.Close()
 		}
 		o.refresh(h, e)
+		if !o.IsCurrent(e) {
+			return
+		}
+		if e.autoRestart(time.Now(), autoRestartGuard) {
+			if err := o.Show(ctx, h, e); err != nil && !o.Quiet(err) {
+				logError(h, "restart", err)
+			}
+			return
+		}
 		if err := o.Render(ctx, h, e, o.spec.MainSlot, ExitedView(o.spec.Name, ev.ExitCode)); err != nil {
 			logError(h, "render", err)
 		}
