@@ -427,6 +427,7 @@ func TestRestartMidNight(t *testing.T) {
 	r.runNight(t)
 	sleep := r.night(t, "sleep")
 	r.tidyMemory(t, sleep)
+	r.waitCall(t, "session/prompt", func(c fakeCall) bool { return strings.Contains(promptText(t, c), sleepMatch) })
 	prompts := len(r.calls(t, "session/prompt"))
 
 	r.restartPlugin(t, r.workspace)
