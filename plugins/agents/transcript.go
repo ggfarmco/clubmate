@@ -545,11 +545,16 @@ func (s *session) update(params json.RawMessage) {
 	if edit != nil && s.queueEdit != nil {
 		go s.queueEdit(*edit)
 	}
-	if free && s.toolsFree != nil {
+	switch {
+	case cut != nil && s.steerCut != nil:
+		go func() {
+			s.steerCut(*cut)
+			if free && s.toolsFree != nil {
+				s.toolsFree()
+			}
+		}()
+	case free && s.toolsFree != nil:
 		go s.toolsFree()
-	}
-	if cut != nil && s.steerCut != nil {
-		go s.steerCut(*cut)
 	}
 	if s.moved != nil && (head.SessionUpdate == acp.UpdateToolCall || head.SessionUpdate == acp.UpdateToolCallUpdate) {
 		s.moved()

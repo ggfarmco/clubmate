@@ -1484,3 +1484,10 @@ func TestElicitationLabelsFollowQuestionLanguage(t *testing.T) {
 		})
 	}
 }
+
+func TestQueueRowSaysAPromptWaitsForTheToolCall(t *testing.T) {
+	t.Parallel()
+	sc := screen{View: transcriptView{Session: record{ID: "s", Status: statusRunning}}, Queue: []queuedPrompt{{ID: "a", Text: "two", AfterTool: true}, {ID: "b", Text: "three", AfterTool: true, Steering: true}, {ID: "c", Text: "mine"}}}
+
+	assert.Equal(t, []string{queuedNote, afterToolNote + " · two", "three", "mine"}, texts(queueView(sc)))
+}

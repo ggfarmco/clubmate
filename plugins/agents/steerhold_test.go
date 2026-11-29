@@ -65,6 +65,47 @@ func TestAgentSteerWaitsForRunningToolCall(t *testing.T) {
 	testutil.Never(t, func() bool { return len(f.calls(t, "session/prompt")) != 1 }, time.Second)
 }
 
+func TestClubmateSteerTextWaitsForRunningToolCall(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	toolDone, turnDone := filepath.Join(dir, "tool"), filepath.Join(dir, "turn")
+	f := start(t, map[string]any{"steering": true, "prompt": []map[string]any{toolStep("toolu_a", "pending"), {"await": toolDone}, toolStep("toolu_a", "completed"), {"await": turnDone}}})
+	workspace := f.workspace(t, newRepo(t))
+	session := f.newSession(t, workspace)
+	f.prompt(t, workspace, session, "one")
+	f.waitTool(t, workspace, session)
+
+	for _, on := range []bool{true, false, true} {
+		require.NoError(t, f.run(t, workspace, "agents.afk", map[string]any{"session": session, "on": on}, nil))
+	}
+
+	testutil.Never(t, func() bool { return len(f.calls(t, "_session/steering")) != 0 }, time.Second)
+	touch(t, toolDone)
+	f.waitCall(t, "_session/steering", func(c fakeCall) bool { return strings.HasPrefix(promptText(t, c), "[Clubmate AFK mode]") })
+	touch(t, turnDone)
+	f.waitStatus(t, workspace, session, "done")
+	testutil.Never(t, func() bool { return len(f.calls(t, "_session/steering")) != 1 }, time.Second)
+}
+
+func TestHeldAFKTextIsDroppedWhenAFKEnds(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	toolDone, turnDone := filepath.Join(dir, "tool"), filepath.Join(dir, "turn")
+	f := start(t, map[string]any{"steering": true, "prompt": []map[string]any{toolStep("toolu_a", "pending"), {"await": toolDone}, toolStep("toolu_a", "completed"), {"await": turnDone}}})
+	workspace := f.workspace(t, newRepo(t))
+	session := f.newSession(t, workspace)
+	f.prompt(t, workspace, session, "one")
+	f.waitTool(t, workspace, session)
+	for _, on := range []bool{true, false} {
+		require.NoError(t, f.run(t, workspace, "agents.afk", map[string]any{"session": session, "on": on}, nil))
+	}
+
+	touch(t, toolDone)
+	touch(t, turnDone)
+	f.waitStatus(t, workspace, session, "done")
+	testutil.Never(t, func() bool { return len(f.calls(t, "_session/steering")) != 0 }, time.Second)
+}
+
 func TestHeldSteerEndsTheCallersWait(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
