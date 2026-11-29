@@ -130,35 +130,52 @@ func parseLimitReset(text string, now time.Time) (time.Time, bool) {
 	return at, true
 }
 
-func (a *app) settleLimitWait(s *session, err error, stopped bool) {
+type limitPlan struct {
+	prev   *limitWait
+	wait   *limitWait
+	giveUp bool
+}
+
+func (a *app) planLimitWait(s *session, err error, stopped bool) limitPlan {
 	rec := s.snapshot()
-	prev := rec.LimitWait
+	plan := limitPlan{prev: rec.LimitWait}
 	f, typed := classifyFailure(err)
-	reset, ok := time.Time{}, false
-	if err != nil && typed && !stopped && rec.Night == "" {
-		reset, ok = limitReset(f, a.usage.snapshot(), time.Now())
+	if err == nil || !typed || stopped || rec.Night != "" {
+		return plan
 	}
+	reset, ok := limitReset(f, a.usage.snapshot(), time.Now())
 	if !ok {
-		if prev != nil {
-			a.dropLimitWait(s, prev)
-		}
-		return
+		return plan
 	}
 	attempts := 1
-	if prev != nil && prev.Fired {
-		attempts = prev.Attempts + 1
+	if plan.prev != nil && plan.prev.Fired {
+		attempts = plan.prev.Attempts + 1
 	}
 	if attempts > limitMaxAttempts {
-		a.dropLimitWait(s, prev)
+		plan.giveUp = true
+		return plan
+	}
+	plan.wait = &limitWait{At: reset.Add(envDelay(limitMarginEnv, limitMargin)), Attempts: attempts}
+	return plan
+}
+
+func (a *app) settleLimitWait(s *session, plan limitPlan) {
+	if plan.giveUp {
+		a.dropLimitWait(s, plan.prev)
 		s.notice(limitGiveUp, limitGiveUpHint)
 		return
 	}
-	wait := &limitWait{At: reset.Add(envDelay(limitMarginEnv, limitMargin)), Attempts: attempts}
+	if plan.wait == nil {
+		if plan.prev != nil {
+			a.dropLimitWait(s, plan.prev)
+		}
+		return
+	}
 	s.mu.Lock()
-	s.rec.LimitWait = wait
+	s.rec.LimitWait = plan.wait
 	s.mu.Unlock()
-	s.notice(fmt.Sprintf(limitNotice, limitClock(wait.At, time.Now())), "")
-	go a.scheduleLimitJob(s, wait)
+	s.notice(fmt.Sprintf(limitNotice, limitClock(plan.wait.At, time.Now())), "")
+	go a.scheduleLimitJob(s, plan.wait)
 }
 
 func (a *app) scheduleLimitJob(s *session, wait *limitWait) {

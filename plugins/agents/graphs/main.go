@@ -28,6 +28,9 @@ const (
 	reasonStopped   = "stopped"
 	reasonKickoff   = "start failed: %v"
 	reasonEnd       = "%s reported %s"
+	reasonNodeError = "%s failed: %s"
+	reasonNodeFail  = "%s failed"
+	errorKeep       = 300
 	callTimeout     = 30 * time.Second
 	agentsTopics    = "agents.*"
 	workspaceTopics = "workspace.*"
@@ -579,6 +582,12 @@ func (a *app) countTurn(ctx context.Context, p api.Turn, source string) {
 	var spent []*Run
 	var owed []delivery
 	var due []string
+	type erroredMove struct {
+		run    string
+		move   int
+		reason string
+	}
+	var errored []erroredMove
 	type closed struct {
 		run  string
 		move int
@@ -603,18 +612,27 @@ func (a *app) countTurn(ctx context.Context, p api.Turn, source string) {
 			continue
 		}
 		before := len(r.Moves)
+		failed, failedMove := "", -1
 		if i := r.endTurn(p, a.now()); i >= 0 {
 			if !r.Moves[i].User {
 				r.Turns++
 			}
 			r.Moves[i].Reply = clip(p.Reply, replyKeep)
 			ended = append(ended, closed{r.ID, i, *n})
+			if r.errorEnded(i, p.Continues) {
+				failed, failedMove = failureReason(n.ID, p.Reply), i
+			}
 		}
 		owed = append(owed, r.owedSince(before, ownedCause{Reply: p.Reply})...)
 		a.touch(r.Workspace)
 		switch {
 		case r.Turns >= r.MaxTurns:
 			a.stop(r, fmt.Sprintf(reasonBudget, r.MaxTurns), a.now())
+			spent = append(spent, cloneRun(r))
+		case failed != "" && r.outcomePending(a.now(), a.outcomeWait):
+			errored = append(errored, erroredMove{r.ID, failedMove, failed})
+		case failed != "":
+			a.stop(r, failed, a.now())
 			spent = append(spent, cloneRun(r))
 		case r.gateDeadEnd() && r.gateOutcomeDue():
 			due = append(due, r.ID)
@@ -627,6 +645,9 @@ func (a *app) countTurn(ctx context.Context, p api.Turn, source string) {
 	a.mu.Unlock()
 	for _, id := range due {
 		a.later(a.outcomeWait, func() { a.recheckDeadEnd(context.Background(), id) })
+	}
+	for _, e := range errored {
+		a.later(a.outcomeWait, func() { a.recheckError(context.Background(), e.run, e.move, e.reason) })
 	}
 	for _, c := range ended {
 		a.queueSummary(c.run, c.move, agentSummaryPrompt, a.turnInput(p.Workspace, p.Session, p.Turn, c.node))

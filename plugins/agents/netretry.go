@@ -21,7 +21,7 @@ func (a *app) retryNetwork(s *session, err error) bool {
 	f, ok := classifyFailure(err)
 	rec := s.snapshot()
 	w := &a.watchdog
-	if !ok || f.retry != retryBackoff || rec.Night != "" || !(a.effectiveAFK(rec) || a.orchestrated(rec)) {
+	if !a.netRetryable(rec, f, ok) {
 		a.resetNetRetry(rec.ID)
 		if ok {
 			s.notice(f.title, f.description())
@@ -45,6 +45,28 @@ func (a *app) retryNetwork(s *session, err error) bool {
 	w.mu.Unlock()
 	s.notice(fmt.Sprintf(netRetryNotice, f.label(), delay.Round(time.Second)), fmt.Sprintf(netRetryHint, attempt, netRetryMax, f.detail))
 	return true
+}
+
+func (a *app) netRetryable(rec record, f turnFailure, ok bool) bool {
+	return ok && f.retry == retryBackoff && rec.Night == "" && (a.effectiveAFK(rec) || a.orchestrated(rec))
+}
+
+func (a *app) continuesAfter(s *session, err error, stopped bool, limit limitPlan) bool {
+	if err == nil || stopped {
+		return false
+	}
+	rec := s.snapshot()
+	if limit.wait != nil || rec.AuthWait {
+		return true
+	}
+	f, ok := classifyFailure(err)
+	if !a.netRetryable(rec, f, ok) {
+		return false
+	}
+	w := &a.watchdog
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.retries[rec.ID]+1 <= netRetryMax
 }
 
 func (a *app) fireNetRetry(s *session, reason string) {

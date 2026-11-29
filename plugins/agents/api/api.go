@@ -120,6 +120,7 @@ type Turn struct {
 	Asks      bool   `json:"asks"`
 	Finished  bool   `json:"finished"`
 	Reply     string `json:"reply"`
+	Continues bool   `json:"continues,omitempty"`
 	CronJob   string `json:"cronJob,omitempty"`
 	Trigger   string `json:"trigger,omitempty"`
 }
