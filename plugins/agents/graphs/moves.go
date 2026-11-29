@@ -1,7 +1,9 @@
 package graphs
 
 import (
+	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"clubmate/plugins/agents/api"
@@ -195,6 +197,27 @@ func (r *Run) moveOutcome(m Move) string {
 		}
 	}
 	return ""
+}
+
+func (r *Run) errorEnded(i int, continues bool) bool {
+	if r.Gate || r.Spec == nil || continues || i < 0 || i >= len(r.Moves) || !r.Moves[i].Failed || len(r.Held) > 0 || r.Spec.hasEdge(r.Moves[i].Node, onError) {
+		return false
+	}
+	return !slices.ContainsFunc(r.Moves, func(m Move) bool { return m.Open })
+}
+
+func (r *Run) outcomePending(now time.Time, late time.Duration) bool {
+	return slices.ContainsFunc(r.Moves, func(m Move) bool {
+		n := r.Spec.node(m.Node)
+		return n != nil && (r.Spec.hasEdge(m.Node, onOutcome) || len(n.End) > 0) && m.Step == nil && !m.User && !m.Ended.IsZero() && now.Sub(m.Ended) < late && r.moveOutcome(m) == ""
+	})
+}
+
+func failureReason(node, reply string) string {
+	if reply = strings.TrimSpace(reply); reply == "" {
+		return fmt.Sprintf(reasonNodeFail, node)
+	}
+	return fmt.Sprintf(reasonNodeError, node, clip(reply, errorKeep))
 }
 
 func turnOver(p api.Turn) bool {

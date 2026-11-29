@@ -479,6 +479,8 @@ func (a *app) playTurn(s *session, turn, epoch int, args promptArgs) (int, int, 
 	}
 	closed, ended := s.rec.closed(), s.turnLocked()
 	s.mu.Unlock()
+	limit := a.planLimitWait(s, err, closed || cancelled)
+	ended.Continues = a.continuesAfter(s, err, closed || cancelled, limit)
 	a.logRefusals(s)
 	if finished {
 		a.closeHeldRound(s.doneHold(), prior)
@@ -496,7 +498,7 @@ func (a *app) playTurn(s *session, turn, epoch int, args promptArgs) (int, int, 
 			a.continueSignedIn()
 		}
 	}
-	a.settleLimitWait(s, err, closed || cancelled)
+	a.settleLimitWait(s, limit)
 	if finished && !cancelled {
 		a.notifyEnd(s, ended)
 	}

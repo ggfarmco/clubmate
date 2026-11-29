@@ -461,6 +461,79 @@ func TestWaitingTurnSkipsTurnBudget(t *testing.T) {
 	assert.Zero(t, a.runs[r.ID].Turns)
 }
 
+func soloRun(t *testing.T, a *app) *Run {
+	t.Helper()
+	dir := t.TempDir()
+	graphs := filepath.Join(dir, graphsDir)
+	require.NoError(t, os.MkdirAll(graphs, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(graphs, "solo"+graphExt), []byte(`{"nodes":[{"id":"tidy","prompt":"Tidy.","start":true,"outcomes":["changed"]},{"id":"tests","prompt":"Test."}],"edges":[{"from":"tidy","to":"tests","on":"outcome","outcome":"changed"}]}`), 0o644))
+	a.sessions = func(context.Context, string) ([]api.Session, error) {
+		return []api.Session{{ID: "agt_boss", Worktree: dir}}, nil
+	}
+	a.workspace = func(context.Context, string) (pluginsdk.Workspace, error) {
+		return pluginsdk.Workspace{ID: "ws1", Folders: []pluginsdk.Folder{{Path: dir}}}, nil
+	}
+	return runWith(t, a, "solo", "")
+}
+
+func TestFailedNodeWithoutErrorEdgeEndsTheRun(t *testing.T) {
+	a := testApp(t, &fakeCore{})
+	a.spawn = func(f func()) { f() }
+	var rechecks []func()
+	a.later = func(_ time.Duration, f func()) { rechecks = append(rechecks, f) }
+	r := soloRun(t, a)
+
+	a.countTurn(t.Context(), api.Turn{Workspace: "ws1", Session: "agt_1", Turn: 1, Status: "error", Reply: "You've hit your weekly limit"}, agentsSource)
+	assert.Equal(t, statusRunning, a.runs[r.ID].Status)
+	require.Len(t, rechecks, 1)
+
+	now := a.now()
+	a.now = func() time.Time { return now.Add(a.outcomeWait) }
+	rechecks[0]()
+
+	assert.Equal(t, statusStopped, a.runs[r.ID].Status)
+	assert.Equal(t, "tidy failed: You've hit your weekly limit", a.runs[r.ID].Reason)
+}
+
+func TestOutcomeReportedAfterTheFailedTurnKeepsTheRun(t *testing.T) {
+	a := testApp(t, &fakeCore{})
+	a.spawn = func(f func()) { f() }
+	var rechecks []func()
+	a.later = func(_ time.Duration, f func()) { rechecks = append(rechecks, f) }
+	r := soloRun(t, a)
+
+	a.countTurn(t.Context(), api.Turn{Workspace: "ws1", Session: "agt_1", Turn: 1, Status: "error"}, agentsSource)
+	a.busEvent(t.Context(), nil, "", pluginsdk.Event{Source: triggersSource, Topic: eventPrefix + r.outcomeEvent("tidy"), Payload: json.RawMessage(`{"workspace":"ws1","by":"agt_1","outcome":"changed"}`)})
+	now := a.now()
+	a.now = func() time.Time { return now.Add(a.outcomeWait) }
+	for _, f := range rechecks {
+		f()
+	}
+
+	assert.Equal(t, statusRunning, a.runs[r.ID].Status)
+}
+
+func TestFailedNodeThatTheAgentsPluginContinuesKeepsTheRun(t *testing.T) {
+	a := testApp(t, &fakeCore{})
+	var rechecks []func()
+	a.later = func(_ time.Duration, f func()) { rechecks = append(rechecks, f) }
+	r := soloRun(t, a)
+
+	a.countTurn(t.Context(), api.Turn{Workspace: "ws1", Session: "agt_1", Turn: 1, Status: "error", Continues: true}, agentsSource)
+
+	assert.Equal(t, statusRunning, a.runs[r.ID].Status)
+	assert.Empty(t, rechecks)
+}
+
+func TestFailedNodeWithErrorEdgeKeepsTheRun(t *testing.T) {
+	a := testApp(t, &fakeCore{})
+	r := runGraph(t, a)
+
+	a.countTurn(t.Context(), api.Turn{Workspace: "ws1", Session: "agt_1", Turn: 1, Status: "error"}, agentsSource)
+
+	assert.Equal(t, statusRunning, a.runs[r.ID].Status)
+}
+
 func TestEndOutcomeFinishesRun(t *testing.T) {
 	core := &fakeCore{}
 	a := testApp(t, core)
