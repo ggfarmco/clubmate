@@ -37,6 +37,7 @@ type slotsView struct {
 		Holders []struct {
 			ID      string `json:"id"`
 			Session string `json:"session"`
+			PID     int    `json:"pid"`
 		} `json:"holders"`
 		Waiters []struct {
 			Request string `json:"request"`
@@ -222,6 +223,39 @@ func TestSlotBackgroundCallHoldsUntilTaskEnds(t *testing.T) {
 	endedTurn(t, f, workspace, session)
 	testutil.Never(t, func() bool { return f.slots(t, workspace).Kinds[0].InUse == 0 }, time.Second)
 	testutil.Eventually(t, func() bool { return f.slots(t, workspace).Kinds[0].InUse == 0 }, wait)
+}
+
+func TestSlotHoldersOfOneRequestAreDroppedWhenItsCommandEnds(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	stop := filepath.Join(dir, "stop")
+	env, _ := slotEnv(t)
+	f := startEnv(t, env, map[string]any{
+		"prompt": []map[string]any{
+			{"update": map[string]any{"sessionUpdate": "tool_call", "toolCallId": "bg", "title": "make test", "kind": "execute", "status": "pending", "rawInput": map[string]any{"command": "make test"}}},
+			{"shell": "while [ ! -e " + stop + " ]; do sleep 0.05; done; : make test"},
+			{"wait": filepath.Join(dir, "end")},
+		},
+	})
+	workspace := f.workspace(t, newRepo(t))
+	second := testKind(1)
+	second["id"], second["patterns"] = "build", []string{`\bmake\b`}
+	f.setSlots(t, workspace, true, testKind(1), second)
+	session := f.newSession(t, workspace)
+	f.prompt(t, workspace, session, "go")
+	f.waitStatus(t, workspace, session, "running")
+	require.Equal(t, "granted", f.acquire(t, workspace, session, "bg", "make test", "").State)
+
+	testutil.Eventually(t, func() bool {
+		v := f.slots(t, workspace)
+		return len(v.Kinds[0].Holders) == 1 && v.Kinds[0].Holders[0].PID != 0 && len(v.Kinds[1].Holders) == 1 && v.Kinds[1].Holders[0].PID != 0
+	}, wait)
+
+	write(t, stop, "")
+	testutil.Eventually(t, func() bool {
+		v := f.slots(t, workspace)
+		return v.Kinds[0].InUse == 0 && v.Kinds[1].InUse == 0
+	}, wait)
 }
 
 func TestStoredStepHolderKeepsItsSlotAcrossRestart(t *testing.T) {

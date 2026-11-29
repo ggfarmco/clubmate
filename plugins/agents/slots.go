@@ -146,6 +146,7 @@ type slotHolder struct {
 	PID      int       `json:"pid,omitempty"`
 	PIDStart time.Time `json:"pidStart,omitzero"`
 	Command  string    `json:"command,omitempty"`
+	Asked    time.Time `json:"asked,omitzero"`
 	Since    time.Time `json:"since"`
 }
 
@@ -642,7 +643,7 @@ func (b *slotBoard) grantLocked(now time.Time) bool {
 				break
 			}
 			w := b.st.Waiters[i]
-			h := slotHolder{ID: w.ID + ":" + k.ID, Request: w.ID, Kind: k.ID, Session: w.Session, Call: w.Call, Step: w.Step, Label: w.Label, Command: w.Command, Since: now}
+			h := slotHolder{ID: w.ID + ":" + k.ID, Request: w.ID, Kind: k.ID, Session: w.Session, Call: w.Call, Step: w.Step, Label: w.Label, Command: w.Command, Asked: w.Since, Since: now}
 			b.st.Holders = append(b.st.Holders, h)
 			if w.Step {
 				b.owned[h.ID] = true
@@ -724,6 +725,12 @@ func (a *app) holderGone(b *slotBoard, h slotHolder) bool {
 		start, err := proc.StartTime(h.PID)
 		return err != nil || !start.Equal(h.PIDStart)
 	}
+	if h.PID != 0 {
+		start, err := proc.StartTime(h.PID)
+		if err != nil || !start.Equal(h.PIDStart) {
+			return true
+		}
+	}
 	s := a.session(h.Session)
 	if s == nil {
 		return true
@@ -739,6 +746,107 @@ func (a *app) holderGone(b *slotBoard, h slotHolder) bool {
 	return !s.workingLocked()
 }
 
+func (a *app) trackHolderPIDs() {
+	b := &a.resources
+	b.mu.Lock()
+	var open []slotHolder
+	claimed := map[int]bool{}
+	pidOf := map[string]slotHolder{}
+	for _, h := range b.st.Holders {
+		switch {
+		case h.PID != 0:
+			claimed[h.PID] = true
+			pidOf[h.Request] = h
+		case !h.Step && h.Call != "" && h.Command != "":
+			open = append(open, h)
+		}
+	}
+	b.mu.Unlock()
+	if len(open) == 0 {
+		return
+	}
+	var procs []proc.Process
+	listed := false
+	found := map[string]slotHolder{}
+	for _, h := range open {
+		if f, ok := pidOf[h.Request]; ok {
+			found[h.Request] = f
+			continue
+		}
+		s := a.session(h.Session)
+		if s == nil {
+			continue
+		}
+		s.mu.RLock()
+		p, agentID := s.proc, s.rec.AgentSessionID
+		s.mu.RUnlock()
+		if p == nil {
+			continue
+		}
+		if !listed {
+			var err error
+			if procs, err = proc.List(); err != nil {
+				return
+			}
+			listed = true
+		}
+		root, known := sessionRoot(p.pgid, agentID, len(p.attached()) == 1, procs, proc.ReadArgs)
+		if !known {
+			continue
+		}
+		pid, ok := holderShell(root, h, procs, claimed, proc.ReadArgs)
+		if !ok {
+			continue
+		}
+		start, err := proc.StartTime(pid)
+		if err != nil {
+			continue
+		}
+		claimed[pid] = true
+		h.PID, h.PIDStart = pid, start
+		found[h.Request] = h
+		pidOf[h.Request] = h
+	}
+	if len(found) == 0 {
+		return
+	}
+	b.mu.Lock()
+	for i := range b.st.Holders {
+		h := &b.st.Holders[i]
+		if f, ok := found[h.Request]; ok && h.PID == 0 && !h.Step {
+			h.PID, h.PIDStart = f.PID, f.PIDStart
+		}
+	}
+	b.gen++
+	b.mu.Unlock()
+	a.saveSlots(context.Background())
+	a.slotsChanged()
+}
+
+func holderShell(root int, h slotHolder, procs []proc.Process, claimed map[int]bool, args func(int) []string) (int, bool) {
+	text := plainCommand(strings.TrimSuffix(h.Command, "…"))
+	if text == "" {
+		return 0, false
+	}
+	kids := childrenOf(procs)
+	pid, ok := 0, false
+	var walk func(parent int)
+	walk = func(parent int) {
+		for _, c := range kids[parent] {
+			if ok {
+				return
+			}
+			if isShell(c.Comm) && !claimed[c.PID] && !c.StartTime.Before(cmp.Or(h.Asked, h.Since)) && runsCommand(plainCommand(strings.Join(args(c.PID), " ")), text) {
+				pid, ok = c.PID, true
+				return
+			}
+			walk(c.PID)
+		}
+	}
+	walk(root)
+	return pid, ok
+}
+
 func (a *app) slotLoop() {
 	t := time.NewTicker(a.resources.tick)
 	defer t.Stop()
@@ -752,6 +860,7 @@ func (a *app) slotLoop() {
 				m.sample(now)
 			}
 			a.refreshSims(slotWaiter{})
+			a.trackHolderPIDs()
 			b.mu.Lock()
 			unread := b.unread
 			b.mu.Unlock()
