@@ -273,7 +273,7 @@ func (a *app) act(ctx context.Context, ev pluginsdk.UIEvent) error {
 		a.uiMu.Unlock()
 		return a.selectSession(ctx, ev.WorkspaceID, res.Session)
 	case actSelect:
-		id, err := itemID(ev)
+		id, err := treeItemID(ev)
 		if err != nil {
 			return err
 		}
@@ -345,7 +345,7 @@ func (a *app) act(ctx context.Context, ev pluginsdk.UIEvent) error {
 		}
 		return a.selectSession(ctx, ev.WorkspaceID, back)
 	case actRemoveRun:
-		id, err := itemID(ev)
+		id, err := treeItemID(ev)
 		if err != nil {
 			return err
 		}
@@ -356,7 +356,7 @@ func (a *app) act(ctx context.Context, ev pluginsdk.UIEvent) error {
 		_, err = a.graphs.Command(ctx, pluginsdk.CommandRun{ID: graphCommandPrefix + "delete", WorkspaceID: ev.WorkspaceID, Args: args})
 		return err
 	case actGateDelete:
-		id, err := itemID(ev)
+		id, err := treeItemID(ev)
 		if err != nil {
 			return err
 		}
@@ -367,7 +367,7 @@ func (a *app) act(ctx context.Context, ev pluginsdk.UIEvent) error {
 		_, err := a.graphs.Command(ctx, pluginsdk.CommandRun{ID: graphCommandPrefix + "new", WorkspaceID: ev.WorkspaceID})
 		return err
 	case actExpand, actCollapse:
-		id, err := itemID(ev)
+		id, err := treeItemID(ev)
 		if err != nil {
 			return err
 		}
@@ -459,8 +459,13 @@ func itemID(ev pluginsdk.UIEvent) (string, error) {
 	return id, nil
 }
 
-func (a *app) rowSession(ev pluginsdk.UIEvent) (*session, error) {
+func treeItemID(ev pluginsdk.UIEvent) (string, error) {
 	id, err := itemID(ev)
+	return undup(id), err
+}
+
+func (a *app) rowSession(ev pluginsdk.UIEvent) (*session, error) {
+	id, err := treeItemID(ev)
 	if err != nil {
 		return nil, err
 	}
