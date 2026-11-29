@@ -1880,6 +1880,7 @@ struct ElicitationCard: View {
     @State private var bodyHeight: CGFloat = 0
     @State private var armedPage: Int?
     @Environment(\.openURL) private var openURL
+    @Environment(\.openDoc) private var openDoc
     @Environment(\.asideEntry) private var asideEntry
     @Environment(\.verticalSizeClass) private var verticalSizeClass
 
@@ -1896,6 +1897,7 @@ struct ElicitationCard: View {
                             if question.isURL {
                                 link
                             } else {
+                                docs
                                 fields
                             }
                         }
@@ -2006,6 +2008,15 @@ struct ElicitationCard: View {
                 .font(.title3.weight(.semibold))
                 .fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)
+        }
+    }
+
+    @ViewBuilder
+    private var docs: some View {
+        if let openDoc {
+            ForEach(question.docs) { card in
+                DocCardButton(card: card) { openDoc(card.path) }
+            }
         }
     }
 

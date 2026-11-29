@@ -1927,7 +1927,7 @@ actor FixtureServer {
             option("24 hours", "For saved carts"),
         ]
         let holdQuestion = long ? "How long should a reservation hold stock before the expiry job hands it back to the shop, given that the checkout page, the payment provider and the saved carts each promise something different?" : "How long should a reservation hold stock?"
-        return .object(["kind": .string("elicitation"), "id": .string("elicitation-1"), "turn": .number(1), "elicitation": .object([
+        var entry: [String: JSONValue] = ["kind": .string("elicitation"), "id": .string("elicitation-1"), "turn": .number(1), "elicitation": .object([
             "mode": .string("form"),
             "message": .string(message),
             "needsAnswer": .bool(true),
@@ -1942,7 +1942,11 @@ actor FixtureServer {
                 ])]),
                 other("question_1_custom"),
             ])),
-        ])])
+        ])]
+        if UserDefaults.standard.bool(forKey: "questionDocs") {
+            entry["questionDocs"] = .array([.object(["path": .string("/Users/me/src/shop/docs/conversion.html"), "kind": .string("artifact"), "title": .string("Checkout conversion"), "rel": .string("docs/conversion.html")])])
+        }
+        return .object(entry)
     }
 
     private static let openSessions: [(id: String, title: String, ago: TimeInterval, report: String, items: [[String: JSONValue]])] = [

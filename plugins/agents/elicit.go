@@ -283,6 +283,20 @@ func (s *session) elicitation(id string) (elicitation, bool) {
 	return *s.entries[i].Elicitation, true
 }
 
+func (s *session) askDoc(id, index string) (string, bool) {
+	i, err := strconv.Atoi(index)
+	if err != nil {
+		return "", false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	j, ok := s.index[key(entryElicitation, id)]
+	if !ok || i < 0 || i >= len(s.entries[j].AskDocs) {
+		return "", false
+	}
+	return s.entries[j].AskDocs[i].Path, true
+}
+
 func (s *session) elicitationLocked() *waitElicitation {
 	for _, en := range s.entries {
 		if en.Kind == entryElicitation && en.Elicitation != nil && s.perms[en.ID] != nil {

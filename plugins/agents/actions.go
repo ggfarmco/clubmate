@@ -551,8 +551,8 @@ func (a *app) sessionAct(ctx context.Context, ev pluginsdk.UIEvent, s *session, 
 			return err
 		}
 		return a.landAct(ctx, ev.WorkspaceID, v)
-	case actElicitation, actElicitPick, actElicitDecline, actElicitOpen:
-		return a.elicitAct(ev, s, node)
+	case actElicitation, actElicitPick, actElicitDecline, actElicitOpen, actElicitDoc:
+		return a.elicitAct(ctx, ev, s, node)
 	case actStepAct, actTourOffer, actTourPanel:
 		return a.guideAct(ctx, ev, s, st)
 	case actQuizPick, actQuizRate, actQuizUndo, actQuizSkip, actQuizOpen:

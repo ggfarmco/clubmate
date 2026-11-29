@@ -14,6 +14,7 @@ type elicitLabels struct {
 	Skipped       string `json:"skipped"`
 	Cancelled     string `json:"cancelled"`
 	Answered      string `json:"answered"`
+	Open          string `json:"open"`
 }
 
 var (
@@ -29,6 +30,7 @@ var (
 		Skipped:       "Skipped",
 		Cancelled:     "Cancelled",
 		Answered:      "Answered",
+		Open:          "Open",
 	}
 	labelsRussian = elicitLabels{
 		Other:         "Другое…",
@@ -42,6 +44,7 @@ var (
 		Skipped:       "Пропущено",
 		Cancelled:     "Отменено",
 		Answered:      "Отвечено",
+		Open:          "Открыть",
 	}
 )
 

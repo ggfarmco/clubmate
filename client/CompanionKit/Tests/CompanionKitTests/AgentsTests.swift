@@ -273,6 +273,14 @@ final class AgentsTests: XCTestCase {
         XCTAssertEqual(question.answer, "Postgres · HA")
     }
 
+    func testPendingQuestionCarriesTheDocsItIsAbout() throws {
+        let json = #"{"kind":"elicitation","id":"elicitation-4","turn":2,"elicitation":{"mode":"form","message":"Which direction?","fields":[]},"questionDocs":[{"path":"/r/design/round-1.html","kind":"artifact","title":"Round 1","rel":"design/round-1.html"}]}"#
+        let entry = try JSONDecoder.clubmate.decode(TranscriptEntry.self, from: Data(json.utf8))
+        guard case .elicitation(let question) = entry.content else { return XCTFail("\(entry.content)") }
+        XCTAssertEqual(question.docs.map(\.title), ["Round 1"])
+        XCTAssertEqual(question.docs.map(\.kind), [.artifact])
+    }
+
     func testUnknownEntryKindBecomesOther() throws {
         let transcript = try JSONDecoder.clubmate.decode(AgentTranscript.self, from: Data(#"{"session":{"id":"s","status":"brand-new"},"entries":[{"kind":"hologram","id":"h1","turn":1}]}"#.utf8))
         XCTAssertEqual(transcript.session.status, .other)

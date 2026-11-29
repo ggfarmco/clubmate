@@ -166,6 +166,7 @@ type entry struct {
 	Doc        string            `json:"doc,omitempty"`
 	DocLinks   map[string]string `json:"docLinks,omitempty"`
 	DocCards   []sdui.DocCard    `json:"docCards,omitempty"`
+	AskDocs    []sdui.DocCard    `json:"questionDocs,omitempty"`
 	Images     []sdui.ImageRef   `json:"images,omitempty"`
 	ImageLinks map[string]string `json:"imageLinks,omitempty"`
 	TaskLinks  map[string]string `json:"taskLinks,omitempty"`
@@ -302,6 +303,13 @@ func (s *session) viewSince(fromTurn int, since *cursor, always func(*entry) boo
 		}
 		if !slices.Equal(numbers[en], en.numbers) {
 			en.numbers, en.node, derived = numbers[en], nil, true
+		}
+		var askDocs []sdui.DocCard
+		if asksWithDocs(en) && s.perms[en.ID] != nil {
+			askDocs = s.questionDocsLocked(en.Turn)
+		}
+		if !slices.Equal(askDocs, en.AskDocs) {
+			en.AskDocs, en.node, derived = askDocs, nil, true
 		}
 		if en.node == nil {
 			en.node = new(nodeCache)

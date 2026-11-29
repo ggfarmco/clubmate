@@ -155,6 +155,7 @@ func (x *docIndex) equal(y *docIndex) bool {
 
 const (
 	maxDocCards        = 8
+	maxQuestionDocs    = 3
 	docsOpenedTopic    = "docs.opened"
 	docsPresentedTopic = "docs.presented"
 	docsReadyTopic     = "docs.ready"
@@ -260,6 +261,38 @@ func (s *session) linkDocs(turn int) {
 			s.touch(m.en)
 		}
 	}
+}
+
+func (s *session) questionDocsLocked(turn int) []sdui.DocCard {
+	root := s.rec.Worktree
+	if root != "" {
+		root = gitrepo.Canonical(root)
+	}
+	var cards []sdui.DocCard
+	add := func(path, title string) {
+		path = gitrepo.Canonical(path)
+		if len(cards) == maxQuestionDocs || slices.ContainsFunc(cards, func(c sdui.DocCard) bool { return c.Path == path }) {
+			return
+		}
+		file, _, _ := strings.Cut(path, "#")
+		if title == "" {
+			title = docext.Title(file)
+		}
+		cards = append(cards, sdui.DocCard{Path: path, Kind: docext.Kind(file), Title: title, Rel: relTo(root, file)})
+	}
+	for _, d := range s.rec.OpenOnSelect {
+		add(d.Path, d.Title)
+	}
+	shown := s.presented[turn]
+	for i := len(shown) - 1; i >= 0; i-- {
+		add(shown[i].Path, shown[i].Title)
+	}
+	if l := s.rec.DocsLater; l != nil {
+		for _, d := range l.Docs {
+			add(d.Path, d.Title)
+		}
+	}
+	return cards
 }
 
 func presentCard(c sdui.DocCard, presented []presentedDoc) sdui.DocCard {

@@ -1474,13 +1474,13 @@ func TestElicitationLabelsFollowQuestionLanguage(t *testing.T) {
 			require.NotNil(t, el.Labels)
 			assert.Equal(t, tc.want, *el.Labels)
 
-			en := &entry{Kind: entryElicitation, ID: "elicitation-1", Elicitation: el}
+			en := &entry{Kind: entryElicitation, ID: "elicitation-1", Elicitation: el, AskDocs: []sdui.DocCard{{Path: "/r/plan.md", Kind: "markdown", Title: "Plan"}}}
 			v := transcriptView{Session: record{ID: "agt_1", Agent: agentClaude}, Entries: []*entry{en}}
 			card := elicitationCard(screen{View: v, Pending: map[string]bool{en.ID: true}}, en)
 			other := nodesOf(card, "choice")[0].Props["other"].(sdui.ChoiceOther)
 			assert.Equal(t, []string{tc.want.Other, tc.want.Answer}, []string{other.Label, other.Placeholder})
 			buttons := nodesOf(card, "button")
-			assert.Equal(t, []any{tc.want.Send, tc.want.Skip}, []any{buttons[0].Props["label"], buttons[1].Props["label"]})
+			assert.Equal(t, []any{tc.want.Open + " Plan", tc.want.Send, tc.want.Skip}, []any{buttons[0].Props["label"], buttons[1].Props["label"], buttons[2].Props["label"]})
 		})
 	}
 }
