@@ -151,15 +151,21 @@ func TestListRowsSendTheMacRowWords(t *testing.T) {
 		{ID: "agt_x", Worktree: orderHome, Status: statusClosed, OpenCount: 1, CreatedAt: at(6), UpdatedAt: at(6)},
 		{ID: "agt_n", Worktree: orderHome, Status: statusDone, Run: &api.Run{ID: "run_1"}, CreatedAt: at(7), UpdatedAt: at(7)},
 		{ID: "agt_q", Worktree: orderHome, Status: statusIdle, CreatedAt: at(8), UpdatedAt: at(8)},
+		{ID: "agt_qr", Worktree: orderHome, Status: statusRunning, CreatedAt: at(9), UpdatedAt: at(9)},
+		{ID: "agt_qh", Worktree: orderHome, Status: statusDone, CreatedAt: at(10), UpdatedAt: at(10)},
 	}
-	owned := &queueOwned{Queue: "q1", Into: "main", Branches: 2, Word: wordLanding, Tone: toneAccent, Line: "landing · 2 branches → main"}
+	owned := &queueOwned{Queue: "q1", Into: "main", Branches: 2, Word: wordLanding, Tone: toneAccent, Line: "landing · 2 branches → main", Waits: true}
+	head := &queueOwned{Queue: "q1", Into: "main", Branches: 1, Word: wordLanding, Tone: toneAccent, Line: "landing · 1 branch → main"}
 	infos := make([]sessionInfo, 0, len(recs)+2)
 	rows := make([]sessionRow, 0, len(recs))
 	for _, rec := range recs {
 		info := sessionInfo{record: rec, NeedsYou: needsYou(rec)}
 		row := sessionRow{Rec: rec}
-		if rec.ID == "agt_q" {
+		if rec.ID == "agt_q" || rec.ID == "agt_qr" {
 			info.QueueOwner, row.Owner = owned, owned
+		}
+		if rec.ID == "agt_qh" {
+			info.QueueOwner, row.Owner = head, head
 		}
 		infos = append(infos, info)
 		rows = append(rows, row)
@@ -170,11 +176,11 @@ func TestListRowsSendTheMacRowWords(t *testing.T) {
 	memo.apply("w", infos)
 	setListRows(infos, nil)
 
-	words := map[string][3]string{}
+	words := map[string][4]string{}
 	for _, info := range infos {
-		words[info.ID] = [3]string{info.RowWord, info.RowLine, info.RowTone}
+		words[info.ID] = [4]string{info.RowWord, info.RowLine, info.RowTone, info.RowGlyph}
 	}
-	assert.Equal(t, map[string][3]string{
+	assert.Equal(t, map[string][4]string{
 		"agt_w":  {asksWord, asksWord, ""},
 		"agt_e":  {"failed · exit 2", "failed · exit 2", toneDanger},
 		"agt_d":  {docWord, "▤ wants to show agents.md", ""},
@@ -182,7 +188,9 @@ func TestListRowsSendTheMacRowWords(t *testing.T) {
 		"agt_ok": {},
 		"agt_x":  {},
 		"agt_n":  {},
-		"agt_q":  {wordLanding, "landing · 2 branches → main", toneAccent},
+		"agt_q":  {wordLanding, "landing · 2 branches → main", toneAccent, queueGlyph},
+		"agt_qr": {wordLanding, "landing · 2 branches → main", toneAccent},
+		"agt_qh": {wordLanding, "landing · 1 branch → main", toneAccent},
 		"run_1":  {asksWord, asksWord, ""},
 		"gt_1":   {},
 	}, words)
@@ -198,6 +206,8 @@ func TestListRowsSendTheMacRowWords(t *testing.T) {
 			assert.Equal(t, [2]string{want[0], want[2]}, [2]string{item.Detail, item.DetailTone}, id)
 		}
 	}
+	assert.Equal(t, queueGlyph, findItem(items, "agt_q").Icon)
+	assert.Equal(t, statusIcons[statusRunning], findItem(items, "agt_qr").Icon)
 	assert.Equal(t, groupPrefix+inboxNeedsKey, items[0].ID)
 	assert.Equal(t, "3", items[0].Detail)
 }

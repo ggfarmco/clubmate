@@ -431,6 +431,8 @@ func header(sc screen) sdui.Node {
 		icon, segments, statusTone := statusIcons[display], []string(nil), ""
 		if l := sc.Row.Landing; l != nil && len(l.MacSegments) > 0 && !needsYou(rec) && rec.Status != statusError {
 			icon, segments, statusTone = l.Glyph, l.MacSegments, toneNeutral
+		} else if g := rowWordsOf(sc.Row).Glyph; g != "" {
+			icon = g
 		}
 		top = sdui.Header(title, sdui.HeaderProps{
 			Icon:       icon,

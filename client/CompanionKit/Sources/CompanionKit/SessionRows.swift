@@ -22,6 +22,7 @@ public enum SessionGlyph: Sendable, Equatable {
     case held
     case slotWait
     case trust
+    case landing
 
     public var needsYou: Bool {
         self == .connect || self == .permission || self == .question || self == .step || self == .cap || self == .gate
@@ -80,6 +81,7 @@ extension AgentSession {
         if status != .error, landing?.glyph == SessionLanding.trust { return .trust }
         if status != .error, landing?.glyph == SessionLanding.shield { return .held }
         if status != .error, landing?.glyph == SessionLanding.hourglass { return .slotWait }
+        if rowGlyph == SessionLanding.queue { return .landing }
         if displayStatus == .running { return .running }
         if status == .error { return paused ? .paused : .stopped }
         if openLabel != nil { return .open }
@@ -160,6 +162,8 @@ extension AgentSession {
             let count = max(waitingChildren, 1)
             if waitingAsides >= count { return SessionStateLine(text: count == 1 ? "An aside asks you" : "\(count) asides ask you") }
             return SessionStateLine(text: count == 1 ? "1 subagent waiting" : "\(count) subagents waiting")
+        case .landing:
+            return SessionStateLine(text: rowLine ?? rowWord ?? "", tone: .accent)
         case .held, .slotWait, .trust:
             return landing.map(landingLine) ?? SessionStateLine(text: SessionState.running.label, age: age(turnStartedAt ?? updatedAt))
         case .running:
@@ -191,6 +195,7 @@ extension SessionLanding {
     public static let shield = "shield"
     public static let hourglass = "hourglass"
     public static let trust = "exclamationmark.shield"
+    public static let queue = "arrow.down.to.line"
 
     public var headerParts: (lead: String, accent: String, rest: String)? {
         guard let header = header?.nilIfEmpty else { return nil }

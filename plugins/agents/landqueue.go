@@ -968,6 +968,38 @@ func (a *app) queuePlaceOf(session string) *queuePlace {
 	return best
 }
 
+func (a *app) queueWaits(session string) bool {
+	a.queues.mu.Lock()
+	defer a.queues.mu.Unlock()
+	for _, q := range a.queues.byID {
+		if slices.ContainsFunc(q.Entries, func(e queueEntry) bool { return e.Session == session && entryWaits(e) }) {
+			return true
+		}
+	}
+	return false
+}
+
+func (a *app) childWaits(parent string) bool {
+	a.queues.mu.Lock()
+	var waiting []string
+	for _, q := range a.queues.byID {
+		for _, e := range q.Entries {
+			if entryWaits(e) {
+				waiting = append(waiting, e.Session)
+			}
+		}
+	}
+	a.queues.mu.Unlock()
+	return slices.ContainsFunc(waiting, func(id string) bool {
+		s := a.session(id)
+		return s != nil && s.snapshot().ParentSession == parent
+	})
+}
+
+func entryWaits(e queueEntry) bool {
+	return e.Mode != queueModeDirty && (e.State == queueWaiting || e.State == queueReady || e.State == queueBlocked)
+}
+
 func (a *app) inLandQueue(session string) bool {
 	a.queues.mu.Lock()
 	defer a.queues.mu.Unlock()

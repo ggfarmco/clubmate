@@ -59,6 +59,7 @@ type record struct {
 	Advisor        string    `json:"advisor"`
 	Status         string    `json:"status"`
 	UpdatedAt      time.Time `json:"updatedAt"`
+	Turns          int       `json:"turns"`
 	Mode           string    `json:"mode"`
 	Finish         string    `json:"finish"`
 	Handoff        string    `json:"handoff"`

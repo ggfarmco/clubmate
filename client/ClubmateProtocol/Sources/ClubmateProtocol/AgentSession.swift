@@ -87,6 +87,7 @@ public struct AgentSession: Codable, Sendable, Hashable, Identifiable {
     public var suggestion: String?
     public var callHeld = false
     public var slotWaits = false
+    public var rowGlyph: String?
     public var numbered = false
     public var needsRank: Int?
 
@@ -199,7 +200,7 @@ public struct AgentSession: Codable, Sendable, Hashable, Identifiable {
         case pendingSummary, question, turnStartedAt, needsYou, needsYouSince, activity, failure, reopen, modeLabel, autoClosed, review, asksParent, service, group, paused, pausedUntil, active, kind, run, reviewProgress, openCount, openDecisions, openOffers, openSince, mayAsk, repo, taskRows, taskBadge, archivable, taskFinished, requests, turns, rowDetail
         case limitShare, shareLabel, shareWords, shareDetail, listKey
         case hidden, rowUnder, gateRound, landing, ungated, turnHeld, heldRound
-        case aside, canAside, forkedFrom, composerDraft, suggestion, callHeld, slotWaits, numbered, needsRank
+        case aside, canAside, forkedFrom, composerDraft, suggestion, callHeld, slotWaits, rowGlyph, numbered, needsRank
         case listGroupKey, listGroupLabel, rowWord, rowLine, rowTone, listOpen, inboxKey, older
     }
 
@@ -298,6 +299,7 @@ public struct AgentSession: Codable, Sendable, Hashable, Identifiable {
         suggestion = try optional(.suggestion)
         callHeld = try flag(.callHeld)
         slotWaits = try flag(.slotWaits)
+        rowGlyph = try optional(.rowGlyph)
         numbered = try flag(.numbered)
         needsRank = try c.decodeIfPresent(Int.self, forKey: .needsRank)
     }
@@ -392,6 +394,7 @@ public struct AgentSession: Codable, Sendable, Hashable, Identifiable {
         if turnHeld { try c.encode(turnHeld, forKey: .turnHeld) }
         if callHeld { try c.encode(callHeld, forKey: .callHeld) }
         if slotWaits { try c.encode(slotWaits, forKey: .slotWaits) }
+        try c.encodeIfPresent(rowGlyph, forKey: .rowGlyph)
         try c.encodeIfPresent(heldRound, forKey: .heldRound)
         if older { try c.encode(older, forKey: .older) }
     }

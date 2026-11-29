@@ -52,7 +52,8 @@ final class AgentsTreeTests: XCTestCase {
           {"id":"k","parentSession":"r","status":"waiting","needsYou":true,"pending":["permission-1"],"listGroupKey":"0"},
           {"id":"d","status":"running","rowWord":"▤ doc","rowLine":"▤ wants to show agents.md","listGroupKey":"0"},
           {"id":"e","status":"error","rowWord":"failed · exit 1","rowLine":"failed · exit 1","rowTone":"danger","listGroupKey":"0"},
-          {"id":"i","status":"running","listGroupKey":"0","activity":{"title":"Reading","at":"2026-11-28T10:00:00Z"}}
+          {"id":"i","status":"running","listGroupKey":"0","activity":{"title":"Reading","at":"2026-11-28T10:00:00Z"}},
+          {"id":"l","status":"done","rowWord":"landing","rowLine":"landing · 2 branches → main","rowTone":"accent","rowGlyph":"arrow.down.to.line","listGroupKey":"0"}
         ]
         """#)
         let now = Date(timeIntervalSince1970: 1_800_000_000)
@@ -67,6 +68,8 @@ final class AgentsTreeTests: XCTestCase {
         XCTAssertEqual(line("e", false), SessionStateLine(text: "failed · exit 1", tone: .danger))
         XCTAssertNil(line("i", false))
         XCTAssertNotNil(rows[4].listLine(now: now, mirror: false, words: false)?.age)
+        XCTAssertEqual(rows[5].glyph, .landing)
+        XCTAssertEqual(rows[5].listLine(now: now, mirror: false, words: false), SessionStateLine(text: "landing · 2 branches → main", tone: .accent))
     }
 
     func testAGateWaitingForTrustIsListedOnlyInTheInbox() throws {

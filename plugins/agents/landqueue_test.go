@@ -265,6 +265,69 @@ func TestQueueWithoutGateStillOrders(t *testing.T) {
 	assert.Equal(t, []string{b.id}, q.order(t))
 }
 
+func TestLanderIsNotifiedDoneOnlyWhenItNoLongerWaitsInTheQueue(t *testing.T) {
+	t.Parallel()
+	q := startQueue(t, false, "CLUBMATE_AGENTS_QUEUE_LOOP=50ms")
+	l := q.lander(t, "A", "a.go")
+	q.headBlocked(t, l)
+	dones := func(notes []notePost) int {
+		n := 0
+		for _, p := range notes {
+			if p.Session == l.id && p.Kind == "done" {
+				n++
+			}
+		}
+		return n
+	}
+	q.f.waitNotes(t, func(n []notePost) bool { return dones(n) == 1 })
+	endTurn := func() {
+		turns := q.f.session(t, q.workspace, l.id).Turns
+		q.f.prompt(t, q.workspace, l.id, "go")
+		q.f.waitRecord(t, q.workspace, l.id, "turn ended", func(r record) bool { return r.Turns > turns && r.Status == "done" })
+	}
+
+	endTurn()
+
+	testutil.Never(t, func() bool { return dones(q.f.notes(t)) > 1 }, 500*time.Millisecond)
+	git(t, q.repo, "checkout", "--", "a.go")
+	testutil.Eventually(t, func() bool { return len(q.queue(t).Entries) == 1 }, wait)
+	q.stage(t, "c.go")
+	require.ErrorContains(t, q.land(t, l), "staged changes")
+	endTurn()
+	q.f.waitNotes(t, func(n []notePost) bool { return dones(n) == 2 })
+}
+
+func TestOrchestratorIsNotNotifiedDoneWhileItsChildWaitsInTheQueue(t *testing.T) {
+	t.Parallel()
+	q := startQueue(t, false, "CLUBMATE_AGENTS_QUEUE_LOOP=50ms")
+	parent := q.f.newSession(t, q.workspace)
+	kid := q.f.newChild(t, q.workspace, parent, map[string]any{"branch": "c", "prompt": "work"})
+	q.f.waitBranchChildDone(t, q.workspace, kid.Session)
+	write(t, filepath.Join(kid.Worktree, "a.go"), "C\n")
+	git(t, kid.Worktree, "add", ".")
+	git(t, kid.Worktree, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "work on a.go")
+	l := queueLander{id: kid.Session, worktree: kid.Worktree, branch: "c"}
+	dones := func(notes []notePost) int {
+		n := 0
+		for _, p := range notes {
+			if p.Session == parent && p.Kind == "done" {
+				n++
+			}
+		}
+		return n
+	}
+	q.f.waitNotes(t, func(n []notePost) bool { return dones(n) == 1 })
+	q.headBlocked(t, l)
+	turns := q.f.session(t, q.workspace, parent).Turns
+	q.f.prompt(t, q.workspace, parent, "go")
+	q.f.waitRecord(t, q.workspace, parent, "turn ended", func(r record) bool { return r.Turns > turns && r.Status == "done" })
+
+	testutil.Never(t, func() bool { return dones(q.f.notes(t)) > 1 }, 500*time.Millisecond)
+	git(t, q.repo, "checkout", "--", "a.go")
+	require.NoError(t, q.land(t, l))
+	q.f.waitNotes(t, func(n []notePost) bool { return dones(n) == 2 })
+}
+
 func TestHeadLandingPromptsNext(t *testing.T) {
 	t.Parallel()
 	q := startQueue(t, true)

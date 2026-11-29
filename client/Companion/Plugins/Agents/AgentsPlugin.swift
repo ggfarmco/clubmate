@@ -698,6 +698,7 @@ struct SessionGlyphView: View {
         case .gate: "exclamationmark"
         case .held: "shield.fill"
         case .slotWait: "hourglass"
+        case .landing: "arrow.down.to.line"
         case .trust: "exclamationmark.shield.fill"
         }
     }
@@ -706,7 +707,7 @@ struct SessionGlyphView: View {
         switch glyph {
         case .connect, .permission, .question, .step, .cap, .gate, .trust: Color.onWarning
         case .childWaiting: Color.warningInk
-        case .asksParent, .running, .review, .held: .accentColor
+        case .asksParent, .running, .review, .held, .landing: .accentColor
         case .stopped: Color.dangerInk
         case .open: Color.successInk
         case .paused, .done, .closed, .aside, .slotWait: Color.captionInk
@@ -717,7 +718,7 @@ struct SessionGlyphView: View {
         switch glyph {
         case .connect, .permission, .question, .step, .cap, .gate, .trust: Color.warning
         case .childWaiting: Color.warning.opacity(0.18)
-        case .asksParent, .running, .review, .held: Color.accentColor.opacity(0.18)
+        case .asksParent, .running, .review, .held, .landing: Color.accentColor.opacity(0.18)
         case .stopped: Color.dangerInk.opacity(0.18)
         case .paused, .open, .done, .closed, .aside, .slotWait: Color(.tertiarySystemFill)
         }
