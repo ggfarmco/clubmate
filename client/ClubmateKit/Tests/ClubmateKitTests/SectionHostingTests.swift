@@ -51,4 +51,15 @@ final class SectionHostingTests: XCTestCase {
         XCTAssertFalse(CommandPalette.entries(commands: [], sections: shown, sidebar: true).contains { $0.title == "Go to Docs" })
         XCTAssertNil(SectionHosting.resolve("docs", slot: "docs.popup", in: shown))
     }
+
+    func testSidebarFalseSectionAndCodeHaveNoSidebar() throws {
+        let all = try sections(#"""
+        [{"id":"terminals","title":"Terminals","icon":"","order":20,"scope":"workspace","plugin":"terminals"},
+         {"id":"lazygit","title":"lazygit","icon":"","order":12,"scope":"workspace","plugin":"lazygit","sidebar":false}]
+        """#)
+
+        XCTAssertTrue(SectionSidebar.shows("terminals", in: all))
+        XCTAssertFalse(SectionSidebar.shows("lazygit", in: all))
+        XCTAssertFalse(SectionSidebar.shows(CodeSection.id, in: all))
+    }
 }

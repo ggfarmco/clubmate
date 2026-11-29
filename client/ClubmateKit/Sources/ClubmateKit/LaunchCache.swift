@@ -34,11 +34,21 @@ public struct LaunchSection: Codable, Equatable, Sendable {
     public let id: String
     public let title: String
     public let icon: String
+    public let sidebar: Bool
 
-    public init(id: String, title: String, icon: String) {
+    public init(id: String, title: String, icon: String, sidebar: Bool = true) {
         self.id = id
         self.title = title
         self.icon = icon
+        self.sidebar = sidebar
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(String.self, forKey: .id)
+        title = try container.decode(String.self, forKey: .title)
+        icon = try container.decode(String.self, forKey: .icon)
+        sidebar = try container.decodeIfPresent(Bool.self, forKey: .sidebar) ?? true
     }
 }
 
@@ -55,7 +65,7 @@ public struct LaunchRecord: Codable, Equatable, Sendable {
     public init() {}
 
     public func sidebarShown(_ section: String) -> Bool {
-        section != CodeSection.id && !(sidebarHidden[section] ?? false)
+        SectionSidebar.shows(section, declared: sections.first { $0.id == section }?.sidebar) && !(sidebarHidden[section] ?? false)
     }
 
     public func chatShown(in section: String) -> Bool {

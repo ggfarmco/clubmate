@@ -50,6 +50,15 @@ final class LaunchCacheTests: XCTestCase {
         XCTAssertNil(LaunchCache(url: url, version: "1.0").record("ws"))
     }
 
+    func testSidebarShowsOnlyWhereTheSectionHasOne() {
+        var record = LaunchRecord()
+        record.sections = [LaunchSection(id: "terminals", title: "Terminals", icon: ""), LaunchSection(id: "lazygit", title: "lazygit", icon: "", sidebar: false)]
+        XCTAssertTrue(record.sidebarShown("terminals"))
+        XCTAssertFalse(record.sidebarShown("lazygit"))
+        record.sidebarHidden = ["terminals": true]
+        XCTAssertFalse(record.sidebarShown("terminals"))
+    }
+
     func testChatShowsWhereItWasOpenAndCached() {
         var record = LaunchRecord()
         record.kinds = ["wiki.chat": .list]

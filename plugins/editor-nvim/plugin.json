@@ -5,7 +5,7 @@
   "protocol": 1,
   "command": ["editor-nvim"],
   "contributes": {
-    "sections": [{"id": "editor-nvim", "title": "Neovim", "icon": "chevron.left.forwardslash.chevron.right", "order": 10, "slots": ["review"]}],
+    "sections": [{"id": "editor-nvim", "title": "Neovim", "icon": "chevron.left.forwardslash.chevron.right", "order": 10, "slots": ["review"], "sidebar": false}],
     "shortcuts": [
       {"keys": "cmd+return", "action": "Send review: opens the Send sheet for the review in Neovim's current tab, and in the sheet sends its open comments", "when": "a review tab with open comments is current in Neovim"}
     ],

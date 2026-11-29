@@ -173,14 +173,15 @@ func TestSectionsKeepOnlyValidHosts(t *testing.T) {
 
 func TestSectionsRailOffKeepsExtraSlots(t *testing.T) {
 	sec := internalsdui.NewSections([]internalsdui.Section{
-		{SectionDef: internalsdui.SectionDef{ID: "docs", Slots: []string{"popup"}, Rail: new(false)}, Plugin: "pd"},
-		{SectionDef: internalsdui.SectionDef{ID: "code", Rail: new(true)}, Plugin: "pc"},
+		{SectionDef: internalsdui.SectionDef{ID: "docs", Slots: []string{"popup"}, Rail: new(false), Sidebar: new(false)}, Plugin: "pd"},
+		{SectionDef: internalsdui.SectionDef{ID: "code", Rail: new(true), Sidebar: new(true)}, Plugin: "pc"},
 	})
-	rails := map[string]*bool{}
+	rails, sidebars := map[string]*bool{}, map[string]*bool{}
 	for _, s := range sec.List() {
-		rails[s.ID] = s.Rail
+		rails[s.ID], sidebars[s.ID] = s.Rail, s.Sidebar
 	}
 	assert.Equal(t, map[string]*bool{"docs": new(false), "code": nil}, rails)
+	assert.Equal(t, map[string]*bool{"docs": new(false), "code": nil}, sidebars)
 	section, ok := sec.SlotSection("docs.popup")
 	assert.True(t, ok)
 	assert.Equal(t, "docs", section)
