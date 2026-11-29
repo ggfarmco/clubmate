@@ -23,3 +23,7 @@ func TestReadOnce(t *testing.T) {
 func TestSharedTempPath(t *testing.T) {
 	analysistest.Run(t, analysistest.TestData(), analyzer.Analyzer, "r4")
 }
+
+func TestUnscaledTimeBound(t *testing.T) {
+	analysistest.Run(t, analysistest.TestData(), analyzer.Analyzer, "clubmate/r5")
+}

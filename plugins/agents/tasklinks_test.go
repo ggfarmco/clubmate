@@ -84,7 +84,7 @@ func TestTaskLinksComeBackAfterRestartAndADeletedTaskIsQuiet(t *testing.T) {
 	f.h.WaitSlot(t, workspace, "agents.main", func(n sdui.Node) bool { return len(taskLinked(n)) == 1 })
 	before := f.rev(t, workspace, "agents.main")
 
-	f.restartAgents(t, workspace)
+	f.restartPlugin(t, workspace)
 
 	main := f.h.WaitSlot(t, workspace, "agents.main", func(n sdui.Node) bool {
 		return len(taskLinked(n)) == 1 && f.rev(t, workspace, "agents.main") > before

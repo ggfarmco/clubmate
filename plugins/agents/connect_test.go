@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"syscall"
 	"testing"
 
 	"github.com/sourcegraph/jsonrpc2"
@@ -94,17 +93,6 @@ func (f *fixture) folderPaths(t *testing.T, workspace string) []string {
 	return out
 }
 
-func (f *fixture) restartAgents(t *testing.T, workspace string) {
-	t.Helper()
-	f.waitSaved(t, workspace)
-	before := f.agentsPID(t)
-	require.NoError(t, syscall.Kill(before, syscall.SIGKILL))
-	testutil.Eventually(t, func() bool {
-		now := f.agentsPID(t)
-		return now != 0 && now != before && f.run(t, workspace, "agents.sessions", map[string]any{}, nil) == nil
-	}, restartWait)
-}
-
 func (f *fixture) agentsPID(t *testing.T) int {
 	t.Helper()
 	for _, st := range f.h.Sup.Statuses() {
@@ -144,7 +132,7 @@ func TestConnectRequestSurvivesRestart(t *testing.T) {
 	require.NotEmpty(t, res.Request)
 	assert.NotEmpty(t, res.Next)
 
-	f.restartAgents(t, workspace)
+	f.restartPlugin(t, workspace)
 
 	rec := f.session(t, workspace, session)
 	assert.True(t, rec.NeedsYou)

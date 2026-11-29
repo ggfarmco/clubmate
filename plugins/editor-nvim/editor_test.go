@@ -199,7 +199,7 @@ func TestQuickfixCapsFiles(t *testing.T) {
 	require.NoError(t, e.h.Client(t).Call(t.Context(), "command.run", map[string]any{"id": "editor-nvim.quickfix", "workspaceId": e.workspaceID, "args": args}, nil))
 	start := time.Now()
 	eval[int](t, v, "1")
-	assert.Less(t, time.Since(start), blockedBudget)
+	assert.Less(t, time.Since(start), testutil.Timeout(blockedBudget))
 	testutil.Eventually(t, func() bool { return eval[int](t, v, "getqflist({'size': 1}).size") == 1001 }, 20*time.Second)
 	assert.Equal(t, "Search: foo (first 1000 files)", eval[string](t, v, "getqflist({'title': 1}).title"))
 	assert.Equal(t, []any{"0.go", int64(2)}, eval[[]any](t, v, "[fnamemodify(bufname(getqflist()[-1].bufnr), ':t'), getqflist()[-1].lnum]"))
@@ -261,7 +261,7 @@ func TestBlockedNvimTimesOut(t *testing.T) {
 	}, 5*time.Second)
 	start := time.Now()
 	require.ErrorContains(t, e.open(t, e.file(t, "b.go"), 1), "Neovim is waiting for input")
-	assert.Less(t, time.Since(start), blockedBudget)
+	assert.Less(t, time.Since(start), testutil.Timeout(blockedBudget))
 	_, err = v.Input("<CR>")
 	require.NoError(t, err)
 	testutil.Eventually(t, func() bool {

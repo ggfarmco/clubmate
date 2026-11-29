@@ -86,7 +86,7 @@ func TestMutateReturnsDespiteOrphanHoldingOutput(t *testing.T) {
 
 	start := time.Now()
 	_, err := gitrepo.Mutate(t.Context(), repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "m")
-	assert.Less(t, time.Since(start), 5*time.Second)
+	assert.Less(t, time.Since(start), testutil.Timeout(5*time.Second))
 	assert.ErrorIs(t, err, exec.ErrWaitDelay)
 }
 

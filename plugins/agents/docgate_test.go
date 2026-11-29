@@ -78,7 +78,7 @@ func TestDocOpenWaitsForRelease(t *testing.T) {
 	assert.Equal(t, []string{queuedNote, queuedNote}, []string{g.agentDoc(t, "docs.open"), g.agentDoc(t, "docs.present")})
 	write(t, g.hold, "")
 	g.waitHeld(t, g.ws, g.sid)
-	g.restartAgents(t, g.ws)
+	g.restartPlugin(t, g.ws)
 	g.waitHeld(t, g.ws, g.sid)
 	cards := func() []sdui.DocCard {
 		agent := ofKind(g.transcript(t, g.ws, g.sid).Entries, "agent")
@@ -188,7 +188,7 @@ func TestReplayedDocCardStaysOnItsTurn(t *testing.T) {
 		return len(agent) == 2 && len(agent[0].DocCards) == 1 && agent[0].DocCards[0].Presented && len(agent[1].DocCards) == 0
 	}
 	testutil.Eventually(t, onFirstTurn, wait)
-	g.restartAgents(t, g.ws)
+	g.restartPlugin(t, g.ws)
 	testutil.Eventually(t, onFirstTurn, wait)
 }
 
@@ -225,7 +225,7 @@ func TestDocOpenOfAnUnselectedSessionOpensOnSelect(t *testing.T) {
 
 	assert.Equal(t, []string{unseenNote, ""}, []string{g.agentDoc(t, "docs.open"), g.agentDoc(t, "docs.present")})
 	testutil.Eventually(t, func() bool { return len(g.session(t, g.ws, g.sid).DocsWaiting) == 1 }, wait)
-	g.restartAgents(t, g.ws)
+	g.restartPlugin(t, g.ws)
 	testutil.Never(t, func() bool { return g.shown(t, "docs.opened") }, quiet)
 
 	g.h.Event(t, g.ws, "agents.sidebar", "sessions", "select", g.sid)
@@ -261,7 +261,7 @@ func TestSecondKeptDocWaitsInTheHeaderChip(t *testing.T) {
 	g.h.Event(t, g.ws, "agents.sidebar", "sessions", "select", g.sid)
 	testutil.Eventually(t, func() bool { return g.shown(t, "docs.opened") && len(g.session(t, g.ws, g.sid).DocsWaiting) == 0 }, wait)
 	testutil.Never(t, func() bool { return g.shownAt(t, "docs.opened", notes) }, quiet)
-	g.restartAgents(t, g.ws)
+	g.restartPlugin(t, g.ws)
 	g.h.Event(t, g.ws, "agents.sidebar", "sessions", "select", g.sid)
 	main := g.h.WaitSlot(t, g.ws, "agents.main", func(n sdui.Node) bool { return laterDocs(t, n) != nil })
 	chip := laterDocs(t, main)

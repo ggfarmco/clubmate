@@ -75,7 +75,7 @@ func TestUsageLimitWaitsForTheReset(t *testing.T) {
 			assert.Equal(t, "agents.limit-cancel", rec.Failure.Actions[1].Command)
 			assert.Equal(t, []string{rec.LimitWait.Job}, f.limitJobs(t, workspace))
 
-			f.restartAgents(t, workspace)
+			f.restartPlugin(t, workspace)
 			assert.Equal(t, rec.LimitWait.Job, f.session(t, workspace, session).LimitWait.Job)
 			tt.then(f, workspace, session)
 		})

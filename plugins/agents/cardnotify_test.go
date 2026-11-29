@@ -62,7 +62,7 @@ func TestRestartWithAnOpenCardPostsNoSecondNotification(t *testing.T) {
 	req := d.cardAtCap(t)
 	d.f.waitNotes(t, func(n []notePost) bool { return len(notesOf(n, d.session)) == 1 })
 
-	d.f.restartAgents(t, d.workspace)
+	d.f.restartPlugin(t, d.workspace)
 
 	d.f.postItems(t, d.workspace, d.session, decision("Lists"))
 	testutil.Eventually(t, func() bool { return d.f.session(t, d.workspace, d.session).OpenCount == 1 && d.held(t).Request == req }, wait)

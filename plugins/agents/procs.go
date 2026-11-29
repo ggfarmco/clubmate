@@ -190,7 +190,7 @@ func (a *app) release(p *agentProc) {
 func (a *app) shutdown(ctx context.Context, _ *pluginsdk.Host) {
 	a.halting.Store(true)
 	if a.notes != nil {
-		fctx, cancel := context.WithTimeout(ctx, shutdownFlush)
+		fctx, cancel := context.WithTimeout(ctx, envDelay(shutdownFlushEnv, shutdownFlush))
 		logError("save sessions before stop", a.notes.flush(fctx))
 		cancel()
 	}

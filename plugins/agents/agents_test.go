@@ -316,6 +316,7 @@ func startSeeded(t *testing.T, env []string, script map[string]any, seed func(h 
 		"FAKEAGENT_LOG=" + f.fakeLog,
 		"CLUBMATE_AGENTS_END_HOLD=0s",
 		"CLUBMATE_AGENTS_SLOTS_DEFAULT=off",
+		"CLUBMATE_AGENTS_SHUTDOWN_FLUSH=" + testutil.Timeout(1500*time.Millisecond).String(),
 	}, env...)
 	harnesses <- struct{}{}
 	t.Cleanup(func() { <-harnesses })
@@ -1031,17 +1032,23 @@ func (f *fixture) waitSaved(t *testing.T, workspace string) {
 func (f *fixture) restartPlugin(t *testing.T, workspace string) {
 	t.Helper()
 	f.waitSaved(t, workspace)
-	pid := f.agentsPID(t)
-	require.NotZero(t, pid)
-	first := f.calls(t, "start")
-	require.NotEmpty(t, first)
-	require.NoError(t, syscall.Kill(pid, syscall.SIGKILL))
+	old := f.agentsPID(t)
+	require.NotZero(t, old)
+	require.NoError(t, syscall.Kill(old, syscall.SIGKILL))
+	now := 0
 	testutil.Eventually(t, func() bool {
-		now := f.agentsPID(t)
-		return now != 0 && now != pid && f.run(t, workspace, "agents.sessions", map[string]any{}, nil) == nil
+		now = f.agentsPID(t)
+		return now != 0 && now != old && f.run(t, workspace, "agents.sessions", map[string]any{}, nil) == nil
 	}, restartWait)
+	parent := strconv.Itoa(now)
 	testutil.Eventually(t, func() bool {
-		return !slices.ContainsFunc(first, func(c fakeCall) bool { return !errors.Is(syscall.Kill(c.PID, 0), syscall.ESRCH) })
+		return !slices.ContainsFunc(f.calls(t, "start"), func(c fakeCall) bool {
+			var p struct {
+				PPID string `json:"ppid"`
+			}
+			_ = json.Unmarshal(c.Params, &p)
+			return p.PPID != parent && !errors.Is(syscall.Kill(c.PID, 0), syscall.ESRCH)
+		})
 	}, wait)
 }
 
@@ -1862,7 +1869,7 @@ func TestLastSessionSurvivesAPluginRestart(t *testing.T) {
 	f.h.WaitSlot(t, workspace, "agents.sidebar", func(n sdui.Node) bool { return cardsOf(n, "tree")[0].Props["selected"] == second })
 	require.Error(t, f.runAs(t, workspace, second, "agents.last", map[string]any{}, nil))
 
-	f.restartAgents(t, workspace)
+	f.restartPlugin(t, workspace)
 
 	require.NoError(t, f.run(t, workspace, "agents.last", map[string]any{}, nil))
 	f.h.WaitSlot(t, workspace, "agents.sidebar", func(n sdui.Node) bool {

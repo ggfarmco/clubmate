@@ -126,7 +126,7 @@ func main() {
 	if slices.Contains(os.Args[1:], loginArg) {
 		os.Exit(login(a.script.AuthFile))
 	}
-	a.record("start", map[string]string{"workspace": contract.WorkspaceFromEnv()})
+	a.record("start", map[string]string{"workspace": contract.WorkspaceFromEnv(), "ppid": strconv.Itoa(os.Getppid())})
 	fmt.Fprintln(os.Stdout, "fakeagent: not a JSON line")
 	a.conn = acp.NewConn(os.Stdin, os.Stdout, a, nil)
 	a.conn.Start()

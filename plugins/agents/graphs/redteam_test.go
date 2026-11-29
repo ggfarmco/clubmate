@@ -90,7 +90,7 @@ func TestRedTeam_HangingStepTimesOut(t *testing.T) {
 	a, _, r, _ := redTeam(t, strings.Replace(string(data), `"run": "sh check.sh"`, `"run": "sh check.sh", "timeout": 1`, 1), "sleep 30")
 	start := time.Now()
 	turnDone(t, a, "agt_1", 1)
-	assert.Less(t, time.Since(start), 3*time.Second)
+	assert.Less(t, time.Since(start), testutil.Timeout(3*time.Second))
 	assert.Equal(t, reasonTimedOut, stepMoves(a, r.ID, "tests")[0].Step.Reason)
 	assert.Equal(t, "Tests error · timed out", a.runs[r.ID].Reason)
 }

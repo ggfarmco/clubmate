@@ -25,6 +25,7 @@ import (
 	"clubmate/internal/proc"
 	"clubmate/internal/rpc"
 	"clubmate/internal/session"
+	"clubmate/internal/sessionhost"
 	"clubmate/internal/workspace"
 )
 
@@ -103,7 +104,7 @@ func newServiceIn(t *testing.T, dirs paths.Dirs, opts ...core.Option) *core.Serv
 		opts = append([]core.Option{core.WithHomeDir(filepath.Join(t.TempDir(), "home"))}, opts...)
 	}
 	svc := core.NewService(store, session.NewManager(dirs, bin), tracker, proc.Snapshot, append(opts, core.WithKillGrace(testKillGrace))...)
-	t.Cleanup(func() { killLeftovers(t, svc) })
+	t.Cleanup(func() { killLeftovers(t, svc, dirs) })
 	return svc
 }
 
@@ -229,13 +230,13 @@ func StartOrphanSession(t *testing.T, svc *core.Service, workspaceID string) int
 	return orphan
 }
 
-func killLeftovers(t testing.TB, svc *core.Service) {
+func killLeftovers(t testing.TB, svc *core.Service, dirs paths.Dirs) {
 	ctx := context.Background()
 	sessions, _ := svc.ListSessions(ctx, session.ListFilter{})
 	nodes, _ := svc.ProcessTree(ctx, core.TreeFilter{})
 	var hosts []int
 	for _, s := range sessions {
-		if s.State == session.StateRunning && s.HostPID > 1 {
+		if hostLeft(dirs, s) {
 			hosts = append(hosts, s.HostPID)
 			_ = unix.Kill(s.HostPID, unix.SIGKILL)
 		}
@@ -259,6 +260,18 @@ func killLeftovers(t testing.TB, svc *core.Service) {
 	if !dead {
 		t.Logf("session hosts %v still alive after SIGKILL", hosts)
 	}
+}
+
+func hostLeft(dirs paths.Dirs, s session.Session) bool {
+	if s.HostPID <= 1 || !Alive(s.HostPID) {
+		return false
+	}
+	meta, err := sessionhost.ReadMeta(dirs.SessionMeta(s.ID))
+	if err != nil || meta.HostStart.IsZero() {
+		return s.State == session.StateRunning
+	}
+	start, err := proc.StartTime(s.HostPID)
+	return err == nil && start.Equal(meta.HostStart)
 }
 
 func build(pkg string) (string, error) {

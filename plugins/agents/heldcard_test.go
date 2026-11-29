@@ -172,7 +172,7 @@ func TestQueuedGatePromptKeepsTheHoldAcrossARestart(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, d.f.h.KV.Set(t.Context(), "agents", "session/"+d.session, raw))
 
-	d.f.restartAgents(t, d.workspace)
+	d.f.restartPlugin(t, d.workspace)
 
 	testutil.Eventually(t, func() bool { h := d.held(t); return h != nil && h.Round == 2 }, wait)
 	prompts := d.gatePrompts(t)
@@ -186,7 +186,7 @@ func TestDocsQueuedByACutOffTurnShowAfterRestart(t *testing.T) {
 	require.Equal(t, queuedNote, g.agentDoc(t, "docs.open"))
 	testutil.Eventually(t, func() bool { return g.queued(t) }, wait)
 
-	g.restartAgents(t, g.ws)
+	g.restartPlugin(t, g.ws)
 
 	testutil.Eventually(t, func() bool { return g.shown(t, "docs.opened") }, wait)
 }
@@ -405,7 +405,7 @@ func TestStopClosesTheSessionsOtherCards(t *testing.T) {
 	raw, err := json.Marshal(rec)
 	require.NoError(t, err)
 	require.NoError(t, f.h.KV.Set(t.Context(), "agents", "session/"+session, raw))
-	f.restartAgents(t, workspace)
+	f.restartPlugin(t, workspace)
 	f.waitRecord(t, workspace, session, "three cards", func(r record) bool { return len(r.Pending) == 3 })
 
 	require.NoError(t, f.run(t, workspace, "agents.gate-answer", map[string]any{"request": cards[0], "action": "stop"}, nil))

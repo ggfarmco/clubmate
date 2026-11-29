@@ -1,14 +1,11 @@
 package main_test
 
 import (
-	"slices"
-	"syscall"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"clubmate/internal/plugin"
 	"clubmate/internal/testutil"
 	"clubmate/pkg/sdui"
 )
@@ -88,19 +85,6 @@ func permissionNote(n sdui.Node) string {
 
 func (f *fixture) restartAgentsAmong(t *testing.T, workspace string) {
 	t.Helper()
-	f.waitSaved(t, workspace)
-	pid := func() int {
-		i := slices.IndexFunc(f.h.Sup.Statuses(), func(s plugin.Status) bool { return s.ID == "agents" })
-		if i < 0 {
-			return 0
-		}
-		return f.h.Sup.Statuses()[i].PID
-	}
-	old := pid()
-	require.NoError(t, syscall.Kill(old, syscall.SIGKILL))
-	testutil.Eventually(t, func() bool {
-		now := pid()
-		return now != 0 && now != old && f.run(t, workspace, "agents.sessions", map[string]any{}, nil) == nil
-	}, restartWait)
+	f.restartPlugin(t, workspace)
 	f.subscribe(t, workspace)
 }

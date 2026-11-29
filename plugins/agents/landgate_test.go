@@ -241,7 +241,7 @@ func TestMovedTipLogsBaseMoved(t *testing.T) {
 	git(t, g.repo, "commit", "-qm", "user moved main")
 
 	require.ErrorContains(t, g.land(t), "review pending")
-	g.f.restartAgents(t, g.workspace)
+	g.f.restartPlugin(t, g.workspace)
 	g.verdict(t, "approved")
 
 	h := g.history(t)
@@ -323,7 +323,7 @@ func TestDisjointMoveWithoutTestSendsShortPrompt(t *testing.T) {
 		return !strings.Contains(string(c.Params), "Review this change before it lands")
 	})
 	assert.Len(t, first, 1)
-	g.f.restartAgents(t, g.workspace)
+	g.f.restartPlugin(t, g.workspace)
 	g.verdict(t, "approved")
 
 	h := g.history(t)
@@ -384,7 +384,7 @@ func TestLandAnywayHoldsAcrossDisjointMoves(t *testing.T) {
 	req, _ := g.cardAtCap(t)
 	g.mainCommit(t, "c.go", "three\n")
 	g.answer(t, req, "merge")
-	g.f.restartAgents(t, g.workspace)
+	g.f.restartPlugin(t, g.workspace)
 	g.mainCommit(t, "e.go", "four\n")
 
 	require.NoError(t, g.land(t))

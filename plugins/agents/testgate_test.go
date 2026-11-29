@@ -130,7 +130,7 @@ func TestTestGateRevertPairOnTheBaseCarriesAcrossARestart(t *testing.T) {
 	git(t, g.repo, "add", "c.go")
 	git(t, g.repo, "commit", "-qm", "c")
 	git(t, g.repo, "revert", "--no-edit", "HEAD")
-	g.f.restartAgents(t, g.workspace)
+	g.f.restartPlugin(t, g.workspace)
 
 	require.NoError(t, g.land(t))
 
