@@ -81,3 +81,32 @@ func TestGateMessageSentBeforeACrashIsNotQueuedAgain(t *testing.T) {
 	assert.True(t, booted.snapshot().Calls[0].Told)
 	assert.Empty(t, booted.snapshot().Calls[0].Sent)
 }
+
+func TestQueuedMessageTakenByWaitIsNotRestoredBeforeTheSave(t *testing.T) {
+	t.Parallel()
+	dir, kv := t.TempDir(), memStore{}
+	rec := record{ID: "agt_1", Workspace: "ws_1"}
+	s := newSession(rec, newEventLog(logPath(dir, rec.ID)), false, func(string, bool) {})
+	s.mu.Lock()
+	s.enqueueLocked(promptArgs{Text: "stop", User: true})
+	s.mu.Unlock()
+	(&notifier{kv: kv, dir: dir}).persist(t.Context(), s)
+
+	msg := s.takeUserPrompts()
+
+	require.NotNil(t, msg)
+	assert.Equal(t, "stop", msg.Text)
+	var stored record
+	found, err := kv.StorageGet(t.Context(), sessionStorageKey(rec), &stored)
+	require.NoError(t, err)
+	require.True(t, found)
+	require.Len(t, stored.Queue, 1)
+	booted := newSession(stored, newEventLog(logPath(dir, rec.ID)), false, func(string, bool) {})
+	before := slices.Clone(stored.Queue)
+	queue, unsent := restoredQueue(dir, rec.ID, stored.Queue)
+	booted.restoreQueue(queue)
+	booted.settleDelivered(before, queue)
+
+	assert.False(t, unsent)
+	assert.Empty(t, booted.queued())
+}

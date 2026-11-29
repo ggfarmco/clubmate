@@ -145,7 +145,7 @@ func (s *session) takeUserPrompts() *waitMessage {
 		return nil
 	}
 	s.mu.Lock()
-	var texts []string
+	var texts, ids []string
 	var attachments []attachment
 	taken := false
 	s.queue = slices.DeleteFunc(s.queue, func(q queuedPrompt) bool {
@@ -156,13 +156,15 @@ func (s *session) takeUserPrompts() *waitMessage {
 			texts = append(texts, q.Text)
 		}
 		attachments = append(attachments, q.Attachments...)
+		ids = append(ids, q.ID)
+		ids = append(ids, q.Parts...)
 		taken = true
 		return true
 	})
 	msg := waitMessage{Text: strings.Join(texts, "\n\n"), Attachments: attachments}
 	if taken {
 		blocks := promptBlocks(promptArgs{Text: msg.Text, Attachments: attachments}, s.rec.Worktree, acp.PromptCapabilities{})
-		s.recordLocked(actorUser, kindPrompt, promptPayload{PromptRequest: acp.PromptRequest{SessionID: s.rec.AgentSessionID, Prompt: blocks}, Steered: true})
+		s.recordLocked(actorUser, kindPrompt, promptPayload{PromptRequest: acp.PromptRequest{SessionID: s.rec.AgentSessionID, Prompt: blocks}, Steered: true, Queued: ids})
 	}
 	s.mu.Unlock()
 	if !taken {
