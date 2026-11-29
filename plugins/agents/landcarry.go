@@ -18,15 +18,11 @@ const (
 )
 
 func carryMove(ctx context.Context, repo, old0, tree0, old1, tree1 string) ([]string, bool, error) {
-	moved, err := changedNames(ctx, repo, old0, old1)
+	moved, overlap, err := movedOverlap(ctx, repo, old0, old1, old1, tree1)
 	if err != nil {
 		return nil, false, err
 	}
-	landing, err := changedNames(ctx, repo, old1, tree1)
-	if err != nil {
-		return nil, false, err
-	}
-	if slices.ContainsFunc(landing, func(f string) bool { return slices.Contains(moved, f) }) {
+	if overlap {
 		return moved, false, nil
 	}
 	before, err := patchOf(ctx, repo, old0, tree0)
@@ -38,6 +34,18 @@ func carryMove(ctx context.Context, repo, old0, tree0, old1, tree1 string) ([]st
 		return nil, false, err
 	}
 	return moved, bytes.Equal(before, after), nil
+}
+
+func movedOverlap(ctx context.Context, repo, movedFrom, movedTo, landFrom, landTo string) ([]string, bool, error) {
+	moved, err := changedNames(ctx, repo, movedFrom, movedTo)
+	if err != nil {
+		return nil, false, err
+	}
+	landing, err := changedNames(ctx, repo, landFrom, landTo)
+	if err != nil {
+		return nil, false, err
+	}
+	return moved, slices.ContainsFunc(landing, func(f string) bool { return slices.Contains(moved, f) }), nil
 }
 
 func changedNames(ctx context.Context, repo, from, to string) ([]string, error) {
@@ -158,12 +166,7 @@ func movedOnLanding(ctx context.Context, st landReview) (landingMove, bool) {
 	if err != nil || tip == st.ReqOld {
 		return landingMove{}, false
 	}
-	moved, err := changedNames(ctx, st.Repo, st.ReqOld, tip)
-	if err != nil {
-		return landingMove{}, false
-	}
-	landing, err := changedNames(ctx, st.Repo, st.ReqOld, st.ReqTree)
-	if err != nil || !slices.ContainsFunc(landing, func(f string) bool { return slices.Contains(moved, f) }) {
+	if _, overlap, err := movedOverlap(ctx, st.Repo, st.ReqOld, tip, st.ReqOld, st.ReqTree); err != nil || !overlap {
 		return landingMove{}, false
 	}
 	m := landingMove{tip: tip}

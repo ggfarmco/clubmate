@@ -35,6 +35,7 @@ type queuedPrompt struct {
 	Relayed     bool         `json:"relayed,omitempty"`
 	AfterTool   bool         `json:"afterTool,omitempty"`
 	Steering    bool         `json:"steering,omitempty"`
+	WaitTold    bool         `json:"-"`
 }
 
 func (s *session) enqueueLocked(args promptArgs) {

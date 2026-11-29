@@ -73,18 +73,24 @@ func (s *session) heldForWait() bool {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return len(s.openCallsLocked()) <= 1 && slices.ContainsFunc(s.queue, func(q queuedPrompt) bool { return q.AfterTool && !q.Steering })
+	if len(s.openCallsLocked()) > 1 {
+		return false
+	}
+	i := slices.IndexFunc(s.queue, func(q queuedPrompt) bool { return q.AfterTool && !q.Steering && !q.WaitTold })
+	if i < 0 {
+		return false
+	}
+	s.queue[i].WaitTold = true
+	return true
 }
 
-func (s *session) awaitSteer() {
-	timer := time.NewTimer(callTimeout)
+func (s *session) awaitSteer(limit time.Duration) {
+	timer := time.NewTimer(limit)
 	defer timer.Stop()
 	for {
 		s.mu.Lock()
 		if !s.steeringLocked() {
-			for i := range s.queue {
-				s.queue[i].AfterTool = false
-			}
+			s.clearAfterToolLocked()
 			s.mu.Unlock()
 			return
 		}
@@ -96,8 +102,17 @@ func (s *session) awaitSteer() {
 		select {
 		case <-wake:
 		case <-timer.C:
+			s.mu.Lock()
+			s.clearAfterToolLocked()
+			s.mu.Unlock()
 			return
 		}
+	}
+}
+
+func (s *session) clearAfterToolLocked() {
+	for i := range s.queue {
+		s.queue[i].AfterTool = false
 	}
 }
 
@@ -142,6 +157,9 @@ func (s *session) steerAnswered(w *steerWatch, injected bool) {
 }
 
 func (s *session) steerToolLocked(was string, payload json.RawMessage) (bool, *steerCut) {
+	if s.steerer == nil && len(s.heldTexts) == 0 && !slices.ContainsFunc(s.queue, func(q queuedPrompt) bool { return q.AfterTool }) {
+		return false, nil
+	}
 	var u struct {
 		ID     string `json:"toolCallId"`
 		Status string `json:"status"`

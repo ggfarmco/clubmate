@@ -556,7 +556,7 @@ func (s *session) update(params json.RawMessage) {
 	case free && s.toolsFree != nil:
 		go s.toolsFree()
 	}
-	if s.moved != nil && (head.SessionUpdate == acp.UpdateToolCall || head.SessionUpdate == acp.UpdateToolCallUpdate) {
+	if s.moved != nil && isToolUpdate(head.SessionUpdate) {
 		s.moved()
 	}
 }
@@ -932,7 +932,6 @@ func (s *session) openCallsLocked() []string {
 			delete(s.openTools, id)
 		}
 	}
-	slices.SortFunc(out, func(a, b string) int { return s.index[key(entryTool, a)] - s.index[key(entryTool, b)] })
 	return out
 }
 

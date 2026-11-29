@@ -106,7 +106,7 @@ func TestHeldAFKTextIsDroppedWhenAFKEnds(t *testing.T) {
 	testutil.Never(t, func() bool { return len(f.calls(t, "_session/steering")) != 0 }, time.Second)
 }
 
-func TestHeldSteerEndsTheCallersWait(t *testing.T) {
+func TestHeldSteerEndsTheCallersWaitOnce(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	toolDone, turnDone := filepath.Join(dir, "tool"), filepath.Join(dir, "turn")
@@ -125,9 +125,15 @@ func TestHeldSteerEndsTheCallersWait(t *testing.T) {
 
 	testutil.Eventually(t, func() bool { return len(returned) > 0 }, wait)
 	require.NoError(t, <-returned)
+	go func() {
+		returned <- f.runAs(t, workspace, session, "agents.wait", map[string]any{"sessions": []string{session}, "timeout": 300}, nil)
+	}()
+	testutil.Never(t, func() bool { return len(returned) > 0 }, time.Second)
 	touch(t, toolDone)
 	f.waitCall(t, "_session/steering", func(c fakeCall) bool { return strings.HasSuffix(promptText(t, c), "\n\ntwo") })
 	touch(t, turnDone)
+	testutil.Eventually(t, func() bool { return len(returned) > 0 }, wait)
+	require.NoError(t, <-returned)
 }
 
 func TestParallelCallCancelledBySteerIsExplained(t *testing.T) {
