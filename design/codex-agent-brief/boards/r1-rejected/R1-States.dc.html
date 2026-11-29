@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>r1 · Q4 states · Codex start, install and sign-in</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="/_blob/49e2b4a4cb9484db53259162cdb05aca">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0}
+a{color:inherit}a:hover{color:inherit}
+.cm .hd{display:flex;align-items:center;gap:8px;height:28px;padding:0 8px 0 16px;border-bottom:1px solid var(--bd);flex:none;min-width:0;position:relative;background:var(--bg)}
+.cm .hd>.ttl{margin:0}
+.cm .cmpb{margin:8px 16px 0;border:1px solid var(--bd2);border-radius:8px;background:var(--s1);display:flex;flex-direction:column;flex:none;position:relative}
+.cm .cmpb .ta{min-height:44px;padding:8px 12px 2px;color:var(--t4)}
+.cm .cmpb .ft{display:flex;align-items:center;gap:6px;height:30px;padding:0 6px 0 8px;min-width:0}
+.cm .mchip{display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 6px;border-radius:5px;color:var(--t2);white-space:nowrap;flex:none;font-size:11.5px}
+.cm .mchip.nd{background:var(--wa-bg);color:var(--wa-i)}
+.cm .mchip svg.i{width:11px;height:11px}
+.cm .stage{flex:1 1 auto;min-height:0;display:flex;align-items:center;justify-content:center;padding:12px}
+.cm .scard{width:392px;padding:14px 16px;display:flex;flex-direction:column;gap:8px}
+.cm .scard .sh{display:flex;align-items:center;gap:8px}
+.cm .pbar{height:4px;border-radius:2px;background:var(--prs);position:relative;overflow:hidden;flex:none}
+.cm .pbar>span{position:absolute;left:0;top:0;bottom:0;background:var(--ac)}
+.lab{font-family:'JetBrains Mono',monospace;font-size:12px;line-height:16px;color:#3A3D3B}
+.mock{border-radius:8px;overflow:hidden;border:1px solid #2a2f2b}
+.qhead{display:flex;align-items:baseline;gap:14px}
+.qhead .q{font-family:'JetBrains Mono',monospace;font-size:13px;color:#2B6E39;font-weight:600}
+.cell{display:flex;flex-direction:column;gap:10px;min-width:0}
+.cell .cap2{font-size:14px;line-height:20px;color:#2C302D}
+</style>
+</helmet>
+<div class="doc" style="width: 1280px; min-height: 1840px; padding: 36px 40px 48px; display: flex; flex-direction: column; gap: 28px">
+<div style="display: flex; flex-direction: column; gap: 8px"><div class="eyebrow">Clubmate · Agents · Codex agent · round 1 · 29 Nov</div><h1>Q4 · Before Codex can answer</h1><p class="lead">Every state lives in the session itself: one card in the empty transcript and one word in the chip. Nothing opens a window of its own, nothing goes to Settings. You can type the first message in any of these states; Send waits until Codex is ready.</p></div>
+<section style="display: flex; flex-direction: column; gap: 14px"><div class="rule"></div><div class="qhead"><span class="q">Q4</span><h2>The six states, Mac 1280 main pane, Mate dark</h2></div>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px 20px">
+
+<div class="cell">
+<div class="cap2"><b>1 · Starting Codex</b> (2–5 s, after a switch in an empty session). The old process stops, Codex starts. The menu’s Model list shows the last list Codex reported on this Mac until Codex answers.</div>
+<div class="mock"><div class="cm th-{{theme}}" style="width: 590px; height: 330px; display: flex; flex-direction: column">
+<div class="hd"><h1 class="ttl ell t2" style="flex: 0 1 auto">New session</h1><span style="flex: 1"></span><button class="btn ico sm gh" aria-label="Session facts"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M8 7.3v3.9M8 4.9v.1"/></svg></button></div>
+<div class="stage"><div style="display: flex; align-items: center; gap: 8px" class="mut"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2a6 6 0 1 1-6 6"/></svg><span>Starting Codex…</span></div></div>
+<div class="cmpb"><div class="ta">Message Codex… · / commands, @ files</div><div class="ft"><button class="mchip" aria-haspopup="menu" style="color: var(--t3); padding-left: 4px"><span>Codex</span><span class="faint">·</span><span class="faint">starting…</span><svg class="i mut" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 6 8 10.5 12.5 6"/></svg></button><span style="flex: 1"></span><button class="btn sm pri dis" aria-disabled="true"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M14 2 7 9"/><path d="M14 2 9.5 14 7 9 2 6.5Z"/></svg>Send</button></div></div>
+<div style="height: 10px; flex: none"></div>
+</div></div>
+</div>
+
+<div class="cell">
+<div class="cap2"><b>2 · Installing Codex…</b> The first Codex session on a Mac downloads about 400 MB. Cancel puts the session back on the agent it had (Claude); the download stops and the partial file is removed.</div>
+<div class="mock"><div class="cm th-{{theme}}" style="width: 590px; height: 330px; display: flex; flex-direction: column">
+<div class="hd"><h1 class="ttl ell t2" style="flex: 0 1 auto">New session</h1><span style="flex: 1"></span><button class="btn ico sm gh" aria-label="Session facts"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M8 7.3v3.9M8 4.9v.1"/></svg></button></div>
+<div class="stage"><div class="card scard" role="status"><div class="sh"><svg class="i mut" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v8M4.5 6.5 8 10l3.5-3.5M3 13.5h10"/></svg><span class="ttl">Installing Codex…</span></div><div class="pbar" role="progressbar" aria-valuenow="46" aria-valuemin="0" aria-valuemax="100" aria-label="Installing Codex"><span style="width: 46%"></span></div><div class="cap mut">46% of about 400 MB · only the first time on this Mac</div><div class="abar" style="margin-top: 2px"><button class="btn sm">Cancel</button><button class="btn sm gh">Use Claude instead</button></div></div></div>
+<div class="cmpb"><div class="ta">Message Codex… · / commands, @ files</div><div class="ft"><button class="mchip" aria-haspopup="menu" style="color: var(--t3); padding-left: 4px"><span>Codex</span><span class="faint">·</span><span class="faint">installing…</span><svg class="i mut" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 6 8 10.5 12.5 6"/></svg></button><span style="flex: 1"></span><button class="btn sm pri dis" aria-disabled="true"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M14 2 7 9"/><path d="M14 2 9.5 14 7 9 2 6.5Z"/></svg>Send</button></div></div>
+<div style="height: 10px; flex: none"></div>
+</div></div>
+</div>
+
+<div class="cell">
+<div class="cap2"><b>3 · Not signed in.</b> The two ways are the ones Codex reports, ChatGPT (in the browser) and API Key, with ChatGPT first. The chip part turns amber: it is the one thing in the way.</div>
+<div class="mock"><div class="cm th-{{theme}}" style="width: 590px; height: 330px; display: flex; flex-direction: column">
+<div class="hd"><h1 class="ttl ell t2" style="flex: 0 1 auto">New session</h1><span style="flex: 1"></span><button class="btn ico sm gh" aria-label="Session facts"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M8 7.3v3.9M8 4.9v.1"/></svg></button></div>
+<div class="stage"><div class="card scard"><div class="sh"><svg class="i wa-i" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M8 4.8v3.8M8 11.1v.1"/></svg><span class="ttl">Sign in to Codex</span></div><div class="t2">Codex needs an account on this Mac before it can answer.</div><div class="abar" style="margin-top: 2px"><button class="btn sm pri"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M9 2.5h4.5V7M13.5 2.5 7.5 8.5"/><path d="M12 9.5v4H2.5V4h4"/></svg>Sign in with ChatGPT</button><button class="btn sm">Use an API key</button></div></div></div>
+<div class="cmpb"><div class="ta">Message Codex… · / commands, @ files</div><div class="ft"><button class="mchip nd" aria-haspopup="menu" style="padding-left: 4px"><span>Codex</span><span>·</span><span>not signed in</span><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 6 8 10.5 12.5 6"/></svg></button><span style="flex: 1"></span><button class="btn sm pri dis" aria-disabled="true"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M14 2 7 9"/><path d="M14 2 9.5 14 7 9 2 6.5Z"/></svg>Send</button></div></div>
+<div style="height: 10px; flex: none"></div>
+</div></div>
+</div>
+
+<div class="cell">
+<div class="cap2"><b>4 · Sign in with ChatGPT in your browser.</b> Clubmate opened the browser; the card waits. Cancel stops the wait and returns to 3. When the browser finishes, the card goes and the chip reads the normal parts.</div>
+<div class="mock"><div class="cm th-{{theme}}" style="width: 590px; height: 330px; display: flex; flex-direction: column">
+<div class="hd"><h1 class="ttl ell t2" style="flex: 0 1 auto">New session</h1><span style="flex: 1"></span><button class="btn ico sm gh" aria-label="Session facts"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M8 7.3v3.9M8 4.9v.1"/></svg></button></div>
+<div class="stage"><div class="card scard" role="status"><div class="sh"><svg class="i mut" viewBox="0 0 16 16" aria-hidden="true"><path d="M9 2.5h4.5V7M13.5 2.5 7.5 8.5"/><path d="M12 9.5v4H2.5V4h4"/></svg><span class="ttl">Sign in with ChatGPT in your browser</span></div><div class="t2">Finish in the browser window that opened. This session goes on by itself.</div><div class="cap faint" style="display: flex; align-items: center; gap: 6px"><svg class="i s12" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2a6 6 0 1 1-6 6"/></svg>Waiting for the browser…</div><div class="abar" style="margin-top: 2px"><button class="btn sm">Cancel</button><button class="btn sm gh">Open the page again</button></div></div></div>
+<div class="cmpb"><div class="ta">Message Codex… · / commands, @ files</div><div class="ft"><button class="mchip" aria-haspopup="menu" style="color: var(--t3); padding-left: 4px"><span>Codex</span><span class="faint">·</span><span class="faint">signing in…</span><svg class="i mut" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 6 8 10.5 12.5 6"/></svg></button><span style="flex: 1"></span><button class="btn sm pri dis" aria-disabled="true"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M14 2 7 9"/><path d="M14 2 9.5 14 7 9 2 6.5Z"/></svg>Send</button></div></div>
+<div style="height: 10px; flex: none"></div>
+</div></div>
+</div>
+
+<div class="cell">
+<div class="cap2"><b>5 · Sign-in failed.</b> The reason line is Codex’s own message, shown as it comes. Try again repeats the way you chose; the other way stays one click away.</div>
+<div class="mock"><div class="cm th-{{theme}}" style="width: 590px; height: 330px; display: flex; flex-direction: column">
+<div class="hd"><h1 class="ttl ell t2" style="flex: 0 1 auto">New session</h1><span style="flex: 1"></span><button class="btn ico sm gh" aria-label="Session facts"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M8 7.3v3.9M8 4.9v.1"/></svg></button></div>
+<div class="stage"><div class="card scard" role="alert"><div class="sh"><svg class="i er-i" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="m6 6 4 4M10 6l-4 4"/></svg><span class="ttl">Sign-in failed</span></div><div class="cap mut">[Codex’s error message, as it reports it]</div><div class="abar" style="margin-top: 2px"><button class="btn sm pri">Try again</button><button class="btn sm">Use an API key</button><button class="btn sm gh">Cancel</button></div></div></div>
+<div class="cmpb"><div class="ta">Message Codex… · / commands, @ files</div><div class="ft"><button class="mchip nd" aria-haspopup="menu" style="padding-left: 4px"><span>Codex</span><span>·</span><span>not signed in</span><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 6 8 10.5 12.5 6"/></svg></button><span style="flex: 1"></span><button class="btn sm pri dis" aria-disabled="true"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M14 2 7 9"/><path d="M14 2 9.5 14 7 9 2 6.5Z"/></svg>Send</button></div></div>
+<div style="height: 10px; flex: none"></div>
+</div></div>
+</div>
+
+<div class="cell">
+<div class="cap2"><b>6 · Use an API key.</b> One field in the same card. Clubmate hands the key to Codex’s own API Key sign-in and never shows it again; Back returns to 3.</div>
+<div class="mock"><div class="cm th-{{theme}}" style="width: 590px; height: 330px; display: flex; flex-direction: column">
+<div class="hd"><h1 class="ttl ell t2" style="flex: 0 1 auto">New session</h1><span style="flex: 1"></span><button class="btn ico sm gh" aria-label="Session facts"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M8 7.3v3.9M8 4.9v.1"/></svg></button></div>
+<div class="stage"><div class="card scard"><div class="sh"><svg class="i mut" viewBox="0 0 16 16" aria-hidden="true"><circle cx="5" cy="10.5" r="3"/><path d="M7.2 8.3 13.5 2M11 4.5l2 2M12.5 3l1.5 1.5"/></svg><span class="ttl">Use an API key</span></div><label class="field foc" style="height: 26px"><span class="phd" style="flex: 1">Paste an API key</span><input type="password" aria-label="API key" style="position: absolute; opacity: 0; width: 1px; height: 1px"></label><div class="abar" style="margin-top: 2px"><button class="btn sm pri dis" aria-disabled="true">Sign in</button><button class="btn sm gh">Back</button></div></div></div>
+<div class="cmpb"><div class="ta">Message Codex… · / commands, @ files</div><div class="ft"><button class="mchip nd" aria-haspopup="menu" style="padding-left: 4px"><span>Codex</span><span>·</span><span>not signed in</span><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 6 8 10.5 12.5 6"/></svg></button><span style="flex: 1"></span><button class="btn sm pri dis" aria-disabled="true"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M14 2 7 9"/><path d="M14 2 9.5 14 7 9 2 6.5Z"/></svg>Send</button></div></div>
+<div style="height: 10px; flex: none"></div>
+</div></div>
+</div>
+
+</div>
+</section>
+<section style="display: flex; flex-direction: column; gap: 14px"><div class="rule"></div><div class="qhead"><span class="q">Q4</span><h2>Where each state shows</h2></div>
+<table><thead><tr><th>Place</th><th>Starting · installing · signing in</th><th>Not signed in · failed</th></tr></thead><tbody>
+<tr><td>Composer chip</td><td>“Codex · starting…”, “Codex · installing…”, “Codex · signing in…” in faint ink; the menu still opens (you can switch back to Claude while the session is empty)</td><td>“Codex · not signed in” in amber; the menu opens with Agent and mode only, since Codex has not reported its models yet</td></tr>
+<tr><td>Transcript</td><td colspan="2">One card, centered while the session is empty. In a session that already has messages (sign-in lost later), the same card sits at the end of the transcript, after the last turn.</td></tr>
+<tr><td>Send</td><td colspan="2">Disabled; what you typed stays. Once Codex is ready, Send turns on; nothing goes out by itself.</td></tr>
+<tr><td>Tree row and phone list</td><td>Nothing new: a new empty session has no status glyph until the first message</td><td>Only if sign-in is lost in a session with messages while you are elsewhere: it joins <b>Needs you</b> like any ask; its home row reads “↑ asks”; phone subtitle “asks: sign in to Codex”</td></tr>
+<tr><td>Phone</td><td>The same cards and chip words on the New Session screen and in a session</td><td>“Sign in with ChatGPT” on the phone reads “Sign in with ChatGPT on the Mac”: Codex runs on the Mac, so the browser opens there. API key works from the phone as drawn.</td></tr>
+<tr><td>Signed in</td><td colspan="2">The card goes; the chip reads “Codex Auto review · 6 Astra · High”; the header ⓘ popover’s Agent line reads “Codex · ChatGPT Plus”. Signing out lives in Settings, with the redesign in progress (not drawn here).</td></tr>
+</tbody></table>
+</section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["kanagawa","onedark","latte","mate","matelight"],"default":"mate"},"$preview":{"width":1280,"height":1840}}'>
+class Component extends DCLogic {
+renderVals() {
+return { theme: this.props.theme ?? 'mate' };
+}
+}
+</script>
+</body>
+</html>

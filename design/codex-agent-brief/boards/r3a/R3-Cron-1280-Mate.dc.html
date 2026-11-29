@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>r3 · cron job view and Edit form · 1280 · Mate dark</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="/_blob/49e2b4a4cb9484db53259162cdb05aca">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0}
+a{color:inherit}a:hover{color:inherit}
+.cm .tbc{display:flex;align-items:center;gap:6px;height:28px;padding:0 8px 0 14px;background:var(--s1);border-bottom:1px solid var(--bd);min-width:0;flex:none}
+.cm .tbc .lights{margin-right:6px}
+.cm .p18{display:inline-flex;align-items:center;gap:5px;height:18px;padding:0 7px;border-radius:5px;background:var(--s2);border:1px solid var(--bd);color:var(--fg);font-size:11px;line-height:16px;flex:none;white-space:nowrap}
+.cm .p18 svg.i{width:12px;height:12px}
+.cm .ph1{display:flex;align-items:center;gap:8px;padding:14px 16px 0}
+.cm .ph1 .h{margin:0}
+.cm .acts{display:flex;align-items:center;gap:6px;padding:8px 16px 10px;border-bottom:1px solid var(--bd)}
+.cm .kv{display:grid;grid-template-columns:150px minmax(0,1fr);row-gap:4px;padding:10px 16px;align-items:center}
+.cm .kv>.k{color:var(--t3);min-height:24px;display:flex;align-items:center}
+.cm .kv>.v{min-height:24px;display:flex;align-items:center;gap:8px;min-width:0;position:relative}
+.cm .slt{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 8px;border-radius:5px;border:1px solid var(--bd2);background:var(--bg);color:var(--fg);font-weight:600;white-space:nowrap;flex:none}
+.cm .slt.on{border-color:var(--ac-bd);box-shadow:0 0 0 3px var(--ac-bg)}
+.cm .slt .sep{color:var(--t4);font-weight:400}
+.cm .inp{display:flex;align-items:center;min-height:26px;padding:3px 8px;border-radius:5px;border:1px solid var(--bd2);background:var(--bg);width:100%;font-weight:600}
+.cm .inp.ph{color:var(--t3);font-weight:400}
+.cm .nbox{border:1px solid var(--bd2);border-radius:6px;background:var(--s1);width:236px;display:flex;flex-direction:column}
+.cm .nbox .nh{padding:6px 10px;border-bottom:1px solid var(--bd)}
+.cm .nbox .np{padding:4px 10px;color:var(--t4);font-size:11px;display:flex;justify-content:space-between}
+.cm .pk{position:absolute;left:0;top:30px;z-index:20;display:grid;grid-template-columns:220px 168px 108px;padding:4px}
+.cm .pk .col{display:flex;flex-direction:column;min-width:0;padding:0 2px}
+.cm .pk .col+.col{border-left:1px solid var(--bd)}
+.cm .pk .pkf{grid-column:1/-1;border-top:1px solid var(--bd);margin-top:4px;padding:6px 8px 2px;color:var(--t3);font-size:11px;line-height:16px;white-space:normal}
+.cm .mh{display:flex;align-items:center;height:24px;padding:4px 8px 0;color:var(--t4);font-size:11px;line-height:16px;flex:none}
+.cm .mi{display:flex;align-items:center;gap:6px;height:22px;padding:0 6px;border-radius:5px;white-space:nowrap;min-width:0;color:var(--fg);flex:none}
+.cm .mi .ck{width:14px;flex:none;display:inline-flex;color:var(--ac-i)}
+.cm .mi .v{margin-left:auto;color:var(--t3);font-size:11px;display:inline-flex;align-items:center;gap:4px}
+.cm .mi.hov{background:var(--hov)}
+.cm .mi.sel{background:var(--sel)}
+.cm .msep{height:1px;background:var(--bd);margin:4px 2px;flex:none}
+.cm .fi{text-decoration:underline dashed var(--id-magenta);text-underline-offset:3px;text-decoration-thickness:1px}
+</style>
+</helmet>
+<div style="width: 1280px; height: 1680px; display: flex; flex-direction: column; gap: 40px; background: #0E120F; padding: 0">
+
+<div class="cm th-{{theme}}" style="width: 1280px; height: 800px; overflow: hidden; position: relative">
+<div class="win" style="grid-template-rows: 28px minmax(0, 1fr) 22px">
+<header class="tbc"><div class="lights"><i style="background: #FF5F57"></i><i style="background: #FEBC2E"></i><i style="background: #28C840"></i></div><button class="p18" aria-label="Workspace scratch, branch main"><span>scratch</span><span class="faint">/</span><span>main</span></button><span style="flex: 1"></span></header>
+<div class="body" style="grid-template-columns: 40px 248px minmax(0, 1fr)">
+<nav class="rail" aria-label="Sections"><button class="ri" aria-label="Code ⌘1"><svg class="i s16" viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 4 2 8l3.5 4M10.5 4 14 8l-3.5 4"/></svg></button><button class="ri" aria-label="Terminals ⌘2"><svg class="i s16" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="11" rx="2"/><path d="m4.5 6 2 2-2 2M8.5 10.5h3"/></svg></button><button class="ri" aria-label="Agents ⌘3"><svg class="i s16" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5 9.3 6.7 14.5 8 9.3 9.3 8 14.5 6.7 9.3 1.5 8 6.7 6.7Z"/></svg></button><button class="ri" aria-label="Backlog ⌘4"><svg class="i s16" viewBox="0 0 16 16" aria-hidden="true"><path d="m1.8 4 1.2 1.2L5 3M7.5 4h7M7.5 8.5h7M7.5 13h7"/><circle cx="3.3" cy="8.5" r="1.3"/><circle cx="3.3" cy="13" r="1.3"/></svg></button><button class="ri" aria-label="Processes ⌘5"><svg class="i s16" viewBox="0 0 16 16" aria-hidden="true"><rect x="4" y="4" width="8" height="8" rx="1.5"/></svg></button><button class="ri on" aria-label="Cron ⌘6"><svg class="i s16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5"/><path d="M8 4.5V8l2.5 1.5"/></svg></button><button class="ri" aria-label="Triggers ⌘7"><svg class="i s16" viewBox="0 0 16 16" aria-hidden="true"><path d="M9 1.5 3.5 9H8l-1 5.5L12.5 7H8Z"/></svg></button></nav>
+<aside class="side" aria-label="Cron jobs"><div style="padding: 6px 4px; display: flex; flex-direction: column"><div class="row" style="padding-left: 8px"><svg class="i mut" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M8 7.3v3.9M8 4.9v.1"/></svg><span class="l t2">How cron works</span></div><div class="row sel" style="padding-left: 8px"><svg class="i mut" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M8 4.5V8l2.5 1.5"/></svg><span class="l">Nightly dependency check</span><span class="d cap">07:00</span></div></div></aside>
+<main class="main">
+<div class="ph1"><svg class="i mut" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M8 4.5V8l2.5 1.5"/></svg><h1 class="h">Nightly dependency check</h1><span class="badge">active</span></div>
+<div class="acts"><button class="btn sm pri"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3.5v9l7-4.5Z"/></svg>Run now<span class="kbd">⌘R</span></button><button class="btn sm">Pause<span class="kbd">P</span></button><button class="btn sm gh">Edit<span class="kbd">E</span></button><button class="btn sm gh">Duplicate</button><span style="flex: 1"></span><button class="btn sm dg">Delete<span class="kbd">⌘⌫</span></button></div>
+<div class="kv">
+<span class="k">Schedule</span><div class="v">Cron 0 7 * * 1-5 <span class="faint">0 7 * * 1-5</span></div>
+<span class="k">Next run</span><div class="v">Mon, Nov 30 · 07:00 <span class="mut">in 11 h</span></div>
+<span class="k">When missed</span><div class="v"><button class="slt">Run once when Clubmate is back<svg class="i s12" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 6 8 10.5 12.5 6"/></svg></button></div>
+<span class="k">Agent</span><div class="v"><button class="slt on" aria-haspopup="dialog" aria-expanded="true" aria-label="Agent, model and effort: Codex, 6 Astra, High">Codex<span class="sep">·</span>6 Astra<span class="sep">·</span>High<svg class="i s12" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 6 8 10.5 12.5 6"/></svg></button>
+<div class="pop pk" role="dialog" aria-label="Agent, model and effort">
+<div class="col" role="listbox" aria-label="Agent"><div class="mh">Agent</div>
+<div class="mi" role="option" aria-selected="false"><span class="ck"></span><span>Claude</span><span class="v faint">default</span></div>
+<div class="mi sel" role="option" aria-selected="true"><span class="ck"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.5 3 3 6-7"/></svg></span><span>Codex</span><span class="v">ChatGPT Plus</span></div>
+<div class="mi" role="option" aria-selected="false"><span class="ck"></span><span class="fi">Gemini CLI</span><span class="v fi">install</span></div>
+<div class="mi" role="option" aria-selected="false"><span class="ck"></span><span class="fi">GitHub Copilot</span><span class="v fi">sign in</span></div>
+<div class="mi" role="option" aria-selected="false"><span class="ck"></span><span class="fi">OpenCode</span></div>
+<div class="msep"></div>
+<div class="mi"><span class="ck"></span><span class="t2">Manage agents…</span></div>
+</div>
+<div class="col" role="listbox" aria-label="Model"><div class="mh">Model</div>
+<div class="mi sel" role="option" aria-selected="true"><span class="ck"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.5 3 3 6-7"/></svg></span><span>6 Astra</span></div>
+<div class="mi hov" role="option" aria-selected="false"><span class="ck"></span><span>6.2 Sol</span></div>
+<div class="mi" role="option" aria-selected="false"><span class="ck"></span><span>6.2 Astra</span></div>
+<div class="mi" role="option" aria-selected="false"><span class="ck"></span><span>6.1 Terra</span></div>
+<div class="mi" role="option" aria-selected="false"><span class="ck"></span><span>5.6 Luna</span></div>
+<div class="mi" role="option" aria-selected="false"><span class="ck"></span><span class="faint fi">5 more ↓</span></div>
+</div>
+<div class="col" role="listbox" aria-label="Effort"><div class="mh">Effort</div>
+<div class="mi" role="option" aria-selected="false"><span class="ck"></span><span>Low</span></div>
+<div class="mi" role="option" aria-selected="false"><span class="ck"></span><span>Medium</span></div>
+<div class="mi sel" role="option" aria-selected="true"><span class="ck"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.5 3 3 6-7"/></svg></span><span>High</span></div>
+<div class="mi" role="option" aria-selected="false"><span class="ck"></span><span>Xhigh</span></div>
+<div class="mi" role="option" aria-selected="false"><span class="ck"></span><span>Max</span></div>
+<div class="mi" role="option" aria-selected="false"><span class="ck"></span><span>Ultra</span></div>
+</div>
+<div class="pkf">Models and efforts as Codex reported them in its latest session here. Saved on pick, like When missed.</div>
+</div>
+</div>
+<span class="k">Worktree</span><div class="v">the main checkout</div>
+<span class="k">Owner</span><div class="v">nobody — failures go to the inbox</div>
+<span class="k">Does</span><div class="v"></div>
+</div>
+<div style="display: flex; align-items: center; gap: 14px; padding: 4px 16px 0 40px">
+<span class="mut cap">cron 0 7 * * 1-5 →</span>
+<div class="nbox"><div class="nh"><div class="b">Start an agent</div><div class="mut cap">Codex · new session</div></div><div class="np"><span>ok</span><span>→ Runs, below</span></div><div class="np"><span>failed</span><span>→ Inbox</span></div></div>
+</div>
+</main>
+</div>
+<footer class="sb"><span style="display: flex; align-items: center; gap: 6px"><span class="dot faint"></span>core</span><span style="flex: 1"></span><span>⌘K</span></footer>
+</div>
+</div>
+
+<div class="cm th-{{theme}}" style="width: 1280px; height: 800px; overflow: hidden; position: relative">
+<div class="win" style="grid-template-rows: 28px minmax(0, 1fr) 22px">
+<header class="tbc"><div class="lights"><i style="background: #FF5F57"></i><i style="background: #FEBC2E"></i><i style="background: #28C840"></i></div><button class="p18" aria-label="Workspace scratch, branch main"><span>scratch</span><span class="faint">/</span><span>main</span></button><span style="flex: 1"></span></header>
+<div class="body" style="grid-template-columns: 40px 248px minmax(0, 1fr)">
+<nav class="rail" aria-label="Sections"><button class="ri" aria-label="Code ⌘1"><svg class="i s16" viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 4 2 8l3.5 4M10.5 4 14 8l-3.5 4"/></svg></button><button class="ri" aria-label="Terminals ⌘2"><svg class="i s16" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="11" rx="2"/><path d="m4.5 6 2 2-2 2M8.5 10.5h3"/></svg></button><button class="ri" aria-label="Agents ⌘3"><svg class="i s16" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5 9.3 6.7 14.5 8 9.3 9.3 8 14.5 6.7 9.3 1.5 8 6.7 6.7Z"/></svg></button><button class="ri" aria-label="Backlog ⌘4"><svg class="i s16" viewBox="0 0 16 16" aria-hidden="true"><path d="m1.8 4 1.2 1.2L5 3M7.5 4h7M7.5 8.5h7M7.5 13h7"/><circle cx="3.3" cy="8.5" r="1.3"/><circle cx="3.3" cy="13" r="1.3"/></svg></button><button class="ri" aria-label="Processes ⌘5"><svg class="i s16" viewBox="0 0 16 16" aria-hidden="true"><rect x="4" y="4" width="8" height="8" rx="1.5"/></svg></button><button class="ri on" aria-label="Cron ⌘6"><svg class="i s16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5"/><path d="M8 4.5V8l2.5 1.5"/></svg></button><button class="ri" aria-label="Triggers ⌘7"><svg class="i s16" viewBox="0 0 16 16" aria-hidden="true"><path d="M9 1.5 3.5 9H8l-1 5.5L12.5 7H8Z"/></svg></button></nav>
+<aside class="side" aria-label="Cron jobs"><div style="padding: 6px 4px; display: flex; flex-direction: column"><div class="row" style="padding-left: 8px"><svg class="i mut" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M8 7.3v3.9M8 4.9v.1"/></svg><span class="l t2">How cron works</span></div><div class="row sel" style="padding-left: 8px"><svg class="i mut" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M8 4.5V8l2.5 1.5"/></svg><span class="l">Nightly dependency check</span><span class="d cap">07:00</span></div></div></aside>
+<main class="main">
+<div class="ph1" style="padding-top: 20px"><svg class="i mut" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 13 12 4l1 1-9 9H3Z"/></svg><h1 class="h">Nightly dependency check</h1></div>
+<div class="acts"><button class="btn sm pri"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.5 3 3 6-7"/></svg>Save<span class="kbd">⌘S</span></button><button class="btn sm">Cancel<span class="kbd">E</span></button></div>
+<div class="kv" style="padding-top: 14px; row-gap: 8px">
+<span class="k">Name</span><div class="v"><span class="inp">Nightly dependency check</span></div>
+<span class="k">Schedule</span><div class="v"><span class="inp">0 7 * * 1-5</span></div>
+<span class="k">Time zone</span><div class="v"><span class="inp ph">Local time; used by cron expressions</span></div>
+<span class="k" style="align-self: start; padding-top: 4px">Prompt</span><div class="v"><span class="inp" style="min-height: 48px; align-items: flex-start">Check outdated dependencies and open a task for each one that needs an update.</span></div>
+<span class="k">Agent</span><div class="v"><button class="slt on" aria-haspopup="dialog" aria-expanded="true" aria-label="Agent, model and effort: Gemini CLI, Default"><span class="fi">Gemini CLI</span><span class="sep">·</span>Default<svg class="i s12" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 6 8 10.5 12.5 6"/></svg></button>
+<div class="pop pk" role="dialog" aria-label="Agent, model and effort">
+<div class="col" role="listbox" aria-label="Agent"><div class="mh">Agent</div>
+<div class="mi" role="option" aria-selected="false"><span class="ck"></span><span>Claude</span><span class="v faint">default</span></div>
+<div class="mi" role="option" aria-selected="false"><span class="ck"></span><span>Codex</span><span class="v">ChatGPT Plus</span></div>
+<div class="mi sel" role="option" aria-selected="true"><span class="ck"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.5 3 3 6-7"/></svg></span><span class="fi">Gemini CLI</span><span class="v fi">install</span></div>
+<div class="mi" role="option" aria-selected="false"><span class="ck"></span><span class="fi">GitHub Copilot</span><span class="v fi">sign in</span></div>
+<div class="mi" role="option" aria-selected="false"><span class="ck"></span><span class="fi">OpenCode</span></div>
+<div class="msep"></div>
+<div class="mi"><span class="ck"></span><span class="t2">Manage agents…</span></div>
+</div>
+<div class="col" role="listbox" aria-label="Model"><div class="mh">Model</div>
+<div class="mi sel" role="option" aria-selected="true"><span class="ck"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.5 3 3 6-7"/></svg></span><span>Default</span></div>
+</div>
+<div class="col" role="listbox" aria-label="Effort"><div class="mh">Effort</div>
+<div class="mi sel" role="option" aria-selected="true"><span class="ck"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.5 3 3 6-7"/></svg></span><span>Default</span></div>
+</div>
+<div class="pkf"><span class="fi">Gemini CLI</span> hasn’t run here yet, so it uses its own model and effort. Its list fills in after its first session. The first run installs it and asks you in the inbox if it needs a sign-in.</div>
+</div>
+</div>
+<span class="k">Worktree</span><div class="v"><span class="inp ph">New worktree branch; empty for the main checkout</span></div>
+<span class="k">When missed</span><div class="v"><button class="slt">Run once when Clubmate is back<svg class="i s12" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 6 8 10.5 12.5 6"/></svg></button></div>
+</div>
+</main>
+</div>
+<footer class="sb"><span style="display: flex; align-items: center; gap: 6px"><span class="dot faint"></span>core</span><span style="flex: 1"></span><span>⌘K</span></footer>
+</div>
+</div>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["kanagawa","onedark","latte","mate","matelight"],"default":"mate"},"$preview":{"width":1280,"height":1680}}'>
+class Component extends DCLogic {
+renderVals() {
+return { theme: this.props.theme ?? 'mate' };
+}
+}
+</script>
+</body>
+</html>

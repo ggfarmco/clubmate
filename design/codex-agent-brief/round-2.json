@@ -1,0 +1,20 @@
+{
+  "title": "Agent modules · round 2",
+  "fit": 1200,
+  "intro": [
+    "Claude Design, 29 Nov 2026. N agents: Claude, Codex, then any ACP agent. Each session carries can {callGates, slots, advisor, context, usage, aside, finish} and agentLabel; the UI shows a part only when can says so. Dashed magenta underline = the designer's fill-in (Gemini CLI, GitHub Copilot, OpenCode and their states, Advisor in Finish, \"Codex options\").",
+    "Q1 where you pick the agent. A (pick): ⌘N, + and New in worktree start the default agent at once; while the session is empty the chip's \"Agent ›\" lists every agent (default first, then A–Z) with one state word (\"install · about 400 MB\", \"sign in\", \"ChatGPT Plus\"); a switch restarts the process, an uninstalled pick installs in that session; fixed after the first message; past 8 a filter field; phone: a pushed list. B: \"Start with…\" on ⌘N (one more keystroke on every new session). C: \"New session with ›\" on + (hidden gesture, new key, fixed at birth).",
+    "Q2 one rule, two sources: the agent's own options fill \"Agent and mode\", \"Model and effort\" and \"‹agentLabel› options\"; can turns on Finish (with Advisor), the context ring and Context ⌘I, Limits, Slots and the 7 d status item; an empty section is not drawn. Codex: \"Codex Auto review · 6 Astra · High\", ⓘ instead of the ring.",
+    "Q3 agent states. A (pick): one core state machine (not installed, installing, sign in, signing in, ready with account, failed) shows as one word in the Agent list and one card in the session that picked it; the full list with its actions lives in Settings › Agents (redesign branch, named, not drawn). B: an \"Agents\" row in the dock. C: only in Settings, the chip lists only ready agents.",
+    "Q4 non-default agent in the tree. A (pick): nothing on the row, Mac or phone; the agent shows in the chip, the header popover and the row tooltip. B: a faint agent mark after the title.",
+    "Q5 gated repo. A (pick): agents without can.callGates stay listed but dimmed, \"Codex can't run here: this repo has Tool call gates\"; if ⌘N lands on one, the empty session shows the refusal card with \"Start with Claude\". B: hidden in gated repos. C: refused on the first send.",
+    "Open points from the designer: AFK is not in can (today it shows only for Claude on the phone); what happens to a running non-gating session when Tool call gates are turned on later."
+  ],
+  "boards": [
+    {"file": "R2-Agents-1280-Mate.dc.html", "w": 1280, "title": "Pick applied · new session, Agent list open · 1280 Mate dark", "caption": "The chip's Agent submenu: every agent with its state word, Manage agents… → Settings › Agents."},
+    {"file": "R2-Codex-640-MateLight.dc.html", "w": 640, "title": "Codex session, base features only · 640 Mate light", "caption": "Agent locked after the first message; Mode, Model and effort, \"Codex options\"; no Finish; ⓘ instead of the ring."},
+    {"file": "R2-C-Phone.dc.html", "w": 866, "title": "Phone dark · session sheet and the pushed Agent list (gated repo)", "caption": "Agent is a row that pushes a list; in a gated repo non-gating agents read \"can't run here\"."},
+    {"file": "R2-Directions.dc.html", "w": 1280, "title": "Directions · Q1–Q5 and the agent module contract", "caption": "A/B/C per question with costs; what a module gives the core."},
+    {"file": "R2-States.dc.html", "w": 1280, "title": "Q3 agent states · Q5 gated-repo refusal", "caption": "One word in the list, one card in the session; where the list of agents lives; the refusal at pick time."}
+  ]
+}

@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>final · phone · New Session picks the agent</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="/_blob/49e2b4a4cb9484db53259162cdb05aca">
+<link rel="stylesheet" href="/_blob/5c6e09b74e2204210020553abd3f09c8">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=IBM+Plex+Sans:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap">
+<style>
+body{margin:0}
+a{color:inherit}a:hover{color:inherit}
+.comp .chipp{display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 14px;border-radius:17px;font-size:14px;line-height:18px;color:var(--t2);white-space:nowrap;max-width:100%;overflow:hidden}
+.comp .chipp svg.i{width:13px;height:13px;color:var(--t3)}
+.comp .ttlbtn{display:flex;flex-direction:column;align-items:center;flex:1;min-width:0}
+.comp .ttlbtn .tt{display:inline-flex;align-items:center;gap:4px;font-size:15px;line-height:20px;font-weight:600}
+.comp .ttlbtn .tt svg.i{width:13px;height:13px;color:var(--t3)}
+.comp .sheet{position:absolute;left:0;right:0;bottom:0;top:150px;background:var(--s1);border-radius:34px 34px 0 0;z-index:8;display:flex;flex-direction:column;overflow:hidden}
+.comp .sheet .grab{width:36px;height:5px;border-radius:3px;background:var(--s3);align-self:center;margin-top:6px;flex:none}
+.comp .sheet .sth{display:flex;align-items:center;height:52px;padding:0 16px;flex:none}
+.comp .sheet .ig{background:var(--s2)}
+.comp .sheet .c{min-height:52px;padding:9px 16px}
+.comp .sheet .c+.c::before{left:16px}
+.comp .ft2{padding:8px 32px 0;font-size:13px;line-height:18px;color:var(--t3)}
+.comp .fi,.capt .fi{text-decoration:underline dashed #F06FC8;text-underline-offset:3px;text-decoration-thickness:1px}
+.capt .fi{text-decoration-color:#B02E8C}
+.capt{font-family:'IBM Plex Sans',sans-serif;font-size:14px;line-height:20px;color:#2C302D;width:393px}
+.capt b{font-weight:600}
+</style>
+</helmet>
+<div style="width: 866px; height: 980px; display: flex; gap: 80px; background: #F4F3EE">
+
+<div style="display: flex; flex-direction: column; gap: 16px">
+<div class="cm comp th-{{theme}}" style="width: 393px; height: 852px">
+<div class="top"><button class="gbtn glass" aria-label="Back to Agents"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5"/></svg></button><button class="ttlbtn" aria-haspopup="dialog" aria-label="New session with Claude. Change agent"><span class="tt">New session with Claude<svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 6 8 10.5 12.5 6"/></svg></span><span class="ts" style="font-size: 12px; line-height: 16px; color: var(--t3)">clubmate · Mac Studio</span></button><span style="width: 44px; flex: none"></span></div>
+<div class="bar">
+<div style="display: flex"><button class="chipp glass" aria-haspopup="dialog" aria-label="Mode, model, effort and finish: Claude Auto, Opus 5.5 · High, Merge to main"><span>Claude Auto</span><span style="color: var(--t4)">·</span><span>Opus 5.5 · High</span><span style="color: var(--t4)">·</span><span>Merge to main</span><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 6 8 10.5 12.5 6"/></svg></button></div>
+<div class="cmp"><div class="fld glass">Message Claude…</div><button class="gbtn glass" aria-label="Send" style="color: var(--t4)"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 13V3M4 7l4-4 4 4"/></svg></button></div>
+</div>
+</div>
+<div class="capt"><b>New Session is not a session yet.</b> Its title, “New session with Claude ⌄”, is the phone’s New session with. Tap it to pick before Send. The chip below follows the picked agent’s options. Send starts the session on the Mac; from then on the title is the session’s, and Agent in the chip’s sheet is a locked line, as on the Mac.</div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 16px">
+<div class="cm comp th-{{theme}}" style="width: 393px; height: 852px">
+<div class="top"><button class="gbtn glass" aria-label="Back to Agents"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5"/></svg></button><div class="ttlbtn"><span class="tt">New session with Claude</span></div><span style="width: 44px; flex: none"></span></div>
+<div style="position: absolute; inset: 0; background: var(--scrim); z-index: 7"></div>
+<div class="sheet" role="dialog" aria-label="New session with">
+<div class="grab"></div>
+<div class="sth"><span style="width: 60px"></span><span class="w6" style="flex: 1; text-align: center">New session with</span><button style="width: 60px; text-align: right; color: var(--ac-i); font-weight: 600; font-size: 17px">Done</button></div>
+<div class="ig" style="margin-top: 8px">
+<div class="c" role="radio" aria-checked="true"><div class="cbody"><span>Claude</span><span class="cap" style="color: var(--t3)">default</span></div><svg class="i" viewBox="0 0 16 16" aria-hidden="true" style="color: var(--ac-i); width: 18px; height: 18px"><path d="m3.5 8.5 3 3 6-7"/></svg></div>
+<div class="c" role="radio" aria-checked="false"><div class="cbody"><span>Codex</span><span class="cap" style="color: var(--t3)">ChatGPT Plus</span></div></div>
+<div class="c" role="radio" aria-checked="false"><div class="cbody"><span class="fi">Gemini CLI</span><span class="cap fi" style="color: var(--t3)">install</span></div></div>
+<div class="c" role="radio" aria-checked="false"><div class="cbody"><span class="fi">GitHub Copilot</span><span class="cap fi" style="color: var(--t3)">sign in</span></div></div>
+<div class="c" role="radio" aria-checked="false"><div class="cbody"><span class="fi">OpenCode</span></div></div>
+</div>
+<div class="ft2">Picking only selects. The session starts on Send; an agent that still needs an install or a sign-in shows its card in the session then.</div>
+</div>
+</div>
+<div class="capt"><b>The agent list, from the title.</b> Same order and state words as the Mac’s New session with ›; Manage agents… is Mac only. In a repo with Tool call gates the rows that can’t gate are dimmed with “can’t run here”, and tapping one puts “Codex can’t run here: this repo has Tool call gates” under the list. <span class="fi">Dashed</span> = fill-in.</div>
+</div>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["cdark","clight"],"default":"cdark"},"$preview":{"width":866,"height":980}}'>
+class Component extends DCLogic {
+renderVals() {
+return { theme: this.props.theme ?? 'cdark' };
+}
+}
+</script>
+</body>
+</html>

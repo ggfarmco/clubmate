@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>final · where the agent is chosen · Q3 states · Q5 refusal</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="/_blob/49e2b4a4cb9484db53259162cdb05aca">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0}
+a{color:inherit}a:hover{color:inherit}
+.cm .hd{display:flex;align-items:center;gap:8px;height:28px;padding:0 8px 0 16px;border-bottom:1px solid var(--bd);flex:none;min-width:0;position:relative;background:var(--bg)}
+.cm .hd>.ttl{margin:0}
+.cm .sfield{display:flex;align-items:center;gap:6px;height:22px;padding:0 3px 0 7px;border-radius:5px;background:var(--bg);border:1px solid var(--bd2);color:var(--t4);min-width:0;flex:1 1 auto}
+.cm .sfield .ph{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cm .split{display:inline-flex;align-items:center;border-radius:5px;flex:none}
+.cm .split>button{display:inline-flex;align-items:center;justify-content:center;height:20px;width:20px;color:var(--t2);border-radius:5px}
+.cm .split>button+button{width:14px;margin-left:-2px}
+.cm .cmpb{margin:8px 16px 0;border:1px solid var(--bd2);border-radius:8px;background:var(--s1);display:flex;flex-direction:column;flex:none;position:relative}
+.cm .cmpb .ta{min-height:44px;padding:8px 12px 2px;color:var(--t4)}
+.cm .cmpb .ft{display:flex;align-items:center;gap:6px;height:30px;padding:0 6px 0 8px;min-width:0}
+.cm .mchip{display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 6px;border-radius:5px;color:var(--t2);white-space:nowrap;flex:none;font-size:11.5px}
+.cm .mchip.nd{background:var(--wa-bg);color:var(--wa-i)}
+.cm .mchip svg.i{width:11px;height:11px}
+.cm .stage{flex:1 1 auto;min-height:0;display:flex;align-items:center;justify-content:center;padding:12px}
+.cm .scard{width:420px;padding:14px 16px;display:flex;flex-direction:column;gap:8px}
+.cm .scard .sh{display:flex;align-items:center;gap:8px}
+.cm .pbar{height:4px;border-radius:2px;background:var(--prs);position:relative;overflow:hidden;flex:none}
+.cm .pbar>span{position:absolute;left:0;top:0;bottom:0;background:var(--ac)}
+.cm .ml{display:flex;align-items:center;min-height:20px;padding:0 8px;color:var(--t3);font-size:11px;line-height:16px;flex:none}
+.cm .mi{display:flex;align-items:center;gap:8px;height:22px;padding:0 8px;border-radius:5px;white-space:nowrap;min-width:0;color:var(--fg);flex:none}
+.cm .mi .ck{width:14px;flex:none;display:inline-flex;color:var(--t3)}
+.cm .mi .v{margin-left:auto;color:var(--t3);display:inline-flex;align-items:center;gap:4px}
+.cm .mi.hov{background:var(--hov)}
+.cm .mi.dis{color:var(--t4)}
+.cm .msep{height:1px;background:var(--bd);margin:4px 2px;flex:none}
+.cm .dlg{padding:16px;display:flex;flex-direction:column;gap:10px}
+.cm .frow{display:grid;grid-template-columns:72px minmax(0,1fr);align-items:center;column-gap:10px}
+.cm .fi,.doc .fi{text-decoration:underline dashed #B02E8C;text-underline-offset:3px;text-decoration-thickness:1px}
+.cm .fi{text-decoration-color:var(--id-magenta)}
+.mock{border-radius:8px;overflow:hidden;border:1px solid #2a2f2b}
+.qhead{display:flex;align-items:baseline;gap:14px}
+.qhead .q{font-family:'JetBrains Mono',monospace;font-size:13px;color:#2B6E39;font-weight:600}
+.cell{display:flex;flex-direction:column;gap:10px;min-width:0}
+.cell .cap2{font-size:14px;line-height:20px;color:#2C302D}
+.con{font-size:13px;line-height:18px;color:#5B5F5C}
+</style>
+</helmet>
+<div class="doc" style="width: 1280px; min-height: 2760px; padding: 36px 40px 48px; display: flex; flex-direction: column; gap: 28px">
+<div style="display: flex; flex-direction: column; gap: 8px"><div class="eyebrow">Clubmate · Agents · agent modules · final · 29 Nov</div><h1>Where the agent is chosen, and what it shows</h1><p class="lead">The agent is chosen when a session is born and never changes after. Every state below happens inside a session that already has its agent. <span class="fi">Dashed underline</span> = fill-in, not a fact.</p></div>
+
+<section style="display: flex; flex-direction: column; gap: 14px"><div class="rule"></div><div class="qhead"><span class="q">Q1</span><h2>The two places a Mac session is born with a chosen agent</h2></div>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px">
+<div class="cell"><div class="cap2"><b>+ ⌄ › New session with</b> (⌃⌘N opens it with the list focused; type to filter, ↩ starts). Shown here in a repo with Tool call gates.</div>
+<div class="mock"><div class="cm th-{{theme}}" style="width: 590px; height: 300px; background: var(--bg); position: relative">
+<div style="width: 248px; height: 300px; background: var(--s1); border-right: 1px solid var(--bd)"><div class="phead" style="gap: 2px; padding: 0 6px 0 8px"><div class="sfield" style="margin-right: 2px"><span class="ph">Search sessions</span></div><span class="split"><button aria-label="New session ⌘N"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg></button><button aria-label="More ways to start a session" aria-expanded="true" style="background: var(--prs); color: var(--fg)"><svg class="i s12" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 6 8 10.5 12.5 6"/></svg></button></span><button class="btn ico sm gh" aria-label="New in worktree…"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><circle cx="4.5" cy="3.5" r="1.5"/><circle cx="4.5" cy="12.5" r="1.5"/><path d="M4.5 5v6"/><path d="M11.5 3v5M9 5.5h5"/></svg></button></div></div>
+<div class="pop" style="position: absolute; left: 120px; top: 30px; width: 200px; padding: 4px; display: flex; flex-direction: column">
+<div class="mi"><span>New session</span><span class="v"><span class="kbd">⌘N</span></span></div>
+<div class="mi hov"><span>New session with</span><span class="v"><svg class="i s12" viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3.5 4.5 4.5L6 12.5"/></svg></span></div>
+<div class="msep"></div>
+<div class="mi"><span>New in worktree…</span></div>
+</div>
+<div class="pop" role="menu" aria-label="New session with" style="position: absolute; left: 324px; top: 56px; width: 252px; padding: 4px; display: flex; flex-direction: column">
+<div class="mi"><span>Claude</span><span class="v faint cap">default</span></div>
+<div class="mi dis hov" aria-disabled="true"><span>Codex</span><span class="v cap faint">can’t run here</span></div>
+<div class="mi dis" aria-disabled="true"><span class="fi">Gemini CLI</span><span class="v cap faint">can’t run here</span></div>
+<div class="mi dis" aria-disabled="true"><span class="fi">GitHub Copilot</span><span class="v cap faint">can’t run here</span></div>
+<div class="mi dis" aria-disabled="true"><span class="fi">OpenCode</span><span class="v cap faint">can’t run here</span></div>
+<div class="msep"></div>
+<div class="ml" style="white-space: normal; color: var(--t2)">Codex can’t run here: this repo has Tool call gates</div>
+<div class="mi"><span class="t2">Manage agents…</span></div>
+</div>
+</div></div></div>
+<div class="cell"><div class="cap2"><b>New in worktree…</b> Its dialog gains one Agent field: the same list, the same words and the same dimming, with the default preselected. Fields other than Agent are <span class="fi">fill-ins</span> for the existing dialog.</div>
+<div class="mock"><div class="cm th-{{theme}}" style="width: 590px; height: 300px; background: var(--bg); position: relative; display: flex; align-items: center; justify-content: center">
+<div class="pop dlg" role="dialog" aria-label="New in worktree" style="width: 420px; position: relative">
+<div class="ttl">New in worktree</div>
+<div class="frow"><span class="mut fi">Branch</span><span class="field"><span class="phd fi">1377-…</span></span></div>
+<div class="frow"><span class="mut">Agent</span><button class="field" aria-haspopup="listbox" style="justify-content: space-between; background: var(--s2)"><span>Claude <span class="faint">· default</span></span><svg class="i s12 mut" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 6 8 10.5 12.5 6"/></svg></button></div>
+<div class="abar" style="justify-content: flex-end; margin-top: 4px"><button class="btn sm gh">Cancel</button><button class="btn sm pri fi">Create</button></div>
+</div>
+</div></div></div>
+</div>
+</section>
+
+<section style="display: flex; flex-direction: column; gap: 14px"><div class="rule"></div><div class="qhead"><span class="q">Q3</span><h2>One state, one word in the list, one card in the session</h2></div>
+<table><thead><tr><th>State</th><th>Word in New session with ›</th><th>The session born with it</th><th>Chip</th></tr></thead><tbody>
+<tr><td>Not installed</td><td>“install · about 400 MB”, or <span class="fi">“install”</span> when the module gives no size</td><td>starts at once and installs: card Installing</td><td>“Codex · installing…”</td></tr>
+<tr><td>Install stopped</td><td>“install · about 400 MB”</td><td>Cancel stops it; card “Codex isn’t installed” with Install and Close session. The agent can’t change, so there is no “back to Claude”.</td><td>“Codex · not installed”, amber</td></tr>
+<tr><td>Not signed in</td><td>“sign in”</td><td>card “Sign in to Codex” with the agent’s own methods, in its order</td><td>“Codex · not signed in”, amber</td></tr>
+<tr><td>Signing in in the browser</td><td>“signing in…”</td><td>card “Sign in with ChatGPT in your browser”, Cancel (back to the methods), Open the page again</td><td>“Codex · signing in…”</td></tr>
+<tr><td>Signed in</td><td>the account: “ChatGPT Plus”</td><td>no card; popover Agent line “Codex · ChatGPT Plus”</td><td>the normal parts</td></tr>
+<tr><td>Ready, nothing to report</td><td>nothing (<span class="fi">OpenCode</span>)</td><td>no card</td><td>the normal parts</td></tr>
+<tr><td>Failed</td><td>“sign-in failed”</td><td>card “Sign-in failed”, the agent’s own message, Try again · the other method · Close session</td><td>“Codex · not signed in”, amber</td></tr>
+</tbody></table>
+<p class="con">In every card state you can type; Send stays off until the agent is ready, and nothing goes out by itself. Close session discards the empty session and anything typed in it, and selects the session you were in before. A sign-in lost later puts a session with messages into Needs you.</p>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px 20px">
+
+<div class="cell"><div class="cap2"><b>Installing.</b> The session was born with Codex, which wasn’t installed.</div>
+<div class="mock"><div class="cm th-{{theme}}" style="width: 590px; height: 280px; display: flex; flex-direction: column">
+<div class="hd"><h1 class="ttl ell t2">New session</h1><span style="flex: 1"></span><button class="btn ico sm gh" aria-label="Session facts"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M8 7.3v3.9M8 4.9v.1"/></svg></button></div>
+<div class="stage"><div class="card scard" role="status"><div class="sh"><svg class="i mut" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v8M4.5 6.5 8 10l3.5-3.5M3 13.5h10"/></svg><span class="ttl">Installing Codex…</span></div><div class="pbar" role="progressbar" aria-valuenow="46" aria-valuemin="0" aria-valuemax="100" aria-label="Installing Codex"><span style="width: 46%"></span></div><div class="cap mut"><span class="fi">46%</span> of about 400 MB · only the first time on this Mac</div><div class="abar"><button class="btn sm">Cancel</button></div></div></div>
+<div class="cmpb"><div class="ta">Message Codex… · / commands, @ files</div><div class="ft"><button class="mchip" style="color: var(--t3); padding-left: 4px"><span>Codex</span><span class="faint">·</span><span class="faint">installing…</span><svg class="i mut" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 6 8 10.5 12.5 6"/></svg></button><span style="flex: 1"></span><button class="btn sm pri dis" aria-disabled="true">Send</button></div></div>
+<div style="height: 10px; flex: none"></div>
+</div></div></div>
+
+<div class="cell"><div class="cap2"><b>Install stopped</b> (new with C). Cancel can’t switch the agent, so it offers the install again or closing the session.</div>
+<div class="mock"><div class="cm th-{{theme}}" style="width: 590px; height: 280px; display: flex; flex-direction: column">
+<div class="hd"><h1 class="ttl ell t2">New session</h1><span style="flex: 1"></span><button class="btn ico sm gh" aria-label="Session facts"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M8 7.3v3.9M8 4.9v.1"/></svg></button></div>
+<div class="stage"><div class="card scard"><div class="sh"><svg class="i wa-i" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M8 4.8v3.8M8 11.1v.1"/></svg><span class="ttl">Codex isn’t installed</span></div><div class="abar"><button class="btn sm pri"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v8M4.5 6.5 8 10l3.5-3.5M3 13.5h10"/></svg>Install · about 400 MB</button><button class="btn sm gh">Close session</button></div></div></div>
+<div class="cmpb"><div class="ta">Message Codex… · / commands, @ files</div><div class="ft"><button class="mchip nd" style="padding-left: 4px"><span>Codex · not installed</span><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 6 8 10.5 12.5 6"/></svg></button><span style="flex: 1"></span><button class="btn sm pri dis" aria-disabled="true">Send</button></div></div>
+<div style="height: 10px; flex: none"></div>
+</div></div></div>
+
+<div class="cell"><div class="cap2"><b>Not signed in.</b> The buttons are the methods Codex lists.</div>
+<div class="mock"><div class="cm th-{{theme}}" style="width: 590px; height: 280px; display: flex; flex-direction: column">
+<div class="hd"><h1 class="ttl ell t2">New session</h1><span style="flex: 1"></span><button class="btn ico sm gh" aria-label="Session facts"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M8 7.3v3.9M8 4.9v.1"/></svg></button></div>
+<div class="stage"><div class="card scard"><div class="sh"><svg class="i wa-i" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M8 4.8v3.8M8 11.1v.1"/></svg><span class="ttl">Sign in to Codex</span></div><div class="abar"><button class="btn sm pri"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M9 2.5h4.5V7M13.5 2.5 7.5 8.5"/><path d="M12 9.5v4H2.5V4h4"/></svg>Sign in with ChatGPT</button><button class="btn sm">Use an API key</button><button class="btn sm gh">Close session</button></div></div></div>
+<div class="cmpb"><div class="ta">Message Codex… · / commands, @ files</div><div class="ft"><button class="mchip nd" style="padding-left: 4px"><span>Codex · not signed in</span><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 6 8 10.5 12.5 6"/></svg></button><span style="flex: 1"></span><button class="btn sm pri dis" aria-disabled="true">Send</button></div></div>
+<div style="height: 10px; flex: none"></div>
+</div></div></div>
+
+<div class="cell"><div class="cap2"><b>Sign in with ChatGPT in your browser.</b> Cancel returns to the methods. From the phone, the browser opens on the Mac.</div>
+<div class="mock"><div class="cm th-{{theme}}" style="width: 590px; height: 280px; display: flex; flex-direction: column">
+<div class="hd"><h1 class="ttl ell t2">New session</h1><span style="flex: 1"></span><button class="btn ico sm gh" aria-label="Session facts"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M8 7.3v3.9M8 4.9v.1"/></svg></button></div>
+<div class="stage"><div class="card scard" role="status"><div class="sh"><svg class="i mut" viewBox="0 0 16 16" aria-hidden="true"><path d="M9 2.5h4.5V7M13.5 2.5 7.5 8.5"/><path d="M12 9.5v4H2.5V4h4"/></svg><span class="ttl">Sign in with ChatGPT in your browser</span></div><div class="t2">Finish in the browser window that opened. This session goes on by itself.</div><div class="abar"><button class="btn sm">Cancel</button><button class="btn sm gh">Open the page again</button></div></div></div>
+<div class="cmpb"><div class="ta">Message Codex… · / commands, @ files</div><div class="ft"><button class="mchip" style="color: var(--t3); padding-left: 4px"><span>Codex</span><span class="faint">·</span><span class="faint">signing in…</span><svg class="i mut" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 6 8 10.5 12.5 6"/></svg></button><span style="flex: 1"></span><button class="btn sm pri dis" aria-disabled="true">Send</button></div></div>
+<div style="height: 10px; flex: none"></div>
+</div></div></div>
+
+<div class="cell"><div class="cap2"><b>Sign-in failed.</b> The line is the agent’s own message.</div>
+<div class="mock"><div class="cm th-{{theme}}" style="width: 590px; height: 280px; display: flex; flex-direction: column">
+<div class="hd"><h1 class="ttl ell t2">New session</h1><span style="flex: 1"></span><button class="btn ico sm gh" aria-label="Session facts"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M8 7.3v3.9M8 4.9v.1"/></svg></button></div>
+<div class="stage"><div class="card scard" role="alert"><div class="sh"><svg class="i er-i" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="m6 6 4 4M10 6l-4 4"/></svg><span class="ttl">Sign-in failed</span></div><div class="cap mut">[the agent’s error message]</div><div class="abar"><button class="btn sm pri">Try again</button><button class="btn sm">Use an API key</button><button class="btn sm gh">Close session</button></div></div></div>
+<div class="cmpb"><div class="ta">Message Codex… · / commands, @ files</div><div class="ft"><button class="mchip nd" style="padding-left: 4px"><span>Codex · not signed in</span><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 6 8 10.5 12.5 6"/></svg></button><span style="flex: 1"></span><button class="btn sm pri dis" aria-disabled="true">Send</button></div></div>
+<div style="height: 10px; flex: none"></div>
+</div></div></div>
+
+<div class="cell"><div class="cap2"><b>Q5 · ⌘N lands on an agent that can’t gate</b> (<span class="fi">the default is Codex</span>) in a gated repo. The agent is not started; nothing installs.</div>
+<div class="mock"><div class="cm th-{{theme}}" style="width: 590px; height: 280px; display: flex; flex-direction: column">
+<div class="hd"><h1 class="ttl ell t2">New session</h1><span style="flex: 1"></span><button class="btn ico sm gh" aria-label="Session facts"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M8 7.3v3.9M8 4.9v.1"/></svg></button></div>
+<div class="stage"><div class="card scard"><div class="sh"><svg class="i mut" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5 13.5 3.5v4c0 3.5-2.5 6-5.5 7-3-1-5.5-3.5-5.5-7v-4Z"/><path d="M8 5.5v3M8 10.6v.1"/></svg><span class="ttl">Codex can’t run here: this repo has Tool call gates</span></div><div class="abar"><button class="btn sm pri">Start with Claude instead</button><button class="btn sm gh">Close session</button></div></div></div>
+<div class="cmpb"><div class="ta">Message Codex…</div><div class="ft"><button class="mchip nd" style="padding-left: 4px"><span>Codex · can’t run here</span><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 6 8 10.5 12.5 6"/></svg></button><span style="flex: 1"></span><button class="btn sm pri dis" aria-disabled="true">Send</button></div></div>
+<div style="height: 10px; flex: none"></div>
+</div></div></div>
+
+</div>
+</section>
+
+<section style="display: flex; flex-direction: column; gap: 14px"><div class="rule"></div><div class="qhead"><span class="q">Q5</span><h2>A repo with Tool call gates</h2></div>
+<table><thead><tr><th>Rule</th><th>Detail</th></tr></thead><tbody>
+<tr><td>Who is refused</td><td>Any agent whose module does not declare <code>can.callGates</code>, in a gated repo and its worktrees. This is known before anything runs.</td></tr>
+<tr><td>At pick time</td><td>New session with › (Mac), the worktree dialog’s Agent field, and the phone’s New session with: rows dimmed with “can’t run here”, and the reason line for the hovered, focused or tapped row.</td></tr>
+<tr><td>Text</td><td>“{agentLabel} can’t run here: this repo has Tool call gates”, the same in the list, the card and on the phone.</td></tr>
+<tr><td>⌘N or + on a non-gating default</td><td>The only way to get the card. “Start with Claude instead” (the first agent in list order that can gate) replaces this empty session with a new session of that agent, moving what you typed. The agent of a session still never changes.</td></tr>
+<tr><td>Land gates</td><td>Core, for every agent; a gated landing from any session is reviewed by Claude.</td></tr>
+</tbody></table>
+</section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["kanagawa","onedark","latte","mate","matelight"],"default":"mate"},"$preview":{"width":1280,"height":2760}}'>
+class Component extends DCLogic {
+renderVals() {
+return { theme: this.props.theme ?? 'mate' };
+}
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,21 @@
+{
+  "title": "Agent and model on a row · round 4c",
+  "fit": 1200,
+  "intro": [
+    "Claude Design, 29 Nov 2026. The user, about round 4b: \"не какая-то херня, нужны еще идеи\". Six ideas that differ in kind, same mixed rows on every board: Claude Opus 5.5 (the default), Claude Sonnet 5.5, Codex 6 Astra, Gemini CLI on Default (fill-in). Each board: the 640 Mate light ⌃⌘S drawer and a strip of dark phone rows.",
+    "1 · Model inside the status glyph: the circle holds S, 6 or G. Cost: status rests on colour alone (fails colour-blind users), a 12 px letter is hard to read.",
+    "2 · Mono tag after the title (designer's pick, with idea 4's colour): son, 6as, gem in a small pill, only off the default, in the agent's identity colour (changeable in Settings › Agents); a Claude-only Opus tree looks as today.",
+    "3 · Sub-headers by agent and model inside each worktree group (\"Codex · 6 Astra\"). Cost: rows sort by model, not recency; a model change moves the row.",
+    "4 · Agent avatar on every row: a coloured tile with the model letter after the status glyph. Best at telling agents apart; a Claude-only tree gets a purple O on every row.",
+    "5 · Two-line rows (no board): a faint \"Codex · 6 Astra · High\" line, as a density setting; half as many sessions fit, noise in a Claude-only tree.",
+    "6 · Summary on the group row (designer's own, no board): \"main son ×2 gem\"; rows stay clean, but you still hover to find which row.",
+    "Every idea keeps the right column for action words; the tooltip and search keep the full names. Fill-ins: Gemini CLI, the tags 6as / 62sol / gem, the default colours (Claude purple, Codex sky, Gemini CLI indigo)."
+  ],
+  "boards": [
+    {"file": "R4c-glyph.dc.html", "w": 1100, "title": "1 · Model inside the status glyph", "caption": "S, 6, G inside the status circle; default rows unchanged."},
+    {"file": "R4c-tag.dc.html", "w": 1100, "title": "2 · Mono tag after the title (pick)", "caption": "son, 6as, gem in the agent's colour, only off the default."},
+    {"file": "R4c-sub.dc.html", "w": 1100, "title": "3 · Sub-headers by agent and model", "caption": "Quiet \"Codex · 6 Astra\" sub-rows inside a worktree group."},
+    {"file": "R4c-avatar.dc.html", "w": 1100, "title": "4 · Agent avatar on every row", "caption": "A coloured tile with the model letter after the status glyph."},
+    {"file": "R4c-Directions.dc.html", "w": 1280, "title": "Direction sheet · six ideas, pick, rules, handoff", "caption": "Reads, costs and the Claude-only tree for each idea."}
+  ]
+}

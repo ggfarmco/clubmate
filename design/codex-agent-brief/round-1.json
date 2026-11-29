@@ -1,0 +1,19 @@
+{
+  "title": "Codex agent · round 1",
+  "fit": 1200,
+  "intro": [
+    "Claude Design, 29 Nov 2026. Principle: the agent is one more choice in the one composer chip, made before the first message and fixed after it. A Codex session reads like any session, with fewer parts; its pickers are drawn from what Codex reports.",
+    "Q1 where you pick the agent. A (designer's pick): ⌘N, + and New in worktree start the agent you used last; an empty session's chip menu starts with Agent: Claude | Codex; a switch restarts the process (2–5 s); after the first message the agent is fixed; no new key, no Settings row in v1. B: two ways to start, ⌘N = Claude, ⌥⌘N or the + button's ⌄ = Codex. C: one Model list with both families, the agent follows the model.",
+    "Q2 the chip reads \"Codex Auto review · 6 Astra · High\", placeholder \"Message Codex…\"; the menu has Agent and mode, Model and effort, no Finish; Fast shows in the chip only when On; amber = differs from Codex's own default.",
+    "Q3 A (pick): no agent mark on rows, Mac or phone; the header shows ⓘ instead of the ring, its popover gains an Agent line \"Codex · ChatGPT Plus\" (Claude too), no Context, no Limits. B: a faint agent mark after the title. C: the word \"codex\" in the right column.",
+    "Q4 one card in the transcript plus one chip word per state: starting, Installing Codex…, not signed in, Sign in with ChatGPT in your browser, sign-in failed, API key. Send stays off until Codex is ready.",
+    "Designer's fill-ins: effort \"High\" as current, only 5 of the 10 model names (\"+ 5 more Codex models\"), the error text placeholder, ⌥⌘N in B not checked against docs/shortcuts.md, the plugin-manifest agent entry is a proposal."
+  ],
+  "boards": [
+    {"file": "R1-Agents-1280-Mate.dc.html", "w": 1280, "title": "Pick applied · a Codex session · 1280 Mate dark", "caption": "Codex session open, the chip menu with the Model submenu open; ⓘ instead of the ring; no Finish section."},
+    {"file": "R1-New-640-MateLight.dc.html", "w": 640, "title": "Pick · new empty session, Codex just picked · 640 Mate light", "caption": "Agent Claude | Codex as the menu's first row, \"ChatGPT Plus · fixed once you send\", Mode, Collaboration mode, Model, Reasoning effort, Fast mode."},
+    {"file": "R1-C-Phone.dc.html", "w": 866, "title": "Phone dark · New Session chip and its sheet", "caption": "The New Session screen gains the same chip; it opens the session sheet with Agent first."},
+    {"file": "R1-Directions.dc.html", "w": 1280, "title": "Directions · Q1 Q2 Q3 and build notes", "caption": "A/B/C for Q1 and Q3 with costs, the Q2 table, the back-end and plugin-protocol proposal, the handoff."},
+    {"file": "R1-States.dc.html", "w": 1280, "title": "Q4 · states before Codex can answer", "caption": "Starting, installing, not signed in, browser sign-in, failed, API key; where each state shows."}
+  ]
+}

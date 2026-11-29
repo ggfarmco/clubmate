@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>r3 · where sessions start · directions and rules</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="/_blob/49e2b4a4cb9484db53259162cdb05aca">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0}
+a{color:inherit}a:hover{color:inherit}
+.cm .slt{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 8px;border-radius:5px;border:1px solid var(--bd2);background:var(--bg);color:var(--fg);font-weight:600;white-space:nowrap;flex:none}
+.cm .slt .sep{color:var(--t4);font-weight:400}
+.cm .fr{display:grid;grid-template-columns:72px minmax(0,1fr);row-gap:6px;align-items:center;padding:12px}
+.cm .fr>.k{color:var(--t3)}
+.cm .mh{display:flex;align-items:center;height:24px;padding:4px 8px 0;color:var(--t4);font-size:11px;line-height:16px;flex:none}
+.cm .mi{display:flex;align-items:center;gap:6px;height:22px;padding:0 6px;border-radius:5px;white-space:nowrap;min-width:0;color:var(--fg);flex:none}
+.cm .mi .ck{width:14px;flex:none;display:inline-flex;color:var(--ac-i)}
+.cm .mi .v{margin-left:auto;color:var(--t3);font-size:11px}
+.cm .mi.sel{background:var(--sel)}
+.cm .mi.dis{color:var(--t4)}
+.cm .msep{height:1px;background:var(--bd);margin:4px 2px;flex:none}
+.cm .col{display:flex;flex-direction:column;min-width:0;padding:0 2px}
+.cm .col+.col{border-left:1px solid var(--bd)}
+.cm .chp{display:inline-flex;align-items:center;gap:2px;height:20px;color:var(--t3);font-size:11.5px;white-space:nowrap}
+.cm .seg{display:inline-flex;align-items:center;height:20px;padding:0 5px;border-radius:5px;color:var(--t3)}
+.cm .seg.on{background:var(--prs);color:var(--fg)}
+.cm .nd{width:212px;border:1px solid var(--bd2);border-radius:6px;background:var(--s1);display:flex;flex-direction:column}
+.cm .nd .nh{display:flex;align-items:center;gap:6px;padding:6px 10px 0}
+.cm .nd .nl{padding:0 10px 6px;color:var(--t3);font-size:11px;line-height:16px;border-bottom:1px solid var(--bd)}
+.cm .nd .np{padding:3px 10px;color:var(--t2);font-size:11px;line-height:16px}
+.cm .fi,.doc .fi{text-decoration:underline dashed #B02E8C;text-underline-offset:3px;text-decoration-thickness:1px}
+.cm .fi{text-decoration-color:var(--id-magenta)}
+.dir{display:flex;flex-direction:column;gap:10px;padding:16px;min-width:0;background:#FFFFFF;border:1px solid #DAD8CF;border-radius:12px}
+.dir.pick{border:2px solid #2B6E39}
+.dhead{display:flex;align-items:center;gap:8px}
+.pitch{font-size:14px;line-height:20px;color:#2C302D}
+.con{font-size:13px;line-height:18px;color:#5B5F5C}
+.mock{border-radius:8px;overflow:hidden;border:1px solid #2a2f2b}
+.qhead{display:flex;align-items:baseline;gap:14px}
+.qhead .q{font-family:'JetBrains Mono',monospace;font-size:13px;color:#2B6E39;font-weight:600}
+.one{font-size:16px;line-height:24px;color:#1B1D1C;padding:10px 14px;background:#E9F1E6;border-radius:8px}
+</style>
+</helmet>
+<div class="doc" style="width: 1280px; min-height: 4200px; padding: 36px 40px 48px; display: flex; flex-direction: column; gap: 30px">
+
+<div style="display: flex; flex-direction: column; gap: 8px"><div class="eyebrow">Clubmate · Agents · where sessions start · round 3 · 29 Nov</div><h1>One control for agent, model and effort, everywhere a session starts</h1><p class="lead">The final set stands: the agent is fixed when the session starts. This round adds one control that reads “Codex · 6 Astra · High ⌄” in cron, triggers, backlog Start and graph nodes. The composer gets the same control as one part of its chip, so its one heavy menu splits into small pickers. <span class="fi">Dashed underline</span> = fill-in.</p></div>
+
+<table><thead><tr><th></th><th>Pick</th><th>One-line rule</th></tr></thead><tbody>
+<tr><td><b>Q1</b></td><td><span class="tag a">A</span></td><td>One control, “Agent · Model · Effort ⌄”, opens one panel with three columns: Agent, Model, Effort. An agent that never ran here reads “Gemini CLI · Default”, and its Model and Effort columns hold only Default.</td></tr>
+<tr><td><b>Q2</b></td><td><span class="tag a">A</span></td><td>The composer chip keeps its words but each part opens its own small picker. “Opus 5.5 · High” opens the same Model and Effort columns, without Agent; mode, the agent’s options (⋯) and Finish each have their own short list.</td></tr>
+<tr><td><b>Q3</b></td><td><span class="tag a">A</span></td><td>On the diagram, the node’s kind word becomes its agent (“Claude”) and a line under the name says model and effort (“Opus 5.5 · Max”). The node’s detail holds the control. In a gate graph, other agents read “Codex can’t review a landing yet”.</td></tr>
+<tr><td><b>Q4</b></td><td><span class="tag a">B</span></td><td>No Edit form for triggers: the view gains an Agent row that sets the agent in place, like cron’s When missed. Cron gets the same row in its view and its Edit form.</td></tr>
+</tbody></table>
+
+<section style="display: flex; flex-direction: column; gap: 14px"><div class="rule"></div><div class="qhead"><span class="q">Q1</span><h2>How Agent, Model and Effort read and are set in forms</h2></div>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px">
+<div class="dir pick"><div class="dhead"><span class="tag a">A · pick</span><h3>One control, three columns</h3></div>
+<p class="pitch">“Codex · 6 Astra · High ⌄” in one row; one panel picks all three, with the model list changing as you move along Agent.</p>
+<div class="mock"><div class="cm th-{{theme}}" style="background: var(--bg); padding: 10px; display: flex; flex-direction: column; gap: 8px">
+<button class="slt" style="align-self: flex-start">Codex<span class="sep">·</span>6 Astra<span class="sep">·</span>High<svg class="i s12" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 6 8 10.5 12.5 6"/></svg></button>
+<div class="pop" style="display: grid; grid-template-columns: 1.2fr 1fr .8fr; padding: 4px">
+<div class="col"><div class="mh">Agent</div><div class="mi"><span>Claude</span></div><div class="mi sel"><span>Codex</span></div><div class="mi"><span class="fi">Gemini CLI</span></div></div>
+<div class="col"><div class="mh">Model</div><div class="mi sel"><span>6 Astra</span></div><div class="mi"><span>6.2 Sol</span></div></div>
+<div class="col"><div class="mh">Effort</div><div class="mi"><span>Medium</span></div><div class="mi sel"><span>High</span></div></div>
+</div></div></div>
+<p class="con"><b>Costs:</b> a wider panel (about 500 px). The three choices depend on each other, so seeing them together is the point; the phone splits them into three rows.</p></div>
+<div class="dir"><div class="dhead"><span class="tag">B</span><h3>Three selects</h3></div>
+<p class="pitch">Agent, Model and Effort as three form rows, like Mode and Where today.</p>
+<div class="mock"><div class="cm th-{{theme}}" style="background: var(--bg)"><div class="fr">
+<span class="k">Agent</span><div><button class="slt">Codex<svg class="i s12" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 6 8 10.5 12.5 6"/></svg></button></div>
+<span class="k">Model</span><div><button class="slt">6 Astra<svg class="i s12" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 6 8 10.5 12.5 6"/></svg></button></div>
+<span class="k">Effort</span><div><button class="slt">High<svg class="i s12" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 6 8 10.5 12.5 6"/></svg></button></div>
+</div></div></div>
+<p class="con"><b>Costs:</b> two more rows in every form. Changing Agent silently resets the two below, and the composer can’t carry three selects, so the same thing reads differently there.</p></div>
+<div class="dir"><div class="dhead"><span class="tag">C</span><h3>Agent, then “model · effort”</h3></div>
+<p class="pitch">Two rows: Agent, and Model as “6 Astra · High ⌄” with a two-column panel.</p>
+<div class="mock"><div class="cm th-{{theme}}" style="background: var(--bg)"><div class="fr">
+<span class="k">Agent</span><div><button class="slt">Codex<svg class="i s12" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 6 8 10.5 12.5 6"/></svg></button></div>
+<span class="k">Model</span><div><button class="slt">6 Astra<span class="sep">·</span>High<svg class="i s12" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 6 8 10.5 12.5 6"/></svg></button></div>
+</div></div></div>
+<p class="con"><b>Costs:</b> close to A, and the Model row matches the composer part exactly. But agent and model are split again, and one more row everywhere.</p></div>
+</div>
+<div class="one">Rule: one row, Agent, holds “{Agent} · {Model} · {Effort} ⌄”, which opens columns Agent | Model | Effort. The Agent column carries the final set’s state words and Q5 dimming, then Manage agents…. Model and Effort list what that agent reported in its latest session here, read from the catalog. When an agent never ran here, both columns hold only Default and the control reads “Gemini CLI · Default”. Picking another agent sets its last-used model and effort, or Default. On the phone the control is three rows, Agent, Model and Effort, in one group.</div>
+<table><thead><tr><th>Place</th><th>Where the control sits</th></tr></thead><tbody>
+<tr><td>Cron job view</td><td>An Agent row after When missed, set in place and saved on pick, like When missed. The Does node keeps “Codex · new session”.</td></tr>
+<tr><td>Cron Edit (E)</td><td>An Agent row after Prompt.</td></tr>
+<tr><td>Trigger view</td><td>The same Agent row, set in place (Q4). Its Does line reads “Start an agent · Codex · 6 Astra · High · new session”.</td></tr>
+<tr><td>Backlog Start popover</td><td>The Agent row becomes the control. Mode follows the picked agent; Last used is per agent.</td></tr>
+<tr><td>Phone task screen</td><td>Agent, Model and Effort rows in one group of the Start sheet; the Mac sends models and efforts per agent with the Start options.</td></tr>
+<tr><td>Graph node</td><td>In the node’s detail; on the diagram as the kind word and one line (Q3).</td></tr>
+<tr><td>Composer</td><td>Part two of the chip, without the Agent column (Q2).</td></tr>
+<tr><td>Unattended runs</td><td>A cron, trigger or graph run whose agent needs an install or a sign-in starts the session with the Q3 card, and the run lands in Needs you.</td></tr>
+</tbody></table>
+</section>
+
+<section style="display: flex; flex-direction: column; gap: 14px"><div class="rule"></div><div class="qhead"><span class="q">Q2</span><h2>A lighter composer picker</h2></div>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px">
+<div class="dir pick"><div class="dhead"><span class="tag a">A · pick</span><h3>The chip in parts</h3></div><p class="pitch">Same quiet words; each part opens only its own short list. Model and effort is the Q1 panel without Agent.</p><p class="con"><b>Costs:</b> four click targets in one line of tertiary ink; each part needs a clear hover. There’s no single place showing everything, but the chip itself already shows it.</p></div>
+<div class="dir"><div class="dhead"><span class="tag">B</span><h3>One menu, folded</h3></div><p class="pitch">Keep the one menu but make every section a row with a submenu: Mode ›, Model ›, Effort ›, Finish ›.</p><p class="con"><b>Costs:</b> every change is two clicks deep, and the menu still mixes four kinds of thing; Effort and Model stay apart.</p></div>
+<div class="dir"><div class="dhead"><span class="tag">C</span><h3>Two visible controls</h3></div><p class="pitch">A model button “Opus 5.5 · High ⌄” on its own, and a second chip for mode and Finish.</p><p class="con"><b>Costs:</b> undoes the seed’s one quiet chip, and the footer gains a bordered control.</p></div>
+</div>
+<div class="mock"><div class="cm th-{{theme}}" style="background: var(--bg); padding: 16px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; align-items: start">
+<div style="display: flex; flex-direction: column; gap: 6px"><div class="chp"><span class="seg on">Codex Auto review</span></div><div class="pop" style="padding: 4px; display: flex; flex-direction: column"><div class="mi" style="color: var(--t3)"><svg class="i s12" viewBox="0 0 16 16" aria-hidden="true"><rect x="3.5" y="7" width="9" height="6.5" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg><span>Codex · ChatGPT Plus</span></div><div class="msep"></div><div class="mi"><span class="ck"></span><span>Read-only</span></div><div class="mi"><span class="ck"></span><span>Workspace access</span></div><div class="mi sel"><span class="ck"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.5 3 3 6-7"/></svg></span><span>Auto review</span></div><div class="mi"><span class="ck"></span><span>Full access</span></div></div></div>
+<div style="display: flex; flex-direction: column; gap: 6px"><div class="chp"><span class="seg on">6 Astra · High</span></div><div class="pop" style="padding: 4px; display: grid; grid-template-columns: 1.3fr 1fr"><div class="col"><div class="mh">Model</div><div class="mi sel"><span>6 Astra</span></div><div class="mi"><span>6.2 Sol</span></div><div class="mi"><span class="faint fi">…</span></div></div><div class="col"><div class="mh">Effort</div><div class="mi"><span>Medium</span></div><div class="mi sel"><span>High</span></div><div class="mi"><span class="faint fi">…</span></div></div></div></div>
+<div style="display: flex; flex-direction: column; gap: 6px"><div class="chp"><span class="seg on">⋯</span></div><div class="pop" style="padding: 4px; display: flex; flex-direction: column"><div class="mh fi">Codex options</div><div class="mi"><span>Collaboration mode</span><span class="v">Default</span></div><div class="mi"><span>Fast mode</span><span class="v"><span class="tog"></span></span></div></div></div>
+<div style="display: flex; flex-direction: column; gap: 6px"><div class="chp"><span class="seg on">Merge to main</span></div><div class="pop" style="padding: 4px; display: flex; flex-direction: column"><div class="mi sel"><span class="ck"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.5 3 3 6-7"/></svg></span><span>Merge to main</span></div><div class="mi"><span class="ck"></span><span>Ask when done</span></div><div class="msep"></div><div class="mi"><span class="ck"></span><span class="fi">Advisor</span><span class="v"><span class="tog on"></span></span></div></div></div>
+</div></div>
+<p class="con">The four parts, each open on its own (Mate dark). Part 1: the locked Agent line, then modes. Part 2: the Q1 columns without Agent. ⋯: shown only when the agent reports other options; when one is set off its default, its word (“Plan”, “Fast”) replaces ⋯ in amber. Finish: only with <code>can.finish</code>.</p>
+<div class="one">Rule: the chip reads as before: “Claude Auto · Opus 5.5 · High · Merge to main” or “Codex Auto review · 6 Astra · High · ⋯”. Each part is its own button with its own short list, and effort is a column, not a 6-value segment. The phone keeps its session sheet, with Model and Effort as two rows.</div>
+</section>
+
+<section style="display: flex; flex-direction: column; gap: 14px"><div class="rule"></div><div class="qhead"><span class="q">Q3</span><h2>Graph nodes</h2></div>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px">
+<div class="dir pick"><div class="dhead"><span class="tag a">A · pick</span><h3>Agent as the kind word, a line for the model</h3></div>
+<div class="mock"><div class="cm th-{{theme}}" style="background: var(--bg); padding: 12px"><div class="nd"><div class="nh"><span class="b">Reviewer</span><span style="flex: 1"></span><span class="cap mut">Claude</span></div><div class="nl"><span class="fi">Opus 5.5</span> · Max</div><div class="np">approved</div><div class="np">changes</div></div></div></div>
+<p class="con">The line is the same pattern as a check node’s “$ make test”. A node whose agent isn’t ready adds its state word: “<span class="fi">Gemini CLI</span> · Default · install”.</p></div>
+<div class="dir"><div class="dhead"><span class="tag">B</span><h3>Only in the detail</h3></div><p class="pitch">The diagram stays as today; select a node to see agent, model and effort.</p><p class="con"><b>Costs:</b> comparing Coder against Reviewer takes two clicks, and today’s complaint (“only in the JSON”) stays half true.</p></div>
+<div class="dir"><div class="dhead"><span class="tag">C</span><h3>One badge</h3></div><p class="pitch">“Codex · 6 Astra” as a badge in place of the kind word.</p><p class="con"><b>Costs:</b> it truncates at node width (212 px) and loses effort; it is a different form from the check node’s line.</p></div>
+</div>
+<div class="sect" style="display: grid; grid-template-columns: minmax(0, 1fr) 460px; gap: 28px; align-items: start">
+<div style="display: flex; flex-direction: column; gap: 12px"><p class="dec" style="font-size: 16px; line-height: 24px">In a gate review graph (opus-review, fable-review, Review gate) every agent node is Claude in v1. The node reads as any other node. In its detail, the Agent column dims the others with “Codex can’t review a landing yet”, and Model and Effort stay free.</p>
+<table><tbody>
+<tr><td>Kind word</td><td>agent nodes show <code>agentLabel</code>; check and action nodes keep “check” and “action”</td></tr>
+<tr><td>Line</td><td>“{Model} · {Effort}”, or “Default” when the agent never ran here</td></tr>
+<tr><td>Detail</td><td>Agent row with the control; built-in graphs show it read-only</td></tr>
+<tr><td>File</td><td>A pick writes the node’s model and effort to its JSON, which keeps its own names (“sonnet”, “high”); the catalog shows the display name (<span class="fi">Sonnet 5.5</span>)</td></tr>
+</tbody></table></div>
+<div class="mock"><div class="cm th-{{theme}}" style="background: var(--bg); padding: 12px"><div class="pop" style="display: grid; grid-template-columns: 1.4fr 1fr .8fr; padding: 4px">
+<div class="col"><div class="mh">Agent</div><div class="mi sel"><span class="ck"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.5 3 3 6-7"/></svg></span><span>Claude</span></div><div class="mi dis"><span class="ck"></span><span>Codex</span></div><div class="mi dis"><span class="ck"></span><span class="fi">Gemini CLI</span></div><div class="mi dis"><span class="ck"></span><span class="fi">OpenCode</span></div></div>
+<div class="col"><div class="mh">Model</div><div class="mi sel"><span>Opus 5.5</span></div><div class="mi"><span class="fi">Sonnet 5.5</span></div></div>
+<div class="col"><div class="mh">Effort</div><div class="mi"><span>High</span></div><div class="mi sel"><span>Max</span></div></div>
+<div style="grid-column: 1 / -1; border-top: 1px solid var(--bd); margin-top: 4px; padding: 6px 8px 2px; font-size: 11px; color: var(--t2)">Codex can’t review a landing yet</div>
+</div></div></div>
+</div>
+</section>
+
+<section style="display: flex; flex-direction: column; gap: 14px"><div class="rule"></div><div class="qhead"><span class="q">Q4</span><h2>Triggers</h2></div>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px">
+<div class="dir"><div class="dhead"><span class="tag">A</span><h3>An Edit form like cron’s</h3></div><p class="pitch">E opens a trigger form: Name, When (event), Prompt, Agent, Worktree.</p><p class="con"><b>Costs:</b> a whole new form, when the request is only to choose the model; event and prompt editing are a separate feature.</p></div>
+<div class="dir pick"><div class="dhead"><span class="tag a">B · pick</span><h3>The Agent row in the view</h3></div><p class="pitch">The view gains an Agent row that is set in place and saved on pick, the same way cron’s view sets When missed.</p>
+<div class="mock"><div class="cm th-{{theme}}" style="background: var(--bg)"><div class="fr" style="grid-template-columns: 90px minmax(0, 1fr)">
+<span class="k">When</span><span>the event “build.failed” is emitted</span>
+<span class="k">Owner</span><span>nobody — failures go to the inbox</span>
+<span class="k">Agent</span><div><button class="slt">Codex<span class="sep">·</span>6 Astra<span class="sep">·</span>High<svg class="i s12" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 6 8 10.5 12.5 6"/></svg></button></div>
+<span class="k">Does</span><span>Start an agent · Codex · 6 Astra · High · new session</span>
+</div></div></div>
+<p class="con"><b>Costs:</b> the trigger’s prompt and event stay read-only, as today.</p></div>
+</div>
+</section>
+
+<section style="display: flex; flex-direction: column; gap: 14px"><div class="rule"></div><div class="qhead"><span class="q">Handoff</span><h2>For the build</h2></div>
+<table><tbody>
+<tr><td class="n">a</td><td><b>catalog:</b> per agent, the models and efforts from its latest session here (with display names), plus the last-used pair. Empty means Default. It is shared by every place below and sent to the phone.</td></tr>
+<tr><td class="n">b</td><td><b>control:</b> one component, “{Agent} · {Model} · {Effort} ⌄” (both Default collapse to one “Default”), with columns Agent | Model | Effort. The Agent column carries the final set’s state words, Q5 dimming and gate-graph dimming. A variant without the Agent column is the composer’s part two.</td></tr>
+<tr><td class="n">c</td><td><b>cron:</b> Agent row in the view (saves on pick) and in Edit; the job stores agent, model and effort.</td></tr>
+<tr><td class="n">d</td><td><b>triggers:</b> Agent row in the view (saves on pick); the Does line prints the three.</td></tr>
+<tr><td class="n">e</td><td><b>backlog:</b> the Start popover’s Agent row is the control; <code>primary.start</code> gains models and efforts per agent for the phone’s three rows.</td></tr>
+<tr><td class="n">f</td><td><b>graphs:</b> an agent node’s kind word is <code>agentLabel</code> plus one “{Model} · {Effort}” line; the detail has the control and writes the JSON. Gate review graphs allow only Claude: “{Agent} can’t review a landing yet”.</td></tr>
+<tr><td class="n">g</td><td><b>composer:</b> the chip splits into part buttons (agent and mode · model and effort · ⋯ options · Finish), each with its own short list. This replaces the sectioned menu and the 6-value segment.</td></tr>
+</tbody></table>
+<p class="con"><b>Open:</b> Claude’s effort names beyond High and Max (Low and Medium are fill-ins); display names for the graph files’ “sonnet” and “opus”; whether a built-in graph may get a per-repo model override (drawn read-only).</p>
+</section>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["kanagawa","onedark","latte","mate","matelight"],"default":"mate"},"$preview":{"width":1280,"height":4200}}'>
+class Component extends DCLogic {
+renderVals() {
+return { theme: this.props.theme ?? 'mate' };
+}
+}
+</script>
+</body>
+</html>

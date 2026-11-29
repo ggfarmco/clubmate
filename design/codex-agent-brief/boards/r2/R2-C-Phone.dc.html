@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>r2 · phone · session sheet and the Agent list</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="/_blob/49e2b4a4cb9484db53259162cdb05aca">
+<link rel="stylesheet" href="/_blob/5c6e09b74e2204210020553abd3f09c8">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=IBM+Plex+Sans:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap">
+<style>
+body{margin:0}
+a{color:inherit}a:hover{color:inherit}
+.comp .sheet{position:absolute;left:0;right:0;bottom:0;top:120px;background:var(--s1);border-radius:34px 34px 0 0;z-index:8;display:flex;flex-direction:column;overflow:hidden}
+.comp .sheet .grab{width:36px;height:5px;border-radius:3px;background:var(--s3);align-self:center;margin-top:6px;flex:none}
+.comp .sheet .sth{display:flex;align-items:center;height:52px;padding:0 16px;flex:none}
+.comp .sheet .ig{background:var(--s2)}
+.comp .sheet .c{min-height:46px;padding:10px 16px}
+.comp .sheet .c+.c::before{left:16px}
+.comp .sheet .hdr{padding:16px 32px 8px;font-size:13px;line-height:18px;font-weight:400;text-transform:uppercase;letter-spacing:.2px}
+.comp .ft2{padding:8px 32px 0;font-size:13px;line-height:18px;color:var(--t3)}
+.comp .itog{width:51px;height:31px;border-radius:16px;background:var(--s3);position:relative;flex:none;display:inline-block}
+.comp .itog::after{content:'';position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:14px;background:#FFFFFF}
+.comp .itog.on{background:var(--ac)}
+.comp .itog.on::after{left:22px}
+.comp .c.off{color:var(--t4)}
+.comp .c.tap{background:var(--s3)}
+.comp .fi,.capt .fi{text-decoration:underline dashed #F06FC8;text-underline-offset:3px;text-decoration-thickness:1px}
+.capt .fi{text-decoration-color:#B02E8C}
+.capt{font-family:'IBM Plex Sans',sans-serif;font-size:14px;line-height:20px;color:#2C302D;width:393px}
+.capt b{font-weight:600}
+</style>
+</helmet>
+<div style="width: 866px; height: 980px; display: flex; gap: 80px; background: #F4F3EE">
+
+<div style="display: flex; flex-direction: column; gap: 16px">
+<div class="cm comp th-{{theme}}" style="width: 393px; height: 852px">
+<div class="top"><button class="gbtn glass" aria-label="Back to Agents"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5"/></svg></button><div class="t"><span class="tt">New Session</span><span class="ts">clubmate · Mac Studio</span></div><span style="width: 44px; flex: none"></span></div>
+<div style="position: absolute; inset: 0; background: var(--scrim); z-index: 7"></div>
+<div class="sheet" role="dialog" aria-label="Session settings">
+<div class="grab"></div>
+<div class="sth"><span style="width: 60px"></span><span class="w6" style="flex: 1; text-align: center">Session</span><button style="width: 60px; text-align: right; color: var(--ac-i); font-weight: 600; font-size: 17px">Done</button></div>
+<div class="hdr"><span>Agent and mode</span></div>
+<div class="ig">
+<div class="c tap"><span style="flex: 1">Agent</span><span class="val">Claude</span><svg class="i chev" viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3.5 4.5 4.5L6 12.5"/></svg></div>
+<div class="c"><span style="flex: 1">Mode</span><span class="val">Auto</span><svg class="i chev" viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3.5 4.5 4.5L6 12.5"/></svg></div>
+</div>
+<div class="hdr"><span>Model and effort</span></div>
+<div class="ig">
+<div class="c"><span style="flex: 1">Model</span><span class="val">Opus 5.5</span><svg class="i chev" viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3.5 4.5 4.5L6 12.5"/></svg></div>
+<div class="c"><span style="flex: 1">Effort</span><span class="val">High</span><svg class="i chev" viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3.5 4.5 4.5L6 12.5"/></svg></div>
+</div>
+<div class="hdr"><span>Finish</span></div>
+<div class="ig">
+<div class="c"><span style="flex: 1">Finish</span><span class="val">Merge to main</span><svg class="i chev" viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3.5 4.5 4.5L6 12.5"/></svg></div>
+<div class="c"><span style="flex: 1" class="fi">Advisor</span><span class="itog on" role="switch" aria-checked="true" aria-label="Advisor"></span></div>
+</div>
+</div>
+</div>
+<div class="capt"><b>The session sheet, a new Claude session.</b> Same sections and order as the Mac menu. On the phone, Agent is a row that pushes a list (right), not a submenu. A Codex session gets no Finish section and a “Codex options” section instead. <span class="fi">Dashed</span> = fill-in.</div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 16px">
+<div class="cm comp th-{{theme}}" style="width: 393px; height: 852px">
+<div class="top"><button class="gbtn glass" aria-label="Back to Agents"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5"/></svg></button><div class="t"><span class="tt">New Session</span><span class="ts">clubmate · Mac Studio</span></div><span style="width: 44px; flex: none"></span></div>
+<div style="position: absolute; inset: 0; background: var(--scrim); z-index: 7"></div>
+<div class="sheet" role="dialog" aria-label="Agent">
+<div class="grab"></div>
+<div class="sth"><button style="width: 90px; text-align: left; color: var(--ac-i); font-size: 17px; display: flex; align-items: center; gap: 2px"><svg class="i" viewBox="0 0 16 16" aria-hidden="true" style="width: 18px; height: 18px"><path d="M10 3.5 5.5 8l4.5 4.5"/></svg>Session</button><span class="w6" style="flex: 1; text-align: center">Agent</span><span style="width: 90px"></span></div>
+<div class="ig" style="margin-top: 8px">
+<div class="c" role="radio" aria-checked="true"><div class="cbody"><span>Claude</span><span class="cap" style="color: var(--t3)">default</span></div><svg class="i" viewBox="0 0 16 16" aria-hidden="true" style="color: var(--ac-i); width: 18px; height: 18px"><path d="m3.5 8.5 3 3 6-7"/></svg></div>
+<div class="c off tap" role="radio" aria-checked="false" aria-disabled="true"><div class="cbody"><span>Codex</span><span class="cap">can’t run here</span></div></div>
+<div class="c off" role="radio" aria-checked="false" aria-disabled="true"><div class="cbody"><span class="fi">Gemini CLI</span><span class="cap">can’t run here</span></div></div>
+<div class="c off" role="radio" aria-checked="false" aria-disabled="true"><div class="cbody"><span class="fi">GitHub Copilot</span><span class="cap">can’t run here</span></div></div>
+<div class="c off" role="radio" aria-checked="false" aria-disabled="true"><div class="cbody"><span class="fi">OpenCode</span><span class="cap">can’t run here</span></div></div>
+</div>
+<div class="ft2" style="color: var(--t2)">Codex can’t run here: this repo has Tool call gates</div>
+</div>
+</div>
+<div class="capt"><b>The Agent list, pushed, in a repo with Tool call gates.</b> Tapping a dimmed row shows its reason under the list. In a repo without gates the rows carry the Mac’s state words as subtitles: “install · about 400 MB”, “sign in”, “ChatGPT Plus”.</div>
+</div>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["cdark","clight"],"default":"cdark"},"$preview":{"width":866,"height":980}}'>
+class Component extends DCLogic {
+renderVals() {
+return { theme: this.props.theme ?? 'cdark' };
+}
+}
+</script>
+</body>
+</html>

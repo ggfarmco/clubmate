@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>r1 · Codex agent · directions and rules</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="/_blob/49e2b4a4cb9484db53259162cdb05aca">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0}
+a{color:inherit}a:hover{color:inherit}
+.cm .sfield{display:flex;align-items:center;gap:6px;height:22px;padding:0 3px 0 7px;border-radius:5px;background:var(--bg);border:1px solid var(--bd2);color:var(--t4);min-width:0;flex:1 1 auto}
+.cm .sfield .ph{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cm .hd{display:flex;align-items:center;gap:8px;height:28px;padding:0 8px 0 16px;border-bottom:1px solid var(--bd);flex:none;min-width:0;position:relative;background:var(--bg)}
+.cm .hd>.ttl{margin:0}
+.cm .mchip{display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 6px;border-radius:5px;color:var(--t2);white-space:nowrap;flex:none;font-size:11.5px}
+.cm .mchip svg.i{width:11px;height:11px}
+.cm .ftr{display:flex;align-items:center;gap:6px;height:30px;padding:0 6px 0 8px;min-width:0;border-top:1px solid var(--bd)}
+.cm .mh{display:flex;align-items:center;height:24px;padding:4px 8px 0;color:var(--t4);font-size:11px;line-height:16px;flex:none}
+.cm .ml{display:flex;align-items:center;height:20px;padding:0 8px 0 30px;color:var(--t3);font-size:11px;line-height:16px;flex:none}
+.cm .mi{display:flex;align-items:center;gap:8px;height:22px;padding:0 8px;border-radius:5px;white-space:nowrap;min-width:0;color:var(--fg);flex:none}
+.cm .mi .ck{width:14px;flex:none;display:inline-flex;color:var(--ac-i)}
+.cm .mi .v{margin-left:auto;color:var(--t3);display:inline-flex;align-items:center;gap:4px}
+.cm .mi.hov{background:var(--hov)}
+.cm .mi.dis{color:var(--t3)}
+.cm .mi.wide{height:26px}
+.cm .sg{display:flex;flex:1 1 auto;height:20px;padding:1px;gap:1px;border-radius:5px;background:var(--hov);min-width:0}
+.cm .sg>span{flex:1 1 0;display:flex;align-items:center;justify-content:center;border-radius:4px;color:var(--t3);font-size:11px;line-height:16px;white-space:nowrap;padding:0 4px}
+.cm .sg>span.on{background:var(--bg);color:var(--fg);box-shadow:0 0 0 1px var(--bd2)}
+.cm .msep{height:1px;background:var(--bd);margin:4px 2px;flex:none}
+.cm .split{display:inline-flex;align-items:center;border-radius:5px;border:1px solid var(--bd2);flex:none}
+.cm .split>span{display:inline-flex;align-items:center;justify-content:center;height:20px;width:20px;color:var(--t2)}
+.cm .split>span+span{border-left:1px solid var(--bd2);width:16px}
+.dir{display:flex;flex-direction:column;gap:10px;padding:16px;min-width:0;background:#FFFFFF;border:1px solid #DAD8CF;border-radius:12px}
+.dir.pick{border:2px solid #2B6E39}
+.dhead{display:flex;align-items:center;gap:8px}
+.pitch{font-size:14px;line-height:20px;color:#2C302D}
+.con{font-size:13px;line-height:18px;color:#5B5F5C}
+.mock{border-radius:8px;overflow:hidden;border:1px solid #2a2f2b}
+.qhead{display:flex;align-items:baseline;gap:14px}
+.qhead .q{font-family:'JetBrains Mono',monospace;font-size:13px;color:#2B6E39;font-weight:600}
+.sect{display:grid;grid-template-columns:minmax(0,1fr) 440px;gap:28px;align-items:start}
+.sect .txt{display:flex;flex-direction:column;gap:12px;min-width:0}
+.dec{font-size:16px;line-height:24px;color:#1B1D1C}
+</style>
+</helmet>
+<div class="doc" style="width: 1280px; min-height: 4000px; padding: 36px 40px 48px; display: flex; flex-direction: column; gap: 30px">
+
+<div style="display: flex; flex-direction: column; gap: 8px"><div class="eyebrow">Clubmate · Agents · Codex agent · round 1 · 29 Nov</div><h1>A second agent: Codex, Chat + MCP</h1><p class="lead">The agent is one more choice in the one chip, made before the first message and fixed after it. A Codex session reads like any session: same tree, same header, same chip; it simply has fewer parts. The pickers are drawn from what Codex reports, so no Codex-only controls are designed by hand.</p></div>
+
+<table><thead><tr><th></th><th>Pick</th><th>In one line</th></tr></thead><tbody>
+<tr><td><b>Q1</b></td><td><span class="tag a">A</span></td><td>⌘N starts the agent you used last; an empty session’s chip menu opens with Agent: Claude | Codex. A switch restarts the process; after the first message the agent is fixed. No new key, no Settings row in v1.</td></tr>
+<tr><td><b>Q2</b></td><td><span class="tag a">same chip</span></td><td>“Codex Auto review · 6 Astra · High”, placeholder “Message Codex…”. Two menu sections, Agent and mode, Model and effort; no Finish section. Fast shows in the chip only when On.</td></tr>
+<tr><td><b>Q3</b></td><td><span class="tag a">A</span></td><td>No agent mark on rows, Mac or phone. The header opens facts from ⓘ (no ring), and the popover gains an Agent line: “Codex · ChatGPT Plus”; no Context, no Limits.</td></tr>
+<tr><td><b>Q4</b></td><td><span class="tag b">one card</span></td><td>Starting, installing, sign-in, failed and API key are one card in the transcript plus one chip word. See the Q4 board.</td></tr>
+</tbody></table>
+
+<section style="display: flex; flex-direction: column; gap: 14px"><div class="rule"></div><div class="qhead"><span class="q">Q1</span><h2>Where you pick the agent for a new session</h2></div>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px">
+
+<div class="dir pick">
+<div class="dhead"><span class="tag a">A · pick</span><h3>The agent is the chip’s first choice</h3></div>
+<p class="pitch">⌘N opens the agent you used last; while the session is empty, its chip menu starts with Claude | Codex. Pick before you type, like the model.</p>
+<div class="mock"><div class="cm th-{{theme}}" style="width: 100%; display: flex; flex-direction: column; background: var(--s1)">
+<div class="pop" style="margin: 10px; padding: 4px; display: flex; flex-direction: column">
+<div class="mh">Agent and mode</div>
+<div class="mi wide"><span class="ck"></span><span class="t2" style="width: 44px; flex: none">Agent</span><div class="sg"><span>Claude</span><span class="on">Codex</span></div></div>
+<div class="ml">ChatGPT Plus · fixed once you send</div>
+<div class="ml">Mode</div>
+<div class="mi"><span class="ck"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.5 3 3 6-7"/></svg></span><span>Auto review</span><span class="v faint cap">default</span></div>
+</div>
+<div class="ftr"><span class="mchip" style="color: var(--fg); background: var(--prs)">Codex Auto review<span class="faint">·</span>6 Astra · High<svg class="i mut" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 6 8 10.5 12.5 6"/></svg></span></div>
+</div></div>
+<p class="con"><b>Costs:</b> a switch restarts the process (2–5 s) and Codex’s models appear once it runs (cached after the first time). One more row in the menu, only while the session is empty. Scales: a third agent is a third segment.</p>
+</div>
+
+<div class="dir">
+<div class="dhead"><span class="tag">B</span><h3>Two ways to start</h3></div>
+<p class="pitch">⌘N starts Claude; ⌥⌘N or the + button’s ⌄ starts Codex. The choice is made where the session is born.</p>
+<div class="mock"><div class="cm th-{{theme}}" style="width: 100%; display: flex; flex-direction: column; background: var(--s1); padding-bottom: 10px">
+<div class="phead" style="gap: 4px; padding: 0 6px 0 8px"><div class="sfield"><svg class="i s12" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3.5 3.5"/></svg><span class="ph">Search sessions</span></div><span class="split" aria-label="New session, with a menu"><span><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg></span><span style="background: var(--prs)"><svg class="i s12" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 6 8 10.5 12.5 6"/></svg></span></span></div>
+<div class="pop" style="margin: 6px 8px 0 auto; width: 250px; padding: 4px; display: flex; flex-direction: column">
+<div class="mi hov"><span>New Claude session</span><span class="v"><span class="kbd">⌘N</span></span></div>
+<div class="mi"><span>New Codex session</span><span class="v"><span class="kbd">⌥⌘N</span></span></div>
+<div class="msep"></div>
+<div class="mi"><span>New in worktree…</span></div>
+</div>
+</div></div>
+<p class="con"><b>Costs:</b> a new key (⌥⌘N, to be checked against docs/shortcuts.md) and a split + in the side bar head; a third agent needs a third key. The phone has one + and no split. A wrong start can’t be fixed in the empty session unless A is built too.</p>
+</div>
+
+<div class="dir">
+<div class="dhead"><span class="tag">C</span><h3>One model list, the agent follows</h3></div>
+<p class="pitch">One Model list with both families; picking “6 Astra” makes it a Codex session. No word “agent” anywhere.</p>
+<div class="mock"><div class="cm th-{{theme}}" style="width: 100%; display: flex; flex-direction: column; background: var(--s1)">
+<div class="pop" style="margin: 10px; padding: 4px; display: flex; flex-direction: column">
+<div class="mh">Claude</div>
+<div class="mi"><span class="ck"></span><span>Opus 5.5</span></div>
+<div class="mh">Codex</div>
+<div class="mi hov"><span class="ck"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.5 3 3 6-7"/></svg></span><span>6 Astra</span></div>
+<div class="mi"><span class="ck"></span><span>6.2 Sol</span></div>
+<div class="mi dis"><span class="ck"></span><span class="faint">+ 8 more Codex models</span></div>
+</div>
+</div></div>
+<p class="con"><b>Costs:</b> Codex’s 10 models exist only once a Codex process runs, so the list must start Codex in the background or show stale names. Modes and effort differ per family, so a model pick reshuffles the whole menu; after the first message half the list is dead.</p>
+</div>
+
+</div>
+
+<div class="sect" style="margin-top: 8px"><div class="txt">
+<p class="dec">Why A: the agent is a setting of the session like the model, and the chip is where session settings live (seed § 5). It needs no key, no Settings row and no new control on the phone, and a wrong start is fixed in place.</p>
+<table><thead><tr><th>Thing</th><th>Rule</th></tr></thead><tbody>
+<tr><td>⌘N, + and New in worktree…</td><td>Start at once, as today, with the agent of your last new session on this Mac (Claude on a fresh install).</td></tr>
+<tr><td>Empty session</td><td>The chip menu opens with Agent: Claude | Codex. A pick stops the process and starts the other (2–5 s, Q4 state 1); the other parts redraw from the new agent’s options. Typed text stays.</td></tr>
+<tr><td>After the first message</td><td>Agent is one locked line, “Codex · ChatGPT Plus · fixed”; hover: “⌘N starts a new session”.</td></tr>
+<tr><td>Codex’s list before it runs</td><td>Clubmate shows the last options Codex reported on this Mac and replaces them when it answers. Never ran here: Installing Codex… first (Q4 state 2).</td></tr>
+<tr><td>Settings</td><td>Nothing in v1. If a fixed default is wanted later, it is one row for the Settings redesign: “New sessions start with: Claude / Codex / the last one used”.</td></tr>
+<tr><td>Phone</td><td>New Session gains the same chip above the field; it opens the session sheet with Agent first. The preselected agent is the same as on the Mac.</td></tr>
+<tr><td>Children of an orchestrator</td><td>Stay Claude: orchestrator rules are not in Codex v1.</td></tr>
+</tbody></table>
+</div><div></div></div>
+</section>
+
+<section style="display: flex; flex-direction: column; gap: 14px"><div class="rule"></div><div class="qhead"><span class="q">Q2</span><h2>The chip, its menu and the placeholder in a Codex session</h2></div>
+<div class="sect"><div class="txt">
+<p class="dec">Same chip, same order: agent and mode, model, effort, then Finish where the agent has it. A Codex session simply ends after effort. Amber keeps its one meaning: a part that differs from the default.</p>
+<table><thead><tr><th>Part</th><th>Claude</th><th>Codex</th></tr></thead><tbody>
+<tr><td>Chip</td><td>Claude Auto · Opus 5.5 · High · Merge to main</td><td>Codex Auto review · 6 Astra · High</td></tr>
+<tr><td>Amber parts</td><td>differs from the workspace default (“Claude Plan”)</td><td>differs from Codex’s own default: Mode other than Auto review, Collaboration mode Plan (“Codex Plan · Auto review”), Fast mode On (“Fast”)</td></tr>
+<tr><td>Fast mode</td><td>—</td><td>a toggle row in Model and effort; in the chip only when On, after effort</td></tr>
+<tr><td>Menu sections</td><td>Agent and mode · Model and effort · Finish</td><td>Agent and mode (Agent, Mode ×4, Collaboration mode Default | Plan) · Model and effort (Model › 10, Reasoning effort Low…Ultra, Fast mode). No Finish heading at all.</td></tr>
+<tr><td>Control by option kind</td><td colspan="2">List of up to 6 short values: segmented. Longer list: radio rows, or a submenu past 6 (Model). Off/On: toggle. Drawn by kind, so the next agent needs no design.</td></tr>
+<tr><td>Placeholder</td><td>Message Claude… · / commands, @ files, then Message Claude…</td><td>Message Codex… · / commands, @ files, then Message Codex… (the / list shows what Codex reports)</td></tr>
+<tr><td>Phone</td><td colspan="2">Same chip words; the chip opens the session sheet with the same sections and labels.</td></tr>
+</tbody></table>
+</div>
+<div style="display: flex; flex-direction: column; gap: 10px"><div class="mock"><div class="cm th-{{theme}}" style="width: 440px; display: flex; flex-direction: column; background: var(--s1); padding: 6px 0">
+<div class="ftr" style="border-top: 0"><span class="mchip" style="color: var(--t3)">Claude Auto<span class="faint">·</span>Opus 5.5 · High<span class="faint">·</span>Merge to main<svg class="i mut" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 6 8 10.5 12.5 6"/></svg></span></div>
+<div class="ftr"><span class="mchip" style="color: var(--t3)">Codex Auto review<span class="faint">·</span>6 Astra · High<svg class="i mut" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 6 8 10.5 12.5 6"/></svg></span></div>
+<div class="ftr"><span class="mchip" style="color: var(--t3)">Codex <span class="wa-i">Plan</span> · Auto review<span class="faint">·</span>6 Astra · High<svg class="i mut" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 6 8 10.5 12.5 6"/></svg></span></div>
+<div class="ftr"><span class="mchip" style="color: var(--t3)">Codex <span class="wa-i">Full access</span><span class="faint">·</span>6.2 Sol · Ultra<span class="faint">·</span><span class="wa-i">Fast</span><svg class="i mut" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 6 8 10.5 12.5 6"/></svg></span></div>
+</div></div><p class="con">Chips at rest, Mate dark. Rows 3–4: non-default parts in amber.</p></div>
+</div>
+</section>
+
+<section style="display: flex; flex-direction: column; gap: 14px"><div class="rule"></div><div class="qhead"><span class="q">Q3</span><h2>How a Codex session reads in the tree, the header and the phone list</h2></div>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px">
+
+<div class="dir pick">
+<div class="dhead"><span class="tag a">A · pick</span><h3>Nothing on the row</h3></div>
+<p class="pitch">A row says what needs you, not who works. The agent shows where you act on it: the chip, and the ⓘ popover.</p>
+<div class="mock"><div class="cm th-{{theme}}" style="width: 100%; display: flex; flex-direction: column; background: var(--s1); padding: 6px 4px">
+<div class="row" style="padding-left: 24px"><svg class="i er-i" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="m6 6 4 4M10 6l-4 4"/></svg><span class="l">Migrate agents store to sqlite</span><span class="d cap er-i">failed · exit 1</span></div>
+<div class="row sel" style="padding-left: 24px"><svg class="i ac-i" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M6.9 5.7v4.6L10.5 8Z"/></svg><span class="l">Почему падает миграция sqlite</span></div>
+</div></div>
+<p class="con"><b>Costs:</b> you can’t scan the tree for Codex sessions; hover a row and its tooltip says “Codex · 16:12 · 49 min ago”.</p>
+</div>
+
+<div class="dir">
+<div class="dhead"><span class="tag">B</span><h3>A small agent mark</h3></div>
+<p class="pitch">A faint mark after the title on rows run by a non-default agent.</p>
+<div class="mock"><div class="cm th-{{theme}}" style="width: 100%; display: flex; flex-direction: column; background: var(--s1); padding: 6px 4px">
+<div class="row" style="padding-left: 24px"><svg class="i er-i" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="m6 6 4 4M10 6l-4 4"/></svg><span class="l">Migrate agents store to sqlite</span><span class="d cap er-i">failed · exit 1</span></div>
+<div class="row sel" style="padding-left: 24px"><svg class="i ac-i" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M6.9 5.7v4.6L10.5 8Z"/></svg><span class="l" style="flex: 0 1 auto">Почему падает миграция sqlite</span><svg class="i s12 faint" viewBox="0 0 16 16" role="img" aria-label="Codex"><path d="M8 2 13.2 5v6L8 14 2.8 11V5Z"/></svg><span style="flex: 1"></span></div>
+</div></div>
+<p class="con"><b>Costs:</b> a second glyph beside the status glyph, on every Codex row forever; it says nothing you act on; “default” shifts with your last pick, so marks move.</p>
+</div>
+
+<div class="dir">
+<div class="dhead"><span class="tag">C</span><h3>A word: “codex”</h3></div>
+<p class="pitch">The right column reads “codex” on Codex rows.</p>
+<div class="mock"><div class="cm th-{{theme}}" style="width: 100%; display: flex; flex-direction: column; background: var(--s1); padding: 6px 4px">
+<div class="row" style="padding-left: 24px"><svg class="i er-i" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="m6 6 4 4M10 6l-4 4"/></svg><span class="l">Migrate agents store to sqlite</span><span class="d cap er-i">failed · exit 1</span></div>
+<div class="row sel" style="padding-left: 24px"><svg class="i ac-i" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M6.9 5.7v4.6L10.5 8Z"/></svg><span class="l">Почему падает миграция sqlite</span><span class="d cap faint">codex</span></div>
+</div></div>
+<p class="con"><b>Costs:</b> breaks the seed’s Q3 rule (the right column is only words you act on) and collides with “failed · exit 1” or “landing” on the same row.</p>
+</div>
+
+</div>
+
+<div class="sect" style="margin-top: 8px"><div class="txt">
+<p class="dec">The header has no context ring for Codex, since Codex reports no context use. The same popover opens from an ⓘ button; Context ⌘I is gone from the header and the popover.</p>
+<table><thead><tr><th>Popover line</th><th>Claude</th><th>Codex</th></tr></thead><tbody>
+<tr><td>Opened from</td><td>the ring “8%”</td><td>ⓘ</td></tr>
+<tr><td>Activity</td><td colspan="2">same</td></tr>
+<tr><td>Branch</td><td colspan="2">same</td></tr>
+<tr><td>Agent (new, both)</td><td>Claude</td><td>Codex · ChatGPT Plus</td></tr>
+<tr><td>Landing</td><td>only for a landing session</td><td>—</td></tr>
+<tr><td>Context, Limits, Context ⌘I</td><td>as seed</td><td>—</td></tr>
+<tr><td>Phone list</td><td colspan="2">Same as the Mac: no mark, same subtitle words; the session sheet shows the Agent line on top.</td></tr>
+<tr><td>Status bar</td><td colspan="2">“2 agents” counts both; “7 d 79% · Mon” stays Claude’s and is not Codex’s.</td></tr>
+</tbody></table>
+</div>
+<div style="display: flex; flex-direction: column; gap: 10px"><div class="mock"><div class="cm th-{{theme}}" style="width: 440px; height: 210px; position: relative; background: var(--bg)">
+<div class="hd"><svg class="i ac-i" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M6.9 5.7v4.6L10.5 8Z"/></svg><h1 class="ttl ell" style="flex: 0 1 auto">Почему падает миграция sqlite</h1><span style="flex: 1"></span><button class="btn ico sm gh" aria-label="Session facts" aria-expanded="true" style="background: var(--prs); color: var(--fg)"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M8 7.3v3.9M8 4.9v.1"/></svg></button><span class="vr" style="height: 14px; align-self: center"></span><button class="btn ico sm gh" aria-label="Review changes"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 1.5h6l3 3v10h-9Z"/><path d="M8 6v4M6 8h4M6 12.2h4"/></svg></button></div>
+<div class="pop" role="dialog" aria-label="Session facts" style="position: absolute; right: 36px; top: 34px; width: 288px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px">
+<div class="props" style="grid-template-columns: 64px minmax(0, 1fr); row-gap: 0; column-gap: 10px">
+<span class="k">Activity</span><div class="v">1 min ago <span class="mut">· since 17:20</span></div>
+<span class="k">Branch</span><div class="v">1376-agents-store-sqlite</div>
+<span class="k">Agent</span><div class="v">Codex <span class="mut">· ChatGPT Plus</span></div>
+</div>
+<div class="hr"></div>
+<div style="display: flex"><span style="flex: 1"></span><span class="faint cap">read-only</span></div>
+</div>
+</div></div><p class="con">Codex header with the facts popover open.</p></div>
+</div>
+</section>
+
+<section style="display: flex; flex-direction: column; gap: 14px"><div class="rule"></div><div class="qhead"><span class="q">Build</span><h2>Back end and the plugin protocol (proposal)</h2></div>
+<table><thead><tr><th>Layer</th><th>What it does</th></tr></thead><tbody>
+<tr><td>Agent process</td><td>Each session runs one ACP agent process: the Claude adapter as today, or codex-acp (probed at 2.12.1). The agent id is stored on the session when it starts. A switch in an empty session is stop, start, new ACP session; there is no history to carry.</td></tr>
+<tr><td>Options → pickers</td><td>The chip, its menu and the phone sheet are drawn from the options the agent reports (Model, Reasoning effort, Fast mode, Mode, Collaboration mode). Clubmate places them by category (mode, model, effort, other) and draws them by kind; the chip order is fixed: agent, mode, model, effort, Finish. The last reported options are cached per agent per Mac.</td></tr>
+<tr><td>Capabilities</td><td>Features are gated by a per-agent capability set, never by the agent’s name: landGates, advisor, finish, handoff, afk, orchestrator, contextPane, limits. Codex v1 has none of these; it has chat, options, permissions, auth and mcp. A section without its capability is not drawn, on the Mac and the phone alike (the phone reads the same set).</td></tr>
+<tr><td>Clubmate tools</td><td>Given to Codex as the same MCP server Claude gets, when the session starts. Tools that need a missing capability (git_land and the other land-gate tools) are left out of Codex’s list.</td></tr>
+<tr><td>Permission cards</td><td>Codex’s permission requests become the existing cards, with the options Codex sends.</td></tr>
+<tr><td>Sign-in</td><td>The card’s buttons are the sign-in methods codex-acp lists (ChatGPT, API Key); the account label (“ChatGPT Plus”) comes from it too. Sign-in is per Mac and shared by every Codex session.</td></tr>
+<tr><td>Install</td><td>Codex is fetched on first use (about 400 MB) into Clubmate’s support folder, one version per Mac; its progress drives “Installing Codex…”. Updates install between sessions, never under a running one.</td></tr>
+<tr><td>Plugin entry</td><td>An agent is one entry in the plugin manifest: id, name (“Codex”), command, install source and size, capabilities. The Agent segment lists installed agent entries, so a third agent is a third segment; past three, the segment becomes a list. This is what makes A cheaper than B over time.</td></tr>
+</tbody></table>
+</section>
+
+<section style="display: flex; flex-direction: column; gap: 14px"><div class="rule"></div><div class="qhead"><span class="q">Handoff</span><h2>For the build</h2></div>
+<table><tbody>
+<tr><td class="n">a</td><td><b>docs/shortcuts.md:</b> no new key. ⌘N, + and New in worktree… start the agent of the last new session.</td></tr>
+<tr><td class="n">b</td><td><b>session:</b> agentId fixed at the first message; lastAgent per Mac; switch in an empty session restarts the process; options cache per agent.</td></tr>
+<tr><td class="n">c</td><td><b>composer:</b> chip parts from options by category; amber against the agent’s default (workspace default for Claude); Fast only when On; no Finish part or section without the capability; placeholder “Message {agent}…”.</td></tr>
+<tr><td class="n">d</td><td><b>header:</b> ⓘ instead of the ring when the agent has no contextPane; popover gains Agent; Context ⌘I and Limits only with their capabilities.</td></tr>
+<tr><td class="n">e</td><td><b>states:</b> starting, installing, not signed in, waiting for the browser, failed, API key: one transcript card and one chip word each (r1 Q4 board).</td></tr>
+<tr><td class="n">f</td><td><b>phone:</b> New Session gains the chip; it opens the session sheet with Agent first; same words and counts as the Mac; ChatGPT sign-in from the phone opens the browser on the Mac.</td></tr>
+</tbody></table>
+<p class="con">Boards: r1-Agents-1280-Mate (a Codex session, chip menu with the Model submenu open) · r1-New-640-MateLight (an empty session, Codex just picked) · r1-C-Phone (New Session chip and sheet) · r1-States (Q4).</p>
+</section>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["kanagawa","onedark","latte","mate","matelight"],"default":"mate"},"$preview":{"width":1280,"height":4000}}'>
+class Component extends DCLogic {
+renderVals() {
+return { theme: this.props.theme ?? 'mate' };
+}
+}
+</script>
+</body>
+</html>

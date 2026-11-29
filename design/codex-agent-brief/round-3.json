@@ -1,0 +1,20 @@
+{
+  "title": "Agent, model and effort · round 3",
+  "fit": 1200,
+  "intro": [
+    "Claude Design, 29 Nov 2026. Final from round 2: the agent is chosen when the session is born (+ ⌄ › New session with ⌃⌘N), Q3 state words, Q5 dimming, nothing on rows. This round: where a session's model, effort and mode live (the user found the composer chip menu overloaded), and agent, model and effort in cron, triggers, backlog Start and graph nodes. Dashed magenta underline = the designer's fill-in.",
+    "Q0 where model, effort and mode live. A (pick): one quiet chip under the composer, in parts: \"Codex │ Auto review · 6 Astra · High · ⋯\"; the agent is a plain label; mode, \"model · effort\", ⋯ (other options) and Finish each open their own short list; effort is a column, not a 6-value segment; no sections; the ring popover stays read-only. B: settings in the header popover, the composer keeps only Attach and Send (breaks sessions-declutter § 4 and § 5; Plan/Auto moves far from where you type). C: chosen at the start, a read-only line after (changing effort or leaving Plan needs a new session; ⌘N must stop and ask).",
+    "Q1 forms (cron, triggers, backlog Start, graph node detail). A (pick): one control \"Codex · 6 Astra · High ⌄\" that opens Agent | Model | Effort columns; an agent that never ran here reads \"Gemini CLI · Default\" with only Default. B: three selects (two more rows; changing Agent resets the others). C: Agent, then \"model · effort\" (one more row). Phone: three rows.",
+    "Q3 graph nodes. A (pick): the node's kind word becomes the agent (\"Claude\"), a line under the name gives \"Opus 5.5 · Max\"; the detail holds the control; in gate graphs other agents read \"Codex can't review a landing yet\". B: only in the node detail. C: one badge \"Codex · 6 Astra\" in place of the kind word.",
+    "Q4 triggers. B (pick): no Edit form; the trigger view gains an Agent row set in place and saved on pick, like cron's When missed. A: an Edit form like cron's (Name, When, Prompt, Agent, Worktree).",
+    "Designer's fill-ins: Claude's Sonnet/Haiku and Low/Medium efforts, how \"sonnet\"/\"opus\" in graph files map to display names, the phone task screen layout, the node detail as a side panel, built-in graphs read-only."
+  ],
+  "boards": [
+    {"file": "R3-Composer-1280-Mate.dc.html", "w": 1280, "title": "Q0 pick · composer chip in parts · Claude · 1280 Mate dark", "caption": "\"Opus 5.5 · High\" opened as its own picker: Model | Effort columns."},
+    {"file": "R3-Composer-640-MateLight.dc.html", "w": 640, "title": "Q0 pick · composer chip in parts · Codex · 640 Mate light", "caption": "\"Codex\" is a plain label; Auto review · 6 Astra · High · ⋯ each open a short list."},
+    {"file": "R3-Cron-1280-Mate.dc.html", "w": 1280, "title": "Q1 · cron job view and Edit form · 1280 Mate dark", "caption": "Agent row \"Codex · 6 Astra · High ⌄\" with Agent | Model | Effort; an agent that never ran reads Default."},
+    {"file": "R3-Backlog-Start.dc.html", "w": 1200, "title": "Q1 · backlog Start popover (Mac) and phone task screen", "caption": "The Agent row is the one control; in a gated repo the Q5 dimming; the phone splits it into three rows."},
+    {"file": "R3-Graph-1280-Mate.dc.html", "w": 1280, "title": "Q3 · graph nodes and node detail · 1280 Mate dark", "caption": "The agent replaces the kind word, a model · effort line under the name."},
+    {"file": "R3-Directions.dc.html", "w": 1280, "title": "Directions · Q0–Q4, rules and handoff", "caption": "A/B/C per question with costs."}
+  ]
+}

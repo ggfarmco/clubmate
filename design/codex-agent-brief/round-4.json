@@ -1,0 +1,17 @@
+{
+  "title": "Which model on a row · round 4",
+  "fit": 1200,
+  "intro": [
+    "Claude Design, 29 Nov 2026. The user, after round 3: \"еще бы тут в списке можно было как-то понимать какая модель, правда пока без идей как именно\" — read as the sessions tree on the Mac and the phone Agents list. The right column keeps only words you act on (sessions-declutter § 3). Dashed magenta underline = fill-in (Gemini CLI, \"Copilot · Sonnet 5.5\").",
+    "A (designer's pick): only the odd ones out. A faint model word right after the title (\"Sonnet 5.5\", \"6 Astra\"; the agent label when the model is Default: \"Gemini CLI\"), only when the session is not on the default agent's default model (from Settings › Agents, so the words do not move). A Claude-only tree on Opus 5.5 looks exactly like today. The title truncates first; the model word drops before the right-column word. Tooltip always \"Codex · 6 Astra · High · 16:12 · 49 min ago\". Phone: the same word first in the subtitle (\"6 Astra · failed · exit 1\"). Search also matches model words.",
+    "B: a per-agent tint or mark on the status glyph — fights the glyph's colours (amber asks, accent runs, red failed), needs N colours, never says the model.",
+    "C: a second line on hover or selection (\"Codex · 6 Astra · High\") — not at a glance, rows jump to 36 px, the phone has no hover.",
+    "Ruled out by the designer: a group or filter by model (filters were removed), the model on the worktree group row (one worktree runs several models)."
+  ],
+  "boards": [
+    {"file": "R4-Agents-1280-Mate.dc.html", "w": 1280, "title": "A applied · mixed tree · 1280 Mate dark", "caption": "Opus 5.5 rows show nothing; Sonnet 5.5, 6 Astra and Gemini CLI rows show a faint word; a Codex row hovered with its tooltip."},
+    {"file": "R4-Drawer-640-MateLight.dc.html", "w": 640, "title": "A · the ⌃⌘S drawer at 640 · Mate light", "caption": "Same words in the drawer."},
+    {"file": "R4-C-Agents.dc.html", "w": 393, "title": "A · phone Agents list · dark", "caption": "The model word first in the subtitle, then the action words."},
+    {"file": "R4-Directions.dc.html", "w": 1280, "title": "Directions A/B/C, rules and handoff", "caption": "How a Claude-only tree reads; when the word shows, which word, space, tooltip, phone, search."}
+  ]
+}

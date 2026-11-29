@@ -1,0 +1,171 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-11-29T14:10:00Z"
+ },
+ "title": "Clubmate · codex agent",
+ "launch": {
+  "view": "canvas",
+  "page": "today"
+ },
+ "pages": [
+  {
+   "id": "today",
+   "name": "Today (screenshots)"
+  },
+  {
+   "id": "seed",
+   "name": "Seed (decided Agents design)"
+  },
+  {
+   "id": "r1",
+   "name": "Round 1"
+  },
+  {
+   "id": "r2",
+   "name": "Round 2 · agent modules"
+  }
+ ],
+ "boards": {
+  "Main.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 2560,
+   "h": 2200,
+   "title": "Today · Agents view in the Mac test app and the phone list, 28–29 Nov",
+   "page": "today"
+  },
+  "Seed-Agents-1280-Mate.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1280,
+   "h": 800,
+   "title": "Seed · sessions declutter final · Agents 1280 Mate dark",
+   "page": "seed"
+  },
+  "Seed-Drawer-640-MateLight.dc.html": {
+   "x": 1360,
+   "y": 0,
+   "w": 640,
+   "h": 800,
+   "title": "Seed · sessions declutter final · 640 Mate light drawer",
+   "page": "seed"
+  },
+  "Seed-C-Agents.dc.html": {
+   "x": 2080,
+   "y": 0,
+   "w": 393,
+   "h": 852,
+   "title": "Seed · sessions declutter final · Companion Agents list",
+   "page": "seed"
+  },
+  "Seed-Rules.dc.html": {
+   "x": 0,
+   "y": 1080,
+   "w": 1280,
+   "h": 5400,
+   "title": "Seed · sessions declutter rules",
+   "page": "seed"
+  },
+  "R1-Agents-1280-Mate.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1280,
+   "h": 800,
+   "title": "r1 · pick applied · Codex session open, chip menu open · 1280 Mate dark",
+   "page": "r1"
+  },
+  "R1-New-640-MateLight.dc.html": {
+   "x": 1360,
+   "y": 0,
+   "w": 640,
+   "h": 800,
+   "title": "r1 · new empty session, Codex just picked · 640 Mate light",
+   "page": "r1"
+  },
+  "R1-C-Phone.dc.html": {
+   "x": 2080,
+   "y": 0,
+   "w": 866,
+   "h": 960,
+   "title": "r1 · phone dark · New Session chip and its sheet (where it differs)",
+   "page": "r1"
+  },
+  "R1-Directions.dc.html": {
+   "x": 0,
+   "y": 1080,
+   "w": 1280,
+   "h": 4000,
+   "title": "r1 · direction sheet · Q1–Q3, build notes",
+   "page": "r1"
+  },
+  "R1-States.dc.html": {
+   "x": 1360,
+   "y": 1080,
+   "w": 1280,
+   "h": 1840,
+   "title": "r1 · Q4 states · starting, installing, sign-in, failed",
+   "page": "r1"
+  },
+  "R2-Agents-1280-Mate.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1280,
+   "h": 800,
+   "title": "r2 · pick applied · new session, agent list open · 1280 Mate dark · dashed underline = fill-in",
+   "page": "r2"
+  },
+  "R2-Codex-640-MateLight.dc.html": {
+   "x": 1360,
+   "y": 0,
+   "w": 640,
+   "h": 800,
+   "title": "r2 · Codex session, base features only, chip menu open · 640 Mate light",
+   "page": "r2"
+  },
+  "R2-C-Phone.dc.html": {
+   "x": 2080,
+   "y": 0,
+   "w": 866,
+   "h": 980,
+   "title": "r2 · phone dark · session sheet and the pushed Agent list (gated repo)",
+   "page": "r2"
+  },
+  "R2-Directions.dc.html": {
+   "x": 0,
+   "y": 1100,
+   "w": 1280,
+   "h": 4400,
+   "title": "r2 · direction sheet · Q1–Q5 rules, agent module contract",
+   "page": "r2"
+  },
+  "R2-States.dc.html": {
+   "x": 1360,
+   "y": 1100,
+   "w": 1280,
+   "h": 2360,
+   "title": "r2 · Q3 agent states · Q5 gated-repo refusal",
+   "page": "r2"
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "Seed-Agents-1280-Mate.dc.html",
+  "Seed-Drawer-640-MateLight.dc.html",
+  "Seed-C-Agents.dc.html",
+  "Seed-Rules.dc.html",
+  "R1-Agents-1280-Mate.dc.html",
+  "R1-New-640-MateLight.dc.html",
+  "R1-C-Phone.dc.html",
+  "R1-Directions.dc.html",
+  "R1-States.dc.html",
+  "R2-Agents-1280-Mate.dc.html",
+  "R2-Codex-640-MateLight.dc.html",
+  "R2-C-Phone.dc.html",
+  "R2-Directions.dc.html",
+  "R2-States.dc.html"
+ ],
+ "notes": {},
+ "designSystems": []
+}

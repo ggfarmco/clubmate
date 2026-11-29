@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>final · Agents with any ACP agent · rules and handoff</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="/_blob/49e2b4a4cb9484db53259162cdb05aca">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0}
+a{color:inherit}a:hover{color:inherit}
+.doc .fi{text-decoration:underline dashed #B02E8C;text-underline-offset:3px;text-decoration-thickness:1px}
+.qhead{display:flex;align-items:baseline;gap:14px}
+.qhead .q{font-family:'JetBrains Mono',monospace;font-size:13px;color:#2B6E39;font-weight:600}
+.dec{font-size:16px;line-height:24px;color:#1B1D1C;max-width:1000px}
+.con{font-size:13px;line-height:18px;color:#5B5F5C}
+</style>
+</helmet>
+<div class="doc" style="width: 1280px; min-height: 4000px; padding: 36px 40px 48px; display: flex; flex-direction: column; gap: 30px">
+
+<div style="display: flex; flex-direction: column; gap: 8px"><div class="eyebrow">Clubmate · Agents · agent modules · decided 29 Nov</div><h1>Agents with any ACP agent: final rules</h1><p class="lead">Agents runs any ACP agent through an agent module. The agent is chosen when a session is born and never changes after. The core draws the base parts, plus whatever the session’s <code>can</code> allows; the agent’s own options fill the pickers. No line of UI asks which agent it is. <span class="fi">Dashed underline</span> = fill-in.</p></div>
+
+<table><thead><tr><th></th><th>Decided</th><th>In one line</th></tr></thead><tbody>
+<tr><td><b>Q1</b></td><td><span class="tag a">C</span></td><td>⌘N and + start the default agent at once. + ⌄ › New session with (⌃⌘N) lists every agent with its state word and starts the session with the one you pick. New in worktree… has an Agent field; the phone picks from the New Session title before Send. The chip never switches the agent.</td></tr>
+<tr><td><b>Q2</b></td><td><span class="tag a">rule</span></td><td>Fixed sections in a fixed order. The agent’s options fill Agent and mode, Model and effort, and {agentLabel} options. <code>can</code> adds Finish, the ring, Context ⌘I, Limits and Slots. Agent is one locked line in every session.</td></tr>
+<tr><td><b>Q3</b></td><td><span class="tag a">A</span></td><td>One word in the agent list, one card in the session born with that agent. The list of agents and its actions live in Settings › Agents.</td></tr>
+<tr><td><b>Q4</b></td><td><span class="tag a">A</span></td><td>Nothing on the row, Mac or phone. The agent shows in the chip, the header popover and the tooltip.</td></tr>
+<tr><td><b>Q5</b></td><td><span class="tag a">A</span></td><td>In a gated repo, agents without <code>can.callGates</code> are dimmed wherever an agent is chosen, with the reason “Codex can’t run here: this repo has Tool call gates”.</td></tr>
+</tbody></table>
+
+<section style="display: flex; flex-direction: column; gap: 14px"><div class="rule"></div><div class="qhead"><span class="q">Q1</span><h2>The agent is chosen when the session is born</h2></div>
+<table><thead><tr><th>Where</th><th>Rule</th></tr></thead><tbody>
+<tr><td>⌘N, + (click)</td><td>Start a session with the default agent at once, as today. The default is set in Settings › Agents; it is Claude on a fresh install.</td></tr>
+<tr><td>+ ⌄</td><td>+ becomes a split button. Its ⌄ opens: New session ⌘N (with the default agent’s name, faint) · New session with › ⌃⌘N · New in worktree…. The worktree button beside it stays.</td></tr>
+<tr><td>New session with ›</td><td>Every agent the plugin knows, installed or not: the default first, then A–Z, each with its one Q3 state word. A filter field heads the list past 8 agents. The last row is Manage agents… → Settings › Agents. Picking a row starts the session with that agent.</td></tr>
+<tr><td>⌃⌘N <span class="fi">(proposed)</span></td><td>Opens New session with as a list with the keyboard in it: type to filter, ↑↓, ↩ starts. It does not clash with ⌘N, ⌥⌘N or ⌃⌘S (it pairs with ⌃⌘S). ⇧⌘N stays free in case the shortcuts doc says ⌃⌘N is taken. Check against docs/shortcuts.md.</td></tr>
+<tr><td>New in worktree…</td><td>Its dialog gains an Agent field: the same list, words and dimming, with the default preselected. Create starts the session in the new worktree with that agent.</td></tr>
+<tr><td>Not installed, not signed in</td><td>Picking it still starts the session at once. The session shows the Q3 card, and Send waits until the agent is ready.</td></tr>
+<tr><td>The chip</td><td>Never offers another agent. Agent is one locked line at the top of its menu, in every session, empty or not. Its hover reads: “Chosen when the session started. Another agent: + ⌄ › New session with (⌃⌘N)”.</td></tr>
+<tr><td>Phone</td><td>New Session is not a session until Send. Its title reads “New session with Claude ⌄”; tapping it opens the same list (no Manage agents). The chip below follows the picked agent’s options. Send starts the session on the Mac, and after that Agent is locked in the chip’s sheet.</td></tr>
+<tr><td>Children</td><td><span class="fi">Start with their parent’s agent unless the parent names another</span>; the Q5 refusal applies to them too.</td></tr>
+</tbody></table>
+</section>
+
+<section style="display: flex; flex-direction: column; gap: 14px"><div class="rule"></div><div class="qhead"><span class="q">Q2</span><h2>One rule for the chip, its menu and the header popover</h2></div>
+<table><thead><tr><th>Part</th><th>Source</th><th>Claude (all of <code>can</code>)</th><th>Codex (no <code>can</code>)</th></tr></thead><tbody>
+<tr><td>Chip, part 1</td><td><code>agentLabel</code> + the option with category mode</td><td>Claude Auto</td><td>Codex Auto review</td></tr>
+<tr><td>Chip, part 2</td><td>options with categories model and effort</td><td>Opus 5.5 · High</td><td>6 Astra · High</td></tr>
+<tr><td>Chip, part 3</td><td>other options, only those set off their default, in amber</td><td>—</td><td>only when set: Plan, Fast</td></tr>
+<tr><td>Chip, part 4</td><td><code>can.finish</code></td><td>Merge to main</td><td>—</td></tr>
+<tr><td>Menu: Agent and mode</td><td>Agent (core, one locked line) + mode options</td><td>Agent Claude · Ask before edits · Auto · Plan</td><td>Agent Codex · ChatGPT Plus · Read-only · Workspace access · Auto review · Full access</td></tr>
+<tr><td>Menu: Model and effort</td><td>model and effort options</td><td>Model ›, Effort ›</td><td>Model › (10), Reasoning effort Low…Ultra</td></tr>
+<tr><td>Menu: {agentLabel} options</td><td>every other option, in the agent’s order</td><td>—</td><td><span class="fi">Codex options: Collaboration mode, Fast mode</span></td></tr>
+<tr><td>Menu: Finish</td><td><code>can.finish</code>; an Advisor row with <code>can.advisor</code></td><td>Merge to main · Ask when done · <span class="fi">Advisor</span></td><td>—</td></tr>
+<tr><td>Header opener</td><td><code>can.context</code> ? ring with % : ⓘ</td><td>ring 8%</td><td>ⓘ</td></tr>
+<tr><td>Popover lines</td><td>Activity, Branch, Agent (always) · Context (<code>can.context</code>) · Limits (<code>can.usage</code>) · Slot while one is held (<code>can.slots</code>)</td><td>all</td><td>Activity, Branch, Agent “Codex · ChatGPT Plus”</td></tr>
+<tr><td>Context ⌘I</td><td><code>can.context</code></td><td>header and popover</td><td>—</td></tr>
+<tr><td>Status bar “7 d 79% · Mon”</td><td>sessions with <code>can.usage</code></td><td>yes</td><td>—</td></tr>
+<tr><td>Asides, call gates</td><td><code>can.aside</code>, <code>can.callGates</code>: drawn where they are today; call gates also decide Q5</td><td>yes</td><td>—</td></tr>
+<tr><td>Control by option kind</td><td colspan="3">2–6 short values: segmented. More: radio rows, or a submenu past 6. Off/On: toggle. Amber means a value set off the default the agent reports (for Claude, the workspace default).</td></tr>
+<tr><td>Placeholder</td><td colspan="3">“Message {agentLabel}… · / commands, @ files” before the first message, then “Message {agentLabel}…”. The / list is what the agent reports.</td></tr>
+<tr><td>Phone</td><td colspan="3">Same chip words. The chip opens the session sheet with the same sections, labels and counts.</td></tr>
+</tbody></table>
+</section>
+
+<section style="display: flex; flex-direction: column; gap: 14px"><div class="rule"></div><div class="qhead"><span class="q">Q3</span><h2>Agent states and the list of agents</h2></div>
+<p class="dec">One core state machine per agent: not installed → installing → sign in → signing in → ready (account), or failed. It shows in two places only: one word beside the agent wherever an agent is chosen (New session with ›, the worktree dialog, the phone list), and one card in the session born with that agent. With C, Cancel on an install offers Install again or Close session, never another agent.</p>
+<table><thead><tr><th>Place</th><th>Holds</th></tr></thead><tbody>
+<tr><td>Settings › Agents (redesign branch; named, not drawn)</td><td>The same list with its actions: Set as default · Install / Update / Remove (with size) · Sign in / Sign out (with account) · later Add from the ACP registry.</td></tr>
+<tr><td>Not anywhere else</td><td>No dock row, rail item or status-bar item: agents are not running things.</td></tr>
+</tbody></table>
+</section>
+
+<section style="display: flex; flex-direction: column; gap: 14px"><div class="rule"></div><div class="qhead"><span class="q">Q4</span><h2>Rows carry no agent</h2></div>
+<p class="dec">A tree row and a phone list row look the same whatever the agent. The right column holds only words you act on. The tooltip starts with the agent: “Codex · 16:12 · 49 min ago”. A sign-in lost later is an ask like any other: the session goes to Needs you, its home row reads “↑ asks”, and the phone subtitle reads “asks: sign in to Codex”.</p>
+</section>
+
+<section style="display: flex; flex-direction: column; gap: 14px"><div class="rule"></div><div class="qhead"><span class="q">Q5</span><h2>Tool call gates refuse at pick time</h2></div>
+<p class="dec">In a gated repo and its worktrees, agents whose module lacks <code>can.callGates</code> are dimmed with “can’t run here” wherever an agent is chosen. The reason line is “{agentLabel} can’t run here: this repo has Tool call gates”. Nothing installs or starts. If ⌘N or + lands on a non-gating default, the empty session shows that card with “Start with Claude instead”, which replaces it with a new Claude session and moves what you typed. Land gates stay in the core for every agent, and a gated landing is reviewed by Claude.</p>
+</section>
+
+<section style="display: flex; flex-direction: column; gap: 14px"><div class="rule"></div><div class="qhead"><span class="q">Keys</span><h2>What changes in docs/shortcuts.md</h2></div>
+<table><thead><tr><th>Key</th><th>Before</th><th>Now</th></tr></thead><tbody>
+<tr><td>⌘N</td><td>new session (Claude)</td><td>new session with the default agent, at once</td></tr>
+<tr><td>⌃⌘N <span class="fi">(proposed)</span></td><td>—</td><td>New session with…: the agent list, keyboard in it</td></tr>
+<tr><td>⌥⌘N</td><td>—</td><td>not used</td></tr>
+<tr><td>⌃⌘S</td><td>toggle the sidebar</td><td>unchanged</td></tr>
+<tr><td>In the agent list</td><td>—</td><td>type to filter · ↑↓ · ↩ start · Esc close</td></tr>
+</tbody></table>
+</section>
+
+<section style="display: flex; flex-direction: column; gap: 14px"><div class="rule"></div><div class="qhead"><span class="q">Module</span><h2>What an agent module gives the core</h2></div>
+<table><thead><tr><th>Field</th><th>Known</th><th>Used for</th></tr></thead><tbody>
+<tr><td><code>agentLabel</code></td><td>manifest</td><td>agent lists, chip part 1, placeholder, popover Agent line, cards</td></tr>
+<tr><td><code>can</code> {callGates, slots, advisor, context, usage, aside, finish}</td><td>declared in the manifest; sent again with each session</td><td>every core extra (Q2); the Q5 dimming before anything runs</td></tr>
+<tr><td>install</td><td>manifest: source, size (<span class="fi">optional</span>)</td><td>“install · about 400 MB”, the Installing card</td></tr>
+<tr><td>sign-in methods, account</td><td>from the agent (ACP auth methods); account once signed in</td><td>the sign-in card buttons, “ChatGPT Plus”</td></tr>
+<tr><td>options with category</td><td>from the running agent; cached per Mac</td><td>chip and menu; the cache draws the phone chip on New Session before the agent runs</td></tr>
+<tr><td>base for every agent</td><td>core</td><td>chat, permission cards, questions, sign-in, Clubmate tools (minus those that need a missing <code>can</code>, such as the land-gate tools), children</td></tr>
+</tbody></table>
+</section>
+
+<section style="display: flex; flex-direction: column; gap: 14px"><div class="rule"></div><div class="qhead"><span class="q">Handoff</span><h2>For the build</h2></div>
+<table><tbody>
+<tr><td class="n">a</td><td><b>session:</b> <code>agentId</code> is set at birth and immutable; there is no restart or switch path. Sessions are born from ⌘N, +, New session with, the worktree dialog, the phone’s Send, and children.</td></tr>
+<tr><td class="n">b</td><td><b>side bar head:</b> + is a split button; its ⌄ opens New session ⌘N · New session with › ⌃⌘N · New in worktree…. The list follows Q1 order, Q3 words and Q5 dimming; a filter shows past 8 agents; Manage agents… opens Settings › Agents.</td></tr>
+<tr><td class="n">c</td><td><b>worktree dialog:</b> an Agent field with the same list and the default preselected.</td></tr>
+<tr><td class="n">d</td><td><b>composer:</b> chip parts and menu sections from options by category plus <code>can</code> (Q2 table). Agent is a locked first line. Placeholder “Message {agentLabel}…”.</td></tr>
+<tr><td class="n">e</td><td><b>header:</b> the ring with <code>can.context</code>, else ⓘ. The popover gains Agent; Context, Limits, Slot and ⌘I only with their <code>can</code>.</td></tr>
+<tr><td class="n">f</td><td><b>states:</b> one core state machine per agent; cards installing, install stopped, sign in, browser, failed, and the Q5 refusal (final-States).</td></tr>
+<tr><td class="n">g</td><td><b>phone:</b> New Session title “New session with {agent} ⌄” opens the list; the chip draws from the cached options; Send is the birth; after that Agent is locked. ChatGPT sign-in from the phone opens the browser on the Mac.</td></tr>
+<tr><td class="n">h</td><td><b>docs/shortcuts.md:</b> add ⌃⌘N (after the check) and the list keys; ⌘N text becomes “new session with the default agent”.</td></tr>
+</tbody></table>
+<p class="con">Boards: final-Agents-1280-Mate (New session with › open) · final-Codex-640-MateLight (base features, Agent locked) · final-C-Phone (New Session title picker) · final-States (where it’s chosen, Q3 cards, Q5 refusal).</p>
+<p class="con"><b>Open:</b> AFK is not in <code>can</code> (today it shows only for Claude on the phone) and should be added to it or made core. What running non-gating sessions do when a repo turns gates on later belongs to the gates owner. The Advisor row’s place and the category of Codex’s Collaboration mode and Fast mode are fill-ins to confirm with codex-acp.</p>
+</section>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":4000}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>
