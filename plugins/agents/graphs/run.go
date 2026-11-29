@@ -96,6 +96,7 @@ type RunEdge struct {
 }
 
 type newArgs struct {
+	Agent    string         `json:"agent,omitempty"`
 	Title    string         `json:"title"`
 	Branch   string         `json:"branch,omitempty"`
 	Afk      bool           `json:"afk,omitempty"`
@@ -200,11 +201,11 @@ func (x *runner) start(ctx context.Context, g *Graph) error {
 		if x.stopped != nil && x.stopped() {
 			return fmt.Errorf(errStoppedStarting, x.run.ID)
 		}
-		args := newArgs{Title: x.run.Title + " · " + n.label(), Branch: x.render(n.Branch), Afk: n.Afk, Model: n.Model, Effort: n.Effort, Run: x.run.ID, RunTitle: cmp.Or(x.run.Title, x.run.Graph), RunAfter: g.after(n.ID), RunNext: g.next(n.ID)}
+		args := newArgs{Agent: n.Agent, Title: x.run.Title + " · " + n.label(), Branch: x.render(n.Branch), Afk: n.Afk, Model: n.Model, Effort: n.Effort, Run: x.run.ID, RunTitle: cmp.Or(x.run.Title, x.run.Graph), RunAfter: g.after(n.ID), RunNext: g.next(n.ID)}
 		var out newResult
 		var err error
 		if x.newNode != nil {
-			out.Session, err = x.newNode(ctx, GateNode{Title: n.label(), Run: args.Run, Model: n.Model, Effort: n.Effort, Verdict: n.decides()})
+			out.Session, err = x.newNode(ctx, GateNode{Title: n.label(), Run: args.Run, Agent: n.Agent, Model: n.Model, Effort: n.Effort, Verdict: n.decides()})
 		} else {
 			err = x.do(ctx, "agents.new", args, &out)
 		}

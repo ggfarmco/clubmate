@@ -224,6 +224,15 @@ func failureActions(sid string, needsAuth, cannotResume, limited bool) []failure
 	return []failureAction{{ID: recoverRetry, Label: "Retry", Icon: "arrow.clockwise", Command: "agents.resume", Args: map[string]string{"session": sid}, action: actRetry}}
 }
 
+func labelSignIn(acts []failureAction, label string) []failureAction {
+	for i := range acts {
+		if acts[i].ID == recoverSignIn && label != "" {
+			acts[i].Label = label
+		}
+	}
+	return acts
+}
+
 func reopenAction(sid string, cannotResume, task bool) failureAction {
 	switch {
 	case cannotResume:

@@ -43,20 +43,21 @@ type launch struct {
 }
 
 type agentProc struct {
-	agent    string
-	root     string
-	cmd      *exec.Cmd
-	pgid     int
-	stdin    *os.File
-	conn     *acp.Conn
-	stderr   ring
-	caps     acp.AgentCapabilities
-	steering bool
-	auth     []acp.AuthMethod
-	launch   launch
-	mcp      []acp.McpServer
-	onExit   func(p *agentProc, reason string)
-	onUsage  func(agentSession, session string, update json.RawMessage)
+	agent      string
+	root       string
+	cmd        *exec.Cmd
+	pgid       int
+	stdin      *os.File
+	conn       *acp.Conn
+	stderr     ring
+	caps       acp.AgentCapabilities
+	steering   bool
+	auth       []acp.AuthMethod
+	launch     launch
+	mcp        []acp.McpServer
+	sessionEnv map[string]string
+	onExit     func(p *agentProc, reason string)
+	onUsage    func(agentSession, session string, update json.RawMessage)
 
 	mu       sync.Mutex
 	sessions map[string]*session
@@ -180,8 +181,9 @@ func (p *agentProc) terminalAuth() (authCommand, bool) {
 			continue
 		}
 		env := make([]string, 0, len(m.Env))
+		unset := agentByID(p.agent).Auth().Unset
 		for k, v := range m.Env {
-			if k != apiKeyEnv {
+			if !slices.Contains(unset, k) {
 				env = append(env, k+"="+v)
 			}
 		}
@@ -269,6 +271,21 @@ func (p *agentProc) mcpFor(rec record) []acp.McpServer {
 	return p.mcp
 }
 
+func withMcpEnv(servers []acp.McpServer, env map[string]string) []acp.McpServer {
+	if len(env) == 0 {
+		return servers
+	}
+	out := make([]acp.McpServer, 0, len(servers))
+	for _, s := range servers {
+		s.Env = slices.DeleteFunc(slices.Clone(s.Env), func(v acp.EnvVariable) bool { _, ok := env[v.Name]; return ok })
+		for _, k := range slices.Sorted(maps.Keys(env)) {
+			s.Env = append(s.Env, acp.EnvVariable{Name: k, Value: env[k]})
+		}
+		out = append(out, s)
+	}
+	return out
+}
+
 func (p *agentProc) Request(ctx context.Context, id, method string, params json.RawMessage) (any, error) {
 	if method == acp.MethodElicitationCreate {
 		return p.elicit(ctx, id, params), nil
@@ -310,6 +327,7 @@ func (p *agentProc) register(agentSessionID string, s *session) bool {
 		s.attached = time.Now()
 		s.rec.AgentSessionID = agentSessionID
 		s.rec.Suspended = false
+		s.rec.SignIn = ""
 	}
 	s.mu.Unlock()
 	if gone {

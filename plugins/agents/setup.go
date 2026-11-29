@@ -17,6 +17,8 @@ import (
 
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/agents/agent/claude"
+	"clubmate/plugins/agents/agent/npm"
 )
 
 const (
@@ -68,7 +70,6 @@ const (
 
 var (
 	brewPaths      = []string{"/opt/homebrew/bin/brew", "/usr/local/bin/brew"}
-	nodeKegs       = []string{"/opt/homebrew/opt/node@22/bin/node", "/usr/local/opt/node@22/bin/node"}
 	errSetupUser   = errors.New("only the user runs a setup fix")
 	errNoHome      = errors.New("no Home workspace to run the fix in")
 	errNoFixShown  = errors.New("no setup fix to run")
@@ -122,7 +123,7 @@ func (p setupProbe) run(ctx context.Context) setupState {
 	switch {
 	case node == "":
 		return p.nodeState(setupNodeMissing, st)
-	case nodeMajor(version) < minNodeMajor:
+	case npm.Major(version) < minNodeMajor:
 		st.path = node
 		return p.nodeState(setupNodeOld, st)
 	}
@@ -255,7 +256,7 @@ func realSetupProbe(stateDir string, installing func(bool)) *setupProbe {
 			}
 			ictx, cancel := context.WithTimeout(ctx, installTimeout)
 			defer cancel()
-			return installClaude(ictx, filepath.Join(stateDir, claudeDir), withPathDir(agentEnv(""), filepath.Dir(node)), note)
+			return claude.Install(ictx, stateDir, npm.WithPathDir(claude.Env(agentEnv("")), filepath.Dir(node)), note)
 		}),
 		login: loginStatus,
 		git:   gitVersion,
@@ -282,38 +283,7 @@ func (a *app) runSetupProbe(ctx context.Context) setupState {
 }
 
 func lookupNode(ctx context.Context) (string, string) {
-	var candidates []string
-	if p, err := exec.LookPath("node"); err == nil {
-		candidates = append(candidates, p)
-	}
-	candidates = append(candidates, nodeKegs...)
-	first, firstVersion := "", ""
-	for _, c := range candidates {
-		if info, err := os.Stat(c); err != nil || info.Mode().Perm()&0o111 == 0 {
-			continue
-		}
-		v := nodeVersion(ctx, c)
-		if v == "" {
-			continue
-		}
-		if nodeMajor(v) >= minNodeMajor {
-			return c, v
-		}
-		if first == "" {
-			first, firstVersion = c, v
-		}
-	}
-	return first, firstVersion
-}
-
-func nodeVersion(ctx context.Context, node string) string {
-	ctx, cancel := context.WithTimeout(ctx, probeTimeout)
-	defer cancel()
-	out, err := exec.CommandContext(ctx, node, "--version").Output()
-	if err != nil {
-		return ""
-	}
-	return strings.TrimPrefix(strings.TrimSpace(string(out)), "v")
+	return npm.Lookup(ctx, minNodeMajor)
 }
 
 func findBrew() string {
@@ -332,7 +302,7 @@ func loginStatus(ctx context.Context, node, script string) (bool, bool) {
 	ctx, cancel := context.WithTimeout(ctx, probeTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, node, script, "--cli", "auth", "status", "--json")
-	cmd.Env = withPathDir(agentEnv(""), filepath.Dir(node))
+	cmd.Env = npm.WithPathDir(claude.Env(agentEnv("")), filepath.Dir(node))
 	out, _ := cmd.Output()
 	return parseLogin(out)
 }
@@ -378,18 +348,6 @@ func shortVersion(v string) string {
 		return v
 	}
 	return parts[0] + "." + parts[1]
-}
-
-func withPathDir(env []string, dir string) []string {
-	i := slices.IndexFunc(env, func(kv string) bool { return strings.HasPrefix(kv, "PATH=") })
-	if i < 0 {
-		return append(env, "PATH="+dir)
-	}
-	if slices.Contains(strings.Split(strings.TrimPrefix(env[i], "PATH="), ":"), dir) {
-		return env
-	}
-	env[i] = "PATH=" + dir + ":" + strings.TrimPrefix(env[i], "PATH=")
-	return env
 }
 
 func (a *app) setupState() setupState {

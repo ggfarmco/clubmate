@@ -9,6 +9,7 @@ const (
 	ProtocolVersion = 1
 
 	MethodInitialize        = "initialize"
+	MethodAuthenticate      = "authenticate"
 	MethodSessionNew        = "session/new"
 	MethodSessionResume     = "session/resume"
 	MethodSessionFork       = "session/fork"
@@ -105,6 +106,10 @@ type ElicitationCapabilities struct {
 
 type AuthCapabilities struct {
 	Terminal bool `json:"terminal"`
+}
+
+type AuthenticateRequest struct {
+	MethodID string `json:"methodId"`
 }
 
 type AuthMethod struct {
@@ -208,15 +213,25 @@ type McpServer struct {
 }
 
 type NewSessionRequest struct {
-	Cwd                   string       `json:"cwd"`
-	AdditionalDirectories []string     `json:"additionalDirectories,omitempty"`
-	McpServers            []McpServer  `json:"mcpServers"`
-	Meta                  *SessionMeta `json:"_meta,omitempty"`
+	Cwd                   string        `json:"cwd"`
+	AdditionalDirectories []string      `json:"additionalDirectories,omitempty"`
+	McpServers            []McpServer   `json:"mcpServers"`
+	SystemPrompt          *SystemPrompt `json:"systemPrompt,omitempty"`
+	Meta                  *SessionMeta  `json:"_meta,omitempty"`
 }
 
 type SessionMeta struct {
 	ClaudeCode   ClaudeCodeMeta    `json:"claudeCode"`
 	SystemPrompt *SystemPromptMeta `json:"systemPrompt,omitempty"`
+}
+
+type SystemPrompt struct {
+	Mode    string         `json:"mode"`
+	Content []ContentBlock `json:"content"`
+}
+
+func AppendSystemPrompt(text string) *SystemPrompt {
+	return &SystemPrompt{Mode: "append", Content: []ContentBlock{{Type: "text", Text: text}}}
 }
 
 type SystemPromptMeta struct {
@@ -263,19 +278,21 @@ type NewSessionResponse struct {
 }
 
 type ResumeSessionRequest struct {
-	SessionID             string       `json:"sessionId"`
-	Cwd                   string       `json:"cwd"`
-	AdditionalDirectories []string     `json:"additionalDirectories,omitempty"`
-	McpServers            []McpServer  `json:"mcpServers"`
-	Meta                  *SessionMeta `json:"_meta,omitempty"`
+	SessionID             string        `json:"sessionId"`
+	Cwd                   string        `json:"cwd"`
+	AdditionalDirectories []string      `json:"additionalDirectories,omitempty"`
+	McpServers            []McpServer   `json:"mcpServers"`
+	SystemPrompt          *SystemPrompt `json:"systemPrompt,omitempty"`
+	Meta                  *SessionMeta  `json:"_meta,omitempty"`
 }
 
 type ForkSessionRequest struct {
-	SessionID             string       `json:"sessionId"`
-	Cwd                   string       `json:"cwd"`
-	AdditionalDirectories []string     `json:"additionalDirectories,omitempty"`
-	McpServers            []McpServer  `json:"mcpServers"`
-	Meta                  *SessionMeta `json:"_meta,omitempty"`
+	SessionID             string        `json:"sessionId"`
+	Cwd                   string        `json:"cwd"`
+	AdditionalDirectories []string      `json:"additionalDirectories,omitempty"`
+	McpServers            []McpServer   `json:"mcpServers"`
+	SystemPrompt          *SystemPrompt `json:"systemPrompt,omitempty"`
+	Meta                  *SessionMeta  `json:"_meta,omitempty"`
 }
 
 type ForkSessionResponse = NewSessionResponse

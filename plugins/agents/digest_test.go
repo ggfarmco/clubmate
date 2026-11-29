@@ -22,7 +22,7 @@ func userAt(turn int, text string, at time.Time) entry {
 	return entry{Kind: entryUser, Turn: turn, Text: text, At: at}
 }
 
-func agent(turn int, text string) entry {
+func agentEntry(turn int, text string) entry {
 	return entry{Kind: entryAgent, Turn: turn, Text: text, At: time.Now()}
 }
 
@@ -59,7 +59,7 @@ func quoted(text string) json.RawMessage {
 func TestDigestKeepsPromptsAndLastReply(t *testing.T) {
 	t.Parallel()
 	out := digestSession(record{Title: "t"}, []entry{
-		user(1, "fix it"), agent(1, "looking"), tool(1, "Bash", "secret output", "completed"), agent(1, "done"),
+		user(1, "fix it"), agentEntry(1, "looking"), tool(1, "Bash", "secret output", "completed"), agentEntry(1, "done"),
 	}, time.Time{})
 	assert.Contains(t, out, "fix it")
 	assert.Contains(t, out, "done")

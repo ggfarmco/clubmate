@@ -14,6 +14,9 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"clubmate/plugins/agents/agent"
+	_ "clubmate/plugins/agents/agent/modules"
 )
 
 const (
@@ -82,6 +85,7 @@ type Node struct {
 	Start    bool              `json:"start,omitempty"`
 	Branch   string            `json:"branch,omitempty"`
 	Afk      bool              `json:"afk,omitempty"`
+	Agent    string            `json:"agent,omitempty"`
 	Model    string            `json:"model,omitempty"`
 	Effort   string            `json:"effort,omitempty"`
 	Outcomes []string          `json:"outcomes,omitempty"`
@@ -363,6 +367,9 @@ func (n *Node) validate(nodes map[string]*Node, gate bool) error {
 				return fmt.Errorf("branch: {{%s}}: use run or graph", m[1])
 			}
 		}
+		if err := nodeAgent(n.Agent, gate); err != nil {
+			return err
+		}
 		if len(n.Model) > maxNodeOption {
 			return fmt.Errorf("model: at most %d characters", maxNodeOption)
 		}
@@ -393,8 +400,8 @@ func (n *Node) validate(nodes map[string]*Node, gate bool) error {
 		return errors.New("a step's outcomes come from its exit code: use exits")
 	case n.Branch != "" || n.Afk:
 		return errors.New("branch and afk are only for agent nodes")
-	case n.Model != "" || n.Effort != "":
-		return errors.New("model and effort are only for agent nodes")
+	case n.Agent != "" || n.Model != "" || n.Effort != "":
+		return errors.New("agent, model and effort are only for agent nodes")
 	case n.Timeout < 0 || n.Timeout > maxTimeout:
 		return fmt.Errorf("timeout: between 1 and %d seconds, or omit for %d", maxTimeout, defaultTimeout)
 	case len(n.Args) > 0 && n.Command == "":
@@ -543,4 +550,18 @@ func graphPlaceholder(name string, nodes map[string]*Node) bool {
 
 func triggerPlaceholder(name string) bool {
 	return name == "topic" || name == "seq" || name == "payload" || strings.HasPrefix(name, "payload.")
+}
+
+func nodeAgent(id string, gate bool) error {
+	if id == "" {
+		return nil
+	}
+	a, ok := agent.Get(id)
+	if !ok {
+		return fmt.Errorf("agent: unknown agent %q, use one of %s", id, strings.Join(agent.IDs(), ", "))
+	}
+	if _, reviews := a.(agent.Reviewer); gate && !reviews {
+		return fmt.Errorf("%s can't review a landing yet", a.Label())
+	}
+	return nil
 }

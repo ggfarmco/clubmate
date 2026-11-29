@@ -20,6 +20,7 @@ import (
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/agent"
 	"clubmate/plugins/agents/graphs"
 	"clubmate/plugins/internal/gitrepo"
 	"clubmate/plugins/internal/landgate"
@@ -605,17 +606,29 @@ func (a *app) gateEnv(ctx context.Context, rec record) map[string]string {
 	return landgate.SessionEnv(os.Environ(), a.hooksDir(), common, a.protectList(rec, protect, bases), glob, a.verdictsDir(), queue)
 }
 
-func (a *app) gatedMeta(ctx context.Context, rec record) (*acp.SessionMeta, string) {
-	meta := sessionMeta(rec, a.sessionAdvisor(ctx, rec), a.selfFor(ctx, rec), !rec.isAside() && a.userStarted(rec) && chromeByDefault(), a.plainEnabled(ctx))
-	maps.Copy(meta.ClaudeCode.Options.Env, a.gateEnv(ctx, rec))
-	if rec.lean() {
-		leanOptions(&meta.ClaudeCode.Options, userPlugins())
+func (a *app) sessionParams(ctx context.Context, rec record) (agent.SessionParams, string) {
+	ag := agentOf(rec)
+	can := agent.Can(ag)
+	advisor := ""
+	if can.Advisor {
+		advisor = a.sessionAdvisor(ctx, rec)
 	}
-	dir := a.sessionHookDir(ctx, rec)
-	if dir != "" {
-		withToolHook(meta, dir)
+	in := sessionInput(ag, rec, advisor, a.selfFor(ctx, rec), !rec.isAside() && a.userStarted(rec), a.plainEnabled(ctx))
+	maps.Copy(in.Env, a.gateEnv(ctx, rec))
+	if rec.Night == "" {
+		if _, common, err := gitrepo.Dirs(ctx, rec.Worktree); err == nil {
+			in.GitCommonDir = common
+		}
 	}
-	return meta, dir
+	params := ag.Session(in)
+	dir := ""
+	if can.CallGates {
+		dir = a.sessionHookDir(ctx, rec)
+	}
+	if dir != "" && params.Meta != nil {
+		withToolHook(params.Meta, dir)
+	}
+	return params, dir
 }
 
 func (a *app) gatesCommand(ctx context.Context, cmd pluginsdk.CommandRun, _ struct{}) (any, error) {
@@ -1460,6 +1473,7 @@ func (a *app) gateNode(workspaceID, name, cwd string, gf gateFor) func(context.C
 			title += " · " + n.Title
 		}
 		res, err := a.newSession(ctx, a.host, workspaceID, "", newArgs{
+			Agent:     cmp.Or(n.Agent, agentClaude),
 			Title:     title,
 			Model:     n.Model,
 			Effort:    n.Effort,

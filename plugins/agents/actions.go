@@ -64,6 +64,7 @@ const (
 	actOpenHandoff     = "openHandoff"
 	actOpenLaterDoc    = "openLaterDoc"
 	actSignIn          = "signIn"
+	actSignInCancel    = "signInCancel"
 	actUnqueue         = "unqueue"
 	actSendQueued      = "sendQueued"
 	actStarter         = "starter"
@@ -732,6 +733,9 @@ func (a *app) sessionAct(ctx context.Context, ev pluginsdk.UIEvent, s *session, 
 		return a.openLaterDoc(s, value)
 	case actSignIn:
 		return a.signIn(ctx, ev.WorkspaceID, s, st)
+	case actSignInCancel:
+		a.cancelBrowserSignIn(s.snapshot().Agent)
+		return nil
 	case actUnqueue:
 		id, ok := strings.CutPrefix(node, queuePrefix)
 		if !ok {

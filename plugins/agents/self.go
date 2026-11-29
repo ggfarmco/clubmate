@@ -9,6 +9,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"clubmate/plugins/agents/agent"
 )
 
 const (
@@ -40,9 +42,7 @@ type selfStore struct {
 	mu  sync.Mutex
 }
 
-type selfParts struct {
-	Prompt, PluginDir string
-}
+type selfParts = agent.SelfParts
 
 func newSelfStore(stateDir string) *selfStore {
 	return &selfStore{dir: filepath.Join(stateDir, selfDir)}

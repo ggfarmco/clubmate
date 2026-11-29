@@ -11,6 +11,7 @@ import (
 
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
+	"clubmate/plugins/agents/agent"
 	"clubmate/plugins/agents/internal/claudectx"
 )
 
@@ -75,7 +76,7 @@ func contextButton(sc screen) (sdui.Node, bool) {
 }
 
 func hasContext(rec record) bool {
-	return rec.Agent == agentClaude && rec.AgentSessionID != ""
+	return agent.Can(agentOf(rec)).Context && rec.AgentSessionID != ""
 }
 
 func contextView(sc screen) sdui.Node {

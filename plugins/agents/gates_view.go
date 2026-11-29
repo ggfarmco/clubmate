@@ -92,6 +92,7 @@ const (
 	gateSummaryRow     = "summary"
 	gateSummaryWord    = "Summary · "
 	gateNoCalls        = "No calls held yet. The next call this gate holds waits for %s."
+	gateUngatedAgent   = "%s sessions: tool calls are not gated"
 	gateNoCallsShort   = "no calls yet"
 	gateDeleteToolText = "Delete the gate %s on %s? Calls it holds then run without a review. Its verdict history goes too."
 	gateTrustToolText  = "Until you trust it, the gate runs nothing. Calls it holds wait, and their review runs on the new version once you trust it."
@@ -131,6 +132,7 @@ type gateScreen struct {
 	Asks     map[string]sdui.Node
 	Now      time.Time
 	Loc      *time.Location
+	Ungated  []string
 }
 
 type gateLook struct {
@@ -448,6 +450,9 @@ func gateMain(sc gateScreen) sdui.Node {
 		body = append(body, trustCard(sc))
 	}
 	body = append(body, gateFacts(sc))
+	for _, label := range sc.Ungated {
+		body = append(body, sdui.MutedText(fmt.Sprintf(gateUngatedAgent, label)))
+	}
 	rows, picked := gateTableRows(sc)
 	if len(rows) == 0 {
 		empty := gateNoHistory

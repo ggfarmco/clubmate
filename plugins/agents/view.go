@@ -13,7 +13,7 @@ import (
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/agents/acp"
-	"clubmate/plugins/agents/api"
+	"clubmate/plugins/agents/agent"
 )
 
 const (
@@ -43,7 +43,6 @@ const (
 )
 
 var (
-	agentLabels    = map[string]string{agentClaude: "Claude"}
 	advisorChoices = []advisorChoice{
 		{label: "Default"},
 		{value: "fable", label: "Fable"},
@@ -73,6 +72,8 @@ type screen struct {
 	Composer     string
 	Steers       bool
 	NeedsAuth    bool
+	SignInLabel  string
+	Browsing     bool
 	Continue     bool
 	SignIn       string
 	NodeProblem  string
@@ -164,6 +165,10 @@ func mainView(sc screen) sdui.Node {
 	}
 	if sc.SignIn != "" {
 		children = append(children, sdui.MutedText("Sign in to "+agentLabel(rec.Agent)+" in the terminal below; the session retries when it exits."), sdui.Surface(sc.SignIn))
+		return sdui.VStack(children...)
+	}
+	if sc.Browsing && sc.NeedsAuth && rec.Status == statusError {
+		children = append(children, sdui.HStack(sdui.MutedText(fmt.Sprintf(browserSignInNote, agentLabel(rec.Agent))), sdui.WithAction(sdui.Button(sid+"/"+recoverSignIn+"/cancel", "Cancel", "xmark"), actSignInCancel)))
 		return sdui.VStack(children...)
 	}
 	if sc.Pinned != nil {
@@ -448,7 +453,7 @@ func header(sc screen) sdui.Node {
 		return sdui.VStack(children...)
 	}
 	problem := []sdui.Node{sdui.MutedText(failureOf(rec).Line)}
-	for _, act := range failureActions(sid, sc.NeedsAuth, sc.Continue, rec.LimitWait != nil && !rec.LimitWait.Fired) {
+	for _, act := range labelSignIn(failureActions(sid, sc.NeedsAuth, sc.Continue, rec.LimitWait != nil && !rec.LimitWait.Fired), sc.SignInLabel) {
 		problem = append(problem, failureButton(sid, act))
 	}
 	return sdui.VStack(append(children, sdui.HStack(problem...))...)
@@ -491,11 +496,11 @@ func byUrgency(badges []sdui.HeaderBadge) []sdui.HeaderBadge {
 	return badges
 }
 
-func modeWord(mode string, modes []acp.SessionMode) string {
+func modeWord(agentID, mode string, modes []acp.SessionMode) string {
 	if i := slices.IndexFunc(modes, func(m acp.SessionMode) bool { return m.ID == mode }); i >= 0 {
-		return modeLabel(modes[i])
+		return modeLabel(agentID, modes[i])
 	}
-	return cmp.Or(modeLabels[mode], mode)
+	return cmp.Or(modeLabels(agentID)[mode], mode)
 }
 
 func failureButton(sid string, act failureAction) sdui.Node {
@@ -593,7 +598,7 @@ func composerContext(sc screen) string {
 func modeOptions(v transcriptView) []sdui.Option {
 	modes := make([]sdui.Option, 0, len(v.Modes))
 	for _, m := range v.Modes {
-		modes = append(modes, sdui.Option{Value: m.ID, Label: modeLabel(m)})
+		modes = append(modes, sdui.Option{Value: m.ID, Label: modeLabel(v.Session.Agent, m)})
 	}
 	return modes
 }
@@ -647,14 +652,13 @@ func pickers(sc screen) []sdui.Picker {
 		}
 		out = append(out, p)
 	}
-	if sc.View.Session.Agent != agentClaude {
-		return out
+	if agent.Can(agentOf(sc.View.Session)).Advisor {
+		options := make([]sdui.Option, 0, len(advisorChoices))
+		for _, c := range advisorChoices {
+			options = append(options, sdui.Option{Value: c.value, Label: c.label})
+		}
+		out = append(out, sdui.Picker{ID: advisorID, Title: "Advisor", Help: advisorHelp, Value: sc.Advisor, Options: options, Section: sectionModel})
 	}
-	options := make([]sdui.Option, 0, len(advisorChoices))
-	for _, c := range advisorChoices {
-		options = append(options, sdui.Option{Value: c.value, Label: c.label})
-	}
-	out = append(out, sdui.Picker{ID: advisorID, Title: "Advisor", Help: advisorHelp, Value: sc.Advisor, Options: options, Section: sectionModel})
 	if !finishes(sc.View.Session) {
 		return out
 	}
@@ -673,27 +677,26 @@ func pickers(sc screen) []sdui.Picker {
 	)
 }
 
-var modeLabels = func() map[string]string {
-	labels := make(map[string]string, len(api.ClaudeModes))
-	for _, m := range api.ClaudeModes {
-		labels[m.ID] = m.Label
+func modeLabels(agentID string) map[string]string {
+	if l, ok := agentByID(agentID).(agent.ModeLabeler); ok {
+		return l.ModeLabels()
 	}
-	return labels
-}()
+	return nil
+}
 
-func modeLabel(m acp.SessionMode) string {
-	return cmp.Or(modeLabels[m.ID], m.Name, m.ID)
+func modeLabel(agentID string, m acp.SessionMode) string {
+	return cmp.Or(modeLabels(agentID)[m.ID], m.Name, m.ID)
 }
 
 func turnActive(rec record) bool {
 	return rec.Status == statusRunning || rec.Status == statusWaiting
 }
 
-func agentLabel(agent string) string {
-	if label, ok := agentLabels[agent]; ok {
-		return label
+func agentLabel(id string) string {
+	if ag, ok := agent.Get(id); ok {
+		return ag.Label()
 	}
-	return agent
+	return id
 }
 
 func firstCheckpoint(turns []turnInfo) turnInfo {

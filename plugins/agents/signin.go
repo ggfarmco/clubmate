@@ -6,16 +6,21 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
+	"slices"
 	"strings"
+	"time"
 
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/agents/acp"
 )
 
 const (
-	signInTitle    = "Sign in to "
-	signedOutStart = "Failed to authenticate. API Error: 401"
+	signInTitle          = "Sign in to "
+	signedOutStart       = "Failed to authenticate. API Error: 401"
+	browserSignInNote    = "Finish signing in to %s in your browser; the session retries when you are done."
+	browserSignInTimeout = 10 * time.Minute
 )
 
 var (
@@ -24,9 +29,10 @@ var (
 )
 
 type authCommand struct {
-	argv  []string
-	env   []string
-	label string
+	argv   []string
+	env    []string
+	label  string
+	method string
 }
 
 type ptyEvent struct {
@@ -97,11 +103,11 @@ func (a *app) cycleSignedOut(s *session) bool {
 	return true
 }
 
-func (a *app) continueSignedIn() map[string]bool {
+func (a *app) continueSignedIn(agentID string) map[string]bool {
 	resumed := map[string]bool{}
 	for _, s := range a.allSessions() {
 		s.mu.Lock()
-		wait := s.rec.AuthWait && !s.running
+		wait := s.rec.AuthWait && !s.running && (agentID == "" || s.rec.Agent == agentID)
 		due := wait && s.rec.Status == statusError && !s.rec.closed() && !s.deleted
 		if wait {
 			s.rec.AuthWait = false
@@ -127,12 +133,107 @@ func (a *app) continueSignedIn() map[string]bool {
 func (a *app) needsAuth(sid string, p *agentProc) error {
 	cmd, ok := p.terminalAuth()
 	if !ok {
+		cmd, ok = p.browserAuth()
+	}
+	if !ok {
 		return nil
 	}
 	a.uiMu.Lock()
 	a.auth[sid] = cmd
 	a.uiMu.Unlock()
+	if s := a.session(sid); s != nil && cmd.method != "" {
+		s.mu.Lock()
+		s.rec.SignIn = cmd.method
+		s.mu.Unlock()
+	}
 	return fmt.Errorf("%w: %s", errSignIn, cmp.Or(cmd.label, agentLabel(p.agent)))
+}
+
+func (p *agentProc) browserAuth() (authCommand, bool) {
+	want := agentByID(p.agent).Auth()
+	if want.Terminal || want.MethodID == "" || !slices.ContainsFunc(p.auth, func(m acp.AuthMethod) bool { return m.ID == want.MethodID }) {
+		return authCommand{}, false
+	}
+	return authCommand{method: want.MethodID, label: want.Label}, true
+}
+
+func (a *app) signInLabelLocked(rec record) string {
+	if cmd, ok := a.auth[rec.ID]; ok && cmd.method != "" {
+		return cmd.label
+	}
+	if rec.SignIn != "" {
+		return agentOf(rec).Auth().Label
+	}
+	return ""
+}
+
+func (a *app) browserSignIn(workspaceID string, rec record, method string) error {
+	a.uiMu.Lock()
+	if a.browserAuth[rec.Agent] != nil {
+		a.uiMu.Unlock()
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), browserSignInTimeout)
+	a.browserAuth[rec.Agent] = cancel
+	a.uiMu.Unlock()
+	a.kickAll()
+	go a.runBrowserSignIn(ctx, cancel, rec, method)
+	return nil
+}
+
+func (a *app) runBrowserSignIn(ctx context.Context, cancel context.CancelFunc, rec record, method string) {
+	err := a.authenticate(ctx, rec, method)
+	cancel()
+	a.uiMu.Lock()
+	delete(a.browserAuth, rec.Agent)
+	a.uiMu.Unlock()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "agents: browser sign-in:", err)
+		a.kickAll()
+		return
+	}
+	resumed := a.continueSignedIn(rec.Agent)
+	for _, s := range a.allSessions() {
+		r := s.snapshot()
+		if r.Agent != rec.Agent || resumed[r.ID] {
+			continue
+		}
+		a.uiMu.Lock()
+		_, waits := a.auth[r.ID]
+		delete(a.auth, r.ID)
+		a.uiMu.Unlock()
+		if waits || r.SignIn != "" {
+			a.resume(s)
+		}
+	}
+	a.kickAll()
+}
+
+func (a *app) authenticate(ctx context.Context, rec record, method string) error {
+	p, err := a.ensureProc(ctx, rec)
+	if err != nil {
+		return err
+	}
+	defer a.attachEnded(p)
+	return p.conn.Call(acp.WithCancelRequest(ctx), acp.MethodAuthenticate, acp.AuthenticateRequest{MethodID: method}, nil)
+}
+
+func (a *app) cancelBrowserSignIn(agentID string) {
+	a.uiMu.Lock()
+	cancel := a.browserAuth[agentID]
+	a.uiMu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
+}
+
+func (a *app) kickAll() {
+	a.uiMu.Lock()
+	workspaces := slices.Collect(maps.Keys(a.ui))
+	a.uiMu.Unlock()
+	for _, id := range workspaces {
+		a.kick(id)
+	}
 }
 
 func (a *app) signIn(ctx context.Context, workspaceID string, s *session, st *sessionUI) error {
@@ -141,8 +242,14 @@ func (a *app) signIn(ctx context.Context, workspaceID string, s *session, st *se
 	cmd, ok := a.auth[rec.ID]
 	running := st.signIn
 	a.uiMu.Unlock()
+	if !ok && rec.SignIn != "" {
+		cmd, ok = authCommand{method: rec.SignIn}, true
+	}
 	if !ok {
 		return errNoSignIn
+	}
+	if cmd.method != "" {
+		return a.browserSignIn(workspaceID, rec, cmd.method)
 	}
 	if running != "" {
 		return nil
@@ -153,7 +260,7 @@ func (a *app) signIn(ctx context.Context, workspaceID string, s *session, st *se
 		Command:     cmd.argv,
 		Cwd:         rec.Worktree,
 		Env:         cmd.env,
-		UnsetEnv:    []string{apiKeyEnv},
+		UnsetEnv:    agentOf(rec).Auth().Unset,
 	})
 	if err != nil {
 		return err
@@ -187,7 +294,7 @@ func (a *app) signInExited(ctx context.Context, ev pluginsdk.Event) {
 	}
 	a.removeTerminal(ctx, p.ID, false)
 	a.recheckSetup()
-	resumed := a.continueSignedIn()
+	resumed := a.continueSignedIn("")
 	if s := a.session(sid); s != nil && !resumed[sid] {
 		a.resume(s)
 	}

@@ -47,6 +47,8 @@ type record struct {
 	Worktree       string    `json:"worktree"`
 	Night          string    `json:"night"`
 	Agent          string    `json:"agent"`
+	AgentLabel     string    `json:"agentLabel"`
+	Can            api.Can   `json:"can"`
 	AgentSessionID string    `json:"agentSessionId"`
 	Title          string    `json:"title"`
 	ParentSession  string    `json:"parentSession"`
@@ -140,6 +142,7 @@ type record struct {
 		Badge   string `json:"badge"`
 		Actions []struct {
 			ID      string            `json:"id"`
+			Label   string            `json:"label"`
 			Command string            `json:"command"`
 			Args    map[string]string `json:"args"`
 		} `json:"actions"`
@@ -547,6 +550,18 @@ func permissionScript() map[string]any {
 			{"optionId": "deny", "name": "Deny", "kind": "reject_once"},
 		},
 	}
+}
+
+func TestSessionRowCarriesAgentCan(t *testing.T) {
+	t.Parallel()
+	f := start(t, map[string]any{})
+	workspace := f.workspace(t, newRepo(t))
+	session := f.newSession(t, workspace)
+
+	got := f.session(t, workspace, session)
+
+	assert.Equal(t, "Claude", got.AgentLabel)
+	assert.Equal(t, api.Can{CallGates: true, Slots: true, Advisor: true, Context: true, Usage: true, Aside: true, Finish: true}, got.Can)
 }
 
 func TestNewTitleSurvivesAgentTitle(t *testing.T) {

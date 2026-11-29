@@ -15,6 +15,8 @@ import (
 
 type callIDKey struct{}
 
+type cancelKey struct{}
+
 type answeredKey struct{}
 
 const (
@@ -122,8 +124,15 @@ func (c *Conn) Call(ctx context.Context, method string, params, result any) erro
 		return json.Unmarshal(res.result, result)
 	case <-ctx.Done():
 		c.forget(id)
+		if ctx.Value(cancelKey{}) != nil {
+			_ = c.Notify(MethodCancelRequest, CancelRequestNotification{RequestID: json.RawMessage(id)})
+		}
 		return ctx.Err()
 	}
+}
+
+func WithCancelRequest(ctx context.Context) context.Context {
+	return context.WithValue(ctx, cancelKey{}, true)
 }
 
 func WithCallID(ctx context.Context, seen func(id json.RawMessage)) context.Context {

@@ -13,6 +13,8 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"clubmate/plugins/agents/agent"
 )
 
 const (
@@ -152,5 +154,10 @@ func writeAtomic(path string, data []byte) error {
 }
 
 func orphanMarkers() []string {
-	return []string{claudeBin, os.Getenv(commandEnv)}
+	var out []string
+	for _, id := range agent.IDs() {
+		ag, _ := agent.Get(id)
+		out = append(out, ag.Bin(), os.Getenv(agent.CommandEnv(id)))
+	}
+	return out
 }

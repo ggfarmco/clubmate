@@ -9,7 +9,9 @@ import (
 	"path/filepath"
 	"sync"
 
+	"clubmate/internal/proc"
 	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/agents/agent"
 	"clubmate/plugins/agents/api"
 )
 
@@ -23,8 +25,8 @@ type procSlot struct {
 	err   error
 }
 
-func (a *app) ensureProc(ctx context.Context, agent, workspace, root string) (*agentProc, error) {
-	k := agent + "\x00" + workspace + "\x00" + root
+func (a *app) ensureProc(ctx context.Context, rec record) (*agentProc, error) {
+	k := procKey(rec)
 	for {
 		a.mu.Lock()
 		if a.closing {
@@ -36,7 +38,7 @@ func (a *app) ensureProc(ctx context.Context, agent, workspace, root string) (*a
 			slot = &procSlot{ready: make(chan struct{})}
 			a.procs[k] = slot
 			a.mu.Unlock()
-			p, err := a.startProc(ctx, agent, workspace, root)
+			p, err := a.startProc(ctx, rec)
 			a.mu.Lock()
 			slot.proc, slot.err = p, err
 			if err != nil {
@@ -70,15 +72,29 @@ func (a *app) ensureProc(ctx context.Context, agent, workspace, root string) (*a
 	}
 }
 
-func (a *app) startProc(ctx context.Context, agent, workspace, root string) (*agentProc, error) {
-	l, err := launcherFor(context.WithoutCancel(ctx), a.stateDir, agent, workspace, root, a.setInstalling)
+func procKey(rec record) string {
+	if agentOf(rec).Scope() == agent.PerSession {
+		return rec.Agent + "\x00" + rec.ID
+	}
+	return rec.Agent + "\x00" + rec.Workspace + "\x00" + rec.Worktree
+}
+
+func (a *app) startProc(ctx context.Context, rec record) (*agentProc, error) {
+	id, workspace, root := rec.Agent, rec.Workspace, rec.Worktree
+	ag, ok := agent.Get(id)
+	if !ok {
+		return nil, fmt.Errorf("%w: %s", errUnknownAgent, id)
+	}
+	env := a.processEnv(ctx, ag, rec)
+	l, err := launcherFor(context.WithoutCancel(ctx), a.stateDir, ag, workspace, root, env, a.setInstalling)
 	if err != nil {
 		return nil, err
 	}
-	p, err := startProc(l, agent, root, a.procExited, a.usage.observe)
+	p, err := startProc(l, id, root, a.procExited, a.usage.observe)
 	if err != nil {
 		return nil, err
 	}
+	p.sessionEnv = env
 	a.groups.add(p.pgid)
 	go a.registerProc(ctx, p, workspace)
 	a.mu.Lock()
@@ -101,9 +117,9 @@ func (a *app) startProc(ctx context.Context, agent, workspace, root string) (*ag
 		return nil, err
 	}
 	a.uiMu.Lock()
-	a.resumable[agent] = p.caps.SessionCapabilities.Resume != nil
-	a.forks[agent] = p.caps.SessionCapabilities.Fork != nil
-	a.steers[agent] = p.steering
+	a.resumable[id] = p.caps.SessionCapabilities.Resume != nil
+	a.forks[id] = p.caps.SessionCapabilities.Fork != nil
+	a.steers[id] = p.steering
 	a.uiMu.Unlock()
 	return p, nil
 }
@@ -229,4 +245,38 @@ func (a *app) stopAll() {
 
 func (a *app) dropSlotsLocked(p *agentProc) {
 	maps.DeleteFunc(a.procs, func(_ string, slot *procSlot) bool { return slot.proc == p })
+}
+
+func (a *app) processEnv(ctx context.Context, ag agent.Agent, rec record) map[string]string {
+	if ag.Scope() != agent.PerSession {
+		return nil
+	}
+	env := map[string]string{agentSessionEnv: rec.ID}
+	maps.Copy(env, a.gateEnv(ctx, rec))
+	return env
+}
+
+func envChanged(old, next map[string]string) bool {
+	if len(next) <= 1 && len(old) > 1 {
+		return false
+	}
+	return !maps.Equal(old, next)
+}
+
+func (a *app) envTurn(s *session) bool {
+	rec := s.snapshot()
+	ag := agentOf(rec)
+	if ag.Scope() != agent.PerSession {
+		return false
+	}
+	s.mu.RLock()
+	p := s.proc
+	s.mu.RUnlock()
+	ctx, cancel := context.WithTimeout(context.Background(), checkpointLimit)
+	defer cancel()
+	if p == nil || !envChanged(p.sessionEnv, a.processEnv(ctx, ag, rec)) {
+		return false
+	}
+	res, _ := a.detachForHook(s, true, sync.OnceValues(proc.List))
+	return res == detachDone
 }

@@ -127,7 +127,7 @@ func (s *session) loadLocked() {
 
 func (s *session) stampRecLocked() {
 	if s.loaded {
-		s.rec.setLoadStamps(loadStamps{turns: s.turn, modeLabel: modeWord(s.rec.Mode, s.modes), unprompted: !s.prompted})
+		s.rec.setLoadStamps(loadStamps{turns: s.turn, modeLabel: modeWord(s.rec.Agent, s.rec.Mode, s.modes), unprompted: !s.prompted})
 	}
 }
 

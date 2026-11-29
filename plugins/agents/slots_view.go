@@ -13,6 +13,7 @@ import (
 
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
+	"clubmate/plugins/agents/api"
 	"clubmate/plugins/internal/automation"
 )
 
@@ -37,24 +38,25 @@ const (
 	actSlotRelease  = "slots-release"
 	slotSheetID     = "slots-sheet"
 
-	slotsTitle     = "Resource limits"
-	slotsHint      = "Agents' heavy commands (tests, simulator boots) wait for a free slot before they start. Your own terminals are not limited."
-	slotsWaitTitle = "Max wait"
-	slotsWaitHint  = "A command that gets no slot in this time is not run; the agent is told why."
-	slotsAddLabel  = "Add kind"
-	slotsOffLine   = "off"
-	slotPattNote   = "One regular expression per line, matched against the whole Bash command."
-	slotNow        = "Now"
-	slotHolding    = "Holding"
-	slotWaiting    = "Waiting"
-	slotSheetNote  = "A Bash command that matches a pattern waits for a slot. The first slot is always free; more need CPU at or below the limit, the memory floor and the settle pause since the last start."
-	slotRemoveAsk  = "Remove this kind? Its commands run without a slot."
-	slotNoHolders  = "Nothing in use"
-	slotNowFormat  = "%d of %d in use · CPU %.0f %%"
-	slotPattHint   = "one regular expression per line"
-	slotIDHint     = "id, e.g. build"
-	slotRowGap     = 8
-	slotLabelHint  = "name, e.g. Builds"
+	slotsTitle          = "Resource limits"
+	slotsHint           = "Agents' heavy commands (tests, simulator boots) wait for a free slot before they start. Your own terminals are not limited."
+	slotsWaitTitle      = "Max wait"
+	slotsUnlimitedAgent = "%s sessions are not limited"
+	slotsWaitHint       = "A command that gets no slot in this time is not run; the agent is told why."
+	slotsAddLabel       = "Add kind"
+	slotsOffLine        = "off"
+	slotPattNote        = "One regular expression per line, matched against the whole Bash command."
+	slotNow             = "Now"
+	slotHolding         = "Holding"
+	slotWaiting         = "Waiting"
+	slotSheetNote       = "A Bash command that matches a pattern waits for a slot. The first slot is always free; more need CPU at or below the limit, the memory floor and the settle pause since the last start."
+	slotRemoveAsk       = "Remove this kind? Its commands run without a slot."
+	slotNoHolders       = "Nothing in use"
+	slotNowFormat       = "%d of %d in use · CPU %.0f %%"
+	slotPattHint        = "one regular expression per line"
+	slotIDHint          = "id, e.g. build"
+	slotRowGap          = 8
+	slotLabelHint       = "name, e.g. Builds"
 )
 
 var (
@@ -79,6 +81,9 @@ func (a *app) slotSettingsRows() []sdui.Node {
 	}
 	if !v.Enabled {
 		return rows
+	}
+	for _, label := range a.liveAgentsWithout(a.allSessions(), func(c api.Can) bool { return c.Slots }) {
+		rows = append(rows, sdui.MutedText(fmt.Sprintf(slotsUnlimitedAgent, label)))
 	}
 	wait := int(time.Duration(v.MaxWait) / time.Minute)
 	rows = append(rows, sdui.SettingRow(slotsWaitTitle, slotsWaitHint, sdui.WithAction(sdui.Select(actSlotsWait, minuteOptions(slotWaitChoices, wait), strconv.Itoa(wait)), actSlotsWait)))

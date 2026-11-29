@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -15,39 +14,6 @@ import (
 	"clubmate/plugins/agents/acp"
 	"clubmate/plugins/agents/api"
 )
-
-func TestInstallRetriesAfterInterruptedNpm(t *testing.T) {
-	bin := t.TempDir()
-	calls := filepath.Join(t.TempDir(), "calls")
-	script := `#!/bin/sh
-echo run >> "` + calls + `"
-dir="$3/node_modules/` + claudePackage + `"
-mkdir -p "$dir"
-printf '{"version":"` + claudeVersion + `","bin":{"` + claudeBin + `":"dist/index.js"}}' > "$dir/package.json"
-exit "${FAKE_NPM_EXIT:-0}"
-`
-	require.NoError(t, os.WriteFile(filepath.Join(bin, "npm"), []byte(script), 0o700))
-	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
-	prefix := filepath.Join(t.TempDir(), claudeDir)
-	var notes []bool
-	note := func(on bool) { notes = append(notes, on) }
-
-	t.Setenv("FAKE_NPM_EXIT", "1")
-	_, err := installClaude(context.Background(), prefix, os.Environ(), note)
-	require.Error(t, err)
-
-	t.Setenv("FAKE_NPM_EXIT", "0")
-	got, err := installClaude(context.Background(), prefix, os.Environ(), note)
-	require.NoError(t, err)
-	assert.Equal(t, filepath.Join(prefix, "node_modules", filepath.FromSlash(claudePackage), "dist", "index.js"), got)
-
-	_, err = installClaude(context.Background(), prefix, os.Environ(), note)
-	require.NoError(t, err)
-	runs, err := os.ReadFile(calls)
-	require.NoError(t, err)
-	assert.Equal(t, 2, strings.Count(string(runs), "run"))
-	assert.Equal(t, []bool{true, false, true, false}, notes)
-}
 
 func TestAgentEnvDropsCoreAndPluginVars(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
@@ -77,20 +43,6 @@ func TestAgentEnvAppendsTools(t *testing.T) {
 	t.Setenv("CLUBMATE_RESOURCES", res)
 	t.Setenv("PATH", "/a:"+tools+":/b")
 	assert.Contains(t, agentEnv(""), "PATH=/a:/b:"+tools)
-}
-
-func TestChromeFollowsClaudeCodeDefault(t *testing.T) {
-	dir := t.TempDir()
-	t.Setenv("CLAUDE_CONFIG_DIR", dir)
-	assert.False(t, chromeByDefault())
-	require.NoError(t, os.WriteFile(filepath.Join(dir, ".claude.json"), []byte(`{"claudeInChromeDefaultEnabled":true}`), 0o600))
-	assert.True(t, chromeByDefault())
-}
-
-func TestChromeOnlyForUnrestrictedSessions(t *testing.T) {
-	assert.Equal(t, map[string]*string{"chrome": nil}, sessionMeta(record{ID: "a"}, "", selfParts{}, true, false).ClaudeCode.Options.ExtraArgs)
-	assert.Nil(t, sessionMeta(record{ID: "a", SystemPrompt: "serve"}, "", selfParts{}, true, false).ClaudeCode.Options.ExtraArgs)
-	assert.Nil(t, sessionMeta(record{ID: "a"}, "", selfParts{}, false, false).ClaudeCode.Options.ExtraArgs)
 }
 
 func TestChromeOnlyForSessionsTheUserStarted(t *testing.T) {
@@ -136,4 +88,13 @@ func TestLeanSessionGetsClubmateMCPWhenRegistered(t *testing.T) {
 	p := &agentProc{launch: launch{registered: true}, mcp: own}
 	assert.Empty(t, p.mcpFor(record{ID: "top"}))
 	assert.Equal(t, own, p.mcpFor(record{ID: "c", ParentSession: "p"}))
+}
+
+func TestMcpEnvAddsTheSessionToEachServer(t *testing.T) {
+	own := []acp.McpServer{{Name: mcpName, Command: "clubmate", Env: []acp.EnvVariable{{Name: contract.WorkspaceEnv, Value: "prj_1"}, {Name: agentSessionEnv, Value: "old"}}}}
+
+	got := withMcpEnv(own, map[string]string{agentSessionEnv: "agt_1"})
+
+	assert.Equal(t, []acp.EnvVariable{{Name: contract.WorkspaceEnv, Value: "prj_1"}, {Name: agentSessionEnv, Value: "agt_1"}}, got[0].Env)
+	assert.Equal(t, "old", own[0].Env[1].Value)
 }

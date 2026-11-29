@@ -114,6 +114,7 @@ type record struct {
 	DocsLater       *docsLater     `json:"docsLater,omitempty"`
 	LimitWait       *limitWait     `json:"limitWait,omitempty"`
 	AuthWait        bool           `json:"authWait,omitempty"`
+	SignIn          string         `json:"signIn,omitempty"`
 	Aside           *asideInfo     `json:"asideInfo,omitempty"`
 	ForkedFrom      string         `json:"forkedFrom,omitempty"`
 	ComposerDraft   *composerDraft `json:"composerDraft,omitempty"`
@@ -134,6 +135,8 @@ type record struct {
 
 type sessionInfo struct {
 	record
+	AgentLabel      string             `json:"agentLabel,omitempty"`
+	Can             api.Can            `json:"can,omitzero"`
 	Kind            string             `json:"kind,omitempty"`
 	RowDetail       string             `json:"rowDetail,omitempty"`
 	Pending         []string           `json:"pending,omitempty"`
@@ -327,12 +330,19 @@ func sessionStorageKey(rec record) string {
 	return sessionKey + rec.Workspace + "/" + rec.ID
 }
 
-func modeStorageKey(worktree string) string {
-	return modeKey + worktreeHash(worktree)
+func modeStorageKey(agentID, worktree string) string {
+	return modeKey + agentKeyPart(agentID) + worktreeHash(worktree)
 }
 
-func configStorageKey(id, worktree string) string {
-	return configKey + id + "/" + worktreeHash(worktree)
+func configStorageKey(agentID, id, worktree string) string {
+	return configKey + agentKeyPart(agentID) + id + "/" + worktreeHash(worktree)
+}
+
+func agentKeyPart(agentID string) string {
+	if agentID == "" || agentID == agentClaude {
+		return ""
+	}
+	return agentID + "/"
 }
 
 func advisorStorageKey(worktree string) string {

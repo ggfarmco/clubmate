@@ -114,7 +114,7 @@ func (a *app) attachAgent(s *session) (*agentProc, error) {
 	if rec.closed() {
 		return nil, errClosed
 	}
-	p, err := a.ensureProc(context.Background(), rec.Agent, rec.Workspace, rec.Worktree)
+	p, err := a.ensureProc(context.Background(), rec)
 	a.setNodeProblem(err)
 	if err != nil {
 		return nil, err
@@ -131,16 +131,17 @@ func (a *app) attachAgent(s *session) (*agentProc, error) {
 	if rec.AgentSessionID != "" && (prompted || rec.Aside != nil) {
 		return p, a.resumeOn(ctx, s, p, rec, extra)
 	}
-	meta, hookDir := a.gatedMeta(ctx, rec)
+	sp, hookDir := a.sessionParams(ctx, rec)
+	extra = slices.Concat(extra, sp.ExtraDirs)
 	slots := a.slotsOn()
-	method, params := acp.MethodSessionNew, any(acp.NewSessionRequest{Cwd: rec.Worktree, AdditionalDirectories: extra, McpServers: p.mcpFor(rec), Meta: meta})
+	method, params := acp.MethodSessionNew, any(acp.NewSessionRequest{Cwd: rec.Worktree, AdditionalDirectories: extra, McpServers: withMcpEnv(p.mcpFor(rec), sp.McpEnv), Meta: sp.Meta, SystemPrompt: sp.SystemPrompt})
 	if rec.isAside() {
 		from := a.forkSource(rec)
 		if from == "" || p.caps.SessionCapabilities.Fork == nil {
 			a.release(p)
 			return nil, errForkUnsupported
 		}
-		method, params = acp.MethodSessionFork, acp.ForkSessionRequest{SessionID: from, Cwd: rec.Worktree, AdditionalDirectories: extra, McpServers: p.mcpFor(rec), Meta: meta}
+		method, params = acp.MethodSessionFork, acp.ForkSessionRequest{SessionID: from, Cwd: rec.Worktree, AdditionalDirectories: extra, McpServers: withMcpEnv(p.mcpFor(rec), sp.McpEnv), Meta: sp.Meta, SystemPrompt: sp.SystemPrompt}
 	}
 	var raw json.RawMessage
 	if err := p.conn.Call(ctx, method, params, &raw); err != nil {
@@ -155,6 +156,7 @@ func (a *app) attachAgent(s *session) (*agentProc, error) {
 		a.release(p)
 		return nil, fmt.Errorf("%s: bad response %s", method, raw)
 	}
+	a.catalog.note(rec.Agent, res.Modes, res.ConfigOptions)
 	if !p.register(res.SessionID, s) {
 		a.dropAttached(p, res.SessionID)
 		return nil, errClosed
@@ -200,9 +202,9 @@ func (a *app) resumeOn(ctx context.Context, s *session, p *agentProc, rec record
 	}
 	mode, values := s.settings()
 	var raw json.RawMessage
-	meta, hookDir := a.gatedMeta(ctx, rec)
+	sp, hookDir := a.sessionParams(ctx, rec)
 	slots := a.slotsOn()
-	if err := p.conn.Call(ctx, acp.MethodSessionResume, acp.ResumeSessionRequest{SessionID: rec.AgentSessionID, Cwd: rec.Worktree, AdditionalDirectories: extra, McpServers: p.mcpFor(rec), Meta: meta}, &raw); err != nil {
+	if err := p.conn.Call(ctx, acp.MethodSessionResume, acp.ResumeSessionRequest{SessionID: rec.AgentSessionID, Cwd: rec.Worktree, AdditionalDirectories: slices.Concat(extra, sp.ExtraDirs), McpServers: withMcpEnv(p.mcpFor(rec), sp.McpEnv), Meta: sp.Meta, SystemPrompt: sp.SystemPrompt}, &raw); err != nil {
 		a.release(p)
 		if authErr := a.authRequired(rec.ID, p, err); authErr != nil {
 			return authErr
@@ -262,15 +264,15 @@ func (a *app) detach(s *session, p *agentProc, agentID string) {
 
 func (a *app) startSettings(ctx context.Context, rec record) (string, func(id string) string) {
 	if rec.ParentSession == "" {
-		return a.stored(ctx, modeStorageKey(rec.Worktree)), func(id string) string { return a.stored(ctx, configStorageKey(id, rec.Worktree)) }
+		return a.stored(ctx, modeStorageKey(rec.Agent, rec.Worktree)), func(id string) string { return a.stored(ctx, configStorageKey(rec.Agent, id, rec.Worktree)) }
 	}
 	parent := a.session(rec.ParentSession)
-	if parent == nil {
+	if parent == nil || parent.snapshot().Agent != rec.Agent {
 		return "", func(string) string { return "" }
 	}
 	mode, values := parent.settings()
 	if parent.snapshot().StartMode != "" {
-		mode = a.stored(ctx, modeStorageKey(rec.Worktree))
+		mode = a.stored(ctx, modeStorageKey(rec.Agent, rec.Worktree))
 	}
 	return mode, func(id string) string { return values[id] }
 }

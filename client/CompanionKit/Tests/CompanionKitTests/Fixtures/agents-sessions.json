@@ -16,6 +16,16 @@
     "updatedAt": "2026-10-30T09:41:00Z",
     "asks": false,
     "gateSince": "0123456789abcdef0123456789abcdef01234567",
+    "agentLabel": "Claude",
+    "can": {
+      "callGates": true,
+      "slots": true,
+      "advisor": true,
+      "context": true,
+      "usage": true,
+      "aside": true,
+      "finish": true
+    },
     "pending": [
       "permission-3"
     ],
@@ -56,6 +66,16 @@
     "updatedAt": "2026-10-30T09:41:00Z",
     "asks": true,
     "question": "Should I add retries to the charge step?",
+    "agentLabel": "Claude",
+    "can": {
+      "callGates": true,
+      "slots": true,
+      "advisor": true,
+      "context": true,
+      "usage": true,
+      "aside": true,
+      "finish": true
+    },
     "pendingSummary": {
       "kind": "question",
       "text": "Should I add retries to the charge step?",
@@ -91,6 +111,16 @@
     "createdAt": "2026-10-30T09:41:00Z",
     "updatedAt": "2026-10-30T09:41:00Z",
     "asks": false,
+    "agentLabel": "Claude",
+    "can": {
+      "callGates": true,
+      "slots": true,
+      "advisor": true,
+      "context": true,
+      "usage": true,
+      "aside": true,
+      "finish": true
+    },
     "notifyEffective": "all",
     "needsYou": false,
     "group": "closed",

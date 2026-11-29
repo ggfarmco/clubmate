@@ -277,7 +277,7 @@ func (a *app) runTurn(s *session, turn, epoch int, args promptArgs) {
 
 func (a *app) playTurn(s *session, turn, epoch int, args promptArgs) (int, int, promptArgs) {
 	p, err := a.attach(s)
-	if err == nil && a.hookTurn(s) {
+	if err == nil && (a.hookTurn(s) || a.envTurn(s)) {
 		p, err = a.attach(s)
 	}
 	if err != nil {
@@ -495,7 +495,7 @@ func (a *app) playTurn(s *session, turn, epoch int, args promptArgs) (int, int, 
 	} else {
 		a.resetNetRetry(rec.ID)
 		if !closed && !cancelled && !superseded {
-			a.continueSignedIn()
+			a.continueSignedIn(rec.Agent)
 		}
 	}
 	a.settleLimitWait(s, limit)

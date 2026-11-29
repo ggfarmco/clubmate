@@ -52,7 +52,8 @@ The same file is `plugins/agents/graphs/testdata/.clubmate/graphs/review-loop.js
 | `nodes[].outcomes` | Words the node may report, e.g. `["approved","changes"]`; needed for `on: outcome` edges. |
 | `nodes[].end` | Outcomes that finish the run, e.g. `["approved"]`; each one of the node's `outcomes`, and no `on: outcome` edge may fire on it. A step's `end` names one of its outcomes (a check) or `done` (an action). |
 | `nodes[].afk` | Start the node's session in AFK mode (`agents.new {afk}`), for graphs that run unattended. |
-| `nodes[].model`, `nodes[].effort` | The node's model and reasoning effort, as `agents.new {model, effort}`; agent nodes only, at most 32 characters each. Not part of what Trust covers. |
+| `nodes[].agent` | The agent the node's session runs, as `agents.new {agent}` (`claude` or `codex`, see [agents § Agent modules](agents.md#agent-modules)); agent nodes only; default the caller's agent rules of `agents.new` (Claude for a graph run). A gate graph (`"gate": true`) takes only an agent that can review a landing, Claude in v1: another fails to load with "Codex can't review a landing yet". |
+| `nodes[].model`, `nodes[].effort` | The node's model and reasoning effort, as `agents.new {model, effort}`; agent nodes only, at most 32 characters each. Not part of what Trust covers. `agents.models` lists what each agent offers. |
 | `nodes[].run` | Makes the node a step: a shell command, run with `/bin/sh -c` in the step's folder. One of `prompt`, `run` or `command` per node. No placeholders, but `{{gate.test}}` in a gate graph (the gate's test command). |
 | `nodes[].command`, `nodes[].args` | Makes the node a step that runs a Clubmate command with `args` (a JSON object; `{{run}}`, `{{graph}}`, `{{node.<id>}}` only), always as an agent call by the run's caller. |
 | `nodes[].in` | Where a step runs: `main` (the repo's main checkout) or an agent node's id (that node's worktree); default the run's folder. |
