@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"syscall"
 	"testing"
 	"time"
@@ -73,6 +74,22 @@ func TestDeleteWorkspaceKillsItsSessions(t *testing.T) {
 	left, err := svc.ListSessions(t.Context(), session.ListFilter{WorkspaceID: sess.WorkspaceID})
 	require.NoError(t, err)
 	assert.Empty(t, left)
+}
+
+func TestNoSessionStartsWhileItsWorkspaceIsDeleted(t *testing.T) {
+	svc, _ := testutil.NewServiceWithBus(t, core.WithKillGrace(2*time.Second))
+	p, err := svc.CreateWorkspace(t.Context(), "p", nil)
+	require.NoError(t, err)
+	termed := filepath.Join(t.TempDir(), "termed")
+	_, err = svc.CreateSession(t.Context(), session.CreateRequest{WorkspaceID: p.ID, Command: []string{"sh", "-c", "trap 'touch " + termed + "' TERM; while :; do sleep 0.1; done"}})
+	require.NoError(t, err)
+	deleted := make(chan error, 1)
+	go func() { deleted <- svc.DeleteWorkspace(context.Background(), p.ID) }()
+	testutil.Eventually(t, func() bool { _, err := os.Stat(termed); return err == nil }, 5*time.Second)
+
+	_, err = svc.CreateSession(t.Context(), session.CreateRequest{WorkspaceID: p.ID, Command: []string{"sleep", "60"}})
+	require.ErrorIs(t, err, core.ErrWorkspaceDeleting)
+	require.NoError(t, <-deleted)
 }
 
 func TestProcessTreeIgnoresStaleRoots(t *testing.T) {

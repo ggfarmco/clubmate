@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"clubmate/internal/bus"
 	"clubmate/internal/session"
 	"clubmate/internal/testutil"
 	"clubmate/internal/wire"
@@ -67,25 +68,65 @@ func TestTerminalPathHasTools(t *testing.T) {
 	assert.True(t, strings.HasSuffix(string(path), ":"+tools), string(path))
 }
 
-func TestExitedTerminalCanBeRestarted(t *testing.T) {
+func TestExitedShellRespawnsAtOnceAndQuickSecondExitShowsRestart(t *testing.T) {
 	h := newHarness(t)
 	p := h.CreateWorkspace(t, "demo")
 	require.NoError(t, h.Svc.CheckTransitions(t.Context()))
 	h.WaitSlot(t, p.ID, "terminals.sidebar", func(n sdui.Node) bool { return contains(n, "empty") })
 	h.Event(t, p.ID, "terminals.sidebar", "new", "new", nil)
-	assert.Same(t, h.Client(t), h.Client(t))
-	main := h.WaitSlot(t, p.ID, "terminals.main", func(n sdui.Node) bool { return n.Type == "surface" })
-	old := main.Props["sessionId"].(string)
-	require.NoError(t, h.Svc.KillSession(t.Context(), old))
-	testutil.Eventually(t, func() bool { return h.GetSession(t, old).State != session.StateRunning }, 5*time.Second)
-	require.NoError(t, h.Svc.CheckTransitions(t.Context()))
+	first := surface(t, h, p.ID, "")
+	exitShell(t, h, first)
+
+	second := surface(t, h, p.ID, first)
+	assert.Equal(t, "Terminal 1", h.GetSession(t, second).Title)
+	h.WaitSessionGone(t, first)
+
+	exitShell(t, h, second)
 	h.WaitSlot(t, p.ID, "terminals.main", func(n sdui.Node) bool { return contains(n, "button") })
 	h.Event(t, p.ID, "terminals.main", "restart", "restart", nil)
-	main = h.WaitSlot(t, p.ID, "terminals.main", func(n sdui.Node) bool { return n.Type == "surface" })
-	fresh := main.Props["sessionId"].(string)
-	assert.NotEqual(t, old, fresh)
-	assert.Equal(t, "Terminal 1", h.GetSession(t, fresh).Title)
-	h.WaitSessionGone(t, old)
+	third := surface(t, h, p.ID, second)
+	assert.Equal(t, "Terminal 1", h.GetSession(t, third).Title)
+	h.WaitSessionGone(t, second)
+}
+
+func TestCommandTerminalStaysExitedAfterPluginRestart(t *testing.T) {
+	h := newHarness(t)
+	p := h.CreateWorkspace(t, "demo")
+	require.NoError(t, h.Svc.CheckTransitions(t.Context()))
+	var out struct {
+		Session string `json:"session"`
+	}
+	args := map[string]any{"command": []string{"cat"}, "title": "Install Node"}
+	require.NoError(t, h.Client(t).Call(t.Context(), "command.run", map[string]any{"id": "terminals.new", "workspaceId": p.ID, "args": args}, &out))
+	surface(t, h, p.ID, "")
+
+	require.NoError(t, h.Sup.Restart("terminals"))
+	testutil.WaitEvents(t, h.Bus, "terminals.ready", func(ev []bus.Event) bool { return len(ev) == 2 })
+	_, _ = h.Svc.SendSession(t.Context(), out.Session, "\x04", false)
+	testutil.Eventually(t, func() bool { return h.GetSession(t, out.Session).State != session.StateRunning }, 5*time.Second)
+	require.NoError(t, h.Svc.CheckTransitions(t.Context()))
+
+	h.WaitSlot(t, p.ID, "terminals.main", func(n sdui.Node) bool { return contains(n, "button") })
+	testutil.Never(t, func() bool {
+		sessions, err := h.Svc.ListSessions(t.Context(), session.ListFilter{WorkspaceID: p.ID})
+		return err != nil || len(sessions) != 1
+	}, time.Second)
+}
+
+func surface(t *testing.T, h *testutil.PluginHarness, workspaceID, not string) string {
+	t.Helper()
+	n := h.WaitSlot(t, workspaceID, "terminals.main", func(n sdui.Node) bool { return n.Type == "surface" && n.Props["sessionId"] != not })
+	return n.Props["sessionId"].(string)
+}
+
+func exitShell(t *testing.T, h *testutil.PluginHarness, id string) {
+	t.Helper()
+	_, _ = h.Svc.SendSession(t.Context(), id, "exit", true)
+	testutil.Eventually(t, func() bool {
+		s, err := h.Svc.GetSession(t.Context(), id)
+		return err != nil || s.State != session.StateRunning
+	}, 5*time.Second)
+	require.NoError(t, h.Svc.CheckTransitions(t.Context()))
 }
 
 func TestNewTerminalFocusesMainSlot(t *testing.T) {

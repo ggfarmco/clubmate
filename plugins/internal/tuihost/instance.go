@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 )
 
 type Conn interface {
@@ -36,6 +37,7 @@ type Instance[C Conn, X any] struct {
 	session string
 	client  C
 	has     bool
+	autoAt  time.Time
 	onReset func(*Instance[C, X])
 }
 
@@ -95,6 +97,16 @@ func (e *Instance[C, X]) exited(sessionID string) (C, bool, bool) {
 	c, ok := e.detachLocked()
 	e.mu.Unlock()
 	return c, ok, true
+}
+
+func (e *Instance[C, X]) autoRestart(now time.Time, guard time.Duration) bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if !e.autoAt.IsZero() && now.Sub(e.autoAt) < guard {
+		return false
+	}
+	e.autoAt = now
+	return true
 }
 
 func (e *Instance[C, X]) detachLocked() (C, bool) {

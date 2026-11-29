@@ -12,7 +12,7 @@
         "provides": ["terminal.new"],
         "title": "New terminal",
         "agent": true,
-        "description": "Open a new login-shell terminal in the workspace and focus it. With command, the terminal runs that command instead of a shell; the tab stays open after it exits. command is user-only: an agent call with it is refused. Returns {session}.",
+        "description": "Open a new login-shell terminal in the workspace and focus it. With command, the terminal runs that command instead of a shell; the tab stays open after it exits, with its output, until Restart (a login shell) or Close. A login shell that exits is replaced at once by a new one in the same tab. command is user-only: an agent call with it is refused. Returns {session}.",
         "args": {
           "properties": {
             "cwd": {"type": "string", "description": "Working directory; the first workspace folder (or home) when absent."},

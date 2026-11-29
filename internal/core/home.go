@@ -24,7 +24,10 @@ const (
 	homeCommitMsg = "Home"
 )
 
-var ErrHomeDelete = errors.New("the Home workspace can't be removed")
+var (
+	ErrHomeDelete        = errors.New("the Home workspace can't be removed")
+	ErrWorkspaceDeleting = contract.ErrWorkspaceDeleting
+)
 
 func HomeDir() (string, error) {
 	if dir := os.Getenv(homeDirEnv); dir != "" {

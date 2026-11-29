@@ -58,6 +58,9 @@ type Service struct {
 	homeMu      sync.Mutex
 	homeDir     string
 
+	deletingMu sync.RWMutex
+	deleting   map[string]bool
+
 	transitionsMu sync.Mutex
 	baselined     bool
 	reported      map[string]bool
@@ -103,6 +106,7 @@ func NewService(workspaces *workspace.Store, sessions *session.Manager, tracker 
 		killGrace:  DefaultKillGrace,
 		logger:     slog.New(slog.DiscardHandler),
 		reported:   map[string]bool{},
+		deleting:   map[string]bool{},
 		startTime:  proc.StartTime,
 		dropped:    map[RootOwner]bool{},
 		cache:      procCache{readArgs: proc.ReadArgs, args: map[argsKey][]string{}},
@@ -241,6 +245,8 @@ func (s *Service) DeleteWorkspace(ctx context.Context, id string) error {
 	if p.Home {
 		return ErrHomeDelete
 	}
+	s.setDeleting(id, true)
+	defer s.setDeleting(id, false)
 	nodes, err := s.processTree(ctx, TreeFilter{WorkspaceID: id}, s.freshSnapshot)
 	if err != nil {
 		return err
@@ -267,7 +273,22 @@ func (s *Service) DeleteWorkspace(ctx context.Context, id string) error {
 	return nil
 }
 
+func (s *Service) setDeleting(id string, on bool) {
+	s.deletingMu.Lock()
+	defer s.deletingMu.Unlock()
+	if on {
+		s.deleting[id] = true
+		return
+	}
+	delete(s.deleting, id)
+}
+
 func (s *Service) CreateSession(ctx context.Context, req session.CreateRequest) (session.Session, error) {
+	s.deletingMu.RLock()
+	defer s.deletingMu.RUnlock()
+	if s.deleting[req.WorkspaceID] {
+		return session.Session{}, ErrWorkspaceDeleting
+	}
 	p, err := s.workspaces.Get(ctx, req.WorkspaceID)
 	if err != nil {
 		return session.Session{}, err
