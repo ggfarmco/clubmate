@@ -334,7 +334,7 @@ func prepareRemove(ctx context.Context, h *pluginsdk.Host, workspaceID string, a
 		if err := users.removing(ctx, t.Path, root, args.Force); err != nil {
 			return "", forceable(ctx, f, t, args, err)
 		}
-		logError("vacate "+t.Path, users.vacating(ctx, t.Path, root))
+		logError("vacate "+t.Path, users.vacating(ctx, t.Path, root, ""))
 		if err := args.keeps(ctx, f, t); err != nil {
 			return "", err
 		}

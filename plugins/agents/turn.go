@@ -27,6 +27,8 @@ const (
 	sendHoldEnv  = "CLUBMATE_AGENTS_SEND_HOLD"
 	takeHoldEnv  = "CLUBMATE_AGENTS_TAKE_HOLD"
 	retryNotice  = "The turn failed; retrying once"
+	notSentGone  = "Not sent: the worktree was removed"
+	goneNotice   = "The worktree was removed"
 	retryFormat  = "[Clubmate] Your previous reply ended with an error (%s). Continue the task from where you stopped."
 	fromFormat   = "[From Clubmate agent session \"%s\" (%s), not from the user]\n\n"
 	fromUnknown  = "[From another agent session, not from the user]\n\n"
@@ -64,6 +66,9 @@ func (a *app) prompt(workspaceID string, args promptArgs) error {
 	s, err := a.lookup(workspaceID, args.Session)
 	if err != nil {
 		return err
+	}
+	if s.worktreeGone() {
+		return errWorktreeRemoved
 	}
 	if err := a.saveUploads(s.snapshot().ID, args.Attachments); err != nil {
 		return err
@@ -279,6 +284,10 @@ func (a *app) playTurn(s *session, turn, epoch int, args promptArgs) (int, int, 
 	p, err := a.attach(s)
 	if err == nil && (a.hookTurn(s) || a.envTurn(s)) {
 		p, err = a.attach(s)
+	}
+	if errors.Is(err, errWorktreeRemoved) {
+		a.dropGoneTurn(s, epoch)
+		return 0, 0, promptArgs{}
 	}
 	if err != nil {
 		s.mu.Lock()
@@ -567,6 +576,29 @@ func (a *app) retryTurn(s *session, rec record, epoch int, err error) (acp.Promp
 		s.changed(changeUpdate, true)
 	}
 	return req, ok
+}
+
+func (a *app) dropGoneTurn(s *session, epoch int) {
+	s.mu.Lock()
+	if s.epoch != epoch || s.rec.closed() {
+		s.mu.Unlock()
+		return
+	}
+	s.running = false
+	s.cancelRequested = false
+	s.sending = nil
+	s.queue = nil
+	s.refuseCallsLocked()
+	s.ending = nil
+	s.setStatusLocked(statusDone, "")
+	s.rec.Question, s.rec.MayAsk, s.rec.Asks = "", false, false
+	ended := s.turnLocked()
+	s.mu.Unlock()
+	s.notice(notSentGone, errWorktreeRemoved.Error())
+	a.logRefusals(s)
+	s.turned(ended)
+	s.changed(changeStatus, true)
+	a.notifyEnd(s, ended)
 }
 
 func (s *session) attachFailedLocked(epoch int) bool {

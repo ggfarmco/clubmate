@@ -33,6 +33,10 @@ type startConfig struct {
 
 func (a *app) attachInBackground(s *session) {
 	if _, err := a.attach(s); err != nil {
+		if errors.Is(err, errWorktreeRemoved) {
+			s.noticeOnce(goneNotice, err.Error())
+			return
+		}
 		a.fail(s, err.Error())
 		return
 	}
@@ -101,6 +105,9 @@ func (a *app) attach(s *session) (*agentProc, error) {
 func (a *app) attachAgent(s *session) (*agentProc, error) {
 	if err := a.worktreeReady(s).wait(); err != nil {
 		return nil, err
+	}
+	if s.worktreeGone() {
+		return nil, errWorktreeRemoved
 	}
 	s.attachMu.Lock()
 	defer s.attachMu.Unlock()

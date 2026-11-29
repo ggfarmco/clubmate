@@ -92,6 +92,7 @@ type landPlan struct {
 	tree   string
 	note   string
 	keep   bool
+	caller string
 }
 
 type landLocks struct {
@@ -179,7 +180,7 @@ func planLand(ctx context.Context, a *app, c call) (*landPlan, error) {
 	if err != nil {
 		return nil, err
 	}
-	p := &landPlan{folder: f, own: own, into: args.Into}
+	p := &landPlan{folder: f, own: own, into: args.Into, caller: c.caller}
 	if p.into == "" {
 		if p.into, p.note, err = a.defaultInto(ctx, c.h, f, own, mode); err != nil {
 			return nil, err
@@ -498,6 +499,7 @@ func (p *landPlan) cleanup(ctx context.Context, a *app, h *pluginsdk.Host, works
 		return res
 	}
 	res.Removed = true
+	logError("vacate "+p.own.Path, consumers{h: h, workspaceID: workspaceID}.vacating(ctx, p.own.Path, p.own.Path, p.caller))
 	logError("drop base of "+p.own.Path, h.StorageDelete(ctx, baseTreeKey(p.own.Real)))
 	err = forceDeleteBranch(ctx, top, p.source, p.head)
 	a.dropBaseIfGone(ctx, h, p.folder.Trees[0], p.source)

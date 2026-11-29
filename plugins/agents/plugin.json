@@ -111,7 +111,7 @@
         "hidden": true,
         "remote": true,
         "agent": true,
-        "description": "Checkpoint the worktree and send a prompt to any agent session of the workspace; while a turn is running it goes into that turn when the agent supports steering, else it is queued. Sent by an agent while the target runs a tool call (a build, a test run), it waits in the queue until that call ends and then goes into the turn, because steering into a running call stops it; if a steer stops a call anyway, the target is told that the stop came from your prompt, not from the user. Sent by an agent, the target sees it as a message from that agent session (or another agent), not from the user, so it never counts as the user's approval; relay the user's own answer with agents.answer instead. A text whose first word is one of the target's slash commands (/compact) runs that command. Returns once the turn has started ({turn}: its number), the prompt reached the running turn or it is queued (null); the turn runs in the background. Prompting your own idle child fails with \"a session may run at most 8 child sessions at once\" when you are at the limit.",
+        "description": "Checkpoint the worktree and send a prompt to any agent session of the workspace; while a turn is running it goes into that turn when the agent supports steering, else it is queued. Sent by an agent while the target runs a tool call (a build, a test run), it waits in the queue until that call ends and then goes into the turn, because steering into a running call stops it; if a steer stops a call anyway, the target is told that the stop came from your prompt, not from the user. Sent by an agent, the target sees it as a message from that agent session (or another agent), not from the user, so it never counts as the user's approval; relay the user's own answer with agents.answer instead. A text whose first word is one of the target's slash commands (/compact) runs that command. Returns once the turn has started ({turn}: its number), the prompt reached the running turn or it is queued (null); the turn runs in the background. Prompting your own idle child fails with \"a session may run at most 8 child sessions at once\" when you are at the limit. A session whose worktree is gone (landed and removed, or deleted) refuses at once with \"This session's worktree was removed (landed or deleted).\"; nothing is queued.",
         "args": {
           "properties": {
             "session": {"type": "string", "description": "Session id."},
@@ -1491,7 +1491,8 @@
         "description": "Close every agent session whose worktree is inside the given path, stop their agent processes and delete their checkpoint refs; handles git.worktree.vacating before a worktree is removed.",
         "args": {
           "properties": {
-            "path": {"type": "string", "description": "Absolute worktree path."}
+            "path": {"type": "string", "description": "Absolute worktree path."},
+            "except": {"type": "string", "description": "Session id that stays open with its process: the session that called git.land."}
           },
           "required": ["path"]
         }

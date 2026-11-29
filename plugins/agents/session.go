@@ -3,7 +3,9 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"strings"
 	"sync"
@@ -282,6 +284,18 @@ func (u *setup) pending() bool {
 	default:
 		return true
 	}
+}
+
+func (s *session) worktreeGone() bool {
+	s.mu.RLock()
+	path := s.rec.Worktree
+	skip := s.rec.closed() || path == "" || s.setup.pending() || s.setup.failed()
+	s.mu.RUnlock()
+	if skip {
+		return false
+	}
+	_, err := os.Stat(path)
+	return errors.Is(err, fs.ErrNotExist)
 }
 
 func (s *session) settingUp() bool {
