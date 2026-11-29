@@ -389,7 +389,7 @@ func (a *app) playTurn(s *session, turn, epoch int, args promptArgs) (int, int, 
 	if !s.current(epoch) {
 		return 0, 0, promptArgs{}
 	}
-	s.awaitSteer()
+	s.awaitSteer(callTimeout)
 	status := ""
 	if err != nil {
 		status = failureStatus(err)
