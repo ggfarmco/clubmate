@@ -276,3 +276,153 @@ func TestSetHomeReplacesFirstFolder(t *testing.T) {
 	assert.Equal(t, []string{dir, extra}, got.Paths())
 	assert.Equal(t, []string{dir, extra}, got.Roots())
 }
+
+func TestGetServesCopyFromCacheUntilWrite(t *testing.T) {
+	cases := []struct {
+		name  string
+		write func(t *testing.T, s *workspace.Store, id, a, b string) error
+		check func(t *testing.T, got workspace.Workspace, err error, a, b string)
+	}{
+		{
+			name: "add folder",
+			write: func(t *testing.T, s *workspace.Store, id, a, b string) error {
+				_, err := s.AddRepo(t.Context(), id, t.TempDir(), workspace.FolderMeta{})
+				return err
+			},
+			check: func(t *testing.T, got workspace.Workspace, err error, a, b string) {
+				require.NoError(t, err)
+				assert.Len(t, got.Folders, 3)
+			},
+		},
+		{
+			name: "remove folder",
+			write: func(t *testing.T, s *workspace.Store, id, a, b string) error {
+				_, err := s.RemoveFolder(t.Context(), id, b)
+				return err
+			},
+			check: func(t *testing.T, got workspace.Workspace, err error, a, b string) {
+				require.NoError(t, err)
+				assert.Equal(t, []string{a}, got.Paths())
+			},
+		},
+		{
+			name: "set worktree",
+			write: func(t *testing.T, s *workspace.Store, id, a, b string) error {
+				_, err := s.SetWorktree(t.Context(), id, b, a)
+				return err
+			},
+			check: func(t *testing.T, got workspace.Workspace, err error, a, b string) {
+				require.NoError(t, err)
+				assert.Equal(t, a, got.Folders[1].Worktree)
+			},
+		},
+		{
+			name: "mark folder seen",
+			write: func(t *testing.T, s *workspace.Store, id, a, b string) error {
+				_, err := s.MarkFolderSeen(t.Context(), id, b)
+				return err
+			},
+			check: func(t *testing.T, got workspace.Workspace, err error, a, b string) {
+				require.NoError(t, err)
+				assert.True(t, got.Folders[1].Seen)
+			},
+		},
+		{
+			name: "rename",
+			write: func(t *testing.T, s *workspace.Store, id, a, b string) error {
+				return s.Rename(t.Context(), id, "renamed")
+			},
+			check: func(t *testing.T, got workspace.Workspace, err error, a, b string) {
+				require.NoError(t, err)
+				assert.Equal(t, "renamed", got.Name)
+			},
+		},
+		{
+			name: "touch",
+			write: func(t *testing.T, s *workspace.Store, id, a, b string) error {
+				return s.Touch(t.Context(), id, time.Unix(0, 42))
+			},
+			check: func(t *testing.T, got workspace.Workspace, err error, a, b string) {
+				require.NoError(t, err)
+				require.NotNil(t, got.LastOpenedAt)
+				assert.Equal(t, int64(42), got.LastOpenedAt.UnixNano())
+			},
+		},
+		{
+			name: "delete",
+			write: func(t *testing.T, s *workspace.Store, id, a, b string) error {
+				return s.Delete(t.Context(), id)
+			},
+			check: func(t *testing.T, got workspace.Workspace, err error, a, b string) {
+				assert.ErrorIs(t, err, workspace.ErrNotFound)
+			},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			s := openStore(t)
+			a, b := t.TempDir(), t.TempDir()
+			p, err := s.Create(t.Context(), "demo", []string{a})
+			require.NoError(t, err)
+			_, err = s.AddRepo(t.Context(), p.ID, b, workspace.FolderMeta{AddedBy: "agent"})
+			require.NoError(t, err)
+			require.NoError(t, s.Touch(t.Context(), p.ID, time.Unix(0, 7)))
+
+			first, err := s.Get(t.Context(), p.ID)
+			require.NoError(t, err)
+			loads := s.Loads()
+			first.Folders[0].Path = "/changed"
+			*first.LastOpenedAt = time.Unix(0, 9)
+			second, err := s.Get(t.Context(), p.ID)
+			require.NoError(t, err)
+			assert.Equal(t, loads, s.Loads())
+			assert.Equal(t, []string{a, b}, second.Paths())
+			require.NotNil(t, second.LastOpenedAt)
+			assert.Equal(t, int64(7), second.LastOpenedAt.UnixNano())
+
+			require.NoError(t, tc.write(t, s, p.ID, a, b))
+			got, err := s.Get(t.Context(), p.ID)
+			tc.check(t, got, err, a, b)
+		})
+	}
+}
+
+func TestSecondStoreOnTheSameFileTurnsTheCacheOff(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "db")
+	first, err := workspace.Open(path)
+	require.NoError(t, err)
+	t.Cleanup(func() { first.Close() })
+	p, err := first.Create(t.Context(), "w", []string{t.TempDir()})
+	require.NoError(t, err)
+	_, err = first.Get(t.Context(), p.ID)
+	require.NoError(t, err)
+
+	second, err := workspace.Open(path)
+	require.NoError(t, err)
+	t.Cleanup(func() { second.Close() })
+	require.NoError(t, second.Rename(t.Context(), p.ID, "renamed"))
+
+	got, err := first.Get(t.Context(), p.ID)
+	require.NoError(t, err)
+	assert.Equal(t, "renamed", got.Name)
+}
+
+func TestStoreOpenedAndClosedMeanwhileDropsTheCache(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "db")
+	first, err := workspace.Open(path)
+	require.NoError(t, err)
+	t.Cleanup(func() { first.Close() })
+	p, err := first.Create(t.Context(), "w", []string{t.TempDir()})
+	require.NoError(t, err)
+	_, err = first.Get(t.Context(), p.ID)
+	require.NoError(t, err)
+
+	second, err := workspace.Open(path)
+	require.NoError(t, err)
+	require.NoError(t, second.Rename(t.Context(), p.ID, "renamed"))
+	require.NoError(t, second.Close())
+
+	got, err := first.Get(t.Context(), p.ID)
+	require.NoError(t, err)
+	assert.Equal(t, "renamed", got.Name)
+}
