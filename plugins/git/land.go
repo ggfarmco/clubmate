@@ -431,6 +431,8 @@ func firstLine(s string) string {
 }
 
 func (p *landPlan) uncommit(ctx context.Context, commit, tree string) error {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), cleanupTimeout)
+	defer cancel()
 	dir := p.target.Path
 	changed, err := diffNames(ctx, dir, p.tree, tree)
 	if err != nil {
@@ -467,6 +469,8 @@ func (p *landPlan) uncommit(ctx context.Context, commit, tree string) error {
 }
 
 func (p *landPlan) undo(ctx context.Context) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), cleanupTimeout)
+	defer cancel()
 	_, err := mutate(ctx, p.target.Path, "reset", "-q", "--merge")
 	logError("undo squash", err)
 }

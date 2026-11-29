@@ -116,6 +116,7 @@ func TestLandKeepsTheHooksErrorWhenItOutlastsTheCall(t *testing.T) {
 	assert.True(t, failed, "%v", err)
 	assert.NotErrorIs(t, err, errLandMoved)
 	assert.Equal(t, p.old, gitT(t, repo, "rev-parse", "main"))
+	assert.Empty(t, gitT(t, repo, "diff", "--cached", "--name-only"))
 }
 
 func TestRefExistsTellsAMissingRefFromAGitError(t *testing.T) {
