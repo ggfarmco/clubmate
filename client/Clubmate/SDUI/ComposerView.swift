@@ -360,13 +360,14 @@ struct ComposerNodeView: View {
 
     private func chipLabel(menu: Bool) -> Text {
         let parts = chipParts
-        guard !parts.isEmpty else { return Text(chipHelp).foregroundStyle(theme.faint) }
+        let ink = menu ? theme.muted : theme.faint
+        guard !parts.isEmpty else { return Text(chipHelp).foregroundStyle(ink) }
         var label = Text("")
         for (i, part) in parts.enumerated() {
             if i > 0 { label = label + Text(" · ").foregroundStyle(theme.faint) }
-            label = label + Text(part.text).foregroundStyle(part.nonDefault ? theme.warning : theme.faint)
+            label = label + Text(part.text).foregroundStyle(part.nonDefault ? theme.warning : ink)
         }
-        return menu ? label + Text(" \(Image(systemName: "chevron.down"))").foregroundStyle(theme.faint) : label
+        return menu ? label + Text(" \(Image(systemName: "chevron.down"))").foregroundStyle(theme.muted) : label
     }
 
     @ViewBuilder private var settings: some View {
