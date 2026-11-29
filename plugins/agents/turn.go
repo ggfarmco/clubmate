@@ -208,6 +208,18 @@ func (a *app) cancelIf(s *session, user bool, live func() bool) bool {
 
 func (a *app) steerText(s *session, text string) {
 	s.mu.Lock()
+	held := s.running && len(s.openCallsLocked()) > 0
+	if held && !slices.ContainsFunc(s.heldTextsLocked(), func(h heldText) bool { return h.text == text }) {
+		s.heldTexts = append(s.heldTexts, heldText{turn: s.turn, text: text})
+	}
+	s.mu.Unlock()
+	if !held {
+		a.sendSteerText(s, text)
+	}
+}
+
+func (a *app) sendSteerText(s *session, text string) {
+	s.mu.Lock()
 	p, agentID := s.proc, s.rec.AgentSessionID
 	ok := s.running && !s.cancelRequested && !s.rec.closed() && p != nil && p.steering
 	s.mu.Unlock()

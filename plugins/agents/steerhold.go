@@ -33,8 +33,14 @@ type steerCut struct {
 	sender steerSender
 }
 
+type heldText struct {
+	turn int
+	text string
+}
+
 type steerState struct {
 	steerer   *steerWatch
+	heldTexts []heldText
 	steerWake chan struct{}
 	toolsFree func()
 	steerCut  func(steerCut)
@@ -171,8 +177,41 @@ func (s *session) steerToolLocked(was string, payload json.RawMessage) (bool, *s
 			s.steerer = nil
 		}
 	}
-	free := len(s.openCallsLocked()) <= 1 && slices.ContainsFunc(s.queue, func(q queuedPrompt) bool { return q.AfterTool })
+	free := len(s.openCallsLocked()) <= 1 && (len(s.heldTextsLocked()) > 0 || slices.ContainsFunc(s.queue, func(q queuedPrompt) bool { return q.AfterTool }))
 	return free, cut
+}
+
+func (s *session) heldTextsLocked() []heldText {
+	s.heldTexts = slices.DeleteFunc(s.heldTexts, func(h heldText) bool { return h.turn != s.turn })
+	return s.heldTexts
+}
+
+func (a *app) sendHeldTexts(s *session) {
+	for {
+		s.mu.Lock()
+		held := s.heldTextsLocked()
+		if len(held) == 0 || len(s.openCallsLocked()) > 0 {
+			s.mu.Unlock()
+			return
+		}
+		text := held[0].text
+		s.heldTexts = slices.Delete(held, 0, 1)
+		s.mu.Unlock()
+		if a.heldTextDue(s, text) {
+			a.sendSteerText(s, text)
+		}
+	}
+}
+
+func (a *app) heldTextDue(s *session, text string) bool {
+	rec := s.snapshot()
+	switch text {
+	case afkText:
+		return a.effectiveAFK(rec)
+	case orchestratorTaskText:
+		return rec.Task != nil
+	}
+	return true
 }
 
 func (a *app) sendAfterTool(s *session) {
@@ -183,6 +222,7 @@ func (a *app) sendAfterTool(s *session) {
 	if open > 0 {
 		return
 	}
+	a.sendHeldTexts(s)
 	tried := false
 	for {
 		s.mu.Lock()

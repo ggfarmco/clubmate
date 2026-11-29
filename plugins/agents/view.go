@@ -33,6 +33,7 @@ const (
 	installingNote = "Installing %s adapter…"
 	queuedNote     = "Queued, sent when the turn ends"
 	heldNote       = "Queued, not sent"
+	afterToolNote  = "After the tool call"
 	queuePrefix    = "queue/"
 
 	advisorHelp = "Advisor model for new sessions in this worktree"
@@ -513,6 +514,9 @@ func queueView(sc screen) sdui.Node {
 		text := strings.TrimSpace(q.Text)
 		if n := len(q.Attachments); n > 0 {
 			text = strings.Join(nonEmpty(text, strconv.Itoa(n)+" attached"), " · ")
+		}
+		if q.AfterTool && !q.Steering {
+			text = afterToolNote + " · " + text
 		}
 		rows = append(rows, sdui.HStack(sdui.MutedText(text), sdui.WithAction(sdui.Button(sid+"/"+queuePrefix+q.ID, "Remove", "xmark"), actUnqueue)))
 	}
