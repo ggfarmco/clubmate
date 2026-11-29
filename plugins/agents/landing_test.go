@@ -286,7 +286,7 @@ func TestFolderLockSurvivesRestart(t *testing.T) {
 	one.report(t, 0, "ready")
 	testutil.Eventually(t, func() bool { return f.landPrompts(t, one.kids[0].Session) == 1 }, wait)
 
-	f.restartAgents(t, one.workspace)
+	f.restartPlugin(t, one.workspace)
 	two.report(t, 0, "ready")
 
 	assert.Contains(t, two.waitState(t, 0, "waits").For, "pause")
@@ -300,7 +300,7 @@ func TestRestartWhileALandPromptIsOutLandsOnce(t *testing.T) {
 	l.report(t, 0, "ready")
 	testutil.Eventually(t, func() bool { return f.landPrompts(t, l.kids[0].Session) == 1 }, wait)
 
-	f.restartAgents(t, l.workspace)
+	f.restartPlugin(t, l.workspace)
 	f.waitStatus(t, l.workspace, l.kids[0].Session, "done")
 
 	assert.Equal(t, 1, f.landPrompts(t, l.kids[0].Session))
@@ -314,7 +314,7 @@ func TestRestartWhileReadyAsksOnceAndLandsOnce(t *testing.T) {
 	ready := l.waitState(t, 0, "ready")
 	require.NotEmpty(t, ready.Request)
 
-	f.restartAgents(t, l.workspace)
+	f.restartPlugin(t, l.workspace)
 
 	task := l.task(t)
 	assert.True(t, task.NeedsYou)
@@ -398,7 +398,7 @@ func TestAFKConnectedRepoIsCappedAtAPullRequest(t *testing.T) {
 	require.NoError(t, f.run(t, workspace, "agents.new", map[string]any{"finish": "merge", "prompt": "plan", "afk": true}, &owner))
 	f.waitStatus(t, workspace, owner.Session, "done")
 	require.Equal(t, "connected", f.connect(t, workspace, owner.Session, map[string]any{"path": other}).Status)
-	f.restartAgents(t, workspace)
+	f.restartPlugin(t, workspace)
 	l := &landing{f: f, workspace: workspace, owner: owner.Session, repos: []string{other}}
 	require.NoError(t, f.declareTask(t, workspace, l.owner, "pause", map[string]any{"path": other, "order": 1, "landsBy": "merge", "source": "its CLAUDE.md"}))
 	var kid child
@@ -477,7 +477,7 @@ func TestLandedPRIsSeenAtPluginStart(t *testing.T) {
 	assert.Contains(t, l.waitState(t, 1, "waits").For, filepath.Base(l.repos[0]))
 
 	l.mergeInto(t, 0)
-	f.restartAgents(t, l.workspace)
+	f.restartPlugin(t, l.workspace)
 
 	l.waitState(t, 0, "merged")
 	testutil.Eventually(t, func() bool { return f.landPrompts(t, l.kids[1].Session) == 1 }, wait)
@@ -821,7 +821,7 @@ func TestQueuedLandPromptIsSentAgainAfterARestart(t *testing.T) {
 	f := startGit(t, map[string]any{"resume": true, "prompt": []map[string]any{{"match": "hold", "wait": filepath.Join(t.TempDir(), "hold")}}})
 	l := queuedLandPrompt(t, f)
 
-	f.restartAgents(t, l.workspace)
+	f.restartPlugin(t, l.workspace)
 
 	testutil.Eventually(t, func() bool { return f.landPrompts(t, l.kids[0].Session) == 1 }, wait)
 }
@@ -832,7 +832,7 @@ func TestLostLandPromptOfALandedRepoIsNotSent(t *testing.T) {
 	l := queuedLandPrompt(t, f)
 	l.mergeInto(t, 0)
 
-	f.restartAgents(t, l.workspace)
+	f.restartPlugin(t, l.workspace)
 
 	l.waitState(t, 0, "merged")
 	assert.Zero(t, f.landPrompts(t, l.kids[0].Session))

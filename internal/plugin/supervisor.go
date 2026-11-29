@@ -98,6 +98,8 @@ type Supervisor struct {
 	pingTimeout time.Duration
 	pingMisses  int
 	silence     time.Duration
+	stopAsk     time.Duration
+	stopExit    time.Duration
 	onStop      func(id string)
 	resourceDir string
 	env         []string
@@ -176,6 +178,10 @@ func WithStuckSilence(d time.Duration) SupervisorOption {
 	return func(s *Supervisor) { s.silence = d }
 }
 
+func WithShutdownTimeout(d time.Duration) SupervisorOption {
+	return func(s *Supervisor) { s.stopAsk, s.stopExit = d, d }
+}
+
 func WithOnStop(fn func(id string)) SupervisorOption {
 	return func(s *Supervisor) { s.onStop = fn }
 }
@@ -208,6 +214,8 @@ func NewSupervisor(srv *rpc.Server, dirs paths.Dirs, logger *slog.Logger, opts .
 		pingTimeout: defaultPingTimeout,
 		pingMisses:  defaultPingMisses,
 		silence:     defaultStuckSilence,
+		stopAsk:     shutdownRequestTimeout,
+		stopExit:    termAfter,
 		plugins:     map[string]*instance{},
 		moved:       make(chan struct{}),
 		enabled:     Manifest.DefaultEnabled,
@@ -647,14 +655,14 @@ func (s *Supervisor) changed(id string, running bool) {
 }
 
 func (s *Supervisor) shutdown(id string, p *process) {
-	ctx, cancel := context.WithTimeout(s.hurryCtx, shutdownRequestTimeout)
+	ctx, cancel := context.WithTimeout(s.hurryCtx, s.stopAsk)
 	_, err := callConn(ctx, p.conn, id, "plugin.shutdown", json.RawMessage("{}"))
 	cancel()
 	if err != nil {
 		s.logger.Debug("plugin shutdown request", "pid", p.cmd.Process.Pid, "err", err)
 	}
 	p.conn.Close()
-	if p.waitExit(termAfter, s.hurryCtx.Done()) {
+	if p.waitExit(s.stopExit, s.hurryCtx.Done()) {
 		return
 	}
 	p.signal(syscall.SIGTERM)

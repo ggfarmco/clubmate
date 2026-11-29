@@ -31,12 +31,13 @@ const (
 	notifyDone       = "done"
 	notifyStuck      = "stuck"
 
-	endPostMax    = 2
-	endPostWindow = 10 * time.Second
-	endHold       = 5 * time.Second
-	endHoldEnv    = "CLUBMATE_AGENTS_END_HOLD"
-	saveHoldEnv   = "CLUBMATE_AGENTS_SAVE_HOLD"
-	shutdownFlush = 1500 * time.Millisecond
+	endPostMax       = 2
+	endPostWindow    = 10 * time.Second
+	endHold          = 5 * time.Second
+	endHoldEnv       = "CLUBMATE_AGENTS_END_HOLD"
+	saveHoldEnv      = "CLUBMATE_AGENTS_SAVE_HOLD"
+	shutdownFlush    = 1500 * time.Millisecond
+	shutdownFlushEnv = "CLUBMATE_AGENTS_SHUTDOWN_FLUSH"
 
 	doneOpenFormat   = "Done · %d open"
 	listedOpenFormat = "%s · %d open"

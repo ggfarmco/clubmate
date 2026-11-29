@@ -80,7 +80,7 @@ func TestReposSheetIsOfferedOnceAndRemembered(t *testing.T) {
 	f.h.Event(t, workspace, "agents.sheet", "reposSheet/cancel", "addReposCancel", nil)
 	f.h.WaitSlot(t, workspace, "agents.sheet", func(n sdui.Node) bool { return n.Type == "empty" })
 
-	f.restartAgents(t, workspace)
+	f.restartPlugin(t, workspace)
 	require.NoError(t, f.h.Client(t).Call(t.Context(), "ui.unsubscribe", map[string]string{"subscription": f.subs[workspace]}, nil))
 	f.subscribe(t, workspace)
 

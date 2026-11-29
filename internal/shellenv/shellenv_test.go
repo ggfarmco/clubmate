@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"clubmate/internal/shellenv"
+	"clubmate/internal/testutil"
 )
 
 func fakeShell(t *testing.T, body string) string {
@@ -44,7 +45,7 @@ func TestResolveTimesOut(t *testing.T) {
 	_, err := shellenv.Resolve(ctx, shell)
 
 	require.Error(t, err)
-	require.Less(t, time.Since(start), time.Second)
+	require.Less(t, time.Since(start), testutil.Timeout(time.Second))
 }
 
 func TestMalformedEntriesAreSkipped(t *testing.T) {

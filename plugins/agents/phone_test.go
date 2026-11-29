@@ -276,7 +276,7 @@ func TestResendWithTheSameKeyGetsTheFirstResult(t *testing.T) {
 		return err == nil
 	}, wait)
 	require.Equal(t, 2, first.Closed)
-	f.restartAgents(t, l.workspace)
+	f.restartPlugin(t, l.workspace)
 
 	require.NoError(t, f.run(t, l.workspace, "agents.archive", args, &again))
 

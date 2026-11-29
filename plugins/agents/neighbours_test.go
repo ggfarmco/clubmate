@@ -201,7 +201,7 @@ func TestNeighboursBlockFromSecondPromptOnlyNewPairs(t *testing.T) {
 
 	f.prompt(t, workspace, self.Session, "next")
 	f.waitStatus(t, workspace, self.Session, "done")
-	f.restartAgents(t, workspace)
+	f.restartPlugin(t, workspace)
 	f.prompt(t, workspace, self.Session, "next")
 	f.waitStatus(t, workspace, self.Session, "done")
 	write(t, filepath.Join(self.Worktree, "b.go"), "s\n")

@@ -307,7 +307,7 @@ func TestOperationDoesNotWaitForTheSquashCheck(t *testing.T) {
 	res := awaitOp(t, h, id, "git.worktree-new", map[string]any{"branch": "pay", "switch": false})
 
 	require.Empty(t, res.Error)
-	assert.Less(t, time.Since(start), 5*time.Second)
+	assert.Less(t, time.Since(start), testutil.Timeout(5*time.Second))
 }
 
 func TestWorktreeStateCountsDirtyAndUnpushed(t *testing.T) {

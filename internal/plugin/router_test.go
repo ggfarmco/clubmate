@@ -209,7 +209,7 @@ func TestCallToPluginDyingAtStartFailsAtOnce(t *testing.T) {
 	err := c.Call(t.Context(), "command.run", map[string]any{"id": "echo.say", "workspaceId": p.ID, "args": map[string]any{"text": "hi"}}, nil)
 
 	assert.ErrorIs(t, err, rpc.ErrPluginUnavailable)
-	assert.Less(t, time.Since(started), 4*time.Second)
+	assert.Less(t, time.Since(started), testutil.Timeout(4*time.Second))
 }
 
 type noopHandler struct{}

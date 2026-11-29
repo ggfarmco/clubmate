@@ -99,8 +99,7 @@ ship() {
   git -C "$WORK" remote add origin "$ORIGIN"
   git -C "$WORK" push -q origin main
   [[ "$(git -C "$WORK" remote get-url origin)" == "$ORIGIN" ]] || fail "fixture origin is not the local bare repo"
-  printf '#!/bin/bash\necho "$*" >>"%s/notify.log"\n' "$STATE" >"$STATE/clubmate"
-  chmod +x "$STATE/clubmate"
+  fake_clubmate
   export STATE ORIGIN VERSION GREEN CI_LATER="$ci_later"
   SHIP_GH="$TMP/gh" SHIP_CLUBMATE="$STATE/clubmate" SHIP_POLL_SECONDS=0 \
     "$WORK/scripts/release/ship.sh" "$VERSION" "$SHA" ws_test >"$STATE/out" 2>&1 || status=$?
@@ -111,6 +110,20 @@ ship() {
   grep -q "^run watch 100 " "$STATE/gh.log" && fail "ship.sh watched the stale release run 100"
   grep -q -- "--kind done .*v$VERSION published (release run 200)" "$STATE/notify.log" || fail "no done notification for run 200"
   return 0
+}
+
+fake_clubmate() {
+  printf '#!/bin/bash\necho "$*" >>"%s/notify.log"\n[[ "$*" == *backlog.list* ]] && cat "%s/backlog.json" 2>/dev/null || true\n' "$STATE" "$STATE" >"$STATE/clubmate"
+  chmod +x "$STATE/clubmate"
+}
+
+file_flaky() {
+  STATE="$TMP/$1"
+  mkdir -p "$STATE"
+  fake_clubmate
+  [[ -n "$2" ]] && printf '%s' "$2" >"$STATE/backlog.json"
+  export STATE GREEN=green
+  SHIP_GH="$TMP/gh" SHIP_CLUBMATE="$STATE/clubmate" "$ROOT/scripts/release/flaky-backlog.sh" green ws_test >"$STATE/out" 2>&1 || fail "flaky-backlog.sh exited $?"
 }
 
 fail() {
@@ -128,7 +141,20 @@ echo "ok: ship.sh tags only after the ci run started and watches the new release
 
 ship replaced '{"status":"completed","conclusion":"cancelled"}'
 [[ "$(tag_sha)" == "$GREEN" ]] || fail "tag v$VERSION is not on the green commit $GREEN"
-for want in "backlog.add" '"title": "Flaky tests in ci run 40 ' "TestRace"; do
+for want in "backlog.add" "epic/flaky" "[ci run 40](https://github.com/ggfarmco/clubmate/actions/runs/40)" '`TestRace`'; do
   grep -qF -- "$want" "$STATE/notify.log" || fail "the flaky tests of the green commit's ci run 40 were not filed: no $want"
 done
 echo "ok: ship.sh ships the newest green commit when the ci run was replaced"
+
+file_flaky rolling '{"tasks":[{"id":7,"description":"Earlier text."}]}'
+grep -q "backlog.add" "$STATE/notify.log" && fail "flaky-backlog.sh filed a new task next to the open epic/flaky task"
+grep -F "backlog.update" "$STATE/notify.log" | grep -F '"id":7' | grep -F "Earlier text." | grep -qF -- '- [ci run 40](https://github.com/ggfarmco/clubmate/actions/runs/40) (green): `TestRace`' || fail "flaky-backlog.sh did not append ci run 40 to task 7"
+echo "ok: flaky-backlog.sh appends the run to the open epic/flaky task"
+
+file_flaky again '{"tasks":[{"id":7,"description":"- [ci run 40](https://github.com/ggfarmco/clubmate/actions/runs/40) (green): `TestRace`"}]}'
+grep -qE "backlog\.(add|update)" "$STATE/notify.log" && fail "flaky-backlog.sh filed ci run 40 twice"
+echo "ok: flaky-backlog.sh files a run once"
+
+FLAKY_RUNS_KEEP=2 file_flaky capped '{"tasks":[{"id":7,"description":"Earlier text.\n- [ci run 38](u38) (a): `A`\n- [ci run 39](u39) (b): `B`"}]}'
+grep -F "backlog.update" "$STATE/notify.log" | grep -F "Earlier text." | grep -F "ci run 39" | grep -F "ci run 40" | grep -qvF "ci run 38" || fail "flaky-backlog.sh did not drop the oldest run past FLAKY_RUNS_KEEP"
+echo "ok: flaky-backlog.sh keeps the last FLAKY_RUNS_KEEP runs"

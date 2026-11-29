@@ -10,6 +10,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"clubmate/internal/testutil"
 )
 
 func TestAskReturnsWhileAChildHoldsStdout(t *testing.T) {
@@ -39,7 +41,7 @@ func TestAskReturnsWhileAChildHoldsStdout(t *testing.T) {
 	_, err := Ask(ctx, Haiku, "system", "input")
 
 	require.Error(t, err)
-	assert.Less(t, time.Since(start), 10*time.Second)
+	assert.Less(t, time.Since(start), testutil.Timeout(10*time.Second))
 }
 
 func TestFindSkipsHomePathsWithoutHome(t *testing.T) {

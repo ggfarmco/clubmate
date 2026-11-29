@@ -45,7 +45,7 @@ func TestTaskKeepsOrderAcrossRestart(t *testing.T) {
 		map[string]any{"path": second, "order": 2, "landsBy": "merge", "source": "the plan"},
 		map[string]any{"path": first, "order": 1, "landsBy": "pr", "source": "its CLAUDE.md"},
 	))
-	f.restartAgents(t, workspace)
+	f.restartPlugin(t, workspace)
 
 	got := f.session(t, workspace, session).Task
 	require.NotNil(t, got)

@@ -1181,7 +1181,7 @@ func TestRestartWithAGateWaitingForTrustPostsNoSecondNotification(t *testing.T) 
 	d := startDoneIn(t, nil, heldReviewOnly, map[string]any{}, map[string]any{"prompt": []map[string]any{{"match": "WORK", "run": "sed -i '' 's/Review\\./Check./' .clubmate/graphs/held.json"}}}, nil)
 	d.f.waitNotes(t, func(n []notePost) bool { return len(notesOf(n, d.gate)) == 1 })
 
-	d.f.restartAgents(t, d.workspace)
+	d.f.restartPlugin(t, d.workspace)
 
 	d.f.postItems(t, d.workspace, d.session, decision("Lists"))
 	testutil.Eventually(t, func() bool { return d.f.session(t, d.workspace, d.session).OpenCount == 1 }, wait)
@@ -1470,7 +1470,7 @@ func TestUnreadGatesHoldOnlyTheGatedRepoAndShowAfterARestart(t *testing.T) {
 	gate := f.doneGate(t, workspace, gated, nil)
 	held, done := f.newSession(t, workspace), f.newSession(t, elsewhere)
 	f.h.FailKVReads(t, "agents", "land-gates")
-	f.restartAgents(t, workspace)
+	f.restartPlugin(t, workspace)
 
 	f.prompt(t, workspace, held, "WORK")
 	f.prompt(t, elsewhere, done, "WORK")
@@ -1481,7 +1481,7 @@ func TestUnreadGatesHoldOnlyTheGatedRepoAndShowAfterARestart(t *testing.T) {
 		return h != nil && h.Gate == gate && f.landingWords(t, workspace, held) == "held · checking again"
 	}
 	testutil.Eventually(t, unread, wait)
-	f.restartAgents(t, workspace)
+	f.restartPlugin(t, workspace)
 	testutil.Eventually(t, unread, wait)
 }
 
@@ -1520,7 +1520,7 @@ func TestHoldIsAskedAboutWhenTheGraphEngineFailsToStart(t *testing.T) {
 	d.reviewer(t)
 	d.f.h.FailKVReads(t, "agents", "graph/")
 
-	d.f.restartAgents(t, d.workspace)
+	d.f.restartPlugin(t, d.workspace)
 
 	testutil.Eventually(t, func() bool {
 		h := d.f.held(t, d.workspace, d.session)

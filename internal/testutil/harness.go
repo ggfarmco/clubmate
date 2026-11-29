@@ -35,6 +35,7 @@ import (
 const (
 	harnessStopTimeout = 15 * time.Second
 	harnessWait        = 5 * time.Second
+	pluginShutdownWait = 2 * time.Second
 	pluginLogTail      = 16 << 10
 )
 
@@ -72,7 +73,7 @@ func NewHarness(t *testing.T, opts ...plugin.SupervisorOption) *PluginHarness {
 	t.Cleanup(func() { store.Close() })
 	h.KV = store
 	h.Srv = rpc.NewServer(h.Svc, h.Bus, rpc.WithKV(store))
-	opts = append([]plugin.SupervisorOption{plugin.WithOnStop(h.Store.ClearOwner), plugin.WithBus(h.Bus), plugin.WithEnabled(func(m plugin.Manifest) bool { return h.Control.StartEnabled(m) })}, opts...)
+	opts = append([]plugin.SupervisorOption{plugin.WithShutdownTimeout(Timeout(pluginShutdownWait)), plugin.WithOnStop(h.Store.ClearOwner), plugin.WithBus(h.Bus), plugin.WithEnabled(func(m plugin.Manifest) bool { return h.Control.StartEnabled(m) })}, opts...)
 	h.Sup = plugin.NewSupervisor(h.Srv, h.Dirs, slog.New(slog.NewTextHandler(&h.logs, nil)), opts...)
 	h.Srv.SetPluginRestart(h.Sup.Restart)
 	return h
@@ -91,7 +92,7 @@ func (h *PluginHarness) Start(t *testing.T, searchPath ...string) {
 	h.Srv.SetUI(h.Store, internalsdui.NewSections(plugin.SectionDefs(manifests), plugin.ViewDefs(manifests, slog.New(slog.DiscardHandler))...), router)
 	h.Sup.Start(context.Background(), manifests)
 	t.Cleanup(func() {
-		ctx, cancel := context.WithTimeout(context.Background(), harnessStopTimeout)
+		ctx, cancel := context.WithTimeout(context.Background(), Timeout(harnessStopTimeout))
 		defer cancel()
 		h.Sup.Stop(ctx)
 	})

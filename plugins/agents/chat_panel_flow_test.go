@@ -212,7 +212,7 @@ func TestChatPanelStateSurvivesRestart(t *testing.T) {
 	f.h.Event(t, workspace, codeSlot, chatBackNode, actChatBack, nil)
 	f.h.WaitSlot(t, workspace, codeSlot, picking(t, first, reasonLast))
 
-	f.restartAgents(t, workspace)
+	f.restartPlugin(t, workspace)
 
 	f.h.WaitSlot(t, workspace, codeSlot, picking(t, first, reasonLast))
 }
@@ -228,7 +228,7 @@ func TestChatPanelReadsLegacyCodeKey(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, f.h.KV.Set(t.Context(), "agents", "code/"+workspace, raw))
 
-	f.restartAgents(t, workspace)
+	f.restartPlugin(t, workspace)
 
 	f.h.WaitSlot(t, workspace, codeSlot, chatting(first))
 	testutil.Eventually(t, func() bool {

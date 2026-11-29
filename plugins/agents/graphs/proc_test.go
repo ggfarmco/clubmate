@@ -103,13 +103,13 @@ func TestShellRunnerStopsOnContext(t *testing.T) {
 	start := time.Now()
 	res := shellRunner{grace: 200 * time.Millisecond}.Run(ctx, stepSpec{Dir: t.TempDir(), Shell: "sleep 30", Timeout: time.Minute, OutPath: filepath.Join(t.TempDir(), "x.log")}, func(int) {})
 	assert.Equal(t, "stopped", res.Reason)
-	assert.Less(t, time.Since(start), time.Second)
+	assert.Less(t, time.Since(start), testutil.Timeout(time.Second))
 }
 
 func TestShellRunnerBackgroundChildDoesNotHang(t *testing.T) {
 	start := time.Now()
 	res, dir := runShell(t, "sleep 30 & echo $! > child; echo started", 10*time.Second)
-	assert.Less(t, time.Since(start), 3*time.Second)
+	assert.Less(t, time.Since(start), testutil.Timeout(3*time.Second))
 	assert.Equal(t, 0, res.ExitCode)
 	assert.Empty(t, res.Reason)
 	assert.Equal(t, "started", res.Tail)
