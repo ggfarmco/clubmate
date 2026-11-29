@@ -1,61 +1,39 @@
 package main
 
 import (
-	"errors"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 
 	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/internal/tuihost"
 )
 
 const (
-	ghosttyTerm = "xterm-ghostty"
-	exitUnblock = `autocmd VimLeave * lua if #vim.api.nvim_list_uis() == 0 then vim.api.nvim_input("<CR>") end`
+	exitUnblock     = `autocmd VimLeave * lua if #vim.api.nvim_list_uis() == 0 then vim.api.nvim_input("<CR>") end`
+	bundledNvimPath = "nvim/bin/nvim"
 )
 
-var (
-	errNvimNotInPATH = errors.New("nvim not found in PATH")
-	scrubEnv         = []string{"VIM", "VIMRUNTIME"}
-)
+var scrubEnv = []string{"VIM", "VIMRUNTIME"}
 
-type launch struct {
-	Path       string
-	Args       []string
-	Env        []string
-	Unset      []string
-	PathAppend []string
-}
-
-func nvimLaunch() (launch, error) {
-	l := launch{
-		Env:   []string{"NVIM_APPNAME=" + appName(), "COLORTERM=truecolor"},
-		Args:  []string{"--cmd", exitUnblock},
-		Unset: slices.Clone(scrubEnv),
+func nvimLaunch() (tuihost.Launch, error) {
+	l, err := tuihost.BaseLaunch(bundledNvimPath, "nvim")
+	if err != nil {
+		return tuihost.Launch{}, err
 	}
-	if dir := terminfoDir(); dir != "" {
-		l.Env = append(l.Env, "TERM="+ghosttyTerm, "TERMINFO="+dir)
-	}
+	l.Env = append([]string{"NVIM_APPNAME=" + appName()}, l.Env...)
+	l.Args = []string{"--cmd", exitUnblock}
+	l.Unset = slices.Clone(scrubEnv)
 	if file := themeFile(); file != "" {
 		if _, err := os.Stat(file); err == nil {
 			l.Env = append(l.Env, themeFileEnv+"="+file)
 		}
 	}
-	if tools := pluginsdk.ToolsDir(); tools != "" {
-		l.PathAppend = []string{tools}
-	}
-	if l.Path = bundledNvim(); l.Path != "" {
+	if l.Path == tuihost.Bundled(bundledNvimPath) {
 		if distro := distroInit(); distro != "" {
 			l.Args = append([]string{"-u", distro}, l.Args...)
 		}
-		return l, nil
 	}
-	path, err := exec.LookPath("nvim")
-	if err != nil {
-		return launch{}, errNvimNotInPATH
-	}
-	l.Path = path
 	return l, nil
 }
 
@@ -78,31 +56,6 @@ func distroInit() string {
 	return path
 }
 
-func terminfoDir() string {
-	dir := pluginsdk.ResourcesDir()
-	if dir == "" {
-		return ""
-	}
-	dir = filepath.Join(dir, "terminfo")
-	if info, err := os.Stat(filepath.Join(dir, "78", ghosttyTerm)); err != nil || !info.Mode().IsRegular() {
-		return ""
-	}
-	return dir
-}
-
-func bundledNvim() string {
-	dir := pluginsdk.ResourcesDir()
-	if dir == "" {
-		return ""
-	}
-	path := filepath.Join(dir, "nvim", "bin", "nvim")
-	info, err := os.Stat(path)
-	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0o111 == 0 {
-		return ""
-	}
-	return path
-}
-
 func distroInUse() bool {
-	return bundledNvim() != "" && distroInit() != ""
+	return tuihost.Bundled(bundledNvimPath) != "" && distroInit() != ""
 }

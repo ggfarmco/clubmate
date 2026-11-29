@@ -99,8 +99,8 @@ func (a *app) reviewCommand(ctx context.Context, h *pluginsdk.Host, cmd pluginsd
 	caller, title := a.callerSession(ctx, h, cmd)
 	from := cmp.Or(args.Cwd, caller.Worktree)
 	if from == "" {
-		if e, err := a.active(ctx, h, cmd.WorkspaceID); err == nil && e != nil {
-			from = e.root
+		if e, err := a.host.Active(ctx, h, cmd.WorkspaceID); err == nil && e != nil {
+			from = e.Root
 		}
 	}
 	if from == "" {
@@ -189,13 +189,13 @@ func (a *app) openReview(ctx context.Context, h *pluginsdk.Host, workspaceID str
 	if c == nil {
 		return nil, errNoEditor
 	}
-	r, err := a.startReview(ctx, h, workspaceID, e.root, c, req)
+	r, err := a.startReview(ctx, h, workspaceID, e.Root, c, req)
 	if err != nil {
-		e.setOpenError(shortError(err.Error()))
+		e.X.setOpenError(shortError(err.Error()))
 		a.scheduleStatus(h, e)
 		return nil, err
 	}
-	focusMain(ctx, h, workspaceID, contract.OpenedForReview)
+	a.host.FocusMain(ctx, h, workspaceID, contract.OpenedForReview)
 	return r, nil
 }
 

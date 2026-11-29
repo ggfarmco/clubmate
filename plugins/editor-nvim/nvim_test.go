@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"encoding/json"
 	"os"
 	"os/exec"
@@ -19,7 +18,7 @@ import (
 	"clubmate/internal/testutil"
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
-	"clubmate/plugins/internal/editorroot"
+	"clubmate/plugins/internal/tuihost"
 )
 
 func TestOwnedSocketAcceptsDistroArgv(t *testing.T) {
@@ -49,28 +48,12 @@ func TestStopRootOutlastsAStartingNeovim(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, json.Unmarshal(raw, &m))
 	connect := socketWait + startupWait + rpcTimeout
-	assert.GreaterOrEqual(t, rootBudget, 2*connect+2*rpcTimeout)
+	assert.GreaterOrEqual(t, tuihost.RootBudget, 2*connect+2*rpcTimeout)
 	for _, id := range []string{"editor-nvim.stop-root", "editor-nvim.release-root"} {
 		i := slices.IndexFunc(m.Contributes.Commands, func(c command) bool { return c.ID == id })
 		require.GreaterOrEqual(t, i, 0, id)
-		assert.GreaterOrEqual(t, time.Duration(m.Contributes.Commands[i].Timeout)*time.Second, rootBudget+5*time.Second, id)
+		assert.GreaterOrEqual(t, time.Duration(m.Contributes.Commands[i].Timeout)*time.Second, tuihost.RootBudget+5*time.Second, id)
 	}
-}
-
-func TestStopRootGivesUpWhileTheEditorIsBusy(t *testing.T) {
-	a := &app{editors: map[editorKey]*editor{}, roots: editorroot.NewRoots(), stopping: map[editorKey]bool{}}
-	e := a.editorAt("ws", "/repo/wt")
-	e.life.Lock()
-	defer e.life.Unlock()
-	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
-	defer cancel()
-
-	err := a.stopEditor(ctx, nil, e, []string{"s1"}, true)
-
-	require.ErrorIs(t, err, context.DeadlineExceeded)
-	assert.ErrorIs(t, err, errEditorBusy)
-	assert.False(t, a.isStopping("ws", "/repo/wt"))
-	assert.Same(t, e, a.lookup("ws", "/repo/wt"))
 }
 
 func TestDialWaitsUntilSocketListens(t *testing.T) {
@@ -146,7 +129,7 @@ func TestConnectWaitsForStartupBeforeAUIAttaches(t *testing.T) {
 	case <-time.After(testutil.Timeout(socketWait)):
 	}
 	require.NotNil(t, c, "connect did not return after a UI attached")
-	t.Cleanup(c.close)
+	t.Cleanup(c.Close)
 	var set int
 	require.NoError(t, c.v.Var("clubmate_test_init", &set))
 	assert.Equal(t, 1, set)
@@ -245,7 +228,7 @@ func distroClient(t *testing.T) (*client, *eventLog) {
 	events := &eventLog{}
 	c, err := connect(t.Context(), sock, events.add)
 	require.NoError(t, err)
-	t.Cleanup(c.close)
+	t.Cleanup(c.Close)
 	return c, events
 }
 

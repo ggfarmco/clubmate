@@ -27,7 +27,7 @@ type fileEvent struct {
 func (a *app) nvimEvent(h *pluginsdk.Host, e *editor, ev nvimEvent) {
 	ctx := context.Background()
 	if ev.Event == openErrorEvent {
-		e.setOpenError(shortError(ev.Message))
+		e.X.setOpenError(shortError(ev.Message))
 		a.scheduleStatus(h, e)
 		return
 	}
@@ -44,33 +44,33 @@ func (a *app) nvimEvent(h *pluginsdk.Host, e *editor, ev nvimEvent) {
 		return
 	}
 	if ev.Event == "TabEnter" || ev.Event == "BufEnter" {
-		a.setTab(e.id, e.root, ev.Tab, ev.conn)
-		go a.publishCurrent(ctx, h, e.id, e.root)
+		a.setTab(e.ID, e.Root, ev.Tab, ev.conn)
+		go a.publishCurrent(ctx, h, e.ID, e.Root)
 	}
 	branch, refresh := "", ev.Event == "BufEnter" || ev.Event == "DirChanged"
 	if refresh {
-		branch = gitrepo.BranchAt(ctx, branchDir(ev.File, e.root))
+		branch = gitrepo.BranchAt(ctx, branchDir(ev.File, e.Root))
 	}
-	e.update(ev, branch, refresh)
+	e.X.update(ev, branch, refresh)
 	a.scheduleStatus(h, e)
-	if ev.Event == "BufEnter" && e.share(ev.File) {
-		if _, err := h.Publish(ctx, fileTopic, fileEvent{Workspace: e.id, Root: e.root, Path: ev.File}); err != nil {
+	if ev.Event == "BufEnter" && e.X.share(ev.File) {
+		if _, err := h.Publish(ctx, fileTopic, fileEvent{Workspace: e.ID, Root: e.Root, Path: ev.File}); err != nil {
 			logError("publish file", err)
 		}
 	}
 }
 
 func (a *app) refreshStatus(h *pluginsdk.Host, workspaceID string) {
-	for _, e := range a.workspaceEditors(workspaceID) {
-		if a.isCurrent(e) {
+	for _, e := range a.host.Workspace(workspaceID) {
+		if a.host.IsCurrent(e) {
 			a.scheduleStatus(h, e)
 		}
 	}
 }
 
 func (a *app) openDoc(h *pluginsdk.Host, e *editor, path string) {
-	if err := h.RunCommand(context.Background(), "docs.open", e.id, map[string]string{"path": path}, nil); err != nil {
-		e.setOpenError(shortError(err.Error()))
+	if err := h.RunCommand(context.Background(), "docs.open", e.ID, map[string]string{"path": path}, nil); err != nil {
+		e.X.setOpenError(shortError(err.Error()))
 		a.scheduleStatus(h, e)
 	}
 }
@@ -99,12 +99,12 @@ func (a *app) unwatch(ctx context.Context, h *pluginsdk.Host, workspaceID string
 func (a *app) refreshBranches(h *pluginsdk.Host, workspaceID string) {
 	a.branchMu.Lock()
 	defer a.branchMu.Unlock()
-	for _, e := range a.workspaceEditors(workspaceID) {
-		if e.connected() == nil {
+	for _, e := range a.host.Workspace(workspaceID) {
+		if connected(e) == nil {
 			continue
 		}
-		file := e.current().File
-		if e.setBranch(file, gitrepo.BranchAt(context.Background(), branchDir(file, e.root))) {
+		file := e.X.current().File
+		if e.X.setBranch(file, gitrepo.BranchAt(context.Background(), branchDir(file, e.Root))) {
 			a.scheduleStatus(h, e)
 		}
 	}

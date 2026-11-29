@@ -1,0 +1,16 @@
+{
+  "id": "tuidemo",
+  "name": "Demo",
+  "version": "0.1.0",
+  "protocol": 1,
+  "command": ["tuidemo"],
+  "contributes": {
+    "sections": [{"id": "tuidemo", "title": "Demo", "icon": "terminal", "order": 50}],
+    "commands": [
+      {"id": "tuidemo.restart", "title": "Restart Demo", "args": {"properties": {"force": {"type": "boolean", "description": "Restart even with unsaved changes."}}}},
+      {"id": "tuidemo.stop-root", "title": "Stop worktree", "hidden": true, "timeout": 60, "handles": ["git.worktree.removing"], "args": {"properties": {"root": {"type": "string", "description": "Worktree root."}, "force": {"type": "boolean", "description": "Stop even with unsaved changes."}}, "required": ["root"]}},
+      {"id": "tuidemo.release-root", "title": "Release worktree", "hidden": true, "timeout": 60, "handles": ["git.worktree.released"], "args": {"properties": {"root": {"type": "string", "description": "Worktree root."}}, "required": ["root"]}},
+      {"id": "tuidemo.unsaved", "title": "Unsaved files", "hidden": true, "args": {"properties": {"root": {"type": "string", "description": "Worktree root."}}, "required": ["root"]}}
+    ]
+  }
+}
