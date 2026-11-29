@@ -35,6 +35,8 @@ const (
 	afkKey     = "afk/default"
 
 	titleRunes   = 80
+	renameRunes  = 24
+	titleAsksMax = 3
 	summaryRunes = 200
 )
 
@@ -53,6 +55,7 @@ type record struct {
 	Trigger         string         `json:"trigger,omitempty"`
 	Title           string         `json:"title"`
 	TitleSet        bool           `json:"titleSet,omitempty"`
+	TitleAsks       int            `json:"titleAsks,omitempty"`
 	Status          string         `json:"status"`
 	Mode            string         `json:"mode"`
 	ModeLabel       string         `json:"modeLabel,omitempty"`

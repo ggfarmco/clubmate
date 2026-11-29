@@ -561,6 +561,68 @@ func TestNewTitleSurvivesAgentTitle(t *testing.T) {
 	assert.Equal(t, "Mine", f.waitStatus(t, workspace, out.Session, "done").Title)
 }
 
+func TestRenameSticksAndStopsAsking(t *testing.T) {
+	t.Parallel()
+	f := start(t, map[string]any{"prompt": []map[string]any{
+		{"update": map[string]any{"sessionUpdate": "session_info_update", "title": "Agent title"}},
+	}})
+	workspace := f.workspace(t, newRepo(t))
+	parent := f.newSession(t, workspace)
+	f.prompt(t, workspace, parent, "before rename")
+	f.waitStatus(t, workspace, parent, "done")
+
+	assert.ErrorContains(t, f.runAs(t, workspace, parent, "agents.rename", map[string]any{"title": strings.Repeat("я", 25)}, nil), "1 to 24 characters")
+	assert.ErrorContains(t, f.runAs(t, workspace, parent, "agents.rename", map[string]any{"title": "a\tb"}, nil), "control characters")
+	require.NoError(t, f.runAs(t, workspace, parent, "agents.rename", map[string]any{"title": "Короткое имя"}, nil))
+	f.prompt(t, workspace, parent, "after rename")
+	assert.Equal(t, "Короткое имя", f.waitStatus(t, workspace, parent, "done").Title)
+
+	asked := map[string]bool{}
+	for _, c := range f.calls(t, "session/prompt") {
+		for _, text := range []string{"before rename", "after rename"} {
+			if strings.Contains(string(c.Params), text) {
+				asked[text] = strings.Contains(string(c.Params), "[Clubmate title]")
+			}
+		}
+	}
+	assert.Equal(t, map[string]bool{"before rename": true, "after rename": false}, asked)
+
+	kid := f.newChild(t, workspace, parent, map[string]any{"title": "Given", "prompt": "hi"}).Session
+	var kept struct {
+		Title string `json:"title"`
+	}
+	require.NoError(t, f.runAs(t, workspace, kid, "agents.rename", map[string]any{"title": "Mine"}, &kept))
+	assert.Equal(t, "Given", kept.Title)
+	require.NoError(t, f.runAs(t, workspace, parent, "agents.rename", map[string]any{"session": kid, "title": "Renamed"}, nil))
+	assert.Equal(t, "Renamed", f.session(t, workspace, kid).Title)
+}
+
+func TestTitleAskStopsAfterThreePromptsAcrossARestart(t *testing.T) {
+	t.Parallel()
+	f := start(t, map[string]any{"resume": true})
+	workspace := f.workspace(t, newRepo(t))
+	session := f.newSession(t, workspace)
+	for _, text := range []string{"ask 1", "ask 2"} {
+		f.prompt(t, workspace, session, text)
+		f.waitStatus(t, workspace, session, "done")
+	}
+	f.restartPlugin(t, workspace)
+	for _, text := range []string{"ask 3", "ask 4"} {
+		f.prompt(t, workspace, session, text)
+		f.waitStatus(t, workspace, session, "done")
+	}
+
+	asked := map[string]bool{}
+	for _, c := range f.calls(t, "session/prompt") {
+		for _, text := range []string{"ask 1", "ask 2", "ask 3", "ask 4"} {
+			if strings.Contains(string(c.Params), text) {
+				asked[text] = strings.Contains(string(c.Params), "[Clubmate title]")
+			}
+		}
+	}
+	assert.Equal(t, map[string]bool{"ask 1": true, "ask 2": true, "ask 3": true, "ask 4": false}, asked)
+}
+
 func TestAgentTitleIgnoresSenderTitle(t *testing.T) {
 	t.Parallel()
 	f := start(t, map[string]any{"prompt": []map[string]any{
@@ -1276,9 +1338,9 @@ func TestSlashCommandIsTheLastBlock(t *testing.T) {
 		return out
 	}
 	command, path := texts(0), texts(1)
-	require.Len(t, command, 2)
+	require.Len(t, command, 3)
 	assert.Contains(t, command[0], "Clubmate finish mode")
-	assert.Equal(t, "/review main", command[1])
+	assert.Equal(t, "/review main", command[2])
 	assert.Equal(t, "/reviewer is a path", path[0])
 }
 

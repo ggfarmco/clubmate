@@ -322,6 +322,7 @@ func (a *app) playTurn(s *session, turn, epoch int, args promptArgs) (int, int, 
 	fromTitle := a.senderTitle(args.From)
 	ctx, cancel = context.WithTimeout(context.Background(), callTimeout)
 	policies, told := a.policies(ctx, rec, turn)
+	asksTitle := slices.ContainsFunc(policies, func(b acp.ContentBlock) bool { return b.Text == titleText })
 	req.Prompt = append(slices.Clip(req.Prompt), policies...)
 	cancel()
 	if s.isCommand(args.Text) {
@@ -346,6 +347,9 @@ func (a *app) playTurn(s *session, turn, epoch int, args promptArgs) (int, int, 
 		s.mu.Unlock()
 		a.abandon(s, epoch)
 		return 0, 0, promptArgs{}
+	}
+	if asksTitle {
+		s.rec.TitleAsks++
 	}
 	if none := s.takeNoneLocked(); none != "" {
 		req.Prompt = slices.Insert(slices.Clip(req.Prompt), 0, acp.ContentBlock{Type: "text", Text: none})

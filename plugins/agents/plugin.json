@@ -154,6 +154,21 @@
         }
       },
       {
+        "id": "agents.rename",
+        "title": "Rename a session",
+        "hidden": true,
+        "remote": true,
+        "agent": true,
+        "description": "Give an agent session a short title: 1 to 24 characters with no line breaks or other control characters (2–4 words that name the task); a longer title is refused, not cut. Clubmate asks a session with no title of its own to call it once, with a [Clubmate title] block in up to 3 of its prompts. The title then stays: Claude Code's own titles no longer replace it. An agent may rename itself, which keeps a title the session got when it started (from agents.new, the user or a graph) and returns that title, and the sessions it started; the user may rename any session. session defaults to the caller. Returns {title}, the title the session has now.",
+        "args": {
+          "properties": {
+            "session": {"type": "string", "description": "Session id; defaults to the calling agent session."},
+            "title": {"type": "string", "description": "The new title: 1 to 24 characters, no control characters."}
+          },
+          "required": ["title"]
+        }
+      },
+      {
         "id": "agents.afk",
         "title": "Set AFK mode",
         "hidden": true,

@@ -40,7 +40,10 @@ const (
 	orchestratorText       = "[Clubmate orchestrator] Write to the user only questions from child sessions that need the user's answer. Don't repeat what you sent to which session, don't recap statuses of sessions that need nothing. Answer children's permission requests yourself with agents.permission. Never paraphrase the user's answer to a child: use agents.answer. Clubmate prompts you when a child's turn ends and continues turns cut off by a restart or a network error, so don't set up cron jobs or triggers to watch your children."
 )
 
-var defaultBranches = []string{"main", "master"}
+var (
+	defaultBranches = []string{"main", "master"}
+	titleText       = fmt.Sprintf("[Clubmate title] This session has no title of its own yet. Call the agents_rename tool (mcp__clubmate__agents_rename; load it with ToolSearch if it is deferred) once, now, with a title of 2–4 words and at most %d characters that names the task, in the language of the user's prompt, e.g. \"Short session titles\". Don't mention it in your reply.", renameRunes)
+)
 
 type childLayout struct {
 	primary   gitrepo.Worktree
@@ -76,6 +79,9 @@ func (a *app) policies(ctx context.Context, rec record, turn int) ([]acp.Content
 	}
 	if a.effectiveAFK(rec) {
 		out = append(out, acp.ContentBlock{Type: "text", Text: afkText})
+	}
+	if !rec.TitleSet && rec.TitleAsks < titleAsksMax {
+		out = append(out, acp.ContentBlock{Type: "text", Text: titleText})
 	}
 	text, told := a.neighboursBlock(ctx, rec, turn)
 	if text != "" {
