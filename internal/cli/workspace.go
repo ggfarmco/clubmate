@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"text/tabwriter"
 
@@ -15,6 +16,7 @@ import (
 
 	"clubmate/internal/buildinfo"
 	"clubmate/internal/workspace"
+	"clubmate/pkg/contract"
 )
 
 const (
@@ -144,17 +146,60 @@ func (a *app) workspaceAddFolderCmd() *cobra.Command {
 		Short:   "Add a folder to a workspace",
 		Args:    cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			dir, err := filepath.Abs(args[1])
-			if err != nil {
-				return fmt.Errorf("resolve %s: %w", args[1], err)
-			}
-			var p workspace.Workspace
-			if err := a.call(cmd.Context(), "workspace.folder.add", map[string]string{"id": args[0], "path": dir}, &p); err != nil {
-				return err
-			}
-			return a.render(p, func(w io.Writer) { fmt.Fprintln(w, strings.Join(p.Paths(), "\n")) })
+			return a.addFolders(cmd.Context(), cmd.ErrOrStderr(), args[0], args[1:])
 		},
 	}
+}
+
+func (a *app) addCmd() *cobra.Command {
+	var workspaceID string
+	cmd := &cobra.Command{
+		Use:   "add [dir...]",
+		Short: "Add folders (default .) to the current workspace",
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if workspaceID == "" {
+				workspaceID = contract.WorkspaceFromEnv()
+			}
+			if workspaceID == "" {
+				return fmt.Errorf("%w: run inside a Clubmate terminal or pass --workspace", errNoWorkspace)
+			}
+			if len(args) == 0 {
+				args = []string{"."}
+			}
+			return a.addFolders(cmd.Context(), cmd.ErrOrStderr(), workspaceID, args)
+		},
+	}
+	cmd.Flags().StringVar(&workspaceID, "workspace", "", "workspace id (default $"+contract.WorkspaceEnv+")")
+	return cmd
+}
+
+func (a *app) addFolders(ctx context.Context, stderr io.Writer, id string, dirs []string) error {
+	folders := make([]string, 0, len(dirs))
+	for _, d := range dirs {
+		dir, err := filepath.Abs(d)
+		if err != nil {
+			return fmt.Errorf("resolve %s: %w", d, err)
+		}
+		if info, err := os.Stat(dir); err != nil || !info.IsDir() {
+			return fmt.Errorf("%s is not a folder", d)
+		}
+		folders = append(folders, workspace.CanonicalPath(dir))
+	}
+	var p workspace.Workspace
+	if err := a.call(ctx, "workspace.get", map[string]string{"id": id}, &p); err != nil {
+		return err
+	}
+	have := workspace.CanonicalPaths(p.Paths())
+	for _, dir := range workspace.CanonicalPaths(folders) {
+		if slices.Contains(have, dir) {
+			fmt.Fprintln(stderr, "already in the workspace:", dir)
+			continue
+		}
+		if err := a.call(ctx, "workspace.folder.add", map[string]string{"id": id, "path": dir}, &p); err != nil {
+			return err
+		}
+	}
+	return a.render(p, func(w io.Writer) { fmt.Fprintln(w, strings.Join(p.Paths(), "\n")) })
 }
 
 func (a *app) workspaceRemoveCmd() *cobra.Command {

@@ -584,6 +584,40 @@ func TestWorkspaceCLI(t *testing.T) {
 	assert.ErrorContains(t, err, "--id")
 }
 
+func TestOpenFolderAndAddToCurrent(t *testing.T) {
+	startCore(t)
+	first, second := t.TempDir(), t.TempDir()
+	var launched []string
+	var stdout bytes.Buffer
+	root := cli.NewRootWithLauncher(&stdout, &bytes.Buffer{}, func(_ context.Context, id string) error {
+		launched = append(launched, id)
+		return nil
+	})
+	root.SetArgs([]string{"open", first})
+	require.NoError(t, root.Execute())
+	id := strings.TrimSpace(stdout.String())
+	assert.Equal(t, []string{id}, launched)
+
+	t.Setenv("CLUBMATE_WORKSPACE_ID", id)
+	t.Chdir(second)
+	run(t, "add")
+	third := t.TempDir()
+	var stderr bytes.Buffer
+	root = cli.NewRoot(&bytes.Buffer{}, &stderr)
+	root.SetArgs([]string{"add", first, third})
+	require.NoError(t, root.Execute())
+	assert.Contains(t, stderr.String(), "already in the workspace: "+workspace.CanonicalPath(first))
+	var p workspace.Workspace
+	require.NoError(t, json.Unmarshal(run(t, "workspace", "list", "--json"), &[]*workspace.Workspace{&p}))
+	assert.Equal(t, workspace.CanonicalPaths([]string{first, second, third}), p.Paths())
+
+	file := filepath.Join(third, "f")
+	require.NoError(t, os.WriteFile(file, nil, 0o600))
+	root = cli.NewRoot(&bytes.Buffer{}, &bytes.Buffer{})
+	root.SetArgs([]string{"workspace", "add-folder", id, file})
+	assert.ErrorContains(t, root.Execute(), "is not a folder")
+}
+
 func TestCommandRunAgentNeedsApproval(t *testing.T) {
 	startCoreWithUI(t)
 	var p workspace.Workspace

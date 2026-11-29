@@ -821,12 +821,16 @@ Inside a Clubmate terminal, `clubmate` is on `PATH` and `$CLUBMATE_WORKSPACE_ID`
 
 ```sh
 clubmate open src/main.go:42                       # open in the editor
+clubmate open ../roots                             # open a folder as a workspace
+clubmate add .                                     # add a folder to this workspace
 clubmate command run terminal.new                  # any command or capability
 clubmate command run session.read id=ses_123 bytes=4000
 clubmate command run terminals.close --agent sessionId=ses_123
 clubmate session send ses_123 "make test" --enter
 clubmate session read ses_123
 ```
+
+`clubmate open` with only folders opens them as a workspace (an existing one with the same folders is reused) and shows it, like `clubmate <folder>...`; `--workspace` is then ignored. One argument that is not a folder opens in the editor; to show a folder in the editor's file browser, run `clubmate command run editor.open path=<abs dir>`. `clubmate add [dir...]` adds folders (default `.`) to `$CLUBMATE_WORKSPACE_ID`, or to `--workspace`: it checks every path is a folder before it adds any, resolves symlinks as `open` does, and skips a folder already in the workspace with "already in the workspace: ‹path›" on stderr (`workspace add-folder` does the same). A subcommand name wins over a folder of that name: `clubmate add` adds the cwd, `clubmate ./add` opens the folder `add`.
 
 `key=value` arguments are typed by the command's schema (arrays are comma-separated); `--args '{"…": …}'` takes JSON instead. `--agent` runs the command as an agent would, with the same limits and approvals. The CLI never turns it on by itself.
 
