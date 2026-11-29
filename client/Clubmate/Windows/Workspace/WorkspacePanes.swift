@@ -244,7 +244,8 @@ private struct ResizablePane<Content: View>: View {
         HStack(spacing: 0) {
             if side == .right { handle }
             content
-                .frame(width: width)
+                .frame(width: width, alignment: .leading)
+                .clipped()
             if side == .left { handle }
         }
     }
