@@ -7,7 +7,7 @@
   "command": ["editor-vscode"],
   "contributes": {
     "views": [{"slot": "editor-vscode.settings"}],
-    "sections": [{"id": "editor-vscode", "title": "VS Code", "icon": "curlybraces", "order": 11}],
+    "sections": [{"id": "editor-vscode", "title": "VS Code", "icon": "curlybraces", "order": 11, "sidebar": false}],
     "commands": [
       {
         "id": "editor-vscode.open",

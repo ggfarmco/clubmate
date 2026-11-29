@@ -17,6 +17,7 @@ client/Clubmate/Resources/terminfo
 /agents
 /editor-nvim
 /editor-vscode
+/lazygit
 /backlog
 /cron
 /git
@@ -36,6 +37,7 @@ __pycache__/
 /plugins/docs/docs
 /plugins/editor-nvim/editor-nvim
 /plugins/editor-vscode/editor-vscode
+/plugins/lazygit/lazygit
 /plugins/git/git
 /plugins/processes/processes
 /plugins/remote/remote

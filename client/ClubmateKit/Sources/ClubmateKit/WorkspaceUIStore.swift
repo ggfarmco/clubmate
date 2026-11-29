@@ -288,7 +288,7 @@ public final class WorkspaceUIStore {
     }
 
     public var sidebarSlot: String? {
-        guard let selectedSection, selectedSection != CodeSection.id else { return nil }
+        guard let selectedSection, SectionSidebar.shows(selectedSection, in: sections) else { return nil }
         guard sidebarDrawer ? drawerOpen : !isSidebarHidden(selectedSection) else { return nil }
         return "\(selectedSection).sidebar"
     }
@@ -302,7 +302,7 @@ public final class WorkspaceUIStore {
     }
 
     public var togglesSidebar: Bool {
-        guard let selectedSection, selectedSection != CodeSection.id else { return false }
+        guard let selectedSection, SectionSidebar.shows(selectedSection, in: sections) else { return false }
         return hasSlot("\(selectedSection).sidebar")
     }
 
@@ -324,7 +324,7 @@ public final class WorkspaceUIStore {
     }
 
     public func toggleSidebar() {
-        guard let selectedSection, selectedSection != CodeSection.id else { return }
+        guard let selectedSection, SectionSidebar.shows(selectedSection, in: sections) else { return }
         if sidebarDrawer {
             drawerOpen.toggle()
             return
@@ -567,7 +567,7 @@ public final class WorkspaceUIStore {
             cell.view.flatMap { PaneKind.caches(name) ? (name, PaneKind.of($0.tree)) : nil }
         })
         launchCache.update(workspaceID) { record in
-            record.sections = sections.map { LaunchSection(id: $0.id, title: $0.title, icon: $0.icon) }
+            record.sections = sections.map { LaunchSection(id: $0.id, title: $0.title, icon: $0.icon, sidebar: $0.sidebar) }
             record.selected = selectedSection
             record.kinds = kinds
             record.sidebarHidden = sidebarHidden

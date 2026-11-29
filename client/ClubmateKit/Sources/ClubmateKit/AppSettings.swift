@@ -20,6 +20,16 @@ public enum CodeSection {
     }
 }
 
+public enum SectionSidebar {
+    public static func shows(_ section: String, declared: Bool?) -> Bool {
+        section != CodeSection.id && declared ?? true
+    }
+
+    public static func shows(_ section: String, in sections: [SectionInfo]) -> Bool {
+        shows(section, declared: sections.first { $0.id == section }?.sidebar)
+    }
+}
+
 public enum SidebarDrawer {
     public static let narrowBelow: Double = 900
     public static let section = AgentsSection.id

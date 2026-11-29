@@ -24,6 +24,7 @@ type SectionDef struct {
 	Slots   []string `json:"slots,omitempty"`
 	Host    string   `json:"host,omitempty"`
 	Rail    *bool    `json:"rail,omitempty"`
+	Sidebar *bool    `json:"sidebar,omitempty"`
 }
 
 type Section struct {
@@ -57,6 +58,9 @@ func NewSections(defs []Section, views ...ViewDef) *Sections {
 		d.Scope = cmp.Or(d.Scope, ScopeWorkspace)
 		if d.Rail != nil && *d.Rail {
 			d.Rail = nil
+		}
+		if d.Sidebar != nil && *d.Sidebar {
+			d.Sidebar = nil
 		}
 		s.scopes[d.ID] = d.Scope
 		for _, name := range d.Slots {

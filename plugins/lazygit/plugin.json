@@ -1,0 +1,74 @@
+{
+  "id": "lazygit",
+  "name": "lazygit",
+  "version": "0.1.0",
+  "protocol": 1,
+  "enabledByDefault": false,
+  "command": [
+    "lazygit"
+  ],
+  "contributes": {
+    "sections": [
+      {
+        "id": "lazygit",
+        "title": "lazygit",
+        "icon": "arrow.triangle.branch",
+        "order": 12,
+        "sidebar": false
+      }
+    ],
+    "commands": [
+      {
+        "id": "lazygit.restart",
+        "title": "Restart lazygit",
+        "description": "Restart every running lazygit of the workspace (one per worktree), and start the current worktree's one when it is not running."
+      },
+      {
+        "id": "lazygit.stop-root",
+        "title": "Stop worktree lazygit",
+        "hidden": true,
+        "timeout": 60,
+        "handles": [
+          "git.worktree.removing"
+        ],
+        "description": "Stop the workspace's lazygit whose root is the given path and keep it from starting there again until lazygit.release-root. Only marks the root when no such lazygit runs.",
+        "args": {
+          "properties": {
+            "root": {
+              "type": "string",
+              "description": "Absolute root path of the lazygit, as listed in the workspace roots."
+            },
+            "force": {
+              "type": "boolean",
+              "description": "Accepted for the same args as other stop-roots; lazygit has no unsaved state."
+            }
+          },
+          "required": [
+            "root"
+          ]
+        }
+      },
+      {
+        "id": "lazygit.release-root",
+        "title": "Release worktree lazygit",
+        "hidden": true,
+        "timeout": 60,
+        "handles": [
+          "git.worktree.released"
+        ],
+        "description": "End a stop-root: lazygit may start in the given root again, and starts now when it is still the workspace's current root.",
+        "args": {
+          "properties": {
+            "root": {
+              "type": "string",
+              "description": "Absolute root path passed to stop-root."
+            }
+          },
+          "required": [
+            "root"
+          ]
+        }
+      }
+    ]
+  }
+}
