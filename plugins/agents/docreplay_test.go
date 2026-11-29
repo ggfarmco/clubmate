@@ -188,10 +188,11 @@ func TestReplayTurnIsDroppedWhenItsDocShowsElsewhere(t *testing.T) {
 	assert.Empty(t, s.replayTurns)
 }
 
-func TestDocKeptWhileKeptDocsOpenOpensToo(t *testing.T) {
+func TestDocKeptWhileKeptDocsOpenOpensTooAndLeadsTheChip(t *testing.T) {
 	t.Parallel()
 	first := gatedDoc{Workspace: "ws", For: "s1", Path: "/r/a.md", Mode: docGateOpen}
-	rec := record{ID: "s1", Workspace: "ws", Status: statusDone, OpenOnSelect: []gatedDoc{first}}
+	older := gatedDoc{Workspace: "ws", For: "s1", Path: "/r/c.md", Mode: docGateOpen}
+	rec := record{ID: "s1", Workspace: "ws", Status: statusDone, OpenOnSelect: []gatedDoc{first, older}}
 	release := make(chan struct{})
 	a, s, calls := replayApp(t, rec, func(context.Context) error { <-release; return nil })
 	a.openOnSelect(s)
@@ -204,7 +205,8 @@ func TestDocKeptWhileKeptDocsOpenOpensToo(t *testing.T) {
 	testutil.Eventually(t, func() bool {
 		s.mu.Lock()
 		defer s.mu.Unlock()
-		return calls.Load() == 2 && !s.openingDocs && len(s.rec.OpenOnSelect) == 0
+		return calls.Load() == 2 && !s.openingDocs && len(s.rec.OpenOnSelect) == 0 &&
+			s.rec.DocsLater != nil && s.rec.DocsLater.Lead == "b.md" && len(s.rec.DocsLater.Docs) == 1 && s.rec.DocsLater.Docs[0].Path == "/r/c.md"
 	}, 10*time.Second)
 }
 
