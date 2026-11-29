@@ -43,6 +43,37 @@ func TestSettingsFontMenus(t *testing.T) {
 	}
 }
 
+func TestSettingsHeaderSwitchTurnsPluginOnAndOff(t *testing.T) {
+	in := start(t, "macui-settings-switch", "", "-NSTreatUnknownArgumentsAsOpen", "NO", "--settings-tab", "lazygit")
+	in.cm("ui", "present", "settings")
+	in.eventually("the header switch shows", func() bool { return in.snapshot().kind("settings").has("settings.plugin.enabled") })
+
+	in.pointer("click", "settings.plugin.enabled")
+	in.eventually("lazygit is on and Restart shows", func() bool {
+		return in.pluginEnabled("lazygit") && in.snapshot().kind("settings").has("settings.plugin.restart")
+	})
+
+	in.pointer("click", "settings.plugin.enabled")
+	in.eventually("lazygit is off and Restart is gone", func() bool {
+		return !in.pluginEnabled("lazygit") && !in.snapshot().kind("settings").has("settings.plugin.restart")
+	})
+}
+
+func (in *instance) pluginEnabled(id string) bool {
+	var plugins []struct {
+		ID      string `json:"id"`
+		Enabled bool   `json:"enabled"`
+	}
+	in.json(&plugins, "plugin", "list")
+	for _, p := range plugins {
+		if p.ID == id {
+			return p.Enabled
+		}
+	}
+	in.t.Fatalf("no plugin %s", id)
+	return false
+}
+
 func titles(items []menuItem) []string {
 	out := make([]string, 0, len(items))
 	for _, i := range items {

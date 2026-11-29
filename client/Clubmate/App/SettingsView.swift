@@ -29,11 +29,11 @@ struct SettingsView: View {
         .font(theme.ui)
         .foregroundStyle(theme.foreground)
         .tint(theme.accentInk)
+        .toolbar(removing: .title)
+        .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         .background(WindowObserver { } onAttach: { [surface = NSColor(theme.surface1), dark = theme.isDark] window in
             window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
             window.styleMask.insert(.fullSizeContentView)
-            window.titlebarAppearsTransparent = true
-            window.titleVisibility = .hidden
             window.backgroundColor = surface
             let inset = window.frame.height - window.contentLayoutRect.height
             if inset > 0, inset != titlebar { Task { @MainActor in titlebar = inset } }
