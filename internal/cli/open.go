@@ -1,7 +1,9 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -16,10 +18,19 @@ const openCapability = "editor.open"
 func (a *app) openCmd() *cobra.Command {
 	var workspaceID string
 	cmd := &cobra.Command{
-		Use:   "open <file>[:line]",
-		Short: "Open a file in the workspace's editor",
-		Args:  cobra.ExactArgs(1),
+		Use:   "open <file>[:line] | <dir>...",
+		Short: "Open a file in the workspace's editor, or folders as a workspace",
+		Args:  cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if allDirs(args) {
+				if err := a.ensureCore(cmd.Context()); err != nil {
+					return err
+				}
+				return a.openFolders(cmd.Context(), args)
+			}
+			if len(args) > 1 {
+				return errors.New("pass one file, or only folders")
+			}
 			file, line := splitLine(args[0])
 			path, err := filepath.Abs(file)
 			if err != nil {
@@ -36,6 +47,15 @@ func (a *app) openCmd() *cobra.Command {
 	}
 	cmd.Flags().StringVar(&workspaceID, "workspace", "", "workspace id (default $"+contract.WorkspaceEnv+")")
 	return cmd
+}
+
+func allDirs(args []string) bool {
+	for _, arg := range args {
+		if info, err := os.Stat(arg); err != nil || !info.IsDir() {
+			return false
+		}
+	}
+	return true
 }
 
 func splitLine(arg string) (string, int) {

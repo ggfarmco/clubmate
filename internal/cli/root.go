@@ -48,7 +48,7 @@ func newRoot(stdout, stderr io.Writer, launch func(ctx context.Context, workspac
 				return cmd.Help()
 			}
 			for _, arg := range args {
-				if info, err := os.Stat(arg); err != nil || !info.IsDir() {
+				if !allDirs([]string{arg}) {
 					return fmt.Errorf("unknown command or folder %q", arg)
 				}
 			}
@@ -61,7 +61,7 @@ func newRoot(stdout, stderr io.Writer, launch func(ctx context.Context, workspac
 	root.SetOut(stdout)
 	root.SetErr(stderr)
 	root.PersistentFlags().BoolVar(&a.asJSON, "json", false, "print raw result as JSON")
-	root.AddCommand(a.workspaceCmd(), a.sessionCmd(), a.processCmd(), a.attachCmd(), a.busCmd(), a.pluginCmd(), a.uiCmd(), a.commandCmd(), a.agentCmd(), a.openCmd(), a.mcpCmd(), a.coreCmd(), a.diagnosticsCmd(), a.debugCmd(), a.notifyCmd(), a.slotCmd(), a.versionCmd())
+	root.AddCommand(a.workspaceCmd(), a.sessionCmd(), a.processCmd(), a.attachCmd(), a.busCmd(), a.pluginCmd(), a.uiCmd(), a.commandCmd(), a.agentCmd(), a.openCmd(), a.addCmd(), a.mcpCmd(), a.coreCmd(), a.diagnosticsCmd(), a.debugCmd(), a.notifyCmd(), a.slotCmd(), a.versionCmd())
 	return root
 }
 
