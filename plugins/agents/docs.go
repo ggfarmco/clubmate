@@ -487,7 +487,7 @@ func (s *session) keepUnseen(docs []gatedDoc) {
 		}
 		doc.Missed = 0
 		kept := slices.DeleteFunc(slices.Clone(s.rec.OpenOnSelect), func(d gatedDoc) bool { return d.For == doc.For && d.Path == doc.Path })
-		s.rec.OpenOnSelect = append(kept, doc)
+		s.rec.OpenOnSelect = append([]gatedDoc{doc}, kept...)
 	}
 	s.mu.Unlock()
 	s.changed(changeUpdate, true)
@@ -515,7 +515,7 @@ func (a *app) openOnSelect(s *session) {
 			}
 		}
 		rest := docs[1:]
-		if len(rest) > 0 && slices.Contains(settled, docs[0]) {
+		if (len(rest) > 0 || s.rec.DocsLater != nil) && slices.Contains(settled, docs[0]) {
 			later := slices.DeleteFunc(slices.Clone(left), func(d gatedDoc) bool { return !slices.Contains(rest, d) })
 			left = slices.DeleteFunc(left, func(d gatedDoc) bool { return slices.Contains(rest, d) })
 			s.rec.DocsLater = s.rec.DocsLater.with(docs[0], later)

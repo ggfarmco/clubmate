@@ -247,7 +247,7 @@ func laterDocs(t *testing.T, n sdui.Node) *sdui.HeaderDocs {
 	return &docs
 }
 
-func TestSecondKeptDocWaitsInTheHeaderChip(t *testing.T) {
+func TestNewestKeptDocOpensAndOlderWaitInTheHeaderChip(t *testing.T) {
 	t.Parallel()
 	g := startGatedDocs(t, []string{"child"})
 	g.newSession(t, g.ws)
@@ -259,18 +259,18 @@ func TestSecondKeptDocWaitsInTheHeaderChip(t *testing.T) {
 	testutil.Eventually(t, func() bool { return len(g.session(t, g.ws, g.sid).DocsWaiting) == 2 }, wait)
 
 	g.h.Event(t, g.ws, "agents.sidebar", "sessions", "select", g.sid)
-	testutil.Eventually(t, func() bool { return g.shown(t, "docs.opened") && len(g.session(t, g.ws, g.sid).DocsWaiting) == 0 }, wait)
-	testutil.Never(t, func() bool { return g.shownAt(t, "docs.opened", notes) }, quiet)
+	testutil.Eventually(t, func() bool { return g.shownAt(t, "docs.opened", notes) && len(g.session(t, g.ws, g.sid).DocsWaiting) == 0 }, wait)
+	testutil.Never(t, func() bool { return g.shownAt(t, "docs.opened", g.spec) }, quiet)
 	g.restartPlugin(t, g.ws)
 	g.h.Event(t, g.ws, "agents.sidebar", "sessions", "select", g.sid)
 	main := g.h.WaitSlot(t, g.ws, "agents.main", func(n sdui.Node) bool { return laterDocs(t, n) != nil })
 	chip := laterDocs(t, main)
-	assert.Equal(t, "spec.md +1", chip.Label)
-	assert.Equal(t, []sdui.HeaderDoc{{Label: "notes.md", Value: g.sid + "|" + notes, Help: notes}}, chip.Items)
+	assert.Equal(t, "notes.md +1", chip.Label)
+	assert.Equal(t, []sdui.HeaderDoc{{Label: "spec.md", Value: g.sid + "|" + g.spec, Help: g.spec}}, chip.Items)
 
 	g.h.Event(t, g.ws, "agents.main", chip.ID, chip.Action, chip.Items[0].Value)
 
-	testutil.Eventually(t, func() bool { return g.shownAt(t, "docs.opened", notes) }, wait)
+	testutil.Eventually(t, func() bool { return g.shownAt(t, "docs.opened", g.spec) }, wait)
 	g.h.WaitSlot(t, g.ws, "agents.main", func(n sdui.Node) bool { return len(cardsOf(n, "header")) > 0 && laterDocs(t, n) == nil })
 	write(t, g.hold, "")
 }
