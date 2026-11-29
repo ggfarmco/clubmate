@@ -2,8 +2,10 @@ package main_test
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
+	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -589,6 +591,19 @@ func TestShowSessionRevealsTheClaimer(t *testing.T) {
 	e.h.Event(t, e.p, "backlog.main", "open", "reveal", nil)
 
 	e.waitEchoed("agents.reveal", `"session":"agt_live"`)
+}
+
+func TestMainRendersWhenTheSidebarPushFails(t *testing.T) {
+	e := newEnv(t)
+	t.Cleanup(e.h.Store.OnRender("backlog.sidebar", func() error { return errors.New("sidebar fault") }))
+	require.NoError(t, e.h.Client(t).Call(t.Context(), "ui.subscribe", map[string]string{"workspaceId": e.p}, nil))
+	e.add("First", nil)
+	e.h.Event(t, e.p, "backlog.sidebar", "tasks", "select", "1")
+	e.slotHas("backlog.main", `"title":"First"`)
+	testutil.Eventually(t, func() bool {
+		data, err := os.ReadFile(e.h.Dirs.PluginLog("backlog"))
+		return err == nil && strings.Contains(string(data), "sidebar fault")
+	}, 10*time.Second)
 }
 
 func TestDescriptionRendersAsDocument(t *testing.T) {
