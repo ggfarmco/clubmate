@@ -109,13 +109,23 @@ func (g gateSetup) land(t *testing.T) error {
 
 func (g gateSetup) reviewer(t *testing.T) record {
 	t.Helper()
-	var list []record
-	require.NoError(t, g.f.run(t, g.workspace, "agents.sessions", map[string]any{}, &list))
-	i := slices.IndexFunc(list, func(r record) bool {
-		return r.GateFor != nil && r.GateFor.Lander == g.lander && r.GateFor.Verdict && r.Status != "closed"
-	})
-	require.GreaterOrEqual(t, i, 0, "no land reviewer")
-	return list[i]
+	var got record
+	testutil.Eventually(t, func() bool {
+		var list []record
+		if err := g.f.run(t, g.workspace, "agents.sessions", map[string]any{}, &list); err != nil {
+			t.Logf("agents.sessions: %v", err)
+			return false
+		}
+		i := slices.IndexFunc(list, func(r record) bool {
+			return r.GateFor != nil && r.GateFor.Lander == g.lander && r.GateFor.Verdict && r.Status != "closed"
+		})
+		if i < 0 {
+			return false
+		}
+		got = list[i]
+		return true
+	}, wait)
+	return got
 }
 
 func (g gateSetup) verdict(t *testing.T, outcome string, findings ...string) {
