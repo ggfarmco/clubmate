@@ -216,7 +216,7 @@ func inboxGroups(entries []inboxEntry, roots []sessionRow, kids map[string][]ses
 		if len(section.items) == 0 {
 			continue
 		}
-		group := groupItem(section.key, section.label, section.icon, section.items, !collapsed[section.key])
+		group := groupItem(section.key, section.label, section.icon, section.items, section.key == inboxNeedsKey || !collapsed[section.key])
 		group.Detail = strconv.Itoa(len(section.items))
 		out = append(out, group)
 	}
