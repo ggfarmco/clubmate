@@ -445,7 +445,7 @@ struct TextFieldNodeView: View {
             .foregroundStyle(theme.foreground)
             .padding(.horizontal, theme.spacing.m)
             .padding(.vertical, lines == nil ? 0 : theme.spacing.s)
-            .frame(minWidth: 160, minHeight: theme.control, alignment: lines == nil ? .center : .topLeading)
+            .frame(minWidth: sidebarSlot == nil ? 160 : 0, idealWidth: 160, minHeight: theme.control, alignment: lines == nil ? .center : .topLeading)
             .fieldChrome(focused: focused || targeted, error: node.string("error"), dashed: drops)
             .overlay(alignment: .trailing) {
                 if let treeHold, node.id == sidebarField {
