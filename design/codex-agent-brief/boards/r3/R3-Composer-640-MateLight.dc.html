@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>r3 · composer, Codex, Model · effort open · 640 · Mate light</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="/_blob/49e2b4a4cb9484db53259162cdb05aca">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0}
+a{color:inherit}a:hover{color:inherit}
+.cm .tbc{display:flex;align-items:center;gap:6px;height:28px;padding:0 8px 0 14px;background:var(--s1);border-bottom:1px solid var(--bd);min-width:0;flex:none}
+.cm .tbc .lights{margin-right:6px}
+.cm .p18{display:inline-flex;align-items:center;gap:5px;height:18px;padding:0 7px;border-radius:5px;background:var(--s2);border:1px solid var(--bd);color:var(--fg);font-size:11px;line-height:16px;flex:none;white-space:nowrap;min-width:0}
+.cm .p18 svg.i{width:12px;height:12px}
+.cm .p18 .count{height:14px;min-width:14px;font-size:10px;padding:0 3px}
+.cm .hd{display:flex;align-items:center;gap:8px;height:28px;padding:0 8px 0 16px;border-bottom:1px solid var(--bd);flex:none;min-width:0;position:relative;background:var(--bg)}
+.cm .hd>.ttl{margin:0}
+.cm .tx{display:flex;flex-direction:column;gap:8px;padding:14px 24px 0;min-height:0;overflow:hidden;flex:1 1 auto}
+.cm .ub{align-self:flex-start;margin-left:56px;max-width:85%;padding:8px 12px;border-radius:6px;background:var(--s2)}
+.cm .fold{display:flex;align-items:center;gap:6px;color:var(--t3);height:20px}
+.cm .cmpb{margin:8px 16px 0;border:1px solid var(--bd2);border-radius:8px;background:var(--s1);display:flex;flex-direction:column;flex:none;position:relative}
+.cm .cmpb .ta{min-height:44px;padding:8px 12px 2px;color:var(--t4)}
+.cm .cmpb .ft{display:flex;align-items:center;gap:6px;height:30px;padding:0 6px 0 8px;min-width:0}
+.cm .mchip{display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 6px;border-radius:5px;color:var(--t2);white-space:nowrap;flex:none;font-size:11.5px}
+.cm .mchip svg.i{width:11px;height:11px}
+.cm .mn{position:absolute;left:2px;bottom:30px;z-index:20;width:336px;display:flex;flex-direction:column;padding:4px}
+.cm .mh{display:flex;align-items:center;height:24px;padding:4px 8px 0;color:var(--t4);font-size:11px;line-height:16px;flex:none}
+.cm .ml{display:flex;align-items:center;height:20px;padding:0 8px 0 30px;color:var(--t3);font-size:11px;line-height:16px;flex:none}
+.cm .mi{display:flex;align-items:center;gap:8px;height:22px;padding:0 8px;border-radius:5px;white-space:nowrap;min-width:0;color:var(--fg);flex:none;position:relative}
+.cm .mi .ck{width:14px;flex:none;display:inline-flex;color:var(--ac-i)}
+.cm .mi .v{margin-left:auto;color:var(--t3);display:inline-flex;align-items:center;gap:4px}
+.cm .mi.dis{color:var(--t3)}
+.cm .mi.wide{height:26px}
+.cm .sg{display:flex;flex:1 1 auto;height:20px;padding:1px;gap:1px;border-radius:5px;background:var(--hov);min-width:0}
+.cm .sg>span{flex:1 1 0;display:flex;align-items:center;justify-content:center;border-radius:4px;color:var(--t3);font-size:11px;line-height:16px;white-space:nowrap;padding:0 4px}
+.cm .sg>span.on{background:var(--bg);color:var(--fg);box-shadow:0 0 0 1px var(--bd2)}
+.cm .msep{height:1px;background:var(--bd);margin:4px 2px;flex:none}
+.cm .fi{text-decoration:underline dashed var(--id-magenta);text-underline-offset:3px;text-decoration-thickness:1px}
+.cm .chp{display:inline-flex;align-items:center;gap:2px;height:20px;color:var(--t3);font-size:11.5px;white-space:nowrap;flex:none}
+.cm .seg{display:inline-flex;align-items:center;gap:3px;height:20px;padding:0 5px;border-radius:5px;color:var(--t3)}
+.cm .seg svg.i{width:11px;height:11px}
+.cm .seg.on{background:var(--prs);color:var(--fg)}
+.cm .pk2{position:absolute;bottom:30px;z-index:20;display:grid;grid-template-columns:180px 110px;padding:4px}
+.cm .pk2 .col{display:flex;flex-direction:column;min-width:0;padding:0 2px}
+.cm .pk2 .col+.col{border-left:1px solid var(--bd)}
+.cm .pk2 .pkf{grid-column:1/-1;border-top:1px solid var(--bd);margin-top:4px;padding:6px 8px 2px;color:var(--t3);font-size:11px;line-height:16px;white-space:normal}
+.cm .mi.sel{background:var(--sel)}
+.cm .mi.hov{background:var(--hov)}
+.cm .ag{display:inline-flex;align-items:center;height:20px;padding:0 7px 0 3px;margin-right:2px;color:var(--t4);border-right:1px solid var(--bd)}
+</style>
+</helmet>
+<div class="cm th-{{theme}}" style="width: 640px; height: 800px; overflow: hidden; position: relative">
+<div class="win" style="grid-template-rows: 28px minmax(0, 1fr) 22px">
+<header class="tbc">
+<div class="lights"><i style="background: #FF5F57"></i><i style="background: #FEBC2E"></i><i style="background: #28C840"></i></div>
+<button class="p18" aria-label="Workspace clubmate, branch 1376-agents-store-sqlite"><span class="mdot id-sky"></span><span>clubmate</span><span class="faint">/</span><svg class="i mut" viewBox="0 0 16 16" aria-hidden="true"><circle cx="4.5" cy="3.5" r="1.5"/><circle cx="4.5" cy="12.5" r="1.5"/><circle cx="11.5" cy="5" r="1.5"/><path d="M4.5 5v6M11.5 6.5c0 3-4 2.5-7 4.5"/></svg><span>1376-agents-store-sqlite</span><svg class="i mut" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 6 8 10.5 12.5 6"/></svg></button>
+<span style="flex: 1"></span>
+<button class="p18" aria-label="Notifications: 8"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 11V7a4 4 0 0 1 8 0v4l1.5 1.5h-11Z"/><path d="M6.5 14a1.5 1.5 0 0 0 3 0"/></svg><span class="count n">8</span></button>
+</header>
+<div class="body" style="grid-template-columns: 40px minmax(0, 1fr)">
+<nav class="rail" aria-label="Sections"><button class="ri" aria-label="Code ⌘1"><svg class="i s16" viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 4 2 8l3.5 4M10.5 4 14 8l-3.5 4"/></svg></button><button class="ri" aria-label="Terminals ⌘2"><svg class="i s16" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="11" rx="2"/><path d="m4.5 6 2 2-2 2M8.5 10.5h3"/></svg></button><button class="ri on" aria-label="Agents ⌘3"><svg class="i s16" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5 9.3 6.7 14.5 8 9.3 9.3 8 14.5 6.7 9.3 1.5 8 6.7 6.7Z"/></svg><span class="bdg"></span></button><button class="ri" aria-label="Backlog ⌘4"><svg class="i s16" viewBox="0 0 16 16" aria-hidden="true"><path d="m1.8 4 1.2 1.2L5 3M7.5 4h7M7.5 8.5h7M7.5 13h7"/><circle cx="3.3" cy="8.5" r="1.3"/><circle cx="3.3" cy="13" r="1.3"/></svg></button><button class="ri" aria-label="Processes ⌘5"><svg class="i s16" viewBox="0 0 16 16" aria-hidden="true"><rect x="4" y="4" width="8" height="8" rx="1.5"/><path d="M6.5 1.5v2.5M9.5 1.5v2.5M6.5 12v2.5M9.5 12v2.5M1.5 6.5H4M1.5 9.5H4M12 6.5h2.5M12 9.5h2.5"/></svg></button><button class="ri" aria-label="Cron ⌘6"><svg class="i s16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5"/><path d="M8 4.5V8l2.5 1.5"/></svg></button><button class="ri" aria-label="Triggers ⌘7"><svg class="i s16" viewBox="0 0 16 16" aria-hidden="true"><path d="M9 1.5 3.5 9H8l-1 5.5L12.5 7H8Z"/></svg></button></nav>
+<main class="main" style="overflow: visible">
+<div class="hd">
+<svg class="i ac-i" viewBox="0 0 16 16" role="img" aria-label="Running"><circle cx="8" cy="8" r="6"/><path d="M6.9 5.7v4.6L10.5 8Z"/></svg>
+<h1 class="ttl ell" style="flex: 0 1 auto; min-width: 120px">Почему падает миграция sqlite</h1>
+<span style="flex: 1 1 0; min-width: 0"></span>
+<button class="btn ico sm gh" aria-label="Session facts" aria-expanded="false"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M8 7.3v3.9M8 4.9v.1"/></svg></button>
+<span class="vr" style="height: 14px; align-self: center"></span>
+<button class="btn sm gh" aria-label="Review changes: choose a base" style="padding: 0 3px; gap: 1px"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 1.5h6l3 3v10h-9Z"/><path d="M8 6v4M6 8h4M6 12.2h4"/></svg><svg class="i s12 mut" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 6 8 10.5 12.5 6"/></svg></button>
+</div>
+<div class="tx">
+<div class="ub">посмотри, почему Migrate agents store to sqlite упал с exit 1, и почини</div>
+<div class="fold"><svg class="i s12" viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3.5 4.5 4.5L6 12.5"/></svg><span>5 actions: 4 commands, 1 Clubmate tool</span></div>
+<p>Падает второй шаг миграции: у части старых сессий нет поля <code>worktree</code>, а новая колонка объявлена <code>NOT NULL</code>.</p>
+</div>
+<div class="cmpb">
+<div class="pop pk2" role="dialog" aria-label="Model and effort" style="left: 104px">
+<div class="col" role="listbox" aria-label="Model"><div class="mh">Model</div>
+<div class="mi sel" role="option" aria-selected="true"><span class="ck"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.5 3 3 6-7"/></svg></span><span>6 Astra</span></div>
+<div class="mi" role="option" aria-selected="false"><span class="ck"></span><span>6.2 Sol</span></div>
+<div class="mi hov" role="option" aria-selected="false"><span class="ck"></span><span>6.2 Astra</span></div>
+<div class="mi" role="option" aria-selected="false"><span class="ck"></span><span>6.1 Terra</span></div>
+<div class="mi" role="option" aria-selected="false"><span class="ck"></span><span>5.6 Luna</span></div>
+<div class="mi" role="option" aria-selected="false"><span class="ck"></span><span class="faint fi">5 more ↓</span></div>
+</div>
+<div class="col" role="listbox" aria-label="Effort"><div class="mh">Effort</div>
+<div class="mi" role="option" aria-selected="false"><span class="ck"></span><span>Low</span></div>
+<div class="mi" role="option" aria-selected="false"><span class="ck"></span><span>Medium</span></div>
+<div class="mi sel" role="option" aria-selected="true"><span class="ck"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.5 3 3 6-7"/></svg></span><span>High</span></div>
+<div class="mi" role="option" aria-selected="false"><span class="ck"></span><span>Xhigh</span></div>
+<div class="mi" role="option" aria-selected="false"><span class="ck"></span><span>Max</span></div>
+<div class="mi" role="option" aria-selected="false"><span class="ck"></span><span>Ultra</span></div>
+</div>
+<div class="pkf">As Codex reported them in this session. Fast mode and Collaboration mode are under ⋯.</div>
+</div>
+<div class="ta">Message Codex…</div>
+<div class="ft"><div class="chp" role="group" aria-label="Session settings"><span class="ag" title="Chosen when the session started">Codex</span><button class="seg" aria-haspopup="dialog" aria-label="Mode: Auto review">Auto review</button><span class="faint">·</span><button class="seg on" aria-haspopup="dialog" aria-expanded="true" aria-label="Model and effort: 6 Astra, High">6 Astra · High<svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 6 8 10.5 12.5 6"/></svg></button><span class="faint">·</span><button class="seg" aria-haspopup="dialog" aria-label="Codex options">⋯</button></div><button class="btn ico sm gh" aria-label="Attach"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M10.5 4.5 5.8 9.2a1.6 1.6 0 0 0 2.3 2.3l5-5a3 3 0 0 0-4.3-4.3l-5 5a4.4 4.4 0 0 0 6.2 6.2L13 10.5"/></svg></button><span style="flex: 1"></span><button class="btn sm pri"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M14 2 7 9"/><path d="M14 2 9.5 14 7 9 2 6.5Z"/></svg>Send</button></div>
+</div>
+<div style="height: 10px; flex: none"></div>
+</main>
+</div>
+<footer class="sb"><span class="t2 b">READ</span><span style="display: flex; align-items: center; gap: 6px"><span class="dot faint"></span>core</span><span>2 agents</span><span style="flex: 1"></span><span style="display: inline-flex; align-items: center; gap: 4px"><svg class="i s12" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 5.5h8v4a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3Z"/><path d="M11 6.5h1a1.5 1.5 0 0 1 0 3h-1"/></svg>Awake</span><span>⌃⌘S sessions</span><span>? keys</span></footer>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["kanagawa","onedark","latte","mate","matelight"],"default":"matelight"},"$preview":{"width":640,"height":800}}'>
+class Component extends DCLogic {
+renderVals() {
+return { theme: this.props.theme ?? 'matelight' };
+}
+}
+</script>
+</body>
+</html>

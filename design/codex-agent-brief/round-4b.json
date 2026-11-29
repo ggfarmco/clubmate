@@ -1,0 +1,17 @@
+{
+  "title": "Agent and model icons · round 4b",
+  "fit": 1200,
+  "intro": [
+    "Claude Design, 29 Nov 2026. The user, about round 4: \"может какие-то иконочки или тип того подумать\". Our own monochrome line marks on the 16 px grid (rail stroke, round joins), no brand logos, no circles (every status glyph is a circle). Dashed magenta underline = fill-in (Gemini CLI, OpenCode, the Codex letters).",
+    "A (designer's pick): after the title, a 12 px agent mark plus one model letter, faint, no colour, only when the session is off the default agent's default model. Marks: hexagon Claude, rounded square Codex, triangle Gemini CLI, diamond OpenCode, brackets [ ] any other agent. Letters from the agent module: Claude O / S / H, Codex S / A / T / L; no letter for Default or unknown. A Claude-only Opus tree shows nothing, as today; a Sonnet row shows hexagon S. The title truncates first, then the letter drops, then the mark. Phone: the same mark at the end of the title line. Tooltip, search and the accessible name keep the words (\"Codex · 6 Astra · High · 16:12\").",
+    "B: the agent mark on every row, filled by model tier (outline small, centre dot middle, solid large) — a Claude-only Opus tree gets a solid hexagon on every row, and two models of one tier look alike.",
+    "C: the mark before the title, beside the status glyph — the two glyphs read as one status, titles indent unevenly, the model never shows.",
+    "Ruled out by the designer: the icon in the right column when a row has no action word (it would jump between two places)."
+  ],
+  "boards": [
+    {"file": "R4b-Drawer-640-MateLight.dc.html", "w": 640, "title": "A applied · ⌃⌘S drawer · 640 Mate light", "caption": "Mixed tree: Opus rows bare, hexagon S on Sonnet rows, square A on Codex rows, triangle on a Gemini CLI row."},
+    {"file": "R4b-C-Agents.dc.html", "w": 393, "title": "A · phone Agents list · dark", "caption": "The same mark and letter at the end of the title line; the subtitle keeps only action words."},
+    {"file": "R4b-Icons.dc.html", "w": 1280, "title": "The icon set at 16 px and 4×", "caption": "Five marks, model letters (A) and the tier fills (B)."},
+    {"file": "R4b-Directions.dc.html", "w": 1280, "title": "Directions A/B/C, rules and handoff", "caption": "Where the icon sits, agent vs model, style, N agents, words stay."}
+  ]
+}

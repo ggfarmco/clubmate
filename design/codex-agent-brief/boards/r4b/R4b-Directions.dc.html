@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>r4b · icons for agent and model on a row · directions</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="/_blob/49e2b4a4cb9484db53259162cdb05aca">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0}
+a{color:inherit}a:hover{color:inherit}
+.cm .am{display:inline-flex;align-items:center;gap:1px;flex:none;color:var(--t3);margin-left:5px;height:16px}
+.cm .am svg.i{width:12px;height:12px}
+.cm .am b{font-size:10px;line-height:12px;font-weight:600}
+.cm .tip{position:absolute;z-index:6;display:inline-flex;align-items:center;height:22px;padding:0 8px;border-radius:5px;background:var(--s3);box-shadow:var(--sh);font-size:11px;line-height:16px;color:var(--fg);white-space:nowrap}
+.cm .fi,.doc .fi{text-decoration:underline dashed #B02E8C;text-underline-offset:3px;text-decoration-thickness:1px}
+.cm .am.fi{text-decoration:none;border-bottom:1px dashed var(--id-magenta)}
+.dir{display:flex;flex-direction:column;gap:10px;padding:16px;min-width:0;background:#FFFFFF;border:1px solid #DAD8CF;border-radius:12px}
+.dir.pick{border:2px solid #2B6E39}
+.dhead{display:flex;align-items:center;gap:8px}
+.pitch{font-size:14px;line-height:20px;color:#2C302D}
+.con{font-size:13px;line-height:18px;color:#5B5F5C}
+.mock{border-radius:8px;overflow:hidden;border:1px solid #2a2f2b}
+.qhead{display:flex;align-items:baseline;gap:14px}
+.qhead .q{font-family:'JetBrains Mono',monospace;font-size:13px;color:#2B6E39;font-weight:600}
+.one{font-size:16px;line-height:24px;color:#1B1D1C;padding:10px 14px;background:#E9F1E6;border-radius:8px}
+.side248{width:248px;background:var(--s1);padding:6px 4px;display:flex;flex-direction:column;position:relative}
+</style>
+</helmet>
+<div class="doc" style="width: 1280px; min-height: 2700px; padding: 36px 40px 48px; display: flex; flex-direction: column; gap: 30px">
+
+<div style="display: flex; flex-direction: column; gap: 8px"><div class="eyebrow">Clubmate · Agents · round 4b · 29 Nov</div><h1>Small icons for agent and model</h1><p class="lead">A row shows its agent with a small line mark of our own, and its model with one letter beside it. They come after the title, never beside the status glyph, and only when the session is off the default agent’s default model. The words stay in the tooltip and search. <span class="fi">Dashed underline</span> = fill-in.</p></div>
+
+<table><thead><tr><th></th><th>Pick</th><th>One-line rule</th></tr></thead><tbody>
+<tr><td><b>Q</b></td><td><span class="tag a">A</span></td><td>After the title: a 12 px agent mark plus the model’s letter (hexagon S = Claude Sonnet 5.5, square A = Codex 6 Astra, triangle alone = <span class="fi">Gemini CLI</span> on Default), only off the default pair. No colour, and the right column is untouched. The phone shows the same at the end of the title line.</td></tr>
+</tbody></table>
+
+<section style="display: flex; flex-direction: column; gap: 14px"><div class="rule"></div><div class="qhead"><span class="q">Q</span><h2>Three directions</h2></div>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px">
+
+<div class="dir pick"><div class="dhead"><span class="tag a">A · pick</span><h3>Mark + letter after the title, off the default only</h3></div>
+<p class="pitch">The shape says the agent and the letter says the model. Neither touches the status glyph or the right column.</p>
+<div class="mock"><div class="cm th-{{theme}}"><div class="side248">
+<div class="row" style="padding-left: 24px"><svg class="i ac-i" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M6.9 5.7v4.6L10.5 8Z"/></svg><span class="l" style="flex: 0 1 auto">Принцип работы merge train</span><span style="flex: 1"></span><span class="d cap ac-i">landing</span></div>
+<div class="row" style="padding-left: 24px"><svg class="i mut" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="m5.5 8.2 1.8 1.8 3.4-3.6"/></svg><span class="l" style="flex: 0 1 auto">Сбой сборки превью</span><span class="am" role="img" aria-label="Claude · Sonnet 5.5"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.8 13.4 4.9v6.2L8 14.2 2.6 11.1V4.9Z"/></svg><b>S</b></span><span style="flex: 1"></span></div>
+<div class="row" style="padding-left: 24px"><svg class="i er-i" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="m6 6 4 4M10 6l-4 4"/></svg><span class="l" style="flex: 0 1 auto">Migrate agents store to sqlite</span><span class="am" role="img" aria-label="Codex · 6 Astra"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><rect x="2.5" y="2.5" width="11" height="11" rx="2.5"/></svg><b>A</b></span><span style="flex: 1"></span><span class="d cap er-i">failed · exit 1</span></div>
+<div class="row" style="padding-left: 24px"><svg class="i mut" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="m5.5 8.2 1.8 1.8 3.4-3.6"/></svg><span class="l" style="flex: 0 1 auto">Обновить README</span><span class="am fi" role="img" aria-label="Gemini CLI · Default"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.3 14 13H2Z"/></svg></span><span style="flex: 1"></span></div>
+</div></div></div>
+<p class="con"><b>Costs:</b> five shapes and a few letters to learn; letters repeat across families (S is Sonnet or <span class="fi">Sol</span>), and the shape disambiguates. The version (6 vs 6.2) is not on the row.</p></div>
+
+<div class="dir"><div class="dhead"><span class="tag">B</span><h3>Mark with tier fill, on every row</h3></div>
+<p class="pitch">Every row has its agent’s mark after the title; the fill says the tier: outline small, dot middle, solid large.</p>
+<div class="mock"><div class="cm th-{{theme}}"><div class="side248">
+<div class="row" style="padding-left: 24px"><svg class="i ac-i" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M6.9 5.7v4.6L10.5 8Z"/></svg><span class="l" style="flex: 0 1 auto">Принцип работы merge train</span><span class="am"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.8 13.4 4.9v6.2L8 14.2 2.6 11.1V4.9Z" style="fill: currentColor"/></svg></span><span style="flex: 1"></span><span class="d cap ac-i">landing</span></div>
+<div class="row" style="padding-left: 24px"><svg class="i mut" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="m5.5 8.2 1.8 1.8 3.4-3.6"/></svg><span class="l" style="flex: 0 1 auto">Сбой сборки превью</span><span class="am"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.8 13.4 4.9v6.2L8 14.2 2.6 11.1V4.9Z"/><circle cx="8" cy="8.4" r="1.8" style="fill: currentColor; stroke: none"/></svg></span><span style="flex: 1"></span></div>
+<div class="row" style="padding-left: 24px"><svg class="i mut" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="m5.5 8.2 1.8 1.8 3.4-3.6"/></svg><span class="l" style="flex: 0 1 auto">Корневые сущности</span><span class="am"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.8 13.4 4.9v6.2L8 14.2 2.6 11.1V4.9Z" style="fill: currentColor"/></svg></span><span style="flex: 1"></span></div>
+</div></div></div>
+<p class="con"><b>Costs:</b> a Claude-only Opus tree gets a solid hexagon on every row: pure noise. Tier isn’t the model (two middle-tier models look alike), and tiers must be declared for every agent’s models.</p></div>
+
+<div class="dir"><div class="dhead"><span class="tag">C</span><h3>Mark before the title, beside the status glyph</h3></div>
+<p class="pitch">A second glyph at the start of rows run by a non-default agent, so agents line up in a column.</p>
+<div class="mock"><div class="cm th-{{theme}}"><div class="side248">
+<div class="row" style="padding-left: 24px"><svg class="i er-i" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="m6 6 4 4M10 6l-4 4"/></svg><svg class="i mut s12" viewBox="0 0 16 16" aria-hidden="true"><rect x="2.5" y="2.5" width="11" height="11" rx="2.5"/></svg><span class="l">Migrate agents store to sqlite</span><span class="d cap er-i">failed · exit 1</span></div>
+<div class="row" style="padding-left: 24px"><svg class="i mut" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="m5.5 8.2 1.8 1.8 3.4-3.6"/></svg><span style="width: 12px; flex: none"></span><span class="l">Сбой сборки превью</span></div>
+</div></div></div>
+<p class="con"><b>Costs:</b> two glyphs side by side fight; the eye reads the pair as one status. Titles indent unevenly (or every row reserves 12 px), and it never shows the model, so Sonnet rows look like Opus.</p></div>
+</div>
+<p class="con">Ruled out: the right column when a row has no action word. An icon would jump between two places, and § 3 keeps that column for words you act on.</p>
+</section>
+
+<section style="display: flex; flex-direction: column; gap: 14px"><div class="rule"></div><div class="qhead"><span class="q">A</span><h2>The five things to settle</h2></div>
+<table><thead><tr><th>#</th><th>Settled</th></tr></thead><tbody>
+<tr><td class="n">1</td><td><b>Where:</b> right after the title, in the title part of the row: 12 px, t3, 5 px gap. Never beside the status glyph, never in the right column, never tinted. The title truncates first; on a very narrow row the letter drops before the mark, and the mark before the right word.</td></tr>
+<tr><td class="n">2</td><td><b>Agent vs model:</b> one mark per agent family, plus one letter for the model; the agent module supplies the letter (Claude O, S, H; <span class="fi">Codex S, A, T, L</span>). No letter when the model is Default or unknown. Shown only when the session is off the default pair (Settings › Agents), so a Claude-only Opus tree has no marks at all, exactly as today. A Sonnet row shows hexagon S.</td></tr>
+<tr><td class="n">3</td><td><b>Style:</b> our own line marks on the 16 grid, with the rail’s 1.4 stroke and round joins: hexagon (Claude), rounded square (Codex), triangle (<span class="fi">Gemini CLI</span>), diamond (<span class="fi">OpenCode</span>). There is no circle (every status glyph is one) and no brand logo. The letter is JetBrains Mono 10 px, semibold.</td></tr>
+<tr><td class="n">4</td><td><b>N agents:</b> the core ships a mark for each agent it knows; any other ACP registry agent gets the brackets mark [ ] until we draw one. An unknown or Default model shows the mark alone.</td></tr>
+<tr><td class="n">5</td><td><b>Words stay:</b> the tooltip reads “Codex · 6 Astra · High · 16:12 · 49 min ago” on every row. Search matches “Sonnet”, “6 Astra” and “Codex”. The mark’s accessible name is “Codex · 6 Astra”.</td></tr>
+<tr><td class="n">·</td><td><b>Phone:</b> the same mark and letter at the end of the title line, 15 px; the subtitle keeps only action words. VoiceOver reads the accessible name.</td></tr>
+<tr><td class="n">·</td><td><b>Seed § 3:</b> unchanged. The right column still holds only words you act on, time is in the tooltip, and the Mac and phone show the same marks.</td></tr>
+</tbody></table>
+<div class="mock" style="align-self: flex-start"><div class="cm th-{{theme}}"><div class="side248" style="width: 420px; padding-bottom: 34px">
+<div class="row hov" style="padding-left: 24px"><svg class="i ac-i" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M6.9 5.7v4.6L10.5 8Z"/></svg><span class="l" style="flex: 0 1 auto">Почему падает миграция sqlite</span><span class="am" role="img" aria-label="Codex · 6 Astra"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><rect x="2.5" y="2.5" width="11" height="11" rx="2.5"/></svg><b>A</b></span><span style="flex: 1"></span><span class="tip" style="left: 40px; top: 22px">Codex · 6 Astra · High · 16:12 · 49 min ago</span></div>
+</div></div></div>
+<div class="one">Rule: off the default pair, a row shows a 12 px agent mark and the model’s letter after its title, in faint ink. On the default pair it shows nothing. The tooltip and search carry the words.</div>
+</section>
+
+<section style="display: flex; flex-direction: column; gap: 14px"><div class="rule"></div><div class="qhead"><span class="q">Handoff</span><h2>For the build</h2></div>
+<table><tbody>
+<tr><td class="n">a</td><td><b>icons:</b> five SVG marks on the 16 grid (hexagon, rounded square, triangle, diamond, brackets) in the app’s icon set; agents map to marks in the core, and unknown agents get brackets.</td></tr>
+<tr><td class="n">b</td><td><b>module:</b> each model in the catalog may carry <code>letter</code> (one character). Without it, the mark shows alone.</td></tr>
+<tr><td class="n">c</td><td><b>tree row:</b> <code>agentMark</code> after the title when (agent, model) ≠ the default pair; letter dropped first, then mark, under a minimum title width.</td></tr>
+<tr><td class="n">d</td><td><b>tooltip, search, a11y:</b> “{Agent} · {Model} · {Effort} · {time}”; search matches the model and agent names; the mark’s label is “{Agent} · {Model}”.</td></tr>
+<tr><td class="n">e</td><td><b>phone:</b> the same mark at the end of the title line (15 px); the subtitle is unchanged.</td></tr>
+</tbody></table>
+<p class="con">Boards: r4b-Drawer-640-MateLight (mixed tree, ⌃⌘S drawer) · r4b-C-Agents (phone) · r4b-Icons (the set at 16 px and 4×).</p>
+</section>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["kanagawa","onedark","latte","mate","matelight"],"default":"mate"},"$preview":{"width":1280,"height":2700}}'>
+class Component extends DCLogic {
+renderVals() {
+return { theme: this.props.theme ?? 'mate' };
+}
+}
+</script>
+</body>
+</html>
