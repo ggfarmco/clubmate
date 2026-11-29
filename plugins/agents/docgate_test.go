@@ -275,6 +275,48 @@ func TestNewestKeptDocOpensAndOlderWaitInTheHeaderChip(t *testing.T) {
 	write(t, g.hold, "")
 }
 
+func (g gatedDocs) askDocs(t *testing.T) []sdui.DocCard {
+	t.Helper()
+	asks := ofKind(g.transcript(t, g.ws, g.sid).Entries, "elicitation")
+	if len(asks) == 0 {
+		return nil
+	}
+	return asks[0].AskDocs
+}
+
+func TestQuestionCardCarriesTheDocsItsSessionKeeps(t *testing.T) {
+	t.Parallel()
+	ask := filepath.Join(t.TempDir(), "ask")
+	g := startGatedDocs(t, []string{"child"}, map[string]any{"wait": ask}, map[string]any{"elicitation": askScript(false)})
+	g.newSession(t, g.ws)
+	require.Equal(t, unseenNote, g.agentDoc(t, "docs.open"))
+	write(t, ask, "")
+	g.waitStatus(t, g.ws, g.sid, "waiting")
+	spec, err := filepath.EvalSymlinks(g.spec)
+	require.NoError(t, err)
+	want := []sdui.DocCard{{Path: spec, Kind: "markdown", Title: "Spec", Rel: "spec.md"}}
+	testutil.Eventually(t, func() bool { return slices.Equal(g.askDocs(t), want) }, wait)
+
+	g.h.Event(t, g.ws, "agents.sidebar", "sessions", "select", g.sid)
+	testutil.Eventually(t, func() bool { return g.shown(t, "docs.opened") && len(g.session(t, g.ws, g.sid).DocsWaiting) == 0 }, wait)
+	testutil.Eventually(t, func() bool { return slices.Equal(g.askDocs(t), want) }, wait)
+	form := elicitationForm(t, g.fixture, g.ws)
+	buttons := slices.DeleteFunc(cardsOf(form, "button"), func(b sdui.Node) bool { return b.Props["action"] != "elicitationDoc" })
+	require.Len(t, buttons, 1)
+	assert.Equal(t, "Open Spec", buttons[0].Props["label"])
+
+	showsSpec := func(n sdui.Node) bool { return strings.Contains(string(rawTree(t, n)), "spec.md") }
+	g.h.WaitSlot(t, g.ws, "docs.popup", showsSpec)
+	g.h.Event(t, g.ws, "docs.popup", "", "close", nil)
+	g.h.WaitSlot(t, g.ws, "docs.popup", func(n sdui.Node) bool { return !showsSpec(n) })
+
+	g.h.Event(t, g.ws, "agents.main", buttons[0].ID, "elicitationDoc", nil)
+
+	g.h.WaitSlot(t, g.ws, "docs.popup", showsSpec)
+	testutil.Never(t, func() bool { return len(g.calls(t, "elicitation_response")) > 0 }, quiet)
+	write(t, g.hold, "")
+}
+
 func TestReleasedDocOfAnUnselectedSessionWaitsForSelect(t *testing.T) {
 	t.Parallel()
 	g := startGatedDocs(t, nil)

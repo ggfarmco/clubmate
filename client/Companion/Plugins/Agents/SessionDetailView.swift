@@ -457,6 +457,7 @@ struct SessionDetailView: View {
                             ElicitationCard(question: question, agentName: session.agentName, blocked: blocked, draft: Binding(get: { store.elicitationDraft(sessionID, request: question.id) }, set: { store.setElicitationDraft($0, session: sessionID, request: question.id) }), focused: $cardField) { action, answers in
                                 try await store.respond(sessionID, request: question.id, action: action, answers: answers)
                             }
+                            .environment(\.openDoc, docOpener)
                             .id(question.id)
                         case .quiz(let quiz):
                             QuizCard(quiz: quiz, draft: Binding(get: { store.quizDraft(quiz.request) }, set: { store.setQuizDraft($0, request: quiz.request) }), wide: horizontalSizeClass == .regular, blocked: blocked, composerEmpty: draft.isEmpty) { action in

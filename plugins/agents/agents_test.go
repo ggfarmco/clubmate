@@ -205,6 +205,7 @@ type entry struct {
 	Voice     json.RawMessage            `json:"voice"`
 	Review    json.RawMessage            `json:"review"`
 	DocCards  []sdui.DocCard             `json:"docCards"`
+	AskDocs   []sdui.DocCard             `json:"questionDocs"`
 	Items     []openItem                 `json:"items"`
 	Overflow  []int                      `json:"overflow"`
 	Later     bool                       `json:"later"`

@@ -466,7 +466,7 @@ public struct TranscriptEntry: Decodable, Sendable, Equatable, Identifiable {
     let raw: JSONValue
 
     enum CodingKeys: String, CodingKey {
-        case kind, id, turn, at, answeredAt, text, content, tool, plan, toolCall, options, outcome, notice, afk, from, compaction, elicitation, response, completed, stoppable, doc, hidden, docLinks, docCards, images, imageLinks, taskLinks, open, handoff, card, voice, items, overflow, later, toolSummary, gate, heldCalls, gateMessage, quiz, step
+        case kind, id, turn, at, answeredAt, text, content, tool, plan, toolCall, options, outcome, notice, afk, from, compaction, elicitation, response, completed, stoppable, doc, hidden, docLinks, docCards, images, imageLinks, taskLinks, open, handoff, card, voice, items, overflow, later, toolSummary, gate, heldCalls, gateMessage, quiz, step, questionDocs
     }
 
     static let outgoingPrefix = "outgoing/"
@@ -563,7 +563,8 @@ public struct TranscriptEntry: Decodable, Sendable, Equatable, Identifiable {
                 request: (try? c.decodeIfPresent(Elicitation.Request.self, forKey: .elicitation)) ?? Elicitation.Request(),
                 response: try? c.decodeIfPresent(Elicitation.Response.self, forKey: .response),
                 completed: (try? c.decodeIfPresent(Bool.self, forKey: .completed)) ?? false,
-                quiz: try? c.decodeIfPresent(Quiz.self, forKey: .quiz)
+                quiz: try? c.decodeIfPresent(Quiz.self, forKey: .quiz),
+                docs: DocCard.list(try? c.decodeIfPresent(JSONValue.self, forKey: .questionDocs))
             ))
         case .notice:
             let notice = (try? c.decodeIfPresent(JSONValue.self, forKey: .notice)) ?? .null
@@ -1085,6 +1086,7 @@ public struct Elicitation: Sendable, Equatable {
     public let response: Response?
     public let completed: Bool
     public var quiz: Quiz?
+    public var docs: [DocCard] = []
 
     public var isURL: Bool { request.mode == "url" }
 

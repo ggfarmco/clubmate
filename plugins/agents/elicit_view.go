@@ -2,11 +2,13 @@ package main
 
 import (
 	"cmp"
+	"context"
 	"encoding/json"
 	"slices"
 	"strconv"
 	"strings"
 
+	"clubmate/pkg/docext"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/agents/acp"
@@ -17,6 +19,8 @@ const (
 	actElicitPick     = "elicitationPick"
 	actElicitDecline  = "elicitationDecline"
 	actElicitOpen     = "elicitationOpen"
+	actElicitDoc      = "elicitationDoc"
+	askDocNode        = "/doc/"
 	maxOptionShortcut = 9
 	customSuffix      = "_custom"
 	cardTone          = "warning"
@@ -43,7 +47,11 @@ func elicitationCard(sc screen, en *entry) sdui.Node {
 		return sdui.Form(id, sdui.Card(cardTone, "person.badge.key.fill", sdui.Text(el.Message), sdui.MutedText(el.URL), sdui.HStack(open, decline)))
 	}
 	l := el.labels()
-	children := []sdui.Node{sdui.Text(el.Message), sdui.FitScroll(sdui.WithGap(sdui.VStack(fieldNodes(id, el.Fields, l, sc.Prefills[en.ID], sc.Asides, en.ID)...), questionGap))}
+	children := []sdui.Node{sdui.Text(el.Message)}
+	if docs := askDocButtons(id, cmp.Or(l.Open, labelsEnglish.Open), en.AskDocs); len(docs) > 0 {
+		children = append(children, sdui.WithGap(sdui.VStack(docs...), questionGap/2))
+	}
+	children = append(children, sdui.FitScroll(sdui.WithGap(sdui.VStack(fieldNodes(id, el.Fields, l, sc.Prefills[en.ID], sc.Asides, en.ID)...), questionGap)))
 	submit := sdui.WithVariant(sdui.Button(id+"/submit", l.Send, ""), "primary")
 	if !answersOnPick(el.Fields) {
 		submit = sdui.WithShortcut(submit, elicitSendKey)
@@ -57,17 +65,44 @@ func elicitationCard(sc screen, en *entry) sdui.Node {
 	return sdui.WithDock(form)
 }
 
-func (a *app) elicitAct(ev pluginsdk.UIEvent, s *session, node string) error {
+func asksWithDocs(en *entry) bool {
+	el := en.Elicitation
+	return en.Kind == entryElicitation && el != nil && el.Quiz == nil && el.Mode != acp.ElicitationURL && en.Response == nil
+}
+
+func askDocButtons(id, open string, docs []sdui.DocCard) []sdui.Node {
+	nodes := make([]sdui.Node, 0, len(docs))
+	for i, d := range docs {
+		b := sdui.WithAction(sdui.Button(id+askDocNode+strconv.Itoa(i), open+" "+d.Title, docIcon(d.Kind)), actElicitDoc)
+		nodes = append(nodes, sdui.WithVariant(b, sdui.VariantSecondary))
+	}
+	return nodes
+}
+
+func docIcon(kind string) string {
+	if kind == docext.KindArtifact {
+		return "chart.bar.doc.horizontal"
+	}
+	return "doc.richtext"
+}
+
+func (a *app) elicitAct(ctx context.Context, ev pluginsdk.UIEvent, s *session, node string) error {
 	rest, ok := strings.CutPrefix(node, entryElicitation+"/")
 	if !ok {
 		return errNotAnElicitation
 	}
-	id, _, _ := strings.Cut(rest, "/")
+	id, sub, _ := strings.Cut(rest, "/")
 	el, ok := s.elicitation(id)
 	if !ok {
 		return errNotAnElicitation
 	}
 	switch ev.Action {
+	case actElicitDoc:
+		path, ok := s.askDoc(id, strings.TrimPrefix("/"+sub, askDocNode))
+		if !ok {
+			return nil
+		}
+		return a.host.RunCommand(ctx, docsOpenCmd, ev.WorkspaceID, docsOpenArgs{Path: path, Session: s.snapshot().ID}, nil)
 	case actElicitDecline:
 		return s.respond(id, acp.ElicitationResponse{Action: acp.ElicitationDecline})
 	case actElicitOpen:
