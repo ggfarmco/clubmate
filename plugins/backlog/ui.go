@@ -174,9 +174,7 @@ func (b *backlog) renderNow(ctx context.Context, workspaceID string) error {
 		selectedID = strconv.Itoa(current.ID)
 	}
 	owners := b.ownerLabels(ctx, workspaceID, current)
-	if err := b.push(ctx, w, workspaceID, sidebarSlot, sidebarView(tasks, selectedID, collapsed, pages, rev, filter, query, adding)); err != nil {
-		return err
-	}
+	sidebarErr := b.push(ctx, w, workspaceID, sidebarSlot, sidebarView(tasks, selectedID, collapsed, pages, rev, filter, query, adding))
 	var errs map[string]string
 	if fieldErr.task == selected && fieldErr.text != "" {
 		errs = map[string]string{fieldErr.field: fieldErr.text}
@@ -187,7 +185,7 @@ func (b *backlog) renderNow(ctx context.Context, workspaceID string) error {
 			d.home = ws.Home
 		}
 	}
-	return b.push(ctx, w, workspaceID, mainSlot, mainView(current, d))
+	return errors.Join(sidebarErr, b.push(ctx, w, workspaceID, mainSlot, mainView(current, d)))
 }
 
 func (b *backlog) push(ctx context.Context, w *workspaceUI, workspaceID, slot string, n sdui.Node) error {

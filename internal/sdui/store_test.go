@@ -4,8 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -27,6 +29,23 @@ func TestStoreKeepsPreviousTreeOnInvalidRender(t *testing.T) {
 	require.Len(t, views, 1)
 	assert.Equal(t, rev, views[0].Rev)
 	assert.Equal(t, "empty", node(t, views[0]).Type)
+}
+
+func TestStoreShowsTheReasonWhenTheFirstRenderIsInvalid(t *testing.T) {
+	s := internalsdui.NewStore()
+	_, err := s.Render(t.Context(), ws, "terminals.main", "terminals", sdui.Node{Type: "marquee"})
+	require.ErrorIs(t, err, internalsdui.ErrInvalidTree)
+	long := strings.Repeat("x", 300)
+	_, err = s.RenderJSON(t.Context(), ws, "terminals.sidebar", "terminals", json.RawMessage(`{"type":"empty","props":{"text":"a"},"`+long+`":1}`))
+	require.ErrorIs(t, err, internalsdui.ErrInvalidTree)
+	require.Contains(t, err.Error(), long)
+	views := s.Get(ws)
+	require.Len(t, views, 2)
+	assert.Equal(t, "This section could not be shown", node(t, views[0]).Props["title"])
+	assert.Contains(t, node(t, views[0]).Props["text"], "marquee")
+	shown := node(t, views[1]).Props["text"].(string)
+	assert.Equal(t, 200, utf8.RuneCountInString(shown))
+	assert.True(t, strings.HasSuffix(shown, "…"))
 }
 
 func TestStoreRejectsRenderFromCancelledCaller(t *testing.T) {

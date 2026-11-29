@@ -8,10 +8,12 @@ import (
 	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"clubmate/pkg/sdui"
 )
@@ -20,6 +22,8 @@ var (
 	ErrUnknownWorkspace = errors.New("unknown workspace")
 	ErrStaleBase        = errors.New("delta base is not the slot's current rev")
 )
+
+const refusalShown = 200
 
 type SlotView struct {
 	WorkspaceID string          `json:"workspaceId"`
@@ -45,6 +49,7 @@ type Store struct {
 	empty json.RawMessage
 
 	dropped map[string]struct{}
+	faults  atomic.Pointer[map[string]func() error]
 }
 
 type Subscription struct {
@@ -66,9 +71,47 @@ func NewStore() *Store {
 	}
 }
 
+func (s *Store) OnRender(slot string, fn func() error) (remove func()) {
+	s.setFault(slot, fn)
+	return func() { s.setFault(slot, nil) }
+}
+
+func (s *Store) setFault(slot string, fn func() error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	next := map[string]func() error{}
+	if cur := s.faults.Load(); cur != nil {
+		maps.Copy(next, *cur)
+	}
+	if fn == nil {
+		delete(next, slot)
+	} else {
+		next[slot] = fn
+	}
+	if len(next) == 0 {
+		s.faults.Store(nil)
+		return
+	}
+	s.faults.Store(&next)
+}
+
+func (s *Store) fault(slot string) error {
+	faults := s.faults.Load()
+	if faults == nil {
+		return nil
+	}
+	if fn := (*faults)[slot]; fn != nil {
+		return fn()
+	}
+	return nil
+}
+
 func (s *Store) Render(ctx context.Context, workspaceID, slot, owner string, n sdui.Node) (int64, error) {
-	if err := Validate(n); err != nil {
+	if err := s.fault(slot); err != nil {
 		return 0, err
+	}
+	if err := Validate(n); err != nil {
+		return s.refuse(ctx, workspaceID, slot, owner, err)
 	}
 	tree, err := json.Marshal(n)
 	if err != nil {
@@ -78,10 +121,16 @@ func (s *Store) Render(ctx context.Context, workspaceID, slot, owner string, n s
 }
 
 func (s *Store) RenderJSON(ctx context.Context, workspaceID, slot, owner string, tree json.RawMessage) (int64, error) {
+	if err := s.fault(slot); err != nil {
+		return 0, err
+	}
 	return s.renderJSON(ctx, SlotView{WorkspaceID: workspaceID, Slot: slot, Owner: owner, Tree: tree}, 0)
 }
 
 func (s *Store) RenderDelta(ctx context.Context, workspaceID, slot, owner string, base int64, delta json.RawMessage) (int64, error) {
+	if err := s.fault(slot); err != nil {
+		return 0, err
+	}
 	s.mu.Lock()
 	cur, ok := s.slots[slotKey{workspaceID, slot}]
 	s.mu.Unlock()
@@ -98,10 +147,10 @@ func (s *Store) RenderDelta(ctx context.Context, workspaceID, slot, owner string
 func (s *Store) renderJSON(ctx context.Context, view SlotView, base int64) (int64, error) {
 	var n sdui.Node
 	if err := jsonv2.Unmarshal(view.Tree, &n, jsonv2.RejectUnknownMembers(true)); err != nil {
-		return 0, fmt.Errorf("%w: %v", ErrInvalidTree, err)
+		return s.refuse(ctx, view.WorkspaceID, view.Slot, view.Owner, fmt.Errorf("%w: %v", ErrInvalidTree, err))
 	}
 	if err := Validate(n); err != nil {
-		return 0, err
+		return s.refuse(ctx, view.WorkspaceID, view.Slot, view.Owner, err)
 	}
 	if bytes.IndexByte(view.Tree, '\n') >= 0 {
 		var buf bytes.Buffer
@@ -114,9 +163,34 @@ func (s *Store) renderJSON(ctx context.Context, view SlotView, base int64) (int6
 	return s.put(ctx, view, base)
 }
 
+func (s *Store) refuse(ctx context.Context, workspaceID, slot, owner string, cause error) (int64, error) {
+	tree, err := json.Marshal(sdui.EmptyState(clipRefusal(cause.Error()), sdui.EmptyProps{Title: "This section could not be shown"}))
+	if err != nil {
+		return 0, cause
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, shown := s.slots[slotKey{workspaceID, slot}]; !shown {
+		_, _ = s.putLocked(ctx, SlotView{WorkspaceID: workspaceID, Slot: slot, Owner: owner, Tree: tree, index: indexOrNil(tree)}, 0)
+	}
+	return 0, cause
+}
+
+func clipRefusal(text string) string {
+	text, _, _ = strings.Cut(text, "\n")
+	if r := []rune(text); len(r) > refusalShown {
+		return string(r[:refusalShown-1]) + "…"
+	}
+	return text
+}
+
 func (s *Store) put(ctx context.Context, view SlotView, base int64) (int64, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.putLocked(ctx, view, base)
+}
+
+func (s *Store) putLocked(ctx context.Context, view SlotView, base int64) (int64, error) {
 	if err := ctx.Err(); err != nil {
 		return 0, err
 	}
