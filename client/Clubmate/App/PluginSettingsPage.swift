@@ -273,9 +273,11 @@ private struct PluginSettingsHeader: View {
                 .buttonStyle(SettingsButtonStyle(kind: plugin.state == "failed" ? .secondary : .ghost))
                 .disabled(restarting || switching || plugin.state == "starting")
                 .help("Stop \(plugin.name) and start it again")
+                .testNode("settings.plugin.restart", role: "button", label: "Restart")
             }
             SettingsSwitch(title: enabled ? "Turn \(plugin.name) off" : "Turn \(plugin.name) on", isOn: $enabled)
                 .disabled(switching)
+                .testNode("settings.plugin.enabled", role: "switch", label: enabled ? "on" : "off")
         }
     }
 
