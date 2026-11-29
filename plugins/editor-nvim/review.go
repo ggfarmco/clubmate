@@ -244,7 +244,7 @@ func (r *review) refresh(comments bool) error {
 }
 
 func (a *app) reviewEvent(h reviewHost, e *editor, ev nvimEvent) {
-	go a.applyReviewEvent(context.Background(), h, e.id, e.root, ev)
+	go a.applyReviewEvent(context.Background(), h, e.ID, e.Root, ev)
 }
 
 func (a *app) applyReviewEvent(ctx context.Context, h reviewHost, ws, root string, ev nvimEvent) {
@@ -511,7 +511,7 @@ func (a *app) showReview(ctx context.Context, h *pluginsdk.Host, ws, id string) 
 	if err != nil {
 		return err
 	}
-	focusMain(ctx, h, ws, contract.OpenedForReview)
+	a.host.FocusMain(ctx, h, ws, contract.OpenedForReview)
 	return nil
 }
 

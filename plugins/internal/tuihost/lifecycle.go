@@ -1,0 +1,343 @@
+package tuihost
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"maps"
+	"slices"
+
+	"clubmate/pkg/contract"
+	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/internal/gitrepo"
+)
+
+func (o *Host[C, X]) EnsureLogged(ctx context.Context, h *pluginsdk.Host, workspaceID string) {
+	if o.IsDeleted(workspaceID) {
+		return
+	}
+	if o.spec.OnEnsure != nil {
+		o.spec.OnEnsure(ctx, h, workspaceID)
+	}
+	e, err := o.Active(ctx, h, workspaceID)
+	if e != nil && err == nil {
+		_, err = o.Ensure(ctx, h, e)
+	}
+	if err != nil && !o.Quiet(err) {
+		logError(h, "start "+workspaceID, err)
+	}
+}
+
+func (o *Host[C, X]) Ensure(ctx context.Context, h *pluginsdk.Host, e *Instance[C, X]) (C, error) {
+	e.Lock()
+	defer e.Unlock()
+	return o.EnsureLocked(ctx, h, e)
+}
+
+func (o *Host[C, X]) EnsureLocked(ctx context.Context, h *pluginsdk.Host, e *Instance[C, X]) (C, error) {
+	var zero C
+	if o.IsDeleted(e.ID) {
+		return zero, ErrDeleted
+	}
+	if o.IsStopping(e.ID, e.Root) {
+		return zero, ErrStopping
+	}
+	if c, ok := e.Connected(); ok {
+		return c, nil
+	}
+	s, addr, err := o.session(ctx, h, e)
+	if errors.Is(err, ErrMissing) {
+		return zero, errors.Join(err, o.Render(ctx, h, e, o.spec.MainSlot, MissingView(err)))
+	}
+	if err != nil {
+		return zero, errors.Join(err, o.Render(ctx, h, e, o.spec.MainSlot, FailedView(o.spec.Name, err)))
+	}
+	e.setSession(s)
+	if err := o.Render(ctx, h, e, o.spec.MainSlot, RunningView(s)); err != nil {
+		return zero, err
+	}
+	c := zero
+	if o.spec.Attach != nil {
+		if c, err = o.spec.Attach(ctx, h, e, addr); err != nil {
+			return zero, err
+		}
+	}
+	e.setClient(c)
+	if o.spec.OnAttach != nil {
+		o.spec.OnAttach(h, e, c)
+	}
+	return c, nil
+}
+
+func (o *Host[C, X]) Show(ctx context.Context, h *pluginsdk.Host, e *Instance[C, X]) error {
+	if err := e.LockCtx(ctx); err != nil {
+		return err
+	}
+	defer e.Unlock()
+	if !o.IsCurrent(e) {
+		return nil
+	}
+	if _, err := o.EnsureLocked(ctx, h, e); err != nil {
+		return err
+	}
+	o.refresh(h, e)
+	return o.Render(ctx, h, e, o.spec.MainSlot, RunningView(e.SessionID()))
+}
+
+func (o *Host[C, X]) Restart(ctx context.Context, h *pluginsdk.Host, cur *Instance[C, X], all, force bool) error {
+	sessions, err := h.ListSessions(ctx, cur.ID, true)
+	if err != nil {
+		return err
+	}
+	running := map[*Instance[C, X]]bool{}
+	var kill []string
+	for _, s := range sessions {
+		if s.State != contract.SessionStateRunning {
+			continue
+		}
+		_, owned := o.spec.Owns(s, cur.ID, s.Cwd)
+		if !all && (!owned || s.Cwd != cur.Root) {
+			continue
+		}
+		kill = append(kill, s.ID)
+		if !owned {
+			continue
+		}
+		e := o.At(cur.ID, s.Cwd)
+		if e == nil {
+			return ErrDeleted
+		}
+		running[e] = true
+	}
+	instances := slices.Collect(maps.Keys(running))
+	if !running[cur] {
+		instances = append(instances, cur)
+	}
+	defer lockAll(instances)()
+	if !force {
+		if err := o.checkUnsaved(ctx, h, instances, running); err != nil {
+			return err
+		}
+	}
+	for _, e := range instances {
+		e.closeClient()
+	}
+	o.refresh(h, cur)
+	for _, id := range kill {
+		if err := h.KillSession(ctx, id); err != nil {
+			return err
+		}
+	}
+	var errs []error
+	for _, e := range instances {
+		if e == cur || running[e] {
+			_, err := o.EnsureLocked(ctx, h, e)
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
+}
+
+func (o *Host[C, X]) StopRoot(ctx context.Context, h *pluginsdk.Host, workspaceID, root string, force bool) error {
+	if !force {
+		names, err := o.Unsaved(workspaceID, root)
+		if err != nil {
+			return err
+		}
+		if len(names) > 0 {
+			return joinNames(ErrUnsaved, names)
+		}
+	}
+	sessions, err := h.ListSessions(ctx, workspaceID, true)
+	if err != nil {
+		return err
+	}
+	var kill []string
+	for _, s := range sessions {
+		if _, ok := o.spec.Owns(s, workspaceID, root); ok {
+			kill = append(kill, s.ID)
+		}
+	}
+	e := o.Lookup(workspaceID, root)
+	if e == nil && len(kill) == 0 {
+		if err := ctx.Err(); err != nil {
+			return fmt.Errorf("%w: %w", o.busy, err)
+		}
+		o.setStopping(workspaceID, root, true)
+		return nil
+	}
+	if e == nil {
+		if e = o.At(workspaceID, root); e == nil {
+			return nil
+		}
+	}
+	return o.stop(ctx, h, e, kill, force)
+}
+
+func (o *Host[C, X]) stop(ctx context.Context, h *pluginsdk.Host, e *Instance[C, X], kill []string, force bool) error {
+	if err := e.LockCtx(ctx); err != nil {
+		return fmt.Errorf("%w: %w", o.busy, err)
+	}
+	defer e.Unlock()
+	if !force {
+		if err := o.checkUnsaved(ctx, h, []*Instance[C, X]{e}, map[*Instance[C, X]]bool{e: len(kill) > 0}); err != nil {
+			return err
+		}
+	}
+	if err := ctx.Err(); err != nil {
+		return fmt.Errorf("%w: %w", o.busy, err)
+	}
+	o.setStopping(e.ID, e.Root, true)
+	e.closeClient()
+	o.forget(e)
+	for _, id := range kill {
+		if err := h.KillSession(ctx, id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (o *Host[C, X]) ReleaseRoot(ctx context.Context, h *pluginsdk.Host, workspaceID, root string) error {
+	o.setStopping(workspaceID, root, false)
+	e, err := o.Active(ctx, h, workspaceID)
+	if e == nil || err != nil || e.Root != root {
+		return err
+	}
+	return o.Show(ctx, h, e)
+}
+
+func (o *Host[C, X]) GuardSwitch(workspaceID, root string) error {
+	names, err := o.Unsaved(workspaceID, root)
+	if err != nil {
+		return fmt.Errorf("%w: %w", ErrUnsavedSwitch, err)
+	}
+	if len(names) > 0 {
+		return joinNames(ErrUnsavedSwitch, names)
+	}
+	return nil
+}
+
+func (o *Host[C, X]) Unsaved(workspaceID, root string) ([]string, error) {
+	dir := gitrepo.Canonical(root)
+	var inside []string
+	for _, e := range o.Workspace(workspaceID) {
+		c, ok := e.Connected()
+		if !ok {
+			continue
+		}
+		modified, err := o.modified(c)
+		if err != nil {
+			return nil, o.unknown
+		}
+		own := gitrepo.Canonical(e.Root)
+		for _, name := range modified {
+			if name == "" {
+				continue
+			}
+			file := gitrepo.Canonical(name)
+			if gitrepo.Within(file, dir) && (own == dir || !gitrepo.Within(file, own) || !gitrepo.Within(own, dir)) {
+				inside = append(inside, name)
+			}
+		}
+	}
+	slices.Sort(inside)
+	return RelativeNames(slices.Compact(inside), o.Folders(workspaceID)), nil
+}
+
+func (o *Host[C, X]) Exited(ctx context.Context, h *pluginsdk.Host, ev contract.SessionExited) {
+	for _, e := range o.Workspace(ev.Workspace) {
+		c, ok, mine := e.exited(ev.ID)
+		if !mine {
+			continue
+		}
+		if ok {
+			go c.Close()
+		}
+		o.refresh(h, e)
+		if err := o.Render(ctx, h, e, o.spec.MainSlot, ExitedView(o.spec.Name, ev.ExitCode)); err != nil {
+			logError(h, "render", err)
+		}
+		return
+	}
+}
+
+func (o *Host[C, X]) session(ctx context.Context, h *pluginsdk.Host, e *Instance[C, X]) (string, string, error) {
+	sessions, err := h.ListSessions(ctx, e.ID, true)
+	if err != nil {
+		return "", "", err
+	}
+	for _, s := range sessions {
+		if addr, ok := o.spec.Owns(s, e.ID, e.Root); ok {
+			return s.ID, addr, nil
+		}
+	}
+	l, err := o.spec.Launch(ctx, e)
+	if err != nil {
+		return "", "", err
+	}
+	if err := o.Render(ctx, h, e, o.spec.MainSlot, StartingView(o.spec.Name)); err != nil {
+		return "", "", err
+	}
+	for _, s := range sessions {
+		if s.State != contract.SessionStateRunning {
+			if err := h.RemoveSession(ctx, s.ID); err != nil {
+				return "", "", err
+			}
+		}
+	}
+	if l.Prepare != nil {
+		if err := l.Prepare(); err != nil {
+			return "", "", err
+		}
+	}
+	s, err := h.CreateSession(ctx, pluginsdk.SessionRequest{
+		WorkspaceID: e.ID,
+		Title:       o.spec.Title,
+		Command:     append([]string{l.Path}, l.Args...),
+		Cwd:         e.Root,
+		Env:         l.Env,
+		UnsetEnv:    l.Unset,
+		PathAppend:  l.PathAppend,
+	})
+	return s.ID, l.Addr, err
+}
+
+func (o *Host[C, X]) checkUnsaved(ctx context.Context, h *pluginsdk.Host, instances []*Instance[C, X], running map[*Instance[C, X]]bool) error {
+	var names []string
+	for _, e := range instances {
+		c, ok := e.Connected()
+		if !ok {
+			if !running[e] {
+				continue
+			}
+			var err error
+			if c, err = o.EnsureLocked(ctx, h, e); err != nil {
+				return o.unknown
+			}
+		}
+		modified, err := o.modified(c)
+		if err != nil {
+			return o.unknown
+		}
+		names = append(names, RelativeNames(modified, o.Folders(e.ID))...)
+	}
+	if len(names) > 0 {
+		return joinNames(ErrUnsaved, names)
+	}
+	return nil
+}
+
+func (o *Host[C, X]) modified(c C) ([]string, error) {
+	u, ok := any(c).(Unsaved)
+	if !ok {
+		return nil, nil
+	}
+	return u.Modified()
+}
+
+func (o *Host[C, X]) refresh(h *pluginsdk.Host, e *Instance[C, X]) {
+	if o.spec.Refresh != nil {
+		o.spec.Refresh(h, e)
+	}
+}

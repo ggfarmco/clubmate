@@ -89,12 +89,12 @@ func (a *app) importConfig(ctx context.Context, h *pluginsdk.Host, workspaceID s
 }
 
 func (a *app) importFromEditor(h *pluginsdk.Host, e *editor) {
-	_, err := a.importConfig(context.Background(), h, e.id)
+	_, err := a.importConfig(context.Background(), h, e.ID)
 	if err == nil {
 		return
 	}
 	logError(importEvent, err)
-	if c := e.connected(); c != nil {
+	if c := connected(e); c != nil {
 		_ = c.exec(importErrorLua, nil, "Import: "+err.Error())
 	}
 }
@@ -123,11 +123,11 @@ func (a *app) askImport(ctx context.Context, h *pluginsdk.Host, workspaceID stri
 	if err != nil || state != importUnasked {
 		return err
 	}
-	e, err := a.active(ctx, h, workspaceID)
+	e, err := a.host.Active(ctx, h, workspaceID)
 	if e == nil || err != nil {
 		return err
 	}
-	c, err := a.ensure(ctx, h, e)
+	c, err := a.host.Ensure(ctx, h, e)
 	if err != nil {
 		return err
 	}

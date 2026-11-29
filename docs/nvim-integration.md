@@ -1,6 +1,6 @@
 # nvim integration
 
-Neovim is the `editor-nvim` plugin and its Neovim section; VS Code is a separate plugin with its own section, off by default (see [VS Code integration](vscode-integration.md)). Either can be turned off in Settings; with both on, Settings → General → Default editor picks which one `editor.open` uses. `editor.open` takes an optional `focus: true` that also shows the Neovim section.
+Neovim is the `editor-nvim` plugin and its Neovim section, a terminal app hosted through `plugins/internal/tuihost` (see [Terminal apps as plugins](tui-plugins.md)); VS Code is a separate plugin with its own section, off by default (see [VS Code integration](vscode-integration.md)). Either can be turned off in Settings; with both on, Settings → General → Default editor picks which one `editor.open` uses. `editor.open` takes an optional `focus: true` that also shows the Neovim section.
 
 Clubmate always starts its bundled Neovim with its own distribution: lazy.nvim, snacks (picker, input, notifications), which-key, blink.cmp, treesitter, gitsigns, neo-tree, lualine, LSP configs, dap/neotest and the `0xnorimori/diffview.nvim` fork with `nrev`. It never reads or writes `~/.config/nvim` or `~/.local/share/nvim`; the only access is an existence check for the import offer.
 

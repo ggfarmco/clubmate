@@ -54,7 +54,7 @@ func (a *app) themeChanged(payload json.RawMessage) {
 	if err := writeTheme(payload); err != nil {
 		logError(themeTopic, err)
 	}
-	for _, c := range a.connectedClients() {
+	for _, c := range a.host.Clients() {
 		pushTheme(c, t)
 	}
 }

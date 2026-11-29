@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/neovim/go-client/nvim"
+
+	"clubmate/plugins/internal/tuihost"
 )
 
 const (
@@ -50,9 +52,12 @@ type nvimEvent struct {
 	conn       *nvimConn
 }
 
+var _ tuihost.Unsaved = (*client)(nil)
+
 type client struct {
 	v    *nvim.Nvim
 	done chan struct{}
+	conn *nvimConn
 }
 
 func socketPath(runtimeDir, workspaceID, root string) (string, error) {
@@ -87,7 +92,7 @@ func connect(ctx context.Context, sock string, onEvent func(nvimEvent)) (*client
 	}()
 	c.waitStartup(ctx)
 	if err := c.hook(); err != nil {
-		c.close()
+		c.Close()
 		return nil, err
 	}
 	return c, nil
@@ -179,7 +184,7 @@ func (c *client) checktime() error {
 	return c.exec(checktimeLua, nil)
 }
 
-func (c *client) modified() ([]string, error) {
+func (c *client) Modified() ([]string, error) {
 	var names []string
 	if err := c.callWithin(saveCheckWait, func(v *nvim.Nvim) error { return v.ExecLua(modifiedLua, &names) }); err != nil {
 		return nil, err
@@ -231,7 +236,7 @@ func (c *client) blocked() bool {
 	return false
 }
 
-func (c *client) alive() bool {
+func (c *client) Alive() bool {
 	select {
 	case <-c.done:
 		return false
@@ -240,7 +245,7 @@ func (c *client) alive() bool {
 	}
 }
 
-func (c *client) close() {
+func (c *client) Close() {
 	_ = c.v.Close()
 }
 

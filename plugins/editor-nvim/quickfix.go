@@ -54,7 +54,7 @@ func (a *app) quickfix(ctx context.Context, h *pluginsdk.Host, workspaceID strin
 	if err := c.quickfix(title, items); err != nil {
 		return err
 	}
-	focusMain(ctx, h, e.id, contract.OpenedForEdit)
+	a.host.FocusMain(ctx, h, e.ID, contract.OpenedForEdit)
 	return nil
 }
 

@@ -289,12 +289,9 @@ func sendSheetView(r *review) sdui.Node {
 }
 
 func (a *app) sendFromStatus(ctx context.Context, h reviewHost, ws string) error {
-	for _, e := range a.workspaceEditors(ws) {
-		if a.isCurrent(e) {
-			e.mu.Lock()
-			tab := e.status.Tab
-			e.mu.Unlock()
-			return a.sendAt(ctx, h, ws, e.root, tab)
+	for _, e := range a.host.Workspace(ws) {
+		if a.host.IsCurrent(e) {
+			return a.sendAt(ctx, h, ws, e.Root, e.X.tab())
 		}
 	}
 	return errUnknownReview
