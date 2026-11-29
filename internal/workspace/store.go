@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	_ "modernc.org/sqlite"
@@ -81,6 +82,41 @@ type (
 
 type Store struct {
 	db *sql.DB
+
+	path  string
+	seen  uint64
+	mu    sync.Mutex
+	cache map[string]Workspace
+	gen   map[string]uint64
+	loads int
+}
+
+type openFile struct {
+	open  int
+	epoch uint64
+}
+
+var openStores = struct {
+	mu    sync.Mutex
+	files map[string]openFile
+}{files: map[string]openFile{}}
+
+func trackOpen(path string, delta int) {
+	openStores.mu.Lock()
+	defer openStores.mu.Unlock()
+	f := openStores.files[path]
+	f.open += delta
+	if delta > 0 {
+		f.epoch++
+	}
+	openStores.files[path] = f
+}
+
+func openState(path string) (bool, uint64) {
+	openStores.mu.Lock()
+	defer openStores.mu.Unlock()
+	f := openStores.files[path]
+	return f.open > 1, f.epoch
 }
 
 func Open(path string) (*Store, error) {
@@ -103,7 +139,10 @@ func Open(path string) (*Store, error) {
 		db.Close()
 		return nil, fmt.Errorf("migrate workspace db: %w", err)
 	}
-	return &Store{db: db}, nil
+	key := CanonicalPath(abs)
+	trackOpen(key, 1)
+	_, epoch := openState(key)
+	return &Store{db: db, path: key, seen: epoch, cache: map[string]Workspace{}, gen: map[string]uint64{}}, nil
 }
 
 func CanonicalPath(path string) string {
@@ -129,6 +168,13 @@ func CanonicalPaths(paths []string) []string {
 }
 
 func (s *Store) Close() error {
+	s.mu.Lock()
+	path := s.path
+	s.path = ""
+	s.mu.Unlock()
+	if path != "" {
+		trackOpen(path, -1)
+	}
 	return s.db.Close()
 }
 
@@ -152,6 +198,7 @@ func (s *Store) Home(ctx context.Context, dir string) (Workspace, bool, error) {
 }
 
 func (s *Store) SetHome(ctx context.Context, id, dir, oldName, newName string) error {
+	defer s.drop(id)
 	if err := validateRepo(dir); err != nil {
 		return err
 	}
@@ -207,10 +254,12 @@ func (s *Store) Rename(ctx context.Context, id, name string) error {
 	if name == "" {
 		return ErrEmptyName
 	}
+	defer s.drop(id)
 	return s.exec(ctx, "rename workspace", `UPDATE projects SET name = ? WHERE id = ?`, name, id)
 }
 
 func (s *Store) Touch(ctx context.Context, id string, at time.Time) error {
+	defer s.drop(id)
 	return s.exec(ctx, "touch workspace", `UPDATE projects SET last_opened_at = ? WHERE id = ?`, at.UnixNano(), id)
 }
 
@@ -315,6 +364,67 @@ func (s *Store) List(ctx context.Context) ([]Workspace, error) {
 }
 
 func (s *Store) Get(ctx context.Context, id string) (Workspace, error) {
+	s.mu.Lock()
+	cached := s.path != ""
+	var epoch uint64
+	if cached {
+		var shared bool
+		shared, epoch = openState(s.path)
+		if shared || epoch != s.seen {
+			clear(s.cache)
+			s.seen = epoch
+		}
+		cached = !shared
+	}
+	p, ok := s.cache[id]
+	gen := s.gen[id]
+	s.mu.Unlock()
+	if ok && cached {
+		return withMissing(p), nil
+	}
+	p, err := s.load(ctx, id)
+	if err != nil {
+		return Workspace{}, err
+	}
+	s.mu.Lock()
+	if cached && s.gen[id] == gen && s.unchanged(epoch) {
+		s.cache[id] = p
+	} else {
+		delete(s.cache, id)
+	}
+	s.mu.Unlock()
+	return withMissing(p), nil
+}
+
+func (s *Store) unchanged(epoch uint64) bool {
+	shared, now := openState(s.path)
+	return !shared && now == epoch && s.seen == epoch
+}
+
+func (s *Store) drop(id string) {
+	s.mu.Lock()
+	s.gen[id]++
+	delete(s.cache, id)
+	s.mu.Unlock()
+}
+
+func withMissing(p Workspace) Workspace {
+	folders := make([]Folder, len(p.Folders))
+	for i, f := range p.Folders {
+		f.Missing = f.Worktree != "" && !isDir(f.Worktree)
+		folders[i] = f
+	}
+	p.Folders = folders
+	if p.LastOpenedAt != nil {
+		p.LastOpenedAt = new(*p.LastOpenedAt)
+	}
+	return p
+}
+
+func (s *Store) load(ctx context.Context, id string) (Workspace, error) {
+	s.mu.Lock()
+	s.loads++
+	s.mu.Unlock()
 	p, err := scanWorkspace(s.db.QueryRowContext(ctx, `SELECT `+workspaceCols+` FROM projects WHERE id = ?`, id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return Workspace{}, ErrNotFound
@@ -339,6 +449,7 @@ func (s *Store) AddRepo(ctx context.Context, id, path string, meta FolderMeta) (
 		`INSERT INTO repos(project_id, position, path, added_by, added_at, added_afk, seen)
 		 VALUES(?, (SELECT COALESCE(MAX(position), -1) + 1 FROM repos WHERE project_id = ?), ?, ?, ?, ?, ?)`,
 		id, id, path, meta.AddedBy, time.Now().UnixNano(), meta.AddedAfk, !meta.AddedAfk && meta.AddedBy == "")
+	s.drop(id)
 	if err != nil {
 		if strings.Contains(err.Error(), "UNIQUE") {
 			return Workspace{}, fmt.Errorf("%w: %s", ErrDuplicateFolder, path)
@@ -356,6 +467,7 @@ func (s *Store) RemoveFolder(ctx context.Context, id, path string) (Workspace, e
 		`DELETE FROM repos WHERE project_id = ? AND path = ?
 		 AND (SELECT COUNT(*) FROM repos WHERE project_id = ?) > 1`,
 		id, path, id)
+	s.drop(id)
 	if err != nil {
 		return Workspace{}, fmt.Errorf("remove folder: %w", err)
 	}
@@ -373,7 +485,9 @@ func (s *Store) MarkFolderSeen(ctx context.Context, id, path string) (Workspace,
 	if err := s.requireFolder(ctx, id, path); err != nil {
 		return Workspace{}, err
 	}
-	if _, err := s.db.ExecContext(ctx, `UPDATE repos SET seen = 1 WHERE project_id = ? AND path = ?`, id, path); err != nil {
+	_, err := s.db.ExecContext(ctx, `UPDATE repos SET seen = 1 WHERE project_id = ? AND path = ?`, id, path)
+	s.drop(id)
+	if err != nil {
 		return Workspace{}, fmt.Errorf("mark folder seen: %w", err)
 	}
 	return s.Get(ctx, id)
@@ -395,6 +509,7 @@ func (s *Store) SetWorktree(ctx context.Context, id, repo, path string) (Workspa
 			 ON CONFLICT(project_id, repo) DO UPDATE SET path = excluded.path`,
 			id, repo, filepath.Clean(path))
 	}
+	s.drop(id)
 	if err != nil {
 		return Workspace{}, fmt.Errorf("set worktree: %w", err)
 	}
@@ -402,6 +517,7 @@ func (s *Store) SetWorktree(ctx context.Context, id, repo, path string) (Workspa
 }
 
 func (s *Store) Delete(ctx context.Context, id string) error {
+	defer s.drop(id)
 	return s.exec(ctx, "delete workspace", `DELETE FROM projects WHERE id = ?`, id)
 }
 
