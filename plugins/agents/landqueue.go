@@ -213,6 +213,16 @@ type queueRow struct {
 	Owner      string          `json:"owner,omitempty"`
 }
 
+func (q queueRow) inLine() int {
+	n := 0
+	for _, e := range q.Entries {
+		if e.Mode != queueModeDirty {
+			n++
+		}
+	}
+	return n
+}
+
 type queueEntryRow struct {
 	ID         string           `json:"id"`
 	Session    string           `json:"session,omitempty"`

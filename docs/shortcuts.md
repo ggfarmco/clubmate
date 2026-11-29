@@ -387,7 +387,7 @@ An aside opens beside its parent (a split in a wide window, under it in a narrow
 
 ## Open items (Agents section, card or Open queue)
 
-⌥O works anywhere in Agents; the rest only while the card or the queue has focus (a click in it, Open in the sidebar), never in the composer or a text field.
+⌥O works anywhere in Agents; the rest only while the card or the queue has focus (a click in it, or ⌥O), never in the composer or a text field.
 
 | Keys | Action |
 |---|---|

@@ -238,7 +238,7 @@ func dressQueue(row *queueRow, steps map[string]string) {
 	}
 	row.Title = fmt.Sprintf(queueTitle, cmp.Or(filepath.Base(row.Repo), row.Repo), row.Into)
 	row.Glyph = queueGlyph
-	row.Detail = fmt.Sprintf(queueInLine, n)
+	row.Detail = fmt.Sprintf(queueInLine, row.inLine())
 	if needs > 0 {
 		row.Detail, row.DetailTone = fmt.Sprintf(queueNeedYou, needs, plural(needs, "needs", "need")), toneWarning
 	}
@@ -403,7 +403,7 @@ func queueOwners(queues []landQueue, owners map[string]string, recs []record) ma
 func queueDockItems(queues []queueRow) []sdui.TreeItem {
 	out := make([]sdui.TreeItem, 0, len(queues))
 	for _, q := range queues {
-		row := sdui.TreeItem{ID: landLinePrefix + q.ID, Label: q.Title, Icon: q.Glyph, Detail: queueTrainWord, Truncate: "middle", Help: q.Title + " · " + fmt.Sprintf(queueInLine, len(q.Entries))}
+		row := sdui.TreeItem{ID: landLinePrefix + q.ID, Label: q.Title, Icon: q.Glyph, Detail: queueTrainWord, Truncate: "middle", Help: q.Title + " · " + fmt.Sprintf(queueInLine, q.inLine())}
 		if q.DetailTone != "" {
 			row.Detail, row.DetailTone = q.Detail, q.DetailTone
 		}
