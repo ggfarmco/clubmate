@@ -252,3 +252,79 @@ func fakeGit(t *testing.T, script string) {
 	require.NoError(t, os.Chmod(filepath.Join(dir, "git"), 0o700))
 	t.Setenv("PATH", dir+string(filepath.ListSeparator)+os.Getenv("PATH"))
 }
+
+func countLookups(t *testing.T) func() int {
+	t.Helper()
+	realGit, err := exec.LookPath("git")
+	require.NoError(t, err)
+	bin, log := t.TempDir(), filepath.Join(t.TempDir(), "lookups")
+	write(t, filepath.Join(bin, "git"), "#!/bin/sh\nfor a in \"$@\"; do [ \"$a\" = --get-regexp ] && echo >> "+log+"\ndone\nexec "+realGit+" \"$@\"\n")
+	require.NoError(t, os.Chmod(filepath.Join(bin, "git"), 0o700))
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	return func() int {
+		data, _ := os.ReadFile(log)
+		return strings.Count(string(data), "\n")
+	}
+}
+
+func TestInertLooksUpFilterConfigOncePerConfigChange(t *testing.T) {
+	repo := newRepo(t)
+	lookups := countLookups(t)
+
+	for range 3 {
+		_, err := gitrepo.Inert(t.Context(), repo, "status")
+		require.NoError(t, err)
+	}
+	assert.Equal(t, 1, lookups())
+
+	git(t, repo, "config", "filter.x.clean", "cat")
+	for range 3 {
+		_, err := gitrepo.Inert(t.Context(), repo, "status")
+		require.NoError(t, err)
+	}
+	assert.Equal(t, 2, lookups())
+}
+
+func TestInertLooksUpAgainWhenAnIncludedFileChanges(t *testing.T) {
+	repo := newRepo(t)
+	dir := t.TempDir()
+	extra, nested := filepath.Join(dir, "extra"), filepath.Join(dir, "nested")
+	write(t, extra, "[include]\n\tpath = nested\n")
+	write(t, nested, "")
+	git(t, repo, "config", "includeIf.gitdir:/nowhere/.path", extra)
+	lookups := countLookups(t)
+
+	for range 3 {
+		_, err := gitrepo.Inert(t.Context(), repo, "status")
+		require.NoError(t, err)
+	}
+	assert.Equal(t, 1, lookups())
+
+	write(t, nested, "[filter \"x\"]\n\tclean = cat\n")
+	for range 3 {
+		_, err := gitrepo.Inert(t.Context(), repo, "status")
+		require.NoError(t, err)
+	}
+	assert.Equal(t, 2, lookups())
+}
+
+func TestInertLooksUpAgainAfterABranchSwitchUnderAnOnbranchInclude(t *testing.T) {
+	repo := newRepo(t)
+	extra := filepath.Join(t.TempDir(), "extra")
+	write(t, extra, "[filter \"x\"]\n\tclean = cat\n")
+	git(t, repo, "config", "includeIf.onbranch:feature.path", extra)
+	lookups := countLookups(t)
+
+	for range 3 {
+		_, err := gitrepo.Inert(t.Context(), repo, "status")
+		require.NoError(t, err)
+	}
+	assert.Equal(t, 1, lookups())
+
+	git(t, repo, "checkout", "-q", "-b", "feature")
+	for range 3 {
+		_, err := gitrepo.Inert(t.Context(), repo, "status")
+		require.NoError(t, err)
+	}
+	assert.Equal(t, 2, lookups())
+}

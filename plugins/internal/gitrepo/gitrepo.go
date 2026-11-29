@@ -109,6 +109,12 @@ func filterOverrides(ctx context.Context, repo string) ([]string, error) {
 }
 
 func overrides(ctx context.Context, repo, keys string) ([]string, error) {
+	return cachedOverrides(repo, keys, func() ([]string, error) {
+		return lookupOverrides(ctx, repo, keys)
+	})
+}
+
+func lookupOverrides(ctx context.Context, repo, keys string) ([]string, error) {
 	out, err := Run(ctx, repo, "config", "--null", "--name-only", "--get-regexp", keys)
 	if ee, ok := errors.AsType[*exec.ExitError](err); ok && ee.ExitCode() == 1 {
 		return nil, nil
