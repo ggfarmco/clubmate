@@ -1,4 +1,3 @@
-#if DEBUG
 import Foundation
 
 import CompanionKit
@@ -14,7 +13,7 @@ enum TaskFixture {
     static let plan = "plan_fixture"
 
     static var scene: String? {
-        UserDefaults.standard.string(forKey: "taskFixture")
+        FixtureFlags.string(forKey: "taskFixture")
     }
 
     static var folders: [JSONValue] {
@@ -220,4 +219,3 @@ enum TaskFixture {
         ])])
     }()
 }
-#endif

@@ -1,4 +1,3 @@
-#if DEBUG
 import Foundation
 
 import CompanionKit
@@ -20,7 +19,7 @@ enum WikiFixture {
     static let root = "/Users/me/src/shop/wiki/"
 
     static var on: Bool {
-        UserDefaults.standard.bool(forKey: "wiki")
+        FixtureFlags.bool(forKey: "wiki")
     }
 
     static let section = JSONValue.object(["id": .string(WikiPluginInfo.id), "title": .string("Wiki"), "icon": .string("book"), "order": .number(40), "scope": .string("workspace"), "autoNew": .bool(false), "plugin": .string(WikiPluginInfo.id)])
@@ -43,7 +42,7 @@ enum WikiFixture {
     }
 
     static func gone(_ id: String) -> Bool {
-        UserDefaults.standard.string(forKey: "wikiGone") == id
+        FixtureFlags.string(forKey: "wikiGone") == id
     }
 
     static func locate(_ path: String, home: Bool = false) -> JSONValue {
@@ -143,4 +142,3 @@ enum WikiFixture {
         return node("stack", nil, ["direction": .string("vertical")], [head, transcript, composer])
     }
 }
-#endif

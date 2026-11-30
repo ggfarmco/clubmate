@@ -17,6 +17,7 @@ struct CompanionApp: App {
     @State private var pairing = PairingFlow()
     @State private var notifier: LocalNotifier
     @State private var voice: VoiceSession
+    @State private var demo: DemoMode
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
@@ -45,6 +46,7 @@ struct CompanionApp: App {
         _voice = State(initialValue: voice)
         _navigation = State(initialValue: navigation)
         _notifier = State(initialValue: notifier)
+        _demo = State(initialValue: DemoMode(device: device))
         BGTaskScheduler.shared.register(forTaskWithIdentifier: Self.refreshTask, using: .main) { task in
             MainActor.assumeIsolated {
                 Self.scheduleRefresh(model)
@@ -82,9 +84,9 @@ struct CompanionApp: App {
             #endif
         }
         .commands {
-            SessionCommands(menu: navigation.menu)
-            TabSearchCommands(navigation: navigation)
-            AppCommands(model: model, navigation: navigation)
+            SessionCommands(menu: demo.session?.navigation.menu ?? navigation.menu)
+            TabSearchCommands(navigation: demo.session?.navigation ?? navigation)
+            AppCommands(model: demo.session?.model ?? model, navigation: demo.session?.navigation ?? navigation)
         }
         .onChange(of: scenePhase) { _, phase in
             switch phase {
@@ -94,6 +96,7 @@ struct CompanionApp: App {
             case .background:
                 model.enteredBackground()
                 voice.background(hold: BackgroundHold.begin)
+                demo.session?.voice.background(hold: BackgroundHold.begin)
                 notifier.enteredBackground()
                 Self.scheduleRefresh(model)
             default:
@@ -103,29 +106,58 @@ struct CompanionApp: App {
     }
 
     private var root: some View {
-        RootView()
-            .environment(model)
-            .environment(navigation)
-            .environment(pairing)
-            .environment(voice)
-            .onOpenURL { url in
-                guard PairingLink.isPairingURL(url) else { return }
-                pairing.received(url.absoluteString, from: .link, model: model, navigation: navigation)
+        ZStack {
+            if let session = demo.session {
+                demoRoot(session)
+            } else {
+                RootView()
+                    .environment(model)
+                    .environment(navigation)
+                    .environment(pairing)
+                    .environment(voice)
             }
-            .onChange(of: pairing.paired) { _, _ in notifier.requestAuthorization() }
-            .task {
-                delegate.registered = { model.registered($0) }
-                notifier.attach(model: model, navigation: navigation)
-                model.start()
-                #if DEBUG
-                await DebugLaunch.apply(model: model, navigation: navigation, pairing: pairing, voice: voice, notifier: notifier)
-                #endif
+        }
+        .environment(demo)
+        .onOpenURL { url in
+            guard PairingLink.isPairingURL(url) else { return }
+            if demo.session != nil { demo.exit() }
+            pairing.received(url.absoluteString, from: .link, model: model, navigation: navigation)
+        }
+        .onChange(of: pairing.paired) { _, _ in notifier.requestAuthorization() }
+        .task {
+            delegate.registered = { model.registered($0) }
+            notifier.attach(model: model, navigation: navigation)
+            notifier.leaving = { if demo.session != nil { demo.exit() } }
+            model.start()
+            #if DEBUG
+            await DebugLaunch.apply(model: model, navigation: navigation, pairing: pairing, voice: voice, notifier: notifier)
+            #endif
+        }
+        .task {
+            for await path in NWPathMonitor().dropFirst() where path.status == .satisfied {
+                model.networkReturned()
             }
-            .task {
-                for await path in NWPathMonitor().dropFirst() where path.status == .satisfied {
-                    model.networkReturned()
-                }
-            }
+        }
+    }
+
+    private func demoRoot(_ session: DemoSession) -> some View {
+        VStack(spacing: 0) {
+            DemoBanner { demo.exit() }
+            RootView()
+        }
+        .environment(session.model)
+        .environment(session.navigation)
+        .environment(session.pairing)
+        .environment(session.voice)
+        .environment(\.demoMode, true)
+        .onChange(of: session.navigation.showingAddComputer) { _, shown in
+            guard shown else { return }
+            session.navigation.showingAddComputer = false
+            demo.exit()
+            navigation.scanOnPair = true
+            navigation.showingAddComputer = true
+        }
+        .id(ObjectIdentifier(session))
     }
 }
 

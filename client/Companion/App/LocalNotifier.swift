@@ -10,6 +10,7 @@ final class LocalNotifier: NSObject, UNUserNotificationCenterDelegate {
     private var background: UIBackgroundTaskIdentifier = .invalid
     private weak var model: CompanionModel?
     private var pending: (computer: String, workspace: String, session: String?)?
+    var leaving: (() -> Void)?
 
     override init() {
         super.init()
@@ -100,6 +101,7 @@ final class LocalNotifier: NSObject, UNUserNotificationCenterDelegate {
     }
 
     func open(_ computer: String, _ workspace: String, _ session: String?, active: Bool) {
+        leaving?()
         guard let opened else {
             pending = (computer, workspace, session)
             return

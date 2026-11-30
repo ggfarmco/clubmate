@@ -13,6 +13,7 @@ struct ConnectionView: View {
     @Environment(CompanionModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @Environment(AppNavigation.self) private var navigation
+    @Environment(\.demoMode) private var demoMode
     @State private var check: ConnectionCheck?
     @State private var copied = false
 
@@ -27,7 +28,7 @@ struct ConnectionView: View {
     }
 
     private func content(_ connection: ComputerConnection) -> some View {
-        let check = check ?? connection.makeCheck(probe: Self.probe)
+        let check = check ?? connection.makeCheck(probe: probe)
         return List {
             Section {
                 LabeledContent("Path", value: pathValue(connection))
@@ -134,11 +135,12 @@ struct ConnectionView: View {
         return parts.joined(separator: "\n\n")
     }
 
-    private static var probe: any NetworkProbe {
+    private var probe: any NetworkProbe {
+        if demoMode { return FixtureProbe(failing: false) }
         #if DEBUG
-        DebugLaunch.probe() ?? SystemProbe()
+        return DebugLaunch.probe() ?? SystemProbe()
         #else
-        SystemProbe()
+        return SystemProbe()
         #endif
     }
 }

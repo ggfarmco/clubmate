@@ -1,4 +1,3 @@
-#if DEBUG
 import CryptoKit
 import Foundation
 import OSLog
@@ -16,14 +15,16 @@ final class FixtureTransport: HTTPTransport {
     private static let signposter = OSSignposter(subsystem: "com.clubmate.companion.perf", category: .pointsOfInterest)
     private static let log = Logger(subsystem: "com.clubmate.companion.perf", category: "request")
     private let offlineHosts = Mutex<[String: ContinuousClock.Instant]>([:])
+    #if DEBUG
     private let channels = Mutex<(opened: Int, open: [String: (TunnelChannel, FixtureServer)])>((0, [:]))
+    #endif
 
     init(directory: URL, offlineAfter: Duration? = nil) {
         fallback = FixtureServer(directory: directory, mac: .studio)
         servers = [FixtureMac.pro.host: FixtureServer(directory: directory, mac: .pro), FixtureMac.air.host: FixtureServer(directory: directory, mac: .air)]
         offline = offlineAfter.map { .now + $0 }
-        latency = .milliseconds(UserDefaults.standard.object(forKey: "latency") == nil ? 120 : UserDefaults.standard.integer(forKey: "latency"))
-        jitter = max(UserDefaults.standard.integer(forKey: "latencyJitter"), 0)
+        latency = .milliseconds(FixtureFlags.object(forKey: "latency") == nil ? 120 : FixtureFlags.integer(forKey: "latency"))
+        jitter = max(FixtureFlags.integer(forKey: "latencyJitter"), 0)
     }
 
     private func server(_ request: URLRequest) -> FixtureServer {
@@ -50,7 +51,9 @@ final class FixtureTransport: HTTPTransport {
         }
         try await Task.sleep(for: latency + .milliseconds(jitter > 0 ? Int.random(in: 0...jitter) : 0))
         try reachable(request)
+        #if DEBUG
         if request.url?.host() == FixtureMac.relayHost { return try await relay(request) }
+        #endif
         let (status, body) = await server(request).handle(path: request.url?.path() ?? "", body: request.httpBody ?? Data())
         return (body, HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: "HTTP/1.1", headerFields: nil)!)
     }
@@ -66,7 +69,9 @@ final class FixtureTransport: HTTPTransport {
 
     func stream(_ request: URLRequest) async throws -> (HTTPURLResponse, AsyncThrowingStream<Data, any Error>) {
         try reachable(request)
+        #if DEBUG
         if request.url?.host() == FixtureMac.relayHost { return try await relayStream(request) }
+        #endif
         if request.url?.host() == FixtureMac.air.host {
             offlineHosts.withLock { $0[FixtureMac.air.host] = $0[FixtureMac.air.host] ?? .now + .seconds(3) }
         }
@@ -82,6 +87,7 @@ final class FixtureTransport: HTTPTransport {
     }
 }
 
+#if DEBUG
 extension FixtureTransport {
     private static let relayKey = try! Curve25519.KeyAgreement.PrivateKey(rawRepresentation: Data((1...32).map { UInt8($0) }))
 
@@ -109,7 +115,7 @@ extension FixtureTransport {
         case "/healthz":
             return (Data("ok".utf8), relayResponse(request, 200))
         case "/v1/d/open":
-            guard !UserDefaults.standard.bool(forKey: "relayRevoked"), let server = relayServer(ticket: request.value(forHTTPHeaderField: TunnelTransport.ticketHeader)) else { return (Data(), relayResponse(request, 401)) }
+            guard !FixtureFlags.bool(forKey: "relayRevoked"), let server = relayServer(ticket: request.value(forHTTPHeaderField: TunnelTransport.ticketHeader)) else { return (Data(), relayResponse(request, 401)) }
             let id = channels.withLock { state in
                 state.opened += 1
                 return "ch_fx\(state.opened)"
@@ -157,6 +163,7 @@ extension FixtureTransport {
         return (relayResponse(request, 200, ["Content-Type": "text/event-stream"]), out)
     }
 }
+#endif
 
 struct FixtureMac: Sendable {
     static let relayHost = "relay.clubmate.test"
@@ -221,7 +228,7 @@ actor FixtureServer {
     private var runAnswers: [String: String] = [:]
     private var prefills: [String: [JSONValue]] = [:]
     private var asideSeq = 0
-    private let awakeScene = UserDefaults.standard.string(forKey: "awake") ?? "off"
+    private let awakeScene = FixtureFlags.string(forKey: "awake") ?? "off"
     private lazy var awakeMode = ["hours": "hours", "armed": "agents", "on": "on"][awakeScene] ?? ""
     private lazy var awakeHours = awakeScene == "hours" ? 4 : 0
     private lazy var awakeUntil: Date? = awakeScene == "hours" ? Date.now.addingTimeInterval(4 * 3600) : nil
@@ -293,10 +300,10 @@ actor FixtureServer {
             Self.voiceEntry("voice-1", heard: "Ответь агенту в checkout: да, добавь ретраи к шагу оплаты и покрой это тестом"),
             Self.entry("agent", "agent-v1", text: "Sent to «Explain the checkout flow»."),
         ])]
-        if UserDefaults.standard.string(forKey: "reopenAction") == "resume", let index = sessions.firstIndex(where: { $0["id"] == .string("agt_0000000000000003") }) {
+        if FixtureFlags.string(forKey: "reopenAction") == "resume", let index = sessions.firstIndex(where: { $0["id"] == .string("agt_0000000000000003") }) {
             sessions[index]["reopen"] = .object(["id": .string("reopen"), "label": .string("Reopen"), "icon": .string("arrow.clockwise"), "command": .string("agents.resume"), "args": .object(["session": .string("agt_0000000000000003")])])
         }
-        if UserDefaults.standard.bool(forKey: "inboxQuiet") {
+        if FixtureFlags.bool(forKey: "inboxQuiet") {
             for index in sessions.indices where sessions[index]["needsYou"] == .bool(true) {
                 for key in ["pending", "requests", "pendingSummary", "needsYouSince"] { sessions[index][key] = nil }
                 sessions[index]["needsYou"] = .bool(false)
@@ -304,8 +311,8 @@ actor FixtureServer {
                 Self.regroup(&sessions[index])
             }
         }
-        let asideFixture = UserDefaults.standard.string(forKey: "asideFixture")
-        if UserDefaults.standard.bool(forKey: "questionFixture") || asideFixture != nil, sessions.count > 3 {
+        let asideFixture = FixtureFlags.string(forKey: "asideFixture")
+        if FixtureFlags.bool(forKey: "questionFixture") || asideFixture != nil, sessions.count > 3 {
             sessions[3]["status"] = .string("waiting")
             sessions[3]["activity"] = nil
             sessions[3]["pending"] = .array([.string("elicitation-1")])
@@ -318,7 +325,7 @@ actor FixtureServer {
                 Self.questionEntry(),
             ])]
         }
-        if let quizFixture = UserDefaults.standard.string(forKey: "quizFixture"), sessions.count > 3 {
+        if let quizFixture = FixtureFlags.string(forKey: "quizFixture"), sessions.count > 3 {
             var asking = decode(Self.quizSamples + "quiz-asking.json")["props"] ?? .null
             quizAnswered = decode(Self.quizSamples + "quiz-answered.json")["props"] ?? .null
             if quizFixture == "text", case .object(var props) = asking {
@@ -351,7 +358,7 @@ actor FixtureServer {
             Self.regroup(&sessions[3])
             transcripts["agt_0000000000000004"] = ["entries": .array(entries)]
         }
-        if let guideFixture = UserDefaults.standard.string(forKey: "guideFixture"), sessions.count > 3 {
+        if let guideFixture = FixtureFlags.string(forKey: "guideFixture"), sessions.count > 3 {
             var steps = decode(Self.quizSamples + "guide-steps.json")["props"] ?? .null
             let tour = decode(Self.quizSamples + "guide-tour.json")["props"] ?? .null
             if guideFixture == "continue", case .object(var props) = steps {
@@ -401,7 +408,7 @@ actor FixtureServer {
                 transcripts["agt_00000000000000b2"] = ["entries": .array([])]
             }
         }
-        if UserDefaults.standard.bool(forKey: "longTranscript") {
+        if FixtureFlags.bool(forKey: "longTranscript") {
             transcripts["agt_0000000000000004"] = ["entries": .array(Self.longTranscript)]
         }
         if PerfFixture.on, let template = sessions.first {
@@ -416,18 +423,18 @@ actor FixtureServer {
             }
             transcripts[parent] = ["entries": .array(Self.perfTranscript(turns: PerfFixture.turns, seed: 99))]
         }
-        if UserDefaults.standard.bool(forKey: "manyImages") {
+        if FixtureFlags.bool(forKey: "manyImages") {
             transcripts["agt_0000000000000004"] = ["entries": .array((1...60).map { shot in
                 let path = "/Users/me/src/shop/build/shots/shot-\(shot).png"
                 return Self.entry("agent", "shot-\(shot)", text: "Shot \(shot)", images: [Self.imageRef(path, width: 400, height: 300)])
             })]
         }
-        if UserDefaults.standard.bool(forKey: "smallImage") {
+        if FixtureFlags.bool(forKey: "smallImage") {
             transcripts["agt_0000000000000004"] = ["entries": .array([
                 Self.entry("agent", "icon", text: "The icon", images: [Self.imageRef("/Users/me/src/shop/build/icon.png", width: 60, height: 40)]),
             ])]
         }
-        if UserDefaults.standard.bool(forKey: "openFixture"), let template = sessions.first {
+        if FixtureFlags.bool(forKey: "openFixture"), let template = sessions.first {
             for (id, title, ago, report, items) in Self.openSessions {
                 var record = Self.session(template, id: id, title: title, status: "done", ago: ago)
                 let open = items.count
@@ -456,7 +463,7 @@ actor FixtureServer {
             sessions = TaskFixture.sessions(template) { Self.stamp(ago: $0) }
             transcripts[TaskFixture.owner] = TaskFixture.transcript { kind, id, text in Self.entry(kind, id, text: text) }
         }
-        if UserDefaults.standard.string(forKey: "usage") != nil {
+        if FixtureFlags.string(forKey: "usage") != nil {
             for (id, five, seven) in [("agt_0000000000000001", 6.2, 3.1), ("agt_0000000000000004", 1.8, 0.3)] {
                 guard let index = sessions.firstIndex(where: { $0["id"] == .string(id) }) else { continue }
                 let words = [five, seven].map { $0 < 0.5 ? "<1%" : "≈\(Int($0.rounded()))%" }
@@ -466,7 +473,7 @@ actor FixtureServer {
                 sessions[index]["shareDetail"] = .string(words[0] + " of 5h · " + words[1] + " of 7d")
             }
         }
-        if UserDefaults.standard.string(forKey: "usage") == "reached", let template = sessions.first {
+        if FixtureFlags.string(forKey: "usage") == "reached", let template = sessions.first {
             let until = (Date.now.timeIntervalSince1970 / 60).rounded(.down) * 60 + 2 * 3_600
             let clock = Date(timeIntervalSince1970: until).formatted(date: .omitted, time: .shortened)
             for (id, title, ago) in [("agt_0000000000000031", "Add stock reservation expiry", 900.0), ("agt_0000000000000032", "Port the importer to streaming", 1_500.0)] {
@@ -525,12 +532,12 @@ actor FixtureServer {
             uiViews[WikiFixture.main] = (1, WikiFixture.mainTree(WikiFixture.pages[0]))
             uiViews[WikiFixture.chat] = (1, WikiFixture.chatSession())
         }
-        if let slot = UserDefaults.standard.string(forKey: "empty"), let tree = sdui["empty"]?[slot] {
+        if let slot = FixtureFlags.string(forKey: "empty"), let tree = sdui["empty"]?[slot] {
             uiViews[slot] = (1, tree)
         }
         voice = decode("voice-states.json")
         guard mac.id != FixtureMac.studio.id else { return }
-        if UserDefaults.standard.bool(forKey: "wikiOnStudio") { uiSections = .array([]) }
+        if FixtureFlags.bool(forKey: "wikiOnStudio") { uiSections = .array([]) }
         uiViews = [:]
         docs = [:]
         docsList = []
@@ -598,7 +605,7 @@ actor FixtureServer {
         switch request["method"]?.stringValue {
         case "hello":
             let commands = ["agents.sessions", "agents.transcript", "agents.prompt", "agents.cancel", "agents.stop-subagent", "agents.permission", "agents.elicitation", QuizCommand.answer, GuideCommand.stepAct, GuideCommand.tourOffer, "agents.new", "agents.close", "agents.reviewed", "agents.resume", "agents.handoff", "agents.mode", "agents.config", "agents.notify", "agents.search", AgentCommand.sessionsOlder, "backlog.list", "backlog.get", "backlog.add", "backlog.update", "backlog.claim", "backlog.release", "backlog.done", "backlog.close", "backlog.start", "backlog.takeback", "docs.read", "docs.list", "agents.image", AgentCommand.toolCall, "voice.start", "voice.audio", "voice.end", "voice.cancel", "voice.state", "voice.confirm", "voice.settings", "awake.state", "awake.set", "awake.settings-set", "agents.usage", "agents.graph-show", "agents.graph-approve", "agents.graph-continue", "agents.graph-stop", OpenCommand.answer, OpenCommand.later, OpenCommand.backlog, OpenCommand.no, OpenCommand.queue, OpenCommand.convert, TaskCommand.connectAnswer, TaskCommand.landAnswer, TaskCommand.landCommits, TaskCommand.repoFix, TaskCommand.repoLeave, TaskCommand.archivePlan, TaskCommand.archive, TaskCommand.folderRemove, AsideCommand.ask, AsideCommand.summary, AsideCommand.send, AsideCommand.pick, AsideCommand.keep, AsideCommand.busy].map(JSONValue.string) + (WikiFixture.on ? [.string("wiki.locate")] : []) + (agentModels == .null ? [] : [.string("agents.models")])
-            return (200, Self.json(["result": .object(["computer": computer, "version": .string("0.0.13"), "commands": .array(commands), "topics": .array([.string("agents.changed"), .string("backlog.changed"), .string("docs.changed"), .string("docs.opened"), .string("notify.posted"), .string("voice.changed"), .string("voice.settings-changed"), .string("awake.changed"), .string("agents.usage")]), "ui": .bool(!UserDefaults.standard.bool(forKey: "noUIBridge")), "reports": .bool(true), "rename": .bool(true)])]))
+            return (200, Self.json(["result": .object(["computer": computer, "version": .string("0.0.13"), "commands": .array(commands), "topics": .array([.string("agents.changed"), .string("backlog.changed"), .string("docs.changed"), .string("docs.opened"), .string("notify.posted"), .string("voice.changed"), .string("voice.settings-changed"), .string("awake.changed"), .string("agents.usage")]), "ui": .bool(!FixtureFlags.bool(forKey: "noUIBridge")), "reports": .bool(true), "rename": .bool(true)])]))
         case "report":
             return (200, Self.json(["result": .object(["id": .string("r-fixture")])]))
         case "uiSections":
@@ -633,8 +640,8 @@ actor FixtureServer {
             let home: [JSONValue] = mac.id == FixtureMac.studio.id
                 ? [.object(["id": .string(FixtureMac.homeWorkspace), "name": .string("Home"), "folders": .array([.object(["path": .string("/Users/me/.clubmate/home")])]), "home": .bool(true)])]
                 : []
-            let sends = UserDefaults.standard.bool(forKey: "activity")
-            let longName = UserDefaults.standard.bool(forKey: "longWorkspace")
+            let sends = FixtureFlags.bool(forKey: "activity")
+            let longName = FixtureFlags.bool(forKey: "longWorkspace")
             let stamp = { (ago: TimeInterval) in JSONValue.string(Date(timeIntervalSinceNow: -ago).formatted(.iso8601)) }
             let activity: [JSONValue] = [
                 .object(["needsYou": .number(2), "running": .number(1), "lastActiveAt": stamp(60)]),
@@ -670,7 +677,7 @@ actor FixtureServer {
             return (200, Self.json(["result": WikiFixture.locate(params["args"]?["path"]?.stringValue ?? "", home: params["args"]?["home"] == .bool(true))]))
         case "command" where params["id"]?.stringValue == "docs.read":
             return (200, Self.json(read(params["args"]?["path"]?.stringValue ?? "")))
-        case "command" where params["id"]?.stringValue == "backlog.update" && UserDefaults.standard.bool(forKey: "staleEdit"):
+        case "command" where params["id"]?.stringValue == "backlog.update" && FixtureFlags.bool(forKey: "staleEdit"):
             if let index = tasks.firstIndex(where: { $0["id"] == params["args"]?["id"] }) {
                 tasks[index]["title"] = .string((tasks[index]["title"]?.stringValue ?? "") + " (renamed on the Mac)")
                 bump(tasks[index]["id"])
@@ -678,7 +685,7 @@ actor FixtureServer {
             return (200, Self.json(["error": .object(["code": .string("stale"), "message": .string("task changed")])]))
         case "command" where staleSeen(params["args"] ?? .null):
             return (200, Self.json(["error": .object(["code": .string("stale"), "message": .string("task changed")])]))
-        case "command" where (UserDefaults.standard.string(forKey: "failCommands") ?? "").split(separator: ",").contains(Substring(params["id"]?.stringValue ?? "")):
+        case "command" where (FixtureFlags.string(forKey: "failCommands") ?? "").split(separator: ",").contains(Substring(params["id"]?.stringValue ?? "")):
             return (200, Self.json(["error": .object(["code": .string("internal"), "message": .string("context deadline exceeded")])]))
         case "command":
             return (200, Self.json(["result": command(params["id"]?.stringValue ?? "", workspace: params["workspace"]?.stringValue ?? "", args: params["args"] ?? .null)]))
@@ -775,9 +782,10 @@ actor FixtureServer {
                 if record["title"]?.stringValue?.isEmpty ?? true { record["title"] = .string(text) }
             }
             turns[session]?.cancel()
+            let turn = FixtureFlags.object(forKey: "turnSeconds") == nil ? 8 : FixtureFlags.double(forKey: "turnSeconds")
             turns[session] = Task {
                 do {
-                    try await Task.sleep(for: .seconds(8))
+                    try await Task.sleep(for: .seconds(turn))
                 } catch {
                     return
                 }
@@ -976,9 +984,9 @@ actor FixtureServer {
             if case .object(let state) = awakeState { publish("awake.changed", state) }
             return awakeState
         case "voice.settings":
-            return .object(["enabled": .bool(!UserDefaults.standard.bool(forKey: "voiceOff")), "model": .string("nemotron"), "models": .array([])])
+            return .object(["enabled": .bool(!FixtureFlags.bool(forKey: "voiceOff")), "model": .string("nemotron"), "models": .array([])])
         case "voice.start":
-            voicePhase = UserDefaults.standard.string(forKey: "voicePhase") ?? "listening"
+            voicePhase = FixtureFlags.string(forKey: "voicePhase") ?? "listening"
             voiceMode = args["mode"]?.stringValue ?? "assistant"
             voiceRev = 1
             voiceChunks = 0
@@ -987,14 +995,14 @@ actor FixtureServer {
             voiceChunks += 1
             return .object(["partial": .string(voicePartial)])
         case "voice.end":
-            if UserDefaults.standard.string(forKey: "voicePhase") == nil, voiceMode == Dictation.mode {
+            if FixtureFlags.string(forKey: "voicePhase") == nil, voiceMode == Dictation.mode {
                 setVoice("thinking")
                 Task {
                     try? await Task.sleep(for: .seconds(1))
                     guard voicePhase == "thinking" else { return }
                     setVoice("done")
                 }
-            } else if UserDefaults.standard.string(forKey: "voicePhase") == nil {
+            } else if FixtureFlags.string(forKey: "voicePhase") == nil {
                 setVoice("sending")
                 Task {
                     try? await Task.sleep(for: .seconds(1))
@@ -1045,7 +1053,7 @@ actor FixtureServer {
         if docRevs[path] == nil {
             docRevs[path] = 1
             Task {
-                try? await Task.sleep(for: .seconds(max(UserDefaults.standard.double(forKey: "holdFixture"), 4)))
+                try? await Task.sleep(for: .seconds(max(FixtureFlags.double(forKey: "holdFixture"), 4)))
                 change(path)
             }
         }
@@ -1563,7 +1571,7 @@ actor FixtureServer {
     }
 
     private var runEntries: [JSONValue] {
-        guard UserDefaults.standard.bool(forKey: "runs"), mac.id == FixtureMac.studio.id else { return [] }
+        guard FixtureFlags.bool(forKey: "runs"), mac.id == FixtureMac.studio.id else { return [] }
         let needs: [(id: String, number: Double, request: String, kind: String, text: String, ago: Double)] = [
             (Self.stepRun, 4, "step-squash", "permission", Self.squash, 240),
             (Self.capRun, 1, "cap-1", "question", "Tests → Coder ran 2 of 2 rounds", 900),
@@ -1658,16 +1666,16 @@ actor FixtureServer {
             publish("notify.posted", ["id": .string("ntf_p1"), "workspace": .string(workspace), "session": sessions.first?["id"] ?? .null, "title": .string("Permission needed"), "message": .string("Claude wants to run terraform plan in infra."), "kind": .string("permission"), "agent": .bool(true), "ts": Self.stamp(ago: 240)])
         }
         guard mac.id == FixtureMac.studio.id else { return }
-        if UserDefaults.standard.bool(forKey: "inboxQuiet") {
+        if FixtureFlags.bool(forKey: "inboxQuiet") {
             return publish("notify.posted", ["id": .string("ntf_1"), "workspace": .string(workspace), "title": .string("Build finished"), "message": .string("make test passed in 42 s."), "kind": .string("done"), "ts": Self.stamp(ago: 600)])
         }
-        if UserDefaults.standard.bool(forKey: "docOpened"), let session = sessions.first?["id"] {
+        if FixtureFlags.bool(forKey: "docOpened"), let session = sessions.first?["id"] {
             Task {
                 try? await Task.sleep(for: .seconds(3))
                 publish("docs.opened", ["workspace": .string(workspace), "session": session, "path": .string("/Users/me/src/shop/docs/checkout-retries.md")])
             }
         }
-        let renameAfter = UserDefaults.standard.double(forKey: "renameAfter")
+        let renameAfter = FixtureFlags.double(forKey: "renameAfter")
         if renameAfter > 0, !renamed {
             renamed = true
             Task {
@@ -1679,7 +1687,7 @@ actor FixtureServer {
             }
         }
         let asking = sessions.count > 1 ? sessions[1]["id"] ?? .null : .null
-        let answeredAfter = UserDefaults.standard.double(forKey: "runAnsweredAfter")
+        let answeredAfter = FixtureFlags.double(forKey: "runAnsweredAfter")
         if answeredAfter > 0, !runEntries.isEmpty {
             Task {
                 try? await Task.sleep(for: .seconds(answeredAfter))
@@ -1764,7 +1772,7 @@ actor FixtureServer {
     }
 
     private var usageState: JSONValue {
-        let state = UserDefaults.standard.string(forKey: "usage") ?? "none"
+        let state = FixtureFlags.string(forKey: "usage") ?? "none"
         guard state != "none" else { return .object(["windows": .object([:])]) }
         let now = Date.now.timeIntervalSince1970.rounded()
         let home = mac.id == FixtureMac.pro.id
@@ -1872,7 +1880,7 @@ actor FixtureServer {
     }
 
     private static var longTranscript: [JSONValue] {
-        let turns = UserDefaults.standard.integer(forKey: "longTranscriptTurns")
+        let turns = FixtureFlags.integer(forKey: "longTranscriptTurns")
         return (1...(turns > 0 ? turns : 60)).flatMap { turn -> [JSONValue] in
             let lines = (1...(turn % 7 == 0 ? 60 : turn % 3 * 6 + 1)).map { "- step \(turn).\($0): reserve.go keeps the hold until the expiry job releases it" }
             return [
@@ -1935,11 +1943,11 @@ actor FixtureServer {
     }
 
     private static func questionEntry() -> JSONValue {
-        let long = UserDefaults.standard.bool(forKey: "questionLong")
+        let long = FixtureFlags.bool(forKey: "questionLong")
         let note = JSONValue.string("Type your own answer, or add a note to the option you chose above (optional).")
         let other: (String) -> JSONValue = { .object(["key": .string($0), "type": .string("text"), "title": .string("Other"), "description": note]) }
         let option: (String, String) -> JSONValue = { .object(["value": .string($0), "label": .string($0), "description": .string($1)]) }
-        let single = UserDefaults.standard.bool(forKey: "questionSingle")
+        let single = FixtureFlags.bool(forKey: "questionSingle")
         let message = long && single ? "`reserve.go` holds stock with no end date, so a cart that is never paid keeps its items out of the shop for good. The expiry job I am adding needs one number before it can run: how long should a reservation hold stock before the job hands it back? The checkout page times out after ten minutes today, the payment provider allows up to thirty, and saved carts were promised to last a day in the spring release notes, so each choice breaks one of those promises." : "Please answer the following questions."
         let hold: [JSONValue] = long ? [
             option("10 minutes", "Same as the checkout timeout, so a shopper who leaves the payment page loses the items at the same moment the page gives up on them"),
@@ -1969,7 +1977,7 @@ actor FixtureServer {
                 other("question_1_custom"),
             ])),
         ])]
-        if UserDefaults.standard.bool(forKey: "questionDocs") {
+        if FixtureFlags.bool(forKey: "questionDocs") {
             entry["questionDocs"] = .array([.object(["path": .string("/Users/me/src/shop/docs/conversion.html"), "kind": .string("artifact"), "title": .string("Checkout conversion"), "rel": .string("docs/conversion.html")])])
         }
         return .object(entry)
@@ -1983,7 +1991,7 @@ actor FixtureServer {
             openOffer("oi-4", "Close #185", "Once the list rule is settled", "I can close #185 after that."),
             openOffer("oi-5", "Tag v0.0.16", "Cut a release with this", "Want me to tag a release?"),
         ]),
-        ("agt_0000000000000024", "Port the very long cron detail pattern to every single plugin section in the whole app and check it on the phone", 900, "Done, with the rest left to you.", UserDefaults.standard.bool(forKey: "openStress") ? [
+        ("agt_0000000000000024", "Port the very long cron detail pattern to every single plugin section in the whole app and check it on the phone", 900, "Done, with the rest left to you.", FixtureFlags.bool(forKey: "openStress") ? [
             openDecision("oi-1", "Timeout", "Should the push keep its thirty second timeout when the Mac is on a slow connection, or should it back off and retry a few times first?", "A long quote from the report that runs over a few lines so the context line wraps the way a real sentence of a real report does on a phone.", [("Keep it", "Thirty seconds, as today"), ("Back off", "Up to two minutes in total, which covers a phone on a train or on a slow hotel connection"), ("Retry once", "One more try after ten seconds"), ("Drop it", "No timeout at all")]),
             openDecision("oi-2", "Deadline", "When is it due?", "Q", [("Today", "End of day"), ("Friday", "End of week")]),
             openDecision("oi-3", "Owner", "Who owns it?", "Q", [("Me", "You"), ("Them", "Someone else")]),
@@ -2063,7 +2071,7 @@ actor FixtureServer {
 
     private static func failureAction(_ session: String) -> JSONValue {
         let args = JSONValue.object(["session": .string(session)])
-        return switch UserDefaults.standard.string(forKey: "failureAction") {
+        return switch FixtureFlags.string(forKey: "failureAction") {
         case "signin": .object(["id": .string("signin"), "label": .string("Sign in"), "icon": .string("person.badge.key")])
         case "continue": .object(["id": .string("continue"), "label": .string("Hand off to a new session"), "icon": .string("arrow.turn.down.right"), "command": .string("agents.handoff"), "args": args])
         default: .object(["id": .string("retry"), "label": .string("Retry"), "icon": .string("arrow.clockwise"), "command": .string("agents.resume"), "args": args])
@@ -2076,8 +2084,8 @@ actor FixtureServer {
     private static let heldStart = Date.now
 
     private func scheduleHeldChange() {
-        guard UserDefaults.standard.object(forKey: "holdFixture") != nil, heldChange == nil, let template = sessions.first else { return }
-        let at = Self.heldStart.addingTimeInterval(max(UserDefaults.standard.double(forKey: "holdFixture"), 4))
+        guard FixtureFlags.object(forKey: "holdFixture") != nil, heldChange == nil, let template = sessions.first else { return }
+        let at = Self.heldStart.addingTimeInterval(max(FixtureFlags.double(forKey: "holdFixture"), 4))
         heldChange = Task {
             try? await Task.sleep(for: .seconds(max(at.timeIntervalSinceNow, 0)))
             self.applyHeldChange(template)
@@ -2220,15 +2228,15 @@ extension FixtureServer {
 }
 
 enum PerfFixture {
-    static var on: Bool { UserDefaults.standard.bool(forKey: "perfFixture") }
+    static var on: Bool { FixtureFlags.bool(forKey: "perfFixture") }
     static var sessions: Int { value("perfSessions", 80) }
     static var turns: Int { value("perfTurns", 45) }
     static let long = 10
     static let streamed = 4
-    static var stream: Int { UserDefaults.standard.integer(forKey: "perfStream") }
+    static var stream: Int { FixtureFlags.integer(forKey: "perfStream") }
 
     private static func value(_ key: String, _ fallback: Int) -> Int {
-        let set = UserDefaults.standard.integer(forKey: key)
+        let set = FixtureFlags.integer(forKey: key)
         return set > 0 ? set : fallback
     }
 
@@ -2242,8 +2250,7 @@ enum PerfFixture {
 }
 
 enum OlderFixture {
-    static var on: Bool { UserDefaults.standard.bool(forKey: "olderFixture") }
+    static var on: Bool { FixtureFlags.bool(forKey: "olderFixture") }
     static let count = 32
     static let page = 30
 }
-#endif

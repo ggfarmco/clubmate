@@ -738,7 +738,7 @@ final class CompanionUITests: XCTestCase {
     }
 
     func testSendQueuesAndStopAsksOnceFromTheMenu() {
-        let app = launch(open: "agents/agt_0000000000000002")
+        let app = launch(open: "agents/agt_0000000000000002", ["-turnSeconds", "30"])
         let composer = app.textViews["composer"]
         XCTAssertTrue(composer.waitForExistence(timeout: 10))
         composer.tap()

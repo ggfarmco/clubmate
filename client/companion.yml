@@ -32,6 +32,9 @@ targets:
           - "Info.plist"
       - path: Clubmate/SDUI/GalleryFixture.json
         buildPhase: resources
+      - path: CompanionKit/Tests/CompanionKitTests/Fixtures
+        type: folder
+        buildPhase: resources
     settings:
       base:
         PRODUCT_NAME: Companion

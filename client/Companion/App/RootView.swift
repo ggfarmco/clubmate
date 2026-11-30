@@ -491,6 +491,7 @@ struct PairingOverlay: View {
 
 struct WelcomeView: View {
     @Environment(AppNavigation.self) private var navigation
+    @Environment(DemoMode.self) private var demo: DemoMode?
 
     var body: some View {
         ContentUnavailableView {
@@ -507,6 +508,22 @@ struct WelcomeView: View {
             }
             .buttonStyle(.glassProminent)
             .controlSize(.large)
+            if let demo, demo.available, demo.session == nil {
+                Button {
+                    Task { await demo.enter() }
+                } label: {
+                    if demo.starting {
+                        ProgressView()
+                    } else {
+                        Label("Try demo", systemImage: "play.rectangle")
+                    }
+                }
+                .buttonStyle(.glass)
+                .controlSize(.large)
+                .disabled(demo.starting)
+                .accessibilityIdentifier("demo.try")
+                .accessibilityHint("Opens the app with a sample Mac and sample data")
+            }
             VStack(spacing: 2) {
                 Text("No Clubmate on your Mac yet?")
                     .foregroundStyle(Color.captionInk)
