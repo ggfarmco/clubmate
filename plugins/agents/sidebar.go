@@ -111,29 +111,29 @@ var (
 )
 
 type sessionRow struct {
-	Rec      record
-	Ungated  *ungatedView
-	Activity string
-	Started  time.Time
-	Notify   string
-	Children string
-	CloseAsk string
-	Branch   string
-	Detached bool
-	Asking   bool
-	Since    time.Time
-	Review   *reviewProgress
-	RunNeed  *runNeed
-	GateAsk  *runNeed
-	RunRow   *agentsapi.RunRow
-	Nest     *reviewerNest
-	Open     int
-	Landing  *landingView
-	Group    string
-	Until    int64
-	Older    bool
-	Owner    *queueOwned
-	Agent    rowAgentInfo
+	Rec        record
+	Ungated    *ungatedView
+	Activity   string
+	Started    time.Time
+	Notify     string
+	Children   string
+	CloseAsk   string
+	Branch     string
+	Detached   bool
+	Asking     bool
+	Since      time.Time
+	Review     *reviewProgress
+	RunNeed    *runNeed
+	GateAsk    *runNeed
+	RunRow     *agentsapi.RunRow
+	Nest       *reviewerNest
+	Open       int
+	Landing    *landingView
+	Group      string
+	Until      int64
+	Older      bool
+	Owner      *queueOwned
+	AgentWords string
 }
 
 type sidebarPlus struct {
@@ -938,15 +938,9 @@ func sessionItem(row sessionRow, descendants int, now time.Time) sdui.TreeItem {
 	if rec.MayAsk && display == statusDone && rec.OpenCount == 0 {
 		mayAsk = mayAskDetail
 	}
-	var mark *sdui.TreeMark
-	if m := row.Agent.Mark; m != nil {
-		mark = &sdui.TreeMark{Monogram: m.Monogram, Label: m.Label}
-	}
 	return sdui.TreeItem{
 		ID:         rec.ID,
 		Label:      cmp.Or(rec.Title, "New session"),
-		Mark:       mark,
-		Trail:      row.Agent.Short,
 		Detail:     words.Word,
 		DetailTone: words.Tone,
 		Icon:       icon,
@@ -955,7 +949,7 @@ func sessionItem(row sessionRow, descendants int, now time.Time) sdui.TreeItem {
 		Badges:     badges,
 		Open:       openSessionPage,
 		KeepFolded: true,
-		Help:       strings.Join(nonEmpty(rowHelp(row), strings.Join(nonEmpty(afkDetail(rec), notifyLabels[row.Notify], tipActivity(row, now), mayAsk), " · "), strings.Join(nonEmpty(row.Agent.Words, timeHelp(rec.UpdatedAt, now)), " · ")), "\n"),
+		Help:       strings.Join(nonEmpty(rowHelp(row), strings.Join(nonEmpty(afkDetail(rec), notifyLabels[row.Notify], tipActivity(row, now), mayAsk), " · "), strings.Join(nonEmpty(row.AgentWords, timeHelp(rec.UpdatedAt, now)), " · ")), "\n"),
 	}
 }
 

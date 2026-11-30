@@ -21,10 +21,6 @@
     "effortName": "High",
     "gateSince": "0123456789abcdef0123456789abcdef01234567",
     "agentLabel": "Claude",
-    "agentMark": {
-      "monogram": "Cl",
-      "label": "Claude"
-    },
     "agentWords": "Claude · High",
     "can": {
       "callGates": true,
@@ -80,10 +76,6 @@
     "modelName": "Default",
     "effortName": "High",
     "agentLabel": "Claude",
-    "agentMark": {
-      "monogram": "Cl",
-      "label": "Claude"
-    },
     "agentWords": "Claude · High",
     "can": {
       "callGates": true,
@@ -134,10 +126,6 @@
     "modelName": "Default",
     "effortName": "High",
     "agentLabel": "Claude",
-    "agentMark": {
-      "monogram": "Cl",
-      "label": "Claude"
-    },
     "agentWords": "Claude · High",
     "can": {
       "callGates": true,

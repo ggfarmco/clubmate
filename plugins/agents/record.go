@@ -142,8 +142,6 @@ type record struct {
 type sessionInfo struct {
 	record
 	AgentLabel      string             `json:"agentLabel,omitempty"`
-	AgentMark       *agentMark         `json:"agentMark,omitempty"`
-	ModelShort      string             `json:"modelShort,omitempty"`
 	AgentWords      string             `json:"agentWords,omitempty"`
 	Can             agentsapi.Can      `json:"can,omitzero"`
 	Kind            string             `json:"kind,omitempty"`

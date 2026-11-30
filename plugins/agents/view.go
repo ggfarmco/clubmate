@@ -643,21 +643,27 @@ func asked(sc screen) bool {
 }
 
 func pickers(sc screen) []sdui.Picker {
-	var out []sdui.Picker
+	var out, inFinish []sdui.Picker
+	others := optionsMenu(sc)
 	for _, o := range sc.View.Configs {
 		if !pickable(o) {
 			continue
 		}
+		p := sdui.Picker{ID: o.ID, Title: o.Name, Help: cmp.Or(o.Description, o.Name), Value: o.Current(), Section: menuOf(o)}
 		if o.Type == acp.ConfigBoolean {
-			out = append(out, sdui.Picker{ID: o.ID, Title: o.Name, Help: cmp.Or(o.Description, o.Name), Value: o.Current(), Options: toggleOptions, Toggle: true, Section: menuOf(o)})
+			p.Options, p.Toggle = toggleOptions, true
+		} else {
+			p.Options = make([]sdui.Option, 0, len(o.Choices()))
+			for _, c := range o.Choices() {
+				p.Options = append(p.Options, sdui.Option{Value: c.Value, Label: cmp.Or(c.Name, c.Value)})
+			}
+		}
+		if p.Section == sdui.ChipMenuOptions && others == sdui.ChipMenuFinish {
+			p.Section = others
+			inFinish = append(inFinish, p)
 			continue
 		}
-		choices := o.Choices()
-		options := make([]sdui.Option, 0, len(choices))
-		for _, c := range choices {
-			options = append(options, sdui.Option{Value: c.Value, Label: cmp.Or(c.Name, c.Value)})
-		}
-		out = append(out, sdui.Picker{ID: o.ID, Title: o.Name, Help: cmp.Or(o.Description, o.Name), Value: o.Current(), Options: options, Section: menuOf(o)})
+		out = append(out, p)
 	}
 	if menu := advisorIn(sc.View.Session); menu != "" {
 		options := make([]sdui.Option, 0, len(advisorChoices))
@@ -677,11 +683,11 @@ func pickers(sc screen) []sdui.Picker {
 	for _, c := range handoffChoices {
 		handoff = append(handoff, sdui.Option{Value: c.value, Label: c.label})
 	}
-	return append(out,
+	return append(append(out,
 		sdui.Picker{ID: finishID, Title: "Finish", Help: finishHelp, Value: cmp.Or(sc.View.Session.Finish, finishAsk), Options: finish, Section: sdui.ChipMenuFinish},
 		sdui.Picker{ID: handoffID, Title: "Handoff", Help: handoffHelp, Value: cmp.Or(sc.View.Session.Handoff, handoffOff), Options: handoff, Section: sdui.ChipMenuFinish},
 		sdui.Picker{ID: afkID, Title: afkLabel, Help: afkHelp, Value: strconv.FormatBool(sc.View.Session.AFK), Options: toggleOptions, Toggle: true, Section: sdui.ChipMenuFinish},
-	)
+	), inFinish...)
 }
 
 func modeLabels(agentID string) map[string]string {

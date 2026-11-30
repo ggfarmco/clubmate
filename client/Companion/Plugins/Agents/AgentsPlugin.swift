@@ -566,12 +566,7 @@ struct SessionRow: View {
     var body: some View {
         TimelineView(.periodic(from: .now, by: 30)) { timeline in
             HStack(alignment: .top, spacing: 12) {
-                HStack(spacing: 4) {
-                    SessionGlyphView(glyph: session.glyph(waitingChildren: waitingChildren), size: depth > 0 ? 24 : 28, muted: words && !mirror && session.pointsToNeedsYou, review: session.gateRound != nil)
-                    if let mark = session.agentMark {
-                        AgentTileView(mark: mark)
-                    }
-                }
+                SessionGlyphView(glyph: session.glyph(waitingChildren: waitingChildren), size: depth > 0 ? 24 : 28, muted: words && !mirror && session.pointsToNeedsYou, review: session.gateRound != nil)
                 VStack(alignment: .leading, spacing: 2) {
                     if depth > 0, session.repo == nil, session.gateRound == nil {
                         Text(session.subagentLabel)
@@ -583,7 +578,7 @@ struct SessionRow: View {
                             RepoName(name: repo, font: .body.weight(session.glyph.needsYou ? .semibold : .regular))
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         } else {
-                            (Text(session.displayTitle) + Text(session.modelShort.map { " " + $0 } ?? "").font(.footnote.monospaced()).foregroundStyle(Color.captionInk))
+                            Text(session.displayTitle)
                                 .font(.body.weight(session.glyph.needsYou ? .semibold : .regular))
                                 .foregroundStyle(session.isClosed ? Color.captionInk : .primary)
                                 .lineLimit(2)
@@ -830,22 +825,3 @@ struct ConnectionUnavailableView: View {
     }
 }
 
-struct AgentTileView: View {
-    let mark: AgentMark
-    var size: CGFloat = 22
-
-    var body: some View {
-        RoundedRectangle(cornerRadius: size * 0.25, style: .continuous)
-            .fill(Color(.tertiarySystemFill))
-            .overlay {
-                Text(mark.monogram)
-                    .font(.system(size: size * 0.45, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.primary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.6)
-            }
-            .frame(width: size, height: size)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(mark.label)
-    }
-}

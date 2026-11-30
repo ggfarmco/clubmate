@@ -90,7 +90,7 @@ final class AppStoreShotsUITests: XCTestCase {
         try FileManager.default.copyItem(at: Self.fixtures, to: copy)
         for file in try FileManager.default.contentsOfDirectory(at: copy, includingPropertiesForKeys: nil) where file.pathExtension == "json" {
             let text = try String(contentsOf: file, encoding: .utf8)
-            let neutral = text.replacingOccurrences(of: "Claude", with: "Agent").replacingOccurrences(of: "\"claude\"", with: "\"agent\"").replacingOccurrences(of: "\"monogram\": \"Cl\"", with: "\"monogram\": \"Ag\"")
+            let neutral = text.replacingOccurrences(of: "Claude", with: "Agent").replacingOccurrences(of: "\"claude\"", with: "\"agent\"")
             if neutral != text { try neutral.write(to: file, atomically: true, encoding: .utf8) }
         }
         return copy.path()

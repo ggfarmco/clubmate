@@ -300,38 +300,10 @@ func (a *app) signInWaits(agentID string) bool {
 	return false
 }
 
-type agentMark struct {
-	Monogram string `json:"monogram"`
-	Label    string `json:"label"`
-}
-
-type rowAgentInfo struct {
-	Mark  *agentMark
-	Short string
-	Words string
-}
-
-func (a *app) rowAgent(rec record) rowAgentInfo {
-	id := agentByID(rec.Agent).ID()
-	label := agentLabel(id)
+func rowAgentWords(rec record) string {
 	model := rec.ModelName
 	if rec.ModelID == defaultModel {
 		model = ""
 	}
-	mark := &agentMark{Monogram: agent.Monogram(label), Label: strings.Join(nonEmpty(label, model), " · ")}
-	words := strings.Join(nonEmpty(label, model, rec.EffortName), " · ")
-	short := modelShort(id, rec.ModelID, rec.ModelName)
-	if id == agent.Default() {
-		if e, ok := a.catalogEntry(id); ok && e.Default == rec.ModelID {
-			short = ""
-		}
-	}
-	return rowAgentInfo{Mark: mark, Short: short, Words: words}
-}
-
-func (a *app) catalogEntry(id string) (catalogEntry, bool) {
-	if a.catalog == nil {
-		return catalogEntry{}, false
-	}
-	return a.catalog.get(id)
+	return strings.Join(nonEmpty(agentLabel(agentOf(rec).ID()), model, rec.EffortName), " · ")
 }

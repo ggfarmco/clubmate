@@ -250,7 +250,7 @@ Focus moving to the Agents main pane (switching to the section, Esc or ⌃L/⌃H
 
 While an input method is composing (marked text), ↩ and Esc go to it. Defined in `ClubmateKit/Composer.swift` (`ComposerKey`, `takePastedImages`) and `SDUI/ComposerPaste.swift`.
 
-The chip under the prompt is one control per part (mode, model · effort, ⋯ options, Finish); with Full Keyboard Access, ⇥ reaches each part and Space opens its list. In the model · effort panel:
+The chip under the prompt is one control per part (mode, model · effort, the other options while one is set or in a child session, Finish); with Full Keyboard Access, ⇥ reaches each part and Space opens its list. In the model · effort panel:
 
 | Keys | Action |
 |---|---|
