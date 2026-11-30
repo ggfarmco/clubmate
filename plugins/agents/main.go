@@ -588,8 +588,7 @@ func (a *app) infosOf(workspaceID string, recs []record) []sessionInfo {
 		rec.DocIndex, rec.NeighboursTold, rec.QueueTold, rec.LandOverlap, rec.Prompts, rec.PromptArms, rec.Routed = nil, nil, nil, nil, nil, nil, false
 		info := baseInfo(rec, nest)
 		info.AgentLabel, info.Can = agentLabel(rec.Agent), agent.Can(agentOf(rec))
-		ra := a.rowAgent(rec)
-		info.AgentMark, info.ModelShort, info.AgentWords = ra.Mark, ra.Short, ra.Words
+		info.AgentWords = rowAgentWords(rec)
 		info.NotifyEffective, info.ChildStatus = a.effectiveNotify(rec), children[rec.ID]
 		if s := a.session(rec.ID); s != nil {
 			info.Pending = s.pending()

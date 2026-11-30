@@ -112,7 +112,7 @@ func TestAgentListWordsDefaultAndGatedRepo(t *testing.T) {
 	assert.Equal(t, "Codex can't run here: this repo has Tool call gates", out.Agents[1].Blocked)
 }
 
-func TestRowCarriesAgentMarkAndShortModel(t *testing.T) {
+func TestRowCarriesAgentWordsAndNoTileOrModel(t *testing.T) {
 	t.Parallel()
 	f := startCodex(t, map[string]any{"configs": []map[string]any{
 		{"id": "model", "name": "Model", "category": "model", "type": "select", "currentValue": "astra", "options": []map[string]string{{"value": "astra", "name": "6 Astra"}}},
@@ -127,7 +127,7 @@ func TestRowCarriesAgentMarkAndShortModel(t *testing.T) {
 		ModelShort string            `json:"modelShort"`
 		AgentWords string            `json:"agentWords"`
 	}
-	want := row{ID: id, AgentMark: map[string]string{"monogram": "Co", "label": "Codex · 6 Astra"}, ModelShort: "6ast", AgentWords: "Codex · 6 Astra · High"}
+	want := row{ID: id, AgentWords: "Codex · 6 Astra · High"}
 	var rows []row
 
 	testutil.Eventually(t, func() bool {

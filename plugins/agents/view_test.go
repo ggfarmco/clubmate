@@ -838,6 +838,27 @@ func TestCodexChildChipShowsTheOtherOptionsAsDotsAndNoFinish(t *testing.T) {
 	assert.False(t, parts[3].NonDefault)
 }
 
+func TestIdleOptionsMoveIntoTheFinishListUntilOneIsOn(t *testing.T) {
+	t.Parallel()
+	var configs []acp.SessionConfigOption
+	require.NoError(t, json.Unmarshal([]byte(`[
+		{"id":"model","name":"Model","category":"model","type":"select","currentValue":"opus","options":[{"value":"opus","name":"Opus 5.5"}]},
+		{"id":"fast","name":"Fast mode","category":"model_config","type":"boolean","currentValue":false}
+	]`), &configs))
+	sc := screen{View: transcriptView{Session: record{ID: "agt_1", Worktree: "/r/a", Agent: agentClaude, Status: statusIdle, Finish: finishMerge}, Configs: configs}, Defaults: sessionDefaults{Configs: map[string]string{}}}
+	var menus []string
+	for _, p := range composerChip(sc) {
+		menus = append(menus, p.Menu)
+	}
+	assert.Equal(t, []string{"", sdui.ChipMenuModel, sdui.ChipMenuFinish}, menus)
+	all := pickers(sc)
+	assert.Equal(t, sdui.Picker{ID: "fast", Title: "Fast mode", Help: "Fast mode", Value: "false", Options: toggleOptions, Toggle: true, Section: sdui.ChipMenuFinish}, all[len(all)-1])
+
+	sc.View.Configs[1].CurrentValue = json.RawMessage("true")
+	assert.Equal(t, sdui.ChipMenuOptions, composerChip(sc)[2].Menu)
+	assert.Equal(t, sdui.ChipMenuOptions, pickers(sc)[1].Section)
+}
+
 func TestDefaultCacheRetriesAReadErrorAndKeepsNotFound(t *testing.T) {
 	t.Parallel()
 	var c defaultCache

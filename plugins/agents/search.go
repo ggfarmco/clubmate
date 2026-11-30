@@ -118,8 +118,8 @@ func (a *app) searchIn(recs []record, query string) []searchResult {
 		var hits []searchHit
 		if snippet, ok := match(rec.Title, needle); ok {
 			hits = append(hits, searchHit{Kind: hitTitle, Snippet: snippet})
-		} else if ra := a.rowAgent(rec); strings.Contains(strings.ToLower(ra.Words+" "+ra.Short), needle) {
-			hits = append(hits, searchHit{Kind: hitAgent, Snippet: ra.Words})
+		} else if words := rowAgentWords(rec); strings.Contains(strings.ToLower(words), needle) {
+			hits = append(hits, searchHit{Kind: hitAgent, Snippet: words})
 		}
 		for _, t := range texts[i] {
 			if len(hits) == maxSessionHits {

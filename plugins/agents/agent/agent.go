@@ -173,18 +173,6 @@ func shortName(label string) string {
 	return string(out[:min(len(out), maxShort)])
 }
 
-func Monogram(label string) string {
-	words := strings.Fields(label)
-	if len(words) == 1 {
-		r := []rune(words[0])
-		return string(unicode.ToUpper(r[0])) + string(r[1:min(len(r), 2)])
-	}
-	var out []rune
-	for _, word := range words[:min(len(words), 2)] {
-		out = append(out, unicode.ToUpper([]rune(word)[0]))
-	}
-	return string(out)
-}
 func Can(a Agent) agentsapi.Can {
 	_, gates := a.(CallGates)
 	_, slots := a.(Slots)

@@ -87,6 +87,8 @@ Round 3 fill-ins: Claude's Sonnet 5.5 / Haiku 5.5 and Low / Medium efforts; how 
 
 ## Round 4 (29 Nov 2026): which agent and model a row runs
 
+**Overruled 30 Nov 2026 by the user**: rows show no tile and no short model name on the Mac and the phone ("пока убираем, потом будем думать"); the tooltip and search keep the agent words. The ⋯ part of the composer chip is not drawn in a top-level session while all of the agent's other options are off; their switches then sit at the end of the Finish list (round 3 Q0 said "only when it has any"). See `docs/agents.md` § Agent modules and § Status (the composer chip).
+
 The user, after round 3: "еще бы тут в списке можно было как-то понимать какая модель, правда пока без идей как именно". Round 4 (a faint model word), 4b (our own line marks + letter) and 4c (six ideas) are in `design/codex-agent-brief/boards/r4*`, pages `round-4*.html`. The user rejected 4 and 4b ("не какая-то херня, нужны еще идеи"), picked 4c idea 4 (an agent avatar on every row) and asked: "4 так а почему тут не добавить лого самих моделей openai/antropic?". The orchestrator dropped its own "no brand logos" brief rule (the user's positioning rule covers only copy). Final boards: `R4F-*`.
 
 | Board | Shows |
