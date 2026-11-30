@@ -17,7 +17,7 @@ struct SDUIDispatch: Sendable, Equatable {
 
     @MainActor
     func callAsFunction(_ node: SDUINode, _ trigger: UIAction.Trigger, done: (@MainActor (Bool) -> Void)? = nil) {
-        let event = UIAction.event(for: node, trigger: trigger, slot: slot, workspaceID: workspaceID)
+        let event = UIAction.event(for: node, trigger: trigger, slot: slot, workspaceID: workspaceID, modifiers: HeldKeys.current(for: trigger))
         Task { [sink, banner] in
             let result = await sink(event)
             if case .failure(let error) = result {
@@ -33,6 +33,24 @@ struct SDUIDispatch: Sendable, Equatable {
         Task {
             if await Confirmation.ask(message, action: entry.label, destructive: true) { self(node, .named(entry.action, .string(item))) }
         }
+    }
+}
+
+@MainActor
+enum HeldKeys {
+    static func current(for trigger: UIAction.Trigger) -> [String]? {
+        switch trigger {
+        case .click, .named: break
+        default: return nil
+        }
+        guard let event = NSApp.currentEvent, ButtonNodeView.mouseEvents.contains(event.type) else { return nil }
+        return names(event.modifierFlags)
+    }
+
+    static func names(_ flags: NSEvent.ModifierFlags) -> [String]? {
+        let held: [(NSEvent.ModifierFlags, String)] = [(.option, "opt"), (.command, "cmd"), (.shift, "shift"), (.control, "ctrl")]
+        let out = held.filter { flags.contains($0.0) }.map(\.1)
+        return out.isEmpty ? nil : out
     }
 }
 

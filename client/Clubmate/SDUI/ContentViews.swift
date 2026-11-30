@@ -227,11 +227,17 @@ struct BadgeLabel: View {
     let text: String
     let tone: Color?
     var outline = false
+    var icon: String?
 
     @Environment(\.theme) private var theme
 
     var body: some View {
-        Text(text)
+        HStack(spacing: theme.spacing.xs) {
+            if let icon {
+                Image(systemName: SymbolName.resolve(icon))
+            }
+            Text(text)
+        }
             .font(theme.uiSmall)
             .foregroundStyle(tone ?? theme.text2)
             .padding(theme.spacing.badge)
@@ -598,8 +604,9 @@ struct HeaderNodeView: View {
             if let id = badge.id, let action = badge.action {
                 HeaderBadgeButton(badge: badge, id: id, action: action)
             } else {
-                BadgeLabel(text: badge.text, tone: theme.tone(badge.tone), outline: badge.outline)
+                BadgeLabel(text: badge.text, tone: theme.tone(badge.tone), outline: badge.outline, icon: badge.icon)
                     .fixedSize()
+                    .help(badge.help ?? "")
             }
         }
     }

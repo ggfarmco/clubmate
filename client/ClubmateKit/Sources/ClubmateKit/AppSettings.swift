@@ -34,14 +34,16 @@ public enum SidebarDrawer {
     public static let narrowBelow: Double = 900
     public static let section = AgentsSection.id
     static let groupPrefix = "wt:"
-    static let opens: Set<String> = ["new", "newBranch"]
+    static let opens: Set<String> = ["new", "newIn", "newInSelect", "newInStart", "newInCreate"]
 
     public static func narrow(width: Double) -> Bool {
         width > 0 && width < narrowBelow
     }
 
     public static func closes(_ event: UIEvent) -> Bool {
-        if opens.contains(event.action) { return true }
+        if opens.contains(event.action) { return event.modifiers?.contains("opt") != true }
+        if event.action == "newWith", event.value == .null { return true }
+        if event.action == "newInKey", event.value.objectValue?["key"]?.stringValue == "cmd+return" { return true }
         guard event.action == "select", let target = event.value.stringValue else { return false }
         return !target.hasPrefix(groupPrefix)
     }

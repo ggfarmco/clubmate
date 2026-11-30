@@ -137,7 +137,7 @@ type sessionRow struct {
 }
 
 type sidebarPlus struct {
-	agents []catalogEntry
+	picker sdui.Node
 	runs   []api.RunRow
 	dock   []api.DockRow
 	gates  []sdui.TreeItem
@@ -230,19 +230,14 @@ type notifyChoice struct {
 	label  string
 }
 
-func sidebarView(rows []sessionRow, selected string, collapsed map[string]bool, now time.Time, home string, worktreeOrder map[string]string, branchOpen bool, search sidebarSearch, closedExtra int, plus sidebarPlus, inbox []inboxEntry) sdui.Node {
+func sidebarView(rows []sessionRow, selected string, collapsed map[string]bool, now time.Time, home string, worktreeOrder map[string]string, search sidebarSearch, closedExtra int, plus sidebarPlus, inbox []inboxEntry) sdui.Node {
 	newButton := sdui.WithHint(sdui.WithIconOnly(sdui.WithVariant(sdui.WithAction(sdui.Button("new", "New", "plus"), actNew), sdui.VariantGhost)), "cmd+n")
+	picker := plus.picker
+	if picker.Type == "" {
+		picker = sdui.WithPopover(sdui.WithOpen(sdui.WithShortcut(sdui.WithIconOnly(sdui.WithVariant(sdui.WithAction(sdui.Button(newWithNode, pickerLabel, "chevron.down"), actNewWith), sdui.VariantGhost)), newWithKey), false), sdui.Form(newWithForm))
+	}
 	head := func(lead sdui.Node) []sdui.Node {
-		nodes := []sdui.Node{sdui.HStack(lead, newButton, newWithButton(plus.agents))}
-		if branchOpen {
-			fields := []sdui.Node{sdui.TextField(branchFieldNode, "", "branch…")}
-			if len(plus.agents) > 1 {
-				fields = append(fields, sdui.HStack(sdui.MutedText("Agent"), agentSelect(plus.agents)))
-			}
-			fields = append(fields, sdui.HStack(sdui.Button("start", "Start", "arrow.triangle.branch"), sdui.WithAction(sdui.Button("cancel", "Cancel", "xmark"), actHideBranch)))
-			nodes = append(nodes, sdui.WithAction(sdui.Form(actNewBranch, fields...), actNewBranch))
-		}
-		return nodes
+		return []sdui.Node{sdui.HStack(lead, newButton, picker)}
 	}
 	roots, kids := sidebarTree(rows)
 	var serviceRows []sessionRow
@@ -336,6 +331,10 @@ func sidebarView(rows []sessionRow, selected string, collapsed map[string]bool, 
 		group := groupItem(wt, b.label, "arrow.triangle.branch", children, !collapsed[wt] || anyNeeds(b.open, oldest))
 		group.Truncate = "middle"
 		group.Faint = b.detached
+		group.Add = groupAdd(b.label)
+		if wt == home {
+			group.Detail, group.DetailFaint = placesCurrent, true
+		}
 		groups = append(groups, group)
 	}
 	groups = append(append(mirrors, pausedGroups(resets, paused, kids, collapsed, now, oldest)...), groups...)
@@ -1129,51 +1128,8 @@ func ago(t, now time.Time) string {
 }
 
 const (
-	newWithNode    = "newWith"
-	newWithForm    = "newWith/form"
-	newWithList    = "newWith/list"
-	newWithLabel   = "New session with…"
-	newWithKey     = "ctrl+cmd+n"
-	newWithSection = "New session with"
-	newWithFilter  = "Filter agents"
-	newWithRows    = 9
-	newWithNew     = "new"
-	newWithTree    = "worktree"
-	newWithAgent   = "agent:"
-	agentFieldNode = "agent"
-	blockedWord    = "can't run here"
+	newWithNode = "newWith"
+	newWithForm = "newWith/form"
+	newWithKey  = "ctrl+cmd+n"
+	blockedWord = "can't run here"
 )
-
-func agentWord(e catalogEntry) string {
-	if e.Blocked != "" {
-		return blockedWord
-	}
-	return e.Word
-}
-
-func newWithButton(agents []catalogEntry) sdui.Node {
-	items := []sdui.Item{{ID: newWithNew, Label: newSessionText, Detail: "⌘N"}, {ID: newWithTree, Label: "New in worktree…"}, {ID: "with", Label: newWithSection, Section: true}}
-	var focus string
-	for _, e := range agents {
-		items = append(items, sdui.Item{ID: newWithAgent + e.Agent, Label: e.Label, Detail: agentWord(e), Caption: e.Blocked})
-		if focus == "" && e.Blocked == "" {
-			focus = newWithAgent + e.Agent
-		}
-	}
-	list := sdui.WithAction(sdui.List(newWithList, items, "").WithFocus(cmp.Or(focus, newWithNew)).WithFilter(newWithFilter, newWithRows), actNewWith)
-	button := sdui.WithShortcut(sdui.WithIconOnly(sdui.WithVariant(sdui.WithAction(sdui.Button(newWithNode, newWithLabel, "chevron.down"), actNewWith), sdui.VariantGhost)), newWithKey)
-	return sdui.WithPopover(button, sdui.Form(newWithForm, list))
-}
-
-func agentSelect(agents []catalogEntry) sdui.Node {
-	options := make([]sdui.Option, 0, len(agents))
-	var value string
-	for _, e := range agents {
-		label := strings.Join(nonEmpty(e.Label, agentWord(e)), " · ")
-		options = append(options, sdui.Option{Value: e.Agent, Label: label})
-		if e.First {
-			value = e.Agent
-		}
-	}
-	return sdui.Select(agentFieldNode, options, value)
-}

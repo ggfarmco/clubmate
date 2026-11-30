@@ -56,8 +56,29 @@ struct ButtonNodeView: View {
                     SDUIPopoverView(form: popoverForm, popover: popoverLink)
                 }
             }
-            .onAppear { popoverLink.dismiss = { popoverShown = false } }
+            .onAppear {
+                popoverLink.dismiss = { popoverShown = false }
+                popoverLink.held = held != nil
+            }
+            .onChange(of: held, initial: true) { _, open in
+                popoverLink.held = open != nil
+                if let open, open != popoverShown { popoverShown = open }
+            }
+            .onChange(of: popoverShown) { _, shown in
+                guard held == true, !shown else { return }
+                dispatch(node, .named(actionName, .object(["open": .bool(false)])))
+            }
             .modifier(PopoverPresenter(target: popoverForm == nil ? nil : node.id.map { "popover:" + $0 }, shown: $popoverShown))
+    }
+
+    private var held: Bool? { popoverForm == nil ? nil : node.bool("open") }
+
+    private var actionName: String { node.string("action") ?? node.id ?? "" }
+
+    private var openPopover: (() -> Void)? {
+        guard popoverForm != nil else { return nil }
+        guard held != nil else { return { popoverShown = true } }
+        return { dispatch(node, .named(actionName, .object(["open": .bool(true)]))) }
     }
 
     private func claim(_ event: NSEvent) -> KeyClaim? {
@@ -116,6 +137,12 @@ struct ButtonNodeView: View {
                 Text(node.string("label") ?? "")
                     .lineLimit(1)
                     .truncationMode(.tail)
+                if let detail = node.string("detail"), node.bool("pill") != true {
+                    Text(detail)
+                        .font(theme.uiSmall)
+                        .foregroundStyle(node.string("detailTone").flatMap { theme.tone($0) } ?? theme.muted)
+                        .lineLimit(1)
+                }
             }
             if fullWidth {
                 Spacer(minLength: 0)
@@ -131,7 +158,7 @@ struct ButtonNodeView: View {
     }
 
     private var press: ButtonPress {
-        ButtonPress(node: node, dispatch: dispatch, form: form, open: popoverForm == nil ? nil : { popoverShown = true }, dismiss: popover?.dismiss, client: clientAction)
+        ButtonPress(node: node, dispatch: dispatch, form: form, open: openPopover, dismiss: popover?.dismiss, client: clientAction, picker: popover)
     }
 
     private var keyLabel: String? { combo?.label ?? node.string("hint").flatMap(KeyCombo.init)?.label ?? (popover == nil ? nil : SDUIPopover.keyLabel(node)) ?? keyHint }
@@ -182,6 +209,7 @@ struct ButtonPress {
     var open: (() -> Void)?
     var dismiss: (() -> Void)?
     var client: (@MainActor (String) -> Bool)?
+    var picker: SDUIPopover?
 
     var combos: [KeyCombo] { ShortcutOverrides.shared.combos(node.string("shortcut"), slot: dispatch.slot) }
     var combo: KeyCombo? { combos.first }
@@ -209,6 +237,7 @@ struct ButtonPress {
         if let action = node.string("clientAction"), client?(action) == true { return }
         if let open { return open() }
         if let dismiss, node.string("action") == SDUIPopover.dismissAction { return dismiss() }
+        if node.string("cursorOf") != nil, let picker { return dispatch(node, .named(node.string("action") ?? node.id ?? "", picker.cursorValue)) }
         guard let form else { return dispatch(node, .click) }
         if node.string("action") == nil { return form.submit() }
         dispatch(node, node.bool("withForm") == true ? .submit(.object(form.values)) : .click)

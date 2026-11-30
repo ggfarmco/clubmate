@@ -3837,29 +3837,6 @@ func TestAsksUser(t *testing.T) {
 	assert.Equal(t, "Ship it?", restarted.PendingSummary.Text)
 }
 
-func TestNewInWorktree(t *testing.T) {
-	t.Parallel()
-	f := start(t, map[string]any{"prompt": []map[string]any{{"echo": true}}}, testutil.BuildPluginDir(t, "clubmate/plugins/git", "plugins/git/plugin.json"))
-	repo := newRepo(t)
-	workspace := f.workspace(t, repo)
-	tree := filepath.Join(repo, ".worktrees", "t1")
-	c := f.h.Client(t)
-	require.NoError(t, c.Call(t.Context(), "ui.subscribe", map[string]string{"workspaceId": workspace}, nil))
-
-	f.h.Event(t, workspace, "agents.sidebar", "worktree", "showBranch", nil)
-	waitFocus(t, c, "agents", "agents.sidebar", "branch")
-	branchField := func(n sdui.Node) bool {
-		return slices.ContainsFunc(cardsOf(n, "textField"), func(f sdui.Node) bool { return f.ID == "branch" })
-	}
-	f.h.WaitSlot(t, workspace, "agents.sidebar", branchField)
-	f.h.Event(t, workspace, "agents.sidebar", "newBranch", "newBranch", map[string]string{"branch": " t1 "})
-	var list []record
-	require.NoError(t, f.run(t, workspace, "agents.sessions", map[string]any{}, &list))
-	require.Len(t, list, 1)
-	assert.Equal(t, tree, list[0].Worktree)
-	f.h.WaitSlot(t, workspace, "agents.sidebar", func(n sdui.Node) bool { return !branchField(n) })
-}
-
 func TestRunningSessionCarriesTurnsButNoToolActivity(t *testing.T) {
 	t.Parallel()
 	f := start(t, map[string]any{"prompt": []map[string]any{

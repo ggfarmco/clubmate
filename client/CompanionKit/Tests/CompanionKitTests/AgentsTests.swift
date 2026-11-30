@@ -456,6 +456,34 @@ final class AgentsTests: XCTestCase {
         ]))
     }
 
+    func testCreateInAnotherWorktreeSendsTheWorktreeBranchAndAgent() async throws {
+        let runner = CreateRunner()
+        let store = AgentsStore(workspace: "w", runner: runner)
+        _ = try await store.create("go", agent: "codex", place: NewSessionPlace(worktree: "/r/ledger", branch: "fx-rates", label: "fx-rates", repo: "/r/ledger"))
+        XCTAssertEqual(runner.calls[0].args, .object(["prompt": .string("go"), "agent": .string("codex"), "worktree": .string("/r/ledger"), "branch": .string("fx-rates")]))
+    }
+
+    func testNewSessionAsksPlacesForTheAgentAndChoicesForTheWorktree() async throws {
+        let runner = CreateRunner()
+        let store = AgentsStore(workspace: "w", runner: runner)
+        await store.loadPlaces(agent: "codex")
+        await store.loadAgentChoices(root: "/r/ledger")
+        XCTAssertEqual(runner.calls.map(\.id), [AgentsStore.placesCommand, AgentsStore.modelsCommand])
+        XCTAssertEqual(runner.calls.map(\.args), [.object(["agent": .string("codex")]), .object(["root": .string("/r/ledger")])])
+        XCTAssertEqual(store.places?.repo("/r/ledger")?.useLabel, "Claude")
+    }
+
+    func testPlacesStartAtTheWorktreeAndPutBranchesInTheirRepo() throws {
+        let places = try JSONDecoder().decode(SessionPlaces.self, from: Data(CreateRunner.places.utf8))
+        XCTAssertEqual(places.start(group: nil, path: nil)?.worktree, "/r/shop")
+        XCTAssertEqual(places.start(group: "1 /r/ledger", path: "/private/r/ledger")?.worktree, "/r/ledger")
+        XCTAssertEqual(places.start(group: nil, path: "/r/ledger/.worktrees/gone")?.worktree, "/r/shop")
+        XCTAssertEqual(places.place(places.branches[0]), NewSessionPlace(worktree: "/r/ledger", branch: "fx-rates", label: "fx-rates", repo: "/r/ledger"))
+        XCTAssertEqual(places.newBranch(" spike ", in: "/r/ledger"), NewSessionPlace(worktree: "/r/ledger", branch: "spike", label: "spike", repo: "/r/ledger"))
+        XCTAssertNil(places.newBranch("main", in: "/r/shop"))
+        XCTAssertNil(places.newBranch("fx-rates", in: "/r/ledger"))
+    }
+
     func testSetConfigSendsTheSettingThenRefreshes() async throws {
         let runner = CreateRunner()
         let store = AgentsStore(workspace: "w", runner: runner)
@@ -474,9 +502,20 @@ final class CreateRunner: CommandRunner {
         switch id {
         case "agents.new": return .object(["session": .string("s")])
         case "agents.sessions": return .array([])
+        case AgentsStore.placesCommand: return try JSONDecoder().decode(JSONValue.self, from: Data(Self.places.utf8))
         default: return .null
         }
     }
+
+    static let places = """
+    {"repos": [{"repo": "/r/shop", "name": "shop", "label": "Worktrees · shop", "phoneLabel": "In · shop"},
+               {"repo": "/r/ledger", "name": "ledger", "label": "Worktrees · ledger · Tool call gates", "phoneLabel": "In · ledger · Tool call gates", "gated": true, "reason": "Codex can't run here: ledger has Tool call gates", "use": "claude", "useLabel": "Claude"}],
+     "worktrees": [{"path": "/r/ledger/.worktrees/gone", "repo": "/r/ledger", "label": "gone", "word": "missing", "missing": true, "reason": "The folder .worktrees/gone is gone."},
+                   {"path": "/r/shop", "repo": "/r/shop", "branch": "main", "label": "main", "word": "current", "phoneWord": "current on the Mac", "current": true},
+                   {"path": "/r/ledger", "repo": "/r/ledger", "branch": "main", "label": "main", "listGroupKey": "1 /r/ledger"}],
+     "branches": [{"repo": "/r/ledger", "name": "fx-rates", "word": "+ worktree"}],
+     "more": {"/r/shop": 3}}
+    """
 }
 
 @MainActor

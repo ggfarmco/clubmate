@@ -61,6 +61,7 @@ var (
 		"agents.model-arms":     withArgs((*app).armsCommand),
 		"agents.prompt-arms":    withArgs((*app).promptArmsCommand),
 		"agents.models":         withArgs((*app).modelsCommand),
+		"agents.places":         withArgs((*app).placesCommand),
 		"agents.usage":          (*app).usageCommand,
 		"agents.activity":       (*app).activityCommand,
 		"agents.stop-root":      withArgs((*app).stopRootCommand),
@@ -159,6 +160,8 @@ var (
 	errBadReview     = errors.New("invalid_params: send-review needs a worktree and at least one comment")
 	errReviewOnly    = errors.New("invalid_params: only the editor-nvim plugin may send a review")
 	errFirstModeUser = errors.New("invalid_params: only the user may set firstMode")
+	errWorktreeUser  = errors.New("invalid_params: only the user may set worktree")
+	errWorktreeRepo  = errors.New("invalid_params: worktree and repo don't go together: worktree picks a worktree of a workspace folder, repo a task repo")
 	errSettingUser   = errors.New("only the user changes this setting")
 )
 
@@ -222,7 +225,7 @@ type newArgs struct {
 	Slug            string         `json:"slug"`
 	Base            string         `json:"base"`
 	Background      bool           `json:"background"`
-	worktree        string
+	Worktree        string         `json:"worktree"`
 	review          *reviewSent
 	via             string
 	gate            *gateFor
@@ -407,6 +410,9 @@ func (a *app) newCommand(ctx context.Context, cmd pluginsdk.CommandRun, args new
 	}
 	if args.FirstMode != "" && !a.userWord(cmd) && (cmd.Via != backlogPlugin || a.session(cmd.Caller) != nil) {
 		return nil, errFirstModeUser
+	}
+	if args.Worktree != "" && !a.userWord(cmd) {
+		return nil, errWorktreeUser
 	}
 	args.via = cmd.Via
 	res, err := a.newSession(ctx, a.host, cmd.WorkspaceID, origin(cmd), args)

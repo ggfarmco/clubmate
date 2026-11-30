@@ -18,6 +18,9 @@ public struct SDUIItem: Sendable, Equatable, Identifiable {
     public let shortcut: String?
     public let caption: String?
     public let section: Bool
+    public let disabled: Bool
+    public let faint: Bool
+    public let footer: String?
 
     public init?(_ value: JSONValue) {
         guard let fields = value.objectValue, let id = fields["id"]?.stringValue, let label = fields["label"]?.stringValue else { return nil }
@@ -32,6 +35,33 @@ public struct SDUIItem: Sendable, Equatable, Identifiable {
         shortcut = fields["shortcut"]?.stringValue
         caption = fields["caption"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }
         section = fields["section"]?.boolValue ?? false
+        disabled = fields["disabled"]?.boolValue ?? false
+        faint = fields["faint"]?.boolValue ?? false
+        footer = fields["footer"]?.stringValue
+    }
+}
+
+public struct SDUIListCreate: Sendable, Equatable {
+    public static let placeholder = "{text}"
+
+    public let action: String
+    public let label: String
+    public let empty: String
+    public let hint: String?
+    public let footer: String?
+
+    public init?(_ value: JSONValue?) {
+        guard let fields = value?.objectValue, let action = fields["action"]?.stringValue, let label = fields["label"]?.stringValue, let empty = fields["empty"]?.stringValue else { return nil }
+        self.action = action
+        self.label = label
+        self.empty = empty
+        hint = fields["hint"]?.stringValue
+        footer = fields["footer"]?.stringValue
+    }
+
+    public func label(for text: String) -> String {
+        let trimmed = text.trimmingCharacters(in: .whitespaces)
+        return trimmed.isEmpty ? empty : label.replacingOccurrences(of: Self.placeholder, with: trimmed)
     }
 }
 
@@ -98,6 +128,7 @@ public struct SDUITreeItem: Sendable, Equatable, Identifiable {
     public let place: String?
     public let mark: SDUITreeMark?
     public let trail: String?
+    public let add: SDUITreeDock.Add?
 
     public var id: String { item.id }
 
@@ -145,6 +176,7 @@ public struct SDUITreeItem: Sendable, Equatable, Identifiable {
         place = fields["place"]?.stringValue
         mark = fields["mark"].flatMap(SDUITreeMark.init)
         trail = fields["trail"]?.stringValue
+        add = SDUITreeDock.Add(fields["add"])
     }
 }
 
@@ -167,6 +199,14 @@ public struct SDUITreeDock: Sendable, Equatable, Identifiable {
     public struct Add: Sendable, Equatable {
         public let action: String
         public let label: String
+        public let help: String?
+
+        public init?(_ value: JSONValue?) {
+            guard let fields = value?.objectValue, let action = fields["action"]?.stringValue, let label = fields["label"]?.stringValue else { return nil }
+            self.action = action
+            self.label = label
+            help = fields["help"]?.stringValue
+        }
     }
 
     public let id: String
@@ -205,11 +245,7 @@ public struct SDUITreeDock: Sendable, Equatable, Identifiable {
         walk(fields["rows"]?.arrayValue ?? [], 0)
         rows = flat
         self.depths = depths
-        if let add = fields["add"]?.objectValue, let action = add["action"]?.stringValue, let label = add["label"]?.stringValue {
-            self.add = Add(action: action, label: label)
-        } else {
-            add = nil
-        }
+        add = Add(fields["add"])
         cap = max(1, Int(fields["cap"]?.numberValue ?? 6))
     }
 }
@@ -231,6 +267,8 @@ public struct SDUIHeaderBadge: Sendable, Equatable {
     public let outline: Bool
     public let id: String?
     public let action: String?
+    public let icon: String?
+    public let help: String?
 
     public init?(_ json: JSONValue) {
         guard let fields = json.objectValue, let text = fields["text"]?.stringValue else { return nil }
@@ -239,6 +277,8 @@ public struct SDUIHeaderBadge: Sendable, Equatable {
         outline = fields["outline"]?.boolValue ?? false
         id = fields["id"]?.stringValue
         action = fields["action"]?.stringValue
+        icon = fields["icon"]?.stringValue
+        help = fields["help"]?.stringValue
     }
 }
 
@@ -903,6 +943,10 @@ extension SDUINode {
 
     public func listFilter() -> SDUIListFilter? {
         SDUIListFilter(props["filter"])
+    }
+
+    public func listCreate() -> SDUIListCreate? {
+        SDUIListCreate(props["create"])
     }
 
     public func treeItems() -> [SDUITreeItem] {

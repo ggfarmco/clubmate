@@ -79,7 +79,7 @@ func TestReviewersHaveNoRowUnlessTheyAskOrNothingLinksThem(t *testing.T) {
 	rows := rowsOf(recs)
 	rows[0].Landing = &landingView{Words: "review…", Tone: "accent"}
 
-	tree := sidebarView(rows, "", map[string]bool{}, now, "/r/a", nil, false, sidebarSearch{}, 0, sidebarPlus{}, nil)
+	tree := sidebarView(rows, "", map[string]bool{}, now, "/r/a", nil, sidebarSearch{}, 0, sidebarPlus{}, nil)
 	require.NoError(t, internalsdui.Validate(tree))
 	items := nodesOf(tree, "tree")[0].Props["items"].([]sdui.TreeItem)
 	require.Equal(t, []string{"agt_l"}, ids(items))
@@ -91,8 +91,8 @@ func TestReviewersHaveNoRowUnlessTheyAskOrNothingLinksThem(t *testing.T) {
 	assert.Equal(t, "Land review", sup.Label)
 	assert.Equal(t, []string{"Round 1 review", "danger"}, []string{failed.Label, failed.Tone})
 
-	alone := sidebarView(rowsOf([]record{review("agt_x", "rel", statusDone, true)})[0:0], "", nil, now, "/r/a", nil, false, sidebarSearch{}, 0, sidebarPlus{}, nil)
-	hidden := sidebarView(rowsOf([]record{lander, review("agt_hid", "rel", statusClosed, true)})[1:], "", nil, now, "/r/a", nil, false, sidebarSearch{}, 0, sidebarPlus{}, nil)
+	alone := sidebarView(rowsOf([]record{review("agt_x", "rel", statusDone, true)})[0:0], "", nil, now, "/r/a", nil, sidebarSearch{}, 0, sidebarPlus{}, nil)
+	hidden := sidebarView(rowsOf([]record{lander, review("agt_hid", "rel", statusClosed, true)})[1:], "", nil, now, "/r/a", nil, sidebarSearch{}, 0, sidebarPlus{}, nil)
 	assert.Equal(t, alone, hidden)
 }
 
@@ -215,7 +215,7 @@ func TestGateRunAskRowsUnderItsLander(t *testing.T) {
 	ask := runNeed{Run: "gr_1", Kind: needStep, Text: "where wants to run pwd", Since: now}
 	row := sessionRow{Rec: lander, Branch: "main", Landing: &landingView{Round: 1, Words: "asking", Tone: "warning", Asking: true, Ask: ask.Text, Run: ask.Run}, GateAsk: &ask}
 
-	tree := sidebarView([]sessionRow{row}, "", map[string]bool{}, now, "/r/a", nil, false, sidebarSearch{}, 0, sidebarPlus{}, nil)
+	tree := sidebarView([]sessionRow{row}, "", map[string]bool{}, now, "/r/a", nil, sidebarSearch{}, 0, sidebarPlus{}, nil)
 
 	require.NoError(t, internalsdui.Validate(tree))
 	items := nodesOf(tree, "tree")[0].Props["items"].([]sdui.TreeItem)

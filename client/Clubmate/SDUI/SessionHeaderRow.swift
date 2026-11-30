@@ -354,8 +354,9 @@ private struct HeaderBadge: View {
         if let id = badge.id, let action = badge.action {
             HeaderBadgeButton(badge: badge, id: id, action: action)
         } else {
-            BadgeLabel(text: badge.text, tone: theme.tone(badge.tone), outline: badge.outline)
+            BadgeLabel(text: badge.text, tone: theme.tone(badge.tone), outline: badge.outline, icon: badge.icon)
                 .fixedSize()
+                .help(badge.help ?? "")
         }
     }
 }

@@ -140,7 +140,7 @@ func TestSidebarInboxMirrorsSessionsOnTop(t *testing.T) {
 	}
 	rows = append(rows, sessionRow{Rec: record{ID: "agt_n", Worktree: orderHome, Status: statusDone, CreatedAt: inboxT0, Run: &api.Run{ID: "run_1", Title: "Nightly"}}})
 	view := func(inbox []inboxEntry) sdui.Node {
-		return sidebarView(rows, "agt_b", nil, inboxAt(90), orderHome, map[string]string{orderHome: homeListGroup, "/r/b": "1"}, false, sidebarSearch{}, 0, sidebarPlus{}, inbox)
+		return sidebarView(rows, "agt_b", nil, inboxAt(90), orderHome, map[string]string{orderHome: homeListGroup, "/r/b": "1"}, sidebarSearch{}, 0, sidebarPlus{}, inbox)
 	}
 	tree := nodesOf(view(inboxOf(infos)), "tree")[0]
 	assert.Equal(t, sessionsTree, tree.Props["hold"])
@@ -193,7 +193,7 @@ func TestSidebarInboxCopiesARunOnce(t *testing.T) {
 	setGroups(infos)
 	var memo inboxMemo
 	memo.apply("ws", infos)
-	tree := nodesOf(sidebarView(rows, "", nil, inboxAt(90), orderHome, map[string]string{orderHome: homeListGroup}, false, sidebarSearch{}, 0, sidebarPlus{}, inboxOf(infos)), "tree")[0]
+	tree := nodesOf(sidebarView(rows, "", nil, inboxAt(90), orderHome, map[string]string{orderHome: homeListGroup}, sidebarSearch{}, 0, sidebarPlus{}, inboxOf(infos)), "tree")[0]
 	require.NoError(t, internalsdui.Validate(tree))
 	items := tree.Props["items"].([]sdui.TreeItem)
 	require.Equal(t, groupPrefix+inboxNeedsKey, items[0].ID)
@@ -209,7 +209,7 @@ func TestSidebarInboxDrawsAGateWaitingForTrustOnOneLine(t *testing.T) {
 	setGroups(infos)
 	var memo inboxMemo
 	memo.apply("ws", infos)
-	tree := nodesOf(sidebarView([]sessionRow{{Rec: held.record}}, "", nil, inboxAt(90), orderHome, map[string]string{orderHome: homeListGroup}, false, sidebarSearch{}, 0, sidebarPlus{}, inboxOf(infos)), "tree")[0]
+	tree := nodesOf(sidebarView([]sessionRow{{Rec: held.record}}, "", nil, inboxAt(90), orderHome, map[string]string{orderHome: homeListGroup}, sidebarSearch{}, 0, sidebarPlus{}, inboxOf(infos)), "tree")[0]
 	require.NoError(t, internalsdui.Validate(tree))
 
 	got := tree.Props["items"].([]sdui.TreeItem)[0].Children
@@ -236,7 +236,7 @@ func TestSidebarNeedsYouIgnoresFold(t *testing.T) {
 	var memo inboxMemo
 	memo.apply("ws", infos)
 	folded := map[string]bool{inboxNeedsKey: true, inboxOpenKey: true}
-	tree := nodesOf(sidebarView(rows, "", folded, inboxAt(90), orderHome, map[string]string{orderHome: homeListGroup}, false, sidebarSearch{}, 0, sidebarPlus{}, inboxOf(infos)), "tree")[0]
+	tree := nodesOf(sidebarView(rows, "", folded, inboxAt(90), orderHome, map[string]string{orderHome: homeListGroup}, sidebarSearch{}, 0, sidebarPlus{}, inboxOf(infos)), "tree")[0]
 	items := tree.Props["items"].([]sdui.TreeItem)
 	needs, open := items[0], items[1]
 	require.Equal(t, groupPrefix+inboxNeedsKey, needs.ID)

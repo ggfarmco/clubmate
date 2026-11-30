@@ -18,9 +18,19 @@ struct SessionSettingsView: View {
         NavigationStack {
             Form {
                 if let session {
-                    if !parts.isEmpty, let transcript {
+                    if !parts.isEmpty || session.listGroupLabel != nil {
                         Section {
-                            ForEach(parts) { part in row(part, session: session, transcript: transcript) }
+                            ForEach(Array(parts.prefix(1))) { part in row(part, session: session, transcript: transcript) }
+                            if let place = session.listGroupLabel {
+                                LabeledContent("In") {
+                                    Text("\(Image(systemName: "arrow.triangle.branch")) \(place)")
+                                        .foregroundStyle(Color.captionInk)
+                                        .lineLimit(1)
+                                        .truncationMode(.middle)
+                                }
+                                .accessibilityIdentifier("settings.in")
+                            }
+                            ForEach(Array(parts.dropFirst())) { part in row(part, session: session, transcript: transcript) }
                         } footer: {
                             if let help = parts.first(where: { $0.menu == nil })?.help {
                                 Text(help)
@@ -65,11 +75,11 @@ struct SessionSettingsView: View {
         .presentationDetents([.medium, .large])
     }
 
-    @ViewBuilder private func row(_ part: ComposerChipPart, session: AgentSession, transcript: AgentTranscript) -> some View {
+    @ViewBuilder private func row(_ part: ComposerChipPart, session: AgentSession, transcript: AgentTranscript?) -> some View {
         let value = Text(part.text).foregroundStyle(part.nonDefault ? Color.warningInk : Color.captionInk)
-        if part.menu == nil {
+        if part.menu == nil || transcript == nil {
             LabeledContent(part.title) { value }
-        } else {
+        } else if let transcript {
             NavigationLink {
                 list(part, session: session, transcript: transcript)
             } label: {

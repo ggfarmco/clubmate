@@ -84,6 +84,49 @@ final class CompanionUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Fix the layout"].waitForExistence(timeout: 5))
     }
 
+    func testSectionPlusStartsTheSessionInThatWorktree() {
+        let app = launch(open: "agents")
+        let add = app.buttons["section.add.chore/cart-store"]
+        for _ in 0..<4 where !add.isHittable { app.swipeUp() }
+        add.tap()
+        XCTAssertTrue(wait(for: app.buttons["newSession.title"], "label CONTAINS 'in chore/cart-store'"))
+        let composer = app.textViews["composer"]
+        XCTAssertTrue(composer.waitForExistence(timeout: 5))
+        composer.tap()
+        composer.typeText("Tidy the cart store")
+        app.buttons["Send"].tap()
+        let more = app.navigationBars.buttons["More"]
+        XCTAssertTrue(more.waitForExistence(timeout: 10))
+        more.tap()
+        app.buttons["Session Settings"].tap()
+        XCTAssertTrue(wait(for: app.descendants(matching: .any)["settings.in"], "label CONTAINS 'chore/cart-store'"))
+    }
+
+    func testGatedRepoRefusesTheAgentUntilUseClaude() {
+        let app = launch(open: "agents")
+        app.navigationBars.buttons["New Session"].tap()
+        let composer = app.textViews["composer"]
+        XCTAssertTrue(composer.waitForExistence(timeout: 5))
+        composer.typeText("Reconcile fx rates")
+        let title = app.buttons["newSession.title"]
+        XCTAssertTrue(wait(for: title, "label CONTAINS 'in main'"))
+        title.tap()
+        app.buttons["newSession.agent"].tap()
+        app.buttons["agent.codex"].tap()
+        app.buttons["place./Users/me/src/ledger"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["newSession.refusal"].waitForExistence(timeout: 5))
+        app.buttons["Done"].tap()
+        XCTAssertTrue(wait(for: app.buttons["Send"], "isEnabled == false"))
+        title.tap()
+        let use = app.buttons["Use Claude"]
+        for _ in 0..<3 where !use.isHittable { app.swipeUp() }
+        use.tap()
+        XCTAssertTrue(wait(for: app.buttons["newSession.agent"], "label CONTAINS 'Claude'"))
+        XCTAssertFalse(app.descendants(matching: .any)["newSession.refusal"].exists)
+        app.buttons["Done"].tap()
+        XCTAssertTrue(wait(for: app.buttons["Send"], "isEnabled == true"))
+    }
+
     func testNewSessionPastesAnImageFromTheClipboard() {
         UIPasteboard.general.image = UIGraphicsImageRenderer(size: CGSize(width: 64, height: 64)).image { context in
             UIColor.systemRed.setFill()

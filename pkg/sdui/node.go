@@ -21,6 +21,17 @@ type Item struct {
 	Shortcut string      `json:"shortcut,omitempty"`
 	Caption  string      `json:"caption,omitempty"`
 	Section  bool        `json:"section,omitempty"`
+	Disabled bool        `json:"disabled,omitempty"`
+	Faint    bool        `json:"faint,omitempty"`
+	Footer   string      `json:"footer,omitempty"`
+}
+
+type ListCreate struct {
+	Action string `json:"action"`
+	Label  string `json:"label"`
+	Empty  string `json:"empty"`
+	Hint   string `json:"hint,omitempty"`
+	Footer string `json:"footer,omitempty"`
 }
 
 type ListFilter struct {
@@ -71,6 +82,7 @@ type TreeItem struct {
 	Mark        *TreeMark     `json:"mark,omitempty"`
 	Trail       string        `json:"trail,omitempty"`
 	Place       string        `json:"place,omitempty"`
+	Add         *TreeAdd      `json:"add,omitempty"`
 }
 
 type TreeDock struct {
@@ -89,6 +101,7 @@ type TreeDock struct {
 type TreeAdd struct {
 	Action string `json:"action"`
 	Label  string `json:"label"`
+	Help   string `json:"help,omitempty"`
 }
 
 type Option struct {
@@ -409,6 +422,40 @@ func (n Node) WithFocus(id string) Node {
 
 func (n Node) WithFilter(placeholder string, minRows int) Node {
 	return withProp(n, "filter", ListFilter{Placeholder: placeholder, MinRows: minRows})
+}
+
+func (n Node) WithQuery(text string) Node {
+	if text == "" {
+		return n
+	}
+	return withProp(n, "query", text)
+}
+
+func (n Node) WithCreate(c ListCreate) Node {
+	return withProp(n, "create", c)
+}
+
+const (
+	KeyTab      = "tab"
+	KeyShiftTab = "shift+tab"
+	KeyEsc      = "esc"
+	KeyCmdEnter = "cmd+return"
+)
+
+func WithKeys(form Node, keys ...string) Node {
+	return withProp(form, "keys", keys)
+}
+
+func WithFooterKey(stack Node, key string) Node {
+	return withProp(stack, "footer", key)
+}
+
+func WithOpen(button Node, open bool) Node {
+	return withProp(button, "open", open)
+}
+
+func WithCursorOf(button Node, list string) Node {
+	return withProp(button, "cursorOf", list)
 }
 
 func Tree(id string, items []TreeItem, selected string) Node {
@@ -901,6 +948,8 @@ type HeaderBadge struct {
 	Outline bool   `json:"outline,omitempty"`
 	ID      string `json:"id,omitempty"`
 	Action  string `json:"action,omitempty"`
+	Icon    string `json:"icon,omitempty"`
+	Help    string `json:"help,omitempty"`
 }
 
 type HeaderDetail struct {

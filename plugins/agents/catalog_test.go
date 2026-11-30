@@ -108,7 +108,7 @@ func TestAgentListWordsDefaultAndGatedRepo(t *testing.T) {
 	assert.Equal(t, "default", out.Agents[0].Word)
 	assert.Equal(t, "codex", out.Agents[1].Agent)
 	assert.False(t, out.Agents[1].IsDefault)
-	assert.Equal(t, "install · about 400 MB", out.Agents[1].Word)
+	assert.Equal(t, "can't run here", out.Agents[1].Word)
 	assert.Equal(t, "Codex can't run here: this repo has Tool call gates", out.Agents[1].Blocked)
 }
 
