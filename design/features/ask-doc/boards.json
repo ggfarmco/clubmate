@@ -1,0 +1,16 @@
+{
+  "title": "Ask doc · round 1 (Claude Design, 30 Nov 2026)",
+  "fit": 1200,
+  "intro": [
+    "An ask doc is one Markdown document from the agent with the questions in it: full context, a question block under the part it is about, grey remarks, a comment on any block, one submit. The designer's pick is A: a page in the Agents main pane in place of the transcript. Rules: rules.md next to this page.",
+    "Every board shows the same state of the example (the review of PR #212): 3 of 5 answered, 2 comments, question 4 next."
+  ],
+  "boards": [
+    {"file": "R1-Where-Mac.dc.html", "w": 4048, "title": "(a) Where the ask doc lives · A page / B pane / C long card · Mac 1280 dark", "caption": "A (pick): the doc replaces the transcript as a gate page does; ⌥Q switches between the doc and the transcript. B falls back to A below 960 px. C does not fit 50 lines."},
+    {"file": "R1-Mac-1280-Mate.dc.html", "w": 2720, "title": "A · Mac 1280 Mate dark · the page, (b) question block, (c) remark, (d) comment, (e) footer", "caption": "Question: warning tone, folds to one line when answered. Remark: outlined, \"Claude · note\". Comment: a filled band under its block, \"You\". Footer: progress, Next, what is left, Send answers ⌘↩, Skip the rest."},
+    {"file": "R1-Transcript-1280.dc.html", "w": 4048, "title": "(f)(h) Transcript side · card, bar, composer, record · Mac 1280 dark", "caption": "A card where the agent asked, the bar above the composer while the doc waits, the composer is the focused question's Other; after Send a neutral record with one row per answer and Open."},
+    {"file": "R1-Mac-640-Light.dc.html", "w": 2816, "title": "A · Mac 640 Mate light", "caption": "The page drops the outline column; folded answers wrap."},
+    {"file": "R1-iPhone.dc.html", "w": 2670, "title": "(g) iPhone · pushed page, bottom bar, long press · dark and light", "caption": "A pushed full-screen page, a bottom bar with the count and Send, a long press opens a menu with Comment, options are 44 pt rows."},
+    {"file": "R1-iPad.dc.html", "w": 2548, "title": "(g)(h) iPad · detail column", "caption": "The doc takes the detail column; ⌥1–⌥3 pick as on today's iPad card; the list reads \"Asks: 5 questions · PR #212\"."}
+  ]
+}
