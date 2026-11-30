@@ -87,7 +87,7 @@ final class AppModel {
     )
 
     @ObservationIgnored private lazy var browserHost = BrowserWindowHost(
-        theme: { [weak self] in GhosttyApp.shared.theme.interface(family: self?.settings.interfaceFontFamily ?? FontFamily.terminal, size: self?.settings.interfaceFontSize ?? 12) },
+        theme: { [weak self] in GhosttyApp.shared.theme.interface(family: self?.settings.interfaceFontFamily ?? FontFamily.terminal, fallback: self?.settings.interfaceFallbackFamily ?? "", size: self?.settings.interfaceFontSize ?? 12) },
         title: { [weak self] owner in await self?.sessionTitle(owner) }
     )
 

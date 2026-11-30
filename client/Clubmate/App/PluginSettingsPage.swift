@@ -421,6 +421,17 @@ struct PaneFontRows: View {
         SettingsRow(title: title) {
             FontFamilyPicker(selection: family, inherited: settings.interfaceFontFamily, probe: "font.\(key)")
         }
+        if let own = settings.paneFontFamilies[key], FontFamilyPicker.needsFallback(own) {
+            SettingsRow(title: "\(title) fallback", detail: FontFamilyPicker.fallbackDetail(settings.paneFallbackFamily(key), family: own)) {
+                FontFamilyPicker(
+                    selection: fallback,
+                    inherited: settings.interfaceFallbackFamily.isEmpty ? nil : settings.interfaceFallbackFamily,
+                    builtIn: "General · \(FontFamilyPicker.builtInFallback)",
+                    specials: [],
+                    probe: "font.\(key).fallback"
+                )
+            }
+        }
         SettingsRow(title: "\(title) size", detail: settings.paneFontSizes[key] == nil ? "Follows General." : "") {
             SettingsStepperControl(title: "\(title) size", value: size, range: AppSettings.interfaceFontRange, text: settingsPoints(settings.paneFontSize(key)))
             if settings.paneFontSizes[key] != nil {
@@ -438,12 +449,21 @@ struct PaneFontRows: View {
     private var size: Binding<Double> {
         Binding { settings.paneFontSize(key) } set: { settings.setPaneFontSize(key, $0) }
     }
+
+    private var fallback: Binding<String?> {
+        Binding { settings.paneFallbackFamilies[key] } set: { settings.setPaneFallbackFamily(key, $0) }
+    }
 }
 
 struct FontFamilyPicker: View {
     @Binding var selection: String?
     let inherited: String?
+    var builtIn: String?
+    var specials = [FontFamily.terminal, FontFamily.system, FontFamily.systemMonospaced]
     let probe: String
+
+    static let builtInFallback = "\(BundledFonts.mono) · built in"
+    static let preview = "Build passed · Сборка прошла · 0123 → ⌘K ✓"
 
     var body: some View {
         Menu {
@@ -451,9 +471,14 @@ struct FontFamilyPicker: View {
                 if let inherited {
                     Text("General · \(Self.name(inherited))").tag(String?.none)
                     Divider()
+                } else if let builtIn {
+                    Text(builtIn).tag(String?.none)
+                    Divider()
                 }
-                ForEach([FontFamily.terminal, FontFamily.system, FontFamily.systemMonospaced], id: \.self) { Text(Self.name($0)).tag(String?.some($0)) }
-                Divider()
+                if !specials.isEmpty {
+                    ForEach(specials, id: \.self) { Text(Self.name($0)).tag(String?.some($0)) }
+                    Divider()
+                }
                 ForEach(FontFamilies.monospaced, id: \.self) { Text($0).tag(String?.some($0)) }
             }
             .pickerStyle(.inline)
@@ -474,7 +499,7 @@ struct FontFamilyPicker: View {
     }
 
     private var title: String {
-        guard let selection else { return inherited.map { "General · \(Self.name($0))" } ?? Self.name(FontFamily.system) }
+        guard let selection else { return inherited.map { "General · \(Self.name($0))" } ?? builtIn ?? Self.name(FontFamily.system) }
         return Self.name(selection)
     }
 
@@ -494,6 +519,21 @@ struct FontFamilyPicker: View {
 
     static var terminalFamily: String? {
         GhosttyApp.shared.theme.fontFamily.flatMap { $0.isEmpty ? nil : $0 }
+    }
+
+    static func needsFallback(_ family: String) -> Bool {
+        let resolved = family == FontFamily.terminal ? terminalFamily ?? BundledFonts.mono : family
+        return ![BundledFonts.mono, FontFamily.system, FontFamily.systemMonospaced].contains(resolved)
+    }
+
+    static func isMissing(_ fallback: String) -> Bool {
+        !fallback.isEmpty && !FontCascade.isInstalled(fallback)
+    }
+
+    static func fallbackDetail(_ fallback: String, family: String) -> String {
+        if !needsFallback(family) { return "Only for another interface font: \(BundledFonts.mono) and the system fonts have every letter." }
+        if isMissing(fallback) { return "\(fallback) is not installed on this Mac. Clubmate uses \(BundledFonts.mono) (built in) until you install it." }
+        return "For letters the interface font does not have, e.g. Cyrillic in \(BundledFonts.atkinson)."
     }
 }
 

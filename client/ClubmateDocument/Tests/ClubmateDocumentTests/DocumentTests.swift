@@ -94,6 +94,13 @@ final class DocumentTests: XCTestCase {
         """
         let loaded = try await page.webView.callAsyncJavaScript(js, contentWorld: .page) as? Int
         XCTAssertEqual(loaded, 2)
+        let atkinson = """
+        const families = ['Atkinson Hyperlegible Next', 'Atkinson Hyperlegible Mono'];
+        await Promise.all(families.flatMap((n) => ['1em', 'italic 1em'].map((f) => document.fonts.load(`${f} "${n}"`))));
+        return [...document.fonts].filter((f) => families.includes(f.family.replaceAll('"', '')) && f.status === 'loaded').length
+        """
+        let loadedAtkinson = try await page.webView.callAsyncJavaScript(atkinson, contentWorld: .page) as? Int
+        XCTAssertEqual(loadedAtkinson, 4)
     }
 
     func testColumnPlacesProseMarginAndCode() async throws {

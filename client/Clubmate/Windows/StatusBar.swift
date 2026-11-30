@@ -36,7 +36,7 @@ struct StatusBar<Trailing: View>: View {
             }
             if let mode {
                 Text(mode)
-                    .font(theme.uiSmall.weight(.semibold))
+                    .font(theme.uiSmallStrong)
                     .foregroundStyle(theme.foreground)
                     .fixedSize()
                     .testNode("statusbar.mode", role: "text", label: mode)

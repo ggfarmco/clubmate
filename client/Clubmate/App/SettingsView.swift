@@ -259,6 +259,21 @@ private struct GeneralSettings: View {
                 SettingsRow(title: "Interface font", detail: interfaceFontDetail) {
                     FontFamilyPicker(selection: interfaceFamily, inherited: nil, probe: "font.interface")
                 }
+                SettingsRow(title: "Fallback", detail: fallbackDetail) {
+                    FontFamilyPicker(selection: fallbackFamily, inherited: nil, builtIn: FontFamilyPicker.builtInFallback, specials: [], probe: "font.fallback")
+                        .disabled(!FontFamilyPicker.needsFallback(settings.interfaceFontFamily))
+                    if FontFamilyPicker.isMissing(settings.interfaceFallbackFamily) {
+                        Button("Use built in") { settings.interfaceFallbackFamily = "" }
+                            .buttonStyle(SettingsButtonStyle(kind: .ghost))
+                    }
+                }
+                SettingsRow(title: "Preview") {
+                    Text(FontFamilyPicker.preview)
+                        .font(theme.ui)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .help(FontFamilyPicker.preview)
+                }
                 SettingsStepper(title: "Font size", detail: "⌘+ in a pane sets that plugin's own size.", value: $settings.interfaceFontSize, range: AppSettings.interfaceFontRange)
                 SettingsRow(title: "Sidebar side") {
                     SettingsSegmented(title: "Sidebar side", selection: $settings.sidebarSide, options: SidebarSide.allCases.map { ($0, $0.rawValue.capitalized) })
@@ -292,6 +307,14 @@ private struct GeneralSettings: View {
     private var interfaceFontDetail: String {
         let base = "Sidebars, lists, forms and chats. Code, commands and diffs use the Terminals font"
         return FontFamilyPicker.terminalFamily == nil ? base + " (unset: \(BundledFonts.mono), built in)." : base + "."
+    }
+
+    private var fallbackDetail: String {
+        FontFamilyPicker.fallbackDetail(settings.interfaceFallbackFamily, family: settings.interfaceFontFamily)
+    }
+
+    private var fallbackFamily: Binding<String?> {
+        Binding { settings.interfaceFallbackFamily.isEmpty ? nil : settings.interfaceFallbackFamily } set: { settings.interfaceFallbackFamily = $0 ?? "" }
     }
 
     private var interfaceFamily: Binding<String?> {

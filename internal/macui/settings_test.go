@@ -1,6 +1,7 @@
 package macui_test
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -41,6 +42,26 @@ func TestSettingsFontMenus(t *testing.T) {
 			assert.Equal(t, 1, checked(moreFonts(reopened).Children))
 		})
 	}
+}
+
+func TestSettingsFallbackMenuPicksAFamilyForAnotherInterfaceFont(t *testing.T) {
+	in := start(t, "macui-settings-fallback", "", "-NSTreatUnknownArgumentsAsOpen", "NO", "--settings-tab", "general", "-interfaceFontFamily", "Atkinson Hyperlegible Next")
+	in.cm("ui", "present", "settings")
+	in.eventually("the fallback picker shows", func() bool { return in.snapshot().kind("settings").has("font.fallback") })
+	in.reveal("settings", "font.fallback")
+
+	menu := in.pointer("click", "font.fallback").Menu
+	require.NotEmpty(t, menu)
+	assert.Equal(t, "JetBrains Mono · built in", menu[0].Title)
+	assert.True(t, menu[0].Checked, "the built-in font is the default")
+	assert.NotContains(t, titles(menu), "System", "no terminal or system entries in a fallback menu")
+
+	in.pointer("menu", "font.fallback", "Menlo")
+	in.eventually("Menlo has the ✓", func() bool {
+		items := in.pointer("click", "font.fallback").Menu
+		i := slices.IndexFunc(items, func(m menuItem) bool { return m.Title == "Menlo" })
+		return i >= 0 && items[i].Checked && !items[0].Checked
+	})
 }
 
 func TestSettingsHeaderSwitchTurnsPluginOnAndOff(t *testing.T) {

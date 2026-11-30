@@ -127,7 +127,7 @@ private struct FindBarButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: icon)
-                .font(theme.uiSmall.weight(.semibold))
+                .font(theme.uiSmallStrong)
                 .foregroundStyle(theme.text2)
                 .frame(width: theme.control, height: theme.control)
                 .background(RoundedRectangle(cornerRadius: theme.radius.m).fill(hovering && !disabled ? theme.hover : .clear))

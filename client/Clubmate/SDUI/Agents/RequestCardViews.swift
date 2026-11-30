@@ -189,7 +189,7 @@ struct ConnectRepoCardView: View {
     private var footer: some View {
         VStack(alignment: .leading, spacing: theme.spacing.m) {
             if let effect = node.string("effect") {
-                InlineCardText(text: effect, color: theme.text2, font: theme.uiSmall)
+                InlineCardText(text: effect, color: theme.text2, small: true)
             }
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: theme.spacing.m) {
@@ -763,7 +763,7 @@ private struct ConnectRepoRow: View {
     private func bringsLine(_ text: String) -> AttributedString {
         var out = AttributedString("brings ")
         out.foregroundColor = theme.faint
-        out += InlineCardText.attributed(text, color: theme.text2, font: theme.uiSmall, codeFill: theme.hover)
+        out += InlineCardText.attributed(text, color: theme.text2, small: true, theme: theme)
         if let trust = repo.trust {
             var note = AttributedString(" · " + trust)
             note.foregroundColor = theme.muted
@@ -788,13 +788,13 @@ private struct EffectRow: View {
     }
 
     private var line: AttributedString {
-        var out = InlineCardText.attributed(effect.text, color: theme.text2, font: theme.ui, codeFill: theme.hover)
+        var out = InlineCardText.attributed(effect.text, color: theme.text2, small: false, theme: theme)
         if let note = effect.note {
             var dash = AttributedString(" — ")
             dash.foregroundColor = theme.muted
             dash.font = theme.uiSmall
             out += dash
-            out += InlineCardText.attributed(note, color: theme.muted, font: theme.uiSmall, codeFill: theme.hover)
+            out += InlineCardText.attributed(note, color: theme.muted, small: true, theme: theme)
         }
         return out
     }
@@ -803,22 +803,27 @@ private struct EffectRow: View {
 struct InlineCardText: View {
     let text: String
     let color: Color
-    var font: Font?
+    var small = false
 
     @Environment(\.theme) private var theme
 
     var body: some View {
-        Text(Self.attributed(text, color: color, font: font ?? theme.ui, codeFill: theme.hover))
+        Text(Self.attributed(text, color: color, small: small, theme: theme))
             .fixedSize(horizontal: false, vertical: true)
     }
 
-    static func attributed(_ text: String, color: Color, font: Font, codeFill: Color) -> AttributedString {
+    static func attributed(_ text: String, color: Color, small: Bool, theme: Theme) -> AttributedString {
         var out = AttributedString()
         for span in CardInline.spans(text) {
             var part = AttributedString(span.text)
             part.foregroundColor = color
-            part.font = span.style == .strong ? font.weight(.semibold) : font
-            if span.style == .code { part.backgroundColor = codeFill }
+            part.font = switch (span.style == .strong, small) {
+            case (true, true): theme.uiSmallStrong
+            case (true, false): theme.strong
+            case (false, true): theme.uiSmall
+            case (false, false): theme.ui
+            }
+            if span.style == .code { part.backgroundColor = theme.hover }
             out += part
         }
         return out

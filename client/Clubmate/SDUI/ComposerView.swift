@@ -290,7 +290,7 @@ struct ComposerNodeView: View {
     private func suggestion(_ command: ComposerCommand, highlighted: Bool) -> some View {
         HStack(spacing: theme.gutter) {
             Text("/" + command.name)
-                .fontWeight(.semibold)
+                .font(theme.strong)
                 .lineLimit(1)
                 .layoutPriority(1)
             Text(command.description)

@@ -34,7 +34,7 @@ struct PlanNodeView: View {
                     Image(systemName: icon(entry.status))
                         .foregroundStyle(iconStyle(entry.status))
                     Text(entry.content)
-                        .fontWeight(entry.status == .inProgress ? .semibold : .regular)
+                        .font(entry.status == .inProgress ? theme.strong : theme.ui)
                         .foregroundStyle(textStyle(entry.status))
                         .fixedSize(horizontal: false, vertical: true)
                 }

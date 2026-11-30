@@ -181,7 +181,7 @@ private struct WelcomeAction: View {
             HStack(spacing: theme.gutter) {
                 Image(systemName: icon)
                 Text(title)
-                    .fontWeight(.semibold)
+                    .font(theme.strong)
                 Spacer(minLength: theme.gutter)
                 Text(shortcut)
                     .opacity(0.75)

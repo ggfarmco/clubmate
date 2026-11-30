@@ -147,7 +147,7 @@ struct SwitcherGridView: View {
     private func closeButton(_ workspace: String, highlighted: Bool) -> some View {
         Button { close(workspace) } label: {
             Image(systemName: "xmark")
-                .font(theme.uiSmall.weight(.semibold))
+                .font(theme.uiSmallStrong)
                 .foregroundStyle(highlighted ? theme.text2 : theme.muted)
                 .frame(width: theme.rowHeight, height: theme.rowHeight)
                 .background(Circle().fill(theme.surface3))

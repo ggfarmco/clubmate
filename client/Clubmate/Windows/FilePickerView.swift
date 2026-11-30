@@ -92,7 +92,7 @@ struct FilePickerView: View {
         let end = match.path.unicodeScalars.count
         return HStack(spacing: theme.gutter) {
             Text(highlighted(match.runs(in: start..<end), base: theme.foreground))
-                .fontWeight(.semibold)
+                .font(theme.strong)
             Text(highlighted(match.runs(in: 0..<max(start - 1, 0)), base: theme.muted))
                 .truncationMode(.path)
             Spacer(minLength: theme.gutter)

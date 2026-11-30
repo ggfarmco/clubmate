@@ -447,7 +447,7 @@ private struct WorktreePickerRowView: View {
         HStack(spacing: theme.gutter) {
             if style.plain {
                 Image(systemName: "checkmark")
-                    .font(theme.uiSmall.bold())
+                    .font(theme.uiSmallStrong)
                     .foregroundStyle(theme.accentInk)
                     .opacity(entry.now ? 1 : 0)
                     .frame(width: 14)

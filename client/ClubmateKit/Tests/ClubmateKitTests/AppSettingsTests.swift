@@ -86,6 +86,24 @@ final class AppSettingsTests: XCTestCase {
         XCTAssertEqual(saved.paneFontFamily("backlog"), "Menlo")
     }
 
+    func testFallbackIsBuiltInUntilSetAndPaneFallbackFollowsInterface() throws {
+        let name = "AppSettingsTests-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        let settings = AppSettings(defaults: defaults)
+        XCTAssertEqual(settings.paneFallbackFamily("cron"), "")
+        settings.interfaceFallbackFamily = "Menlo"
+        settings.setPaneFallbackFamily("backlog", "Courier")
+
+        let saved = AppSettings(defaults: defaults)
+        XCTAssertEqual(saved.paneFallbackFamily("cron"), "Menlo")
+        XCTAssertEqual(saved.paneFallbackFamily("backlog"), "Courier")
+        saved.setPaneFontFamily("backlog", nil)
+        XCTAssertEqual(saved.paneFallbackFamily("backlog"), "Menlo")
+        saved.interfaceFallbackFamily = ""
+        XCTAssertNil(defaults.object(forKey: "interfaceFallbackFamily"))
+    }
+
     func testChatFontFollowsInterfaceUntilSet() throws {
         let name = "AppSettingsTests-\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
@@ -108,7 +126,8 @@ final class AppSettingsTests: XCTestCase {
         settings.stepPaneFont("agents", by: 1)
         settings.chatFontSize = 16
         settings.setPaneFontFamily("backlog", FontFamily.system)
-        XCTAssertEqual(settings.paneFontOverrideCount, 3)
+        settings.setPaneFallbackFamily("cron", "Menlo")
+        XCTAssertEqual(settings.paneFontOverrideCount, 4)
         settings.resetPaneFonts()
         XCTAssertEqual(AppSettings(defaults: defaults).paneFontOverrideCount, 0)
     }

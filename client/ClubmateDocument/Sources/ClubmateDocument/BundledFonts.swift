@@ -3,7 +3,13 @@ import Foundation
 
 public enum BundledFonts {
     public static let mono = "JetBrains Mono"
-    static let files = ["JetBrainsMono.ttf", "JetBrainsMono-Italic.ttf"]
+    public static let atkinson = "Atkinson Hyperlegible Next"
+    public static let atkinsonMono = "Atkinson Hyperlegible Mono"
+    static let files = [
+        "JetBrainsMono.ttf", "JetBrainsMono-Italic.ttf",
+        "AtkinsonHyperlegibleNext.ttf", "AtkinsonHyperlegibleNext-Italic.ttf",
+        "AtkinsonHyperlegibleMono.ttf", "AtkinsonHyperlegibleMono-Italic.ttf",
+    ]
 
     @discardableResult
     public static func register() -> Bool {

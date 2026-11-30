@@ -15,6 +15,7 @@ struct Theme: Sendable {
     var danger: Color
     var fontFamily: String?
     var interfaceFamily = FontFamily.terminal
+    var fallbackFamily = ""
     var uiSize: CGFloat = 12
     var typeStep: CGFloat = 0
     var isDark: Bool
@@ -68,8 +69,8 @@ struct Theme: Sendable {
 
     var document: DocumentTheme {
         var theme = documentBase
-        theme.font = Self.css(uiFamily)
-        theme.codeFont = Self.css(fontFamily)
+        theme.font = Self.css(uiFamily, fallback: fallbackFamily)
+        theme.codeFont = Self.css(fontFamily, fallback: nil)
         theme.fontSize = uiSize + 1
         return theme
     }
@@ -92,13 +93,14 @@ struct Theme: Sendable {
 
     var ui: Font { font(size: uiSize) }
     var uiSmall: Font { font(size: uiSize - 1) }
-    var strong: Font { font(size: uiSize).weight(.semibold) }
-    var title: Font { font(size: uiSize + 1).weight(.semibold) }
-    var heading: Font { font(size: uiSize + 4).weight(.semibold) }
-    var count: Font { Self.font(uiFamily, size: max(9, typeSize - 2)).weight(.semibold) }
+    var uiSmallStrong: Font { font(size: uiSize - 1, bold: true) }
+    var strong: Font { font(size: uiSize, bold: true) }
+    var title: Font { font(size: uiSize + 1, bold: true) }
+    var heading: Font { font(size: uiSize + 4, bold: true) }
+    var count: Font { Self.font(uiFamily, fallback: fallbackFamily, size: max(9, typeSize - 2), bold: true) }
     var glyph: Font { .system(size: typeSize - 4, weight: .semibold) }
-    var mono: Font { Self.font(fontFamily, size: typeSize) }
-    var monoSmall: Font { Self.font(fontFamily, size: typeSize - 1) }
+    var mono: Font { Self.font(fontFamily, fallback: nil, size: typeSize, bold: false) }
+    var monoSmall: Font { Self.font(fontFamily, fallback: nil, size: typeSize - 1, bold: false) }
     var typeSize: CGFloat { uiSize + typeStep }
 
     var rowHeight: CGFloat { (uiSize * 5 / 3).rounded() }
@@ -185,9 +187,10 @@ struct Theme: Sendable {
         return theme
     }
 
-    func interface(family: String, size: Double) -> Theme {
+    func interface(family: String, fallback: String, size: Double) -> Theme {
         var theme = scaled(size)
         theme.interfaceFamily = family
+        theme.fallbackFamily = fallback
         return theme
     }
 
@@ -198,24 +201,36 @@ struct Theme: Sendable {
     }
 
     func nsFont(size: CGFloat, bold: Bool) -> NSFont {
-        Self.nsFont(uiFamily, size: size, bold: bold)
+        if Self.cascades(uiFamily), let family = uiFamily, let font = FontCascade.font(family: family, fallback: fallbackFamily, size: size, bold: bold) {
+            return font as NSFont
+        }
+        return Self.nsFont(uiFamily, size: size, bold: bold)
     }
 
     func nsMono(size: CGFloat, bold: Bool) -> NSFont {
         Self.nsFont(fontFamily, size: size, bold: bold)
     }
 
-    private func font(size: CGFloat) -> Font {
-        Self.font(uiFamily, size: size + typeStep)
+    private func font(size: CGFloat, bold: Bool = false) -> Font {
+        Self.font(uiFamily, fallback: fallbackFamily, size: size + typeStep, bold: bold)
     }
 
-    private static func font(_ family: String?, size: CGFloat) -> Font {
-        switch family {
+    private static func cascades(_ family: String?) -> Bool {
+        guard let family, !family.isEmpty else { return false }
+        return family != FontFamily.system && family != FontFamily.systemMonospaced
+    }
+
+    private static func font(_ family: String?, fallback: String?, size: CGFloat, bold: Bool) -> Font {
+        if let fallback, cascades(family), let family, let font = FontCascade.font(family: family, fallback: fallback, size: size, bold: bold) {
+            return Font(font)
+        }
+        let font: Font = switch family {
         case FontFamily.system: .system(size: size)
         case FontFamily.systemMonospaced: .system(size: size, design: .monospaced)
         case nil, "": .custom(BundledFonts.mono, size: size)
         case let family?: .custom(family, size: size)
         }
+        return bold ? font.weight(.semibold) : font
     }
 
     private static func nsFont(_ family: String?, size: CGFloat, bold: Bool) -> NSFont {
@@ -228,12 +243,15 @@ struct Theme: Sendable {
         return bold ? NSFontManager.shared.convert(font, toHaveTrait: .boldFontMask) : font
     }
 
-    private static func css(_ family: String?) -> String {
+    private static func css(_ family: String?, fallback: String?) -> String {
+        guard let family, !family.isEmpty else { return DocumentTheme.bundledMonoFont }
         switch family {
-        case FontFamily.system: DocumentTheme.systemFont
-        case FontFamily.systemMonospaced: DocumentTheme.monoFont
-        case nil, "": DocumentTheme.bundledMonoFont
-        case let family?: "\"\(family)\", \(FontFamilies.isFixedPitch(family) ? DocumentTheme.monoFont : DocumentTheme.systemFont)"
+        case FontFamily.system: return DocumentTheme.systemFont
+        case FontFamily.systemMonospaced: return DocumentTheme.monoFont
+        default:
+            let generic = FontFamilies.isFixedPitch(family) ? DocumentTheme.monoFont : DocumentTheme.systemFont
+            guard let fallback else { return "\"\(family)\", \(generic)" }
+            return FontCascade.css(family, fallback: fallback, generic: generic)
         }
     }
 
