@@ -84,6 +84,7 @@ func (a *app) policies(ctx context.Context, rec record, turn int) ([]acp.Content
 	if !rec.TitleSet && rec.TitleAsks < titleAsksMax {
 		out = append(out, acp.ContentBlock{Type: "text", Text: titleText})
 	}
+	out = append(out, a.promptArmsBlock(ctx, rec.PromptArms)...)
 	text, told := a.neighboursBlock(ctx, rec, turn)
 	if text != "" {
 		out = append(out, acp.ContentBlock{Type: "text", Text: text})

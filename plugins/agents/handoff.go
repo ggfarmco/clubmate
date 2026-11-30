@@ -90,6 +90,8 @@ func (a *app) handoff(ctx context.Context, s *session, args handoffArgs, from st
 		RepoPath:  old.RepoPath,
 		Task:      old.Task,
 
+		PromptArms: old.PromptArms,
+
 		AfkConnected: old.AfkConnected,
 		StartedBy:    old.StartedBy,
 

@@ -29,7 +29,8 @@ type outcomeRow struct {
 		Clubmate string `json:"clubmate"`
 		Repo     string `json:"repo"`
 	} `json:"prompts"`
-	Landing *struct {
+	PromptArms map[string]string `json:"promptArms"`
+	Landing    *struct {
 		Lander    string   `json:"lander"`
 		Builder   string   `json:"builder"`
 		Fixers    []string `json:"fixers"`

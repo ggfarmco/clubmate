@@ -13,15 +13,16 @@ import (
 const treeDepth = 64
 
 type treeRow struct {
-	Root               string  `json:"root"`
-	Title              string  `json:"title"`
-	Sessions           int     `json:"sessions"`
-	Children           int     `json:"children"`
-	Cost               float64 `json:"cost"`
-	Landings           int     `json:"landings"`
-	MainLandings       int     `json:"mainLandings"`
-	CostPerMainLanding float64 `json:"costPerMainLanding"`
-	ToolCalls          int     `json:"toolCalls"`
+	Root               string     `json:"root"`
+	Title              string     `json:"title"`
+	Sessions           int        `json:"sessions"`
+	Children           int        `json:"children"`
+	Cost               float64    `json:"cost"`
+	Landings           int        `json:"landings"`
+	MainLandings       int        `json:"mainLandings"`
+	CostPerMainLanding float64    `json:"costPerMainLanding"`
+	ToolCalls          int        `json:"toolCalls"`
+	PromptArms         promptArms `json:"promptArms,omitempty"`
 }
 
 type treeInput struct {
@@ -143,6 +144,9 @@ func buildTrees(ctx context.Context, in treeInput) []treeRow {
 			row.Cost += in.costOf(id)
 			if o, ok := in.factsOf(id); ok {
 				row.ToolCalls += o.ToolCalls
+				if row.PromptArms == nil || id == root {
+					row.PromptArms = o.PromptArms
+				}
 			}
 		}
 		for id := range g.reviewers {
