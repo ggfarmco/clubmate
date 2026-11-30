@@ -21,6 +21,7 @@ import (
 )
 
 const (
+	repairWindow    = 72 * time.Hour
 	repairsFileName = "repairs.json"
 	repairsRest     = 30 * time.Second
 	repairsTimeout  = 30 * time.Minute
@@ -30,13 +31,23 @@ var (
 	repairSubject = regexp.MustCompile(`^(?:(?:fix|revert)(?:\([^)]*\))?!?:|Revert ")`)
 	repairHunk    = regexp.MustCompile(`^@@ -(\d+)(?:,(\d+))? `)
 	blameLine     = regexp.MustCompile(`^([0-9a-f]{40}) \d+ \d+`)
-	repairSkipped = []string{":(exclude)*.md", ":(exclude)*.json"}
+	repairSkipped = []string{":(exclude)*.md", ":(exclude)*.json", ":(exclude)*_test.go", ":(exclude)*Tests.swift"}
 )
+
+type repairEntry struct {
+	At     time.Time `json:"at"`
+	Blamed []string  `json:"blamed"`
+}
+
+type repairHit struct {
+	Fixes  []string
+	Weight float64
+}
 
 type repairStore struct {
 	mu      sync.Mutex
 	path    string
-	blamed  map[string][]string
+	blamed  map[string]repairEntry
 	loaded  bool
 	running bool
 	ended   time.Time
@@ -56,28 +67,40 @@ func (r *repairStore) loadLocked() {
 	if r.loaded {
 		return
 	}
-	r.loaded, r.blamed = true, map[string][]string{}
+	r.loaded, r.blamed = true, map[string]repairEntry{}
 	data, err := os.ReadFile(r.path)
-	if err == nil {
-		logError("read repairs", json.Unmarshal(data, &r.blamed))
+	if err != nil {
+		return
 	}
-	if r.blamed == nil {
-		r.blamed = map[string][]string{}
+	var blamed map[string]repairEntry
+	if json.Unmarshal(data, &blamed) == nil && blamed != nil {
+		r.blamed = blamed
 	}
 }
 
-func (r *repairStore) repairsOf() map[string][]string {
+func (r *repairStore) repairsOf(landed map[string]time.Time) map[string]repairHit {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.loadLocked()
-	out := map[string][]string{}
-	for fix, blamed := range r.blamed {
-		for _, landed := range blamed {
-			out[landed] = append(out[landed], fix)
+	out := map[string]repairHit{}
+	for _, fix := range slices.Sorted(maps.Keys(r.blamed)) {
+		entry := r.blamed[fix]
+		k := 0
+		for _, c := range entry.Blamed {
+			if _, ok := landed[c]; ok {
+				k++
+			}
 		}
-	}
-	for landed := range out {
-		slices.Sort(out[landed])
+		for _, c := range entry.Blamed {
+			at, ok := landed[c]
+			if !ok || entry.At.After(at.Add(repairWindow)) {
+				continue
+			}
+			hit := out[c]
+			hit.Fixes = append(hit.Fixes, fix)
+			hit.Weight += 1 / float64(k)
+			out[c] = hit
+		}
 	}
 	return out
 }
@@ -90,11 +113,11 @@ func (r *repairStore) known(commit string) bool {
 	return ok
 }
 
-func (r *repairStore) put(commit string, blamed []string) error {
+func (r *repairStore) put(commit string, at time.Time, blamed []string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.loadLocked()
-	r.blamed[commit] = blamed
+	r.blamed[commit] = repairEntry{At: at, Blamed: blamed}
 	data, err := json.Marshal(r.blamed)
 	if err != nil {
 		return err
@@ -137,13 +160,14 @@ func (r *repairStore) scanScope(ctx context.Context, sc repairScope) error {
 	if _, err := gitrepo.Run(ctx, sc.repo, "rev-parse", "--verify", "-q", "refs/heads/"+sc.into); err != nil {
 		return nil
 	}
-	out, err := gitrepo.Run(ctx, sc.repo, "log", "--no-merges", "--format=%H%x09%P%x09%s", "--since="+sc.since.Format(time.RFC3339), sc.into, "--")
+	out, err := gitrepo.Run(ctx, sc.repo, "log", "--no-merges", "--format=%H%x09%P%x09%ct%x09%s", "--since="+sc.since.Format(time.RFC3339), sc.into, "--")
 	if err != nil {
 		return err
 	}
 	for line := range strings.Lines(string(out)) {
 		commit, rest, _ := strings.Cut(strings.TrimSuffix(line, "\n"), "\t")
-		parent, subject, _ := strings.Cut(rest, "\t")
+		parent, rest, _ := strings.Cut(rest, "\t")
+		stamp, subject, _ := strings.Cut(rest, "\t")
 		if parent == "" || !repairSubject.MatchString(subject) || r.known(commit) {
 			continue
 		}
@@ -152,7 +176,8 @@ func (r *repairStore) scanScope(ctx context.Context, sc repairScope) error {
 			return ctx.Err()
 		}
 		logError("blame "+commit, err)
-		if err := r.put(commit, blamed); err != nil {
+		secs, _ := strconv.ParseInt(stamp, 10, 64)
+		if err := r.put(commit, time.Unix(secs, 0).UTC(), blamed); err != nil {
 			return err
 		}
 	}

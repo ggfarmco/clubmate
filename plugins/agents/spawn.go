@@ -86,7 +86,7 @@ func (a *app) newSession(ctx context.Context, h *pluginsdk.Host, workspaceID, fr
 	var prec record
 	if parent, err := a.lookup(workspaceID, from); err == nil {
 		if prec = parent.snapshot(); !prec.restricted() {
-			rec.ParentSession, root = prec.ID, prec.Worktree
+			rec.ParentSession, rec.Root, root = prec.ID, cmp.Or(prec.Root, prec.ID), prec.Worktree
 		}
 	}
 	origin := root
