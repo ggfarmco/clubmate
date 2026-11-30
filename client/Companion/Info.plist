@@ -13,7 +13,7 @@
 	<key>CFBundleName</key>
 	<string>$(PRODUCT_NAME)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Clubmate</string>
+	<string>CM Companion</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleVersion</key>
@@ -24,6 +24,8 @@
 	<string>6.0</string>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>CFBundleURLTypes</key>
@@ -45,9 +47,9 @@
 	<key>NSCameraUsageDescription</key>
 	<string>Scan the pairing QR code that Clubmate shows on your Mac.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Speak to Clubmate: your voice goes to your Mac, which turns it into text and acts on it.</string>
+	<string>Speak to your agents: your voice goes to your Mac, where Clubmate turns it into text and acts on it.</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Clubmate connects to your Macs over your Tailscale network to control their agents.</string>
+	<string>CM Companion connects to your Macs over your Tailscale network to control their agents.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>fetch</string>

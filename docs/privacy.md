@@ -1,8 +1,8 @@
-# Clubmate Companion privacy policy
+# CM Companion privacy policy
 
 Last updated: 30 November 2026
 
-Clubmate Companion ("the app") is the iPhone and iPad app of Clubmate, a Mac app. The app shows and controls the Clubmate that runs on your own Mac. This policy tells what data the app sends, where it goes and who can read it.
+CM Companion ("the app") is the iPhone and iPad app of Clubmate, a Mac app. The app shows and controls the Clubmate that runs on your own Mac. This policy tells what data the app sends, where it goes and who can read it.
 
 ## Summary
 
