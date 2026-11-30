@@ -1,0 +1,51 @@
+# Clubmate Companion privacy policy
+
+Last updated: 30 November 2026
+
+Clubmate Companion ("the app") is the iPhone and iPad app of Clubmate, a Mac app. The app shows and controls the Clubmate that runs on your own Mac. This policy tells what data the app sends, where it goes and who can read it.
+
+## Summary
+
+- The app has no account, no analytics, no advertising and no tracking.
+- Your sessions, tasks, documents, prompts and voice go from the phone to your own Mac only.
+- We (the Clubmate developers) receive data from the app in one case only: a problem report that you write and send yourself.
+
+## Data that goes to your Mac
+
+The app connects to the Macs that you paired by a QR code. It sends to them what you do in the app: prompts, answers, task edits, files you attach, and the audio when you use the microphone. Your Mac turns speech into text on the Mac. What your Mac then does with it (for example, sends a prompt to the AI agent that you set up there) is done by your Mac and your agent's provider, under their terms.
+
+The app connects to your Mac in one of two ways:
+
+- **Tailscale:** directly over your Tailscale network, which encrypts the traffic between your devices.
+- **The Clubmate relay:** when Tailscale is not available, through a relay server that we operate. The data is encrypted end to end between the phone and the Mac, and the relay cannot read it. The relay sees only the name of the Mac's relay account, channel ids, the sizes and times of messages and IP addresses, which it uses to deliver the messages and to limit abuse.
+
+## Notifications
+
+To show notifications when the app is closed, the app gives its Apple push token to your paired Macs. Your Mac sends each notification through the Clubmate relay to the Apple Push Notification service. The relay passes the notification on without storing or logging its text. It keeps a one-way hash (SHA-256) of each push token, with the Mac's relay account, so that only your Macs can push to your devices. When you remove a Mac in the app, the app tells that Mac to stop pushing to it.
+
+## Problem reports
+
+When you send a report from Report a Problem, the app sends it through your Mac to the Clubmate relay, where the developers read it. A report holds what you wrote, the device name and model, the app and iOS version, the app's connection and event logs, and, only if you choose them, the queued messages you typed, a screenshot and your Mac's logs. You see every file before you send it. Reports are not linked to an account. We use them only to fix problems and delete them when we no longer need them. To ask for a report to be deleted, open an issue at https://github.com/ggfarmco/clubmate/issues and give the time you sent it.
+
+## Data on the phone
+
+The app keeps on your phone: the paired Macs and their access tokens (tokens in the iOS Keychain), copies of lists it showed (so they show when you are offline), queued messages that wait for a connection, and settings. Removing a Mac in the app deletes its data. Deleting the app deletes the files; iOS can keep Keychain items after an app is deleted, so to cut a phone off for good, revoke the device on the Mac (Clubmate Settings › Remote › Revoke…).
+
+## Permissions
+
+- **Camera:** only to scan the pairing QR code. No image leaves the phone.
+- **Microphone:** only while you hold or tap the microphone. The audio goes to your Mac.
+- **Local network:** to reach your Macs over Tailscale.
+- **Notifications:** to tell you when an agent needs you.
+
+## Children
+
+The app is not directed to children.
+
+## Changes
+
+We change this policy in this file. The date at the top shows the last change.
+
+## Contact
+
+Open an issue at https://github.com/ggfarmco/clubmate/issues.
