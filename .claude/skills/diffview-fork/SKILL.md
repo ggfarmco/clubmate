@@ -28,7 +28,7 @@ What the bundled diffview can do, where each part lives, and how a fork change r
 | Folder grouping | one folder per parent dir (`group_dirs`), `t` nested tree | `ui/models/file_tree/file_tree.lua` |
 | Inline layout (narrow) | `set_layout("inline")`, removed lines drawn inline | `scene/layouts/diff_1_inline.lua` |
 | New file in one pane, deleted file filler | a new file (A, ?) uses the inline layout in a split review too (`layout_class` per entry); a deleted file gets `╱` hatching + centred message | `clubmate.lua`, `review/fill.lua` |
-| Review tabline | the user's `showtabline` stays; with no user `tabline`, `tabs()` names a review tab `Review · ‹changes›`; inline draws its strip instead | `clubmate.lua` (`apply_tabline`, `tabs`) |
+| Review tabline | the user's `showtabline` stays; with no user `tabline`, `tabs()` names a review tab `Review · ‹changes›`; inline keeps the tabs and draws its strip in the pane's winbar, the drawer opens under it | `clubmate.lua` (`apply_tabline`, `tabs`, `strip`), `scene/views/diff/file_panel.lua` |
 | nrev comments (SQLite `review.db`), threads of replies | `,rc` add, `,rr` reply, `,rl` list, `]a/[a`, `,rx` resolve, `,rd` delete, `,re` copy all | `lua/nrev/init.lua`, Go CLI `nrev/` |
 | Live refresh | watches `review.db` and the worktree | `scene/views/diff/diff_view.lua`, `lua/nrev/diffview.lua` |
 
