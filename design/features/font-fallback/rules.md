@@ -1,10 +1,12 @@
 # Font fallback — rules
 
-Claude Design, canvas "Clubmate · Font fallback" (https://claude.ai/artifact/8H5DL1uGFsMw9rsscV5DqK), one round, 30 Nov 2026. Brief and facts: `design/font-fallback-brief/`. All pages in one file: `boards.html`. The user has not ruled yet: the designer's pick is C. The default font in the app does not change until the user picks.
+Claude Design, canvas "Clubmate · Font fallback" (https://claude.ai/artifact/8H5DL1uGFsMw9rsscV5DqK), one round, 30 Nov 2026. Brief and facts: `design/font-fallback-brief/`. All pages in one file: `boards.html`. **The user ruled on 30 Nov 2026: the default stays JetBrains Mono only; the fallback is an option in Settings.** The designer's pick (C) is not taken.
 
 ## Ruling
 
-The user wants Atkinson Hyperlegible as the main font and JetBrains Mono as the fallback for the glyphs Atkinson does not have.
+**User's ruling (30 Nov 2026):** "JB Mono, фолбэк — опция". The default font does not change (the empty field is the built-in JetBrains Mono). The build adds the Fallback setting below, so a user who picks another interface font (for example Atkinson Hyperlegible, which has no Cyrillic) can choose the font for the letters it does not have. A, B and C stay as drawn examples of such a pair; the role and size rules for an Atkinson default (`font.id`, `textScale`, the 13 pt body) are not built.
+
+The round started from this request: the user wants Atkinson Hyperlegible as the main font and JetBrains Mono as the fallback for the glyphs Atkinson does not have.
 
 | Direction | Fonts | The designer's pitch |
 |---|---|---|
@@ -58,7 +60,7 @@ Option 3 of the designer. One **Fallback** row under **Interface font**, with a 
 
 ## Handoff for the builder
 
-Build only after the user picks the direction. Default font does not change.
+The user picked "default unchanged, fallback as an option". Build: the Fallback setting and the cascade; not `textScale`, `font.id` or other role changes for an Atkinson default. Default font does not change.
 
 - `client/ClubmateKit/Sources/ClubmateKit/AppSettings.swift`: `interfaceFontFamily` stays; add `interfaceFallbackFamily` (empty = built in), `matchXHeight` (default true), and per-pane `paneFallbackFamilies` next to `paneFontFamilies` (absent = "Same as interface").
 - `client/Clubmate/Theme/Theme.swift`: `font(_:size:)`, `nsFont(_:size:bold:)` and `css(_:)` build a cascade: the chosen family, then the fallback (scaled by `fallbackScale`), then the built-in JetBrains Mono. AppKit: a `NSFontDescriptor` with `.cascadeList`; SwiftUI: the same `NSFont` through `Font(nsFont)`. CSS: `font-family: "Atkinson…", "<fallback>"`; a CSS cascade has `size-adjust` only on an `@font-face` of the fallback, so the document page declares a scaled face of the fallback (for example `"JetBrains Mono Adj"` with `size-adjust: 90%`), as the Fonts board does. Add `textScale` and the role fonts (`font.id`, `font.code`) to the theme; the type steps use `t` (rules above).
@@ -73,6 +75,6 @@ Build only after the user picks the direction. Default font does not change.
 
 ## Not decided
 
-- The user's pick between A, B and C (the designer's pick is C).
+- Bundle Atkinson Hyperlegible Next and Mono (about 260 KB, OFL) so they show in the font menu without an install, or leave them to the user's own install.
 - Whether C can be built on Core Text (the open risk above).
 - Bold at 600 for Atkinson: the files have 700 only.
