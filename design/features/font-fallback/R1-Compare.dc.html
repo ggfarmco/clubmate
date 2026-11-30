@@ -1,0 +1,369 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Round 1 compare: baseline, A, B, C</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="/_blob/5b384b9a3fc423c9fa293ced57dba134">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#2B6E39}a:hover{color:#1B4A25}
+@font-face{font-family:"Atkinson Hyperlegible Next";font-weight:400;src:url(/_blob/e1307e927abcb5f7652a9f13cdd95a0f) format("truetype")}
+@font-face{font-family:"Atkinson Hyperlegible Next";font-weight:700;src:url(/_blob/f3695ca32833139c1ba944709d6c9e5f) format("truetype")}
+@font-face{font-family:"Atkinson Hyperlegible Mono";font-weight:400;src:url(/_blob/be5a27ed01dc9ffa00c802bb1985e752) format("truetype")}
+@font-face{font-family:"Atkinson Hyperlegible Mono";font-weight:700;src:url(/_blob/a05418d62ec0d0e264a48f13639cf226) format("truetype")}
+@font-face{font-family:"JetBrains Mono";font-weight:100 800;src:url(/_blob/d50cfd3aaa8c32694ed58c52717d437c) format("truetype")}
+@font-face{font-family:"JetBrains Mono Adj";font-weight:100 800;size-adjust:90%;src:url(/_blob/d50cfd3aaa8c32694ed58c52717d437c) format("truetype")}
+.cm.f-base{font-family:'JetBrains Mono',monospace}
+.cm.f-a{font-family:'Atkinson Hyperlegible Mono','JetBrains Mono',monospace}
+.cm.f-b{font-family:'Atkinson Hyperlegible Next','JetBrains Mono',monospace}
+.cm.f-c{font-family:'Atkinson Hyperlegible Next','JetBrains Mono Adj',monospace}
+.cm.fx{font-size:13px}
+.cm.fx .cap,.cm.fx .sec,.cm.fx .badge,.cm.fx .sb{font-size:12px}
+.cm.fx .ttl{font-size:14px}
+.cm.fx .h{font-size:17px}
+.cm.fx .kbd{font-size:11.5px}
+.cm.fx .b,.cm.fx .ttl,.cm.fx .h,.cm.fx b,.cm.fx .count{font-weight:700}
+.cm code,.cm .code,.cm .diff{font-family:'JetBrains Mono',monospace;font-size:12px}
+.cm .code{line-height:19px}
+.cm .cl{white-space:pre;min-height:19px}
+.cm.f-b .num,.cm.f-c .num{font-variant-numeric:tabular-nums}
+.cm.f-b .id{font-family:'Atkinson Hyperlegible Mono','JetBrains Mono',monospace}
+.cm.f-c .id{font-family:'Atkinson Hyperlegible Mono','JetBrains Mono Adj',monospace}
+.cm ul.tl{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:2px}
+.doc .mono{font-family:'JetBrains Mono',monospace}
+.doc .eyebrow,.doc th,.doc .tag,.doc td.n,.doc code{font-family:'JetBrains Mono',monospace}
+</style>
+</helmet>
+<div class="doc" style="width: 2600px; min-height: 2560px; padding: 64px; display: flex; flex-direction: column; gap: 40px">
+<div style="display: flex; flex-direction: column; gap: 14px">
+<div class="eyebrow">Clubmate · font fallback · round 1</div>
+<h1>One transcript in four font stacks</h1>
+<p class="lead" style="max-width: 1500px">Same text, same Mate dark palette, same layout. Only the font stack changes. Atkinson has no Cyrillic, so each Russian letter comes from the fallback. Sizes are in CSS px at u = 12. Measured from the uploaded font files.</p>
+<div style="display: flex; gap: 20px; align-items: center; font-size: 14px" class="muted">
+<span style="display: flex; align-items: center; gap: 8px"><span style="width: 28px; border-top: 2px solid #357A27"></span>x-height of the main font (Latin)</span>
+<span style="display: flex; align-items: center; gap: 8px"><span style="width: 28px; border-top: 2px dashed #B5761E"></span>x-height of the fallback (Cyrillic), only where it is different</span>
+<span style="display: flex; align-items: center; gap: 8px"><span style="width: 28px; border-top: 1px solid #8A8C80"></span>baseline</span>
+</div>
+</div>
+
+<div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 32px; padding-top: 24px; border-top: 1.5px solid #1B1D1C; align-items: start">
+<div style="display: flex; flex-direction: column; gap: 20px; min-width: 0">
+<div style="display: flex; flex-direction: column; gap: 8px; min-height: 150px">
+<div style="display: flex; align-items: center; gap: 10px"><span class="tag ">Today</span><h2>Baseline</h2></div>
+<div class="mono muted">UI: JetBrains Mono<br>Code: JetBrains Mono 12</div>
+<p style="font-size: 16px; line-height: 23px">One mono font for all text. Russian and English are the same size and width.</p>
+</div>
+
+<div class="cm th-mate f-base " style="border-radius: 10px; padding: 16px; display: flex; flex-direction: column; gap: 12px; height: 560px; overflow: hidden; justify-content: flex-end">
+<div style="display: flex; flex-direction: column; gap: 2px; padding: 8px 12px; background: var(--s2); border-radius: 8px; margin-left: 32px">
+<span class="cap mut">from another agent</span>
+<p>Исправь flaky TestSwitcher — он падает на CI, но локально проходит. Логи с русским текстом «не удалось получить фокус» оставь как есть.</p>
+</div>
+<p>Нашёл причину: <code>TestSwitcher</code> читает map <code>focus</code> раньше, чем goroutine её записывает. In the CI log the message is «не удалось получить фокус» — it comes from <code>switcher.go:88</code>.</p>
+<div class="card code" style="position: relative; padding: 8px 12px; background: var(--s2); overflow: hidden">
+<span class="cap mut" style="position: absolute; top: 6px; right: 8px; display: flex; align-items: center; gap: 6px; font-family: inherit">go<svg class="i mut" viewBox="0 0 16 16" aria-hidden="true"><rect x="5" y="5" width="8.5" height="9.5" rx="1.5"/><path d="M3 11V3a1.5 1.5 0 0 1 1.5-1.5H10"/></svg></span>
+<div class="cl">    if _, ok := s.focus[id]; !ok {</div>
+<div class="cl">        return fmt.Errorf("не удалось получить фокус: %s", id)</div>
+<div class="cl">    }</div>
+</div>
+<ul class="tl">
+<li>wait with <code>testutil.WaitEvents</code>, not <code>time.Sleep</code></li>
+<li>сообщения об ошибках остаются на русском</li>
+<li>the test passes <span class="num">20/20</span> under <code>-race</code></li>
+</ul>
+<p>Запустить <code>make test</code> целиком?</p>
+</div>
+
+<div style="display: grid; grid-template-columns: 248px minmax(0, 1fr); gap: 16px; align-items: start">
+<div class="cm th-mate f-base " style="border-radius: 10px; background: var(--s1); padding: 4px 4px 8px; display: flex; flex-direction: column">
+<div class="sec"><svg class="i s12" viewBox="0 0 16 16" aria-hidden="true"><circle cx="4.5" cy="3.5" r="1.5"/><circle cx="4.5" cy="12.5" r="1.5"/><circle cx="11.5" cy="5" r="1.5"/><path d="M4.5 5v6M11.5 6.5c0 3-4 2.5-7 4.5"/></svg><span style="flex: 1">main</span><span class="num">6</span></div>
+<div class="row sel" style="padding-left: 14px"><svg class="i wa-i" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M8 4.8v3.8M8 11.1v.1"/></svg><span class="l">Flaky TestSwitcher на CI</span><span class="d cap wa-i">asks</span></div>
+<div class="row" style="padding-left: 14px"><svg class="i wa-i" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M8 4.8v3.8M8 11.1v.1"/></svg><span class="l">Rate-limit уведомлений per workspace</span><span class="d cap num">12m</span></div>
+<div class="row" style="padding-left: 14px"><svg class="i ac-i" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M6.8 5.6v4.8L10.5 8Z"/></svg><span class="l">Миграция backlog.db на v3</span><span class="d cap num">4:12</span></div>
+<div class="row" style="padding-left: 14px"><svg class="i mut" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="m5.5 8.2 1.8 1.8 3.3-3.6"/></svg><span class="l">Review PR #212 · retry on 429</span><span class="d cap num">2h</span></div>
+<div class="row" style="padding-left: 14px"><svg class="i mut" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="m5.5 8.2 1.8 1.8 3.3-3.6"/></svg><span class="l">Rename Switcher → Picker</span><span class="d cap num">5h</span></div>
+<div class="row" style="padding-left: 14px"><svg class="i mut" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="m5.5 8.2 1.8 1.8 3.3-3.6"/></svg><span class="l">Retry в cm notify при 429</span><span class="d cap num">1d</span></div>
+<div class="sec" style="margin-top: 6px"><svg class="i s12" viewBox="0 0 16 16" aria-hidden="true"><circle cx="4.5" cy="3.5" r="1.5"/><circle cx="4.5" cy="12.5" r="1.5"/><circle cx="11.5" cy="5" r="1.5"/><path d="M4.5 5v6M11.5 6.5c0 3-4 2.5-7 4.5"/></svg><span style="flex: 1">docs/readme-ru</span><span class="num">2</span></div>
+<div class="row" style="padding-left: 14px"><svg class="i er-i" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="m6 6 4 4M10 6l-4 4"/></svg><span class="l">Перевод README на русский</span><span class="d cap er-i num">exit 1</span></div>
+<div class="row" style="padding-left: 14px"><svg class="i mut" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/></svg><span class="l t2">Font fallback for Clubmate</span><span class="d cap">idle</span></div>
+</div>
+<div class="mdoc" style="display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px">
+<span class="muted" style="font-size: 13px; line-height: 18px; margin-top: 6px">Text size</span><span class="mono" style="font-size: 14px">12 px</span><span class="muted" style="font-size: 13px; line-height: 18px; margin-top: 6px">x-height Latin / Cyrillic</span><span class="mono" style="font-size: 14px">6.6 / 6.6 px</span><span class="muted" style="font-size: 13px; line-height: 18px; margin-top: 6px">Letter width Latin / Cyrillic</span><span class="mono" style="font-size: 14px">7.2 / 7.2 px</span><span class="muted" style="font-size: 13px; line-height: 18px; margin-top: 6px">Letters in an 820 px line</span><span class="mono" style="font-size: 14px">≈ 114</span>
+</div>
+</div>
+
+<div class="cm th-mate f-base " style="border-radius: 10px; padding: 8px 12px; display: grid; grid-template-columns: 72px minmax(0, 1fr) 44px 56px; column-gap: 10px; row-gap: 0; align-items: center">
+<span class="cap mut">commit</span><span class="cap mut">session</span><span class="cap mut" style="text-align: right">tests</span><span class="cap mut" style="text-align: right">time</span>
+<span class="id">a3f9c21</span><span class="ell">Rename Switcher → Picker</span><span class="num" style="text-align: right">12</span><span class="num" style="text-align: right">0.4s</span>
+<span class="id">7be01d4</span><span class="ell">Миграция backlog.db на v3</span><span class="num" style="text-align: right">214</span><span class="num" style="text-align: right">12.8s</span>
+<span class="id">c55e2a9</span><span class="ell">Retry в cm notify при 429</span><span class="num" style="text-align: right">3</span><span class="num" style="text-align: right">1.1s</span>
+<span class="id">40e9b18</span><span class="ell">Перевод README на русский</span><span class="num" style="text-align: right">0</span><span class="num" style="text-align: right">41.0s</span>
+</div>
+
+<div class="cm th-mate" style="border-radius: 10px; padding: 0 16px 10px; display: flex; flex-direction: column; gap: 6px">
+<div style="position: relative; padding-top: 14px; height: 76px">
+<div aria-hidden="true" style="position: absolute; left: 0; right: 0; top: 62.2px; border-top: 1px solid var(--bd2)"></div>
+<div aria-hidden="true" style="position: absolute; left: 0; right: 0; top: 31.4px; border-top: 1.5px solid var(--ac)"></div>
+
+<div style="position: relative; font-family: 'JetBrains Mono'; font-size: 56px; line-height: 56px; white-space: nowrap">фокус focus</div>
+</div>
+<span class="cap mut">56 px · x-height 30.8 px · 30.8 px</span>
+</div>
+
+
+<div style="display: flex; flex-direction: column; gap: 6px">
+<h3>Good</h3>
+<ul style="font-size: 14px; line-height: 20px"><li>Russian and English have one size, one width, one grid.</li><li>IDs, counts and code align with no extra rules.</li></ul>
+<h3 style="margin-top: 6px">Bad</h3>
+<ul style="font-size: 14px; line-height: 20px"><li>Not Atkinson. The user wants better legibility for prose.</li></ul>
+</div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 20px; min-width: 0">
+<div style="display: flex; flex-direction: column; gap: 8px; min-height: 150px">
+<div style="display: flex; align-items: center; gap: 10px"><span class="tag a">A</span><h2>Atkinson Mono + JetBrains Mono</h2></div>
+<div class="mono muted">UI: 'Atkinson Hyperlegible Mono', 'JetBrains Mono'<br>Code: Terminals font (JetBrains Mono 12)</div>
+<p style="font-size: 16px; line-height: 23px">Keep the mono look, change the letter shapes. Russian comes out bigger and narrower in every line.</p>
+</div>
+
+<div class="cm th-mate f-a fx" style="border-radius: 10px; padding: 16px; display: flex; flex-direction: column; gap: 12px; height: 560px; overflow: hidden; justify-content: flex-end">
+<div style="display: flex; flex-direction: column; gap: 2px; padding: 8px 12px; background: var(--s2); border-radius: 8px; margin-left: 32px">
+<span class="cap mut">from another agent</span>
+<p>Исправь flaky TestSwitcher — он падает на CI, но локально проходит. Логи с русским текстом «не удалось получить фокус» оставь как есть.</p>
+</div>
+<p>Нашёл причину: <code>TestSwitcher</code> читает map <code>focus</code> раньше, чем goroutine её записывает. In the CI log the message is «не удалось получить фокус» — it comes from <code>switcher.go:88</code>.</p>
+<div class="card code" style="position: relative; padding: 8px 12px; background: var(--s2); overflow: hidden">
+<span class="cap mut" style="position: absolute; top: 6px; right: 8px; display: flex; align-items: center; gap: 6px; font-family: inherit">go<svg class="i mut" viewBox="0 0 16 16" aria-hidden="true"><rect x="5" y="5" width="8.5" height="9.5" rx="1.5"/><path d="M3 11V3a1.5 1.5 0 0 1 1.5-1.5H10"/></svg></span>
+<div class="cl">    if _, ok := s.focus[id]; !ok {</div>
+<div class="cl">        return fmt.Errorf("не удалось получить фокус: %s", id)</div>
+<div class="cl">    }</div>
+</div>
+<ul class="tl">
+<li>wait with <code>testutil.WaitEvents</code>, not <code>time.Sleep</code></li>
+<li>сообщения об ошибках остаются на русском</li>
+<li>the test passes <span class="num">20/20</span> under <code>-race</code></li>
+</ul>
+<p>Запустить <code>make test</code> целиком?</p>
+</div>
+
+<div style="display: grid; grid-template-columns: 248px minmax(0, 1fr); gap: 16px; align-items: start">
+<div class="cm th-mate f-a fx" style="border-radius: 10px; background: var(--s1); padding: 4px 4px 8px; display: flex; flex-direction: column">
+<div class="sec"><svg class="i s12" viewBox="0 0 16 16" aria-hidden="true"><circle cx="4.5" cy="3.5" r="1.5"/><circle cx="4.5" cy="12.5" r="1.5"/><circle cx="11.5" cy="5" r="1.5"/><path d="M4.5 5v6M11.5 6.5c0 3-4 2.5-7 4.5"/></svg><span style="flex: 1">main</span><span class="num">6</span></div>
+<div class="row sel" style="padding-left: 14px"><svg class="i wa-i" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M8 4.8v3.8M8 11.1v.1"/></svg><span class="l">Flaky TestSwitcher на CI</span><span class="d cap wa-i">asks</span></div>
+<div class="row" style="padding-left: 14px"><svg class="i wa-i" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M8 4.8v3.8M8 11.1v.1"/></svg><span class="l">Rate-limit уведомлений per workspace</span><span class="d cap num">12m</span></div>
+<div class="row" style="padding-left: 14px"><svg class="i ac-i" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M6.8 5.6v4.8L10.5 8Z"/></svg><span class="l">Миграция backlog.db на v3</span><span class="d cap num">4:12</span></div>
+<div class="row" style="padding-left: 14px"><svg class="i mut" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="m5.5 8.2 1.8 1.8 3.3-3.6"/></svg><span class="l">Review PR #212 · retry on 429</span><span class="d cap num">2h</span></div>
+<div class="row" style="padding-left: 14px"><svg class="i mut" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="m5.5 8.2 1.8 1.8 3.3-3.6"/></svg><span class="l">Rename Switcher → Picker</span><span class="d cap num">5h</span></div>
+<div class="row" style="padding-left: 14px"><svg class="i mut" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="m5.5 8.2 1.8 1.8 3.3-3.6"/></svg><span class="l">Retry в cm notify при 429</span><span class="d cap num">1d</span></div>
+<div class="sec" style="margin-top: 6px"><svg class="i s12" viewBox="0 0 16 16" aria-hidden="true"><circle cx="4.5" cy="3.5" r="1.5"/><circle cx="4.5" cy="12.5" r="1.5"/><circle cx="11.5" cy="5" r="1.5"/><path d="M4.5 5v6M11.5 6.5c0 3-4 2.5-7 4.5"/></svg><span style="flex: 1">docs/readme-ru</span><span class="num">2</span></div>
+<div class="row" style="padding-left: 14px"><svg class="i er-i" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="m6 6 4 4M10 6l-4 4"/></svg><span class="l">Перевод README на русский</span><span class="d cap er-i num">exit 1</span></div>
+<div class="row" style="padding-left: 14px"><svg class="i mut" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/></svg><span class="l t2">Font fallback for Clubmate</span><span class="d cap">idle</span></div>
+</div>
+<div class="mdoc" style="display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px">
+<span class="muted" style="font-size: 13px; line-height: 18px; margin-top: 6px">Text size</span><span class="mono" style="font-size: 14px">13 px</span><span class="muted" style="font-size: 13px; line-height: 18px; margin-top: 6px">x-height Latin / Cyrillic</span><span class="mono" style="font-size: 14px">6.4 / 7.2 px (+11 %)</span><span class="muted" style="font-size: 13px; line-height: 18px; margin-top: 6px">Letter width Latin / Cyrillic</span><span class="mono" style="font-size: 14px">8.2 / 7.8 px</span><span class="muted" style="font-size: 13px; line-height: 18px; margin-top: 6px">Letters in an 820 px line</span><span class="mono" style="font-size: 14px">≈ 100 (−12 %)</span>
+</div>
+</div>
+
+<div class="cm th-mate f-a fx" style="border-radius: 10px; padding: 8px 12px; display: grid; grid-template-columns: 72px minmax(0, 1fr) 44px 56px; column-gap: 10px; row-gap: 0; align-items: center">
+<span class="cap mut">commit</span><span class="cap mut">session</span><span class="cap mut" style="text-align: right">tests</span><span class="cap mut" style="text-align: right">time</span>
+<span class="id">a3f9c21</span><span class="ell">Rename Switcher → Picker</span><span class="num" style="text-align: right">12</span><span class="num" style="text-align: right">0.4s</span>
+<span class="id">7be01d4</span><span class="ell">Миграция backlog.db на v3</span><span class="num" style="text-align: right">214</span><span class="num" style="text-align: right">12.8s</span>
+<span class="id">c55e2a9</span><span class="ell">Retry в cm notify при 429</span><span class="num" style="text-align: right">3</span><span class="num" style="text-align: right">1.1s</span>
+<span class="id">40e9b18</span><span class="ell">Перевод README на русский</span><span class="num" style="text-align: right">0</span><span class="num" style="text-align: right">41.0s</span>
+</div>
+
+<div class="cm th-mate" style="border-radius: 10px; padding: 0 16px 10px; display: flex; flex-direction: column; gap: 6px">
+<div style="position: relative; padding-top: 14px; height: 76px">
+<div aria-hidden="true" style="position: absolute; left: 0; right: 0; top: 60.7px; border-top: 1px solid var(--bd2)"></div>
+<div aria-hidden="true" style="position: absolute; left: 0; right: 0; top: 32.9px; border-top: 1.5px solid var(--ac)"></div>
+<div aria-hidden="true" style="position: absolute; left: 0; right: 0; top: 29.9px; border-top: 1.5px dashed var(--wa)"></div>
+<div style="position: relative; font-family: 'Atkinson Hyperlegible Mono','JetBrains Mono'; font-size: 56px; line-height: 56px; white-space: nowrap">фокус focus</div>
+</div>
+<span class="cap mut">56 px · x-height 27.8 px · 30.8 px (+11 %)</span>
+</div>
+<div class="cm th-mate" style="border-radius: 10px; padding: 0 16px 10px; display: flex; flex-direction: column; gap: 6px">
+<div style="position: relative; padding-top: 14px; height: 76px">
+<div aria-hidden="true" style="position: absolute; left: 0; right: 0; top: 60.7px; border-top: 1px solid var(--bd2)"></div>
+<div aria-hidden="true" style="position: absolute; left: 0; right: 0; top: 32.9px; border-top: 1.5px solid var(--ac)"></div>
+
+<div style="position: relative; font-family: 'Atkinson Hyperlegible Mono','JetBrains Mono Adj'; font-size: 56px; line-height: 56px; white-space: nowrap">фокус focus</div>
+</div>
+<span class="cap mut">C on A, not picked · x-height 27.8 px · 27.7 px · widths 35.4 / 30.2 px</span>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 6px">
+<h3>Good</h3>
+<ul style="font-size: 14px; line-height: 20px"><li>Mono look of the design language stays.</li><li>Small change for users who write only English.</li></ul>
+<h3 style="margin-top: 6px">Bad</h3>
+<ul style="font-size: 14px; line-height: 20px"><li>Mixed lines are not on one grid: 632 and 600 units per letter.</li><li>Russian looks 11 % bigger than English next to it.</li><li>Atkinson Mono is wide: titles in the sidebar cut 12 % earlier.</li></ul>
+</div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 20px; min-width: 0">
+<div style="display: flex; flex-direction: column; gap: 8px; min-height: 150px">
+<div style="display: flex; align-items: center; gap: 10px"><span class="tag b">B</span><h2>Atkinson Next + JetBrains Mono</h2></div>
+<div class="mono muted">UI: 'Atkinson Hyperlegible Next', 'JetBrains Mono'<br>Code: Terminals font (JetBrains Mono 12)</div>
+<p style="font-size: 16px; line-height: 23px">Proportional Atkinson for words, mono for code. Reads best in English. Russian looks bigger and wider.</p>
+</div>
+
+<div class="cm th-mate f-b fx" style="border-radius: 10px; padding: 16px; display: flex; flex-direction: column; gap: 12px; height: 560px; overflow: hidden; justify-content: flex-end">
+<div style="display: flex; flex-direction: column; gap: 2px; padding: 8px 12px; background: var(--s2); border-radius: 8px; margin-left: 32px">
+<span class="cap mut">from another agent</span>
+<p>Исправь flaky TestSwitcher — он падает на CI, но локально проходит. Логи с русским текстом «не удалось получить фокус» оставь как есть.</p>
+</div>
+<p>Нашёл причину: <code>TestSwitcher</code> читает map <code>focus</code> раньше, чем goroutine её записывает. In the CI log the message is «не удалось получить фокус» — it comes from <code>switcher.go:88</code>.</p>
+<div class="card code" style="position: relative; padding: 8px 12px; background: var(--s2); overflow: hidden">
+<span class="cap mut" style="position: absolute; top: 6px; right: 8px; display: flex; align-items: center; gap: 6px; font-family: inherit">go<svg class="i mut" viewBox="0 0 16 16" aria-hidden="true"><rect x="5" y="5" width="8.5" height="9.5" rx="1.5"/><path d="M3 11V3a1.5 1.5 0 0 1 1.5-1.5H10"/></svg></span>
+<div class="cl">    if _, ok := s.focus[id]; !ok {</div>
+<div class="cl">        return fmt.Errorf("не удалось получить фокус: %s", id)</div>
+<div class="cl">    }</div>
+</div>
+<ul class="tl">
+<li>wait with <code>testutil.WaitEvents</code>, not <code>time.Sleep</code></li>
+<li>сообщения об ошибках остаются на русском</li>
+<li>the test passes <span class="num">20/20</span> under <code>-race</code></li>
+</ul>
+<p>Запустить <code>make test</code> целиком?</p>
+</div>
+
+<div style="display: grid; grid-template-columns: 248px minmax(0, 1fr); gap: 16px; align-items: start">
+<div class="cm th-mate f-b fx" style="border-radius: 10px; background: var(--s1); padding: 4px 4px 8px; display: flex; flex-direction: column">
+<div class="sec"><svg class="i s12" viewBox="0 0 16 16" aria-hidden="true"><circle cx="4.5" cy="3.5" r="1.5"/><circle cx="4.5" cy="12.5" r="1.5"/><circle cx="11.5" cy="5" r="1.5"/><path d="M4.5 5v6M11.5 6.5c0 3-4 2.5-7 4.5"/></svg><span style="flex: 1">main</span><span class="num">6</span></div>
+<div class="row sel" style="padding-left: 14px"><svg class="i wa-i" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M8 4.8v3.8M8 11.1v.1"/></svg><span class="l">Flaky TestSwitcher на CI</span><span class="d cap wa-i">asks</span></div>
+<div class="row" style="padding-left: 14px"><svg class="i wa-i" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M8 4.8v3.8M8 11.1v.1"/></svg><span class="l">Rate-limit уведомлений per workspace</span><span class="d cap num">12m</span></div>
+<div class="row" style="padding-left: 14px"><svg class="i ac-i" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M6.8 5.6v4.8L10.5 8Z"/></svg><span class="l">Миграция backlog.db на v3</span><span class="d cap num">4:12</span></div>
+<div class="row" style="padding-left: 14px"><svg class="i mut" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="m5.5 8.2 1.8 1.8 3.3-3.6"/></svg><span class="l">Review PR #212 · retry on 429</span><span class="d cap num">2h</span></div>
+<div class="row" style="padding-left: 14px"><svg class="i mut" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="m5.5 8.2 1.8 1.8 3.3-3.6"/></svg><span class="l">Rename Switcher → Picker</span><span class="d cap num">5h</span></div>
+<div class="row" style="padding-left: 14px"><svg class="i mut" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="m5.5 8.2 1.8 1.8 3.3-3.6"/></svg><span class="l">Retry в cm notify при 429</span><span class="d cap num">1d</span></div>
+<div class="sec" style="margin-top: 6px"><svg class="i s12" viewBox="0 0 16 16" aria-hidden="true"><circle cx="4.5" cy="3.5" r="1.5"/><circle cx="4.5" cy="12.5" r="1.5"/><circle cx="11.5" cy="5" r="1.5"/><path d="M4.5 5v6M11.5 6.5c0 3-4 2.5-7 4.5"/></svg><span style="flex: 1">docs/readme-ru</span><span class="num">2</span></div>
+<div class="row" style="padding-left: 14px"><svg class="i er-i" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="m6 6 4 4M10 6l-4 4"/></svg><span class="l">Перевод README на русский</span><span class="d cap er-i num">exit 1</span></div>
+<div class="row" style="padding-left: 14px"><svg class="i mut" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/></svg><span class="l t2">Font fallback for Clubmate</span><span class="d cap">idle</span></div>
+</div>
+<div class="mdoc" style="display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px">
+<span class="muted" style="font-size: 13px; line-height: 18px; margin-top: 6px">Text size</span><span class="mono" style="font-size: 14px">13 px</span><span class="muted" style="font-size: 13px; line-height: 18px; margin-top: 6px">x-height Latin / Cyrillic</span><span class="mono" style="font-size: 14px">6.4 / 7.2 px (+11 %)</span><span class="muted" style="font-size: 13px; line-height: 18px; margin-top: 6px">Letter width English / Cyrillic</span><span class="mono" style="font-size: 14px">5.7 avg / 7.8 px</span><span class="muted" style="font-size: 13px; line-height: 18px; margin-top: 6px">English letters in 820 px</span><span class="mono" style="font-size: 14px">≈ 144 (+26 %)</span>
+</div>
+</div>
+
+<div class="cm th-mate f-b fx" style="border-radius: 10px; padding: 8px 12px; display: grid; grid-template-columns: 72px minmax(0, 1fr) 44px 56px; column-gap: 10px; row-gap: 0; align-items: center">
+<span class="cap mut">commit</span><span class="cap mut">session</span><span class="cap mut" style="text-align: right">tests</span><span class="cap mut" style="text-align: right">time</span>
+<span class="id">a3f9c21</span><span class="ell">Rename Switcher → Picker</span><span class="num" style="text-align: right">12</span><span class="num" style="text-align: right">0.4s</span>
+<span class="id">7be01d4</span><span class="ell">Миграция backlog.db на v3</span><span class="num" style="text-align: right">214</span><span class="num" style="text-align: right">12.8s</span>
+<span class="id">c55e2a9</span><span class="ell">Retry в cm notify при 429</span><span class="num" style="text-align: right">3</span><span class="num" style="text-align: right">1.1s</span>
+<span class="id">40e9b18</span><span class="ell">Перевод README на русский</span><span class="num" style="text-align: right">0</span><span class="num" style="text-align: right">41.0s</span>
+</div>
+
+<div class="cm th-mate" style="border-radius: 10px; padding: 0 16px 10px; display: flex; flex-direction: column; gap: 6px">
+<div style="position: relative; padding-top: 14px; height: 76px">
+<div aria-hidden="true" style="position: absolute; left: 0; right: 0; top: 60.7px; border-top: 1px solid var(--bd2)"></div>
+<div aria-hidden="true" style="position: absolute; left: 0; right: 0; top: 32.9px; border-top: 1.5px solid var(--ac)"></div>
+<div aria-hidden="true" style="position: absolute; left: 0; right: 0; top: 29.9px; border-top: 1.5px dashed var(--wa)"></div>
+<div style="position: relative; font-family: 'Atkinson Hyperlegible Next','JetBrains Mono'; font-size: 56px; line-height: 56px; white-space: nowrap">фокус focus</div>
+</div>
+<span class="cap mut">56 px · x-height 27.8 px · 30.8 px (+11 %)</span>
+</div>
+
+
+<div style="display: flex; flex-direction: column; gap: 6px">
+<h3>Good</h3>
+<ul style="font-size: 14px; line-height: 20px"><li>Best legibility for prose. More text in a line.</li><li>Code stays in the Terminals font, so code still looks like code.</li></ul>
+<h3 style="margin-top: 6px">Bad</h3>
+<ul style="font-size: 14px; line-height: 20px"><li>Russian words are 11 % taller and look heavy beside English.</li><li>Labels lose the mono grid. Numbers need tabular figures to align.</li></ul>
+</div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 20px; min-width: 0">
+<div style="display: flex; flex-direction: column; gap: 8px; min-height: 150px">
+<div style="display: flex; align-items: center; gap: 10px"><span class="tag p0">C · pick</span><h2>B + fallback at 90 %</h2></div>
+<div class="mono muted">UI: 'Atkinson Hyperlegible Next', 'JetBrains Mono' × 0.90<br>Code: Terminals font (JetBrains Mono 12)</div>
+<p style="font-size: 16px; line-height: 23px">B, with the fallback scaled to the Atkinson x-height. Russian and English have one size in one line.</p>
+</div>
+
+<div class="cm th-mate f-c fx" style="border-radius: 10px; padding: 16px; display: flex; flex-direction: column; gap: 12px; height: 560px; overflow: hidden; justify-content: flex-end">
+<div style="display: flex; flex-direction: column; gap: 2px; padding: 8px 12px; background: var(--s2); border-radius: 8px; margin-left: 32px">
+<span class="cap mut">from another agent</span>
+<p>Исправь flaky TestSwitcher — он падает на CI, но локально проходит. Логи с русским текстом «не удалось получить фокус» оставь как есть.</p>
+</div>
+<p>Нашёл причину: <code>TestSwitcher</code> читает map <code>focus</code> раньше, чем goroutine её записывает. In the CI log the message is «не удалось получить фокус» — it comes from <code>switcher.go:88</code>.</p>
+<div class="card code" style="position: relative; padding: 8px 12px; background: var(--s2); overflow: hidden">
+<span class="cap mut" style="position: absolute; top: 6px; right: 8px; display: flex; align-items: center; gap: 6px; font-family: inherit">go<svg class="i mut" viewBox="0 0 16 16" aria-hidden="true"><rect x="5" y="5" width="8.5" height="9.5" rx="1.5"/><path d="M3 11V3a1.5 1.5 0 0 1 1.5-1.5H10"/></svg></span>
+<div class="cl">    if _, ok := s.focus[id]; !ok {</div>
+<div class="cl">        return fmt.Errorf("не удалось получить фокус: %s", id)</div>
+<div class="cl">    }</div>
+</div>
+<ul class="tl">
+<li>wait with <code>testutil.WaitEvents</code>, not <code>time.Sleep</code></li>
+<li>сообщения об ошибках остаются на русском</li>
+<li>the test passes <span class="num">20/20</span> under <code>-race</code></li>
+</ul>
+<p>Запустить <code>make test</code> целиком?</p>
+</div>
+
+<div style="display: grid; grid-template-columns: 248px minmax(0, 1fr); gap: 16px; align-items: start">
+<div class="cm th-mate f-c fx" style="border-radius: 10px; background: var(--s1); padding: 4px 4px 8px; display: flex; flex-direction: column">
+<div class="sec"><svg class="i s12" viewBox="0 0 16 16" aria-hidden="true"><circle cx="4.5" cy="3.5" r="1.5"/><circle cx="4.5" cy="12.5" r="1.5"/><circle cx="11.5" cy="5" r="1.5"/><path d="M4.5 5v6M11.5 6.5c0 3-4 2.5-7 4.5"/></svg><span style="flex: 1">main</span><span class="num">6</span></div>
+<div class="row sel" style="padding-left: 14px"><svg class="i wa-i" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M8 4.8v3.8M8 11.1v.1"/></svg><span class="l">Flaky TestSwitcher на CI</span><span class="d cap wa-i">asks</span></div>
+<div class="row" style="padding-left: 14px"><svg class="i wa-i" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M8 4.8v3.8M8 11.1v.1"/></svg><span class="l">Rate-limit уведомлений per workspace</span><span class="d cap num">12m</span></div>
+<div class="row" style="padding-left: 14px"><svg class="i ac-i" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M6.8 5.6v4.8L10.5 8Z"/></svg><span class="l">Миграция backlog.db на v3</span><span class="d cap num">4:12</span></div>
+<div class="row" style="padding-left: 14px"><svg class="i mut" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="m5.5 8.2 1.8 1.8 3.3-3.6"/></svg><span class="l">Review PR #212 · retry on 429</span><span class="d cap num">2h</span></div>
+<div class="row" style="padding-left: 14px"><svg class="i mut" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="m5.5 8.2 1.8 1.8 3.3-3.6"/></svg><span class="l">Rename Switcher → Picker</span><span class="d cap num">5h</span></div>
+<div class="row" style="padding-left: 14px"><svg class="i mut" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="m5.5 8.2 1.8 1.8 3.3-3.6"/></svg><span class="l">Retry в cm notify при 429</span><span class="d cap num">1d</span></div>
+<div class="sec" style="margin-top: 6px"><svg class="i s12" viewBox="0 0 16 16" aria-hidden="true"><circle cx="4.5" cy="3.5" r="1.5"/><circle cx="4.5" cy="12.5" r="1.5"/><circle cx="11.5" cy="5" r="1.5"/><path d="M4.5 5v6M11.5 6.5c0 3-4 2.5-7 4.5"/></svg><span style="flex: 1">docs/readme-ru</span><span class="num">2</span></div>
+<div class="row" style="padding-left: 14px"><svg class="i er-i" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="m6 6 4 4M10 6l-4 4"/></svg><span class="l">Перевод README на русский</span><span class="d cap er-i num">exit 1</span></div>
+<div class="row" style="padding-left: 14px"><svg class="i mut" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/></svg><span class="l t2">Font fallback for Clubmate</span><span class="d cap">idle</span></div>
+</div>
+<div class="mdoc" style="display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px">
+<span class="muted" style="font-size: 13px; line-height: 18px; margin-top: 6px">Text size</span><span class="mono" style="font-size: 14px">13 px</span><span class="muted" style="font-size: 13px; line-height: 18px; margin-top: 6px">x-height Latin / Cyrillic</span><span class="mono" style="font-size: 14px">6.4 / 6.4 px (0 %)</span><span class="muted" style="font-size: 13px; line-height: 18px; margin-top: 6px">Letter width English / Cyrillic</span><span class="mono" style="font-size: 14px">5.7 avg / 7.0 px</span><span class="muted" style="font-size: 13px; line-height: 18px; margin-top: 6px">English letters in 820 px</span><span class="mono" style="font-size: 14px">≈ 144 (+26 %)</span>
+</div>
+</div>
+
+<div class="cm th-mate f-c fx" style="border-radius: 10px; padding: 8px 12px; display: grid; grid-template-columns: 72px minmax(0, 1fr) 44px 56px; column-gap: 10px; row-gap: 0; align-items: center">
+<span class="cap mut">commit</span><span class="cap mut">session</span><span class="cap mut" style="text-align: right">tests</span><span class="cap mut" style="text-align: right">time</span>
+<span class="id">a3f9c21</span><span class="ell">Rename Switcher → Picker</span><span class="num" style="text-align: right">12</span><span class="num" style="text-align: right">0.4s</span>
+<span class="id">7be01d4</span><span class="ell">Миграция backlog.db на v3</span><span class="num" style="text-align: right">214</span><span class="num" style="text-align: right">12.8s</span>
+<span class="id">c55e2a9</span><span class="ell">Retry в cm notify при 429</span><span class="num" style="text-align: right">3</span><span class="num" style="text-align: right">1.1s</span>
+<span class="id">40e9b18</span><span class="ell">Перевод README на русский</span><span class="num" style="text-align: right">0</span><span class="num" style="text-align: right">41.0s</span>
+</div>
+
+<div class="cm th-mate" style="border-radius: 10px; padding: 0 16px 10px; display: flex; flex-direction: column; gap: 6px">
+<div style="position: relative; padding-top: 14px; height: 76px">
+<div aria-hidden="true" style="position: absolute; left: 0; right: 0; top: 60.7px; border-top: 1px solid var(--bd2)"></div>
+<div aria-hidden="true" style="position: absolute; left: 0; right: 0; top: 32.9px; border-top: 1.5px solid var(--ac)"></div>
+
+<div style="position: relative; font-family: 'Atkinson Hyperlegible Next','JetBrains Mono Adj'; font-size: 56px; line-height: 56px; white-space: nowrap">фокус focus</div>
+</div>
+<span class="cap mut">56 px · x-height 27.8 px · 27.7 px (0 %)</span>
+</div>
+
+
+<div style="display: flex; flex-direction: column; gap: 6px">
+<h3>Good</h3>
+<ul style="font-size: 14px; line-height: 20px"><li>Same as B, and the size jump in mixed lines goes away.</li><li>Cap height also matches: 8.7 and 8.5 px.</li><li>The fallback is never taller than Atkinson, so the line height stays 20.</li></ul>
+<h3 style="margin-top: 6px">Bad</h3>
+<ul style="font-size: 14px; line-height: 20px"><li>Russian is still a mono font in a proportional line: the letters are wider.</li><li>macOS has no size-adjust in a cascade list. The app must scale the fallback itself (see the Settings board).</li></ul>
+</div>
+</div>
+</div>
+
+<div style="display: grid; grid-template-columns: 420px minmax(0, 1fr); gap: 48px; padding-top: 24px; border-top: 1.5px solid #1B1D1C">
+<div style="display: flex; flex-direction: column; gap: 10px">
+<h2>Token changes for C</h2>
+<p class="muted" style="font-size: 14px">The rules also hold for A and B. Nothing changes while Interface font is empty: today's JetBrains Mono stays the default.</p>
+<p class="muted" style="font-size: 14px">The sidebar, titles, chrome, settings and the transcript use the same pair. Only the role changes the font: words, IDs, numbers, code.</p>
+</div>
+<table>
+<thead><tr><th style="width: 260px">Token</th><th style="width: 220px">Today</th><th>Round 1</th></tr></thead>
+<tbody><tr><td class="mono">font.ui</td><td class="mono">JetBrains Mono (built in)</td><td>Interface font + Fallback, as one cascade. The default does not change.</td></tr><tr><td class="mono">font.fallback <span class="tag a">new</span></td><td class="mono">—</td><td>Empty = JetBrains Mono (built in). Used only for the glyphs that font.ui does not have.</td></tr><tr><td class="mono">fallbackScale <span class="tag a">new</span></td><td class="mono">—</td><td>x-height(ui) ÷ x-height(fallback), clamp 0.80…1.00. Atkinson + JetBrains Mono: 496 ÷ 550 = 0.90. Toggle «Match x-height», on by default.</td></tr><tr><td class="mono">font.code</td><td class="mono">Terminals font</td><td>No change: inline code, code blocks, commands, diffs, line numbers.</td></tr><tr><td class="mono">font.id <span class="tag a">new</span></td><td class="mono">= font.ui</td><td>Paths, hashes, IDs, branch names. Atkinson Mono when font.ui is Atkinson Next. Else font.ui.</td></tr><tr><td class="mono">figures <span class="tag a">new</span></td><td class="mono">mono by default</td><td>Tabular figures (tnum) for counts, times, badges, columns. Atkinson Next tnum = 632 units, the same as one Atkinson Mono cell.</td></tr><tr><td class="mono">textScale <span class="tag a">new</span></td><td class="mono">1</td><td>550 ÷ x-height(ui), clamp 1.00…1.15, round to 0.5 pt. Atkinson: 1.11 → body 13 at u = 12.</td></tr><tr><td class="mono">body · caption · title · heading</td><td class="mono">u · u−1 · u+1 · u+4</td><td>t · t−1 · t+1 · t+4, t = round(u × textScale). Rows, controls, radii and spacing stay on u.</td></tr><tr><td class="mono">strong</td><td class="mono">600</td><td>600 when font.ui has it, else 700. The Atkinson files have 400 and 700 only. The fallback uses the same weight.</td></tr><tr><td class="mono">line height</td><td class="mono">rowHeight = 20</td><td>No change. Always a fixed value, never «normal». A fallback glyph must not make a line taller.</td></tr></tbody>
+</table>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":2600,"height":2560}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

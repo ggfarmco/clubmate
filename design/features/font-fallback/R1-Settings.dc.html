@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Settings: interface font and fallback</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="/_blob/5b384b9a3fc423c9fa293ced57dba134">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#2B6E39}a:hover{color:#1B4A25}
+@font-face{font-family:"Atkinson Hyperlegible Next";font-weight:400;src:url(/_blob/e1307e927abcb5f7652a9f13cdd95a0f) format("truetype")}
+@font-face{font-family:"Atkinson Hyperlegible Next";font-weight:700;src:url(/_blob/f3695ca32833139c1ba944709d6c9e5f) format("truetype")}
+@font-face{font-family:"Atkinson Hyperlegible Mono";font-weight:400;src:url(/_blob/be5a27ed01dc9ffa00c802bb1985e752) format("truetype")}
+@font-face{font-family:"Atkinson Hyperlegible Mono";font-weight:700;src:url(/_blob/a05418d62ec0d0e264a48f13639cf226) format("truetype")}
+@font-face{font-family:"JetBrains Mono";font-weight:100 800;src:url(/_blob/d50cfd3aaa8c32694ed58c52717d437c) format("truetype")}
+@font-face{font-family:"JetBrains Mono Adj";font-weight:100 800;size-adjust:90%;src:url(/_blob/d50cfd3aaa8c32694ed58c52717d437c) format("truetype")}
+.cm.f-base{font-family:'JetBrains Mono',monospace}
+.cm.f-a{font-family:'Atkinson Hyperlegible Mono','JetBrains Mono',monospace}
+.cm.f-b{font-family:'Atkinson Hyperlegible Next','JetBrains Mono',monospace}
+.cm.f-c{font-family:'Atkinson Hyperlegible Next','JetBrains Mono Adj',monospace}
+.cm.fx{font-size:13px}
+.cm.fx .cap,.cm.fx .sec,.cm.fx .badge,.cm.fx .sb{font-size:12px}
+.cm.fx .ttl{font-size:14px}
+.cm.fx .h{font-size:17px}
+.cm.fx .kbd{font-size:11.5px}
+.cm.fx .b,.cm.fx .ttl,.cm.fx .h,.cm.fx b,.cm.fx .count{font-weight:700}
+.cm code,.cm .code,.cm .diff{font-family:'JetBrains Mono',monospace;font-size:12px}
+.cm .code{line-height:19px}
+.cm .cl{white-space:pre;min-height:19px}
+.cm.f-b .num,.cm.f-c .num{font-variant-numeric:tabular-nums}
+.cm.f-b .id{font-family:'Atkinson Hyperlegible Mono','JetBrains Mono',monospace}
+.cm.f-c .id{font-family:'Atkinson Hyperlegible Mono','JetBrains Mono Adj',monospace}
+.cm ul.tl{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:2px}
+.doc .mono,.doc .eyebrow,.doc th,.doc .tag,.doc code{font-family:'JetBrains Mono',monospace}
+.cm a.row{color:inherit}
+</style>
+</helmet>
+<div class="doc" style="width: 1640px; min-height: 1320px; padding: 64px; display: flex; flex-direction: column; gap: 32px">
+<div style="display: flex; flex-direction: column; gap: 14px">
+<div class="eyebrow">Clubmate · font fallback · round 1</div>
+<h1>Settings → General: one fallback for the interface</h1>
+<p class="lead" style="max-width: 1300px">Option 3: one Fallback row under Interface font, with «Match x-height». Plugin pages inherit it. A plugin page that sets its own font gets its own Fallback menu, which starts as «Same as interface». The default font of the app does not change.</p>
+</div>
+<div style="display: grid; grid-template-columns: 860px minmax(0, 1fr); gap: 48px; align-items: start; padding-top: 24px; border-top: 1.5px solid #1B1D1C">
+<div class="cm th-{{theme}} {{fcls}} {{fx}}" style="width: 860px; height: 820px; border-radius: 12px; overflow: hidden; box-shadow: var(--sh); display: grid; grid-template-rows: 38px minmax(0, 1fr)">
+<header class="tb" style="justify-content: center; position: relative">
+<div class="lights" style="position: absolute; left: 14px; top: 13px"><i style="background: #FF5F57"></i><i style="background: #FEBC2E"></i><i style="background: #28C840"></i></div>
+<span class="ttl">Settings</span>
+</header>
+<div style="display: grid; grid-template-columns: 180px minmax(0, 1fr); min-height: 0">
+<nav aria-label="Settings sections" style="background: var(--s1); border-right: 1px solid var(--bd); padding: 8px 6px; display: flex; flex-direction: column; gap: 2px">
+<a href="#general" class="row sel" style="text-decoration: none"><span class="l">General</span></a>
+<a href="#appearance" class="row" style="text-decoration: none"><span class="l">Appearance</span></a>
+<a href="#terminals" class="row" style="text-decoration: none"><span class="l">Terminals</span></a>
+<a href="#agents" class="row" style="text-decoration: none"><span class="l">Agents</span></a>
+<a href="#plugins" class="row" style="text-decoration: none"><span class="l">Plugins</span></a>
+<a href="#shortcuts" class="row" style="text-decoration: none"><span class="l">Shortcuts</span></a>
+</nav>
+<div style="padding: 20px 24px; display: flex; flex-direction: column; gap: 14px; min-width: 0; overflow: hidden">
+<h1 class="h" style="margin: 0">General</h1>
+<div class="sec" style="padding: 0; height: 18px">Text</div>
+<div class="props" style="grid-template-columns: 140px minmax(0, 1fr); row-gap: 6px">
+<span class="k">Interface font</span>
+<div class="v" style="flex-direction: column; align-items: flex-start; gap: 4px">
+<button class="field " style="width: 300px; justify-content: space-between"><span class="ell" style="flex: 1; text-align: left">Atkinson Hyperlegible Next</span><svg class="i s12 mut" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5 8 3l3.5 3.5M4.5 9.5 8 13l3.5-3.5"/></svg></button>
+<span class="cap mut">Sidebars, lists, forms and chats. Code, commands and diffs use the Terminals font.</span>
+</div>
+
+<span class="k">Fallback</span>
+<div class="v" style="flex-direction: column; align-items: flex-start; gap: 4px">
+<div style="display: flex; align-items: center; gap: 16px">
+<button class="field " style="width: 300px; justify-content: space-between"><span class="ell" style="flex: 1; text-align: left">JetBrains Mono <span class="mut">· built in</span></span><svg class="i s12 mut" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5 8 3l3.5 3.5M4.5 9.5 8 13l3.5-3.5"/></svg></button>
+<label style="display: flex; align-items: center; gap: 8px">Match x-height<span class="tog on" role="switch" aria-checked="true"></span></label>
+</div>
+<span class="cap mut">For letters that the interface font does not have. <span class="wa-i">Atkinson Hyperlegible Next has no Cyrillic:</span> Russian uses the fallback, scaled to <span class="num">90 %</span>.</span>
+</div>
+
+<span class="k">Preview</span>
+<div class="v" style="min-height: 0">
+<div style="border: 1px solid var(--bd); background: var(--s1); border-radius: 6px; padding: 8px 10px; display: flex; flex-direction: column; gap: 4px; width: 100%">
+<p>Нашёл причину: <code>TestSwitcher</code> читает map <code>focus</code>. In the CI log: «не удалось получить фокус».</p>
+<p class="cap mut">Rename Switcher → Picker · Миграция backlog.db · <span class="num">214</span> passed · <span class="kbd">⌘K</span></p>
+</div>
+</div>
+
+<span class="k">Font size</span>
+<div class="v" style="flex-direction: column; align-items: flex-start; gap: 4px">
+<div style="display: flex; align-items: center; gap: 6px">
+<label class="field" style="width: 64px"><input aria-label="Font size" value="12" style="width: 100%; border: 0; background: transparent; outline: none" class="num"></label>
+<button class="btn ico sm" aria-label="Smaller">−</button><button class="btn ico sm" aria-label="Bigger">+</button>
+</div>
+<span class="cap mut">Rows and spacing use this size. Text shows at <span class="num">13</span>, because Atkinson has a smaller x-height than JetBrains Mono.</span>
+</div>
+</div>
+
+<div class="hr"></div>
+<div class="sec" style="padding: 0; height: 18px">Plugin fonts</div>
+<div style="display: flex; flex-direction: column; border: 1px solid var(--bd); border-radius: 6px; overflow: hidden">
+<div style="display: grid; grid-template-columns: 96px minmax(0, 1fr) 56px minmax(0, 1fr); gap: 8px; align-items: center; padding: 6px 10px; background: var(--s1)" class="cap mut"><span>Page</span><span>Font</span><span>Size</span><span>Fallback</span></div>
+<div style="display: grid; grid-template-columns: 96px minmax(0, 1fr) 56px minmax(0, 1fr); gap: 8px; align-items: center; padding: 6px 10px; border-top: 1px solid var(--bd)">
+<span>Backlog</span><button class="field " style="width: 180px; justify-content: space-between"><span class="ell" style="flex: 1; text-align: left">Atkinson Hyperlegible Mono</span><svg class="i s12 mut" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5 8 3l3.5 3.5M4.5 9.5 8 13l3.5-3.5"/></svg></button><span class="field num" style="width: 56px">12</span><button class="field " style="width: 180px; justify-content: space-between"><span class="ell" style="flex: 1; text-align: left"><span class="mut">Same as interface</span></span><svg class="i s12 mut" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5 8 3l3.5 3.5M4.5 9.5 8 13l3.5-3.5"/></svg></button>
+</div>
+<div style="display: grid; grid-template-columns: 96px minmax(0, 1fr) 56px minmax(0, 1fr); gap: 8px; align-items: center; padding: 6px 10px; border-top: 1px solid var(--bd)">
+<span>Graphs</span><button class="field " style="width: 180px; justify-content: space-between"><span class="ell" style="flex: 1; text-align: left"><span class="mut">Interface font</span></span><svg class="i s12 mut" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5 8 3l3.5 3.5M4.5 9.5 8 13l3.5-3.5"/></svg></button><span class="field num mut" style="width: 56px">—</span><span class="cap faint">uses the interface pair</span>
+</div>
+<div style="display: grid; grid-template-columns: 96px minmax(0, 1fr) 56px minmax(0, 1fr); gap: 8px; align-items: center; padding: 6px 10px; border-top: 1px solid var(--bd)">
+<span>Notes</span><button class="field " style="width: 180px; justify-content: space-between"><span class="ell" style="flex: 1; text-align: left">New York</span><svg class="i s12 mut" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5 8 3l3.5 3.5M4.5 9.5 8 13l3.5-3.5"/></svg></button><span class="field num" style="width: 56px">14</span><button class="field " style="width: 180px; justify-content: space-between"><span class="ell" style="flex: 1; text-align: left"><span class="mut">Same as interface</span></span><svg class="i s12 mut" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5 8 3l3.5 3.5M4.5 9.5 8 13l3.5-3.5"/></svg></button>
+</div>
+</div>
+<span class="cap mut">A plugin page with its own font gets a Fallback menu. It starts as Same as interface.</span>
+</div>
+</div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 22px">
+<h2>Fallback field: four states</h2>
+<div style="display: flex; flex-direction: column; gap: 8px">
+<h3>1 · Empty: the default</h3>
+<div class="cm th-{{theme}} {{fcls}} {{fx}}" style="border-radius: 10px; padding: 14px 16px">
+<div class="props" style="grid-template-columns: 110px minmax(0, 1fr)">
+<span class="k">Fallback</span><div class="v"><button class="field " style="width: 260px; justify-content: space-between"><span class="ell" style="flex: 1; text-align: left"><span class="phd">JetBrains Mono · built in</span></span><svg class="i s12 mut" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5 8 3l3.5 3.5M4.5 9.5 8 13l3.5-3.5"/></svg></button></div>
+<span class="k"></span><div class="v"><span class="cap mut">Empty = the built-in JetBrains Mono. It is always on the Mac, so this state never fails.</span></div>
+</div>
+</div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 8px">
+<h3>2 · Another font picked</h3>
+<div class="cm th-{{theme}} {{fcls}} {{fx}}" style="border-radius: 10px; padding: 14px 16px">
+<div class="props" style="grid-template-columns: 110px minmax(0, 1fr)">
+<span class="k">Fallback</span><div class="v"><button class="field " style="width: 260px; justify-content: space-between"><span class="ell" style="flex: 1; text-align: left">PT Mono</span><svg class="i s12 mut" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5 8 3l3.5 3.5M4.5 9.5 8 13l3.5-3.5"/></svg></button></div>
+<span class="k"></span><div class="v"><span class="cap mut">The app reads the x-height of the two fonts and sets the scale. Match x-height off = <span class="num">× 1.00</span>.</span></div>
+</div>
+</div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 8px">
+<h3>3 · Picked font is not on this Mac</h3>
+<div class="cm th-{{theme}} {{fcls}} {{fx}}" style="border-radius: 10px; padding: 14px 16px">
+<div class="props" style="grid-template-columns: 110px minmax(0, 1fr)">
+<span class="k">Fallback</span><div class="v"><button class="field err" style="width: 260px; justify-content: space-between"><svg class="i wa-i" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2 14.5 13.5h-13Z"/><path d="M8 6.5v3M8 11.6v.1"/></svg><span class="ell" style="flex: 1; text-align: left">PT Mono</span><svg class="i s12 mut" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5 8 3l3.5 3.5M4.5 9.5 8 13l3.5-3.5"/></svg></button></div>
+<span class="k"></span><div class="v" style="flex-direction: column; align-items: flex-start; gap: 6px"><span class="cap wa-i">PT Mono is not installed on this Mac. Clubmate uses JetBrains Mono (built in) until you install it.</span><span style="display: flex; gap: 6px"><button class="btn sm">Choose another…</button><button class="btn sm gh">Use built in</button></span></div>
+</div>
+</div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 8px">
+<h3>4 · Interface font is empty (today)</h3>
+<div class="cm th-{{theme}} {{fcls}} {{fx}}" style="border-radius: 10px; padding: 14px 16px">
+<div class="props" style="grid-template-columns: 110px minmax(0, 1fr)">
+<span class="k">Fallback</span><div class="v"><button class="field " style="width: 260px; justify-content: space-between"><span class="ell" style="flex: 1; text-align: left"><span class="phd">JetBrains Mono · built in</span></span><svg class="i s12 mut" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5 8 3l3.5 3.5M4.5 9.5 8 13l3.5-3.5"/></svg></button></div>
+<span class="k"></span><div class="v"><span class="cap mut">Not needed for Russian and English: JetBrains Mono has these letters. Other scripts use the macOS fallback.</span></div>
+</div>
+</div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 8px; padding-top: 16px; border-top: 1px solid #DAD8CF">
+<h3>Rules</h3>
+<ul style="font-size: 14px; line-height: 20px">
+<li>Why not option 1 (a Fallback next to each family field): most users set one pair. Five menus for one decision is too much. Option 3 gives the same control only where a plugin font exists.</li>
+<li>Why not option 2 alone (one global row): a plugin font with other metrics needs its own scale. The plugin menu covers this case.</li>
+<li>The scale is per pair: x-height of the main font ÷ x-height of the fallback, from the font files, clamp <span class="num">0.80…1.00</span>.</li>
+<li>Missing font: one warning line under the field, no alert. The app does not change the saved value, so the font comes back when the user installs it.</li>
+<li>The Terminals font keeps its own font list. This setting does not change terminals.</li>
+<li>Phone: no change. The companion uses SF Pro, which has Cyrillic, and JetBrains Mono for code. This is why round 1 has no phone board.</li>
+<li>macOS: the cascade list (<code>kCTFontCascadeListAttribute</code>) has no size-adjust. Round 2 must test two ways: a fallback descriptor with a <span class="num">0.90</span> font matrix, or a text pass that sets the size on Cyrillic runs.</li>
+</ul>
+</div>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"direction":{"editor":"enum","options":["base","a","b","c"],"default":"c"},"theme":{"editor":"enum","options":["mate","matelight"],"default":"mate"},"$preview":{"width":1640,"height":1320}}'>
+class Component extends DCLogic {
+renderVals() {
+const d = this.props.direction ?? 'c';
+const cls = { base: 'f-base', a: 'f-a', b: 'f-b', c: 'f-c' };
+return { theme: this.props.theme ?? 'mate', fcls: cls[d] || 'f-c', fx: d === 'base' ? '' : 'fx' };
+}
+}
+</script>
+</body>
+</html>
