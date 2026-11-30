@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"unicode/utf8"
 )
 
@@ -27,6 +28,7 @@ type store struct {
 	Review                   reviewInfo     `json:"review"`
 	Price                    priceInfo      `json:"price"`
 	AllTerritories           bool           `json:"allTerritories"`
+	ExcludedTerritories      []string       `json:"excludedTerritories"`
 	AgeRating                map[string]any `json:"ageRating"`
 }
 
@@ -88,4 +90,8 @@ func contactFromEnv() map[string]any {
 		}
 	}
 	return contact
+}
+
+func (s *store) available(territory string) bool {
+	return !slices.Contains(s.ExcludedTerritories, territory)
 }
