@@ -1358,9 +1358,9 @@ func TestSlashCommandIsTheLastBlock(t *testing.T) {
 		return out
 	}
 	command, path := texts(0), texts(1)
-	require.Len(t, command, 3)
+	require.Greater(t, len(command), 1)
 	assert.Contains(t, command[0], "Clubmate finish mode")
-	assert.Equal(t, "/review main", command[2])
+	assert.Equal(t, "/review main", command[len(command)-1])
 	assert.Equal(t, "/reviewer is a path", path[0])
 }
 

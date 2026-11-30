@@ -121,6 +121,9 @@ func (a *app) newSession(ctx context.Context, h *pluginsdk.Host, workspaceID, fr
 		origin = plan.Repo
 	}
 	rec.Prompts = promptsAt(instructionsDir(root, origin))
+	if rec.GateFor == nil && rec.Run == nil && !rec.restricted() {
+		rec.PromptArms = a.newPromptArms(ctx, sid, prec.PromptArms, rec.ParentSession != "")
+	}
 	if err := a.toolGatesAllow(ctx, ag, root); err != nil {
 		return newResult{}, err
 	}

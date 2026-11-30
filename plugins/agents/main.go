@@ -584,7 +584,7 @@ func (a *app) infosOf(workspaceID string, recs []record) []sessionInfo {
 	owners := a.queueOwners(workspaceID, recs)
 	out := make([]sessionInfo, 0, len(recs))
 	for _, rec := range recs {
-		rec.DocIndex, rec.NeighboursTold, rec.QueueTold, rec.LandOverlap, rec.Prompts = nil, nil, nil, nil, nil
+		rec.DocIndex, rec.NeighboursTold, rec.QueueTold, rec.LandOverlap, rec.Prompts, rec.PromptArms = nil, nil, nil, nil, nil, nil
 		info := baseInfo(rec, nest)
 		info.AgentLabel, info.Can = agentLabel(rec.Agent), agent.Can(agentOf(rec))
 		ra := a.rowAgent(rec)

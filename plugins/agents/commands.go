@@ -59,6 +59,7 @@ var (
 		"agents.afk":            withArgs((*app).afkCommand),
 		"agents.afk-default":    withArgs((*app).afkDefaultCommand),
 		"agents.model-arms":     withArgs((*app).armsCommand),
+		"agents.prompt-arms":    withArgs((*app).promptArmsCommand),
 		"agents.models":         withArgs((*app).modelsCommand),
 		"agents.usage":          (*app).usageCommand,
 		"agents.activity":       (*app).activityCommand,

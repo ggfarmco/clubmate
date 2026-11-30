@@ -86,6 +86,7 @@ type sessionOutcome struct {
 	Cost        float64        `json:"cost"`
 	GateFor     *gateFor       `json:"gateFor,omitempty"`
 	Prompts     *promptVersion `json:"prompts,omitempty"`
+	PromptArms  promptArms     `json:"promptArms,omitempty"`
 	Night       bool           `json:"night,omitempty"`
 	Closed      bool           `json:"closed,omitempty"`
 }
@@ -127,10 +128,12 @@ type outcomesArgs struct {
 }
 
 type outcomesResult struct {
-	Outcomes       []outcomeRow `json:"outcomes"`
-	Trees          []treeRow    `json:"trees"`
-	Arms           []armSummary `json:"arms"`
-	RepairsPending bool         `json:"repairsPending,omitempty"`
+	Outcomes       []outcomeRow    `json:"outcomes"`
+	Trees          []treeRow       `json:"trees"`
+	Arms           []armSummary    `json:"arms"`
+	PromptArms     []promptSum     `json:"promptArms"`
+	PromptTrees    []promptTreeSum `json:"promptTrees"`
+	RepairsPending bool            `json:"repairsPending,omitempty"`
 }
 
 type armSummary struct {
@@ -406,6 +409,7 @@ func (s *session) outcomeLocked() sessionOutcome {
 		Cost:        s.costTotal,
 		GateFor:     rec.GateFor,
 		Prompts:     rec.Prompts,
+		PromptArms:  rec.PromptArms,
 		Night:       rec.Night != "",
 		Closed:      rec.closed(),
 	}
@@ -575,7 +579,7 @@ func (a *app) outcomesCommand(ctx context.Context, cmd pluginsdk.CommandRun, arg
 		return cmp.Or(x.CreatedAt.Compare(y.CreatedAt), strings.Compare(x.Session, y.Session))
 	})
 	trees := buildTrees(ctx, treeInput{journal: j, recs: recs, gates: gates, created: created, match: match, factsOf: factsOf, costOf: costOf, landingRow: func(e outcomeEntry) landingRow { return j.landingRow(e, gates, created) }})
-	return outcomesResult{Outcomes: rows, Trees: trees, Arms: summarizeArms(rows, time.Now()), RepairsPending: pending}, nil
+	return outcomesResult{Outcomes: rows, Trees: trees, Arms: summarizeArms(rows, time.Now()), PromptArms: summarizePromptArms(rows, time.Now()), PromptTrees: summarizePromptTrees(trees), RepairsPending: pending}, nil
 }
 
 func summarizeArms(rows []outcomeRow, now time.Time) []armSummary {
