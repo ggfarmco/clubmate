@@ -8,7 +8,7 @@ How the Companion (`client/Companion`, bundle id `com.clubmate.companion`, team 
 
 - Version: `COMPANION_VERSION` (default `1.0.0`), 1 to 3 integers; `0.0.0-dev` of the Debug builds does not upload. Build number: `COMPANION_BUILD`, default the commit count of `HEAD`, so it goes up with every commit on `main`.
 - Signing: the archive signs with Apple Development; the export re-signs with Apple Distribution and an App Store profile. Both need either an Apple ID in Xcode › Settings › Accounts or the App Store Connect API key below (`-allowProvisioningUpdates` with `-authenticationKey*`, cloud-managed certificates). Without either, the export fails with `No Accounts` / `No profiles for 'com.clubmate.companion'`.
-- `check.sh` checks: version and build, bundle id, `PrivacyInfo.xcprivacy` in the app, `aps-environment` `production`, `get-task-allow` `false`, no `DebugLaunch` in the binary (the `#if DEBUG` code is out), the asset catalog. The phone picks the push `environment` it sends to the Mac from `embedded.mobileprovision` (`Push.swift`); an App Store build has none and sends `production`.
+- `check.sh` checks: version and build, `CFBundleName` equal to `CFBundleDisplayName`, bundle id, `PrivacyInfo.xcprivacy` in the app, `aps-environment` `production`, `get-task-allow` `false`, no `DebugLaunch` in the binary (the `#if DEBUG` code is out), the asset catalog. The phone picks the push `environment` it sends to the Mac from `embedded.mobileprovision` (`Push.swift`); an App Store build has none and sends `production`.
 - `make companion-validate` adds `altool --validate-app`; `make companion-upload` validates and uploads. Both need `ASC_KEY_PATH`, `ASC_KEY_ID`, `ASC_ISSUER_ID` (App Store Connect › Users and Access › Integrations › Keys, role App Manager). Uploading and Submit for Review are the user's call.
 
 ## App Store Connect record
@@ -65,7 +65,7 @@ In the demo, documents load nothing from the network: an HTML artifact gets a lo
 
 The texts (name, subtitle, description, keywords, promotional text, URLs, copyright, App Review notes) are in `scripts/companion-release/store.json`; change them there and run `apply`.
 
-- Name: CLM Companion; the name under the icon (`CFBundleDisplayName`) is the same. Not "Clubmate …": a live UK mark CLUBMATE (UK00003700040, class 9 software and mobile apps) and class 9 marks in Canada, Japan and Australia; the Mac app keeps its name (user ruling, 30 Nov 2026). No "Claude" in the name, icon or screenshots (guideline 5.2).
+- Name: CLM Companion; the name under the icon (`CFBundleDisplayName`) and `CFBundleName` are the same (`CFBundleName` was `$(PRODUCT_NAME)` = "Companion", and App Store Connect refused build 1465 with error 90129, "bundle name or display name that is already taken"). Not "Clubmate …": a live UK mark CLUBMATE (UK00003700040, class 9 software and mobile apps) and class 9 marks in Canada, Japan and Australia; the Mac app keeps its name (user ruling, 30 Nov 2026). No "Claude" in the name, icon or screenshots (guideline 5.2).
 - Subtitle: "Your Mac's agents, on the go"; the first text, "Your Mac's agents, on your phone", has 32 characters and App Store Connect allows 30.
 - The description and the review notes name "Try demo" and "Exit Demo" of the demo mode (`19cfac851`).
 - Attach a short screen recording of the real pairing with a Mac if App Review asks for it.

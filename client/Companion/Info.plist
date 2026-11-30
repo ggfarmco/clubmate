@@ -11,7 +11,7 @@
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleName</key>
-	<string>$(PRODUCT_NAME)</string>
+	<string>CLM Companion</string>
 	<key>CFBundleDisplayName</key>
 	<string>CLM Companion</string>
 	<key>CFBundlePackageType</key>
