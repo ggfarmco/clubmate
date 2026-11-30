@@ -1322,6 +1322,9 @@ func TestFinishMode(t *testing.T) {
 	require.Len(t, prompts, 2)
 	assert.Contains(t, string(prompts[0].Params), "finish mode: ask")
 	assert.Contains(t, string(prompts[1].Params), "finish mode: merge")
+	for _, p := range prompts {
+		assert.Contains(t, string(p.Params), "applies only to a task that changed files")
+	}
 	for _, e := range ofKind(f.transcript(t, workspace, first).Entries, "user") {
 		assert.NotContains(t, e.Text, "Clubmate finish mode")
 	}
@@ -3436,6 +3439,7 @@ func TestChildPolicyNamesParentBranch(t *testing.T) {
 	assert.Contains(t, sent(own), "squashes your branch into feat inside "+repo)
 	assert.NotContains(t, sent(shared), "land it into")
 	assert.Contains(t, sent(shared), "[Clubmate finish mode: child]")
+	assert.NotContains(t, sent(own), "applies only to a task that changed files")
 }
 
 func TestChildOfDefaultBranchOnlyCommits(t *testing.T) {
