@@ -12,13 +12,30 @@ import (
 	"clubmate/plugins/agents/acp"
 )
 
-const promptArmsOffKey = "prompt-arms/off"
+const (
+	promptArmsOffKey = "prompt-arms/off"
+
+	promptUnitSession = "session"
+	promptUnitTree    = "tree"
+)
 
 var (
 	promptExperiments = []promptExperiment{
 		{ID: "decide", Variants: []promptVariant{
 			{Name: "base"},
 			{Name: "decide", Text: "[Clubmate decide] For a choice that has a conventional default, pick the default, say in one line which one you picked, and go on. Ask the user only when the answer changes what you build."},
+		}},
+		{ID: "rca", Kinds: []string{"fix"}, Unit: promptUnitSession, Variants: []promptVariant{
+			{Name: "base"},
+			{Name: "rca", Text: "[Clubmate root cause] Do a root cause analysis before the fix: reproduce the fault on real data or a failing test, fix the cause, and name the other places that have the same fault. A deeper fix, not a bigger one."},
+		}},
+		{ID: "proof", Kinds: []string{"feature", "refactor"}, Unit: promptUnitSession, Variants: []promptVariant{
+			{Name: "base"},
+			{Name: "proof", Text: "[Clubmate acceptance] Before you report done, run an acceptance test on real input (the running app, real data, or a test that failed before) and give the evidence in one line. Your reading of the code is not evidence."},
+		}},
+		{ID: "goal", Top: true, Unit: promptUnitTree, Variants: []promptVariant{
+			{Name: "base"},
+			{Name: "goal", Text: "[Clubmate goal] This applies only to a task that changes files. Before you start, write one line: what must be true for the user after this task. If the task as written does not get there, say so in that line and go on; put the line in each child prompt."},
 		}},
 	}
 
@@ -28,6 +45,9 @@ var (
 
 type promptExperiment struct {
 	ID       string          `json:"id"`
+	Kinds    []string        `json:"kinds,omitempty"`
+	Top      bool            `json:"top,omitempty"`
+	Unit     string          `json:"unit,omitempty"`
 	Variants []promptVariant `json:"variants"`
 }
 
@@ -79,18 +99,17 @@ func (a *app) promptArmsOff(ctx context.Context) []string {
 	return off
 }
 
-func (a *app) newPromptArms(ctx context.Context, sessionID string, inherited promptArms, child bool) promptArms {
-	var off []string
-	if !child {
-		off = a.promptArmsOff(ctx)
-	}
+func (a *app) newPromptArms(ctx context.Context, sessionID, kind string, inherited promptArms, child bool) promptArms {
+	off := a.promptArmsOff(ctx)
 	out := promptArms{}
 	for _, e := range promptExperiments {
-		if child {
+		switch {
+		case !e.covers(kind, child):
+		case child && e.byTree():
 			if v, ok := inherited[e.ID]; ok {
 				out[e.ID] = v
 			}
-		} else if !slices.Contains(off, e.ID) {
+		case !slices.Contains(off, e.ID):
 			out[e.ID] = pickPromptVariant(sessionID, e)
 		}
 	}
@@ -98,6 +117,14 @@ func (a *app) newPromptArms(ctx context.Context, sessionID string, inherited pro
 		return nil
 	}
 	return out
+}
+
+func (e promptExperiment) covers(kind string, child bool) bool {
+	return (len(e.Kinds) == 0 || slices.Contains(e.Kinds, kind)) && !(e.Top && child)
+}
+
+func (e promptExperiment) byTree() bool {
+	return e.Unit != promptUnitSession
 }
 
 func pickPromptVariant(sessionID string, e promptExperiment) string {
@@ -220,6 +247,9 @@ func summarizePromptTrees(trees []treeRow) []promptTreeSum {
 	cells := map[[2]string]*cell{}
 	for _, t := range trees {
 		for exp, variant := range t.PromptArms {
+			if !slices.ContainsFunc(promptExperiments, func(e promptExperiment) bool { return e.ID == exp && e.byTree() }) {
+				continue
+			}
 			key := [2]string{exp, variant}
 			c := cells[key]
 			if c == nil {

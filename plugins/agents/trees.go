@@ -144,9 +144,6 @@ func buildTrees(ctx context.Context, in treeInput) []treeRow {
 			row.Cost += in.costOf(id)
 			if o, ok := in.factsOf(id); ok {
 				row.ToolCalls += o.ToolCalls
-				if row.PromptArms == nil || id == root {
-					row.PromptArms = o.PromptArms
-				}
 			}
 		}
 		for id := range g.reviewers {
@@ -162,6 +159,7 @@ func buildTrees(ctx context.Context, in treeInput) []treeRow {
 		}
 		if o, ok := in.factsOf(root); ok {
 			row.Title = o.Title
+			row.PromptArms = o.PromptArms
 		}
 		rows = append(rows, row)
 	}
