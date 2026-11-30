@@ -1336,6 +1336,22 @@ final class CompanionUITests: XCTestCase {
         XCTAssertTrue(card.buttons["Send answers"].waitForExistence(timeout: 5))
     }
 
+    func testDraggingTheOpenCardDownFoldsItAndUpUnfoldsIt() {
+        let app = launch(open: "agents/agt_0000000000000021", ["-openFixture", "YES"])
+        let card = app.otherElements["open-card"]
+        XCTAssertTrue(card.staticTexts["5 open"].waitForExistence(timeout: 10))
+        XCTAssertTrue(wait(for: card.buttons["Later"], "isEnabled == true"))
+        let grab = card.otherElements["open-grab"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        grab.press(forDuration: 0.05, thenDragTo: grab.withOffset(CGVector(dx: 0, dy: 160)))
+        XCTAssertTrue(card.buttons["Send answers"].waitForNonExistence(timeout: 5))
+        let line = card.buttons.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        line.press(forDuration: 0.05, thenDragTo: line.withOffset(CGVector(dx: 0, dy: -120)))
+        XCTAssertTrue(card.buttons["Send answers"].waitForExistence(timeout: 5))
+        let body = card.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3))
+        body.press(forDuration: 0.05, thenDragTo: body.withOffset(CGVector(dx: 0, dy: 240)), withVelocity: .slow, thenHoldForDuration: 0.2)
+        XCTAssertTrue(card.buttons["Send answers"].waitForNonExistence(timeout: 5))
+    }
+
     func testSelectedBacklogAndMoreRowsAreTintedNotFilledOnIPad() throws {
         try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad, "selection shows only in the iPad columns")
         XCUIDevice.shared.appearance = .light
