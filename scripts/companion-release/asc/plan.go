@@ -339,25 +339,37 @@ func (p *planner) availability(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	var closed []resource
+	var wrong []resource
+	var open, shut []string
 	for _, item := range items {
-		if v, ok := item.Attributes["available"].(bool); !ok || !v {
-			closed = append(closed, item)
+		v, _ := item.Attributes["available"].(bool)
+		want := p.s.available(item.rel("territory"))
+		if v == want {
+			continue
+		}
+		wrong = append(wrong, item)
+		if want {
+			open = append(open, item.rel("territory"))
+		} else {
+			shut = append(shut, item.rel("territory"))
 		}
 	}
-	if len(closed) == 0 {
+	if len(wrong) == 0 {
 		return nil
 	}
-	names := make([]string, 0, len(closed))
-	for _, item := range closed {
-		names = append(names, item.rel("territory"))
+	var lines []string
+	if len(open) > 0 {
+		lines = append(lines, "open "+strings.Join(open, ", "))
 	}
-	p.add("availability", []string{"open " + strings.Join(names, ", ")}, func(ctx context.Context) error {
-		for _, item := range closed {
+	if len(shut) > 0 {
+		lines = append(lines, "close "+strings.Join(shut, ", "))
+	}
+	p.add("availability", lines, func(ctx context.Context) error {
+		for _, item := range wrong {
 			_, err := p.c.send(ctx, "PATCH", "/v1/territoryAvailabilities/"+item.ID, map[string]any{"data": map[string]any{
 				"type":       "territoryAvailabilities",
 				"id":         item.ID,
-				"attributes": map[string]any{"available": true},
+				"attributes": map[string]any{"available": p.s.available(item.rel("territory"))},
 			}})
 			if err != nil {
 				return err
@@ -374,6 +386,9 @@ func (p *planner) createAvailability(ctx context.Context) error {
 		return err
 	}
 	line := fmt.Sprintf("none → all %d territories, available in new territories", len(territories))
+	if len(p.s.ExcludedTerritories) > 0 {
+		line = fmt.Sprintf("none → all %d territories but %s, available in new territories", len(territories), strings.Join(p.s.ExcludedTerritories, ", "))
+	}
 	p.add("availability", []string{line}, func(ctx context.Context) error {
 		refs := make([]any, 0, len(territories))
 		included := make([]any, 0, len(territories))
@@ -383,7 +398,7 @@ func (p *planner) createAvailability(ctx context.Context) error {
 			included = append(included, map[string]any{
 				"type":          "territoryAvailabilities",
 				"id":            local,
-				"attributes":    map[string]any{"available": true, "releaseDate": nil, "preOrderEnabled": false},
+				"attributes":    map[string]any{"available": p.s.available(t.ID), "releaseDate": nil, "preOrderEnabled": false},
 				"relationships": map[string]any{"territory": ref("territories", t.ID)},
 			})
 		}

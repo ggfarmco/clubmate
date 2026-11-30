@@ -23,6 +23,7 @@
     "customerPrice": "0"
   },
   "allTerritories": true,
+  "excludedTerritories": ["CHN"],
   "ageRating": {
     "advertising": false,
     "ageAssurance": false,
