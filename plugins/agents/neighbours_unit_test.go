@@ -96,6 +96,7 @@ func TestNeighboursCheckLandedOnlyForSharedFilesOnce(t *testing.T) {
 func overlapTrees(t *testing.T, a *app, names ...string) (string, map[string]*atomic.Int32) {
 	t.Helper()
 	repo := unitRepo(t)
+	t.Cleanup(a.overlapCache.leads.Wait)
 	runs := map[string]*atomic.Int32{}
 	a.branches.names, a.baseCache.bases = map[string]map[string]string{"w": {}}, map[string]map[string]string{"w": {}}
 	for _, name := range names {
@@ -228,7 +229,7 @@ func TestTouchedFilesRunsOnceForConcurrentCallers(t *testing.T) {
 	c := &overlapCache{}
 	started, release := make(chan struct{}), make(chan struct{})
 	var runs atomic.Int32
-	go c.shared(t.Context(), "one", touchedKey{}, true, func() touched {
+	go c.shared(t.Context(), "one", touchedKey{}, true, func(context.Context) touched {
 		runs.Add(1)
 		close(started)
 		<-release
@@ -237,7 +238,7 @@ func TestTouchedFilesRunsOnceForConcurrentCallers(t *testing.T) {
 	<-started
 	got := make(chan touched, 1)
 	go func() {
-		got <- c.shared(t.Context(), "one", touchedKey{}, true, func() touched {
+		got <- c.shared(t.Context(), "one", touchedKey{}, true, func(context.Context) touched {
 			runs.Add(1)
 			return touched{}
 		})
@@ -257,6 +258,96 @@ func TestTouchedFilesRunsOnceForConcurrentCallers(t *testing.T) {
 	}, time.Second)
 	assert.True(t, res.ok)
 	assert.EqualValues(t, 1, runs.Load())
+}
+
+func TestTouchedFilesOutlivesTheCallersTimeLimit(t *testing.T) {
+	t.Parallel()
+	c := &overlapCache{}
+	release := make(chan struct{})
+	var runs atomic.Int32
+	compute := func(context.Context) touched {
+		runs.Add(1)
+		<-release
+		return touched{at: time.Now(), ok: true}
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	assert.False(t, c.shared(ctx, "one", touchedKey{}, true, compute).ok)
+	close(release)
+
+	testutil.Eventually(t, func() bool { return c.shared(t.Context(), "one", touchedKey{}, true, compute).ok }, time.Second)
+	assert.EqualValues(t, 1, runs.Load())
+}
+
+func TestTouchedFilesOfASessionPrunedMeanwhileAreNotKept(t *testing.T) {
+	t.Parallel()
+	a := &app{registry: newRegistry()}
+	c := &a.overlapCache
+	started, release := make(chan struct{}), make(chan struct{})
+	go c.shared(t.Context(), "gone", touchedKey{}, true, func(context.Context) touched {
+		close(started)
+		<-release
+		return touched{at: time.Now(), ok: true}
+	})
+	<-started
+
+	a.pruneOverlaps()
+	close(release)
+	c.leads.Wait()
+
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	assert.NotContains(t, c.touched, "gone")
+}
+
+func mainCheckoutSessions(t *testing.T, a *app, repo string, ids ...string) *atomic.Int32 {
+	t.Helper()
+	for _, id := range ids {
+		a.sessions[id] = newSession(record{ID: id, Workspace: "w", Status: statusRunning, Worktree: repo}, nil, true, nil)
+	}
+	a.branches.names["w"][repo], a.baseCache.bases["w"][repo+"\x00main"] = "main", ""
+	require.NoError(t, os.WriteFile(filepath.Join(repo, "a.go"), []byte("main"), 0o600))
+	runs := &atomic.Int32{}
+	inner := a.overlapCache.touchedOf
+	a.overlapCache.touchedOf = func(ctx context.Context, tree, base string) (gitrepo.Touched, error) {
+		if tree == repo {
+			runs.Add(1)
+			return gitrepo.TouchedFiles(ctx, tree, base)
+		}
+		return inner(ctx, tree, base)
+	}
+	return runs
+}
+
+func TestDefaultBranchSessionsAreNotComputedWithoutAPairingBranch(t *testing.T) {
+	t.Parallel()
+	a := &app{registry: newRegistry(), uiState: newUIState()}
+	a.goneWorkspaces["w"] = true
+	repo, feat := overlapTrees(t, a, "feat")
+	runs := mainCheckoutSessions(t, a, repo, "home1", "home2")
+
+	assert.Empty(t, a.neighbours(t.Context(), a.sessions["home1"].snapshot()))
+	a.refreshOverlaps("w")
+
+	assert.Zero(t, runs.Load())
+	assert.EqualValues(t, 1, feat[filepath.Join(repo, ".worktrees", "feat")].Load())
+}
+
+func TestDefaultBranchSessionPairsWithABranchOnAnotherBase(t *testing.T) {
+	t.Parallel()
+	a := &app{registry: newRegistry()}
+	repo, _ := overlapTrees(t, a, "feat")
+	out, err := exec.Command("git", "-C", repo, "branch", "other").CombinedOutput()
+	require.NoError(t, err, string(out))
+	a.baseCache.bases["w"][filepath.Join(repo, ".worktrees", "feat")+"\x00feat"] = "other"
+	mainCheckoutSessions(t, a, repo, "home")
+
+	got := a.neighbours(t.Context(), a.sessions["home"].snapshot())
+
+	require.Len(t, got, 1)
+	assert.Equal(t, "feat", got[0].id)
+	assert.Equal(t, []string{"a.go"}, got[0].files)
 }
 
 func TestRefreshOverlapsDropsGoneSessions(t *testing.T) {
