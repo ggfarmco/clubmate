@@ -22,6 +22,7 @@ check() {
 
 check "version" "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$plist")" "$version"
 check "build" "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$plist")" "$build"
+check "bundle name" "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleName' "$plist")" "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleDisplayName' "$plist")"
 check "bundle id" "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$plist")" "com.clubmate.companion"
 check "non-exempt encryption" "$(/usr/libexec/PlistBuddy -c 'Print :ITSAppUsesNonExemptEncryption' "$plist" 2>/dev/null || echo missing)" "false"
 check "privacy manifest" "$([ -f "$app/PrivacyInfo.xcprivacy" ] && plutil -lint -s "$app/PrivacyInfo.xcprivacy" && echo present || echo missing)" "present"
