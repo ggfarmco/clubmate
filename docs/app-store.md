@@ -55,7 +55,11 @@ Matches `client/Companion/PrivacyInfo.xcprivacy` and [privacy.md](privacy.md).
 
 ## Screenshots
 
-Required: one iPhone set and one iPad 13-inch set (the app supports iPad). Check the current sizes on Apple's [screenshot specifications](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications) page before you export. They are made in the simulator from the demo mode, not by hand. `make companion-store ASC_CMD=apply` uploads them from `design/app-store/screenshots/iphone` and `…/ipad`; a size that is no App Store size stops the tool before it writes.
+Required: one iPhone set and one iPad 13-inch set (the app supports iPad). On Apple's [screenshot specifications](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications) page (checked 30 Nov 2026) the required iPhone class is "Dynamic Island, medium" (1179 × 2556 or 1206 × 2622 portrait) and the required iPad class is 13-inch (2064 × 2752 or 2048 × 2732); larger iPhone sizes are optional. Recheck the page before you export.
+
+The five shots of each set are in `design/app-store/screenshots/` (`iphone/` 1206 × 2622, `ipad/` 2064 × 2752): agents list with a session that needs you, a transcript with a permission request, backlog, a doc, Mac details. They are made in the simulator from the demo mode by `AppStoreShotsUITests`, not by hand; `design/app-store/screenshots/README.md` has the command that makes them again. `make companion-store ASC_CMD=apply` uploads them; a size that is no App Store size stops the tool before it writes. "Claude" is not visible in them (guideline 5.2).
+
+In the demo, documents load nothing from the network: an HTML artifact gets a local-only content security policy when `\.demoMode` is true (`ArtifactScheme.localPolicy`), and a markdown doc always has `img-src data:` and no remote script or connection in its page template (tests `testLocalArtifactRefusesRemoteLoads`, `testMarkdownDocumentCannotLoadRemoteImagesScriptsOrConnections`).
 
 ## Metadata
 

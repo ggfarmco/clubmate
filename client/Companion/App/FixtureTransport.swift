@@ -19,9 +19,9 @@ final class FixtureTransport: HTTPTransport {
     private let channels = Mutex<(opened: Int, open: [String: (TunnelChannel, FixtureServer)])>((0, [:]))
     #endif
 
-    init(directory: URL, offlineAfter: Duration? = nil) {
-        fallback = FixtureServer(directory: directory, mac: .studio)
-        servers = [FixtureMac.pro.host: FixtureServer(directory: directory, mac: .pro), FixtureMac.air.host: FixtureServer(directory: directory, mac: .air)]
+    init(directory: URL, offlineAfter: Duration? = nil, demo: Bool = false) {
+        fallback = FixtureServer(directory: directory, mac: .studio, demo: demo)
+        servers = [FixtureMac.pro.host: FixtureServer(directory: directory, mac: .pro, demo: demo), FixtureMac.air.host: FixtureServer(directory: directory, mac: .air, demo: demo)]
         offline = offlineAfter.map { .now + $0 }
         latency = .milliseconds(FixtureFlags.object(forKey: "latency") == nil ? 120 : FixtureFlags.integer(forKey: "latency"))
         jitter = max(FixtureFlags.integer(forKey: "latencyJitter"), 0)
@@ -189,6 +189,7 @@ struct FixtureMac: Sendable {
 
 actor FixtureServer {
     private let mac: FixtureMac
+    private let demo: Bool
     private let workspace: String
     private var colour: String
     private var ownName: String?
@@ -233,8 +234,9 @@ actor FixtureServer {
     private lazy var awakeHours = awakeScene == "hours" ? 4 : 0
     private lazy var awakeUntil: Date? = awakeScene == "hours" ? Date.now.addingTimeInterval(4 * 3600) : nil
 
-    init(directory: URL, mac: FixtureMac) {
+    init(directory: URL, mac: FixtureMac, demo: Bool = false) {
         self.mac = mac
+        self.demo = demo
         workspace = mac.workspaces[0].id
         colour = mac.colour
         let decode = { (name: String) in
@@ -285,7 +287,7 @@ actor FixtureServer {
         if sessions.count > 1, let id = sessions[1]["id"]?.stringValue {
             transcripts[id] = ["entries": .array([
                 Self.entry("user", "prompt-1", text: "Explain the checkout flow"),
-                Self.entry("agent", "agent-1", text: "Checkout runs in three steps: *validate*, *reserve*, *charge* ([the retries plan](docs/checkout-retries.md)).\n\n- **validate** checks the cart\n- **reserve** holds stock for 10 minutes\n- **charge** calls the payment provider, see `docs/payments.md`; retries are #7, the stale cart badge is #9 (PR #3 is unrelated)\n\nThe flow is drawn in `docs/checkout-flow.mmd`, the numbers are in `docs/conversion.html`, the funnel in `docs/checkout-funnel.png` and the screen in `build/screens/checkout.png` (the old `docs/old-flow.png` is gone).\n\nShould I add retries to the charge step?", docLinks: ["docs/checkout-retries.md": "/Users/me/src/shop/docs/checkout-retries.md", "docs/payments.md": "/Users/me/src/shop/docs/payments.md", "docs/checkout-flow.mmd": "/Users/me/src/shop/docs/checkout-flow.mmd", "docs/conversion.html": "/Users/me/src/shop/docs/conversion.html"], docCards: [
+                Self.entry("agent", "agent-1", text: "Checkout runs in three steps: *validate*, *reserve*, *charge* ([the retries plan](docs/checkout-retries.md)).\n\n- **validate** checks the cart\n- **reserve** holds stock for 10 minutes\n- **charge** calls the payment provider, see `docs/payments.md`; retries are #7, the stale cart badge is #9 (PR #3 is unrelated)\n\nThe flow is drawn in `docs/checkout-flow.mmd`, the numbers are in `docs/conversion.html`, the funnel in `docs/checkout-funnel.png` and the screen in `build/screens/checkout.png` (the previous version is `docs/old-flow.png`).\n\nShould I add retries to the charge step?", docLinks: ["docs/checkout-retries.md": "/Users/me/src/shop/docs/checkout-retries.md", "docs/payments.md": "/Users/me/src/shop/docs/payments.md", "docs/checkout-flow.mmd": "/Users/me/src/shop/docs/checkout-flow.mmd", "docs/conversion.html": "/Users/me/src/shop/docs/conversion.html"], docCards: [
                     Self.docCard("/Users/me/src/shop/docs/checkout-retries.md", kind: "markdown", title: "Checkout retries", presented: true),
                     Self.docCard("/Users/me/src/shop/docs/checkout-flow.mmd", kind: "mermaid", title: "checkout-flow"),
                     Self.docCard("/Users/me/src/shop/docs/conversion.html", kind: "artifact", title: "Checkout conversion"),
@@ -669,7 +671,7 @@ actor FixtureServer {
             publish("remote.identity", ["computer": computer])
             return (200, Self.json(["result": .object(["computer": computer])]))
         case "command" where params["id"]?.stringValue == "agents.image":
-            guard let image = Self.image(params["args"]?["path"]?.stringValue ?? "") else {
+            guard let image = Self.image(params["args"]?["path"]?.stringValue ?? "", demo: demo) else {
                 return (200, Self.json(["error": .object(["code": .string("internal"), "message": .string("open: no such file or directory")])]))
             }
             return (200, Self.json(["result": .object(["mimeType": .string("image/png"), "data": .string(image.base64EncodedString())])]))
@@ -1899,12 +1901,14 @@ actor FixtureServer {
         return .object(fields)
     }
 
-    private static func image(_ path: String) -> Data? {
+    private static func image(_ path: String, demo: Bool) -> Data? {
         switch URL(filePath: path).lastPathComponent {
         case "checkout-funnel.png":
             return funnel(CGSize(width: 1200, height: 750), bars: [1.0, 0.72, 0.51, 0.38])
         case "checkout.png":
             return funnel(CGSize(width: 780, height: 1688), bars: [0.9, 0.6, 0.3])
+        case "old-flow.png" where demo:
+            return funnel(CGSize(width: 1200, height: 750), bars: [0.8, 0.5, 0.3])
         case "icon.png":
             return checker(CGSize(width: 60, height: 40))
         case let name where name.hasPrefix("shot-"):

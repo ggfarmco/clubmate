@@ -57,6 +57,30 @@ final class DocumentTests: XCTestCase {
         XCTAssertFalse(html.replacingOccurrences(of: "http-equiv", with: "").contains("http"))
     }
 
+    func testMarkdownDocumentCannotLoadRemoteImagesScriptsOrConnections() async throws {
+        let page = DocumentController()
+        page.webView.frame = CGRect(x: 0, y: 0, width: 400, height: 300)
+        page.show(DocumentContent(path: "/r/a.md", html: "<p>text</p><img src=\"https://example.com/a.png\">", rev: 1), theme: .mate(dark: true), size: .fill)
+        await page.settled()
+        let violations = try await page.webView.callAsyncJavaScript("""
+            const seen = []
+            document.addEventListener('securitypolicyviolation', e => seen.push(e.violatedDirective))
+            const image = document.body.appendChild(document.createElement('img'))
+            image.src = 'https://example.com/b.png'
+            const script = document.body.appendChild(document.createElement('script'))
+            script.src = 'https://example.com/c.js'
+            try { await fetch('https://example.com/d') } catch (e) {}
+            const has = prefix => seen.some(d => d.startsWith(prefix))
+            for (let i = 0; i < 500 && !(has('img-src') && has('script-src') && (has('connect-src') || has('default-src'))); i++) {
+                await new Promise(resolve => setTimeout(resolve, 10))
+            }
+            return seen
+            """, contentWorld: .page) as? [String] ?? []
+        XCTAssertTrue(violations.contains { $0.hasPrefix("img-src") }, "\(violations)")
+        XCTAssertTrue(violations.contains { $0.hasPrefix("script-src") }, "\(violations)")
+        XCTAssertTrue(violations.contains { $0.hasPrefix("connect-src") || $0.hasPrefix("default-src") }, "\(violations)")
+    }
+
     func testBundledMonoIsRegisteredAndLoadsInPages() async throws {
         XCTAssertTrue(BundledFonts.register())
         let font = CTFontCreateWithName(BundledFonts.mono as CFString, 12, nil)

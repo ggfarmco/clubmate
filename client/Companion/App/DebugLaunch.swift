@@ -12,6 +12,10 @@ enum DebugLaunch {
         UserDefaults.standard.string(forKey: "sdui-gallery")
     }
 
+    static var demoFixtures: URL? {
+        UserDefaults.standard.string(forKey: "demoFixtures").map { URL(filePath: $0, directoryHint: .isDirectory) }
+    }
+
     static func dumpDelivered() {
         guard let path = UserDefaults.standard.string(forKey: "deliveredDump") else { return }
         Task { @MainActor in

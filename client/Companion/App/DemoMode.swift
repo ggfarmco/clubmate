@@ -59,7 +59,7 @@ final class DemoSession {
 
     init(folder: URL, defaults: UserDefaults, device: DeviceIdentity, fixtures: URL) {
         let store = ComputerStore(file: folder.appending(path: "computers.json"), vault: MemoryTokenVault())
-        let model = CompanionModel(store: store, transport: FixtureTransport(directory: fixtures), device: device, policy: .tailnet, cursors: defaults, queueFile: folder.appending(path: "queue.json"), reportsDir: folder.appending(path: "reports", directoryHint: .isDirectory), listsDir: folder.appending(path: "lists", directoryHint: .isDirectory))
+        let model = CompanionModel(store: store, transport: FixtureTransport(directory: fixtures, demo: true), device: device, policy: .tailnet, cursors: defaults, queueFile: folder.appending(path: "queue.json"), reportsDir: folder.appending(path: "reports", directoryHint: .isDirectory), listsDir: folder.appending(path: "lists", directoryHint: .isDirectory))
         let navigation = AppNavigation(restore: false, fresh: true, defaults: defaults)
         navigation.model = model
         let voice = VoiceSession(runner: { model.connection($0) }, source: VoiceCapture(), target: { navigation.voiceTarget(model) })

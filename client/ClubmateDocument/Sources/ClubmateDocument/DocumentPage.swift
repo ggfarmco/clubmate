@@ -6,13 +6,15 @@ public struct DocumentContent: Equatable, Sendable {
     public let rev: Int
     public let anchor: String?
     public let kind: DocumentKind
+    public let remote: Bool
 
-    public init(path: String, html: String, rev: Int, anchor: String? = nil, kind: DocumentKind = .markdown) {
+    public init(path: String, html: String, rev: Int, anchor: String? = nil, kind: DocumentKind = .markdown, remote: Bool = true) {
         self.path = path
         self.html = html
         self.rev = rev
         self.anchor = anchor
         self.kind = kind
+        self.remote = remote
     }
 }
 

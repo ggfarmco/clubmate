@@ -263,7 +263,7 @@ final class DocumentController: NSObject, WKNavigationDelegate, WKUIDelegate, Fi
                 webView.loadHTMLString(DocumentPage.html(request.content, theme: request.theme, size: request.size), baseURL: DocumentScheme.base)
             case .artifact:
                 installTheme(request.theme)
-                let url = artifact.serve(path: request.content.path, html: request.content.html)
+                let url = artifact.serve(path: request.content.path, html: request.content.html, remote: request.content.remote)
                 artifactLoad = url
                 webView.load(URLRequest(url: url))
             }

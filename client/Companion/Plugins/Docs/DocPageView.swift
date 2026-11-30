@@ -17,6 +17,7 @@ struct DocPageView: View {
     @Environment(\.documentReading) private var reading
     @Environment(\.backChipShown) private var chip
     @Environment(\.sectionLine) private var sectionLine
+    @Environment(\.demoMode) private var demoMode
 
     init(connection: ComputerConnection, workspace: String, path: String, anchor: String?) {
         self.connection = connection
@@ -92,7 +93,7 @@ struct DocPageView: View {
     @ViewBuilder
     private var content: some View {
         if let page = store.stack.last {
-            DocumentWebView(content: DocumentContent(path: page.path, html: page.isArtifact ? page.html : SDUIPage(title: title, find: find).dropTitle(page.html), rev: page.rev, anchor: page.anchor, kind: page.isArtifact ? .artifact : .markdown), theme: theme, size: .fill, find: find, header: pad && !page.isArtifact ? AnyView(PageHeaderColumn(title: title, meta: sectionLine)) : nil, onScroll: reading?.scroll, onTextTap: reading?.tap, hardTopEdge: reading?.active == true, onLink: follow)
+            DocumentWebView(content: DocumentContent(path: page.path, html: page.isArtifact ? page.html : SDUIPage(title: title, find: find).dropTitle(page.html), rev: page.rev, anchor: page.anchor, kind: page.isArtifact ? .artifact : .markdown, remote: !demoMode), theme: theme, size: .fill, find: find, header: pad && !page.isArtifact ? AnyView(PageHeaderColumn(title: title, meta: sectionLine)) : nil, onScroll: reading?.scroll, onTextTap: reading?.tap, hardTopEdge: reading?.active == true, onLink: follow)
                 .ignoresSafeArea(.container, edges: [.top, .bottom])
         } else if let error = store.error {
             ContentUnavailableView("Can't Open Document", systemImage: "doc.questionmark", description: Text(error))
