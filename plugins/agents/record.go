@@ -97,6 +97,7 @@ type record struct {
 	ModelName       string         `json:"modelName,omitempty"`
 	EffortName      string         `json:"effortName,omitempty"`
 	Exp             *expTag        `json:"exp,omitempty"`
+	Prompts         *promptVersion `json:"prompts,omitempty"`
 	StartNotice     string         `json:"startNotice,omitempty"`
 	Night           string         `json:"night,omitempty"`
 	NightSealed     bool           `json:"nightSealed,omitempty"`

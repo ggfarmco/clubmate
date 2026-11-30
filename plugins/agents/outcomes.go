@@ -60,30 +60,32 @@ type landingOutcome struct {
 	Into      string             `json:"into"`
 	Source    string             `json:"source,omitempty"`
 	Worktree  string             `json:"worktree,omitempty"`
+	Repo      string             `json:"repo,omitempty"`
 	Squash    string             `json:"squash"`
 	Costs     map[string]float64 `json:"costs,omitempty"`
 	QueueWait float64            `json:"queueWait,omitempty"`
 }
 
 type sessionOutcome struct {
-	Session     string    `json:"session"`
-	Workspace   string    `json:"workspace"`
-	Title       string    `json:"title"`
-	Parent      string    `json:"parent,omitempty"`
-	Worktree    string    `json:"worktree,omitempty"`
-	Kind        string    `json:"kind,omitempty"`
-	Size        string    `json:"size,omitempty"`
-	Arm         string    `json:"arm,omitempty"`
-	ArmBy       string    `json:"armBy,omitempty"`
-	Model       string    `json:"model,omitempty"`
-	Effort      string    `json:"effort,omitempty"`
-	CreatedAt   time.Time `json:"createdAt"`
-	LastTurnEnd time.Time `json:"lastTurnEnd,omitzero"`
-	Turns       int       `json:"turns"`
-	Cost        float64   `json:"cost"`
-	GateFor     *gateFor  `json:"gateFor,omitempty"`
-	Night       bool      `json:"night,omitempty"`
-	Closed      bool      `json:"closed,omitempty"`
+	Session     string         `json:"session"`
+	Workspace   string         `json:"workspace"`
+	Title       string         `json:"title"`
+	Parent      string         `json:"parent,omitempty"`
+	Worktree    string         `json:"worktree,omitempty"`
+	Kind        string         `json:"kind,omitempty"`
+	Size        string         `json:"size,omitempty"`
+	Arm         string         `json:"arm,omitempty"`
+	ArmBy       string         `json:"armBy,omitempty"`
+	Model       string         `json:"model,omitempty"`
+	Effort      string         `json:"effort,omitempty"`
+	CreatedAt   time.Time      `json:"createdAt"`
+	LastTurnEnd time.Time      `json:"lastTurnEnd,omitzero"`
+	Turns       int            `json:"turns"`
+	Cost        float64        `json:"cost"`
+	GateFor     *gateFor       `json:"gateFor,omitempty"`
+	Prompts     *promptVersion `json:"prompts,omitempty"`
+	Night       bool           `json:"night,omitempty"`
+	Closed      bool           `json:"closed,omitempty"`
 }
 
 type landingVerdict struct {
@@ -102,6 +104,8 @@ type landingRow struct {
 	Changes   int              `json:"changes"`
 	Verdicts  []landingVerdict `json:"verdicts"`
 	Reviewers []string         `json:"reviewers"`
+	Deferred  int              `json:"deferred"`
+	Repairs   []string         `json:"repairs"`
 }
 
 type outcomeRow struct {
@@ -119,8 +123,9 @@ type outcomesArgs struct {
 }
 
 type outcomesResult struct {
-	Outcomes []outcomeRow `json:"outcomes"`
-	Arms     []armSummary `json:"arms"`
+	Outcomes       []outcomeRow `json:"outcomes"`
+	Arms           []armSummary `json:"arms"`
+	RepairsPending bool         `json:"repairsPending,omitempty"`
 }
 
 type armSummary struct {
@@ -133,6 +138,8 @@ type armSummary struct {
 	MeanCostToLanding   float64 `json:"meanCostToLanding"`
 	ChangesShare        float64 `json:"changesShare"`
 	MedianWallSeconds   int64   `json:"medianWallSeconds"`
+	RepairedShare       float64 `json:"repairedShare"`
+	MeanDeferred        float64 `json:"meanDeferred"`
 }
 
 type outcomeJournal struct {
@@ -292,6 +299,9 @@ func (a *app) forgetJournaled(id string) {
 
 func (a *app) journalLanding(workspaceID string, args landGateArgs) {
 	l := landingOutcome{Lander: args.Session, Into: args.Into, Source: args.Source, Worktree: args.Worktree, Squash: args.Commit, Costs: map[string]float64{}, QueueWait: a.queueWait(args)}
+	if args.Target != "" {
+		l.Repo = gitrepo.Canonical(args.Target)
+	}
 	builder, fixers := a.builderOf(args)
 	if builder != nil {
 		l.Builder = builder.snapshot().ID
@@ -386,6 +396,7 @@ func (s *session) outcomeLocked() sessionOutcome {
 		Turns:       s.turn,
 		Cost:        s.costTotal,
 		GateFor:     rec.GateFor,
+		Prompts:     rec.Prompts,
 		Night:       rec.Night != "",
 		Closed:      rec.closed(),
 	}
@@ -439,6 +450,11 @@ func (a *app) outcomesCommand(_ context.Context, cmd pluginsdk.CommandRun, args 
 		args.Workspace = cmd.WorkspaceID
 	}
 	j := a.journal()
+	pending := a.refreshRepairs(j.landings)
+	repairs := map[string][]string{}
+	if a.repairs != nil {
+		repairs = a.repairs.repairsOf()
+	}
 	live := map[string]*session{}
 	recs := map[string]record{}
 	for _, s := range a.allSessions() {
@@ -519,6 +535,7 @@ func (a *app) outcomesCommand(_ context.Context, cmd pluginsdk.CommandRun, args 
 		}
 		if e, ok := builders[id]; ok {
 			l := j.landingRow(e, gates, created)
+			l.Repairs = append([]string{}, repairs[l.Squash]...)
 			row.Landing = &l
 			for _, r := range l.Reviewers {
 				row.ReviewersCost += costOf(r)
@@ -533,7 +550,7 @@ func (a *app) outcomesCommand(_ context.Context, cmd pluginsdk.CommandRun, args 
 	slices.SortFunc(rows, func(x, y outcomeRow) int {
 		return cmp.Or(x.CreatedAt.Compare(y.CreatedAt), strings.Compare(x.Session, y.Session))
 	})
-	return outcomesResult{Outcomes: rows, Arms: summarizeArms(rows)}, nil
+	return outcomesResult{Outcomes: rows, Arms: summarizeArms(rows), RepairsPending: pending}, nil
 }
 
 func summarizeArms(rows []outcomeRow) []armSummary {
@@ -543,6 +560,8 @@ func summarizeArms(rows []outcomeRow) []armSummary {
 		walls    []int64
 		verdicts int
 		changes  int
+		repaired int
+		deferred int
 	}
 	cells := map[[3]string]*cell{}
 	for _, r := range rows {
@@ -564,6 +583,10 @@ func summarizeArms(rows []outcomeRow) []armSummary {
 			c.costs = append(c.costs, r.CostToLanding)
 			c.verdicts += len(r.Landing.Verdicts)
 			c.changes += r.Landing.Changes
+			c.deferred += r.Landing.Deferred
+			if len(r.Landing.Repairs) > 0 {
+				c.repaired++
+			}
 		}
 	}
 	out := []armSummary{}
@@ -576,6 +599,8 @@ func summarizeArms(rows []outcomeRow) []armSummary {
 			}
 			s.MeanCostToLanding = sum / float64(len(c.costs))
 			s.MedianCostToLanding = median(c.costs)
+			s.RepairedShare = float64(c.repaired) / float64(len(c.costs))
+			s.MeanDeferred = float64(c.deferred) / float64(len(c.costs))
 		}
 		if c.verdicts > 0 {
 			s.ChangesShare = float64(c.changes) / float64(c.verdicts)
@@ -619,6 +644,7 @@ func (j outcomeJournal) landingRow(e outcomeEntry, gates map[string]*gateFor, cr
 		if v.Outcome == gateChanges {
 			row.Changes++
 		}
+		row.Deferred += len(v.Deferred)
 		if v.By == landgate.ByReviewer || v.By == landgate.ByCheck || v.By == landgate.ByCarried {
 			row.Rounds++
 		}

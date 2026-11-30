@@ -1,6 +1,8 @@
 package main_test
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -23,7 +25,11 @@ type outcomeRow struct {
 	Cost          float64 `json:"cost"`
 	ReviewersCost float64 `json:"reviewersCost"`
 	CostToLanding float64 `json:"costToLanding"`
-	Landing       *struct {
+	Prompts       struct {
+		Clubmate string `json:"clubmate"`
+		Repo     string `json:"repo"`
+	} `json:"prompts"`
+	Landing *struct {
 		Lander    string   `json:"lander"`
 		Builder   string   `json:"builder"`
 		Fixers    []string `json:"fixers"`
@@ -136,7 +142,7 @@ func TestOutcomeBindsLandingToChildBuilderWithReviewCost(t *testing.T) {
 	assert.Equal(t, kid.Session, blamed.Attributions[0].Builder)
 }
 
-func TestOutcomeAutoModelPicksAnArmAndCountsOnlyAuto(t *testing.T) {
+func TestOutcomeAutoModelPicksAnArmOrTheKindsSettledModelAndCountsOnlyPicked(t *testing.T) {
 	t.Parallel()
 	f := start(t, map[string]any{
 		"configs": []map[string]any{
@@ -148,22 +154,26 @@ func TestOutcomeAutoModelPicksAnArmAndCountsOnlyAuto(t *testing.T) {
 	f.prompt(t, workspace, parent, "orchestrate")
 	f.waitStatus(t, workspace, parent, "done")
 
-	auto := f.newChild(t, workspace, parent, map[string]any{"prompt": "go", "model": "auto", "kind": "fix", "size": "S"}).Session
+	auto := f.newChild(t, workspace, parent, map[string]any{"prompt": "go", "model": "auto", "kind": "feature", "size": "S"}).Session
 	fable := f.newChild(t, workspace, parent, map[string]any{"prompt": "go", "model": "fable", "kind": "review"}).Session
+	fix := f.newChild(t, workspace, parent, map[string]any{"prompt": "go", "model": "auto", "kind": "fix", "size": "S"}).Session
 	f.waitStatus(t, workspace, auto, "done")
 	f.waitStatus(t, workspace, fable, "done")
+	f.waitStatus(t, workspace, fix, "done")
 
 	var listed []expListed
 	require.NoError(t, f.run(t, workspace, "agents.sessions", map[string]any{}, &listed))
 	i := slices.IndexFunc(listed, func(r expListed) bool { return r.ID == auto })
 	require.GreaterOrEqual(t, i, 0)
-	assert.Equal(t, []string{"fix", "S", "auto"}, []string{listed[i].Exp.Kind, listed[i].Exp.Size, listed[i].Exp.ArmBy})
+	assert.Equal(t, []string{"feature", "S", "auto"}, []string{listed[i].Exp.Kind, listed[i].Exp.Size, listed[i].Exp.ArmBy})
 	assert.Contains(t, []string{"opus", "sonnet"}, listed[i].Exp.Arm)
 
 	row := f.outcome(t, workspace, auto, func(r outcomeRow) bool { return r.Model == r.Arm })
-	assert.Equal(t, []string{"fix", "S", listed[i].Exp.Arm, "auto"}, []string{row.Kind, row.Size, row.Arm, row.ArmBy})
+	assert.Equal(t, []string{"feature", "S", listed[i].Exp.Arm, "auto"}, []string{row.Kind, row.Size, row.Arm, row.ArmBy})
 	kept := f.outcome(t, workspace, fable, func(r outcomeRow) bool { return r.Model == "fable" })
 	assert.Equal(t, []string{"review", "fable", "caller"}, []string{kept.Kind, kept.Arm, kept.ArmBy})
+	settled := f.outcome(t, workspace, fix, func(r outcomeRow) bool { return r.Model == "sonnet" })
+	assert.Equal(t, []string{"fix", "sonnet", "settled"}, []string{settled.Kind, settled.Arm, settled.ArmBy})
 	var out struct {
 		Arms []struct {
 			Kind string `json:"kind"`
@@ -174,7 +184,28 @@ func TestOutcomeAutoModelPicksAnArmAndCountsOnlyAuto(t *testing.T) {
 	}
 	require.NoError(t, f.run(t, workspace, "agents.outcomes", map[string]any{}, &out))
 	require.Len(t, out.Arms, 1)
-	assert.Equal(t, []any{"fix", "S", row.Arm, 1}, []any{out.Arms[0].Kind, out.Arms[0].Size, out.Arms[0].Arm, out.Arms[0].N})
+	assert.Equal(t, []any{"feature", "S", row.Arm, 1}, []any{out.Arms[0].Kind, out.Arms[0].Size, out.Arms[0].Arm, out.Arms[0].N})
+}
+
+func TestOutcomeKeepsThePromptVersionsTheSessionStartedWith(t *testing.T) {
+	t.Parallel()
+	f := start(t, map[string]any{})
+	repo := newRepo(t)
+	write(t, filepath.Join(repo, "CLAUDE.md"), "rules\n")
+	workspace := f.workspace(t, repo)
+	parent := f.newSession(t, workspace)
+	f.prompt(t, workspace, parent, "orchestrate")
+	f.waitStatus(t, workspace, parent, "done")
+	kid := f.newChild(t, workspace, parent, map[string]any{"prompt": "go"}).Session
+	f.waitStatus(t, workspace, kid, "done")
+	sum := sha256.Sum256([]byte("CLAUDE.md\x00rules\n\x00"))
+	want := hex.EncodeToString(sum[:])[:12]
+
+	write(t, filepath.Join(repo, "CLAUDE.md"), "other rules\n")
+	f.restartPlugin(t, workspace)
+
+	row := f.outcome(t, workspace, kid, func(r outcomeRow) bool { return r.Prompts.Clubmate != "" })
+	assert.Equal(t, want, row.Prompts.Repo)
 }
 
 func TestOutcomeKeepsCostAfterSessionIsDeleted(t *testing.T) {

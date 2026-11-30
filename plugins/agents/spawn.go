@@ -89,6 +89,7 @@ func (a *app) newSession(ctx context.Context, h *pluginsdk.Host, workspaceID, fr
 			rec.ParentSession, root = prec.ID, prec.Worktree
 		}
 	}
+	origin := root
 	var plan worktreeNewArgs
 	var ready *setup
 	switch {
@@ -116,6 +117,10 @@ func (a *app) newSession(ctx context.Context, h *pluginsdk.Host, workspaceID, fr
 		root = args.worktree
 	}
 	rec.Worktree = root
+	if args.Repo != "" {
+		origin = plan.Repo
+	}
+	rec.Prompts = promptsAt(instructionsDir(root, origin))
 	if err := a.toolGatesAllow(ctx, ag, root); err != nil {
 		return newResult{}, err
 	}
