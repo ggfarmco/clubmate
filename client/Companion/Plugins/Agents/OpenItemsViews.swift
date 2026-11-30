@@ -162,6 +162,7 @@ struct OpenItemsCard: View {
     @State private var sending = false
     @State private var failure: String?
     @State private var contentHeight: CGFloat = 0
+    @State private var dragging = false
 
     var body: some View {
         DockCard(neutral: true) {
@@ -198,21 +199,38 @@ struct OpenItemsCard: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
+        .gesture(DragGesture(minimumDistance: 12).onEnded { value in
+            if value.translation.height < -24 { Motion.disclose { draft.unfolded = true } }
+        })
     }
 
     private var full: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 10) {
-                SessionGlyphView(glyph: .open)
-                Text("Open after this turn")
-                    .font(.subheadline.weight(.semibold))
-                    .lineLimit(1)
-                Spacer(minLength: 0)
-                OpenCountChip(text: countLabel)
+            VStack(spacing: 0) {
+                Capsule()
+                    .fill(Color(uiColor: .tertiaryLabel))
+                    .frame(width: 36, height: 5)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 14)
+                    .accessibilityHidden(true)
+                HStack(spacing: 10) {
+                    SessionGlyphView(glyph: .open)
+                    Text("Open after this turn")
+                        .font(.subheadline.weight(.semibold))
+                        .lineLimit(1)
+                    Spacer(minLength: 0)
+                    OpenCountChip(text: countLabel)
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, 4)
+                .padding(.bottom, 10)
             }
-            .padding(.horizontal, 16)
-            .padding(.top, 14)
-            .padding(.bottom, 10)
+            .contentShape(.rect)
+            .gesture(DragGesture(minimumDistance: 8).onEnded { value in
+                if value.translation.height > 24, blocked == nil, !sending { run(later) }
+            })
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("open-grab")
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
@@ -236,7 +254,13 @@ struct OpenItemsCard: View {
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
                 }
                 .frame(maxHeight: contentHeight)
-                .scrollBounceBehavior(.basedOnSize)
+                .scrollBounceBehavior(.always, axes: .vertical)
+                .onScrollGeometryChange(for: Bool.self) { geometry in
+                    geometry.contentOffset.y + geometry.contentInsets.top < -56
+                } action: { _, pulled in
+                    if pulled, dragging, blocked == nil, !sending { run(later) }
+                }
+                .onScrollPhaseChange { _, phase in dragging = phase == .interacting }
                 .task(id: focused.wrappedValue) {
                     guard let item = focused.wrappedValue else { return }
                     try? await Task.sleep(for: .milliseconds(350))
