@@ -41,6 +41,15 @@ html_escape() {
   sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g'
 }
 
+notes_html() {
+  awk '
+    /^### / { if (list) print "</ul>"; list = 0; print "<h3>" substr($0, 5) "</h3>"; next }
+    /^- / { if (!list) print "<ul>"; list = 1; print "<li>" substr($0, 3) "</li>"; next }
+    /[^[:space:]]/ { if (list) print "</ul>"; list = 0; print "<p>" $0 "</p>" }
+    END { if (list) print "</ul>" }
+  '
+}
+
 SIGN_UPDATE="$(sparkle_bin)/sign_update"
 sign() {
   local signature
@@ -78,7 +87,7 @@ SESSION_PROTOCOL="$(plutil -extract sessionProtocol raw - <<<"$VERSION_JSON")"
 LENGTH="$(stat -f %z "$DMG")"
 PUB_DATE="$(LC_ALL=C date -u '+%a, %d %b %Y %H:%M:%S +0000')"
 URL="$RELEASE_URL/Clubmate-$VERSION.dmg"
-NOTES="$("$ROOT/scripts/release/notes.sh" "v$VERSION" | html_escape | sed -e 's/^- \(.*\)$/<li>\1<\/li>/')"
+NOTES="$("$ROOT/scripts/release/notes.sh" "v$VERSION" | html_escape | notes_html)"
 
 mkdir -p "$(dirname "$OUT")"
 cat >"$OUT" <<XML
@@ -94,9 +103,9 @@ cat >"$OUT" <<XML
       <sparkle:shortVersionString>$VERSION</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
       <clubmate:sessionProtocol>$SESSION_PROTOCOL</clubmate:sessionProtocol>
-      <description><![CDATA[<ul>
+      <description><![CDATA[
 $NOTES
-</ul>]]></description>
+]]></description>
       <enclosure url="$URL" length="$LENGTH" type="application/octet-stream" sparkle:edSignature="$SIGNATURE"/>$DELTA_XML
     </item>
   </channel>
