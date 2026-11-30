@@ -8,10 +8,12 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"os/exec"
 	"path"
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -1690,11 +1692,67 @@ func docsOnly(ctx context.Context, repo, old, tree string) bool {
 	if err != nil {
 		return false
 	}
-	paths := strings.Fields(string(out))
-	return len(paths) > 0 && !slices.ContainsFunc(paths, func(p string) bool {
-		p = strings.ToLower(p)
+	paths := strings.Fields(strings.ToLower(string(out)))
+	if len(paths) == 0 || slices.ContainsFunc(paths, func(p string) bool {
 		return !strings.HasSuffix(p, ".md") || slices.Contains(docsOnlyRefused, path.Base(p)) || slices.ContainsFunc(docsOnlyDirs, func(d string) bool { return strings.HasPrefix(p, d) || strings.Contains(p, "/"+d) })
-	})
+	}) {
+		return false
+	}
+	embeds, ok := embedPatterns(ctx, repo, tree)
+	return ok && !slices.ContainsFunc(paths, func(p string) bool { return embedded(embeds, p) })
+}
+
+func embedPatterns(ctx context.Context, repo, tree string) ([]string, bool) {
+	out, err := gitrepo.Run(ctx, repo, "grep", "-z", "-I", "-F", "--no-color", "--no-line-number", "--no-column", "--full-name", "-e", "//go:embed", tree, "--", "*.go")
+	if ee, ok := errors.AsType[*exec.ExitError](err); ok && ee.ExitCode() == 1 {
+		return nil, true
+	}
+	if err != nil {
+		return nil, false
+	}
+	var patterns []string
+	for line := range strings.SplitSeq(string(out), "\n") {
+		file, text, ok := strings.Cut(strings.TrimPrefix(line, tree+":"), "\x00")
+		args, directive := strings.CutPrefix(strings.TrimSpace(text), "//go:embed")
+		if !ok || !directive {
+			continue
+		}
+		for _, arg := range embedArgs(args) {
+			patterns = append(patterns, strings.ToLower(path.Join(path.Dir(file), strings.TrimPrefix(arg, "all:"))))
+		}
+	}
+	return patterns, true
+}
+
+func embedArgs(s string) []string {
+	var args []string
+	for s = strings.TrimSpace(s); s != ""; s = strings.TrimSpace(s) {
+		end := strings.IndexFunc(s, unicode.IsSpace)
+		if end < 0 {
+			end = len(s)
+		}
+		arg := s[:end]
+		if q, err := strconv.QuotedPrefix(s); err == nil {
+			if u, err := strconv.Unquote(q); err == nil {
+				arg, end = u, len(q)
+			}
+		}
+		args = append(args, arg)
+		s = s[end:]
+	}
+	return args
+}
+
+func embedded(patterns []string, p string) bool {
+	for ; p != "." && p != "/"; p = path.Dir(p) {
+		if slices.ContainsFunc(patterns, func(pattern string) bool {
+			ok, _ := path.Match(pattern, p)
+			return ok
+		}) {
+			return true
+		}
+	}
+	return false
 }
 
 func (a *app) landVerdictCommand(ctx context.Context, cmd pluginsdk.CommandRun, args landVerdictArgs) (any, error) {
