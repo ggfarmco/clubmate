@@ -133,6 +133,7 @@ var (
 		"agents.gate-delete":    withArgs((*app).gateDeleteCommand),
 		"agents.land-gate":      withArgs((*app).landGate),
 		"agents.land-done":      withArgs((*app).landDone),
+		"agents.land-check":     withArgs((*app).landCheckCommand),
 		"agents.land-verdict":   withArgs((*app).landVerdictCommand),
 		"agents.outcomes":       withArgs((*app).outcomesCommand),
 

@@ -23,6 +23,7 @@ const (
 	landModeIndex      = "index"
 	landGateCmd        = "agents.land-gate"
 	landDoneCmd        = "agents.land-done"
+	landCheckCmd       = "agents.land-check"
 	landApproved       = "approved"
 	nothingToLand      = "%s adds nothing to %s; nothing landed"
 	baseGoneText       = "Base %s is gone, landed into %s."
@@ -66,6 +67,16 @@ type landGateCall struct {
 	Commit   string `json:"commit,omitempty"`
 }
 
+type landCheckCall struct {
+	Session  string `json:"session"`
+	Worktree string `json:"worktree"`
+}
+
+type landCheckReply struct {
+	Refuse string   `json:"refuse"`
+	Busy   []string `json:"busy"`
+}
+
 type landGateReply struct {
 	State      string `json:"state"`
 	Text       string `json:"text"`
@@ -93,6 +104,7 @@ type landPlan struct {
 	note   string
 	keep   bool
 	caller string
+	busy   []string
 }
 
 type landLocks struct {
@@ -138,6 +150,16 @@ func landCommand(ctx context.Context, a *app, c call) (any, error) {
 		return nil, err
 	}
 	defer unlock()
+	if c.agent {
+		var check landCheckReply
+		if err := c.h.RunCommand(ctx, landCheckCmd, c.workspaceID, landCheckCall{Session: c.caller, Worktree: p.own.Path}, &check); err != nil {
+			return nil, err
+		}
+		if check.Refuse != "" {
+			return nil, errors.New(check.Refuse)
+		}
+		p.busy = check.Busy
+	}
 	if p.tree == "" {
 		return p.cleanup(ctx, a, c.h, c.workspaceID, landResult{Into: p.into, Source: p.source, Note: fmt.Sprintf(nothingToLand, p.source, p.into)}), nil
 	}
@@ -492,6 +514,10 @@ func (p *landPlan) cleanup(ctx context.Context, a *app, h *pluginsdk.Host, works
 	}
 	if err != nil || len(use.terminals) > 0 {
 		res.Note = strings.TrimSpace(res.Note + " Kept the worktree and branch: terminals still run in it.")
+		return res
+	}
+	if len(p.busy) > 0 {
+		res.Note = strings.TrimSpace(res.Note + " Kept the worktree and branch: an agent turn still runs in it (" + strings.Join(p.busy, ", ") + ").")
 		return res
 	}
 	if _, err := mutate(ctx, top, "worktree", "remove", p.own.Path); err != nil {

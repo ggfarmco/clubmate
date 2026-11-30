@@ -634,7 +634,7 @@ The phone opens Gates from the "Land gates" row at the end of its Agents list an
 
 ## Landing queue
 
-An agent's landings into one branch of one repo land one at a time, in a stored queue: one queue per (repo common dir, target branch), in the agents plugin storage (`landQueue/<id>`, id = the first 16 hex digits of `sha1(common + "\x00" + into)`), restored at start, so it survives a plugin and a core restart. `agents.land-gate` (from `git.land`, agent callers only) takes the lander's place first, before the gate is looked up, so a repo with no land gate is queued too. The user's own `git.land` and commits are never queued.
+An agent's landings into one branch of one repo land one at a time, in a stored queue: one queue per (repo common dir, target branch), in the agents plugin storage (`landQueue/<id>`, id = the first 16 hex digits of `sha1(common + "\x00" + into)`), restored at start, so it survives a plugin and a core restart. Before that, `git.land` from an agent asks `agents.land-check {session, worktree}` (hidden, git plugin only) whether the caller may land that worktree: it is refused when another open session of the workspace works in it (its folder's git worktree root is the landed one; gate reviewers do not count) and it is neither the caller's worktree nor one of its descendants'; the sessions there whose turn runs or waits come back as `busy`, and `git.land` then keeps the worktree and branch (see [git.land](git.md#gitland)). `agents.land-gate` (from `git.land`, agent callers only) takes the lander's place first, before the gate is looked up, so a repo with no land gate is queued too. The user's own `git.land` and commits are never queued.
 
 | State | Meaning |
 |---|---|
