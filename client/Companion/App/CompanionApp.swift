@@ -46,7 +46,11 @@ struct CompanionApp: App {
         _voice = State(initialValue: voice)
         _navigation = State(initialValue: navigation)
         _notifier = State(initialValue: notifier)
+        #if DEBUG
+        _demo = State(initialValue: DemoMode(device: device, fixtures: DebugLaunch.demoFixtures ?? Bundle.main.url(forResource: "Fixtures", withExtension: nil)))
+        #else
         _demo = State(initialValue: DemoMode(device: device))
+        #endif
         BGTaskScheduler.shared.register(forTaskWithIdentifier: Self.refreshTask, using: .main) { task in
             MainActor.assumeIsolated {
                 Self.scheduleRefresh(model)

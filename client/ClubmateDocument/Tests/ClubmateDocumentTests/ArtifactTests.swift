@@ -6,11 +6,11 @@ import XCTest
 
 @MainActor
 final class ArtifactTests: XCTestCase {
-    private func open(_ html: String, onLink: @escaping (DocumentLink) -> Void = { _ in }) async -> DocumentController {
+    private func open(_ html: String, remote: Bool = true, onLink: @escaping (DocumentLink) -> Void = { _ in }) async -> DocumentController {
         let page = DocumentController(kind: .artifact)
         page.webView.frame = CGRect(x: 0, y: 0, width: 400, height: 300)
         page.onLink = onLink
-        page.show(DocumentContent(path: "/r/out/report.html", html: html, rev: 1, kind: .artifact), theme: .mate(dark: true), size: .fill)
+        page.show(DocumentContent(path: "/r/out/report.html", html: html, rev: 1, kind: .artifact, remote: remote), theme: .mate(dark: true), size: .fill)
         await page.settled()
         return page
     }
@@ -44,6 +44,18 @@ final class ArtifactTests: XCTestCase {
         XCTAssertTrue(state?.first?.contains("frame-src") == true, "\(state ?? [])")
         XCTAssertTrue(state?.first?.contains("connect-src") == true, "\(state ?? [])")
         XCTAssertEqual(state?.last, "alive")
+    }
+
+    func testLocalArtifactRefusesRemoteLoads() async throws {
+        let page = await open("""
+            <html><head><script>window.violations = []; document.addEventListener('securitypolicyviolation', e => window.violations.push(e.violatedDirective))</script>
+            <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+            </head><body><img src="https://cdn.jsdelivr.net/a.png"><script>window.inline = 'ran'</script></body></html>
+            """, remote: false)
+        let state = try await run(page, "return [window.violations.join(' '), window.inline]") as? [String]
+        XCTAssertTrue(state?.first?.contains("script-src") == true, "\(state ?? [])")
+        XCTAssertTrue(state?.first?.contains("img-src") == true, "\(state ?? [])")
+        XCTAssertEqual(state?.last, "ran")
     }
 
     func testArtifactHasNoWebRTC() async throws {
