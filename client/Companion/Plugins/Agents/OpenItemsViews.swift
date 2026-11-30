@@ -156,6 +156,7 @@ struct OpenItemsCard: View {
     let blocked: String?
     @Binding var draft: OpenDraft
     var focused: FocusState<String?>.Binding
+    let fold: () -> Void
     let later: @MainActor () async throws -> Void
     let send: @MainActor () async throws -> Void
     let no: () -> Void
@@ -163,6 +164,8 @@ struct OpenItemsCard: View {
     @State private var failure: String?
     @State private var contentHeight: CGFloat = 0
     @State private var dragging = false
+    @State private var pulled = false
+    @GestureState(resetTransaction: Transaction(animation: Motion.disclosure)) private var drag: CGFloat = 0
 
     var body: some View {
         DockCard(neutral: true) {
@@ -172,6 +175,7 @@ struct OpenItemsCard: View {
                 full
             }
         }
+        .offset(y: drag)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("open-card")
     }
@@ -226,8 +230,14 @@ struct OpenItemsCard: View {
                 .padding(.bottom, 10)
             }
             .contentShape(.rect)
-            .gesture(DragGesture(minimumDistance: 8).onEnded { value in
-                if value.translation.height > 24, blocked == nil, !sending { run(later) }
+            .gesture(DragGesture(minimumDistance: 8, coordinateSpace: .global).updating($drag) { value, drag, _ in
+                guard canFold else { return }
+                let height = value.translation.height
+                drag = height > 0 ? height : height / 6
+            }.onEnded { value in
+                if canFold, value.translation.height > 64 || value.predictedEndTranslation.height > 180 {
+                    foldNow()
+                }
             })
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("open-grab")
@@ -257,10 +267,15 @@ struct OpenItemsCard: View {
                 .scrollBounceBehavior(.always, axes: .vertical)
                 .onScrollGeometryChange(for: Bool.self) { geometry in
                     geometry.contentOffset.y + geometry.contentInsets.top < -56
-                } action: { _, pulled in
-                    if pulled, dragging, blocked == nil, !sending { run(later) }
+                } action: { _, far in
+                    if dragging { pulled = far }
                 }
-                .onScrollPhaseChange { _, phase in dragging = phase == .interacting }
+                .onScrollPhaseChange { old, phase in
+                    dragging = phase == .interacting
+                    guard old == .interacting, phase != .interacting else { return }
+                    if pulled, canFold { foldNow() }
+                    pulled = false
+                }
                 .task(id: focused.wrappedValue) {
                     guard let item = focused.wrappedValue else { return }
                     try? await Task.sleep(for: .milliseconds(350))
@@ -377,8 +392,17 @@ struct OpenItemsCard: View {
     }
 
     private var laterButton: some View {
-        PlainCapsule(title: "Later", tint: .primary) { run(later) }
+        PlainCapsule(title: "Later", tint: .primary) { foldNow() }
             .answering(blocked == nil && !sending, enabled: blocked == nil)
+    }
+
+    private var canFold: Bool {
+        blocked == nil && !sending
+    }
+
+    private func foldNow() {
+        fold()
+        run(later)
     }
 
     private var sendButton: some View {

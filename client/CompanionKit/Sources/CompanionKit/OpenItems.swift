@@ -202,6 +202,7 @@ public struct OpenDraft: Sendable, Equatable {
     public var offers: Set<String> = []
     public var section: String?
     public var unfolded = false
+    public var folding = false
 
     public init() {}
 

@@ -509,7 +509,7 @@ struct SessionDetailView: View {
                                     withAnimation { store.undoNoOpen(sessionID) }
                                 }
                             } else {
-                                OpenItemsCard(card: card, count: session.openCount, folded: folded(card), blocked: blocked, draft: Binding(get: { store.openDraft(sessionID) }, set: { store.setOpenDraft($0, session: sessionID) }), focused: $cardField) {
+                                OpenItemsCard(card: card, count: session.openCount, folded: folded(card), blocked: blocked, draft: Binding(get: { store.openDraft(sessionID) }, set: { store.setOpenDraft($0, session: sessionID) }), focused: $cardField, fold: { Motion.disclose { store.foldOpen(sessionID) } }) {
                                     try await store.laterOpen(sessionID)
                                 } send: {
                                     try await store.answerOpen(sessionID, items: card.items)
@@ -965,12 +965,13 @@ struct SessionDetailView: View {
     }
 
     private func folded(_ card: OpenCard) -> Bool {
-        card.later || store.session(sessionID)?.isTurnActive == true
+        card.later || store.openDraft(sessionID).folding || store.session(sessionID)?.isTurnActive == true
     }
 
     private func foldOpen() {
         guard !foldingOpen else { return }
         foldingOpen = true
+        Motion.disclose { store.foldOpen(sessionID) }
         perform {
             defer { foldingOpen = false }
             try await store.laterOpen(sessionID)
