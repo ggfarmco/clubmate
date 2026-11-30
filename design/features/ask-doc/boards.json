@@ -1,13 +1,44 @@
 {
-  "title": "Ask doc · rounds 1 to 3 (Claude Design, 30 Nov 2026)",
+  "title": "Ask doc · rounds 1 to 4 (Claude Design, 30 Nov and 1 Dec 2026)",
   "fit": 1200,
   "intro": [
     "An ask doc is one HTML document from the agent with the questions in it: full context, charts and diagrams that explain, a question block under the part it is about, grey remarks, a comment on any block, one submit. It is a page in the Agents main pane in place of the transcript. Rules: rules.md next to this page.",
-    "Round 3 (first five boards) draws the iPad again on today's two-column layout (Device UX rounds 4 and 5) and the four things that drifted on the iPhone. It replaces R1-iPad and R2-iPad, which show the old three-column iPad.",
-    "Round 2 (the next four boards) adds figures: a diagram and a chart that Clubmate draws. Round 1 (the last six boards) holds the page, the question block, the remark, the comment, the footer and the transcript side; its rulings stay.",
+    "Round 4 (first five boards, 1 Dec) draws the ten changes that the user put into the first build after the comparison with agterm: a reply to a remark, \"None of these\", a note on an answer, a note for the doc and Dismiss, what ⌘↩ does while questions are open, a code excerpt read from git, Ask aside from the doc with the width rule, and Send and next. Its example has question 4 with two options and the excerpt sync/client.go:40 in place of the typed diff.",
+    "Round 3 (the next five boards) draws the iPad on today's two-column layout (Device UX rounds 4 and 5) and the four things that drifted on the iPhone. It replaces R1-iPad and R2-iPad, which show the old three-column iPad.",
+    "Round 2 (the next four boards) adds figures: a diagram and a chart that Clubmate draws. Round 1 (the last six boards) holds the page, the question block, the remark, the comment, the footer and the transcript side. Where a later round differs, the later round wins.",
     "Every board shows the same state of the example (the review of PR #212): 3 of 5 answered, 2 comments, question 4 next."
   ],
   "boards": [
+    {
+      "file": "R4-Mac-Blocks.dc.html",
+      "w": 2720,
+      "title": "Round 4 · Mac 1280 dark · (1) reply to a remark, (2) None of these, (3) note on an answer, (8) code from git",
+      "caption": "A remark takes the + and a reply band \"You · reply to Claude's note\". \"None of these\" is the last row of a multi-choice question, under Other, key 0. \"Add a note to your answer\" (c) opens a field in the block; the folded block gets a second line. The excerpt's header: git mark, sync/client.go:40, lines 40–62 · 3f9c2e1, Open in nvim."
+    },
+    {
+      "file": "R4-Mac-Aside.dc.html",
+      "w": 4048,
+      "title": "Round 4 · Mac 1280 dark · (9) Ask aside from the doc, marks, Send back, the width rule",
+      "caption": "Today's aside beside the doc page: the aside is a 400 px column (440 from a 1430 px main pane), the doc keeps 590 px or more, and under a 990 px main pane the aside goes under the doc. Send back ticks the option and writes the text as the note on that answer; nothing goes to Claude before Send answers."
+    },
+    {
+      "file": "R4-Mac-Send.dc.html",
+      "w": 2720,
+      "title": "Round 4 · Mac 1280 dark · (4) doc note and Dismiss, (5) ⌘↩ with 2 left, (10) Send and next, records",
+      "caption": "\"Note for Claude\" is the last block of the doc. Dismiss… in ··· asks for a reason. ⌘↩ with open questions goes to the first one and the footer says \"↑ 2 left\" in amber. After Send the footer reads \"Sent · Next waiting: Rate-limit notices · 1 question\" (N)."
+    },
+    {
+      "file": "R4-iPhone.dc.html",
+      "w": 1840,
+      "title": "Round 4 · iPhone 18 Pro · where it differs · dark and light",
+      "caption": "Long press on an option: Tick, Ask aside, Add a note. The aside is a sheet over the doc. The excerpt has no Open in nvim. Send looks dim but a tap goes to the first open question; after Send the bar offers Next."
+    },
+    {
+      "file": "R4-iPad.dc.html",
+      "w": 2580,
+      "title": "Round 4 · today's iPad · the aside column, bar states",
+      "caption": "The aside is a 400 pt trailing column; on the 11\" the list hides while it is open, on the 13\" the list stays; in portrait it is a sheet. The glass bar shows \"↑ 1 left\" and, after Send, Back and Next."
+    },
     {
       "file": "R3-iPad-Doc.dc.html",
       "w": 2580,
