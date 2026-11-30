@@ -26,7 +26,7 @@ struct CardButton: View {
                     Image(systemName: SymbolName.resolve(icon))
                 }
                 Text(label)
-                    .fontWeight(isDefault ? .semibold : nil)
+                    .font(isDefault ? theme.uiSmallStrong : theme.uiSmall)
                     .lineLimit(1)
                 if let shortcut {
                     Text(shortcut)

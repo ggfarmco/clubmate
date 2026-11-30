@@ -111,7 +111,7 @@ extension Theme {
     func prose(_ blocks: [MarkdownBlock], muted: Bool, links: ProseLinks = ProseLinks()) -> NSAttributedString {
         let result = NSMutableAttributedString()
         let body = nsFont(size: uiSize, bold: false)
-        let theme = [fontFamily ?? "", interfaceFamily, "\(uiSize)", foregroundHex, backgroundHex].joined(separator: "\u{1}")
+        let theme = [fontFamily ?? "", interfaceFamily, fallbackFamily, "\(uiSize)", foregroundHex, backgroundHex].joined(separator: "\u{1}")
         for (index, block) in blocks.enumerated() {
             if index > 0 { result.append(NSAttributedString(string: "\n", attributes: [.font: body])) }
             let key = ProseCache.Key(block: block, first: index == 0, muted: muted, links: links, theme: theme)

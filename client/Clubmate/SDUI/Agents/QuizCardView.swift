@@ -391,7 +391,7 @@ private struct QuizHoldRow: View {
             let left = max(0, total - context.date.timeIntervalSince(start))
             HStack(spacing: theme.spacing.l) {
                 Text(quiz.labels.sending)
-                    .font(theme.uiSmall.weight(.semibold))
+                    .font(theme.uiSmallStrong)
                     .foregroundStyle(theme.accentInk)
                     .fixedSize()
                 QuizChips(levels: confidence.levels, value: confidence.value, enabled: enabled, press: rate)
@@ -723,7 +723,7 @@ private struct QuizRecordCard: View {
             if let why = reveal.why {
                 HStack(alignment: .top, spacing: theme.spacing.l) {
                     theme.borderStrong.frame(width: 2)
-                    InlineCardText(text: why, color: theme.text2, font: theme.uiSmall)
+                    InlineCardText(text: why, color: theme.text2, small: true)
                         .lineLimit(2)
                         .help(why)
                 }
@@ -751,7 +751,7 @@ private struct QuizRecordCard: View {
             }
             Text(reveal.label)
         }
-        .font(theme.uiSmall.weight(.semibold))
+        .font(theme.uiSmallStrong)
         .foregroundStyle(tone)
         .padding(theme.spacing.chip)
         .background(Capsule().fill(theme.toneBg(tone)))

@@ -592,7 +592,7 @@ struct FlowCardView: View {
                     ForEach(Array(card.outs.enumerated()), id: \.offset) { _, out in
                         HStack(spacing: theme.spacing.m) {
                             Text(out.label)
-                                .font(lit == out.id ? theme.uiSmall.weight(.semibold) : theme.uiSmall)
+                                .font(lit == out.id ? theme.uiSmallStrong : theme.uiSmall)
                                 .foregroundStyle(lit == out.id ? theme.foreground : out.state == .never || out.state == .ghost || card.ghost ? theme.faint : theme.text2)
                                 .lineLimit(1)
                                 .truncationMode(.tail)

@@ -121,6 +121,9 @@ public final class AppSettings {
     public var interfaceFontFamily: String {
         didSet { save(interfaceFontFamily.isEmpty ? nil : interfaceFontFamily, Key.interfaceFontFamily) }
     }
+    public var interfaceFallbackFamily: String {
+        didSet { save(interfaceFallbackFamily.isEmpty ? nil : interfaceFallbackFamily, Key.interfaceFallbackFamily) }
+    }
     public var ghosttyImportOffered: Bool {
         didSet { defaults.set(ghosttyImportOffered, forKey: Key.ghosttyImportOffered) }
     }
@@ -129,6 +132,9 @@ public final class AppSettings {
     }
     public private(set) var paneFontFamilies: [String: String] {
         didSet { save(paneFontFamilies.isEmpty ? nil : paneFontFamilies, Key.paneFontFamilies) }
+    }
+    public private(set) var paneFallbackFamilies: [String: String] {
+        didSet { save(paneFallbackFamilies.isEmpty ? nil : paneFallbackFamilies, Key.paneFallbackFamilies) }
     }
     public var recentsClearedAt: Date? {
         didSet { save(recentsClearedAt, Key.recentsClearedAt) }
@@ -144,10 +150,12 @@ public final class AppSettings {
         sidebarSide = defaults.string(forKey: Key.sidebarSide).flatMap(SidebarSide.init(rawValue:)) ?? .left
         interfaceFontSize = defaults.object(forKey: Key.interfaceFontSize) as? Double ?? 12
         interfaceFontFamily = defaults.string(forKey: Key.interfaceFontFamily) ?? FontFamily.terminal
+        interfaceFallbackFamily = defaults.string(forKey: Key.interfaceFallbackFamily) ?? ""
         ghosttyImportOffered = defaults.bool(forKey: Key.ghosttyImportOffered)
         let sizes = defaults.dictionary(forKey: Key.paneFontSizes) as? [String: Double] ?? [:]
         paneFontSizes = Dictionary(sizes.map { (PaneFont.key(slot: $0.key, composer: false), $0.value) }, uniquingKeysWith: max)
         paneFontFamilies = defaults.dictionary(forKey: Key.paneFontFamilies) as? [String: String] ?? [:]
+        paneFallbackFamilies = defaults.dictionary(forKey: Key.paneFallbackFamilies) as? [String: String] ?? [:]
         recentsClearedAt = defaults.object(forKey: Key.recentsClearedAt) as? Date
         sectionOrder = defaults.stringArray(forKey: Key.sectionOrder)
     }
@@ -186,6 +194,15 @@ public final class AppSettings {
 
     public func setPaneFontFamily(_ pane: String, _ family: String?) {
         paneFontFamilies[pane] = family
+        if family == nil { paneFallbackFamilies[pane] = nil }
+    }
+
+    public func paneFallbackFamily(_ pane: String) -> String {
+        paneFallbackFamilies[pane] ?? interfaceFallbackFamily
+    }
+
+    public func setPaneFallbackFamily(_ pane: String, _ family: String?) {
+        paneFallbackFamilies[pane] = family
     }
 
     public var chatFontSize: Double {
@@ -194,12 +211,13 @@ public final class AppSettings {
     }
 
     public var paneFontOverrideCount: Int {
-        Set(paneFontSizes.keys).union(paneFontFamilies.keys).count
+        Set(paneFontSizes.keys).union(paneFontFamilies.keys).union(paneFallbackFamilies.keys).count
     }
 
     public func resetPaneFonts() {
         paneFontSizes = [:]
         paneFontFamilies = [:]
+        paneFallbackFamilies = [:]
     }
 
     private func save(_ value: Any?, _ key: String) {
@@ -210,10 +228,12 @@ public final class AppSettings {
         static let sidebarSide = "sidebarSide"
         static let interfaceFontSize = "interfaceFontSize"
         static let interfaceFontFamily = "interfaceFontFamily"
+        static let interfaceFallbackFamily = "interfaceFallbackFamily"
         static let terminalFontSize = "terminalFontSize"
         static let ghosttyImportOffered = "ghosttyImportOffered"
         static let paneFontSizes = "paneFontSizes"
         static let paneFontFamilies = "paneFontFamilies"
+        static let paneFallbackFamilies = "paneFallbackFamilies"
         static let recentsClearedAt = "recentsClearedAt"
         static let sectionOrder = "sectionOrder"
     }

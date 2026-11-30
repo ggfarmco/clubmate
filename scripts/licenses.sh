@@ -242,6 +242,10 @@ document_section() {
   printf '## Files bundled in ClubmateDocument (Clubmate.app and the Companion)\n\n'
   printf '### %s\n\nSource: https://github.com/JetBrains/JetBrainsMono (the variable fonts, as `JetBrainsMono.ttf` and `JetBrainsMono-Italic.ttf`).\n\n' "$(head -1 "$web/JETBRAINS_MONO_VERSION")"
   block OFL.txt "$web/JETBRAINS_MONO_LICENSE"
+  printf '### %s\n\nSource: https://github.com/googlefonts/atkinson-hyperlegible-next (the variable fonts, as `AtkinsonHyperlegibleNext.ttf` and `AtkinsonHyperlegibleNext-Italic.ttf`).\n\n' "$(head -1 "$web/ATKINSON_HYPERLEGIBLE_NEXT_VERSION")"
+  block OFL.txt "$web/ATKINSON_HYPERLEGIBLE_NEXT_LICENSE"
+  printf '### %s\n\nSource: https://github.com/googlefonts/atkinson-hyperlegible-next-mono (the variable fonts, as `AtkinsonHyperlegibleMono.ttf` and `AtkinsonHyperlegibleMono-Italic.ttf`).\n\n' "$(head -1 "$web/ATKINSON_HYPERLEGIBLE_MONO_VERSION")"
+  block OFL.txt "$web/ATKINSON_HYPERLEGIBLE_MONO_LICENSE"
   printf '### %s\n\nSource: https://github.com/mermaid-js/mermaid\n\n' "$(head -1 "$web/MERMAID_VERSION")"
   block LICENSE "$web/MERMAID_LICENSE"
 }

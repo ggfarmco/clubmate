@@ -4,7 +4,7 @@ Claude Design, canvas "Clubmate · Font fallback" (https://claude.ai/artifact/8H
 
 ## Ruling
 
-**User's ruling (30 Nov 2026):** "JB Mono, фолбэк — опция". The default font does not change (the empty field is the built-in JetBrains Mono). The build adds the Fallback setting below, so a user who picks another interface font (for example Atkinson Hyperlegible, which has no Cyrillic) can choose the font for the letters it does not have. A, B and C stay as drawn examples of such a pair; the role and size rules for an Atkinson default (`font.id`, `textScale`, the 13 pt body) are not built.
+**User's ruling (30 Nov 2026):** "JB Mono, фолбэк — опция". The default font does not change (the empty field is the built-in JetBrains Mono). The user also ruled (30 Nov 2026) to bundle Atkinson Hyperlegible Next and Mono (the variable fonts, about 350 KB, OFL), so they are in the font menus without an install. The build adds the Fallback setting below, so a user who picks another interface font (for example Atkinson Hyperlegible, which has no Cyrillic) can choose the font for the letters it does not have. A, B and C stay as drawn examples of such a pair; the role and size rules for an Atkinson default (`font.id`, `textScale`, the 13 pt body) are not built.
 
 The round started from this request: the user wants Atkinson Hyperlegible as the main font and JetBrains Mono as the fallback for the glyphs Atkinson does not have.
 
@@ -43,7 +43,7 @@ Metrics per 1000 em:
 - **Weight.** Strong is 600 when `font.ui` has it, else 700 (the Atkinson files have 400 and 700 only). The fallback uses the same weight.
 - **Mono feel.** The columns stay (counts, times and badges use tabular figures); the labels are no longer mono.
 - **Empty field** (today): the built-in JetBrains Mono, nothing changes.
-- **Phone.** No change: the Companion has no bundled font (no JetBrains Mono in `client/Companion`) and the system font has Cyrillic. The Mac setting does not reach the phone. Round 1 has no phone board.
+- **Phone.** No change: the Companion has no font setting; it draws text in the system font (which has Cyrillic) and code in the bundled JetBrains Mono (`BundledFonts.register()` in `CompanionApp`, `MonoFont.swift`). The Mac setting does not reach the phone. Round 1 has no phone board.
 
 ## Settings UI (Settings → General)
 
@@ -75,6 +75,10 @@ The user picked "default unchanged, fallback as an option". Build: the Fallback 
 
 ## Not decided
 
-- Bundle Atkinson Hyperlegible Next and Mono (about 260 KB, OFL) so they show in the font menu without an install, or leave them to the user's own install.
 - Whether C can be built on Core Text (the open risk above).
-- Bold at 600 for Atkinson: the files have 700 only.
+
+## Built (feat/font-fallback)
+
+- Default unchanged. Atkinson Hyperlegible Next and Mono are bundled as variable fonts (weights 200–800, so semibold 600 exists) and registered with JetBrains Mono.
+- Settings → General: Fallback row under Interface font (greyed while the interface font is the terminal font, System or System monospaced), a Preview row with a mixed line. A plugin page whose pane has its own family gets a "‹Page› fallback" row ("General · …" follows General).
+- Differences from the board: no Match x-height toggle and no scale (spike #1493); the missing-font state is the row's caption plus a "Use built in" button, without a danger outline or "Choose another…" (the menu is beside it); the plugin fallback is a row on the plugin's page, not a column in a General table (today the per-pane fonts live on the plugin pages); no `textScale`, `font.id` or tabular-figure changes.

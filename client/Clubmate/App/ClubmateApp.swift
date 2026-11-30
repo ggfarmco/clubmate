@@ -58,7 +58,7 @@ struct SettingsTheme: ViewModifier {
     let settings: AppSettings
 
     func body(content: Content) -> some View {
-        content.environment(\.theme, GhosttyApp.shared.theme.interface(family: settings.interfaceFontFamily, size: settings.interfaceFontSize))
+        content.environment(\.theme, GhosttyApp.shared.theme.interface(family: settings.interfaceFontFamily, fallback: settings.interfaceFallbackFamily, size: settings.interfaceFontSize))
     }
 }
 

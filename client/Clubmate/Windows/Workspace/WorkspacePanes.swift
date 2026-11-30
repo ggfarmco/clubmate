@@ -37,7 +37,7 @@ struct SlotPane: View {
             }
             .equatable()
             .environment(\.railKeys, SectionHosting.railKeys(app.settings.ordered(store.sections)))
-            .environment(\.theme, (paneTheme ?? theme.interface(family: app.settings.paneFontFamily(fontKey), size: app.settings.paneFontSize(fontKey))).stepped(PaneFont.typeStep(slot: slot)))
+            .environment(\.theme, (paneTheme ?? theme.interface(family: app.settings.paneFontFamily(fontKey), fallback: app.settings.paneFallbackFamily(fontKey), size: app.settings.paneFontSize(fontKey))).stepped(PaneFont.typeStep(slot: slot)))
         } else {
             EmptyNodeView(text: "")
         }
