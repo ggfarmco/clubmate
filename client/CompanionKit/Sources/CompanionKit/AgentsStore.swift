@@ -1232,11 +1232,21 @@ public final class AgentsStore {
         await afterOpen(session)
     }
 
-    public func laterOpen(_ session: String) async throws {
-        try await submit(OpenCommand.later, ["session": .string(session)], target: QueuedAction.sessionTarget + session, title: "Open items later")
+    public func foldOpen(_ session: String) {
         var draft = openDraft(session)
         draft.unfolded = false
+        draft.folding = !queues()
         setOpenDraft(draft, session: session)
+    }
+
+    public func laterOpen(_ session: String) async throws {
+        foldOpen(session)
+        defer {
+            var draft = openDraft(session)
+            draft.folding = false
+            setOpenDraft(draft, session: session)
+        }
+        try await submit(OpenCommand.later, ["session": .string(session)], target: QueuedAction.sessionTarget + session, title: "Open items later")
         await afterOpen(session)
     }
 

@@ -993,6 +993,30 @@ final class ElicitationDraftTests: XCTestCase {
         XCTAssertTrue(store.openDraft("s").isEmpty)
     }
 
+    func testLaterFoldsTheOpenCardAtOnceAndUnfoldsItWhenTheMacRefuses() async throws {
+        let runner = ScriptedRunner(replies: [], sessions: [ServerReason.stale])
+        runner.held = true
+        runner.heldCommand = OpenCommand.later
+        let store = AgentsStore(workspace: "w", runner: runner)
+        let later = Task { try await store.laterOpen("s") }
+        try await waitUntil { runner.waiting != nil }
+        XCTAssertTrue(store.openDraft("s").folding)
+        runner.release()
+        let refused = await later.result
+        XCTAssertThrowsError(try refused.get())
+        XCTAssertFalse(store.openDraft("s").folding)
+    }
+
+    func testLaterOfflineKeepsTheOpenCardOpenUntilTheMacTakesIt() {
+        let store = AgentsStore(workspace: "w", runner: ScriptedRunner(replies: []), queues: { true })
+        var draft = OpenDraft()
+        draft.unfolded = true
+        store.setOpenDraft(draft, session: "s")
+        store.foldOpen("s")
+        XCTAssertFalse(store.openDraft("s").folding)
+        XCTAssertFalse(store.openDraft("s").unfolded)
+    }
+
     func testNoToAllClosesTheItemsOnceTheUndoWindowEnds() async throws {
         let runner = ScriptedRunner(replies: [#"{"session":{"id":"s","status":"done"},"entries":[]}"#])
         let store = AgentsStore(workspace: "w", runner: runner, sleep: { _ in })
