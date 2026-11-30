@@ -127,6 +127,9 @@ companion-validate:
 companion-upload:
 	scripts/companion-release/build.sh upload
 
+companion-store:
+	go run ./scripts/companion-release/asc $(or $(ASC_CMD),plan)
+
 COMPANION_SIM ?= cm-companion-ui
 COMPANION_SIM_TYPE ?= iPhone 18 Pro
 
@@ -151,7 +154,7 @@ companion-e2e: build
 	scripts/companion-e2e/run.sh $(COMPANION_E2E_SIM) "$(COMPANION_SIM_TYPE)" && \
 	scripts/companion-e2e/run.sh $(COMPANION_E2E_SIM)-ipad "$(COMPANION_E2E_IPAD_TYPE)" CompanionE2ETests/HardwareKeyboardTests
 
-.PHONY: build run-core hooks test test-stress lint lint-tests push-relay push-relay-linux ghostty app app-release run-app protocol-test kit-test nvim-distro nvim-test bundle-smoke gallery-smoke companion-kit-test companion companion-archive companion-validate companion-upload companion-ui-test companion-e2e mac-ui-test
+.PHONY: build run-core hooks test test-stress lint lint-tests push-relay push-relay-linux ghostty app app-release run-app protocol-test kit-test nvim-distro nvim-test bundle-smoke gallery-smoke companion-kit-test companion companion-archive companion-validate companion-upload companion-store companion-ui-test companion-e2e mac-ui-test
 
 mac-ui-test:
 	mkdir -p build/mac-ui

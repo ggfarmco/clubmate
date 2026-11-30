@@ -11,13 +11,28 @@ How the Companion (`client/Companion`, bundle id `com.clubmate.companion`, team 
 - `check.sh` checks: version and build, bundle id, `PrivacyInfo.xcprivacy` in the app, `aps-environment` `production`, `get-task-allow` `false`, no `DebugLaunch` in the binary (the `#if DEBUG` code is out), the asset catalog. The phone picks the push `environment` it sends to the Mac from `embedded.mobileprovision` (`Push.swift`); an App Store build has none and sends `production`.
 - `make companion-validate` adds `altool --validate-app`; `make companion-upload` validates and uploads. Both need `ASC_KEY_PATH`, `ASC_KEY_ID`, `ASC_ISSUER_ID` (App Store Connect › Users and Access › Integrations › Keys, role App Manager). Uploading and Submit for Review are the user's call.
 
-## App Store Connect (once, by the user)
+## App Store Connect record
 
-1. Done 30 Nov 2026: Apple ID 6840999124 ("CM Companion" was taken on the store). My Apps › + › New App: platform iOS, name CLM Companion, primary language English, bundle id `com.clubmate.companion` (Xcode's automatic signing already registered it in the team), SKU `clubmate-companion`.
-2. App Information: category Developer Tools, secondary Productivity; age rating questionnaire: all "None" → 4+.
-3. Pricing: free. Availability: all countries.
-4. App Privacy: privacy policy URL `https://github.com/ggfarmco/clubmate/blob/main/docs/privacy.md`; data types below.
-5. Export compliance: below.
+Done by hand on 30 Nov 2026: Apple ID 6840999124 ("CM Companion" was taken on the store). My Apps › + › New App: platform iOS, name CLM Companion, primary language English (U.S.), bundle id `com.clubmate.companion`, SKU `clubmate-companion`.
+
+`make companion-store` (the Go tool `scripts/companion-release/asc`, App Store Connect API) fills the rest from `scripts/companion-release/store.json`, the one source of the store texts:
+
+- `make companion-store` (`plan`) reads the record and prints what `apply` would change; it writes nothing.
+- `make companion-store ASC_CMD=apply` writes the app info (name, subtitle, privacy policy URL), categories Developer Tools and Productivity, the age rating answers (all none: 4+), the content rights declaration, version 1.0 (copyright, description, keywords, promotional text, support and marketing URLs), App Review details (notes, no demo account), price free (base territory USA), availability in all territories and new ones, and the screenshots in `design/app-store/screenshots/{iphone,ipad}/*.png` (display type from the pixel size; a set whose file names and checksums match is left as is). It writes only what differs, so a second run changes nothing.
+- `make companion-store ASC_CMD="build 1234"` attaches the processed build 1234 to version 1.0.
+- `get PATH` prints the raw JSON of a GET, for example `/v1/apps/6840999124/appInfos`.
+
+It needs `ASC_KEY_PATH`, `ASC_KEY_ID`, `ASC_ISSUER_ID` (as `companion-validate`). The App Review contact comes only from `ASC_CONTACT_FIRST`, `ASC_CONTACT_LAST`, `ASC_CONTACT_PHONE`, `ASC_CONTACT_EMAIL`, never from the repo; an empty one is left as is. The API creates App Review details only with a name and a phone. The tool does not submit for review.
+
+The store limits (name and subtitle 30 characters, keywords 100, promotional text 170, description 4000) are checked when the tool reads `store.json`.
+
+### Hand steps
+
+The API cannot do these; do them in App Store Connect:
+
+1. App Review Information › contact name and phone (the user keeps them out of the repo); then run `make companion-store ASC_CMD=apply` with `ASC_CONTACT_EMAIL` set, which writes the email, the notes and "no sign-in required".
+2. App Privacy › data types: the answers below, then Publish.
+3. Submit for Review, after `ASC_CMD="build …"`.
 
 ## App Privacy answers
 
@@ -40,37 +55,13 @@ Matches `client/Companion/PrivacyInfo.xcprivacy` and [privacy.md](privacy.md).
 
 ## Screenshots
 
-Required: one iPhone set and one iPad 13-inch set (the app supports iPad). Check the current sizes on Apple's [screenshot specifications](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications) page before you export. They are made in the simulator from the demo mode, not by hand.
+Required: one iPhone set and one iPad 13-inch set (the app supports iPad). Check the current sizes on Apple's [screenshot specifications](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications) page before you export. They are made in the simulator from the demo mode, not by hand. `make companion-store ASC_CMD=apply` uploads them from `design/app-store/screenshots/iphone` and `…/ipad`; a size that is no App Store size stops the tool before it writes.
 
 ## Metadata
 
-The description and the review notes below name "Try demo" and "Exit demo". They are true only after the demo mode (backlog #1055, branch `feat/companion-demo-mode`) is in `main`; do not paste them into App Store Connect before that.
+The texts (name, subtitle, description, keywords, promotional text, URLs, copyright, App Review notes) are in `scripts/companion-release/store.json`; change them there and run `apply`.
 
 - Name: CLM Companion; the name under the icon (`CFBundleDisplayName`) is the same. Not "Clubmate …": a live UK mark CLUBMATE (UK00003700040, class 9 software and mobile apps) and class 9 marks in Canada, Japan and Australia; the Mac app keeps its name (user ruling, 30 Nov 2026). No "Claude" in the name, icon or screenshots (guideline 5.2).
-- Subtitle: Your Mac's agents, on your phone
-- Keywords: agents,ai,coding,mac,remote,backlog,developer,terminal,worktree,notifications
-- Promotional text: Answer your coding agents from anywhere: approve a step, reply to a question, start a task.
-- Description:
-
-  CLM Companion is the iPhone and iPad app of Clubmate, the workshop for coding agents on your Mac.
-
-  When an agent on your Mac needs you, your phone tells you. Read what it did, answer its question, approve a step or send it a new prompt, with your keyboard or your voice. Look at the backlog, start a task, read the project's docs and wiki.
-
-  The phone connects only to the Macs you pair with a QR code, over Tailscale or through the Clubmate relay with end-to-end encryption. No account, no tracking.
-
-  Needs Clubmate on a Mac: https://github.com/ggfarmco/clubmate. Try the app without a Mac: tap Try demo on the first screen.
-- Support URL: `https://github.com/ggfarmco/clubmate/issues`. Marketing URL: `https://github.com/ggfarmco/clubmate`.
-
-## App Review notes
-
-Paste into App Review Information › Notes:
-
-> CLM Companion is the remote for Clubmate, a free Mac app (https://github.com/ggfarmco/clubmate, releases on GitHub). The phone pairs with the user's own Mac by a QR code that the Mac app shows, and connects over Tailscale or through our relay.
->
-> To review without a Mac: on the first screen tap "Try demo". The app then runs against built-in sample data that shows every screen: agent sessions and their transcripts, the backlog, docs and the wiki. Nothing leaves the phone in demo mode. Tap "Exit demo" to return.
->
-> Sign-in: none; the app has no accounts.
-> NSAllowsArbitraryLoads: the app talks HTTP to the user's own Mac on the Tailscale network (100.64.0.0/10 addresses and *.ts.net names), where WireGuard encrypts the traffic; the relay path uses HTTPS.
-> Microphone: voice prompts; the audio goes to the user's Mac, which transcribes it. Camera: scanning the pairing QR code only.
-
-Sign-in information: "no sign-in required". Attach a short screen recording of the real pairing with a Mac if review asks for it.
+- Subtitle: "Your Mac's agents, on the go"; the first text, "Your Mac's agents, on your phone", has 32 characters and App Store Connect allows 30.
+- The description and the review notes name "Try demo" and "Exit Demo" of the demo mode (`19cfac851`).
+- Attach a short screen recording of the real pairing with a Mac if App Review asks for it.
