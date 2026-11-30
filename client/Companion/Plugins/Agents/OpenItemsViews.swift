@@ -166,6 +166,7 @@ struct OpenItemsCard: View {
     @State private var dragging = false
     @State private var pulled = false
     @GestureState(resetTransaction: Transaction(animation: Motion.disclosure)) private var drag: CGFloat = 0
+    @State private var restHeight: CGFloat = 0
 
     var body: some View {
         DockCard(neutral: true) {
@@ -175,10 +176,18 @@ struct OpenItemsCard: View {
                 full
             }
         }
-        .offset(y: drag)
+        .frame(height: drag > 0 ? restHeight : nil)
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+            if drag == 0 { restHeight = height }
+        }
+        .frame(height: drag > 0 ? max(Self.dragFloor, restHeight - drag) : nil, alignment: .top)
+        .clipShape(.rect(cornerRadius: 20))
+        .contentShape(.rect(cornerRadius: 20))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("open-card")
     }
+
+    private static let dragFloor: CGFloat = 56
 
     private var countLabel: String {
         "\(count) open"
@@ -232,8 +241,7 @@ struct OpenItemsCard: View {
             .contentShape(.rect)
             .gesture(DragGesture(minimumDistance: 8, coordinateSpace: .global).updating($drag) { value, drag, _ in
                 guard canFold else { return }
-                let height = value.translation.height
-                drag = height > 0 ? height : height / 6
+                drag = max(0, value.translation.height)
             }.onEnded { value in
                 if canFold, value.translation.height > 64 || value.predictedEndTranslation.height > 180 {
                     foldNow()
