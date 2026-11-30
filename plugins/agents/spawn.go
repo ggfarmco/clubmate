@@ -234,6 +234,7 @@ func (a *app) launch(rec record, first promptArgs, ready *setup) (*session, erro
 		return s, nil
 	}
 	first.Session = s.rec.ID
+	a.routeFirst(s, first.Text)
 	return s, a.submit(s, &first)
 }
 

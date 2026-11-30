@@ -101,6 +101,7 @@ type app struct {
 	resources      slotBoard
 	gateTreeRun    func(ctx context.Context, workspaceID string, args map[string]any, out any) error
 	gateStart      func(ctx context.Context, gr graphs.GateRun) (string, string, error)
+	classify       func(ctx context.Context, prompt string) (string, error)
 	gateRuns       sync.Map
 	docsRun        func(ctx context.Context, id, workspaceID string, args map[string]any) error
 	gateLogMu      sync.Mutex
@@ -152,7 +153,7 @@ type sectionRef struct {
 }
 
 func main() {
-	a := &app{loaded: make(chan struct{}), quit: make(chan struct{}), openWake: make(chan struct{}, 1), watchdog: newWatchdog(), reviews: newReviewBoard(), registry: newRegistry(), uiState: newUIState()}
+	a := &app{loaded: make(chan struct{}), quit: make(chan struct{}), openWake: make(chan struct{}, 1), watchdog: newWatchdog(), reviews: newReviewBoard(), registry: newRegistry(), uiState: newUIState(), classify: classify}
 	signal.Notify(make(chan os.Signal, 1), syscall.SIGTERM)
 	err := pluginsdk.Run(pluginsdk.Plugin{Init: a.init, UIEvent: a.uiEvent, Command: a.command, BusEvent: a.busEvent, BusClosed: a.busClosed, Shutdown: a.shutdown})
 	a.stopAll()
@@ -584,7 +585,7 @@ func (a *app) infosOf(workspaceID string, recs []record) []sessionInfo {
 	owners := a.queueOwners(workspaceID, recs)
 	out := make([]sessionInfo, 0, len(recs))
 	for _, rec := range recs {
-		rec.DocIndex, rec.NeighboursTold, rec.QueueTold, rec.LandOverlap, rec.Prompts, rec.PromptArms = nil, nil, nil, nil, nil, nil
+		rec.DocIndex, rec.NeighboursTold, rec.QueueTold, rec.LandOverlap, rec.Prompts, rec.PromptArms, rec.Routed = nil, nil, nil, nil, nil, nil, false
 		info := baseInfo(rec, nest)
 		info.AgentLabel, info.Can = agentLabel(rec.Agent), agent.Can(agentOf(rec))
 		ra := a.rowAgent(rec)

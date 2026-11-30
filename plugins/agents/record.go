@@ -99,6 +99,7 @@ type record struct {
 	Exp             *expTag        `json:"exp,omitempty"`
 	Prompts         *promptVersion `json:"prompts,omitempty"`
 	PromptArms      promptArms     `json:"promptArms,omitempty"`
+	Routed          bool           `json:"routed,omitempty"`
 	StartNotice     string         `json:"startNotice,omitempty"`
 	Night           string         `json:"night,omitempty"`
 	NightSealed     bool           `json:"nightSealed,omitempty"`

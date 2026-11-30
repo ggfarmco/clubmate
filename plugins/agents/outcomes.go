@@ -38,10 +38,11 @@ var (
 )
 
 type expTag struct {
-	Kind  string `json:"kind,omitempty"`
-	Size  string `json:"size,omitempty"`
-	Arm   string `json:"arm,omitempty"`
-	ArmBy string `json:"armBy,omitempty"`
+	Kind   string `json:"kind,omitempty"`
+	KindBy string `json:"kindBy,omitempty"`
+	Size   string `json:"size,omitempty"`
+	Arm    string `json:"arm,omitempty"`
+	ArmBy  string `json:"armBy,omitempty"`
 }
 
 type outcomeEntry struct {
@@ -74,6 +75,7 @@ type sessionOutcome struct {
 	Root        string         `json:"root,omitempty"`
 	Worktree    string         `json:"worktree,omitempty"`
 	Kind        string         `json:"kind,omitempty"`
+	KindBy      string         `json:"kindBy,omitempty"`
 	Size        string         `json:"size,omitempty"`
 	Arm         string         `json:"arm,omitempty"`
 	ArmBy       string         `json:"armBy,omitempty"`
@@ -414,7 +416,7 @@ func (s *session) outcomeLocked() sessionOutcome {
 		Closed:      rec.closed(),
 	}
 	if rec.Exp != nil {
-		o.Kind, o.Size, o.Arm, o.ArmBy = rec.Exp.Kind, rec.Exp.Size, rec.Exp.Arm, rec.Exp.ArmBy
+		o.Kind, o.KindBy, o.Size, o.Arm, o.ArmBy = rec.Exp.Kind, rec.Exp.KindBy, rec.Exp.Size, rec.Exp.Arm, rec.Exp.ArmBy
 	}
 	return o
 }
@@ -599,7 +601,11 @@ func summarizeArms(rows []outcomeRow, now time.Time) []armSummary {
 		if r.ArmBy != armByAuto {
 			continue
 		}
-		key := [3]string{cmp.Or(r.Kind, stratumBlank), cmp.Or(r.Size, stratumBlank), r.Arm}
+		kind := r.Kind
+		if r.KindBy == kindByRouter {
+			kind = ""
+		}
+		key := [3]string{cmp.Or(kind, stratumBlank), cmp.Or(r.Size, stratumBlank), r.Arm}
 		c := cells[key]
 		if c == nil {
 			c = &cell{armSummary: armSummary{Kind: key[0], Size: key[1], Arm: key[2]}}
