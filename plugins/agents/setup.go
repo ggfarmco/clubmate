@@ -123,7 +123,7 @@ func (p setupProbe) run(ctx context.Context) setupState {
 	switch {
 	case node == "":
 		return p.nodeState(setupNodeMissing, st)
-	case npm.Major(version) < minNodeMajor:
+	case npm.Major(version) < claude.MinNode:
 		st.path = node
 		return p.nodeState(setupNodeOld, st)
 	}
@@ -254,7 +254,7 @@ func realSetupProbe(stateDir string, installing func(bool)) *setupProbe {
 			if !banner {
 				note = func(bool) {}
 			}
-			ictx, cancel := context.WithTimeout(ctx, installTimeout)
+			ictx, cancel := context.WithTimeout(ctx, npm.InstallTimeout)
 			defer cancel()
 			return claude.Install(ictx, stateDir, npm.WithPathDir(claude.Env(agentEnv("")), filepath.Dir(node)), note)
 		}),
@@ -283,7 +283,7 @@ func (a *app) runSetupProbe(ctx context.Context) setupState {
 }
 
 func lookupNode(ctx context.Context) (string, string) {
-	return npm.Lookup(ctx, minNodeMajor)
+	return npm.Lookup(ctx, claude.MinNode)
 }
 
 func findBrew() string {

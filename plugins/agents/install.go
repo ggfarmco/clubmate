@@ -15,15 +15,12 @@ import (
 	"clubmate/plugins/agents/acp"
 	"clubmate/plugins/agents/agent"
 	"clubmate/plugins/agents/agent/claude"
-	"clubmate/plugins/agents/agent/npm"
 	"clubmate/plugins/agents/api"
 	"clubmate/plugins/internal/landgate"
 )
 
 const (
 	agentClaude     = claude.ID
-	minNodeMajor    = claude.MinNode
-	installTimeout  = npm.InstallTimeout
 	probeTimeout    = 15 * time.Second
 	mcpName         = "clubmate"
 	agentSessionEnv = "CLUBMATE_AGENT_SESSION"
