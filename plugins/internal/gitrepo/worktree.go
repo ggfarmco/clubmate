@@ -156,7 +156,8 @@ func Within(path, dir string) bool {
 }
 
 func RepoRoot(dir string) (string, bool) {
-	for {
+	home := Home()
+	for !home.Is(dir) {
 		if _, err := os.Lstat(filepath.Join(dir, ".git")); err == nil {
 			return dir, true
 		}
@@ -166,6 +167,30 @@ func RepoRoot(dir string) (string, bool) {
 		}
 		dir = parent
 	}
+	return "", false
+}
+
+type HomeDir struct {
+	path string
+	real string
+}
+
+func Home() HomeDir {
+	home, err := os.UserHomeDir()
+	if err != nil || home == "" {
+		return HomeDir{}
+	}
+	home = filepath.Clean(home)
+	real, err := filepath.EvalSymlinks(home)
+	if err != nil {
+		real = home
+	}
+	return HomeDir{path: home, real: real}
+}
+
+func (h HomeDir) Is(dir string) bool {
+	dir = filepath.Clean(dir)
+	return h.path != "" && (dir == h.path || dir == h.real)
 }
 
 func Canonical(path string) string {

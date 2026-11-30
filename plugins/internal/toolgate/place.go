@@ -8,6 +8,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"clubmate/plugins/internal/gitrepo"
 )
 
 type Place struct {
@@ -28,7 +30,8 @@ func PlaceOf(dir string) (Place, bool) {
 	if err != nil {
 		return Place{}, false
 	}
-	for {
+	home := gitrepo.Home()
+	for !home.Is(dir) {
 		dot := filepath.Join(dir, ".git")
 		if info, err := os.Stat(dot); err == nil {
 			common, ok := commonDir(dir, dot, info)
@@ -47,6 +50,7 @@ func PlaceOf(dir string) (Place, bool) {
 		}
 		dir = parent
 	}
+	return Place{}, false
 }
 
 func commonDir(top, dot string, info fs.FileInfo) (string, bool) {
