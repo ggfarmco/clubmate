@@ -8,14 +8,14 @@ import (
 
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
-	"clubmate/plugins/agents/api"
+	"clubmate/plugins/internal/agentsapi"
 )
 
 type Deps struct {
 	Host       *pluginsdk.Host
 	StateDir   string
-	Sessions   func(ctx context.Context, workspace string) ([]api.Session, error)
-	Needs      func(ctx context.Context, workspace string, needs []api.RunNeed)
+	Sessions   func(ctx context.Context, workspace string) ([]agentsapi.Session, error)
+	Needs      func(ctx context.Context, workspace string, needs []agentsapi.RunNeed)
 	ShowRun    func(ctx context.Context, workspace, run string) error
 	Changed    func(workspace string)
 	PruneAfter time.Duration

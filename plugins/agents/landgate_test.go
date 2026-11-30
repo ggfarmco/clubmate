@@ -12,7 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"clubmate/internal/testutil"
-	"clubmate/plugins/agents/api"
+	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/landgate"
 )
 
@@ -1191,7 +1191,7 @@ func TestGateStepKeepsTheLanderRunningAndOpen(t *testing.T) {
 
 	g.f.prompt(t, g.workspace, g.lander, "go")
 
-	turns := g.f.waitTurns(t, g.lander, func(turns []api.Turn) bool { return len(turns) > 0 && turns[0].Status == "done" })
+	turns := g.f.waitTurns(t, g.lander, func(turns []agentsapi.Turn) bool { return len(turns) > 0 && turns[0].Status == "done" })
 	assert.False(t, turns[0].Finished)
 	testutil.Never(t, func() bool {
 		lander := g.f.session(t, g.workspace, g.lander)

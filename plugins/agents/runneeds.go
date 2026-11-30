@@ -7,7 +7,7 @@ import (
 	"slices"
 	"sync"
 
-	"clubmate/plugins/agents/api"
+	"clubmate/plugins/internal/agentsapi"
 )
 
 const (
@@ -16,7 +16,7 @@ const (
 	toolExecute = "execute"
 )
 
-type runNeed = api.RunNeed
+type runNeed = agentsapi.RunNeed
 
 type runNeeds struct {
 	mu   sync.Mutex
@@ -66,7 +66,7 @@ func (a *app) setRunNeeds(ctx context.Context, workspace string, needs []runNeed
 		if a.host == nil {
 			break
 		}
-		if _, err := a.host.Publish(ctx, api.TopicChanged, c); err != nil {
+		if _, err := a.host.Publish(ctx, agentsapi.TopicChanged, c); err != nil {
 			fmt.Fprintln(os.Stderr, "agents: publish:", err)
 		}
 	}
@@ -75,16 +75,16 @@ func (a *app) setRunNeeds(ctx context.Context, workspace string, needs []runNeed
 	}
 }
 
-func runNeedChanges(workspace string, prev, next []runNeed) []api.Changed {
-	var out []api.Changed
+func runNeedChanges(workspace string, prev, next []runNeed) []agentsapi.Changed {
+	var out []agentsapi.Changed
 	for _, p := range prev {
 		if !slices.ContainsFunc(next, func(n runNeed) bool { return n.Run == p.Run && n.Request == p.Request }) {
-			out = append(out, api.Changed{Workspace: workspace, Session: p.Run, Kind: api.ChangeResolved, Request: p.Request, RequestKind: api.RequestPermission})
+			out = append(out, agentsapi.Changed{Workspace: workspace, Session: p.Run, Kind: agentsapi.ChangeResolved, Request: p.Request, RequestKind: agentsapi.RequestPermission})
 		}
 	}
 	for _, n := range next {
 		if !slices.Contains(prev, n) {
-			out = append(out, api.Changed{Workspace: workspace, Session: n.Run, Kind: api.ChangeStatus, Status: statusWaiting, Request: n.Request, RequestKind: api.RequestPermission})
+			out = append(out, agentsapi.Changed{Workspace: workspace, Session: n.Run, Kind: agentsapi.ChangeStatus, Status: statusWaiting, Request: n.Request, RequestKind: agentsapi.RequestPermission})
 		}
 	}
 	return out
@@ -107,7 +107,7 @@ func runInfo(workspace string, n runNeed) sessionInfo {
 		summary.Kind, summary.Text, summary.Tool, summary.Role = entryPermission, n.Command, toolExecute, n.Role
 	}
 	return sessionInfo{
-		record:          record{ID: n.Run, Workspace: workspace, Title: n.Title, Status: statusWaiting, Run: &api.Run{ID: n.Run, Title: n.Title, Number: n.Number}, CreatedAt: since, UpdatedAt: since},
+		record:          record{ID: n.Run, Workspace: workspace, Title: n.Title, Status: statusWaiting, Run: &agentsapi.Run{ID: n.Run, Title: n.Title, Number: n.Number}, CreatedAt: since, UpdatedAt: since},
 		Kind:            kindRun,
 		Pending:         []string{n.Request},
 		PendingSummary:  summary,

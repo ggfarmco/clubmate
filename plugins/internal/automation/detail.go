@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"clubmate/pkg/sdui"
+	"clubmate/plugins/internal/cmdid"
 )
 
 const (
@@ -22,8 +23,8 @@ const (
 
 	propsID     = "props"
 	promptLines = 3
-	agentNew    = "agents.new"
-	agentEmit   = "triggers.emit"
+	agentNew    = cmdid.AgentsNew
+	agentEmit   = cmdid.TriggersEmit
 )
 
 var (

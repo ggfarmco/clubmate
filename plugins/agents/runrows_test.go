@@ -5,8 +5,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
-	"clubmate/plugins/agents/api"
 	"clubmate/plugins/agents/graphs"
+	"clubmate/plugins/internal/agentsapi"
 )
 
 func TestRunRowStates(t *testing.T) {
@@ -23,20 +23,20 @@ func TestRunRowStates(t *testing.T) {
 	closed := map[string]sessionInfo{
 		"agt_c": {record: record{ID: "agt_c", Worktree: "/r/wt", Status: statusClosed}},
 	}
-	need := &api.RunNeed{Run: "gr_1", Request: "step-tests"}
+	need := &agentsapi.RunNeed{Run: "gr_1", Request: "step-tests"}
 	tests := []struct {
 		name  string
 		run   graphs.RunSnapshot
 		infos map[string]sessionInfo
-		want  api.RunRow
+		want  agentsapi.RunRow
 	}{
-		{"asks", graphs.RunSnapshot{Status: "running", Turns: 3, Need: need}, open, api.RunRow{State: "asks", Detail: "asks you", NeedsYou: true, Request: "step-tests", Home: "group"}},
-		{"running, a node waits", graphs.RunSnapshot{Status: "running", Turns: 3}, waiting, api.RunRow{State: "running", Detail: "→ Coder", Pointer: "coder", Home: "group"}},
-		{"running", graphs.RunSnapshot{Status: "running", Turns: 3}, open, api.RunRow{State: "running", Detail: "turn 3", Home: "group"}},
-		{"ended", graphs.RunSnapshot{Status: "stopped", Reason: "reviewer reported approved"}, open, api.RunRow{State: "ended", Detail: "approved", Home: "group"}},
-		{"stopped", graphs.RunSnapshot{Status: "stopped", Reason: "stopped"}, closed, api.RunRow{State: "stopped", Detail: "stopped", Home: "closed"}},
-		{"failed", graphs.RunSnapshot{Status: "stopped", Reason: "start failed: boom"}, open, api.RunRow{State: "failed", Detail: "failed", Home: "group"}},
-		{"emptied", graphs.RunSnapshot{Status: "stopped", Reason: "stopped", Dir: "/r/main"}, map[string]sessionInfo{}, api.RunRow{State: "emptied", Detail: "no sessions", Home: "closed", Worktree: "/r/main"}},
+		{"asks", graphs.RunSnapshot{Status: "running", Turns: 3, Need: need}, open, agentsapi.RunRow{State: "asks", Detail: "asks you", NeedsYou: true, Request: "step-tests", Home: "group"}},
+		{"running, a node waits", graphs.RunSnapshot{Status: "running", Turns: 3}, waiting, agentsapi.RunRow{State: "running", Detail: "→ Coder", Pointer: "coder", Home: "group"}},
+		{"running", graphs.RunSnapshot{Status: "running", Turns: 3}, open, agentsapi.RunRow{State: "running", Detail: "turn 3", Home: "group"}},
+		{"ended", graphs.RunSnapshot{Status: "stopped", Reason: "reviewer reported approved"}, open, agentsapi.RunRow{State: "ended", Detail: "approved", Home: "group"}},
+		{"stopped", graphs.RunSnapshot{Status: "stopped", Reason: "stopped"}, closed, agentsapi.RunRow{State: "stopped", Detail: "stopped", Home: "closed"}},
+		{"failed", graphs.RunSnapshot{Status: "stopped", Reason: "start failed: boom"}, open, agentsapi.RunRow{State: "failed", Detail: "failed", Home: "group"}},
+		{"emptied", graphs.RunSnapshot{Status: "stopped", Reason: "stopped", Dir: "/r/main"}, map[string]sessionInfo{}, agentsapi.RunRow{State: "emptied", Detail: "no sessions", Home: "closed", Worktree: "/r/main"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -56,7 +56,7 @@ func TestDockRowKeepsItsCountAndSaysTheStateApart(t *testing.T) {
 	defs := []graphs.Definition{{Name: "nightly", Title: "Nightly", Untrusted: true}, {Name: "review-loop"}}
 	rows := dockRows(asking, gateCount{Gated: 2, Asking: 1}, defs)
 	assert.Equal(t, []string{"service", "gates", "graphs"}, []string{rows[0].ID, rows[1].ID, rows[2].ID})
-	assert.Equal(t, api.DockRow{ID: "service", Label: "Service", Icon: rows[0].Icon, Detail: "1", PhoneDetail: "1", State: "asks you", Attention: true}, rows[0])
+	assert.Equal(t, agentsapi.DockRow{ID: "service", Label: "Service", Icon: rows[0].Icon, Detail: "1", PhoneDetail: "1", State: "asks you", Attention: true}, rows[0])
 	assert.Equal(t, []any{"1 asking", "1 asking", "", false}, []any{rows[1].Detail, rows[1].PhoneDetail, rows[1].State, rows[1].Attention})
 	assert.Equal(t, []any{"2", "", false}, []any{rows[2].Detail, rows[2].State, rows[2].Attention})
 
@@ -85,7 +85,7 @@ func TestRunRowGroupAndStatus(t *testing.T) {
 		infos       map[string]sessionInfo
 		group, stat string
 	}{
-		{graphs.RunSnapshot{Status: "running", Need: &api.RunNeed{Request: "cap-1"}}, open, groupNeedsYou, statusWaiting},
+		{graphs.RunSnapshot{Status: "running", Need: &agentsapi.RunNeed{Request: "cap-1"}}, open, groupNeedsYou, statusWaiting},
 		{graphs.RunSnapshot{Status: "running"}, open, groupRunning, statusRunning},
 		{graphs.RunSnapshot{Status: "stopped", Reason: "start failed: x"}, open, groupDone, statusError},
 		{graphs.RunSnapshot{Status: "stopped", Reason: "stopped"}, map[string]sessionInfo{}, groupClosed, statusClosed},

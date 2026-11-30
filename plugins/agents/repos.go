@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/internal/cmdid"
 	"clubmate/plugins/internal/editorroot"
 )
 
@@ -14,7 +15,7 @@ const (
 	repoFixFormat  = "[Clubmate] %s failed and the user asks you to fix it.\n\n"
 	repoFixTail    = "Where it failed:\n\n%s\n\n"
 	repoFixRule    = "Fix it, then report with agents_task_report: ready, or failed with tail."
-	worktreeSwitch = "git.worktree-switch"
+	worktreeSwitch = cmdid.GitWorktreeSwitch
 )
 
 var (

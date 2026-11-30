@@ -6,15 +6,16 @@ import (
 	"sync"
 
 	"clubmate/pkg/pluginsdk"
-	"clubmate/plugins/agents/api"
+	"clubmate/plugins/internal/agentsapi"
+	"clubmate/plugins/internal/cmdid"
 )
 
 type agentSession struct {
-	api.Session
-	Run      *api.Run      `json:"run,omitempty"`
-	NeedsYou bool          `json:"needsYou,omitempty"`
-	Turns    int           `json:"turns,omitempty"`
-	Failure  *agentFailure `json:"failure,omitempty"`
+	agentsapi.Session
+	Run      *agentsapi.Run `json:"run,omitempty"`
+	NeedsYou bool           `json:"needsYou,omitempty"`
+	Turns    int            `json:"turns,omitempty"`
+	Failure  *agentFailure  `json:"failure,omitempty"`
 }
 
 type agentFailure struct {
@@ -57,7 +58,7 @@ func (s *sessions) fetch(ctx context.Context, workspaceID string) (map[string]ag
 	s.mu.Unlock()
 
 	var list []agentSession
-	if err := s.h.RunCommand(ctx, "agents.sessions", workspaceID, struct{}{}, &list); err != nil {
+	if err := s.h.RunCommand(ctx, cmdid.AgentsSessions, workspaceID, struct{}{}, &list); err != nil {
 		return nil, false
 	}
 	m := make(map[string]agentSession, len(list))

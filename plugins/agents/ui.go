@@ -18,8 +18,8 @@ import (
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/agents/agent/npm"
-	"clubmate/plugins/agents/api"
 	"clubmate/plugins/agents/internal/claudectx"
+	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/gitrepo"
 )
 
@@ -281,7 +281,7 @@ func (a *app) renderSlots(ctx context.Context, workspaceID string, slots []strin
 	for _, info := range infos {
 		infoByID[info.ID] = info
 	}
-	runRows := make(map[string]*api.RunRow, len(graphs.runs))
+	runRows := make(map[string]*agentsapi.RunRow, len(graphs.runs))
 	for i := range graphs.runs {
 		runRows[graphs.runs[i].ID] = &graphs.runs[i]
 	}

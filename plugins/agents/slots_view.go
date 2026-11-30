@@ -13,7 +13,7 @@ import (
 
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
-	"clubmate/plugins/agents/api"
+	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/automation"
 )
 
@@ -82,7 +82,7 @@ func (a *app) slotSettingsRows() []sdui.Node {
 	if !v.Enabled {
 		return rows
 	}
-	for _, label := range a.liveAgentsWithout(a.allSessions(), func(c api.Can) bool { return c.Slots }) {
+	for _, label := range a.liveAgentsWithout(a.allSessions(), func(c agentsapi.Can) bool { return c.Slots }) {
 		rows = append(rows, sdui.MutedText(fmt.Sprintf(slotsUnlimitedAgent, label)))
 	}
 	wait := int(time.Duration(v.MaxWait) / time.Minute)

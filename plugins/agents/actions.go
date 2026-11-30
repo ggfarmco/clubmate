@@ -17,6 +17,7 @@ import (
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/internal/agentcall"
+	"clubmate/plugins/internal/cmdid"
 )
 
 const (
@@ -73,10 +74,10 @@ const (
 	laterDocsNode   = "laterDocs"
 	laterDocsHelp   = "Docs this session kept for you"
 
-	selectionCmd = "editor-nvim.selection"
-	openCmd      = "editor.open"
-	docsOpenCmd  = "docs.open"
-	diffviewCmd  = "editor-nvim.diffview"
+	selectionCmd = cmdid.EditorNvimSelection
+	openCmd      = cmdid.EditorOpen
+	docsOpenCmd  = cmdid.DocsOpen
+	diffviewCmd  = cmdid.EditorNvimDiffview
 
 	outputDir = "output"
 )

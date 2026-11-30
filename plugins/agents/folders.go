@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/internal/cmdid"
 	"clubmate/plugins/internal/gitrepo"
 )
 
@@ -22,10 +23,10 @@ var (
 )
 
 const (
-	cronJobsInCmd    = "cron.jobs-in"
-	cronPauseCmd     = "cron.pause"
-	cronResumeCmd    = "cron.resume"
-	worktreeStateCmd = "git.worktree-state"
+	cronJobsInCmd    = cmdid.CronJobsIn
+	cronPauseCmd     = cmdid.CronPause
+	cronResumeCmd    = cmdid.CronResume
+	worktreeStateCmd = cmdid.GitWorktreeState
 	cronPausedWhy    = "%s left %s"
 	statedWorktrees  = 5
 	cronResumeLimit  = 10 * time.Second

@@ -12,11 +12,12 @@ import (
 
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
+	"clubmate/plugins/internal/cmdid"
 	"clubmate/plugins/internal/gitrepo"
 )
 
 const (
-	reposInCmd      = "git.repos-in"
+	reposInCmd      = cmdid.GitReposIn
 	reposSheetID    = "reposSheet"
 	reposTickNode   = reposSheetID + "/tick/"
 	reposRead       = 30 * time.Second

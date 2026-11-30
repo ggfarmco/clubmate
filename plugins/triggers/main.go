@@ -11,10 +11,11 @@ import (
 	"time"
 
 	"clubmate/pkg/pluginsdk"
-	"clubmate/plugins/agents/api"
 	"clubmate/plugins/internal/agentcall"
 	"clubmate/plugins/internal/agentpick"
+	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/automation"
+	"clubmate/plugins/internal/cmdid"
 )
 
 var uiCommands = map[string]string{
@@ -40,7 +41,7 @@ type app struct {
 	ready      chan struct{}
 	now        func() time.Time
 	runCommand func(ctx context.Context, req automation.CommandRequest) (json.RawMessage, error)
-	sessions   func(ctx context.Context, workspace string) ([]api.Session, error)
+	sessions   func(ctx context.Context, workspace string) ([]agentsapi.Session, error)
 	workspaces func(ctx context.Context) ([]pluginsdk.Workspace, error)
 	render     func(ctx context.Context, workspace string) error
 	notify     func(ctx context.Context, t *Trigger)
@@ -73,7 +74,7 @@ func newApp() *app {
 		Mu:             &a.mu,
 		Items:          a.triggers,
 		Noun:           "trigger",
-		Sessions:       func(ctx context.Context, ws string) ([]api.Session, error) { return a.sessions(ctx, ws) },
+		Sessions:       func(ctx context.Context, ws string) ([]agentsapi.Session, error) { return a.sessions(ctx, ws) },
 		Workspaces:     func(ctx context.Context) ([]pluginsdk.Workspace, error) { return a.workspaces(ctx) },
 		Commands:       func(ctx context.Context) (map[string]string, error) { return agentcall.CommandTitles(ctx, a.host) },
 		Render:         func(ctx context.Context, ws string) error { return a.render(ctx, ws) },
@@ -432,7 +433,7 @@ func (a *app) openGraph(ctx context.Context, workspace, id string) error {
 	if run == "" {
 		return fmt.Errorf("trigger %q was not created by a graph", id)
 	}
-	if err := a.host.RunCommand(ctx, "agents.graph-reveal", workspace, automation.IDArgs{ID: run}, nil); err != nil {
+	if err := a.host.RunCommand(ctx, cmdid.AgentsGraphReveal, workspace, automation.IDArgs{ID: run}, nil); err != nil {
 		return fmt.Errorf("open graph run %s: %w", run, err)
 	}
 	return nil
@@ -446,6 +447,6 @@ func (a *app) listWorkspaces(ctx context.Context) ([]pluginsdk.Workspace, error)
 	return a.host.ListWorkspaces(ctx)
 }
 
-func (a *app) agentSessions(ctx context.Context, workspace string) ([]api.Session, error) {
+func (a *app) agentSessions(ctx context.Context, workspace string) ([]agentsapi.Session, error) {
 	return agentcall.Sessions(ctx, a.host, workspace)
 }

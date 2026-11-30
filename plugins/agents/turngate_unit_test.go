@@ -14,7 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"clubmate/plugins/agents/api"
+	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/gitrepo"
 	"clubmate/plugins/internal/landgate"
 	"clubmate/plugins/internal/toolgate"
@@ -43,7 +43,7 @@ func TestDoneGateNeverHoldsGateOrRunNodes(t *testing.T) {
 	gates := []gateConfig{{ID: "gt_done", Repo: "/r", Point: gatePointTurn, Sessions: []string{doneTop, doneChild, doneAFK}}}
 	never := []record{
 		{ID: "gate", Worktree: "/r", GateFor: &gateFor{Lander: "x"}},
-		{ID: "node", Worktree: "/r", Run: &api.Run{}},
+		{ID: "node", Worktree: "/r", Run: &agentsapi.Run{}},
 		{ID: "night", Worktree: "/r", Night: "n1"},
 		{ID: "service", Worktree: "/r", SystemPrompt: "you are a voice"},
 		{ID: "aside", Worktree: "/r", lineage: lineage{ParentSession: "a"}, Aside: &asideInfo{}},
@@ -369,7 +369,7 @@ func TestDeletedGateReleasesItsHoldWithoutReadingTheGatesAgain(t *testing.T) {
 	_, err := (&app{host: h}).gates(t.Context())
 	require.Error(t, err)
 	s := newSession(record{ID: "agt_1", Workspace: "ws", Status: statusRunning, Held: &heldTurn{Gate: "gt_1", Key: "k"}}, newEventLog(filepath.Join(t.TempDir(), "s.jsonl")), true, func(string, bool) {})
-	s.turned = func(api.Turn) {}
+	s.turned = func(agentsapi.Turn) {}
 	a := &app{host: h, notes: newNotifier(h, ""), sessions: map[string]*session{"agt_1": s}}
 
 	a.regateHolds(t.Context(), nil, "gt_1", byGateDeleted)

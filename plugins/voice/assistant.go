@@ -15,7 +15,8 @@ import (
 
 	"clubmate/internal/schema"
 	"clubmate/pkg/pluginsdk"
-	"clubmate/plugins/agents/api"
+	"clubmate/plugins/internal/agentsapi"
+	"clubmate/plugins/internal/cmdid"
 )
 
 const (
@@ -52,7 +53,7 @@ var (
 	errEmptyAnswer       = errors.New("give text, or request with answers or option")
 
 	builtinTools   = []string{"Bash", "Edit", "Write", "MultiEdit", "NotebookEdit", "Read", "Glob", "Grep", "WebFetch", "WebSearch", "Task", "Agent"}
-	answerCommands = []string{"agents.answer", "agents.permission", "agents.elicitation"}
+	answerCommands = []string{cmdid.AgentsAnswer, cmdid.AgentsPermission, cmdid.AgentsElicitation}
 	pluginOnlyArgs = []string{"disallowedTools", "systemPrompt", "mode"}
 	toolName       = strings.NewReplacer(".", "_", "-", "_")
 	allowStems     = []string{"allow", "approve", "разреш", "одобр", "позвол"}
@@ -85,7 +86,7 @@ type newSessionArgs struct {
 }
 
 type voiceSessionInfo struct {
-	api.Session
+	agentsapi.Session
 	StartModel string `json:"startModel"`
 }
 
@@ -213,11 +214,11 @@ func (v *voice) answer(ctx context.Context, cmd pluginsdk.CommandRun, args answe
 		if err := v.live(u); err != nil {
 			return err
 		}
-		return v.h.RunCommand(ctx, "agents.permission", cmd.WorkspaceID, p, nil)
+		return v.h.RunCommand(ctx, cmdid.AgentsPermission, cmd.WorkspaceID, p, nil)
 	case args.Request != "" && len(args.Answers) > 0:
-		return v.h.RunCommand(ctx, "agents.elicitation", cmd.WorkspaceID, elicitationArgs{Session: args.Session, Request: args.Request, Action: "accept", Answers: args.Answers}, nil)
+		return v.h.RunCommand(ctx, cmdid.AgentsElicitation, cmd.WorkspaceID, elicitationArgs{Session: args.Session, Request: args.Request, Action: "accept", Answers: args.Answers}, nil)
 	case args.Request == "" && args.Text != "":
-		return v.h.RunCommand(ctx, "agents.answer", cmd.WorkspaceID, promptArgs{Session: args.Session, Text: args.Text}, nil)
+		return v.h.RunCommand(ctx, cmdid.AgentsAnswer, cmd.WorkspaceID, promptArgs{Session: args.Session, Text: args.Text}, nil)
 	}
 	return errEmptyAnswer
 }
@@ -309,7 +310,7 @@ func (v *voice) promptSession(ctx context.Context, u *utterance, text, stale str
 		return sid, errUtteranceOver
 	}
 	v.armTurn(u)
-	return sid, v.h.RunCommand(ctx, "agents.prompt", u.workspace, promptArgs{Session: sid, Text: text}, nil)
+	return sid, v.h.RunCommand(ctx, cmdid.AgentsPrompt, u.workspace, promptArgs{Session: sid, Text: text}, nil)
 }
 
 func (v *voice) voiceSession(ctx context.Context, workspace, stale string) (string, error) {
@@ -325,7 +326,7 @@ func (v *voice) voiceSession(ctx context.Context, workspace, stale string) (stri
 	}
 	if sid != "" && sid != stale && version == promptVersion() {
 		var sessions []voiceSessionInfo
-		if err := v.h.RunCommand(ctx, "agents.sessions", workspace, struct{}{}, &sessions); err != nil {
+		if err := v.h.RunCommand(ctx, cmdid.AgentsSessions, workspace, struct{}{}, &sessions); err != nil {
 			return "", err
 		}
 		if slices.ContainsFunc(sessions, func(s voiceSessionInfo) bool { return s.ID == sid && s.StartModel == voiceModel }) {
@@ -345,7 +346,7 @@ func (v *voice) voiceSession(ctx context.Context, workspace, stale string) (stri
 		DisallowedTools: append(slices.Clone(builtinTools), tools...),
 	}
 	var res newSessionResult
-	if err := v.h.RunCommand(ctx, "agents.new", workspace, args, &res); err != nil {
+	if err := v.h.RunCommand(ctx, cmdid.AgentsNew, workspace, args, &res); err != nil {
 		return "", fmt.Errorf("start the voice session: %w", err)
 	}
 	if err := v.h.StorageSet(ctx, key, res.Session); err != nil {
@@ -406,7 +407,7 @@ func (v *voice) commands(ctx context.Context) ([]commandDef, error) {
 
 func (v *voice) confirmPermission(ctx context.Context, u *utterance, p permissionArgs) error {
 	var tr transcript
-	if err := v.h.RunCommand(ctx, "agents.transcript", u.workspace, map[string]any{"session": p.Session, "compact": true}, &tr); err != nil {
+	if err := v.h.RunCommand(ctx, cmdid.AgentsTranscript, u.workspace, map[string]any{"session": p.Session, "compact": true}, &tr); err != nil {
 		return err
 	}
 	for _, e := range tr.Entries {
@@ -428,7 +429,7 @@ func (v *voice) confirmPermission(ctx context.Context, u *utterance, p permissio
 		if err != nil {
 			return err
 		}
-		return v.confirm(ctx, u, Confirm{Title: title + permissionTitle(e), Command: "agents.permission", Args: raw})
+		return v.confirm(ctx, u, Confirm{Title: title + permissionTitle(e), Command: cmdid.AgentsPermission, Args: raw})
 	}
 	return fmt.Errorf("%w: %s", errUnknownPermission, p.Request)
 }
@@ -475,7 +476,7 @@ func (v *voice) stopTurn(u *utterance) {
 	}
 	ctx, cancel := context.WithTimeout(v.ctx, cancelTimeout)
 	defer cancel()
-	logError("cancel the voice turn", v.h.RunCommand(ctx, "agents.cancel", u.workspace, map[string]string{"session": sid}, nil))
+	logError("cancel the voice turn", v.h.RunCommand(ctx, cmdid.AgentsCancel, u.workspace, map[string]string{"session": sid}, nil))
 }
 
 func (v *voice) confirm(ctx context.Context, u *utterance, c Confirm) error {
@@ -577,7 +578,7 @@ func (v *voice) caller(cmd pluginsdk.CommandRun, uid string) (*utterance, error)
 }
 
 func checkArgs(c commandDef, fields map[string]json.RawMessage) error {
-	if c.ID == "agents.new" {
+	if c.ID == cmdid.AgentsNew {
 		for _, name := range pluginOnlyArgs {
 			if _, ok := fields[name]; ok {
 				return fmt.Errorf("args.%s: not allowed in agent calls", name)

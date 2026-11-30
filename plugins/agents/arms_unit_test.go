@@ -6,7 +6,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
-	"clubmate/plugins/agents/api"
+	"clubmate/plugins/internal/agentsapi"
 )
 
 func TestPickArmIsStableAndEven(t *testing.T) {
@@ -14,7 +14,7 @@ func TestPickArmIsStableAndEven(t *testing.T) {
 	arms := []string{"opus", "sonnet"}
 	counts := map[string]int{}
 	for i := range 100 {
-		sid := fmt.Sprintf("%s_%032x", api.IDPrefix, i)
+		sid := fmt.Sprintf("%s_%032x", agentsapi.IDPrefix, i)
 		arm := pickArm(sid, arms)
 		assert.Equal(t, arm, pickArm(sid, arms))
 		counts[arm]++

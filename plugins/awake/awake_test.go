@@ -15,7 +15,7 @@ import (
 	"clubmate/internal/testutil"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
-	"clubmate/plugins/agents/api"
+	"clubmate/plugins/internal/agentsapi"
 )
 
 const testWorkspace = "ws_1"
@@ -166,9 +166,9 @@ func (e *env) run(id string, args any) (json.RawMessage, error) {
 }
 
 func (e *env) agentsChanged(kind, session, status string) {
-	payload, err := json.Marshal(api.Changed{Workspace: testWorkspace, Session: session, Kind: kind, Status: status})
+	payload, err := json.Marshal(agentsapi.Changed{Workspace: testWorkspace, Session: session, Kind: kind, Status: status})
 	require.NoError(e.t, err)
-	e.a.busEvent(e.t.Context(), pluginsdk.Event{Topic: api.TopicChanged, Payload: payload})
+	e.a.busEvent(e.t.Context(), pluginsdk.Event{Topic: agentsapi.TopicChanged, Payload: payload})
 }
 
 func TestHoursChoiceEndsAtItsDeadline(t *testing.T) {
@@ -207,7 +207,7 @@ func TestAgentsChoiceHoldsOnPowerAndWaitsOnBattery(t *testing.T) {
 	assert.Equal(t, "The Mac sleeps as usual until an agent is running or waiting for you.", v.Detail)
 
 	e.h.setSessions(agentSession{ID: "agt_a", Status: "running", Active: true}, agentSession{ID: "agt_b", Status: "waiting", Active: true}, agentSession{ID: "agt_c", Status: "done"})
-	e.agentsChanged(api.ChangeStatus, "agt_a", "running")
+	e.agentsChanged(agentsapi.ChangeStatus, "agt_a", "running")
 	require.NotNil(t, e.current())
 	v = e.a.state()
 	assert.Equal(t, "Awake · 2 agents", v.Text)
@@ -233,7 +233,7 @@ func TestAgentsRuleRereadsSessionsWithoutEvents(t *testing.T) {
 	_, err := e.run("awake.agents", nil)
 	require.NoError(t, err)
 	e.h.setSessions(agentSession{ID: "agt_a", Status: "running", Active: true})
-	e.agentsChanged(api.ChangeStatus, "agt_a", "running")
+	e.agentsChanged(agentsapi.ChangeStatus, "agt_a", "running")
 	require.NotNil(t, e.current())
 	e.h.setSessions(agentSession{ID: "agt_a", Status: "done"})
 	e.a.tick(t.Context())
@@ -256,15 +256,15 @@ func TestAgentHoldEndsWhenItsProcessExitsOrSessionCloses(t *testing.T) {
 	assert.Nil(t, e.current())
 
 	e.h.setSessions(agentSession{ID: "agt_0000000000000001", Title: "Ship 2.4 release", Status: "running"})
-	e.agentsChanged(api.ChangeStatus, "agt_0000000000000001", "running")
+	e.agentsChanged(agentsapi.ChangeStatus, "agt_0000000000000001", "running")
 	_, err = e.run("awake.hold", map[string]any{"reason": "tests"})
 	require.NoError(t, err)
 	require.NotNil(t, e.current())
 	assert.Equal(t, "Ship 2.4 release · ≤ 18:00", e.a.state().Holds[0].Trailing)
 	var during stateView
-	e.h.setSessions(agentSession{ID: "agt_0000000000000001", Status: api.StatusClosed})
+	e.h.setSessions(agentSession{ID: "agt_0000000000000001", Status: agentsapi.StatusClosed})
 	e.h.onRun = func() { during = e.a.state() }
-	e.agentsChanged(api.ChangeStatus, "agt_0000000000000001", api.StatusClosed)
+	e.agentsChanged(agentsapi.ChangeStatus, "agt_0000000000000001", agentsapi.StatusClosed)
 	assert.False(t, during.On)
 	assert.Nil(t, e.current())
 	assert.Empty(t, e.a.state().Holds)

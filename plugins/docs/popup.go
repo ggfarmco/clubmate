@@ -13,6 +13,7 @@ import (
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
+	"clubmate/plugins/internal/cmdid"
 	"clubmate/plugins/internal/gitrepo"
 )
 
@@ -126,7 +127,7 @@ func (d *docs) openFile(ctx context.Context, h *pluginsdk.Host, ev pluginsdk.UIE
 	if !d.scope(ctx, ws, lazySessions(ctx, h, ws.ID))(path) {
 		return errNotInWorkspace
 	}
-	return h.RunCommand(ctx, "editor.open", ev.WorkspaceID, map[string]string{"path": path}, nil)
+	return h.RunCommand(ctx, cmdid.EditorOpen, ev.WorkspaceID, map[string]string{"path": path}, nil)
 }
 
 func (d *docs) back(ctx context.Context, h *pluginsdk.Host, workspaceID string) error {

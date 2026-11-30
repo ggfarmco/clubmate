@@ -11,8 +11,8 @@ import (
 	"time"
 
 	"clubmate/pkg/pluginsdk"
-	"clubmate/plugins/agents/api"
 	"clubmate/plugins/internal/agentcall"
+	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/automation"
 )
 
@@ -135,7 +135,7 @@ func (a *app) recheckHold(ctx context.Context, t *Trigger) {
 }
 
 func (a *app) releaseLocked(topic string, payload any) map[string]heldEvent {
-	if topic != api.TopicTurn {
+	if topic != agentsapi.TopicTurn {
 		return nil
 	}
 	v, _ := lookup(payload, sessionField)
@@ -208,7 +208,7 @@ func (h heldEvent) same(o heldEvent) bool {
 	return h.session == o.session && h.ev.Topic == o.ev.Topic && h.ev.Seq == o.ev.Seq
 }
 
-func foreign(t *Trigger, ev pluginsdk.Event, sessions []api.Session) bool {
+func foreign(t *Trigger, ev pluginsdk.Event, sessions []agentsapi.Session) bool {
 	if t.Owner == "" || !strings.HasPrefix(ev.Topic, emitPrefix) || !placeholderRe.Match(t.Args) {
 		return false
 	}

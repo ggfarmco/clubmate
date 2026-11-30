@@ -15,10 +15,11 @@ import (
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/internal/agentpick"
 	"clubmate/plugins/internal/automation"
+	"clubmate/plugins/internal/cmdid"
 )
 
 const (
-	agentNewCommand = "agents.new"
+	agentNewCommand = cmdid.AgentsNew
 	actSave         = "save"
 	fieldName       = "name"
 	fieldWhen       = "schedule"

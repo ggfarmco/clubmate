@@ -10,11 +10,12 @@ import (
 	"strings"
 	"time"
 
+	"clubmate/plugins/internal/cmdid"
 	"clubmate/plugins/internal/gitrepo"
 )
 
 const (
-	branchDeleteCmd = "git.branch-delete"
+	branchDeleteCmd = cmdid.GitBranchDelete
 	removeRowLimit  = 5 * time.Minute
 
 	keptChanged   = "it changed since you looked"

@@ -11,7 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"clubmate/plugins/agents/api"
+	"clubmate/plugins/internal/agentsapi"
 )
 
 func TestRecordJSONContract(t *testing.T) {
@@ -47,9 +47,9 @@ func TestSessionInfoDecodesAsAPISession(t *testing.T) {
 	}}
 	raw, err := json.Marshal(info)
 	require.NoError(t, err)
-	var got api.Session
+	var got agentsapi.Session
 	require.NoError(t, json.Unmarshal(raw, &got))
-	assert.Equal(t, api.Session{
+	assert.Equal(t, agentsapi.Session{
 		ID:            "agt_1",
 		Workspace:     "ws",
 		Worktree:      "/r",

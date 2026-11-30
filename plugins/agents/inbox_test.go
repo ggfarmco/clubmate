@@ -12,7 +12,7 @@ import (
 	internalsdui "clubmate/internal/sdui"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
-	"clubmate/plugins/agents/api"
+	"clubmate/plugins/internal/agentsapi"
 )
 
 var inboxT0 = time.Date(2026, 11, 16, 10, 0, 0, 0, time.UTC)
@@ -138,7 +138,7 @@ func TestSidebarInboxMirrorsSessionsOnTop(t *testing.T) {
 		}
 		rows = append(rows, row)
 	}
-	rows = append(rows, sessionRow{Rec: record{ID: "agt_n", Worktree: orderHome, Status: statusDone, CreatedAt: inboxT0, Run: &api.Run{ID: "run_1", Title: "Nightly"}}})
+	rows = append(rows, sessionRow{Rec: record{ID: "agt_n", Worktree: orderHome, Status: statusDone, CreatedAt: inboxT0, Run: &agentsapi.Run{ID: "run_1", Title: "Nightly"}}})
 	view := func(inbox []inboxEntry) sdui.Node {
 		return sidebarView(rows, "agt_b", nil, inboxAt(90), orderHome, map[string]string{orderHome: homeListGroup, "/r/b": "1"}, sidebarSearch{}, 0, sidebarPlus{}, inbox)
 	}
@@ -177,7 +177,7 @@ func TestSidebarInboxMirrorsSessionsOnTop(t *testing.T) {
 
 func TestSidebarInboxCopiesARunOnce(t *testing.T) {
 	t.Parallel()
-	run := &api.Run{ID: "run_1", Title: "Nightly"}
+	run := &agentsapi.Run{ID: "run_1", Title: "Nightly"}
 	recs := []record{
 		{ID: "agt_s1", Worktree: orderHome, Status: statusWaiting, Run: run},
 		{ID: "agt_s2", Worktree: orderHome, Status: statusWaiting, Run: run},

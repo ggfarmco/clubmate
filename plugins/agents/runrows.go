@@ -6,8 +6,8 @@ import (
 	"strconv"
 	"strings"
 
-	"clubmate/plugins/agents/api"
 	"clubmate/plugins/agents/graphs"
+	"clubmate/plugins/internal/agentsapi"
 )
 
 const (
@@ -35,16 +35,16 @@ func endKind(reason string) (string, string) {
 	return runStopped, runStopped
 }
 
-func runRows(runs []graphs.RunSnapshot, infos map[string]sessionInfo) []api.RunRow {
-	out := make([]api.RunRow, 0, len(runs))
+func runRows(runs []graphs.RunSnapshot, infos map[string]sessionInfo) []agentsapi.RunRow {
+	out := make([]agentsapi.RunRow, 0, len(runs))
 	for _, r := range runs {
 		out = append(out, runRow(r, infos))
 	}
 	return out
 }
 
-func runRow(r graphs.RunSnapshot, infos map[string]sessionInfo) api.RunRow {
-	row := api.RunRow{ID: r.ID, Graph: r.Graph, Title: r.Title, Number: r.Number, Sessions: []string{}, Home: homeGroup}
+func runRow(r graphs.RunSnapshot, infos map[string]sessionInfo) agentsapi.RunRow {
+	row := agentsapi.RunRow{ID: r.ID, Graph: r.Graph, Title: r.Title, Number: r.Number, Sessions: []string{}, Home: homeGroup}
 	var open []sessionInfo
 	var waiting *graphs.SnapshotNode
 	var working string
@@ -98,7 +98,7 @@ func stepAtTop(info sessionInfo, infos map[string]sessionInfo) bool {
 	return (info.ParentSession == "" || !listed) && info.NestUnder == "" && info.Aside == nil
 }
 
-func runGroup(row api.RunRow) (string, string) {
+func runGroup(row agentsapi.RunRow) (string, string) {
 	switch {
 	case row.NeedsYou:
 		return groupNeedsYou, statusWaiting

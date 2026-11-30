@@ -7,10 +7,12 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"clubmate/plugins/internal/cmdid"
 )
 
 const (
-	backlogAddCmd  = "backlog.add"
+	backlogAddCmd  = cmdid.BacklogAdd
 	backlogTodo    = "todo"
 	taskTitleRunes = 200
 

@@ -15,7 +15,7 @@ import (
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/agents/acp"
 	"clubmate/plugins/agents/agent"
-	"clubmate/plugins/agents/api"
+	"clubmate/plugins/internal/agentsapi"
 )
 
 const (
@@ -39,17 +39,17 @@ var stateWords = map[string]string{
 }
 
 type catalogEntry struct {
-	Agent   string       `json:"agent"`
-	Label   string       `json:"label"`
-	State   string       `json:"state"`
-	Models  []api.Option `json:"models"`
-	Efforts []api.Option `json:"efforts"`
-	Modes   []api.Option `json:"modes"`
-	Default string       `json:"default"`
-	Word    string       `json:"word,omitempty"`
-	Failure string       `json:"failure,omitempty"`
-	First   bool         `json:"isDefault,omitempty"`
-	Blocked string       `json:"blocked,omitempty"`
+	Agent   string             `json:"agent"`
+	Label   string             `json:"label"`
+	State   string             `json:"state"`
+	Models  []agentsapi.Option `json:"models"`
+	Efforts []agentsapi.Option `json:"efforts"`
+	Modes   []agentsapi.Option `json:"modes"`
+	Default string             `json:"default"`
+	Word    string             `json:"word,omitempty"`
+	Failure string             `json:"failure,omitempty"`
+	First   bool               `json:"isDefault,omitempty"`
+	Blocked string             `json:"blocked,omitempty"`
 }
 
 type catalogArgs struct {
@@ -88,7 +88,7 @@ func (c *catalog) loadLocked() {
 }
 
 func (c *catalog) note(agentID string, modes *acp.SessionModeState, opts []acp.SessionConfigOption) {
-	e := catalogEntry{Agent: agentID, Models: []api.Option{}, Efforts: []api.Option{}, Modes: []api.Option{}}
+	e := catalogEntry{Agent: agentID, Models: []agentsapi.Option{}, Efforts: []agentsapi.Option{}, Modes: []agentsapi.Option{}}
 	for _, o := range opts {
 		switch o.Category {
 		case acp.CategoryModel:
@@ -106,7 +106,7 @@ func (c *catalog) note(agentID string, modes *acp.SessionModeState, opts []acp.S
 	}
 	if modes != nil {
 		for _, m := range modes.AvailableModes {
-			e.Modes = append(e.Modes, api.Option{Value: m.ID, Label: modeLabel(agentID, m)})
+			e.Modes = append(e.Modes, agentsapi.Option{Value: m.ID, Label: modeLabel(agentID, m)})
 		}
 	}
 	c.mu.Lock()
@@ -120,10 +120,10 @@ func (c *catalog) note(agentID string, modes *acp.SessionModeState, opts []acp.S
 	logError("save the model catalog", err)
 }
 
-func choiceOptions(o acp.SessionConfigOption) []api.Option {
-	out := []api.Option{}
+func choiceOptions(o acp.SessionConfigOption) []agentsapi.Option {
+	out := []agentsapi.Option{}
 	for _, c := range o.Choices() {
-		out = append(out, api.Option{Value: c.Value, Label: cmp.Or(c.Name, c.Value)})
+		out = append(out, agentsapi.Option{Value: c.Value, Label: cmp.Or(c.Name, c.Value)})
 	}
 	return out
 }
@@ -219,7 +219,7 @@ func (a *app) agentBases(ctx context.Context, ids []string, root string) []agent
 	for _, id := range ids {
 		e, ran := a.catalog.get(id)
 		if !ran {
-			e = catalogEntry{Agent: id, Models: []api.Option{}, Efforts: []api.Option{}, Modes: []api.Option{}}
+			e = catalogEntry{Agent: id, Models: []agentsapi.Option{}, Efforts: []agentsapi.Option{}, Modes: []agentsapi.Option{}}
 		}
 		ag := agentByID(id)
 		e.Label, e.First = ag.Label(), id == agent.Default()

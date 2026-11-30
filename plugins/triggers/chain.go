@@ -7,9 +7,10 @@ import (
 	"strings"
 
 	"clubmate/pkg/pluginsdk"
-	"clubmate/plugins/agents/api"
 	"clubmate/plugins/internal/agentcall"
+	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/automation"
+	"clubmate/plugins/internal/cmdid"
 )
 
 const (
@@ -19,7 +20,7 @@ const (
 	kindField     = "kind"
 )
 
-func (a *app) chain(ctx context.Context, workspace string, ev pluginsdk.Event, sessions []api.Session) *automation.Chain {
+func (a *app) chain(ctx context.Context, workspace string, ev pluginsdk.Event, sessions []agentsapi.Session) *automation.Chain {
 	if ev.Topic == manualTopic {
 		return &automation.Chain{User: true}
 	}
@@ -79,7 +80,7 @@ func (a *app) cronJobName(ctx context.Context, workspace, id string) string {
 	var job struct {
 		Name string `json:"name"`
 	}
-	if err := a.host.RunCommand(ctx, "cron.show", workspace, automation.IDArgs{ID: id}, &job); err != nil {
+	if err := a.host.RunCommand(ctx, cmdid.CronShow, workspace, automation.IDArgs{ID: id}, &job); err != nil {
 		logError(err)
 		return ""
 	}
@@ -99,7 +100,7 @@ func eventWords(r Run, titles map[string]string) string {
 	switch {
 	case r.Topic == manualTopic:
 		parts = append(parts, "run now by you")
-	case r.Topic == api.TopicTurn && session != "":
+	case r.Topic == agentsapi.TopicTurn && session != "":
 		turn := session + "'s turn ended"
 		if c.Turn > 0 {
 			turn = session + "'s turn " + strconv.Itoa(c.Turn) + " ended"

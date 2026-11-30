@@ -27,7 +27,7 @@ import (
 	"clubmate/internal/testutil"
 	"clubmate/pkg/contract"
 	"clubmate/pkg/sdui"
-	"clubmate/plugins/agents/api"
+	"clubmate/plugins/internal/agentsapi"
 )
 
 const (
@@ -42,36 +42,36 @@ const (
 )
 
 type record struct {
-	ID             string    `json:"id"`
-	Workspace      string    `json:"workspace"`
-	Worktree       string    `json:"worktree"`
-	Night          string    `json:"night"`
-	Agent          string    `json:"agent"`
-	AgentLabel     string    `json:"agentLabel"`
-	Can            api.Can   `json:"can"`
-	AgentSessionID string    `json:"agentSessionId"`
-	Title          string    `json:"title"`
-	ParentSession  string    `json:"parentSession"`
-	HandoffFrom    string    `json:"handoffFrom"`
-	HandoffTo      string    `json:"handoffTo"`
-	ImportedFrom   string    `json:"importedFrom"`
-	Notify         string    `json:"notify"`
-	Advisor        string    `json:"advisor"`
-	Status         string    `json:"status"`
-	UpdatedAt      time.Time `json:"updatedAt"`
-	Turns          int       `json:"turns"`
-	Mode           string    `json:"mode"`
-	Finish         string    `json:"finish"`
-	Handoff        string    `json:"handoff"`
-	AFK            bool      `json:"afk"`
-	AFKBy          string    `json:"afkBy"`
-	StartedBy      string    `json:"startedBy"`
-	StartNotice    string    `json:"startNotice"`
-	CronJob        string    `json:"cronJob"`
-	Error          string    `json:"error"`
-	Pending        []string  `json:"pending"`
-	CardRequests   []string  `json:"cardRequests"`
-	Asks           bool      `json:"asks"`
+	ID             string        `json:"id"`
+	Workspace      string        `json:"workspace"`
+	Worktree       string        `json:"worktree"`
+	Night          string        `json:"night"`
+	Agent          string        `json:"agent"`
+	AgentLabel     string        `json:"agentLabel"`
+	Can            agentsapi.Can `json:"can"`
+	AgentSessionID string        `json:"agentSessionId"`
+	Title          string        `json:"title"`
+	ParentSession  string        `json:"parentSession"`
+	HandoffFrom    string        `json:"handoffFrom"`
+	HandoffTo      string        `json:"handoffTo"`
+	ImportedFrom   string        `json:"importedFrom"`
+	Notify         string        `json:"notify"`
+	Advisor        string        `json:"advisor"`
+	Status         string        `json:"status"`
+	UpdatedAt      time.Time     `json:"updatedAt"`
+	Turns          int           `json:"turns"`
+	Mode           string        `json:"mode"`
+	Finish         string        `json:"finish"`
+	Handoff        string        `json:"handoff"`
+	AFK            bool          `json:"afk"`
+	AFKBy          string        `json:"afkBy"`
+	StartedBy      string        `json:"startedBy"`
+	StartNotice    string        `json:"startNotice"`
+	CronJob        string        `json:"cronJob"`
+	Error          string        `json:"error"`
+	Pending        []string      `json:"pending"`
+	CardRequests   []string      `json:"cardRequests"`
+	Asks           bool          `json:"asks"`
 	PendingSummary *struct {
 		Kind string `json:"kind"`
 		Text string `json:"text"`
@@ -562,7 +562,7 @@ func TestSessionRowCarriesAgentCan(t *testing.T) {
 	got := f.session(t, workspace, session)
 
 	assert.Equal(t, "Claude", got.AgentLabel)
-	assert.Equal(t, api.Can{CallGates: true, Slots: true, Advisor: true, Context: true, Usage: true, Aside: true, Finish: true}, got.Can)
+	assert.Equal(t, agentsapi.Can{CallGates: true, Slots: true, Advisor: true, Context: true, Usage: true, Aside: true, Finish: true}, got.Can)
 }
 
 func TestNewTitleSurvivesAgentTitle(t *testing.T) {
@@ -861,7 +861,7 @@ func TestAnsweredPermissionPublishesResolved(t *testing.T) {
 	})
 	f.answerPermission(t, workspace, session, perms[0].ID)
 
-	f.waitResolved(t, api.Changed{Workspace: workspace, Session: session, Kind: api.ChangeResolved, Request: perms[0].ID, RequestKind: api.RequestPermission})
+	f.waitResolved(t, agentsapi.Changed{Workspace: workspace, Session: session, Kind: agentsapi.ChangeResolved, Request: perms[0].ID, RequestKind: agentsapi.RequestPermission})
 }
 
 func TestPendingRequestsPostNotifications(t *testing.T) {
@@ -903,11 +903,11 @@ func TestPendingRequestsPostNotifications(t *testing.T) {
 	assert.Equal(t, want, got)
 }
 
-func (f *fixture) waitResolved(t *testing.T, want api.Changed) {
+func (f *fixture) waitResolved(t *testing.T, want agentsapi.Changed) {
 	t.Helper()
-	testutil.WaitEvents(t, f.h.Bus, api.TopicChanged, func(events []bus.Event) bool {
+	testutil.WaitEvents(t, f.h.Bus, agentsapi.TopicChanged, func(events []bus.Event) bool {
 		return slices.ContainsFunc(events, func(e bus.Event) bool {
-			var got api.Changed
+			var got agentsapi.Changed
 			err := json.Unmarshal(e.Payload, &got)
 			got.Status = ""
 			return err == nil && got == want
@@ -2038,7 +2038,7 @@ func TestRevealTurnAnchorsTranscript(t *testing.T) {
 	session := f.newSession(t, workspace)
 	for i, text := range []string{"one", "two"} {
 		f.prompt(t, workspace, session, text)
-		f.waitTurns(t, session, func(turns []api.Turn) bool { return len(turns) == i+1 })
+		f.waitTurns(t, session, func(turns []agentsapi.Turn) bool { return len(turns) == i+1 })
 	}
 	entries := f.transcript(t, workspace, session).Entries
 	second := entries[slices.IndexFunc(entries, func(e entry) bool { return e.Kind == "user" && e.Turn == 2 })]
@@ -2065,7 +2065,7 @@ func TestRevealSameTurnAgainBumpsAnchorRev(t *testing.T) {
 	workspace := f.workspace(t, newRepo(t))
 	session := f.newSession(t, workspace)
 	f.prompt(t, workspace, session, "one")
-	f.waitTurns(t, session, func(turns []api.Turn) bool { return len(turns) == 1 })
+	f.waitTurns(t, session, func(turns []agentsapi.Turn) bool { return len(turns) == 1 })
 	rev := func() any {
 		require.NoError(t, f.run(t, workspace, "agents.reveal", map[string]any{"session": session, "turn": 1}, nil))
 		n := f.h.WaitSlot(t, workspace, "agents.main", func(n sdui.Node) bool { return len(cardsOf(n, "transcript")) == 1 })
@@ -3869,18 +3869,18 @@ func TestRunningSessionCarriesTurnsButNoToolActivity(t *testing.T) {
 	assert.Empty(t, got.Activity)
 }
 
-func (f *fixture) turns(t *testing.T, session string) []api.Turn {
+func (f *fixture) turns(t *testing.T, session string) []agentsapi.Turn {
 	t.Helper()
-	return f.waitTurns(t, session, func([]api.Turn) bool { return true })
+	return f.waitTurns(t, session, func([]agentsapi.Turn) bool { return true })
 }
 
-func (f *fixture) waitTurns(t *testing.T, session string, cond func([]api.Turn) bool) []api.Turn {
+func (f *fixture) waitTurns(t *testing.T, session string, cond func([]agentsapi.Turn) bool) []agentsapi.Turn {
 	t.Helper()
-	var out []api.Turn
-	testutil.WaitEvents(t, f.h.Bus, api.TopicTurn, func(events []bus.Event) bool {
+	var out []agentsapi.Turn
+	testutil.WaitEvents(t, f.h.Bus, agentsapi.TopicTurn, func(events []bus.Event) bool {
 		out = out[:0]
 		for _, e := range events {
-			var turn api.Turn
+			var turn agentsapi.Turn
 			require.NoError(t, json.Unmarshal(e.Payload, &turn))
 			if turn.Session == session {
 				out = append(out, turn)
@@ -3899,7 +3899,7 @@ func TestTurnEventCarriesTurnNumber(t *testing.T) {
 
 	for i, text := range []string{"one", "two"} {
 		f.prompt(t, workspace, session, text)
-		f.waitTurns(t, session, func(turns []api.Turn) bool { return len(turns) == i+1 })
+		f.waitTurns(t, session, func(turns []agentsapi.Turn) bool { return len(turns) == i+1 })
 	}
 
 	var got []int
@@ -3941,8 +3941,8 @@ func TestCronStartedSessionCarriesFlagsAndOrigin(t *testing.T) {
 
 	assert.True(t, started.AFK)
 	assert.Contains(t, string(f.calls(t, "session/prompt")[0].Params), "[Clubmate AFK mode]")
-	turns := f.waitTurns(t, started.ID, func(turns []api.Turn) bool { return len(turns) > 0 })
-	assert.Equal(t, api.Turn{Workspace: workspace, Session: started.ID, Turn: 1, Status: "done", Finished: true, CronJob: job.ID}, turns[0])
+	turns := f.waitTurns(t, started.ID, func(turns []agentsapi.Turn) bool { return len(turns) > 0 })
+	assert.Equal(t, agentsapi.Turn{Workspace: workspace, Session: started.ID, Turn: 1, Status: "done", Finished: true, CronJob: job.ID}, turns[0])
 }
 
 func TestTurnFinishedOnlyWithoutActiveChildren(t *testing.T) {
@@ -3955,7 +3955,7 @@ func TestTurnFinishedOnlyWithoutActiveChildren(t *testing.T) {
 	f.waitStatus(t, workspace, kid, "done")
 
 	finished := []bool{}
-	for _, turn := range f.waitTurns(t, parent, func(turns []api.Turn) bool { return len(turns) >= 2 }) {
+	for _, turn := range f.waitTurns(t, parent, func(turns []agentsapi.Turn) bool { return len(turns) >= 2 }) {
 		finished = append(finished, turn.Finished)
 	}
 	assert.Equal(t, []bool{false, true}, finished[:2])

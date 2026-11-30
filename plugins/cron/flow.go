@@ -9,6 +9,7 @@ import (
 
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/internal/automation"
+	"clubmate/plugins/internal/cmdid"
 )
 
 const (
@@ -24,8 +25,8 @@ const (
 	outOK          = "ok"
 	outFailed      = "failed"
 	tipLayout      = "Jan 2 15:04"
-	promptAction   = "agents.prompt"
-	emitAction     = "triggers.emit"
+	promptAction   = cmdid.AgentsPrompt
+	emitAction     = cmdid.TriggersEmit
 )
 
 func doesFlow(j *Job, titles, statuses map[string]string, agent string) sdui.Node {

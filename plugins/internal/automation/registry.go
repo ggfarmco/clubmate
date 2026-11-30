@@ -10,15 +10,15 @@ import (
 
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
-	"clubmate/plugins/agents/api"
 	"clubmate/plugins/internal/agentcall"
+	"clubmate/plugins/internal/agentsapi"
 )
 
 type Registry[P Entry[P]] struct {
 	Mu             *sync.Mutex
 	Items          map[string]P
 	Noun           string
-	Sessions       func(ctx context.Context, workspace string) ([]api.Session, error)
+	Sessions       func(ctx context.Context, workspace string) ([]agentsapi.Session, error)
 	Workspaces     func(ctx context.Context) ([]pluginsdk.Workspace, error)
 	Commands       func(ctx context.Context) (map[string]string, error)
 	Render         func(ctx context.Context, workspace string) error
@@ -34,19 +34,19 @@ type Registry[P Entry[P]] struct {
 
 func (r *Registry[P]) BusEvent(ctx context.Context, ev pluginsdk.Event) {
 	switch ev.Topic {
-	case api.TopicChanged:
-		var p api.Changed
+	case agentsapi.TopicChanged:
+		var p agentsapi.Changed
 		if !r.decode(ev, &p) {
 			return
 		}
-		if p.Kind == api.ChangeDeleted && r.SessionDeleted != nil {
+		if p.Kind == agentsapi.ChangeDeleted && r.SessionDeleted != nil {
 			r.SessionDeleted(p.Session)
 		}
-		if (p.Kind == api.ChangeStatus || p.Kind == api.ChangeDeleted) && r.Owns(p.Session) {
+		if (p.Kind == agentsapi.ChangeStatus || p.Kind == agentsapi.ChangeDeleted) && r.Owns(p.Session) {
 			r.Reconcile(ctx, p.Workspace)
 			r.Flush(ctx)
 		}
-	case api.TopicReady:
+	case agentsapi.TopicReady:
 		r.ReconcileAll(ctx)
 		r.RenderAll(ctx)
 	case TopicWorkspaceCreated:

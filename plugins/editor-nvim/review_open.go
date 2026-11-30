@@ -16,6 +16,7 @@ import (
 
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/internal/cmdid"
 	"clubmate/plugins/internal/gitrepo"
 )
 
@@ -134,7 +135,7 @@ func (a *app) callerSession(ctx context.Context, h *pluginsdk.Host, cmd pluginsd
 
 func (a *app) agentSession(ctx context.Context, h *pluginsdk.Host, workspaceID, id string) agentSession {
 	var list []agentSession
-	if err := h.RunCommand(ctx, "agents.sessions", workspaceID, map[string]string{"session": id}, &list); err != nil || len(list) == 0 {
+	if err := h.RunCommand(ctx, cmdid.AgentsSessions, workspaceID, map[string]string{"session": id}, &list); err != nil || len(list) == 0 {
 		return agentSession{ID: id}
 	}
 	return list[0]

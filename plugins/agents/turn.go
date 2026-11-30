@@ -16,11 +16,12 @@ import (
 	"unicode/utf8"
 
 	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/internal/cmdid"
 	"clubmate/plugins/internal/landgate"
 )
 
 const (
-	checktimeCmd = "editor-nvim.checktime"
+	checktimeCmd = cmdid.EditorNvimChecktime
 	embedLimit   = 1 << 20
 	imageOmitted = "[An image was attached, but this agent does not accept images.]"
 	retryDelay   = 3 * time.Second

@@ -16,7 +16,8 @@ import (
 	"clubmate/pkg/id"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
-	"clubmate/plugins/agents/api"
+	"clubmate/plugins/internal/agentsapi"
+	"clubmate/plugins/internal/cmdid"
 )
 
 const (
@@ -329,19 +330,19 @@ func (a *awake) setSettings(ctx context.Context, args settingsArgs) stateView {
 
 func (a *awake) busEvent(ctx context.Context, ev pluginsdk.Event) {
 	switch ev.Topic {
-	case api.TopicReady:
+	case agentsapi.TopicReady:
 		a.seedAll(ctx)
-	case api.TopicChanged:
-		var p api.Changed
+	case agentsapi.TopicChanged:
+		var p agentsapi.Changed
 		if err := json.Unmarshal(ev.Payload, &p); err != nil || p.Workspace == "" {
 			return
 		}
 		switch p.Kind {
-		case api.ChangeCreated, api.ChangeStatus, api.ChangeDeleted:
+		case agentsapi.ChangeCreated, agentsapi.ChangeStatus, agentsapi.ChangeDeleted:
 		default:
 			return
 		}
-		if p.Session != "" && (p.Status == api.StatusClosed || p.Kind == api.ChangeDeleted) {
+		if p.Session != "" && (p.Status == agentsapi.StatusClosed || p.Kind == agentsapi.ChangeDeleted) {
 			a.mu.Lock()
 			a.k.dropSession(p.Session)
 			a.k.apply()
@@ -392,7 +393,7 @@ func (a *awake) seedAll(ctx context.Context) {
 
 func (a *awake) seed(ctx context.Context, workspace string) {
 	var list []agentSession
-	err := a.h.RunCommand(ctx, "agents.sessions", workspace, struct{}{}, &list)
+	err := a.h.RunCommand(ctx, cmdid.AgentsSessions, workspace, struct{}{}, &list)
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	defer a.k.apply()
@@ -406,7 +407,7 @@ func (a *awake) seed(ctx context.Context, workspace string) {
 		if s.Active {
 			n++
 		}
-		if s.Status != api.StatusClosed {
+		if s.Status != agentsapi.StatusClosed {
 			open[s.ID] = true
 			a.k.titles[s.ID] = s.Title
 		}

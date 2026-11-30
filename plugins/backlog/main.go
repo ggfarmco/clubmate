@@ -10,7 +10,7 @@ import (
 
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
-	"clubmate/plugins/agents/api"
+	"clubmate/plugins/internal/agentsapi"
 )
 
 const changedTopic = "backlog.changed"
@@ -88,17 +88,17 @@ func (b *backlog) busEvent(ctx context.Context, _ *pluginsdk.Host, _ string, ev 
 }
 
 func (b *backlog) agentsEvent(ctx context.Context, ev pluginsdk.Event) {
-	if ev.Topic == api.TopicReady {
+	if ev.Topic == agentsapi.TopicReady {
 		b.live.invalidateAll()
 		for _, id := range b.presentIDs() {
 			b.render(ctx, id)
 		}
 		return
 	}
-	if ev.Topic != api.TopicChanged && ev.Topic != api.TopicTurn {
+	if ev.Topic != agentsapi.TopicChanged && ev.Topic != agentsapi.TopicTurn {
 		return
 	}
-	var p api.Changed
+	var p agentsapi.Changed
 	if err := json.Unmarshal(ev.Payload, &p); err != nil {
 		logError(ev.Topic, err)
 		return
@@ -108,10 +108,10 @@ func (b *backlog) agentsEvent(ctx context.Context, ev pluginsdk.Event) {
 	}
 	b.live.invalidate(p.Workspace)
 	switch {
-	case ev.Topic != api.TopicChanged || p.Session == "":
-	case p.Status == api.StatusClosed || p.Kind == api.ChangeDeleted:
+	case ev.Topic != agentsapi.TopicChanged || p.Session == "":
+	case p.Status == agentsapi.StatusClosed || p.Kind == agentsapi.ChangeDeleted:
 		b.sessionStopped(ctx, p.Workspace, p.Session)
-	case p.Kind == api.ChangeStatus:
+	case p.Kind == agentsapi.ChangeStatus:
 		b.sessionStatus(ctx, p.Workspace, p.Session, p.Status)
 	}
 	b.render(ctx, p.Workspace)

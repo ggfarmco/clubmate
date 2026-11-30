@@ -13,16 +13,17 @@ import (
 	"clubmate/pkg/id"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/agents/agent"
-	"clubmate/plugins/agents/api"
+	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/automation"
+	"clubmate/plugins/internal/cmdid"
 	"clubmate/plugins/internal/gitrepo"
 )
 
 const (
 	maxChildren    = 8
 	worktreeLimit  = 10 * time.Minute
-	worktreeNewCmd = "git.worktree-new"
-	worktreeOpCmd  = "git.worktree-op-status"
+	worktreeNewCmd = cmdid.GitWorktreeNew
+	worktreeOpCmd  = cmdid.GitWorktreeOpStatus
 	worktreesDir   = ".worktrees"
 	baseDefault    = "default"
 	baseNoteTitle  = "Started from the local default branch"
@@ -71,7 +72,7 @@ func (a *app) newSession(ctx context.Context, h *pluginsdk.Host, workspaceID, fr
 	if args.Finish != "" && !validFinish(args.Finish) {
 		return newResult{}, fmt.Errorf("%w: %s=%s", errUnknownValue, finishID, args.Finish)
 	}
-	sid := id.New(api.IDPrefix)
+	sid := id.New(agentsapi.IDPrefix)
 	exp, model, err := a.startExp(ctx, sid, args, ag)
 	if err != nil {
 		return newResult{}, err
@@ -81,7 +82,7 @@ func (a *app) newSession(ctx context.Context, h *pluginsdk.Host, workspaceID, fr
 		rec.GateFor, rec.DisallowedTools = args.gate, gateReviewerDenied
 	}
 	if args.Run != "" {
-		rec.Run = &api.Run{ID: args.Run, Title: args.RunTitle, After: args.RunAfter, Next: args.RunNext}
+		rec.Run = &agentsapi.Run{ID: args.Run, Title: args.RunTitle, After: args.RunAfter, Next: args.RunNext}
 	}
 	var prec record
 	if parent, err := a.lookup(workspaceID, from); err == nil {
@@ -240,7 +241,7 @@ func (a *app) launch(rec record, first promptArgs, ready *setup) (*session, erro
 
 func (a *app) createSession(rec record, ready *setup) *session {
 	now := time.Now().UTC()
-	rec.ID, rec.Status, rec.CreatedAt, rec.UpdatedAt = cmp.Or(rec.ID, id.New(api.IDPrefix)), statusIdle, now, now
+	rec.ID, rec.Status, rec.CreatedAt, rec.UpdatedAt = cmp.Or(rec.ID, id.New(agentsapi.IDPrefix)), statusIdle, now, now
 	s := a.addSession(rec, true, ready)
 	a.firstSessionCreated(rec)
 	a.notes.mark(s, changeCreated, true)

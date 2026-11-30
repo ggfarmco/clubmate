@@ -12,7 +12,7 @@ import (
 	"clubmate/internal/proc"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/agents/agent"
-	"clubmate/plugins/agents/api"
+	"clubmate/plugins/internal/agentsapi"
 )
 
 var (
@@ -157,7 +157,7 @@ func (a *app) procExited(p *agentProc, reason string) {
 		s.cancelPermissionsLocked()
 		s.endCallsLocked(false)
 		quiet := p.quiet.Load() || s.rec.closed()
-		var ended api.Turn
+		var ended agentsapi.Turn
 		if !quiet {
 			s.running = false
 			s.log.flush()

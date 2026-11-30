@@ -15,6 +15,7 @@ import (
 	"clubmate/pkg/docext"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
+	"clubmate/plugins/internal/cmdid"
 	"clubmate/plugins/internal/fileindex"
 	"clubmate/plugins/internal/gitrepo"
 )
@@ -135,11 +136,11 @@ func (d *docs) list(ctx context.Context, h *pluginsdk.Host, workspaceID string, 
 		return listResult{}, err
 	}
 	var written agentDocs
-	if err := h.RunCommand(ctx, "agents.docs", ws.ID, args, &written); err != nil {
+	if err := h.RunCommand(ctx, cmdid.AgentsDocs, ws.ID, args, &written); err != nil {
 		if args.Session != "" {
 			return listResult{}, err
 		}
-		logError("agents.docs", err)
+		logError(cmdid.AgentsDocs, err)
 	}
 	l := newLister(ws, d.scope(ctx, ws, lazySessions(ctx, h, ws.ID)))
 	for _, doc := range written.Docs {

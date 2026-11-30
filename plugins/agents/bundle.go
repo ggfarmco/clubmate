@@ -13,7 +13,7 @@ import (
 
 	"clubmate/pkg/id"
 	"clubmate/pkg/pluginsdk"
-	"clubmate/plugins/agents/api"
+	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/gitrepo"
 )
 
@@ -137,7 +137,7 @@ func (a *app) importSession(ctx context.Context, h *pluginsdk.Host, workspaceID,
 	if err != nil {
 		return importResult{}, err
 	}
-	if err := json.Unmarshal(raw, &old); err != nil || !api.Valid(old.ID) {
+	if err := json.Unmarshal(raw, &old); err != nil || !agentsapi.Valid(old.ID) {
 		return importResult{}, errBadBundle
 	}
 	_, root, err := workspaceRoot(ctx, h, workspaceID)
@@ -155,7 +155,7 @@ func (a *app) importSession(ctx context.Context, h *pluginsdk.Host, workspaceID,
 		return importResult{}, err
 	}
 	copied := record{
-		ID:        id.New(api.IDPrefix),
+		ID:        id.New(agentsapi.IDPrefix),
 		Workspace: workspaceID,
 		Worktree:  res.Worktree,
 		Agent:     old.Agent,

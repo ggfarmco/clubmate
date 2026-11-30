@@ -9,7 +9,8 @@ import (
 
 	"clubmate/internal/schema"
 	"clubmate/pkg/pluginsdk"
-	"clubmate/plugins/agents/api"
+	"clubmate/plugins/internal/agentsapi"
+	"clubmate/plugins/internal/cmdid"
 )
 
 const corePlugin = "core"
@@ -37,16 +38,16 @@ type target struct {
 	Args    *schema.Object `json:"args"`
 }
 
-func Sessions(ctx context.Context, h *pluginsdk.Host, workspace string) ([]api.Session, error) {
-	var sessions []api.Session
-	if err := h.RunCommand(ctx, "agents.sessions", workspace, struct{}{}, &sessions); err != nil {
+func Sessions(ctx context.Context, h *pluginsdk.Host, workspace string) ([]agentsapi.Session, error) {
+	var sessions []agentsapi.Session
+	if err := h.RunCommand(ctx, cmdid.AgentsSessions, workspace, struct{}{}, &sessions); err != nil {
 		return nil, fmt.Errorf("agent sessions of %s: %w", workspace, err)
 	}
 	return sessions, nil
 }
 
 func Reveal(ctx context.Context, h *pluginsdk.Host, workspace, session string) error {
-	if err := h.RunCommand(ctx, "agents.reveal", workspace, map[string]string{"session": session}, nil); err != nil {
+	if err := h.RunCommand(ctx, cmdid.AgentsReveal, workspace, map[string]string{"session": session}, nil); err != nil {
 		return fmt.Errorf("reveal agent session %s: %w", session, err)
 	}
 	return nil
@@ -57,21 +58,21 @@ func Open(session string, turn int) Opened {
 }
 
 func RevealTurn(ctx context.Context, h *pluginsdk.Host, workspace, session string, turn int) error {
-	if err := h.RunCommand(ctx, "agents.reveal", workspace, map[string]any{"session": session, "turn": turn}, nil); err != nil {
+	if err := h.RunCommand(ctx, cmdid.AgentsReveal, workspace, map[string]any{"session": session, "turn": turn}, nil); err != nil {
 		return fmt.Errorf("reveal turn %d of agent session %s: %w", turn, session, err)
 	}
 	return nil
 }
 
-func Find(sessions []api.Session, id string) (api.Session, bool) {
-	i := slices.IndexFunc(sessions, func(s api.Session) bool { return s.ID == id })
+func Find(sessions []agentsapi.Session, id string) (agentsapi.Session, bool) {
+	i := slices.IndexFunc(sessions, func(s agentsapi.Session) bool { return s.ID == id })
 	if i < 0 {
-		return api.Session{}, false
+		return agentsapi.Session{}, false
 	}
 	return sessions[i], true
 }
 
-func Parents(sessions []api.Session) map[string]string {
+func Parents(sessions []agentsapi.Session) map[string]string {
 	parents := make(map[string]string, len(sessions))
 	for _, s := range sessions {
 		if s.ParentSession != "" {
@@ -147,7 +148,7 @@ func Ask(ctx context.Context, h *pluginsdk.Host, workspace, title, prompt string
 	var res struct {
 		Session string `json:"session"`
 	}
-	if err := h.RunCommand(ctx, "agents.new", workspace, map[string]string{"prompt": prompt, "title": title}, &res); err != nil {
+	if err := h.RunCommand(ctx, cmdid.AgentsNew, workspace, map[string]string{"prompt": prompt, "title": title}, &res); err != nil {
 		return err
 	}
 	if res.Session == "" {

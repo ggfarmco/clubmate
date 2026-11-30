@@ -7,8 +7,8 @@ import (
 	"github.com/stretchr/testify/assert"
 
 	"clubmate/pkg/sdui"
-	"clubmate/plugins/agents/api"
 	"clubmate/plugins/agents/graphs"
+	"clubmate/plugins/internal/agentsapi"
 )
 
 func numbersOf(items []sdui.TreeItem) map[string]int {
@@ -30,7 +30,7 @@ func TestNumbersGoToShownTopLevelRowsOnly(t *testing.T) {
 	t.Parallel()
 	rows := asideRows(1)
 	at := rows[len(rows)-1].Rec.CreatedAt
-	run := &api.Run{ID: "gr_1", Title: "Pair"}
+	run := &agentsapi.Run{ID: "gr_1", Title: "Pair"}
 	for i, rec := range []record{
 		{ID: "s1", Worktree: "/w", Status: statusDone, Run: run},
 		{ID: "s2", Worktree: "/w", Status: statusDone, Run: run},
@@ -74,7 +74,7 @@ func TestNeedsGoOldestFirstAndWrap(t *testing.T) {
 func TestARunInTwoWorktreesGetsOneNumber(t *testing.T) {
 	t.Parallel()
 	at := time.Date(2026, 11, 25, 12, 0, 0, 0, time.UTC)
-	run := &api.Run{ID: "gr_1", Title: "Pair"}
+	run := &agentsapi.Run{ID: "gr_1", Title: "Pair"}
 	rows := []sessionRow{
 		{Rec: record{ID: "s1", Worktree: "/w", Status: statusDone, Run: run, CreatedAt: at}},
 		{Rec: record{ID: "s2", Worktree: "/r/b", Status: statusDone, Run: run, CreatedAt: at.Add(time.Minute)}},

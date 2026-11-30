@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"strings"
 
-	"clubmate/plugins/agents/api"
+	"clubmate/plugins/internal/agentsapi"
 )
 
 const (
@@ -17,7 +17,7 @@ const (
 	needCap  = "cap"
 )
 
-type runNeed = api.RunNeed
+type runNeed = agentsapi.RunNeed
 
 type pendingInfo struct {
 	Command string `json:"command"`

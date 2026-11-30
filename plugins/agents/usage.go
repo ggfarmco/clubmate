@@ -19,7 +19,7 @@ import (
 
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/agents/acp"
-	"clubmate/plugins/agents/api"
+	"clubmate/plugins/internal/agentsapi"
 )
 
 const (
@@ -362,7 +362,7 @@ func (u *usageTracker) publish(h *pluginsdk.Host, rated bool) {
 	if err := h.StorageSet(ctx, usageKey, state); err != nil {
 		fmt.Fprintln(os.Stderr, "agents: save usage:", err)
 	}
-	if _, err := h.Publish(ctx, api.TopicUsage, state); err != nil {
+	if _, err := h.Publish(ctx, agentsapi.TopicUsage, state); err != nil {
 		fmt.Fprintln(os.Stderr, "agents: publish:", err)
 	}
 }

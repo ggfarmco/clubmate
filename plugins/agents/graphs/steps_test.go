@@ -22,8 +22,8 @@ import (
 	"clubmate/internal/testutil"
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
-	"clubmate/plugins/agents/api"
 	"clubmate/plugins/internal/agentcall"
+	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/automation"
 )
 
@@ -74,13 +74,13 @@ func stepApp(t *testing.T, results ...stepResult) (*app, *fakeCore, *fakeProc, *
 	return a, core, p, r
 }
 
-func gateSessions(context.Context, string) ([]api.Session, error) {
-	return []api.Session{{ID: "agt_boss", Worktree: "testdata", Mode: modeBypass}, {ID: "agt_1", Worktree: "/wt/coder", ParentSession: "agt_boss"}, {ID: "agt_2", Worktree: "testdata", ParentSession: "agt_boss"}, {ID: "agt_9", Worktree: "/wt/coder", ParentSession: "agt_boss", HandoffFrom: "agt_1"}}, nil
+func gateSessions(context.Context, string) ([]agentsapi.Session, error) {
+	return []agentsapi.Session{{ID: "agt_boss", Worktree: "testdata", Mode: modeBypass}, {ID: "agt_1", Worktree: "/wt/coder", ParentSession: "agt_boss"}, {ID: "agt_2", Worktree: "testdata", ParentSession: "agt_boss"}, {ID: "agt_9", Worktree: "/wt/coder", ParentSession: "agt_boss", HandoffFrom: "agt_1"}}, nil
 }
 
 func turnDone(t *testing.T, a *app, session string, turn int) {
 	t.Helper()
-	a.countTurn(t.Context(), api.Turn{Workspace: "ws1", Session: session, Turn: turn, Status: "done", Reply: "did it"}, agentsSource)
+	a.countTurn(t.Context(), agentsapi.Turn{Workspace: "ws1", Session: session, Turn: turn, Status: "done", Reply: "did it"}, agentsSource)
 }
 
 func prompts(t *testing.T, core *fakeCore, session string) []string {
@@ -225,7 +225,7 @@ func TestOwnedEdgeFollowsHandoff(t *testing.T) {
 
 func TestStepSec_O2_ForgedTurnFiresNothing(t *testing.T) {
 	a, _, p, _ := stepApp(t)
-	a.countTurn(t.Context(), api.Turn{Workspace: "ws1", Session: "agt_1", Turn: 1, Status: "done"}, "cli")
+	a.countTurn(t.Context(), agentsapi.Turn{Workspace: "ws1", Session: "agt_1", Turn: 1, Status: "done"}, "cli")
 	assert.Zero(t, p.ran())
 }
 
@@ -347,8 +347,8 @@ func TestStepSec_C1_FrozenCommand(t *testing.T) {
 	require.NoError(t, os.WriteFile(path, data, 0o644))
 	core := &fakeCore{}
 	a := testApp(t, core)
-	a.sessions = func(context.Context, string) ([]api.Session, error) {
-		return []api.Session{{ID: "agt_boss", Worktree: dir, Mode: modeBypass}, {ID: "agt_1", Worktree: dir}}, nil
+	a.sessions = func(context.Context, string) ([]agentsapi.Session, error) {
+		return []agentsapi.Session{{ID: "agt_boss", Worktree: dir, Mode: modeBypass}, {ID: "agt_1", Worktree: dir}}, nil
 	}
 	a.workspace = func(context.Context, string) (pluginsdk.Workspace, error) {
 		return pluginsdk.Workspace{ID: "ws1", Folders: []pluginsdk.Folder{{Path: dir}}}, nil
@@ -380,8 +380,8 @@ func TestCheckFilesChangedInRun(t *testing.T) {
 	git("commit", "-qm", "init")
 	core := &fakeCore{worktrees: `[{"repo":"` + dir + `","path":"` + dir + `","branch":"main","main":true}]`}
 	a := testApp(t, core)
-	a.sessions = func(context.Context, string) ([]api.Session, error) {
-		return []api.Session{{ID: "agt_boss", Worktree: dir, Mode: modeBypass}, {ID: "agt_1", Worktree: dir}, {ID: "agt_2", Worktree: dir}}, nil
+	a.sessions = func(context.Context, string) ([]agentsapi.Session, error) {
+		return []agentsapi.Session{{ID: "agt_boss", Worktree: dir, Mode: modeBypass}, {ID: "agt_1", Worktree: dir}, {ID: "agt_2", Worktree: dir}}, nil
 	}
 	a.workspace = func(context.Context, string) (pluginsdk.Workspace, error) {
 		return pluginsdk.Workspace{ID: "ws1", Folders: []pluginsdk.Folder{{Path: dir}}}, nil
@@ -423,8 +423,8 @@ func approvalApp(t *testing.T, mode string, allow ...string) (*app, *fakeCore, *
 	if len(allow) > 0 {
 		writeSettings(t, filepath.Join(home, ".claude", "settings.json"), map[string]any{"permissions": map[string]any{"allow": allow}})
 	}
-	a.sessions = func(context.Context, string) ([]api.Session, error) {
-		return []api.Session{{ID: "agt_boss", Worktree: "testdata", Mode: mode}, {ID: "agt_1", Worktree: "/wt/coder", ParentSession: "agt_boss"}, {ID: "agt_2", Worktree: "testdata", ParentSession: "agt_boss"}}, nil
+	a.sessions = func(context.Context, string) ([]agentsapi.Session, error) {
+		return []agentsapi.Session{{ID: "agt_boss", Worktree: "testdata", Mode: mode}, {ID: "agt_1", Worktree: "/wt/coder", ParentSession: "agt_boss"}, {ID: "agt_2", Worktree: "testdata", ParentSession: "agt_boss"}}, nil
 	}
 	p := &fakeProc{}
 	a.proc, a.spawn = p, func(f func()) { f() }
@@ -608,8 +608,8 @@ func TestCappedAgentEdgeIsOwned(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(dir, graphsDir, "gate.json"), []byte(capped), 0o644))
 	core := &fakeCore{}
 	a := testApp(t, core)
-	a.sessions = func(context.Context, string) ([]api.Session, error) {
-		return []api.Session{{ID: "agt_boss", Worktree: dir, Mode: modeBypass}}, nil
+	a.sessions = func(context.Context, string) ([]agentsapi.Session, error) {
+		return []agentsapi.Session{{ID: "agt_boss", Worktree: dir, Mode: modeBypass}}, nil
 	}
 	a.workspace = func(context.Context, string) (pluginsdk.Workspace, error) {
 		return pluginsdk.Workspace{ID: "ws1", Folders: []pluginsdk.Folder{{Path: dir}}}, nil
@@ -794,8 +794,8 @@ func capIntoStepApp(t *testing.T) (*app, *fakeProc, *Run) {
 	graph := `{"nodes":[{"id":"coder","prompt":"p","start":true},{"id":"tests","role":"Tests","run":"make test"}],"edges":[{"from":"coder","to":"tests","maxFires":1},{"from":"tests","to":"coder","on":"outcome","outcome":"fail"}]}`
 	require.NoError(t, os.WriteFile(filepath.Join(dir, graphsDir, "capped.json"), []byte(graph), 0o644))
 	a := testApp(t, &fakeCore{})
-	a.sessions = func(context.Context, string) ([]api.Session, error) {
-		return []api.Session{{ID: "agt_boss", Worktree: dir, Mode: modeBypass}, {ID: "agt_1", Worktree: dir}}, nil
+	a.sessions = func(context.Context, string) ([]agentsapi.Session, error) {
+		return []agentsapi.Session{{ID: "agt_boss", Worktree: dir, Mode: modeBypass}, {ID: "agt_1", Worktree: dir}}, nil
 	}
 	a.workspace = func(context.Context, string) (pluginsdk.Workspace, error) {
 		return pluginsdk.Workspace{ID: "ws1", Folders: []pluginsdk.Folder{{Path: dir}}}, nil
@@ -824,7 +824,7 @@ func TestHeldEdgeIntoStepWaitsForContinue(t *testing.T) {
 func TestStopWhileResolvingEndsStep(t *testing.T) {
 	a, _, p, r := stepApp(t)
 	sessions := a.sessions
-	a.sessions = func(ctx context.Context, ws string) ([]api.Session, error) {
+	a.sessions = func(ctx context.Context, ws string) ([]agentsapi.Session, error) {
 		a.mu.Lock()
 		live := a.runs[r.ID]
 		a.mu.Unlock()
@@ -911,8 +911,8 @@ func splitApp(t *testing.T, mode string) (*app, *fakeProc, *Run, string, string)
 	require.NoError(t, os.WriteFile(filepath.Join(wt, graphsDir, "gate.json"), data, 0o644))
 	core := &fakeCore{worktrees: `[{"repo":"` + main + `","path":"` + main + `","branch":"main","main":true},{"repo":"` + main + `","path":"` + wt + `","branch":"feat"}]`}
 	a := testApp(t, core)
-	a.sessions = func(context.Context, string) ([]api.Session, error) {
-		return []api.Session{{ID: "agt_boss", Worktree: wt, Mode: mode}, {ID: "agt_1", Worktree: wt}, {ID: "agt_2", Worktree: wt}}, nil
+	a.sessions = func(context.Context, string) ([]agentsapi.Session, error) {
+		return []agentsapi.Session{{ID: "agt_boss", Worktree: wt, Mode: mode}, {ID: "agt_1", Worktree: wt}, {ID: "agt_2", Worktree: wt}}, nil
 	}
 	a.workspace = func(context.Context, string) (pluginsdk.Workspace, error) {
 		return pluginsdk.Workspace{ID: "ws1", Folders: []pluginsdk.Folder{{Path: wt}}}, nil

@@ -22,6 +22,7 @@ import (
 	"clubmate/plugins/internal/agentcall"
 	"clubmate/plugins/internal/automation"
 	"clubmate/plugins/internal/bashcmd"
+	"clubmate/plugins/internal/cmdid"
 	"clubmate/plugins/internal/gitrepo"
 )
 
@@ -855,7 +856,7 @@ func (a *app) resolveStep(ctx context.Context, r *Run, n *Node, move int) (stepS
 	if err != nil {
 		return stepSpec{}, err
 	}
-	raw, err := a.runCommand(ctx, automation.CommandRequest{ID: "git.worktrees", WorkspaceID: r.Workspace, Args: json.RawMessage(`{}`)})
+	raw, err := a.runCommand(ctx, automation.CommandRequest{ID: cmdid.GitWorktrees, WorkspaceID: r.Workspace, Args: json.RawMessage(`{}`)})
 	if err != nil {
 		return stepSpec{}, err
 	}

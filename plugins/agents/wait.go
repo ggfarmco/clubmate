@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"clubmate/plugins/agents/acp"
-	"clubmate/plugins/agents/api"
+	"clubmate/plugins/internal/agentsapi"
 )
 
 const (
@@ -207,8 +207,8 @@ func (s *session) permissionLocked() *waitPermission {
 	return nil
 }
 
-func (s *session) turnLocked() api.Turn {
-	return api.Turn{Workspace: s.rec.Workspace, Session: s.rec.ID, Turn: s.turn, Status: s.rec.Status, Asks: s.asksLocked(), Reply: s.replyLocked(), CronJob: s.rec.CronJob, Trigger: s.rec.Trigger}
+func (s *session) turnLocked() agentsapi.Turn {
+	return agentsapi.Turn{Workspace: s.rec.Workspace, Session: s.rec.ID, Turn: s.turn, Status: s.rec.Status, Asks: s.asksLocked(), Reply: s.replyLocked(), CronJob: s.rec.CronJob, Trigger: s.rec.Trigger}
 }
 
 func (s *session) replyLocked() string {

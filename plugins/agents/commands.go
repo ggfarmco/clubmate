@@ -14,8 +14,8 @@ import (
 
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/agents/agent"
-	"clubmate/plugins/agents/api"
 	"clubmate/plugins/agents/graphs"
+	"clubmate/plugins/internal/agentsapi"
 )
 
 const (
@@ -199,33 +199,33 @@ type cancelArgs struct {
 }
 
 type newArgs struct {
-	Agent           string         `json:"agent"`
-	Branch          string         `json:"branch"`
-	Prompt          string         `json:"prompt"`
-	Title           string         `json:"title"`
-	Notify          string         `json:"notify"`
-	Run             string         `json:"run"`
-	RunTitle        string         `json:"runTitle"`
-	RunAfter        []api.RunAfter `json:"runAfter"`
-	RunNext         []string       `json:"runNext"`
-	DisallowedTools []string       `json:"disallowedTools"`
-	SystemPrompt    string         `json:"systemPrompt"`
-	Mode            string         `json:"mode"`
-	FirstMode       string         `json:"firstMode"`
-	Model           string         `json:"model"`
-	Effort          string         `json:"effort"`
-	Kind            string         `json:"kind"`
-	Size            string         `json:"size"`
-	AFK             *bool          `json:"afk"`
-	Finish          string         `json:"finish"`
-	CronJob         string         `json:"cronJob"`
-	Trigger         string         `json:"trigger"`
-	JobBy           string         `json:"jobBy"`
-	Repo            string         `json:"repo"`
-	Slug            string         `json:"slug"`
-	Base            string         `json:"base"`
-	Background      bool           `json:"background"`
-	Worktree        string         `json:"worktree"`
+	Agent           string               `json:"agent"`
+	Branch          string               `json:"branch"`
+	Prompt          string               `json:"prompt"`
+	Title           string               `json:"title"`
+	Notify          string               `json:"notify"`
+	Run             string               `json:"run"`
+	RunTitle        string               `json:"runTitle"`
+	RunAfter        []agentsapi.RunAfter `json:"runAfter"`
+	RunNext         []string             `json:"runNext"`
+	DisallowedTools []string             `json:"disallowedTools"`
+	SystemPrompt    string               `json:"systemPrompt"`
+	Mode            string               `json:"mode"`
+	FirstMode       string               `json:"firstMode"`
+	Model           string               `json:"model"`
+	Effort          string               `json:"effort"`
+	Kind            string               `json:"kind"`
+	Size            string               `json:"size"`
+	AFK             *bool                `json:"afk"`
+	Finish          string               `json:"finish"`
+	CronJob         string               `json:"cronJob"`
+	Trigger         string               `json:"trigger"`
+	JobBy           string               `json:"jobBy"`
+	Repo            string               `json:"repo"`
+	Slug            string               `json:"slug"`
+	Base            string               `json:"base"`
+	Background      bool                 `json:"background"`
+	Worktree        string               `json:"worktree"`
 	review          *reviewSent
 	via             string
 	gate            *gateFor

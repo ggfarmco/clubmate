@@ -1,17 +1,19 @@
 package automation
 
+import "clubmate/plugins/internal/cmdid"
+
 var Renamed = map[string]string{
-	"graphs.new":      "agents.graph-new",
-	"graphs.list":     "agents.graph-list",
-	"graphs.run":      "agents.graph-run",
-	"graphs.show":     "agents.graph-show",
-	"graphs.stop":     "agents.graph-stop",
-	"graphs.approve":  "agents.graph-approve",
-	"graphs.continue": "agents.graph-continue",
-	"graphs.trust":    "agents.graph-trust",
-	"graphs.trusted":  "agents.graph-trusted",
-	"graphs.reveal":   "agents.graph-reveal",
-	"graphs.delete":   "agents.graph-delete",
+	"graphs.new":      cmdid.AgentsGraphNew,
+	"graphs.list":     cmdid.AgentsGraphList,
+	"graphs.run":      cmdid.AgentsGraphRun,
+	"graphs.show":     cmdid.AgentsGraphShow,
+	"graphs.stop":     cmdid.AgentsGraphStop,
+	"graphs.approve":  cmdid.AgentsGraphApprove,
+	"graphs.continue": cmdid.AgentsGraphContinue,
+	"graphs.trust":    cmdid.AgentsGraphTrust,
+	"graphs.trusted":  cmdid.AgentsGraphTrusted,
+	"graphs.reveal":   cmdid.AgentsGraphReveal,
+	"graphs.delete":   cmdid.AgentsGraphDelete,
 }
 
 func RenameCommand(id string) (string, bool) {

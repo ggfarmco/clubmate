@@ -10,8 +10,9 @@ import (
 	"time"
 
 	"clubmate/pkg/sdui"
-	"clubmate/plugins/agents/api"
+	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/automation"
+	"clubmate/plugins/internal/cmdid"
 )
 
 const (
@@ -28,7 +29,7 @@ const (
 	effectActor     = "effect"
 	eventOut        = "event"
 	effectCardID    = "effect"
-	agentNewCommand = "agents.new"
+	agentNewCommand = cmdid.AgentsNew
 	cronMarker      = "cron"
 	clockLayout     = "15:04"
 	moveLayout      = "Jan 2 15:04:05"
@@ -54,7 +55,7 @@ func graphEdge(t *Trigger) (edge, bool) {
 	}
 	e := edge{trigger: t, to: str(args, "session")}
 	switch {
-	case t.On == api.TopicTurn:
+	case t.On == agentsapi.TopicTurn:
 		e.from, e.out = str(match, "session"), "done"
 		switch {
 		case str(match, "status") == automation.StatusError:
@@ -335,7 +336,7 @@ func effectLabel(t *Trigger, titles map[string]string) string {
 }
 
 func matchSession(t *Trigger) string {
-	if t.On != api.TopicTurn {
+	if t.On != agentsapi.TopicTurn {
 		return ""
 	}
 	var match map[string]any
@@ -362,7 +363,7 @@ func causeLabel(t *Trigger, titles map[string]string) string {
 	switch {
 	case matchSession(t) != "":
 		return cmp.Or(titles[matchSession(t)], "a closed session")
-	case t.On == api.TopicTurn:
+	case t.On == agentsapi.TopicTurn:
 		return "agent turns"
 	case strings.HasPrefix(t.On, emitPrefix):
 		return "“" + strings.TrimPrefix(t.On, emitPrefix) + "”"
@@ -392,9 +393,9 @@ func outWords(topic, status string) string {
 	switch {
 	case strings.HasPrefix(topic, emitPrefix):
 		return "emits " + strings.TrimPrefix(topic, emitPrefix)
-	case topic == api.TopicTurn && status != "":
+	case topic == agentsapi.TopicTurn && status != "":
 		return "turn ends · " + status
-	case topic == api.TopicTurn:
+	case topic == agentsapi.TopicTurn:
 		return "turn ends"
 	case strings.HasPrefix(topic, notifyPrefix) && status != "":
 		return "posts " + status

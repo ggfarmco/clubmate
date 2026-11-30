@@ -20,8 +20,8 @@ import (
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/agents/acp"
 	"clubmate/plugins/agents/agent"
-	"clubmate/plugins/agents/api"
 	"clubmate/plugins/agents/graphs"
+	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/delta"
 )
 
@@ -461,7 +461,7 @@ func (a *app) addSession(rec record, loaded bool, ready *setup) *session {
 	s.trustOf = strings.Join(waitsForTrust(rec), ",")
 	s.setup = ready
 	s.wantTasks = func() { a.wantTasks(rec.Workspace, s) }
-	s.turned = func(t api.Turn) {
+	s.turned = func(t agentsapi.Turn) {
 		t.Finished = a.finished(t)
 		a.notes.turn(t)
 	}

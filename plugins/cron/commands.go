@@ -10,13 +10,14 @@ import (
 
 	"clubmate/pkg/id"
 	"clubmate/pkg/pluginsdk"
-	"clubmate/plugins/agents/api"
 	"clubmate/plugins/internal/agentcall"
+	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/automation"
+	"clubmate/plugins/internal/cmdid"
 	"clubmate/plugins/internal/gitrepo"
 )
 
-const emitCommand = "triggers.emit"
+const emitCommand = cmdid.TriggersEmit
 
 type jobArgs struct {
 	ID       string `json:"id"`
@@ -66,7 +67,7 @@ type jobsInResult struct {
 	Jobs []jobRef `json:"jobs"`
 }
 
-type agentSession = api.Session
+type agentSession = agentsapi.Session
 
 func (a *app) command(ctx context.Context, _ *pluginsdk.Host, cmd pluginsdk.CommandRun) (any, error) {
 	select {

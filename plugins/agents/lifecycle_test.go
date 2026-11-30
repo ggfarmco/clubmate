@@ -20,7 +20,7 @@ import (
 	"clubmate/internal/testutil"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/agents/acp"
-	"clubmate/plugins/agents/api"
+	"clubmate/plugins/internal/agentsapi"
 )
 
 func TestCloseWhileAttachingStopsAgent(t *testing.T) {
@@ -149,7 +149,7 @@ func TestQueuedImageSurvivesRestart(t *testing.T) {
 	assert.Contains(t, sent, acp.ContentBlock{Type: "image", Data: data, MimeType: "image/png"})
 }
 
-func turnStatuses(turns []api.Turn) []string {
+func turnStatuses(turns []agentsapi.Turn) []string {
 	out := make([]string, 0, len(turns))
 	for _, turn := range turns {
 		out = append(out, turn.Status)

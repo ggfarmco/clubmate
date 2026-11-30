@@ -10,13 +10,14 @@ import (
 	"time"
 
 	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/internal/cmdid"
 	"clubmate/plugins/internal/editorroot"
 	"clubmate/plugins/internal/gitrepo"
 )
 
 const (
-	worktreeIndexCmd = "git.worktree-index"
-	codeRootCmd      = "editor.code-root"
+	worktreeIndexCmd = cmdid.GitWorktreeIndex
+	codeRootCmd      = cmdid.EditorCodeRoot
 	codeRootWait     = time.Second
 	staleAfter       = 30 * 24 * time.Hour
 	recentWithin     = 7 * 24 * time.Hour

@@ -12,12 +12,13 @@ import (
 	"time"
 
 	"clubmate/pkg/sdui"
+	"clubmate/plugins/internal/cmdid"
 	"clubmate/plugins/internal/plural"
 )
 
 const (
-	sendReviewCmd   = "agents.send-review"
-	sessionsCmd     = "agents.sessions"
+	sendReviewCmd   = cmdid.AgentsSendReview
+	sessionsCmd     = cmdid.AgentsSessions
 	sendSheetID     = "review/sendSheet"
 	sendToNode      = sendSheetID + "/to"
 	sendNoteNode    = sendSheetID + "/note"

@@ -10,7 +10,7 @@ import (
 
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
-	"clubmate/plugins/agents/api"
+	"clubmate/plugins/internal/agentsapi"
 )
 
 func movesRun(t *testing.T, g *Graph) *Run {
@@ -35,9 +35,9 @@ func TestMovesFollowEdges(t *testing.T) {
 	a := testApp(t, &fakeCore{})
 	r := runGraph(t, a)
 
-	a.countTurn(t.Context(), api.Turn{Workspace: "ws1", Session: "agt_1", Turn: 1, Status: "done"}, agentsSource)
+	a.countTurn(t.Context(), agentsapi.Turn{Workspace: "ws1", Session: "agt_1", Turn: 1, Status: "done"}, agentsSource)
 	a.busEvent(t.Context(), nil, "", pluginsdk.Event{Source: triggersSource, Topic: eventPrefix + r.outcomeEvent("reviewer"), Payload: json.RawMessage(`{"workspace":"ws1","by":"agt_2","outcome":"changes"}`)})
-	a.countTurn(t.Context(), api.Turn{Workspace: "ws1", Session: "agt_2", Turn: 1, Status: "done"}, agentsSource)
+	a.countTurn(t.Context(), agentsapi.Turn{Workspace: "ws1", Session: "agt_2", Turn: 1, Status: "done"}, agentsSource)
 
 	live := a.runs[r.ID]
 	var nodes []string
@@ -58,7 +58,7 @@ func TestUserTurnIsAMove(t *testing.T) {
 	r := movesRun(t, reviewLoop())
 	now := time.Now()
 
-	r.endTurn(api.Turn{Session: "agt_reviewer", Turn: 3, Status: "done"}, now)
+	r.endTurn(agentsapi.Turn{Session: "agt_reviewer", Turn: 3, Status: "done"}, now)
 
 	assert.Equal(t, Move{Node: "reviewer", User: true, Cause: -1, Edge: -1, At: now, Turn: 3}, r.Moves[1])
 }
@@ -67,8 +67,8 @@ func TestHistoryMarksFailedAndNeverRunMoves(t *testing.T) {
 	r := movesRun(t, reviewLoop())
 	now := time.Now()
 
-	r.endTurn(api.Turn{Session: "agt_coder", Turn: 1, Status: "error"}, now)
-	r.endTurn(api.Turn{Session: "agt_coder", Turn: 2, Status: "done"}, now)
+	r.endTurn(agentsapi.Turn{Session: "agt_coder", Turn: 1, Status: "error"}, now)
+	r.endTurn(agentsapi.Turn{Session: "agt_coder", Turn: 2, Status: "done"}, now)
 	r.stop(reasonStopped, now)
 
 	moves := graphMoves(r, r.lastEdges(), r.endMove(), nil)
@@ -84,10 +84,10 @@ func TestHistoryMarksFailedAndNeverRunMoves(t *testing.T) {
 func TestBusyTargetGetsSecondOpenMove(t *testing.T) {
 	r := movesRun(t, reviewLoop())
 	now := time.Now()
-	r.endTurn(api.Turn{Session: "agt_coder", Turn: 1, Status: "done"}, now)
-	r.endTurn(api.Turn{Session: "agt_coder", Turn: 2, Status: "done"}, now)
+	r.endTurn(agentsapi.Turn{Session: "agt_coder", Turn: 1, Status: "done"}, now)
+	r.endTurn(agentsapi.Turn{Session: "agt_coder", Turn: 2, Status: "done"}, now)
 
-	r.endTurn(api.Turn{Session: "agt_reviewer", Turn: 1, Status: "done"}, now)
+	r.endTurn(agentsapi.Turn{Session: "agt_reviewer", Turn: 1, Status: "done"}, now)
 
 	assert.Equal(t, []string{"coder", "reviewer", "coder", "reviewer"}, []string{r.Moves[0].Node, r.Moves[1].Node, r.Moves[2].Node, r.Moves[3].Node})
 	assert.Equal(t, []bool{false, true}, []bool{r.Moves[1].Open, r.Moves[3].Open})
@@ -99,8 +99,8 @@ func TestDoneAndAsksFireOne(t *testing.T) {
 	r := movesRun(t, g)
 	now := time.Now()
 
-	r.endTurn(api.Turn{Session: "agt_coder", Turn: 1, Status: "done", Asks: true}, now)
-	r.endTurn(api.Turn{Session: "agt_coder", Turn: 2, Status: "done"}, now)
+	r.endTurn(agentsapi.Turn{Session: "agt_coder", Turn: 1, Status: "done", Asks: true}, now)
+	r.endTurn(agentsapi.Turn{Session: "agt_coder", Turn: 2, Status: "done"}, now)
 
 	assert.Equal(t, []int{2}, r.Moves[0].Fired)
 	assert.Equal(t, []int{0}, r.Moves[2].Fired)
@@ -109,10 +109,10 @@ func TestDoneAndAsksFireOne(t *testing.T) {
 func TestEndOutcomeMoveClosesAfterStop(t *testing.T) {
 	a := testApp(t, &fakeCore{})
 	r := runGraph(t, a)
-	a.countTurn(t.Context(), api.Turn{Workspace: "ws1", Session: "agt_1", Turn: 1, Status: "done"}, agentsSource)
+	a.countTurn(t.Context(), agentsapi.Turn{Workspace: "ws1", Session: "agt_1", Turn: 1, Status: "done"}, agentsSource)
 	a.busEvent(t.Context(), nil, "", pluginsdk.Event{Source: triggersSource, Topic: eventPrefix + r.outcomeEvent("reviewer"), Payload: json.RawMessage(`{"workspace":"ws1","by":"agt_2","outcome":"approved"}`)})
 
-	a.countTurn(t.Context(), api.Turn{Workspace: "ws1", Session: "agt_2", Turn: 2, Status: "done"}, agentsSource)
+	a.countTurn(t.Context(), agentsapi.Turn{Workspace: "ws1", Session: "agt_2", Turn: 2, Status: "done"}, agentsSource)
 
 	live := a.runs[r.ID]
 	require.Len(t, live.Moves, 2)
@@ -124,8 +124,8 @@ func TestStoppedRunShowsLastFiredEdge(t *testing.T) {
 	g.Edges = append(g.Edges, Edge{From: "coder", To: "reviewer", On: onAsks})
 	r := movesRun(t, g)
 	now := time.Now()
-	r.endTurn(api.Turn{Session: "agt_coder", Turn: 1, Status: "done", Asks: true}, now)
-	r.endTurn(api.Turn{Session: "agt_coder", Turn: 2, Status: "done"}, now)
+	r.endTurn(agentsapi.Turn{Session: "agt_coder", Turn: 1, Status: "done", Asks: true}, now)
+	r.endTurn(agentsapi.Turn{Session: "agt_coder", Turn: 2, Status: "done"}, now)
 
 	r.stop(reasonStopped, now)
 
@@ -135,12 +135,12 @@ func TestStoppedRunShowsLastFiredEdge(t *testing.T) {
 func TestOutcomeWithoutOpenMoveIsUserMove(t *testing.T) {
 	r := movesRun(t, reviewLoop())
 	now := time.Now()
-	r.endTurn(api.Turn{Session: "agt_coder", Turn: 1, Status: "done"}, now)
-	r.endTurn(api.Turn{Session: "agt_reviewer", Turn: 1, Status: "done"}, now)
+	r.endTurn(agentsapi.Turn{Session: "agt_coder", Turn: 1, Status: "done"}, now)
+	r.endTurn(agentsapi.Turn{Session: "agt_reviewer", Turn: 1, Status: "done"}, now)
 
 	later := now.Add(time.Minute)
 	r.outcome("reviewer", "changes", later, 30*time.Second)
-	r.endTurn(api.Turn{Session: "agt_reviewer", Turn: 2, Status: "done"}, later)
+	r.endTurn(agentsapi.Turn{Session: "agt_reviewer", Turn: 2, Status: "done"}, later)
 
 	require.Len(t, r.Moves, 4)
 	assert.Nil(t, r.Moves[1].Fired)
@@ -150,8 +150,8 @@ func TestOutcomeWithoutOpenMoveIsUserMove(t *testing.T) {
 func TestLateOutcomeJoinsEndedMove(t *testing.T) {
 	r := movesRun(t, reviewLoop())
 	now := time.Now()
-	r.endTurn(api.Turn{Session: "agt_coder", Turn: 1, Status: "done"}, now)
-	r.endTurn(api.Turn{Session: "agt_reviewer", Turn: 1, Status: "done"}, now)
+	r.endTurn(agentsapi.Turn{Session: "agt_coder", Turn: 1, Status: "done"}, now)
+	r.endTurn(agentsapi.Turn{Session: "agt_reviewer", Turn: 1, Status: "done"}, now)
 
 	r.outcome("reviewer", "changes", now.Add(time.Second), 30*time.Second)
 
@@ -164,11 +164,11 @@ func TestWaitingTurnKeepsMoveOpen(t *testing.T) {
 	a := testApp(t, &fakeCore{})
 	r := runGraph(t, a)
 
-	a.countTurn(t.Context(), api.Turn{Workspace: "ws1", Session: "agt_1", Turn: 1, Status: "waiting"}, agentsSource)
+	a.countTurn(t.Context(), agentsapi.Turn{Workspace: "ws1", Session: "agt_1", Turn: 1, Status: "waiting"}, agentsSource)
 	require.Len(t, a.runs[r.ID].Moves, 1)
 	assert.True(t, a.runs[r.ID].Moves[0].Open)
 
-	a.countTurn(t.Context(), api.Turn{Workspace: "ws1", Session: "agt_1", Turn: 1, Status: "done"}, agentsSource)
+	a.countTurn(t.Context(), agentsapi.Turn{Workspace: "ws1", Session: "agt_1", Turn: 1, Status: "done"}, agentsSource)
 	live := a.runs[r.ID]
 	require.Len(t, live.Moves, 2)
 	assert.False(t, live.Moves[0].Open)
@@ -178,7 +178,7 @@ func TestWaitingTurnKeepsMoveOpen(t *testing.T) {
 func TestClosedTurnClosesMoveAndFiresNothing(t *testing.T) {
 	r := movesRun(t, reviewLoop())
 
-	r.endTurn(api.Turn{Session: "agt_coder", Turn: 1, Status: api.StatusClosed}, time.Now())
+	r.endTurn(agentsapi.Turn{Session: "agt_coder", Turn: 1, Status: agentsapi.StatusClosed}, time.Now())
 
 	require.Len(t, r.Moves, 1)
 	assert.False(t, r.Moves[0].Open)
@@ -186,7 +186,7 @@ func TestClosedTurnClosesMoveAndFiresNothing(t *testing.T) {
 }
 
 func TestTurnEdgesMatchTheirTriggers(t *testing.T) {
-	turns := []api.Turn{{Status: "done"}, {Status: "done", Asks: true}, {Status: "error"}, {Status: "waiting"}, {Status: api.StatusClosed}}
+	turns := []agentsapi.Turn{{Status: "done"}, {Status: "done", Asks: true}, {Status: "error"}, {Status: "waiting"}, {Status: agentsapi.StatusClosed}}
 	for _, asks := range []bool{false, true} {
 		g := &Graph{
 			Name:  "g",
@@ -208,7 +208,7 @@ func TestTurnEdgesMatchTheirTriggers(t *testing.T) {
 				require.NoError(t, err)
 				var payload map[string]any
 				require.NoError(t, json.Unmarshal(raw, &payload))
-				fires := trigger.On == api.TopicTurn
+				fires := trigger.On == agentsapi.TopicTurn
 				for k, v := range match {
 					fires = fires && payload[k] == v
 				}

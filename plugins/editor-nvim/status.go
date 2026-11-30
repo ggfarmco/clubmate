@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/internal/cmdid"
 	"clubmate/plugins/internal/gitrepo"
 )
 
@@ -69,7 +70,7 @@ func (a *app) refreshStatus(h *pluginsdk.Host, workspaceID string) {
 }
 
 func (a *app) openDoc(h *pluginsdk.Host, e *editor, path string) {
-	if err := h.RunCommand(context.Background(), "docs.open", e.ID, map[string]string{"path": path}, nil); err != nil {
+	if err := h.RunCommand(context.Background(), cmdid.DocsOpen, e.ID, map[string]string{"path": path}, nil); err != nil {
 		e.X.setOpenError(shortError(err.Error()))
 		a.scheduleStatus(h, e)
 	}

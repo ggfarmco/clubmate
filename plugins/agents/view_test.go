@@ -19,7 +19,7 @@ import (
 	internalsdui "clubmate/internal/sdui"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/agents/acp"
-	"clubmate/plugins/agents/api"
+	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/shortcuttest"
 )
 
@@ -299,12 +299,12 @@ func TestSidebarNestsChildren(t *testing.T) {
 func TestSidebarNestsGraphRunSessions(t *testing.T) {
 	t.Parallel()
 	now := time.Now()
-	run := &api.Run{ID: "gr_1", Title: "Review loop"}
+	run := &agentsapi.Run{ID: "gr_1", Title: "Review loop"}
 	rows := []sessionRow{
 		{Rec: record{ID: "agt_r", Worktree: "/r/a", Run: run, Title: "Review loop · Reviewer", Status: statusIdle, CreatedAt: now, UpdatedAt: now}},
 		{Rec: record{ID: "agt_x", Worktree: "/r/a", Title: "Solo", Status: statusDone, UpdatedAt: now}},
 		{Rec: record{ID: "agt_c", Worktree: "/r/a", Run: run, Title: "Review loop · Coder", Status: statusWaiting, CreatedAt: now.Add(-time.Second)}},
-		{Rec: record{ID: "agt_k", Worktree: "/r/a", lineage: lineage{ParentSession: "agt_p"}, Run: &api.Run{ID: "gr_2", Title: "Fix"}, Title: "Fix · Tester", Status: statusRunning}},
+		{Rec: record{ID: "agt_k", Worktree: "/r/a", lineage: lineage{ParentSession: "agt_p"}, Run: &agentsapi.Run{ID: "gr_2", Title: "Fix"}, Title: "Fix · Tester", Status: statusRunning}},
 		{Rec: record{ID: "agt_p", Worktree: "/r/a", Title: "Boss", Status: statusDone, UpdatedAt: now}},
 	}
 	tree := sidebarView(rows, "", map[string]bool{"s:agt_p": false}, now, "/r/a", nil, sidebarSearch{}, 0, sidebarPlus{}, nil)
@@ -1082,8 +1082,8 @@ func TestCodePanelHeaderAndStarters(t *testing.T) {
 
 func TestCodePanelOnUnstartedGraphStep(t *testing.T) {
 	t.Parallel()
-	coderRun := &api.Run{ID: "gr_1", Title: "Review loop", After: []api.RunAfter{{Role: "Reviewer", On: "outcome", Outcome: "changes"}}}
-	reviewerRun := &api.Run{ID: "gr_1", Title: "Review loop", After: []api.RunAfter{{Role: "Coder", On: "done"}, {Role: "Coder", On: "error"}}}
+	coderRun := &agentsapi.Run{ID: "gr_1", Title: "Review loop", After: []agentsapi.RunAfter{{Role: "Reviewer", On: "outcome", Outcome: "changes"}}}
+	reviewerRun := &agentsapi.Run{ID: "gr_1", Title: "Review loop", After: []agentsapi.RunAfter{{Role: "Coder", On: "done"}, {Role: "Coder", On: "error"}}}
 	coder := record{ID: "agt_1", Worktree: "/r/a", Agent: agentClaude, Title: "Review loop · Coder", Status: statusWaiting, Run: coderRun, CreatedAt: time.Unix(1, 0)}
 	reviewer := record{ID: "agt_2", Worktree: "/r/a", Agent: agentClaude, Title: "Review loop · Reviewer", Status: statusIdle, Run: reviewerRun, CreatedAt: time.Unix(2, 0)}
 	sc := screen{View: transcriptView{Session: reviewer}, Composer: "agt_2/composer/0"}
@@ -1116,7 +1116,7 @@ func TestCodePanelOnUnstartedGraphStep(t *testing.T) {
 
 func TestStepNoteNamesEveryIncomingEdge(t *testing.T) {
 	t.Parallel()
-	after := []api.RunAfter{{Role: "Reviewer", On: "outcome", Outcome: "changes"}, {Role: "Tester", On: "asks"}}
+	after := []agentsapi.RunAfter{{Role: "Reviewer", On: "outcome", Outcome: "changes"}, {Role: "Tester", On: "asks"}}
 	assert.Equal(t, "It starts on its own when Reviewer says changes or Tester asks a question, and gets their result. You can write here once it has run.", stepNoteFor(after))
 }
 

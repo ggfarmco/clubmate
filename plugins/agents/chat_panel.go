@@ -16,6 +16,7 @@ import (
 
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
+	"clubmate/plugins/internal/cmdid"
 	"clubmate/plugins/internal/gitrepo"
 )
 
@@ -41,7 +42,7 @@ const (
 
 	currentReviewTopic = "editor-nvim.review.current"
 	wikiPageTopic      = "wiki.page"
-	reviewOpenCmd      = "editor-nvim.review"
+	reviewOpenCmd      = cmdid.EditorNvimReview
 
 	reasonOpener    = "opened this review"
 	reasonRecipient = "gets this review's comments"

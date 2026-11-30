@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"clubmate/pkg/sdui"
-	"clubmate/plugins/agents/api"
+	"clubmate/plugins/internal/agentsapi"
 )
 
 const (
@@ -89,7 +89,7 @@ func stepGraph(rec record) string {
 	return cmp.Or(rec.Run.Title, graphRun)
 }
 
-func stepNoteFor(after []api.RunAfter) string {
+func stepNoteFor(after []agentsapi.RunAfter) string {
 	roles, verbs := afterByRole(after)
 	if len(roles) == 0 {
 		return stepNote
@@ -105,7 +105,7 @@ func stepNoteFor(after []api.RunAfter) string {
 	return fmt.Sprintf(stepNoteAfter, joinOr(whens), whose)
 }
 
-func afterByRole(after []api.RunAfter) ([]string, map[string][]string) {
+func afterByRole(after []agentsapi.RunAfter) ([]string, map[string][]string) {
 	var roles []string
 	verbs := map[string][]string{}
 	for _, a := range after {

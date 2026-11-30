@@ -16,7 +16,7 @@ import (
 	"clubmate/plugins/agents/acp"
 	"clubmate/plugins/agents/agent"
 	"clubmate/plugins/agents/agent/npm"
-	"clubmate/plugins/agents/api"
+	"clubmate/plugins/internal/agentsapi"
 )
 
 const (
@@ -43,8 +43,8 @@ var (
 	settled     = map[string]string{"fix": "sonnet", "ui-check": "sonnet"}
 	shortModels = map[string]string{"opus": "opus", "sonnet": "son", "haiku": "hai"}
 	modeLabels  = func() map[string]string {
-		labels := make(map[string]string, len(api.ClaudeModes))
-		for _, m := range api.ClaudeModes {
+		labels := make(map[string]string, len(agentsapi.ClaudeModes))
+		for _, m := range agentsapi.ClaudeModes {
 			labels[m.ID] = m.Label
 		}
 		return labels

@@ -19,7 +19,7 @@ import (
 	"syscall"
 	"time"
 
-	"clubmate/plugins/agents/api"
+	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/gitrepo"
 	"clubmate/plugins/internal/landgate"
 	"clubmate/plugins/internal/toolgate"
@@ -658,7 +658,7 @@ func (a *app) finishTurn(s *session) {
 	go a.rehookSession(s)
 }
 
-func (a *app) planned(s *session, plan donePlan, prior *heldTurn, held bool, ended api.Turn, cancelled bool) {
+func (a *app) planned(s *session, plan donePlan, prior *heldTurn, held bool, ended agentsapi.Turn, cancelled bool) {
 	switch {
 	case plan.stop && prior != nil:
 		s.changed(changeStatus, true)
@@ -675,7 +675,7 @@ func (a *app) planned(s *session, plan donePlan, prior *heldTurn, held bool, end
 	}
 }
 
-func (a *app) doneTail(s *session, ended api.Turn, cancelled bool) {
+func (a *app) doneTail(s *session, ended agentsapi.Turn, cancelled bool) {
 	s.turned(ended)
 	s.changed(changeStatus, true)
 	if !cancelled {

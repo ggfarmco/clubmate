@@ -11,12 +11,13 @@ import (
 	"time"
 
 	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/internal/cmdid"
 	"clubmate/plugins/internal/gitrepo"
 )
 
 const (
-	worktreeRemoveCmd   = "git.worktree-remove"
-	worktreeSessionsCmd = "git.worktree-sessions"
+	worktreeRemoveCmd   = cmdid.GitWorktreeRemove
+	worktreeSessionsCmd = cmdid.GitWorktreeSessions
 	cleanupLimit        = 2 * time.Minute
 	cleanupFailed       = "Couldn't remove the merged worktree"
 

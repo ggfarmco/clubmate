@@ -5,7 +5,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
-	"clubmate/plugins/agents/api"
+	"clubmate/plugins/internal/agentsapi"
 )
 
 func TestDefaultHandoffIsContextOnlyForOrdinarySessions(t *testing.T) {
@@ -13,7 +13,7 @@ func TestDefaultHandoffIsContextOnlyForOrdinarySessions(t *testing.T) {
 	got := []string{
 		defaultHandoff(record{}),
 		defaultHandoff(record{ParentSession: "p"}),
-		defaultHandoff(record{Run: &api.Run{ID: "gr"}}),
+		defaultHandoff(record{Run: &agentsapi.Run{ID: "gr"}}),
 		defaultHandoff(record{GateFor: &gateFor{}}),
 		defaultHandoff(record{SystemPrompt: "voice"}),
 	}

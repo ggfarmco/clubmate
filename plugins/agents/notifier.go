@@ -12,18 +12,18 @@ import (
 	"time"
 
 	"clubmate/pkg/pluginsdk"
-	"clubmate/plugins/agents/api"
+	"clubmate/plugins/internal/agentsapi"
 )
 
 const (
 	changeUpdate   = "update"
-	changeStatus   = api.ChangeStatus
-	changeCreated  = api.ChangeCreated
-	changeDeleted  = api.ChangeDeleted
-	changeResolved = api.ChangeResolved
-	changeReview   = api.ChangeReview
-	changeUsage    = api.ChangeUsage
-	changeLinks    = api.ChangeLinks
+	changeStatus   = agentsapi.ChangeStatus
+	changeCreated  = agentsapi.ChangeCreated
+	changeDeleted  = agentsapi.ChangeDeleted
+	changeResolved = agentsapi.ChangeResolved
+	changeReview   = agentsapi.ChangeReview
+	changeUsage    = agentsapi.ChangeUsage
+	changeLinks    = agentsapi.ChangeLinks
 
 	notifyPermission = "permission"
 	notifyQuestion   = "question"
@@ -57,10 +57,10 @@ type notifier struct {
 	order []change
 	seen  map[change]bool
 	saves map[*session]bool
-	turns []api.Turn
+	turns []agentsapi.Turn
 	asks  []change
 	cards []cardPost
-	pubs  []api.Changed
+	pubs  []agentsapi.Changed
 	ends  []ending
 	endq  endQueue
 	timer *time.Timer
@@ -162,14 +162,14 @@ func (n *notifier) cardedIf(p notifyPost, still func() bool) {
 	n.poke()
 }
 
-func (n *notifier) withdrawn(c api.Changed) {
+func (n *notifier) withdrawn(c agentsapi.Changed) {
 	n.mu.Lock()
 	n.pubs = append(n.pubs, c)
 	n.mu.Unlock()
 	n.poke()
 }
 
-func (n *notifier) turn(p api.Turn) {
+func (n *notifier) turn(p agentsapi.Turn) {
 	n.mu.Lock()
 	n.turns = append(n.turns, p)
 	n.mu.Unlock()
@@ -241,12 +241,12 @@ func (n *notifier) batch() {
 	}
 	for _, c := range order {
 		rec := c.session.snapshot()
-		if _, err := n.host.Publish(ctx, api.TopicChanged, api.Changed{Workspace: rec.Workspace, Session: rec.ID, Kind: c.kind, Status: rec.Status, Request: c.request, RequestKind: c.requestKind}); err != nil {
+		if _, err := n.host.Publish(ctx, agentsapi.TopicChanged, agentsapi.Changed{Workspace: rec.Workspace, Session: rec.ID, Kind: c.kind, Status: rec.Status, Request: c.request, RequestKind: c.requestKind}); err != nil {
 			fmt.Fprintln(os.Stderr, "agents: publish:", err)
 		}
 	}
 	for _, p := range turns {
-		if _, err := n.host.Publish(ctx, api.TopicTurn, p); err != nil {
+		if _, err := n.host.Publish(ctx, agentsapi.TopicTurn, p); err != nil {
 			fmt.Fprintln(os.Stderr, "agents: publish:", err)
 		}
 	}
@@ -259,7 +259,7 @@ func (n *notifier) batch() {
 		}
 	}
 	for _, c := range pubs {
-		if _, err := n.host.Publish(ctx, api.TopicChanged, c); err != nil {
+		if _, err := n.host.Publish(ctx, agentsapi.TopicChanged, c); err != nil {
 			fmt.Fprintln(os.Stderr, "agents: publish:", err)
 		}
 	}
@@ -306,7 +306,7 @@ func (n *notifier) post(ctx context.Context, req notifyPost) {
 	}
 }
 
-func (a *app) notifyEnd(s *session, t api.Turn) {
+func (a *app) notifyEnd(s *session, t agentsapi.Turn) {
 	kind := notifyDone
 	switch {
 	case t.Status != statusError && t.Status != statusDone:

@@ -17,7 +17,7 @@ import (
 	"clubmate/internal/proc"
 	"clubmate/internal/testutil"
 	"clubmate/pkg/pluginsdk"
-	"clubmate/plugins/agents/api"
+	"clubmate/plugins/internal/agentsapi"
 )
 
 func redTeam(t *testing.T, graph, script string) (*app, *fakeCore, *Run, string) {
@@ -34,8 +34,8 @@ func redTeam(t *testing.T, graph, script string) (*app, *fakeCore, *Run, string)
 	core := &fakeCore{}
 	a := testApp(t, core)
 	a.proc, a.spawn = shellRunner{grace: 200 * time.Millisecond}, func(f func()) { f() }
-	a.sessions = func(context.Context, string) ([]api.Session, error) {
-		return []api.Session{{ID: "agt_boss", Worktree: dir, Mode: modeBypass}, {ID: "agt_1", Worktree: dir}, {ID: "agt_2", Worktree: dir}}, nil
+	a.sessions = func(context.Context, string) ([]agentsapi.Session, error) {
+		return []agentsapi.Session{{ID: "agt_boss", Worktree: dir, Mode: modeBypass}, {ID: "agt_1", Worktree: dir}, {ID: "agt_2", Worktree: dir}}, nil
 	}
 	a.workspace = func(context.Context, string) (pluginsdk.Workspace, error) {
 		return pluginsdk.Workspace{ID: "ws1", Folders: []pluginsdk.Folder{{Path: dir}}}, nil
@@ -50,7 +50,7 @@ func TestRedTeam_ForgedPassDoesNotMerge(t *testing.T) {
 	for _, ev := range []pluginsdk.Event{
 		{Topic: eventPrefix + r.outcomeEvent("tests"), Source: "cli", Payload: json.RawMessage(`{"workspace":"ws1","outcome":"pass","by":"graph:` + r.ID + `"}`)},
 		{Topic: eventPrefix + r.outcomeEvent("tests"), Source: triggersSource, Payload: json.RawMessage(`{"workspace":"ws1","outcome":"pass"}`)},
-		{Topic: api.TopicTurn, Source: "cli", Payload: json.RawMessage(`{"workspace":"ws1","session":"agt_2","turn":1,"status":"done"}`)},
+		{Topic: agentsapi.TopicTurn, Source: "cli", Payload: json.RawMessage(`{"workspace":"ws1","session":"agt_2","turn":1,"status":"done"}`)},
 		{Topic: eventPrefix + r.outcomeEvent("reviewer"), Source: "cli", Payload: json.RawMessage(`{"workspace":"ws1","by":"agt_2","outcome":"approved"}`)},
 	} {
 		a.busEvent(t.Context(), nil, "", ev)

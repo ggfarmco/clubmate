@@ -11,9 +11,9 @@ import (
 	"clubmate/pkg/contract"
 	"clubmate/pkg/id"
 	"clubmate/pkg/pluginsdk"
-	"clubmate/plugins/agents/api"
 	"clubmate/plugins/internal/agentcall"
 	"clubmate/plugins/internal/agentpick"
+	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/automation"
 )
 
@@ -111,7 +111,7 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 	if err != nil {
 		return err
 	}
-	topics := []string{api.TopicChanged, api.TopicReady, automation.TopicWorkspaceCreated, automation.TopicWorkspaceDeleted}
+	topics := []string{agentsapi.TopicChanged, agentsapi.TopicReady, automation.TopicWorkspaceCreated, automation.TopicWorkspaceDeleted}
 	for _, topic := range topics {
 		if _, err := h.Subscribe(ctx, topic, ready.Seq); err != nil {
 			return err
@@ -146,7 +146,7 @@ func (a *app) busEvent(ctx context.Context, _ *pluginsdk.Host, _ string, ev plug
 	case <-ctx.Done():
 		return
 	}
-	if ev.Topic == api.TopicReady {
+	if ev.Topic == agentsapi.TopicReady {
 		a.forgetReminders()
 	}
 	a.registry.BusEvent(ctx, ev)

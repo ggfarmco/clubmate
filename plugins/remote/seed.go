@@ -8,11 +8,12 @@ import (
 	"time"
 
 	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/internal/cmdid"
 )
 
 const (
 	pushTriggerKey        = "pushTrigger/"
-	triggersAddCommand    = "triggers.add"
+	triggersAddCommand    = cmdid.TriggersAdd
 	workspaceCreatedTopic = "workspace.created"
 	workspaceDeletedTopic = "workspace.deleted"
 	seedEvery             = 5 * time.Second

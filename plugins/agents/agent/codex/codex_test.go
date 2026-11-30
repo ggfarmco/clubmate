@@ -12,7 +12,7 @@ import (
 
 	"clubmate/plugins/agents/acp"
 	"clubmate/plugins/agents/agent"
-	"clubmate/plugins/agents/api"
+	"clubmate/plugins/internal/agentsapi"
 )
 
 func TestCodexLaunchDropsKeysAndKeepsSessionEnvInTheShell(t *testing.T) {
@@ -44,5 +44,5 @@ func TestCodexSessionParams(t *testing.T) {
 }
 
 func TestCodexCan(t *testing.T) {
-	assert.Equal(t, api.Can{Finish: true}, agent.Can(New()))
+	assert.Equal(t, agentsapi.Can{Finish: true}, agent.Can(New()))
 }

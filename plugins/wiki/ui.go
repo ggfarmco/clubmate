@@ -26,6 +26,7 @@ import (
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/internal/agentcall"
+	"clubmate/plugins/internal/cmdid"
 	"clubmate/plugins/internal/gitrepo"
 	"clubmate/plugins/internal/wikiroot"
 )
@@ -452,7 +453,7 @@ func (w *wiki) handle(ctx context.Context, ev pluginsdk.UIEvent) error {
 		if err != nil {
 			return err
 		}
-		return w.h.RunCommand(ctx, "editor.open", ev.WorkspaceID, map[string]any{"path": path, "focus": true}, nil)
+		return w.h.RunCommand(ctx, cmdid.EditorOpen, ev.WorkspaceID, map[string]any{"path": path, "focus": true}, nil)
 	case ev.NodeID == revealNode:
 		path, err := w.selectedPath(ctx, ev.WorkspaceID)
 		if err != nil {
@@ -609,7 +610,7 @@ func (w *wiki) newPage(ctx context.Context, workspaceID string, u *workspaceUI) 
 	w.mu.Unlock()
 	w.changed(ctx, workspaceID, page)
 	w.renderOthers(ctx, workspaceID)
-	return w.h.RunCommand(ctx, "editor.open", workspaceID, map[string]any{"path": filepath.Join(p.Dir, page), "focus": true}, nil)
+	return w.h.RunCommand(ctx, cmdid.EditorOpen, workspaceID, map[string]any{"path": filepath.Join(p.Dir, page), "focus": true}, nil)
 }
 
 func (w *wiki) openLink(ctx context.Context, workspaceID string, u *workspaceUI, action, target string) error {
@@ -624,7 +625,7 @@ func (w *wiki) openLink(ctx context.Context, workspaceID string, u *workspaceUI,
 		return errNotInWorkspace
 	}
 	if action == "openFile" {
-		return w.h.RunCommand(ctx, "editor.open", workspaceID, map[string]string{"path": abs}, nil)
+		return w.h.RunCommand(ctx, cmdid.EditorOpen, workspaceID, map[string]string{"path": abs}, nil)
 	}
 	if p, page, ok := locate(projects, abs); ok {
 		w.mu.Lock()
@@ -632,7 +633,7 @@ func (w *wiki) openLink(ctx context.Context, workspaceID string, u *workspaceUI,
 		w.mu.Unlock()
 		return nil
 	}
-	return w.h.RunCommand(ctx, "docs.open", workspaceID, map[string]string{"path": target}, nil)
+	return w.h.RunCommand(ctx, cmdid.DocsOpen, workspaceID, map[string]string{"path": target}, nil)
 }
 
 func locate(projects []wikiroot.Project, abs string) (wikiroot.Project, string, bool) {

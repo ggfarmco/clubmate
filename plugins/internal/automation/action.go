@@ -9,12 +9,13 @@ import (
 	"strings"
 
 	"clubmate/pkg/pluginsdk"
-	"clubmate/plugins/agents/api"
 	"clubmate/plugins/internal/agentcall"
+	"clubmate/plugins/internal/agentsapi"
+	"clubmate/plugins/internal/cmdid"
 )
 
 const (
-	PromptCommand       = "agents.prompt"
+	PromptCommand       = cmdid.AgentsPrompt
 	OriginCronJob       = "cronJob"
 	OriginTrigger       = "trigger"
 	JobByField          = "jobBy"
@@ -60,7 +61,7 @@ type IDArgs struct {
 
 type Executor struct {
 	Origin     string
-	Sessions   func(ctx context.Context, workspace string) ([]api.Session, error)
+	Sessions   func(ctx context.Context, workspace string) ([]agentsapi.Session, error)
 	RunCommand func(ctx context.Context, req CommandRequest) (json.RawMessage, error)
 	Log        func(error)
 }
@@ -83,7 +84,7 @@ func (x Executor) Fire(ctx context.Context, act Action, r Run) Run {
 	return x.Execute(ctx, act, r)
 }
 
-func (x Executor) Guard(ctx context.Context, act Action) ([]api.Session, string) {
+func (x Executor) Guard(ctx context.Context, act Action) ([]agentsapi.Session, string) {
 	if act.Owner == "" && act.Command != PromptCommand {
 		return nil, ""
 	}
@@ -140,7 +141,7 @@ func (x Executor) withOrigin(act Action) (json.RawMessage, error) {
 	return json.Marshal(fields)
 }
 
-func BusyTarget(sessions []api.Session, act Action) (string, bool) {
+func BusyTarget(sessions []agentsapi.Session, act Action) (string, bool) {
 	if act.Command != PromptCommand {
 		return "", false
 	}
@@ -151,7 +152,7 @@ func BusyTarget(sessions []api.Session, act Action) (string, bool) {
 	return target.Session, SessionBusy(sessions, target.Session)
 }
 
-func SessionBusy(sessions []api.Session, id string) bool {
+func SessionBusy(sessions []agentsapi.Session, id string) bool {
 	s, ok := agentcall.Find(sessions, id)
 	return ok && !s.Reminding && (s.Status == sessionRunning || s.Status == sessionWaiting)
 }

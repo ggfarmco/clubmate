@@ -18,13 +18,14 @@ import (
 	"clubmate/pkg/id"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/internal/cmdid"
 	"clubmate/plugins/internal/gitrepo"
 	"clubmate/plugins/internal/parallel"
 )
 
 const (
-	repoFactsCmd = "git.repo-facts"
-	gitCloneCmd  = "git.clone"
+	repoFactsCmd = cmdid.GitRepoFacts
+	gitCloneCmd  = cmdid.GitClone
 
 	connectIDPrefix  = "cr"
 	connectTextRunes = 500

@@ -14,6 +14,7 @@ import (
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/internal/automation"
+	"clubmate/plugins/internal/cmdid"
 )
 
 const (
@@ -370,7 +371,7 @@ func (a *app) fullOutput(ctx context.Context, workspace, runID, node string) err
 	if err != nil {
 		return err
 	}
-	_, err = a.runCommand(ctx, automation.CommandRequest{ID: "editor.open", WorkspaceID: workspace, Args: args})
+	_, err = a.runCommand(ctx, automation.CommandRequest{ID: cmdid.EditorOpen, WorkspaceID: workspace, Args: args})
 	return err
 }
 
