@@ -13,6 +13,7 @@ import (
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/agents/api"
 	"clubmate/plugins/internal/agentcall"
+	"clubmate/plugins/internal/agentpick"
 	"clubmate/plugins/internal/automation"
 )
 
@@ -190,6 +191,9 @@ func (a *app) uiEvent(ctx context.Context, _ *pluginsdk.Host, ev pluginsdk.UIEve
 			a.registry.Flush(ctx)
 			return nil, nil
 		}
+		if owner, ok := agentpick.Target(ev.NodeID); ok && (ev.Action == agentpick.Action || ev.Action == agentpick.DraftAction) {
+			return nil, a.pickAgent(ctx, ev, owner)
+		}
 		if ev.NodeID == doesFlowID {
 			var card string
 			_ = json.Unmarshal(ev.Value, &card)
@@ -337,11 +341,15 @@ func (a *app) renderWorkspace(ctx context.Context, workspace string) error {
 	a.mu.Lock()
 	d := a.drafts[workspace]
 	a.mu.Unlock()
+	var cat agentpick.Catalog
+	if current != nil && current.Command == agentNewCommand {
+		cat = a.catalog(ctx, workspace)
+	}
 	now := a.now()
 	if _, err := a.host.Render(ctx, workspace, sidebarSlot, sidebarView(jobs, selected, now)); err != nil {
 		return fmt.Errorf("render %s: %w", workspace, err)
 	}
-	if _, err := a.host.Render(ctx, workspace, mainSlot, mainView(current, jobs, titles, statuses, open, runs, d, now)); err != nil {
+	if _, err := a.host.Render(ctx, workspace, mainSlot, mainView(current, jobs, titles, statuses, open, runs, d, cat, now)); err != nil {
 		return fmt.Errorf("render %s: %w", workspace, err)
 	}
 	return nil
@@ -376,6 +384,18 @@ func (a *app) duplicate(ctx context.Context, workspace, jobID string) error {
 
 func (a *app) callCommand(ctx context.Context, req automation.CommandRequest) (json.RawMessage, error) {
 	return automation.CallCommand(ctx, a.host, req)
+}
+
+func (a *app) catalog(ctx context.Context, workspace string) agentpick.Catalog {
+	var root string
+	if wss, err := a.workspaces(ctx); err == nil {
+		root = agentpick.Root(wss, workspace)
+	}
+	cat, err := agentpick.Fetch(ctx, func(ctx context.Context, args json.RawMessage) (json.RawMessage, error) {
+		return a.runCommand(ctx, automation.CommandRequest{ID: agentpick.Command, WorkspaceID: workspace, Args: args})
+	}, root)
+	logError(err)
+	return cat
 }
 
 func (a *app) listWorkspaces(ctx context.Context) ([]pluginsdk.Workspace, error) {

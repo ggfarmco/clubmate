@@ -10,6 +10,7 @@ import (
 
 	isdui "clubmate/internal/sdui"
 	"clubmate/pkg/sdui"
+	"clubmate/plugins/internal/agentpick"
 	"clubmate/plugins/internal/automation"
 	"clubmate/plugins/internal/shortcuttest"
 )
@@ -41,7 +42,7 @@ func TestGraphTriggersGroupUnderTheirRun(t *testing.T) {
 		Nodes: []shapeNode{{ID: "coder", Session: "agt_1", Start: true}, {ID: "reviewer", Session: "agt_2", End: []string{"approved"}}},
 		Edges: []shapeEdge{{From: "coder", To: "reviewer", On: "done", Trigger: "tr_1"}, {From: "reviewer", To: "coder", On: "outcome", Outcome: "changes"}},
 	}
-	view := mainView(edge, []*Trigger{edge, fails, mine}, titles, shape, automation.Open{}, automation.RunsView{})
+	view := mainView(edge, []*Trigger{edge, fails, mine}, titles, shape, automation.Open{}, automation.RunsView{}, agentpick.Catalog{})
 	require.NoError(t, isdui.Validate(view))
 	header := view.Children[0]
 	assert.Equal(t, "created by graph Review loop", header.Props["meta"])
@@ -70,7 +71,7 @@ func TestGraphTriggersGroupUnderTheirRun(t *testing.T) {
 	}, edges)
 	assert.Equal(t, []sdui.FlowMarker{{ID: "start:coder", Kind: sdui.MarkerStart}, {ID: "end", Kind: sdui.MarkerEnd}}, flow.Props["markers"])
 
-	own := mainView(mine, []*Trigger{mine}, nil, nil, automation.Open{}, automation.RunsView{}).Children[0]
+	own := mainView(mine, []*Trigger{mine}, nil, nil, automation.Open{}, automation.RunsView{}, agentpick.Catalog{}).Children[0]
 	assert.Equal(t, "tr_2/delete", childIDs(own)[2])
 	assert.Equal(t, sdui.VariantPrimary, own.Children[0].Props["variant"])
 	shortcuttest.RequireDeclared(t, view)
@@ -97,7 +98,7 @@ func TestUserTriggerDrawsItsLastChainAndRunsAsLanes(t *testing.T) {
 			{At: at, Topic: "event.tidy.done", Status: automation.StatusError, Reason: "CI is red on main", Chain: chain},
 		}}
 
-	view := mainView(release, []*Trigger{release}, map[string]string{"agt_9": "Nightly tidy"}, nil, automation.Open{}, automation.RunsView{})
+	view := mainView(release, []*Trigger{release}, map[string]string{"agt_9": "Nightly tidy"}, nil, automation.Open{}, automation.RunsView{}, agentpick.Catalog{})
 	require.NoError(t, isdui.Validate(view))
 	assert.Contains(t, texts(view), "last time · cron Nightly tidy started the session that emitted it")
 	flow := find(view, "flow")
@@ -129,7 +130,7 @@ func TestUndrawnGraphTriggerFoldsItsRunsUnderLanes(t *testing.T) {
 		On: "event.review", Command: automation.PromptCommand, Args: json.RawMessage(`{"session":"agt_2","text":"Go"}`),
 		History: []Run{{At: at, Topic: "event.review", Status: automation.StatusOK}, {At: at.Add(time.Minute), Topic: "event.review", Status: automation.StatusError, Reason: "boom"}}}
 
-	view := mainView(step, []*Trigger{step}, map[string]string{"agt_2": "Review loop · Reviewer"}, nil, automation.Open{}, automation.RunsView{})
+	view := mainView(step, []*Trigger{step}, map[string]string{"agt_2": "Review loop · Reviewer"}, nil, automation.Open{}, automation.RunsView{}, agentpick.Catalog{})
 	require.NoError(t, isdui.Validate(view))
 	assert.Empty(t, find(view, "flow").Type)
 	lanes := find(view, "lanes")
@@ -140,7 +141,7 @@ func TestUndrawnGraphTriggerFoldsItsRunsUnderLanes(t *testing.T) {
 }
 
 func TestNoTriggersShowGhostFlow(t *testing.T) {
-	view := mainView(nil, nil, nil, nil, automation.Open{}, automation.RunsView{})
+	view := mainView(nil, nil, nil, nil, automation.Open{}, automation.RunsView{}, agentpick.Catalog{})
 	require.NoError(t, isdui.Validate(view))
 	cards, ok := find(view, "flow").Props["cards"].([]sdui.FlowCard)
 	require.True(t, ok)
@@ -209,7 +210,7 @@ func TestCauseCardNamesTheEventNotTheLastSession(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			tr := &Trigger{ID: "tr_1", Name: "x", Enabled: true, On: tt.on, Match: json.RawMessage(tt.match), Command: "notify.post", Args: json.RawMessage(`{}`),
 				History: []Run{{At: at, Topic: tt.on, Status: automation.StatusOK, Chain: chain}}}
-			view := mainView(tr, []*Trigger{tr}, map[string]string{"agt_1": "Coder"}, nil, automation.Open{}, automation.RunsView{})
+			view := mainView(tr, []*Trigger{tr}, map[string]string{"agt_1": "Coder"}, nil, automation.Open{}, automation.RunsView{}, agentpick.Catalog{})
 			assert.Contains(t, texts(view), "what it waits for and what it does")
 			cards, ok := find(view, "flow").Props["cards"].([]sdui.FlowCard)
 			require.True(t, ok)
@@ -221,7 +222,7 @@ func TestCauseCardNamesTheEventNotTheLastSession(t *testing.T) {
 func TestHelpPageListsEventsWithYourTriggers(t *testing.T) {
 	turns := &Trigger{ID: "tr_1", Name: "Review", Enabled: true, On: "agents.turn,event.tidy.done", Command: automation.PromptCommand}
 	graph := &Trigger{ID: "tr_2", Name: "Step", Enabled: true, On: "event.graph.gr_1.review", Command: automation.PromptCommand}
-	view := mainView(nil, []*Trigger{turns, graph}, nil, nil, automation.Open{}, automation.RunsView{})
+	view := mainView(nil, []*Trigger{turns, graph}, nil, nil, automation.Open{}, automation.RunsView{}, agentpick.Catalog{})
 	require.NoError(t, isdui.Validate(view))
 	assert.Equal(t, []string{automation.AskID}, childIDs(view.Children[0]))
 	assert.Equal(t, "cmd+n", view.Children[0].Children[0].Props["shortcut"])

@@ -283,7 +283,7 @@ func TestListExposesTrusted(t *testing.T) {
 func TestUntrustedDefinitionView(t *testing.T) {
 	a, g, spec, dirs := changedGate(t)
 	tv := a.trustFor(t.Context(), "ws1", dirs, g, spec)
-	view := graphView(g, spec, draft{}, "", tv)
+	view := graphView(g, spec, draft{}, "", tv, nodeDetail{})
 	require.NoError(t, sdui.Validate(view))
 	header := view.Children[0].Children[0]
 	assert.Equal(t, []sdk.HeaderBadge{{Text: "untrusted", Tone: "warning"}}, header.Props["badges"])
@@ -297,7 +297,7 @@ func TestTrustConfirmView(t *testing.T) {
 	ev := pluginsdk.UIEvent{WorkspaceID: "ws1", Action: actTrust}
 	require.NoError(t, a.trustEvent(t.Context(), ev, "gate"))
 	tv := a.trustFor(t.Context(), "ws1", dirs, g, spec)
-	view := graphView(g, spec, draft{}, "", tv)
+	view := graphView(g, spec, draft{}, "", tv, nodeDetail{})
 	require.NoError(t, sdui.Validate(view))
 	sheet := view.Children[len(view.Children)-1]
 	assert.Equal(t, "Trust Review gate?", sheet.Props["title"])
@@ -360,7 +360,7 @@ func TestNeverTrustedTagsNothing(t *testing.T) {
 	spec, _, err := loadGraph(dirs, "", "gate")
 	require.NoError(t, err)
 	g := listed(t, a, "gate")
-	view := graphView(g, spec, draft{}, "", a.trustFor(t.Context(), "ws1", dirs, g, spec))
+	view := graphView(g, spec, draft{}, "", a.trustFor(t.Context(), "ws1", dirs, g, spec), nodeDetail{})
 	for _, n := range view.Children[1].Props["nodes"].([]sdk.GraphNode) {
 		assert.Empty(t, n.Tag)
 	}

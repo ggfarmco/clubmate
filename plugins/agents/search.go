@@ -23,6 +23,7 @@ const (
 	hitTitle  = "title"
 	hitPrompt = "prompt"
 	hitReply  = "reply"
+	hitAgent  = "agent"
 
 	maxSearchResults = 50
 	maxCachedSearch  = 32
@@ -117,6 +118,8 @@ func (a *app) searchIn(recs []record, query string) []searchResult {
 		var hits []searchHit
 		if snippet, ok := match(rec.Title, needle); ok {
 			hits = append(hits, searchHit{Kind: hitTitle, Snippet: snippet})
+		} else if ra := a.rowAgent(rec); strings.Contains(strings.ToLower(ra.Words+" "+ra.Short), needle) {
+			hits = append(hits, searchHit{Kind: hitAgent, Snippet: ra.Words})
 		}
 		for _, t := range texts[i] {
 			if len(hits) == maxSessionHits {

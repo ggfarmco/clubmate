@@ -3,6 +3,8 @@ package main_test
 import (
 	"encoding/json"
 	"maps"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -204,4 +206,44 @@ func TestAddFromAPluginRecordsIt(t *testing.T) {
 		"id": "triggers.update", "workspaceId": f.workspace, "agent": true, "caller": "agt_0000000000000001",
 		"args": map[string]any{"id": added.ID, "name": "Push more"},
 	}, nil))
+}
+
+func TestTriggerAgentModelFields(t *testing.T) {
+	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	t.Setenv("CLUBMATE_AGENTS_COMMAND", testutil.BuildBinary(t, "clubmate/plugins/agents/internal/fakeagent"))
+	t.Setenv("FAKEAGENT_LOG", filepath.Join(t.TempDir(), "fake.jsonl"))
+	h := testutil.NewPluginHarness(t,
+		testutil.BuildPluginDir(t, "clubmate/plugins/triggers", "plugins/triggers/plugin.json"),
+		testutil.BuildPluginDir(t, "clubmate/plugins/agents", "plugins/agents/plugin.json"),
+	)
+	f := &fixture{h: h, workspace: h.CreateWorkspace(t, "demo").ID}
+	testutil.Eventually(t, func() bool {
+		return f.run(t, "triggers.list", map[string]any{}, nil) == nil && f.run(t, "agents.sessions", map[string]any{}, nil) == nil
+	}, wait)
+	var added trigger
+	require.NoError(t, f.run(t, "triggers.add", map[string]any{"name": "review", "on": "event.ping", "command": "agents.new", "args": `{"prompt":"Review"}`}, &added))
+	h.WaitSlot(t, f.workspace, "triggers.main", func(n sdui.Node) bool { return len(findNodes(n, added.ID+"/agent")) == 1 })
+
+	h.Event(t, f.workspace, "triggers.main", added.ID+"/agent/m/0", "agentPick", `{"agent":"codex","model":"gpt-6","effort":"high"}`)
+	var shown struct {
+		Args map[string]string `json:"args"`
+	}
+	require.NoError(t, f.run(t, "triggers.show", map[string]any{"id": added.ID}, &shown))
+	assert.Equal(t, map[string]string{"agent": "codex", "model": "gpt-6", "effort": "high", "prompt": "Review"}, shown.Args)
+	h.WaitSlot(t, f.workspace, "triggers.main", func(n sdui.Node) bool {
+		raw, err := json.Marshal(n)
+		return err == nil && strings.Contains(string(raw), "Start an agent · Codex · Gpt-6 · High · new session")
+	})
+}
+
+func findNodes(n sdui.Node, id string) []sdui.Node {
+	var out []sdui.Node
+	if n.ID == id {
+		out = append(out, n)
+	}
+	for _, c := range n.Children {
+		out = append(out, findNodes(c, id)...)
+	}
+	return out
 }

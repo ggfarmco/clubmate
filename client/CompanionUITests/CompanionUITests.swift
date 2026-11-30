@@ -775,17 +775,24 @@ final class CompanionUITests: XCTestCase {
         let app = launch(open: "agents/agt_0000000000000001")
         let more = app.navigationBars.buttons["More"]
         XCTAssertTrue(more.waitForExistence(timeout: 10))
-        more.tap()
-        app.buttons["Session Settings"].tap()
-        let afk = app.switches["settings.afk"]
-        XCTAssertTrue(afk.waitForExistence(timeout: 5))
+        let afk = finishSwitch(app, more, "settings.afk")
         afk.switches.firstMatch.tap()
         XCTAssertTrue(wait(for: afk, "value == '1'"))
+        app.navigationBars["Finish"].buttons.firstMatch.tap()
         app.buttons["Done"].tap()
+        XCTAssertTrue(wait(for: finishSwitch(app, more, "settings.afk"), "value == '1'"))
+    }
+
+    private func finishSwitch(_ app: XCUIApplication, _ more: XCUIElement, _ id: String) -> XCUIElement {
         more.tap()
         app.buttons["Session Settings"].tap()
-        XCTAssertTrue(app.switches["settings.afk"].waitForExistence(timeout: 5))
-        XCTAssertTrue(wait(for: app.switches["settings.afk"], "value == '1'"))
+        app.buttons["settings.part.finish"].tap()
+        let toggle = app.switches[id]
+        if !toggle.waitForExistence(timeout: 2) {
+            app.swipeUp()
+        }
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+        return toggle
     }
 
     func testOptionKeysAnswerThePermissionInButtonOrder() {

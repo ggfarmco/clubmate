@@ -461,8 +461,8 @@ struct TaskDetailView: View {
                     .sheet(isPresented: $starting) {
                         if let primary = detail?.task?.primary, let options = primary.start {
                             NavigationStack {
-                                StartAgentView(task: task, summary: primary.summary, options: options) { agent, mode, place, prompt in
-                                    try await store.start(task.id, agent: agent, mode: mode, where: place, prompt: prompt)
+                                StartAgentView(task: task, summary: primary.summary, options: options) { pick, prompt in
+                                    try await store.start(task.id, agent: pick.agent, model: pick.model, effort: pick.effort, mode: pick.mode, where: pick.place, prompt: prompt)
                                     starting = false
                                 } cancel: {
                                     starting = false
@@ -912,40 +912,65 @@ struct OwnerRow: View {
     }
 }
 
+struct StartPick: Equatable {
+    var agent = ""
+    var model = ""
+    var effort = ""
+    var mode = ""
+    var place = ""
+}
+
 struct StartAgentView: View {
     let task: BacklogTask
     let summary: String?
     let options: BacklogStart
-    let start: @MainActor (String, String, String, String?) async throws -> Void
+    let start: @MainActor (StartPick, String?) async throws -> Void
     let cancel: () -> Void
-    @State private var agent: String
-    @State private var mode: String
-    @State private var place: String
+    @State private var pick: StartPick
     @State private var prompt: String
     @State private var editingPrompt = false
     @State private var sending = false
     @State private var failure: String?
 
-    init(task: BacklogTask, summary: String?, options: BacklogStart, start: @escaping @MainActor (String, String, String, String?) async throws -> Void, cancel: @escaping () -> Void) {
+    init(task: BacklogTask, summary: String?, options: BacklogStart, start: @escaping @MainActor (StartPick, String?) async throws -> Void, cancel: @escaping () -> Void) {
         self.task = task
         self.summary = summary
         self.options = options
         self.start = start
         self.cancel = cancel
-        _agent = State(initialValue: options.agents.first?.value ?? "")
-        _mode = State(initialValue: options.modes.first?.value ?? "")
-        _place = State(initialValue: options.where.first?.value ?? "")
+        let first = options.agents.first { $0.blocked == nil } ?? options.agents.first
+        _pick = State(initialValue: StartPick(agent: first?.value ?? "", place: options.where.first?.value ?? ""))
         _prompt = State(initialValue: options.prompt)
+    }
+
+    private var agent: BacklogAgent? {
+        options.agents.first { $0.value == pick.agent }
+    }
+
+    private var modes: [BacklogOption] {
+        agent.map { $0.modes.isEmpty ? options.modes : $0.modes } ?? options.modes
+    }
+
+    private var reasons: [String] {
+        options.agents.compactMap(\.blocked)
     }
 
     var body: some View {
         Form {
             Section {
-                picker("Agent", options.agents, $agent)
-                picker("Mode", options.modes, $mode)
-                picker("Where", options.where, $place)
+                StartChoiceRow(title: "Agent", choices: options.agents.map { StartChoice(value: $0.value, label: $0.label, detail: $0.blocked == nil ? $0.word : "can't run here", disabled: $0.blocked != nil) }, footer: reasons, selection: $pick.agent)
+                StartChoiceRow(title: "Model", choices: choices(agent?.models), selection: $pick.model)
+                StartChoiceRow(title: "Effort", choices: choices(agent?.efforts), selection: $pick.effort)
+            } header: {
+                Text("Agent")
+            } footer: {
+                if let agent, agent.models.count <= 1, agent.efforts.count <= 1 {
+                    Text("\(agent.label) hasn't run here yet, so it uses its own model and effort. Its list fills in after its first session.")
+                }
             }
             Section {
+                StartChoiceRow(title: "Mode", choices: choices(modes), selection: $pick.mode)
+                StartChoiceRow(title: "Where", choices: choices(options.where), selection: $pick.place)
                 if editingPrompt {
                     TextField("Prompt", text: $prompt, axis: .vertical)
                         .lineLimit(6...16)
@@ -963,6 +988,11 @@ struct StartAgentView: View {
                 }
             }
         }
+        .onChange(of: pick.agent) {
+            pick.model = ""
+            pick.effort = ""
+            pick.mode = ""
+        }
         .navigationTitle("Start agent on \(task.number)")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -974,33 +1004,95 @@ struct StartAgentView: View {
                     ProgressView()
                 } else {
                     Button("Start") { send() }
+                        .disabled(agent?.blocked != nil)
                 }
             }
         }
         .actionFailure($failure)
     }
 
-    @ViewBuilder
-    private func picker(_ title: String, _ choices: [BacklogOption], _ selection: Binding<String>) -> some View {
-        if !choices.isEmpty {
-            Picker(title, selection: selection) {
-                ForEach(choices, id: \.value) { choice in
-                    Text(choice.label).tag(choice.value)
-                }
-            }
-        }
+    private func choices(_ options: [BacklogOption]?) -> [StartChoice] {
+        let list = options ?? []
+        guard !list.isEmpty else { return [StartChoice(value: "", label: "Default")] }
+        return list.map { StartChoice(value: $0.value, label: $0.label) }
     }
 
     private func send() {
         sending = true
         Task {
             do {
-                try await start(agent, mode, place, prompt == options.prompt ? nil : prompt)
+                try await start(pick, prompt == options.prompt ? nil : prompt)
             } catch {
                 failure = (error as? RemoteError)?.message ?? error.localizedDescription
             }
             sending = false
         }
+    }
+}
+
+private struct StartChoice: Identifiable, Equatable {
+    let value: String
+    let label: String
+    var detail: String?
+    var disabled = false
+
+    var id: String { value }
+}
+
+private struct StartChoiceRow: View {
+    let title: String
+    let choices: [StartChoice]
+    var footer: [String] = []
+    @Binding var selection: String
+
+    var body: some View {
+        NavigationLink {
+            StartChoiceList(title: title, choices: choices, footer: footer, selection: $selection)
+        } label: {
+            LabeledContent(title, value: choices.first { $0.value == selection }?.label ?? choices.first?.label ?? "")
+        }
+    }
+}
+
+private struct StartChoiceList: View {
+    let title: String
+    let choices: [StartChoice]
+    let footer: [String]
+    @Binding var selection: String
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        List {
+            Section {
+                ForEach(choices) { choice in
+                    Button {
+                        selection = choice.value
+                        dismiss()
+                    } label: {
+                        HStack {
+                            Text(choice.label)
+                                .foregroundStyle(choice.disabled ? Color.captionInk : Color.primary)
+                            Spacer()
+                            if let detail = choice.detail {
+                                Text(detail)
+                                    .foregroundStyle(Color.captionInk)
+                            }
+                            if choice.value == selection {
+                                Image(systemName: "checkmark")
+                                    .foregroundStyle(.tint)
+                            }
+                        }
+                    }
+                    .disabled(choice.disabled)
+                }
+            } footer: {
+                if !footer.isEmpty {
+                    Text(footer.joined(separator: "\n"))
+                }
+            }
+        }
+        .navigationTitle(title)
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
 

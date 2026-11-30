@@ -445,6 +445,9 @@ func (n *Node) validate(nodes map[string]*Node, gate bool) error {
 }
 
 func (g *Graph) node(id string) *Node {
+	if g == nil {
+		return nil
+	}
 	i := slices.IndexFunc(g.Nodes, func(n Node) bool { return n.ID == id })
 	if i < 0 {
 		return nil

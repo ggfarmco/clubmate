@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"clubmate/pkg/sdui"
+	"clubmate/plugins/internal/agentpick"
 	"clubmate/plugins/internal/automation"
 )
 
@@ -73,7 +74,7 @@ func triggerItem(t *Trigger, titles map[string]string) sdui.TreeItem {
 	}
 }
 
-func mainView(t *Trigger, triggers []*Trigger, titles map[string]string, shape *graphShape, open automation.Open, runs automation.RunsView) sdui.Node {
+func mainView(t *Trigger, triggers []*Trigger, titles map[string]string, shape *graphShape, open automation.Open, runs automation.RunsView, cat agentpick.Catalog) sdui.Node {
 	if t == nil {
 		return helpView(triggers)
 	}
@@ -102,7 +103,17 @@ func mainView(t *Trigger, triggers []*Trigger, titles map[string]string, shape *
 		rows = append(rows, automation.Property("Paused", automation.ErrorWords(t.LastError), ""))
 	}
 	rows = append(rows, automation.Property("Owner", ownerLine(t, titles), ""))
-	rows = append(rows, automation.Does(t.ID, t.Command, t.Args, titles, open)...)
+	words := ""
+	if t.Command == agentNewCommand {
+		pick := agentpick.FromArgs(t.Args)
+		words = cat.Words(pick)
+		control := agentpick.Control(cat, pick, agentpick.Panel{Owner: t.ID, Action: agentpick.Action})
+		if t.Run != "" {
+			control = sdui.Text(words)
+		}
+		rows = append(rows, sdui.HStack(sdui.MutedText("Agent"), control))
+	}
+	rows = append(rows, automation.Does(t.ID, t.Command, t.Args, titles, open, words)...)
 	caption, flow, lanes, drawn := drawnRuns(t, triggers, titles, shape, time.Local)
 	var body []sdui.Node
 	if drawn {

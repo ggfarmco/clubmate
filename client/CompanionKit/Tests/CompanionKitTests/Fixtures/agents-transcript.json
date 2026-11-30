@@ -15,6 +15,9 @@
     "createdAt": "2026-10-30T09:41:00Z",
     "updatedAt": "2026-10-30T09:41:00Z",
     "asks": false,
+    "modelId": "default",
+    "modelName": "Default",
+    "effortName": "High",
     "gateSince": "0123456789abcdef0123456789abcdef01234567"
   },
   "modes": [
@@ -317,5 +320,180 @@
     }
   ],
   "cursor": "15:10:epoch:key",
-  "headerRev": "rev"
+  "headerRev": "rev",
+  "chip": [
+    {
+      "text": "Claude",
+      "title": "Agent",
+      "help": "Chosen when the session started. Another agent: + ⌄ › New session with (⌃⌘N)"
+    },
+    {
+      "text": "Ask before edits",
+      "title": "Mode",
+      "menu": "mode",
+      "help": "How much the agent may do without asking you"
+    },
+    {
+      "text": "Default · High",
+      "title": "Model and effort",
+      "menu": "model",
+      "help": "As Claude reported them in this session."
+    },
+    {
+      "text": "Fast mode",
+      "title": "Claude options",
+      "menu": "options",
+      "help": "Claude options",
+      "nonDefault": true
+    },
+    {
+      "text": "Ask when done",
+      "title": "Finish",
+      "menu": "finish",
+      "help": "What the agent does once the task is done"
+    }
+  ],
+  "pickers": [
+    {
+      "id": "model",
+      "title": "Model",
+      "help": "Model",
+      "value": "default",
+      "options": [
+        {
+          "value": "default",
+          "label": "Default"
+        },
+        {
+          "value": "opus",
+          "label": "Opus"
+        },
+        {
+          "value": "sonnet",
+          "label": "Sonnet"
+        }
+      ],
+      "section": "model"
+    },
+    {
+      "id": "effort",
+      "title": "Effort",
+      "help": "Effort",
+      "value": "high",
+      "options": [
+        {
+          "value": "low",
+          "label": "Low"
+        },
+        {
+          "value": "high",
+          "label": "High"
+        }
+      ],
+      "section": "model"
+    },
+    {
+      "id": "fast",
+      "title": "Fast mode",
+      "help": "Fast mode",
+      "value": "true",
+      "options": [
+        {
+          "value": "true",
+          "label": "On"
+        },
+        {
+          "value": "false",
+          "label": "Off"
+        }
+      ],
+      "toggle": true,
+      "section": "options"
+    },
+    {
+      "id": "advisor",
+      "title": "Advisor",
+      "help": "Advisor model for new sessions in this worktree",
+      "value": "",
+      "options": [
+        {
+          "value": "",
+          "label": "Default"
+        },
+        {
+          "value": "fable",
+          "label": "Fable"
+        },
+        {
+          "value": "opus",
+          "label": "Opus"
+        },
+        {
+          "value": "sonnet",
+          "label": "Sonnet"
+        }
+      ],
+      "section": "finish"
+    },
+    {
+      "id": "finish",
+      "title": "Finish",
+      "help": "What the agent does once the task is done",
+      "value": "ask",
+      "options": [
+        {
+          "value": "ask",
+          "label": "Ask"
+        },
+        {
+          "value": "merge",
+          "label": "Merge to main"
+        }
+      ],
+      "section": "finish"
+    },
+    {
+      "id": "handoff",
+      "title": "Handoff",
+      "help": "Hands the session off to a fresh one by itself when a turn ends: after it landed into the default branch with no child running, or once its context is over 250k",
+      "value": "off",
+      "options": [
+        {
+          "value": "off",
+          "label": "Off"
+        },
+        {
+          "value": "landed",
+          "label": "After landing"
+        },
+        {
+          "value": "context",
+          "label": "Over 250k"
+        },
+        {
+          "value": "either",
+          "label": "Either"
+        }
+      ],
+      "section": "finish"
+    },
+    {
+      "id": "afk",
+      "title": "AFK",
+      "help": "Away mode: the agent works without asking you and reports when done; child sessions follow it",
+      "value": "false",
+      "options": [
+        {
+          "value": "true",
+          "label": "On"
+        },
+        {
+          "value": "false",
+          "label": "Off"
+        }
+      ],
+      "toggle": true,
+      "section": "finish"
+    }
+  ]
 }

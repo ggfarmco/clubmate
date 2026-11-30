@@ -22,7 +22,7 @@ func TestDragOnTheDividerResizesTheSidebar(t *testing.T) {
 	in.eventually("the sidebar shrinks from 248 to its 200 pt minimum", func() bool { return math.Abs(before-48-divider()) < 1 })
 	in.eventually("the search row fits between the rail and the divider", func() bool {
 		main := in.snapshot().main()
-		edge, field, last := main.node("agents.sidebar/resize"), main.node("search"), main.node("worktree")
+		edge, field, last := main.node("agents.sidebar/resize"), main.node("search"), main.node("newWith")
 		if edge == nil || field == nil || last == nil {
 			return false
 		}

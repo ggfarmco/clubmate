@@ -142,7 +142,7 @@ var (
 	graphNode = objectCheck([]string{"id", "label", "state", "outs"}, map[string]propCheck{
 		"id": uniqueItemID, "label": isString, "state": isString, "tone": oneOf(badgeTones), "icon": isString,
 		"attention": isBool, "pending": isBool, "start": isBool, "tooltip": isString, "outs": listOf(graphOut),
-		"kind": oneOf(graphKinds), "command": isString, "since": timeString, "timeout": countNumber, "tag": isString,
+		"kind": oneOf(graphKinds), "kindLabel": isString, "detail": isString, "command": isString, "since": timeString, "timeout": countNumber, "tag": isString,
 	})
 	graphEdge = objectCheck([]string{"from", "out", "to", "state"}, map[string]propCheck{
 		"from": nonEmptyString, "out": nonEmptyString, "to": nonEmptyString, "state": oneOf(edgeStates), "ref": nonEmptyString, "tooltip": isString, "label": isString,
@@ -1027,12 +1027,12 @@ func connectEffectCheck(c *validator, v any) error {
 
 func pickerCheck(c *validator, v any) error {
 	return objectCheck([]string{"id", "value", "options"}, map[string]propCheck{
-		"id": isString, "title": isString, "help": isString, "value": isString, "options": listOf(optionCheck), "toggle": isBool, "section": isString,
+		"id": isString, "title": isString, "help": isString, "value": isString, "options": listOf(optionCheck), "toggle": isBool, "section": oneOf(sdui.ChipMenus),
 	})(c, v)
 }
 
 func chipPartCheck(c *validator, v any) error {
-	return objectCheck([]string{"text"}, map[string]propCheck{"text": isString, "nonDefault": isBool})(c, v)
+	return objectCheck([]string{"text"}, map[string]propCheck{"text": isString, "title": isString, "menu": oneOf(sdui.ChipMenus), "help": isString, "nonDefault": isBool})(c, v)
 }
 
 func commandCheck(c *validator, v any) error {
@@ -1094,7 +1094,8 @@ func treeItemCheck(c *validator, v any) error {
 		"muted": isBool, "faint": isBool, "action": isBool, "hasChildren": isBool, "expanded": isBool, "children": listOf(treeItemCheck),
 		"badges": listOf(headerBadgeCheck), "changes": changesCheck, "detailTone": oneOf(detailTones), "detailFaint": isBool,
 		"labelIcon": isString, "pinned": isBool, "open": oneOf(treeOpens), "mirrorOf": isString, "keepFolded": isBool, "help": isString,
-		"number": rowNumber, "place": isString,
+		"number": rowNumber, "place": isString, "trail": isString,
+		"mark": objectCheck([]string{"monogram", "label"}, map[string]propCheck{"monogram": isString, "label": isString}),
 	}
 	for k, f := range itemFields {
 		if k == "caption" || k == "section" {

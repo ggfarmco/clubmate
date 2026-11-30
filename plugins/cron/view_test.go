@@ -11,6 +11,7 @@ import (
 	isdui "clubmate/internal/sdui"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
+	"clubmate/plugins/internal/agentpick"
 	"clubmate/plugins/internal/automation"
 	"clubmate/plugins/internal/shortcuttest"
 )
@@ -42,7 +43,7 @@ func TestMainHistoryNewestFirst(t *testing.T) {
 		{At: at, Status: automation.StatusOK, Result: `{"session":"agt_2"}`},
 		{At: at.Add(2 * time.Minute), Status: automation.StatusError, Reason: "boom"},
 	}}
-	view := mainView(j, nil, map[string]string{"agt_1": "Orchestrator", "agt_2": "Child"}, nil, automation.Open{}, automation.RunsView{}, draft{}, at)
+	view := mainView(j, nil, map[string]string{"agt_1": "Orchestrator", "agt_2": "Child"}, nil, automation.Open{}, automation.RunsView{}, draft{}, agentpick.Catalog{}, at)
 	require.NoError(t, isdui.Validate(view))
 	assert.Contains(t, texts(view), "Orchestrator")
 	assert.Equal(t, "header", view.Children[0].Type)
@@ -70,7 +71,7 @@ func TestMainSplitsMissedRunsFromThePolicy(t *testing.T) {
 			{At: now.Add(-11 * time.Hour), Status: automation.StatusSkipped, Reason: reasonMissed},
 		}}
 
-	view := mainView(j, nil, nil, nil, automation.Open{}, automation.RunsView{}, draft{}, now)
+	view := mainView(j, nil, nil, nil, automation.Open{}, automation.RunsView{}, draft{}, agentpick.Catalog{}, now)
 	require.NoError(t, isdui.Validate(view))
 	assert.Equal(t, []sdui.HeaderBadge{{Text: "active"}, {Text: "missed 1 run", Tone: "warning"}}, view.Children[0].Props["badges"])
 	got := texts(view)
@@ -94,7 +95,7 @@ func TestHelpPageCountsYourJobsPerSchedule(t *testing.T) {
 		{ID: "cj_b", Schedule: Schedule{At: now}},
 		{ID: "cj_c", Schedule: Schedule{At: now.Add(time.Hour)}},
 	}
-	view := mainView(nil, jobs, nil, nil, automation.Open{}, automation.RunsView{}, draft{}, now)
+	view := mainView(nil, jobs, nil, nil, automation.Open{}, automation.RunsView{}, draft{}, agentpick.Catalog{}, now)
 	require.NoError(t, isdui.Validate(view))
 	assert.Equal(t, []string{automation.AskID}, childIDs(view.Children[0]))
 	for _, c := range nodesWithType(view, "flow")[0].Props["cards"].([]sdui.FlowCard) {
@@ -125,7 +126,7 @@ func TestDoesIsDrawnAndRunsSitOnAStrip(t *testing.T) {
 	poll := &Job{ID: "cj_a", Name: "Poll CI", Enabled: true, Command: "github.ci", Schedule: Schedule{Every: "2m", Timezone: "UTC"}, NextRun: now.Add(time.Minute), History: runs}
 	titles := map[string]string{"github.ci": "Check CI status", "agt_1": "Backlog grooming"}
 
-	view := mainView(poll, nil, titles, map[string]string{"agt_1": "idle"}, automation.Open{}, automation.RunsView{}, draft{}, now)
+	view := mainView(poll, nil, titles, map[string]string{"agt_1": "idle"}, automation.Open{}, automation.RunsView{}, draft{}, agentpick.Catalog{}, now)
 	require.NoError(t, isdui.Validate(view))
 	flow := nodesWithType(view, "flow")[0]
 	card := flow.Props["cards"].([]sdui.FlowCard)[0]
@@ -141,7 +142,7 @@ func TestDoesIsDrawnAndRunsSitOnAStrip(t *testing.T) {
 
 	review := &Job{ID: "cj_b", Name: "Weekly review", Owner: "agt_1", Command: "agents.prompt", Args: json.RawMessage(`{"session":"agt_1","text":"groom"}`),
 		Schedule: Schedule{Cron: "0 9 * * 1", Timezone: "UTC"}, History: runs[:1], Paused: []automation.Span{{From: now.Add(-2 * time.Minute)}}}
-	view = mainView(review, nil, titles, map[string]string{"agt_1": "idle"}, automation.Open{}, automation.RunsView{Selected: automation.RunID(runs[0])}, draft{}, now)
+	view = mainView(review, nil, titles, map[string]string{"agt_1": "idle"}, automation.Open{}, automation.RunsView{Selected: automation.RunID(runs[0])}, draft{}, agentpick.Catalog{}, now)
 	require.NoError(t, isdui.Validate(view))
 	flow = nodesWithType(view, "flow")[0]
 	edges = flow.Props["edges"].([]sdui.FlowEdge)
@@ -251,7 +252,7 @@ func TestEditArgsKeepTheAgentArgsAndSendOnlyChanges(t *testing.T) {
 	j := &Job{ID: "cj_a", Name: "Nightly", Command: agentNewCommand, Missed: missedOnce,
 		Args:     json.RawMessage(`{"agent":"claude","prompt":"Audit","branch":"audit"}`),
 		Schedule: Schedule{Cron: "0 3 * * *", Timezone: "UTC"}}
-	require.NoError(t, isdui.Validate(editView(j, draft{})))
+	require.NoError(t, isdui.Validate(editView(j, draft{}, agentpick.Catalog{})))
 	values := editValues(j)
 	values[fieldPrompt] = "Audit again"
 	values[fieldBranch] = ""
@@ -263,5 +264,5 @@ func TestEditArgsKeepTheAgentArgsAndSendOnlyChanges(t *testing.T) {
 
 func TestViewShortcutsDeclared(t *testing.T) {
 	j := &Job{ID: "cj_a", Name: "a", Enabled: true, Command: agentNewCommand, Schedule: Schedule{Every: "1m"}}
-	shortcuttest.RequireDeclared(t, mainView(j, nil, nil, nil, automation.Open{}, automation.RunsView{}, draft{}, time.Now()), mainView(nil, nil, nil, nil, automation.Open{}, automation.RunsView{}, draft{}, time.Now()), editView(j, draft{}))
+	shortcuttest.RequireDeclared(t, mainView(j, nil, nil, nil, automation.Open{}, automation.RunsView{}, draft{}, agentpick.Catalog{}, time.Now()), mainView(nil, nil, nil, nil, automation.Open{}, automation.RunsView{}, draft{}, agentpick.Catalog{}, time.Now()), editView(j, draft{}, agentpick.Catalog{}))
 }

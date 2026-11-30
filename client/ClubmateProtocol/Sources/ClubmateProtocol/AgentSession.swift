@@ -90,6 +90,10 @@ public struct AgentSession: Codable, Sendable, Hashable, Identifiable {
     public var rowGlyph: String?
     public var numbered = false
     public var needsRank: Int?
+    public var agentLabel: String?
+    public var agentMark: AgentMark?
+    public var modelShort: String?
+    public var agentWords: String?
 
     public init(
         id: String, workspace: String = "", worktree: String = "", agent: String = "", agentSessionId: String = "",
@@ -200,7 +204,7 @@ public struct AgentSession: Codable, Sendable, Hashable, Identifiable {
         case pendingSummary, question, turnStartedAt, needsYou, needsYouSince, activity, failure, reopen, modeLabel, autoClosed, review, asksParent, service, group, paused, pausedUntil, active, kind, run, reviewProgress, openCount, openDecisions, openOffers, openSince, mayAsk, repo, taskRows, taskBadge, archivable, taskFinished, requests, turns, rowDetail
         case limitShare, shareLabel, shareWords, shareDetail, listKey
         case hidden, rowUnder, gateRound, landing, ungated, turnHeld, heldRound
-        case aside, canAside, forkedFrom, composerDraft, suggestion, callHeld, slotWaits, rowGlyph, numbered, needsRank
+        case aside, canAside, forkedFrom, composerDraft, suggestion, callHeld, slotWaits, rowGlyph, numbered, needsRank, agentLabel, agentMark, modelShort, agentWords
         case listGroupKey, listGroupLabel, rowWord, rowLine, rowTone, listOpen, inboxKey, older
     }
 
@@ -302,6 +306,10 @@ public struct AgentSession: Codable, Sendable, Hashable, Identifiable {
         rowGlyph = try optional(.rowGlyph)
         numbered = try flag(.numbered)
         needsRank = try c.decodeIfPresent(Int.self, forKey: .needsRank)
+        agentLabel = try optional(.agentLabel)
+        agentMark = try c.decodeIfPresent(AgentMark.self, forKey: .agentMark)
+        modelShort = try optional(.modelShort)
+        agentWords = try optional(.agentWords)
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -395,6 +403,10 @@ public struct AgentSession: Codable, Sendable, Hashable, Identifiable {
         if callHeld { try c.encode(callHeld, forKey: .callHeld) }
         if slotWaits { try c.encode(slotWaits, forKey: .slotWaits) }
         try c.encodeIfPresent(rowGlyph, forKey: .rowGlyph)
+        try c.encodeIfPresent(agentLabel, forKey: .agentLabel)
+        try c.encodeIfPresent(agentMark, forKey: .agentMark)
+        try c.encodeIfPresent(modelShort, forKey: .modelShort)
+        try c.encodeIfPresent(agentWords, forKey: .agentWords)
         try c.encodeIfPresent(heldRound, forKey: .heldRound)
         if older { try c.encode(older, forKey: .older) }
     }
@@ -684,5 +696,15 @@ public enum GateEntry {
 
     public static func matches(_ id: String) -> Bool {
         id.hasPrefix(prefix)
+    }
+}
+
+public struct AgentMark: Codable, Sendable, Hashable {
+    public let monogram: String
+    public let label: String
+
+    public init(monogram: String, label: String) {
+        self.monogram = monogram
+        self.label = label
     }
 }

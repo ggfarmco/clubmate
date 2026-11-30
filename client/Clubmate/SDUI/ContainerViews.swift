@@ -84,6 +84,7 @@ struct StackNodeView: View {
                     .frame(width: keyWidth, alignment: .leading)
                 ForEach(node.identifiedChildren.dropFirst()) { child in
                     SDUINodeView(node: child.node).equatable()
+                        .padding(.leading, gutter && child.node.type == "button" && child.id == node.identifiedChildren.dropFirst().first?.id ? theme.gutter : 0)
                 }
             }
             .environment(\.formKeyWidth, nil)

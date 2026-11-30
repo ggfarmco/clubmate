@@ -1,0 +1,51 @@
+{
+  "agents": [
+    {
+      "agent": "claude",
+      "label": "Claude",
+      "state": "ready",
+      "word": "default",
+      "isDefault": true,
+      "models": [
+        {"value": "opus", "label": "Opus 5.5", "short": "opus"},
+        {"value": "sonnet", "label": "Sonnet 5.5", "short": "son"},
+        {"value": "haiku", "label": "Haiku 5.5", "short": "hai"}
+      ],
+      "efforts": [
+        {"value": "low", "label": "Low"},
+        {"value": "medium", "label": "Medium"},
+        {"value": "high", "label": "High"},
+        {"value": "max", "label": "Max"}
+      ],
+      "modes": [
+        {"value": "default", "label": "Ask before edits"},
+        {"value": "acceptEdits", "label": "Accept edits"},
+        {"value": "plan", "label": "Plan"},
+        {"value": "bypassPermissions", "label": "Bypass permissions"}
+      ],
+      "default": "opus"
+    },
+    {
+      "agent": "codex",
+      "label": "Codex",
+      "state": "failed",
+      "word": "sign-in failed",
+      "failure": "Account login has ended",
+      "models": [
+        {"value": "astra", "label": "6 Astra", "short": "6ast"},
+        {"value": "sol", "label": "6.2 Sol", "short": "62sol"}
+      ],
+      "efforts": [
+        {"value": "low", "label": "Low"},
+        {"value": "medium", "label": "Medium"},
+        {"value": "high", "label": "High"}
+      ],
+      "modes": [
+        {"value": "read-only", "label": "Read Only"},
+        {"value": "auto", "label": "Auto review"},
+        {"value": "full-access", "label": "Full Access"}
+      ],
+      "default": "astra"
+    }
+  ]
+}

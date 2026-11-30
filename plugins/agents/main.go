@@ -114,6 +114,8 @@ type app struct {
 	lastGatesSaved atomic.Bool
 	lastGatesMu    sync.Mutex
 	gatesGen       atomic.Uint64
+	agentsGen      atomic.Uint64
+	agentsCache    agentsCache
 	rechecks       []time.Duration
 	trustPoll      time.Duration
 	trustPolls     sync.Map
@@ -578,6 +580,8 @@ func (a *app) infosOf(workspaceID string, recs []record) []sessionInfo {
 		rec.DocIndex, rec.NeighboursTold, rec.QueueTold, rec.LandOverlap = nil, nil, nil, nil
 		info := baseInfo(rec, nest)
 		info.AgentLabel, info.Can = agentLabel(rec.Agent), agent.Can(agentOf(rec))
+		ra := a.rowAgent(rec)
+		info.AgentMark, info.ModelShort, info.AgentWords = ra.Mark, ra.Short, ra.Words
 		info.NotifyEffective, info.ChildStatus = a.effectiveNotify(rec), children[rec.ID]
 		if s := a.session(rec.ID); s != nil {
 			info.Pending = s.pending()

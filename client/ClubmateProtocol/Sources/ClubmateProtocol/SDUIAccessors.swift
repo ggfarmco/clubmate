@@ -96,6 +96,8 @@ public struct SDUITreeItem: Sendable, Equatable, Identifiable {
     public let help: String?
     public let number: Int?
     public let place: String?
+    public let mark: SDUITreeMark?
+    public let trail: String?
 
     public var id: String { item.id }
 
@@ -141,6 +143,23 @@ public struct SDUITreeItem: Sendable, Equatable, Identifiable {
         help = fields["help"]?.stringValue
         number = fields["number"]?.numberValue.map(Int.init)
         place = fields["place"]?.stringValue
+        mark = fields["mark"].flatMap(SDUITreeMark.init)
+        trail = fields["trail"]?.stringValue
+    }
+}
+
+public struct SDUITreeMark: Sendable, Equatable {
+    public let monogram: String
+    public let label: String
+
+    public init(monogram: String, label: String) {
+        self.monogram = monogram
+        self.label = label
+    }
+
+    public init?(_ json: JSONValue) {
+        guard let fields = json.objectValue, let monogram = fields["monogram"]?.stringValue, let label = fields["label"]?.stringValue else { return nil }
+        self.init(monogram: monogram, label: label)
     }
 }
 
@@ -531,6 +550,64 @@ public struct SDUIOption: Sendable, Equatable, Identifiable {
         guard let fields = json.objectValue, let value = fields["value"]?.stringValue, let label = fields["label"]?.stringValue else { return nil }
         self.value = value
         self.label = label
+    }
+}
+
+public struct SDUIPicker: Sendable, Equatable, Identifiable {
+    public let id: String
+    public let title: String?
+    public let help: String?
+    public let value: String
+    public let options: [SDUIOption]
+    public let toggle: Bool
+    public let section: String?
+
+    public var isOn: Bool {
+        value == "true"
+    }
+
+    public var current: String {
+        options.first { $0.value == value }?.label ?? value
+    }
+
+    public var label: String {
+        guard let title else { return current }
+        return "\(title): \(current)"
+    }
+
+    public init?(_ json: JSONValue) {
+        guard let fields = json.objectValue, let id = fields["id"]?.stringValue, let value = fields["value"]?.stringValue else { return nil }
+        self.id = id
+        title = fields["title"]?.stringValue
+        help = fields["help"]?.stringValue
+        self.value = value
+        options = fields["options"]?.arrayValue?.compactMap(SDUIOption.init) ?? []
+        toggle = fields["toggle"]?.boolValue ?? false
+        section = fields["section"]?.stringValue
+    }
+}
+
+public struct ComposerChipPart: Sendable, Equatable, Identifiable {
+    public let text: String
+    public let title: String
+    public let menu: String?
+    public let help: String?
+    public let nonDefault: Bool
+
+    public var id: String { menu ?? "agent" }
+
+    public init?(_ json: JSONValue) {
+        guard let fields = json.objectValue, let text = fields["text"]?.stringValue else { return nil }
+        self.text = text
+        title = fields["title"]?.stringValue ?? ""
+        menu = fields["menu"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }
+        help = fields["help"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }
+        nonDefault = fields["nonDefault"]?.boolValue ?? false
+    }
+
+    public func pickers(in all: [SDUIPicker]) -> [SDUIPicker] {
+        guard let menu else { return [] }
+        return all.filter { $0.section == menu }
     }
 }
 

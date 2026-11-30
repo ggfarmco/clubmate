@@ -17,24 +17,25 @@ import (
 )
 
 const (
-	pickSession    = "Start an agent session with + New"
-	homePickTitle  = "Start a session about anything"
-	pickIcon       = "sparkles"
-	setupIcon      = "exclamationmark.circle"
-	signInIcon     = "key"
-	setupButtonGap = 8
-	homePickText   = "Agents in Home can read every workspace's backlog, sessions and wiki, and never change them. Try \"What waits for me today?\""
-	newSessionNode = "main/new"
-	newSessionText = "New session"
-	starterPrefix  = "starter/"
-	starterNote    = "It sees the file and selection you're on. Ask anything, or start from one of these."
-	commandRunes   = 300
-	waitingBadge   = "waiting for you"
-	installingNote = "Installing %s adapter…"
-	queuedNote     = "Queued, sent when the turn ends"
-	heldNote       = "Queued, not sent"
-	afterToolNote  = "After the tool call"
-	queuePrefix    = "queue/"
+	pickSession      = "Start an agent session with + New"
+	homePickTitle    = "Start a session about anything"
+	pickIcon         = "sparkles"
+	setupIcon        = "exclamationmark.circle"
+	signInIcon       = "key"
+	setupButtonGap   = 8
+	homePickText     = "Agents in Home can read every workspace's backlog, sessions and wiki, and never change them. Try \"What waits for me today?\""
+	newSessionNode   = "main/new"
+	newSessionText   = "New session"
+	starterPrefix    = "starter/"
+	starterNote      = "It sees the file and selection you're on. Ask anything, or start from one of these."
+	commandRunes     = 300
+	waitingBadge     = "waiting for you"
+	installingNote   = "Installing %s adapter…"
+	signInFailedWord = "Sign-in failed"
+	queuedNote       = "Queued, sent when the turn ends"
+	heldNote         = "Queued, not sent"
+	afterToolNote    = "After the tool call"
+	queuePrefix      = "queue/"
 
 	advisorHelp = "Advisor model for new sessions in this worktree"
 	finishHelp  = "What the agent does once the task is done"
@@ -74,6 +75,7 @@ type screen struct {
 	NeedsAuth    bool
 	SignInLabel  string
 	Browsing     bool
+	SignInFailed string
 	Continue     bool
 	SignIn       string
 	NodeProblem  string
@@ -170,6 +172,9 @@ func mainView(sc screen) sdui.Node {
 	if sc.Browsing && sc.NeedsAuth && rec.Status == statusError {
 		children = append(children, sdui.HStack(sdui.MutedText(fmt.Sprintf(browserSignInNote, agentLabel(rec.Agent))), sdui.WithAction(sdui.Button(sid+"/"+recoverSignIn+"/cancel", "Cancel", "xmark"), actSignInCancel)))
 		return sdui.VStack(children...)
+	}
+	if sc.SignInFailed != "" && sc.NeedsAuth && rec.Status == statusError {
+		children = append(children, sdui.WithTone(sdui.Text(signInFailedWord+": "+sc.SignInFailed), toneDanger))
 	}
 	if sc.Pinned != nil {
 		children = append(children, *sc.Pinned)
@@ -640,7 +645,7 @@ func pickers(sc screen) []sdui.Picker {
 			continue
 		}
 		if o.Type == acp.ConfigBoolean {
-			out = append(out, sdui.Picker{ID: o.ID, Title: o.Name, Help: cmp.Or(o.Description, o.Name), Value: o.Current(), Options: toggleOptions, Toggle: true, Section: sectionModel})
+			out = append(out, sdui.Picker{ID: o.ID, Title: o.Name, Help: cmp.Or(o.Description, o.Name), Value: o.Current(), Options: toggleOptions, Toggle: true, Section: menuOf(o)})
 			continue
 		}
 		choices := o.Choices()
@@ -648,18 +653,14 @@ func pickers(sc screen) []sdui.Picker {
 		for _, c := range choices {
 			options = append(options, sdui.Option{Value: c.Value, Label: cmp.Or(c.Name, c.Value)})
 		}
-		p := sdui.Picker{ID: o.ID, Help: cmp.Or(o.Description, o.Name), Value: o.Current(), Options: options, Section: sectionModel}
-		if o.Category != acp.CategoryModel {
-			p.Title = o.Name
-		}
-		out = append(out, p)
+		out = append(out, sdui.Picker{ID: o.ID, Title: o.Name, Help: cmp.Or(o.Description, o.Name), Value: o.Current(), Options: options, Section: menuOf(o)})
 	}
-	if agent.Can(agentOf(sc.View.Session)).Advisor {
+	if menu := advisorIn(sc.View.Session); menu != "" {
 		options := make([]sdui.Option, 0, len(advisorChoices))
 		for _, c := range advisorChoices {
 			options = append(options, sdui.Option{Value: c.value, Label: c.label})
 		}
-		out = append(out, sdui.Picker{ID: advisorID, Title: "Advisor", Help: advisorHelp, Value: sc.Advisor, Options: options, Section: sectionModel})
+		out = append(out, sdui.Picker{ID: advisorID, Title: "Advisor", Help: advisorHelp, Value: sc.Advisor, Options: options, Section: menu})
 	}
 	if !finishes(sc.View.Session) {
 		return out
@@ -673,9 +674,9 @@ func pickers(sc screen) []sdui.Picker {
 		handoff = append(handoff, sdui.Option{Value: c.value, Label: c.label})
 	}
 	return append(out,
-		sdui.Picker{ID: finishID, Title: "Finish", Help: finishHelp, Value: cmp.Or(sc.View.Session.Finish, finishAsk), Options: finish, Section: sectionFinish},
-		sdui.Picker{ID: handoffID, Title: "Handoff", Help: handoffHelp, Value: cmp.Or(sc.View.Session.Handoff, handoffOff), Options: handoff, Section: sectionFinish},
-		sdui.Picker{ID: afkID, Title: afkLabel, Help: afkHelp, Value: strconv.FormatBool(sc.View.Session.AFK), Options: toggleOptions, Toggle: true, Section: sectionFinish},
+		sdui.Picker{ID: finishID, Title: "Finish", Help: finishHelp, Value: cmp.Or(sc.View.Session.Finish, finishAsk), Options: finish, Section: sdui.ChipMenuFinish},
+		sdui.Picker{ID: handoffID, Title: "Handoff", Help: handoffHelp, Value: cmp.Or(sc.View.Session.Handoff, handoffOff), Options: handoff, Section: sdui.ChipMenuFinish},
+		sdui.Picker{ID: afkID, Title: afkLabel, Help: afkHelp, Value: strconv.FormatBool(sc.View.Session.AFK), Options: toggleOptions, Toggle: true, Section: sdui.ChipMenuFinish},
 	)
 }
 

@@ -130,6 +130,10 @@ func Install(ctx context.Context, prefix string, p Package, env []string, instal
 	return filepath.Join(pkgDir, filepath.FromSlash(bin)), nil
 }
 
+func Installed(prefix string, p Package) bool {
+	return installed(prefix, filepath.Join(prefix, "node_modules", filepath.FromSlash(p.Name)), p.Version)
+}
+
 func installed(prefix, pkgDir, version string) bool {
 	marker, err := os.ReadFile(filepath.Join(prefix, Marker))
 	if err != nil || string(marker) != version {

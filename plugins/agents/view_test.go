@@ -787,17 +787,17 @@ func TestConfigPickers(t *testing.T) {
 
 	got := nodesOf(tree, "composer")[0].Props["pickers"].([]sdui.Picker)
 	require.Len(t, got, 6)
-	assert.Equal(t, sdui.Picker{ID: "model", Help: "Model", Value: "opus", Options: []sdui.Option{{Value: "sonnet", Label: "Sonnet 5"}, {Value: "opus", Label: "Opus 5.5"}}, Section: sectionModel}, got[0])
-	assert.Equal(t, []string{sectionModel, sectionModel, sectionFinish, sectionFinish, sectionFinish}, []string{got[1].Section, got[2].Section, got[3].Section, got[4].Section, got[5].Section})
+	assert.Equal(t, sdui.Picker{ID: "model", Title: "Model", Help: "Model", Value: "opus", Options: []sdui.Option{{Value: "sonnet", Label: "Sonnet 5"}, {Value: "opus", Label: "Opus 5.5"}}, Section: sdui.ChipMenuModel}, got[0])
+	assert.Equal(t, []string{sdui.ChipMenuModel, sdui.ChipMenuFinish, sdui.ChipMenuFinish, sdui.ChipMenuFinish, sdui.ChipMenuFinish}, []string{got[1].Section, got[2].Section, got[3].Section, got[4].Section, got[5].Section})
 	assert.Equal(t, []string{"Effort", "Advisor", "Finish", "Handoff", "AFK"}, []string{got[1].Title, got[2].Title, got[3].Title, got[4].Title, got[5].Title})
 	assert.Equal(t, []string{"opus", "ask", "off", "false"}, []string{got[2].Value, got[3].Value, got[4].Value, got[5].Value})
 
 	v.Session.ParentSession = "agt_0"
 	child := nodesOf(mainView(screen{View: v, Composer: "agt_1/composer/0", Advisor: "opus"}), "composer")[0].Props["pickers"].([]sdui.Picker)
-	assert.Equal(t, "Advisor", child[len(child)-1].Title)
+	assert.Equal(t, sdui.Picker{ID: advisorID, Title: "Advisor", Help: advisorHelp, Value: "opus", Options: child[len(child)-1].Options, Section: sdui.ChipMenuOptions}, child[len(child)-1])
 }
 
-func TestComposerChipMarksPartsThatDifferFromTheDefaults(t *testing.T) {
+func TestComposerChipPartsOpenTheirOwnListsAndAmberTheSetOptions(t *testing.T) {
 	t.Parallel()
 	var configs []acp.SessionConfigOption
 	require.NoError(t, json.Unmarshal([]byte(`[
@@ -814,10 +814,28 @@ func TestComposerChipMarksPartsThatDifferFromTheDefaults(t *testing.T) {
 	sc := screen{View: v, Composer: "agt_1/composer/0", Defaults: sessionDefaults{Mode: "default", Configs: map[string]string{"model": "sonnet", "effort": "high", "thinking": "true"}, Finish: finishMerge}}
 	tree := mainView(sc)
 	require.NoError(t, internalsdui.Validate(tree))
-	assert.Equal(t, []sdui.ComposerChipPart{{Text: "Claude Plan", NonDefault: true}, {Text: "Opus 5.5", NonDefault: true}, {Text: "High"}, {Text: "Fast"}, {Text: "Thinking off", NonDefault: true}, {Text: "Merge to main"}}, nodesOf(tree, "composer")[0].Props["chip"])
+	assert.Equal(t, []sdui.ComposerChipPart{
+		{Text: "Claude", Title: agentTitle, Help: agentHelp},
+		{Text: "Plan", Title: modeTitle, Menu: sdui.ChipMenuMode, Help: modeHelp, NonDefault: true},
+		{Text: "Opus 5.5 · High", Title: modelTitle, Menu: sdui.ChipMenuModel, Help: "As Claude reported them in this session.", NonDefault: true},
+		{Text: "Fast · Thinking off", Title: "Claude options", Menu: sdui.ChipMenuOptions, Help: "Claude options", NonDefault: true},
+		{Text: "Merge to main", Title: finishTitle, Menu: sdui.ChipMenuFinish, Help: finishHelp},
+	}, nodesOf(tree, "composer")[0].Props["chip"])
+}
 
-	sc.View.Session.ParentSession = "agt_0"
-	assert.Len(t, composerChip(sc), 5)
+func TestCodexChildChipShowsTheOtherOptionsAsDotsAndNoFinish(t *testing.T) {
+	t.Parallel()
+	var configs []acp.SessionConfigOption
+	require.NoError(t, json.Unmarshal([]byte(`[
+		{"id":"model","name":"Model","category":"model","type":"select","currentValue":"astra","options":[{"value":"astra","name":"6 Astra"}]},
+		{"id":"reasoning","name":"Effort","category":"thought_level","type":"select","currentValue":"high","options":[{"value":"high","name":"High"}]},
+		{"id":"collaboration","name":"Collaboration mode","type":"select","currentValue":"default","options":[{"value":"default","name":"Default"},{"value":"plan","name":"Plan"}]}
+	]`), &configs))
+	v := transcriptView{Session: record{ID: "agt_2", ParentSession: "agt_1", Worktree: "/r/a", Agent: "codex", Status: statusIdle, Mode: "auto"}, Modes: []acp.SessionMode{{ID: "auto", Name: "Auto review"}}, Configs: configs}
+	parts := composerChip(screen{View: v})
+	assert.Equal(t, []string{"Codex", "Auto review", "6 Astra · High", moreWord}, []string{parts[0].Text, parts[1].Text, parts[2].Text, parts[3].Text})
+	assert.Len(t, parts, 4)
+	assert.False(t, parts[3].NonDefault)
 }
 
 func TestDefaultCacheRetriesAReadErrorAndKeepsNotFound(t *testing.T) {

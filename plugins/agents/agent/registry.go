@@ -44,3 +44,7 @@ func IDs() []string {
 	})
 	return ids
 }
+
+func Default() string {
+	return first
+}

@@ -554,7 +554,12 @@ struct SessionRow: View {
     var body: some View {
         TimelineView(.periodic(from: .now, by: 30)) { timeline in
             HStack(alignment: .top, spacing: 12) {
-                SessionGlyphView(glyph: session.glyph(waitingChildren: waitingChildren), size: depth > 0 ? 24 : 28, muted: words && !mirror && session.pointsToNeedsYou, review: session.gateRound != nil)
+                HStack(spacing: 4) {
+                    SessionGlyphView(glyph: session.glyph(waitingChildren: waitingChildren), size: depth > 0 ? 24 : 28, muted: words && !mirror && session.pointsToNeedsYou, review: session.gateRound != nil)
+                    if let mark = session.agentMark {
+                        AgentTileView(mark: mark)
+                    }
+                }
                 VStack(alignment: .leading, spacing: 2) {
                     if depth > 0, session.repo == nil, session.gateRound == nil {
                         Text(session.subagentLabel)
@@ -566,7 +571,7 @@ struct SessionRow: View {
                             RepoName(name: repo, font: .body.weight(session.glyph.needsYou ? .semibold : .regular))
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         } else {
-                            Text(session.displayTitle)
+                            (Text(session.displayTitle) + Text(session.modelShort.map { " " + $0 } ?? "").font(.footnote.monospaced()).foregroundStyle(Color.captionInk))
                                 .font(.body.weight(session.glyph.needsYou ? .semibold : .regular))
                                 .foregroundStyle(session.isClosed ? Color.captionInk : .primary)
                                 .lineLimit(2)
@@ -821,6 +826,12 @@ struct NewSessionView: View {
     @State private var sending = false
     @State private var failure: String?
     @State private var composerFocused = false
+    @State private var agent: String?
+
+    private var chosen: AgentChoice? {
+        let choices = store.agentChoices
+        return choices.first { $0.agent == agent } ?? choices.first(where: \.isDefault) ?? choices.first
+    }
 
     var body: some View {
         ContentUnavailableView("New Session", systemImage: "sparkles", description: Text("Describe the task and attach photos, videos or files. The session starts when you send."))
@@ -842,6 +853,12 @@ struct NewSessionView: View {
             }
             .navigationTitle("New Session")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                if store.agentChoices.count > 1, let chosen {
+                    ToolbarItem(placement: .principal) { agentMenu(chosen) }
+                }
+            }
+            .task { await store.loadAgentChoices() }
             .alert("Couldn't Start the Session", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
                 Button("OK") { failure = nil }
             } message: {
@@ -849,14 +866,44 @@ struct NewSessionView: View {
             }
     }
 
+    private func agentMenu(_ chosen: AgentChoice) -> some View {
+        Menu {
+            ForEach(store.agentChoices) { choice in
+                Button {
+                    agent = choice.agent
+                } label: {
+                    if let note = choice.blocked ?? choice.word {
+                        Text(choice.label)
+                        Text(note)
+                    } else {
+                        Text(choice.label)
+                    }
+                    if choice.agent == chosen.agent { Image(systemName: "checkmark") }
+                }
+                .disabled(choice.blocked != nil)
+            }
+        } label: {
+            HStack(spacing: 4) {
+                Text("New session with \(chosen.label)")
+                    .font(.headline)
+                Image(systemName: "chevron.down")
+                    .font(.caption.weight(.semibold))
+            }
+            .foregroundStyle(.primary)
+        }
+        .accessibilityLabel("New session with \(chosen.label)")
+        .accessibilityHint("Picks the agent of the new session")
+    }
+
     private func send() {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         let attached = attachments
+        let picked = chosen?.agent
         guard !text.isEmpty || !attached.isEmpty else { return }
         sending = true
         Task {
             do {
-                if let id = try await store.create(text, attachments: attached) {
+                if let id = try await store.create(text, attachments: attached, agent: picked) {
                     context.navigation.replaceTop(.session(id))
                 } else {
                     draft = ""
@@ -868,5 +915,25 @@ struct NewSessionView: View {
             }
             sending = false
         }
+    }
+}
+
+struct AgentTileView: View {
+    let mark: AgentMark
+    var size: CGFloat = 22
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: size * 0.25, style: .continuous)
+            .fill(Color(.tertiarySystemFill))
+            .overlay {
+                Text(mark.monogram)
+                    .font(.system(size: size * 0.45, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+            }
+            .frame(width: size, height: size)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(mark.label)
     }
 }

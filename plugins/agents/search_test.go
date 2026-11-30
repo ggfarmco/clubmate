@@ -151,3 +151,13 @@ func TestSearchReusesResultsUntilTheIndexChanges(t *testing.T) {
 	a.texts.forget(logPath(a.stateDir, "agt_1"))
 	assert.NotContains(t, a.texts.logs, logPath(a.stateDir, "agt_1"))
 }
+
+func TestSearchFindsAModelAsAnAgentHit(t *testing.T) {
+	t.Parallel()
+	a := searchApp(t, record{ID: "agt_son", Workspace: "w", Agent: "claude", Title: "Payments", ModelID: "sonnet", ModelName: "Sonnet 5.5", UpdatedAt: time.Now()})
+
+	got := a.search("w", "son")
+
+	require.Len(t, got, 1)
+	assert.Equal(t, []searchHit{{Kind: hitAgent, Snippet: "Claude · Sonnet 5.5"}}, got[0].Hits)
+}

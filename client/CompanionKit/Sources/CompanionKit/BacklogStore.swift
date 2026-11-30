@@ -285,9 +285,9 @@ public final class BacklogStore {
     }
 
     @discardableResult
-    public func start(_ id: Int, agent: String? = nil, mode: String? = nil, where place: String? = nil, prompt: String? = nil) async throws -> String? {
+    public func start(_ id: Int, agent: String? = nil, model: String? = nil, effort: String? = nil, mode: String? = nil, where place: String? = nil, prompt: String? = nil) async throws -> String? {
         var args: [String: JSONValue] = [:]
-        for (key, value) in [("agent", agent), ("mode", mode), ("where", place), ("prompt", prompt)] {
+        for (key, value) in [("agent", agent), ("model", model), ("effort", effort), ("mode", mode), ("where", place), ("prompt", prompt)] {
             if let value, !value.isEmpty { args[key] = .string(value) }
         }
         let result = try await mutate(BacklogCommand.start, id, args, title: "Start an agent on #\(id)", text: prompt.flatMap { $0.isEmpty ? nil : $0 }).result

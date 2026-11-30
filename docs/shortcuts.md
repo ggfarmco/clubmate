@@ -19,7 +19,7 @@ The keys in this file are the defaults. On the Mac you can rebind them in Settin
 
 | Keys | Action | Where defined |
 |---|---|---|
-| ⌘N | New (terminal or item in the current section; in Backlog it opens the New task field above the list and focuses it, like the sidebar header's +, in Triggers and Cron it starts an agent session that asks you for a trigger or a cron job and adds it) | `ClubmateApp.swift` |
+| ⌘N | New (terminal or item in the current section; in Agents a session with the default agent; in Backlog it opens the New task field above the list and focuses it, like the sidebar header's +, in Triggers and Cron it starts an agent session that asks you for a trigger or a cron job and adds it) | `ClubmateApp.swift` |
 | ⇧⌘N | New Home Terminal | `ClubmateApp.swift` |
 | ⌘O | Open Folder… | `ClubmateApp.swift` |
 | ⇧⌘H | Open Home in this window (File › Open Recent, item 1; also the Home row on Welcome and Open Home in ⌘K; ↩ on Welcome no longer opens Home, it opens the row under the cursor, which starts on Open folder…) | `ClubmateApp.swift` |
@@ -91,6 +91,7 @@ A plugin button with a `shortcut` prints it (`⌘R`) and presses on it while the
 | ⌘↩ | Add the ticked repos, on the Add repos sheet (⎋ cancels) | agents |
 | ⌘↩ | Create gate on the New gate sheet, Save on the Edit gate sheet (⎋ cancels) | agents |
 | ⌘↩ | Trust and run on a gate page whose graph changed (the trust card; Mac only) | agents |
+| ⌃⌘N | New session with…: opens the popover of the ⌄ next to + in the Agents sidebar: New session (⌘N), New in worktree… and every agent with its state word ("install · about 400 MB", "sign in"; "can't run here" with the reason under it in a repo with Tool call gates), the default first; ↑ ↓ move, ↩ starts a session with that agent, / or ↩ in the filter field (past 8 agents) filters, ⎋ closes | agents |
 | ⌘N | New gate: opens the New gate sheet (on How gates work in Agents; also + on the docked Gates row and New gate… in ⌘K) | agents |
 | P | Pause or resume the gate open in Agents | agents |
 | E | Edit the gate open in Agents: which landings it holds (Into) or, for a Done gate, which sessions (Sessions) and what they wrote (Wrote), the graph that decides, its rounds and whether it is paused | agents |
@@ -247,6 +248,17 @@ Focus moving to the Agents main pane (switching to the section, Esc or ⌃L/⌃H
 | ⇥ | In an empty field that shows a suggested prompt ('Try "…" · ⇥ to use', the first session on a Mac, [First run hints](agents.md#first-run-hints)): put the prompt in the field |
 
 While an input method is composing (marked text), ↩ and Esc go to it. Defined in `ClubmateKit/Composer.swift` (`ComposerKey`, `takePastedImages`) and `SDUI/ComposerPaste.swift`.
+
+The chip under the prompt is one control per part (mode, model · effort, ⋯ options, Finish); with Full Keyboard Access, ⇥ reaches each part and Space opens its list. In the model · effort panel:
+
+| Keys | Action |
+|---|---|
+| ↑ ↓, j k | Move in the column |
+| ← →, h l | Go to the other column (Model, Effort); the cursor starts on its current value |
+| ↩ | Pick the value under the cursor and close the panel |
+| Esc | Close the panel |
+
+Defined in `SDUI/ComposerChipView.swift` (`ChipColumnsPanel`).
 
 ## Agent transcript (Agents section or Code chat panel)
 

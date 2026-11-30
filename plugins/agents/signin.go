@@ -52,6 +52,13 @@ func isAuthRequired(err error) bool {
 	return ok && rpcErr.Code == acp.CodeAuthRequired
 }
 
+func agentMessage(err error) string {
+	if rpcErr, ok := errors.AsType[*acp.Error](err); ok && rpcErr.Message != "" {
+		return rpcErr.Message
+	}
+	return err.Error()
+}
+
 func needsSignIn(err error) bool {
 	f, ok := classifyFailure(err)
 	return isAuthRequired(err) || ok && f.kind == failureAuth
@@ -123,6 +130,7 @@ func (a *app) continueSignedIn(agentID string) map[string]bool {
 		}
 		a.uiMu.Lock()
 		delete(a.auth, id)
+		a.agentsChanged()
 		a.uiMu.Unlock()
 		a.resume(s)
 		resumed[id] = true
@@ -140,6 +148,7 @@ func (a *app) needsAuth(sid string, p *agentProc) error {
 	}
 	a.uiMu.Lock()
 	a.auth[sid] = cmd
+	a.agentsChanged()
 	a.uiMu.Unlock()
 	if s := a.session(sid); s != nil && cmd.method != "" {
 		s.mu.Lock()
@@ -175,6 +184,8 @@ func (a *app) browserSignIn(workspaceID string, rec record, method string) error
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), browserSignInTimeout)
 	a.browserAuth[rec.Agent] = cancel
+	delete(a.signInFailed, rec.Agent)
+	a.agentsChanged()
 	a.uiMu.Unlock()
 	a.kickAll()
 	go a.runBrowserSignIn(ctx, cancel, rec, method)
@@ -183,9 +194,14 @@ func (a *app) browserSignIn(workspaceID string, rec record, method string) error
 
 func (a *app) runBrowserSignIn(ctx context.Context, cancel context.CancelFunc, rec record, method string) {
 	err := a.authenticate(ctx, rec, method)
+	canceled := errors.Is(ctx.Err(), context.Canceled)
 	cancel()
 	a.uiMu.Lock()
 	delete(a.browserAuth, rec.Agent)
+	if err != nil && !canceled {
+		a.signInFailed[rec.Agent] = agentMessage(err)
+	}
+	a.agentsChanged()
 	a.uiMu.Unlock()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "agents: browser sign-in:", err)
@@ -201,6 +217,7 @@ func (a *app) runBrowserSignIn(ctx context.Context, cancel context.CancelFunc, r
 		a.uiMu.Lock()
 		_, waits := a.auth[r.ID]
 		delete(a.auth, r.ID)
+		a.agentsChanged()
 		a.uiMu.Unlock()
 		if waits || r.SignIn != "" {
 			a.resume(s)
@@ -282,6 +299,7 @@ func (a *app) signInExited(ctx context.Context, ev pluginsdk.Event) {
 	delete(a.signIns, p.ID)
 	if ok {
 		delete(a.auth, sid)
+		a.agentsChanged()
 		for _, ws := range a.ui {
 			if st := ws.sessions[sid]; st != nil && st.signIn == p.ID {
 				st.signIn = ""
@@ -308,6 +326,7 @@ func (a *app) cancelSignIn(ctx context.Context, workspaceID, sid string) {
 		}
 	}
 	delete(a.auth, sid)
+	a.agentsChanged()
 	var ptys []string
 	for pty, owner := range a.signIns {
 		if owner == sid {
@@ -342,5 +361,16 @@ func (a *app) removeTerminal(ctx context.Context, id string, running bool) {
 	}
 	if err := a.host.RemoveSession(ctx, id); err != nil {
 		fmt.Fprintln(os.Stderr, "agents: remove sign-in terminal:", err)
+	}
+}
+
+func (a *app) signedIn(agentID string) {
+	a.uiMu.Lock()
+	_, failed := a.signInFailed[agentID]
+	delete(a.signInFailed, agentID)
+	a.uiMu.Unlock()
+	if failed {
+		a.agentsChanged()
+		a.kickAll()
 	}
 }

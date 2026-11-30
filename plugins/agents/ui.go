@@ -52,7 +52,8 @@ type uiState struct {
 	signIns        map[string]string
 	browserAuth    map[string]context.CancelFunc
 	nodeProblem    string
-	installing     bool
+	installing     map[string]bool
+	signInFailed   map[string]string
 	resumable      map[string]bool
 	forks          map[string]bool
 	steers         map[string]bool
@@ -137,7 +138,7 @@ type sessionUI struct {
 
 func newUIState() uiState {
 	return uiState{
-		ui: map[string]*workspaceUI{}, goneWorkspaces: map[string]bool{}, reposChecked: map[string]bool{}, auth: map[string]authCommand{}, signIns: map[string]string{}, browserAuth: map[string]context.CancelFunc{},
+		ui: map[string]*workspaceUI{}, goneWorkspaces: map[string]bool{}, reposChecked: map[string]bool{}, auth: map[string]authCommand{}, signIns: map[string]string{}, browserAuth: map[string]context.CancelFunc{}, installing: map[string]bool{}, signInFailed: map[string]string{},
 		resumable: map[string]bool{}, forks: map[string]bool{}, steers: map[string]bool{}, noResume: map[string]bool{}, advisors: map[string]string{},
 		present: map[string]bool{}, sections: map[string]string{}, watched: map[string][]string{}, editorFiles: map[string]editorFile{},
 		currentReviews: map[string]map[string]string{}, wikiPages: map[string]wikiPage{},
@@ -325,6 +326,7 @@ func (a *app) renderSlots(ctx context.Context, workspaceID string, slots []strin
 	}
 	plus := graphs.plus(dock, collapsed)
 	plus.older = side
+	plus.agents = a.sidebarAgents(ctx, home)
 	if err := a.push(ctx, p, workspaceID, sidebarSlot, sidebarView(rows, selected, collapsed, time.Now(), home, groups, branchOpen, search, closedExtra, plus, inboxOf(infos))); err != nil {
 		return err
 	}
@@ -509,7 +511,7 @@ func (a *app) sessionRow(ctx context.Context, rec record, children string) sessi
 	if rec.Night == "" {
 		branch = a.branches.name(ctx, rec.Workspace, rec.Worktree)
 	}
-	row := sessionRow{Rec: rec, Notify: a.effectiveNotify(rec), Children: children, Branch: branchLabel(branch), Detached: detachedBranch(branch), Review: a.reviews.progress(rec.ID), Landing: a.landing(rec), Ungated: a.ungated(rec)}
+	row := sessionRow{Rec: rec, Notify: a.effectiveNotify(rec), Children: children, Branch: branchLabel(branch), Detached: detachedBranch(branch), Review: a.reviews.progress(rec.ID), Landing: a.landing(rec), Ungated: a.ungated(rec), Agent: a.rowAgent(rec)}
 	if s := a.session(rec.ID); s != nil {
 		row.Asking = s.asking()
 		row.Started = s.turnStart()
@@ -606,10 +608,11 @@ func (a *app) screen(ctx context.Context, workspaceID string, s *session, childr
 		NeedsAuth:    needsAuth,
 		SignInLabel:  a.signInLabelLocked(v.Session),
 		Browsing:     a.browserAuth[v.Session.Agent] != nil,
+		SignInFailed: a.signInFailed[v.Session.Agent],
 		Continue:     cannotResume,
 		SignIn:       st.signIn,
 		NodeProblem:  a.nodeProblem,
-		Installing:   a.installing && detached && !v.Session.closed(),
+		Installing:   a.installing[v.Session.Agent] && detached && !v.Session.closed(),
 		Changes:      changes,
 		EditorReview: a.editorReviewMode(),
 		ReviewBases:  bases,
@@ -885,9 +888,18 @@ func (a *app) setNoResume(sid string, on bool) {
 	delete(a.noResume, sid)
 }
 
-func (a *app) setInstalling(on bool) {
+func (a *app) installingFor(agentID string) func(bool) {
+	return func(on bool) { a.setInstalling(agentID, on) }
+}
+
+func (a *app) setInstalling(agentID string, on bool) {
 	a.uiMu.Lock()
-	a.installing = on
+	if on {
+		a.installing[agentID] = true
+	} else {
+		delete(a.installing, agentID)
+	}
+	a.agentsChanged()
 	workspaces := slices.Collect(maps.Keys(a.ui))
 	a.uiMu.Unlock()
 	for _, id := range workspaces {
@@ -904,4 +916,12 @@ func (a *app) setNodeProblem(err error) {
 	a.uiMu.Lock()
 	a.nodeProblem = text
 	a.uiMu.Unlock()
+}
+
+func (a *app) sidebarAgents(ctx context.Context, root string) []catalogEntry {
+	list, err := a.agentList(ctx, catalogArgs{Root: root})
+	if err != nil {
+		return nil
+	}
+	return list.Agents
 }

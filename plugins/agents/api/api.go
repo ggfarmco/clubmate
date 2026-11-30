@@ -58,6 +58,7 @@ type Session struct {
 type Option struct {
 	Value string `json:"value"`
 	Label string `json:"label"`
+	Short string `json:"short,omitempty"`
 }
 
 type Can struct {

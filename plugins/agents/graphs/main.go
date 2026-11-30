@@ -19,6 +19,7 @@ import (
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/agents/api"
 	"clubmate/plugins/internal/agentcall"
+	"clubmate/plugins/internal/agentpick"
 	"clubmate/plugins/internal/automation"
 )
 
@@ -53,6 +54,7 @@ type app struct {
 	starting     map[string]string
 	launching    map[string]*Run
 	expanded     map[string]map[string]bool
+	nodeSel      map[string]string
 	lastSeq      atomic.Int64
 	subs         map[string]string
 	store        automation.Storage[*Run]
@@ -274,7 +276,7 @@ func (a *app) uiEvent(ctx context.Context, _ *pluginsdk.Host, ev pluginsdk.UIEve
 	}
 	if run, ok := strings.CutSuffix(ev.NodeID, graphSuffix); ok && ev.Slot == mainSlot {
 		if strings.HasPrefix(run, graphPrefix) {
-			return nil, nil
+			return nil, a.openNode(ctx, ev, strings.TrimPrefix(run, graphPrefix))
 		}
 		return nil, a.openGraph(ctx, ev, run)
 	}
@@ -293,6 +295,12 @@ func (a *app) uiEvent(ctx context.Context, _ *pluginsdk.Host, ev pluginsdk.UIEve
 		}
 		if ev.NodeID == automation.AskID {
 			return nil, a.askAgent(ctx, ev.WorkspaceID, "")
+		}
+		if owner, ok := agentpick.Target(ev.NodeID); ok && ev.Action == agentpick.Action {
+			if ev.Agent || a.fromSession(ctx, ev.WorkspaceID, ev.Caller) {
+				return nil, fmt.Errorf("%w: action %q", agentcall.ErrUnknownCommand, ev.Action)
+			}
+			return nil, a.pickNodeAgent(ctx, ev, owner)
 		}
 		target, ok := automation.ActionTarget(ev.NodeID, ev.Action)
 		if !ok {
@@ -313,6 +321,9 @@ func (a *app) uiEvent(ctx context.Context, _ *pluginsdk.Host, ev pluginsdk.UIEve
 		a.flush(ctx)
 		return nil, nil
 	case strings.HasPrefix(id, groupPrefix):
+		return nil, nil
+	case ev.Action == actCloseNode:
+		a.closeNode(ctx, ev.WorkspaceID, strings.TrimSuffix(strings.TrimPrefix(id, graphPrefix), "/node"))
 		return nil, nil
 	case ev.Action == actRun:
 		return nil, a.runFromSection(ctx, ev, strings.TrimPrefix(id, graphPrefix))
@@ -1008,7 +1019,11 @@ func (a *app) mainFor(ctx context.Context, workspace, selected string, dirs []st
 			a.shownHash[workspace+"/"+g.Name] = tv.hash
 		}
 		a.mu.Unlock()
-		main = graphView(g, spec, d, starting, tv)
+		nd := nodeDetail{node: a.selectedNode(workspace, g.Name)}
+		if spec != nil && slices.ContainsFunc(spec.Nodes, func(n Node) bool { return !n.step() }) {
+			nd.cat = a.catalog(ctx, workspace)
+		}
+		main = graphView(g, spec, d, starting, tv, nd)
 		if withRuns {
 			main.Children = append(main.Children, runsOfGraph(g.Name, runs))
 		}

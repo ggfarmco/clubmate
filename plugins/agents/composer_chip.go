@@ -3,7 +3,9 @@ package main
 import (
 	"cmp"
 	"context"
+	"fmt"
 	"slices"
+	"strings"
 	"sync"
 
 	"clubmate/pkg/sdui"
@@ -12,10 +14,17 @@ import (
 )
 
 const (
-	sectionModel  = "Model and effort"
-	sectionFinish = "Finish"
-	firstHint     = " · / commands, @ files"
-	offWord       = " off"
+	firstHint    = " · / commands, @ files"
+	offWord      = " off"
+	moreWord     = "⋯"
+	agentTitle   = "Agent"
+	agentHelp    = "Chosen when the session started. Another agent: + ⌄ › New session with (⌃⌘N)"
+	modeTitle    = "Mode"
+	modeHelp     = "How much the agent may do without asking you"
+	modelTitle   = "Model and effort"
+	modelHelp    = "As %s reported them in this session."
+	optionsTitle = " options"
+	finishTitle  = "Finish"
 )
 
 var finishChipWords = map[string]string{finishAsk: "Ask when done", finishMerge: "Merge to main"}
@@ -89,41 +98,86 @@ func composerChip(sc screen) []sdui.ComposerChipPart {
 	v := sc.View
 	rec := v.Session
 	d := sc.Defaults
-	head := sdui.ComposerChipPart{Text: agentLabel(rec.Agent)}
+	label := agentLabel(rec.Agent)
+	out := []sdui.ComposerChipPart{{Text: label, Title: agentTitle, Help: agentHelp}}
 	if !rec.isAside() && rec.Mode != "" {
-		head.Text += " " + modeWord(rec.Agent, rec.Mode, v.Modes)
-		head.NonDefault = d.Mode != "" && d.Mode != rec.Mode
+		out = append(out, sdui.ComposerChipPart{Text: modeWord(rec.Agent, rec.Mode, v.Modes), Title: modeTitle, Menu: sdui.ChipMenuMode, Help: modeHelp, NonDefault: d.Mode != "" && d.Mode != rec.Mode})
 	}
-	out := []sdui.ComposerChipPart{head}
+	var model, words []string
+	modelOff, others := false, false
 	for _, o := range v.Configs {
 		if !pickable(o) {
 			continue
 		}
 		cur := o.Current()
-		if o.Type == acp.ConfigBoolean {
-			differs := d.Configs[o.ID] != "" && d.Configs[o.ID] != cur
-			switch {
-			case cur == "true":
-				out = append(out, sdui.ComposerChipPart{Text: o.Name, NonDefault: differs})
-			case differs:
-				out = append(out, sdui.ComposerChipPart{Text: o.Name + offWord, NonDefault: true})
+		stored := d.Configs[o.ID]
+		if menuOf(o) == sdui.ChipMenuModel {
+			if word := choiceWord(o, cur); word != "" {
+				model = append(model, word)
+				modelOff = modelOff || stored != "" && stored != cur
 			}
 			continue
 		}
-		label := cur
-		if c, ok := o.Choice(cur); ok {
-			label = cmp.Or(c.Name, c.Value)
+		others = true
+		if word := setWord(o, cur, stored); word != "" {
+			words = append(words, word)
 		}
-		if label == "" {
-			continue
+	}
+	if len(model) > 0 {
+		out = append(out, sdui.ComposerChipPart{Text: strings.Join(model, " · "), Title: modelTitle, Menu: sdui.ChipMenuModel, Help: fmt.Sprintf(modelHelp, label), NonDefault: modelOff})
+	}
+	if others || advisorIn(rec) == sdui.ChipMenuOptions {
+		part := sdui.ComposerChipPart{Text: moreWord, Title: label + optionsTitle, Menu: sdui.ChipMenuOptions, Help: label + optionsTitle}
+		if len(words) > 0 {
+			part.Text, part.NonDefault = strings.Join(words, " · "), true
 		}
-		out = append(out, sdui.ComposerChipPart{Text: label, NonDefault: d.Configs[o.ID] != "" && d.Configs[o.ID] != cur})
+		out = append(out, part)
 	}
 	if finishes(rec) {
 		finish := cmp.Or(rec.Finish, finishAsk)
-		out = append(out, sdui.ComposerChipPart{Text: finishChipWords[finish], NonDefault: finish != cmp.Or(d.Finish, finishAsk)})
+		out = append(out, sdui.ComposerChipPart{Text: finishChipWords[finish], Title: finishTitle, Menu: sdui.ChipMenuFinish, Help: finishHelp, NonDefault: finish != cmp.Or(d.Finish, finishAsk)})
 	}
 	return out
+}
+
+func menuOf(o acp.SessionConfigOption) string {
+	if o.Category == acp.CategoryModel || o.Category == acp.CategoryThoughtLevel {
+		return sdui.ChipMenuModel
+	}
+	return sdui.ChipMenuOptions
+}
+
+func advisorIn(rec record) string {
+	switch {
+	case !agent.Can(agentOf(rec)).Advisor:
+		return ""
+	case finishes(rec):
+		return sdui.ChipMenuFinish
+	}
+	return sdui.ChipMenuOptions
+}
+
+func choiceWord(o acp.SessionConfigOption, value string) string {
+	if c, ok := o.Choice(value); ok {
+		return cmp.Or(c.Name, c.Value)
+	}
+	return value
+}
+
+func setWord(o acp.SessionConfigOption, cur, stored string) string {
+	if o.Type == acp.ConfigBoolean {
+		switch {
+		case cur == "true":
+			return o.Name
+		case stored == "true":
+			return o.Name + offWord
+		}
+		return ""
+	}
+	if choices := o.Choices(); len(choices) == 0 || cur == choices[0].Value {
+		return ""
+	}
+	return choiceWord(o, cur)
 }
 
 func finishes(rec record) bool {

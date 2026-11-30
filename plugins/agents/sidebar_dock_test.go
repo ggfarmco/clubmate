@@ -287,7 +287,7 @@ func TestSidebarTopRowHoldsSearchAndNewButtons(t *testing.T) {
 
 	view := sidebarView(rows, "", nil, time.Now(), "/w", nil, false, sidebarSearch{}, 0, sidebarPlus{}, nil)
 	top := view.Children[0]
-	assert.Equal(t, []string{searchNode, "new", "worktree"}, ids(top))
+	assert.Equal(t, []string{searchNode, "new", newWithNode}, ids(top))
 	assert.Equal(t, true, top.Children[1].Props["iconOnly"])
 
 	open := sidebarView(rows, "", nil, time.Now(), "/w", nil, true, sidebarSearch{}, 0, sidebarPlus{}, nil)

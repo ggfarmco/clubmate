@@ -555,6 +555,13 @@ struct FlowCardView: View {
                     }
                     if !card.state.isEmpty {
                         FlowStateLine(card: card, k: k)
+                    } else if let detail = card.detail {
+                        Text(detail)
+                            .font(theme.uiSmall)
+                            .foregroundStyle(quiet ? theme.faint : theme.muted)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                            .help(detail)
                     }
                 }
                 .padding(.horizontal, 11 * k)
@@ -660,7 +667,7 @@ struct FlowCardView: View {
                 .padding(.horizontal, 6 * k)
                 .padding(.vertical, 1.5 * k)
                 .background(Capsule().fill(theme.toneBg(theme.warningFill)))
-        } else if let kind = card.kind {
+        } else if let kind = card.kindLabel ?? card.kind {
             Text(kind)
                 .font(theme.uiSmall)
                 .foregroundStyle(theme.faint)

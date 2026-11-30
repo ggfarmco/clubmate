@@ -68,6 +68,8 @@ type TreeItem struct {
 	KeepFolded  bool          `json:"keepFolded,omitempty"`
 	Help        string        `json:"help,omitempty"`
 	Number      int           `json:"number,omitempty"`
+	Mark        *TreeMark     `json:"mark,omitempty"`
+	Trail       string        `json:"trail,omitempty"`
 	Place       string        `json:"place,omitempty"`
 }
 
@@ -286,8 +288,25 @@ type Picker struct {
 	Section string   `json:"section,omitempty"`
 }
 
+type TreeMark struct {
+	Monogram string `json:"monogram"`
+	Label    string `json:"label"`
+}
+
+const (
+	ChipMenuMode    = "mode"
+	ChipMenuModel   = "model"
+	ChipMenuOptions = "options"
+	ChipMenuFinish  = "finish"
+)
+
+var ChipMenus = []string{ChipMenuMode, ChipMenuModel, ChipMenuOptions, ChipMenuFinish}
+
 type ComposerChipPart struct {
 	Text       string `json:"text"`
+	Title      string `json:"title,omitempty"`
+	Menu       string `json:"menu,omitempty"`
+	Help       string `json:"help,omitempty"`
 	NonDefault bool   `json:"nonDefault,omitempty"`
 }
 
@@ -508,6 +527,8 @@ type GraphNode struct {
 	Start     bool       `json:"start,omitempty"`
 	Tooltip   string     `json:"tooltip,omitempty"`
 	Kind      string     `json:"kind,omitempty"`
+	KindLabel string     `json:"kindLabel,omitempty"`
+	Detail    string     `json:"detail,omitempty"`
 	Command   string     `json:"command,omitempty"`
 	Since     string     `json:"since,omitempty"`
 	Timeout   int        `json:"timeout,omitempty"`

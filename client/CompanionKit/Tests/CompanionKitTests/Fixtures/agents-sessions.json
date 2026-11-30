@@ -15,8 +15,16 @@
     "createdAt": "2026-10-30T09:41:00Z",
     "updatedAt": "2026-10-30T09:41:00Z",
     "asks": false,
+    "modelId": "default",
+    "modelName": "Default",
+    "effortName": "High",
     "gateSince": "0123456789abcdef0123456789abcdef01234567",
     "agentLabel": "Claude",
+    "agentMark": {
+      "monogram": "Cl",
+      "label": "Claude"
+    },
+    "agentWords": "Claude · High",
     "can": {
       "callGates": true,
       "slots": true,
@@ -66,7 +74,15 @@
     "updatedAt": "2026-10-30T09:41:00Z",
     "asks": true,
     "question": "Should I add retries to the charge step?",
+    "modelId": "default",
+    "modelName": "Default",
+    "effortName": "High",
     "agentLabel": "Claude",
+    "agentMark": {
+      "monogram": "Cl",
+      "label": "Claude"
+    },
+    "agentWords": "Claude · High",
     "can": {
       "callGates": true,
       "slots": true,
@@ -111,7 +127,15 @@
     "createdAt": "2026-10-30T09:41:00Z",
     "updatedAt": "2026-10-30T09:41:00Z",
     "asks": false,
+    "modelId": "default",
+    "modelName": "Default",
+    "effortName": "High",
     "agentLabel": "Claude",
+    "agentMark": {
+      "monogram": "Cl",
+      "label": "Claude"
+    },
+    "agentWords": "Claude · High",
     "can": {
       "callGates": true,
       "slots": true,
