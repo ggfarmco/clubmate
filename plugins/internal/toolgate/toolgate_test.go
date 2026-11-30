@@ -3,11 +3,14 @@ package toolgate
 import (
 	"encoding/json"
 	"math/rand/v2"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"clubmate/internal/testutil"
 )
@@ -355,4 +358,16 @@ func TestAllReturnsEveryMatchingGateInCommandOrder(t *testing.T) {
 	} {
 		assert.Equal(t, []string{"push", "pr"}, ids(line), line)
 	}
+}
+
+func TestPlaceOfNeverReachesTheHomeFolder(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	below := filepath.Join(home, "develop")
+	require.NoError(t, os.MkdirAll(filepath.Join(home, ".git"), 0o700))
+	require.NoError(t, os.Mkdir(below, 0o700))
+
+	_, ok := PlaceOf(below)
+
+	assert.False(t, ok)
 }

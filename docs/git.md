@@ -2,6 +2,10 @@
 
 The git plugin owns worktrees, branches and landings for the workspace's git folders. Worktree hooks (`.clubmate/setup.sh`, `teardown.sh`) are in [worktree hooks](worktree-hooks.md).
 
+## The home folder is never a repo
+
+Every plugin that finds the repo of a folder by walking up to the nearest `.git` (`gitrepo.RepoRoot`, the tool hook's `toolgate.PlaceOf`) stops at the home folder (`$HOME`, or the path it resolves to) and never counts it as a repo. A folder under home that is not a repo itself has no repo, so the features that need one (worktrees, branches, neighbours, the repo's tool call gate rules) do not work in it. This holds also when `~/.git` exists, for example a dotfiles repo or one that a tool made by mistake: it would put every folder under home into one repo with all the home folder's files untracked. The git commands that the plugins run stop at the same place: `gitrepo` sets `GIT_CEILING_DIRECTORIES` to the parent of the folder it runs in.
+
 ## git.land
 
 `git.land {path, message, into?, mode?}` lands a change as one commit. It is the landing path agents are told to use (finish texts in [agents](agents.md)); it is an MCP tool (`git_land`).
