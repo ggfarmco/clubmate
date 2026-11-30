@@ -13,7 +13,7 @@
 	<key>CFBundleName</key>
 	<string>$(PRODUCT_NAME)</string>
 	<key>CFBundleDisplayName</key>
-	<string>CM Companion</string>
+	<string>CLM Companion</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleVersion</key>
@@ -49,7 +49,7 @@
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Speak to your agents: your voice goes to your Mac, where Clubmate turns it into text and acts on it.</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>CM Companion connects to your Macs over your Tailscale network to control their agents.</string>
+	<string>CLM Companion connects to your Macs over your Tailscale network to control their agents.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>fetch</string>
