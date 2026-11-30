@@ -140,7 +140,7 @@ final class CompanionUITests: XCTestCase {
     func testTheSubagentCountUnfoldsTheTreeAndStaysOnTheList() {
         let app = launch(open: "agents", ["-perfFixture", "YES"])
         let show = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Show ' AND label ENDSWITH ' subagents'")).firstMatch
-        let child = app.staticTexts["row.agt_000000000000093d"]
+        let child = app.descendants(matching: .any)["row.agt_000000000000093d"]
         XCTAssertTrue(app.staticTexts["Add stock reservation expiry #0"].waitForExistence(timeout: 15))
         for _ in 0..<15 where !(show.exists && show.isHittable && clearOfTabBar(show, in: app)) {
             app.swipeUp()
@@ -1415,7 +1415,7 @@ final class CompanionUITests: XCTestCase {
         reveal(forget, in: app)
         forget.tap()
         app.buttons["Forget"].tap()
-        let other = app.staticTexts["row.agt_0000000000000011"]
+        let other = app.descendants(matching: .any)["row.agt_0000000000000011"]
         XCTAssertTrue(other.waitForExistence(timeout: 10))
         add(screenshot(app, "after-forget"))
         XCTAssertTrue(app.tabBars.buttons["Agents"].isSelected)
