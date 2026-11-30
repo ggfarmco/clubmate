@@ -14,6 +14,7 @@ import (
 	"clubmate/pkg/docrender"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/agents/api"
+	"clubmate/plugins/internal/agentpick"
 	"clubmate/plugins/internal/automation"
 	"clubmate/plugins/internal/plural"
 )
@@ -50,7 +51,6 @@ const (
 	actEditPrompt = "editPrompt"
 	actDismiss    = "dismiss"
 	actDrop       = "drop"
-	agentField    = "agent"
 	modeField     = "mode"
 	whereField    = "where"
 	promptField   = "prompt"
@@ -134,6 +134,8 @@ type detail struct {
 	closing  bool
 	noteVer  int
 	rev      int
+	cat      agentpick.Catalog
+	pick     agentpick.Pick
 }
 
 func ownerLabel(owner, title string, stale bool) string {
@@ -708,8 +710,18 @@ type primaryView struct {
 	Start   *startChoices `json:"start,omitempty"`
 }
 
+type startAgent struct {
+	Value   string        `json:"value"`
+	Label   string        `json:"label"`
+	Word    string        `json:"word,omitempty"`
+	Blocked string        `json:"blocked,omitempty"`
+	Models  []sdui.Option `json:"models"`
+	Efforts []sdui.Option `json:"efforts"`
+	Modes   []sdui.Option `json:"modes"`
+}
+
 type startChoices struct {
-	Agents []sdui.Option `json:"agents"`
+	Agents []startAgent  `json:"agents"`
 	Modes  []sdui.Option `json:"modes"`
 	Where  []sdui.Option `json:"where"`
 	Prompt string        `json:"prompt"`
@@ -724,8 +736,27 @@ type ownerLine struct {
 	Session string    `json:"session,omitempty"`
 }
 
-func startChoicesFor(t *Task, linked map[int]Task) *startChoices {
-	return &startChoices{Agents: agentOptions(), Modes: modeOptions(), Where: whereOptions(t), Prompt: startBody(*t, linked), Owns: sessionOwnsLine(t)}
+func startChoicesFor(t *Task, linked map[int]Task, cat agentpick.Catalog) *startChoices {
+	agents := cat.Agents
+	if len(agents) == 0 {
+		agents = []agentpick.Agent{cat.Agent("")}
+	}
+	out := &startChoices{Agents: make([]startAgent, 0, len(agents)), Modes: modeOptions(cat, ""), Where: whereOptions(t), Prompt: startBody(*t, linked), Owns: sessionOwnsLine(t)}
+	for _, a := range agents {
+		out.Agents = append(out.Agents, startAgent{Value: a.Agent, Label: a.Label, Word: a.Word, Blocked: a.Blocked, Models: withDefault(a.Models), Efforts: withDefault(a.Efforts), Modes: modeOptions(cat, a.Agent)})
+	}
+	return out
+}
+
+func withDefault(opts []agentpick.Option) []sdui.Option {
+	out := []sdui.Option{{Value: "", Label: "Default"}}
+	for _, o := range opts {
+		if strings.EqualFold(o.Value, "default") {
+			continue
+		}
+		out = append(out, sdui.Option{Value: o.Value, Label: o.Label})
+	}
+	return out
 }
 
 func ownerLines(t Task, owners map[string]owner) ([]ownerLine, *ownerLine, string) {
@@ -828,17 +859,13 @@ func startForm(t *Task, d detail) sdui.Node {
 	}
 	return sdui.WithAction(sdui.Form(fmt.Sprintf("start-%d", t.ID),
 		sdui.HStack(sdui.WithTone(sdui.Icon("sparkles"), "accent"), title),
-		sdui.HStack(sdui.MutedText("Agent"), sdui.Select(agentField, agentOptions(), agentClaude)),
-		sdui.HStack(sdui.MutedText("Mode"), sdui.Select(modeField, modeOptions(), "")),
+		sdui.HStack(sdui.MutedText("Agent"), agentpick.Control(d.cat, d.pick, agentpick.Panel{Owner: fmt.Sprintf("start-%d", t.ID), Action: agentpick.DraftAction})),
+		sdui.HStack(sdui.MutedText("Mode"), sdui.Select(modeField, modeOptions(d.cat, d.pick.Agent), "")),
 		sdui.HStack(sdui.MutedText("Where"), sdui.Select(whereField, whereOptions(t), "")),
 		prompt,
 		sdui.MutedText(sessionOwnsLine(t)),
 		sdui.HStack(sdui.WithVariant(sdui.WithAction(sdui.Button("start-cancel", "Cancel", ""), actDismiss), sdui.VariantSecondary), sdui.WithVariant(sdui.Button("start-go", "Start", ""), sdui.VariantPrimary)),
 	), actStart)
-}
-
-func agentOptions() []sdui.Option {
-	return []sdui.Option{{Value: agentClaude, Label: "Claude"}}
 }
 
 func whereOptions(t *Task) []sdui.Option {
@@ -849,10 +876,16 @@ func sessionOwnsLine(t *Task) string {
 	return fmt.Sprintf("The session owns #%d until it ends or you take it back.", t.ID)
 }
 
-func modeOptions() []sdui.Option {
+func modeOptions(cat agentpick.Catalog, agentID string) []sdui.Option {
 	opts := []sdui.Option{{Value: "", Label: "Last used"}}
-	for _, m := range api.ClaudeModes {
-		opts = append(opts, sdui.Option{Value: m.ID, Label: m.Label})
+	a := cat.Agent(agentID)
+	for _, m := range a.Modes {
+		opts = append(opts, sdui.Option{Value: m.Value, Label: m.Label})
+	}
+	if len(a.Modes) == 0 && a.Agent == agentClaude {
+		for _, m := range api.ClaudeModes {
+			opts = append(opts, sdui.Option{Value: m.ID, Label: m.Label})
+		}
 	}
 	return opts
 }

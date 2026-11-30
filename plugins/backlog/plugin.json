@@ -919,8 +919,7 @@
             },
             "mode": {
               "type": "string",
-              "enum": ["default", "acceptEdits", "plan", "bypassPermissions"],
-              "description": "Mode the session starts in (agents.new firstMode); omit for the worktree's last used mode. Claude only."
+              "description": "Mode the session starts in (agents.new firstMode), at most 32 characters: for claude one of default, acceptEdits, plan, bypassPermissions; for another agent one of its modes in agents.models. Omit for the agent's last used mode in the worktree."
             },
             "where": {
               "type": "string",

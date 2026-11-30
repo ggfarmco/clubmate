@@ -7,11 +7,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"strings"
 	"time"
 
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
+	"clubmate/plugins/internal/agentpick"
 	"clubmate/plugins/internal/automation"
 )
 
@@ -25,6 +27,9 @@ const (
 	fieldBranch     = "branch"
 	fieldArgs       = "args"
 	fieldMissed     = "missed"
+	fieldAgent      = "agent"
+	fieldModel      = "model"
+	fieldEffort     = "effort"
 	promptLines     = 6
 	argsLines       = 4
 )
@@ -35,12 +40,16 @@ type draft struct {
 	job    string
 	values map[string]string
 	err    string
+	pick   *agentpick.Pick
 }
 
-func editView(j *Job, d draft) sdui.Node {
+func editView(j *Job, d draft, cat agentpick.Catalog) sdui.Node {
 	values := editValues(j)
+	if d.job == j.ID && d.values != nil {
+		values = maps.Clone(d.values)
+	}
 	if d.job == j.ID {
-		values = d.values
+		d.apply(values)
 	}
 	save := sdui.WithShortcut(sdui.WithVariant(sdui.Button(j.ID+"/submit", "Save", "checkmark"), sdui.VariantPrimary), "cmd+s")
 	cancel := automation.ActionNode(j.ID, automation.DetailAction{Action: automation.ActEdit, Label: "Cancel", Variant: sdui.VariantSecondary, Shortcut: "e"})
@@ -64,6 +73,8 @@ func editView(j *Job, d draft) sdui.Node {
 		if j.Owner != "" {
 			empty = "the owner's worktree"
 		}
+		pick := agentpick.Pick{Agent: values[fieldAgent], Model: values[fieldModel], Effort: values[fieldEffort]}
+		rows = append(rows, sdui.HStack(sdui.MutedText("Agent"), agentpick.Control(cat, pick, agentpick.Panel{Owner: j.ID + "/edit", Action: agentpick.DraftAction})))
 		rows = append(rows, field("Worktree", fieldBranch, "New worktree branch; empty for "+empty))
 	}
 	rows = append(rows, sdui.HStack(sdui.MutedText("When missed"), sdui.Select(fieldMissed, missedOptions, cmp.Or(values[fieldMissed], missedOnce))))
@@ -88,7 +99,17 @@ func editValues(j *Job) map[string]string {
 		values[fieldArgs] = argsText(j.Args)
 	}
 	values[fieldBranch], _ = fields["branch"].(string)
+	for _, key := range []string{fieldAgent, fieldModel, fieldEffort} {
+		values[key], _ = fields[key].(string)
+	}
 	return values
+}
+
+func (d draft) apply(values map[string]string) {
+	if d.pick == nil {
+		return
+	}
+	values[fieldAgent], values[fieldModel], values[fieldEffort] = d.pick.Agent, d.pick.Model, d.pick.Effort
 }
 
 func scheduleText(j *Job) string {
@@ -191,6 +212,9 @@ func editedArgs(j *Job, values map[string]string) (json.RawMessage, error) {
 		} else {
 			delete(fields, "branch")
 		}
+		if _, ok := values[fieldAgent]; ok {
+			agentpick.Pick{Agent: values[fieldAgent], Model: values[fieldModel], Effort: values[fieldEffort]}.Apply(fields)
+		}
 	}
 	return json.Marshal(fields)
 }
@@ -215,9 +239,13 @@ func (a *app) save(ctx context.Context, ev pluginsdk.UIEvent, id string) error {
 	if ok {
 		j = j.Clone()
 	}
+	d := a.drafts[ev.WorkspaceID]
 	a.mu.Unlock()
 	if !ok || j.Workspace != ev.WorkspaceID {
 		return fmt.Errorf("cron job %q not found", id)
+	}
+	if d.job == id {
+		d.apply(values)
 	}
 	args, err := editArgs(j, values)
 	if err == nil {
@@ -226,7 +254,7 @@ func (a *app) save(ctx context.Context, ev pluginsdk.UIEvent, id string) error {
 	}
 	a.mu.Lock()
 	if err != nil {
-		a.drafts[ev.WorkspaceID] = draft{job: id, values: values, err: automation.Capitalize(err.Error()) + "."}
+		a.drafts[ev.WorkspaceID] = draft{job: id, values: values, err: automation.Capitalize(err.Error()) + ".", pick: d.pick}
 	} else {
 		delete(a.drafts, ev.WorkspaceID)
 	}
@@ -239,4 +267,45 @@ func (a *app) save(ctx context.Context, ev pluginsdk.UIEvent, id string) error {
 	a.registry.Invalidate(ev.WorkspaceID)
 	a.registry.Flush(ctx)
 	return nil
+}
+
+func (a *app) pickAgent(ctx context.Context, ev pluginsdk.UIEvent, owner string) error {
+	pick, err := agentpick.Picked(ev.NodeID, ev.Value)
+	if err != nil {
+		return nil
+	}
+	if id, editing := strings.CutSuffix(owner, "/edit"); editing && ev.Action == agentpick.DraftAction {
+		a.mu.Lock()
+		d := a.drafts[ev.WorkspaceID]
+		if d.job != id {
+			d = draft{job: id}
+		}
+		d.pick = &pick
+		a.drafts[ev.WorkspaceID] = d
+		a.mu.Unlock()
+		a.registry.Invalidate(ev.WorkspaceID)
+		a.registry.Flush(ctx)
+		return nil
+	}
+	a.mu.Lock()
+	j, ok := a.jobs[owner]
+	if ok {
+		j = j.Clone()
+	}
+	a.mu.Unlock()
+	if !ok || j.Workspace != ev.WorkspaceID || j.Command != agentNewCommand {
+		return fmt.Errorf("cron job %q not found", owner)
+	}
+	fields := argFields(j)
+	pick.Apply(fields)
+	raw, err := json.Marshal(fields)
+	if err != nil {
+		return err
+	}
+	args, err := json.Marshal(jobArgs{ID: owner, Args: string(raw)})
+	if err != nil {
+		return err
+	}
+	_, err = a.command(ctx, nil, pluginsdk.CommandRun{ID: "cron.update", WorkspaceID: ev.WorkspaceID, Args: args})
+	return err
 }

@@ -86,7 +86,7 @@ func (a *app) startProc(ctx context.Context, rec record) (*agentProc, error) {
 		return nil, fmt.Errorf("%w: %s", errUnknownAgent, id)
 	}
 	env := a.processEnv(ctx, ag, rec)
-	l, err := launcherFor(context.WithoutCancel(ctx), a.stateDir, ag, workspace, root, env, a.setInstalling)
+	l, err := launcherFor(context.WithoutCancel(ctx), a.stateDir, ag, workspace, root, env, a.installingFor(ag.ID()))
 	if err != nil {
 		return nil, err
 	}

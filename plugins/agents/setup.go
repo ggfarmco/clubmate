@@ -266,7 +266,7 @@ func realSetupProbe(stateDir string, installing func(bool)) *setupProbe {
 func (a *app) runSetupProbe(ctx context.Context) setupState {
 	p := a.setup.probe
 	if p == nil {
-		p = realSetupProbe(a.stateDir, a.setInstalling)
+		p = realSetupProbe(a.stateDir, a.installingFor(claude.ID))
 	}
 	if forced := forcedState(); forced != "" {
 		return forcedSetup(*p, forced)

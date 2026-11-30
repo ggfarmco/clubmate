@@ -645,3 +645,36 @@ func TestPauseKeepsItsReason(t *testing.T) {
 	require.Len(t, shown.Paused, 1)
 	assert.Equal(t, "internal-auth left ads", shown.Paused[0].Reason)
 }
+
+func TestCronAgentModelFields(t *testing.T) {
+	f := newAgentsFixture(t, map[string]any{})
+	var added job
+	require.NoError(t, f.run(t, "cron.add", map[string]any{"name": "audit", "command": "agents.new", "args": `{"prompt":"Audit"}`, "every": "1h"}, &added))
+	f.h.WaitSlot(t, f.workspace, "cron.main", func(n sdui.Node) bool { return len(nodesWithID(n, added.ID+"/agent")) == 1 })
+	shownArgs := func() map[string]string {
+		var shown struct {
+			Args map[string]string `json:"args"`
+		}
+		require.NoError(t, f.run(t, "cron.show", map[string]any{"id": added.ID}, &shown))
+		return shown.Args
+	}
+
+	f.h.Event(t, f.workspace, "cron.main", added.ID+"/agent/e/1", "agentPick", `{"agent":"codex","model":"gpt-6","effort":"high"}`)
+	assert.Equal(t, map[string]string{"agent": "codex", "model": "gpt-6", "effort": "high", "prompt": "Audit"}, shownArgs())
+	f.h.WaitSlot(t, f.workspace, "cron.main", func(n sdui.Node) bool {
+		raw, err := json.Marshal(nodesWithType(n, "flow"))
+		return err == nil && strings.Contains(string(raw), "Codex · Gpt-6 · High · new session")
+	})
+
+	f.h.Event(t, f.workspace, "cron.main", added.ID+"/edit", "edit", nil)
+	f.h.Event(t, f.workspace, "cron.main", added.ID+"/edit/agent/a/0", "agentDraft", `{"agent":"claude"}`)
+	f.h.WaitSlot(t, f.workspace, "cron.main", func(n sdui.Node) bool {
+		return len(nodesWhere(n, func(c sdui.Node) bool {
+			return c.ID == added.ID+"/edit/agent" && c.Props["label"] == "Claude · Default ⌄"
+		})) == 1
+	})
+	values := map[string]string{"name": "audit", "schedule": "1h", "timezone": "", "prompt": "Audit", "branch": "", "missed": "once"}
+	f.h.Event(t, f.workspace, "cron.main", added.ID+"/save", "save", values)
+	f.h.WaitSlot(t, f.workspace, "cron.main", func(n sdui.Node) bool { return len(nodesWithID(n, added.ID+"/save")) == 0 })
+	assert.Equal(t, map[string]string{"agent": "claude", "prompt": "Audit"}, shownArgs())
+}

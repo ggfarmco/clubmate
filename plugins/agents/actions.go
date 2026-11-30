@@ -21,6 +21,7 @@ import (
 
 const (
 	actNew         = "new"
+	actNewWith     = "newWith"
 	actNewBranch   = "newBranch"
 	actShowBranch  = "showBranch"
 	actHideBranch  = "hideBranch"
@@ -168,7 +169,7 @@ func (a *app) uiEvent(ctx context.Context, h *pluginsdk.Host, ev pluginsdk.UIEve
 	}
 	switch {
 	case err != nil:
-	case ev.Action == actNew || ev.Action == actNewBranch:
+	case ev.Action == actNew || ev.Action == actNewBranch || ev.Action == actNewWith && a.newWithStarted(ev):
 		p := a.workspaceState(ev.WorkspaceID)
 		a.uiMu.Lock()
 		sid := p.selected
@@ -249,6 +250,8 @@ func (a *app) act(ctx context.Context, ev pluginsdk.UIEvent) error {
 			return a.showRun(ctx, ev.WorkspaceID, run.ID)
 		}
 		return nil
+	case actNewWith:
+		return a.newWith(ctx, ev)
 	case actShowBranch, actHideBranch:
 		p := a.workspaceState(ev.WorkspaceID)
 		a.uiMu.Lock()
@@ -264,7 +267,7 @@ func (a *app) act(ctx context.Context, ev pluginsdk.UIEvent) error {
 		if branch == "" {
 			return errNoBranch
 		}
-		res, err := a.newSession(ctx, a.host, ev.WorkspaceID, "", newArgs{Branch: branch})
+		res, err := a.newSession(ctx, a.host, ev.WorkspaceID, "", newArgs{Branch: branch, Agent: args.Agent})
 		if err != nil {
 			return err
 		}
@@ -871,4 +874,37 @@ func (a *app) review(ctx context.Context, workspaceID string, s *session, turn i
 	}
 	args := diffviewArgs{Cwd: v.Session.Worktree, Rev: v.Turns[i].CheckpointSha, Session: v.Session.ID, Turn: turn}
 	return a.host.RunCommand(ctx, diffviewCmd, workspaceID, args, nil)
+}
+
+func newWithPick(ev pluginsdk.UIEvent) string {
+	if ev.NodeID != newWithList {
+		return newWithNew
+	}
+	id, _ := itemID(ev)
+	return id
+}
+
+func (a *app) newWithStarted(ev pluginsdk.UIEvent) bool {
+	pick := newWithPick(ev)
+	return pick == newWithNew || strings.HasPrefix(pick, newWithAgent)
+}
+
+func (a *app) newWith(ctx context.Context, ev pluginsdk.UIEvent) error {
+	pick := newWithPick(ev)
+	if pick == newWithTree {
+		p := a.workspaceState(ev.WorkspaceID)
+		a.uiMu.Lock()
+		p.branch = true
+		a.uiMu.Unlock()
+		return a.host.FocusNode(ctx, ev.WorkspaceID, sectionID, sidebarSlot, branchFieldNode)
+	}
+	id, ok := strings.CutPrefix(pick, newWithAgent)
+	if !ok && pick != newWithNew {
+		return nil
+	}
+	res, err := a.newSession(ctx, a.host, ev.WorkspaceID, "", newArgs{Agent: id})
+	if err != nil {
+		return err
+	}
+	return a.selectSession(ctx, ev.WorkspaceID, res.Session)
 }

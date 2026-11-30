@@ -13,6 +13,7 @@ import (
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/agents/api"
 	"clubmate/plugins/internal/agentcall"
+	"clubmate/plugins/internal/agentpick"
 	"clubmate/plugins/internal/automation"
 )
 
@@ -165,6 +166,9 @@ func (a *app) uiEvent(ctx context.Context, _ *pluginsdk.Host, ev pluginsdk.UIEve
 			a.registry.Flush(ctx)
 			return nil, nil
 		}
+		if owner, ok := agentpick.Target(ev.NodeID); ok && ev.Action == agentpick.Action {
+			return nil, a.pickAgent(ctx, ev, owner)
+		}
 		if strings.HasSuffix(ev.NodeID, flowSuffix) || strings.HasSuffix(ev.NodeID, lanesSuffix) {
 			return nil, a.drawnEvent(ctx, ev)
 		}
@@ -309,10 +313,58 @@ func (a *app) renderWorkspace(ctx context.Context, workspace string) error {
 	if _, err := a.host.Render(ctx, workspace, sidebarSlot, sidebarView(triggers, selected, a.folds(workspace), titles)); err != nil {
 		return fmt.Errorf("render %s: %w", workspace, err)
 	}
-	if _, err := a.host.Render(ctx, workspace, mainSlot, mainView(current, triggers, titles, a.shape(workspace, current), open, runs)); err != nil {
+	var cat agentpick.Catalog
+	if current != nil && current.Command == agentNewCommand {
+		cat = a.catalog(ctx, workspace)
+	}
+	if _, err := a.host.Render(ctx, workspace, mainSlot, mainView(current, triggers, titles, a.shape(workspace, current), open, runs, cat)); err != nil {
 		return fmt.Errorf("render %s: %w", workspace, err)
 	}
 	return nil
+}
+
+func (a *app) catalog(ctx context.Context, workspace string) agentpick.Catalog {
+	var root string
+	if wss, err := a.workspaces(ctx); err == nil {
+		root = agentpick.Root(wss, workspace)
+	}
+	cat, err := agentpick.Fetch(ctx, func(ctx context.Context, args json.RawMessage) (json.RawMessage, error) {
+		return a.runCommand(ctx, automation.CommandRequest{ID: agentpick.Command, WorkspaceID: workspace, Args: args})
+	}, root)
+	logError(err)
+	return cat
+}
+
+func (a *app) pickAgent(ctx context.Context, ev pluginsdk.UIEvent, id string) error {
+	pick, err := agentpick.Picked(ev.NodeID, ev.Value)
+	if err != nil {
+		return nil
+	}
+	a.mu.Lock()
+	t, ok := a.triggers[id]
+	var fields map[string]any
+	if ok {
+		_ = json.Unmarshal(t.Args, &fields)
+	}
+	ok = ok && t.Workspace == ev.WorkspaceID && t.Command == agentNewCommand && t.Run == ""
+	a.mu.Unlock()
+	if !ok {
+		return fmt.Errorf("trigger %q not found", id)
+	}
+	if fields == nil {
+		fields = map[string]any{}
+	}
+	pick.Apply(fields)
+	raw, err := json.Marshal(fields)
+	if err != nil {
+		return err
+	}
+	args, err := json.Marshal(triggerArgs{ID: id, Args: string(raw)})
+	if err != nil {
+		return err
+	}
+	_, err = a.command(ctx, nil, pluginsdk.CommandRun{ID: "triggers.update", WorkspaceID: ev.WorkspaceID, Args: args})
+	return err
 }
 
 func (a *app) askFromRow(ctx context.Context, ev pluginsdk.UIEvent) error {

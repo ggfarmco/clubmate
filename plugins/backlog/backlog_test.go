@@ -78,7 +78,7 @@ type env struct {
 	t *testing.T
 }
 
-const agentsManifest = `{"id":"agents","name":"Agents","version":"0.1.0","protocol":1,"command":["echo"],"contributes":{"commands":[{"id":"agents.sessions","title":"Sessions","hidden":true},{"id":"agents.reveal","title":"Reveal","hidden":true},{"id":"agents.new","title":"New","hidden":true}]},"echoResults":{"agents.reveal":null,"agents.new":{"session":"agt_new"},"agents.sessions":[{"id":"agt_dead","status":"closed"},{"id":"agt_live","status":"running","turns":3},{"id":"agt_failed","status":"error","failure":{"word":"exit 1","badge":"Stopped · exit 1","line":"Claude exited with status 1."}},{"id":"agt_parent","status":"running"},{"id":"agt_child","status":"running","parentSession":"agt_parent"}]}}`
+const agentsManifest = `{"id":"agents","name":"Agents","version":"0.1.0","protocol":1,"command":["echo"],"contributes":{"commands":[{"id":"agents.sessions","title":"Sessions","hidden":true},{"id":"agents.reveal","title":"Reveal","hidden":true},{"id":"agents.new","title":"New","hidden":true},{"id":"agents.models","title":"Models","hidden":true}]},"echoResults":{"agents.models":{"agents":[{"agent":"claude","label":"Claude","state":"ready","isDefault":true,"models":[],"efforts":[],"modes":[]},{"agent":"codex","label":"Codex","state":"ready","models":[{"value":"gpt-a","label":"6 Astra"}],"efforts":[{"value":"high","label":"High"}],"modes":[{"value":"auto","label":"Auto review"}]}]},"agents.reveal":null,"agents.new":{"session":"agt_new"},"agents.sessions":[{"id":"agt_dead","status":"closed"},{"id":"agt_live","status":"running","turns":3},{"id":"agt_failed","status":"error","failure":{"word":"exit 1","badge":"Stopped · exit 1","line":"Claude exited with status 1."}},{"id":"agt_parent","status":"running"},{"id":"agt_child","status":"running","parentSession":"agt_parent"}]}}`
 
 func newEnv(t *testing.T, extra ...string) env {
 	dirs := append([]string{testutil.BuildPluginDir(t, "clubmate/plugins/backlog", "plugins/backlog/plugin.json")}, extra...)
@@ -790,7 +790,7 @@ func TestStartAgentOptions(t *testing.T) {
 	require.NoError(t, e.h.Client(t).Call(t.Context(), "ui.subscribe", map[string]string{"workspaceId": e.p}, nil))
 	tk := e.add("Fix the flaky switcher test", map[string]any{"description": "Fails on CI."})
 	_, err := e.user("backlog.start", map[string]any{"id": tk.ID, "mode": "yolo"})
-	assert.ErrorContains(t, err, "args.mode")
+	assert.ErrorContains(t, err, `unknown mode "yolo"`)
 	err = e.h.Client(t).Call(t.Context(), "ui.event", map[string]any{"workspaceId": e.p, "slot": "backlog.main", "nodeId": "start-1", "action": "start", "value": map[string]any{"mode": "bypassPermissions"}, "agent": true}, nil)
 	assert.ErrorContains(t, err, `"start" is the user's`)
 	err = e.h.Client(t).Call(t.Context(), "ui.event", map[string]any{"workspaceId": e.p, "slot": "backlog.sidebar", "nodeId": "tasks", "action": "start.x", "value": "1", "agent": true}, nil)
@@ -810,11 +810,26 @@ func TestBacklogStartAgentModel(t *testing.T) {
 	tk := e.add("Port the switcher", nil)
 
 	_, err := e.user("backlog.start", map[string]any{"id": tk.ID, "agent": "codex", "mode": "plan"})
-	assert.ErrorContains(t, err, "mode is only for claude")
-	_, err = e.user("backlog.start", map[string]any{"id": tk.ID, "agent": "codex", "model": "gpt-a", "effort": "high"})
+	assert.ErrorContains(t, err, `unknown mode "plan" for Codex`)
+	_, err = e.user("backlog.start", map[string]any{"id": tk.ID, "agent": "codex", "model": "gpt-a", "effort": "high", "mode": "auto"})
 	require.NoError(t, err)
 
-	e.waitEchoed("agents.new", `"agent":"codex"`, `"model":"gpt-a"`, `"effort":"high"`)
+	e.waitEchoed("agents.new", `"agent":"codex"`, `"model":"gpt-a"`, `"effort":"high"`, `"firstMode":"auto"`)
+}
+
+func TestBacklogStartPopoverPicksAgentModelAndEffort(t *testing.T) {
+	e := newEnv(t, testutil.EchoPluginDirAs(t, agentsManifest))
+	require.NoError(t, e.h.Client(t).Call(t.Context(), "ui.subscribe", map[string]string{"workspaceId": e.p}, nil))
+	tk := e.add("Port the switcher", nil)
+	e.h.Event(t, e.p, "backlog.sidebar", "tasks", "select", strconv.Itoa(tk.ID))
+	e.slotHas("backlog.main", `"label":"Claude · Default ⌄"`)
+
+	e.h.Event(t, e.p, "backlog.main", "start-1/agent/e/1", "agentDraft", `{"agent":"codex","model":"gpt-a","effort":"high"}`)
+	e.slotHas("backlog.main", `"label":"Codex · 6 Astra · High ⌄"`)
+	e.slotHas("backlog.main", `{"label":"Auto review","value":"auto"}`)
+	e.h.Event(t, e.p, "backlog.main", "start-1", "start", map[string]any{"mode": "auto", "where": ""})
+
+	e.waitEchoed("agents.new", `"agent":"codex"`, `"model":"gpt-a"`, `"effort":"high"`, `"firstMode":"auto"`)
 }
 
 func TestStartFromThePhoneStartsInTheBackground(t *testing.T) {

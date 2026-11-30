@@ -358,6 +358,14 @@ func serviceAgents() []string {
 	return out
 }
 
+type toolGatedError struct {
+	label string
+}
+
+func (e toolGatedError) Error() string {
+	return e.label + " can't run here: this repo has Tool call gates"
+}
+
 func (a *app) toolGatesAllow(ctx context.Context, ag agent.Agent, root string) error {
 	if agent.Can(ag).CallGates {
 		return nil
@@ -371,7 +379,7 @@ func (a *app) toolGatesAllow(ctx context.Context, ag agent.Agent, root string) e
 		return nil
 	}
 	if primary := primaryOf(ctx, root); primary != "" && slices.Contains(repos, primary) {
-		return fmt.Errorf("%s can't run here: this repo has Tool call gates", ag.Label())
+		return toolGatedError{label: ag.Label()}
 	}
 	return nil
 }

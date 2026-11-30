@@ -377,6 +377,14 @@ public struct AgentTranscript: Codable, Sendable, Equatable {
         header[Self.headerRevKey]?.stringValue
     }
 
+    public var chip: [ComposerChipPart] {
+        header["chip"]?.arrayValue?.compactMap(ComposerChipPart.init) ?? []
+    }
+
+    public var pickers: [SDUIPicker] {
+        header["pickers"]?.arrayValue?.compactMap(SDUIPicker.init) ?? []
+    }
+
     public func merging(delta newer: AgentTranscript) -> AgentTranscript {
         let changed = Dictionary(newer.entries.map { ($0.id, $0) }, uniquingKeysWith: { $1 })
         let known = Set(entries.map(\.id))
@@ -423,7 +431,7 @@ public struct AgentTranscript: Codable, Sendable, Equatable {
     }
 
     public static func == (lhs: AgentTranscript, rhs: AgentTranscript) -> Bool {
-        lhs.session == rhs.session && lhs.modes == rhs.modes && lhs.configOptions == rhs.configOptions && lhs.advisor == rhs.advisor && lhs.usage == rhs.usage && lhs.turns == rhs.turns && lhs.cursor == rhs.cursor && lhs.delta == rhs.delta && lhs.request == rhs.request && lhs.repos == rhs.repos && lhs.prefills == rhs.prefills && lhs.optionAsides == rhs.optionAsides && lhs.pinned == rhs.pinned && lhs.asidePanel == rhs.asidePanel && lhs.steps == rhs.steps && lhs.tour == rhs.tour && lhs.headerRev == rhs.headerRev && lhs.entries == rhs.entries
+        lhs.session == rhs.session && lhs.modes == rhs.modes && lhs.configOptions == rhs.configOptions && lhs.advisor == rhs.advisor && lhs.usage == rhs.usage && lhs.turns == rhs.turns && lhs.cursor == rhs.cursor && lhs.delta == rhs.delta && lhs.request == rhs.request && lhs.repos == rhs.repos && lhs.prefills == rhs.prefills && lhs.optionAsides == rhs.optionAsides && lhs.pinned == rhs.pinned && lhs.asidePanel == rhs.asidePanel && lhs.steps == rhs.steps && lhs.tour == rhs.tour && lhs.headerRev == rhs.headerRev && lhs.chip == rhs.chip && lhs.pickers == rhs.pickers && lhs.entries == rhs.entries
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -1209,4 +1217,39 @@ public struct Compaction: Sendable, Equatable {
         default: "Context compacted"
         }
     }
+}
+
+public struct AgentChoice: Decodable, Sendable, Hashable, Identifiable {
+    public let agent: String
+    public let label: String
+    public let word: String?
+    public let isDefault: Bool
+    public let blocked: String?
+
+    public var id: String { agent }
+
+    public init(agent: String, label: String, word: String? = nil, isDefault: Bool = false, blocked: String? = nil) {
+        self.agent = agent
+        self.label = label
+        self.word = word
+        self.isDefault = isDefault
+        self.blocked = blocked
+    }
+
+    enum CodingKeys: String, CodingKey { case agent, label, word, isDefault, blocked }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            agent: try c.decode(String.self, forKey: .agent),
+            label: try c.decode(String.self, forKey: .label),
+            word: try c.decodeIfPresent(String.self, forKey: .word),
+            isDefault: try c.decodeIfPresent(Bool.self, forKey: .isDefault) ?? false,
+            blocked: try c.decodeIfPresent(String.self, forKey: .blocked)
+        )
+    }
+}
+
+struct AgentChoiceList: Decodable {
+    let agents: [AgentChoice]
 }

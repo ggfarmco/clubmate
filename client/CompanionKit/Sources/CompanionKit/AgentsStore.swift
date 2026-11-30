@@ -61,6 +61,7 @@ public final class AgentsStore {
         didSet { if searchQuery != oldValue { scheduleSearch() } }
     }
     public private(set) var searchResults: [AgentSearchResult]?
+    public private(set) var agentChoices: [AgentChoice] = []
     public private(set) var searchError: String?
     public private(set) var images: [String: TranscriptImage] = [:]
     public private(set) var runs: [String: GraphRun] = [:]
@@ -87,6 +88,7 @@ public final class AgentsStore {
     public static let imageCommand = "agents.image"
     public static let reviewedCommand = "agents.reviewed"
     public static let searchCommand = "agents.search"
+    public static let modelsCommand = "agents.models"
     public static let searchDelay: Duration = .milliseconds(250)
     public static let imageLimit = 48
     public static let keptTranscripts = 4
@@ -586,6 +588,11 @@ public final class AgentsStore {
             }
             await self?.search(query)
         }
+    }
+
+    public func loadAgentChoices() async {
+        guard let runner, let list = try? await runner.command(Self.modelsCommand, workspace: workspace, args: .object([:]), as: AgentChoiceList.self) else { return }
+        agentChoices = list.agents
     }
 
     private func search(_ query: String) async {
@@ -1312,10 +1319,12 @@ public final class AgentsStore {
         return result?["session"]?.stringValue.flatMap { $0 == session ? nil : $0 }
     }
 
-    public func create(_ text: String, attachments: [ComposerAttachment] = []) async throws -> String? {
+    public func create(_ text: String, attachments: [ComposerAttachment] = [], agent: String? = nil) async throws -> String? {
         if !attachments.isEmpty, queues() { throw OfflineRefused("Sending attachments") }
         let prompt = attachments.isEmpty ? text : ""
-        let result = try await submit(AgentCommand.new, prompt.isEmpty ? [:] : ["prompt": .string(prompt)], target: "new/" + UUID().uuidString, title: prompt.isEmpty ? "New session" : "New session " + Self.quoted(prompt), text: prompt.nilIfEmpty, keeps: attachments.isEmpty)
+        var args: [String: JSONValue] = prompt.isEmpty ? [:] : ["prompt": .string(prompt)]
+        if let agent { args["agent"] = .string(agent) }
+        let result = try await submit(AgentCommand.new, args, target: "new/" + UUID().uuidString, title: prompt.isEmpty ? "New session" : "New session " + Self.quoted(prompt), text: prompt.nilIfEmpty, keeps: attachments.isEmpty)
         guard let id = result?["session"]?.stringValue, !attachments.isEmpty else {
             if let id = result?["session"]?.stringValue, !prompt.isEmpty {
                 echo(prompt, images: [], in: id, sent: true)

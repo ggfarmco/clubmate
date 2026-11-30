@@ -118,7 +118,7 @@ func resultWords(command string, args json.RawMessage, r Run, titles map[string]
 	case "", "null", "{}", "[]":
 		var target map[string]any
 		_ = json.Unmarshal(args, &target)
-		return doesLine(command, target, titles) + " · done"
+		return doesLine(command, target, titles, "") + " · done"
 	}
 	return LabelOK
 }

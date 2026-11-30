@@ -40,7 +40,7 @@ func TestCatalogFromSessionNewSurvivesRestart(t *testing.T) {
 	workspace := f.workspace(t, newRepo(t))
 	f.waitStarted(t, workspace, f.newCodex(t, workspace))
 	want := catalogRow{Agent: "codex", Label: "Codex", State: "ready", Default: "gpt-a",
-		Models:  []map[string]string{{"value": "gpt-a", "label": "A"}, {"value": "gpt-b", "label": "B"}},
+		Models:  []map[string]string{{"value": "gpt-a", "label": "A", "short": "a"}, {"value": "gpt-b", "label": "B", "short": "b"}},
 		Efforts: []map[string]string{{"value": "low", "label": "Low"}, {"value": "high", "label": "High"}},
 		Modes:   []map[string]string{}}
 	assert.Equal(t, want, f.models(t, workspace, "codex"))
@@ -78,4 +78,60 @@ func TestGraphNodeAgent(t *testing.T) {
 
 	require.Len(t, run.Nodes, 1)
 	assert.Equal(t, "codex", f.waitStatus(t, workspace, run.Nodes[0].Session, "done").Agent)
+}
+
+func TestAgentListWordsDefaultAndGatedRepo(t *testing.T) {
+	t.Parallel()
+	f := start(t, map[string]any{})
+	repo := newRepo(t)
+	workspace := f.workspace(t, repo)
+	var out struct {
+		Agents []struct {
+			Agent     string `json:"agent"`
+			Word      string `json:"word"`
+			IsDefault bool   `json:"isDefault"`
+			Blocked   string `json:"blocked"`
+		} `json:"agents"`
+	}
+	require.NoError(t, f.run(t, workspace, "agents.models", map[string]any{"root": repo}, &out))
+	require.Len(t, out.Agents, 2)
+	require.Empty(t, out.Agents[1].Blocked)
+
+	f.addContainsGate(t, workspace, repo, "Bash", "rm")
+
+	require.NoError(t, f.run(t, workspace, "agents.models", map[string]any{"root": repo}, &out))
+
+	require.Len(t, out.Agents, 2)
+	assert.Equal(t, "claude", out.Agents[0].Agent)
+	assert.True(t, out.Agents[0].IsDefault)
+	assert.Empty(t, out.Agents[0].Blocked)
+	assert.Equal(t, "default", out.Agents[0].Word)
+	assert.Equal(t, "codex", out.Agents[1].Agent)
+	assert.False(t, out.Agents[1].IsDefault)
+	assert.Equal(t, "install · about 400 MB", out.Agents[1].Word)
+	assert.Equal(t, "Codex can't run here: this repo has Tool call gates", out.Agents[1].Blocked)
+}
+
+func TestRowCarriesAgentMarkAndShortModel(t *testing.T) {
+	t.Parallel()
+	f := startCodex(t, map[string]any{"configs": []map[string]any{
+		{"id": "model", "name": "Model", "category": "model", "type": "select", "currentValue": "astra", "options": []map[string]string{{"value": "astra", "name": "6 Astra"}}},
+		{"id": "reasoning_effort", "name": "Effort", "category": "thought_level", "type": "select", "currentValue": "high", "options": []map[string]string{{"value": "high", "name": "High"}}},
+	}})
+	workspace := f.workspace(t, newRepo(t))
+	id := f.newCodex(t, workspace)
+	f.waitStarted(t, workspace, id)
+	type row struct {
+		ID         string            `json:"id"`
+		AgentMark  map[string]string `json:"agentMark"`
+		ModelShort string            `json:"modelShort"`
+		AgentWords string            `json:"agentWords"`
+	}
+	want := row{ID: id, AgentMark: map[string]string{"monogram": "Co", "label": "Codex · 6 Astra"}, ModelShort: "6ast", AgentWords: "Codex · 6 Astra · High"}
+	var rows []row
+
+	testutil.Eventually(t, func() bool {
+		rows = nil
+		return f.run(t, workspace, "agents.sessions", map[string]any{}, &rows) == nil && len(rows) == 1 && assert.ObjectsAreEqual(want, rows[0])
+	}, restartWait)
 }

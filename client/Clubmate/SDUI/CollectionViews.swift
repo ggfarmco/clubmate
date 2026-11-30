@@ -159,6 +159,7 @@ struct ListNodeView: View {
     @Environment(\.focusRouter) private var router
     @Environment(\.sidebarSide) private var side
     @Environment(\.sidebarSlot) private var sidebarSlot
+    @Environment(\.sduiPopover) private var popover
     @Environment(\.theme) private var theme
 
     private var routedSlot: String? {
@@ -228,6 +229,9 @@ struct ListNodeView: View {
             guard let routedSlot, router?.take(routedSlot) == true else { return }
             focused = true
         }
+        .task(id: popover == nil) {
+            if picking, popover != nil { focused = true }
+        }
     }
 
     private func listRow(_ item: SDUIItem) -> some View {
@@ -289,6 +293,7 @@ struct ListNodeView: View {
     private func select(_ id: String) {
         selected = id
         dispatch(node, .select(id))
+        popover?.dismiss()
     }
 
     private func handle(_ event: NSEvent) -> Bool {
@@ -516,7 +521,7 @@ struct TreeNodeView: View {
             }
         } else {
             let digit = leader || rowNumbers.shown ? row.item.number.map(String.init) : nil
-            ItemRow(item: row.item.item, selected: selected, active: focused && !soft, cursor: cursor, muted: row.item.muted, faint: row.item.faint, tone: row.item.tone, detailTone: row.item.detailTone, detailFaint: row.item.detailFaint, detailHidden: digit != nil, depth: row.depth, badges: row.item.badges, changes: row.item.changes, labelIcon: row.item.labelIcon, help: row.item.help, reserveIcon: columns.icon, keyCap: digit, wordEms: TreeWords.ems, action: action) {
+            ItemRow(item: row.item.item, selected: selected, active: focused && !soft, cursor: cursor, muted: row.item.muted, faint: row.item.faint, tone: row.item.tone, detailTone: row.item.detailTone, detailFaint: row.item.detailFaint, detailHidden: digit != nil, depth: row.depth, badges: row.item.badges, changes: row.item.changes, labelIcon: row.item.labelIcon, mark: row.item.mark, trail: row.item.trail, help: row.item.help, reserveIcon: columns.icon, keyCap: digit, wordEms: TreeWords.ems, action: action) {
                 Disclosure(hasChildren: row.item.hasChildren, expanded: row.item.expanded, reserve: columns.chevron) { expanded in
                     dispatch(node, expanded ? .collapse(row.id) : .expand(row.id))
                 }
@@ -745,6 +750,8 @@ struct ItemRow<Leading: View>: View {
     var badges: [SDUIHeaderBadge] = []
     var changes: SDUIChanges?
     var labelIcon: String?
+    var mark: SDUITreeMark?
+    var trail: String?
     var help: String?
     var note: ItemNote?
     var reserveIcon = false
@@ -788,6 +795,10 @@ struct ItemRow<Leading: View>: View {
                     .foregroundStyle(theme.muted)
                     .frame(width: 14)
             }
+            if let mark {
+                AgentTile(mark: mark)
+                    .padding(.leading, theme.spacing.s - theme.spacing.m)
+            }
             RowLayout(hasDetail: item.detail != nil && !detailHidden, lead: labelIcon == nil ? theme.gutter + theme.spacing.m * 2 : theme.spacing.l, spacing: theme.spacing.m, keptLabel: keptLabel, keptDetail: keptDetail, foldable: badges.map { ($0.tone ?? "").isEmpty }) {
                 VStack(alignment: .leading, spacing: 0) {
                     HStack(spacing: theme.spacing.s) {
@@ -797,6 +808,13 @@ struct ItemRow<Leading: View>: View {
                             .truncationMode(Text.TruncationMode(item.truncate))
                             .help(help ?? item.label)
                             .layoutPriority(1)
+                        if let trail {
+                            Text(trail)
+                                .font(theme.monoSmall)
+                                .foregroundStyle(theme.faint)
+                                .lineLimit(1)
+                                .fixedSize()
+                        }
                         if let note {
                             ItemNoteView(note: note)
                         }
@@ -977,5 +995,28 @@ private struct ItemMenu: ViewModifier {
 extension ItemRow where Leading == EmptyView {
     init(item: SDUIItem, selected: Bool, active: Bool, tone: String? = nil, action: @escaping () -> Void) {
         self.init(item: item, selected: selected, active: active, tone: tone, action: action) { EmptyView() }
+    }
+}
+
+struct AgentTile: View {
+    let mark: SDUITreeMark
+    var size: CGFloat = 14
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: size * 0.25, style: .continuous)
+            .fill(theme.surface3)
+            .overlay(RoundedRectangle(cornerRadius: size * 0.25, style: .continuous).strokeBorder(theme.border, lineWidth: 0.5))
+            .overlay {
+                Text(mark.monogram)
+                    .font(.system(size: size * 0.5, weight: .semibold, design: .rounded))
+                    .foregroundStyle(theme.foreground)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+            }
+            .frame(width: size, height: size)
+            .help(mark.label)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(mark.label)
     }
 }

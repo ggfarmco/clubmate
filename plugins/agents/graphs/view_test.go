@@ -16,6 +16,7 @@ import (
 	sdk "clubmate/pkg/sdui"
 	"clubmate/plugins/agents/api"
 	"clubmate/plugins/internal/agentcall"
+	"clubmate/plugins/internal/agentpick"
 	"clubmate/plugins/internal/automation"
 	"clubmate/plugins/internal/shortcuttest"
 )
@@ -94,7 +95,7 @@ func TestViewShortcutsDeclared(t *testing.T) {
 	running := &Run{ID: "gr_1", Title: "Review loop", Status: statusRunning, Nodes: []RunNode{{ID: "coder", Role: "Coder", Start: true, Session: "agt_1"}}}
 	stopped := &Run{ID: "gr_2", Title: "Review loop", Status: statusStopped}
 	t.Chdir("..")
-	shortcuttest.RequireDeclared(t, mainView(running, map[string]api.Session{"agt_1": {ID: "agt_1", Status: "waiting"}}, runExtras{}), mainView(stopped, nil, runExtras{}), graphView(graphFile{Name: "review-loop"}, nil, draft{}, "", trustView{}), helpView(nil))
+	shortcuttest.RequireDeclared(t, mainView(running, map[string]api.Session{"agt_1": {ID: "agt_1", Status: "waiting"}}, runExtras{}), mainView(stopped, nil, runExtras{}), graphView(graphFile{Name: "review-loop"}, nil, draft{}, "", trustView{}, nodeDetail{}), helpView(nil))
 }
 
 func TestBuiltinRunDefinition(t *testing.T) {
@@ -141,7 +142,7 @@ func TestGraphViewRunsWithInput(t *testing.T) {
 	require.NoError(t, err)
 	g := graphFile{Name: "pr-walkthrough", Title: spec.Title, Description: spec.Description, Builtin: from == fromBuiltin}
 
-	view := graphView(g, spec, draft{graph: "pr-walkthrough", input: "{{x}}", err: "Input: must not contain {{."}, "pr-walkthrough", trustView{})
+	view := graphView(g, spec, draft{graph: "pr-walkthrough", input: "{{x}}", err: "Input: must not contain {{."}, "pr-walkthrough", trustView{}, nodeDetail{})
 	require.NoError(t, sdui.Validate(view))
 	form := view.Children[0]
 	assert.Equal(t, []any{"graph:pr-walkthrough/run", actRun}, []any{form.ID, form.Props["action"]})
@@ -153,16 +154,16 @@ func TestGraphViewRunsWithInput(t *testing.T) {
 	diagram := view.Children[1]
 	assert.Equal(t, "graph:pr-walkthrough/graph", diagram.ID)
 	assert.NotContains(t, diagram.Props, "moves")
-	assert.Equal(t, true, diagram.Props["static"])
+	assert.NotContains(t, diagram.Props, "static")
 	nodes, ok := diagram.Props["nodes"].([]sdk.GraphNode)
 	require.True(t, ok)
-	assert.Equal(t, sdk.GraphNode{ID: "slicer", Label: "Slicer", Start: true, Kind: sdk.KindAgent, Outs: []sdk.GraphOut{{ID: "step", Label: "step", State: "plain"}, {ID: "complete", Label: "complete", State: "plain"}}}, nodes[0])
+	assert.Equal(t, sdk.GraphNode{ID: "slicer", Label: "Slicer", Start: true, Kind: sdk.KindAgent, KindLabel: "Claude", Outs: []sdk.GraphOut{{ID: "step", Label: "step", State: "plain"}, {ID: "complete", Label: "complete", State: "plain"}}}, nodes[0])
 	assert.Equal(t, []sdk.GraphOut{{ID: "reported", Label: "reported", State: "plain", End: true}}, nodes[2].Outs)
 	edges, ok := diagram.Props["edges"].([]sdk.GraphEdge)
 	require.True(t, ok)
 	assert.Equal(t, sdk.GraphEdge{From: "quizzer", Out: "finish", To: "reconciler", State: "plain", Tooltip: "when Quizzer reports finish → prompt Reconciler"}, edges[len(edges)-1])
 
-	invalid := graphView(graphFile{Name: "broken", Error: "invalid graph JSON"}, nil, draft{}, "", trustView{})
+	invalid := graphView(graphFile{Name: "broken", Error: "invalid graph JSON"}, nil, draft{}, "", trustView{}, nodeDetail{})
 	assert.Empty(t, invalid.Children[0].Children[0].Children)
 }
 
@@ -532,4 +533,32 @@ func TestSelectingARunUnfoldsRuns(t *testing.T) {
 	assert.Equal(t, map[string]bool{groupRuns: false}, a.expanded["ws1"])
 	a.unfoldRunsFor("ws1", "gr_1")
 	assert.Equal(t, map[string]bool{groupRuns: true}, a.expanded["ws1"])
+}
+
+func TestGraphNodeLineGivesAgentModelAndEffort(t *testing.T) {
+	spec := &Graph{Name: "fix", Nodes: []Node{
+		{ID: "coder", Role: "Coder", Prompt: "Fix", Start: true, Model: "sonnet", Effort: "high"},
+		{ID: "check", Role: "Check", Run: "make test"},
+	}, Edges: []Edge{{From: "coder", To: "check"}}}
+	cat := agentpick.Catalog{Agents: []agentpick.Agent{{Agent: "claude", Label: "Claude", Default: true,
+		Models: []agentpick.Option{{Value: "sonnet", Label: "Sonnet 5.5"}}, Efforts: []agentpick.Option{{Value: "high", Label: "High"}}}}}
+
+	nodes, ok := definitionDiagram("graph:fix", runShape(spec), nil, cat).Props["nodes"].([]sdk.GraphNode)
+
+	require.True(t, ok)
+	assert.Equal(t, []string{"Claude", "Sonnet 5.5 · High"}, []string{nodes[0].KindLabel, nodes[0].Detail})
+	assert.Equal(t, []string{"", "", "make test"}, []string{nodes[1].KindLabel, nodes[1].Detail, nodes[1].Command})
+}
+
+func TestNodeDetailPickWritesTheGraphJSON(t *testing.T) {
+	data := []byte(`{"name":"fix","nodes":[{"id":"coder","role":"Coder","prompt":"Fix","model":"opus","start":true},{"id":"reviewer","prompt":"Review"}],"edges":[{"from":"coder","to":"reviewer"}]}`)
+
+	out, err := setNodeAgent(data, "coder", agentpick.Pick{Agent: "codex", Effort: "high"})
+
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"name":"fix","nodes":[{"id":"coder","role":"Coder","prompt":"Fix","start":true,"agent":"codex","effort":"high"},{"id":"reviewer","prompt":"Review"}],"edges":[{"from":"coder","to":"reviewer"}]}`, string(out))
+	assert.Less(t, strings.Index(string(out), `"role"`), strings.Index(string(out), `"agent"`))
+	spec, err := parseGraph("fix", out)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"codex", "", "high"}, []string{spec.Nodes[0].Agent, spec.Nodes[0].Model, spec.Nodes[0].Effort})
 }

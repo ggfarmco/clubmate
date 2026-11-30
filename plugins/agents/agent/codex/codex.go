@@ -39,6 +39,12 @@ func (Agent) Bin() string                { return Bin }
 func (Agent) Scope() agent.Scope         { return agent.PerSession }
 func (Agent) ToolNames() agent.ToolNames { return agent.ToolNames{Ask: askTool} }
 
+func (Agent) InstallSize() string { return "about 400 MB" }
+
+func (Agent) Installed(stateDir string) bool {
+	return npm.Installed(filepath.Join(stateDir, Dir), npmPackage)
+}
+
 func (Agent) Auth() agent.Auth {
 	return agent.Auth{MethodID: "chat-gpt", Label: "Sign in with ChatGPT", Unset: dropped}
 }

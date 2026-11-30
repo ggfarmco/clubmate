@@ -100,7 +100,7 @@ var (
 		childrenWaiting:  "Child session waiting",
 	}
 	closedGlyphs = map[string]string{statusDone: statusDone, statusError: statusError}
-	hitIcons     = map[string]string{hitPrompt: "person", hitReply: "text.bubble"}
+	hitIcons     = map[string]string{hitPrompt: "person", hitReply: "text.bubble", hitAgent: "cpu"}
 	childDisplay = map[string]string{statusRunning: childrenRunning, statusWaiting: childrenWaiting}
 	notifyLabels = map[string]string{notifyNeedsInput: "Input only", notifyMuted: "Muted"}
 	notifyMenu   = []notifyChoice{
@@ -133,9 +133,11 @@ type sessionRow struct {
 	Until    int64
 	Older    bool
 	Owner    *queueOwned
+	Agent    rowAgentInfo
 }
 
 type sidebarPlus struct {
+	agents []catalogEntry
 	runs   []api.RunRow
 	dock   []api.DockRow
 	gates  []sdui.TreeItem
@@ -230,14 +232,15 @@ type notifyChoice struct {
 
 func sidebarView(rows []sessionRow, selected string, collapsed map[string]bool, now time.Time, home string, worktreeOrder map[string]string, branchOpen bool, search sidebarSearch, closedExtra int, plus sidebarPlus, inbox []inboxEntry) sdui.Node {
 	newButton := sdui.WithHint(sdui.WithIconOnly(sdui.WithVariant(sdui.WithAction(sdui.Button("new", "New", "plus"), actNew), sdui.VariantGhost)), "cmd+n")
-	branchButton := sdui.WithIconOnly(sdui.WithVariant(sdui.WithAction(sdui.Button("worktree", "New in worktree…", "arrow.triangle.branch"), actShowBranch), sdui.VariantGhost))
 	head := func(lead sdui.Node) []sdui.Node {
-		nodes := []sdui.Node{sdui.HStack(lead, newButton, branchButton)}
+		nodes := []sdui.Node{sdui.HStack(lead, newButton, newWithButton(plus.agents))}
 		if branchOpen {
-			nodes = append(nodes, sdui.WithAction(sdui.Form(actNewBranch,
-				sdui.TextField(branchFieldNode, "", "branch…"),
-				sdui.HStack(sdui.Button("start", "Start", "arrow.triangle.branch"), sdui.WithAction(sdui.Button("cancel", "Cancel", "xmark"), actHideBranch)),
-			), actNewBranch))
+			fields := []sdui.Node{sdui.TextField(branchFieldNode, "", "branch…")}
+			if len(plus.agents) > 1 {
+				fields = append(fields, sdui.HStack(sdui.MutedText("Agent"), agentSelect(plus.agents)))
+			}
+			fields = append(fields, sdui.HStack(sdui.Button("start", "Start", "arrow.triangle.branch"), sdui.WithAction(sdui.Button("cancel", "Cancel", "xmark"), actHideBranch)))
+			nodes = append(nodes, sdui.WithAction(sdui.Form(actNewBranch, fields...), actNewBranch))
 		}
 		return nodes
 	}
@@ -936,9 +939,15 @@ func sessionItem(row sessionRow, descendants int, now time.Time) sdui.TreeItem {
 	if rec.MayAsk && display == statusDone && rec.OpenCount == 0 {
 		mayAsk = mayAskDetail
 	}
+	var mark *sdui.TreeMark
+	if m := row.Agent.Mark; m != nil {
+		mark = &sdui.TreeMark{Monogram: m.Monogram, Label: m.Label}
+	}
 	return sdui.TreeItem{
 		ID:         rec.ID,
 		Label:      cmp.Or(rec.Title, "New session"),
+		Mark:       mark,
+		Trail:      row.Agent.Short,
 		Detail:     words.Word,
 		DetailTone: words.Tone,
 		Icon:       icon,
@@ -947,7 +956,7 @@ func sessionItem(row sessionRow, descendants int, now time.Time) sdui.TreeItem {
 		Badges:     badges,
 		Open:       openSessionPage,
 		KeepFolded: true,
-		Help:       strings.Join(nonEmpty(rowHelp(row), strings.Join(nonEmpty(afkDetail(rec), notifyLabels[row.Notify], tipActivity(row, now), mayAsk), " · "), timeHelp(rec.UpdatedAt, now)), "\n"),
+		Help:       strings.Join(nonEmpty(rowHelp(row), strings.Join(nonEmpty(afkDetail(rec), notifyLabels[row.Notify], tipActivity(row, now), mayAsk), " · "), strings.Join(nonEmpty(row.Agent.Words, timeHelp(rec.UpdatedAt, now)), " · ")), "\n"),
 	}
 }
 
@@ -1117,4 +1126,54 @@ func ago(t, now time.Time) string {
 		return "yesterday"
 	}
 	return t.Local().Format("Jan 2")
+}
+
+const (
+	newWithNode    = "newWith"
+	newWithForm    = "newWith/form"
+	newWithList    = "newWith/list"
+	newWithLabel   = "New session with…"
+	newWithKey     = "ctrl+cmd+n"
+	newWithSection = "New session with"
+	newWithFilter  = "Filter agents"
+	newWithRows    = 9
+	newWithNew     = "new"
+	newWithTree    = "worktree"
+	newWithAgent   = "agent:"
+	agentFieldNode = "agent"
+	blockedWord    = "can't run here"
+)
+
+func agentWord(e catalogEntry) string {
+	if e.Blocked != "" {
+		return blockedWord
+	}
+	return e.Word
+}
+
+func newWithButton(agents []catalogEntry) sdui.Node {
+	items := []sdui.Item{{ID: newWithNew, Label: newSessionText, Detail: "⌘N"}, {ID: newWithTree, Label: "New in worktree…"}, {ID: "with", Label: newWithSection, Section: true}}
+	var focus string
+	for _, e := range agents {
+		items = append(items, sdui.Item{ID: newWithAgent + e.Agent, Label: e.Label, Detail: agentWord(e), Caption: e.Blocked})
+		if focus == "" && e.Blocked == "" {
+			focus = newWithAgent + e.Agent
+		}
+	}
+	list := sdui.WithAction(sdui.List(newWithList, items, "").WithFocus(cmp.Or(focus, newWithNew)).WithFilter(newWithFilter, newWithRows), actNewWith)
+	button := sdui.WithShortcut(sdui.WithIconOnly(sdui.WithVariant(sdui.WithAction(sdui.Button(newWithNode, newWithLabel, "chevron.down"), actNewWith), sdui.VariantGhost)), newWithKey)
+	return sdui.WithPopover(button, sdui.Form(newWithForm, list))
+}
+
+func agentSelect(agents []catalogEntry) sdui.Node {
+	options := make([]sdui.Option, 0, len(agents))
+	var value string
+	for _, e := range agents {
+		label := strings.Join(nonEmpty(e.Label, agentWord(e)), " · ")
+		options = append(options, sdui.Option{Value: e.Agent, Label: label})
+		if e.First {
+			value = e.Agent
+		}
+	}
+	return sdui.Select(agentFieldNode, options, value)
 }

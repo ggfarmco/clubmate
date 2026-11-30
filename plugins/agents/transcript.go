@@ -96,6 +96,8 @@ type transcriptView struct {
 	AsidePanel   *asidePanel             `json:"asidePanel,omitempty"`
 	Steps        *sdui.StepControlsProps `json:"steps,omitempty"`
 	Tour         *sdui.TourMapProps      `json:"tour,omitempty"`
+	Chip         []sdui.ComposerChipPart `json:"chip,omitempty"`
+	Pickers      []sdui.Picker           `json:"pickers,omitempty"`
 
 	ReviewStates map[string]map[int64]string `json:"-"`
 
@@ -631,6 +633,7 @@ func (s *session) apply(e envelope) {
 		}
 		if res.ConfigOptions != nil {
 			s.configs = res.ConfigOptions
+			s.noteModelLocked()
 		}
 	case kindSetMode:
 		var req acp.SetSessionModeRequest
@@ -727,6 +730,7 @@ func (s *session) apply(e envelope) {
 }
 
 func (s *session) applyConfig(p configPayload) {
+	defer s.noteModelLocked()
 	if p.ConfigOptions != nil {
 		s.configs = p.ConfigOptions
 		return
@@ -734,6 +738,23 @@ func (s *session) applyConfig(p configPayload) {
 	for i, o := range s.configs {
 		if o.ID == p.ConfigID {
 			s.configs[i].CurrentValue = o.Encode(p.Value)
+		}
+	}
+}
+
+func (s *session) noteModelLocked() {
+	s.rec.ModelID, s.rec.ModelName = "", ""
+	s.rec.EffortName = ""
+	for _, o := range s.configs {
+		name := o.Current()
+		if c, ok := o.Choice(name); ok {
+			name = cmp.Or(c.Name, c.Value)
+		}
+		switch o.Category {
+		case acp.CategoryModel:
+			s.rec.ModelID, s.rec.ModelName = o.Current(), name
+		case acp.CategoryThoughtLevel:
+			s.rec.EffortName = name
 		}
 	}
 }
@@ -827,6 +848,7 @@ func (s *session) applyUpdate(turn int, payload json.RawMessage) {
 		var u acp.ConfigOptionUpdate
 		if json.Unmarshal(payload, &u) == nil && u.ConfigOptions != nil {
 			s.configs = u.ConfigOptions
+			s.noteModelLocked()
 		}
 	case acp.UpdateSessionInfo:
 		var u acp.SessionInfoUpdate

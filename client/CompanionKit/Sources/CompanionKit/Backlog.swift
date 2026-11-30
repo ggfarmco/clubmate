@@ -161,14 +161,51 @@ public struct BacklogOption: Sendable, Equatable, Hashable, Decodable {
     }
 }
 
+public struct BacklogAgent: Sendable, Equatable, Hashable, Decodable {
+    public let value: String
+    public let label: String
+    public let word: String?
+    public let blocked: String?
+    public let models: [BacklogOption]
+    public let efforts: [BacklogOption]
+    public let modes: [BacklogOption]
+
+    public init(value: String, label: String, word: String? = nil, blocked: String? = nil, models: [BacklogOption] = [], efforts: [BacklogOption] = [], modes: [BacklogOption] = []) {
+        self.value = value
+        self.label = label
+        self.word = word
+        self.blocked = blocked
+        self.models = models
+        self.efforts = efforts
+        self.modes = modes
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case value, label, word, blocked, models, efforts, modes
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            value: try c.decode(String.self, forKey: .value),
+            label: try c.decode(String.self, forKey: .label),
+            word: try c.decodeIfPresent(String.self, forKey: .word),
+            blocked: try c.decodeIfPresent(String.self, forKey: .blocked),
+            models: try c.decodeIfPresent([BacklogOption].self, forKey: .models) ?? [],
+            efforts: try c.decodeIfPresent([BacklogOption].self, forKey: .efforts) ?? [],
+            modes: try c.decodeIfPresent([BacklogOption].self, forKey: .modes) ?? []
+        )
+    }
+}
+
 public struct BacklogStart: Sendable, Equatable, Decodable {
-    public let agents: [BacklogOption]
+    public let agents: [BacklogAgent]
     public let modes: [BacklogOption]
     public let `where`: [BacklogOption]
     public let prompt: String
     public let owns: String?
 
-    public init(agents: [BacklogOption] = [], modes: [BacklogOption] = [], where: [BacklogOption] = [], prompt: String = "", owns: String? = nil) {
+    public init(agents: [BacklogAgent] = [], modes: [BacklogOption] = [], where: [BacklogOption] = [], prompt: String = "", owns: String? = nil) {
         self.agents = agents
         self.modes = modes
         self.where = `where`
@@ -183,7 +220,7 @@ public struct BacklogStart: Sendable, Equatable, Decodable {
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         self.init(
-            agents: try c.decodeIfPresent([BacklogOption].self, forKey: .agents) ?? [],
+            agents: try c.decodeIfPresent([BacklogAgent].self, forKey: .agents) ?? [],
             modes: try c.decodeIfPresent([BacklogOption].self, forKey: .modes) ?? [],
             where: try c.decodeIfPresent([BacklogOption].self, forKey: .where) ?? [],
             prompt: try c.decodeIfPresent(String.self, forKey: .prompt) ?? "",

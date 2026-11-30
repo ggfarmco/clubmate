@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 
 	"clubmate/pkg/contract"
@@ -37,9 +38,10 @@ const (
 )
 
 var (
-	npmPackage = npm.Package{Name: Package, Version: Version, Bin: Bin, Label: label}
-	arms       = []string{"opus", "sonnet"}
-	modeLabels = func() map[string]string {
+	npmPackage  = npm.Package{Name: Package, Version: Version, Bin: Bin, Label: label}
+	arms        = []string{"opus", "sonnet"}
+	shortModels = map[string]string{"opus": "opus", "sonnet": "son", "haiku": "hai"}
+	modeLabels  = func() map[string]string {
 		labels := make(map[string]string, len(api.ClaudeModes))
 		for _, m := range api.ClaudeModes {
 			labels[m.ID] = m.Label
@@ -70,6 +72,14 @@ func (Agent) SteerHold()                    {}
 func (Agent) Asides()                       {}
 func (Agent) Service()                      {}
 func (Agent) Reviewer()                     {}
+
+func (Agent) Installed(stateDir string) bool {
+	return npm.Installed(filepath.Join(stateDir, Dir), npmPackage)
+}
+
+func (Agent) ModelShort(value, _ string) string {
+	return shortModels[strings.TrimSuffix(value, "[1m]")]
+}
 
 func Env(env []string) []string {
 	return agent.DropEnv(env, APIKeyEnv)

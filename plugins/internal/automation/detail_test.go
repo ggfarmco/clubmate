@@ -13,7 +13,7 @@ func TestDoesSaysItInWordsAndClampsThePrompt(t *testing.T) {
 	args := json.RawMessage(`{"session":"agt_1","text":"[Agent graph x, run gr_1: you are node b]\n\nsee gr_1\n2\n3\n4"}`)
 	titles := map[string]string{"agt_1": "Review loop · Coder", "gr_1": "Review loop"}
 
-	rows := Does("tr_1", PromptCommand, args, titles, Open{})
+	rows := Does("tr_1", PromptCommand, args, titles, Open{}, "")
 	require.Len(t, rows, 3)
 	assert.Equal(t, "Send a prompt to Review loop · Coder", rows[0].Children[1].Props["text"])
 	assert.Equal(t, "card", rows[1].Type)
@@ -22,7 +22,7 @@ func TestDoesSaysItInWordsAndClampsThePrompt(t *testing.T) {
 	assert.Equal(t, 3, prompt.Props["lines"])
 	assert.Equal(t, "Show as JSON", rows[2].Children[0].Props["label"])
 
-	rows = Does("tr_1", PromptCommand, args, titles, Open{JSON: true})
+	rows = Does("tr_1", PromptCommand, args, titles, Open{JSON: true}, "")
 	require.Len(t, rows, 4)
 	assert.Equal(t, "Hide JSON", rows[2].Children[0].Props["label"])
 	assert.Contains(t, rows[3].Props["text"], `"command": "agents.prompt"`)

@@ -10,6 +10,7 @@ import (
 
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/agents/api"
+	"clubmate/plugins/internal/agentpick"
 	"clubmate/plugins/internal/automation"
 )
 
@@ -103,7 +104,7 @@ func definitionOf(name string, builtin, user bool) string {
 	return graphsDir + "/" + name + graphExt
 }
 
-func graphView(g graphFile, spec *Graph, d draft, starting string, tv trustView) sdui.Node {
+func graphView(g graphFile, spec *Graph, d draft, starting string, tv trustView, nd nodeDetail) sdui.Node {
 	id := graphPrefix + g.Name
 	props := sdui.HeaderProps{Icon: graphIcon}
 	if g.Title != "" {
@@ -159,7 +160,11 @@ func graphView(g graphFile, spec *Graph, d draft, starting string, tv trustView)
 	if tv.last != nil {
 		changed = tv.changed
 	}
-	out := []sdui.Node{form, definitionDiagram(id, runShape(spec), changed)}
+	diagram := definitionDiagram(id, runShape(spec), changed, nd.cat)
+	if panel, ok := nodePanel(g, spec, nd); ok && nd.node != "" {
+		diagram.Children = []sdui.Node{panel}
+	}
+	out := []sdui.Node{form, diagram}
 	if card, ok := changedCard(spec, tv); ok {
 		out = append(out, card)
 	}
@@ -187,7 +192,7 @@ func runsOfGraph(name string, runs []*Run) sdui.Node {
 	return sdui.VStack(sdui.MutedText("Runs of this graph"), sdui.WithAction(sdui.List(graphRunsID, items, ""), "select"))
 }
 
-func definitionDiagram(id string, r *Run, changed []string) sdui.Node {
+func definitionDiagram(id string, r *Run, changed []string, cat agentpick.Catalog) sdui.Node {
 	nodes := make([]sdui.GraphNode, 0, len(r.Nodes))
 	for _, n := range r.Nodes {
 		ids, ends := nodeOuts(r, n.ID)
@@ -196,9 +201,14 @@ func definitionDiagram(id string, r *Run, changed []string) sdui.Node {
 			outs = append(outs, sdui.GraphOut{ID: o, Label: o, State: statePlain, End: slices.Contains(ends, o)})
 		}
 		node := sdui.GraphNode{ID: n.ID, Label: n.Role, Start: n.Start, Kind: nodeKind(r.Spec, n.ID), Outs: outs}
-		if n.Step {
-			node.Command = cmpCommand(r.Spec.node(n.ID))
+		spec := r.Spec.node(n.ID)
+		switch {
+		case n.Step:
+			node.Command = cmpCommand(spec)
 			node.Tooltip = node.Command
+		case spec != nil:
+			pick := agentpick.Pick{Agent: spec.Agent, Model: spec.Model, Effort: spec.Effort}
+			node.KindLabel, node.Detail = cat.Agent(spec.Agent).Label, cat.ModelWords(pick)
 		}
 		if slices.Contains(changed, n.ID) {
 			node.Tag = tagChanged
@@ -213,7 +223,7 @@ func definitionDiagram(id string, r *Run, changed []string) sdui.Node {
 		}
 		edges = append(edges, edge)
 	}
-	return sdui.Graph(id+graphSuffix, sdui.GraphProps{Nodes: nodes, Edges: edges, Static: true})
+	return sdui.Graph(id+graphSuffix, sdui.GraphProps{Nodes: nodes, Edges: edges})
 }
 
 func mainView(r *Run, sessions map[string]api.Session, x runExtras) sdui.Node {
@@ -452,6 +462,10 @@ func graphNode(r *Run, n RunNode, sessions map[string]api.Session, end int, last
 		outcome = r.Moves[end].End
 	}
 	state, glyph := nodeState(status, turnsLabel(r, turns), !moved && (len(r.Moves) > 0 || status == "idle"), outcome)
+	var kindLabel string
+	if spec := r.Spec.node(n.ID); spec != nil {
+		kindLabel = agentLabelOf(spec.Agent)
+	}
 	return sdui.GraphNode{
 		ID:        n.ID,
 		Label:     n.Role,
@@ -463,6 +477,7 @@ func graphNode(r *Run, n RunNode, sessions map[string]api.Session, end int, last
 		Start:     n.Start,
 		Tooltip:   s.Title,
 		Kind:      nodeKind(r.Spec, n.ID),
+		KindLabel: kindLabel,
 		Outs:      graphOuts(r, n.ID, end, last, counts),
 	}
 }

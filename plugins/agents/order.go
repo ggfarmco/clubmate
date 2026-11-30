@@ -96,7 +96,7 @@ func setListRows(infos []sessionInfo, needs map[string]runNeed) {
 		if info.Kind != "" {
 			continue
 		}
-		row := sessionRow{Rec: info.record, Children: info.ChildStatus, Landing: info.Landing, Ungated: info.Ungated, Owner: info.QueueOwner}
+		row := sessionRow{Rec: info.record, Children: info.ChildStatus, Landing: info.Landing, Ungated: info.Ungated, Owner: info.QueueOwner, Agent: rowAgentInfo{Mark: info.AgentMark, Short: info.ModelShort, Words: info.AgentWords}}
 		row.attachNeeds(needs, nest)
 		rows = append(rows, row)
 		for _, doc := range info.OpenOnSelect {

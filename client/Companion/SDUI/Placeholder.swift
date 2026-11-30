@@ -62,6 +62,11 @@ struct GraphNodeList: View {
                                     .font(.footnote)
                                     .foregroundStyle(SDUITone.ink(entry.card["tone"]?.stringValue) ?? .secondary)
                                     .lineLimit(1)
+                            } else if let detail = entry.card["detail"]?.stringValue, !detail.isEmpty {
+                                Text(detail)
+                                    .font(.footnote)
+                                    .foregroundStyle(Color.captionInk)
+                                    .lineLimit(1)
                             }
                         }
                         Spacer(minLength: 0)

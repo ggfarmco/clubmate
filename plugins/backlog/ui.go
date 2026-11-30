@@ -18,6 +18,7 @@ import (
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/internal/agentcall"
+	"clubmate/plugins/internal/agentpick"
 )
 
 const (
@@ -49,6 +50,8 @@ type workspaceUI struct {
 	linking    int
 	closing    int
 	notes      map[int]*noteState
+	pick       agentpick.Pick
+	pickTask   int
 }
 
 type noteState struct {
@@ -156,6 +159,7 @@ func (b *backlog) renderNow(ctx context.Context, workspaceID string) error {
 		w.tagFilter = ""
 	}
 	selected, collapsed, pages, rev, fieldRev, fieldErr, editing, prompt, filter, query, adding, linking, closing := w.selected, maps.Clone(w.collapsed), maps.Clone(w.pages), w.formRev, w.fieldRev, w.fieldError, w.editing, w.prompt, w.tagFilter, w.query, w.adding, w.linking, w.closing
+	pick, pickTask := w.pick, w.pickTask
 	b.mu.Unlock()
 	var current *Task
 	byID := make(map[int]Task, len(tasks))
@@ -180,6 +184,14 @@ func (b *backlog) renderNow(ctx context.Context, workspaceID string) error {
 		errs = map[string]string{fieldErr.field: fieldErr.text}
 	}
 	d := detail{owners: owners, linked: byID, hasTasks: len(tasks) > 0, errs: errs, editing: current != nil && editing == current.ID, prompt: current != nil && prompt == current.ID, linking: current != nil && linking == current.ID, closing: current != nil && closing == current.ID, noteVer: noteVer, rev: rev + fieldRev}
+	if current != nil {
+		if p := primary(current, owners[current.ClaimedBy]); p != nil && p.Action == actStart {
+			d.cat = b.catalog(ctx, workspaceID)
+		}
+		if pickTask == current.ID {
+			d.pick = pick
+		}
+	}
 	if !d.hasTasks {
 		if ws, err := b.h.GetWorkspace(ctx, workspaceID); err == nil {
 			d.home = ws.Home
@@ -446,6 +458,15 @@ func (b *backlog) act(ctx context.Context, ev pluginsdk.UIEvent) error {
 			return b.h.RunCommand(ctx, "agents.graph-reveal", ev.WorkspaceID, map[string]string{"id": run}, nil)
 		}
 		return b.openOwner(ctx, ev.WorkspaceID, ref)
+	case ev.Slot == mainSlot && ev.Action == agentpick.DraftAction:
+		pick, err := agentpick.Picked(ev.NodeID, ev.Value)
+		if err != nil {
+			return nil
+		}
+		b.mu.Lock()
+		defer b.mu.Unlock()
+		w.pick, w.pickTask = pick, w.selected
+		return nil
 	case ev.Slot == mainSlot && ev.Action == actStart:
 		var opts startOptions
 		if len(ev.Value) > 0 && string(ev.Value) != "null" {
@@ -453,12 +474,21 @@ func (b *backlog) act(ctx context.Context, ev pluginsdk.UIEvent) error {
 				return fmt.Errorf("start value: %w", err)
 			}
 		}
-		if _, err := b.startAgent(ctx, ev.WorkspaceID, ev.Caller, b.selected(w), "", opts); err != nil {
+		selected := b.selected(w)
+		b.mu.Lock()
+		if opts.Agent == "" && w.pickTask == selected {
+			opts.Agent, opts.Model, opts.Effort = w.pick.Agent, w.pick.Model, w.pick.Effort
+		}
+		b.mu.Unlock()
+		if opts.Mode != "" && !slices.ContainsFunc(modeOptions(b.catalog(ctx, ev.WorkspaceID), opts.Agent), func(o sdui.Option) bool { return o.Value == opts.Mode }) {
+			opts.Mode = ""
+		}
+		if _, err := b.startAgent(ctx, ev.WorkspaceID, ev.Caller, selected, "", opts); err != nil {
 			return err
 		}
 		b.mu.Lock()
 		defer b.mu.Unlock()
-		w.prompt = 0
+		w.prompt, w.pickTask = 0, 0
 		return nil
 	case ev.Slot == mainSlot && ev.Action == actEditPrompt:
 		b.mu.Lock()

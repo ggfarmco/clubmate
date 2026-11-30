@@ -666,8 +666,14 @@ func (a *app) transcriptCommand(ctx context.Context, cmd pluginsdk.CommandRun, a
 	}
 	if args.Last {
 		v = v.lastTurn()
-	} else if agent.Can(agentOf(v.Session)).Advisor {
-		v.Advisor = a.sessionAdvisor(ctx, v.Session)
+	} else {
+		if agent.Can(agentOf(v.Session)).Advisor {
+			v.Advisor = a.sessionAdvisor(ctx, v.Session)
+		}
+		if !cmd.Agent {
+			sc := screen{View: v, Defaults: a.defaultsOf(ctx, v), Advisor: v.Advisor}
+			v.Chip, v.Pickers = composerChip(sc), pickers(sc)
+		}
 	}
 	if args.Slim {
 		slimTools(v.Entries)

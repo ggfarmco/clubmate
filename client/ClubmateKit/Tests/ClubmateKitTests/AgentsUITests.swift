@@ -218,16 +218,17 @@ final class AgentsUITests: XCTestCase {
 
         XCTAssertEqual(composer.pickers().map(\.label), ["Opus 5.5", "Effort: High", "Advisor: Default"])
         let chipped = SDUINode(type: "composer", props: [
-            "chip": .array([.object(["text": .string("Claude Plan"), "nonDefault": .bool(true)]), .object(["text": .string("Opus 5.5")])]),
+            "chip": .array([.object(["text": .string("Claude"), "title": .string("Agent")]), .object(["text": .string("Opus 5.5 · High"), "title": .string("Model and effort"), "menu": .string("model"), "nonDefault": .bool(true)])]),
             "pickers": .array([
-                .object(["id": .string("model"), "value": .string("opus"), "options": .array([]), "section": .string("Model and effort")]),
-                .object(["id": .string("finish"), "value": .string("ask"), "options": .array([]), "section": .string("Finish")]),
-                .object(["id": .string("advisor"), "value": .string(""), "options": .array([]), "section": .string("Model and effort")]),
+                .object(["id": .string("model"), "value": .string("opus"), "options": .array([]), "section": .string("model")]),
+                .object(["id": .string("finish"), "value": .string("ask"), "options": .array([]), "section": .string("finish")]),
+                .object(["id": .string("effort"), "value": .string("high"), "options": .array([]), "section": .string("model")]),
             ]),
         ])
-        XCTAssertEqual(chipped.composerChip().map(\.nonDefault), [true, false])
-        XCTAssertEqual(SDUIPicker.sections(chipped.pickers()).map { "\($0.title): \($0.pickers.map(\.id))" }, ["Model and effort: [\"model\", \"advisor\"]", "Finish: [\"finish\"]"])
-}
+        let parts = chipped.composerChip()
+        XCTAssertEqual(parts.map(\.nonDefault), [false, true])
+        XCTAssertEqual(parts.map { $0.pickers(in: chipped.pickers()).map(\.id) }, [[], ["model", "effort"]])
+    }
 
     func testTranscriptGroupsAdjacentToolCards() {
         func card(_ id: String, _ status: String = "completed") -> SDUINode {

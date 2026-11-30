@@ -1,9 +1,11 @@
 package agent
 
 import (
+	"cmp"
 	"context"
 	"slices"
 	"strings"
+	"unicode"
 
 	"clubmate/plugins/agents/acp"
 	"clubmate/plugins/agents/api"
@@ -122,6 +124,63 @@ type ToolNamer interface {
 	ToolNames() ToolNames
 }
 
+type Installer interface {
+	Installed(stateDir string) bool
+}
+
+type Sized interface {
+	InstallSize() string
+}
+
+type ShortNamer interface {
+	ModelShort(value, label string) string
+}
+
+const maxShort = 5
+
+func ModelShort(a Agent, value, label string) string {
+	if s, ok := a.(ShortNamer); ok {
+		if short := s.ModelShort(value, label); short != "" {
+			return short
+		}
+	}
+	return shortName(cmp.Or(label, value))
+}
+
+func shortName(label string) string {
+	var digits, letters []rune
+	for _, word := range strings.FieldsFunc(strings.ToLower(label), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }) {
+		if unicode.IsDigit([]rune(word)[0]) && len(letters) == 0 {
+			for _, r := range word {
+				if unicode.IsDigit(r) {
+					digits = append(digits, r)
+				}
+			}
+			continue
+		}
+		if len(letters) == 0 {
+			letters = []rune(word)
+		}
+	}
+	if len(letters) == 0 {
+		return string(digits[:min(len(digits), maxShort)])
+	}
+	out := append(digits, letters[:min(len(letters), 3)]...)
+	return string(out[:min(len(out), maxShort)])
+}
+
+func Monogram(label string) string {
+	words := strings.Fields(label)
+	if len(words) == 1 {
+		r := []rune(words[0])
+		return string(unicode.ToUpper(r[0])) + string(r[1:min(len(r), 2)])
+	}
+	var out []rune
+	for _, word := range words[:min(len(words), 2)] {
+		out = append(out, unicode.ToUpper([]rune(word)[0]))
+	}
+	return string(out)
+}
 func Can(a Agent) api.Can {
 	_, gates := a.(CallGates)
 	_, slots := a.(Slots)

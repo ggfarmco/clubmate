@@ -359,86 +359,17 @@ struct ComposerNodeView: View {
         return [node.string("agent"), mode].compactMap { $0 }.joined(separator: " · ")
     }
 
-    private func chipLabel(menu: Bool) -> Text {
-        let parts = chipParts
-        let ink = menu ? theme.muted : theme.faint
-        guard !parts.isEmpty else { return Text(chipHelp).foregroundStyle(ink) }
-        var label = Text("")
-        for (i, part) in parts.enumerated() {
-            if i > 0 { label = label + Text(" · ").foregroundStyle(theme.faint) }
-            label = label + Text(part.text).foregroundStyle(part.nonDefault ? theme.warning : ink)
-        }
-        return menu ? label + Text(" \(Image(systemName: "chevron.down"))").foregroundStyle(theme.muted) : label
-    }
-
     @ViewBuilder private var settings: some View {
-        if disabled {
-            chipLabel(menu: false)
+        let parts = chipParts
+        if disabled || parts.isEmpty {
+            Text(chipHelp)
                 .font(theme.uiSmall)
+                .foregroundStyle(theme.faint)
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .help(chipHelp)
         } else {
-            settingsMenu
-        }
-    }
-
-    private var settingsMenu: some View {
-        let modes = node.modes()
-        let sections = SDUIPicker.sections(node.pickers())
-        return Menu {
-            Section(Self.modeSection) {
-                if let agent = node.string("agent") {
-                    Text(agent)
-                }
-                ForEach(modes) { mode in
-                    Toggle(mode.label, isOn: Binding(get: { mode.value == node.string("mode") }, set: { _ in
-                        dispatch(node, .named("mode", .object(["mode": .string(mode.value)])))
-                    }))
-                }
-            }
-            ForEach(sections) { section in
-                Section(section.title) {
-                    ForEach(section.pickers) { picker in pickerItem(picker) }
-                }
-            }
-        } label: {
-            chipLabel(menu: true)
-                .font(theme.uiSmall)
-                .lineLimit(1)
-                .truncationMode(.tail)
-        }
-        .menuStyle(.button)
-        .buttonStyle(.plain)
-        .menuIndicator(.hidden)
-        .help(chipHelp)
-        .accessibilityLabel("Session settings: \(chipHelp)")
-        .testMenu("\(node.id ?? "composer").settings", [LayoutMenuItem(title: Self.modeSection, children: modes.map { LayoutMenuItem(title: ($0.value == node.string("mode") ? "✓ " : "") + $0.label) })] + sections.map { section in
-            LayoutMenuItem(title: section.title, children: section.pickers.map { picker in
-                picker.toggle
-                    ? LayoutMenuItem(title: (picker.isOn ? "✓ " : "") + (picker.title ?? picker.id))
-                    : LayoutMenuItem(title: picker.title ?? "Model", children: picker.options.map { LayoutMenuItem(title: ($0.value == picker.value ? "✓ " : "") + $0.label) })
-            })
-        })
-    }
-
-    private static let modeSection = "Agent and mode"
-
-    @ViewBuilder private func pickerItem(_ picker: SDUIPicker) -> some View {
-        if picker.toggle {
-            Toggle(picker.title ?? picker.id, isOn: Binding(get: { picker.isOn }, set: { on in
-                dispatch(node, .named("config", .object(["id": .string(picker.id), "value": .string(on ? "true" : "false")])))
-            }))
-            .help(picker.help ?? picker.label)
-        } else {
-            Menu(picker.label) {
-                ForEach(picker.options) { option in
-                    Toggle(option.label, isOn: Binding(get: { option.value == picker.value }, set: { _ in
-                        dispatch(node, .named("config", .object(["id": .string(picker.id), "value": .string(option.value)])))
-                    }))
-                }
-            }
-            .help(picker.help ?? picker.label)
+            ComposerChip(parts: parts, node: node, pickers: node.pickers())
         }
     }
 

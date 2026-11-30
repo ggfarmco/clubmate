@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"clubmate/pkg/sdui"
+	"clubmate/plugins/internal/agentpick"
 	"clubmate/plugins/internal/automation"
 	"clubmate/plugins/internal/plural"
 )
@@ -48,12 +49,12 @@ func sidebarView(jobs []*Job, selected string, now time.Time) sdui.Node {
 	return sdui.Tree(jobsList, items, selected)
 }
 
-func mainView(j *Job, jobs []*Job, titles, statuses map[string]string, open automation.Open, runs automation.RunsView, d draft, now time.Time) sdui.Node {
+func mainView(j *Job, jobs []*Job, titles, statuses map[string]string, open automation.Open, runs automation.RunsView, d draft, cat agentpick.Catalog, now time.Time) sdui.Node {
 	if j == nil {
 		return helpView(jobs)
 	}
 	if open.Edit {
-		return editView(j, d)
+		return editView(j, d, cat)
 	}
 	var actions []sdui.Node
 	for _, act := range automation.StateActions(j.Enabled, true) {
@@ -83,16 +84,22 @@ func mainView(j *Job, jobs []*Job, titles, statuses map[string]string, open auto
 	}
 	policy := sdui.WithAction(sdui.Select(j.ID+"/"+actMissed, missedOptions, cmp.Or(j.Missed, missedOnce)), actMissed)
 	rows = append(rows, sdui.HStack(sdui.MutedText("When missed"), policy))
+	words := ""
+	if j.Command == agentNewCommand {
+		pick := agentpick.FromArgs(j.Args)
+		words = cat.Words(pick)
+		rows = append(rows, sdui.HStack(sdui.MutedText("Agent"), agentpick.Control(cat, pick, agentpick.Panel{Owner: j.ID, Action: agentpick.Action})))
+	}
 	if branch, ok := worktree(j); ok {
 		rows = append(rows, automation.Property("Worktree", branch, ""))
 	}
 	rows = append(rows, automation.Property("Owner", automation.OwnerLabel(j.Owner, titles), ""), automation.Property("Does", "", ""))
-	does := automation.Does(j.ID, j.Command, j.Args, titles, open)[1:]
+	does := automation.Does(j.ID, j.Command, j.Args, titles, open, words)[1:]
 	if len(j.History) == 0 {
 		does = append(does, automation.Property("Runs", noRuns(j, now), ""))
-		return sdui.VStack(header, sdui.Scroll(sdui.VStack(automation.Properties(rows...), doesFlow(j, titles, statuses), sdui.Form(doesFormID, does...))))
+		return sdui.VStack(header, sdui.Scroll(sdui.VStack(automation.Properties(rows...), doesFlow(j, titles, statuses, words), sdui.Form(doesFormID, does...))))
 	}
-	body := []sdui.Node{automation.Properties(rows...), doesFlow(j, titles, statuses), sdui.Form(doesFormID, does...)}
+	body := []sdui.Node{automation.Properties(rows...), doesFlow(j, titles, statuses, words), sdui.Form(doesFormID, does...)}
 	if missed > 0 {
 		body = append(body, missedBanner(j, last.In(loc)))
 	}

@@ -3,12 +3,14 @@ package main_test
 import (
 	"encoding/json"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"clubmate/internal/testutil"
+	"clubmate/pkg/sdui"
 )
 
 func twoModeScript() map[string]any {
@@ -102,4 +104,22 @@ func TestGateReviewerIsClaude(t *testing.T) {
 	require.ErrorContains(t, g.land(t), "review pending")
 
 	assert.Equal(t, "claude", g.reviewer(t).Agent)
+}
+
+func TestNewSessionWithStartsThePickedAgent(t *testing.T) {
+	t.Parallel()
+	f := startCodex(t, map[string]any{})
+	workspace := f.workspace(t, newRepo(t))
+	listed := func(n sdui.Node) bool {
+		return slices.ContainsFunc(cardsOf(n, "list"), func(l sdui.Node) bool { return l.ID == "newWith/list" })
+	}
+	f.h.WaitSlot(t, workspace, "agents.sidebar", listed)
+
+	f.h.Event(t, workspace, "agents.sidebar", "newWith/list", "newWith", "agent:codex")
+
+	var rows []record
+	testutil.Eventually(t, func() bool {
+		rows = nil
+		return f.run(t, workspace, "agents.sessions", map[string]any{}, &rows) == nil && len(rows) == 1 && rows[0].Agent == "codex"
+	}, restartWait)
 }

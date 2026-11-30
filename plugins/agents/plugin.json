@@ -35,6 +35,7 @@
       {"keys": "delete", "action": "No to the focused item", "when": "an open items card or the Open queue has focus"},
       {"keys": "shift+delete", "action": "No to all of the session's open items", "when": "an open items card or the Open queue has focus"},
       {"keys": "cmd+return", "action": "Send answers; in the Open queue every answered session's; send a pending question's form; or the primary button of the Remove folder, Archive, Clean up worktrees or Add repos sheet (Close once something stayed); in Graphs, trust an untrusted graph (Trust… then Trust), continue an edge held at its round cap, else open the session of the step that needs you, else a running step's output, else the running or start step's session, or on a graph run it with its input", "when": "an open items card or the Open queue has focus, a question is pending and the composer is empty, or the Remove folder, Archive, Clean up worktrees or Add repos sheet is open; create or save the gate on the New gate or Edit gate sheet; Trust and run on a gate page whose graph changed; a graph or a run is open in Graphs"},
+      {"keys": "ctrl+cmd+n", "action": "New session with…: the agent list under ⌄ next to + in the Agents sidebar; ↑ ↓ move, ↩ starts a session with that agent, ⎋ closes", "when": "in Agents"},
       {"keys": "cmd+n", "action": "New gate: opens the New gate sheet; in Graphs, ask an agent to write a graph", "when": "in Gates or Graphs"},
       {"keys": "p", "action": "Pause or resume the gate", "when": "a gate is open in Gates"},
       {"keys": "e", "action": "Edit the gate: into (a Done gate: sessions, wrote), graph, rounds, paused", "when": "a gate is open in Gates"},
@@ -220,10 +221,11 @@
         "title": "Agent models",
         "hidden": true,
         "agent": true,
-        "description": "List the agents Clubmate can start, each with the models, effort levels and modes it offered on its latest new session, kept across restarts. Returns {agents: [{agent, label, state, models, efforts, modes, default}]}: agent the id for agents.new, label its name, state not installed (never ran), sign in (a session waits for a sign-in) or ready; models, efforts and modes [{value, label}], value to pass to agents.new; default the model it starts with. An agent that never ran has empty lists. Read-only.",
+        "description": "List the agents Clubmate can start, each with the models, effort levels and modes it offered on its latest new session, kept across restarts. Returns {agents: [{agent, label, state, word?, failure?, isDefault?, blocked?, models, efforts, modes, default}]}, the default agent first, then A-Z: agent the id for agents.new, label its name, state not installed, installing, sign in (a session waits for a sign-in), signing in (a browser sign-in runs), failed (the last browser sign-in failed, failure the agent's message) or ready; word the state in the words a picker shows (\"install · about 400 MB\", \"sign in\", \"signing in…\", \"sign-in failed\", \"installing…\"), \"default\" on the default agent when ready, else omitted when ready; isDefault on the agent that ⌘N starts; blocked, with root, the reason the agent can't start there (\"Codex can't run here: this repo has Tool call gates\"); models, efforts and modes [{value, label, short?}], value to pass to agents.new, short the model's short name for a session row; default the model it starts with. An agent that never ran has empty lists. Read-only.",
         "args": {
           "properties": {
-            "agent": {"type": "string", "enum": ["claude", "codex"], "description": "Only this agent; omit for every agent."}
+            "agent": {"type": "string", "enum": ["claude", "codex"], "description": "Only this agent; omit for every agent."},
+            "root": {"type": "string", "description": "A worktree or repo path: sets blocked on each agent that can't start there; omit for the workspace's current worktree."}
           }
         }
       },
@@ -1567,7 +1569,7 @@
         "remote": true,
         "agent": true,
         "readOnly": true,
-        "description": "Search the workspace's agent sessions, closed ones included, by title and by the text of the conversation (the user's prompts and the agent's replies; not thoughts or tool output). Case-insensitive substring match of the whole query. Returns at most 50 sessions, the ones whose title matches first, then the most recently updated: [{session, title, status, worktree, parentSession?, updatedAt, older?, hits: [{kind, turn?, snippet}]}]; older is true when the session is in Older (see agents.sessions); kind is title, prompt or reply, turn the turn of a prompt or reply, snippet up to 120 characters of plain text from about 12 characters before the match; at most 3 hits per session. For an agent caller, night sessions other than itself are left out. Non-destructive.",
+        "description": "Search the workspace's agent sessions, closed ones included, by title and by the text of the conversation (the user's prompts and the agent's replies; not thoughts or tool output). Case-insensitive substring match of the whole query. Returns at most 50 sessions, the ones whose title matches first, then the most recently updated: [{session, title, status, worktree, parentSession?, updatedAt, older?, hits: [{kind, turn?, snippet}]}]; older is true when the session is in Older (see agents.sessions); kind is title, agent (the session's agent, model or effort words matched; snippet those words), prompt or reply, turn the turn of a prompt or reply, snippet up to 120 characters of plain text from about 12 characters before the match; at most 3 hits per session. For an agent caller, night sessions other than itself are left out. Non-destructive.",
         "args": {
           "properties": {
             "query": {"type": "string", "description": "Text to look for; empty returns no sessions."}

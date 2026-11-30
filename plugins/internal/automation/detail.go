@@ -157,10 +157,10 @@ func Names(text string, titles map[string]string) string {
 	})
 }
 
-func Does(id, command string, args json.RawMessage, titles map[string]string, open Open) []sdui.Node {
+func Does(id, command string, args json.RawMessage, titles map[string]string, open Open, agent string) []sdui.Node {
 	var fields map[string]any
 	_ = json.Unmarshal(args, &fields)
-	rows := []sdui.Node{Property("Does", doesLine(command, fields, titles), "")}
+	rows := []sdui.Node{Property("Does", doesLine(command, fields, titles, agent), "")}
 	if prompt := Names(promptOf(fields), titles); prompt != "" {
 		rows = append(rows, sdui.Card("", "", sdui.WithLines(sdui.Text(prompt), promptLines)))
 	}
@@ -176,14 +176,14 @@ func Does(id, command string, args json.RawMessage, titles map[string]string, op
 	return rows
 }
 
-func doesLine(command string, fields map[string]any, titles map[string]string) string {
+func doesLine(command string, fields map[string]any, titles map[string]string, agent string) string {
 	str := func(key string) string {
 		s, _ := fields[key].(string)
 		return strings.TrimSpace(s)
 	}
 	switch command {
 	case agentNew:
-		parts := []string{"Start an agent", cmp.Or(Capitalize(str("agent")), "Claude")}
+		parts := []string{"Start an agent", cmp.Or(agent, Capitalize(str("agent")), "Claude")}
 		if branch := str("branch"); branch != "" {
 			return strings.Join(append(parts, "new session in worktree "+branch), " · ")
 		}

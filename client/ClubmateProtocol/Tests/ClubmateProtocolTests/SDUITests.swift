@@ -22,6 +22,14 @@ final class SDUITests: XCTestCase {
         XCTAssertEqual(DiffLine.rows(lines, fold: false).count, 5)
     }
 
+    func testTreeItemDecodesMarkAndTrail() throws {
+        let json = #"{"id": "s", "label": "Fix login", "mark": {"monogram": "Co", "label": "Codex · 6 Astra"}, "trail": "6ast"}"#
+        let item = try XCTUnwrap(SDUITreeItem(JSONDecoder().decode(JSONValue.self, from: Data(json.utf8))))
+
+        XCTAssertEqual(item.mark, SDUITreeMark(monogram: "Co", label: "Codex · 6 Astra"))
+        XCTAssertEqual(item.trail, "6ast")
+    }
+
     func testItemDecodesCaptionAndSection() throws {
         let json = #"{"type": "list", "id": "pick", "props": {"focus": "a", "filter": {"placeholder": "Filter sessions", "minRows": 10}, "items": [{"id": "s", "label": "Suggested", "section": true}, {"id": "a", "label": "Fix login", "caption": "opened this review · 3 m"}, {"id": "b", "label": "Refactor", "caption": "wt-2 · 1 h"}]}}"#
         let list = try JSONDecoder().decode(SDUINode.self, from: Data(json.utf8))

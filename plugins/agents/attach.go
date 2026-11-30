@@ -136,7 +136,11 @@ func (a *app) attachAgent(s *session) (*agentProc, error) {
 		}
 	}
 	if rec.AgentSessionID != "" && (prompted || rec.Aside != nil) {
-		return p, a.resumeOn(ctx, s, p, rec, extra)
+		err := a.resumeOn(ctx, s, p, rec, extra)
+		if err == nil {
+			a.signedIn(rec.Agent)
+		}
+		return p, err
 	}
 	sp, hookDir := a.sessionParams(ctx, rec)
 	extra = slices.Concat(extra, sp.ExtraDirs)
@@ -164,7 +168,10 @@ func (a *app) attachAgent(s *session) (*agentProc, error) {
 		return nil, fmt.Errorf("%s: bad response %s", method, raw)
 	}
 	a.catalog.note(rec.Agent, res.Modes, res.ConfigOptions)
-	if !p.register(res.SessionID, s) {
+	a.signedIn(rec.Agent)
+	registered := p.register(res.SessionID, s)
+	a.agentsChanged()
+	if !registered {
 		a.dropAttached(p, res.SessionID)
 		return nil, errClosed
 	}

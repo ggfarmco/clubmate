@@ -15,6 +15,7 @@ import (
 	"clubmate/plugins/agents/agent"
 	_ "clubmate/plugins/agents/agent/modules"
 	"clubmate/plugins/agents/api"
+	"clubmate/plugins/internal/agentpick"
 )
 
 const (
@@ -173,9 +174,9 @@ func (o startOptions) check() error {
 		return fmt.Errorf("%w: unknown agent %q", errStartOption, o.Agent)
 	case len(o.Model) > maxStartValue || len(o.Effort) > maxStartValue:
 		return fmt.Errorf("%w: model and effort are at most %d characters", errStartOption, maxStartValue)
-	case o.Mode != "" && cmp.Or(o.Agent, agentClaude) != agentClaude:
-		return fmt.Errorf("%w: mode is only for %s", errStartOption, agentClaude)
-	case o.Mode != "" && !slices.ContainsFunc(api.ClaudeModes, func(m api.Mode) bool { return m.ID == o.Mode }):
+	case len(o.Mode) > maxStartValue:
+		return fmt.Errorf("%w: mode is at most %d characters", errStartOption, maxStartValue)
+	case o.Mode != "" && cmp.Or(o.Agent, agentClaude) == agentClaude && !slices.ContainsFunc(api.ClaudeModes, func(m api.Mode) bool { return m.ID == o.Mode }):
 		return fmt.Errorf("%w: unknown mode %q", errStartOption, o.Mode)
 	case o.Where != "" && o.Where != whereNew:
 		return fmt.Errorf("%w: where must be empty or %q", errStartOption, whereNew)
@@ -276,7 +277,7 @@ func (b *backlog) getCmd(ctx context.Context, cmd pluginsdk.CommandRun, args com
 	owners := b.ownerLabels(ctx, cmd.WorkspaceID, &t)
 	out.Primary = primary(&t, owners[t.ClaimedBy])
 	if out.Primary != nil && out.Primary.Action == actStart {
-		out.Primary.Start = startChoicesFor(&t, linked)
+		out.Primary.Start = startChoicesFor(&t, linked, b.catalog(ctx, cmd.WorkspaceID))
 	}
 	out.History, out.LastOwner, out.OwnerState = ownerLines(t, owners)
 	all, err := b.store.list(ctx, cmd.WorkspaceID)
@@ -539,6 +540,9 @@ func (b *backlog) takeBack(ctx context.Context, workspaceID string, id int, seen
 
 func (b *backlog) startAgent(ctx context.Context, workspaceID, caller string, id int, seen string, opts startOptions) (startResult, error) {
 	if err := opts.check(); err != nil {
+		return startResult{}, err
+	}
+	if err := b.checkMode(ctx, workspaceID, opts); err != nil {
 		return startResult{}, err
 	}
 	t, release, err := b.store.reserve(ctx, workspaceID, id, seen, func(t *Task) error {
@@ -826,4 +830,33 @@ func ownsLine(id int) string {
 func known(id string) bool {
 	_, ok := agent.Get(id)
 	return ok
+}
+
+func (b *backlog) catalog(ctx context.Context, workspaceID string) agentpick.Catalog {
+	cat, err := b.fetchCatalog(ctx, workspaceID)
+	logError("read the agent catalog", err)
+	return cat
+}
+
+func (b *backlog) fetchCatalog(ctx context.Context, workspaceID string) (agentpick.Catalog, error) {
+	return agentpick.Fetch(ctx, func(ctx context.Context, args json.RawMessage) (json.RawMessage, error) {
+		var raw json.RawMessage
+		err := b.h.RunCommand(ctx, agentpick.Command, workspaceID, args, &raw)
+		return raw, err
+	}, b.root(ctx, workspaceID))
+}
+
+func (b *backlog) checkMode(ctx context.Context, workspaceID string, o startOptions) error {
+	if o.Mode == "" || cmp.Or(o.Agent, agentClaude) == agentClaude {
+		return nil
+	}
+	cat, err := b.fetchCatalog(ctx, workspaceID)
+	if err != nil {
+		return fmt.Errorf("%w: can't check mode %q: the agent catalog is unavailable: %w", errStartOption, o.Mode, err)
+	}
+	a := cat.Agent(o.Agent)
+	if slices.ContainsFunc(a.Modes, func(m agentpick.Option) bool { return m.Value == o.Mode }) {
+		return nil
+	}
+	return fmt.Errorf("%w: unknown mode %q for %s", errStartOption, o.Mode, a.Label)
 }

@@ -93,6 +93,9 @@ type record struct {
 	FirstMode       string         `json:"firstMode,omitempty"`
 	StartModel      string         `json:"startModel,omitempty"`
 	StartEffort     string         `json:"startEffort,omitempty"`
+	ModelID         string         `json:"modelId,omitempty"`
+	ModelName       string         `json:"modelName,omitempty"`
+	EffortName      string         `json:"effortName,omitempty"`
 	Exp             *expTag        `json:"exp,omitempty"`
 	StartNotice     string         `json:"startNotice,omitempty"`
 	Night           string         `json:"night,omitempty"`
@@ -136,6 +139,9 @@ type record struct {
 type sessionInfo struct {
 	record
 	AgentLabel      string             `json:"agentLabel,omitempty"`
+	AgentMark       *agentMark         `json:"agentMark,omitempty"`
+	ModelShort      string             `json:"modelShort,omitempty"`
+	AgentWords      string             `json:"agentWords,omitempty"`
 	Can             api.Can            `json:"can,omitzero"`
 	Kind            string             `json:"kind,omitempty"`
 	RowDetail       string             `json:"rowDetail,omitempty"`

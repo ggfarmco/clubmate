@@ -187,6 +187,7 @@ actor FixtureServer {
     private var ownName: String?
 
     private var sessions: [[String: JSONValue]] = []
+    private var agentModels: JSONValue = .null
     private lazy var olderRows: [[String: JSONValue]] = Self.olderRows(sessions.first)
     private var others: [[String: JSONValue]] = []
     private var transcripts: [String: [String: JSONValue]] = [:]
@@ -233,6 +234,7 @@ actor FixtureServer {
             (try? JSONDecoder().decode(JSONValue.self, from: Data(contentsOf: directory.appending(path: name)))) ?? .null
         }
         let list = decode("agents-sessions.json").arrayValue ?? []
+        agentModels = decode("agents-models.json")
         var sessions: [[String: JSONValue]] = []
         for (index, value) in list.enumerated() {
             guard case .object(var fields) = value else { continue }
@@ -595,7 +597,7 @@ actor FixtureServer {
         let params = request["params"] ?? .null
         switch request["method"]?.stringValue {
         case "hello":
-            let commands = ["agents.sessions", "agents.transcript", "agents.prompt", "agents.cancel", "agents.stop-subagent", "agents.permission", "agents.elicitation", QuizCommand.answer, GuideCommand.stepAct, GuideCommand.tourOffer, "agents.new", "agents.close", "agents.reviewed", "agents.resume", "agents.handoff", "agents.mode", "agents.config", "agents.notify", "agents.search", AgentCommand.sessionsOlder, "backlog.list", "backlog.get", "backlog.add", "backlog.update", "backlog.claim", "backlog.release", "backlog.done", "backlog.close", "backlog.start", "backlog.takeback", "docs.read", "docs.list", "agents.image", AgentCommand.toolCall, "voice.start", "voice.audio", "voice.end", "voice.cancel", "voice.state", "voice.confirm", "voice.settings", "awake.state", "awake.set", "awake.settings-set", "agents.usage", "agents.graph-show", "agents.graph-approve", "agents.graph-continue", "agents.graph-stop", OpenCommand.answer, OpenCommand.later, OpenCommand.backlog, OpenCommand.no, OpenCommand.queue, OpenCommand.convert, TaskCommand.connectAnswer, TaskCommand.landAnswer, TaskCommand.landCommits, TaskCommand.repoFix, TaskCommand.repoLeave, TaskCommand.archivePlan, TaskCommand.archive, TaskCommand.folderRemove, AsideCommand.ask, AsideCommand.summary, AsideCommand.send, AsideCommand.pick, AsideCommand.keep, AsideCommand.busy].map(JSONValue.string) + (WikiFixture.on ? [.string("wiki.locate")] : [])
+            let commands = ["agents.sessions", "agents.transcript", "agents.prompt", "agents.cancel", "agents.stop-subagent", "agents.permission", "agents.elicitation", QuizCommand.answer, GuideCommand.stepAct, GuideCommand.tourOffer, "agents.new", "agents.close", "agents.reviewed", "agents.resume", "agents.handoff", "agents.mode", "agents.config", "agents.notify", "agents.search", AgentCommand.sessionsOlder, "backlog.list", "backlog.get", "backlog.add", "backlog.update", "backlog.claim", "backlog.release", "backlog.done", "backlog.close", "backlog.start", "backlog.takeback", "docs.read", "docs.list", "agents.image", AgentCommand.toolCall, "voice.start", "voice.audio", "voice.end", "voice.cancel", "voice.state", "voice.confirm", "voice.settings", "awake.state", "awake.set", "awake.settings-set", "agents.usage", "agents.graph-show", "agents.graph-approve", "agents.graph-continue", "agents.graph-stop", OpenCommand.answer, OpenCommand.later, OpenCommand.backlog, OpenCommand.no, OpenCommand.queue, OpenCommand.convert, TaskCommand.connectAnswer, TaskCommand.landAnswer, TaskCommand.landCommits, TaskCommand.repoFix, TaskCommand.repoLeave, TaskCommand.archivePlan, TaskCommand.archive, TaskCommand.folderRemove, AsideCommand.ask, AsideCommand.summary, AsideCommand.send, AsideCommand.pick, AsideCommand.keep, AsideCommand.busy].map(JSONValue.string) + (WikiFixture.on ? [.string("wiki.locate")] : []) + (agentModels == .null ? [] : [.string("agents.models")])
             return (200, Self.json(["result": .object(["computer": computer, "version": .string("0.0.13"), "commands": .array(commands), "topics": .array([.string("agents.changed"), .string("backlog.changed"), .string("docs.changed"), .string("docs.opened"), .string("notify.posted"), .string("voice.changed"), .string("voice.settings-changed"), .string("awake.changed"), .string("agents.usage")]), "ui": .bool(!UserDefaults.standard.bool(forKey: "noUIBridge")), "reports": .bool(true), "rename": .bool(true)])]))
         case "report":
             return (200, Self.json(["result": .object(["id": .string("r-fixture")])]))
@@ -711,6 +713,8 @@ actor FixtureServer {
             var reply: [String: JSONValue] = ["sessions": .array(page.map(Self.listKeyed).map(JSONValue.object)), "count": .number(Double(rows.count))]
             if start + page.count < rows.count { reply["next"] = .string("fx.older.\(start + page.count)") }
             return .object(reply)
+        case "agents.models":
+            return agentModels
         case "agents.sessions":
             if workspace == self.workspace { scheduleHeldChange() }
             if workspace == FixtureMac.homeWorkspace { return .array([]) }
@@ -1066,9 +1070,17 @@ actor FixtureServer {
     }
 
     private func configure(_ session: String, id: String, value: String) {
+        if case .array(var pickers) = transcripts[session]?["pickers"] {
+            for index in pickers.indices where pickers[index]["id"]?.stringValue == id {
+                guard case .object(var fields) = pickers[index] else { continue }
+                fields["value"] = .string(value)
+                pickers[index] = .object(fields)
+            }
+            transcripts[session]?["pickers"] = .array(pickers)
+        }
         switch id {
         case "afk":
-            update(session) { $0["afk"] = .bool(value == "on") }
+            update(session) { $0["afk"] = .bool(value == "on" || value == "true") }
         case "finish":
             update(session) { $0["finish"] = .string(value) }
         case "advisor":
@@ -1128,12 +1140,26 @@ actor FixtureServer {
         let option = { (value: String, label: String) in JSONValue.object(["value": .string(value), "label": .string(label)]) }
         let description = task["description"]?.stringValue ?? ""
         return .object([
-            "agents": .array([option("claude", "Claude")]),
+            "agents": .array(startAgents(option)),
             "modes": .array([option("", "Last used"), option("default", "Ask before edits"), option("acceptEdits", "Accept edits"), option("plan", "Plan"), option("bypassPermissions", "Bypass permissions")]),
             "where": .array([option("", "this worktree"), option("worktree", "a new worktree · backlog/\(number.dropFirst())-\(slug)")]),
             "prompt": .string("Backlog task \(number): \(title)" + (description.isEmpty ? "" : "\n\n" + description)),
             "owns": .string("The session owns \(number) until it ends or you take it back."),
         ])
+    }
+
+    private func startAgents(_ option: (String, String) -> JSONValue) -> [JSONValue] {
+        guard let agents = agentModels["agents"]?.arrayValue else { return [option("claude", "Claude")] }
+        return agents.map { a in
+            var out: [String: JSONValue] = ["value": a["agent"] ?? .null, "label": a["label"] ?? .null]
+            for key in ["word", "blocked"] {
+                if let value = a[key] { out[key] = value }
+            }
+            for (key, first) in [("models", "Default"), ("efforts", "Default"), ("modes", "Last used")] {
+                out[key] = .array([option("", first)] + (a[key]?.arrayValue ?? []))
+            }
+            return .object(out)
+        }
     }
 
     private func owned(_ task: inout [String: JSONValue], who: String, what: String, session: JSONValue? = nil) {

@@ -51,13 +51,15 @@ public struct SDUIFlow: Sendable, Equatable {
         public let start: Bool
         public let tooltip: String?
         public let kind: String?
+        public let kindLabel: String?
+        public let detail: String?
         public let command: String?
         public let since: Date?
         public let timeout: Int
         public let tag: String?
         public let outs: [Out]
 
-        public init(id: String, label: String, state: String, tone: String? = nil, icon: String? = nil, attention: Bool = false, pending: Bool = false, ghost: Bool = false, start: Bool = false, tooltip: String? = nil, kind: String? = nil, command: String? = nil, since: Date? = nil, timeout: Int = 0, tag: String? = nil, outs: [Out]) {
+        public init(id: String, label: String, state: String, tone: String? = nil, icon: String? = nil, attention: Bool = false, pending: Bool = false, ghost: Bool = false, start: Bool = false, tooltip: String? = nil, kind: String? = nil, kindLabel: String? = nil, detail: String? = nil, command: String? = nil, since: Date? = nil, timeout: Int = 0, tag: String? = nil, outs: [Out]) {
             self.id = id
             self.label = label
             self.state = state
@@ -69,6 +71,8 @@ public struct SDUIFlow: Sendable, Equatable {
             self.start = start
             self.tooltip = tooltip
             self.kind = kind
+            self.kindLabel = kindLabel
+            self.detail = detail
             self.command = command
             self.since = since
             self.timeout = timeout
@@ -92,6 +96,8 @@ public struct SDUIFlow: Sendable, Equatable {
                 start: fields["start"]?.boolValue ?? false,
                 tooltip: fields["tooltip"]?.stringValue,
                 kind: fields["kind"]?.stringValue,
+                kindLabel: fields["kindLabel"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 },
+                detail: fields["detail"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 },
                 command: fields["command"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 },
                 since: SDUIRunstrip.date(fields["since"]),
                 timeout: max(0, SDUIFlow.int(fields["timeout"]) ?? 0),

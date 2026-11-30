@@ -28,8 +28,8 @@ const (
 	emitAction     = "triggers.emit"
 )
 
-func doesFlow(j *Job, titles, statuses map[string]string) sdui.Node {
-	label, state, icon := actionLabel(j, titles)
+func doesFlow(j *Job, titles, statuses map[string]string, agent string) sdui.Node {
+	label, state, icon := actionLabel(j, titles, agent)
 	counts := map[string]int{}
 	var lastOK time.Time
 	for _, r := range j.History {
@@ -71,7 +71,7 @@ func doesFlow(j *Job, titles, statuses map[string]string) sdui.Node {
 	}
 	markers := []sdui.FlowMarker{{ID: whenMarker, Kind: sdui.MarkerSchedule, Label: j.Schedule.Describe()}}
 	edges := []sdui.FlowEdge{{From: whenMarker, To: actionCard, State: start}}
-	cards := []sdui.FlowCard{{ID: actionCard, Label: label, State: state, Icon: icon, Tooltip: automation.Names(doesTooltip(j, titles), titles), Outs: outs}}
+	cards := []sdui.FlowCard{{ID: actionCard, Label: label, State: state, Icon: icon, Tooltip: automation.Names(doesTooltip(j, titles, agent), titles), Outs: outs}}
 	route := func(out sdui.FlowOut, to, tooltip string) {
 		edge := sdui.FlowEdge{From: actionCard, Out: out.ID, To: to, State: out.State, Tooltip: tooltip}
 		if out.ID == outOK && !j.Enabled {
@@ -138,7 +138,7 @@ func sessionCard(id string, titles, statuses map[string]string, lastOK time.Time
 	return card
 }
 
-func actionLabel(j *Job, titles map[string]string) (label, state, icon string) {
+func actionLabel(j *Job, titles map[string]string, agent string) (label, state, icon string) {
 	var args map[string]any
 	_ = json.Unmarshal(j.Args, &args)
 	str := func(key string) string {
@@ -147,9 +147,10 @@ func actionLabel(j *Job, titles map[string]string) (label, state, icon string) {
 	}
 	switch j.Command {
 	case agentNewCommand:
-		state = cmp.Or(automation.Capitalize(str("agent")), "Claude") + " · new session"
+		who := cmp.Or(agent, automation.Capitalize(str("agent")), "Claude")
+		state = who + " · new session"
 		if branch := str("branch"); branch != "" {
-			state = cmp.Or(automation.Capitalize(str("agent")), "Claude") + " · worktree " + branch
+			state = who + " · worktree " + branch
 		}
 		return "Start an agent", state, "sparkles"
 	case promptAction:
@@ -163,8 +164,8 @@ func actionLabel(j *Job, titles map[string]string) (label, state, icon string) {
 	return "A command that is no longer installed", "", "powerplug"
 }
 
-func doesTooltip(j *Job, titles map[string]string) string {
-	label, state, _ := actionLabel(j, titles)
+func doesTooltip(j *Job, titles map[string]string, agent string) string {
+	label, state, _ := actionLabel(j, titles, agent)
 	if state == "" {
 		return label
 	}
