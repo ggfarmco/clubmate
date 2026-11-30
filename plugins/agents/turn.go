@@ -77,6 +77,7 @@ func (a *app) prompt(workspaceID string, args promptArgs) error {
 		return err
 	}
 	if args.From == "" {
+		a.routeFirst(s, args.Text)
 		err := a.submit(s, &args)
 		if err == nil {
 			s.clearDraft()
