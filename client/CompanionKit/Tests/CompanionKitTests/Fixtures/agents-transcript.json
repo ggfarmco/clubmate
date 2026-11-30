@@ -12,6 +12,7 @@
     "modeLabel": "Ask before edits",
     "turns": 1,
     "finish": "ask",
+    "handoff": "context",
     "createdAt": "2026-10-30T09:41:00Z",
     "updatedAt": "2026-10-30T09:41:00Z",
     "asks": false,
@@ -456,7 +457,7 @@
       "id": "handoff",
       "title": "Handoff",
       "help": "Hands the session off to a fresh one by itself when a turn ends: after it landed into the default branch with no child running, or once its context is over 250k",
-      "value": "off",
+      "value": "context",
       "options": [
         {
           "value": "off",

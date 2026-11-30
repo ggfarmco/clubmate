@@ -55,6 +55,13 @@ func (a *app) setHandoff(s *session, value string) error {
 	return nil
 }
 
+func defaultHandoff(rec record) string {
+	if rec.Run != nil || rec.GateFor != nil || rec.restricted() {
+		return ""
+	}
+	return handoffContext
+}
+
 func handoffOn(setting, trigger string) bool {
 	return setting == trigger || setting == handoffEither
 }
