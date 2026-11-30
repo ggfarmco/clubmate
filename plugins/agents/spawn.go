@@ -89,6 +89,15 @@ func (a *app) newSession(ctx context.Context, h *pluginsdk.Host, workspaceID, fr
 			rec.ParentSession, rec.Root, root = prec.ID, cmp.Or(prec.Root, prec.ID), prec.Worktree
 		}
 	}
+	if args.Worktree != "" {
+		if args.Repo != "" {
+			return newResult{}, errWorktreeRepo
+		}
+		if err := workspaceWorktree(ctx, p, args.Worktree); err != nil {
+			return newResult{}, err
+		}
+		root = args.Worktree
+	}
 	origin := root
 	var plan worktreeNewArgs
 	var ready *setup
@@ -109,12 +118,6 @@ func (a *app) newSession(ctx context.Context, h *pluginsdk.Host, workspaceID, fr
 			return newResult{}, err
 		}
 		ready = newSetup(plan)
-	}
-	if args.worktree != "" {
-		if err := workspaceWorktree(ctx, p, args.worktree); err != nil {
-			return newResult{}, err
-		}
-		root = args.worktree
 	}
 	rec.Worktree = root
 	if args.Repo != "" {

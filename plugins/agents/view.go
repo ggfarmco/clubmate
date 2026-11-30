@@ -88,6 +88,7 @@ type screen struct {
 	Branch       string
 	Parent       string
 	Crumb        *repoCrumb
+	Place        *sdui.HeaderBadge
 	Folders      pluginsdk.Workspace
 	Children     string
 	Row          sessionRow
@@ -429,6 +430,9 @@ func header(sc screen) sdui.Node {
 		}
 		if sc.Crumb != nil && sc.Crumb.Waits != "" {
 			badges = append(badges, sdui.HeaderBadge{Text: sc.Crumb.Waits})
+		}
+		if sc.Place != nil {
+			badges = append(badges, *sc.Place)
 		}
 		if pill, ok := reposPill(rec); ok {
 			buttons = append(buttons, pill)

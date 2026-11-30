@@ -46,6 +46,15 @@ struct StackNodeView: View {
     }
 
     var body: some View {
+        if let key = node.string("footer"), popover?.footer != key {
+            EmptyView()
+        } else {
+            content
+        }
+    }
+
+    @ViewBuilder
+    private var content: some View {
         switch node.string("inset") {
         case "bar": bar
         case "foot":

@@ -192,15 +192,38 @@ struct ListNodeView: View {
         return shown
     }
 
-    private var rows: [SDUIItem] { shownItems.filter { !$0.section } }
+    private var create: SDUIListCreate? { node.listCreate() }
+
+    private var createItem: SDUIItem? {
+        guard let create else { return nil }
+        let empty = query.trimmingCharacters(in: .whitespaces).isEmpty
+        var fields: [String: JSONValue] = ["id": .string(SDUIPopover.createCursor), "label": .string(create.label(for: query)), "icon": .string("plus"), "disabled": .bool(empty)]
+        if empty, let hint = create.hint { fields["detail"] = .string(hint) }
+        if let footer = create.footer { fields["footer"] = .string(footer) }
+        return SDUIItem(.object(fields))
+    }
+
+    private var rows: [SDUIItem] { shownItems.filter { !$0.section } + (createItem.map { [$0] } ?? []) }
+
+    private var drawn: [SDUIItem] { shownItems + (createItem.map { [$0] } ?? []) }
+
+    private var scrollCap: CGFloat? {
+        guard popover != nil, picking else { return nil }
+        let window = NSApp.mainWindow?.frame.height ?? NSScreen.main?.visibleFrame.height ?? 800
+        let cap = max(theme.rowHeight * 4, window - Self.windowMargin - Self.chromeAllowance)
+        return min(cap, CGFloat(drawn.count) * theme.rowHeight + theme.spacing.m)
+    }
+
+    private static let windowMargin: CGFloat = 80
+    private static let chromeAllowance: CGFloat = 200
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if let filter {
                 filterField(filter)
             }
-            LazyVStack(alignment: .leading, spacing: 0) {
-                ForEach(Array(shownItems.enumerated()), id: \.element.id) { index, item in
+            capped(LazyVStack(alignment: .leading, spacing: 0) {
+                ForEach(Array(drawn.enumerated()), id: \.element.id) { index, item in
                     if item.section {
                         SectionRow(item: item, first: index == 0)
                             .id(item.id)
@@ -208,7 +231,7 @@ struct ListNodeView: View {
                         listRow(item)
                     }
                 }
-            }
+            })
             .focusable()
             .focusEffectDisabled()
             .focused($focused)
@@ -223,6 +246,11 @@ struct ListNodeView: View {
         .onChange(of: node.string("focus"), initial: true) { _, value in
             if let value { cursor = value }
         }
+        .onChange(of: node.string("query"), initial: true) { _, value in
+            if let value { query = value }
+        }
+        .onChange(of: cursor, initial: true) { report() }
+        .onChange(of: query) { report() }
         .onChange(of: query) { clampCursor() }
         .onChange(of: rows.map(\.id)) { clampCursor() }
         .onChange(of: router?.pending, initial: true) {
@@ -234,10 +262,30 @@ struct ListNodeView: View {
         }
     }
 
+    @ViewBuilder
+    private func capped(_ content: some View) -> some View {
+        if let scrollCap {
+            ScrollView {
+                content
+            }
+            .frame(height: scrollCap)
+            .clipped()
+        } else {
+            content
+        }
+    }
+
+    private func report() {
+        guard picking, let popover else { return }
+        popover.cursor = cursor
+        popover.query = query
+        popover.footer = rows.first { $0.id == cursor }?.footer
+    }
+
     private func listRow(_ item: SDUIItem) -> some View {
         let current: Bool = picking ? item.id == cursor : item.id == selected
-        let cap: String? = picking && focused && item.id == cursor ? "↩" : nil
-        return ItemRow(item: item, selected: current, active: focused, tone: item.tone, keyCap: cap, badgeTone: item.tone) {
+        let cap: String? = picking && focused && item.id == cursor && !item.disabled ? "↩" : nil
+        return ItemRow(item: item, selected: current, active: focused, faint: item.faint, tone: item.tone, keyCap: cap, badgeTone: item.tone) {
             focused = true
             cursor = item.id
             select(item.id)
@@ -291,9 +339,14 @@ struct ListNodeView: View {
     }
 
     private func select(_ id: String) {
-        selected = id
-        dispatch(node, .select(id))
-        popover?.dismiss()
+        if let item = rows.first(where: { $0.id == id }), item.disabled { return }
+        if id == SDUIPopover.createCursor, let create {
+            dispatch(node, .named(create.action, .object(["text": .string(query)])))
+        } else {
+            selected = id
+            dispatch(node, .select(id))
+        }
+        if popover?.held != true { popover?.dismiss() }
     }
 
     private func handle(_ event: NSEvent) -> Bool {
@@ -527,6 +580,9 @@ struct TreeNodeView: View {
                 }
             }
             .itemMenu(row.item.item.menu) { dispatch.choose($0, item: row.item.target, in: node) }
+            .modifier(RowAdd(add: row.item.add, cursor: cursor) {
+                if let add = row.item.add { dispatch(node, .named(add.action, .string(row.id))) }
+            })
         }
     }
 
@@ -620,6 +676,40 @@ struct TreeNodeView: View {
         case .last: dispatch(node, .named(TreeChord.lastAction, .null))
         case .composer: router?.requestMain(from: sidebarSlot ?? dispatch.slot)
         case .tree, nil: break
+        }
+    }
+}
+
+private struct RowAdd: ViewModifier {
+    let add: SDUITreeDock.Add?
+    let cursor: Bool
+    let fire: () -> Void
+
+    @State private var hovering = false
+    @Environment(\.theme) private var theme
+
+    func body(content: Content) -> some View {
+        if let add {
+            content
+                .onHover { hovering = $0 }
+                .overlay(alignment: .trailing) {
+                    if hovering || cursor {
+                        Button(action: fire) {
+                            Image(systemName: "plus")
+                                .font(theme.uiSmall)
+                                .foregroundStyle(theme.text2)
+                                .frame(width: theme.rowHeight, height: theme.rowHeight)
+                                .background(RoundedRectangle(cornerRadius: theme.radius.s).fill(theme.surface2))
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .help(add.help ?? add.label)
+                        .accessibilityLabel(add.label)
+                        .padding(.trailing, theme.spacing.s)
+                    }
+                }
+        } else {
+            content
         }
     }
 }

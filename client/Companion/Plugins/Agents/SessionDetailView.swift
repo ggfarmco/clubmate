@@ -1667,6 +1667,7 @@ struct ComposerView: View {
     let session: AgentSession?
     let enabled: Bool
     var blocked: String? = nil
+    var canSend = true
     let sending: Bool
     var wide = false
     var hint: String?
@@ -1838,7 +1839,7 @@ struct ComposerView: View {
         }
         .buttonStyle(.glassProminent)
         .buttonBorderShape(.circle)
-        .disabled(empty || sending || importing > 0 || attachedBytes > ComposerAttachment.maxBytes)
+        .disabled(!canSend || empty || sending || importing > 0 || attachedBytes > ComposerAttachment.maxBytes)
         .accessibilityLabel(session?.sendLabel ?? "Send")
     }
 

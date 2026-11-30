@@ -123,6 +123,7 @@ type uiEventParams struct {
 	Value       json.RawMessage `json:"value"`
 	Agent       bool            `json:"agent,omitempty"`
 	Caller      string          `json:"caller,omitempty"`
+	Modifiers   []string        `json:"modifiers,omitempty"`
 }
 
 type capabilitiesResult struct {

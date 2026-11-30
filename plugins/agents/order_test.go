@@ -36,7 +36,7 @@ func sidebarOrder(recs []record) []string {
 	for _, rec := range recs {
 		rows = append(rows, sessionRow{Rec: rec})
 	}
-	tree := sidebarView(rows, "", map[string]bool{expandPrefix + "agt_b2": false, closedKey: false}, time.Now(), orderHome, groupKeys(recs, orderHome), false, sidebarSearch{}, 0, sidebarPlus{}, nil)
+	tree := sidebarView(rows, "", map[string]bool{expandPrefix + "agt_b2": false, closedKey: false}, time.Now(), orderHome, groupKeys(recs, orderHome), sidebarSearch{}, 0, sidebarPlus{}, nil)
 	var walk func(items []sdui.TreeItem) []string
 	walk = func(items []sdui.TreeItem) []string {
 		var out []string
@@ -197,7 +197,7 @@ func TestListRowsSendTheMacRowWords(t *testing.T) {
 	assert.Equal(t, []docWaiting{{Path: "/r/m/docs/agents.md", Title: "agents.md"}, {Path: "/r/m/a.md", Title: "Plan"}}, infos[2].DocsWaiting)
 	assert.Equal(t, []int{0, 0, 0, 3, 0, 0}, []int{infos[0].ListOpen, infos[1].ListOpen, infos[2].ListOpen, infos[3].ListOpen, infos[4].ListOpen, infos[5].ListOpen})
 
-	tree := sidebarView(rows, "", map[string]bool{}, t0, orderHome, groupKeys(recs, orderHome), false, sidebarSearch{}, 0, sidebarPlus{}, inboxOf(infos))
+	tree := sidebarView(rows, "", map[string]bool{}, t0, orderHome, groupKeys(recs, orderHome), sidebarSearch{}, 0, sidebarPlus{}, inboxOf(infos))
 	items := nodesOf(tree, "tree")[0].Props["items"].([]sdui.TreeItem)
 	for _, id := range []string{"agt_w", "agt_e", "agt_d", "agt_o", "agt_q", runPrefix + "run_1"} {
 		item := findItem(items, id)

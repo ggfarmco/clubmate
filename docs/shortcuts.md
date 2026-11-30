@@ -91,7 +91,8 @@ A plugin button with a `shortcut` prints it (`⌘R`) and presses on it while the
 | ⌘↩ | Add the ticked repos, on the Add repos sheet (⎋ cancels) | agents |
 | ⌘↩ | Create gate on the New gate sheet, Save on the Edit gate sheet (⎋ cancels) | agents |
 | ⌘↩ | Trust and run on a gate page whose graph changed (the trust card; Mac only) | agents |
-| ⌃⌘N | New session with…: opens the popover of the ⌄ next to + in the Agents sidebar: New session (⌘N), New in worktree… and every agent with its state word ("install · about 400 MB", "sign in"; "can't run here" with the reason under it in a repo with Tool call gates), the default first; ↑ ↓ move, ↩ starts a session with that agent, / or ↩ in the filter field (past 8 agents) filters, ⎋ closes | agents |
+| ⌃⌘N | New session in…: opens the picker of the ⌄ next to + in the Agents sidebar to pick the worktree and the agent; the workspace does not switch. Worktrees view: type to filter worktrees and branches · ↑ ↓ move · ↩ start in the highlighted row · ⌘↩ new branch from the typed text · ⇥ Agent view · ⎋ close. Agent view: type to filter (past 8 agents) · ↑ ↓ move · ↩ pick and go back · ⌘↩ pick and start · ⎋ or ⇧⇥ back to Worktrees | agents |
+| ⌥-click + | New session in… on that +'s worktree: the sidebar's + opens it on the current worktree, the + on a worktree group header (shown on hover or with the keyboard cursor; a plain click starts the default agent there at once) on that worktree | agents |
 | ⌘N | New gate: opens the New gate sheet (on How gates work in Agents; also + on the docked Gates row and New gate… in ⌘K) | agents |
 | P | Pause or resume the gate open in Agents | agents |
 | E | Edit the gate open in Agents: which landings it holds (Into) or, for a Done gate, which sessions (Sessions) and what they wrote (Wrote), the graph that decides, its rounds and whether it is paused | agents |

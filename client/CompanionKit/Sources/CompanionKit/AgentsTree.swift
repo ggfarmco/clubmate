@@ -48,6 +48,11 @@ public struct ListSection: Sendable, Equatable, Identifiable {
         kind == .closed || kind == .older || kind == .service
     }
 
+    public var worktree: String? {
+        guard case .worktree = kind else { return nil }
+        return nodes.first?.session.worktree.nilIfEmpty
+    }
+
     public func title(now: Date, calendar: Calendar = .autoupdatingCurrent) -> String? {
         guard case .paused(let until) = kind, let until else { return title }
         return "Paused until \(LimitWindow.clock(until, now: now, calendar: calendar))"

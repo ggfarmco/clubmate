@@ -1480,7 +1480,7 @@ func (a *app) gateNode(workspaceID, name, cwd string, gf gateFor) func(context.C
 			Model:     n.Model,
 			Effort:    n.Effort,
 			Notify:    notifyNeedsInput,
-			worktree:  cwd,
+			Worktree:  cwd,
 			gate:      &node,
 			startedBy: gf.Lander,
 		})

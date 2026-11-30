@@ -22,9 +22,6 @@ import (
 const (
 	actNew         = "new"
 	actNewWith     = "newWith"
-	actNewBranch   = "newBranch"
-	actShowBranch  = "showBranch"
-	actHideBranch  = "hideBranch"
 	actSelect      = "select"
 	actSearch      = "search"
 	actExpand      = "expand"
@@ -86,14 +83,13 @@ const (
 
 var (
 	errUnknownAction = errors.New("unknown action")
-	errNoBranch      = errors.New("type a branch name for the new worktree")
 	errNoSelection   = errors.New("no selection in the editor")
 	errNoCheckpoint  = errors.New("no checkpoint to review yet")
 	errNoOutput      = errors.New("tool has no output")
 	errUserAction    = errors.New("only the user presses this")
 )
 
-var userActions = []string{actSend, actAsidePick, actAsideAsk, actAsideQuote, actAsideFull, actAsideBeside, actAsideParent, actAsideNext, actAsideKeep, actAsideClose, actSendBackOpen, actSendBackDraft, actSendBackFrom, actSendBackSend, actSendBackCancel, actSendBackKey, actPermission, actElicitation, actElicitPick, actElicitDecline, actElicitOpen, actQuizPick, actQuizRate, actQuizUndo, actQuizSkip, actQuizOpen, actStepAct, actTourOffer, actTourPanel, actMode, actConfig, actDelete, actOpenKey, actOpenSendAll, actConnectAnswer, actLandAnswer, actFolderRemove, actFolderTick, actFolderCancel, actFolderConfirm, actRepoFix, actRepoLeave, actArchive, actArchiveTick, actArchiveFolder, actArchiveCancel, actArchiveConfirm, actArchiveClose, actRestore, actCleanupTick, actCleanupGroup, actCleanupShow, actCleanupFilter, actCleanupFolder, actCleanupCancel, actCleanupConfirm, actRemoveRun, actGateDelete, actNewGate, actNewGraph, actPhoneNotNow, actSetupFix, actJump, actLast, actNeeds, actQueueUp, actQueueDown, actQueueSkip, actQueueRemove, actOpenLaterDoc}
+var userActions = []string{actNewIn, actPickSelect, actPickStart, actPickCreate, actPickKey, actSend, actAsidePick, actAsideAsk, actAsideQuote, actAsideFull, actAsideBeside, actAsideParent, actAsideNext, actAsideKeep, actAsideClose, actSendBackOpen, actSendBackDraft, actSendBackFrom, actSendBackSend, actSendBackCancel, actSendBackKey, actPermission, actElicitation, actElicitPick, actElicitDecline, actElicitOpen, actQuizPick, actQuizRate, actQuizUndo, actQuizSkip, actQuizOpen, actStepAct, actTourOffer, actTourPanel, actMode, actConfig, actDelete, actOpenKey, actOpenSendAll, actConnectAnswer, actLandAnswer, actFolderRemove, actFolderTick, actFolderCancel, actFolderConfirm, actRepoFix, actRepoLeave, actArchive, actArchiveTick, actArchiveFolder, actArchiveCancel, actArchiveConfirm, actArchiveClose, actRestore, actCleanupTick, actCleanupGroup, actCleanupShow, actCleanupFilter, actCleanupFolder, actCleanupCancel, actCleanupConfirm, actRemoveRun, actGateDelete, actNewGate, actNewGraph, actPhoneNotNow, actSetupFix, actJump, actLast, actNeeds, actQueueUp, actQueueDown, actQueueSkip, actQueueRemove, actOpenLaterDoc}
 
 type textValue struct {
 	Text string `json:"text"`
@@ -169,16 +165,8 @@ func (a *app) uiEvent(ctx context.Context, h *pluginsdk.Host, ev pluginsdk.UIEve
 	}
 	switch {
 	case err != nil:
-	case ev.Action == actNew || ev.Action == actNewBranch || ev.Action == actNewWith && a.newWithStarted(ev):
-		p := a.workspaceState(ev.WorkspaceID)
-		a.uiMu.Lock()
-		sid := p.selected
-		a.uiMu.Unlock()
-		err = a.focusComposer(ctx, ev.WorkspaceID, sid)
 	case isChatAction(ev) && (ev.Action != actChatOpen || openFocuses(ev)):
 		err = a.chatFocus(ctx, ev)
-	case ev.Action == actShowBranch:
-		err = h.FocusNode(ctx, ev.WorkspaceID, sectionID, sidebarSlot, branchFieldNode)
 	}
 	if err != nil {
 		return nil, err
@@ -235,11 +223,11 @@ func (a *app) act(ctx context.Context, ev pluginsdk.UIEvent) error {
 	case actSetupFix:
 		return a.runSetupFix(ctx, ev.WorkspaceID)
 	case actNew:
-		res, err := a.newSession(ctx, a.host, ev.WorkspaceID, "", newArgs{})
-		if err != nil {
-			return err
+		if ev.Held(modifierOption) {
+			a.openPicker(ev.WorkspaceID, "")
+			return nil
 		}
-		return a.selectSession(ctx, ev.WorkspaceID, res.Session)
+		return a.startIn(ctx, ev.WorkspaceID, newArgs{})
 	case actOpenGraphs:
 		sid, _, _ := strings.Cut(ev.NodeID, "/")
 		s, err := a.lookup(ev.WorkspaceID, sid)
@@ -250,32 +238,8 @@ func (a *app) act(ctx context.Context, ev pluginsdk.UIEvent) error {
 			return a.showRun(ctx, ev.WorkspaceID, run.ID)
 		}
 		return nil
-	case actNewWith:
-		return a.newWith(ctx, ev)
-	case actShowBranch, actHideBranch:
-		p := a.workspaceState(ev.WorkspaceID)
-		a.uiMu.Lock()
-		p.branch = ev.Action == actShowBranch
-		a.uiMu.Unlock()
-		return nil
-	case actNewBranch:
-		var args newArgs
-		if err := decode(ev.Value, &args); err != nil {
-			return err
-		}
-		branch := strings.TrimSpace(args.Branch)
-		if branch == "" {
-			return errNoBranch
-		}
-		res, err := a.newSession(ctx, a.host, ev.WorkspaceID, "", newArgs{Branch: branch, Agent: args.Agent})
-		if err != nil {
-			return err
-		}
-		p := a.workspaceState(ev.WorkspaceID)
-		a.uiMu.Lock()
-		p.branch = false
-		a.uiMu.Unlock()
-		return a.selectSession(ctx, ev.WorkspaceID, res.Session)
+	case actNewWith, actNewIn, actPickSelect, actPickStart, actPickCreate, actPickAgent, actPickBack, actPickUse, actPickChoose, actPickKey:
+		return a.pickerAct(ctx, ev)
 	case actSelect:
 		id, err := treeItemID(ev)
 		if err != nil {
@@ -874,37 +838,4 @@ func (a *app) review(ctx context.Context, workspaceID string, s *session, turn i
 	}
 	args := diffviewArgs{Cwd: v.Session.Worktree, Rev: v.Turns[i].CheckpointSha, Session: v.Session.ID, Turn: turn}
 	return a.host.RunCommand(ctx, diffviewCmd, workspaceID, args, nil)
-}
-
-func newWithPick(ev pluginsdk.UIEvent) string {
-	if ev.NodeID != newWithList {
-		return newWithNew
-	}
-	id, _ := itemID(ev)
-	return id
-}
-
-func (a *app) newWithStarted(ev pluginsdk.UIEvent) bool {
-	pick := newWithPick(ev)
-	return pick == newWithNew || strings.HasPrefix(pick, newWithAgent)
-}
-
-func (a *app) newWith(ctx context.Context, ev pluginsdk.UIEvent) error {
-	pick := newWithPick(ev)
-	if pick == newWithTree {
-		p := a.workspaceState(ev.WorkspaceID)
-		a.uiMu.Lock()
-		p.branch = true
-		a.uiMu.Unlock()
-		return a.host.FocusNode(ctx, ev.WorkspaceID, sectionID, sidebarSlot, branchFieldNode)
-	}
-	id, ok := strings.CutPrefix(pick, newWithAgent)
-	if !ok && pick != newWithNew {
-		return nil
-	}
-	res, err := a.newSession(ctx, a.host, ev.WorkspaceID, "", newArgs{Agent: id})
-	if err != nil {
-		return err
-	}
-	return a.selectSession(ctx, ev.WorkspaceID, res.Session)
 }

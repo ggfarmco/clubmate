@@ -251,6 +251,9 @@ func (a *app) liveEntry(b agentBase) catalogEntry {
 			e.Word += " · " + s.InstallSize()
 		}
 	}
+	if e.Blocked != "" {
+		e.Word = blockedWord
+	}
 	return e
 }
 

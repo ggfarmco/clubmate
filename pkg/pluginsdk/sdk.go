@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -33,6 +34,11 @@ type UIEvent struct {
 	Value       json.RawMessage `json:"value"`
 	Agent       bool            `json:"agent,omitempty"`
 	Caller      string          `json:"caller,omitempty"`
+	Modifiers   []string        `json:"modifiers,omitempty"`
+}
+
+func (e UIEvent) Held(key string) bool {
+	return slices.Contains(e.Modifiers, key)
 }
 
 type SlotView struct {

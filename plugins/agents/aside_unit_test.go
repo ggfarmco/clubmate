@@ -68,7 +68,7 @@ func asideRows(n int) []sessionRow {
 
 func parentItem(t *testing.T, rows []sessionRow) sdui.TreeItem {
 	t.Helper()
-	view := sidebarView(rows, "", map[string]bool{expandPrefix + "p": false}, time.Now(), "/w", nil, false, sidebarSearch{}, 0, sidebarPlus{}, nil)
+	view := sidebarView(rows, "", map[string]bool{expandPrefix + "p": false}, time.Now(), "/w", nil, sidebarSearch{}, 0, sidebarPlus{}, nil)
 	tree := view.Children[len(view.Children)-1]
 	items, ok := tree.Props["items"].([]sdui.TreeItem)
 	require.True(t, ok)
@@ -135,7 +135,7 @@ func TestAsideLeavesTaskSummaryAndArchivable(t *testing.T) {
 
 func treeItems(t *testing.T, rows []sessionRow, collapsed map[string]bool) []sdui.TreeItem {
 	t.Helper()
-	view := sidebarView(rows, "", collapsed, time.Now(), "/w", nil, false, sidebarSearch{}, 0, sidebarPlus{}, nil)
+	view := sidebarView(rows, "", collapsed, time.Now(), "/w", nil, sidebarSearch{}, 0, sidebarPlus{}, nil)
 	items, ok := view.Children[len(view.Children)-1].Props["items"].([]sdui.TreeItem)
 	require.True(t, ok)
 	return items

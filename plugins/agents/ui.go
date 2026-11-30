@@ -24,14 +24,13 @@ import (
 )
 
 const (
-	sidebarSlot     = "agents.sidebar"
-	branchFieldNode = "branch"
-	mainSlot        = "agents.main"
-	sectionID       = "agents"
-	codeSlot        = "editor-nvim.chat"
-	editorSection   = "editor-nvim"
-	wikiChatSlot    = "wiki.chat"
-	wikiSection     = "wiki"
+	sidebarSlot   = "agents.sidebar"
+	mainSlot      = "agents.main"
+	sectionID     = "agents"
+	codeSlot      = "editor-nvim.chat"
+	editorSection = "editor-nvim"
+	wikiChatSlot  = "wiki.chat"
+	wikiSection   = "wiki"
 
 	renderEvery    = 100 * time.Millisecond
 	tickEvery      = 30 * time.Second
@@ -89,7 +88,7 @@ type workspaceUI struct {
 	restored   bool
 	collapsed  map[string]bool
 	folds      bool
-	branch     bool
+	picker     pickerState
 	sessions   map[string]*sessionUI
 	focusAfter string
 	chat       map[string]chatEntry
@@ -315,7 +314,6 @@ func (a *app) renderSlots(ctx context.Context, workspaceID string, slots []strin
 	}
 	a.uiMu.Lock()
 	collapsed := maps.Clone(p.collapsed)
-	branchOpen := p.branch
 	queue := p.queue
 	search := sidebarSearch{query: p.query}
 	closedExtra := p.closed
@@ -326,8 +324,8 @@ func (a *app) renderSlots(ctx context.Context, workspaceID string, slots []strin
 	}
 	plus := graphs.plus(dock, collapsed)
 	plus.older = side
-	plus.agents = a.sidebarAgents(ctx, home)
-	if err := a.push(ctx, p, workspaceID, sidebarSlot, sidebarView(rows, selected, collapsed, time.Now(), home, groups, branchOpen, search, closedExtra, plus, inboxOf(infos))); err != nil {
+	plus.picker = a.pickerButton(ctx, workspaceID)
+	if err := a.push(ctx, p, workspaceID, sidebarSlot, sidebarView(rows, selected, collapsed, time.Now(), home, groups, search, closedExtra, plus, inboxOf(infos))); err != nil {
 		return err
 	}
 	var shown *screen
@@ -347,6 +345,7 @@ func (a *app) renderSlots(ctx context.Context, workspaceID string, slots []strin
 			sc.Workspace, sc.Folders = workspace.Name, workspace
 			sc.Back = a.reviewCrumb(ctx, workspaceID, sc.View.Session, sc.GateReview)
 			sc.Crumb = a.repoCrumb(s)
+			sc.Place = worktreeBadge(workspace, sc.View.Session.Worktree, sc.Branch, func(root string) string { return a.branches.name(ctx, workspaceID, root) })
 			main, shown = mainView(sc), &sc
 		}
 		if err := a.push(ctx, p, workspaceID, mainSlot, main); err != nil {

@@ -185,7 +185,7 @@ func TestSidebarOpenRowsKeepTheCountAndTipAMayAsk(t *testing.T) {
 		{Rec: record{ID: "c", Status: statusDone, Worktree: "/r", MayAsk: true}},
 		{Rec: record{ID: "d", Status: statusDone, Worktree: "/r"}},
 	}
-	view := sidebarView(rows, "", nil, time.Now(), "/r", nil, false, sidebarSearch{}, 0, sidebarPlus{}, nil)
+	view := sidebarView(rows, "", nil, time.Now(), "/r", nil, sidebarSearch{}, 0, sidebarPlus{}, nil)
 	require.NoError(t, internalsdui.Validate(view))
 	assert.Empty(t, nodesOf(view, "tabs"))
 	var items []sdui.TreeItem

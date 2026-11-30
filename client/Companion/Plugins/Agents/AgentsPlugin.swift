@@ -39,7 +39,7 @@ struct AgentsPlugin: CompanionPluginUI {
             return makeEmptyDetail(context: context)
         }
         if selection == AgentsPluginInfo.newSession {
-            return AnyView(NewSessionView(context: context, store: store))
+            return AnyView(NewSessionView(context: context, store: store, worktree: item).id(item ?? ""))
         }
         if selection == AgentsPluginInfo.openQueue {
             return AnyView(OpenQueueView(context: context, store: store))
@@ -65,8 +65,9 @@ struct AgentsPlugin: CompanionPluginUI {
     }
 
     @MainActor
-    static func startNew(_ context: PluginContext) {
-        context.navigation.select(AgentsPluginInfo.newSession, tab: .agents)
+    static func startNew(_ context: PluginContext, in worktree: String? = nil) {
+        guard let worktree else { return context.navigation.select(AgentsPluginInfo.newSession, tab: .agents) }
+        context.navigation.setPath([StackEntry(.section(id: AgentsPluginInfo.newSession, item: worktree))], tab: .agents)
     }
 }
 
@@ -293,6 +294,17 @@ struct SessionListView: View {
                             .contentShape(.rect.inset(by: -12))
                     }
                     Text("\(section.kind == .open ? section.nodes.reduce(0) { $0 + $1.openInTree } : section.nodes.count)")
+                    if let worktree = section.worktree, context.connection.supports(AgentsStore.placesCommand) {
+                        Button("New session in \(title)", systemImage: "plus") { AgentsPlugin.startNew(context, in: worktree) }
+                            .labelStyle(.iconOnly)
+                            .buttonStyle(.borderless)
+                            .tint(.accentColor)
+                            .fontWeight(.semibold)
+                            .frame(minWidth: 22, minHeight: 22)
+                            .contentShape(.rect.inset(by: -11))
+                            .disabled(!context.connection.canWrite)
+                            .accessibilityIdentifier("section.add." + title)
+                    }
                 }
             }
         } else {
@@ -814,106 +826,6 @@ struct ConnectionUnavailableView: View {
             }
         case .connecting, .online:
             ProgressView("Connecting to \(connection.computer.name)…")
-        }
-    }
-}
-
-struct NewSessionView: View {
-    let context: PluginContext
-    let store: AgentsStore
-    @State private var draft = ""
-    @State private var attachments: [ComposerAttachment] = []
-    @State private var sending = false
-    @State private var failure: String?
-    @State private var composerFocused = false
-    @State private var agent: String?
-
-    private var chosen: AgentChoice? {
-        let choices = store.agentChoices
-        return choices.first { $0.agent == agent } ?? choices.first(where: \.isDefault) ?? choices.first
-    }
-
-    var body: some View {
-        ContentUnavailableView("New Session", systemImage: "sparkles", description: Text("Describe the task and attach photos, videos or files. The session starts when you send."))
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .contentShape(.rect)
-            .onTapGesture { if composerFocused { composerFocused = false } }
-            .safeAreaInset(edge: .bottom) {
-                ComposerView(
-                    draft: $draft,
-                    dictation: AgentsPluginInfo.newSession,
-                    attachments: $attachments,
-                    focused: $composerFocused,
-                    session: nil,
-                    enabled: context.connection.canWrite,
-                    sending: sending,
-                    send: send
-                )
-                .voiceDock()
-            }
-            .navigationTitle("New Session")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                if store.agentChoices.count > 1, let chosen {
-                    ToolbarItem(placement: .principal) { agentMenu(chosen) }
-                }
-            }
-            .task { await store.loadAgentChoices() }
-            .alert("Couldn't Start the Session", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
-                Button("OK") { failure = nil }
-            } message: {
-                Text(failure ?? "")
-            }
-    }
-
-    private func agentMenu(_ chosen: AgentChoice) -> some View {
-        Menu {
-            ForEach(store.agentChoices) { choice in
-                Button {
-                    agent = choice.agent
-                } label: {
-                    if let note = choice.blocked ?? choice.word {
-                        Text(choice.label)
-                        Text(note)
-                    } else {
-                        Text(choice.label)
-                    }
-                    if choice.agent == chosen.agent { Image(systemName: "checkmark") }
-                }
-                .disabled(choice.blocked != nil)
-            }
-        } label: {
-            HStack(spacing: 4) {
-                Text("New session with \(chosen.label)")
-                    .font(.headline)
-                Image(systemName: "chevron.down")
-                    .font(.caption.weight(.semibold))
-            }
-            .foregroundStyle(.primary)
-        }
-        .accessibilityLabel("New session with \(chosen.label)")
-        .accessibilityHint("Picks the agent of the new session")
-    }
-
-    private func send() {
-        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        let attached = attachments
-        let picked = chosen?.agent
-        guard !text.isEmpty || !attached.isEmpty else { return }
-        sending = true
-        Task {
-            do {
-                if let id = try await store.create(text, attachments: attached, agent: picked) {
-                    context.navigation.replaceTop(.session(id))
-                } else {
-                    draft = ""
-                    attachments = []
-                    context.navigation.pop()
-                }
-            } catch {
-                failure = (error as? RemoteError)?.message ?? error.localizedDescription
-            }
-            sending = false
         }
     }
 }

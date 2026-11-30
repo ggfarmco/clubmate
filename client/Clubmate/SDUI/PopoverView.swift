@@ -1,15 +1,38 @@
 import AppKit
+import Observation
 import SwiftUI
 
 import ClubmateKit
 
 @MainActor
+@Observable
 final class SDUIPopover {
     static let dismissAction = "dismiss"
     static let width: CGFloat = 440
+    static let createCursor = "\u{0}create"
 
-    var dismiss: () -> Void = {}
-    var submit: (() -> Void)?
+    @ObservationIgnored var dismiss: () -> Void = {}
+    @ObservationIgnored var submit: (() -> Void)?
+    @ObservationIgnored var keys: ((String) -> Bool)?
+    @ObservationIgnored var held = false
+    var cursor: String?
+    var query = ""
+    var footer: String?
+
+    var cursorValue: JSONValue {
+        .object(["cursor": .string(cursor == Self.createCursor ? "" : cursor ?? ""), "text": .string(query)])
+    }
+
+    static func keyName(_ event: NSEvent) -> String? {
+        let flags = event.modifierFlags.intersection([.command, .control, .option, .shift])
+        switch (event.keyCode, flags) {
+        case (48, []): return "tab"
+        case (48, .shift): return "shift+tab"
+        case (53, []): return "esc"
+        case (36, .command), (76, .command): return "cmd+return"
+        default: return nil
+        }
+    }
 
     static func keyLabel(_ node: SDUINode) -> String? {
         switch node.string("action") {
@@ -20,6 +43,7 @@ final class SDUIPopover {
     }
 
     func handle(_ event: NSEvent) -> Bool {
+        if let name = Self.keyName(event), let keys, keys(name) { return true }
         let flags = event.modifierFlags.intersection([.command, .control, .option, .shift])
         let responder = event.window?.firstResponder
         switch event.keyCode {
@@ -53,9 +77,30 @@ struct SDUIPopoverView: View {
     let popover: SDUIPopover
 
     @Environment(\.theme) private var theme
+    @Environment(\.sduiDispatch) private var dispatch
+
+    private func installKeys() {
+        let taken = Set(form.props["keys"]?.arrayValue?.compactMap(\.stringValue) ?? [])
+        guard !taken.isEmpty else {
+            popover.keys = nil
+            return
+        }
+        let form = form
+        let dispatch = dispatch
+        let popover = popover
+        popover.keys = { name in
+            guard taken.contains(name) else { return false }
+            var value = popover.cursorValue.objectValue ?? [:]
+            value["key"] = .string(name)
+            dispatch(form, .named(form.string("action") ?? "submit", .object(value)))
+            return true
+        }
+    }
 
     var body: some View {
         SDUINodeView(node: form)
+            .onAppear(perform: installKeys)
+            .onChange(of: form) { installKeys() }
             .environment(\.sduiPopover, popover)
             .padding(.horizontal, theme.gutter * 2)
             .frame(width: SDUIPopover.width, alignment: .leading)

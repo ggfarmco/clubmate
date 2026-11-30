@@ -62,6 +62,7 @@ public final class AgentsStore {
     }
     public private(set) var searchResults: [AgentSearchResult]?
     public private(set) var agentChoices: [AgentChoice] = []
+    public private(set) var places: SessionPlaces?
     public private(set) var searchError: String?
     public private(set) var images: [String: TranscriptImage] = [:]
     public private(set) var runs: [String: GraphRun] = [:]
@@ -89,6 +90,7 @@ public final class AgentsStore {
     public static let reviewedCommand = "agents.reviewed"
     public static let searchCommand = "agents.search"
     public static let modelsCommand = "agents.models"
+    nonisolated public static let placesCommand = "agents.places"
     public static let searchDelay: Duration = .milliseconds(250)
     public static let imageLimit = 48
     public static let keptTranscripts = 4
@@ -125,6 +127,8 @@ public final class AgentsStore {
     @ObservationIgnored private var closings: [String: Task<Void, Never>] = [:]
     @ObservationIgnored private var promptKnown: [String: Set<String>] = [:]
     @ObservationIgnored private var cached: CacheLoad<Cached>?
+    @ObservationIgnored private var choicesRoot: String?
+    @ObservationIgnored private var placesAgent: String?
 
     public init(workspace: String, runner: any CommandRunner, queue: ActionQueue? = nil, computer: String = "", cache: ListCache = ListCache(dir: nil), transcriptCache: TranscriptCache? = nil, queues: @escaping @MainActor () -> Bool = { false }, retry: @escaping @MainActor () -> Void = {}, sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }) {
         self.workspace = workspace
@@ -590,9 +594,26 @@ public final class AgentsStore {
         }
     }
 
-    public func loadAgentChoices() async {
-        guard let runner, let list = try? await runner.command(Self.modelsCommand, workspace: workspace, args: .object([:]), as: AgentChoiceList.self) else { return }
+    public func loadAgentChoices(root: String? = nil) async {
+        guard let runner else { return }
+        choicesRoot = root
+        let args: [String: JSONValue] = root.map { ["root": .string($0)] } ?? [:]
+        guard let list = try? await runner.command(Self.modelsCommand, workspace: workspace, args: .object(args), as: AgentChoiceList.self), choicesRoot == root else { return }
         agentChoices = list.agents
+    }
+
+    public func loadPlaces(agent: String?) async {
+        placesAgent = agent
+        guard let found = await findPlaces(nil, agent: agent), placesAgent == agent else { return }
+        places = found
+    }
+
+    public func findPlaces(_ query: String?, agent: String?) async -> SessionPlaces? {
+        guard let runner else { return nil }
+        var args: [String: JSONValue] = [:]
+        if let query { args["query"] = .string(query) }
+        if let agent { args["agent"] = .string(agent) }
+        return try? await runner.command(Self.placesCommand, workspace: workspace, args: .object(args), as: SessionPlaces.self)
     }
 
     private func search(_ query: String) async {
@@ -1319,11 +1340,15 @@ public final class AgentsStore {
         return result?["session"]?.stringValue.flatMap { $0 == session ? nil : $0 }
     }
 
-    public func create(_ text: String, attachments: [ComposerAttachment] = [], agent: String? = nil) async throws -> String? {
+    public func create(_ text: String, attachments: [ComposerAttachment] = [], agent: String? = nil, place: NewSessionPlace? = nil) async throws -> String? {
         if !attachments.isEmpty, queues() { throw OfflineRefused("Sending attachments") }
         let prompt = attachments.isEmpty ? text : ""
         var args: [String: JSONValue] = prompt.isEmpty ? [:] : ["prompt": .string(prompt)]
         if let agent { args["agent"] = .string(agent) }
+        if let place {
+            args["worktree"] = .string(place.worktree)
+            if let branch = place.branch { args["branch"] = .string(branch) }
+        }
         let result = try await submit(AgentCommand.new, args, target: "new/" + UUID().uuidString, title: prompt.isEmpty ? "New session" : "New session " + Self.quoted(prompt), text: prompt.nilIfEmpty, keeps: attachments.isEmpty)
         guard let id = result?["session"]?.stringValue, !attachments.isEmpty else {
             if let id = result?["session"]?.stringValue, !prompt.isEmpty {
