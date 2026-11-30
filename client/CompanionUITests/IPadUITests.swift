@@ -37,7 +37,7 @@ final class IPadUITests: XCTestCase {
     func testTheSubagentCountUnfoldsTheTreeWithoutOpeningTheParent() {
         let app = launch(open: "tab:agents", ["-perfFixture", "YES"])
         let show = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Show ' AND label ENDSWITH ' subagents'")).firstMatch
-        let child = app.staticTexts["row.agt_000000000000093d"]
+        let child = app.descendants(matching: .any)["row.agt_000000000000093d"]
         let list = app.collectionViews.firstMatch
         XCTAssertTrue(app.staticTexts["Add stock reservation expiry #0"].waitForExistence(timeout: 15))
         for _ in 0..<12 where !(show.exists && show.isHittable) {
@@ -99,7 +99,7 @@ final class IPadUITests: XCTestCase {
         XCUIDevice.shared.orientation = .portrait
         let app = launch(open: "agents/agt_0000000000000004")
         XCTAssertTrue(app.navigationBars["Add stock reservation expiry"].waitForExistence(timeout: 15))
-        let row = app.staticTexts["row.agt_0000000000000006"]
+        let row = app.descendants(matching: .any)["row.agt_0000000000000006"]
         XCTAssertTrue(hidden(row))
         toggle(app).tap()
         XCTAssertTrue(shown(row))
@@ -137,7 +137,7 @@ final class IPadUITests: XCTestCase {
     func testEveryListColumnLooksLikeAgents() {
         XCUIDevice.shared.orientation = .portrait
         let app = launch(open: "tab:agents", ["-wiki", "YES"])
-        let agents = column(app, app.staticTexts["row.agt_0000000000000006"])
+        let agents = column(app, app.descendants(matching: .any)["row.agt_0000000000000006"])
         XCTAssertEqual(agents.list.minX, 0)
         XCTAssertEqual(agents.list.width, 360)
         for (name, text) in [("Backlog", app.staticTexts[Self.task]), ("More", app.staticTexts["Processes"]), ("Wiki", app.buttons["Checkout flow"].firstMatch)] {
@@ -318,7 +318,7 @@ final class IPadUITests: XCTestCase {
         let reject = app.buttons["Reject"]
         XCTAssertTrue(reject.waitForExistence(timeout: 10))
         tab(app, "Agents").tap()
-        app.staticTexts["row.agt_0000000000000006"].tap()
+        app.descendants(matching: .any)["row.agt_0000000000000006"].tap()
         XCTAssertTrue(app.textViews["composer"].waitForExistence(timeout: 10))
         tab(app, "Backlog").tap()
         XCTAssertTrue(shown(reject))
@@ -347,7 +347,7 @@ final class IPadUITests: XCTestCase {
         let sessions = ["agt_0000000000000004", "agt_0000000000000002", "agt_0000000000000001"]
         for round in 0..<3 {
             for id in sessions {
-                app.staticTexts["row." + id].tap()
+                app.descendants(matching: .any)["row." + id].tap()
                 XCTAssertTrue(wait(timeout: 10) { self.headerShown(app) }, "\(id) round \(round): no title on the left with its status line")
             }
             app.swipeDown()
@@ -543,7 +543,7 @@ final class IPadUITests: XCTestCase {
     }
 
     private func sessionRow(_ app: XCUIApplication) -> XCUIElement {
-        let row = app.staticTexts["row.agt_0000000000000006"]
+        let row = app.descendants(matching: .any)["row.agt_0000000000000006"]
         XCTAssertTrue(row.waitForExistence(timeout: 15))
         return row
     }
