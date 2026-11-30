@@ -355,13 +355,31 @@ type queueOwned struct {
 }
 
 func (a *app) queueOwners(workspaceID string, recs []record) map[string]*queueOwned {
+	return a.ownersOf(a.queuesIn(workspaceID), recs)
+}
+
+func (a *app) sessionQueueOwner(workspaceID, id string) *queueOwned {
+	queues := a.queuesIn(workspaceID)
+	if len(queues) == 0 {
+		return nil
+	}
+	return a.ownersOf(queues, a.roster.records(a, workspaceID, nil))[id]
+}
+
+func (a *app) queuesIn(workspaceID string) []landQueue {
 	var queues []landQueue
-	owners := map[string]string{}
 	for _, q := range a.queueList() {
 		if a.queueInWorkspace(q, workspaceID) {
 			queues = append(queues, q)
-			owners[q.ID] = a.queueOwner(q, recs)
 		}
+	}
+	return queues
+}
+
+func (a *app) ownersOf(queues []landQueue, recs []record) map[string]*queueOwned {
+	owners := map[string]string{}
+	for _, q := range queues {
+		owners[q.ID] = a.queueOwner(q, recs)
 	}
 	return queueOwners(queues, owners, recs)
 }

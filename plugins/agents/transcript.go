@@ -65,6 +65,7 @@ type transcriptState struct {
 	costLast   float64
 
 	presented    map[int][]presentedDoc
+	docStats     map[string]docStat
 	ended        map[int]bool
 	reviewStates map[string]map[int64]string
 

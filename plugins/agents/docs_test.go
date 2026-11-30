@@ -160,3 +160,30 @@ func docPaths(docs []docRef) []string {
 	}
 	return out
 }
+
+func TestQuestionDocTitleIsReadAgainOnlyWhenTheDocChanges(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	doc := filepath.Join(dir, "plan.md")
+	require.NoError(t, os.WriteFile(doc, []byte("# Release plan\n"), 0o600))
+	s := &session{rec: record{Worktree: dir, OpenOnSelect: []gatedDoc{{Path: doc}}}}
+	title := func() string { return s.questionDocsLocked(1)[0].Title }
+
+	require.Equal(t, "Release plan", title())
+	info, err := os.Stat(doc)
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(doc, []byte("# Rewrote plan\n"), 0o600))
+	require.NoError(t, os.Chtimes(doc, info.ModTime(), info.ModTime()))
+	assert.Equal(t, "Release plan", title())
+
+	require.NoError(t, os.WriteFile(doc, []byte("# Release plan v2\n"), 0o600))
+	assert.Equal(t, "Release plan v2", title())
+
+	moved := filepath.Join(dir, "moved.md")
+	require.NoError(t, os.WriteFile(moved, []byte("# Renamed plan v2\n"), 0o600))
+	require.NoError(t, os.Chtimes(moved, info.ModTime(), info.ModTime()))
+	require.NoError(t, os.Chtimes(doc, info.ModTime(), info.ModTime()))
+	title()
+	require.NoError(t, os.Rename(moved, doc))
+	assert.Equal(t, "Renamed plan v2", title())
+}

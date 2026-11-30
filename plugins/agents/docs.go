@@ -156,6 +156,7 @@ func (x *docIndex) equal(y *docIndex) bool {
 const (
 	maxDocCards        = 8
 	maxQuestionDocs    = 3
+	maxDocStats        = 32
 	docsOpenedTopic    = "docs.opened"
 	docsPresentedTopic = "docs.presented"
 	docsReadyTopic     = "docs.ready"
@@ -300,19 +301,22 @@ func (s *session) linkDocs(turn int) {
 func (s *session) questionDocsLocked(turn int) []sdui.DocCard {
 	root := s.rec.Worktree
 	if root != "" {
-		root = gitrepo.Canonical(root)
+		root = s.docStatLocked(root).canon
 	}
 	var cards []sdui.DocCard
 	add := func(path, title string) {
-		path = gitrepo.Canonical(path)
-		if len(cards) == maxQuestionDocs || slices.ContainsFunc(cards, func(c sdui.DocCard) bool { return c.Path == path }) {
+		if len(cards) == maxQuestionDocs {
 			return
 		}
-		file, _, _ := strings.Cut(path, "#")
-		if title == "" {
-			title = docext.Title(file)
+		d := s.docStatLocked(path)
+		if slices.ContainsFunc(cards, func(c sdui.DocCard) bool { return c.Path == d.canon }) {
+			return
 		}
-		cards = append(cards, sdui.DocCard{Path: path, Kind: docext.Kind(file), Title: title, Rel: relTo(root, file)})
+		file, _, _ := strings.Cut(d.canon, "#")
+		if title == "" {
+			title = s.docTitleLocked(path, d)
+		}
+		cards = append(cards, sdui.DocCard{Path: d.canon, Kind: docext.Kind(file), Title: title, Rel: relTo(root, file)})
 	}
 	for _, d := range s.rec.OpenOnSelect {
 		add(d.Path, d.Title)
@@ -327,6 +331,44 @@ func (s *session) questionDocsLocked(turn int) []sdui.DocCard {
 		}
 	}
 	return cards
+}
+
+type docStat struct {
+	canon  string
+	title  string
+	titled bool
+	info   os.FileInfo
+}
+
+func (s *session) docStatLocked(path string) docStat {
+	file, _, _ := strings.Cut(path, "#")
+	info, err := os.Stat(file)
+	if d, ok := s.docStats[path]; ok && err == nil && os.SameFile(d.info, info) && d.info.ModTime().Equal(info.ModTime()) && d.info.Size() == info.Size() {
+		return d
+	}
+	d := docStat{canon: gitrepo.Canonical(path)}
+	if err != nil {
+		delete(s.docStats, path)
+		return d
+	}
+	d.info = info
+	if s.docStats == nil || len(s.docStats) >= maxDocStats {
+		s.docStats = map[string]docStat{}
+	}
+	s.docStats[path] = d
+	return d
+}
+
+func (s *session) docTitleLocked(path string, d docStat) string {
+	if d.titled {
+		return d.title
+	}
+	file, _, _ := strings.Cut(d.canon, "#")
+	d.title, d.titled = docext.Title(file), true
+	if _, ok := s.docStats[path]; ok {
+		s.docStats[path] = d
+	}
+	return d.title
 }
 
 func presentCard(c sdui.DocCard, presented []presentedDoc) sdui.DocCard {
