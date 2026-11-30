@@ -1,8 +1,8 @@
-# Ask doc — rules (Claude Design round 1, 30 Nov 2026)
+# Ask doc — rules (Claude Design rounds 1 and 2, 30 Nov 2026)
 
-Ruling by Claude Design in one round, canvas "Clubmate · Ask doc" (https://claude.ai/artifact/TnTwq82rpw37G3HYdUi7Hg, page Round 1; chat https://claude.ai/chat/784ca967-bee3-4fc1-b107-ab203dab0ba9). The user has not ruled yet: the direction, the Skip rule and the first build's scope are open (below). Concept and brief: `design/ask-doc-brief/`. No product code exists yet.
+Ruling by Claude Design in two rounds, canvas "Clubmate · Ask doc" (https://claude.ai/artifact/TnTwq82rpw37G3HYdUi7Hg, pages Round 1 and Round 2; chat https://claude.ai/chat/784ca967-bee3-4fc1-b107-ab203dab0ba9). The user ruled on 30 Nov 2026 after round 1: this design, the doc as HTML with charts and diagrams, Skip the rest only, and a first build with questions, remarks and comments. Round 2 adds the figures (§ Round 2). Concept and brief: `design/ask-doc-brief/`. No product code exists yet.
 
-An ask doc is one Markdown document that an agent writes at a decision point: the full context, a question block under the part it is about, remarks that ask nothing, a comment from the user on any block, and one submit.
+An ask doc is one HTML document that an agent writes at a decision point: the full context, charts and diagrams that explain, a question block under the part it is about, remarks that ask nothing, a comment from the user on any block, and one submit. The agent's file has no script and no CSS of its own; Clubmate draws each part.
 
 Boards (a PNG next to each `.dc.html`; all on one page in `boards.html`, built from `boards.json`). Every board shows the same state of the example, the review of PR #212: 3 of 5 answered, 2 comments, question 4 next.
 
@@ -14,6 +14,10 @@ Boards (a PNG next to each `.dc.html`; all on one page in `boards.html`, built f
 | `R1-Mac-640-Light` | A at 640 Mate light: doc top, doc end, transcript waiting, transcript after |
 | `R1-iPhone` | (g) dark and light: transcript, doc top, long press, comment field, doc end, record |
 | `R1-iPad` | (g) (h) the doc in the detail column, the transcript while it waits |
+| `R2-Mac-1280-Mate` | Round 2 at 1280 Mate dark: the page at the diagram, at the chart with question 4 under it, a figure enlarged, then each part at 1:1: (i) figure, (j) chart tokens in dark and light, a line chart, (l) question under its figure, (m) comment on a figure, (q) failed diagram, (p) outline, card, record |
+| `R2-Mac-640-Light` | Round 2 at 640 Mate light: at the diagram (77%), at the chart, enlarged, the transcript |
+| `R2-iPhone` | (n) dark: at the diagram, the full-screen view, a long press on Figure 2; light: at the chart, the transcript |
+| `R2-iPad` | (n) the detail column at the chart (dark) and at the diagram (light) |
 
 ## Ruling
 
@@ -55,25 +59,62 @@ The plugin decides every state and every word and sends them as fields; the UI o
 
 Checked against `docs/shortcuts.md` on 30 Nov: ⌘[ is already Back from a page in the Agents main pane; j / k is already the transcript's block cursor; ⌥Q folds today's question card to its bar, so "open the doc" extends it. Not settled: today a card with 2 or more questions has no keys on its rows, and a single-question card picks with ⌥1–⌥9, not bare digits; N and c are new. The build settles each key there.
 
+## Round 2: figures in an HTML doc
+
+The user's ruling after round 1: "Я думаю что это должен быть какой-то html а не только маркдаун. В идеале чтобы графики и схемы для объяснения прикладывал". All round 1 rulings stay. A figure is a chart (the agent gives the data, Clubmate draws it), a diagram (mermaid) or an inline SVG drawing. The format and the security rule: `design/ask-doc-brief/concept.md` § Round 2: HTML. The example has Figure 1, a diagram "What #212 changes when GitHub answers 429", above question 1, and Figure 2, a chart "Syncs that failed on 429 · last 4 weeks", above question 4; the two comments are on the diff and on Figure 2.
+
+Token names are those of `cm.css`; in `Theme.swift`: `--ac-i` accentInk, `--t2` text2, `--t3` muted, `--bd` border, `--bd2` borderStrong, `--s2` surface2, `--fg` foreground.
+
+| Point | Ruling |
+|---|---|
+| (i) Figure in the page | Framed as a code block, at the reading width and never wider. A header strip: the Claude mark, "Figure n", the title, the kind ("chart", "diagram") and Enlarge. The caption is under the body in grey. The height follows the drawing, up to 360 px; a taller one scales down. The neutral frame with the Claude mark, no amber, no number ring and no control but Enlarge says that it explains and asks nothing. |
+| (j) Chart | No new colour tokens. Series 1 is solid `--ac-i`, series 2 solid `--t3`; series 3 and 4 repeat those two hatched. Grid `--bd`, baseline `--bd2`, axis text `--t3` at 11 px, values `--t2`. Values are on the bars up to 12 bars, on hover past that. The legend is above the plot with the unit at its right ("syncs per week"). A line chart has 2 px strokes with open dots and a dashed second series, so it also reads in greyscale. The two series differ in lightness, not in hue only. |
+| (k) Diagram | Nodes are `--s2` with a `--bd2` border, decisions are outlined in `--t3`, edges and labels are `--t3`, "before" is dashed. A diagram scales down while its text stays at 8 px or more (about 75%); past that it keeps 75% and scrolls sideways in its block with the code fade. At 640 this one fits at 77%. |
+| (l) Question under its figure | The tie is in words, not a line: the block shows "↑ Figure 2" in its header and on its folded line. The plugin sends which figure a question is about. A question about the whole doc has no tie. |
+| (m) Comment on a figure | The + is in the margin at the figure's header. The band hangs under the frame as "You · comment on Figure 2". The outline and the record say "on Figure 2" (the number, not the title). A comment is on the whole figure, never on one bar or node. |
+| (n) iPhone | A chart is drawn again for the width (361 pt) and always fits. A diagram shows as a fitted preview with a "Tap to enlarge" pill; a tap opens it full screen (pinch zooms, drag pans, − 100% + Fit, ✕), with Comment in its bar. Nothing scrolls sideways in the page, so the back swipe stays free (the diff still scrolls in its block). Tap and long press do not clash: the long-press menu of a figure is Enlarge, Comment, Copy image. |
+| (n) iPad | Both figures fit the detail column (518 pt): the chart is drawn for that width; the diagram fits at 72% with 8 pt text, so it has no pill. A tap still enlarges. With a pointer: hover shows the bar values and the + at the figure's header. |
+| (o) Mac | A click or ↩ enlarges any figure in today's diagram view (fit, drag pans, ⌘ scroll zooms, − + Fit, Esc), now for charts too, with Comment (c) in its toolbar. A hover on a bar group shows its values. j / k takes a figure as one block; c comments on it. |
+| (p) Round 1 parts | The outline lists "Figure 1 · diagram" and "Figure 2 · chart" under their sections with the Claude mark. The doc header and the transcript card read "5 questions · 1 note · 2 figures" in place of "52 lines". The record reads "2 comments: on the diff, on Figure 2". In the read-only doc the figures stay drawn, still enlarge and still show values on hover. The bar and the composer do not change. |
+| (q) A diagram that cannot be drawn | The same frame and title; the body reads "Couldn't draw this diagram", the parser error, and the mermaid source with the bad line marked (Hide source, Copy source). The questions around it still work. |
+
+What the plugin sends for a figure, besides the round 1 fields: the number and the label ("Figure 2"), the kind word, the title, the caption, the checked chart data (type, unit, series, categories, values), each question's tie label ("↑ Figure 2"), the comment label ("comment on Figure 2"), the outline rows and the count line ("5 questions · 1 note · 2 figures").
+
+Keys (proposals; `docs/shortcuts.md` decides): ↩ on a figure under the block cursor enlarges it; in the enlarged view c comments, + − 0 and Esc are those of today's diagram view (`docs/docs-viewer.md` § Zoom).
+
+Differences from the designer's text, for the build:
+
+- "The tool rejects a bad diagram when Claude calls it" is not possible as written: the mermaid parser is in the client, not in the plugin. So (q) is the normal path for a bad diagram. The client reports the error (`mermaidError` exists today) and the plugin passes it to the agent with the answers. A bad chart table is refused by the tool.
+- "A chart is drawn again for the width" means that the shared page script draws the chart from the checked data at the column's width; a fixed SVG that only scales loses its text size on the phone.
+- No board shows an inline SVG drawing. The designer's rule: the same frame, kind "drawing", `currentColor` mapped to `--fg`.
+
 ## Left open
 
-For the user (asked as open items on 30 Nov 2026):
+Ruled by the user on 30 Nov 2026: direction B with this design; the doc is HTML with charts and diagrams; Skip is "Skip the rest only" (no "Decide yourself" on each question); the first build has questions, remarks and comments (a new version of a doc that keeps its answers comes later). The input as a file, not tool arguments, is the concept's pick; the user did not rule on it apart from "HTML".
 
-- The direction: B of the concept (this design) or A or C.
-- Skip: Skip the rest only (as drawn) · also "Decide yourself" on each question · no skip at all.
-- The first build's scope: with comments or without; round 2 (a new version keeps the answers).
-- The agent's input: a Markdown file with `ask` and `remark` blocks, or tool arguments.
+For the user (asked as open items on 30 Nov 2026, round 2):
+
+- Agent script in the doc: none, Clubmate draws charts from data (the concept's pick) · sandboxed figures with script in the first build · a free artifact page.
+- The input: HTML only (the concept's pick) · HTML and Markdown.
+- The tie "↑ Figure 2": a field the agent sets on the question · from the order of the blocks (a question right after a figure) · no tie label.
+
+Small points the designer left to the user; its picks stand until the user says otherwise:
+
+- Series 3 and 4: hatched (pick), or other tones, which carry meaning elsewhere in the app.
+- The thresholds: 8 px text (about 75%) for a diagram to fit, and the 360 px height cap.
+- A click enlarges charts too (pick), which extends today's diagram view.
 
 From the designer, for the build to settle:
 
-- The keys N, c, j / k and ⌥Q as above.
-- A comment on a question block itself, not only on prose and code.
+- The keys N, c, j / k and ⌥Q as above; ↩ and c on a figure.
+- A comment on a question block itself, not only on prose, code and figures.
 - Edit and delete on a saved comment (on hover).
 - Direction B (a pane beside the transcript) for windows of 1600 px and wider.
 
 ## Not done here
 
-- No follow-up round and no Rules board: the designer ruled each point in round 1, and this file holds the rules.
+- No Rules board: the designer ruled each point in rounds 1 and 2, and this file holds the rules.
 - No real shot of the docs popup was sent; the designer worked from the question card shots, a gate page shot and the wiki page board.
-- Design language: the question block in prose, the remark, the comment band, the footer and the transcript card are new patterns. Adding them to the language boards and to `.claude/skills/clubmate-ui/references/design-language.md` and `companion.md` is a separate step (design/README.md step 6).
+- Design language: the question block in prose, the remark, the comment band, the footer, the transcript card and the figure frame with its chart tokens are new patterns. Adding them to the language boards and to `.claude/skills/clubmate-ui/references/design-language.md` and `companion.md` is a separate step (design/README.md step 6).
 - The boards were checked only as headless Chrome renders (the PNGs in this folder).
+- Round 2: no real shot of today's enlarged mermaid diagram was sent; the designer worked from a description of it. The round 1 boards were not drawn again, so they still show "52 lines" and no figures; where they differ, round 2 wins.
