@@ -138,6 +138,7 @@ struct ComposerNodeView: View {
                         .font(theme.ui)
                         .foregroundStyle(theme.foreground)
                         .scrollContentBackground(.hidden)
+                        .autocorrectionDisabled(false)
                         .focused($focused)
                         .disabled(disabled)
                 }
