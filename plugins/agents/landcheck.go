@@ -1,0 +1,61 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"os"
+
+	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/internal/gitrepo"
+)
+
+const landForeign = "git_land lands only your own worktree or the worktree of one of your child sessions; %s is the worktree of the session %q. Ask that session to land it."
+
+type landCheckArgs struct {
+	Session  string `json:"session"`
+	Worktree string `json:"worktree"`
+}
+
+type landCheckResult struct {
+	Refuse string   `json:"refuse,omitempty"`
+	Busy   []string `json:"busy,omitempty"`
+}
+
+func (a *app) landCheckCommand(_ context.Context, cmd pluginsdk.CommandRun, args landCheckArgs) (any, error) {
+	if cmd.Via != gitPlugin {
+		return nil, errGitOnly
+	}
+	caller := a.session(args.Session)
+	if caller == nil || args.Worktree == "" {
+		return landCheckResult{}, nil
+	}
+	root := gitrepo.Canonical(args.Worktree)
+	in := func(rec record) bool {
+		if rec.Worktree == "" {
+			return false
+		}
+		if _, err := os.Stat(rec.Worktree); err != nil {
+			return false
+		}
+		top, ok := gitrepo.RepoRoot(gitrepo.Canonical(rec.Worktree))
+		return ok && top == root
+	}
+	mine := false
+	for _, s := range a.subtree(caller) {
+		mine = mine || in(s.snapshot())
+	}
+	var res landCheckResult
+	for _, s := range a.allSessions() {
+		rec := s.snapshot()
+		if rec.ID == args.Session || rec.Workspace != cmd.WorkspaceID || rec.GateFor != nil || rec.closed() || !in(rec) {
+			continue
+		}
+		if !mine {
+			return landCheckResult{Refuse: fmt.Sprintf(landForeign, args.Worktree, rec.Title)}, nil
+		}
+		if turnActive(rec) {
+			res.Busy = append(res.Busy, rec.Title)
+		}
+	}
+	return res, nil
+}

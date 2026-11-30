@@ -101,6 +101,7 @@ func TestOutcomeBindsLandingToChildBuilderWithReviewCost(t *testing.T) {
 	helper := f.newChild(t, workspace, kid.Session, map[string]any{"prompt": "help"})
 	require.Equal(t, kid.Worktree, helper.Worktree)
 	f.waitStatus(t, workspace, helper.Session, "done")
+	f.waitRecord(t, workspace, kid.Session, "woken by its helper and done", func(r record) bool { return r.Turns >= 2 && r.Status == "done" })
 	write(t, filepath.Join(kid.Worktree, "c.go"), "c\n")
 	git(t, kid.Worktree, "add", ".")
 	git(t, kid.Worktree, "commit", "-qm", "c")
