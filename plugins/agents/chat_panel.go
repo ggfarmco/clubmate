@@ -400,7 +400,9 @@ func (a *app) chatAct(ctx context.Context, ev pluginsdk.UIEvent) error {
 		return err
 	}
 	switch ev.Action {
-	case actChatOpen, actChatBack:
+	case actChatOpen:
+		return nil
+	case actChatBack:
 		return a.setChatState(ctx, ev.WorkspaceID, cc.Key, func(e *chatEntry) { e.Picking = true })
 	case actChatPick:
 		id, err := itemID(ev)

@@ -2139,7 +2139,7 @@ func TestChatPanelNewFocusesThePanel(t *testing.T) {
 	assert.Len(t, buttonsWith(panel, actChatBack), 1)
 }
 
-func TestChatPanelOpenFocusesThePickerOnlyWhenAsked(t *testing.T) {
+func TestChatPanelOpenKeepsThePickAndFocusesOnlyWhenAsked(t *testing.T) {
 	t.Parallel()
 	f := start(t, map[string]any{}, testutil.EchoPluginDirAs(t, codeManifest))
 	workspace := f.workspace(t, newRepo(t))
@@ -2151,9 +2151,15 @@ func TestChatPanelOpenFocusesThePickerOnlyWhenAsked(t *testing.T) {
 	assert.Equal(t, sid+"/composer", nextFocus(t, c, editorSection, codeSlot))
 
 	f.h.Event(t, workspace, codeSlot, panelNode, actChatOpen, map[string]bool{"focus": true})
+	assert.Equal(t, sid+"/composer", nextFocus(t, c, editorSection, codeSlot))
+	f.h.WaitSlot(t, workspace, codeSlot, chatting(sid))
+
+	f.h.Event(t, workspace, codeSlot, chatBackNode, actChatBack, nil)
 	deadline := time.After(testutil.Timeout(wait))
 	for focusBefore(t, c, editorSection, codeSlot, deadline) != "" {
 	}
+	f.h.Event(t, workspace, codeSlot, panelNode, actChatOpen, map[string]bool{"focus": true})
+	assert.Empty(t, nextFocus(t, c, editorSection, codeSlot))
 }
 
 func TestCodePanelStarterAttachesEditorFile(t *testing.T) {

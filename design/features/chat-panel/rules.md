@@ -9,7 +9,7 @@ Boards (`.dc.html` here, the four R1 and five R2 boards in `boards.html`; the iP
 ## The rules
 
 1. **One tree.** The agents plugin renders the panel as one SDUI tree. Code and Wiki differ only in the context the plugin is told (worktree, file and selection, current review; workspace and open page).
-2. **Opening.** The panel toggle opens the panel on the picker every time, in Code and in Wiki. Focus lands on the suggestion.
+2. **Opening.** The panel toggle opens the panel on what it showed last for this context: the session last picked (focus in its composer), or the picker when All sessions (⌘[) went back to it (focus on the suggestion). User ruling 30 Nov 2026; it was the picker every time.
 3. **Picker A · one list.** Section label "Suggested" with one row: the suggestion. Then the section label "Open in ‹workspace›" with a count: every other open session of the workspace, newest activity first. Closed sessions are not listed (they stay in Agents).
 4. **Row.** Status icon · title · caption. The caption is the worktree (only when it is not the current one) · age. On the suggested row the caption is the reason · age: "opened this review", "gets this review's comments", "last used here", "newest". Needs you: amber status icon and one `needs you` badge; no other badges. The suggestion keeps its label when focus moves off it.
 5. **Accent** marks only the focused row (and its ↩ key cap).
