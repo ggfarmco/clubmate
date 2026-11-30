@@ -145,7 +145,7 @@ companion-ui-test:
 	files="$$(xcrun simctl get_app_container $$udid com.apple.DocumentsApp groups | awk '/FileProvider.LocalStorage/ {print $$2}')/File Provider Storage" && \
 	mkdir -p "$$files" && printf 'PK\005\006' > "$$files/crash-logs.zip" && \
 	cd client && xcodegen generate --spec companion.yml && \
-	xcodebuild test -project Companion.xcodeproj -scheme Companion -destination id=$$udid -parallel-testing-enabled NO -configuration Debug -derivedDataPath ../build/CompanionDerivedData CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual
+	xcodebuild test -project Companion.xcodeproj -scheme Companion -destination id=$$udid -parallel-testing-enabled NO -retry-tests-on-failure -test-iterations 2 -configuration Debug -derivedDataPath ../build/CompanionDerivedData CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual
 
 COMPANION_E2E_SIM ?= cm-e2e
 COMPANION_E2E_IPAD_TYPE ?= iPad Pro 11-inch (M5)

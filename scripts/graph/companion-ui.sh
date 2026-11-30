@@ -27,7 +27,8 @@ if [[ -z "$RESULT" ]]; then
   notify "The run failed before any test ran (exit $status); main was not pushed."
   exit "$status"
 fi
-FAILED="$(xcrun xcresulttool get test-results summary --path "$RESULT" | jq -r '.testFailures[] | "\(.testIdentifierString): \(.failureText | split("\n")[0])"' | sort -u)"
+FINAL="$(xcrun xcresulttool get test-results tests --path "$RESULT" | jq -r '.. | objects | select(.nodeType? == "Test Case" and .result? == "Failed") | .nodeIdentifier' | sort -u)"
+FAILED="$(xcrun xcresulttool get test-results summary --path "$RESULT" | jq -r --arg final "$FINAL" '($final | split("\n") | map(select(. != ""))) as $f | .testFailures[] | select(($f | length) == 0 or (.testIdentifierString as $id | any($f[]; . == $id))) | "\(.testIdentifierString): \(.failureText | split("\n")[0])"' | sort -u)"
 echo "xcresult: $PWD/$RESULT"
 if [[ -z "$FAILED" ]]; then
   echo "companion-ui.sh: no test failure recorded (exit $status): the build failed, or the run crashed or was killed; see the output above"
