@@ -596,6 +596,78 @@ func TestDirtyOverlapBlocksHeadAndNamesOwner(t *testing.T) {
 	assert.False(t, q.queue(t).NeedsYou)
 }
 
+func TestDirtyFileChangedWhileASessionsCommandRanIsItsEdit(t *testing.T) {
+	t.Parallel()
+	q := startQueueWith(t, false, func(string) []map[string]any {
+		run := map[string]any{"sessionUpdate": "tool_call", "toolCallId": "r1", "title": "python3 edit.py", "kind": "execute", "status": "completed"}
+		return []map[string]any{{"match": "edit by a script", "update": run}, {"match": "edit by a script", "update": replyChunk("edited")}}
+	})
+	var s child
+	require.NoError(t, q.f.run(t, q.workspace, "agents.new", map[string]any{"title": "S", "prompt": "edit by a script"}, &s))
+	q.f.waitStatus(t, q.workspace, s.Session, "done")
+	a := q.lander(t, "A", "a.go")
+	path := filepath.Join(q.repo, "a.go")
+	write(t, path, "dirty\n")
+	at := toolStart(t, q, s.Session, "r1")
+	require.NoError(t, os.Chtimes(path, at, at))
+
+	require.ErrorContains(t, q.land(t, a), "queued: place 2 of 2 into main")
+
+	qv := q.queue(t)
+	assert.Equal(t, s.Session, qv.Entries[0].Session)
+	assert.False(t, qv.NeedsYou)
+	agent := q.f.session(t, q.workspace, s.Session).AgentSessionID
+	testutil.Eventually(t, func() bool { return len(q.f.promptsTo(t, agent, "changed while your command ran")) == 1 }, wait)
+}
+
+func TestHandEditAfterASubagentsCommandEndedIsTheUsers(t *testing.T) {
+	t.Parallel()
+	running := map[string]any{"state": "running"}
+	q := startQueueWith(t, false, func(string) []map[string]any {
+		const m = "explore with a subagent"
+		return []map[string]any{
+			{"match": m, "update": announce("sub-1", "find", "Explore", running)},
+			{"match": m, "update": map[string]any{"sessionUpdate": "session_message", "messageId": "toolu_1", "recipientSessionId": "sub-1", "content": []map[string]any{{"type": "text", "text": "find"}}}},
+			{"match": m, "session": "sub-1", "update": map[string]any{"sessionUpdate": "tool_call", "toolCallId": "c1", "title": "ls", "kind": "execute", "status": "completed"}},
+			{"match": m, "update": announce("sub-1", "find", "Explore", map[string]any{"state": "idle", "stopReason": "end_turn"})},
+			{"match": m, "update": replyChunk("found")},
+		}
+	})
+	var s child
+	require.NoError(t, q.f.run(t, q.workspace, "agents.new", map[string]any{"title": "S", "prompt": "explore with a subagent"}, &s))
+	q.f.waitStatus(t, q.workspace, s.Session, "done")
+	a := q.lander(t, "A", "a.go")
+
+	q.headBlocked(t, a)
+
+	qv := q.queue(t)
+	assert.Empty(t, qv.Entries[0].Session)
+	assert.True(t, qv.NeedsYou)
+}
+
+func replyChunk(text string) map[string]any {
+	return map[string]any{"sessionUpdate": "agent_message_chunk", "content": map[string]any{"type": "text", "text": text}}
+}
+
+func toolStart(t *testing.T, q queueSetup, session, call string) time.Time {
+	t.Helper()
+	var out struct {
+		Entries []struct {
+			Kind string    `json:"kind"`
+			ID   string    `json:"id"`
+			At   time.Time `json:"at"`
+		} `json:"entries"`
+	}
+	require.NoError(t, q.f.run(t, q.workspace, "agents.transcript", map[string]any{"session": session}, &out))
+	for _, en := range out.Entries {
+		if en.Kind == "tool" && en.ID == call {
+			return en.At
+		}
+	}
+	require.FailNow(t, "no tool call "+call)
+	return time.Time{}
+}
+
 func TestHumanDirtyOverlapNeedsYou(t *testing.T) {
 	t.Parallel()
 	q := startQueue(t, false)

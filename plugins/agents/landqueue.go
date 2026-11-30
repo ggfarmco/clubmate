@@ -61,6 +61,9 @@ const (
 	queueWhyHead       = "waits for uncommitted edits in %s"
 	queueWhyDirty      = "uncommitted edits in %s"
 	queueWhyStuck      = "silent for %s; no entry behind it is ready to pass it"
+
+	commandClockSlack   = 2 * time.Second
+	queueDirtyRanFormat = "[Clubmate landing queue] Uncommitted files in %s (%s) changed while your command ran, and they overlap the queued landing of \"%s\" (%s) into %s, which waits for them. If you changed them, stage them and call git_land with mode index to land them first, or drop them. If you did not, leave them and tell the user."
 )
 
 var (
@@ -670,7 +673,7 @@ func (a *app) dirty(ctx context.Context, q *landQueue) []queueTell {
 			overlap = append(overlap, f)
 		}
 	}
-	ownerOf := a.dirtyOwners(q.Target, overlap)
+	ownerOf, ran := a.dirtyOwners(q.Target, overlap)
 	byOwner := map[string][]string{}
 	var owners []string
 	for _, f := range overlap {
@@ -693,7 +696,11 @@ func (a *app) dirty(ctx context.Context, q *landQueue) []queueTell {
 		e.Files, e.State, e.Why = files, queueBlocked, fmt.Sprintf(queueWhyDirty, strings.Join(files, ", "))
 		if owner != "" && !e.Told {
 			e.Told = true
-			tells = append(tells, queueTell{session: owner, text: fmt.Sprintf(queueDirtyFormat, q.Target, strings.Join(files, ", "), a.entryTitle(*head), entryWhat(*head), q.Into)})
+			format := queueDirtyFormat
+			if slices.ContainsFunc(files, func(f string) bool { return ran[f] }) {
+				format = queueDirtyRanFormat
+			}
+			tells = append(tells, queueTell{session: owner, text: fmt.Sprintf(format, q.Target, strings.Join(files, ", "), a.entryTitle(*head), entryWhat(*head), q.Into)})
 		}
 		dirty = append(dirty, e)
 	}
@@ -720,22 +727,24 @@ func dirtyFiles(ctx context.Context, worktree string) ([]string, bool) {
 	return files, true
 }
 
-func (a *app) dirtyOwners(worktree string, files []string) map[string]string {
-	owners := map[string]string{}
+func (a *app) dirtyOwners(worktree string, files []string) (map[string]string, map[string]bool) {
+	owners, ran := map[string]string{}, map[string]bool{}
 	if len(files) == 0 {
-		return owners
+		return owners, ran
 	}
 	dir := gitrepo.Canonical(worktree)
 	paths := make([]string, len(files))
 	for i, f := range files {
 		paths[i] = filepath.Join(dir, filepath.FromSlash(f))
 	}
+	var open []*session
 	newest := map[string]time.Time{}
 	for _, s := range a.allSessions() {
 		rec := s.snapshot()
 		if rec.closed() || rec.GateFor != nil || rec.Worktree == "" || gitrepo.Canonical(rec.Worktree) != dir {
 			continue
 		}
+		open = append(open, s)
 		edited := s.editedSet()
 		for i, f := range files {
 			if edited[paths[i]] && (owners[f] == "" || rec.UpdatedAt.After(newest[f])) {
@@ -743,7 +752,73 @@ func (a *app) dirtyOwners(worktree string, files []string) map[string]string {
 			}
 		}
 	}
-	return owners
+	for i, f := range files {
+		if owners[f] != "" {
+			continue
+		}
+		info, err := os.Lstat(paths[i])
+		if err != nil {
+			continue
+		}
+		var start time.Time
+		for _, s := range open {
+			if at, ok := s.commandAt(info.ModTime()); ok && at.After(start) {
+				owners[f], ran[f], start = s.snapshot().ID, true, at
+			}
+		}
+	}
+	return owners, ran
+}
+
+func (s *session) commandAt(t time.Time) (time.Time, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.loadLocked()
+	open := turnActive(s.rec)
+	var start time.Time
+	consider := func(en *entry, after []*entry) {
+		if en.Kind != entryTool || en.At.IsZero() || en.At.After(t.Add(commandClockSlack)) {
+			return
+		}
+		if f, _, _ := parseTool(en.Tool); f.Kind != "execute" {
+			return
+		}
+		if end, ok := commandEnd(after, en.At); ok && end.Before(t) || !ok && !open {
+			return
+		}
+		if en.At.After(start) {
+			start = en.At
+		}
+	}
+	for i, en := range s.entries {
+		consider(en, s.entries[i+1:])
+	}
+	for _, sub := range s.subagents {
+		root := sub
+		for root.parent != nil {
+			root = root.parent
+		}
+		var after []*entry
+		if i := slices.Index(s.entries, root.entry); i >= 0 {
+			after = s.entries[i+1:]
+		}
+		for _, en := range sub.entries {
+			consider(en, after)
+		}
+	}
+	return start, !start.IsZero()
+}
+
+func commandEnd(after []*entry, start time.Time) (time.Time, bool) {
+	for _, en := range after {
+		switch en.Kind {
+		case entryAgent, entryThought, entryUser:
+			if !en.At.IsZero() && !en.At.Before(start) {
+				return en.At, true
+			}
+		}
+	}
+	return time.Time{}, false
 }
 
 func (s *session) editedSet() map[string]bool {
