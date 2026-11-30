@@ -518,6 +518,7 @@ func (s *session) update(params json.RawMessage) {
 	title, mode := s.rec.Title, s.rec.Mode
 	was := s.callStatusLocked(e.AgentSession, head.SessionUpdate, n.Update)
 	s.apply(e)
+	lateCost := head.SessionUpdate == acp.UpdateUsage && s.rec.closed()
 	if head.SessionUpdate == acp.UpdateToolCallUpdate {
 		s.gateFailedLocked(e.AgentSession, n.Update)
 	}
@@ -538,6 +539,9 @@ func (s *session) update(params json.RawMessage) {
 		s.payRefusals()
 	}
 	s.changed(changeUpdate, meta)
+	if lateCost && s.costed != nil {
+		go s.costed()
+	}
 	if started {
 		s.changed(changeStatus, true)
 		if s.cycled != nil {
