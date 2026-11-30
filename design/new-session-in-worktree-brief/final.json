@@ -1,0 +1,16 @@
+{
+  "title": "New session in a worktree · final",
+  "fit": 1200,
+  "intro": [
+    "Claude Design, 30 Nov; the user picked round 2 (direction B, agreed with the agent-modules session). One picker \"New session in…\" on ⌃⌘N replaces the + ⌄ popover: its list chooses where (worktrees by repo, branches without a worktree, New branch…), its footer Agent field chooses who. Both are fixed at birth. ⌘N is unchanged. The workspace never switches. Final-Rules wins where a board differs."
+  ],
+  "boards": [
+    {"file": "Final-Rules.dc.html", "w": 1280, "title": "Rules: decisions, entry points, keys, states, handoff (a)–(d), open points", "caption": "The builder's source of truth."},
+    {"file": "Final-Picker-1280-Mate.dc.html", "w": 1280, "title": "New session in… ⌃⌘N, opened by ⌥-click on main's + · 1280 Mate dark", "caption": "Worktrees view: field, worktrees by repo, branches without a worktree, New branch…; Agent field + Start in the footer."},
+    {"file": "Final-AgentList-1280-Mate.dc.html", "w": 1280, "title": "Agent view (⇥), 9 agents with filter · 1280 Mate dark", "caption": "State words, filter past 8, Manage agents… last; esc back."},
+    {"file": "Final-Gated-640-MateLight.dc.html", "w": 1440, "title": "Worktree change into a gated repo, both views · 640 Mate light", "caption": "\"can't run here\", the reason line and \"Use Claude\"; Start disabled."},
+    {"file": "Final-After-1280-Mate.dc.html", "w": 1280, "title": "After the start: Codex in main · 1280 Mate dark", "caption": "Selected last in main; title unchanged; \"⑂ main\" badge is a label."},
+    {"file": "Final-Phone.dc.html", "w": 1420, "title": "Phone and iPad · dark", "caption": "Two-line title, one New session sheet (In + Agent), pushed agent list with the refusal."},
+    {"file": "Final-Handoff.dc.html", "w": 1280, "title": "Agent-modules rules met, picker, keys, handoff", "caption": "How each rule of the agent-modules session is met."}
+  ]
+}

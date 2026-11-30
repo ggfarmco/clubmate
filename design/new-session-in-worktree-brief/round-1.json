@@ -1,0 +1,17 @@
+{
+  "title": "Session in another worktree · round 1",
+  "fit": 1200,
+  "intro": [
+    "Claude Design, 30 Nov. You are in feat/review-panel and want a session in main without switching the workspace.",
+    "A · + on each worktree group header (mouse): shows on hover or when the keyboard cursor is on the header; a click starts a session with the default agent in that worktree at once. B · New session in… ⌥⌘N (keyboard): one picker with the worktrees in sidebar order, then branches with no worktree, then New branch…; it replaces New in worktree…; its footer holds the Agent field, so no agent × worktree cascade; ⌥-click on any + opens it set to that worktree (your ⌥ idea). C · \"in main ⌄\" in the empty session before the first message: only on phone and iPad, where New Session is not a session until Send.",
+    "Designer's pick: A for the mouse + B for the keyboard (C on the phone). After the start: the new row is selected, last in its group, the composer gets the keys, the window title stays on feat/review-panel; the header shows a \"⑂ main\" badge when a session is not in the current worktree, and the current group header reads \"current\"."
+  ],
+  "boards": [
+    {"file": "r1-A-GroupPlus-1280-Mate.dc.html", "w": 1280, "title": "A · + on the worktree group header (hover main) · 1280 Mate dark", "caption": "Hover main's header: a + shows; tooltip \"New session in main\", ⌥-click opens B."},
+    {"file": "r1-B-StartIn-1280-Mate.dc.html", "w": 1280, "title": "B · New session in… ⌥⌘N · 1280 Mate dark", "caption": "One picker: worktrees, branches without a worktree, New branch…; Agent field in the footer. Replaces New in worktree…."},
+    {"file": "r1-After-1280-Mate.dc.html", "w": 1280, "title": "Recommended · after the start · 1280 Mate dark", "caption": "The new session is selected last in main; the workspace stays on feat/review-panel; \"⑂ main\" badge in the header."},
+    {"file": "r1-Rec-640-MateLight.dc.html", "w": 1440, "title": "Recommended · picker filtered, then after · 640 Mate light", "caption": "Typing filters the picker; after the start the breadcrumb \"Agents / main\" shows where it is."},
+    {"file": "r1-Phone.dc.html", "w": 1420, "title": "Phone and iPad · dark", "caption": "A + on each worktree section, the \"in ⑂ main\" title line, one sheet with With (agent) and In (worktree) sections."},
+    {"file": "r1-Handoff.dc.html", "w": 1280, "title": "Directions, recommendation, handoff (a)–(d)", "caption": "Answers to questions 1–6 and 14 handoff items. Most are (c); (d): the public worktree argument and a worktree from an existing branch. Open: ⌥⌘N free (it is in docs/shortcuts.md), a new row shows at once under the hold rule, repo order in the picker, whether the branch button stays."}
+  ]
+}
