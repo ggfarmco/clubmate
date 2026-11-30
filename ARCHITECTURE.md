@@ -136,6 +136,7 @@ The JSON-RPC transport is a fork of `github.com/sourcegraph/jsonrpc2` in `third_
   - Pushing a `vX.Y.Z` tag runs the release workflow (`.github/workflows/release.yml`) in the `release` environment, which holds the signing secrets and allows only `v*` tags; it fails unless the tagged commit is on main.
   - It builds, signs with Developer ID (entitlements in `scripts/release/`), builds a DMG, notarizes it, makes Sparkle delta updates from the last 3 releases (`scripts/release/deltas.sh`, so an update downloads only the changed files) and a Sparkle appcast, then waits for the CI run on that commit to pass (`scripts/release/wait-ci.sh`) before it publishes the GitHub release.
   - The build number is the commit count, so updates always move forward.
+  - Release notes are written for users, not as a commit list: before it tags, `scripts/release/ship.sh` runs `scripts/release/user-notes.sh`, which gives the commit messages since the last tag to `claude -p` (Sonnet, no tools, 5 min limit) and checks that the output is only `### New|Improved|Fixed` headings (the Mac app), an `### iPhone and iPad` heading (the companion) and `- ` items. The notes become the annotated tag's message. `scripts/release/notes.sh` prints that message for the GitHub release and the Sparkle appcast (`appcast.sh` turns it into HTML); a lightweight tag (the call failed, or a tag pushed by hand) gets the commit list instead.
 
 ## Conventions
 - **Repo rules:** see `CLAUDE.md`. Every shortcut change updates `docs/shortcuts.md` in the same commit.

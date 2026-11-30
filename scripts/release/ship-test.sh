@@ -82,7 +82,7 @@ EOF
 chmod +x "$TMP/gh"
 
 ship() {
-  local name="$1" ci_later="$2" status=0
+  local name="$1" ci_later="$2" claude="$3" status=0
   STATE="$TMP/$name"
   ORIGIN="$STATE/origin.git"
   WORK="$STATE/repo"
@@ -90,7 +90,7 @@ ship() {
   git init -q --bare "$ORIGIN"
   git init -q -b main "$WORK"
   mkdir -p "$WORK/scripts/release"
-  cp "$ROOT/scripts/release/ship.sh" "$ROOT/scripts/release/green-sha.sh" "$ROOT/scripts/release/flaky-backlog.sh" "$WORK/scripts/release/"
+  cp "$ROOT/scripts/release/ship.sh" "$ROOT/scripts/release/green-sha.sh" "$ROOT/scripts/release/flaky-backlog.sh" "$ROOT/scripts/release/user-notes.sh" "$ROOT/scripts/release/notes.sh" "$WORK/scripts/release/"
   git -C "$WORK" add .
   git -C "$WORK" commit -q -m green
   GREEN="$(git -C "$WORK" rev-parse HEAD)"
@@ -100,8 +100,10 @@ ship() {
   git -C "$WORK" push -q origin main
   [[ "$(git -C "$WORK" remote get-url origin)" == "$ORIGIN" ]] || fail "fixture origin is not the local bare repo"
   fake_clubmate
+  printf '#!/bin/bash\ncat >/dev/null\n%s\n' "$claude" >"$STATE/claude"
+  chmod +x "$STATE/claude"
   export STATE ORIGIN VERSION GREEN CI_LATER="$ci_later"
-  SHIP_GH="$TMP/gh" SHIP_CLUBMATE="$STATE/clubmate" SHIP_POLL_SECONDS=0 \
+  SHIP_GH="$TMP/gh" SHIP_CLUBMATE="$STATE/clubmate" SHIP_CLAUDE="$STATE/claude" SHIP_POLL_SECONDS=0 \
     "$WORK/scripts/release/ship.sh" "$VERSION" "$SHA" ws_test >"$STATE/out" 2>&1 || status=$?
   ((status == 0)) || fail "ship.sh exited $status"
   (($(cat "$STATE/views" 2>/dev/null || echo 0) >= 3)) || fail "ship.sh did not wait for queued ci run 50 to start"
@@ -135,16 +137,29 @@ fail() {
 
 tag_sha() { git --git-dir "$ORIGIN" rev-parse -q --verify "refs/tags/v$VERSION^{commit}"; }
 
-ship started '{"status":"in_progress","conclusion":""}'
+ship started '{"status":"in_progress","conclusion":""}' "printf '### New\\n- Voice in the composer.\\n'"
 [[ "$(tag_sha)" == "$SHA" ]] || fail "tag v$VERSION is not on $SHA"
+[[ "$("$WORK/scripts/release/notes.sh" "v$VERSION")" == $'### New\n- Voice in the composer.' ]] || fail "notes.sh did not print the user notes from the tag: $("$WORK/scripts/release/notes.sh" "v$VERSION")"
+echo "ok: ship.sh puts the user notes in the tag and notes.sh prints them"
 echo "ok: ship.sh tags only after the ci run started and watches the new release run"
 
-ship replaced '{"status":"completed","conclusion":"cancelled"}'
+ship replaced '{"status":"completed","conclusion":"cancelled"}' "exit 1"
 [[ "$(tag_sha)" == "$GREEN" ]] || fail "tag v$VERSION is not on the green commit $GREEN"
+[[ "$("$WORK/scripts/release/notes.sh" "v$VERSION")" == "- green" ]] || fail "notes.sh did not fall back to the commit list: $("$WORK/scripts/release/notes.sh" "v$VERSION")"
+echo "ok: a failed notes call still tags, and notes.sh lists the commits"
 for want in "backlog.add" "epic/flaky" "[ci run 40](https://github.com/ggfarmco/clubmate/actions/runs/40)" '`TestRace`'; do
   grep -qF -- "$want" "$STATE/notify.log" || fail "the flaky tests of the green commit's ci run 40 were not filed: no $want"
 done
 echo "ok: ship.sh ships the newest green commit when the ci run was replaced"
+
+notes_from() {
+  printf '#!/bin/bash\ncat >/dev/null\n%s\n' "$1" >"$TMP/claude"
+  chmod +x "$TMP/claude"
+  SHIP_CLAUDE="$TMP/claude" "$WORK/scripts/release/user-notes.sh" "$GREEN" 2>/dev/null
+}
+notes_from "printf 'Here are the notes:\\n- Voice.\\n'" >/dev/null && fail "user-notes.sh took a line outside the format"
+[[ "$(notes_from "echo NONE")" == "- Small fixes and improvements." ]] || fail "user-notes.sh did not turn NONE into the generic item"
+echo "ok: user-notes.sh refuses lines outside the format and turns NONE into the generic item"
 
 file_flaky rolling '{"tasks":[{"id":7,"description":"Earlier text."}]}'
 grep -q "backlog.add" "$STATE/notify.log" && fail "flaky-backlog.sh filed a new task next to the open epic/flaky task"

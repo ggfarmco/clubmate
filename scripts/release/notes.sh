@@ -9,6 +9,14 @@ fi
 TAG="$1"
 cd "$(dirname "$0")/../.."
 
+if [[ "$(git cat-file -t "refs/tags/$TAG" 2>/dev/null)" == tag ]]; then
+  NOTES="$(git for-each-ref --format='%(contents)' "refs/tags/$TAG")"
+  if [[ -n "${NOTES//[[:space:]]/}" ]]; then
+    printf '%s\n' "$NOTES"
+    exit 0
+  fi
+fi
+
 END=HEAD
 if git rev-parse -q --verify "refs/tags/$TAG^{commit}" >/dev/null; then
   END="refs/tags/$TAG"

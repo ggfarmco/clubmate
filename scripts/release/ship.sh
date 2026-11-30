@@ -96,7 +96,14 @@ wait_ci_start
 git fetch -q --tags origin
 git rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null && stuck "tag v$VERSION already exists; not tagging"
 BEFORE="$(newest_run --workflow release.yml --branch "v$VERSION" --commit "$SHA")" || stuck "listing release runs for v$VERSION failed; no tag pushed"
-git tag "v$VERSION" "$SHA" || stuck "tagging failed"
+NOTES="$(mktemp)"
+if scripts/release/user-notes.sh "$SHA" >"$NOTES"; then
+  git tag -a --cleanup=verbatim -F "$NOTES" "v$VERSION" "$SHA" || stuck "tagging failed"
+else
+  echo "no user release notes; the release lists the commits"
+  git tag "v$VERSION" "$SHA" || stuck "tagging failed"
+fi
+rm -f "$NOTES"
 git push -q origin "v$VERSION" || stuck "tag push failed"
 TAGGED=1
 
