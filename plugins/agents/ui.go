@@ -549,8 +549,8 @@ func (a *app) screen(ctx context.Context, workspaceID string, s *session, childr
 	parent, fromTitles := a.relatives(v)
 	advisor := a.sessionAdvisor(ctx, v.Session)
 	row := a.sessionRow(ctx, v.Session, children)
-	if d := displayStatus(v.Session, children); (d == statusDone || d == statusIdle) && slices.ContainsFunc(a.queueList(), func(q landQueue) bool { return a.queueInWorkspace(q, v.Session.Workspace) }) {
-		row.Owner = a.queueOwners(v.Session.Workspace, a.list(v.Session.Workspace))[v.Session.ID]
+	if d := displayStatus(v.Session, children); d == statusDone || d == statusIdle {
+		row.Owner = a.sessionQueueOwner(v.Session.Workspace, v.Session.ID)
 	}
 	ctxScreen := a.contextScreen(st, v.Session)
 	current := s.currentTurn()

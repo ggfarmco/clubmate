@@ -339,3 +339,15 @@ func TestQueueLineNamesTheSessionsFirstPlace(t *testing.T) {
 	assert.Equal(t, "2/2 → main · ready", a.queueLine("agt_a"))
 	assert.Empty(t, a.queueLine("agt_z"))
 }
+
+func TestSessionQueueOwnerIsFoundOnlyInItsWorkspace(t *testing.T) {
+	t.Parallel()
+	a := &app{registry: registry{sessions: map[string]*session{
+		"orch": {rec: record{ID: "orch", Workspace: "w", Status: statusDone}},
+		"kid":  {rec: record{ID: "kid", Workspace: "w", ParentSession: "orch"}},
+	}}}
+	a.queues.byID = map[string]*landQueue{"q1": {ID: "q1", Into: "main", Entries: []queueEntry{{ID: "e1", Session: "kid", Mode: queueModeBranch, State: queueWaiting}}}}
+
+	assert.Equal(t, &queueOwned{Queue: "q1", Into: "main", Branches: 1, Word: wordLanding, Tone: toneAccent, Line: "landing · 1 branch → main", Waits: true}, a.sessionQueueOwner("w", "orch"))
+	assert.Nil(t, a.sessionQueueOwner("x", "orch"))
+}
