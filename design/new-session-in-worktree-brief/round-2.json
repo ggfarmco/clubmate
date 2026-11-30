@@ -1,0 +1,16 @@
+{
+  "title": "Session in another worktree · round 2 · one picker",
+  "fit": 1200,
+  "intro": [
+    "Claude Design, 30 Nov. Direction B only, agreed with the session \"Codex и под-плагины\": one picker \"New session in…\" on ⌃⌘N replaces the + ⌄ popover. Its list says where (worktrees by repo in sidebar order, branches with no worktree, New branch…); its footer Agent field says who (the agent list with state words). Both are fixed when the session starts. ⌘N stays: default agent, current worktree. The workspace never switches.",
+    "⌥-click on the head + opens it on the current worktree; a + on each worktree group header (kept from round 1) starts at once, ⌥-click on it opens the picker on that worktree. ⇥ or a click on the Agent field swaps the same 408 pt popover to the agent list (filter past 8, Manage agents… last; no submenus). In a repo with Tool call gates the field reads \"can't run here\" with the reason and \"Use Claude\". The branch button beside + and the \"branch…\" form go. Phone and iPad: one New session sheet (In list + Agent row) replaces the title agent picker. Fill-ins (dashed): the second repo \"ledger\" with gates and four extra agents."
+  ],
+  "boards": [
+    {"file": "r2-B-Picker-1280-Mate.dc.html", "w": 1280, "title": "New session in… ⌃⌘N, opened by ⌥-click on main's + · 1280 Mate dark", "caption": "Worktree view: field, worktrees by repo, branches without a worktree, New branch…; footer Agent field + Start."},
+    {"file": "r2-AgentList-1280-Mate.dc.html", "w": 1280, "title": "Agent field: ⇥ swaps to the agent list · 1280 Mate dark", "caption": "9 agents, filter, state words, Manage agents… last; esc goes back to the worktree view."},
+    {"file": "r2-Gated-640-MateLight.dc.html", "w": 1440, "title": "Worktree change into a gated repo, both views · 640 Mate light", "caption": "The cursor moves to a worktree of \"ledger\" (Tool call gates): Codex dims to \"can't run here\", the reason line and \"Use Claude\"; Start is disabled."},
+    {"file": "r2-After-1280-Mate.dc.html", "w": 1280, "title": "After the start: Codex in main · 1280 Mate dark", "caption": "New row last in main, selected; title stays feat/review-panel; \"⑂ main\" badge is a label only (\"Runs in main, shop's home folder\")."},
+    {"file": "r2-Phone.dc.html", "w": 1420, "title": "Phone and iPad · dark", "caption": "Title \"New session with Claude ⌄ / in ⑂ main\"; one sheet with In and Agent; the agent list pushed, with the gated refusal."},
+    {"file": "r2-Handoff.dc.html", "w": 1280, "title": "Rules met, picker and agent view, keys, handoff (a)–(d)", "caption": "14 changes; (d): public worktree argument, two-view popover state, refusal per highlighted row, worktree from an existing branch. Open: repo order, hold rule for your own new row, a key for \"Use Claude\"."}
+  ]
+}

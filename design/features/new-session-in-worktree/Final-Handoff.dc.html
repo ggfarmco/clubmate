@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>final · handoff</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="/_blob/88690048d0f78e02518f698ed9232db9">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;family=Inter:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0}
+a{color:inherit}a:hover{color:inherit}
+.doc .fi{text-decoration:underline dashed #B02E8C;text-underline-offset:3px;text-decoration-thickness:1px}
+.qhead{display:flex;align-items:baseline;gap:14px}
+.qhead .q{font-family:'JetBrains Mono',monospace;font-size:13px;color:#2B6E39;font-weight:600}
+.con{font-size:13px;line-height:18px;color:#5B5F5C}
+.doc .tag.d{background:#EADCF1;color:#5B2A73}
+.doc td .tag{margin-right:4px}
+.doc .k{font-family:'JetBrains Mono',monospace;font-size:12.5px;background:#E4E2D9;border-radius:4px;padding:0 5px;white-space:nowrap}
+.doc s{color:#8A8C86}
+</style>
+</helmet>
+<div class="doc" style="width: 1280px; min-height: 3700px; padding: 36px 40px 48px; display: flex; flex-direction: column; gap: 30px">
+<div style="display: flex; flex-direction: column; gap: 8px"><div class="eyebrow">Clubmate · Agents · final · decided 30 Nov · agreed with the agent-modules session</div><h1>One picker for where and who: New session in… ⌃⌘N</h1>
+<p class="lead">B replaces the + ⌄ popover. Its list says <b>where</b> (worktrees, branches, New branch); its footer field says <b>who</b> (the agent list with state words). Both are picked before birth and fixed after it. ⌘N stays the zero-question start: the default agent, in the current worktree. The workspace never switches. <span class="fi">Dashed underline</span> = fill-in.</p></div>
+
+<table><thead><tr><th></th><th>Rule from the agent-modules session</th><th>How r2 meets it</th></tr></thead><tbody>
+<tr><td class="n">1</td><td>One picker, one key; ⌥-click opens it set to that worktree</td><td>+ ⌄ and ⌃⌘N open B. ⌥-click on the head + opens it on the current worktree; ⌥-click on a group header + opens it on that worktree. ⌥⌘N is dropped. New in worktree… and the “New session with” rows are gone from the popover.</td></tr>
+<tr><td class="n">2</td><td>Agent field keeps the state words; refusal follows the worktree’s repo; a list, not ⇥ cycling</td><td>Footer field “Agent  Claude default ⌄”. <span class="k">⇥</span> or a click swaps the popover to the agent list (filter past 8, Manage agents… last). The field and the list recompute for the highlighted row’s repo (Final-Gated-640-MateLight).</td></tr>
+<tr><td class="n">3</td><td>No submenus; 408 pt popover</td><td>Two views of one 408 pt popover: worktrees and agents. The agent view has a back row; nothing opens beside it.</td></tr>
+<tr><td class="n">4</td><td>Phone and iPad: With/In sheet replaces the title agent picker, same data</td><td>Title “New session with Claude ⌄ / in ⑂ main · Mac Studio” opens one sheet: In list, Agent row that pushes the same agent list.</td></tr>
+<tr><td class="n">5</td><td>Agent fixed at birth; the badge offers no agent change</td><td>The “⑂ main” badge is a label with a tooltip about the folder, not a button or menu. Agent stays the locked first line of the chip menu.</td></tr>
+<tr><td class="n">6</td><td>docs/shortcuts.md in the same commit</td><td>Handoff item 14.</td></tr>
+</tbody></table>
+
+<section style="display: flex; flex-direction: column; gap: 14px"><div class="rule"></div><div class="qhead"><span class="q">Picker</span><h2>New session in… (the worktree view)</h2></div>
+<table><thead><tr><th>Part</th><th>Rule</th></tr></thead><tbody>
+<tr><td>Field</td><td>“New session in… worktree or branch”, keyboard in it, ⌃⌘N printed. Typing filters worktrees and branches together.</td></tr>
+<tr><td>Worktrees · {repo}</td><td>One section per repo of the workspace, the workspace’s repo first, then <span class="fi">the order folders were added</span>. Worktrees in the sidebar’s group order, then those with no sessions, A–Z. Detail at most one word: “current”; a detached worktree shows its folder name and “detached”; a missing folder is dimmed “missing”. A gated repo’s label ends “· Tool call gates”.</td></tr>
+<tr><td>Branches without a worktree</td><td>Local branches not checked out anywhere, newest commit first, 5 shown, more by typing. Detail “+ worktree”: picking makes <code>.worktrees/&lt;branch&gt;</code> and starts there.</td></tr>
+<tr><td>New branch…</td><td>“type a name · ⌘↩”. With text: “New branch “x”” — branch and <code>.worktrees/x</code> from the current worktree’s HEAD, as the worktree form does today.</td></tr>
+<tr><td>Footer</td><td>Agent field (picked agent + its state word + ⌄), ⇥ printed; Start ↩. When the agent can’t run in the highlighted row’s repo: field dimmed “can’t run here”, a reason line “Codex can’t run here: ledger has Tool call gates” with “Use Claude” (the default, or the first gate-capable agent if the default can’t gate), Start disabled.</td></tr>
+<tr><td>Opens on</td><td>⌃⌘N and + ⌄: the worktree of the selected session. ⌥-click: that +’s worktree.</td></tr>
+<tr><td>Home vs .worktrees</td><td><code>main</code> is the repo’s home folder (the checkout root); only other branches live in <code>.worktrees/&lt;branch&gt;</code>. Words follow that: the badge tooltip says “Runs in main, shop’s home folder”.</td></tr>
+</tbody></table></section>
+
+<section style="display: flex; flex-direction: column; gap: 14px"><div class="rule"></div><div class="qhead"><span class="q">Agent</span><h2>The agent view</h2></div>
+<table><thead><tr><th>Part</th><th>Rule</th></tr></thead><tbody>
+<tr><td>Back row</td><td>“‹ Agent for ⑂ main · shop”, esc printed. esc or ⇧⇥ returns to the worktree view with its cursor where it was.</td></tr>
+<tr><td>Filter</td><td>Shown past 8 agents, keyboard in it.</td></tr>
+<tr><td>Rows</td><td>Default first, then A–Z. One state word each: “default”, “install · about 400 MB”, “sign in”, “sign-in failed” (danger ink), an account (“ChatGPT Plus”), or nothing when ready. In a gated repo “can’t run here” replaces any other word and dims the row; the highlighted dimmed row shows the reason line. The picked agent has the check.</td></tr>
+<tr><td>Last row</td><td>Manage agents… → Settings › Agents. The default-agent setting there decides “default” and what ⌘N starts.</td></tr>
+<tr><td>Picking</td><td>↩ picks and goes back; ⌘↩ picks and starts. An agent that needs install or sign-in still starts at once and shows its card in the session, as agreed.</td></tr>
+</tbody></table></section>
+
+<section style="display: flex; flex-direction: column; gap: 14px"><div class="rule"></div><div class="qhead"><span class="q">Keys</span><h2>docs/shortcuts.md, one commit</h2></div>
+<table><thead><tr><th>Key</th><th>Before (main today)</th><th>After</th></tr></thead><tbody>
+<tr><td>⌘N</td><td>new session, default agent</td><td>unchanged: default agent, current worktree</td></tr>
+<tr><td>⌃⌘N</td><td>+ ⌄ popover (New session with)</td><td>New session in…: worktree list, Agent in the footer</td></tr>
+<tr><td>⌥⌘N</td><td>not used</td><td>not used (r1’s proposal dropped)</td></tr>
+<tr><td>⌥-click +</td><td>—</td><td>head +: New session in… on the current worktree; group header +: on that worktree</td></tr>
+<tr><td>In the worktree view</td><td>—</td><td>type to filter · ↑↓ · ↩ start · ⌘↩ new branch from the text · ⇥ agent list · esc close</td></tr>
+<tr><td>In the agent view</td><td>type to filter, ↑↓, ↩ start</td><td>type to filter · ↑↓ · ↩ pick and back · ⌘↩ pick and start · esc / ⇧⇥ back</td></tr>
+</tbody></table></section>
+
+<section style="display: flex; flex-direction: column; gap: 14px"><div class="rule"></div><div class="qhead"><span class="q">Handoff</span><h2>Every change, tagged</h2></div>
+<p class="con"><span class="tag a">(a)</span> token or renderer · <span class="tag b">(b)</span> new SDUI node or prop · <span class="tag c">(c)</span> plugin content · <span class="tag d">(d)</span> new plugin logic</p>
+<table><thead><tr><th></th><th>Change</th><th>Tag</th></tr></thead><tbody>
+<tr><td class="n">1</td><td><b>Start argument:</b> expose the internal worktree argument on the public start-session command, beside <code>agent</code>; UI actions and the phone’s Send pass it.</td><td><span class="tag d">(d)</span></td></tr>
+<tr><td class="n">2</td><td><b>+ ⌄ popover becomes B:</b> <s>New session ⌘N · New in worktree… · New session with [rows]</s> → the worktree view (field, repo sections, branches, New branch) and the footer. Same 408 pt popover.</td><td><span class="tag c">(c)</span></td></tr>
+<tr><td class="n">3</td><td><b>Popover footer:</b> a footer slot on the list popover that holds a select-looking field and a primary button, outside the filtered list.</td><td><span class="tag b">(b)</span></td></tr>
+<tr><td class="n">4</td><td><b>Two views in one popover:</b> the plugin keeps view = worktrees | agents and the cursor of each; ⇥ / click on the field / back row / esc switch views by re-rendering the popover.</td><td><span class="tag c">(c)</span><span class="tag d">(d)</span></td></tr>
+<tr><td class="n">5</td><td><b>Agent view content:</b> the agreed agent list (order, state words, filter past 8, Manage agents… last) moved from the popover rows into the view.</td><td><span class="tag c">(c)</span></td></tr>
+<tr><td class="n">6</td><td><b>Refusal per highlighted row:</b> recompute agent state words for the repo of the highlighted worktree on every cursor move; dim, reason line, “Use Claude”, Start disabled. Uses <code>can.callGates</code> as today.</td><td><span class="tag d">(d)</span></td></tr>
+<tr><td class="n">7</td><td><b>Dimmed rows that still take the cursor:</b> a list row state “dim” that can be highlighted (to show its reason) but not picked.</td><td><span class="tag a">(a)</span></td></tr>
+<tr><td class="n">8</td><td><b>Worktree from an existing branch:</b> <code>git worktree add .worktrees/&lt;branch&gt; &lt;branch&gt;</code>, then start; git’s refusal shown as the reason.</td><td><span class="tag d">(d)</span></td></tr>
+<tr><td class="n">9</td><td><b>Worktree form goes:</b> the “branch…” field and its Agent field are replaced by B’s New branch row and footer. The head’s branch button goes with it; + ⌄ is the one visible way in.</td><td><span class="tag c">(c)</span></td></tr>
+<tr><td class="n">10</td><td><b>Group header + (mouse shortcut, kept from A):</b> trailing + on worktree group rows, shown on hover and keyboard cursor. Click: default agent, at once. ⌥-click: B on that worktree.</td><td><span class="tag c">(c)</span><span class="tag a">(a)</span></td></tr>
+<tr><td class="n">11</td><td><b>Modifier clicks:</b> the renderer sends held modifiers with button actions; the plugin maps ⌥ on any + to B.</td><td><span class="tag a">(a)</span><span class="tag c">(c)</span></td></tr>
+<tr><td class="n">12</td><td><b>After the start:</b> new row last in its group, selected, group opened and scrolled into view; composer focused; title unchanged. Header badge “⑂ main” (neutral, label only) when the session’s worktree is not the current one; tooltip “Runs in main, shop’s home folder · The workspace stays on feat/review-panel; only the title switches it.” For a <code>.worktrees/</code> folder: “Runs in .worktrees/&lt;branch&gt;”. Current group header reads “current”.</td><td><span class="tag c">(c)</span><span class="tag a">(a)</span></td></tr>
+<tr><td class="n">13</td><td><b>Phone and iPad:</b> New Session title gets the “in ⑂ main · Mac Studio” line; the title opens one sheet New session (In list + Agent row that pushes the agent list, same data and refusal); a + on each worktree section opens New Session on that worktree. Replaces the title agent sheet.</td><td><span class="tag c">(c)</span><span class="tag b">(b)</span></td></tr>
+<tr><td class="n">14</td><td><b>docs/shortcuts.md, same commit:</b> ⌃⌘N “New session in…: pick worktree and agent”; ⌘N “new session: default agent, current worktree”; ⌥-click + rows; the two views’ keys from the table above.</td><td><span class="tag c">(c)</span></td></tr>
+</tbody></table>
+<p class="con">Boards on this page: Final-Picker-1280-Mate (⌥-click on main’s group +) · Final-AgentList-1280-Mate (⇥: agent view) · Final-Gated-640-MateLight (worktree change into a gated repo, both views) · Final-Phone (title, sheet with refusal, pushed list) · Final-After-1280-Mate (Codex started in main; badge without an agent; home-folder wording).</p>
+<p class="con"><b>Decisions and open points:</b> the rules a builder follows, the state words, the points r2 left open (now decided) and what is still open are on Final-Rules. <span class="fi">ledger</span> and the extra agents stay fill-ins: they only illustrate a gated repo and a list past 8.</p>
+</section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["mate"],"default":"mate"},"$preview":{"width":1280,"height":3700}}'>
+class Component extends DCLogic {
+renderVals() {
+return { theme: this.props.theme ?? 'mate' };
+}
+}
+</script>
+</body>
+</html>

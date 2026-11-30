@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>r1 · directions, recommendation and handoff</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="/_blob/88690048d0f78e02518f698ed9232db9">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;family=Inter:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0}
+a{color:inherit}a:hover{color:inherit}
+.cm .tbc{display:flex;align-items:center;gap:6px;height:28px;padding:0 8px 0 14px;background:var(--s1);border-bottom:1px solid var(--bd);min-width:0;flex:none}
+.cm .tbc .lights{margin-right:6px}
+.cm .p18{display:inline-flex;align-items:center;gap:5px;height:18px;padding:0 7px;border-radius:5px;background:var(--s2);border:1px solid var(--bd);color:var(--fg);font-size:11px;line-height:16px;flex:none;white-space:nowrap;min-width:0}
+.cm .p18 svg.i{width:12px;height:12px}
+.cm .p18 .count{height:14px;min-width:14px;font-size:10px;padding:0 3px}
+.cm .hd{display:flex;align-items:center;gap:8px;height:28px;padding:0 8px 0 16px;border-bottom:1px solid var(--bd);flex:none;min-width:0;position:relative;background:var(--bg)}
+.cm .hd>.ttl{margin:0}
+.cm .dock{flex:none;border-top:1px solid var(--bd);padding:4px 4px 6px;display:flex;flex-direction:column;background:var(--s1);box-shadow:0 -8px 12px -10px rgba(0,0,0,.45)}
+.cm .dock .row.dk{height:24px}
+.cm .dock .row.dk .l{font-weight:500}
+.cm .sfield{display:flex;align-items:center;gap:6px;height:22px;padding:0 3px 0 7px;border-radius:5px;background:var(--bg);border:1px solid var(--bd2);color:var(--t4);min-width:0;flex:1 1 auto}
+.cm .sfield .ph{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cm .tx{display:flex;flex-direction:column;gap:8px;padding:14px 24px 0;min-height:0;overflow:hidden;flex:1 1 auto}
+.cm .ub{align-self:flex-start;margin-left:56px;max-width:85%;padding:8px 12px;border-radius:6px;background:var(--s2)}
+.cm .fold{display:flex;align-items:center;gap:6px;color:var(--t3);height:20px}
+.cm .cmpb{margin:8px 16px 0;border:1px solid var(--bd2);border-radius:8px;background:var(--s1);display:flex;flex-direction:column;flex:none;position:relative}
+.cm .cmpb.foc{border-color:var(--ac);box-shadow:0 0 0 3px var(--ac-bg)}
+.cm .cmpb .ta{min-height:44px;padding:8px 12px 2px;color:var(--t4)}
+.cm .cmpb .ft{display:flex;align-items:center;gap:6px;height:30px;padding:0 6px 0 8px;min-width:0}
+.cm .mchip{display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 6px;border-radius:5px;color:var(--t2);white-space:nowrap;flex:none;font-size:11.5px}
+.cm .mchip svg.i{width:11px;height:11px}
+.cm .split{display:inline-flex;align-items:center;border-radius:5px;flex:none}
+.cm .split>button{display:inline-flex;align-items:center;justify-content:center;height:20px;width:20px;color:var(--t2);border-radius:5px}
+.cm .split>button+button{width:14px;margin-left:-2px}
+.cm .mh{display:flex;align-items:center;gap:6px;height:24px;padding:4px 8px 0;color:var(--t4);font-size:11px;line-height:16px;flex:none}
+.cm .mi{display:flex;align-items:center;gap:8px;height:22px;padding:0 8px;border-radius:5px;white-space:nowrap;min-width:0;color:var(--fg);flex:none;position:relative}
+.cm .mi .ck{width:14px;flex:none;display:inline-flex;color:var(--t3)}
+.cm .mi .v{margin-left:auto;color:var(--t3);display:inline-flex;align-items:center;gap:4px}
+.cm .mi.hov{background:var(--hov)}
+.cm .mi.cur{background:var(--sel)}
+.cm .mi .m{color:var(--fg);font-weight:600}
+.cm .mi .r{color:var(--t2)}
+.cm .msep{height:1px;background:var(--bd);margin:4px 2px;flex:none}
+.cm .gp{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:4px;color:var(--t2);flex:none}
+.cm .gp.on{background:var(--prs);color:var(--fg)}
+.cm .tip{position:absolute;padding:6px 9px;display:flex;flex-direction:column;gap:2px;z-index:40;font-size:11px;line-height:16px}
+.cm .wb{display:inline-flex;align-items:center;gap:4px;height:18px;padding:0 6px;border-radius:9px;background:var(--hov);color:var(--t2);font-size:11px;line-height:16px;flex:none;white-space:nowrap}
+.cm .wb svg.i{width:11px;height:11px}
+.cm .wb.on{background:var(--prs);color:var(--fg)}
+.cm .ptr{position:absolute;z-index:60;pointer-events:none}
+.cm .fi{text-decoration:underline dashed var(--id-magenta);text-underline-offset:3px;text-decoration-thickness:1px}
+.cm .pfield{display:flex;align-items:center;gap:6px;height:26px;padding:0 6px 0 8px;margin:4px 4px 2px;border-radius:5px;background:var(--bg);border:1px solid var(--ac);box-shadow:0 0 0 3px var(--ac-bg);flex:none;min-width:0}
+.cm .pfield .ph{flex:1;min-width:0;color:var(--t4);overflow:hidden;white-space:nowrap}
+.cm .caret{display:inline-block;width:1.5px;height:14px;background:var(--ac);vertical-align:middle;margin-right:1px}
+.cm .pfoot{display:flex;align-items:center;gap:6px;height:30px;padding:0 6px 0 8px;flex:none}
+.cm .sel2{display:inline-flex;align-items:center;gap:5px;height:20px;padding:0 6px;border-radius:5px;background:var(--bg);border:1px solid var(--bd2);color:var(--fg);flex:none}
+.cm .crumb{display:flex;align-items:center;gap:5px;color:var(--t3);min-width:0;white-space:nowrap}
+
+.doc .fi{text-decoration:underline dashed #B02E8C;text-underline-offset:3px;text-decoration-thickness:1px}
+.qhead{display:flex;align-items:baseline;gap:14px}
+.qhead .q{font-family:'JetBrains Mono',monospace;font-size:13px;color:#2B6E39;font-weight:600}
+.con{font-size:13px;line-height:18px;color:#5B5F5C}
+.doc .tag.d{background:#EADCF1;color:#5B2A73}
+.doc .dir{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}
+.doc .dcard{padding:18px 20px;display:flex;flex-direction:column;gap:10px}
+.doc .dcard.rec{border:1.5px solid #2B6E39}
+.doc .verdict{font-family:'JetBrains Mono',monospace;font-size:12px;letter-spacing:.04em;text-transform:uppercase}
+.doc .yes{color:#1D5A2B}.doc .no{color:#8A2F25}.doc .part{color:#71440B}
+.doc td .tag{margin-right:4px}
+.doc .k{font-family:'JetBrains Mono',monospace;font-size:12.5px;background:#E4E2D9;border-radius:4px;padding:0 5px;white-space:nowrap}
+</style>
+</helmet>
+<div class="doc" style="width: 1280px; min-height: 4300px; padding: 36px 40px 48px; display: flex; flex-direction: column; gap: 30px">
+<div style="display: flex; flex-direction: column; gap: 8px"><div class="eyebrow">Clubmate · Agents · round r1 · 30 Nov</div><h1>New session in another worktree, without switching</h1>
+<p class="lead">The workspace has one current worktree, and switching it moves terminals, nvim and the review you are reading. A session does not need that: it only needs a folder to run in. So the choice is <b>where the session is born</b>, made at birth like the agent and fixed after it, and the workspace never moves. <span class="fi">Dashed underline</span> = fill-in.</p></div>
+
+<div class="dir">
+<div class="panel dcard rec"><div class="verdict yes">Recommended · pointer</div><h3>A · + on the worktree group</h3><p>Hovering a worktree group header in the sidebar shows a + at its end, like the + on Land gates and Graphs in the dock. Click: a session with the default agent, at once, in that worktree. ⌥-click: the picker (B), set to that worktree. The + is where the session will land, so there is nothing to read or choose.</p><p class="con">Cost: mostly (c). Hover-only display of a group row’s action may be (a).</p></div>
+<div class="panel dcard rec"><div class="verdict yes">Recommended · keyboard</div><h3>B · New session in… ⌥⌘N</h3><p>One picker for every “where”: the worktrees as the sidebar shows them, then branches with no worktree, then New branch. It replaces the New in worktree… field, and its footer carries the Agent field the agreed design already gave that dialog. ⌥-click on any + opens it.</p><p class="con">Cost: (c) on the title switcher’s list node, (b) for the footer select, (d) for a worktree from an existing branch.</p></div>
+<div class="panel dcard"><div class="verdict part">Phone and iPad only</div><h3>C · “in main ⌄” before the first message</h3><p>The empty session carries a where-part next to the agent chip, changeable until the first message. On the phone this is free: New Session is not a session until Send. On the Mac it is not: a session starts at once, so changing the worktree means a restart and a row that jumps from one group to another, against the order and hold rules.</p><p class="con">Cost on the Mac: (d) a draft session state and a re-spawn. Not recommended there.</p></div>
+</div>
+
+<div style="display: flex; gap: 24px; align-items: flex-start">
+<div class="cm th-mate" style="width: 560px; height: 236px; position: relative; border-radius: 10px; overflow: hidden"><div style="position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column"><div class="cmpb foc" style="margin: 8px 12px 12px"><div class="ta"><span class="caret"></span>Message Claude…</div><div class="ft"><button class="mchip" aria-haspopup="menu" style="background: var(--prs); color: var(--fg)"><svg class="i s12" viewBox="0 0 16 16" aria-hidden="true"><circle cx="4.5" cy="3.5" r="1.5"/><circle cx="4.5" cy="12.5" r="1.5"/><circle cx="11.5" cy="5" r="1.5"/><path d="M4.5 5v6M11.5 6.5c0 3-4 2.5-7 4.5"/></svg><span>in feat/review-panel</span><svg class="i s12 mut" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 6 8 10.5 12.5 6"/></svg></button><span class="faint">·</span><button class="mchip" style="color: var(--t3)"><span>Claude</span><span>Ask before edits</span><svg class="i s12 mut" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 6 8 10.5 12.5 6"/></svg></button><span style="flex: 1"></span><button class="btn sm pri"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M14 2 7 9"/><path d="M14 2 9.5 14 7 9 2 6.5Z"/></svg>Send</button></div></div></div><div class="pop" role="menu" style="position: absolute; left: 14px; top: 14px; width: 260px; padding: 4px; display: flex; flex-direction: column"><div class="mi"><span class="ck"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.5 3 3 6-7"/></svg></span><span>feat/review-panel</span><span class="v cap faint">current</span></div><div class="mi hov"><span class="ck"></span><span>main</span></div><div class="mi"><span class="ck"></span><span>fix/invoice-rounding</span></div><div class="msep"></div><div class="mi"><span class="ck"></span><span class="t2">Branch or new branch…</span></div></div></div>
+<p class="con" style="max-width: 560px; padding-top: 8px"><b>C on the Mac, for comparison.</b> It reads well, but the row for this session already sits in feat/review-panel the moment ⌘N is pressed. Picking main would move it under main and restart the agent there. The same picker and words survive in the recommendation as the phone’s second title line (board r1-Phone), where nothing exists before Send.</p>
+</div>
+
+<table><thead><tr><th></th><th>Recommendation, in one line</th></tr></thead><tbody>
+<tr><td class="n">Q1</td><td><b>Pointer:</b> the + on each worktree group header (A). <b>Keyboard:</b> ⌥⌘N, New session in… (B). ⌥-click on any + is the bridge: it opens B set to that +’s worktree. The ⌘K palette lists New session in… with its key, as for every action.</td></tr>
+<tr><td class="n">Q2</td><td>One picker: worktrees first, in the sidebar’s group order, then branches without a worktree, then New branch. It replaces New in worktree…: its menu row and the branch button both open it.</td></tr>
+<tr><td class="n">Q3</td><td>Two places, never nested: <i>where</i> is the list (or which + you pressed), <i>who</i> is one Agent field in the picker’s footer, Tab away. The phone does the same in one sheet with two sections, With and In.</td></tr>
+<tr><td class="n">Q4</td><td>⌥⌘N opens the picker. In it: type to filter, <span class="k">↑</span> <span class="k">↓</span>, <span class="k">↩</span> start, <span class="k">⌘↩</span> new branch from the typed text, <span class="k">⇥</span> to Agent and back, <span class="k">esc</span> close.</td></tr>
+<tr><td class="n">Q5</td><td>The selection goes to the new row, last in its group, and the composer gets the keyboard, as after ⌘N. The window title does not change. The session header shows a neutral “⑂ main” whenever a session’s worktree is not the current one; the current group header reads “current”.</td></tr>
+<tr><td class="n">Q6</td><td>Yes. A + on each worktree section, and a second title line “in ⑂ main” on New Session, picked before Send in the same sheet as the agent. Same list, order and words; fixed after Send.</td></tr>
+</tbody></table>
+
+<section style="display: flex; flex-direction: column; gap: 14px"><div class="rule"></div><div class="qhead"><span class="q">Q1</span><h2>Entry points</h2></div>
+<table><thead><tr><th>Where</th><th>Does</th><th>Tag</th></tr></thead><tbody>
+<tr><td>+ on a worktree group header</td><td>Shown on hover and when the header has the keyboard cursor; not on Needs you, Closed or Older. Click starts a session with the default agent in that worktree at once. Tooltip: “New session in main” · “⌥-click: choose agent or branch first ⌥⌘N”. On the current group it does what the head + does.</td><td><span class="tag c">(c)</span><span class="tag a">(a)</span></td></tr>
+<tr><td>⌥-click on any +</td><td>Opens New session in… set to that +’s worktree (the head +: the current one). ⌥ always means “let me choose before it starts”; a plain click never asks.</td><td><span class="tag a">(a)</span><span class="tag c">(c)</span></td></tr>
+<tr><td>⌥⌘N</td><td>Opens New session in… with the cursor on the worktree of the session you are looking at. So j/k to a session in main, ⌥⌘N, ↩: a new session next to it.</td><td><span class="tag c">(c)</span></td></tr>
+<tr><td>+ ⌄ menu</td><td>New session ⌘N · New session with › ⌃⌘N · <b>New session in… ⌥⌘N</b> (was New in worktree…).</td><td><span class="tag c">(c)</span></td></tr>
+<tr><td>Branch button beside +</td><td>Opens the same picker. Kept for one release so the place people know still works; whether it stays after is open.</td><td><span class="tag c">(c)</span></td></tr>
+<tr><td>⌘N, + click, Code chat’s New session</td><td>Unchanged: current worktree, and the chat panel’s own worktree.</td><td>—</td></tr>
+</tbody></table></section>
+
+<section style="display: flex; flex-direction: column; gap: 14px"><div class="rule"></div><div class="qhead"><span class="q">Q2</span><h2>What the picker lists</h2></div>
+<table><thead><tr><th>Section</th><th>Rows</th><th>Tag</th></tr></thead><tbody>
+<tr><td>Worktrees · {repo}</td><td>Every worktree of the repo in the sidebar’s group order (same function, so the two never disagree). One detail at most: “current”. Detached: the folder name, detail “detached”. A worktree whose folder is gone: dimmed, “missing”, not startable.</td><td><span class="tag c">(c)</span></td></tr>
+<tr><td>Branches without a worktree</td><td>Local branches not checked out anywhere, most recent commit first, 5 shown, the rest by typing. Detail “+ worktree”: picking makes <code>.worktrees/&lt;branch&gt;</code> from that branch and starts there. Git allows it because the branch is not checked out.</td><td><span class="tag c">(c)</span><span class="tag d">(d)</span></td></tr>
+<tr><td>New branch…</td><td>With text typed: “New branch “ma”” ⌘↩. The branch and its worktree are made from the current worktree’s HEAD, as New in worktree… does today.</td><td><span class="tag c">(c)</span></td></tr>
+<tr><td>Other repos in the workspace</td><td>One Worktrees section per repo, the workspace’s home repo first, then <span class="fi">in the order the folders were added</span>. A single-repo workspace shows no repo name.</td><td><span class="tag c">(c)</span></td></tr>
+<tr><td>Not here</td><td>Add a folder…, Remove worktree…: they stay in the title switcher. The picker only starts sessions.</td><td>—</td></tr>
+</tbody></table></section>
+
+<section style="display: flex; flex-direction: column; gap: 14px"><div class="rule"></div><div class="qhead"><span class="q">Q3–Q4</span><h2>Agent and keys</h2></div>
+<table><thead><tr><th>Key</th><th>Before</th><th>Now</th></tr></thead><tbody>
+<tr><td>⌘N</td><td>new session, default agent</td><td>unchanged: current worktree</td></tr>
+<tr><td>⌃⌘N</td><td>New session with › (agreed)</td><td>unchanged: picks the agent, current worktree</td></tr>
+<tr><td>⌥⌘N</td><td>not used (Seed-Rules)</td><td><b>New session in…</b>: picks the worktree, Agent in the footer. <span class="fi">Check against docs/shortcuts.md</span></td></tr>
+<tr><td>In the picker</td><td>—</td><td>type to filter (worktrees and branches together) · ↑↓ · ↩ start in the row · ⌘↩ new branch from the text · ⇥ Agent field, ↑↓ in it, ⇧⇥ back · esc close</td></tr>
+</tbody></table>
+<p class="con">The Agent field uses the agreed list: same order, state words and Q5 dimming; the default preselected. A gated repo dims non-gating agents for its worktrees too. There is no agent × worktree menu anywhere.</p></section>
+
+<section style="display: flex; flex-direction: column; gap: 14px"><div class="rule"></div><div class="qhead"><span class="q">Q5</span><h2>After the start</h2></div>
+<table><thead><tr><th>Part</th><th>Rule</th><th>Tag</th></tr></thead><tbody>
+<tr><td>Sidebar</td><td>The new row goes last in its worktree group and is selected; a collapsed group opens and scrolls into view. <span class="fi">The hold rule treats it as the head + does today</span>: the user made the row, so it appears at once.</td><td><span class="tag c">(c)</span><span class="tag a">(a)</span></td></tr>
+<tr><td>Main pane</td><td>Shows the new session with the composer focused, as after ⌘N.</td><td>—</td></tr>
+<tr><td>Session header</td><td>A neutral badge “⑂ main” after the title whenever the session’s worktree is not the current one, on any session, not only new ones. Tooltip: “Runs in .worktrees/main · The workspace stays on feat/review-panel; only the title switches it.” Below 800 it drops to the meta line, after the breadcrumb Agents / main.</td><td><span class="tag c">(c)</span><span class="tag a">(a)</span></td></tr>
+<tr><td>Group header</td><td>The current worktree’s group reads “current”, faint, in its detail column, so the new row’s group visibly is not the one you are in.</td><td><span class="tag c">(c)</span></td></tr>
+<tr><td>Window title</td><td>Unchanged: shop / feat/review-panel. The title switcher lists main with the new session as its latest.</td><td>—</td></tr>
+</tbody></table></section>
+
+<section style="display: flex; flex-direction: column; gap: 14px"><div class="rule"></div><div class="qhead"><span class="q">Q6</span><h2>Phone and iPad</h2></div>
+<p class="dec" style="font-size: 16px; line-height: 24px">Same meaning on all three: the worktree is picked before birth and locked after. The phone’s + on a worktree section opens New Session set to it; the title button gains a second line “in ⑂ main · Mac Studio”; tapping the title opens one sheet, New session, with With and In. The top + keeps the current worktree. Send passes the worktree to the Mac, which does not switch.</p></section>
+
+<section style="display: flex; flex-direction: column; gap: 14px"><div class="rule"></div><div class="qhead"><span class="q">Handoff</span><h2>Every change, tagged</h2></div>
+<p class="con"><span class="tag a">(a)</span> token or renderer · <span class="tag b">(b)</span> new SDUI node or prop · <span class="tag c">(c)</span> plugin content · <span class="tag d">(d)</span> new plugin logic</p>
+<table><thead><tr><th></th><th>Change</th><th>Tag</th></tr></thead><tbody>
+<tr><td class="n">1</td><td><b>Public start argument:</b> expose the internal worktree argument on the start-session command (<code>worktree</code>, beside <code>agent</code>) and accept it from UI actions and the phone’s Send.</td><td><span class="tag d">(d)</span></td></tr>
+<tr><td class="n">2</td><td><b>Group header +:</b> a trailing + action on each worktree group row, reusing the dock rows’ trailing action. Tooltip words as in Q1.</td><td><span class="tag c">(c)</span></td></tr>
+<tr><td class="n">3</td><td><b>Hover-only row actions:</b> the renderer shows a tree group row’s trailing action on hover and when the row has the keyboard cursor (the dock’s stay always on).</td><td><span class="tag a">(a)</span></td></tr>
+<tr><td class="n">4</td><td><b>Modifier clicks:</b> the renderer sends the held modifiers with every button action; the plugin maps ⌥ on any + to the picker.</td><td><span class="tag a">(a)</span><span class="tag c">(c)</span></td></tr>
+<tr><td class="n">5</td><td><b>New session in… picker:</b> the title switcher’s filter-and-list node with new content: sections, rows, details, New branch row.</td><td><span class="tag c">(c)</span></td></tr>
+<tr><td class="n">6</td><td><b>Picker footer:</b> a footer slot on that node holding a select (the Agent field) and the Start button, with ⇥ moving between list and footer.</td><td><span class="tag b">(b)</span><span class="tag a">(a)</span></td></tr>
+<tr><td class="n">7</td><td><b>Worktree from an existing branch:</b> <code>git worktree add .worktrees/&lt;branch&gt; &lt;branch&gt;</code>, then start. Refuse with the reason if git does.</td><td><span class="tag d">(d)</span></td></tr>
+<tr><td class="n">8</td><td><b>Preselect:</b> the picker opens on the worktree of the selected session (⌥⌘N) or of the + that was ⌥-clicked.</td><td><span class="tag c">(c)</span></td></tr>
+<tr><td class="n">9</td><td><b>Menu and button:</b> + ⌄ third row renamed New session in… ⌥⌘N; the branch button opens the picker; the “branch…” field goes.</td><td><span class="tag c">(c)</span></td></tr>
+<tr><td class="n">10</td><td><b>Header badge:</b> a neutral badge with the branch icon when the session’s worktree is not the current one, with the tooltip from Q5. If the badge node cannot hold an icon, that is the renderer change.</td><td><span class="tag c">(c)</span><span class="tag a">(a)</span></td></tr>
+<tr><td class="n">11</td><td><b>Current group:</b> detail “current” on the current worktree’s group header.</td><td><span class="tag c">(c)</span></td></tr>
+<tr><td class="n">12</td><td><b>Reveal:</b> a newly selected row opens its group and scrolls into view (skip if the renderer already does this for ⌘N).</td><td><span class="tag a">(a)</span></td></tr>
+<tr><td class="n">13</td><td><b>Phone and iPad:</b> a + on each worktree section header; New Session’s title gets the “in ⑂ main · Mac Studio” line; its sheet is renamed New session with sections With and In (same rows as the Mac picker, branches one level down); Send carries the worktree.</td><td><span class="tag c">(c)</span><span class="tag b">(b)</span></td></tr>
+<tr><td class="n">14</td><td><b>docs/shortcuts.md:</b> add ⌥⌘N and the picker keys; ⌘N text says “in the current worktree”.</td><td><span class="tag c">(c)</span></td></tr>
+</tbody></table>
+<p class="con">Boards on this page: r1-A-GroupPlus-1280-Mate (hover on main’s +) · r1-B-StartIn-1280-Mate (⌥⌘N open) · r1-After-1280-Mate (selection moved, workspace stayed) · r1-Rec-640-MateLight (picker filtered, then after, with breadcrumb) · r1-Phone (section +, title line, sheet). Light phone is not drawn; it does not differ.</p>
+<p class="con"><b>Open:</b> how the hold rule treats a row the user just made (assumed: shown at once, as for the head +). The order of repos in a multi-repo workspace. Whether ⌥⌘N is free in docs/shortcuts.md. Whether the branch button stays after one release. Whether the phone section + is a new prop on the phone section header (b) or already there (c). Branch names in the picker are fill-ins.</p>
+</section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["mate"],"default":"mate"},"$preview":{"width":1280,"height":4300}}'>
+class Component extends DCLogic {
+renderVals() {
+return { theme: this.props.theme ?? 'mate' };
+}
+}
+</script>
+</body>
+</html>
