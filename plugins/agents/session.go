@@ -36,6 +36,7 @@ type session struct {
 	turned       func(api.Turn)
 	moved        func()
 	idled        func()
+	costed       func()
 	resolved     func(kind, request string)
 	requested    func(kind, request string)
 	holdCall     func(ctx context.Context, p *agentProc, request string, req acp.RequestPermissionRequest) (acp.PermissionOutcome, bool)

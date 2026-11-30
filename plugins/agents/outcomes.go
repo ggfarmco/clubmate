@@ -257,7 +257,10 @@ func (a *app) journalVerdict(v gateVerdict) {
 }
 
 func (a *app) journalSession(s *session) {
-	o := s.outcome()
+	a.journalFacts(s.outcome())
+}
+
+func (a *app) journalFacts(o sessionOutcome) {
 	key, err := json.Marshal(o)
 	if err != nil {
 		return
@@ -359,7 +362,16 @@ func (a *app) builderOf(args landGateArgs) (*session, []*session) {
 func (s *session) outcome() sessionOutcome {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	cold := !s.loaded
 	s.loadLocked()
+	o := s.outcomeLocked()
+	if cold && s.unloadableLocked(0) {
+		s.unloadLocked()
+	}
+	return o
+}
+
+func (s *session) outcomeLocked() sessionOutcome {
 	rec := s.rec
 	o := sessionOutcome{
 		Session:     rec.ID,
@@ -445,8 +457,11 @@ func (a *app) outcomesCommand(_ context.Context, cmd pluginsdk.CommandRun, args 
 			return o, true
 		}
 		o, ok := j.sessions[id]
-		if s := live[id]; s != nil {
+		if s := live[id]; s != nil && !(ok && recs[id].closed()) {
 			o, ok = s.outcome(), true
+			if recs[id].closed() {
+				a.journalFacts(o)
+			}
 		}
 		if ok {
 			facts[id] = o

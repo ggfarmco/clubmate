@@ -463,6 +463,11 @@ func (a *app) addSession(rec record, loaded bool, ready *setup) *session {
 		a.notes.turn(t)
 	}
 	s.idled = func() { a.settleBackground(s) }
+	s.costed = func() {
+		if !s.snapshot().isAside() {
+			a.journalSession(s)
+		}
+	}
 	s.holdCall = func(ctx context.Context, p *agentProc, request string, req acp.RequestPermissionRequest) (acp.PermissionOutcome, bool) {
 		return a.holdCall(ctx, s, p, request, req)
 	}
