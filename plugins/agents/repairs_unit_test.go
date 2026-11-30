@@ -42,6 +42,28 @@ func TestRepairsBlameTheLandingWhoseLinesAFixChangedAndSurviveARestart(t *testin
 
 	require.NoError(t, store.scanScope(t.Context(), repairScope{repo: repo, into: "main", since: time.Now().Add(-time.Hour)}))
 
-	assert.Equal(t, map[string][]string{landed: slices.Sorted(slices.Values([]string{fix, spaced, lua})), later: {lua}}, store.repairsOf())
-	assert.Equal(t, store.repairsOf(), newRepairStore(dir).repairsOf())
+	landedAt := map[string]time.Time{landed: time.Now(), later: time.Now()}
+
+	got := store.repairsOf(landedAt)
+
+	assert.Equal(t, map[string]repairHit{landed: {Fixes: slices.Sorted(slices.Values([]string{fix, spaced, lua})), Weight: 2.5}, later: {Fixes: []string{lua}, Weight: 0.5}}, got)
+	assert.Equal(t, got, newRepairStore(dir).repairsOf(landedAt))
+}
+
+func TestRepairsCountOnlyFixesWithinTheWindowAndIgnoreAnOldCacheFile(t *testing.T) {
+	t.Parallel()
+	at := time.Date(2026, 11, 20, 12, 0, 0, 0, time.UTC)
+	dir := t.TempDir()
+	store := newRepairStore(dir)
+	require.NoError(t, store.put("soon", at.Add(time.Hour), []string{"l1", "other"}))
+	require.NoError(t, store.put("late", at.Add(repairWindow+time.Hour), []string{"l1"}))
+	landedAt := map[string]time.Time{"l1": at}
+
+	assert.Equal(t, map[string]repairHit{"l1": {Fixes: []string{"soon"}, Weight: 1}}, store.repairsOf(landedAt))
+
+	old := newRepairStore(t.TempDir())
+	require.NoError(t, os.MkdirAll(filepath.Dir(old.path), 0o700))
+	require.NoError(t, os.WriteFile(old.path, []byte(`{"soon":["l1"]}`), 0o600))
+	assert.Empty(t, old.repairsOf(landedAt))
+	assert.False(t, old.known("soon"))
 }

@@ -108,6 +108,7 @@ func TestOutcomeOfAnIdleSessionLeavesItsLogUnloaded(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "s.jsonl")
 	s := newSession(record{ID: "s", Workspace: "w", Status: statusClosed}, newEventLog(path), true, func(string, bool) {})
 	s.update(usageParams(1.5))
+	s.update(json.RawMessage(`{"update":{"sessionUpdate":"tool_call","toolCallId":"t1","title":"Read","status":"completed"}}`))
 	s.mu.Lock()
 	s.unloadLocked()
 	s.mu.Unlock()
@@ -115,6 +116,7 @@ func TestOutcomeOfAnIdleSessionLeavesItsLogUnloaded(t *testing.T) {
 	got := s.outcome()
 
 	assert.InDelta(t, 1.5, got.Cost, 1e-9)
+	assert.Equal(t, 1, got.ToolCalls)
 	assert.False(t, s.loaded)
 }
 
@@ -128,4 +130,47 @@ func TestOutcomeOfAClosedSessionIsJournaledAgainWhenALateCostArrives(t *testing.
 	s.update(usageParams(2))
 
 	testutil.Eventually(t, func() bool { return a.journal().sessions["s"].Cost == 2 }, 10*time.Second)
+}
+
+func TestOutcomeTreesSumAParentsChildrenAndCountAReviewerOnceAndOnlyLandingsIntoMain(t *testing.T) {
+	t.Parallel()
+	a := &app{registry: newRegistry(), stateDir: t.TempDir()}
+	at := time.Date(2026, 11, 19, 12, 0, 0, 0, time.UTC)
+	add := func(id string, rec record, cost float64) {
+		rec.ID, rec.Workspace, rec.Status, rec.CreatedAt = id, "w", statusClosed, at
+		a.sessions[id] = newSession(rec, newEventLog(filepath.Join(t.TempDir(), id+".jsonl")), false, func(string, bool) {})
+		require.NoError(t, a.appendOutcome(outcomeEntry{Type: outcomeSession, At: at, Workspace: "w", Session: &sessionOutcome{Session: id, Workspace: "w", Title: id, Parent: rec.ParentSession, Root: rec.Root, GateFor: rec.GateFor, CreatedAt: at, Cost: cost, ToolCalls: 3, Closed: true}}))
+	}
+	add("parent", record{}, 1)
+	add("c1", record{lineage: lineage{ParentSession: "parent", Root: "parent"}}, 2)
+	add("c2", record{lineage: lineage{ParentSession: "parent", Root: "parent"}}, 4)
+	add("gate", record{lineage: lineage{ParentSession: "parent", Root: "parent"}, GateFor: &gateFor{Lander: "parent", Into: "main", Source: "c1"}}, 0.5)
+	land := func(builder, into string) {
+		require.NoError(t, a.appendOutcome(outcomeEntry{Type: outcomeLanding, At: at.Add(time.Hour), Workspace: "w", Landing: &landingOutcome{Lander: "parent", Builder: builder, Into: into, Source: builder, Squash: builder, Costs: map[string]float64{builder: 1, "gate": 0.5}}}))
+	}
+	land("c1", "main")
+	land("c2", "c1-branch")
+
+	got, err := a.outcomesCommand(t.Context(), pluginsdk.CommandRun{}, outcomesArgs{})
+
+	require.NoError(t, err)
+	assert.Equal(t, []treeRow{{Root: "parent", Title: "parent", Sessions: 3, Children: 2, Cost: 7.5, Landings: 2, MainLandings: 1, CostPerMainLanding: 7.5, ToolCalls: 9}}, got.(outcomesResult).Trees)
+}
+
+func TestOutcomeArmsShareRepairsOnlyAmongLandingsOldEnoughToBeRepaired(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	row := func(landedAt time.Time, repairs []string, weight float64) outcomeRow {
+		return outcomeRow{sessionOutcome: sessionOutcome{Kind: "fix", Size: "S", Arm: "opus", ArmBy: armByAuto}, Landing: &landingRow{At: landedAt, Repairs: repairs, RepairWeight: weight}}
+	}
+	rows := []outcomeRow{
+		row(now.Add(-repairWindow), []string{"f1"}, 0.5),
+		row(now.Add(-repairWindow-time.Hour), nil, 0),
+		row(now.Add(-time.Hour), []string{"f2"}, 1),
+	}
+
+	got := summarizeArms(rows, now)
+
+	require.Len(t, got, 1)
+	assert.Equal(t, []any{3, 2, 0.5, 0.25}, []any{got[0].Landed, got[0].Matured, got[0].RepairedShare, got[0].MeanRepairWeight})
 }

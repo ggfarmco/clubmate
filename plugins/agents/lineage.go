@@ -9,6 +9,7 @@ import (
 
 type lineage struct {
 	ParentSession string `json:"parentSession,omitempty"`
+	Root          string `json:"root,omitempty"`
 	Advisor       string `json:"advisor,omitempty"`
 	Fork          string `json:"fork,omitempty"`
 	ForkBranch    string `json:"forkBranch,omitempty"`

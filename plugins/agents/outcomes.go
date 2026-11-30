@@ -71,6 +71,7 @@ type sessionOutcome struct {
 	Workspace   string         `json:"workspace"`
 	Title       string         `json:"title"`
 	Parent      string         `json:"parent,omitempty"`
+	Root        string         `json:"root,omitempty"`
 	Worktree    string         `json:"worktree,omitempty"`
 	Kind        string         `json:"kind,omitempty"`
 	Size        string         `json:"size,omitempty"`
@@ -81,6 +82,7 @@ type sessionOutcome struct {
 	CreatedAt   time.Time      `json:"createdAt"`
 	LastTurnEnd time.Time      `json:"lastTurnEnd,omitzero"`
 	Turns       int            `json:"turns"`
+	ToolCalls   int            `json:"toolCalls"`
 	Cost        float64        `json:"cost"`
 	GateFor     *gateFor       `json:"gateFor,omitempty"`
 	Prompts     *promptVersion `json:"prompts,omitempty"`
@@ -106,6 +108,8 @@ type landingRow struct {
 	Reviewers []string         `json:"reviewers"`
 	Deferred  int              `json:"deferred"`
 	Repairs   []string         `json:"repairs"`
+
+	RepairWeight float64 `json:"repairWeight"`
 }
 
 type outcomeRow struct {
@@ -124,6 +128,7 @@ type outcomesArgs struct {
 
 type outcomesResult struct {
 	Outcomes       []outcomeRow `json:"outcomes"`
+	Trees          []treeRow    `json:"trees"`
 	Arms           []armSummary `json:"arms"`
 	RepairsPending bool         `json:"repairsPending,omitempty"`
 }
@@ -138,7 +143,9 @@ type armSummary struct {
 	MeanCostToLanding   float64 `json:"meanCostToLanding"`
 	ChangesShare        float64 `json:"changesShare"`
 	MedianWallSeconds   int64   `json:"medianWallSeconds"`
+	Matured             int     `json:"matured"`
 	RepairedShare       float64 `json:"repairedShare"`
+	MeanRepairWeight    float64 `json:"meanRepairWeight"`
 	MeanDeferred        float64 `json:"meanDeferred"`
 }
 
@@ -388,12 +395,14 @@ func (s *session) outcomeLocked() sessionOutcome {
 		Workspace:   rec.Workspace,
 		Title:       rec.Title,
 		Parent:      rec.ParentSession,
+		Root:        cmp.Or(rec.Root, rec.ID),
 		Worktree:    rec.Worktree,
 		Model:       cmp.Or(configCurrent(s.configs, acp.CategoryModel), rec.StartModel),
 		Effort:      cmp.Or(configCurrent(s.configs, acp.CategoryThoughtLevel), rec.StartEffort),
 		CreatedAt:   rec.CreatedAt,
 		LastTurnEnd: s.lastEnd,
 		Turns:       s.turn,
+		ToolCalls:   countTools(s.entries),
 		Cost:        s.costTotal,
 		GateFor:     rec.GateFor,
 		Prompts:     rec.Prompts,
@@ -404,6 +413,16 @@ func (s *session) outcomeLocked() sessionOutcome {
 		o.Kind, o.Size, o.Arm, o.ArmBy = rec.Exp.Kind, rec.Exp.Size, rec.Exp.Arm, rec.Exp.ArmBy
 	}
 	return o
+}
+
+func countTools(entries []*entry) int {
+	n := 0
+	for _, e := range entries {
+		if e.Kind == entryTool {
+			n++
+		}
+	}
+	return n
 }
 
 func configCurrent(configs []acp.SessionConfigOption, category string) string {
@@ -440,7 +459,7 @@ func parseSince(since string) (time.Time, error) {
 	return time.Time{}, fmt.Errorf("%w: %q", errOutcomeTime, since)
 }
 
-func (a *app) outcomesCommand(_ context.Context, cmd pluginsdk.CommandRun, args outcomesArgs) (any, error) {
+func (a *app) outcomesCommand(ctx context.Context, cmd pluginsdk.CommandRun, args outcomesArgs) (any, error) {
 	since, err := parseSince(args.Since)
 	if err != nil {
 		return nil, err
@@ -451,9 +470,13 @@ func (a *app) outcomesCommand(_ context.Context, cmd pluginsdk.CommandRun, args 
 	}
 	j := a.journal()
 	pending := a.refreshRepairs(j.landings)
-	repairs := map[string][]string{}
+	landedAt := map[string]time.Time{}
+	for _, e := range j.landings {
+		landedAt[e.Landing.Squash] = e.At
+	}
+	repairs := map[string]repairHit{}
 	if a.repairs != nil {
-		repairs = a.repairs.repairsOf()
+		repairs = a.repairs.repairsOf(landedAt)
 	}
 	live := map[string]*session{}
 	recs := map[string]record{}
@@ -535,7 +558,8 @@ func (a *app) outcomesCommand(_ context.Context, cmd pluginsdk.CommandRun, args 
 		}
 		if e, ok := builders[id]; ok {
 			l := j.landingRow(e, gates, created)
-			l.Repairs = append([]string{}, repairs[l.Squash]...)
+			l.Repairs = append([]string{}, repairs[l.Squash].Fixes...)
+			l.RepairWeight = repairs[l.Squash].Weight
 			row.Landing = &l
 			for _, r := range l.Reviewers {
 				row.ReviewersCost += costOf(r)
@@ -550,17 +574,20 @@ func (a *app) outcomesCommand(_ context.Context, cmd pluginsdk.CommandRun, args 
 	slices.SortFunc(rows, func(x, y outcomeRow) int {
 		return cmp.Or(x.CreatedAt.Compare(y.CreatedAt), strings.Compare(x.Session, y.Session))
 	})
-	return outcomesResult{Outcomes: rows, Arms: summarizeArms(rows), RepairsPending: pending}, nil
+	trees := buildTrees(ctx, treeInput{journal: j, recs: recs, gates: gates, created: created, match: match, factsOf: factsOf, costOf: costOf, landingRow: func(e outcomeEntry) landingRow { return j.landingRow(e, gates, created) }})
+	return outcomesResult{Outcomes: rows, Trees: trees, Arms: summarizeArms(rows, time.Now()), RepairsPending: pending}, nil
 }
 
-func summarizeArms(rows []outcomeRow) []armSummary {
+func summarizeArms(rows []outcomeRow, now time.Time) []armSummary {
 	type cell struct {
 		armSummary
 		costs    []float64
 		walls    []int64
 		verdicts int
 		changes  int
+		matured  int
 		repaired int
+		weight   float64
 		deferred int
 	}
 	cells := map[[3]string]*cell{}
@@ -584,8 +611,12 @@ func summarizeArms(rows []outcomeRow) []armSummary {
 			c.verdicts += len(r.Landing.Verdicts)
 			c.changes += r.Landing.Changes
 			c.deferred += r.Landing.Deferred
-			if len(r.Landing.Repairs) > 0 {
-				c.repaired++
+			if now.Sub(r.Landing.At) >= repairWindow {
+				c.matured++
+				c.weight += r.Landing.RepairWeight
+				if len(r.Landing.Repairs) > 0 {
+					c.repaired++
+				}
 			}
 		}
 	}
@@ -599,8 +630,12 @@ func summarizeArms(rows []outcomeRow) []armSummary {
 			}
 			s.MeanCostToLanding = sum / float64(len(c.costs))
 			s.MedianCostToLanding = median(c.costs)
-			s.RepairedShare = float64(c.repaired) / float64(len(c.costs))
 			s.MeanDeferred = float64(c.deferred) / float64(len(c.costs))
+		}
+		s.Matured = c.matured
+		if c.matured > 0 {
+			s.RepairedShare = float64(c.repaired) / float64(c.matured)
+			s.MeanRepairWeight = c.weight / float64(c.matured)
 		}
 		if c.verdicts > 0 {
 			s.ChangesShare = float64(c.changes) / float64(c.verdicts)
