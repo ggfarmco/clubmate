@@ -34,7 +34,7 @@ enum DebugLaunch {
 
     static func forgetMacs(_ file: URL) {
         let defaults = UserDefaults.standard
-        guard defaults.string(forKey: "fixtures") != nil, defaults.string(forKey: "pair") != nil || defaults.string(forKey: "scan") != nil else { return }
+        guard defaults.string(forKey: "fixtures") != nil, defaults.string(forKey: "pair") != nil || defaults.string(forKey: "scan") != nil || defaults.bool(forKey: "fresh") else { return }
         try? FileManager.default.removeItem(at: file)
     }
 
@@ -183,25 +183,6 @@ enum DebugLaunch {
         case ("mac", nil): return computer.map { .macDetails(computer: $0) }
         default: return nil
         }
-    }
-}
-#endif
-
-#if DEBUG
-struct FixtureProbe: NetworkProbe {
-    let failing: Bool
-
-    func tailnetAddresses() -> [String] {
-        failing ? [] : ["100.101.1.9"]
-    }
-
-    func resolve(_ name: String) async -> ResolveResult {
-        failing ? .failed("nodename nor servname provided, or not known") : .addresses(["100.101.1.2"])
-    }
-
-    func connect(host: String, port: Int, timeout: Duration) async -> ConnectResult {
-        try? await Task.sleep(for: .milliseconds(400))
-        return failing ? .timedOut : .open
     }
 }
 #endif

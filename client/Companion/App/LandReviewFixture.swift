@@ -1,4 +1,3 @@
-#if DEBUG
 import Foundation
 
 import CompanionKit
@@ -28,7 +27,7 @@ enum LandReviewFixture {
     static let command = "go test ./plugins/gates/..."
 
     static var on: Bool {
-        UserDefaults.standard.bool(forKey: "landReview")
+        FixtureFlags.bool(forKey: "landReview")
     }
 
     static let section = JSONValue.object(["id": .string("agents.gates"), "title": .string("Gates"), "icon": .string("checkmark.shield"), "order": .number(38), "scope": .string("workspace"), "autoNew": .bool(false), "plugin": .string("agents"), "rail": .bool(false)])
@@ -222,11 +221,11 @@ enum GateTrustFixture {
     static let gate = "gt_00000000000000d1"
 
     static var tool: Bool {
-        UserDefaults.standard.bool(forKey: "gateTrustTool")
+        FixtureFlags.bool(forKey: "gateTrustTool")
     }
 
     static var on: Bool {
-        UserDefaults.standard.bool(forKey: "gateTrust") || tool
+        FixtureFlags.bool(forKey: "gateTrust") || tool
     }
 
     static var name: String {
@@ -241,4 +240,3 @@ enum GateTrustFixture {
         tool ? "gateTrustedTool" : "gateTrusted"
     }
 }
-#endif

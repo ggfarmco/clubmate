@@ -1,11 +1,10 @@
-#if DEBUG
 import Foundation
 
 import CompanionKit
 
 enum LandQueueFixture {
     static var directory: URL? {
-        UserDefaults.standard.string(forKey: "landQueueFixture").map { URL(filePath: $0) }
+        FixtureFlags.string(forKey: "landQueueFixture").map { URL(filePath: $0) }
     }
 
     static var page: JSONValue? {
@@ -21,4 +20,3 @@ enum LandQueueFixture {
         return try? JSONDecoder().decode(JSONValue.self, from: data)
     }
 }
-#endif
