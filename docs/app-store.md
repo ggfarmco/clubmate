@@ -13,7 +13,7 @@ How the Companion (`client/Companion`, bundle id `com.clubmate.companion`, team 
 
 ## App Store Connect (once, by the user)
 
-1. My Apps › + › New App: platform iOS, name, primary language English, bundle id `com.clubmate.companion` (Xcode's automatic signing already registered it in the team), SKU `clubmate-companion`.
+1. My Apps › + › New App: platform iOS, name CM Companion, primary language English, bundle id `com.clubmate.companion` (Xcode's automatic signing already registered it in the team), SKU `clubmate-companion`.
 2. App Information: category Developer Tools, secondary Productivity; age rating questionnaire: all "None" → 4+.
 3. Pricing: free. Availability: all countries.
 4. App Privacy: privacy policy URL `https://github.com/ggfarmco/clubmate/blob/main/docs/privacy.md`; data types below.
@@ -31,7 +31,12 @@ Matches `client/Companion/PrivacyInfo.xcprivacy` and [privacy.md](privacy.md).
 
 ## Export compliance
 
-The app encrypts the relay tunnel itself (CryptoKit: Curve25519, AES-GCM, `CompanionKit/TunnelCrypto.swift`), beyond HTTPS. `ITSAppUsesNonExemptEncryption` is therefore not set to `NO` in `Info.plist`; App Store Connect asks on the first build. The answers depend on a legal reading (mass-market encryption under EAR 5D992 / 740.17(b)(1), and the French declaration), which is the user's decision; once made, set the key in `Info.plist` so later builds do not ask.
+`Info.plist` sets `ITSAppUsesNonExemptEncryption` to `false`, so App Store Connect does not ask; no `ITSEncryptionExportComplianceCode` and no document upload.
+
+- The app encrypts the relay tunnel end to end (`CompanionKit/TunnelCrypto.swift`: X25519, HKDF, SHA-256, AES-GCM), beyond HTTPS. Every primitive comes from CryptoKit and the app ships no algorithm code, so it is "encryption limited to that within the Apple operating system" in Apple's [table](https://developer.apple.com/help/app-store-connect/reference/export-compliance-documentation-for-encryption): no documentation. If the dialog shows anyway, the answer to "What type of encryption algorithms does your app implement?" is "None of the algorithms mentioned above".
+- US self-classification (30 Nov 2026): mass market, ECCN 5D992.c, License Exception ENC 740.17(b)(1); no CCATS. The primary function is communication, so Note 4 does not release it. The primitives are standard and the handshake is published in [tunnel-relay.md](tunnel-relay.md); keep that page public while the app is in the store. No annual self-classification report (86 FR 16482, 2021), although BIS pages still show one.
+- France: décret 2007-663 may ask for an ANSSI declaration one month before supply of cryptology for confidentiality; Apple does not ask for it in the first row. The user decided (30 Nov 2026): release in France, no declaration. No BIS report is sent either.
+- Confidence (research, 30 Nov 2026, not legal advice): Apple key `false` about 80 % (a wrong reading leads to a document request from App Review, not a penalty); US classification about 85 %.
 
 ## Screenshots
 
@@ -41,13 +46,13 @@ Required: one iPhone set and one iPad 13-inch set (the app supports iPad). Check
 
 The description and the review notes below name "Try demo" and "Exit demo". They are true only after the demo mode (backlog #1055, branch `feat/companion-demo-mode`) is in `main`; do not paste them into App Store Connect before that.
 
-- Name: Clubmate Companion (fallback if taken: Clubmate Remote). No "Claude" in the name, icon or screenshots (guideline 5.2).
+- Name: CM Companion; the name under the icon (`CFBundleDisplayName`) is the same. Not "Clubmate …": a live UK mark CLUBMATE (UK00003700040, class 9 software and mobile apps) and class 9 marks in Canada, Japan and Australia; the Mac app keeps its name (user ruling, 30 Nov 2026). No "Claude" in the name, icon or screenshots (guideline 5.2).
 - Subtitle: Your Mac's agents, on your phone
 - Keywords: agents,ai,coding,mac,remote,backlog,developer,terminal,worktree,notifications
 - Promotional text: Answer your coding agents from anywhere: approve a step, reply to a question, start a task.
 - Description:
 
-  Clubmate Companion is the iPhone and iPad app of Clubmate, the workshop for coding agents on your Mac.
+  CM Companion is the iPhone and iPad app of Clubmate, the workshop for coding agents on your Mac.
 
   When an agent on your Mac needs you, your phone tells you. Read what it did, answer its question, approve a step or send it a new prompt, with your keyboard or your voice. Look at the backlog, start a task, read the project's docs and wiki.
 
@@ -60,7 +65,7 @@ The description and the review notes below name "Try demo" and "Exit demo". They
 
 Paste into App Review Information › Notes:
 
-> Clubmate Companion is the remote for Clubmate, a free Mac app (https://github.com/ggfarmco/clubmate, releases on GitHub). The phone pairs with the user's own Mac by a QR code that the Mac app shows, and connects over Tailscale or through our relay.
+> CM Companion is the remote for Clubmate, a free Mac app (https://github.com/ggfarmco/clubmate, releases on GitHub). The phone pairs with the user's own Mac by a QR code that the Mac app shows, and connects over Tailscale or through our relay.
 >
 > To review without a Mac: on the first screen tap "Try demo". The app then runs against built-in sample data that shows every screen: agent sessions and their transcripts, the backlog, docs and the wiki. Nothing leaves the phone in demo mode. Tap "Exit demo" to return.
 >
