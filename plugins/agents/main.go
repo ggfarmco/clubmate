@@ -71,6 +71,7 @@ type app struct {
 	roster       roster
 	reviews      *reviewBoard
 	self         *selfStore
+	repairs      *repairStore
 
 	sessionRevs    delta.Observed
 	runNeeds       runNeeds
@@ -184,6 +185,7 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 	a.groups = newGroups(a.stateDir)
 	a.groups.reap(orphanMarkers())
 	a.self = newSelfStore(a.stateDir)
+	a.repairs = newRepairStore(a.stateDir)
 	a.graphs = a.newGraphs(h)
 	installHooks(a.stateDir)
 	a.loadSlots(ctx)
@@ -582,7 +584,7 @@ func (a *app) infosOf(workspaceID string, recs []record) []sessionInfo {
 	owners := a.queueOwners(workspaceID, recs)
 	out := make([]sessionInfo, 0, len(recs))
 	for _, rec := range recs {
-		rec.DocIndex, rec.NeighboursTold, rec.QueueTold, rec.LandOverlap = nil, nil, nil, nil
+		rec.DocIndex, rec.NeighboursTold, rec.QueueTold, rec.LandOverlap, rec.Prompts = nil, nil, nil, nil, nil
 		info := baseInfo(rec, nest)
 		info.AgentLabel, info.Can = agentLabel(rec.Agent), agent.Can(agentOf(rec))
 		ra := a.rowAgent(rec)

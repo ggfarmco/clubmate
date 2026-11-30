@@ -120,6 +120,10 @@ type Armed interface {
 	Arms() []string
 }
 
+type Settled interface {
+	Settled(kind string) string
+}
+
 type ToolNamer interface {
 	ToolNames() ToolNames
 }

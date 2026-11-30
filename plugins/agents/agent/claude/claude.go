@@ -40,6 +40,7 @@ const (
 var (
 	npmPackage  = npm.Package{Name: Package, Version: Version, Bin: Bin, Label: label}
 	arms        = []string{"opus", "sonnet"}
+	settled     = map[string]string{"fix": "sonnet", "ui-check": "sonnet"}
 	shortModels = map[string]string{"opus": "opus", "sonnet": "son", "haiku": "hai"}
 	modeLabels  = func() map[string]string {
 		labels := make(map[string]string, len(api.ClaudeModes))
@@ -61,6 +62,7 @@ func (Agent) Scope() agent.Scope            { return agent.PerWorktree }
 func (Agent) Auth() agent.Auth              { return agent.Auth{Terminal: true, Unset: []string{APIKeyEnv}} }
 func (Agent) ModeLabels() map[string]string { return modeLabels }
 func (Agent) Arms() []string                { return slices.Clone(arms) }
+func (Agent) Settled(kind string) string    { return settled[kind] }
 func (Agent) ToolNames() agent.ToolNames    { return agent.ToolNames{Ask: askTool} }
 func (Agent) CallGates()                    {}
 func (Agent) Slots()                        {}

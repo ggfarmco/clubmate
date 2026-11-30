@@ -19,6 +19,7 @@ const (
 	armByAuto    = "auto"
 	armByCaller  = "caller"
 	armByDefault = "default"
+	armBySettled = "settled"
 	armsKey      = "arms/default"
 	stratumBlank = "unknown"
 )
@@ -106,6 +107,11 @@ func (a *app) startExp(ctx context.Context, sessionID string, args newArgs, ag a
 	case modelAuto:
 		if defaultArms(ag) == nil {
 			model, tag.ArmBy = "", armByDefault
+			break
+		}
+		if settled, ok := ag.(agent.Settled); ok && settled.Settled(tag.Kind) != "" {
+			model = settled.Settled(tag.Kind)
+			tag.Arm, tag.ArmBy = model, armBySettled
 			break
 		}
 		model = pickArm(sessionID, a.arms(ctx))
