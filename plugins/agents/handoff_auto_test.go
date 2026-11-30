@@ -54,7 +54,6 @@ func TestAutoHandoffOverContextAsksForNotesOnce(t *testing.T) {
 	}})
 	workspace := f.workspace(t, newRepo(t))
 	old := f.newSession(t, workspace)
-	require.NoError(t, f.run(t, workspace, "agents.config", map[string]any{"session": old, "id": "handoff", "value": "context"}, nil))
 	notesPrompts := func() int {
 		return len(slices.DeleteFunc(f.calls(t, "session/prompt"), func(c fakeCall) bool { return !strings.Contains(string(c.Params), notesHead) }))
 	}
