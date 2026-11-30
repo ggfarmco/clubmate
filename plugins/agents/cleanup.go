@@ -10,11 +10,12 @@ import (
 	"time"
 
 	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/internal/cmdid"
 	"clubmate/plugins/internal/gitrepo"
 )
 
 const (
-	worktreeUnpushedCmd = "git.worktree-unpushed"
+	worktreeUnpushedCmd = cmdid.GitWorktreeUnpushed
 	cleanupBatch        = 24
 
 	cleanupMerged   = "merged"

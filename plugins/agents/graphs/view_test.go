@@ -14,9 +14,9 @@ import (
 	"clubmate/internal/testutil"
 	"clubmate/pkg/pluginsdk"
 	sdk "clubmate/pkg/sdui"
-	"clubmate/plugins/agents/api"
 	"clubmate/plugins/internal/agentcall"
 	"clubmate/plugins/internal/agentpick"
+	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/automation"
 	"clubmate/plugins/internal/shortcuttest"
 )
@@ -37,7 +37,7 @@ func TestExecutionView(t *testing.T) {
 			{From: "reviewer", To: "coder", On: onOutcome, Outcome: "changes", Trigger: "trg_3"},
 		},
 	}
-	sessions := map[string]api.Session{
+	sessions := map[string]agentsapi.Session{
 		"agt_1": {ID: "agt_1", Title: "Review loop · Coder", Status: "done"},
 		"agt_2": {ID: "agt_2", Title: "Review loop · Reviewer", Status: "waiting"},
 		"agt_3": {ID: "agt_3", Title: "Review loop · Tester", Status: "idle"},
@@ -95,7 +95,7 @@ func TestViewShortcutsDeclared(t *testing.T) {
 	running := &Run{ID: "gr_1", Title: "Review loop", Status: statusRunning, Nodes: []RunNode{{ID: "coder", Role: "Coder", Start: true, Session: "agt_1"}}}
 	stopped := &Run{ID: "gr_2", Title: "Review loop", Status: statusStopped}
 	t.Chdir("..")
-	shortcuttest.RequireDeclared(t, mainView(running, map[string]api.Session{"agt_1": {ID: "agt_1", Status: "waiting"}}, runExtras{}), mainView(stopped, nil, runExtras{}), graphView(graphFile{Name: "review-loop"}, nil, draft{}, "", trustView{}, nodeDetail{}), helpView(nil))
+	shortcuttest.RequireDeclared(t, mainView(running, map[string]agentsapi.Session{"agt_1": {ID: "agt_1", Status: "waiting"}}, runExtras{}), mainView(stopped, nil, runExtras{}), graphView(graphFile{Name: "review-loop"}, nil, draft{}, "", trustView{}, nodeDetail{}), helpView(nil))
 }
 
 func TestBuiltinRunDefinition(t *testing.T) {
@@ -185,7 +185,7 @@ func TestStoppedRunShowsItsPath(t *testing.T) {
 			{Node: "reviewer", Cause: 2, Edge: 0, End: "approved", At: at, Turn: 2, Open: true},
 		},
 	}
-	sessions := map[string]api.Session{"agt_1": {ID: "agt_1", Status: "done"}, "agt_2": {ID: "agt_2", Status: "done"}}
+	sessions := map[string]agentsapi.Session{"agt_1": {ID: "agt_1", Status: "done"}, "agt_2": {ID: "agt_2", Status: "done"}}
 
 	g := runDiagram(r, sessions)
 
@@ -217,8 +217,8 @@ func TestFinishedTurnPreviewsBeforeOpening(t *testing.T) {
 		Moves: []Move{{Node: "coder", Cause: -1, Edge: -1, Turn: 1, Summary: "Fixed the flaky test."}, {Node: "reviewer", Cause: 0, Edge: 0, Turn: 3}, {Node: "fixer", Cause: 1, Edge: 1, Turn: 2}},
 	}
 	a.runs["gr_1"] = r
-	a.sessions = func(context.Context, string) ([]api.Session, error) {
-		return []api.Session{{ID: "agt_3", Status: "running"}}, nil
+	a.sessions = func(context.Context, string) ([]agentsapi.Session, error) {
+		return []agentsapi.Session{{ID: "agt_3", Status: "running"}}, nil
 	}
 	var got []any
 	a.revealTurn = func(_ context.Context, workspace, session string, turn int) error {

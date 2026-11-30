@@ -5,10 +5,11 @@ import (
 	"time"
 
 	"clubmate/plugins/internal/automation"
+	"clubmate/plugins/internal/cmdid"
 )
 
 const (
-	graphsShow   = "agents.graph-show"
+	graphsShow   = cmdid.AgentsGraphShow
 	shapeTimeout = 10 * time.Second
 	onOutcome    = "outcome"
 	endMarker    = "end"

@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"slices"
 
-	"clubmate/plugins/agents/api"
+	"clubmate/plugins/internal/agentsapi"
 )
 
 const cardMessageFormat = "%s · %s"
@@ -30,7 +30,7 @@ func (a *app) cardsSynced(s *session) {
 	}
 	for _, request := range was {
 		if !slices.Contains(now, request) {
-			a.notes.resolved(s, api.RequestGate, request)
+			a.notes.resolved(s, agentsapi.RequestGate, request)
 		}
 	}
 }

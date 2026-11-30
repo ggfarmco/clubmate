@@ -9,8 +9,8 @@ import (
 
 	"clubmate/internal/bus"
 	"clubmate/pkg/sdui"
-	"clubmate/plugins/agents/api"
 	"clubmate/plugins/internal/agentcall"
+	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/automation"
 )
 
@@ -33,8 +33,8 @@ type eventKind struct {
 }
 
 var catalog = []eventKind{
-	{"Agents", api.TopicTurn, "an agent turn finishes", "done · error · asks"},
-	{"", api.TopicChanged, "an agent session changes", "created · status · deleted"},
+	{"Agents", agentsapi.TopicTurn, "an agent turn finishes", "done · error · asks"},
+	{"", agentsapi.TopicChanged, "an agent session changes", "created · status · deleted"},
 	{"Notifications", "notify.posted", "a notification is posted", "needs-input · question · done · stuck"},
 	{"Your events", emitAny, "an agent or a cron job emits an event", "triggers_emit"},
 	{"Graphs", graphOutcome + "*", "a graph step reports its outcome", "approved · changes · …"},

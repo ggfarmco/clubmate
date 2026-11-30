@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/internal/cmdid"
 	"clubmate/plugins/internal/gitrepo"
 )
 
@@ -22,7 +23,7 @@ const (
 	graphExt       = ".json"
 	skillsFolder   = ".claude/skills"
 	skillFile      = "SKILL.md"
-	trustedCommand = "agents.graph-trusted"
+	trustedCommand = cmdid.AgentsGraphTrusted
 	trustedTimeout = 2 * time.Second
 	upstreamRef    = "@{upstream}"
 )

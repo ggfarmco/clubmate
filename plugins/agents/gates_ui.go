@@ -13,8 +13,8 @@ import (
 
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
-	"clubmate/plugins/agents/api"
 	"clubmate/plugins/agents/graphs"
+	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/automation"
 )
 
@@ -145,7 +145,7 @@ func (a *app) gateMainView(ctx context.Context, workspace string, rows []gateRow
 	}
 	sc := gateScreen{Row: r, Repo: repo, History: history, Picked: picked, Sessions: sessions, Lines: lines, Asks: asks, Mac: mac, Now: now, Loc: time.Local}
 	if r.Point == gatePointTool {
-		sc.Ungated = a.liveAgentsWithout(a.workspaceSessions(workspace), func(c api.Can) bool { return c.CallGates })
+		sc.Ungated = a.liveAgentsWithout(a.workspaceSessions(workspace), func(c agentsapi.Can) bool { return c.CallGates })
 	}
 	if info, err := a.graphs.GateGraphInfo(ctx, r.Repo, r.Graph); err == nil {
 		sc.Graph = &info

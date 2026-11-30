@@ -12,8 +12,9 @@ import (
 	"time"
 
 	"clubmate/pkg/id"
-	"clubmate/plugins/agents/api"
+	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/automation"
+	"clubmate/plugins/internal/cmdid"
 )
 
 const (
@@ -96,16 +97,16 @@ type RunEdge struct {
 }
 
 type newArgs struct {
-	Agent    string         `json:"agent,omitempty"`
-	Title    string         `json:"title"`
-	Branch   string         `json:"branch,omitempty"`
-	Afk      bool           `json:"afk,omitempty"`
-	Model    string         `json:"model,omitempty"`
-	Effort   string         `json:"effort,omitempty"`
-	Run      string         `json:"run"`
-	RunTitle string         `json:"runTitle"`
-	RunAfter []api.RunAfter `json:"runAfter,omitempty"`
-	RunNext  []string       `json:"runNext,omitempty"`
+	Agent    string               `json:"agent,omitempty"`
+	Title    string               `json:"title"`
+	Branch   string               `json:"branch,omitempty"`
+	Afk      bool                 `json:"afk,omitempty"`
+	Model    string               `json:"model,omitempty"`
+	Effort   string               `json:"effort,omitempty"`
+	Run      string               `json:"run"`
+	RunTitle string               `json:"runTitle"`
+	RunAfter []agentsapi.RunAfter `json:"runAfter,omitempty"`
+	RunNext  []string             `json:"runNext,omitempty"`
 }
 
 type newResult struct {
@@ -229,7 +230,7 @@ func (x *runner) start(ctx context.Context, g *Graph) error {
 			return err
 		}
 		var out triggerResult
-		if err := x.do(ctx, "triggers.add", args, &out); err != nil {
+		if err := x.do(ctx, cmdid.TriggersAdd, args, &out); err != nil {
 			return fmt.Errorf("connect %s → %s: %w", e.From, e.To, err)
 		}
 		x.run.Edges[i].Trigger = out.ID
@@ -264,7 +265,7 @@ func (x *runner) repoint(ctx context.Context) []error {
 		}
 		args, err := x.edgeTrigger(x.run.Spec, e)
 		if err == nil {
-			err = x.own(ctx, "triggers.update", updateArgs{ID: x.run.Edges[i].Trigger, Match: args.Match, Args: args.Args})
+			err = x.own(ctx, cmdid.TriggersUpdate, updateArgs{ID: x.run.Edges[i].Trigger, Match: args.Match, Args: args.Args})
 		}
 		if err != nil {
 			errs = append(errs, fmt.Errorf("re-point %s → %s: %w", e.From, e.To, err))
@@ -279,7 +280,7 @@ func (x *runner) unwind(ctx context.Context) []error {
 		if e.Trigger == "" {
 			continue
 		}
-		if err := x.own(ctx, "triggers.delete", automation.IDArgs{ID: e.Trigger}); err != nil && !isUnknownTrigger(err) {
+		if err := x.own(ctx, cmdid.TriggersDelete, automation.IDArgs{ID: e.Trigger}); err != nil && !isUnknownTrigger(err) {
 			errs = append(errs, fmt.Errorf("delete trigger %s: %w", e.Trigger, err))
 		}
 	}
@@ -308,7 +309,7 @@ func (x *runner) abandon(ctx context.Context) {
 
 func (x *runner) edgeTrigger(g *Graph, e Edge) (triggerArgs, error) {
 	from, to := x.run.node(e.From), x.run.node(e.To)
-	on, match := api.TopicTurn, map[string]any{"session": from.Session}
+	on, match := agentsapi.TopicTurn, map[string]any{"session": from.Session}
 	switch e.On {
 	case onDone:
 		match["status"] = "done"
@@ -348,11 +349,11 @@ func (x *runner) edgeTrigger(g *Graph, e Edge) (triggerArgs, error) {
 	}, nil
 }
 
-func (g *Graph) after(id string) []api.RunAfter {
-	var out []api.RunAfter
+func (g *Graph) after(id string) []agentsapi.RunAfter {
+	var out []agentsapi.RunAfter
 	for _, e := range g.Edges {
 		if from := g.node(e.From); e.To == id && from != nil {
-			out = append(out, api.RunAfter{Role: from.label(), On: e.On, Outcome: e.Outcome})
+			out = append(out, agentsapi.RunAfter{Role: from.label(), On: e.On, Outcome: e.Outcome})
 		}
 	}
 	return out

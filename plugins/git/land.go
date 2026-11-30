@@ -15,15 +15,16 @@ import (
 	"unicode/utf8"
 
 	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/internal/cmdid"
 	"clubmate/plugins/internal/gitrepo"
 )
 
 const (
 	landModeBranch     = "branch"
 	landModeIndex      = "index"
-	landGateCmd        = "agents.land-gate"
-	landDoneCmd        = "agents.land-done"
-	landCheckCmd       = "agents.land-check"
+	landGateCmd        = cmdid.AgentsLandGate
+	landDoneCmd        = cmdid.AgentsLandDone
+	landCheckCmd       = cmdid.AgentsLandCheck
 	landApproved       = "approved"
 	nothingToLand      = "%s adds nothing to %s; nothing landed"
 	baseGoneText       = "Base %s is gone, landed into %s."

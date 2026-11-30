@@ -1,4 +1,4 @@
-package api
+package agentsapi
 
 import (
 	"time"
@@ -156,4 +156,8 @@ func (s Session) Closed() bool {
 
 func Valid(s string) bool {
 	return id.Valid(IDPrefix, s)
+}
+
+func AgentIDs() []string {
+	return []string{"claude", "codex"}
 }

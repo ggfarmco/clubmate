@@ -16,6 +16,7 @@ import (
 
 	"clubmate/pkg/apns"
 	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/internal/cmdid"
 )
 
 const (
@@ -24,8 +25,8 @@ const (
 	changeResolved     = "resolved"
 	requestPermission  = "permission"
 	agentSessionPrefix = "agt_"
-	sessionsCommand    = "agents.sessions"
-	activityCommand    = "agents.activity"
+	sessionsCommand    = cmdid.AgentsSessions
+	activityCommand    = cmdid.AgentsActivity
 	notifyPostCommand  = "notify.post"
 	pushMaxAge         = time.Hour
 	relayAlertEvery    = time.Hour

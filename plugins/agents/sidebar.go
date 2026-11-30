@@ -14,7 +14,7 @@ import (
 	"time"
 
 	"clubmate/pkg/sdui"
-	"clubmate/plugins/agents/api"
+	"clubmate/plugins/internal/agentsapi"
 )
 
 const (
@@ -125,7 +125,7 @@ type sessionRow struct {
 	Review   *reviewProgress
 	RunNeed  *runNeed
 	GateAsk  *runNeed
-	RunRow   *api.RunRow
+	RunRow   *agentsapi.RunRow
 	Nest     *reviewerNest
 	Open     int
 	Landing  *landingView
@@ -138,8 +138,8 @@ type sessionRow struct {
 
 type sidebarPlus struct {
 	picker sdui.Node
-	runs   []api.RunRow
-	dock   []api.DockRow
+	runs   []agentsapi.RunRow
+	dock   []agentsapi.DockRow
 	gates  []sdui.TreeItem
 	graphs []sdui.TreeItem
 	open   string
@@ -166,7 +166,7 @@ const (
 	dockCap         = 6
 )
 
-func runMenu(r api.RunRow) []sdui.MenuEntry {
+func runMenu(r agentsapi.RunRow) []sdui.MenuEntry {
 	if r.State == runRunning || r.State == runAsks {
 		return nil
 	}
@@ -789,7 +789,7 @@ func asideItem(item sdui.TreeItem, rec record) sdui.TreeItem {
 func runItems(rows []sessionRow, scope string, kids map[string][]sessionRow, collapsed map[string]bool, now time.Time, path map[string]bool, oldest map[string]time.Time) []sdui.TreeItem {
 	type entry struct {
 		row  sessionRow
-		run  *api.Run
+		run  *agentsapi.Run
 		rows []sessionRow
 	}
 	var entries []*entry

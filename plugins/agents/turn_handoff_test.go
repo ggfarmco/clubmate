@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"clubmate/plugins/agents/api"
+	"clubmate/plugins/internal/agentsapi"
 )
 
 func TestRelayedTurnHandsOffOnlyItsLastReply(t *testing.T) {
@@ -26,7 +26,7 @@ func TestRelayedTurnHandsOffOnlyItsLastReply(t *testing.T) {
 	}
 	path := filepath.Join(t.TempDir(), "s.jsonl")
 	require.NoError(t, os.WriteFile(path, []byte(strings.Join(lines, "\n")+"\n"), 0o600))
-	s := newSession(record{ID: "agt_1", Run: &api.Run{ID: "gr_1", Next: []string{"Reviewer", "Tester"}}}, newEventLog(path), false, func(string, bool) {})
+	s := newSession(record{ID: "agt_1", Run: &agentsapi.Run{ID: "gr_1", Next: []string{"Reviewer", "Tester"}}}, newEventLog(path), false, func(string, bool) {})
 
 	v := s.view(0)
 	marks := map[string]*handoffMark{}
@@ -60,7 +60,7 @@ func TestRelayedTurnThatFailedOrWasCancelledHandsNothingOff(t *testing.T) {
 			}
 			path := filepath.Join(t.TempDir(), "s.jsonl")
 			require.NoError(t, os.WriteFile(path, []byte(strings.Join(lines, "\n")+"\n"), 0o600))
-			s := newSession(record{ID: "agt_1", Run: &api.Run{ID: "gr_1", Next: []string{"Reviewer"}}}, newEventLog(path), false, func(string, bool) {})
+			s := newSession(record{ID: "agt_1", Run: &agentsapi.Run{ID: "gr_1", Next: []string{"Reviewer"}}}, newEventLog(path), false, func(string, bool) {})
 
 			for _, en := range s.view(0).Entries {
 				assert.Nil(t, en.Handoff, en.Text)
@@ -79,7 +79,7 @@ func TestHandoffKeepsItsFoldAfterAnIdleSessionError(t *testing.T) {
 	}
 	path := filepath.Join(t.TempDir(), "s.jsonl")
 	require.NoError(t, os.WriteFile(path, []byte(strings.Join(lines, "\n")+"\n"), 0o600))
-	s := newSession(record{ID: "agt_1", Run: &api.Run{ID: "gr_1", Next: []string{"Reviewer"}}}, newEventLog(path), false, func(string, bool) {})
+	s := newSession(record{ID: "agt_1", Run: &agentsapi.Run{ID: "gr_1", Next: []string{"Reviewer"}}}, newEventLog(path), false, func(string, bool) {})
 
 	var marks []*handoffMark
 	for _, en := range s.view(0).Entries {

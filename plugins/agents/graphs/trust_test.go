@@ -16,8 +16,8 @@ import (
 	"clubmate/internal/sdui"
 	"clubmate/pkg/pluginsdk"
 	sdk "clubmate/pkg/sdui"
-	"clubmate/plugins/agents/api"
 	"clubmate/plugins/internal/agentcall"
+	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/automation"
 )
 
@@ -47,8 +47,8 @@ func graphHome(t *testing.T, name, content string) (*app, string) {
 	path := filepath.Join(dir, graphsDir, name+graphExt)
 	require.NoError(t, os.WriteFile(path, []byte(content), 0o644))
 	a := testApp(t, &fakeCore{})
-	a.sessions = func(context.Context, string) ([]api.Session, error) {
-		return []api.Session{{ID: "agt_boss", Worktree: dir}}, nil
+	a.sessions = func(context.Context, string) ([]agentsapi.Session, error) {
+		return []agentsapi.Session{{ID: "agt_boss", Worktree: dir}}, nil
 	}
 	a.workspace = func(context.Context, string) (pluginsdk.Workspace, error) {
 		return pluginsdk.Workspace{ID: "ws1", Folders: []pluginsdk.Folder{{Path: dir}}}, nil
@@ -109,8 +109,8 @@ func TestBuiltinWithStepsNeedsTrustPerRepo(t *testing.T) {
 	repoA, repoB := t.TempDir(), t.TempDir()
 	a := testApp(t, &fakeCore{worktrees: `[{"repo":"` + repoA + `","path":"` + repoA + `","main":true},{"repo":"` + repoB + `","path":"` + repoB + `","main":true}]`})
 	caller := repoA
-	a.sessions = func(context.Context, string) ([]api.Session, error) {
-		return []api.Session{{ID: "agt_boss", Worktree: caller}}, nil
+	a.sessions = func(context.Context, string) ([]agentsapi.Session, error) {
+		return []agentsapi.Session{{ID: "agt_boss", Worktree: caller}}, nil
 	}
 	a.workspace = func(context.Context, string) (pluginsdk.Workspace, error) {
 		return pluginsdk.Workspace{ID: "ws1", Folders: []pluginsdk.Folder{{Path: repoA}}}, nil
@@ -139,8 +139,8 @@ func TestUserGraphRunsAndIsTrustedInTheCallersRepo(t *testing.T) {
 	require.NoError(t, os.MkdirAll(filepath.Join(a.home, graphsDir), 0o755))
 	require.NoError(t, os.WriteFile(filepath.Join(a.home, graphsDir, "gate.json"), data, 0o644))
 	caller := repoA
-	a.sessions = func(context.Context, string) ([]api.Session, error) {
-		return []api.Session{{ID: "agt_boss", Worktree: caller}}, nil
+	a.sessions = func(context.Context, string) ([]agentsapi.Session, error) {
+		return []agentsapi.Session{{ID: "agt_boss", Worktree: caller}}, nil
 	}
 	a.workspace = func(context.Context, string) (pluginsdk.Workspace, error) {
 		return pluginsdk.Workspace{ID: "ws1", Folders: []pluginsdk.Folder{{Path: repoA}}}, nil
@@ -178,8 +178,8 @@ func TestStepSec_T5_TrustDoesNotCrossRepos(t *testing.T) {
 	a.runCommand = core.run
 	require.NoError(t, trustGraph(t, a, "gate"))
 	assert.NoError(t, agentRun(t, a, "gate"))
-	a.sessions = func(context.Context, string) ([]api.Session, error) {
-		return []api.Session{{ID: "agt_boss", Worktree: repoB}}, nil
+	a.sessions = func(context.Context, string) ([]agentsapi.Session, error) {
+		return []agentsapi.Session{{ID: "agt_boss", Worktree: repoB}}, nil
 	}
 	assert.ErrorContains(t, agentRun(t, a, "gate"), "untrusted")
 }
@@ -319,7 +319,9 @@ func TestTrustConfirmIsTheUsersUnlessTheCallerIsASessionHere(t *testing.T) {
 	a, g, spec, dirs := changedGate(t)
 	require.NoError(t, a.trustEvent(t.Context(), pluginsdk.UIEvent{WorkspaceID: "ws1", Action: actTrust}, "gate"))
 	a.shownHash["ws1/gate"] = a.trustFor(t.Context(), "ws1", dirs, g, spec).hash
-	a.sessions = func(context.Context, string) ([]api.Session, error) { return []api.Session{{ID: "agt_boss"}}, nil }
+	a.sessions = func(context.Context, string) ([]agentsapi.Session, error) {
+		return []agentsapi.Session{{ID: "agt_boss"}}, nil
+	}
 
 	_, err := a.uiEvent(t.Context(), nil, pluginsdk.UIEvent{WorkspaceID: "ws1", Slot: mainSlot, NodeID: "graph:gate/" + actTrustConfirm, Action: actTrustConfirm, Caller: "agt_of_another_core"})
 
@@ -331,7 +333,7 @@ func TestTrustConfirmRefusesACallerItCannotCheck(t *testing.T) {
 	a, g, spec, dirs := changedGate(t)
 	require.NoError(t, a.trustEvent(t.Context(), pluginsdk.UIEvent{WorkspaceID: "ws1", Action: actTrust}, "gate"))
 	a.shownHash["ws1/gate"] = a.trustFor(t.Context(), "ws1", dirs, g, spec).hash
-	a.sessions = func(context.Context, string) ([]api.Session, error) { return nil, errors.New("no agents") }
+	a.sessions = func(context.Context, string) ([]agentsapi.Session, error) { return nil, errors.New("no agents") }
 
 	_, err := a.uiEvent(t.Context(), nil, pluginsdk.UIEvent{WorkspaceID: "ws1", Slot: mainSlot, NodeID: "graph:gate/" + actTrustConfirm, Action: actTrustConfirm, Caller: "agt_boss"})
 
@@ -342,7 +344,7 @@ func TestTrustConfirmRefusesACallerItCannotCheck(t *testing.T) {
 func TestOtherActionsAskNoOneWhoTheCallerIs(t *testing.T) {
 	a := testApp(t, &fakeCore{})
 	lookups := 0
-	a.sessions = func(context.Context, string) ([]api.Session, error) {
+	a.sessions = func(context.Context, string) ([]agentsapi.Session, error) {
 		lookups++
 		return nil, nil
 	}

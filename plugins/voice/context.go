@@ -12,7 +12,8 @@ import (
 	"time"
 
 	"clubmate/pkg/contract"
-	"clubmate/plugins/agents/api"
+	"clubmate/plugins/internal/agentsapi"
+	"clubmate/plugins/internal/cmdid"
 )
 
 const (
@@ -100,7 +101,7 @@ type PermissionOption struct {
 }
 
 type agentSession struct {
-	api.Session
+	agentsapi.Session
 	Kind           string     `json:"kind,omitempty"`
 	Asks           bool       `json:"asks"`
 	Question       string     `json:"question"`
@@ -163,12 +164,12 @@ func resolve(ctx context.Context, h host, workspace string, p Pointer) (Context,
 	}
 	c.Workspace.Name = ws.Name
 	var worktrees []worktree
-	if err := h.RunCommand(ctx, "git.worktrees", workspace, struct{}{}, &worktrees); err != nil {
+	if err := h.RunCommand(ctx, cmdid.GitWorktrees, workspace, struct{}{}, &worktrees); err != nil {
 		errs = append(errs, fmt.Errorf("worktrees: %w", err))
 	}
 	c.Workspace.Branches = branches(worktrees)
 	var sessions []agentSession
-	if err := h.RunCommand(ctx, "agents.sessions", workspace, struct{}{}, &sessions); err != nil {
+	if err := h.RunCommand(ctx, cmdid.AgentsSessions, workspace, struct{}{}, &sessions); err != nil {
 		errs = append(errs, fmt.Errorf("agent sessions: %w", err))
 	}
 	sessions = slices.DeleteFunc(sessions, func(s agentSession) bool { return s.Kind != "" })
@@ -196,7 +197,7 @@ func resolve(ctx context.Context, h host, workspace string, p Pointer) (Context,
 	}
 	if sel.Task != 0 {
 		var task json.RawMessage
-		if err := h.RunCommand(ctx, "backlog.get", workspace, map[string]int{"id": sel.Task}, &task); err != nil {
+		if err := h.RunCommand(ctx, cmdid.BacklogGet, workspace, map[string]int{"id": sel.Task}, &task); err != nil {
 			errs = append(errs, fmt.Errorf("task %d: %w", sel.Task, err))
 		}
 		c.Task = cutTask(task)
@@ -243,7 +244,7 @@ func sessionInfo(ctx context.Context, h host, workspace string, sessions []agent
 		info.Question = &Question{Text: s.Question}
 	}
 	var tr transcript
-	if err := h.RunCommand(ctx, "agents.transcript", workspace, map[string]any{"session": sid, "last": true, "compact": true}, &tr); err != nil {
+	if err := h.RunCommand(ctx, cmdid.AgentsTranscript, workspace, map[string]any{"session": sid, "last": true, "compact": true}, &tr); err != nil {
 		return info, fmt.Errorf("transcript %s: %w", sid, err)
 	}
 	for _, e := range tr.Entries {
@@ -269,7 +270,7 @@ func fallbackSelection(slots []slotView, section string, sessions []agentSession
 		task, _ := strconv.Atoi(selected)
 		return Selection{Task: task}
 	}
-	if api.Valid(selected) {
+	if agentsapi.Valid(selected) {
 		return Selection{Session: selected}
 	}
 	var oldest *agentSession

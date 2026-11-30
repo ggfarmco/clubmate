@@ -18,7 +18,7 @@ import (
 
 	"clubmate/internal/testutil"
 	"clubmate/pkg/pluginsdk"
-	"clubmate/plugins/agents/api"
+	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/automation"
 	"clubmate/plugins/internal/claudecli"
 )
@@ -110,8 +110,8 @@ func testApp(t *testing.T, core *fakeCore) *app {
 	a.render = func(context.Context, string) error { return nil }
 	a.background = func(f func()) { f() }
 	a.procStart = func(int) (time.Time, error) { return time.Time{}, os.ErrNotExist }
-	a.sessions = func(context.Context, string) ([]api.Session, error) {
-		return []api.Session{{ID: "agt_boss", Worktree: "testdata"}}, nil
+	a.sessions = func(context.Context, string) ([]agentsapi.Session, error) {
+		return []agentsapi.Session{{ID: "agt_boss", Worktree: "testdata"}}, nil
 	}
 	a.workspace = func(context.Context, string) (pluginsdk.Workspace, error) {
 		return pluginsdk.Workspace{ID: "ws1", Folders: []pluginsdk.Folder{{Path: "testdata"}}}, nil
@@ -169,13 +169,13 @@ func TestRunInstantiatesGraph(t *testing.T) {
 	var node newArgs
 	require.NoError(t, json.Unmarshal(core.calls[1].Args, &node))
 	assert.Equal(t, []string{r.ID, r.Title}, []string{node.Run, node.RunTitle})
-	assert.Equal(t, []api.RunAfter{{Role: "Coder", On: onDone}, {Role: "Coder", On: onError}}, node.RunAfter)
+	assert.Equal(t, []agentsapi.RunAfter{{Role: "Coder", On: onDone}, {Role: "Coder", On: onError}}, node.RunAfter)
 	assert.Equal(t, []string{"Coder"}, node.RunNext)
 
 	var done, outcome triggerArgs
 	require.NoError(t, json.Unmarshal(core.calls[2].Args, &done))
 	require.NoError(t, json.Unmarshal(core.calls[3].Args, &outcome))
-	assert.Equal(t, api.TopicTurn, done.On)
+	assert.Equal(t, agentsapi.TopicTurn, done.On)
 	assert.JSONEq(t, `{"session":"agt_1","status":"done"}`, done.Match)
 	assert.Equal(t, "event.graph."+r.ID+".reviewer", outcome.On)
 	assert.JSONEq(t, `{"by":"agt_2","outcome":"changes"}`, outcome.Match)
@@ -349,11 +349,11 @@ func TestHandoffRepointsEdges(t *testing.T) {
 	a := testApp(t, core)
 	r := runGraph(t, a)
 	core.calls = nil
-	a.sessions = func(context.Context, string) ([]api.Session, error) {
-		return []api.Session{{ID: "agt_boss"}, {ID: "agt_1", Status: api.StatusClosed}, {ID: "agt_9", HandoffFrom: "agt_1"}}, nil
+	a.sessions = func(context.Context, string) ([]agentsapi.Session, error) {
+		return []agentsapi.Session{{ID: "agt_boss"}, {ID: "agt_1", Status: agentsapi.StatusClosed}, {ID: "agt_9", HandoffFrom: "agt_1"}}, nil
 	}
 
-	a.sessionChanged(t.Context(), api.Changed{Workspace: "ws1", Session: "agt_9", Kind: "created"})
+	a.sessionChanged(t.Context(), agentsapi.Changed{Workspace: "ws1", Session: "agt_9", Kind: "created"})
 
 	assert.Equal(t, []string{"triggers.update", "triggers.update", "triggers.update"}, core.ids())
 	assert.Equal(t, RunNode{ID: "coder", Role: "Coder", Start: true, Session: "agt_9", HandedOff: true}, a.runs[r.ID].Nodes[0])
@@ -377,9 +377,9 @@ func TestRunStopsAtTurnBudget(t *testing.T) {
 
 	changes := pluginsdk.Event{Source: triggersSource, Topic: eventPrefix + r.outcomeEvent("reviewer"), Payload: json.RawMessage(`{"workspace":"ws1","by":"agt_2","outcome":"changes"}`)}
 	for range r.MaxTurns / 2 {
-		a.countTurn(t.Context(), api.Turn{Workspace: "ws1", Session: "agt_1", Status: "done"}, agentsSource)
+		a.countTurn(t.Context(), agentsapi.Turn{Workspace: "ws1", Session: "agt_1", Status: "done"}, agentsSource)
 		a.busEvent(t.Context(), nil, "", changes)
-		a.countTurn(t.Context(), api.Turn{Workspace: "ws1", Session: "agt_2", Status: "done"}, agentsSource)
+		a.countTurn(t.Context(), agentsapi.Turn{Workspace: "ws1", Session: "agt_2", Status: "done"}, agentsSource)
 	}
 
 	assert.Equal(t, statusStopped, a.runs[r.ID].Status)
@@ -390,10 +390,10 @@ func TestRunStopsAtTurnBudget(t *testing.T) {
 func TestUserTurnSkipsTurnBudget(t *testing.T) {
 	a := testApp(t, &fakeCore{})
 	r := runGraph(t, a)
-	a.countTurn(t.Context(), api.Turn{Workspace: "ws1", Session: "agt_1", Turn: 1, Status: "done"}, agentsSource)
-	a.countTurn(t.Context(), api.Turn{Workspace: "ws1", Session: "agt_2", Turn: 1, Status: "done"}, agentsSource)
+	a.countTurn(t.Context(), agentsapi.Turn{Workspace: "ws1", Session: "agt_1", Turn: 1, Status: "done"}, agentsSource)
+	a.countTurn(t.Context(), agentsapi.Turn{Workspace: "ws1", Session: "agt_2", Turn: 1, Status: "done"}, agentsSource)
 
-	a.countTurn(t.Context(), api.Turn{Workspace: "ws1", Session: "agt_2", Turn: 2, Status: "done"}, agentsSource)
+	a.countTurn(t.Context(), agentsapi.Turn{Workspace: "ws1", Session: "agt_2", Turn: 2, Status: "done"}, agentsSource)
 
 	run := a.runs[r.ID]
 	assert.Equal(t, 2, run.Turns)
@@ -403,13 +403,13 @@ func TestUserTurnSkipsTurnBudget(t *testing.T) {
 func TestHandoffTurnSpendsTurnBudget(t *testing.T) {
 	a := testApp(t, &fakeCore{})
 	r := runGraph(t, a)
-	a.countTurn(t.Context(), api.Turn{Workspace: "ws1", Session: "agt_1", Turn: 1, Status: "closed"}, agentsSource)
-	a.sessions = func(context.Context, string) ([]api.Session, error) {
-		return []api.Session{{ID: "agt_boss"}, {ID: "agt_1", Status: api.StatusClosed}, {ID: "agt_9", HandoffFrom: "agt_1"}}, nil
+	a.countTurn(t.Context(), agentsapi.Turn{Workspace: "ws1", Session: "agt_1", Turn: 1, Status: "closed"}, agentsSource)
+	a.sessions = func(context.Context, string) ([]agentsapi.Session, error) {
+		return []agentsapi.Session{{ID: "agt_boss"}, {ID: "agt_1", Status: agentsapi.StatusClosed}, {ID: "agt_9", HandoffFrom: "agt_1"}}, nil
 	}
-	a.sessionChanged(t.Context(), api.Changed{Workspace: "ws1", Session: "agt_9", Kind: "created"})
+	a.sessionChanged(t.Context(), agentsapi.Changed{Workspace: "ws1", Session: "agt_9", Kind: "created"})
 
-	a.countTurn(t.Context(), api.Turn{Workspace: "ws1", Session: "agt_9", Turn: 1, Status: "done"}, agentsSource)
+	a.countTurn(t.Context(), agentsapi.Turn{Workspace: "ws1", Session: "agt_9", Turn: 1, Status: "done"}, agentsSource)
 
 	assert.Equal(t, 2, a.runs[r.ID].Turns)
 }
@@ -419,10 +419,10 @@ func TestOutcomeInNewUserTurnIsNotLate(t *testing.T) {
 	at := time.Date(2026, 11, 26, 10, 0, 0, 0, time.UTC)
 	a.now = func() time.Time { return at }
 	r := runGraph(t, a)
-	a.countTurn(t.Context(), api.Turn{Workspace: "ws1", Session: "agt_1", Turn: 1, Status: "done"}, agentsSource)
-	a.countTurn(t.Context(), api.Turn{Workspace: "ws1", Session: "agt_2", Turn: 1, Status: "done"}, agentsSource)
+	a.countTurn(t.Context(), agentsapi.Turn{Workspace: "ws1", Session: "agt_1", Turn: 1, Status: "done"}, agentsSource)
+	a.countTurn(t.Context(), agentsapi.Turn{Workspace: "ws1", Session: "agt_2", Turn: 1, Status: "done"}, agentsSource)
 	at = at.Add(5 * time.Second)
-	a.sessionChanged(t.Context(), api.Changed{Workspace: "ws1", Session: "agt_2", Kind: api.ChangeStatus, Status: "running"})
+	a.sessionChanged(t.Context(), agentsapi.Changed{Workspace: "ws1", Session: "agt_2", Kind: agentsapi.ChangeStatus, Status: "running"})
 	at = at.Add(5 * time.Second)
 
 	a.busEvent(t.Context(), nil, "", pluginsdk.Event{Source: triggersSource, Topic: eventPrefix + r.outcomeEvent("reviewer"), Payload: json.RawMessage(`{"workspace":"ws1","by":"agt_2","outcome":"changes"}`)})
@@ -438,8 +438,8 @@ func TestRunningAgainInOneTurnKeepsBegan(t *testing.T) {
 	at := time.Date(2026, 11, 26, 10, 0, 0, 0, time.UTC)
 	a.now = func() time.Time { return at }
 	r := runGraph(t, a)
-	a.countTurn(t.Context(), api.Turn{Workspace: "ws1", Session: "agt_1", Turn: 1, Status: "done"}, agentsSource)
-	running := api.Changed{Workspace: "ws1", Session: "agt_1", Kind: api.ChangeStatus, Status: "running"}
+	a.countTurn(t.Context(), agentsapi.Turn{Workspace: "ws1", Session: "agt_1", Turn: 1, Status: "done"}, agentsSource)
+	running := agentsapi.Changed{Workspace: "ws1", Session: "agt_1", Kind: agentsapi.ChangeStatus, Status: "running"}
 	at = at.Add(time.Second)
 	a.sessionChanged(t.Context(), running)
 	began := at
@@ -457,7 +457,7 @@ func TestRunClockIsUTC(t *testing.T) {
 func TestWaitingTurnSkipsTurnBudget(t *testing.T) {
 	a := testApp(t, &fakeCore{})
 	r := runGraph(t, a)
-	a.countTurn(t.Context(), api.Turn{Workspace: "ws1", Session: "agt_2", Status: "waiting"}, agentsSource)
+	a.countTurn(t.Context(), agentsapi.Turn{Workspace: "ws1", Session: "agt_2", Status: "waiting"}, agentsSource)
 	assert.Zero(t, a.runs[r.ID].Turns)
 }
 
@@ -472,8 +472,8 @@ func graphRun(t *testing.T, a *app, graph string) *Run {
 	graphs := filepath.Join(dir, graphsDir)
 	require.NoError(t, os.MkdirAll(graphs, 0o755))
 	require.NoError(t, os.WriteFile(filepath.Join(graphs, "solo"+graphExt), []byte(graph), 0o644))
-	a.sessions = func(context.Context, string) ([]api.Session, error) {
-		return []api.Session{{ID: "agt_boss", Worktree: dir}}, nil
+	a.sessions = func(context.Context, string) ([]agentsapi.Session, error) {
+		return []agentsapi.Session{{ID: "agt_boss", Worktree: dir}}, nil
 	}
 	a.workspace = func(context.Context, string) (pluginsdk.Workspace, error) {
 		return pluginsdk.Workspace{ID: "ws1", Folders: []pluginsdk.Folder{{Path: dir}}}, nil
@@ -488,7 +488,7 @@ func TestFailedNodeWithoutErrorEdgeEndsTheRun(t *testing.T) {
 	a.later = func(_ time.Duration, f func()) { rechecks = append(rechecks, f) }
 	r := soloRun(t, a)
 
-	a.countTurn(t.Context(), api.Turn{Workspace: "ws1", Session: "agt_1", Turn: 1, Status: "error", Reply: "You've hit your weekly limit"}, agentsSource)
+	a.countTurn(t.Context(), agentsapi.Turn{Workspace: "ws1", Session: "agt_1", Turn: 1, Status: "error", Reply: "You've hit your weekly limit"}, agentsSource)
 	assert.Equal(t, statusRunning, a.runs[r.ID].Status)
 	require.Len(t, rechecks, 1)
 
@@ -507,7 +507,7 @@ func TestOutcomeReportedAfterTheFailedTurnKeepsTheRun(t *testing.T) {
 	a.later = func(_ time.Duration, f func()) { rechecks = append(rechecks, f) }
 	r := soloRun(t, a)
 
-	a.countTurn(t.Context(), api.Turn{Workspace: "ws1", Session: "agt_1", Turn: 1, Status: "error"}, agentsSource)
+	a.countTurn(t.Context(), agentsapi.Turn{Workspace: "ws1", Session: "agt_1", Turn: 1, Status: "error"}, agentsSource)
 	a.busEvent(t.Context(), nil, "", pluginsdk.Event{Source: triggersSource, Topic: eventPrefix + r.outcomeEvent("tidy"), Payload: json.RawMessage(`{"workspace":"ws1","by":"agt_1","outcome":"changed"}`)})
 	now := a.now()
 	a.now = func() time.Time { return now.Add(a.outcomeWait) }
@@ -524,7 +524,7 @@ func TestFailedNodeThatTheAgentsPluginContinuesKeepsTheRun(t *testing.T) {
 	a.later = func(_ time.Duration, f func()) { rechecks = append(rechecks, f) }
 	r := soloRun(t, a)
 
-	a.countTurn(t.Context(), api.Turn{Workspace: "ws1", Session: "agt_1", Turn: 1, Status: "error", Continues: true}, agentsSource)
+	a.countTurn(t.Context(), agentsapi.Turn{Workspace: "ws1", Session: "agt_1", Turn: 1, Status: "error", Continues: true}, agentsSource)
 
 	assert.Equal(t, statusRunning, a.runs[r.ID].Status)
 	assert.Empty(t, rechecks)
@@ -543,7 +543,7 @@ func TestFailedNodeEndsTheRunAfterAnOutcomeWaitThatStartedLater(t *testing.T) {
 	a.later = func(d time.Duration, f func()) { timers = append(timers, timer{clock.Add(d), f}) }
 	r := graphRun(t, a, `{"nodes":[{"id":"lint","prompt":"Lint.","start":true},{"id":"tidy","prompt":"Tidy.","start":true,"outcomes":["changed"]},{"id":"tests","prompt":"Test.","outcomes":["red"]}],"edges":[{"from":"tidy","to":"tests","on":"outcome","outcome":"changed"},{"from":"tests","to":"tidy","on":"outcome","outcome":"red"}]}`)
 	turn := func(session, status string) {
-		a.countTurn(t.Context(), api.Turn{Workspace: "ws1", Session: session, Turn: 1, Status: status, Reply: "boom"}, agentsSource)
+		a.countTurn(t.Context(), agentsapi.Turn{Workspace: "ws1", Session: session, Turn: 1, Status: status, Reply: "boom"}, agentsSource)
 	}
 
 	turn("agt_2", "done")
@@ -580,7 +580,7 @@ func TestRestartedPluginEndsTheRunOfAFailedNode(t *testing.T) {
 			a := testApp(t, &fakeCore{})
 			a.later = func(time.Duration, func()) {}
 			r := soloRun(t, a)
-			a.countTurn(t.Context(), api.Turn{Workspace: "ws1", Session: "agt_1", Turn: 1, Status: "error", Continues: tt.continues}, agentsSource)
+			a.countTurn(t.Context(), agentsapi.Turn{Workspace: "ws1", Session: "agt_1", Turn: 1, Status: "error", Continues: tt.continues}, agentsSource)
 			saved, err := json.Marshal(a.runs[r.ID])
 			require.NoError(t, err)
 
@@ -606,7 +606,7 @@ func TestFailedNodeWithErrorEdgeKeepsTheRun(t *testing.T) {
 	a := testApp(t, &fakeCore{})
 	r := runGraph(t, a)
 
-	a.countTurn(t.Context(), api.Turn{Workspace: "ws1", Session: "agt_1", Turn: 1, Status: "error"}, agentsSource)
+	a.countTurn(t.Context(), agentsapi.Turn{Workspace: "ws1", Session: "agt_1", Turn: 1, Status: "error"}, agentsSource)
 
 	assert.Equal(t, statusRunning, a.runs[r.ID].Status)
 }

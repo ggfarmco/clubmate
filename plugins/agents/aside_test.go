@@ -15,7 +15,7 @@ import (
 
 	"clubmate/internal/testutil"
 	"clubmate/pkg/sdui"
-	"clubmate/plugins/agents/api"
+	"clubmate/plugins/internal/agentsapi"
 )
 
 type asideView struct {
@@ -299,7 +299,7 @@ func TestAsideSeedFrame(t *testing.T) {
 	f.prompt(t, workspace, aside.Session, "why?")
 	f.waitStatus(t, workspace, aside.Session, "done")
 	f.prompt(t, workspace, aside.Session, "and then?")
-	f.waitTurns(t, aside.Session, func(turns []api.Turn) bool { return len(turns) == 2 })
+	f.waitTurns(t, aside.Session, func(turns []agentsapi.Turn) bool { return len(turns) == 2 })
 	var texts [][]string
 	for _, c := range f.calls(t, "session/prompt") {
 		if sessionOf(c) != fork {
@@ -685,7 +685,7 @@ func TestAsideKeep(t *testing.T) {
 	assert.Equal(t, "“the title”", kept.Title)
 
 	f.prompt(t, workspace, aside.Session, "go on")
-	f.waitTurns(t, aside.Session, func(turns []api.Turn) bool { return len(turns) == 2 })
+	f.waitTurns(t, aside.Session, func(turns []agentsapi.Turn) bool { return len(turns) == 2 })
 	var last string
 	for _, c := range f.calls(t, "session/prompt") {
 		if sessionOf(c) == fork {

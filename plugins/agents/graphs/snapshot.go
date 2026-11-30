@@ -3,7 +3,7 @@ package graphs
 import (
 	"context"
 
-	"clubmate/plugins/agents/api"
+	"clubmate/plugins/internal/agentsapi"
 )
 
 type RunSnapshot struct {
@@ -17,7 +17,7 @@ type RunSnapshot struct {
 	Turns    int
 	MaxTurns int
 	Nodes    []SnapshotNode
-	Need     *api.RunNeed
+	Need     *agentsapi.RunNeed
 }
 
 type SnapshotNode struct {

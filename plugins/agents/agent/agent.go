@@ -8,7 +8,7 @@ import (
 	"unicode"
 
 	"clubmate/plugins/agents/acp"
-	"clubmate/plugins/agents/api"
+	"clubmate/plugins/internal/agentsapi"
 )
 
 const commandEnv = "CLUBMATE_AGENTS_COMMAND"
@@ -185,14 +185,14 @@ func Monogram(label string) string {
 	}
 	return string(out)
 }
-func Can(a Agent) api.Can {
+func Can(a Agent) agentsapi.Can {
 	_, gates := a.(CallGates)
 	_, slots := a.(Slots)
 	_, advisor := a.(Advisor)
 	_, context := a.(ContextReader)
 	_, usage := a.(Usage)
 	_, aside := a.(Asides)
-	return api.Can{CallGates: gates, Slots: slots, Advisor: advisor, Context: context, Usage: usage, Aside: aside, Finish: true}
+	return agentsapi.Can{CallGates: gates, Slots: slots, Advisor: advisor, Context: context, Usage: usage, Aside: aside, Finish: true}
 }
 
 func DropEnv(env []string, names ...string) []string {

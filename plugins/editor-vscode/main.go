@@ -12,6 +12,7 @@ import (
 
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/internal/cmdid"
 	"clubmate/plugins/internal/editorroot"
 )
 
@@ -217,7 +218,7 @@ func (a *app) command(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.Comm
 		if !ok || err != nil {
 			return nil, err
 		}
-		return nil, h.RunCommand(ctx, "terminals.new", cmd.WorkspaceID, terminalArgs{Cwd: root}, nil)
+		return nil, h.RunCommand(ctx, cmdid.TerminalsNew, cmd.WorkspaceID, terminalArgs{Cwd: root}, nil)
 	case "restart":
 		a.restart(ctx, h)
 		return nil, nil

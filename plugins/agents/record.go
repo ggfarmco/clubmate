@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"clubmate/plugins/agents/api"
+	"clubmate/plugins/internal/agentsapi"
 )
 
 const (
@@ -18,7 +18,7 @@ const (
 	statusDone    = "done"
 	statusIdle    = "idle"
 	statusError   = "error"
-	statusClosed  = api.StatusClosed
+	statusClosed  = agentsapi.StatusClosed
 
 	pendingQuestion = "question"
 	pendingConnect  = "connect"
@@ -50,7 +50,7 @@ type record struct {
 	AgentSessionID string `json:"agentSessionId"`
 	ClosedBranch   string `json:"closedBranch,omitempty"`
 	lineage
-	Run             *api.Run       `json:"run,omitempty"`
+	Run             *agentsapi.Run `json:"run,omitempty"`
 	CronJob         string         `json:"cronJob,omitempty"`
 	Trigger         string         `json:"trigger,omitempty"`
 	Title           string         `json:"title"`
@@ -145,7 +145,7 @@ type sessionInfo struct {
 	AgentMark       *agentMark         `json:"agentMark,omitempty"`
 	ModelShort      string             `json:"modelShort,omitempty"`
 	AgentWords      string             `json:"agentWords,omitempty"`
-	Can             api.Can            `json:"can,omitzero"`
+	Can             agentsapi.Can      `json:"can,omitzero"`
 	Kind            string             `json:"kind,omitempty"`
 	RowDetail       string             `json:"rowDetail,omitempty"`
 	Pending         []string           `json:"pending,omitempty"`
@@ -265,7 +265,7 @@ func loadRecords(ctx context.Context, kv sessionStore) ([]record, error) {
 	legacy := map[string]string{}
 	for _, k := range keys {
 		var rec record
-		if found, err := kv.StorageGet(ctx, k, &rec); err != nil || !found || !api.Valid(rec.ID) {
+		if found, err := kv.StorageGet(ctx, k, &rec); err != nil || !found || !agentsapi.Valid(rec.ID) {
 			continue
 		}
 		if !strings.Contains(strings.TrimPrefix(k, sessionKey), "/") {

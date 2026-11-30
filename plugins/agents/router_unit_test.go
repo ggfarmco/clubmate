@@ -5,7 +5,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
-	"clubmate/plugins/agents/api"
+	"clubmate/plugins/internal/agentsapi"
 )
 
 func TestRoutableOnlyForTheFirstPromptOfATopLevelClaudeSession(t *testing.T) {
@@ -20,7 +20,7 @@ func TestRoutableOnlyForTheFirstPromptOfATopLevelClaudeSession(t *testing.T) {
 		"service":   {Agent: agentClaude, SystemPrompt: "s"},
 		"handoff":   {Agent: agentClaude, lineage: lineage{HandoffFrom: "h"}},
 		"aside":     {Agent: agentClaude, Aside: &asideInfo{}},
-		"graph run": {Agent: agentClaude, Run: &api.Run{ID: "r"}},
+		"graph run": {Agent: agentClaude, Run: &agentsapi.Run{ID: "r"}},
 		"cron":      {Agent: agentClaude, CronJob: "cj"},
 		"trigger":   {Agent: agentClaude, Trigger: "tr"},
 	}

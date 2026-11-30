@@ -13,7 +13,7 @@ import (
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/agents/acp"
-	"clubmate/plugins/agents/api"
+	"clubmate/plugins/internal/agentsapi"
 )
 
 func TestSuggestChatOrder(t *testing.T) {
@@ -23,7 +23,7 @@ func TestSuggestChatOrder(t *testing.T) {
 	recipient := record{ID: "agt_rc", UpdatedAt: now.Add(-time.Minute)}
 	stored := record{ID: "agt_st", UpdatedAt: now.Add(-2 * time.Minute)}
 	newest := record{ID: "agt_nw", UpdatedAt: now.Add(time.Minute)}
-	step := record{ID: "agt_gs", Run: &api.Run{ID: "gr_1"}, UpdatedAt: now.Add(time.Hour)}
+	step := record{ID: "agt_gs", Run: &agentsapi.Run{ID: "gr_1"}, UpdatedAt: now.Add(time.Hour)}
 	service := record{ID: "agt_sv", SystemPrompt: "review", UpdatedAt: now.Add(2 * time.Hour)}
 	closed := func(r record) record { r.Status = statusClosed; return r }
 	code := chatContext{Slot: codeSlot, Key: "code:/r", Root: "/r"}

@@ -11,6 +11,7 @@ import (
 
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/internal/cmdid"
 )
 
 const (
@@ -76,7 +77,7 @@ func (a *app) importConfig(ctx context.Context, h *pluginsdk.Host, workspaceID s
 	}
 	var out agentsNewResult
 	args := agentsNewArgs{Prompt: importPrompt(source, userLayer(), nvimGuide()), Title: importTitle}
-	if err := h.RunCommand(ctx, "agents.new", workspaceID, args, &out); err != nil {
+	if err := h.RunCommand(ctx, cmdid.AgentsNew, workspaceID, args, &out); err != nil {
 		return agentsNewResult{}, err
 	}
 	if err := a.setImportState(ctx, h, importImported); err != nil {

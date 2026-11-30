@@ -7,7 +7,7 @@ import (
 	"github.com/stretchr/testify/assert"
 
 	"clubmate/plugins/agents/agent"
-	"clubmate/plugins/agents/api"
+	"clubmate/plugins/internal/agentsapi"
 )
 
 type stub struct{ id string }
@@ -29,8 +29,8 @@ func (featured) Advisor()   {}
 func (featured) Asides()    {}
 
 func TestCanFollowsInterfaces(t *testing.T) {
-	assert.Equal(t, api.Can{Finish: true}, agent.Can(stub{id: "plain"}))
-	assert.Equal(t, api.Can{CallGates: true, Advisor: true, Aside: true, Finish: true}, agent.Can(featured{stub{id: "rich"}}))
+	assert.Equal(t, agentsapi.Can{Finish: true}, agent.Can(stub{id: "plain"}))
+	assert.Equal(t, agentsapi.Can{CallGates: true, Advisor: true, Aside: true, Finish: true}, agent.Can(featured{stub{id: "rich"}}))
 }
 
 func TestRegistryOrder(t *testing.T) {

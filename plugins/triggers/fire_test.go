@@ -12,7 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"clubmate/pkg/pluginsdk"
-	"clubmate/plugins/agents/api"
+	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/automation"
 )
 
@@ -112,10 +112,10 @@ func TestBusySkipRefiresWhenTargetTurnEnds(t *testing.T) {
 	a.triggers["tr_1"].Command = automation.PromptCommand
 	a.triggers["tr_1"].Args = json.RawMessage(`{"session":"agt_o","text":"{{payload.n}}"}`)
 	status := "running"
-	a.sessions = func(context.Context, string) ([]api.Session, error) {
-		return []api.Session{{ID: "agt_o", Status: status}}, nil
+	a.sessions = func(context.Context, string) ([]agentsapi.Session, error) {
+		return []agentsapi.Session{{ID: "agt_o", Status: status}}, nil
 	}
-	turnEnd := pluginsdk.Event{Seq: 9, Topic: api.TopicTurn, Payload: json.RawMessage(`{"workspace":"ws1","session":"agt_o"}`)}
+	turnEnd := pluginsdk.Event{Seq: 9, Topic: agentsapi.TopicTurn, Payload: json.RawMessage(`{"workspace":"ws1","session":"agt_o"}`)}
 
 	a.dispatch(t.Context(), ping(1))
 	a.runs.Wait()
@@ -142,12 +142,12 @@ func TestBusyHoldFiresWhenTargetTurnEndedBeforeTheHold(t *testing.T) {
 	a.triggers["tr_1"].Command = automation.PromptCommand
 	a.triggers["tr_1"].Args = json.RawMessage(`{"session":"agt_o","text":"{{payload.n}}"}`)
 	calls := 0
-	a.sessions = func(context.Context, string) ([]api.Session, error) {
+	a.sessions = func(context.Context, string) ([]agentsapi.Session, error) {
 		calls++
 		if calls == 1 {
-			return []api.Session{{ID: "agt_o", Status: "running"}}, nil
+			return []agentsapi.Session{{ID: "agt_o", Status: "running"}}, nil
 		}
-		return []api.Session{{ID: "agt_o", Status: "done"}}, nil
+		return []agentsapi.Session{{ID: "agt_o", Status: "done"}}, nil
 	}
 
 	a.dispatch(t.Context(), ping(1))
@@ -204,9 +204,9 @@ func TestBusEventFiresOnlyOnEventsFromTheTopicsOwner(t *testing.T) {
 		return json.RawMessage(`{}`), nil
 	})
 	a.triggers["tr_1"].On = "agents.turn,event.graph.*"
-	a.sessions = func(context.Context, string) ([]api.Session, error) { return nil, nil }
+	a.sessions = func(context.Context, string) ([]agentsapi.Session, error) { return nil, nil }
 	close(a.ready)
-	turn := pluginsdk.Event{Seq: 1, Topic: api.TopicTurn, Payload: json.RawMessage(`{"workspace":"ws1","session":"agt_1","status":"done","n":"turn"}`)}
+	turn := pluginsdk.Event{Seq: 1, Topic: agentsapi.TopicTurn, Payload: json.RawMessage(`{"workspace":"ws1","session":"agt_1","status":"done","n":"turn"}`)}
 	outcome := pluginsdk.Event{Seq: 2, Topic: "event.graph.r.n", Payload: json.RawMessage(`{"workspace":"ws1","outcome":"approved","by":"agt_2","n":"outcome"}`)}
 
 	for _, ev := range []pluginsdk.Event{turn, outcome} {
@@ -226,7 +226,7 @@ func TestBusEventFiresOnlyOnEventsFromTheTopicsOwner(t *testing.T) {
 }
 
 func TestForeignEmitterSkipsOwnedTemplatedTrigger(t *testing.T) {
-	sessions := []api.Session{{ID: "agt_owner"}, {ID: "agt_child", ParentSession: "agt_owner"}, {ID: "agt_other"}}
+	sessions := []agentsapi.Session{{ID: "agt_owner"}, {ID: "agt_child", ParentSession: "agt_owner"}, {ID: "agt_other"}}
 	templated := &Trigger{Owner: "agt_owner", Args: json.RawMessage(`{"session":"{{payload.session}}"}`)}
 	fixed := &Trigger{Owner: "agt_owner", Args: json.RawMessage(`{"session":"agt_child"}`)}
 	unowned := &Trigger{Args: templated.Args}
@@ -260,8 +260,8 @@ func TestRunsKeepTheChainThatLedToThem(t *testing.T) {
 	})
 	a.triggers["tr_0"] = &Trigger{ID: "tr_0", Name: "Release after tidy", Workspace: "ws1"}
 	a.triggers["tr_1"].On = "event.*,agents.turn,notify.posted"
-	a.sessions = func(context.Context, string) ([]api.Session, error) {
-		return []api.Session{{ID: "agt_t", Title: "Tidy", CronJob: "cj_1"}, {ID: "agt_c", Title: "Coder"}}, nil
+	a.sessions = func(context.Context, string) ([]agentsapi.Session, error) {
+		return []agentsapi.Session{{ID: "agt_t", Title: "Tidy", CronJob: "cj_1"}, {ID: "agt_c", Title: "Coder"}}, nil
 	}
 	a.cronName = func(_ context.Context, _, id string) string { return map[string]string{"cj_1": "Nightly tidy"}[id] }
 
@@ -275,7 +275,7 @@ func TestRunsKeepTheChainThatLedToThem(t *testing.T) {
 		topic := "event.tidy.done"
 		switch {
 		case i == 1:
-			topic = api.TopicTurn
+			topic = agentsapi.TopicTurn
 		case i > 2:
 			topic = "notify.posted"
 		}

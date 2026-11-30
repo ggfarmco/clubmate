@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"clubmate/internal/testutil"
-	"clubmate/plugins/agents/api"
+	"clubmate/plugins/internal/agentsapi"
 )
 
 const limitContinue = "Your usage limit has reset"
@@ -161,10 +161,10 @@ func TestErrorTurnEventTellsWhetherThePluginContinuesTheSession(t *testing.T) {
 				f.prompt(t, workspace, session, "build it")
 			}
 
-			turns := f.waitTurns(t, session, func(turns []api.Turn) bool {
-				return slices.ContainsFunc(turns, func(turn api.Turn) bool { return turn.Status == "error" })
+			turns := f.waitTurns(t, session, func(turns []agentsapi.Turn) bool {
+				return slices.ContainsFunc(turns, func(turn agentsapi.Turn) bool { return turn.Status == "error" })
 			})
-			i := slices.IndexFunc(turns, func(turn api.Turn) bool { return turn.Status == "error" })
+			i := slices.IndexFunc(turns, func(turn agentsapi.Turn) bool { return turn.Status == "error" })
 			assert.Equal(t, tt.want, turns[i].Continues)
 		})
 	}

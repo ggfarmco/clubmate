@@ -17,9 +17,9 @@ import (
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
-	"clubmate/plugins/agents/api"
 	"clubmate/plugins/internal/agentcall"
 	"clubmate/plugins/internal/agentpick"
+	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/automation"
 )
 
@@ -62,7 +62,7 @@ type app struct {
 	ready        chan struct{}
 	now          func() time.Time
 	runCommand   func(ctx context.Context, req automation.CommandRequest) (json.RawMessage, error)
-	sessions     func(ctx context.Context, workspace string) ([]api.Session, error)
+	sessions     func(ctx context.Context, workspace string) ([]agentsapi.Session, error)
 	workspace    func(ctx context.Context, workspace string) (pluginsdk.Workspace, error)
 	workspaces   func(ctx context.Context) ([]pluginsdk.Workspace, error)
 	render       func(ctx context.Context, workspace string) error
@@ -216,17 +216,17 @@ func (a *app) busEvent(ctx context.Context, _ *pluginsdk.Host, _ string, ev plug
 	}
 	a.lastSeq.Store(max(a.lastSeq.Load(), ev.Seq))
 	switch ev.Topic {
-	case api.TopicTurn:
-		var p api.Turn
+	case agentsapi.TopicTurn:
+		var p agentsapi.Turn
 		if decode(ev, &p) {
 			a.countTurn(ctx, p, ev.Source)
 		}
-	case api.TopicChanged:
-		var p api.Changed
+	case agentsapi.TopicChanged:
+		var p agentsapi.Changed
 		if decode(ev, &p) {
 			a.sessionChanged(ctx, p)
 		}
-	case api.TopicReady:
+	case agentsapi.TopicReady:
 		a.readyAgain()
 		a.renderAll(ctx)
 	case automation.TopicWorkspaceCreated:
@@ -585,7 +585,7 @@ func (a *app) revealSession(ctx context.Context, workspace, session string, turn
 	return agentcall.RevealTurn(ctx, a.host, workspace, session, turn)
 }
 
-func (a *app) countTurn(ctx context.Context, p api.Turn, source string) {
+func (a *app) countTurn(ctx context.Context, p agentsapi.Turn, source string) {
 	if source != agentsSource {
 		return
 	}
@@ -707,7 +707,7 @@ func (a *app) reportOutcome(ctx context.Context, runID, nodeID string, p outcome
 	a.flush(ctx)
 }
 
-func (a *app) sessionChanged(ctx context.Context, p api.Changed) {
+func (a *app) sessionChanged(ctx context.Context, p agentsapi.Changed) {
 	a.mu.Lock()
 	var callers, involved bool
 	for _, r := range a.runs {
@@ -716,7 +716,7 @@ func (a *app) sessionChanged(ctx context.Context, p api.Changed) {
 		}
 		if n := r.nodeBySession(p.Session); n != nil {
 			involved = true
-			if r.Status == statusRunning && p.Kind == api.ChangeStatus && p.Status == statusRunning && !n.Began.After(r.lastEnded(n.ID)) {
+			if r.Status == statusRunning && p.Kind == agentsapi.ChangeStatus && p.Status == statusRunning && !n.Began.After(r.lastEnded(n.ID)) {
 				n.Began = a.now()
 				logError(a.store.Save(ctx, r))
 			}
@@ -732,7 +732,7 @@ func (a *app) sessionChanged(ctx context.Context, p api.Changed) {
 	if callers {
 		a.checkCaller(ctx, p)
 	}
-	if p.Kind == api.ChangeCreated {
+	if p.Kind == agentsapi.ChangeCreated {
 		a.followHandoffs(ctx, p.Workspace)
 	}
 	a.flush(ctx)
@@ -798,8 +798,8 @@ func (a *app) hasLiveRun(workspace string) bool {
 	return false
 }
 
-func (a *app) checkCaller(ctx context.Context, p api.Changed) {
-	if p.Kind != api.ChangeDeleted {
+func (a *app) checkCaller(ctx context.Context, p agentsapi.Changed) {
+	if p.Kind != agentsapi.ChangeDeleted {
 		sessions, err := a.sessions(ctx, p.Workspace)
 		if err != nil {
 			logError(err)
@@ -973,7 +973,7 @@ func (a *app) renderWorkspace(ctx context.Context, workspace string) error {
 	logError(err)
 	graphs := plainGraphs(listGraphs(dirs, a.home))
 	runs := a.workspaceRuns(workspace, false)
-	var statuses map[string]api.Session
+	var statuses map[string]agentsapi.Session
 	if len(runs) > 0 {
 		statuses = a.sessionMap(ctx, workspace)
 	}
@@ -998,7 +998,7 @@ func (a *app) page(ctx context.Context, workspace, selected string) sdui.Node {
 	return a.mainFor(ctx, workspace, selected, dirs, graphs, runs, a.sessionMap(ctx, workspace), true)
 }
 
-func (a *app) mainFor(ctx context.Context, workspace, selected string, dirs []string, graphs []graphFile, runs []*Run, statuses map[string]api.Session, withRuns bool) sdui.Node {
+func (a *app) mainFor(ctx context.Context, workspace, selected string, dirs []string, graphs []graphFile, runs []*Run, statuses map[string]agentsapi.Session, withRuns bool) sdui.Node {
 	var err error
 	a.mu.Lock()
 	d, starting := a.drafts[workspace], a.starting[workspace]
@@ -1046,13 +1046,13 @@ func pickSelected(selected string, graphs []graphFile, runs []*Run) string {
 	return automation.HelpID
 }
 
-func (a *app) sessionMap(ctx context.Context, workspace string) map[string]api.Session {
+func (a *app) sessionMap(ctx context.Context, workspace string) map[string]agentsapi.Session {
 	sessions, err := a.sessions(ctx, workspace)
 	if err != nil {
 		logError(err)
 		return nil
 	}
-	m := make(map[string]api.Session, len(sessions))
+	m := make(map[string]agentsapi.Session, len(sessions))
 	for _, s := range sessions {
 		m[s.ID] = s
 	}
@@ -1083,7 +1083,7 @@ func (a *app) callCommand(ctx context.Context, req automation.CommandRequest) (j
 	return automation.CallCommand(ctx, a.host, req)
 }
 
-func (a *app) agentSessions(ctx context.Context, workspace string) ([]api.Session, error) {
+func (a *app) agentSessions(ctx context.Context, workspace string) ([]agentsapi.Session, error) {
 	return agentcall.Sessions(ctx, a.host, workspace)
 }
 

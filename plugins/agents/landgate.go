@@ -24,13 +24,14 @@ import (
 	"clubmate/plugins/agents/acp"
 	"clubmate/plugins/agents/agent"
 	"clubmate/plugins/agents/graphs"
+	"clubmate/plugins/internal/cmdid"
 	"clubmate/plugins/internal/gitrepo"
 	"clubmate/plugins/internal/landgate"
 )
 
 const (
 	gitPlugin         = "git"
-	gateTreeCmd       = "git.gate-tree"
+	gateTreeCmd       = cmdid.GitGateTree
 	gatesKey          = "land-gates"
 	verdictKey        = "land-verdict/"
 	verdictTreeKey    = "land-verdict-tree/"

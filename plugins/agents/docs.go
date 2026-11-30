@@ -22,6 +22,7 @@ import (
 	"clubmate/pkg/docext"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
+	"clubmate/plugins/internal/cmdid"
 	"clubmate/plugins/internal/gitrepo"
 )
 
@@ -863,9 +864,9 @@ func (a *app) settleGatedDocs(s *session) {
 func (a *app) replayDocs(docs []gatedDoc) (settled, missed []gatedDoc) {
 	for _, d := range docs {
 		args := map[string]any{"path": d.Path, "session": d.For, "gated": false}
-		id := "docs.open"
+		id := cmdid.DocsOpen
 		if d.Mode == docGatePresent {
-			id = "docs.present"
+			id = cmdid.DocsPresent
 			if d.Title != "" {
 				args["title"] = d.Title
 			}

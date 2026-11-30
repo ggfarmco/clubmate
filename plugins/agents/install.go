@@ -15,7 +15,7 @@ import (
 	"clubmate/plugins/agents/acp"
 	"clubmate/plugins/agents/agent"
 	"clubmate/plugins/agents/agent/claude"
-	"clubmate/plugins/agents/api"
+	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/landgate"
 )
 
@@ -131,7 +131,7 @@ func askTool(ag agent.Agent) string {
 	return ""
 }
 
-func (a *app) liveAgentsWithout(sessions []*session, has func(api.Can) bool) []string {
+func (a *app) liveAgentsWithout(sessions []*session, has func(agentsapi.Can) bool) []string {
 	var out []string
 	for _, s := range sessions {
 		rec := s.snapshot()

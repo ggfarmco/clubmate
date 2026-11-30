@@ -12,7 +12,7 @@ import (
 	"clubmate/internal/paths"
 	"clubmate/pkg/contract"
 	"clubmate/plugins/agents/acp"
-	"clubmate/plugins/agents/api"
+	"clubmate/plugins/internal/agentsapi"
 )
 
 func TestAgentEnvDropsCoreAndPluginVars(t *testing.T) {
@@ -55,7 +55,7 @@ func TestChromeOnlyForSessionsTheUserStarted(t *testing.T) {
 	assert.False(t, a.userStarted(record{ID: "c", lineage: lineage{ParentSession: "gone"}}))
 	assert.False(t, a.userStarted(record{ID: "t", Trigger: "tr"}))
 	assert.False(t, a.userStarted(record{ID: "s", StartedBy: "agt_x"}))
-	assert.False(t, a.userStarted(record{ID: "g", Run: &api.Run{ID: "r"}}))
+	assert.False(t, a.userStarted(record{ID: "g", Run: &agentsapi.Run{ID: "r"}}))
 }
 
 func TestLeanProfileForAgentStartedSessions(t *testing.T) {
@@ -64,7 +64,7 @@ func TestLeanProfileForAgentStartedSessions(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "settings.json"), []byte(`{"enabledPlugins":{"b@m":true,"off@m":false,"a@m":["x"]}}`), 0o600))
 	assert.Equal(t, []string{"a@m", "b@m"}, userPlugins())
 
-	for _, rec := range []record{{ID: "c", ParentSession: "p"}, {ID: "n", Run: &api.Run{ID: "r"}}, {ID: "g", GateFor: &gateFor{}}} {
+	for _, rec := range []record{{ID: "c", ParentSession: "p"}, {ID: "n", Run: &agentsapi.Run{ID: "r"}}, {ID: "g", GateFor: &gateFor{}}} {
 		opts := sessionMeta(rec, "", selfParts{}, false, false).ClaudeCode.Options
 		require.True(t, rec.lean(), rec.ID)
 		leanOptions(&opts, userPlugins())

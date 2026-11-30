@@ -13,6 +13,7 @@ import (
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/internal/agentcall"
+	"clubmate/plugins/internal/cmdid"
 	"clubmate/plugins/internal/delta"
 	"clubmate/plugins/internal/fileindex"
 )
@@ -22,7 +23,7 @@ const (
 	openedTopic    = "docs.opened"
 	presentedTopic = "docs.presented"
 	agentsPlugin   = "agents"
-	docGateCommand = "agents.doc-gate"
+	docGateCommand = cmdid.AgentsDocGate
 	queuedNote     = "queued: shown when this turn is reviewed"
 	unseenNote     = "queued: opens when the user selects your session"
 )

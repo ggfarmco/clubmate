@@ -16,8 +16,8 @@ import (
 	"clubmate/pkg/docrender"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
-	"clubmate/plugins/agents/api"
 	"clubmate/plugins/internal/agentcall"
+	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/gitrepo"
 	"clubmate/plugins/internal/wikiroot"
 )
@@ -100,10 +100,10 @@ func load(path string, allow func(string) bool) (string, []byte, error) {
 	return abs, src, nil
 }
 
-type sessionsFn func() ([]api.Session, error)
+type sessionsFn func() ([]agentsapi.Session, error)
 
 func lazySessions(ctx context.Context, h *pluginsdk.Host, workspaceID string) sessionsFn {
-	return sync.OnceValues(func() ([]api.Session, error) { return agentcall.Sessions(ctx, h, workspaceID) })
+	return sync.OnceValues(func() ([]agentsapi.Session, error) { return agentcall.Sessions(ctx, h, workspaceID) })
 }
 
 func (d *docs) landed(ws contract.Workspace, sessions sessionsFn, path string) string {

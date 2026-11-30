@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"clubmate/pkg/pluginsdk"
-	"clubmate/plugins/agents/api"
+	"clubmate/plugins/internal/agentsapi"
 )
 
 const reminderLayout = "15:04"
@@ -90,7 +90,7 @@ func (a *app) remindersCommand(ctx context.Context, cmd pluginsdk.CommandRun, ar
 			continue
 		}
 		rec := a.reminders.present(s.snapshot())
-		if _, err := a.host.Publish(ctx, api.TopicChanged, api.Changed{Workspace: rec.Workspace, Session: rec.ID, Kind: api.ChangeStatus, Status: rec.Status}); err != nil {
+		if _, err := a.host.Publish(ctx, agentsapi.TopicChanged, agentsapi.Changed{Workspace: rec.Workspace, Session: rec.ID, Kind: agentsapi.ChangeStatus, Status: rec.Status}); err != nil {
 			fmt.Fprintln(os.Stderr, "agents: publish:", err)
 		}
 	}

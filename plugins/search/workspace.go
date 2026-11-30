@@ -11,6 +11,7 @@ import (
 	"github.com/sourcegraph/jsonrpc2"
 
 	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/internal/cmdid"
 	"clubmate/plugins/internal/gitrepo"
 	"clubmate/plugins/internal/wikiroot"
 )
@@ -135,7 +136,7 @@ func findSessions(ctx context.Context, h *pluginsdk.Host, workspaceID, query str
 		Status   string `json:"status"`
 		Worktree string `json:"worktree"`
 	}
-	if err := h.RunCommand(ctx, "agents.search", workspaceID, map[string]string{"query": query}, &hits); err != nil {
+	if err := h.RunCommand(ctx, cmdid.AgentsSearch, workspaceID, map[string]string{"query": query}, &hits); err != nil {
 		return nil, err
 	}
 	items := make([]searchItem, 0, len(hits))
@@ -157,7 +158,7 @@ func findTasks(ctx context.Context, h *pluginsdk.Host, workspaceID, query string
 			Status string `json:"status"`
 		} `json:"tasks"`
 	}
-	if err := h.RunCommand(ctx, "backlog.list", workspaceID, map[string]any{"query": query, "slim": true}, &out); err != nil {
+	if err := h.RunCommand(ctx, cmdid.BacklogList, workspaceID, map[string]any{"query": query, "slim": true}, &out); err != nil {
 		return nil, err
 	}
 	items := make([]searchItem, 0, len(out.Tasks))
@@ -179,7 +180,7 @@ func findWikiPages(ctx context.Context, h *pluginsdk.Host, workspaceID, query st
 			Title string `json:"title"`
 		} `json:"hits"`
 	}
-	if err := h.RunCommand(ctx, "wiki.search", workspaceID, map[string]any{"query": query, "limit": wikiHitLimit}, &out); err != nil {
+	if err := h.RunCommand(ctx, cmdid.WikiSearch, workspaceID, map[string]any{"query": query, "limit": wikiHitLimit}, &out); err != nil {
 		return nil, err
 	}
 	if len(out.Hits) == 0 {
@@ -216,7 +217,7 @@ func findDocs(ctx context.Context, h *pluginsdk.Host, workspaceID, query string)
 			Rel  string `json:"rel"`
 		} `json:"docs"`
 	}
-	if err := h.RunCommand(ctx, "docs.list", workspaceID, map[string]any{}, &out); err != nil {
+	if err := h.RunCommand(ctx, cmdid.DocsList, workspaceID, map[string]any{}, &out); err != nil {
 		return nil, err
 	}
 	needle := strings.ToLower(query)

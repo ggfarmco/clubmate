@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"clubmate/pkg/pluginsdk"
-	"clubmate/plugins/agents/api"
+	"clubmate/plugins/internal/agentsapi"
 )
 
 func TestRunNeedStep(t *testing.T) {
@@ -61,7 +61,7 @@ func TestShowAgentTimesOutcomesAndCommands(t *testing.T) {
 	a.runs[r.ID].Moves = append(a.runs[r.ID].Moves, Move{Node: "reviewer", Cause: -1, Edge: -1, At: start, Ended: start.Add(3 * time.Minute), Fired: []int{4}}, Move{Node: "coder", Cause: -1, Edge: -1, At: start, Ended: start, Fired: []int{4}})
 	a.mu.Unlock()
 	sessions := a.sessions
-	a.sessions = func(ctx context.Context, ws string) ([]api.Session, error) {
+	a.sessions = func(ctx context.Context, ws string) ([]agentsapi.Session, error) {
 		list, err := sessions(ctx, ws)
 		list[1].Status = "error"
 		return list, err

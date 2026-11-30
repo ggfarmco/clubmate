@@ -10,6 +10,7 @@ import (
 	"sync/atomic"
 
 	"clubmate/pkg/sdui"
+	"clubmate/plugins/internal/cmdid"
 )
 
 const (
@@ -22,9 +23,9 @@ const (
 	phonePair    = "Pair iPhone…"
 	phoneNotNow  = "Not now"
 
-	remoteStatusCmd     = "remote.status"
-	remoteOfferCmd      = "remote.offer"
-	remoteDismissCmd    = "remote.dismiss-offer"
+	remoteStatusCmd     = cmdid.RemoteStatus
+	remoteOfferCmd      = cmdid.RemoteOffer
+	remoteDismissCmd    = cmdid.RemoteDismissOffer
 	remoteChangedTopic  = "remote.changed"
 	companionOfferState = "offer"
 	actPhoneNotNow      = "phoneNotNow"

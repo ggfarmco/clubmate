@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"clubmate/plugins/agents/api"
+	"clubmate/plugins/internal/agentsapi"
 )
 
 type Move struct {
@@ -55,7 +55,7 @@ func (r *Run) startMove(node string, now time.Time) {
 	r.Moves = append(r.Moves, Move{Node: node, Cause: -1, Edge: -1, At: now, Open: true})
 }
 
-func (r *Run) endTurn(p api.Turn, now time.Time) int {
+func (r *Run) endTurn(p agentsapi.Turn, now time.Time) int {
 	n := r.nodeBySession(p.Session)
 	if n == nil || !turnOver(p) {
 		return -1
@@ -231,11 +231,11 @@ func failureReason(node, reply string) string {
 	return fmt.Sprintf(reasonNodeError, node, clip(reply, errorKeep))
 }
 
-func turnOver(p api.Turn) bool {
-	return p.Status == "done" || p.Status == "error" || p.Status == api.StatusClosed
+func turnOver(p agentsapi.Turn) bool {
+	return p.Status == "done" || p.Status == "error" || p.Status == agentsapi.StatusClosed
 }
 
-func edgeMatchesTurn(g *Graph, e Edge, p api.Turn) bool {
+func edgeMatchesTurn(g *Graph, e Edge, p agentsapi.Turn) bool {
 	switch e.On {
 	case onDone:
 		return p.Status == "done" && (!p.Asks || !g.hasEdge(e.From, onAsks))

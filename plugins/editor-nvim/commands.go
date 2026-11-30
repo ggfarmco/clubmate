@@ -15,6 +15,7 @@ import (
 
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/internal/cmdid"
 	"clubmate/plugins/internal/gitrepo"
 	"clubmate/plugins/internal/tuihost"
 )
@@ -202,7 +203,7 @@ func (a *app) terminal(ctx context.Context, h *pluginsdk.Host, e *editor) error 
 	if file := e.X.current().File; file != "" {
 		cwd = filepath.Dir(file)
 	}
-	return h.RunCommand(ctx, "terminals.new", e.ID, terminalArgs{Cwd: cwd}, nil)
+	return h.RunCommand(ctx, cmdid.TerminalsNew, e.ID, terminalArgs{Cwd: cwd}, nil)
 }
 
 func (a *app) attach(ctx context.Context, h *pluginsdk.Host, workspaceID, path string) (*editor, *client, error) {

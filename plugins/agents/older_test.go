@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"clubmate/pkg/pluginsdk"
-	"clubmate/plugins/agents/api"
+	"clubmate/plugins/internal/agentsapi"
 )
 
 func TestASessionTreeIsOlderOnlyWhenEveryRowOfItsUnitIs(t *testing.T) {
@@ -40,8 +40,8 @@ func TestASessionTreeIsOlderOnlyWhenEveryRowOfItsUnitIs(t *testing.T) {
 			r.Task = &taskRecord{Repos: []taskRepo{{Path: "/r", State: landWaits}}}
 			return r
 		}(), closed("kid", "root")}},
-		{name: "live run", recs: []record{closed("root", ""), func() record { r := closed("kid", "root"); r.Run = &api.Run{ID: "gr_1"}; return r }()}, runs: map[string]bool{"gr_1": true}},
-		{name: "ended run", recs: []record{func() record { r := closed("root", ""); r.Run = &api.Run{ID: "gr_1"}; return r }()}, older: []string{"root"}},
+		{name: "live run", recs: []record{closed("root", ""), func() record { r := closed("kid", "root"); r.Run = &agentsapi.Run{ID: "gr_1"}; return r }()}, runs: map[string]bool{"gr_1": true}},
+		{name: "ended run", recs: []record{func() record { r := closed("root", ""); r.Run = &agentsapi.Run{ID: "gr_1"}; return r }()}, older: []string{"root"}},
 		{name: "reviewer under a live lander", recs: []record{{ID: "lander", Status: statusRunning, UpdatedAt: old}, reviewer("rev", "lander"), closed("other", "")}, older: []string{"other"}},
 	}
 	for _, tt := range tests {

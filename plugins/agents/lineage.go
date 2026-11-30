@@ -4,7 +4,7 @@ import (
 	"iter"
 	"slices"
 
-	"clubmate/plugins/agents/api"
+	"clubmate/plugins/internal/agentsapi"
 )
 
 type lineage struct {
@@ -116,7 +116,7 @@ func (a *app) ancestry(rec record) iter.Seq[record] {
 	}
 }
 
-func (a *app) finished(t api.Turn) bool {
+func (a *app) finished(t agentsapi.Turn) bool {
 	return t.Status == statusDone && !a.activeBelow(t.Workspace, t.Session)
 }
 

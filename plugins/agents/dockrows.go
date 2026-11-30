@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"strconv"
 
-	"clubmate/plugins/agents/api"
 	"clubmate/plugins/agents/graphs"
+	"clubmate/plugins/internal/agentsapi"
 )
 
 const (
@@ -74,7 +74,7 @@ func onlyOne(names []string) string {
 	return ""
 }
 
-func dockRows(service []sessionInfo, gates gateCount, defs []graphs.Definition) []api.DockRow {
+func dockRows(service []sessionInfo, gates gateCount, defs []graphs.Definition) []agentsapi.DockRow {
 	asks := 0
 	for _, s := range service {
 		if s.NeedsYou {
@@ -107,9 +107,9 @@ func dockRows(service []sessionInfo, gates gateCount, defs []graphs.Definition) 
 	if len(waiting) > 0 {
 		graph.State, graph.Which, graph.Attention = strconv.Itoa(len(waiting))+" to trust", onlyOne(waiting), true
 	}
-	return []api.DockRow{svc, gate, graph}
+	return []agentsapi.DockRow{svc, gate, graph}
 }
 
-func countRow(id, label, icon string, n int) api.DockRow {
-	return api.DockRow{ID: id, Label: label, Icon: icon, Detail: strconv.Itoa(n), PhoneDetail: strconv.Itoa(n)}
+func countRow(id, label, icon string, n int) agentsapi.DockRow {
+	return agentsapi.DockRow{ID: id, Label: label, Icon: icon, Detail: strconv.Itoa(n), PhoneDetail: strconv.Itoa(n)}
 }

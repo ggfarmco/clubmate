@@ -11,10 +11,11 @@ import (
 
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
+	"clubmate/plugins/internal/cmdid"
 )
 
 const (
-	Command      = "agents.models"
+	Command      = cmdid.AgentsModels
 	Action       = "agentPick"
 	DraftAction  = "agentDraft"
 	controlPart  = "/agent"

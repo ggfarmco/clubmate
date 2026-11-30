@@ -13,7 +13,7 @@ import (
 	internalsdui "clubmate/internal/sdui"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
-	"clubmate/plugins/agents/api"
+	"clubmate/plugins/internal/agentsapi"
 )
 
 func dockOf(t *testing.T, tree sdui.Node) []sdui.TreeDock {
@@ -36,15 +36,15 @@ func findItem(items []sdui.TreeItem, id string) *sdui.TreeItem {
 }
 
 func plusDock() sidebarPlus {
-	return sidebarPlus{dock: []api.DockRow{{ID: dockService, Label: "Service", Detail: "0"}, {ID: dockGates, Label: "Gates", Detail: "1"}, {ID: dockGraphs, Label: "Graphs", Detail: "1"}},
+	return sidebarPlus{dock: []agentsapi.DockRow{{ID: dockService, Label: "Service", Detail: "0"}, {ID: dockGates, Label: "Gates", Detail: "1"}, {ID: dockGraphs, Label: "Graphs", Detail: "1"}},
 		gates: []sdui.TreeItem{{ID: dockGateHelp, Label: gateHelpTitle}}, graphs: []sdui.TreeItem{{ID: dockGraphHelp, Label: "How graphs work"}, {ID: "graph:nightly", Label: "nightly", Open: "graph"}}}
 }
 
 func TestSidebarRunRowInWorktreeGroup(t *testing.T) {
 	t.Parallel()
 	now := time.Now()
-	run := &api.Run{ID: "gr_1", Title: "Review gate"}
-	rr := &api.RunRow{ID: "gr_1", State: runRunning, Detail: "turn 2", Home: homeGroup}
+	run := &agentsapi.Run{ID: "gr_1", Title: "Review gate"}
+	rr := &agentsapi.RunRow{ID: "gr_1", State: runRunning, Detail: "turn 2", Home: homeGroup}
 	rows := []sessionRow{
 		{Rec: record{ID: "agt_c", Worktree: "/r/a", Run: run, Title: "Review gate · Coder", Status: statusIdle, CreatedAt: now, UpdatedAt: now}, RunRow: rr},
 		{Rec: record{ID: "agt_r", Worktree: "/r/a", Run: run, Title: "Review gate · Reviewer", Status: statusIdle, CreatedAt: now.Add(time.Second), UpdatedAt: now}, RunRow: rr},
@@ -64,7 +64,7 @@ func TestSidebarEmptiedRunInClosed(t *testing.T) {
 	t.Parallel()
 	now := time.Now()
 	plus := plusDock()
-	plus.runs = []api.RunRow{{ID: "gr_9", Title: "Nightly", State: runEmptied, Detail: "no sessions", Home: homeClosed, Sessions: []string{}}}
+	plus.runs = []agentsapi.RunRow{{ID: "gr_9", Title: "Nightly", State: runEmptied, Detail: "no sessions", Home: homeClosed, Sessions: []string{}}}
 	rows := []sessionRow{{Rec: record{ID: "agt_x", Worktree: "/r/a", Title: "Solo", Status: statusDone, UpdatedAt: now}}}
 	tree := sidebarView(rows, "", map[string]bool{closedKey: false}, now, "/r/a", nil, sidebarSearch{}, 0, plus, nil)
 	require.NoError(t, internalsdui.Validate(tree))
@@ -135,8 +135,8 @@ func TestGatePageRefusesAgents(t *testing.T) {
 func TestRemoveBySelectionAlwaysConfirms(t *testing.T) {
 	t.Parallel()
 	now := time.Now()
-	run := &api.Run{ID: "gr_1", Title: "Review gate"}
-	ended := &api.RunRow{ID: "gr_1", State: runEnded, Detail: "approved", Home: homeGroup}
+	run := &agentsapi.Run{ID: "gr_1", Title: "Review gate"}
+	ended := &agentsapi.RunRow{ID: "gr_1", State: runEnded, Detail: "approved", Home: homeGroup}
 	rows := []sessionRow{
 		{Rec: record{ID: "agt_c", Worktree: "/r/a", Run: run, Title: "Coder", Status: statusDone, CreatedAt: now, UpdatedAt: now}, RunRow: ended},
 		{Rec: record{ID: "agt_x", Worktree: "/r/a", Title: "Solo", Status: statusDone, UpdatedAt: now}},
@@ -161,8 +161,8 @@ func TestRemoveBySelectionAlwaysConfirms(t *testing.T) {
 func TestRunInTwoScopesKeepsIDsUnique(t *testing.T) {
 	t.Parallel()
 	now := time.Now()
-	run := &api.Run{ID: "gr_1", Title: "Review gate"}
-	rr := &api.RunRow{ID: "gr_1", State: runRunning, Detail: "turn 2", Home: homeGroup}
+	run := &agentsapi.Run{ID: "gr_1", Title: "Review gate"}
+	rr := &agentsapi.RunRow{ID: "gr_1", State: runRunning, Detail: "turn 2", Home: homeGroup}
 	rows := []sessionRow{
 		{Rec: record{ID: "agt_c", Worktree: "/r/wt", Run: run, Title: "Coder", Status: statusIdle, CreatedAt: now, UpdatedAt: now}, RunRow: rr},
 		{Rec: record{ID: "agt_r", Worktree: "/r/a", Run: run, Title: "Reviewer", Status: statusIdle, CreatedAt: now, UpdatedAt: now}, RunRow: rr},
@@ -201,7 +201,7 @@ func TestDuplicateItemIDKeepsTreeValidAndOpensTheSession(t *testing.T) {
 func TestEmptiedRunShowsWithoutSessions(t *testing.T) {
 	t.Parallel()
 	plus := plusDock()
-	plus.runs = []api.RunRow{{ID: "gr_9", Title: "Nightly", State: runEmptied, Detail: "no sessions", Home: homeClosed, Sessions: []string{}}}
+	plus.runs = []agentsapi.RunRow{{ID: "gr_9", Title: "Nightly", State: runEmptied, Detail: "no sessions", Home: homeClosed, Sessions: []string{}}}
 	tree := sidebarView(nil, "", map[string]bool{closedKey: false}, time.Now(), "/r/a", nil, sidebarSearch{}, 0, plus, nil)
 	require.NoError(t, internalsdui.Validate(tree))
 	closed := findItem(nodesOf(tree, "tree")[0].Props["items"].([]sdui.TreeItem), groupPrefix+closedKey)

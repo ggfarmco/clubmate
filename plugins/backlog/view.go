@@ -13,8 +13,8 @@ import (
 
 	"clubmate/pkg/docrender"
 	"clubmate/pkg/sdui"
-	"clubmate/plugins/agents/api"
 	"clubmate/plugins/internal/agentpick"
+	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/automation"
 	"clubmate/plugins/internal/plural"
 )
@@ -883,7 +883,7 @@ func modeOptions(cat agentpick.Catalog, agentID string) []sdui.Option {
 		opts = append(opts, sdui.Option{Value: m.Value, Label: m.Label})
 	}
 	if len(a.Modes) == 0 && a.Agent == agentClaude {
-		for _, m := range api.ClaudeModes {
+		for _, m := range agentsapi.ClaudeModes {
 			opts = append(opts, sdui.Option{Value: m.ID, Label: m.Label})
 		}
 	}

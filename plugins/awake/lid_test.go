@@ -15,7 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"clubmate/internal/testutil"
-	"clubmate/plugins/agents/api"
+	"clubmate/plugins/internal/agentsapi"
 )
 
 const (
@@ -105,7 +105,7 @@ func TestRestartWhileAgentsWorkKeepsTheLidWithoutAZero(t *testing.T) {
 	_, err = e.run("awake.agents", nil)
 	require.NoError(t, err)
 	e.h.setSessions(agentSession{ID: "agt_a", Status: "running", Active: true})
-	e.agentsChanged(api.ChangeStatus, "agt_a", "running")
+	e.agentsChanged(agentsapi.ChangeStatus, "agt_a", "running")
 	require.Equal(t, []bool{true}, e.lid.writes)
 
 	assert.Equal(t, []bool{true}, newEnvWith(t, e.h, e.pow).lid.writes)

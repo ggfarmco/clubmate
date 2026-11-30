@@ -8,9 +8,10 @@ import (
 	"time"
 
 	"clubmate/plugins/internal/automation"
+	"clubmate/plugins/internal/cmdid"
 )
 
-const remindersCommand = "agents.reminders"
+const remindersCommand = cmdid.AgentsReminders
 
 type reminder struct {
 	Session string    `json:"session"`

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"clubmate/plugins/internal/cmdid"
 	"clubmate/plugins/internal/gitrepo"
 )
 
@@ -127,7 +128,7 @@ func (a *app) jobOwners(ctx context.Context, workspace string) map[string]bool {
 	var triggers struct {
 		Triggers []ownedJob `json:"triggers"`
 	}
-	if a.host.RunCommand(ctx, "cron.list", workspace, struct{}{}, &cron) != nil || a.host.RunCommand(ctx, "triggers.list", workspace, struct{}{}, &triggers) != nil {
+	if a.host.RunCommand(ctx, cmdid.CronList, workspace, struct{}{}, &cron) != nil || a.host.RunCommand(ctx, cmdid.TriggersList, workspace, struct{}{}, &triggers) != nil {
 		return nil
 	}
 	owned := map[string]bool{}

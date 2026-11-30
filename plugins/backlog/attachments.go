@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"clubmate/pkg/docext"
+	"clubmate/plugins/internal/cmdid"
 )
 
 var errNotInRoot = errors.New("attachment is not a file inside the workspace folder")
@@ -62,9 +63,9 @@ func (b *backlog) openAttachment(ctx context.Context, workspaceID string, a Atta
 	case opensURL:
 		return exec.CommandContext(ctx, "/usr/bin/open", a.Ref).Run()
 	case opensDoc:
-		return b.h.RunCommand(ctx, "docs.open", workspaceID, map[string]string{"path": v.Path}, nil)
+		return b.h.RunCommand(ctx, cmdid.DocsOpen, workspaceID, map[string]string{"path": v.Path}, nil)
 	case opensEditor:
-		return b.h.RunCommand(ctx, "editor.open", workspaceID, map[string]string{"path": v.Path}, nil)
+		return b.h.RunCommand(ctx, cmdid.EditorOpen, workspaceID, map[string]string{"path": v.Path}, nil)
 	}
 	path, err := insideRoot(b.root(ctx, workspaceID), v.Path)
 	if err != nil {

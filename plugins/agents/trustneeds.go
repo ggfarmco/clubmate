@@ -10,8 +10,8 @@ import (
 	"sync"
 	"time"
 
-	"clubmate/plugins/agents/api"
 	"clubmate/plugins/agents/graphs"
+	"clubmate/plugins/internal/agentsapi"
 )
 
 const (
@@ -170,7 +170,7 @@ func (a *app) trustSynced(workspace string) {
 		if now[gate] {
 			continue
 		}
-		c := api.Changed{Workspace: workspace, Session: gate, Kind: api.ChangeResolved, Request: trustRequest + gate, RequestKind: api.RequestGate}
+		c := agentsapi.Changed{Workspace: workspace, Session: gate, Kind: agentsapi.ChangeResolved, Request: trustRequest + gate, RequestKind: agentsapi.RequestGate}
 		a.notes.withdrawn(c)
 	}
 }

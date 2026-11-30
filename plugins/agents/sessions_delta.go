@@ -4,7 +4,7 @@ import (
 	"context"
 	"slices"
 
-	"clubmate/plugins/agents/api"
+	"clubmate/plugins/internal/agentsapi"
 )
 
 const (
@@ -13,13 +13,13 @@ const (
 )
 
 type sessionsPage struct {
-	Sessions   []sessionInfo `json:"sessions"`
-	Removed    []string      `json:"removed"`
-	Cursor     string        `json:"cursor"`
-	Delta      bool          `json:"delta,omitempty"`
-	Runs       []api.RunRow  `json:"runs,omitzero"`
-	Dock       []api.DockRow `json:"dock,omitzero"`
-	OlderCount int           `json:"olderCount,omitempty"`
+	Sessions   []sessionInfo       `json:"sessions"`
+	Removed    []string            `json:"removed"`
+	Cursor     string              `json:"cursor"`
+	Delta      bool                `json:"delta,omitempty"`
+	Runs       []agentsapi.RunRow  `json:"runs,omitzero"`
+	Dock       []agentsapi.DockRow `json:"dock,omitzero"`
+	OlderCount int                 `json:"olderCount,omitempty"`
 }
 
 func (a *app) sessionsPage(ctx context.Context, workspaceID string, infos []sessionInfo, st graphState, since string, lean, all bool) sessionsPage {

@@ -9,8 +9,8 @@ import (
 	"time"
 
 	"clubmate/pkg/sdui"
-	"clubmate/plugins/agents/api"
 	"clubmate/plugins/internal/agentpick"
+	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/automation"
 )
 
@@ -41,7 +41,7 @@ const (
 
 var liveOrder = []string{"waiting", "running", "error"}
 
-func sidebarView(graphs []graphFile, untrusted map[string]bool, runs []*Run, selected string, sessions map[string]api.Session, expanded map[string]bool) sdui.Node {
+func sidebarView(graphs []graphFile, untrusted map[string]bool, runs []*Run, selected string, sessions map[string]agentsapi.Session, expanded map[string]bool) sdui.Node {
 	groups := []sdui.TreeItem{automation.HelpItem("How graphs work")}
 	if len(graphs) > 0 {
 		items := make([]sdui.TreeItem, 0, len(graphs))
@@ -226,7 +226,7 @@ func definitionDiagram(id string, r *Run, changed []string, cat agentpick.Catalo
 	return sdui.Graph(id+graphSuffix, sdui.GraphProps{Nodes: nodes, Edges: edges})
 }
 
-func mainView(r *Run, sessions map[string]api.Session, x runExtras) sdui.Node {
+func mainView(r *Run, sessions map[string]agentsapi.Session, x runExtras) sdui.Node {
 	rows := []sdui.Node{
 		automation.Property("Input", cmp.Or(firstLine(r.Input), "none"), ""),
 		automation.Property("Started", r.StartedAt.Local().Format(whenLayout), ""),
@@ -260,7 +260,7 @@ func mainView(r *Run, sessions map[string]api.Session, x runExtras) sdui.Node {
 	return sdui.VStack(runHeader(r, sessions, need), automation.Properties(rows...), runDiagram(r, sessions, children...))
 }
 
-func runHeader(r *Run, sessions map[string]api.Session, need *runNeed) sdui.Node {
+func runHeader(r *Run, sessions map[string]agentsapi.Session, need *runNeed) sdui.Node {
 	state := "stopped"
 	if r.Status == statusRunning {
 		state = "running"
@@ -297,7 +297,7 @@ func runHeader(r *Run, sessions map[string]api.Session, need *runNeed) sdui.Node
 	return sdui.Header(r.Title, sdui.HeaderProps{Icon: graphIcon, Badges: badges}, actions...)
 }
 
-func attentionNode(r *Run, sessions map[string]api.Session) (*RunNode, string) {
+func attentionNode(r *Run, sessions map[string]agentsapi.Session) (*RunNode, string) {
 	for _, want := range []string{"waiting", "error", "running"} {
 		for i, n := range r.Nodes {
 			if s, ok := sessions[n.Session]; ok && s.Status == want {
@@ -333,7 +333,7 @@ func stateLabel(status string, short bool) string {
 	return status
 }
 
-func runLive(r *Run, sessions map[string]api.Session) string {
+func runLive(r *Run, sessions map[string]agentsapi.Session) string {
 	if r.Status != statusRunning {
 		return ""
 	}
@@ -421,7 +421,7 @@ func firstLine(s string) string {
 	return line
 }
 
-func runDiagram(r *Run, sessions map[string]api.Session, children ...sdui.Node) sdui.Node {
+func runDiagram(r *Run, sessions map[string]agentsapi.Session, children ...sdui.Node) sdui.Node {
 	last, counts, end := r.lastEdges(), r.edgeCounts(), r.endMove()
 	nodes := make([]sdui.GraphNode, 0, len(r.Nodes))
 	for _, n := range r.Nodes {
@@ -442,7 +442,7 @@ func runDiagram(r *Run, sessions map[string]api.Session, children ...sdui.Node) 
 	return sdui.Graph(r.ID+graphSuffix, sdui.GraphProps{Nodes: nodes, Edges: edges, Moves: graphMoves(r, last, end, liveNodes(r, sessions)), Reached: end >= 0}, children...)
 }
 
-func graphNode(r *Run, n RunNode, sessions map[string]api.Session, end int, last, counts []int) sdui.GraphNode {
+func graphNode(r *Run, n RunNode, sessions map[string]agentsapi.Session, end int, last, counts []int) sdui.GraphNode {
 	if n.Step {
 		return stepNode(r, n, end, last, counts)
 	}
@@ -490,7 +490,7 @@ func nodeState(status, turns string, pending bool, outcome string) (string, stri
 		return stateLabel(status, false), status
 	case status == "running":
 		return status, status
-	case status == "gone" || status == api.StatusClosed:
+	case status == "gone" || status == agentsapi.StatusClosed:
 		return "closed" + turns, "done"
 	case pending:
 		return "not started", "idle"
@@ -551,7 +551,7 @@ func graphOuts(r *Run, node string, end int, last, counts []int) []sdui.GraphOut
 	return outs
 }
 
-func liveNodes(r *Run, sessions map[string]api.Session) map[string]bool {
+func liveNodes(r *Run, sessions map[string]agentsapi.Session) map[string]bool {
 	live := map[string]bool{}
 	for _, n := range r.Nodes {
 		if st := sessions[n.Session].Status; st == "running" || st == "waiting" {

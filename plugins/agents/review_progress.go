@@ -11,12 +11,13 @@ import (
 	"sync"
 
 	"clubmate/pkg/sdui"
+	"clubmate/plugins/internal/cmdid"
 )
 
 const (
 	reviewTopic    = "editor-nvim.review"
 	editorReady    = "editor-nvim.ready"
-	reviewShowCmd  = "editor-nvim.review-show"
+	reviewShowCmd  = cmdid.EditorNvimReviewShow
 	actOpenReview  = "openReview"
 	openReviewNode = "openReview"
 	reviewBoardKey = "reviews"

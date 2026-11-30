@@ -14,8 +14,8 @@ import (
 
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
-	"clubmate/plugins/agents/api"
 	"clubmate/plugins/agents/graphs"
+	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/automation"
 )
 
@@ -53,9 +53,9 @@ func (a *app) startGraphs(ctx context.Context, after int64) {
 	a.resumeHolds()
 }
 
-func (a *app) graphSessions(_ context.Context, workspace string) ([]api.Session, error) {
+func (a *app) graphSessions(_ context.Context, workspace string) ([]agentsapi.Session, error) {
 	recs := a.list(workspace)
-	out := make([]api.Session, 0, len(recs))
+	out := make([]agentsapi.Session, 0, len(recs))
 	for i := range recs {
 		out = append(out, graphSession(&recs[i]))
 	}
@@ -65,8 +65,8 @@ func (a *app) graphSessions(_ context.Context, workspace string) ([]api.Session,
 	return out, nil
 }
 
-func graphSession(rec *record) api.Session {
-	return api.Session{ID: rec.ID, Workspace: rec.Workspace, Worktree: rec.Worktree, Title: rec.Title, ParentSession: rec.ParentSession, HandoffFrom: rec.HandoffFrom, Status: rec.Status, Reminding: rec.Reminding, Mode: rec.Mode, CronJob: rec.CronJob, Trigger: rec.Trigger}
+func graphSession(rec *record) agentsapi.Session {
+	return agentsapi.Session{ID: rec.ID, Workspace: rec.Workspace, Worktree: rec.Worktree, Title: rec.Title, ParentSession: rec.ParentSession, HandoffFrom: rec.HandoffFrom, Status: rec.Status, Reminding: rec.Reminding, Mode: rec.Mode, CronJob: rec.CronJob, Trigger: rec.Trigger}
 }
 
 func graphCommand(id string) bool {
@@ -91,8 +91,8 @@ func graphsSlot(slot string) bool {
 }
 
 type graphState struct {
-	runs   []api.RunRow
-	dock   []api.DockRow
+	runs   []agentsapi.RunRow
+	dock   []agentsapi.DockRow
 	defs   []graphs.Definition
 	gates  []gateRow
 	queues []queueRow
@@ -322,7 +322,7 @@ func (a *app) graphsChanged(workspace string) {
 		}
 	}
 	for _, id := range changed {
-		_, err := a.host.Publish(context.Background(), api.TopicChanged, api.Changed{Workspace: workspace, Session: id, Kind: api.ChangeStatus})
+		_, err := a.host.Publish(context.Background(), agentsapi.TopicChanged, agentsapi.Changed{Workspace: workspace, Session: id, Kind: agentsapi.ChangeStatus})
 		logError("publish run change", err)
 	}
 }

@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"clubmate/plugins/agents/acp"
-	"clubmate/plugins/agents/api"
+	"clubmate/plugins/internal/agentsapi"
 )
 
 type session struct {
@@ -33,7 +33,7 @@ type session struct {
 	attached     time.Time
 	deleted      bool
 	changed      func(kind string, save bool)
-	turned       func(api.Turn)
+	turned       func(agentsapi.Turn)
 	moved        func()
 	idled        func()
 	costed       func()

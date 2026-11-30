@@ -5,9 +5,11 @@ import (
 	"slices"
 	"strings"
 	"sync"
+
+	"clubmate/plugins/internal/cmdid"
 )
 
-const worktreeBaseCmd = "git.worktree-base"
+const worktreeBaseCmd = cmdid.GitWorktreeBase
 
 type worktreeBase struct {
 	Base string `json:"base"`

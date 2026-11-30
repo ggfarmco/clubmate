@@ -9,7 +9,7 @@ import (
 
 	internalsdui "clubmate/internal/sdui"
 	"clubmate/pkg/sdui"
-	"clubmate/plugins/agents/api"
+	"clubmate/plugins/internal/agentsapi"
 )
 
 func TestRunNeedsListedAsRunEntries(t *testing.T) {
@@ -22,7 +22,7 @@ func TestRunNeedsListedAsRunEntries(t *testing.T) {
 	got := infos[0]
 	assert.Equal(t, []any{"gr_1", kindRun, statusWaiting, true, groupNeedsYou, []string{"step-tests"}, false}, []any{got.ID, got.Kind, got.Status, got.NeedsYou, got.Group, got.Pending, got.Active})
 	assert.Equal(t, pendingSummary{Kind: entryPermission, Text: "make test", Tool: toolExecute, Role: "Tests", At: time.Unix(100, 0)}, *got.PendingSummary)
-	assert.Equal(t, api.Run{ID: "gr_1", Title: "Review gate", Number: 4}, *got.Run)
+	assert.Equal(t, agentsapi.Run{ID: "gr_1", Title: "Review gate", Number: 4}, *got.Run)
 
 	full := a.sessionsPage(t.Context(), "ws", infos, graphState{}, "", false, false)
 	a.setRunNeeds(t.Context(), "ws", nil)
@@ -33,16 +33,16 @@ func TestRunNeedChangesResolveWhatLeft(t *testing.T) {
 	t.Parallel()
 	step := runNeed{Run: "gr_1", Kind: needStep, Request: "step-tests"}
 	capped := runNeed{Run: "gr_1", Kind: "cap", Request: "cap-1"}
-	assert.Equal(t, []api.Changed{
-		{Workspace: "ws", Session: "gr_1", Kind: api.ChangeResolved, Request: "step-tests", RequestKind: api.RequestPermission},
-		{Workspace: "ws", Session: "gr_1", Kind: api.ChangeStatus, Status: statusWaiting, Request: "cap-1", RequestKind: api.RequestPermission},
+	assert.Equal(t, []agentsapi.Changed{
+		{Workspace: "ws", Session: "gr_1", Kind: agentsapi.ChangeResolved, Request: "step-tests", RequestKind: agentsapi.RequestPermission},
+		{Workspace: "ws", Session: "gr_1", Kind: agentsapi.ChangeStatus, Status: statusWaiting, Request: "cap-1", RequestKind: agentsapi.RequestPermission},
 	}, runNeedChanges("ws", []runNeed{step}, []runNeed{capped}))
 }
 
 func TestSidebarRunNeedsYou(t *testing.T) {
 	t.Parallel()
 	now := time.Now()
-	run := &api.Run{ID: "gr_1", Title: "Review gate"}
+	run := &agentsapi.Run{ID: "gr_1", Title: "Review gate"}
 	need := &runNeed{Run: "gr_1", Text: "Tests wants to run make test", Since: now}
 	rows := []sessionRow{
 		{Rec: record{ID: "agt_c", Worktree: "/r/a", Run: run, Title: "Review gate · Coder", Status: statusDone, CreatedAt: now, UpdatedAt: now}, RunNeed: need},

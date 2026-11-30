@@ -12,7 +12,7 @@ import (
 
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
-	"clubmate/plugins/agents/api"
+	"clubmate/plugins/internal/agentsapi"
 )
 
 const orderHome = "/r/m"
@@ -149,7 +149,7 @@ func TestListRowsSendTheMacRowWords(t *testing.T) {
 		{ID: "agt_o", Worktree: orderHome, Status: statusDone, OpenCount: 2, CreatedAt: at(4), UpdatedAt: at(4)},
 		{ID: "agt_ok", Worktree: orderHome, lineage: lineage{ParentSession: "agt_o"}, Status: statusDone, OpenCount: 1, CreatedAt: at(5), UpdatedAt: at(5)},
 		{ID: "agt_x", Worktree: orderHome, Status: statusClosed, OpenCount: 1, CreatedAt: at(6), UpdatedAt: at(6)},
-		{ID: "agt_n", Worktree: orderHome, Status: statusDone, Run: &api.Run{ID: "run_1"}, CreatedAt: at(7), UpdatedAt: at(7)},
+		{ID: "agt_n", Worktree: orderHome, Status: statusDone, Run: &agentsapi.Run{ID: "run_1"}, CreatedAt: at(7), UpdatedAt: at(7)},
 		{ID: "agt_q", Worktree: orderHome, Status: statusIdle, CreatedAt: at(8), UpdatedAt: at(8)},
 		{ID: "agt_qr", Worktree: orderHome, Status: statusRunning, CreatedAt: at(9), UpdatedAt: at(9)},
 		{ID: "agt_qh", Worktree: orderHome, Status: statusDone, CreatedAt: at(10), UpdatedAt: at(10)},
@@ -217,8 +217,8 @@ func TestGroupLabelsNameTheBranchAndRunsSitWithTheirFirstNode(t *testing.T) {
 	t0 := time.Date(2026, 11, 16, 10, 0, 0, 0, time.UTC)
 	infos := []sessionInfo{
 		{record: record{ID: "agt_m", Worktree: orderHome, CreatedAt: t0}},
-		{record: record{ID: "agt_g2", Worktree: "/r/wt/feat-x", Run: &api.Run{ID: "run_1"}, CreatedAt: t0.Add(2 * time.Second)}},
-		{record: record{ID: "agt_g1", Worktree: "/r/wt/feat-x", Run: &api.Run{ID: "run_1"}, CreatedAt: t0.Add(time.Second)}},
+		{record: record{ID: "agt_g2", Worktree: "/r/wt/feat-x", Run: &agentsapi.Run{ID: "run_1"}, CreatedAt: t0.Add(2 * time.Second)}},
+		{record: record{ID: "agt_g1", Worktree: "/r/wt/feat-x", Run: &agentsapi.Run{ID: "run_1"}, CreatedAt: t0.Add(time.Second)}},
 		runInfo("w", runNeed{Run: "run_1", Since: t0.Add(time.Hour)}),
 	}
 	setOrder(infos, orderHome)

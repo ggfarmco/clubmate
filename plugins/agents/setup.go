@@ -19,6 +19,7 @@ import (
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/agents/agent/claude"
 	"clubmate/plugins/agents/agent/npm"
+	"clubmate/plugins/internal/cmdid"
 )
 
 const (
@@ -40,7 +41,7 @@ const (
 	setupFixNode = "main/setup-fix"
 	nodeURL      = "https://nodejs.org/en/download"
 	nodeFormula  = "node@22"
-	terminalsNew = "terminals.new"
+	terminalsNew = cmdid.TerminalsNew
 	xcodeSelect  = "/usr/bin/xcode-select"
 	systemGit    = "/usr/bin/git"
 

@@ -11,11 +11,12 @@ import (
 	"time"
 
 	"clubmate/pkg/docrender"
+	"clubmate/plugins/internal/cmdid"
 )
 
 const (
-	backlogListCmd    = "backlog.list"
-	backlogRevealCmd  = "backlog.reveal"
+	backlogListCmd    = cmdid.BacklogList
+	backlogRevealCmd  = cmdid.BacklogReveal
 	taskNotFound      = "task not found"
 	taskLookupTimeout = 10 * time.Second
 )

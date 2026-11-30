@@ -13,14 +13,15 @@ import (
 	"time"
 
 	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/internal/cmdid"
 )
 
 const (
 	limitResumeCmd   = "agents.limit-resume"
 	limitCancelCmd   = "agents.limit-cancel"
-	cronAddCmd       = "cron.add"
-	cronListCmd      = "cron.list"
-	cronDeleteCmd    = "cron.delete"
+	cronAddCmd       = cmdid.CronAdd
+	cronListCmd      = cmdid.CronList
+	cronDeleteCmd    = cmdid.CronDelete
 	limitJobName     = "Continue sessions after the usage limit"
 	limitMargin      = 90 * time.Second
 	limitDueSlack    = 5 * time.Second

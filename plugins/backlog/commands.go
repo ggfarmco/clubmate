@@ -12,16 +12,15 @@ import (
 	"unicode"
 
 	"clubmate/pkg/pluginsdk"
-	"clubmate/plugins/agents/agent"
-	_ "clubmate/plugins/agents/agent/modules"
-	"clubmate/plugins/agents/api"
 	"clubmate/plugins/internal/agentpick"
+	"clubmate/plugins/internal/agentsapi"
+	"clubmate/plugins/internal/cmdid"
 )
 
 const (
 	userOwner     = "user"
 	agentOwner    = "agent"
-	sessionPfx    = api.IDPrefix + "_"
+	sessionPfx    = agentsapi.IDPrefix + "_"
 	remotePlugin  = "remote"
 	maxStartValue = 32
 
@@ -170,13 +169,13 @@ type startOptions struct {
 
 func (o startOptions) check() error {
 	switch {
-	case o.Agent != "" && !known(o.Agent):
+	case o.Agent != "" && !slices.Contains(agentsapi.AgentIDs(), o.Agent):
 		return fmt.Errorf("%w: unknown agent %q", errStartOption, o.Agent)
 	case len(o.Model) > maxStartValue || len(o.Effort) > maxStartValue:
 		return fmt.Errorf("%w: model and effort are at most %d characters", errStartOption, maxStartValue)
 	case len(o.Mode) > maxStartValue:
 		return fmt.Errorf("%w: mode is at most %d characters", errStartOption, maxStartValue)
-	case o.Mode != "" && cmp.Or(o.Agent, agentClaude) == agentClaude && !slices.ContainsFunc(api.ClaudeModes, func(m api.Mode) bool { return m.ID == o.Mode }):
+	case o.Mode != "" && cmp.Or(o.Agent, agentClaude) == agentClaude && !slices.ContainsFunc(agentsapi.ClaudeModes, func(m agentsapi.Mode) bool { return m.ID == o.Mode }):
 		return fmt.Errorf("%w: unknown mode %q", errStartOption, o.Mode)
 	case o.Where != "" && o.Where != whereNew:
 		return fmt.Errorf("%w: where must be empty or %q", errStartOption, whereNew)
@@ -573,7 +572,7 @@ func (b *backlog) startAgent(ctx context.Context, workspaceID, caller string, id
 		args["branch"] = branchFor(&t)
 	}
 	var res startResult
-	if err := b.h.RunCommandFor(ctx, caller, "agents.new", workspaceID, args, &res); err != nil {
+	if err := b.h.RunCommandFor(ctx, caller, cmdid.AgentsNew, workspaceID, args, &res); err != nil {
 		return startResult{}, err
 	}
 	if res.Session == "" {
@@ -825,11 +824,6 @@ func startBody(t Task, linked map[int]Task) string {
 
 func ownsLine(id int) string {
 	return fmt.Sprintf("You own backlog task #%d. Finish it with backlog_done and a note naming the commit, or backlog_release with a note if you stop.", id)
-}
-
-func known(id string) bool {
-	_, ok := agent.Get(id)
-	return ok
 }
 
 func (b *backlog) catalog(ctx context.Context, workspaceID string) agentpick.Catalog {
