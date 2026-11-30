@@ -1,12 +1,43 @@
 {
-  "title": "Ask doc · rounds 1 and 2 (Claude Design, 30 Nov 2026)",
+  "title": "Ask doc · rounds 1 to 3 (Claude Design, 30 Nov 2026)",
   "fit": 1200,
   "intro": [
     "An ask doc is one HTML document from the agent with the questions in it: full context, charts and diagrams that explain, a question block under the part it is about, grey remarks, a comment on any block, one submit. It is a page in the Agents main pane in place of the transcript. Rules: rules.md next to this page.",
-    "Round 2 (first four boards) adds figures: a diagram and a chart that Clubmate draws. Round 1 (the last six boards) holds the page, the question block, the remark, the comment, the footer and the transcript side; its rulings stay.",
+    "Round 3 (first five boards) draws the iPad again on today's two-column layout (Device UX rounds 4 and 5) and the four things that drifted on the iPhone. It replaces R1-iPad and R2-iPad, which show the old three-column iPad.",
+    "Round 2 (the next four boards) adds figures: a diagram and a chart that Clubmate draws. Round 1 (the last six boards) holds the page, the question block, the remark, the comment, the footer and the transcript side; its rulings stay.",
     "Every board shows the same state of the example (the review of PR #212): 3 of 5 answered, 2 comments, question 4 next."
   ],
   "boards": [
+    {
+      "file": "R3-iPad-Doc.dc.html",
+      "w": 2580,
+      "title": "Round 3 · iPad 11\" landscape · the ask doc in today's detail · list shown (light) / hidden (dark)",
+      "caption": "Two columns: the 360 pt list and the detail. A back capsule \"‹ Morning review\" in the detail's bar; prose min(780, detail − 56); the outline is a one-row fold below 1116 pt and the 240 pt margin column from 1116 pt; a glass answer bar as wide as the prose. The list row reads \"Asks: 5 questions · PR #212\" in Needs you."
+    },
+    {
+      "file": "R3-iPad-Figures.dc.html",
+      "w": 2580,
+      "title": "Round 3 · iPad · the round 2 figures at the real widths · 11\" and 13\"",
+      "caption": "A figure's inside is 754 pt at every width: the chart is drawn for 754 pt, the 680 pt diagram shows at 100% with no \"Tap to enlarge\". Replaces round 2's \"518 pt, fits at 72%\"."
+    },
+    {
+      "file": "R3-iPad-Transcript.dc.html",
+      "w": 2580,
+      "title": "Round 3 · iPad · the transcript while the doc waits · card, bar, today's composer",
+      "caption": "The warning-tone card where Claude asked, the bar above today's composer (mic, photo, field), which types question 4's Other; list shown (light) and hidden (dark)."
+    },
+    {
+      "file": "R3-iPad-Portrait.dc.html",
+      "w": 1828,
+      "title": "Round 3 · iPad 11\" portrait · the doc, and the list over it",
+      "caption": "Detail only: prose 778 pt, the one-row fold, the answer bar. The list (360 pt) slides over the dimmed doc."
+    },
+    {
+      "file": "R3-iPhone-Drift.dc.html",
+      "w": 1840,
+      "title": "Round 3 · iPhone 18 Pro · only what drifts from today's shots",
+      "caption": "The list row, the asking glyph (a speech bubble with ?), today's composer, and the chrome of a pushed doc page (no title in the bar, a large title in the page). The rest of R1-iPhone and R2-iPhone stands."
+    },
     {
       "file": "R2-Mac-1280-Mate.dc.html",
       "w": 4048,
@@ -28,7 +59,7 @@
     {
       "file": "R2-iPad.dc.html",
       "w": 2548,
-      "title": "Round 2 · (n) iPad · detail column",
+      "title": "Round 2 · (n) iPad · detail column · REPLACED by round 3 (old three-column iPad)",
       "caption": "Both figures fit the detail column."
     },
     {
@@ -64,7 +95,7 @@
     {
       "file": "R1-iPad.dc.html",
       "w": 2548,
-      "title": "Round 1 · (g)(h) iPad · detail column",
+      "title": "Round 1 · (g)(h) iPad · detail column · REPLACED by round 3 (old three-column iPad)",
       "caption": "The doc takes the detail column; ⌥1–⌥3 pick as on today's iPad card; the list reads \"Asks: 5 questions · PR #212\"."
     }
   ]
