@@ -18879,7 +18879,7 @@ SOFTWARE.
 
 ````
 
-### diffview.nvim cf9cb9646731c62605913dae496d69f28bc0c83d
+### diffview.nvim a73dec52d187c163fbf86a5ed8d7eaaa2bf7507f
 
 Source: https://github.com/0xnorimori/diffview.nvim
 

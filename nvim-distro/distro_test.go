@@ -617,10 +617,9 @@ if not (cur and cur.path == "new.txt" and cur.opened) then return {} end
 return vim.tbl_map(function(win)
   return (vim.wo[win.id].winbar:gsub("%%#[^#]*#", ""))
 end, view.cur_layout.windows)`, &bars))
-		return len(bars) == 2
+		return len(bars) == 1
 	}, 10*time.Second)
-	assert.Equal(t, "Before turn 3  did not exist  %<new.txt", strings.TrimSpace(bars[0]))
-	assert.Equal(t, "Working tree  new file · 2 lines  %<new.txt", strings.TrimSpace(bars[1]))
+	assert.Equal(t, "Working tree  new file · 2 lines  %<new.txt", strings.TrimSpace(bars[0]))
 }
 
 const notifierWarnings = `

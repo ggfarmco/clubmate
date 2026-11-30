@@ -106,7 +106,7 @@ func TestWikiPageFindOpensOnCmdFAndEscClosesIt(t *testing.T) {
 	in.eventually("Esc closes the find field", func() bool { return !findFocused() })
 }
 
-func TestWikiChatPanelOpensOnPicker(t *testing.T) {
+func TestWikiChatPanelOpensOnPickerThenOnThePick(t *testing.T) {
 	in := start(t, "macui-wiki-chat", askScript)
 	for i := range 4 {
 		args, err := json.Marshal(map[string]string{"page": "a.md", "content": "# A\n\nBody " + strconv.Itoa(i) + ".\n", "summary": "v" + strconv.Itoa(i)})
@@ -144,11 +144,15 @@ func TestWikiChatPanelOpensOnPicker(t *testing.T) {
 	in.eventually("the margin is folded while the panel shows", func() bool { return !marginShown() })
 
 	in.key("cmd+b")
-	in.eventually("cmd+b again closes the panel", func() bool { return !in.snapshot().main().has("chat/sessions") })
+	in.eventually("cmd+b again closes the panel", func() bool { return !in.snapshot().main().has("chat/hide") })
 	in.eventually("the margin is back", func() bool {
 		page = in.snapshotAt("1280x800").main().find(func(e element) bool { return e.ID == "page" })
 		return page != nil && marginShown()
 	})
+
+	in.key("cmd+b")
+	in.focusIn(spawned.Session)
+	require.False(t, in.snapshot().main().has("chat/sessions"))
 }
 
 func TestWikiFolderRowOpensItsIndexPage(t *testing.T) {

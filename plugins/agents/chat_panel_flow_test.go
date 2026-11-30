@@ -98,7 +98,7 @@ func (f *fixture) publish(t *testing.T, topic string, payload any) {
 	require.NoError(t, f.h.Client(t).Call(t.Context(), "bus.publish", map[string]any{"topic": topic, "payload": payload}, nil))
 }
 
-func TestChatPanelOpenShowsPicker(t *testing.T) {
+func TestChatPanelBackShowsPickerWithLastPick(t *testing.T) {
 	t.Parallel()
 	f := start(t, map[string]any{}, testutil.EchoPluginDirAs(t, codeManifest))
 	workspace := f.workspace(t, newRepo(t))
@@ -109,13 +109,8 @@ func TestChatPanelOpenShowsPicker(t *testing.T) {
 	f.h.Event(t, workspace, codeSlot, chatSessionsNode, actChatPick, first)
 	f.h.WaitSlot(t, workspace, codeSlot, chatting(first))
 
-	f.h.Event(t, workspace, codeSlot, panelNode, actChatOpen, nil)
-	f.h.WaitSlot(t, workspace, codeSlot, picking(t, first, reasonLast))
-
-	f.h.Event(t, workspace, codeSlot, chatSessionsNode, actChatPick, second)
-	f.h.WaitSlot(t, workspace, codeSlot, chatting(second))
 	f.h.Event(t, workspace, codeSlot, chatBackNode, actChatBack, nil)
-	f.h.WaitSlot(t, workspace, codeSlot, picking(t, second, reasonLast))
+	f.h.WaitSlot(t, workspace, codeSlot, picking(t, first, reasonLast))
 }
 
 func TestChatPanelPickDoesNotMoveEditor(t *testing.T) {

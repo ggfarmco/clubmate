@@ -218,7 +218,7 @@ final class IPadUITests: XCTestCase {
         XCTAssertEqual(title.frame.minX, text.frame.minX, accuracy: 2)
     }
 
-    func testWikiChatPanelOpensOnPicker() {
+    func testWikiChatPanelOpensOnPickerThenOnThePick() {
         let app = openCheckoutFlow()
         let row = app.buttons["Checkout flow"].firstMatch
         let panel = app.otherElements["chat.panel"]
@@ -241,6 +241,15 @@ final class IPadUITests: XCTestCase {
         XCTAssertTrue(shown(row))
         XCTAssertTrue(press(app, "b", .command, until: panel.waitForExistence(timeout: 4)))
         XCTAssertTrue(listHidden(app))
+        XCTAssertTrue(add.exists)
+        app.staticTexts["Rate-limit notifications"].firstMatch.tap()
+        let chip = app.descendants(matching: .any)["composer.chip.page"]
+        XCTAssertTrue(chip.waitForExistence(timeout: 10))
+        app.buttons["chat.close"].tap()
+        XCTAssertTrue(wait { !panel.exists })
+        app.buttons["wiki.chat"].tap()
+        XCTAssertTrue(chip.waitForExistence(timeout: 10))
+        XCTAssertFalse(add.exists)
     }
 
     func testWikiChatContextToggleStaysAfterTheLastChip() {
