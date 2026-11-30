@@ -1,0 +1,15 @@
+{
+  "title": "Font fallback · Claude Design, 30 Nov 2026",
+  "fit": 1200,
+  "css": ["r1-fonts.css"],
+  "intro": [
+    "Atkinson Hyperlegible is the main font; JetBrains Mono is the fallback for the glyphs Atkinson does not have (Cyrillic and → ↑ № ⌘ ⌥ ⏎ ⎋ ✓). The designer's pick is C: Atkinson Hyperlegible Next for words, the fallback scaled to 90 % so the x-height of Russian and English is the same, code stays in the Terminals font. A (Atkinson Mono) is the other drawn direction and is in rounds/. The default font in the app does not change until the user picks. Rules: rules.md next to this page.",
+    "Build note: the .dc.html files link the fonts as canvas assets (/_blob/…). This page was built from copies without their @font-face lines and with one font stylesheet (r1-fonts.css: the four Atkinson TTFs and JetBrainsMono.ttf as data: URIs, plus JetBrains Mono again at size-adjust 90 %) given in the config as css. r1-fonts.css is kept in design/features/font-fallback/. To build again: copy the .dc.html files (features/font-fallback/ and its rounds/) and r1-fonts.css into one empty folder, remove the @font-face blocks from the .dc.html copies, and give that folder to build.mjs as the boards folder."
+  ],
+  "boards": [
+    {"file": "R1-Compare.dc.html", "w": 2600, "title": "Compare · the same excerpt in baseline, A, B and C", "caption": "Transcript, the sidebar at 248 px, a table of IDs and counts, the line «фокус focus» at 56 px with x-height guides, and the token changes."},
+    {"file": "R1-Agents-C-1280.dc.html", "w": 1280, "title": "C · Agents 1280 · Mate dark", "caption": "Atkinson Next with JetBrains Mono at 90 % as the fallback; code stays JetBrains Mono. The Direction tweak (on the canvas) switches the board to baseline, A, B or C."},
+    {"file": "R1-Agents-C-640.dc.html", "w": 640, "title": "C · Agents 640 · Mate light", "caption": "At 640 there is no sidebar (the tokens collapse it below 760)."},
+    {"file": "R1-Settings.dc.html", "w": 1640, "title": "Settings → General · Fallback row and its four states", "caption": "One Fallback row under Interface font with a Match x-height toggle; a plugin font row gets its own Fallback menu."}
+  ]
+}

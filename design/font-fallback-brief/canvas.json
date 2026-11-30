@@ -1,0 +1,158 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-11-30T21:05:00Z"
+ },
+ "title": "Clubmate · Font fallback",
+ "launch": {
+  "view": "canvas",
+  "page": "today"
+ },
+ "pages": [
+  {
+   "id": "today",
+   "name": "Today"
+  },
+  {
+   "id": "language",
+   "name": "Language"
+  },
+  {
+   "id": "r1",
+   "name": "Round 1"
+  }
+ ],
+ "boards": {
+  "Main.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 2760,
+   "h": 1200,
+   "title": "Today · real shots: Agents, Mate dark 1280 and Mate light 800",
+   "page": "today"
+  },
+  "Fonts.dc.html": {
+   "x": 2840,
+   "y": 0,
+   "w": 1480,
+   "h": 900,
+   "title": "Font faces · uploaded fonts, @font-face block, today vs A/B/C samples",
+   "page": "today"
+  },
+  "Agents-Mate-1280.dc.html": {
+   "x": 0,
+   "y": 1320,
+   "w": 1280,
+   "h": 800,
+   "title": "Agents · 1280 · Mate (language board, drawn)",
+   "page": "language"
+  },
+  "Tokens.dc.html": {
+   "x": 1360,
+   "y": 1320,
+   "w": 1480,
+   "h": 2720,
+   "title": "3 · Tokens",
+   "page": "language"
+  },
+  "Components.dc.html": {
+   "x": 2920,
+   "y": 1320,
+   "w": 1480,
+   "h": 2360,
+   "title": "4a · Components — rows & controls",
+   "page": "language"
+  },
+  "Drawn-Views.dc.html": {
+   "x": 4480,
+   "y": 1320,
+   "w": 1480,
+   "h": 3040,
+   "title": "D · Drawn views",
+   "page": "language"
+  },
+  "C-Components.dc.html": {
+   "x": 6040,
+   "y": 1320,
+   "w": 1400,
+   "h": 2340,
+   "title": "Companion · components",
+   "page": "language"
+  },
+  "R1-Compare.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 2600,
+   "h": 2560,
+   "title": "r1 · Compare · same excerpt in baseline, A, B, C",
+   "page": "r1"
+  },
+  "R1-Agents-C-1280.dc.html": {
+   "x": 2680,
+   "y": 0,
+   "w": 1280,
+   "h": 800,
+   "title": "r1 · Agents 1280 · Mate dark · C (pick)",
+   "page": "r1"
+  },
+  "R1-Agents-C-640.dc.html": {
+   "x": 4040,
+   "y": 0,
+   "w": 640,
+   "h": 860,
+   "title": "r1 · Agents 640 · Mate light · C (pick)",
+   "page": "r1"
+  },
+  "R1-Agents-A-1280.dc.html": {
+   "x": 2680,
+   "y": 980,
+   "w": 1280,
+   "h": 800,
+   "title": "r1 · Agents 1280 · Mate dark · A",
+   "page": "r1"
+  },
+  "R1-Agents-A-640.dc.html": {
+   "x": 4040,
+   "y": 980,
+   "w": 640,
+   "h": 860,
+   "title": "r1 · Agents 640 · Mate light · A",
+   "page": "r1"
+  },
+  "R1-Settings.dc.html": {
+   "x": 2680,
+   "y": 1960,
+   "w": 1640,
+   "h": 1320,
+   "title": "r1 · Settings → General · interface font and fallback",
+   "page": "r1"
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "Fonts.dc.html",
+  "Agents-Mate-1280.dc.html",
+  "Tokens.dc.html",
+  "Components.dc.html",
+  "Drawn-Views.dc.html",
+  "C-Components.dc.html",
+  "R1-Compare.dc.html",
+  "R1-Agents-C-1280.dc.html",
+  "R1-Agents-C-640.dc.html",
+  "R1-Agents-A-1280.dc.html",
+  "R1-Agents-A-640.dc.html",
+  "R1-Settings.dc.html"
+ ],
+ "notes": {
+  "r1title": {
+   "x": 0,
+   "y": -300,
+   "text": "Round 1 · Atkinson Hyperlegible with a JetBrains Mono fallback",
+   "kind": "title1",
+   "maxW": 4680,
+   "page": "r1"
+  }
+ },
+ "designSystems": []
+}
