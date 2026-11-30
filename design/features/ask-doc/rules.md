@@ -1,6 +1,6 @@
-# Ask doc — rules (Claude Design rounds 1 to 3, 30 Nov 2026)
+# Ask doc — rules (Claude Design rounds 1 to 4, 30 Nov and 1 Dec 2026)
 
-Ruling by Claude Design in three rounds, canvas "Clubmate · Ask doc" (https://claude.ai/artifact/TnTwq82rpw37G3HYdUi7Hg, pages Round 1, Round 2 and Round 3; chat https://claude.ai/chat/784ca967-bee3-4fc1-b107-ab203dab0ba9). The user ruled on 30 Nov 2026 after round 1: this design, the doc as HTML with charts and diagrams, Skip the rest only, and a first build with questions, remarks and comments. Round 2 adds the figures (§ Round 2). Round 3 draws the iPad again on today's two-column layout and replaces `R1-iPad` and `R2-iPad` (§ Round 3: today's iPad); on the iPad it wins over rounds 1 and 2. Concept and brief: `design/ask-doc-brief/`. No product code exists yet.
+Ruling by Claude Design in four rounds, canvas "Clubmate · Ask doc" (https://claude.ai/artifact/TnTwq82rpw37G3HYdUi7Hg, pages Round 1 to Round 4; chat https://claude.ai/chat/784ca967-bee3-4fc1-b107-ab203dab0ba9). The user ruled on 30 Nov 2026 after round 1: this design, the doc as HTML with charts and diagrams, Skip the rest only, and a first build with questions, remarks and comments. Round 2 adds the figures (§ Round 2). Round 3 draws the iPad again on today's two-column layout and replaces `R1-iPad` and `R2-iPad` (§ Round 3: today's iPad); on the iPad it wins over rounds 1 and 2. Round 4 (1 Dec 2026) draws the ten changes that the user put into the first build, with "Ask Claude about this" as today's aside (§ Round 4: the ten changes and Ask aside); where it differs from rounds 1 to 3, round 4 wins. Concept and brief: `design/ask-doc-brief/`. No product code exists yet.
 
 An ask doc is one HTML document that an agent writes at a decision point: the full context, charts and diagrams that explain, a question block under the part it is about, remarks that ask nothing, a comment from the user on any block, and one submit. The agent's file has no script and no CSS of its own; Clubmate draws each part.
 
@@ -23,6 +23,11 @@ Boards (a PNG next to each `.dc.html`; all on one page in `boards.html`, built f
 | `R3-iPad-Transcript` | Round 3: the transcript in the detail while the doc waits: card, bar, today's composer; list shown (light) and hidden (dark) |
 | `R3-iPad-Portrait` | Round 3, iPad 11" portrait: the doc in the 834 pt detail (dark), the list over it (light) |
 | `R3-iPhone-Drift` | Round 3, iPhone 18 Pro: only what drifted from today's app: the list row, the asking glyph, the composer, the chrome of a pushed doc page |
+| `R4-Mac-Blocks` | Round 4, Mac 1280 Mate dark: the page at the excerpt and at question 4, then at 1:1: (1) a reply to a remark, (2) None of these, (3) a note on an answer, (8) a code excerpt read from git, its not-found state, the three frames side by side |
+| `R4-Mac-Aside` | Round 4: (9) the aside beside the doc page at 1280, the Send back panel, the doc after Send back; the marks, how to start an aside, the wording; the width rule at 1024, 1280, 1600 and 1920 |
+| `R4-Mac-Send` | Round 4: (4) the doc's note and the ··· menu, the Dismiss sheet, (5) ⌘↩ with 2 left, (10) the page after Send; the composer's two roles, the dismissed doc and record, the answered record, the footer states |
+| `R4-iPhone` | Round 4, iPhone 18 Pro, where it differs: the long press on an option, the aside sheet, the excerpt, a reply under the remark, Send with one open, after Send |
+| `R4-iPad` | Round 4, today's iPad: 11" with the aside column (dark), Send with one open (light), after Send with the list hidden (light) |
 
 ## Ruling
 
@@ -137,6 +142,85 @@ Right as drawn: the session's back button and centred title with its state line,
 - "An edge swipe" as Back in the iPad detail column was not checked against today's app.
 - The status strip (24 pt) is blank on the iPad boards.
 
+## Round 4: the ten changes and Ask aside
+
+The user, 1 Dec 2026, after the comparison with agterm's annotate-document page (`design/ask-doc-brief/agterm-compare.md` § 4): "Answers: Extras → Items 1–10; Round 2 → Ids now, round 2 next (Recommended)", "У нас сайд сессии уже есть кстати можно их использовать", "Ну и дизайнера спрашивай совета тоже". Claude Design drew the changes that have UI in the same chat, page Round 4, with 2 real test-app shots of today's aside as input (`design/ask-doc-brief/today/mac-aside-beside-dark.jpg`, `mac-aside-sendback-dark.jpg`; on the canvas as the board `Today-R4`). All rulings of rounds 1 to 3 stay, except those in § What round 4 replaces.
+
+The example changes in two places: question 4 (Backport, multi-choice) has two options, "0.9.4" (recommended) and "0.8 LTS", because "None of these" replaces the agent's own "Main only"; and the typed diff is now the excerpt `sync/client.go:40`, so the two comments are "on sync/client.go:40" and "on Figure 2".
+
+| Change | Ruling |
+|---|---|
+| (1) Reply to a remark | A remark takes the + in the margin and the aside button at its right edge, as each block does. It still asks nothing: no number, no tint, not counted as a question. The reply is the comment band, with the head "You · reply to Claude's note". It counts as a comment. The outline and the record say "reply to Claude's note". |
+| (2) None of these | Clubmate adds the row to each multi-choice question: last, under Other, after a dashed rule, with the grey words "clears the others · added by Clubmate". Key `0`. A tick on it clears the other boxes and Other; a tick on an option or on Other clears it. The question is then answered. The folded line reads "None of these". The agent gets an empty list, not a skip, and never lists such an option itself. |
+| (3) Note on an answer | `c` on a question, or the row "Add a note to your answer" under the options, opens a field in the block: "Note on your answer · sent with it, keeps the pick", ↩ saves, ⎋ cancels. The folded block gets a second line with the note mark and the text. The outline shows the mark next to the question. Other replaces the pick; a note adds to it; a question can have Other and a note. A note does not answer a question. Notes are not in the footer's "2 comments"; the record counts them ("3 comments · 2 notes") and shows each under its answer. |
+| (4) Note for the doc | The doc ends with one more block after the last question: "Note for Claude · sent with your answers, optional" (dashed outline). The transcript composer keeps two roles, and its chip names the role: "Other · 4 Backport" while a question has the focus, "Note for the doc" after ⎋ or when no question has the focus. The note is one text, typed in the block or in the composer. The record shows it as its last row, "Note for the doc: …". |
+| (4) Dismiss | "Dismiss…" is the last row of the ··· menu, after "Skip the rest" and "Copy link". It opens a sheet over the page: "Dismiss the doc?", "The questions close unanswered. Claude gets your reason as your reply and goes on from there. This can't be undone.", the field "Reason · required", Cancel (⎋) and "Dismiss the doc" (⌘↩, in the danger ink). The transcript card becomes the record "✕ Dismissed · PR #212 · Retry on 429 · no answers sent" with the reason in quotes and "Sent to Claude as your reply · the 3 answers you had picked stay in the doc, not sent". The read-only doc has a grey "dismissed" badge and the line "Dismissed 09:22 · your reason went to Claude · read-only"; the picks stay visible. |
+| (5) ⌘↩ with open questions | The page scrolls to the first open question and gives it the focus; the footer's "2 left: Backport, Release note" turns amber with an arrow ("↑ 2 left: …"); the status bar says "⌘↩ moved you to question 4 · 2 left". Nothing is sent. On the iPhone and the iPad, Send looks dim but takes a tap and does the same; the bar's second line turns amber ("↑ 1 left: Release note"). In a comment, reply or note field, ↩ and ⌘↩ save the field and never send the doc. |
+| (6) (7) Record | No UI for the ids and for the card-or-doc rule. The record changes: a note line under its answer, the reply counted with the comments ("3 comments: on sync/client.go:40, on Figure 2, reply to Claude's note"), the doc's note last. |
+| (8) Code from git | The frame of a code block with a header that names the source, not Claude: the git mark, `sync/client.go:40` in bold, "lines 40–62 · 3f9c2e1" (the commit the lines were read at), "Open in nvim" at the right (opens the file at line 40). The lines have their real numbers; long lines scroll sideways with the code fade. In a narrow pane "Open in nvim" is its N mark only. A comment is on the whole excerpt: "You · comment on sync/client.go:40". iPhone and iPad: the same header with no nvim; ··· has Copy path and Ask aside; "scrolls sideways" in the header on the iPhone. Not found: the same frame with "Couldn't read sync/client.go:40–62 at 3f9c2e1.", the reason ("The file has 48 lines at this commit."), "the excerpt is not sent with your answers", and the buttons Ask aside and Copy path; nothing is shown from the agent's memory. Three frames, three sources: typed code has "typed in the doc · no line numbers"; an excerpt has the git mark and numbers; a figure has the Claude mark and "Figure n". |
+| (9) Ask aside from the doc | The aside is today's (`docs/agents.md` § Asides): a read-only fork in plan mode, one per anchor. The parent's pane keeps the doc page, open and not answered; the doc scrolls on its own. New anchors: a question, an option, and each block (paragraph, list item, code, excerpt, figure, remark). Start: the aside button at the block's right edge on hover (the + stays in the left margin); `a` on the focused option, the focused question or the block under the j / k cursor; ⌘\ on a selected passage; the right-click menu (a block: Comment `c`, Ask aside `a`, Copy text; an option: Pick, Ask aside, Add a note). Marks: "aside" after an option's description, as today; at the right of a question's header; at a block's right edge. A click on a mark opens that aside again. The doc's header counts the asides and opens the next one (today's Aside button, ⌘]). The aside starts with the block "Forked from the ask doc · Claude read everything the session knew", then "4 · Backport", "Option · 0.8 LTS". |
+| (9) Wording | One wording in the card and in the doc, today's: "Ask aside" to start, "Aside · ‹anchor›" in the header, "aside" as the mark. The tooltip says what it does: "Ask Claude about this; the doc waits." |
+| (9) Send back into the doc | The Send back panel is today's, with the title "Send back to the ask doc". To has two targets (table below). Send back saves the text at once, in place, with a short highlight; the text stays editable. A note on a question that is not answered is saved, and the question stays open. A block or an answer that already has text keeps it: the new text goes under it after a blank line. "Draft in the doc's note" also adds to the note. Nothing goes to Claude before Send answers. |
+| (9) iPhone | The aside is a sheet over the doc page (large detent, read-only badge, ✕, Send back, Keep), as it is over a session today. A long press on a block: Comment, Ask aside, Copy text (a figure: Enlarge first). A long press on an option: Tick (or Pick), Ask aside, Add a note; a tap still picks. |
+| (9) iPad | Round 3 had no aside. Landscape: a 400 pt column at the trailing edge with its own 50 pt bar ("Aside · 0.8 LTS", read-only, ✕; Send back ⇧⌘↩, Keep). The doc keeps 590 pt or more, so on the 11" the list hides while the aside is open (810 + 400) and comes back when it closes; on the 13" the list stays (360 + 616 + 400). Portrait: a sheet, as on the iPhone. Keys with a keyboard: `a`, ⇧⌘↩, ⌘↩, N. |
+| (10) Send and next | After Send the doc becomes read-only in place (badge "answered", "answered 09:31" in the meta line) and the footer becomes "✓ Sent · 5 answers · 3 comments · 2 notes", then "Next waiting:" and a green button "→ Rate-limit notices · 1 question" (N), and Back (⌘[). When nothing waits: "Nothing else waits for you" and "Back to the session" (⌘[). The plugin sends the next item from the Needs you order. The page never goes back to the transcript by itself and has no timer: N opens the next session; ⌘[, Back and ⌥Q go to the transcript; a click on another session leaves the page. Claude's next turn shows in the transcript and in the session row. When the user opens the session again later, it opens on the transcript, and the record card opens the doc. iPhone: the bar reads "✓ Sent", "Next: Rate-limit notices · 1 question" and a green Next; with nothing waiting: "Nothing else waits for you" and Done. iPad: the bar has Back (⌘[) and Next (N). |
+
+Send back targets:
+
+| The aside came from | First target | Second target |
+|---|---|---|
+| An option | Answer question N: picks the option and adds the text as the note on that answer | Draft in the doc's note |
+| A question | Note on question N's answer | Draft in the doc's note |
+| A paragraph, list item, code, excerpt or figure | Comment on ‹block› ("Comment on sync/client.go:40", "Comment on Figure 2") | Draft in the doc's note |
+| A remark | Reply to Claude's note | Draft in the doc's note |
+
+The width rule on the Mac, for a parent that shows a doc page (the main pane is the window less the rail and the sessions list, 290 px):
+
+| Main pane | Window (about) | Layout |
+|---|---|---|
+| under 990 | under 1280 | the aside goes under the doc; the doc keeps the full width |
+| 990 to 1429 | 1280 to 1719 | aside 400, doc = main − 400 (590 at 1280, 910 at 1600); the doc uses the layout of `R1-Mac-640-Light` with the one-row "In this doc" fold, no outline column |
+| 1430 and more | 1720 and more | aside 440, doc 990 or more, the outline column is back |
+
+The doc is never under 590. Rejected: today's 50/50 split (doc 495), a fold of the sessions list (it hides Needs you), the aside in the outline column (200 px is too narrow to talk in). This closes round 1's open point "direction B, a pane beside the transcript, for windows of 1600 px and wider": the side slot is for asides, and the transcript is ⌥Q away.
+
+What the plugin sends more than in rounds 1 to 3: for each block, if it takes a comment, a reply or an aside, and its aside mark `{id, state}`; the "None of these" row and its words; each answer's note; the doc's note; the composer chip's words for each role; "↑ 2 left: …" and the status bar line after a refused ⌘↩; for an excerpt its path, first line, range, commit, lines and the comment label, or the not-found reason; the Send back panel's title and targets; the record rows (a note under its answer, the comments line, the doc's note, the dismissed record and its reason); after Send the counts line and `next` (the session, its count, or "Nothing else waits for you").
+
+Keys (proposals; `docs/shortcuts.md` decides): `0` None of these · `c` on a question: the note on its answer · `a` Ask aside on the focused option, question or block · ⌘\ Ask aside on a selected passage · ⇧⌘↩ Send back · N after Send: open the next waiting session (before Send it stays "next unanswered") · ⌘↩ in the Dismiss sheet: dismiss.
+
+### The designer's own advice (not ruled; the user decides)
+
+- **One role for the composer.** While a doc waits, the composer is always the note for the doc, and Other is typed only in the block (`o`). A target that changes with the focus surprises, and on touch the focus is not visible. The designer drew the two roles, because they are the ruling of 1 Dec.
+- **Fewer keys.** Remove ↑ ↓ between questions: N goes to the next open one and j / k moves over blocks. Left: j / k, 1–4, 0, o, c, a, N, ⌘↩, ⌘[, ⇧⌘↩.
+- **A smaller footer.** Move "Skip the rest" into ··· next to Dismiss, and drop the question's name from "Next: 4 Backport". This opens the round 3 ruling "Skip the rest in the iPad answer bar and in ···" again.
+- **Less on a folded line.** Remove the "↩ change" hint; a click does it.
+- **Stale code.** If the PR head moves while the doc waits, the excerpt shows "PR updated since 3f9c2e1".
+- **Shared drafts.** Answers, notes and comments are the same on the Mac and the iPhone before Send (planned: each pick is stored when made).
+- **A cap.** The tool refuses a doc with more than 8 questions or 3 figures (8 questions is already in the rule for agents; 3 figures is new).
+- **"What Claude got".** A link on the record that shows the exact prompt that was sent, since notes, replies and the doc's note are now in it.
+
+### What round 4 replaces
+
+- § Ruling (c): "No number, no controls, not counted" → a remark takes a reply and an aside; it still has no number and is not counted as a question.
+- § Ruling (b): "Multi-select … is answered when one box is ticked" → also when "None of these" is ticked.
+- § Ruling (d) and § Left open "A comment on a question block itself": → the note on its answer (3).
+- § Ruling (e): "Send answers ⌘↩, dimmed until each question has an answer" → it still looks dim, but ⌘↩, a click or a tap goes to the first open question and shows "↑ 2 left" (5). After Send the footer is the Sent line (10).
+- § Ruling (f): "The composer stays the focused question's Other" → Other while a question has the focus, else the note for the doc. "After Send the card turns into a neutral record … one row per answer, the comments line" → the record of (6) (7), and the dismissed record. The read-only doc has a third badge, "dismissed".
+- § Ruling (g) iPhone: the long-press menu "Comment, Copy text, Copy link" → Comment, Ask aside, Copy text; an option has its own menu. The ··· menu has Skip the rest and Dismiss….
+- § Left open "Direction B (a pane beside the transcript) for windows of 1600 px and wider" → closed by the width rule.
+- The example: question 4's options, and the typed diff → the excerpt. The round 1 to 3 boards still show "on the diff" and three options on question 4.
+
+### Differences from the designer's text, for the build
+
+- Today's aside split is 50/50 with an edge that the user drags, and the aside goes under its parent below 1100 pt (`docs/agents.md` § Asides, On the Mac). The width rule gives other defaults for a parent that shows a doc. No board shows the dragged edge; the build keeps the drag and holds the doc at 590 or more.
+- `a` is "Ask aside" on a question card today, and in the transcript `i` and `a` go to the composer (Agents keyboard, round 2). `0`, `c` on a question and N after Send are new. Check each against `docs/shortcuts.md`.
+- The excerpt's lines are read and stored when the agent calls the tool (`agterm-compare.md` § 3.3), so the tool can refuse a doc whose file or lines are not found, as it refuses a bad chart table. The not-found frame is then the state for a doc that the tool let through with a warning. The build decides which.
+- "Send looks dim but takes a tap" (iPhone, iPad) is a control that looks disabled and acts. VoiceOver must not read it as dimmed; the build gives it a label such as "Send, 1 question left".
+- `R4-iPad`, after Send: the outline still reads "on the diff" and "Comments 2", and has no row for the excerpt; the bar reads "3 comments". The Mac board is right ("on sync/client.go:40", "reply to Claude's note", Comments 3).
+- "Copy link" in the ··· menu comes from round 1's iPhone menu; no ruling says what the link is.
+- The Mac page after Send shows `next` only for the user's own Needs you order; an item of another workspace was not drawn.
+- The boards were checked only as headless Chrome renders (the PNGs in this folder). No 640 Mate light board and no 13" iPad frame in this round.
+
 ## Left open
 
 Ruled by the user on 30 Nov 2026: direction B with this design; the doc is HTML with charts and diagrams; Skip is "Skip the rest only" (no "Decide yourself" on each question); the first build has questions, remarks and comments (a new version of a doc that keeps its answers comes later). The input as a file, not tool arguments, is the concept's pick; the user did not rule on it apart from "HTML".
@@ -153,6 +237,20 @@ Ruled by the user on 30 Nov 2026 (round 3 open items), each the designer's pick:
 - The iPhone ask doc hides the tab bar, as a session does.
 - Skip the rest on the iPad: in the answer bar and in the ··· menu.
 
+Round 4, for the user (posted as open items on 1 Dec 2026; the designer's pick is first):
+
+- The width at 1280 with an aside beside a doc: aside 400 and doc 590 · today's 50/50 split (doc 495) · the aside under the doc · fold the sessions list.
+- The composer while a doc waits: two roles as drawn (Other of the focused question, else the note for the doc; the ruling of 1 Dec) · one role, always the note for the doc (the designer's advice).
+- The wording: "Ask aside" with the tooltip "Ask Claude about this; the doc waits." · "Ask Claude about this" · the short label and the long tooltip.
+
+Round 4, small points; the designer's picks stand until the user says otherwise:
+
+- The key for Next after Send: N (pick) · ⌘↩ again (a risk on a double press) · ⌘] · no key.
+- The Dismiss reason: required (pick) · optional · required, with "send my answers so far".
+- Notes in the counts: the record counts them and the footer does not (pick) · notes are part of "comments" · "· 1 note" in the footer.
+- The place of "None of these": last, after Other (pick) · before Other · a link under the block.
+- The designer's advice in § Round 4 (fewer keys, a smaller footer, no "↩ change" hint, the stale code line, the cap of 3 figures, "What Claude got").
+
 Small points the designer left to the user; its picks stand until the user says otherwise:
 
 - Series 3 and 4: hatched (pick), or other tones, which carry meaning elsewhere in the app.
@@ -162,9 +260,9 @@ Small points the designer left to the user; its picks stand until the user says 
 From the designer, for the build to settle:
 
 - The keys N, c, j / k and ⌥Q as above; ↩ and c on a figure.
-- A comment on a question block itself, not only on prose, code and figures.
+- A comment on a question block itself, not only on prose, code and figures: settled by round 4 (3), the note on its answer.
 - Edit and delete on a saved comment (on hover).
-- Direction B (a pane beside the transcript) for windows of 1600 px and wider.
+- Direction B (a pane beside the transcript) for windows of 1600 px and wider: closed by round 4's width rule.
 
 ## Not done here
 
