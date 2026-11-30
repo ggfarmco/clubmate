@@ -13,7 +13,7 @@ How the Companion (`client/Companion`, bundle id `com.clubmate.companion`, team 
 
 ## App Store Connect (once, by the user)
 
-1. My Apps › + › New App: platform iOS, name CM Companion, primary language English, bundle id `com.clubmate.companion` (Xcode's automatic signing already registered it in the team), SKU `clubmate-companion`.
+1. Done 30 Nov 2026: Apple ID 6840999124 ("CM Companion" was taken on the store). My Apps › + › New App: platform iOS, name CLM Companion, primary language English, bundle id `com.clubmate.companion` (Xcode's automatic signing already registered it in the team), SKU `clubmate-companion`.
 2. App Information: category Developer Tools, secondary Productivity; age rating questionnaire: all "None" → 4+.
 3. Pricing: free. Availability: all countries.
 4. App Privacy: privacy policy URL `https://github.com/ggfarmco/clubmate/blob/main/docs/privacy.md`; data types below.
@@ -46,13 +46,13 @@ Required: one iPhone set and one iPad 13-inch set (the app supports iPad). Check
 
 The description and the review notes below name "Try demo" and "Exit demo". They are true only after the demo mode (backlog #1055, branch `feat/companion-demo-mode`) is in `main`; do not paste them into App Store Connect before that.
 
-- Name: CM Companion; the name under the icon (`CFBundleDisplayName`) is the same. Not "Clubmate …": a live UK mark CLUBMATE (UK00003700040, class 9 software and mobile apps) and class 9 marks in Canada, Japan and Australia; the Mac app keeps its name (user ruling, 30 Nov 2026). No "Claude" in the name, icon or screenshots (guideline 5.2).
+- Name: CLM Companion; the name under the icon (`CFBundleDisplayName`) is the same. Not "Clubmate …": a live UK mark CLUBMATE (UK00003700040, class 9 software and mobile apps) and class 9 marks in Canada, Japan and Australia; the Mac app keeps its name (user ruling, 30 Nov 2026). No "Claude" in the name, icon or screenshots (guideline 5.2).
 - Subtitle: Your Mac's agents, on your phone
 - Keywords: agents,ai,coding,mac,remote,backlog,developer,terminal,worktree,notifications
 - Promotional text: Answer your coding agents from anywhere: approve a step, reply to a question, start a task.
 - Description:
 
-  CM Companion is the iPhone and iPad app of Clubmate, the workshop for coding agents on your Mac.
+  CLM Companion is the iPhone and iPad app of Clubmate, the workshop for coding agents on your Mac.
 
   When an agent on your Mac needs you, your phone tells you. Read what it did, answer its question, approve a step or send it a new prompt, with your keyboard or your voice. Look at the backlog, start a task, read the project's docs and wiki.
 
@@ -65,7 +65,7 @@ The description and the review notes below name "Try demo" and "Exit demo". They
 
 Paste into App Review Information › Notes:
 
-> CM Companion is the remote for Clubmate, a free Mac app (https://github.com/ggfarmco/clubmate, releases on GitHub). The phone pairs with the user's own Mac by a QR code that the Mac app shows, and connects over Tailscale or through our relay.
+> CLM Companion is the remote for Clubmate, a free Mac app (https://github.com/ggfarmco/clubmate, releases on GitHub). The phone pairs with the user's own Mac by a QR code that the Mac app shows, and connects over Tailscale or through our relay.
 >
 > To review without a Mac: on the first screen tap "Try demo". The app then runs against built-in sample data that shows every screen: agent sessions and their transcripts, the backlog, docs and the wiki. Nothing leaves the phone in demo mode. Tap "Exit demo" to return.
 >
