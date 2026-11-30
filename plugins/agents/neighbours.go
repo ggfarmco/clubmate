@@ -18,6 +18,7 @@ import (
 const (
 	touchedAge      = 2 * time.Minute
 	touchedAgeEnv   = "CLUBMATE_AGENTS_TOUCHED_AGE"
+	touchedLimit    = 2 * time.Minute
 	overlapsAge     = 10 * time.Second
 	repoViewAge     = 2 * time.Second
 	listRefreshAge  = time.Second
@@ -109,6 +110,7 @@ type overlapCache struct {
 	mu          sync.Mutex
 	touched     map[string]touched
 	flight      map[string]*touchedFlight
+	leads       sync.WaitGroup
 	overlaps    map[string]overlapsAt
 	busy        map[string]bool
 	passed      map[string]time.Time
@@ -139,6 +141,7 @@ type repoView struct {
 
 type overlapSet struct {
 	recs    []record
+	states  []treeState
 	touched []touched
 }
 
@@ -146,6 +149,7 @@ type touchedFlight struct {
 	done chan struct{}
 	t    touched
 	ok   bool
+	gone bool
 }
 
 type landTold struct {
@@ -283,15 +287,18 @@ func (a *app) treeState(ctx context.Context, rec record, exact bool) treeState {
 	}}
 }
 
-func (a *app) touchedFiles(ctx context.Context, rec record, exact bool) touched {
-	st := a.treeState(ctx, rec, exact)
+func (st treeState) onBranch() bool {
+	return st.key.branch != "" && st.key.branch != st.def
+}
+
+func (a *app) touchedFor(ctx context.Context, id string, st treeState, exact bool) touched {
 	if !st.ok {
 		return touched{at: time.Now()}
 	}
-	return a.overlapCache.shared(ctx, rec.ID, st.key, exact, func() touched { return a.overlapCache.compute(ctx, st) })
+	return a.overlapCache.shared(ctx, id, st.key, exact, func(ctx context.Context) touched { return a.overlapCache.compute(ctx, st) })
 }
 
-func (c *overlapCache) shared(ctx context.Context, id string, key touchedKey, exact bool, compute func() touched) touched {
+func (c *overlapCache) shared(ctx context.Context, id string, key touchedKey, exact bool, compute func(context.Context) touched) touched {
 	for {
 		c.mu.Lock()
 		if t, ok := c.touched[id]; ok && t.fresh(key, exact) {
@@ -305,13 +312,12 @@ func (c *overlapCache) shared(ctx context.Context, id string, key touchedKey, ex
 				c.flight = map[string]*touchedFlight{}
 			}
 			c.flight[id] = f
-			c.mu.Unlock()
-			return c.lead(ctx, id, f, compute)
+			c.leads.Go(func() { c.lead(id, f, compute) })
 		}
 		c.mu.Unlock()
 		select {
 		case <-f.done:
-			if f.ok && f.t.fresh(key, exact) {
+			if !busy || f.ok && f.t.fresh(key, exact) {
 				return f.t
 			}
 		case <-ctx.Done():
@@ -320,14 +326,16 @@ func (c *overlapCache) shared(ctx context.Context, id string, key touchedKey, ex
 	}
 }
 
-func (c *overlapCache) lead(ctx context.Context, id string, f *touchedFlight, compute func() touched) touched {
+func (c *overlapCache) lead(id string, f *touchedFlight, compute func(context.Context) touched) {
 	defer close(f.done)
-	f.t = compute()
+	ctx, cancel := context.WithTimeout(context.Background(), touchedLimit)
+	defer cancel()
+	f.t = compute(ctx)
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	delete(c.flight, id)
-	if f.ok = ctx.Err() == nil; !f.ok {
-		return f.t
+	if f.ok = ctx.Err() == nil; !f.ok || f.gone {
+		return
 	}
 	if c.touched == nil {
 		c.touched = map[string]touched{}
@@ -335,7 +343,6 @@ func (c *overlapCache) lead(ctx context.Context, id string, f *touchedFlight, co
 	old := c.touched[id]
 	f.t.landedKey, f.t.landed = old.landedKey, old.landed
 	c.touched[id] = f.t
-	return f.t
 }
 
 func (a *app) landedOf(ctx context.Context, id string, t touched) bool {
@@ -396,11 +403,24 @@ func (a *app) neighbours(ctx context.Context, rec record) []neighbour {
 	if !a.neighbourCandidate(rec) {
 		return nil
 	}
-	t := a.touchedFiles(ctx, rec, true)
+	st := a.treeState(ctx, rec, true)
+	if !st.ok {
+		return nil
+	}
+	var set overlapSet
+	if !st.onBranch() {
+		if set = a.overlapSet(ctx, gitrepo.Canonical(st.primary)); !set.pairs(st) {
+			return nil
+		}
+	}
+	t := a.touchedFor(ctx, rec.ID, st, true)
 	if !t.ok || len(t.files) == 0 {
 		return nil
 	}
-	return a.neighboursOf(ctx, rec.ID, t, t.files)
+	if st.onBranch() {
+		set = a.overlapSet(ctx, gitrepo.Canonical(t.primary))
+	}
+	return a.neighboursIn(ctx, set, rec.ID, t, t.files)
 }
 
 func (a *app) neighboursOf(ctx context.Context, id string, self touched, files []string) []neighbour {
@@ -418,9 +438,23 @@ func (a *app) overlapSet(ctx context.Context, repo string) overlapSet {
 		}
 		set.recs = append(set.recs, n)
 	}
+	set.states = make([]treeState, len(set.recs))
+	limited(len(set.recs), func(i int) { set.states[i] = a.treeState(ctx, set.recs[i], false) })
 	set.touched = make([]touched, len(set.recs))
-	limited(len(set.recs), func(i int) { set.touched[i] = a.touchedFiles(ctx, set.recs[i], false) })
+	limited(len(set.recs), func(i int) {
+		if st := set.states[i]; st.onBranch() || set.pairs(st) {
+			set.touched[i] = a.touchedFor(ctx, set.recs[i].ID, st, false)
+		} else {
+			set.touched[i] = touched{at: time.Now()}
+		}
+	})
 	return set
+}
+
+func (set overlapSet) pairs(self treeState) bool {
+	return slices.ContainsFunc(set.states, func(o treeState) bool {
+		return o.ok && o.onBranch() && o.primary == self.primary && o.real != self.real && o.key.base != self.key.branch
+	})
 }
 
 func (set overlapSet) of(id string) (touched, bool) {
@@ -850,6 +884,9 @@ func (a *app) pruneOverlaps() {
 	defer c.mu.Unlock()
 	maps.DeleteFunc(c.overlaps, func(id string, _ overlapsAt) bool { return !open[id] })
 	maps.DeleteFunc(c.touched, func(id string, _ touched) bool { return !open[id] })
+	for id, f := range c.flight {
+		f.gone = f.gone || !open[id]
+	}
 	maps.DeleteFunc(c.moved, func(tree string, _ treeMove) bool { return !trees[tree] })
 	maps.DeleteFunc(c.views, func(_ string, v *repoView) bool { return time.Since(v.at) >= max(repoViewMaxAge, overlapsAge) })
 	maps.DeleteFunc(c.landing, func(_ string, lt landTold) bool { return gone[lt.lander] })
