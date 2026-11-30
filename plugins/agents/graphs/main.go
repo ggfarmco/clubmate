@@ -594,9 +594,8 @@ func (a *app) countTurn(ctx context.Context, p api.Turn, source string) {
 	var owed []delivery
 	var due []string
 	type erroredMove struct {
-		run    string
-		move   int
-		reason string
+		run  string
+		move int
 	}
 	var errored []erroredMove
 	type closed struct {
@@ -630,7 +629,7 @@ func (a *app) countTurn(ctx context.Context, p api.Turn, source string) {
 			}
 			r.Moves[i].Reply = clip(p.Reply, replyKeep)
 			ended = append(ended, closed{r.ID, i, *n})
-			if r.errorEnded(i, p.Continues) {
+			if r.errorEnded(i) {
 				failed, failedMove = failureReason(n.ID, p.Reply), i
 			}
 		}
@@ -640,8 +639,9 @@ func (a *app) countTurn(ctx context.Context, p api.Turn, source string) {
 		case r.Turns >= r.MaxTurns:
 			a.stop(r, fmt.Sprintf(reasonBudget, r.MaxTurns), a.now())
 			spent = append(spent, cloneRun(r))
-		case failed != "" && r.outcomePending(a.now(), a.outcomeWait):
-			errored = append(errored, erroredMove{r.ID, failedMove, failed})
+		case failed != "" && r.outcomeDue(a.now(), a.outcomeWait) > 0:
+			r.Moves[failedMove].Recheck = true
+			errored = append(errored, erroredMove{r.ID, failedMove})
 		case failed != "":
 			a.stop(r, failed, a.now())
 			spent = append(spent, cloneRun(r))
@@ -658,7 +658,7 @@ func (a *app) countTurn(ctx context.Context, p api.Turn, source string) {
 		a.later(a.outcomeWait, func() { a.recheckDeadEnd(context.Background(), id) })
 	}
 	for _, e := range errored {
-		a.later(a.outcomeWait, func() { a.recheckError(context.Background(), e.run, e.move, e.reason) })
+		a.later(a.outcomeWait, func() { a.recheckError(context.Background(), e.run, e.move) })
 	}
 	for _, c := range ended {
 		a.queueSummary(c.run, c.move, agentSummaryPrompt, a.turnInput(p.Workspace, p.Session, p.Turn, c.node))

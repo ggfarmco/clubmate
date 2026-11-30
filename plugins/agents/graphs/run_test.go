@@ -463,10 +463,15 @@ func TestWaitingTurnSkipsTurnBudget(t *testing.T) {
 
 func soloRun(t *testing.T, a *app) *Run {
 	t.Helper()
+	return graphRun(t, a, `{"nodes":[{"id":"tidy","prompt":"Tidy.","start":true,"outcomes":["changed"]},{"id":"tests","prompt":"Test."}],"edges":[{"from":"tidy","to":"tests","on":"outcome","outcome":"changed"}]}`)
+}
+
+func graphRun(t *testing.T, a *app, graph string) *Run {
+	t.Helper()
 	dir := t.TempDir()
 	graphs := filepath.Join(dir, graphsDir)
 	require.NoError(t, os.MkdirAll(graphs, 0o755))
-	require.NoError(t, os.WriteFile(filepath.Join(graphs, "solo"+graphExt), []byte(`{"nodes":[{"id":"tidy","prompt":"Tidy.","start":true,"outcomes":["changed"]},{"id":"tests","prompt":"Test."}],"edges":[{"from":"tidy","to":"tests","on":"outcome","outcome":"changed"}]}`), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(graphs, "solo"+graphExt), []byte(graph), 0o644))
 	a.sessions = func(context.Context, string) ([]api.Session, error) {
 		return []api.Session{{ID: "agt_boss", Worktree: dir}}, nil
 	}
@@ -523,6 +528,78 @@ func TestFailedNodeThatTheAgentsPluginContinuesKeepsTheRun(t *testing.T) {
 
 	assert.Equal(t, statusRunning, a.runs[r.ID].Status)
 	assert.Empty(t, rechecks)
+}
+
+func TestFailedNodeEndsTheRunAfterAnOutcomeWaitThatStartedLater(t *testing.T) {
+	a := testApp(t, &fakeCore{})
+	a.spawn = func(f func()) { f() }
+	clock := a.now()
+	a.now = func() time.Time { return clock }
+	type timer struct {
+		at time.Time
+		f  func()
+	}
+	var timers []timer
+	a.later = func(d time.Duration, f func()) { timers = append(timers, timer{clock.Add(d), f}) }
+	r := graphRun(t, a, `{"nodes":[{"id":"lint","prompt":"Lint.","start":true},{"id":"tidy","prompt":"Tidy.","start":true,"outcomes":["changed"]},{"id":"tests","prompt":"Test.","outcomes":["red"]}],"edges":[{"from":"tidy","to":"tests","on":"outcome","outcome":"changed"},{"from":"tests","to":"tidy","on":"outcome","outcome":"red"}]}`)
+	turn := func(session, status string) {
+		a.countTurn(t.Context(), api.Turn{Workspace: "ws1", Session: session, Turn: 1, Status: status, Reply: "boom"}, agentsSource)
+	}
+
+	turn("agt_2", "done")
+	clock = clock.Add(10 * time.Second)
+	turn("agt_1", "error")
+	clock = clock.Add(2 * time.Second)
+	a.busEvent(t.Context(), nil, "", pluginsdk.Event{Source: triggersSource, Topic: eventPrefix + r.outcomeEvent("tidy"), Payload: json.RawMessage(`{"workspace":"ws1","by":"agt_2","outcome":"changed"}`)})
+	clock = clock.Add(8 * time.Second)
+	turn("agt_3", "done")
+	for len(timers) > 0 {
+		next := timers[0]
+		timers = timers[1:]
+		clock = next.at
+		next.f()
+	}
+
+	assert.Equal(t, statusStopped, a.runs[r.ID].Status)
+	assert.Equal(t, "lint failed: boom", a.runs[r.ID].Reason)
+}
+
+func TestRestartedPluginEndsTheRunOfAFailedNode(t *testing.T) {
+	tests := []struct {
+		name      string
+		continues bool
+		unmarked  bool
+		want      string
+	}{
+		{"failed turn", false, false, statusStopped},
+		{"failed turn the agents plugin continues", true, false, statusRunning},
+		{"run saved before its failed move was marked for a check", false, true, statusRunning},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			a := testApp(t, &fakeCore{})
+			a.later = func(time.Duration, func()) {}
+			r := soloRun(t, a)
+			a.countTurn(t.Context(), api.Turn{Workspace: "ws1", Session: "agt_1", Turn: 1, Status: "error", Continues: tt.continues}, agentsSource)
+			saved, err := json.Marshal(a.runs[r.ID])
+			require.NoError(t, err)
+
+			b := testApp(t, &fakeCore{})
+			var loaded Run
+			require.NoError(t, json.Unmarshal(saved, &loaded))
+			if tt.unmarked {
+				for i := range loaded.Moves {
+					loaded.Moves[i].Recheck = false
+				}
+			}
+			b.runs[r.ID] = &loaded
+			now := a.now()
+			b.now = func() time.Time { return now.Add(b.outcomeWait) }
+			b.recoverSteps(t.Context())(t.Context())
+
+			assert.Equal(t, tt.want, b.runs[r.ID].Status)
+		})
+	}
 }
 
 func TestFailedNodeWithErrorEdgeKeepsTheRun(t *testing.T) {

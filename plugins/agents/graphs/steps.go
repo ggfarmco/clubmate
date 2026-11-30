@@ -502,6 +502,7 @@ func (a *app) recoverSteps(ctx context.Context) func(context.Context) {
 	var owed []delivery
 	var stopped []*Run
 	var leftovers []leftover
+	failed := map[string]int{}
 	for _, r := range a.runs {
 		var lost []int
 		for i, m := range r.Moves {
@@ -539,6 +540,8 @@ func (a *app) recoverSteps(ctx context.Context) func(context.Context) {
 			}
 			if r.Status != statusRunning {
 				stopped = append(stopped, cloneRun(r))
+			} else if i := slices.IndexFunc(r.Moves, func(m Move) bool { return m.Recheck }); i >= 0 {
+				failed[r.ID] = i
 			}
 		}
 		if len(lost) > 0 || closed {
@@ -557,6 +560,9 @@ func (a *app) recoverSteps(ctx context.Context) func(context.Context) {
 		}
 		for _, d := range owed {
 			a.deliver(ctx, d)
+		}
+		for run, move := range failed {
+			a.recheckError(ctx, run, move)
 		}
 	}
 }

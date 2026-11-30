@@ -10,21 +10,23 @@ import (
 )
 
 type Move struct {
-	Node    string    `json:"node"`
-	Cause   int       `json:"cause"`
-	Edge    int       `json:"edge"`
-	User    bool      `json:"user,omitempty"`
-	Fired   []int     `json:"fired,omitempty"`
-	End     string    `json:"end,omitempty"`
-	At      time.Time `json:"at"`
-	Turn    int       `json:"turn,omitempty"`
-	Open    bool      `json:"open,omitempty"`
-	Failed  bool      `json:"failed,omitempty"`
-	Step    *StepMove `json:"step,omitempty"`
-	Held    bool      `json:"held,omitempty"`
-	Ended   time.Time `json:"ended,omitzero"`
-	Reply   string    `json:"reply,omitempty"`
-	Summary string    `json:"summary,omitempty"`
+	Node      string    `json:"node"`
+	Cause     int       `json:"cause"`
+	Edge      int       `json:"edge"`
+	User      bool      `json:"user,omitempty"`
+	Fired     []int     `json:"fired,omitempty"`
+	End       string    `json:"end,omitempty"`
+	At        time.Time `json:"at"`
+	Turn      int       `json:"turn,omitempty"`
+	Open      bool      `json:"open,omitempty"`
+	Failed    bool      `json:"failed,omitempty"`
+	Continues bool      `json:"continues,omitempty"`
+	Recheck   bool      `json:"recheck,omitempty"`
+	Step      *StepMove `json:"step,omitempty"`
+	Held      bool      `json:"held,omitempty"`
+	Ended     time.Time `json:"ended,omitzero"`
+	Reply     string    `json:"reply,omitempty"`
+	Summary   string    `json:"summary,omitempty"`
 }
 
 type StepMove struct {
@@ -64,6 +66,7 @@ func (r *Run) endTurn(p api.Turn, now time.Time) int {
 		i = len(r.Moves) - 1
 	}
 	r.Moves[i].Failed = p.Status == "error"
+	r.Moves[i].Continues = r.Moves[i].Failed && p.Continues
 	if r.Spec == nil {
 		return i
 	}
@@ -199,18 +202,26 @@ func (r *Run) moveOutcome(m Move) string {
 	return ""
 }
 
-func (r *Run) errorEnded(i int, continues bool) bool {
-	if r.Gate || r.Spec == nil || continues || i < 0 || i >= len(r.Moves) || !r.Moves[i].Failed || len(r.Held) > 0 || r.Spec.hasEdge(r.Moves[i].Node, onError) {
+func (r *Run) errorEnded(i int) bool {
+	if r.Gate || r.Spec == nil || i < 0 || i >= len(r.Moves) || len(r.Held) > 0 {
+		return false
+	}
+	m := r.Moves[i]
+	if !m.Failed || m.Continues || len(m.Fired) > 0 || r.Spec.hasEdge(m.Node, onError) {
 		return false
 	}
 	return !slices.ContainsFunc(r.Moves, func(m Move) bool { return m.Open })
 }
 
-func (r *Run) outcomePending(now time.Time, late time.Duration) bool {
-	return slices.ContainsFunc(r.Moves, func(m Move) bool {
+func (r *Run) outcomeDue(now time.Time, late time.Duration) time.Duration {
+	var due time.Duration
+	for _, m := range r.Moves {
 		n := r.Spec.node(m.Node)
-		return n != nil && (r.Spec.hasEdge(m.Node, onOutcome) || len(n.End) > 0) && m.Step == nil && !m.User && !m.Ended.IsZero() && now.Sub(m.Ended) < late && r.moveOutcome(m) == ""
-	})
+		if n != nil && (r.Spec.hasEdge(m.Node, onOutcome) || len(n.End) > 0) && m.Step == nil && !m.User && !m.Ended.IsZero() && r.moveOutcome(m) == "" {
+			due = max(due, late-now.Sub(m.Ended))
+		}
+	}
+	return due
 }
 
 func failureReason(node, reply string) string {
