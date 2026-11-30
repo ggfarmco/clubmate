@@ -508,14 +508,27 @@ func (e *Engine) NeedCard(run string) (sdui.Node, bool) {
 	return approvalCard(r, need, p, a.home), true
 }
 
-func (a *app) recheckError(ctx context.Context, run string, move int, reason string) {
+func (a *app) recheckError(ctx context.Context, run string, move int) {
 	a.mu.Lock()
 	r := a.runs[run]
-	if r == nil || r.Status != statusRunning || !r.errorEnded(move, false) || r.outcomePending(a.now(), a.outcomeWait) {
+	if r == nil || r.Status != statusRunning {
 		a.mu.Unlock()
 		return
 	}
-	a.stop(r, reason, a.now())
+	if !r.errorEnded(move) {
+		if move >= 0 && move < len(r.Moves) && r.Moves[move].Recheck {
+			r.Moves[move].Recheck = false
+			logError(a.store.Save(ctx, r))
+		}
+		a.mu.Unlock()
+		return
+	}
+	if wait := r.outcomeDue(a.now(), a.outcomeWait); wait > 0 {
+		a.mu.Unlock()
+		a.later(wait, func() { a.recheckError(context.Background(), run, move) })
+		return
+	}
+	a.stop(r, failureReason(r.Moves[move].Node, r.Moves[move].Reply), a.now())
 	a.touch(r.Workspace)
 	logError(a.store.Save(ctx, r))
 	stopped := cloneRun(r)
