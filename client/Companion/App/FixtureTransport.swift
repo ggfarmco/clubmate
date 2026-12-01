@@ -974,8 +974,17 @@ actor FixtureServer {
         case "backlog.update", "backlog.claim", "backlog.release", "backlog.done", "backlog.close", "backlog.takeback":
             return updateTask(id, args)
         case "backlog.start":
-            let session = sessions.first?["id"] ?? .null
-            _ = updateTask("backlog.start", args)
+            guard FixtureFlags.bool(forKey: "backlogStartNew") else {
+                let session = sessions.first?["id"] ?? .null
+                _ = updateTask("backlog.start", args)
+                return .object(["session": session])
+            }
+            let id = args["id"]?.numberValue.map { Int($0) } ?? 0
+            let session = command("agents.new", workspace: workspace, args: .object(["title": .string("Backlog #\(id)"), "worktree": sessions.first?["worktree"] ?? .null, "branch": .string("backlog/\(id)")]))["session"] ?? .null
+            var owned = args.objectValue ?? [:]
+            owned["owner"] = session
+            _ = updateTask("backlog.start", .object(owned))
+            publish("agents.changed", ["workspace": .string(self.workspace), "session": session])
             return .object(["session": session])
         case "agents.usage":
             return usageState
@@ -1192,9 +1201,10 @@ actor FixtureServer {
         case "backlog.start":
             task["claimedFrom"] = task["status"]
             task["status"] = .string("in_progress")
-            task["claimedBy"] = sessions.first?["id"] ?? .null
+            let owner = sessions.first { $0["id"] == args["owner"] } ?? sessions.first
+            task["claimedBy"] = owner?["id"] ?? .null
             task["ownerState"] = .string("running · turn 1")
-            owned(&task, who: "Claude · " + (sessions.first?["title"]?.stringValue ?? ""), what: "Start agent", session: sessions.first?["id"])
+            owned(&task, who: "Claude · " + (owner?["title"]?.stringValue ?? ""), what: "Start agent", session: owner?["id"])
         case "backlog.takeback":
             task["claimedBy"] = .string("user")
             task["ownerState"] = nil

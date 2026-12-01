@@ -62,6 +62,25 @@ final class IPadUITests: XCTestCase {
         XCTAssertLessThan(app.buttons["workspace.capsule"].frame.minY, 40)
     }
 
+    func testASessionStartedFromBacklogInANewWorktreeShowsInAgents() {
+        let app = launch(open: "tab:agents", ["-backlogStartNew", "YES"])
+        _ = sessionRow(app)
+        tab(app, "Backlog").tap()
+        let task = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Cart badge shows stale count'")).firstMatch
+        XCTAssertTrue(shown(task))
+        task.tap()
+        let start = app.buttons["Start agent"]
+        XCTAssertTrue(start.waitForExistence(timeout: 10))
+        start.tap()
+        let send = app.buttons["Start"]
+        XCTAssertTrue(send.waitForExistence(timeout: 10))
+        send.tap()
+        XCTAssertTrue(app.buttons["Take back"].waitForExistence(timeout: 10))
+        tab(app, "Agents").tap()
+        XCTAssertTrue(shown(app.staticTexts["Backlog #9"].firstMatch))
+        XCTAssertTrue(app.staticTexts["backlog/9"].firstMatch.exists)
+    }
+
     func testSidebarButtonAndKeyToggleTheList() {
         let app = launch(open: "agents/agt_0000000000000004")
         let row = sessionRow(app)
