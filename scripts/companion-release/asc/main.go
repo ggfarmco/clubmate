@@ -10,12 +10,15 @@ import (
 	"os/signal"
 )
 
-const usage = `usage: asc [-store FILE] [-shots DIR] [plan | apply | build NUMBER | get PATH]
+const usage = `usage: asc [-store FILE] [-shots DIR] [plan | apply | build NUMBER | submit | status | get PATH]
 
 plan          read App Store Connect and print what apply would change (default)
-apply         write the store texts, categories, age rating, review details, price,
-              availability and screenshots
+apply         create the version in the store file if it is missing, then write the store
+              texts, categories, age rating, review details, price, availability and screenshots
 build NUMBER  attach the processed iOS build NUMBER to the version in the store file
+submit        submit the version in the store file for App Review; prints the blockers
+              when App Store Connect refuses it
+status        print the iOS versions and the review submissions with their states
 get PATH      print the raw JSON of a GET request, for example /v1/apps
 
 env: ASC_KEY_PATH, ASC_KEY_ID, ASC_ISSUER_ID (API key);
@@ -67,19 +70,23 @@ func run(ctx context.Context, args []string, w io.Writer) error {
 	p := &planner{c: c, s: s, shotsDir: *shotsDir, contact: contactFromEnv()}
 	switch {
 	case cmd[0] == "plan" && len(cmd) == 1:
-		if err := p.build(ctx); err != nil {
+		if err := p.build(ctx, false); err != nil {
 			return err
 		}
 		p.print(w)
 		return nil
 	case cmd[0] == "apply" && len(cmd) == 1:
-		if err := p.build(ctx); err != nil {
+		if err := p.build(ctx, true); err != nil {
 			return err
 		}
 		p.print(w)
 		return p.apply(ctx, w)
 	case cmd[0] == "build" && len(cmd) == 2:
 		return runBuild(ctx, p, cmd[1], w)
+	case cmd[0] == "submit" && len(cmd) == 1:
+		return runSubmit(ctx, p, w)
+	case cmd[0] == "status" && len(cmd) == 1:
+		return runStatus(ctx, p, w)
 	}
 	fmt.Fprint(os.Stderr, usage)
 	return errors.New("unknown command")

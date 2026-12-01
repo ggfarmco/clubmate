@@ -7,7 +7,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 )
@@ -43,6 +45,9 @@ type apiError struct {
 	Code   string `json:"code"`
 	Title  string `json:"title"`
 	Detail string `json:"detail"`
+	Meta   struct {
+		AssociatedErrors map[string][]apiError `json:"associatedErrors"`
+	} `json:"meta"`
 }
 
 type client struct {
@@ -196,6 +201,11 @@ func describeErrors(status string, data []byte) string {
 	parts := make([]string, 0, len(body.Errors))
 	for _, e := range body.Errors {
 		parts = append(parts, fmt.Sprintf("%s %s: %s", e.Status, e.Code, e.Detail))
+		for _, path := range slices.Sorted(maps.Keys(e.Meta.AssociatedErrors)) {
+			for _, a := range e.Meta.AssociatedErrors[path] {
+				parts = append(parts, fmt.Sprintf("blocker %s: %s", a.Code, a.Detail))
+			}
+		}
 	}
 	return strings.Join(parts, "; ")
 }

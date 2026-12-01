@@ -1,7 +1,7 @@
 {
   "bundleId": "com.clubmate.companion",
   "locale": "en-US",
-  "version": "1.0",
+  "version": "1.1",
   "name": "CLM Companion",
   "subtitle": "Your Mac's agents, on the go",
   "privacyPolicyUrl": "https://github.com/ggfarmco/clubmate/blob/main/docs/privacy.md",
@@ -14,6 +14,7 @@
   "promotionalText": "Answer your coding agents from anywhere: approve a step, reply to a question, start a task.",
   "supportUrl": "https://github.com/ggfarmco/clubmate/issues",
   "marketingUrl": "https://github.com/ggfarmco/clubmate",
+  "whatsNew": "Ask docs: when an agent has several questions, it sends them as one document with charts and diagrams, and you answer it on your phone.\n\n- Figures and diagrams open full screen, with pinch to zoom and the back swipe.\n- Images and diagrams in a transcript open on their own page.\n- Drag the open items card down to fold it.\n- A session you start from the backlog shows in the Agents list at once.\n- On the iPad, a session you answered or closed leaves Needs you at once.",
   "review": {
     "notes": "CLM Companion is the remote for Clubmate, a free Mac app (https://github.com/ggfarmco/clubmate, releases on GitHub). The phone pairs with the user's own Mac by a QR code that the Mac app shows, and connects over Tailscale or through our relay.\n\nTo review without a Mac: on the first screen tap \"Try demo\". The app then runs against built-in sample data that shows every screen: agent sessions and their transcripts, the backlog, docs and the wiki. Nothing leaves the phone in demo mode. Tap \"Exit Demo\" to return.\n\nSign-in: none; the app has no accounts.\nNSAllowsArbitraryLoads: the app talks HTTP to the user's own Mac on the Tailscale network (100.64.0.0/10 addresses and *.ts.net names), where WireGuard encrypts the traffic; the relay path uses HTTPS.\nMicrophone: voice prompts; the audio goes to the user's Mac, which transcribes it. Camera: scanning the pairing QR code only.",
     "demoAccountRequired": false

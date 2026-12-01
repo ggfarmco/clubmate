@@ -61,3 +61,35 @@ func TestAvailabilityOpensClosedTerritoriesAndClosesExcludedOnes(t *testing.T) {
 	defer mu.Unlock()
 	require.Equal(t, map[string]bool{"ta-usa": true, "ta-chn": false}, patched)
 }
+
+func TestApplyCreatesAMissingVersionReleasedAfterApproval(t *testing.T) {
+	var created string
+	c := testClient(t, func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/v1/apps":
+			_, _ = w.Write([]byte(`{"data":[{"type":"apps","id":"app1"}]}`))
+		case r.Method == http.MethodGet && r.URL.Path == "/v1/apps/app1/appStoreVersions":
+			_, _ = w.Write([]byte(`{"data":[]}`))
+		case r.Method == http.MethodPost && r.URL.Path == "/v1/appStoreVersions":
+			var body struct {
+				Data struct {
+					Attributes map[string]string `json:"attributes"`
+				} `json:"data"`
+			}
+			require.NoError(t, json.NewDecoder(r.Body).Decode(&body))
+			created = body.Data.Attributes["versionString"] + " " + body.Data.Attributes["releaseType"]
+			_, _ = w.Write([]byte(`{"data":{"type":"appStoreVersions","id":"v11","attributes":{"versionString":"1.1"}}}`))
+		default:
+			http.NotFound(w, r)
+		}
+	})
+	p := &planner{c: c, s: store{BundleID: "b", Version: "1.1"}}
+
+	require.NoError(t, p.build(context.Background(), false))
+	require.Empty(t, created)
+	require.Len(t, p.changes, 1)
+	require.Equal(t, []string{"none → 1.1, released after approval"}, p.changes[0].lines)
+	require.NoError(t, p.findVersion(context.Background(), true))
+	require.Equal(t, "1.1 AFTER_APPROVAL", created)
+	require.Equal(t, "v11", p.version.ID)
+}

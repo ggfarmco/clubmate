@@ -25,6 +25,7 @@ type store struct {
 	PromotionalText          string         `json:"promotionalText"`
 	SupportURL               string         `json:"supportUrl"`
 	MarketingURL             string         `json:"marketingUrl"`
+	WhatsNew                 string         `json:"whatsNew"`
 	Review                   reviewInfo     `json:"review"`
 	Price                    priceInfo      `json:"price"`
 	AllTerritories           bool           `json:"allTerritories"`
@@ -65,6 +66,7 @@ func (s store) validate() error {
 		{field: "keywords", value: s.Keywords, max: 100},
 		{field: "promotionalText", value: s.PromotionalText, max: 170},
 		{field: "description", value: s.Description, max: 4000},
+		{field: "whatsNew", value: s.WhatsNew, max: 4000},
 		{field: "review.notes", value: s.Review.Notes, max: 4000},
 	}
 	var errs []error
