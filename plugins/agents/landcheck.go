@@ -25,8 +25,7 @@ func (a *app) landCheckCommand(_ context.Context, cmd pluginsdk.CommandRun, args
 	if cmd.Via != gitPlugin {
 		return nil, errGitOnly
 	}
-	caller := a.session(args.Session)
-	if caller == nil || args.Worktree == "" {
+	if args.Worktree == "" {
 		return landCheckResult{}, nil
 	}
 	root := gitrepo.Canonical(args.Worktree)
@@ -41,8 +40,10 @@ func (a *app) landCheckCommand(_ context.Context, cmd pluginsdk.CommandRun, args
 		return ok && top == root
 	}
 	mine := false
-	for _, s := range a.subtree(caller) {
-		mine = mine || in(s.snapshot())
+	if caller := a.session(args.Session); caller != nil {
+		for _, s := range a.subtree(caller) {
+			mine = mine || in(s.snapshot())
+		}
 	}
 	var res landCheckResult
 	for _, s := range a.allSessions() {

@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/internal/agentpick"
 	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/automation"
 )
@@ -313,4 +314,35 @@ func TestOnlyAUsersOwnerlessTriggerPostsItsFailures(t *testing.T) {
 	a.runs.Wait()
 
 	assert.Equal(t, []string{"Relay: Trigger failed: boom"}, posts)
+}
+
+func TestAgentEventCannotChangeAUsersTrigger(t *testing.T) {
+	tests := []struct {
+		name string
+		ev   pluginsdk.UIEvent
+	}{
+		{"agent pick", pluginsdk.UIEvent{Slot: mainSlot, NodeID: "tr_1/agent/a/1", Action: agentpick.Action, Value: json.RawMessage(`"{\"agent\":\"codex\"}"`)}},
+		{"pause", pluginsdk.UIEvent{Slot: sidebarSlot, Action: "pause", Value: json.RawMessage(`"tr_1"`)}},
+		{"run", pluginsdk.UIEvent{Slot: sidebarSlot, Action: automation.ActRun, Value: json.RawMessage(`"tr_1"`)}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ran := make(chan automation.CommandRequest, 1)
+			a, _ := testApp(t, func(_ context.Context, req automation.CommandRequest) (json.RawMessage, error) {
+				ran <- req
+				return json.RawMessage(`{}`), nil
+			})
+			a.triggers["tr_1"].Command, a.triggers["tr_1"].Args = agentNewCommand, json.RawMessage(`{"prompt":"Review"}`)
+			a.sessions = func(context.Context, string) ([]agentsapi.Session, error) { return nil, nil }
+			close(a.ready)
+			tt.ev.WorkspaceID, tt.ev.Agent, tt.ev.Caller = "ws1", true, "agt_1"
+
+			_, err := a.uiEvent(t.Context(), nil, tt.ev)
+
+			require.ErrorContains(t, err, "belongs to another agent session")
+			assert.True(t, a.triggers["tr_1"].Enabled)
+			assert.JSONEq(t, `{"prompt":"Review"}`, string(a.triggers["tr_1"].Args))
+			assert.Empty(t, ran)
+		})
+	}
 }

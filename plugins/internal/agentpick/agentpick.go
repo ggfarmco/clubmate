@@ -133,10 +133,6 @@ func (c Catalog) ModelWords(p Pick) string {
 	return strings.Join(parts, " · ")
 }
 
-func (c Catalog) Modes(agentID string) []Option {
-	return c.Agent(agentID).Modes
-}
-
 func label(opts []Option, value string) string {
 	if value == "" {
 		return ""

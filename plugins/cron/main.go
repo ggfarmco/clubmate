@@ -261,8 +261,11 @@ func (a *app) uiEvent(ctx context.Context, _ *pluginsdk.Host, ev pluginsdk.UIEve
 	if err != nil {
 		return nil, err
 	}
-	cmd := pluginsdk.CommandRun{ID: cmdID, WorkspaceID: ev.WorkspaceID, Args: args}
+	cmd := pluginsdk.CommandRun{ID: cmdID, WorkspaceID: ev.WorkspaceID, Args: args, Agent: ev.Agent, Caller: ev.Caller}
 	if cmdID == "cron.run" {
+		if _, err := a.registry.Authorized(ctx, cmd, id); err != nil {
+			return nil, err
+		}
 		ctx = context.WithoutCancel(ctx)
 		a.runs.Go(func() {
 			_, err := a.command(ctx, nil, cmd)
@@ -303,7 +306,7 @@ func (a *app) setMissed(ctx context.Context, ev pluginsdk.UIEvent, id string) er
 	if err != nil {
 		return err
 	}
-	_, err = a.command(ctx, nil, pluginsdk.CommandRun{ID: "cron.update", WorkspaceID: ev.WorkspaceID, Args: args})
+	_, err = a.command(ctx, nil, pluginsdk.CommandRun{ID: "cron.update", WorkspaceID: ev.WorkspaceID, Args: args, Agent: ev.Agent, Caller: ev.Caller})
 	return err
 }
 

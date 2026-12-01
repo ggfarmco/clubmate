@@ -203,6 +203,9 @@ func (a *app) uiEvent(ctx context.Context, _ *pluginsdk.Host, ev pluginsdk.UIEve
 	case ev.Action == "select":
 		return nil, a.selectTrigger(ctx, ev.WorkspaceID, id)
 	case ev.Action == automation.ActRun:
+		if _, err := a.registry.Authorized(ctx, pluginsdk.CommandRun{WorkspaceID: ev.WorkspaceID, Agent: ev.Agent, Caller: ev.Caller}, id); err != nil {
+			return nil, err
+		}
 		return nil, a.runNow(context.WithoutCancel(ctx), ev.WorkspaceID, id)
 	case ev.Action == actGraph:
 		return nil, a.openGraph(ctx, ev.WorkspaceID, id)
@@ -215,7 +218,7 @@ func (a *app) uiEvent(ctx context.Context, _ *pluginsdk.Host, ev pluginsdk.UIEve
 	if err != nil {
 		return nil, err
 	}
-	_, err = a.command(ctx, nil, pluginsdk.CommandRun{ID: cmdID, WorkspaceID: ev.WorkspaceID, Args: args})
+	_, err = a.command(ctx, nil, pluginsdk.CommandRun{ID: cmdID, WorkspaceID: ev.WorkspaceID, Args: args, Agent: ev.Agent, Caller: ev.Caller})
 	return nil, err
 }
 
@@ -364,7 +367,7 @@ func (a *app) pickAgent(ctx context.Context, ev pluginsdk.UIEvent, id string) er
 	if err != nil {
 		return err
 	}
-	_, err = a.command(ctx, nil, pluginsdk.CommandRun{ID: "triggers.update", WorkspaceID: ev.WorkspaceID, Args: args})
+	_, err = a.command(ctx, nil, pluginsdk.CommandRun{ID: "triggers.update", WorkspaceID: ev.WorkspaceID, Args: args, Agent: ev.Agent, Caller: ev.Caller})
 	return err
 }
 
