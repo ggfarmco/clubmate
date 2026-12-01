@@ -35,6 +35,8 @@ public final class AgentsStore {
     public var unfoldedSections: Set<String> = []
     public internal(set) var hold = ListHold()
     @ObservationIgnored var awaited: String?
+    @ObservationIgnored var actedOn: [String: ActedOn] = [:]
+    @ObservationIgnored var actedLands: TimeInterval = 10
     @ObservationIgnored public var visibleRows: Set<String> = []
     @ObservationIgnored public var listOnScreen = false
     public private(set) var dock: [AgentDockRow] = []
@@ -270,8 +272,9 @@ public final class AgentsStore {
         case AgentCommand.prompt:
             echo(item.text ?? "", images: [], in: item.session, sent: true, known: promptKnown.removeValue(forKey: item.id))
             reconcile(item.session)
+            landedAction(item)
         default:
-            break
+            landedAction(item)
         }
     }
 
@@ -444,7 +447,7 @@ public final class AgentsStore {
     }
 
     public func docSeen(_ path: String, in session: String) async {
-        _ = try? await submit(AgentCommand.docSeen, ["session": .string(session), "path": .string(path)], target: QueuedAction.sessionTarget + session, title: "Mark the doc as seen", keeps: false)
+        _ = try? await submit(AgentCommand.docSeen, ["session": .string(session), "path": .string(path)], target: QueuedAction.sessionTarget + session, title: "Mark the doc as seen", keeps: false, acts: false)
         await refreshSession(session)
     }
 
@@ -1057,12 +1060,26 @@ public final class AgentsStore {
     }
 
     @discardableResult
-    private func submit(_ command: String, _ args: [String: JSONValue], target: String, title: String, text: String? = nil, keeps: Bool = true) async throws -> JSONValue? {
-        try await submit(QueuedAction(computer: computer, workspace: workspace, command: command, args: .object(args), target: target, title: title, text: text), keeps: keeps)
+    private func submit(_ command: String, _ args: [String: JSONValue], target: String, title: String, text: String? = nil, keeps: Bool = true, acts: Bool = true) async throws -> JSONValue? {
+        try await submit(QueuedAction(computer: computer, workspace: workspace, command: command, args: .object(args), target: target, title: title, text: text), keeps: keeps, acts: acts)
     }
 
     @discardableResult
-    private func submit(_ item: QueuedAction, keeps: Bool = true) async throws -> JSONValue? {
+    private func submit(_ item: QueuedAction, keeps: Bool = true, acts: Bool = true) async throws -> JSONValue? {
+        let session = acts ? item.args?["session"]?.stringValue : nil
+        if let session { acting(on: session) }
+        do {
+            let result = try await send(item, keeps: keeps)
+            if let session { result == nil ? notActed(on: session) : acted(on: session) }
+            if acts, result != nil { landList() }
+            return result
+        } catch {
+            if let session { notActed(on: session) }
+            throw error
+        }
+    }
+
+    private func send(_ item: QueuedAction, keeps: Bool) async throws -> JSONValue? {
         guard let runner else { return nil }
         guard let queue else { return try await runner.command(item.command, workspace: workspace, args: item.sendArgs, requestId: item.id) }
         let offline = queues()
