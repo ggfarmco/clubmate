@@ -118,6 +118,10 @@ func (r *repairStore) put(commit string, at time.Time, blamed []string) error {
 	defer r.mu.Unlock()
 	r.loadLocked()
 	r.blamed[commit] = repairEntry{At: at, Blamed: blamed}
+	return r.saveLocked()
+}
+
+func (r *repairStore) saveLocked() error {
 	data, err := json.Marshal(r.blamed)
 	if err != nil {
 		return err
@@ -147,8 +151,23 @@ func (r *repairStore) done() {
 	r.mu.Unlock()
 }
 
+func (r *repairStore) prune(cutoff time.Time) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.loadLocked()
+	before := len(r.blamed)
+	maps.DeleteFunc(r.blamed, func(_ string, e repairEntry) bool { return e.At.Before(cutoff) })
+	if len(r.blamed) == before {
+		return
+	}
+	logError("prune repairs", r.saveLocked())
+}
+
 func (r *repairStore) scan(scopes []repairScope) {
 	defer r.done()
+	if len(scopes) > 0 {
+		r.prune(slices.MinFunc(scopes, func(x, y repairScope) int { return x.since.Compare(y.since) }).since)
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), repairsTimeout)
 	defer cancel()
 	for _, sc := range scopes {
@@ -189,7 +208,8 @@ func blameChanged(ctx context.Context, repo, parent, commit string) ([]string, e
 	if err != nil {
 		return nil, err
 	}
-	seen := map[string]bool{}
+	var files []string
+	ranges := map[string][]string{}
 	var file string
 	var errs []error
 	header := false
@@ -224,7 +244,18 @@ func blameChanged(ctx context.Context, repo, parent, commit string) ([]string, e
 		if n == 0 {
 			continue
 		}
-		blame, err := gitrepo.Run(ctx, repo, "blame", "--porcelain", "-L", fmt.Sprintf("%d,%d", start, start+n-1), parent, "--", file)
+		if _, ok := ranges[file]; !ok {
+			files = append(files, file)
+		}
+		ranges[file] = append(ranges[file], fmt.Sprintf("%d,%d", start, start+n-1))
+	}
+	seen := map[string]bool{}
+	for _, file := range files {
+		args := []string{"blame", "--porcelain"}
+		for _, r := range ranges[file] {
+			args = append(args, "-L", r)
+		}
+		blame, err := gitrepo.Run(ctx, repo, append(args, parent, "--", file)...)
 		if err != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", file, err))
 			continue
