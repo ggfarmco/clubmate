@@ -34,7 +34,7 @@ public enum SidebarDrawer {
     public static let narrowBelow: Double = 900
     public static let section = AgentsSection.id
     static let groupPrefix = "wt:"
-    static let opens: Set<String> = ["new", "newIn", "newInSelect", "newInStart", "newInCreate"]
+    static let opens: Set<String> = ["new", "newInSelect", "newInStart", "newInCreate"]
 
     public static func narrow(width: Double) -> Bool {
         width > 0 && width < narrowBelow

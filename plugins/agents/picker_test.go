@@ -1,12 +1,8 @@
 package main_test
 
 import (
-	"encoding/json"
 	"path/filepath"
 	"testing"
-
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 
 	"clubmate/internal/testutil"
 	"clubmate/pkg/sdui"
@@ -81,45 +77,4 @@ func TestPickerNewBranchStartsInItsNewWorktree(t *testing.T) {
 	f.h.Event(t, workspace, "agents.sidebar", "newWith/form", "newInKey", map[string]any{"key": "cmd+return", "text": " t1 "})
 
 	f.sessionsWhere(t, workspace, 1, func(r record) bool { return r.Worktree == filepath.Join(repo, ".worktrees", "t1") })
-}
-
-func TestGroupPlusStartsThereAndOptionClickOpensThePickerOnIt(t *testing.T) {
-	t.Parallel()
-	f := start(t, map[string]any{})
-	repo := newRepo(t)
-	feat := addWorktree(t, repo, "feat")
-	workspace := f.workspace(t, repo)
-	require.NoError(t, f.run(t, workspace, "agents.new", map[string]any{"worktree": feat}, nil))
-	f.h.WaitSlot(t, workspace, "agents.sidebar", func(n sdui.Node) bool {
-		for _, tree := range cardsOf(n, "tree") {
-			raw, _ := json.Marshal(tree.Props["items"])
-			var items []sdui.TreeItem
-			_ = json.Unmarshal(raw, &items)
-			for _, item := range items {
-				if item.ID == "wt:"+feat && item.Add != nil {
-					return true
-				}
-			}
-		}
-		return false
-	})
-
-	f.h.Event(t, workspace, "agents.sidebar", "sessions", "newIn", "wt:"+feat)
-	f.sessionsWhere(t, workspace, 2, func(r record) bool { return r.Worktree == feat })
-
-	params := map[string]any{"workspaceId": workspace, "slot": "agents.sidebar", "nodeId": "sessions", "action": "newIn", "value": "wt:" + feat, "modifiers": []string{"opt"}}
-	require.NoError(t, f.h.Client(t).Call(t.Context(), "ui.event", params, nil))
-	list := f.h.WaitSlot(t, workspace, "agents.sidebar", withID("newIn/list"))
-	assert.Equal(t, "in:"+feat, focusOf(list, "newIn/list"))
-	f.sessionsWhere(t, workspace, 2, func(r record) bool { return r.Worktree == feat })
-}
-
-func focusOf(n sdui.Node, id string) string {
-	for _, l := range cardsOf(n, "list") {
-		if l.ID == id {
-			focus, _ := l.Props["focus"].(string)
-			return focus
-		}
-	}
-	return ""
 }

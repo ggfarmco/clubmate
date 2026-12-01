@@ -247,7 +247,7 @@ final class StoresTests: XCTestCase {
         XCTAssertFalse(SidebarDrawer.closes(event("select", "wt:closed:")))
         XCTAssertFalse(SidebarDrawer.closes(event("expand", "agt_1")))
         XCTAssertTrue(SidebarDrawer.closes(UIEvent(workspaceId: "w", slot: AgentsSection.sidebarSlot, nodeId: "new", action: "new")))
-        XCTAssertFalse(SidebarDrawer.closes(UIEvent(workspaceId: "w", slot: AgentsSection.sidebarSlot, nodeId: "sessions", action: "newIn", value: .string("wt:/r"), modifiers: ["opt"])))
+        XCTAssertFalse(SidebarDrawer.closes(UIEvent(workspaceId: "w", slot: AgentsSection.sidebarSlot, nodeId: "new", action: "new", modifiers: ["opt"])))
         XCTAssertTrue(SidebarDrawer.closes(UIEvent(workspaceId: "w", slot: AgentsSection.sidebarSlot, nodeId: "newWith/form", action: "newInKey", value: .object(["key": .string("cmd+return")]))))
         XCTAssertFalse(SidebarDrawer.closes(UIEvent(workspaceId: "w", slot: AgentsSection.sidebarSlot, nodeId: "newWith/form", action: "newInKey", value: .object(["key": .string("tab")]))))
         XCTAssertFalse(SidebarDrawer.narrow(width: 0))
