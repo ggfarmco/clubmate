@@ -26,7 +26,7 @@ const (
 )
 
 var (
-	errUsage     = errors.New("usage: clubmate-push-relay [-listen addr -key file -key-id id -team-id id -tokens file -admins file -bans file -reports dir -devices file -tickets file -signup on|off] | token add|rm <name> -tokens file | token ls -tokens file | admin add|rm <name> -admins file | admin ls -admins file")
+	errUsage     = errors.New("usage: clubmate-push-relay [-listen addr -key file -key-id id -team-id id -tokens file -admins file -bans file -reports dir -devices file -tickets file -signup on|off] | token add|rm <name> -tokens file | token ls -tokens file | admin add|rm <name> -admins file | admin ls -admins file | stats -tokens file [-devices file]")
 	errNoKey     = errors.New("-key is required")
 	errNoKeyID   = errors.New("-key-id is required unless the key file is named AuthKey_<KEYID>.p8")
 	errNoTeamID  = errors.New("-team-id is required")
@@ -87,6 +87,8 @@ func run(args []string, out io.Writer) error {
 			return tokenCommand(macTokens, args[1:], out)
 		case adminTokens.command:
 			return tokenCommand(adminTokens, args[1:], out)
+		case "stats":
+			return statsCommand(args[1:], time.Now(), out)
 		}
 	}
 	return serve(args)
