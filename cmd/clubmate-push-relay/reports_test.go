@@ -427,7 +427,7 @@ func newReportFixture(t *testing.T) *reportFixture {
 	toks, err := loadTokens(macs)
 	require.NoError(t, err)
 	adminsPath := filepath.Join(dir, "admins")
-	admin, err := addToken(adminsPath, "cali")
+	admin, err := addToken(adminsPath, "admin")
 	require.NoError(t, err)
 	admins, err := loadTokens(adminsPath)
 	require.NoError(t, err)

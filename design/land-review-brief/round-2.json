@@ -1,6 +1,6 @@
 {
-  "project": "/Users/cali/develop/norimori/ggfarmco/clubmate/design/land-review-brief/canvas/project",
-  "out": "/Users/cali/develop/norimori/ggfarmco/clubmate/design/land-review-brief/round-2.html",
+  "project": "canvas/project",
+  "out": "round-2.html",
   "title": "Land review · раунд 2 · C на новом Agents",
   "lead": "Вариант C, перерисованный на решённом 16 Nov макете Agents (A · закреплённые внизу Service, Land gates, Graphs; в левой панели разделов нет Graphs и Gates). У ревьюера нет строки в дереве и в Closed; он появляется под лендером, только пока просит разрешение.",
   "directions": [

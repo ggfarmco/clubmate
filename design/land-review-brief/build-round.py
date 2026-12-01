@@ -40,8 +40,10 @@ def board(path):
 
 
 def main():
-    spec = json.loads(Path(sys.argv[1]).read_text())
-    proj = Path(spec["project"])
+    spec_path = Path(sys.argv[1]).resolve()
+    spec = json.loads(spec_path.read_text())
+    proj = spec_path.parent / spec["project"]
+    out = spec_path.parent / spec["out"]
     css = [fonts_css(), (ASSETS / "cm.css").read_text(), (ASSETS / "c.css").read_text()]
     sections = []
     for d in spec["directions"]:
@@ -81,8 +83,8 @@ body.rd{{margin:0;padding:24px 16px 64px;background:#F4F3EE;color:#1B1D1C;font:1
 {"".join(sections)}
 </body></html>
 """
-    Path(spec["out"]).write_text(page)
-    print(spec["out"], len(page.encode()) // 1024, "KiB")
+    out.write_text(page)
+    print(out, len(page.encode()) // 1024, "KiB")
 
 
 main()

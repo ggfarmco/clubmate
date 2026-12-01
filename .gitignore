@@ -48,3 +48,8 @@ __pycache__/
 /plugins/wiki/wiki
 /wiki
 /plugins/agents/fakeagent
+
+.DS_Store
+*.zip
+.chrome/
+/temp-des2/

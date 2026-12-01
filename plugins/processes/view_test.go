@@ -262,7 +262,7 @@ func TestSidebarShowsOwnerIconAndCPU(t *testing.T) {
 
 func TestCommandShortensPathsKeepingExecutableAndArgs(t *testing.T) {
 	n := pluginsdk.ProcessNode{Process: pluginsdk.ProcessInfo{Args: []string{
-		"/Users/cali/develop/clubmate/build/bin/nvim", "--embed", "--listen=/Users/cali/Library/Caches/clubmate/editor-nvim/prj_1a3983d56.sock", "/tmp/x",
+		"/Users/me/develop/clubmate/build/bin/nvim", "--embed", "--listen=/Users/me/Library/Caches/clubmate/editor-nvim/prj_1a3983d56.sock", "/tmp/x",
 	}}}
 	assert.Equal(t, "/Users/…/bin/nvim --embed --listen=/Users/…/editor-nvim/prj_1a3983d56.sock /tmp/x", displayCommand(n, cellRunes))
 }

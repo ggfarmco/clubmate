@@ -20,7 +20,7 @@ func TestClaudeProjectDir(t *testing.T) {
 		want string
 	}{
 		{"/Users/a/my.repo_x", "-Users-a-my-repo-x"},
-		{"/Users/cali/.config/nvim", "-Users-cali--config-nvim"},
+		{"/Users/me/.config/nvim", "-Users-me--config-nvim"},
 		{
 			"/private/var/folders/s0/ct9rsqss6dn7wgxm3_15s4ph0000gn/T/bashrule.1iaW",
 			"-private-var-folders-s0-ct9rsqss6dn7wgxm3-15s4ph0000gn-T-bashrule-1iaW",
