@@ -159,6 +159,7 @@ public final class VoiceSession {
         case .done: dictating ? "Inserted" : "Done"
         case .error: "Didn't work"
         case .cancelled: "Cancelled"
+        case .other: "Working"
         }
     }
 

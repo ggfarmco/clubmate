@@ -146,6 +146,7 @@ type deviceView struct {
 	Path      string    `json:"path"`
 	Push      bool      `json:"push"`
 	Macs      []macInfo `json:"macs"`
+	App       *phoneApp `json:"app,omitempty"`
 }
 
 type enableArgs struct {
@@ -800,7 +801,7 @@ func (a *app) devices() []deviceView {
 	list := a.srv.devices.list()
 	out := make([]deviceView, 0, len(list))
 	for _, d := range list {
-		out = append(out, deviceView{ID: d.ID, Name: d.Name, Model: d.Model, PairedAt: wireTime(d.PairedAt), LastSeen: wireTime(d.LastSeen), Connected: a.srv.hub.connected(d.ID), Path: a.srv.hub.path(d.ID), Push: d.PushToken != "", Macs: nonNil(d.Macs)})
+		out = append(out, deviceView{ID: d.ID, Name: d.Name, Model: d.Model, PairedAt: wireTime(d.PairedAt), LastSeen: wireTime(d.LastSeen), Connected: a.srv.hub.connected(d.ID), Path: a.srv.hub.path(d.ID), Push: d.PushToken != "", Macs: nonNil(d.Macs), App: d.App})
 	}
 	return out
 }

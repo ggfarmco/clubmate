@@ -611,13 +611,16 @@ public struct SessionRun: Codable, Sendable, Hashable {
 }
 
 public struct PendingSummary: Codable, Sendable, Hashable {
-    public enum Kind: String, Codable, Sendable {
+    public enum Kind: String, FallbackEnum {
         case permission
         case question
         case connect
         case land
         case failed
         case askDoc
+        case other
+
+        public static let fallback = Self.other
     }
 
     public let kind: Kind

@@ -22,6 +22,7 @@ const (
 	maxBodyBytes      = 16 << 20
 	maxDeviceField    = 128
 	maxMacs           = 64
+	maxAppFeatures    = 64
 	requestTimeout    = 2 * time.Minute
 	readHeaderTimeout = 10 * time.Second
 	readTimeout       = 30 * time.Second
@@ -119,6 +120,10 @@ type commandRequest struct {
 	Workspace string          `json:"workspace"`
 	Args      json.RawMessage `json:"args"`
 	RequestID string          `json:"requestId"`
+}
+
+type helloRequest struct {
+	App *phoneApp `json:"app"`
 }
 
 type macsRequest struct {
@@ -322,6 +327,13 @@ func (s *server) rpc(w http.ResponseWriter, r *http.Request, d device) {
 func (s *server) call(ctx context.Context, d device, req rpcRequest) (any, error) {
 	switch req.Method {
 	case "hello":
+		var p helloRequest
+		if decodeParams(req.Params, &p) != nil || !validApp(p.App) {
+			p.App = nil
+		}
+		if err := s.devices.setApp(ctx, d.ID, p.App); err != nil {
+			logEvent("save device", "device", logID(d.ID), "err", err.Error())
+		}
 		return s.hello(ctx)
 	case "workspaces":
 		return s.workspaces(ctx)
@@ -583,6 +595,12 @@ func (e *apiError) Error() string {
 
 func validDevice(d deviceInfo) bool {
 	return d.ID != "" && len(d.ID) <= maxDeviceField && len(d.Name) <= maxDeviceField && len(d.Model) <= maxDeviceField
+}
+
+func validApp(app *phoneApp) bool {
+	return app == nil || len(app.Version) <= maxDeviceField && len(app.Build) <= maxDeviceField && len(app.Features) <= maxAppFeatures && !slices.ContainsFunc(app.Features, func(f string) bool {
+		return len(f) > maxDeviceField
+	})
 }
 
 func validMacs(macs []macInfo) bool {

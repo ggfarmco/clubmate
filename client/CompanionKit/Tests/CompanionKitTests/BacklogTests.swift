@@ -166,6 +166,7 @@ final class BacklogTests: XCTestCase {
         XCTAssertEqual(task.links.first?.detail, "blocked by · done")
         XCTAssertEqual(task.attachments.map(\.opens), [.doc, .other])
         XCTAssertEqual(task.attachments.first?.path, "/r/a.md")
+        XCTAssertEqual(try JSONDecoder().decode(BacklogPrimary.self, from: Data(#"{"action": "teleport", "label": "Go"}"#.utf8)).action, .other)
     }
 
     func testDecodesStartOptionsAndOwnerHistory() throws {

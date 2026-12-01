@@ -42,8 +42,10 @@ public enum Dictation {
 }
 
 public struct VoiceState: Decodable, Sendable, Equatable {
-    public enum Phase: String, Decodable, Sendable {
-        case loading, listening, sending, thinking, confirm, done, error, cancelled
+    public enum Phase: String, FallbackEnum {
+        case loading, listening, sending, thinking, confirm, done, error, cancelled, other
+
+        public static let fallback = Self.other
 
         public var capturing: Bool { self == .loading || self == .listening }
         public var finished: Bool { self == .done || self == .error || self == .cancelled }
