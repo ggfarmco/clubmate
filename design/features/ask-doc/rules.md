@@ -249,7 +249,12 @@ Round 4, small points; the designer's picks stand until the user says otherwise:
 - The Dismiss reason: required (pick) · optional · required, with "send my answers so far".
 - Notes in the counts: the record counts them and the footer does not (pick) · notes are part of "comments" · "· 1 note" in the footer.
 - The place of "None of these": last, after Other (pick) · before Other · a link under the block.
-- The designer's advice in § Round 4 (fewer keys, a smaller footer, no "↩ change" hint, the stale code line, the cap of 3 figures, "What Claude got"): open for the user in backlog #1500; not in the first build until the user says so.
+- The designer's advice in § Round 4, ruled by the user on 1 Dec 2026 (backlog #1500):
+  - Keys: drop ↑ ↓ between questions; N and j / k do it. Skip the rest stays in the bar (the round 3 ruling) and "Next: 4 Backport" keeps the question's name.
+  - Stale code: an excerpt shows "PR updated since ‹commit›" when the PR head moves while the doc waits. In the first build.
+  - Cap: the tool refuses a doc with more than 8 questions; more than 3 figures gives a warning to the agent, not a refusal.
+  - "What Claude got": a link on the record shows the exact prompt sent to the agent. In the first build.
+  - No "↩ change" hint on a folded answer; a click changes it (the designer's pick, not contested).
 
 Small points the designer left to the user; its picks stand until the user says otherwise:
 
