@@ -237,11 +237,11 @@ Ruled by the user on 30 Nov 2026 (round 3 open items), each the designer's pick:
 - The iPhone ask doc hides the tab bar, as a session does.
 - Skip the rest on the iPad: in the answer bar and in the ··· menu.
 
-Round 4, for the user (posted as open items on 1 Dec 2026; the designer's pick is first):
+Ruled by the user on 1 Dec 2026 (round 4 open items):
 
-- The width at 1280 with an aside beside a doc: aside 400 and doc 590 · today's 50/50 split (doc 495) · the aside under the doc · fold the sessions list.
-- The composer while a doc waits: two roles as drawn (Other of the focused question, else the note for the doc; the ruling of 1 Dec) · one role, always the note for the doc (the designer's advice).
-- The wording: "Ask aside" with the tooltip "Ask Claude about this; the doc waits." · "Ask Claude about this" · the short label and the long tooltip.
+- The width at 1280 with an aside beside a doc: aside 400 and doc 590, as the width rule in § Round 4 says ("Aside width → Aside 400, doc 590 (Recommended)").
+- The composer while a doc waits has one role: it is always the note for the doc, and Other is typed only in the question block (`o`) ("Composer → One role: doc note (designer)"). This replaces the two roles of § Round 4 (4) and the composer chip "Other · 4 Backport" of round 1 (f) and `R4-Mac-Send`; the chip always reads "Note for the doc".
+- The wording: "Ask aside" to start, "Aside · ‹anchor›" in the header, "aside" as the mark, the tooltip "Ask Claude about this; the doc waits." ("Wording → Ask aside (Recommended)").
 
 Round 4, small points; the designer's picks stand until the user says otherwise:
 
@@ -249,7 +249,7 @@ Round 4, small points; the designer's picks stand until the user says otherwise:
 - The Dismiss reason: required (pick) · optional · required, with "send my answers so far".
 - Notes in the counts: the record counts them and the footer does not (pick) · notes are part of "comments" · "· 1 note" in the footer.
 - The place of "None of these": last, after Other (pick) · before Other · a link under the block.
-- The designer's advice in § Round 4 (fewer keys, a smaller footer, no "↩ change" hint, the stale code line, the cap of 3 figures, "What Claude got").
+- The designer's advice in § Round 4 (fewer keys, a smaller footer, no "↩ change" hint, the stale code line, the cap of 3 figures, "What Claude got"): open for the user in backlog #1500; not in the first build until the user says so.
 
 Small points the designer left to the user; its picks stand until the user says otherwise:
 
