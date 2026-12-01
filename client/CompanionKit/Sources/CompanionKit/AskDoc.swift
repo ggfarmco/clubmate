@@ -231,17 +231,40 @@ public struct AskFooter: Decodable, Sendable, Equatable {
 }
 
 public struct AskDocState: Decodable, Sendable, Equatable {
+    public struct MenuItem: Decodable, Sendable, Equatable {
+        public var op: String
+        public var label: String
+        public var tone: String?
+
+        public var danger: Bool { tone == "danger" }
+    }
+
+    public struct Asides: Decodable, Sendable, Equatable {
+        public var count: Int
+        public var label: String
+        public var next: String?
+    }
+
     public var request = ""
     public var rev = 0
     public var state = ""
     public var readOnly = false
     public var title = ""
     public var footer: AskFooter?
+    public var menu: [MenuItem] = []
+    public var asides: Asides?
 
     public var waiting: Bool { state == "waiting" }
 
+    public var menuItems: [MenuItem] { readOnly ? [] : menu }
+
+    public var nextAside: (label: String, session: String)? {
+        guard let asides, asides.count > 0, let next = asides.next, !next.isEmpty else { return nil }
+        return (asides.label, next)
+    }
+
     enum CodingKeys: String, CodingKey {
-        case request, rev, state, readOnly, title, footer
+        case request, rev, state, readOnly, title, footer, menu, asides
     }
 
     public init(from decoder: any Decoder) throws {
@@ -252,6 +275,8 @@ public struct AskDocState: Decodable, Sendable, Equatable {
         readOnly = try c.decodeIfPresent(Bool.self, forKey: .readOnly) ?? false
         title = try c.decodeIfPresent(String.self, forKey: .title) ?? ""
         footer = try? c.decodeIfPresent(AskFooter.self, forKey: .footer)
+        menu = (try? c.decodeIfPresent([MenuItem].self, forKey: .menu)) ?? []
+        asides = try? c.decodeIfPresent(Asides.self, forKey: .asides)
     }
 }
 

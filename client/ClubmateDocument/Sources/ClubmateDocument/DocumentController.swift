@@ -321,6 +321,12 @@ final class DocumentController: NSObject, WKNavigationDelegate, WKUIDelegate, Fi
         await call("return window.clubmate.askFocus(target, urgent)", ["target": target, "urgent": urgent])
     }
 
+    func askMenu(_ op: String) async {
+        guard kind == .ask else { return }
+        await settled()
+        await call("return window.clubmate.askMenu(op)", ["op": op])
+    }
+
     func takeFocus() async {
         await settled()
         #if os(macOS)

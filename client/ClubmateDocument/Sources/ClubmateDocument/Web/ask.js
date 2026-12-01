@@ -15,6 +15,8 @@
   const L = (key, fallback = '') => S?.labels?.[key] ?? fallback;
   const emit = (event) => C.post({ type: 'ask', event });
   const touch = () => matchMedia('(hover: none)').matches;
+  const native = () => root.classList.contains('native-chrome');
+  const topHeight = () => `${native() ? 0 : top.offsetHeight}px`;
 
   const h = (tag, props, ...kids) => {
     const el = document.createElement(tag);
@@ -483,6 +485,13 @@
   let live;
 
   const renderHead = () => {
+    if (native()) {
+      const badge = S.badge?.text ? h('span', `ask-lead tone-${S.badge.tone ?? 'muted'}`, S.badge.text) : null;
+      const line = [badge, badge && S.meta ? ' · ' : null, S.meta || null].filter(Boolean);
+      put(top, h('h1', 'ask-title', S.title), line.length ? h('div', 'ask-line', ...line) : null, S.status ? h('div', 'ask-status', S.status) : null);
+      root.style.setProperty('--top-h', topHeight());
+      return;
+    }
     const a = S.asides;
     const menuItems = S.menu ?? [];
     const row = h('div', 'ask-row',
@@ -492,10 +501,15 @@
       spacer(),
       h('span', 'ask-meta', S.meta ?? ''),
       ro() ? h('span', { class: 'ask-iconbtn', 'aria-label': 'read-only' }, icon('lock')) : null,
-      a && a.count > 0 ? h('button', { class: 'ask-iconbtn', type: 'button', title: a.label, onclick: () => emit({ op: 'asideOpen', session: a.next }) }, icon('aside'), a.label) : null,
+      a && a.count > 0 && a.next ? h('button', { class: 'ask-iconbtn', type: 'button', title: a.label, onclick: () => emit({ op: 'asideOpen', session: a.next }) }, icon('aside'), a.label) : null,
       !ro() && menuItems.length ? h('button', { class: 'ask-iconbtn', type: 'button', 'aria-label': 'More', 'aria-haspopup': 'menu', onclick: (e) => { e.stopPropagation(); toggleMenu(e.currentTarget); } }, icon('dots')) : null);
     put(top, row, S.status ? h('div', 'ask-status', S.status) : null);
-    root.style.setProperty('--top-h', `${top.offsetHeight}px`);
+    root.style.setProperty('--top-h', topHeight());
+  };
+
+  const menuAction = (op) => {
+    if (op === 'dismiss') openSheet();
+    else emit({ op });
   };
 
   const toggleMenu = (anchor) => {
@@ -509,8 +523,7 @@
       role: 'menuitem',
       onclick: () => {
         menuEl.hidden = true;
-        if (item.op === 'dismiss') openSheet();
-        else emit({ op: item.op });
+        menuAction(item.op);
       },
     }, item.label)));
     const rect = anchor.getBoundingClientRect();
@@ -1190,7 +1203,7 @@
   new ResizeObserver(() => {
     if (!top) return;
     const width = doc.clientWidth;
-    root.style.setProperty('--top-h', `${top.offsetHeight}px`);
+    root.style.setProperty('--top-h', topHeight());
     if (width === lastWidth) return;
     lastWidth = width;
     drawCharts();
@@ -1207,4 +1220,9 @@
   };
 
   C.askFocus = (target, urgent = false) => focusTarget(target, urgent === true);
+  C.askMenu = (op) => {
+    if (!S || ro() || !(S.menu ?? []).some((item) => item.op === op)) return false;
+    menuAction(op);
+    return true;
+  };
 })();

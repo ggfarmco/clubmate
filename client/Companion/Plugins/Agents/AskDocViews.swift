@@ -357,7 +357,9 @@ struct AskDocPageView: View {
     @State private var sheetAside: AsideItem?
     @State private var failure: String?
     @State private var inFlight = 0
+    @State private var find = DocumentFind()
     @Environment(AppNavigation.self) private var navigation
+    @Environment(\.backChipShown) private var chip
     @Environment(\.colorScheme) private var scheme
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.openURL) private var openURL
@@ -386,6 +388,29 @@ struct AskDocPageView: View {
         .navigationTitle(page?.title ?? "")
         .toolbarTitleDisplayMode(.inline)
         .toolbar(removing: .title)
+        .toolbar {
+            if page != nil, !chip {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Find", systemImage: "magnifyingglass") { find.show() }
+                }
+            }
+            if let state = page?.state, chip || state.nextAside != nil || !state.menuItems.isEmpty {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu("More", systemImage: "ellipsis") {
+                        if chip {
+                            Button("Find in Page", systemImage: "magnifyingglass") { find.show() }
+                        }
+                        if let aside = state.nextAside {
+                            Button(aside.label, systemImage: AsideGlyph.symbol) { show(aside: aside.session) }
+                        }
+                        ForEach(state.menuItems, id: \.op) { item in
+                            Button(item.label, role: item.danger ? .destructive : nil) { ask.menu(item.op) }
+                        }
+                    }
+                    .accessibilityIdentifier("askdoc.more")
+                }
+            }
+        }
         .background {
             Button("Back to the Session") { navigation.pop() }
                 .keyboardShortcut("q", modifiers: .option)
@@ -443,6 +468,7 @@ struct AskDocPageView: View {
             theme.column = PadLayout.measure
         }
         theme.bottom = AskDocPageView.barRoom
+        theme.nativeChrome = true
         return theme
     }
 
@@ -452,7 +478,7 @@ struct AskDocPageView: View {
     private var content: some View {
         if let page {
             ZStack(alignment: .bottom) {
-                DocumentWebView(content: DocumentContent(path: page.path, html: page.html, rev: 1, kind: .ask, remote: !demoMode, ask: page.stateJSON), theme: theme, size: .fill, onAsk: handle, ask: ask, onLink: follow)
+                DocumentWebView(content: DocumentContent(path: page.path, html: page.html, rev: 1, kind: .ask, remote: !demoMode, ask: page.stateJSON), theme: theme, size: .fill, find: find, onAsk: handle, ask: ask, onLink: follow)
                     .ignoresSafeArea(.container, edges: [.top, .bottom])
                 VStack(spacing: 8) {
                     if let failure {

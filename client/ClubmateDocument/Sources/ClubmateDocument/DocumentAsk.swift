@@ -14,6 +14,10 @@ public final class DocumentAsk {
         run { await $0.askFocus(target, urgent: urgent) }
     }
 
+    public func menu(_ op: String) {
+        run { await $0.askMenu(op) }
+    }
+
     public func takeFocus() {
         run { await $0.takeFocus() }
     }
