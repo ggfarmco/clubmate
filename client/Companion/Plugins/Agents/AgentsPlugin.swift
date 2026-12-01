@@ -451,7 +451,8 @@ private struct ListOnScreen: ViewModifier {
     }
 
     private var onScreen: Bool {
-        phase != .background && (navigation.layout != .compact || navigation.path(.agents).isEmpty)
+        guard phase != .background, navigation.listTab == .agents else { return false }
+        return navigation.layout == .compact ? navigation.path(.agents).isEmpty : navigation.listShown(.agents, shown: true)
     }
 }
 
