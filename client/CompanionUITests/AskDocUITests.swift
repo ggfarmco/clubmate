@@ -27,6 +27,7 @@ final class AskDocUITests: XCTestCase {
         let app = launch(Self.doc + "/agt_aside1")
         let close = app.buttons["aside.close"]
         XCTAssertTrue(close.waitForExistence(timeout: 20))
+        XCTAssertTrue(app.staticTexts["Forked from the ask doc"].waitForExistence(timeout: 10))
         close.tap()
         let confirm = app.buttons["Close"]
         XCTAssertTrue(confirm.waitForExistence(timeout: 5))
@@ -39,6 +40,7 @@ final class AskDocUITests: XCTestCase {
         let app = launch(Self.doc + "/agt_aside1")
         let keep = app.buttons["aside.keep"]
         XCTAssertTrue(keep.waitForExistence(timeout: 20))
+        XCTAssertTrue(app.staticTexts["Forked from the ask doc"].waitForExistence(timeout: 10))
         keep.tap()
         XCTAssertTrue(keep.waitForNonExistence(timeout: 10))
         XCTAssertFalse(app.buttons["askdoc.answer.send"].waitForNonExistence(timeout: 3))

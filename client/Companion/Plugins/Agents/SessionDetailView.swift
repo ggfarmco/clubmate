@@ -101,7 +101,7 @@ struct SessionDetailView: View {
         let transcript = store.transcripts[sessionID]
         let blocked = context.connection.blocked
         HStack(spacing: 0) {
-            screen
+            DeferredView { screen }
             if tourPane, let tour = transcript?.tour {
                 Divider()
                 TourPane(tour: tour, blocked: blocked != nil) { concept, chip in await tourOffer(concept, chip) }
@@ -180,6 +180,7 @@ struct SessionDetailView: View {
     }
 
     @ViewBuilder private var screen: some View {
+        let _ = StackBudget.check("SessionDetailView.screen")
         let transcript = store.transcripts[sessionID]
         let entries = store.entries(sessionID)
         let session = store.session(sessionID)
@@ -203,361 +204,365 @@ struct SessionDetailView: View {
         }
         let parent = session?.aside == nil ? session?.parentSession.flatMap(store.session) : nil
         let leadCard = session?.aside != nil || parent != nil
-        ScrollView {
-            VStack(alignment: .leading, spacing: 10) {
-                if let session, let aside = session.aside {
-                    ForkedFromCard(anchor: aside.anchor, panel: transcript?.asidePanel)
-                } else if let parent {
-                    StartedByCard(parent: parent) { reachSession(parent.id) }
-                }
-                if leadCard && entries.isEmpty && transcript == nil {
-                    loadState(loaded: false, empty: true)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 24)
-                }
-                if let earlier = window.earlier(rows) {
-                    EarlierRowsButton(left: earlier, page: TranscriptWindow.page) { window.showEarlier(rows) }
-                }
-                if drawn > skip {
-                    Color.clear
-                        .frame(height: 1)
-                        .onScrollVisibilityChange(threshold: 0.01) { visible in
-                            moreVisible = visible
-                            guard visible, scrolled else { return }
-                            switch scrollPhase {
-                            case .interacting, .decelerating: drawMore(rows, keepingOffset: true)
-                            case .idle: drawAtRest(rows)
-                            default: break
+        DeferredView {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 10) {
+                    if let session, let aside = session.aside {
+                        ForkedFromCard(anchor: aside.anchor, panel: transcript?.asidePanel)
+                    } else if let parent {
+                        StartedByCard(parent: parent) { reachSession(parent.id) }
+                    }
+                    if leadCard && entries.isEmpty && transcript == nil {
+                        loadState(loaded: false, empty: true)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 24)
+                    }
+                    if let earlier = window.earlier(rows) {
+                        EarlierRowsButton(left: earlier, page: TranscriptWindow.page) { window.showEarlier(rows) }
+                    }
+                    if drawn > skip {
+                        Color.clear
+                            .frame(height: 1)
+                            .onScrollVisibilityChange(threshold: 0.01) { visible in
+                                moreVisible = visible
+                                guard visible, scrolled else { return }
+                                switch scrollPhase {
+                                case .interacting, .decelerating: drawMore(rows, keepingOffset: true)
+                                case .idle: drawAtRest(rows)
+                                default: break
+                                }
                             }
+                    }
+                    if drawn < rows.count {
+                        TranscriptBlocks(blocks: Self.blocks(Array(rows[drawn...]), paired: width >= Self.pairedWidth), anchor: anchor, space: Self.rowsSpace) { old, new in
+                            guard growing != nil, new != old else { return }
+                            growing = nil
+                            position.scrollTo(y: scrollY.value + new - old)
                         }
-                }
-                if drawn < rows.count {
-                    TranscriptBlocks(blocks: Self.blocks(Array(rows[drawn...]), paired: width >= Self.pairedWidth), anchor: anchor, space: Self.rowsSpace) { old, new in
-                        guard growing != nil, new != old else { return }
-                        growing = nil
-                        position.scrollTo(y: scrollY.value + new - old)
+                        .equatable()
                     }
-                    .equatable()
-                }
-                if let session, !session.isClosed, !session.docsWaiting.isEmpty, context.connection.supports(DocsCommand.read) {
-                    WaitingDocs(cards: session.docsWaiting) { card in openWaiting(card) }
-                        .id("docs.waiting")
-                }
-                if let steps = transcript?.steps, session?.isClosed != true {
-                    StepControlsRow(steps: steps, wide: stopInHeader, blocked: blocked != nil, busy: stepping) { action in await stepAct(action, steps: steps) }
-                        .id("guide.steps")
-                }
-                if let repos {
-                    ReposCardView(card: repos, fold: store.reposFold(sessionID), blocked: blocked) {
-                        var fold = store.reposFold(sessionID)
-                        fold.toggle(repos)
-                        store.setReposFold(fold, session: sessionID)
-                    } toggleRow: { row in
-                        var fold = store.reposFold(sessionID)
-                        fold.toggle(row)
-                        store.setReposFold(fold, session: sessionID)
-                    } run: { action, row in
-                        run(action, row: row)
-                    } archive: {
-                        archiving = true
+                    if let session, !session.isClosed, !session.docsWaiting.isEmpty, context.connection.supports(DocsCommand.read) {
+                        WaitingDocs(cards: session.docsWaiting) { card in openWaiting(card) }
+                            .id("docs.waiting")
                     }
-                    if case .land = screen.dock {
-                        Text("Nothing lands until you say so. The next screen lists the commits and has its own Merge.")
+                    if let steps = transcript?.steps, session?.isClosed != true {
+                        StepControlsRow(steps: steps, wide: stopInHeader, blocked: blocked != nil, busy: stepping) { action in await stepAct(action, steps: steps) }
+                            .id("guide.steps")
+                    }
+                    if let repos {
+                        ReposCardView(card: repos, fold: store.reposFold(sessionID), blocked: blocked) {
+                            var fold = store.reposFold(sessionID)
+                            fold.toggle(repos)
+                            store.setReposFold(fold, session: sessionID)
+                        } toggleRow: { row in
+                            var fold = store.reposFold(sessionID)
+                            fold.toggle(row)
+                            store.setReposFold(fold, session: sessionID)
+                        } run: { action, row in
+                            run(action, row: row)
+                        } archive: {
+                            archiving = true
+                        }
+                        if case .land = screen.dock {
+                            Text("Nothing lands until you say so. The next screen lists the commits and has its own Merge.")
+                                .font(.footnote)
+                                .foregroundStyle(Color.captionInk)
+                                .padding(.horizontal, 4)
+                        }
+                    }
+                    if session?.status == .error, let line = session?.failure?.line, !line.isEmpty {
+                        Label(line, systemImage: "xmark.circle")
                             .font(.footnote)
-                            .foregroundStyle(Color.captionInk)
-                            .padding(.horizontal, 4)
+                            .foregroundStyle(Color.dangerInk)
                     }
-                }
-                if session?.status == .error, let line = session?.failure?.line, !line.isEmpty {
-                    Label(line, systemImage: "xmark.circle")
-                        .font(.footnote)
-                        .foregroundStyle(Color.dangerInk)
-                }
-                if let session, !failureButtons.isEmpty || !session.failureOnMac(context.connection.computer.name).isEmpty {
-                    FailureActionsView(buttons: failureButtons, onMac: session.failureOnMac(context.connection.computer.name), blocked: blocked) { action in
-                        perform {
-                            if let next = try await store.recover(sessionID, with: action) {
-                                replaceSession(next)
+                    if let session, !failureButtons.isEmpty || !session.failureOnMac(context.connection.computer.name).isEmpty {
+                        FailureActionsView(buttons: failureButtons, onMac: session.failureOnMac(context.connection.computer.name), blocked: blocked) { action in
+                            perform {
+                                if let next = try await store.recover(sessionID, with: action) {
+                                    replaceSession(next)
+                                }
                             }
                         }
                     }
-                }
-                if reviewable {
-                    ReviewedActionView(blocked: blocked) {
-                        perform { try await store.reviewed(sessionID) }
+                    if reviewable {
+                        ReviewedActionView(blocked: blocked) {
+                            perform { try await store.reviewed(sessionID) }
+                        }
+                    }
+                    if let round = session?.heldRound {
+                        HeldRoundLine(round: round) { run in pushRun(run) }
+                    } else if session?.status == .running, session?.turnHeld != true, session?.callHeld != true, session?.slotWaits != true {
+                        HStack(spacing: 8) {
+                            ProgressView()
+                            Text("Working…").foregroundStyle(Color.captionInk)
+                        }
+                        .font(.callout)
+                        .id("working")
+                    } else if store.refreshing.contains(sessionID) {
+                        UpdatingLine()
+                            .id("updating")
                     }
                 }
-                if let round = session?.heldRound {
-                    HeldRoundLine(round: round) { run in pushRun(run) }
-                } else if session?.status == .running, session?.turnHeld != true, session?.callHeld != true, session?.slotWaits != true {
-                    HStack(spacing: 8) {
-                        ProgressView()
-                        Text("Working…").foregroundStyle(Color.captionInk)
+                .coordinateSpace(.named(Self.rowsSpace))
+                .wholeWidth()
+                .padding(.horizontal)
+                .padding(.vertical, 12)
+                .frame(maxWidth: 820)
+                .onGeometryChange(for: Double.self) { $0.size.width } action: { width = $0 }
+                .frame(maxWidth: .infinity)
+                .onChange(of: rows.count, initial: true) { _, count in
+                    if transcript != nil { updateWindow(count: count, atBottom: atBottom.value) }
+                    pin(rows)
+                }
+            }
+            .environment(\.subagentStop, context.connection.supports("agents.stop-subagent") ? SubagentStop(session: sessionID, enabled: blocked == nil) { id in
+                do {
+                    try await store.stopSubagent(id, in: sessionID)
+                    return true
+                } catch {
+                    failure = Self.message(error)
+                    return false
+                }
+            } : nil)
+            .safeAreaInset(edge: .top, spacing: 0) {
+                if mode == .asideFull, let pinned = transcript?.pinned, let session, let parent = session.parentSession {
+                    AsideStrip(pinned: pinned, panel: transcript?.asidePanel, anchorOption: session.aside?.anchor.option, blocked: blocked) { value in
+                        perform { try await store.asidePick(sessionID, parent: parent, value: value) }
+                    } other: {
+                        sendingBack = SendBackStart(to: .answer)
                     }
-                    .font(.callout)
-                    .id("working")
-                } else if store.refreshing.contains(sessionID) {
-                    UpdatingLine()
-                        .id("updating")
+                } else if mode == .plain, !(answerDocked && verticalSizeClass == .compact) {
+                    RequestBannerHost()
+                        .padding(.horizontal)
+                        .padding(.vertical, 6)
+                        .frame(maxWidth: 820)
+                        .frame(maxWidth: .infinity)
+                        .background(Color(.systemGroupedBackground))
                 }
             }
-            .coordinateSpace(.named(Self.rowsSpace))
-            .wholeWidth()
-            .padding(.horizontal)
-            .padding(.vertical, 12)
-            .frame(maxWidth: 820)
-            .onGeometryChange(for: Double.self) { $0.size.width } action: { width = $0 }
-            .frame(maxWidth: .infinity)
-            .onChange(of: rows.count, initial: true) { _, count in
-                if transcript != nil { updateWindow(count: count, atBottom: atBottom.value) }
-                pin(rows)
-            }
-        }
-        .environment(\.subagentStop, context.connection.supports("agents.stop-subagent") ? SubagentStop(session: sessionID, enabled: blocked == nil) { id in
-            do {
-                try await store.stopSubagent(id, in: sessionID)
-                return true
-            } catch {
-                failure = Self.message(error)
-                return false
-            }
-        } : nil)
-        .safeAreaInset(edge: .top, spacing: 0) {
-            if mode == .asideFull, let pinned = transcript?.pinned, let session, let parent = session.parentSession {
-                AsideStrip(pinned: pinned, panel: transcript?.asidePanel, anchorOption: session.aside?.anchor.option, blocked: blocked) { value in
-                    perform { try await store.asidePick(sessionID, parent: parent, value: value) }
-                } other: {
-                    sendingBack = SendBackStart(to: .answer)
+            .environment(\.folderRemove, blocked == nil && context.connection.supports(TaskCommand.folderRemove) ? FolderRemove(key: sessionID) { path in
+                do {
+                    failure = try await store.removeFolder(path)
+                    await context.connection.refreshWorkspaces()
+                } catch {
+                    failure = Self.message(error)
                 }
-            } else if mode == .plain, !(answerDocked && verticalSizeClass == .compact) {
-                RequestBannerHost()
-                    .padding(.horizontal)
-                    .padding(.vertical, 6)
-                    .frame(maxWidth: 820)
-                    .frame(maxWidth: .infinity)
-                    .background(Color(.systemGroupedBackground))
+            } : nil)
+            .environment(\.openDoc, docOpener)
+            .environment(\.openAskDoc, Opener(key: "\(context.connection.computer.id)/\(store.workspace)/\(sessionID)/ask") { request in openAskDoc(request) })
+            .environment(\.foldScope, sessionID)
+            .environment(\.openTask, taskOpener)
+            .environment(\.openSession, Opener(key: "\(context.connection.computer.id)/\(store.workspace)/\(sessionID)") { id in reachSession(id) })
+            .environment(\.toolCallLoader, ToolCallLoader(session: sessionID) { [store, sessionID] id in await store.toolCall(id, in: sessionID) })
+            .environment(\.imageStore, context.connection.supports(AgentsStore.imageCommand) ? store : nil)
+            .environment(\.imageSession, sessionID)
+            .onScrollGeometryChange(for: Bool.self) { geometry in
+                TranscriptWindow.atBottom(offset: geometry.contentOffset.y, insetTop: geometry.contentInsets.top, container: geometry.containerSize.height, content: geometry.contentSize.height)
+            } action: { _, bottom in
+                atBottom.value = bottom
+                if transcript != nil { updateWindow(count: rows.count, atBottom: bottom) }
             }
-        }
-        .environment(\.folderRemove, blocked == nil && context.connection.supports(TaskCommand.folderRemove) ? FolderRemove(key: sessionID) { path in
-            do {
-                failure = try await store.removeFolder(path)
-                await context.connection.refreshWorkspaces()
-            } catch {
-                failure = Self.message(error)
-            }
-        } : nil)
-        .environment(\.openDoc, docOpener)
-        .environment(\.openAskDoc, Opener(key: "\(context.connection.computer.id)/\(store.workspace)/\(sessionID)/ask") { request in openAskDoc(request) })
-        .environment(\.foldScope, sessionID)
-        .environment(\.openTask, taskOpener)
-        .environment(\.openSession, Opener(key: "\(context.connection.computer.id)/\(store.workspace)/\(sessionID)") { id in reachSession(id) })
-        .environment(\.toolCallLoader, ToolCallLoader(session: sessionID) { [store, sessionID] id in await store.toolCall(id, in: sessionID) })
-        .environment(\.imageStore, context.connection.supports(AgentsStore.imageCommand) ? store : nil)
-        .environment(\.imageSession, sessionID)
-        .onScrollGeometryChange(for: Bool.self) { geometry in
-            TranscriptWindow.atBottom(offset: geometry.contentOffset.y, insetTop: geometry.contentInsets.top, container: geometry.containerSize.height, content: geometry.contentSize.height)
-        } action: { _, bottom in
-            atBottom.value = bottom
-            if transcript != nil { updateWindow(count: rows.count, atBottom: bottom) }
-        }
-        .onScrollGeometryChange(for: ScrollGeometry.self) { $0 } action: { _, new in
-            scrollY.value = new.contentOffset.y + new.contentInsets.top
-            page.viewport = new.containerSize.height - new.contentInsets.top - new.contentInsets.bottom
-            page.bottom = new.contentSize.height + new.contentInsets.top + new.contentInsets.bottom - new.containerSize.height
-            drawAtRest(rows)
-            if new.contentSize.height < new.containerSize.height { drawMore(rows, keepingOffset: false) }
-            if !scrolled, !moreVisible, new.contentSize.height > new.containerSize.height, TranscriptWindow.atBottom(offset: new.contentOffset.y, insetTop: new.contentInsets.top, container: new.containerSize.height, content: new.contentSize.height) { scrolled = true }
-        }
-        .onScrollPhaseChange { _, phase in
-            scrollPhase = phase
-            switch phase {
-            case .interacting, .decelerating:
-                scrolled = true
-                if moreVisible { drawMore(rows, keepingOffset: true) }
-            case .idle:
+            .onScrollGeometryChange(for: ScrollGeometry.self) { $0 } action: { _, new in
+                scrollY.value = new.contentOffset.y + new.contentInsets.top
+                page.viewport = new.containerSize.height - new.contentInsets.top - new.contentInsets.bottom
+                page.bottom = new.contentSize.height + new.contentInsets.top + new.contentInsets.bottom - new.containerSize.height
                 drawAtRest(rows)
-            default:
-                break
+                if new.contentSize.height < new.containerSize.height { drawMore(rows, keepingOffset: false) }
+                if !scrolled, !moreVisible, new.contentSize.height > new.containerSize.height, TranscriptWindow.atBottom(offset: new.contentOffset.y, insetTop: new.contentInsets.top, container: new.containerSize.height, content: new.contentSize.height) { scrolled = true }
             }
-        }
-        .scrollPosition($position)
-        .defaultScrollAnchor(.bottom)
-        .scrollDismissesKeyboard(.interactively)
-        .scrollEdgeEffectStyle(.soft, for: .top)
-        .background(Color(.systemGroupedBackground))
-        .overlay {
-            if !leadCard {
-                loadState(loaded: transcript != nil, empty: entries.isEmpty)
-            }
-        }
-        .modifier(PaneFocusMark(focused: $transcriptFocused, label: "Transcript has keyboard focus", id: "transcript.focus") { press in
-            transcriptPress(press, escape: keyPanes?.escape, rows: rows, drawn: drawn)
-        })
-        .modifier(CursorWatch(focused: transcriptFocused, rows: rows.map(\.id), cursor: cursor, keysShown: $keysShown) { focused in
-            focusChanged(focused, rows: Array(rows[drawn...]))
-        } rowsChanged: { old in
-            rowsChanged(old, rows: rows, drawn: drawn)
-        } cursorChanged: {
-            showBar()
-        })
-        .simultaneousGesture(TapGesture().onEnded {
-            if composerFocused || cardField != nil {
-                composerFocused = false
-                cardField = nil
-            } else if cardDock(screen) == "open", blocked == nil {
-                foldOpen()
-            }
-        })
-        .safeAreaInset(edge: .bottom) {
-            VStack(spacing: 10) {
-                docBanner
-                if transcript != nil, let failure = store.transcriptErrors[sessionID] {
-                    RefreshFailedBanner(message: failure) {
-                        Task { await store.loadTranscript(sessionID, incremental: true) }
-                    }
+            .onScrollPhaseChange { _, phase in
+                scrollPhase = phase
+                switch phase {
+                case .interacting, .decelerating:
+                    scrolled = true
+                    if moreVisible { drawMore(rows, keepingOffset: true) }
+                case .idle:
+                    drawAtRest(rows)
+                default:
+                    break
                 }
-                ForEach(store.queue?.notes(session: sessionID) ?? []) { note in
-                    QueueNoteRow(note: note) { store.queue?.dismiss(note) }
+            }
+            .scrollPosition($position)
+            .defaultScrollAnchor(.bottom)
+            .scrollDismissesKeyboard(.interactively)
+            .scrollEdgeEffectStyle(.soft, for: .top)
+            .background(Color(.systemGroupedBackground))
+            .overlay {
+                if !leadCard {
+                    loadState(loaded: transcript != nil, empty: entries.isEmpty)
+                }
+            }
+            .modifier(PaneFocusMark(focused: $transcriptFocused, label: "Transcript has keyboard focus", id: "transcript.focus") { press in
+                transcriptPress(press, escape: keyPanes?.escape, rows: rows, drawn: drawn)
+            })
+            .modifier(CursorWatch(focused: transcriptFocused, rows: rows.map(\.id), cursor: cursor, keysShown: $keysShown) { focused in
+                focusChanged(focused, rows: Array(rows[drawn...]))
+            } rowsChanged: { old in
+                rowsChanged(old, rows: rows, drawn: drawn)
+            } cursorChanged: {
+                showBar()
+            })
+            .simultaneousGesture(TapGesture().onEnded {
+                if composerFocused || cardField != nil {
+                    composerFocused = false
+                    cardField = nil
+                } else if cardDock(screen) == "open", blocked == nil {
+                    foldOpen()
+                }
+            })
+        }
+        .safeAreaInset(edge: .bottom) {
+            DeferredView {
+                VStack(spacing: 10) {
+                    docBanner
+                    if transcript != nil, let failure = store.transcriptErrors[sessionID] {
+                        RefreshFailedBanner(message: failure) {
+                            Task { await store.loadTranscript(sessionID, incremental: true) }
+                        }
+                    }
+                    ForEach(store.queue?.notes(session: sessionID) ?? []) { note in
+                        QueueNoteRow(note: note) { store.queue?.dismiss(note) }
+                            .padding(.horizontal, 12)
+                            .frame(maxWidth: 820)
+                    }
+                    if let queued, queued.kind != .connect {
+                        QueuedLine(item: queued, queuedLine: context.connection.queuedLine) {
+                            store.queue?.cancel(queued)
+                        }
+                        .padding(12)
+                        .background(Color.surface1, in: .rect(cornerRadius: 20))
                         .padding(.horizontal, 12)
                         .frame(maxWidth: 820)
-                }
-                if let queued, queued.kind != .connect {
-                    QueuedLine(item: queued, queuedLine: context.connection.queuedLine) {
-                        store.queue?.cancel(queued)
                     }
-                    .padding(12)
-                    .background(Color.surface1, in: .rect(cornerRadius: 20))
-                    .padding(.horizontal, 12)
-                    .frame(maxWidth: 820)
-                }
-                stopHintBanner
-                if leader {
-                    CursorNote(text: TranscriptLeader.whichKey, id: "transcript.leader")
-                        .transition(.opacity)
-                } else if let newNote {
-                    CursorNote(text: newNote, id: "transcript.newer")
-                        .transition(.opacity)
-                        .task(id: newNote) {
-                            try? await Task.sleep(for: .seconds(StopHint.seconds))
-                            withAnimation { self.newNote = nil }
-                        }
-                }
-                if answeredElsewhere > 0 {
-                    AnsweredElsewhereBanner()
-                        .transition(.opacity)
-                        .task(id: answeredElsewhere) {
-                            try? await Task.sleep(for: .seconds(3))
-                            withAnimation { answeredElsewhere = 0 }
-                        }
-                }
-                if let session, !session.isClosed, let dock = screen.dock {
-                    Group {
-                        switch dock {
-                        case .permission(let request, let more):
-                            PermissionCard(request: request, more: more, agentName: session.agentName, place: session.worktreeName, blocked: blocked, askAlways: alwaysAsked) { option in
-                                try await answer(request: request.id, option: option)
+                    stopHintBanner
+                    if leader {
+                        CursorNote(text: TranscriptLeader.whichKey, id: "transcript.leader")
+                            .transition(.opacity)
+                    } else if let newNote {
+                        CursorNote(text: newNote, id: "transcript.newer")
+                            .transition(.opacity)
+                            .task(id: newNote) {
+                                try? await Task.sleep(for: .seconds(StopHint.seconds))
+                                withAnimation { self.newNote = nil }
                             }
-                            .id(request.id)
-                        case .elicitation(let question):
-                            ElicitationCard(question: question, agentName: session.agentName, blocked: blocked, draft: Binding(get: { store.elicitationDraft(sessionID, request: question.id) }, set: { store.setElicitationDraft($0, session: sessionID, request: question.id) }), focused: $cardField) { action, answers in
-                                try await store.respond(sessionID, request: question.id, action: action, answers: answers)
+                    }
+                    if answeredElsewhere > 0 {
+                        AnsweredElsewhereBanner()
+                            .transition(.opacity)
+                            .task(id: answeredElsewhere) {
+                                try? await Task.sleep(for: .seconds(3))
+                                withAnimation { answeredElsewhere = 0 }
                             }
-                            .environment(\.openDoc, docOpener)
-                            .id(question.id)
-                        case .quiz(let quiz):
-                            QuizCard(quiz: quiz, draft: Binding(get: { store.quizDraft(quiz.request) }, set: { store.setQuizDraft($0, request: quiz.request) }), wide: horizontalSizeClass == .regular, blocked: blocked, composerEmpty: draft.isEmpty) { action in
-                                try await store.quiz(sessionID, request: quiz.request, action)
-                            } words: {
-                                composerFocused = true
-                            } type: { typed in
-                                draft += typed
-                                composerFocused = true
-                            }
-                            .id(quiz.request)
-                        case .question(let question):
-                            QuestionCard(question: question, agentName: session.agentName, subagent: session.parentSession != nil)
-                        case .onMac(let text):
-                            AnswerOnMacRow(text: text)
-                        case .askDoc(let bar):
-                            AskDocBarView(bar: bar) { openAskDoc(bar.request) }
-                        case .connect(let card):
-                            ConnectRepoCard(card: card, blocked: blocked, canQueue: context.connection.queues, queued: queued?.request == card.request ? queued : nil, queuedLine: context.connection.queuedLine, draft: Binding(get: { store.connectDraft(card.request) }, set: { store.setConnectDraft($0, request: card.request) })) { answers in
-                                do {
-                                    if try await store.answerConnect(sessionID, card: card, answers: answers) == .sent { sent += 1 }
-                                } catch AnswerError.alreadyAnswered {
-                                    withAnimation { answeredElsewhere += 1 }
+                    }
+                    if let session, !session.isClosed, let dock = screen.dock {
+                        Group {
+                            switch dock {
+                            case .permission(let request, let more):
+                                PermissionCard(request: request, more: more, agentName: session.agentName, place: session.worktreeName, blocked: blocked, askAlways: alwaysAsked) { option in
+                                    try await answer(request: request.id, option: option)
                                 }
-                            } undo: {
-                                if let queued { store.queue?.cancel(queued) }
-                            }
-                            .id(card.request)
-                        case .land(let card) where card.choice:
-                            LandChoiceCard(card: card, blocked: blocked) { action in
-                                do {
-                                    try await store.land(sessionID, card: card, action: action)
-                                } catch AnswerError.alreadyAnswered {
-                                    withAnimation { answeredElsewhere += 1 }
+                                .id(request.id)
+                            case .elicitation(let question):
+                                ElicitationCard(question: question, agentName: session.agentName, blocked: blocked, draft: Binding(get: { store.elicitationDraft(sessionID, request: question.id) }, set: { store.setElicitationDraft($0, session: sessionID, request: question.id) }), focused: $cardField) { action, answers in
+                                    try await store.respond(sessionID, request: question.id, action: action, answers: answers)
                                 }
-                            }
-                            .id(card.request)
-                        case .land(let card):
-                            LandDock(card: card, later: store.landLater.contains(card.request), session: repos?.row(named: card.name)?.session, blocked: blocked) {
-                                reviewing = card
-                            } openSession: { session in
-                                pushSession(session)
-                            } notNow: { later in
-                                withAnimation {
-                                    if later { store.landLater.insert(card.request) } else { store.landLater.remove(card.request) }
+                                .environment(\.openDoc, docOpener)
+                                .id(question.id)
+                            case .quiz(let quiz):
+                                QuizCard(quiz: quiz, draft: Binding(get: { store.quizDraft(quiz.request) }, set: { store.setQuizDraft($0, request: quiz.request) }), wide: horizontalSizeClass == .regular, blocked: blocked, composerEmpty: draft.isEmpty) { action in
+                                    try await store.quiz(sessionID, request: quiz.request, action)
+                                } words: {
+                                    composerFocused = true
+                                } type: { typed in
+                                    draft += typed
+                                    composerFocused = true
                                 }
-                            }
-                        case .open(let card):
-                            if closing {
-                                OpenClosingLine(count: session.openCount, agentName: session.agentName) {
-                                    withAnimation { store.undoNoOpen(sessionID) }
+                                .id(quiz.request)
+                            case .question(let question):
+                                QuestionCard(question: question, agentName: session.agentName, subagent: session.parentSession != nil)
+                            case .onMac(let text):
+                                AnswerOnMacRow(text: text)
+                            case .askDoc(let bar):
+                                AskDocBarView(bar: bar) { openAskDoc(bar.request) }
+                            case .connect(let card):
+                                ConnectRepoCard(card: card, blocked: blocked, canQueue: context.connection.queues, queued: queued?.request == card.request ? queued : nil, queuedLine: context.connection.queuedLine, draft: Binding(get: { store.connectDraft(card.request) }, set: { store.setConnectDraft($0, request: card.request) })) { answers in
+                                    do {
+                                        if try await store.answerConnect(sessionID, card: card, answers: answers) == .sent { sent += 1 }
+                                    } catch AnswerError.alreadyAnswered {
+                                        withAnimation { answeredElsewhere += 1 }
+                                    }
+                                } undo: {
+                                    if let queued { store.queue?.cancel(queued) }
                                 }
-                            } else {
-                                OpenItemsCard(card: card, count: session.openCount, folded: folded(card), blocked: blocked, draft: Binding(get: { store.openDraft(sessionID) }, set: { store.setOpenDraft($0, session: sessionID) }), focused: $cardField, fold: { Motion.disclose { store.foldOpen(sessionID) } }) {
-                                    try await store.laterOpen(sessionID)
-                                } send: {
-                                    try await store.answerOpen(sessionID, items: card.items)
-                                    sent += 1
-                                } no: {
+                                .id(card.request)
+                            case .land(let card) where card.choice:
+                                LandChoiceCard(card: card, blocked: blocked) { action in
+                                    do {
+                                        try await store.land(sessionID, card: card, action: action)
+                                    } catch AnswerError.alreadyAnswered {
+                                        withAnimation { answeredElsewhere += 1 }
+                                    }
+                                }
+                                .id(card.request)
+                            case .land(let card):
+                                LandDock(card: card, later: store.landLater.contains(card.request), session: repos?.row(named: card.name)?.session, blocked: blocked) {
+                                    reviewing = card
+                                } openSession: { session in
+                                    pushSession(session)
+                                } notNow: { later in
                                     withAnimation {
-                                        store.noOpenSoon(sessionID) { failure = Self.message($0) }
+                                        if later { store.landLater.insert(card.request) } else { store.landLater.remove(card.request) }
+                                    }
+                                }
+                            case .open(let card):
+                                if closing {
+                                    OpenClosingLine(count: session.openCount, agentName: session.agentName) {
+                                        withAnimation { store.undoNoOpen(sessionID) }
+                                    }
+                                } else {
+                                    OpenItemsCard(card: card, count: session.openCount, folded: folded(card), blocked: blocked, draft: Binding(get: { store.openDraft(sessionID) }, set: { store.setOpenDraft($0, session: sessionID) }), focused: $cardField, fold: { Motion.disclose { store.foldOpen(sessionID) } }) {
+                                        try await store.laterOpen(sessionID)
+                                    } send: {
+                                        try await store.answerOpen(sessionID, items: card.items)
+                                        sent += 1
+                                    } no: {
+                                        withAnimation {
+                                            store.noOpenSoon(sessionID) { failure = Self.message($0) }
+                                        }
                                     }
                                 }
                             }
                         }
+                        .padding(.horizontal, 12)
+                        .frame(maxWidth: 820)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
                     }
-                    .padding(.horizontal, 12)
-                    .frame(maxWidth: 820)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-                }
-                if let session, session.isAside, !session.isClosed, mode != .plain {
-                    AsideActions(blocked: blocked) {
-                        sendingBack = SendBackStart(to: store.asideAnswers(sessionID) ? .answer : .draft)
-                    } keep: {
-                        keepAside()
+                    if let session, session.isAside, !session.isClosed, mode != .plain {
+                        AsideActions(blocked: blocked) {
+                            sendingBack = SendBackStart(to: store.asideAnswers(sessionID) ? .answer : .draft)
+                        } keep: {
+                            keepAside()
+                        }
+                    }
+                    if case .quiz(let quiz) = screen.dock, let confidence = quiz.confidence, !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        QuizRating(label: confidence.label, levels: confidence.levels, value: confidence.sends ? store.quizDraft(quiz.request).rating : confidence.value ?? store.quizDraft(quiz.request).rating, nudge: rateFirst) { value in
+                            var quizDraft = store.quizDraft(quiz.request)
+                            quizDraft.rating = value
+                            store.setQuizDraft(quizDraft, request: quiz.request)
+                            if !confidence.sends { perform { try await store.quiz(sessionID, request: quiz.request, .rate(value)) } }
+                        }
+                    }
+                    if let session {
+                        composer(session, screen: screen, blocked: blocked, answerDocked: answerDocked, hidden: cardTyping, escape: keyPanes?.escape, go: keyPanes?.go)
                     }
                 }
-                if case .quiz(let quiz) = screen.dock, let confidence = quiz.confidence, !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    QuizRating(label: confidence.label, levels: confidence.levels, value: confidence.sends ? store.quizDraft(quiz.request).rating : confidence.value ?? store.quizDraft(quiz.request).rating, nudge: rateFirst) { value in
-                        var quizDraft = store.quizDraft(quiz.request)
-                        quizDraft.rating = value
-                        store.setQuizDraft(quizDraft, request: quiz.request)
-                        if !confidence.sends { perform { try await store.quiz(sessionID, request: quiz.request, .rate(value)) } }
-                    }
+                .animation(.snappy, value: screen.dock)
+                .animation(.snappy, value: store.openedDocs[sessionID])
+                .onChange(of: screen.quizzes) { before, now in
+                    for left in before.subtracting(now) { store.setQuizDraft(QuizDraft(), request: left) }
                 }
-                if let session {
-                    composer(session, screen: screen, blocked: blocked, answerDocked: answerDocked, hidden: cardTyping, escape: keyPanes?.escape, go: keyPanes?.go)
-                }
+                .voiceDock()
             }
-            .animation(.snappy, value: screen.dock)
-            .animation(.snappy, value: store.openedDocs[sessionID])
-            .onChange(of: screen.quizzes) { before, now in
-                for left in before.subtracting(now) { store.setQuizDraft(QuizDraft(), request: left) }
-            }
-            .voiceDock()
         }
         .environment(\.asideEntry, asideEntry(session, blocked: blocked))
         .environment(\.quizAction, blocked == nil ? { request, action in perform { try await store.quiz(sessionID, request: request, action) } } : nil)
