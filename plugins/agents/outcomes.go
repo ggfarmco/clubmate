@@ -73,6 +73,7 @@ type sessionOutcome struct {
 	Title       string         `json:"title"`
 	Parent      string         `json:"parent,omitempty"`
 	Root        string         `json:"root,omitempty"`
+	HandoffFrom string         `json:"handoffFrom,omitempty"`
 	Worktree    string         `json:"worktree,omitempty"`
 	Kind        string         `json:"kind,omitempty"`
 	KindBy      string         `json:"kindBy,omitempty"`
@@ -401,6 +402,7 @@ func (s *session) outcomeLocked() sessionOutcome {
 		Title:       rec.Title,
 		Parent:      rec.ParentSession,
 		Root:        cmp.Or(rec.Root, rec.ID),
+		HandoffFrom: rec.HandoffFrom,
 		Worktree:    rec.Worktree,
 		Model:       cmp.Or(configCurrent(s.configs, acp.CategoryModel), rec.StartModel),
 		Effort:      cmp.Or(configCurrent(s.configs, acp.CategoryThoughtLevel), rec.StartEffort),
@@ -570,10 +572,21 @@ func (a *app) outcomesCommand(ctx context.Context, cmd pluginsdk.CommandRun, arg
 			for _, r := range l.Reviewers {
 				row.ReviewersCost += costOf(r)
 			}
+			chain := map[string]bool{}
+			for prev := o.HandoffFrom; prev != "" && !chain[prev] && len(chain) < treeDepth; {
+				chain[prev] = true
+				p, _ := factsOf(prev)
+				prev = p.HandoffFrom
+			}
 			for _, f := range l.Fixers {
-				row.FixersCost += costOf(f)
+				if !chain[f] {
+					row.FixersCost += costOf(f)
+				}
 			}
 			row.CostToLanding = costOf(id) + row.ReviewersCost + row.FixersCost
+			for prev := range chain {
+				row.CostToLanding += costOf(prev)
+			}
 		}
 		rows = append(rows, row)
 	}
@@ -581,7 +594,44 @@ func (a *app) outcomesCommand(ctx context.Context, cmd pluginsdk.CommandRun, arg
 		return cmp.Or(x.CreatedAt.Compare(y.CreatedAt), strings.Compare(x.Session, y.Session))
 	})
 	trees := buildTrees(ctx, treeInput{journal: j, recs: recs, gates: gates, created: created, match: match, factsOf: factsOf, costOf: costOf, landingRow: func(e outcomeEntry) landingRow { return j.landingRow(e, gates, created) }})
-	return outcomesResult{Outcomes: rows, Trees: trees, Arms: summarizeArms(rows, time.Now()), PromptArms: summarizePromptArms(rows, time.Now()), PromptTrees: summarizePromptTrees(trees), RepairsPending: pending}, nil
+	chains := handoffChains(rows)
+	return outcomesResult{Outcomes: rows, Trees: trees, Arms: summarizeArms(chains, time.Now()), PromptArms: summarizePromptArms(chains, time.Now()), PromptTrees: summarizePromptTrees(trees), RepairsPending: pending}, nil
+}
+
+func handoffChains(rows []outcomeRow) []outcomeRow {
+	at := map[string]int{}
+	for i, r := range rows {
+		at[r.Session] = i
+	}
+	slot := map[int]int{}
+	out := []outcomeRow{}
+	for i, r := range rows {
+		head := i
+		for range treeDepth {
+			j, ok := at[rows[head].HandoffFrom]
+			if !ok || j == i {
+				break
+			}
+			head = j
+		}
+		k, ok := slot[head]
+		if !ok {
+			slot[head], k = len(out), len(out)
+			out = append(out, rows[head])
+		}
+		if head == i {
+			continue
+		}
+		c := &out[k]
+		c.Cost += r.Cost
+		if r.LastTurnEnd.After(c.LastTurnEnd) {
+			c.LastTurnEnd, c.WallSeconds = r.LastTurnEnd, int64(r.LastTurnEnd.Sub(c.CreatedAt).Seconds())
+		}
+		if r.Landing != nil {
+			c.Landing, c.ReviewersCost, c.FixersCost, c.CostToLanding = r.Landing, r.ReviewersCost, r.FixersCost, r.CostToLanding
+		}
+	}
+	return out
 }
 
 func summarizeArms(rows []outcomeRow, now time.Time) []armSummary {

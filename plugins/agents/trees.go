@@ -39,6 +39,7 @@ type treeInput struct {
 type treeNode struct {
 	parent    string
 	root      string
+	handoff   string
 	workspace string
 	created   time.Time
 }
@@ -53,24 +54,29 @@ func buildTrees(ctx context.Context, in treeInput) []treeRow {
 	nodes := map[string]treeNode{}
 	for id, o := range in.journal.sessions {
 		if o.GateFor == nil {
-			nodes[id] = treeNode{parent: o.Parent, root: o.Root, workspace: o.Workspace, created: o.CreatedAt}
+			nodes[id] = treeNode{parent: o.Parent, root: o.Root, handoff: o.HandoffFrom, workspace: o.Workspace, created: o.CreatedAt}
 		}
 	}
 	for id, rec := range in.recs {
 		if rec.GateFor == nil {
-			nodes[id] = treeNode{parent: rec.ParentSession, root: rec.Root, workspace: rec.Workspace, created: rec.CreatedAt}
+			nodes[id] = treeNode{parent: rec.ParentSession, root: rec.Root, handoff: rec.HandoffFrom, workspace: rec.Workspace, created: rec.CreatedAt}
 		}
 	}
 	rootOf := func(id string) string {
 		for range treeDepth {
-			n := nodes[id]
-			if n.root != "" && n.root != id {
-				return n.root
+			n, ok := nodes[id]
+			switch {
+			case !ok:
+				return id
+			case n.root != "" && n.root != id:
+				id = n.root
+			case n.parent != "":
+				id = n.parent
+			case n.handoff != "":
+				id = n.handoff
+			default:
+				return id
 			}
-			if n.parent == "" {
-				break
-			}
-			id = n.parent
 		}
 		return id
 	}
@@ -95,6 +101,9 @@ func buildTrees(ctx context.Context, in treeInput) []treeRow {
 		owner := l.Lander
 		if _, ok := nodes[l.Builder]; ok {
 			owner = l.Builder
+		}
+		if _, ok := nodes[owner]; !ok {
+			continue
 		}
 		g := group(rootOf(owner))
 		g.landings = append(g.landings, e)
@@ -132,7 +141,7 @@ func buildTrees(ctx context.Context, in treeInput) []treeRow {
 				continue
 			}
 			matched = append(matched, id)
-			if id != root {
+			if id != root && n.handoff == "" {
 				row.Children++
 			}
 		}

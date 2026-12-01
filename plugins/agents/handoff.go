@@ -72,6 +72,7 @@ func (a *app) handoff(ctx context.Context, s *session, args handoffArgs, from st
 		Agent:     old.Agent,
 		lineage: lineage{
 			ParentSession: old.ParentSession,
+			Root:          cmp.Or(old.Root, old.ID),
 			Advisor:       old.Advisor,
 			Fork:          old.Fork,
 			HandoffFrom:   old.ID,
@@ -90,6 +91,8 @@ func (a *app) handoff(ctx context.Context, s *session, args handoffArgs, from st
 		RepoPath:  old.RepoPath,
 		Task:      old.Task,
 
+		Exp:        old.Exp,
+		Prompts:    old.Prompts,
 		PromptArms: old.PromptArms,
 
 		AfkConnected: old.AfkConnected,
