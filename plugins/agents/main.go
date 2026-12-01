@@ -93,6 +93,7 @@ type app struct {
 	leaving        map[string]int
 	worktreeMu     sync.Mutex
 	connectMu      sync.Mutex
+	askRefs        askRefCache
 	cloners        map[string]bool
 	landMu         sync.Mutex
 	gateMu         sync.Mutex
@@ -514,6 +515,9 @@ func (a *app) addSession(rec record, loaded bool, ready *setup) *session {
 			a.firstPermission(rec.ID, request)
 		}
 		a.notes.superseded(s.snapshot().ID)
+		if kind == entryElicitation && a.askDeclined(s.snapshot()) == "" && s.cardChain() {
+			a.steerText(s, askChainWarning)
+		}
 		if kind != entryElicitation || !a.asksParent(s, s.snapshot()) {
 			a.notes.requested(s, kind, request)
 		}
@@ -642,6 +646,12 @@ func (a *app) infosOf(workspaceID string, recs []record) []sessionInfo {
 		if rec.connectWaits() {
 			info.Pending = append(info.Pending, rec.connectIDs()...)
 			info.PendingSummary = rec.connectSummary()
+		}
+		if rec.askDocWaits() {
+			info.Pending = append(info.Pending, rec.AskDocs...)
+			if s := a.session(rec.ID); s != nil && info.PendingSummary == nil {
+				info.PendingSummary = s.askDocSummary()
+			}
 		}
 		if rec.taskWaits() {
 			info.Pending = append(info.Pending, rec.Task.requests()...)

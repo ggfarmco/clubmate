@@ -31,7 +31,7 @@ public enum SessionState: String, Sendable, CaseIterable {
 }
 
 extension AgentSession {
-    public var answersOnMac: Bool { pendingSummary?.onMac == true }
+    public var answersOnMac: Bool { pendingSummary?.onMac == true && pendingSummary?.kind != .askDoc }
 
     public var state: SessionState {
         if isClosed { return .closed }
@@ -173,6 +173,7 @@ public enum SessionDock: Sendable, Equatable {
     case connect(ConnectCard)
     case land(LandCard)
     case open(OpenCard)
+    case askDoc(AskBar)
 }
 
 public struct SessionScreen: Sendable, Equatable {
@@ -180,7 +181,7 @@ public struct SessionScreen: Sendable, Equatable {
     public let dock: SessionDock?
     public let quizzes: Set<String>
 
-    public init(entries: [TranscriptEntry], session: AgentSession?, request: RequestCard? = nil, repos: ReposCard? = nil) {
+    public init(entries: [TranscriptEntry], session: AgentSession?, request: RequestCard? = nil, repos: ReposCard? = nil, askBar: AskBar? = nil) {
         let pending = Set(session?.pending ?? [])
         var asked: (index: Int, question: String, drop: Bool)?
         if session?.state == .askingYou, let index = entries.lastIndex(where: { if case .agent = $0.content { true } else { false } }),
@@ -271,6 +272,8 @@ public struct SessionScreen: Sendable, Equatable {
             dock = .connect(card)
         } else if case .land(let card) = request {
             dock = .land(card)
+        } else if let askBar, session?.isClosed != true {
+            dock = .askDoc(askBar)
         } else if let summary = session?.pendingSummary, summary.onMac == true, summary.kind != .failed || repos == nil {
             dock = .onMac(summary.text)
         } else if let asked {

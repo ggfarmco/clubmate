@@ -311,7 +311,7 @@ func (a *app) notifyEnd(s *session, t agentsapi.Turn) {
 	switch {
 	case t.Status != statusError && t.Status != statusDone:
 		return
-	case s.snapshot().connectWaits() || s.snapshot().taskWaits():
+	case s.snapshot().connectWaits() || s.snapshot().askDocWaits() || s.snapshot().taskWaits():
 		kind = notifyAsks
 	case t.Status == statusError:
 		kind = notifyStuck

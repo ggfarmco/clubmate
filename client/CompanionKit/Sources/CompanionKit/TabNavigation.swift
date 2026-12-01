@@ -33,10 +33,11 @@ public enum Destination: Hashable, Codable, Sendable {
     case inbox
     case section(id: String, item: String?)
     case macDetails(computer: String)
+    case askDoc(session: String, request: String)
 
     public var tab: CompanionTab? {
         switch self {
-        case .session, .run: .agents
+        case .session, .run, .askDoc: .agents
         case .task: .backlog
         case .wikiPage: .wiki
         case .section, .macDetails: .more
@@ -47,7 +48,7 @@ public enum Destination: Hashable, Codable, Sendable {
     public func sectionLine(workspace: String) -> String? {
         switch self {
         case .doc(let path, _): "File · " + path
-        case .session, .run, .task, .wikiPage: tab.map { $0.title + " · " + workspace }
+        case .session, .run, .task, .wikiPage, .askDoc: tab.map { $0.title + " · " + workspace }
         default: nil
         }
     }

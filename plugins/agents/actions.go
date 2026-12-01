@@ -62,6 +62,7 @@ const (
 	actContinue        = "continue"
 	actOpenHandoff     = "openHandoff"
 	actOpenLaterDoc    = "openLaterDoc"
+	actAskSend         = "askSend"
 	actSignIn          = "signIn"
 	actSignInCancel    = "signInCancel"
 	actUnqueue         = "unqueue"
@@ -90,7 +91,7 @@ var (
 	errUserAction    = errors.New("only the user presses this")
 )
 
-var userActions = []string{actPickSelect, actPickStart, actPickCreate, actPickKey, actSend, actAsidePick, actAsideAsk, actAsideQuote, actAsideFull, actAsideBeside, actAsideParent, actAsideNext, actAsideKeep, actAsideClose, actSendBackOpen, actSendBackDraft, actSendBackFrom, actSendBackSend, actSendBackCancel, actSendBackKey, actPermission, actElicitation, actElicitPick, actElicitDecline, actElicitOpen, actQuizPick, actQuizRate, actQuizUndo, actQuizSkip, actQuizOpen, actStepAct, actTourOffer, actTourPanel, actMode, actConfig, actDelete, actOpenKey, actOpenSendAll, actConnectAnswer, actLandAnswer, actFolderRemove, actFolderTick, actFolderCancel, actFolderConfirm, actRepoFix, actRepoLeave, actArchive, actArchiveTick, actArchiveFolder, actArchiveCancel, actArchiveConfirm, actArchiveClose, actRestore, actCleanupTick, actCleanupGroup, actCleanupShow, actCleanupFilter, actCleanupFolder, actCleanupCancel, actCleanupConfirm, actRemoveRun, actGateDelete, actNewGate, actNewGraph, actPhoneNotNow, actSetupFix, actJump, actLast, actNeeds, actQueueUp, actQueueDown, actQueueSkip, actQueueRemove, actOpenLaterDoc}
+var userActions = []string{actPickSelect, actPickStart, actPickCreate, actPickKey, actSend, actAsidePick, actAsideAsk, actAsideQuote, actAsideFull, actAsideBeside, actAsideParent, actAsideNext, actAsideKeep, actAsideClose, actSendBackOpen, actSendBackDraft, actSendBackFrom, actSendBackSend, actSendBackCancel, actSendBackKey, actPermission, actElicitation, actElicitPick, actElicitDecline, actElicitOpen, actQuizPick, actQuizRate, actQuizUndo, actQuizSkip, actQuizOpen, actStepAct, actTourOffer, actTourPanel, actMode, actConfig, actDelete, actOpenKey, actOpenSendAll, actConnectAnswer, actLandAnswer, actFolderRemove, actFolderTick, actFolderCancel, actFolderConfirm, actRepoFix, actRepoLeave, actArchive, actArchiveTick, actArchiveFolder, actArchiveCancel, actArchiveConfirm, actArchiveClose, actRestore, actCleanupTick, actCleanupGroup, actCleanupShow, actCleanupFilter, actCleanupFolder, actCleanupCancel, actCleanupConfirm, actRemoveRun, actGateDelete, actNewGate, actNewGraph, actPhoneNotNow, actSetupFix, actJump, actLast, actNeeds, actQueueUp, actQueueDown, actQueueSkip, actQueueRemove, actOpenLaterDoc, actAsk, actAskSend, actAskOpen}
 
 type textValue struct {
 	Text string `json:"text"`
@@ -217,6 +218,10 @@ func (a *app) act(ctx context.Context, ev pluginsdk.UIEvent) error {
 		return a.contextAct(ev, sid)
 	}
 	switch ev.Action {
+	case actAsk:
+		return a.askAct(ctx, ev)
+	case actAskOpen:
+		return a.askOpenAct(ctx, ev)
 	case actJump, actLast, actNeeds:
 		return a.jumpEvent(ctx, ev)
 	case actPhoneNotNow:
@@ -460,7 +465,17 @@ func (a *app) sessionAct(ctx context.Context, ev pluginsdk.UIEvent, s *session, 
 			_, err := a.actOnStep(ctx, ev.WorkspaceID, s, sdui.StepContinue, true)
 			return err
 		}
-		return a.send(ctx, ev.WorkspaceID, s, st, v.Text, a.panelAttachments(ctx, ev, s.snapshot()))
+		attachments := a.panelAttachments(ctx, ev, s.snapshot())
+		if request := s.askNoteRequest(len(attachments)); request != "" && strings.TrimSpace(v.Text) == "" {
+			return a.askComposerSend(ctx, ev.WorkspaceID, s, request)
+		}
+		return a.send(ctx, ev.WorkspaceID, s, st, v.Text, attachments)
+	case actAskSend:
+		request := s.askNoteRequest(0)
+		if request == "" {
+			return errAskNoDoc
+		}
+		return a.askComposerSend(ctx, ev.WorkspaceID, s, request)
 	case actStop:
 		a.cancel(s, true)
 		return nil
@@ -631,10 +646,7 @@ func (a *app) sessionAct(ctx context.Context, ev pluginsdk.UIEvent, s *session, 
 		if err := decode(ev.Value, &path); err != nil {
 			return err
 		}
-		if id, ok := docrender.TaskID(path); ok {
-			return a.revealTask(ctx, ev.WorkspaceID, id)
-		}
-		return a.host.RunCommand(ctx, docsOpenCmd, ev.WorkspaceID, docsOpenArgs{Path: path, Session: sid}, nil)
+		return a.openDocLink(ctx, ev.WorkspaceID, sid, path)
 	case actReview:
 		var v reviewValue
 		if err := decode(ev.Value, &v); err != nil {
@@ -774,8 +786,14 @@ func (a *app) send(ctx context.Context, workspaceID string, s *session, st *sess
 	a.uiMu.Lock()
 	open := st.open.args(sid, items)
 	a.uiMu.Unlock()
+	if len(atts) > 0 && len(s.askWaiting()) > 0 {
+		return errAskAttach
+	}
 	var err error
-	if quiz := s.pendingQuiz(); quiz != "" && len(atts) > 0 {
+	if request := s.askNoteRequest(len(atts)); request != "" {
+		err = s.askLog(request, askEvent{Op: opDocNote, Text: text, Add: true})
+		s.clearDraft()
+	} else if quiz := s.pendingQuiz(); quiz != "" && len(atts) > 0 {
 		return errQuizAttached
 	} else if quiz != "" {
 		err = s.quizAct(quizAct{Request: quiz, Action: quizSend, Text: text})
@@ -839,4 +857,11 @@ func (a *app) review(ctx context.Context, workspaceID string, s *session, turn i
 	}
 	args := diffviewArgs{Cwd: v.Session.Worktree, Rev: v.Turns[i].CheckpointSha, Session: v.Session.ID, Turn: turn}
 	return a.host.RunCommand(ctx, diffviewCmd, workspaceID, args, nil)
+}
+
+func (a *app) openDocLink(ctx context.Context, workspace, sid, path string) error {
+	if id, ok := docrender.TaskID(path); ok {
+		return a.revealTask(ctx, workspace, id)
+	}
+	return a.host.RunCommand(ctx, docsOpenCmd, workspace, docsOpenArgs{Path: path, Session: sid}, nil)
 }

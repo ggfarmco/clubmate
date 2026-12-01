@@ -4,6 +4,7 @@
   let body = doc.innerHTML;
   let generation = 0;
   let diagrams = new Map();
+  const hooks = {};
 
   const configure = () => {
     if (typeof mermaid !== 'object') return;
@@ -104,6 +105,7 @@
     root.classList.toggle('column', style.getPropertyValue('--column').trim() !== '');
     root.classList.toggle('aside', style.getPropertyValue('--aside').trim() !== '');
     root.classList.toggle('chat', style.getPropertyValue('--chat').trim() !== '');
+    root.classList.toggle('dock', style.getPropertyValue('--dock').trim() !== '');
   };
 
   const fade = (code) => code.parentElement.classList.toggle('more', code.scrollWidth - code.clientWidth - code.scrollLeft > 1);
@@ -202,9 +204,18 @@
     button('Zoom out', '\u2212', () => zoomCenter(1 / 1.25));
     button('Zoom in', '+', () => zoomCenter(1.25));
     button('Fit', 'Fit', fit);
+    const commenter = button('Comment', 'Comment', () => {
+      const act = onComment;
+      close();
+      act?.();
+    });
+    commenter.hidden = true;
     const closer = button('Close', '\u2715', close);
+    let onComment = null;
 
-    const open = (svg) => {
+    const open = (svg, comment = null) => {
+      onComment = comment;
+      commenter.hidden = comment == null;
       const box = svg.viewBox?.baseVal;
       const rect = svg.getBoundingClientRect();
       width = box?.width || rect.width || 1;
@@ -285,6 +296,7 @@
         '=': () => zoomCenter(1.25),
         '-': () => zoomCenter(1 / 1.25),
         0: fit,
+        c: () => onComment && commenter.click(),
       };
       const action = actions[event.key];
       if (!action) return;
@@ -297,7 +309,7 @@
       if (!svg || document.documentElement.classList.contains('fit') || event.target.closest('a')) return;
       open(svg);
     });
-    return { close };
+    return { close, open, isOpen: () => !root.hidden };
   })();
 
   const setBody = async (html) => {
@@ -328,15 +340,17 @@
         message.setAttribute('role', 'alert');
         message.textContent = result.error;
         pre.after(message);
-        errors.push({ index, message: result.error });
+        errors.push({ index, message: result.error, fig: pre.closest('figure')?.dataset.fig ?? null });
       }
     }
     diagrams = used;
     lightbox.close();
     const y = window.scrollY;
+    hooks.beforeBody?.();
     doc.replaceChildren(...next.childNodes);
     window.scrollTo(0, y);
-    errors.forEach((error) => post({ type: 'mermaidError', ...error }));
+    errors.forEach((error) => (hooks.mermaidError ? hooks.mermaidError(error) : post({ type: 'mermaidError', index: error.index, message: error.message })));
+    hooks.afterBody?.();
     height();
     fades();
     return true;
@@ -367,5 +381,6 @@
   }).observe(doc);
   column();
   configure();
-  window.clubmate = { setBody, setTheme, scrollTo, track, ready: setBody(body) };
+  window.clubmate = { setBody, setTheme, scrollTo, track, hooks, post, lightbox, doc, column };
+  window.clubmate.ready = setBody(body);
 })();

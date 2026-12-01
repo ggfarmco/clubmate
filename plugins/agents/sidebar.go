@@ -1063,13 +1063,16 @@ func needsYou(rec record) bool {
 	if rec.isAside() {
 		return asideState(rec) == asideAsks
 	}
-	return rec.Status == statusWaiting && !rec.AsksParent || rec.Status == statusDone && rec.Asks && rec.ParentSession == "" && rec.Night == "" || rec.connectWaits() || rec.taskWaits() || rec.gateWaits()
+	return rec.Status == statusWaiting && !rec.AsksParent || rec.Status == statusDone && rec.Asks && rec.ParentSession == "" && rec.Night == "" || rec.connectWaits() || rec.askDocWaits() || rec.taskWaits() || rec.gateWaits()
 }
 
 func activity(row sessionRow, now time.Time) string {
 	rec := row.Rec
 	display := displayStatus(rec, row.Children)
 	label := cmp.Or(statusLabels[display], rec.Status)
+	if display == statusAsks && rec.askDocWaits() && rec.AskDocLine != "" {
+		return rec.AskDocLine
+	}
 	switch display {
 	case statusWaiting:
 		if row.Asking {

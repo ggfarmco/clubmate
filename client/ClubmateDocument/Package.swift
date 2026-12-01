@@ -9,6 +9,6 @@ let package = Package(
     ],
     targets: [
         .target(name: "ClubmateDocument", resources: [.copy("Web")]),
-        .testTarget(name: "ClubmateDocumentTests", dependencies: ["ClubmateDocument"]),
+        .testTarget(name: "ClubmateDocumentTests", dependencies: ["ClubmateDocument"], resources: [.copy("Fixtures")]),
     ]
 )

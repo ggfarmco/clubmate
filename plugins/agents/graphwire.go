@@ -156,6 +156,9 @@ func (a *app) deadPage(ctx context.Context, workspace, id string) bool {
 		running := a.graphs.Running(workspace)
 		return running != nil && !slices.ContainsFunc(a.graphs.Runs(workspace), func(r graphs.RunSnapshot) bool { return r.ID == runOf(run) })
 	}
+	if strings.HasPrefix(id, askPrefix) {
+		return a.askPageDead(workspace, id)
+	}
 	if gate, ok := strings.CutPrefix(id, gatePrefix); ok {
 		all, err := a.gates(ctx)
 		return err == nil && !slices.ContainsFunc(all, func(g gateConfig) bool { return g.ID == gate })
@@ -164,7 +167,7 @@ func (a *app) deadPage(ctx context.Context, workspace, id string) bool {
 }
 
 func pageID(id string) bool {
-	return strings.HasPrefix(id, runPrefix) || strings.HasPrefix(id, graphPrefix) || strings.HasPrefix(id, gatePrefix) || id == dockGraphHelp || id == dockGateHelp
+	return strings.HasPrefix(id, runPrefix) || strings.HasPrefix(id, graphPrefix) || strings.HasPrefix(id, gatePrefix) || strings.HasPrefix(id, askPrefix) || id == dockGraphHelp || id == dockGateHelp
 }
 
 func (a *app) selectPage(ctx context.Context, workspace, id string) error {
@@ -191,7 +194,9 @@ func (a *app) selectPage(ctx context.Context, workspace, id string) error {
 	}
 	p := a.workspaceState(workspace)
 	a.uiMu.Lock()
-	if !pageID(p.selected) {
+	if sid, _, ok := parseAskNode(id); ok {
+		p.back = sid
+	} else if !pageID(p.selected) {
 		p.back = p.selected
 	}
 	a.uiMu.Unlock()
@@ -213,6 +218,9 @@ func (a *app) showRun(ctx context.Context, workspace, run string) error {
 }
 
 func (a *app) pageView(ctx context.Context, workspace, id, back string) sdui.Node {
+	if strings.HasPrefix(id, askPrefix) {
+		return a.askPage(ctx, workspace, id)
+	}
 	var page sdui.Node
 	crumb := "Agents"
 	switch {
@@ -260,6 +268,9 @@ func (a *app) pageView(ctx context.Context, workspace, id, back string) sdui.Nod
 }
 
 func (a *app) pageEvent(ctx context.Context, ev pluginsdk.UIEvent, selected string) (any, error) {
+	if strings.HasPrefix(selected, askPrefix) {
+		return a.askPageEvent(ctx, ev)
+	}
 	if strings.HasPrefix(selected, gatePrefix) || selected == dockGateHelp {
 		ev.Slot = gatesMainSlot
 		if ev.Agent || a.session(ev.Caller) != nil {

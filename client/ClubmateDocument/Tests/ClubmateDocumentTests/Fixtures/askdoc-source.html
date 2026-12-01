@@ -1,0 +1,62 @@
+<title>PR #212 · Retry on 429</title>
+<h2>What the PR does</h2>
+<p>When GitHub answers 429, the sync client now waits and retries instead of failing. It reads <code>Retry-After</code> when present; otherwise it backs off 1 s, 2 s, 4 s… with jitter, up to 5 tries.</p>
+<ul>
+  <li>Retries GET and HEAD only; a POST still fails at once.</li>
+  <li>Adds <code>RetryPolicy</code> to <code>ghclient.Options</code>, on by default.</li>
+</ul>
+<cm-code src="sync/client.go" lines="40-46"></cm-code>
+<figure id="flow">
+<pre class="mermaid" title="What #212 changes when GitHub answers 429">
+flowchart LR
+  req[Request] --> r429{429?}
+  r429 -- before --> fail[Sync fails]
+  r429 -- after --> idem{GET or HEAD?}
+  idem -- yes --> wait[Wait and retry]
+  idem -- no --> fail
+</pre>
+<figcaption>Only GET and HEAD retry; a POST still fails.</figcaption>
+</figure>
+<p>#212 is narrower than #180: only 429, only GET and HEAD. I would take it.</p>
+<cm-ask id="approve" header="Approve" about="flow">
+  Approve #212?
+  <cm-option recommended label="Approve and merge">Squash-merge once these answers are in</cm-option>
+  <cm-option label="Request changes">Send mira-o your comments and the cap</cm-option>
+  <cm-option label="Close">Out of scope, as #180 was</cm-option>
+</cm-ask>
+<h2>Precedents</h2>
+<ul>
+  <li>#180 "Retry everything on 5xx" was closed as out of scope in March: retries belong to the caller.</li>
+  <li>#196 added <code>Retry-After</code> parsing for the webhooks plugin; #212 reuses it.</li>
+</ul>
+<cm-remark>The author skipped the changelog. I can add the line after the merge.</cm-remark>
+<p>The wait has no ceiling: 5 waits of up to 16 s, and a long <code>Retry-After</code> is obeyed as is.</p>
+<cm-ask id="backoff" header="Backoff cap">
+  The wait has no ceiling. Cap it?
+  <cm-option recommended label="Cap at 30 s">A longer Retry-After fails the sync with a clear error</cm-option>
+  <cm-option label="Cap at 60 s">Matches GitHub's secondary-limit window</cm-option>
+  <cm-option label="No cap">As the PR does it</cm-option>
+</cm-ask>
+<cm-ask id="changelog" header="Changelog">
+  Which changelog section?
+  <cm-option recommended label="Fixed">It is a bug fix for 429 failures</cm-option>
+  <cm-option label="Changed">It changes the client's default behaviour</cm-option>
+</cm-ask>
+<h2>Release</h2>
+<p>0.9.4 ships Thursday. 0.8 is the LTS line and takes fixes only; the last backport was #190.</p>
+<cm-chart id="trend" type="bar" title="Syncs that failed on 429 · last 4 weeks" unit="syncs per week">
+  <table>
+    <tr><th></th><th>0.9</th><th>0.8 LTS</th></tr>
+    <tr><th>W45</th><td>9</td><td>1</td></tr>
+    <tr><th>W46</th><td>14</td><td>2</td></tr>
+    <tr><th>W47</th><td>11</td><td>0</td></tr>
+    <tr><th>W48</th><td>17</td><td>3</td></tr>
+  </table>
+  <figcaption>From the nightly sync logs. 0.9 polls every 2 min, 0.8 LTS every 15 min.</figcaption>
+</cm-chart>
+<cm-ask id="backport" header="Backport" multi about="trend">
+  Which lines get #212?
+  <cm-option recommended label="0.9.4">Thursday's release</cm-option>
+  <cm-option label="0.8 LTS">For users who stay on 0.8</cm-option>
+</cm-ask>
+<cm-ask id="release-note" header="Release note" text>One sentence for the release notes, in your words.</cm-ask>

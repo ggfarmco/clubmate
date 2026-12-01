@@ -137,7 +137,7 @@ struct SessionDetailView: View {
             SessionDetailView(context: context, store: store, sessionID: id, role: .asideFull)
         }
         .confirmationDialog(closeQuestion ?? "", isPresented: Binding(get: { closeQuestion != nil }, set: { if !$0 { closeQuestion = nil } }), titleVisibility: .visible) {
-            Button("Send back…") { sendingBack = SendBackStart(to: transcript?.asidePanel?.answer == true ? .answer : .draft) }
+            Button("Send back…") { sendingBack = SendBackStart(to: store.asideAnswers(sessionID) ? .answer : .draft) }
             Button("Close", role: .destructive) { perform { try await closeAside() } }
         }
         .task(id: sessionID) {
@@ -184,7 +184,7 @@ struct SessionDetailView: View {
         let entries = store.entries(sessionID)
         let session = store.session(sessionID)
         let repos = store.repos(sessionID)
-        let screen = SessionScreen(entries: entries, session: session, request: store.request(sessionID), repos: repos)
+        let screen = SessionScreen(entries: entries, session: session, request: store.request(sessionID), repos: repos, askBar: transcript?.askBar)
         let blocked = context.connection.blocked
         let queued = store.queue?.item(sessionID)
         let rows = screen.rows
@@ -347,6 +347,7 @@ struct SessionDetailView: View {
             }
         } : nil)
         .environment(\.openDoc, docOpener)
+        .environment(\.openAskDoc, Opener(key: "\(context.connection.computer.id)/\(store.workspace)/\(sessionID)/ask") { request in openAskDoc(request) })
         .environment(\.foldScope, sessionID)
         .environment(\.openTask, taskOpener)
         .environment(\.openSession, Opener(key: "\(context.connection.computer.id)/\(store.workspace)/\(sessionID)") { id in reachSession(id) })
@@ -477,6 +478,8 @@ struct SessionDetailView: View {
                             QuestionCard(question: question, agentName: session.agentName, subagent: session.parentSession != nil)
                         case .onMac(let text):
                             AnswerOnMacRow(text: text)
+                        case .askDoc(let bar):
+                            AskDocBarView(bar: bar) { openAskDoc(bar.request) }
                         case .connect(let card):
                             ConnectRepoCard(card: card, blocked: blocked, canQueue: context.connection.queues, queued: queued?.request == card.request ? queued : nil, queuedLine: context.connection.queuedLine, draft: Binding(get: { store.connectDraft(card.request) }, set: { store.setConnectDraft($0, request: card.request) })) { answers in
                                 do {
@@ -532,7 +535,7 @@ struct SessionDetailView: View {
                 }
                 if let session, session.isAside, !session.isClosed, mode != .plain {
                     AsideActions(blocked: blocked) {
-                        sendingBack = SendBackStart(to: transcript?.asidePanel?.answer == true ? .answer : .draft)
+                        sendingBack = SendBackStart(to: store.asideAnswers(sessionID) ? .answer : .draft)
                     } keep: {
                         keepAside()
                     }
@@ -562,7 +565,7 @@ struct SessionDetailView: View {
         .toolbarTitleDisplayMode(.inline)
         .toolbar {
             if mode != .plain {
-                asideToolbar(session)
+                if !inAskColumn { asideToolbar(session) }
             } else {
             if let session {
                 if stopInHeader {
@@ -657,6 +660,22 @@ struct SessionDetailView: View {
                     AsidesPill(count: store.asides(of: sessionID).count) { showingAsides = true }
                 }
             }
+            }
+        }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if inAskColumn, let session {
+                HStack(spacing: 8) {
+                    AsideHeader(session: session, place: "")
+                    Spacer(minLength: 0)
+                    Button("Close Aside", systemImage: "xmark") { askClose() }
+                        .accessibilityIdentifier("aside.close")
+                        .labelStyle(.iconOnly)
+                        .buttonStyle(.glass)
+                        .buttonBorderShape(.circle)
+                        .disabled(context.connection.blocked != nil)
+                }
+                .padding(.horizontal, 12)
+                .frame(height: 50)
             }
         }
         .sheet(isPresented: $showingSettings) {
@@ -778,14 +797,14 @@ struct SessionDetailView: View {
     private func asideToolbar(_ session: AgentSession?) -> some ToolbarContent {
         if let session {
             ToolbarItem(placement: .principal) {
-                AsideHeader(session: session, place: mode == .asideSheet ? (store.transcripts[sessionID]?.asidePanel?.place ?? "an aside") + " · swipe down to the card" : "read-only · Plan")
+                AsideHeader(session: session, place: asideHeaderPlace)
             }
         }
         ToolbarItemGroup(placement: .primaryAction) {
-            if mode == .asideSheet {
+            if mode == .asideSheet, !askDocAside {
                 Button("Full Screen", systemImage: "arrow.up.left.and.arrow.down.right") { moveAside { .full($0) } }
                     .accessibilityIdentifier("aside.expand")
-            } else {
+            } else if mode != .asideSheet {
                 Button("Beside", systemImage: "arrow.down.right.and.arrow.up.left") { collapseAside() }
                     .accessibilityIdentifier("aside.collapse")
             }
@@ -834,12 +853,26 @@ struct SessionDetailView: View {
         await store.loadTranscript(parent, incremental: true)
     }
 
+    private var asideHeaderPlace: String {
+        if askDocAside { return "" }
+        return mode == .asideSheet ? (store.transcripts[sessionID]?.asidePanel?.place ?? "an aside") + " · swipe down to the card" : "read-only · Plan"
+    }
+
+    private var inAskColumn: Bool {
+        mode == .asideSheet && askDocAside && navigation.askColumn
+    }
+
+    private var askDocAside: Bool {
+        store.session(sessionID)?.aside?.anchor.askDoc != nil
+    }
+
     private func keepAside() {
         let parent = asideParent
+        let fromDoc = askDocAside
         perform {
             try await store.asideKeep(sessionID)
             guard let parent else { return }
-            if role != .plain { store.asidePresentation[parent] = .kept(sessionID) }
+            if role != .plain, !fromDoc { store.asidePresentation[parent] = .kept(sessionID) }
             await store.loadTranscript(parent, incremental: true)
         }
     }
@@ -962,6 +995,10 @@ struct SessionDetailView: View {
         context.navigation.reach(Destination.session(session), from: context.navigation.origin())
     }
 
+    private func openAskDoc(_ request: String) {
+        navigation.push(.askDoc(session: sessionID, request: request), from: navigation.origin())
+    }
+
     private func openWaiting(_ card: DocCard) {
         open(doc: card.path)
         guard context.connection.supports(AgentCommand.docSeen) else { return }
@@ -1012,6 +1049,7 @@ struct SessionDetailView: View {
             wide: stopInHeader,
             hint: answersGoWith(screen) ? "Your answers go with it" : quizPlaceholder(screen),
             trailing: session.isAside ? "Plan" : nil,
+            role: store.transcripts[sessionID]?.composerRole,
             reopen: { action in
                 perform {
                     if let next = try await store.recover(sessionID, with: action) {
@@ -1317,7 +1355,7 @@ struct SessionDetailView: View {
         let attached = attachments
         guard !text.isEmpty || !attached.isEmpty else { return }
         let typed = draft
-        let screen = SessionScreen(entries: store.entries(sessionID), session: store.session(sessionID), request: store.request(sessionID), repos: store.repos(sessionID))
+        let screen = SessionScreen(entries: store.entries(sessionID), session: store.session(sessionID), request: store.request(sessionID), repos: store.repos(sessionID), askBar: store.transcripts[sessionID]?.askBar)
         if case .quiz(let quiz) = screen.dock, attached.isEmpty {
             let local = store.quizDraft(quiz.request).rating
             guard quiz.confidence?.needsRating != true || local != nil else {
@@ -1331,6 +1369,20 @@ struct SessionDetailView: View {
                 do {
                     try await store.quiz(sessionID, request: quiz.request, .send(text: text, confidence: rating))
                     sent += 1
+                } catch {
+                    if draft.isEmpty { draft = typed }
+                    failure = Self.message(error)
+                }
+                sending = false
+            }
+            return
+        }
+        if let role = store.transcripts[sessionID]?.composerRole, attached.isEmpty {
+            sending = true
+            draft = ""
+            Task {
+                do {
+                    try await store.askNote(sessionID, request: role.request, text: text)
                 } catch {
                     if draft.isEmpty { draft = typed }
                     failure = Self.message(error)
@@ -1685,6 +1737,7 @@ struct ComposerView: View {
     var wide = false
     var hint: String?
     var trailing: String?
+    var role: ComposerRole?
     var reopen: (FailureAction) -> Void = { _ in }
     var escape: (() -> Void)?
     var go: ((PaneArrow) -> Void)?
@@ -1746,6 +1799,16 @@ struct ComposerView: View {
         } else {
             GlassEffectContainer(spacing: 10) {
                 VStack(alignment: .leading, spacing: 8) {
+                    if let role {
+                        Text(role.chip)
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(Color.warningInk)
+                            .padding(.horizontal, 10)
+                            .frame(height: 24)
+                            .background(Color.warning.opacity(0.14), in: .capsule)
+                            .padding(.leading, 4)
+                            .accessibilityIdentifier("composer.role")
+                    }
                     if let hint = session?.composerHint {
                         Text(hint)
                             .font(.caption)
@@ -1772,7 +1835,7 @@ struct ComposerView: View {
                         .buttonStyle(.glass)
                         .buttonBorderShape(.circle)
                         .accessibilityLabel("Attach")
-                        .disabled(!enabled)
+                        .disabled(!enabled || role != nil)
                         .photosPicker(isPresented: $choosingPhotos, selection: $picked, maxSelectionCount: 4, matching: .any(of: [.images, .videos]))
                         .fileImporter(isPresented: $choosingFiles, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
                             if case .success(let urls) = result { addFiles(urls) }
@@ -1807,7 +1870,7 @@ struct ComposerView: View {
                     if let suggestion = session?.suggestion, draft.isEmpty, attachments.isEmpty, blocked == nil {
                         SuggestedPrompt(text: suggestion) { draft = suggestion }
                     }
-                    if let caption = blocked ?? sizeCaption ?? session?.composerCaption(stopInHeader: wide) {
+                    if let caption = blocked ?? sizeCaption ?? role?.line ?? session?.composerCaption(stopInHeader: wide) {
                         Text(caption)
                             .font(.caption)
                             .foregroundStyle(Color.captionInk)

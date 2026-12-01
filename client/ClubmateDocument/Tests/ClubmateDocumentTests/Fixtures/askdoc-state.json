@@ -1,0 +1,173 @@
+{
+  "v": 1,
+  "request": "ask-3",
+  "rev": 12,
+  "state": "waiting",
+  "readOnly": false,
+  "title": "PR #212 · Retry on 429",
+  "badge": {"text": "needs you", "tone": "warning"},
+  "meta": "Claude · asked 09:14 · 5 questions · 1 note · 2 figures",
+  "status": null,
+  "labels": {
+    "other": "Other…",
+    "otherPrefix": "Other:",
+    "none": "None of these",
+    "noneHint": "clears the others · added by Clubmate",
+    "anyThatApply": "any that apply",
+    "recommended": "recommended",
+    "addNote": "Add a note to your answer",
+    "noteHead": "Note on your answer · sent with it, keeps the pick",
+    "notePlaceholder": "Type a note…",
+    "commentNew": "You · new comment",
+    "remark": "Claude · note",
+    "save": "Save",
+    "cancel": "Cancel",
+    "comment": "Comment",
+    "askAside": "Ask aside",
+    "askAsideTip": "Ask Claude about this; the doc waits.",
+    "asideMark": "aside",
+    "copyText": "Copy text",
+    "pick": "Pick",
+    "tick": "Tick",
+    "enlarge": "Enlarge",
+    "typeAnswer": "Type the sentence…",
+    "typeOther": "Type your own answer…",
+    "comments": "Comments",
+    "openInNvim": "Open in nvim",
+    "copyPath": "Copy path",
+    "couldntDraw": "Couldn't draw this diagram",
+    "hideSource": "Hide source",
+    "showSource": "Show source",
+    "copySource": "Copy source",
+    "typedCode": "typed in the doc · no line numbers",
+    "excerptNotSent": "the excerpt is not sent with your answers",
+    "copyImage": "Copy image",
+    "inThisDoc": "In this doc",
+    "tapToEnlarge": "Tap to enlarge"
+  },
+  "questions": [
+    {
+      "id": "approve", "number": 1, "header": "Approve", "text": "Approve #212?", "kind": "single", "about": "↑ Figure 1", "block": "b7",
+      "options": [
+        {"value": "1", "label": "Approve and merge", "description": "Squash-merge once these answers are in", "recommended": true, "picked": true, "aside": null},
+        {"value": "2", "label": "Request changes", "description": "Send mira-o your comments and the cap", "recommended": false, "picked": false, "aside": null},
+        {"value": "3", "label": "Close", "description": "Out of scope, as #180 was", "recommended": false, "picked": false, "aside": null}
+      ],
+      "none": null,
+      "other": {"picked": false, "text": ""},
+      "answer": null,
+      "answered": true, "skipped": false,
+      "folded": {"prefix": null, "text": "Approve and merge", "tag": "recommended"},
+      "note": "",
+      "aside": null
+    },
+    {
+      "id": "backoff", "number": 2, "header": "Backoff cap", "text": "The wait has no ceiling. Cap it?", "kind": "single", "about": null, "block": "b12",
+      "options": [
+        {"value": "1", "label": "Cap at 30 s", "description": "A longer Retry-After fails the sync with a clear error", "recommended": true, "picked": false, "aside": null},
+        {"value": "2", "label": "Cap at 60 s", "description": "Matches GitHub's secondary-limit window", "recommended": false, "picked": false, "aside": null},
+        {"value": "3", "label": "No cap", "description": "As the PR does it", "recommended": false, "picked": false, "aside": null}
+      ],
+      "none": null,
+      "other": {"picked": true, "text": "Cap at 30 s, but keep the jitter"},
+      "answer": null,
+      "answered": true, "skipped": false,
+      "folded": {"prefix": "Other:", "text": "Cap at 30 s, but keep the jitter", "tag": null},
+      "note": "",
+      "aside": null
+    },
+    {
+      "id": "changelog", "number": 3, "header": "Changelog", "text": "Which changelog section?", "kind": "single", "about": null, "block": "b13",
+      "options": [
+        {"value": "1", "label": "Fixed", "description": "It is a bug fix for 429 failures", "recommended": true, "picked": true, "aside": null},
+        {"value": "2", "label": "Changed", "description": "It changes the client's default behaviour", "recommended": false, "picked": false, "aside": null}
+      ],
+      "none": null,
+      "other": {"picked": false, "text": ""},
+      "answer": null,
+      "answered": true, "skipped": false,
+      "folded": {"prefix": null, "text": "Fixed", "tag": "recommended"},
+      "note": "",
+      "aside": null
+    },
+    {
+      "id": "backport", "number": 4, "header": "Backport", "text": "Which lines get #212?", "kind": "multi", "about": "↑ Figure 2", "block": "b16",
+      "options": [
+        {"value": "1", "label": "0.9.4", "description": "Thursday's release", "recommended": true, "picked": false, "aside": null},
+        {"value": "2", "label": "0.8 LTS", "description": "For users who stay on 0.8", "recommended": false, "picked": false, "aside": {"id": "agt_aside1", "state": "open"}}
+      ],
+      "none": {"picked": false},
+      "other": {"picked": false, "text": ""},
+      "answer": null,
+      "answered": false, "skipped": false,
+      "folded": null,
+      "note": "these two, but 0.8 needs its own PR",
+      "aside": null
+    },
+    {
+      "id": "release-note", "number": 5, "header": "Release note", "text": "One sentence for the release notes, in your words.", "kind": "text", "about": null, "block": "b17",
+      "options": [],
+      "none": null,
+      "other": null,
+      "answer": "",
+      "answered": false, "skipped": false,
+      "folded": null,
+      "note": "",
+      "aside": null
+    }
+  ],
+  "blocks": {
+    "b4": {"comment": {"id": "c1", "head": "You · comment on sync/client.go:40", "text": "time.Sleep ignores ctx: a cancelled sync sleeps through the wait. Ask for a select on ctx.Done()."}, "aside": null},
+    "b10": {"comment": {"id": "c3", "head": "You · reply to Claude's note", "text": "Yes, add it after the merge, under Fixed."}, "aside": null},
+    "b15": {"comment": {"id": "c2", "head": "You · comment on Figure 2", "text": "0.8 polls 7 times less often, so its low count says little. Compare per request."}, "aside": null},
+    "b14": {"comment": null, "aside": {"id": "agt_aside2", "state": "sent"}}
+  },
+  "figures": {"f1": {"error": null}, "f2": {"error": null}},
+  "excerpts": {"x1": {"stale": null}},
+  "docNote": {"label": "Note for Claude · sent with your answers, optional", "placeholder": "A note for the whole doc…", "text": ""},
+  "outline": [
+    {"kind": "heading", "text": "What the PR does", "target": "what-the-pr-does"},
+    {"kind": "excerpt", "text": "sync/client.go:40", "target": "b4"},
+    {"kind": "figure", "text": "Figure 1 · diagram", "target": "b5"},
+    {"kind": "question", "number": 1, "text": "Approve", "state": "answered", "target": "b7"},
+    {"kind": "heading", "text": "Precedents", "target": "precedents"},
+    {"kind": "remark", "text": "note: changelog", "target": "b10"},
+    {"kind": "question", "number": 2, "text": "Backoff cap", "state": "answered", "target": "b12"},
+    {"kind": "question", "number": 3, "text": "Changelog", "state": "answered", "target": "b13"},
+    {"kind": "heading", "text": "Release", "target": "release"},
+    {"kind": "figure", "text": "Figure 2 · chart", "target": "b15"},
+    {"kind": "question", "number": 4, "text": "Backport", "state": "open", "target": "b16", "note": true},
+    {"kind": "question", "number": 5, "text": "Release note", "state": "open", "target": "b17"},
+    {"kind": "comments", "text": "Comments 3"},
+    {"kind": "comment", "text": "on sync/client.go:40", "target": "b4"},
+    {"kind": "comment", "text": "on Figure 2", "target": "b15"},
+    {"kind": "comment", "text": "reply to Claude's note", "target": "b10"}
+  ],
+  "fold": "In this doc · 3 of 5 answered · 2 figures · 3 comments",
+  "footer": {
+    "bars": ["answered", "answered", "answered", "open", "open"],
+    "count": "3 of 5 answered",
+    "comments": "3 comments",
+    "next": {"label": "Next: 4 Backport", "short": "Next", "target": "b16"},
+    "left": "2 left: Backport, Release note",
+    "leftUrgent": "↑ 2 left: Backport, Release note",
+    "moved": "⌘↩ moved you to question 4 · 2 left",
+    "skip": "Skip the rest",
+    "send": {"label": "Send answers", "ready": false, "a11y": "Send, 2 questions left"},
+    "all": null,
+    "skipped": null,
+    "sent": null
+  },
+  "menu": [
+    {"op": "skipRest", "label": "Skip the rest"},
+    {"op": "dismiss", "label": "Dismiss…", "tone": "danger"}
+  ],
+  "dismiss": {
+    "title": "Dismiss the doc?",
+    "body": "The questions close unanswered. Claude gets your reason as your reply and goes on from there. This can't be undone.",
+    "field": "Reason · required",
+    "cancel": "Cancel",
+    "confirm": "Dismiss the doc"
+  },
+  "asides": {"count": 2, "label": "Asides · 2", "next": "agt_aside1"}
+}

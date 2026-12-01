@@ -140,6 +140,22 @@ enum DebugLaunch {
             }
             return
         }
+        if target.hasPrefix("askdoc/") {
+            let parts = target.split(separator: "/").map(String.init)
+            guard parts.count >= 3 else { return }
+            let doc = Destination.askDoc(session: parts[1], request: parts[2])
+            withTransaction(\.disablesAnimations, true) {
+                navigation.switchTab(.agents)
+                navigation.showIn(.agents, .session(parts[1]))
+            }
+            try? await Task.sleep(for: .seconds(2))
+            navigation.push(doc)
+            if parts.count == 4 {
+                try? await Task.sleep(for: .seconds(2))
+                navigation.askAsideRequest = AskAsideSpot(doc: doc, aside: parts[3])
+            }
+            return
+        }
         guard let route = route(target, navigation: navigation) else { return }
         withTransaction(\.disablesAnimations, true) {
             navigation.switchTab(route.tab)

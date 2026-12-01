@@ -119,6 +119,7 @@ type screen struct {
 	AsideCount   int
 	ForkedFrom   string
 	Beside       bool
+	BesideDoc    bool
 	Guide        guideView
 	Suggestion   string
 	NeedsYou     string
@@ -207,6 +208,9 @@ func mainView(sc screen) sdui.Node {
 	}
 	if card, ok := dockedPermission(sc); ok {
 		children = append(children, card)
+	}
+	if b := sc.View.AskBar; b != nil {
+		children = append(children, askBarNode(sid, *b))
 	}
 	if len(sc.Queue) > 0 {
 		children = append(children, queueView(sc))
@@ -575,6 +579,9 @@ func composer(sc screen) sdui.Node {
 	if w, ok := dockedQuiz(sc); ok {
 		placeholder, hint = w.Labels.SayIt, w.Labels.AnswerHint
 	}
+	if r := v.ComposerRole; r != nil {
+		hint = r.Line
+	}
 	return sdui.Composer(sc.Composer, sdui.ComposerProps{
 		Placeholder: placeholder,
 		Hint:        hint,
@@ -592,7 +599,7 @@ func composer(sc screen) sdui.Node {
 		Context:     contextLabel,
 		Draft:       composerDraftNode(rec.ComposerDraft),
 		Suggestion:  sc.Suggestion,
-		Continue:    continueLabel(sc),
+		Continue:    cmp.Or(continueLabel(sc), askContinue(sc)),
 	})
 }
 

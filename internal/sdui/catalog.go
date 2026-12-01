@@ -117,7 +117,7 @@ var (
 	imageRefsCheck = listOf(objectCheck([]string{"path", "rel"}, imageRefFields))
 
 	documentSizes = []string{"fill", "fit"}
-	documentKinds = []string{"markdown", "artifact"}
+	documentKinds = []string{"markdown", "artifact", "ask"}
 
 	asideStates  = []string{"open", "thinking", "asks", "sent"}
 	columnAligns = []string{"left", "right"}
@@ -238,7 +238,7 @@ var (
 		"markdown": {required: []string{"text"}, props: map[string]propCheck{"text": isString}, children: noChildren},
 		"document": {
 			required:    []string{"html"},
-			props:       map[string]propCheck{"html": isString, "path": isString, "rev": countNumber, "size": oneOf(documentSizes), "anchor": isString, "kind": oneOf(documentKinds)},
+			props:       map[string]propCheck{"html": isString, "path": isString, "rev": countNumber, "size": oneOf(documentSizes), "anchor": isString, "anchorRev": countNumber, "kind": oneOf(documentKinds), "ask": isString, "action": actionCheck},
 			children:    noChildren,
 			interactive: true,
 			check:       documentCheck,
@@ -702,6 +702,14 @@ func documentCheck(_ *validator, n sdui.Node) error {
 	path, _ := n.Props["path"].(string)
 	if n.Props["kind"] == sdui.DocumentArtifact && path != "" && !strings.HasPrefix(path, "/") {
 		return fmt.Errorf("an artifact's path %q must be absolute", path)
+	}
+	ask, _ := n.Props["ask"].(string)
+	action, _ := n.Props["action"].(string)
+	switch {
+	case n.Props["kind"] == sdui.DocumentAsk && (ask == "" || action == ""):
+		return errors.New("an ask document needs its ask state and an action")
+	case n.Props["kind"] != sdui.DocumentAsk && (ask != "" || action != ""):
+		return errors.New("only an ask document takes ask and action")
 	}
 	return nil
 }

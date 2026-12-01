@@ -18,8 +18,11 @@ public struct AsideAnchor: Codable, Sendable, Hashable {
     public var question: String?
     public var message: String?
     public var quote: String?
+    public var askDoc: String?
+    public var askQ: String?
+    public var block: String?
 
-    public init(elicitation: String? = nil, field: Int? = nil, open: String? = nil, option: String? = nil, question: String? = nil, message: String? = nil, quote: String? = nil) {
+    public init(elicitation: String? = nil, field: Int? = nil, open: String? = nil, option: String? = nil, question: String? = nil, message: String? = nil, quote: String? = nil, askDoc: String? = nil, askQ: String? = nil, block: String? = nil) {
         self.elicitation = elicitation
         self.field = field
         self.open = open
@@ -27,10 +30,13 @@ public struct AsideAnchor: Codable, Sendable, Hashable {
         self.question = question
         self.message = message
         self.quote = quote
+        self.askDoc = askDoc
+        self.askQ = askQ
+        self.block = block
     }
 
     public var pairs: [(key: String, value: String)] {
-        [("elicitation", elicitation), ("field", field.map(String.init)), ("open", open), ("option", option), ("question", question), ("message", message), ("quote", quote)]
+        [("elicitation", elicitation), ("field", field.map(String.init)), ("open", open), ("option", option), ("question", question), ("message", message), ("quote", quote), ("askDoc", askDoc), ("askQ", askQ), ("block", block)]
             .compactMap { key, value in value.map { (key, $0) } }
     }
 }

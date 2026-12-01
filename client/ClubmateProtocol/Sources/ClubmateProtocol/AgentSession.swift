@@ -88,6 +88,8 @@ public struct AgentSession: Codable, Sendable, Hashable, Identifiable {
     public var callHeld = false
     public var slotWaits = false
     public var rowGlyph: String?
+    public var askDocs: [String] = []
+    public var askDocLine: String?
     public var numbered = false
     public var needsRank: Int?
     public var agentLabel: String?
@@ -204,6 +206,7 @@ public struct AgentSession: Codable, Sendable, Hashable, Identifiable {
         case limitShare, shareLabel, shareWords, shareDetail, listKey
         case hidden, rowUnder, gateRound, landing, ungated, turnHeld, heldRound
         case aside, canAside, forkedFrom, composerDraft, suggestion, callHeld, slotWaits, rowGlyph, numbered, needsRank, agentLabel, agentWords, docsWaiting
+        case askDocs, askDocLine
         case listGroupKey, listGroupLabel, rowWord, rowLine, rowTone, listOpen, inboxKey, older
     }
 
@@ -303,6 +306,8 @@ public struct AgentSession: Codable, Sendable, Hashable, Identifiable {
         callHeld = try flag(.callHeld)
         slotWaits = try flag(.slotWaits)
         rowGlyph = try optional(.rowGlyph)
+        askDocs = (try? c.decodeIfPresent([String].self, forKey: .askDocs)) ?? []
+        askDocLine = try optional(.askDocLine)
         numbered = try flag(.numbered)
         needsRank = try c.decodeIfPresent(Int.self, forKey: .needsRank)
         agentLabel = try optional(.agentLabel)
@@ -385,6 +390,8 @@ public struct AgentSession: Codable, Sendable, Hashable, Identifiable {
         try c.encodeIfPresent(suggestion, forKey: .suggestion)
         if numbered { try c.encode(numbered, forKey: .numbered) }
         try c.encodeIfPresent(needsRank, forKey: .needsRank)
+        if !askDocs.isEmpty { try c.encode(askDocs, forKey: .askDocs) }
+        try c.encodeIfPresent(askDocLine, forKey: .askDocLine)
         try c.encodeIfPresent(listGroupKey, forKey: .listGroupKey)
         try c.encodeIfPresent(listGroupLabel, forKey: .listGroupLabel)
         try c.encodeIfPresent(rowWord, forKey: .rowWord)
@@ -610,6 +617,7 @@ public struct PendingSummary: Codable, Sendable, Hashable {
         case connect
         case land
         case failed
+        case askDoc
     }
 
     public let kind: Kind

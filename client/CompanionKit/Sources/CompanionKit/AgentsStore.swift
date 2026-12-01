@@ -81,6 +81,8 @@ public final class AgentsStore {
     public private(set) var closingOpen: Set<String> = []
     public private(set) var foldedTasks: Set<String> = []
     public var asidePresentation: [String: AsidePresentation] = [:]
+    public private(set) var askPages: [AskDocKey: AskDocPage] = [:]
+    public private(set) var askErrors: [AskDocKey: String] = [:]
     public private(set) var summaryAsked: [String: Int] = [:]
     @ObservationIgnored private var appliedPrefills: [String: AsidePrefill] = [:]
     private var foldedOnce: Set<String> = []
@@ -1185,6 +1187,36 @@ public final class AgentsStore {
         let reply = try await asideCommand(AsideCommand.busy, ["session": .string(session)])
         guard reply["busy"]?.boolValue == true else { return nil }
         return reply["message"]?.stringValue
+    }
+
+    public func loadAskDoc(_ key: AskDocKey) async {
+        guard let runner else { return }
+        do {
+            let reply = try await runner.command(AskDocCommand.read, workspace: workspace, args: .object(["session": .string(key.session), "request": .string(key.request)]))
+            let page = try AskDocPage(read: reply)
+            if page.state.rev >= askPages[key]?.state.rev ?? 0 { askPages[key] = page }
+            askErrors[key] = nil
+        } catch {
+            askErrors[key] = (error as? RemoteError)?.message ?? error.localizedDescription
+        }
+    }
+
+    public func askEvent(_ key: AskDocKey, _ event: String) async throws {
+        guard let runner else { throw RemoteError.badResponse }
+        let reply = try await runner.command(AskDocCommand.event, workspace: workspace, args: .object(["session": .string(key.session), "request": .string(key.request), "event": .string(event)]))
+        if let state = reply["state"], state.objectValue != nil, let page = askPages[key] {
+            let next = try page.with(state: state)
+            if next.state.rev >= (askPages[key]?.state.rev ?? 0) { askPages[key] = next }
+        }
+        await loadTranscript(key.session, incremental: true)
+    }
+
+    public func asideOpen(_ id: String) -> Bool {
+        listed.first { $0.id == id }.map { $0.isAside && !$0.isClosed } ?? false
+    }
+
+    public func askNote(_ session: String, request: String, text: String) async throws {
+        try await askEvent(AskDocKey(session: session, request: request), AskEvent.json(["op": "docNote", "text": text], add: true))
     }
 
     private func asideCommand(_ command: String, _ args: [String: JSONValue]) async throws -> JSONValue {

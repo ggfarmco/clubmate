@@ -385,6 +385,14 @@ public struct AgentTranscript: Codable, Sendable, Equatable {
         header["pickers"]?.arrayValue?.compactMap(SDUIPicker.init) ?? []
     }
 
+    public var askBar: AskBar? {
+        header["askBar"].flatMap { try? $0.decode(AskBar.self) }
+    }
+
+    public var composerRole: ComposerRole? {
+        header["composerRole"].flatMap { try? $0.decode(ComposerRole.self) }
+    }
+
     public func merging(delta newer: AgentTranscript) -> AgentTranscript {
         let changed = Dictionary(newer.entries.map { ($0.id, $0) }, uniquingKeysWith: { $1 })
         let known = Set(entries.map(\.id))
@@ -456,6 +464,7 @@ public struct TranscriptEntry: Decodable, Sendable, Equatable, Identifiable {
         case compaction(Compaction)
         case openItems(OpenItems)
         case step(GuideStep)
+        case askDoc(AskDocEntry)
         case other(String)
     }
 
@@ -474,10 +483,11 @@ public struct TranscriptEntry: Decodable, Sendable, Equatable, Identifiable {
     let raw: JSONValue
 
     enum CodingKeys: String, CodingKey {
-        case kind, id, turn, at, answeredAt, text, content, tool, plan, toolCall, options, outcome, notice, afk, from, compaction, elicitation, response, completed, stoppable, doc, hidden, docLinks, docCards, images, imageLinks, taskLinks, open, handoff, card, voice, items, overflow, later, toolSummary, gate, heldCalls, gateMessage, quiz, step, questionDocs
+        case kind, id, turn, at, answeredAt, text, content, tool, plan, toolCall, options, outcome, notice, afk, from, compaction, elicitation, response, completed, stoppable, doc, hidden, docLinks, docCards, images, imageLinks, taskLinks, open, handoff, card, voice, items, overflow, later, toolSummary, gate, heldCalls, gateMessage, quiz, step, questionDocs, askDoc
     }
 
     static let outgoingPrefix = "outgoing/"
+    static let askDocKind = "askdoc"
 
     init(outgoing text: String, images: [Data], files: [String] = [], entryID: String = UUID().uuidString) {
         self.entryID = entryID
@@ -525,6 +535,10 @@ public struct TranscriptEntry: Decodable, Sendable, Equatable, Identifiable {
         let text = try c.decodeIfPresent(String.self, forKey: .text) ?? ""
         if raw == "step", let step = try? c.decodeIfPresent(GuideStep.self, forKey: .step) {
             content = .step(step)
+            return
+        }
+        if raw == Self.askDocKind {
+            content = (try? c.decodeIfPresent(AskDocEntry.self, forKey: .askDoc)).flatMap { $0 }.map(Content.askDoc) ?? .other(raw)
             return
         }
         switch TranscriptEntryKind(raw) {

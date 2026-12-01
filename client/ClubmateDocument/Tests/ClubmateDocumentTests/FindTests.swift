@@ -82,10 +82,10 @@ final class FindTests: XCTestCase {
     }
 }
 
-private struct TimedOut: Error {}
+struct TimedOut: Error {}
 
 @MainActor
-private func waitUntil(_ condition: () async throws -> Bool) async throws {
+func waitUntil(_ condition: () async throws -> Bool) async throws {
     let scale = Double(ProcessInfo.processInfo.environment["TEST_TIMEOUT_SCALE"] ?? "").flatMap { $0 > 0 ? $0 : nil } ?? 3
     let deadline = ContinuousClock.now + .seconds(5 * scale)
     while try await !condition() {

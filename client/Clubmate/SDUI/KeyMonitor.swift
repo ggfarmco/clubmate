@@ -96,6 +96,7 @@ final class KeyMonitorView: NSView {
 
     private func accepts(_ event: NSEvent) -> Bool {
         guard installed, let window, event.window === window, !CodeWebView.owns(window.firstResponder) else { return false }
+        if AskDocFocus.owns(window.firstResponder), !AskDocFocus.passes(event) { return false }
         return overTerminals || !(window.firstResponder is TerminalSurfaceView)
     }
 

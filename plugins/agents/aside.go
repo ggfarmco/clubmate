@@ -76,6 +76,11 @@ type asideAnchor struct {
 	Message     string `json:"message,omitempty"`
 	Quote       string `json:"quote,omitempty"`
 	Step        string `json:"step,omitempty"`
+	AskDoc      string `json:"askDoc,omitempty"`
+	AskQ        string `json:"askQ,omitempty"`
+	Block       string `json:"block,omitempty"`
+	Label       string `json:"label,omitempty"`
+	Doc         string `json:"doc,omitempty"`
 }
 
 type asideInfo struct {
@@ -167,6 +172,11 @@ func (a *app) asideCommand(ctx context.Context, cmd pluginsdk.CommandRun, args a
 		return nil, err
 	}
 	an := anchorOf(args.Anchor)
+	if an.AskDoc != "" {
+		if an, err = a.askResolveAnchor(parent, an); err != nil {
+			return nil, err
+		}
+	}
 	if an.Question == "" && an.Option != "" {
 		an.Question = parent.anchorQuestion(an)
 	}
@@ -197,6 +207,12 @@ func anchorOf(pairs []keyValue) asideAnchor {
 			an.Quote = kv.Value
 		case "step":
 			an.Step = kv.Value
+		case "askDoc":
+			an.AskDoc = kv.Value
+		case "askQ":
+			an.AskQ = kv.Value
+		case "block":
+			an.Block = kv.Value
 		}
 	}
 	return an
@@ -217,6 +233,9 @@ func (s *session) anchorQuestion(an asideAnchor) string {
 }
 
 func asideLabel(an asideAnchor) string {
+	if an.AskDoc != "" && an.Option == "" && an.Quote == "" {
+		return asidePrefix + an.Label
+	}
 	if an.Option != "" || an.Step != "" {
 		return asidePrefix + cmp.Or(an.Option, an.Quote)
 	}
@@ -247,6 +266,9 @@ func (a *app) newAside(ctx context.Context, parent *session, an asideAnchor, fro
 }
 
 func asideSeed(an asideAnchor) string {
+	if an.AskDoc != "" {
+		return askAsideSeed(an)
+	}
 	subject := fmt.Sprintf(asidePassage, an.Quote)
 	switch {
 	case an.Step != "":
@@ -368,6 +390,11 @@ func (a *app) asideSendCommand(ctx context.Context, cmd pluginsdk.CommandRun, ar
 		err = a.prefill(parent, an, an.Option, args.Text)
 	case sendDraft:
 		parent.setDraft(draftText(an.Quote, args.Text))
+	case sendNote, sendComment, sendReply, sendDocNote:
+		err = errSendTo
+		if an.AskDoc != "" {
+			err = a.askSendBack(parent, an, args.To, args.Text)
+		}
 	default:
 		err = errSendTo
 	}
@@ -403,6 +430,8 @@ func (a *app) asidePick(workspaceID, id, value string) error {
 
 func (a *app) prefill(parent *session, an asideAnchor, value, note string) error {
 	switch {
+	case an.AskDoc != "":
+		return a.askPrefill(parent, an, value, note)
 	case an.Elicitation != "":
 		spill, err := parent.prefillElicitation(an.Elicitation, an.Field, value, note)
 		if err == nil && spill != "" {
