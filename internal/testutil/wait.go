@@ -16,6 +16,7 @@ const (
 	pollEvery        = 20 * time.Millisecond
 	eventWait        = 10 * time.Second
 	eventReadLimit   = 1000
+	repeatEvery      = time.Second
 )
 
 var timeScale = parseScale(os.Getenv("TEST_TIMEOUT_SCALE"))
@@ -45,6 +46,27 @@ func Poll(cond func() bool, timeout time.Duration) bool {
 		time.Sleep(pollEvery)
 	}
 	return true
+}
+
+func Repeat(t *testing.T, change func(), cond func() bool, timeout time.Duration) {
+	t.Helper()
+	deadline := time.Now().Add(Timeout(timeout))
+	var next time.Time
+	changes := 0
+	for {
+		if now := time.Now(); !now.Before(next) {
+			change()
+			changes++
+			next = now.Add(repeatEvery)
+		}
+		if cond() {
+			return
+		}
+		if time.Now().After(deadline) {
+			require.FailNow(t, "condition not met", "the change was made %d times", changes)
+		}
+		time.Sleep(pollEvery)
+	}
 }
 
 func Never(t *testing.T, cond func() bool, d time.Duration) {
