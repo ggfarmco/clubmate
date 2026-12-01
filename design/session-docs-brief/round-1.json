@@ -1,0 +1,19 @@
+{
+  "title": "Session docs · round 1",
+  "fit": 1200,
+  "intro": [
+    "Claude Design, 1 Dec. Your ask: a button in the session that lists the docs the agent wants to show (Waiting) and the docs it showed before (Shown earlier). Example on every board: \"Review the land gate docs\", 2 waiting, 3 shown earlier.",
+    "A · Header menu (designer's pick): today's chip becomes a fixed \"▤ Docs\" button before ⓘ with a count of waiting docs; it opens a menu with Waiting and Shown earlier. iPhone: a top-bar button, the list as a sheet; iPad: a popover. Low cost; risk: a menu is easy to miss, the header is tight at 640.",
+    "B · Docs page: a \"Transcript | Docs\" switch; ⇧⌘E swaps the transcript for a full-pane list with each doc's first line. Medium cost; risk: you lose the transcript while you look, and two page modes (ask doc, docs) must stay clear.",
+    "C · Composer shelf: waiting docs sit by name above the composer; the shelf unfolds into the full list; no header button. It replaces the phone's interim card. Medium-high cost; risk: crowds the composer area, worst on the phone.",
+    "Rules in all three (a bit past the brief): every docs_open leaves a card at once (waiting = dashed edge); on select one waiting doc opens as today, two or more open the list instead of a popup; folder hint after a title only on a clash or a file-name title; badge neutral, amber only when an ask doc waits; dismiss sends a doc to Shown earlier marked \"dismissed\", a closed session's waiting docs go there \"not opened\"; no limit, / filters past 8 rows. Keys: ⇧⌘E opens the list; j k, ↩ open, ⌥↩ show in transcript, ⌫ dismiss, / filter, ⎋ close."
+  ],
+  "boards": [
+    {"file": "R1-Spec.dc.html", "w": 1480, "title": "Spec · the shared rules, the nine answers per direction, cost and pick", "caption": "S1–S10 hold in all three directions; the table answers questions 1–9 for A, B and C."},
+    {"file": "R1-Mac-1280.dc.html", "w": 4032, "title": "Mac 1280 · Mate dark · list open, 2 waiting + 3 shown", "caption": "A: the menu under \"▤ Docs 2\". B: the Docs page in place of the transcript. C: the shelf over the composer, unfolded."},
+    {"file": "R1-Mac-640.dc.html", "w": 2112, "title": "Mac 640 pane · Mate light · after open, empty", "caption": "Each direction after a doc was opened from the list, and the empty state."},
+    {"file": "R1-iPhone-dark.dc.html", "w": 1512, "title": "iPhone · dark · the button and the list", "caption": "A: top-bar button with a count, list as a sheet. B: the Transcript | Docs switch. C: the shelf above the composer."},
+    {"file": "R1-iPhone-light.dc.html", "w": 2622, "title": "iPhone · light · session list row, quiet state", "caption": "Row words: A \"Wants to show 2 docs\" + \"▤ 2\"; B \"2 new docs\" + a dot; C \"▤ Wants to show Land review +1\". Right of each pair: nothing waits, only Shown earlier."},
+    {"file": "R1-iPad.dc.html", "w": 2524, "title": "iPad 11\" landscape · light · where it differs (A, C)", "caption": "A: a popover from the detail column's top bar. C: the shelf titles side by side in one line."}
+  ]
+}
