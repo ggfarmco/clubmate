@@ -270,7 +270,7 @@ func TestWorktreeIndexRefreshesOnGitChanged(t *testing.T) {
 	git(t, repo, "worktree", "add", "-q", "-b", "pay", filepath.Join(repo, ".worktrees", "pay"))
 	git(t, repo, "switch", "-q", "-c", "other")
 
-	testutil.Eventually(t, func() bool { return len(worktreeIndex(t, h, id)) == 2 }, readyWait)
+	testutil.Repeat(t, func() { git(t, repo, "symbolic-ref", "HEAD", "refs/heads/other") }, func() bool { return len(worktreeIndex(t, h, id)) == 2 }, readyWait)
 }
 
 func TestWorktreeIndexServesTheCacheWithoutABatch(t *testing.T) {

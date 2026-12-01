@@ -46,31 +46,38 @@ func watchRepo(t *testing.T, configure ...func(*rpc.Server)) (*rpc.Client, strin
 	return c, p.ID, w.Watch, real
 }
 
-func awaitFS(t *testing.T, c *rpc.Client, cond func(fsChanged) bool) fsChanged {
+func awaitFS(t *testing.T, c *rpc.Client, change func(), cond func(fsChanged) bool) fsChanged {
 	t.Helper()
-	deadline := time.After(testutil.Timeout(10 * time.Second))
-	for {
-		select {
-		case n := <-c.Notifications():
-			if n.Method != "fs.changed" {
-				continue
+	var got fsChanged
+	testutil.Repeat(t, change, func() bool {
+		for {
+			select {
+			case n := <-c.Notifications():
+				if n.Method != "fs.changed" {
+					continue
+				}
+				var ev fsChanged
+				require.NoError(t, json.Unmarshal(n.Params, &ev))
+				if cond(ev) {
+					got = ev
+					return true
+				}
+			default:
+				return false
 			}
-			var ev fsChanged
-			require.NoError(t, json.Unmarshal(n.Params, &ev))
-			if cond(ev) {
-				return ev
-			}
-		case <-deadline:
-			require.FailNow(t, "no matching fs.changed")
 		}
-	}
+	}, 10*time.Second)
+	return got
+}
+
+func writeFile(t *testing.T, path string) func() {
+	return func() { require.NoError(t, os.WriteFile(path, []byte("a"), 0o644)) }
 }
 
 func TestFSWatchNotifies(t *testing.T) {
 	c, workspaceID, watch, repo := watchRepo(t)
 	a := filepath.Join(repo, "a.txt")
-	require.NoError(t, os.WriteFile(a, []byte("a"), 0o644))
-	ev := awaitFS(t, c, func(ev fsChanged) bool { return slices.Contains(ev.Paths, a) })
+	ev := awaitFS(t, c, writeFile(t, a), func(ev fsChanged) bool { return slices.Contains(ev.Paths, a) })
 	assert.Equal(t, watch, ev.Watch)
 	assert.Equal(t, workspaceID, ev.WorkspaceID)
 	assert.False(t, ev.Overflow)
@@ -93,8 +100,7 @@ func TestFSWatchNotifies(t *testing.T) {
 
 func TestFSWatchOverflow(t *testing.T) {
 	c, _, _, repo := watchRepo(t, func(s *rpc.Server) { rpc.SetFSOverflow(s, 0) })
-	require.NoError(t, os.WriteFile(filepath.Join(repo, "a.txt"), nil, 0o644))
-	ev := awaitFS(t, c, func(ev fsChanged) bool { return ev.Overflow })
+	ev := awaitFS(t, c, writeFile(t, filepath.Join(repo, "a.txt")), func(ev fsChanged) bool { return ev.Overflow })
 	assert.Empty(t, ev.Paths)
 }
 
@@ -120,8 +126,7 @@ func TestFSWatchWorktree(t *testing.T) {
 
 	realMain, err := filepath.EvalSymlinks(main)
 	require.NoError(t, err)
-	git(wt, "commit", "-q", "--allow-empty", "-m", "x")
-	awaitFS(t, c, func(ev fsChanged) bool {
+	awaitFS(t, c, func() { git(wt, "commit", "-q", "--allow-empty", "-m", "x") }, func(ev fsChanged) bool {
 		return slices.ContainsFunc(ev.Paths, func(p string) bool { return strings.HasPrefix(p, filepath.Join(realMain, ".git")+"/") })
 	})
 }
@@ -140,8 +145,7 @@ func TestFSWatchCoversRoots(t *testing.T) {
 	real, err := filepath.EvalSymlinks(selected)
 	require.NoError(t, err)
 	f := filepath.Join(real, "a.txt")
-	require.NoError(t, os.WriteFile(f, []byte("a"), 0o644))
-	awaitFS(t, c, func(ev fsChanged) bool { return slices.Contains(ev.Paths, f) })
+	awaitFS(t, c, writeFile(t, f), func(ev fsChanged) bool { return slices.Contains(ev.Paths, f) })
 }
 
 func TestFSWatchBareWorktreeFiltersGitInternals(t *testing.T) {
@@ -167,9 +171,8 @@ func TestFSWatchBareWorktreeFiltersGitInternals(t *testing.T) {
 
 	realBare, err := filepath.EvalSymlinks(bare)
 	require.NoError(t, err)
-	git(wt, "commit", "-q", "--allow-empty", "-m", "x")
 	var paths []string
-	awaitFS(t, c, func(ev fsChanged) bool {
+	awaitFS(t, c, func() { git(wt, "commit", "-q", "--allow-empty", "-m", "x") }, func(ev fsChanged) bool {
 		paths = append(paths, ev.Paths...)
 		return slices.ContainsFunc(paths, func(p string) bool {
 			return strings.HasPrefix(p, realBare+"/refs/heads/") || strings.HasPrefix(p, realBare+"/worktrees/")
