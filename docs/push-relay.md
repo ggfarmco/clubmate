@@ -40,6 +40,25 @@ clubmate-push-relay token ls -tokens <file>           # lists names, a self-sign
 
 `token add` refuses a name that starts with `k-`: those are for self sign-up.
 
+### Stats
+
+```
+clubmate-push-relay stats -tokens <file> [-devices <file>]
+```
+
+Reads the two files and prints how many Macs use the relay; it changes nothing and needs no running relay. On the VM: `ssh <vm>.exe.xyz '~/push-relay/clubmate-push-relay stats -tokens ~/push-relay/state/tokens -devices ~/push-relay/state/devices.json'`.
+
+| Line | Counts |
+|---|---|
+| `self-signed Macs N (live M)` | `k-` lines; live = not expired (see [Self sign-up](#self-sign-up)) |
+| `hand-made tokens` | lines from `token add` |
+| `live, never used` | live `k-` lines with no `used=` |
+| `used in 1 / 7 / 30 days` | live `k-` lines whose `used=` is in that window |
+| `(re)signed up in 7 / 30 days` | live `k-` lines whose `at=` is in that window; a sign-up again with the same key moves `at=`, so this is not a count of new installs (`signup k-… new` in the log is) |
+| `devices N on M Macs` | device tokens of live and hand-made Macs, and how many of them have at least one |
+
+A self-signed Mac is one install key, so one install, not one person; a Mac shows up only after its companion access was on. `used=` on disk is up to an hour behind the running relay, and so is "live": a Mac used in the last hour can show as expired when its `used=` on disk is over 90 days old, or missing with an `at=` over 7 days old. Expired lines are counted in `self-signed Macs` until the relay removes them (hourly).
+
 The token itself is never stored on the relay; lose it and `token rm` + `token add` the Mac again.
 
 ## API
