@@ -12,6 +12,10 @@ html.ask #doc {
   padding: 8px var(--inset, 24px) calc(var(--bottom, 0px) + 56px);
 }
 
+@media (hover: hover) {
+  html.ask #doc { padding-left: max(var(--inset, 24px), 36px); padding-right: max(var(--inset, 24px), 36px); }
+}
+
 html.ask.dock #doc { padding-bottom: 96px; }
 
 html.ask #doc > * { max-width: min(100%, 780px); }
@@ -449,6 +453,7 @@ figure.cm-figure, figure.cm-excerpt {
 .fb .mermaid-diagram svg { max-width: none; display: block; margin: 0 auto; }
 .fb svg.chart { display: block; max-width: 100%; cursor: zoom-in; }
 .fb > svg, .fb > img { display: block; max-width: 100%; margin: 0 auto; cursor: zoom-in; }
+.fb > svg:not([font-family]), html.ask .lightbox-stage > svg:not(.chart):not([font-family]) { font-family: -apple-system, system-ui, sans-serif; }
 .fb { max-height: 400px; overflow: auto; }
 figure.cm-figure > figcaption { padding: 4px 12px 8px; color: var(--muted); font-size: 0.85em; }
 

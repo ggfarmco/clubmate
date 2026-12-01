@@ -84,7 +84,7 @@ An ask doc (`DocumentKind.ask`, see [agents](agents.md#ask-doc)) is a page of th
 - A new `ask` with the same body calls `window.clubmate.setAsk(json)`: no reload, no reset of an open field, its text, the focus, the block cursor or the scroll. A new `rev` of the body swaps it as in a Markdown doc and then sets the state again. `DocumentAsk.focus(target, urgent:)` calls `window.clubmate.askFocus` (the touch bar's Next, and its Send with open questions).
 - Events go out as `{type: "ask", event}` on the `clubmate` handler; `DocumentWebView(onAsk:)` gets each event as a JSON string (sorted keys), unchanged, with the ops of build.md § 4. A mermaid error of an ask doc is an event `mermaidError {fig, message}`, once per figure and message.
 - The theme decides two things for this page: `dock` (the Mac: the footer is in the page and "Open in nvim" shows) and `bottom` (a bottom inset in px for the native bar on touch, which has no footer in the page).
-- Charts are drawn from `data-chart` as SVG at the column width and again on resize; a diagram scales down until its text is 8 px, a figure body is at most 400 px high. A click or ↩ enlarges any figure in the diagram view, with Comment. Keys: `docs/shortcuts.md` § Ask doc page.
+- Charts are drawn from `data-chart` as SVG at the column width and again on resize; a diagram scales down until its text is 8 px, a drawing's SVG text without its own `font-family` is in the system sans font (the one an agent sizes its boxes for), a figure body is at most 400 px high. A click or ↩ enlarges any figure in the diagram view, with Comment. Keys: `docs/shortcuts.md` § Ask doc page.
 
 ## Find
 
