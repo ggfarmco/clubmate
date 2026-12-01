@@ -36,6 +36,7 @@ killed() {
   [[ -n "${RUN:-}" ]] && at="while watching release run $RUN; check it and the v$VERSION tag by hand"
   stuck "ship.sh got SIG$1 $at"
 }
+trap 'rm -f "${NOTES:-}"' EXIT
 trap 'killed TERM' TERM
 trap 'killed HUP' HUP
 trap 'killed INT' INT
@@ -104,7 +105,10 @@ else
   git tag "v$VERSION" "$SHA" || stuck "tagging failed"
 fi
 rm -f "$NOTES"
-git push -q origin "v$VERSION" || stuck "tag push failed"
+if ! git push -q origin "v$VERSION"; then
+  git tag -d "v$VERSION" >/dev/null
+  stuck "tag push failed; local tag v$VERSION deleted; if origin has v$VERSION anyway, check it with git ls-remote --tags origin v$VERSION"
+fi
 TAGGED=1
 
 RUN="$(run_of "${BEFORE:-0}" --workflow release.yml --branch "v$VERSION" --commit "$SHA")"

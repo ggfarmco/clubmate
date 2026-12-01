@@ -48,7 +48,7 @@ func TestAvailabilityOpensClosedTerritoriesAndClosesExcludedOnes(t *testing.T) {
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	require.NoError(t, err)
 	p := &planner{
-		c:   &client{base: srv.URL, http: srv.Client(), tokens: &tokenSource{keyID: "K", issuer: "I", key: key}},
+		c:   &client{base: srv.URL, host: srv.Listener.Addr().String(), http: srv.Client(), tokens: &tokenSource{keyID: "K", issuer: "I", key: key}},
 		s:   store{AllTerritories: true, ExcludedTerritories: []string{"CHN"}},
 		app: &resource{ID: "app1"},
 	}

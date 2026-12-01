@@ -81,8 +81,8 @@ esac
 EOF
 chmod +x "$TMP/gh"
 
-ship() {
-  local name="$1" ci_later="$2" claude="$3" status=0
+ship_setup() {
+  local name="$1" ci_later="$2" claude="$3"
   STATE="$TMP/$name"
   ORIGIN="$STATE/origin.git"
   WORK="$STATE/repo"
@@ -103,9 +103,18 @@ ship() {
   printf '#!/bin/bash\ncat >/dev/null\n%s\n' "$claude" >"$STATE/claude"
   chmod +x "$STATE/claude"
   export STATE ORIGIN VERSION GREEN CI_LATER="$ci_later"
+}
+
+ship_run() {
+  local status=0
   SHIP_GH="$TMP/gh" SHIP_CLUBMATE="$STATE/clubmate" SHIP_CLAUDE="$STATE/claude" SHIP_POLL_SECONDS=0 \
     "$WORK/scripts/release/ship.sh" "$VERSION" "$SHA" ws_test >"$STATE/out" 2>&1 || status=$?
-  ((status == 0)) || fail "ship.sh exited $status"
+  return "$status"
+}
+
+ship() {
+  ship_setup "$@"
+  ship_run || fail "ship.sh exited $?"
   (($(cat "$STATE/views" 2>/dev/null || echo 0) >= 3)) || fail "ship.sh did not wait for queued ci run 50 to start"
   [[ -e "$STATE/tagged-while-queued" ]] && fail "ship.sh pushed the tag while ci run 50 was queued"
   grep -qx "release run 200" "$STATE/out" || fail "ship.sh did not pick the new release run 200"
@@ -151,6 +160,16 @@ for want in "backlog.add" "epic/flaky" "[ci run 40](https://github.com/ggfarmco/
   grep -qF -- "$want" "$STATE/notify.log" || fail "the flaky tests of the green commit's ci run 40 were not filed: no $want"
 done
 echo "ok: ship.sh ships the newest green commit when the ci run was replaced"
+
+ship_setup pushfail '{"status":"in_progress","conclusion":""}' "exit 1"
+printf '#!/bin/sh\nif [ -e "%s/reject" ]; then rm "%s/reject"; exit 1; fi\n' "$STATE" "$STATE" >"$ORIGIN/hooks/pre-receive"
+chmod +x "$ORIGIN/hooks/pre-receive"
+touch "$STATE/reject"
+ship_run && fail "ship.sh succeeded although the tag push was refused"
+git -C "$WORK" rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null && fail "ship.sh left the local tag v$VERSION after a refused push"
+ship_run || fail "ship.sh did not tag again after a refused push"
+[[ "$(tag_sha)" == "$SHA" ]] || fail "tag v$VERSION is not on $SHA after the retry"
+echo "ok: a refused tag push deletes the local tag and the next run tags"
 
 notes_from() {
   printf '#!/bin/bash\ncat >/dev/null\n%s\n' "$1" >"$TMP/claude"

@@ -177,6 +177,9 @@ func (p *planner) upload(ctx context.Context, setID string, f shot) error {
 		return err
 	}
 	for _, op := range ops {
+		if op.Offset < 0 || op.Length < 0 || op.Offset+op.Length > len(data) {
+			return fmt.Errorf("upload operation at %d with length %d is outside the %d byte file", op.Offset, op.Length, len(data))
+		}
 		if err := p.c.put(ctx, op, data[op.Offset:op.Offset+op.Length]); err != nil {
 			return err
 		}
