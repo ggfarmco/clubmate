@@ -243,3 +243,63 @@ func TestOutcomeIndexLandingIsBuiltByTheLander(t *testing.T) {
 	assert.Equal(t, lander, row.Landing.Builder)
 	assert.Empty(t, row.Landing.Fixers)
 }
+
+func TestOutcomeHandedOffChildLandsInItsArmAndTreeOnce(t *testing.T) {
+	t.Parallel()
+	f := startGit(t, map[string]any{
+		"configs": []map[string]any{
+			{"id": "model", "name": "Model", "category": "model", "type": "select", "currentValue": "default", "options": []map[string]string{{"value": "default", "name": "Default"}, {"value": "opus", "name": "Opus"}, {"value": "sonnet", "name": "Sonnet"}}},
+		},
+		"prompt": []map[string]any{usageCost("[Clubmate handoff]", 3), usageCost("build it", 2)},
+	})
+	repo := newRepo(t)
+	workspace := f.workspace(t, repo)
+	parent := f.newLander(t, workspace)
+	f.prompt(t, workspace, parent, "orchestrate")
+	f.waitStatus(t, workspace, parent, "done")
+	kid := f.newChild(t, workspace, parent, map[string]any{"branch": "c1", "prompt": "build it", "model": "auto", "kind": "feature", "size": "S"})
+	f.waitBranchChildDone(t, workspace, kid.Session)
+	var handed, lander struct {
+		Session string `json:"session"`
+	}
+	require.NoError(t, f.run(t, workspace, "agents.handoff", map[string]any{"session": kid.Session}, &handed))
+	f.waitStatus(t, workspace, handed.Session, "done")
+	require.NoError(t, f.run(t, workspace, "agents.handoff", map[string]any{"session": parent}, &lander))
+	f.waitStatus(t, workspace, lander.Session, "done")
+	require.NoError(t, f.run(t, workspace, "agents.config", map[string]any{"session": lander.Session, "id": "finish", "value": "merge"}, nil))
+	var listed []expListed
+	require.NoError(t, f.run(t, workspace, "agents.sessions", map[string]any{}, &listed))
+	exp := func(id string) any {
+		return listed[slices.IndexFunc(listed, func(r expListed) bool { return r.ID == id })].Exp
+	}
+	assert.Equal(t, exp(kid.Session), exp(handed.Session))
+	write(t, filepath.Join(kid.Worktree, "c.go"), "c\n")
+	git(t, kid.Worktree, "add", ".")
+	git(t, kid.Worktree, "commit", "-qm", "c")
+
+	require.NoError(t, f.runAs(t, workspace, lander.Session, "git.land", map[string]any{"path": kid.Worktree, "message": "feat: c"}, nil))
+
+	var out struct {
+		Arms []struct {
+			N                 int     `json:"n"`
+			Landed            int     `json:"landed"`
+			MeanCostToLanding float64 `json:"meanCostToLanding"`
+		} `json:"arms"`
+		Trees []struct {
+			Root         string `json:"root"`
+			Children     int    `json:"children"`
+			MainLandings int    `json:"mainLandings"`
+		} `json:"trees"`
+	}
+	testutil.Eventually(t, func() bool {
+		return f.run(t, workspace, "agents.outcomes", map[string]any{}, &out) == nil && len(out.Arms) == 1 && out.Arms[0].Landed == 1
+	}, wait)
+	assert.Equal(t, 1, out.Arms[0].N)
+	first := f.outcome(t, workspace, kid.Session, func(outcomeRow) bool { return true })
+	last := f.outcome(t, workspace, handed.Session, func(r outcomeRow) bool { return r.Landing != nil })
+	assert.Equal(t, []float64{2, 5}, []float64{first.Cost, last.Cost})
+	assert.InDelta(t, 7, out.Arms[0].MeanCostToLanding, 1e-9)
+	assert.InDelta(t, 7, last.CostToLanding, 1e-9)
+	require.Len(t, out.Trees, 1)
+	assert.Equal(t, []any{parent, 1, 1}, []any{out.Trees[0].Root, out.Trees[0].Children, out.Trees[0].MainLandings})
+}

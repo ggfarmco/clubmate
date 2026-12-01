@@ -174,3 +174,18 @@ func TestOutcomeArmsShareRepairsOnlyAmongLandingsOldEnoughToBeRepaired(t *testin
 	require.Len(t, got, 1)
 	assert.Equal(t, []any{3, 2, 0.5, 0.25}, []any{got[0].Landed, got[0].Matured, got[0].RepairedShare, got[0].MeanRepairWeight})
 }
+
+func TestOutcomeTreesSkipALandingWhoseOwnerIsNotListed(t *testing.T) {
+	t.Parallel()
+	at := time.Date(2026, 11, 19, 12, 0, 0, 0, time.UTC)
+	in := treeInput{
+		journal:    outcomeJournal{landings: []outcomeEntry{{Type: outcomeLanding, At: at, Workspace: "w", Landing: &landingOutcome{Lander: "night", Into: "main", Squash: "s"}}}},
+		recs:       map[string]record{"day": {ID: "day", Workspace: "w", CreatedAt: at}},
+		match:      func(string, time.Time) bool { return true },
+		factsOf:    func(string) (sessionOutcome, bool) { return sessionOutcome{}, false },
+		costOf:     func(string) float64 { return 0 },
+		landingRow: func(outcomeEntry) landingRow { return landingRow{} },
+	}
+
+	assert.Empty(t, buildTrees(t.Context(), in))
+}
