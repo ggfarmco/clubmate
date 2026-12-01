@@ -12,7 +12,10 @@ import (
 	"time"
 )
 
-const apiBase = "https://api.appstoreconnect.apple.com"
+const (
+	apiHost = "api.appstoreconnect.apple.com"
+	apiBase = "https://" + apiHost
+)
 
 var errNotFound = errors.New("not found")
 
@@ -44,12 +47,13 @@ type apiError struct {
 
 type client struct {
 	base   string
+	host   string
 	http   *http.Client
 	tokens *tokenSource
 }
 
 func newClient(tokens *tokenSource) *client {
-	return &client{base: apiBase, http: &http.Client{Timeout: 2 * time.Minute}, tokens: tokens}
+	return &client{base: apiBase, host: apiHost, http: &http.Client{Timeout: 2 * time.Minute}, tokens: tokens}
 }
 
 func (c *client) one(ctx context.Context, path string) (*resource, []resource, error) {
@@ -157,9 +161,15 @@ func (c *client) request(ctx context.Context, method, path string, body any) (*h
 		}
 		reader = bytes.NewReader(data)
 	}
+	if !strings.HasPrefix(path, "/") {
+		return nil, fmt.Errorf("%s %s: path must start with /", method, path)
+	}
 	req, err := http.NewRequestWithContext(ctx, method, c.base+path, reader)
 	if err != nil {
 		return nil, err
+	}
+	if req.URL.Host != c.host {
+		return nil, fmt.Errorf("%s %s: host %q is not the API host %q", method, path, req.URL.Host, c.host)
 	}
 	token, err := c.tokens.Token()
 	if err != nil {

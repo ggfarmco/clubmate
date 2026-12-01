@@ -16,3 +16,14 @@ func TestRepoStoreLeavesOutChinaMainlandOnly(t *testing.T) {
 	require.True(t, s.available("USA"))
 	require.True(t, s.available("HKG"))
 }
+
+func TestValidateRequiresIdentityAndRefusesExclusionsWithoutAllTerritories(t *testing.T) {
+	ok := store{BundleID: "a.b", Version: "1.0", Locale: "en-US", AllTerritories: true, ExcludedTerritories: []string{"CHN"}}
+	require.NoError(t, ok.validate())
+
+	err := store{ExcludedTerritories: []string{"CHN"}}.validate()
+	require.ErrorContains(t, err, "bundleId is required")
+	require.ErrorContains(t, err, "version is required")
+	require.ErrorContains(t, err, "locale is required")
+	require.ErrorContains(t, err, "excludedTerritories needs allTerritories")
+}

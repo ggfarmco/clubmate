@@ -68,6 +68,18 @@ func (s store) validate() error {
 		{field: "review.notes", value: s.Review.Notes, max: 4000},
 	}
 	var errs []error
+	for _, r := range []struct{ field, value string }{
+		{"bundleId", s.BundleID},
+		{"version", s.Version},
+		{"locale", s.Locale},
+	} {
+		if r.value == "" {
+			errs = append(errs, fmt.Errorf("store %s is required", r.field))
+		}
+	}
+	if !s.AllTerritories && len(s.ExcludedTerritories) > 0 {
+		errs = append(errs, errors.New("store excludedTerritories needs allTerritories true"))
+	}
 	for _, l := range limits {
 		if n := utf8.RuneCountInString(l.value); n > l.max {
 			errs = append(errs, fmt.Errorf("store %s has %d characters, App Store Connect allows %d", l.field, n, l.max))
