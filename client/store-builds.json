@@ -1,0 +1,18 @@
+[
+  {
+    "version": "1.0",
+    "build": 1466,
+    "commit": "65724df41858595de036b14c30cd7538fefe1e7b",
+    "note": "built from an unsquashed branch based on main commit 65724df41 (count 1465) plus one Info.plist commit; its decoder sources equal 65724df41",
+    "gaps": {
+      "enums-pending-kind": ["askDoc"]
+    }
+  },
+  {
+    "version": "1.1",
+    "build": 1512,
+    "commit": "7a8856a045930ae1c40542ed3cf5d47573bf49d9",
+    "note": "submitted on 1 Dec 2026, in review",
+    "gaps": {}
+  }
+]

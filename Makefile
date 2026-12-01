@@ -61,6 +61,7 @@ test:
 	scripts/release/deltas-test.sh
 	scripts/release/check-workflows.sh
 	$(MAKE) document-test
+	$(MAKE) store-contract
 	$(MAKE) lint-tests
 
 BASE ?= $(shell git merge-base HEAD main)
@@ -119,6 +120,9 @@ gallery-smoke:
 companion-kit-test:
 	cd client/CompanionKit && swift test
 
+store-contract:
+	scripts/store-contract.sh
+
 companion:
 	cd client && xcodegen generate --spec companion.yml && xcodebuild -project Companion.xcodeproj -scheme Companion -sdk iphonesimulator -configuration Debug -derivedDataPath ../build/CompanionDerivedData CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual build
 
@@ -158,7 +162,7 @@ companion-e2e: build
 	scripts/companion-e2e/run.sh $(COMPANION_E2E_SIM) "$(COMPANION_SIM_TYPE)" && \
 	scripts/companion-e2e/run.sh $(COMPANION_E2E_SIM)-ipad "$(COMPANION_E2E_IPAD_TYPE)" CompanionE2ETests/HardwareKeyboardTests
 
-.PHONY: build run-core hooks test document-test test-stress lint lint-tests push-relay push-relay-linux ghostty app app-release run-app protocol-test kit-test nvim-distro nvim-test bundle-smoke gallery-smoke companion-kit-test companion companion-archive companion-validate companion-upload companion-store companion-ui-test companion-e2e mac-ui-test
+.PHONY: store-contract build run-core hooks test document-test test-stress lint lint-tests push-relay push-relay-linux ghostty app app-release run-app protocol-test kit-test nvim-distro nvim-test bundle-smoke gallery-smoke companion-kit-test companion companion-archive companion-validate companion-upload companion-store companion-ui-test companion-e2e mac-ui-test
 
 mac-ui-test:
 	mkdir -p build/mac-ui

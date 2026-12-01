@@ -1,0 +1,302 @@
+[
+  {
+    "workspaceId": "prj_00000000000000f1",
+    "slot": "backlog.sidebar",
+    "owner": "backlog",
+    "rev": 1,
+    "tree": {
+      "type": "stack",
+      "props": {
+        "direction": "vertical"
+      },
+      "children": [
+        {
+          "type": "stack",
+          "props": {
+            "direction": "horizontal"
+          },
+          "children": [
+            {
+              "type": "text",
+              "props": {
+                "style": "strong",
+                "text": "Backlog"
+              }
+            },
+            {
+              "type": "text",
+              "props": {
+                "style": "muted",
+                "text": "4 open"
+              }
+            },
+            {
+              "type": "spacer"
+            },
+            {
+              "type": "button",
+              "id": "newTask",
+              "props": {
+                "action": "newOpen",
+                "icon": "plus",
+                "iconOnly": true,
+                "label": "New task",
+                "variant": "ghost"
+              }
+            }
+          ]
+        },
+        {
+          "type": "textField",
+          "id": "search",
+          "props": {
+            "action": "search",
+            "live": true,
+            "placeholder": "Search, or a #number"
+          }
+        },
+        {
+          "type": "tabs",
+          "id": "tags",
+          "props": {
+            "action": "filter",
+            "items": [
+              {
+                "badge": "4",
+                "id": "all",
+                "label": "All"
+              },
+              {
+                "badge": "1",
+                "id": "tag:release",
+                "label": "release"
+              }
+            ],
+            "selected": "all"
+          }
+        },
+        {
+          "type": "scroll",
+          "children": [
+            {
+              "type": "tree",
+              "id": "tasks",
+              "props": {
+                "items": [
+                  {
+                    "action": true,
+                    "children": [
+                      {
+                        "detail": "#3",
+                        "id": "3",
+                        "label": "Fix the crash",
+                        "menu": [
+                          {
+                            "action": "status.todo",
+                            "label": "Move to Todo"
+                          },
+                          {
+                            "action": "status.idea",
+                            "label": "Move to Idea"
+                          },
+                          {
+                            "action": "status.not-now",
+                            "label": "Move to Not now"
+                          },
+                          {
+                            "action": "done",
+                            "label": "Mark Done"
+                          },
+                          {
+                            "action": "closeOpen",
+                            "label": "Won't Do…"
+                          },
+                          {
+                            "action": "release",
+                            "label": "Release"
+                          },
+                          {
+                            "action": "priority.high",
+                            "label": "Priority High"
+                          },
+                          {
+                            "action": "priority.low",
+                            "label": "Priority Low"
+                          },
+                          {
+                            "action": "delete",
+                            "confirm": "Delete task #3?",
+                            "label": "Delete"
+                          }
+                        ]
+                      }
+                    ],
+                    "detail": "1",
+                    "expanded": true,
+                    "hasChildren": true,
+                    "id": "group:in_progress",
+                    "label": "In progress"
+                  },
+                  {
+                    "action": true,
+                    "children": [
+                      {
+                        "detail": "#1",
+                        "icon": "exclamationmark.2",
+                        "id": "1",
+                        "label": "Plan the release",
+                        "menu": [
+                          {
+                            "action": "status.idea",
+                            "label": "Move to Idea"
+                          },
+                          {
+                            "action": "status.not-now",
+                            "label": "Move to Not now"
+                          },
+                          {
+                            "action": "done",
+                            "label": "Mark Done"
+                          },
+                          {
+                            "action": "closeOpen",
+                            "label": "Won't Do…"
+                          },
+                          {
+                            "action": "priority.normal",
+                            "label": "Priority Normal"
+                          },
+                          {
+                            "action": "priority.low",
+                            "label": "Priority Low"
+                          },
+                          {
+                            "action": "delete",
+                            "confirm": "Delete task #1?",
+                            "label": "Delete"
+                          }
+                        ]
+                      }
+                    ],
+                    "detail": "1",
+                    "expanded": true,
+                    "hasChildren": true,
+                    "id": "group:todo",
+                    "label": "Todo"
+                  },
+                  {
+                    "action": true,
+                    "children": [
+                      {
+                        "detail": "#2",
+                        "icon": "arrow.down",
+                        "id": "2",
+                        "label": "Write the docs",
+                        "menu": [
+                          {
+                            "action": "status.todo",
+                            "label": "Move to Todo"
+                          },
+                          {
+                            "action": "status.not-now",
+                            "label": "Move to Not now"
+                          },
+                          {
+                            "action": "done",
+                            "label": "Mark Done"
+                          },
+                          {
+                            "action": "closeOpen",
+                            "label": "Won't Do…"
+                          },
+                          {
+                            "action": "priority.high",
+                            "label": "Priority High"
+                          },
+                          {
+                            "action": "priority.normal",
+                            "label": "Priority Normal"
+                          },
+                          {
+                            "action": "delete",
+                            "confirm": "Delete task #2?",
+                            "label": "Delete"
+                          }
+                        ]
+                      }
+                    ],
+                    "detail": "1",
+                    "expanded": true,
+                    "hasChildren": true,
+                    "id": "group:idea",
+                    "label": "Idea"
+                  },
+                  {
+                    "action": true,
+                    "children": [
+                      {
+                        "detail": "#5",
+                        "id": "5",
+                        "label": "Closed as not_now",
+                        "menu": [
+                          {
+                            "action": "status.todo",
+                            "label": "Move to Todo"
+                          },
+                          {
+                            "action": "status.idea",
+                            "label": "Move to Idea"
+                          },
+                          {
+                            "action": "done",
+                            "label": "Mark Done"
+                          },
+                          {
+                            "action": "closeOpen",
+                            "label": "Won't Do…"
+                          },
+                          {
+                            "action": "priority.high",
+                            "label": "Priority High"
+                          },
+                          {
+                            "action": "priority.low",
+                            "label": "Priority Low"
+                          },
+                          {
+                            "action": "delete",
+                            "confirm": "Delete task #5?",
+                            "label": "Delete"
+                          }
+                        ]
+                      }
+                    ],
+                    "detail": "1",
+                    "expanded": true,
+                    "hasChildren": true,
+                    "id": "group:not_now",
+                    "label": "Not now"
+                  },
+                  {
+                    "action": true,
+                    "detail": "1",
+                    "hasChildren": true,
+                    "id": "group:done",
+                    "label": "Done"
+                  },
+                  {
+                    "action": true,
+                    "detail": "1",
+                    "hasChildren": true,
+                    "id": "group:wont_do",
+                    "label": "Won't do"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  }
+]

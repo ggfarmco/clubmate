@@ -466,3 +466,5 @@ func (u *utterance) recognizing() bool {
 func (u *utterance) terminal() bool {
 	return u.state.Phase == phaseDone || u.state.Phase == phaseError || u.state.Phase == phaseCancelled
 }
+
+var phases = []string{phaseLoading, phaseListening, phaseSending, phaseThinking, phaseConfirm, phaseDone, phaseError, phaseCancelled}

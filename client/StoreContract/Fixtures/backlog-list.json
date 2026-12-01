@@ -1,0 +1,90 @@
+{
+  "tasks": [
+    {
+      "id": 1,
+      "title": "Plan the release",
+      "description": "Steps:\n- build\n- ship",
+      "status": "todo",
+      "priority": "high",
+      "tags": [
+        "release"
+      ],
+      "links": [
+        {
+          "kind": "blocks",
+          "task": 2
+        }
+      ],
+      "note": "waits for QA",
+      "createdBy": "user",
+      "createdAt": "2026-10-30T09:41:00Z",
+      "updatedAt": "2026-10-30T09:41:00Z"
+    },
+    {
+      "id": 3,
+      "title": "Fix the crash",
+      "status": "in_progress",
+      "priority": "normal",
+      "claimedBy": "agt_00000000000000a1",
+      "claimedAt": "2026-10-30T09:41:00Z",
+      "claimedFrom": "todo",
+      "createdBy": "user",
+      "createdAt": "2026-10-30T09:41:00Z",
+      "updatedAt": "2026-10-30T09:41:00Z"
+    },
+    {
+      "id": 5,
+      "title": "Closed as not_now",
+      "status": "not_now",
+      "priority": "normal",
+      "createdBy": "user",
+      "createdAt": "2026-10-30T09:41:00Z",
+      "updatedAt": "2026-10-30T09:41:00Z"
+    },
+    {
+      "id": 2,
+      "title": "Write the docs",
+      "status": "idea",
+      "priority": "low",
+      "links": [
+        {
+          "kind": "blocked_by",
+          "task": 1
+        }
+      ],
+      "createdBy": "user",
+      "createdAt": "2026-10-30T09:41:00Z",
+      "updatedAt": "2026-10-30T09:41:00Z"
+    },
+    {
+      "id": 6,
+      "title": "Closed as wont_do",
+      "status": "wont_do",
+      "priority": "normal",
+      "note": "Won't do: superseded",
+      "createdBy": "user",
+      "createdAt": "2026-10-30T09:41:00Z",
+      "updatedAt": "2026-10-30T09:41:00Z"
+    },
+    {
+      "id": 4,
+      "title": "Closed as done",
+      "status": "done",
+      "priority": "normal",
+      "createdBy": "user",
+      "createdAt": "2026-10-30T09:41:00Z",
+      "updatedAt": "2026-10-30T09:41:00Z"
+    }
+  ],
+  "removed": [],
+  "order": [
+    1,
+    3,
+    5,
+    2,
+    6,
+    4
+  ],
+  "cursor": "cursor",
+  "delta": false
+}
