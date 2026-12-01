@@ -64,6 +64,20 @@ html.ask kbd.k {
   padding: 8px var(--inset, 24px);
 }
 
+html.native-chrome #ask-top {
+  position: static;
+  background: none;
+  border-bottom: 0;
+  padding: 4px var(--inset, 24px) 0;
+}
+
+html.native-chrome #ask-top > * { max-width: min(100%, 780px); }
+html.native-chrome .ask-title { margin: 0; font-size: 1.6em; line-height: 1.2; font-weight: 700; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+html.native-chrome .ask-line { margin-top: 4px; color: var(--muted); font-size: 0.8em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html.native-chrome .ask-lead.tone-warning { color: var(--warning); }
+html.native-chrome .ask-lead.tone-success { color: var(--success); }
+html.native-chrome .ask-lead.tone-danger { color: var(--danger); }
+
 .ask-row { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .ask-title { font-weight: 600; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ask-spacer { flex: 1; min-width: 0; }

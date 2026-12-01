@@ -61,6 +61,16 @@ final class AskDocUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Sent"].exists)
     }
 
+    func testTheDocMenuIsInTheNavigationBarNotInThePage() {
+        let app = launch(Self.doc)
+        let more = app.buttons["askdoc.more"]
+        XCTAssertTrue(more.waitForExistence(timeout: 20))
+        XCTAssertFalse(app.webViews.buttons["More"].exists)
+        more.tap()
+        XCTAssertTrue(app.buttons["Dismiss…"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Asides · 2"].exists)
+    }
+
     func testALongTitleKeepsTheBarsOpenButtonOnOneLine() {
         let app = launch("push:session/agt_00000000000000d1")
         let open = app.buttons["askdoc.bar.open"]

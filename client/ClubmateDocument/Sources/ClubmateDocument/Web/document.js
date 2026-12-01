@@ -106,6 +106,7 @@
     root.classList.toggle('aside', style.getPropertyValue('--aside').trim() !== '');
     root.classList.toggle('chat', style.getPropertyValue('--chat').trim() !== '');
     root.classList.toggle('dock', style.getPropertyValue('--dock').trim() !== '');
+    root.classList.toggle('native-chrome', style.getPropertyValue('--native-chrome').trim() !== '');
   };
 
   const fade = (code) => code.parentElement.classList.toggle('more', code.scrollWidth - code.clientWidth - code.scrollLeft > 1);

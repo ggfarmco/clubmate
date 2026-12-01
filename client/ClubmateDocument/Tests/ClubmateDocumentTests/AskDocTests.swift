@@ -20,7 +20,7 @@ final class AskDocTests: XCTestCase {
         return String(decoding: try JSONSerialization.data(withJSONObject: object), as: UTF8.self)
     }
 
-    private func open(width: CGFloat = 1100, height: CGFloat = 700, dock: Bool = false, body: String? = nil, mutate: (inout [String: Any]) -> Void = { _ in }) async throws -> (DocumentController, Events) {
+    private func open(width: CGFloat = 1100, height: CGFloat = 700, dock: Bool = false, nativeChrome: Bool = false, body: String? = nil, mutate: (inout [String: Any]) -> Void = { _ in }) async throws -> (DocumentController, Events) {
         let page = DocumentController(kind: .ask)
         let events = Events()
         page.onAsk = { json in
@@ -29,6 +29,7 @@ final class AskDocTests: XCTestCase {
         page.webView.frame = CGRect(x: 0, y: 0, width: width, height: height)
         var theme = DocumentTheme.mate(dark: true)
         theme.dock = dock
+        theme.nativeChrome = nativeChrome
         let html = try body ?? fixture("askdoc-body", "html")
         page.show(DocumentContent(path: "ask:ask-3", html: html, rev: 1, kind: .ask, ask: try state(mutate)), theme: theme, size: .fill)
         await page.settled()
@@ -280,6 +281,31 @@ final class AskDocTests: XCTestCase {
         XCTAssertEqual(menu, true)
         _ = try await run(page, "document.querySelector('#ask-footer .btn.primary').click()")
         try await expectEvent(events, ["op": "next"], after: 0)
+    }
+
+    func testNativeChromeDrawsAPlainHeaderAndTheAppRunsItsMenu() async throws {
+        let (page, events) = try await open(width: 390, height: 800, nativeChrome: true)
+        let head = try await run(page, """
+            const top = document.querySelector('#ask-top');
+            return [
+                getComputedStyle(top).position,
+                top.querySelector('.ask-title').textContent,
+                top.querySelector('.ask-line').textContent,
+                top.querySelectorAll('button').length,
+                document.documentElement.style.getPropertyValue('--top-h'),
+            ]
+            """) as? [Any]
+        XCTAssertEqual(head?[0] as? String, "static")
+        XCTAssertEqual(head?[1] as? String, "PR #212 · Retry on 429")
+        XCTAssertEqual(head?[2] as? String, "needs you · Claude · asked 09:14 · 5 questions · 1 note · 2 figures")
+        XCTAssertEqual(head?[3] as? Int, 0)
+        XCTAssertEqual(head?[4] as? String, "0px")
+        await page.askMenu("dismiss")
+        let sheet = try await run(page, "return document.querySelector('.ask-sheet').hidden") as? Bool
+        XCTAssertEqual(sheet, false)
+        XCTAssertTrue(events.all.isEmpty)
+        await page.askMenu("skipRest")
+        try await expectEvent(events, ["op": "skipRest"], after: 0)
     }
 
     func testCancelledDocWithNoFooterShowsNoSendBar() async throws {
