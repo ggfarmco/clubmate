@@ -206,12 +206,27 @@ struct ZoomScreen<Content: View>: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
+        content
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Color(.systemBackground))
+            .navigationTitle(title)
+            .navigationBarTitleDisplayMode(.inline)
+            .background {
+                Button("Close") { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+                    .opacity(0)
+                    .accessibilityHidden(true)
+            }
+    }
+}
+
+struct ModalZoom<Content: View>: View {
+    @ViewBuilder let content: Content
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
         NavigationStack {
             content
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(Color(.systemBackground))
-                .navigationTitle(title)
-                .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .confirmationAction) {
                         Button("Done") { dismiss() }
@@ -221,37 +236,104 @@ struct ZoomScreen<Content: View>: View {
     }
 }
 
+enum TranscriptViewer: Hashable {
+    case diagram(String)
+    case image(ImageRef, entry: String, session: String)
+}
+
+struct ViewerOpener: Equatable {
+    let key: String
+    let run: @MainActor (TranscriptViewer) -> Void
+
+    @MainActor func callAsFunction(_ viewer: TranscriptViewer) {
+        run(viewer)
+    }
+
+    static func == (a: Self, b: Self) -> Bool {
+        a.key == b.key
+    }
+}
+
+extension EnvironmentValues {
+    @Entry var openViewer: ViewerOpener?
+}
+
+struct TranscriptViewers: ViewModifier {
+    let key: String
+    let enabled: Bool
+    let store: AgentsStore?
+    @State private var shown: TranscriptViewer?
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if enabled {
+            pushing(content)
+        } else {
+            content.environment(\.openViewer, nil)
+        }
+    }
+
+    private func pushing(_ content: Content) -> some View {
+        content
+            .environment(\.openViewer, ViewerOpener(key: key) { shown = $0 })
+            .navigationDestination(item: $shown) { viewer in
+                switch viewer {
+                case .diagram(let source):
+                    MermaidScreen(source: source)
+                case .image(let ref, let entry, let session):
+                    if let store {
+                        ImageScreen(ref: ref, entry: entry, session: session, store: store)
+                    }
+                }
+            }
+    }
+}
+
+extension View {
+    func transcriptViewers(key: String, enabled: Bool = true, store: AgentsStore?) -> some View {
+        modifier(TranscriptViewers(key: key, enabled: enabled, store: store))
+    }
+}
+
 struct FigureScreen: View {
     let figure: DocumentFigure
     @State private var request: ZoomRequest?
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        ZoomableImage(image: figure.image, scale: figure.scale, request: request)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Color(.systemBackground))
-            .accessibilityIdentifier("figure.image")
-            .overlay(alignment: .bottom) { controls }
-            .navigationTitle(figure.title)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                if let comment = figure.comment {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button("Comment", systemImage: "text.bubble") {
-                            dismiss()
-                            comment()
-                        }
-                        .keyboardShortcut("c", modifiers: [])
-                        .accessibilityIdentifier("figure.comment")
+        Group {
+            if let image = figure.image {
+                ZoomableImage(image: image, scale: figure.scale, request: request)
+                    .accessibilityIdentifier("figure.image")
+                    .overlay(alignment: .bottom) { controls }
+            } else if figure.failed {
+                ContentUnavailableView("Can't Show the Figure", systemImage: "photo")
+            } else {
+                ProgressView()
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color(.systemBackground))
+        .navigationTitle(figure.title)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if let comment = figure.comment {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Comment", systemImage: "text.bubble") {
+                        dismiss()
+                        comment()
                     }
+                    .keyboardShortcut("c", modifiers: [])
+                    .accessibilityIdentifier("figure.comment")
                 }
             }
-            .background {
-                Button("Close") { dismiss() }
-                    .keyboardShortcut(.cancelAction)
-                    .opacity(0)
-                    .accessibilityHidden(true)
-            }
+        }
+        .background {
+            Button("Close") { dismiss() }
+                .keyboardShortcut(.cancelAction)
+                .opacity(0)
+                .accessibilityHidden(true)
+        }
     }
 
     private var controls: some View {

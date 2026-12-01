@@ -163,13 +163,33 @@ final class AskDocTests: XCTestCase {
         try await waitUntil { !figures.isEmpty }
         let figure = try XCTUnwrap(figures.first)
         XCTAssertEqual(figure.title, "Figure 2 \u{00b7} chart")
-        XCTAssertGreaterThan(CGFloat(figure.image.width) / figure.scale, 300)
+        try await waitUntil { figure.image != nil }
+        let image = try XCTUnwrap(figure.image)
+        XCTAssertGreaterThan(CGFloat(image.width) / figure.scale, 300)
         XCTAssertEqual(figure.scale, DocumentFigure.zoom, accuracy: 0.05)
         let bar = try await run(page, "return getComputedStyle(document.querySelector('.lightbox-bar')).display") as? String
         XCTAssertEqual(bar, "none")
         try await waitUntil { try await self.run(page, "return document.querySelector('.lightbox').hidden") as? Bool == true }
         try XCTUnwrap(figure.comment)()
         try await waitUntil { try await self.run(page, "return document.activeElement?.closest('figure[data-fig=\"f2\"]') != null || document.activeElement?.closest('.cm-comment') != null") as? Bool == true }
+    }
+
+    func testAFigureNoHostHoldsTakesNoSnapshot() async throws {
+        let (page, _) = try await open(width: 390, height: 800, nativeChrome: true, nativeZoom: true)
+        weak var dropped: DocumentFigure?
+        page.onEnlarge = { dropped = $0 }
+        _ = try await run(page, """
+            const lb = window.clubmate.lightbox;
+            const measure = lb.measure;
+            window.measured = 0;
+            lb.measure = () => { window.measured += 1; return measure(); };
+            document.querySelector('figure[data-fig="f2"] .fh .enlarge').click();
+            """)
+        try await waitUntil { try await self.run(page, "return document.querySelector('.lightbox-stage').childElementCount === 0") as? Bool == true }
+        XCTAssertNil(dropped)
+        let state = try await run(page, "return [window.measured, document.querySelector('.lightbox').hidden]") as? [Any]
+        XCTAssertEqual(state?[0] as? Int, 0)
+        XCTAssertEqual(state?[1] as? Bool, true)
     }
 
     func testFooterShowsAllAnsweredWhenNothingIsLeft() async throws {

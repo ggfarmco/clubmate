@@ -304,6 +304,7 @@ struct AgentMessage<Content: View>: View {
     @Environment(\.openDoc) private var openDoc
     @Environment(\.imageStore) private var imageStore
     @Environment(\.imageSession) private var imageSession
+    @Environment(\.openViewer) private var openViewer
     @State private var shown: ImageRef?
 
     var body: some View {
@@ -323,16 +324,26 @@ struct AgentMessage<Content: View>: View {
                         MentionedDocs(label: plate, cards: groups.mentioned) { openDoc?($0) }
                     }
                     if let store {
-                        ImageTiles(images: images, entry: entry, session: imageSession, store: store) { shown = $0 }
+                        ImageTiles(images: images, entry: entry, session: imageSession, store: store) { show($0) }
                     }
                 }
             }
         }
-        .environment(\.openImage, store == nil ? nil : Opener(key: ([entry] + images.map(\.path)).joined(separator: "\n")) { path in shown = images.first { $0.path == path } })
+        .environment(\.openImage, store == nil ? nil : Opener(key: ([entry] + images.map(\.path)).joined(separator: "\n")) { path in
+            if let ref = images.first(where: { $0.path == path }) { show(ref) }
+        })
         .fullScreenCover(item: $shown) { ref in
             if let store {
-                ImageScreen(ref: ref, entry: entry, session: imageSession, store: store)
+                ModalZoom { ImageScreen(ref: ref, entry: entry, session: imageSession, store: store) }
             }
+        }
+    }
+
+    private func show(_ ref: ImageRef) {
+        if let openViewer {
+            openViewer(.image(ref, entry: entry, session: imageSession))
+        } else {
+            shown = ref
         }
     }
 }
@@ -598,18 +609,25 @@ struct MermaidBlock: View {
     @State private var image: CGImage?
     @State private var enlarged = false
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.openViewer) private var openViewer
 
     var body: some View {
         let theme = DocumentTheme.system(dark: scheme == .dark)
         let shown = MermaidRenderer.shared.cached(source: source, theme: theme, width: Self.width) ?? image
         Group {
             if let shown {
-                Button { enlarged = true } label: {
+                Button {
+                    if let openViewer {
+                        openViewer(.diagram(source))
+                    } else {
+                        enlarged = true
+                    }
+                } label: {
                     diagram(shown)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Diagram")
-                .accessibilityHint("Opens it full screen")
+                .accessibilityHint("Opens it on its own page")
             } else {
                 CodeBlock(text: source)
             }
@@ -618,7 +636,7 @@ struct MermaidBlock: View {
             image = await MermaidRenderer.shared.image(source: source, theme: theme, width: Self.width)
         }
         .fullScreenCover(isPresented: $enlarged) {
-            MermaidScreen(source: source)
+            ModalZoom { MermaidScreen(source: source) }
         }
     }
 
@@ -636,7 +654,7 @@ struct MermaidBlock: View {
     }
 }
 
-private struct MermaidScreen: View {
+struct MermaidScreen: View {
     let source: String
 
     @State private var image: CGImage?

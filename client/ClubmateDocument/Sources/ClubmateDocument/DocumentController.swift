@@ -383,7 +383,14 @@ final class DocumentController: NSObject, WKNavigationDelegate, WKUIDelegate, Fi
         }
     }
 
-    private func enlarge(_ figure: [String: Any]) async {
+    private func enlarge(_ message: [String: Any]) async {
+        guard let onEnlarge else { return }
+        weak var shown = present(message, onEnlarge)
+        try? await Task.sleep(for: .milliseconds(450))
+        guard shown != nil else {
+            await call("window.clubmate.lightbox.close()", [:])
+            return
+        }
         resetMagnification()
         let box = try? await webView.callAsyncJavaScript("return window.clubmate.lightbox.measure()", contentWorld: .page) as? [Double]
         var image: CGImage?
@@ -395,17 +402,23 @@ final class DocumentController: NSObject, WKNavigationDelegate, WKUIDelegate, Fi
             #endif
             image = await WebSnapshot.image(webView, rect, scale: DocumentFigure.zoom)
         }
-        guard let image, let box, let onEnlarge else {
-            await call("window.clubmate.lightbox.web()", [:])
-            return
+        await call("window.clubmate.lightbox.close()", [:])
+        guard let shown else { return }
+        if let image, let box {
+            shown.show(image, scale: CGFloat(image.width) / box[2])
+        } else {
+            shown.failed = true
         }
+    }
+
+    private func present(_ message: [String: Any], _ onEnlarge: (DocumentFigure) -> Void) -> DocumentFigure {
         var comment: (@MainActor () -> Void)?
-        if figure["comment"] as? Bool == true {
+        if message["comment"] as? Bool == true {
             comment = { [weak self] in self?.comment() }
         }
-        onEnlarge(DocumentFigure(image: image, scale: CGFloat(image.width) / box[2], title: figure["title"] as? String ?? "Diagram", comment: comment))
-        try? await Task.sleep(for: .milliseconds(600))
-        await call("window.clubmate.lightbox.close()", [:])
+        let figure = DocumentFigure(title: message["title"] as? String ?? "Diagram", comment: comment)
+        onEnlarge(figure)
+        return figure
     }
 
     private func comment() {
