@@ -61,6 +61,15 @@ final class AskDocUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Sent"].exists)
     }
 
+    func testALongTitleKeepsTheBarsOpenButtonOnOneLine() {
+        let app = launch("push:session/agt_00000000000000d1")
+        let open = app.buttons["askdoc.bar.open"]
+        XCTAssertTrue(open.waitForExistence(timeout: 20))
+        let title = app.staticTexts["5 questions · PR #212 · Retry on 429 with backoff and jitter"]
+        XCTAssertTrue(title.exists)
+        XCTAssertGreaterThanOrEqual(open.frame.width - open.frame.height, title.frame.height)
+    }
+
     private func launch(_ target: String, _ extra: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-fixtures", Self.fixtures, "-autoConfirmPairing", "YES", "-pair", Self.pairLink, "-askDoc", "YES", "-open", target] + extra
