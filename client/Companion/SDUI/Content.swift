@@ -227,6 +227,7 @@ struct DocumentNode: View {
     @Environment(\.documentHeld) private var held
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.readingView) private var readingView
+    @State private var figure: DocumentFigure?
 
     private var fit: Bool { node.string("size") == "fit" }
 
@@ -257,10 +258,11 @@ struct DocumentNode: View {
         if page != nil, !fit, !inScroll, held {
             Color.clear
         } else if let page, !fit, !inScroll {
-            DocumentWebView(content: pageContent(page), theme: pageTheme, size: .fill, find: page.find, header: header, onScroll: reading?.scroll, onTextTap: reading?.tap, hardTopEdge: reading?.active == true, warm: true, onLink: follow)
+            DocumentWebView(content: pageContent(page), theme: pageTheme, size: .fill, find: page.find, header: header, onScroll: reading?.scroll, onTextTap: reading?.tap, hardTopEdge: reading?.active == true, warm: true, onEnlarge: { figure = $0 }, onLink: follow)
                 .frame(maxWidth: sizeClass == .regular && !pad ? 680 : .infinity, maxHeight: .infinity)
                 .frame(maxWidth: .infinity)
                 .ignoresSafeArea(.container, edges: [.top, .bottom])
+                .navigationDestination(item: $figure) { FigureScreen(figure: $0) }
         } else {
             DocumentWebView(content: content, theme: .system(dark: scheme == .dark), size: fit ? .fit : .fill, onLink: follow)
                 .frame(maxWidth: .infinity)

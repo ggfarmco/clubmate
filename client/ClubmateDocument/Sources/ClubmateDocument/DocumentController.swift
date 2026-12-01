@@ -18,6 +18,7 @@ final class DocumentController: NSObject, WKNavigationDelegate, WKUIDelegate, Fi
     var onTextTap: (() -> Void)?
     var onPlace: ((Double) -> Void)?
     var onAsk: ((String) -> Void)?
+    var onEnlarge: ((DocumentFigure) -> Void)?
     var zoom: DocumentZoom? {
         didSet { zoom?.controller = self }
     }
@@ -370,12 +371,45 @@ final class DocumentController: NSObject, WKNavigationDelegate, WKUIDelegate, Fi
             }
         case "lightbox":
             let open = message["open"] as? Bool == true
+            if open, let figure = message["figure"] as? [String: Any] {
+                Task { await enlarge(figure) }
+                return
+            }
             zoom?.lightbox = open
             if open { resetMagnification() }
             updateMagnification()
         default:
             break
         }
+    }
+
+    private func enlarge(_ figure: [String: Any]) async {
+        resetMagnification()
+        let box = try? await webView.callAsyncJavaScript("return window.clubmate.lightbox.measure()", contentWorld: .page) as? [Double]
+        var image: CGImage?
+        if let box, box.count == 4, box[2] > 0, box[3] > 0 {
+            var rect = CGRect(x: box[0], y: box[1], width: box[2], height: box[3])
+            #if os(iOS)
+            let inset = webView.scrollView.adjustedContentInset
+            rect = rect.offsetBy(dx: inset.left, dy: inset.top)
+            #endif
+            image = await WebSnapshot.image(webView, rect, scale: DocumentFigure.zoom)
+        }
+        guard let image, let box, let onEnlarge else {
+            await call("window.clubmate.lightbox.web()", [:])
+            return
+        }
+        var comment: (@MainActor () -> Void)?
+        if figure["comment"] as? Bool == true {
+            comment = { [weak self] in self?.comment() }
+        }
+        onEnlarge(DocumentFigure(image: image, scale: CGFloat(image.width) / box[2], title: figure["title"] as? String ?? "Diagram", comment: comment))
+        try? await Task.sleep(for: .milliseconds(600))
+        await call("window.clubmate.lightbox.close()", [:])
+    }
+
+    private func comment() {
+        Task { await call("window.clubmate.lightbox.comment()", [:]) }
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction) async -> WKNavigationActionPolicy {

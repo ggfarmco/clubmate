@@ -24,9 +24,10 @@ public struct DocumentWebView: View {
     private let onLink: (DocumentLink) -> Void
     private let onAsk: ((String) -> Void)?
     private let ask: DocumentAsk?
+    private let onEnlarge: ((DocumentFigure) -> Void)?
     @State private var height: CGFloat = 0
 
-    public init(content: DocumentContent, theme: DocumentTheme, size: DocumentSize, zoom: DocumentZoom? = nil, find: DocumentFind? = nil, header: AnyView? = nil, onScroll: ((DocumentScroll) -> Void)? = nil, onTextTap: (() -> Void)? = nil, hardTopEdge: Bool = false, warm: Bool = false, place: Double? = nil, onPlace: ((Double) -> Void)? = nil, onAsk: ((String) -> Void)? = nil, ask: DocumentAsk? = nil, onLink: @escaping (DocumentLink) -> Void) {
+    public init(content: DocumentContent, theme: DocumentTheme, size: DocumentSize, zoom: DocumentZoom? = nil, find: DocumentFind? = nil, header: AnyView? = nil, onScroll: ((DocumentScroll) -> Void)? = nil, onTextTap: (() -> Void)? = nil, hardTopEdge: Bool = false, warm: Bool = false, place: Double? = nil, onPlace: ((Double) -> Void)? = nil, onAsk: ((String) -> Void)? = nil, ask: DocumentAsk? = nil, onEnlarge: ((DocumentFigure) -> Void)? = nil, onLink: @escaping (DocumentLink) -> Void) {
         self.content = content
         self.theme = theme
         self.size = size
@@ -42,6 +43,7 @@ public struct DocumentWebView: View {
         self.onLink = onLink
         self.onAsk = onAsk
         self.ask = ask
+        self.onEnlarge = onEnlarge
     }
 
     public static func prepare() {
@@ -49,8 +51,10 @@ public struct DocumentWebView: View {
     }
 
     public var body: some View {
-        let size = content.kind == .artifact ? .fill : size
-        DocumentRepresentable(content: content, theme: theme, size: size, zoom: zoom, find: find, scale: zoom?.scale ?? 1, header: header, onScroll: onScroll, onTextTap: onTextTap, hardTopEdge: hardTopEdge, warm: warm, place: place, onPlace: onPlace, onAsk: onAsk, ask: ask, onLink: onLink) { height = $0 }
+        let size: DocumentSize = content.kind == .artifact ? .fill : size
+        var theme = theme
+        theme.nativeZoom = onEnlarge != nil
+        return DocumentRepresentable(content: content, theme: theme, size: size, zoom: zoom, find: find, scale: zoom?.scale ?? 1, header: header, onScroll: onScroll, onTextTap: onTextTap, hardTopEdge: hardTopEdge, warm: warm, place: place, onPlace: onPlace, onAsk: onAsk, ask: ask, onEnlarge: onEnlarge, onLink: onLink) { height = $0 }
             .id(content.kind)
             .frame(height: size == .fit ? height : nil)
     }
@@ -73,6 +77,7 @@ private struct DocumentRepresentable {
     let onPlace: ((Double) -> Void)?
     let onAsk: ((String) -> Void)?
     let ask: DocumentAsk?
+    let onEnlarge: ((DocumentFigure) -> Void)?
     let onLink: (DocumentLink) -> Void
     let onHeight: (CGFloat) -> Void
 
@@ -87,6 +92,7 @@ private struct DocumentRepresentable {
         controller.onTextTap = onTextTap
         controller.onPlace = onPlace
         controller.onAsk = onAsk
+        controller.onEnlarge = onEnlarge
         if ask?.controller !== controller { ask?.controller = controller }
         controller.restore(place)
         #if os(iOS)

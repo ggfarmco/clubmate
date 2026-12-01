@@ -358,6 +358,7 @@ struct AskDocPageView: View {
     @State private var failure: String?
     @State private var inFlight = 0
     @State private var find = DocumentFind()
+    @State private var figure: DocumentFigure?
     @Environment(AppNavigation.self) private var navigation
     @Environment(\.backChipShown) private var chip
     @Environment(\.colorScheme) private var scheme
@@ -478,8 +479,9 @@ struct AskDocPageView: View {
     private var content: some View {
         if let page {
             ZStack(alignment: .bottom) {
-                DocumentWebView(content: DocumentContent(path: page.path, html: page.html, rev: 1, kind: .ask, remote: !demoMode, ask: page.stateJSON), theme: theme, size: .fill, find: find, onAsk: handle, ask: ask, onLink: follow)
+                DocumentWebView(content: DocumentContent(path: page.path, html: page.html, rev: 1, kind: .ask, remote: !demoMode, ask: page.stateJSON), theme: theme, size: .fill, find: find, onAsk: handle, ask: ask, onEnlarge: { figure = $0 }, onLink: follow)
                     .ignoresSafeArea(.container, edges: [.top, .bottom])
+                    .navigationDestination(item: $figure) { FigureScreen(figure: $0) }
                 VStack(spacing: 8) {
                     if let failure {
                         Label(failure, systemImage: "exclamationmark.triangle")

@@ -20,7 +20,7 @@ final class AskDocTests: XCTestCase {
         return String(decoding: try JSONSerialization.data(withJSONObject: object), as: UTF8.self)
     }
 
-    private func open(width: CGFloat = 1100, height: CGFloat = 700, dock: Bool = false, nativeChrome: Bool = false, inset: Double? = nil, body: String? = nil, mutate: (inout [String: Any]) -> Void = { _ in }) async throws -> (DocumentController, Events) {
+    private func open(width: CGFloat = 1100, height: CGFloat = 700, dock: Bool = false, nativeChrome: Bool = false, nativeZoom: Bool = false, inset: Double? = nil, body: String? = nil, mutate: (inout [String: Any]) -> Void = { _ in }) async throws -> (DocumentController, Events) {
         let page = DocumentController(kind: .ask)
         let events = Events()
         page.onAsk = { json in
@@ -30,6 +30,7 @@ final class AskDocTests: XCTestCase {
         var theme = DocumentTheme.mate(dark: true)
         theme.dock = dock
         theme.nativeChrome = nativeChrome
+        theme.nativeZoom = nativeZoom
         theme.inset = inset
         let html = try body ?? fixture("askdoc-body", "html")
         page.show(DocumentContent(path: "ask:ask-3", html: html, rev: 1, kind: .ask, ask: try state(mutate)), theme: theme, size: .fill)
@@ -152,6 +153,23 @@ final class AskDocTests: XCTestCase {
             return [plus.right <= text.left, aside.left >= text.right, pad > 0, getComputedStyle(svg).fontFamily.includes('system-ui'), getComputedStyle(mono).fontFamily === 'monospace'];
             """) as? [Bool]
         XCTAssertEqual(got, [true, true, true, true, true])
+    }
+
+    func testNativeZoomHandsTheFigureToTheAppAndItsCommentOpensTheBand() async throws {
+        let (page, _) = try await open(width: 390, height: 800, nativeChrome: true, nativeZoom: true)
+        var figures: [DocumentFigure] = []
+        page.onEnlarge = { figures.append($0) }
+        _ = try await run(page, "document.querySelector('figure[data-fig=\"f2\"] .fh .enlarge').click()")
+        try await waitUntil { !figures.isEmpty }
+        let figure = try XCTUnwrap(figures.first)
+        XCTAssertEqual(figure.title, "Figure 2 \u{00b7} chart")
+        XCTAssertGreaterThan(CGFloat(figure.image.width) / figure.scale, 300)
+        XCTAssertEqual(figure.scale, DocumentFigure.zoom, accuracy: 0.05)
+        let bar = try await run(page, "return getComputedStyle(document.querySelector('.lightbox-bar')).display") as? String
+        XCTAssertEqual(bar, "none")
+        try await waitUntil { try await self.run(page, "return document.querySelector('.lightbox').hidden") as? Bool == true }
+        try XCTUnwrap(figure.comment)()
+        try await waitUntil { try await self.run(page, "return document.activeElement?.closest('figure[data-fig=\"f2\"]') != null || document.activeElement?.closest('.cm-comment') != null") as? Bool == true }
     }
 
     func testFooterShowsAllAnsweredWhenNothingIsLeft() async throws {

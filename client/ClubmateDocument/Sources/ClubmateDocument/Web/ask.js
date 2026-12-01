@@ -711,7 +711,8 @@
   const enlarge = (fig) => {
     const svg = figureSvg(fig);
     if (!svg) return;
-    C.lightbox.open(svg, ro() ? null : () => commentOn(fig.dataset.b));
+    const title = [fig.dataset.label, fig.dataset.kindWord].filter(Boolean).join(' \u00b7 ');
+    C.lightbox.open(svg, ro() ? null : () => commentOn(fig.dataset.b), title);
   };
 
   const keyFor = (event) => (event.code?.startsWith('Digit') ? event.code.slice(5) : event.key);

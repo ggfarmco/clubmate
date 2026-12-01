@@ -14,15 +14,12 @@ public final class MermaidRenderer {
     }
 
     private let limit = 64
-    private let maxSide: CGFloat = 16384
-    private let maxPixels: CGFloat = 24_000_000
     private var cache: [Key: CGImage?] = [:]
     private var order: [Key] = []
     private var running: [Key: Task<CGImage?, Never>] = [:]
     private var queue: Task<Void, Never>?
     private var page: DocumentController?
     private var rev = 0
-    private var pixelRatio: CGFloat?
     private(set) var renders = 0
 
     public init() {}
@@ -82,31 +79,11 @@ public final class MermaidRenderer {
         let script = "const svg = document.querySelector('.mermaid-diagram svg'); if (!svg) return null; const r = svg.getBoundingClientRect(); return [r.x, r.y + window.scrollY, r.width, r.height]"
         guard let box = try? await page.webView.callAsyncJavaScript(script, contentWorld: .page) as? [Double], box.count == 4, box[2] > 0, box[3] > 0 else { return nil }
         let rect = CGRect(x: floor(box[0]), y: floor(box[1]), width: ceil(box[2]), height: ceil(box[3]))
-        let scale = min(CGFloat(key.scale), maxSide / rect.width, maxSide / rect.height, (maxPixels / (rect.width * rect.height)).squareRoot())
-        guard scale >= 1, rect.maxY <= maxSide else { return nil }
+        guard rect.maxY <= WebSnapshot.maxSide else { return nil }
         if rect.maxY > page.webView.frame.height {
             page.webView.frame.size.height = rect.maxY
         }
-        if let ratio = pixelRatio {
-            return await snapshot(page.webView, rect, width: rect.width * scale / ratio)
-        }
-        guard let probe = await snapshot(page.webView, rect, width: rect.width) else { return nil }
-        let ratio = CGFloat(probe.width) / rect.width
-        pixelRatio = ratio
-        return abs(ratio - scale) < 0.01 ? probe : await snapshot(page.webView, rect, width: rect.width * scale / ratio)
-    }
-
-    private func snapshot(_ webView: WKWebView, _ rect: CGRect, width: CGFloat) async -> CGImage? {
-        let configuration = WKSnapshotConfiguration()
-        configuration.rect = rect
-        configuration.snapshotWidth = NSNumber(value: Double(width))
-        configuration.afterScreenUpdates = true
-        guard let image = try? await webView.takeSnapshot(configuration: configuration) else { return nil }
-        #if os(macOS)
-        return image.cgImage(forProposedRect: nil, context: nil, hints: nil)
-        #else
-        return image.cgImage
-        #endif
+        return await WebSnapshot.image(page.webView, rect, scale: CGFloat(key.scale))
     }
 
     private static func escape(_ source: String) -> String {
