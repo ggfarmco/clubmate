@@ -55,7 +55,7 @@ struct ChatPanel: View {
             if ui.absent.contains(Self.slot) {
                 ContentUnavailableView("Chat Isn't on This Mac Yet", systemImage: "bubble.left", description: Text("Update Clubmate on your Mac to chat here."))
             } else {
-                SectionSlot(ui: ui, slot: Self.slot, connection: connection)
+                SectionSlot(ui: ui, slot: Self.slot, connection: connection, viewers: false)
             }
         }
         .background(Color(.systemBackground))

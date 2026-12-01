@@ -483,6 +483,7 @@ struct TaskDetailView: View {
         }
         .navigationTitle(store.task(taskID)?.number ?? "Task")
         .navigationBarTitleDisplayMode(.inline)
+        .transcriptViewers(key: "task/\(taskID)", store: nil)
         .closeTask($closing, store: store)
         .actionFailure($failure)
     }

@@ -445,6 +445,21 @@ final class CompanionUITests: XCTestCase {
         XCTAssertEqual(title.value as? String, "Kept while away")
     }
 
+    func testATranscriptImageOpensOnItsOwnPageAndTheBackSwipeReturns() {
+        let app = launch(open: "agents/agt_0000000000000002")
+        let tile = app.buttons["checkout-funnel.png"]
+        XCTAssertTrue(tile.waitForExistence(timeout: 10))
+        reveal(tile, in: app)
+        tile.tap()
+        let page = app.navigationBars["checkout-funnel.png"]
+        XCTAssertTrue(page.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Done"].exists)
+        let window = app.windows.firstMatch
+        window.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.5)).press(forDuration: 0.05, thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)))
+        XCTAssertTrue(page.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(tile.waitForExistence(timeout: 5))
+    }
+
     func testWontDoAsksForAReasonAndClosesTheTask() {
         let app = launch(open: "backlog/9")
         let wontDo = app.buttons["Won't do"]

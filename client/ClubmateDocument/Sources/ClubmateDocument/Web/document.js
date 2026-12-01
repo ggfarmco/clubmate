@@ -182,9 +182,11 @@
     };
 
     const close = () => {
-      if (root.hidden) return;
+      if (root.hidden) {
+        stage.replaceChildren();
+        return;
+      }
       root.hidden = true;
-      root.classList.remove('web');
       stage.replaceChildren();
       pointers.clear();
       pinch = null;
@@ -215,6 +217,9 @@
     const native = () => document.documentElement.classList.contains('native-zoom');
 
     const measure = () => {
+      if (!stage.firstChild) return null;
+      root.hidden = false;
+      document.documentElement.classList.add('lightbox-open');
       fit();
       const r = stage.getBoundingClientRect();
       return [r.x, r.y, r.width, r.height];
@@ -224,13 +229,6 @@
       const act = onComment;
       close();
       act?.();
-    };
-
-    const web = () => {
-      if (root.hidden) return;
-      root.classList.add('web');
-      closer.focus({ preventScroll: true });
-      post({ type: 'lightbox', open: true });
     };
 
     const open = (svg, comment = null, title = null) => {
@@ -247,13 +245,13 @@
       stage.style.width = `${width}px`;
       stage.style.height = `${height}px`;
       stage.replaceChildren(copy);
-      root.hidden = false;
-      document.documentElement.classList.add('lightbox-open');
-      fit();
       if (native()) {
         post({ type: 'lightbox', open: true, figure: { title: title || 'Diagram', comment: comment != null } });
         return;
       }
+      root.hidden = false;
+      document.documentElement.classList.add('lightbox-open');
+      fit();
       closer.focus({ preventScroll: true });
       post({ type: 'lightbox', open: true });
     };
@@ -313,7 +311,7 @@
       gesture = event.scale;
     });
     document.addEventListener('keydown', (event) => {
-      if (root.hidden || (native() && !root.classList.contains('web')) || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (root.hidden || native() || event.metaKey || event.ctrlKey || event.altKey) return;
       const actions = {
         Escape: close,
         '+': () => zoomCenter(1.25),
@@ -333,7 +331,7 @@
       if (!svg || document.documentElement.classList.contains('fit') || event.target.closest('a')) return;
       open(svg);
     });
-    return { close, open, measure, comment, web, isOpen: () => !root.hidden };
+    return { close, open, measure, comment, isOpen: () => !root.hidden };
   })();
 
   const setBody = async (html) => {

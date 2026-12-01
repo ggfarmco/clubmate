@@ -356,6 +356,7 @@ struct SessionDetailView: View {
             .environment(\.toolCallLoader, ToolCallLoader(session: sessionID) { [store, sessionID] id in await store.toolCall(id, in: sessionID) })
             .environment(\.imageStore, context.connection.supports(AgentsStore.imageCommand) ? store : nil)
             .environment(\.imageSession, sessionID)
+            .transcriptViewers(key: "\(context.connection.computer.id)/\(store.workspace)/\(sessionID)", store: context.connection.supports(AgentsStore.imageCommand) ? store : nil)
             .onScrollGeometryChange(for: Bool.self) { geometry in
                 TranscriptWindow.atBottom(offset: geometry.contentOffset.y, insetTop: geometry.contentInsets.top, container: geometry.containerSize.height, content: geometry.contentSize.height)
             } action: { _, bottom in

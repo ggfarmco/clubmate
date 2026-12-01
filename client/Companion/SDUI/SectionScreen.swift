@@ -105,6 +105,7 @@ struct SectionSlot: View {
     let connection: ComputerConnection
     var open: (String) -> Void = { _ in }
     var list = false
+    var viewers = true
     @Environment(AppNavigation.self) private var navigation
     @Environment(CompanionModel.self) private var model
     @State private var error: String?
@@ -125,6 +126,7 @@ struct SectionSlot: View {
             }
         }
         .environment(\.imageStore, connection.supports(AgentsStore.imageCommand) ? model.agents(computer: connection.computer.id, workspace: ui.workspace, settled: false) : nil)
+        .transcriptViewers(key: "\(connection.computer.id)/\(ui.workspace)", enabled: viewers, store: connection.supports(AgentsStore.imageCommand) ? model.agents(computer: connection.computer.id, workspace: ui.workspace, settled: false) : nil)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .environment(liveFocus)
         .alert("Couldn't Do That", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
