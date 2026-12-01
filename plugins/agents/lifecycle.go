@@ -132,6 +132,7 @@ func (a *app) closeSession(ctx context.Context, s *session, remove bool) *agentP
 	dropped, spares := s.endCallsLocked(true)
 	if !s.rec.closed() {
 		s.recordLocked(actorUser, kindClose, acp.SessionRequest{SessionID: agentID})
+		s.cancelAskDocsLocked()
 		s.setStatusLocked(statusClosed, "")
 	}
 	ended := s.turnLocked()

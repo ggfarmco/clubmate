@@ -45,7 +45,7 @@ func (a *app) withAsideContent(v *transcriptView, s *session) {
 	for _, c := range a.asides(rec.ID) {
 		r := c.snapshot()
 		an := r.Aside.Anchor
-		if an.Option == "" {
+		if an.Option == "" || an.AskDoc != "" {
 			continue
 		}
 		mark := optionAsideView{Open: an.Open, Option: an.Option, ID: r.ID, State: asideState(r)}
@@ -85,6 +85,10 @@ func (a *app) asidePanelOf(rec record) *asidePanel {
 	an := rec.Aside.Anchor
 	p := &asidePanel{Text: cmp.Or(an.Quote, an.Question), Label: an.Option}
 	parent := a.session(rec.ParentSession)
+	if parent != nil && an.AskDoc != "" {
+		a.askAsidePanel(parent, an, p)
+		return p
+	}
 	if parent == nil || an.Option == "" {
 		return p
 	}

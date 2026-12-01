@@ -106,6 +106,8 @@ var (
 		"agents.open-no":        withArgs((*app).openNoCommand),
 		"agents.open-queue":     withArgs((*app).openQueueCommand),
 		"agents.open-convert":   withArgs((*app).openConvertCommand),
+		"agents.ask-doc":        withArgs((*app).askDocCommand),
+		"agents.ask-doc-event":  withArgs((*app).askEventCommand),
 		"agents.connect-repo":   withArgs((*app).connectRepoCommand),
 		"agents.connect-answer": withArgs((*app).connectAnswerCommand),
 		"agents.folder-remove":  withArgs((*app).folderRemoveCommand),
@@ -454,7 +456,7 @@ func (a *app) macOn(ctx context.Context, workspaceID, sid string) (bool, error) 
 			return false, err
 		}
 	}
-	return selected == sid, nil
+	return askOwner(selected) == sid, nil
 }
 
 func (a *app) promptCommand(_ context.Context, cmd pluginsdk.CommandRun, args promptArgs) (any, error) {
@@ -464,6 +466,13 @@ func (a *app) promptCommand(_ context.Context, cmd pluginsdk.CommandRun, args pr
 	s, err := a.lookup(cmd.WorkspaceID, args.Session)
 	if err != nil {
 		return nil, err
+	}
+	if args.User && len(args.Attachments) > 0 && len(s.askWaiting()) > 0 {
+		return nil, errAskAttach
+	}
+	if request := s.askNoteRequest(len(args.Attachments)); request != "" && args.User {
+		s.clearDraft()
+		return nil, s.askLog(request, askEvent{Op: opDocNote, Text: args.Text, Add: true})
 	}
 	before := s.currentTurn()
 	if err := a.prompt(cmd.WorkspaceID, args); err != nil {
@@ -670,6 +679,7 @@ func (a *app) transcriptCommand(ctx context.Context, cmd pluginsdk.CommandRun, a
 		withCallContent(&v, s, lives, slot, cmd.WorkspaceID)
 		a.withTaskContent(&v, w)
 		a.withAsideContent(&v, s)
+		a.withAskDocContent(&v, s)
 		g := a.guideViewOf(s, false)
 		v.Steps, v.Tour = g.steps, g.tour
 	}

@@ -17,6 +17,7 @@ final class DocumentController: NSObject, WKNavigationDelegate, WKUIDelegate, Fi
     var onScroll: ((DocumentScroll) -> Void)?
     var onTextTap: (() -> Void)?
     var onPlace: ((Double) -> Void)?
+    var onAsk: ((String) -> Void)?
     var zoom: DocumentZoom? {
         didSet { zoom?.controller = self }
     }
@@ -49,9 +50,9 @@ final class DocumentController: NSObject, WKNavigationDelegate, WKUIDelegate, Fi
     init(kind: DocumentKind = .markdown) {
         self.kind = kind
         let configuration = WKWebViewConfiguration()
-        configuration.websiteDataStore = kind == .markdown ? Self.markdownStore : .nonPersistent()
+        configuration.websiteDataStore = kind == .artifact ? .nonPersistent() : Self.markdownStore
         switch kind {
-        case .markdown:
+        case .markdown, .ask:
             configuration.setURLSchemeHandler(DocumentScheme(), forURLScheme: DocumentScheme.name)
         case .artifact:
             configuration.setURLSchemeHandler(artifact, forURLScheme: ArtifactScheme.name)
@@ -66,7 +67,7 @@ final class DocumentController: NSObject, WKNavigationDelegate, WKUIDelegate, Fi
         webView = DocumentWKWebView(frame: .zero, configuration: configuration)
         super.init()
         switch kind {
-        case .markdown:
+        case .markdown, .ask:
             configuration.userContentController.add(MessageProxy(self), name: "clubmate")
         case .artifact:
             webView.uiDelegate = self
@@ -210,7 +211,7 @@ final class DocumentController: NSObject, WKNavigationDelegate, WKUIDelegate, Fi
     }
 
     func close() {
-        if kind == .markdown {
+        if kind != .artifact {
             webView.configuration.userContentController.removeScriptMessageHandler(forName: "clubmate")
         }
         #if os(iOS)
@@ -240,10 +241,13 @@ final class DocumentController: NSObject, WKNavigationDelegate, WKUIDelegate, Fi
             switch change {
             case .replaceBody:
                 await call("return await window.clubmate.setBody(html)", ["html": next.content.html])
+                await applyAsk(next.content)
                 await finder?.refresh()
                 if next.content.anchor != previous?.content.anchor {
                     await scroll(to: next.content.anchor)
                 }
+            case .setAsk:
+                await applyAsk(next.content)
             case .scroll:
                 await scroll(to: next.content.anchor)
             case .load, .none:
@@ -259,7 +263,7 @@ final class DocumentController: NSObject, WKNavigationDelegate, WKUIDelegate, Fi
             loading?.resume()
             loading = continuation
             switch kind {
-            case .markdown:
+            case .markdown, .ask:
                 webView.loadHTMLString(DocumentPage.html(request.content, theme: request.theme, size: request.size), baseURL: DocumentScheme.base)
             case .artifact:
                 installTheme(request.theme)
@@ -268,8 +272,9 @@ final class DocumentController: NSObject, WKNavigationDelegate, WKUIDelegate, Fi
                 webView.load(URLRequest(url: url))
             }
         }
-        if kind == .markdown {
+        if kind != .artifact {
             await call("return await window.clubmate.ready", [:])
+            await applyAsk(request.content)
         }
         if refills {
             refills = false
@@ -279,7 +284,7 @@ final class DocumentController: NSObject, WKNavigationDelegate, WKUIDelegate, Fi
         let start = placed ? nil : place
         placed = true
         place = nil
-        if kind == .markdown, onPlace != nil {
+        if kind != .artifact, onPlace != nil {
             await call("window.clubmate.track(y)", ["y": start ?? NSNull()])
         }
     }
@@ -297,7 +302,7 @@ final class DocumentController: NSObject, WKNavigationDelegate, WKUIDelegate, Fi
 
     private func setTheme(_ theme: DocumentTheme) async {
         switch kind {
-        case .markdown:
+        case .markdown, .ask:
             await call("return await window.clubmate.setTheme(css)", ["css": theme.css])
         case .artifact:
             installTheme(theme)
@@ -305,10 +310,28 @@ final class DocumentController: NSObject, WKNavigationDelegate, WKUIDelegate, Fi
         }
     }
 
+    private func applyAsk(_ content: DocumentContent) async {
+        guard kind == .ask, let ask = content.ask else { return }
+        await call("return await window.clubmate.setAsk(json)", ["json": ask])
+    }
+
+    func askFocus(_ target: String, urgent: Bool) async {
+        guard kind == .ask else { return }
+        await settled()
+        await call("return window.clubmate.askFocus(target, urgent)", ["target": target, "urgent": urgent])
+    }
+
+    func takeFocus() async {
+        await settled()
+        #if os(macOS)
+        webView.window?.makeFirstResponder(webView)
+        #endif
+    }
+
     private func scroll(to anchor: String?) async {
         guard let anchor else { return }
         switch kind {
-        case .markdown:
+        case .markdown, .ask:
             await call("return window.clubmate.scrollTo(anchor)", ["anchor": anchor])
         case .artifact:
             await call("document.getElementById(anchor)?.scrollIntoView()", ["anchor": anchor], in: .defaultClient)
@@ -335,6 +358,10 @@ final class DocumentController: NSObject, WKNavigationDelegate, WKUIDelegate, Fi
             if let value = message["value"] as? Double { onHeight(CGFloat(value)) }
         case "scroll":
             if let value = message["value"] as? Double { onPlace?(value) }
+        case "ask":
+            if let event = message["event"], JSONSerialization.isValidJSONObject(event), let data = try? JSONSerialization.data(withJSONObject: event, options: [.sortedKeys]), let json = String(data: data, encoding: .utf8) {
+                onAsk?(json)
+            }
         case "lightbox":
             let open = message["open"] as? Bool == true
             zoom?.lightbox = open

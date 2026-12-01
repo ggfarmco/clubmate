@@ -1,0 +1,35 @@
+<h2 id="what-the-pr-does">What the PR does</h2>
+<p data-b="b1">When GitHub answers 429, the sync client now waits and retries instead of failing. It reads <code>Retry-After</code> when present; otherwise it backs off 1 s, 2 s, 4 s… with jitter, up to 5 tries.</p>
+<ul>
+<li data-b="b2">Retries GET and HEAD only; a POST still fails at once.</li>
+<li data-b="b3">Adds <code>RetryPolicy</code> to <code>ghclient.Options</code>, on by default.</li>
+</ul>
+<figure class="cm-excerpt" data-b="b4" data-x="x1" data-path="sync/client.go" data-abs="/Users/me/clubmate/sync/client.go" data-line="40" data-title="sync/client.go:40" data-range="lines 40–46 · 3f9c2e1"><pre class="chroma"><code><span class="line" data-n="40"><span class="kd">func</span> (c <span class="o">*</span>Client) <span class="nf">do</span>(req <span class="o">*</span>http.Request) (<span class="o">*</span>http.Response, <span class="kt">error</span>) {</span>
+<span class="line" data-n="41">	<span class="k">for</span> try <span class="o">:=</span> <span class="mi">0</span>; ; try<span class="o">++</span> {</span>
+<span class="line" data-n="42">		res, err <span class="o">:=</span> c.http.<span class="nf">Do</span>(req)</span>
+<span class="line" data-n="43">		<span class="k">if</span> !c.retry.<span class="nf">Should</span>(res, err, try) {</span>
+<span class="line" data-n="44">			<span class="k">return</span> res, err</span>
+<span class="line" data-n="45">		}</span>
+<span class="line" data-n="46">		time.<span class="nf">Sleep</span>(c.retry.<span class="nf">Wait</span>(res, try))</span></code></pre></figure>
+<figure id="flow" class="cm-figure" data-b="b5" data-fig="f1" data-kind="diagram" data-label="Figure 1" data-kind-word="diagram" data-title="What #212 changes when GitHub answers 429"><pre class="mermaid">flowchart LR
+  req[Request] --&gt; r429{429?}
+  r429 -- before --&gt; fail[Sync fails]
+  r429 -- after --&gt; idem{GET or HEAD?}
+  idem -- yes --&gt; wait[Wait and retry]
+  idem -- no --&gt; fail</pre><figcaption>Only GET and HEAD retry; a POST still fails.</figcaption></figure>
+<p data-b="b6">#212 is narrower than #180: only 429, only GET and HEAD. I would take it.</p>
+<section class="cm-ask" data-q="approve" data-b="b7"></section>
+<h2 id="precedents">Precedents</h2>
+<ul>
+<li data-b="b8">#180 "Retry everything on 5xx" was closed as out of scope in March: retries belong to the caller.</li>
+<li data-b="b9">#196 added <code>Retry-After</code> parsing for the webhooks plugin; #212 reuses it.</li>
+</ul>
+<aside class="cm-remark" data-b="b10"><p>The author skipped the changelog. I can add the line after the merge.</p></aside>
+<p data-b="b11">The wait has no ceiling: 5 waits of up to 16 s, and a long <code>Retry-After</code> is obeyed as is.</p>
+<section class="cm-ask" data-q="backoff" data-b="b12"></section>
+<section class="cm-ask" data-q="changelog" data-b="b13"></section>
+<h2 id="release">Release</h2>
+<p data-b="b14">0.9.4 ships Thursday. 0.8 is the LTS line and takes fixes only; the last backport was #190.</p>
+<figure id="trend" class="cm-figure" data-b="b15" data-fig="f2" data-kind="chart" data-label="Figure 2" data-kind-word="chart" data-title="Syncs that failed on 429 · last 4 weeks" data-chart='{"type":"bar","unit":"syncs per week","series":["0.9","0.8 LTS"],"categories":["W45","W46","W47","W48"],"values":[[9,14,11,17],[1,2,0,3]]}'><table><tr><th></th><th>0.9</th><th>0.8 LTS</th></tr><tr><th>W45</th><td>9</td><td>1</td></tr><tr><th>W46</th><td>14</td><td>2</td></tr><tr><th>W47</th><td>11</td><td>0</td></tr><tr><th>W48</th><td>17</td><td>3</td></tr></table><figcaption>From the nightly sync logs. 0.9 polls every 2 min, 0.8 LTS every 15 min.</figcaption></figure>
+<section class="cm-ask" data-q="backport" data-b="b16"></section>
+<section class="cm-ask" data-q="release-note" data-b="b17"></section>

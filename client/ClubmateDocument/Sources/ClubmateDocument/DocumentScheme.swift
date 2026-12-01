@@ -6,7 +6,7 @@ final class DocumentScheme: NSObject, WKURLSchemeHandler {
     static let name = "clubmate-document"
     static let base = URL(string: "\(name)://bundle/")!
 
-    private static let files = ["document.css": "text/css", "document.js": "text/javascript", "mermaid.min.js": "text/javascript"]
+    private static let files = ["document.css": "text/css", "document.js": "text/javascript", "ask.css": "text/css", "ask.js": "text/javascript", "mermaid.min.js": "text/javascript"]
         .merging(BundledFonts.files.map { ($0, "font/ttf") }) { old, _ in old }
 
     func webView(_ webView: WKWebView, start task: any WKURLSchemeTask) {

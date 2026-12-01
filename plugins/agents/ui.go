@@ -107,6 +107,7 @@ type workspaceUI struct {
 	reviewFrom reviewTrail
 	beside     map[string]string
 	focusNode  asideFocus
+	askFocus   askFocusAt
 }
 
 type sessionUI struct {
@@ -272,7 +273,7 @@ func (a *app) renderSlots(ctx context.Context, workspaceID string, slots []strin
 	a.uiMu.Lock()
 	olderExtra := p.older
 	a.uiMu.Unlock()
-	side, show := olderSidebar(olderUnitsOf(infos), selected, closedShown+olderExtra)
+	side, show := olderSidebar(olderUnitsOf(infos), askOwner(selected), closedShown+olderExtra)
 	recs = slices.DeleteFunc(recs, func(rec record) bool { return older[rec.ID] && !show[rec.ID] })
 	rows := make([]sessionRow, 0, len(recs))
 	needs := a.runNeeds.byRun(workspaceID)
@@ -325,7 +326,7 @@ func (a *app) renderSlots(ctx context.Context, workspaceID string, slots []strin
 	plus := graphs.plus(dock, collapsed)
 	plus.older = side
 	plus.picker = a.pickerButton(ctx, workspaceID)
-	if err := a.push(ctx, p, workspaceID, sidebarSlot, sidebarView(rows, selected, collapsed, time.Now(), home, groups, search, closedExtra, plus, inboxOf(infos))); err != nil {
+	if err := a.push(ctx, p, workspaceID, sidebarSlot, sidebarView(rows, askOwner(selected), collapsed, time.Now(), home, groups, search, closedExtra, plus, inboxOf(infos))); err != nil {
 		return err
 	}
 	var shown *screen
@@ -352,10 +353,11 @@ func (a *app) renderSlots(ctx context.Context, workspaceID string, slots []strin
 			return err
 		}
 		aside := sdui.Empty("")
-		if !queue && !pageID(selected) {
-			if id := a.besideOf(workspaceID, selected); id != "" {
+		askPage := askPageID(selected)
+		if !queue && (!pageID(selected) || askPage) {
+			if id := a.besideOf(workspaceID, askOwner(selected)); id != "" {
 				if sc, ok := a.asideScreen(ctx, workspaceID, id, children[id]); ok {
-					sc.Workspace, sc.Folders = workspace.Name, workspace
+					sc.Workspace, sc.Folders, sc.BesideDoc = workspace.Name, workspace, askPage
 					aside = mainView(sc)
 				}
 			} else if shown != nil && shown.Guide.tour != nil && shown.Guide.tour.Shown {
@@ -531,6 +533,7 @@ func (a *app) screen(ctx context.Context, workspaceID string, s *session, childr
 	}
 	sending := s.sendingEntry()
 	v := s.view(0)
+	a.withAskDocContent(&v, s)
 	v.Session.AsksParent = a.asksParent(s, v.Session)
 	v.Session = a.reminders.present(v.Session)
 	if a.session(v.Session.HandoffFrom) == nil {

@@ -398,6 +398,35 @@ An aside opens beside its parent (a split in a wide window, under it in a narrow
 
 ⌘W doesn't close an aside. Defined by the header buttons in `plugins/agents/aside_view.go` and the `keys` scope in `plugins/agents/aside_send.go`.
 
+## Ask doc page (Agents main pane, the web view has focus)
+
+The page is the shared document web view (`client/ClubmateDocument/Sources/ClubmateDocument/Web/ask.js`), the same on the Mac and the iPad; a field takes every key itself. ⌘[ (Back) and ⌥Q (page ↔ transcript) are the host's. The host must not take a bare key while this page has focus (n rejects a permission in the transcript, so the page never reaches it there). On the Mac the web view takes the focus when the page opens, and while it has the focus no key monitor of the app gets a key without ⌘, ⌥ or ⌃, nor ⌘↩ and ⌘\ (`AskDocKeys.host` in ClubmateKit, checked in `SDUI/KeyMonitor.swift`); ⎋ goes to the page too, so ⌘[ or ⌥⌘← leave it.
+
+| Keys | Action | Where defined |
+|---|---|---|
+| ⌘[ | Back to the session's transcript (the page's Back to the session; also when an aside is beside the page, whose header then has no ⌘[ of its own) | `plugins/agents/askdoc_page.go` |
+| ⌥Q | On the page: back to the transcript. In the transcript while a doc waits: open the doc (Open on the bar docked above the composer) | same |
+| ↩, ⌘↩ | In the composer while a doc waits and the composer is empty: Send answers (the composer's Continue); with open questions it opens the page at the first open question with "↑ N left" and sends nothing. With text, ↩ and ⌘↩ save the text as the doc's note | `plugins/agents/actions.go`, `askdoc_page.go` |
+
+Keys inside the page:
+
+| Keys | Action | Where defined |
+|---|---|---|
+| j, k | Move the block cursor over the blocks of the doc (a question is one block; a figure is one block) | `Web/ask.js` |
+| 1–9 | Pick that option of the focused question (a multi-choice question toggles it); ⌥1–⌥9 does the same on the iPad | same |
+| 0 | None of these (multi-choice question): ticks it and clears the other boxes and Other | same |
+| o | Other: open its field in the focused question | same |
+| c | On a question: the note on its answer; on any other block: the comment (on a remark, the reply); on a figure it also works in the enlarged view | same |
+| a | Ask aside about the focused option (after a hover or a pick), else the focused question, else the block under the cursor | same |
+| ⌘\ | Ask aside about the selected passage of a block | same |
+| n | Next open question (after the page was sent: open the next waiting session) | same |
+| ↩ | Enlarge the figure under the cursor | same |
+| ⌘↩ | Send answers; with open questions it moves to the first one, shows "↑ N left" and sends nothing | same |
+| ⎋ | Close the menu; else let the focused question fold again | same |
+| ↩ or ⌘↩, ⇧↩, ⎋ in a field (comment, reply, note, Other, answer, doc's note) | Save and leave the field; new line; cancel. A field never sends the doc. Blur saves too | same |
+| ⌘↩, ⎋ in the Dismiss sheet | Dismiss the doc (the reason is required); cancel | same |
+| + (=), −, 0, ⎋, c in the enlarged figure | Zoom in, zoom out, fit; close; comment on the figure | `Web/document.js` |
+
 ## Open items (Agents section, card or Open queue)
 
 ⌥O works anywhere in Agents; the rest only while the card or the queue has focus (a click in it, or ⌥O), never in the composer or a text field.
@@ -458,6 +487,8 @@ Defined by the `keys` scope in `plugins/agents/open_view.go`, handled in `plugin
 | ⌃⌘J, ⌃⇧⌘J | Next, previous session that needs you, in the plugin's `needsRank` order, oldest first (Go menu) |
 | ⌃⇥ | The last session opened in this window, and back; a closed one drops out (Go menu) |
 | ⌘N | The current tab's create action: New Session on Agents, New Task on Backlog; nothing on Wiki and More (File menu) |
+| ⌥Q | A session with a waiting ask doc: open the doc (the Open button of the bar above the composer, `AskDocViews.swift`) |
+| ⌥Q | On an ask doc page: back to the session (`AskDocViews.swift`); the page's own keys are in § Ask doc page |
 
 Listed in the iPad menu bar under Session. Defined in `client/Companion/Plugins/Agents/SessionKeys.swift`, key mapping in CompanionKit `PermissionRequest.keyed`, the run card's in `RunRequestCard` (`client/Companion/Plugins/Agents/RunDetailView.swift`); the pane ladder, the ⌥⌘ arrow targets, the ⌃H ⌃J ⌃K ⌃L map (`controlKeys`) and the hint count in CompanionKit `PaneLadder.swift`; ⌘., the ⌥⌘ arrows and ⌃H ⌃J ⌃K ⌃L in `SessionCommands` (`SessionKeys.swift`); Esc, ⌃[, ⌃H, ⌃J, ⌃K and ⌃L in the composer in `ComposerTextView.swift`; the transcript focus, its Esc, ⌃[, i, a, Space and the hint in `client/Companion/Plugins/Agents/SessionDetailView.swift`; the list's focus bar in `AgentsPlugin.swift` (`SessionListView`); the voice keys in `client/Companion/App/VoicePanel.swift`; reading mode's Esc in `client/Companion/App/ReadingModeModifier.swift`; ⇧⌘F (`TabSearchCommands`) and the per-tab field (`TabSearch`) in `client/Companion/App/TabSearch.swift`; the Backlog search field's ↩ in `client/Companion/Plugins/Backlog/BacklogPlugin.swift` (`TaskListView`); ⌃⌘S, ⌃⌘F, the iPad Esc and ⌃[ (`AppNavigation.stepOut`), ⌘[, ⌘1–⌘4, ⇧⌘I, ⌘N and the session keys (⌃⌘↓ ⌃⌘↑ ⌃⌘1…⌃⌘9 ⌃⌘J ⌃⇧⌘J ⌃⇥, with CompanionKit `SessionJumps`) in `client/Companion/App/AppKeys.swift` (View, Go and File menus).
 

@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import WebKit
 
 import ClubmateDocument
 import ClubmateKit
@@ -18,9 +19,18 @@ struct DocumentNodeView: View {
     @Environment(\.documentZoom) private var zoom
     @Environment(\.documentFind) private var find
     @Environment(\.chatColumnShown) private var chatShown
+    @State private var ask = DocumentAsk()
+
+    private var kind: DocumentKind {
+        node.string("kind").flatMap(DocumentKind.init(rawValue:)) ?? .markdown
+    }
+
+    private var asks: Bool {
+        kind == .ask
+    }
 
     private var content: DocumentContent {
-        DocumentContent(path: node.string("path") ?? "", html: node.string("html") ?? "", rev: Int(node.props["rev"]?.numberValue ?? 0), anchor: node.string("anchor"), kind: node.string("kind") == "artifact" ? .artifact : .markdown)
+        DocumentContent(path: node.string("path") ?? "", html: node.string("html") ?? "", rev: Int(node.props["rev"]?.numberValue ?? 0), anchor: asks ? nil : node.string("anchor"), kind: kind, ask: asks ? node.string("ask") : nil)
     }
 
     private var fit: Bool {
@@ -31,6 +41,7 @@ struct DocumentNodeView: View {
         var document = theme.document
         document.inset = theme.gutter
         document.chat = chatShown
+        document.dock = asks
         return document
     }
 
@@ -41,10 +52,21 @@ struct DocumentNodeView: View {
     var body: some View {
         let content = content
         let key = placeKey
-        DocumentWebView(content: content, theme: documentTheme, size: fit ? .fit : .fill, zoom: fit ? nil : zoom, find: fit ? nil : find, place: fit ? nil : DocumentPlaces.shared.place(key, for: content), onPlace: fit ? nil : { DocumentPlaces.shared.save(key, for: content, y: $0) }) { link in
+        DocumentWebView(content: content, theme: documentTheme, size: fit ? .fit : .fill, zoom: fit ? nil : zoom, find: fit ? nil : find, place: fit ? nil : DocumentPlaces.shared.place(key, for: content), onPlace: fit ? nil : { DocumentPlaces.shared.save(key, for: content, y: $0) }, onAsk: asks ? { answer($0) } : nil, ask: asks ? ask : nil) { link in
             open(link)
         }
         .frame(maxWidth: .infinity, maxHeight: fit ? nil : .infinity)
+        .background {
+            if asks { PaneMarker(slot: AskDocFocus.marker) }
+        }
+        .onAppear {
+            guard asks else { return }
+            ask.takeFocus()
+            moveToAnchor(key)
+        }
+        .onChange(of: AskAnchor(node)) {
+            if asks { moveToAnchor(key) }
+        }
         .overlay(alignment: .topTrailing) {
             if !fit, let find, find.visible {
                 DocumentFindBar(find: find)
@@ -52,6 +74,19 @@ struct DocumentNodeView: View {
                     .padding(.top, theme.spacing.s)
             }
         }
+    }
+
+    private func moveToAnchor(_ key: String) {
+        guard let anchor = AskAnchor(node), AskAnchor.moved[key] != anchor else { return }
+        AskAnchor.moved[key] = anchor
+        ask.focus(anchor.block, urgent: true)
+    }
+
+    private func answer(_ json: String) {
+        if let event = try? JSONDecoder().decode(AskCopy.self, from: Data(json.utf8)), event.op == "copy" {
+            return Clipboard.copy(event.text ?? "")
+        }
+        dispatch(node, .named(node.string("action") ?? "ask", .string(json)))
     }
 
     private func open(_ link: DocumentLink) {
@@ -65,6 +100,30 @@ struct DocumentNodeView: View {
         case .anchor, .ignore:
             break
         }
+    }
+}
+
+private struct AskCopy: Decodable {
+    let op: String
+    let text: String?
+}
+
+@MainActor
+enum AskDocFocus {
+    static let marker = "ask-doc-page"
+
+    static func owns(_ responder: NSResponder?) -> Bool {
+        var view = responder as? NSView
+        while let current = view {
+            if current is WKWebView { return PaneMarker.holds(marker, current) }
+            view = current.superview
+        }
+        return false
+    }
+
+    static func passes(_ event: NSEvent) -> Bool {
+        let flags = event.modifierFlags
+        return AskDocKeys.host(keyCode: event.keyCode, command: flags.contains(.command), control: flags.contains(.control), option: flags.contains(.option), shift: flags.contains(.shift))
     }
 }
 
@@ -138,5 +197,18 @@ private struct FindBarButton: View {
         .opacity(disabled ? 0.5 : 1)
         .onHover { hovering = $0 }
         .help(help)
+    }
+}
+
+private struct AskAnchor: Equatable {
+    let block: String
+    let rev: Int
+
+    @MainActor static var moved = RecentCache<String, AskAnchor>(limit: 32)
+
+    init?(_ node: SDUINode) {
+        guard let block = node.string("anchor"), !block.isEmpty else { return nil }
+        self.block = block
+        rev = node.props["anchorRev"]?.numberValue.flatMap { Int(exactly: $0) } ?? 0
     }
 }

@@ -10,6 +10,7 @@ struct WorkspaceLayout: View {
     @Binding var rowWidth: CGFloat
 
     @State private var tourWidth: Double?
+    @State private var askAsideWidth: Double?
 
     @Environment(AppModel.self) private var app
     @Environment(WindowRouter.self) private var windows
@@ -152,7 +153,7 @@ struct WorkspaceLayout: View {
     }
 
     private var mainPane: some View {
-        let stacked = asideVisible && ChatColumn.stacksChat(width: Double(rowWidth))
+        let stacked = asideVisible && (askPage ? AskDocAside.stacked(main: Double(mainWidth)) : ChatColumn.stacksChat(width: Double(rowWidth)))
         let split = stacked ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
         return split {
             SlotPane(store: store, slot: "\(section).main")
@@ -168,7 +169,7 @@ struct WorkspaceLayout: View {
                 .frame(maxHeight: .infinity)
             if asideVisible {
                 AsideColumn(store: store, stacked: stacked, width: asideWidth, limit: asideLimit) { [store] width in
-                    if GuideTour.isTour(asideTree) { tourWidth = width } else { store.asideWidth = width }
+                    if askPage { askAsideWidth = width } else if GuideTour.isTour(asideTree) { tourWidth = width } else { store.asideWidth = width }
                 }
             }
         }
@@ -213,7 +214,12 @@ struct WorkspaceLayout: View {
     }
 
     private var asideLimit: CGFloat {
-        max(AsideColumn.minWidth, mainWidth - AsideColumn.minWidth)
+        if askPage { return CGFloat(AskDocAside.limit(main: Double(mainWidth))) }
+        return max(AsideColumn.minWidth, mainWidth - AsideColumn.minWidth)
+    }
+
+    private var askPage: Bool {
+        section == AgentsSection.id && store.slot("\(section).main")?.tree.hasAskDocument == true
     }
 
     private var mainWidth: CGFloat {
@@ -234,6 +240,7 @@ struct WorkspaceLayout: View {
     }
 
     private var asideWidth: CGFloat {
+        if askPage { return CGFloat(AskDocAside.width(main: Double(mainWidth), dragged: askAsideWidth)) }
         let fallback = GuideTour.isTour(asideTree) ? AsideColumn.minWidth + 40 : mainWidth / 2
         let saved = GuideTour.isTour(asideTree) ? tourWidth : store.asideWidth
         return min(max(saved.map { CGFloat($0) } ?? fallback, AsideColumn.minWidth), asideLimit)

@@ -544,21 +544,29 @@ const (
 const (
 	DocumentMarkdown = "markdown"
 	DocumentArtifact = "artifact"
+	DocumentAsk      = "ask"
 )
 
 type DocumentProps struct {
-	HTML   string
-	Path   string
-	Rev    int
-	Size   string
-	Anchor string
-	Kind   string
+	HTML      string
+	Path      string
+	Rev       int
+	Size      string
+	Anchor    string
+	AnchorRev int
+	Kind      string
+	Ask       string
+	Action    string
 }
 
 func Document(id string, p DocumentProps) Node {
 	props := withOptional(withOptional(withOptional(withOptional(map[string]any{"html": p.HTML}, "path", p.Path), "size", p.Size), "anchor", p.Anchor), "kind", p.Kind)
+	props = withOptional(withOptional(props, "ask", p.Ask), "action", p.Action)
 	if p.Rev != 0 {
 		props["rev"] = p.Rev
+	}
+	if p.AnchorRev != 0 {
+		props["anchorRev"] = p.AnchorRev
 	}
 	return Node{Type: "document", ID: id, Props: props}
 }

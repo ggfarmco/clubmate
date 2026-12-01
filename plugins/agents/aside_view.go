@@ -139,7 +139,7 @@ func (a *app) showBeside(ctx context.Context, workspaceID, parent, aside string)
 	p.queue = false
 	selected := p.selected
 	a.uiMu.Unlock()
-	if selected != parent {
+	if askOwner(selected) != parent {
 		if err := a.selectSession(ctx, workspaceID, parent); err != nil {
 			return err
 		}
@@ -235,6 +235,9 @@ func (a *app) asideAct(ctx context.Context, ev pluginsdk.UIEvent, s *session) er
 	case actAsideClose:
 		a.closeTree(ctx, s)
 		a.setBeside(ev.WorkspaceID, parent, "")
+		if a.showsAskPage(ev.WorkspaceID, parent) {
+			return nil
+		}
 		if err := a.selectSession(ctx, ev.WorkspaceID, parent); err != nil {
 			return err
 		}
@@ -336,7 +339,7 @@ func asideHeader(sc screen) sdui.Node {
 		buttons = append(buttons, sdui.WithShortcut(sdui.WithVariant(sdui.WithAction(sdui.Button(sid+"/"+asideFullNode, asideBesideLabel, asideBesideIcon), actAsideBeside), sdui.VariantGhost), asideFullKey))
 	}
 	buttons = append(buttons, sdui.WithShortcut(sdui.WithVariant(sdui.WithAction(sdui.Button(sid+"/"+asideKeepNode, asideKeepLabel, asideKeepIcon), actAsideKeep), sdui.VariantGhost), asideKeepKey))
-	if sc.Parent != "" {
+	if sc.Parent != "" && !sc.BesideDoc {
 		buttons = append(buttons, sdui.WithShortcut(sdui.WithVariant(sdui.WithAction(sdui.Button(sid+"/parent", "from "+sc.Parent, asideParentIcon), actAsideParent), sdui.VariantGhost), asideParentKey))
 	}
 	closeButton := sdui.WithCorner(sdui.WithHint(sdui.WithIconOnly(sdui.WithVariant(sdui.WithAction(sdui.Button(sid+"/"+asideCloseNode, asideCloseLabel, asideCloseIcon), actAsideClose), sdui.VariantGhost)), asideCloseHint))

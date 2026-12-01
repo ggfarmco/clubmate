@@ -66,6 +66,14 @@ extension SDUINode {
         type == "document" && string("size") != "fit" || children.contains { $0.hasPageDocument }
     }
 
+    public var hasAskDocument: Bool {
+        isAskDocument || children.contains { $0.isAskDocument }
+    }
+
+    private var isAskDocument: Bool {
+        type == "document" && string("kind") == "ask"
+    }
+
     public var firstHeader: SDUINode? {
         type == "header" ? self : children.lazy.compactMap(\.firstHeader).first
     }

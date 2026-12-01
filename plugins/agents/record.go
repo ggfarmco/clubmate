@@ -22,6 +22,7 @@ const (
 
 	pendingQuestion = "question"
 	pendingConnect  = "connect"
+	pendingAskDoc   = "askDoc"
 
 	notifyAll        = "all"
 	notifyNeedsInput = "needs-input"
@@ -129,6 +130,8 @@ type record struct {
 
 	Task            *taskRecord      `json:"task,omitempty"`
 	ConnectRequests []connectRequest `json:"connectRequests,omitempty"`
+	AskDocs         []string         `json:"askDocs,omitempty"`
+	AskDocLine      string           `json:"askDocLine,omitempty"`
 	LandReviews     []landReview     `json:"landReviews,omitempty"`
 	QueueAsks       []queueAsk       `json:"queueAsks,omitempty"`
 	AfkConnected    []string         `json:"afkConnected,omitempty"`

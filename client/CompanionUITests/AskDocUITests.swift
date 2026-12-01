@@ -1,0 +1,70 @@
+import XCTest
+
+@MainActor
+final class AskDocUITests: XCTestCase {
+    private static let fixtures = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        .appending(path: "CompanionKit/Tests/CompanionKitTests/Fixtures").path()
+    private static let pairLink = "clubmate://pair?v=1&c=ABCDEF&h=100.101.1.2&p=47622&id=mac-mock&n=Mac%20Studio&e=4000000000"
+    private static let doc = "askdoc/agt_00000000000000d1/ask-3"
+
+    override func setUp() {
+        continueAfterFailure = false
+    }
+
+    func testSendWithOpenQuestionsSendsNothingAndTurnsTheLineAmber() {
+        let app = launch(Self.doc)
+        let send = app.buttons["askdoc.answer.send"]
+        XCTAssertTrue(send.waitForExistence(timeout: 20))
+        XCTAssertEqual(send.label, "Send, 2 questions left")
+        send.tap()
+        let left = app.staticTexts["askdoc.answer.left"]
+        XCTAssertTrue(left.waitForExistence(timeout: 5))
+        XCTAssertEqual(left.label, "↑ 2 left: Backport, Release note")
+        XCTAssertTrue(send.exists)
+    }
+
+    func testClosingTheAsideClosesItsSheetAndKeepsTheDoc() {
+        let app = launch(Self.doc + "/agt_aside1")
+        let close = app.buttons["aside.close"]
+        XCTAssertTrue(close.waitForExistence(timeout: 20))
+        close.tap()
+        let confirm = app.buttons["Close"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        confirm.tap()
+        XCTAssertTrue(close.waitForNonExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["askdoc.answer.send"].exists)
+    }
+
+    func testKeepingTheAsideLeavesTheDocPageOpen() {
+        let app = launch(Self.doc + "/agt_aside1")
+        let keep = app.buttons["aside.keep"]
+        XCTAssertTrue(keep.waitForExistence(timeout: 20))
+        keep.tap()
+        XCTAssertTrue(keep.waitForNonExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["askdoc.answer.send"].waitForNonExistence(timeout: 3))
+        app.buttons["BackButton"].tap()
+        XCTAssertTrue(app.buttons["askdoc.bar.open"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["askdoc.bar.open"].waitForNonExistence(timeout: 3))
+    }
+
+    func testTheAsideSheetNamesTheAskDocAndHasNoSwipeHint() {
+        let app = launch(Self.doc + "/agt_aside1")
+        XCTAssertTrue(app.buttons["aside.close"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.staticTexts["Forked from the ask doc"].exists)
+        XCTAssertFalse(app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'swipe down'")).firstMatch.exists)
+    }
+
+    func testTheSentBarShowsTheShortLineBesideNext() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
+        let app = launch(Self.doc, ["-askDocSent", "YES"])
+        XCTAssertTrue(app.buttons["askdoc.answer.nextSession"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.staticTexts["Sent"].exists)
+    }
+
+    private func launch(_ target: String, _ extra: [String] = []) -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments = ["-fixtures", Self.fixtures, "-autoConfirmPairing", "YES", "-pair", Self.pairLink, "-askDoc", "YES", "-open", target] + extra
+        app.launch()
+        return app
+    }
+}

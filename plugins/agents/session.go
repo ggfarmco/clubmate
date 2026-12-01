@@ -47,6 +47,7 @@ type session struct {
 	wantTasks    func()
 	prefills     map[string]map[int]elicitPrefill
 
+	chainTurn     int
 	taskTitles    map[int]string
 	tasksWanted   bool
 	minor         int64

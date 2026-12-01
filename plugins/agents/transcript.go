@@ -73,6 +73,8 @@ type transcriptState struct {
 
 	guide guideState
 
+	askDocs []*askDocState
+
 	openState
 }
 
@@ -98,6 +100,8 @@ type transcriptView struct {
 	Steps        *sdui.StepControlsProps `json:"steps,omitempty"`
 	Tour         *sdui.TourMapProps      `json:"tour,omitempty"`
 	Chip         []sdui.ComposerChipPart `json:"chip,omitempty"`
+	AskBar       *askBarView             `json:"askBar,omitempty"`
+	ComposerRole *composerRole           `json:"composerRole,omitempty"`
 	Pickers      []sdui.Picker           `json:"pickers,omitempty"`
 
 	ReviewStates map[string]map[int64]string `json:"-"`
@@ -181,6 +185,8 @@ type entry struct {
 	Gate       *gateMessage      `json:"gateMessage,omitempty"`
 	Call       *callBlock        `json:"gate,omitempty"`
 	HeldCalls  []*entry          `json:"heldCalls,omitempty"`
+
+	AskDoc *askDocEntry `json:"askDoc,omitempty"`
 
 	Items    []openItem `json:"items,omitempty"`
 	Overflow []int      `json:"overflow,omitempty"`
@@ -725,6 +731,12 @@ func (s *session) apply(e envelope) {
 		s.applyStep(e)
 	case kindStepPressed:
 		s.applyStepPressed(e)
+	case kindAskDoc:
+		s.applyAskDoc(e)
+	case kindAskPicked:
+		s.applyAskPicked(e)
+	case kindAskClosed:
+		s.applyAskClosed(e)
 	case kindOpenItems:
 		s.applyOpenItems(e)
 	case kindOpenChanged:

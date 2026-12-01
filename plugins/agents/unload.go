@@ -32,7 +32,7 @@ func (a *app) shownSessions() map[string]bool {
 	shown := map[string]bool{}
 	for workspaceID := range a.present {
 		if p := a.ui[workspaceID]; p != nil && p.selected != "" {
-			shown[p.selected] = true
+			shown[askOwner(p.selected)] = true
 		}
 	}
 	return shown

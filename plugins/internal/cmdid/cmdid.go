@@ -45,6 +45,7 @@ const (
 	DocsList             = "docs.list"
 	DocsOpen             = "docs.open"
 	DocsPresent          = "docs.present"
+	DocsRead             = "docs.read"
 	EditorCodeRoot       = "editor.code-root"
 	EditorOpen           = "editor.open"
 	EditorNvimChecktime  = "editor-nvim.checktime"

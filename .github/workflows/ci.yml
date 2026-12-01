@@ -193,7 +193,7 @@ jobs:
             ~/go/pkg/mod
 
       - name: ClubmateKit tests
-        run: scripts/ci/swift-test.sh client/ClubmateProtocol && scripts/ci/swift-test.sh client/ClubmateKit
+        run: scripts/ci/swift-test.sh client/ClubmateProtocol && scripts/ci/swift-test.sh client/ClubmateKit && scripts/ci/swift-test.sh client/ClubmateDocument
 
       - name: Save Go cache
         if: github.event_name == 'push'

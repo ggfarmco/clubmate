@@ -87,6 +87,7 @@ type sendBackView struct {
 	Question int
 	Writing  bool
 	Note     string
+	Ask      *askTarget
 }
 
 func sendBackID(sid string) string { return sid + "/" + sendBackNode }
@@ -100,6 +101,8 @@ func (a *app) answerQuestion(rec record) (int, bool) {
 	}
 	an := rec.Aside.Anchor
 	switch {
+	case an.AskDoc != "":
+		return a.askAnswerNumber(parent, an)
 	case an.Elicitation != "":
 		if _, _, ok := parent.pendingChoice(an.Elicitation, an.Field); !ok {
 			return 0, false
@@ -167,6 +170,12 @@ func (a *app) openSendBack(workspaceID string, s *session, slot string) error {
 	to := sendDraft
 	if _, ok := a.answerQuestion(rec); ok {
 		to = sendAnswer
+	}
+	if an := rec.Aside.Anchor; an.AskDoc != "" {
+		to = sendDocNote
+		if first, ok := a.askFirstTarget(a.session(rec.ParentSession), an); ok {
+			to = first.Value
+		}
 	}
 	a.uiMu.Lock()
 	open := st.sendBack != nil
@@ -241,7 +250,18 @@ func (a *app) sendBackScreen(workspaceID string, s *session, v transcriptView) *
 	if d == nil {
 		return nil
 	}
-	if d.to == sendAnswer && !answerable {
+	var ask *askTarget
+	if an := rec.Aside.Anchor; an.AskDoc != "" {
+		parent = askSendBackParent
+		if first, ok := a.askFirstTarget(a.session(rec.ParentSession), an); ok {
+			ask = &first
+		}
+		if ask != nil && d.to != ask.Value && d.to != sendDocNote {
+			d.to = ask.Value
+		}
+		answerable = false
+	}
+	if d.to == sendAnswer && !answerable && ask == nil {
 		d.to = sendDraft
 	}
 	writing := false
@@ -266,7 +286,7 @@ func (a *app) sendBackScreen(workspaceID string, s *session, v transcriptView) *
 			writing = d.from == fromSummary
 		}
 	}
-	view := sendBackView{Draft: *d, Parent: parent, Option: rec.Aside.Anchor.Option, Writing: writing, Note: d.note}
+	view := sendBackView{Draft: *d, Parent: parent, Option: rec.Aside.Anchor.Option, Writing: writing, Note: d.note, Ask: ask}
 	if answerable {
 		view.Question = n
 	}
@@ -281,6 +301,9 @@ func sendBackPanel(sid string, v sendBackView) sdui.Node {
 		toOptions = append(toOptions, sdui.ChoiceOption{Value: sendAnswer, Label: fmt.Sprintf(sendBackAnswer, v.Question), On: d.to == sendAnswer})
 	}
 	toOptions = append(toOptions, sdui.ChoiceOption{Value: sendDraft, Label: sendBackDraftTo, On: d.to == sendDraft})
+	if v.Ask != nil {
+		toOptions = askSendBackOptions(v.Ask, d)
+	}
 	fromOptions := []sdui.ChoiceOption{
 		{Value: fromSummary, Label: "Summary", Description: sendBackSummary, On: d.from == fromSummary},
 		{Value: fromLast, Label: "Last message", Description: sendBackLast, On: d.from == fromLast},
@@ -288,6 +311,9 @@ func sendBackPanel(sid string, v sendBackView) sdui.Node {
 	line := sendBackDrafts
 	if d.to == sendAnswer && v.Option != "" {
 		line = fmt.Sprintf(sendBackPicks, v.Option)
+	}
+	if v.Ask != nil {
+		line = askSendBackSaved
 	}
 	placeholder := sendBackNothing
 	if v.Writing {
@@ -409,6 +435,9 @@ func (a *app) sendBack(ctx context.Context, ev pluginsdk.UIEvent, s *session, st
 		return nil
 	}
 	a.setBeside(ev.WorkspaceID, parent, "")
+	if rec.Aside.Anchor.AskDoc != "" {
+		return nil
+	}
 	if err := a.selectSession(ctx, ev.WorkspaceID, parent); err != nil {
 		return err
 	}

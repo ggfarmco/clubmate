@@ -119,10 +119,12 @@ struct AsideHeader: View {
                 ReadOnlyPill()
                     .fixedSize()
             }
-            Text(place)
-                .font(.caption)
-                .foregroundStyle(Color.captionInk)
-                .lineLimit(1)
+            if !place.isEmpty {
+                Text(place)
+                    .font(.caption)
+                    .foregroundStyle(Color.captionInk)
+                    .lineLimit(1)
+            }
         }
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("aside.header")
@@ -135,7 +137,7 @@ struct ForkedFromCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Label(anchor.message == nil ? "Forked from the question · read everything the session knew" : "Forked from a message · read everything the session knew", systemImage: AsideGlyph.symbol)
+            Label(title, systemImage: AsideGlyph.symbol)
                 .font(.caption)
                 .foregroundStyle(Color.captionInk)
             if let quote = anchor.quote, anchor.message != nil {
@@ -168,6 +170,11 @@ struct ForkedFromCard: View {
         .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Color(.separator), style: StrokeStyle(lineWidth: 1.5, dash: [5, 4])))
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("aside.forked")
+    }
+
+    private var title: String {
+        if anchor.askDoc != nil { return "Forked from the ask doc" }
+        return anchor.message == nil ? "Forked from the question · read everything the session knew" : "Forked from a message · read everything the session knew"
     }
 
     private func optionLine(_ option: String) -> AttributedString {
@@ -334,7 +341,7 @@ struct SendBackSheet: View {
 
     private var panel: AsidePanel? { store.transcripts[aside]?.asidePanel }
     private var messages: [TranscriptEntry] { store.transcripts[aside]?.agentMessages ?? [] }
-    private var answers: Bool { panel?.answer == true }
+    private var answers: Bool { store.asideAnswers(aside) }
 
     var body: some View {
         NavigationStack {

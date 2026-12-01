@@ -105,7 +105,7 @@ public enum TranscriptCursorRows {
         case .plan(let items):
             let folds = PlanFold(items.map(\.status)).folds
             return TranscriptBlock(id: id, kind: .plan, folds: folds, expanded: folds && open(id, false))
-        case .permission, .elicitation, .openItems:
+        case .permission, .elicitation, .openItems, .askDoc:
             return TranscriptBlock(id: id, kind: .card)
         case .notice, .compaction, .step, .other:
             return nil

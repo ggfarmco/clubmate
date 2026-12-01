@@ -72,6 +72,7 @@ extension AgentSession {
         if isRun, needsYou { return pending.contains { $0.hasPrefix(GraphRun.stepRequest) } ? .step : .cap }
         if needsYou {
             if pendingSummary?.kind == .connect { return .connect }
+            if pendingSummary?.kind == .askDoc { return .question }
             if pendingSummary?.kind == .question, pending.contains(where: AgentSession.isQuestion) { return .question }
             return status == .waiting || !pending.isEmpty || answersOnMac ? .permission : .question
         }
@@ -153,6 +154,9 @@ extension AgentSession {
             }
             return SessionStateLine(lead: "Wants:", text: summary.text, tone: .primary, age: age(summary.at))
         case .question:
+            if let summary = pendingSummary, summary.kind == .askDoc {
+                return SessionStateLine(lead: summary.lead, text: summary.text, tone: .primary, age: age(summary.at))
+            }
             guard let question = askedQuestion else { return SessionStateLine(text: SessionState.askingYou.label, tone: .needsYou) }
             return SessionStateLine(lead: "Asks:", text: question, tone: .primary)
         case .asksParent:

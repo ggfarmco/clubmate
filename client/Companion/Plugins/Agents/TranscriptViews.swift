@@ -125,6 +125,8 @@ struct EntryView: View {
             OpenClosedRow(items: items)
         case .step(let step):
             StepHeaderRow(step: step)
+        case .askDoc(let doc):
+            AskDocEntryView(entry: doc)
         case .other:
             EmptyView()
         }

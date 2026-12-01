@@ -19,6 +19,8 @@ public struct DocumentTheme: Hashable, Sendable {
     public var column: Double?
     public var aside: Double?
     public var chat = false
+    public var dock = false
+    public var bottom: Double?
 
     public init(
         background: String, text: String, muted: String, accent: String, border: String, codeBackground: String,
@@ -61,7 +63,7 @@ public struct DocumentTheme: Hashable, Sendable {
             ("bg", background), ("text", text), ("muted", muted), ("accent", accent), ("border", border), ("code-bg", codeBackground),
             ("success", success), ("warning", warning), ("danger", danger), ("font", font), ("code-font", codeFont),
             ("size", "\(fontSize)px"), ("dark", dark ? "1" : "0"),
-        ] + (inset.map { [("inset", "\($0)px")] } ?? []) + (top.map { [("top", "\($0)px")] } ?? []) + (column.map { [("column", "\($0)px")] } ?? []) + (aside.map { [("aside", "\($0)px")] } ?? []) + (chat ? [("chat", "1")] : [])
+        ] + (inset.map { [("inset", "\($0)px")] } ?? []) + (top.map { [("top", "\($0)px")] } ?? []) + (column.map { [("column", "\($0)px")] } ?? []) + (aside.map { [("aside", "\($0)px")] } ?? []) + (chat ? [("chat", "1")] : []) + (dock ? [("dock", "1")] : []) + (bottom.map { [("bottom", "\($0)px")] } ?? [])
         return ":root{color-scheme:\(dark ? "dark" : "light");" + vars.map { "--\($0.0):\($0.1);" }.joined() + "}"
     }
 }

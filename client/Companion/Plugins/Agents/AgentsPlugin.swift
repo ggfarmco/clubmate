@@ -24,6 +24,10 @@ struct AgentsPlugin: CompanionPluginUI {
 
     @MainActor
     func makeDestination(_ destination: Destination, context: PluginContext) -> AnyView? {
+        if case .askDoc(let session, let request) = destination {
+            guard context.connection.state != .unauthorized, let store = Self.store(context) else { return makeEmptyDetail(context: context) }
+            return AnyView(AskDocPageView(context: context, store: store, session: session, request: request).id(destination))
+        }
         let selection: String
         var item: String?
         switch destination {

@@ -634,7 +634,7 @@ public struct ComposerChipPart: Sendable, Equatable, Identifiable {
     public let help: String?
     public let nonDefault: Bool
 
-    public var id: String { menu ?? "agent" }
+    public var id: String { menu ?? (title.isEmpty ? "agent" : "text:" + title) }
 
     public init?(_ json: JSONValue) {
         guard let fields = json.objectValue, let text = fields["text"]?.stringValue else { return nil }

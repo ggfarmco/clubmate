@@ -35,6 +35,10 @@ targets:
       - path: CompanionKit/Tests/CompanionKitTests/Fixtures
         type: folder
         buildPhase: resources
+      - path: ClubmateDocument/Tests/ClubmateDocumentTests/Fixtures/askdoc-body.html
+        buildPhase: resources
+      - path: ClubmateDocument/Tests/ClubmateDocumentTests/Fixtures/askdoc-state.json
+        buildPhase: resources
     settings:
       base:
         PRODUCT_NAME: Companion

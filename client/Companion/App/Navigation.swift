@@ -80,6 +80,9 @@ final class AppNavigation {
     }
     var readingView = false
     var listOver = false
+    var windowWidth = 0.0
+    var askAside: AskAsideSpot?
+    var askAsideRequest: AskAsideSpot?
     private(set) var chatShown = false
     @ObservationIgnored private var chatOpenPending = false
     var lastWiki: [WorkspaceKey: StackEntry] = [:]
@@ -228,6 +231,8 @@ final class AppNavigation {
             return title
         case .doc(let path, _):
             return URL(filePath: path).deletingPathExtension().lastPathComponent
+        case .askDoc(let session, let request):
+            return key.flatMap { model?.agents(computer: $0.computer, workspace: $0.workspace, settled: false)?.askPages[AskDocKey(session: session, request: request)]?.title } ?? "Ask doc"
         case .inbox:
             return "Inbox"
         case .section(let id, _):
@@ -402,7 +407,7 @@ final class AppNavigation {
     var listShown: Bool { listShown(listTab, shown: true) }
 
     func listShown(_ tab: CompanionTab, shown: Bool) -> Bool {
-        guard layout != .compact, !(shown && readingView), !(tab == .wiki && chatDocked) else { return false }
+        guard layout != .compact, !(shown && readingView), !(tab == .wiki && chatDocked), !(tab == .agents && askColumn && windowWidth < Self.askListFrom) else { return false }
         return overlays(tab) ? shown && listOver : columnState(tab) == .listDetail
     }
 
@@ -428,6 +433,19 @@ final class AppNavigation {
     }
 
     var chatDocked: Bool { chatShown && layout == .wide }
+
+    static let askColumnFrom = 1100.0
+    static let askColumnWidth = 400.0
+    static let askListFrom = 1350.0
+
+    var askColumnFits: Bool {
+        layout != .compact && windowWidth >= Self.askColumnFrom
+    }
+
+    var askColumn: Bool {
+        guard let askAside, askColumnFits, path(.agents).last?.destination == askAside.doc, let key = workspaceKey else { return false }
+        return model?.agents(computer: key.computer, workspace: key.workspace, settled: false)?.asideOpen(askAside.aside) == true
+    }
 
     var canChat: Bool {
         guard UIDevice.current.userInterfaceIdiom == .pad, tab == .wiki, case .wikiPage = path.last?.destination else { return false }

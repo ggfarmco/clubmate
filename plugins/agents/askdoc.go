@@ -1,0 +1,579 @@
+package main
+
+import (
+	"cmp"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os/exec"
+	"path"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"clubmate/pkg/docrender"
+	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/internal/cmdid"
+	"clubmate/plugins/internal/gitrepo"
+)
+
+const (
+	actAsk    = "ask"
+	askPrefix = "ask:"
+
+	askStatusPending  = "pending"
+	askStatusDeclined = "declined"
+
+	askNextText     = "End your turn; Clubmate prompts you with the answers."
+	askDeclineAway  = "The user is away: put your picks in your reply and go on."
+	askDeclineNight = "No one answers at night: put your picks in your reply and go on."
+	askDeclineChild = "Ask your parent in your final message."
+	askChainWarning = "Several question cards in a row: put all your questions in one ask doc (agents_ask_doc) instead of another card."
+	askSummaryLead  = "Asks:"
+	askRefTTL       = 5 * time.Second
+	askBodyLimit    = 4 << 20
+	askHeadRef      = "HEAD"
+	askGitNotFound  = 128
+	askSeedTitle    = "Forked from the ask doc · Claude read everything the session knew"
+)
+
+var (
+	errAskNotHTML  = errors.New("an ask doc is an .html file")
+	errAskNoNext   = errors.New("no other session waits for you")
+	errAskOpen     = errors.New("questions are still open")
+	errAskPath     = errors.New("an excerpt's file is relative to the worktree and stays inside it")
+	errAskNoFile   = errors.New("the file is not in this commit")
+	errAskNoCommit = errors.New("the ref is not a commit")
+)
+
+type askDocArgs struct {
+	Path    string `json:"path"`
+	Title   string `json:"title"`
+	Session string `json:"session"`
+	Request string `json:"request"`
+}
+
+type askDocResult struct {
+	Request  string   `json:"request,omitempty"`
+	Status   string   `json:"status"`
+	Next     string   `json:"next"`
+	Warnings []string `json:"warnings,omitempty"`
+}
+
+type askDocRead struct {
+	Title string   `json:"title"`
+	Path  string   `json:"path"`
+	HTML  string   `json:"html"`
+	Rev   int      `json:"rev"`
+	State askState `json:"state"`
+}
+
+type askEventArgs struct {
+	Session string       `json:"session"`
+	Request string       `json:"request"`
+	Event   askEventText `json:"event"`
+}
+
+type askEventResult struct {
+	State askState `json:"state"`
+}
+
+type askEventText askEvent
+
+func (e *askEventText) UnmarshalJSON(raw []byte) error {
+	var text string
+	if json.Unmarshal(raw, &text) == nil {
+		raw = []byte(text)
+	}
+	return json.Unmarshal(raw, (*askEvent)(e))
+}
+
+type docReadResult struct {
+	Path string `json:"path"`
+	HTML string `json:"html"`
+	Kind string `json:"kind"`
+}
+
+type askRefCache struct {
+	mu sync.Mutex
+	at map[string]time.Time
+	by map[string]string
+}
+
+func (c *askRefCache) resolve(ctx context.Context, worktree, ref string) string {
+	k := worktree + "\x00" + ref
+	c.mu.Lock()
+	if at, ok := c.at[k]; ok && time.Since(at) < askRefTTL {
+		sha := c.by[k]
+		c.mu.Unlock()
+		return sha
+	}
+	c.mu.Unlock()
+	sha, err := gitOutput(ctx, repoTop(worktree), nil, "rev-parse", "--verify", "--end-of-options", ref+"^{commit}")
+	if err != nil {
+		sha = ""
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.at == nil {
+		c.at, c.by = map[string]time.Time{}, map[string]string{}
+	}
+	c.at[k], c.by[k] = time.Now(), sha
+	return sha
+}
+
+func askNodeID(session, request string) string {
+	return askPrefix + session + "/" + request
+}
+
+func parseAskNode(node string) (session, request string, ok bool) {
+	rest, ok := strings.CutPrefix(node, askPrefix)
+	if !ok {
+		return "", "", false
+	}
+	session, request, ok = strings.Cut(rest, "/")
+	return session, request, ok && session != "" && request != ""
+}
+
+func (a *app) askDocCommand(ctx context.Context, cmd pluginsdk.CommandRun, args askDocArgs) (any, error) {
+	if args.Session != "" {
+		return a.askReadCommand(ctx, cmd, args)
+	}
+	if cmd.Caller == "" {
+		return nil, errNeedsSession
+	}
+	s, err := a.lookup(cmd.WorkspaceID, cmd.Caller)
+	if err != nil {
+		return nil, err
+	}
+	rec := s.snapshot()
+	if next := a.askDeclined(rec); next != "" {
+		return askDocResult{Status: askStatusDeclined, Next: next}, nil
+	}
+	w, err := a.host.GetWorkspace(ctx, cmd.WorkspaceID)
+	if err != nil {
+		return nil, err
+	}
+	file := args.Path
+	if !filepath.IsAbs(file) {
+		file = filepath.Join(rec.Worktree, file)
+	}
+	var read docReadResult
+	if err := a.host.RunCommand(ctx, cmdid.DocsRead, cmd.WorkspaceID, map[string]string{"path": file}, &read); err != nil {
+		return nil, err
+	}
+	if read.Kind != "artifact" || len(read.HTML) > askBodyLimit {
+		return nil, errAskNotHTML
+	}
+	doc, err := docrender.ParseAsk([]byte(read.HTML), docrender.AskOptions{Path: read.Path, Allowed: askAllowed(w.Paths(), rec.Worktree), Excerpt: askExcerptReader(rec.Worktree)})
+	if err != nil {
+		return nil, err
+	}
+	request := a.askNew(s, askDocPayload{Title: cmp.Or(strings.TrimSpace(args.Title), doc.Title, filepath.Base(read.Path)), Path: read.Path, Source: read.HTML, Doc: doc})
+	return askDocResult{Request: request, Status: askStatusPending, Next: askNextText, Warnings: doc.Warnings}, nil
+}
+
+func (a *app) askDeclined(rec record) string {
+	switch {
+	case rec.Night != "":
+		return askDeclineNight
+	case rec.ParentSession != "":
+		return askDeclineChild
+	case a.effectiveAFK(rec):
+		return askDeclineAway
+	}
+	return ""
+}
+
+func (a *app) askNew(s *session, p askDocPayload) string {
+	s.mu.Lock()
+	s.loadLocked()
+	p.Request = askRequestPrefix + strconv.Itoa(len(s.askDocs)+1)
+	s.recordLocked(s.actor(), kindAskDoc, p)
+	s.mu.Unlock()
+	s.changed(changeStatus, true)
+	return p.Request
+}
+
+func askAllowed(folders []string, worktree string) func(string) bool {
+	roots := append(slices.Clone(folders), worktree)
+	for _, r := range roots {
+		if real, err := filepath.EvalSymlinks(r); err == nil {
+			roots = append(roots, real)
+		}
+	}
+	return func(abs string) bool {
+		files := []string{filepath.Clean(abs)}
+		if real, err := filepath.EvalSymlinks(abs); err == nil {
+			files = append(files, real)
+		}
+		return slices.ContainsFunc(roots, func(r string) bool {
+			return r != "" && slices.ContainsFunc(files, func(f string) bool {
+				rel, err := filepath.Rel(r, f)
+				return err == nil && filepath.IsLocal(rel)
+			})
+		})
+	}
+}
+
+func askGitMissing(err, missing error) error {
+	if ee, ok := errors.AsType[*exec.ExitError](err); ok && ee.ExitCode() == askGitNotFound {
+		return missing
+	}
+	return err
+}
+
+func askExcerptReader(worktree string) func(src, ref string, from, to int) (docrender.Excerpt, error) {
+	return func(src, ref string, from, to int) (docrender.Excerpt, error) {
+		if !filepath.IsLocal(src) {
+			return docrender.Excerpt{}, fmt.Errorf("%w: %s", errAskPath, src)
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+		defer cancel()
+		top := repoTop(worktree)
+		prefix, err := filepath.Rel(top, worktree)
+		if err != nil {
+			return docrender.Excerpt{}, err
+		}
+		sha, err := gitOutput(ctx, top, nil, "rev-parse", "--verify", "--end-of-options", cmp.Or(ref, askHeadRef)+"^{commit}")
+		if err != nil {
+			return docrender.Excerpt{}, askGitMissing(err, errAskNoCommit)
+		}
+		out, err := gitrepo.RunEnv(ctx, top, nil, "show", sha+":"+path.Join(filepath.ToSlash(prefix), filepath.ToSlash(src)))
+		if err != nil {
+			return docrender.Excerpt{}, askGitMissing(err, errAskNoFile)
+		}
+		lines := strings.Split(strings.TrimSuffix(string(out), "\n"), "\n")
+		if from < 1 || to < from || to > len(lines) {
+			return docrender.Excerpt{}, fmt.Errorf("the file has %d lines at this commit", len(lines))
+		}
+		for i := range lines {
+			lines[i] = strings.TrimRight(lines[i], "\r")
+		}
+		return docrender.Excerpt{Path: filepath.ToSlash(src), Abs: filepath.Join(worktree, src), Commit: sha, From: from, Lines: lines[from-1 : to]}, nil
+	}
+}
+
+func (a *app) askReadCommand(ctx context.Context, cmd pluginsdk.CommandRun, args askDocArgs) (any, error) {
+	if !a.userWord(cmd) {
+		return nil, errAskUser
+	}
+	s, err := a.lookup(cmd.WorkspaceID, args.Session)
+	if err != nil {
+		return nil, err
+	}
+	d, err := s.askSnapshot(args.Request)
+	if err != nil {
+		return nil, err
+	}
+	st := a.askStateOf(ctx, s, d)
+	return askDocRead{Title: d.Title, Path: d.Path, HTML: d.Doc.Body, Rev: st.Rev, State: st}, nil
+}
+
+func (a *app) askEventCommand(ctx context.Context, cmd pluginsdk.CommandRun, args askEventArgs) (any, error) {
+	if !a.userWord(cmd) {
+		return nil, errAskUser
+	}
+	return a.askHandle(ctx, cmd.WorkspaceID, args.Session, args.Request, askEvent(args.Event))
+}
+
+func (a *app) askAct(ctx context.Context, ev pluginsdk.UIEvent) error {
+	session, request, ok := parseAskNode(ev.NodeID)
+	if !ok {
+		return errAskNoDoc
+	}
+	var ae askEventText
+	if err := json.Unmarshal(ev.Value, &ae); err != nil {
+		return err
+	}
+	_, err := a.askHandle(ctx, ev.WorkspaceID, session, request, askEvent(ae))
+	return err
+}
+
+func (a *app) askHandle(ctx context.Context, workspaceID, session, request string, ev askEvent) (askEventResult, error) {
+	s, err := a.lookup(workspaceID, session)
+	if err != nil {
+		return askEventResult{}, err
+	}
+	if err := a.askDispatch(ctx, s, request, ev); err != nil {
+		return askEventResult{}, err
+	}
+	d, err := s.askSnapshot(request)
+	if err != nil {
+		return askEventResult{}, err
+	}
+	return askEventResult{State: a.askStateOf(ctx, s, d)}, nil
+}
+
+func (a *app) askDispatch(ctx context.Context, s *session, request string, ev askEvent) error {
+	switch ev.Op {
+	case opSend:
+		return a.askSend(s, request)
+	case opDismiss:
+		return a.askDismiss(s, request, ev.Reason)
+	case opAside:
+		return a.askStartAside(ctx, s, request, ev)
+	case opAsideOpen:
+		return a.askShowAside(s, request, ev.Session)
+	case opNext:
+		return a.askNext(ctx, s, request)
+	case opBack:
+		return a.selectSession(ctx, s.snapshot().Workspace, s.snapshot().ID)
+	case opOpenFile:
+		return a.askOpenFile(ctx, s, request, ev.X)
+	case opCopy:
+		return nil
+	}
+	return s.askLog(request, ev)
+}
+
+func (s *session) askLog(request string, ev askEvent) error {
+	s.mu.Lock()
+	s.loadLocked()
+	_, d := s.askDocFor(request)
+	if d == nil {
+		s.mu.Unlock()
+		return errAskNoDoc
+	}
+	if err := d.check(ev); err != nil {
+		s.mu.Unlock()
+		return err
+	}
+	s.recordLocked(actorUser, kindAskPicked, askPicked{Request: request, Event: ev})
+	s.mu.Unlock()
+	s.changed(changeUpdate, false)
+	return nil
+}
+
+func (s *session) askSnapshot(request string) (*askDocState, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.loadLocked()
+	_, d := s.askDocFor(request)
+	if d == nil {
+		return nil, errAskNoDoc
+	}
+	return d.clone(), nil
+}
+
+func (s *session) askWaiting() []*askDocState {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.loadLocked()
+	var out []*askDocState
+	for _, d := range s.askDocs {
+		if d.waits() {
+			out = append(out, d.clone())
+		}
+	}
+	return out
+}
+
+func (a *app) askSend(s *session, request string) error {
+	s.mu.Lock()
+	s.loadLocked()
+	_, d := s.askDocFor(request)
+	if d == nil {
+		s.mu.Unlock()
+		return errAskNoDoc
+	}
+	if !d.waits() {
+		s.mu.Unlock()
+		return errAskClosed
+	}
+	if left := d.open(); len(left) > 0 {
+		s.mu.Unlock()
+		return fmt.Errorf("%w: %s", errAskOpen, askOpenNames(left))
+	}
+	if s.rec.closed() {
+		s.mu.Unlock()
+		return errClosed
+	}
+	prompt := askAnswerPrompt(d)
+	s.recordLocked(actorUser, kindAskClosed, askClosed{Request: request, State: askAnswered, Prompt: prompt})
+	s.mu.Unlock()
+	s.changed(changeStatus, true)
+	return a.askDeliver(s, request, prompt)
+}
+
+func (a *app) askDismiss(s *session, request, reason string) error {
+	reason = strings.TrimSpace(reason)
+	if reason == "" {
+		return errAskReason
+	}
+	s.mu.Lock()
+	s.loadLocked()
+	_, d := s.askDocFor(request)
+	switch {
+	case d == nil:
+		s.mu.Unlock()
+		return errAskNoDoc
+	case !d.waits():
+		s.mu.Unlock()
+		return errAskClosed
+	}
+	if s.rec.closed() {
+		s.mu.Unlock()
+		return errClosed
+	}
+	prompt := askDismissPrompt(d, reason)
+	s.recordLocked(actorUser, kindAskClosed, askClosed{Request: request, State: askDismissed, Prompt: prompt, Reason: reason})
+	s.mu.Unlock()
+	s.changed(changeStatus, true)
+	return a.askDeliver(s, request, prompt)
+}
+
+func (a *app) askDeliver(s *session, request, prompt string) error {
+	err := a.submit(s, &promptArgs{Text: prompt, Queued: true, User: true})
+	if err == nil {
+		return nil
+	}
+	state := askWaiting
+	if errors.Is(err, errClosed) {
+		state = askCancelled
+	}
+	s.mu.Lock()
+	s.recordLocked(actorUser, kindAskClosed, askClosed{Request: request, State: state})
+	s.mu.Unlock()
+	s.changed(changeStatus, true)
+	return err
+}
+
+func (a *app) askNext(ctx context.Context, s *session, request string) error {
+	d, err := s.askSnapshot(request)
+	if err != nil {
+		return err
+	}
+	rec := s.snapshot()
+	next := a.askNextOf(rec)
+	if next == nil || d.State != askAnswered {
+		return errAskNoNext
+	}
+	return a.selectSession(ctx, rec.Workspace, next.Session)
+}
+
+func (a *app) askNextOf(rec record) *askNextDoc {
+	infos := a.infos(rec.Workspace)
+	for _, i := range needsOrder(infos) {
+		info := infos[i]
+		if info.ID == rec.ID {
+			continue
+		}
+		line := info.AskDocLine
+		if line == "" && info.PendingSummary != nil {
+			line = clipRunes(info.PendingSummary.Text, askQuoteRunes)
+		}
+		label := "→ " + cmp.Or(firstLine(info.Title), "New session")
+		if line != "" {
+			label += " · " + line
+		}
+		return &askNextDoc{Label: label, Session: info.ID}
+	}
+	return nil
+}
+
+func (a *app) askOpenFile(ctx context.Context, s *session, request, x string) error {
+	d, err := s.askSnapshot(request)
+	if err != nil {
+		return err
+	}
+	i := slices.IndexFunc(d.Doc.Excerpts, func(e docrender.AskExcerpt) bool { return e.ID == x })
+	if i < 0 || d.Doc.Excerpts[i].Missing != "" {
+		return fmt.Errorf("%w: %s", errAskExcerpt, x)
+	}
+	e := d.Doc.Excerpts[i]
+	return a.host.RunCommand(ctx, openCmd, s.snapshot().Workspace, pathValue{Path: e.Abs, Line: e.From, Focus: true}, nil)
+}
+
+func (a *app) askStateOf(ctx context.Context, s *session, d *askDocState) askState {
+	rec := s.snapshot()
+	c := askViewCtx{Asides: a.askAsides(rec.ID, d.Request)}
+	if d.waits() {
+		c.Stale = map[string]string{}
+		for _, x := range d.Doc.Excerpts {
+			if x.Commit != "" {
+				c.Stale[x.ID] = a.askRefs.resolve(ctx, rec.Worktree, cmp.Or(x.Ref, askHeadRef))
+			}
+		}
+	}
+	if d.State == askAnswered {
+		c.Next = a.askNextOf(rec)
+	}
+	return askStateOf(d, c)
+}
+
+func (a *app) askAsides(session, request string) []askAside {
+	var out []askAside
+	for _, c := range a.asides(session) {
+		rec := c.snapshot()
+		if rec.isAside() && !rec.closed() && rec.Aside.Anchor.AskDoc == request {
+			out = append(out, askAside{ID: rec.ID, State: asideState(rec), Anchor: rec.Aside.Anchor})
+		}
+	}
+	return out
+}
+
+func (s *session) askDocSummary() *pendingSummary {
+	waiting := s.askWaiting()
+	if len(waiting) == 0 {
+		return nil
+	}
+	questions := 0
+	at := waiting[0].At
+	for _, d := range waiting {
+		questions += len(d.Doc.Questions)
+		if d.At.Before(at) {
+			at = d.At
+		}
+	}
+	text := counted(questions, "question")
+	if len(waiting) == 1 {
+		text += " · " + waiting[0].Title
+	}
+	return &pendingSummary{Kind: pendingAskDoc, Text: text, Lead: askSummaryLead, Subject: counted(questions, "question"), At: at, OnMac: true}
+}
+
+func (s *session) cardChain() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.loadLocked()
+	var now, before int
+	for _, en := range s.entries {
+		if en.Kind != entryElicitation || en.Elicitation == nil || en.Elicitation.Quiz != nil {
+			continue
+		}
+		switch en.Turn {
+		case s.turn:
+			now++
+		case s.turn - 1:
+			before++
+		}
+	}
+	if now == 0 || now < 2 && before == 0 || s.chainTurn == s.turn {
+		return false
+	}
+	s.chainTurn = s.turn
+	return true
+}
+
+func (s *session) cancelAskDocsLocked() {
+	for _, d := range slices.Clone(s.askDocs) {
+		if d.waits() {
+			s.recordLocked(actorUser, kindAskClosed, askClosed{Request: d.Request, State: askCancelled})
+		}
+	}
+}
+
+func (a *app) askShowAside(s *session, request, aside string) error {
+	rec := s.snapshot()
+	i := slices.IndexFunc(a.askAsides(rec.ID, request), func(x askAside) bool { return x.ID == aside })
+	if i < 0 {
+		return errAskAnchor
+	}
+	a.setBeside(rec.Workspace, rec.ID, aside)
+	return nil
+}
