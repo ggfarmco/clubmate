@@ -1249,7 +1249,7 @@
         "id": "agents.land-check",
         "title": "Check who may land a worktree",
         "hidden": true,
-        "description": "Only the git plugin, from git.land of an agent before anything else: refuse is set when worktree is not the worktree of session or of one of its child sessions (at any depth) and another open session of the workspace works in it (gate reviewers do not count); busy lists the titles of the other open sessions in it whose turn runs or waits, so git.land keeps the worktree and branch. An unknown session gets neither. Returns {refuse?, busy?}.",
+        "description": "Only the git plugin, from git.land of an agent before anything else: refuse is set when worktree is not the worktree of session or of one of its child sessions (at any depth) and another open session of the workspace works in it (gate reviewers do not count); busy lists the titles of the other open sessions in it whose turn runs or waits, so git.land keeps the worktree and branch. An unknown or empty session owns no worktree: it is refused when another open session works in worktree, and busy is set as for any other caller. Returns {refuse?, busy?}.",
         "args": {"properties": {"session": {"type": "string"}, "worktree": {"type": "string"}}, "required": ["session", "worktree"]}
       },
       {

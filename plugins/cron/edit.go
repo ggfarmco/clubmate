@@ -251,7 +251,7 @@ func (a *app) save(ctx context.Context, ev pluginsdk.UIEvent, id string) error {
 	args, err := editArgs(j, values)
 	if err == nil {
 		raw, _ := json.Marshal(args)
-		_, err = a.command(ctx, nil, pluginsdk.CommandRun{ID: "cron.update", WorkspaceID: ev.WorkspaceID, Args: raw})
+		_, err = a.command(ctx, nil, pluginsdk.CommandRun{ID: "cron.update", WorkspaceID: ev.WorkspaceID, Args: raw, Agent: ev.Agent, Caller: ev.Caller})
 	}
 	a.mu.Lock()
 	if err != nil {
@@ -307,6 +307,6 @@ func (a *app) pickAgent(ctx context.Context, ev pluginsdk.UIEvent, owner string)
 	if err != nil {
 		return err
 	}
-	_, err = a.command(ctx, nil, pluginsdk.CommandRun{ID: "cron.update", WorkspaceID: ev.WorkspaceID, Args: args})
+	_, err = a.command(ctx, nil, pluginsdk.CommandRun{ID: "cron.update", WorkspaceID: ev.WorkspaceID, Args: args, Agent: ev.Agent, Caller: ev.Caller})
 	return err
 }

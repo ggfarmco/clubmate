@@ -32,9 +32,10 @@ func TestAgentCannotLandAnotherSessionsWorktree(t *testing.T) {
 	f.waitStatus(t, workspace, kid.Session, "done")
 	other := f.newSession(t, workspace)
 
-	err := f.runAs(t, workspace, other, "git.land", map[string]any{"path": kid.Worktree, "message": "feat: c"}, nil)
-
-	require.ErrorContains(t, err, "git_land lands only your own worktree or the worktree of one of your child sessions")
+	for _, caller := range []string{other, ""} {
+		err := f.runAs(t, workspace, caller, "git.land", map[string]any{"path": kid.Worktree, "message": "feat: c"}, nil)
+		require.ErrorContains(t, err, "git_land lands only your own worktree or the worktree of one of your child sessions", caller)
+	}
 	assert.DirExists(t, kid.Worktree)
 	assert.Equal(t, "done", f.session(t, workspace, kid.Session).Status)
 }

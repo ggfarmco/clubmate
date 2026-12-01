@@ -17,6 +17,7 @@ import (
 
 	"clubmate/internal/testutil"
 	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/internal/agentpick"
 	"clubmate/plugins/internal/automation"
 )
 
@@ -300,4 +301,30 @@ func TestOwnerlessJobPostsOnlyFailuresAndMissedRuns(t *testing.T) {
 	j := a.jobs["cj_1"]
 	assert.False(t, j.Enabled)
 	assert.Equal(t, []automation.Span{{From: now, Reason: "boom"}}, j.Paused)
+}
+
+func TestAgentEventCannotChangeAUsersJob(t *testing.T) {
+	now := time.Date(2026, 10, 30, 15, 0, 0, 0, time.UTC)
+	tests := []struct {
+		name string
+		ev   pluginsdk.UIEvent
+	}{
+		{"agent pick", pluginsdk.UIEvent{Slot: mainSlot, NodeID: "cj_1/agent/a/1", Action: agentpick.Action, Value: json.RawMessage(`"{\"agent\":\"codex\"}"`)}},
+		{"pause", pluginsdk.UIEvent{Slot: sidebarSlot, Action: "pause", Value: json.RawMessage(`"cj_1"`)}},
+		{"run", pluginsdk.UIEvent{Slot: sidebarSlot, Action: "run", Value: json.RawMessage(`"cj_1"`)}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			a, _ := testApp(&now, nil, &Job{ID: "cj_1", Workspace: "prj_1", Command: agentNewCommand, Args: json.RawMessage(`{"prompt":"Audit"}`), Enabled: true, Schedule: Schedule{Every: "1h"}, NextRun: now.Add(time.Hour)})
+			a.sessions = func(context.Context, string) ([]agentSession, error) { return nil, nil }
+			close(a.ready)
+			tt.ev.WorkspaceID, tt.ev.Agent, tt.ev.Caller = "prj_1", true, "agt_1"
+
+			_, err := a.uiEvent(t.Context(), nil, tt.ev)
+
+			require.ErrorContains(t, err, "belongs to another agent session")
+			assert.True(t, a.jobs["cj_1"].Enabled)
+			assert.JSONEq(t, `{"prompt":"Audit"}`, string(a.jobs["cj_1"].Args))
+		})
+	}
 }
