@@ -569,7 +569,7 @@
       foot.firstChild.classList.add('ok');
       return;
     }
-    const left = ui.urgent ? f.leftUrgent : (f.left ?? f.skipped ?? f.all ?? '');
+    const left = ui.urgent ? f.leftUrgent : (f.left || f.skipped || f.all || '');
     put(foot, h('span', 'bars', ...(f.bars ?? []).map(bar)),
       h('span', 'cnt', f.count),
       f.comments ? h('span', 'mut', `· ${f.comments}`) : null,

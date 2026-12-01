@@ -20,7 +20,7 @@ final class AskDocTests: XCTestCase {
         return String(decoding: try JSONSerialization.data(withJSONObject: object), as: UTF8.self)
     }
 
-    private func open(width: CGFloat = 1100, height: CGFloat = 700, dock: Bool = false, nativeChrome: Bool = false, body: String? = nil, mutate: (inout [String: Any]) -> Void = { _ in }) async throws -> (DocumentController, Events) {
+    private func open(width: CGFloat = 1100, height: CGFloat = 700, dock: Bool = false, nativeChrome: Bool = false, inset: Double? = nil, body: String? = nil, mutate: (inout [String: Any]) -> Void = { _ in }) async throws -> (DocumentController, Events) {
         let page = DocumentController(kind: .ask)
         let events = Events()
         page.onAsk = { json in
@@ -30,6 +30,7 @@ final class AskDocTests: XCTestCase {
         var theme = DocumentTheme.mate(dark: true)
         theme.dock = dock
         theme.nativeChrome = nativeChrome
+        theme.inset = inset
         let html = try body ?? fixture("askdoc-body", "html")
         page.show(DocumentContent(path: "ask:ask-3", html: html, rev: 1, kind: .ask, ask: try state(mutate)), theme: theme, size: .fill)
         await page.settled()
@@ -134,11 +135,43 @@ final class AskDocTests: XCTestCase {
         try await expectEvent(events, ["op": "text", "q": "release-note", "text": "Sync retries on 429."], after: 7)
     }
 
+    func testHoverButtonsLightboxControlsAndDrawingTextKeepTheirRoomAtTheMacGutter() async throws {
+        let (page, _) = try await open(width: 640, inset: 8)
+        let got = try await run(page, """
+            const p = document.querySelector('p[data-b="b1"]');
+            p.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+            const [plus, aside] = [...document.querySelectorAll('#ask-hover button')].map((b) => b.getBoundingClientRect());
+            const text = p.getBoundingClientRect();
+            document.querySelector('figure[data-fig="f2"] .fh .enlarge').click();
+            const pad = parseFloat(getComputedStyle(document.querySelector('.lightbox-button')).paddingLeft);
+            window.clubmate.lightbox.close();
+            const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+            const mono = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+            mono.setAttribute('font-family', 'monospace');
+            document.querySelector('figure[data-fig="f2"] .fb').append(svg, mono);
+            return [plus.right <= text.left, aside.left >= text.right, pad > 0, getComputedStyle(svg).fontFamily.includes('system-ui'), getComputedStyle(mono).fontFamily === 'monospace'];
+            """) as? [Bool]
+        XCTAssertEqual(got, [true, true, true, true, true])
+    }
+
+    func testFooterShowsAllAnsweredWhenNothingIsLeft() async throws {
+        let (page, _) = try await open(dock: true) { object in
+            var footer = object["footer"] as! [String: Any]
+            footer["left"] = ""
+            footer["leftUrgent"] = ""
+            footer["next"] = NSNull()
+            footer["all"] = "All 5 answered"
+            object["footer"] = footer
+        }
+        let left = try await run(page, "return document.querySelector('#ask-footer .left').textContent") as? String
+        XCTAssertEqual(left, "All 5 answered")
+    }
+
     func testSendWithOpenQuestionsMovesToTheFirstOneAndSendsNothing() async throws {
         let (page, events) = try await open(dock: true)
         try await key(page, "Enter", meta: true)
         let moved = try await run(page, "return [document.querySelector('section.is-focus')?.dataset.q, document.querySelector('#ask-footer .left').textContent, document.querySelector('#ask-footer .left').className]") as? [String]
-        XCTAssertEqual(moved, ["backport", "↑ 2 left: Backport, Release note", "left urgent"])
+        XCTAssertEqual(moved, ["backport", "↑ 2 left", "left urgent"])
         XCTAssertTrue(events.all.isEmpty)
     }
 

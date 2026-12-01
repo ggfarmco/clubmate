@@ -132,6 +132,14 @@ func TestAskStateHasTheFixtureKeys(t *testing.T) {
 	}
 }
 
+func TestAskFooterCountsWhatIsLeftWithoutNames(t *testing.T) {
+	t.Parallel()
+	f := askStateOf(prState(), askViewCtx{}).Footer
+	require.NotNil(t, f)
+	assert.Equal(t, "2 left", f.Left)
+	assert.Equal(t, "↑ 2 left", f.LeftUrgent)
+}
+
 func TestAskPromptCarriesEveryAnswerWithIds(t *testing.T) {
 	t.Parallel()
 	d := prState()

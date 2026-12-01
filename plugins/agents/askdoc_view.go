@@ -568,13 +568,9 @@ func askFooterOf(d *askDocState, c askViewCtx, answered, skipped int, left []doc
 	}
 	f.Send = askSendState{Label: askSendWord, Ready: len(left) == 0, A11y: askSendWord}
 	if len(left) > 0 {
-		names := make([]string, 0, len(left))
-		for _, q := range left {
-			names = append(names, q.Header)
-		}
 		first := left[0]
 		f.Next = &askNextStep{Label: fmt.Sprintf("Next: %d %s", first.Number, first.Header), Short: "Next", Target: first.Block}
-		f.Left = fmt.Sprintf("%d left: %s", len(left), strings.Join(names, ", "))
+		f.Left = fmt.Sprintf("%d left", len(left))
 		f.LeftUrgent = "↑ " + f.Left
 		f.Moved = fmt.Sprintf("⌘↩ moved you to question %d · %d left", first.Number, len(left))
 		f.Send.A11y = "Send, " + counted(len(left), "question") + " left"

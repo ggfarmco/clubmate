@@ -19,7 +19,7 @@ final class AskDocUITests: XCTestCase {
         send.tap()
         let left = app.staticTexts["askdoc.answer.left"]
         XCTAssertTrue(left.waitForExistence(timeout: 5))
-        XCTAssertEqual(left.label, "↑ 2 left: Backport, Release note")
+        XCTAssertEqual(left.label, "↑ 2 left")
         XCTAssertTrue(send.exists)
     }
 
