@@ -215,7 +215,7 @@ func (a *app) askComposerSend(ctx context.Context, workspace string, s *session,
 }
 
 func askContinue(sc screen) string {
-	if sc.View.ComposerRole == nil {
+	if sc.View.AskBar == nil {
 		return ""
 	}
 	return askSendWord

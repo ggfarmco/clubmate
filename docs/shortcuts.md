@@ -406,7 +406,7 @@ The page is the shared document web view (`client/ClubmateDocument/Sources/Clubm
 |---|---|---|
 | ⌘[ | Back to the session's transcript (the page's Back to the session; also when an aside is beside the page, whose header then has no ⌘[ of its own) | `plugins/agents/askdoc_page.go` |
 | ⌥Q | On the page: back to the transcript. In the transcript while a doc waits: open the doc (Open on the bar docked above the composer) | same |
-| ↩, ⌘↩ | In the composer while a doc waits and the composer is empty: Send answers (the composer's Continue); with open questions it opens the page at the first open question with "↑ N left" and sends nothing. With text, ↩ and ⌘↩ save the text as the doc's note | `plugins/agents/actions.go`, `askdoc_page.go` |
+| ↩, ⌘↩ | In the composer while a doc waits and the composer is empty: Send answers (the composer's Continue); with open questions it opens the page at the first open question with "↑ N left" and sends nothing. With text, ↩ and ⌘↩ send it to Claude as a prompt; the doc keeps waiting | `plugins/agents/actions.go`, `askdoc_page.go` |
 
 Keys inside the page:
 

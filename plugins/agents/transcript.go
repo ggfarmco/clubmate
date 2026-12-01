@@ -101,7 +101,6 @@ type transcriptView struct {
 	Tour         *sdui.TourMapProps      `json:"tour,omitempty"`
 	Chip         []sdui.ComposerChipPart `json:"chip,omitempty"`
 	AskBar       *askBarView             `json:"askBar,omitempty"`
-	ComposerRole *composerRole           `json:"composerRole,omitempty"`
 	Pickers      []sdui.Picker           `json:"pickers,omitempty"`
 
 	ReviewStates map[string]map[int64]string `json:"-"`

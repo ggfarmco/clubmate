@@ -466,12 +466,12 @@ func (a *app) sessionAct(ctx context.Context, ev pluginsdk.UIEvent, s *session, 
 			return err
 		}
 		attachments := a.panelAttachments(ctx, ev, s.snapshot())
-		if request := s.askNoteRequest(len(attachments)); request != "" && strings.TrimSpace(v.Text) == "" {
+		if request := s.askSendRequest(len(attachments)); request != "" && strings.TrimSpace(v.Text) == "" {
 			return a.askComposerSend(ctx, ev.WorkspaceID, s, request)
 		}
 		return a.send(ctx, ev.WorkspaceID, s, st, v.Text, attachments)
 	case actAskSend:
-		request := s.askNoteRequest(0)
+		request := s.askSendRequest(0)
 		if request == "" {
 			return errAskNoDoc
 		}
@@ -786,14 +786,8 @@ func (a *app) send(ctx context.Context, workspaceID string, s *session, st *sess
 	a.uiMu.Lock()
 	open := st.open.args(sid, items)
 	a.uiMu.Unlock()
-	if len(atts) > 0 && len(s.askWaiting()) > 0 {
-		return errAskAttach
-	}
 	var err error
-	if request := s.askNoteRequest(len(atts)); request != "" {
-		err = s.askLog(request, askEvent{Op: opDocNote, Text: text, Add: true})
-		s.clearDraft()
-	} else if quiz := s.pendingQuiz(); quiz != "" && len(atts) > 0 {
+	if quiz := s.pendingQuiz(); quiz != "" && len(atts) > 0 {
 		return errQuizAttached
 	} else if quiz != "" {
 		err = s.quizAct(quizAct{Request: quiz, Action: quizSend, Text: text})

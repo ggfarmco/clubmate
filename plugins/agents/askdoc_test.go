@@ -242,19 +242,21 @@ func TestAskDocAsideSendsBackIntoTheDoc(t *testing.T) {
 	assert.Empty(t, f.calls(t, "elicitation_response"))
 }
 
-func TestAskDocTranscriptShowsTheCardBarAndNoteRole(t *testing.T) {
+func TestAskDocWaitingLetsAPromptReachClaude(t *testing.T) {
 	t.Parallel()
 	f, workspace, session := startAsk(t)
 	res, err := f.askDoc(t, workspace, session, askSource)
 	require.NoError(t, err)
 	require.NoError(t, f.askEvent(t, workspace, session, res.Request, map[string]any{"op": "pick", "q": "approve", "value": "1"}))
 
-	before := len(f.calls(t, "session/prompt"))
-	f.prompt(t, workspace, session, "merge after mira-o")
-	testutil.Eventually(t, func() bool {
-		return f.askRead(t, workspace, session, res.Request).State.DocNote.Text == "merge after mira-o"
-	}, wait)
-	assert.Len(t, f.calls(t, "session/prompt"), before)
+	f.prompt(t, workspace, session, "what if I don't answer?")
+
+	sent := f.waitCall(t, "session/prompt", func(c fakeCall) bool { return promptText(t, c) == "what if I don't answer?" })
+	assert.Contains(t, string(sent.Params), "still waits for the user's answers")
+	assert.Contains(t, string(sent.Params), "("+res.Request+")")
+	state := f.askRead(t, workspace, session, res.Request).State
+	assert.Empty(t, state.DocNote.Text)
+	assert.Equal(t, "waiting", state.State)
 
 	var v struct {
 		Entries []struct {
@@ -268,9 +270,6 @@ func TestAskDocTranscriptShowsTheCardBarAndNoteRole(t *testing.T) {
 		AskBar *struct {
 			Line string `json:"line"`
 		} `json:"askBar"`
-		ComposerRole *struct {
-			Chip string `json:"chip"`
-		} `json:"composerRole"`
 	}
 	require.NoError(t, f.run(t, workspace, "agents.transcript", map[string]any{"session": session}, &v))
 	i := 0
@@ -279,8 +278,6 @@ func TestAskDocTranscriptShowsTheCardBarAndNoteRole(t *testing.T) {
 	require.Less(t, i, len(v.Entries))
 	assert.Equal(t, "1 of 3", v.Entries[i].AskDoc.Card.Count)
 	assert.Equal(t, "1 of 3 answered", v.AskBar.Line)
-	assert.Equal(t, "Note for the doc", v.ComposerRole.Chip)
-	assert.Equal(t, "waiting", f.askRead(t, workspace, session, res.Request).State.State)
 }
 
 func TestAskDocIsDeclinedWhileTheUserIsAway(t *testing.T) {
@@ -308,14 +305,11 @@ func TestAskDocClosingTheSessionCancelsIt(t *testing.T) {
 	assert.Empty(t, f.session(t, workspace, session).AskDocs)
 }
 
-func TestAskDocComposerRefusesAttachmentsAndForeignAsides(t *testing.T) {
+func TestAskDocRefusesAForeignAside(t *testing.T) {
 	t.Parallel()
 	f, workspace, session := startAsk(t)
 	res, err := f.askDoc(t, workspace, session, askSource)
 	require.NoError(t, err)
 
-	err = f.run(t, workspace, "agents.prompt", map[string]any{"session": session, "text": "see this", "attachments": []map[string]any{{"kind": "file", "path": "a.go", "text": "x"}}}, nil)
-
-	require.ErrorContains(t, err, "attachments")
 	require.Error(t, f.askEvent(t, workspace, session, res.Request, map[string]any{"op": "asideOpen", "session": session}))
 }

@@ -5,15 +5,14 @@ import CompanionKit
 
 @MainActor
 final class AskDocTests: XCTestCase {
-    func testTranscriptCarriesCardRecordBarAndComposerRole() throws {
+    func testTranscriptCarriesCardRecordAndBar() throws {
         let transcript = try JSONDecoder.clubmate.decode(AgentTranscript.self, from: Data(#"""
         {"session":{"id":"s","status":"waiting","pending":["ask-3"],"needsYou":true,"askDocs":["ask-3"],"askDocLine":"5 questions",
           "pendingSummary":{"kind":"askDoc","lead":"Asks:","text":"5 questions · PR #212","subject":"5 questions","onMac":true,"at":"2026-12-01T09:14:00Z"}},
          "entries":[
           {"kind":"askdoc","id":"ask-2","askDoc":{"request":"ask-2","record":{"state":"answered","head":"✓ Answered · PR #210","rows":[{"number":1,"header":"Approve","text":"Approve and merge","note":"after CI"}],"comments":"1 comment: on Figure 2","prompt":"[Clubmate] Answers","promptLink":"What Claude got","open":"Open the doc","key":"⌥Q"}}},
           {"kind":"askdoc","id":"ask-3","askDoc":{"request":"ask-3","card":{"head":"Claude is asking in a doc","title":"PR #212 · Retry on 429","line":"5 questions · 1 note","bars":["answered","skipped","open"],"count":"3 of 5","open":"Open the doc","key":"⌥Q"}}}],
-         "askBar":{"request":"ask-3","title":"5 questions · PR #212","line":"3 of 5 answered · 3 comments","open":"Open","key":"⌥Q"},
-         "composerRole":{"chip":"Note for the doc","line":"Types the note for the doc · Send is in the doc","request":"ask-3"}}
+         "askBar":{"request":"ask-3","title":"5 questions · PR #212","line":"3 of 5 answered · 3 comments","open":"Open","key":"⌥Q"}}
         """#.utf8))
         guard case .askDoc(let record) = transcript.entries[0].content, case .askDoc(let card) = transcript.entries[1].content else {
             return XCTFail("askdoc entries not decoded: \(transcript.entries.map(\.content))")
@@ -22,7 +21,6 @@ final class AskDocTests: XCTestCase {
         XCTAssertEqual(record.record?.prompt, "[Clubmate] Answers")
         XCTAssertEqual(card.card?.bars, [.answered, .skipped, .open])
         XCTAssertEqual(transcript.askBar, AskBar(request: "ask-3", title: "5 questions · PR #212", line: "3 of 5 answered · 3 comments", open: "Open", key: "⌥Q"))
-        XCTAssertEqual(transcript.composerRole?.chip, "Note for the doc")
 
         let session = transcript.session
         XCTAssertEqual(session.askDocs, ["ask-3"])

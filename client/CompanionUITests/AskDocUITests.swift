@@ -80,6 +80,18 @@ final class AskDocUITests: XCTestCase {
         XCTAssertGreaterThanOrEqual(open.frame.width - open.frame.height, title.frame.height)
     }
 
+    func testAPromptTypedWhileTheDocWaitsIsSentToClaude() {
+        let app = launch("push:session/agt_00000000000000d1")
+        let open = app.buttons["askdoc.bar.open"]
+        XCTAssertTrue(open.waitForExistence(timeout: 20))
+        let composer = app.textViews["composer"]
+        composer.tap()
+        composer.typeText("What if I skip it?")
+        app.buttons["Queue"].tap()
+        XCTAssertTrue(app.staticTexts["What if I skip it?"].waitForExistence(timeout: 10))
+        XCTAssertTrue(open.exists)
+    }
+
     private func launch(_ target: String, _ extra: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-fixtures", Self.fixtures, "-autoConfirmPairing", "YES", "-pair", Self.pairLink, "-askDoc", "YES", "-open", target] + extra

@@ -52,7 +52,6 @@ const (
 )
 
 var (
-	errAskAttach     = errors.New("while an ask doc waits, the composer is its note: attachments go in your answers")
 	errAskClosed     = errors.New("this ask doc is not waiting any more")
 	errAskQuestion   = errors.New("not a question of this ask doc")
 	errAskOption     = errors.New("not an option of this question")

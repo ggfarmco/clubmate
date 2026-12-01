@@ -335,6 +335,7 @@ func (a *app) playTurn(s *session, turn, epoch int, args promptArgs) (int, int, 
 	policies, told := a.policies(ctx, rec, turn)
 	asksTitle := slices.ContainsFunc(policies, func(b acp.ContentBlock) bool { return b.Text == titleText })
 	req.Prompt = append(slices.Clip(req.Prompt), policies...)
+	req.Prompt = append(req.Prompt, askWaitsBlocks(s)...)
 	cancel()
 	if s.isCommand(args.Text) {
 		req.Prompt = append(slices.Clip(req.Prompt[1:]), req.Prompt[0])

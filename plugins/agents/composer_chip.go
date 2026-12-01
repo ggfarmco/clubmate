@@ -100,9 +100,6 @@ func composerChip(sc screen) []sdui.ComposerChipPart {
 	d := sc.Defaults
 	label := agentLabel(rec.Agent)
 	out := []sdui.ComposerChipPart{{Text: label, Title: agentTitle, Help: agentHelp}}
-	if r := v.ComposerRole; r != nil {
-		out = append([]sdui.ComposerChipPart{{Text: r.Chip, Title: r.Chip, Help: r.Line}}, out...)
-	}
 	if !rec.isAside() && rec.Mode != "" {
 		out = append(out, sdui.ComposerChipPart{Text: modeWord(rec.Agent, rec.Mode, v.Modes), Title: modeTitle, Menu: sdui.ChipMenuMode, Help: modeHelp, NonDefault: d.Mode != "" && d.Mode != rec.Mode})
 	}

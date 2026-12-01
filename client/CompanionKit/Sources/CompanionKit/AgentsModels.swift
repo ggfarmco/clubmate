@@ -389,10 +389,6 @@ public struct AgentTranscript: Codable, Sendable, Equatable {
         header["askBar"].flatMap { try? $0.decode(AskBar.self) }
     }
 
-    public var composerRole: ComposerRole? {
-        header["composerRole"].flatMap { try? $0.decode(ComposerRole.self) }
-    }
-
     public func merging(delta newer: AgentTranscript) -> AgentTranscript {
         let changed = Dictionary(newer.entries.map { ($0.id, $0) }, uniquingKeysWith: { $1 })
         let known = Set(entries.map(\.id))

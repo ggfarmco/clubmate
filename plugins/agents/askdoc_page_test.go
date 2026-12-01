@@ -49,10 +49,7 @@ func TestAskDocTranscriptCardBarAndChipOpenThePageAndBack(t *testing.T) {
 	assert.Equal(t, "warning", card[0].Props["tone"])
 	assert.Equal(t, "opt+q", nodesWithID(main, page+"/bar")[0].Props["shortcut"])
 	assert.Nil(t, nodesWithID(main, page+"/card")[0].Props["shortcut"])
-	composer := cardsOf(main, "composer")[0]
-	chip, _ := json.Marshal(composer.Props["chip"])
-	assert.Contains(t, string(chip), `"text":"Note for the doc"`)
-	assert.Equal(t, "Send answers", composer.Props["continue"])
+	assert.Equal(t, "Send answers", cardsOf(main, "composer")[0].Props["continue"])
 
 	f.h.Event(t, workspace, "agents.main", page+"/bar", "askOpen", nil)
 	main = f.h.WaitSlot(t, workspace, "agents.main", shows(page))
