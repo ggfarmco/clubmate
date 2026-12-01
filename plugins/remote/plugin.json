@@ -114,7 +114,7 @@
         "title": "Paired devices",
         "hidden": true,
         "scope": "app",
-        "description": "Paired devices, newest first: [{id, name, model, pairedAt, lastSeen, connected, path, push, macs: [{name, colour}]}]; connected is true while the device has an event stream open on any path; path is the path of that stream: tailnet, relay, or empty when none is open; push is true once the device sent a push token; macs are the other Macs that device has paired."
+        "description": "Paired devices, newest first: [{id, name, model, pairedAt, lastSeen, connected, path, push, macs: [{name, colour}]}]; connected is true while the device has an event stream open on any path; path is the path of that stream: tailnet, relay, or empty when none is open; push is true once the device sent a push token; macs are the other Macs that device has paired; app {version, build, features} is what the device sent with its last hello, absent when unknown (a phone build that does not send it)."
       },
       {
         "id": "remote.revoke",

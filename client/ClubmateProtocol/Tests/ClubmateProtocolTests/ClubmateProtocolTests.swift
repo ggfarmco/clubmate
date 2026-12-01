@@ -182,12 +182,14 @@ final class ClubmateProtocolTests: XCTestCase {
             let entry: TranscriptEntryKind
             let finish: AgentFinish
             let notify: NotificationPolicy
+            let pending: PendingSummary.Kind
+            let phase: VoiceState.Phase
         }
         let decode = { (json: String) in try JSONDecoder().decode([Wire].self, from: Data(json.utf8)) }
 
-        XCTAssertEqual(try decode(#"[{"session":"waiting","kind":"switch_mode","status":"in_progress","plan":"completed","role":"thought","permission":"allow_once","outcome":"cancelled","entry":"permission","finish":"merge","notify":"muted"},{"session":"zombie","kind":"teleport","status":42,"plan":"blocked","role":"system","permission":"maybe","outcome":"timeout","entry":"diff","finish":"pr","notify":"loud"}]"#), [
-            Wire(session: .waiting, kind: .switchMode, status: .inProgress, plan: .completed, role: .thought, permission: .allowOnce, outcome: .cancelled, entry: .permission, finish: .merge, notify: .muted),
-            Wire(session: .other, kind: .other, status: .other, plan: .pending, role: .agent, permission: .other, outcome: .other, entry: .other, finish: .ask, notify: .all),
+        XCTAssertEqual(try decode(#"[{"session":"waiting","kind":"switch_mode","status":"in_progress","plan":"completed","role":"thought","permission":"allow_once","outcome":"cancelled","entry":"permission","finish":"merge","notify":"muted","pending":"askDoc","phase":"confirm"},{"session":"zombie","kind":"teleport","status":42,"plan":"blocked","role":"system","permission":"maybe","outcome":"timeout","entry":"diff","finish":"pr","notify":"loud","pending":"review","phase":"transcribing"}]"#), [
+            Wire(session: .waiting, kind: .switchMode, status: .inProgress, plan: .completed, role: .thought, permission: .allowOnce, outcome: .cancelled, entry: .permission, finish: .merge, notify: .muted, pending: .askDoc, phase: .confirm),
+            Wire(session: .other, kind: .other, status: .other, plan: .pending, role: .agent, permission: .other, outcome: .other, entry: .other, finish: .ask, notify: .all, pending: .other, phase: .other),
         ])
     }
 

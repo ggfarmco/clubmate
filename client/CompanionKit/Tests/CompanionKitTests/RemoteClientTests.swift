@@ -90,6 +90,16 @@ final class RemoteClientTests: XCTestCase {
         await XCTAssertThrowsAsync(try await client.command("agents.delete", workspace: "w"), RemoteError.server(code: "not_allowed", message: "agents.delete is not remote"))
     }
 
+    func testHelloSendsTheAppBuildAndItsFeatures() async throws {
+        let transport = FakeTransport(reply: { _ in (FakeTransport.result(helloJSON), 200) })
+        let client = RemoteClient(hosts: ["100.64.0.1"], port: 47621, token: "t", transport: transport)
+        _ = try await client.hello()
+        let body = try JSONDecoder().decode(JSONValue.self, from: XCTUnwrap(transport.requests.first?.httpBody))
+        XCTAssertEqual(body["params"]?["app"], .object([
+            "version": .string(PhoneApp.current.version), "build": .string(PhoneApp.current.build), "features": .array([.string("enumFallback")]),
+        ]))
+    }
+
     func testPairSendsCodeAndDevice() async throws {
         let transport = FakeTransport(reply: { _ in (Data(#"{"token":"cmt_abc","computer":{"id":"mac1","name":"Mac Studio","colour":"blue"}}"#.utf8), 200) })
         let link = PairingLink(code: "CODE", hosts: ["fd7a:115c:a1e0::1"], port: 47621, computerID: "mac1", computerName: "Mac", expiresAt: .distantFuture)

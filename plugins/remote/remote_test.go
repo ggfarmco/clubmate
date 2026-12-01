@@ -507,6 +507,29 @@ func TestCommandRunsOnlyRemoteCommands(t *testing.T) {
 	assert.Equal(t, codeNotAllowed, denied.Error.Code)
 }
 
+func TestHelloRecordsThePhoneAppAcrossARestartAndABadOneReadsAsUnknown(t *testing.T) {
+	f := newFixture(t)
+	a := &app{srv: f.srv, ident: f.srv.identity}
+	phone := f.pair(t, "phone")
+	pad := f.pairDevice(t, deviceInfo{ID: "pad", Name: "iPad"}).Token
+	sent := phoneApp{Version: "1.2", Build: "1530", Features: []string{"enumFallback"}}
+
+	_, hello := f.call(t, phone, "hello", helloRequest{App: &sent})
+	f.call(t, pad, "hello", helloRequest{App: &sent})
+	_, bad := f.call(t, pad, "hello", map[string]any{"app": map[string]any{"build": strings.Repeat("9", maxDeviceField+1)}})
+	reloaded := newDeviceStore(f.kv, f.clock.Now)
+	require.NoError(t, reloaded.load(t.Context()))
+	f.srv.devices = reloaded
+
+	apps := map[string]*phoneApp{}
+	for _, d := range a.devices() {
+		apps[d.ID] = d.App
+	}
+	assert.Nil(t, hello.Error)
+	assert.Nil(t, bad.Error)
+	assert.Equal(t, map[string]*phoneApp{"phone": &sent, "pad": nil}, apps)
+}
+
 func TestModelFromBattery(t *testing.T) {
 	assert.Equal(t, modelLaptop, modelFromBattery("Now drawing from 'AC Power'\n -InternalBattery-0 (id=23134307)\t80%; AC attached; not charging present: true\n"))
 	assert.Equal(t, modelDesktop, modelFromBattery("Now drawing from 'AC Power'\n"))

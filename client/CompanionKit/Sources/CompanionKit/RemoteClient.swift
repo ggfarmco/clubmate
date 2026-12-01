@@ -41,6 +41,28 @@ public struct ComputerInfo: Codable, Sendable, Equatable {
     }
 }
 
+public struct PhoneApp: Sendable, Equatable {
+    public static let features = ["enumFallback"]
+    public static let current = PhoneApp(
+        version: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "",
+        build: Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? ""
+    )
+
+    public let version: String
+    public let build: String
+    public let features: [String]
+
+    public init(version: String, build: String, features: [String] = Self.features) {
+        self.version = version
+        self.build = build
+        self.features = features
+    }
+
+    var json: JSONValue {
+        .object(["version": .string(version), "build": .string(build), "features": .array(features.map(JSONValue.string))])
+    }
+}
+
 public struct Hello: Codable, Sendable, Equatable {
     public let computer: ComputerInfo
     public let version: String
@@ -278,7 +300,7 @@ public actor RemoteClient {
     }
 
     public func hello(trace: HostTrace? = nil, quick: Bool = false) async throws -> Hello {
-        guard let hello = try await rpc("hello", as: Hello.self, trace: trace, quick: quick) else { throw RemoteError.badResponse }
+        guard let hello = try await rpc("hello", params: .object(["app": PhoneApp.current.json]), as: Hello.self, trace: trace, quick: quick) else { throw RemoteError.badResponse }
         return hello
     }
 

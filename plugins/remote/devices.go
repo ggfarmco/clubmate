@@ -40,6 +40,14 @@ type device struct {
 
 	PushToken       string `json:"pushToken,omitempty"`
 	PushEnvironment string `json:"pushEnvironment,omitempty"`
+
+	App *phoneApp `json:"app,omitempty"`
+}
+
+type phoneApp struct {
+	Version  string   `json:"version"`
+	Build    string   `json:"build"`
+	Features []string `json:"features,omitempty"`
 }
 
 type deviceStore struct {
@@ -205,6 +213,40 @@ func (s *deviceStore) setMacs(ctx context.Context, id string, macs []macInfo) (b
 		return false, err
 	}
 	return true, nil
+}
+
+func (s *deviceStore) setApp(ctx context.Context, id string, app *phoneApp) error {
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
+	s.mu.Lock()
+	i := slices.IndexFunc(s.devices, func(d device) bool { return d.ID == id })
+	if i < 0 {
+		s.mu.Unlock()
+		return errUnknownDevice
+	}
+	prev := s.devices[i].App
+	if sameApp(prev, app) {
+		s.mu.Unlock()
+		return nil
+	}
+	s.devices[i].App = app
+	s.mu.Unlock()
+	if err := s.persist(ctx, id); err != nil {
+		s.mu.Lock()
+		if i := slices.IndexFunc(s.devices, func(d device) bool { return d.ID == id }); i >= 0 {
+			s.devices[i].App = prev
+		}
+		s.mu.Unlock()
+		return err
+	}
+	return nil
+}
+
+func sameApp(a, b *phoneApp) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return a.Version == b.Version && a.Build == b.Build && slices.Equal(a.Features, b.Features)
 }
 
 func (s *deviceStore) setPush(ctx context.Context, id, token, env string) error {
