@@ -13,8 +13,6 @@ const (
 	askBarOpenWord  = "Open"
 	askOpenKey      = "⌥Q"
 	askPromptLink   = "What Claude got"
-	askRoleChip     = "Note for the doc"
-	askRoleLine     = "Types the note for the doc · Send is in the doc"
 	askSentKept     = "Sent to Claude as your reply · the %s you had picked stay in the doc, not sent"
 	askSentReply    = "Sent to Claude as your reply"
 	askAnsweredHead = "✓ Answered"
@@ -68,12 +66,6 @@ type askBarView struct {
 	Key     string `json:"key"`
 }
 
-type composerRole struct {
-	Chip    string `json:"chip"`
-	Line    string `json:"line"`
-	Request string `json:"request"`
-}
-
 func (a *app) withAskDocContent(v *transcriptView, s *session) {
 	docs := s.askAll()
 	if len(docs) == 0 {
@@ -90,7 +82,6 @@ func (a *app) withAskDocContent(v *transcriptView, s *session) {
 	for _, d := range docs {
 		if d.waits() {
 			v.AskBar = askBarOf(d)
-			v.ComposerRole = &composerRole{Chip: askRoleChip, Line: askRoleLine, Request: d.Request}
 			return
 		}
 	}
@@ -107,7 +98,7 @@ func (s *session) askAll() []*askDocState {
 	return out
 }
 
-func (s *session) askNoteRequest(attachments int) string {
+func (s *session) askSendRequest(attachments int) string {
 	if attachments > 0 {
 		return ""
 	}

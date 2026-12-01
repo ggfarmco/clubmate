@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"clubmate/pkg/docrender"
+	"clubmate/plugins/agents/acp"
 )
 
 const (
@@ -16,7 +17,16 @@ const (
 	askSkippedAnswer   = "skipped, you decide"
 	askQuoteLead       = "Claude's note"
 	askBlockQuoteLimit = 40
+	askWaitsNote       = "[Clubmate ask doc] Your ask doc %q (%s) still waits for the user's answers; they come in a later prompt. This message is not an answer to it: reply to it and keep the doc's questions open."
 )
+
+func askWaitsBlocks(s *session) []acp.ContentBlock {
+	var out []acp.ContentBlock
+	for _, d := range s.askWaiting() {
+		out = append(out, acp.ContentBlock{Type: "text", Text: fmt.Sprintf(askWaitsNote, d.Title, d.Request)})
+	}
+	return out
+}
 
 func askAnswerPrompt(d *askDocState) string {
 	lines := []string{fmt.Sprintf(askPromptHead, d.Title, d.Request)}

@@ -579,9 +579,6 @@ func composer(sc screen) sdui.Node {
 	if w, ok := dockedQuiz(sc); ok {
 		placeholder, hint = w.Labels.SayIt, w.Labels.AnswerHint
 	}
-	if r := v.ComposerRole; r != nil {
-		hint = r.Line
-	}
 	return sdui.Composer(sc.Composer, sdui.ComposerProps{
 		Placeholder: placeholder,
 		Hint:        hint,

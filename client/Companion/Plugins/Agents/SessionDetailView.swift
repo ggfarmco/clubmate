@@ -1049,7 +1049,6 @@ struct SessionDetailView: View {
             wide: stopInHeader,
             hint: answersGoWith(screen) ? "Your answers go with it" : quizPlaceholder(screen),
             trailing: session.isAside ? "Plan" : nil,
-            role: store.transcripts[sessionID]?.composerRole,
             reopen: { action in
                 perform {
                     if let next = try await store.recover(sessionID, with: action) {
@@ -1369,20 +1368,6 @@ struct SessionDetailView: View {
                 do {
                     try await store.quiz(sessionID, request: quiz.request, .send(text: text, confidence: rating))
                     sent += 1
-                } catch {
-                    if draft.isEmpty { draft = typed }
-                    failure = Self.message(error)
-                }
-                sending = false
-            }
-            return
-        }
-        if let role = store.transcripts[sessionID]?.composerRole, attached.isEmpty {
-            sending = true
-            draft = ""
-            Task {
-                do {
-                    try await store.askNote(sessionID, request: role.request, text: text)
                 } catch {
                     if draft.isEmpty { draft = typed }
                     failure = Self.message(error)
@@ -1737,7 +1722,6 @@ struct ComposerView: View {
     var wide = false
     var hint: String?
     var trailing: String?
-    var role: ComposerRole?
     var reopen: (FailureAction) -> Void = { _ in }
     var escape: (() -> Void)?
     var go: ((PaneArrow) -> Void)?
@@ -1799,16 +1783,6 @@ struct ComposerView: View {
         } else {
             GlassEffectContainer(spacing: 10) {
                 VStack(alignment: .leading, spacing: 8) {
-                    if let role {
-                        Text(role.chip)
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(Color.warningInk)
-                            .padding(.horizontal, 10)
-                            .frame(height: 24)
-                            .background(Color.warning.opacity(0.14), in: .capsule)
-                            .padding(.leading, 4)
-                            .accessibilityIdentifier("composer.role")
-                    }
                     if let hint = session?.composerHint {
                         Text(hint)
                             .font(.caption)
@@ -1835,7 +1809,7 @@ struct ComposerView: View {
                         .buttonStyle(.glass)
                         .buttonBorderShape(.circle)
                         .accessibilityLabel("Attach")
-                        .disabled(!enabled || role != nil)
+                        .disabled(!enabled)
                         .photosPicker(isPresented: $choosingPhotos, selection: $picked, maxSelectionCount: 4, matching: .any(of: [.images, .videos]))
                         .fileImporter(isPresented: $choosingFiles, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
                             if case .success(let urls) = result { addFiles(urls) }
@@ -1870,7 +1844,7 @@ struct ComposerView: View {
                     if let suggestion = session?.suggestion, draft.isEmpty, attachments.isEmpty, blocked == nil {
                         SuggestedPrompt(text: suggestion) { draft = suggestion }
                     }
-                    if let caption = blocked ?? sizeCaption ?? role?.line ?? session?.composerCaption(stopInHeader: wide) {
+                    if let caption = blocked ?? sizeCaption ?? session?.composerCaption(stopInHeader: wide) {
                         Text(caption)
                             .font(.caption)
                             .foregroundStyle(Color.captionInk)

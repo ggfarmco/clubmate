@@ -467,13 +467,6 @@ func (a *app) promptCommand(_ context.Context, cmd pluginsdk.CommandRun, args pr
 	if err != nil {
 		return nil, err
 	}
-	if args.User && len(args.Attachments) > 0 && len(s.askWaiting()) > 0 {
-		return nil, errAskAttach
-	}
-	if request := s.askNoteRequest(len(args.Attachments)); request != "" && args.User {
-		s.clearDraft()
-		return nil, s.askLog(request, askEvent{Op: opDocNote, Text: args.Text, Add: true})
-	}
 	before := s.currentTurn()
 	if err := a.prompt(cmd.WorkspaceID, args); err != nil {
 		return nil, err

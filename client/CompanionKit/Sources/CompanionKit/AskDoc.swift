@@ -145,18 +145,6 @@ public struct AskBar: Decodable, Sendable, Equatable {
     }
 }
 
-public struct ComposerRole: Decodable, Sendable, Equatable {
-    public var chip: String
-    public var line: String
-    public var request: String
-
-    public init(chip: String, line: String, request: String) {
-        self.chip = chip
-        self.line = line
-        self.request = request
-    }
-}
-
 public struct AskFooter: Decodable, Sendable, Equatable {
     public struct Step: Decodable, Sendable, Equatable {
         public var label: String

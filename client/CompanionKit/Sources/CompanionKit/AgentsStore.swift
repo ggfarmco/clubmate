@@ -1215,10 +1215,6 @@ public final class AgentsStore {
         listed.first { $0.id == id }.map { $0.isAside && !$0.isClosed } ?? false
     }
 
-    public func askNote(_ session: String, request: String, text: String) async throws {
-        try await askEvent(AskDocKey(session: session, request: request), AskEvent.json(["op": "docNote", "text": text], add: true))
-    }
-
     private func asideCommand(_ command: String, _ args: [String: JSONValue]) async throws -> JSONValue {
         guard let runner else { throw RemoteError.badResponse }
         return try await runner.command(command, workspace: workspace, args: .object(args))
