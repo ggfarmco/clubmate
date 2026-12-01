@@ -24,6 +24,8 @@ The app's bundled tools dir (`Contents/Resources/tools`, with `rg` and `nrev`) i
 | `colors/`, `lsp/` | the `clubmate` and `lightowl` colorschemes, LSP server configs |
 | `skill/SKILL.md` | the guide agents follow to change the user layer |
 
+The cursor line stays in the middle of the window (`scrolloff = 999`, and scrollEOF.nvim keeps it there at the end of a file too). A mouse click, drag or release (`lua/clubmate/mouse.lua`) sets `scrolloff` to 0, global and window-local, and pauses scrollEOF, so the view does not move under the pointer and the click selects the line you see; the next key you type sets it back.
+
 Nothing is cloned, downloaded or compiled when nvim starts, and nothing writes inside the app. lazy.nvim's checker and change detection are off and its module cache is disabled, so a long install path (a dev build in DerivedData) cannot break `vim.loader`.
 
 ## User layer

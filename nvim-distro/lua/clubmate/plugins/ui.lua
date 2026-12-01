@@ -63,5 +63,18 @@ return {
       },
     },
   }),
-  pin("Aasim-A/scrollEOF.nvim", { event = "CursorMoved", opts = {} }),
+  pin("Aasim-A/scrollEOF.nvim", {
+    event = "CursorMoved",
+    opts = {},
+    config = function(_, opts)
+      local eof = require("scrollEOF")
+      eof.setup(opts)
+      local mouse = require("clubmate.mouse")
+      setmetatable(eof.opts.disabled_filetypes, {
+        __index = function()
+          return mouse.held()
+        end,
+      })
+    end,
+  }),
 }

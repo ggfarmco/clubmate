@@ -124,3 +124,4 @@ autocmd("VimEnter", {
   end,
 })
 
+require("clubmate.mouse").setup()
