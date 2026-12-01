@@ -9,6 +9,16 @@ public struct ShownSection: Sendable, Equatable, Identifiable {
     public var id: String { section.id }
 }
 
+struct ActedOn {
+    var row: AgentSession
+    var inFlight: Int
+    var until: Date?
+
+    func live(at now: Date) -> Bool {
+        inFlight > 0 || until.map { now < $0 } ?? false
+    }
+}
+
 extension AgentsStore {
     public var treeMode: Bool {
         AgentsTree.supported(sessions) || olderShown
@@ -38,8 +48,55 @@ extension AgentsStore {
         return true
     }
 
+    func acting(on id: String) {
+        if let acted = actedOn[id], acted.live(at: .now) {
+            actedOn[id]?.inFlight += 1
+        } else if let row = sessions.first(where: { $0.id == id }) {
+            actedOn[id] = ActedOn(row: row, inFlight: 1, until: nil)
+        } else {
+            actedOn[id] = nil
+        }
+    }
+
+    func acted(on id: String) {
+        guard let acted = actedOn[id] else { return }
+        actedOn[id]?.inFlight = max(acted.inFlight - 1, 0)
+        if acted.inFlight <= 1 { actedOn[id]?.until = .now.addingTimeInterval(actedLands) }
+    }
+
+    func notActed(on id: String) {
+        guard let acted = actedOn[id] else { return }
+        if acted.inFlight <= 1, acted.until == nil {
+            actedOn[id] = nil
+        } else {
+            actedOn[id]?.inFlight = max(acted.inFlight - 1, 0)
+        }
+    }
+
+    func landedAction(_ item: QueuedAction) {
+        guard let id = item.args?["session"]?.stringValue else { return }
+        acting(on: id)
+        acted(on: id)
+        landList()
+    }
+
+    @discardableResult
+    func landActed() -> Bool {
+        let now = Date.now
+        actedOn = actedOn.filter { $0.value.live(at: now) }
+        var changed = false
+        for (id, acted) in actedOn {
+            let row = sessions.first { $0.id == id }
+            guard row != acted.row else { continue }
+            changed = true
+            if let row { actedOn[id]?.row = row } else { actedOn[id] = nil }
+        }
+        if changed { hold.land(sessions) }
+        return changed
+    }
+
     func offerList() {
-        if landAwaited() { return }
+        if landAwaited() || landActed() { return }
         guard treeMode, fetched else { return hold.land(sessions) }
         let older = olderRows
         let olderCount = olderShown ? olderCount : 0

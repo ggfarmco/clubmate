@@ -200,10 +200,19 @@ struct SessionListView: View {
             store.landList()
         }
         .toolbar {
-            if let pill = store.hold.pill, !store.searching {
+            if context.navigation.layout == .compact, let pill {
                 ToolbarItem(placement: .topBarLeading) {
                     HoldPill(text: pill) { Motion.disclose { store.landList() } }
                 }
+            }
+        }
+        .overlay(alignment: .top) {
+            if context.navigation.layout != .compact, let pill {
+                HoldPill(text: pill) { Motion.disclose { store.landList() } }
+                    .padding(.horizontal, 12)
+                    .glassEffect(.regular.interactive(), in: .capsule)
+                    .padding(.top, 8)
+                    .transition(.move(edge: .top).combined(with: .opacity))
             }
         }
         .modifier(ListOnScreen(store: store, navigation: context.navigation))
@@ -212,6 +221,10 @@ struct SessionListView: View {
             store.arrived = nil
             context.navigation.land(arrived)
         }
+    }
+
+    private var pill: String? {
+        store.searching ? nil : store.hold.pill
     }
 
     private var picked: String? {

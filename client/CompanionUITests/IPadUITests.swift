@@ -34,6 +34,20 @@ final class IPadUITests: XCTestCase {
         XCTAssertTrue(shown(row))
     }
 
+    func testAHeldChangeShowsItsPillBesideAnOpenSession() {
+        let app = launch(open: "agents/agt_0000000000000001", ["-holdFixture", "8"])
+        XCTAssertTrue(shown(app.descendants(matching: .any)["row.agt_0000000000000001"]))
+        let pill = app.descendants(matching: .any)["list.hold"]
+        XCTAssertTrue(pill.waitForExistence(timeout: 25))
+        XCTAssertTrue(shown(pill))
+        let shot = XCTAttachment(image: upright(XCUIScreen.main.screenshot()))
+        shot.name = "held-ipad"
+        shot.lifetime = .keepAlways
+        add(shot)
+        pill.tap()
+        XCTAssertTrue(shown(app.descendants(matching: .any)["row.agt_0000000000000041"]))
+    }
+
     func testTheSubagentCountUnfoldsTheTreeWithoutOpeningTheParent() {
         let app = launch(open: "tab:agents", ["-perfFixture", "YES"])
         let show = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Show ' AND label ENDSWITH ' subagents'")).firstMatch

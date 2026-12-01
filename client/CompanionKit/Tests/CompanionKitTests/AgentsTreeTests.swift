@@ -183,6 +183,41 @@ final class AgentsTreeTests: XCTestCase {
         }
     }
 
+    func testTheUsersOwnActionLandsTheHeldListAndTheSessionsChangesForAWhile() async throws {
+        let closed = Self.after.replacingOccurrences(of: #""status":"waiting","group":"needsYou","needsYou":true"#, with: #""status":"closed","group":"closed""#).replacingOccurrences(of: #","inboxKey":"0 m2""#, with: "")
+        for expired in [false, true] {
+            let runner = ScriptedRunner(replies: [], sessions: [Self.page(Self.after, delta: false), Self.page(Self.before, delta: true), "{}", Self.page("[]", delta: true), Self.page(closed, delta: true)])
+            let store = AgentsStore(workspace: "w", runner: runner)
+            store.actedLands = expired ? 0 : 10
+            await store.refresh()
+            store.listOnScreen = true
+            store.visibleRows = ["inbox|m2", "wt:0|m1", "wt:0|m2"]
+            await store.refresh()
+            XCTAssertNotNil(store.hold.pill)
+            try await store.close("m2")
+            XCTAssertNil(store.hold.pill)
+            await store.refresh()
+            XCTAssertEqual(store.hold.pill != nil, expired)
+            XCTAssertEqual(store.shownSections.map(\.id), expired ? ["wt:0"] : ["wt:0", "closed"])
+        }
+    }
+
+    func testAQueuedActionOpensItsWindowWhenTheQueueSendsIt() async throws {
+        let closed = Self.after.replacingOccurrences(of: #""status":"waiting","group":"needsYou","needsYou":true"#, with: #""status":"closed","group":"closed""#).replacingOccurrences(of: #","inboxKey":"0 m2""#, with: "")
+        let runner = ScriptedRunner(replies: [], sessions: [Self.page(Self.after, delta: false), Self.page(Self.before, delta: true), Self.page(closed, delta: true)])
+        let store = AgentsStore(workspace: "w", runner: runner)
+        await store.refresh()
+        store.listOnScreen = true
+        store.visibleRows = ["inbox|m2", "wt:0|m1", "wt:0|m2"]
+        await store.refresh()
+        XCTAssertNotNil(store.hold.pill)
+        store.landed(Landed(item: QueuedAction(computer: "c", workspace: "w", command: "agents.close", args: .object(["session": .string("m2")]), target: "session/m2", title: "Close the session"), result: .object([:]), at: .now))
+        XCTAssertNil(store.hold.pill)
+        await store.refresh()
+        XCTAssertNil(store.hold.pill)
+        XCTAssertEqual(store.shownSections.map(\.id), ["wt:0", "closed"])
+    }
+
     func testAHeldRowStillShowsItsNewStateInPlace() async throws {
         let runner = ScriptedRunner(replies: [], sessions: [Self.page(Self.before, delta: false), Self.page(Self.after, delta: true)])
         let store = AgentsStore(workspace: "w", runner: runner)
