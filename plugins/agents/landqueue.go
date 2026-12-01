@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha1"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -752,6 +753,7 @@ func (a *app) dirtyOwners(worktree string, files []string) (map[string]string, m
 			}
 		}
 	}
+	var spans [][]commandSpan
 	for i, f := range files {
 		if owners[f] != "" {
 			continue
@@ -760,9 +762,15 @@ func (a *app) dirtyOwners(worktree string, files []string) (map[string]string, m
 		if err != nil {
 			continue
 		}
+		if spans == nil {
+			spans = make([][]commandSpan, len(open))
+			for j, s := range open {
+				spans[j] = s.commandSpans()
+			}
+		}
 		var start time.Time
-		for _, s := range open {
-			if at, ok := s.commandAt(info.ModTime()); ok && at.After(start) {
+		for j, s := range open {
+			if at, ok := commandStart(spans[j], info.ModTime()); ok && at.After(start) {
 				owners[f], ran[f], start = s.snapshot().ID, true, at
 			}
 		}
@@ -770,25 +778,30 @@ func (a *app) dirtyOwners(worktree string, files []string) (map[string]string, m
 	return owners, ran
 }
 
-func (s *session) commandAt(t time.Time) (time.Time, bool) {
+type commandSpan struct {
+	start, end time.Time
+	ended      bool
+}
+
+func (c commandSpan) coversFile(t time.Time) bool {
+	return !c.start.After(t.Add(commandClockSlack)) && !(c.ended && c.end.Before(t))
+}
+
+func (s *session) commandSpans() []commandSpan {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.loadLocked()
 	open := turnActive(s.rec)
-	var start time.Time
+	var spans []commandSpan
 	consider := func(en *entry, after []*entry) {
-		if en.Kind != entryTool || en.At.IsZero() || en.At.After(t.Add(commandClockSlack)) {
+		if en.Kind != entryTool || en.At.IsZero() || toolKind(en.Tool) != "execute" {
 			return
 		}
-		if f, _, _ := parseTool(en.Tool); f.Kind != "execute" {
+		end, ended := commandEnd(after, en.At)
+		if !ended && !open {
 			return
 		}
-		if end, ok := commandEnd(after, en.At); ok && end.Before(t) || !ok && !open {
-			return
-		}
-		if en.At.After(start) {
-			start = en.At
-		}
+		spans = append(spans, commandSpan{start: en.At, end: end, ended: ended})
 	}
 	for i, en := range s.entries {
 		consider(en, s.entries[i+1:])
@@ -806,7 +819,25 @@ func (s *session) commandAt(t time.Time) (time.Time, bool) {
 			consider(en, after)
 		}
 	}
+	return spans
+}
+
+func commandStart(spans []commandSpan, t time.Time) (time.Time, bool) {
+	var start time.Time
+	for _, c := range spans {
+		if c.coversFile(t) && c.start.After(start) {
+			start = c.start
+		}
+	}
 	return start, !start.IsZero()
+}
+
+func toolKind(tool map[string]json.RawMessage) string {
+	var kind string
+	if raw, ok := tool["kind"]; ok {
+		_ = json.Unmarshal(raw, &kind)
+	}
+	return kind
 }
 
 func commandEnd(after []*entry, start time.Time) (time.Time, bool) {
