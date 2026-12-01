@@ -86,6 +86,19 @@ A second path between the phone and the Mac goes through the push relay (backlog
 - Responses of `/v1/pair` and `/v1/rpc` are gzip-compressed when the request's `Accept-Encoding` allows gzip (URLSession sends it and decompresses on its own); `/v1/events` is never compressed, so every SSE frame is flushed as it is.
 - Request bodies are limited to 16 MiB (room for photos and files attached to prompts; the phone caps attachments at 10 MiB per message, and a file it sends is saved under the agents plugin's `uploads/<session>/` and attached by path, and deleted with the session); the server has header/read/idle timeouts and per-write deadlines; an `/v1/rpc` body may take the full request timeout (2 min) to arrive, so a large attachment over a slow link is not cut at the 30 s read timeout.
 
+## Compatibility with store builds
+
+The Companion ships through the App Store. A phone can keep an old build for months, and a Mac can be older than the phone. Every change keeps two pairs working: the store phone with the new Mac, and a new phone with an older Mac.
+
+- Baseline: the newest build that is live in the App Store. `go run ./scripts/companion-release/asc get '/v1/apps/6840999124/appStoreVersions?filter[appStoreState]=READY_FOR_SALE&include=build'` (the `ASC_KEY_*` variables as for `make companion-store`) gives its build number (`attributes.version` of the included build). `build.sh` sets the build number to the commit count of the built `HEAD` unless `COMPANION_BUILD` overrides it, so for a build made from `main` (linear: squash commits only) without that override, `git rev-list --reverse main | sed -n '<build>p'` gives its commit.
+- What a store build depends on: the endpoints and rpc methods with their params and results, `/v1/events` events and topics, remote command names and arguments, SDUI node types, props, action names and `ui.event` payloads, push payloads and categories, the pairing QR code, the tunnel and push relay endpoints, and the data the phone stores (vault, outbox, caches): a new build reads what an old build wrote.
+- Add, do not change. A new field is optional. A new method, command, event, node type or prop gets a new name. Do not rename or remove a name a store build uses, and do not change the type or the meaning of a field.
+- The Mac does not know the phone's build (the phone sends its version only in `report`), so it cannot send a new form only to new phones. New data must be safe for the store build as it is: it ignores unknown fields, shows an unknown SDUI node type as `SDUIPlaceholder`, but fails to decode an object when a strict `Codable` enum gets a new value. Before you add a value to an existing enum field, read how the store build decodes it; when it would fail, add a new field.
+- A new phone with an older Mac: a feature that needs the Mac checks `hello` (`commands`, `topics`, the flags `ui`, `requests`, `reports`, `rename`) and is hidden when the Mac does not have it. A field the older Mac does not send reads as the old behaviour (`model` absent: desktop).
+- A new phone decodes leniently: a new enum gets a fallback case (`BacklogStatus.other`), a new field uses `decodeIfPresent`, an optional part is decoded with `try?` (`pendingSummary`).
+- The Mac keeps accepting what a store phone sends: old params, old body shapes, writes without the newer fields.
+- When a break cannot be avoided, add the new name next to the old one and remove the old one only when no store build in use reads it. There is no forced update of the phone.
+
 ## Wire contract (v1)
 All bodies are JSON. Authenticated endpoints need `Authorization: Bearer <token>`; a missing, unknown or revoked token gets `401 {"error":{"code":"unauthorized","message":"..."}}`.
 
