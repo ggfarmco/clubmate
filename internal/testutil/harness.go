@@ -154,25 +154,30 @@ func (h *PluginHarness) WaitSlot(t *testing.T, workspaceID, slot string, cond fu
 
 func (h *PluginHarness) WaitSlotWithin(t *testing.T, workspaceID, slot string, timeout time.Duration, cond func(sdui.Node) bool) sdui.Node {
 	t.Helper()
-	c := h.Client(t)
 	var found sdui.Node
 	Eventually(t, func() bool {
-		var views []internalsdui.SlotView
-		if err := c.Call(t.Context(), "ui.get", map[string]string{"workspaceId": workspaceID}, &views); err != nil {
-			return false
-		}
-		for _, v := range views {
-			if v.Slot != slot {
-				continue
-			}
-			if n, err := v.Node(); err == nil && cond(n) {
-				found = n
-				return true
-			}
-		}
-		return false
+		n, ok := h.SlotNode(t, workspaceID, slot, cond)
+		found = n
+		return ok
 	}, timeout)
 	return found
+}
+
+func (h *PluginHarness) SlotNode(t *testing.T, workspaceID, slot string, cond func(sdui.Node) bool) (sdui.Node, bool) {
+	t.Helper()
+	var views []internalsdui.SlotView
+	if err := h.Client(t).Call(t.Context(), "ui.get", map[string]string{"workspaceId": workspaceID}, &views); err != nil {
+		return sdui.Node{}, false
+	}
+	for _, v := range views {
+		if v.Slot != slot {
+			continue
+		}
+		if n, err := v.Node(); err == nil && cond(n) {
+			return n, true
+		}
+	}
+	return sdui.Node{}, false
 }
 
 func (h *PluginHarness) Event(t *testing.T, workspaceID, slot, nodeID, action string, value any) {

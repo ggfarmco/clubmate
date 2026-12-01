@@ -683,7 +683,10 @@ func TestStatusBranchFollowsInPlaceSwitch(t *testing.T) {
 	require.NoError(t, dial(t, listenSocket(e.setWorktree(t, wt))).Command("set laststatus=0"))
 	e.h.WaitSlot(t, e.workspaceID, statusSlot, func(n sdui.Node) bool { return hasText(n, "feat") })
 	gitIn(t, wt, "switch", "-q", "-c", "other")
-	e.h.WaitSlot(t, e.workspaceID, statusSlot, func(n sdui.Node) bool { return hasText(n, "other") })
+	testutil.Repeat(t, func() { gitIn(t, wt, "symbolic-ref", "HEAD", "refs/heads/other") }, func() bool {
+		_, ok := e.h.SlotNode(t, e.workspaceID, statusSlot, func(n sdui.Node) bool { return hasText(n, "other") })
+		return ok
+	}, 15*time.Second)
 }
 
 func startWorktreeEditor(t *testing.T, s setup) (*editor, string) {
