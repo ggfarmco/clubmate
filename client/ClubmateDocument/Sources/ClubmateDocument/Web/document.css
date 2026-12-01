@@ -242,6 +242,8 @@ html.lightbox-open, html.lightbox-open body { overflow: hidden; }
 }
 
 .lightbox[hidden] { display: none; }
+html.native-zoom .lightbox:not(.web) .lightbox-bar { display: none; }
+html.native-zoom figure, html.native-zoom .mermaid-diagram { -webkit-tap-highlight-color: transparent; }
 .lightbox:active { cursor: grabbing; }
 
 .lightbox-stage {

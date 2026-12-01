@@ -107,6 +107,7 @@
     root.classList.toggle('chat', style.getPropertyValue('--chat').trim() !== '');
     root.classList.toggle('dock', style.getPropertyValue('--dock').trim() !== '');
     root.classList.toggle('native-chrome', style.getPropertyValue('--native-chrome').trim() !== '');
+    root.classList.toggle('native-zoom', style.getPropertyValue('--native-zoom').trim() !== '');
   };
 
   const fade = (code) => code.parentElement.classList.toggle('more', code.scrollWidth - code.clientWidth - code.scrollLeft > 1);
@@ -183,6 +184,7 @@
     const close = () => {
       if (root.hidden) return;
       root.hidden = true;
+      root.classList.remove('web');
       stage.replaceChildren();
       pointers.clear();
       pinch = null;
@@ -205,16 +207,33 @@
     button('Zoom out', '\u2212', () => zoomCenter(1 / 1.25));
     button('Zoom in', '+', () => zoomCenter(1.25));
     button('Fit', 'Fit', fit);
-    const commenter = button('Comment', 'Comment', () => {
-      const act = onComment;
-      close();
-      act?.();
-    });
+    const commenter = button('Comment', 'Comment', () => comment());
     commenter.hidden = true;
     const closer = button('Close', '\u2715', close);
     let onComment = null;
 
-    const open = (svg, comment = null) => {
+    const native = () => document.documentElement.classList.contains('native-zoom');
+
+    const measure = () => {
+      fit();
+      const r = stage.getBoundingClientRect();
+      return [r.x, r.y, r.width, r.height];
+    };
+
+    const comment = () => {
+      const act = onComment;
+      close();
+      act?.();
+    };
+
+    const web = () => {
+      if (root.hidden) return;
+      root.classList.add('web');
+      closer.focus({ preventScroll: true });
+      post({ type: 'lightbox', open: true });
+    };
+
+    const open = (svg, comment = null, title = null) => {
       onComment = comment;
       commenter.hidden = comment == null;
       const box = svg.viewBox?.baseVal;
@@ -231,6 +250,10 @@
       root.hidden = false;
       document.documentElement.classList.add('lightbox-open');
       fit();
+      if (native()) {
+        post({ type: 'lightbox', open: true, figure: { title: title || 'Diagram', comment: comment != null } });
+        return;
+      }
       closer.focus({ preventScroll: true });
       post({ type: 'lightbox', open: true });
     };
@@ -290,7 +313,7 @@
       gesture = event.scale;
     });
     document.addEventListener('keydown', (event) => {
-      if (root.hidden || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (root.hidden || (native() && !root.classList.contains('web')) || event.metaKey || event.ctrlKey || event.altKey) return;
       const actions = {
         Escape: close,
         '+': () => zoomCenter(1.25),
@@ -310,7 +333,7 @@
       if (!svg || document.documentElement.classList.contains('fit') || event.target.closest('a')) return;
       open(svg);
     });
-    return { close, open, isOpen: () => !root.hidden };
+    return { close, open, measure, comment, web, isOpen: () => !root.hidden };
   })();
 
   const setBody = async (html) => {

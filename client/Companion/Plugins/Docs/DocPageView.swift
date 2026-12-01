@@ -10,6 +10,7 @@ struct DocPageView: View {
     @State private var store: DocsStore
     @State private var observer: UUID?
     @State private var find = DocumentFind()
+    @State private var figure: DocumentFigure?
     @Environment(AppNavigation.self) private var navigation
     @Environment(\.colorScheme) private var scheme
     @Environment(\.horizontalSizeClass) private var sizeClass
@@ -93,8 +94,9 @@ struct DocPageView: View {
     @ViewBuilder
     private var content: some View {
         if let page = store.stack.last {
-            DocumentWebView(content: DocumentContent(path: page.path, html: page.isArtifact ? page.html : SDUIPage(title: title, find: find).dropTitle(page.html), rev: page.rev, anchor: page.anchor, kind: page.isArtifact ? .artifact : .markdown, remote: !demoMode), theme: theme, size: .fill, find: find, header: pad && !page.isArtifact ? AnyView(PageHeaderColumn(title: title, meta: sectionLine)) : nil, onScroll: reading?.scroll, onTextTap: reading?.tap, hardTopEdge: reading?.active == true, onLink: follow)
+            DocumentWebView(content: DocumentContent(path: page.path, html: page.isArtifact ? page.html : SDUIPage(title: title, find: find).dropTitle(page.html), rev: page.rev, anchor: page.anchor, kind: page.isArtifact ? .artifact : .markdown, remote: !demoMode), theme: theme, size: .fill, find: find, header: pad && !page.isArtifact ? AnyView(PageHeaderColumn(title: title, meta: sectionLine)) : nil, onScroll: reading?.scroll, onTextTap: reading?.tap, hardTopEdge: reading?.active == true, onEnlarge: page.isArtifact ? nil : { figure = $0 }, onLink: follow)
                 .ignoresSafeArea(.container, edges: [.top, .bottom])
+                .navigationDestination(item: $figure) { FigureScreen(figure: $0) }
         } else if let error = store.error {
             ContentUnavailableView("Can't Open Document", systemImage: "doc.questionmark", description: Text(error))
         } else {

@@ -94,6 +94,31 @@ final class AskDocUITests: XCTestCase {
         XCTAssertTrue(open.exists)
     }
 
+    func testAFigureOpensFullScreenSwipeBackReturnsAndCommentOpensTheBand() {
+        let app = launch(Self.doc)
+        let more = app.buttons["askdoc.more"]
+        XCTAssertTrue(more.waitForExistence(timeout: 20))
+        let enlarge = app.webViews.buttons["Enlarge"].firstMatch
+        XCTAssertTrue(enlarge.waitForExistence(timeout: 10))
+        for _ in 0..<8 where !enlarge.isHittable { app.webViews.firstMatch.swipeUp(velocity: .slow) }
+        enlarge.tap()
+        let image = app.descendants(matching: .any)["figure.image"]
+        XCTAssertTrue(image.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.navigationBars.staticTexts["Figure 1 · diagram"].exists)
+        XCTAssertFalse(more.exists)
+        XCTAssertFalse(app.buttons["askdoc.answer.send"].exists)
+        let window = app.windows.firstMatch
+        window.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.5)).press(forDuration: 0.05, thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)))
+        XCTAssertTrue(image.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(more.waitForExistence(timeout: 5))
+        enlarge.tap()
+        let comment = app.buttons["figure.comment"]
+        XCTAssertTrue(comment.waitForExistence(timeout: 10))
+        comment.tap()
+        XCTAssertTrue(image.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.webViews.textViews.firstMatch.waitForExistence(timeout: 5))
+    }
+
     private func launch(_ target: String, _ extra: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-fixtures", Self.fixtures, "-autoConfirmPairing", "YES", "-pair", Self.pairLink, "-askDoc", "YES", "-open", target] + extra

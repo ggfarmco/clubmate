@@ -220,3 +220,66 @@ struct ZoomScreen<Content: View>: View {
         }
     }
 }
+
+struct FigureScreen: View {
+    let figure: DocumentFigure
+    @State private var request: ZoomRequest?
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        ZoomableImage(image: figure.image, scale: figure.scale, request: request)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Color(.systemBackground))
+            .accessibilityIdentifier("figure.image")
+            .overlay(alignment: .bottom) { controls }
+            .navigationTitle(figure.title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                if let comment = figure.comment {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button("Comment", systemImage: "text.bubble") {
+                            dismiss()
+                            comment()
+                        }
+                        .keyboardShortcut("c", modifiers: [])
+                        .accessibilityIdentifier("figure.comment")
+                    }
+                }
+            }
+            .background {
+                Button("Close") { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+                    .opacity(0)
+                    .accessibilityHidden(true)
+            }
+    }
+
+    private var controls: some View {
+        HStack(spacing: 0) {
+            control("Zoom Out", "minus", key: "-", .zoomOut)
+            control("Zoom In", "plus", key: "=", .zoomIn)
+            Button { request = ZoomRequest(.fit) } label: {
+                Label("Fit", systemImage: "arrow.down.right.and.arrow.up.left")
+                    .padding(.horizontal, 12)
+                    .frame(minHeight: 44)
+                    .contentShape(.capsule)
+            }
+            .keyboardShortcut("0", modifiers: [])
+        }
+        .buttonStyle(.plain)
+        .font(.body.weight(.medium))
+        .padding(.horizontal, 4)
+        .glassEffect(.regular, in: .capsule)
+        .padding(.bottom, 12)
+    }
+
+    private func control(_ title: String, _ symbol: String, key: KeyEquivalent, _ action: ZoomAction) -> some View {
+        Button { request = ZoomRequest(action) } label: {
+            Image(systemName: symbol)
+                .frame(width: 44, height: 44)
+                .contentShape(.circle)
+        }
+        .keyboardShortcut(key, modifiers: [])
+        .accessibilityLabel(title)
+    }
+}

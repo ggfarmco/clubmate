@@ -56,7 +56,8 @@ The keys in this file are the defaults. On the Mac you can rebind them in Settin
 | ⌘= (⌘+), ⌘-, ⌘0 | While the popup or its popped-out window shows a doc or artifact and has focus: zoom the page in, out (×1.25, 50…300%), reset; the popup header shows the level (e.g. `125% ⌘0`, click resets) while it is not 100%. Trackpad pinch magnifies too | `PopupPanel.swift`, `PopupWindow.swift` (`ClubmateKit/PopupKeys.swift`) |
 | ⌘F | While the popup or its popped-out window shows a doc or artifact and has focus, or a section's main pane shows a page (a wiki page, its History diff) and no popup is open over it: open the find bar over the page (again: focus it and select the query). Matches highlight as you type, case-insensitive; the bar counts them (`3/12`). The popup also has a Find button (magnifying glass) beside Pop out | `PopupPanel.swift`, `PopupWindow.swift`, `WorkspaceLayout.swift` (`ClubmateKit/PopupKeys.swift`), `DocumentNodeView.swift` |
 | ↩ / ⇧↩, ⌘G / ⇧⌘G, ↓ / ↑ | While the find bar is open: next / previous match, wrapping (↩, ↓ and ↑ only in its field) | `PopupPanel.swift`, `WorkspaceLayout.swift` (`ClubmateKit/PopupKeys.swift`), `DocumentNodeView.swift` |
-| Click, + (=), -, 0, Esc | In a Markdown doc (Mac popup, phone): click or tap a mermaid diagram to enlarge it over the page; + and - zoom, 0 fits, Esc closes; drag pans, wheel scrolls, ⌘/⌃+wheel or pinch zooms; the − + Fit ✕ buttons do the same | `ClubmateDocument/Web/document.js` |
+| Click, + (=), -, 0, Esc | In a Markdown doc wherever the native figure screen does not apply (the Mac popup and main pane, a phone doc shown inside a scroll, or when the phone's snapshot fails): click or tap a mermaid diagram to enlarge it over the page; + and - zoom, 0 fits, Esc closes; drag pans, wheel scrolls, ⌘/⌃+wheel or pinch zooms; the − + Fit ✕ buttons do the same | `ClubmateDocument/Web/document.js` |
+| Tap, =, -, 0, Esc, c | iPhone and iPad (doc page, SDUI page, ask doc page): tap a diagram or figure to push the full-screen figure screen; with a keyboard = and - zoom, 0 fits, Esc goes back, c comments (ask doc); the back swipe also goes back | `Companion/Plugins/Agents/TranscriptImages.swift` (`FigureScreen`) |
 | ⌘J | Switch Popup Focus: while a popup (e.g. a doc) is open, go from it back to where focus was and back again. The panel over the workspace hides on the way out, keeping its doc, Back stack and zoom, and shows again on the way in; a popped-out popup window stays open and only focus moves between it and the workspace window. `docs.open` while the panel is hidden shows it again. A menu key, so it also works from a terminal or nvim (shadows any ⌘J mapping there) | `ClubmateApp.swift`, `PopupPanel.swift`, `PopupWindow.swift` (`ClubmateKit/PopupKeys.swift`) |
 | ⇧⌘O | Pop the popup out into its own window; later popups of that workspace open there until it is closed | `PopupPanel.swift` |
 
@@ -425,7 +426,7 @@ Keys inside the page:
 | ⎋ | Close the menu; else let the focused question fold again | same |
 | ↩ or ⌘↩, ⇧↩, ⎋ in a field (comment, reply, note, Other, answer, doc's note) | Save and leave the field; new line; cancel. A field never sends the doc. Blur saves too | same |
 | ⌘↩, ⎋ in the Dismiss sheet | Dismiss the doc (the reason is required); cancel | same |
-| + (=), −, 0, ⎋, c in the enlarged figure | Zoom in, zoom out, fit; close; comment on the figure | `Web/document.js` |
+| + (=), −, 0, ⎋, c in the enlarged figure | Zoom in, zoom out, fit; close; comment on the figure (iPhone and iPad: = − 0 ⎋ c on the native figure screen, `FigureScreen`) | `Web/document.js` |
 
 ## Open items (Agents section, card or Open queue)
 
