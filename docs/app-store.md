@@ -18,21 +18,30 @@ Done by hand on 30 Nov 2026: Apple ID 6840999124 ("CM Companion" was taken on th
 `make companion-store` (the Go tool `scripts/companion-release/asc`, App Store Connect API) fills the rest from `scripts/companion-release/store.json`, the one source of the store texts:
 
 - `make companion-store` (`plan`) reads the record and prints what `apply` would change; it writes nothing.
-- `make companion-store ASC_CMD=apply` writes the app info (name, subtitle, privacy policy URL), categories Developer Tools and Productivity, the age rating answers (all none: 4+), the content rights declaration, version 1.0 (copyright, description, keywords, promotional text, support and marketing URLs), App Review details (notes, no demo account), price free (base territory USA), availability in all territories and new ones except those in `excludedTerritories` (now `CHN`: China mainland asks two more compliance forms, security and AI-generated content, before the first submission; user ruling 30 Nov 2026: leave it out for now), and the screenshots in `design/app-store/screenshots/{iphone,ipad}/*.png` (display type from the pixel size; a set whose file names and checksums match is left as is). It writes only what differs, so a second run changes nothing. `apply` deletes the remote screenshots of a changed set before it uploads the new ones, so a failed `apply` leaves a partial or empty set; run `apply` again to repair it.
-- `make companion-store ASC_CMD="build 1234"` attaches the processed build 1234 to version 1.0.
+- `make companion-store ASC_CMD=apply` writes the app info (name, subtitle, privacy policy URL), categories Developer Tools and Productivity, the age rating answers (all none: 4+), the content rights declaration, the version in `version` (copyright, description, keywords, promotional text, support and marketing URLs, and What's New from `whatsNew`, which the first version cannot have, so leave it empty there), App Review details (notes, no demo account), price free (base territory USA), availability in all territories and new ones except those in `excludedTerritories` (now `CHN`: China mainland asks two more compliance forms, security and AI-generated content, before the first submission; user ruling 30 Nov 2026: leave it out for now), and the screenshots in `design/app-store/screenshots/{iphone,ipad}/*.png` (display type from the pixel size; a set whose file names and checksums match is left as is). It writes only what differs, so a second run changes nothing. `apply` deletes the remote screenshots of a changed set before it uploads the new ones, so a failed `apply` leaves a partial or empty set; run `apply` again to repair it.
+- `apply` first creates the version in `version` when App Store Connect has none, released after approval. The new version copies the texts, screenshots and App Review details of the last one, so `apply` then writes only what changed, usually What's New. Until then `plan` shows only "version X: none → X, released after approval", since there is nothing yet to compare with; run `plan` again after `apply`.
+- `make companion-store ASC_CMD="build 1234"` attaches the processed build 1234 to that version.
+- `make companion-store ASC_CMD=submit` submits that version for App Review: it reuses an open review submission (ready for review, or one with unresolved issues after a rejection) or makes one, adds the version and submits it. When App Store Connect refuses, the error names each blocker (`blocker APP_DATA_USAGES_REQUIRED` = App Privacy not published; `PPM.compliance.form.*` = a territory's compliance forms).
+- `make companion-store ASC_CMD=status` prints the iOS versions with their state and build, and the review submissions.
 - `get PATH` prints the raw JSON of a GET, for example `/v1/apps/6840999124/appInfos`.
 
-It needs `ASC_KEY_PATH`, `ASC_KEY_ID`, `ASC_ISSUER_ID` (as `companion-validate`). The App Review contact comes only from `ASC_CONTACT_FIRST`, `ASC_CONTACT_LAST`, `ASC_CONTACT_PHONE`, `ASC_CONTACT_EMAIL`, never from the repo; an empty one is left as is. The API creates App Review details only with a name and a phone. The tool does not submit for review.
+It needs `ASC_KEY_PATH`, `ASC_KEY_ID`, `ASC_ISSUER_ID` (as `companion-validate`). The App Review contact comes only from `ASC_CONTACT_FIRST`, `ASC_CONTACT_LAST`, `ASC_CONTACT_PHONE`, `ASC_CONTACT_EMAIL`, never from the repo; an empty one is left as is. The API creates App Review details only with a name and a phone.
 
-The store limits (name and subtitle 30 characters, keywords 100, promotional text 170, description 4000) are checked when the tool reads `store.json`.
+The store limits (name and subtitle 30 characters, keywords 100, promotional text 170, description and What's New 4000) are checked when the tool reads `store.json`.
 
 ### Hand steps
 
-The API cannot do these; do them in App Store Connect:
+The API cannot do these; do them in App Store Connect before the first submission:
 
 1. App Review Information › contact name and phone (the user keeps them out of the repo); then run `make companion-store ASC_CMD=apply` with `ASC_CONTACT_EMAIL` set, which writes the email, the notes and "no sign-in required".
 2. App Privacy › data types: the answers below, then Publish.
-3. Submit for Review, after `ASC_CMD="build …"`.
+
+## A new version
+
+1. Set `version` and `whatsNew` in `store.json`.
+2. `COMPANION_VERSION=<version> make companion-upload` (more than 10 minutes; the build number is the commit count of `HEAD`).
+3. `make companion-store ASC_CMD=apply`, then, when `status` or the upload mail says the build is processed, `ASC_CMD="build <number>"`.
+4. `make companion-store ASC_CMD=submit`, then `ASC_CMD=status` shows `WAITING_FOR_REVIEW`.
 
 ## App Privacy answers
 

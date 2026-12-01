@@ -18,6 +18,8 @@ type change struct {
 	apply   func(ctx context.Context) error
 }
 
+var errNoVersion = errors.New("no version")
+
 type planner struct {
 	c          *client
 	s          store
@@ -32,8 +34,17 @@ type planner struct {
 	notes      []string
 }
 
-func (p *planner) build(ctx context.Context) error {
-	if err := p.locate(ctx); err != nil {
+func (p *planner) build(ctx context.Context, create bool) error {
+	err := p.locate(ctx, create)
+	if errors.Is(err, errNoVersion) {
+		p.add("version "+p.s.Version, []string{"none → " + p.s.Version + ", released after approval"}, func(context.Context) error {
+			return errors.New("apply creates the version before it plans")
+		})
+		p.notes = append(p.notes, "a new version copies the texts, screenshots and App Review details of the last one; "+
+			"run plan again after apply to see what else differs")
+		return nil
+	}
+	if err != nil {
 		return err
 	}
 	sections := []func(context.Context) error{
@@ -58,8 +69,11 @@ func (p *planner) build(ctx context.Context) error {
 }
 
 func (p *planner) print(w io.Writer) {
-	fmt.Fprintf(w, "app %s (%s), version %s %s\n", p.app.str("name"), p.app.ID,
-		p.version.str("versionString"), p.version.str("appVersionState"))
+	state := "new"
+	if p.version != nil {
+		state = p.version.str("appVersionState")
+	}
+	fmt.Fprintf(w, "app %s (%s), version %s %s\n", p.app.str("name"), p.app.ID, p.s.Version, state)
 	if len(p.changes) == 0 {
 		fmt.Fprintln(w, "no changes")
 	}
@@ -88,15 +102,10 @@ func (p *planner) apply(ctx context.Context, w io.Writer) error {
 	return errors.Join(errs...)
 }
 
-func (p *planner) locate(ctx context.Context) error {
-	apps, _, err := p.c.all(ctx, "/v1/apps?filter[bundleId]="+url.QueryEscape(p.s.BundleID))
-	if err != nil {
+func (p *planner) locate(ctx context.Context, create bool) error {
+	if err := p.findVersion(ctx, create); err != nil {
 		return err
 	}
-	if len(apps) == 0 {
-		return fmt.Errorf("no app with bundle id %s", p.s.BundleID)
-	}
-	p.app = &apps[0]
 	infos, included, err := p.c.all(ctx, "/v1/apps/"+p.app.ID+"/appInfos?include=ageRatingDeclaration")
 	if err != nil {
 		return err
@@ -110,15 +119,6 @@ func (p *planner) locate(ctx context.Context) error {
 		return errors.New("no editable app info")
 	}
 	p.infoExtra = included
-	versions, _, err := p.c.all(ctx, "/v1/apps/"+p.app.ID+"/appStoreVersions?filter[platform]=IOS&filter[versionString]="+
-		url.QueryEscape(p.s.Version))
-	if err != nil {
-		return err
-	}
-	if len(versions) == 0 {
-		return fmt.Errorf("no iOS version %s", p.s.Version)
-	}
-	p.version = &versions[0]
 	locs, _, err := p.c.all(ctx, "/v1/appStoreVersions/"+p.version.ID+"/appStoreVersionLocalizations")
 	if err != nil {
 		return err
@@ -127,6 +127,50 @@ func (p *planner) locate(ctx context.Context) error {
 	if p.versionLoc == nil {
 		return fmt.Errorf("version %s has no %s localization", p.s.Version, p.s.Locale)
 	}
+	return nil
+}
+
+func (p *planner) findApp(ctx context.Context) error {
+	apps, _, err := p.c.all(ctx, "/v1/apps?filter[bundleId]="+url.QueryEscape(p.s.BundleID))
+	if err != nil {
+		return err
+	}
+	if len(apps) == 0 {
+		return fmt.Errorf("no app with bundle id %s", p.s.BundleID)
+	}
+	p.app = &apps[0]
+	return nil
+}
+
+func (p *planner) findVersion(ctx context.Context, create bool) error {
+	if err := p.findApp(ctx); err != nil {
+		return err
+	}
+	versions, _, err := p.c.all(ctx, "/v1/apps/"+p.app.ID+"/appStoreVersions?filter[platform]=IOS&filter[versionString]="+
+		url.QueryEscape(p.s.Version))
+	if err != nil {
+		return err
+	}
+	if len(versions) > 0 {
+		p.version = &versions[0]
+		return nil
+	}
+	if !create {
+		return fmt.Errorf("no iOS version %s; apply creates it: %w", p.s.Version, errNoVersion)
+	}
+	v, err := p.c.send(ctx, "POST", "/v1/appStoreVersions", map[string]any{"data": map[string]any{
+		"type":          "appStoreVersions",
+		"attributes":    map[string]any{"platform": "IOS", "versionString": p.s.Version, "releaseType": "AFTER_APPROVAL"},
+		"relationships": map[string]any{"app": ref("apps", p.app.ID)},
+	}})
+	if err != nil {
+		return err
+	}
+	if v == nil {
+		return fmt.Errorf("version %s: App Store Connect returned no version", p.s.Version)
+	}
+	p.version = v
+	p.notes = append(p.notes, "version "+p.s.Version+" created, released after approval")
 	return nil
 }
 
@@ -207,13 +251,17 @@ func (p *planner) versionDetails(context.Context) error {
 }
 
 func (p *planner) versionLocalization(context.Context) error {
-	p.patch("version "+p.s.Version+" "+p.s.Locale, p.versionLoc, map[string]any{
+	want := map[string]any{
 		"description":     p.s.Description,
 		"keywords":        p.s.Keywords,
 		"promotionalText": p.s.PromotionalText,
 		"supportUrl":      p.s.SupportURL,
 		"marketingUrl":    p.s.MarketingURL,
-	})
+	}
+	if p.s.WhatsNew != "" {
+		want["whatsNew"] = p.s.WhatsNew
+	}
+	p.patch("version "+p.s.Version+" "+p.s.Locale, p.versionLoc, want)
 	return nil
 }
 
@@ -451,7 +499,7 @@ func (p *planner) add(section string, lines []string, apply func(context.Context
 }
 
 func runBuild(ctx context.Context, p *planner, number string, w io.Writer) error {
-	if err := p.locate(ctx); err != nil {
+	if err := p.findVersion(ctx, false); err != nil {
 		return err
 	}
 	builds, _, err := p.c.all(ctx, "/v1/builds?filter[app]="+p.app.ID+"&filter[version]="+url.QueryEscape(number)+
