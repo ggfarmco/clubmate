@@ -205,6 +205,8 @@ struct AskDocBarView: View {
                 Button(action: open) {
                     Text(bar.open)
                         .font(.subheadline.weight(.semibold))
+                        .lineLimit(1)
+                        .fixedSize()
                         .padding(.horizontal, 6)
                         .frame(minHeight: 36)
                 }

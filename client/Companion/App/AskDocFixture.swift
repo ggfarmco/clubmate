@@ -83,7 +83,7 @@ enum AskDocFixture {
             ]),
         ]
         if !sent {
-            transcript["askBar"] = .object(["request": .string(request), "title": .string("5 questions · PR #212"), "line": .string("3 of 5 answered · 3 comments"), "open": .string("Open"), "key": .string("⌥Q")])
+            transcript["askBar"] = .object(["request": .string(request), "title": .string("5 questions · PR #212 · Retry on 429 with backoff and jitter"), "line": .string("3 of 5 answered · 3 comments"), "open": .string("Open"), "key": .string("⌥Q")])
             transcript["composerRole"] = .object(["chip": .string("Note for the doc"), "line": .string("Types the note for the doc · Send is in the doc"), "request": .string(request)])
         }
         let asideTranscript: [String: JSONValue] = [
