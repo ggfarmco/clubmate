@@ -72,6 +72,20 @@ final class AgentsTreeTests: XCTestCase {
         XCTAssertEqual(rows[5].listLine(now: now, mirror: false, words: false), SessionStateLine(text: "landing · 2 branches → main", tone: .accent))
     }
 
+    func testWaitingDocsDecodeAsDocCardsAndSurviveTheCache() throws {
+        let row = try XCTUnwrap(try sessions(#"""
+        [{"id":"d","status":"done","docsWaiting":[
+          {"path":"/r/design/review.html","kind":"artifact","title":"review.html","rel":"design/review.html"},
+          {"path":"/r/notes.md","kind":"markdown","title":"Notes","rel":"notes.md"}]}]
+        """#).first)
+
+        XCTAssertEqual(row.docsWaiting.map(\.title), ["review.html", "Notes"])
+        XCTAssertEqual(row.docsWaiting.map(\.kind), [.artifact, .markdown])
+        XCTAssertEqual(row.docsWaiting[0].rel, "design/review.html")
+        let again = try JSONDecoder().decode(AgentSession.self, from: JSONEncoder().encode(row))
+        XCTAssertEqual(again.docsWaiting, row.docsWaiting)
+    }
+
     func testAGateWaitingForTrustIsListedOnlyInTheInbox() throws {
         let gate = #"{"id":"gt_1","status":"waiting","kind":"gate","group":"needsYou","needsYou":true,"rowDetail":"Graph changed · 1 waits","listKey":"t9 gt_1","inboxKey":"0 t9 gt_1"}"#
         let all = try sessions(String(Self.tree.dropLast()) + ",\(gate)]")

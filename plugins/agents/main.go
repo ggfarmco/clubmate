@@ -557,6 +557,7 @@ func (a *app) list(workspaceID string) []record {
 	out := a.roster.records(a, workspaceID, nil)
 	for i := range out {
 		a.presentRecord(&out[i])
+		a.dropGoneKept(&out[i])
 	}
 	return out
 }

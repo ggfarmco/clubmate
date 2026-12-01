@@ -9,6 +9,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"clubmate/plugins/agents/acp"
@@ -53,6 +54,7 @@ type session struct {
 	replayAgain   bool
 	openingDocs   bool
 	openAgain     bool
+	droppingGone  atomic.Bool
 	replayTurns   map[string]int
 
 	transcriptState

@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"clubmate/pkg/docext"
 )
 
 const (
@@ -78,6 +80,11 @@ func setGroupLabels(infos []sessionInfo, label func(worktree string) string) {
 	}
 }
 
+func waitingDoc(doc gatedDoc, root string) docWaiting {
+	file, _, _ := strings.Cut(doc.Path, "#")
+	return docWaiting{Path: doc.Path, Title: docName(doc), Kind: docext.Kind(file), Rel: relTo(root, file)}
+}
+
 func setListRows(infos []sessionInfo, needs map[string]runNeed) {
 	var recs []record
 	for _, info := range infos {
@@ -100,7 +107,9 @@ func setListRows(infos []sessionInfo, needs map[string]runNeed) {
 		row.attachNeeds(needs, nest)
 		rows = append(rows, row)
 		for _, doc := range info.OpenOnSelect {
-			infos[i].DocsWaiting = append(infos[i].DocsWaiting, docWaiting{Path: doc.Path, Title: docName(doc)})
+			if !slices.ContainsFunc(infos[i].DocsWaiting, func(w docWaiting) bool { return docFile(w.Path) == docFile(doc.Path) }) {
+				infos[i].DocsWaiting = append(infos[i].DocsWaiting, waitingDoc(doc, info.Worktree))
+			}
 		}
 		if infos[i].RowWord == "" {
 			words := rowWordsOf(row)

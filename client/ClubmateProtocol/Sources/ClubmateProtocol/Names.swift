@@ -15,6 +15,7 @@ public enum AgentCommand {
     public static let prompt = "agents.prompt"
     public static let new = "agents.new"
     public static let sessionsOlder = "agents.sessions-older"
+    public static let docSeen = "agents.doc-seen"
 }
 
 public enum BacklogCommand {

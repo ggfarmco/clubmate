@@ -335,6 +335,17 @@ struct AgentMessage<Content: View>: View {
     }
 }
 
+struct WaitingDocs: View {
+    let cards: [DocCard]
+    let open: (DocCard) -> Void
+
+    var body: some View {
+        ForEach(cards) { card in
+            DocCardButton(card: card) { open(card) }
+        }
+    }
+}
+
 private struct MentionedDocs: View {
     let label: String
     let cards: [DocCard]
