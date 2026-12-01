@@ -313,6 +313,11 @@ actor FixtureServer {
                 Self.regroup(&sessions[index])
             }
         }
+        if FixtureFlags.bool(forKey: "docsWaiting"), !sessions.isEmpty {
+            sessions[0]["docsWaiting"] = .array([.object(["path": .string("/Users/me/src/shop/docs/conversion.html"), "kind": .string("artifact"), "title": .string("Checkout conversion"), "rel": .string("docs/conversion.html")])])
+            sessions[0]["rowWord"] = .string("▤ doc")
+            sessions[0]["rowLine"] = .string("▤ wants to show Checkout conversion")
+        }
         let asideFixture = FixtureFlags.string(forKey: "asideFixture")
         if FixtureFlags.bool(forKey: "questionFixture") || asideFixture != nil, sessions.count > 3 {
             sessions[3]["status"] = .string("waiting")
@@ -606,7 +611,7 @@ actor FixtureServer {
         let params = request["params"] ?? .null
         switch request["method"]?.stringValue {
         case "hello":
-            let commands = ["agents.sessions", "agents.transcript", "agents.prompt", "agents.cancel", "agents.stop-subagent", "agents.permission", "agents.elicitation", QuizCommand.answer, GuideCommand.stepAct, GuideCommand.tourOffer, "agents.new", "agents.close", "agents.reviewed", "agents.resume", "agents.handoff", "agents.mode", "agents.config", "agents.notify", "agents.search", AgentCommand.sessionsOlder, "backlog.list", "backlog.get", "backlog.add", "backlog.update", "backlog.claim", "backlog.release", "backlog.done", "backlog.close", "backlog.start", "backlog.takeback", "docs.read", "docs.list", "agents.image", AgentCommand.toolCall, "voice.start", "voice.audio", "voice.end", "voice.cancel", "voice.state", "voice.confirm", "voice.settings", "awake.state", "awake.set", "awake.settings-set", "agents.usage", "agents.graph-show", "agents.graph-approve", "agents.graph-continue", "agents.graph-stop", OpenCommand.answer, OpenCommand.later, OpenCommand.backlog, OpenCommand.no, OpenCommand.queue, OpenCommand.convert, TaskCommand.connectAnswer, TaskCommand.landAnswer, TaskCommand.landCommits, TaskCommand.repoFix, TaskCommand.repoLeave, TaskCommand.archivePlan, TaskCommand.archive, TaskCommand.folderRemove, AsideCommand.ask, AsideCommand.summary, AsideCommand.send, AsideCommand.pick, AsideCommand.keep, AsideCommand.busy].map(JSONValue.string) + (WikiFixture.on ? [.string("wiki.locate")] : []) + (agentModels == .null ? [] : [.string("agents.models"), .string(AgentsStore.placesCommand)])
+            let commands = ["agents.sessions", "agents.transcript", "agents.prompt", "agents.cancel", "agents.stop-subagent", AgentCommand.docSeen, "agents.permission", "agents.elicitation", QuizCommand.answer, GuideCommand.stepAct, GuideCommand.tourOffer, "agents.new", "agents.close", "agents.reviewed", "agents.resume", "agents.handoff", "agents.mode", "agents.config", "agents.notify", "agents.search", AgentCommand.sessionsOlder, "backlog.list", "backlog.get", "backlog.add", "backlog.update", "backlog.claim", "backlog.release", "backlog.done", "backlog.close", "backlog.start", "backlog.takeback", "docs.read", "docs.list", "agents.image", AgentCommand.toolCall, "voice.start", "voice.audio", "voice.end", "voice.cancel", "voice.state", "voice.confirm", "voice.settings", "awake.state", "awake.set", "awake.settings-set", "agents.usage", "agents.graph-show", "agents.graph-approve", "agents.graph-continue", "agents.graph-stop", OpenCommand.answer, OpenCommand.later, OpenCommand.backlog, OpenCommand.no, OpenCommand.queue, OpenCommand.convert, TaskCommand.connectAnswer, TaskCommand.landAnswer, TaskCommand.landCommits, TaskCommand.repoFix, TaskCommand.repoLeave, TaskCommand.archivePlan, TaskCommand.archive, TaskCommand.folderRemove, AsideCommand.ask, AsideCommand.summary, AsideCommand.send, AsideCommand.pick, AsideCommand.keep, AsideCommand.busy].map(JSONValue.string) + (WikiFixture.on ? [.string("wiki.locate")] : []) + (agentModels == .null ? [] : [.string("agents.models"), .string(AgentsStore.placesCommand)])
             return (200, Self.json(["result": .object(["computer": computer, "version": .string("0.0.13"), "commands": .array(commands), "topics": .array([.string("agents.changed"), .string("backlog.changed"), .string("docs.changed"), .string("docs.opened"), .string("notify.posted"), .string("voice.changed"), .string("voice.settings-changed"), .string("awake.changed"), .string("agents.usage")]), "ui": .bool(!FixtureFlags.bool(forKey: "noUIBridge")), "reports": .bool(true), "rename": .bool(true)])]))
         case "report":
             return (200, Self.json(["result": .object(["id": .string("r-fixture")])]))
@@ -846,6 +851,9 @@ actor FixtureServer {
         case "agents.cancel":
             turns.removeValue(forKey: session)?.cancel()
             update(session) { $0["status"] = .string("done"); $0["pending"] = nil }
+            return .null
+        case AgentCommand.docSeen:
+            update(session) { $0["docsWaiting"] = nil; $0["rowWord"] = nil; $0["rowLine"] = nil }
             return .null
         case "agents.stop-subagent":
             stopSubagent(session, args["subagent"]?.stringValue ?? "")

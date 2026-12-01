@@ -71,6 +71,7 @@ var (
 		"agents.trace":          typed((*app).traceCommand),
 		"agents.docs":           withArgs((*app).docsCommand),
 		"agents.doc-gate":       withArgs((*app).docGateCommand),
+		"agents.doc-seen":       withArgs((*app).docSeenCommand),
 		"agents.image":          withArgs((*app).imageCommand),
 		toolCallCmd:             withArgs((*app).toolCallCommand),
 		"agents.export":         withArgs((*app).exportCommand),

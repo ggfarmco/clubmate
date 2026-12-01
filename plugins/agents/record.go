@@ -215,6 +215,8 @@ type sessionInfo struct {
 type docWaiting struct {
 	Path  string `json:"path"`
 	Title string `json:"title"`
+	Kind  string `json:"kind,omitempty"`
+	Rel   string `json:"rel,omitempty"`
 }
 
 type loadStamps struct {

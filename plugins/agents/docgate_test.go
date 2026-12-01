@@ -2,6 +2,7 @@ package main_test
 
 import (
 	"encoding/json"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -412,5 +413,39 @@ func TestUnseenDocOpensWhenTheDocsPluginIsBack(t *testing.T) {
 	require.NoError(t, g.h.Sup.SetEnabled(t.Context(), "docs", true))
 
 	testutil.Eventually(t, func() bool { return g.shown(t, "docs.opened") && len(g.session(t, g.ws, g.sid).DocsWaiting) == 0 }, wait)
+	write(t, g.hold, "")
+}
+
+func TestDocSeenOnThePhoneClearsAKeptDoc(t *testing.T) {
+	t.Parallel()
+	g := startGatedDocs(t, []string{"child"})
+	other := g.newSession(t, g.ws)
+	require.Equal(t, unseenNote, g.agentDoc(t, "docs.open"))
+	testutil.Eventually(t, func() bool { return len(g.session(t, g.ws, g.sid).DocsWaiting) == 1 }, wait)
+	args := map[string]any{"session": g.sid, "path": g.spec + "#top"}
+
+	require.Error(t, g.runAs(t, g.ws, other, "agents.doc-seen", args, nil))
+	assert.Len(t, g.session(t, g.ws, g.sid).DocsWaiting, 1)
+	require.NoError(t, g.run(t, g.ws, "agents.doc-seen", args, nil))
+
+	testutil.Eventually(t, func() bool { return len(g.session(t, g.ws, g.sid).DocsWaiting) == 0 }, wait)
+	g.restartPlugin(t, g.ws)
+	assert.Empty(t, g.session(t, g.ws, g.sid).DocsWaiting)
+	g.h.Event(t, g.ws, "agents.sidebar", "sessions", "select", g.sid)
+	testutil.Never(t, func() bool { return g.shown(t, "docs.opened") }, quiet)
+	write(t, g.hold, "")
+}
+
+func TestKeptDocWhoseFileIsGoneIsDropped(t *testing.T) {
+	t.Parallel()
+	g := startGatedDocs(t, []string{"child"})
+	g.newSession(t, g.ws)
+	require.Equal(t, unseenNote, g.agentDoc(t, "docs.open"))
+	testutil.Eventually(t, func() bool { return len(g.session(t, g.ws, g.sid).DocsWaiting) == 1 }, wait)
+	require.NoError(t, os.Remove(g.spec))
+
+	testutil.Eventually(t, func() bool { return len(g.session(t, g.ws, g.sid).DocsWaiting) == 0 }, wait)
+	g.restartPlugin(t, g.ws)
+	assert.Empty(t, g.session(t, g.ws, g.sid).DocsWaiting)
 	write(t, g.hold, "")
 }

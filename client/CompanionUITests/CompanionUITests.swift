@@ -1008,6 +1008,19 @@ final class CompanionUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Checkout retries"].waitForExistence(timeout: 10))
     }
 
+    func testWaitingDocShowsAsACardAndClearsWhenOpened() {
+        let app = launch(open: "agents/agt_0000000000000001", ["-docsWaiting", "YES"])
+        let card = app.buttons["Open Checkout conversion"]
+        XCTAssertTrue(card.waitForExistence(timeout: 10))
+        add(screenshot(app, "doc-waiting-card"))
+        card.tap()
+        XCTAssertTrue(app.navigationBars["Checkout conversion"].waitForExistence(timeout: 10))
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(wait(for: card, "exists == false"))
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'wants to show'")).firstMatch.waitForExistence(timeout: 2))
+    }
+
     func testDocsOpenFromTheSessionMenu() {
         let session = launch(open: "agents/agt_0000000000000001")
         let more = session.navigationBars.buttons["More"]

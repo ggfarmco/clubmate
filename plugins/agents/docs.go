@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"io/fs"
 	"maps"
 	"net/url"
 	"os"
@@ -215,6 +216,51 @@ func (a *app) dropSeenDoc(p docsPresented) {
 	}
 }
 
+var (
+	errDocSeenUser = errors.New("only the user marks a doc as seen")
+	errDocSeenArg  = errors.New("agents.doc-seen needs a session and a path")
+)
+
+type docSeenArgs struct {
+	Session string `json:"session"`
+	Path    string `json:"path"`
+}
+
+func (a *app) docSeenCommand(_ context.Context, cmd pluginsdk.CommandRun, args docSeenArgs) (any, error) {
+	if cmd.Agent {
+		return nil, errDocSeenUser
+	}
+	if args.Session == "" || args.Path == "" {
+		return nil, errDocSeenArg
+	}
+	if _, err := a.lookup(cmd.WorkspaceID, args.Session); err != nil {
+		return nil, err
+	}
+	a.dropSeenDoc(docsPresented{Workspace: cmd.WorkspaceID, Path: args.Path})
+	return nil, nil
+}
+
+func docGone(d gatedDoc) bool {
+	file, _, _ := strings.Cut(d.Path, "#")
+	_, err := os.Stat(file)
+	return errors.Is(err, fs.ErrNotExist)
+}
+
+func (a *app) dropGoneKept(rec *record) {
+	if len(rec.OpenOnSelect) == 0 || !slices.ContainsFunc(rec.OpenOnSelect, docGone) {
+		return
+	}
+	rec.OpenOnSelect = slices.DeleteFunc(slices.Clone(rec.OpenOnSelect), docGone)
+	if s := a.session(rec.ID); s != nil && s.droppingGone.CompareAndSwap(false, true) {
+		go func() {
+			defer s.droppingGone.Store(false)
+			if s.dropKeptDocs(docGone) {
+				s.changed(changeUpdate, true)
+			}
+		}()
+	}
+}
+
 func (s *session) dropKeptDocs(seen func(gatedDoc) bool) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -320,7 +366,9 @@ func (s *session) questionDocsLocked(turn int) []sdui.DocCard {
 		cards = append(cards, sdui.DocCard{Path: d.canon, Kind: docext.Kind(file), Title: title, Rel: relTo(root, file)})
 	}
 	for _, d := range s.rec.OpenOnSelect {
-		add(d.Path, d.Title)
+		if !docGone(d) {
+			add(d.Path, d.Title)
+		}
 	}
 	shown := s.presented[turn]
 	for i := len(shown) - 1; i >= 0; i-- {

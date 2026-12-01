@@ -92,6 +92,7 @@ public struct AgentSession: Codable, Sendable, Hashable, Identifiable {
     public var needsRank: Int?
     public var agentLabel: String?
     public var agentWords: String?
+    public var docsWaiting: [DocCard] = []
 
     public init(
         id: String, workspace: String = "", worktree: String = "", agent: String = "", agentSessionId: String = "",
@@ -202,7 +203,7 @@ public struct AgentSession: Codable, Sendable, Hashable, Identifiable {
         case pendingSummary, question, turnStartedAt, needsYou, needsYouSince, activity, failure, reopen, modeLabel, autoClosed, review, asksParent, service, group, paused, pausedUntil, active, kind, run, reviewProgress, openCount, openDecisions, openOffers, openSince, mayAsk, repo, taskRows, taskBadge, archivable, taskFinished, requests, turns, rowDetail
         case limitShare, shareLabel, shareWords, shareDetail, listKey
         case hidden, rowUnder, gateRound, landing, ungated, turnHeld, heldRound
-        case aside, canAside, forkedFrom, composerDraft, suggestion, callHeld, slotWaits, rowGlyph, numbered, needsRank, agentLabel, agentWords
+        case aside, canAside, forkedFrom, composerDraft, suggestion, callHeld, slotWaits, rowGlyph, numbered, needsRank, agentLabel, agentWords, docsWaiting
         case listGroupKey, listGroupLabel, rowWord, rowLine, rowTone, listOpen, inboxKey, older
     }
 
@@ -306,6 +307,7 @@ public struct AgentSession: Codable, Sendable, Hashable, Identifiable {
         needsRank = try c.decodeIfPresent(Int.self, forKey: .needsRank)
         agentLabel = try optional(.agentLabel)
         agentWords = try optional(.agentWords)
+        docsWaiting = DocCard.list(try? c.decodeIfPresent(JSONValue.self, forKey: .docsWaiting))
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -401,8 +403,23 @@ public struct AgentSession: Codable, Sendable, Hashable, Identifiable {
         try c.encodeIfPresent(rowGlyph, forKey: .rowGlyph)
         try c.encodeIfPresent(agentLabel, forKey: .agentLabel)
         try c.encodeIfPresent(agentWords, forKey: .agentWords)
+        if !docsWaiting.isEmpty { try c.encode(docsWaiting.map(WaitingDocJSON.init), forKey: .docsWaiting) }
         try c.encodeIfPresent(heldRound, forKey: .heldRound)
         if older { try c.encode(older, forKey: .older) }
+    }
+}
+
+private struct WaitingDocJSON: Encodable {
+    let path: String
+    let kind: String
+    let title: String
+    let rel: String
+
+    init(_ card: DocCard) {
+        path = card.path
+        kind = card.kind.rawValue
+        title = card.title
+        rel = card.rel
     }
 }
 

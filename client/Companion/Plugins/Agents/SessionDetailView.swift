@@ -239,6 +239,10 @@ struct SessionDetailView: View {
                     }
                     .equatable()
                 }
+                if let session, !session.isClosed, !session.docsWaiting.isEmpty, context.connection.supports(DocsCommand.read) {
+                    WaitingDocs(cards: session.docsWaiting) { card in openWaiting(card) }
+                        .id("docs.waiting")
+                }
                 if let steps = transcript?.steps, session?.isClosed != true {
                     StepControlsRow(steps: steps, wide: stopInHeader, blocked: blocked != nil, busy: stepping) { action in await stepAct(action, steps: steps) }
                         .id("guide.steps")
@@ -956,6 +960,14 @@ struct SessionDetailView: View {
 
     private func reachSession(_ session: String) {
         context.navigation.reach(Destination.session(session), from: context.navigation.origin())
+    }
+
+    private func openWaiting(_ card: DocCard) {
+        open(doc: card.path)
+        guard context.connection.supports(AgentCommand.docSeen) else { return }
+        let store = store
+        let session = sessionID
+        Task { await store.docSeen(card.path, in: session) }
     }
 
     private func open(doc path: String) {

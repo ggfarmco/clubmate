@@ -145,7 +145,7 @@ func TestListRowsSendTheMacRowWords(t *testing.T) {
 	recs := []record{
 		{ID: "agt_w", Worktree: orderHome, Status: statusWaiting, CreatedAt: at(1), UpdatedAt: at(1)},
 		{ID: "agt_e", Worktree: orderHome, Status: statusError, Error: "claude: exit status 2", CreatedAt: at(2), UpdatedAt: at(2)},
-		{ID: "agt_d", Worktree: orderHome, Status: statusRunning, OpenOnSelect: []gatedDoc{{Path: "/r/m/docs/agents.md"}, {Path: "/r/m/a.md", Title: "Plan"}}, CreatedAt: at(3), UpdatedAt: at(3)},
+		{ID: "agt_d", Worktree: orderHome, Status: statusRunning, OpenOnSelect: []gatedDoc{{Path: "/r/m/docs/agents.md"}, {Path: "/r/m/a.md", Title: "Plan"}, {Path: "/r/m/a.md#step-2", For: "agt_child", Title: "Plan"}}, CreatedAt: at(3), UpdatedAt: at(3)},
 		{ID: "agt_o", Worktree: orderHome, Status: statusDone, OpenCount: 2, CreatedAt: at(4), UpdatedAt: at(4)},
 		{ID: "agt_ok", Worktree: orderHome, lineage: lineage{ParentSession: "agt_o"}, Status: statusDone, OpenCount: 1, CreatedAt: at(5), UpdatedAt: at(5)},
 		{ID: "agt_x", Worktree: orderHome, Status: statusClosed, OpenCount: 1, CreatedAt: at(6), UpdatedAt: at(6)},
@@ -194,7 +194,7 @@ func TestListRowsSendTheMacRowWords(t *testing.T) {
 		"run_1":  {asksWord, asksWord, ""},
 		"gt_1":   {},
 	}, words)
-	assert.Equal(t, []docWaiting{{Path: "/r/m/docs/agents.md", Title: "agents.md"}, {Path: "/r/m/a.md", Title: "Plan"}}, infos[2].DocsWaiting)
+	assert.Equal(t, []docWaiting{{Path: "/r/m/docs/agents.md", Title: "agents.md", Kind: "markdown", Rel: "docs/agents.md"}, {Path: "/r/m/a.md", Title: "Plan", Kind: "markdown", Rel: "a.md"}}, infos[2].DocsWaiting)
 	assert.Equal(t, []int{0, 0, 0, 3, 0, 0}, []int{infos[0].ListOpen, infos[1].ListOpen, infos[2].ListOpen, infos[3].ListOpen, infos[4].ListOpen, infos[5].ListOpen})
 
 	tree := sidebarView(rows, "", map[string]bool{}, t0, orderHome, groupKeys(recs, orderHome), sidebarSearch{}, 0, sidebarPlus{}, inboxOf(infos))

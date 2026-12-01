@@ -441,6 +441,11 @@ public final class AgentsStore {
         openedDocs[session] = nil
     }
 
+    public func docSeen(_ path: String, in session: String) async {
+        _ = try? await submit(AgentCommand.docSeen, ["session": .string(session), "path": .string(path)], target: QueuedAction.sessionTarget + session, title: "Mark the doc as seen", keeps: false)
+        await refreshSession(session)
+    }
+
     public func refreshAll() async {
         await refresh()
         for session in watched.keys {
