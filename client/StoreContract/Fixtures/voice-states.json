@@ -1,0 +1,77 @@
+[
+  {
+    "utterance": "utt_1",
+    "mode": "assistant",
+    "phase": "loading",
+    "rev": 1
+  },
+  {
+    "utterance": "utt_1",
+    "mode": "assistant",
+    "phase": "listening",
+    "partial": "open the back",
+    "rev": 2
+  },
+  {
+    "utterance": "utt_1",
+    "mode": "assistant",
+    "phase": "sending",
+    "heard": "open the backlog",
+    "sendAt": "2026-10-30T09:41:02.500Z",
+    "rev": 3
+  },
+  {
+    "utterance": "utt_1",
+    "mode": "assistant",
+    "phase": "thinking",
+    "heard": "open the backlog",
+    "plan": "Open the backlog",
+    "rev": 4
+  },
+  {
+    "utterance": "utt_1",
+    "mode": "assistant",
+    "phase": "confirm",
+    "heard": "close the session",
+    "confirm": {
+      "id": 7,
+      "title": "Close the session",
+      "command": "agents.close",
+      "args": {
+        "session": "agt_00000000000000f0"
+      }
+    },
+    "rev": 5
+  },
+  {
+    "utterance": "utt_1",
+    "mode": "assistant",
+    "phase": "done",
+    "heard": "open the backlog",
+    "result": "Opened the backlog",
+    "session": "agt_00000000000000f0",
+    "rev": 6
+  },
+  {
+    "utterance": "utt_2",
+    "mode": "dictation",
+    "phase": "done",
+    "heard": "fix the typo",
+    "text": "Fix the typo.",
+    "session": "agt_00000000000000f0",
+    "rev": 3
+  },
+  {
+    "utterance": "utt_3",
+    "mode": "assistant",
+    "phase": "error",
+    "error": "the recognizer stopped",
+    "rev": 2
+  },
+  {
+    "utterance": "utt_4",
+    "mode": "assistant",
+    "phase": "cancelled",
+    "rev": 2
+  }
+]

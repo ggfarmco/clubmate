@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"clubmate/internal/testutil"
+	"clubmate/internal/testutil/storecontract"
 )
 
 const (
@@ -67,7 +68,9 @@ func TestCompanionFixtures(t *testing.T) {
 	require.NoError(t, f.run(t, workspace, "agents.cancel", map[string]any{"session": waiting}, nil))
 
 	scrub := strings.NewReplacer(repo, fixtureWorktree, workspace, fixtureWorkspace)
-	checkFixture(t, "agents-sessions.json", normalize(t, scrub, sessions))
+	normalized := normalize(t, scrub, sessions)
+	checkFixture(t, "agents-sessions.json", normalized)
+	storecontract.Check(t, "./plugins/agents -run Companion", "agents-sessions.json", normalized)
 	checkFixture(t, "agents-transcript.json", normalize(t, scrub, transcript))
 }
 

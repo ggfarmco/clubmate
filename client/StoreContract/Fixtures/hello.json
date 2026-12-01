@@ -1,0 +1,39 @@
+[
+  {
+    "computer": {
+      "id": "cmp_00000000000000a1",
+      "name": "Studio",
+      "colour": "blue",
+      "model": "laptop"
+    },
+    "version": "1.2.3",
+    "commands": [
+      "agents.sessions",
+      "agents.graph-show",
+      "graphs.show",
+      "backlog.list"
+    ],
+    "topics": [
+      "agents.changed",
+      "agents.usage",
+      "awake.changed",
+      "backlog.changed",
+      "docs.changed",
+      "docs.opened",
+      "notify.posted",
+      "plugin.changed",
+      "remote.identity",
+      "voice.changed",
+      "voice.settings-changed"
+    ],
+    "ui": true,
+    "requests": true,
+    "reports": true,
+    "rename": true,
+    "tunnel": {
+      "url": "https://relay.example.com",
+      "key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+      "kid": "k1a2b3c4d5e6f708"
+    }
+  }
+]

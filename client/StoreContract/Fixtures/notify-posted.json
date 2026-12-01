@@ -1,0 +1,99 @@
+[
+  {
+    "seq": 1,
+    "topic": "notify.posted",
+    "source": "cli",
+    "time": "2026-10-30T09:41:00Z",
+    "workspace": "prj_00000000000000f1",
+    "payload": {
+      "id": "ntf_1",
+      "workspace": "prj_00000000000000f1",
+      "title": "Claude",
+      "message": "Run the tests?",
+      "kind": "needs-input",
+      "request": "lg_1",
+      "ts": "2026-10-30T09:41:00Z"
+    }
+  },
+  {
+    "seq": 1,
+    "topic": "notify.posted",
+    "source": "cli",
+    "time": "2026-10-30T09:41:00Z",
+    "workspace": "prj_00000000000000f1",
+    "payload": {
+      "id": "ntf_1",
+      "workspace": "prj_00000000000000f1",
+      "title": "Claude",
+      "message": "Run the tests?",
+      "kind": "permission",
+      "request": "lg_1",
+      "ts": "2026-10-30T09:41:00Z"
+    }
+  },
+  {
+    "seq": 1,
+    "topic": "notify.posted",
+    "source": "cli",
+    "time": "2026-10-30T09:41:00Z",
+    "workspace": "prj_00000000000000f1",
+    "payload": {
+      "id": "ntf_1",
+      "workspace": "prj_00000000000000f1",
+      "title": "Claude",
+      "message": "Run the tests?",
+      "kind": "question",
+      "request": "lg_1",
+      "ts": "2026-10-30T09:41:00Z"
+    }
+  },
+  {
+    "seq": 1,
+    "topic": "notify.posted",
+    "source": "cli",
+    "time": "2026-10-30T09:41:00Z",
+    "workspace": "prj_00000000000000f1",
+    "payload": {
+      "id": "ntf_1",
+      "workspace": "prj_00000000000000f1",
+      "title": "Claude",
+      "message": "Run the tests?",
+      "kind": "done",
+      "quiet": true,
+      "request": "lg_1",
+      "ts": "2026-10-30T09:41:00Z"
+    }
+  },
+  {
+    "seq": 1,
+    "topic": "notify.posted",
+    "source": "cli",
+    "time": "2026-10-30T09:41:00Z",
+    "workspace": "prj_00000000000000f1",
+    "payload": {
+      "id": "ntf_1",
+      "workspace": "prj_00000000000000f1",
+      "title": "Claude",
+      "message": "Run the tests?",
+      "kind": "stuck",
+      "request": "lg_1",
+      "ts": "2026-10-30T09:41:00Z"
+    }
+  },
+  {
+    "seq": 1,
+    "topic": "notify.posted",
+    "source": "cli",
+    "time": "2026-10-30T09:41:00Z",
+    "workspace": "prj_00000000000000f1",
+    "payload": {
+      "id": "ntf_1",
+      "workspace": "prj_00000000000000f1",
+      "title": "Claude",
+      "message": "Run the tests?",
+      "kind": "info",
+      "request": "lg_1",
+      "ts": "2026-10-30T09:41:00Z"
+    }
+  }
+]

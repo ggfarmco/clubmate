@@ -1,0 +1,115 @@
+[
+  {
+    "aps": {
+      "alert": {
+        "body": "Run the tests?",
+        "subtitle": "Needs input",
+        "title": "Mac · demo"
+      },
+      "sound": "default",
+      "thread-id": "cmp"
+    },
+    "computer": "cmp",
+    "id": "cmp|ntf_needs-input",
+    "kind": "needs-input",
+    "request": "lg_1",
+    "session": "agt_0123456789abcdef",
+    "workspace": "prj_1"
+  },
+  {
+    "aps": {
+      "alert": {
+        "body": "Run the tests?",
+        "subtitle": "Permission needed",
+        "title": "Mac · demo"
+      },
+      "sound": "default",
+      "thread-id": "cmp"
+    },
+    "computer": "cmp",
+    "id": "cmp|ntf_permission",
+    "kind": "permission",
+    "request": "lg_1",
+    "session": "agt_0123456789abcdef",
+    "workspace": "prj_1"
+  },
+  {
+    "aps": {
+      "alert": {
+        "body": "Run the tests?",
+        "subtitle": "Question",
+        "title": "Mac · demo"
+      },
+      "sound": "default",
+      "thread-id": "cmp"
+    },
+    "computer": "cmp",
+    "id": "cmp|ntf_question",
+    "kind": "question",
+    "request": "lg_1",
+    "session": "agt_0123456789abcdef",
+    "workspace": "prj_1"
+  },
+  {
+    "aps": {
+      "alert": {
+        "body": "Run the tests?",
+        "subtitle": "Done",
+        "title": "Mac · demo"
+      },
+      "sound": "default",
+      "thread-id": "cmp"
+    },
+    "computer": "cmp",
+    "id": "cmp|ntf_done",
+    "kind": "done",
+    "request": "lg_1",
+    "session": "agt_0123456789abcdef",
+    "workspace": "prj_1"
+  },
+  {
+    "aps": {
+      "alert": {
+        "body": "Run the tests?",
+        "subtitle": "Stuck",
+        "title": "Mac · demo"
+      },
+      "sound": "default",
+      "thread-id": "cmp"
+    },
+    "computer": "cmp",
+    "id": "cmp|ntf_stuck",
+    "kind": "stuck",
+    "request": "lg_1",
+    "session": "agt_0123456789abcdef",
+    "workspace": "prj_1"
+  },
+  {
+    "aps": {
+      "alert": {
+        "body": "Run the tests?",
+        "subtitle": "Info",
+        "title": "Mac · demo"
+      },
+      "sound": "default",
+      "thread-id": "cmp"
+    },
+    "computer": "cmp",
+    "id": "cmp|ntf_info",
+    "kind": "info",
+    "request": "lg_1",
+    "session": "agt_0123456789abcdef",
+    "workspace": "prj_1"
+  },
+  {
+    "aps": {
+      "content-available": 1
+    },
+    "resolved": {
+      "computer": "cmp",
+      "request": "lg_1",
+      "requestKind": "gate",
+      "session": "agt_0123456789abcdef"
+    }
+  }
+]

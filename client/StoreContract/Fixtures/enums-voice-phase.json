@@ -1,0 +1,10 @@
+[
+  "loading",
+  "listening",
+  "sending",
+  "thinking",
+  "confirm",
+  "done",
+  "error",
+  "cancelled"
+]

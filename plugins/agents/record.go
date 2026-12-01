@@ -41,6 +41,8 @@ const (
 	summaryRunes = 200
 )
 
+var pendingKinds = []string{entryPermission, pendingQuestion, pendingConnect, pendingLand, pendingFailed, pendingAskDoc}
+
 var notifyPolicies = []string{notifyAll, notifyNeedsInput, notifyMuted}
 
 type record struct {

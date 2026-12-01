@@ -204,6 +204,21 @@ jobs:
             ~/Library/Caches/go-build
             ~/go/pkg/mod
 
+  store-contract:
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Select Xcode
+        run: sudo xcode-select -s /Applications/Xcode_27.1.app
+
+      - name: Store contract
+        run: make store-contract
+
   app:
     runs-on: xcode-27
     timeout-minutes: 90

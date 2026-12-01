@@ -1,0 +1,163 @@
+import Foundation
+import XCTest
+
+import ClubmateProtocol
+import CompanionKit
+
+final class StoreContractTests: XCTestCase {
+    func testHelloDecodes() throws {
+        let hellos = try JSONDecoder.clubmate.decode([Hello].self, from: Fixture.data("hello"))
+        let hello = try XCTUnwrap(hellos.first)
+        XCTAssertEqual(hello.computer.id, "cmp_00000000000000a1")
+        XCTAssertEqual(hello.computer.name, "Studio")
+        XCTAssertEqual(hello.computer.model, "laptop")
+        XCTAssertEqual(hello.version, "1.2.3")
+        XCTAssertEqual(hello.commands, ["agents.sessions", "agents.graph-show", "graphs.show", "backlog.list"])
+        XCTAssertTrue(hello.topics.contains(Topic.notifyPosted))
+        XCTAssertTrue(hello.ui && hello.requests && hello.reports && hello.rename)
+        let tunnel = try XCTUnwrap(hello.tunnel)
+        XCTAssertEqual(tunnel.url.absoluteString, "https://relay.example.com")
+        XCTAssertEqual(tunnel.kid, "k1a2b3c4d5e6f708")
+    }
+
+    func testEverySessionRowDecodes() throws {
+        let rows = try XCTUnwrap(Fixture.json("agents-sessions").arrayValue)
+        XCTAssertGreaterThan(rows.count, 1)
+        var withSummary = 0
+        for row in rows {
+            let session = try row.decode(AgentSession.self)
+            XCTAssertEqual(session.id, row["id"]?.stringValue)
+            XCTAssertEqual(session.title, row["title"]?.stringValue)
+            XCTAssertEqual(session.status.rawValue, row["status"]?.stringValue, "status of \(session.id) fell back")
+            if let summary = row["pendingSummary"] {
+                withSummary += 1
+                let decoded = try XCTUnwrap(session.pendingSummary, "pendingSummary of \(session.id) was dropped")
+                XCTAssertEqual(decoded.text, summary["text"]?.stringValue)
+            }
+        }
+        XCTAssertGreaterThan(withSummary, 0)
+    }
+
+    func testSessionListAppliesAsASyncedList() throws {
+        let rows = try XCTUnwrap(Fixture.json("agents-sessions").arrayValue)
+        var list = AgentSessionList()
+        try list.apply(.object(["sessions": .array(rows), "cursor": .string("c1")]))
+        XCTAssertEqual(list.items.map(\.id), rows.compactMap { $0["id"]?.stringValue })
+    }
+
+    func testBacklogListDecodes() throws {
+        let reply = try Fixture.json("backlog-list")
+        let rows = try XCTUnwrap(reply["tasks"]?.arrayValue)
+        var list = SyncedList<BacklogTask>()
+        try list.apply(reply)
+        XCTAssertEqual(list.items.count, rows.count)
+        let statuses = Set(list.items.map(\.status.rawValue))
+        XCTAssertEqual(statuses, Set(rows.compactMap { $0["status"]?.stringValue }), "a status fell back")
+        XCTAssertEqual(Set(statuses), ["idea", "todo", "in_progress", "done", "not_now", "wont_do"])
+        let claimed = try XCTUnwrap(list.items.first { $0.status == .inProgress })
+        XCTAssertEqual(claimed.claimedBy, "agt_00000000000000a1")
+        XCTAssertNotNil(claimed.claimedAt)
+        let planned = try XCTUnwrap(list.items.first { $0.title == "Plan the release" })
+        XCTAssertEqual(planned.priority, .high)
+        XCTAssertEqual(planned.tags, ["release"])
+        XCTAssertEqual(planned.note, "waits for QA")
+        XCTAssertEqual(planned.links.map(\.kind), ["blocks"])
+    }
+
+    func testVoiceStatesDecode() throws {
+        let rows = try XCTUnwrap(Fixture.json("voice-states").arrayValue)
+        let states = try rows.map { try $0.decode(VoiceState.self) }
+        XCTAssertEqual(states.map(\.phase.rawValue), rows.compactMap { $0["phase"]?.stringValue })
+        XCTAssertEqual(states.map(\.rev), rows.compactMap { $0["rev"]?.numberValue.map { Int($0) } })
+        let confirm = try XCTUnwrap(states.compactMap(\.confirm).first)
+        XCTAssertEqual(confirm.command, "agents.close")
+        XCTAssertNotNil(states.compactMap(\.sendDate).first)
+        XCTAssertTrue(states.contains { $0.dictation && $0.text == "Fix the typo." })
+    }
+
+    func testNotifyPostedBecomesInboxItems() throws {
+        let events = try JSONDecoder.clubmate.decode([BusEvent].self, from: Fixture.data("notify-posted"))
+        let items = events.compactMap { InboxItem($0, computerID: "cmp", received: Date(timeIntervalSince1970: 0)) }
+        XCTAssertEqual(items.count, events.count)
+        let sent = events.compactMap { $0.payload["kind"]?.stringValue }
+        XCTAssertEqual(items.map(\.kind.rawValue), sent, "a notification kind fell back")
+        for item in items {
+            XCTAssertEqual(item.workspace, "prj_00000000000000f1")
+            XCTAssertEqual(item.message, "Run the tests?")
+            XCTAssertEqual(item.title, "Claude")
+            XCTAssertEqual(item.request, "lg_1")
+            XCTAssertNotEqual(item.date, Date(timeIntervalSince1970: 0))
+        }
+    }
+
+    func testPushPayloadsReadAsDeliveredNotices() throws {
+        let payloads = try XCTUnwrap(Fixture.json("push-payloads").arrayValue)
+        let alerts = payloads.filter { $0["resolved"] == nil }
+        let resolved = try XCTUnwrap(payloads.first { $0["resolved"] != nil })
+        let notices = try alerts.enumerated().map { index, payload -> DeliveredNotice in
+            let info = try XCTUnwrap(try JSONSerialization.jsonObject(with: JSONEncoder().encode(payload)) as? [AnyHashable: Any])
+            return DeliveredNotice(identifier: "n\(index)", userInfo: info)
+        }
+        XCTAssertEqual(notices.map(\.kind), alerts.map { $0["kind"]?.stringValue })
+        XCTAssertTrue(notices.allSatisfy { $0.id != nil && $0.computer == "cmp" && $0.session == "agt_0123456789abcdef" && $0.request == "lg_1" })
+        let info = try XCTUnwrap(try JSONSerialization.jsonObject(with: JSONEncoder().encode(resolved)) as? [AnyHashable: Any])
+        let gone = try XCTUnwrap(DeliveredNotice.resolved(info, from: notices))
+        XCTAssertEqual(gone, notices.filter { $0.kind == "needs-input" }.map(\.identifier))
+    }
+
+    func testSlotViewsDecodeIntoAKnownTree() throws {
+        let views = try JSONDecoder.clubmate.decode([SlotView].self, from: Fixture.data("sdui-slots"))
+        let view = try XCTUnwrap(views.first)
+        XCTAssertEqual(view.slot, "backlog.sidebar")
+        XCTAssertEqual(view.tree.type, "stack")
+        let nodes = view.tree.flattened
+        let tree = try XCTUnwrap(nodes.first { $0.id == "tasks" })
+        XCTAssertEqual(tree.type, "tree")
+        XCTAssertGreaterThan(tree.props["items"]?.arrayValue?.count ?? 0, 2)
+        XCTAssertTrue(nodes.contains { $0.id == "search" && $0.type == "textField" })
+    }
+
+    func testEveryStrictEnumValueTheMacSendsDecodes() throws {
+        try Enums.check("enums-pending-kind", PendingSummary.Kind.self)
+        try Enums.check("enums-voice-phase", VoiceState.Phase.self)
+        try Enums.check("enums-notification-kind", NotificationKind.self)
+    }
+}
+
+extension SDUINode {
+    var flattened: [SDUINode] { [self] + children.flatMap(\.flattened) }
+}
+
+enum Enums {
+    static func check<Value: Decodable & RawRepresentable<String>>(_ name: String, _ type: Value.Type) throws {
+        let sent = try JSONDecoder().decode([String].self, from: Fixture.data(name))
+        XCTAssertFalse(sent.isEmpty, name)
+        let accepted = Fixture.gaps(name)
+        var stale: [String] = []
+        var missing: [String] = []
+        for value in sent {
+            let decoded = try? JSONDecoder().decode([Value].self, from: Data("[\"\(value)\"]".utf8))
+            let works = decoded?.first?.rawValue == value
+            if works, accepted.contains(value) { stale.append(value) }
+            if !works, !accepted.contains(value) { missing.append(value) }
+        }
+        XCTAssertEqual(missing, [], "\(name): the Mac sends values this build cannot decode; add them to its gaps in client/store-builds.json only when the build degrades without failing")
+        XCTAssertEqual(stale, [], "\(name): these values decode now; remove them from the gaps of this build")
+    }
+}
+
+enum Fixture {
+    static func data(_ name: String) throws -> Data {
+        let url = try XCTUnwrap(Bundle.module.url(forResource: name, withExtension: "json", subdirectory: "Fixtures"), name)
+        return try Data(contentsOf: url)
+    }
+
+    static func json(_ name: String) throws -> JSONValue {
+        try JSONDecoder().decode(JSONValue.self, from: data(name))
+    }
+
+    static func gaps(_ name: String) -> Set<String> {
+        guard let build = try? json("build"), let list = build["gaps"]?[name]?.arrayValue else { return [] }
+        return Set(list.compactMap(\.stringValue))
+    }
+}
