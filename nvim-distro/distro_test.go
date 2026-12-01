@@ -1003,6 +1003,79 @@ return bad`, &bad))
 	assert.Empty(t, bad)
 }
 
+func TestMouseClickKeepsViewUntilKeyboard(t *testing.T) {
+	for name, setup := range map[string]string{
+		"global":       ``,
+		"window-local": `vim.cmd("setlocal scrolloff=999")`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			v := startDistro(t, opts{})
+			var left int
+			require.NoError(t, v.ExecLua(`
+vim.cmd("enew")
+vim.api.nvim_buf_set_lines(0, 0, -1, false, vim.fn.map(vim.fn.range(1, 300), "string(v:val)"))
+vim.cmd("normal! 150G")
+`+setup+`
+local left = vim.api.nvim_get_current_win()
+vim.cmd("vsplit | enew")
+return left`, &left))
+			type view struct{ Win, Top, Line, Row, Mouse int }
+			read := func() view {
+				var got view
+				require.NoError(t, v.ExecLua(`
+local win = ...
+local cur = vim.api.nvim_get_current_win()
+return vim.api.nvim_win_call(win, function()
+  return { Win = cur, Top = vim.fn.line("w0"), Line = vim.fn.line("."), Row = vim.fn.winline(), Mouse = vim.fn.getmousepos().line }
+end)`, &got, left))
+				return got
+			}
+			testutil.Eventually(t, func() bool {
+				var loaded bool
+				require.NoError(t, v.ExecLua(`return package.loaded["scrollEOF"] ~= nil`, &loaded))
+				return loaded
+			}, 5*time.Second)
+			start := read()
+			require.NoError(t, v.InputMouse("left", "press", "", 0, 30, 10))
+			read()
+			require.NoError(t, v.InputMouse("left", "release", "", 0, 30, 10))
+			testutil.Eventually(t, func() bool {
+				got := read()
+				return got.Win == left && got.Top == start.Top && got.Line == got.Mouse && got.Line > start.Line
+			}, 5*time.Second)
+			require.NoError(t, v.FeedKeys("j", "t", false))
+			testutil.Eventually(t, func() bool {
+				return read().Row == start.Row
+			}, 5*time.Second)
+		})
+	}
+}
+
+func TestResizeDuringMouseHoldKeepsScrollEOF(t *testing.T) {
+	v := startDistro(t, opts{})
+	require.NoError(t, v.ExecLua(`
+vim.cmd("enew")
+vim.api.nvim_buf_set_lines(0, 0, -1, false, vim.fn.map(vim.fn.range(1, 300), "string(v:val)"))
+vim.cmd("normal! 150G")`, nil))
+	testutil.Eventually(t, func() bool {
+		var loaded bool
+		require.NoError(t, v.ExecLua(`return package.loaded["scrollEOF"] ~= nil`, &loaded))
+		return loaded
+	}, 5*time.Second)
+	require.NoError(t, v.InputMouse("left", "press", "", 0, 5, 10))
+	require.NoError(t, v.TryResizeUI(120, 20))
+	require.NoError(t, v.FeedKeys("j", "t", false))
+	testutil.Eventually(t, func() bool {
+		var ok bool
+		require.NoError(t, v.ExecLua(`
+local h = vim.fn.winheight(0)
+local half = math.floor(h / 2)
+local want = (h % 2 == 0 and half > 0) and half - 1 or half
+return h < 30 and vim.go.scrolloff == want`, &ok))
+		return ok
+	}, 5*time.Second)
+}
+
 func TestNotifyIsSnacks(t *testing.T) {
 	v := startDistro(t, opts{})
 	var got struct {
