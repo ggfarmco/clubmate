@@ -368,7 +368,7 @@ body.page{margin:0;background:var(--pg);color:var(--pgfg);font-family:'IBM Plex 
 </style></head>
 <body class="page">
 <header class="top"><h1>Compact session header · round 2 · top bar</h1><p>Claude Design, 27 Nov 2026. The window top bar after the 32 pt custom bar was built: what height is right on every Mac, and what the bar does in full screen when the traffic lights come and go. Rules: rules.md § Round 2.</p><p>Pick Q1: N · back to the native NSToolbar .unifiedCompact (AppKit sets the height, 40 pt here, and the inset after the lights). M · keep the custom bar, but measure height and inset at run time. Never a fixed 28 or 69.</p><p>Pick Q2: ride along · no fixed gap; the left items slide right while the lights show and back when they hide, on the menu bar's own clock. No notch: the bar rides down under the menu bar. Notch: the bar stays under the black band.</p></header>
-<section class="bp-card"><h2>Q1 · bar height · N native (pick) · M measured · ✗ fixed 28</h2><p class="cap">A 3× zoom shows the 2 pt offset that makes a fixed 28 look crooked.</p><div class="frame" style="width:1200px"><div style="zoom:0.9375;width:1280px">
+<section class="bp-card"><h2>Q1 · bar height · N native (pick) · M measured · ✗ fixed 28</h2><p class="cap">A 3× zoom shows the 2 pt offset that makes a fixed 28 look crooked.</p><div class="frame" style="max-width:1200px;height:938px"><div class="bp-board" data-w="1280" style="width:1280px;transform:scale(0.9375)">
 
 <DIV class="doc" style="width: 1280px; height: 1000px; display: flex; flex-direction: column; overflow: hidden">
 <DIV style="padding: 24px 24px 4px; display: flex; flex-direction: column; gap: 6px; flex: none">
@@ -461,7 +461,7 @@ body.page{margin:0;background:var(--pg);color:var(--pgfg);font-family:'IBM Plex 
 <DIV class="lab" style="padding-top: 20px"><B>rule</B><SPAN>height and leading inset come from AppKit (N) or are measured from the lights at run time (M); never a constant. “Default width” = the bar's thickness; the inset follows the lights</SPAN></DIV>
 </DIV>
 </div></div></section>
-<section class="bp-card"><h2>Q2 · full screen on a notched Mac · ride along (pick)</h2><p class="cap">Menu bar hidden, half way, shown: the bar stays under the band; only the left inset slides 12 → 81 and the lights fade in.</p><div class="frame" style="width:1200px"><div style="zoom:0.9375;width:1280px">
+<section class="bp-card"><h2>Q2 · full screen on a notched Mac · ride along (pick)</h2><p class="cap">Menu bar hidden, half way, shown: the bar stays under the band; only the left inset slides 12 → 81 and the lights fade in.</p><div class="frame" style="max-width:1200px;height:769px"><div class="bp-board" data-w="1280" style="width:1280px;transform:scale(0.9375)">
 
 <DIV class="doc" style="width: 1280px; height: 820px; display: flex; flex-direction: column; overflow: hidden">
 <DIV style="padding: 24px 24px 4px; display: flex; flex-direction: column; gap: 6px; flex: none">
@@ -524,7 +524,7 @@ body.page{margin:0;background:var(--pg);color:var(--pgfg);font-family:'IBM Plex 
 <DIV class="lab" style="padding-top: 20px"><B>notch</B><SPAN>the band is reserved, so the bar never has to move down here; only the inset slides (12 → 81) and the lights fade. Right-side pills don't move</SPAN></DIV>
 </DIV>
 </div></div></section>
-<section class="bp-card"><h2>Q2 · full screen without a notch · ride along (pick)</h2><p class="cap">The bar rides down with the menu bar (0 → 24) over the content with a shadow; the content does not reflow.</p><div class="frame" style="width:1200px"><div style="zoom:0.9375;width:1280px">
+<section class="bp-card"><h2>Q2 · full screen without a notch · ride along (pick)</h2><p class="cap">The bar rides down with the menu bar (0 → 24) over the content with a shadow; the content does not reflow.</p><div class="frame" style="max-width:1200px;height:750px"><div class="bp-board" data-w="1280" style="width:1280px;transform:scale(0.9375)">
 
 <DIV class="doc" style="width: 1280px; height: 800px; display: flex; flex-direction: column; overflow: hidden">
 <DIV style="padding: 24px 24px 4px; display: flex; flex-direction: column; gap: 6px; flex: none">
@@ -586,7 +586,7 @@ body.page{margin:0;background:var(--pg);color:var(--pgfg);font-family:'IBM Plex 
 <DIV class="lab" style="padding-top: 20px"><B>no notch</B><SPAN>differs from the notch Mac only in the slide down: bar y 0 → 24 with the menu bar; inset 12 → 81 and the lights' fade are the same</SPAN></DIV>
 </DIV>
 </div></div></section>
-<section class="bp-card"><h2>Q2 · reveal motion spec</h2><p class="cap">One clock, the menu bar's; N vs M column; 0.25 s ease-in-out only as the fallback; Reduce Motion: no slide.</p><div class="frame" style="width:1200px"><div style="zoom:0.9375;width:1280px">
+<section class="bp-card"><h2>Q2 · reveal motion spec</h2><p class="cap">One clock, the menu bar's; N vs M column; 0.25 s ease-in-out only as the fallback; Reduce Motion: no slide.</p><div class="frame" style="max-width:1200px;height:807px"><div class="bp-board" data-w="1280" style="width:1280px;transform:scale(0.9375)">
 
 <DIV class="doc" style="width: 1280px; height: 860px; box-sizing: border-box; padding: 40px 48px; display: flex; flex-direction: column; gap: 24px; overflow: hidden">
 <DIV style="display: flex; flex-direction: column; gap: 8px">
@@ -634,7 +634,7 @@ body.page{margin:0;background:var(--pg);color:var(--pgfg);font-family:'IBM Plex 
 </TABLE>
 </DIV>
 </div></div></section>
-<section class="bp-card"><h2>Q2 · rejected: fixed gap (today) · stay with the strip over the pills</h2><p class="cap">With the user's two real shots.</p><div class="frame" style="width:1200px"><div style="zoom:0.9375;width:1280px">
+<section class="bp-card"><h2>Q2 · rejected: fixed gap (today) · stay with the strip over the pills</h2><p class="cap">With the user's two real shots.</p><div class="frame" style="max-width:1200px;height:994px"><div class="bp-board" data-w="1280" style="width:1280px;transform:scale(0.9375)">
 
 <DIV class="doc" style="width: 1280px; height: 1060px; display: flex; flex-direction: column; overflow: hidden">
 <DIV style="padding: 24px 24px 4px; display: flex; flex-direction: column; gap: 6px; flex: none">
@@ -698,4 +698,5 @@ body.page{margin:0;background:var(--pg);color:var(--pgfg);font-family:'IBM Plex 
 </DIV>
 </DIV>
 </div></div></section>
+<style id="bp-fit-css">.page .frame>.bp-board{transform-origin:0 0}</style><script id="bp-fit">(()=>{const fit=f=>{const b=f.firstElementChild,s=Math.min(1,f.clientWidth/b.dataset.w);b.style.transform='scale('+s+')';f.style.height=Math.ceil(b.offsetHeight*s)+'px'};const ro=new ResizeObserver(es=>es.forEach(e=>fit(e.target.classList.contains('frame')?e.target:e.target.parentElement)));document.querySelectorAll('.page .frame').forEach(f=>{ro.observe(f);ro.observe(f.firstElementChild)})})()</script>
 </body></html>
