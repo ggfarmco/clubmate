@@ -8,6 +8,8 @@ History: round 1 gave A (+ on each worktree group header), B (a picker "New sess
 
 **Final-Rules wins where a drawn board differs.**
 
+**1 Dec 2026: the user removed the group header + on the Mac.** Rule 4 and task 10 no longer hold; ⌥-click (rule 3) works only on the sidebar's +, and opens the picker on the current worktree. The `Final-Picker-1280-Mate` board still draws the group +. The phone keeps its own + on worktree section headers.
+
 Boards (PNG next to each `.dc.html`; all on one page in `boards.html`, config `design/new-session-in-worktree-brief/final.json`):
 
 | Board | Shows |

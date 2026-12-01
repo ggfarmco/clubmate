@@ -24,7 +24,6 @@ const (
 	pickerUseID   = "newIn/use/"
 	pickerAgentV  = "agent"
 
-	actNewIn       = "newIn"
 	actPickSelect  = "newInSelect"
 	actPickStart   = "newInStart"
 	actPickCreate  = "newInCreate"
@@ -63,9 +62,6 @@ const (
 	pickerCheck        = "checkmark"
 	pickerInfo         = "info.circle"
 	pickerWarn         = "exclamationmark.triangle"
-
-	groupAddLabel = "New session in %s"
-	groupAddHelp  = "New session in %s\n⌥-click: choose agent or branch first ⌃⌘N"
 )
 
 type pickerState struct {
@@ -357,17 +353,6 @@ func (a *app) pickerAct(ctx context.Context, ev pluginsdk.UIEvent) error {
 			a.setPicker(ws, func(st *pickerState) { *st = pickerState{} })
 		}
 		return nil
-	case actNewIn:
-		id, err := itemID(ev)
-		if err != nil {
-			return err
-		}
-		wt := strings.TrimPrefix(undup(id), groupPrefix)
-		if ev.Held(modifierOption) {
-			a.openPicker(ws, wt)
-			return nil
-		}
-		return a.startIn(ctx, ws, newArgs{Worktree: wt})
 	case actPickSelect:
 		id, err := itemID(ev)
 		if err != nil {
@@ -468,10 +453,6 @@ func (a *app) startIn(ctx context.Context, ws string, args newArgs) error {
 	p.focusAfter = focusComposer
 	a.uiMu.Unlock()
 	return a.selectSession(ctx, ws, res.Session)
-}
-
-func groupAdd(label string) *sdui.TreeAdd {
-	return &sdui.TreeAdd{Action: actNewIn, Label: fmt.Sprintf(groupAddLabel, label), Help: fmt.Sprintf(groupAddHelp, label)}
 }
 
 func worktreeBadge(p pluginsdk.Workspace, worktree, branch string, branchOf func(string) string) *sdui.HeaderBadge {

@@ -331,7 +331,6 @@ func sidebarView(rows []sessionRow, selected string, collapsed map[string]bool, 
 		group := groupItem(wt, b.label, "arrow.triangle.branch", children, !collapsed[wt] || anyNeeds(b.open, oldest))
 		group.Truncate = "middle"
 		group.Faint = b.detached
-		group.Add = groupAdd(b.label)
 		if wt == home {
 			group.Detail, group.DetailFaint = placesCurrent, true
 		}
