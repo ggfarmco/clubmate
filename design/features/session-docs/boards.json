@@ -1,0 +1,47 @@
+{
+  "title": "Session docs · final design (Claude Design round 2, 1 Dec 2026)",
+  "fit": 1200,
+  "intro": [
+    "The ▤ Docs button and its menu: one list per session with Waiting and Shown earlier. Ruled by the user on 1 Dec 2026 (direction A of round 1, then this final set; the four designer calls below accepted). Rules: rules.md next to this page.",
+    "The designer's answers: (a) empty: the button hides until the session's first doc, then stays; (b) quiet: \"▤ Docs\" muted, no count, the row loses its word; (c) ⌘K: \"Session docs…\" in \"This session\" with a hint \"1 waiting\" / \"5 docs\", only listed when the session has docs.",
+    "Four calls of the designer, accepted by the user: (1) when an ask doc waits, the Mac row shows the ask doc's amber word (\"5 questions\") in place of \"▤ N\", the phone capsule turns amber; (2) iPhone and iPad on select: opening the session opens the newest waiting doc on its own page, as the Mac popup does; (3) the card uses the menu's kind word (\"Markdown · gates/rules.md · waiting\"), today's \"Document\" goes; (4) an ask doc opened but not sent sits in Shown earlier as \"ask doc · open, 3 of 5 answered\"."
+  ],
+  "boards": [
+    {
+      "file": "R2-Rules.dc.html",
+      "w": 1480,
+      "title": "Rules · states, words, actions, keys, fields",
+      "caption": "Answers a–c, the button and card states, nine states, the words the plugin sends, mouse/touch/keys, order, fields."
+    },
+    {
+      "file": "R2-Mac-1280.dc.html",
+      "w": 4032,
+      "title": "Mac 1280 · Mate dark · empty → select → menu",
+      "caption": "No button yet; select opens Land review in the popup; the menu with Waiting 1 and Shown earlier 4."
+    },
+    {
+      "file": "R2-Mac-640.dc.html",
+      "w": 1424,
+      "title": "Mac 640 pane · Mate light · quiet, ask doc, ⌘K",
+      "caption": "Icon + count at 640; the quiet menu; an ask doc waiting (amber count); ⌘K with and without session docs."
+    },
+    {
+      "file": "R2-iPhone-dark.dc.html",
+      "w": 1512,
+      "title": "iPhone · dark · sheet, long press, quiet",
+      "caption": "The doc button with a neutral capsule, the sheet, the long-press menu (Open, Show in transcript), the quiet sheet."
+    },
+    {
+      "file": "R2-iPhone-light.dc.html",
+      "w": 1512,
+      "title": "iPhone · light · list row, newest opens, empty",
+      "caption": "The session list row words and capsule; select opens the newest doc on its own page; the empty session."
+    },
+    {
+      "file": "R2-iPad.dc.html",
+      "w": 2524,
+      "title": "iPad 11\" landscape · popover, quiet",
+      "caption": "The popover from the detail column's top bar; the quiet state."
+    }
+  ]
+}

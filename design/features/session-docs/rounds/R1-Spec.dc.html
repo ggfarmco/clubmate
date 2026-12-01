@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>R1 · Spec</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="/_blob/05c8319a3e4b3190b917d60a1c40ee90">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500;600&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#2B6E39}a:hover{color:#1B4A25}
+</style>
+</helmet>
+<div class="doc" style="width: 1480px; height: 2620px; padding: 64px; display: flex; flex-direction: column; gap: 32px; overflow: hidden">
+<div style="display: flex; flex-direction: column; gap: 12px">
+<div class="eyebrow">Round 1 · session docs · spec</div>
+<h1>Session docs: one list per session</h1>
+<p class="lead">The ask (1 Dec): a button inside the session that lists the docs the agent wants to show (Waiting) and the docs it showed before (Shown earlier), so a closed doc is one step away. Three directions; the rules in the first block hold for all three.</p>
+</div>
+
+<div style="display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 32px; padding-top: 24px; border-top: 1.5px solid #1B1D1C">
+<div style="display: flex; flex-direction: column; gap: 8px">
+<h2>Same in all three</h2>
+<p class="muted" style="font-size: 14px">The core plugin decides every state and word and sends them as fields; Mac, iPhone and iPad only draw them.</p>
+</div>
+<table>
+<tbody>
+<tr><td class="n">S1</td><td><b>Every docs_open leaves a card at once</b>, under the reply that opened it. A waiting card has a dashed edge and says “waiting”; it turns solid when opened. So “show in transcript” always has a target, and the phone's interim card is no longer needed.</td></tr>
+<tr><td class="n">S2</td><td><b>On select:</b> one doc waits → it opens in the popup (today). Two or more → nothing pops; the list opens with the newest focused, ↩ opens it.</td></tr>
+<tr><td class="n">S3</td><td><b>Row:</b> kind glyph · title · when, then kind · path · source (turn N). Title = the first heading, else the file name. <b>Folder hint</b> (parent folder, muted, after the title) when the title is a file name or two docs of the session share a title: <span class="tag">rules.md · gates/</span> <span class="tag">rules.md · land-review/</span>.</td></tr>
+<tr><td class="n">S4</td><td><b>Order:</b> Waiting, newest first; Shown earlier, newest first by when it was last shown. Opening a shown doc again moves it to the top. Presented docs and ask docs sit in Shown earlier like any other.</td></tr>
+<tr><td class="n">S5</td><td><b>↩</b> opens Markdown, diagrams and HTML pages in the popup as today; an ask doc opens as its own page (same as ⌥Q). <b>⌥↩</b> jumps to its card in the transcript and rings it in green for a second.</td></tr>
+<tr><td class="n">S6</td><td><b>Leaving Waiting:</b> it opens (here, from ⇧⌘D, or the same file and content opened from another session: it leaves Waiting everywhere); you dismiss it (⌫, swipe), and it goes to Shown earlier marked “dismissed”, so nothing is lost; the session closes, and its waiting docs go to Shown earlier marked “not opened”, the list stays readable. An ask doc leaves Waiting only when sent; it can't be dismissed from the list.</td></tr>
+<tr><td class="n">S7</td><td><b>No limit</b> on Shown earlier: it is this session's docs, bounded by the session. Past 8 rows, typing filters (/ on the Mac).</td></tr>
+<tr><td class="n">S8</td><td><b>Badge tone:</b> neutral while plain docs wait (the agent is not blocked). Amber only when an ask doc waits, as everywhere else in the app.</td></tr>
+<tr><td class="n">S9</td><td><b>Fields:</b> <code>docs.waiting[]</code>, <code>docs.shown[]</code>, each <code>{id, title, folderHint, kind, path, at, turn, state}</code>; <code>docs.badge {count, tone}</code>; <code>docs.rowWord</code> (Mac) and <code>docs.stateLine</code> (phone). Kinds: Markdown, diagram, HTML page, ask doc.</td></tr>
+<tr><td class="n">S10</td><td><b>Mac keys:</b> <span class="tag">⇧⌘E</span> opens and closes the list. Inside: <span class="tag">j</span> <span class="tag">k</span> move, <span class="tag">↩</span> open, <span class="tag">⌥↩</span> show in transcript, <span class="tag">⌫</span> dismiss, <span class="tag">/</span> filter, <span class="tag">⎋</span> close. <span class="tag">⇧⌘D</span> stays the workspace picker and is linked from the list's head.</td></tr>
+</tbody>
+</table>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 12px; padding-top: 24px; border-top: 1.5px solid #1B1D1C">
+<h2>The nine answers</h2>
+<table>
+<thead><tr><th style="width: 150px"></th><th>A · Header menu</th><th>B · Docs page</th><th>C · Composer shelf</th></tr></thead>
+<tbody>
+<tr><td><b>1 · Where</b></td>
+<td>Mac 1280: “▤ Docs” button before ⓘ, where the chip was. 640: icon + count. iPhone: a glass doc button in the top bar, before •••. iPad: same, in the detail column's top bar. ⓘ and the transcript-list toggle stay.</td>
+<td>Mac: a switch “Transcript | ▤ Docs” before ⓘ; 640: icons only. The transcript-list toggle stays, off while Docs shows. iPhone: the same switch under the title. iPad: in the detail column.</td>
+<td>Mac: a shelf docked above the composer, under any question or permission card; the header keeps ⓘ and the toggle. iPhone: the shelf above the composer, in place of the interim card. iPad: the same, in the detail column.</td></tr>
+<tr><td><b>2 · Badge</b></td>
+<td>Count of waiting docs on the button, neutral; amber if an ask doc waits. Quiet: button with no count, “Docs” in muted ink.</td>
+<td>A dot on Docs (amber if an ask doc waits); counts only inside the page. Quiet: no dot.</td>
+<td>The shelf is the badge: it names up to two waiting docs, “+N” for more. Quiet (only shown docs): shelf gone, a “▤ 5” ghost button in the composer bar.</td></tr>
+<tr><td><b>3 · List</b></td>
+<td>A 452-wide menu under the button, two-line rows.</td>
+<td>The whole pane: three-line rows with the doc's first line; the focused row gets the action strip.</td>
+<td>A panel as wide as the composer; one-line rows in columns (title, path, kind, turn, when).</td></tr>
+<tr><td><b>4 · Click a row</b></td>
+<td>Opens the popup; the menu closes. Opened again, the doc sits on top of Shown earlier as “opened 10:31”. ⌥-click: show in transcript.</td>
+<td>Opens the popup over the page; the page stays and the row moves down to Shown earlier. ⌥↩ switches to the transcript at the card.</td>
+<td>Opens the popup; the shelf folds to its next waiting doc. ⌥↩ scrolls the transcript to the card.</td></tr>
+<tr><td><b>5 · Leaving · limit</b></td><td colspan="3">As S6 and S7, in all three.</td></tr>
+<tr><td><b>6 · Empty</b></td>
+<td>The button is there but faint, so ⇧⌘E has a target; the menu says “No docs in this session yet” and links Open Doc… ⇧⌘D.</td>
+<td>Docs is greyed in the switch until the first doc; ⇧⌘E still shows the empty page with the same line.</td>
+<td>No shelf; ⇧⌘E unfolds an empty panel with the same line.</td></tr>
+<tr><td><b>7 · Keys</b></td>
+<td>⇧⌘E opens the menu; keys as S10.</td>
+<td>⇧⌘E swaps Transcript and Docs (like ⌥Q for the ask doc); ⎋ back to the transcript.</td>
+<td>⇧⌘E unfolds the shelf and focuses it; ⎋ folds it.</td></tr>
+<tr><td><b>8 · Words</b></td>
+<td>Chip goes. Mac row: “▤ 2”, three waiting: “▤ 3”. Phone line: “Wants to show 2 docs”; one doc: “Wants to show Land review”.</td>
+<td>Chip goes. Mac row: “▤ 2 docs”, “▤ 3 docs”. Phone line: “3 new docs”.</td>
+<td>Chip goes. Mac row: “▤ 2 waiting”, “▤ 3 waiting”. Phone line: “Wants to show Land review +1”.</td></tr>
+<tr><td><b>9 · iPhone · iPad</b></td>
+<td>iPhone: the list is a sheet (half height, pull to full). iPad: a popover from the button (drawn).</td>
+<td>iPhone and iPad: the Docs page replaces the transcript inside the session; no iPad board, it is the phone page in the detail column.</td>
+<td>iPhone: shelf rows stacked above the composer; tap “Shown earlier” for a sheet. iPad: titles side by side in one line (drawn).</td></tr>
+</tbody>
+</table>
+</div>
+
+<div style="display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 32px; padding-top: 24px; border-top: 1.5px solid #1B1D1C">
+<h2>Cost · risk · pick</h2>
+<div style="display: flex; flex-direction: column; gap: 10px; font-size: 16px; line-height: 24px">
+<p><span class="tag a">A</span> Low cost: it grows the chip and its menu that exist today, one new key, one shape on three clients. Risk: a menu is easy to miss when your eyes are on the composer; the header is tight at 640.</p>
+<p><span class="tag c">B</span> Medium cost: a second page mode beside the ask doc page, a switch on three clients. Risk: you lose the transcript to see the list, and two page modes (ask doc, docs) must stay clear.</p>
+<p><span class="tag b">C</span> Medium-high cost: a new dock that has to stack with question, permission and ask doc bars. Risk: the composer area gets crowded, worst on the phone.</p>
+<p style="padding-top: 6px"><b>Pick: A.</b> It is where people already look (the chip), it reads the same on Mac, iPhone and iPad, and S1 and S2 (cards for waiting docs, list on select) carry most of the gain. B's first-line excerpt is worth borrowing as a second line in A's menu if titles keep clashing.</p>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1480,"height":2620}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

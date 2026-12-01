@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>R2 · Rules</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="/_blob/05c8319a3e4b3190b917d60a1c40ee90">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500;600&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#2B6E39}a:hover{color:#1B4A25}
+</style>
+</helmet>
+<div class="doc" style="width: 1480px; height: 3000px; padding: 64px; display: flex; flex-direction: column; gap: 32px; overflow: hidden">
+<div style="display: flex; flex-direction: column; gap: 12px">
+<div class="eyebrow">Round 2 · final A · rules</div>
+<h1>▤ Docs: states, words, actions, fields</h1>
+<p class="lead">One behaviour on Mac, iPhone and iPad. The core plugin decides every state and word below and sends them as fields; the clients only draw them.</p>
+</div>
+
+<div style="display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 32px; padding-top: 24px; border-top: 1.5px solid #1B1D1C">
+<h2>Three answers</h2>
+<table><tbody>
+<tr><td class="n">a</td><td><b>Empty: the button hides</b> until the session's first doc. No key needs a target now, so a faint button would only be noise in every session that never shows a doc. Once a doc arrives the button appears before ⓘ and stays until the session closes (docs never leave the list), so ⓘ moves only once.</td></tr>
+<tr><td class="n">b</td><td><b>Quiet (nothing waits, Shown earlier has docs):</b> the same button, “▤ Docs” in muted ink, no count, ghost fill. In a 640 pane: the icon alone, muted. iPhone and iPad: the doc button with no capsule. The session row has no doc word.</td></tr>
+<tr><td class="n">c</td><td><b>⌘K “Session docs…”</b> sits in the palette's “This session” group, next to the session's other commands, with a hint on the right: “1 waiting” or “5 docs” (amber “1 waiting” if an ask doc waits). It opens the ▤ Docs menu at the button, first row focused. A session with no docs doesn't list it, like the hidden button; typing “docs” there finds “Open Doc… ⇧⌘D”, the workspace picker.</td></tr>
+</tbody></table>
+</div>
+
+<div style="display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 32px; padding-top: 24px; border-top: 1.5px solid #1B1D1C">
+<div style="display: flex; flex-direction: column; gap: 8px"><h2>The button and the card</h2><p class="muted" style="font-size: 14px">Mate dark, as drawn.</p></div>
+<div class="cm th-mate" style="border-radius: 10px; padding: 16px; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px 12px; align-items: center">
+<span class="cap mut">empty</span><span class="cap mut">waiting</span><span class="cap mut">ask doc waits</span><span class="cap mut">quiet</span><span class="cap mut">640 · waiting</span><span class="cap mut">640 · quiet</span>
+<span class="cap faint">no button</span>
+<span><button class="btn sm"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 1.5h5.5l3 3v10h-8.5Z"/><path d="M6 7.5h4.5M6 10h4.5M6 12.5h2.5"/></svg>Docs<span class="count" style="background: var(--t2); color: var(--bg)">2</span></button></span>
+<span><button class="btn sm"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 1.5h5.5l3 3v10h-8.5Z"/><path d="M6 7.5h4.5M6 10h4.5M6 12.5h2.5"/></svg>Docs<span class="count">1</span></button></span>
+<span><button class="btn sm gh" style="color: var(--t3)"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 1.5h5.5l3 3v10h-8.5Z"/><path d="M6 7.5h4.5M6 10h4.5M6 12.5h2.5"/></svg>Docs</button></span>
+<span><button class="btn sm" aria-label="Docs, 2 waiting"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 1.5h5.5l3 3v10h-8.5Z"/><path d="M6 7.5h4.5M6 10h4.5M6 12.5h2.5"/></svg><span class="count" style="background: var(--t2); color: var(--bg)">2</span></button></span>
+<span><button class="btn ico sm gh" aria-label="Docs" style="color: var(--t3)"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 1.5h5.5l3 3v10h-8.5Z"/><path d="M6 7.5h4.5M6 10h4.5M6 12.5h2.5"/></svg></button></span>
+<div style="grid-column: 1 / -1; display: flex; gap: 16px; padding-top: 10px">
+<div class="card" style="display: flex; align-items: center; gap: 10px; padding: 6px 10px; width: 340px; border-style: dashed; border-color: var(--bd2)"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 1.5h5.5l3 3v10h-8.5Z"/><path d="M6 7.5h4.5M6 10h4.5M6 12.5h2.5"/></svg><span style="display: flex; flex-direction: column; min-width: 0; flex: 1"><span class="ell b">Gates — decided 16 Nov</span><span class="cap mut ell">Markdown · gates/rules.md · waiting</span></span></div>
+<div class="card" style="display: flex; align-items: center; gap: 10px; padding: 6px 10px; width: 340px"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 1.5h5.5l3 3v10h-8.5Z"/><path d="M6 7.5h4.5M6 10h4.5M6 12.5h2.5"/></svg><span style="display: flex; flex-direction: column; min-width: 0; flex: 1"><span class="ell b">Land review</span><span class="cap mut ell">Markdown · land-review/rules.md</span></span></div>
+<span class="cap mut" style="align-self: center">dashed + “waiting” → solid once opened</span>
+</div>
+</div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 12px; padding-top: 24px; border-top: 1.5px solid #1B1D1C">
+<h2>States</h2>
+<table>
+<thead><tr><th style="width: 40px"></th><th style="width: 230px">State</th><th>Mac button · Mac row</th><th>iPhone / iPad top bar · list line</th><th>What happens</th></tr></thead>
+<tbody>
+<tr><td class="n">1</td><td><b>Empty</b>: no doc yet</td><td>No button · no word</td><td>No doc button · usual line, no capsule</td><td>⌘K doesn't list Session docs…</td></tr>
+<tr><td class="n">2</td><td><b>Waiting</b>, session not selected</td><td>— · “▤ 2”</td><td>— · “Wants to show 2 docs” + “▤ 2”; one doc: “Wants to show Land review” + “▤ 1”</td><td>The doc's card is in the transcript already, dashed, “waiting”.</td></tr>
+<tr><td class="n">3</td><td><b>Select</b> the session</td><td>“▤ Docs 1” · “▤ 1”</td><td>The doc's page; back shows “1” on the button</td><td>The newest waiting doc opens at once: popup on the Mac, its page on iPhone and iPad (as a card tap does). An ask doc opens as its page. The others stay waiting.</td></tr>
+<tr><td class="n">4</td><td><b>Waiting</b>, in the session</td><td>“▤ Docs N” neutral count</td><td>Doc button with a neutral “N” capsule</td><td>Click or tap opens the menu (sheet on iPhone, popover on iPad).</td></tr>
+<tr><td class="n">5</td><td><b>An ask doc waits</b></td><td>Count in amber · the ask doc's own amber word (“5 questions”) instead of “▤ N”</td><td>Amber capsule · “Asks: 5 questions · ‹title›”</td><td>Tone is per session: amber if any waiting doc is an ask doc.</td></tr>
+<tr><td class="n">6</td><td><b>docs_open</b> while the session is selected</td><td>No change in count</td><td>Same</td><td>Opens at once (today); its card is solid; it goes straight to the top of Shown earlier as “opened HH:MM”.</td></tr>
+<tr><td class="n">7</td><td><b>Quiet</b>: nothing waits</td><td>“▤ Docs” muted, no count · no word</td><td>Doc button, no capsule · usual line</td><td>The menu shows Shown earlier only.</td></tr>
+<tr><td class="n">8</td><td><b>Leaves Waiting</b></td><td>Count −1</td><td>Capsule −1</td><td>Only by opening: from the menu, its card, ⇧⌘D, on select, or the same file opening for another session. No dismiss.</td></tr>
+<tr><td class="n">9</td><td><b>Session closes</b></td><td>Button and list gone</td><td>Same</td><td>The list is dropped with the session.</td></tr>
+</tbody>
+</table>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 12px; padding-top: 24px; border-top: 1.5px solid #1B1D1C">
+<h2>Words the plugin sends</h2>
+<table>
+<thead><tr><th style="width: 230px">Where</th><th>Words</th><th style="width: 380px">Note</th></tr></thead>
+<tbody>
+<tr><td>Button label</td><td><span class="tag">Docs</span> (icon ▤ before it)</td><td>Dropped in a narrow main pane (640): icon + count. Accessible name “Docs, 1 waiting” / “Docs”.</td></tr>
+<tr><td>Button count</td><td><span class="tag">2</span></td><td>Waiting docs only; none when 0.</td></tr>
+<tr><td>Tone</td><td><span class="tag">neutral</span> <span class="tag b">warning</span></td><td>warning when a waiting doc is an ask doc.</td></tr>
+<tr><td>Mac row word</td><td><span class="tag">▤ 2</span></td><td>None when nothing waits. An ask doc's word wins.</td></tr>
+<tr><td>Phone / iPad line</td><td><span class="tag">Wants to show Land review</span> <span class="tag">Wants to show 2 docs</span></td><td>With a capsule <span class="tag">▤ 2</span>, neutral or amber.</td></tr>
+<tr><td>Menu head</td><td><span class="tag">Docs</span> <span class="tag">this session</span></td><td>Sheet title on iPhone: “Docs”.</td></tr>
+<tr><td>Group headers</td><td><span class="tag">Waiting</span> <span class="tag">Shown earlier</span> + count</td><td>A group with no rows is left out.</td></tr>
+<tr><td>Row title</td><td><span class="tag">Gates — decided 16 Nov</span> <span class="tag">rules.md · ask-doc/</span></td><td>First heading, else file name. Folder hint when the title is a file name or two titles of the session clash.</td></tr>
+<tr><td>Row meta · Waiting</td><td><span class="tag">Markdown · gates/rules.md · turn 6</span> + time <span class="tag">10:21</span></td><td>Time = when it arrived.</td></tr>
+<tr><td>Row meta · Shown earlier</td><td><span class="tag">Markdown · opened 10:31 · turn 7</span> <span class="tag">HTML page · presented · turn 5</span> <span class="tag">ask doc · sent, 3 of 5 answered · turn 4</span></td><td>Time = when last shown. An ask doc opened but not sent: “ask doc · open, 3 of 5 answered”.</td></tr>
+<tr><td>Kinds</td><td><span class="tag">Markdown</span> <span class="tag">diagram</span> <span class="tag">HTML page</span> <span class="tag">ask doc</span></td><td>The card uses the same word (today's “Document” goes).</td></tr>
+<tr><td>Card</td><td><span class="tag">Markdown · gates/rules.md · waiting</span> dashed · <span class="tag">Markdown · gates/rules.md</span> solid</td><td>Under the reply that opened or presented it, at once.</td></tr>
+<tr><td>⌘K</td><td><span class="tag">Session docs…</span> hint <span class="tag">1 waiting</span> / <span class="tag">5 docs</span></td><td>Listed only when the session has docs.</td></tr>
+</tbody>
+</table>
+</div>
+
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px; padding-top: 24px; border-top: 1.5px solid #1B1D1C">
+<div style="display: flex; flex-direction: column; gap: 10px">
+<h2>Mouse, touch, keys</h2>
+<table><tbody>
+<tr><td style="width: 190px"><b>Mac · click button</b></td><td>Opens the menu (again: closes it).</td></tr>
+<tr><td><b>Mac · click row</b></td><td>Opens the doc (popup; an ask doc as its page); the menu closes.</td></tr>
+<tr><td><b>Mac · ⌥-click row</b></td><td>Show in transcript: the menu closes, the transcript scrolls to the card and rings it green for a second.</td></tr>
+<tr><td><b>Mac · ⌘K</b></td><td>“Session docs…” opens the menu.</td></tr>
+<tr><td><b>Click a card</b></td><td>Opens the doc, as today.</td></tr>
+<tr><td><b>iPhone · tap button</b></td><td>Sheet, half height; pull up for full.</td></tr>
+<tr><td><b>iPad · tap button</b></td><td>Popover from the button.</td></tr>
+<tr><td><b>Tap row</b></td><td>Opens the doc on its own page; the sheet or popover closes.</td></tr>
+<tr><td><b>Long press row</b></td><td>Menu: Open · Show in transcript.</td></tr>
+<tr><td><b>In the open menu</b></td><td><span class="tag">j</span> <span class="tag">k</span> move · <span class="tag">↩</span> open · <span class="tag">⎋</span> close. Nothing else; no key opens the menu. The first row is focused (newest waiting, else newest shown).</td></tr>
+</tbody></table>
+</div>
+<div style="display: flex; flex-direction: column; gap: 10px">
+<h2>Order</h2>
+<table><tbody>
+<tr><td style="width: 150px"><b>Waiting</b></td><td>Newest first, by when it arrived.</td></tr>
+<tr><td><b>Shown earlier</b></td><td>Newest first, by when it was last shown. Opening a shown doc again moves it to the top as “opened HH:MM”. Presented docs and ask docs sit here like any other.</td></tr>
+<tr><td><b>Size</b></td><td>No limit, no filter: it is this session's docs; the menu scrolls.</td></tr>
+<tr><td><b>Same file elsewhere</b></td><td>The same file and content opened from another session, or from ⇧⌘D, takes it out of Waiting here too.</td></tr>
+</tbody></table>
+</div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 12px; padding-top: 24px; border-top: 1.5px solid #1B1D1C">
+<h2>Fields</h2>
+<table>
+<thead><tr><th style="width: 260px">Field</th><th>Shape</th></tr></thead>
+<tbody>
+<tr><td><code>docs.button</code></td><td><code>{visible, label, count, tone: neutral|warning, a11y}</code>. visible is false until the first doc.</td></tr>
+<tr><td><code>docs.rowWord</code></td><td><code>{text: "▤ 2", tone}</code> or null (Mac row).</td></tr>
+<tr><td><code>docs.stateLine</code> · <code>docs.capsule</code></td><td><code>{text: "Wants to show 2 docs"}</code> · <code>{count, tone}</code> (iPhone and iPad list).</td></tr>
+<tr><td><code>docs.waiting[]</code> · <code>docs.shown[]</code></td><td>Doc rows, in the order above.</td></tr>
+<tr><td>Doc</td><td><code>{id, title, folderHint, kind, path, at, shownAt, turn, replyId, state: waiting|opened|presented|sent|open, meta, card: {dashed, words}}</code></td></tr>
+<tr><td><code>docs.palette</code></td><td><code>{listed, hint, tone}</code> for “Session docs…”.</td></tr>
+<tr><td>From the clients</td><td><code>open(docId)</code> · <code>showInTranscript(docId)</code>. Nothing else.</td></tr>
+</tbody>
+</table>
+</div>
+
+<p style="padding-top: 16px; border-top: 1.5px solid #1B1D1C; font-size: 16px; line-height: 24px"><b>Changed from round 1:</b> direction A only; select opens the newest doc as today instead of opening the list; no dismiss, no ⇧⌘E, no filter; the menu opens by click, tap or ⌘K “Session docs…”; the button hides until the session's first doc.</p>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1480,"height":3000}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>
