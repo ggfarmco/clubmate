@@ -1,6 +1,8 @@
-import { execFileSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
+
+import { fitter, frame, zooms } from './frame.mjs';
 
 const [boardsDir, assetsDir, configPath, outPath] = process.argv.slice(2);
 const here = dirname(new URL(import.meta.url).pathname);
@@ -15,9 +17,11 @@ const rendered = config.boards.map((b) => {
   const page = `<!doctype html><html><head><meta charset="utf-8"><style id="styles"></style></head><body><div id="board"></div><script>window.BOARD_SRC=${JSON.stringify(src).replace(/</g, "\\u003c")};</script><script>${shim}</script></body></html>`;
   const pagePath = join(work, b.file.replace('.dc.html', '.page.html'));
   writeFileSync(pagePath, page);
-  const dom = execFileSync(chrome, ['--headless=new', '--disable-gpu', '--user-data-dir=' + join(work, 'chrome'), '--virtual-time-budget=2000', '--dump-dom', 'file://' + pagePath], { maxBuffer: 64 << 20 }).toString();
+  const run = spawnSync(chrome, ['--headless=new', '--disable-gpu', '--user-data-dir=' + join(work, 'chrome'), '--virtual-time-budget=2000', '--dump-dom', 'file://' + pagePath], { maxBuffer: 64 << 20 });
+  const dom = run.stdout.toString();
+  const board = /<div id="board">([\s\S]*?)<\/div><script>/.exec(dom)?.[1];
+  if (!board) throw new Error(`Chrome rendered no board for ${b.file} (exit ${run.status}):\n${run.stderr}`);
   const styles = /<style id="styles">([\s\S]*?)<\/style>/.exec(dom)[1];
-  const board = /<div id="board">([\s\S]*?)<\/div><script>/.exec(dom)[1];
   return { ...b, styles, board };
 });
 
@@ -26,10 +30,13 @@ const fonts = readFileSync(join(assetsDir, 'fonts.css'), 'utf8').replace(/url\('
 const css = [join(assetsDir, 'cm.css'), join(assetsDir, 'c.css'), ...(config.css || []).map((f) => join(boardsDir, f))].map((f) => readFileSync(f, 'utf8')).join('\n');
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
 
-const cards = rendered.map((b) => {
-  const zoom = Math.min(1, config.fit / b.w);
-  return `<section class="bp-card"><h2>${esc(b.title)}</h2><p class="cap">${esc(b.caption)}</p><div class="frame" style="width:${Math.round(b.w * zoom)}px"><div style="zoom:${zoom.toFixed(4)};width:${b.w}px">${b.board}</div></div></section>`;
-}).join('\n');
+const zoomed = [css, ...rendered.flatMap((b) => [b.styles, b.board])].flatMap(zooms);
+if (zoomed.length) {
+  console.error('CSS zoom renders text wrong in iOS and iPadOS WebKit; use transform: scale() inside a box of fixed size:\n' + zoomed.join('\n'));
+  process.exit(1);
+}
+
+const cards = rendered.map((b) => `<section class="bp-card"><h2>${esc(b.title)}</h2><p class="cap">${esc(b.caption)}</p>${frame(b.board, b.w, config.fit)}</section>`).join('\n');
 
 const html = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -52,6 +59,7 @@ body.page{margin:0;background:var(--pg);color:var(--pgfg);font-family:'IBM Plex 
 <body class="page">
 <header class="top"><h1>${esc(config.title)}</h1>${config.intro.map((p) => `<p>${esc(p)}</p>`).join('')}</header>
 ${cards}
+${fitter}
 </body></html>`;
 writeFileSync(outPath, html);
 console.log(outPath, html.length);

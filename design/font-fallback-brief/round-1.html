@@ -429,7 +429,7 @@ body.page{margin:0;background:var(--pg);color:var(--pgfg);font-family:'IBM Plex 
 </style></head>
 <body class="page">
 <header class="top"><h1>Font fallback · round 1</h1><p>Claude Design, 30 Nov 2026. The user wants Atkinson Hyperlegible as the main font and JetBrains Mono as the fallback for the glyphs Atkinson does not have (Cyrillic, and → ↑ № ⌘ ⌥ ⏎ ⎋ ✓). Every board shows the Agents screen with Russian and English mixed in one line and one paragraph. The default font in the app does not change; the user picks.</p><p>A · Atkinson Hyperlegible Mono + JetBrains Mono: keeps the mono look and changes the letter shapes. Russian is 11 % taller and its cells are narrower (600 against 632 units), so mixed lines are not on one grid; a line holds 12 % fewer letters at 13 px. B · Atkinson Hyperlegible Next (proportional) for words, the Terminals font for code: prose reads best and a line holds about 26 % more English letters, but Russian looks 11 % taller and heavier. C · B with the fallback scaled to 0.90 (the designer's pick): the x-height of Russian and English is the same (6.4 px) and the cap heights are almost the same (8.7 and 8.5 px). C on A is not advised: it fixes the height but Cyrillic cells become 540 against 632 units.</p><p>Rulings: text size follows the x-height (13 where the interface size is 12; code stays JetBrains Mono at 12); line height stays 20; the strong weight is 700 for both fonts; one pair in the sidebar, titles, chrome, settings and transcript, only the role changes the font (words, IDs and numbers, code); counts, times and badges use tabular figures; paths, hashes and branch names get a font.id role in Atkinson Mono. Settings: one Fallback row under Interface font with a Match x-height toggle, on by default; a plugin page with its own font gets its own Fallback menu that starts as Same as interface; empty means the built-in JetBrains Mono; a missing fallback shows one warning line and the built-in font is used (the saved value stays). No phone board: the Companion uses SF Pro, which has Cyrillic. Open risk: a CoreText cascade list has no size-adjust, so C needs a test in the app.</p></header>
-<section class="bp-card"><h2>Compare · the same excerpt in baseline, A, B and C</h2><p class="cap">Transcript, the sidebar at 248 px, a table of IDs and counts, the line «фокус focus» at 56 px with x-height guides, and the token changes.</p><div class="frame" style="width:1200px"><div style="zoom:0.4615;width:2600px">
+<section class="bp-card"><h2>Compare · the same excerpt in baseline, A, B and C</h2><p class="cap">Transcript, the sidebar at 248 px, a table of IDs and counts, the line «фокус focus» at 56 px with x-height guides, and the token changes.</p><div class="frame" style="max-width:1200px"><div class="bp-board" data-w="2600" style="width:2600px;transform:scale(0.4615)">
 
 <DIV class="doc" style="width: 2600px; min-height: 2560px; padding: 64px; display: flex; flex-direction: column; gap: 40px">
 <DIV style="display: flex; flex-direction: column; gap: 14px">
@@ -751,7 +751,7 @@ body.page{margin:0;background:var(--pg);color:var(--pgfg);font-family:'IBM Plex 
 </DIV>
 </DIV>
 </div></div></section>
-<section class="bp-card"><h2>C (pick) · Agents 1280 · Mate dark</h2><p class="cap">Atkinson Next with JetBrains Mono at 90 % as the fallback; code stays JetBrains Mono. The Direction tweak switches the board to baseline, A, B or C.</p><div class="frame" style="width:1200px"><div style="zoom:0.9375;width:1280px">
+<section class="bp-card"><h2>C (pick) · Agents 1280 · Mate dark</h2><p class="cap">Atkinson Next with JetBrains Mono at 90 % as the fallback; code stays JetBrains Mono. The Direction tweak switches the board to baseline, A, B or C.</p><div class="frame" style="max-width:1200px;height:750px"><div class="bp-board" data-w="1280" style="width:1280px;transform:scale(0.9375)">
 
 <DIV class="cm th-mate f-c fx" style="width: 1280px; height: 800px; overflow: hidden">
 <DIV class="win">
@@ -868,7 +868,7 @@ body.page{margin:0;background:var(--pg);color:var(--pgfg);font-family:'IBM Plex 
 </DIV>
 </DIV>
 </div></div></section>
-<section class="bp-card"><h2>C (pick) · Agents 640 · Mate light</h2><p class="cap">At 640 there is no sidebar (the tokens collapse it below 760).</p><div class="frame" style="width:640px"><div style="zoom:1.0000;width:640px">
+<section class="bp-card"><h2>C (pick) · Agents 640 · Mate light</h2><p class="cap">At 640 there is no sidebar (the tokens collapse it below 760).</p><div class="frame" style="max-width:640px;height:860px"><div class="bp-board" data-w="640" style="width:640px;transform:scale(1.0000)">
 
 <DIV class="cm th-matelight f-c fx" style="width: 640px; height: 860px; overflow: hidden">
 <DIV class="win">
@@ -959,7 +959,7 @@ body.page{margin:0;background:var(--pg);color:var(--pgfg);font-family:'IBM Plex 
 </DIV>
 </DIV>
 </div></div></section>
-<section class="bp-card"><h2>A · Agents 1280 · Mate dark</h2><p class="cap">Atkinson Mono with JetBrains Mono as the fallback.</p><div class="frame" style="width:1200px"><div style="zoom:0.9375;width:1280px">
+<section class="bp-card"><h2>A · Agents 1280 · Mate dark</h2><p class="cap">Atkinson Mono with JetBrains Mono as the fallback.</p><div class="frame" style="max-width:1200px;height:750px"><div class="bp-board" data-w="1280" style="width:1280px;transform:scale(0.9375)">
 
 <DIV class="cm th-mate f-a fx" style="width: 1280px; height: 800px; overflow: hidden">
 <DIV class="win">
@@ -1076,7 +1076,7 @@ body.page{margin:0;background:var(--pg);color:var(--pgfg);font-family:'IBM Plex 
 </DIV>
 </DIV>
 </div></div></section>
-<section class="bp-card"><h2>A · Agents 640 · Mate light</h2><p class="cap">The same at the narrow width.</p><div class="frame" style="width:640px"><div style="zoom:1.0000;width:640px">
+<section class="bp-card"><h2>A · Agents 640 · Mate light</h2><p class="cap">The same at the narrow width.</p><div class="frame" style="max-width:640px;height:860px"><div class="bp-board" data-w="640" style="width:640px;transform:scale(1.0000)">
 
 <DIV class="cm th-matelight f-a fx" style="width: 640px; height: 860px; overflow: hidden">
 <DIV class="win">
@@ -1167,7 +1167,7 @@ body.page{margin:0;background:var(--pg);color:var(--pgfg);font-family:'IBM Plex 
 </DIV>
 </DIV>
 </div></div></section>
-<section class="bp-card"><h2>Settings → General · Fallback row and its four states</h2><p class="cap">One Fallback row under Interface font with a Match x-height toggle; the plugin font rows get their own Fallback menu.</p><div class="frame" style="width:1200px"><div style="zoom:0.7317;width:1640px">
+<section class="bp-card"><h2>Settings → General · Fallback row and its four states</h2><p class="cap">One Fallback row under Interface font with a Match x-height toggle; the plugin font rows get their own Fallback menu.</p><div class="frame" style="max-width:1200px"><div class="bp-board" data-w="1640" style="width:1640px;transform:scale(0.7317)">
 
 <DIV class="doc" style="width: 1640px; min-height: 1320px; padding: 64px; display: flex; flex-direction: column; gap: 32px">
 <DIV style="display: flex; flex-direction: column; gap: 14px">
@@ -1299,4 +1299,5 @@ body.page{margin:0;background:var(--pg);color:var(--pgfg);font-family:'IBM Plex 
 </DIV>
 </DIV>
 </div></div></section>
+<style id="bp-fit-css">.page .frame>.bp-board{transform-origin:0 0}</style><script id="bp-fit">(()=>{const fit=f=>{const b=f.firstElementChild,s=Math.min(1,f.clientWidth/b.dataset.w);b.style.transform='scale('+s+')';f.style.height=Math.ceil(b.offsetHeight*s)+'px'};const ro=new ResizeObserver(es=>es.forEach(e=>fit(e.target.classList.contains('frame')?e.target:e.target.parentElement)));document.querySelectorAll('.page .frame').forEach(f=>{ro.observe(f);ro.observe(f.firstElementChild)})})()</script>
 </body></html>
