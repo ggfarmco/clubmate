@@ -90,6 +90,8 @@ type app struct {
 	companionState companionWatch
 
 	spawnMu        sync.Mutex
+	hubMu          sync.Mutex
+	hubFeedMu      sync.Mutex
 	asideMu        sync.Mutex
 	leaving        map[string]int
 	worktreeMu     sync.Mutex
@@ -592,7 +594,8 @@ func (a *app) infosOf(workspaceID string, recs []record) []sessionInfo {
 	owners := a.queueOwners(workspaceID, recs)
 	out := make([]sessionInfo, 0, len(recs))
 	for _, rec := range recs {
-		rec.DocIndex, rec.NeighboursTold, rec.QueueTold, rec.LandOverlap, rec.Prompts, rec.PromptArms, rec.Routed = nil, nil, nil, nil, nil, nil, false
+		rec.HubPrior, rec.HubMissed = nil, nil
+		rec.DocIndex, rec.NeighboursTold, rec.HubSeen, rec.QueueTold, rec.LandOverlap, rec.Prompts, rec.PromptArms, rec.Routed = nil, nil, nil, nil, nil, nil, nil, false
 		info := baseInfo(rec, nest)
 		info.AgentLabel, info.Can = agentLabel(rec.Agent), agent.Can(agentOf(rec))
 		info.AgentWords = rowAgentWords(rec)

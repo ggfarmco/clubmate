@@ -463,6 +463,24 @@ Children work in parallel, each in its own worktree. Two of them can change the 
 
 The texts show at most 4 neighbours and 10 files for each, then `and N more`. Every Clubmate user gets this with the app: there is no setting, no CLAUDE.md line and no line in the MCP instructions. Nothing is sent when there is no overlap.
 
+## Hub
+
+Agent sessions talk in shared channels without the orchestrator relaying each message. Code: `plugins/agents/hub.go`.
+
+**Channels.** `family` is a session tree: the root session and all its descendants. Its key is the lineage root (`root` of the record, else its id), so a handoff of the root or of any member keeps the channel. `workspace` is every member of the workspace. A member is an open agent session that is not an aside, a night session, a land gate reviewer, a graph node or a session started with its own system prompt, start mode or disallowed tools (a voice session, for example); the user is not a member.
+
+**Commands** (agents only): `agents.hub-post {channel?, text}`, `agents.hub-read {channel?, since?, limit?}` and `agents.hub-members {channel?}`; `channel` is `family` (default) or `workspace`. A text is at most 4000 characters, refused (not cut) above it.
+
+**Delivery.** A plain post wakes nobody. On each prompt to a member, `policies` adds one `[Clubmate hub]` block with the messages of its two channels that it did not see yet, oldest first, without its own: at most 20 messages and 6000 characters, a message cut at 600 characters with a hint to read it in full, and `N more: agents_hub_read` for the rest. Messages a session or the sessions it was handed off from posted, or a wake reached, are left out; the record keeps the ids of the 20 latest of those earlier sessions (`hubPrior`), so this works also when they are not loaded. The record keeps a cursor per channel (`hubSeen`), stored only after the prompt reached the agent, like Neighbours' told pairs; a handoff copies it. A session that never had a cursor for a channel sees every message posted after it started and the last 10 posted before.
+
+**Wake.** `@<session id>` of a member in the text also sends the message to that session through the `agents.prompt` path, from the poster: into its running turn, or queued while a tool call runs. The message is then left out of that session's block. A wake that fails puts the message id in the record of that session (or of the session it was handed off to), `hubMissed`, and its next block shows the message even when its cursor is already past it, so the message is not lost; the list keeps at most 50 ids and drops an id once its message is shown or gone from the log. One poster wakes the same session at most 3 times in 10 minutes, counted from the stored messages; more mentions, and wakes that failed, are returned in `deferred` and reach the session as plain messages. Every line break of a message (also `\r`, U+0085, U+2028 and U+2029) becomes a newline and an indent in the block and the wake text, so a message cannot start a `[Clubmate …]` line. `@` of a session that is not a member is refused with the member list; `@` of yourself is ignored.
+
+**Feed.** After each post the channel is written to `.clubmate/hub/workspace.md` or `.clubmate/hub/family-‹title slug›-‹root id›.md` in the workspace's first git folder (else its first folder) (a temporary file, then a rename); a renamed root replaces its old file. `/.clubmate/hub/` goes into that checkout's `info/exclude` before the first write, so the feed never shows in `git status`; a folder that is not a repo gets the file only. The user reads a feed in the docs viewer.
+
+**Storage.** One log per workspace (`hub.‹workspace›` in the plugin's storage) survives a restart. Workspace messages are kept 7 days; a family channel's messages go once none of its sessions is open and its newest message is older than 7 days. The log keeps at most the newest 1000 messages.
+
+A hub message is an agent's text, never the user's approval. Every Clubmate user gets the hub; agents learn of it from the `[Clubmate orchestrator]` block of a session with children and a `[Clubmate hub]` line on the first prompt of a child (the MCP instructions have no room left).
+
 ## New session in…
 
 A session is born in a worktree and with an agent; both are chosen before it starts and never change (design `design/features/new-session-in-worktree/rules.md`). Choosing a worktree never switches the workspace: terminals, Code, Neovim and the window title stay.

@@ -5,6 +5,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -99,6 +101,9 @@ func (a *app) handoff(ctx context.Context, s *session, args handoffArgs, from st
 		StartedBy:    old.StartedBy,
 
 		ConnectRequests: s.snapshot().ConnectRequests,
+		HubSeen:         maps.Clone(old.HubSeen),
+		HubPrior:        hubPriorOf(old),
+		HubMissed:       slices.Clone(old.HubMissed),
 	}, first, nil)
 	s.mu.Lock()
 	s.rec.HandoffTo = next.snapshot().ID

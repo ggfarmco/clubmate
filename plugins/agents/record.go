@@ -140,6 +140,9 @@ type record struct {
 	Queue           []queuedPrompt   `json:"queue,omitempty"`
 	QueueSpilled    bool             `json:"queueSpilled,omitempty"`
 	NeighboursTold  []string         `json:"neighboursTold,omitempty"`
+	HubSeen         map[string]int64 `json:"hubSeen,omitempty"`
+	HubPrior        []string         `json:"hubPrior,omitempty"`
+	HubMissed       []int64          `json:"hubMissed,omitempty"`
 	QueueTold       []string         `json:"queueTold,omitempty"`
 	LandOverlap     []overlapEntry   `json:"landOverlap,omitempty"`
 }
