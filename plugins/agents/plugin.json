@@ -1573,7 +1573,7 @@
         "title": "Run the night now",
         "hidden": true,
         "agent": false,
-        "description": "Start the nightly review now, in the background: one Improve session in Home with the digests of every project, then the report. Refused while the setting is off (\"self-improvement is off\") or while a night is running (\"a night is already running\"). Returns at once."
+        "description": "Start the nightly review now, in the background: one Improve session in Home with the digests of every project, then the report, which ends with notes for tomorrow when the session wrote any. Refused while the setting is off (\"self-improvement is off\") or while a night is running (\"a night is already running\"). Returns at once."
       },
       {
         "id": "agents.stop-root",

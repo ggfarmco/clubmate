@@ -215,6 +215,26 @@ func TestNightRunsImprove(t *testing.T) {
 	assert.Contains(t, r.settingsTree(t), "self-reset")
 }
 
+func TestNightReportEndsWithTomorrow(t *testing.T) {
+	t.Parallel()
+	r := startRig(t, nil)
+	r.enable(t)
+	r.day(t, r.workspace)
+	r.runNight(t)
+	improve := r.improve(t)
+	write(t, filepath.Join(improve.Worktree, "tomorrow.md"), "demo: finish the cart test\n")
+	r.brief(t, improve)
+
+	r.open(t)
+
+	r.reviewed(t, 1)
+	report := lastAgentText(r.transcript(t, r.workspace, improve.ID).Entries)
+	assert.True(t, strings.HasSuffix(report, "\n\n**Tomorrow**\n\ndemo: finish the cart test"), report)
+	assert.NotContains(t, report, "Dropped")
+	assert.Equal(t, "be brief", r.selfFile(t, "prompt.md"))
+	assert.Contains(t, r.notes(t), notePost{Workspace: r.workspace, Session: improve.ID, Title: "Night review", Message: "1 change, notes for tomorrow", Kind: "done"})
+}
+
 func TestNightRunsInHomeWithEveryDigest(t *testing.T) {
 	t.Parallel()
 	r := startRig(t, nil)

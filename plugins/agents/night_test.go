@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -112,6 +113,26 @@ func TestDiffBlockOutlastsAFenceInTheDiff(t *testing.T) {
 func TestQuietReportIsOneLine(t *testing.T) {
 	t.Parallel()
 	assert.Equal(t, "Nothing to change tonight.", renderReport("2026-11-05", nightResult{}))
+}
+
+func TestReportWithOnlyTomorrowKeepsIt(t *testing.T) {
+	t.Parallel()
+	res := nightResult{Tomorrow: "shop: finish the cart test"}
+	assert.Equal(t, "**Night review, d**\n\nNothing to change tonight.\n\n**Tomorrow**\n\nshop: finish the cart test", renderReport("d", res))
+	assert.Equal(t, "Notes for tomorrow", res.message(nil))
+	res.Skipped = []string{"ws: slow"}
+	assert.Equal(t, "Nothing landed, see the report", res.message(nil))
+}
+
+func TestTomorrowIsCappedAndNeverFollowsALink(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, nightTomorrow), []byte(strings.Repeat("x", tomorrowCap+10)), 0o600))
+	assert.True(t, strings.HasSuffix(readTomorrow(dir), "\n… 10 more bytes cut"))
+
+	link := t.TempDir()
+	require.NoError(t, os.Symlink(filepath.Join(dir, nightTomorrow), filepath.Join(link, nightTomorrow)))
+	assert.Empty(t, readTomorrow(link))
 }
 
 func TestReportListsDropped(t *testing.T) {

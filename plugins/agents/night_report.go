@@ -34,15 +34,19 @@ const (
 	reportProblems     = 3
 	reportFold         = "Undo: %d changes"
 	reportUndo         = "Undo: "
+	reportTomorrow     = "**Tomorrow**\n\n"
+	reportNotes        = "Notes for tomorrow"
+	reportAndNotes     = ", notes for tomorrow"
 
 	selfKindReport = "report"
 )
 
 type nightResult struct {
-	Applied []applied
-	Skipped []string
-	Diffs   map[string]string
-	Refused int
+	Applied  []applied
+	Skipped  []string
+	Diffs    map[string]string
+	Refused  int
+	Tomorrow string
 }
 
 type reportUpdate struct {
@@ -52,7 +56,7 @@ type reportUpdate struct {
 
 func renderReport(date string, res nightResult) string {
 	problems, landed := problemLines(res), landedLines(res)
-	if len(problems)+len(landed) == 0 {
+	if len(problems)+len(landed) == 0 && res.Tomorrow == "" {
 		return reportQuiet
 	}
 	if len(problems) > reportProblems {
@@ -61,11 +65,18 @@ func renderReport(date string, res nightResult) string {
 	if room := reportMaxLines - 2 - len(problems); len(landed) > room {
 		landed = append(slices.Clip(landed[:room-1]), fmt.Sprintf(reportMore, len(landed)-room+1))
 	}
-	parts := []string{"**" + nightTitle + ", " + date + "**", strings.Join(slices.Concat(problems, landed), "\n")}
+	body := strings.Join(slices.Concat(problems, landed), "\n")
+	if body == "" {
+		body = reportQuiet
+	}
+	parts := []string{"**" + nightTitle + ", " + date + "**", body}
 	for _, c := range res.changes() {
 		if diff := res.Diffs[c.ID]; diff != "" {
 			parts = append(parts, diffBlock(diff))
 		}
+	}
+	if res.Tomorrow != "" {
+		parts = append(parts, reportTomorrow+res.Tomorrow)
 	}
 	return strings.Join(parts, "\n\n")
 }
@@ -106,7 +117,7 @@ func (a *app) reportNight(ctx context.Context, date, workspace string, host *ses
 	defer cancel()
 	a.refreshSettings(ctx)
 	note := notifyPost{WorkspaceID: workspace, Title: nightTitle, Message: res.message(stop), Kind: notifyDone, Always: true}
-	if stop != nil && !res.landed() {
+	if stop != nil && !res.landed() && res.Tomorrow == "" {
 		a.notes.post(ctx, note)
 		return
 	}
@@ -226,17 +237,25 @@ func (r nightResult) count() int {
 
 func (r nightResult) message(stop error) string {
 	n := r.count()
+	var msg string
 	switch {
 	case n == 0 && stop != nil:
 		return reportStopped + titleOf(stop.Error())
 	case n == 0 && len(r.Skipped)+len(r.dropped())+r.Refused > 0:
 		return reportNoLanding
+	case n == 0 && r.Tomorrow != "":
+		return reportNotes
 	case n == 0:
 		return reportNone
-	case stop != nil:
-		return counted(n, "change") + reportEarly
+	case r.Tomorrow != "":
+		msg = counted(n, "change") + reportAndNotes
+	default:
+		msg = counted(n, "change")
 	}
-	return counted(n, "change")
+	if stop != nil {
+		msg += reportEarly
+	}
+	return msg
 }
 
 func problemLines(res nightResult) []string {
