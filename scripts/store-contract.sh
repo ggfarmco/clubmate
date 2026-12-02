@@ -14,7 +14,7 @@ fail() {
 
 command -v jq >/dev/null || fail "jq not found: brew install jq"
 [[ -f "$BUILDS" ]] || fail "client/store-builds.json not found"
-[[ -d "$SOURCE/Fixtures" ]] || fail "client/StoreContract/Fixtures not found; run: go test ./plugins/... ./internal/rpc -run 'Companion|StoreContract' -update"
+[[ -d "$SOURCE/Fixtures" ]] || fail "client/StoreContract/Fixtures not found; run: go test ./plugins/remote ./plugins/agents ./plugins/backlog ./plugins/voice ./internal/rpc -run 'Companion|StoreContract' -update"
 
 builds="$(jq -r '.[].build' "$BUILDS")"
 [[ -n "$ONLY" ]] && ! grep -qx "$ONLY" <<<"$builds" && fail "build $ONLY is not in client/store-builds.json"

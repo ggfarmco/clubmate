@@ -15,7 +15,7 @@ Clubmate is a native macOS IDE built around your own Neovim, real terminals and 
         ▼                                         ▼
   plugins (one process each)               clubmate-session (one per PTY)
   editor-nvim · editor-vscode · git        terminals, nvim TUI; survives
-  search · terminals · processes            app and core restarts
+  lazygit · search · terminals · processes  app and core restarts
   agents (+ graphs, gates) · cron · backlog · triggers
   docs · wiki · voice · remote · awake
 ```
@@ -27,7 +27,7 @@ Clubmate is a native macOS IDE built around your own Neovim, real terminals and 
 - **`clubmate` / `cm`** (`cmd/clubmate`, `internal/cli`): CLI over the same socket. It opens folders (`cm <folder>`), runs commands, reads the bus, posts notifications (`cm notify`), collects diagnostics and serves MCP (`clubmate mcp`).
 - **Clubmate.app** (`client/`): `ClubmateKit` holds the logic and is tested with `make kit-test`. The `Clubmate` app target holds views, windows, Ghostty surfaces, Sparkle updates and UserNotifications. Two Swift packages are shared with the Companion: `ClubmateProtocol` (wire types: SDUI nodes, agent sessions, bus events) and `ClubmateDocument` (the docs viewer's web view, mermaid, zoom).
 - **Companion** (`client/Companion`, `client/CompanionKit`, `client/companion.yml`): iPhone/iPad app that drives agents on paired Macs through the `remote` plugin, over Tailscale or through the relay path (`docs/tunnel-relay.md`). It shows plugins' SDUI slots and native screens (`Companion/Plugins`: Agents, Backlog, Docs, Inbox, More) built on the fields and commands those plugins send. `CompanionKit` (Foundation only) holds the logic and is tested with `make companion-kit-test`; `client/CompanionTests` holds the app target's unit tests; `make companion` builds the app for the simulator; `make companion-ui-test` runs the XCUITest scenarios (`client/CompanionUITests`) against the Debug fixture server on a dedicated, freshly erased simulator; `make companion-e2e` runs `client/CompanionE2ETests` against a real headless core over loopback (`scripts/companion-e2e`, see `docs/remote.md`). "Try demo" on the first screen (also in Release, for App Review) runs the app against the fixture server (`App/FixtureTransport.swift`, the CompanionKit fixtures bundled as a resource folder; it opens no sockets) with its own `CompanionModel` (`App/DemoMode.swift`): its own folder `Companion-demo` and UserDefaults suite, wiped on entry and exit, an in-memory token vault, no push token, no background refresh and no notifier, so the paired Macs' state is never touched; test-only launch flags stay Debug-only (`FixtureFlags`).
-- **`clubmate-push-relay`** (`cmd/clubmate-push-relay`, `deploy/push-relay`): a small server off the Mac that holds the APNs auth key. Each Mac's `remote` plugin sends its pushes there with its own token; the relay forwards them to APNs. A Mac gets its token by hand (`token add`) or by self sign-up (`POST /v1/macs`, signed with the install's Ed25519 key). Once a Mac registers its device tokens (`PUT /v1/devices`), it may push only to those. It also takes signed problem reports (`POST /v1/reports`), keeps them on disk for 30 days and serves them only to admin tokens, and serves the relay path's tunnel routes (`internal/tunnelrelay`, `docs/tunnel-relay.md`). See `docs/push-relay.md`.
+- **`clubmate-push-relay`** (`cmd/clubmate-push-relay`, `deploy/push-relay`): a small server off the Mac that holds the APNs auth key. Each Mac's `remote` plugin sends its pushes there with its own token; the relay forwards them to APNs. A Mac gets its token by hand (`token add`) or by self sign-up (`POST /v1/macs`, signed with the install's Ed25519 key). Admin tokens are kept with `admin add|rm|ls`; `stats` reads the tokens and devices files and prints how many Macs use the relay, with no running relay. Once a Mac registers its device tokens (`PUT /v1/devices`), it may push only to those. It also takes signed problem reports (`POST /v1/reports`), keeps them on disk for 30 days and serves them only to admin tokens, and serves the relay path's tunnel routes (`internal/tunnelrelay`, `docs/tunnel-relay.md`). See `docs/push-relay.md`.
 
 ## Core (`internal/`)
 | Package | Role |
@@ -41,13 +41,13 @@ Clubmate is a native macOS IDE built around your own Neovim, real terminals and 
 | `sdui` | Node catalog and validator (max 5000 nodes, depth 32), section and slot store, hosted sections. Invalid trees are rejected before they reach a client. |
 | `plugin` | Manifest (`plugin.json`: sections, commands, views, shortcuts, `enabledByDefault`), discovery, supervisor, routing of commands and capabilities to plugins (`router.go`), enabling and disabling plugins (`control.go`). |
 | `kv` | Plugin storage (`plugins.db`). Each plugin also has a private state dir, `plugin-data/<id>`. |
-| `cli` | The `clubmate`/`cm` commands: open, add, workspace, session, attach, process, command, agent, plugin, bus, notify, ui (sections, dump, event, snapshot, present, key, click, hover, drag, menu, scroll, drop), core, diagnostics, debug, mcp, version. |
+| `cli` | The `clubmate`/`cm` commands: open, add, workspace, session, attach, process, command, agent, plugin, bus, notify, ui (sections, dump, event, snapshot, present, key, click, hover, drag, menu, scroll, drop), core, diagnostics, debug, mcp, slot (hook, status: resource slots for heavy agent commands), version. |
 | `sessionhost` | The PTY host inside `clubmate-session`: scrollback, terminal state kept for the next attach, bell, open-file limit. |
 | `mcp` | `clubmate mcp`: exposes agent-visible commands as MCP tools, scoped to `$CLUBMATE_WORKSPACE_ID` (another `workspace` is refused, except that from Home `readOnly` tools may name one; the core denies agent `session.send/kill` on a session of another workspace, and `session.read` too unless the caller is in Home). |
 | `notify` | `notify.post`: validates, rate-limits (per workspace and global) and publishes `notify.posted`. |
 | `shellenv` | Resolves the login-shell environment once, so GUI-launched processes get your `PATH`. |
 | `diagnostics` | `diagnostics.collect`: the zip behind Help → Collect Diagnostics. |
-| `testutil` | Test harness: a core with the plugin supervisor, workspaces and test plugins (`internal/testutil/plugins/echo`, `internal/testutil/detach`). |
+| `testutil` | Test harness: a core with the plugin supervisor, workspaces and test plugins (`internal/testutil/plugins/echo`, `internal/testutil/detach`); `storecontract` writes and checks for drift the fixtures in `client/StoreContract/Fixtures` (`Check`, `-update`) and checks that only allowed values are set on a field (`SetSites`). |
 | `tunnelrelay` | The relay side of the second Companion ↔ Mac path (backlog #966), mounted by `cmd/clubmate-push-relay` on `/v1/mac/` and `/v1/d/`: one SSE stream per Mac, device channels opened with a ticket, calls piped from the Mac's reply POST into the phone's waiting response, stream frames pushed in batches. It forwards opaque frames only and never imports the push relay code (the token check `AuthSelf`, which also says whether a Mac is self-signed, and the client IP come in through `Config`). `plugins/remote` imports it for the ticket type and the backoff and liveness timings. See `docs/tunnel-relay.md`. |
 | `pluginmigrate` | One-time moves of a plugin's storage and state into another on core start (`graphs` into `agents`). |
 | `macui` | Mac UI tests (`make mac-ui-test`): each test drives its own test-mode instance of the Debug app on a scratch repo with `ui.key`/`ui.pointer` and asserts on snapshots and plugin commands; skipped without `CLUBMATE_TEST_APP`. See `docs/agents.md`. |
@@ -62,7 +62,7 @@ The JSON-RPC transport is a fork of `github.com/sourcegraph/jsonrpc2` in `third_
 | `sdui` | Node builders and deltas for plugin views. |
 | `contract` | Types shared by core, CLI and plugins: workspaces, sessions, processes, events, errors. |
 | `docext` | Which files the docs viewer opens (Markdown, mermaid, HTML artifacts) and their titles. |
-| `docrender` | Markdown and mermaid to HTML (GFM, highlighted code, local images, links) for the docs viewer and backlog. |
+| `docrender` | Markdown and mermaid to HTML (GFM, highlighted code, local images, links) for the docs viewer and backlog; `ParseAsk` (`ask*.go`) checks an agent's ask doc (`<cm-ask>`, `<cm-remark>`, `<cm-chart>`, `<cm-code>` excerpts read from git, at most 8 questions), refuses it with every problem and writes its cleaned body. |
 | `apns` | APNs client (ES256 JWT), used by the push relay and `remote`. |
 | `report` | Problem reports: Ed25519 request signing and verifying, bundle meta and entry checks, shared by `remote` and the push relay. |
 | `id` | Prefixed random ids. |
@@ -126,12 +126,15 @@ The JSON-RPC transport is a fork of `github.com/sourcegraph/jsonrpc2` in `third_
   - `make lint-tests` runs `tools/testlint` over `_test.go` files (part of `make test` and `make lint`; what it flags is in `docs/testing.md` § Checks);
   - `make lint`;
   - `make kit-test`;
+  - `make document-test` (`swift test` of `client/ClubmateDocument`: the docs and ask-doc web page);
+  - `make store-contract` (part of `make test`, CI job `store-contract`) decodes the JSON the Mac sends with the decoders of each App Store Companion build in `client/store-builds.json` (`client/StoreContract`, `scripts/store-contract.sh`; see `docs/remote.md` § Compatibility with store builds);
   - `make mac-ui-test` (`internal/macui` against the Debug app);
   - `make companion-e2e` (the Companion against a real core);
   - `make nvim-test` (vendors the distribution into `build/resources` and runs `nvim-distro/distro_test.go` against the bundled nvim);
   - end-to-end runs use the dev app with scratch `XDG_*` dirs; the records are in the `clubmate-notes` repo under `verification/`;
   - agents look at the app through `scripts/test-app.sh`: an invisible test-mode instance with its own core that draws its windows to png plus a flagged layout dump (`cm ui snapshot`, MCP `testapp_call`); see `docs/agents.md`.
 - **Nightly:** the repo's `nightly` graph (`.clubmate/graphs/nightly.json`, run by the "Nightly tidy" cron job) runs the tidy, `make test`, the Companion and Mac UI tests (`scripts/graph/`), pushes main and ships the next patch; `design-check` is the nightly design check. See `docs/agent-graphs.md` § nightly.
+- **Companion release:** `make companion-archive`, `companion-validate` and `companion-upload` run `scripts/companion-release/build.sh`; `make companion-store` runs `scripts/companion-release/asc` (App Store Connect API: `plan` by default, `apply`, `submit`, `status`, `get`), with `scripts/companion-release/store.json` as the one source of the store texts. See `docs/app-store.md`.
 - **Release:**
   - Pushing a `vX.Y.Z` tag runs the release workflow (`.github/workflows/release.yml`) in the `release` environment, which holds the signing secrets and allows only `v*` tags; it fails unless the tagged commit is on main.
   - It builds, signs with Developer ID (entitlements in `scripts/release/`), builds a DMG, notarizes it, makes Sparkle delta updates from the last 3 releases (`scripts/release/deltas.sh`, so an update downloads only the changed files) and a Sparkle appcast, then waits for the CI run on that commit to pass (`scripts/release/wait-ci.sh`) before it publishes the GitHub release.
