@@ -27,6 +27,7 @@ struct CompanionApp: App {
         #if DEBUG
         DebugLaunch.forgetMacs(support.appending(path: "computers.json"))
         FrameMonitor.startIfAsked()
+        DebugLaunch.prepareStoreShots()
         #endif
         let store = ComputerStore(file: support.appending(path: "computers.json"), vault: KeychainTokenVault())
         #if DEBUG
@@ -144,9 +145,19 @@ struct CompanionApp: App {
         }
     }
 
+    private var storeShots: Bool {
+        #if DEBUG
+        DebugLaunch.storeShots
+        #else
+        false
+        #endif
+    }
+
     private func demoRoot(_ session: DemoSession) -> some View {
         VStack(spacing: 0) {
-            DemoBanner { demo.exit() }
+            if !storeShots {
+                DemoBanner { demo.exit() }
+            }
             RootView()
         }
         .environment(session.model)
