@@ -26,3 +26,7 @@ func TestStoreContractFixtures(t *testing.T) {
 	storecontract.Check(t, "./plugins/voice", "voice-states.json", storecontract.Marshal(t, states))
 	storecontract.Check(t, "./plugins/voice", "enums-voice-phase.json", storecontract.Marshal(t, phases))
 }
+
+func TestStoreContractPhasesListEveryPhaseSet(t *testing.T) {
+	storecontract.SetSites(t, ".", "State", "Phase", phases)
+}
