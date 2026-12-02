@@ -319,3 +319,17 @@ func TestAskGitMissingMapsOnlyNotFound(t *testing.T) {
 	assert.Equal(t, other, askGitMissing(other, errAskNoFile))
 	assert.Equal(t, context.DeadlineExceeded, askGitMissing(context.DeadlineExceeded, errAskNoCommit))
 }
+
+func TestAskRefCacheDropsExpiredEntriesOnWrite(t *testing.T) {
+	t.Parallel()
+	c := &askRefCache{
+		at: map[string]time.Time{"old": time.Now().Add(-2 * askRefTTL)},
+		by: map[string]string{"old": "abc"},
+	}
+
+	c.resolve(t.Context(), t.TempDir(), "HEAD")
+
+	assert.NotContains(t, c.at, "old")
+	assert.NotContains(t, c.by, "old")
+	assert.Len(t, c.at, 1)
+}

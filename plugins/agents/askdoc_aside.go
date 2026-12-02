@@ -139,8 +139,6 @@ func (a *app) askSendBack(parent *session, an asideAnchor, to, text string) erro
 		return parent.askLog(an.AskDoc, askEvent{Op: opDocNote, Text: text, Add: true})
 	case to != first.Value:
 		return errAskAsideTo
-	case to == sendAnswer:
-		return a.askPickFrom(parent, an, d, an.Option, text)
 	case to == sendNote:
 		return parent.askLog(an.AskDoc, askEvent{Op: opNote, Q: an.AskQ, Text: text, Add: true})
 	}

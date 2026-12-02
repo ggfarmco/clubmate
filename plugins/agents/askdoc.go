@@ -38,7 +38,6 @@ const (
 	askBodyLimit    = 4 << 20
 	askHeadRef      = "HEAD"
 	askGitNotFound  = 128
-	askSeedTitle    = "Forked from the ask doc · Claude read everything the session knew"
 )
 
 var (
@@ -122,7 +121,14 @@ func (c *askRefCache) resolve(ctx context.Context, worktree, ref string) string 
 	if c.at == nil {
 		c.at, c.by = map[string]time.Time{}, map[string]string{}
 	}
-	c.at[k], c.by[k] = time.Now(), sha
+	now := time.Now()
+	for old, at := range c.at {
+		if now.Sub(at) >= askRefTTL {
+			delete(c.at, old)
+			delete(c.by, old)
+		}
+	}
+	c.at[k], c.by[k] = now, sha
 	return sha
 }
 
@@ -270,7 +276,7 @@ func (a *app) askReadCommand(ctx context.Context, cmd pluginsdk.CommandRun, args
 	if err != nil {
 		return nil, err
 	}
-	st := a.askStateOf(ctx, s, d)
+	st := a.askStateOf(ctx, s, d, nil)
 	return askDocRead{Title: d.Title, Path: d.Path, HTML: d.Doc.Body, Rev: st.Rev, State: st}, nil
 }
 
@@ -306,7 +312,7 @@ func (a *app) askHandle(ctx context.Context, workspaceID, session, request strin
 	if err != nil {
 		return askEventResult{}, err
 	}
-	return askEventResult{State: a.askStateOf(ctx, s, d)}, nil
+	return askEventResult{State: a.askStateOf(ctx, s, d, nil)}, nil
 }
 
 func (a *app) askDispatch(ctx context.Context, s *session, request string, ev askEvent) error {
@@ -449,15 +455,14 @@ func (a *app) askNext(ctx context.Context, s *session, request string) error {
 		return err
 	}
 	rec := s.snapshot()
-	next := a.askNextOf(rec)
+	next := askNextOf(rec, a.infos(rec.Workspace))
 	if next == nil || d.State != askAnswered {
 		return errAskNoNext
 	}
 	return a.selectSession(ctx, rec.Workspace, next.Session)
 }
 
-func (a *app) askNextOf(rec record) *askNextDoc {
-	infos := a.infos(rec.Workspace)
+func askNextOf(rec record, infos []sessionInfo) *askNextDoc {
 	for _, i := range needsOrder(infos) {
 		info := infos[i]
 		if info.ID == rec.ID {
@@ -489,7 +494,7 @@ func (a *app) askOpenFile(ctx context.Context, s *session, request, x string) er
 	return a.host.RunCommand(ctx, openCmd, s.snapshot().Workspace, pathValue{Path: e.Abs, Line: e.From, Focus: true}, nil)
 }
 
-func (a *app) askStateOf(ctx context.Context, s *session, d *askDocState) askState {
+func (a *app) askStateOf(ctx context.Context, s *session, d *askDocState, infos []sessionInfo) askState {
 	rec := s.snapshot()
 	c := askViewCtx{Asides: a.askAsides(rec.ID, d.Request)}
 	if d.waits() {
@@ -501,7 +506,10 @@ func (a *app) askStateOf(ctx context.Context, s *session, d *askDocState) askSta
 		}
 	}
 	if d.State == askAnswered {
-		c.Next = a.askNextOf(rec)
+		if infos == nil {
+			infos = a.infos(rec.Workspace)
+		}
+		c.Next = askNextOf(rec, infos)
 	}
 	return askStateOf(d, c)
 }

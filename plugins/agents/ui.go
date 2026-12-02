@@ -340,7 +340,7 @@ func (a *app) renderSlots(ctx context.Context, workspaceID string, slots []strin
 			a.uiMu.Lock()
 			back := p.back
 			a.uiMu.Unlock()
-			main = a.pageView(ctx, workspaceID, selected, back)
+			main = a.pageView(ctx, workspaceID, selected, back, infos)
 		} else if s := a.session(selected); s != nil {
 			sc := a.screen(ctx, workspaceID, s, children[selected])
 			sc.Workspace, sc.Folders = workspace.Name, workspace

@@ -90,7 +90,7 @@ func (a *app) askPageDead(workspace, id string) bool {
 	return err != nil
 }
 
-func (a *app) askPage(ctx context.Context, workspace, id string) sdui.Node {
+func (a *app) askPage(ctx context.Context, workspace, id string, infos []sessionInfo) sdui.Node {
 	sid, request, ok := parseAskNode(id)
 	s := a.session(sid)
 	if !ok || s == nil {
@@ -100,7 +100,7 @@ func (a *app) askPage(ctx context.Context, workspace, id string) sdui.Node {
 	if err != nil {
 		return sdui.Empty(err.Error())
 	}
-	raw, err := json.Marshal(a.askStateOf(ctx, s, d))
+	raw, err := json.Marshal(a.askStateOf(ctx, s, d, infos))
 	if err != nil {
 		return sdui.Empty(err.Error())
 	}

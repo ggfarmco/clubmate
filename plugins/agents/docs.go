@@ -227,7 +227,7 @@ type docSeenArgs struct {
 }
 
 func (a *app) docSeenCommand(_ context.Context, cmd pluginsdk.CommandRun, args docSeenArgs) (any, error) {
-	if cmd.Agent {
+	if !a.userWord(cmd) {
 		return nil, errDocSeenUser
 	}
 	if args.Session == "" || args.Path == "" {

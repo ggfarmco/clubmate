@@ -426,6 +426,8 @@ func TestDocSeenOnThePhoneClearsAKeptDoc(t *testing.T) {
 
 	require.Error(t, g.runAs(t, g.ws, other, "agents.doc-seen", args, nil))
 	assert.Len(t, g.session(t, g.ws, g.sid).DocsWaiting, 1)
+	require.ErrorContains(t, g.h.Client(t).Call(t.Context(), "command.run", map[string]any{"id": "agents.doc-seen", "workspaceId": g.ws, "args": args, "caller": other}, nil), "only the user marks a doc as seen")
+	assert.Len(t, g.session(t, g.ws, g.sid).DocsWaiting, 1)
 	require.NoError(t, g.run(t, g.ws, "agents.doc-seen", args, nil))
 
 	testutil.Eventually(t, func() bool { return len(g.session(t, g.ws, g.sid).DocsWaiting) == 0 }, wait)
