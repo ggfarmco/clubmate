@@ -1,0 +1,18 @@
+{
+  "title": "Question card as doc · round 1",
+  "fit": 1200,
+  "intro": [
+    "Claude Design, 2 Dec. Three places for the new action on the question card. Same case everywhere: PR #212, Backoff cap answered 30 s, Backport open. Each board: Mac 1280 Mate dark and iPhone dark in three states: the card with the action, right after the press, the ask doc arriving. Built on the ruled fold (⌥Q, peek, bar).",
+    "Words (all directions): action “Ask in a doc”, tooltip “Claude asks these 2 again in a doc, with the diff and the numbers.”; record “Asked for a doc · Two decisions on PR #212 · 1 answer goes with it”; waiting “Claude is writing the doc · 0:18”; in the doc the card's answer is marked “from the card”.",
+    "A · Footer: a third button next to Send and Skip. Easy to find, but reads like a third answer, one tab from Send. Designer: not recommended.",
+    "B · Header, next to Fold (designer's pick): it changes how the question is asked, not the answer. The header shows in full, peek and bar on all three platforms. Mac: quiet button left of Fold ⌥Q, key ⌥D, glyph only at 640; iPhone: round doc button left of the fold chevron; iPad: labelled capsule with ⌥D.",
+    "C · ··· menu with a note: the card stays clean and there is room for a note (“add the diff”), but people do not press what they cannot see, and the nightly run learns from presses. Designer: keep the menu as B's fallback at narrow widths only.",
+    "Designer's answers for all: no note field (one press; the doc has comments and a note); no “next time” line on the card (one press does not change the rule); no confirm, no undo; if no doc comes: “No doc came · Claude ended its turn without one” with Ask again and Answer here (the card comes back, 30 s still picked); a repeat card is sent back once."
+  ],
+  "boards": [
+    {"file": "R1-A-Footer.dc.html", "w": 4048, "title": "A · Footer · Mac 1280 Mate dark + iPhone dark · card / after the press / doc arrives", "caption": "“Ask in a doc” as a third footer button after Send and Skip."},
+    {"file": "R1-B-Header.dc.html", "w": 4048, "title": "B · Header, next to Fold (recommended) · Mac 1280 + iPhone · card / after the press / doc arrives", "caption": "Quiet header button left of Fold ⌥Q (⌥D); the folded bar carries it; iPhone: round doc button left of the chevron."},
+    {"file": "R1-B-iPad.dc.html", "w": 3800, "title": "B · iPad (recommended direction)", "caption": "Labelled capsule in the card header, ⌥D with a keyboard."},
+    {"file": "R1-C-Menu.dc.html", "w": 4048, "title": "C · ··· menu with a note · Mac 1280 + iPhone", "caption": "The action is in the card's ··· menu; the press opens a short note popover before it goes."}
+  ]
+}

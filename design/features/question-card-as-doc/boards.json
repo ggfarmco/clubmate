@@ -1,0 +1,12 @@
+{
+  "title": "Question card as doc · B · Header",
+  "fit": 1200,
+  "intro": [
+    "Ruled 2 Dec 2026: the user picked direction B of Claude Design round 1. “Ask in a doc” sits in the question card header, left of Fold ⌥Q; key ⌥D; available at once, with no answers given. Rules: rules.md in this folder.",
+    "After the press the card turns into the record “Asked for a doc · Two decisions on PR #212 · 1 answer goes with it” with “Claude is writing the doc · 0:18” until the ask doc card arrives. The designer's four changes after the pick (rules.md) are not drawn."
+  ],
+  "boards": [
+    {"file": "R1-B-Header.dc.html", "w": 4048, "title": "B · Mac 1280 Mate dark + iPhone dark · card / after the press / doc arrives", "caption": "Quiet header button left of Fold ⌥Q, tooltip with the answer that goes along; the folded bar carries it; iPhone: round doc button left of the chevron."},
+    {"file": "R1-B-iPad.dc.html", "w": 3800, "title": "B · iPad 11\" landscape", "caption": "Labelled capsule in the card header, ⌥D with a keyboard."}
+  ]
+}
