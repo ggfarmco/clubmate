@@ -117,7 +117,7 @@ A plugin button with a `shortcut` prints it (`⌘R`) and presses on it while the
 | ⌘Y | Show the wiki page's history; again (Back to page) shows the page | wiki |
 | ↩ | Edit the task title (title focused); while editing ↩ saves it, Esc cancels | backlog |
 | @ | In the empty Attachments field: pick a file to attach | backlog |
-| ⌘I | Show the session's context, or back to the transcript; in the chat panel (no header button there) the key cap at the end of the composer's chip row, or the dashed "Context ⌘I" chip when there are no chips, while the panel shows a Claude session and no text field outside the panel has focus | agents, `SDUI/ComposerView.swift` |
+| ⌘I | Show the session's context, or back to the transcript; in the chat panel (no header button there) the key cap at the end of the composer's chip row while it has chips, or the dashed "Transcript ⌘I" chip while the detail shows and there are no chips; with no chips and no detail there is no control and ⌘I does nothing (user ruling 2 Dec 2026), while the panel shows a Claude session and no text field outside the panel has focus | agents, `SDUI/ComposerView.swift` |
 | ⌘R | Open the session's review in the Code section (while it opened or received an open review; the header's Open review, printed also on that review's card in the transcript) | agents |
 | ⇧K | Kill the selected process and its children (confirmed) | processes |
 | ⇧⌘R | Reveal the selected process's executable in Finder | processes |

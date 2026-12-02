@@ -359,7 +359,7 @@ func header(sc screen) sdui.Node {
 	meta = append(meta, shareParts(sc.Share)...)
 	var buttons []sdui.Node
 	if turnActive(rec) {
-		buttons = append(buttons, sdui.WithShortcut(sdui.WithVariant(sdui.WithAction(sdui.Button(sid+"/stop", "Stop", "stop.fill"), actStop), sdui.VariantGhost), stopKey))
+		buttons = append(buttons, stopButton(sid))
 	}
 	if b, ok := contextButton(sc); ok && sc.Code == nil {
 		buttons = append(buttons, b)
@@ -400,7 +400,7 @@ func header(sc screen) sdui.Node {
 		if sc.Code.Worktree != "" {
 			row = append(row, sdui.WithLines(sdui.MutedText(sc.Code.Worktree), 1))
 		}
-		top = chatBar(append(append(append(row, sdui.Spacer()), buttons...), hideButton())...)
+		top = chatBar(append(append(append(row, sdui.Spacer()), panelButtons(sc)...), hideButton())...)
 	} else {
 		var badges []sdui.HeaderBadge
 		title := cmp.Or(rec.Title, "New session")
@@ -606,8 +606,22 @@ func composerContext(sc screen) string {
 		return ""
 	case sc.Context != nil:
 		return transcriptLabel
+	case len(sc.Code.Chips) == 0:
+		return ""
 	}
 	return contextLabel
+}
+
+func panelButtons(sc screen) []sdui.Node {
+	rec := sc.View.Session
+	if !turnActive(rec) {
+		return nil
+	}
+	return []sdui.Node{sdui.WithIconOnly(stopButton(rec.ID))}
+}
+
+func stopButton(sid string) sdui.Node {
+	return sdui.WithShortcut(sdui.WithVariant(sdui.WithAction(sdui.Button(sid+"/stop", "Stop", "stop.fill"), actStop), sdui.VariantGhost), stopKey)
 }
 
 func modeOptions(v transcriptView) []sdui.Option {
