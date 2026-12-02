@@ -217,9 +217,9 @@ func (a *app) showRun(ctx context.Context, workspace, run string) error {
 	return a.host.Focus(ctx, workspace, sectionID, mainSlot)
 }
 
-func (a *app) pageView(ctx context.Context, workspace, id, back string) sdui.Node {
+func (a *app) pageView(ctx context.Context, workspace, id, back string, infos []sessionInfo) sdui.Node {
 	if strings.HasPrefix(id, askPrefix) {
-		return a.askPage(ctx, workspace, id)
+		return a.askPage(ctx, workspace, id, infos)
 	}
 	var page sdui.Node
 	crumb := "Agents"
