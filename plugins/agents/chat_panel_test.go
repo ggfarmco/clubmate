@@ -174,6 +174,32 @@ func TestPanelContextDetailKeepsAWayBackWithoutChips(t *testing.T) {
 	assert.Equal(t, transcriptLabel, nodesOf(tree, "composer")[0].Props["context"])
 }
 
+func TestPanelHeaderHasOnlyStopAndNoContextChipWithoutChips(t *testing.T) {
+	t.Parallel()
+	rec := record{ID: "agt_1", Worktree: "/r", Agent: agentClaude, AgentSessionID: "s1", Status: statusRunning, HandoffFrom: "agt_0"}
+	sc := screen{
+		View:         transcriptView{Session: rec, Entries: []*entry{{Kind: entryUser, ID: "u1", Text: "hi"}}},
+		Composer:     "agt_1/composer/0",
+		Changes:      true,
+		EditorReview: reviewDiffview,
+		Parent:       "Orchestrator",
+		ForkedFrom:   "agt_2",
+		Review:       &reviewProgress{ID: "rv_1"},
+		Attachments:  []pendingAttachment{{ID: "a1", attachment: attachment{Kind: "file", Path: "/r/main.go"}}},
+	}
+
+	tree := codeView([]record{rec}, sc, codePanel{Back: backButton()})
+
+	require.NoError(t, internalsdui.Validate(tree))
+	var ids []string
+	for _, b := range nodesOf(barOf(t, tree), "button") {
+		ids = append(ids, b.ID)
+	}
+	assert.Equal(t, []string{chatBackNode, "agt_1/stop", chatHideNode}, ids)
+	assert.Equal(t, true, buttonsOf(tree, actStop)[0].Props["iconOnly"])
+	assert.NotContains(t, nodesOf(tree, "composer")[0].Props, "context")
+}
+
 func TestPanelHideClickIsIgnored(t *testing.T) {
 	t.Parallel()
 	a := &app{uiState: newUIState(), reviews: newReviewBoard()}
