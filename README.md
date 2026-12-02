@@ -8,10 +8,13 @@
 **Your workshop on the Mac, set up your way.** Agents work there with your backlog, your wiki, your schedules,
 your side threads and your processes, on every project and in Home.
 
-**[Download for macOS](https://github.com/ggfarmco/clubmate/releases/latest)**
-· macOS 26 or later · signed and notarized · updates itself
+<p>
+  <a href="https://github.com/ggfarmco/clubmate/releases/latest"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/badges/macos-white.svg"><img src=".github/badges/macos-black.svg" height="48" alt="Download for macOS"></picture></a>&nbsp;
+  <a href="https://apps.apple.com/app/clm-companion/id6840999124"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/badges/app-store-white.svg"><img src=".github/badges/app-store-black.svg" height="48" alt="Download the Companion for iPhone and iPad on the App Store"></picture></a>
+</p>
 
-**[Companion for iPhone and iPad on the App Store](https://apps.apple.com/app/clm-companion/id6840999124)**
+Clubmate: macOS 26 or later · signed and notarized · updates itself.
+Companion: iPhone and iPad, iOS 27.
 
 ## What's in the workshop
 
@@ -19,6 +22,10 @@ your side threads and your processes, on every project and in Home.
 <tr>
 <td width="270"><b>Agents</b><br>Coding agents over ACP, Claude Code today. Each can work in its own worktree, a git checkpoint every turn, and Needs you when one waits. <a href="docs/agents.md">More</a></td>
 <td><img src=".github/shots/agents.png" width="289" alt="Agents"></td>
+</tr>
+<tr>
+<td width="270"><b>Ask docs</b><br>When an agent has several decisions for you, it asks them in one document, with the diagrams, charts and code each answer needs. Answer on the Mac, the iPhone or the iPad; one Send gives the agent all your answers. <a href="docs/agents.md#ask-doc">More</a></td>
+<td><img src=".github/shots/ask-doc.png" width="500" alt="Ask docs"></td>
 </tr>
 <tr>
 <td width="270"><b>Backlog</b><br>Your tasks, per project and in Home, shared with the agents. <a href="docs/backlog.md">More</a></td>
@@ -42,7 +49,7 @@ your side threads and your processes, on every project and in Home.
 </tr>
 <tr>
 <td width="270"><b>Your phone</b><br>Watch, answer and prompt from your iPhone or iPad, over Tailscale or through the Clubmate relay. <a href="https://apps.apple.com/app/clm-companion/id6840999124">App Store</a> · <a href="docs/remote.md">More</a></td>
-<td></td>
+<td><img src=".github/shots/phone.png" width="253" alt="Companion on the iPhone"></td>
 </tr>
 </table>
 

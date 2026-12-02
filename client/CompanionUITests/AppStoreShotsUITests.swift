@@ -22,12 +22,16 @@ final class AppStoreShotsUITests: XCTestCase {
         try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
     }
 
+    override func tearDownWithError() throws {
+        XCUIDevice.shared.orientation = .portrait
+    }
+
     func testShots() throws {
         let pad = UIDevice.current.userInterfaceIdiom == .pad
         XCUIDevice.shared.appearance = .light
-        XCUIDevice.shared.orientation = .portrait
+        XCUIDevice.shared.orientation = pad ? .landscapeLeft : .portrait
         let app = XCUIApplication()
-        app.launchArguments = ["-fixtures", Self.fixtures.path(), "-demoFixtures", try neutralFixtures(), "-fresh", "YES"]
+        app.launchArguments = ["-fixtures", Self.fixtures.path(), "-demoFixtures", try neutralFixtures(), "-fresh", "YES", "-storeShots", "YES"]
         app.launch()
         let tryDemo = app.buttons["demo.try"]
         XCTAssertTrue(tryDemo.waitForExistence(timeout: 20))
@@ -142,6 +146,19 @@ final class AppStoreShotsUITests: XCTestCase {
         attachment.name = name
         attachment.lifetime = .keepAlways
         add(attachment)
-        try? screenshot.pngRepresentation.write(to: out.appending(path: name + ".png"))
+        try? upright(screenshot).write(to: out.appending(path: name + ".png"))
+    }
+
+    private func upright(_ screenshot: XCUIScreenshot) -> Data {
+        let image = screenshot.image
+        guard XCUIDevice.shared.orientation.isLandscape, let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let context = CGContext(data: nil, width: Int(image.size.width * image.scale), height: Int(image.size.height * image.scale), bitsPerComponent: 8, bytesPerRow: 0, space: space, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
+        else { return screenshot.pngRepresentation }
+        context.translateBy(x: 0, y: CGFloat(context.height))
+        context.scaleBy(x: image.scale, y: -image.scale)
+        UIGraphicsPushContext(context)
+        image.draw(at: .zero)
+        UIGraphicsPopContext()
+        return context.makeImage().flatMap { UIImage(cgImage: $0).pngData() } ?? screenshot.pngRepresentation
     }
 }

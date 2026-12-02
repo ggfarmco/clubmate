@@ -1,11 +1,11 @@
 # App Store screenshots of CLM Companion
 
-Made in the simulator from the demo mode ("Try demo"), light appearance, status bar 9:41, full battery.
+Made in the simulator from the demo mode ("Try demo") without its "Demo · sample data" banner (`-storeShots`, a Debug launch argument), light appearance, status bar 9:41, full battery. iPhone shots are portrait, iPad shots landscape.
 
-| Set | Folder | Pixels (portrait) | Device |
+| Set | Folder | Pixels | Device |
 | --- | --- | --- | --- |
-| iPhone | `iphone/` | 1206 × 2622 | iPhone 18 Pro (class "iPhone with Dynamic Island, medium", the required iPhone class) |
-| iPad 13-inch | `ipad/` | 2064 × 2752 | iPad Pro 13-inch (M5) |
+| iPhone | `iphone/` | 1206 × 2622 (portrait) | iPhone 18 Pro (class "iPhone with Dynamic Island, medium", the required iPhone class) |
+| iPad 13-inch | `ipad/` | 2752 × 2064 (landscape) | iPad Pro 13-inch (M5) |
 
 Sizes checked on Apple's [screenshot specifications](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications) page on 30 Nov 2026. PNG, no alpha.
 

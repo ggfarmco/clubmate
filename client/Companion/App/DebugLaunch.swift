@@ -12,6 +12,16 @@ enum DebugLaunch {
         UserDefaults.standard.string(forKey: "sdui-gallery")
     }
 
+    static var storeShots: Bool {
+        UserDefaults.standard.bool(forKey: "storeShots")
+    }
+
+    static func prepareStoreShots() {
+        guard storeShots else { return }
+        UICollectionView.appearance().allowsFocus = false
+        UICollectionViewCell.appearance().focusEffect = nil
+    }
+
     static var demoFixtures: URL? {
         UserDefaults.standard.string(forKey: "demoFixtures").map { URL(filePath: $0, directoryHint: .isDirectory) }
     }
