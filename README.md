@@ -11,6 +11,8 @@ your side threads and your processes, on every project and in Home.
 **[Download for macOS](https://github.com/ggfarmco/clubmate/releases/latest)**
 · macOS 26 or later · signed and notarized · updates itself
 
+**[Companion for iPhone and iPad on the App Store](https://apps.apple.com/app/clm-companion/id6840999124)**
+
 ## What's in the workshop
 
 <table>
@@ -39,7 +41,7 @@ your side threads and your processes, on every project and in Home.
 <td><img src=".github/shots/triggers.png" width="506" alt="Your own processes"></td>
 </tr>
 <tr>
-<td width="270"><b>Your phone</b><br>Watch, answer and prompt from your iPhone or iPad, over Tailscale or through the Clubmate relay. <a href="docs/remote.md">More</a></td>
+<td width="270"><b>Your phone</b><br>Watch, answer and prompt from your iPhone or iPad, over Tailscale or through the Clubmate relay. <a href="https://apps.apple.com/app/clm-companion/id6840999124">App Store</a> · <a href="docs/remote.md">More</a></td>
 <td></td>
 </tr>
 </table>
@@ -50,6 +52,8 @@ your side threads and your processes, on every project and in Home.
    and drag Clubmate to Applications.
 2. Open a project folder (⌘O), or start in Home (⇧⌘H).
 3. Press ⌘N to start an agent.
+4. Optional: install the [Companion](https://apps.apple.com/app/clm-companion/id6840999124) on your iPhone or iPad,
+   then pair it in Clubmate › Pair iPhone or iPad….
 
 ## Requirements
 
@@ -57,7 +61,7 @@ your side threads and your processes, on every project and in Home.
 - Claude Code: agents run on it today, so you need a Claude Code
   login and Node 22 or later
 - git, for worktrees, checkpoints and the wiki
-- Companion: iPhone or iPad on iOS 27, with Tailscale or the relay
+- [Companion](https://apps.apple.com/app/clm-companion/id6840999124): iPhone or iPad on iOS 27, with Tailscale or the relay
 
 Neovim is built in and on; turn on VS Code, or turn both off,
 in Settings › General › Editors.

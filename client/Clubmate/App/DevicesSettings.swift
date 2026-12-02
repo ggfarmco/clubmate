@@ -248,6 +248,8 @@ private struct DeviceRow: View {
 }
 
 struct PairDeviceSheet: View {
+    static let appStore = URL(string: "https://apps.apple.com/app/clm-companion/id6840999124")!
+
     let model: RemoteDevicesModel
     let presenter: String
 
@@ -263,6 +265,16 @@ struct PairDeviceSheet: View {
                     .font(theme.ui)
                     .foregroundStyle(theme.text2)
                     .fixedSize(horizontal: false, vertical: true)
+                Button { NSWorkspace.shared.open(Self.appStore) } label: {
+                    Text("No Clubmate on the phone yet? Get it on the App Store \(Image(systemName: "arrow.up.right"))")
+                        .fixedSize(horizontal: false, vertical: true)
+                        .font(theme.uiSmall)
+                        .foregroundStyle(theme.accentInk)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(Self.appStore.absoluteString)
+                .pointerStyle(.link)
             }
             if let pairing = model.pairing {
                 TimelineView(.periodic(from: .now, by: 1)) { context in
