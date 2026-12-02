@@ -138,6 +138,9 @@ func (a *app) landCommitsCommand(ctx context.Context, cmd pluginsdk.CommandRun, 
 	if out, ok, err := a.gateCommits(ctx, cmd.WorkspaceID, args.Request); ok || err != nil {
 		return out, err
 	}
+	if out, ok, err := a.queueAskCommits(ctx, cmd.WorkspaceID, args.Request); ok || err != nil {
+		return out, err
+	}
 	a.landMu.Lock()
 	_, task, i, ok := a.findLand(cmd.WorkspaceID, args.Request)
 	a.landMu.Unlock()
@@ -152,20 +155,38 @@ func (a *app) landCommitsCommand(ctx context.Context, cmd pluginsdk.CommandRun, 
 	}
 	revs := r.Base + ".." + tip
 	top := repoTop(r.Path)
-	log, err := gitrepo.Run(ctx, top, "log", "--format="+landCommitsLine, "-n", landCommitsMax, revs)
+	commits, err := logCommits(ctx, top, revs)
 	if err != nil {
 		return nil, err
 	}
-	for line := range strings.Lines(string(log)) {
-		sha, title, _ := strings.Cut(strings.TrimRight(line, "\n"), landCommitsSep)
-		out.Commits = append(out.Commits, landCommit{Sha: sha, Title: title})
-	}
-	if count, err := gitrepo.Run(ctx, top, "rev-list", "--count", revs); err == nil {
-		r.Commits, _ = strconv.Atoi(strings.TrimSpace(string(count)))
+	out.Commits = commits
+	if n, err := countCommits(ctx, top, revs); err == nil {
+		r.Commits = n
 		out.Detail = r.landLine()
 	}
 	out.More = max(r.Commits-len(out.Commits), 0)
 	return out, nil
+}
+
+func logCommits(ctx context.Context, dir, revs string) ([]landCommit, error) {
+	log, err := gitrepo.Run(ctx, dir, "log", "--format="+landCommitsLine, "-n", landCommitsMax, revs)
+	if err != nil {
+		return nil, err
+	}
+	commits := []landCommit{}
+	for line := range strings.Lines(string(log)) {
+		sha, title, _ := strings.Cut(strings.TrimRight(line, "\n"), landCommitsSep)
+		commits = append(commits, landCommit{Sha: sha, Title: title})
+	}
+	return commits, nil
+}
+
+func countCommits(ctx context.Context, dir, revs string) (int, error) {
+	out, err := gitrepo.Run(ctx, dir, "rev-list", "--count", revs)
+	if err != nil {
+		return 0, err
+	}
+	return strconv.Atoi(strings.TrimSpace(string(out)))
 }
 
 func (a *app) liveTip(ctx context.Context, r taskRepo) string {
