@@ -4,12 +4,19 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 BUILDS="$ROOT/client/store-builds.json"
 SOURCE="$ROOT/client/StoreContract"
-OUT="$ROOT/build/store-contract"
+OUT="${STORE_CONTRACT_DIR:-$HOME/Library/Caches/clubmate/store-contract}"
+LOCK="$OUT/.flock"
 ONLY="${1:-}"
 
 fail() {
   echo "error: $*" >&2
   exit 1
+}
+
+lock() {
+  mkdir -p "$OUT"
+  exec 9>"$LOCK"
+  perl -MFcntl=:flock -e 'open(my $f, ">&=", 9) or die "store-contract lock: $!\n"; flock($f, LOCK_EX) or die "store-contract lock: $!\n"'
 }
 
 command -v jq >/dev/null || fail "jq not found: brew install jq"
@@ -18,6 +25,13 @@ command -v jq >/dev/null || fail "jq not found: brew install jq"
 
 builds="$(jq -r '.[].build' "$BUILDS")"
 [[ -n "$ONLY" ]] && ! grep -qx "$ONLY" <<<"$builds" && fail "build $ONLY is not in client/store-builds.json"
+
+lock
+rm -rf "$ROOT/build/store-contract"
+for old in "$OUT"/*/; do
+  [[ -d "$old" ]] || continue
+  grep -qx "$(basename "$old")" <<<"$builds" || rm -rf "$old"
+done
 
 for build in $builds; do
   [[ -n "$ONLY" && "$build" != "$ONLY" ]] && continue
@@ -67,5 +81,5 @@ SWIFT
   jq '{version, build, gaps}' <<<"$entry" >"$target/Fixtures/build.json"
 
   echo "== store build $build ($version, ${commit:0:9})"
-  (cd "$dir" && swift test)
+  (cd "$dir" && swift test 9>&-)
 done
