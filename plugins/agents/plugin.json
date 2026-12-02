@@ -1153,7 +1153,7 @@
         "title": "Commits a Land request would land",
         "hidden": true,
         "remote": true,
-        "description": "The commits of a waiting Land request up to the branch's live tip, newest first: {commits: [{sha, title}], more, tip, detail}, at most 50, more counting the rest; tip goes back to agents.land-answer. Only the user; an answered request gets the same error as agents.land-answer.",
+        "description": "The commits of a waiting Land request up to the branch's live tip, newest first: {commits: [{sha, title}], more, tip, detail}, at most 50, more counting the rest; tip goes back to agents.land-answer. Also a landing queue's Land into ‹branch›? request (lq_…): its branch's commits not yet in the target, detail the card's line with the live count. Only the user; an answered request gets the same error as agents.land-answer.",
         "args": {
           "properties": {
             "request": {"type": "string", "description": "Request id."}

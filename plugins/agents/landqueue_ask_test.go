@@ -2,6 +2,7 @@ package main_test
 
 import (
 	"encoding/json"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -67,6 +68,29 @@ func TestUserYesPromptsLanderToLand(t *testing.T) {
 	require.NoError(t, q.land(t, a))
 	assert.NotEqual(t, tip, git(t, q.repo, "rev-parse", "main"))
 	assert.Empty(t, q.f.session(t, q.workspace, a.id).CardRequests)
+}
+
+func TestPhoneListsCommitsOfQueueAsk(t *testing.T) {
+	t.Parallel()
+	q := startQueue(t, false)
+	a := q.landerFinish(t, "A", "x.go", "ask")
+	require.ErrorContains(t, q.land(t, a), askedText)
+
+	write(t, filepath.Join(a.worktree, "y.go"), "y\n")
+	git(t, a.worktree, "add", ".")
+	git(t, a.worktree, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "work on y.go")
+
+	var out struct {
+		Commits []struct {
+			Title string `json:"title"`
+		} `json:"commits"`
+		Detail string `json:"detail"`
+	}
+	require.NoError(t, q.f.run(t, q.workspace, "agents.land-commits", map[string]any{"request": q.askCard(t, a)}, &out))
+
+	require.Len(t, out.Commits, 2)
+	assert.Equal(t, "work on y.go", out.Commits[0].Title)
+	assert.Equal(t, "2 commits · no land gate", out.Detail)
 }
 
 func TestAskHeadIsPassedByReadyEntry(t *testing.T) {

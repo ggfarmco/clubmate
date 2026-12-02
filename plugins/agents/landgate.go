@@ -2083,14 +2083,11 @@ func (a *app) gateCommits(ctx context.Context, workspaceID, request string) (lan
 	if st.Source == "" {
 		return out, true, nil
 	}
-	log, err := gitrepo.Run(ctx, st.Repo, "log", "--format="+landCommitsLine, "-n", landCommitsMax, st.ReqOld+".."+"refs/heads/"+st.Source)
+	commits, err := logCommits(ctx, st.Repo, st.ReqOld+".."+headsPrefix+st.Source)
 	if err != nil {
 		return out, true, err
 	}
-	for line := range strings.Lines(string(log)) {
-		sha, title, _ := strings.Cut(strings.TrimRight(line, "\n"), landCommitsSep)
-		out.Commits = append(out.Commits, landCommit{Sha: sha, Title: title})
-	}
+	out.Commits = commits
 	return out, true, nil
 }
 

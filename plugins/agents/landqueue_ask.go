@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -98,8 +97,7 @@ func (a *app) askBeforeLand(ctx context.Context, workspaceID string, args landGa
 func askDetail(ctx context.Context, g *gateConfig, args landGateArgs) string {
 	parts := []string{queueStaged}
 	if args.Source != "" {
-		out, err := gitrepo.Run(ctx, args.Target, "rev-list", "--count", args.Old+".."+cmp.Or(args.Head, headsPrefix+args.Source))
-		n, _ := strconv.Atoi(strings.TrimSpace(string(out)))
+		n, err := countCommits(ctx, args.Target, args.Old+".."+cmp.Or(args.Head, headsPrefix+args.Source))
 		parts = parts[:0]
 		if err == nil && n > 0 {
 			parts = append(parts, counted(n, "commit"))
@@ -171,6 +169,35 @@ func (a *app) findQueueAsk(workspaceID, request string) (landQueue, queueEntry, 
 		}
 	}
 	return landQueue{}, queueEntry{}, false
+}
+
+func (a *app) queueAskCommits(ctx context.Context, workspaceID, request string) (landCommitsResult, bool, error) {
+	if !strings.HasPrefix(request, queueEntryPrefix+"_") {
+		return landCommitsResult{}, false, nil
+	}
+	q, e, ok := a.findQueueAsk(workspaceID, request)
+	if !ok {
+		return landCommitsResult{}, true, errLandStale
+	}
+	args := landGateArgs{Target: q.Target, Into: q.Into, Old: headsPrefix + q.Into}
+	if e.Mode == queueModeBranch {
+		args.Source = e.Source
+	}
+	g := a.landingGate(ctx, workspaceID, e.Session, q.Target, q.Into, e.Source)
+	out := landCommitsResult{Commits: []landCommit{}, Detail: askDetail(ctx, g, args)}
+	if args.Source == "" {
+		return out, true, nil
+	}
+	revs := args.Old + ".." + headsPrefix + args.Source
+	commits, err := logCommits(ctx, q.Target, revs)
+	if err != nil {
+		return out, true, err
+	}
+	out.Commits = commits
+	if n, err := countCommits(ctx, q.Target, revs); err == nil {
+		out.More = max(n-len(commits), 0)
+	}
+	return out, true, nil
 }
 
 func (a *app) answerQueueAsk(ctx context.Context, workspaceID string, args landAnswerArgs) error {
