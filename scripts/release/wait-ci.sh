@@ -10,10 +10,11 @@ SHA="$1"
 APPEAR_SECONDS="${WAIT_CI_APPEAR_SECONDS:-300}"
 TOTAL_SECONDS="${WAIT_CI_TOTAL_SECONDS:-3600}"
 INTERVAL="${WAIT_CI_INTERVAL:-20}"
+GH="${SHIP_GH:-gh}"
 
 start=$SECONDS
 while :; do
-  run="$(gh run list --workflow ci.yml --commit "$SHA" --event push --limit 1 --json databaseId,status,conclusion -q '.[0] | select(.) | "\(.databaseId) \(.status) \(.conclusion)"')"
+  run="$("$GH" run list --workflow ci.yml --event push --limit 50 --json databaseId,headSha,status,conclusion -q "map(select(.headSha == \"$SHA\"))[0] | select(.) | \"\\(.databaseId) \\(.status) \\(.conclusion)\"")"
   elapsed=$((SECONDS - start))
   if [[ -z "$run" ]]; then
     if ((elapsed >= APPEAR_SECONDS)); then
