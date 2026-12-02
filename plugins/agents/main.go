@@ -53,6 +53,7 @@ type app struct {
 	loaded       chan struct{}
 	quit         chan struct{}
 	halting      atomic.Bool
+	closeAfter   atomic.Int64
 	notes        *notifier
 	groups       *groups
 	codePanel    bool
@@ -326,11 +327,12 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 	a.recheckSetup()
 	a.resumeClones()
 	go a.landingAtStart()
+	a.loadCloseAfter(ctx)
 	if err := a.renderSettings(ctx); err != nil {
 		fmt.Fprintln(os.Stderr, "agents: render settings:", err)
 	}
 	go a.suspendIdleLoop(envDelay(suspendAfterEnv, suspendAfter))
-	go a.closeDoneLoop(envDelay(closeAfterEnv, closeAfter))
+	go a.closeDoneLoop()
 	go a.deleteOldLoop(envDelay(deleteAfterEnv, deleteAfter))
 	go a.prCheckLoop(envDelay(prCheckEnv, prCheckEvery))
 	go a.landQueueLoop(envDelay(queueLoopEnv, queueLoopEvery))

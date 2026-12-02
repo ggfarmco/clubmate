@@ -17,28 +17,28 @@ import (
 var errParentBranch = errors.New("the parent's branch can't be resolved")
 
 const (
-	closeAfter    = time.Hour
-	closeAfterEnv = "CLUBMATE_AGENTS_CLOSE_AFTER"
-	closeGateEnv  = "CLUBMATE_AGENTS_CLOSE_GATE"
-	closeGatePoll = 20 * time.Millisecond
+	closeAfterDefault = time.Hour
+	closeAfterEnv     = "CLUBMATE_AGENTS_CLOSE_AFTER"
+	closeGateEnv      = "CLUBMATE_AGENTS_CLOSE_GATE"
+	closeGatePoll     = 20 * time.Millisecond
 )
 
 type ownedJob struct {
 	Owner string `json:"owner"`
 }
 
-func (a *app) closeDoneLoop(after time.Duration) {
-	if after <= 0 {
-		return
-	}
-	t := time.NewTicker(max(min(suspendTick, after/2), time.Millisecond))
+func (a *app) closeDoneLoop() {
+	t := time.NewTimer(a.closeTick())
 	defer t.Stop()
 	for {
 		select {
 		case <-a.quit:
 			return
 		case <-t.C:
-			a.closeDone(after)
+			if after := time.Duration(a.closeAfter.Load()); after > 0 {
+				a.closeDone(after)
+			}
+			t.Reset(a.closeTick())
 		}
 	}
 }
