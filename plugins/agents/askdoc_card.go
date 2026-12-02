@@ -18,6 +18,8 @@ const (
 	askAnsweredHead = "✓ Answered"
 	askDismissHead  = "✕ Dismissed"
 	askCancelHead   = "✕ Cancelled"
+	askReplacedHead = "↻ Sent again"
+	askReplacedLine = "answers moved to the new copy"
 )
 
 type askDocEntry struct {
@@ -184,6 +186,9 @@ func askRecordOf(d *askDocState) *askRecordView {
 		}
 	default:
 		r.Head = askCancelHead + " · " + d.Title
+		if d.By != "" {
+			r.Head = strings.Join([]string{askReplacedHead, d.Title, askReplacedLine}, " · ")
+		}
 	}
 	return r
 }

@@ -60,6 +60,7 @@ type askDocResult struct {
 	Status   string   `json:"status"`
 	Next     string   `json:"next"`
 	Warnings []string `json:"warnings,omitempty"`
+	Replaced []string `json:"replaced,omitempty"`
 }
 
 type askDocRead struct {
@@ -178,8 +179,13 @@ func (a *app) askDocCommand(ctx context.Context, cmd pluginsdk.CommandRun, args 
 	if err != nil {
 		return nil, err
 	}
-	request := a.askNew(s, askDocPayload{Title: cmp.Or(strings.TrimSpace(args.Title), doc.Title, filepath.Base(read.Path)), Path: read.Path, Source: read.HTML, Doc: doc})
-	return askDocResult{Request: request, Status: askStatusPending, Next: askNextText, Warnings: doc.Warnings}, nil
+	request, replaced := a.askNew(s, askDocPayload{Title: cmp.Or(strings.TrimSpace(args.Title), doc.Title, filepath.Base(read.Path)), Path: read.Path, Source: read.HTML, Doc: doc})
+	for _, old := range replaced {
+		if a.selectedIs(cmd.WorkspaceID, askNodeID(rec.ID, old)) {
+			_ = a.openAskPage(ctx, cmd.WorkspaceID, rec.ID, request, "")
+		}
+	}
+	return askDocResult{Request: request, Status: askStatusPending, Next: askNextText, Warnings: doc.Warnings, Replaced: replaced}, nil
 }
 
 func (a *app) askDeclined(rec record) string {
@@ -194,14 +200,31 @@ func (a *app) askDeclined(rec record) string {
 	return ""
 }
 
-func (a *app) askNew(s *session, p askDocPayload) string {
+func (a *app) askNew(s *session, p askDocPayload) (string, []string) {
 	s.mu.Lock()
 	s.loadLocked()
 	p.Request = askRequestPrefix + strconv.Itoa(len(s.askDocs)+1)
+	olds := s.waitingAt(p.Path)
+	if len(olds) > 0 {
+		p.Carry = carryAsk(olds, p.Doc)
+	}
 	s.recordLocked(s.actor(), kindAskDoc, p)
+	for _, d := range olds {
+		s.recordLocked(s.actor(), kindAskClosed, askClosed{Request: d.Request, State: askCancelled, By: p.Request})
+	}
 	s.mu.Unlock()
 	s.changed(changeStatus, true)
-	return p.Request
+	if p.Carry == nil {
+		return p.Request, nil
+	}
+	return p.Request, p.Carry.From
+}
+
+func (a *app) selectedIs(workspace, id string) bool {
+	p := a.workspaceState(workspace)
+	a.uiMu.Lock()
+	defer a.uiMu.Unlock()
+	return p.selected == id
 }
 
 func askAllowed(folders []string, worktree string) func(string) bool {
@@ -451,12 +474,17 @@ func (a *app) askDeliver(s *session, request, prompt string) error {
 	if err == nil {
 		return nil
 	}
-	state := askWaiting
-	if errors.Is(err, errClosed) {
-		state = askCancelled
-	}
+	closed := askClosed{Request: request, State: askWaiting}
 	s.mu.Lock()
-	s.recordLocked(actorUser, kindAskClosed, askClosed{Request: request, State: state})
+	switch _, d := s.askDocFor(request); {
+	case errors.Is(err, errClosed):
+		closed.State = askCancelled
+	case d != nil:
+		if by := s.handOverLocked(d); by != "" {
+			closed.State, closed.By = askCancelled, by
+		}
+	}
+	s.recordLocked(actorUser, kindAskClosed, closed)
 	s.mu.Unlock()
 	s.changed(changeStatus, true)
 	return err
