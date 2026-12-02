@@ -12,6 +12,7 @@ import (
 
 const (
 	MaxAskBytes   = 4 << 20
+	maxProblems   = 50
 	maxHeader     = 12
 	maxChartRows  = 50
 	maxExcerpt    = 200
@@ -69,7 +70,6 @@ var (
 	htmlTags   = tagTable()
 	inlineTags = set("a", "b", "strong", "i", "em", "code", "kbd", "mark", "sub", "sup", "del", "ins", "span", "br", "img", "svg")
 	textTags   = set("b", "strong", "i", "em", "code", "kbd", "mark", "sub", "sup", "del", "ins", "span", "br")
-	wrapTags   = set("html", "head", "body", "title", "meta")
 	svgTags    = set("svg", "g", "path", "rect", "circle", "ellipse", "line", "polyline", "polygon", "text", "tspan", "title", "desc", "defs", "marker", "lineargradient", "stop", "use")
 	svgText    = set("text", "tspan", "title", "desc")
 	svgAttrs   = set(
@@ -97,6 +97,10 @@ var (
 )
 
 func (p *askParser) bad(n *html.Node, format string, args ...any) {
+	p.found++
+	if len(p.problems) >= maxProblems {
+		return
+	}
 	msg := fmt.Sprintf(format, args...)
 	if n != nil {
 		if line, ok := p.lines[n]; ok {

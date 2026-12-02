@@ -280,7 +280,7 @@ func (p *askParser) diagramFrame(n *html.Node, f *frame) bool {
 }
 
 func (p *askParser) diagramSource(n *html.Node) string {
-	for _, c := range findAllElems(n) {
+	for _, c := range findAll(n, "") {
 		p.textOnly(c, "<pre>")
 	}
 	return rawText(n)
@@ -295,17 +295,6 @@ func (p *askParser) textOnly(c *html.Node, parent string) {
 	default:
 		p.notAllowed(c)
 	}
-}
-
-func findAllElems(n *html.Node) []*html.Node {
-	var out []*html.Node
-	for c := n.FirstChild; c != nil; c = c.NextSibling {
-		if c.Type == html.ElementNode {
-			out = append(out, c)
-		}
-		out = append(out, findAllElems(c)...)
-	}
-	return out
 }
 
 func (p *askParser) imageFrame(n *html.Node, f *frame) bool {
@@ -338,7 +327,7 @@ func (p *askParser) imageFrame(n *html.Node, f *frame) bool {
 func (p *askParser) chartFrame(n *html.Node, f *frame) bool {
 	kept := p.attrs(n)
 	p.frameIDs(n, f)
-	before := len(p.problems)
+	before := p.found
 	chart := &AskChart{}
 	for _, a := range kept {
 		switch a.Key {
@@ -374,7 +363,7 @@ func (p *askParser) chartFrame(n *html.Node, f *frame) bool {
 		return false
 	}
 	body := p.chartTable(tables[0], chart)
-	if len(p.problems) > before {
+	if p.found > before {
 		return false
 	}
 	f.kind = "chart"

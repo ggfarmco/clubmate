@@ -23,6 +23,8 @@ type askParser struct {
 	seen     map[string]bool
 	askIDs   map[string]bool
 	slugs    map[string]bool
+	slugNext map[string]int
+	found    int
 	figByRef map[string]string
 	abouts   []aboutRef
 	noText   []aboutRef
@@ -47,6 +49,7 @@ func newAskParser(src []byte, root *html.Node, opts AskOptions) *askParser {
 		seen:     map[string]bool{},
 		askIDs:   map[string]bool{},
 		slugs:    map[string]bool{},
+		slugNext: map[string]int{},
 		figByRef: map[string]string{},
 	}
 }
@@ -148,7 +151,10 @@ func (p *askParser) run(root *html.Node) (AskDoc, error) {
 		p.doc.Body = strings.Join(pieces, "\n") + "\n"
 	}
 	p.finish()
-	if len(p.problems) > 0 {
+	if p.found > 0 {
+		if more := p.found - len(p.problems); more > 0 {
+			p.problems = append(p.problems, fmt.Sprintf("and %d more", more))
+		}
 		return AskDoc{}, &AskError{Problems: p.problems}
 	}
 	if title == "" {

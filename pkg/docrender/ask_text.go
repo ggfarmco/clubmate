@@ -164,7 +164,7 @@ func elems(n *html.Node) []*html.Node {
 func findAll(n *html.Node, name string) []*html.Node {
 	var out []*html.Node
 	for c := n.FirstChild; c != nil; c = c.NextSibling {
-		if c.Type == html.ElementNode && c.Data == name {
+		if c.Type == html.ElementNode && (name == "" || c.Data == name) {
 			out = append(out, c)
 		}
 		out = append(out, findAll(c, name)...)

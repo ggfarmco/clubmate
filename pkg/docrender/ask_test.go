@@ -143,6 +143,27 @@ func TestParseAskListsEveryProblemWithItsLine(t *testing.T) {
 	assert.True(t, strings.HasPrefix(got[1], "line 3: "), got[1])
 }
 
+func TestParseAskCapsTheProblemList(t *testing.T) {
+	got := problems(t, context+strings.Repeat("<x></x>", 60)+question)
+	require.Len(t, got, 51)
+	assert.Equal(t, "and 10 more", got[50])
+}
+
+func TestParseAskKeepsHeadingIDsUnique(t *testing.T) {
+	doc, err := parse(t, strings.Repeat("<h2>x</h2>", 3)+`<h2 id="x-1">y</h2>`+context+question)
+	require.NoError(t, err)
+	assert.Contains(t, doc.Body, `<h2 id="x">`)
+	assert.Contains(t, doc.Body, `<h2 id="x-2">`)
+	assert.Contains(t, doc.Body, `<h2 id="x-3">`)
+}
+
+func TestParseAskRefusesACSSEscapeInSVG(t *testing.T) {
+	for _, v := range []string{`\75 rl(https://x.test/a)`, `u\72l(https://x.test/a)`} {
+		got := problems(t, context+`<svg><rect fill="`+v+`"/></svg>`+question)
+		assert.Contains(t, strings.Join(got, "\n"), "backslash")
+	}
+}
+
 func ask(attrs, body string) string {
 	return fmt.Sprintf(`<cm-ask %s>Which?%s</cm-ask>`, attrs, body)
 }
