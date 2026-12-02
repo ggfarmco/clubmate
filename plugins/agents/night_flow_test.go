@@ -40,7 +40,7 @@ func (f *fixture) nightSession(t *testing.T, workspace, dir string) string {
 	var out struct {
 		Session string `json:"session"`
 	}
-	require.NoError(t, f.run(t, workspace, "agents.night-spawn", map[string]any{"dir": dir, "kind": "sleep"}, &out))
+	require.NoError(t, f.run(t, workspace, "agents.night-spawn", map[string]any{"dir": dir, "kind": "improve"}, &out))
 	require.NotEmpty(t, out.Session)
 	return out.Session
 }
@@ -57,36 +57,21 @@ func rowIDs(raw json.RawMessage) []string {
 	return out
 }
 
-const (
-	sleepMatch   = "digest.md is one"
-	improveMatch = "digest/ holds"
-)
+const improveMatch = "digest/ holds"
 
 type nightRig struct {
 	*fixture
-	workspace, home, memory, sleepGate, improveGate string
+	workspace, home, improveGate string
 }
 
 func startRig(t *testing.T, env []string, steps ...map[string]any) *nightRig {
 	t.Helper()
-	return startRigIn(t, newRepo(t), env, steps...)
-}
-
-func startRigIn(t *testing.T, repo string, env []string, steps ...map[string]any) *nightRig {
-	t.Helper()
 	home, err := filepath.EvalSymlinks(t.TempDir())
 	require.NoError(t, err)
-	memory := filepath.Join(home, "memory")
-	require.NoError(t, os.MkdirAll(memory, 0o700))
-	require.NoError(t, os.MkdirAll(filepath.Join(home, ".claude"), 0o700))
-	write(t, filepath.Join(memory, "MEMORY.md"), "old")
-	raw, err := json.Marshal(map[string]string{"autoMemoryDirectory": memory})
-	require.NoError(t, err)
-	write(t, filepath.Join(home, ".claude", "settings.json"), string(raw))
-	r := &nightRig{home: home, memory: memory, sleepGate: filepath.Join(home, "sleep-gate"), improveGate: filepath.Join(home, "improve-gate")}
-	script := slices.Concat(steps, []map[string]any{{"match": sleepMatch, "wait": r.sleepGate}, {"match": improveMatch, "wait": r.improveGate}}, nightEcho)
+	r := &nightRig{home: home, improveGate: filepath.Join(home, "improve-gate")}
+	script := slices.Concat(steps, []map[string]any{{"match": improveMatch, "wait": r.improveGate}}, nightEcho)
 	r.fixture = startNight(t, append(env, "HOME="+home), script)
-	r.workspace = r.fixture.workspace(t, repo)
+	r.workspace = r.fixture.workspace(t, newRepo(t))
 	selfRepo(t, r.fixture)
 	return r
 }
@@ -108,18 +93,18 @@ func (r *nightRig) runNight(t *testing.T) {
 	testutil.Eventually(t, func() bool { return r.run(t, r.workspace, "agents.night-run", nil, nil) == nil }, wait)
 }
 
-func (r *nightRig) nights(t *testing.T, workspace, kind string) []record {
+func (r *nightRig) nights(t *testing.T, workspace string) []record {
 	t.Helper()
 	var list []record
 	require.NoError(t, r.run(t, workspace, "agents.sessions", map[string]any{}, &list))
-	return slices.DeleteFunc(list, func(rec record) bool { return rec.Night != kind })
+	return slices.DeleteFunc(list, func(rec record) bool { return rec.Night != "improve" })
 }
 
-func (r *nightRig) night(t *testing.T, kind string) record {
+func (r *nightRig) improveIn(t *testing.T, workspace string) record {
 	t.Helper()
 	var got record
 	testutil.Eventually(t, func() bool {
-		list := r.nights(t, r.workspace, kind)
+		list := r.nights(t, workspace)
 		if len(list) == 0 {
 			return false
 		}
@@ -129,20 +114,25 @@ func (r *nightRig) night(t *testing.T, kind string) record {
 	return got
 }
 
+func (r *nightRig) improve(t *testing.T) record {
+	t.Helper()
+	return r.improveIn(t, r.workspace)
+}
+
 func (r *nightRig) declare(t *testing.T, rec record, summary string) {
 	t.Helper()
-	require.NoError(t, r.runAs(t, r.workspace, rec.ID, "agents.self-declare", map[string]any{"summary": summary, "why": "the user asked twice"}, nil))
+	require.NoError(t, r.runAs(t, rec.Workspace, rec.ID, "agents.self-declare", map[string]any{"summary": summary, "why": "the user asked twice"}, nil))
 }
 
-func (r *nightRig) tidyMemory(t *testing.T, sleep record) {
+func (r *nightRig) brief(t *testing.T, improve record) {
 	t.Helper()
-	write(t, filepath.Join(sleep.Worktree, "memory", "0", "MEMORY.md"), "new")
-	r.declare(t, sleep, "merged two notes")
+	write(t, filepath.Join(improve.Worktree, "prompt.md"), "be brief")
+	r.declare(t, improve, "shorter replies")
 }
 
-func (r *nightRig) open(t *testing.T, gate string) {
+func (r *nightRig) open(t *testing.T) {
 	t.Helper()
-	write(t, gate, "")
+	write(t, r.improveGate, "")
 }
 
 func (r *nightRig) reviewed(t *testing.T, count int) {
@@ -152,39 +142,21 @@ func (r *nightRig) reviewed(t *testing.T, count int) {
 	}, wait)
 }
 
-func (r *nightRig) fullNight(t *testing.T) (record, record) {
+func (r *nightRig) fullNight(t *testing.T) record {
 	t.Helper()
 	r.enable(t)
 	r.day(t, r.workspace)
 	r.runNight(t)
-	sleep := r.night(t, "sleep")
-	r.tidyMemory(t, sleep)
-	r.open(t, r.sleepGate)
-	improve := r.night(t, "improve")
-	write(t, filepath.Join(improve.Worktree, "prompt.md"), "be brief")
-	r.declare(t, improve, "shorter replies")
-	r.open(t, r.improveGate)
+	improve := r.improve(t)
+	r.brief(t, improve)
+	r.open(t)
 	r.reviewed(t, 1)
-	return sleep, improve
+	return improve
 }
 
 func (r *nightRig) reviews(t *testing.T) []notePost {
 	t.Helper()
 	return slices.DeleteFunc(r.notes(t), func(n notePost) bool { return n.Title != "Night review" })
-}
-
-func (r *nightRig) projectMemory(t *testing.T, repo string) string {
-	t.Helper()
-	escaped := strings.Map(func(c rune) rune {
-		if c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' {
-			return c
-		}
-		return '-'
-	}, repo)
-	dir := filepath.Join(r.home, ".claude", "projects", escaped, "memory")
-	require.NoError(t, os.MkdirAll(dir, 0o700))
-	write(t, filepath.Join(dir, "MEMORY.md"), "old")
-	return dir
 }
 
 func (r *nightRig) gone(t *testing.T, dir string) {
@@ -193,11 +165,6 @@ func (r *nightRig) gone(t *testing.T, dir string) {
 		_, err := os.Stat(dir)
 		return errors.Is(err, os.ErrNotExist)
 	}, wait)
-}
-
-func (r *nightRig) noImprove(t *testing.T) {
-	t.Helper()
-	testutil.Never(t, func() bool { return len(r.nights(t, r.workspace, "improve")) > 0 }, time.Second)
 }
 
 func (r *nightRig) selfFile(t *testing.T, name string) string {
@@ -221,7 +188,7 @@ func lastAgentText(entries []entry) string {
 	return ""
 }
 
-func TestNightRunsSleepThenImprove(t *testing.T) {
+func TestNightRunsImprove(t *testing.T) {
 	t.Parallel()
 	r := startRig(t, nil)
 	r.enable(t)
@@ -229,90 +196,63 @@ func TestNightRunsSleepThenImprove(t *testing.T) {
 
 	r.runNight(t)
 
-	sleep := r.night(t, "sleep")
-	assert.Contains(t, readFile(t, filepath.Join(sleep.Worktree, "digest.md")), "work")
-	workspace, err := r.h.Svc.GetWorkspace(t.Context(), r.workspace)
-	require.NoError(t, err)
-	created := r.waitCall(t, "session/new", func(c fakeCall) bool { return strings.Contains(string(c.Params), sleep.Worktree) })
-	var params struct {
-		AdditionalDirectories []string `json:"additionalDirectories"`
-	}
-	require.NoError(t, json.Unmarshal(created.Params, &params))
-	assert.Equal(t, workspace.Roots(), params.AdditionalDirectories)
-	assert.Empty(t, r.nights(t, r.workspace, "improve"))
-	r.tidyMemory(t, sleep)
-	r.open(t, r.sleepGate)
-
-	improve := r.night(t, "improve")
-	assert.Equal(t, "new", readFile(t, filepath.Join(r.memory, "MEMORY.md")))
-	assert.Equal(t, "closed", r.waitStatus(t, r.workspace, sleep.ID, "closed").Status)
-	assert.NoDirExists(t, sleep.Worktree)
-	assert.NoDirExists(t, sleep.Worktree+".git")
-	assert.FileExists(t, filepath.Join(improve.Worktree, "digest", "demo.md"))
+	improve := r.improve(t)
+	assert.Contains(t, readFile(t, filepath.Join(improve.Worktree, "digest", "demo.md")), "work")
 	assert.NoFileExists(t, filepath.Join(improve.Worktree, ".git"))
-	assert.DirExists(t, filepath.Join(r.h.Dirs.PluginState("agents"), "self", "memory-patches"))
 	assert.NoDirExists(t, filepath.Join(improve.Worktree, "memory-patches"))
-	write(t, filepath.Join(improve.Worktree, "prompt.md"), "be brief")
-	r.declare(t, improve, "shorter replies")
-	r.open(t, r.improveGate)
+	r.brief(t, improve)
+	r.open(t)
 
 	r.reviewed(t, 1)
+	assert.Len(t, r.calls(t, "session/new"), 2)
 	assert.Equal(t, "be brief", r.selfFile(t, "prompt.md"))
-	view := r.transcript(t, r.workspace, improve.ID)
-	report := lastAgentText(view.Entries)
+	report := lastAgentText(r.transcript(t, r.workspace, improve.ID).Entries)
 	assert.Contains(t, report, "shorter replies")
-	assert.Contains(t, report, "merged two notes")
 	assert.Contains(t, report, "+be brief")
-	assert.Equal(t, 2, r.session(t, r.workspace, improve.ID).OpenCount)
+	assert.Equal(t, 1, r.session(t, r.workspace, improve.ID).OpenCount)
 	assert.Contains(t, r.selfFile(t, filepath.Join("reports", time.Now().Format(time.DateOnly)+".md")), "+be brief")
-	assert.Contains(t, r.notes(t), notePost{Workspace: r.workspace, Session: improve.ID, Title: "Night review", Message: "2 changes", Kind: "done"})
+	assert.Contains(t, r.notes(t), notePost{Workspace: r.workspace, Session: improve.ID, Title: "Night review", Message: "1 change", Kind: "done"})
 	assert.Contains(t, r.settingsTree(t), "self-reset")
+}
+
+func TestNightRunsInHomeWithEveryDigest(t *testing.T) {
+	t.Parallel()
+	r := startRig(t, nil)
+	home, err := r.h.Svc.EnsureHome(t.Context())
+	require.NoError(t, err)
+	r.subscribe(t, home.ID)
+	other := r.fixture.workspace(t, newRepo(t))
+	require.NoError(t, r.h.Svc.TouchWorkspace(t.Context(), r.workspace))
+	r.enable(t)
+	r.day(t, r.workspace)
+	r.day(t, other)
+
+	r.runNight(t)
+
+	improve := r.improveIn(t, home.ID)
+	digests, err := os.ReadDir(filepath.Join(improve.Worktree, "digest"))
+	require.NoError(t, err)
+	assert.Len(t, digests, 2)
+	assert.Empty(t, r.nights(t, r.workspace))
+	r.open(t)
+	testutil.Eventually(t, func() bool {
+		return slices.ContainsFunc(r.reviews(t), func(n notePost) bool { return n.Workspace == home.ID })
+	}, wait)
 }
 
 func TestOfferUndoesWithoutATurn(t *testing.T) {
 	t.Parallel()
 	r := startRig(t, nil)
-	_, improve := r.fullNight(t)
+	improve := r.fullNight(t)
 	prompts := len(r.calls(t, "session/prompt"))
 	items := r.openEntry(t, r.workspace, improve.ID).Items
-	require.Len(t, items, 2)
+	require.Len(t, items, 1)
 
-	require.NoError(t, r.run(t, r.workspace, "agents.open-answer", map[string]any{"session": improve.ID, "offers": []string{items[0].ID, items[1].ID}}, nil))
+	require.NoError(t, r.run(t, r.workspace, "agents.open-answer", map[string]any{"session": improve.ID, "offers": []string{items[0].ID}}, nil))
 
 	assert.Empty(t, r.selfFile(t, "prompt.md"))
-	assert.Equal(t, "old", readFile(t, filepath.Join(r.memory, "MEMORY.md")))
 	assert.Equal(t, 0, r.session(t, r.workspace, improve.ID).OpenCount)
 	testutil.Never(t, func() bool { return len(r.calls(t, "session/prompt")) > prompts }, 500*time.Millisecond)
-}
-
-func TestUndoneMemoryReachesTheNextSleep(t *testing.T) {
-	t.Parallel()
-	r := startRig(t, nil)
-	first, improve := r.fullNight(t)
-	items := r.openEntry(t, r.workspace, improve.ID).Items
-	require.NoError(t, r.run(t, r.workspace, "agents.open-answer", map[string]any{"session": improve.ID, "offers": []string{items[1].ID}}, nil))
-	require.NoError(t, os.Remove(r.sleepGate))
-
-	r.day(t, r.workspace)
-	r.runNight(t)
-
-	var sleep record
-	testutil.Eventually(t, func() bool {
-		sleep = r.night(t, "sleep")
-		return sleep.ID != first.ID
-	}, wait)
-	testutil.Eventually(t, func() bool {
-		_, err := os.Stat(filepath.Join(sleep.Worktree, "rejected.md"))
-		return err == nil
-	}, wait)
-	rejected := readFile(t, filepath.Join(sleep.Worktree, "rejected.md"))
-	assert.Contains(t, rejected, "merged two notes")
-	assert.Contains(t, rejected, "+new")
-	assert.NotContains(t, rejected, "shorter replies")
-	r.waitCall(t, "session/prompt", func(c fakeCall) bool {
-		return strings.Contains(promptText(t, c), "rejected.md lists cleanups the user undid in this project. Don't repeat them.")
-	})
-	r.open(t, r.sleepGate)
 }
 
 func TestNightLogsGoWithTheirSandbox(t *testing.T) {
@@ -321,40 +261,35 @@ func TestNightLogsGoWithTheirSandbox(t *testing.T) {
 	r.enable(t)
 	r.day(t, r.workspace)
 	r.runNight(t)
-	sleep := r.night(t, "sleep")
+	improve := r.improve(t)
 	projects := filepath.Join(r.home, ".claude", "projects")
 	logDir := func(path string) string { return filepath.Join(projects, nonWord.ReplaceAllString(path, "-")) }
 	log := func(dir string) {
 		require.NoError(t, os.MkdirAll(dir, 0o700))
 		write(t, filepath.Join(dir, "s.jsonl"), "digest")
 	}
-	log(logDir(sleep.Worktree))
-	real, err := filepath.EvalSymlinks(sleep.Worktree)
+	log(logDir(improve.Worktree))
+	real, err := filepath.EvalSymlinks(improve.Worktree)
 	require.NoError(t, err)
 	log(logDir(real))
 	other := filepath.Join(projects, "-Users-me-work")
 	log(other)
-	r.open(t, r.sleepGate)
-	improve := r.night(t, "improve")
-	log(logDir(improve.Worktree))
-	r.open(t, r.improveGate)
+	r.open(t)
 	r.reviewed(t, 1)
-
-	assert.NoDirExists(t, logDir(sleep.Worktree))
-	assert.NoDirExists(t, logDir(real))
 	assert.DirExists(t, logDir(improve.Worktree), "the Improve session stays until the next night")
-	assert.DirExists(t, other)
 
 	r.day(t, r.workspace)
 	r.runNight(t)
+
 	r.gone(t, logDir(improve.Worktree))
+	r.gone(t, logDir(real))
 	assert.DirExists(t, other)
 }
 
 func TestDeclareRefusedOnceTheNightApplied(t *testing.T) {
 	t.Parallel()
 	r := startRig(t, nil)
-	_, improve := r.fullNight(t)
+	improve := r.fullNight(t)
 	write(t, filepath.Join(improve.Worktree, "prompt.md"), "later")
 
 	err := r.runAs(t, r.workspace, improve.ID, "agents.self-declare", map[string]any{"summary": "too late"}, nil)
@@ -365,13 +300,13 @@ func TestDeclareRefusedOnceTheNightApplied(t *testing.T) {
 func TestNightEmptyDigestStartsNothing(t *testing.T) {
 	t.Parallel()
 	r := startRig(t, nil)
-	_, improve := r.fullNight(t)
+	improve := r.fullNight(t)
 	started := len(r.calls(t, "session/new"))
 
 	r.runNight(t)
 
 	testutil.Never(t, func() bool { return len(r.calls(t, "session/new")) > started }, time.Second)
-	assert.Equal(t, 2, r.session(t, r.workspace, improve.ID).OpenCount)
+	assert.Equal(t, 1, r.session(t, r.workspace, improve.ID).OpenCount)
 	assert.DirExists(t, improve.Worktree)
 }
 
@@ -383,25 +318,7 @@ func TestNightOffKeepsNothing(t *testing.T) {
 	err := r.run(t, r.workspace, "agents.night-run", nil, nil)
 
 	assert.ErrorContains(t, err, "self-improvement is off")
-	assert.Empty(t, r.nights(t, r.workspace, "sleep"))
-}
-
-func TestTurningOffMidNightAppliesNothing(t *testing.T) {
-	t.Parallel()
-	r := startRig(t, nil)
-	r.enable(t)
-	r.day(t, r.workspace)
-	r.runNight(t)
-	sleep := r.night(t, "sleep")
-	r.tidyMemory(t, sleep)
-
-	r.selfEvent(t, "self-enabled", false)
-	testutil.Eventually(t, func() bool { return strings.Contains(r.settingsTree(t), `"value":false`) }, wait)
-	r.open(t, r.sleepGate)
-
-	r.waitStatus(t, r.workspace, sleep.ID, "closed")
-	assert.Equal(t, "old", readFile(t, filepath.Join(r.memory, "MEMORY.md")))
-	r.noImprove(t)
+	assert.Empty(t, r.nights(t, r.workspace))
 }
 
 func TestTurningOffStopsARunningNight(t *testing.T) {
@@ -410,13 +327,15 @@ func TestTurningOffStopsARunningNight(t *testing.T) {
 	r.enable(t)
 	r.day(t, r.workspace)
 	r.runNight(t)
-	sleep := r.night(t, "sleep")
+	improve := r.improve(t)
+	r.brief(t, improve)
 
 	r.selfEvent(t, "self-enabled", false)
 
-	r.waitStatus(t, r.workspace, sleep.ID, "closed")
+	r.waitStatus(t, r.workspace, improve.ID, "closed")
 	r.reviewed(t, 1)
 	assert.Equal(t, "Stopped: self-improvement is off", r.reviews(t)[0].Message)
+	assert.Empty(t, r.selfFile(t, "prompt.md"))
 }
 
 func TestRestartMidNight(t *testing.T) {
@@ -425,25 +344,24 @@ func TestRestartMidNight(t *testing.T) {
 	r.enable(t)
 	r.day(t, r.workspace)
 	r.runNight(t)
-	sleep := r.night(t, "sleep")
-	r.tidyMemory(t, sleep)
-	r.waitCall(t, "session/prompt", func(c fakeCall) bool { return strings.Contains(promptText(t, c), sleepMatch) })
+	improve := r.improve(t)
+	r.brief(t, improve)
+	r.waitCall(t, "session/prompt", func(c fakeCall) bool { return strings.Contains(promptText(t, c), improveMatch) })
 	prompts := len(r.calls(t, "session/prompt"))
 
 	r.restartPlugin(t, r.workspace)
 
-	r.waitStatus(t, r.workspace, sleep.ID, "closed")
-	r.gone(t, sleep.Worktree)
-	r.gone(t, sleep.Worktree+".git")
+	r.waitStatus(t, r.workspace, improve.ID, "closed")
+	r.gone(t, improve.Worktree)
+	r.gone(t, improve.Worktree+".git")
 	r.reviewed(t, 1)
 	assert.Equal(t, notePost{Workspace: r.workspace, Title: "Night review", Message: "Stopped: Clubmate restarted during the night", Kind: "done"}, r.reviews(t)[0])
-	assert.Equal(t, "old", readFile(t, filepath.Join(r.memory, "MEMORY.md")))
+	assert.Empty(t, r.selfFile(t, "prompt.md"))
 	testutil.Never(t, func() bool { return len(r.calls(t, "session/prompt")) > prompts }, time.Second)
-	assert.Empty(t, r.nights(t, r.workspace, "improve"))
 
 	r.day(t, r.workspace)
 	r.runNight(t)
-	testutil.Eventually(t, func() bool { return r.night(t, "sleep").ID != sleep.ID }, wait)
+	testutil.Eventually(t, func() bool { return r.improve(t).ID != improve.ID }, wait)
 }
 
 func TestFailedNightLosesNoDay(t *testing.T) {
@@ -452,50 +370,29 @@ func TestFailedNightLosesNoDay(t *testing.T) {
 	r.enable(t)
 	r.day(t, r.workspace)
 	r.runNight(t)
-	stopped := r.night(t, "sleep")
+	stopped := r.improve(t)
 	r.restartPlugin(t, r.workspace)
 	r.reviewed(t, 1)
 
 	r.runNight(t)
 
-	var sleep record
+	var improve record
 	testutil.Eventually(t, func() bool {
-		sleep = r.night(t, "sleep")
-		return sleep.ID != stopped.ID
+		improve = r.improve(t)
+		return improve.ID != stopped.ID
 	}, wait)
-	assert.Contains(t, readFile(t, filepath.Join(sleep.Worktree, "digest.md")), "work")
-	r.open(t, r.sleepGate)
-	r.open(t, r.improveGate)
+	assert.Contains(t, readFile(t, filepath.Join(improve.Worktree, "digest", "demo.md")), "work")
+	r.open(t)
 }
 
 func TestFinishedNightMovesTheDigestOn(t *testing.T) {
 	t.Parallel()
 	r := startRig(t, nil)
-	sleep, _ := r.fullNight(t)
+	improve := r.fullNight(t)
 
 	r.runNight(t)
 
-	testutil.Never(t, func() bool { return r.night(t, "sleep").ID != sleep.ID }, time.Second)
-}
-
-func TestRestartAfterSleepLandedStillReports(t *testing.T) {
-	t.Parallel()
-	r := startRig(t, nil)
-	r.enable(t)
-	r.day(t, r.workspace)
-	r.runNight(t)
-	r.tidyMemory(t, r.night(t, "sleep"))
-	r.open(t, r.sleepGate)
-	improve := r.night(t, "improve")
-
-	r.restartPlugin(t, r.workspace)
-
-	r.reviewed(t, 1)
-	assert.Equal(t, "1 change, stopped early", r.reviews(t)[0].Message)
-	r.gone(t, improve.Worktree)
-	report := r.selfFile(t, filepath.Join("reports", time.Now().Format(time.DateOnly)+".md"))
-	assert.Contains(t, report, "- Memory: merged two notes")
-	assert.Contains(t, report, "Undo from any chat")
+	testutil.Never(t, func() bool { return r.improve(t).ID != improve.ID }, time.Second)
 }
 
 func TestSessionFailureEndsNight(t *testing.T) {
@@ -504,8 +401,8 @@ func TestSessionFailureEndsNight(t *testing.T) {
 		name string
 		step map[string]any
 	}{
-		{"internal", map[string]any{"match": sleepMatch, "fail": "boom"}},
-		{"rate limit", map[string]any{"match": sleepMatch, "fail": "slow down", "errorKind": "rate_limited"}},
+		{"internal", map[string]any{"match": improveMatch, "fail": "boom"}},
+		{"rate limit", map[string]any{"match": improveMatch, "fail": "slow down", "errorKind": "rate_limited"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -515,13 +412,11 @@ func TestSessionFailureEndsNight(t *testing.T) {
 
 			r.runNight(t)
 
-			sleep := r.night(t, "sleep")
-			r.waitStatus(t, r.workspace, sleep.ID, "closed")
-			r.gone(t, sleep.Worktree)
-			assert.Equal(t, "old", readFile(t, filepath.Join(r.memory, "MEMORY.md")))
-			r.noImprove(t)
+			improve := r.improve(t)
+			r.waitStatus(t, r.workspace, improve.ID, "closed")
+			r.gone(t, improve.Worktree)
 			assert.Len(t, r.calls(t, "session/prompt"), 2)
-			assert.NotContains(t, r.logText(t, sleep.ID), "retrying")
+			assert.NotContains(t, r.logText(t, improve.ID), "retrying")
 			r.reviewed(t, 1)
 			got := r.reviews(t)[0]
 			assert.Contains(t, got.Message, "Stopped: a night session failed")
@@ -531,35 +426,14 @@ func TestSessionFailureEndsNight(t *testing.T) {
 	}
 }
 
-func TestSessionLimitEndsOnlyThatSession(t *testing.T) {
-	t.Parallel()
-	r := startRig(t, []string{"CLUBMATE_AGENTS_NIGHT_SESSION_LIMIT=5s"})
-	r.enable(t)
-	r.day(t, r.workspace)
-	r.open(t, r.improveGate)
-	r.runNight(t)
-	sleep := r.night(t, "sleep")
-	r.tidyMemory(t, sleep)
-
-	improve := r.night(t, "improve")
-
-	r.reviewed(t, 1)
-	assert.Equal(t, "closed", r.session(t, r.workspace, sleep.ID).Status)
-	assert.Equal(t, "old", readFile(t, filepath.Join(r.memory, "MEMORY.md")))
-	assert.Contains(t, lastAgentText(r.transcript(t, r.workspace, improve.ID).Entries), "demo: a night session reached its time limit")
-	assert.Equal(t, "Nothing landed, see the report", r.reviews(t)[0].Message)
-}
-
 func TestImproveAtItsLimitStillReports(t *testing.T) {
 	t.Parallel()
 	r := startRig(t, []string{"CLUBMATE_AGENTS_NIGHT_SESSION_LIMIT=3s"})
 	r.enable(t)
 	r.day(t, r.workspace)
-	r.open(t, r.sleepGate)
 	r.runNight(t)
-	improve := r.night(t, "improve")
-	write(t, filepath.Join(improve.Worktree, "prompt.md"), "be brief")
-	r.declare(t, improve, "shorter replies")
+	improve := r.improve(t)
+	r.brief(t, improve)
 
 	r.reviewed(t, 1)
 
@@ -569,45 +443,20 @@ func TestImproveAtItsLimitStillReports(t *testing.T) {
 	assert.Equal(t, "closed", r.session(t, r.workspace, improve.ID).Status)
 }
 
-func TestStoppedAfterSleepLandedStillReports(t *testing.T) {
-	t.Parallel()
-	older := newRepo(t)
-	r := startRigIn(t, older, nil, map[string]any{"match": older, "fail": "boom"})
-	require.NoError(t, os.Remove(filepath.Join(r.home, ".claude", "settings.json")))
-	r.projectMemory(t, older)
-	newer := newRepo(t)
-	memory := r.projectMemory(t, newer)
-	first := r.workspace
-	r.workspace = r.fixture.workspace(t, newer)
-	r.enable(t)
-	r.day(t, first)
-	r.day(t, r.workspace)
-	r.runNight(t)
-	r.tidyMemory(t, r.night(t, "sleep"))
-
-	r.open(t, r.sleepGate)
-
-	r.reviewed(t, 1)
-	assert.Equal(t, notePost{Workspace: r.workspace, Title: "Night review", Message: "1 change, stopped early", Kind: "done"}, r.reviews(t)[0])
-	assert.Equal(t, "new", readFile(t, filepath.Join(memory, "MEMORY.md")))
-	assert.Contains(t, r.selfFile(t, filepath.Join("reports", time.Now().Format(time.DateOnly)+".md")), "merged two notes")
-	r.noImprove(t)
-}
-
-func TestCancelledSleepAppliesNothing(t *testing.T) {
+func TestCancelledImproveAppliesNothing(t *testing.T) {
 	t.Parallel()
 	r := startRig(t, nil)
 	r.enable(t)
 	r.day(t, r.workspace)
 	r.runNight(t)
-	sleep := r.night(t, "sleep")
-	r.tidyMemory(t, sleep)
+	improve := r.improve(t)
+	r.brief(t, improve)
 
-	require.NoError(t, r.run(t, r.workspace, "agents.cancel", map[string]any{"session": sleep.ID}, nil))
+	require.NoError(t, r.run(t, r.workspace, "agents.cancel", map[string]any{"session": improve.ID}, nil))
 
-	r.waitStatus(t, r.workspace, sleep.ID, "closed")
-	assert.Equal(t, "old", readFile(t, filepath.Join(r.memory, "MEMORY.md")))
-	r.noImprove(t)
+	r.waitStatus(t, r.workspace, improve.ID, "closed")
+	r.reviewed(t, 1)
+	assert.Empty(t, r.selfFile(t, "prompt.md"))
 }
 
 func TestNightLimitEndsTheNight(t *testing.T) {
@@ -616,61 +465,28 @@ func TestNightLimitEndsTheNight(t *testing.T) {
 	r.enable(t)
 	r.day(t, r.workspace)
 	r.runNight(t)
-	sleep := r.night(t, "sleep")
+	improve := r.improve(t)
 
-	r.waitStatus(t, r.workspace, sleep.ID, "closed")
+	r.waitStatus(t, r.workspace, improve.ID, "closed")
 
-	r.noImprove(t)
 	r.reviewed(t, 1)
 	assert.Equal(t, "Stopped: the night reached its time limit", r.reviews(t)[0].Message)
-}
-
-func TestMovedMemoryIsSkippedAndReported(t *testing.T) {
-	t.Parallel()
-	r := startRig(t, nil)
-	r.enable(t)
-	r.day(t, r.workspace)
-	r.runNight(t)
-	sleep := r.night(t, "sleep")
-	r.tidyMemory(t, sleep)
-	write(t, filepath.Join(r.memory, "MEMORY.md"), "the user's own edit")
-	r.open(t, r.sleepGate)
-
-	improve := r.night(t, "improve")
-	r.open(t, r.improveGate)
-
-	r.reviewed(t, 1)
-	assert.Equal(t, "the user's own edit", readFile(t, filepath.Join(r.memory, "MEMORY.md")))
-	assert.Contains(t, lastAgentText(r.transcript(t, r.workspace, improve.ID).Entries), "memory changed during the night")
-}
-
-func TestNightSleepsOncePerMemoryDir(t *testing.T) {
-	t.Parallel()
-	r := startRig(t, nil)
-	older := r.workspace
-	r.workspace = r.fixture.workspace(t, newRepo(t))
-	r.day(t, older)
-
-	r.fullNight(t)
-
-	assert.Len(t, slices.Concat(r.nights(t, r.workspace, "sleep"), r.nights(t, older, "sleep")), 1)
 }
 
 func TestNextNightDeletesPrevious(t *testing.T) {
 	t.Parallel()
 	r := startRig(t, nil)
-	sleep, improve := r.fullNight(t)
+	improve := r.fullNight(t)
 	write(t, filepath.Join(improve.Worktree, "left-over"), "x")
 
 	r.day(t, r.workspace)
 	r.runNight(t)
 
 	r.reviewed(t, 2)
-	assert.Empty(t, r.session(t, r.workspace, sleep.ID).ID)
 	assert.Empty(t, r.session(t, r.workspace, improve.ID).ID)
 	assert.NoFileExists(t, filepath.Join(improve.Worktree, "left-over"))
 	assert.NoDirExists(t, filepath.Join(improve.Worktree, "reports"))
-	assert.Equal(t, "Nothing to change tonight.", lastAgentText(r.transcript(t, r.workspace, r.night(t, "improve").ID).Entries))
+	assert.Equal(t, "Nothing to change tonight.", lastAgentText(r.transcript(t, r.workspace, r.improve(t).ID).Entries))
 	assert.FileExists(t, filepath.Join(r.h.Dirs.PluginState("agents"), "self", "reports", time.Now().Format(time.DateOnly)+".md"))
 }
 
@@ -683,13 +499,12 @@ func TestReportCountsRefusedRequests(t *testing.T) {
 	r.enable(t)
 	r.day(t, r.workspace)
 	r.runNight(t)
-	r.open(t, r.sleepGate)
-	r.open(t, r.improveGate)
+	r.open(t)
 
 	r.reviewed(t, 1)
 
 	assert.Equal(t, "Nothing landed, see the report", r.reviews(t)[0].Message)
-	assert.Contains(t, lastAgentText(r.transcript(t, r.workspace, r.night(t, "improve").ID).Entries), "- Refused: 1")
+	assert.Contains(t, lastAgentText(r.transcript(t, r.workspace, r.improve(t).ID).Entries), "- Refused: 1")
 }
 
 func TestNightPermissionIsRejectedAtOnce(t *testing.T) {
@@ -937,7 +752,7 @@ func TestNightSpawnNeedsTheTestSwitch(t *testing.T) {
 	f := start(t, map[string]any{"prompt": nightEcho})
 	workspace := f.workspace(t, newRepo(t))
 
-	err := f.run(t, workspace, "agents.night-spawn", map[string]any{"dir": t.TempDir(), "kind": "sleep"}, nil)
+	err := f.run(t, workspace, "agents.night-spawn", map[string]any{"dir": t.TempDir(), "kind": "improve"}, nil)
 
 	require.Error(t, err)
 	assert.Empty(t, f.calls(t, "session/new"))

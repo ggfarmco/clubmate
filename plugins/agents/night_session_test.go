@@ -10,7 +10,7 @@ import (
 
 func TestNightMetaIsConfined(t *testing.T) {
 	t.Parallel()
-	m := sessionMeta(record{ID: "n", Night: nightSleep, SystemPrompt: "x", Allow: []string{"Edit(//d/**)"}}, "", selfParts{Prompt: "self"}, false, false)
+	m := sessionMeta(record{ID: "n", Night: nightImprove, SystemPrompt: "x", Allow: []string{"Edit(//d/**)"}}, "", selfParts{Prompt: "self"}, false, false)
 	o := m.ClaudeCode.Options
 	assert.Equal(t, []string{"Read", "Grep", "Glob", "Edit", "Write"}, o.Tools)
 	assert.Equal(t, 60, o.MaxTurns)
@@ -33,7 +33,7 @@ func TestNightOutcomeTakesRejectOnceOrCancels(t *testing.T) {
 
 func TestNightSpecMustBeConfinable(t *testing.T) {
 	t.Parallel()
-	good := nightSpec{Kind: nightSleep, Workspace: "w", Dir: "/s", System: "x", Reads: []string{"/w"}}
+	good := nightSpec{Kind: nightImprove, Workspace: "w", Dir: "/s", System: "x", Reads: []string{"/w"}}
 	for _, bad := range []func(*nightSpec){
 		func(s *nightSpec) { s.Kind = "" },
 		func(s *nightSpec) { s.Dir = "" },

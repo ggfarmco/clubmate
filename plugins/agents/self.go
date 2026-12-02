@@ -27,7 +27,7 @@ const (
 	selfKey          = "self.enabled"
 	selfEnabledID    = "self-enabled"
 	selfResetID      = "self-reset"
-	selfHint         = "Once a day Claude reads all your sessions, then changes its own prompt, skills and project memory without asking. You get a report in the morning and can undo any change. Uses your Claude limit."
+	selfHint         = "Once a day Claude reads all your sessions, then changes its own prompt and skills without asking. You get a report in the morning and can undo any change. Uses your Claude limit."
 	selfResetConfirm = "Empty the agent's prompt and skills? Memory stays."
 )
 

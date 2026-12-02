@@ -13,7 +13,6 @@ import (
 )
 
 const (
-	nightSleep   = "sleep"
 	nightImprove = "improve"
 
 	nightMode     = "default"
@@ -60,7 +59,7 @@ func (a *app) spawnNight(spec nightSpec) (*session, error) {
 }
 
 func (s nightSpec) confinable() bool {
-	if s.Kind != nightSleep && s.Kind != nightImprove || s.System == "" {
+	if s.Kind != nightImprove || s.System == "" {
 		return false
 	}
 	return !slices.ContainsFunc(append([]string{s.Dir}, s.Reads...), func(dir string) bool { return !filepath.IsAbs(dir) })

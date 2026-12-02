@@ -80,12 +80,11 @@ var (
 		"-c", "core.autocrlf=false",
 	}
 
-	errNotNight     = errors.New("only a night session may declare changes")
-	errNoSummary    = errors.New("a change needs a summary")
-	errNoChange     = errors.New("nothing to declare")
-	errBadReverts   = errors.New("reverts must name a change in the self's history")
-	errSleepReverts = errors.New("a sleep session has nothing to revert")
-	errSandboxRepo  = errors.New("a git repository in the sandbox")
+	errNotNight    = errors.New("only a night session may declare changes")
+	errNoSummary   = errors.New("a change needs a summary")
+	errNoChange    = errors.New("nothing to declare")
+	errBadReverts  = errors.New("reverts must name a change in the self's history")
+	errSandboxRepo = errors.New("a git repository in the sandbox")
 )
 
 type selfChange struct {
@@ -96,6 +95,7 @@ type selfChange struct {
 	Workspace string    `json:"workspace"`
 	At        time.Time `json:"at"`
 	Undone    bool      `json:"undone"`
+	Lessons   bool      `json:"-"`
 }
 
 type applied struct {
@@ -150,9 +150,6 @@ func (a *app) declare(ctx context.Context, rec record, args declareArgs) (string
 	if summary == "" {
 		return "", errNoSummary
 	}
-	if rec.Night == nightSleep && args.Reverts != "" {
-		return "", errSleepReverts
-	}
 	a.declareMu.Lock()
 	defer a.declareMu.Unlock()
 	if s := a.session(rec.ID); s != nil && s.snapshot().NightSealed {
@@ -162,13 +159,7 @@ func (a *app) declare(ctx context.Context, rec record, args declareArgs) (string
 		return "", err
 	}
 	kind, reverts := selfKindEdit, ""
-	switch {
-	case rec.Night == nightSleep:
-		if err := dropEmptyMemory(rec.Worktree); err != nil {
-			return "", err
-		}
-		kind = selfKindMemory
-	case args.Reverts != "":
+	if args.Reverts != "" {
 		sha, err := a.self.resolve(ctx, args.Reverts)
 		if err != nil {
 			return "", err
@@ -208,6 +199,7 @@ func (x *selfStore) apply(ctx context.Context, sandbox string) (applied, error) 
 		if err != nil {
 			return out, err
 		}
+		landed.Lessons = !counts && landed.Kind == selfKindEdit
 		out.Changes = append(out.Changes, landed.selfChange)
 		if counts {
 			edits++
@@ -306,6 +298,17 @@ func (x *selfStore) check(ctx context.Context, c selfCommit, edits int) (bool, s
 		return false, dropEdits, nil
 	}
 	return counts, "", nil
+}
+
+func (x *selfStore) lessonsOnly(ctx context.Context, c selfChange) (bool, error) {
+	if c.Kind != selfKindEdit {
+		return false, nil
+	}
+	paths, err := x.touched(ctx, c.ID)
+	if err != nil {
+		return false, err
+	}
+	return len(paths) > 0 && !slices.ContainsFunc(paths, func(p selfPath) bool { return p.file != selfLessons }), nil
 }
 
 func (x *selfStore) pick(ctx context.Context, c selfCommit) (string, error) {
