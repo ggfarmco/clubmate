@@ -160,11 +160,10 @@ func (v *voice) start(ctx context.Context, workspace string, args startArgs) (st
 	if err := v.recognizer().Start(uid, lang, hintWords(where)); err != nil {
 		return startResult{}, err
 	}
-	phase := phaseLoading
+	u := &utterance{workspace: workspace, where: where, decoder: decoder, done: make(chan struct{}), state: State{Utterance: uid, Mode: mode, Phase: phaseLoading, Rev: 1}}
 	if v.recognizer().Ready() {
-		phase = phaseListening
+		u.state.Phase = phaseListening
 	}
-	u := &utterance{workspace: workspace, where: where, decoder: decoder, done: make(chan struct{}), state: State{Utterance: uid, Mode: mode, Phase: phase, Rev: 1}}
 	if mode == modeDictation {
 		u.clean = v.cleaner(v.loadDictionary(ctx))
 	}
