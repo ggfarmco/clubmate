@@ -7,9 +7,9 @@ import (
 )
 
 func (p *askParser) svgFrame(n *html.Node) (string, string, bool) {
-	before := len(p.problems)
+	before := p.found
 	out, title := p.svgOut(n, true)
-	return out, title, len(p.problems) == before
+	return out, title, p.found == before
 }
 
 func (p *askParser) svg(n *html.Node) (string, string) {
@@ -98,6 +98,10 @@ func (p *askParser) svgAttrs(n *html.Node) []html.Attribute {
 }
 
 func (p *askParser) badValue(n *html.Node, key, val string) bool {
+	if strings.Contains(val, `\`) {
+		p.bad(n, "<%s> in svg: %s holds a backslash", n.Data, key)
+		return true
+	}
 	lower := strings.ToLower(val)
 	if strings.Contains(lower, "javascript:") || strings.Contains(lower, "data:") {
 		p.bad(n, "<%s> in svg: %s holds a script or data: URL", n.Data, key)

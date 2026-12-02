@@ -333,3 +333,38 @@ func TestAskRefCacheDropsExpiredEntriesOnWrite(t *testing.T) {
 	assert.NotContains(t, c.by, "old")
 	assert.Len(t, c.at, 1)
 }
+
+func commitFile(t *testing.T, repo, content string) {
+	t.Helper()
+	require.NoError(t, os.WriteFile(filepath.Join(repo, "a.go"), []byte(content), 0o600))
+	for _, args := range [][]string{{"add", "."}, {"-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", content}} {
+		out, err := exec.Command("git", append([]string{"-C", repo}, args...)...).CombinedOutput()
+		require.NoError(t, err, string(out))
+	}
+}
+
+func TestAskExcerptReaderResolvesARefOncePerParse(t *testing.T) {
+	t.Parallel()
+	repo := unitRepo(t)
+	commitFile(t, repo, "one\n")
+	read := askExcerptReader(t.Context(), repo)
+	first, err := read("a.go", "HEAD", 1, 1)
+	require.NoError(t, err)
+	commitFile(t, repo, "two\n")
+
+	second, err := read("a.go", "HEAD", 1, 1)
+
+	require.NoError(t, err)
+	assert.Equal(t, first.Commit, second.Commit)
+	assert.Equal(t, []string{"one"}, second.Lines)
+}
+
+func TestAskExcerptReaderStopsWithItsContext(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	_, err := askExcerptReader(ctx, unitRepo(t))("a.go", "HEAD", 1, 1)
+
+	assert.ErrorIs(t, err, context.Canceled)
+}

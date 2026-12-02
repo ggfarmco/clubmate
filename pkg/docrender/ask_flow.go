@@ -250,7 +250,12 @@ func (p *askParser) heading(n *html.Node) string {
 			base = "h-" + base
 		}
 		id := base
-		for i := 1; p.slugs[id]; i++ {
+		if p.slugs[id] {
+			i := max(p.slugNext[base], 1)
+			for p.slugs[base+"-"+strconv.Itoa(i)] {
+				i++
+			}
+			p.slugNext[base] = i + 1
 			id = base + "-" + strconv.Itoa(i)
 		}
 		p.slugs[id] = true

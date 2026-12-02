@@ -35,7 +35,6 @@ const (
 	askChainWarning = "Several question cards in a row: put all your questions in one ask doc (agents_ask_doc) instead of another card."
 	askSummaryLead  = "Asks:"
 	askRefTTL       = 5 * time.Second
-	askBodyLimit    = 4 << 20
 	askHeadRef      = "HEAD"
 	askGitNotFound  = 128
 )
@@ -172,10 +171,10 @@ func (a *app) askDocCommand(ctx context.Context, cmd pluginsdk.CommandRun, args 
 	if err := a.host.RunCommand(ctx, cmdid.DocsRead, cmd.WorkspaceID, map[string]string{"path": file}, &read); err != nil {
 		return nil, err
 	}
-	if read.Kind != "artifact" || len(read.HTML) > askBodyLimit {
+	if read.Kind != "artifact" || len(read.HTML) > docrender.MaxAskBytes {
 		return nil, errAskNotHTML
 	}
-	doc, err := docrender.ParseAsk([]byte(read.HTML), docrender.AskOptions{Path: read.Path, Allowed: askAllowed(w.Paths(), rec.Worktree), Excerpt: askExcerptReader(rec.Worktree)})
+	doc, err := docrender.ParseAsk([]byte(read.HTML), docrender.AskOptions{Path: read.Path, Allowed: askAllowed(w.Paths(), rec.Worktree), Excerpt: askExcerptReader(ctx, rec.Worktree)})
 	if err != nil {
 		return nil, err
 	}
@@ -233,22 +232,36 @@ func askGitMissing(err, missing error) error {
 	return err
 }
 
-func askExcerptReader(worktree string) func(src, ref string, from, to int) (docrender.Excerpt, error) {
+func askExcerptReader(ctx context.Context, worktree string) func(src, ref string, from, to int) (docrender.Excerpt, error) {
+	type resolved struct {
+		sha string
+		err error
+	}
+	commits := map[string]resolved{}
 	return func(src, ref string, from, to int) (docrender.Excerpt, error) {
 		if !filepath.IsLocal(src) {
 			return docrender.Excerpt{}, fmt.Errorf("%w: %s", errAskPath, src)
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+		ctx, cancel := context.WithTimeout(ctx, callTimeout)
 		defer cancel()
 		top := repoTop(worktree)
 		prefix, err := filepath.Rel(top, worktree)
 		if err != nil {
 			return docrender.Excerpt{}, err
 		}
-		sha, err := gitOutput(ctx, top, nil, "rev-parse", "--verify", "--end-of-options", cmp.Or(ref, askHeadRef)+"^{commit}")
-		if err != nil {
-			return docrender.Excerpt{}, askGitMissing(err, errAskNoCommit)
+		ref = cmp.Or(ref, askHeadRef)
+		c, ok := commits[ref]
+		if !ok {
+			c.sha, c.err = gitOutput(ctx, top, nil, "rev-parse", "--verify", "--end-of-options", ref+"^{commit}")
+			c.err = askGitMissing(c.err, errAskNoCommit)
+			if c.err == nil || errors.Is(c.err, errAskNoCommit) {
+				commits[ref] = c
+			}
 		}
+		if c.err != nil {
+			return docrender.Excerpt{}, c.err
+		}
+		sha := c.sha
 		out, err := gitrepo.RunEnv(ctx, top, nil, "show", sha+":"+path.Join(filepath.ToSlash(prefix), filepath.ToSlash(src)))
 		if err != nil {
 			return docrender.Excerpt{}, askGitMissing(err, errAskNoFile)
