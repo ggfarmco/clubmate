@@ -212,8 +212,10 @@ func (a *app) renderSettings(ctx context.Context) error {
 	for _, c := range finishChoices {
 		options = append(options, sdui.Option{Value: c.value, Label: c.label})
 	}
+	closeOptions, closeValue := a.closeAfterOptions()
 	rows := []sdui.Node{
 		sdui.SettingRow("When a task is done", finishHint, sdui.WithAction(sdui.Select(finishID, options, a.finishDefault(ctx)), finishID)),
+		sdui.SettingRow("Close finished sessions after", closeAfterHint, sdui.WithAction(sdui.Select(closeAfterID, closeOptions, closeValue), closeAfterID)),
 		sdui.SettingRow("Plain language", plainHint, sdui.WithAction(sdui.Toggle(plainID, a.plainEnabled(ctx)), plainID)),
 		sdui.SettingRow("Review the next landing ahead", aheadHint, sdui.WithAction(sdui.Toggle(aheadID, a.aheadEnabled(ctx)), aheadID)),
 		sdui.SettingRow("Self-improvement", selfHint, sdui.WithAction(sdui.Toggle(selfEnabledID, a.selfEnabled(ctx)), selfEnabledID)),
@@ -234,6 +236,12 @@ func (a *app) settingsEvent(ctx context.Context, ev pluginsdk.UIEvent) error {
 			return fmt.Errorf("%s: %w", finishID, err)
 		}
 		return a.setFinishDefault(ctx, value)
+	case closeAfterID:
+		var value string
+		if err := json.Unmarshal(ev.Value, &value); err != nil {
+			return fmt.Errorf("%s: %w", closeAfterID, err)
+		}
+		return a.setCloseAfter(ctx, value)
 	case selfEnabledID:
 		var on bool
 		if err := json.Unmarshal(ev.Value, &on); err != nil {

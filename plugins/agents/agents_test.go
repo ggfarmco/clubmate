@@ -1370,15 +1370,7 @@ func TestSettingsViewFinishDefault(t *testing.T) {
 	t.Parallel()
 	f := start(t, nil)
 	workspace := f.workspace(t, newRepo(t))
-	view := func() string {
-		var views []internalsdui.SlotView
-		require.NoError(t, f.h.Client(t).Call(t.Context(), "ui.get", map[string]string{"workspaceId": ""}, &views))
-		i := slices.IndexFunc(views, func(v internalsdui.SlotView) bool { return v.Slot == "agents.settings" })
-		if i < 0 {
-			return ""
-		}
-		return string(views[i].Tree)
-	}
+	view := func() string { return f.settingsView(t) }
 	testutil.Eventually(t, func() bool { return strings.Contains(view(), `"value":"ask"`) }, 5*time.Second)
 	require.NoError(t, f.run(t, workspace, "agents.finish-default", map[string]any{"value": "merge"}, nil))
 	testutil.Eventually(t, func() bool { return strings.Contains(view(), `"value":"merge"`) }, 5*time.Second)
@@ -1389,6 +1381,17 @@ func TestSettingsViewFinishDefault(t *testing.T) {
 	require.NoError(t, f.run(t, workspace, "agents.finish-default", map[string]any{}, &got))
 	assert.Equal(t, "ask", got.Value)
 	assert.Contains(t, view(), `"value":"ask"`)
+}
+
+func (f *fixture) settingsView(t *testing.T) string {
+	t.Helper()
+	var views []internalsdui.SlotView
+	require.NoError(t, f.h.Client(t).Call(t.Context(), "ui.get", map[string]string{"workspaceId": ""}, &views))
+	i := slices.IndexFunc(views, func(v internalsdui.SlotView) bool { return v.Slot == "agents.settings" })
+	if i < 0 {
+		return ""
+	}
+	return string(views[i].Tree)
 }
 
 func TestSettingsRefuseASessionCaller(t *testing.T) {

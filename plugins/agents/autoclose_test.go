@@ -92,6 +92,45 @@ func TestNodeOfStoppedRunClosesItself(t *testing.T) {
 	}, 3*after)
 }
 
+func TestCloseAfterSettingNeverKeepsDoneSessionsOpenAcrossRestart(t *testing.T) {
+	t.Parallel()
+	const after = 300 * time.Millisecond
+	f := startEnv(t, []string{"CLUBMATE_AGENTS_CLOSE_AFTER=" + after.String()}, map[string]any{"prompt": []map[string]any{{"echo": true}}})
+	workspace := f.workspace(t, newRepo(t))
+	require.NoError(t, f.h.Client(t).Call(t.Context(), "ui.event", map[string]any{"workspaceId": "", "slot": "agents.settings", "nodeId": "close-after", "action": "close-after", "value": "never"}, nil))
+	testutil.Eventually(t, func() bool { return closeAfterShown(t, f) == "never" }, wait)
+	session := f.newSession(t, workspace)
+	f.prompt(t, workspace, session, "done")
+	f.waitStatus(t, workspace, session, "done")
+	testutil.Never(t, func() bool { return f.session(t, workspace, session).Status != "done" }, 3*after)
+
+	f.restartPlugin(t, workspace)
+	testutil.Eventually(t, func() bool { return closeAfterShown(t, f) == "never" }, wait)
+	testutil.Never(t, func() bool { return f.session(t, workspace, session).Status != "done" }, 3*after)
+}
+
+func closeAfterShown(t *testing.T, f *fixture) string {
+	t.Helper()
+	var root sdui.Node
+	if tree := f.settingsView(t); tree == "" || json.Unmarshal([]byte(tree), &root) != nil {
+		return ""
+	}
+	var find func(n sdui.Node) string
+	find = func(n sdui.Node) string {
+		if n.Type == "select" && n.ID == "close-after" {
+			value, _ := n.Props["value"].(string)
+			return value
+		}
+		for _, c := range n.Children {
+			if v := find(c); v != "" {
+				return v
+			}
+		}
+		return ""
+	}
+	return find(root)
+}
+
 func closeActor(t *testing.T, lines []map[string]json.RawMessage) string {
 	t.Helper()
 	var actor string

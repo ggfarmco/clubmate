@@ -198,7 +198,7 @@ func mainView(sc screen) sdui.Node {
 		reopen := failureButton(sid, reopenAction(sid, sc.Continue, ownsTask(rec)))
 		closed := "The session is closed; its transcript stays readable."
 		if rec.AutoClosed {
-			closed = "Closed automatically an hour after it finished; its transcript stays readable."
+			closed = "Closed automatically after it finished; its transcript stays readable."
 		}
 		children = append(children, sdui.HStack(sdui.MutedText(closed), reopen))
 		if sc.RestoreNote != "" {
