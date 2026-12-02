@@ -1,0 +1,78 @@
+/* Clubmate · Settings window, round r1. Builds on cm.css (roles, rows, btn, field, tog, kbd, badge).
+   Window 800x600 pt: monospace interface text is ~15% wider than SF, so the old 720 would
+   wrap every caption; the extra height fits the identity row plus all plugin rows. */
+
+.board{display:flex;gap:40px;padding:40px;background:#E7E5DC;box-sizing:border-box}
+.board .doc{background:transparent}
+
+.cm.stw{width:800px;height:600px;flex:none;display:grid;grid-template-columns:200px minmax(0,1fr);overflow:hidden;border-radius:10px;box-shadow:var(--sh)}
+
+/* sidebar */
+.cm .st-side{background:var(--s1);border-right:1px solid var(--bd);display:flex;flex-direction:column;min-height:0;padding:0 8px 8px;gap:2px}
+.cm .st-lights{display:flex;gap:8px;height:38px;align-items:center;padding-left:6px;flex:none}
+.cm .st-lights i{width:12px;height:12px;border-radius:6px;display:block}
+.cm .st-me{display:flex;align-items:center;gap:10px;height:44px;padding:0 8px;border-radius:6px;position:relative;width:100%;text-align:left;flex:none;margin-bottom:6px}
+.cm .st-me .av{width:28px;height:28px;border-radius:7px;flex:none;display:flex;align-items:center;justify-content:center;background:color-mix(in srgb,var(--id) 18%,transparent);color:var(--id)}
+.cm .st-me .nm{display:flex;flex-direction:column;min-width:0}
+.cm .st-it{display:flex;align-items:center;gap:8px;height:24px;padding:0 8px;border-radius:5px;position:relative;width:100%;text-align:left;flex:none;color:var(--fg)}
+.cm .st-it>svg.i{color:var(--t3)}
+.cm .st-it .st-r{margin-left:auto;font-size:11px;line-height:16px;color:var(--t3)}
+.cm .st-it.sel,.cm .st-me.sel{background:var(--sel)}
+.cm .st-it.sel::before,.cm .st-me.sel::before{content:'';position:absolute;left:0;top:5px;bottom:5px;width:2px;border-radius:2px;background:var(--ac)}
+.cm .st-it.sel>svg.i{color:var(--fg)}
+.cm .st-it.off{color:var(--t3)}
+.cm .st-gap{height:10px;flex:none}
+.cm .st-sl{display:flex;align-items:center;gap:6px;height:22px;padding:4px 8px 0;font-size:11px;line-height:16px;color:var(--t3);flex:none}
+
+/* main pane */
+.cm .st-main{display:grid;grid-template-rows:38px minmax(0,1fr);min-width:0;min-height:0;background:var(--bg)}
+.cm .st-head{display:flex;align-items:center;gap:8px;padding:0 14px 0 20px;border-bottom:1px solid var(--bd);min-width:0}
+.cm .st-head .ttl{font-size:13px}
+.cm .st-body{overflow:hidden;padding:18px 20px 20px;display:flex;flex-direction:column;gap:24px;min-height:0}
+.cm .st-sec{display:flex;flex-direction:column;gap:8px}
+.cm .st-sec>.st-sl{padding:0;height:16px}
+.cm .st-grid{display:grid;grid-template-columns:152px minmax(0,1fr);column-gap:16px;row-gap:12px}
+.cm .st-k{color:var(--t2);min-height:24px;display:flex;align-items:center}
+.cm .st-v{display:flex;flex-direction:column;gap:3px;min-width:0}
+.cm .st-c{display:flex;align-items:center;gap:8px;min-height:24px;min-width:0}
+.cm .st-cap{font-size:11px;line-height:16px;color:var(--t3);text-wrap:pretty}
+
+/* controls not in cm.css */
+.cm .seg{display:inline-flex;height:24px;border:1px solid var(--bd2);border-radius:5px;padding:2px;gap:2px;background:var(--bg);flex:none}
+.cm .seg>button{padding:0 10px;border-radius:3px;color:var(--t2);height:18px;line-height:18px}
+.cm .seg>button[aria-pressed="true"]{background:var(--sel);color:var(--fg)}
+.cm .selb{display:inline-flex;align-items:center;gap:8px;height:24px;padding:0 6px 0 8px;border-radius:5px;border:1px solid var(--bd2);background:var(--s2);color:var(--fg);flex:none;white-space:nowrap}
+.cm .selb>svg.i{color:var(--t3)}
+.cm .step{display:inline-flex;align-items:center;height:24px;border:1px solid var(--bd2);border-radius:5px;background:var(--bg);flex:none}
+.cm .step>button{width:24px;height:22px;display:flex;align-items:center;justify-content:center;color:var(--t2)}
+.cm .step>span{min-width:52px;text-align:center;border-left:1px solid var(--bd);border-right:1px solid var(--bd);height:22px;line-height:22px}
+.cm .sw{width:20px;height:20px;border-radius:50%;background:var(--id);position:relative;flex:none;display:flex;align-items:center;justify-content:center}
+.cm .sw[aria-checked="true"]{box-shadow:0 0 0 2px var(--bg),0 0 0 3.5px var(--id)}
+.cm .sw .tk{position:absolute;right:-3px;bottom:-3px;width:8px;height:8px;border-radius:4px;background:var(--t3);box-shadow:0 0 0 2px var(--bg)}
+
+/* shortcuts */
+.cm .kl{display:flex;flex-direction:column;min-height:0}
+.cm .kr{display:grid;grid-template-columns:minmax(0,1fr) 92px 168px;align-items:center;column-gap:12px;min-height:26px;padding:0 6px 0 8px;border-radius:5px;position:relative}
+.cm .kr>.a{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cm .kr>.w{font-size:11px;line-height:16px;color:var(--t3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cm .kr>.ks{display:flex;align-items:center;justify-content:flex-end;gap:6px;min-width:0}
+.cm .kr.fx>.a{color:var(--t2)}
+.cm .kr.foc{box-shadow:inset 0 0 0 1.5px var(--ac)}
+.cm .kr.hov{background:var(--hov)}
+.cm .ksec{display:flex;align-items:center;gap:6px;height:28px;padding:10px 8px 2px;font-size:11px;line-height:16px;color:var(--t3);flex:none}
+.cm .kc{display:inline-flex;align-items:center;justify-content:center;min-width:36px;height:20px;padding:0 6px;border-radius:4px;border:1px solid var(--bd2);background:var(--s2);color:var(--fg);font-size:12px;line-height:18px;letter-spacing:.04em;white-space:nowrap;flex:none}
+.cm .kc.fx{border-color:transparent;background:transparent;color:var(--t3);min-width:0;padding:0 2px}
+.cm .kc.rec{border-color:var(--ac);box-shadow:0 0 0 3px var(--ac-bg);background:var(--bg);color:var(--t4);min-width:96px}
+.cm .kc.new{border-color:var(--wa);box-shadow:0 0 0 3px var(--wa-bg);background:var(--bg)}
+.cm .kc.gone{color:var(--t3);text-decoration:line-through}
+.cm .was{font-size:11px;line-height:16px;color:var(--t3);white-space:nowrap}
+.cm .ask{margin:2px 0 6px;padding:10px 12px;border-radius:8px;background:var(--wa-bg);border:1px solid var(--wa-bd);display:flex;flex-direction:column;gap:8px}
+
+/* notes column */
+.sn{width:360px;flex:none;display:flex;flex-direction:column;gap:16px}
+.sn .pitch{font-size:17px;line-height:24px;font-weight:600;margin:0}
+.sn .pick{display:inline-block;font-family:'JetBrains Mono',monospace;font-size:11.5px;line-height:18px;padding:0 7px;border-radius:4px;background:#1B1D1C;color:#F4F3EE}
+.sn .alt{display:inline-block;font-family:'JetBrains Mono',monospace;font-size:11.5px;line-height:18px;padding:0 7px;border-radius:4px;background:#D6D3C8;color:#3A3D3B}
+.sn ul{margin:0;padding-left:18px;font-size:14px;line-height:20px}
+.sn li{margin:0 0 6px}
+.sn .snip{border-radius:8px;padding:8px;overflow:hidden}

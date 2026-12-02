@@ -1019,6 +1019,7 @@ func TestSessionHeaderSendsDetailsContextAndUrgentBadgesFirst(t *testing.T) {
 		{Label: "Branch", Value: "main · no worktree"},
 		{Label: "Landing", Value: "1/2 → main · testing"},
 		{Label: "Context", Value: "85% · 170k / 200k"},
+		{Label: "Handoff", Value: "off"},
 		{Label: "Limits", Value: "5 h ≈6% · 7 d <1% · resets Mon"},
 	}, h.Props["details"])
 	assert.Equal(t, sdui.HeaderContext{Fill: 85, Tone: "warning"}, h.Props["context"])

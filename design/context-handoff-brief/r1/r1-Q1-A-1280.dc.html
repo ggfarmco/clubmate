@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>r1 · Q1 · A · count to the handoff · 1280</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="/_blob/d9c5e9ca716f1923f76be7e14e7bb4cd">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0}
+a{color:inherit}a:hover{color:inherit}
+.cm .tbc{display:flex;align-items:center;gap:6px;height:28px;padding:0 8px 0 14px;background:var(--s1);border-bottom:1px solid var(--bd);min-width:0;flex:none}
+.cm .tbc .lights{margin-right:6px}
+.cm .p18{display:inline-flex;align-items:center;gap:5px;height:18px;padding:0 7px;border-radius:5px;background:var(--s2);border:1px solid var(--bd);color:var(--fg);font-size:11px;line-height:16px;flex:none;white-space:nowrap;min-width:0}
+.cm .p18 svg.i{width:12px;height:12px}
+.cm .hd{display:flex;align-items:center;gap:8px;height:28px;padding:0 8px 0 16px;border-bottom:1px solid var(--bd);flex:none;min-width:0;position:relative;background:var(--bg)}
+.cm .hd>.ttl{margin:0}
+.cm .anc{position:relative;display:inline-flex;flex:none}
+.cm .dd{position:absolute;top:25px;right:0;z-index:5;display:flex;flex-direction:column;padding:4px}
+.cm .tx{display:flex;flex-direction:column;gap:6px;padding:8px 24px 0;min-height:0;overflow:hidden}
+.cm .bar{width:96px;height:4px;border-radius:2px;background:var(--prs);position:relative;flex:none}
+.cm .bar>i{position:absolute;left:0;top:0;bottom:0;border-radius:2px;background:var(--ac)}
+.cm .bar>i.wa{background:var(--wa)}
+.lab{display:flex;align-items:baseline;gap:12px;padding:16px 24px 8px;font-family:'JetBrains Mono',monospace;font-size:12px;line-height:16px;color:#3A3D3B;flex:none}
+.lab b{font-weight:600;color:#1B1D1C}
+.fld{margin:16px 24px 0;padding:12px 16px;display:flex;flex-direction:column;gap:6px;flex:none}
+</style>
+</helmet>
+<div class="doc" style="width: 1280px; height: 840px; display: flex; flex-direction: column; overflow: hidden">
+<div style="padding: 24px 24px 4px; display: flex; flex-direction: column; gap: 6px; flex: none">
+<div class="eyebrow">r1 · Q1 · direction A — pick</div>
+<h2>Count to the handoff: the ring fills toward the point where the session ends</h2>
+<p class="muted">With Handoff Over or Either, 100% is the handoff limit, not the window. 71k of 250k reads 28%, so "much room" means real room. Off and After landing keep the window.</p>
+</div>
+
+<div class="lab"><b>1</b><span>Handoff "Over 250k" (the default) · 71k used · ring 28% · popover open, new row "Handoff"</span></div>
+<div class="cm th-{{theme}}" style="width: 1280px; height: 250px; overflow: hidden; display: flex; flex-direction: column; flex: none">
+<header class="tbc">
+<div class="lights"><i style="background: #FF5F57"></i><i style="background: #FEBC2E"></i><i style="background: #28C840"></i></div>
+<button class="p18" aria-label="Workspace due, worktree DUE-970-cards"><span class="mdot id-magenta"></span><span>due</span><span class="faint">/</span><span>DUE-970-cards</span></button>
+<span style="flex: 1"></span>
+<button class="p18" aria-label="Notifications"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 11V7a4 4 0 0 1 8 0v4l1.5 1.5h-11Z"/><path d="M6.5 14a1.5 1.5 0 0 0 3 0"/></svg></button>
+</header>
+<div class="body" style="grid-template-columns: 40px 248px minmax(0, 1fr); flex: 1 1 auto">
+<nav class="rail" aria-label="Sections"><button class="ri on" aria-label="Agents ⌘3"><svg class="i s16" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5 9.3 6.7 14.5 8 9.3 9.3 8 14.5 6.7 9.3 1.5 8 6.7 6.7Z"/></svg></button></nav>
+<aside class="side" aria-label="Agent sessions"><div style="display: flex; flex-direction: column; padding: 4px"><div class="sec"><span style="flex: 1">DUE-970-cards</span><span>3</span></div><div class="row sel" style="padding-left: 14px"><svg class="i ac-i" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M6.8 5.6v4.8L10.5 8Z"/></svg><span class="l">Перенести расчёт комиссий карт…</span></div></div></aside>
+<main class="main" style="overflow: visible">
+<div class="hd">
+<svg class="i ac-i" viewBox="0 0 16 16" role="img" aria-label="Running"><circle cx="8" cy="8" r="6"/><path d="M6.8 5.6v4.8L10.5 8Z"/></svg>
+<h1 class="ttl ell" style="flex: 0 1 auto; min-width: 160px">Перенести расчёт комиссий карт в ContractsService</h1>
+<span style="flex: 1 1 0; min-width: 0"></span>
+<span class="anc">
+<button class="btn sm gh" aria-label="Session details: 28% of the 250k handoff limit" aria-expanded="true" style="background: var(--prs); color: var(--fg)"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.5" style="stroke: var(--bd2); stroke-width: 2"/><circle cx="8" cy="8" r="5.5" transform="rotate(-90 8 8)" style="stroke: var(--ac); stroke-width: 2; stroke-dasharray: 9.7 40"/></svg><span class="cap">28%</span></button>
+<div class="pop dd" role="dialog" aria-label="Session details" style="width: 400px; padding: 10px 12px; gap: 6px">
+<div class="props" style="grid-template-columns: 72px minmax(0, 1fr); row-gap: 0">
+<span class="k">Activity</span><div class="v"><span>just now</span><span class="mut">· since 19:00</span></div>
+<span class="k">Branch</span><div class="v"><span class="ell">DUE-970-cards</span></div>
+<span class="k">Context</span><div class="v"><span class="b">28%</span><span class="bar"><i style="width: 28%"></i></span><span class="mut">71k / 250k</span></div>
+<span class="k">Handoff</span><div class="v t2">at 250k, when a turn ends</div>
+</div>
+<div class="hr"></div>
+<div style="display: flex; align-items: center; gap: 6px"><button class="btn sm">Context<span class="kbd">⌘I</span></button><span style="flex: 1"></span><span class="cap mut">read-only</span></div>
+</div>
+</span>
+<span class="vr" style="height: 14px; align-self: center"></span>
+<button class="btn ico sm gh" aria-label="Context ⌘I"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.8 14 5 8 8.2 2 5Z"/><path d="m2 8 6 3.2L14 8M2 11l6 3.2 6-3.2"/></svg></button>
+<span class="vr" style="height: 14px; align-self: center"></span>
+<button class="btn sm gh" aria-label="Stop ⌘."><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><rect x="4" y="4" width="8" height="8" rx="1.5"/></svg>Stop<span class="kbd">⌘.</span></button>
+</div>
+<div class="tx"><p>Переношу <code>FeeRuleSet</code> из бэкофиса и прогоняю тесты card API.</p></div>
+</main>
+</div>
+</div>
+
+<div class="lab"><b>2</b><span>Handoff "Off" · same 71k · the window is the only end, so the ring keeps today's 7% · row says "off"</span></div>
+<div class="cm th-{{theme}}" style="width: 1280px; height: 250px; overflow: hidden; display: flex; flex-direction: column; flex: none">
+<header class="tbc">
+<div class="lights"><i style="background: #FF5F57"></i><i style="background: #FEBC2E"></i><i style="background: #28C840"></i></div>
+<button class="p18" aria-label="Workspace due, worktree DUE-970-cards"><span class="mdot id-magenta"></span><span>due</span><span class="faint">/</span><span>DUE-970-cards</span></button>
+<span style="flex: 1"></span>
+<button class="p18" aria-label="Notifications"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 11V7a4 4 0 0 1 8 0v4l1.5 1.5h-11Z"/><path d="M6.5 14a1.5 1.5 0 0 0 3 0"/></svg></button>
+</header>
+<div class="body" style="grid-template-columns: 40px 248px minmax(0, 1fr); flex: 1 1 auto">
+<nav class="rail" aria-label="Sections"><button class="ri on" aria-label="Agents ⌘3"><svg class="i s16" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5 9.3 6.7 14.5 8 9.3 9.3 8 14.5 6.7 9.3 1.5 8 6.7 6.7Z"/></svg></button></nav>
+<aside class="side" aria-label="Agent sessions"><div style="display: flex; flex-direction: column; padding: 4px"><div class="sec"><span style="flex: 1">DUE-970-cards</span><span>3</span></div><div class="row sel" style="padding-left: 14px"><svg class="i ac-i" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M6.8 5.6v4.8L10.5 8Z"/></svg><span class="l">Перенести расчёт комиссий карт…</span></div></div></aside>
+<main class="main" style="overflow: visible">
+<div class="hd">
+<svg class="i ac-i" viewBox="0 0 16 16" role="img" aria-label="Running"><circle cx="8" cy="8" r="6"/><path d="M6.8 5.6v4.8L10.5 8Z"/></svg>
+<h1 class="ttl ell" style="flex: 0 1 auto; min-width: 160px">Перенести расчёт комиссий карт в ContractsService</h1>
+<span style="flex: 1 1 0; min-width: 0"></span>
+<span class="anc">
+<button class="btn sm gh" aria-label="Session details: 7% of the 1000k window" aria-expanded="true" style="background: var(--prs); color: var(--fg)"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.5" style="stroke: var(--bd2); stroke-width: 2"/><circle cx="8" cy="8" r="5.5" transform="rotate(-90 8 8)" style="stroke: var(--ac); stroke-width: 2; stroke-dasharray: 2.4 40"/></svg><span class="cap">7%</span></button>
+<div class="pop dd" role="dialog" aria-label="Session details" style="width: 400px; padding: 10px 12px; gap: 6px">
+<div class="props" style="grid-template-columns: 72px minmax(0, 1fr); row-gap: 0">
+<span class="k">Activity</span><div class="v"><span>just now</span><span class="mut">· since 19:00</span></div>
+<span class="k">Branch</span><div class="v"><span class="ell">DUE-970-cards</span></div>
+<span class="k">Context</span><div class="v"><span class="b">7%</span><span class="bar"><i style="width: 7%"></i></span><span class="mut">71k / 1000k</span></div>
+<span class="k">Handoff</span><div class="v t2">off</div>
+</div>
+<div class="hr"></div>
+<div style="display: flex; align-items: center; gap: 6px"><button class="btn sm">Context<span class="kbd">⌘I</span></button><span style="flex: 1"></span><span class="cap mut">read-only</span></div>
+</div>
+</span>
+<span class="vr" style="height: 14px; align-self: center"></span>
+<button class="btn ico sm gh" aria-label="Context ⌘I"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.8 14 5 8 8.2 2 5Z"/><path d="m2 8 6 3.2L14 8M2 11l6 3.2 6-3.2"/></svg></button>
+<span class="vr" style="height: 14px; align-self: center"></span>
+<button class="btn sm gh" aria-label="Stop ⌘."><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><rect x="4" y="4" width="8" height="8" rx="1.5"/></svg>Stop<span class="kbd">⌘.</span></button>
+</div>
+<div class="tx"><p>Переношу <code>FeeRuleSet</code> из бэкофиса и прогоняю тесты card API.</p></div>
+</main>
+</div>
+</div>
+
+<div class="fld panel">
+<div class="mono"><b>Plugin sends</b> · no new field. Fill = used ÷ the session's end: min(handoff limit, window) for Over and Either; the window for Off and After landing.</div>
+<div class="mono muted">1 · context {fill 28, tone normal} · details Context "28%" + bar + "71k / 250k" · Handoff "at 250k, when a turn ends"</div>
+<div class="mono muted">2 · context {fill 7, tone normal} · details Context "7%" + bar + "71k / 1000k" · Handoff "off" (After landing: "after landing" · Either: "at 250k or after landing")</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["mate","matelight"],"default":"mate"},"$preview":{"width":1280,"height":840}}'>
+class Component extends DCLogic {
+renderVals() {
+return { theme: this.props.theme ?? 'mate' };
+}
+}
+</script>
+</body>
+</html>

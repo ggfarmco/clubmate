@@ -121,10 +121,16 @@ func contextView(sc screen) sdui.Node {
 	}
 	tree := sdui.Tree(sc.View.Session.ID+"/"+contextNode, items, selected)
 	split := sdui.Split("vertical", tree, sdui.Scroll(body))
-	if c.Problem == "" {
+	var head []sdui.Node
+	for _, line := range []string{contextLine(sc.View.Session, sc.View.Usage, sc.HandoffLimit), c.Problem} {
+		if line != "" {
+			head = append(head, sdui.MutedText(line))
+		}
+	}
+	if len(head) == 0 {
 		return split
 	}
-	return sdui.VStack(sdui.MutedText(c.Problem), split)
+	return sdui.VStack(append(head, split)...)
 }
 
 func contextGroups(c contextScreen) []contextGroup {

@@ -17,6 +17,7 @@ const (
 	detailBranch   = "Branch"
 	detailLanding  = "Landing"
 	detailContext  = "Context"
+	detailHandoff  = "Handoff"
 	detailLimits   = "Limits"
 
 	noWorktree   = "no worktree"
@@ -40,7 +41,10 @@ func headerDetails(sc screen) []sdui.HeaderDetail {
 	add(detailActivity, activityFact(relativeActivity(row, sc.Now), rec.CreatedAt, sc.Now))
 	add(detailBranch, branchFact(sc.Branch, rec.Worktree, sc.Linked))
 	add(detailLanding, sc.QueueLine)
-	add(detailContext, contextFact(sc.View.Usage))
+	add(detailContext, contextFact(sc.View.Usage, sc.handoffEnd()))
+	if finishes(rec) {
+		add(detailHandoff, handoffRow(rec, sc.View.Usage, sc.HandoffLimit))
+	}
 	add(detailLimits, limitsFact(sc.Share, sc.WeekResets, sc.Now))
 	return out
 }
@@ -97,12 +101,12 @@ func linkedWorktree(dir string) bool {
 	return err == nil && !fi.IsDir()
 }
 
-func contextFact(u *acp.UsageUpdate) string {
-	fill, ok := contextFill(u)
+func contextFact(u *acp.UsageUpdate, end int) string {
+	fill, ok := contextFill(u, end)
 	if !ok {
 		return ""
 	}
-	return strconv.Itoa(fill) + "% · " + kilo(u.Used) + " / " + kilo(u.Size)
+	return strconv.Itoa(fill) + "% · " + kilo(u.Used) + " / " + kilo(contextDenominator(u, end))
 }
 
 func kilo(n int) string {

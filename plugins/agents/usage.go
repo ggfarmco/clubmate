@@ -560,17 +560,24 @@ func shareLabel(share map[string]float64) string {
 	return ""
 }
 
-func usageParts(u *acp.UsageUpdate) (string, bool) {
-	fill, ok := contextFill(u)
+func usageParts(u *acp.UsageUpdate, end int) (string, bool) {
+	fill, ok := contextFill(u, end)
 	if !ok {
 		return "", false
 	}
 	return strconv.Itoa(fill) + "% context", fill >= contextWarnPercent
 }
 
-func contextFill(u *acp.UsageUpdate) (int, bool) {
+func contextDenominator(u *acp.UsageUpdate, end int) int {
+	if end > 0 && end < u.Size {
+		return end
+	}
+	return u.Size
+}
+
+func contextFill(u *acp.UsageUpdate, end int) (int, bool) {
 	if u == nil || u.Size <= 0 {
 		return 0, false
 	}
-	return int(math.Round(float64(u.Used) * 100 / float64(u.Size))), true
+	return min(int(math.Round(float64(u.Used)*100/float64(contextDenominator(u, end)))), 100), true
 }

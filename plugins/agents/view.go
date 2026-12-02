@@ -59,6 +59,7 @@ var (
 
 type screen struct {
 	View         transcriptView
+	HandoffLimit int
 	Workspace    string
 	Pending      map[string]bool
 	WindowFirst  string
@@ -352,7 +353,7 @@ func header(sc screen) sdui.Node {
 		notify, head = "", h.meta()
 	}
 	meta := append(head, nonEmpty(afkDetail(rec), notify, activity)...)
-	fill, full := usageParts(sc.View.Usage)
+	fill, full := usageParts(sc.View.Usage, sc.handoffEnd())
 	if !full {
 		meta = append(meta, nonEmpty(fill)...)
 	}
@@ -455,7 +456,7 @@ func header(sc screen) sdui.Node {
 			StatusTone: statusTone,
 			Segments:   segments,
 			Details:    headerDetails(sc),
-			Context:    headerContext(sc.View.Usage),
+			Context:    headerContext(sc.View.Usage, sc.handoffEnd()),
 			Docs:       laterDocsChip(rec),
 			Compact:    true,
 		}, buttons...)
@@ -486,8 +487,8 @@ func laterDocsChip(rec record) *sdui.HeaderDocs {
 	return &chip
 }
 
-func headerContext(u *acp.UsageUpdate) *sdui.HeaderContext {
-	fill, ok := contextFill(u)
+func headerContext(u *acp.UsageUpdate, end int) *sdui.HeaderContext {
+	fill, ok := contextFill(u, end)
 	if !ok {
 		return nil
 	}
@@ -697,13 +698,9 @@ func pickers(sc screen) []sdui.Picker {
 	for _, c := range finishChoices {
 		finish = append(finish, sdui.Option{Value: c.value, Label: c.label})
 	}
-	handoff := make([]sdui.Option, 0, len(handoffChoices))
-	for _, c := range handoffChoices {
-		handoff = append(handoff, sdui.Option{Value: c.value, Label: c.label})
-	}
 	return append(append(out,
 		sdui.Picker{ID: finishID, Title: "Finish", Help: finishHelp, Value: cmp.Or(sc.View.Session.Finish, finishAsk), Options: finish, Section: sdui.ChipMenuFinish},
-		sdui.Picker{ID: handoffID, Title: "Handoff", Help: handoffHelp, Value: cmp.Or(sc.View.Session.Handoff, handoffOff), Options: handoff, Section: sdui.ChipMenuFinish},
+		sdui.Picker{ID: handoffID, Title: "Handoff", Help: handoffHelpFor(sc.HandoffLimit), Value: cmp.Or(sc.View.Session.Handoff, handoffOff), Options: handoffOptions(sc.HandoffLimit), Section: sdui.ChipMenuFinish},
 		sdui.Picker{ID: afkID, Title: afkLabel, Help: afkHelp, Value: strconv.FormatBool(sc.View.Session.AFK), Options: toggleOptions, Toggle: true, Section: sdui.ChipMenuFinish},
 	), inFinish...)
 }

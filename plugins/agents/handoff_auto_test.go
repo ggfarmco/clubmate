@@ -106,3 +106,45 @@ func TestAutoHandoffAfterLandingIntoTheDefaultBranch(t *testing.T) {
 	assert.Contains(t, brief, "landed into main")
 	assert.Contains(t, brief, "nothing open")
 }
+
+func TestHandoffLimitSettingSurvivesRestartAndMovesTheContextHandoff(t *testing.T) {
+	t.Parallel()
+	f := start(t, map[string]any{"prompt": []map[string]any{
+		{"match": "report usage", "update": map[string]any{"sessionUpdate": "usage_update", "used": 150000, "size": 1000000}},
+		say("report usage", "built it"),
+		say("[Clubmate handoff notes]", "nothing open"),
+	}})
+	workspace := f.workspace(t, newRepo(t))
+	require.NoError(t, f.h.Client(t).Call(t.Context(), "ui.event", map[string]any{"workspaceId": "", "slot": "agents.settings", "nodeId": "handoff-limit", "action": "handoff-limit", "value": "100k"}, nil))
+	testutil.Eventually(t, func() bool { return selectShown(t, f, "handoff-limit") == "100k" }, wait)
+
+	f.restartPlugin(t, workspace)
+	testutil.Eventually(t, func() bool { return selectShown(t, f, "handoff-limit") == "100k" }, wait)
+	old := f.newSession(t, workspace)
+	f.prompt(t, workspace, old, "report usage")
+	next, brief := autoHandedOff(t, f, workspace, old)
+
+	assert.Equal(t, "context", next.Handoff)
+	assert.Contains(t, brief, "context 150k")
+}
+
+func TestHandoffLimitNeverStartsSessionsWithoutHandoffAndNeverFiresOnContext(t *testing.T) {
+	t.Parallel()
+	notesHead := "[Clubmate handoff notes]"
+	f := start(t, map[string]any{"prompt": []map[string]any{
+		{"match": "report usage", "update": map[string]any{"sessionUpdate": "usage_update", "used": 900000, "size": 1000000}},
+		say("report usage", "built it"),
+	}})
+	workspace := f.workspace(t, newRepo(t))
+	require.NoError(t, f.h.Client(t).Call(t.Context(), "ui.event", map[string]any{"workspaceId": "", "slot": "agents.settings", "nodeId": "handoff-limit", "action": "handoff-limit", "value": "never"}, nil))
+	testutil.Eventually(t, func() bool { return selectShown(t, f, "handoff-limit") == "never" }, wait)
+
+	session := f.newSession(t, workspace)
+	assert.Empty(t, f.session(t, workspace, session).Handoff)
+	require.NoError(t, f.run(t, workspace, "agents.config", map[string]any{"session": session, "id": "handoff", "value": "context"}, nil))
+	f.prompt(t, workspace, session, "report usage")
+	f.waitStatus(t, workspace, session, "done")
+	testutil.Never(t, func() bool {
+		return slices.ContainsFunc(f.calls(t, "session/prompt"), func(c fakeCall) bool { return strings.Contains(string(c.Params), notesHead) })
+	}, wait)
+}

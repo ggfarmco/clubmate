@@ -140,7 +140,9 @@ func (a *app) newSession(ctx context.Context, h *pluginsdk.Host, workspaceID, fr
 	}
 	rec.Finish, rec.AFK = a.sessionDefaults(ctx, cmp.Or(rec.ParentSession, rec.StartedBy))
 	rec.Finish = cmp.Or(args.Finish, rec.Finish)
-	rec.Handoff = defaultHandoff(rec)
+	if a.contextLimit() > 0 {
+		rec.Handoff = defaultHandoff(rec)
+	}
 	if args.AFK != nil {
 		rec.AFK = *args.AFK
 	}

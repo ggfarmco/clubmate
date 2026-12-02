@@ -20,7 +20,7 @@ const (
 	handoffEither  = "either"
 	handoffLimit   = 250_000
 
-	handoffHelp       = "Hands the session off to a fresh one by itself when a turn ends: after it landed into the default branch with no child running, or once its context is over 250k"
+	handoffHelp       = "Hands the session off to a fresh one by itself when a turn ends: after it landed into the default branch with no child running, or once its context is over %s"
 	handoffNotesHead  = "[Clubmate handoff notes]"
 	handoffNotesText  = handoffNotesHead + " When this turn ends Clubmate hands this session off to a fresh one (%s): the new session gets the task, the last prompt and reply before this one, and your reply to this prompt; nothing else of this conversation. Don't start new work. Reply with what it needs that isn't in files it would find by itself: where the state lives (exact paths of the spec, plan, rules or notes, backlog task ids), the children still open and what each waits for, the user's rulings and decisions not written down, and what comes next. Keep it short."
 	handoffAutoNote   = "Clubmate handed this session off by itself (%s). Notes the earlier session wrote for you:\n%s\n\nRead the state named above before acting. Start no new work until a prompt, a child or a verdict asks for it."
@@ -89,9 +89,9 @@ func (a *app) noteLanded(ctx context.Context, args landGateArgs) {
 	a.saveNow(ctx, s)
 }
 
-func handoffWhy(rec record, used int) (string, bool) {
+func handoffWhy(rec record, used, limit int) (string, bool) {
 	switch {
-	case handoffOn(rec.Handoff, handoffContext) && used > handoffLimit:
+	case handoffOn(rec.Handoff, handoffContext) && limit > 0 && used > limit:
 		return fmt.Sprintf(handoffWhyContext, used/1000), false
 	case handoffOn(rec.Handoff, handoffLanded) && rec.HandoffLanded != "":
 		return fmt.Sprintf(handoffWhyLanded, rec.HandoffLanded), true
@@ -148,7 +148,7 @@ func (a *app) autoHandoff(s *session) {
 			return
 		}
 	}
-	why, landing := handoffWhy(rec, used)
+	why, landing := handoffWhy(rec, used, a.contextLimit())
 	if why == "" || a.handoffBlocked(rec, queued, landing) {
 		return
 	}

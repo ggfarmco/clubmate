@@ -596,6 +596,7 @@ func (a *app) screen(ctx context.Context, workspaceID string, s *session, childr
 	needsAuth, cannotResume := a.recoveryLocked(v.Session)
 	sc := screen{
 		View:         v,
+		HandoffLimit: a.contextLimit(),
 		Pending:      pending,
 		Anchor:       st.anchor,
 		AnchorRev:    st.anchorRev,

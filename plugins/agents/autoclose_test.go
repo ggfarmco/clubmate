@@ -98,18 +98,18 @@ func TestCloseAfterSettingNeverKeepsDoneSessionsOpenAcrossRestart(t *testing.T) 
 	f := startEnv(t, []string{"CLUBMATE_AGENTS_CLOSE_AFTER=" + after.String()}, map[string]any{"prompt": []map[string]any{{"echo": true}}})
 	workspace := f.workspace(t, newRepo(t))
 	require.NoError(t, f.h.Client(t).Call(t.Context(), "ui.event", map[string]any{"workspaceId": "", "slot": "agents.settings", "nodeId": "close-after", "action": "close-after", "value": "never"}, nil))
-	testutil.Eventually(t, func() bool { return closeAfterShown(t, f) == "never" }, wait)
+	testutil.Eventually(t, func() bool { return selectShown(t, f, "close-after") == "never" }, wait)
 	session := f.newSession(t, workspace)
 	f.prompt(t, workspace, session, "done")
 	f.waitStatus(t, workspace, session, "done")
 	testutil.Never(t, func() bool { return f.session(t, workspace, session).Status != "done" }, 3*after)
 
 	f.restartPlugin(t, workspace)
-	testutil.Eventually(t, func() bool { return closeAfterShown(t, f) == "never" }, wait)
+	testutil.Eventually(t, func() bool { return selectShown(t, f, "close-after") == "never" }, wait)
 	testutil.Never(t, func() bool { return f.session(t, workspace, session).Status != "done" }, 3*after)
 }
 
-func closeAfterShown(t *testing.T, f *fixture) string {
+func selectShown(t *testing.T, f *fixture, id string) string {
 	t.Helper()
 	var root sdui.Node
 	if tree := f.settingsView(t); tree == "" || json.Unmarshal([]byte(tree), &root) != nil {
@@ -117,7 +117,7 @@ func closeAfterShown(t *testing.T, f *fixture) string {
 	}
 	var find func(n sdui.Node) string
 	find = func(n sdui.Node) string {
-		if n.Type == "select" && n.ID == "close-after" {
+		if n.Type == "select" && n.ID == id {
 			value, _ := n.Props["value"].(string)
 			return value
 		}
