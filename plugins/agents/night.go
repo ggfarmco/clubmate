@@ -31,6 +31,8 @@ const (
 
 	nightRoot        = "night"
 	nightDigestDir   = "digest"
+	nightTomorrow    = "tomorrow.md"
+	tomorrowCap      = 3 << 10
 	nightEndedEarly  = "the night ended early: "
 	gitExcludeFile   = "info/exclude"
 	gitSparseFile    = "info/sparse-checkout"
@@ -232,6 +234,7 @@ func (a *app) improve(ctx context.Context, workspace string, days []nightDay, re
 		a.dropImprove(s, dir)
 		return s, skipSlow(err, nightTitle, res)
 	}
+	res.Tomorrow = readTomorrow(dir)
 	return s, a.applyImprove(landing, dir, res)
 }
 
@@ -275,7 +278,33 @@ func (a *app) improveSandbox(ctx context.Context, dir string, days []nightDay) e
 			return err
 		}
 	}
-	return excludeFromSandbox(dir, nightDigestDir)
+	return excludeFromSandbox(dir, nightDigestDir, nightTomorrow)
+}
+
+func readTomorrow(dir string) string {
+	path := filepath.Join(dir, nightTomorrow)
+	info, err := os.Lstat(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return ""
+	}
+	if err != nil || !info.Mode().IsRegular() {
+		fmt.Fprintln(os.Stderr, "agents: night: unreadable", nightTomorrow, err)
+		return ""
+	}
+	data, ok := readCapped(path, tomorrowCap)
+	if !ok {
+		fmt.Fprintln(os.Stderr, "agents: night: unreadable", nightTomorrow)
+		return ""
+	}
+	shown := strings.ToValidUTF8(string(data), "")
+	text := strings.TrimSpace(shown)
+	if text == "" {
+		return ""
+	}
+	if cut := info.Size() - int64(len(data)); cut > 0 {
+		text += fmt.Sprintf(reportCut, cut)
+	}
+	return text
 }
 
 func (x *selfStore) clone(ctx context.Context, dir string) error {
