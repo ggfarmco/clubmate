@@ -112,50 +112,6 @@ func TestUndoMemoryReversesPatch(t *testing.T) {
 	assert.NoFileExists(t, filepath.Join(x.dir, "memory-patches", patchDate, "w.patch"))
 }
 
-func TestRejectedMemoryIsPerWorkspace(t *testing.T) {
-	x, _, id := selfWithMemoryChange(t, "a", "A")
-	got, err := x.rejectedMemory(ctx, "w")
-	require.NoError(t, err)
-	assert.Equal(t, rejectedNone, got, "not undone yet")
-
-	require.NoError(t, x.undo(ctx, id, selfRejected))
-
-	got, err = x.rejectedMemory(ctx, "w")
-	require.NoError(t, err)
-	assert.Contains(t, got, "tidy")
-	assert.Contains(t, got, "+A")
-	other, err := x.rejectedMemory(ctx, "other")
-	require.NoError(t, err)
-	assert.Equal(t, rejectedNone, other)
-}
-
-func TestRejectedMemorySkipsAnUnreadablePatch(t *testing.T) {
-	x, _, id := selfWithMemoryChange(t, "a", "A")
-	require.NoError(t, x.undo(ctx, id, selfRejected))
-	broken := commitKind(t, x, selfKindMemory, "no patch here")
-	require.NoError(t, x.record(ctx, changeMessage("undone", "", selfKindLesson, broken, "w")))
-
-	got, err := x.rejectedMemory(ctx, "w")
-
-	require.NoError(t, err)
-	assert.Contains(t, got, "## tidy")
-	assert.NotContains(t, got, "no patch here")
-}
-
-func TestMemoryForNightKeepsRejectedOutOfGit(t *testing.T) {
-	real, err := filepath.EvalSymlinks(t.TempDir())
-	require.NoError(t, err)
-	write(t, filepath.Join(real, "MEMORY.md"), "a")
-	dir := filepath.Join(t.TempDir(), "box")
-
-	m, err := memoryForNight(ctx, dir, []string{real}, "the day", "undone")
-
-	require.NoError(t, err)
-	assert.Equal(t, "undone", read(t, dir, "rejected.md"))
-	assert.Equal(t, "the day", read(t, dir, "digest.md"))
-	assert.Empty(t, gitOut(t, m, "", "status", "--porcelain"))
-}
-
 func selfWithSkillChain(t *testing.T) (*selfStore, selfChange, selfChange) {
 	t.Helper()
 	const skill = "skills/a/SKILL.md"
@@ -286,24 +242,6 @@ func TestChangesListNewestFirstUpToLimit(t *testing.T) {
 	assert.Equal(t, "two", list[1].Summary)
 }
 
-func TestSaveMemoryPatchIsAChange(t *testing.T) {
-	x := newSelfStore(t.TempDir())
-	require.NoError(t, x.ensure(ctx))
-	edit(t, x.dir, "prompt.md", "by hand")
-	patch := []byte("diff\n")
-	got, err := x.saveMemoryPatch(ctx, patchDate, "w", patch, map[string]string{"0": "/m"}, "tidy")
-	require.NoError(t, err)
-	assert.Equal(t, head(t, x), got.ID)
-	assert.Equal(t, "memory", got.Kind)
-	assert.Equal(t, "tidy", got.Summary)
-	assert.Equal(t, "w", got.Workspace)
-	assert.Equal(t, "diff\n", read(t, x.dir, "memory-patches/"+patchDate+"/w.patch"))
-	var dirs map[string]string
-	require.NoError(t, json.Unmarshal([]byte(read(t, x.dir, "memory-patches/"+patchDate+"/w.dirs.json")), &dirs))
-	assert.Equal(t, map[string]string{"0": "/m"}, dirs)
-	assert.NotContains(t, selfGit(t, x, "show", "--name-only", "--format=", "HEAD"), "prompt.md")
-}
-
 func TestUndoOffersUndoesEveryChange(t *testing.T) {
 	x, first := selfWithChange(t, "be brief", "shorter replies")
 	second := commitSkill(t, x, "tidy")
@@ -375,14 +313,15 @@ func selfWithMemoryChange(t *testing.T, before, after string) (*selfStore, strin
 	t.Helper()
 	x := newSelfStore(t.TempDir())
 	require.NoError(t, x.ensure(ctx))
-	real, m := sandboxWith(t, map[string]string{"MEMORY.md": before})
-	editInSandbox(t, m, "MEMORY.md", after)
-	declare(t, m)
-	patch, err := m.apply(ctx)
+	real, patch, dirs := memoryEdit(t, map[string]string{"MEMORY.md": before}, func(dir string) {
+		write(t, filepath.Join(dir, "MEMORY.md"), after)
+	})
+	raw, err := json.Marshal(dirs)
 	require.NoError(t, err)
-	got, err := x.saveMemoryPatch(ctx, patchDate, "w", patch, m.Dirs, "tidy")
-	require.NoError(t, err)
-	return x, real, got.ID
+	base := filepath.Join(x.dir, selfPatchesDir, patchDate, "w")
+	write(t, base+selfPatchExt, string(patch))
+	write(t, base+selfDirsExt, string(raw))
+	return x, real, commitKind(t, x, selfKindMemory, "tidy")
 }
 
 func commitOver(t *testing.T, x *selfStore, name, content, summary string) {

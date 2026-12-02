@@ -30,13 +30,8 @@ const (
 	selfNightSessionsKey = "self.nightSessions"
 
 	nightRoot        = "night"
-	nightDigestFile  = "digest.md"
-	rejectedFile     = "rejected.md"
-	rejectedNone     = "Nothing undone yet.\n"
-	rejectedLimit    = 10
 	nightDigestDir   = "digest"
 	nightEndedEarly  = "the night ended early: "
-	sleepTitle       = "Sleep: "
 	gitExcludeFile   = "info/exclude"
 	gitSparseFile    = "info/sparse-checkout"
 	selfSparse       = "/*\n!/" + selfPatchesDir + "/\n!/" + reportDir + "/\n"
@@ -53,7 +48,6 @@ var (
 	errNightExpired = errors.New("the night reached its time limit")
 	errNightQuit    = errors.New("the plugin is stopping")
 	errNightRestart = errors.New("Clubmate restarted during the night")
-	errMemoryStuck  = errors.New("applied, not undoable")
 	errNightApplied = errors.New("this night's changes are already applied; nothing would apply a new one")
 )
 
@@ -61,8 +55,6 @@ type nightDay struct {
 	pluginsdk.Workspace
 	digest string
 }
-
-type memorySaver func(ctx context.Context, patch []byte, dirs map[string]string, summary string) (selfChange, error)
 
 type nightLedger struct {
 	Running  bool     `json:"running"`
@@ -198,11 +190,8 @@ func (a *app) night(parent context.Context) error {
 		return err
 	}
 	var res nightResult
-	var host *session
-	err = a.sleepAll(ctx, days, date, &res)
-	if err == nil {
-		host, err = a.improve(ctx, workspaces[0].ID, days, &res)
-	}
+	workspace := nightHome(workspaces)
+	host, err := a.improve(ctx, workspace, days, &res)
 	if err != nil {
 		res.Skipped = append(res.Skipped, nightEndedEarly+oneLine(err.Error()))
 	}
@@ -210,66 +199,12 @@ func (a *app) night(parent context.Context) error {
 		return err
 	}
 	closing := context.WithoutCancel(parent)
-	a.reportNight(closing, date, workspaces[0].ID, host, res, err)
+	a.reportNight(closing, date, workspace, host, res, err)
 	a.nightOver(closing)
 	if err != nil {
 		return err
 	}
 	return a.host.StorageSet(closing, selfDigestedKey, now)
-}
-
-func (a *app) sleepAll(ctx context.Context, days []nightDay, date string, res *nightResult) error {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return err
-	}
-	seen := map[string]bool{}
-	for _, d := range days {
-		dirs := slices.DeleteFunc(memoryDirs(d.Workspace, home), func(dir string) bool { return seen[dir] })
-		if len(dirs) == 0 {
-			continue
-		}
-		for _, dir := range dirs {
-			seen[dir] = true
-		}
-		if err := a.sleep(ctx, d, dirs, date, res); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-func (a *app) sleep(ctx context.Context, d nightDay, dirs []string, date string, res *nightResult) error {
-	if err := a.nightOff(ctx); err != nil {
-		return err
-	}
-	dir := a.nightPath(nightSleep + "-" + d.ID)
-	defer a.removeSandbox(dir)
-	rejected, err := a.self.rejectedMemory(ctx, d.ID)
-	if err != nil {
-		return err
-	}
-	m, err := memoryForNight(ctx, dir, dirs, d.digest, rejected)
-	if err != nil {
-		return err
-	}
-	roots := d.Roots()
-	s, err := a.nightTurn(ctx, nightSpec{Kind: nightSleep, Workspace: d.ID, Dir: dir, Reads: roots, Title: sleepTitle + d.Name, Prompt: fmt.Sprintf(sleepPrompt, strings.Join(roots, ", ")), System: nightSystem})
-	if s != nil {
-		res.Refused += s.snapshot().Refused
-		defer a.closeNight(s)
-	}
-	if err != nil {
-		return skipSlow(err, d.Name, res)
-	}
-	landing := context.WithoutCancel(ctx)
-	if !a.selfEnabled(landing) {
-		return errSelfOff
-	}
-	applySleep(landing, func(ctx context.Context, patch []byte, dirs map[string]string, summary string) (selfChange, error) {
-		return a.self.saveMemoryPatch(ctx, date, d.ID, patch, dirs, summary)
-	}, m, d.Name, res)
-	return nil
 }
 
 func (a *app) improve(ctx context.Context, workspace string, days []nightDay, res *nightResult) (*session, error) {
@@ -440,6 +375,13 @@ func (a *app) dropImprove(s *session, dir string) {
 	a.removeSandbox(dir)
 }
 
+func nightHome(workspaces []pluginsdk.Workspace) string {
+	if i := slices.IndexFunc(workspaces, func(w pluginsdk.Workspace) bool { return w.Home }); i >= 0 {
+		return workspaces[i].ID
+	}
+	return workspaces[0].ID
+}
+
 func (a *app) nightDays(workspaces []pluginsdk.Workspace, since time.Time) []nightDay {
 	var days []nightDay
 	for _, p := range workspaces {
@@ -561,62 +503,12 @@ func (a *app) nightPath(parts ...string) string {
 	return filepath.Join(append([]string{a.stateDir, nightRoot}, parts...)...)
 }
 
-func memoryForNight(ctx context.Context, dir string, real []string, digest, rejected string) (memorySandbox, error) {
-	ctx, cancel := context.WithTimeout(ctx, selfTimeout)
-	defer cancel()
-	m, err := newMemorySandbox(ctx, dir, real)
-	if err != nil {
-		return m, err
-	}
-	if err := excludeFromSandbox(dir, nightDigestFile, rejectedFile); err != nil {
-		return m, err
-	}
-	return m, errors.Join(writeAtomic(filepath.Join(dir, nightDigestFile), []byte(digest)), writeAtomic(filepath.Join(dir, rejectedFile), []byte(rejected)))
-}
-
 func skipSlow(err error, name string, res *nightResult) error {
 	if !errors.Is(err, errNightLimit) {
 		return err
 	}
 	res.Skipped = append(res.Skipped, name+": "+errNightLimit.Error())
 	return nil
-}
-
-func applySleep(ctx context.Context, save memorySaver, m memorySandbox, name string, res *nightResult) {
-	ctx, cancel := context.WithTimeout(ctx, selfTimeout)
-	defer cancel()
-	c, err := landMemory(ctx, save, m)
-	switch {
-	case errors.Is(err, errMemoryStuck):
-		res.Stuck = append(res.Stuck, name+": "+oneLine(err.Error()))
-	case errors.Is(err, errMemoryMoved):
-		res.Skipped = append(res.Skipped, name+": "+errMemoryMoved.Error())
-	case err != nil:
-		res.Skipped = append(res.Skipped, name+": "+oneLine(err.Error()))
-	case c != nil:
-		res.Memory = append(res.Memory, *c)
-	}
-}
-
-func landMemory(ctx context.Context, save memorySaver, m memorySandbox) (*selfChange, error) {
-	subject, err := sandboxGit(ctx, m.Dir, "log", "-1", "--format=%s")
-	if err != nil {
-		return nil, err
-	}
-	patch, err := m.apply(ctx)
-	if err != nil || len(patch) == 0 {
-		return nil, err
-	}
-	c, err := save(ctx, patch, m.Dirs, oneLine(string(subject)))
-	if err == nil {
-		return &c, nil
-	}
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), selfTimeout)
-	defer cancel()
-	if undo := reverseMemory(ctx, patch, m.Dirs); undo != nil {
-		return nil, fmt.Errorf("%w: %w", errMemoryStuck, errors.Join(err, undo))
-	}
-	return nil, err
 }
 
 func hidePatches(ctx context.Context, dir string) error {

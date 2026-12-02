@@ -467,8 +467,17 @@ func TestApplyDoesNotCountLessons(t *testing.T) {
 	}
 	got, err := x.apply(ctx, box)
 	require.NoError(t, err)
-	assert.Len(t, got.Changes, 3)
+	require.Len(t, got.Changes, 3)
 	assert.Empty(t, got.Dropped)
+	assert.Equal(t, []bool{true, false, false}, []bool{got.Changes[0].Lessons, got.Changes[1].Lessons, got.Changes[2].Lessons})
+	for _, c := range got.Changes {
+		lessons, err := x.lessonsOnly(ctx, c)
+		require.NoError(t, err)
+		assert.Equal(t, c.Lessons, lessons, c.Summary)
+	}
+	items := reportItems(nightResult{Applied: []applied{got}})
+	assert.Equal(t, []string{"Undo: one", "Undo: two"}, []string{items[0].Label, items[1].Label})
+	assert.Len(t, items, 2)
 }
 
 func TestApplyDropsAConflict(t *testing.T) {
@@ -806,47 +815,6 @@ func TestFailedRevertLeavesTheSandboxUsable(t *testing.T) {
 
 	appendTo(t, box, "lessons.md", "hypothesis")
 	assert.NotEmpty(t, declareChange(t, box, "note", ""))
-}
-
-func TestDeclareFromSleepIsMemory(t *testing.T) {
-	real, m := sandboxWith(t, map[string]string{"MEMORY.md": "a"})
-	write(t, filepath.Join(m.Dir, "memory/0/MEMORY.md"), "A")
-	rec := record{Night: nightSleep, Worktree: m.Dir, Workspace: "w"}
-
-	_, err := (&app{}).declare(ctx, rec, declareArgs{Summary: "tidy", Reverts: "abcd"})
-	require.ErrorIs(t, err, errSleepReverts)
-
-	_, err = (&app{}).declare(ctx, rec, declareArgs{Summary: "tidy"})
-	require.NoError(t, err)
-	assert.Contains(t, boxGit(t, m.Dir, "log", "-1", "--format=%B"), "Clubmate-Self-Kind: memory")
-	_, err = m.apply(ctx)
-	require.NoError(t, err)
-	assert.Equal(t, "A", readBox(t, real, "MEMORY.md"))
-}
-
-func TestDeclareFromSleepDeletesAFileLeftEmpty(t *testing.T) {
-	real, m := sandboxWith(t, map[string]string{"MEMORY.md": "a", "old.md": "stale", "kept.md": "b"})
-	write(t, filepath.Join(m.Dir, "memory/0/old.md"), " \n")
-	rec := record{Night: nightSleep, Worktree: m.Dir, Workspace: "w"}
-
-	_, err := (&app{}).declare(ctx, rec, declareArgs{Summary: "tidy"})
-	require.NoError(t, err)
-	_, err = m.apply(ctx)
-	require.NoError(t, err)
-	assert.NoFileExists(t, filepath.Join(real, "old.md"))
-	assert.Equal(t, "b", readBox(t, real, "kept.md"))
-}
-
-func TestDeclareFromSleepKeepsAnEmptyIndex(t *testing.T) {
-	real, m := sandboxWith(t, map[string]string{"MEMORY.md": "a", "kept.md": "b"})
-	write(t, filepath.Join(m.Dir, "memory/0/MEMORY.md"), "")
-	rec := record{Night: nightSleep, Worktree: m.Dir, Workspace: "w"}
-
-	_, err := (&app{}).declare(ctx, rec, declareArgs{Summary: "tidy"})
-	require.NoError(t, err)
-	_, err = m.apply(ctx)
-	require.NoError(t, err)
-	assert.Empty(t, readBox(t, real, "MEMORY.md"))
 }
 
 func selfWithSandbox(t *testing.T, seeds ...func(*testing.T, *selfStore)) (*selfStore, string) {

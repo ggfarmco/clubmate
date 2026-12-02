@@ -145,57 +145,6 @@ func (x *selfStore) undo(ctx context.Context, id, mark string) error {
 	return x.record(ctx, changeMessage(line, "", selfKindLesson, c.ID, c.Workspace))
 }
 
-func (x *selfStore) saveMemoryPatch(ctx context.Context, date, workspace string, patch []byte, dirs map[string]string, summary string) (selfChange, error) {
-	x.mu.Lock()
-	defer x.mu.Unlock()
-	if err := x.settle(ctx); err != nil {
-		return selfChange{}, err
-	}
-	raw, err := json.Marshal(dirs)
-	if err != nil {
-		return selfChange{}, err
-	}
-	base := filepath.Join(x.dir, selfPatchesDir, date, workspace)
-	if err := errors.Join(writeAtomic(base+selfPatchExt, patch), writeAtomic(base+selfDirsExt, raw)); err != nil {
-		return selfChange{}, err
-	}
-	if err := x.record(ctx, changeMessage(summary, "", selfKindMemory, "", workspace)); err != nil {
-		return selfChange{}, err
-	}
-	c, err := x.commitAt(ctx, "HEAD")
-	return c.selfChange, err
-}
-
-func (x *selfStore) rejectedMemory(ctx context.Context, workspace string) (string, error) {
-	ctx, cancel := context.WithTimeout(ctx, selfTimeout)
-	defer cancel()
-	x.mu.Lock()
-	defer x.mu.Unlock()
-	list, err := x.history(ctx)
-	if err != nil {
-		return "", err
-	}
-	var parts []string
-	for _, c := range list {
-		if c.Kind != selfKindMemory || !c.Undone || c.Workspace != workspace {
-			continue
-		}
-		patch, _, err := x.memoryPatch(ctx, c.ID)
-		if err != nil {
-			fmt.Fprintln(os.Stderr, "agents: rejected memory:", err)
-			continue
-		}
-		parts = append(parts, "## "+c.Summary+"\n\n"+diffBlock(string(patch)))
-		if len(parts) == rejectedLimit {
-			break
-		}
-	}
-	if len(parts) == 0 {
-		return rejectedNone, nil
-	}
-	return strings.Join(parts, "\n\n") + "\n", nil
-}
-
 func (x *selfStore) reverse(ctx context.Context, c selfCommit) error {
 	if c.Kind != selfKindMemory {
 		if err := x.revertTree(ctx, c.ID); err != nil {

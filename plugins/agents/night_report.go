@@ -32,7 +32,6 @@ const (
 	reportMore         = "- +%d more"
 	reportMoreProblems = "- +%d more dropped or skipped"
 	reportProblems     = 3
-	reportMemory       = "Undo: tonight's memory cleanup"
 	reportFold         = "Undo: %d changes"
 	reportUndo         = "Undo: "
 
@@ -41,8 +40,6 @@ const (
 
 type nightResult struct {
 	Applied []applied
-	Memory  []selfChange
-	Stuck   []string
 	Skipped []string
 	Diffs   map[string]string
 	Refused int
@@ -93,17 +90,15 @@ func longestRun(text string) int {
 func reportItems(res nightResult) []openItem {
 	var edits, reverts []selfChange
 	for _, c := range res.changes() {
-		if c.Kind == selfKindRevert {
+		switch {
+		case c.Lessons:
+		case c.Kind == selfKindRevert:
 			reverts = append(reverts, c)
-		} else {
+		default:
 			edits = append(edits, c)
 		}
 	}
-	items := slices.Concat(undoItems(edits, maxEditsPerNight), undoItems(reverts, 1))
-	if len(res.Memory) == 0 {
-		return items
-	}
-	return append(items, openItem{Kind: itemOffer, Label: reportMemory, Quote: res.Memory[0].Summary, Changes: changeIDs(res.Memory)})
+	return slices.Concat(undoItems(edits, maxEditsPerNight), undoItems(reverts, 1))
 }
 
 func (a *app) reportNight(ctx context.Context, date, workspace string, host *session, res nightResult, stop error) {
@@ -139,17 +134,18 @@ func (a *app) reportRestart(ctx context.Context, ledger nightLedger, refused int
 	if len(workspaces) == 0 {
 		return
 	}
+	home := nightHome(workspaces)
 	res, err := a.landedSince(ctx, ledger.Base)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "agents: night restart report:", err)
 	}
 	if !res.landed() {
-		a.notes.post(ctx, notifyPost{WorkspaceID: workspaces[0].ID, Title: nightTitle, Message: reportStopped + errNightRestart.Error(), Kind: notifyDone})
+		a.notes.post(ctx, notifyPost{WorkspaceID: home, Title: nightTitle, Message: reportStopped + errNightRestart.Error(), Kind: notifyDone})
 		return
 	}
 	res.Refused = refused
 	res.Skipped = append(res.Skipped, nightEndedEarly+errNightRestart.Error()+reportFromChat)
-	a.reportNight(ctx, ledger.Date, workspaces[0].ID, nil, res, errNightRestart)
+	a.reportNight(ctx, ledger.Date, home, nil, res, errNightRestart)
 }
 
 func (a *app) landedSince(ctx context.Context, base string) (nightResult, error) {
@@ -165,11 +161,12 @@ func (a *app) landedSince(ctx context.Context, base string) (nightResult, error)
 	}
 	var changes []selfChange
 	for _, c := range slices.Backward(list) {
-		if c.Kind == selfKindMemory {
-			res.Memory = append(res.Memory, c)
-		} else {
-			changes = append(changes, c)
+		lessons, err := a.self.lessonsOnly(ctx, c)
+		if err != nil {
+			return res, err
 		}
+		c.Lessons = lessons
+		changes = append(changes, c)
 	}
 	res.Applied = []applied{{Changes: changes}}
 	a.addDiffs(ctx, changes, &res)
@@ -224,7 +221,7 @@ func (r nightResult) landed() bool {
 }
 
 func (r nightResult) count() int {
-	return len(r.Memory) + len(r.Stuck) + len(r.changes())
+	return len(r.changes())
 }
 
 func (r nightResult) message(stop error) string {
@@ -260,12 +257,6 @@ func landedLines(res nightResult) []string {
 	var lines []string
 	for _, c := range res.changes() {
 		lines = append(lines, changeLine(c))
-	}
-	for _, c := range res.Memory {
-		lines = append(lines, "- Memory: "+c.Summary)
-	}
-	for _, stuck := range res.Stuck {
-		lines = append(lines, "- Memory: "+stuck)
 	}
 	return lines
 }
