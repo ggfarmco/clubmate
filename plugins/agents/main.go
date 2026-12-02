@@ -54,6 +54,7 @@ type app struct {
 	quit         chan struct{}
 	halting      atomic.Bool
 	closeAfter   atomic.Int64
+	handoffAt    atomic.Int64
 	notes        *notifier
 	groups       *groups
 	codePanel    bool
@@ -330,6 +331,7 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 	a.resumeClones()
 	go a.landingAtStart()
 	a.loadCloseAfter(ctx)
+	a.loadHandoffLimit(ctx)
 	if err := a.renderSettings(ctx); err != nil {
 		fmt.Fprintln(os.Stderr, "agents: render settings:", err)
 	}

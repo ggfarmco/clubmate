@@ -121,18 +121,22 @@ func TestHandoffWhy(t *testing.T) {
 		name    string
 		rec     record
 		used    int
+		limit   int
 		want    string
 		landing bool
 	}{
-		{"off", record{HandoffLanded: "main"}, 900_000, "", false},
-		{"context under the limit", record{Handoff: handoffContext}, handoffLimit, "", false},
-		{"context over the limit", record{Handoff: handoffContext, HandoffLanded: "main"}, 412_345, "context 412k", false},
-		{"landed", record{Handoff: handoffLanded, HandoffLanded: "main"}, 900_000, "landed into main", true},
-		{"either prefers context", record{Handoff: handoffEither, HandoffLanded: "main"}, 300_000, "context 300k", false},
+		{"off", record{HandoffLanded: "main"}, 900_000, handoffLimit, "", false},
+		{"context under the limit", record{Handoff: handoffContext}, handoffLimit, handoffLimit, "", false},
+		{"context over the limit", record{Handoff: handoffContext, HandoffLanded: "main"}, 412_345, handoffLimit, "context 412k", false},
+		{"context over a set limit", record{Handoff: handoffContext}, 150_000, 100_000, "context 150k", false},
+		{"landed", record{Handoff: handoffLanded, HandoffLanded: "main"}, 900_000, handoffLimit, "landed into main", true},
+		{"either prefers context", record{Handoff: handoffEither, HandoffLanded: "main"}, 300_000, handoffLimit, "context 300k", false},
+		{"never skips context", record{Handoff: handoffContext}, 900_000, -1, "", false},
+		{"never keeps landing", record{Handoff: handoffEither, HandoffLanded: "main"}, 900_000, -1, "landed into main", true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, landing := handoffWhy(tt.rec, tt.used)
+			got, landing := handoffWhy(tt.rec, tt.used, tt.limit)
 			assert.Equal(t, tt.want, got)
 			assert.Equal(t, tt.landing, landing)
 		})

@@ -686,7 +686,7 @@ func (a *app) transcriptCommand(ctx context.Context, cmd pluginsdk.CommandRun, a
 			v.Advisor = a.sessionAdvisor(ctx, v.Session)
 		}
 		if !cmd.Agent {
-			sc := screen{View: v, Defaults: a.defaultsOf(ctx, v), Advisor: v.Advisor}
+			sc := screen{View: v, Defaults: a.defaultsOf(ctx, v), Advisor: v.Advisor, HandoffLimit: a.contextLimit()}
 			v.Chip, v.Pickers = composerChip(sc), pickers(sc)
 		}
 	}

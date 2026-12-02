@@ -426,7 +426,7 @@
         "title": "Set agent option",
         "hidden": true,
         "remote": true,
-        "description": "Set a session option such as the model; the choice is remembered for new sessions in the worktree. The advisor option sets the advisor model for new sessions in the worktree (empty value restores the default). The handoff option (off, landed, context, either) hands the session off to a new one by itself at the end of a turn after it landed into the default branch or once its context is over 250k.",
+        "description": "Set a session option such as the model; the choice is remembered for new sessions in the worktree. The advisor option sets the advisor model for new sessions in the worktree (empty value restores the default). The handoff option (off, landed, context, either) hands the session off to a new one by itself at the end of a turn after it landed into the default branch or once its context is over the size set in Settings › Agents › Hand off over (250k by default; never with Never, which also starts new sessions with handoff off).",
         "args": {
           "properties": {
             "session": {"type": "string", "description": "Session id."},
