@@ -18,13 +18,13 @@ echo "$*" >>"$STATE/gh.log"
 sub="$1 $2"
 id="${3:-}"
 shift 2
-q="" wf="" branch="" commit="" status=""
+q="" wf="" branch="" status=""
 while (($#)); do
   case "$1" in
     -q) q="$2"; shift 2 ;;
     --workflow) wf="$2"; shift 2 ;;
     --branch) branch="$2"; shift 2 ;;
-    --commit) commit="$2"; shift 2 ;;
+    --commit) echo "gh run list --commit lags behind finished runs" >&2; exit 97 ;;
     --status) status="$2"; shift 2 ;;
     *) shift ;;
   esac
@@ -32,18 +32,16 @@ done
 tagged() { git --git-dir "$ORIGIN" rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null; }
 case "$sub" in
   "run list")
-    if [[ "$wf" == ci.yml && -z "$commit" ]]; then
-      runs="[{\"headSha\":\"$GREEN\"}]"
-    elif [[ "$wf" == ci.yml && "$commit" == "$GREEN" ]]; then
-      runs='[{"databaseId":40}]'
+    if [[ "$wf" == ci.yml && "$status" == success ]]; then
+      runs="[{\"databaseId\":40,\"headSha\":\"$GREEN\"}]"
     elif [[ "$wf" == ci.yml ]]; then
-      runs='[{"databaseId":50}]'
+      runs="[{\"databaseId\":60,\"headSha\":\"other\",\"status\":\"in_progress\"},{\"databaseId\":50,\"headSha\":\"$SHA\",\"status\":\"completed\",\"conclusion\":\"success\"},{\"databaseId\":40,\"headSha\":\"$GREEN\"}]"
     elif [[ "$wf" == release.yml && "$branch" == "v$VERSION" ]]; then
-      runs='[{"databaseId":100}]'
+      runs="[{\"databaseId\":300,\"headSha\":\"other\"},{\"databaseId\":100,\"headSha\":\"$SHIPPED\"}]"
       if tagged; then
         n=$(($(cat "$STATE/polls" 2>/dev/null || echo 0) + 1))
         echo "$n" >"$STATE/polls"
-        ((n > 2)) && runs='[{"databaseId":200},{"databaseId":100}]'
+        ((n > 2)) && runs="[{\"databaseId\":300,\"headSha\":\"other\"},{\"databaseId\":200,\"headSha\":\"$SHIPPED\"},{\"databaseId\":100,\"headSha\":\"$SHIPPED\"}]"
       fi
     else
       echo "unexpected run list: wf=$wf branch=$branch" >&2
@@ -102,7 +100,9 @@ ship_setup() {
   fake_clubmate
   printf '#!/bin/bash\ncat >/dev/null\n%s\n' "$claude" >"$STATE/claude"
   chmod +x "$STATE/claude"
-  export STATE ORIGIN VERSION GREEN CI_LATER="$ci_later"
+  SHIPPED="$SHA"
+  [[ "$ci_later" == *cancelled* ]] && SHIPPED="$GREEN"
+  export STATE ORIGIN VERSION GREEN SHA SHIPPED CI_LATER="$ci_later"
 }
 
 ship_run() {
@@ -170,6 +170,9 @@ git -C "$WORK" rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null && fail "s
 ship_run || fail "ship.sh did not tag again after a refused push"
 [[ "$(tag_sha)" == "$SHA" ]] || fail "tag v$VERSION is not on $SHA after the retry"
 echo "ok: a refused tag push deletes the local tag and the next run tags"
+
+[[ "$(SHIP_GH="$TMP/gh" WAIT_CI_INTERVAL=0 WAIT_CI_TOTAL_SECONDS=0 "$ROOT/scripts/release/wait-ci.sh" "$SHA")" == "ci run 50 passed" ]] || fail "wait-ci.sh did not find ci run 50 of $SHA by its headSha"
+echo "ok: wait-ci.sh finds the ci run by its headSha"
 
 notes_from() {
   printf '#!/bin/bash\ncat >/dev/null\n%s\n' "$1" >"$TMP/claude"

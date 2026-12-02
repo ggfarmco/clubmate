@@ -42,14 +42,16 @@ trap 'killed HUP' HUP
 trap 'killed INT' INT
 
 newest_run() {
-  "$GH" run list -R "$REPO" "$@" --limit 1 --json databaseId -q '.[0].databaseId'
+  local sha="$1"
+  shift
+  "$GH" run list -R "$REPO" "$@" --limit 50 --json databaseId,headSha -q "map(select(.headSha == \"$sha\"))[0].databaseId // empty"
 }
 
 run_of() {
-  local after="$1" id=""
-  shift
+  local after="$1" sha="$2" id=""
+  shift 2
   for _ in $(seq 30); do
-    id="$(newest_run "$@")"
+    id="$(newest_run "$sha" "$@")"
     [[ -n "$id" ]] && ((id > after)) && break
     id=""
     sleep "$POLL"
@@ -65,7 +67,7 @@ repick() {
   [[ -z "$tagged" ]] || stuck "ci run $CI_RUN for $SHA was replaced; the newest green commit $green is already $tagged; no tag pushed"
   echo "ci run $CI_RUN for $SHA was replaced; shipping the newest green commit $green"
   SHA="$green"
-  CI_RUN="$(newest_run --workflow ci.yml --commit "$SHA" --event push --status success)"
+  CI_RUN="$(newest_run "$SHA" --workflow ci.yml --event push --status success)"
   [[ -n "$CI_RUN" ]] || stuck "no green ci run for $SHA; no tag pushed"
   echo "ci run $CI_RUN"
   scripts/release/flaky-backlog.sh "$SHA" "$WS" || echo "ship.sh: filing flaky tests of $SHA failed" >&2
@@ -89,14 +91,14 @@ wait_ci_start() {
 }
 
 echo "=== $(date) ship v$VERSION on $SHA"
-CI_RUN="$(run_of 0 --workflow ci.yml --commit "$SHA")"
+CI_RUN="$(run_of 0 "$SHA" --workflow ci.yml --event push)"
 [[ -n "$CI_RUN" ]] || stuck "no ci run for $SHA; no tag pushed"
 echo "ci run $CI_RUN"
 wait_ci_start
 
 git fetch -q --tags origin
 git rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null && stuck "tag v$VERSION already exists; not tagging"
-BEFORE="$(newest_run --workflow release.yml --branch "v$VERSION" --commit "$SHA")" || stuck "listing release runs for v$VERSION failed; no tag pushed"
+BEFORE="$(newest_run "$SHA" --workflow release.yml --branch "v$VERSION")" || stuck "listing release runs for v$VERSION failed; no tag pushed"
 NOTES="$(mktemp)"
 if scripts/release/user-notes.sh "$SHA" >"$NOTES"; then
   git tag -a --cleanup=verbatim -F "$NOTES" "v$VERSION" "$SHA" || stuck "tagging failed"
@@ -111,7 +113,7 @@ if ! git push -q origin "v$VERSION"; then
 fi
 TAGGED=1
 
-RUN="$(run_of "${BEFORE:-0}" --workflow release.yml --branch "v$VERSION" --commit "$SHA")"
+RUN="$(run_of "${BEFORE:-0}" "$SHA" --workflow release.yml --branch "v$VERSION")"
 [[ -n "$RUN" ]] || stuck "no release run for v$VERSION newer than ${BEFORE:-none}; tag v$VERSION left in place"
 echo "release run $RUN"
 if ! "$GH" run watch "$RUN" -R "$REPO" --exit-status --interval 60 >/dev/null; then
