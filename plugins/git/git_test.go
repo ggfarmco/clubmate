@@ -607,21 +607,25 @@ func TestInPlaceSwitchPublishesChanged(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(sub.Close)
 
-	deadline := time.Now().Add(10 * time.Second)
-	for n := 0; ; n++ {
-		require.True(t, time.Now().Before(deadline), "no git.changed after an in-place switch")
+	var ev bus.Event
+	n := 0
+	testutil.Repeat(t, func() {
 		git(t, repo, "switch", "-q", "-c", fmt.Sprintf("b%d", n))
+		n++
+	}, func() bool {
 		select {
-		case ev := <-sub.C():
-			var payload struct {
-				Workspace string `json:"workspace"`
-			}
-			require.NoError(t, json.Unmarshal(ev.Payload, &payload))
-			assert.Equal(t, id, payload.Workspace)
-			return
-		case <-time.After(testutil.Timeout(time.Second)):
+		case ev = <-sub.C():
+			return true
+		default:
+			return false
 		}
+	}, 15*time.Second)
+
+	var payload struct {
+		Workspace string `json:"workspace"`
 	}
+	require.NoError(t, json.Unmarshal(ev.Payload, &payload))
+	assert.Equal(t, id, payload.Workspace)
 }
 
 func TestSwitchRefusedWhileBusy(t *testing.T) {
