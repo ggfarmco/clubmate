@@ -38,6 +38,7 @@ type askResult struct {
 	Status   string   `json:"status"`
 	Next     string   `json:"next"`
 	Warnings []string `json:"warnings"`
+	Replaced []string `json:"replaced"`
 }
 
 type askRead struct {
@@ -312,4 +313,35 @@ func TestAskDocRefusesAForeignAside(t *testing.T) {
 	require.NoError(t, err)
 
 	require.Error(t, f.askEvent(t, workspace, session, res.Request, map[string]any{"op": "asideOpen", "session": session}))
+}
+
+func TestAskDocSentAgainReplacesTheWaitingOneAndKeepsItsAnswers(t *testing.T) {
+	t.Parallel()
+	f, workspace, session := startAsk(t)
+	first, err := f.askDoc(t, workspace, session, askSource)
+	require.NoError(t, err)
+	ev := func(e map[string]any) { require.NoError(t, f.askEvent(t, workspace, session, first.Request, e)) }
+	ev(map[string]any{"op": "pick", "q": "approve", "value": "1"})
+	ev(map[string]any{"op": "pick", "q": "backport", "value": "2"})
+	ev(map[string]any{"op": "comment", "b": "b3", "text": "yes, after the merge"})
+	changed := strings.Replace(askSource, "<h2>What the PR does</h2>", "<h2>What the PR does</h2>\n<p>A new line above.</p>", 1)
+	changed = strings.Replace(changed, `<cm-option label="0.8 LTS">LTS line</cm-option>`, `<cm-option label="0.7">Old line</cm-option>`, 1)
+
+	second, err := f.askDoc(t, workspace, session, changed)
+	require.NoError(t, err)
+	f.restartPlugin(t, workspace)
+
+	assert.Equal(t, []string{first.Request}, second.Replaced)
+	assert.Equal(t, []string{second.Request}, f.session(t, workspace, session).AskDocs)
+	assert.Equal(t, "cancelled", f.askRead(t, workspace, session, first.Request).State.State)
+	read := f.askRead(t, workspace, session, second.Request)
+	assert.True(t, read.State.Questions[0].Options[0].Picked)
+	assert.False(t, read.State.Questions[1].Answered)
+	var comments []string
+	for id, b := range read.State.Blocks {
+		if b.Comment != nil {
+			comments = append(comments, id+": "+b.Comment.Text)
+		}
+	}
+	assert.Equal(t, []string{"b4: yes, after the merge"}, comments)
 }

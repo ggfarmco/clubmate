@@ -368,3 +368,19 @@ func TestAskExcerptReaderStopsWithItsContext(t *testing.T) {
 
 	assert.ErrorIs(t, err, context.Canceled)
 }
+
+func TestAskHandOverFillsOnlyOpenQuestionsOfTheNewerDoc(t *testing.T) {
+	from := prState()
+	into := &askDocState{Request: "ask-4", Doc: prDoc(), State: askWaiting, Rev: 1, Answers: map[string]askAnswer{}}
+	require.NoError(t, into.change(askEvent{Op: opPick, Q: "approve", Value: "2"}))
+
+	for _, ev := range carryAsk([]*askDocState{from}, into.Doc).events(into) {
+		require.NoError(t, into.change(ev))
+	}
+
+	assert.Equal(t, []string{"2"}, into.Answers["approve"].Picks)
+	for _, q := range []string{"backoff", "changelog", "backport"} {
+		assert.Equal(t, from.Answers[q], into.Answers[q], q)
+	}
+	assert.Equal(t, from.liveComments(), into.liveComments())
+}

@@ -103,6 +103,7 @@ type askDocPayload struct {
 	Path    string           `json:"path"`
 	Source  string           `json:"source"`
 	Doc     docrender.AskDoc `json:"doc"`
+	Carry   *askCarry        `json:"carry,omitempty"`
 }
 
 type askPicked struct {
@@ -115,6 +116,7 @@ type askClosed struct {
 	State   string `json:"state"`
 	Prompt  string `json:"prompt,omitempty"`
 	Reason  string `json:"reason,omitempty"`
+	By      string `json:"by,omitempty"`
 }
 
 type askDocState struct {
@@ -129,6 +131,7 @@ type askDocState struct {
 	State    string
 	Prompt   string
 	Reason   string
+	By       string
 	Answers  map[string]askAnswer
 	Comments []askComment
 	NextNote int
@@ -355,6 +358,7 @@ func (s *session) applyAskDoc(e envelope) {
 		return
 	}
 	d := &askDocState{Request: p.Request, Title: p.Title, Path: p.Path, Doc: p.Doc, At: e.TS, Turn: e.Turn, Rev: 1, State: askWaiting, Answers: map[string]askAnswer{}}
+	d.seed(p.Carry)
 	s.askDocs = append(s.askDocs, d)
 	s.upsert(entryAskDoc, p.Request, e.Turn).AskDoc = &askDocEntry{Request: p.Request}
 	s.syncAskDocs()
@@ -384,7 +388,7 @@ func (s *session) applyAskClosed(e envelope) {
 		return
 	}
 	if d != nil && p.State == askCancelled && d.State != askCancelled {
-		d.State, d.Prompt, d.Reason, d.ClosedAt = askCancelled, "", "", e.TS
+		d.State, d.Prompt, d.Reason, d.By, d.ClosedAt = askCancelled, "", "", p.By, e.TS
 		d.Rev++
 		s.touchAskDoc(p.Request)
 		s.syncAskDocs()
