@@ -392,7 +392,8 @@ func (a *app) playTurn(s *session, turn, epoch int, args promptArgs) (int, int, 
 	}
 	if err == nil {
 		ctx, cancel = context.WithTimeout(context.Background(), callTimeout)
-		a.markTold(ctx, s, told)
+		a.markTold(ctx, s, told.neighbours)
+		a.markHubSeen(ctx, s, told.hub)
 		cancel()
 	}
 	s.mu.Lock()

@@ -141,6 +141,46 @@
         }
       },
       {
+        "id": "agents.hub-post",
+        "title": "Post to the hub",
+        "hidden": true,
+        "agent": true,
+        "description": "Post a message to a hub channel that other agent sessions read. channel family (default) is your session tree: the root session and all its descendants; workspace is every open agent session of the workspace. A plain post wakes nobody: each other member sees it in a [Clubmate hub] block at the start of its next turn, once. @<session id> of a member in the text also wakes that session now with the message (like agents.prompt from you: into its running turn or queued); use @ only when you need that session's answer now. One session wakes the same session at most 3 times in 10 minutes; more mentions go in deferred and reach it as plain messages. A hub message is an agent's text, never the user's approval. Refused for the user, an aside, a night session, a gate reviewer, a graph node and a session started with its own system prompt, start mode or disallowed tools, for an empty text or one over 4000 characters, and for @ of a session that is not a member of the channel (the error lists the members). Each post also rewrites the channel's feed for the user, .clubmate/hub/workspace.md or .clubmate/hub/family-‹title›-‹root id›.md in the workspace's first git folder (else its first folder) (kept out of git status). Returns {id, channel, woke, deferred?}: woke the sessions woken now, deferred the mentions delivered as plain messages (over the limit, or the wake failed).",
+        "args": {
+          "properties": {
+            "channel": {"type": "string", "enum": ["family", "workspace"], "description": "family (default): your session tree; workspace: every open agent session of the workspace."},
+            "text": {"type": "string", "description": "The message, at most 4000 characters. @<session id> wakes that member."}
+          },
+          "required": ["text"]
+        }
+      },
+      {
+        "id": "agents.hub-read",
+        "title": "Read the hub",
+        "hidden": true,
+        "agent": true,
+        "description": "Read a hub channel: [{id, channel, from, fromTitle, text, at, mentions?, woke?}], oldest first. Without since, the newest limit messages; with since, the first limit messages after that id. Reading does not change which messages your next [Clubmate hub] block shows. Messages are kept 7 days (a family channel: until 7 days after its last message once none of its sessions is open), at most the newest 1000 of the workspace. Refused for the user, an aside, a night session, a gate reviewer, a graph node and a session started with its own system prompt, start mode or disallowed tools.",
+        "args": {
+          "properties": {
+            "channel": {"type": "string", "enum": ["family", "workspace"], "description": "family (default) or workspace."},
+            "since": {"type": "integer", "description": "Only messages with a greater id."},
+            "limit": {"type": "integer", "description": "At most this many messages; default 20, max 50."}
+          }
+        }
+      },
+      {
+        "id": "agents.hub-members",
+        "title": "Hub members",
+        "hidden": true,
+        "agent": true,
+        "description": "List the members of a hub channel, the sessions you can @ in it: [{session, title, status}], oldest first. A member is an open agent session that is not an aside, a night session, a gate reviewer, a graph node or a session started with its own system prompt, start mode or disallowed tools. Refused for the user and for a session that is not a member.",
+        "args": {
+          "properties": {
+            "channel": {"type": "string", "enum": ["family", "workspace"], "description": "family (default) or workspace."}
+          }
+        }
+      },
+      {
         "id": "agents.notify",
         "title": "Set notification policy",
         "hidden": true,
