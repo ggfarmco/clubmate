@@ -142,6 +142,9 @@ public final class AppSettings {
     public var sectionOrder: [String]? {
         didSet { save(sectionOrder, Key.sectionOrder) }
     }
+    public var spellingWords: [String] {
+        didSet { save(spellingWords.isEmpty ? nil : spellingWords, Key.spellingWords) }
+    }
 
     @ObservationIgnored private let defaults: UserDefaults
 
@@ -158,6 +161,7 @@ public final class AppSettings {
         paneFallbackFamilies = defaults.dictionary(forKey: Key.paneFallbackFamilies) as? [String: String] ?? [:]
         recentsClearedAt = defaults.object(forKey: Key.recentsClearedAt) as? Date
         sectionOrder = defaults.stringArray(forKey: Key.sectionOrder)
+        spellingWords = defaults.stringArray(forKey: Key.spellingWords) ?? []
     }
 
     public static let interfaceFontRange: ClosedRange<Double> = 10...20
@@ -214,6 +218,11 @@ public final class AppSettings {
         Set(paneFontSizes.keys).union(paneFontFamilies.keys).union(paneFallbackFamilies.keys).count
     }
 
+    public func learnSpelling(_ words: [String]) {
+        let added = SpellingWords.parse(words.joined(separator: " ")).filter { !spellingWords.contains($0) }
+        if !added.isEmpty { spellingWords += added }
+    }
+
     public func resetPaneFonts() {
         paneFontSizes = [:]
         paneFontFamilies = [:]
@@ -236,5 +245,6 @@ public final class AppSettings {
         static let paneFallbackFamilies = "paneFallbackFamilies"
         static let recentsClearedAt = "recentsClearedAt"
         static let sectionOrder = "sectionOrder"
+        static let spellingWords = "spellingWords"
     }
 }

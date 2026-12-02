@@ -75,6 +75,7 @@ final class AppModel {
         await self?.runCommand(invocation, in: "") ?? .failure(.notRunning)
     }
 
+    @ObservationIgnored private lazy var spelling = SpellingGuard(settings: settings)
     @ObservationIgnored private(set) lazy var notifications = Notifications(
         store: ClubmatePaths.resolve().state.appending(path: "notifications.json"),
         run: { [weak self] workspace, invocation in
@@ -119,6 +120,7 @@ final class AppModel {
         trackWorkspaces()
         windows.syncSessions()
         _ = notifications
+        _ = spelling
         voiceHotkeys.install()
         AppDelegate.willQuit = { [weak self] in self?.terminating() }
         NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in

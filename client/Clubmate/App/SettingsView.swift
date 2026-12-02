@@ -288,6 +288,9 @@ private struct GeneralSettings: View {
                     }
                 }
             }
+            SettingsGroup(title: "Typing") {
+                SpellingSettings(settings: settings)
+            }
             if app.notifications.systemOff {
                 SettingsGroup(title: "Notifications") {
                     SettingsRow(title: "Notifications", detail: "Clubmate can't show banners until you allow them.") {
@@ -397,4 +400,25 @@ private struct EditorsSettings: View {
 
 func settingsPoints(_ size: Double) -> String {
     "\(size.formatted()) pt"
+}
+
+private struct SpellingSettings: View {
+    @Bindable var settings: AppSettings
+
+    @State private var text = ""
+
+    var body: some View {
+        SettingsRow(title: "Autocorrect keeps", detail: "Words autocorrect never replaces in Clubmate text fields, \(SpellingWords.builtIn.count) dev words built in. Ignore Spelling in a field's menu adds a word here.") {
+            SettingsTextField(title: "Autocorrect keeps", text: $text, prompt: "Your words, comma separated", width: 280, commit: commit)
+                .autocorrectionDisabled()
+                .accessibilityIdentifier("settings.spellingWords")
+                .onChange(of: settings.spellingWords, initial: true) { text = settings.spellingWords.joined(separator: ", ") }
+        }
+    }
+
+    private func commit() {
+        let words = SpellingWords.parse(text)
+        if words != settings.spellingWords { settings.spellingWords = words }
+        text = words.joined(separator: ", ")
+    }
 }

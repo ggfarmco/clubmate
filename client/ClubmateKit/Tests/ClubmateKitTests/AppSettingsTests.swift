@@ -175,4 +175,19 @@ final class AppSettingsTests: XCTestCase {
         XCTAssertEqual(AppSettings.fontSteps(current: 32, delta: 1, range: 8...32), 32)
         XCTAssertEqual(AppSettings.fontSteps(current: 8, delta: -1, range: 8...32), 8)
     }
+
+    func testIgnoredSpellingIsLearnedAndSurvivesRestart() throws {
+        let name = "AppSettingsTests-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        let settings = AppSettings(defaults: defaults)
+        settings.spellingWords = SpellingWords.parse("Гейт, гейт; ворктри")
+        let applied = Set(SpellingWords.kept(user: settings.spellingWords))
+
+        settings.learnSpelling(SpellingWords.learned(ignored: Array(applied) + ["Кложура", "хуки"], applied: applied))
+
+        let saved = AppSettings(defaults: defaults)
+        XCTAssertEqual(saved.spellingWords, ["гейт", "ворктри", "кложура"])
+        XCTAssertTrue(SpellingWords.kept(user: saved.spellingWords).contains("хуки"))
+    }
 }
