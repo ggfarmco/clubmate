@@ -13,7 +13,7 @@ import (
 
 const (
 	handoffPieceLimit = 2000
-	handoffHead       = "[Clubmate handoff] You continue agent session %q (%s) in %s; it is closed now. Read its full transcript with agents.transcript session=%s when this summary is not enough."
+	handoffHead       = "[Clubmate handoff] You continue agent session %q (%s) in %s; it is closed now. Read its full transcript with agents_transcript session=%s when this summary is not enough."
 	handoffDefault    = "Pick up where it left off."
 )
 

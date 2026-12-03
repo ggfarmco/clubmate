@@ -2610,7 +2610,7 @@ func TestExportImportContinuesInAnotherClone(t *testing.T) {
 	assert.Equal(t, out.Imported, f.session(t, to, out.Session).HandoffFrom)
 	assert.Equal(t, "fix refunds", ofKind(f.transcript(t, to, out.Imported).Entries, "user")[0].Text)
 	sent := f.waitCall(t, "session/prompt", func(c fakeCall) bool { return strings.HasSuffix(promptText(t, c), "finish it") })
-	assert.Contains(t, promptText(t, sent), "agents.transcript session="+out.Imported)
+	assert.Contains(t, promptText(t, sent), "agents_transcript session="+out.Imported)
 	assert.Contains(t, promptText(t, sent), "Last reply (turn 1):\nhalf done")
 }
 
