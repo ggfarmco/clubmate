@@ -84,6 +84,23 @@ final class ClubmateProtocolTests: XCTestCase {
         XCTAssertEqual(links.map(\.1), ["/w/docs/plan.md#goals", "/w/my plan.md", nil, "image:/w/shots/a b.png"])
     }
 
+    func testInlineCodeLinksOpenAFileAtALine() {
+        let y = CodeLink(path: "/w/plugins/x/y.go", line: 12, col: 5)
+        let main = CodeLink(path: "/w/main.go", line: 4)
+        let spaced = CodeLink(path: "/w/src/a b.go", line: 7)
+        let node = SDUINode(type: "message", props: ["codeLinks": .object([
+            "plugins/x/y.go:12:5": .object(["path": .string(y.path), "line": .number(12), "col": .number(5)]),
+            "main.go:4": .object(["path": .string(main.path), "line": .number(4)]),
+            "src/a%20b.go#L7": .object(["path": .string(spaced.path), "line": .number(7)]),
+            "bad": .object(["path": .string("/w/b.go")]),
+        ])])
+        XCTAssertEqual(node.codeLinks, ["plugins/x/y.go:12:5": y, "main.go:4": main, "src/a%20b.go#L7": spaced])
+        let content = Markdown.inline("In `plugins/x/y.go:12:5`, [m](main.go:4), [z](src/a%20b.go#L7) and `other.go:3`.", docLinks: [:], codeLinks: node.codeLinks)
+        let links = content.runs.compactMap { run in run.link.map { (String(content[run.range].characters), MarkdownCodeLink.target($0)) } }
+        XCTAssertEqual(links.map(\.0), ["plugins/x/y.go:12:5", "m", "z"])
+        XCTAssertEqual(links.map(\.1), [y, main, spaced])
+    }
+
     func testInlineLinksOnlyListedTaskTokensInProse() {
         let text = "Filed #601 and **#601**, PR #3, a#601, /#601, #6010, `#601`, [#601](https://x.dev) and #601."
         let content = Markdown.inline(text, docLinks: [:], taskLinks: ["601": "Number search", "6010": "Other"])

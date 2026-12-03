@@ -115,7 +115,7 @@ public enum Markdown {
         inline(text, docLinks: [:])
     }
 
-    public static func inline(_ text: String, docLinks: [String: String], imageLinks: [String: String] = [:], taskLinks: [String: String] = [:]) -> AttributedString {
+    public static func inline(_ text: String, docLinks: [String: String], imageLinks: [String: String] = [:], taskLinks: [String: String] = [:], codeLinks: [String: CodeLink] = [:]) -> AttributedString {
         let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
         let text = text.unicodeScalars.contains(where: { $0 == "↩" || $0 == "↪" }) ? text.replacing(arrows) { "\($0.1)\u{FE0E}" } : text
         var content = (try? AttributedString(markdown: text, options: options)) ?? AttributedString(text)
@@ -125,6 +125,8 @@ public enum Markdown {
             if let key = run.link?.relativeString ?? code, let path = docLinks[key], let url = MarkdownDocLink.url(path) {
                 linked.append((run.range, url))
             } else if let key = run.link?.relativeString ?? code, let path = imageLinks[key], let url = MarkdownImageLink.url(path) {
+                linked.append((run.range, url))
+            } else if let key = run.link?.relativeString ?? code, let link = codeLinks[key], let url = MarkdownCodeLink.url(link) {
                 linked.append((run.range, url))
             } else if let link = run.link, !MarkdownLinkPolicy.allows(link) {
                 linked.append((run.range, nil))
@@ -287,6 +289,44 @@ public enum MarkdownTaskLink {
     public static func id(_ target: String) -> Int? {
         guard target.hasPrefix(path), let id = Int(target.dropFirst(path.count)), id > 0 else { return nil }
         return id
+    }
+}
+
+public struct CodeLink: Sendable, Hashable {
+    public let path: String
+    public let line: Int
+    public let col: Int
+
+    public init(path: String, line: Int, col: Int = 0) {
+        self.path = path
+        self.line = line
+        self.col = col
+    }
+
+    init?(_ value: JSONValue?) {
+        guard let object = value?.objectValue, let path = object["path"]?.stringValue, !path.isEmpty, let line = object["line"]?.numberValue, line >= 1, line <= Double(Int32.max) else { return nil }
+        let col = object["col"]?.numberValue ?? 0
+        self.init(path: path, line: Int(line), col: col >= 1 && col <= Double(Int32.max) ? Int(col) : 0)
+    }
+}
+
+public enum MarkdownCodeLink {
+    private static let scheme = "clubmate-code"
+
+    public static func url(_ link: CodeLink) -> URL? {
+        var components = URLComponents()
+        components.scheme = scheme
+        components.path = link.path
+        components.queryItems = [URLQueryItem(name: "line", value: String(link.line))] + (link.col > 0 ? [URLQueryItem(name: "col", value: String(link.col))] : [])
+        return components.url
+    }
+
+    public static func target(_ url: URL) -> CodeLink? {
+        guard url.scheme?.lowercased() == scheme, let components = URLComponents(url: url, resolvingAgainstBaseURL: false), !components.path.isEmpty else { return nil }
+        let items = components.queryItems ?? []
+        guard let line = items.first(where: { $0.name == "line" })?.value.flatMap(Int.init), line >= 1 else { return nil }
+        let col = items.first(where: { $0.name == "col" })?.value.flatMap(Int.init) ?? 0
+        return CodeLink(path: components.path, line: line, col: max(col, 0))
     }
 }
 

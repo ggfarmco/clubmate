@@ -45,8 +45,13 @@ struct MessageNodeView: View, Equatable {
         let message = node.id ?? ""
         let images = node.images
         let openImage = { (path: String) in ImageViewer.shared.open(message: message, path: path) }
+        let openCode = { [node, dispatch] (link: CodeLink) in
+            var value: [String: JSONValue] = ["path": .string(link.path), "line": .number(Double(link.line))]
+            if link.col > 0 { value["col"] = .number(Double(link.col)) }
+            dispatch(node, .named("openLocation", .object(value)))
+        }
         VStack(alignment: .leading, spacing: theme.spacing.l) {
-            MarkdownText(text: text, links: ProseLinks(docs: node.docLinks, images: node.imageLinks, tasks: node.taskLinks), openDoc: open, openImage: openImage)
+            MarkdownText(text: text, links: ProseLinks(docs: node.docLinks, images: node.imageLinks, tasks: node.taskLinks, code: node.codeLinks), openDoc: open, openImage: openImage, openCode: openCode)
                 .equatable()
                 .frame(maxWidth: .infinity, alignment: .leading)
             let cards = node.docCards

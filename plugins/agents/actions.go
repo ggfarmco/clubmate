@@ -114,6 +114,7 @@ type configValue struct {
 type pathValue struct {
 	Path  string `json:"path"`
 	Line  int    `json:"line,omitempty"`
+	Col   int    `json:"col,omitempty"`
 	Focus bool   `json:"focus,omitempty"`
 }
 
