@@ -51,10 +51,16 @@ func (a *app) suspendIdle(after time.Duration) {
 	a.mu.Unlock()
 	table := sync.OnceValues(proc.List)
 	for _, s := range idle {
-		if id := s.snapshot().ID; a.runningChildren(id) == 0 && a.resumes(id) {
+		if id, ok := s.suspendable(after); ok && a.runningChildren(id) == 0 && a.resumes(id) {
 			a.suspend(s, after, table)
 		}
 	}
+}
+
+func (s *session) suspendable(after time.Duration) (string, bool) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.rec.ID, s.proc != nil && s.idleLocked(after)
 }
 
 func (a *app) suspend(s *session, after time.Duration, table func() ([]proc.Process, error)) {

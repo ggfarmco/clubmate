@@ -94,6 +94,6 @@ func (a *app) remindersCommand(ctx context.Context, cmd pluginsdk.CommandRun, ar
 			fmt.Fprintln(os.Stderr, "agents: publish:", err)
 		}
 	}
-	a.workspaceState(cmd.WorkspaceID).throttle.kick()
+	a.workspaceState(cmd.WorkspaceID).kick()
 	return nil, nil
 }

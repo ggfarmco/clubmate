@@ -290,7 +290,7 @@ func fileGroups(entries []queueEntryRow, i int) []queueFileGroup {
 	return out
 }
 
-func (a *app) queueOwner(q landQueue, recs []record) string {
+func (a *app) queueOwner(q landQueue, recs []*record) string {
 	if q.Target == "" || q.Target == q.Repo {
 		return ""
 	}
@@ -301,44 +301,41 @@ func (a *app) queueOwner(q landQueue, recs []record) string {
 		}
 	}
 	owner := ""
-	var best record
+	var best *record
 	for _, rec := range recs {
 		if rec.Worktree != q.Target || rec.closed() || rec.restricted() || inLine[rec.ID] || rec.GateFor != nil {
 			continue
 		}
-		if owner == "" || startedFirst(rec, best) < 0 {
+		if owner == "" || startedFirst(*rec, *best) < 0 {
 			owner, best = rec.ID, rec
 		}
 	}
 	return owner
 }
 
-func (a *app) queueTrees(workspaceID string, recs []record) []queueRow {
+func (a *app) queueTrees(workspaceID string, recs []*record) []queueRow {
 	out := []queueRow{}
+	byID := recordsByID(recs)
 	for _, q := range a.queueList() {
 		if !a.queueInWorkspace(q, workspaceID) {
 			continue
 		}
 		row := a.queueRowOf(q, time.Now().UTC())
 		row.Owner = a.queueOwner(q, recs)
-		withSessionState(&row, recs)
+		withSessionState(&row, byID)
 		out = append(out, row)
 	}
 	return out
 }
 
-func withSessionState(row *queueRow, recs []record) {
-	byID := make(map[string]record, len(recs))
-	for _, rec := range recs {
-		byID[rec.ID] = rec
-	}
+func withSessionState(row *queueRow, byID map[string]*record) {
 	for i := range row.Entries {
 		e := &row.Entries[i]
 		rec, ok := byID[e.Session]
-		if !ok || e.Mode == queueModeDirty || !needsYou(rec) && rec.Status != statusError {
+		if !ok || e.Mode == queueModeDirty || !needsYou(*rec) && rec.Status != statusError {
 			continue
 		}
-		d := displayStatus(rec, "")
+		d := displayStatus(*rec, "")
 		e.Word, e.Glyph, e.Tone = statusLabels[d], statusIcons[d], statusTones[d]
 		e.Line = fmt.Sprintf(queueLineText, ordinal(e.Place), len(row.Entries), e.Word)
 	}
@@ -355,7 +352,7 @@ type queueOwned struct {
 }
 
 func (a *app) queueOwners(workspaceID string, recs []record) map[string]*queueOwned {
-	return a.ownersOf(a.queuesIn(workspaceID), recs)
+	return a.ownersOf(a.queuesIn(workspaceID), recordRefs(recs))
 }
 
 func (a *app) sessionQueueOwner(workspaceID, id string) *queueOwned {
@@ -363,7 +360,7 @@ func (a *app) sessionQueueOwner(workspaceID, id string) *queueOwned {
 	if len(queues) == 0 {
 		return nil
 	}
-	return a.ownersOf(queues, a.roster.records(a, workspaceID, nil))[id]
+	return a.ownersOf(queues, recordRefs(a.roster.records(a, workspaceID, nil)))[id]
 }
 
 func (a *app) queuesIn(workspaceID string) []landQueue {
@@ -376,7 +373,7 @@ func (a *app) queuesIn(workspaceID string) []landQueue {
 	return queues
 }
 
-func (a *app) ownersOf(queues []landQueue, recs []record) map[string]*queueOwned {
+func (a *app) ownersOf(queues []landQueue, recs []*record) map[string]*queueOwned {
 	owners := map[string]string{}
 	for _, q := range queues {
 		owners[q.ID] = a.queueOwner(q, recs)
@@ -384,11 +381,8 @@ func (a *app) ownersOf(queues []landQueue, recs []record) map[string]*queueOwned
 	return queueOwners(queues, owners, recs)
 }
 
-func queueOwners(queues []landQueue, owners map[string]string, recs []record) map[string]*queueOwned {
-	byID := make(map[string]record, len(recs))
-	for _, rec := range recs {
-		byID[rec.ID] = rec
-	}
+func queueOwners(queues []landQueue, owners map[string]string, recs []*record) map[string]*queueOwned {
+	byID := recordsByID(recs)
 	out := map[string]*queueOwned{}
 	for _, q := range queues {
 		counts := map[string]int{}

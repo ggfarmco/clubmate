@@ -24,8 +24,8 @@ type sessionsPage struct {
 
 func (a *app) sessionsPage(ctx context.Context, workspaceID string, infos []sessionInfo, st graphState, since string, lean, all bool) sessionsPage {
 	items := make(map[string]any, len(infos)+2)
-	for _, info := range infos {
-		items[info.ID] = info
+	for i := range infos {
+		items[infos[i].ID] = &infos[i]
 	}
 	items[runsKey], items[dockKey] = st.runs, st.dock
 	v, err := a.sessionRevs.Observe(ctx, sessionsTracker(workspaceID), items, since)

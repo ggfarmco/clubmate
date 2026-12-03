@@ -447,6 +447,10 @@ func (a *app) busClosed(ctx context.Context, _ *pluginsdk.Host, sub string, err 
 func (a *app) addSession(rec record, loaded bool, ready *setup) *session {
 	var s *session
 	s = newSession(rec, newEventLog(logPath(a.stateDir, rec.ID)), loaded, func(kind string, save bool) {
+		if kind == changeStream {
+			a.kickStream(rec.Workspace, rec.ID)
+			return
+		}
 		if kind == changeStatus {
 			a.holdSynced(s)
 			a.cardsSynced(s)

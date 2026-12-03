@@ -25,6 +25,10 @@ func listKey(rec record) string {
 }
 
 func groupKeys(recs []record, home string) map[string]string {
+	return groupKeysOf(recordRefs(recs), home)
+}
+
+func groupKeysOf(recs []*record, home string) map[string]string {
 	keys := map[string]string{}
 	for _, rec := range recs {
 		if _, ok := keys[rec.Worktree]; ok {
@@ -40,17 +44,12 @@ func groupKeys(recs []record, home string) map[string]string {
 }
 
 func setOrder(infos []sessionInfo, home string) {
-	recs := make([]record, 0, len(infos))
-	for _, info := range infos {
-		if info.Kind == "" {
-			recs = append(recs, info.record)
-		}
-	}
-	groups := groupKeys(recs, home)
-	firstNode := map[string]record{}
+	recs := sessionRecords(infos)
+	groups := groupKeysOf(recs, home)
+	firstNode := map[string]*record{}
 	for _, rec := range recs {
-		if run := runID(rec); run != "" {
-			if first, ok := firstNode[run]; !ok || startedFirst(rec, first) < 0 {
+		if run := runID(*rec); run != "" {
+			if first, ok := firstNode[run]; !ok || startedFirst(*rec, *first) < 0 {
 				firstNode[run] = rec
 			}
 		}
@@ -61,7 +60,7 @@ func setOrder(infos []sessionInfo, home string) {
 		case infos[i].Kind == "":
 			infos[i].ListGroupKey = groups[infos[i].Worktree]
 		case infos[i].Kind == kindRun && ok:
-			infos[i].ListKey, infos[i].ListGroupKey, infos[i].Worktree = listKey(first), groups[first.Worktree], first.Worktree
+			infos[i].ListKey, infos[i].ListGroupKey, infos[i].Worktree = listKey(*first), groups[first.Worktree], first.Worktree
 		}
 	}
 }
@@ -85,14 +84,19 @@ func waitingDoc(doc gatedDoc, root string) docWaiting {
 	return docWaiting{Path: doc.Path, Title: docName(doc), Kind: docext.Kind(file), Rel: relTo(root, file)}
 }
 
-func setListRows(infos []sessionInfo, needs map[string]runNeed) {
-	var recs []record
-	for _, info := range infos {
-		if info.Kind == "" {
-			recs = append(recs, info.record)
+func sessionRecords(infos []sessionInfo) []*record {
+	out := make([]*record, 0, len(infos))
+	for i := range infos {
+		if infos[i].Kind == "" {
+			out = append(out, &infos[i].record)
 		}
 	}
-	nest := reviewNests(recs)
+	return out
+}
+
+func setListRows(infos []sessionInfo, needs map[string]runNeed) {
+	recs := sessionRecords(infos)
+	nest := nestsOf(recs)
 	rows := make([]sessionRow, 0, len(recs))
 	index := make(map[string]int, len(infos))
 	for i, info := range infos {
@@ -149,13 +153,33 @@ func sidebarWindow(recs []record, older map[string]bool) []record {
 			drop++
 		}
 	}
-	out := make([]record, 0, len(recs)-max(0, drop))
+	if drop <= 0 {
+		return recs
+	}
+	out := make([]record, 0, len(recs)-drop)
 	for _, rec := range recs {
 		if !older[rec.ID] && drop > 0 {
 			drop--
 			continue
 		}
 		out = append(out, rec)
+	}
+	return out
+}
+
+func shownRecords(recs []record, older, show map[string]bool) []record {
+	hidden := func(id string) bool { return older[id] && !show[id] }
+	n := 0
+	for i := range recs {
+		if !hidden(recs[i].ID) {
+			n++
+		}
+	}
+	out := make([]record, 0, n)
+	for i := range recs {
+		if !hidden(recs[i].ID) {
+			out = append(out, recs[i])
+		}
 	}
 	return out
 }

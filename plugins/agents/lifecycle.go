@@ -34,7 +34,7 @@ const (
 	dropRemoved
 )
 
-func closeBusy(rec record, kids map[string][]record) busyResult {
+func closeBusy(rec record, kids map[string][]*record) busyResult {
 	self := turnActive(rec)
 	child := activeDescendant(rec.ID, kids, map[string]bool{}) != ""
 	switch {
@@ -48,7 +48,7 @@ func closeBusy(rec record, kids map[string][]record) busyResult {
 	return busyResult{}
 }
 
-func (a *app) closeAsk(rec record, kids map[string][]record) busyResult {
+func (a *app) closeAsk(rec record, kids map[string][]*record) busyResult {
 	busy := closeBusy(rec, kids)
 	if busy.Busy || !rec.isAside() || rec.Aside.Sent {
 		return busy

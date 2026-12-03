@@ -100,11 +100,9 @@ type graphState struct {
 }
 
 func (a *app) graphState(ctx context.Context, workspace string, infos []sessionInfo, runs []graphs.RunSnapshot) graphState {
-	byID := make(map[string]sessionInfo, len(infos))
 	var service []sessionInfo
 	asking := 0
 	for _, info := range infos {
-		byID[info.ID] = info
 		if info.Service && !info.closed() {
 			service = append(service, info)
 		}
@@ -120,12 +118,38 @@ func (a *app) graphState(ctx context.Context, workspace string, infos []sessionI
 	}
 	sortGateRows(rows)
 	defs := a.graphs.Definitions(ctx, workspace)
-	recs := make([]record, 0, len(infos))
-	for _, info := range infos {
-		recs = append(recs, info.record)
+	recs := make([]*record, 0, len(infos))
+	for i := range infos {
+		recs = append(recs, &infos[i].record)
 	}
 	queues := a.queueTrees(workspace, recs)
-	return graphState{runs: runRows(runs, byID), dock: dockRows(service, gateCounts(rows, queues, asking), defs), defs: defs, gates: rows, queues: queues, now: time.Now()}
+	return graphState{runs: runRows(runs, stepInfos(runs, infos)), dock: dockRows(service, gateCounts(rows, queues, asking), defs), defs: defs, gates: rows, queues: queues, now: time.Now()}
+}
+
+func stepInfos(runs []graphs.RunSnapshot, infos []sessionInfo) map[string]sessionInfo {
+	index := infoIndex(infos)
+	out := map[string]sessionInfo{}
+	for _, r := range runs {
+		for _, n := range r.Nodes {
+			i, ok := index[n.Session]
+			if !ok {
+				continue
+			}
+			out[n.Session] = infos[i]
+			if up, ok := index[infos[i].ParentSession]; ok {
+				out[infos[i].ParentSession] = infos[up]
+			}
+		}
+	}
+	return out
+}
+
+func infoIndex(infos []sessionInfo) map[string]int {
+	out := make(map[string]int, len(infos))
+	for i := range infos {
+		out[infos[i].ID] = i
+	}
+	return out
 }
 
 func (st graphState) plus(open string, collapsed map[string]bool) sidebarPlus {

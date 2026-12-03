@@ -131,23 +131,24 @@ func statusParent(rec record) string {
 	return rec.ParentSession
 }
 
-func statusKids(recs []record, live func(string) bool) map[string][]record {
-	kids := map[string][]record{}
-	for _, rec := range recs {
-		if p := statusParent(rec); p != "" && !rec.isAside() {
+func statusKids(recs []record, live func(string) bool) map[string][]*record {
+	kids := map[string][]*record{}
+	for i := range recs {
+		rec := &recs[i]
+		if p := statusParent(*rec); p != "" && !rec.isAside() {
 			kids[p] = append(kids[p], rec)
 		}
 		if run := rec.reviewRun(live); run != "" {
-			kids[rec.ID] = append(kids[rec.ID], record{ID: run, Status: statusRunning})
+			kids[rec.ID] = append(kids[rec.ID], &record{ID: run, Status: statusRunning})
 		}
 	}
 	return kids
 }
 
-func kidsOf(recs []record) map[string][]record {
-	kids := map[string][]record{}
-	for _, rec := range recs {
-		if rec.ParentSession != "" && !rec.isAside() {
+func kidsOf(recs []record) map[string][]*record {
+	kids := map[string][]*record{}
+	for i := range recs {
+		if rec := &recs[i]; rec.ParentSession != "" && !rec.isAside() {
 			kids[rec.ParentSession] = append(kids[rec.ParentSession], rec)
 		}
 	}
@@ -168,7 +169,7 @@ func childStatuses(recs []record, live func(string) bool) map[string]string {
 	return out
 }
 
-func activeDescendant(id string, kids map[string][]record, seen map[string]bool) string {
+func activeDescendant(id string, kids map[string][]*record, seen map[string]bool) string {
 	seen[id] = true
 	found := ""
 	for _, kid := range kids[id] {

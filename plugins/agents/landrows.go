@@ -287,26 +287,31 @@ func earlierRound(point string) gateRound {
 }
 
 func reviewNests(recs []record) map[string]reviewerNest {
-	byID := make(map[string]record, len(recs))
-	for _, rec := range recs {
-		byID[rec.ID] = rec
-	}
+	return nestsOf(recordRefs(recs))
+}
+
+func nestsOf(recs []*record) map[string]reviewerNest {
+	byID := recordsByID(recs)
 	out := map[string]reviewerNest{}
 	for _, rec := range recs {
 		gf := rec.GateFor
 		if gf == nil {
 			continue
 		}
-		lander, listed := byID[gf.Lander]
-		st, tracked := landerReview(lander, rec)
+		var lander record
+		found, listed := byID[gf.Lander]
+		if listed {
+			lander = *found
+		}
+		st, tracked := landerReview(lander, *rec)
 		held := gf.Point == gatePointTurn && lander.Held != nil && holdsNode(*lander.Held, *gf)
 		tracked = listed && (tracked || held)
-		n := reviewerNest{Lander: gf.Lander, Round: earlierRound(gf.Point), Tracked: tracked, Asks: needsYou(rec) && !rec.closed(), Open: listed && !lander.closed()}
+		n := reviewerNest{Lander: gf.Lander, Round: earlierRound(gf.Point), Tracked: tracked, Asks: needsYou(*rec) && !rec.closed(), Open: listed && !lander.closed()}
 		switch {
 		case tracked && held:
-			n.Round = heldRound(rec, *lander.Held)
+			n.Round = heldRound(*rec, *lander.Held)
 		case tracked:
-			n.Round = reviewRound(rec, st)
+			n.Round = reviewRound(*rec, st)
 		}
 		n.Shown = n.Asks || !rec.closed() && (rec.Status == statusError || !tracked && rec.Run == nil)
 		out[rec.ID] = n

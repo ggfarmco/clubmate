@@ -119,8 +119,13 @@ func (r record) taskFinished() bool {
 	return r.Task != nil && !r.closed() && !r.Task.open() && !r.taskWaits() && !turnActive(r)
 }
 
-func repoSummary(rec record, kids []record) (string, bool) {
-	need := len(slices.DeleteFunc(slices.Clone(kids), func(kid record) bool { return !needsYou(kid) }))
+func repoSummary(rec record, kids []*record) (string, bool) {
+	need := 0
+	for _, kid := range kids {
+		if needsYou(*kid) {
+			need++
+		}
+	}
 	if rec.Status == statusWaiting && !rec.AsksParent {
 		need++
 	}
@@ -220,9 +225,9 @@ func taskParent(item sdui.TreeItem, row sessionRow, entries []repoEntry, childre
 	if rec.closed() {
 		return item
 	}
-	recs := make([]record, 0, len(children))
-	for _, kid := range children {
-		recs = append(recs, kid.Rec)
+	recs := make([]*record, 0, len(children))
+	for i := range children {
+		recs = append(recs, &children[i].Rec)
 	}
 	summary, urgent := repoSummary(rec, recs)
 	if summary != "" {

@@ -59,3 +59,19 @@ func BenchmarkListWithClosedSessions(b *testing.B) {
 		})
 	}
 }
+
+func TestIdleSweepsLeaveUntouchedSessionsUnread(t *testing.T) {
+	t.Parallel()
+	a := rosterApp(3)
+	for _, s := range a.sessions {
+		s.loaded = false
+	}
+	a.list("w")
+	taken := a.roster.taken
+
+	a.suspendIdle(time.Hour)
+	a.unloadIdle(time.Hour)
+	a.list("w")
+
+	assert.Equal(t, taken, a.roster.taken)
+}
