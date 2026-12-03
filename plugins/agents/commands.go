@@ -774,7 +774,7 @@ func (a *app) stopperOf(cmd pluginsdk.CommandRun) stopper {
 	switch {
 	case a.userWord(cmd):
 		return stopper{}
-	case a.bySession(cmd):
+	case cmd.Via == "" && a.bySession(cmd):
 		return stopper{StoppedBy: stoppedByAgent, StoppedByTitle: a.senderTitle(cmd.Caller)}
 	}
 	return stoppedByClubmate
