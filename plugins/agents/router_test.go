@@ -52,6 +52,22 @@ func (f *fixture) newPrompted(t *testing.T, workspace, text string) string {
 	return out.Session
 }
 
+func TestThePluginUnderTestStartsNoClaudeCLI(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	ran := filepath.Join(dir, "ran")
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "claude"), []byte("#!/bin/sh\n: > "+ran+"\n"), 0o700))
+	f := startEnv(t, []string{"PATH=" + dir + ":" + os.Getenv("PATH")}, map[string]any{})
+	workspace := f.workspace(t, newRepo(t))
+
+	f.waitStatus(t, workspace, f.newPrompted(t, workspace, "repair the login"), "done")
+
+	testutil.Never(t, func() bool {
+		_, err := os.Stat(ran)
+		return err == nil
+	}, time.Second)
+}
+
 func TestRouterLabelsATopLevelSessionAndKeepsItAcrossARestart(t *testing.T) {
 	t.Parallel()
 	f, workspace, _ := startRouter(t)

@@ -21,6 +21,8 @@ const (
 
 	testModeEnv   = "CLUBMATE_TEST_MODE"
 	testClaudeEnv = "CLUBMATE_TEST_CLAUDE"
+
+	workDirName = "clubmate-claude-cli"
 )
 
 var ErrMissing = errors.New("claude CLI not found")
@@ -47,11 +49,19 @@ func Find() (string, error) {
 func Command(ctx context.Context, claude, model, system string, extra ...string) *exec.Cmd {
 	args := append([]string{"-p", "--model", model, "--tools", "", "--setting-sources", "", "--strict-mcp-config", "--no-session-persistence", "--system-prompt", system}, extra...)
 	cmd := exec.CommandContext(ctx, claude, args...)
-	cmd.Dir = os.TempDir()
+	cmd.Dir = workDir()
 	cmd.Env = slices.DeleteFunc(os.Environ(), func(kv string) bool {
 		return strings.HasPrefix(kv, "CLUBMATE_") || strings.HasPrefix(kv, "CLAUDECODE=")
 	})
 	return cmd
+}
+
+func workDir() string {
+	dir := filepath.Join(os.TempDir(), workDirName)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return os.TempDir()
+	}
+	return dir
 }
 
 func Ask(ctx context.Context, model, system, input string) (string, error) {

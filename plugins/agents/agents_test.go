@@ -321,6 +321,7 @@ func startSeeded(t *testing.T, env []string, script map[string]any, seed func(h 
 		"CLUBMATE_AGENTS_COMMAND=" + testutil.BuildBinary(t, "clubmate/plugins/agents/internal/fakeagent"),
 		"FAKEAGENT_SCRIPT=" + scriptPath,
 		"FAKEAGENT_LOG=" + f.fakeLog,
+		"CLUBMATE_TEST_MODE=1",
 		"CLUBMATE_AGENTS_END_HOLD=0s",
 		"CLUBMATE_AGENTS_SLOTS_DEFAULT=off",
 		"CLUBMATE_AGENTS_SHUTDOWN_FLUSH=" + testutil.Timeout(1500*time.Millisecond).String(),
