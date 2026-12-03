@@ -43,7 +43,7 @@ func (g gateSetup) verdicts(t *testing.T) []gateVerdictRow {
 func TestTestGateApprovesTheLandingTreeWithoutAReviewer(t *testing.T) {
 	t.Parallel()
 	release := filepath.Join(t.TempDir(), "release")
-	g := startTestGate(t, "test-gate", "until [ -f "+release+" ]; do sleep 0.05; done; test -f b.go", 0)
+	g := startTestGate(t, "test-gate", untilFile(release)+"; test -f b.go", 0)
 
 	first := g.land(t)
 	again := g.land(t)

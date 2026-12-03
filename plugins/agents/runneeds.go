@@ -71,7 +71,7 @@ func (a *app) setRunNeeds(ctx context.Context, workspace string, needs []runNeed
 		}
 	}
 	if a.host != nil {
-		a.workspaceState(workspace).throttle.kick()
+		a.workspaceState(workspace).kick()
 	}
 }
 

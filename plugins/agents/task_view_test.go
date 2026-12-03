@@ -118,7 +118,7 @@ func TestRepoSummary(t *testing.T) {
 		{"land request", record{Task: &taskRecord{Repos: []taskRepo{{Request: "lr_1"}, {Request: "lr_2"}}}}, nil, "2 need you", true},
 		{"no task", record{}, nil, "", false},
 	} {
-		got, urgent := repoSummary(c.rec, c.kids)
+		got, urgent := repoSummary(c.rec, recordRefs(c.kids))
 		assert.Equal(t, c.want, got, c.name)
 		assert.Equal(t, c.urgent, urgent, c.name)
 	}

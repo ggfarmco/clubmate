@@ -747,12 +747,17 @@ func TestFolderSheetRefusesAgentCallers(t *testing.T) {
 	require.Error(t, f.runFrom(t, workspace, session, "agents.folder-sheet", args, nil))
 }
 
+func untilFile(path string) string {
+	const poll = 50 * time.Millisecond
+	return fmt.Sprintf("until [ -e '%s' ] || [ ! -d '%s' ] || [ $((n=${n:-0}+1)) -gt %d ]; do sleep %.2f; done", path, filepath.Dir(path), testutil.Timeout(time.Minute)/poll, poll.Seconds())
+}
+
 func TestWorkspaceUpdateLeavesAChildWhoseWorktreeIsBeingCreated(t *testing.T) {
 	t.Parallel()
 	f := startGit(t, map[string]any{})
 	repo := newRepo(t)
 	gate := filepath.Join(t.TempDir(), "gate")
-	hook := fmt.Sprintf("#!/bin/sh\nwhile [ ! -e %q ]; do sleep 0.02; done\ncat >/dev/null\n", gate)
+	hook := "#!/bin/sh\n" + untilFile(gate) + "\ncat >/dev/null\n"
 	require.NoError(t, os.WriteFile(filepath.Join(repo, ".git", "hooks", "reference-transaction"), []byte(hook), 0o755))
 	t.Cleanup(func() { _ = os.WriteFile(gate, nil, 0o600) })
 	workspace := f.workspace(t, repo)

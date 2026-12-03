@@ -7,8 +7,10 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/sourcegraph/jsonrpc2"
+	"github.com/stretchr/testify/require"
 
 	internalsdui "clubmate/internal/sdui"
 	"clubmate/pkg/sdui"
@@ -188,4 +190,54 @@ func benchSession(b *testing.B, turns int) *session {
 		s.turnInfo(turn).CheckpointSha = "sha" + n
 	}
 	return s
+}
+
+func BenchmarkRenderLargeWorkspace(b *testing.B) {
+	a, _, repo := renderApp(b)
+	at := time.Now().Add(-30 * 24 * time.Hour)
+	for i := range 2400 {
+		id := "agt_" + strconv.Itoa(i)
+		rec := record{ID: id, Workspace: "w", Worktree: repo, Agent: agentClaude, Status: statusClosed, Title: id, CreatedAt: at.Add(time.Duration(i) * time.Second), UpdatedAt: at}
+		if i%4 != 0 {
+			rec.ParentSession = "agt_" + strconv.Itoa(i-i%4)
+		}
+		if i >= 2000 {
+			rec.UpdatedAt = time.Now()
+		}
+		if i >= 2395 {
+			rec.Status = statusRunning
+		}
+		a.addSession(rec, true, nil)
+	}
+	a.present["w"] = true
+	p := a.workspaceState("w")
+	p.restored, p.selected = true, "agt_2399"
+	s := a.session("agt_2399")
+	s.running = true
+	chunk := json.RawMessage(`{"update":{"sessionUpdate":"agent_message_chunk","messageId":"m","content":{"type":"text","text":"word "}}}`)
+	frame := func(b *testing.B, draw func() error) {
+		require.NoError(b, a.render(b.Context(), "w"))
+		b.ReportAllocs()
+		for b.Loop() {
+			s.mu.Lock()
+			s.rec.Turns++
+			s.mu.Unlock()
+			require.NoError(b, draw())
+		}
+		p.throttle.stop()
+		p.settle.stop()
+	}
+	b.Run("list", func(b *testing.B) { frame(b, func() error { return a.render(b.Context(), "w") }) })
+	b.Run("stream", func(b *testing.B) {
+		frame(b, func() error { s.update(chunk); return a.renderStream(b.Context(), "w", p) })
+	})
+	b.Run("sessions", func(b *testing.B) {
+		frame(b, func() error {
+			a.graphState(b.Context(), "w", a.listInfos(b.Context(), "w", repo, nil), nil)
+			return nil
+		})
+	})
+	b.Run("suspend", func(b *testing.B) {
+		frame(b, func() error { a.suspendIdle(time.Hour); return nil })
+	})
 }

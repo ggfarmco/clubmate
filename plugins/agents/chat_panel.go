@@ -599,19 +599,19 @@ func (a *app) branchOf(ctx context.Context, rec record) string {
 	return branchLabel(a.branches.name(ctx, rec.Workspace, rec.Worktree))
 }
 
-func (a *app) renderChat(ctx context.Context, p *workspaceUI, workspace pluginsdk.Workspace, all []record, children map[string]string, shown *screen, slot string) error {
+func (a *app) renderChat(ctx context.Context, p *workspaceUI, workspace pluginsdk.Workspace, all []record, children map[string]string, shown *screen, slot string) (string, error) {
 	cc, err := chatContextOf(slot, workspace)
 	if err != nil {
-		return a.push(ctx, p, workspace.ID, slot, sdui.Empty(err.Error()))
+		return "", a.push(ctx, p, workspace.ID, slot, sdui.Empty(err.Error()))
 	}
 	st, err := a.chatState(ctx, workspace.ID, cc.Key)
 	if err != nil {
-		return err
+		return "", err
 	}
 	recs := all
 	if rec, ok := openRecord(recs, st.Session); ok && !st.Picking {
 		if s := a.session(rec.ID); s != nil {
-			return a.push(ctx, p, workspace.ID, slot, a.panelChat(ctx, workspace, cc, recs, s, children, shown))
+			return rec.ID, a.push(ctx, p, workspace.ID, slot, a.panelChat(ctx, workspace, cc, recs, s, children, shown))
 		}
 	}
 	rev := a.panelReview(workspace.ID, cc)
@@ -625,7 +625,7 @@ func (a *app) renderChat(ctx context.Context, p *workspaceUI, workspace pluginsd
 	if rev != nil {
 		pk.NewLabel = newReviewLabel
 	}
-	return a.push(ctx, p, workspace.ID, slot, pickerView(pk))
+	return "", a.push(ctx, p, workspace.ID, slot, pickerView(pk))
 }
 
 func (a *app) panelChat(ctx context.Context, workspace pluginsdk.Workspace, cc chatContext, recs []record, s *session, children map[string]string, shown *screen) sdui.Node {

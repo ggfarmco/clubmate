@@ -564,7 +564,11 @@ func (s *session) update(params json.RawMessage) {
 	if ended {
 		s.payRefusals()
 	}
-	s.changed(changeUpdate, meta)
+	if meta {
+		s.changed(changeUpdate, true)
+	} else {
+		s.changed(changeStream, false)
+	}
 	if lateCost && s.costed != nil {
 		go s.costed()
 	}

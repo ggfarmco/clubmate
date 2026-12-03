@@ -292,7 +292,7 @@ func TestQueueOwnerIsTheTargetHolderElseTheParentElseTheLander(t *testing.T) {
 		{ID: "q3", Into: "release", Entries: []queueEntry{{ID: "e6", Session: "a", Mode: queueModeBranch, State: queueWaiting}}},
 	}
 
-	owners := queueOwners(queues, map[string]string{"q2": "own"}, recs)
+	owners := queueOwners(queues, map[string]string{"q2": "own"}, recordRefs(recs))
 
 	assert.Equal(t, &queueOwned{Queue: "q1", Into: "main", Branches: 2, Word: "landing", Tone: toneAccent, Line: "landing · 2 branches → main", Waits: true}, owners["orch"])
 	assert.Equal(t, "landing · 1 branch → main", owners["c"].Line)

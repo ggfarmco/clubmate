@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"clubmate/pkg/contract"
@@ -33,6 +34,7 @@ const (
 	wikiSection   = "wiki"
 
 	renderEvery    = 100 * time.Millisecond
+	listEvery      = time.Second
 	tickEvery      = 30 * time.Second
 	maxSidebarRows = 1000
 	renderTimeout  = 10 * time.Second
@@ -44,6 +46,7 @@ const (
 
 type uiState struct {
 	uiMu           sync.Mutex
+	clock          clock
 	ui             map[string]*workspaceUI
 	goneWorkspaces map[string]bool
 	reposChecked   map[string]bool
@@ -80,6 +83,10 @@ type workspaceUI struct {
 	sent       map[string][]byte
 	throttle   *throttle
 	tick       *ticker
+	settle     *ticker
+	listDue    atomic.Bool
+	frame      *listFrame
+	onScreen   map[string]bool
 	selected   string
 	queue      bool
 	query      string
@@ -154,8 +161,10 @@ func (a *app) workspaceState(workspaceID string) *workspaceUI {
 	p, ok := a.ui[workspaceID]
 	if !ok {
 		p = &workspaceUI{sent: map[string][]byte{}, collapsed: map[string]bool{}, sessions: map[string]*sessionUI{}}
-		p.throttle = newThrottle(realClock{}, renderEvery, func() { a.renderLogged(workspaceID) })
-		p.tick = newTicker(realClock{}, tickEvery, p.throttle.kick)
+		c := cmp.Or[clock](a.clock, realClock{})
+		p.throttle = newThrottle(c, renderEvery, func() { a.renderDue(workspaceID, p) })
+		p.tick = newTicker(c, tickEvery, p.kick)
+		p.settle = newTicker(c, listEvery, p.kick)
 		a.ui[workspaceID] = p
 	}
 	return p
@@ -173,13 +182,41 @@ func (a *app) sessionState(workspaceID, sid string) *sessionUI {
 	return v
 }
 
+func (p *workspaceUI) kick() {
+	p.listDue.Store(true)
+	p.throttle.kick()
+}
+
+func (p *workspaceUI) kickStream() {
+	p.settle.arm()
+	p.throttle.kick()
+}
+
 func (a *app) kick(workspaceID string) {
-	a.uiMu.Lock()
-	gone := a.goneWorkspaces[workspaceID]
-	a.uiMu.Unlock()
-	if !gone {
-		a.workspaceState(workspaceID).throttle.kick()
+	if !a.goneWorkspace(workspaceID) {
+		a.workspaceState(workspaceID).kick()
 	}
+}
+
+func (a *app) kickStream(workspaceID, sid string) {
+	if a.goneWorkspace(workspaceID) {
+		return
+	}
+	p := a.workspaceState(workspaceID)
+	a.uiMu.Lock()
+	hidden := p.onScreen != nil && !p.onScreen[sid] && sid != p.selected
+	a.uiMu.Unlock()
+	if hidden {
+		p.settle.arm()
+		return
+	}
+	p.kickStream()
+}
+
+func (a *app) goneWorkspace(workspaceID string) bool {
+	a.uiMu.Lock()
+	defer a.uiMu.Unlock()
+	return a.goneWorkspaces[workspaceID]
 }
 
 func (a *app) forgetWorkspace(workspaceID string) {
@@ -203,6 +240,7 @@ func (a *app) forgetWorkspace(workspaceID string) {
 	if p != nil {
 		p.throttle.stop()
 		p.tick.stop()
+		p.settle.stop()
 	}
 }
 
@@ -242,6 +280,48 @@ func (a *app) render(ctx context.Context, workspaceID string) error {
 	return a.renderSlots(ctx, workspaceID, a.shownSlots(workspaceID))
 }
 
+type listFrame struct {
+	selected string
+	queue    bool
+	all      []record
+	children map[string]string
+	rows     []sessionRow
+	infos    []sessionInfo
+}
+
+func (a *app) renderDue(workspaceID string, p *workspaceUI) {
+	if p.listDue.Swap(false) {
+		a.renderLogged(workspaceID)
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), renderTimeout)
+	defer cancel()
+	if err := a.renderStream(ctx, workspaceID, p); err != nil {
+		fmt.Fprintln(os.Stderr, "agents: render:", err)
+	}
+}
+
+func (a *app) renderStream(ctx context.Context, workspaceID string, p *workspaceUI) error {
+	slots := a.shownSlots(workspaceID)
+	if len(slots) == 0 {
+		return nil
+	}
+	p.render.Lock()
+	defer p.render.Unlock()
+	a.uiMu.Lock()
+	selected, queue := p.selected, p.queue
+	a.uiMu.Unlock()
+	f := p.frame
+	if f == nil || f.selected != selected || f.queue != queue {
+		return a.renderList(ctx, p, workspaceID, slots)
+	}
+	workspace, err := a.host.GetWorkspace(ctx, workspaceID)
+	if err != nil {
+		return err
+	}
+	return a.renderPanes(ctx, p, workspace, slots, f)
+}
+
 func (a *app) renderSlots(ctx context.Context, workspaceID string, slots []string) error {
 	if len(slots) == 0 {
 		return nil
@@ -249,26 +329,33 @@ func (a *app) renderSlots(ctx context.Context, workspaceID string, slots []strin
 	p := a.workspaceState(workspaceID)
 	p.render.Lock()
 	defer p.render.Unlock()
+	return a.renderList(ctx, p, workspaceID, slots)
+}
+
+func (a *app) renderList(ctx context.Context, p *workspaceUI, workspaceID string, slots []string) error {
+	p.frame = nil
 	workspace, err := a.host.GetWorkspace(ctx, workspaceID)
 	if err != nil {
 		return err
 	}
 	home, _, _ := workRoot(workspace)
-	recs := a.list(workspaceID)
-	all := slices.Clone(recs)
-	children := childStatuses(recs, a.gateRunOpen)
-	kids := kidsOf(recs)
-	groups := groupKeys(recs, home)
-	infos := a.infosOf(workspaceID, recs)
+	all := a.list(workspaceID)
+	kids := kidsOf(all)
+	groups := groupKeys(all, home)
+	infos := a.infosOf(workspaceID, all)
 	runs := a.graphs.Runs(workspaceID)
 	a.setOlderIn(infos, workspaceID, runs)
 	older := map[string]bool{}
+	children := map[string]string{}
 	for i := range infos {
 		if infos[i].Older {
 			older[infos[i].ID] = true
 		}
+		if infos[i].ChildStatus != "" {
+			children[infos[i].ID] = infos[i].ChildStatus
+		}
 	}
-	recs = sidebarWindow(recs, older)
+	recs := sidebarWindow(all, older)
 	selected, err := a.resolveSelected(ctx, workspaceID, recs)
 	if err != nil {
 		return err
@@ -277,14 +364,11 @@ func (a *app) renderSlots(ctx context.Context, workspaceID string, slots []strin
 	olderExtra := p.older
 	a.uiMu.Unlock()
 	side, show := olderSidebar(olderUnitsOf(infos), askOwner(selected), closedShown+olderExtra)
-	recs = slices.DeleteFunc(recs, func(rec record) bool { return older[rec.ID] && !show[rec.ID] })
+	recs = shownRecords(recs, older, show)
 	rows := make([]sessionRow, 0, len(recs))
 	needs := a.runNeeds.byRun(workspaceID)
 	graphs := a.graphState(ctx, workspaceID, infos, runs)
-	infoByID := make(map[string]sessionInfo, len(infos))
-	for _, info := range infos {
-		infoByID[info.ID] = info
-	}
+	index := infoIndex(infos)
 	runRows := make(map[string]*agentsapi.RunRow, len(graphs.runs))
 	for i := range graphs.runs {
 		runRows[graphs.runs[i].ID] = &graphs.runs[i]
@@ -293,12 +377,14 @@ func (a *app) renderSlots(ctx context.Context, workspaceID string, slots []strin
 	for _, rec := range recs {
 		row := a.sessionRow(ctx, rec, children[rec.ID])
 		row.CloseAsk = a.closeAsk(rec, kids).Message
-		info := infoByID[rec.ID]
-		if info.PausedUntil != nil {
-			row.Group, row.Until = info.Group, *info.PausedUntil
+		if i, ok := index[rec.ID]; ok {
+			info := &infos[i]
+			if info.PausedUntil != nil {
+				row.Group, row.Until = info.Group, *info.PausedUntil
+			}
+			row.Older = info.Older
+			row.Owner = info.QueueOwner
 		}
-		row.Older = info.Older
-		row.Owner = info.QueueOwner
 		row.attachNeeds(needs, nest)
 		if rec.Run != nil {
 			row.RunRow = runRows[rec.Run.ID]
@@ -332,25 +418,52 @@ func (a *app) renderSlots(ctx context.Context, workspaceID string, slots []strin
 	if err := a.push(ctx, p, workspaceID, sidebarSlot, sidebarView(rows, askOwner(selected), collapsed, time.Now(), home, groups, search, closedExtra, plus, inboxOf(infos))); err != nil {
 		return err
 	}
+	f := &listFrame{selected: selected, queue: queue, all: all, children: children}
+	if queue {
+		f.rows = rows
+	}
+	if pageID(selected) {
+		f.infos = infos
+	}
+	logError("render gates", a.renderGates(ctx, p, workspace, slots))
+	if err := a.renderPanes(ctx, p, workspace, slots, f); err != nil {
+		return err
+	}
+	p.frame = f
+	return nil
+}
+
+func (a *app) renderPanes(ctx context.Context, p *workspaceUI, workspace pluginsdk.Workspace, slots []string, f *listFrame) (err error) {
+	workspaceID, selected, queue := workspace.ID, f.selected, f.queue
 	var shown *screen
+	onScreen := map[string]bool{}
+	defer func() {
+		if err != nil {
+			onScreen = nil
+		}
+		a.uiMu.Lock()
+		p.onScreen = onScreen
+		a.uiMu.Unlock()
+	}()
 	if slices.Contains(slots, mainSlot) {
-		main := pickSessionView(workspace.Home, a.setupState(), len(all) == 0 && a.emptyFirst())
+		main := pickSessionView(workspace.Home, a.setupState(), len(f.all) == 0 && a.emptyFirst())
 		if queue {
-			q := a.openQueueScreen(workspaceID, rows, selected)
+			q := a.openQueueScreen(workspaceID, f.rows, selected)
 			q.Now = time.Now()
 			main = openQueueView(q)
 		} else if pageID(selected) {
 			a.uiMu.Lock()
 			back := p.back
 			a.uiMu.Unlock()
-			main = a.pageView(ctx, workspaceID, selected, back, infos)
+			main = a.pageView(ctx, workspaceID, selected, back, f.infos)
 		} else if s := a.session(selected); s != nil {
-			sc := a.screen(ctx, workspaceID, s, children[selected])
+			sc := a.screen(ctx, workspaceID, s, f.children[selected])
 			sc.Workspace, sc.Folders = workspace.Name, workspace
 			sc.Back = a.reviewCrumb(ctx, workspaceID, sc.View.Session, sc.GateReview)
 			sc.Crumb = a.repoCrumb(s)
 			sc.Place = worktreeBadge(workspace, sc.View.Session.Worktree, sc.Branch, func(root string) string { return a.branches.name(ctx, workspaceID, root) })
 			main, shown = mainView(sc), &sc
+			onScreen[selected] = true
 		}
 		if err := a.push(ctx, p, workspaceID, mainSlot, main); err != nil {
 			return err
@@ -359,9 +472,10 @@ func (a *app) renderSlots(ctx context.Context, workspaceID string, slots []strin
 		askPage := askPageID(selected)
 		if !queue && (!pageID(selected) || askPage) {
 			if id := a.besideOf(workspaceID, askOwner(selected)); id != "" {
-				if sc, ok := a.asideScreen(ctx, workspaceID, id, children[id]); ok {
+				if sc, ok := a.asideScreen(ctx, workspaceID, id, f.children[id]); ok {
 					sc.Workspace, sc.Folders, sc.BesideDoc = workspace.Name, workspace, askPage
 					aside = mainView(sc)
+					onScreen[id] = true
 				}
 			} else if shown != nil && shown.Guide.tour != nil && shown.Guide.tour.Shown {
 				aside = sdui.WithAction(sdui.TourMap(shown.View.Session.ID+"/"+tourNode, *shown.Guide.tour), actTourOffer)
@@ -371,11 +485,14 @@ func (a *app) renderSlots(ctx context.Context, workspaceID string, slots []strin
 			return err
 		}
 	}
-	logError("render gates", a.renderGates(ctx, p, workspace, slots))
 	for _, slot := range []string{wikiChatSlot, codeSlot} {
 		if slices.Contains(slots, slot) {
-			if err := a.renderChat(ctx, p, workspace, all, children, shown, slot); err != nil {
+			sid, err := a.renderChat(ctx, p, workspace, f.all, f.children, shown, slot)
+			if err != nil {
 				return err
+			}
+			if sid != "" {
+				onScreen[sid] = true
 			}
 		}
 	}

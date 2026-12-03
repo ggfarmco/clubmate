@@ -150,10 +150,7 @@ func shownUnits(recs []record, cutoff time.Time, live map[string]bool) map[strin
 }
 
 func olderUnits(recs []*record, cutoff time.Time, liveRuns map[string]bool) map[string]string {
-	byID := make(map[string]*record, len(recs))
-	for _, rec := range recs {
-		byID[rec.ID] = rec
-	}
+	byID := recordsByID(recs)
 	roots := make(map[string]string, len(recs))
 	var path []string
 	for _, rec := range recs {
@@ -210,6 +207,14 @@ func recordRefs(recs []record) []*record {
 	out := make([]*record, len(recs))
 	for i := range recs {
 		out[i] = &recs[i]
+	}
+	return out
+}
+
+func recordsByID(recs []*record) map[string]*record {
+	out := make(map[string]*record, len(recs))
+	for _, rec := range recs {
+		out[rec.ID] = rec
 	}
 	return out
 }

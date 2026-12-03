@@ -12,6 +12,9 @@ func (a *app) unloadIdle(after time.Duration) {
 	sessions := slices.Collect(maps.Values(a.sessions))
 	a.mu.Unlock()
 	for _, s := range sessions {
+		if !s.unloadable(shown, after) {
+			continue
+		}
 		s.mu.Lock()
 		indexed := false
 		if !shown[s.rec.ID] && s.unloadableLocked(after) {
@@ -36,6 +39,12 @@ func (a *app) shownSessions() map[string]bool {
 		}
 	}
 	return shown
+}
+
+func (s *session) unloadable(shown map[string]bool, after time.Duration) bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return !shown[s.rec.ID] && s.unloadableLocked(after)
 }
 
 func (s *session) unloadableLocked(after time.Duration) bool {

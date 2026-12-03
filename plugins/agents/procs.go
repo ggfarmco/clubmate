@@ -233,6 +233,7 @@ func (a *app) stopAll() {
 		a.uiMu.Lock()
 		for _, p := range a.ui {
 			p.tick.stop()
+			p.settle.stop()
 		}
 		a.uiMu.Unlock()
 		var wg sync.WaitGroup

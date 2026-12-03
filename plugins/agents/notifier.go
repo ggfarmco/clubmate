@@ -17,6 +17,7 @@ import (
 
 const (
 	changeUpdate   = "update"
+	changeStream   = "stream"
 	changeStatus   = agentsapi.ChangeStatus
 	changeCreated  = agentsapi.ChangeCreated
 	changeDeleted  = agentsapi.ChangeDeleted

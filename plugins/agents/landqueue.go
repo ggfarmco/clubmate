@@ -1118,7 +1118,7 @@ func (a *app) inLandQueue(session string) bool {
 }
 
 func (a *app) landQueueCommand(_ context.Context, cmd pluginsdk.CommandRun, _ struct{}) (any, error) {
-	return landQueueResult{Queues: a.queueTrees(cmd.WorkspaceID, a.list(cmd.WorkspaceID))}, nil
+	return landQueueResult{Queues: a.queueTrees(cmd.WorkspaceID, recordRefs(a.list(cmd.WorkspaceID)))}, nil
 }
 
 func (a *app) queueInWorkspace(q landQueue, workspaceID string) bool {

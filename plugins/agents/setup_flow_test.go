@@ -54,7 +54,7 @@ func TestSetupFixExitAfterRestartRunsTheCheck(t *testing.T) {
 	terminals := testutil.BuildPluginDir(t, "clubmate/plugins/terminals", "plugins/terminals/plugin.json")
 	f := startEnv(t, []string{
 		"CLUBMATE_AGENTS_SETUP=@" + state,
-		"CLUBMATE_AGENTS_SETUP_FIX=while [ ! -e '" + done + "' ]; do sleep 0.1; done",
+		"CLUBMATE_AGENTS_SETUP_FIX=" + untilFile(done),
 	}, nil, terminals)
 	workspace := f.workspace(t, newRepo(t))
 	f.h.WaitSlot(t, workspace, "agents.main", func(n sdui.Node) bool { return n.Props["title"] == gitTitle })

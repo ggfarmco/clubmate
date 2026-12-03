@@ -72,23 +72,38 @@ func (r *roster) sync(a *app) {
 		a.mu.Unlock()
 		return
 	}
-	keys := make([]string, 0, len(a.sessions))
-	all := make([]*session, 0, len(a.sessions))
-	for key, s := range a.sessions {
-		keys, all = append(keys, key), append(all, s)
-	}
-	a.mu.Unlock()
 	if r.seen == nil {
 		r.seen, r.lists = map[string]rosterEntry{}, map[string]*rosterList{}
 	}
+	type moved struct {
+		key string
+		s   *session
+	}
+	var changed []moved
+	added := 0
+	for key, s := range a.sessions {
+		old, known := r.seen[key]
+		if !known {
+			added++
+		}
+		if !known || old.s != s || old.ver != s.mu.ver.Load() {
+			changed = append(changed, moved{key, s})
+		}
+	}
+	var gone []string
+	if len(r.seen)+added != len(a.sessions) {
+		for key := range r.seen {
+			if _, live := a.sessions[key]; !live {
+				gone = append(gone, key)
+			}
+		}
+	}
+	a.mu.Unlock()
 	fresh := map[string]record{}
 	rebuild := map[string]bool{}
-	for i, s := range all {
-		key := keys[i]
+	for _, m := range changed {
+		key, s := m.key, m.s
 		old, known := r.seen[key]
-		if known && old.s == s && old.ver == s.mu.ver.Load() {
-			continue
-		}
 		rec, ver := s.versioned()
 		r.taken++
 		e := rosterEntry{s: s, ver: ver, id: rec.ID, workspace: rec.Workspace, created: rec.CreatedAt, parent: spendParent(rec)}
@@ -106,17 +121,9 @@ func (r *roster) sync(a *app) {
 		}
 		rebuild[e.workspace], fresh[key] = true, rec
 	}
-	if len(r.seen) != len(all) {
-		live := make(map[string]bool, len(keys))
-		for _, key := range keys {
-			live[key] = true
-		}
-		for key, e := range r.seen {
-			if !live[key] {
-				rebuild[e.workspace] = true
-				delete(r.seen, key)
-			}
-		}
+	for _, key := range gone {
+		rebuild[r.seen[key].workspace] = true
+		delete(r.seen, key)
 	}
 	for workspace := range rebuild {
 		r.rebuild(workspace, fresh)

@@ -66,7 +66,7 @@ func (a *app) withTaskContent(v *transcriptView, w pluginsdk.Workspace) {
 	}
 }
 
-func (i *sessionInfo) withTask(kids []record) {
+func (i *sessionInfo) withTask(kids []*record) {
 	rec := i.record
 	i.Requests = rec.openRequests()
 	i.TaskRows = taskRowsOf(rec, kids)
@@ -75,7 +75,7 @@ func (i *sessionInfo) withTask(kids []record) {
 	}
 	i.TaskBadge = taskBadge(rec)
 	i.TaskFinished = rec.taskFinished()
-	i.Archivable = archivableNow(rec) && !slices.ContainsFunc(kids, turnActive)
+	i.Archivable = archivableNow(rec) && !slices.ContainsFunc(kids, func(k *record) bool { return turnActive(*k) })
 }
 
 func (r record) openRequests() []string {
@@ -94,13 +94,13 @@ func (r record) openRequests() []string {
 	return append(out, r.gateRequests()...)
 }
 
-func taskRowsOf(rec record, kids []record) []taskRow {
+func taskRowsOf(rec record, kids []*record) []taskRow {
 	entries := rec.repoEntries()
 	out := make([]taskRow, 0, len(entries))
 	for _, e := range entries {
 		var kid *sessionRow
-		if i := slices.IndexFunc(kids, func(k record) bool { return k.ID == e.repo.Session }); i >= 0 && e.repo.Session != "" {
-			kid = &sessionRow{Rec: kids[i]}
+		if i := slices.IndexFunc(kids, func(k *record) bool { return k.ID == e.repo.Session }); i >= 0 && e.repo.Session != "" {
+			kid = &sessionRow{Rec: *kids[i]}
 		}
 		look := lookOf(e, kid, time.Time{})
 		row := taskRow{Name: e.repo.Name, Path: e.repo.Path, Session: e.repo.Session, Word: look.word, Tone: look.tone, Connect: e.connect}
