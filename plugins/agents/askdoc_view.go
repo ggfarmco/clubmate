@@ -124,6 +124,7 @@ type askQuestionState struct {
 	Folded   *askFolded       `json:"folded"`
 	Note     string           `json:"note"`
 	Aside    *askAsideMark    `json:"aside"`
+	Mark     *string          `json:"mark"`
 }
 
 type askOptionState struct {
@@ -330,6 +331,12 @@ func askQuestions(d *askDocState, c askViewCtx) []askQuestionState {
 			ID: q.ID, Number: q.Number, Header: q.Header, Text: q.Text, Kind: q.Kind, Block: q.Block,
 			Options: make([]askOptionState, 0, len(q.Options)), Answered: d.answered(q), Skipped: d.skipped(q),
 			Note: a.Note, Aside: c.markOf(func(an asideAnchor) bool { return an.AskQ == q.ID && an.Option == "" && an.Block == "" }),
+		}
+		switch {
+		case a.Changed:
+			qs.Mark = new(askMarkChanged)
+		case a.Card:
+			qs.Mark = new(askMarkFromCard)
 		}
 		if q.About != "" {
 			about := askFigureWord + askFigureLabel(d, q.About)

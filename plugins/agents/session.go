@@ -40,6 +40,7 @@ type session struct {
 	costed       func()
 	resolved     func(kind, request string)
 	requested    func(kind, request string)
+	bounced      func()
 	holdCall     func(ctx context.Context, p *agentProc, request string, req acp.RequestPermissionRequest) (acp.PermissionOutcome, bool)
 	withdrawCall func(request string) bool
 	began        func(session string)

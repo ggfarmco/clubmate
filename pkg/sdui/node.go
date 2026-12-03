@@ -1342,6 +1342,25 @@ func WithSegmented(n Node) Node {
 	return withProp(n, "segmented", true)
 }
 
+type HeaderAction struct {
+	ID           string `json:"id"`
+	Label        string `json:"label"`
+	Glyph        string `json:"glyph"`
+	Key          string `json:"key"`
+	Help         string `json:"help"`
+	HelpAnswered string `json:"helpAnswered,omitempty"`
+	HelpMany     string `json:"helpAnsweredMany,omitempty"`
+	Action       string `json:"action"`
+}
+
+func WithHeaderAction(n Node, a HeaderAction) Node {
+	return withProp(n, "headerAction", a)
+}
+
+func WithTimer(n Node, tone string, since int64) Node {
+	return withProp(n, "timer", map[string]any{"tone": tone, "since": since})
+}
+
 func WithDock(n Node) Node {
 	return withProp(n, "dock", true)
 }

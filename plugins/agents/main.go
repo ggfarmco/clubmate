@@ -516,6 +516,7 @@ func (a *app) addSession(rec record, loaded bool, ready *setup) *session {
 	}
 	s.resolved = func(kind, request string) { a.notes.resolved(s, kind, request) }
 	s.began = a.notes.superseded
+	s.bounced = func() { a.steerText(s, askBounceText) }
 	s.requested = func(kind, request string) {
 		if kind == entryPermission {
 			a.firstPermission(rec.ID, request)

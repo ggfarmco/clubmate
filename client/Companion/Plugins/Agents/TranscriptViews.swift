@@ -1873,13 +1873,20 @@ struct AnswerOnMacRow: View {
     }
 }
 
+extension EnvironmentValues {
+    @Entry var askedDocAction: ((String, String) -> Void)?
+}
+
 struct AskedRow: View {
     let question: Elicitation
     @Environment(\.quizAction) private var quizAction
+    @Environment(\.askedDocAction) private var askedDocAction
 
     var body: some View {
         if let quiz = question.quiz {
             QuizRecord(quiz: quiz, act: quizAction.map { act in { act(quiz.request, $0) } })
+        } else if let asked = question.askedDoc {
+            AskedDocRecord(asked: asked, act: askedDocAction.map { act in { act(question.id, $0) } })
         } else {
             summary
         }
@@ -1899,14 +1906,87 @@ struct AskedRow: View {
     }
 }
 
+struct AskedDocRecord: View {
+    let asked: Elicitation.AskedDoc
+    let act: ((String) -> Void)?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Label {
+                Text(asked.line)
+                    .lineLimit(2)
+                    .truncationMode(.tail)
+            } icon: {
+                Image(systemName: "doc.text")
+            }
+            .foregroundStyle(Color.captionInk)
+            if let pending = asked.pending {
+                switch asked.state {
+                case .writing:
+                    TimelineView(.periodic(from: .now, by: 1)) { context in
+                        Label {
+                            Text(asked.since.map { pending + " · " + Elicitation.AskedDoc.clock(context.date.timeIntervalSince($0)) } ?? pending)
+                                .monospacedDigit()
+                                .lineLimit(1)
+                        } icon: {
+                            Image(systemName: "circle.dotted")
+                        }
+                    }
+                    .foregroundStyle(Color.accentColor)
+                    .accessibilityIdentifier("askeddoc.writing")
+                case .nodoc:
+                    Label(pending, systemImage: "exclamationmark.circle")
+                        .foregroundStyle(Color.captionInk)
+                        .lineLimit(2)
+                    fallback
+                default:
+                    Label(pending, systemImage: "text.bubble")
+                        .foregroundStyle(Color.captionInk)
+                        .lineLimit(1)
+                }
+            }
+        }
+        .font(.footnote)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("askeddoc.record")
+    }
+
+    @ViewBuilder
+    private var fallback: some View {
+        if let act, asked.askAgain != nil || asked.answerHere != nil {
+            HStack(spacing: 8) {
+                if let askAgain = asked.askAgain {
+                    Button(askAgain, systemImage: "arrow.clockwise") { act(Elicitation.AskedDoc.askAgainAction) }
+                        .buttonStyle(.bordered)
+                        .accessibilityIdentifier("askeddoc.askagain")
+                }
+                if let answerHere = asked.answerHere {
+                    Button(answerHere) { act(Elicitation.AskedDoc.answerHereAction) }
+                        .buttonStyle(.borderless)
+                        .accessibilityIdentifier("askeddoc.answerhere")
+                }
+            }
+            .font(.footnote.weight(.semibold))
+            .controlSize(.small)
+            .tint(.primary)
+            .padding(.leading, 24)
+        }
+    }
+}
+
 struct ElicitationCard: View {
     let question: Elicitation
     let agentName: String
     let blocked: String?
     @Binding var draft: ElicitationDraft
     var focused: FocusState<String?>.Binding
+    var composer = ""
+    var askInDoc: (@MainActor () async throws -> Void)?
     let send: @MainActor (String, [Elicitation.Answer]) async throws -> Void
     @State private var sending = false
+    @State private var askedDoc = 0
+    @ScaledMetric(relativeTo: .subheadline) private var docRing: CGFloat = 32
     @State private var failure: String?
     @State private var bodyHeight: CGFloat = 0
     @State private var armedPage: Int?
@@ -1914,6 +1994,7 @@ struct ElicitationCard: View {
     @Environment(\.openDoc) private var openDoc
     @Environment(\.asideEntry) private var asideEntry
     @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     var body: some View {
         DockCard {
@@ -1970,16 +2051,71 @@ struct ElicitationCard: View {
     }
 
     private var header: some View {
+        ViewThatFits(in: .horizontal) {
+            headerRow(count: true, wraps: false)
+            headerRow(count: false, wraps: false)
+            headerRow(count: false, wraps: true)
+        }
+    }
+
+    private func headerRow(count: Bool, wraps: Bool) -> some View {
         HStack(spacing: 12) {
             DockBadge(symbol: question.isURL ? "person.badge.key.fill" : "questionmark.bubble.fill")
             Text(question.isURL ? "\(agentName) needs you to sign in" : "\(agentName) is asking")
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(Color.warningInk)
-            if paged {
+                .fixedSize(horizontal: !wraps, vertical: true)
+            if paged || askDoc != nil {
                 Spacer(minLength: 0)
-                stepper
+            }
+            if paged {
+                stepper(count: count)
+            }
+            if let askDoc {
+                askDocButton(askDoc)
             }
         }
+    }
+
+    private var askDoc: Elicitation.AskDocAction? {
+        question.isURL || askInDoc == nil ? nil : question.request.askDoc
+    }
+
+    private func askDocButton(_ action: Elicitation.AskDocAction) -> some View {
+        let wide = horizontalSizeClass == .regular
+        return Button {
+            askedDoc += 1
+            run { try await askInDoc?() }
+        } label: {
+            Group {
+                if wide {
+                    Label(action.label, systemImage: action.glyph)
+                        .font(.subheadline.weight(.semibold))
+                        .lineLimit(1)
+                        .padding(.horizontal, 12)
+                        .frame(minHeight: 32)
+                        .overlay(Capsule().strokeBorder(Color.accentColor.opacity(0.7), lineWidth: 1))
+                } else {
+                    Image(systemName: action.glyph)
+                        .font(.subheadline.weight(.semibold))
+                        .frame(width: docRing, height: docRing)
+                        .overlay(Circle().strokeBorder(Color.accentColor.opacity(0.7), lineWidth: 1))
+                        .frame(minWidth: 44, minHeight: 44)
+                }
+            }
+            .foregroundStyle(Color.accentColor)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .fixedSize()
+        .layoutPriority(2)
+        .modifier(KeyShortcut(key: action.key))
+        .disabled(!enabled || sending)
+        .opacity(enabled ? 1 : 0.5)
+        .sensoryFeedback(.impact(weight: .light), trigger: askedDoc)
+        .accessibilityLabel(action.label)
+        .accessibilityHint(action.hint(question.answeredTitles(question.askDocAnswers(draft, composer: composer))))
+        .accessibilityIdentifier("elicitation.askdoc")
     }
 
     private var enabled: Bool {
@@ -2006,24 +2142,23 @@ struct ElicitationCard: View {
         min(draft.page, max(questions.count - 1, 0))
     }
 
-    private var stepper: some View {
-        let label = Text("\(page + 1) of \(questions.count)")
-            .font(.footnote)
-            .foregroundStyle(Color.captionInk)
-            .fixedSize()
-        return ViewThatFits(in: .horizontal) {
-            HStack(spacing: 8) {
-                HStack(spacing: 6) {
-                    ForEach(questions.indices, id: \.self) { index in
-                        Capsule()
-                            .fill(index == page ? Color.primary : Color(.tertiaryLabel))
-                            .frame(width: index == page ? 18 : 7, height: 7)
-                    }
+    private func stepper(count: Bool) -> some View {
+        HStack(spacing: 8) {
+            HStack(spacing: 6) {
+                ForEach(questions.indices, id: \.self) { index in
+                    Capsule()
+                        .fill(index == page ? Color.primary : Color(.tertiaryLabel))
+                        .frame(width: index == page ? 18 : 7, height: 7)
                 }
-                label
             }
-            label
+            if count {
+                Text("\(page + 1) of \(questions.count)")
+                    .font(.footnote)
+                    .foregroundStyle(Color.captionInk)
+                    .fixedSize()
+            }
         }
+        .fixedSize()
     }
 
     @ViewBuilder
@@ -2209,14 +2344,43 @@ struct ElicitationCard: View {
     }
 
     private func submit(_ action: String, _ answers: [Elicitation.Answer]) {
+        run { try await send(action, answers) }
+    }
+
+    private func run(_ work: @escaping @MainActor () async throws -> Void) {
         sending = true
         failure = nil
         Task {
             do {
-                try await send(action, answers)
+                try await work()
             } catch {
                 failure = (error as? RemoteError)?.message ?? error.localizedDescription
                 sending = false
+            }
+        }
+    }
+}
+
+struct KeyShortcut: ViewModifier {
+    let key: String
+
+    func body(content: Content) -> some View {
+        let parts = key.lowercased().split(separator: "+").map(String.init)
+        if let last = parts.last, last.count == 1, let character = last.first {
+            content.keyboardShortcut(KeyEquivalent(character), modifiers: Self.modifiers(parts.dropLast()))
+        } else {
+            content
+        }
+    }
+
+    private static func modifiers(_ names: ArraySlice<String>) -> EventModifiers {
+        names.reduce(into: EventModifiers()) { modifiers, name in
+            switch name {
+            case "opt", "alt", "option": modifiers.insert(.option)
+            case "cmd", "command": modifiers.insert(.command)
+            case "shift": modifiers.insert(.shift)
+            case "ctrl", "control": modifiers.insert(.control)
+            default: break
             }
         }
     }

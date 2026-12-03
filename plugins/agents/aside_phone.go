@@ -8,11 +8,12 @@ import (
 )
 
 type prefillView struct {
-	Elicitation string `json:"elicitation,omitempty"`
-	Field       string `json:"field,omitempty"`
-	Open        string `json:"open,omitempty"`
-	Value       string `json:"value"`
-	Note        string `json:"note,omitempty"`
+	Elicitation string   `json:"elicitation,omitempty"`
+	Field       string   `json:"field,omitempty"`
+	Open        string   `json:"open,omitempty"`
+	Value       string   `json:"value"`
+	Values      []string `json:"values,omitempty"`
+	Note        string   `json:"note,omitempty"`
 }
 
 type optionAsideView struct {
@@ -56,7 +57,7 @@ func (a *app) withAsideContent(v *transcriptView, s *session) {
 	}
 	for entry, fields := range s.prefillsFor() {
 		for field, pf := range fields {
-			v.Prefills = append(v.Prefills, prefillView{Elicitation: entry, Field: s.fieldKey(entry, field), Value: pf.Value, Note: pf.Note})
+			v.Prefills = append(v.Prefills, prefillView{Elicitation: entry, Field: s.fieldKey(entry, field), Value: pf.Value, Values: pf.Values, Note: pf.Note})
 		}
 	}
 	open := s.openList()

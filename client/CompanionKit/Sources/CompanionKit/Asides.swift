@@ -35,18 +35,20 @@ public struct AsidePrefill: Decodable, Sendable, Equatable {
     public var field: String?
     public var open: String?
     public var value: String
+    public var values: [String]
     public var note: String
 
-    public init(elicitation: String? = nil, field: String? = nil, open: String? = nil, value: String, note: String = "") {
+    public init(elicitation: String? = nil, field: String? = nil, open: String? = nil, value: String, values: [String] = [], note: String = "") {
         self.elicitation = elicitation
         self.field = field
         self.open = open
         self.value = value
+        self.values = values
         self.note = note
     }
 
     enum CodingKeys: String, CodingKey {
-        case elicitation, field, open, value, note
+        case elicitation, field, open, value, values, note
     }
 
     public init(from decoder: any Decoder) throws {
@@ -55,6 +57,7 @@ public struct AsidePrefill: Decodable, Sendable, Equatable {
         field = try c.decodeIfPresent(String.self, forKey: .field)
         open = try c.decodeIfPresent(String.self, forKey: .open)
         value = try c.decodeIfPresent(String.self, forKey: .value) ?? ""
+        values = (try? c.decodeIfPresent([String].self, forKey: .values)).flatMap { $0 } ?? []
         note = try c.decodeIfPresent(String.self, forKey: .note) ?? ""
     }
 
@@ -183,9 +186,13 @@ extension ElicitationDraft {
         guard let index = questions.firstIndex(where: { $0.field.key == prefill.field }) else { return self }
         let question = questions[index]
         var draft = self
-        var picks: Set<String> = question.field.type == "multi" ? draft.picks[question.field.key, default: []] : []
-        picks.insert(prefill.value)
-        draft.picks[question.field.key] = picks
+        let multi = question.field.type == "multi"
+        let given = (prefill.values + [prefill.value]).filter { !$0.isEmpty }
+        if !given.isEmpty {
+            var picks: Set<String> = multi ? draft.picks[question.field.key, default: []] : []
+            picks.formUnion(multi ? given : [given[0]])
+            draft.picks[question.field.key] = picks
+        }
         if let other = question.other, !prefill.note.isEmpty {
             draft.texts[other.key] = prefill.note
             draft.opened.insert(other.key)

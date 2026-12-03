@@ -479,7 +479,7 @@ public struct TranscriptEntry: Decodable, Sendable, Equatable, Identifiable {
     let raw: JSONValue
 
     enum CodingKeys: String, CodingKey {
-        case kind, id, turn, at, answeredAt, text, content, tool, plan, toolCall, options, outcome, notice, afk, from, compaction, elicitation, response, completed, stoppable, doc, hidden, docLinks, docCards, images, imageLinks, taskLinks, open, handoff, card, voice, items, overflow, later, toolSummary, gate, heldCalls, gateMessage, quiz, step, questionDocs, askDoc
+        case kind, id, turn, at, answeredAt, text, content, tool, plan, toolCall, options, outcome, notice, afk, from, compaction, elicitation, response, completed, stoppable, doc, hidden, docLinks, docCards, images, imageLinks, taskLinks, open, handoff, card, voice, items, overflow, later, toolSummary, gate, heldCalls, gateMessage, quiz, step, questionDocs, askDoc, askedDoc
     }
 
     static let outgoingPrefix = "outgoing/"
@@ -582,7 +582,8 @@ public struct TranscriptEntry: Decodable, Sendable, Equatable, Identifiable {
                 response: try? c.decodeIfPresent(Elicitation.Response.self, forKey: .response),
                 completed: (try? c.decodeIfPresent(Bool.self, forKey: .completed)) ?? false,
                 quiz: try? c.decodeIfPresent(Quiz.self, forKey: .quiz),
-                docs: DocCard.list(try? c.decodeIfPresent(JSONValue.self, forKey: .questionDocs))
+                docs: DocCard.list(try? c.decodeIfPresent(JSONValue.self, forKey: .questionDocs)),
+                askedDoc: (try? c.decodeIfPresent(Elicitation.AskedDoc.self, forKey: .askedDoc)).flatMap { $0 }
             ))
         case .notice:
             let notice = (try? c.decodeIfPresent(JSONValue.self, forKey: .notice)) ?? .null
@@ -1025,9 +1026,10 @@ public struct Elicitation: Sendable, Equatable {
         public var fields: [Field] = []
         public var needsAnswer = false
         public var labels = Labels()
+        public var askDoc: AskDocAction?
 
         enum CodingKeys: String, CodingKey {
-            case mode, message, url, fields, needsAnswer, labels
+            case mode, message, url, fields, needsAnswer, labels, askDoc
         }
 
         init() {}
@@ -1040,6 +1042,96 @@ public struct Elicitation: Sendable, Equatable {
             fields = (try? c.decodeIfPresent([Field].self, forKey: .fields)) ?? []
             needsAnswer = try c.decodeIfPresent(Bool.self, forKey: .needsAnswer) ?? false
             labels = (try? c.decodeIfPresent(Labels.self, forKey: .labels)) ?? Labels()
+            askDoc = (try? c.decodeIfPresent(AskDocAction.self, forKey: .askDoc)).flatMap { $0 }
+        }
+    }
+
+    public struct AskDocAction: Decodable, Sendable, Equatable {
+        public static let action = "askdoc"
+        static let titleToken = "{title}"
+
+        public let id: String
+        public let label: String
+        public let glyph: String
+        public let key: String
+        public let help: String
+        public let helpAnswered: String
+        public let helpAnsweredMany: String
+
+        enum CodingKeys: String, CodingKey {
+            case id, label, glyph, key, help, helpAnswered, helpAnsweredMany
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            id = try c.decodeIfPresent(String.self, forKey: .id) ?? Self.action
+            label = try c.decode(String.self, forKey: .label)
+            glyph = (try? c.decodeIfPresent(String.self, forKey: .glyph)).flatMap { $0 } ?? "doc.text"
+            key = (try? c.decodeIfPresent(String.self, forKey: .key)).flatMap { $0 } ?? ""
+            help = (try? c.decodeIfPresent(String.self, forKey: .help)).flatMap { $0 } ?? ""
+            helpAnswered = (try? c.decodeIfPresent(String.self, forKey: .helpAnswered)).flatMap { $0 } ?? ""
+            helpAnsweredMany = (try? c.decodeIfPresent(String.self, forKey: .helpAnsweredMany)).flatMap { $0 } ?? ""
+        }
+
+        public func answeredLine(_ titles: [String]) -> String? {
+            let template = titles.count > 1 ? helpAnsweredMany : helpAnswered
+            guard !titles.isEmpty, !template.isEmpty else { return nil }
+            return template.replacingOccurrences(of: Self.titleToken, with: titles.joined(separator: ", "))
+        }
+
+        public func hint(_ titles: [String]) -> String {
+            [help, answeredLine(titles)].compactMap { $0?.isEmpty == false ? $0 : nil }.joined(separator: "\n")
+        }
+    }
+
+    public struct AskedDoc: Decodable, Sendable, Equatable {
+        public enum State: String, Sendable {
+            case writing
+            case doc
+            case nodoc
+            case here
+            case closed
+        }
+
+        public static let askAgainAction = "askagain"
+        public static let answerHereAction = "answerhere"
+
+        public let line: String
+        public let state: State
+        public let answered: Int
+        public let waiting: String?
+        public let since: Date?
+        public let missing: String?
+        public let askAgain: String?
+        public let answerHere: String?
+
+        enum CodingKeys: String, CodingKey {
+            case line, state, answered, waiting, since, missing, askAgain, answerHere
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            line = try c.decode(String.self, forKey: .line)
+            state = (try? c.decodeIfPresent(String.self, forKey: .state)).flatMap { $0 }.flatMap(State.init(rawValue:)) ?? .closed
+            answered = (try? c.decodeIfPresent(Int.self, forKey: .answered)).flatMap { $0 } ?? 0
+            waiting = (try? c.decodeIfPresent(String.self, forKey: .waiting)).flatMap { $0 }
+            since = (try? c.decodeIfPresent(Double.self, forKey: .since)).flatMap { $0 }.map { Date(timeIntervalSince1970: $0 / 1000) }
+            missing = (try? c.decodeIfPresent(String.self, forKey: .missing)).flatMap { $0 }
+            askAgain = (try? c.decodeIfPresent(String.self, forKey: .askAgain)).flatMap { $0 }
+            answerHere = (try? c.decodeIfPresent(String.self, forKey: .answerHere)).flatMap { $0 }
+        }
+
+        public var pending: String? {
+            switch state {
+            case .writing, .here: waiting
+            case .nodoc: missing
+            case .doc, .closed: nil
+            }
+        }
+
+        public static func clock(_ elapsed: TimeInterval) -> String {
+            let seconds = max(0, Int(elapsed))
+            return seconds >= 3600 ? String(format: "%d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60) : String(format: "%d:%02d", seconds / 60, seconds % 60)
         }
     }
 
@@ -1105,6 +1197,7 @@ public struct Elicitation: Sendable, Equatable {
     public let completed: Bool
     public var quiz: Quiz?
     public var docs: [DocCard] = []
+    public var askedDoc: AskedDoc?
 
     public var isURL: Bool { request.mode == "url" }
 
@@ -1113,6 +1206,22 @@ public struct Elicitation: Sendable, Equatable {
     public var singleChoice: Field? {
         guard let only = questions.first, questions.count == 1, only.field.type == "choice" else { return nil }
         return only.field
+    }
+
+    public func askDocAnswers(_ draft: ElicitationDraft, composer: String) -> [Answer] {
+        var answers = draft.answers(request.fields)
+        let text = composer.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty, questions.indices.contains(min(draft.page, questions.count - 1)) else { return answers }
+        let current = questions[min(draft.page, questions.count - 1)]
+        let key = current.other?.key ?? current.field.key + "_custom"
+        answers.removeAll { $0.key == key }
+        answers.append(Answer(key: key, value: text))
+        return answers
+    }
+
+    public func answeredTitles(_ answers: [Answer]) -> [String] {
+        let keys = Set(answers.map(\.key))
+        return questions.filter { keys.contains($0.field.key) || $0.other.map { keys.contains($0.key) } == true }.map(\.field.label)
     }
 
     public func canSend(_ draft: ElicitationDraft) -> Bool {

@@ -277,6 +277,8 @@ struct FormNodeView: View {
     @State private var width: CGFloat = 0
     @State private var mount = UUID()
 
+    private static let compactWidth: CGFloat = 640
+
     private var key: String? { node.id.map { dispatch.slot + "|" + $0 } }
 
     private var state: FormState { key.flatMap { drafts?.form(for: $0) } ?? local }
@@ -287,7 +289,9 @@ struct FormNodeView: View {
         }
         .environment(\.formKeyWidth, theme.uiSize * (width < 480 ? 7.5 : 10) + theme.gutter * 2)
         .environment(\.formDocked, node.bool("dock") == true)
+        .environment(\.formHeader, FormHeaderAction(form: node).map { FormHeader(action: $0, form: node) })
         .environment(\.formNarrow, width <= ChoiceNodeView.foldWidth)
+        .environment(\.formCompact, width <= Self.compactWidth)
         .environment(\.formAccordion, node.bool("accordion") == true || width <= ChoiceNodeView.foldWidth)
         .padding(.vertical, theme.spacing.l)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -361,4 +365,5 @@ extension EnvironmentValues {
     }
 
     @Entry var formDocked = false
+    @Entry var formCompact = false
 }

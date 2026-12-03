@@ -83,7 +83,7 @@ Interactive types (`tabs list tree table document button textField toggle choice
 | keys | keys* (string[]), pane (bool), hints (string), action | exactly 1 | yes |
 | progress | value* (int ≥ 0), total* (int ≥ 0), tone (`neutral`\|`accent`\|`success`\|`warning`\|`danger`, default accent) | none | no |
 | select | options* (option[]), value (string), error (string), shortcut (key combo), action | none | yes |
-| form | action, autosave (bool), sheet (bool), dock (bool), accordion (bool), needsAny (array of field ids), keys (string[]) | any | yes |
+| form | action, autosave (bool), sheet (bool), dock (bool), accordion (bool), needsAny (array of field ids), headerAction ({id, label, glyph, key, help, helpAnswered, helpAnsweredMany, action}), keys (string[]) | any | yes |
 | surface | sessionId* (`ses_` id) | none | no |
 | webview | key* (string), url* (`http://127.0.0.1:<port>` URL), rev (int ≥ 0) | none | no |
 | header | title* (string), icon (string), meta (string), badges (`[{text*, tone, outline, id, action, icon, help}]`), inline (bool), status (session state), statusTone (string), segments (string[]), field (non-empty string, a form field id), error (string), details (`[{label*, value*}]`), context (`{fill*, tone}`), docs (`{id*, action*, label*, help, items* [{label*, value*, help}]}`), compact (bool) | 0-9: `button`, at most one `textField` | no |

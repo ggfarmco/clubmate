@@ -77,6 +77,8 @@ final class AskDocTests: XCTestCase {
             return {
                 folded: [...document.querySelectorAll('section.is-folded')].map((s) => s.dataset.q),
                 approve: [q('approve').querySelector('.ring'), q('approve').querySelector('.cq-chip'), q('approve').querySelector('.ft'), q('approve').querySelector('.tag'), q('approve').querySelector('.about')].map(text),
+                mark: text(q('approve').querySelector('.mark')),
+                unmarked: q('backoff').querySelector('.mark') === null,
                 other: text(q('backoff').querySelector('.ft')),
                 options: [...q('backport').querySelectorAll('.cq-opt')].map((o) => o.className.replace('cq-opt', '').trim() || 'option'),
                 multi: text(q('backport').querySelector('.cq-meta')),
@@ -89,6 +91,8 @@ final class AskDocTests: XCTestCase {
             """) as? [String: Any]
         XCTAssertEqual(drawn?["folded"] as? [String], ["approve", "backoff", "changelog"])
         XCTAssertEqual(drawn?["approve"] as? [String], ["1", "Approve", "Approve and merge", "recommended", "↑ Figure 1"])
+        XCTAssertEqual(drawn?["mark"] as? String, "from the card")
+        XCTAssertEqual(drawn?["unmarked"] as? Bool, true)
         XCTAssertEqual(drawn?["other"] as? String, "Other: Cap at 30 s, but keep the jitter")
         XCTAssertEqual(drawn?["options"] as? [String], ["option", "option", "other", "none"])
         XCTAssertEqual(drawn?["multi"] as? String, "any that apply↑ Figure 2")

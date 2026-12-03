@@ -1,0 +1,573 @@
+package main
+
+import (
+	"cmp"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"clubmate/pkg/docrender"
+	"clubmate/pkg/sdui"
+	"clubmate/plugins/agents/acp"
+)
+
+const (
+	actElicitAskDoc     = "elicitationAskDoc"
+	actElicitAskAgain   = "elicitationAskAgain"
+	actElicitAnswerHere = "elicitationAnswerHere"
+
+	actionAskDoc     = "askdoc"
+	actionAskAgain   = "askagain"
+	actionAnswerHere = "answerhere"
+
+	kindElicitationPress  = "elicitation/askdoc"
+	kindElicitationBounce = "elicitation/bounced"
+	kindElicitationReopen = "elicitation/reopened"
+
+	askRuleVersion = 1
+	askIDLimit     = 32
+	askDocGlyph    = "doc.text"
+	askDocKey      = "opt+d"
+	askAgainNode   = "askagain"
+	answerHereNode = "answerhere"
+	askedRunning   = "accent"
+	askTitleToken  = "{title}"
+	askCountToken  = "{n}"
+
+	askedWriting = "writing"
+	askedLanded  = "doc"
+	askedNone    = "nodoc"
+	askedHere    = "here"
+	askedClosed  = "closed"
+
+	askBounceText = "[Clubmate] You sent a question card again, but the user wants an ask doc. Call agents_ask_doc now with the same questions."
+)
+
+var (
+	errAskDocHere   = errors.New("this session cannot ask in a doc")
+	errAskDocForm   = errors.New("only a question card can be asked in a doc")
+	errAskDocNotNow = errors.New("this question is not waiting for a doc")
+)
+
+type askDocAction struct {
+	ID           string `json:"id"`
+	Label        string `json:"label"`
+	Glyph        string `json:"glyph"`
+	Key          string `json:"key"`
+	Help         string `json:"help"`
+	HelpAnswered string `json:"helpAnswered"`
+	HelpMany     string `json:"helpAnsweredMany"`
+}
+
+type cardPick struct {
+	Key    string   `json:"key"`
+	Title  string   `json:"title,omitempty"`
+	Labels []string `json:"labels,omitempty"`
+	Values []string `json:"values,omitempty"`
+	Other  string   `json:"other,omitempty"`
+}
+
+type elicitationPress struct {
+	Request   string     `json:"request"`
+	Questions int        `json:"questions"`
+	Picks     []cardPick `json:"picks,omitempty"`
+	TextRunes int        `json:"textRunes"`
+	Described int        `json:"described"`
+	Evidence  bool       `json:"evidence"`
+	Again     bool       `json:"again,omitempty"`
+	Rule      int        `json:"rule"`
+	At        time.Time  `json:"-"`
+	Turn      int        `json:"-"`
+	Bounced   bool       `json:"-"`
+}
+
+type elicitationBounce struct {
+	Request string `json:"request"`
+}
+
+type elicitationReopen struct {
+	ID          string       `json:"id"`
+	From        string       `json:"from"`
+	Elicitation *elicitation `json:"elicitation"`
+}
+
+type askedDocMark struct {
+	Line       string `json:"line"`
+	State      string `json:"state"`
+	Waiting    string `json:"waiting,omitempty"`
+	Since      int64  `json:"since,omitempty"`
+	Missing    string `json:"missing,omitempty"`
+	AskAgain   string `json:"askAgain,omitempty"`
+	AnswerHere string `json:"answerHere,omitempty"`
+	Doc        string `json:"doc,omitempty"`
+	Answered   int    `json:"answered"`
+}
+
+func askDocActionOf(el *elicitation) *askDocAction {
+	questions := 0
+	for _, f := range el.Fields {
+		if isChoice(f) {
+			questions++
+		}
+	}
+	if questions == 0 {
+		return nil
+	}
+	l := el.labels()
+	help := cmp.Or(l.AskDocHelp, labelsEnglish.AskDocHelp)
+	if questions == 1 {
+		help = cmp.Or(l.AskDocHelpOne, labelsEnglish.AskDocHelpOne)
+	}
+	return &askDocAction{
+		ID:           "askdoc",
+		Label:        cmp.Or(l.AskDoc, labelsEnglish.AskDoc),
+		Glyph:        askDocGlyph,
+		Key:          askDocKey,
+		Help:         strings.ReplaceAll(help, askCountToken, strconv.Itoa(questions)),
+		HelpAnswered: cmp.Or(l.AskDocHelpAnswered, labelsEnglish.AskDocHelpAnswered),
+		HelpMany:     cmp.Or(l.AskDocHelpAnsweredMany, labelsEnglish.AskDocHelpAnsweredMany),
+	}
+}
+
+func cardPicks(el elicitation, content map[string]any) []cardPick {
+	var picks []cardPick
+	for _, f := range el.Fields {
+		if !isChoice(f) {
+			continue
+		}
+		pick := cardPick{Key: f.Key, Title: f.Title}
+		if v, ok, err := fieldValue(f, content[f.Key]); err == nil && ok {
+			switch x := v.(type) {
+			case string:
+				pick.Values = []string{x}
+			case []string:
+				pick.Values = x
+			}
+		}
+		for _, v := range pick.Values {
+			pick.Labels = append(pick.Labels, optionLabel(f, v))
+		}
+		if other, ok := content[f.Key+customSuffix].(string); ok {
+			pick.Other = strings.TrimSpace(other)
+		}
+		if len(pick.Values) > 0 || pick.Other != "" {
+			picks = append(picks, pick)
+		}
+	}
+	return picks
+}
+
+func (p cardPick) text() string {
+	parts := slices.Clone(p.Labels)
+	if p.Other != "" {
+		parts = append(parts, "Other: "+strconv.Quote(p.Other))
+	}
+	return strings.Join(parts, ", ")
+}
+
+func askDocSteer(picks []cardPick) string {
+	text := "[Clubmate] The user wants these questions as an ask doc (agents_ask_doc), not a card. Ask them again there, with the evidence (diff, numbers, reasons per option). Give each answered question the id shown for it."
+	if len(picks) == 0 {
+		return text
+	}
+	lines := make([]string, 0, len(picks))
+	for _, p := range picks {
+		lines = append(lines, fmt.Sprintf("id %s (%s) = %s", docIDOf(p.Key), cmp.Or(p.Title, p.Key), p.text()))
+	}
+	return text + " Already answered on the card, they are pre-filled in the doc: " + strings.Join(lines, "; ") + "."
+}
+
+func hereAnswerPrompt(el elicitation, content map[string]any) string {
+	lines := []string{fmt.Sprintf("[Clubmate] The user answered your question card %q here, not in a doc:", firstLine(el.Message))}
+	picks := cardPicks(el, content)
+	for _, f := range el.Fields {
+		if i := slices.IndexFunc(picks, func(p cardPick) bool { return p.Key == f.Key }); i >= 0 {
+			lines = append(lines, fmt.Sprintf("- %s (%s): %s", f.Key, cmp.Or(f.Title, f.Key), picks[i].text()))
+			continue
+		}
+		if isChoice(f) || isCustom(el.Fields, f) {
+			continue
+		}
+		if v, ok, err := fieldValue(f, content[f.Key]); err == nil && ok {
+			lines = append(lines, fmt.Sprintf("- %s (%s): %v", f.Key, cmp.Or(f.Title, f.Key), v))
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
+func (a *app) askInDoc(s *session, id string, content map[string]any) error {
+	if rec := s.snapshot(); rec.Night != "" || rec.ParentSession != "" {
+		return errAskDocHere
+	}
+	s.mu.Lock()
+	s.loadLocked()
+	i, found := s.index[key(entryElicitation, id)]
+	if !found || s.entries[i].Elicitation == nil {
+		s.mu.Unlock()
+		return errNotAnElicitation
+	}
+	el := s.entries[i].Elicitation
+	if el.Mode != acp.ElicitationForm || el.Quiz != nil || el.AskDoc == nil {
+		s.mu.Unlock()
+		return errAskDocForm
+	}
+	if err := s.respondLocked(id, acp.ElicitationResponse{Action: acp.ElicitationDecline}); err != nil {
+		s.mu.Unlock()
+		return err
+	}
+	p := s.newPressLocked(id, *el, cardPicks(*el, content))
+	s.recordLocked(actorUser, kindElicitationPress, p)
+	s.mu.Unlock()
+	s.changed(changeUpdate, false)
+	a.steerText(s, askDocSteer(p.Picks))
+	return nil
+}
+
+func (s *session) newPressLocked(id string, el elicitation, picks []cardPick) elicitationPress {
+	p := elicitationPress{Request: id, Picks: picks, Rule: askRuleVersion, Evidence: s.evidenceLocked(s.turn)}
+	texts := []string{el.Message}
+	for _, f := range el.Fields {
+		if !isChoice(f) {
+			continue
+		}
+		p.Questions++
+		texts = append(texts, f.Title, f.Description)
+		for _, o := range f.Options {
+			texts = append(texts, o.Description)
+			if o.Description != "" {
+				p.Described++
+			}
+		}
+	}
+	for _, t := range texts {
+		p.TextRunes += utf8.RuneCountInString(t)
+	}
+	return p
+}
+
+func (s *session) evidenceLocked(turn int) bool {
+	return slices.ContainsFunc(s.entries, func(en *entry) bool {
+		if en.Turn != turn {
+			return false
+		}
+		return en.Kind == entryAgent && strings.Contains(en.Text, "```") || en.Kind == entryTool && toolField(*en, "kind") == "edit"
+	})
+}
+
+func (a *app) askAgain(s *session, id string) error {
+	s.mu.Lock()
+	s.loadLocked()
+	en, m := s.pressEntryLocked(id)
+	if m == nil || m.State != askedNone {
+		s.mu.Unlock()
+		return errAskDocNotNow
+	}
+	p := en.presses[len(en.presses)-1]
+	p.Again = true
+	s.mu.Unlock()
+	if err := a.submit(s, &promptArgs{Text: askDocSteer(p.Picks), Queued: true, User: true}); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	s.recordLocked(actorUser, kindElicitationPress, p)
+	s.mu.Unlock()
+	s.changed(changeUpdate, false)
+	return nil
+}
+
+func (a *app) answerHere(s *session, id string) error {
+	s.mu.Lock()
+	s.loadLocked()
+	en, m := s.pressEntryLocked(id)
+	if m == nil || m.State != askedNone || s.rec.closed() {
+		s.mu.Unlock()
+		return errAskDocNotNow
+	}
+	p := en.presses[len(en.presses)-1]
+	el := *en.Elicitation
+	el.AskDoc = nil
+	newID := entryElicitation + "-" + strconv.Itoa(s.nextID+1)
+	perm := &pendingPermission{at: time.Now().UTC(), reply: make(chan acp.PermissionOutcome, 1), elicit: make(chan acp.ElicitationResponse, 1)}
+	s.perms[newID] = perm
+	if s.prefills == nil {
+		s.prefills = map[string]map[int]elicitPrefill{}
+	}
+	s.prefills[newID] = prefillsOf(el, p.Picks)
+	s.recordLocked(actorUser, kindElicitationReopen, elicitationReopen{ID: newID, From: id, Elicitation: &el})
+	s.settleLocked()
+	waiting := s.turnLocked()
+	s.mu.Unlock()
+	s.turned(waiting)
+	s.changed(changeStatus, true)
+	go a.awaitHere(s, newID, perm, el)
+	return nil
+}
+
+func (a *app) awaitHere(s *session, id string, perm *pendingPermission, el elicitation) {
+	out := acp.ElicitationResponse{Action: acp.ElicitationCancel}
+	select {
+	case out = <-perm.elicit:
+	case <-perm.reply:
+	}
+	s.closeElicitation(id, out)
+	if out.Action == acp.ElicitationAccept {
+		_ = a.submit(s, &promptArgs{Text: hereAnswerPrompt(el, out.Content), Queued: true, User: true})
+	}
+}
+
+func prefillsOf(el elicitation, picks []cardPick) map[int]elicitPrefill {
+	out := map[int]elicitPrefill{}
+	for _, p := range picks {
+		i := slices.IndexFunc(el.Fields, func(f elicitField) bool { return f.Key == p.Key })
+		if i < 0 {
+			continue
+		}
+		pf := elicitPrefill{Note: p.Other}
+		if el.Fields[i].Type == fieldMulti {
+			pf.Values = p.Values
+		}
+		if len(p.Values) > 0 {
+			pf.Value = p.Values[0]
+		}
+		out[i] = pf
+	}
+	return out
+}
+
+func (s *session) pressEntryLocked(id string) (*entry, *askedDocMark) {
+	i, ok := s.index[key(entryElicitation, id)]
+	if !ok || len(s.entries[i].presses) == 0 {
+		return nil, nil
+	}
+	return s.entries[i], s.askedMarkLocked(s.entries[i])
+}
+
+func (s *session) lastPressLocked() (*entry, *elicitationPress) {
+	var found *entry
+	for _, en := range s.entries {
+		if len(en.presses) > 0 && (found == nil || en.presses[len(en.presses)-1].At.After(found.presses[len(found.presses)-1].At)) {
+			found = en
+		}
+	}
+	if found == nil {
+		return nil, nil
+	}
+	return found, &found.presses[len(found.presses)-1]
+}
+
+func (s *session) docAfterLocked(p elicitationPress) *askDocState {
+	for _, d := range s.askDocs {
+		if d.At.After(p.At) && p.inWindow(d.Turn) {
+			return d
+		}
+	}
+	return nil
+}
+
+func (s *session) askedMarkLocked(en *entry) *askedDocMark {
+	if len(en.presses) == 0 || en.Elicitation == nil {
+		return nil
+	}
+	p := en.presses[len(en.presses)-1]
+	l := en.Elicitation.labels()
+	m := &askedDocMark{Answered: len(p.Picks), Line: askedLine(*en.Elicitation, l, len(p.Picks))}
+	last, _ := s.lastPressLocked()
+	switch d := s.docAfterLocked(p); {
+	case d != nil:
+		m.State, m.Doc = askedLanded, d.Request
+	case en.reopened != "":
+		m.State = askedClosed
+		if s.perms[en.reopened] != nil {
+			m.State, m.Waiting = askedHere, cmp.Or(l.AnsweringHere, labelsEnglish.AnsweringHere)
+		}
+	case s.workingLocked() && last == en && p.inWindow(s.turn):
+		m.State, m.Waiting, m.Since = askedWriting, cmp.Or(l.Writing, labelsEnglish.Writing), p.At.UnixMilli()
+	case last == en:
+		m.State = askedNone
+		m.Missing = cmp.Or(l.NoDoc, labelsEnglish.NoDoc)
+		m.AskAgain = cmp.Or(l.AskAgain, labelsEnglish.AskAgain)
+		m.AnswerHere = cmp.Or(l.AnswerHere, labelsEnglish.AnswerHere)
+	default:
+		m.State = askedClosed
+	}
+	return m
+}
+
+func askedLine(el elicitation, l elicitLabels, answers int) string {
+	line := cmp.Or(l.Asked, labelsEnglish.Asked) + " · " + firstLine(el.Message)
+	if answers == 0 {
+		return line
+	}
+	return line + " · " + strings.ReplaceAll(answersGoWord(l, answers), askCountToken, strconv.Itoa(answers))
+}
+
+func answersGoWord(l elicitLabels, n int) string {
+	one, few, many := cmp.Or(l.AnswersGoOne, labelsEnglish.AnswersGoOne), cmp.Or(l.AnswersGoFew, labelsEnglish.AnswersGoFew), cmp.Or(l.AnswersGoMany, labelsEnglish.AnswersGoMany)
+	switch {
+	case n%10 == 1 && n%100 != 11:
+		return one
+	case n%10 >= 2 && n%10 <= 4 && (n%100 < 12 || n%100 > 14):
+		return few
+	}
+	return many
+}
+
+func sameAsked(a, b *askedDocMark) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return *a == *b
+}
+
+func (s *session) bounceCard() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.loadLocked()
+	en, p := s.activePressLocked()
+	if p == nil || p.Bounced {
+		return false
+	}
+	s.recordLocked(actorClubmate, kindElicitationBounce, elicitationBounce{Request: en.ID})
+	return true
+}
+
+func (s *session) applyElicitationPress(e envelope) {
+	var p elicitationPress
+	if json.Unmarshal(e.Payload, &p) != nil {
+		return
+	}
+	p.At, p.Turn = e.TS, e.Turn
+	if i, ok := s.index[key(entryElicitation, p.Request)]; ok {
+		s.entries[i].presses = append(s.entries[i].presses, p)
+		s.touch(s.entries[i])
+	}
+}
+
+func (s *session) applyElicitationBounce(e envelope) {
+	var b elicitationBounce
+	if json.Unmarshal(e.Payload, &b) != nil {
+		return
+	}
+	if i, ok := s.index[key(entryElicitation, b.Request)]; ok && len(s.entries[i].presses) > 0 {
+		s.entries[i].presses[len(s.entries[i].presses)-1].Bounced = true
+	}
+}
+
+func (s *session) applyElicitationReopen(e envelope) {
+	var p elicitationReopen
+	if json.Unmarshal(e.Payload, &p) != nil || p.Elicitation == nil {
+		return
+	}
+	s.nextID++
+	s.upsert(entryElicitation, p.ID, e.Turn).Elicitation = p.Elicitation
+	if i, ok := s.index[key(entryElicitation, p.From)]; ok {
+		s.entries[i].reopened = p.ID
+		s.touch(s.entries[i])
+	}
+}
+
+func (s *session) pendingPressLocked() *elicitationPress {
+	_, p := s.activePressLocked()
+	return p
+}
+
+func (s *session) activePressLocked() (*entry, *elicitationPress) {
+	en, p := s.lastPressLocked()
+	if p == nil || en.reopened != "" || !p.inWindow(s.turn) || s.docAfterLocked(*p) != nil {
+		return nil, nil
+	}
+	return en, p
+}
+
+func (p elicitationPress) inWindow(turn int) bool {
+	last := p.Turn
+	if p.Again {
+		last++
+	}
+	return turn >= p.Turn && turn <= last
+}
+
+func (s *session) prefillAskDocLocked(request string, picks []cardPick) {
+	_, d := s.askDocFor(request)
+	if d == nil {
+		return
+	}
+	for _, p := range picks {
+		q, ok := askQuestionFor(d, p)
+		if !ok {
+			continue
+		}
+		for _, ev := range askPickEvents(q, p) {
+			ev.Q, ev.Card = q.ID, true
+			s.recordLocked(actorUser, kindAskPicked, askPicked{Request: request, Event: ev})
+		}
+	}
+}
+
+func docIDOf(key string) string {
+	id := strings.Map(func(r rune) rune {
+		if r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '-' {
+			return r
+		}
+		return '-'
+	}, strings.ToLower(key))
+	return id[:min(len(id), askIDLimit)]
+}
+
+func askQuestionFor(d *askDocState, p cardPick) (docrender.AskQuestion, bool) {
+	if q, ok := d.question(docIDOf(p.Key)); ok {
+		return q, true
+	}
+	i := slices.IndexFunc(d.Doc.Questions, func(q docrender.AskQuestion) bool {
+		return p.Title != "" && (sameWords(q.Header, p.Title) || sameWords(q.Text, p.Title))
+	})
+	if i < 0 {
+		return docrender.AskQuestion{}, false
+	}
+	return d.Doc.Questions[i], true
+}
+
+func sameWords(a, b string) bool {
+	return strings.EqualFold(strings.Join(strings.Fields(a), " "), strings.Join(strings.Fields(b), " "))
+}
+
+func askPickEvents(q docrender.AskQuestion, p cardPick) []askEvent {
+	var out []askEvent
+	if q.Kind == askFree {
+		return []askEvent{{Op: opText, Text: strings.TrimSpace(strings.Join(p.Labels, ", ") + " " + p.Other)}}
+	}
+	other := p.Other
+	for _, label := range p.Labels {
+		i := slices.IndexFunc(q.Options, func(o docrender.AskOption) bool { return sameWords(o.Label, label) })
+		switch {
+		case i >= 0 && (q.Kind == askMulti || len(out) == 0):
+			out = append(out, askEvent{Op: opPick, Value: strconv.Itoa(i + 1)})
+		case i < 0 && other == "":
+			other = label
+		}
+	}
+	if other != "" {
+		out = append(out, askEvent{Op: opOther, Text: other})
+	}
+	return out
+}
+
+func askedRecordNode(id string, m *askedDocMark) sdui.Node {
+	nodes := []sdui.Node{sdui.MutedText(m.Line)}
+	switch m.State {
+	case askedWriting:
+		nodes = append(nodes, sdui.WithTimer(sdui.MutedText(m.Waiting), askedRunning, m.Since))
+	case askedHere:
+		nodes = append(nodes, sdui.MutedText(m.Waiting))
+	case askedNone:
+		again := sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/"+askAgainNode, m.AskAgain, ""), actElicitAskAgain), "secondary")
+		here := sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/"+answerHereNode, m.AnswerHere, ""), actElicitAnswerHere), "ghost")
+		nodes = append(nodes, sdui.MutedText(m.Missing), sdui.HStack(again, here))
+	}
+	return sdui.VStack(nodes...)
+}

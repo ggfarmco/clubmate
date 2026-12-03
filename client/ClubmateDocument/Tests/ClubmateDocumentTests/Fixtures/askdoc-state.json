@@ -58,6 +58,7 @@
       "answer": null,
       "answered": true, "skipped": false,
       "folded": {"prefix": null, "text": "Approve and merge", "tag": "recommended"},
+      "mark": "from the card",
       "note": "",
       "aside": null
     },

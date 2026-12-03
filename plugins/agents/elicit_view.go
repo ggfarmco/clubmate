@@ -37,6 +37,9 @@ func elicitationCard(sc screen, en *entry) sdui.Node {
 	if el.Quiz != nil {
 		return quizCardNode(sc, en)
 	}
+	if en.AskedDoc != nil && (en.Response != nil || !sc.Pending[en.ID]) {
+		return askedRecordNode(elicitationNode(sc.View.Session.ID, en.ID), en.AskedDoc)
+	}
 	if en.Response != nil || !sc.Pending[en.ID] {
 		return sdui.MutedText(elicitationOutcome(en) + " · " + firstLine(el.Message))
 	}
@@ -61,6 +64,9 @@ func elicitationCard(sc screen, en *entry) sdui.Node {
 	form := sdui.WithAction(sdui.Form(id, sdui.Card(cardTone, "questionmark.bubble.fill", children...)), actElicitation)
 	if el.NeedsAnswer {
 		form = sdui.WithNeedsAny(form, fieldIDs(id, el.Fields))
+	}
+	if ad, rec := el.AskDoc, sc.View.Session; ad != nil && rec.Night == "" && rec.ParentSession == "" {
+		form = sdui.WithHeaderAction(form, sdui.HeaderAction{ID: id + "/" + ad.ID, Label: ad.Label, Glyph: ad.Glyph, Key: ad.Key, Help: ad.Help, HelpAnswered: ad.HelpAnswered, HelpMany: ad.HelpMany, Action: actElicitAskDoc})
 	}
 	return sdui.WithDock(form)
 }
@@ -105,6 +111,16 @@ func (a *app) elicitAct(ctx context.Context, ev pluginsdk.UIEvent, s *session, n
 		return a.host.RunCommand(ctx, docsOpenCmd, ev.WorkspaceID, docsOpenArgs{Path: path, Session: s.snapshot().ID}, nil)
 	case actElicitDecline:
 		return s.respond(id, acp.ElicitationResponse{Action: acp.ElicitationDecline})
+	case actElicitAskAgain:
+		return a.askAgain(s, id)
+	case actElicitAnswerHere:
+		return a.answerHere(s, id)
+	case actElicitAskDoc:
+		var values map[string]any
+		if err := decode(ev.Value, &values); err != nil {
+			return err
+		}
+		return a.askInDoc(s, id, formContent(elicitationNode(s.snapshot().ID, id), el, values))
 	case actElicitOpen:
 		if err := openInBrowser(el.URL); err != nil {
 			return err

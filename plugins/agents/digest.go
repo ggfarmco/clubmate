@@ -3,6 +3,7 @@ package main
 import (
 	"cmp"
 	"encoding/json"
+	"fmt"
 	"maps"
 	"slices"
 	"strconv"
@@ -78,7 +79,11 @@ func digestEntries(v transcriptView) []entry {
 func digestFacts(entries []entry) []string {
 	failed, commands := map[string]int{}, map[string]int{}
 	cancelledTurns, deniedPermissions := 0, 0
+	var asked []string
 	for _, en := range entries {
+		for _, p := range en.presses {
+			asked = append(asked, askedFact(p))
+		}
 		switch en.Kind {
 		case entryCancelled:
 			cancelledTurns++
@@ -109,6 +114,9 @@ func digestFacts(entries []entry) []string {
 	}
 	if deniedPermissions > 0 {
 		facts = append(facts, "denied permissions: "+strconv.Itoa(deniedPermissions))
+	}
+	if len(asked) > 0 {
+		facts = append(facts, "question cards the user turned into an ask doc: "+strings.Join(asked, "; "))
 	}
 	return facts
 }
@@ -167,4 +175,12 @@ func capBytes(text string, limit int) string {
 		return text
 	}
 	return strings.ToValidUTF8(text[:limit], "")
+}
+
+func askedFact(p elicitationPress) string {
+	evidence := "no code or diff in the turn"
+	if p.Evidence {
+		evidence = "code or diff in the turn"
+	}
+	return fmt.Sprintf("%d questions, %d answered first, %d chars of question text, %d options with a description, %s", p.Questions, len(p.Picks), p.TextRunes, p.Described, evidence)
 }

@@ -1126,6 +1126,30 @@ final class CompanionUITests: XCTestCase {
         XCTAssertTrue(answer.waitForExistence(timeout: 5))
     }
 
+    func testAskInADocSendsThePickAndTheComposerAndLeavesTheRecord() {
+        let app = launch(open: "agents/agt_0000000000000004", ["-questionFixture", "YES"])
+        let card = app.otherElements["elicitation-card"]
+        let thirty = option("30 minutes", in: card)
+        XCTAssertTrue(thirty.waitForExistence(timeout: 10))
+        XCTAssertTrue(wait(for: thirty, "isEnabled == true"))
+        thirty.tap()
+        let composer = app.textViews["composer"]
+        composer.tap()
+        composer.typeText("Hold bank transfers longer")
+        card.buttons["elicitation.askdoc"].tap()
+        XCTAssertTrue(app.staticTexts["Asked for a doc · Two decisions on expiry · 1 answer goes with it"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Claude is writing the doc · 0:'")).firstMatch.exists)
+        XCTAssertFalse(card.exists)
+        XCTAssertFalse((composer.value as? String ?? "").contains("Hold bank"))
+    }
+
+    func testOlderMacShowsNoAskInADoc() {
+        let app = launch(open: "agents/agt_0000000000000004", ["-questionFixture", "YES", "-noAskDoc", "YES"])
+        let card = app.otherElements["elicitation-card"]
+        XCTAssertTrue(card.staticTexts["1 of 2"].waitForExistence(timeout: 10))
+        XCTAssertFalse(card.buttons["elicitation.askdoc"].exists)
+    }
+
     func testPickingTheOnlyQuestionsOptionCarriesTheOtherNote() {
         let app = launch(open: "agents/agt_0000000000000004", ["-questionFixture", "YES", "-questionSingle", "YES"])
         let card = app.otherElements["elicitation-card"]

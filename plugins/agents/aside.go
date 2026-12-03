@@ -334,8 +334,9 @@ type composerDraft struct {
 }
 
 type elicitPrefill struct {
-	Value string
-	Note  string
+	Value  string
+	Values []string
+	Note   string
 }
 
 type asideSendArgs struct {
@@ -615,7 +616,7 @@ func (s *session) pendingChoice(entry string, field int) (elicitField, elicitPre
 
 func markPrefill(p *sdui.ChoiceProps, pf elicitPrefill) {
 	for i := range p.Options {
-		if p.Options[i].Value == pf.Value {
+		if p.Options[i].Value == pf.Value || slices.Contains(pf.Values, p.Options[i].Value) {
 			p.Options[i].On = true
 		}
 	}

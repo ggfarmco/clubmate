@@ -334,6 +334,9 @@ A pending question (AskUserQuestion or an MCP form) is docked above the composer
 | ⌥1 ⌥2 ⌥3 ⌥4 ⌥5 ⌥6 ⌥7 ⌥8 ⌥9 | Answer with that option (printed on each option row) when the question has a single list of options; the answer is sent at once, with whatever is typed in Other as a note. The key after the last option picks "Other…": it opens the field and sends nothing |
 | ↩ | In a text field of the question (e.g. "Other"): send the form |
 | ⌘↩ | Send the form (printed on Send), also from an empty composer, when something is answered ([Needs an answer](agents.md#needs-an-answer)); until then it does nothing. A composer with text sends its message instead. Not on a card a pick already answers (one question, no Other), and not while a terminal or Neovim has focus |
+| ⌥D | Ask in a doc: the header button of the card (a card of a top-level session with a choice question) ends the card and sends the same questions to Claude as one ask doc ([Question card as a doc](agents.md#question-card-as-a-doc)). Works with no answer, also while the composer has focus (it does not type ∂); the answers given so far go with it. At a narrow card the button shows its glyph only. ⌥D asks in a doc only while a question card waits; Go deeper (⌥D in the guide steps) works only while no question is open |
+
+The ⌥D row is the card's `headerAction` (`plugins/agents/elicit_view.go`), drawn and keyed by `SDUI/Agents/FormHeaderActionView.swift`.
 
 ⎋ stays Stop the running turn and answers nothing; Skip has no key. With 2+ questions the rows have no keys: click them, or Tab to a row and press Space. Defined by the `choice` option `shortcut` props and Send's `shortcut` in `plugins/agents/elicit_view.go`, ranked in `SDUI/KeyMonitor.swift` (`KeyClaim`).
 
@@ -363,7 +366,7 @@ The step controls sit under the latest step of a guide session ([agents § Guide
 |---|---|
 | ⌥T | I know this · test me |
 | ⌥S | Show me |
-| ⌥D | Go deeper: open the step's aside (⌘[ goes back to the session, as in every aside) |
+| ⌥D | Go deeper: open the step's aside (⌘[ goes back to the session, as in every aside). Works only while no question is open; while a question card waits, ⌥D asks in a doc ([Agent questions](#agent-questions-agents-section-or-code-chat-panel)) |
 | ⌥M | Smaller steps |
 | ⌘↩ | Continue, only on a step without a check and only while the composer is empty; with text ⌘↩ sends the message |
 | ⇧⌘M | Show or hide the Tour pane (the concept map, [agents § Concept map](agents.md#concept-map)) |
@@ -455,6 +458,7 @@ Defined by the `keys` scope in `plugins/agents/open_view.go`, handled in `plugin
 |---|---|
 | ⌥1 ⌥2 ⌥3 | The pending permission card's keys from the agents plugin (`shortcut` in its `card`): ⌥1 Allow once, ⌥2 opens the Always allow confirm sheet (nothing is stored until its Always allow button), ⌥3 Reject; Always reject in ••• has no key |
 | ⌘↩ | Send the composer's message (Session menu) |
+| ⌥D | Ask in a doc: the "Ask in a doc" capsule in the docked question card's header (`elicitation.askDoc`, `TranscriptViews.swift`), also while the composer has focus; the answers picked so far and the composer's text go with it. Only while a question card waits (the guide step's Go deeper keeps ⌥D otherwise); on the iPhone the same action is the round doc button |
 | ⌥1 ⌥2 ⌥3 | On a graph run's screen, a step waiting for approval: ⌥1 Allow once, ⌥2 opens the Always allow confirm sheet (only when the step's command can be a rule), ⌥3 Reject |
 | ⌘↩ | On a graph run's screen held at a round cap: Continue (Session menu) |
 | ⌘F | On an open wiki or doc page: the system find bar (WebKit's find interaction; also Find in Page in the page's •••) |

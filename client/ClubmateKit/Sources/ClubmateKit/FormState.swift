@@ -43,7 +43,7 @@ public final class FormState {
         !needsAny.isEmpty && !needsAny.contains { Self.holds(values[$0]) }
     }
 
-    private static func holds(_ value: JSONValue?) -> Bool {
+    nonisolated static func holds(_ value: JSONValue?) -> Bool {
         switch value {
         case nil, .null?: false
         case .string(let text)?: !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty

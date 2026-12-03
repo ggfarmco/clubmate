@@ -54,6 +54,7 @@ type elicitation struct {
 	Fields        []elicitField `json:"fields,omitempty"`
 	NeedsAnswer   bool          `json:"needsAnswer,omitempty"`
 	Labels        *elicitLabels `json:"labels,omitempty"`
+	AskDoc        *askDocAction `json:"askDoc,omitempty"`
 	Quiz          *quizSpec     `json:"-"`
 }
 
@@ -179,10 +180,29 @@ func (a *app) elicitationCommand(_ context.Context, cmd pluginsdk.CommandRun, ar
 	if !ok {
 		return nil, errNotAnElicitation
 	}
+	switch args.Action {
+	case actionAskDoc, actionAskAgain, actionAnswerHere:
+		if !asUser(cmd) {
+			return nil, errAskUser
+		}
+		switch args.Action {
+		case actionAskAgain:
+			return nil, a.askAgain(s, args.Request)
+		case actionAnswerHere:
+			return nil, a.answerHere(s, args.Request)
+		}
+		return nil, a.askInDoc(s, args.Request, answersContent(el, args.Answers))
+	}
 	return nil, s.respond(args.Request, acp.ElicitationResponse{Action: args.Action, Content: answersContent(el, args.Answers)})
 }
 
 func (s *session) requestElicitation(ctx context.Context, request string, params json.RawMessage) acp.ElicitationResponse {
+	if el, err := parseElicitation(params); err == nil && el.Mode == acp.ElicitationForm && s.bounceCard() {
+		if s.bounced != nil {
+			s.bounced()
+		}
+		return acp.ElicitationResponse{Action: acp.ElicitationDecline}
+	}
 	perm := &pendingPermission{request: request, at: time.Now().UTC(), reply: make(chan acp.PermissionOutcome, 1), elicit: make(chan acp.ElicitationResponse, 1)}
 	s.mu.Lock()
 	s.loadLocked()
@@ -204,6 +224,11 @@ func (s *session) requestElicitation(ctx context.Context, request string, params
 	case <-perm.reply:
 	case <-ctx.Done():
 	}
+	s.closeElicitation(id, out)
+	return out
+}
+
+func (s *session) closeElicitation(id string, out acp.ElicitationResponse) {
 	s.mu.Lock()
 	delete(s.perms, id)
 	s.recordLocked(actorUser, kindElicitationAnswer, elicitationAnswerPayload{Request: id, Response: out})
@@ -216,12 +241,15 @@ func (s *session) requestElicitation(ctx context.Context, request string, params
 	if finish && s.idled != nil {
 		go s.idled()
 	}
-	return out
 }
 
 func (s *session) respond(id string, resp acp.ElicitationResponse) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.respondLocked(id, resp)
+}
+
+func (s *session) respondLocked(id string, resp acp.ElicitationResponse) error {
 	perm, ok := s.perms[id]
 	i, found := s.index[key(entryElicitation, id)]
 	if !ok || perm.elicit == nil || !found {
@@ -374,6 +402,7 @@ func parseElicitation(params json.RawMessage) (*elicitation, error) {
 		el.Fields, el.NeedsAnswer = fields, needsAnswer(fields)
 		l := labelsFor(*el)
 		el.Labels = &l
+		el.AskDoc = askDocActionOf(el)
 		return el, nil
 	}
 	return nil, fmt.Errorf("%w: mode %q", errUnsupportedForm, req.Mode)

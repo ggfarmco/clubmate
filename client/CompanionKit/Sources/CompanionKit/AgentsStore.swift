@@ -1125,6 +1125,10 @@ public final class AgentsStore {
         foldedTasks.insert(session)
     }
 
+    public func askInDoc(_ session: String, question: Elicitation, composer: String) async throws {
+        try await respond(session, request: question.id, action: Elicitation.AskDocAction.action, answers: question.askDocAnswers(elicitationDraft(session, request: question.id), composer: composer))
+    }
+
     public func elicitationDraft(_ session: String, request: String) -> ElicitationDraft {
         elicitationDrafts[session]?[request] ?? ElicitationDraft()
     }
