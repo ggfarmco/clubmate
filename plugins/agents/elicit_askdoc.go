@@ -320,12 +320,8 @@ func (a *app) answerHere(s *session, id string) error {
 	el := *en.Elicitation
 	el.AskDoc = nil
 	newID := entryElicitation + "-" + strconv.Itoa(s.nextID+1)
-	perm := &pendingPermission{at: time.Now().UTC(), reply: make(chan acp.PermissionOutcome, 1), elicit: make(chan acp.ElicitationResponse, 1)}
-	s.perms[newID] = perm
-	if s.prefills == nil {
-		s.prefills = map[string]map[int]elicitPrefill{}
-	}
-	s.prefills[newID] = prefillsOf(el, p.Picks)
+	perm := s.openHereLocked(newID, el, p.Picks)
+	s.rec.HereCards = append(slices.Clip(s.rec.HereCards), newID)
 	s.recordLocked(actorUser, kindElicitationReopen, elicitationReopen{ID: newID, From: id, Elicitation: &el})
 	s.settleLocked()
 	waiting := s.turnLocked()
@@ -342,6 +338,9 @@ func (a *app) awaitHere(s *session, id string, perm *pendingPermission, el elici
 	case out = <-perm.elicit:
 	case <-perm.reply:
 	}
+	s.mu.Lock()
+	s.rec.HereCards = slices.DeleteFunc(slices.Clone(s.rec.HereCards), func(open string) bool { return open == id })
+	s.mu.Unlock()
 	s.closeElicitation(id, out)
 	if out.Action == acp.ElicitationAccept {
 		if err := a.submit(s, &promptArgs{Text: hereAnswerPrompt(el, out.Content), Queued: true, User: true}); err != nil {
@@ -349,6 +348,59 @@ func (a *app) awaitHere(s *session, id string, perm *pendingPermission, el elici
 			s.notice(askHereNotSent, err.Error())
 		}
 	}
+}
+
+func (s *session) openHereLocked(id string, el elicitation, picks []cardPick) *pendingPermission {
+	perm := &pendingPermission{at: time.Now().UTC(), reply: make(chan acp.PermissionOutcome, 1), elicit: make(chan acp.ElicitationResponse, 1)}
+	s.perms[id] = perm
+	if s.prefills == nil {
+		s.prefills = map[string]map[int]elicitPrefill{}
+	}
+	s.prefills[id] = prefillsOf(el, picks)
+	return perm
+}
+
+func (a *app) restoreHere(s *session) (waitsAlone bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.loadLocked()
+	if !s.loaded {
+		return false
+	}
+	var open []string
+	for _, en := range s.entries {
+		asked := en.pressed()
+		if !slices.Contains(s.rec.HereCards, asked.reopened) {
+			continue
+		}
+		i, ok := s.index[key(entryElicitation, asked.reopened)]
+		if !ok || s.entries[i].Response != nil {
+			continue
+		}
+		el := *s.entries[i].Elicitation
+		perm := s.openHereLocked(asked.reopened, el, asked.presses[len(asked.presses)-1].Picks)
+		open = append(open, asked.reopened)
+		go a.awaitHere(s, asked.reopened, perm, el)
+	}
+	s.rec.HereCards = open
+	if len(open) == 0 {
+		return false
+	}
+	last := s.turnInfo(s.turn)
+	waitsAlone = len(s.queue) == 0 && (last.Ended || last.failed)
+	updated := s.rec.UpdatedAt
+	s.settleLocked()
+	if waitsAlone {
+		s.prior, s.rec.UpdatedAt = hereRestoredPrior(*last), updated
+	}
+	return waitsAlone
+}
+
+func hereRestoredPrior(last turnInfo) string {
+	if last.failed && last.StopReason != acp.StopCancelled {
+		return statusError
+	}
+	return statusDone
 }
 
 func prefillsOf(el elicitation, picks []cardPick) map[int]elicitPrefill {
