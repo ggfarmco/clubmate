@@ -182,8 +182,23 @@ func (s *session) cancelRequest(request string) bool {
 }
 
 func (s *session) cancelPermissionsLocked() {
-	for id, perm := range s.perms {
-		delete(s.perms, id)
-		perm.reply <- acp.PermissionOutcome{Outcome: acp.OutcomeCancelled}
+	for id := range s.perms {
+		s.cancelPermissionLocked(id)
 	}
+}
+
+func (s *session) cancelPermissionLocked(id string) {
+	perm := s.perms[id]
+	delete(s.perms, id)
+	perm.reply <- acp.PermissionOutcome{Outcome: acp.OutcomeCancelled}
+}
+
+func (s *session) processPermsLocked() []string {
+	var ids []string
+	for id, perm := range s.perms {
+		if perm.request != "" {
+			ids = append(ids, id)
+		}
+	}
+	return ids
 }

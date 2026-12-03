@@ -36,7 +36,6 @@ const (
 	askAgainNode   = "askagain"
 	answerHereNode = "answerhere"
 	askedRunning   = "accent"
-	askTitleToken  = "{title}"
 	askCountToken  = "{n}"
 
 	askedWriting = "writing"
@@ -45,7 +44,8 @@ const (
 	askedHere    = "here"
 	askedClosed  = "closed"
 
-	askBounceText = "[Clubmate] You sent a question card again, but the user wants an ask doc. Call agents_ask_doc now with the same questions."
+	askBounceText  = "[Clubmate] You sent a question card again, but the user wants an ask doc. Call agents_ask_doc now with the same questions."
+	askHereNotSent = "Your card answers did not reach the agent"
 )
 
 var (
@@ -84,6 +84,25 @@ type elicitationPress struct {
 	At        time.Time  `json:"-"`
 	Turn      int        `json:"-"`
 	Bounced   bool       `json:"-"`
+}
+
+type cardAsk struct {
+	presses  []elicitationPress
+	reopened string
+	sending  bool
+}
+
+func (en *entry) pressed() cardAsk {
+	if en.asked == nil {
+		return cardAsk{}
+	}
+	return *en.asked
+}
+
+func (en *entry) alterPressed(change func(*cardAsk)) {
+	next := en.pressed()
+	change(&next)
+	en.asked = &next
 }
 
 type elicitationBounce struct {
@@ -263,19 +282,27 @@ func (a *app) askAgain(s *session, id string) error {
 	s.mu.Lock()
 	s.loadLocked()
 	en, m := s.pressEntryLocked(id)
-	if m == nil || m.State != askedNone {
+	if m == nil || m.State != askedNone || en.pressed().sending {
 		s.mu.Unlock()
 		return errAskDocNotNow
 	}
-	p := en.presses[len(en.presses)-1]
+	presses := en.pressed().presses
+	p := presses[len(presses)-1]
 	p.Again = true
+	en.alterPressed(func(c *cardAsk) { c.sending = true })
 	s.mu.Unlock()
-	if err := a.submit(s, &promptArgs{Text: askDocSteer(p.Picks), Queued: true, User: true}); err != nil {
+	err := a.submit(s, &promptArgs{Text: askDocSteer(p.Picks), Queued: true, User: true})
+	s.mu.Lock()
+	if sent, _ := s.pressEntryLocked(id); sent != nil {
+		sent.alterPressed(func(c *cardAsk) { c.sending = false })
+	}
+	if err == nil {
+		s.recordLocked(actorUser, kindElicitationPress, p)
+	}
+	s.mu.Unlock()
+	if err != nil {
 		return err
 	}
-	s.mu.Lock()
-	s.recordLocked(actorUser, kindElicitationPress, p)
-	s.mu.Unlock()
 	s.changed(changeUpdate, false)
 	return nil
 }
@@ -284,11 +311,12 @@ func (a *app) answerHere(s *session, id string) error {
 	s.mu.Lock()
 	s.loadLocked()
 	en, m := s.pressEntryLocked(id)
-	if m == nil || m.State != askedNone || s.rec.closed() {
+	if m == nil || m.State != askedNone || en.pressed().sending || s.rec.closed() {
 		s.mu.Unlock()
 		return errAskDocNotNow
 	}
-	p := en.presses[len(en.presses)-1]
+	presses := en.pressed().presses
+	p := presses[len(presses)-1]
 	el := *en.Elicitation
 	el.AskDoc = nil
 	newID := entryElicitation + "-" + strconv.Itoa(s.nextID+1)
@@ -316,7 +344,10 @@ func (a *app) awaitHere(s *session, id string, perm *pendingPermission, el elici
 	}
 	s.closeElicitation(id, out)
 	if out.Action == acp.ElicitationAccept {
-		_ = a.submit(s, &promptArgs{Text: hereAnswerPrompt(el, out.Content), Queued: true, User: true})
+		if err := a.submit(s, &promptArgs{Text: hereAnswerPrompt(el, out.Content), Queued: true, User: true}); err != nil {
+			logError("send the card answers", err)
+			s.notice(askHereNotSent, err.Error())
+		}
 	}
 }
 
@@ -341,7 +372,7 @@ func prefillsOf(el elicitation, picks []cardPick) map[int]elicitPrefill {
 
 func (s *session) pressEntryLocked(id string) (*entry, *askedDocMark) {
 	i, ok := s.index[key(entryElicitation, id)]
-	if !ok || len(s.entries[i].presses) == 0 {
+	if !ok || len(s.entries[i].pressed().presses) == 0 {
 		return nil, nil
 	}
 	return s.entries[i], s.askedMarkLocked(s.entries[i])
@@ -349,15 +380,14 @@ func (s *session) pressEntryLocked(id string) (*entry, *askedDocMark) {
 
 func (s *session) lastPressLocked() (*entry, *elicitationPress) {
 	var found *entry
+	var last *elicitationPress
 	for _, en := range s.entries {
-		if len(en.presses) > 0 && (found == nil || en.presses[len(en.presses)-1].At.After(found.presses[len(found.presses)-1].At)) {
-			found = en
+		presses := en.pressed().presses
+		if len(presses) > 0 && (last == nil || presses[len(presses)-1].At.After(last.At)) {
+			found, last = en, &presses[len(presses)-1]
 		}
 	}
-	if found == nil {
-		return nil, nil
-	}
-	return found, &found.presses[len(found.presses)-1]
+	return found, last
 }
 
 func (s *session) docAfterLocked(p elicitationPress) *askDocState {
@@ -370,19 +400,20 @@ func (s *session) docAfterLocked(p elicitationPress) *askDocState {
 }
 
 func (s *session) askedMarkLocked(en *entry) *askedDocMark {
-	if len(en.presses) == 0 || en.Elicitation == nil {
+	asked := en.pressed()
+	if len(asked.presses) == 0 || en.Elicitation == nil {
 		return nil
 	}
-	p := en.presses[len(en.presses)-1]
+	p := asked.presses[len(asked.presses)-1]
 	l := en.Elicitation.labels()
 	m := &askedDocMark{Answered: len(p.Picks), Line: askedLine(*en.Elicitation, l, len(p.Picks))}
 	last, _ := s.lastPressLocked()
 	switch d := s.docAfterLocked(p); {
 	case d != nil:
 		m.State, m.Doc = askedLanded, d.Request
-	case en.reopened != "":
+	case asked.reopened != "":
 		m.State = askedClosed
-		if s.perms[en.reopened] != nil {
+		if s.perms[asked.reopened] != nil {
 			m.State, m.Waiting = askedHere, cmp.Or(l.AnsweringHere, labelsEnglish.AnsweringHere)
 		}
 	case s.workingLocked() && last == en && p.inWindow(s.turn):
@@ -443,7 +474,7 @@ func (s *session) applyElicitationPress(e envelope) {
 	}
 	p.At, p.Turn = e.TS, e.Turn
 	if i, ok := s.index[key(entryElicitation, p.Request)]; ok {
-		s.entries[i].presses = append(s.entries[i].presses, p)
+		s.entries[i].alterPressed(func(c *cardAsk) { c.presses = append(c.presses, p) })
 		s.touch(s.entries[i])
 	}
 }
@@ -453,8 +484,10 @@ func (s *session) applyElicitationBounce(e envelope) {
 	if json.Unmarshal(e.Payload, &b) != nil {
 		return
 	}
-	if i, ok := s.index[key(entryElicitation, b.Request)]; ok && len(s.entries[i].presses) > 0 {
-		s.entries[i].presses[len(s.entries[i].presses)-1].Bounced = true
+	if i, ok := s.index[key(entryElicitation, b.Request)]; ok {
+		if presses := s.entries[i].pressed().presses; len(presses) > 0 {
+			presses[len(presses)-1].Bounced = true
+		}
 	}
 }
 
@@ -466,7 +499,7 @@ func (s *session) applyElicitationReopen(e envelope) {
 	s.nextID++
 	s.upsert(entryElicitation, p.ID, e.Turn).Elicitation = p.Elicitation
 	if i, ok := s.index[key(entryElicitation, p.From)]; ok {
-		s.entries[i].reopened = p.ID
+		s.entries[i].alterPressed(func(c *cardAsk) { c.reopened = p.ID })
 		s.touch(s.entries[i])
 	}
 }
@@ -478,7 +511,7 @@ func (s *session) pendingPressLocked() *elicitationPress {
 
 func (s *session) activePressLocked() (*entry, *elicitationPress) {
 	en, p := s.lastPressLocked()
-	if p == nil || en.reopened != "" || !p.inWindow(s.turn) || s.docAfterLocked(*p) != nil {
+	if p == nil || en.pressed().reopened != "" || !p.inWindow(s.turn) || s.docAfterLocked(*p) != nil {
 		return nil, nil
 	}
 	return en, p
@@ -552,7 +585,11 @@ func askPickEvents(q docrender.AskQuestion, p cardPick) []askEvent {
 		}
 	}
 	if other != "" {
-		out = append(out, askEvent{Op: opOther, Text: other})
+		ev := askEvent{Op: opOther, Text: other}
+		if q.Kind == askSingle && len(out) > 0 {
+			ev.Op, ev.Add = opNote, true
+		}
+		out = append(out, ev)
 	}
 	return out
 }

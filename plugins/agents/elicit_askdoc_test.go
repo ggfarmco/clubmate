@@ -236,3 +236,30 @@ func TestAskDocIsSentOnlyForATopLevelSessionsCard(t *testing.T) {
 	assert.Equal(t, "Ask in a doc", askDoc(parent)["label"])
 	assert.Nil(t, askDoc(kid))
 }
+
+func TestAgentExitKeepsTheAnswerHereCardWaiting(t *testing.T) {
+	t.Parallel()
+	exit := filepath.Join(t.TempDir(), "exit")
+	f := start(t, map[string]any{
+		"steering": true,
+		"resume":   true,
+		"prompt":   []map[string]any{{"match": "go", "elicitation": askScript(true)}},
+		"after":    []map[string]any{{"wait": exit}, {"exit": 1}},
+	})
+	workspace := f.workspace(t, newRepo(t))
+	session := f.newSession(t, workspace)
+	f.prompt(t, workspace, session, "go")
+	f.waitStatus(t, workspace, session, "waiting")
+	request := f.pressedCards(t, workspace, session).Entries[0].ID
+	require.NoError(t, f.cardAction(t, workspace, session, request, "askdoc"))
+	f.waitAsked(t, workspace, session, "nodoc")
+	require.NoError(t, f.cardAction(t, workspace, session, request, "answerhere"))
+	here := f.pressedCards(t, workspace, session).Entries[1].ID
+
+	write(t, exit, "")
+
+	testutil.Never(t, func() bool { return f.session(t, workspace, session).Status != "waiting" }, quiet)
+	require.NoError(t, f.cardAction(t, workspace, session, here, "accept", map[string]string{"key": "question_0", "value": "Postgres"}))
+	f.waitCall(t, "session/prompt", func(c fakeCall) bool { return strings.Contains(promptText(t, c), "answered your question card") })
+	assert.Len(t, f.calls(t, "initialize"), 2)
+}

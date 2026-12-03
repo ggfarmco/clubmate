@@ -194,8 +194,7 @@ type entry struct {
 
 	Summary *toolSummary `json:"toolSummary,omitempty"`
 
-	presses  []elicitationPress
-	reopened string
+	asked    *cardAsk
 	node     *nodeCache
 	sub      *subagent
 	toolName string

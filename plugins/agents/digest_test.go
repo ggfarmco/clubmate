@@ -188,7 +188,7 @@ func TestDigestStopsAtTheWorkspaceCap(t *testing.T) {
 
 func TestDigestCountsQuestionCardsTurnedIntoADoc(t *testing.T) {
 	t.Parallel()
-	card := entry{Kind: entryElicitation, Turn: 1, At: time.Now(), presses: []elicitationPress{{Questions: 2, Picks: []cardPick{{Key: "a"}}, TextRunes: 120, Described: 3, Evidence: true}}}
+	card := entry{Kind: entryElicitation, Turn: 1, At: time.Now(), asked: &cardAsk{presses: []elicitationPress{{Questions: 2, Picks: []cardPick{{Key: "a"}}, TextRunes: 120, Described: 3, Evidence: true}}}}
 
 	facts := digestFacts([]entry{card})
 
