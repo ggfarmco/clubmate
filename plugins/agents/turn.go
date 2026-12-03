@@ -165,11 +165,11 @@ func (a *app) runQueuedLocked(s *session) {
 	go a.runTurn(s, turn, epoch, next)
 }
 
-func (a *app) cancel(s *session, user bool) {
-	a.cancelIf(s, user, func() bool { return true })
+func (a *app) cancel(s *session, user bool, by stopper) {
+	a.cancelIf(s, user, by, func() bool { return true })
 }
 
-func (a *app) cancelIf(s *session, user bool, live func() bool) bool {
+func (a *app) cancelIf(s *session, user bool, by stopper, live func() bool) bool {
 	s.mu.Lock()
 	if !live() {
 		s.mu.Unlock()
@@ -179,7 +179,7 @@ func (a *app) cancelIf(s *session, user bool, live func() bool) bool {
 	idle := !running && s.busyLocked()
 	if running {
 		s.cancelRequested = true
-		s.recordLocked(actorUser, kindCancel, acp.SessionRequest{SessionID: agentID})
+		s.recordLocked(actorUser, kindCancel, cancelPayload{SessionRequest: acp.SessionRequest{SessionID: agentID}, stopper: by})
 	}
 	if idle || !running && s.ending != nil {
 		s.ending = &turnOutcome{cancelled: true}

@@ -107,7 +107,7 @@ func (a *app) answerHeld(ctx context.Context, workspaceID, request, action strin
 	case action == heldActionAccept:
 		a.releaseHold(r, n.Key, landgate.ByUser)
 	case action == heldActionStop:
-		a.cancel(r.s, true)
+		a.cancel(r.s, true, stopper{})
 	case h.Unread:
 		a.finishTurn(r.s)
 	case changes:

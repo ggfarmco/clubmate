@@ -477,7 +477,7 @@ func (a *app) sessionAct(ctx context.Context, ev pluginsdk.UIEvent, s *session, 
 		}
 		return a.askComposerSend(ctx, ev.WorkspaceID, s, request)
 	case actStop:
-		a.cancel(s, true)
+		a.cancel(s, true, stopper{})
 		return nil
 	case actReviewed:
 		a.setReviewed(s)
