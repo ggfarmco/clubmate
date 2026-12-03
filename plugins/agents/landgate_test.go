@@ -179,7 +179,7 @@ func TestDeferredAsksToFixBeforeLanding(t *testing.T) {
 
 	g.f.waitCall(t, "session/prompt", func(c fakeCall) bool {
 		p := string(c.Params)
-		return strings.Contains(p, "b.go:1 — typo") && strings.Contains(p, "fix every blocking item above") && strings.Contains(p, "fix a small not-blocking item in this change too and put a larger one in the backlog") && !strings.Contains(p, "separate task of its own")
+		return strings.Contains(p, "b.go:1 — typo") && strings.Contains(p, "fix every blocking item above") && strings.Contains(p, "fix a not-blocking item in this change only when it is small, and never put one in the backlog") && !strings.Contains(p, "separate task of its own")
 	})
 }
 
