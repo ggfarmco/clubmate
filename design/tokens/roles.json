@@ -1,0 +1,76 @@
+{
+  "base": {
+    "mate": {
+      "dark": { "bg": "#151B17", "fg": "#E3E3D3", "accent": "#A6D85B", "success": "#4FB3A0", "warning": "#F2B84B", "danger": "#FF6B5E" },
+      "light": { "bg": "#F6F1E6", "fg": "#2B2A22", "accent": "#357A27", "success": "#1F7F70", "warning": "#B5761E", "danger": "#C93A30" }
+    }
+  },
+  "document": {
+    "system": {
+      "dark": { "background": "#000000", "text": "#FFFFFF", "muted": "#98989F", "accent": { "base": "accent" }, "border": "#38383A", "codeBackground": "#1C1C1E", "success": { "base": "success" }, "warning": { "base": "warning" }, "danger": { "base": "danger" } },
+      "light": { "background": "#FFFFFF", "text": "#000000", "muted": "#6C6C70", "accent": { "base": "accent" }, "border": "#D1D1D6", "codeBackground": "#F2F2F7", "success": { "base": "success" }, "warning": { "base": "warning" }, "danger": { "base": "danger" } }
+    },
+    "mate": {
+      "dark": { "background": { "base": "bg" }, "text": { "base": "fg" }, "muted": "#7D8077", "accent": { "base": "accent" }, "border": "#2E332E", "codeBackground": "#232924", "success": { "base": "success" }, "warning": { "base": "warning" }, "danger": { "base": "danger" } },
+      "light": { "background": { "base": "bg" }, "text": { "base": "fg" }, "muted": "#7E7C72", "accent": { "base": "accent" }, "border": "#DED9CE", "codeBackground": "#E8E3D8", "success": { "base": "success" }, "warning": { "base": "warning" }, "danger": { "base": "danger" } }
+    }
+  },
+  "identity": [
+    { "token": "sky", "light": "#0A78A8", "dark": "#5AC8FA" },
+    { "token": "blue", "light": "#1F62D0", "dark": "#3D8BFF" },
+    { "token": "indigo", "light": "#5450D6", "dark": "#8582FF" },
+    { "token": "purple", "light": "#8540BF", "dark": "#BF7AF0" },
+    { "token": "magenta", "light": "#B02E8C", "dark": "#F06FC8" },
+    { "token": "graphite", "light": "#636369", "dark": "#A1A1A6" }
+  ],
+  "mac": {
+    "mix": {
+      "surface1": 0.04,
+      "surface2": 0.07,
+      "surface3": 0.11,
+      "border": 0.12,
+      "borderStrong": 0.22,
+      "hover": 0.06,
+      "pressed": 0.11,
+      "selectedIdle": 0.09,
+      "selected": 0.20,
+      "toneBg": 0.15,
+      "toneBorder": 0.48,
+      "faintDark": 0.42,
+      "faintLight": 0.52
+    },
+    "contrast": { "muted": 4.5, "text2": 7, "ink": 4.5, "on": 4.5 }
+  },
+  "phone": {
+    "accent": { "base": "accent" },
+    "onAccent": { "light": "#FFFFFF", "dark": "#0E1A08" },
+    "success": { "base": "success" },
+    "successInk": { "light": "#1A6E61", "dark": "#5CC2AE" },
+    "warning": { "base": "warning" },
+    "warningInk": { "light": "#8A5810", "dark": "#F2B84B" },
+    "onWarning": { "light": "#1A1300", "dark": "#1A1300" },
+    "danger": { "base": "danger" },
+    "dangerInk": { "light": "#B23A33", "dark": "#FF7A6E" },
+    "listGround": { "light": "#F2F2F7", "dark": "#000000" },
+    "surface1": { "light": "#FFFFFF", "dark": "#1C1C1E" },
+    "surface2": { "light": "#E9E9EE", "dark": "#2C2C2E" },
+    "selectedRow": { "light": "#E3ECE1", "dark": "#37412A" },
+    "captionInk": { "light": "#636366", "dark": "#A8A8AD" },
+    "ground": { "system": "systemGroupedBackground" },
+    "plainGround": { "system": "systemBackground" },
+    "raisedGround": { "system": "secondarySystemBackground" },
+    "faint": { "system": "tertiaryLabel" },
+    "border": { "system": "separator" },
+    "text": { "system": "label" },
+    "chipFill": { "system": "tertiarySystemFill" },
+    "accentWash": { "alpha": ["tint", 0.18] },
+    "accentLine": { "alpha": ["tint", 0.7] },
+    "accentLineSoft": { "alpha": ["tint", 0.45] },
+    "accentWashSteady": { "alpha": ["accent", 0.18] },
+    "rowFaint": { "alpha": ["text", 0.25] }
+  },
+  "tones": {
+    "names": ["neutral", "accent", "success", "warning", "danger", "plain"],
+    "aliases": { "ok": "success", "warn": "warning" }
+  }
+}

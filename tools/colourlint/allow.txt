@@ -1,0 +1,46 @@
+client/Clubmate/App/ReportSheet.swift	.scrollContentBackground(.hidden)	removes the system text editor background and draws no colour
+client/Clubmate/App/WindowImage.swift	NSColor.windowBackgroundColor	bitmap background fill of a window snapshot
+client/Clubmate/SDUI/ComposerView.swift	.scrollContentBackground(.hidden)	removes the system text editor background and draws no colour
+client/Clubmate/SDUI/InputViews.swift	let plain: [NSAttributedString.Key: Any]	NSAlert accessory text view on the system text background, theme ink could be unreadable there
+client/Clubmate/SDUI/InputViews.swift	.foregroundColor: NSColor.textColor,	NSAlert accessory text view on the system text background
+client/Clubmate/SDUI/InputViews.swift	NSColor.selectedContentBackgroundColor	section header band in the NSAlert accessory text view
+client/Clubmate/SDUI/MarkdownView.swift	NSColor.clear	transparent ink hides a circled digit under its drawn mark
+client/Clubmate/Windows/KeepAwakeItem.swift	NSColor.labelColor	NSMenu attributed title in a system menu
+client/Clubmate/Windows/KeepAwakeItem.swift	NSColor.secondaryLabelColor	NSMenu attributed title in a system menu
+client/ClubmateDocument/Sources/ClubmateDocument/Web/ask.css	box-shadow: 0 6px 24px rgb(0 0 0 / 0.28)	black shadow, the theme has no shadow role
+client/ClubmateDocument/Sources/ClubmateDocument/Web/ask.css	background: rgb(0 0 0 / 0.45)	black scrim, the theme has no scrim role
+client/ClubmateDocument/Sources/ClubmateDocument/Web/ask.css	box-shadow: 0 10px 40px rgb(0 0 0 / 0.4)	black shadow, the theme has no shadow role
+client/ClubmateDocument/Sources/ClubmateDocument/Web/find.js	const warning = window.clubmateFindFixed	find highlight in a page without the theme variables: Mate warning as the fixed fill and the fallback
+client/ClubmateDocument/Sources/ClubmateDocument/Web/find.js	const ink = window.clubmateFindFixed	find highlight in a page without the theme variables: black ink as the fixed colour and the fallback
+client/Companion/App/FixtureTransport.swift	UIColor(red: 1, green: 0.82	fixture bitmap, not UI
+client/Companion/App/FixtureTransport.swift	UIColor(red: 0.03, green: 0.23	fixture bitmap, not UI
+client/Companion/App/FixtureTransport.swift	UIColor(red: 0.16, green: 0.2	fixture bitmap, not UI
+client/Companion/App/FixtureTransport.swift	UIColor(red: 0.65, green: 0.85	fixture bitmap, not UI
+client/Companion/Plugins/Agents/SessionDetailView.swift	Color(uiColor: .placeholderText)	system placeholder ink beside a system text field, no role
+client/Companion/SDUI/Collections.swift	.tint(Color.gray)	grey swipe action, no grey role
+client/Companion/SDUI/SidebarList.swift	.foregroundStyle(.tertiary)	in a borderless button .tertiary takes the accent tint, Color.faint would change it
+client/Companion/App/DebugLaunch.swift	.accentColor	probe screen of the accentColor pixel test	3
+client/Companion/App/MacIdentity.swift	.accentColor	accent use from before Color.accent; new code uses Color.accent
+client/Companion/App/ReportView.swift	.accentColor	accent use from before Color.accent; new code uses Color.accent
+client/Companion/App/RootView.swift	.accentColor	accent use from before Color.accent; new code uses Color.accent
+client/Companion/App/VoiceButton.swift	.accentColor	accent use from before Color.accent; new code uses Color.accent	2
+client/Companion/App/VoicePanel.swift	.accentColor	accent use from before Color.accent; new code uses Color.accent
+client/Companion/App/WorkspaceCapsule.swift	.accentColor	accent use from before Color.accent; new code uses Color.accent
+client/Companion/Plugins/Agents/AgentsPlugin.swift	.accentColor	accent use from before Color.accent; new code uses Color.accent	6
+client/Companion/Plugins/Agents/AsideViews.swift	.accentColor	accent use from before Color.accent; new code uses Color.accent	4
+client/Companion/Plugins/Agents/GuideViews.swift	.accentColor	accent use from before Color.accent; new code uses Color.accent	8
+client/Companion/Plugins/Agents/QuizViews.swift	.accentColor	accent use from before Color.accent; new code uses Color.accent	5
+client/Companion/Plugins/Agents/RunDetailView.swift	.accentColor	accent use from before Color.accent; new code uses Color.accent	2
+client/Companion/Plugins/Agents/SessionDetailView.swift	.accentColor	accent use from before Color.accent; new code uses Color.accent	2
+client/Companion/Plugins/Agents/TaskViews.swift	.accentColor	accent use from before Color.accent; new code uses Color.accent	5
+client/Companion/Plugins/Agents/TranscriptCursor.swift	.accentColor	accent use from before Color.accent; new code uses Color.accent
+client/Companion/Plugins/Agents/TranscriptViews.swift	.accentColor	accent use from before Color.accent; new code uses Color.accent	7
+client/Companion/Plugins/Backlog/BacklogPlugin.swift	.accentColor	accent use from before Color.accent; new code uses Color.accent	2
+client/Companion/Plugins/Inbox/InboxPlugin.swift	.accentColor	accent use from before Color.accent; new code uses Color.accent	2
+client/Companion/Plugins/More/MorePlugin.swift	.accentColor	accent use from before Color.accent; new code uses Color.accent	2
+client/Companion/SDUI/AgentNodes.swift	.accentColor	accent use from before Color.accent; new code uses Color.accent	2
+client/Companion/SDUI/Collections.swift	.accentColor	accent use from before Color.accent; new code uses Color.accent	3
+client/Companion/SDUI/Content.swift	.accentColor	accent use from before Color.accent; new code uses Color.accent	2
+client/Companion/SDUI/Inputs.swift	.accentColor	accent use from before Color.accent; new code uses Color.accent	2
+client/ClubmateKit/Sources/ClubmateKit/ThemeRoles.swift	0xFFFFFF	on-colour candidates; backlog #1621 owns them
+client/ClubmateKit/Sources/ClubmateKit/ThemeRoles.swift	0x1A1A1A	on-colour candidates; backlog #1621 owns them

@@ -42,7 +42,7 @@ struct OpenNumber: View {
             .foregroundStyle(done ? Color.successInk : Color.captionInk)
             .frame(width: 22, height: 22)
             .background(done ? Color.success.opacity(0.14) : .clear, in: .circle)
-            .overlay(Circle().strokeBorder(done ? Color.success.opacity(0.55) : Color(.separator), lineWidth: 1.5))
+            .overlay(Circle().strokeBorder(done ? Color.success.opacity(0.55) : Color.border, lineWidth: 1.5))
     }
 }
 
@@ -205,7 +205,7 @@ struct OpenItemsCard: View {
                     .lineLimit(1)
                 Spacer(minLength: 0)
                 OpenCountChip(text: countLabel)
-                RowChevron(always: true)
+                RowChevron(always: true).environment(\.rowFaintInk, .faint)
             }
             .padding(.horizontal, 16)
             .frame(minHeight: 50)
@@ -221,7 +221,7 @@ struct OpenItemsCard: View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(spacing: 0) {
                 Capsule()
-                    .fill(Color(uiColor: .tertiaryLabel))
+                    .fill(Color.faint)
                     .frame(width: 36, height: 5)
                     .frame(maxWidth: .infinity)
                     .frame(height: 14)
@@ -349,7 +349,7 @@ struct OpenItemsCard: View {
                     .foregroundStyle(Color.captionInk)
                     .lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                RowChevron(always: true)
+                RowChevron(always: true).environment(\.rowFaintInk, .faint)
             }
             .padding(.horizontal, 16)
             .frame(minHeight: 50)
@@ -450,11 +450,11 @@ struct OpenQueueView: View {
             } else if store.sessions.contains(where: { $0.openCount > 0 }) || !store.loaded {
                 ProgressView()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(Color(.systemGroupedBackground))
+                    .background(Color.ground)
             } else {
                 ContentUnavailableView("Nothing Open", systemImage: "checkmark.circle", description: Text("Every decision and offer has been answered."))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(Color(.systemGroupedBackground))
+                    .background(Color.ground)
             }
         }
         .navigationTitle("Open")
@@ -522,7 +522,7 @@ struct OpenQueueView: View {
         .id(step.id)
         .contentMargins(.bottom, navigation.floatingMic(context.model, listening: voice.active) ? VoiceButton.floating + 8 : 0, for: .scrollContent)
         .scrollDismissesKeyboard(.interactively)
-        .background(Color(.systemGroupedBackground))
+        .background(Color.ground)
         .safeAreaInset(edge: .bottom) {
             bar(pass, step)
                 .padding(.horizontal, 12)
@@ -530,7 +530,7 @@ struct OpenQueueView: View {
                 .frame(maxWidth: 820)
                 .frame(maxWidth: .infinity)
                 .padding(.top, 8)
-                .background(Color(.systemGroupedBackground))
+                .background(Color.ground)
                 .voiceDock()
         }
     }
@@ -547,7 +547,7 @@ struct OpenQueueView: View {
                     HStack(spacing: 6) {
                         ForEach(pass.steps.indices, id: \.self) { index in
                             Capsule()
-                                .fill(index == pass.position ? Color.primary : Color(.tertiaryLabel))
+                                .fill(index == pass.position ? Color.primary : Color.faint)
                                 .frame(width: index == pass.position ? 18 : 7, height: 7)
                         }
                     }
@@ -583,7 +583,7 @@ struct OpenQueueView: View {
                 if !item.quote.isEmpty {
                     HStack(spacing: 10) {
                         Rectangle()
-                            .fill(Color(.separator))
+                            .fill(Color.border)
                             .frame(width: 2)
                         Text(Markdown.inline(item.quote))
                             .font(.footnote)

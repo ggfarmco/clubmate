@@ -191,7 +191,7 @@ private struct SkeletonStatusBar: View {
                     Text("core didn't start")
                 }
                 .font(theme.uiSmall)
-                .foregroundStyle(theme.danger)
+                .foregroundStyle(theme.dangerInk)
                 Spacer(minLength: 0)
             } else if let note {
                 StartupNote(text: note, showsLog: showsLog)
@@ -253,7 +253,7 @@ struct StartupFailure: View {
         VStack(alignment: .leading, spacing: theme.spacing.xl) {
             Text(message)
                 .font(theme.ui)
-                .foregroundStyle(theme.danger)
+                .foregroundStyle(theme.dangerInk)
                 .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: theme.spacing.l) {

@@ -1,5 +1,7 @@
 import Foundation
 
+import ClubmateProtocol
+
 public enum MacColour: String, Sendable, CaseIterable, Identifiable {
     case sky
     case blue
@@ -18,27 +20,9 @@ public enum MacColour: String, Sendable, CaseIterable, Identifiable {
         rawValue.prefix(1).uppercased() + rawValue.dropFirst()
     }
 
-    public var dark: UInt32 {
-        switch self {
-        case .sky: 0x5AC8FA
-        case .blue: 0x3D8BFF
-        case .indigo: 0x8582FF
-        case .purple: 0xBF7AF0
-        case .magenta: 0xF06FC8
-        case .graphite: 0xA1A1A6
-        }
-    }
+    public var dark: UInt32 { Roles.identity(rawValue).dark }
 
-    public var light: UInt32 {
-        switch self {
-        case .sky: 0x0A78A8
-        case .blue: 0x1F62D0
-        case .indigo: 0x5450D6
-        case .purple: 0x8540BF
-        case .magenta: 0xB02E8C
-        case .graphite: 0x636369
-        }
-    }
+    public var light: UInt32 { Roles.identity(rawValue).light }
 }
 
 public struct MacTag: Codable, Sendable, Equatable, Hashable {

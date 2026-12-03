@@ -142,7 +142,7 @@ struct QuizCard: View {
 
     private var grabber: some View {
         Capsule()
-            .fill(Color(uiColor: .tertiaryLabel))
+            .fill(Color.faint)
             .frame(width: 36, height: 5)
             .frame(maxWidth: .infinity)
             .frame(height: 12)
@@ -182,7 +182,7 @@ struct QuizCard: View {
                     .foregroundStyle(Color.captionInk)
                     .padding(.horizontal, 5)
                     .padding(.vertical, 2)
-                    .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Color(uiColor: .separator)))
+                    .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Color.border))
             }
             Button {
                 withAnimation(.snappy) { draft.fold = .bar }
@@ -259,7 +259,7 @@ struct QuizCard: View {
                 .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .foregroundStyle(next == nil ? Color(uiColor: .tertiaryLabel) : Color.primary)
+        .foregroundStyle(next == nil ? Color.faint : Color.primary)
         .disabled(next == nil || busy)
         .accessibilityLabel(label)
     }
@@ -476,8 +476,8 @@ struct QuizExcerptView: View {
                 lines
             }
         }
-        .background(Color(uiColor: .systemBackground), in: .rect(cornerRadius: 16))
-        .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Color(uiColor: .separator).opacity(0.6)))
+        .background(Color.plainGround, in: .rect(cornerRadius: 16))
+        .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Color.border.opacity(0.6)))
         .clipShape(.rect(cornerRadius: 16))
     }
 
@@ -547,7 +547,7 @@ struct QuizExcerptView: View {
                 .frame(width: 10)
             Text("\(line.n)")
                 .font(.mono(.caption))
-                .foregroundStyle(Color(uiColor: .tertiaryLabel))
+                .foregroundStyle(Color.faint)
                 .frame(width: 22, alignment: .trailing)
             Text(excerpt.text(line, dropIndent: true).isEmpty ? " " : excerpt.text(line, dropIndent: true))
                 .font(.mono(size: 13))
@@ -569,7 +569,7 @@ struct QuizExcerptView: View {
             if on && !record { Rectangle().fill(Color.accentColor).frame(width: 3) }
         }
         .overlay {
-            if cursor?.contains(line.n) == true { Rectangle().strokeBorder(Color.accentColor.opacity(0.7), lineWidth: 1.5) }
+            if cursor?.contains(line.n) == true { Rectangle().strokeBorder(Color.accentLine, lineWidth: 1.5) }
         }
         .contentShape(.rect)
         return Group {
@@ -637,7 +637,7 @@ struct QuizKeyHint: View {
             .lineLimit(1)
             .padding(.horizontal, 5)
             .padding(.vertical, 2)
-            .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Color(uiColor: .separator)))
+            .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Color.border))
     }
 }
 
@@ -680,7 +680,7 @@ struct QuizRecord: View {
                         .lineLimit(2)
                         .environment(\.openURL, OpenURLAction { url in MarkdownLinkPolicy.allows(url) ? .systemAction : .discarded })
                         .padding(.leading, 10)
-                        .overlay(alignment: .leading) { Rectangle().fill(Color(uiColor: .separator)).frame(width: 2) }
+                        .overlay(alignment: .leading) { Rectangle().fill(Color.border).frame(width: 2) }
                 }
                 if let note = reveal.note, !note.isEmpty {
                     Text(note)

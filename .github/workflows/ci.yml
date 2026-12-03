@@ -53,6 +53,9 @@ jobs:
       - name: Test lint
         run: make lint-tests
 
+      - name: Colour lint
+        run: make lint-colours
+
       - name: Ship script test
         run: scripts/release/ship-test.sh
 

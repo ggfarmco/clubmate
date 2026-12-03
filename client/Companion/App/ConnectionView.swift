@@ -81,7 +81,7 @@ struct ConnectionView: View {
                 Text("The last \(ConnectionLog.capacity) tries to reach \(connection.computer.name), newest first. Kept on this phone.")
             }
         }
-        .listStyle(.insetGrouped)
+        .formList()
         .environment(\.defaultMinListRowHeight, 44)
         .navigationTitle("Connection")
         .navigationBarTitleDisplayMode(.inline)
@@ -180,7 +180,7 @@ private struct CheckStepRow: View {
         case .fail:
             Image(systemName: "xmark.circle.fill").foregroundStyle(Color.dangerInk)
         case .skipped:
-            Image(systemName: "minus.circle").foregroundStyle(.tertiary)
+            Image(systemName: "minus.circle").foregroundStyle(Color.rowFaint)
         }
     }
 }

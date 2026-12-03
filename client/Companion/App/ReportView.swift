@@ -82,7 +82,7 @@ struct ReportView: View {
                 }
             }
         }
-        .listStyle(.insetGrouped)
+        .formList()
         .environment(\.defaultMinListRowHeight, 44)
         .navigationTitle("Report a Problem")
         .navigationBarTitleDisplayMode(.inline)
@@ -184,7 +184,7 @@ private struct FileRow: View {
                 HStack(spacing: 12) {
                     Image(systemName: file.checked ? "checkmark.circle.fill" : "circle")
                         .font(.title3)
-                        .foregroundStyle(file.checked ? AnyShapeStyle(.tint) : AnyShapeStyle(.tertiary))
+                        .foregroundStyle(file.checked ? AnyShapeStyle(.tint) : AnyShapeStyle(Color.rowFaint))
                         .frame(width: 22)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(verbatim: file.name)

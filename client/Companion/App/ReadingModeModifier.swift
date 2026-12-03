@@ -82,7 +82,7 @@ struct ReadingModeModifier: ViewModifier {
     private var line: some View {
         VStack(spacing: 0) {
             Rectangle()
-                .fill(Color(.tertiaryLabel))
+                .fill(Color.faint)
                 .frame(height: 2)
                 .scaleEffect(x: progress, anchor: .leading)
             Spacer(minLength: 0)

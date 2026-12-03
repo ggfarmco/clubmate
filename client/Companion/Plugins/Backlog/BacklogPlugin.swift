@@ -255,7 +255,7 @@ struct TaskListView: View {
                 .swipeActions(edge: .trailing) {
                     if task.status != .done {
                         Button("Done", systemImage: "checkmark") { perform { try await store.done(task.id) } }
-                            .tint(.green)
+                            .tint(Color.success)
                     }
                     if !task.status.closed, closes {
                         Button("Won't do", systemImage: BacklogStatus.wontDo.symbol) { closing = task }
@@ -382,7 +382,7 @@ struct TaskStatusIcon: View {
             .font(.system(size: 14, weight: .semibold))
             .foregroundStyle(status == .inProgress ? Color.accentColor : Color.captionInk)
             .frame(width: 28, height: 28)
-            .background(status == .inProgress ? Color.accentColor.opacity(0.18) : Color(.tertiarySystemFill), in: .circle)
+            .background(status == .inProgress ? Color.accentWash : Color.chipFill, in: .circle)
             .accessibilityLabel(status.label)
     }
 
@@ -440,6 +440,7 @@ struct TaskDetailView: View {
         Group {
             if let task = store.task(taskID) {
                 content(task)
+                    .environment(\.rowFaintInk, .faint)
                     .toolbar {
                         ToolbarItem(placement: .primaryAction) {
                             Button("Edit") { editing = true }
@@ -537,7 +538,7 @@ struct TaskDetailView: View {
                 }
                 if !full.description.isEmpty, detail != nil {
                     if let html = full.descriptionHtml {
-                        DocumentWebView(content: DocumentContent(path: "", html: html, rev: html.hashValue), theme: .system(dark: scheme == .dark), size: .fit, onLink: follow)
+                        DocumentWebView(content: DocumentContent(path: "", html: html, rev: html.hashValue), theme: .phone(dark: scheme == .dark), size: .fit, onLink: follow)
                     } else {
                         MarkdownView(text: full.description)
                             .textSelection(.enabled)

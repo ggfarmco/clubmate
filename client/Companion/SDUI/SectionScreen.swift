@@ -28,7 +28,7 @@ struct SectionScreen: View {
     var body: some View {
         content
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Color(.systemGroupedBackground))
+            .background(Color.ground)
             .navigationTitle(unless: tabRoot, title)
             .onAppear { visible = true }
             .onDisappear { visible = false }

@@ -79,6 +79,8 @@ struct CompanionApp: App {
             #if DEBUG
             if let gallery = DebugLaunch.gallery {
                 SDUIGalleryScreen(focus: gallery)
+            } else if UserDefaults.standard.bool(forKey: "accentProbe") {
+                AccentProbeScreen()
             } else if UserDefaults.standard.bool(forKey: "perfBare") {
                 PerfBareScreen()
             } else {
@@ -123,6 +125,9 @@ struct CompanionApp: App {
             }
         }
         .environment(demo)
+        #if DEBUG
+        .preferredColorScheme(DebugLaunch.colorScheme)
+        #endif
         .onOpenURL { url in
             guard PairingLink.isPairingURL(url) else { return }
             if demo.session != nil { demo.exit() }

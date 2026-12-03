@@ -33,7 +33,7 @@ struct DevicesSettings: View {
                 devices
             }
             if let error = model.error {
-                SettingsCaption(error, tone: theme.danger)
+                SettingsCaption(error, tone: theme.dangerInk)
                     .textSelection(.enabled)
             }
         }
@@ -50,7 +50,7 @@ struct DevicesSettings: View {
         SettingsGroup(title: "Companion devices") {
             SettingsRow(title: "Companion service", detail: detail) {
                 Text("Unavailable")
-                    .foregroundStyle(theme.warning)
+                    .foregroundStyle(theme.warningInk)
                 Button("Retry") { Task { await model.load() } }
                     .buttonStyle(SettingsButtonStyle())
             }
@@ -78,7 +78,7 @@ struct DevicesSettings: View {
                 }
             }
             if let notice = model.notice {
-                SettingsCaption(notice, tone: theme.success)
+                SettingsCaption(notice, tone: theme.successInk)
                     .lineLimit(1)
             }
             SettingsRow(title: "Pair a device", detail: "Shows a code to scan with Clubmate on your iPhone or iPad.") {
@@ -113,18 +113,18 @@ struct DevicesSettings: View {
     private func statusLine(_ status: RemoteStatus) -> (text: String, dot: Color, ink: Color) {
         guard let tailnet = status.tailnet else { return (status.summary, color(status.state), theme.text2) }
         switch tailnet.severity {
-        case .ok: return (tailnet.detail, theme.success, theme.text2)
+        case .ok: return (tailnet.detail, theme.successInk, theme.text2)
         case .note: return (tailnet.detail, theme.faint, theme.muted)
-        case .warn: return (tailnet.detail, theme.warning, theme.text2)
-        case .error: return (tailnet.detail, theme.danger, theme.text2)
+        case .warn: return (tailnet.detail, theme.warningInk, theme.text2)
+        case .error: return (tailnet.detail, theme.dangerInk, theme.text2)
         }
     }
 
     private func color(_ state: RemoteStatus.State) -> Color {
         switch state {
-        case .listening: theme.success
-        case .starting: theme.warning
-        case .failed: theme.danger
+        case .listening: theme.successInk
+        case .starting: theme.warningInk
+        case .failed: theme.dangerInk
         case .off: theme.faint
         }
     }
@@ -182,7 +182,7 @@ private struct RelaySection: View {
 
     private var line: (text: String, colour: Color)? {
         if let relay, relay.state == "signing-up" || relay.state == "error", !relay.detail.isEmpty {
-            return (relay.detail, relay.state == "error" ? theme.danger : theme.warning)
+            return (relay.detail, relay.state == "error" ? theme.dangerInk : theme.warningInk)
         }
         guard !tunnel.detail.isEmpty else { return nil }
         return (tunnel.detail, colour(tunnel.state))
@@ -190,9 +190,9 @@ private struct RelaySection: View {
 
     private func colour(_ state: String) -> Color {
         switch state {
-        case "connected": theme.success
-        case "connecting": theme.warning
-        case "error": theme.danger
+        case "connected": theme.successInk
+        case "connecting": theme.warningInk
+        case "error": theme.dangerInk
         default: theme.faint
         }
     }
@@ -226,7 +226,7 @@ private struct DeviceRow: View {
                     let detail = detail(context.date)
                     HStack(spacing: theme.spacing.s) {
                         Circle()
-                            .fill(device.connected ? theme.success : theme.faint)
+                            .fill(device.connected ? theme.successInk : theme.faint)
                             .frame(width: 7, height: 7)
                         Text(detail)
                             .lineLimit(1)
@@ -294,7 +294,7 @@ struct PairDeviceSheet: View {
                                 VStack(alignment: .leading, spacing: theme.spacing.s) {
                                     Text("Code expired")
                                         .font(theme.ui)
-                                        .foregroundStyle(theme.danger)
+                                        .foregroundStyle(theme.dangerInk)
                                     CardButton(label: "New code") { Task { await model.pair() } }
                                         .disabled(model.busy)
                                 }
@@ -309,7 +309,7 @@ struct PairDeviceSheet: View {
             if let error = model.error {
                 VStack(alignment: .leading, spacing: theme.spacing.xs) {
                     Text(error)
-                        .foregroundStyle(theme.danger)
+                        .foregroundStyle(theme.dangerInk)
                         .textSelection(.enabled)
                     if !model.pairHint.isEmpty {
                         Text(model.pairHint).foregroundStyle(theme.muted)

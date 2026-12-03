@@ -143,7 +143,7 @@ struct MacDetailsView: View {
                 Button("Forget this Mac", role: .destructive) { forgetting = true }
             }
         }
-        .listStyle(.insetGrouped)
+        .formList()
         .environment(\.defaultMinListRowHeight, 44)
         .navigationTitle(tag.name)
         .confirmationDialog("Forget \(tag.name)?", isPresented: $forgetting, titleVisibility: .visible) {
@@ -223,7 +223,7 @@ struct MacDetailsView: View {
                     .accessibilityIdentifier("mac.connection.value")
                 Image(systemName: "chevron.right")
                     .font(.footnote.weight(.semibold))
-                    .foregroundStyle(Color(uiColor: .tertiaryLabel))
+                    .foregroundStyle(Color.faint)
             }
             .contentShape(.rect)
         }
@@ -364,7 +364,7 @@ private struct AwakeSection: View {
 
     private var status: some View {
         HStack(spacing: 12) {
-            RowIcon(image: GourdGlyph.image(awake: awake.on, size: 16), tint: awake.on ? .accentColor : nil, fill: awake.on ? Color.accentColor.opacity(0.18) : nil)
+            RowIcon(image: GourdGlyph.image(awake: awake.on, size: 16), tint: awake.on ? .accentColor : nil, fill: awake.on ? Color.accentWash : nil)
             Text(awake.headline)
                 .fontWeight(awake.on ? .semibold : .regular)
                 .foregroundStyle(awake.on ? Color.primary : Color.captionInk)
@@ -492,7 +492,7 @@ private struct AwakeHoldRow: View {
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(Color.captionInk)
                 .frame(width: 24, height: 24)
-                .background(Color(.tertiarySystemFill), in: .circle)
+                .background(Color.chipFill, in: .circle)
             VStack(alignment: .leading, spacing: 1) {
                 Text(hold.title)
                     .font(.subheadline)

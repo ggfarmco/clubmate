@@ -20,7 +20,7 @@ struct VoicePanel: View {
                 .scrollBounceBehavior(.basedOnSize)
             }
             .background(Color.surface1, in: .rect(cornerRadius: 20))
-            .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(phase == .confirm ? Color.warning.opacity(0.55) : Color(.separator), lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(phase == .confirm ? Color.warning.opacity(0.55) : Color.border, lineWidth: 1))
             .shadow(color: .black.opacity(0.25), radius: 16, y: 6)
             .transition(.move(edge: .bottom).combined(with: .opacity))
             .task(id: phase) {
@@ -104,7 +104,7 @@ struct VoicePanel: View {
         if text.isEmpty {
             if voice.active {
                 Text(phase == .loading ? "Keep talking, nothing is lost" : "Speak…")
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(Color.faint)
             }
         } else {
             Text(text)
@@ -151,7 +151,7 @@ struct VoicePanel: View {
             }
             .frame(maxHeight: 132)
             .fixedSize(horizontal: false, vertical: true)
-            .background(Color(.systemGroupedBackground), in: .rect(cornerRadius: 16))
+            .background(Color.ground, in: .rect(cornerRadius: 16))
             .clipShape(.rect(cornerRadius: 16))
             HStack(spacing: 10) {
                 Button { voice.answer(true, at: ProcessInfo.processInfo.systemUptime) } label: {
@@ -202,7 +202,7 @@ private struct SendCountdown: View {
 
     var body: some View {
         Capsule()
-            .fill(Color(.tertiarySystemFill))
+            .fill(Color.chipFill)
             .frame(height: 4)
             .overlay(alignment: .leading) {
                 GeometryReader { proxy in

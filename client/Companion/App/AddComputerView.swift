@@ -30,7 +30,7 @@ struct AddComputerView: View {
                             .multilineTextAlignment(.center)
                     }
                     .frame(maxWidth: .infinity)
-                    .listRowBackground(Color.clear)
+                    .bareRow()
                 }
                 Section {
                     Button {
@@ -62,7 +62,7 @@ struct AddComputerView: View {
                 if let message = pairing.failureMessage {
                     Section {
                         Label(message, systemImage: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.red)
+                            .foregroundStyle(Color.dangerInk)
                     }
                 }
             }

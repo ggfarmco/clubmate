@@ -212,7 +212,7 @@ private struct SetupRow: View {
     var body: some View {
         HStack(spacing: theme.spacing.m) {
             Image(systemName: "exclamationmark.circle")
-                .foregroundStyle(theme.warning)
+                .foregroundStyle(theme.warningInk)
                 .accessibilityHidden(true)
             HStack(spacing: theme.spacing.s) {
                 Text(setup.title)
@@ -222,7 +222,7 @@ private struct SetupRow: View {
                     .layoutPriority(1)
                 if !detail.isEmpty {
                     Text("· \(detail)")
-                        .foregroundStyle(failure == nil ? theme.muted : theme.danger)
+                        .foregroundStyle(failure == nil ? theme.muted : theme.dangerInk)
                         .lineLimit(1)
                         .truncationMode(.tail)
                 }
@@ -238,8 +238,8 @@ private struct SetupRow: View {
         .padding(.leading, theme.gutter)
         .padding(.trailing, theme.spacing.s)
         .frame(minHeight: theme.rowHeight)
-        .background(RoundedRectangle(cornerRadius: theme.radius.m).fill(theme.toneBg(theme.warning)))
-        .overlay(RoundedRectangle(cornerRadius: theme.radius.m).stroke(theme.toneBorder(theme.warning)))
+        .background(RoundedRectangle(cornerRadius: theme.radius.m).fill(theme.toneBg(theme.warningInk)))
+        .overlay(RoundedRectangle(cornerRadius: theme.radius.m).stroke(theme.toneBorder(theme.warningInk)))
         .accessibilityElement(children: .contain)
         .testNode("welcome.setup", role: "group", label: setup.title)
     }

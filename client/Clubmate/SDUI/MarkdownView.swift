@@ -230,7 +230,7 @@ extension Theme {
     private func markNumbers(in piece: NSMutableAttributedString) {
         let text = piece.string as NSString
         for index in 0..<text.length where CircledNumber.value(text.character(at: index)) != nil {
-            piece.addAttributes([.foregroundColor: NSColor.clear, .proseNumber: NSColor(warning)], range: NSRange(location: index, length: 1))
+            piece.addAttributes([.foregroundColor: NSColor.clear, .proseNumber: NSColor(warningInk)], range: NSRange(location: index, length: 1))
         }
     }
 
@@ -421,7 +421,7 @@ private struct CodeBlock: View {
                 }
                 Button(action: copy) {
                     Image(systemName: copied ? "checkmark" : "doc.on.doc")
-                        .foregroundStyle(copied ? theme.success : theme.muted)
+                        .foregroundStyle(copied ? theme.successInk : theme.muted)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)

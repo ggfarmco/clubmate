@@ -187,16 +187,16 @@ struct DiffLinesNodeView: View {
 
     private func ink(_ kind: DiffLine.Kind) -> Color {
         switch kind {
-        case .added: theme.success
-        case .removed: theme.danger
+        case .added: theme.successInk
+        case .removed: theme.dangerInk
         default: theme.faint
         }
     }
 
     private func tint(_ kind: DiffLine.Kind) -> Color {
         switch kind {
-        case .added: theme.toneBg(theme.success)
-        case .removed: theme.toneBg(theme.danger)
+        case .added: theme.toneBg(theme.successInk)
+        case .removed: theme.toneBg(theme.dangerInk)
         default: .clear
         }
     }
@@ -710,7 +710,7 @@ private struct HeaderTitleField: View {
                 if let error {
                     Text(error)
                         .font(theme.uiSmall)
-                        .foregroundStyle(theme.danger)
+                        .foregroundStyle(theme.dangerInk)
                         .lineLimit(1)
                         .truncationMode(.tail)
                         .help(error)

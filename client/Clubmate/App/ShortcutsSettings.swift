@@ -398,7 +398,7 @@ private struct ShortcutEditorRow: View {
             } else if let ghostty, edit == nil {
                 Text("Ghostty also binds \(ghostty).")
                     .font(theme.uiSmall)
-                    .foregroundStyle(theme.warning)
+                    .foregroundStyle(theme.warningInk)
                     .padding(.horizontal, theme.spacing.l)
             }
             if let edit, let conflict = edit.conflict {
@@ -452,7 +452,7 @@ private struct ShortcutEditorRow: View {
                 if let losing {
                     Text(losing)
                         .font(theme.uiSmall)
-                        .foregroundStyle(theme.warning)
+                        .foregroundStyle(theme.warningInk)
                 } else if let was = edit?.was, edit != nil {
                     Text("was \(was)")
                         .font(theme.uiSmall)
@@ -495,7 +495,7 @@ private struct ShortcutEditorRow: View {
         Group {
             if let refusal = edit.refusal {
                 Text(refusal)
-                    .foregroundStyle(theme.danger)
+                    .foregroundStyle(theme.dangerInk)
             } else {
                 Text("⎋ cancel · ⌫ no key · click elsewhere keeps \(edit.was ?? "no key")")
                     .foregroundStyle(theme.muted)
@@ -523,8 +523,8 @@ private struct KeyCapButton: View {
                 .lineLimit(1)
                 .padding(.horizontal, theme.spacing.m)
                 .frame(minWidth: theme.control * 3 / 2, minHeight: theme.rowHeight)
-                .background(RoundedRectangle(cornerRadius: theme.radius.s).fill(warning ? theme.toneBg(theme.warning) : theme.surface2))
-                .overlay(RoundedRectangle(cornerRadius: theme.radius.s).strokeBorder(warning ? theme.warning : theme.borderStrong, lineWidth: warning ? theme.focusRing : 1))
+                .background(RoundedRectangle(cornerRadius: theme.radius.s).fill(warning ? theme.toneBg(theme.warningInk) : theme.surface2))
+                .overlay(RoundedRectangle(cornerRadius: theme.radius.s).strokeBorder(warning ? theme.warningInk : theme.borderStrong, lineWidth: warning ? theme.focusRing : 1))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -615,7 +615,7 @@ private struct ConflictCard: View {
         VStack(alignment: .leading, spacing: theme.spacing.m) {
             HStack(alignment: .firstTextBaseline, spacing: theme.spacing.m) {
                 Image(systemName: "exclamationmark.triangle")
-                    .foregroundStyle(theme.warning)
+                    .foregroundStyle(theme.warningInk)
                 VStack(alignment: .leading, spacing: theme.spacing.xs) {
                     Text("\(label) is already \(conflict.other.action) (\(conflict.other.scopeLabel)).")
                         .foregroundStyle(theme.foreground)
@@ -634,8 +634,8 @@ private struct ConflictCard: View {
         }
         .padding(theme.spacing.xl)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: theme.radius.l).fill(theme.toneBg(theme.warning)))
-        .overlay(RoundedRectangle(cornerRadius: theme.radius.l).strokeBorder(theme.toneBorder(theme.warning)))
+        .background(RoundedRectangle(cornerRadius: theme.radius.l).fill(theme.toneBg(theme.warningInk)))
+        .overlay(RoundedRectangle(cornerRadius: theme.radius.l).strokeBorder(theme.toneBorder(theme.warningInk)))
         .testNode("shortcuts.conflict", role: "group", label: "\(label) is already \(conflict.other.action)")
     }
 }
@@ -779,6 +779,8 @@ private struct ShortcutRow: View {
     let shortcut: Shortcut
     let keys: [String]
 
+    @Environment(\.theme) private var theme
+
     var body: some View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
@@ -789,7 +791,7 @@ private struct ShortcutRow: View {
                 if !shortcut.when.isEmpty {
                     Text(shortcut.when)
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(theme.muted)
                         .lineLimit(1)
                         .truncationMode(.tail)
                         .help(shortcut.when)
@@ -798,7 +800,7 @@ private struct ShortcutRow: View {
             Spacer(minLength: 10)
             HStack(spacing: 4) {
                 if keys.isEmpty {
-                    Text("no key").foregroundStyle(.secondary)
+                    Text("no key").foregroundStyle(theme.muted)
                 }
                 ForEach(Array(keys.enumerated()), id: \.offset) { _, key in
                     KeyCap(label: Shortcut.label(key))

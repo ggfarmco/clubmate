@@ -155,7 +155,7 @@ struct ConnectRepoCard: View {
                 .padding(.leading, 10)
                 .overlay(alignment: .leading) {
                     Rectangle()
-                        .fill(Color(.tertiaryLabel))
+                        .fill(Color.faint)
                         .frame(width: 2)
                 }
         }
@@ -321,7 +321,7 @@ struct LandDock: View {
                         .font(.subheadline.weight(.semibold))
                         .lineLimit(1)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                    RowChevron(always: true)
+                    RowChevron(always: true).environment(\.rowFaintInk, .faint)
                 }
                 .padding(12)
                 .background(Color.surface1, in: .rect(cornerRadius: 20))
@@ -469,7 +469,7 @@ struct LandReviewSheet: View {
                 .padding()
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .background(Color(.systemGroupedBackground))
+            .background(Color.ground)
             .safeAreaInset(edge: .bottom) {
                 VStack(spacing: 8) {
                     Button(action: run) {
@@ -634,7 +634,7 @@ struct ReposCardView: View {
 
     private var segments: Text {
         card.summary.enumerated().reduce(Text("")) { line, item in
-            line + Text(item.offset > 0 ? " · " : "").foregroundStyle(Color.captionInk) + Text(item.element.text).foregroundStyle(item.element.tone.toneInk(default: Color.captionInk))
+            line + Text(item.offset > 0 ? " · " : "").foregroundStyle(Color.captionInk) + Text(item.element.text).foregroundStyle(Color.stateTone(item.element.tone) ?? Color.captionInk)
         }
     }
 
@@ -646,12 +646,12 @@ struct ReposCardView: View {
                         .font(.subheadline)
                         .foregroundStyle(Color.captionInk)
                         .frame(width: 28, height: 28)
-                        .overlay(Circle().strokeBorder(Color(.tertiaryLabel), lineWidth: 1))
+                        .overlay(Circle().strokeBorder(Color.faint, lineWidth: 1))
                     VStack(alignment: .leading, spacing: 2) {
                         RepoName(name: row.name, font: .body.weight(.semibold))
                         Text(row.state)
                             .font(.subheadline)
-                            .foregroundStyle(row.tone.toneInk(default: Color.captionInk))
+                            .foregroundStyle(Color.stateTone(row.tone) ?? Color.captionInk)
                             .lineLimit(1)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -678,7 +678,7 @@ struct ReposCardView: View {
         VStack(alignment: .leading, spacing: 10) {
             if let tail = row.tail, !tail.isEmpty {
                 CodeBlock(text: tail, lines: 8)
-                    .background(Color(.systemGroupedBackground), in: .rect(cornerRadius: 16))
+                    .background(Color.ground, in: .rect(cornerRadius: 16))
             }
             if let note = row.note {
                 Text(note)
@@ -715,17 +715,6 @@ struct ReposCardView: View {
                     .font(.footnote)
                     .foregroundStyle(Color.captionInk)
             }
-        }
-    }
-}
-
-extension Optional<String> {
-    func toneInk(default fallback: Color) -> Color {
-        switch self {
-        case "warning": Color.warningInk
-        case "danger": Color.dangerInk
-        case "success": Color.successInk
-        default: fallback
         }
     }
 }
@@ -782,7 +771,7 @@ struct ArchiveSheet: View {
                     if let why = repo.why {
                         Text(why)
                             .font(.subheadline)
-                            .foregroundStyle(repo.whyTone.toneInk(default: Color(.tertiaryLabel)))
+                            .foregroundStyle(Color.stateTone(repo.whyTone) ?? Color.faint)
                     }
                 }
                 .padding(14)
@@ -951,7 +940,7 @@ struct PendingRepoRow: View {
                 RepoName(name: row.name)
                 Text(row.word ?? "")
                     .font(.subheadline)
-                    .foregroundStyle(row.tone.toneInk(default: Color.captionInk))
+                    .foregroundStyle(Color.stateTone(row.tone) ?? Color.captionInk)
                     .lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)

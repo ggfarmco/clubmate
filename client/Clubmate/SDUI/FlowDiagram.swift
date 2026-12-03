@@ -229,13 +229,13 @@ struct FlowDiagram: View {
     }
 
     private func chip(_ context: inout GraphicsContext, _ label: String, at center: CGPoint, held: Bool) {
-        let text = context.resolve(Text(label).font(theme.uiSmall.monospacedDigit()).foregroundStyle(held ? theme.warning : theme.text2))
+        let text = context.resolve(Text(label).font(theme.uiSmall.monospacedDigit()).foregroundStyle(held ? theme.warningInk : theme.text2))
         let size = text.measure(in: CGSize(width: 400 * k, height: 40 * k))
         let rect = CGRect(x: center.x - size.width / 2 - 7 * k, y: center.y - size.height / 2 - 2.5 * k, width: size.width + 14 * k, height: size.height + 5 * k)
         let shape = Path(roundedRect: rect, cornerRadius: rect.height / 2)
         context.fill(shape, with: .color(theme.background))
-        if held { context.fill(shape, with: .color(theme.toneBg(theme.warningFill))) }
-        context.stroke(shape, with: .color(held ? theme.warningFill : theme.borderStrong), lineWidth: k)
+        if held { context.fill(shape, with: .color(theme.toneBg(theme.warning))) }
+        context.stroke(shape, with: .color(held ? theme.warning : theme.borderStrong), lineWidth: k)
         context.draw(text, at: center)
     }
 
@@ -285,7 +285,7 @@ struct FlowDiagram: View {
                 case .last, .selected: context.fill(dot(point, 4 * k), with: .color(theme.accent))
                 case .taken, .plain: context.fill(dot(point, 4 * k), with: .color(theme.muted))
                 case .dim: context.fill(dot(point, 4 * k), with: .color(theme.faint))
-                case .held: context.fill(dot(point, 4 * k), with: .color(theme.warningFill))
+                case .held: context.fill(dot(point, 4 * k), with: .color(theme.warning))
                 case .never, .ghost:
                     context.fill(dot(point, 4 * k), with: .color(theme.background))
                     context.stroke(dot(point, 4 * k), with: .color(theme.borderStrong), lineWidth: 1.25 * k)
@@ -313,7 +313,7 @@ struct FlowDiagram: View {
         case .taken, .plain: return (theme.muted, StrokeStyle(lineWidth: 1.25 * k, lineCap: .round, lineJoin: .round))
         case .dim: return (theme.faint, StrokeStyle(lineWidth: k, lineCap: .round, lineJoin: .round))
         case .never, .ghost: return (theme.faint, StrokeStyle(lineWidth: k, lineCap: .round, lineJoin: .round, dash: [3 * k, 4 * k]))
-        case .held: return (theme.warningFill, StrokeStyle(lineWidth: 2 * k, lineCap: .round, lineJoin: .round, dash: [5 * k, 4 * k]))
+        case .held: return (theme.warning, StrokeStyle(lineWidth: 2 * k, lineCap: .round, lineJoin: .round, dash: [5 * k, 4 * k]))
         }
     }
 
@@ -405,7 +405,7 @@ enum FlowRing {
         context.fill(outer, with: .color(theme.background))
         context.stroke(outer, with: .color(theme.muted), lineWidth: 1.25 * k)
         if filled {
-            context.fill(inner, with: .color(theme.success))
+            context.fill(inner, with: .color(theme.successInk))
         } else {
             context.stroke(inner, with: .color(theme.muted), lineWidth: 1.25 * k)
         }
@@ -644,14 +644,14 @@ struct FlowCardView: View {
     }
 
     private var fill: Color {
-        card.attention ? theme.toneBg(theme.warningFill) : card.pending || card.ghost ? .clear : theme.surface1
+        card.attention ? theme.toneBg(theme.warning) : card.pending || card.ghost ? .clear : theme.surface1
     }
 
     private var failed: Bool { card.isStep && card.tone == "danger" }
 
     private var rule: Color {
-        if card.attention { return theme.warningFill }
-        if failed { return theme.danger }
+        if card.attention { return theme.warning }
+        if failed { return theme.dangerInk }
         if card.tone == "accent" { return theme.accent }
         return theme.borderStrong
     }
@@ -661,12 +661,12 @@ struct FlowCardView: View {
         if let tag = card.tag {
             Text(tag)
                 .font(theme.uiSmall)
-                .foregroundStyle(theme.warning)
+                .foregroundStyle(theme.warningInk)
                 .lineLimit(1)
                 .fixedSize()
                 .padding(.horizontal, 6 * k)
                 .padding(.vertical, 1.5 * k)
-                .background(Capsule().fill(theme.toneBg(theme.warningFill)))
+                .background(Capsule().fill(theme.toneBg(theme.warning)))
         } else if let kind = card.kindLabel ?? card.kind {
             Text(kind)
                 .font(theme.uiSmall)
@@ -679,9 +679,9 @@ struct FlowCardView: View {
     @ViewBuilder
     private func border(_ shape: some InsettableShape, k: CGFloat) -> some View {
         if card.attention {
-            shape.strokeBorder(theme.warningFill, lineWidth: 1.5)
+            shape.strokeBorder(theme.warning, lineWidth: 1.5)
         } else if failed {
-            shape.strokeBorder(theme.danger, lineWidth: 1.25)
+            shape.strokeBorder(theme.dangerInk, lineWidth: 1.25)
         } else if card.ghost {
             shape.strokeBorder(theme.border, style: StrokeStyle(lineWidth: 1, dash: [4 * k, 3 * k]))
         } else if card.pending {
@@ -777,10 +777,10 @@ struct FlowGlyph: View {
         if attention {
             symbol(SymbolName.resolve((icon ?? "exclamationmark.circle") + ".fill", fallback: "exclamationmark.circle.fill"))
                 .symbolRenderingMode(.palette)
-                .foregroundStyle(theme.onWarning, theme.warningFill)
+                .foregroundStyle(theme.onWarning, theme.warning)
                 .background {
                     Circle()
-                        .stroke(theme.warningFill, lineWidth: 1.5)
+                        .stroke(theme.warning, lineWidth: 1.5)
                         .frame(width: size * 9 / 7, height: size * 9 / 7)
                         .scaleEffect(pulse ? 16 / 9 : 1)
                         .opacity(pulse ? 0 : 0.9)

@@ -2,6 +2,8 @@
 
 Claude Design's answer to `design/brief/prompt.md`: the review, the design language and mockups of the key screens.
 
+The source of every colour value is `design/tokens/roles.json`, not a board. `make colours` writes it into the app code and `design/tokens/roles.css`; each `cm.css` and `c.css` here, in `design/companion/` and in `design/features/backlog-cleanup/source/` holds its block of that file verbatim (`go test ./tools/colourgen` fails when one differs), so keep the block when you pull boards from Claude Design.
+
 * `png/`: every board at 2×.
    * `Audit`, `Principles`, `Tokens`, `Components`, `AgentNodes`, `Patterns` and `Handoff` hold the review and the language.
    * The interface is always Mate: every window and every plugin panel, dark or light following macOS.
@@ -45,7 +47,7 @@ Claude Design's answer to `design/brief/prompt.md`: the review, the design langu
    * `K1-Check-Mac`, `K2-Check-Companion`: the build check of 1 Nov 2026 (divergences per screen with impact, class a–d and fix; verdicts; decisions). The fix list that goes with them is `design/check/fix-list.md`.
    * `Main` and `Layers` present the icon.
 * `html/`: the same boards as standalone pages, with fonts and styles in `assets/`.
-   * `assets/cm.css` holds the theme roles and the Mac colour tokens (`--id-*`).
+   * `assets/cm.css` holds the theme roles and the Mac colour tokens (`--id-*`), copied from `design/tokens/roles.css`.
    * To try another palette, swap the `.th-*` class on a board's root (`th-mate` / `th-matelight` for the interface).
 * `source/`: the raw canvas files (`.dc.html`, `canvas.json`) as they live in the Claude Design project, plus `cm.css` and `c.css` that the boards link as assets. `design/README.md` says how to pull them.
 

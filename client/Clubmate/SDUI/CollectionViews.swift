@@ -139,8 +139,15 @@ struct TabButton: View {
         .testRow(item.id, label: item.label, selected: selected, focused: keyboardFocus && focused, hovered: hovering)
     }
 
+    private var tint: Color? {
+        switch Roles.canonicalTone(item.tone) {
+        case "warning": theme.toneFill(item.tone)
+        default: theme.tone(item.tone)
+        }
+    }
+
     private var fill: Color {
-        if let tone = theme.toneFill(item.tone) { return selected ? theme.toneBorder(tone) : theme.toneBg(tone) }
+        if let tint { return selected ? theme.toneBorder(tint) : theme.toneBg(tint) }
         if segmented { return selected ? theme.pressed : hovering ? theme.hover : .clear }
         return selected || hovering ? theme.pressed : theme.hover
     }
@@ -870,7 +877,7 @@ struct ItemRow<Leading: View>: View {
                 if tone == "warning", symbol.hasSuffix(".fill") {
                     Image(systemName: symbol)
                         .symbolRenderingMode(.palette)
-                        .foregroundStyle(theme.onWarning, theme.warningFill)
+                        .foregroundStyle(theme.onWarning, theme.warning)
                         .frame(width: 14)
                 } else {
                     Image(systemName: symbol)
@@ -1014,7 +1021,7 @@ private struct ItemNoteView: View {
 
     var body: some View {
         if note.attention {
-            BadgeLabel(text: note.text, tone: theme.warning)
+            BadgeLabel(text: note.text, tone: theme.warningInk)
                 .lineLimit(1)
                 .fixedSize()
                 .help(note.text)
@@ -1036,8 +1043,8 @@ struct ChangeCounts: View {
 
     var body: some View {
         HStack(spacing: theme.spacing.xs) {
-            Text("+\(changes.added)").foregroundStyle(theme.success)
-            Text("−\(changes.removed)").foregroundStyle(theme.danger)
+            Text("+\(changes.added)").foregroundStyle(theme.successInk)
+            Text("−\(changes.removed)").foregroundStyle(theme.dangerInk)
         }
         .font(theme.uiSmall)
         .monospacedDigit()

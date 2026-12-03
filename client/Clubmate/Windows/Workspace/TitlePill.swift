@@ -36,7 +36,7 @@ struct CountBadge: View {
                 .foregroundStyle(needsYou ? theme.onWarning : theme.text2)
                 .padding(.horizontal, theme.spacing.s)
                 .frame(minWidth: 16, minHeight: 16)
-                .background(Capsule().fill(needsYou ? theme.warningFill : theme.hover))
+                .background(Capsule().fill(needsYou ? theme.warning : theme.hover))
                 .accessibilityLabel(needsYou ? "\(count), needs you" : "\(count) unread")
         }
     }

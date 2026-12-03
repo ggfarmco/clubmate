@@ -16,7 +16,7 @@ struct GuideStepRowView: View {
         if let step = node.guideStep() {
             HStack(alignment: .firstTextBaseline, spacing: theme.spacing.m) {
                 Image(systemName: "book")
-                    .foregroundStyle(theme.success)
+                    .foregroundStyle(theme.successInk)
                 Text(step.label)
                     .font(theme.strong)
                     .foregroundStyle(theme.foreground)
@@ -122,20 +122,20 @@ struct TourGlyph: View {
         ZStack {
             switch state {
             case "known":
-                Circle().fill(theme.success)
+                Circle().fill(theme.successInk)
                 Image(systemName: "checkmark")
                     .font(.system(size: size * 0.6, weight: .heavy))
                     .foregroundStyle(theme.background)
             case "shaky":
-                Circle().strokeBorder(theme.warning, lineWidth: 1.5)
+                Circle().strokeBorder(theme.warningInk, lineWidth: 1.5)
                 Circle()
-                    .fill(theme.warning)
+                    .fill(theme.warningInk)
                     .mask(alignment: .trailing) { Rectangle().frame(width: size / 2) }
             case "missed":
-                Circle().strokeBorder(theme.danger, lineWidth: 1.5)
+                Circle().strokeBorder(theme.dangerInk, lineWidth: 1.5)
                 Image(systemName: "xmark")
                     .font(.system(size: size * 0.5, weight: .heavy))
-                    .foregroundStyle(theme.danger)
+                    .foregroundStyle(theme.dangerInk)
             case "current":
                 Circle().strokeBorder(theme.accent, lineWidth: 1.5)
                 Circle().fill(theme.accent).frame(width: size * 0.34, height: size * 0.34)
@@ -371,10 +371,10 @@ struct GuideStripView: View {
     private func chip(_ tour: SDUITour) -> some View {
         Text(tour.stepLabel)
             .font(theme.uiSmall)
-            .foregroundStyle(theme.success)
+            .foregroundStyle(theme.successInk)
             .padding(theme.spacing.badge)
-            .background(RoundedRectangle(cornerRadius: theme.radius.s).fill(theme.toneBg(theme.success)))
-            .overlay(RoundedRectangle(cornerRadius: theme.radius.s).strokeBorder(theme.toneBorder(theme.success)))
+            .background(RoundedRectangle(cornerRadius: theme.radius.s).fill(theme.toneBg(theme.successInk)))
+            .overlay(RoundedRectangle(cornerRadius: theme.radius.s).strokeBorder(theme.toneBorder(theme.successInk)))
             .fixedSize()
             .help(tour.summary)
     }

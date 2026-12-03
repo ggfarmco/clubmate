@@ -142,8 +142,8 @@ private struct DiffFileHeading: View {
                     .help(path)
                     .layoutPriority(1)
             }
-            Text("+\(file.added)").foregroundStyle(theme.success).fixedSize()
-            Text("−\(file.removed)").foregroundStyle(theme.danger).fixedSize()
+            Text("+\(file.added)").foregroundStyle(theme.successInk).fixedSize()
+            Text("−\(file.removed)").foregroundStyle(theme.dangerInk).fixedSize()
         }
         .font(theme.monoSmall)
     }
@@ -191,16 +191,16 @@ private struct DiffLines: View {
 
     private func ink(_ kind: DiffLine.Kind) -> Color {
         switch kind {
-        case .added: theme.success
-        case .removed: theme.danger
+        case .added: theme.successInk
+        case .removed: theme.dangerInk
         default: theme.faint
         }
     }
 
     private func tint(_ kind: DiffLine.Kind) -> Color {
         switch kind {
-        case .added: theme.toneBg(theme.success)
-        case .removed: theme.toneBg(theme.danger)
+        case .added: theme.toneBg(theme.successInk)
+        case .removed: theme.toneBg(theme.dangerInk)
         default: .clear
         }
     }
@@ -298,7 +298,7 @@ struct ToolStatusView: View {
         case .failed:
             Label("Failed", systemImage: "xmark.circle.fill")
                 .font(theme.uiSmall)
-                .foregroundStyle(theme.danger)
+                .foregroundStyle(theme.dangerInk)
         case .cancelled:
             Text("Cancelled")
                 .font(theme.uiSmall)
@@ -306,7 +306,7 @@ struct ToolStatusView: View {
         case .completed:
             Image(systemName: "checkmark")
                 .font(theme.uiSmall)
-                .foregroundStyle(theme.success)
+                .foregroundStyle(theme.successInk)
         case .other:
             EmptyView()
         }
@@ -344,8 +344,8 @@ struct ToolBodyView: View, Equatable {
 
     private func color(_ kind: DiffLine.Kind) -> Color {
         switch kind {
-        case .added: theme.success
-        case .removed: theme.danger
+        case .added: theme.successInk
+        case .removed: theme.dangerInk
         case .hunk: theme.accentInk
         case .context: theme.foreground
         }
@@ -353,8 +353,8 @@ struct ToolBodyView: View, Equatable {
 
     private func tint(_ kind: DiffLine.Kind) -> Color {
         switch kind {
-        case .added: theme.toneBg(theme.success)
-        case .removed: theme.toneBg(theme.danger)
+        case .added: theme.toneBg(theme.successInk)
+        case .removed: theme.toneBg(theme.dangerInk)
         default: .clear
         }
     }

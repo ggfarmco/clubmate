@@ -462,7 +462,7 @@ struct AskDocPageView: View {
     }
 
     private var theme: DocumentTheme {
-        var theme = DocumentTheme.system(dark: scheme == .dark)
+        var theme = DocumentTheme.phone(dark: scheme == .dark)
         if pad {
             theme.top = 0
             theme.inset = PadLayout.margin

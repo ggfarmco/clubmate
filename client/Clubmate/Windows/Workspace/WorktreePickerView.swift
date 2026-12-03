@@ -733,7 +733,7 @@ private struct WorktreeFolderActions: View {
                     HStack(spacing: theme.gutter) {
                         Text(item.id)
                             .font(theme.ui)
-                            .foregroundStyle(item.destructive ? theme.danger : theme.foreground)
+                            .foregroundStyle(item.destructive ? theme.dangerInk : theme.foreground)
                             .lineLimit(1)
                         Spacer(minLength: theme.gutter)
                         Text(item.note)

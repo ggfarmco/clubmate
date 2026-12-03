@@ -28,7 +28,7 @@ struct ToolActionsView: View {
                 .accessibilityValue(expanded ? "Expanded" : "Collapsed")
                 if summary.failed > 0 {
                     Label("\(summary.failed) failed", systemImage: "xmark.circle.fill")
-                        .foregroundStyle(theme.danger)
+                        .foregroundStyle(theme.dangerInk)
                 }
                 if let running = summary.running {
                     ProgressView().controlSize(.mini)
@@ -151,8 +151,8 @@ struct ToolActionLine: View, Equatable {
                 .lineLimit(expanded ? 3 : 1)
                 .truncationMode(.label)
             if let changes {
-                Text("+\(changes.added)").foregroundStyle(theme.success)
-                Text("−\(changes.removed)").foregroundStyle(theme.danger)
+                Text("+\(changes.added)").foregroundStyle(theme.successInk)
+                Text("−\(changes.removed)").foregroundStyle(theme.dangerInk)
             }
         }
     }

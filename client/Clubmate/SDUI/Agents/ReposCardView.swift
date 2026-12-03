@@ -153,12 +153,12 @@ struct ReposCardView: View {
     }
 
     private func rowFill(_ row: SDUIReposRow) -> Color {
-        if row.tone == "danger" { return theme.danger.opacity(Self.failedTint) }
+        if row.tone == "danger" { return theme.dangerInk.opacity(Self.failedTint) }
         return row.cursor && focused ? theme.selected : .clear
     }
 
     private func rowBar(_ row: SDUIReposRow) -> Color? {
-        if row.tone == "danger" { return theme.danger }
+        if row.tone == "danger" { return theme.dangerInk }
         return row.cursor && focused ? theme.accent : nil
     }
 

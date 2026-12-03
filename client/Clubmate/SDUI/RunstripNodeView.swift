@@ -223,17 +223,17 @@ private struct RunGlyph: View {
     var body: some View {
         switch status {
         case .ok:
-            Circle().fill(theme.success).frame(width: 7 * k, height: 7 * k)
+            Circle().fill(theme.successInk).frame(width: 7 * k, height: 7 * k)
         case .failed:
             Image(systemName: "xmark.circle")
                 .resizable()
                 .scaledToFit()
                 .fontWeight(.semibold)
-                .foregroundStyle(theme.danger)
+                .foregroundStyle(theme.dangerInk)
                 .background(Circle().fill(theme.background))
                 .frame(width: 12 * k, height: 12 * k)
         case .missed:
-            Circle().stroke(theme.warning, lineWidth: 1.5 * k).frame(width: 9 * k, height: 9 * k)
+            Circle().stroke(theme.warningInk, lineWidth: 1.5 * k).frame(width: 9 * k, height: 9 * k)
         case .running:
             Image(systemName: "play.fill")
                 .resizable()

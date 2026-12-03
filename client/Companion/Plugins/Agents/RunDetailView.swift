@@ -46,14 +46,14 @@ struct RunDetailView: View {
         .scrollPosition($position)
         .contentMargins(.bottom, navigation.floatingMic(context.model, listening: voice.active) && request == nil ? VoiceButton.floating + 16 : 0, for: .scrollContent)
         .scrollEdgeEffectStyle(.soft, for: .top)
-        .background(Color(.systemGroupedBackground))
+        .background(Color.ground)
         .safeAreaInset(edge: .top, spacing: 0) {
             RequestBannerHost()
                 .padding(.horizontal)
                 .padding(.vertical, 6)
                 .frame(maxWidth: 820)
                 .frame(maxWidth: .infinity)
-                .background(Color(.systemGroupedBackground))
+                .background(Color.ground)
         }
         .overlay {
             if run == nil, let error = store.runErrors[runID] {
@@ -260,13 +260,13 @@ struct RunNodeBadge: View {
                     .font(.system(size: size * 0.55, weight: .bold, design: .rounded))
                     .foregroundStyle(waiting ? Color.onWarning : Color.captionInk)
                     .frame(width: size, height: size)
-                    .background(waiting ? Color.warning : Color(.tertiarySystemFill), in: .rect(cornerRadius: size * 0.22))
+                    .background(waiting ? Color.warning : Color.chipFill, in: .rect(cornerRadius: size * 0.22))
             } else {
                 Image(systemName: symbol)
                     .font(.system(size: size * 0.55, weight: .semibold))
                     .foregroundStyle(waiting ? Color.onWarning : line.tone.color)
                     .frame(width: size, height: size)
-                    .background(waiting ? Color.warning : Color(.tertiarySystemFill), in: .circle)
+                    .background(waiting ? Color.warning : Color.chipFill, in: .circle)
             }
         }
         .accessibilityHidden(true)
@@ -321,7 +321,7 @@ struct RunRequestCard: View {
                     }
                     .scrollBounceBehavior(.basedOnSize)
                     .frame(height: min(max(commandHeight, 44), 160))
-                    .background(Color(.systemGroupedBackground), in: .rect(cornerRadius: 16))
+                    .background(Color.ground, in: .rect(cornerRadius: 16))
                     Text(blocked ?? place)
                         .font(.footnote)
                         .foregroundStyle(Color.captionInk)
@@ -487,7 +487,7 @@ struct RunAlwaysAllowSheet: View {
                     .font(.caption)
                     .foregroundStyle(Color.captionInk)
                 CommandText(text: rule)
-                    .background(Color(.systemGroupedBackground), in: .rect(cornerRadius: 16))
+                    .background(Color.ground, in: .rect(cornerRadius: 16))
             }
             VStack(spacing: 6) {
                 PlainCapsule(title: "Always allow", tint: .primary, action: confirm)

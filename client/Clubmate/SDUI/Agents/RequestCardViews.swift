@@ -45,9 +45,9 @@ struct ConnectRepoCardView: View {
         }
         .font(theme.ui)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: theme.radius.l).fill(theme.toneBg(theme.warning)))
+        .background(RoundedRectangle(cornerRadius: theme.radius.l).fill(theme.toneBg(theme.warningInk)))
         .clipShape(RoundedRectangle(cornerRadius: theme.radius.l))
-        .overlay(RoundedRectangle(cornerRadius: theme.radius.l).stroke(theme.toneBorder(theme.warning), lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: theme.radius.l).stroke(theme.toneBorder(theme.warningInk), lineWidth: 1))
         .blockBar(node.id)
         .focusable()
         .focusEffectDisabled()
@@ -67,7 +67,7 @@ struct ConnectRepoCardView: View {
     private var header: some View {
         HStack(alignment: .firstTextBaseline, spacing: theme.spacing.m) {
             Image(systemName: "folder.badge.plus")
-                .foregroundStyle(theme.warning)
+                .foregroundStyle(theme.warningInk)
             Text(node.string("title") ?? "")
                 .font(theme.strong)
                 .foregroundStyle(theme.foreground)
@@ -323,7 +323,7 @@ struct LandRequestCardView: View {
                 VStack(alignment: .leading, spacing: theme.spacing.s) {
                     HStack(alignment: .firstTextBaseline, spacing: theme.spacing.m) {
                         Image(systemName: "exclamationmark.circle")
-                            .foregroundStyle(theme.warning)
+                            .foregroundStyle(theme.warningInk)
                         Text(node.string("title") ?? "")
                             .font(theme.strong)
                             .foregroundStyle(theme.foreground)
@@ -349,7 +349,7 @@ struct LandRequestCardView: View {
             } else {
                 HStack(alignment: .firstTextBaseline, spacing: theme.spacing.m) {
                     Image(systemName: "arrow.triangle.branch")
-                        .foregroundStyle(theme.warning)
+                        .foregroundStyle(theme.warningInk)
                     Text(node.string("title") ?? "")
                         .font(theme.strong)
                         .foregroundStyle(theme.foreground)
@@ -404,8 +404,8 @@ struct LandRequestCardView: View {
         .font(theme.ui)
         .padding(theme.gutter + theme.spacing.s)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: theme.radius.l).fill(theme.toneBg(theme.warning)))
-        .overlay(RoundedRectangle(cornerRadius: theme.radius.l).stroke(theme.toneBorder(theme.warning), lineWidth: 1))
+        .background(RoundedRectangle(cornerRadius: theme.radius.l).fill(theme.toneBg(theme.warningInk)))
+        .overlay(RoundedRectangle(cornerRadius: theme.radius.l).stroke(theme.toneBorder(theme.warningInk), lineWidth: 1))
         .blockBar(node.id)
         .focusable()
         .focusEffectDisabled()
@@ -724,7 +724,7 @@ private struct ConnectRepoRow: View {
                 .help(text)
         }
         .font(theme.uiSmall)
-        .foregroundStyle(theme.warning)
+        .foregroundStyle(theme.warningInk)
     }
 
     @ViewBuilder

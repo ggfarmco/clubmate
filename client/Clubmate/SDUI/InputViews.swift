@@ -168,7 +168,7 @@ struct ButtonNodeView: View {
         if disabled { return theme.faint }
         switch variant {
         case "primary": return theme.onAccent
-        case "danger": return theme.danger
+        case "danger": return theme.dangerInk
         case "ghost": return hovering ? theme.foreground : theme.text2
         default: return theme.foreground
         }
@@ -185,7 +185,7 @@ struct ButtonNodeView: View {
     private var stroke: Color {
         switch variant {
         case "secondary": theme.borderStrong
-        case "danger": theme.toneBorder(theme.danger)
+        case "danger": theme.toneBorder(theme.dangerInk)
         default: .clear
         }
     }
@@ -874,7 +874,7 @@ private struct FieldChrome: ViewModifier {
     @Environment(\.theme) private var theme
 
     func body(content: Content) -> some View {
-        let tone = error == nil ? theme.accent : theme.danger
+        let tone = error == nil ? theme.accent : theme.dangerInk
         VStack(alignment: .leading, spacing: theme.spacing.xs) {
             content
                 .background(RoundedRectangle(cornerRadius: theme.radius.m).fill(theme.background))
@@ -883,7 +883,7 @@ private struct FieldChrome: ViewModifier {
             if let error {
                 Text(error)
                     .font(theme.uiSmall)
-                    .foregroundStyle(theme.danger)
+                    .foregroundStyle(theme.dangerInk)
                     .lineLimit(1)
                     .truncationMode(.tail)
                     .help(error)

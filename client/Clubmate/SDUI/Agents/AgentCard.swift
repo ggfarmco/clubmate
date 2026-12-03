@@ -49,7 +49,7 @@ struct CardButton: View {
     private var foreground: Color {
         switch tone {
         case .primary: theme.onAccent
-        case .danger: theme.danger
+        case .danger: theme.dangerInk
         case .plain, .ghost: theme.foreground
         }
     }
@@ -57,7 +57,7 @@ struct CardButton: View {
     private var stroke: Color {
         switch tone {
         case .primary: .clear
-        case .danger: theme.toneBorder(theme.danger)
+        case .danger: theme.toneBorder(theme.dangerInk)
         case .plain: theme.borderStrong
         case .ghost: .clear
         }

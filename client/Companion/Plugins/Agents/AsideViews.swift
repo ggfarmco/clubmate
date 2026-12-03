@@ -144,7 +144,7 @@ struct ForkedFromCard: View {
                 MarkdownView(text: quote, markerFont: .footnote)
                     .font(.footnote)
                     .padding(.leading, 10)
-                    .overlay(alignment: .leading) { Capsule().fill(.quaternary).frame(width: 3) }
+                    .overlay(alignment: .leading) { Capsule().fill(Color.chipFill).frame(width: 3) }
             } else {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     if let header = panel?.header, !header.isEmpty {
@@ -167,7 +167,7 @@ struct ForkedFromCard: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)
-        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Color(.separator), style: StrokeStyle(lineWidth: 1.5, dash: [5, 4])))
+        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Color.border, style: StrokeStyle(lineWidth: 1.5, dash: [5, 4])))
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("aside.forked")
     }
@@ -241,7 +241,7 @@ struct AsideStrip: View {
         .padding(.vertical, 6)
         .frame(maxWidth: 820)
         .frame(maxWidth: .infinity)
-        .background(Color(.systemGroupedBackground))
+        .background(Color.ground)
     }
 
     private func chip(_ title: String, on: Bool, marked: Bool, action: @escaping () -> Void) -> some View {
@@ -463,7 +463,7 @@ struct SendBackSheet: View {
                             .lineLimit(3)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(10)
-                            .background(text == body ? Color.accentColor.opacity(0.22) : Color.surface2, in: .rect(cornerRadius: 12))
+                            .background(text == body ? Color.selectedRow : Color.surface2, in: .rect(cornerRadius: 12))
                             .contentShape(.rect)
                     }
                     .buttonStyle(.plain)

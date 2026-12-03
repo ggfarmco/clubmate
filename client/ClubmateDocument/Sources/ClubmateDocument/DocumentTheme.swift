@@ -49,15 +49,19 @@ public struct DocumentTheme: Hashable, Sendable {
     public static let bundledMonoFont = "\"\(BundledFonts.mono)\", " + monoFont
 
     public static func system(dark: Bool) -> DocumentTheme {
-        dark
-            ? DocumentTheme(background: "#000000", text: "#FFFFFF", muted: "#98989F", accent: "#A6D85B", border: "#38383A", codeBackground: "#1C1C1E", success: "#4FB3A0", warning: "#F2B84B", danger: "#FF6B5E", fontSize: 17, dark: true)
-            : DocumentTheme(background: "#FFFFFF", text: "#000000", muted: "#6C6C70", accent: "#357A27", border: "#D1D1D6", codeBackground: "#F2F2F7", success: "#1F7F70", warning: "#B5761E", danger: "#C93A30", fontSize: 17, dark: false)
+        DocumentTheme(dark ? DocumentBase.systemDark : DocumentBase.systemLight, fontSize: 17, dark: dark)
     }
 
     public static func mate(dark: Bool) -> DocumentTheme {
-        dark
-            ? DocumentTheme(background: "#151B17", text: "#E3E3D3", muted: "#7D8077", accent: "#A6D85B", border: "#2E332E", codeBackground: "#232924", success: "#4FB3A0", warning: "#F2B84B", danger: "#FF6B5E", font: bundledMonoFont, fontSize: 13, dark: true)
-            : DocumentTheme(background: "#F6F1E6", text: "#2B2A22", muted: "#7E7C72", accent: "#357A27", border: "#DED9CE", codeBackground: "#E8E3D8", success: "#1F7F70", warning: "#B5761E", danger: "#C93A30", font: bundledMonoFont, fontSize: 13, dark: false)
+        DocumentTheme(dark ? DocumentBase.mateDark : DocumentBase.mateLight, font: bundledMonoFont, fontSize: 13, dark: dark)
+    }
+
+    private init(_ colours: DocumentColours, font: String = DocumentTheme.systemFont, fontSize: Double, dark: Bool) {
+        self.init(
+            background: colours.background, text: colours.text, muted: colours.muted, accent: colours.accent, border: colours.border,
+            codeBackground: colours.codeBackground, success: colours.success, warning: colours.warning, danger: colours.danger,
+            font: font, fontSize: fontSize, dark: dark
+        )
     }
 
     public var css: String {
