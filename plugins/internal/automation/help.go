@@ -2,6 +2,7 @@ package automation
 
 import (
 	"context"
+	"slices"
 	"strconv"
 
 	"clubmate/pkg/pluginsdk"
@@ -53,4 +54,14 @@ func HelpSelection[P Entry[P]](ctx context.Context, h *pluginsdk.Host, workspace
 		return none, HelpID, nil
 	}
 	return Selection(ctx, h, workspace, items)
+}
+
+func HelpParam[P Entry[P]](items []P, id string) P {
+	var none P
+	if id == HelpID || len(items) == 0 {
+		return none
+	}
+	resolved := resolve(items, id)
+	i := slices.IndexFunc(items, func(p P) bool { return p.Action().ID == resolved })
+	return items[i]
 }

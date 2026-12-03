@@ -50,6 +50,8 @@ type Store struct {
 
 	dropped map[string]struct{}
 	faults  atomic.Pointer[map[string]func() error]
+	onPut   func(SlotView)
+	onWatch func(workspaceID string)
 }
 
 type Subscription struct {
@@ -74,6 +76,18 @@ func NewStore() *Store {
 func (s *Store) OnRender(slot string, fn func() error) (remove func()) {
 	s.setFault(slot, fn)
 	return func() { s.setFault(slot, nil) }
+}
+
+func (s *Store) OnPut(fn func(SlotView)) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.onPut = fn
+}
+
+func (s *Store) OnWatch(fn func(workspaceID string)) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.onWatch = fn
 }
 
 func (s *Store) setFault(slot string, fn func() error) {
@@ -168,12 +182,22 @@ func (s *Store) refuse(ctx context.Context, workspaceID, slot, owner string, cau
 	if err != nil {
 		return 0, cause
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if _, shown := s.slots[slotKey{workspaceID, slot}]; !shown {
-		_, _ = s.putLocked(ctx, SlotView{WorkspaceID: workspaceID, Slot: slot, Owner: owner, Tree: tree, index: indexOrNil(tree)}, 0)
-	}
+	s.showUnlessShown(ctx, SlotView{WorkspaceID: workspaceID, Slot: slot, Owner: owner, Tree: tree, index: indexOrNil(tree)})
 	return 0, cause
+}
+
+func (s *Store) showUnlessShown(ctx context.Context, view SlotView) {
+	s.mu.Lock()
+	_, shown := s.slots[slotKey{view.WorkspaceID, view.Slot}]
+	var err error
+	if !shown {
+		view.Rev, err = s.putLocked(ctx, view, 0)
+	}
+	hook := s.onPut
+	s.mu.Unlock()
+	if !shown && err == nil && hook != nil {
+		hook(view)
+	}
 }
 
 func clipRefusal(text string) string {
@@ -186,8 +210,14 @@ func clipRefusal(text string) string {
 
 func (s *Store) put(ctx context.Context, view SlotView, base int64) (int64, error) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.putLocked(ctx, view, base)
+	rev, err := s.putLocked(ctx, view, base)
+	hook := s.onPut
+	s.mu.Unlock()
+	if err == nil && hook != nil {
+		view.Rev = rev
+		hook(view)
+	}
+	return rev, err
 }
 
 func (s *Store) putLocked(ctx context.Context, view SlotView, base int64) (int64, error) {
@@ -214,8 +244,28 @@ func (s *Store) Get(workspaceID string) []SlotView {
 	return s.viewsLocked(workspaceID)
 }
 
+func (s *Store) View(workspaceID, slot string) (SlotView, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	view, ok := s.slots[slotKey{workspaceID, slot}]
+	return view, ok
+}
+
+func (s *Store) Watched(workspaceID string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.watchersLocked(workspaceID) > 0
+}
+
 func (s *Store) ClearOwner(owner string) {
 	s.clear(func(_ slotKey, view SlotView) bool { return view.Owner == owner })
+}
+
+func (s *Store) isDropped(workspaceID string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_, gone := s.dropped[workspaceID]
+	return gone
 }
 
 func (s *Store) DropWorkspace(workspaceID string) {
@@ -226,6 +276,14 @@ func (s *Store) DropWorkspace(workspaceID string) {
 }
 
 func (s *Store) Subscribe(workspaceID string) (*Subscription, error) {
+	sub, hook := s.subscribe(workspaceID)
+	if hook != nil {
+		hook(workspaceID)
+	}
+	return sub, nil
+}
+
+func (s *Store) subscribe(workspaceID string) (*Subscription, func(string)) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	sub := &Subscription{store: s, workspace: workspaceID, ready: make(chan struct{}, 1)}
@@ -233,7 +291,10 @@ func (s *Store) Subscribe(workspaceID string) (*Subscription, error) {
 	for _, view := range s.viewsLocked(workspaceID) {
 		sub.pushLocked(view)
 	}
-	return sub, nil
+	if s.watchersLocked(workspaceID) > 1 {
+		return sub, nil
+	}
+	return sub, s.onWatch
 }
 
 func (v SlotView) AppendJSON(dst []byte) []byte {
@@ -283,15 +344,25 @@ func (sub *Subscription) Take() ([]SlotView, bool) {
 }
 
 func (sub *Subscription) Close() {
+	if hook := sub.end(); hook != nil {
+		hook(sub.workspace)
+	}
+}
+
+func (sub *Subscription) end() func(string) {
 	sub.store.mu.Lock()
 	defer sub.store.mu.Unlock()
 	if sub.ended {
-		return
+		return nil
 	}
 	sub.ended = true
 	sub.pending = nil
 	delete(sub.store.subs, sub)
 	close(sub.ready)
+	if sub.store.watchersLocked(sub.workspace) > 0 {
+		return nil
+	}
+	return sub.store.onWatch
 }
 
 func (s *Store) clear(match func(slotKey, SlotView) bool) {
@@ -318,6 +389,16 @@ func (s *Store) clear(match func(slotKey, SlotView) bool) {
 	for _, view := range cleared {
 		s.notifyLocked(view)
 	}
+}
+
+func (s *Store) watchersLocked(workspaceID string) int {
+	n := 0
+	for sub := range s.subs {
+		if sub.workspace == workspaceID {
+			n++
+		}
+	}
+	return n
 }
 
 func (s *Store) viewsLocked(workspaceID string) []SlotView {

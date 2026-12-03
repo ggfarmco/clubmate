@@ -61,6 +61,8 @@ type spec struct {
 	props       map[string]propCheck
 	children    childRule
 	interactive bool
+	version     int
+	bind        map[string]sdui.ExprType
 	prepare     func(c *validator, props map[string]any)
 	check       func(c *validator, n sdui.Node) error
 }
@@ -190,7 +192,7 @@ var (
 	sparkFields = map[string]propCheck{"values": sparkValues, "max": positive}
 	sparkHeight = number(func(n float64) bool { return n >= minSparkHeight && n <= maxSparkHeight }, fmt.Sprintf("a number within %d…%d", minSparkHeight, maxSparkHeight))
 
-	catalog = map[string]spec{
+	catalog = completeCatalog(map[string]spec{
 		"stack":   {required: []string{"direction"}, props: map[string]propCheck{"direction": oneOf(directions), "align": oneOf(alignments), "gap": nonNegative, "inset": oneOf(insets), "notes": isBool, "twoRows": isBool, "footer": isString}, children: anyChildren},
 		"split":   {required: []string{"direction"}, props: map[string]propCheck{"direction": oneOf(directions)}, children: childRule{min: 2, max: 4}},
 		"scroll":  {props: map[string]propCheck{"fit": isBool}, children: childRule{min: 1, max: 1}},
@@ -204,25 +206,25 @@ var (
 		},
 		"list": {
 			required:    []string{"items"},
-			props:       map[string]propCheck{"items": listOf(itemCheck), "selected": isString, "action": actionCheck, "focus": isString, "filter": listFilterCheck, "query": isString, "create": listCreateCheck},
+			props:       withWindow(map[string]propCheck{"items": listOf(itemCheck), "selected": isString, "action": actionCheck, "focus": isString, "filter": listFilterCheck, "query": isString, "create": listCreateCheck}),
 			children:    noChildren,
 			interactive: true,
 		},
 		"tree": {
 			required:    []string{"items"},
-			props:       map[string]propCheck{"items": listOf(treeItemCheck), "selected": isString, "action": actionCheck, "dock": listOf(treeDockCheck), "hold": isString},
+			props:       withWindow(map[string]propCheck{"items": listOf(treeItemCheck), "selected": isString, "action": actionCheck, "dock": listOf(treeDockCheck), "hold": isString}),
 			children:    noChildren,
 			interactive: true,
 		},
 		"table": {
 			required: []string{"columns", "rows"},
-			props: map[string]propCheck{
+			props: withWindow(map[string]propCheck{
 				"columns":  maxLen(maxTableColumns, listOf(columnCheck)),
 				"rows":     maxLen(maxTableRows, listOf(tableRowCheck)),
 				"selected": isString,
 				"sort":     sortCheck,
 				"action":   actionCheck,
-			},
+			}),
 			children:    noChildren,
 			interactive: true,
 			prepare:     func(c *validator, props map[string]any) { c.columns, _ = props["columns"].([]any) },
@@ -304,7 +306,7 @@ var (
 			props:    map[string]propCheck{"text": isString, "icon": isString},
 			children: childRule{min: 1, max: 2, only: []string{"button"}},
 		},
-		"transcript": {props: map[string]propCheck{"center": isBool, "anchor": isString, "anchorRev": countNumber, "asideAction": actionCheck}, children: anyChildren},
+		"transcript": {props: withWindow(map[string]propCheck{"center": isBool, "anchor": isString, "anchorRev": countNumber, "asideAction": actionCheck}), children: anyChildren},
 		"message": {
 			required: []string{"role", "text"},
 			props:    map[string]propCheck{"role": oneOf(messageRoles), "text": isString, "attachments": attachmentsCheck, "from": isString, "seconds": countNumber, "open": isBool, "heard": isString, "docLinks": stringMap, "docCards": docCardsCheck, "images": imageRefsCheck, "imageLinks": stringMap, "codeLinks": codeLinksCheck, "taskLinks": stringMap, "sending": isBool, "gate": gateMessageCheck, "handoff": objectCheck(nil, map[string]propCheck{"to": isString})},
@@ -454,10 +456,11 @@ var (
 			children:    noChildren,
 			interactive: true,
 		},
-	}
+	})
 )
 
 type validator struct {
+	screen  bool
 	nodes   int
 	depth   int
 	sparks  int
@@ -471,6 +474,16 @@ func Validate(n sdui.Node) error {
 	v := &validator{ids: map[string]struct{}{}}
 	v.path = append(v.path, pathStep{index: -1, typ: n.Type})
 	return v.node(n, 1)
+}
+
+func validateScreenTree(n sdui.Node) error {
+	v := &validator{screen: true, ids: map[string]struct{}{}}
+	v.path = append(v.path, pathStep{index: -1, typ: n.Type})
+	return v.node(n, 1)
+}
+
+func hasV2Fields(n sdui.Node) bool {
+	return n.When != nil || n.Fallback != nil || len(n.On) > 0 || len(n.Bind) > 0 || n.ShowIf != ""
 }
 
 func CheckShortcut(combo string) error {
@@ -493,6 +506,9 @@ func (v *validator) node(n sdui.Node, depth int) error {
 		return v.invalid("%v", err)
 	}
 	v.depth = depth
+	if !v.screen && hasV2Fields(n) {
+		return v.invalid("v2 field in a slot tree")
+	}
 	sp, ok := catalog[n.Type]
 	if !ok {
 		return v.invalid("unknown type %q", n.Type)
@@ -518,6 +534,13 @@ func (v *validator) node(n sdui.Node, depth int) error {
 		}
 		v.path = v.path[:len(v.path)-1]
 	}
+	if n.Fallback != nil {
+		v.path = append(v.path, pathStep{index: fallbackStep, typ: n.Fallback.Type})
+		if err := v.node(*n.Fallback, depth+1); err != nil {
+			return err
+		}
+		v.path = v.path[:len(v.path)-1]
+	}
 	return nil
 }
 
@@ -527,6 +550,9 @@ func (v *validator) identity(n sdui.Node, sp spec) error {
 			return v.invalid("missing id")
 		}
 		return nil
+	}
+	if v.screen && strings.Contains(n.ID, "#") {
+		return v.invalid("id %q contains #", n.ID)
 	}
 	if _, dup := v.ids[n.ID]; dup {
 		return v.invalid("duplicate id %q", n.ID)
@@ -626,6 +652,8 @@ func jsonNative(v any) bool {
 	return false
 }
 
+const fallbackStep = -2
+
 type pathStep struct {
 	index int
 	typ   string
@@ -636,6 +664,9 @@ func (v *validator) invalid(format string, args ...any) error {
 	for _, st := range v.path {
 		if st.index >= 0 {
 			b.WriteString("[" + strconv.Itoa(st.index) + "].")
+		}
+		if st.index == fallbackStep {
+			b.WriteString(".fallback.")
 		}
 		b.WriteString(st.typ)
 	}

@@ -17,8 +17,17 @@ import (
 	"github.com/spf13/cobra"
 
 	internalsdui "clubmate/internal/sdui"
+	"clubmate/pkg/contract"
 	"clubmate/pkg/sdui"
 )
+
+type uiActOptions struct {
+	workspaceID string
+	params      []string
+	node        string
+	value       string
+	requestID   string
+}
 
 type uiEventOptions struct {
 	workspaceID string
@@ -30,7 +39,7 @@ type uiEventOptions struct {
 
 func (a *app) uiCmd() *cobra.Command {
 	cmd := &cobra.Command{Use: "ui", Short: "Inspect and drive plugin UI"}
-	cmd.AddCommand(a.uiSectionsCmd(), a.uiDumpCmd(), a.uiEventCmd(), a.uiSnapshotCmd(), a.uiPresentCmd(), a.uiKeyCmd(), a.uiPointerCmd("click"), a.uiPointerCmd("hover"), a.uiPointerCmd("drag"), a.uiPointerCmd("menu"), a.uiPointerCmd("scroll"), a.uiPointerCmd("drop"))
+	cmd.AddCommand(a.uiSectionsCmd(), a.uiScreensCmd(), a.uiOpenCmd(), a.uiActCmd(), a.uiDumpCmd(), a.uiEventCmd(), a.uiSnapshotCmd(), a.uiPresentCmd(), a.uiKeyCmd(), a.uiPointerCmd("click"), a.uiPointerCmd("hover"), a.uiPointerCmd("drag"), a.uiPointerCmd("menu"), a.uiPointerCmd("scroll"), a.uiPointerCmd("drop"))
 	return cmd
 }
 
@@ -111,6 +120,56 @@ func (a *app) uiEventCmd() *cobra.Command {
 		_ = cmd.MarkFlagRequired(name)
 	}
 	return cmd
+}
+
+func (a *app) uiActCmd() *cobra.Command {
+	var opts uiActOptions
+	cmd := &cobra.Command{
+		Use:   "act <route> <action>",
+		Short: "Send an action of an SDUI v2 screen to the plugin owning its route",
+		Long: "Send an action of an SDUI v2 screen to the plugin owning its route (ui.act) and print {result?, revs?, nav?}.\n" +
+			"In an agent session the session is the caller: an action with a confirm is refused, and so is every action on a screen that nobody has open.",
+		Args: cobra.ExactArgs(2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return a.uiAct(cmd.Context(), args[0], args[1], opts)
+		},
+	}
+	cmd.Flags().StringVar(&opts.workspaceID, "workspace", "", "workspace id (default $"+contract.WorkspaceEnv+"; empty for an app-scope screen)")
+	cmd.Flags().StringArrayVar(&opts.params, "param", nil, "screen param as name=value (repeatable)")
+	cmd.Flags().StringVar(&opts.node, "node", "", "node id")
+	cmd.Flags().StringVar(&opts.value, "value", "", "event value as JSON")
+	cmd.Flags().StringVar(&opts.requestID, "request-id", "", "request id passed on to the plugin")
+	return cmd
+}
+
+func (a *app) uiAct(ctx context.Context, route, action string, opts uiActOptions) error {
+	params, err := screenParams(opts.params)
+	if err != nil {
+		return err
+	}
+	req := withCaller(map[string]any{"route": route, "params": params, "action": action})
+	if opts.node != "" {
+		req["nodeId"] = opts.node
+	}
+	if opts.requestID != "" {
+		req["requestId"] = opts.requestID
+	}
+	if err := setJSONParam(req, "value", opts.value); err != nil {
+		return err
+	}
+	c, err := a.dial(ctx)
+	if err != nil {
+		return err
+	}
+	defer c.Close()
+	if req["workspaceId"], err = screenWorkspace(ctx, c, route, opts.workspaceID); err != nil {
+		return err
+	}
+	var res json.RawMessage
+	if err := c.Call(ctx, "ui.act", req, &res); err != nil {
+		return err
+	}
+	return a.render(res, func(w io.Writer) { fmt.Fprintln(w, string(res)) })
 }
 
 func (a *app) callAndPrint(ctx context.Context, method string, params any) error {

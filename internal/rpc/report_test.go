@@ -83,7 +83,7 @@ func newReportFixture(t *testing.T) *reportFixture {
 	require.NoError(t, err)
 	h.Start(t)
 	f := &reportFixture{h: h, ws: ws, folder: folder, router: &reportRouter{Router: plugin.NewRouter(h.Sup)}}
-	h.Srv.SetUI(h.Store, internalsdui.NewSections(nil), f.router)
+	h.Srv.SetUI(h.Store, internalsdui.NewSections(nil), h.Routes, h.Screens, f.router)
 	f.app = newReportApp(t, h)
 	return f
 }

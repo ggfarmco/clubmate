@@ -57,6 +57,8 @@ type hub struct {
 	mu      sync.Mutex
 	streams map[*stream]struct{}
 	spaces  map[string]*space
+	subs    map[string]screenSlot
+	orphans orphanFrames
 }
 
 type stream struct {
@@ -68,7 +70,9 @@ type stream struct {
 	lagged  chan struct{}
 	lagging bool
 	ui      *uiQueue
+	ui2     *frameQueue
 	watch   map[string][]string
+	screens map[string]phoneScreen
 	done    chan struct{}
 	once    sync.Once
 	reason  string
@@ -82,11 +86,11 @@ type wireEvent struct {
 }
 
 func newHub(changed func()) *hub {
-	return &hub{changed: changed, streams: map[*stream]struct{}{}, spaces: map[string]*space{}}
+	return &hub{changed: changed, streams: map[*stream]struct{}{}, spaces: map[string]*space{}, subs: map[string]screenSlot{}}
 }
 
 func (h *hub) open(device, path string, probe bool, valid func() bool) (*stream, bool) {
-	st := &stream{id: rand.Text(), device: device, path: path, probe: probe, events: make(chan pluginsdk.Event, streamBuffer), lagged: make(chan struct{}, 1), ui: newUIQueue(), watch: map[string][]string{}, done: make(chan struct{})}
+	st := &stream{id: rand.Text(), device: device, path: path, probe: probe, events: make(chan pluginsdk.Event, streamBuffer), lagged: make(chan struct{}, 1), ui: newUIQueue(), ui2: newFrameQueue(), watch: map[string][]string{}, screens: map[string]phoneScreen{}, done: make(chan struct{})}
 	h.mu.Lock()
 	if !valid() {
 		h.mu.Unlock()
@@ -108,18 +112,19 @@ func (h *hub) open(device, path string, probe bool, valid func() bool) (*stream,
 	return st, true
 }
 
-func (h *hub) close(st *stream) []string {
+func (h *hub) close(st *stream) ([]string, []phoneScreen) {
 	st.stop()
 	h.mu.Lock()
 	delete(h.streams, st)
 	watched := slices.Sorted(maps.Keys(st.watch))
 	clear(st.watch)
+	screens := h.dropScreensLocked(st)
 	last := !h.connectedLocked(st.device)
 	h.mu.Unlock()
 	if last {
 		h.changed()
 	}
-	return watched
+	return watched, screens
 }
 
 func (h *hub) publish(ev pluginsdk.Event) {
@@ -296,6 +301,21 @@ func (s *server) events(w http.ResponseWriter, r *http.Request, d device) {
 				if !s.send(rc, w, uiSSEFrame(view)) {
 					return
 				}
+			}
+		case <-st.ui2.ready:
+			for _, f := range st.ui2.take() {
+				data, ok := ui2SSEFrame(f)
+				rev, hasRev := frameRev(f.frame)
+				if !ok || !hasRev {
+					if data, found := s.dropBrokenScreen(r.Context(), st, f); found && !s.send(rc, w, data) {
+						return
+					}
+					continue
+				}
+				if !s.send(rc, w, data) {
+					return
+				}
+				s.ackFrame(r.Context(), f, rev)
 			}
 		case <-ping.C:
 			if !valid() {

@@ -15,8 +15,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	isdui "clubmate/internal/sdui"
 	"clubmate/internal/testutil"
 	"clubmate/pkg/sdui"
+	"clubmate/plugins/internal/automation"
 )
 
 const (
@@ -425,6 +427,13 @@ func TestOnlyRealWorkspaceDeletionDropsJobs(t *testing.T) {
 	testutil.Eventually(t, func() bool { return !stored() }, wait)
 }
 
+func formValue(n sdui.Node, id string) any {
+	for _, field := range nodesWithID(n, id) {
+		return field.Props["value"]
+	}
+	return nil
+}
+
 func nodesWithID(n sdui.Node, id string) []sdui.Node {
 	return nodesWhere(n, func(c sdui.Node) bool { return c.ID == id })
 }
@@ -677,4 +686,172 @@ func TestCronAgentModelFields(t *testing.T) {
 	f.h.Event(t, f.workspace, "cron.main", added.ID+"/save", "save", values)
 	f.h.WaitSlot(t, f.workspace, "cron.main", func(n sdui.Node) bool { return len(nodesWithID(n, added.ID+"/save")) == 0 })
 	assert.Equal(t, map[string]string{"agent": "claude", "prompt": "Audit"}, shownArgs())
+}
+
+func selectedJob(n sdui.Node) string {
+	trees := nodesWithType(n, "tree")
+	if len(trees) != 1 {
+		return ""
+	}
+	selected, _ := trees[0].Props["selected"].(string)
+	return selected
+}
+
+func cronPID(t *testing.T, f *fixture) int {
+	t.Helper()
+	for _, st := range f.h.Sup.Statuses() {
+		if st.ID == "cron" {
+			return st.PID
+		}
+	}
+	return 0
+}
+
+func headerTitle(t *testing.T, frame isdui.Frame) string {
+	t.Helper()
+	var tree sdui.Node
+	require.NoError(t, json.Unmarshal(frame.Tree, &tree))
+	headers := nodesWithType(tree, "header")
+	if len(headers) == 0 {
+		return ""
+	}
+	title, _ := headers[0].Props["title"].(string)
+	return title
+}
+
+func TestDuplicateSelectsTheCopy(t *testing.T) {
+	f := newFixture(t)
+	var added job
+	require.NoError(t, f.run(t, "cron.add", ping(nil), &added))
+	f.h.WaitSlot(t, f.workspace, "cron.sidebar", func(n sdui.Node) bool { return selectedJob(n) == added.ID })
+
+	f.h.Event(t, f.workspace, "cron.sidebar", "jobs", "duplicate", added.ID)
+
+	jobs := f.list(t)
+	require.Len(t, jobs, 2)
+	copied := jobs[slices.IndexFunc(jobs, func(j job) bool { return j.ID != added.ID })]
+	f.h.WaitSlot(t, f.workspace, "cron.sidebar", func(n sdui.Node) bool { return selectedJob(n) == copied.ID })
+	f.h.WaitSlot(t, f.workspace, "cron.main", func(n sdui.Node) bool { return len(nodesWithID(n, copied.ID+"/edit")) == 1 })
+}
+
+func TestTwoOpenJobsRenderIndependently(t *testing.T) {
+	f := newFixture(t)
+	var first, second job
+	require.NoError(t, f.run(t, "cron.add", ping(map[string]any{"name": "first"}), &first))
+	require.NoError(t, f.run(t, "cron.add", ping(map[string]any{"name": "second"}), &second))
+	a := f.h.OpenScreen(t, f.workspace, "cron.job", sdui.Params{"id": first.ID})
+	b := f.h.OpenScreen(t, f.workspace, "cron.job", sdui.Params{"id": second.ID})
+
+	f.h.WaitScreen(t, a, func(fr isdui.Frame) bool { return fr.Tree != nil && headerTitle(t, fr) == "first" })
+	f.h.WaitScreen(t, b, func(fr isdui.Frame) bool { return fr.Tree != nil && headerTitle(t, fr) == "second" })
+}
+
+func TestOpenJobIsRenderedAgainAfterAPluginRestart(t *testing.T) {
+	f := newFixture(t)
+	var added job
+	require.NoError(t, f.run(t, "cron.add", ping(nil), &added))
+	f.h.WaitSlot(t, f.workspace, "cron.main", func(n sdui.Node) bool { return len(nodesWithID(n, added.ID+"/json")) == 1 })
+	f.h.Event(t, f.workspace, "cron.main", added.ID+"/json", "json", nil)
+	sub := f.h.OpenScreen(t, f.workspace, "cron.job", sdui.Params{"id": added.ID})
+	before := f.h.WaitScreen(t, sub, func(fr isdui.Frame) bool { return fr.Tree != nil })
+	pid := cronPID(t, f)
+	require.NotZero(t, pid)
+
+	require.NoError(t, syscall.Kill(pid, syscall.SIGKILL))
+
+	testutil.Eventually(t, func() bool { return cronPID(t, f) != 0 && cronPID(t, f) != pid }, restartWait)
+	f.h.WaitScreen(t, sub, func(fr isdui.Frame) bool { return fr.Rev > before.Rev && !fr.Gone && (fr.Stale == nil || !*fr.Stale) })
+	f.h.WaitSlotWithin(t, f.workspace, "cron.main", restartWait, func(n sdui.Node) bool {
+		return len(nodesWhere(n, func(c sdui.Node) bool {
+			text, _ := c.Props["text"].(string)
+			return strings.Contains(text, `"message": "hi"`)
+		})) == 1
+	})
+}
+
+func TestOldSelectionIsMigrated(t *testing.T) {
+	f := newFixture(t)
+	var first, second job
+	require.NoError(t, f.run(t, "cron.add", ping(map[string]any{"name": "first"}), &first))
+	require.NoError(t, f.run(t, "cron.add", ping(map[string]any{"name": "second"}), &second))
+	require.NoError(t, f.h.KV.Set(t.Context(), "cron", "selected/"+f.workspace, json.RawMessage(`"`+second.ID+`"`)))
+
+	require.NoError(t, f.h.Sup.Restart("cron"))
+
+	f.h.WaitSlotWithin(t, f.workspace, "cron.sidebar", restartWait, func(n sdui.Node) bool { return selectedJob(n) == second.ID })
+	testutil.Eventually(t, func() bool {
+		_, found, err := f.h.KV.Get(t.Context(), "cron", "selected/"+f.workspace)
+		require.NoError(t, err)
+		return !found
+	}, wait)
+	stored, found, err := f.h.KV.Get(t.Context(), "@core", "legacy/"+f.workspace+"/cron.sidebar")
+	require.NoError(t, err)
+	assert.True(t, found)
+	assert.JSONEq(t, `"`+second.ID+`"`, string(stored))
+}
+
+func TestSelectingAnotherJobClosesTheEditForm(t *testing.T) {
+	f := newFixture(t)
+	var first, second job
+	require.NoError(t, f.run(t, "cron.add", ping(map[string]any{"name": "first"}), &first))
+	require.NoError(t, f.run(t, "cron.add", ping(map[string]any{"name": "second"}), &second))
+	f.h.WaitSlot(t, f.workspace, "cron.main", func(n sdui.Node) bool { return len(nodesWithID(n, first.ID+"/edit")) == 1 })
+	f.h.Event(t, f.workspace, "cron.main", first.ID+"/edit", "edit", nil)
+	f.h.WaitSlot(t, f.workspace, "cron.main", func(n sdui.Node) bool { return len(nodesWithID(n, first.ID+"/save")) == 1 })
+
+	f.h.Event(t, f.workspace, "cron.sidebar", "jobs", "select", second.ID)
+	f.h.WaitSlot(t, f.workspace, "cron.main", func(n sdui.Node) bool { return len(nodesWithID(n, second.ID+"/edit")) == 1 })
+	f.h.Event(t, f.workspace, "cron.sidebar", "jobs", "select", first.ID)
+
+	f.h.WaitSlot(t, f.workspace, "cron.main", func(n sdui.Node) bool {
+		return len(nodesWithID(n, first.ID+"/edit")) == 1 && len(nodesWithID(n, first.ID+"/save")) == 0
+	})
+}
+
+func TestSelectingTheSelectedJobClosesTheEditFormAndDropsTheDraft(t *testing.T) {
+	f := newFixture(t)
+	var added job
+	require.NoError(t, f.run(t, "cron.add", ping(nil), &added))
+	f.h.WaitSlot(t, f.workspace, "cron.main", func(n sdui.Node) bool { return len(nodesWithID(n, added.ID+"/edit")) == 1 })
+	f.h.Event(t, f.workspace, "cron.main", added.ID+"/edit", "edit", nil)
+	f.h.WaitSlot(t, f.workspace, "cron.main", func(n sdui.Node) bool { return len(nodesWithID(n, added.ID+"/save")) == 1 })
+	f.h.Event(t, f.workspace, "cron.main", added.ID+"/save", "save", map[string]string{"name": "typed", "schedule": "nope"})
+	f.h.WaitSlot(t, f.workspace, "cron.main", func(n sdui.Node) bool { return formValue(n, "name") == "typed" })
+
+	f.h.Event(t, f.workspace, "cron.sidebar", "jobs", "select", added.ID)
+
+	f.h.WaitSlot(t, f.workspace, "cron.main", func(n sdui.Node) bool {
+		return len(nodesWithID(n, added.ID+"/edit")) == 1 && len(nodesWithID(n, added.ID+"/save")) == 0
+	})
+	require.NoError(t, f.h.KV.Set(t.Context(), "cron", automation.OpenKey(automation.ActEdit, f.workspace), []byte(`"`+added.ID+`"`)))
+	require.NoError(t, f.run(t, "cron.pause", map[string]any{"id": added.ID}, nil))
+	f.h.WaitSlot(t, f.workspace, "cron.main", func(n sdui.Node) bool { return formValue(n, "name") == "ping" })
+}
+
+func TestLegacySeedRefusesAnotherPlugin(t *testing.T) {
+	f := newFixture(t)
+	seed := map[string]string{"workspaceId": f.workspace, "slot": "cron.sidebar", "row": "cj_x"}
+
+	err := f.h.PluginCall(t, "backlog", "ui.legacy.seed", seed)
+
+	require.ErrorContains(t, err, "not a list slot of this plugin")
+	_, found, err := f.h.KV.Get(t.Context(), "@core", "legacy/"+f.workspace+"/cron.sidebar")
+	require.NoError(t, err)
+	assert.False(t, found)
+}
+
+func TestShowLogOfAStaleIDOpensTheShownJob(t *testing.T) {
+	f := newFixture(t)
+	var added job
+	require.NoError(t, f.run(t, "cron.add", ping(nil), &added))
+	sub := f.h.OpenScreen(t, f.workspace, "cron.job", sdui.Params{"id": "cj_gone"})
+	f.h.WaitScreen(t, sub, func(fr isdui.Frame) bool { return fr.Tree != nil && headerTitle(t, fr) == "ping" })
+
+	act := map[string]any{"workspaceId": f.workspace, "route": "cron.job", "params": sdui.Params{"id": "cj_gone"}, "nodeId": "history", "action": "showLog", "value": "r1"}
+	require.NoError(t, f.h.Client(t).Call(t.Context(), "ui.act", act, nil))
+
+	stored, found, err := f.h.KV.Get(t.Context(), "cron", "runJson/"+f.workspace)
+	require.NoError(t, err)
+	assert.True(t, found)
+	assert.JSONEq(t, `"`+added.ID+`"`, string(stored))
 }

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"sync"
@@ -11,6 +12,7 @@ import (
 	"clubmate/pkg/contract"
 	"clubmate/pkg/id"
 	"clubmate/pkg/pluginsdk"
+	"clubmate/pkg/sdui"
 	"clubmate/plugins/internal/agentcall"
 	"clubmate/plugins/internal/agentpick"
 	"clubmate/plugins/internal/agentsapi"
@@ -107,6 +109,12 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 		}
 	}
 	a.mu.Unlock()
+	logError(automation.MoveSelections(ctx, h, sidebarSlot))
+	h.Screen(listRoute, a.listScreen)
+	h.Screen(jobRoute, a.jobScreen)
+	h.On(listRoute, actDuplicate, a.duplicateAction)
+	h.On(jobRoute, actDuplicate, a.duplicateAction)
+	h.OnClose(jobRoute, a.jobClosed)
 	ready, err := h.Publish(ctx, h.PluginID()+".ready", nil)
 	if err != nil {
 		return err
@@ -172,8 +180,8 @@ func (a *app) uiEvent(ctx context.Context, _ *pluginsdk.Host, ev pluginsdk.UIEve
 		return nil, ctx.Err()
 	}
 	var id string
-	switch ev.Slot {
-	case mainSlot:
+	switch ev.Route {
+	case jobRoute:
 		if ev.NodeID == kindsID {
 			return nil, a.askFromRow(ctx, ev)
 		}
@@ -210,7 +218,10 @@ func (a *app) uiEvent(ctx context.Context, _ *pluginsdk.Host, ev pluginsdk.UIEve
 			return a.revealOwner(ctx, ev.WorkspaceID, target)
 		}
 		id = target
-	case sidebarSlot:
+	case listRoute:
+		if ev.Action == actSelect {
+			return nil, a.closeEdit(ctx, ev.WorkspaceID)
+		}
 		if err := json.Unmarshal(ev.Value, &id); err != nil {
 			return nil, fmt.Errorf("%s value: %w", ev.Action, err)
 		}
@@ -233,25 +244,8 @@ func (a *app) uiEvent(ctx context.Context, _ *pluginsdk.Host, ev pluginsdk.UIEve
 		a.registry.Flush(ctx)
 		return nil, nil
 	}
-	if ev.Action == actDuplicate {
-		return nil, a.duplicate(ctx, ev.WorkspaceID, id)
-	}
 	if ev.Action == actMissed {
 		return nil, a.setMissed(ctx, ev, id)
-	}
-	if ev.Action == "select" {
-		if err := a.host.StorageSet(ctx, automation.SelectedKey(ev.WorkspaceID), id); err != nil {
-			return nil, err
-		}
-		if err := automation.Close(ctx, a.host, automation.ActEdit, ev.WorkspaceID); err != nil {
-			return nil, err
-		}
-		a.mu.Lock()
-		delete(a.drafts, ev.WorkspaceID)
-		a.mu.Unlock()
-		a.registry.Invalidate(ev.WorkspaceID)
-		a.registry.Flush(ctx)
-		return nil, nil
 	}
 	cmdID, ok := uiCommands[ev.Action]
 	if !ok {
@@ -277,12 +271,27 @@ func (a *app) uiEvent(ctx context.Context, _ *pluginsdk.Host, ev pluginsdk.UIEve
 	return nil, err
 }
 
-func (a *app) showLog(ctx context.Context, ev pluginsdk.UIEvent) error {
-	var job string
-	if _, err := a.host.StorageGet(ctx, automation.SelectedKey(ev.WorkspaceID), &job); err != nil {
+func (a *app) closeEdit(ctx context.Context, workspace string) error {
+	closed, err := automation.Close(ctx, a.host, automation.ActEdit, workspace)
+	if err != nil {
 		return err
 	}
-	ev.Action = "select"
+	a.mu.Lock()
+	delete(a.drafts, workspace)
+	a.mu.Unlock()
+	if closed {
+		a.registry.Invalidate(workspace)
+		a.registry.Flush(ctx)
+	}
+	return nil
+}
+
+func (a *app) showLog(ctx context.Context, ev pluginsdk.UIEvent) error {
+	var job string
+	if current := automation.HelpParam(a.registry.InWorkspace(ev.WorkspaceID), ev.Params[jobParam]); current != nil {
+		job = current.ID
+	}
+	ev.Action = actSelect
 	if err := a.runRows.Handle(ctx, a.host, ev); err != nil {
 		return err
 	}
@@ -327,18 +336,28 @@ func (a *app) revealOwner(ctx context.Context, workspace, id string) (any, error
 }
 
 func (a *app) renderWorkspace(ctx context.Context, workspace string) error {
+	return errors.Join(a.host.Invalidate(ctx, workspace, listRoute, nil), a.host.Invalidate(ctx, workspace, jobRoute, nil))
+}
+
+func (a *app) listScreen(_ context.Context, r pluginsdk.ScreenRequest) (sdui.Screen, error) {
+	return listScreen(a.registry.InWorkspace(r.WorkspaceID), a.now()), nil
+}
+
+func (a *app) jobScreen(ctx context.Context, r pluginsdk.ScreenRequest) (sdui.Screen, error) {
+	workspace := r.WorkspaceID
 	jobs := a.registry.InWorkspace(workspace)
-	current, selected, err := automation.HelpSelection(ctx, a.host, workspace, jobs)
-	if err != nil {
-		return fmt.Errorf("render %s: %w", workspace, err)
+	current := automation.HelpParam(jobs, r.Params[jobParam])
+	var id string
+	if current != nil {
+		id = current.ID
 	}
-	open, err := automation.ReadOpen(ctx, a.host, workspace, selected)
+	open, err := automation.ReadOpen(ctx, a.host, workspace, id)
 	if err != nil {
-		return fmt.Errorf("render %s: %w", workspace, err)
+		return sdui.Screen{}, err
 	}
 	runs, err := a.runRows.View(ctx, a.host, workspace)
 	if err != nil {
-		return fmt.Errorf("render %s: %w", workspace, err)
+		return sdui.Screen{}, err
 	}
 	titles, statuses := a.registry.Names(ctx, workspace, jobs)
 	a.mu.Lock()
@@ -348,22 +367,62 @@ func (a *app) renderWorkspace(ctx context.Context, workspace string) error {
 	if current != nil && current.Command == agentNewCommand {
 		cat = a.catalog(ctx, workspace)
 	}
-	now := a.now()
-	if _, err := a.host.Render(ctx, workspace, sidebarSlot, sidebarView(jobs, selected, now)); err != nil {
-		return fmt.Errorf("render %s: %w", workspace, err)
-	}
-	if _, err := a.host.Render(ctx, workspace, mainSlot, mainView(current, jobs, titles, statuses, open, runs, d, cat, now)); err != nil {
-		return fmt.Errorf("render %s: %w", workspace, err)
-	}
-	return nil
+	return jobScreen(current, jobs, titles, statuses, open, runs, d, cat, a.now()), nil
 }
 
-func (a *app) duplicate(ctx context.Context, workspace, jobID string) error {
+func (a *app) jobClosed(ctx context.Context, r pluginsdk.ScreenRequest) {
+	id := r.Params[jobParam]
+	closed, err := automation.CloseFor(ctx, a.host, automation.ActEdit, r.WorkspaceID, id)
+	if err != nil || !closed {
+		logError(err)
+		return
+	}
+	a.mu.Lock()
+	if a.drafts[r.WorkspaceID].job == id {
+		delete(a.drafts, r.WorkspaceID)
+	}
+	a.mu.Unlock()
+	a.registry.Invalidate(r.WorkspaceID)
+	a.registry.Flush(ctx)
+}
+
+func (a *app) duplicateAction(ctx context.Context, ev pluginsdk.UIEvent) (sdui.Result, error) {
+	id, err := eventJob(ev)
+	if err != nil {
+		return sdui.Result{}, err
+	}
+	copied, err := a.duplicate(ctx, ev.WorkspaceID, id)
+	if err != nil {
+		return sdui.Result{}, err
+	}
+	to := &sdui.NavTarget{Route: jobRoute, Params: sdui.Params{jobParam: copied}}
+	if ev.Route == jobRoute {
+		return sdui.Result{Nav: &sdui.Nav{Replace: to}}, nil
+	}
+	return sdui.Result{Nav: &sdui.Nav{Push: to}}, nil
+}
+
+func eventJob(ev pluginsdk.UIEvent) (string, error) {
+	if ev.Route == jobRoute {
+		id, ok := automation.ActionTarget(ev.NodeID, ev.Action)
+		if !ok {
+			return "", fmt.Errorf("%s: node %q names no job", ev.Action, ev.NodeID)
+		}
+		return id, nil
+	}
+	var id string
+	if err := json.Unmarshal(ev.Value, &id); err != nil {
+		return "", fmt.Errorf("%s value: %w", ev.Action, err)
+	}
+	return id, nil
+}
+
+func (a *app) duplicate(ctx context.Context, workspace, jobID string) (string, error) {
 	a.mu.Lock()
 	j, ok := a.jobs[jobID]
 	if !ok || j.Workspace != workspace {
 		a.mu.Unlock()
-		return fmt.Errorf("cron job %q not found", jobID)
+		return "", fmt.Errorf("cron job %q not found", jobID)
 	}
 	c := j.Clone()
 	c.Name += " copy"
@@ -375,14 +434,11 @@ func (a *app) duplicate(ctx context.Context, workspace, jobID string) error {
 	err := a.put(ctx, c)
 	a.mu.Unlock()
 	if err != nil {
-		return err
-	}
-	if err := a.host.StorageSet(ctx, automation.SelectedKey(workspace), c.ID); err != nil {
-		return err
+		return "", err
 	}
 	a.registry.Invalidate(workspace)
 	a.registry.Flush(ctx)
-	return nil
+	return c.ID, nil
 }
 
 func (a *app) callCommand(ctx context.Context, req automation.CommandRequest) (json.RawMessage, error) {

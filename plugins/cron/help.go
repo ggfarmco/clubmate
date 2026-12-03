@@ -80,7 +80,7 @@ func helpView(jobs []*Job) sdui.Node {
 		sdui.Table(kindsID, columns, rows, "", sdui.Sort{}),
 		automation.Facts(helpFacts),
 	)
-	return sdui.VStack(automation.HelpHeader("How cron works", helpMeta, "Ask an agent to add one"), sdui.Scroll(body))
+	return sdui.VStack(automation.HelpHeader(helpTitle, helpMeta, "Ask an agent to add one"), sdui.Scroll(body))
 }
 
 func askPrompt(kind string) string {

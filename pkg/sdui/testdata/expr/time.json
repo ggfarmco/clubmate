@@ -1,0 +1,289 @@
+[
+ {
+  "name": "elapsed minutes",
+  "src": "elapsed(t)",
+  "ast": [
+   "elapsed",
+   [
+    "$",
+    "t"
+   ]
+  ],
+  "state": {
+   "t": "2026-12-02T11:58:48Z"
+  },
+  "now": "2026-12-02T12:00:00Z",
+  "result": "1:12"
+ },
+ {
+  "name": "elapsed hours",
+  "src": "elapsed(t)",
+  "ast": [
+   "elapsed",
+   [
+    "$",
+    "t"
+   ]
+  ],
+  "state": {
+   "t": "2026-12-02T10:57:57Z"
+  },
+  "now": "2026-12-02T12:00:00Z",
+  "result": "1:02:03"
+ },
+ {
+  "name": "elapsed from seconds",
+  "src": "elapsed(t)",
+  "ast": [
+   "elapsed",
+   [
+    "$",
+    "t"
+   ]
+  ],
+  "state": {
+   "t": 1796212795
+  },
+  "now": "2026-12-02T12:00:00Z",
+  "result": "0:05"
+ },
+ {
+  "name": "elapsed truncates",
+  "src": "elapsed(t)",
+  "ast": [
+   "elapsed",
+   [
+    "$",
+    "t"
+   ]
+  ],
+  "state": {
+   "t": 1796212740.1
+  },
+  "now": "2026-12-02T12:00:00Z",
+  "result": "0:59"
+ },
+ {
+  "name": "elapsed of the future is zero",
+  "src": "elapsed(t)",
+  "ast": [
+   "elapsed",
+   [
+    "$",
+    "t"
+   ]
+  ],
+  "state": {
+   "t": 1796212830
+  },
+  "now": "2026-12-02T12:00:00Z",
+  "result": "0:00"
+ },
+ {
+  "name": "elapsed with a zone offset",
+  "src": "elapsed(t)",
+  "ast": [
+   "elapsed",
+   [
+    "$",
+    "t"
+   ]
+  ],
+  "state": {
+   "t": "2026-12-02T14:58:48+03:00"
+  },
+  "now": "2026-12-02T12:00:00Z",
+  "result": "1:12"
+ },
+ {
+  "name": "elapsed of text that is no time is null",
+  "src": "elapsed(t)",
+  "ast": [
+   "elapsed",
+   [
+    "$",
+    "t"
+   ]
+  ],
+  "state": {
+   "t": "yesterday"
+  },
+  "now": "2026-12-02T12:00:00Z",
+  "result": null
+ },
+ {
+  "name": "elapsed of a bool is null",
+  "src": "elapsed(t)",
+  "ast": [
+   "elapsed",
+   [
+    "$",
+    "t"
+   ]
+  ],
+  "state": {
+   "t": true
+  },
+  "now": "2026-12-02T12:00:00Z",
+  "result": null
+ },
+ {
+  "name": "ago seconds",
+  "src": "ago(t)",
+  "ast": [
+   "ago",
+   [
+    "$",
+    "t"
+   ]
+  ],
+  "state": {
+   "t": 1796212788
+  },
+  "now": "2026-12-02T12:00:00Z",
+  "result": "12 s"
+ },
+ {
+  "name": "ago 59 seconds",
+  "src": "ago(t)",
+  "ast": [
+   "ago",
+   [
+    "$",
+    "t"
+   ]
+  ],
+  "state": {
+   "t": 1796212741
+  },
+  "now": "2026-12-02T12:00:00Z",
+  "result": "59 s"
+ },
+ {
+  "name": "ago a minute",
+  "src": "ago(t)",
+  "ast": [
+   "ago",
+   [
+    "$",
+    "t"
+   ]
+  ],
+  "state": {
+   "t": 1796212740
+  },
+  "now": "2026-12-02T12:00:00Z",
+  "result": "1 min"
+ },
+ {
+  "name": "ago 59 minutes",
+  "src": "ago(t)",
+  "ast": [
+   "ago",
+   [
+    "$",
+    "t"
+   ]
+  ],
+  "state": {
+   "t": 1796209201
+  },
+  "now": "2026-12-02T12:00:00Z",
+  "result": "59 min"
+ },
+ {
+  "name": "ago an hour",
+  "src": "ago(t)",
+  "ast": [
+   "ago",
+   [
+    "$",
+    "t"
+   ]
+  ],
+  "state": {
+   "t": 1796209200
+  },
+  "now": "2026-12-02T12:00:00Z",
+  "result": "1 h"
+ },
+ {
+  "name": "ago 23 hours",
+  "src": "ago(t)",
+  "ast": [
+   "ago",
+   [
+    "$",
+    "t"
+   ]
+  ],
+  "state": {
+   "t": 1796126401
+  },
+  "now": "2026-12-02T12:00:00Z",
+  "result": "23 h"
+ },
+ {
+  "name": "ago a day",
+  "src": "ago(t)",
+  "ast": [
+   "ago",
+   [
+    "$",
+    "t"
+   ]
+  ],
+  "state": {
+   "t": 1796126400
+  },
+  "now": "2026-12-02T12:00:00Z",
+  "result": "1 d"
+ },
+ {
+  "name": "ago of the future is zero",
+  "src": "ago(t)",
+  "ast": [
+   "ago",
+   [
+    "$",
+    "t"
+   ]
+  ],
+  "state": {
+   "t": 1796212830
+  },
+  "now": "2026-12-02T12:00:00Z",
+  "result": "0 s"
+ },
+ {
+  "name": "ago from text",
+  "src": "ago(t)",
+  "ast": [
+   "ago",
+   [
+    "$",
+    "t"
+   ]
+  ],
+  "state": {
+   "t": "2026-12-02T11:55:00Z"
+  },
+  "now": "2026-12-02T12:00:00Z",
+  "result": "5 min"
+ },
+ {
+  "name": "time without a clock is null",
+  "src": "ago(t)",
+  "ast": [
+   "ago",
+   [
+    "$",
+    "t"
+   ]
+  ],
+  "state": {
+   "t": 1796212800
+  },
+  "result": null
+ }
+]

@@ -1,0 +1,89 @@
+package sdui
+
+const (
+	DoEvent    = "event"
+	DoSet      = "set"
+	DoToggle   = "toggle"
+	DoPush     = "push"
+	DoReplace  = "replace"
+	DoPop      = "pop"
+	DoPresent  = "present"
+	DoDismiss  = "dismiss"
+	DoCopy     = "copy"
+	DoOpenURL  = "openUrl"
+	DoShare    = "share"
+	DoFocus    = "focus"
+	DoScrollTo = "scrollTo"
+	DoNative   = "native"
+	DoSeq      = "seq"
+
+	OnTap    = "tap"
+	OnSelect = "select"
+	OnSubmit = "submit"
+	OnChange = "change"
+	OnAppear = "appear"
+
+	OfflineQueue  = "queue"
+	OfflineRefuse = "refuse"
+)
+
+type Action struct {
+	Do         string         `json:"do"`
+	Action     string         `json:"action,omitempty"`
+	Value      any            `json:"value,omitempty"`
+	Target     any            `json:"target,omitempty"`
+	Offline    string         `json:"offline,omitempty"`
+	Title      any            `json:"title,omitempty"`
+	Confirm    any            `json:"confirm,omitempty"`
+	Optimistic []OptimisticOp `json:"optimistic,omitempty"`
+	State      string         `json:"state,omitempty"`
+	Route      string         `json:"route,omitempty"`
+	Params     map[string]any `json:"params,omitempty"`
+	Kind       string         `json:"kind,omitempty"`
+	Then       *Action        `json:"then,omitempty"`
+	Steps      []Action       `json:"steps,omitempty"`
+}
+
+type OptimisticOp struct {
+	Op    string          `json:"op"`
+	ID    string          `json:"id"`
+	Prop  string          `json:"prop,omitempty"`
+	Props map[string]any  `json:"props,omitempty"`
+	Rows  []OptimisticRow `json:"rows,omitempty"`
+}
+
+type OptimisticRow struct {
+	Op     string         `json:"op"`
+	ID     any            `json:"id,omitempty"`
+	Before string         `json:"before,omitempty"`
+	Row    map[string]any `json:"row,omitempty"`
+	Props  map[string]any `json:"props,omitempty"`
+}
+
+func Event(action string) Action {
+	return Action{Do: DoEvent, Action: action}
+}
+
+func SetState(key string, value any) Action {
+	return Action{Do: DoSet, State: key, Value: value}
+}
+
+func ToggleState(key string) Action {
+	return Action{Do: DoToggle, State: key}
+}
+
+func Push(route string, params map[string]any, title any) Action {
+	return Action{Do: DoPush, Route: route, Params: params, Title: title}
+}
+
+func Pop() Action {
+	return Action{Do: DoPop}
+}
+
+func Native(kind string, then Action) Action {
+	return Action{Do: DoNative, Kind: kind, Then: &then}
+}
+
+func Seq(steps ...Action) Action {
+	return Action{Do: DoSeq, Steps: steps}
+}

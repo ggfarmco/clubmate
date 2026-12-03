@@ -101,6 +101,7 @@ type Supervisor struct {
 	stopAsk     time.Duration
 	stopExit    time.Duration
 	onStop      func(id string)
+	onRunning   func(id string)
 	resourceDir string
 	env         []string
 	bus         *bus.Bus
@@ -184,6 +185,10 @@ func WithShutdownTimeout(d time.Duration) SupervisorOption {
 
 func WithOnStop(fn func(id string)) SupervisorOption {
 	return func(s *Supervisor) { s.onStop = fn }
+}
+
+func WithOnRunning(fn func(id string)) SupervisorOption {
+	return func(s *Supervisor) { s.onRunning = fn }
 }
 
 func WithResourcesDir(dir string) SupervisorOption {
@@ -350,6 +355,13 @@ func (s *Supervisor) Conn(id string) (*jsonrpc2.Conn, bool) {
 		return nil, false
 	}
 	return inst.conn, true
+}
+
+func (s *Supervisor) available(id string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	inst, ok := s.plugins[id]
+	return ok && (inst.status.State == StateRunning || inst.status.State == StateStarting)
 }
 
 func (s *Supervisor) awaitConn(ctx context.Context, id string) (conn *jsonrpc2.Conn, waited, ok bool) {
@@ -521,6 +533,9 @@ func (s *Supervisor) serve(ctx context.Context, m Manifest, p *process, restart 
 	})
 	s.logger.Info("plugin running", "id", m.ID, "pid", p.cmd.Process.Pid)
 	s.changed(m.ID, true)
+	if s.onRunning != nil {
+		s.onRunning(m.ID)
+	}
 	pingCtx, stopPing := context.WithCancel(ctx)
 	defer stopPing()
 	silent := make(chan struct{})

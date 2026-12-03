@@ -1,0 +1,137 @@
+[
+ {
+  "name": "len counts code points of a precomposed letter",
+  "src": "len(a)",
+  "ast": [
+   "len",
+   [
+    "$",
+    "a"
+   ]
+  ],
+  "state": {
+   "a": "é"
+  },
+  "result": 1
+ },
+ {
+  "name": "len counts code points of a decomposed letter",
+  "src": "len(a)",
+  "ast": [
+   "len",
+   [
+    "$",
+    "a"
+   ]
+  ],
+  "state": {
+   "a": "é"
+  },
+  "result": 2
+ },
+ {
+  "name": "len counts an emoji once",
+  "src": "len('😀')",
+  "ast": [
+   "len",
+   "😀"
+  ],
+  "result": 1
+ },
+ {
+  "name": "len counts the parts of a joined emoji",
+  "src": "len(a)",
+  "ast": [
+   "len",
+   [
+    "$",
+    "a"
+   ]
+  ],
+  "state": {
+   "a": "👨‍👩‍👧"
+  },
+  "result": 5
+ },
+ {
+  "name": "len of sharp s and dotted I",
+  "src": "len('ßİ')",
+  "ast": [
+   "len",
+   "ßİ"
+  ],
+  "result": 2
+ },
+ {
+  "name": "contains compares code points",
+  "src": "contains(a, 'e')",
+  "ast": [
+   "contains",
+   [
+    "$",
+    "a"
+   ],
+   "e"
+  ],
+  "state": {
+   "a": "é"
+  },
+  "result": true
+ },
+ {
+  "name": "contains is case sensitive",
+  "src": "contains('Straße', 'SS')",
+  "ast": [
+   "contains",
+   "Straße",
+   "SS"
+  ],
+  "result": false
+ },
+ {
+  "name": "trim removes Unicode white space",
+  "src": "trim(a)",
+  "ast": [
+   "trim",
+   [
+    "$",
+    "a"
+   ]
+  ],
+  "state": {
+   "a": "   x y　\n"
+  },
+  "result": "x y"
+ },
+ {
+  "name": "trim keeps a zero width space",
+  "src": "trim(a)",
+  "ast": [
+   "trim",
+   [
+    "$",
+    "a"
+   ]
+  ],
+  "state": {
+   "a": "​x"
+  },
+  "result": "​x"
+ },
+ {
+  "name": "a string may hold any code point",
+  "src": "'é😀' + a",
+  "ast": [
+   "+",
+   "é😀",
+   [
+    "$",
+    "a"
+   ]
+  ],
+  "state": {
+   "a": "ß"
+  },
+  "result": "é😀ß"
+ }
+]

@@ -1,0 +1,490 @@
+[
+ {
+  "name": "field",
+  "src": "field('title')",
+  "ast": [
+   "field",
+   "title"
+  ],
+  "fields": {
+   "title": "hi"
+  },
+  "result": "hi"
+ },
+ {
+  "name": "an empty field after trim",
+  "src": "empty(trim(field('title')))",
+  "ast": [
+   "empty",
+   [
+    "trim",
+    [
+     "field",
+     "title"
+    ]
+   ]
+  ],
+  "fields": {
+   "title": "   "
+  },
+  "result": true
+ },
+ {
+  "name": "a field not set is null",
+  "src": "field('title')",
+  "ast": [
+   "field",
+   "title"
+  ],
+  "result": null
+ },
+ {
+  "name": "len of a string",
+  "src": "len('abc')",
+  "ast": [
+   "len",
+   "abc"
+  ],
+  "result": 3
+ },
+ {
+  "name": "len of a list",
+  "src": "len(items)",
+  "ast": [
+   "len",
+   [
+    "$",
+    "items"
+   ]
+  ],
+  "state": {
+   "items": [
+    1,
+    2,
+    3
+   ]
+  },
+  "result": 3
+ },
+ {
+  "name": "len of a number is null",
+  "src": "len(5)",
+  "ast": [
+   "len",
+   5
+  ],
+  "result": null
+ },
+ {
+  "name": "empty of null",
+  "src": "empty(missing)",
+  "ast": [
+   "empty",
+   [
+    "$",
+    "missing"
+   ]
+  ],
+  "result": true
+ },
+ {
+  "name": "empty of an empty string",
+  "src": "empty('')",
+  "ast": [
+   "empty",
+   ""
+  ],
+  "result": true
+ },
+ {
+  "name": "empty of an empty list",
+  "src": "empty(items)",
+  "ast": [
+   "empty",
+   [
+    "$",
+    "items"
+   ]
+  ],
+  "state": {
+   "items": []
+  },
+  "result": true
+ },
+ {
+  "name": "empty of zero",
+  "src": "empty(0)",
+  "ast": [
+   "empty",
+   0
+  ],
+  "result": false
+ },
+ {
+  "name": "empty of a space",
+  "src": "empty(' ')",
+  "ast": [
+   "empty",
+   " "
+  ],
+  "result": false
+ },
+ {
+  "name": "contains in a string",
+  "src": "contains('hello', 'ell')",
+  "ast": [
+   "contains",
+   "hello",
+   "ell"
+  ],
+  "result": true
+ },
+ {
+  "name": "contains an empty string",
+  "src": "contains('a', '')",
+  "ast": [
+   "contains",
+   "a",
+   ""
+  ],
+  "result": true
+ },
+ {
+  "name": "contains in a list",
+  "src": "contains(tags, 'x')",
+  "ast": [
+   "contains",
+   [
+    "$",
+    "tags"
+   ],
+   "x"
+  ],
+  "state": {
+   "tags": [
+    "a",
+    "x"
+   ]
+  },
+  "result": true
+ },
+ {
+  "name": "contains does not convert types",
+  "src": "contains(tags, 1)",
+  "ast": [
+   "contains",
+   [
+    "$",
+    "tags"
+   ],
+   1
+  ],
+  "state": {
+   "tags": [
+    "1"
+   ]
+  },
+  "result": false
+ },
+ {
+  "name": "contains a number in a string is null",
+  "src": "contains('abc', 1)",
+  "ast": [
+   "contains",
+   "abc",
+   1
+  ],
+  "result": null
+ },
+ {
+  "name": "coalesce takes the second for null",
+  "src": "coalesce(a, 'z')",
+  "ast": [
+   "coalesce",
+   [
+    "$",
+    "a"
+   ],
+   "z"
+  ],
+  "result": "z"
+ },
+ {
+  "name": "coalesce keeps an empty string",
+  "src": "coalesce(a, 'z')",
+  "ast": [
+   "coalesce",
+   [
+    "$",
+    "a"
+   ],
+   "z"
+  ],
+  "state": {
+   "a": ""
+  },
+  "result": ""
+ },
+ {
+  "name": "format fills in order",
+  "src": "format('{0} of {1}', 1, 'x')",
+  "ast": [
+   "format",
+   "{0} of {1}",
+   1,
+   "x"
+  ],
+  "result": "1 of x"
+ },
+ {
+  "name": "format repeats and reorders",
+  "src": "format('{1}{0}{1}', 'a', 'b')",
+  "ast": [
+   "format",
+   "{1}{0}{1}",
+   "a",
+   "b"
+  ],
+  "result": "bab"
+ },
+ {
+  "name": "format with a missing argument is null",
+  "src": "format('{1}', 'a')",
+  "ast": [
+   "format",
+   "{1}",
+   "a"
+  ],
+  "result": null
+ },
+ {
+  "name": "format keeps text that is not a placeholder",
+  "src": "format('{x} { {', 'a')",
+  "ast": [
+   "format",
+   "{x} { {",
+   "a"
+  ],
+  "result": "{x} { {"
+ },
+ {
+  "name": "format of bool and null",
+  "src": "format('{0}|{1}', true, null)",
+  "ast": [
+   "format",
+   "{0}|{1}",
+   true,
+   null
+  ],
+  "result": "true|"
+ },
+ {
+  "name": "format of a list is null",
+  "src": "format('{0}', items)",
+  "ast": [
+   "format",
+   "{0}",
+   [
+    "$",
+    "items"
+   ]
+  ],
+  "state": {
+   "items": []
+  },
+  "result": null
+ },
+ {
+  "name": "format of a number pattern is null",
+  "src": "format(1)",
+  "ast": [
+   "format",
+   1
+  ],
+  "result": null
+ },
+ {
+  "name": "format of 0.5 1.5 2.5",
+  "src": "format('{0} {1} {2}', 0.5, 1.5, 2.5)",
+  "ast": [
+   "format",
+   "{0} {1} {2}",
+   0.5,
+   1.5,
+   2.5
+  ],
+  "result": "0.5 1.5 2.5"
+ },
+ {
+  "name": "format of negative zero",
+  "src": "format('{0}', -0)",
+  "ast": [
+   "format",
+   "{0}",
+   [
+    "neg",
+    0
+   ]
+  ],
+  "result": "0"
+ },
+ {
+  "name": "format of 2 to the 53",
+  "src": "format('{0}', n)",
+  "ast": [
+   "format",
+   "{0}",
+   [
+    "$",
+    "n"
+   ]
+  ],
+  "state": {
+   "n": 9007199254740992
+  },
+  "result": "9007199254740992"
+ },
+ {
+  "name": "format above 2 to the 53",
+  "src": "format('{0}', n + 2)",
+  "ast": [
+   "format",
+   "{0}",
+   [
+    "+",
+    [
+     "$",
+     "n"
+    ],
+    2
+   ]
+  ],
+  "state": {
+   "n": 9007199254740992
+  },
+  "result": "9007199254740994"
+ },
+ {
+  "name": "format of 1e20",
+  "src": "format('{0}', n)",
+  "ast": [
+   "format",
+   "{0}",
+   [
+    "$",
+    "n"
+   ]
+  ],
+  "state": {
+   "n": 1e+20
+  },
+  "result": "100000000000000000000"
+ },
+ {
+  "name": "format of 1e21",
+  "src": "format('{0}', n)",
+  "ast": [
+   "format",
+   "{0}",
+   [
+    "$",
+    "n"
+   ]
+  ],
+  "state": {
+   "n": 1e+21
+  },
+  "result": "1e+21"
+ },
+ {
+  "name": "format of 1e-6",
+  "src": "format('{0}', n)",
+  "ast": [
+   "format",
+   "{0}",
+   [
+    "$",
+    "n"
+   ]
+  ],
+  "state": {
+   "n": 1e-06
+  },
+  "result": "0.000001"
+ },
+ {
+  "name": "format of 1e-7",
+  "src": "format('{0}', n)",
+  "ast": [
+   "format",
+   "{0}",
+   [
+    "$",
+    "n"
+   ]
+  ],
+  "state": {
+   "n": 1e-07
+  },
+  "result": "1e-7"
+ },
+ {
+  "name": "format of a fraction",
+  "src": "format('{0}', 0.1 + 0.2)",
+  "ast": [
+   "format",
+   "{0}",
+   [
+    "+",
+    0.1,
+    0.2
+   ]
+  ],
+  "result": "0.30000000000000004"
+ },
+ {
+  "name": "plural of one",
+  "src": "plural(n, 'item', 'items')",
+  "ast": [
+   "plural",
+   [
+    "$",
+    "n"
+   ],
+   "item",
+   "items"
+  ],
+  "state": {
+   "n": 1
+  },
+  "result": "item"
+ },
+ {
+  "name": "plural of zero",
+  "src": "plural(n, 'item', 'items')",
+  "ast": [
+   "plural",
+   [
+    "$",
+    "n"
+   ],
+   "item",
+   "items"
+  ],
+  "state": {
+   "n": 0
+  },
+  "result": "items"
+ },
+ {
+  "name": "plural of a string is null",
+  "src": "plural('1', 'item', 'items')",
+  "ast": [
+   "plural",
+   "1",
+   "item",
+   "items"
+  ],
+  "result": null
+ }
+]

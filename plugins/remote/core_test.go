@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"crypto/rand"
 	"encoding/json"
 	"io"
@@ -16,6 +17,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"clubmate/internal/plugin"
 	"clubmate/internal/rpc"
 	"clubmate/internal/testutil"
 	"clubmate/pkg/report"
@@ -82,6 +84,71 @@ func TestRemoteThroughCore(t *testing.T) {
 	assert.True(t, devices[0].Connected)
 	assert.True(t, devices[0].Push)
 	assert.True(t, strings.HasPrefix(pr.Link, "clubmate://pair?v=1&c="+pr.Code+"&h=127.0.0.1&p="))
+}
+
+func TestScreenThroughCore(t *testing.T) {
+	t.Setenv(listenEnv, "127.0.0.1:0")
+	h := testutil.NewHarness(t, plugin.WithEnv("ECHO_ACT_SCREEN=alpha.item"))
+	p, err := h.Svc.CreateWorkspace(t.Context(), "demo", nil)
+	require.NoError(t, err)
+	h.Start(t, testutil.BuildPluginDir(t, "clubmate/plugins/remote", "plugins/remote/plugin.json"), testutil.EchoPluginDirAs(t, screenManifest))
+	c := h.Client(t)
+	var pr pairResult
+	testutil.Eventually(t, func() bool {
+		return c.Call(t.Context(), "command.run", map[string]any{"id": "remote.pair", "workspaceId": ""}, &pr) == nil
+	}, 10*time.Second)
+	link, err := url.Parse(pr.Link)
+	require.NoError(t, err)
+	base := "http://" + net.JoinHostPort(link.Query().Get("h"), link.Query().Get("p"))
+	res := post(t, base, "/v1/pair", "", pairRequest{Code: pr.Code, Device: deviceInfo{ID: "phone", Name: "iPhone", Model: "iPhone"}})
+	defer res.Body.Close()
+	var paired pairResponse
+	require.NoError(t, json.NewDecoder(res.Body).Decode(&paired))
+	var hello helloResult
+	rpcCall(t, base, paired.Token, "hello", helloRequest{App: &phoneApp{Version: "1.3", Build: "1600", UI: &phoneUI{V: 2, Nodes: map[string]int{"text": 1}}}}, &hello)
+	_, stream := openEvents(t, base, paired.Token, "")
+	require.Equal(t, ": connected", frame(t, stream))
+	id := streamID(t, stream)
+
+	rpcCall(t, base, paired.Token, "uiOpen", map[string]any{"stream": id, "sid": "s1", "workspace": p.ID, "route": "alpha.item", "params": map[string]string{"id": "7"}, "env": phoneEnv}, new(json.RawMessage))
+	full := nextUI2(t, stream)
+	var acted map[string]any
+	rpcCall(t, base, paired.Token, "uiAct", map[string]any{"workspace": p.ID, "route": "alpha.item", "params": map[string]string{"id": "7"}, "action": "bump", "requestId": "a1"}, &acted)
+	patch := nextUI2(t, stream)
+	var present []string
+	require.NoError(t, c.Call(t.Context(), "ui.presence", struct{}{}, &present))
+
+	require.NotNil(t, hello.UI2)
+	assert.JSONEq(t, `[{"id":"alpha.item","params":["id"],"plugin":"alpha","presentation":"push","scope":"workspace"}]`, string(mustJSON(t, hello.UI2.Routes)))
+	assert.Equal(t, "s1", full["sid"])
+	assert.JSONEq(t, `{"type":"text","id":"$","props":{"text":"0"}}`, string(mustJSON(t, full["tree"])))
+	assert.Equal(t, "a1", acted["result"])
+	assert.Equal(t, "s1", patch["sid"])
+	assert.Greater(t, patch["rev"], full["rev"])
+	assert.NotEmpty(t, patch["ops"])
+	assert.Equal(t, []string{p.ID}, present)
+}
+
+const screenManifest = `{"id":"alpha","name":"alpha","version":"0.1.0","protocol":1,"command":["echo"],"contributes":{"sections":[{"id":"alpha","title":"Alpha"}],"screens":[{"id":"alpha.item","params":["id"]}]}}`
+
+func nextUI2(t *testing.T, r *bufio.Reader) map[string]any {
+	t.Helper()
+	for {
+		data, ok := strings.CutPrefix(frame(t, r), "event: ui2\ndata: ")
+		if !ok {
+			continue
+		}
+		var out map[string]any
+		require.NoError(t, json.Unmarshal([]byte(data), &out))
+		return out
+	}
+}
+
+func mustJSON(t *testing.T, v any) []byte {
+	t.Helper()
+	raw, err := json.Marshal(v)
+	require.NoError(t, err)
+	return raw
 }
 
 func rpcCall(t *testing.T, base, token, method string, params, out any) {

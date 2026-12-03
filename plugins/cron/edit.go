@@ -261,7 +261,7 @@ func (a *app) save(ctx context.Context, ev pluginsdk.UIEvent, id string) error {
 	}
 	a.mu.Unlock()
 	if err == nil {
-		if err := automation.Close(ctx, a.host, automation.ActEdit, ev.WorkspaceID); err != nil {
+		if _, err := automation.Close(ctx, a.host, automation.ActEdit, ev.WorkspaceID); err != nil {
 			return err
 		}
 	}

@@ -45,6 +45,8 @@ type PluginHarness struct {
 	Srv     *rpc.Server
 	Sup     *plugin.Supervisor
 	Store   *internalsdui.Store
+	Routes  *internalsdui.Routes
+	Screens *internalsdui.ScreenStore
 	KV      *kv.Store
 	KVPath  string
 	Control *plugin.Control
@@ -65,7 +67,7 @@ func NewPluginHarness(t *testing.T, pluginDirs ...string) *PluginHarness {
 
 func NewHarness(t *testing.T, opts ...plugin.SupervisorOption) *PluginHarness {
 	t.Helper()
-	h := &PluginHarness{Store: internalsdui.NewStore(), Dirs: ShortDirs(t)}
+	h := &PluginHarness{Store: internalsdui.NewStore(), Routes: internalsdui.NewRoutes(nil), Screens: internalsdui.NewScreenStore(), Dirs: ShortDirs(t)}
 	h.Svc, h.Bus = NewServiceWithBusIn(t, h.Dirs, core.WithExcludePIDs(func() []int { return h.Sup.PIDs() }))
 	h.KVPath = filepath.Join(t.TempDir(), "plugins.db")
 	store, err := kv.Open(h.KVPath)
@@ -73,10 +75,15 @@ func NewHarness(t *testing.T, opts ...plugin.SupervisorOption) *PluginHarness {
 	t.Cleanup(func() { store.Close() })
 	h.KV = store
 	h.Srv = rpc.NewServer(h.Svc, h.Bus, rpc.WithKV(store))
-	opts = append([]plugin.SupervisorOption{plugin.WithShutdownTimeout(Timeout(pluginShutdownWait)), plugin.WithOnStop(h.Store.ClearOwner), plugin.WithBus(h.Bus), plugin.WithEnabled(func(m plugin.Manifest) bool { return h.Control.StartEnabled(m) })}, opts...)
+	opts = append([]plugin.SupervisorOption{plugin.WithShutdownTimeout(Timeout(pluginShutdownWait)), plugin.WithOnStop(h.clearOwner), plugin.WithOnRunning(h.Screens.MarkRunning), plugin.WithBus(h.Bus), plugin.WithEnabled(func(m plugin.Manifest) bool { return h.Control.StartEnabled(m) })}, opts...)
 	h.Sup = plugin.NewSupervisor(h.Srv, h.Dirs, slog.New(slog.NewTextHandler(&h.logs, nil)), opts...)
 	h.Srv.SetPluginRestart(h.Sup.Restart)
 	return h
+}
+
+func (h *PluginHarness) clearOwner(id string) {
+	h.Store.ClearOwner(id)
+	h.Screens.ClearOwner(id)
 }
 
 func (h *PluginHarness) Start(t *testing.T, searchPath ...string) {
@@ -89,7 +96,8 @@ func (h *PluginHarness) Start(t *testing.T, searchPath ...string) {
 	router := plugin.NewRouter(h.Sup)
 	require.NoError(t, control.Attach(h.Sup, router))
 	h.Srv.SetPluginControl(control)
-	h.Srv.SetUI(h.Store, internalsdui.NewSections(plugin.SectionDefs(manifests), plugin.ViewDefs(manifests, slog.New(slog.DiscardHandler))...), router)
+	h.Routes = internalsdui.NewRoutes(plugin.ScreenDefs(manifests))
+	h.Srv.SetUI(h.Store, internalsdui.NewSections(plugin.SectionDefs(manifests), plugin.ViewDefs(manifests, slog.New(slog.DiscardHandler))...), h.Routes, h.Screens, router)
 	h.Sup.Start(context.Background(), manifests)
 	t.Cleanup(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), Timeout(harnessStopTimeout))
@@ -178,6 +186,39 @@ func (h *PluginHarness) SlotNode(t *testing.T, workspaceID, slot string, cond fu
 		}
 	}
 	return sdui.Node{}, false
+}
+
+func (h *PluginHarness) OpenScreen(t *testing.T, workspaceID, route string, params sdui.Params) *internalsdui.ScreenSub {
+	t.Helper()
+	def, ok := h.Routes.Def(route)
+	require.True(t, ok, "unknown screen %q", route)
+	require.NoError(t, def.CheckParams(params))
+	sub, _ := h.Screens.Open(internalsdui.NewScreenKey(workspaceID, route, params), internalsdui.OpenOpts{
+		Owner: def.Plugin,
+		Env:   sdui.Env{Idiom: "desktop", Width: "regular", Input: "pointer"},
+	})
+	t.Cleanup(sub.Close)
+	return sub
+}
+
+func (h *PluginHarness) WaitScreen(t *testing.T, sub *internalsdui.ScreenSub, cond func(internalsdui.Frame) bool) internalsdui.Frame {
+	t.Helper()
+	deadline := time.After(Timeout(harnessWait))
+	for {
+		select {
+		case <-sub.Ready():
+		case <-deadline:
+			require.FailNow(t, "no screen frame met the condition")
+		}
+		frame, ok := sub.Take()
+		if !ok {
+			continue
+		}
+		sub.Ack(frame.Rev)
+		if cond(frame) {
+			return frame
+		}
+	}
 }
 
 func (h *PluginHarness) Event(t *testing.T, workspaceID, slot, nodeID, action string, value any) {

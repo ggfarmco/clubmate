@@ -16,6 +16,7 @@ const (
 	ReasonStale    = "stale"
 	ReasonAnswered = "answered"
 	ReasonUnknown  = "unknown"
+	ReasonNotOpen  = "not_open"
 )
 
 type PluginErrorData struct {

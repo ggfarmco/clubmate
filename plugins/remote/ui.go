@@ -159,13 +159,22 @@ func (s *server) uiUpdated(view pluginsdk.SlotView) {
 }
 
 func (s *server) closeStream(ctx context.Context, st *stream) {
+	watched, screens := s.hub.close(st)
+	s.closeScreens(ctx, screens)
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), unwatchTimeout)
 	defer cancel()
-	for _, ws := range s.hub.close(st) {
+	for _, ws := range watched {
 		if err := s.reconcile(ctx, ws); err != nil {
 			logf("stop watching %s: %v", ws, err)
 		}
 	}
+	var spaces []string
+	for _, scr := range screens {
+		if !slices.Contains(watched, scr.workspace) && !slices.Contains(spaces, scr.workspace) {
+			spaces = append(spaces, scr.workspace)
+		}
+	}
+	s.announceScreens(spaces...)
 }
 
 func (s *server) reconcile(ctx context.Context, ws string) error {
@@ -310,6 +319,7 @@ func (h *hub) sections(ws string) []string {
 				out = append(out, slot[:i])
 			}
 		}
+		out = append(out, st.screenSectionsLocked(ws)...)
 	}
 	slices.Sort(out)
 	return slices.Compact(out)

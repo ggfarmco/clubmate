@@ -1,0 +1,15 @@
+{
+  "type": "tree",
+  "id": "jobs",
+  "props": {
+    "items": [
+      {
+        "id": "help",
+        "label": "How cron works",
+        "icon": "info.circle",
+        "muted": true
+      }
+    ],
+    "selected": "help"
+  }
+}

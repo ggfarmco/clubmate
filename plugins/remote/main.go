@@ -182,7 +182,7 @@ type pushRelayArgs struct {
 
 func main() {
 	a := &app{ready: make(chan struct{}), seedEvery: seedEvery, seedFor: seedFor}
-	pluginsdk.Main(pluginsdk.Plugin{Init: a.init, Command: a.command, BusEvent: a.busEvent, BusClosed: a.busClosed, UIUpdated: a.uiUpdated, Shutdown: a.shutdown})
+	pluginsdk.Main(pluginsdk.Plugin{Init: a.init, Command: a.command, BusEvent: a.busEvent, BusClosed: a.busClosed, UIUpdated: a.uiUpdated, UIFrame: a.uiFrame, Shutdown: a.shutdown})
 }
 
 func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
@@ -466,6 +466,15 @@ func (a *app) uiUpdated(_ context.Context, _ *pluginsdk.Host, ev pluginsdk.UIUpd
 		return
 	}
 	a.srv.uiUpdated(ev.View)
+}
+
+func (a *app) uiFrame(_ context.Context, _ *pluginsdk.Host, f pluginsdk.UIFrame) {
+	select {
+	case <-a.ready:
+	default:
+		return
+	}
+	a.srv.uiFrame(f)
 }
 
 func (a *app) shutdown(context.Context, *pluginsdk.Host) {

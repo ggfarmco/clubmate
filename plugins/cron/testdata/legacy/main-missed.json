@@ -1,0 +1,616 @@
+{
+  "type": "stack",
+  "props": {
+    "direction": "vertical"
+  },
+  "children": [
+    {
+      "type": "header",
+      "props": {
+        "badges": [
+          {
+            "text": "active"
+          },
+          {
+            "text": "missed 1 run",
+            "tone": "warning"
+          }
+        ],
+        "icon": "clock",
+        "title": "Nightly"
+      },
+      "children": [
+        {
+          "type": "button",
+          "id": "cj_d/run",
+          "props": {
+            "action": "run",
+            "icon": "play.fill",
+            "label": "Run now",
+            "shortcut": "cmd+r",
+            "variant": "primary"
+          }
+        },
+        {
+          "type": "button",
+          "id": "cj_d/pause",
+          "props": {
+            "action": "pause",
+            "icon": "pause",
+            "label": "Pause",
+            "shortcut": "p",
+            "variant": "secondary"
+          }
+        },
+        {
+          "type": "button",
+          "id": "cj_d/edit",
+          "props": {
+            "action": "edit",
+            "icon": "pencil",
+            "label": "Edit",
+            "shortcut": "e",
+            "variant": "ghost"
+          }
+        },
+        {
+          "type": "button",
+          "id": "cj_d/duplicate",
+          "props": {
+            "action": "duplicate",
+            "icon": "plus.square.on.square",
+            "label": "Duplicate",
+            "variant": "ghost"
+          }
+        },
+        {
+          "type": "button",
+          "id": "cj_d/delete",
+          "props": {
+            "action": "delete",
+            "confirm": "Delete cron job “Nightly”?",
+            "icon": "trash",
+            "label": "Delete",
+            "shortcut": "cmd+delete",
+            "variant": "danger"
+          }
+        }
+      ]
+    },
+    {
+      "type": "scroll",
+      "children": [
+        {
+          "type": "stack",
+          "props": {
+            "direction": "vertical"
+          },
+          "children": [
+            {
+              "type": "form",
+              "id": "props",
+              "children": [
+                {
+                  "type": "stack",
+                  "props": {
+                    "direction": "horizontal"
+                  },
+                  "children": [
+                    {
+                      "type": "text",
+                      "props": {
+                        "style": "muted",
+                        "text": "Schedule"
+                      }
+                    },
+                    {
+                      "type": "text",
+                      "props": {
+                        "text": "Every day 03:00"
+                      }
+                    },
+                    {
+                      "type": "text",
+                      "props": {
+                        "style": "muted",
+                        "text": "0 3 * * *"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "stack",
+                  "props": {
+                    "direction": "horizontal"
+                  },
+                  "children": [
+                    {
+                      "type": "text",
+                      "props": {
+                        "style": "muted",
+                        "text": "Next run"
+                      }
+                    },
+                    {
+                      "type": "text",
+                      "props": {
+                        "text": "Fri, Oct 30 · 20:00"
+                      }
+                    },
+                    {
+                      "type": "text",
+                      "props": {
+                        "style": "muted",
+                        "text": "in 13 h"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "stack",
+                  "props": {
+                    "direction": "horizontal"
+                  },
+                  "children": [
+                    {
+                      "type": "text",
+                      "props": {
+                        "style": "muted",
+                        "text": "When missed"
+                      }
+                    },
+                    {
+                      "type": "select",
+                      "id": "cj_d/missed",
+                      "props": {
+                        "action": "missed",
+                        "options": [
+                          {
+                            "value": "once",
+                            "label": "Run once when Clubmate is back"
+                          },
+                          {
+                            "value": "skip",
+                            "label": "Skip it and wait for the next run"
+                          }
+                        ],
+                        "value": "skip"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "stack",
+                  "props": {
+                    "direction": "horizontal"
+                  },
+                  "children": [
+                    {
+                      "type": "text",
+                      "props": {
+                        "style": "muted",
+                        "text": "Agent"
+                      }
+                    },
+                    {
+                      "type": "button",
+                      "id": "cj_d/agent",
+                      "props": {
+                        "action": "agentPick",
+                        "label": "Claude · Default ⌄",
+                        "variant": "secondary"
+                      },
+                      "children": [
+                        {
+                          "type": "form",
+                          "id": "cj_d/agent/panel",
+                          "children": [
+                            {
+                              "type": "stack",
+                              "props": {
+                                "direction": "horizontal"
+                              },
+                              "children": [
+                                {
+                                  "type": "stack",
+                                  "props": {
+                                    "direction": "vertical"
+                                  },
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "props": {
+                                        "style": "muted",
+                                        "text": "Agent"
+                                      }
+                                    },
+                                    {
+                                      "type": "radio",
+                                      "id": "cj_d/agent/a/0",
+                                      "props": {
+                                        "action": "agentPick",
+                                        "label": "Claude",
+                                        "on": true,
+                                        "value": "{\"agent\":\"claude\"}"
+                                      }
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "stack",
+                                  "props": {
+                                    "direction": "vertical"
+                                  },
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "props": {
+                                        "style": "muted",
+                                        "text": "Model"
+                                      }
+                                    },
+                                    {
+                                      "type": "radio",
+                                      "id": "cj_d/agent/m/0",
+                                      "props": {
+                                        "action": "agentPick",
+                                        "label": "Default",
+                                        "on": true,
+                                        "value": "{}"
+                                      }
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "stack",
+                                  "props": {
+                                    "direction": "vertical"
+                                  },
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "props": {
+                                        "style": "muted",
+                                        "text": "Effort"
+                                      }
+                                    },
+                                    {
+                                      "type": "radio",
+                                      "id": "cj_d/agent/e/0",
+                                      "props": {
+                                        "action": "agentPick",
+                                        "label": "Default",
+                                        "on": true,
+                                        "value": "{}"
+                                      }
+                                    }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "type": "text",
+                              "props": {
+                                "style": "muted",
+                                "text": "Claude hasn't run here yet, so it uses its own model and effort. Its list fills in after its first session."
+                              }
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "stack",
+                  "props": {
+                    "direction": "horizontal"
+                  },
+                  "children": [
+                    {
+                      "type": "text",
+                      "props": {
+                        "style": "muted",
+                        "text": "Worktree"
+                      }
+                    },
+                    {
+                      "type": "text",
+                      "props": {
+                        "text": "new worktree vuln"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "stack",
+                  "props": {
+                    "direction": "horizontal"
+                  },
+                  "children": [
+                    {
+                      "type": "text",
+                      "props": {
+                        "style": "muted",
+                        "text": "Owner"
+                      }
+                    },
+                    {
+                      "type": "text",
+                      "props": {
+                        "text": "nobody — failures go to the inbox"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "stack",
+                  "props": {
+                    "direction": "horizontal"
+                  },
+                  "children": [
+                    {
+                      "type": "text",
+                      "props": {
+                        "style": "muted",
+                        "text": "Does"
+                      }
+                    },
+                    {
+                      "type": "text",
+                      "props": {
+                        "text": ""
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "flow",
+              "id": "does",
+              "props": {
+                "cards": [
+                  {
+                    "id": "action",
+                    "label": "Start an agent",
+                    "state": "Claude · Default · worktree vuln",
+                    "icon": "sparkles",
+                    "tooltip": "Start an agent · Claude · Default · worktree vuln",
+                    "outs": [
+                      {
+                        "id": "ok",
+                        "label": "ok",
+                        "count": 1,
+                        "state": "last"
+                      },
+                      {
+                        "id": "failed",
+                        "label": "failed",
+                        "state": "never"
+                      }
+                    ]
+                  }
+                ],
+                "edges": [
+                  {
+                    "from": "when",
+                    "to": "action",
+                    "state": "taken"
+                  },
+                  {
+                    "from": "action",
+                    "out": "ok",
+                    "to": "runs",
+                    "state": "last",
+                    "tooltip": "ok runs stay in Runs below"
+                  },
+                  {
+                    "from": "action",
+                    "out": "failed",
+                    "to": "inbox",
+                    "state": "never",
+                    "tooltip": "failed and missed runs post to the inbox; ok runs stay in Runs"
+                  }
+                ],
+                "markers": [
+                  {
+                    "id": "when",
+                    "kind": "schedule",
+                    "label": "every day 03:00"
+                  },
+                  {
+                    "id": "runs",
+                    "kind": "runs"
+                  },
+                  {
+                    "id": "inbox",
+                    "kind": "inbox",
+                    "label": "Inbox"
+                  }
+                ]
+              }
+            },
+            {
+              "type": "form",
+              "id": "runs",
+              "children": [
+                {
+                  "type": "card",
+                  "children": [
+                    {
+                      "type": "text",
+                      "props": {
+                        "lines": 3,
+                        "text": "Run govulncheck"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "stack",
+                  "props": {
+                    "direction": "horizontal"
+                  },
+                  "children": [
+                    {
+                      "type": "button",
+                      "id": "cj_d/json",
+                      "props": {
+                        "action": "json",
+                        "icon": "chevron.right",
+                        "label": "Show as JSON",
+                        "variant": "ghost"
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "card",
+              "props": {
+                "icon": "exclamationmark.circle",
+                "tone": "warning"
+              },
+              "children": [
+                {
+                  "type": "stack",
+                  "props": {
+                    "direction": "horizontal"
+                  },
+                  "children": [
+                    {
+                      "type": "text",
+                      "props": {
+                        "text": "Missed Thu, Oct 29 · 20:00 — not run: Clubmate was closed or the Mac asleep",
+                        "tone": "warning"
+                      }
+                    },
+                    {
+                      "type": "spacer"
+                    },
+                    {
+                      "type": "button",
+                      "id": "cj_d/runMissed",
+                      "props": {
+                        "action": "runMissed",
+                        "label": "Run it now",
+                        "variant": "secondary"
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "runstrip",
+              "id": "cj_d/strip",
+              "props": {
+                "collapsed": true,
+                "count": 2,
+                "next": "2026-10-30T20:00:00Z",
+                "now": "2026-10-30T07:00:00Z",
+                "runs": [
+                  {
+                    "at": "2026-10-28T07:00:00Z",
+                    "status": "ok",
+                    "tooltip": "Oct 28 07:00 · ok · Start an agent · Claude · new session in worktree vuln · done",
+                    "ref": "r1793170800000000000"
+                  },
+                  {
+                    "at": "2026-10-29T20:00:00Z",
+                    "status": "missed",
+                    "tooltip": "Oct 29 20:00 · missed · not run — Clubmate was closed or the Mac asleep; the policy skips it",
+                    "ref": "r1793304000000000000"
+                  }
+                ],
+                "title": "Runs"
+              },
+              "children": [
+                {
+                  "type": "table",
+                  "id": "history",
+                  "props": {
+                    "columns": [
+                      {
+                        "id": "when",
+                        "title": "When",
+                        "width": 150
+                      },
+                      {
+                        "id": "status",
+                        "title": "Status",
+                        "width": 80
+                      },
+                      {
+                        "id": "result",
+                        "title": "Result"
+                      }
+                    ],
+                    "rows": [
+                      {
+                        "id": "r1793304000000000000",
+                        "cells": [
+                          {
+                            "text": "Oct 29 20:00:00"
+                          },
+                          {
+                            "text": "missed",
+                            "tone": "warn"
+                          },
+                          {
+                            "text": "not run — Clubmate was closed or the Mac asleep; the policy skips it"
+                          }
+                        ]
+                      },
+                      {
+                        "id": "r1793170800000000000",
+                        "cells": [
+                          {
+                            "text": "Oct 28 07:00:00"
+                          },
+                          {
+                            "text": "ok",
+                            "tone": "ok"
+                          },
+                          {
+                            "text": "Start an agent · Claude · new session in worktree vuln · done"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                },
+                {
+                  "type": "form",
+                  "id": "runJson",
+                  "children": [
+                    {
+                      "type": "stack",
+                      "props": {
+                        "direction": "horizontal"
+                      },
+                      "children": [
+                        {
+                          "type": "button",
+                          "id": "cj_d/runJson",
+                          "props": {
+                            "action": "runJson",
+                            "icon": "chevron.right",
+                            "label": "Show the latest run as JSON",
+                            "variant": "ghost"
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

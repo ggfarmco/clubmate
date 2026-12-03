@@ -1,0 +1,6 @@
+{
+"name":"rows-rewritten-is-set",
+"base":{"type":"stack","id":"root","children":[{"type":"list","id":"l","props":{"items":[{"id":"a","label":"x"},{"id":"b","label":"y"}]}}]},
+"next":{"type":"stack","id":"root","children":[{"type":"list","id":"l","props":{"items":[{"id":"c","label":"very long label for the first new row"},{"id":"d","label":"very long label for the second new row"}]}}]},
+"ops":[{"op":"set","id":"l","props":{"items":[{"id":"c","label":"very long label for the first new row"},{"id":"d","label":"very long label for the second new row"}]}}]
+}

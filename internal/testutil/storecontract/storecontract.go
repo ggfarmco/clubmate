@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -47,6 +49,30 @@ func Marshal(t *testing.T, v any) []byte {
 func Updating() bool {
 	f := flag.Lookup("update")
 	return f != nil && f.Value.String() == "true"
+}
+
+func CheckSlots(t *testing.T, pkg, name, section string, got []byte) {
+	t.Helper()
+	slot := func(view json.RawMessage) string {
+		var v struct {
+			Slot string `json:"slot"`
+		}
+		require.NoError(t, json.Unmarshal(view, &v))
+		return v.Slot
+	}
+	mine := func(view json.RawMessage) bool { return strings.HasPrefix(slot(view), section+".") }
+	var views []json.RawMessage
+	require.NoError(t, json.Unmarshal(got, &views))
+	for _, view := range views {
+		require.True(t, mine(view), "slot view %s is not of section %q", slot(view), section)
+	}
+	if raw, err := os.ReadFile(filepath.Join(Dir, name)); err == nil {
+		var kept []json.RawMessage
+		require.NoError(t, json.Unmarshal(raw, &kept))
+		views = append(views, slices.DeleteFunc(kept, mine)...)
+	}
+	slices.SortStableFunc(views, func(a, b json.RawMessage) int { return strings.Compare(slot(a), slot(b)) })
+	Check(t, pkg, name, Marshal(t, views))
 }
 
 func Check(t *testing.T, pkg, name string, got []byte) {

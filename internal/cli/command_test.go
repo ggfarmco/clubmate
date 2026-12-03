@@ -44,6 +44,16 @@ func TestCLIOpenUsesCapability(t *testing.T) {
 	assert.Equal(t, echoed{Plugin: "alpha", Args: map[string]any{"path": "/tmp/x.go", "line": 3.0}}, out)
 }
 
+func TestUIActSendsTheSessionAsCaller(t *testing.T) {
+	startEchoPlugin(t, `{"id":"alpha","name":"alpha","version":"0.1.0","protocol":1,"command":["echo"],"contributes":{"sections":[{"id":"alpha","title":"Alpha"}],"screens":[{"id":"alpha.list"}]}}`)
+	t.Setenv("CLUBMATE_AGENT_SESSION", "")
+	assert.Contains(t, string(run(t, "ui", "act", "alpha.list", "say", "--value", `"hi"`)), `"said"`)
+	t.Setenv("CLUBMATE_AGENT_SESSION", "agt_0123456789abcdef")
+	root := cli.NewRoot(&bytes.Buffer{}, &bytes.Buffer{})
+	root.SetArgs([]string{"ui", "act", "alpha.list", "say"})
+	assert.ErrorContains(t, root.Execute(), "an agent acts only on an open screen")
+}
+
 func TestSplitLine(t *testing.T) {
 	tests := map[string]struct {
 		file string

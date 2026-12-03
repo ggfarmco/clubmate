@@ -34,6 +34,16 @@
       "url": "https://relay.example.com",
       "key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
       "kid": "k1a2b3c4d5e6f708"
+    },
+    "ui2": {
+      "v": 2,
+      "routes": [
+        {
+          "id": "cron.jobs",
+          "plugin": "cron",
+          "scope": "workspace"
+        }
+      ]
     }
   }
 ]

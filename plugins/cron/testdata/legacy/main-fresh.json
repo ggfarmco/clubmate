@@ -1,0 +1,336 @@
+{
+  "type": "stack",
+  "props": {
+    "direction": "vertical"
+  },
+  "children": [
+    {
+      "type": "header",
+      "props": {
+        "badges": [
+          {
+            "text": "active"
+          }
+        ],
+        "icon": "clock",
+        "title": "e"
+      },
+      "children": [
+        {
+          "type": "button",
+          "id": "cj_e/run",
+          "props": {
+            "action": "run",
+            "icon": "play.fill",
+            "label": "Run now",
+            "shortcut": "cmd+r",
+            "variant": "primary"
+          }
+        },
+        {
+          "type": "button",
+          "id": "cj_e/pause",
+          "props": {
+            "action": "pause",
+            "icon": "pause",
+            "label": "Pause",
+            "shortcut": "p",
+            "variant": "secondary"
+          }
+        },
+        {
+          "type": "button",
+          "id": "cj_e/edit",
+          "props": {
+            "action": "edit",
+            "icon": "pencil",
+            "label": "Edit",
+            "shortcut": "e",
+            "variant": "ghost"
+          }
+        },
+        {
+          "type": "button",
+          "id": "cj_e/duplicate",
+          "props": {
+            "action": "duplicate",
+            "icon": "plus.square.on.square",
+            "label": "Duplicate",
+            "variant": "ghost"
+          }
+        },
+        {
+          "type": "button",
+          "id": "cj_e/delete",
+          "props": {
+            "action": "delete",
+            "confirm": "Delete cron job “e”?",
+            "icon": "trash",
+            "label": "Delete",
+            "shortcut": "cmd+delete",
+            "variant": "danger"
+          }
+        }
+      ]
+    },
+    {
+      "type": "scroll",
+      "children": [
+        {
+          "type": "stack",
+          "props": {
+            "direction": "vertical"
+          },
+          "children": [
+            {
+              "type": "form",
+              "id": "props",
+              "children": [
+                {
+                  "type": "stack",
+                  "props": {
+                    "direction": "horizontal"
+                  },
+                  "children": [
+                    {
+                      "type": "text",
+                      "props": {
+                        "style": "muted",
+                        "text": "Schedule"
+                      }
+                    },
+                    {
+                      "type": "text",
+                      "props": {
+                        "text": "Once at 2026-10-31 13:00"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "stack",
+                  "props": {
+                    "direction": "horizontal"
+                  },
+                  "children": [
+                    {
+                      "type": "text",
+                      "props": {
+                        "style": "muted",
+                        "text": "Next run"
+                      }
+                    },
+                    {
+                      "type": "text",
+                      "props": {
+                        "text": "Sat, Oct 31 · 13:00"
+                      }
+                    },
+                    {
+                      "type": "text",
+                      "props": {
+                        "style": "muted",
+                        "text": "in 30 h"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "stack",
+                  "props": {
+                    "direction": "horizontal"
+                  },
+                  "children": [
+                    {
+                      "type": "text",
+                      "props": {
+                        "style": "muted",
+                        "text": "When missed"
+                      }
+                    },
+                    {
+                      "type": "select",
+                      "id": "cj_e/missed",
+                      "props": {
+                        "action": "missed",
+                        "options": [
+                          {
+                            "value": "once",
+                            "label": "Run once when Clubmate is back"
+                          },
+                          {
+                            "value": "skip",
+                            "label": "Skip it and wait for the next run"
+                          }
+                        ],
+                        "value": "once"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "stack",
+                  "props": {
+                    "direction": "horizontal"
+                  },
+                  "children": [
+                    {
+                      "type": "text",
+                      "props": {
+                        "style": "muted",
+                        "text": "Owner"
+                      }
+                    },
+                    {
+                      "type": "text",
+                      "props": {
+                        "text": "nobody — failures go to the inbox"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "stack",
+                  "props": {
+                    "direction": "horizontal"
+                  },
+                  "children": [
+                    {
+                      "type": "text",
+                      "props": {
+                        "style": "muted",
+                        "text": "Does"
+                      }
+                    },
+                    {
+                      "type": "text",
+                      "props": {
+                        "text": ""
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "flow",
+              "id": "does",
+              "props": {
+                "cards": [
+                  {
+                    "id": "action",
+                    "label": "Check CI status",
+                    "state": "plugin command",
+                    "icon": "powerplug",
+                    "tooltip": "Check CI status · plugin command",
+                    "outs": [
+                      {
+                        "id": "ok",
+                        "label": "ok",
+                        "state": "never"
+                      },
+                      {
+                        "id": "failed",
+                        "label": "failed",
+                        "state": "never"
+                      }
+                    ]
+                  }
+                ],
+                "edges": [
+                  {
+                    "from": "when",
+                    "to": "action",
+                    "state": "never"
+                  },
+                  {
+                    "from": "action",
+                    "out": "ok",
+                    "to": "runs",
+                    "state": "never",
+                    "tooltip": "ok runs stay in Runs below"
+                  },
+                  {
+                    "from": "action",
+                    "out": "failed",
+                    "to": "inbox",
+                    "state": "never",
+                    "tooltip": "failed and missed runs post to the inbox; ok runs stay in Runs"
+                  }
+                ],
+                "markers": [
+                  {
+                    "id": "when",
+                    "kind": "schedule",
+                    "label": "once at 2026-10-31 13:00"
+                  },
+                  {
+                    "id": "runs",
+                    "kind": "runs"
+                  },
+                  {
+                    "id": "inbox",
+                    "kind": "inbox",
+                    "label": "Inbox"
+                  }
+                ]
+              }
+            },
+            {
+              "type": "form",
+              "id": "runs",
+              "children": [
+                {
+                  "type": "stack",
+                  "props": {
+                    "direction": "horizontal"
+                  },
+                  "children": [
+                    {
+                      "type": "button",
+                      "id": "cj_e/json",
+                      "props": {
+                        "action": "json",
+                        "icon": "chevron.down",
+                        "label": "Hide JSON",
+                        "variant": "ghost"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "props": {
+                    "style": "muted",
+                    "text": "{\n  \"args\": null,\n  \"command\": \"github.ci\"\n}"
+                  }
+                },
+                {
+                  "type": "stack",
+                  "props": {
+                    "direction": "horizontal"
+                  },
+                  "children": [
+                    {
+                      "type": "text",
+                      "props": {
+                        "style": "muted",
+                        "text": "Runs"
+                      }
+                    },
+                    {
+                      "type": "text",
+                      "props": {
+                        "text": "No runs yet. The first one is in 30 h."
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

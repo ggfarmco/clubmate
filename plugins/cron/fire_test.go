@@ -309,9 +309,9 @@ func TestAgentEventCannotChangeAUsersJob(t *testing.T) {
 		name string
 		ev   pluginsdk.UIEvent
 	}{
-		{"agent pick", pluginsdk.UIEvent{Slot: mainSlot, NodeID: "cj_1/agent/a/1", Action: agentpick.Action, Value: json.RawMessage(`"{\"agent\":\"codex\"}"`)}},
-		{"pause", pluginsdk.UIEvent{Slot: sidebarSlot, Action: "pause", Value: json.RawMessage(`"cj_1"`)}},
-		{"run", pluginsdk.UIEvent{Slot: sidebarSlot, Action: "run", Value: json.RawMessage(`"cj_1"`)}},
+		{"agent pick", pluginsdk.UIEvent{Route: jobRoute, NodeID: "cj_1/agent/a/1", Action: agentpick.Action, Value: json.RawMessage(`"{\"agent\":\"codex\"}"`)}},
+		{"pause", pluginsdk.UIEvent{Route: listRoute, Action: "pause", Value: json.RawMessage(`"cj_1"`)}},
+		{"run", pluginsdk.UIEvent{Route: listRoute, Action: "run", Value: json.RawMessage(`"cj_1"`)}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

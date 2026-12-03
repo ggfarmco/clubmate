@@ -3,10 +3,20 @@ package sdui
 import "time"
 
 type Node struct {
-	Type     string         `json:"type"`
-	ID       string         `json:"id,omitempty"`
-	Props    map[string]any `json:"props,omitempty"`
-	Children []Node         `json:"children,omitempty"`
+	Type     string            `json:"type"`
+	ID       string            `json:"id,omitempty"`
+	Props    map[string]any    `json:"props,omitempty"`
+	Children []Node            `json:"children,omitempty"`
+	When     *When             `json:"when,omitempty"`
+	Fallback *Node             `json:"fallback,omitempty"`
+	On       map[string]Action `json:"on,omitempty"`
+	Bind     map[string]Expr   `json:"bind,omitempty"`
+	ShowIf   Expr              `json:"showIf,omitempty"`
+}
+
+type When struct {
+	Width string `json:"width,omitempty"`
+	Input string `json:"input,omitempty"`
 }
 
 type Item struct {

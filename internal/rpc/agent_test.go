@@ -419,7 +419,7 @@ func TestApprovalNamesTheCallingSession(t *testing.T) {
 	p, err := h.Svc.CreateWorkspace(t.Context(), "demo", nil)
 	require.NoError(t, err)
 	h.Start(t)
-	h.Srv.SetUI(h.Store, internalsdui.NewSections(nil), callerRouter{Router: plugin.NewRouter(h.Sup)})
+	h.Srv.SetUI(h.Store, internalsdui.NewSections(nil), h.Routes, h.Screens, callerRouter{Router: plugin.NewRouter(h.Sup)})
 	s, err := h.Svc.CreateSession(t.Context(), session.CreateRequest{WorkspaceID: p.ID, Title: "Build", Command: []string{"sh", "-c", "exec cat"}})
 	require.NoError(t, err)
 	a := newApprover(t, h)
@@ -449,7 +449,7 @@ func TestAgentCallerMustBeInTheWorkspace(t *testing.T) {
 	p, err := h.Svc.CreateWorkspace(t.Context(), "demo", nil)
 	require.NoError(t, err)
 	h.Start(t)
-	h.Srv.SetUI(h.Store, internalsdui.NewSections(nil), callerRouter{Router: plugin.NewRouter(h.Sup)})
+	h.Srv.SetUI(h.Store, internalsdui.NewSections(nil), h.Routes, h.Screens, callerRouter{Router: plugin.NewRouter(h.Sup)})
 	c := h.Client(t)
 	list := func(caller string, agent bool) error {
 		return c.Call(t.Context(), "command.run", map[string]any{"id": "session.list", "workspaceId": p.ID, "agent": agent, "caller": caller}, nil)

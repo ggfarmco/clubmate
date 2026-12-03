@@ -52,7 +52,7 @@ func startCoreWithUI(t *testing.T) *internalsdui.Store {
 	store := internalsdui.NewStore()
 	sections := internalsdui.NewSections([]internalsdui.Section{{SectionDef: internalsdui.SectionDef{ID: "echo", Title: "Echo"}, Plugin: "echo"}})
 	sup := plugin.NewSupervisor(srv, testutil.ShortDirs(t), slog.New(slog.DiscardHandler))
-	srv.SetUI(store, sections, plugin.NewRouter(sup))
+	srv.SetUI(store, sections, internalsdui.NewRoutes(nil), internalsdui.NewScreenStore(), plugin.NewRouter(sup))
 	serve(t, srv)
 	return store
 }
@@ -677,4 +677,54 @@ func TestDebugPprofWritesProfile(t *testing.T) {
 	data, err := os.ReadFile(out)
 	require.NoError(t, err)
 	assert.Equal(t, []byte{0x1f, 0x8b}, data[:2])
+}
+
+func TestUIOpenSendsNoPresence(t *testing.T) {
+	srv, _ := testutil.NewRPCServer(t)
+	sections := internalsdui.NewSections([]internalsdui.Section{{SectionDef: internalsdui.SectionDef{ID: "echo", Title: "Echo"}, Plugin: "echo"}})
+	routes := internalsdui.NewRoutes([]internalsdui.ScreenRoute{{ScreenDef: internalsdui.ScreenDef{ID: "echo.list"}, Plugin: "echo"}})
+	sup := plugin.NewSupervisor(srv, testutil.ShortDirs(t), slog.New(slog.DiscardHandler))
+	srv.SetUI(internalsdui.NewStore(), sections, routes, internalsdui.NewScreenStore(), plugin.NewRouter(sup))
+	serve(t, srv)
+	var p workspace.Workspace
+	require.NoError(t, json.Unmarshal(run(t, "workspace", "create", "demo", "--json"), &p))
+	var stdout syncBuffer
+	root := cli.NewRoot(&stdout, &stdout)
+	root.SetArgs([]string{"ui", "open", "echo.list", "--workspace", p.ID})
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan error, 1)
+	go func() { done <- root.ExecuteContext(ctx) }()
+	testutil.Eventually(t, func() bool { return strings.Contains(stdout.String(), `"error":"This section could not be shown"`) }, 3*time.Second)
+	dirs, err := paths.Resolve()
+	require.NoError(t, err)
+	c, err := rpc.Dial(t.Context(), dirs.CoreSocket())
+	require.NoError(t, err)
+	defer c.Close()
+	var present []string
+	require.NoError(t, c.Call(t.Context(), "ui.presence", struct{}{}, &present))
+	assert.Empty(t, present)
+	cancel()
+	require.NoError(t, <-done)
+}
+
+func TestUIOpenTakesASlotName(t *testing.T) {
+	srv, _ := testutil.NewRPCServer(t)
+	sections := internalsdui.NewSections([]internalsdui.Section{{SectionDef: internalsdui.SectionDef{ID: "echo", Title: "Echo"}, Plugin: "echo"}})
+	store := internalsdui.NewStore()
+	sup := plugin.NewSupervisor(srv, testutil.ShortDirs(t), slog.New(slog.DiscardHandler))
+	srv.SetUI(store, sections, internalsdui.NewRoutes(nil), internalsdui.NewScreenStore(), plugin.NewRouter(sup))
+	serve(t, srv)
+	var p workspace.Workspace
+	require.NoError(t, json.Unmarshal(run(t, "workspace", "create", "demo", "--json"), &p))
+	_, err := store.Render(t.Context(), p.ID, "echo.main", "echo", sdui.Text("a slot tree"))
+	require.NoError(t, err)
+	var stdout syncBuffer
+	root := cli.NewRoot(&stdout, &stdout)
+	root.SetArgs([]string{"ui", "open", "echo.main", "--workspace", p.ID})
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan error, 1)
+	go func() { done <- root.ExecuteContext(ctx) }()
+	testutil.Eventually(t, func() bool { return strings.Contains(stdout.String(), "a slot tree") }, 3*time.Second)
+	cancel()
+	require.NoError(t, <-done)
 }

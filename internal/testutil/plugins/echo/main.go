@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"strconv"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -16,7 +17,7 @@ import (
 	"clubmate/pkg/sdui"
 )
 
-var chatOpens atomic.Int64
+var chatOpens, bumps atomic.Int64
 
 type forkedPayload struct {
 	PID int `json:"pid"`
@@ -43,6 +44,17 @@ func initialize(ctx context.Context, h *pluginsdk.Host) error {
 	if os.Getenv("ECHO_CRASH_ID") == h.PluginID() {
 		os.Exit(3)
 	}
+	if route := os.Getenv("ECHO_SCREEN"); route != "" {
+		h.Screen(route, func(ctx context.Context, _ pluginsdk.ScreenRequest) (sdui.Screen, error) {
+			if rows, err := strconv.Atoi(os.Getenv("ECHO_SCREEN_ROWS")); err == nil {
+				return transcriptScreen(ctx, h, rows)
+			}
+			return sdui.Screen{Tree: sdui.Text(strconv.Itoa(os.Getpid()))}, nil
+		})
+	}
+	if route := os.Getenv("ECHO_ACT_SCREEN"); route != "" {
+		serveActions(h, route)
+	}
 	ready, err := h.Publish(ctx, "echo.ready", nil)
 	if err != nil {
 		return err
@@ -64,6 +76,30 @@ func initialize(ctx context.Context, h *pluginsdk.Host) error {
 	}
 	_, err = h.Subscribe(ctx, "workspace.*", ready.Seq)
 	return err
+}
+
+func serveActions(h *pluginsdk.Host, route string) {
+	h.Screen(route, func(context.Context, pluginsdk.ScreenRequest) (sdui.Screen, error) {
+		return sdui.Screen{Tree: sdui.Text(strconv.FormatInt(bumps.Load(), 10))}, nil
+	})
+	h.On(route, "bump", func(ctx context.Context, e pluginsdk.UIEvent) (sdui.Result, error) {
+		bumps.Add(1)
+		return sdui.Result{Value: e.RequestID, Nav: &sdui.Nav{Pop: true}}, h.Invalidate(ctx, e.WorkspaceID, route, e.Params)
+	})
+}
+
+func transcriptScreen(ctx context.Context, h *pluginsdk.Host, rows int) (sdui.Screen, error) {
+	if _, err := h.Publish(ctx, "echo.rendered", nil); err != nil {
+		return sdui.Screen{}, err
+	}
+	messages := make([]sdui.Node, rows)
+	for i := range messages {
+		messages[i] = sdui.Message("agent", strconv.Itoa(i), nil)
+		messages[i].ID = "m" + strconv.Itoa(i)
+	}
+	log := sdui.Transcript("log", messages...)
+	log.Props = map[string]any{"windowed": true, "more": "showEarlier"}
+	return sdui.Screen{Tree: log}, nil
 }
 
 func busEvent(ctx context.Context, h *pluginsdk.Host, _ string, ev pluginsdk.Event) {
@@ -107,6 +143,9 @@ func uiEvent(_ context.Context, h *pluginsdk.Host, ev pluginsdk.UIEvent) (any, e
 	out := map[string]any{"said": ev.Value, "plugin": h.PluginID()}
 	if ev.Caller != "" {
 		out["caller"] = ev.Caller
+	}
+	if ev.Route != "" {
+		out["event"] = ev
 	}
 	return out, nil
 }

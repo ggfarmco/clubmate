@@ -132,6 +132,8 @@ func toRPCError(err error) *jsonrpc2.Error {
 		out.SetError(contract.PluginErrorData{Plugin: pe.PluginID, Method: pe.Method, Message: pe.Message, Reason: pe.Reason})
 	} else if errors.Is(err, workspace.ErrNotFound) {
 		out.SetError(contract.ErrorReason{Reason: contract.ReasonStale})
+	} else if errors.Is(err, sdui.ErrNotOpen) {
+		out.SetError(contract.ErrorReason{Reason: contract.ReasonNotOpen})
 	} else if errors.Is(err, ErrOutcomeUnknown) {
 		out.SetError(contract.ErrorReason{Reason: contract.ReasonUnknown})
 	}
@@ -145,6 +147,7 @@ func errorCode(err error) int64 {
 		errors.Is(err, session.ErrNotRunning),
 		errors.Is(err, session.ErrNoSnapshot),
 		errors.Is(err, errUnknownSubscription),
+		errors.Is(err, sdui.ErrNotOpen),
 		errors.Is(err, errUnknownSection),
 		errors.Is(err, errUnknownCommand),
 		errors.Is(err, ErrUnknownPlugin):

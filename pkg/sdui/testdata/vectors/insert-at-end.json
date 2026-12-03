@@ -1,0 +1,6 @@
+{
+"name":"insert-at-end",
+"base":{"type":"stack","id":"root","props":{"direction":"vertical"},"children":[{"type":"text","id":"t1","props":{"text":"hello"}},{"type":"button","id":"b1","props":{"label":"Go"}},{"type":"text","id":"t2","props":{"text":"tail"}}]},
+"next":{"type":"stack","id":"root","props":{"direction":"vertical"},"children":[{"type":"text","id":"t1","props":{"text":"hello"}},{"type":"button","id":"b1","props":{"label":"Go"}},{"type":"text","id":"t2","props":{"text":"tail"}},{"type":"group","id":"g","children":[{"type":"text","id":"g1","props":{"text":"in"}}]}]},
+"ops":[{"op":"insert","parent":"root","node":{"type":"group","id":"g","children":[{"type":"text","id":"g1","props":{"text":"in"}}]}}]
+}

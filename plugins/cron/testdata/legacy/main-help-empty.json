@@ -1,0 +1,303 @@
+{
+  "type": "stack",
+  "props": {
+    "direction": "vertical"
+  },
+  "children": [
+    {
+      "type": "header",
+      "props": {
+        "icon": "info.circle",
+        "meta": "a cron job does something on a clock · triggers react to events · a job can start an agent, prompt a session, run a graph or emit an event a trigger listens to",
+        "title": "How cron works"
+      },
+      "children": [
+        {
+          "type": "button",
+          "id": "help/ask",
+          "props": {
+            "action": "ask",
+            "icon": "sparkles",
+            "label": "Ask an agent to add one",
+            "shortcut": "cmd+n",
+            "variant": "primary"
+          }
+        }
+      ]
+    },
+    {
+      "type": "scroll",
+      "children": [
+        {
+          "type": "stack",
+          "props": {
+            "direction": "vertical"
+          },
+          "children": [
+            {
+              "type": "flow",
+              "id": "does",
+              "props": {
+                "cards": [
+                  {
+                    "id": "does",
+                    "label": "Does",
+                    "ghost": true,
+                    "outs": [
+                      {
+                        "id": "agent",
+                        "label": "start an agent",
+                        "state": "ghost"
+                      },
+                      {
+                        "id": "prompt",
+                        "label": "prompt a session",
+                        "state": "ghost"
+                      },
+                      {
+                        "id": "command",
+                        "label": "run a plugin command",
+                        "state": "ghost"
+                      }
+                    ]
+                  }
+                ],
+                "edges": [
+                  {
+                    "from": "when",
+                    "to": "does",
+                    "state": "ghost"
+                  }
+                ],
+                "markers": [
+                  {
+                    "id": "when",
+                    "kind": "schedule",
+                    "label": "a schedule"
+                  }
+                ]
+              }
+            },
+            {
+              "type": "text",
+              "props": {
+                "style": "muted",
+                "text": "Can run on · ↩ asks an agent for a job on the selected schedule"
+              }
+            },
+            {
+              "type": "table",
+              "id": "kinds",
+              "props": {
+                "columns": [
+                  {
+                    "id": "kind",
+                    "title": "Schedule",
+                    "width": 140
+                  },
+                  {
+                    "id": "example",
+                    "title": "Example"
+                  },
+                  {
+                    "id": "yours",
+                    "title": "Yours",
+                    "width": 80,
+                    "priority": 1
+                  },
+                  {
+                    "id": "ask",
+                    "title": "",
+                    "width": 110
+                  }
+                ],
+                "rows": [
+                  {
+                    "id": "cron",
+                    "cells": [
+                      {
+                        "text": "on a calendar"
+                      },
+                      {
+                        "text": "weekdays 9:00 · 0 9 * * 1-5"
+                      },
+                      {},
+                      {
+                        "action": "ask",
+                        "label": "Ask an agent"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "every",
+                    "cells": [
+                      {
+                        "text": "on an interval"
+                      },
+                      {
+                        "text": "every 15 minutes"
+                      },
+                      {},
+                      {
+                        "action": "ask",
+                        "label": "Ask an agent"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "at",
+                    "cells": [
+                      {
+                        "text": "once"
+                      },
+                      {
+                        "text": "Nov 5 09:00 · in 30 minutes"
+                      },
+                      {},
+                      {
+                        "action": "ask",
+                        "label": "Ask an agent"
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "type": "form",
+              "id": "props",
+              "children": [
+                {
+                  "type": "stack",
+                  "props": {
+                    "direction": "horizontal"
+                  },
+                  "children": [
+                    {
+                      "type": "text",
+                      "props": {
+                        "style": "muted",
+                        "text": "Can do"
+                      }
+                    },
+                    {
+                      "type": "text",
+                      "props": {
+                        "text": "start an agent · prompt a session (skipped while it is busy) · run a graph · emit an event · any command an agent may run; a destructive one asks you first"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "stack",
+                  "props": {
+                    "direction": "horizontal"
+                  },
+                  "children": [
+                    {
+                      "type": "text",
+                      "props": {
+                        "style": "muted",
+                        "text": "Missed runs"
+                      }
+                    },
+                    {
+                      "type": "text",
+                      "props": {
+                        "text": "while Clubmate was closed or the Mac asleep, the job's When missed decides: run once when back, or skip it"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "stack",
+                  "props": {
+                    "direction": "horizontal"
+                  },
+                  "children": [
+                    {
+                      "type": "text",
+                      "props": {
+                        "style": "muted",
+                        "text": "Owner"
+                      }
+                    },
+                    {
+                      "type": "text",
+                      "props": {
+                        "text": "an agent's job is deleted with its session unless it was added with owner none; failures go to the owner, else to the inbox"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "stack",
+                  "props": {
+                    "direction": "horizontal"
+                  },
+                  "children": [
+                    {
+                      "type": "text",
+                      "props": {
+                        "style": "muted",
+                        "text": "Worktree"
+                      }
+                    },
+                    {
+                      "type": "text",
+                      "props": {
+                        "text": "a job that starts an agent can give it a new worktree, else it works in the owner's worktree or the main checkout"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "stack",
+                  "props": {
+                    "direction": "horizontal"
+                  },
+                  "children": [
+                    {
+                      "type": "text",
+                      "props": {
+                        "style": "muted",
+                        "text": "Overlap"
+                      }
+                    },
+                    {
+                      "type": "text",
+                      "props": {
+                        "text": "a run never starts while the previous one runs; that run is skipped, not queued"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "stack",
+                  "props": {
+                    "direction": "horizontal"
+                  },
+                  "children": [
+                    {
+                      "type": "text",
+                      "props": {
+                        "style": "muted",
+                        "text": "Failures"
+                      }
+                    },
+                    {
+                      "type": "text",
+                      "props": {
+                        "text": "3 errors in a row pause the job and notify you"
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

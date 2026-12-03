@@ -62,7 +62,7 @@ func TestHomeCallerReadsOtherWorkspaces(t *testing.T) {
 	h.Start(t)
 	members := map[string]string{"agt_home": home.ID, "agt_project": project.ID, "agt_gone": gone.ID}
 	asked := &atomic.Int32{}
-	h.Srv.SetUI(h.Store, internalsdui.NewSections(nil), homeRouter{Router: plugin.NewRouter(h.Sup), members: members, asked: asked})
+	h.Srv.SetUI(h.Store, internalsdui.NewSections(nil), h.Routes, h.Screens, homeRouter{Router: plugin.NewRouter(h.Sup), members: members, asked: asked})
 	s, err := h.Svc.CreateSession(t.Context(), session.CreateRequest{WorkspaceID: project.ID, Command: []string{"sh", "-c", "exec cat"}})
 	require.NoError(t, err)
 	c := h.Client(t)

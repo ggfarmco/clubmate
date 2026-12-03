@@ -1,6 +1,7 @@
 package rpc
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -16,6 +17,7 @@ import (
 	"github.com/sourcegraph/jsonrpc2"
 
 	"clubmate/internal/sdui"
+	pubsdui "clubmate/pkg/sdui"
 )
 
 const (
@@ -25,7 +27,7 @@ const (
 
 var (
 	testAppName    = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)
-	testAppMethods = []string{"command.list", "command.run", "workspace.list", "ui.event", "ui.get", "ui.key", "ui.pointer", "ui.present", "ui.snapshot", "workspace.open"}
+	testAppMethods = []string{"command.list", "command.run", "workspace.list", "ui.act", "ui.event", "ui.get", "ui.key", "ui.pointer", "ui.present", "ui.snapshot", "workspace.open"}
 )
 
 type testAppCallParams struct {
@@ -93,7 +95,7 @@ func (s *Server) testAppParams(p testAppCallParams) (map[string]json.RawMessage,
 		}
 	}
 	switch p.Method {
-	case "command.run", "ui.event":
+	case "command.run", "ui.act", "ui.event":
 		params["agent"] = json.RawMessage("true")
 	case handleUISnapshot:
 		dir := filepath.Join(s.testAppRoot, testAppPrefix+p.Instance)
@@ -177,24 +179,27 @@ func privateDir(dir string) error {
 
 func confirmGated(views []sdui.SlotView, slot, action string) bool {
 	for _, v := range views {
-		if v.Slot != slot {
-			continue
+		if v.Slot == slot {
+			return treeGated(v.Tree, action)
 		}
-		var tree any
-		if err := json.Unmarshal(v.Tree, &tree); err != nil {
-			return true
-		}
-		gated := map[string]bool{}
-		collectGated(tree, "", gated)
-		return gated[action]
 	}
 	return true
 }
 
-func collectGated(v any, form string, gated map[string]bool) {
+func treeGated(raw []byte, action string) bool {
+	var tree any
+	if err := json.Unmarshal(raw, &tree); err != nil {
+		return true
+	}
+	gated := map[string]bool{}
+	collectGated(tree, nil, gated)
+	return gated[action]
+}
+
+func collectGated(v any, form []string, gated map[string]bool) {
 	switch v := v.(type) {
 	case map[string]any:
-		if c, _ := v["confirm"].(string); c != "" {
+		if c := v["confirm"]; c != nil && c != "" {
 			if a, _ := v["action"].(string); a != "" {
 				gated[a] = true
 			}
@@ -202,13 +207,14 @@ func collectGated(v any, form string, gated map[string]bool) {
 		props, _ := v["props"].(map[string]any)
 		kind, _ := v["type"].(string)
 		if kind == "form" {
-			form = "submit"
-			if a, _ := props["action"].(string); a != "" {
-				form = a
-			}
+			name, _ := props["action"].(string)
+			form = append(eventActions(v["on"], nil), cmp.Or(name, "submit"))
 		}
 		if c, _ := props["confirm"].(string); c != "" {
 			gateNode(kind, v, props, form, gated)
+			for _, a := range eventActions(v["on"], nil) {
+				gated[a] = true
+			}
 		}
 		for _, child := range v {
 			collectGated(child, form, gated)
@@ -220,7 +226,24 @@ func collectGated(v any, form string, gated map[string]bool) {
 	}
 }
 
-func gateNode(kind string, node, props map[string]any, form string, gated map[string]bool) {
+func eventActions(v any, found []string) []string {
+	switch v := v.(type) {
+	case map[string]any:
+		if a, _ := v["action"].(string); a != "" && v["do"] == pubsdui.DoEvent {
+			found = append(found, a)
+		}
+		for _, child := range v {
+			found = eventActions(child, found)
+		}
+	case []any:
+		for _, child := range v {
+			found = eventActions(child, found)
+		}
+	}
+	return found
+}
+
+func gateNode(kind string, node, props map[string]any, form []string, gated map[string]bool) {
 	if a, _ := props["action"].(string); a != "" {
 		gated[a] = true
 		return
@@ -235,7 +258,9 @@ func gateNode(kind string, node, props map[string]any, form string, gated map[st
 	case "textField":
 		gated["submit"] = true
 	}
-	if form != "" && (kind == "button" || kind == "textField") {
-		gated[form] = true
+	if kind == "button" || kind == "textField" {
+		for _, a := range form {
+			gated[a] = true
+		}
 	}
 }
