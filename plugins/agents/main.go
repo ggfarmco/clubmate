@@ -93,6 +93,7 @@ type app struct {
 	spawnMu        sync.Mutex
 	hubMu          sync.Mutex
 	hubFeedMu      sync.Mutex
+	hubExcluded    sync.Map
 	asideMu        sync.Mutex
 	leaving        map[string]int
 	worktreeMu     sync.Mutex
