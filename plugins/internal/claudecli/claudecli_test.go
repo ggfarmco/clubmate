@@ -59,6 +59,16 @@ func TestFindSkipsHomePathsWithoutHome(t *testing.T) {
 	}
 }
 
+func TestCommandRunsInAFolderOfItsOwn(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("TMPDIR", tmp)
+
+	cmd := Command(t.Context(), "claude", Haiku, "system")
+
+	assert.Equal(t, filepath.Join(tmp, "clubmate-claude-cli"), cmd.Dir)
+	assert.DirExists(t, cmd.Dir)
+}
+
 func TestAskStartsNoClaudeInTestMode(t *testing.T) {
 	dir := t.TempDir()
 	ran := filepath.Join(dir, "ran")

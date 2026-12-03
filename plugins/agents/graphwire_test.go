@@ -387,7 +387,7 @@ func TestGraphTurnGetsItsSummary(t *testing.T) {
 	repo := newRepo(t)
 	require.NoError(t, os.MkdirAll(filepath.Join(repo, ".clubmate", "graphs"), 0o755))
 	write(t, filepath.Join(repo, ".clubmate", "graphs", "solo.json"), `{"title":"Solo","nodes":[{"id":"one","role":"One","start":true,"prompt":"done"}]}`)
-	f := startEnv(t, []string{"PATH=" + bin + ":" + os.Getenv("PATH")}, map[string]any{"prompt": []map[string]any{{"echo": true}}})
+	f := startEnv(t, []string{"CLUBMATE_TEST_CLAUDE=1", "PATH=" + bin + ":" + os.Getenv("PATH")}, map[string]any{"prompt": []map[string]any{{"echo": true}}})
 	workspace := f.workspace(t, repo)
 	testutil.Eventually(t, func() bool { return f.run(t, workspace, "agents.graph-list", map[string]any{}, nil) == nil }, restartWait)
 	var run graphRun
