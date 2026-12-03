@@ -172,6 +172,7 @@ type sessionInfo struct {
 	ChildStatus     string             `json:"childStatus,omitempty"`
 	Failure         *sessionFailure    `json:"failure,omitempty"`
 	Reopen          *failureAction     `json:"reopen,omitempty"`
+	Continued       *handoffNext       `json:"continued,omitempty"`
 	ReviewProgress  *reviewProgress    `json:"reviewProgress,omitempty"`
 	Repo            string             `json:"repo,omitempty"`
 	TaskSummary     string             `json:"taskSummary,omitempty"`

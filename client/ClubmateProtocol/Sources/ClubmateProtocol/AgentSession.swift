@@ -35,6 +35,7 @@ public struct AgentSession: Codable, Sendable, Hashable, Identifiable {
     public let activity: SessionActivity?
     public let failure: SessionFailure?
     public let reopen: FailureAction?
+    public let continued: HandoffNext?
     public let modeLabel: String?
     public let autoClosed: Bool
     public let review: Bool
@@ -103,7 +104,7 @@ public struct AgentSession: Codable, Sendable, Hashable, Identifiable {
         createdAt: Date = .distantPast, updatedAt: Date? = nil, asks: Bool = false,
         notify: NotificationPolicy? = nil, error: String? = nil, pending: [String] = [], cardRequests: [String] = [], notifyEffective: NotificationPolicy = .all,
         childStatus: AgentSessionStatus? = nil, pendingSummary: PendingSummary? = nil, question: String? = nil, turnStartedAt: Date? = nil, needsYou: Bool? = nil,
-        needsYouSince: Date? = nil, activity: SessionActivity? = nil, failure: SessionFailure? = nil, reopen: FailureAction? = nil, modeLabel: String? = nil,
+        needsYouSince: Date? = nil, activity: SessionActivity? = nil, failure: SessionFailure? = nil, reopen: FailureAction? = nil, continued: HandoffNext? = nil, modeLabel: String? = nil,
         autoClosed: Bool = false, review: Bool = false, asksParent: Bool = false, service: Bool = false, group: SessionGroup? = nil, paused: Bool = false, pausedUntil: Date? = nil, active: Bool = false, kind: String? = nil, run: SessionRun? = nil,
         reviewProgress: ReviewProgress? = nil, openCount: Int = 0, openDecisions: Int = 0, openOffers: Int = 0, openSince: Date? = nil, mayAsk: Bool = false,
         repo: String? = nil, taskRows: [RepoRow] = [], taskBadge: String? = nil, archivable: Bool = false, taskFinished: Bool = false, requests: [String] = [], turns: Int = 0, rowDetail: String? = nil,
@@ -146,6 +147,7 @@ public struct AgentSession: Codable, Sendable, Hashable, Identifiable {
         self.activity = activity
         self.failure = failure
         self.reopen = reopen
+        self.continued = continued
         self.modeLabel = modeLabel
         self.autoClosed = autoClosed
         self.review = review
@@ -202,7 +204,7 @@ public struct AgentSession: Codable, Sendable, Hashable, Identifiable {
     enum CodingKeys: String, CodingKey {
         case id, workspace, worktree, agent, agentSessionId, parentSession, advisor, fork, handoffFrom, handoffTo, importedFrom
         case title, titleSet, status, mode, finish, afk, createdAt, updatedAt, asks, notify, error, pending, cardRequests, notifyEffective, childStatus
-        case pendingSummary, question, turnStartedAt, needsYou, needsYouSince, activity, failure, reopen, modeLabel, autoClosed, review, asksParent, service, group, paused, pausedUntil, active, kind, run, reviewProgress, openCount, openDecisions, openOffers, openSince, mayAsk, repo, taskRows, taskBadge, archivable, taskFinished, requests, turns, rowDetail
+        case pendingSummary, question, turnStartedAt, needsYou, needsYouSince, activity, failure, reopen, continued, modeLabel, autoClosed, review, asksParent, service, group, paused, pausedUntil, active, kind, run, reviewProgress, openCount, openDecisions, openOffers, openSince, mayAsk, repo, taskRows, taskBadge, archivable, taskFinished, requests, turns, rowDetail
         case limitShare, shareLabel, shareWords, shareDetail, listKey
         case hidden, rowUnder, gateRound, landing, ungated, turnHeld, heldRound
         case aside, canAside, forkedFrom, composerDraft, suggestion, callHeld, slotWaits, rowGlyph, numbered, needsRank, agentLabel, agentWords, docsWaiting
@@ -252,6 +254,7 @@ public struct AgentSession: Codable, Sendable, Hashable, Identifiable {
             activity: try? c.decodeIfPresent(SessionActivity.self, forKey: .activity),
             failure: try? c.decodeIfPresent(SessionFailure.self, forKey: .failure),
             reopen: try? c.decodeIfPresent(FailureAction.self, forKey: .reopen),
+            continued: try? c.decodeIfPresent(HandoffNext.self, forKey: .continued),
             modeLabel: try optional(.modeLabel),
             autoClosed: try flag(.autoClosed),
             review: try flag(.review),
@@ -353,6 +356,7 @@ public struct AgentSession: Codable, Sendable, Hashable, Identifiable {
         try c.encodeIfPresent(activity, forKey: .activity)
         try c.encodeIfPresent(failure, forKey: .failure)
         try c.encodeIfPresent(reopen, forKey: .reopen)
+        try c.encodeIfPresent(continued, forKey: .continued)
         try c.encodeIfPresent(modeLabel, forKey: .modeLabel)
         try c.encode(autoClosed, forKey: .autoClosed)
         try c.encode(review, forKey: .review)
@@ -549,6 +553,33 @@ public struct SessionFailure: Codable, Sendable, Hashable {
         try c.encode(badge, forKey: .badge)
         try c.encode(line, forKey: .line)
         if !actions.isEmpty { try c.encode(actions, forKey: .actions) }
+    }
+}
+
+public struct HandoffNext: Codable, Sendable, Hashable {
+    public let session: String?
+    public let text: String
+    public let state: String?
+    public let plain: Bool
+
+    public init(session: String? = nil, text: String, state: String? = nil, plain: Bool = false) {
+        self.session = session
+        self.text = text
+        self.state = state
+        self.plain = plain
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        session = try c.decodeIfPresent(String.self, forKey: .session).flatMap { $0.isEmpty ? nil : $0 }
+        text = try c.decode(String.self, forKey: .text)
+        state = try c.decodeIfPresent(String.self, forKey: .state).flatMap { $0.isEmpty ? nil : $0 }
+        plain = try c.decodeIfPresent(Bool.self, forKey: .plain) ?? false
+    }
+
+    public func caption(offline: Bool) -> String {
+        guard session != nil, let state = offline ? "Mac offline" : state else { return text }
+        return "\(text) · \(state)"
     }
 }
 

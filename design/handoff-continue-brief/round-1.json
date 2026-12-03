@@ -1,0 +1,19 @@
+{
+  "title": "Handoff continue · round 1",
+  "fit": 1200,
+  "css": ["fix.css"],
+  "intro": [
+    "Claude Design, 3 Dec 2026. The problem: a session that Clubmate handed off is a dead end on the iPhone and the iPad, and a quiet footer on the Mac. Fixed before the round: only a button, no auto-follow, no toast.",
+    "A · the footer does it (designer's pick): the composer spot holds one primary button \"Open new session\" (⌘⏎), with the caption \"Continued in a new session · Running\". The way back is \"Earlier session\", on the iPhone and iPad in •••.",
+    "B · a button under the notice: next to the reason, but it scrolls away. C · the notice is the link: the smallest change, but a link, not a button.",
+    "Correction to the boards: today's \"Earlier session\" button on the Mac has the icon clock.arrow.circlepath; the boards draw arrow.turn.up.left, which the app uses for \"from ‹parent›\". Keep today's icon."
+  ],
+  "boards": [
+    {"file": "R1-Mac-1280-dark.dc.html", "w": 4032, "title": "Mac 1280 · Mate dark · A, B, C", "caption": "A · footer with a primary button (pick). B · button under the notice. C · the notice is the link."},
+    {"file": "R1-iPhone-dark.dc.html", "w": 1512, "title": "iPhone dark · A, B, C", "caption": "A · the closed capsule becomes the button (pick). B · button under the notice. C · the notice is a cell."},
+    {"file": "R1-iPad-dark.dc.html", "w": 1812, "title": "iPad 11\" dark · A", "caption": "Left: the closed session. Right: the new session with the way back in •••."},
+    {"file": "R1-Mac-640-light.dc.html", "w": 2800, "title": "Mac 640 · Mate light · A and its states", "caption": "Running, renamed new session, new session closed, new session deleted."},
+    {"file": "R1-iPhone-states.dc.html", "w": 2976, "title": "iPhone dark · A, the states", "caption": "Chain, closed, deleted, Mac offline, long title, largest text size."},
+    {"file": "R1-Back-link.dc.html", "w": 2352, "title": "The way back · Mac and iPhone", "caption": "A · \"Earlier session\" in the header or ••• (pick). B · a link under the notice."}
+  ]
+}

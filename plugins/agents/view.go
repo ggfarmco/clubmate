@@ -78,6 +78,7 @@ type screen struct {
 	Browsing     bool
 	SignInFailed string
 	Continue     bool
+	Continued    *handoffNext
 	SignIn       string
 	NodeProblem  string
 	Installing   bool
@@ -190,9 +191,8 @@ func mainView(sc screen) sdui.Node {
 	default:
 		children = append(children, transcript(sc))
 	}
-	if rec.closed() && rec.HandoffTo != "" {
-		next := sdui.WithAction(sdui.Button(sid+"/"+handoffToNode, "Open new session", "arrow.turn.down.right"), actOpenHandoff)
-		children = append(children, sdui.HStack(sdui.MutedText("The session was handed off to a new session."), next))
+	if sc.Continued != nil {
+		children = append(children, continuedFooter(sid, *sc.Continued, sc.Code != nil))
 		return sdui.VStack(children...)
 	}
 	if rec.closed() {

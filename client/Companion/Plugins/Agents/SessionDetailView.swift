@@ -194,7 +194,7 @@ struct SessionDetailView: View {
         let anchor = growing ?? (drawn < rows.count ? rows[drawn].id : nil)
         let cardTyping = typingInCard(screen)
         let echoes = entries.count { $0.isOutgoing }
-        let keySend: (() -> Void)? = cardTyping ? nil : { if !continueStep() { send() } }
+        let keySend: (() -> Void)? = cardTyping ? nil : { if !openNextKey(), !continueStep() { send() } }
         let keyStop = stopKey(session)
         let keyPanes = paneKeys(session, hasMessages: !entries.isEmpty, cardTyping: cardTyping)
         let answerDocked = switch screen.dock {
@@ -618,6 +618,10 @@ struct SessionDetailView: View {
             }
             ToolbarItem(placement: .primaryAction) {
                 Menu("More", systemImage: "ellipsis") {
+                    if let from = session?.handoffFrom {
+                        Button("Earlier session", systemImage: "clock.arrow.circlepath") { replaceSession(from) }
+                        Divider()
+                    }
                     if case .open = screen.dock {
                         Button("To Backlog", systemImage: "tray.and.arrow.down") {
                             perform { try await store.backlogOpen(sessionID) }
@@ -714,9 +718,9 @@ struct SessionDetailView: View {
             Text(failure ?? "")
         }
         .sensoryFeedback(.impact(weight: .medium), trigger: sent)
-        .sessionKeys(scope: sessionID, enabled: context.connection.state == .online, pending: store.pendingPermission(sessionID), answer: { request, option in
+        .sessionKeys(scope: sessionID, enabled: context.connection.state == .online || opensNext, pending: store.pendingPermission(sessionID), answer: { request, option in
             perform { try await answer(request: request.id, option: option) }
-        }, confirmAlways: { alwaysAsked = AlwaysAsk(option: $0) }, send: keySend, stop: keyStop, panes: keyPanes, help: { keysShown = true })
+        }, confirmAlways: { alwaysAsked = AlwaysAsk(option: $0) }, send: keySend, sendLabel: opensNext ? "Open new session" : "Send", stop: keyStop, panes: keyPanes, help: { keysShown = true })
         .followingRows(entries.count, echoes: echoes, atBottom: { atBottom.value }) {
             withAnimation { position.scrollTo(edge: .bottom) }
         }
@@ -997,6 +1001,12 @@ struct SessionDetailView: View {
         context.navigation.push(Destination.run(run), from: context.navigation.origin())
     }
 
+    private func continued(_ session: AgentSession) -> HandoffNext? {
+        if let next = session.continued { return next }
+        guard session.isClosed, let to = session.handoffTo, store.session(to) != nil else { return nil }
+        return HandoffNext(session: to, text: "Continued in a new session")
+    }
+
     private func replaceSession(_ session: String) {
         context.navigation.replaceTop(Destination.session(session))
     }
@@ -1066,6 +1076,9 @@ struct SessionDetailView: View {
                     }
                 }
             },
+            continued: continued(session),
+            offline: context.connection.state != .online,
+            openNext: replaceSession,
             escape: escape,
             go: go,
             send: send
@@ -1320,6 +1333,16 @@ struct SessionDetailView: View {
 
     private var tourPane: Bool {
         mode == .plain && stopInHeader && columnWidth >= Self.tourPaneWidth
+    }
+
+    private var opensNext: Bool {
+        store.session(sessionID).map { $0.isClosed && continued($0)?.session != nil } ?? false
+    }
+
+    private func openNextKey() -> Bool {
+        guard let session = store.session(sessionID), session.isClosed, let id = continued(session)?.session else { return false }
+        replaceSession(id)
+        return true
     }
 
     private func continueStep() -> Bool {
@@ -1733,6 +1756,9 @@ struct ComposerView: View {
     var hint: String?
     var trailing: String?
     var reopen: (FailureAction) -> Void = { _ in }
+    var continued: HandoffNext?
+    var offline = false
+    var openNext: (String) -> Void = { _ in }
     var escape: (() -> Void)?
     var go: ((PaneArrow) -> Void)?
     let send: () -> Void
@@ -1775,12 +1801,56 @@ struct ComposerView: View {
         }
     }
 
+    private func continuedCaption(_ next: HandoffNext) -> some View {
+        Text(next.caption(offline: offline))
+            .font(.footnote)
+            .foregroundStyle(Color.captionInk)
+            .multilineTextAlignment(.center)
+            .lineLimit(2)
+            .accessibilityIdentifier("handoff.caption")
+    }
+
+    @ViewBuilder
+    private func openNextButton(_ id: String, plain: Bool, wide: Bool) -> some View {
+        let button = Button { openNext(id) } label: {
+            Label("Open new session", systemImage: "arrow.turn.down.right")
+                .lineLimit(wide ? nil : 1)
+                .frame(maxWidth: wide ? .infinity : nil, minHeight: 30)
+        }
+        .font(.callout.weight(.semibold))
+        .controlSize(.regular)
+        .accessibilityIdentifier("handoff.open")
+        if plain {
+            button.buttonStyle(.glass)
+        } else {
+            button.buttonStyle(.glassProminent)
+        }
+    }
+
+    private func continuedFooter(_ next: HandoffNext) -> some View {
+        VStack(spacing: 10) {
+            continuedCaption(next)
+            if let id = next.session {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 10) { ComposerMic(); openNextButton(id, plain: next.plain, wide: false) }
+                    VStack(spacing: 10) { openNextButton(id, plain: next.plain, wide: true); ComposerMic() }
+                }
+            } else {
+                closedLabel(short: false)
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.bottom, 8)
+    }
+
     private var placeholder: String {
         hint ?? session?.composerPlaceholder ?? "What should the agent do?"
     }
 
     var body: some View {
-        if session?.isClosed == true {
+        if session?.isClosed == true, let continued {
+            continuedFooter(continued)
+        } else if session?.isClosed == true {
             HStack(spacing: 10) {
                 ComposerMic()
                 ViewThatFits(in: .horizontal) {

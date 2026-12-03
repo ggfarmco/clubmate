@@ -922,7 +922,11 @@ actor FixtureServer {
         case "agents.handoff":
             guard let old = sessions.first(where: { $0["id"]?.stringValue == session }) else { return .null }
             let next = command("agents.new", workspace: workspace, args: .object(["title": old["title"] ?? .null]))
-            update(session) { $0["status"] = .string("closed"); $0["handoffTo"] = next["session"]; $0["error"] = nil; $0["failure"] = nil }
+            update(session) {
+                $0["status"] = .string("closed"); $0["handoffTo"] = next["session"]; $0["error"] = nil; $0["failure"] = nil; $0["reopen"] = nil
+                $0["continued"] = .object(["session": next["session"] ?? .null, "text": .string("Continued in a new session"), "state": .string("Idle")])
+            }
+            if let id = next["session"]?.stringValue { update(id) { $0["handoffFrom"] = .string(session) } }
             return .object(["session": next["session"] ?? .null])
         case "agents.mode":
             update(session) { $0["mode"] = args["mode"] ?? .null }

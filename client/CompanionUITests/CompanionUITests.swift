@@ -1092,6 +1092,26 @@ final class CompanionUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts["This session is closed"].exists)
     }
 
+    func testHandedOffSessionLeadsToTheNewOneAndBack() {
+        let app = launch(open: "agents/agt_0000000000000005", ["-failureAction", "continue"])
+        let handoff = app.buttons["Hand off to a new session"]
+        XCTAssertTrue(handoff.waitForExistence(timeout: 10))
+        handoff.tap()
+        XCTAssertTrue(app.textViews["composer"].waitForExistence(timeout: 5))
+        for _ in 0..<3 {
+            app.navigationBars.buttons["More"].tap()
+            let earlier = app.buttons["Earlier session"]
+            XCTAssertTrue(earlier.waitForExistence(timeout: 5))
+            earlier.tap()
+            let caption = app.staticTexts["handoff.caption"]
+            XCTAssertTrue(caption.waitForExistence(timeout: 5))
+            XCTAssertEqual(caption.label, "Continued in a new session · Idle")
+            XCTAssertFalse(app.staticTexts["This session is closed"].exists)
+            app.buttons["handoff.open"].tap()
+            XCTAssertTrue(app.textViews["composer"].waitForExistence(timeout: 5))
+        }
+    }
+
     func testReopenTakesAClosedSessionOutOfClosed() {
         let app = launch(open: "agents/agt_0000000000000003", ["-reopenAction", "resume"])
         let reopen = app.buttons["Reopen"]

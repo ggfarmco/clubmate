@@ -108,8 +108,8 @@ struct SessionKeysRegistration: ViewModifier {
 }
 
 extension View {
-    func sessionKeys(scope: String, enabled: Bool, pending: PermissionRequest?, answer: @escaping (PermissionRequest, String) -> Void, confirmAlways: @escaping (String) -> Void, send: (() -> Void)?, stop: (() -> Void)? = nil, panes: PaneKeys? = nil, help: (() -> Void)? = nil) -> some View {
-        modifier(SessionKeysModifier(scope: scope, enabled: enabled, pending: pending, answer: answer, confirmAlways: confirmAlways, send: send, stop: stop, panes: panes, help: help))
+    func sessionKeys(scope: String, enabled: Bool, pending: PermissionRequest?, answer: @escaping (PermissionRequest, String) -> Void, confirmAlways: @escaping (String) -> Void, send: (() -> Void)?, sendLabel: String = "Send", stop: (() -> Void)? = nil, panes: PaneKeys? = nil, help: (() -> Void)? = nil) -> some View {
+        modifier(SessionKeysModifier(scope: scope, enabled: enabled, pending: pending, answer: answer, confirmAlways: confirmAlways, send: send, sendLabel: sendLabel, stop: stop, panes: panes, help: help))
     }
 }
 
@@ -120,6 +120,7 @@ struct SessionKeysModifier: ViewModifier {
     let answer: (PermissionRequest, String) -> Void
     let confirmAlways: (String) -> Void
     let send: (() -> Void)?
+    let sendLabel: String
     let stop: (() -> Void)?
     let panes: PaneKeys?
     let help: (() -> Void)?
@@ -128,7 +129,7 @@ struct SessionKeysModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .modifier(SessionKeysRegistration(keys: SessionKeyActions(scope: scope + "|" + (pending?.id ?? ""), enabled: enabled, answers: answers, send: send.map { KeyedAction(label: "Send", run: $0) }, stop: stop.map { KeyedAction(label: "Stop", run: $0) }, panes: panes, help: help.map { KeyedAction(label: "Transcript Keys", run: $0) })))
+            .modifier(SessionKeysRegistration(keys: SessionKeyActions(scope: scope + "|" + (pending?.id ?? ""), enabled: enabled, answers: answers, send: send.map { KeyedAction(label: sendLabel, run: $0) }, stop: stop.map { KeyedAction(label: "Stop", run: $0) }, panes: panes, help: help.map { KeyedAction(label: "Transcript Keys", run: $0) })))
             .task(id: pending?.id) {
                 armed = nil
                 try? await Task.sleep(for: .milliseconds(600))
