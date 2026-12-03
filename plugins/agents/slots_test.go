@@ -210,7 +210,7 @@ func TestSlotBackgroundCallHoldsUntilTaskEnds(t *testing.T) {
 			{"update": map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": "bg", "status": "completed", "_meta": map[string]any{"claudeCode": map[string]any{"toolResponse": map[string]any{"backgroundTaskId": "b1"}}}}},
 			{"shell": "sleep 30; :"},
 		},
-		"after": followUp(4000),
+		"after": followUp(filepath.Join(dir, "end")),
 	})
 	workspace := f.workspace(t, newRepo(t))
 	f.setSlots(t, workspace, true, testKind(1))
@@ -222,6 +222,7 @@ func TestSlotBackgroundCallHoldsUntilTaskEnds(t *testing.T) {
 	write(t, filepath.Join(dir, "go"), "")
 	endedTurn(t, f, workspace, session)
 	testutil.Never(t, func() bool { return f.slots(t, workspace).Kinds[0].InUse == 0 }, time.Second)
+	write(t, filepath.Join(dir, "end"), "")
 	testutil.Eventually(t, func() bool { return f.slots(t, workspace).Kinds[0].InUse == 0 }, wait)
 }
 
