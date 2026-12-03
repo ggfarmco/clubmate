@@ -19,6 +19,8 @@ const (
 	askAnsweredHead = "✓ Answered"
 	askDismissHead  = "✕ Dismissed"
 	askCancelHead   = "✕ Cancelled"
+	askMarkFromCard = "from the card"
+	askMarkChanged  = "changed"
 	askReplacedHead = "↻ Sent again"
 	askReplacedLine = "answers moved to the new copy"
 )
@@ -70,6 +72,9 @@ type askBarView struct {
 }
 
 func (a *app) withAskDocContent(v *transcriptView, s *session) {
+	if v.Session.Night != "" || v.Session.ParentSession != "" {
+		withoutAskDocAction(v.Entries)
+	}
 	docs := s.askAll()
 	if len(docs) == 0 {
 		return
@@ -87,6 +92,16 @@ func (a *app) withAskDocContent(v *transcriptView, s *session) {
 		if d.waits() {
 			v.AskBar = askBarOf(d, many)
 			return
+		}
+	}
+}
+
+func withoutAskDocAction(entries []*entry) {
+	for _, en := range entries {
+		if en.Elicitation != nil && en.Elicitation.AskDoc != nil {
+			el := *en.Elicitation
+			el.AskDoc = nil
+			en.Elicitation = &el
 		}
 	}
 }
@@ -143,6 +158,9 @@ func askEntryOf(d *askDocState, many bool) *askDocEntry {
 func askCardOf(d *askDocState, many bool) *askCardView {
 	answered, _ := d.counts()
 	parts := append(askWhich(d, many), d.counts2()...)
+	if n := d.fromCard(); n > 0 {
+		parts = append(parts, fmt.Sprintf("%d answered · %s", n, askMarkFromCard))
+	}
 	if n := len(d.liveComments()); n > 0 {
 		parts = append(parts, counted(n, "comment"))
 	}
@@ -242,4 +260,14 @@ func askRecordComments(d *askDocState, comments []askComment) string {
 		labels = append(labels, "on "+label)
 	}
 	return counted(len(comments), "comment") + ": " + strings.Join(labels, ", ")
+}
+
+func (d *askDocState) fromCard() int {
+	n := 0
+	for _, a := range d.Answers {
+		if a.Card {
+			n++
+		}
+	}
+	return n
 }

@@ -15,6 +15,21 @@ type elicitLabels struct {
 	Cancelled     string `json:"cancelled"`
 	Answered      string `json:"answered"`
 	Open          string `json:"open"`
+
+	AskDoc                 string `json:"askDoc,omitempty"`
+	AskDocHelp             string `json:"askDocHelp,omitempty"`
+	AskDocHelpOne          string `json:"askDocHelpOne,omitempty"`
+	AskDocHelpAnswered     string `json:"askDocHelpAnswered,omitempty"`
+	AskDocHelpAnsweredMany string `json:"askDocHelpAnsweredMany,omitempty"`
+	Asked                  string `json:"asked,omitempty"`
+	AnswersGoOne           string `json:"answersGoOne,omitempty"`
+	AnswersGoFew           string `json:"answersGoFew,omitempty"`
+	AnswersGoMany          string `json:"answersGoMany,omitempty"`
+	Writing                string `json:"writing,omitempty"`
+	NoDoc                  string `json:"noDoc,omitempty"`
+	AskAgain               string `json:"askAgain,omitempty"`
+	AnswerHere             string `json:"answerHere,omitempty"`
+	AnsweringHere          string `json:"answeringHere,omitempty"`
 }
 
 var (
@@ -31,6 +46,21 @@ var (
 		Cancelled:     "Cancelled",
 		Answered:      "Answered",
 		Open:          "Open",
+
+		AskDoc:                 "Ask in a doc",
+		AskDocHelp:             "Claude asks these {n} again in a doc, with the diff and the numbers.",
+		AskDocHelpOne:          "Claude asks this again in a doc, with the diff and the numbers.",
+		AskDocHelpAnswered:     "Your answer to {title} goes with it",
+		AskDocHelpAnsweredMany: "Your answers to {title} go with it",
+		Asked:                  "Asked for a doc",
+		AnswersGoOne:           "{n} answer goes with it",
+		AnswersGoFew:           "{n} answers go with it",
+		AnswersGoMany:          "{n} answers go with it",
+		Writing:                "Claude is writing the doc",
+		NoDoc:                  "No doc came · Claude ended its turn without one",
+		AskAgain:               "Ask again",
+		AnswerHere:             "Answer here",
+		AnsweringHere:          "Answering here",
 	}
 	labelsRussian = elicitLabels{
 		Other:         "Другое…",
@@ -45,6 +75,21 @@ var (
 		Cancelled:     "Отменено",
 		Answered:      "Отвечено",
 		Open:          "Открыть",
+
+		AskDoc:                 "Спросить в документе",
+		AskDocHelp:             "Claude задаст эти вопросы ещё раз в документе, с диффом и цифрами.",
+		AskDocHelpOne:          "Claude задаст этот вопрос ещё раз в документе, с диффом и цифрами.",
+		AskDocHelpAnswered:     "Ваш ответ на «{title}» уйдёт с ним",
+		AskDocHelpAnsweredMany: "Ваши ответы на {title} уйдут с ним",
+		Asked:                  "Запрошен документ",
+		AnswersGoOne:           "{n} ответ уходит с ним",
+		AnswersGoFew:           "{n} ответа уходят с ним",
+		AnswersGoMany:          "{n} ответов уходят с ним",
+		Writing:                "Claude пишет документ",
+		NoDoc:                  "Документа нет · Claude закончил ход без него",
+		AskAgain:               "Спросить снова",
+		AnswerHere:             "Ответить здесь",
+		AnsweringHere:          "Отвечаете здесь",
 	}
 )
 

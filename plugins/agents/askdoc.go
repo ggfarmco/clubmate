@@ -209,6 +209,7 @@ func (a *app) askNew(s *session, p askDocPayload) (string, []string) {
 	s.mu.Lock()
 	s.loadLocked()
 	p.Request = askRequestPrefix + strconv.Itoa(len(s.askDocs)+1)
+	pressed := s.pendingPressLocked()
 	olds := s.waitingAt(p.Path)
 	if len(olds) > 0 {
 		p.Carry = carryAsk(olds, p.Doc)
@@ -216,6 +217,9 @@ func (a *app) askNew(s *session, p askDocPayload) (string, []string) {
 	s.recordLocked(s.actor(), kindAskDoc, p)
 	for _, d := range olds {
 		s.recordLocked(s.actor(), kindAskClosed, askClosed{Request: d.Request, State: askCancelled, By: p.Request})
+	}
+	if pressed != nil {
+		s.prefillAskDocLocked(p.Request, pressed.Picks)
 	}
 	s.mu.Unlock()
 	s.changed(changeStatus, true)

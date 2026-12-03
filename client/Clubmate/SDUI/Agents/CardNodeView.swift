@@ -8,6 +8,7 @@ struct CardNodeView: View {
     @Environment(\.theme) private var theme
     @Environment(\.sheetInset) private var sheetInset
     @Environment(\.inTranscript) private var inTranscript
+    @Environment(\.formHeader) private var header
 
     var body: some View {
         if node.bool("rows") == true {
@@ -50,6 +51,10 @@ struct CardNodeView: View {
                 SDUIChildren(node: node)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            .environment(\.formHeader, nil)
+            if let header {
+                FormHeaderActionView(header: header)
+            }
         }
         .font(theme.ui)
         .padding(theme.gutter + theme.spacing.s)

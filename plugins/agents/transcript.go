@@ -164,6 +164,7 @@ type entry struct {
 	Mark        *stepMark                `json:"-"`
 	Step        *sdui.GuideStepProps     `json:"step,omitempty"`
 	Response    *acp.ElicitationResponse `json:"response,omitempty"`
+	AskedDoc    *askedDocMark            `json:"askedDoc,omitempty"`
 	Completed   bool                     `json:"completed,omitempty"`
 	At          time.Time                `json:"at,omitzero"`
 	AnsweredAt  time.Time                `json:"answeredAt,omitzero"`
@@ -193,6 +194,8 @@ type entry struct {
 
 	Summary *toolSummary `json:"toolSummary,omitempty"`
 
+	presses  []elicitationPress
+	reopened string
 	node     *nodeCache
 	sub      *subagent
 	toolName string
@@ -318,6 +321,9 @@ func (s *session) viewSince(fromTurn int, since *cursor, always func(*entry) boo
 		}
 		if !slices.Equal(askDocs, en.AskDocs) {
 			en.AskDocs, en.node, derived = askDocs, nil, true
+		}
+		if m := s.askedMarkLocked(en); !sameAsked(m, en.AskedDoc) {
+			en.AskedDoc, en.node, derived = m, nil, true
 		}
 		if en.node == nil {
 			en.node = new(nodeCache)
@@ -722,6 +728,12 @@ func (s *session) apply(e envelope) {
 		s.applyElicitationAnswer(e)
 	case kindElicitationComplete:
 		s.applyElicitationComplete(e)
+	case kindElicitationPress:
+		s.applyElicitationPress(e)
+	case kindElicitationBounce:
+		s.applyElicitationBounce(e)
+	case kindElicitationReopen:
+		s.applyElicitationReopen(e)
 	case kindQuizState:
 		s.applyQuizState(e)
 	case kindQuizGrade:

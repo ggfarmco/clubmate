@@ -306,7 +306,8 @@ struct SDUINodeView: View, Equatable {
             }
         case "table": TableNodeView(node: node)
         case "sparkline": SparklineNodeView(node: node)
-        case "text": TextNodeView(node: node)
+        case "text":
+            if node.props["timer"] != nil { TimedTextView(node: node) } else { TextNodeView(node: node) }
         case "badge": BadgeNodeView(node: node)
         case "icon": IconNodeView(node: node)
         case "markdown": MarkdownNodeView(node: node)

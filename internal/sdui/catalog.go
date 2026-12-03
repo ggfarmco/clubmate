@@ -232,7 +232,7 @@ var (
 			props:    map[string]propCheck{"values": sparkValues, "max": positive, "height": sparkHeight},
 			children: noChildren,
 		},
-		"text":     {required: []string{"text"}, props: map[string]propCheck{"text": isString, "style": oneOf(textStyles), "lines": textLines, "tone": oneOf(badgeTones), "short": isString, "truncate": oneOf(truncates)}, children: noChildren},
+		"text":     {required: []string{"text"}, props: map[string]propCheck{"text": isString, "style": oneOf(textStyles), "lines": textLines, "tone": oneOf(badgeTones), "short": isString, "truncate": oneOf(truncates), "timer": timerCheck}, children: noChildren},
 		"badge":    {required: []string{"text"}, props: map[string]propCheck{"text": isString, "tone": oneOf(badgeTones), "outline": isBool}, children: noChildren},
 		"icon":     {required: []string{"name"}, props: map[string]propCheck{"name": isString, "tone": oneOf(badgeTones)}, children: noChildren},
 		"markdown": {required: []string{"text"}, props: map[string]propCheck{"text": isString}, children: noChildren},
@@ -273,7 +273,7 @@ var (
 			children:    noChildren,
 			interactive: true,
 		},
-		"form":    {props: map[string]propCheck{"action": actionCheck, "autosave": isBool, "sheet": isBool, "dock": isBool, "accordion": isBool, "needsAny": arrayOf(isString), "keys": arrayOf(oneOf(popoverKeys))}, children: anyChildren, interactive: true},
+		"form":    {props: map[string]propCheck{"action": actionCheck, "autosave": isBool, "sheet": isBool, "dock": isBool, "accordion": isBool, "needsAny": arrayOf(isString), "headerAction": headerActionCheck, "keys": arrayOf(oneOf(popoverKeys))}, children: anyChildren, interactive: true},
 		"keys":    {required: []string{"keys"}, props: map[string]propCheck{"keys": arrayOf(isString), "pane": isBool, "action": actionCheck, "hints": isString}, children: childRule{min: 1, max: 1}, interactive: true},
 		"surface": {required: []string{"sessionId"}, props: map[string]propCheck{"sessionId": sessionIDCheck}, children: noChildren},
 		"webview": {required: []string{"key", "url"}, props: map[string]propCheck{"key": isString, "url": loopbackURL, "rev": countNumber}, children: noChildren},
@@ -909,6 +909,14 @@ func choiceAsideCheck(c *validator, v any) error {
 
 func choiceOtherCheck(c *validator, v any) error {
 	return objectCheck([]string{"id", "label"}, map[string]propCheck{"id": isString, "label": isString, "placeholder": isString, "shortcut": shortcutCheck, "hint": isString, "on": isBool, "value": isString, "focus": countNumber, "aside": choiceAsideCheck})(c, v)
+}
+
+func headerActionCheck(c *validator, v any) error {
+	return objectCheck([]string{"id", "label", "action"}, map[string]propCheck{"id": nonEmptyString, "label": isString, "glyph": isString, "key": shortcutCheck, "help": isString, "helpAnswered": isString, "helpAnsweredMany": isString, "action": actionCheck})(c, v)
+}
+
+func timerCheck(c *validator, v any) error {
+	return objectCheck([]string{"since"}, map[string]propCheck{"tone": oneOf(badgeTones), "since": countNumber})(c, v)
 }
 
 func menuEntryCheck(c *validator, v any) error {

@@ -464,7 +464,10 @@ struct SessionDetailView: View {
                                 }
                                 .id(request.id)
                             case .elicitation(let question):
-                                ElicitationCard(question: question, agentName: session.agentName, blocked: blocked, draft: Binding(get: { store.elicitationDraft(sessionID, request: question.id) }, set: { store.setElicitationDraft($0, session: sessionID, request: question.id) }), focused: $cardField) { action, answers in
+                                ElicitationCard(question: question, agentName: session.agentName, blocked: blocked, draft: Binding(get: { store.elicitationDraft(sessionID, request: question.id) }, set: { store.setElicitationDraft($0, session: sessionID, request: question.id) }), focused: $cardField, composer: draft, askInDoc: {
+                                    try await store.askInDoc(sessionID, question: question, composer: draft)
+                                    draft = ""
+                                }) { action, answers in
                                     try await store.respond(sessionID, request: question.id, action: action, answers: answers)
                                 }
                                 .environment(\.openDoc, docOpener)
@@ -567,6 +570,7 @@ struct SessionDetailView: View {
         }
         .environment(\.asideEntry, asideEntry(session, blocked: blocked))
         .environment(\.quizAction, blocked == nil ? { request, action in perform { try await store.quiz(sessionID, request: request, action) } } : nil)
+        .environment(\.askedDocAction, blocked == nil ? { request, action in perform { try await store.respond(sessionID, request: request, action: action) } } : nil)
         .navigationTitle(session?.displayTitle ?? "Session")
         .toolbarTitleDisplayMode(.inline)
         .toolbar {

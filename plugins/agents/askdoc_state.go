@@ -80,6 +80,7 @@ type askEvent struct {
 	Message string `json:"message,omitempty"`
 	X       string `json:"x,omitempty"`
 	Add     bool   `json:"add,omitempty"`
+	Card    bool   `json:"card,omitempty"`
 }
 
 type askAnswer struct {
@@ -89,6 +90,8 @@ type askAnswer struct {
 	Text    string   `json:"text,omitempty"`
 	Note    string   `json:"note,omitempty"`
 	Skipped bool     `json:"skipped,omitempty"`
+	Card    bool     `json:"card,omitempty"`
+	Changed bool     `json:"changed,omitempty"`
 }
 
 type askComment struct {
@@ -297,6 +300,8 @@ func (d *askDocState) changeAnswer(ev askEvent) error {
 	}
 	if ev.Op != opNote {
 		a.Skipped = false
+		a.Changed = a.Changed || a.Card && !ev.Card
+		a.Card = a.Card || ev.Card
 	}
 	d.Answers[q.ID] = a
 	d.Rev++

@@ -185,3 +185,12 @@ func TestDigestStopsAtTheWorkspaceCap(t *testing.T) {
 	assert.Contains(t, out, "s39")
 	assert.NotContains(t, out, "(s0)")
 }
+
+func TestDigestCountsQuestionCardsTurnedIntoADoc(t *testing.T) {
+	t.Parallel()
+	card := entry{Kind: entryElicitation, Turn: 1, At: time.Now(), presses: []elicitationPress{{Questions: 2, Picks: []cardPick{{Key: "a"}}, TextRunes: 120, Described: 3, Evidence: true}}}
+
+	facts := digestFacts([]entry{card})
+
+	assert.Equal(t, []string{"question cards the user turned into an ask doc: 2 questions, 1 answered first, 120 chars of question text, 3 options with a description, code or diff in the turn"}, facts)
+}

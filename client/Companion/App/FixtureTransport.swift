@@ -330,6 +330,7 @@ actor FixtureServer {
             Self.regroup(&sessions[3])
             transcripts["agt_0000000000000004"] = ["entries": .array([
                 Self.entry("agent", "agent-q1", text: "`reserve.go` holds stock with no end date. Before I add the expiry job I need two decisions from you."),
+            ] + Self.askedEntries(FixtureFlags.string(forKey: "askedFixture")) + [
                 Self.questionEntry(),
             ])]
         }
@@ -1393,6 +1394,10 @@ actor FixtureServer {
 
     private func respond(_ session: String, request: String, action: String, answers: [JSONValue]) {
         guard case .array(var entries) = transcripts[session]?["entries"] else { return }
+        if action == "askagain" || action == "answerhere" {
+            askedAgain(session, request: request, here: action == "answerhere", entries: entries)
+            return
+        }
         var content: [String: JSONValue] = [:]
         for answer in answers {
             guard let key = answer["key"]?.stringValue, let value = answer["value"] else { continue }
@@ -1400,11 +1405,65 @@ actor FixtureServer {
         }
         for index in entries.indices where entries[index]["id"]?.stringValue == request {
             guard case .object(var fields) = entries[index] else { continue }
-            fields["response"] = .object(["action": .string(action), "content": .object(content)])
+            fields["response"] = .object(["action": .string(action == "askdoc" ? "decline" : action), "content": .object(content)])
+            if action == "askdoc" {
+                let picked = Set(content.keys.map { $0.replacingOccurrences(of: "_custom", with: "") }).count
+                fields["askedDoc"] = Self.asked("writing", line: "Asked for a doc · Two decisions on expiry" + (picked == 0 ? "" : picked == 1 ? " · 1 answer goes with it" : " · \(picked) answers go with it"), answered: picked)
+            }
             entries[index] = .object(fields)
         }
         transcripts[session]?["entries"] = .array(entries)
         update(session) { $0["status"] = .string("running"); $0["pending"] = nil }
+    }
+
+    private func askedAgain(_ session: String, request: String, here: Bool, entries: [JSONValue]) {
+        var entries = entries
+        guard let index = entries.firstIndex(where: { $0["id"]?.stringValue == request }), case .object(var fields) = entries[index] else { return }
+        let line = fields["askedDoc"]?["line"] ?? .string("Asked for a doc")
+        fields["askedDoc"] = Self.asked(here ? "here" : "writing", line: line.stringValue ?? "", answered: 0)
+        entries[index] = .object(fields)
+        if here {
+            var card = fields
+            card["id"] = .string(request + "-here")
+            card["response"] = nil
+            card["askedDoc"] = nil
+            entries.append(.object(card))
+        }
+        transcripts[session]?["entries"] = .array(entries)
+        update(session) { record in
+            record["status"] = .string(here ? "waiting" : "running")
+            record["pending"] = here ? .array([.string(request + "-here")]) : nil
+        }
+    }
+
+    private static func asked(_ state: String, line: String, answered: Int, since: TimeInterval = 0) -> JSONValue {
+        var asked: [String: JSONValue] = ["line": .string(line), "state": .string(state), "answered": .number(Double(answered))]
+        switch state {
+        case "writing":
+            asked["waiting"] = .string("Claude is writing the doc")
+            asked["since"] = .number((Date.now.timeIntervalSince1970 - since) * 1000)
+        case "nodoc":
+            asked["missing"] = .string("No doc came · Claude ended its turn without one")
+            asked["askAgain"] = .string("Ask again")
+            asked["answerHere"] = .string("Answer here")
+        case "here":
+            asked["waiting"] = .string("Answering here")
+        default:
+            break
+        }
+        return .object(asked)
+    }
+
+    private static func askedEntries(_ only: String?) -> [JSONValue] {
+        guard let only else { return [] }
+        let states: [(String, String, Int)] = [("closed", "Asked for a doc · Which cache to use", 0), ("doc", "Asked for a doc · Cart layout", 0), ("nodoc", "Asked for a doc · Two decisions on PR #212 · 1 answer goes with it", 1), ("here", "Asked for a doc · Retry budget", 0), ("writing", "Asked for a doc · Two decisions on expiry · 1 answer goes with it", 1)]
+        return states.enumerated().filter { ["YES", "1", "true", $0.element.0].contains(only) }.map { index, item in
+            guard case .object(var fields) = questionEntry() else { return .null }
+            fields["id"] = .string("elicitation-asked-\(index)")
+            fields["response"] = .object(["action": .string("decline")])
+            fields["askedDoc"] = asked(item.0, line: item.1, answered: item.2, since: 18)
+            return .object(fields)
+        }
     }
 
     private static func withAsideState(_ record: [String: JSONValue]) -> [String: JSONValue] {
@@ -2018,6 +2077,14 @@ actor FixtureServer {
                 other("question_1_custom"),
             ])),
         ])]
+        if !FixtureFlags.bool(forKey: "noAskDoc"), case .object(var request) = entry["elicitation"] {
+            request["askDoc"] = .object([
+                "id": .string("askdoc"), "label": .string("Ask in a doc"), "glyph": .string("doc.text"), "key": .string("opt+d"),
+                "help": .string(single ? "Claude asks this again in a doc, with the diff and the numbers." : "Claude asks these 2 again in a doc, with the diff and the numbers."),
+                "helpAnswered": .string("Your answer to {title} goes with it"), "helpAnsweredMany": .string("Your answers to {title} go with it"),
+            ])
+            entry["elicitation"] = .object(request)
+        }
         if FixtureFlags.bool(forKey: "questionDocs") {
             entry["questionDocs"] = .array([.object(["path": .string("/Users/me/src/shop/docs/conversion.html"), "kind": .string("artifact"), "title": .string("Checkout conversion"), "rel": .string("docs/conversion.html")])])
         }

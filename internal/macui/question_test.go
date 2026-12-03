@@ -86,3 +86,23 @@ func TestQuestionCardLongOtherAnswerWraps(t *testing.T) {
 		return in.snapshot().main().find(func(e element) bool { return e.Role == "text" && e.Label == sent }) != nil
 	})
 }
+
+func TestAskInADocKeyIsTakenOnlyWhileTheCardWaits(t *testing.T) {
+	in := start(t, "macui-question-askdoc", strings.Replace(askScript, `"match": "Ask"`, `"match": "Ask two things"`, 1))
+	in.focusSection("agents", "agents.sidebar")
+	var spawned struct {
+		Session string `json:"session"`
+	}
+	in.json(&spawned, "agent", "spawn", "Ask two things")
+	card := spawned.Session + "/elicitation/elicitation-1"
+	composer := spawned.Session + "/composer/0"
+	in.eventually("the question card shows Ask in a doc", func() bool {
+		return in.snapshot().main().has(card + "/submit")
+	})
+
+	assert.Equal(t, []string{"monitor"}, in.key("--focus", composer, "opt+d"))
+	in.eventually("with no answer the card turns into a record", func() bool { return !in.snapshot().main().has(card + "/submit") })
+
+	routes := in.key("--focus", composer, "opt+d")
+	assert.NotEqual(t, []string{"monitor"}, routes, "no card waits, so the card does not take it")
+}

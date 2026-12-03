@@ -22,14 +22,14 @@ The feature: an agent asks with a question card (AskUserQuestion, 1–4 question
 | Feedback line | None on the card. One press does not change the rule; a "next time" line promises what the nightly run may not keep. If it is shown at all, it is in the nightly run's report of what it changed. |
 | Confirm / undo | None. The worst case is a doc in place of a card, and the answers are kept. |
 | After the press | The card turns into a record, like today's "Skipped · …": **"Asked for a doc · Two decisions on PR #212 · 1 answer goes with it"**. Its second line, **"Claude is writing the doc · 0:18"** (a running timer), stays until the agent's `agents_ask_doc` call lands, then goes away, and the ask doc card ("Claude is asking in a doc") shows below with one extra line "1 answered · from the card". The session leaves "waiting for you" and Stop comes back. |
-| No doc comes | The agent ends its turn without a doc: the second line becomes **"No doc came · Claude ended its turn without one"** with **Ask again** and **Answer here** (the card comes back with the given answers still picked), as the user accepted in round 1. The designer's later advice to drop Answer here is open (§ Open). |
+| No doc comes | The agent ends its turn without a doc: the second line becomes **"No doc came · Claude ended its turn without one"** with **Ask again** and **Answer here** (the card comes back with the given answers still picked), as the user accepted in round 1. The designer's later advice to drop Answer here is not taken (ruled 2 Dec 2026, § Open). |
 | A card again | The agent asks with a card again: the plugin sends it back once. A second time the card shows as usual, still with Ask in a doc. |
 
 ## The designer's last changes (after the pick, 2 Dec 2026)
 
-Sent as text after the user's pick; no new boards. The build follows changes 2 to 4; the boards still show the older state. Change 1 is not ruled: Answer here stays until the user decides.
+Sent as text after the user's pick; no new boards. The build follows changes 2 to 4; the boards still show the older state. Change 1 is ruled: Answer here stays.
 
-1. Drop "Answer here" from the "No doc came" fallback and keep only Ask again: once the card has ended, the plugin cannot reopen that question, so bringing the card back needs new plugin logic. Not taken: the user accepted the round-1 fallback with Answer here (§ Open).
+1. Drop "Answer here" from the "No doc came" fallback and keep only Ask again: once the card has ended, the plugin cannot reopen that question, so bringing the card back needs new plugin logic. Not taken: ruled on 2 Dec 2026, Answer here stays (§ Open).
 2. ↩ opens the doc only when the doc card has focus; otherwise it clashes with the composer's ↩.
 3. iPhone at larger text sizes: when the header runs out of room, drop the "2 of 2" text first. The dots and VoiceOver still give the count; the doc button never goes.
 4. The "from the card" mark becomes "changed" when the user changes that answer in the doc. Remove the "⌥D asked for this doc" text from the Mac status bar while the doc is written.
@@ -49,7 +49,8 @@ The plugin decides each word and state and sends them as fields; the Mac, the iP
 
 ## Open
 
-- **Answer here** in the "No doc came" fallback: kept, as the user accepted it in round 1. The designer then advised to drop it (cost: new plugin logic to reopen an ended question). The orchestrator takes this to the user; until the user decides, the build keeps Answer here.
+- **Answer here** in the "No doc came" fallback: ruled on 2 Dec 2026. The user's answer, as written: "Answer here → Keep it". The fallback has Ask again and Answer here. The plugin shows the stored card again as a new local card with the given answers picked; its Send goes to the agent as one prompt (`docs/agents.md` § Question card as a doc).
+- ⌥D is also the guide step's "Go deeper". Step controls hide while a question is open, so ⌥D goes to the card only while a card waits, and to Go deeper only while no question is open; `docs/shortcuts.md` says so next to both rows.
 - The ask doc card while it waits ("Claude is asking in a doc" before an answer) is drawn from the answered record's style, as the ask doc boards show only the answered and dismissed records. Check it against the built card (427966aee) when building; the built card wins.
 - The boards draw the fold (peek, bar, ⌥Q, the composer as Other) as ruled on 19 Nov; it is not built yet. Where the fold is not built, the action sits in today's card header.
 

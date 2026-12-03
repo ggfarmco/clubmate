@@ -52,6 +52,7 @@ type askRead struct {
 			Answered bool   `json:"answered"`
 			Skipped  bool   `json:"skipped"`
 			Note     string `json:"note"`
+			Mark     string `json:"mark"`
 			Options  []struct {
 				Picked bool `json:"picked"`
 			} `json:"options"`

@@ -362,6 +362,7 @@
       h('span', 'cq-chip', q.header),
       h('span', 'ft', f.prefix ? h('span', 'pre', `${f.prefix} `) : null, f.text),
       f.tag ? h('span', 'tag', f.tag) : null,
+      q.mark ? h('span', 'mark', q.mark) : null,
       q.about ? h('span', 'about', q.about) : null,
       asideMark(q.aside)),
       q.note ? h('div', 'cq-foldnote', icon('note'), q.note) : null,
