@@ -33,8 +33,9 @@ const (
 )
 
 var (
-	expLine        = regexp.MustCompile(`^[ \t]*\[exp((?:[ \t]+[a-z]+=[^\s\]]*)+)[ \t]*\][ \t]*$`)
-	errOutcomeTime = errors.New("since is an RFC 3339 time or a YYYY-MM-DD date")
+	expLine                 = regexp.MustCompile(`^[ \t]*\[exp((?:[ \t]+[a-z]+=[^\s\]]*)+)[ \t]*\][ \t]*$`)
+	errOutcomeTime          = errors.New("since is an RFC 3339 time or a YYYY-MM-DD date")
+	errOutcomesWorkspaceArg = errors.New("agents.outcomes takes onlyWorkspace, not workspace")
 )
 
 type expTag struct {
@@ -126,8 +127,9 @@ type outcomeRow struct {
 }
 
 type outcomesArgs struct {
-	Since     string `json:"since"`
-	Workspace string `json:"workspace"`
+	Since         string  `json:"since"`
+	OnlyWorkspace string  `json:"onlyWorkspace"`
+	OldWorkspace  *string `json:"workspace"`
 }
 
 type outcomesResult struct {
@@ -468,13 +470,16 @@ func parseSince(since string) (time.Time, error) {
 }
 
 func (a *app) outcomesCommand(ctx context.Context, cmd pluginsdk.CommandRun, args outcomesArgs) (any, error) {
+	if args.OldWorkspace != nil {
+		return nil, errOutcomesWorkspaceArg
+	}
 	since, err := parseSince(args.Since)
 	if err != nil {
 		return nil, err
 	}
 	agent := a.bySession(cmd)
 	if agent {
-		args.Workspace = cmd.WorkspaceID
+		args.OnlyWorkspace = cmd.WorkspaceID
 	}
 	j := a.journal()
 	pending := a.refreshRepairs(j.landings)
@@ -522,7 +527,7 @@ func (a *app) outcomesCommand(ctx context.Context, cmd pluginsdk.CommandRun, arg
 		return j.costs[id]
 	}
 	match := func(workspace string, created time.Time) bool {
-		return (args.Workspace == "" || workspace == args.Workspace) && !created.Before(since)
+		return (args.OnlyWorkspace == "" || workspace == args.OnlyWorkspace) && !created.Before(since)
 	}
 	builders := map[string]outcomeEntry{}
 	for _, e := range j.landings {

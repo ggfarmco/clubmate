@@ -99,6 +99,22 @@ func TestOutcomesTakeAClosedSessionFromTheJournalWithoutReadingItsLog(t *testing
 	assert.False(t, kid.loaded)
 }
 
+func TestOutcomesListOnlyTheWorkspaceOnlyWorkspaceNames(t *testing.T) {
+	t.Parallel()
+	a := &app{registry: newRegistry(), stateDir: t.TempDir()}
+	at := time.Date(2026, 11, 19, 12, 0, 0, 0, time.UTC)
+	for _, ws := range []string{"w", "x"} {
+		require.NoError(t, a.appendOutcome(outcomeEntry{Type: outcomeSession, At: at, Workspace: ws, Session: &sessionOutcome{Session: "kid-" + ws, Workspace: ws, Parent: "parent", CreatedAt: at, Closed: true}}))
+	}
+
+	got, err := withArgs((*app).outcomesCommand)(a, t.Context(), pluginsdk.CommandRun{Args: json.RawMessage(`{"onlyWorkspace":"x"}`)})
+
+	require.NoError(t, err)
+	rows := got.(outcomesResult).Outcomes
+	require.Len(t, rows, 1)
+	assert.Equal(t, "kid-x", rows[0].Session)
+}
+
 func usageParams(amount float64) json.RawMessage {
 	return json.RawMessage(fmt.Sprintf(`{"sessionId":"a","update":{"sessionUpdate":"usage_update","used":10,"size":100,"cost":{"amount":%g,"currency":"USD"}}}`, amount))
 }
@@ -188,4 +204,14 @@ func TestOutcomeTreesSkipALandingWhoseOwnerIsNotListed(t *testing.T) {
 	}
 
 	assert.Empty(t, buildTrees(t.Context(), in))
+}
+
+func TestOutcomesRefusesTheOldWorkspaceArg(t *testing.T) {
+	t.Parallel()
+	var args outcomesArgs
+	require.NoError(t, decode(json.RawMessage(`{"workspace":"w"}`), &args))
+
+	_, err := (&app{}).outcomesCommand(t.Context(), pluginsdk.CommandRun{}, args)
+
+	assert.ErrorIs(t, err, errOutcomesWorkspaceArg)
 }
