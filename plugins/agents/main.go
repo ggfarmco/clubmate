@@ -251,9 +251,10 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 				a.notes.mark(s, changeStatus, true)
 			}
 		}
-		if stale {
+		waitsAlone := !rec.closed() && len(rec.HereCards) > 0 && a.restoreHere(s)
+		if stale || waitsAlone {
 			a.notes.mark(s, changeStatus, true)
-			if rec.Night == "" {
+			if rec.Night == "" && !waitsAlone {
 				cut[s] = cutOffText
 				if unsent {
 					cut[s] = ""

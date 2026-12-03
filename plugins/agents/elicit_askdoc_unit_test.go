@@ -64,3 +64,12 @@ func TestCardAnswersTheSessionCannotTakeLeaveANotice(t *testing.T) {
 	require.NotEmpty(t, s.entries)
 	assert.Contains(t, string(s.entries[len(s.entries)-1].Notice), askHereNotSent)
 }
+
+func TestRestoredHereCardSettlesToTheLastTurnsStatus(t *testing.T) {
+	t.Parallel()
+	assert.Equal(t, []string{statusDone, statusError, statusDone}, []string{
+		hereRestoredPrior(turnInfo{Ended: true}),
+		hereRestoredPrior(turnInfo{Ended: true, failed: true, StopReason: "end_turn"}),
+		hereRestoredPrior(turnInfo{Ended: true, failed: true, StopReason: acp.StopCancelled}),
+	})
+}

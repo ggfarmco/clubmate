@@ -476,6 +476,9 @@ func fieldValue(f elicitField, v any) (any, bool, error) {
 		return s, true, nil
 	case fieldMulti:
 		list, ok := v.([]any)
+		if checked, done := v.([]string); done {
+			return checked, len(checked) > 0, nil
+		}
 		if !ok {
 			return nil, false, errBadAnswer
 		}
