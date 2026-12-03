@@ -79,8 +79,9 @@ const (
 	gateApprovedText       = "[Clubmate] Land review of %s: approved by %s. Call git_land again to land it."
 	gateChangesText        = "[Clubmate] Land review of %s asks for changes (round %d of %d). Fix these, commit, and call git_land again:\n%s"
 	gateDeferredText       = "\nNot blocking:\n%s"
-	gateFixAsk             = "Ask the user with AskUserQuestion only about an item you can't fix without their decision. Put an item in the backlog only when it is a separate task of its own."
-	gateFixRule            = "\nBefore you call git_land again, fix every item above in this change. " + gateFixAsk
+	gateAskUser            = "Ask the user with AskUserQuestion only about an item you can't fix without their decision."
+	gateFixAsk             = gateAskUser + " Put an item in the backlog only when it is a separate task of its own."
+	gateFixRule            = "\nBefore you call git_land again, fix every blocking item above in this change; fix a small not-blocking item in this change too and put a larger one in the backlog. " + gateAskUser
 	gateUserLandText       = "[Clubmate] The user agreed to land %s without another review. Call git_land again to land it."
 	gateUserAgainText      = "[Clubmate] The target of %s moved on files this landing changes before the user agreed, so the user is asked again. Call git_land again; it opens a new card."
 	gateUserAskedText      = "[Clubmate] The target of %s moved on files this landing changes before the user agreed, so Clubmate asks the user again. End your turn; Clubmate prompts you with the answer."
