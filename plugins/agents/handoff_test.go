@@ -1,6 +1,7 @@
 package main
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -73,12 +74,53 @@ func TestHandoffBrief(t *testing.T) {
 
 func TestHandoffLinks(t *testing.T) {
 	t.Parallel()
-	old := mainView(screen{View: transcriptView{Session: record{ID: "agt_1", Status: statusClosed, lineage: lineage{HandoffTo: "agt_2"}}}})
+	closed := transcriptView{Session: record{ID: "agt_1", Status: statusClosed, lineage: lineage{HandoffTo: "agt_2"}}}
+	old := mainView(screen{View: closed, Continued: &handoffNext{Session: "agt_2", Text: continuedText, State: "Running"}})
+	gone := mainView(screen{View: closed, Continued: &handoffNext{Text: continuedDeleted}})
 	fresh := mainView(screen{View: transcriptView{Session: record{ID: "agt_2", Status: statusIdle, lineage: lineage{HandoffFrom: "agt_1"}}}, Composer: "agt_2/composer/0"})
 
-	assert.Equal(t, []string{"agt_1/" + handoffToNode}, buttonIDs(old, actOpenHandoff))
+	open := nodesOf(old, "button")[slices.IndexFunc(nodesOf(old, "button"), func(b sdui.Node) bool { return b.ID == "agt_1/"+handoffToNode })]
+	assert.Equal(t, sdui.VariantPrimary, open.Props["variant"])
+	assert.Equal(t, "cmd+return", open.Props["shortcut"])
+	assert.True(t, slices.ContainsFunc(nodesOf(old, "text"), func(n sdui.Node) bool { return n.Props["text"] == "Continued in a new session · Running" }))
 	assert.Empty(t, buttonIDs(old, actRetry))
+	assert.Empty(t, buttonIDs(gone, actOpenHandoff))
+	assert.Empty(t, buttonIDs(gone, actRetry))
 	assert.Equal(t, []string{"agt_2/" + handoffFromNode}, buttonIDs(fresh, actOpenHandoff))
+}
+
+func TestContinuedFollowsTheChain(t *testing.T) {
+	t.Parallel()
+	add := func(a *app, rec record) {
+		a.sessions[rec.ID] = newSession(rec, nil, true, func(string, bool) {})
+	}
+	closedTo := func(id, title, to string) record {
+		return record{ID: id, Title: title, Status: statusClosed, lineage: lineage{HandoffTo: to}}
+	}
+	long := strings.Repeat("я", 60)
+	tests := []struct {
+		name string
+		recs []record
+		want *handoffNext
+	}{
+		{"not handed off", []record{{ID: "a", Title: "T", Status: statusClosed}}, nil},
+		{"running successor", []record{closedTo("a", "T", "b"), {ID: "b", Title: "T", Status: statusRunning}}, &handoffNext{Session: "b", Text: continuedText, State: "Running"}},
+		{"renamed successor", []record{closedTo("a", "T", "b"), {ID: "b", Title: long, Status: statusIdle}}, &handoffNext{Session: "b", Text: "Continued in “" + strings.Repeat("я", 47) + "…”", State: "Idle"}},
+		{"chain opens the last", []record{closedTo("a", "T", "b"), closedTo("b", "T", "c"), {ID: "c", Title: "T", Status: statusDone}}, &handoffNext{Session: "c", Text: "Continued after 2 handoffs", State: "Done"}},
+		{"a reopened session ends the chain", []record{closedTo("a", "T", "b"), {ID: "b", Title: "T", Status: statusIdle, lineage: lineage{HandoffTo: "c"}}, {ID: "c", Title: "T", Status: statusRunning}}, &handoffNext{Session: "b", Text: continuedText, State: "Idle"}},
+		{"closed successor is plain", []record{closedTo("a", "T", "b"), {ID: "b", Title: "T", Status: statusClosed}}, &handoffNext{Session: "b", Text: continuedText, State: "Closed", Plain: true}},
+		{"deleted successor", []record{closedTo("a", "T", "b")}, &handoffNext{Text: continuedDeleted}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			a := &app{registry: newRegistry()}
+			for _, rec := range tt.recs {
+				add(a, rec)
+			}
+			assert.Equal(t, tt.want, a.continuedOf(tt.recs[0]))
+		})
+	}
 }
 
 func buttonIDs(n sdui.Node, action string) []string {

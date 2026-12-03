@@ -86,6 +86,7 @@ A plugin button with a `shortcut` prints it (`⌘R`) and presses on it while the
 | ⌘[ | Back from a run, graph or gate page in the Agents main pane to the session you came from; in an aside, back to its parent (see [Asides](#asides-agents-section)) | agents |
 | ⌘↩ | Open the Start agent popover on the task while you own it (↩ in it starts, ⎋ cancels), else open the session or graph run that owns it; on a graph run held at a round cap Continue it, else open the session of the graph node that needs you, else a running step's output (Open ‹Step› output), else the running or start node's session; run the graph of a definition page with its input (↩ in the Input field too); on an untrusted graph Trust… (then Trust in its sheet, where Esc cancels) | backlog, agents |
 | ⌘↩ | Send review: opens the Send sheet for the review tab current in Neovim, also while Neovim has focus (status bar button "Send review") | editor-nvim |
+| ⌘↩ | Open new session, on a session that was handed off (Agents only; the chat panel leaves ⌘↩ to Send review) | agents |
 | ⌘↩ | Remove the folder, on the Remove folder sheet (⎋ cancels); Close, once the folder left and a worktree stayed | agents |
 | ⌘↩ | Archive the task, on the Archive sheet (⎋ cancels); Close, once something stayed | agents |
 | ⌘↩ | Remove what is ticked, on the Clean up worktrees sheet (⎋ cancels); Close, once something stayed | agents |
@@ -487,6 +488,7 @@ Defined by the `keys` scope in `plugins/agents/open_view.go`, handled in `plugin
 | ?, ⌘/ | Transcript focused (⌘/ while a session is open, Session menu, Transcript Keys, also in the hold-⌘ list): a sheet with the transcript keys |
 | Esc (note) | When Esc leaves the composer of a running turn, a note "⎋ left the prompt · ⌘. stops" shows above the composer for 4 s, the first 20 times on this device (count in the app's preferences, `agents.stopHintShown`) |
 | ⌘[ | Back (the chevron or the back chip); on the iPad only inside the detail column (Go menu) |
+| ⌘↩ | On a session that was handed off: Open new session (the Session menu's Send key takes that label and opens the new session in place while the session is closed, also while the Mac is offline) |
 | ⌘1 ⌘2 ⌘3 ⌘4 | Tabs Agents · Backlog · Wiki · More (⌘3 only when the workspace has a wiki); on the iPad the tabs are buttons at the bottom of the list column, and the keys also work while the list is hidden (Go menu) |
 | ⇧⌘I | Inbox, pushed on the current tab (Go menu) |
 | ⌃⌘↓, ⌃⌘↑ | Next, previous session among the rows the Agents list shows (asides and steps included, inbox copies skipped), wrapping around (Go menu) |

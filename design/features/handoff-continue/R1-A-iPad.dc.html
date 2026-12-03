@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>R1 · iPad 11 · dark</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="/_blob/a10c44700f49fd8003be36249391bafd">
+<link rel="stylesheet" href="/_blob/03a15da22303935ebc3d7218810713b1">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;family=Inter:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0}
+.doc .cm code{background:var(--s2);color:inherit}
+a{color:#2B6E39}a:hover{color:#1B4A25}
+</style>
+</helmet>
+<div class="doc" style="width: 1812px; height: 1700px; padding: 48px; display: flex; flex-direction: column; gap: 28px">
+<div style="display: flex; flex-direction: column; gap: 10px">
+<div class="eyebrow">Round 1 · iPad 11" portrait · dark</div>
+<h1>iPad: the iPhone’s bar, and the way back</h1>
+<p class="lead" style="max-width: 1500px">Same words and behaviour as the iPhone. Left: the closed session. Right: you tapped the button and are in the new session.</p>
+</div>
+<div style="display: grid; grid-template-columns: repeat(2, 834px); gap: 48px; align-items: start">
+<div style="display: flex; flex-direction: column; gap: 12px">
+<h2>1 · Closed session, direction A <span class="tag a">pick</span></h2>
+<p class="muted">The capsule spot, centred under the transcript.</p>
+<div class="cm comp th-cdark" style="width: 834px; height: 1194px; border-radius: 30px; box-shadow: 0 0 0 1px #2A2C2B">
+<div style="position: absolute; top: 28px; left: 12px; right: 12px; height: 48px; display: flex; align-items: center; gap: 12px; z-index: 5">
+<button class="gbtn glass" aria-label="Sidebar"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="11" rx="2"/><path d="M6 2.5v11M3.3 5.5h1M3.3 8h1"/></svg></button>
+<span style="display: flex; align-items: center; gap: 8px; padding: 0 6px"><span class="dot" style="color: var(--ac)"></span><span>shop</span><svg class="i mut" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 6 8 10.5 12.5 6"/></svg></span>
+<div style="display: flex; flex-direction: column; min-width: 0; flex: 1; padding-left: 12px"><span class="t20 ell">Add stock reservation expiry</span><span class="cap mut">Closed · handoff-continue-r1</span></div>
+<button class="gbtn glass" aria-label="More"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h.1M8 8h.1M13 8h.1" style="stroke-width: 2.6"/></svg></button>
+</div>
+<div style="position: absolute; top: 110px; left: 24px; right: 24px; bottom: 140px; display: flex; flex-direction: column; justify-content: flex-end; gap: 12px; overflow: hidden">
+<div class="foot mut" style="align-self: flex-end; display: flex; align-items: center; gap: 4px"><svg class="i" viewBox="0 0 16 16" aria-hidden="true" style="width: 12px; height: 12px"><path d="M8 1.5 9.3 6.7 14.5 8 9.3 9.3 8 14.5 6.7 9.3 1.5 8 6.7 6.7Z"/></svg>From another agent</div>
+<div class="ub">Add stock reservation expiry</div>
+<p>Reservations now expire after 15 minutes. <span class="mono">go test ./internal/stock</span> passes, and the sweep job is registered in <span class="mono">cmd/worker</span>.</p>
+<p>Next: the checkout retries plan.</p>
+<div class="ub" style="max-width: 82%">[Clubmate handoff notes] When this turn ends Clubmate hands this session off to a fresh one (context 252k): the new session gets the task, the last prompt and reply before this one, and your reply to this prompt; nothing else of this conversation. Don't start new work. Reply with what it needs that isn't in files it would find by itself: where the state lives (exact paths of the spec, plan, rules or notes, backlog task ids), the children still open and what each waits for, the user's rulings and decisions not written down, and what comes next. Keep it short.</div>
+<p>State: docs/stock-expiry.md. No children open. Next: the checkout retries plan.</p>
+<div class="cap mut" style="display: flex; flex-direction: column; align-items: center; gap: 0; padding-top: 4px">
+<span class="w6" style="display: flex; align-items: center; gap: 6px"><svg class="i" viewBox="0 0 16 16" aria-hidden="true" style="width: 15px; height: 15px"><circle cx="8" cy="8" r="6.5"/><path d="M8 7.3v3.7M8 5v.1"/></svg>Handed off to a new session</span><span>context 252k</span></div>
+
+</div>
+<div class="bar" style="align-items: center; padding: 10px 24px 28px">
+<span class="cap mut" style="text-align: center; text-wrap: balance">Continued in a new session · Running</span>
+<div class="cmp" style="justify-content: center; max-width: 100%"><button class="gbtn glass" aria-label="Dictate"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="1.5" width="5" height="8" rx="2.5"/><path d="M3 7.5a5 5 0 0 0 10 0M8 12.5v2"/></svg></button><button class="cb sm pri"><svg class="i" viewBox="0 0 16 16" aria-hidden="true" style="width: 20px; height: 20px; stroke-width: 1.8"><path d="M4 2.5v6a2 2 0 0 0 2 2h7.5"/><path d="m10.5 7.5 3 3-3 3"/></svg>Open new session</button></div>
+</div>
+
+</div>
+<ul class="muted" style="font-size: 14px"><li>Hardware keyboard: ⌘⏎ opens the new session; it is listed as “Open new session” in the ⌘-hold overlay.</li><li>The new session replaces this one in the detail column and is selected in the sidebar.</li></ul>
+</div>
+<div style="display: flex; flex-direction: column; gap: 12px">
+<h2>2 · New session, ••• open</h2>
+<p class="muted">The way back on iPhone and iPad.</p>
+<div class="cm comp th-cdark" style="width: 834px; height: 1194px; border-radius: 30px; box-shadow: 0 0 0 1px #2A2C2B">
+<div style="position: absolute; top: 28px; left: 12px; right: 12px; height: 48px; display: flex; align-items: center; gap: 12px; z-index: 5">
+<button class="gbtn glass" aria-label="Sidebar"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="11" rx="2"/><path d="M6 2.5v11M3.3 5.5h1M3.3 8h1"/></svg></button>
+<span style="display: flex; align-items: center; gap: 8px; padding: 0 6px"><span class="dot" style="color: var(--ac)"></span><span>shop</span><svg class="i mut" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 6 8 10.5 12.5 6"/></svg></span>
+<div style="display: flex; flex-direction: column; min-width: 0; flex: 1; padding-left: 12px"><span class="t20 ell">Add stock reservation expiry</span><span class="cap mut">Running · handoff-continue-r1</span></div>
+<button class="gbtn glass" aria-label="More" style="background: var(--s3)"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h.1M8 8h.1M13 8h.1" style="stroke-width: 2.6"/></svg></button>
+</div>
+<div style="position: absolute; top: 110px; left: 24px; right: 24px; bottom: 120px; display: flex; flex-direction: column; justify-content: flex-end; gap: 12px; overflow: hidden">
+<div class="cap mut" style="display: flex; flex-direction: column; align-items: center"><span class="w6" style="display: flex; align-items: center; gap: 6px"><svg class="i" viewBox="0 0 16 16" aria-hidden="true" style="width: 15px; height: 15px"><circle cx="8" cy="8" r="6.5"/><path d="M8 7.3v3.7M8 5v.1"/></svg>Continues a session handed off by itself</span><span>context 252k</span></div>
+<div class="ub">Add stock reservation expiry</div>
+<p>State: docs/stock-expiry.md. No children open. Next: the checkout retries plan.</p>
+<p>Picking up the checkout retries plan: reading <span class="mono">docs/stock-expiry.md</span> first.</p>
+</div>
+<div class="bar" style="padding: 10px 16px 28px"><div class="cmp"><span class="gbtn glass"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg></span><span class="fld glass">Queue a message</span><span class="gbtn" style="background: var(--ac); color: var(--on-ac)"><svg class="i" viewBox="0 0 16 16" aria-hidden="true" style="stroke-width: 2"><path d="M8 13V3M4 7l4-4 4 4"/></svg></span></div></div>
+<div role="menu" aria-label="More" style="position: absolute; top: 80px; right: 12px; width: 250px; background: color-mix(in srgb, var(--s2) 94%, transparent); border-radius: 18px; overflow: hidden; box-shadow: var(--sh); z-index: 7">
+<button role="menuitem" style="display: flex; align-items: center; width: 100%; height: 48px; padding: 0 16px; border-bottom: 6px solid var(--s1)"><span style="flex: 1; text-align: left">Earlier session</span><svg class="i" viewBox="0 0 16 16" aria-hidden="true" style="width: 20px; height: 20px"><path d="M2.2 6.2a6 6 0 1 1 .1 3.9M2 3.2v3.2h3.2"/><path d="M8 4.8V8l2.2 1.4"/></svg></button>
+<div style="display: flex; align-items: center; height: 48px; padding: 0 16px; color: var(--t4)">[today’s items]</div>
+</div>
+</div>
+<ul class="muted" style="font-size: 14px"><li>“Earlier session” (clock.arrow.circlepath) is the first item of •••, only when handoffFrom is set. It opens the closed session in place.</li><li>The notice stays text, on every client.</li></ul>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1812,"height":1700}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,45 @@
+{
+  "title": "Handoff continue · the agreed boards",
+  "fit": 1200,
+  "intro": [
+    "Claude Design round 1, 3 Dec 2026, direction A, picked by the user. Decisions: rules.md."
+  ],
+  "boards": [
+    {
+      "file": "R1-A-Mac-1280.dc.html",
+      "w": 1376,
+      "title": "Mac 1280 · Mate dark",
+      "caption": "The footer: caption and primary button with ⌘⏎."
+    },
+    {
+      "file": "R1-A-Mac-640.dc.html",
+      "w": 2800,
+      "title": "Mac 640 · Mate light",
+      "caption": "Running, renamed new session, new session closed, new session deleted."
+    },
+    {
+      "file": "R1-A-iPhone.dc.html",
+      "w": 640,
+      "title": "iPhone dark",
+      "caption": "The closed capsule becomes the button."
+    },
+    {
+      "file": "R1-A-iPhone-states.dc.html",
+      "w": 2976,
+      "title": "iPhone dark · states",
+      "caption": "Chain, closed, deleted, Mac offline, long title, largest text size."
+    },
+    {
+      "file": "R1-A-iPad.dc.html",
+      "w": 1812,
+      "title": "iPad 11\" dark",
+      "caption": "The closed session, and the new session with the way back in •••."
+    },
+    {
+      "file": "R1-A-Way-back.dc.html",
+      "w": 1864,
+      "title": "The way back · Mac and iPhone",
+      "caption": "\"Earlier session\": the header on the Mac, ••• on the iPhone and iPad."
+    }
+  ]
+}

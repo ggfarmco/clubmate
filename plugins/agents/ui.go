@@ -542,6 +542,7 @@ func (a *app) screen(ctx context.Context, workspaceID string, s *session, childr
 	if a.session(v.Session.HandoffFrom) == nil {
 		v.Session.HandoffFrom = ""
 	}
+	continued := a.continuedOf(v.Session)
 	if a.session(v.Session.HandoffTo) == nil {
 		v.Session.HandoffTo = ""
 	}
@@ -616,6 +617,7 @@ func (a *app) screen(ctx context.Context, workspaceID string, s *session, childr
 		Browsing:     a.browserAuth[v.Session.Agent] != nil,
 		SignInFailed: a.signInFailed[v.Session.Agent],
 		Continue:     cannotResume,
+		Continued:    continued,
 		SignIn:       st.signIn,
 		NodeProblem:  a.nodeProblem,
 		Installing:   a.installing[v.Session.Agent] && detached && !v.Session.closed(),
