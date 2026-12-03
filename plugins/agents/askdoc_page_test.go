@@ -155,3 +155,94 @@ func TestAskDocAsideStaysBesideThePageWithOneBack(t *testing.T) {
 	main := f.h.WaitSlot(t, workspace, "agents.main", shows(page))
 	assert.Len(t, cardsOf(main, "document"), 1)
 }
+
+func TestAskDocPageComesBackWhenTheUserReturnsToItsSessionUnlessLeftByBack(t *testing.T) {
+	t.Parallel()
+	f, workspace, session := startAsk(t)
+	other := f.doneSession(t, workspace)
+	res, err := f.askDoc(t, workspace, session, askSource)
+	require.NoError(t, err)
+	page := askPageOf(session, res.Request)
+	f.openAskPage(t, workspace, session, res.Request)
+	away := func(n sdui.Node) bool { return !shows(page)(n) && !shows(page+"/dock")(n) }
+	selectSession := func(id string) {
+		f.h.Event(t, workspace, "agents.sidebar", id, "select", id)
+	}
+
+	selectSession(other)
+	f.h.WaitSlot(t, workspace, "agents.main", away)
+	selectSession(session)
+	f.h.WaitSlot(t, workspace, "agents.main", shows(page))
+
+	f.h.Event(t, workspace, "agents.main", "askTranscript", "back", nil)
+	f.h.WaitSlot(t, workspace, "agents.main", shows(page+"/dock"))
+	selectSession(other)
+	f.h.WaitSlot(t, workspace, "agents.main", away)
+	selectSession(session)
+	f.h.WaitSlot(t, workspace, "agents.main", shows(page+"/dock"))
+
+	f.h.Event(t, workspace, "agents.main", page+"/bar", "askOpen", nil)
+	f.h.WaitSlot(t, workspace, "agents.main", shows(page))
+	f.h.Event(t, workspace, "agents.main", page, "ask", askEventText(t, map[string]any{"op": "pick", "q": "approve", "value": "1"}))
+	selectSession(other)
+	f.h.WaitSlot(t, workspace, "agents.main", away)
+	f.restartPlugin(t, workspace)
+	selectSession(session)
+	main := f.h.WaitSlot(t, workspace, "agents.main", shows(page))
+	assert.Contains(t, nodesWithID(main, page)[0].Props["ask"], `"picked":true`)
+}
+
+func TestAskDocLabelsEachWaitingDocOfOneSession(t *testing.T) {
+	t.Parallel()
+	f, workspace, session := startAsk(t)
+	first, err := f.askDoc(t, workspace, session, askSource)
+	require.NoError(t, err)
+	second := filepath.Join(f.session(t, workspace, session).Worktree, "second.html")
+	write(t, second, askSource)
+	var next askResult
+	require.NoError(t, f.runFrom(t, workspace, session, "agents.ask-doc", map[string]any{"path": second}, &next))
+
+	var v struct {
+		AskBar struct {
+			Line string `json:"line"`
+		} `json:"askBar"`
+		Entries []struct {
+			AskDoc *struct {
+				Request string `json:"request"`
+				Card    struct {
+					Line string `json:"line"`
+				} `json:"card"`
+			} `json:"askDoc"`
+		} `json:"entries"`
+	}
+	require.NoError(t, f.run(t, workspace, "agents.transcript", map[string]any{"session": session}, &v))
+	assert.Contains(t, v.AskBar.Line, first.Request+" · ask.html")
+	lines := map[string]string{}
+	for _, en := range v.Entries {
+		if en.AskDoc != nil {
+			lines[en.AskDoc.Request] = en.AskDoc.Card.Line
+		}
+	}
+	assert.Contains(t, lines[first.Request], first.Request+" · ask.html")
+	assert.Contains(t, lines[next.Request], next.Request+" · second.html")
+}
+
+func TestAskDocPageTakesTheFocusWhenOpenSessionReturnsToIt(t *testing.T) {
+	t.Parallel()
+	f, workspace, session := startAsk(t)
+	other := f.doneSession(t, workspace)
+	res, err := f.askDoc(t, workspace, session, askSource)
+	require.NoError(t, err)
+	page := askPageOf(session, res.Request)
+	f.openAskPage(t, workspace, session, res.Request)
+	c := f.h.Client(t)
+	require.NoError(t, c.Call(t.Context(), "ui.subscribe", map[string]string{"workspaceId": workspace}, nil))
+	f.h.Event(t, workspace, "agents.sidebar", other, "select", other)
+	for nextFocus(t, c, "agents", "agents.main") != other+"/composer" {
+	}
+
+	f.h.Event(t, workspace, "agents.main", session+"/open/session", "openSession", nil)
+
+	f.h.WaitSlot(t, workspace, "agents.main", shows(page))
+	assert.Empty(t, nextFocus(t, c, "agents", "agents.main"))
+}

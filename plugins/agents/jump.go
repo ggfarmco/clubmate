@@ -16,6 +16,7 @@ import (
 const (
 	maxNumbered = 9
 	previousKey = "previous/"
+	askLeftKey  = "askleft/"
 
 	actJump  = "jump"
 	actLast  = "last"

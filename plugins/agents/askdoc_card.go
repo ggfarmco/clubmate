@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -73,20 +74,38 @@ func (a *app) withAskDocContent(v *transcriptView, s *session) {
 	if len(docs) == 0 {
 		return
 	}
+	many := askMany(docs)
 	for _, en := range v.Entries {
 		if en.Kind != entryAskDoc {
 			continue
 		}
 		if i := slices.IndexFunc(docs, func(d *askDocState) bool { return d.Request == en.ID }); i >= 0 {
-			en.AskDoc = askEntryOf(docs[i])
+			en.AskDoc = askEntryOf(docs[i], many)
 		}
 	}
 	for _, d := range docs {
 		if d.waits() {
-			v.AskBar = askBarOf(d)
+			v.AskBar = askBarOf(d, many)
 			return
 		}
 	}
+}
+
+func askMany(docs []*askDocState) bool {
+	n := 0
+	for _, d := range docs {
+		if d.waits() {
+			n++
+		}
+	}
+	return n > 1
+}
+
+func askWhich(d *askDocState, many bool) []string {
+	if !many {
+		return nil
+	}
+	return []string{d.Request, filepath.Base(d.Path)}
 }
 
 func (s *session) askAll() []*askDocState {
@@ -111,19 +130,19 @@ func (s *session) askSendRequest(attachments int) string {
 	return waiting[0].Request
 }
 
-func askEntryOf(d *askDocState) *askDocEntry {
+func askEntryOf(d *askDocState, many bool) *askDocEntry {
 	e := &askDocEntry{Request: d.Request}
 	if d.waits() {
-		e.Card = askCardOf(d)
+		e.Card = askCardOf(d, many)
 		return e
 	}
 	e.Record = askRecordOf(d)
 	return e
 }
 
-func askCardOf(d *askDocState) *askCardView {
+func askCardOf(d *askDocState, many bool) *askCardView {
 	answered, _ := d.counts()
-	parts := d.counts2()
+	parts := append(askWhich(d, many), d.counts2()...)
 	if n := len(d.liveComments()); n > 0 {
 		parts = append(parts, counted(n, "comment"))
 	}
@@ -148,9 +167,9 @@ func askFooterBars(d *askDocState) []string {
 	return bars
 }
 
-func askBarOf(d *askDocState) *askBarView {
+func askBarOf(d *askDocState, many bool) *askBarView {
 	answered, _ := d.counts()
-	line := fmt.Sprintf("%d of %d answered", answered, len(d.Doc.Questions))
+	line := strings.Join(append(askWhich(d, many), fmt.Sprintf("%d of %d answered", answered, len(d.Doc.Questions))), " · ")
 	if n := len(d.liveComments()); n > 0 {
 		line += " · " + counted(n, "comment")
 	}
