@@ -34,6 +34,7 @@ type askParser struct {
 	nest     int
 	blocks   int
 	figures  int
+	boards   int
 	excerpts int
 	text     bool
 	content  bool

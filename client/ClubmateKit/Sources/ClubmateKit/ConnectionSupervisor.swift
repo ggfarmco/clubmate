@@ -108,7 +108,7 @@ public final class ConnectionSupervisor {
         do {
             let client = try await connect()
             do {
-                try await client.register(handles: ["workspace.show", "ui.confirm", "ui.report"] + (TestMode.current ? ["ui.snapshot", "ui.present", "ui.key", "ui.pointer"] : []) + (browser ? ["browser.call"] : []))
+                try await client.register(handles: ["workspace.show", "ui.confirm", "ui.report"] + (TestMode.current ? ["ui.snapshot", "ui.present", "ui.key", "ui.pointer"] : []) + (browser ? ["browser.call", "board.render"] : []))
             } catch {
                 await client.close()
                 throw error

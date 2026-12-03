@@ -6,9 +6,9 @@ module Clients "the connections of clients on the core's socket: what each regis
     docs at "docs/agents.md" section "Approvals"
 
     value Handle "a call or notification a client says it can"
-        "take": workspace_show | ui_confirm | ui_report | ui_snapshot | ui_present | ui_key | ui_pointer | browser_call {
+        "take": workspace_show | ui_confirm | ui_report | ui_snapshot | ui_present | ui_key | ui_pointer | browser_call | board_render {
       open: on the wire these are "workspace.show", "ui.confirm", "ui.report", "ui.snapshot",
-        "ui.present", "ui.key", "ui.pointer" and "browser.call" (methods_core.go:330); a variant's
+        "ui.present", "ui.key", "ui.pointer", "browser.call" and "board.render" (methods_core.go:330); a variant's
         name holds no dot
     }
 
@@ -19,7 +19,7 @@ module Clients "the connections of clients on the core's socket: what each regis
         workspace gets its first such connection and ui.idle when it loses its last
         (internal/rpc/methods_ui.go:179-211, internal/rpc/presence.go:66-87); what the core asks a
         registered client besides the calls of `App` below (ui.report, ui.snapshot, ui.present,
-        ui.key, ui.pointer, browser.call); a client that takes no frame for 10 seconds is cut off
+        ui.key, ui.pointer, browser.call, board.render); a client that takes no frame for 10 seconds is cut off
         (server.go:31, :254-262)
       id: ConnId, key
       joined: Time

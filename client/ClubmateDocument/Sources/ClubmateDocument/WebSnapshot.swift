@@ -7,9 +7,9 @@ enum WebSnapshot {
     static let maxPixels: CGFloat = 24_000_000
     private static var pixelRatios: [CGFloat: CGFloat] = [:]
 
-    static func image(_ webView: WKWebView, _ rect: CGRect, scale wanted: CGFloat) async -> CGImage? {
+    static func image(_ webView: WKWebView, _ rect: CGRect, scale wanted: CGFloat, atLeast floor: CGFloat = 1) async -> CGImage? {
         let scale = min(wanted, maxSide / rect.width, maxSide / rect.height, (maxPixels / (rect.width * rect.height)).squareRoot())
-        guard scale >= 1 else { return nil }
+        guard scale >= floor else { return nil }
         let display = displayScale(webView)
         if let ratio = pixelRatios[display] {
             return await snapshot(webView, rect, width: rect.width * scale / ratio)
