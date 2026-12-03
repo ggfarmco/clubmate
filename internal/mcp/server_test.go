@@ -66,17 +66,27 @@ func startCore(t *testing.T) (func(ctx context.Context) (mcp.Core, error), strin
 
 func startHarness(t *testing.T) (*testutil.PluginHarness, func(ctx context.Context) (mcp.Core, error), string) {
 	t.Helper()
+	return startPlugins(t,
+		manifest("alpha", `{"id":"alpha.say","title":"Open","agent":true,"provides":["editor.open"],"aliases":["graphs.open"],"args":{"properties":{"path":{"type":"string"}}}},{"id":"alpha.secret","title":"Secret","hidden":true},{"id":"alpha.ws","title":"Ws","agent":true,"args":{"properties":{"workspace":{"type":"string"}}}}`),
+		manifest("terminals", `{"id":"terminals.close","title":"Close Terminal","agent":true,"destructive":true,"args":{"properties":{"sessionId":{"type":"string"}}}}`),
+	)
+}
+
+func startPlugins(t *testing.T, manifests ...string) (*testutil.PluginHarness, func(ctx context.Context) (mcp.Core, error), string) {
+	t.Helper()
 	t.Setenv("CLUBMATE_WORKSPACE_ID", "")
 	h := testutil.NewHarness(t)
 	p, err := h.Svc.CreateWorkspace(t.Context(), "demo", nil)
 	require.NoError(t, err)
-	h.Start(t, testutil.EchoPluginDirAs(t,
-		manifest("alpha", `{"id":"alpha.say","title":"Open","agent":true,"provides":["editor.open"],"aliases":["graphs.open"],"args":{"properties":{"path":{"type":"string"}}}},{"id":"alpha.secret","title":"Secret","hidden":true},{"id":"alpha.ws","title":"Ws","agent":true,"args":{"properties":{"workspace":{"type":"string"}}}}`),
-		manifest("terminals", `{"id":"terminals.close","title":"Close Terminal","agent":true,"destructive":true,"args":{"properties":{"sessionId":{"type":"string"}}}}`),
-	))
+	h.Start(t, testutil.EchoPluginDirAs(t, manifests...))
 	testutil.Eventually(t, func() bool {
-		st := h.Sup.Statuses()
-		return len(st) == 2 && st[0].State == "running" && st[1].State == "running"
+		running := 0
+		for _, st := range h.Sup.Statuses() {
+			if st.State == "running" {
+				running++
+			}
+		}
+		return running == len(manifests)
 	}, 5*time.Second)
 	h.Client(t)
 	return h, func(ctx context.Context) (mcp.Core, error) { return rpc.Dial(ctx, h.Dirs.CoreSocket()) }, p.ID
@@ -185,6 +195,24 @@ func TestMCPHandshakeAndTools(t *testing.T) {
 	require.Len(t, res.Result.Content, 1)
 	assert.Equal(t, "text", res.Result.Content[0].Type)
 	assert.Contains(t, res.Result.Content[0].Text, `"name":"demo"`)
+}
+
+func TestMCPListsAgentsOutcomes(t *testing.T) {
+	data, err := os.ReadFile("../../plugins/agents/plugin.json")
+	require.NoError(t, err)
+	var real struct {
+		Contributes struct {
+			Commands []json.RawMessage `json:"commands"`
+		} `json:"contributes"`
+	}
+	require.NoError(t, json.Unmarshal(data, &real))
+	agents, err := json.Marshal(map[string]any{"id": "agents", "name": "agents", "version": "0.1.0", "protocol": 1, "command": []string{"echo"}, "contributes": map[string]any{"commands": real.Contributes.Commands}})
+	require.NoError(t, err)
+	_, dial, workspace := startPlugins(t, string(agents))
+
+	tools := names(start(t, dial, workspace).call(t, 1, "tools/list", nil))
+
+	assert.Contains(t, tools, "agents_outcomes")
 }
 
 func TestMCPAliasHiddenButCallable(t *testing.T) {
