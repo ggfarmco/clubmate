@@ -1,0 +1,6 @@
+{
+"name":"reparent",
+"base":{"type":"stack","id":"root","children":[{"type":"group","id":"g1","children":[{"type":"text","id":"a","props":{"text":"A"}},{"type":"text","id":"b","props":{"text":"B"}}]},{"type":"group","id":"g2","children":[{"type":"text","id":"c","props":{"text":"C"}}]}]},
+"next":{"type":"stack","id":"root","children":[{"type":"group","id":"g1","children":[{"type":"text","id":"a","props":{"text":"A"}}]},{"type":"group","id":"g2","children":[{"type":"text","id":"c","props":{"text":"C"}},{"type":"text","id":"b","props":{"text":"B"}}]}]},
+"ops":[{"op":"move","id":"b","parent":"g2"}]
+}

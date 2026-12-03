@@ -1,0 +1,6 @@
+{
+"name":"set-props",
+"base":{"type":"stack","id":"root","props":{"direction":"vertical"},"children":[{"type":"text","id":"t1","props":{"text":"hello"}},{"type":"button","id":"b1","props":{"label":"Go"}},{"type":"text","id":"t2","props":{"text":"tail","style":"muted"}}]},
+"next":{"type":"stack","id":"root","props":{"direction":"vertical"},"children":[{"type":"text","id":"t1","props":{"text":"hello","style":"muted"}},{"type":"button","id":"b1","props":{"label":"Stop","icon":"x"}},{"type":"text","id":"t2","props":{"text":"tail"}}]},
+"ops":[{"op":"set","id":"t1","props":{"style":"muted"}},{"op":"set","id":"b1","props":{"icon":"x","label":"Stop"}},{"op":"set","id":"t2","props":{"style":null}}]
+}

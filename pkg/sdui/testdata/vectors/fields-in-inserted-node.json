@@ -1,0 +1,6 @@
+{
+"name":"fields-in-inserted-node",
+"base":{"type":"stack","id":"root","children":[{"type":"text","id":"t1","props":{"text":"hi"}}]},
+"next":{"type":"stack","id":"root","children":[{"type":"text","id":"t1","props":{"text":"hi"}},{"type":"chart","id":"c","props":{"v":1},"fallback":{"type":"text","props":{"text":"no chart"}},"when":{"input":"pointer"}}]},
+"ops":[{"op":"insert","parent":"root","node":{"type":"chart","id":"c","fallback":{"type":"text","props":{"text":"no chart"}},"when":{"input":"pointer"},"props":{"v":1}}}]
+}

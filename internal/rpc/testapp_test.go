@@ -50,11 +50,11 @@ func startTestAppRoot(t *testing.T) (*rpc.Client, string) {
 	return c, root
 }
 
-func startTestInstance(t *testing.T, root, name string) string {
+func startTestInstance(t *testing.T, root, name string, routes ...internalsdui.ScreenRoute) string {
 	t.Helper()
 	srv, _ := testutil.NewRPCServer(t)
 	sup := plugin.NewSupervisor(srv, testutil.ShortDirs(t), slog.New(slog.DiscardHandler))
-	srv.SetUI(internalsdui.NewStore(), internalsdui.NewSections(nil), plugin.NewRouter(sup))
+	srv.SetUI(internalsdui.NewStore(), internalsdui.NewSections(nil), internalsdui.NewRoutes(routes), internalsdui.NewScreenStore(), plugin.NewRouter(sup))
 	socket := filepath.Join(root, "clubmate-test-"+name, "run", "core.sock")
 	serveAt(t, srv, socket)
 	return socket
@@ -94,6 +94,14 @@ func TestTestAppCommandRunIsAgentCall(t *testing.T) {
 	}}, nil)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "unknown command")
+}
+
+func TestTestAppActIsAgentCall(t *testing.T) {
+	c, root := startTestAppRoot(t)
+	startTestInstance(t, root, "demo", internalsdui.ScreenRoute{ScreenDef: internalsdui.ScreenDef{ID: "alpha.home"}, Plugin: "alpha", Scope: internalsdui.ScopeApp})
+	err := c.Call(t.Context(), "testapp.call", map[string]any{"instance": "demo", "method": "ui.act", "params": map[string]any{"route": "alpha.home", "action": "say"}}, nil)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "an agent acts only on an open screen")
 }
 
 func TestTestAppCallProxies(t *testing.T) {

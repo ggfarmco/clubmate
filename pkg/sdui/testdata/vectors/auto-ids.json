@@ -1,0 +1,6 @@
+{
+"name":"auto-ids",
+"base":{"type":"stack","children":[{"type":"text","props":{"text":"a"}},{"type":"text","props":{"text":"b"}},{"type":"button","props":{"label":"x"}}]},
+"next":{"type":"stack","children":[{"type":"text","props":{"text":"a"}},{"type":"text","props":{"text":"B"}},{"type":"button","props":{"label":"x"}},{"type":"text","props":{"text":"c"}}]},
+"ops":[{"op":"insert","parent":"$","node":{"type":"text","id":"$/text#2","props":{"text":"c"}}},{"op":"set","id":"$/text#1","props":{"text":"B"}}]
+}

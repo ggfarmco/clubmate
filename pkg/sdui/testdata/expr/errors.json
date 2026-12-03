@@ -1,0 +1,163 @@
+[
+ {
+  "name": "empty source",
+  "src": "",
+  "error": {
+   "pos": 0
+  }
+ },
+ {
+  "name": "missing operand",
+  "src": "1 +",
+  "error": {
+   "pos": 3
+  }
+ },
+ {
+  "name": "equality does not chain",
+  "src": "a == b == c",
+  "error": {
+   "pos": 7
+  }
+ },
+ {
+  "name": "multiplication is not in the language",
+  "src": "1 * 2",
+  "error": {
+   "pos": 2
+  }
+ },
+ {
+  "name": "single equals",
+  "src": "a = 1",
+  "error": {
+   "pos": 2
+  }
+ },
+ {
+  "name": "string is not closed",
+  "src": "'abc",
+  "error": {
+   "pos": 0
+  }
+ },
+ {
+  "name": "bad escape",
+  "src": "'a\\nb'",
+  "error": {
+   "pos": 2
+  }
+ },
+ {
+  "name": "unknown function",
+  "src": "foo(1)",
+  "error": {
+   "pos": 0
+  }
+ },
+ {
+  "name": "too few arguments",
+  "src": "len()",
+  "error": {
+   "pos": 0
+  }
+ },
+ {
+  "name": "too many arguments",
+  "src": "len(1, 2)",
+  "error": {
+   "pos": 0
+  }
+ },
+ {
+  "name": "field takes a literal",
+  "src": "field(x)",
+  "error": {
+   "pos": 0
+  }
+ },
+ {
+  "name": "env alone",
+  "src": "env",
+  "error": {
+   "pos": 0
+  }
+ },
+ {
+  "name": "unknown env name",
+  "src": "env.height",
+  "error": {
+   "pos": 0
+  }
+ },
+ {
+  "name": "item alone",
+  "src": "item",
+  "error": {
+   "pos": 0
+  }
+ },
+ {
+  "name": "a dotted state key",
+  "src": "a.b",
+  "error": {
+   "pos": 0
+  }
+ },
+ {
+  "name": "a dot without a digit",
+  "src": "1.",
+  "error": {
+   "pos": 1
+  }
+ },
+ {
+  "name": "a leading dot",
+  "src": ".5",
+  "error": {
+   "pos": 0
+  }
+ },
+ {
+  "name": "parenthesis is not closed",
+  "src": "(1",
+  "error": {
+   "pos": 2
+  }
+ },
+ {
+  "name": "two operands in a row",
+  "src": "1 2",
+  "error": {
+   "pos": 2
+  }
+ },
+ {
+  "name": "conditional without else",
+  "src": "a ? 1",
+  "error": {
+   "pos": 5
+  }
+ },
+ {
+  "name": "trailing comma",
+  "src": "len(a,)",
+  "error": {
+   "pos": 6
+  }
+ },
+ {
+  "name": "non-ASCII outside a string",
+  "src": "é",
+  "error": {
+   "pos": 0
+  }
+ },
+ {
+  "name": "regular expression",
+  "src": "a =~ 'x'",
+  "error": {
+   "pos": 2
+  }
+ }
+]

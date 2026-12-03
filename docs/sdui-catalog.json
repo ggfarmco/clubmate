@@ -1,0 +1,1328 @@
+{
+  "types": {
+    "badge": {
+      "version": 1,
+      "props": [
+        "outline",
+        "text",
+        "tone"
+      ],
+      "required": [
+        "text"
+      ],
+      "children": {
+        "min": 0,
+        "max": 0
+      },
+      "bind": {
+        "text": "string",
+        "tone": "string"
+      }
+    },
+    "button": {
+      "version": 1,
+      "props": [
+        "action",
+        "clientAction",
+        "confirm",
+        "confirmMessage",
+        "copy",
+        "corner",
+        "cursorOf",
+        "detail",
+        "detailTone",
+        "disabled",
+        "fill",
+        "hint",
+        "icon",
+        "iconOnly",
+        "keyCap",
+        "label",
+        "loading",
+        "open",
+        "overflow",
+        "pill",
+        "shortcut",
+        "variant",
+        "withForm"
+      ],
+      "required": [
+        "label"
+      ],
+      "children": {
+        "min": 0,
+        "max": 1,
+        "only": [
+          "form"
+        ]
+      },
+      "interactive": true,
+      "bind": {
+        "detail": "string",
+        "disabled": "bool",
+        "label": "string",
+        "loading": "string"
+      }
+    },
+    "card": {
+      "version": 1,
+      "props": [
+        "icon",
+        "rows",
+        "tone"
+      ],
+      "children": {
+        "min": 1,
+        "max": -1
+      },
+      "bind": {
+        "tone": "string"
+      }
+    },
+    "choice": {
+      "version": 1,
+      "props": [
+        "action",
+        "asideAction",
+        "cursor",
+        "note",
+        "number",
+        "open",
+        "openAction",
+        "options",
+        "other",
+        "pinned",
+        "quote",
+        "style",
+        "summary",
+        "text",
+        "title"
+      ],
+      "required": [
+        "options",
+        "style"
+      ],
+      "children": {
+        "min": 0,
+        "max": 0
+      },
+      "interactive": true,
+      "bind": {
+        "note": "string",
+        "text": "string",
+        "title": "string"
+      }
+    },
+    "composer": {
+      "version": 1,
+      "props": [
+        "agent",
+        "attach",
+        "attachments",
+        "chip",
+        "commands",
+        "context",
+        "continue",
+        "disabled",
+        "docked",
+        "draft",
+        "hint",
+        "mode",
+        "modes",
+        "pickers",
+        "placeholder",
+        "running",
+        "steers",
+        "suggestion"
+      ],
+      "children": {
+        "min": 0,
+        "max": 0
+      },
+      "interactive": true,
+      "bind": {
+        "disabled": "bool",
+        "placeholder": "string"
+      }
+    },
+    "crumb": {
+      "version": 1,
+      "props": [
+        "icon",
+        "leaf",
+        "note",
+        "parts"
+      ],
+      "required": [
+        "leaf",
+        "parts"
+      ],
+      "children": {
+        "min": 0,
+        "max": 2,
+        "only": [
+          "button"
+        ]
+      },
+      "bind": {
+        "note": "string"
+      }
+    },
+    "diffLines": {
+      "version": 1,
+      "props": [
+        "fold",
+        "lines"
+      ],
+      "required": [
+        "lines"
+      ],
+      "children": {
+        "min": 0,
+        "max": 0
+      }
+    },
+    "divider": {
+      "version": 1,
+      "props": null,
+      "children": {
+        "min": 0,
+        "max": 0
+      }
+    },
+    "document": {
+      "version": 1,
+      "props": [
+        "action",
+        "anchor",
+        "anchorRev",
+        "ask",
+        "html",
+        "kind",
+        "path",
+        "rev",
+        "size"
+      ],
+      "required": [
+        "html"
+      ],
+      "children": {
+        "min": 0,
+        "max": 0
+      },
+      "interactive": true
+    },
+    "empty": {
+      "version": 1,
+      "props": [
+        "center",
+        "hint",
+        "icon",
+        "note",
+        "noteSection",
+        "text",
+        "title"
+      ],
+      "required": [
+        "text"
+      ],
+      "children": {
+        "min": 0,
+        "max": 3,
+        "only": [
+          "button",
+          "flow",
+          "form",
+          "stack"
+        ],
+        "once": [
+          "button",
+          "flow",
+          "form",
+          "stack"
+        ]
+      },
+      "bind": {
+        "note": "string",
+        "text": "string",
+        "title": "string"
+      }
+    },
+    "flow": {
+      "version": 1,
+      "props": [
+        "cards",
+        "edges",
+        "markers"
+      ],
+      "required": [
+        "cards",
+        "edges"
+      ],
+      "children": {
+        "min": 0,
+        "max": 0
+      },
+      "interactive": true
+    },
+    "form": {
+      "version": 1,
+      "props": [
+        "accordion",
+        "action",
+        "autosave",
+        "dock",
+        "headerAction",
+        "keys",
+        "needsAny",
+        "sheet"
+      ],
+      "children": {
+        "min": 0,
+        "max": -1
+      },
+      "interactive": true
+    },
+    "graph": {
+      "version": 1,
+      "props": [
+        "edges",
+        "moves",
+        "nodes",
+        "reached",
+        "static"
+      ],
+      "required": [
+        "edges",
+        "nodes"
+      ],
+      "children": {
+        "min": 0,
+        "max": 3
+      },
+      "interactive": true
+    },
+    "guide.step": {
+      "version": 1,
+      "props": [
+        "label",
+        "node",
+        "step"
+      ],
+      "required": [
+        "label",
+        "step"
+      ],
+      "children": {
+        "min": 0,
+        "max": 0
+      },
+      "bind": {
+        "label": "string"
+      }
+    },
+    "guide.steps": {
+      "version": 1,
+      "props": [
+        "action",
+        "actions",
+        "aside",
+        "pressed",
+        "session",
+        "step"
+      ],
+      "required": [
+        "actions",
+        "session",
+        "step"
+      ],
+      "children": {
+        "min": 0,
+        "max": 0
+      },
+      "interactive": true
+    },
+    "guide.strip": {
+      "version": 1,
+      "props": [
+        "action",
+        "concepts",
+        "counts",
+        "current",
+        "edges",
+        "legend",
+        "of",
+        "session",
+        "shortcut",
+        "shown",
+        "step",
+        "stepLabel",
+        "summary",
+        "title"
+      ],
+      "required": [
+        "concepts",
+        "counts",
+        "legend",
+        "of",
+        "session",
+        "shown",
+        "step",
+        "stepLabel",
+        "summary",
+        "title"
+      ],
+      "children": {
+        "min": 0,
+        "max": 0
+      },
+      "interactive": true,
+      "bind": {
+        "title": "string"
+      }
+    },
+    "guide.tour": {
+      "version": 1,
+      "props": [
+        "action",
+        "concepts",
+        "counts",
+        "current",
+        "edges",
+        "legend",
+        "of",
+        "session",
+        "shortcut",
+        "shown",
+        "step",
+        "stepLabel",
+        "summary",
+        "title"
+      ],
+      "required": [
+        "concepts",
+        "counts",
+        "legend",
+        "of",
+        "session",
+        "shown",
+        "step",
+        "stepLabel",
+        "summary",
+        "title"
+      ],
+      "children": {
+        "min": 0,
+        "max": 0
+      },
+      "interactive": true,
+      "bind": {
+        "title": "string"
+      }
+    },
+    "header": {
+      "version": 1,
+      "props": [
+        "badges",
+        "compact",
+        "context",
+        "details",
+        "docs",
+        "error",
+        "field",
+        "icon",
+        "inline",
+        "meta",
+        "segments",
+        "status",
+        "statusTone",
+        "title"
+      ],
+      "required": [
+        "title"
+      ],
+      "children": {
+        "min": 0,
+        "max": 9,
+        "only": [
+          "button",
+          "textField",
+          "guide.strip"
+        ],
+        "once": [
+          "textField",
+          "guide.strip"
+        ]
+      },
+      "bind": {
+        "error": "string",
+        "meta": "string",
+        "title": "string"
+      }
+    },
+    "icon": {
+      "version": 1,
+      "props": [
+        "name",
+        "tone"
+      ],
+      "required": [
+        "name"
+      ],
+      "children": {
+        "min": 0,
+        "max": 0
+      },
+      "bind": {
+        "tone": "string"
+      }
+    },
+    "impact": {
+      "version": 1,
+      "props": [
+        "rows"
+      ],
+      "required": [
+        "rows"
+      ],
+      "children": {
+        "min": 0,
+        "max": -1,
+        "only": [
+          "stack"
+        ]
+      }
+    },
+    "keys": {
+      "version": 1,
+      "props": [
+        "action",
+        "hints",
+        "keys",
+        "pane"
+      ],
+      "required": [
+        "keys"
+      ],
+      "children": {
+        "min": 1,
+        "max": 1
+      },
+      "interactive": true
+    },
+    "lanes": {
+      "version": 1,
+      "props": [
+        "actors",
+        "collapsed",
+        "count",
+        "moves",
+        "title"
+      ],
+      "required": [
+        "actors",
+        "moves"
+      ],
+      "children": {
+        "min": 0,
+        "max": 3
+      },
+      "interactive": true,
+      "bind": {
+        "title": "string"
+      }
+    },
+    "list": {
+      "version": 1,
+      "props": [
+        "action",
+        "create",
+        "filter",
+        "focus",
+        "hasAfter",
+        "hasBefore",
+        "items",
+        "more",
+        "query",
+        "selected",
+        "total",
+        "windowed"
+      ],
+      "required": [
+        "items"
+      ],
+      "children": {
+        "min": 0,
+        "max": 0
+      },
+      "interactive": true,
+      "bind": {
+        "selected": "string"
+      }
+    },
+    "markdown": {
+      "version": 1,
+      "props": [
+        "text"
+      ],
+      "required": [
+        "text"
+      ],
+      "children": {
+        "min": 0,
+        "max": 0
+      },
+      "bind": {
+        "text": "string"
+      }
+    },
+    "message": {
+      "version": 1,
+      "props": [
+        "attachments",
+        "codeLinks",
+        "docCards",
+        "docLinks",
+        "from",
+        "gate",
+        "handoff",
+        "heard",
+        "imageLinks",
+        "images",
+        "open",
+        "role",
+        "seconds",
+        "sending",
+        "taskLinks",
+        "text"
+      ],
+      "required": [
+        "role",
+        "text"
+      ],
+      "children": {
+        "min": 0,
+        "max": 0
+      },
+      "bind": {
+        "text": "string"
+      }
+    },
+    "offer": {
+      "version": 1,
+      "props": [
+        "icon",
+        "text"
+      ],
+      "required": [
+        "text"
+      ],
+      "children": {
+        "min": 1,
+        "max": 2,
+        "only": [
+          "button"
+        ]
+      },
+      "bind": {
+        "text": "string"
+      }
+    },
+    "permissionCard": {
+      "version": 1,
+      "props": [
+        "action",
+        "caption",
+        "command",
+        "note",
+        "options",
+        "outcome",
+        "request",
+        "text",
+        "title"
+      ],
+      "required": [
+        "options",
+        "request",
+        "text"
+      ],
+      "children": {
+        "min": 0,
+        "max": 0
+      },
+      "interactive": true,
+      "bind": {
+        "caption": "string",
+        "note": "string",
+        "text": "string",
+        "title": "string"
+      }
+    },
+    "plan": {
+      "version": 1,
+      "props": [
+        "entries"
+      ],
+      "required": [
+        "entries"
+      ],
+      "children": {
+        "min": 0,
+        "max": 0
+      }
+    },
+    "progress": {
+      "version": 1,
+      "props": [
+        "tone",
+        "total",
+        "value"
+      ],
+      "required": [
+        "total",
+        "value"
+      ],
+      "children": {
+        "min": 0,
+        "max": 0
+      },
+      "bind": {
+        "tone": "string",
+        "total": "number",
+        "value": "number"
+      }
+    },
+    "radio": {
+      "version": 1,
+      "props": [
+        "action",
+        "disabled",
+        "label",
+        "on",
+        "value"
+      ],
+      "required": [
+        "on",
+        "value"
+      ],
+      "children": {
+        "min": 0,
+        "max": -1
+      },
+      "interactive": true,
+      "bind": {
+        "disabled": "bool",
+        "label": "string",
+        "value": "string"
+      }
+    },
+    "repos": {
+      "version": 1,
+      "props": [
+        "action",
+        "branch",
+        "branchNote",
+        "collapsed",
+        "columns",
+        "foldKey",
+        "footer",
+        "footerAction",
+        "hint",
+        "rowAction",
+        "rows",
+        "summary",
+        "title"
+      ],
+      "required": [
+        "action",
+        "rowAction",
+        "rows",
+        "title"
+      ],
+      "children": {
+        "min": 0,
+        "max": -1,
+        "only": [
+          "stack"
+        ]
+      },
+      "interactive": true,
+      "bind": {
+        "title": "string"
+      }
+    },
+    "request.connectRepo": {
+      "version": 1,
+      "props": [
+        "action",
+        "caption",
+        "connect",
+        "declined",
+        "dock",
+        "effect",
+        "effects",
+        "hint",
+        "more",
+        "repos",
+        "request",
+        "seen",
+        "title"
+      ],
+      "required": [
+        "connect",
+        "repos",
+        "request",
+        "title"
+      ],
+      "children": {
+        "min": 0,
+        "max": 0
+      },
+      "interactive": true,
+      "bind": {
+        "caption": "string",
+        "title": "string"
+      }
+    },
+    "request.land": {
+      "version": 1,
+      "props": [
+        "action",
+        "caption",
+        "confirm",
+        "detail",
+        "dock",
+        "gate",
+        "hint",
+        "name",
+        "options",
+        "question",
+        "request",
+        "rule",
+        "title"
+      ],
+      "required": [
+        "name",
+        "options",
+        "request",
+        "title"
+      ],
+      "children": {
+        "min": 0,
+        "max": 0
+      },
+      "interactive": true,
+      "bind": {
+        "caption": "string",
+        "detail": "string",
+        "title": "string"
+      }
+    },
+    "request.quiz": {
+      "version": 1,
+      "props": [
+        "action",
+        "concept",
+        "confidence",
+        "dock",
+        "excerpt",
+        "hint",
+        "labels",
+        "options",
+        "question",
+        "request",
+        "reveal",
+        "state",
+        "step",
+        "title",
+        "type"
+      ],
+      "required": [
+        "question",
+        "request",
+        "state",
+        "title",
+        "type"
+      ],
+      "children": {
+        "min": 0,
+        "max": 0
+      },
+      "interactive": true,
+      "bind": {
+        "title": "string"
+      }
+    },
+    "runstrip": {
+      "version": 1,
+      "props": [
+        "collapsed",
+        "count",
+        "next",
+        "now",
+        "paused",
+        "runs",
+        "selected",
+        "title"
+      ],
+      "required": [
+        "runs"
+      ],
+      "children": {
+        "min": 0,
+        "max": 3
+      },
+      "interactive": true,
+      "bind": {
+        "selected": "string",
+        "title": "string"
+      }
+    },
+    "scroll": {
+      "version": 1,
+      "props": [
+        "fit"
+      ],
+      "children": {
+        "min": 1,
+        "max": 1
+      }
+    },
+    "select": {
+      "version": 1,
+      "props": [
+        "action",
+        "error",
+        "options",
+        "shortcut",
+        "value"
+      ],
+      "required": [
+        "options"
+      ],
+      "children": {
+        "min": 0,
+        "max": 0
+      },
+      "interactive": true,
+      "bind": {
+        "error": "string",
+        "value": "string"
+      }
+    },
+    "sheet": {
+      "version": 1,
+      "props": [
+        "cancel",
+        "icon",
+        "note",
+        "noteTone",
+        "title",
+        "tone"
+      ],
+      "required": [
+        "cancel",
+        "title"
+      ],
+      "children": {
+        "min": 1,
+        "max": -1
+      },
+      "interactive": true,
+      "bind": {
+        "note": "string",
+        "title": "string",
+        "tone": "string"
+      }
+    },
+    "spacer": {
+      "version": 1,
+      "props": null,
+      "children": {
+        "min": 0,
+        "max": 0
+      }
+    },
+    "sparkline": {
+      "version": 1,
+      "props": [
+        "height",
+        "max",
+        "values"
+      ],
+      "required": [
+        "max",
+        "values"
+      ],
+      "children": {
+        "min": 0,
+        "max": 0
+      }
+    },
+    "split": {
+      "version": 1,
+      "props": [
+        "direction"
+      ],
+      "required": [
+        "direction"
+      ],
+      "children": {
+        "min": 2,
+        "max": 4
+      }
+    },
+    "stack": {
+      "version": 1,
+      "props": [
+        "align",
+        "direction",
+        "footer",
+        "gap",
+        "inset",
+        "notes",
+        "twoRows"
+      ],
+      "required": [
+        "direction"
+      ],
+      "children": {
+        "min": 0,
+        "max": -1
+      }
+    },
+    "surface": {
+      "version": 1,
+      "props": [
+        "sessionId"
+      ],
+      "required": [
+        "sessionId"
+      ],
+      "children": {
+        "min": 0,
+        "max": 0
+      }
+    },
+    "table": {
+      "version": 1,
+      "props": [
+        "action",
+        "columns",
+        "hasAfter",
+        "hasBefore",
+        "more",
+        "rows",
+        "selected",
+        "sort",
+        "total",
+        "windowed"
+      ],
+      "required": [
+        "columns",
+        "rows"
+      ],
+      "children": {
+        "min": 0,
+        "max": 0
+      },
+      "interactive": true,
+      "bind": {
+        "selected": "string"
+      }
+    },
+    "tabs": {
+      "version": 1,
+      "props": [
+        "action",
+        "items",
+        "segmented",
+        "selected"
+      ],
+      "required": [
+        "items",
+        "selected"
+      ],
+      "children": {
+        "min": 0,
+        "max": 0
+      },
+      "interactive": true,
+      "bind": {
+        "selected": "string"
+      }
+    },
+    "text": {
+      "version": 1,
+      "props": [
+        "lines",
+        "short",
+        "style",
+        "text",
+        "timer",
+        "tone",
+        "truncate"
+      ],
+      "required": [
+        "text"
+      ],
+      "children": {
+        "min": 0,
+        "max": 0
+      },
+      "bind": {
+        "text": "string",
+        "tone": "string"
+      }
+    },
+    "textField": {
+      "version": 1,
+      "props": [
+        "action",
+        "drop",
+        "error",
+        "lines",
+        "live",
+        "mono",
+        "placeholder",
+        "value"
+      ],
+      "children": {
+        "min": 0,
+        "max": 0
+      },
+      "interactive": true,
+      "bind": {
+        "error": "string",
+        "placeholder": "string",
+        "value": "string"
+      }
+    },
+    "toggle": {
+      "version": 1,
+      "props": [
+        "action",
+        "disabled",
+        "label",
+        "style",
+        "value"
+      ],
+      "required": [
+        "value"
+      ],
+      "children": {
+        "min": 0,
+        "max": 0
+      },
+      "interactive": true,
+      "bind": {
+        "disabled": "bool",
+        "label": "string",
+        "value": "bool"
+      }
+    },
+    "toolCard": {
+      "version": 1,
+      "props": [
+        "actions",
+        "body",
+        "kind",
+        "slotHeld",
+        "slotWait",
+        "standalone",
+        "status",
+        "statusIcon",
+        "statusLine",
+        "statusWord",
+        "title",
+        "truncated"
+      ],
+      "required": [
+        "kind",
+        "title"
+      ],
+      "children": {
+        "min": 0,
+        "max": 0
+      },
+      "interactive": true,
+      "bind": {
+        "title": "string"
+      }
+    },
+    "transcript": {
+      "version": 1,
+      "props": [
+        "anchor",
+        "anchorRev",
+        "asideAction",
+        "center",
+        "hasAfter",
+        "hasBefore",
+        "more",
+        "total",
+        "windowed"
+      ],
+      "children": {
+        "min": 0,
+        "max": -1
+      }
+    },
+    "tree": {
+      "version": 1,
+      "props": [
+        "action",
+        "dock",
+        "hasAfter",
+        "hasBefore",
+        "hold",
+        "items",
+        "more",
+        "selected",
+        "total",
+        "windowed"
+      ],
+      "required": [
+        "items"
+      ],
+      "children": {
+        "min": 0,
+        "max": 0
+      },
+      "interactive": true,
+      "bind": {
+        "selected": "string"
+      }
+    },
+    "webview": {
+      "version": 1,
+      "props": [
+        "key",
+        "rev",
+        "url"
+      ],
+      "required": [
+        "key",
+        "url"
+      ],
+      "children": {
+        "min": 0,
+        "max": 0
+      }
+    }
+  },
+  "functions": [
+    {
+      "name": "field",
+      "version": 1,
+      "args": [
+        [
+          "string"
+        ]
+      ],
+      "result": "any"
+    },
+    {
+      "name": "len",
+      "version": 1,
+      "args": [
+        [
+          "string",
+          "list"
+        ]
+      ],
+      "result": "number"
+    },
+    {
+      "name": "empty",
+      "version": 1,
+      "args": [
+        []
+      ],
+      "result": "bool"
+    },
+    {
+      "name": "contains",
+      "version": 1,
+      "args": [
+        [
+          "string",
+          "list"
+        ],
+        []
+      ],
+      "result": "bool"
+    },
+    {
+      "name": "trim",
+      "version": 1,
+      "args": [
+        [
+          "string"
+        ]
+      ],
+      "result": "string"
+    },
+    {
+      "name": "coalesce",
+      "version": 1,
+      "args": [
+        [],
+        []
+      ],
+      "result": "any"
+    },
+    {
+      "name": "format",
+      "version": 1,
+      "args": [
+        [
+          "string"
+        ]
+      ],
+      "variadic": true,
+      "result": "string"
+    },
+    {
+      "name": "plural",
+      "version": 1,
+      "args": [
+        [
+          "number"
+        ],
+        [
+          "string"
+        ],
+        [
+          "string"
+        ]
+      ],
+      "result": "string"
+    },
+    {
+      "name": "elapsed",
+      "version": 1,
+      "args": [
+        [
+          "number",
+          "string"
+        ]
+      ],
+      "result": "string",
+      "tickMs": 1000
+    },
+    {
+      "name": "ago",
+      "version": 1,
+      "args": [
+        [
+          "number",
+          "string"
+        ]
+      ],
+      "result": "string",
+      "tickMs": 1000
+    }
+  ],
+  "exprOps": 1
+}

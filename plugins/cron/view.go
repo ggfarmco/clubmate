@@ -13,10 +13,13 @@ import (
 
 const (
 	sidebarSlot   = "cron.sidebar"
-	mainSlot      = "cron.main"
+	listRoute     = "cron.list"
+	jobRoute      = "cron.job"
+	jobParam      = "id"
 	jobsList      = "jobs"
 	historyID     = "history"
 	actDuplicate  = "duplicate"
+	actSelect     = "select"
 	actRunMissed  = "runMissed"
 	actMissed     = "missed"
 	clockLayout   = "15:04"
@@ -26,6 +29,7 @@ const (
 	doesFormID    = "runs"
 	runJSONFormID = "runJson"
 	actShowLog    = "showLog"
+	helpTitle     = "How cron works"
 )
 
 var missedOptions = []sdui.Option{
@@ -33,8 +37,24 @@ var missedOptions = []sdui.Option{
 	{Value: missedSkip, Label: "Skip it and wait for the next run"},
 }
 
-func sidebarView(jobs []*Job, selected string, now time.Time) sdui.Node {
-	items := []sdui.TreeItem{automation.HelpItem("How cron works")}
+func listScreen(jobs []*Job, now time.Time) sdui.Screen {
+	first := automation.HelpID
+	if len(jobs) > 0 {
+		first = jobs[0].ID
+	}
+	return sdui.Screen{Tree: sidebarView(jobs, now), Meta: sdui.ScreenMeta{Title: "Cron", DefaultParam: first}}
+}
+
+func jobScreen(j *Job, jobs []*Job, titles, statuses map[string]string, open automation.Open, runs automation.RunsView, d draft, cat agentpick.Catalog, now time.Time) sdui.Screen {
+	title := helpTitle
+	if j != nil {
+		title = j.Name
+	}
+	return sdui.Screen{Tree: mainView(j, jobs, titles, statuses, open, runs, d, cat, now), Meta: sdui.ScreenMeta{Title: title}}
+}
+
+func sidebarView(jobs []*Job, now time.Time) sdui.Node {
+	items := []sdui.TreeItem{automation.HelpItem(helpTitle)}
 	for _, j := range jobs {
 		icon, tone := automation.ListIcon(j.Enabled, j.History, "clock")
 		items = append(items, sdui.TreeItem{
@@ -46,7 +66,10 @@ func sidebarView(jobs []*Job, selected string, now time.Time) sdui.Node {
 			Menu:   jobMenu(j),
 		})
 	}
-	return sdui.Tree(jobsList, items, selected)
+	tree := sdui.Tree(jobsList, items, "")
+	open := sdui.Push(jobRoute, map[string]any{jobParam: sdui.X("item.id")}, nil)
+	tree.On = map[string]sdui.Action{sdui.OnSelect: sdui.Seq(open, sdui.Event(actSelect))}
+	return tree
 }
 
 func mainView(j *Job, jobs []*Job, titles, statuses map[string]string, open automation.Open, runs automation.RunsView, d draft, cat agentpick.Catalog, now time.Time) sdui.Node {

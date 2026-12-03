@@ -14,6 +14,10 @@
       {"keys": "cmd+delete", "action": "Delete the job (confirmed)"}
     ],
     "sections": [{"id": "cron", "title": "Cron", "icon": "clock", "order": 35}],
+    "screens": [
+      {"id": "cron.list", "presentation": "root", "legacy": {"slot": "cron.sidebar"}},
+      {"id": "cron.job", "params": ["id"], "parent": "cron.list", "detailOf": "cron.list", "legacy": {"slot": "cron.main", "param": "id", "from": "cron.sidebar"}}
+    ],
     "commands": [
       {
         "id": "cron.new",

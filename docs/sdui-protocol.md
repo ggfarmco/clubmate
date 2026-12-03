@@ -13,6 +13,20 @@ Plugins render trees of nodes into slots; clients draw them and send events back
 - `props`: only the listed props are accepted; unknown props are rejected. `*` marks required props.
 - `children`: count limited per type.
 
+A node also takes the v2 fields below. They are valid only in a screen (`CompileScreen`); `ui.render` for a slot refuses any of them with `ErrInvalidTree` (`v2 field in a slot tree`), so v1 trees and clients do not change.
+
+| Field | Meaning |
+|---|---|
+| `when` | `{width: compact\|regular, input: touch\|pointer}`: the core removes the node for a client of another class |
+| `fallback` | A subtree for a client that does not know the node's `type` or its version |
+| `on` | `{tap, select, submit, change, appear}` → Action (§ Actions) |
+| `bind` | `{prop: <expression>}`: the client computes the prop; the value in `props` is the fallback. Only the props the catalog marks (`bind` in `docs/sdui-catalog.json`) |
+| `showIf` | A `bool` expression: the node shows when it is `true` |
+
+- In the Go author API `bind` and `showIf` hold the source string (`sdui.Expr`); `CompileScreen` replaces it by the AST. `fallback` is a node: it is checked like one and counts to the 5000-node limit; its ids are unique in the whole tree.
+- An explicit id with `#` is refused in a screen. An interactive node, which includes every field (`textField`, `select`, `toggle`, `choice`), needs an explicit id: an auto id shifts when a sibling without id is inserted.
+- `windowed`, `more`, `total`, `hasBefore`, `hasAfter` are props of `list`, `tree`, `table` and `transcript`; the core writes the last three when it windows a collection of a screen ([Windows](#windows)).
+
 Interactive types (`tabs list tree table document button textField toggle choice select form keys toolCard sheet permissionCard request.connectRepo request.land request.quiz guide.steps guide.tour guide.strip repos composer graph flow lanes runstrip`) require an `id`. All but `toolCard`, `sheet`, `composer`, `graph`, `flow`, `lanes` and `runstrip` accept an optional `action` prop (a `document` takes one only with `kind: ask`, where it is required) (`repos` requires it): a string of 1-64 chars matching `^[a-z][a-zA-Z0-9.-]*$` (camelCase allowed, e.g. `showEarlier`). It overrides the default action name sent in `ui.event`. Action names inside props (`menu`, card `actions`) follow the same rule.
 
 ## Item shapes
@@ -64,10 +78,10 @@ Interactive types (`tabs list tree table document button textField toggle choice
 | spacer | none | none | no |
 | divider | none | none | no |
 | tabs | items* (item[]), selected* (string), segmented (bool), action | none | yes |
-| list | items* (item[]), selected (string), action, focus (string: an item id), filter (`{placeholder, minRows}`), query (string), create (`{action*, label*, empty*, hint, footer}`) | none | yes |
-| tree | items* (tree item[]), selected (string), action | none | yes |
+| list | items* (item[]), selected (string), action, focus (string: an item id), filter (`{placeholder, minRows}`), query (string), create (`{action*, label*, empty*, hint, footer}`), windowed (bool), more (action) ([Windows](#windows)) | none | yes |
+| tree | items* (tree item[]), selected (string), action, windowed (bool), more (action) ([Windows](#windows)) | none | yes |
 | crumb | parts* (string[], muted, each followed by `/`), leaf* (string), icon (string, before the leaf), note (string, at the right, e.g. "2 of 8") | up to 2 `button` | no |
-| table | columns* (column[], at most 32), rows* (row[], at most 1000), selected (string, row id), sort (sort), action | none | yes |
+| table | columns* (column[], at most 32), rows* (row[], at most 1000), selected (string, row id), sort (sort), action, windowed (bool), more (action) ([Windows](#windows)) | none | yes |
 | sparkline | values* (number[], at most 900), max* (number > 0), height (number 8…200) | none | no |
 | text | text* (string), style (`body`\|`muted`\|`title`\|`strong`\|`mono`\|`block`), lines (int 1…50), tone (`neutral`\|`accent`\|`success`\|`warning`\|`danger`), short (string) | none | no |
 | badge | text* (string), tone (`neutral`\|`accent`\|`success`\|`warning`\|`danger`), outline (bool) | none | no |
@@ -88,7 +102,7 @@ Interactive types (`tabs list tree table document button textField toggle choice
 | webview | key* (string), url* (`http://127.0.0.1:<port>` URL), rev (int ≥ 0) | none | no |
 | header | title* (string), icon (string), meta (string), badges (`[{text*, tone, outline, id, action, icon, help}]`), inline (bool), status (session state), statusTone (string), segments (string[]), field (non-empty string, a form field id), error (string), details (`[{label*, value*}]`), context (`{fill*, tone}`), docs (`{id*, action*, label*, help, items* [{label*, value*, help}]}`), compact (bool) | 0-9: `button`, at most one `textField` | no |
 | empty | text* (string), title (string), icon (string), hint (string), note (string), noteSection (section id), center (bool) | 0-3: at most one each of `button`, `flow`, `form`, `stack` | no |
-| transcript | center (bool), anchor (string, a child id), anchorRev (int ≥ 0), asideAction (action) | any | no |
+| transcript | center (bool), anchor (string, a child id), anchorRev (int ≥ 0), asideAction (action), windowed (bool), more (action) ([Windows](#windows)) | any | no |
 | message | role* (`user`\|`agent`\|`thought`), text* (markdown), attachments (attachment[]), from (string), seconds (int ≥ 0), open (bool), heard (string), handoff ({to (string)}), docLinks (object of string → string), docCards ([{path*, kind* (`markdown`\|`mermaid`\|`artifact`), title*, rel*, presented (bool)}]), images ([{path*, rel*, width (int ≥ 0), height (int ≥ 0)}], thumbnails, see [Agents](agents.md#docs-in-the-transcript)), imageLinks (object of string → string), codeLinks (object of string → {path*, line* (int ≥ 1), col (int ≥ 1)}, see [Agents](agents.md#docs-in-the-transcript)), taskLinks (object of task id → title, see [Agents](agents.md#task-links)), sending (bool), gate ({groups* ([{title*, findings (string[]), deferred (string[])}]), tail (string), titleTone (`caption`\|`accent`: the ink of the group titles)}) | none | no |
 | plan | entries* (plan entry[]) | none | no |
 | toolCard | kind* (`read`\|`edit`\|`delete`\|`move`\|`search`\|`execute`\|`think`\|`agent`\|`fetch`\|`switch_mode`\|`other`), title* (string), status (`pending`\|`in_progress`\|`completed`\|`failed`\|`cancelled`), body (tool body), truncated (bool), standalone (bool), statusWord (string), actions (card action[]) | none | yes |
@@ -340,6 +354,14 @@ Clients keep the highest `rev` per `(workspaceId, slot)` and ignore views with a
 | ui.unsubscribe | `{subscription}` | `{}` |
 | ui.event | `{workspaceId, slot, nodeId, action, value, caller?}` | plugin-defined JSON |
 | ui.render | `{workspaceId, slot, tree}` or `{workspaceId, slot, base, delta}` (plugin callers only; `tree` is decoded strictly: exact-case member names, no duplicate or unknown members, valid UTF-8, else invalid tree; the core keeps the plugin's bytes and sends them on as they are; for `delta` see [Render deltas](#render-deltas)) | `{rev}` |
+| ui.screens | none | `[{id, params?, parent?, detailOf?, presentation, native?, legacy?, plugin, scope}]` sorted by id, without the screens of disabled plugins |
+| ui.open | `{workspaceId, route, params?, env, caps?, have?, windows?, minInterval?, presence?}` | `{subscription}`; frames come as `ui.frame` (see [Screens](#screens)); `route` may be a slot name ([Legacy slots](#legacy-slots)) |
+| ui.frame.ack | `{subscription, rev}` | `{}`; the core makes the next frame only after it |
+| ui.close | `{subscription}` | `{}` |
+| ui.screen.render | `{workspaceId, route, params?, screen}` (the owner plugin only) | `{epoch, rev}`; not found when no subscriber has the screen open |
+| ui.legacy.seed | `{workspaceId, slot, row}` (the plugin that owns the list screen of `slot` only) | `{seeded}`; stores `row` as the selection of the list slot when the core has none yet (see [Legacy slots](#legacy-slots)) |
+| ui.act | `{workspaceId, route, params?, action, value, nodeId?, requestId?, device?, agent?, caller?, modifiers?}` | `{result?, revs?, nav?}` (see [ui.act](#uiact)) |
+| ui.window | `{subscription, node, before? \| after?: count, tail?}` or `{subscription, node, trim: {before? \| after?: count}}` | `{more?}`; moves the window of this subscription, without the plugin (see [Windows](#windows)) |
 | ui.approve | `{workspaceId, title, command, args, body?}` (plugin callers only) | `{}` once the user allows it, else a denied error |
 | ui.presence | none | `[workspaceId]`, workspaces that currently have UI subscribers |
 | ui.state.section | `{workspaceId}` | `{section}`, the section saved in the workspace's UI state (`""` when unset) |
@@ -570,6 +592,8 @@ A subscriber that also passed `append: true` may get string values in a delta as
 A subscriber that also passed `keep: true` may get array elements in a delta as `{"keep": k}`: the element is element `k` of the array at the same prop in the counterpart node, found the same way as for an append (arrays are only looked into one level: an element is kept whole or sent whole). An object of exactly the shape `{"keep": <number>}` is a kept element only inside an array whose counterpart value is an array; anywhere else it is a plain value. The core keeps only elements of at least 16 bytes that occur byte for byte in the counterpart array, and never sends a delta in which a plain element of that shape stands in an array over an array (it sends the full `tree` instead). Without `keep`, or from a core that predates it, deltas carry whole arrays.
 
 The app subscribes with `delta: true, append: true, keep: true`. While an agent streams into a ~620 KB `agents.main` tree, each frame is the new tail of the streaming message plus refs for every other node.
+- `ui.frame` `{subscription, frame}`: the next frame of a screen opened with `ui.open` (see [Screens](#screens)). The core never has more than one unacked frame per subscription.
+- `ui.screen.opened` and `ui.screen.closed` `{workspaceId, route, params?, gen}`: sent to the owner plugin only, in order (see [Lifecycle](#lifecycle)).
 - `ui.focus` `{subscription, section, slot, field?, node?}`: the client should show `section`, and `slot` when non-empty, for that subscription's workspace. `field` is present (true) only when the caller passed it: the client puts keyboard focus into the first `textField` of that sidebar instead of its list or tree. A focus to a hidden sidebar shows it first.
 
 ### Render deltas
@@ -581,6 +605,47 @@ A plugin may render a slot as `{workspaceId, slot, base, delta}` instead of `{tr
 - `pluginsdk.Host.Render` / `RenderJSON` do this on their own: after a slot's first successful render they send the delta against the last tree the core accepted for it, and on any error from a delta render resend the full `tree` once. A tree whose delta would not be smaller goes as a full `tree`. The SDK remembers that tree for the 64 most recently rendered (workspace, slot) pairs; a slot it has forgotten (for example of a deleted workspace) goes as a full `tree` the next time.
 
 While an agent streams into the ~726 KB `agents.main` tree, each plugin→core render is ~10 KB (the same size as the app's frame) instead of the whole tree.
+
+## Patches (v2)
+
+`pkg/sdui` has a keyed tree and patch operations for SDUI v2. `ui.frame` carries them for [screens](#screens); v1 slot trees, frames and deltas are unchanged. A client applies a patch only to the tree it was made against; the base check (`epoch` and `rev == base`) belongs to the frame that carries the patch.
+
+### Keyed tree
+
+`IndexKeyed(tree)` reads a node tree (`type`, `id`, `props`, `children`) and gives every node an id.
+
+- A node keeps its own `id`. A node without one gets `<parent id>/<type>#<n>`, where `n` counts the siblings of the same type that have no `id` (from 0). A root without `id` is `$`.
+- An id of that form is an auto id. An explicit id never has the form: an explicit id that contains `#`, or is `$`, is refused with `ErrReservedID`, unless it is exactly the auto id the node would get at that place (so the output of `JSON()` indexes again). A repeated id is `ErrDuplicateID`.
+- Inserting a node without an id before same-type siblings without ids shifts their auto ids (`$/text#0` now names the new node). A node that holds client state, or is moved, needs an explicit id.
+- Any top-level field other than `type`, `id`, `props` and `children` (`when`, `fallback`, `on`, `bind`, `showIf`, …) is kept as an opaque value. A `null` field or prop is the same as none.
+- `JSON()` is the canonical form: `id` in every node, fields and props sorted by name, strings in minimal escaping (the same form `encoding/json/jsontext` writes), no whitespace. `Hash()` is the first 16 bytes of its SHA-256, hex. `JSONWithoutAutoIDs()` writes only the ids that the author gave. Two trees are equal when their `JSON()` is; a tree from a plugin is equal to the tree before indexing only after JSON decoding, without auto ids.
+
+### Operations
+
+`Diff(base, next)` returns `[]Op`; `Apply(base, ops)` returns the new tree and never changes `base`. Ids and `before` name nodes of the tree the operation runs on; `before: ""` means the end of the children.
+
+| `op` | Fields | Effect |
+|---|---|---|
+| `set` | `id`, `props`, `fields` | Only changed keys. A `null` value removes the key. `fields` holds the node fields above |
+| `append` | `id`, `prop`, `tail` | The prop is a string; `tail` is added to it. Used when the new string starts with the old one |
+| `insert` | `parent`, `before`, `node` | `node` is a full subtree with ids. Without `parent` it is the root, after the old root was removed |
+| `remove` | `id` | The node and its subtree |
+| `move` | `id`, `parent`, `before` | The node with its subtree |
+| `rows` | `id`, `prop`, `rows` | Changes of an array in `items` or `rows` whose elements are objects with a unique string `id` |
+
+A `rows` entry is `{op: "insert", before, row}`, `{op: "set", id, row}`, `{op: "patch", id, props}`, `{op: "remove", id}` or `{op: "move", id, before}`. `patch` merges `props` into the row (`null` removes a key; the row `id` cannot change) and writes the row with sorted keys; `Diff` never makes it (a client uses it for an optimistic change), so its vectors have `"applyOnly": true`. `Apply` refuses `set` and `patch` of an unknown row. `Diff` uses `rows` only when it is shorter than a `set` of the whole array.
+
+- A node is the same node when its id and type are the same in both trees. A node with the same id and another type is removed and inserted. A node whose parent was removed or retyped is removed and inserted again, with its subtree, even if its id exists on both sides.
+- Order of operations: all `remove`s first (so an inserted id never exists twice), then for each kept node in the order of `next`: `set`, `append` and `rows` of its props, then `move`s and `insert`s of its children from the last to the first, each `before` the next child.
+- A changed root id or type is `remove` of the old root and `insert` without `parent`.
+- `Apply` fails with `ErrUnresolvedPatch` for an unknown id, parent or `before`, an id that exists already, a move into the node's own subtree, a prop that is not a string for `append`, an array that is not rows for `rows`, and an unknown `op`. A patch that leaves no root fails the same way.
+- Subtrees with equal id, type, props, fields and children are skipped by a 64-bit hash (random seed per process), so `Diff` costs about the size of the changed part.
+
+`(*Keyed).Walk(visit)` calls `visit` for every node in document order with its id, type, parent id, next sibling id, props and fields (read only); `visit` returns `false` to skip the node's subtree.
+
+### Vectors
+
+`pkg/sdui/testdata/vectors/*.json` hold `{name, base, next, ops, applyOnly?}`: `base` and `next` are trees as a plugin writes them, `ops` is what `Diff` returns. A client implementation passes when `Apply(base, ops)` decodes to the same tree as `next` (compare decoded JSON; auto ids are part of the tree) and, for an implementation of `Diff`, when it returns the same `ops` (compare decoded JSON). The Go test runs both and also checks that `Apply` leaves `base` unchanged.
 
 ## File watching
 
@@ -755,7 +820,26 @@ A composer's `draft` replaces its text whenever `rev` grows (an aside sent back 
 
 The plugin gets the event with `agent: true` when the caller said it is an agent (`ui.event` `agent`); a plugin refuses actions only the user may take that way (the Graphs section: a step's approval, Continue and Trust).
 
+An event on a slot that a screen writes goes the way of [Legacy slots](#legacy-slots).
+
 `nodeId` is the `id` of the node that fired the event.
+
+### ui.act
+
+`ui.act` is the event of an SDUI v2 screen. It names a route and its params, not a tree rev, so it also works when no client has the screen open (an event from a client's queue).
+
+- `action` is required. The route must be known, `params` must fit it and `workspaceId` must fit the scope of its section, as for `ui.open`. A route of a disabled plugin is refused (`plugin disabled`).
+- An agent (`agent: true`, or a `caller` that is a session id `agt_…`) gets a denied error for an action with a confirmation in the tree of the instance: an `on` action with `confirm` (text or expression), the `on` actions of a node with `props.confirm` (and of its form, for a button or text field), a menu entry with `confirm`. It also gets it for every action when the screen is not open or has no tree.
+- The owner plugin gets `ui.event` with `route`, `params`, `action`, `value`, `nodeId`, `requestId`, `device`, `agent`, `caller` and `modifiers`; `slot` is empty. The core only passes `requestId` on and drops no repeats. It passes `device` on only from a plugin caller.
+- SDK: `Host.On(route, action, fn)` handles the event; `fn` returns `sdui.Result{Value, Nav}`. An event with a route and no handler goes to `Plugin.UIEvent`, and its return is the result.
+
+The reply is `{result?, revs?, nav?}`. The Go SDK makes this shape and the core passes the plugin's answer on as it is: a plugin that does not use the SDK, or was built with an SDK that has no `Host.On`, answers with its raw result, so it must make the shape itself.
+
+- `result` is `Value`.
+- `nav` is `{push?: {route, params?, title?}, replace?: {route, params?, title?}, pop?: true}`.
+- `revs` is `{"<route>?<params key>": {epoch, rev}}` (`<route>` alone for a screen without params): the rev of each open screen that the handler rendered with `Host.Invalidate` and the `ctx` it got, before it replied. It has screens of the event's workspace and app-scope screens. A screen equal to the last one sent gives the rev it has. When the instance is rendering at that moment, `Invalidate` waits for the render that follows.
+
+A client removes its optimistic overlay of a screen when the tree of the screen reaches that rev in the same `epoch`, or when a full tree or another `epoch` comes. With empty `revs` it removes it on the next frame of the screen, or after 2 s.
 
 ## Forms
 
@@ -768,3 +852,263 @@ A `form` collects the values of the `textField`, `toggle`, `select` and `choice`
 - A field or button with its own `action` prop sends its own event per the contract above (fields still update the collected values); it does not submit the form.
 - A button with its own `action` and `withForm: true` sends its own event too, but with the form's collected object as `value` instead of `null` (nodeId and action stay the button's); it does not submit the form. A `choice` with its own `action` in a form sends that action on every pick with the form's collected object as `value`, the pick already in it. The agents plugin's question uses it, so a pick carries the note typed in Other.
 - With `autosave: true` the form also submits itself when the user edits a field: 600 ms after the last keystroke in a `textField` or when it loses focus with unsent edits, at once on a `select` or `toggle` change, and when the form leaves the tree with unsent edits. A submit (button, Return) sends at once and drops the pending one. Values a render sets do not count as edits. A `textField` in an autosave form (or a `live` one) takes a changed `value` from the plugin even while it has focus, as long as the user hasn't typed in it since its text last matched the plugin's value; once they have, it keeps its text (the user's newer edit wins, and its next save carries it), and on losing focus without unsent typing it takes the plugin's latest value. So a focused field the user only clicked into never sends back an older value over a change made elsewhere (an agent's backlog note). The plugin answers each submit like a normal one; a form without `autosave` behaves as before. From the first edit until the last submit is answered, the form's submit buttons (buttons without an `action` prop) draw `Saving…` like a `loading` verb but keep their clicks and shortcut, so an explicit save still goes through.
+
+## Expressions
+
+`pkg/sdui` parses a small expression language for SDUI v2 screens. The plugin author writes a string (`sdui.Expr`, in Go `sdui.X("…")` gives `{"$": "…"}`); the core parses it once (`ParseExpr`, `ParseCache`) and the wire carries only the AST (`sdui.WireExpr`). A client never parses text: it evaluates the AST. Slot trees (v1) do not use expressions.
+
+### Grammar
+
+```
+expr    = or [ "?" expr ":" expr ]
+or      = and { "||" and }
+and     = eq  { "&&" eq }
+eq      = rel [ ( "==" | "!=" ) rel ]
+rel     = add [ ( "<" | "<=" | ">" | ">=" ) add ]
+add     = unary { ( "+" | "-" ) unary }
+unary   = ( "!" | "-" ) unary | primary
+primary = number | string | "true" | "false" | "null" | name | call | "(" expr ")"
+name    = ident { "." ident }
+call    = ident "(" [ expr { "," expr } ] ")"
+string  = "'" … "'"        escapes: \' and \\ only
+number  = digits [ "." digits ]
+```
+
+- `ident` is ASCII `[A-Za-z_][A-Za-z0-9_]*`. White space between tokens: space, tab, line feed, carriage return. The source is valid UTF-8; non-ASCII text is allowed only inside a string.
+- Names: a screen state key (`tab`), `env.width`, `env.input`, `env.idiom`, `item.<field>` (only in a row action). No other dotted name. There is no assignment, loop, own function, index, regular expression, `*` or `/`.
+- `==` and `<` do not chain: `a == b == c` is an error.
+- Limits: source ≤ 256 bytes, AST ≤ 64 nodes (a literal, a read, an operation or a call is one node), depth ≤ 16, a decoded AST ≤ 16384 bytes. The error is `*sdui.ExprError{Pos, Msg}`; `Pos` is the byte offset in the source (0 for a decoded AST).
+
+### Types and meaning
+
+Types: `null`, `bool`, `number` (double; integers are exact to 2^53), `string`, `list` (from state or a field only; there is no list literal). Nothing converts implicitly.
+
+- `+` adds two numbers or concatenates two strings; `-` and `neg` take numbers. `<`, `<=`, `>`, `>=` take numbers.
+- `==` and `!=` on two values of different types give `false` and `true`. Two lists (or two objects) give `null`: compare with `len`, `empty` or `contains`.
+- `!`, `&&`, `||` and the condition of `? :` take `bool`. `&&` and `||` stop at the left operand; `? :` evaluates one branch.
+- Evaluation never fails and never throws. A type error, an unknown or unset name, a missing `item`, NaN or an infinite result gives `null`. A client uses `null` in a condition as `false`, and a `null` bind gives the prop its value from `props`.
+- A string is a sequence of Unicode code points: `len` counts code points (not graphemes, not UTF-16 units), `contains` compares code points exactly and is case sensitive. `trim` removes Unicode `White_Space` characters from both ends.
+- A time `t` is a number (Unix seconds, between ±253402300799) or an RFC 3339 string. The client takes `now` once per frame.
+- Numbers and times use the English forms of the protocol, never the device language.
+
+`Check(TypeScope, want)` runs in the core before a screen is sent: declared state keys and fields, argument types, the type of the result, `item` only where `TypeScope.Item` is set. `Deps()` gives the state keys, field ids, whether `item` is read and the shortest tick (the client recomputes only those expressions); `Uses()` gives each function the expression calls with its version.
+
+### Functions
+
+| Function | Result | Tick |
+|---|---|---|
+| `field('id')` | The current value of the input field; the argument is a string literal | — |
+| `len(x)` | Code points of a string, or items of a list; else `null` | — |
+| `empty(x)` | `true` for `null`, `''` and an empty list | — |
+| `contains(a, b)` | A string `a` has the string `b` (an empty `b` always); a list `a` has an item equal to `b` | — |
+| `trim(s)` | `s` without `White_Space` at both ends | — |
+| `coalesce(a, b)` | `a` when it is not `null`, else `b` | — |
+| `format(pattern, a, b, …)` | Replaces `{N}` (decimal digits) with argument N. Text that is not a placeholder stays; an index with no argument gives `null` | — |
+| `plural(n, one, other)` | `one` when `n == 1`, else `other` | — |
+| `elapsed(t)` | Time since `t`: `m:ss`, or `h:mm:ss` from one hour; the future is `0:00` | 1 s |
+| `ago(t)` | Short age as `ShortAge.since`: `12 s`, `3 min`, `2 h`, `5 d`; the future is `0 s` | 1 s, a client may slow to 60 s after a minute |
+
+`format` turns an argument into text this way: a string as is; `true` and `false`; `null` as the empty string; a number as an integer up to 2^53 without a point or group separator; `-0` as `0`; any other finite number in the shortest form that reads back to the same double, without an exponent for |x| in [1e-6, 1e21), else `1e+21` and `1.5e-7` (the exponent has no leading zero, as in JavaScript). A list or an object gives `null`. `elapsed` and `ago` give `null` when the scope has no `now` or `t` is not a time.
+
+`Functions()` lists the table (`FuncInfo`: name, version, argument types, result type, tick); the catalog export takes it from there.
+
+Adding a function: one change with the Go implementation in `expr_fns.go`, its vectors in `testdata/expr` and its row in the catalog, and the name of the screen that needs it in the commit. The meaning of a version never changes; other behaviour is a new version or a new name. A new operation raises `ExprOps`.
+
+### AST
+
+A JSON scalar is a literal. An array is an operation `[op, args…]`. The canonical form is compact JSON, strings with no HTML escaping and map keys sorted.
+
+| Source | AST |
+|---|---|
+| `tab` | `["$","tab"]` |
+| `env.width` | `["env","width"]` |
+| `item.label` | `["item","label"]` |
+| `field('title')` | `["field","title"]` |
+| `-x` | `["neg", x]` |
+| `!x`, `a && b`, `a == b`, `a + b`, `c ? a : b` | `["!", x]`, `["&&", a, b]`, `["==", a, b]`, `["+", a, b]`, `["?", c, a, b]` |
+| `len(x)`, `format('{0}', a)` | `["len", x]`, `["format","{0}",a]` |
+
+Operations of set `ExprOps = 1`: `!`, `neg`, `&&`, `||`, `==`, `!=`, `<`, `<=`, `>`, `>=`, `+`, `-`, `?`, `lit`. `["lit", v]` is the value `v` unchanged (an object, a list or a scalar); the core uses it to send data that looks like an expression. `DecodeExpr` accepts only this form: unknown operations, wrong operand counts, an object outside `lit` and a `field` without a literal are errors.
+
+Example: `tab == 'log' && !showDone` is `["&&",["==",["$","tab"],"log"],["!",["$","showDone"]]]`.
+
+`(*Compiled).Source()` prints an AST back as source, with an operand that is itself an operator in parentheses (`(tab == 'log') && !showDone`); an AST without `lit` parses back to the same AST, and a `lit` prints as `lit(<json>)`, which does not parse. `cm ui open --source` uses it.
+
+### Vectors
+
+`pkg/sdui/testdata/expr/*.json` is the contract for the Go, Swift and Kotlin evaluators. A vector is `{name, src?, ast, state?, env?, fields?, item?, now?, result}`, or `{name, src, error: {pos}}` when the parser refuses the source. `src` is missing when the AST cannot come from a source (`lit` with an object). The Go test parses `src` and compares the canonical AST, decodes `ast`, evaluates it with the given scope (`fields` maps a field id to its value, `now` is RFC 3339) and compares `result` as JSON (`null` for `null`). A client passes every vector with an `ast`.
+
+## Actions
+
+`on.<event>` holds an Action: `{do, …}` (`sdui.Action`; constructors `Event`, `SetState`, `ToggleState`, `Push`, `Pop`, `Native`, `Seq`). `CompileScreen` refuses a field that the `do` does not take.
+
+| `do` | Fields |
+|---|---|
+| `event` | `action` (1-64 chars, as the `action` prop), `value` (object), `target`, `offline` (`queue` or `refuse`), `title`, `confirm`, `optimistic` |
+| `set`, `toggle` | `state` (declared key), `value` for `set` (the type of the key); `toggle` needs a `bool` key |
+| `push`, `replace`, `present` | `route` (known to the core), `params`, `title` |
+| `pop`, `dismiss` | none |
+| `copy`, `openUrl`, `share` | `value` (string) |
+| `focus`, `scrollTo` | `target`: the id of a node of the screen |
+| `native` | `kind` (a name), `then` (an `event`) |
+| `seq` | `steps` (at most 4 levels deep) |
+
+- Expressions stand where a value is read when the user acts: `{"$": "<source>"}` (Go `sdui.X`). Places: the values of `value` (top level only), `target`, `title`, `confirm`, `params`, the value of `set`, the `props`, `row` and row `id` of `optimistic`. They go on the wire as `{"$x": <AST>}`. Data in these places that is an object with a `$x` key goes as `{"$x": ["lit", <object>]}`. `showIf` and `bind` are plain strings in the author tree and the bare AST on the wire.
+- A row action is on the collection: `on.select` of `list`, `tree` and `table` reads the chosen row as `item.<field>` (the only place where `item` is declared). The optimistic change of a row is a `rows` operation of the collection with `patch`, `set`, `insert`, `remove` or `move`; its row `id` is a string or an expression. `set` of an optimistic operation names a node of the screen and props of its type. Types are `sdui.OptimisticOp` and `sdui.OptimisticRow` because the row id may be an expression.
+- Optimistic operations and actions are not run by the core; a client puts them over the server tree (spec § 4.5).
+
+## Local state
+
+`Screen.State` declares the client state: `{name: {type: bool|number|string|list, default?, scope?: screen|kept}}`. A name is `[A-Za-z_][A-Za-z0-9_]*` and is not `env`, `item`, `true`, `false` or `null`. `screen` state lives with the screen; `kept` is stored on the client by screen key. A default has the type of the key. Expressions and `set` / `toggle` read only declared keys. `field('id')` reads the field with that id: `textField` and `select` are strings, `toggle` is a bool, `choice` is a list with `style: check` and a string otherwise.
+
+## Catalog export
+
+`internal/sdui.Export()` gives the catalog and `docs/sdui-catalog.json` holds it (`TestCatalogExportMatchesDoc`; `go test ./internal/sdui -run TestCatalogExportMatchesDoc -update` rewrites it). Per type: `version`, `props`, `required`, `children` (`min`, `max` with -1 for no limit, `only`, `once`), `interactive`, and `bind` (the bindable props with their type). It also holds `functions` (from `sdui.Functions()`) and `exprOps`. A client generates its models from this file; a type's behaviour change that is not additive needs a new `version` and a `fallback`.
+
+## Screens
+
+`CompileScreen(screen, known, cache)` checks a `sdui.Screen` (`Tree`, `State`, `Meta{Title, DefaultParam}`) and returns `{tree, state, meta}` with ASTs in place of sources. It refuses with `ErrInvalidTree`: a tree the catalog refuses, a bad `when`, an expression that does not parse or does not check (`errors.As` gives `*sdui.ExprError`), a `bind` of a prop the catalog does not allow, `item` outside a collection `select`, an undeclared state key, an unknown route (`known == nil` skips this check), an optimistic operation for a node that is not on the screen, a `windowed` transcript without id or with a child without id. `cache` (`*sdui.ParseCache`, may be `nil`) keeps parsed expressions. `sdui.ParamsKey(params)` is the instance key: names sorted, `name=value` escaped, joined with `&`.
+
+`ForEnv(keyed, env, caps)` makes the view for one client; `caps == nil` means the client knows everything (the `when` and `fallback` fields are still resolved and removed):
+
+- a node whose `when` does not match `env` is removed (the root is never removed);
+- a node of a type or version the client lacks (`caps.Nodes`) becomes its `fallback`, else a muted `text` node `Open on the Mac`, with the same id;
+- an expression with a function the client lacks (`caps.Fns`, by the version `Uses()` reports) or with `caps.Expr < ExprOps` is dropped: `bind` leaves the prop to `props`; `showIf` makes the node its `fallback`, else visible; an `on` action with such an expression is removed and the node gets `disabled: true`.
+
+### Manifest
+
+A plugin declares its screens in `contributes.screens`:
+
+```json
+{"contributes": {"screens": [
+  {"id": "cron.list", "presentation": "root"},
+  {"id": "cron.job", "params": ["id"], "parent": "cron.list", "detailOf": "cron.list"}
+]}}
+```
+
+cron is the first plugin on screens: `cron.list` writes `cron.sidebar` and `cron.job` (param `id`, a job id or `help`) writes `cron.main` ([cron § Cron section](cron.md#cron-section)).
+
+`id` is `<section>.<name>`: a section of this plugin and a name that is not `sidebar`, `main`, `status`, `chat`, `settings` or an extra slot of that section. `presentation` is `root`, `push` (the default), `sheet` or `cover`. `params` are the names the screen takes (`[A-Za-z][A-Za-z0-9_]*`, at most 32 characters, no name twice). `parent` and `detailOf` name another screen of the same manifest, and parents never form a loop. `native` names a native screen of the client. `legacy` (`{slot, param?, from?, mode?}`) makes the core write a v1 slot from the screen ([Legacy slots](#legacy-slots)). A manifest that breaks a rule is not loaded. A screen has the scope of its section: an app-scope screen takes an empty `workspaceId`.
+
+### Instances
+
+The core keeps one instance per (workspace, route, params); the width class is not part of the key. `ui.open` makes it or joins it, and it is removed when its last subscription closes (`ui.close` or the end of the connection). `ui.screen.render` takes a whole `sdui.Screen` (decoded strictly), runs `CompileScreen` and keeps the result with its ASTs. A render of an instance without a subscriber fails with not found (`-32004`, `screen is not open`, reason `not_open`) and nothing is stored. The core never asks a plugin for a render; it tells the owner which instances are open ([Lifecycle](#lifecycle)).
+
+A revision is `{epoch, rev}`: `epoch` is the id of the core run, and `rev` grows by one on each render of a key and goes on when the instance is removed and opened again. A client compares revs only inside one `epoch`.
+
+`ui.open` takes `env` (`{idiom: phone | pad | desktop, width: compact | regular, input: touch | pointer}`) and optional `caps` (`{nodes: {type: version}, expr, fns: {name: version}}`; absent: the client knows everything). Each subscriber gets its own view, `ForEnv(tree, env, caps)`; subscribers with the same `env` and `caps` share one computed view per rev. A subscription counts as presence like `ui.subscribe` unless `presence` is `false`; it gets no `ui.focus`.
+
+### Frames
+
+Every frame has `epoch` and `rev`.
+
+| Frame | Fields | Meaning |
+|---|---|---|
+| full | `hash`, `tree`, `state?`, `meta` | the first content of a subscription, and the first content after an `error` |
+| same | `hash`, `same: true` | the first content, when `have` equals the hash of the view: keep the cached tree, `state` and `meta` |
+| patch | `base`, `hash`, `ops`, `state?`, `meta?` | apply `ops` ([Operations](#operations)) to the view of rev `base`; `state` and `meta` come only when they changed (`null`: gone) |
+| stale | `stale: true` or `false` | alone, or on a full or patch frame |
+| error | `error` | the screen cannot be shown; draw the text in its place and keep the cache |
+| gone | `gone: true` | the workspace was deleted; close the subscription |
+
+- Every new rev gives each subscriber a frame, also with `ops: []` (a change in a branch this client does not get), so `rev` always moves. Revs that happened while the subscriber waited are one frame: the diff is always against the view the core last sent on this subscription.
+- `hash` is made by the core from the subscriber's view, `state` and `meta`. A client stores it with the tree and sends it as `have`; it cannot compute it. The view is the one after the windows, so `same` needs windows that give the same view.
+- A change of a window ([Windows](#windows)) gives a patch frame without a render: `base` equals `rev`.
+- Credit is 1: after a frame the core makes the next one only when `ui.frame.ack {subscription, rev}` names its `rev`. Every frame needs the ack. Two frames are at least `minInterval` milliseconds apart (0 to 60000, default 0). A slow client therefore gets fewer, newer frames, never a queue.
+
+### Stale and error
+
+- `error` (text `This section could not be shown`) is sent when the instance has no tree yet and the render is refused (`CompileScreen`, a bad tree) or the owner plugin is neither running nor starting at `ui.open`. Like a slot, an instance with a tree keeps it when a later render is refused; the plugin gets the refusal.
+- When the owner plugin stops (crash, restart, disable, core stop), the supervisor calls `ScreenStore.ClearOwner`: the instance keeps its tree and its subscribers get `stale: true`. When the owner runs again, the supervisor calls `ScreenStore.MarkRunning`, which sends `ui.screen.opened` for each open instance of that owner; the next render sends `stale: false`. A subscriber never gets `gone` for a restart. Frames between a stop and the new render can merge, so a fast restart may send no `stale: true` at all.
+
+### Lifecycle
+
+The core tells the owner plugin which instances are open, as notifications in order: `ui.screen.opened {workspaceId, route, params?, gen}` when the first subscriber opens an instance, and `ui.screen.closed {workspaceId, route, params?, gen}` when the last one leaves or the workspace is deleted. `gen` grows by one each time a key is opened and each time its owner runs again after a stop, and goes on after the instance is removed; `closed` carries the `gen` of the last `opened` it ends. After a plugin restart every open instance is sent `opened` again with a new `gen`, so the plugin renders again also when it already got an `opened` before `MarkRunning` (that render is still `stale`). A plugin that is not running gets nothing; the restart covers it. On a first start an instance that opens while the plugin starts can get `opened` twice with one `gen`.
+
+A screen opened over a slot name sends neither ([Legacy slots](#legacy-slots)).
+
+A plugin keeps an instance from `opened` with a `gen` newer than the one it has (an `opened` with the same `gen` is a repeat and changes nothing), and drops it on `closed` with a `gen` at least the one it has; an event with an older `gen` is dropped. So a fast open, close, open ends with the instance open.
+
+### SDK
+
+`pkg/pluginsdk` does the lifecycle for a plugin:
+
+- `Host.Screen(route, fn)` registers `ScreenFunc func(ctx, ScreenRequest{WorkspaceID, Route, Params}) (sdui.Screen, error)`. The render is a function of the plugin's data and `Params`; the plugin keeps no view state.
+- On `ui.screen.opened` the SDK keeps the instance and renders it; on `ui.screen.closed` it forgets it and runs the route's `Host.OnClose(route, fn)` hook, if any, with the instance's `ScreenRequest` (cron closes the edit form of a job whose screen closed, so selecting another job in a legacy list closes the form as before). An instance opened before its route is registered renders when `Host.Screen` registers it.
+- `Host.Invalidate(ctx, workspaceID, route, params)` renders the open instances of the route in the workspace (`params == nil`: all of them; else the one with those params) and returns their errors. It never renders an instance that is not open. When the instance is already rendering, it is rendered once more after that render and `Invalidate` returns at once (with the `ctx` of an [action](#uiact) handler it waits for that render).
+- A screen whose JSON bytes have the same SHA-256 as the last one sent for that instance is not sent again. A new opening (also after a restart) always sends.
+- A render that the core refuses with reason `not_open` (closed in between) is not an error.
+- For a plugin that forwards screens (remote): `Host.UIOpen(ctx, pluginsdk.UIOpen{…})` returns the subscription, `Host.UIFrameAck(ctx, subscription, rev)` and `Host.UIClose(ctx, subscription)`; frames come to `Plugin.UIFrame` as `pluginsdk.UIFrame{Subscription, Frame}` with the frame as raw JSON.
+
+### Legacy slots
+
+A v1 client (the Mac today, a store phone) reads slots. The core adapter (`internal/sdui`, `Adapter`) joins slots and screens in both directions.
+
+**A slot as a screen.** `ui.open` with a `route` that is the name of a known slot opens a screen over the v1 slot tree. It takes no `params` and has the scope of the slot. The first content is the current slot tree, and each later `ui.render` of the slot is a patch. The tree is not compiled (`ui.render` refuses v2 fields). Every explicit id stays, also one with `#` or `$`, and a node without an id gets an auto id; a Go reader of these frames uses `sdui.IndexSlot`, not `IndexKeyed`. The owner gets no `ui.screen.opened` or `ui.screen.closed` for it and does not change. When the owner stops, the screen keeps its tree and is `stale`.
+
+**A screen as a slot.** A screen with `legacy` writes that slot:
+
+```json
+{"id": "cron.list", "legacy": {"slot": "cron.sidebar"}},
+{"id": "cron.job", "params": ["id"], "detailOf": "cron.list",
+ "legacy": {"slot": "cron.main", "param": "id", "from": "cron.sidebar"}}
+```
+
+- `mode` is `always` (the default): the core holds the instance for each workspace (a section of app scope: the one instance), also without a subscriber, so `ui.get`, `cm ui dump` and the first `uiGet` of a phone see the slot. `watched`: only while the workspace has a `ui.subscribe`; the slot then keeps its last tree. A section of app scope cannot take `watched` (manifest load fails).
+- The owner gets `ui.screen.opened` and renders as for any screen. It does not `ui.render` the slot.
+- Manifest rules: `slot` is a slot of the screen's section (not `settings`), and one screen names it; `param` and `from` come together, and `param` is a declared param; `from` is the slot of a screen without `from` that has no other detail, with the same `mode` and scope. A slot that a view of another plugin claims is not written.
+
+The slot tree is `Downlevel` of the instance for `{idiom: desktop, width: regular, input: pointer}`. It equals a v1 tree after JSON decoding:
+
+- `when` is resolved, `fallback` is removed, auto ids are removed.
+- `showIf` and `bind` are evaluated by the core with the state defaults (a key without a default is `false`, `0`, `""` or `[]`), the field values of the tree and the clock and zone of the Mac, once per render (a time function does not tick in a slot). A node whose `showIf` is not `true` is removed (the root stays). A `bind` result of `null` or of the wrong type leaves the prop.
+- `on`: the first of `tap`, `submit`, `change` with an `event` (also a step of `seq`) becomes the prop `action`, with `confirm` as the prop `confirm`; `select` of `list`, `tree` and `table` becomes the prop `action` of the collection (an event named `select` writes no prop on a node without an `action` prop: `select` is the default). A node type without an `action` prop gets none, and neither does an action whose `confirm` the node cannot ask (no `confirm` prop, or an expression with `item`). `push` and the other local actions are dropped (a v1 client opens `<section>.main` itself), and so are `value`, `target`, `title`, `offline` and `optimistic`: a v1 event carries the v1 value.
+- A render the core refuses while there is no tree shows `This section could not be shown`. When the owner stops, the slot is cleared like any slot and written again on its next render.
+
+**Selection.** A list names its detail with `on.select` that pushes, replaces or presents the detail route, on a `list`, `tree` or `table`. The param value is the row id.
+
+- A `select` event on that node of the list slot stores the row (1 to 256 bytes) and opens the detail with `{<param>: <row>}`; the plugin does not get the event. With an `event` step in `on.select` (any name, also `select`), or an `action` prop that is not `select`, the plugin gets the event too. A plugin that must also see a select of the row in use adds the `select` event (cron closes its edit form).
+- The core writes the prop `selected` on that collection.
+- The row in use is the stored one while the list has it, else `meta.defaultParam` of the list; when that is empty, the detail opens without params. A default never replaces the stored row. The detail opens after the first render of the list.
+- The store is core storage, not `ui.state`: owner `@core`, key `legacy/<workspace>/<list slot>`. It survives a core restart and goes with the workspace.
+- A plugin that kept the selection itself before it moved to screens hands it over once with `ui.legacy.seed {workspaceId, slot, row}`: the core stores `row` only when it has no selection for that list slot yet, and answers `{seeded}`. Only the plugin that owns the list screen of `slot` may call it; any other caller, a slot without a detail, or a row that is empty or longer than 256 bytes is invalid params. The plugin deletes its own key after the call, so a crash before that only repeats a call that changes nothing. cron does this at start for its `selected/<workspace>` keys of live workspaces and deletes the keys of deleted ones (`automation.MoveSelections`).
+
+**Events.** Every other `ui.event` on a legacy slot reaches the owner as an event of the screen: `route` and `params` of the open instance, an empty `slot`, so `Host.On` (else `Plugin.UIEvent`) answers it as for `ui.act`. Of the SDK reply `{result?, revs?, nav?}`, `ui.event` returns `result` (`null` without one); `nav.push` or `nav.replace` to a detail route with its param moves the selection, and `nav.pop` on a detail slot clears the stored row, so the list's `meta.defaultParam` is in use again (the detail opens without params when it is empty). An agent event is refused for an action with `confirm` in the slot tree (`agent`), and also in the screen tree (`agent`, or a `caller` that is a session).
+
+### Limits
+
+`params` has only names the screen declares, each value at most 256 bytes. A client connection keeps at most 32 open screens, a plugin connection at most 1024 (remote opens the screens of every phone on its one connection and keeps 32 for each phone stream, see [remote § Screens on the phone](remote.md#screens-on-the-phone-sdui-v2)). Both are invalid params.
+
+## Windows
+
+A `list`, `tree`, `table` or `transcript` of a screen with `windowed: true` gives each subscriber only a window of its rows. The rows are the children of a `transcript`, the `items` of a `list` or `tree` and the `rows` of a `table`. A `tree` is windowed at the top level only: a branch in the window comes whole. The plugin renders all the rows that it holds, and the core cuts the view after `ForEnv`. Slot trees are not windowed.
+
+- A windowed `transcript` and each of its children need an explicit id (`CompileScreen`); a child that `ForEnv` replaces by its `fallback` keeps its id. The other three and their rows always have ids.
+- The core writes `total` (all rows), `hasBefore` and `hasAfter` on the node.
+- `more` names the event that asks the plugin for rows that it does not hold (`showEarlier`). The view has it only when the window reaches that edge of the plugin's rows: the start of a `transcript`, the end of a `list`, `tree` or `table`. The client sends it as an event.
+- A window belongs to one subscription. It stays while its node is not on the screen, with the rows of the last frame that had the node, so a removed anchor row still moves to the nearest row.
+- A `transcript` window widens to hold the child that `anchor` names, once per pair (`anchor`, `anchorRev`): a later `trim` stays. A tail window then starts at that child and keeps growing with new rows; another window keeps its size after the anchor goes.
+- A change outside the window still gives a frame for the new rev; its `ops` change at most `total`, `hasBefore`, `hasAfter` and `more`.
+
+| Window | Rows |
+|---|---|
+| default of a `transcript` | the last 60; it follows new rows |
+| default of a `list`, `tree`, `table` | the first 100 |
+| at the top of a `list`, `tree`, `table` | the first N: a new top row comes in and the last row goes out |
+| between two rows | from `from` to `to`: rows that come between them come in, new rows outside stay out |
+| tail with `from` | from `from` to the last row; it follows new rows and grows |
+
+When an anchor row is removed, `from` moves to the next row that stays and `to` to the one before. When no such row exists, the window is the default one. For an anchor that the core never saw, the other anchor gives the window, 60 or 100 rows long.
+
+`ui.window {subscription, node, …}` takes exactly one of:
+
+| Field | Effect |
+|---|---|
+| `before: n` | n more rows before the window |
+| `after: n` | n more rows after it |
+| `tail: true` | the window follows the last row; a window that does not reach it becomes the last 60 (`transcript`) or 100 rows |
+| `trim: {before: n}` or `{after: n}` | drops n rows on that side and keeps at least one; `after` ends a tail |
+
+The reply is `{more: true}` when `before` on a `transcript`, or `after` on the other three, is at the edge of the plugin's rows and the node has `more`. A call that changes nothing gives no frame. Invalid params: a negative count, not exactly one request, a node that is not a windowed collection in the last frame of this subscription.
+
+`ui.open {windows: {<node id>: {from?, to?, tail?}}}` restores windows after a reconnect: `from` and `to` are the first and last rows that the client holds, `tail: true` says that the window follows. A window at the top of a `list`, `tree` or `table` sends no `from`.

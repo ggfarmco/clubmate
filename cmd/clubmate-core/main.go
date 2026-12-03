@@ -157,7 +157,12 @@ func run(logger *slog.Logger) error {
 		logger.Error("ensure home workspace", "err", err)
 	}
 	uiStore := sdui.NewStore()
-	sup = plugin.NewSupervisor(srv, dirs, logger, plugin.WithOnStop(uiStore.ClearOwner), plugin.WithBus(eventBus), plugin.WithResourcesDir(filepath.Dir(filepath.Dir(exe))), plugin.WithEnabled(control.StartEnabled))
+	screens := sdui.NewScreenStore()
+	onStop := func(id string) {
+		uiStore.ClearOwner(id)
+		screens.ClearOwner(id)
+	}
+	sup = plugin.NewSupervisor(srv, dirs, logger, plugin.WithOnStop(onStop), plugin.WithOnRunning(screens.MarkRunning), plugin.WithBus(eventBus), plugin.WithResourcesDir(filepath.Dir(filepath.Dir(exe))), plugin.WithEnabled(control.StartEnabled))
 	router := plugin.NewRouter(sup)
 	if err := control.Attach(sup, router); err != nil {
 		return err
@@ -165,7 +170,8 @@ func run(logger *slog.Logger) error {
 	srv.SetPluginList(func() any { return sup.Statuses() })
 	srv.SetPluginRestart(sup.Restart)
 	srv.SetPluginControl(control)
-	srv.SetUI(uiStore, sdui.NewSections(plugin.SectionDefs(manifests), plugin.ViewDefs(manifests, logger)...), router)
+	srv.SetUI(uiStore, sdui.NewSections(plugin.SectionDefs(manifests), plugin.ViewDefs(manifests, logger)...),
+		sdui.NewRoutes(plugin.ScreenDefs(manifests)), screens, router)
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()

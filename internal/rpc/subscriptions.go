@@ -13,13 +13,15 @@ import (
 const (
 	subscriptionPrefix = "sub"
 
-	kindBus = "bus"
-	kindUI  = "ui"
+	kindBus    = "bus"
+	kindUI     = "ui"
+	kindScreen = "screen"
 )
 
 var (
-	errUnknownSubscription = errors.New("unknown subscription")
-	errConnClosed          = errors.New("connection closed")
+	errUnknownSubscription  = errors.New("unknown subscription")
+	errConnClosed           = errors.New("connection closed")
+	errTooManySubscriptions = errors.New("too many subscriptions")
 )
 
 type forwardFunc func(subscription string, done <-chan struct{})
@@ -33,6 +35,7 @@ type subscriptions struct {
 
 type subscriptionEntry struct {
 	kind     string
+	value    any
 	stop     func()
 	done     chan struct{}
 	finished chan struct{}
@@ -47,14 +50,22 @@ func newSubscriptions() *subscriptions {
 }
 
 func (r *subscriptions) add(kind string, stop func(), forward forwardFunc) (string, error) {
+	return r.addValue(kind, nil, 0, stop, forward)
+}
+
+func (r *subscriptions) addValue(kind string, value any, limit int, stop func(), forward forwardFunc) (string, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.closed {
 		stop()
 		return "", errConnClosed
 	}
+	if limit > 0 && r.countLocked(kind) >= limit {
+		stop()
+		return "", errTooManySubscriptions
+	}
 	sid := id.New(subscriptionPrefix)
-	e := &subscriptionEntry{kind: kind, stop: stop, done: make(chan struct{}), finished: make(chan struct{})}
+	e := &subscriptionEntry{kind: kind, value: value, stop: stop, done: make(chan struct{}), finished: make(chan struct{})}
 	r.entries[sid] = e
 	r.wg.Go(func() {
 		defer r.remove(sid)
@@ -63,6 +74,16 @@ func (r *subscriptions) add(kind string, stop func(), forward forwardFunc) (stri
 		forward(sid, e.done)
 	})
 	return sid, nil
+}
+
+func (r *subscriptions) value(kind, sid string) (any, bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	e, ok := r.entries[sid]
+	if !ok || e.kind != kind {
+		return nil, false
+	}
+	return e.value, true
 }
 
 func (r *subscriptions) cancel(kind, sid string) error {
@@ -94,6 +115,16 @@ func (r *subscriptions) remove(sid string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	delete(r.entries, sid)
+}
+
+func (r *subscriptions) countLocked(kind string) int {
+	n := 0
+	for _, e := range r.entries {
+		if e.kind == kind {
+			n++
+		}
+	}
+	return n
 }
 
 func (e *subscriptionEntry) end() {

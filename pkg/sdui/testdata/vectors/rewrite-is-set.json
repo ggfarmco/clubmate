@@ -1,0 +1,6 @@
+{
+"name":"rewrite-is-set",
+"base":{"type":"stack","id":"root","children":[{"type":"text","id":"m","props":{"text":"Hello"}}]},
+"next":{"type":"stack","id":"root","children":[{"type":"text","id":"m","props":{"text":"Jello there"}}]},
+"ops":[{"op":"set","id":"m","props":{"text":"Jello there"}}]
+}

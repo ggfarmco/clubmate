@@ -2,6 +2,8 @@ package sdui_test
 
 import (
 	"encoding/json"
+	"flag"
+	"os"
 	"strconv"
 	"strings"
 	"testing"
@@ -478,5 +480,39 @@ func BenchmarkValidate(b *testing.B) {
 		if err := internalsdui.Validate(n); err != nil {
 			b.Fatal(err)
 		}
+	}
+}
+
+var update = flag.Bool("update", false, "rewrite docs/sdui-catalog.json")
+
+func TestCatalogExportMatchesDoc(t *testing.T) {
+	want, err := json.MarshalIndent(internalsdui.Export(), "", "  ")
+	require.NoError(t, err)
+	want = append(want, '\n')
+	const path = "../../docs/sdui-catalog.json"
+	if *update {
+		require.NoError(t, os.WriteFile(path, want, 0o644))
+	}
+	got, err := os.ReadFile(path)
+	require.NoError(t, err)
+	assert.Equal(t, string(want), string(got), "run go test ./internal/sdui -run TestCatalogExportMatchesDoc -update")
+}
+
+func TestSlotRenderRefusesV2Fields(t *testing.T) {
+	for name, tree := range map[string]string{
+		"when":     `{"type":"text","props":{"text":"a"},"when":{"width":"compact"}}`,
+		"fallback": `{"type":"text","props":{"text":"a"},"fallback":{"type":"text","props":{"text":"b"}}}`,
+		"on":       `{"type":"button","id":"b","props":{"label":"B"},"on":{"tap":{"do":"pop"}}}`,
+		"bind":     `{"type":"text","props":{"text":"a"},"bind":{"text":"x"}}`,
+		"showIf":   `{"type":"text","props":{"text":"a"},"showIf":"x"}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := internalsdui.NewStore()
+
+			_, err := s.RenderJSON(t.Context(), ws, "a.main", "a", json.RawMessage(tree))
+
+			require.ErrorIs(t, err, internalsdui.ErrInvalidTree)
+			assert.ErrorContains(t, err, "v2 field in a slot tree")
+		})
 	}
 }

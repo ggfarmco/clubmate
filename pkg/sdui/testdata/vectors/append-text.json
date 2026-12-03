@@ -1,0 +1,6 @@
+{
+"name":"append-text",
+"base":{"type":"stack","id":"root","children":[{"type":"text","id":"m","props":{"text":"Hello"}}]},
+"next":{"type":"stack","id":"root","children":[{"type":"text","id":"m","props":{"text":"Hello <b>\"world\"</b>\nnext é"}}]},
+"ops":[{"op":"append","id":"m","prop":"text","tail":" \u003cb\u003e\"world\"\u003c/b\u003e\nnext é"}]
+}

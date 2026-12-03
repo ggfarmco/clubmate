@@ -32,6 +32,7 @@ const (
 type Host struct {
 	conn     *jsonrpc2.Conn
 	pluginID func() string
+	screens  *screens
 
 	renderMu   sync.Mutex
 	rendered   map[slotRef]renderedTree

@@ -17,11 +17,14 @@ import (
 	"clubmate/internal/sdui"
 	"clubmate/internal/workspace"
 	"clubmate/pkg/contract"
+	pubsdui "clubmate/pkg/sdui"
 )
 
 const (
 	notifyUIUpdated = "ui.updated"
 	notifyUIFocus   = "ui.focus"
+
+	parsedExprs = 4096
 )
 
 var (
@@ -35,8 +38,11 @@ type Router interface {
 	Command(ctx context.Context, c Command, run json.RawMessage) (json.RawMessage, error)
 	Commands() []Command
 	Resolve(id string) (Command, bool)
+	Available(pluginID string) bool
 	Capabilities() map[string]string
 	Pprof(ctx context.Context, pluginID string, params json.RawMessage, timeout time.Duration) (json.RawMessage, error)
+	ScreenOpened(ctx context.Context, pluginID string, ev ScreenLifecycle) error
+	ScreenClosed(ctx context.Context, pluginID string, ev ScreenLifecycle) error
 }
 
 type CommandDef struct {
@@ -67,6 +73,10 @@ type Command struct {
 type uiState struct {
 	store    *sdui.Store
 	sections *sdui.Sections
+	routes   *sdui.Routes
+	screens  *sdui.ScreenStore
+	legacy   *sdui.Adapter
+	exprs    *pubsdui.ParseCache
 	router   Router
 }
 
@@ -124,6 +134,8 @@ type uiEventParams struct {
 	Agent       bool            `json:"agent,omitempty"`
 	Caller      string          `json:"caller,omitempty"`
 	Modifiers   []string        `json:"modifiers,omitempty"`
+	Route       string          `json:"route,omitempty"`
+	Params      pubsdui.Params  `json:"params,omitempty"`
 }
 
 type capabilitiesResult struct {
@@ -140,8 +152,11 @@ type commandRunParams struct {
 	Via         string          `json:"via,omitempty"`
 }
 
-func (s *Server) SetUI(store *sdui.Store, sections *sdui.Sections, router Router) {
-	s.ui.Store(&uiState{store: store, sections: sections, router: router})
+func (s *Server) SetUI(store *sdui.Store, sections *sdui.Sections, routes *sdui.Routes, screens *sdui.ScreenStore, router Router) {
+	screens.OnLifecycle(s.screenLifecycle(router))
+	legacy := sdui.NewAdapter(store, screens, sections, routes, s.kv, s.logger)
+	s.ui.Store(&uiState{store: store, sections: sections, routes: routes, screens: screens, legacy: legacy, exprs: pubsdui.NewParseCache(parsedExprs), router: router})
+	s.keepLegacy(legacy)
 }
 
 func (s *Server) uiMethods() map[string]handlerFunc {
@@ -197,7 +212,7 @@ func (s *Server) uiSubscribe(ctx context.Context, p uiSubscribeParams) (subscrip
 	}
 	leave := func() {}
 	target := &focusTarget{conn: connFrom(ctx)}
-	present := p.WorkspaceID != "" && (p.Presence == nil || *p.Presence)
+	present := countsAsPresence(p.WorkspaceID, p.Presence)
 	if present {
 		leaveCount := s.presence.join(s.bus, s.logger, p.WorkspaceID)
 		leave = func() {
@@ -314,6 +329,7 @@ func (s *Server) uiEvent(ctx context.Context, p uiEventParams) (json.RawMessage,
 	if p.Action == "" {
 		return nil, invalidParams("action is required")
 	}
+	p.Route, p.Params = "", nil
 	if !u.sections.Known(p.Slot) {
 		return nil, invalidParams(fmt.Sprintf("invalid slot: %q", p.Slot))
 	}
@@ -326,7 +342,10 @@ func (s *Server) uiEvent(ctx context.Context, p uiEventParams) (json.RawMessage,
 		return nil, err
 	}
 	if p.Agent && confirmGated(u.store.Get(p.WorkspaceID), p.Slot, p.Action) {
-		return nil, &jsonrpc2.Error{Code: codeDenied, Message: fmt.Sprintf("action %q needs the user's confirmation", p.Action)}
+		return nil, needsConfirmation(p.Action)
+	}
+	if u.legacy.Backs(p.Slot) {
+		return s.legacyEvent(ctx, u, owner, p)
 	}
 	raw, err := json.Marshal(p)
 	if err != nil {
@@ -454,6 +473,10 @@ func (s *Server) requireWorkspace(ctx context.Context, workspaceID string) error
 	}
 	_, err := s.svc.GetWorkspace(ctx, workspaceID)
 	return err
+}
+
+func countsAsPresence(workspaceID string, presence *bool) bool {
+	return workspaceID != "" && (presence == nil || *presence)
 }
 
 func focusSlots(sections *sdui.Sections, section string) []string {

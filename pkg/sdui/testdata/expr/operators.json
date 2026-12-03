@@ -1,0 +1,683 @@
+[
+ {
+  "name": "number",
+  "src": "42",
+  "ast": 42,
+  "result": 42
+ },
+ {
+  "name": "fraction",
+  "src": "1.5",
+  "ast": 1.5,
+  "result": 1.5
+ },
+ {
+  "name": "float sum is not rounded",
+  "src": "0.1 + 0.2",
+  "ast": [
+   "+",
+   0.1,
+   0.2
+  ],
+  "result": 0.30000000000000004
+ },
+ {
+  "name": "string escapes",
+  "src": "'it\\'s a \\\\ b'",
+  "ast": "it's a \\ b",
+  "result": "it's a \\ b"
+ },
+ {
+  "name": "null literal",
+  "src": "null",
+  "ast": null,
+  "result": null
+ },
+ {
+  "name": "boolean literals",
+  "src": "true == !false",
+  "ast": [
+   "==",
+   true,
+   [
+    "!",
+    false
+   ]
+  ],
+  "result": true
+ },
+ {
+  "name": "add and subtract associate left",
+  "src": "10 - 4 - 3",
+  "ast": [
+   "-",
+   [
+    "-",
+    10,
+    4
+   ],
+   3
+  ],
+  "result": 3
+ },
+ {
+  "name": "unary minus binds tighter than plus",
+  "src": "-a + 3",
+  "ast": [
+   "+",
+   [
+    "neg",
+    [
+     "$",
+     "a"
+    ]
+   ],
+   3
+  ],
+  "state": {
+   "a": 5
+  },
+  "result": -2
+ },
+ {
+  "name": "parentheses",
+  "src": "10 - (4 - 3)",
+  "ast": [
+   "-",
+   10,
+   [
+    "-",
+    4,
+    3
+   ]
+  ],
+  "result": 9
+ },
+ {
+  "name": "and binds tighter than or",
+  "src": "a || b && c",
+  "ast": [
+   "||",
+   [
+    "$",
+    "a"
+   ],
+   [
+    "&&",
+    [
+     "$",
+     "b"
+    ],
+    [
+     "$",
+     "c"
+    ]
+   ]
+  ],
+  "state": {
+   "a": true,
+   "b": false,
+   "c": false
+  },
+  "result": true
+ },
+ {
+  "name": "spec example",
+  "src": "tab == 'log' && !showDone",
+  "ast": [
+   "&&",
+   [
+    "==",
+    [
+     "$",
+     "tab"
+    ],
+    "log"
+   ],
+   [
+    "!",
+    [
+     "$",
+     "showDone"
+    ]
+   ]
+  ],
+  "state": {
+   "tab": "log",
+   "showDone": false
+  },
+  "result": true
+ },
+ {
+  "name": "relation binds tighter than equality",
+  "src": "1 < 2 == true",
+  "ast": [
+   "==",
+   [
+    "<",
+    1,
+    2
+   ],
+   true
+  ],
+  "result": true
+ },
+ {
+  "name": "relations",
+  "src": "n >= 2 && n <= 3 && n > 1 && n < 4",
+  "ast": [
+   "&&",
+   [
+    "&&",
+    [
+     "&&",
+     [
+      ">=",
+      [
+       "$",
+       "n"
+      ],
+      2
+     ],
+     [
+      "<=",
+      [
+       "$",
+       "n"
+      ],
+      3
+     ]
+    ],
+    [
+     ">",
+     [
+      "$",
+      "n"
+     ],
+     1
+    ]
+   ],
+   [
+    "<",
+    [
+     "$",
+     "n"
+    ],
+    4
+   ]
+  ],
+  "state": {
+   "n": 2.5
+  },
+  "result": true
+ },
+ {
+  "name": "conditional is right associative",
+  "src": "a ? 1 : b ? 2 : 3",
+  "ast": [
+   "?",
+   [
+    "$",
+    "a"
+   ],
+   1,
+   [
+    "?",
+    [
+     "$",
+     "b"
+    ],
+    2,
+    3
+   ]
+  ],
+  "state": {
+   "a": false,
+   "b": true
+  },
+  "result": 2
+ },
+ {
+  "name": "conditional takes only the chosen branch",
+  "src": "a ? 1 : 1 + 'x'",
+  "ast": [
+   "?",
+   [
+    "$",
+    "a"
+   ],
+   1,
+   [
+    "+",
+    1,
+    "x"
+   ]
+  ],
+  "state": {
+   "a": true
+  },
+  "result": 1
+ },
+ {
+  "name": "and stops at false",
+  "src": "false && 1",
+  "ast": [
+   "&&",
+   false,
+   1
+  ],
+  "result": false
+ },
+ {
+  "name": "or stops at true",
+  "src": "true || 1",
+  "ast": [
+   "||",
+   true,
+   1
+  ],
+  "result": true
+ },
+ {
+  "name": "and with a non-bool is null",
+  "src": "1 && true",
+  "ast": [
+   "&&",
+   1,
+   true
+  ],
+  "result": null
+ },
+ {
+  "name": "not of a non-bool is null",
+  "src": "!1",
+  "ast": [
+   "!",
+   1
+  ],
+  "result": null
+ },
+ {
+  "name": "condition of a non-bool is null",
+  "src": "n ? 1 : 2",
+  "ast": [
+   "?",
+   [
+    "$",
+    "n"
+   ],
+   1,
+   2
+  ],
+  "state": {
+   "n": 1
+  },
+  "result": null
+ },
+ {
+  "name": "string concatenation",
+  "src": "'a' + 'b'",
+  "ast": [
+   "+",
+   "a",
+   "b"
+  ],
+  "result": "ab"
+ },
+ {
+  "name": "number plus string is null",
+  "src": "1 + 'a'",
+  "ast": [
+   "+",
+   1,
+   "a"
+  ],
+  "result": null
+ },
+ {
+  "name": "order on strings is null",
+  "src": "'a' < 'b'",
+  "ast": [
+   "<",
+   "a",
+   "b"
+  ],
+  "result": null
+ },
+ {
+  "name": "negation of a string is null",
+  "src": "-'x'",
+  "ast": [
+   "neg",
+   "x"
+  ],
+  "result": null
+ },
+ {
+  "name": "different types are not equal",
+  "src": "1 == '1'",
+  "ast": [
+   "==",
+   1,
+   "1"
+  ],
+  "result": false
+ },
+ {
+  "name": "different types are different",
+  "src": "1 != '1'",
+  "ast": [
+   "!=",
+   1,
+   "1"
+  ],
+  "result": true
+ },
+ {
+  "name": "null equals null",
+  "src": "missing == null",
+  "ast": [
+   "==",
+   [
+    "$",
+    "missing"
+   ],
+   null
+  ],
+  "result": true
+ },
+ {
+  "name": "lists are not comparable",
+  "src": "a == b",
+  "ast": [
+   "==",
+   [
+    "$",
+    "a"
+   ],
+   [
+    "$",
+    "b"
+   ]
+  ],
+  "state": {
+   "a": [
+    1
+   ],
+   "b": [
+    1
+   ]
+  },
+  "result": null
+ },
+ {
+  "name": "a list is not equal to null",
+  "src": "a == null",
+  "ast": [
+   "==",
+   [
+    "$",
+    "a"
+   ],
+   null
+  ],
+  "state": {
+   "a": []
+  },
+  "result": false
+ },
+ {
+  "name": "an undeclared state key is null",
+  "src": "missing + 1",
+  "ast": [
+   "+",
+   [
+    "$",
+    "missing"
+   ],
+   1
+  ],
+  "result": null
+ },
+ {
+  "name": "env",
+  "src": "env.width == 'compact' && env.input != 'pointer'",
+  "ast": [
+   "&&",
+   [
+    "==",
+    [
+     "env",
+     "width"
+    ],
+    "compact"
+   ],
+   [
+    "!=",
+    [
+     "env",
+     "input"
+    ],
+    "pointer"
+   ]
+  ],
+  "env": {
+   "width": "compact",
+   "input": "touch",
+   "idiom": "phone"
+  },
+  "result": true
+ },
+ {
+  "name": "item field",
+  "src": "item.id",
+  "ast": [
+   "item",
+   "id"
+  ],
+  "item": {
+   "id": "t1"
+  },
+  "result": "t1"
+ },
+ {
+  "name": "item without a row is null",
+  "src": "item.id",
+  "ast": [
+   "item",
+   "id"
+  ],
+  "result": null
+ },
+ {
+  "name": "an object under lit is data",
+  "ast": [
+   "lit",
+   {
+    "$x": [
+     "!",
+     true
+    ]
+   }
+  ],
+  "result": {
+   "$x": [
+    "!",
+    true
+   ]
+  }
+ },
+ {
+  "name": "a list under lit is data",
+  "ast": [
+   "lit",
+   [
+    1,
+    "a",
+    null
+   ]
+  ],
+  "result": [
+   1,
+   "a",
+   null
+  ]
+ },
+ {
+  "name": "two to the 53 plus one is not exact",
+  "src": "n + 1",
+  "ast": [
+   "+",
+   [
+    "$",
+    "n"
+   ],
+   1
+  ],
+  "state": {
+   "n": 9007199254740992
+  },
+  "result": 9007199254740992
+ },
+ {
+  "name": "overflow is null",
+  "src": "a + a",
+  "ast": [
+   "+",
+   [
+    "$",
+    "a"
+   ],
+   [
+    "$",
+    "a"
+   ]
+  ],
+  "state": {
+   "a": 1.7e+308
+  },
+  "result": null
+ },
+ {
+  "name": "depth 16",
+  "src": "!!!!!!!!!!!!!!!true",
+  "ast": [
+   "!",
+   [
+    "!",
+    [
+     "!",
+     [
+      "!",
+      [
+       "!",
+       [
+        "!",
+        [
+         "!",
+         [
+          "!",
+          [
+           "!",
+           [
+            "!",
+            [
+             "!",
+             [
+              "!",
+              [
+               "!",
+               [
+                "!",
+                [
+                 "!",
+                 true
+                ]
+               ]
+              ]
+             ]
+            ]
+           ]
+          ]
+         ]
+        ]
+       ]
+      ]
+     ]
+    ]
+   ]
+  ],
+  "result": false
+ },
+ {
+  "name": "64 nodes",
+  "src": "format('x',1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1)",
+  "ast": [
+   "format",
+   "x",
+   1,
+   1,
+   1,
+   1,
+   1,
+   1,
+   1,
+   1,
+   1,
+   1,
+   1,
+   1,
+   1,
+   1,
+   1,
+   1,
+   1,
+   1,
+   1,
+   1,
+   1,
+   1,
+   1,
+   1,
+   1,
+   1,
+   1,
+   1,
+   1,
+   1,
+   1,
+   1,
+   1,
+   1,
+   1,
+   1,
+   1,
+   1,
+   1,
+   1,
+   1,
+   1,
+   1,
+   1,
+   1,
+   1,
+   1,
+   1,
+   1,
+   1,
+   1,
+   1,
+   1,
+   1,
+   1,
+   1,
+   1,
+   1,
+   1,
+   1,
+   1,
+   1
+  ],
+  "result": "x"
+ }
+]

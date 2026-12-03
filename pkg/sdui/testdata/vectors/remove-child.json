@@ -1,0 +1,6 @@
+{
+"name":"remove-child",
+"base":{"type":"stack","id":"root","props":{"direction":"vertical"},"children":[{"type":"text","id":"t1","props":{"text":"hello"}},{"type":"button","id":"b1","props":{"label":"Go"}},{"type":"text","id":"t2","props":{"text":"tail"}}]},
+"next":{"type":"stack","id":"root","props":{"direction":"vertical"},"children":[{"type":"text","id":"t1","props":{"text":"hello"}},{"type":"text","id":"t2","props":{"text":"tail"}}]},
+"ops":[{"op":"remove","id":"b1"}]
+}

@@ -23,7 +23,7 @@ func TestSidebarDetailAndMenu(t *testing.T) {
 		{At: now.Add(-time.Minute), Status: automation.StatusError},
 		{At: now.Add(-2 * time.Minute), Status: automation.StatusOK},
 	}}
-	items := treeItems(t, sidebarView([]*Job{daily, paused}, "", now))
+	items := treeItems(t, sidebarView([]*Job{daily, paused}, now))
 	require.Len(t, items, 3)
 	assert.Equal(t, []any{automation.HelpID, true}, []any{items[0].ID, items[0].Muted})
 	assert.Equal(t, "09:00", items[1].Detail)

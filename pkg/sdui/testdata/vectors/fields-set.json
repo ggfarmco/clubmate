@@ -1,0 +1,6 @@
+{
+"name":"fields-set",
+"base":{"type":"stack","id":"root","children":[{"type":"button","id":"b1","props":{"label":"Go"},"on":{"tap":{"do":"event","action":"go"}},"showIf":{"state":"a","is":1}},{"type":"text","id":"t1","props":{"text":"hi"},"when":{"width":"compact"}}]},
+"next":{"type":"stack","id":"root","children":[{"type":"button","id":"b1","props":{"label":"Go"},"on":{"tap":{"do":"event","action":"stop"}}},{"type":"text","id":"t1","props":{"text":"hi"},"bind":{"text":"name"}}]},
+"ops":[{"op":"set","id":"b1","fields":{"on":{"tap":{"do":"event","action":"stop"}},"showIf":null}},{"op":"set","id":"t1","fields":{"bind":{"text":"name"},"when":null}}]
+}

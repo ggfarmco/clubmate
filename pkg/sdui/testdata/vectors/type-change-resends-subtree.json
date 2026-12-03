@@ -1,0 +1,6 @@
+{
+"name":"type-change-resends-subtree",
+"base":{"type":"stack","id":"root","children":[{"type":"group","id":"g","children":[{"type":"text","id":"a","props":{"text":"A"}},{"type":"text","id":"b","props":{"text":"B"}}]}]},
+"next":{"type":"stack","id":"root","children":[{"type":"card","id":"g","children":[{"type":"text","id":"a","props":{"text":"A"}},{"type":"text","id":"b","props":{"text":"B"}}]}]},
+"ops":[{"op":"remove","id":"g"},{"op":"insert","parent":"root","node":{"type":"card","id":"g","children":[{"type":"text","id":"a","props":{"text":"A"}},{"type":"text","id":"b","props":{"text":"B"}}]}}]
+}

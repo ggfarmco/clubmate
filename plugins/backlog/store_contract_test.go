@@ -46,7 +46,7 @@ func TestStoreContractFixtures(t *testing.T) {
 	treeRaw, err := json.Marshal(tree)
 	require.NoError(t, err)
 	view := []pluginsdk.SlotView{{WorkspaceID: e.p, Slot: "backlog.sidebar", Owner: "backlog", Rev: 1, Tree: treeRaw}}
-	storecontract.Check(t, "./plugins/backlog", "sdui-slots.json", storecontract.Scrub(t, mustMarshal(t, view), patterns))
+	storecontract.CheckSlots(t, "./plugins/backlog", "sdui-slots.json", "backlog", storecontract.Scrub(t, mustMarshal(t, view), patterns))
 }
 
 func mustMarshal(t *testing.T, v any) []byte {

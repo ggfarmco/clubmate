@@ -1,0 +1,193 @@
+{
+  "type": "scroll",
+  "children": [
+    {
+      "type": "form",
+      "id": "cj_a/save",
+      "props": {
+        "action": "save"
+      },
+      "children": [
+        {
+          "type": "header",
+          "props": {
+            "icon": "pencil",
+            "title": "a"
+          },
+          "children": [
+            {
+              "type": "button",
+              "id": "cj_a/submit",
+              "props": {
+                "icon": "checkmark",
+                "label": "Save",
+                "shortcut": "cmd+s",
+                "variant": "primary"
+              }
+            },
+            {
+              "type": "button",
+              "id": "cj_a/edit",
+              "props": {
+                "action": "edit",
+                "label": "Cancel",
+                "shortcut": "e",
+                "variant": "secondary"
+              }
+            }
+          ]
+        },
+        {
+          "type": "form",
+          "id": "props",
+          "children": [
+            {
+              "type": "stack",
+              "props": {
+                "direction": "horizontal"
+              },
+              "children": [
+                {
+                  "type": "text",
+                  "props": {
+                    "style": "muted",
+                    "text": "Name"
+                  }
+                },
+                {
+                  "type": "textField",
+                  "id": "name",
+                  "props": {
+                    "placeholder": "What the job does",
+                    "value": "a 2"
+                  }
+                }
+              ]
+            },
+            {
+              "type": "stack",
+              "props": {
+                "direction": "horizontal"
+              },
+              "children": [
+                {
+                  "type": "text",
+                  "props": {
+                    "style": "muted",
+                    "text": "Schedule"
+                  }
+                },
+                {
+                  "type": "textField",
+                  "id": "schedule",
+                  "props": {
+                    "placeholder": "0 9 * * 1-5, 15m or 2026-11-02T09:00:00+01:00"
+                  }
+                }
+              ]
+            },
+            {
+              "type": "stack",
+              "props": {
+                "direction": "horizontal"
+              },
+              "children": [
+                {
+                  "type": "text",
+                  "props": {
+                    "style": "muted",
+                    "text": "Time zone"
+                  }
+                },
+                {
+                  "type": "textField",
+                  "id": "timezone",
+                  "props": {
+                    "placeholder": "Local time; used by cron expressions"
+                  }
+                }
+              ]
+            },
+            {
+              "type": "stack",
+              "props": {
+                "direction": "horizontal"
+              },
+              "children": [
+                {
+                  "type": "text",
+                  "props": {
+                    "style": "muted",
+                    "text": "Arguments"
+                  }
+                },
+                {
+                  "type": "textField",
+                  "id": "args",
+                  "props": {
+                    "lines": 4,
+                    "placeholder": "{}"
+                  }
+                }
+              ]
+            },
+            {
+              "type": "stack",
+              "props": {
+                "direction": "horizontal"
+              },
+              "children": [
+                {
+                  "type": "text",
+                  "props": {
+                    "style": "muted",
+                    "text": "When missed"
+                  }
+                },
+                {
+                  "type": "select",
+                  "id": "missed",
+                  "props": {
+                    "options": [
+                      {
+                        "value": "once",
+                        "label": "Run once when Clubmate is back"
+                      },
+                      {
+                        "value": "skip",
+                        "label": "Skip it and wait for the next run"
+                      }
+                    ],
+                    "value": "once"
+                  }
+                }
+              ]
+            },
+            {
+              "type": "stack",
+              "props": {
+                "direction": "horizontal"
+              },
+              "children": [
+                {
+                  "type": "text",
+                  "props": {
+                    "style": "muted",
+                    "text": ""
+                  }
+                },
+                {
+                  "type": "text",
+                  "props": {
+                    "text": "give the job a name",
+                    "tone": "danger"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

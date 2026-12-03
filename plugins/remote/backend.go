@@ -21,6 +21,12 @@ type backend interface {
 	UIEvent(ctx context.Context, ev pluginsdk.UIEvent) (json.RawMessage, error)
 	UISubscribe(ctx context.Context, p pluginsdk.UISubscribe) (string, error)
 	UIUnsubscribe(ctx context.Context, sub string) error
+	UIScreens(ctx context.Context) ([]json.RawMessage, error)
+	UIOpen(ctx context.Context, p pluginsdk.UIOpen) (string, error)
+	UIClose(ctx context.Context, sub string) error
+	UIFrameAck(ctx context.Context, sub string, rev int64) error
+	UIAct(ctx context.Context, p uiActCall) (json.RawMessage, error)
+	UIWindow(ctx context.Context, p uiWindowCall) (json.RawMessage, error)
 	SubmitReport(ctx context.Context, p submitReport) (string, error)
 }
 
@@ -108,6 +114,36 @@ func (b hostBackend) UISubscribe(ctx context.Context, p pluginsdk.UISubscribe) (
 
 func (b hostBackend) UIUnsubscribe(ctx context.Context, sub string) error {
 	return b.host.UIUnsubscribe(ctx, sub)
+}
+
+func (b hostBackend) UIScreens(ctx context.Context) ([]json.RawMessage, error) {
+	var out []json.RawMessage
+	err := b.host.Call(ctx, "ui.screens", struct{}{}, &out)
+	return out, err
+}
+
+func (b hostBackend) UIOpen(ctx context.Context, p pluginsdk.UIOpen) (string, error) {
+	return b.host.UIOpen(ctx, p)
+}
+
+func (b hostBackend) UIClose(ctx context.Context, sub string) error {
+	return b.host.UIClose(ctx, sub)
+}
+
+func (b hostBackend) UIFrameAck(ctx context.Context, sub string, rev int64) error {
+	return b.host.UIFrameAck(ctx, sub, rev)
+}
+
+func (b hostBackend) UIAct(ctx context.Context, p uiActCall) (json.RawMessage, error) {
+	var out json.RawMessage
+	err := b.host.Call(ctx, "ui.act", p, &out)
+	return out, err
+}
+
+func (b hostBackend) UIWindow(ctx context.Context, p uiWindowCall) (json.RawMessage, error) {
+	var out json.RawMessage
+	err := b.host.Call(ctx, "ui.window", p, &out)
+	return out, err
 }
 
 func (b hostBackend) SubmitReport(ctx context.Context, p submitReport) (string, error) {

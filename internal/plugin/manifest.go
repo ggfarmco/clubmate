@@ -1,6 +1,7 @@
 package plugin
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -30,9 +31,12 @@ var (
 	slotPattern = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
 	nounPattern = regexp.MustCompile(`^[a-z][a-z0-9]*(-[a-z0-9]+)*(\.[a-z][a-z0-9]*(-[a-z0-9]+)*)?$`)
 	aliasPrefix = regexp.MustCompile(`^[a-z][a-z0-9-]{1,31}\.`)
+	paramName   = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9_]{0,31}$`)
 	fixedSlots  = []string{"sidebar", "main", "status", "settings", "chat"}
 
-	reservedIDs = []string{"core", "session", "workspace", "process", "ui", "diagnostics"}
+	reservedIDs   = []string{"core", "session", "workspace", "process", "ui", "diagnostics"}
+	presentations = []string{"", sdui.PresentRoot, sdui.PresentPush, sdui.PresentSheet, sdui.PresentCover}
+	legacyModes   = []string{"", sdui.LegacyAlways, sdui.LegacyWatched}
 )
 
 type Manifest struct {
@@ -52,6 +56,7 @@ type Contributes struct {
 	Commands  []rpc.CommandDef  `json:"commands"`
 	Views     []View            `json:"views"`
 	Shortcuts []Shortcut        `json:"shortcuts"`
+	Screens   []sdui.ScreenDef  `json:"screens,omitempty"`
 }
 
 type View struct {
@@ -89,6 +94,17 @@ func SectionDefs(manifests []Manifest) []sdui.Section {
 	for _, m := range manifests {
 		for _, s := range m.Contributes.Sections {
 			defs = append(defs, sdui.Section{SectionDef: s, Plugin: m.ID})
+		}
+	}
+	return defs
+}
+
+func ScreenDefs(manifests []Manifest) []sdui.ScreenRoute {
+	var defs []sdui.ScreenRoute
+	for _, m := range manifests {
+		for _, sc := range m.Contributes.Screens {
+			section, _ := m.screenSection(sc.ID)
+			defs = append(defs, sdui.ScreenRoute{ScreenDef: sc, Plugin: m.ID, Scope: section.Scope})
 		}
 	}
 	return defs
@@ -197,7 +213,103 @@ func (m Manifest) validate() error {
 			return invalid(m.Dir, "invalid view slot %q", v.Slot)
 		}
 	}
+	if err := m.validateScreens(); err != nil {
+		return err
+	}
 	return m.validateShortcuts()
+}
+
+func (m Manifest) screenSection(screen string) (sdui.SectionDef, string) {
+	at := strings.LastIndexByte(screen, '.')
+	if at < 0 {
+		return sdui.SectionDef{}, ""
+	}
+	i := slices.IndexFunc(m.Contributes.Sections, func(s sdui.SectionDef) bool { return s.ID == screen[:at] })
+	if i < 0 {
+		return sdui.SectionDef{}, ""
+	}
+	return m.Contributes.Sections[i], screen[at+1:]
+}
+
+func (m Manifest) validateScreens() error {
+	parents := make(map[string]string, len(m.Contributes.Screens))
+	for _, sc := range m.Contributes.Screens {
+		section, name := m.screenSection(sc.ID)
+		if !slotPattern.MatchString(name) || slices.Contains(fixedSlots, name) || slices.Contains(section.Slots, name) {
+			return invalid(m.Dir, "screen id %q must be <section>.<name> with a section of this plugin and a name that is not a slot", sc.ID)
+		}
+		if _, dup := parents[sc.ID]; dup {
+			return invalid(m.Dir, "duplicate screen id %q", sc.ID)
+		}
+		parents[sc.ID] = sc.Parent
+		if !slices.Contains(presentations, sc.Presentation) {
+			return invalid(m.Dir, "screen %q has invalid presentation %q", sc.ID, sc.Presentation)
+		}
+		for i, p := range sc.Params {
+			if !paramName.MatchString(p) || slices.Contains(sc.Params[:i], p) {
+				return invalid(m.Dir, "screen %q has invalid param %q", sc.ID, p)
+			}
+		}
+	}
+	for _, sc := range m.Contributes.Screens {
+		for _, ref := range []string{sc.Parent, sc.DetailOf} {
+			if _, ok := parents[ref]; ref != "" && (!ok || ref == sc.ID) {
+				return invalid(m.Dir, "screen %q names %q, which is not another screen of this plugin", sc.ID, ref)
+			}
+		}
+		for up, steps := sc.Parent, 0; up != ""; up, steps = parents[up], steps+1 {
+			if steps >= len(parents) {
+				return invalid(m.Dir, "the parents of screen %q form a loop", sc.ID)
+			}
+		}
+	}
+	return m.validateLegacy()
+}
+
+func (m Manifest) validateLegacy() error {
+	bySlot := map[string]sdui.ScreenDef{}
+	for _, sc := range m.Contributes.Screens {
+		l := sc.Legacy
+		if l == nil {
+			continue
+		}
+		section, _ := m.screenSection(sc.ID)
+		name, own := strings.CutPrefix(l.Slot, section.ID+".")
+		if !own || name == "settings" || (!slices.Contains(fixedSlots, name) && !slices.Contains(section.Slots, name)) {
+			return invalid(m.Dir, "screen %q legacy slot %q is not a slot of section %q", sc.ID, l.Slot, section.ID)
+		}
+		if _, dup := bySlot[l.Slot]; dup {
+			return invalid(m.Dir, "two screens name the legacy slot %q", l.Slot)
+		}
+		bySlot[l.Slot] = sc
+		if !slices.Contains(legacyModes, l.Mode) {
+			return invalid(m.Dir, "screen %q legacy mode %q is not always or watched", sc.ID, l.Mode)
+		}
+		if l.Mode == sdui.LegacyWatched && section.Scope == sdui.ScopeApp {
+			return invalid(m.Dir, "screen %q legacy mode watched needs a workspace section", sc.ID)
+		}
+		if (l.Param == "") != (l.From == "") || (l.Param != "" && !slices.Contains(sc.Params, l.Param)) {
+			return invalid(m.Dir, "screen %q legacy takes a declared param together with from, or neither", sc.ID)
+		}
+	}
+	detailed := map[string]bool{}
+	for _, sc := range m.Contributes.Screens {
+		if sc.Legacy == nil || sc.Legacy.From == "" {
+			continue
+		}
+		list, ok := bySlot[sc.Legacy.From]
+		if !ok || list.Legacy.From != "" || detailed[sc.Legacy.From] {
+			return invalid(m.Dir, "screen %q legacy from %q must be the slot of a list screen with no other detail", sc.ID, sc.Legacy.From)
+		}
+		detailed[sc.Legacy.From] = true
+		listSection, _ := m.screenSection(list.ID)
+		section, _ := m.screenSection(sc.ID)
+		if cmp.Or(list.Legacy.Mode, sdui.LegacyAlways) != cmp.Or(sc.Legacy.Mode, sdui.LegacyAlways) ||
+			cmp.Or(listSection.Scope, sdui.ScopeWorkspace) != cmp.Or(section.Scope, sdui.ScopeWorkspace) {
+			return invalid(m.Dir, "screen %q and its legacy list %q need the same mode and scope", sc.ID, list.ID)
+		}
+	}
+	return nil
 }
 
 func (m Manifest) validateAliases(commandIDs []string) error {

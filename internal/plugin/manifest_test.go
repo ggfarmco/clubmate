@@ -241,3 +241,48 @@ func TestManifestAliases(t *testing.T) {
 		})
 	}
 }
+
+func TestManifestRefusesAScreenOfAForeignSection(t *testing.T) {
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "run"), []byte("#!/bin/sh\n"), 0o700))
+	load := func(screens string) error {
+		writeManifest(t, dir, `{"id":"beta","name":"Beta","version":"0.1.0","protocol":1,"command":["run"],"contributes":{"sections":[{"id":"beta","title":"Beta"}],"screens":`+screens+`}}`)
+		_, err := plugin.Load(dir)
+		return err
+	}
+	require.NoError(t, load(`[{"id":"beta.list"},{"id":"beta.job","params":["id"],"parent":"beta.list","detailOf":"beta.list"}]`))
+	assert.ErrorIs(t, load(`[{"id":"alpha.list"}]`), plugin.ErrInvalidManifest)
+	assert.ErrorIs(t, load(`[{"id":"beta.sidebar"}]`), plugin.ErrInvalidManifest)
+	assert.ErrorIs(t, load(`[{"id":"beta.job","parent":"alpha.list"}]`), plugin.ErrInvalidManifest)
+	writeManifest(t, dir, `{"id":"beta","name":"Beta","version":"0.1.0","protocol":1,"command":["run"],"contributes":{"sections":[{"id":"beta","title":"Beta","slots":["extra"]}],"screens":[{"id":"beta.extra"}]}}`)
+	_, err := plugin.Load(dir)
+	assert.ErrorIs(t, err, plugin.ErrInvalidManifest)
+}
+
+func TestManifestRefusesABadLegacyScreen(t *testing.T) {
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "run"), []byte("#!/bin/sh\n"), 0o700))
+	load := func(screens string) error {
+		writeManifest(t, dir, `{"id":"beta","name":"Beta","version":"0.1.0","protocol":1,"command":["run"],"contributes":{"sections":[{"id":"beta","title":"Beta"},{"id":"beta.more","title":"More"},{"id":"beta.app","title":"App","scope":"app"}],"screens":`+screens+`}}`)
+		_, err := plugin.Load(dir)
+		return err
+	}
+	list := `{"id":"beta.list","legacy":{"slot":"beta.sidebar"}}`
+	job := func(legacy string) string {
+		return `[` + list + `,{"id":"beta.job","params":["id"],"legacy":` + legacy + `}]`
+	}
+	require.NoError(t, load(job(`{"slot":"beta.main","param":"id","from":"beta.sidebar","mode":"always"}`)))
+	require.NoError(t, load(`[{"id":"beta.app.list","legacy":{"slot":"beta.app.sidebar"}}]`))
+	for _, bad := range []string{
+		job(`{"slot":"beta.more.main","param":"id","from":"beta.sidebar"}`),
+		job(`{"slot":"beta.sidebar","param":"id","from":"beta.sidebar"}`),
+		job(`{"slot":"beta.main","param":"other","from":"beta.sidebar"}`),
+		job(`{"slot":"beta.main","from":"beta.sidebar"}`),
+		job(`{"slot":"beta.main","param":"id","from":"beta.status"}`),
+		job(`{"slot":"beta.main","param":"id","from":"beta.sidebar","mode":"watched"}`),
+		job(`{"slot":"beta.main","mode":"sometimes"}`),
+		`[{"id":"beta.app.list","legacy":{"slot":"beta.app.sidebar","mode":"watched"}}]`,
+	} {
+		assert.ErrorIs(t, load(bad), plugin.ErrInvalidManifest, bad)
+	}
+}

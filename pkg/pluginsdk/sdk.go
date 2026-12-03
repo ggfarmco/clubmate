@@ -17,6 +17,7 @@ import (
 
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pprofdump"
+	"clubmate/pkg/sdui"
 )
 
 const ProtocolVersion = 1
@@ -35,6 +36,10 @@ type UIEvent struct {
 	Agent       bool            `json:"agent,omitempty"`
 	Caller      string          `json:"caller,omitempty"`
 	Modifiers   []string        `json:"modifiers,omitempty"`
+	Route       string          `json:"route,omitempty"`
+	Params      sdui.Params     `json:"params,omitempty"`
+	RequestID   string          `json:"requestId,omitempty"`
+	Device      string          `json:"device,omitempty"`
 }
 
 func (e UIEvent) Held(key string) bool {
@@ -78,6 +83,7 @@ type Plugin struct {
 	BusClosed func(ctx context.Context, h *Host, sub string, err error)
 	FSChanged func(ctx context.Context, h *Host, ev FSChange)
 	UIUpdated func(ctx context.Context, h *Host, ev UIUpdate)
+	UIFrame   func(ctx context.Context, h *Host, f UIFrame)
 	Shutdown  func(ctx context.Context, h *Host)
 }
 
@@ -136,6 +142,7 @@ func RunConn(ctx context.Context, rwc io.ReadWriteCloser, p Plugin) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	rt := &runtime{plugin: p, stop: make(chan struct{}), initErr: make(chan error, 1), wake: make(chan struct{}, 1)}
+	rt.screens.ctx = ctx
 	conn := jsonrpc2.NewConn(ctx, jsonrpc2.NewPlainObjectStream(rwc), rt)
 	go rt.drain(ctx)
 	var err error
@@ -159,6 +166,7 @@ type runtime struct {
 	mu       sync.Mutex
 	queue    []func()
 	wake     chan struct{}
+	screens  screens
 }
 
 type initializeParams struct {
@@ -181,7 +189,7 @@ type busClosedParams struct {
 }
 
 func (rt *runtime) Handle(ctx context.Context, conn *jsonrpc2.Conn, req *jsonrpc2.Request) {
-	h := &Host{conn: conn, pluginID: rt.currentID}
+	h := &Host{conn: conn, pluginID: rt.currentID, screens: &rt.screens}
 	if req.Notif {
 		rt.enqueue(func() { rt.notify(ctx, h, req) })
 		return
@@ -239,6 +247,12 @@ func (rt *runtime) notify(ctx context.Context, h *Host, req *jsonrpc2.Request) {
 		rt.fsChanged(ctx, h, req)
 	case "ui.updated":
 		rt.uiUpdated(ctx, h, req)
+	case "ui.frame":
+		rt.uiFrame(ctx, h, req)
+	case "ui.screen.opened":
+		rt.screenOpened(ctx, h, req)
+	case "ui.screen.closed":
+		rt.screenClosed(ctx, req)
 	}
 }
 
@@ -254,12 +268,16 @@ func (rt *runtime) dispatch(ctx context.Context, h *Host, req *jsonrpc2.Request)
 		}
 		return struct{}{}, func() { rt.stopOnce.Do(func() { close(rt.stop) }) }, nil
 	case "ui.event":
-		if rt.plugin.UIEvent == nil {
-			return nil, nil, methodNotFound(req.Method)
-		}
 		var ev UIEvent
 		if err := decode(req, &ev); err != nil {
 			return nil, nil, err
+		}
+		if ev.Route != "" {
+			result, err := rt.act(ctx, h, ev)
+			return result, nil, err
+		}
+		if rt.plugin.UIEvent == nil {
+			return nil, nil, methodNotFound(req.Method)
 		}
 		result, err := rt.plugin.UIEvent(ctx, h, ev)
 		return result, nil, err

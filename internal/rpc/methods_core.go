@@ -159,6 +159,8 @@ func (s *Server) coreMethods() map[string]handlerFunc {
 			}
 			if u, err := s.uiState(); err == nil {
 				u.store.DropWorkspace(p.ID)
+				u.legacy.Drop(ctx, p.ID)
+				u.screens.DropWorkspace(p.ID)
 			}
 			return empty{}, nil
 		}),

@@ -76,6 +76,29 @@ func (r *Router) UIEvent(ctx context.Context, pluginID string, ev json.RawMessag
 	return r.route(ctx, pluginID, "ui.event", ev, routeTimeout)
 }
 
+func (r *Router) ScreenOpened(ctx context.Context, pluginID string, ev rpc.ScreenLifecycle) error {
+	return r.notify(ctx, pluginID, "ui.screen.opened", ev)
+}
+
+func (r *Router) ScreenClosed(ctx context.Context, pluginID string, ev rpc.ScreenLifecycle) error {
+	return r.notify(ctx, pluginID, "ui.screen.closed", ev)
+}
+
+func (r *Router) notify(ctx context.Context, pluginID, method string, params any) error {
+	conn, ok := r.sup.Conn(pluginID)
+	if !ok {
+		return fmt.Errorf("%w: %s", ErrPluginUnavailable, pluginID)
+	}
+	if err := conn.Notify(ctx, method, params); err != nil {
+		return fmt.Errorf("%w: plugin %s %s: %w", ErrPluginUnavailable, pluginID, method, err)
+	}
+	return nil
+}
+
+func (r *Router) Available(pluginID string) bool {
+	return r.sup.available(pluginID)
+}
+
 func (r *Router) Command(ctx context.Context, c rpc.Command, run json.RawMessage) (json.RawMessage, error) {
 	timeout := routeTimeout
 	if c.Timeout > 0 {

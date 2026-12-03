@@ -1,0 +1,420 @@
+{
+  "type": "stack",
+  "props": {
+    "direction": "vertical"
+  },
+  "children": [
+    {
+      "type": "header",
+      "props": {
+        "badges": [
+          {
+            "text": "paused"
+          },
+          {
+            "text": "failed",
+            "tone": "danger"
+          }
+        ],
+        "icon": "pause.circle",
+        "title": "b"
+      },
+      "children": [
+        {
+          "type": "button",
+          "id": "cj_b/resume",
+          "props": {
+            "action": "resume",
+            "icon": "play",
+            "label": "Resume",
+            "shortcut": "p",
+            "variant": "primary"
+          }
+        },
+        {
+          "type": "button",
+          "id": "cj_b/run",
+          "props": {
+            "action": "run",
+            "icon": "play.fill",
+            "label": "Run once",
+            "shortcut": "cmd+r",
+            "variant": "secondary"
+          }
+        },
+        {
+          "type": "button",
+          "id": "cj_b/edit",
+          "props": {
+            "action": "edit",
+            "icon": "pencil",
+            "label": "Edit",
+            "shortcut": "e",
+            "variant": "ghost"
+          }
+        },
+        {
+          "type": "button",
+          "id": "cj_b/duplicate",
+          "props": {
+            "action": "duplicate",
+            "icon": "plus.square.on.square",
+            "label": "Duplicate",
+            "variant": "ghost"
+          }
+        },
+        {
+          "type": "button",
+          "id": "cj_b/delete",
+          "props": {
+            "action": "delete",
+            "confirm": "Delete cron job “b”?",
+            "icon": "trash",
+            "label": "Delete",
+            "shortcut": "cmd+delete",
+            "variant": "danger"
+          }
+        }
+      ]
+    },
+    {
+      "type": "scroll",
+      "children": [
+        {
+          "type": "stack",
+          "props": {
+            "direction": "vertical"
+          },
+          "children": [
+            {
+              "type": "form",
+              "id": "props",
+              "children": [
+                {
+                  "type": "stack",
+                  "props": {
+                    "direction": "horizontal"
+                  },
+                  "children": [
+                    {
+                      "type": "text",
+                      "props": {
+                        "style": "muted",
+                        "text": "Schedule"
+                      }
+                    },
+                    {
+                      "type": "text",
+                      "props": {
+                        "text": "Every 1m"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "stack",
+                  "props": {
+                    "direction": "horizontal"
+                  },
+                  "children": [
+                    {
+                      "type": "text",
+                      "props": {
+                        "style": "muted",
+                        "text": "Next run"
+                      }
+                    },
+                    {
+                      "type": "text",
+                      "props": {
+                        "text": "none while paused"
+                      }
+                    },
+                    {
+                      "type": "text",
+                      "props": {
+                        "style": "muted",
+                        "text": "paused · boom"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "stack",
+                  "props": {
+                    "direction": "horizontal"
+                  },
+                  "children": [
+                    {
+                      "type": "text",
+                      "props": {
+                        "style": "muted",
+                        "text": "When missed"
+                      }
+                    },
+                    {
+                      "type": "select",
+                      "id": "cj_b/missed",
+                      "props": {
+                        "action": "missed",
+                        "options": [
+                          {
+                            "value": "once",
+                            "label": "Run once when Clubmate is back"
+                          },
+                          {
+                            "value": "skip",
+                            "label": "Skip it and wait for the next run"
+                          }
+                        ],
+                        "value": "once"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "stack",
+                  "props": {
+                    "direction": "horizontal"
+                  },
+                  "children": [
+                    {
+                      "type": "text",
+                      "props": {
+                        "style": "muted",
+                        "text": "Owner"
+                      }
+                    },
+                    {
+                      "type": "text",
+                      "props": {
+                        "text": "nobody — failures go to the inbox"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "stack",
+                  "props": {
+                    "direction": "horizontal"
+                  },
+                  "children": [
+                    {
+                      "type": "text",
+                      "props": {
+                        "style": "muted",
+                        "text": "Does"
+                      }
+                    },
+                    {
+                      "type": "text",
+                      "props": {
+                        "text": ""
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "flow",
+              "id": "does",
+              "props": {
+                "cards": [
+                  {
+                    "id": "action",
+                    "label": "Post a notification",
+                    "state": "plugin command",
+                    "icon": "powerplug",
+                    "tooltip": "Post a notification · plugin command",
+                    "outs": [
+                      {
+                        "id": "ok",
+                        "label": "ok",
+                        "count": 1,
+                        "state": "dim"
+                      },
+                      {
+                        "id": "failed",
+                        "label": "failed",
+                        "count": 1,
+                        "state": "dim"
+                      }
+                    ]
+                  }
+                ],
+                "edges": [
+                  {
+                    "from": "when",
+                    "to": "action",
+                    "state": "dim"
+                  },
+                  {
+                    "from": "action",
+                    "out": "ok",
+                    "to": "runs",
+                    "state": "dim",
+                    "tooltip": "ok runs stay in Runs below",
+                    "label": "paused"
+                  },
+                  {
+                    "from": "action",
+                    "out": "failed",
+                    "to": "inbox",
+                    "state": "dim",
+                    "tooltip": "failed and missed runs post to the inbox; ok runs stay in Runs"
+                  }
+                ],
+                "markers": [
+                  {
+                    "id": "when",
+                    "kind": "schedule",
+                    "label": "every 1m"
+                  },
+                  {
+                    "id": "runs",
+                    "kind": "runs"
+                  },
+                  {
+                    "id": "inbox",
+                    "kind": "inbox",
+                    "label": "Inbox"
+                  }
+                ]
+              }
+            },
+            {
+              "type": "form",
+              "id": "runs",
+              "children": [
+                {
+                  "type": "stack",
+                  "props": {
+                    "direction": "horizontal"
+                  },
+                  "children": [
+                    {
+                      "type": "button",
+                      "id": "cj_b/json",
+                      "props": {
+                        "action": "json",
+                        "icon": "chevron.right",
+                        "label": "Show as JSON",
+                        "variant": "ghost"
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "runstrip",
+              "id": "cj_b/strip",
+              "props": {
+                "collapsed": true,
+                "count": 2,
+                "now": "2026-10-30T07:00:00Z",
+                "runs": [
+                  {
+                    "at": "2026-10-30T06:59:00Z",
+                    "status": "failed",
+                    "tooltip": "Oct 30 06:59 · failed · ",
+                    "ref": "r1793343540000000000"
+                  },
+                  {
+                    "at": "2026-10-30T06:58:00Z",
+                    "status": "ok",
+                    "tooltip": "Oct 30 06:58 · ok · Post a notification · done",
+                    "ref": "r1793343480000000000"
+                  }
+                ],
+                "title": "Runs"
+              },
+              "children": [
+                {
+                  "type": "table",
+                  "id": "history",
+                  "props": {
+                    "columns": [
+                      {
+                        "id": "when",
+                        "title": "When",
+                        "width": 150
+                      },
+                      {
+                        "id": "status",
+                        "title": "Status",
+                        "width": 80
+                      },
+                      {
+                        "id": "result",
+                        "title": "Result"
+                      }
+                    ],
+                    "rows": [
+                      {
+                        "id": "r1793343540000000000",
+                        "cells": [
+                          {
+                            "text": "Oct 30 06:59:00"
+                          },
+                          {
+                            "text": "failed",
+                            "tone": "danger"
+                          },
+                          {
+                            "action": "showLog",
+                            "label": "Show log"
+                          }
+                        ]
+                      },
+                      {
+                        "id": "r1793343480000000000",
+                        "cells": [
+                          {
+                            "text": "Oct 30 06:58:00"
+                          },
+                          {
+                            "text": "ok",
+                            "tone": "ok"
+                          },
+                          {
+                            "text": "Post a notification · done"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                },
+                {
+                  "type": "form",
+                  "id": "runJson",
+                  "children": [
+                    {
+                      "type": "stack",
+                      "props": {
+                        "direction": "horizontal"
+                      },
+                      "children": [
+                        {
+                          "type": "button",
+                          "id": "cj_b/runJson",
+                          "props": {
+                            "action": "runJson",
+                            "icon": "chevron.right",
+                            "label": "Show the latest run as JSON",
+                            "variant": "ghost"
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

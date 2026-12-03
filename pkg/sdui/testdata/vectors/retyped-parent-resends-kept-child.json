@@ -1,0 +1,6 @@
+{
+"name":"retyped-parent-resends-kept-child",
+"base":{"type":"stack","id":"root","children":[{"type":"group","id":"a","children":[{"type":"group","id":"b","children":[{"type":"text","id":"x","props":{"text":"X"}}]}]},{"type":"group","id":"c"}]},
+"next":{"type":"stack","id":"root","children":[{"type":"card","id":"a","children":[{"type":"group","id":"b","children":[{"type":"text","id":"x","props":{"text":"X"}}]}]},{"type":"group","id":"c","children":[{"type":"text","id":"y","props":{"text":"Y"}}]}]},
+"ops":[{"op":"remove","id":"a"},{"op":"insert","parent":"root","before":"c","node":{"type":"card","id":"a","children":[{"type":"group","id":"b","children":[{"type":"text","id":"x","props":{"text":"X"}}]}]}},{"op":"insert","parent":"c","node":{"type":"text","id":"y","props":{"text":"Y"}}}]
+}

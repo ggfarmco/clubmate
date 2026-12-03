@@ -1,0 +1,7 @@
+{
+"name":"rows-patch",
+"applyOnly":true,
+"base":{"type":"stack","id":"root","children":[{"type":"list","id":"tasks","props":{"items":[{"id":"t1","label":"First","badge":"Open","detail":"a"},{"id":"t2","label":"Second"}]}}]},
+"next":{"type":"stack","id":"root","children":[{"type":"list","id":"tasks","props":{"items":[{"badge":"Done","id":"t1","label":"First"},{"id":"t2","label":"Second","tone":"success"}]}}]},
+"ops":[{"op":"rows","id":"tasks","prop":"items","rows":[{"op":"patch","id":"t1","props":{"badge":"Done","detail":null}},{"op":"patch","id":"t2","props":{"tone":"success"}}]}]
+}

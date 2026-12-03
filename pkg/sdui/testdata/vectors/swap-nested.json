@@ -1,0 +1,6 @@
+{
+"name":"swap-nested",
+"base":{"type":"stack","id":"root","children":[{"type":"group","id":"a","children":[{"type":"group","id":"b","children":[{"type":"text","id":"x","props":{"text":"X"}}]}]}]},
+"next":{"type":"stack","id":"root","children":[{"type":"group","id":"b","children":[{"type":"group","id":"a","children":[{"type":"text","id":"x","props":{"text":"X"}}]}]}]},
+"ops":[{"op":"move","id":"b","parent":"root"},{"op":"move","id":"a","parent":"b"},{"op":"move","id":"x","parent":"a"}]
+}

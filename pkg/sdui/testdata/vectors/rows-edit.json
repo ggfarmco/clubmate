@@ -1,0 +1,6 @@
+{
+"name":"rows-edit",
+"base":{"type":"stack","id":"root","children":[{"type":"list","id":"l","props":{"items":[{"id":"r0","label":"alpha row"},{"id":"r1","label":"bravo row"},{"id":"r2","label":"charlie row"},{"id":"r3","label":"delta row"},{"id":"r4","label":"echo row"},{"id":"r5","label":"foxtrot row"},{"id":"r6","label":"golf row"},{"id":"r7","label":"hotel row"}],"title":"Rows"}}]},
+"next":{"type":"stack","id":"root","children":[{"type":"list","id":"l","props":{"items":[{"id":"r7","label":"hotel row"},{"id":"r0","label":"alpha row"},{"id":"r1","label":"bravo row"},{"id":"r2","label":"CHARLIE changed"},{"id":"n1","label":"india row"},{"id":"r4","label":"echo row"},{"id":"r5","label":"foxtrot row"}],"title":"Rows"}}]},
+"ops":[{"op":"rows","id":"l","prop":"items","rows":[{"op":"remove","id":"r3"},{"op":"remove","id":"r6"},{"op":"set","id":"r2","row":{"id":"r2","label":"CHARLIE changed"}},{"op":"insert","before":"r4","row":{"id":"n1","label":"india row"}},{"op":"move","id":"r7","before":"r0"}]}]
+}

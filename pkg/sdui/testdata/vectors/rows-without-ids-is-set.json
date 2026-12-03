@@ -1,0 +1,6 @@
+{
+"name":"rows-without-ids-is-set",
+"base":{"type":"stack","id":"root","children":[{"type":"table","id":"tb","props":{"rows":[["a","b"],["c","d"]]}}]},
+"next":{"type":"stack","id":"root","children":[{"type":"table","id":"tb","props":{"rows":[["a","b"],["c","e"]]}}]},
+"ops":[{"op":"set","id":"tb","props":{"rows":[["a","b"],["c","e"]]}}]
+}
