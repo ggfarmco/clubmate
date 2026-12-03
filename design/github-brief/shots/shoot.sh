@@ -21,6 +21,9 @@ TDIR="/tmp/clubmate-test-$NAME"
 APP="$TREE/build/DerivedData/Build/Products/Debug/Clubmate Dev.app"
 WS="$OUT/ws/clubmate"
 SIM=cm-gh-shots
+SIM_ROW=cm-gh-shots-row
+ROW=960x600
+ASK_SCROLL=40
 FONT="Atkinson Hyperlegible Next"
 STATE="$OUT/state.env"
 LOG="$OUT/log"
@@ -79,7 +82,7 @@ focus() {
 }
 
 select_in() {
-  cm ui event --workspace "$(ws)" --slot "$1" --node "$2" --action "${4:-select}" --value "\"$3\"" >/dev/null
+  cm ui event --workspace "$(ws)" --slot "$1" --node "$2" --action "${4:-select}" --value "\"$3\"" >/dev/null || fail "selecting $3 in $1 failed"
   sleep 1.5
 }
 
@@ -135,12 +138,11 @@ step_seed() {
     id="$(cm --json command run backlog.add title="$ti" priority="$pr" status=todo | id_of .id)"
     [[ -n "$id" ]] || fail "backlog.add $ti failed"
     case "$st" in
-      in_progress) cm command run backlog.claim id="$id" >/dev/null ;;
       todo) ;;
       *) cm command run backlog.update id="$id" status="$st" >/dev/null ;;
     esac
   done <<EOF
-Rate-limit notifications per workspace|high|in_progress
+Rate-limit notifications per workspace|high|todo
 Flaky switcher test on CI|high|todo
 Docs: transcript folding on the phone|normal|todo
 Inbox groups by workspace|normal|idea
@@ -148,6 +150,12 @@ Trim the release bundle|low|idea
 Processes: sort by memory|normal|todo
 Remove the old pairing code path|low|done
 EOF
+  id="$(cm --json command run backlog.list | jq -r '[(if type == "array" then . else .tasks end)[] | select(.title | startswith("Flaky")) | .id] | first // empty')"
+  [[ -n "$id" ]] || fail "no Flaky task"
+  cm command run backlog.update id="$id" note="Reproduced: 3 failures in 50 runs." \
+    description=$'The test reads the list before the filter settles.\n\nDone when 200 runs pass on CI.' >/dev/null
+  cm command run backlog.claim id="$id" >/dev/null || fail "claiming the Flaky task failed"
+  save FLAKY "$id"
   BRIEF_JOB="$(cm --json command run cron.add name="Morning brief" command=agents.new cron="0 8 * * *" owner=none \
     args='{"title":"Morning brief","prompt":"Brief me: what landed since yesterday, what failed overnight, what needs me today."}' | id_of .id)"
   [[ -n "$BRIEF_JOB" ]] || fail "cron.add Morning brief failed"
@@ -157,19 +165,21 @@ EOF
   cm command run cron.add name="Poll CI for main" command=backlog.list every=2h owner=none >/dev/null
   id="$(cm --json command run cron.add name="Weekly release notes" command=agents.new cron="0 9 * * 1" owner=none args='{"title":"Release notes","prompt":"Draft release notes"}' | id_of .id)"
   [[ -n "$id" ]] && cm command run cron.pause id="$id" >/dev/null
-  cm command run triggers.add name="Review finished sessions" on=agents.turn match='{"status":"done"}' command=notify.post args='{"message":"{{payload.title}} finished"}' owner=none >/dev/null
+  cm command run triggers.add name="Review finished sessions" on=agents.turn match='{"status":"done"}' command=notify.post args='{"message":"A session finished its turn"}' owner=none >/dev/null
   cm command run triggers.add name="Tidy done → release" on=event.tidy.done command=agents.new args='{"title":"Release","prompt":"Cut a release"}' owner=none >/dev/null
   cm command run wiki.write page=notify/limits.md summary="Notification limits" \
     content=$'# Notification limits\n\nEach workspace can post **10 notifications a minute**. Posts over the limit fold into one "N more" notification at the end of the window. Questions and permission requests never count.\n\n| Limit | Value |\n|---|---|\n| Per workspace | 10 a minute |\n| All workspaces | 60 a minute |\n\nThe limiter lives in `internal/notify/notify.go` (`Limiter.Allow`).\n' >/dev/null
   cm command run wiki.write page=release/checklist.md summary="Release checklist" \
-    content=$'# Release checklist\n\n1. `make test` is green on main.\n2. Bump the version in `VERSION`.\n3. Tag `vX.Y.Z` and push; CI builds and notarizes.\n4. Check the Sparkle feed and the Homebrew cask.\n' >/dev/null
+    content=$'# Release checklist\n\nThe nightly graph runs these steps; you can also run them by hand.\n\n1. `make test` is green on main.\n2. Bump the version in `VERSION`.\n3. Tag `vX.Y.Z` and push; CI builds and notarizes.\n4. Check the Sparkle feed and the Homebrew cask.\n\n## If a release fails\n\n| Symptom | Fix |\n|---|---|\n| Notarization times out | Run the job again; the tag stays |\n| The cask lags behind | Bump the cask by hand |\n' >/dev/null
   mkdir -p "$WS/.clubmate/graphs"
   cp "$TREE/plugins/agents/graphs/testdata/.clubmate/graphs/review-loop.json" "$WS/.clubmate/graphs/"
   cm --json command run agents.graph-run graph=review-loop input="fix the flaky switcher test" > "$OUT/graph-run.json" || fail "graph-run failed"
-  for t in "Bump golang.org/x/net to v0.31" "Port cron to the shared scheduler"; do
-    cm --json command run agents.new prompt="$t" background=true >/dev/null
-    sleep 2
-  done
+  cm --json command run agents.new prompt="Bump golang.org/x/net to v0.31" background=true >/dev/null
+  sleep 2
+  PORTCRON="$(cm --json command run agents.new prompt="Port cron to the shared scheduler" background=true | id_of .session)"
+  [[ -n "$PORTCRON" ]] || fail "agents.new Port cron failed"
+  save PORTCRON "$PORTCRON"
+  sleep 2
   cm command run cron.run id="$BRIEF_JOB" >/dev/null
   sleep 4
   RATE="$(cm --json command run agents.new prompt="Rate-limit notifications per workspace" branch=feat/notify-rate-limit finish=merge | id_of .session)"
@@ -183,9 +193,10 @@ EOF
 }
 
 phone_test() {
-  local udid link
-  udid="$("$TREE/scripts/sim.sh" up "$SIM" "iPhone 18 Pro" | tail -1)"
-  [[ "$udid" =~ ^[0-9A-F-]{36}$ ]] || fail "simulator $SIM did not boot"
+  local pass="$1" sim="$2" device="$3" udid link
+  shift 3
+  udid="$("$TREE/scripts/sim.sh" up "$sim" "$device" | tail -1)"
+  [[ "$udid" =~ ^[0-9A-F-]{36}$ ]] || fail "simulator $sim did not boot"
   xcrun simctl ui "$udid" appearance dark
   xcrun simctl status_bar "$udid" override --time 9:41 --batteryState discharging --batteryLevel 100 --cellularBars 4 --wifiBars 3 --operatorName ""
   link="$(cm --json command run remote.pair | id_of .link)"
@@ -195,15 +206,34 @@ phone_test() {
     TEST_RUNNER_GITHUB_SESSION_TITLE="Rate-limit notifications per workspace" "$@" \
     xcodebuild test -project Companion.xcodeproj -scheme Companion -destination "id=$udid" -parallel-testing-enabled NO \
     -configuration Debug -derivedDataPath ../build/CompanionDerivedData CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual \
-    -only-testing:CompanionUITests/GitHubShotsUITests) > "$LOG/phone.log" 2>&1 || fail "phone shots failed: $LOG/phone.log"
+    -only-testing:CompanionUITests/GitHubShotsUITests) > "$LOG/phone-$pass.log" 2>&1 || fail "phone shots failed: $LOG/phone-$pass.log"
   xcrun simctl uninstall "$udid" com.clubmate.companion >/dev/null 2>&1
-  "$TREE/scripts/sim.sh" down "$SIM" >/dev/null 2>&1
+  "$TREE/scripts/sim.sh" down "$sim" >/dev/null 2>&1
+}
+
+session_exists() {
+  cm --json command run agents.sessions session="$1" | jq -e 'length > 0' >/dev/null
+}
+
+require_session() {
+  session_exists "$1" || fail "session $1 is gone (the phone step deletes the Port cron and Bump sessions): run start seed again"
+}
+
+trim_sessions() {
+  local id
+  for id in $(cm --json command run agents.sessions | jq -r '(if type == "array" then . else .sessions end)[] | select(.title == "Port cron to the shared scheduler" or .title == "Bump golang.org/x/net to v0.31") | .id'); do
+    cm command run agents.delete session="$id" >/dev/null || fail "deleting session $id failed"
+  done
 }
 
 step_phone() {
   [[ -n "${RATE:-}" ]] || fail "not seeded: run the seed step"
-  phone_test TEST_RUNNER_GITHUB_ANSWER=1
-  ls "$RAW"/phone-*.png
+  require_session "$PORTCRON"
+  phone_test demo "$SIM" "iPhone 18 Pro"
+  trim_sessions
+  phone_test row "$SIM_ROW" "iPhone 18 Pro Max" TEST_RUNNER_GITHUB_ROW=1
+  phone_test answer "$SIM" "iPhone 18 Pro" TEST_RUNNER_GITHUB_ANSWER=1
+  ls "$RAW"/phone-*.png "$RAW"/readme-phone-*.png
 }
 
 has_file() {
@@ -211,6 +241,9 @@ has_file() {
 }
 
 open_session() {
+  local id="${1#ask:}"
+  id="${id%%/*}"
+  [[ "$id" != agt_* ]] || require_session "$id"
   focus agents "" 1
   select_in agents.sidebar sessions "$1"
 }
@@ -231,48 +264,50 @@ aside_on() {
 }
 
 step_mac() {
-  local task
   [[ -n "${RATE:-}" ]] || fail "not seeded: run the seed step"
   cm command run agents.ask-doc-event session="$RATE" request=ask-1 event='{"op":"pick","q":"limit","value":"1"}' >/dev/null
   cm command run agents.ask-doc-event session="$RATE" request=ask-1 event='{"op":"pick","q":"over","value":"1"}' >/dev/null
   aside_on "$BRIEF" "Dependency audit failed" "Why did the audit fail? Is one bump enough?"
   aside_on "$RATE" "Three numbers decide how the limiter behaves" "Why 10 a minute and not 20?"
 
-  open_session "$RATE"
-  snap agents 800x620
-
   open_session "$BRIEF"
   cm ui key 'cmd+]' --workspace "$(ws)" >/dev/null
   sleep 2
-  snap aside 1280x560
+  cm ui key 'cmd+shift+\' --workspace "$(ws)" >/dev/null
+  sleep 2
+  snap aside "$ROW"
+
+  open_session "$PORTCRON"
+  snap agents "$ROW"
 
   open_session "ask:$RATE/ask-1"
-  cm ui snapshot --workspace "$(ws)" --size 1280x800 --out "$OUT/snap/ask-size" >/dev/null 2>&1
+  cm ui snapshot --workspace "$(ws)" --size "$ROW" --out "$OUT/snap/ask-size" >/dev/null 2>&1
   sleep 2
-  cm ui scroll "ask:$RATE/ask-1" --dy 40 --workspace "$(ws)" >/dev/null
+  cm ui scroll "ask:$RATE/ask-1" --dy "$ASK_SCROLL" --workspace "$(ws)" >/dev/null
   sleep 3
-  snap ask-doc 1280x800
+  snap ask-doc "$ROW"
 
   open_session "run:$(jq -r .id "$OUT/graph-run.json")"
-  snap graph-row 800x560
+  snap graph "$ROW"
 
   focus backlog
-  task="$(cm --json command run backlog.list | jq -r '[(if type == "array" then . else .tasks end)[] | select(.title | startswith("Rate-limit")) | .id] | first // empty')"
-  [[ -n "$task" ]] && select_in backlog.sidebar tasks "$task"
-  snap backlog 800x620
+  select_in backlog.sidebar tasks "$FLAKY"
+  snap backlog "$ROW"
 
   focus cron
   select_in cron.sidebar jobs "$BRIEF_JOB"
-  snap cron 800x660
+  snap cron "$ROW"
 
   focus triggers
-  snap triggers 800x560
+  snap triggers "$ROW"
 
   focus wiki
-  select_in wiki.sidebar pages clubmate/notify/limits.md
-  snap wiki 800x560
+  select_in wiki.sidebar pages clubmate/release/checklist.md
+  snap wiki "$ROW"
 
   open_session "$RATE"
+  cm ui key 'cmd+[' --workspace "$(ws)" >/dev/null
+  sleep 2
   cm ui key 'cmd+]' --workspace "$(ws)" >/dev/null
   sleep 2
   snap hero 1280x800
@@ -292,12 +327,13 @@ step_demo() {
   git -C "$WS" log --oneline -1
   open_gate
   snap gate 1280x800
-  snap gate-row 800x560
+  snap gate-row "$ROW"
 }
 
 step_stop() {
   tapp stop "$NAME" >/dev/null 2>&1
   "$TREE/scripts/sim.sh" down "$SIM" >/dev/null 2>&1
+  "$TREE/scripts/sim.sh" down "$SIM_ROW" >/dev/null 2>&1
   return 0
 }
 
