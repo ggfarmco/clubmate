@@ -81,7 +81,7 @@ func digestFacts(entries []entry) []string {
 	cancelledTurns, deniedPermissions := 0, 0
 	var asked []string
 	for _, en := range entries {
-		for _, p := range en.presses {
+		for _, p := range en.pressed().presses {
 			asked = append(asked, askedFact(p))
 		}
 		switch en.Kind {

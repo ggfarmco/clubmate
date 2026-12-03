@@ -147,14 +147,17 @@ func (a *app) procExited(p *agentProc, reason string) {
 		}
 		running := s.running
 		s.proc = nil
-		if !s.busyLocked() && len(s.perms) == 0 {
+		asked := s.processPermsLocked()
+		if !s.busyLocked() && len(asked) == 0 {
 			s.mu.Unlock()
 			s.changed(changeUpdate, false)
 			continue
 		}
 		s.cutTurnLocked()
 		s.dropBackgroundLocked()
-		s.cancelPermissionsLocked()
+		for _, id := range asked {
+			s.cancelPermissionLocked(id)
+		}
 		s.endCallsLocked(false)
 		quiet := p.quiet.Load() || s.rec.closed()
 		var ended agentsapi.Turn
