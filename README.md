@@ -38,8 +38,8 @@ When an agent lands a change on `main` in this repo, it goes this way:
 1. A coder session works in its own worktree and branch.
 2. When it is done, it calls `git_land`. The **Landing into main** gate holds the landing and starts a fresh,
    read-only Opus reviewer (the `opus-review` graph) on exactly the tree that would land.
-3. The reviewer reports only confirmed bugs as `changes`, each as `file:line — what breaks`; nits and ideas go to
-   `deferred`. The coder fixes them and calls `git_land` again, and the gate reviews the new tree.
+3. The reviewer reports only confirmed P0 and P1 problems as `changes`, each as `P1 file:line — what breaks`; nits are
+   not reported at all. The coder fixes them and calls `git_land` again, and the gate reviews the new tree.
 4. On `approved`, `git_land` squashes the branch into one commit on `main` and adds the reviewer's summary to its message.
    After 2 rounds of changes, you decide. A change only in plain `.md` docs lands without a review (not agent instructions such as CLAUDE.md or skills, and not a file the code embeds).
 
