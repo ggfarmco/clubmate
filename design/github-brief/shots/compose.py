@@ -1,5 +1,4 @@
 import base64
-import json
 import os
 import shutil
 import subprocess
@@ -14,11 +13,17 @@ GH = TREE / ".github"
 FONTS = TREE / "client/ClubmateDocument/Sources/ClubmateDocument/Web"
 BG = "#161B17"
 EDGE = "#404742"
+BEZEL = "#0B0E0C"
+WINDOW_RADIUS = 24
 CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 
-ROWS = json.loads((HERE / "crops.json").read_text())
+ROWS = ["agents", "ask-doc", "aside", "backlog", "cron", "triggers", "wiki", "graph", "gate"]
+RAW_NAMES = {"gate": "gate-row"}
+JOIN = [580, 322, 1155, 32]
+PHONES = ["readme-phone-agents", "readme-phone-brief"]
+DEMO_RAW = ["mac-hero.png", "mac-gate.png", "mac-gate-reviewing.png", "phone-agents.png", "phone-answered.png", "phone-ask.png"]
 MASKS = {
-    "mac-gate-row.png": [495, 288, 1100, 66],
+    "mac-gate-row.png": [990, 290, 920, 66],
     "mac-gate.png": [990, 290, 1300, 34],
     "mac-gate-reviewing.png": [990, 290, 1300, 34],
 }
@@ -47,6 +52,43 @@ def hide_paths():
         bg = subprocess.run(["magick", "-quiet", str(src), "-format", f"%[pixel:p{{{x + w - 2},{y + 2}}}]", "info:"],
                             capture_output=True, text=True, check=True).stdout
         magick(src, "-fill", bg, "-draw", f"rectangle {x},{y} {x + w - 1},{y + h - 1}", src)
+        require_plain(src, x, y, min(w + 24, size(src)[0] - x), h)
+
+
+def require_plain(path, x, y, w, h):
+    colors = subprocess.run(["magick", "-quiet", str(path), "-crop", f"{w}x{h}+{x}+{y}", "+repage", "-format", "%k", "info:"],
+                            capture_output=True, text=True, check=True).stdout
+    if colors != "1":
+        sys.exit(f"{path.name}: {w}x{h}+{x}+{y} is not plain background: the layout moved, check MASKS and JOIN")
+
+
+def require_no_paths():
+    home = Path.home()
+    needles = [".worktrees", "github-shots", "/users/", f"/{home.name}/"]
+    if TREE.is_relative_to(home):
+        needles.append(f"~/{TREE.relative_to(home).parts[0]}")
+    names = {f"mac-{RAW_NAMES.get(r, r)}.png" for r in ROWS} | {f"{p}.png" for p in PHONES} | set(MASKS) | set(DEMO_RAW)
+    shots = sorted(p for p in (RAW / n for n in names) if p.exists())
+    out = subprocess.run(["swift", str(HERE / "ocr.swift"), *map(str, shots)], capture_output=True, text=True, check=True).stdout
+    for line in out.splitlines():
+        path, _, text = line.partition("\t")
+        if any(n.lower() in text.replace(" ", "").lower() for n in needles):
+            sys.exit(f"{Path(path).name}: a local path is visible: {text}")
+
+
+def join_wrapped_path(name):
+    src = RAW / name
+    left, top, bottom, height = JOIN
+    out = WORK / name
+    require_plain(src, left, bottom - height, size(src)[0] - left, height)
+    require_plain(src, left, top, size(src)[0] - left, height)
+    bg = subprocess.run(["magick", "-quiet", str(src), "-format", f"%[pixel:p{{{left + 2},{bottom - 2}}}]", "info:"],
+                        capture_output=True, text=True, check=True).stdout
+    w = size(src)[0] - left
+    below = WORK / "below.png"
+    magick(src, "-crop", f"{w}x{bottom - top - height}+{left}+{top + height}", "+repage", below)
+    magick(src, below, "-geometry", f"+{left}+{top}", "-composite", "-fill", bg, "-draw", f"rectangle {left},{bottom - height} {left + w - 1},{bottom - 1}", out)
+    return out
 
 
 def size(path):
@@ -55,34 +97,25 @@ def size(path):
     return int(w), int(h)
 
 
-def crop(name, spec):
-    src = RAW / spec["from"]
-    x, y, w, h = (v * 2 for v in spec["box"])
-    tmp = WORK / f"{name}-crop.png"
-    magick(src, "-crop", f"{w}x{h}+{x}+{y}", "+repage", "-background", BG, "-gravity", "west", "-extent", f"{w}x{h}", tmp)
-    if spec.get("cut"):
-        cy, ch = (v * 2 for v in spec["cut"])
-        magick(tmp, "-gravity", "north", "-chop", f"0x{ch}+0+{cy - y}", "+repage", tmp)
-        h -= ch
-    if spec.get("fade"):
-        fade = spec["fade"] * 2
-        grad = WORK / "grad.png"
-        magick("-size", f"{h}x{fade}", "gradient:white-black", "-rotate", "90", grad)
-        cover = WORK / "cover.png"
-        magick("-size", f"{fade}x{h}", f"xc:{BG}", grad, "-alpha", "off", "-compose", "CopyOpacity", "-composite", cover)
-        magick(tmp, cover, "-gravity", "east", "-compose", "Over", "-composite", tmp)
-    frame(tmp, GH / "shots" / f"{name}.png")
+def row(name):
+    shot = f"mac-{RAW_NAMES.get(name, name)}.png"
+    frame(join_wrapped_path(shot) if name == "gate" else RAW / shot, GH / "shots" / f"{name}.png", radius=WINDOW_RADIUS)
+
+
+def phone(shot):
+    screen = WORK / f"{shot}-screen.png"
+    magick(RAW / f"{shot}.png", "-resize", "804x1748!", "-alpha", "set", "(", "+clone", "-alpha", "transparent", "-fill", "white",
+           "-draw", "roundrectangle 0,0 803,1747 112,112", ")", "-compose", "DstIn", "-composite", screen)
+    out = WORK / f"{shot}-phone.png"
+    magick("-size", "832x1776", "xc:none", "-fill", EDGE, "-draw", "roundrectangle 0,0 831,1775 126,126",
+           "-fill", BEZEL, "-draw", "roundrectangle 2,2 829,1773 124,124", screen, "-geometry", "+14+14", "-compose", "Over", "-composite", out)
+    return out
 
 
 def phone_row():
     tmp = WORK / "phone-row.png"
-    parts = []
-    for i, shot in enumerate(["phone-agents", "phone-ask"]):
-        p = WORK / f"{shot}-r.png"
-        magick(RAW / f"{shot}.png", "-resize", "482x", "-alpha", "set", "(", "+clone", "-alpha", "transparent", "-fill", "white",
-               "-draw", "roundrectangle 0,0 481,1047 56,56", ")", "-compose", "DstIn", "-composite", p)
-        parts.append(p)
-    magick("-size", "1012x1100", f"xc:{BG}", parts[0], "-geometry", "+16+26", "-composite", parts[1], "-geometry", "+514+26", "-composite", tmp)
+    left, right = (phone(shot) for shot in PHONES)
+    magick("-size", "1760x1872", f"xc:{BG}", left, "-geometry", "+32+48", "-composite", right, "-geometry", "+896+48", "-composite", tmp)
     frame(tmp, GH / "shots" / "phone.png")
 
 
@@ -154,9 +187,10 @@ def main():
     (GH / "shots").mkdir(exist_ok=True)
     what = sys.argv[1:] or ["rows", "hero", "demo"]
     hide_paths()
+    require_no_paths()
     if "rows" in what:
-        for name, spec in ROWS.items():
-            crop(name, spec)
+        for name in ROWS:
+            row(name)
         phone_row()
     if "hero" in what:
         hero()

@@ -354,7 +354,7 @@
     "sessionUpdate": "agent_message_chunk",
     "content": {
      "type": "text",
-     "text": "## Morning brief\n\n- **3 landings** in `main` since yesterday; CI is green.\n- **Dependency audit failed** at 03:00: `golang.org/x/net` v0.30 has an advisory.\n- **Needs you:** *Rate-limit notifications* waits for a permission to run tests.\n- Backlog: 2 high tasks; *Flaky switcher test on CI* is the oldest.\n\nToday I would fix the audit first: it is one version bump."
+     "text": "## Morning brief\n\n- **3 landings** in `main` since yesterday; CI is green.\n- **Dependency audit failed** at 03:00: `golang.org/x/net` v0.30 has an advisory.\n- **Needs you:** *Rate-limit notifications* waits for your answers in a doc.\n- Backlog: 2 high tasks; *Flaky switcher test on CI* is the oldest.\n\nToday I would fix the audit first: it is one version bump."
     }
    }
   },
@@ -379,14 +379,14 @@
    }
   },
   {
-   "match": "flaky",
+   "match": "Task: fix the flaky switcher test",
    "update": {
     "sessionUpdate": "session_info_update",
     "title": "Fix flaky switcher test"
    }
   },
   {
-   "match": "flaky",
+   "match": "Task: fix the flaky switcher test",
    "update": {
     "sessionUpdate": "tool_call",
     "toolCallId": "f1",
@@ -396,17 +396,57 @@
    }
   },
   {
-   "match": "flaky",
+   "match": "Task: fix the flaky switcher test",
    "update": {
     "sessionUpdate": "tool_call",
     "toolCallId": "f2",
     "title": "go test -run TestSwitcher -count 50 ./client/...",
     "kind": "execute",
+    "status": "completed"
+   }
+  },
+  {
+   "match": "Task: fix the flaky switcher test",
+   "update": {
+    "sessionUpdate": "agent_message_chunk",
+    "content": {
+     "type": "text",
+     "text": "The test read the list before the filter settled. It now waits for the filtered rows, and **50 runs pass**. Committed."
+    }
+   }
+  },
+  {
+   "match": "Review the latest commits",
+   "update": {
+    "sessionUpdate": "tool_call",
+    "toolCallId": "q1",
+    "title": "git log -1 --stat",
+    "kind": "execute",
+    "status": "completed"
+   }
+  },
+  {
+   "match": "Review the latest commits",
+   "update": {
+    "sessionUpdate": "tool_call",
+    "toolCallId": "q2",
+    "title": "Read client/Clubmate/Windows/Switcher.swift",
+    "kind": "read",
+    "status": "completed"
+   }
+  },
+  {
+   "match": "Review the latest commits",
+   "update": {
+    "sessionUpdate": "tool_call",
+    "toolCallId": "q3",
+    "title": "go test -run TestSwitcher -count 200 ./client/...",
+    "kind": "execute",
     "status": "in_progress"
    }
   },
   {
-   "match": "flaky",
+   "match": "Review the latest commits",
    "sleep": 3600000
   },
   {
@@ -414,6 +454,34 @@
    "update": {
     "sessionUpdate": "session_info_update",
     "title": "Port cron to the shared scheduler"
+   }
+  },
+  {
+   "match": "Port cron",
+   "update": {
+    "sessionUpdate": "plan",
+    "entries": [
+     {
+      "content": "Read the cron plugin's timers",
+      "priority": "medium",
+      "status": "completed"
+     },
+     {
+      "content": "Move them to the shared scheduler",
+      "priority": "medium",
+      "status": "completed"
+     },
+     {
+      "content": "Cover a missed run with a test",
+      "priority": "medium",
+      "status": "in_progress"
+     },
+     {
+      "content": "Run go test ./plugins/cron",
+      "priority": "medium",
+      "status": "pending"
+     }
+    ]
    }
   },
   {
@@ -431,7 +499,34 @@
    "update": {
     "sessionUpdate": "tool_call",
     "toolCallId": "p2",
-    "title": "go build ./plugins/cron",
+    "title": "Search time.NewTimer in plugins/cron",
+    "kind": "search",
+    "status": "completed",
+    "rawInput": {
+     "pattern": "time.NewTimer",
+     "path": "plugins/cron"
+    },
+    "rawOutput": {
+     "numFiles": 2
+    }
+   }
+  },
+  {
+   "match": "Port cron",
+   "update": {
+    "sessionUpdate": "agent_message_chunk",
+    "content": {
+     "type": "text",
+     "text": "Cron now takes its timers from the **shared scheduler**:\n\n- one timer wheel for every job\n- a missed run still fires once at start\n\nNext I cover the missed run with a test."
+    }
+   }
+  },
+  {
+   "match": "Port cron",
+   "update": {
+    "sessionUpdate": "tool_call",
+    "toolCallId": "p3",
+    "title": "go test ./plugins/cron",
     "kind": "execute",
     "status": "in_progress"
    }
@@ -453,7 +548,7 @@
     "sessionUpdate": "agent_message_chunk",
     "content": {
      "type": "text",
-     "text": "Bumped the pinned ghostty rev and rebuilt GhosttyKit; `make app` is green."
+     "text": "Bumped `golang.org/x/net` to **v0.31**. `go test ./...` passes."
     }
    }
   }

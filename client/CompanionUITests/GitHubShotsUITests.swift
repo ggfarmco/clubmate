@@ -33,13 +33,27 @@ final class GitHubShotsUITests: XCTestCase {
         let row = app.staticTexts[title].firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 30 * scale))
         steady()
-        shot("phone-agents")
+        if env["GITHUB_ROW"] != nil {
+            shot("readme-phone-agents")
+            app.staticTexts["Morning brief"].firstMatch.tap()
+            let reply = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Today I would fix")).firstMatch
+            XCTAssertTrue(reply.waitForExistence(timeout: 20 * scale))
+            steady()
+            shot("readme-phone-brief")
+            return
+        }
+        let answering = env["GITHUB_ANSWER"] != nil
+        if !answering {
+            shot("phone-agents")
+        }
 
         row.tap()
         let open = app.buttons["askdoc.card.open"].firstMatch
         XCTAssertTrue(open.waitForExistence(timeout: 20 * scale))
         steady()
-        shot("phone-ask")
+        if !answering {
+            shot("phone-ask")
+        }
 
         open.tap()
         XCTAssertTrue(app.buttons["askdoc.answer.send"].waitForExistence(timeout: 20 * scale))
@@ -49,9 +63,14 @@ final class GitHubShotsUITests: XCTestCase {
         }
         XCTAssertTrue(choice.exists)
         steady()
-        shot("phone-askdoc")
-
-        guard env["GITHUB_ANSWER"] != nil else { return }
+        guard answering else {
+            shot("phone-askdoc")
+            return
+        }
+        for _ in 0..<12 where choice.frame.maxY > app.frame.height * 0.75 {
+            app.webViews.firstMatch.swipeUp(velocity: .slow)
+        }
+        XCTAssertLessThan(choice.frame.maxY, app.frame.height * 0.75)
         choice.tap()
         let send = app.buttons["askdoc.answer.send"].firstMatch
         XCTAssertTrue(send.waitForExistence(timeout: 20 * scale))
