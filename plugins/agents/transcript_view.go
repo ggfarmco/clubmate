@@ -40,7 +40,7 @@ var (
 	optionLabels     = map[string]string{"allow_once": "Allow once", "allow_always": "Always allow…", "reject_once": "Reject", "reject_always": "Always reject"}
 	permissionKinds  = []string{"allow_once", "allow_always", "reject_once", "reject_always"}
 	idRefRe          = regexp.MustCompile(` \((?:agt|gr)_[0-9A-Za-z]+\)`)
-	transcriptHintRe = regexp.MustCompile(` Read its full transcript with agents\.transcript session=\S+ when this summary is not enough\.`)
+	transcriptHintRe = regexp.MustCompile(` Read its full transcript with agents[._]transcript session=\S+ when this summary is not enough\.`)
 	allowCommandsRe  = regexp.MustCompile(`don't ask again for (.+) commands$`)
 	listSplitRe      = regexp.MustCompile(`,? and |, `)
 	titleVerbs       = map[string][]string{"execute": {"Run"}, "edit": {"Write", "Edit"}, "delete": {"Delete"}, "move": {"Move"}, "read": {"Read"}, "fetch": {"Fetch"}}

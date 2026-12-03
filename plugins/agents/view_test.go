@@ -1350,6 +1350,8 @@ func TestShownPromptDropsIDs(t *testing.T) {
 	assert.Equal(t, `[Clubmate] Child "Fix tests" is done.`, shownPrompt(`[Clubmate] Child "Fix tests" (agt_a928b82b8bcb94ab) is done.`))
 	head := fmt.Sprintf(handoffHead, "Old", "agt_0123abcd", "/r/a", "agt_0123abcd")
 	assert.Equal(t, `[Clubmate handoff] You continue agent session "Old" in /r/a; it is closed now.`, shownPrompt(head))
+	stored := `[Clubmate handoff] You continue agent session "Old" (agt_0123abcd) in /r/a; it is closed now. Read its full transcript with agents.transcript session=agt_0123abcd when this summary is not enough.`
+	assert.Equal(t, `[Clubmate handoff] You continue agent session "Old" in /r/a; it is closed now.`, shownPrompt(stored))
 }
 
 func TestReviewStatusYieldsToAsks(t *testing.T) {

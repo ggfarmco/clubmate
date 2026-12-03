@@ -39,7 +39,7 @@ func TestHandoffBrief(t *testing.T) {
 			"",
 			[]string{
 				`continue agent session "Refunds" (agt_1) in /r/a`,
-				"agents.transcript session=agt_1",
+				"agents_transcript session=agt_1",
 				"Task (turn 1):\nfix refunds",
 				"Last prompt (turn 2):\n" + strings.Repeat("é", handoffPieceLimit) + "…",
 				"Last reply (turn 1):\nfixed",
