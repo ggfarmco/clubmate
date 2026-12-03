@@ -179,7 +179,7 @@ func (p *askParser) blockEl(n *html.Node, top bool) string {
 	case "hr":
 		p.attrs(n)
 		return "<hr>"
-	case "cm-ask", "cm-remark", "cm-chart", "cm-code":
+	case "cm-ask", "cm-remark", "cm-chart", "cm-code", "cm-board":
 		if !top {
 			p.bad(n, "<%s> must stand directly in the document, not inside <%s>: close the open element first", n.Data, n.Parent.Data)
 			return ""
@@ -551,7 +551,7 @@ func (p *askParser) figure(n *html.Node, top bool) string {
 		case c.Type == html.TextNode && blank(c.Data):
 		case c.Type == html.ElementNode && c.Data == "figcaption":
 			caption = c
-		case c.Type == html.ElementNode && (c.Data == "cm-chart" || c.Data == "svg" || c.Data == "img" || c.Data == "pre" && hasClass(c, "mermaid")):
+		case c.Type == html.ElementNode && (c.Data == "cm-chart" || c.Data == "cm-board" || c.Data == "svg" || c.Data == "img" || c.Data == "pre" && hasClass(c, "mermaid")):
 			visuals = append(visuals, c)
 		default:
 			rest = append(rest, c)
@@ -566,7 +566,7 @@ func (p *askParser) figure(n *html.Node, top bool) string {
 	switch {
 	case len(visuals) == 1 && len(rest) == 0:
 		if !top {
-			p.bad(n, "<figure> with a chart, diagram, drawing or image must stand directly in the document")
+			p.bad(n, "<figure> with a chart, diagram, drawing, board or image must stand directly in the document")
 			return ""
 		}
 		var ids []string
@@ -575,7 +575,7 @@ func (p *askParser) figure(n *html.Node, top bool) string {
 		}
 		return p.visual(visuals[0], caption, ids)
 	case len(visuals) > 0:
-		p.bad(n, "<figure> holds one chart, diagram, drawing or image and a <figcaption>, nothing else")
+		p.bad(n, "<figure> holds one chart, diagram, drawing, board or image and a <figcaption>, nothing else")
 		return ""
 	}
 	id := p.take("figure", textOf(n, nil))

@@ -384,3 +384,18 @@ func TestAskHandOverFillsOnlyOpenQuestionsOfTheNewerDoc(t *testing.T) {
 	}
 	assert.Equal(t, from.liveComments(), into.liveComments())
 }
+
+func TestAskAllowedFollowsLinksAndKeepsFilesNotWrittenYet(t *testing.T) {
+	worktree, outside := t.TempDir(), t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(outside, "secret.html"), []byte("<p>x</p>"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(worktree, "board.html"), []byte("<p>x</p>"), 0o600))
+	require.NoError(t, os.Symlink(filepath.Join(outside, "secret.html"), filepath.Join(worktree, "link.html")))
+
+	require.NoError(t, os.Symlink(filepath.Join(outside, "gone.html"), filepath.Join(worktree, "dangling.html")))
+	allowed := askAllowed(nil, worktree)
+
+	assert.True(t, allowed(filepath.Join(worktree, "board.html")))
+	assert.True(t, allowed(filepath.Join(worktree, "later", "notes.html")))
+	assert.False(t, allowed(filepath.Join(worktree, "link.html")))
+	assert.False(t, allowed(filepath.Join(worktree, "dangling.html")))
+}

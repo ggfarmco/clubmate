@@ -63,6 +63,7 @@ func tagTable() map[string]map[string]bool {
 	t["cm-option"] = set("label", "recommended")
 	t["cm-chart"] = with("type", "title", "unit")
 	t["cm-code"] = with("src", "lines", "ref", "title")
+	t["cm-board"] = with("src", "width", "height", "alt", "title")
 	return t
 }
 

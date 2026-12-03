@@ -14,6 +14,12 @@ type AskOptions struct {
 	Path    string
 	Allowed func(abs string) bool
 	Excerpt func(src, ref string, from, to int) (Excerpt, error)
+	Board   func(abs string, width, height, maxBytes int) (Board, error)
+}
+
+type Board struct {
+	PNG    []byte
+	Broken int
 }
 
 type Excerpt struct {

@@ -119,6 +119,7 @@ func NewServer(svc *core.Service, b *bus.Bus, opts ...ServerOption) *Server {
 	maps.Copy(s.methods, s.debugMethods())
 	maps.Copy(s.methods, s.notifyMethods())
 	maps.Copy(s.methods, s.browserMethods())
+	maps.Copy(s.methods, s.boardMethods())
 	maps.Copy(s.methods, s.processMethods())
 	maps.Copy(s.methods, s.testModeMethods())
 	maps.Copy(s.methods, s.testAppMethods())

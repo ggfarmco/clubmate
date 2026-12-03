@@ -13,6 +13,7 @@ public final class CoreClient {
     public var keyHandler: (@MainActor (KeyRequest) async throws -> [String])?
     public var pointerHandler: (@MainActor (PointerRequest) async throws -> PointerResult)?
     public var browserHandler: (@MainActor (BrowserCall) async throws -> JSONValue)?
+    public var boardHandler: (@MainActor (BoardRenderRequest) async throws -> BoardRenderReply)?
     private var pressCaller: String?
     private var withdrawals = Withdrawals()
 
@@ -243,6 +244,9 @@ public final class CoreClient {
         case "browser.call":
             await answerTest(request, browserHandler)
             return
+        case "board.render":
+            await answerTest(request, boardHandler)
+            return
         case "ui.report":
             await answerReport(request)
             return
@@ -290,6 +294,8 @@ public final class CoreClient {
         } catch let error as TestModeError {
             try? await connection.replyError(id: request.id, code: -32000, message: error.message)
         } catch let error as BrowserError {
+            try? await connection.replyError(id: request.id, code: -32000, message: error.message)
+        } catch let error as BoardRenderError {
             try? await connection.replyError(id: request.id, code: -32000, message: error.message)
         } catch {
             try? await connection.replyError(id: request.id, code: -32000, message: "\(error)")

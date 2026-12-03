@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
+	"os"
 	"os/exec"
 	"path"
 	"path/filepath"
@@ -37,15 +39,18 @@ const (
 	askRefTTL       = 5 * time.Second
 	askHeadRef      = "HEAD"
 	askGitNotFound  = 128
+
+	boardRenderMethod = "board.render"
 )
 
 var (
-	errAskNotHTML  = errors.New("an ask doc is an .html file")
-	errAskNoNext   = errors.New("no other session waits for you")
-	errAskOpen     = errors.New("questions are still open")
-	errAskPath     = errors.New("an excerpt's file is relative to the worktree and stays inside it")
-	errAskNoFile   = errors.New("the file is not in this commit")
-	errAskNoCommit = errors.New("the ref is not a commit")
+	errAskNotHTML    = errors.New("an ask doc is an .html file")
+	errAskBoardScope = errors.New("the board is not in this workspace (a link that points out of it does not count)")
+	errAskNoNext     = errors.New("no other session waits for you")
+	errAskOpen       = errors.New("questions are still open")
+	errAskPath       = errors.New("an excerpt's file is relative to the worktree and stays inside it")
+	errAskNoFile     = errors.New("the file is not in this commit")
+	errAskNoCommit   = errors.New("the ref is not a commit")
 )
 
 type askDocArgs struct {
@@ -175,7 +180,7 @@ func (a *app) askDocCommand(ctx context.Context, cmd pluginsdk.CommandRun, args 
 	if read.Kind != "artifact" || len(read.HTML) > docrender.MaxAskBytes {
 		return nil, errAskNotHTML
 	}
-	doc, err := docrender.ParseAsk([]byte(read.HTML), docrender.AskOptions{Path: read.Path, Allowed: askAllowed(w.Paths(), rec.Worktree), Excerpt: askExcerptReader(ctx, rec.Worktree)})
+	doc, err := docrender.ParseAsk([]byte(read.HTML), docrender.AskOptions{Path: read.Path, Allowed: askAllowed(w.Paths(), rec.Worktree), Excerpt: askExcerptReader(ctx, rec.Worktree), Board: a.askBoardReader(ctx, cmd.WorkspaceID, w.Paths(), rec.Worktree)})
 	if err != nil {
 		return nil, err
 	}
@@ -227,25 +232,87 @@ func (a *app) selectedIs(workspace, id string) bool {
 	return p.selected == id
 }
 
-func askAllowed(folders []string, worktree string) func(string) bool {
-	roots := append(slices.Clone(folders), worktree)
-	for _, r := range roots {
+func askRealRoots(folders []string, worktree string) []string {
+	var roots []string
+	for _, r := range append(slices.Clone(folders), worktree) {
 		if real, err := filepath.EvalSymlinks(r); err == nil {
 			roots = append(roots, real)
 		}
 	}
-	return func(abs string) bool {
-		files := []string{filepath.Clean(abs)}
-		if real, err := filepath.EvalSymlinks(abs); err == nil {
-			files = append(files, real)
-		}
-		return slices.ContainsFunc(roots, func(r string) bool {
-			return r != "" && slices.ContainsFunc(files, func(f string) bool {
-				rel, err := filepath.Rel(r, f)
-				return err == nil && filepath.IsLocal(rel)
-			})
-		})
+	return roots
+}
+
+func askRealIn(abs string, roots []string) (string, string, bool) {
+	real, ok := askRealPath(filepath.Clean(abs))
+	if !ok {
+		return "", "", false
 	}
+	root := askBoardRoot(real, roots)
+	return real, root, root != ""
+}
+
+func askRealPath(p string) (string, bool) {
+	if real, err := filepath.EvalSymlinks(p); err == nil {
+		return real, true
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return "", false
+	}
+	if _, err := os.Lstat(p); err == nil {
+		return "", false
+	}
+	dir := filepath.Dir(p)
+	if dir == p {
+		return "", false
+	}
+	real, ok := askRealPath(dir)
+	return filepath.Join(real, filepath.Base(p)), ok
+}
+
+func askAllowed(folders []string, worktree string) func(string) bool {
+	roots := askRealRoots(folders, worktree)
+	return func(abs string) bool {
+		_, _, ok := askRealIn(abs, roots)
+		return ok
+	}
+}
+
+type boardRenderArgs struct {
+	WorkspaceID string `json:"workspaceId"`
+	Path        string `json:"path"`
+	Root        string `json:"root"`
+	Width       int    `json:"width"`
+	Height      int    `json:"height,omitempty"`
+	MaxBytes    int    `json:"maxBytes"`
+}
+
+type boardRenderResult struct {
+	PNG    []byte `json:"png"`
+	Broken int    `json:"broken"`
+}
+
+func (a *app) askBoardReader(ctx context.Context, workspaceID string, folders []string, worktree string) func(abs string, width, height, maxBytes int) (docrender.Board, error) {
+	return func(abs string, width, height, maxBytes int) (docrender.Board, error) {
+		real, root, ok := askRealIn(abs, askRealRoots(folders, worktree))
+		if !ok {
+			return docrender.Board{}, errAskBoardScope
+		}
+		var out boardRenderResult
+		args := boardRenderArgs{WorkspaceID: workspaceID, Path: real, Root: root, Width: width, Height: height, MaxBytes: maxBytes}
+		if err := a.host.Call(ctx, boardRenderMethod, args, &out); err != nil {
+			return docrender.Board{}, err
+		}
+		return docrender.Board{PNG: out.PNG, Broken: out.Broken}, nil
+	}
+}
+
+func askBoardRoot(abs string, roots []string) string {
+	best := ""
+	for _, r := range roots {
+		if rel, err := filepath.Rel(r, abs); err == nil && filepath.IsLocal(rel) && len(r) > len(best) {
+			best = r
+		}
+	}
+	return best
 }
 
 func askGitMissing(err, missing error) error {

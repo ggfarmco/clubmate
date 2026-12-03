@@ -1,6 +1,7 @@
 package docrender_test
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -382,4 +383,74 @@ func TestParseAskKeepsLinesAfterANestedTable(t *testing.T) {
 	got := problems(t, context+`<table><tr><td><table><tr><td>in</td></tr></table><b>after</b></td></tr></table><script>x</script>`+question)
 	require.NotEmpty(t, got)
 	assert.True(t, strings.HasPrefix(got[0], "line 2: "), got[0])
+}
+
+type boardCall struct {
+	abs                     string
+	width, height, maxBytes int
+}
+
+func boardDoc(t *testing.T, src string, draw func(abs string, width, height, maxBytes int) (docrender.Board, error)) (docrender.AskDoc, string, error) {
+	t.Helper()
+	dir := resolved(t, t.TempDir())
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "board.html"), []byte("<p>board</p>"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "board.txt"), []byte("x"), 0o600))
+	opts := docrender.AskOptions{Path: filepath.Join(dir, "doc.html"), Allowed: func(abs string) bool { return strings.HasPrefix(abs, dir) }, Board: draw}
+	doc, err := docrender.ParseAsk([]byte(src), opts)
+	return doc, dir, err
+}
+
+func TestParseAskDrawsABoardAsAnImageFigure(t *testing.T) {
+	var got []boardCall
+	draw := func(abs string, width, height, maxBytes int) (docrender.Board, error) {
+		got = append(got, boardCall{abs, width, height, maxBytes})
+		return docrender.Board{PNG: []byte("\x89PNG\r\n\x1a\nboard"), Broken: len(got) - 1}, nil
+	}
+	src := context + `<figure><cm-board id="hero" src="board.html" width="1600" title="Hero A"></cm-board><figcaption>Variant A</figcaption></figure>` +
+		`<cm-board src="board.html" height="900" alt="Variant B"></cm-board>` +
+		`<cm-ask id="q" header="Pick" about="hero">Which?<cm-option label="A">a</cm-option><cm-option label="B">b</cm-option></cm-ask>`
+
+	doc, dir, err := boardDoc(t, src, draw)
+
+	require.NoError(t, err)
+	assert.Equal(t, []boardCall{
+		{filepath.Join(dir, "board.html"), 1600, 0, docrender.MaxImage},
+		{filepath.Join(dir, "board.html"), 1260, 900, docrender.MaxImage},
+	}, got)
+	assert.Equal(t, "f1", doc.Questions[0].About)
+	assert.Equal(t, 2, strings.Count(doc.Body, `data-kind="image"`))
+	assert.Contains(t, doc.Body, `<img src="data:image/png;base64,iVBORw0KGgpib2FyZA==" alt="Hero A">`)
+	assert.Contains(t, doc.Body, `<figcaption>Variant A</figcaption>`)
+	assert.Equal(t, []string{"Hero A", "Variant B"}, []string{doc.Figures[0].Title, doc.Figures[1].Title})
+	require.Len(t, doc.Warnings, 1)
+	assert.Contains(t, doc.Warnings[0], "1 images did not load")
+}
+
+func TestParseAskRefusesABoardItCannotDraw(t *testing.T) {
+	png := docrender.Board{PNG: []byte("\x89PNG\r\n\x1a\n")}
+	fine := func(string, int, int, int) (docrender.Board, error) { return png, nil }
+	for name, tc := range map[string]struct {
+		tag  string
+		draw func(string, int, int, int) (docrender.Board, error)
+		want string
+	}{
+		"outside the scope": {`<cm-board src="../other.html">`, fine, "is not in the doc scope"},
+		"an external URL":   {`<cm-board src="https://x.test/b.html">`, fine, "never an external URL"},
+		"not an html file":  {`<cm-board src="board.txt">`, fine, "is not an .html file"},
+		"a missing file":    {`<cm-board src="gone.html">`, fine, "is not a file"},
+		"a bad width":       {`<cm-board src="board.html" width="50">`, fine, `width="50" is not a whole number of 320 to 4000`},
+		"no app to draw":    {`<cm-board src="board.html">`, nil, "no app is available here"},
+		"a drawing failure": {`<cm-board src="board.html">`, func(string, int, int, int) (docrender.Board, error) {
+			return docrender.Board{}, errors.New("page did not load")
+		}, "could not be drawn: page did not load"},
+		"a picture too large": {`<cm-board src="board.html">`, func(_ string, _, _, limit int) (docrender.Board, error) {
+			return docrender.Board{PNG: make([]byte, limit+1)}, nil
+		}, "is too large as a picture"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, _, err := boardDoc(t, context+tc.tag+"</cm-board>"+question, tc.draw)
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), tc.want)
+		})
+	}
 }

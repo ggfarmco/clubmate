@@ -4,6 +4,7 @@ import Observation
 import SwiftUI
 import WebKit
 
+import ClubmateDocument
 import ClubmateKit
 
 @MainActor
@@ -285,6 +286,17 @@ final class AppModel {
         client.browserHandler = { [weak self] call in
             guard let self else { throw ClubmateError.notRunning }
             return try await self.browser.handle(call)
+        }
+        client.boardHandler = { request in
+            do {
+                let url = URL(fileURLWithPath: request.path)
+                let image = try await BoardRenderer.shared.render(file: url, root: URL(fileURLWithPath: request.root, isDirectory: true), width: request.width, height: request.height, maxBytes: request.maxBytes)
+                return BoardRenderReply(png: image.png, width: image.width, height: image.height, broken: image.broken)
+            } catch let error as BoardError {
+                throw BoardRenderError(message: error.description)
+            } catch {
+                throw BoardRenderError(message: "the page could not be drawn: \(error.localizedDescription)")
+            }
         }
         if TestMode.current {
             client.snapshotHandler = { try await TestHarness.shared.snapshot($0) }

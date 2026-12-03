@@ -199,6 +199,10 @@ func (p *askParser) visual(n *html.Node, caption *html.Node, ids []string) strin
 		if !p.imageFrame(n, &f) {
 			return ""
 		}
+	case n.Data == "cm-board":
+		if !p.boardFrame(n, &f) {
+			return ""
+		}
 	}
 	if len(f.refs) > 1 {
 		p.bad(n, "<%s> and its <figure> both have an id (%q, %q): give the id to one of them", n.Data, f.refs[0], f.refs[1])
