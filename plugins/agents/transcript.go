@@ -169,22 +169,23 @@ type entry struct {
 	At          time.Time                `json:"at,omitzero"`
 	AnsweredAt  time.Time                `json:"answeredAt,omitzero"`
 
-	Compaction *compaction       `json:"compaction,omitempty"`
-	Doc        string            `json:"doc,omitempty"`
-	DocLinks   map[string]string `json:"docLinks,omitempty"`
-	DocCards   []sdui.DocCard    `json:"docCards,omitempty"`
-	AskDocs    []sdui.DocCard    `json:"questionDocs,omitempty"`
-	Images     []sdui.ImageRef   `json:"images,omitempty"`
-	ImageLinks map[string]string `json:"imageLinks,omitempty"`
-	TaskLinks  map[string]string `json:"taskLinks,omitempty"`
-	Hidden     bool              `json:"hidden,omitempty"`
-	Open       bool              `json:"open,omitempty"`
-	Handoff    *handoffMark      `json:"handoff,omitempty"`
-	Voice      *voicePrompt      `json:"voice,omitempty"`
-	Review     *reviewSent       `json:"review,omitempty"`
-	Gate       *gateMessage      `json:"gateMessage,omitempty"`
-	Call       *callBlock        `json:"gate,omitempty"`
-	HeldCalls  []*entry          `json:"heldCalls,omitempty"`
+	Compaction *compaction         `json:"compaction,omitempty"`
+	Doc        string              `json:"doc,omitempty"`
+	DocLinks   map[string]string   `json:"docLinks,omitempty"`
+	DocCards   []sdui.DocCard      `json:"docCards,omitempty"`
+	AskDocs    []sdui.DocCard      `json:"questionDocs,omitempty"`
+	Images     []sdui.ImageRef     `json:"images,omitempty"`
+	ImageLinks map[string]string   `json:"imageLinks,omitempty"`
+	CodeLinks  map[string]codeLink `json:"codeLinks,omitempty"`
+	TaskLinks  map[string]string   `json:"taskLinks,omitempty"`
+	Hidden     bool                `json:"hidden,omitempty"`
+	Open       bool                `json:"open,omitempty"`
+	Handoff    *handoffMark        `json:"handoff,omitempty"`
+	Voice      *voicePrompt        `json:"voice,omitempty"`
+	Review     *reviewSent         `json:"review,omitempty"`
+	Gate       *gateMessage        `json:"gateMessage,omitempty"`
+	Call       *callBlock          `json:"gate,omitempty"`
+	HeldCalls  []*entry            `json:"heldCalls,omitempty"`
 
 	AskDoc *askDocEntry `json:"askDoc,omitempty"`
 
@@ -396,7 +397,7 @@ func derivable(en *entry, opened map[int]bool) bool {
 	switch {
 	case en.Kind == entryOpenItems, en.Kind == entryAgent && opened[en.Turn]:
 		return true
-	case len(en.taskIDs) > 0, len(en.DocLinks) > 0, len(en.DocCards) > 0, len(en.Images) > 0, len(en.ImageLinks) > 0:
+	case len(en.taskIDs) > 0, len(en.DocLinks) > 0, len(en.DocCards) > 0, len(en.Images) > 0, len(en.ImageLinks) > 0, len(en.CodeLinks) > 0:
 		return true
 	case en.Compaction != nil:
 		return en.Compaction.Status == compactionRunning

@@ -27,6 +27,7 @@ struct ProseLinks: Hashable {
     var docs: [String: String] = [:]
     var images: [String: String] = [:]
     var tasks: [String: String] = [:]
+    var code: [String: CodeLink] = [:]
 }
 
 struct MarkdownText: View, Equatable {
@@ -35,6 +36,7 @@ struct MarkdownText: View, Equatable {
     var links = ProseLinks()
     var openDoc: ((String) -> Void)?
     var openImage: ((String) -> Void)?
+    var openCode: ((CodeLink) -> Void)?
 
     nonisolated static func == (lhs: MarkdownText, rhs: MarkdownText) -> Bool {
         lhs.text == rhs.text && lhs.muted == rhs.muted && lhs.links == rhs.links
@@ -47,7 +49,7 @@ struct MarkdownText: View, Equatable {
             ForEach(Array(MarkdownSection.split(Markdown.blocks(text)).enumerated()), id: \.offset) { _, section in
                 switch section {
                 case .prose(let blocks):
-                    ProseText(content: theme.prose(blocks, muted: muted, links: links), linkColor: NSColor(theme.accent), openDoc: openDoc, openImage: openImage)
+                    ProseText(content: theme.prose(blocks, muted: muted, links: links), linkColor: NSColor(theme.accent), openDoc: openDoc, openImage: openImage, openCode: openCode)
                 case .code(let language, let text):
                     CodeBlock(language: language, text: text)
                 case .mermaid(let source):
@@ -200,7 +202,7 @@ extension Theme {
     }
 
     private func paragraph(_ text: String, font: NSFont, color: NSColor, indent: CGFloat, before: CGFloat, links: ProseLinks) -> NSAttributedString {
-        let source = Markdown.inline(text, docLinks: links.docs, imageLinks: links.images, taskLinks: links.tasks)
+        let source = Markdown.inline(text, docLinks: links.docs, imageLinks: links.images, taskLinks: links.tasks, codeLinks: links.code)
         let result = NSMutableAttributedString()
         for run in source.runs {
             let intent = run.inlinePresentationIntent ?? []
@@ -213,7 +215,7 @@ extension Theme {
                 attributes[.backgroundColor] = NSColor(pressed)
             }
             if intent.contains(.strikethrough) { attributes[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
-            if let link = run.link, MarkdownLinkPolicy.allows(link) || MarkdownDocLink.target(link) != nil || MarkdownImageLink.target(link) != nil { attributes[.link] = link }
+            if let link = run.link, MarkdownLinkPolicy.allows(link) || MarkdownDocLink.target(link) != nil || MarkdownImageLink.target(link) != nil || MarkdownCodeLink.target(link) != nil { attributes[.link] = link }
             if let link = run.link, let id = MarkdownDocLink.target(link).flatMap(MarkdownTaskLink.id), let title = links.tasks[String(id)] { attributes[.toolTip] = title }
             let piece = NSMutableAttributedString(string: String(source[run.range].characters), attributes: attributes)
             if !intent.contains(.code) { markNumbers(in: piece) }
@@ -319,10 +321,12 @@ private struct ProseText: NSViewRepresentable {
     let linkColor: NSColor
     let openDoc: ((String) -> Void)?
     var openImage: ((String) -> Void)?
+    var openCode: ((CodeLink) -> Void)?
 
     final class Coordinator: NSObject, NSTextViewDelegate {
         var openDoc: ((String) -> Void)?
         var openImage: ((String) -> Void)?
+        var openCode: ((CodeLink) -> Void)?
 
         func textView(_ textView: NSTextView, clickedOnLink link: Any, at charIndex: Int) -> Bool {
             guard let url = link as? URL else { return false }
@@ -330,6 +334,8 @@ private struct ProseText: NSViewRepresentable {
                 openDoc?(target)
             } else if let path = MarkdownImageLink.target(url) {
                 openImage?(path)
+            } else if let code = MarkdownCodeLink.target(url) {
+                openCode?(code)
             } else {
                 return false
             }
@@ -360,6 +366,7 @@ private struct ProseText: NSViewRepresentable {
         view.askAside = context.environment.askAside
         context.coordinator.openDoc = openDoc
         context.coordinator.openImage = openImage
+        context.coordinator.openCode = openCode
         view.linkTextAttributes = [.foregroundColor: linkColor, .cursor: NSCursor.pointingHand]
         guard let storage = view.textStorage, !storage.isEqual(to: content) else { return }
         storage.setAttributedString(content)

@@ -594,6 +594,9 @@ func buildEntryNode(sc screen, en *entry, sha string) (sdui.Node, bool) {
 		if en.Kind == entryAgent && len(en.ImageLinks) > 0 {
 			n.Props["imageLinks"] = en.ImageLinks
 		}
+		if en.Kind == entryAgent && len(en.CodeLinks) > 0 {
+			n.Props["codeLinks"] = en.CodeLinks
+		}
 		if en.Kind == entryAgent && len(en.TaskLinks) > 0 {
 			n.Props["taskLinks"] = en.TaskLinks
 		}

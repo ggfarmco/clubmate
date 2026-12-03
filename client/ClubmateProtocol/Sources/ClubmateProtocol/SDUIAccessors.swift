@@ -937,6 +937,10 @@ extension SDUINode {
         props["taskLinks"]?.objectValue?.compactMapValues(\.stringValue) ?? [:]
     }
 
+    public var codeLinks: [String: CodeLink] {
+        props["codeLinks"]?.objectValue?.compactMapValues { CodeLink($0) } ?? [:]
+    }
+
     public func items() -> [SDUIItem] {
         props["items"]?.arrayValue?.compactMap(SDUIItem.init) ?? []
     }

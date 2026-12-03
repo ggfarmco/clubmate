@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	internalsdui "clubmate/internal/sdui"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/agents/acp"
 )
@@ -161,7 +162,7 @@ func TestDocLinksResolveWhenTheTurnEnds(t *testing.T) {
 		require.NoError(t, os.WriteFile(p, []byte("x"), 0o600))
 	}
 	report := filepath.Join(wt, "out", "report.html")
-	text := "See [the plan](docs/plan.md#goals), `docs/plan.md`, [report](" + report + "), [web](https://x.dev/a.md), [gone](docs/missing.md), `main.go`, `docs/`, `~/notes.md`.\n\n```\ndocs/plan.md\n```\n"
+	text := "See [the plan](docs/plan.md#goals), `docs/plan.md`, [report](" + report + "), [web](https://x.dev/a.md), [gone](docs/missing.md), `main.go`, `main.go:3`, `docs/`, `~/notes.md`.\n\n```\ndocs/plan.md\n```\n"
 	chunk, err := json.Marshal(map[string]any{"turn": 1, "kind": "session/update", "payload": map[string]any{"sessionUpdate": "agent_message_chunk", "content": map[string]string{"type": "text", "text": text}}})
 	require.NoError(t, err)
 	lines := []string{`{"turn":1,"kind":"session/prompt","payload":{"prompt":[{"type":"text","text":"go"}]}}`, string(chunk)}
@@ -190,6 +191,36 @@ func TestDocLinksResolveWhenTheTurnEnds(t *testing.T) {
 	assert.Equal(t, after.Entries[0].DocLinks, node.Props["docLinks"])
 	assert.Len(t, after.Entries[0].DocCards, 3)
 	assert.Equal(t, after.Entries[0].DocCards, node.Props["docCards"])
+	assert.Equal(t, map[string]codeLink{"main.go:3": {Path: filepath.Join(wt, "main.go"), Line: 3}}, after.Entries[0].CodeLinks)
+	assert.Equal(t, after.Entries[0].CodeLinks, node.Props["codeLinks"])
+	require.NoError(t, internalsdui.Validate(node))
+}
+
+func TestCodeLinksNeedALineAndAFile(t *testing.T) {
+	t.Parallel()
+	wt := t.TempDir()
+	for _, p := range []string{filepath.Join(wt, "plugins", "x", "y.go"), filepath.Join(wt, "main.go"), filepath.Join(wt, "docs", "plan.md")} {
+		require.NoError(t, os.MkdirAll(filepath.Dir(p), 0o755))
+		require.NoError(t, os.WriteFile(p, []byte("x"), 0o600))
+	}
+	writePNG(t, filepath.Join(wt, "shot.png"), 1, 1)
+	require.NoError(t, os.Mkdir(filepath.Join(wt, "dir"), 0o755))
+	text := "`plugins/x/y.go:12`, `plugins/x/y.go:12:5`, `plugins/x/y.go:20-30`, [y](plugins/x/y.go#L7-L9), [m](main.go:4), `docs/plan.md:5`, `docs/plan.md#L5`, " +
+		"`plugins/x/y.go`, `plugins/x/y.go:0`, `main.go:2147483648`, `missing.go:3`, `shot.png:2`, `dir:3`, [web](https://x.dev/main.go:4)."
+
+	r := docRefs(text, wt)
+
+	y, plan := filepath.Join(wt, "plugins", "x", "y.go"), filepath.Join(wt, "docs", "plan.md")
+	assert.Equal(t, map[string]codeLink{
+		"plugins/x/y.go:12":    {Path: y, Line: 12},
+		"plugins/x/y.go:12:5":  {Path: y, Line: 12, Col: 5},
+		"plugins/x/y.go:20-30": {Path: y, Line: 20},
+		"plugins/x/y.go#L7-L9": {Path: y, Line: 7},
+		"main.go:4":            {Path: filepath.Join(wt, "main.go"), Line: 4},
+		"docs/plan.md:5":       {Path: plan, Line: 5},
+	}, r.codeLinks)
+	assert.Equal(t, map[string]string{"docs/plan.md#L5": plan + "#L5"}, r.links)
+	assert.Nil(t, r.imageLinks)
 }
 
 func TestDocCardsListMentionedDocsInOrder(t *testing.T) {

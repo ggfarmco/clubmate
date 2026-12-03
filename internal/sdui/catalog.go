@@ -307,7 +307,7 @@ var (
 		"transcript": {props: map[string]propCheck{"center": isBool, "anchor": isString, "anchorRev": countNumber, "asideAction": actionCheck}, children: anyChildren},
 		"message": {
 			required: []string{"role", "text"},
-			props:    map[string]propCheck{"role": oneOf(messageRoles), "text": isString, "attachments": attachmentsCheck, "from": isString, "seconds": countNumber, "open": isBool, "heard": isString, "docLinks": stringMap, "docCards": docCardsCheck, "images": imageRefsCheck, "imageLinks": stringMap, "taskLinks": stringMap, "sending": isBool, "gate": gateMessageCheck, "handoff": objectCheck(nil, map[string]propCheck{"to": isString})},
+			props:    map[string]propCheck{"role": oneOf(messageRoles), "text": isString, "attachments": attachmentsCheck, "from": isString, "seconds": countNumber, "open": isBool, "heard": isString, "docLinks": stringMap, "docCards": docCardsCheck, "images": imageRefsCheck, "imageLinks": stringMap, "codeLinks": codeLinksCheck, "taskLinks": stringMap, "sending": isBool, "gate": gateMessageCheck, "handoff": objectCheck(nil, map[string]propCheck{"to": isString})},
 			children: noChildren,
 		},
 		"plan": {required: []string{"entries"}, props: map[string]propCheck{"entries": listOf(planEntryCheck)}, children: noChildren},
@@ -657,6 +657,20 @@ func stringMap(_ *validator, v any) error {
 	for name, value := range obj {
 		if _, ok := value.(string); !ok {
 			return fmt.Errorf("%s: must be a string", name)
+		}
+	}
+	return nil
+}
+
+func codeLinksCheck(c *validator, v any) error {
+	obj, ok := v.(map[string]any)
+	if !ok {
+		return errors.New("must be an object")
+	}
+	link := objectCheck([]string{"path", "line"}, map[string]propCheck{"path": nonEmptyString, "line": lineNumber, "col": lineNumber})
+	for name, value := range obj {
+		if err := link(c, value); err != nil {
+			return fmt.Errorf("%s: %w", name, err)
 		}
 	}
 	return nil

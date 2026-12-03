@@ -7,10 +7,13 @@ import (
 	"errors"
 	"io/fs"
 	"maps"
+	"math"
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -338,8 +341,8 @@ func (s *session) linkDocs(turn int) {
 		if len(cards) == 0 {
 			cards = nil
 		}
-		if !maps.Equal(m.links, m.en.DocLinks) || !slices.Equal(cards, m.en.DocCards) || !slices.Equal(m.images, m.en.Images) || !maps.Equal(m.imageLinks, m.en.ImageLinks) {
-			m.en.DocLinks, m.en.DocCards, m.en.Images, m.en.ImageLinks = m.links, cards, m.images, m.imageLinks
+		if !maps.Equal(m.links, m.en.DocLinks) || !slices.Equal(cards, m.en.DocCards) || !slices.Equal(m.images, m.en.Images) || !maps.Equal(m.imageLinks, m.en.ImageLinks) || !maps.Equal(m.codeLinks, m.en.CodeLinks) {
+			m.en.DocLinks, m.en.DocCards, m.en.Images, m.en.ImageLinks, m.en.CodeLinks = m.links, cards, m.images, m.imageLinks, m.codeLinks
 			s.touch(m.en)
 		}
 	}
@@ -433,13 +436,27 @@ type refs struct {
 	cards      []sdui.DocCard
 	images     []sdui.ImageRef
 	imageLinks map[string]string
+	codeLinks  map[string]codeLink
 }
+
+type codeLink struct {
+	Path string `json:"path"`
+	Line int    `json:"line"`
+	Col  int    `json:"col,omitempty"`
+}
+
+var codeLine = regexp.MustCompile(`^(.+?)(?::(\d+)(?::(\d+))?(?:-\d+)?|#L(\d+)(?:-L\d+)?)$`)
 
 func docRefs(markdown, root string) refs {
 	src := []byte(markdown)
-	links, imageLinks := map[string]string{}, map[string]string{}
+	links, imageLinks, codeLinks := map[string]string{}, map[string]string{}, map[string]codeLink{}
 	var cards []sdui.DocCard
 	var images []sdui.ImageRef
+	addCode := func(target string) {
+		if c, ok := resolveCode(target, root); ok {
+			codeLinks[target] = c
+		}
+	}
 	add := func(target string) {
 		if path, ok := resolveImage(target, root); ok {
 			named := slices.ContainsFunc(images, func(r sdui.ImageRef) bool { return r.Path == path })
@@ -453,6 +470,7 @@ func docRefs(markdown, root string) refs {
 		}
 		path, ok := resolveDoc(target, root)
 		if !ok {
+			addCode(target)
 			return
 		}
 		links[target] = path
@@ -467,8 +485,11 @@ func docRefs(markdown, root string) refs {
 		}
 		switch n := n.(type) {
 		case *ast.Link:
-			if u, err := url.Parse(string(n.Destination)); err == nil && u.Scheme == "" {
-				add(string(n.Destination))
+			dest := string(n.Destination)
+			if u, err := url.Parse(dest); err == nil && u.Scheme == "" {
+				add(dest)
+			} else if !strings.Contains(dest, "://") {
+				addCode(dest)
 			}
 		case *ast.CodeSpan:
 			var code bytes.Buffer
@@ -494,7 +515,30 @@ func docRefs(markdown, root string) refs {
 	if len(imageLinks) > 0 {
 		r.imageLinks = imageLinks
 	}
+	if len(codeLinks) > 0 {
+		r.codeLinks = codeLinks
+	}
 	return r
+}
+
+func resolveCode(target, root string) (codeLink, bool) {
+	m := codeLine.FindStringSubmatch(target)
+	if m == nil {
+		return codeLink{}, false
+	}
+	line, err := strconv.Atoi(m[2] + m[4])
+	if err != nil || line < 1 || line > math.MaxInt32 {
+		return codeLink{}, false
+	}
+	col, _ := strconv.Atoi(m[3])
+	if col > math.MaxInt32 {
+		return codeLink{}, false
+	}
+	path, anchor, ok := resolveTarget(m[1], root)
+	if !ok || anchor != "" || isImage(path) || !isFile(path) {
+		return codeLink{}, false
+	}
+	return codeLink{Path: path, Line: line, Col: col}, true
 }
 
 func docCard(path, root string) sdui.DocCard {
