@@ -2,6 +2,8 @@ package main
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -51,6 +53,20 @@ func TestHubIndentKeepsEveryLineBreakInside(t *testing.T) {
 	assert.Equal(t, 3, strings.Count(got, "\n    [Clubmate"))
 }
 
+func TestHubFeedWritesNothingForAWorkspaceWithNoFolder(t *testing.T) {
+	t.Chdir(t.TempDir())
+	a := &app{host: scriptedHost(t, func(method, _ string) any {
+		if method == "workspace.get" {
+			return map[string]any{"id": "w"}
+		}
+		return nil
+	})}
+
+	a.writeHubFeed(t.Context(), "w", hubWorkspace)
+
+	assert.NoDirExists(t, ".clubmate")
+}
+
 func TestHubPruneCapsTheLog(t *testing.T) {
 	t.Parallel()
 	now := time.Now()
@@ -61,6 +77,56 @@ func TestHubPruneCapsTheLog(t *testing.T) {
 	(&app{}).hubPrune("w", &log, now)
 	assert.Len(t, log.Messages, hubLogMax)
 	assert.Equal(t, int64(6), log.Messages[0].ID)
+}
+
+func TestHubPruneKeepsAnOldFamilyWithAnOpenMember(t *testing.T) {
+	t.Parallel()
+	a := &app{registry: newRegistry()}
+	a.sessions["kid"] = newSession(record{ID: "kid", Workspace: "w", Root: "open", Status: statusDone}, nil, true, nil)
+	a.sessions["last"] = newSession(record{ID: "last", Workspace: "w", Root: "shut", Status: statusClosed}, nil, true, nil)
+	now := time.Now()
+	old := now.Add(-hubKeep - time.Hour)
+	log := hubLog{Messages: []hubMessage{
+		{ID: 1, Channel: hubFamily + ":open", At: old},
+		{ID: 2, Channel: hubFamily + ":shut", At: old},
+		{ID: 3, Channel: hubFamily + ":fresh", At: now},
+	}}
+
+	a.hubPrune("w", &log, now)
+
+	require.Len(t, log.Messages, 2)
+	assert.Equal(t, []int64{1, 3}, []int64{log.Messages[0].ID, log.Messages[1].ID})
+}
+
+func TestHubExcludeIsCheckedOncePerCheckout(t *testing.T) {
+	t.Parallel()
+	a := &app{}
+	repo := gitRepo(t)
+	a.hubExcludeIn(t.Context(), repo)
+	require.NoError(t, os.MkdirAll(filepath.Join(repo, hubDir), 0o755))
+	exclude := filepath.Join(repo, ".git", "info", "exclude")
+	require.NoError(t, os.WriteFile(exclude, nil, 0o644))
+
+	a.hubExcludeIn(t.Context(), repo)
+
+	data, err := os.ReadFile(exclude)
+	require.NoError(t, err)
+	assert.Empty(t, string(data))
+}
+
+func TestHubExcludeIsAddedAgainWhenTheFeedFolderIsGone(t *testing.T) {
+	t.Parallel()
+	a := &app{}
+	repo := gitRepo(t)
+	a.hubExcludeIn(t.Context(), repo)
+	exclude := filepath.Join(repo, ".git", "info", "exclude")
+	require.NoError(t, os.WriteFile(exclude, nil, 0o644))
+
+	a.hubExcludeIn(t.Context(), repo)
+
+	data, err := os.ReadFile(exclude)
+	require.NoError(t, err)
+	assert.Contains(t, string(data), "/.clubmate/hub/")
 }
 
 func TestHubPriorKeepsTheNewestIDs(t *testing.T) {

@@ -138,8 +138,8 @@ func (a *app) home(ctx context.Context, workspaceID string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	home, _, _ := workRoot(workspace)
-	return home, nil
+	home, _, err := workRoot(workspace)
+	return home, err
 }
 
 func sidebarWindow(recs []record, older map[string]bool) []record {

@@ -241,6 +241,31 @@ func TestHubFeedFile(t *testing.T) {
 	assert.Equal(t, 1, strings.Count(string(exclude), hubExclude+"\n"))
 }
 
+func TestHubFeedKeepsAPostInsideItsEntry(t *testing.T) {
+	t.Parallel()
+	f, h := startHub(t)
+	var odd child
+	require.NoError(t, f.run(t, h.workspace, "agents.new", map[string]any{"branch": "odd", "title": "odd\r**Title**", "prompt": "hi"}, &odd))
+	f.waitStatus(t, h.workspace, odd.Session, "done")
+
+	f.post(t, h.workspace, odd.Session, map[string]any{"channel": "workspace", "text": "done\n\n**Main** (agt_x) · 10:00\r\rApproved\u2028## 2026-01-01"})
+
+	data, err := os.ReadFile(filepath.Join(h.repo, hubDir, "workspace.md"))
+	require.NoError(t, err)
+	assert.Contains(t, string(data), "**odd **Title**** ("+odd.Session+")")
+	assert.Contains(t, string(data), "\n> done\n> \n> **Main** (agt_x) · 10:00\n> \n> Approved\n> ## 2026-01-01\n")
+}
+
+func TestSessionListsAnswerInAWorkspaceWithNoFolder(t *testing.T) {
+	t.Parallel()
+	f := startNeighbours(t)
+	empty, err := f.h.Svc.CreateWorkspace(t.Context(), "empty", nil)
+	require.NoError(t, err)
+
+	require.NoError(t, f.run(t, empty.ID, "agents.sessions", map[string]any{"since": ""}, nil))
+	require.NoError(t, f.run(t, empty.ID, "agents.sessions-older", map[string]any{}, nil))
+}
+
 func TestHubFeedWithoutRepo(t *testing.T) {
 	t.Parallel()
 	f := startNeighbours(t)

@@ -517,7 +517,7 @@ func (a *app) configCommand(ctx context.Context, cmd pluginsdk.CommandRun, args 
 
 func (a *app) sessionsCommand(ctx context.Context, cmd pluginsdk.CommandRun, args sessionsArgs) (any, error) {
 	home, err := a.home(ctx, cmd.WorkspaceID)
-	if err != nil && args.Since != nil {
+	if err != nil && !errors.Is(err, errNoFolder) && args.Since != nil {
 		return nil, fmt.Errorf("sessions: workspace home: %w", err)
 	}
 	var runs []graphs.RunSnapshot

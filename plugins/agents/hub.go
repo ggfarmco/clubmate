@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -105,6 +106,11 @@ type hubMemberRow struct {
 	Status  string `json:"status"`
 }
 
+type hubTold struct {
+	seen map[string]int64
+	done []int64
+}
+
 func (r record) hubMember() bool {
 	return !r.closed() && !r.isAside() && r.GateFor == nil && r.Run == nil && !r.restricted()
 }
@@ -187,9 +193,18 @@ func (a *app) hubPrune(workspaceID string, log *hubLog, now time.Time) {
 			newest[m.Channel] = m.At
 		}
 	}
+	open := sync.OnceValue(func() map[string]bool {
+		families := map[string]bool{}
+		for _, s := range a.workspaceSessions(workspaceID) {
+			if rec := s.snapshot(); rec.hubMember() {
+				families[hubFamilyOf(rec)] = true
+			}
+		}
+		return families
+	})
 	gone := map[string]bool{}
 	for ch, at := range newest {
-		gone[ch] = ch != hubWorkspace && now.Sub(at) > hubKeep && len(a.hubMembers(workspaceID, ch)) == 0
+		gone[ch] = ch != hubWorkspace && now.Sub(at) > hubKeep && !open()[ch]
 	}
 	log.Messages = slices.DeleteFunc(log.Messages, func(m hubMessage) bool {
 		return gone[m.Channel] || m.Channel == hubWorkspace && now.Sub(m.At) > hubKeep
@@ -299,7 +314,7 @@ func (a *app) hubWake(workspaceID string, msg hubMessage) []string {
 	text := fmt.Sprintf(hubWakeFormat, hubKind(msg.Channel), msg.FromTitle, hubIndent(msg.Text), hubKind(msg.Channel))
 	for _, target := range msg.Woke {
 		if err := a.prompt(workspaceID, promptArgs{Session: target, Text: text, From: msg.From}); err != nil {
-			fmt.Fprintln(os.Stderr, "agents: hub wake:", err)
+			logError("hub: wake", err)
 			failed = append(failed, target)
 		}
 	}
@@ -346,11 +361,6 @@ func (a *app) hubMembersCommand(_ context.Context, cmd pluginsdk.CommandRun, arg
 		out = append(out, hubMemberRow{Session: r.ID, Title: r.Title, Status: r.Status})
 	}
 	return out, nil
-}
-
-type hubTold struct {
-	seen map[string]int64
-	done []int64
 }
 
 func (a *app) hubMiss(ctx context.Context, target string, id int64) {
@@ -464,6 +474,10 @@ func hubIndent(text string) string {
 	return hubBreaks.Replace(text)
 }
 
+func hubQuote(text string) string {
+	return "> " + strings.ReplaceAll(hubIndent(text), "\n    ", "\n> ")
+}
+
 func hubLine(m hubMessage) string {
 	text := m.Text
 	if utf8.RuneCountInString(text) > hubLineChars {
@@ -494,6 +508,9 @@ func (a *app) writeHubFeed(ctx context.Context, workspaceID, channel string) {
 	a.hubFeedMu.Lock()
 	defer a.hubFeedMu.Unlock()
 	home, err := a.home(ctx, workspaceID)
+	if errors.Is(err, errNoFolder) {
+		return
+	}
 	if err != nil {
 		logError("hub: feed home", err)
 		return
@@ -503,7 +520,7 @@ func (a *app) writeHubFeed(ctx context.Context, workspaceID, channel string) {
 		logError("hub: feed read", err)
 		return
 	}
-	hubExcludeIn(ctx, home)
+	a.hubExcludeIn(ctx, home)
 	dir := filepath.Join(home, hubDir)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		logError("hub: feed dir", err)
@@ -515,7 +532,7 @@ func (a *app) writeHubFeed(ctx context.Context, workspaceID, channel string) {
 		title, name = a.hubFamilyFeed(dir, root)
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, hubFeedTitle, title)
+	fmt.Fprintf(&b, hubFeedTitle, oneLine(title))
 	day := ""
 	for _, m := range log.Messages {
 		if m.Channel != channel {
@@ -526,7 +543,7 @@ func (a *app) writeHubFeed(ctx context.Context, workspaceID, channel string) {
 			day = d
 			fmt.Fprintf(&b, hubFeedDay, d)
 		}
-		fmt.Fprintf(&b, hubFeedEntry, cmp.Or(m.FromTitle, m.From), m.From, at.Format("15:04"), m.Text)
+		fmt.Fprintf(&b, hubFeedEntry, oneLine(cmp.Or(m.FromTitle, m.From)), m.From, at.Format("15:04"), hubQuote(m.Text))
 	}
 	logError("hub: feed write", writeAtomic(filepath.Join(dir, name), []byte(b.String())))
 }
@@ -565,10 +582,21 @@ func hubSlug(title string) string {
 	return strings.TrimRight(string(slug[:min(len(slug), hubSlugMax)]), "-")
 }
 
-func hubExcludeIn(ctx context.Context, home string) {
+func (a *app) hubExcludeIn(ctx context.Context, home string) {
+	if _, done := a.hubExcluded.Load(home); done {
+		if _, err := os.Stat(filepath.Join(home, hubDir)); err == nil {
+			return
+		}
+	}
+	if hubAddExclude(ctx, home) {
+		a.hubExcluded.Store(home, struct{}{})
+	}
+}
+
+func hubAddExclude(ctx context.Context, home string) bool {
 	out, err := gitrepo.Run(ctx, home, "rev-parse", "--git-path", "info/exclude")
 	if err != nil {
-		return
+		return false
 	}
 	path := strings.TrimSpace(string(out))
 	if !filepath.IsAbs(path) {
@@ -577,17 +605,19 @@ func hubExcludeIn(ctx context.Context, home string) {
 	data, err := os.ReadFile(path)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		logError("hub: read exclude", err)
-		return
+		return false
 	}
 	if slices.Contains(strings.Split(string(data), "\n"), hubExclude) {
-		return
+		return true
 	}
 	if len(data) > 0 && !strings.HasSuffix(string(data), "\n") {
 		data = append(data, '\n')
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		logError("hub: exclude dir", err)
-		return
+		return false
 	}
-	logError("hub: write exclude", os.WriteFile(path, append(data, hubExclude+"\n"...), 0o644))
+	err = os.WriteFile(path, append(data, hubExclude+"\n"...), 0o644)
+	logError("hub: write exclude", err)
+	return err == nil
 }

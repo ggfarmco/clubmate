@@ -66,6 +66,11 @@ type worktreeSession struct {
 	ID string `json:"id"`
 }
 
+type policyTold struct {
+	neighbours []string
+	hub        hubTold
+}
+
 func (a *app) policies(ctx context.Context, rec record, turn int) ([]acp.ContentBlock, policyTold) {
 	if rec.SystemPrompt != "" || rec.isAside() {
 		return nil, policyTold{}
@@ -101,11 +106,6 @@ func (a *app) policies(ctx context.Context, rec record, turn int) ([]acp.Content
 		out = append(out, acp.ContentBlock{Type: "text", Text: text})
 	}
 	return out, told
-}
-
-type policyTold struct {
-	neighbours []string
-	hub        hubTold
 }
 
 func (a *app) finishText(ctx context.Context, rec record) string {

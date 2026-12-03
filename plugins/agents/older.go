@@ -43,7 +43,7 @@ type olderUnit struct {
 
 func (a *app) sessionsOlderCommand(ctx context.Context, cmd pluginsdk.CommandRun, args sessionsOlderArgs) (any, error) {
 	home, err := a.home(ctx, cmd.WorkspaceID)
-	if err != nil {
+	if err != nil && !errors.Is(err, errNoFolder) {
 		return nil, fmt.Errorf("sessions-older: workspace home: %w", err)
 	}
 	limit := olderPageSize
