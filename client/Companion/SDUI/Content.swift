@@ -41,7 +41,7 @@ struct DiffLinesNode: View {
         .padding(.vertical, 6)
         .background(Color.surface1, in: .rect(cornerRadius: 12))
         .clipShape(.rect(cornerRadius: 12))
-        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color(.separator), lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.border, lineWidth: 1))
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, inset)
     }
@@ -89,7 +89,7 @@ struct TextNode: View {
     }
 
     private var color: Color {
-        SDUITone.ink(node.string("tone")) ?? (node.string("style") == "muted" ? Color.captionInk : .primary)
+        Color.tone(node.string("tone")) ?? (node.string("style") == "muted" ? Color.captionInk : .primary)
     }
 
     var body: some View {
@@ -102,7 +102,7 @@ struct TextNode: View {
                 .textSelection(.enabled)
                 .padding(node.string("style") == "block" ? 10 : 0)
                 .frame(maxWidth: node.string("style") == "block" ? .infinity : nil, alignment: .leading)
-                .background(node.string("style") == "block" ? Color(.secondarySystemBackground) : .clear, in: .rect(cornerRadius: 8))
+                .background(node.string("style") == "block" ? Color.raisedGround : .clear, in: .rect(cornerRadius: 8))
             if clamped {
                 Button(expanded ? "Show less" : "Show all") { Motion.disclose { expanded.toggle() } }
                     .font(.footnote.weight(.semibold))
@@ -142,8 +142,8 @@ struct BadgeView: View {
             .lineLimit(1)
             .padding(.horizontal, 8)
             .padding(.vertical, 3)
-            .foregroundStyle(SDUITone.ink(tone) ?? Color.captionInk)
-            .background(SDUITone.fill(tone)?.opacity(0.15) ?? Color.surface2, in: .capsule)
+            .foregroundStyle(Color.tone(tone) ?? Color.captionInk)
+            .background(Color.toneFill(tone)?.opacity(0.15) ?? Color.surface2, in: .capsule)
             .fixedSize()
     }
 }
@@ -153,7 +153,7 @@ struct IconNode: View {
 
     var body: some View {
         Image(systemName: node.string("name") ?? "questionmark")
-            .foregroundStyle(SDUITone.ink(node.string("tone")) ?? Color.captionInk)
+            .foregroundStyle(Color.tone(node.string("tone")) ?? Color.captionInk)
     }
 }
 
@@ -244,7 +244,7 @@ struct DocumentNode: View {
     private var pad: Bool { PadLayout.on(sizeClass) }
 
     private var pageTheme: DocumentTheme {
-        var theme = DocumentTheme.system(dark: scheme == .dark)
+        var theme = DocumentTheme.phone(dark: scheme == .dark)
         theme.top = 0
         if pad {
             theme.inset = PadLayout.margin
@@ -313,7 +313,7 @@ struct ProgressNode: View {
         let total = node.props["total"]?.numberValue ?? 0
         let value = node.props["value"]?.numberValue ?? 0
         ProgressView(value: total > 0 ? min(max(value, 0), total) : 0, total: max(total, 1))
-            .tint(SDUITone.fill(node.string("tone")) ?? (node.string("tone") == "neutral" ? .secondary : .accentColor))
+            .tint(Color.toneFill(node.string("tone")) ?? (node.string("tone") == "neutral" ? .secondary : .accentColor))
             .padding(.horizontal, inset)
             .accessibilityValue("\(value.formatted()) of \(total.formatted())")
     }
@@ -364,7 +364,7 @@ struct HeaderNode: View {
                 if let icon = node.string("icon") {
                     Image(systemName: icon)
                         .font(.title3)
-                        .foregroundStyle(SDUITone.ink(node.headerStatusTone) ?? Color.captionInk)
+                        .foregroundStyle(Color.tone(node.headerStatusTone) ?? Color.captionInk)
                 }
                 title
                 Spacer(minLength: 4)

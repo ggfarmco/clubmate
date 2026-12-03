@@ -37,7 +37,7 @@ struct ComposerChip: View {
         case .some: listMenu(part)
         case nil:
             Text(part.text)
-                .foregroundStyle(part.nonDefault ? theme.warning : theme.faint)
+                .foregroundStyle(part.nonDefault ? theme.warningInk : theme.faint)
                 .truncationMode(.tail)
                 .help(part.help ?? part.text)
                 .accessibilityLabel("\(part.title): \(part.text)")
@@ -47,7 +47,7 @@ struct ComposerChip: View {
     private func label(_ part: ComposerChipPart, open: Bool = false) -> some View {
         HStack(spacing: theme.spacing.xs) {
             Text(part.text)
-                .foregroundStyle(part.nonDefault ? theme.warning : theme.muted)
+                .foregroundStyle(part.nonDefault ? theme.warningInk : theme.muted)
                 .truncationMode(.tail)
             if open {
                 Image(systemName: "chevron.down")

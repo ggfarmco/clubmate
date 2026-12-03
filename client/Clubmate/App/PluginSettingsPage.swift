@@ -135,7 +135,7 @@ struct PluginSidebarRow: View {
                     .font(theme.uiSmall)
                     .foregroundStyle(theme.muted)
             } else if plugin.state == "failed" {
-                BadgeLabel(text: "failed", tone: theme.danger)
+                BadgeLabel(text: "failed", tone: theme.dangerInk)
             }
         }
     }
@@ -197,7 +197,7 @@ struct PluginSettingsPage: View {
 
     @ViewBuilder private var failure: some View {
         if plugin.isEnabled, !plugin.healthy, !plugin.lastError.isEmpty {
-            SettingsCaption(plugin.lastError, tone: theme.danger)
+            SettingsCaption(plugin.lastError, tone: theme.dangerInk)
                 .lineLimit(3)
                 .textSelection(.enabled)
                 .padding(plugin.id == ThisMacIdentity.plugin ? EdgeInsets(top: SettingsMetrics.page.top, leading: SettingsMetrics.page.leading, bottom: 0, trailing: SettingsMetrics.page.trailing) : EdgeInsets())
@@ -284,8 +284,8 @@ private struct PluginSettingsHeader: View {
     private var badge: (text: String, tone: Color?) {
         switch plugin.state {
         case "running": ("running", nil)
-        case "failed": ("failed", theme.danger)
-        case "backoff": (plugin.stateLabel, theme.warning)
+        case "failed": ("failed", theme.dangerInk)
+        case "backoff": (plugin.stateLabel, theme.warningInk)
         default: (plugin.stateLabel, nil)
         }
     }

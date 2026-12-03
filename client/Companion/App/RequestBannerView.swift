@@ -37,7 +37,7 @@ struct RequestBannerView: View {
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(Color.warningInk)
                     .frame(width: 28, height: 28)
-                    .background(Color(.tertiarySystemFill), in: .circle)
+                    .background(Color.chipFill, in: .circle)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(item.sessionTitle)
@@ -55,7 +55,7 @@ struct RequestBannerView: View {
                         .foregroundStyle(Color.captionInk)
                         .fixedSize()
                 }
-                RowChevron(always: true)
+                RowChevron(always: true).environment(\.rowFaintInk, .faint)
             }
             .frame(minHeight: 44)
             .padding(.leading, 14)
@@ -69,7 +69,7 @@ struct RequestBannerView: View {
         .accessibilityIdentifier("requestBanner")
         .background(Color.surface1, in: .rect(cornerRadius: 20))
         .overlay {
-            RoundedRectangle(cornerRadius: 20).strokeBorder(Color(.separator), lineWidth: 1)
+            RoundedRectangle(cornerRadius: 20).strokeBorder(Color.border, lineWidth: 1)
         }
     }
 

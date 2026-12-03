@@ -14,7 +14,7 @@ struct StepHeaderRow: View {
                 .layoutPriority(1)
             if let node = step.node, !node.isEmpty {
                 Text(node)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(Color.faint)
                     .lineLimit(1)
             }
         }

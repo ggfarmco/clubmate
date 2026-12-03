@@ -40,7 +40,7 @@ public struct SessionStateLine: Sendable, Equatable {
         case success
 
         init(word: String?) {
-            switch word {
+            switch Roles.canonicalTone(word) {
             case "accent": self = .accent
             case "success": self = .success
             case "warning": self = .needsYou

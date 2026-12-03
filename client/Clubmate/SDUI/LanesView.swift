@@ -263,7 +263,7 @@ struct LanesView: View {
                             let outer = Path(ellipseIn: CGRect(x: x - 8 * k, y: y - 8 * k, width: 16 * k, height: 16 * k))
                             context.fill(outer, with: .color(theme.background))
                             context.stroke(outer, with: .color(theme.muted), lineWidth: 1.25 * k)
-                            context.fill(Path(ellipseIn: CGRect(x: x - 4.5 * k, y: y - 4.5 * k, width: 9 * k, height: 9 * k)), with: .color(theme.success))
+                            context.fill(Path(ellipseIn: CGRect(x: x - 4.5 * k, y: y - 4.5 * k, width: 9 * k, height: 9 * k)), with: .color(theme.successInk))
                         }
                     }
                     ForEach(Array(lanes.moves.enumerated()), id: \.offset) { index, move in
@@ -437,7 +437,7 @@ private struct LaneMoveDot: View {
                 FlowGlyph(icon: "xmark.circle", tone: move.tone, attention: false, pending: false, size: size * 6 / 7)
                     .background(Circle().fill(theme.background))
             } else {
-                let ink = theme.tone(move.tone) ?? theme.success
+                let ink = theme.tone(move.tone) ?? theme.successInk
                 Circle()
                     .fill(ink)
                     .frame(width: size * 5 / 14, height: size * 5 / 14)

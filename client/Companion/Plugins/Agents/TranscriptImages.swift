@@ -116,7 +116,7 @@ private struct ImageTile: View {
                     .overlay { thumbnail(decoded, fits: decoded.map { $0.size.width <= width && $0.size.height <= Self.height } ?? false) }
                     .frame(width: width, height: Self.height)
                     .clipShape(.rect(cornerRadius: 12))
-                    .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(Color(.separator), lineWidth: 1 / displayScale) }
+                    .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(Color.border, lineWidth: 1 / displayScale) }
                 Text(image.ref.name)
                     .font(.footnote)
                     .foregroundStyle(Color.captionInk)
@@ -208,7 +208,7 @@ struct ZoomScreen<Content: View>: View {
     var body: some View {
         content
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Color(.systemBackground))
+            .background(Color.plainGround)
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .background {
@@ -313,7 +313,7 @@ struct FigureScreen: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color(.systemBackground))
+        .background(Color.plainGround)
         .navigationTitle(figure.title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

@@ -236,7 +236,7 @@ struct ToolCardGroup: View {
                     }
                     Image(systemName: "chevron.right")
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(Color.faint)
                         .rotationEffect(.degrees(expanded ? 90 : 0))
                 }
                 .frame(minHeight: 36)
@@ -328,7 +328,7 @@ struct ToolCardLine: View {
                     if hasDetails {
                         Image(systemName: "chevron.right")
                             .font(.caption.weight(.semibold))
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(Color.faint)
                             .rotationEffect(.degrees(expanded ? 90 : 0))
                     }
                 }

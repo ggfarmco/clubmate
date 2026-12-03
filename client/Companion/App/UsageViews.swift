@@ -98,7 +98,7 @@ struct ClaudeUsageView: View {
                         }
                     }
                 }
-                .listStyle(.insetGrouped)
+                .formList()
                 .accessibilityIdentifier("usage.sheet")
             }
             .navigationTitle("Claude usage")
@@ -154,7 +154,7 @@ struct SessionInfoView: View {
                         }
                     }
                 }
-                .listStyle(.insetGrouped)
+                .formList()
                 .accessibilityIdentifier("session.info")
             }
             .navigationTitle("Session info")

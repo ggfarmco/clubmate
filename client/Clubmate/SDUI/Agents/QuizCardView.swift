@@ -80,9 +80,9 @@ private struct QuizAskingCard: View {
         }
         .font(theme.ui)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: theme.radius.l).fill(theme.toneBg(theme.warning)))
+        .background(RoundedRectangle(cornerRadius: theme.radius.l).fill(theme.toneBg(theme.warningInk)))
         .clipShape(RoundedRectangle(cornerRadius: theme.radius.l))
-        .overlay(RoundedRectangle(cornerRadius: theme.radius.l).stroke(theme.toneBorder(theme.warning), lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: theme.radius.l).stroke(theme.toneBorder(theme.warningInk), lineWidth: 1))
         .blockBar(node.id)
         .focusable()
         .focusEffectDisabled()
@@ -113,7 +113,7 @@ private struct QuizAskingCard: View {
     private var header: some View {
         HStack(alignment: .firstTextBaseline, spacing: theme.spacing.m) {
             Image(systemName: "exclamationmark.circle")
-                .foregroundStyle(theme.warning)
+                .foregroundStyle(theme.warningInk)
             Text(quiz.title)
                 .font(theme.strong)
                 .foregroundStyle(theme.foreground)
@@ -226,7 +226,7 @@ private struct QuizAskingCard: View {
             .padding(theme.gutter)
             .frame(maxWidth: .infinity, alignment: .leading)
             .overlay(alignment: .top) {
-                if !model.bar { theme.toneBorder(theme.warning).frame(height: 1) }
+                if !model.bar { theme.toneBorder(theme.warningInk).frame(height: 1) }
             }
         } else if !model.bar {
             HStack {
@@ -628,16 +628,16 @@ private struct QuizLineRow: View {
     @ViewBuilder
     private func mark(_ tone: Color?) -> some View {
         switch row.tone {
-        case "success": Image(systemName: "checkmark").font(theme.glyph).foregroundStyle(tone ?? theme.success)
-        case "danger": Image(systemName: "xmark").font(theme.glyph).foregroundStyle(tone ?? theme.danger)
+        case "success": Image(systemName: "checkmark").font(theme.glyph).foregroundStyle(tone ?? theme.successInk)
+        case "danger": Image(systemName: "xmark").font(theme.glyph).foregroundStyle(tone ?? theme.dangerInk)
         default: Color.clear
         }
     }
 
     private var fill: Color {
         switch row.tone {
-        case "success": theme.toneBg(theme.success)
-        case "danger": theme.toneBg(theme.danger)
+        case "success": theme.toneBg(theme.successInk)
+        case "danger": theme.toneBg(theme.dangerInk)
         default: picked ? theme.selected : drafting ? theme.selectedIdle : .clear
         }
     }
@@ -681,7 +681,7 @@ private struct QuizRecordCard: View {
             case "checking": ProgressView().controlSize(.mini)
             case "skipped": Image(systemName: "forward.end").foregroundStyle(theme.muted)
             case "cancelled": Image(systemName: "xmark.circle").foregroundStyle(theme.muted)
-            default: Image(systemName: "checkmark.circle").foregroundStyle(theme.success)
+            default: Image(systemName: "checkmark.circle").foregroundStyle(theme.successInk)
             }
             Text(quiz.title)
                 .font(theme.strong)
@@ -718,7 +718,7 @@ private struct QuizRecordCard: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .font(theme.uiSmall)
-                .foregroundStyle(theme.danger)
+                .foregroundStyle(theme.dangerInk)
             }
             if let why = reveal.why {
                 HStack(alignment: .top, spacing: theme.spacing.l) {
@@ -760,17 +760,17 @@ private struct QuizRecordCard: View {
 
     private func rating(_ text: String, flagged: Bool) -> some View {
         Text(text)
-            .foregroundStyle(flagged ? theme.danger : theme.text2)
+            .foregroundStyle(flagged ? theme.dangerInk : theme.text2)
             .padding(theme.spacing.badge)
-            .background(Capsule().fill(flagged ? theme.toneBg(theme.danger) : theme.hover))
-            .overlay(Capsule().stroke(flagged ? theme.toneBorder(theme.danger) : theme.border, lineWidth: 1))
+            .background(Capsule().fill(flagged ? theme.toneBg(theme.dangerInk) : theme.hover))
+            .overlay(Capsule().stroke(flagged ? theme.toneBorder(theme.dangerInk) : theme.border, lineWidth: 1))
     }
 
     private static func tone(_ verdict: String, _ theme: Theme) -> Color {
         switch verdict {
-        case "correct": theme.success
-        case "close": theme.warning
-        case "wrong": theme.danger
+        case "correct": theme.successInk
+        case "close": theme.warningInk
+        case "wrong": theme.dangerInk
         default: theme.muted
         }
     }

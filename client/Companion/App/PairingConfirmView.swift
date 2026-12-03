@@ -29,7 +29,7 @@ struct PairingConfirmView: View {
                             .multilineTextAlignment(.center)
                     }
                     .frame(maxWidth: .infinity)
-                    .listRowBackground(Color.clear)
+                    .bareRow()
                 }
                 Section("Mac") {
                     LabeledContent("Name", value: review.link.computerName)

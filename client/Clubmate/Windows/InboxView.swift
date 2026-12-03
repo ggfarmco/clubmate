@@ -48,7 +48,7 @@ struct InboxView: View {
                     if history.isEmpty {
                         Text("No notifications")
                             .font(theme.ui)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(theme.muted)
                             .padding(theme.gutter)
                     }
                     ForEach(history) { entry in
@@ -109,7 +109,7 @@ struct InboxView: View {
     private func caption(_ text: String) -> some View {
         Text(text)
             .font(theme.uiSmall)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(theme.muted)
             .padding(.horizontal, theme.gutter)
             .padding(.top, theme.spacing.l)
             .padding(.bottom, theme.spacing.s)
@@ -148,21 +148,21 @@ struct InboxView: View {
                                 Text(ShortAge.since(date, now: context.date))
                                     .id(context.date)
                                     .font(theme.uiSmall)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(theme.muted)
                                     .fixedSize()
                             }
                         }
                         if unread {
-                            Circle().fill(Color.accentColor).frame(width: theme.spacing.m, height: theme.spacing.m)
+                            Circle().fill(theme.accentInk).frame(width: theme.spacing.m, height: theme.spacing.m)
                         }
                     }
                     Text(message)
                         .font(theme.uiSmall)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(theme.muted)
                         .lineLimit(2)
                     Text(source)
                         .font(theme.uiSmall)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(theme.muted)
                         .lineLimit(1)
                 }
             }
@@ -184,7 +184,7 @@ struct InboxView: View {
             Spacer()
             Button("Open System Settings") { notifications.openSystemSettings() }
         }
-        .foregroundStyle(.secondary)
+        .foregroundStyle(theme.muted)
         .padding(theme.gutter)
     }
 
@@ -195,10 +195,10 @@ struct InboxView: View {
 
     private func color(_ kind: NotificationKind) -> Color {
         switch kind {
-        case .needsInput, .permission, .question: .orange
-        case .stuck: .red
-        case .done: .green
-        case .info: .secondary
+        case .needsInput, .permission, .question: theme.warningInk
+        case .stuck: theme.dangerInk
+        case .done: theme.successInk
+        case .info: theme.muted
         }
     }
 }

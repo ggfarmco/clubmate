@@ -28,7 +28,7 @@ struct PermissionCardNodeView: View {
         return VStack(alignment: .leading, spacing: theme.spacing.l) {
             HStack(alignment: .firstTextBaseline, spacing: theme.spacing.l) {
                 Image(systemName: "exclamationmark.shield")
-                    .foregroundStyle(theme.warning)
+                    .foregroundStyle(theme.warningInk)
                 heading
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
@@ -85,7 +85,7 @@ struct PermissionCardNodeView: View {
                 }
             }
             if let note = node.string("note"), !note.isEmpty {
-                theme.toneBorder(theme.warning).frame(height: 1)
+                theme.toneBorder(theme.warningInk).frame(height: 1)
                 HStack(alignment: .firstTextBaseline, spacing: theme.spacing.m) {
                     Image(systemName: "info.circle")
                         .font(theme.glyph)
@@ -100,8 +100,8 @@ struct PermissionCardNodeView: View {
         .font(theme.ui)
         .padding(theme.gutter + theme.spacing.s)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: theme.radius.l).fill(theme.toneBg(theme.warning)))
-        .overlay(RoundedRectangle(cornerRadius: theme.radius.l).stroke(focused ? theme.accent : theme.toneBorder(theme.warning), lineWidth: focused ? theme.focusRing : 1))
+        .background(RoundedRectangle(cornerRadius: theme.radius.l).fill(theme.toneBg(theme.warningInk)))
+        .overlay(RoundedRectangle(cornerRadius: theme.radius.l).stroke(focused ? theme.accent : theme.toneBorder(theme.warningInk), lineWidth: focused ? theme.focusRing : 1))
         .blockBar(node.id)
         .focusable()
         .focusEffectDisabled()

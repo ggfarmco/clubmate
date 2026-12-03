@@ -410,7 +410,7 @@ private struct DocCardButton: View {
                     .font(.body)
                     .foregroundStyle(.tint)
                     .frame(width: 40, height: 40)
-                    .background(.tint.opacity(0.18), in: .rect(cornerRadius: 10))
+                    .background(Color.accentWashSteady, in: .rect(cornerRadius: 10))
                 VStack(alignment: .leading, spacing: 2) {
                     Text(card.title)
                         .font(.body.weight(.semibold))
@@ -436,7 +436,7 @@ private struct DocCardButton: View {
             .padding(12)
             .frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)
             .background(Color.surface1, in: .rect(cornerRadius: 20))
-            .overlay { RoundedRectangle(cornerRadius: 20).strokeBorder(.separator, lineWidth: 0.5) }
+            .overlay { RoundedRectangle(cornerRadius: 20).strokeBorder(Color.border, lineWidth: 0.5) }
             .contentShape(.rect(cornerRadius: 20))
         }
         .buttonStyle(DocCardPressStyle())
@@ -511,7 +511,7 @@ struct MarkdownView: View {
                         .foregroundStyle(Color.captionInk)
                         .padding(.leading, 12)
                         .overlay(alignment: .leading) {
-                            Capsule().fill(.quaternary).frame(width: 3)
+                            Capsule().fill(Color.chipFill).frame(width: 3)
                         }
                 case .code(let language, let text):
                     MarkdownCodeBlock(language: language, text: text)
@@ -612,7 +612,7 @@ struct MermaidBlock: View {
     @Environment(\.openViewer) private var openViewer
 
     var body: some View {
-        let theme = DocumentTheme.system(dark: scheme == .dark)
+        let theme = DocumentTheme.phone(dark: scheme == .dark)
         let shown = MermaidRenderer.shared.cached(source: source, theme: theme, width: Self.width) ?? image
         Group {
             if let shown {
@@ -649,7 +649,7 @@ struct MermaidBlock: View {
             .frame(maxWidth: width)
             .padding(12)
             .frame(maxWidth: .infinity)
-            .background(Color(.systemBackground), in: .rect(cornerRadius: 16))
+            .background(Color.plainGround, in: .rect(cornerRadius: 16))
             .contentShape(.rect(cornerRadius: 16))
     }
 }
@@ -661,7 +661,7 @@ struct MermaidScreen: View {
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        let theme = DocumentTheme.system(dark: scheme == .dark)
+        let theme = DocumentTheme.phone(dark: scheme == .dark)
         ZoomScreen(title: "Diagram") {
             GeometryReader { proxy in
                 Group {
@@ -733,7 +733,7 @@ struct CompactionView: View {
     var body: some View {
         let label = Label(compaction.title, systemImage: "arrow.down.right.and.arrow.up.left")
             .font(.callout)
-            .foregroundStyle(compaction.status == "failed" ? .red : Color.captionInk)
+            .foregroundStyle(compaction.status == "failed" ? Color.dangerInk : Color.captionInk)
         if detail.isEmpty {
             label
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -747,7 +747,7 @@ struct CompactionView: View {
                         Spacer(minLength: 6)
                         Image(systemName: "chevron.right")
                             .font(.caption.weight(.semibold))
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(Color.faint)
                             .rotationEffect(.degrees(expanded ? 90 : 0))
                     }
                     .frame(minHeight: 28)
@@ -903,7 +903,7 @@ struct ToolLine: View {
                     if hasDetails {
                         Image(systemName: "chevron.right")
                             .font(.caption.weight(.semibold))
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(Color.faint)
                             .rotationEffect(.degrees(expanded ? 90 : 0))
                     }
                 }
@@ -1132,7 +1132,7 @@ struct ToolGroupRow: View {
                     }
                     Image(systemName: "chevron.right")
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(Color.faint)
                         .rotationEffect(.degrees(expanded ? 90 : 0))
                 }
                 .frame(minHeight: 36)
@@ -1203,7 +1203,7 @@ struct CodeBlock: View {
                 .padding(.vertical, 10)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(.systemGroupedBackground), in: .rect(cornerRadius: 16))
+        .background(Color.ground, in: .rect(cornerRadius: 16))
     }
 }
 
@@ -1294,7 +1294,7 @@ struct DiffView: View {
             }
             .padding(.bottom, 6)
         }
-        .background(Color(.systemGroupedBackground), in: .rect(cornerRadius: 16))
+        .background(Color.ground, in: .rect(cornerRadius: 16))
     }
 
     private func sign(_ kind: DiffLine.Kind) -> String {
@@ -1372,7 +1372,7 @@ struct PlanCard: View {
         switch status {
         case .completed: Color.captionInk
         case .inProgress: .accentColor
-        case .pending: Color(.tertiaryLabel)
+        case .pending: Color.faint
         }
     }
 }
@@ -1571,7 +1571,7 @@ struct PermissionCard: View {
                 .padding(.horizontal, 14)
                 .padding(.vertical, 10)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color(.systemGroupedBackground), in: .rect(cornerRadius: 16))
+                .background(Color.ground, in: .rect(cornerRadius: 16))
             menuButton
         }
     }
@@ -1738,7 +1738,7 @@ struct ChoiceRow: View {
         .padding(.horizontal, 16)
         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
         .padding(.vertical, 4)
-        .background(selected ? Color.accentColor.opacity(0.22) : .clear, in: .rect(cornerRadius: 14))
+        .background(selected ? Color.selectedRow : .clear, in: .rect(cornerRadius: 14))
         .background(Color.surface2, in: .rect(cornerRadius: 14))
         .contentShape(.rect)
     }
@@ -2094,12 +2094,12 @@ struct ElicitationCard: View {
                         .lineLimit(1)
                         .padding(.horizontal, 12)
                         .frame(minHeight: 32)
-                        .overlay(Capsule().strokeBorder(Color.accentColor.opacity(0.7), lineWidth: 1))
+                        .overlay(Capsule().strokeBorder(Color.accentLine, lineWidth: 1))
                 } else {
                     Image(systemName: action.glyph)
                         .font(.subheadline.weight(.semibold))
                         .frame(width: docRing, height: docRing)
-                        .overlay(Circle().strokeBorder(Color.accentColor.opacity(0.7), lineWidth: 1))
+                        .overlay(Circle().strokeBorder(Color.accentLine, lineWidth: 1))
                         .frame(minWidth: 44, minHeight: 44)
                 }
             }
@@ -2147,7 +2147,7 @@ struct ElicitationCard: View {
             HStack(spacing: 6) {
                 ForEach(questions.indices, id: \.self) { index in
                     Capsule()
-                        .fill(index == page ? Color.primary : Color(.tertiaryLabel))
+                        .fill(index == page ? Color.primary : Color.faint)
                         .frame(width: index == page ? 18 : 7, height: 7)
                 }
             }
@@ -2489,9 +2489,9 @@ struct HeldCallBlock: View {
             .background(Color.surface1, in: .rect(cornerRadius: 16))
             .overlay {
                 if block.neutral {
-                    RoundedRectangle(cornerRadius: 16).strokeBorder(Color(.separator), lineWidth: 1)
+                    RoundedRectangle(cornerRadius: 16).strokeBorder(Color.border, lineWidth: 1)
                 } else {
-                    RoundedRectangle(cornerRadius: 16).strokeBorder(Color.accentColor.opacity(0.45), lineWidth: 1.5)
+                    RoundedRectangle(cornerRadius: 16).strokeBorder(Color.accentLineSoft, lineWidth: 1.5)
                 }
             }
             .accessibilityElement(children: .contain)

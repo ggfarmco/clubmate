@@ -219,7 +219,7 @@ private struct SettingsButtonBody<Label: View>: View {
     private var ink: Color {
         switch kind {
         case .primary: theme.onAccent
-        case .danger: theme.danger
+        case .danger: theme.dangerInk
         case .secondary, .ghost: theme.foreground
         }
     }
@@ -227,7 +227,7 @@ private struct SettingsButtonBody<Label: View>: View {
     private var stroke: Color {
         switch kind {
         case .secondary: theme.borderStrong
-        case .danger: theme.toneBorder(theme.danger)
+        case .danger: theme.toneBorder(theme.dangerInk)
         case .ghost, .primary: .clear
         }
     }
@@ -238,7 +238,7 @@ private struct SettingsButtonBody<Label: View>: View {
         case .primary: return theme.accent.opacity(active ? 0.85 : 1)
         case .ghost: return active ? (pressed ? theme.pressed : theme.hover) : .clear
         case .secondary: return active ? theme.pressed : theme.surface2
-        case .danger: return active ? theme.toneBg(theme.danger) : .clear
+        case .danger: return active ? theme.toneBg(theme.dangerInk) : .clear
         }
     }
 }

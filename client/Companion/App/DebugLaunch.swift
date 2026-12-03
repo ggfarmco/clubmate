@@ -12,6 +12,14 @@ enum DebugLaunch {
         UserDefaults.standard.string(forKey: "sdui-gallery")
     }
 
+    static var colorScheme: ColorScheme? {
+        switch UserDefaults.standard.string(forKey: "appearance") {
+        case "dark": .dark
+        case "light": .light
+        default: nil
+        }
+    }
+
     static var storeShots: Bool {
         UserDefaults.standard.bool(forKey: "storeShots")
     }
@@ -213,6 +221,54 @@ enum DebugLaunch {
         case ("mac", nil): return computer.map { .macDetails(computer: $0) }
         default: return nil
         }
+    }
+}
+
+struct AccentProbeScreen: View {
+    @State private var sheet = false
+
+    var body: some View {
+        if UserDefaults.standard.bool(forKey: "probeTint") {
+            screen.tint(Color.warning)
+        } else {
+            screen
+        }
+    }
+
+    private var screen: some View {
+        page("content")
+            .sheet(isPresented: $sheet) { page("sheet").presentationDetents(UserDefaults.standard.bool(forKey: "probeHalfSheet") ? [.medium] : [.large]) }
+    }
+
+    private func page(_ place: String) -> some View {
+        NavigationStack {
+            VStack(spacing: 20) {
+                swatch(Color.accent, "probe.\(place).accent")
+                swatch(Color.accentColor, "probe.\(place).accentColor")
+                swatch(.tint, "probe.\(place).tint")
+                swatch(Color.accentWash, "probe.\(place).accentWash")
+                swatch(Color.accentWashSteady, "probe.\(place).accentWashSteady")
+                Button("Open sheet") { sheet = true }
+                List {
+                    rowSwatch(.tertiary, "probe.\(place).tertiaryInRow")
+                    rowSwatch(Color.rowFaint, "probe.\(place).rowFaint")
+                }
+            }
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) { swatch(Color.accentColor, "probe.\(place).bar") }
+            }
+        }
+    }
+
+    private func swatch(_ style: some ShapeStyle, _ id: String) -> some View {
+        Rectangle().fill(style).frame(width: 36, height: 24).accessibilityElement().accessibilityIdentifier(id)
+    }
+
+    private func rowSwatch(_ style: some ShapeStyle, _ id: String) -> some View {
+        Button {} label: { Rectangle().fill(style).frame(height: 44) }
+            .buttonStyle(.plain)
+            .listRowInsets(EdgeInsets())
+            .accessibilityIdentifier(id)
     }
 }
 #endif

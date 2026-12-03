@@ -63,17 +63,25 @@ test:
 	$(MAKE) document-test
 	$(MAKE) store-contract
 	$(MAKE) lint-tests
+	$(MAKE) lint-colours
 
 BASE ?= $(shell git merge-base HEAD main)
 
 test-stress:
 	scripts/test-stress.sh $(BASE)
 
-lint: lint-tests
+lint: lint-tests lint-colours
 	go vet ./...
 
 lint-tests:
 	go run ./tools/testlint $$(go list ./... | grep -v /dist/)
+
+colours:
+	go run ./tools/colourgen
+
+lint-colours:
+	go run ./tools/colourgen -check
+	go run ./tools/colourlint
 
 push-relay:
 	go build -o bin/clubmate-push-relay ./cmd/clubmate-push-relay
@@ -162,7 +170,7 @@ companion-e2e: build
 	scripts/companion-e2e/run.sh $(COMPANION_E2E_SIM) "$(COMPANION_SIM_TYPE)" && \
 	scripts/companion-e2e/run.sh $(COMPANION_E2E_SIM)-ipad "$(COMPANION_E2E_IPAD_TYPE)" CompanionE2ETests/HardwareKeyboardTests
 
-.PHONY: store-contract build run-core hooks test document-test test-stress lint lint-tests push-relay push-relay-linux ghostty app app-release run-app protocol-test kit-test nvim-distro nvim-test bundle-smoke gallery-smoke companion-kit-test companion companion-archive companion-validate companion-upload companion-store companion-ui-test companion-e2e mac-ui-test
+.PHONY: store-contract build run-core hooks test document-test test-stress lint lint-tests colours lint-colours push-relay push-relay-linux ghostty app app-release run-app protocol-test kit-test nvim-distro nvim-test bundle-smoke gallery-smoke companion-kit-test companion companion-archive companion-validate companion-upload companion-store companion-ui-test companion-e2e mac-ui-test
 
 mac-ui-test:
 	mkdir -p build/mac-ui

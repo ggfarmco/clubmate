@@ -31,7 +31,7 @@ struct MacOnlyCaption: View {
     var body: some View {
         Label("Drawn on the Mac", systemImage: "macbook")
             .font(.footnote)
-            .foregroundStyle(.tertiary)
+            .foregroundStyle(Color.faint)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, inset)
             .accessibilityIdentifier("sdui.macOnly.\(type)")
@@ -60,7 +60,7 @@ struct GraphNodeList: View {
                             if let state = entry.card["state"]?.stringValue, !state.isEmpty {
                                 Text(state)
                                     .font(.footnote)
-                                    .foregroundStyle(SDUITone.ink(entry.card["tone"]?.stringValue) ?? .secondary)
+                                    .foregroundStyle(Color.tone(entry.card["tone"]?.stringValue) ?? Color.captionInk)
                                     .lineLimit(1)
                             } else if let detail = entry.card["detail"]?.stringValue, !detail.isEmpty {
                                 Text(detail)
@@ -70,7 +70,7 @@ struct GraphNodeList: View {
                             }
                         }
                         Spacer(minLength: 0)
-                        RowChevron(always: true)
+                        RowChevron(always: true).environment(\.rowFaintInk, .faint)
                     }
                     .padding(.horizontal, 16)
                     .frame(minHeight: 50)
@@ -138,7 +138,7 @@ struct DrawnRunsSummary: View {
                     } icon: {
                         Image(systemName: entry.symbol)
                             .imageScale(entry.status == "ignored" ? .small : .medium)
-                            .foregroundStyle(SDUITone.ink(entry.tone) ?? Color.captionInk)
+                            .foregroundStyle(Color.tone(entry.tone) ?? Color.captionInk)
                     }
                     .labelStyle(.titleAndIcon)
                 }

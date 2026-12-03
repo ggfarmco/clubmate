@@ -243,13 +243,13 @@ struct SidebarTreeRow: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
-            RowIcon(systemImage: icon, tint: SDUITone.ink(item.item.tone), fill: SDUITone.fill(item.item.tone)?.opacity(0.18))
+            RowIcon(systemImage: icon, tint: Color.tone(item.item.tone), fill: Color.toneFill(item.item.tone)?.opacity(0.18))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.item.label)
                     .lineLimit(pad ? 1 : 2)
                     .truncationMode(item.item.truncate.mode)
-                    .foregroundStyle(item.faint ? AnyShapeStyle(.tertiary) : AnyShapeStyle(item.muted ? Color.captionInk : Color(.label)))
+                    .foregroundStyle(item.faint ? AnyShapeStyle(.tertiary) : AnyShapeStyle(item.muted ? Color.captionInk : Color.text))
                 if !pad, let subtitle {
                     subtitle
                         .font(.subheadline)
@@ -263,6 +263,7 @@ struct SidebarTreeRow: View {
             case .chevron:
                 if !pad {
                     RowChevron()
+                        .environment(\.rowFaintInk, .faint)
                         .frame(height: 22)
                 }
             case .fold(let expanded):
@@ -283,9 +284,9 @@ struct SidebarTreeRow: View {
     private var subtitle: Text? {
         var parts: [Text] = []
         if let detail = item.item.detail, !detail.isEmpty, !item.hasChildren || item.opensPage {
-            parts.append(Text(detail).foregroundStyle(SDUITone.ink(item.detailTone) ?? Color.captionInk))
+            parts.append(Text(detail).foregroundStyle(Color.tone(item.detailTone) ?? Color.captionInk))
         }
-        parts += item.badges.map { Text($0.text).foregroundStyle(SDUITone.ink($0.tone) ?? Color.captionInk) }
+        parts += item.badges.map { Text($0.text).foregroundStyle(Color.tone($0.tone) ?? Color.captionInk) }
         guard let first = parts.first else { return nil }
         return parts.dropFirst().reduce(first) { $0 + Text(" · ").foregroundStyle(Color.captionInk) + $1 }
     }

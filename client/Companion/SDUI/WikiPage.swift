@@ -132,7 +132,7 @@ struct WikiPageView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(PushSettled { pushed = true })
-        .background(Color(.systemBackground))
+        .background(Color.plainGround)
         .navigationTitle(title)
         .modifier(PadPageTitle(title: title))
         .onAppear {

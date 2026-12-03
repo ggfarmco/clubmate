@@ -610,7 +610,7 @@ struct SessionRow: View {
                     if let word = taskRow?.word {
                         Text(word)
                             .font(.subheadline)
-                            .foregroundStyle(taskRow?.tone.toneInk(default: Color.captionInk) ?? Color.captionInk)
+                            .foregroundStyle(Color.stateTone(taskRow?.tone) ?? Color.captionInk)
                             .lineLimit(1)
                     } else if let line = session.listLine(now: timeline.date, mirror: mirror, words: words, place: place, waitingChildren: waitingChildren, waitingAsides: waitingAsides) {
                         StateLineText(line: line)
@@ -663,7 +663,7 @@ struct StateLineText: View {
 
     var body: some View {
         let lead = Text(line.lead.map { $0 + " " } ?? "").foregroundStyle(Color.warningInk)
-        let text = (line.mono ? Text(line.text).font(.mono(.subheadline)) : Text(line.text)).foregroundStyle(color)
+        let text = (line.mono ? Text(line.text).font(.mono(.subheadline)) : Text(line.text)).foregroundStyle(line.tone.ink)
         HStack(spacing: 0) {
             Text("\(lead)\(text)")
                 .lineLimit(1)
@@ -673,18 +673,6 @@ struct StateLineText: View {
                     .lineLimit(1)
                     .fixedSize()
             }
-        }
-    }
-
-    private var color: Color {
-        switch line.tone {
-        case .primary: .primary
-        case .secondary: Color.captionInk
-        case .faint: Color(.tertiaryLabel)
-        case .needsYou: Color.warningInk
-        case .danger: Color.dangerInk
-        case .accent: .accentColor
-        case .success: Color.successInk
         }
     }
 }
@@ -700,7 +688,7 @@ struct SessionGlyphView: View {
             .font(.system(size: size * 0.5, weight: .semibold))
             .foregroundStyle(muted ? Color.captionInk : foreground)
             .frame(width: size, height: size)
-            .background(muted ? Color(.tertiarySystemFill) : background, in: shape)
+            .background(muted ? Color.chipFill : background, in: shape)
             .accessibilityHidden(true)
     }
 
@@ -748,9 +736,9 @@ struct SessionGlyphView: View {
         switch glyph {
         case .connect, .permission, .question, .step, .cap, .gate, .trust: Color.warning
         case .childWaiting: Color.warning.opacity(0.18)
-        case .asksParent, .running, .review, .held, .landing: Color.accentColor.opacity(0.18)
+        case .asksParent, .running, .review, .held, .landing: Color.accentWash
         case .stopped: Color.dangerInk.opacity(0.18)
-        case .paused, .open, .done, .closed, .aside, .slotWait: Color(.tertiarySystemFill)
+        case .paused, .open, .done, .closed, .aside, .slotWait: Color.chipFill
         }
     }
 }

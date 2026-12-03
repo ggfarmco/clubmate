@@ -163,7 +163,7 @@ struct ThisMacSettings: View {
                         }
                     }
                     if let error = model.error {
-                        SettingsCaption(error, tone: theme.danger)
+                        SettingsCaption(error, tone: theme.dangerInk)
                             .textSelection(.enabled)
                     }
                 }

@@ -205,7 +205,7 @@ private struct BrowserHandoffBar: View {
         VStack(alignment: .leading, spacing: theme.spacing.s) {
             HStack(spacing: theme.spacing.l) {
                 Image(systemName: model.secure ? "lock.fill" : "exclamationmark.triangle.fill")
-                    .foregroundStyle(model.secure ? theme.muted : theme.warning)
+                    .foregroundStyle(model.secure ? theme.muted : theme.warningInk)
                 Text(model.address)
                     .font(theme.ui)
                     .foregroundStyle(theme.foreground)
@@ -216,7 +216,7 @@ private struct BrowserHandoffBar: View {
                 if !model.secure {
                     Text("Not secure")
                         .font(theme.uiSmall)
-                        .foregroundStyle(theme.warning)
+                        .foregroundStyle(theme.warningInk)
                         .fixedSize()
                 }
                 Spacer(minLength: theme.spacing.l)

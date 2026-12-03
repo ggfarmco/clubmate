@@ -58,7 +58,7 @@ struct ChatPanel: View {
                 SectionSlot(ui: ui, slot: Self.slot, connection: connection, viewers: false)
             }
         }
-        .background(Color(.systemBackground))
+        .background(Color.plainGround)
         .environment(\.sduiRowHeight, Self.rowHeight)
         .modifier(TabShownWatch(ui: ui, slots: [Self.slot], owner: owner))
         .task {

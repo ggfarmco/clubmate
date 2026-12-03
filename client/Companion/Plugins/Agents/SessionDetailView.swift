@@ -337,7 +337,7 @@ struct SessionDetailView: View {
                         .padding(.vertical, 6)
                         .frame(maxWidth: 820)
                         .frame(maxWidth: .infinity)
-                        .background(Color(.systemGroupedBackground))
+                        .background(Color.ground)
                 }
             }
             .environment(\.folderRemove, blocked == nil && context.connection.supports(TaskCommand.folderRemove) ? FolderRemove(key: sessionID) { path in
@@ -387,7 +387,7 @@ struct SessionDetailView: View {
             .defaultScrollAnchor(.bottom)
             .scrollDismissesKeyboard(.interactively)
             .scrollEdgeEffectStyle(.soft, for: .top)
-            .background(Color(.systemGroupedBackground))
+            .background(Color.ground)
             .overlay {
                 if !leadCard {
                     loadState(loaded: transcript != nil, empty: entries.isEmpty)

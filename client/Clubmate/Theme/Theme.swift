@@ -9,10 +9,12 @@ struct Theme: Sendable {
     var foreground: Color
     var accent: Color
     var success: Color
+    var successInk: Color
     var warning: Color
-    var warningFill: Color
+    var warningInk: Color
     var onWarning: Color
     var danger: Color
+    var dangerInk: Color
     var fontFamily: String?
     var interfaceFamily = FontFamily.terminal
     var fallbackFamily = ""
@@ -32,37 +34,35 @@ struct Theme: Sendable {
     private var documentBase: DocumentTheme
 
     init(background: RGB, foreground: RGB, accent: RGB, success: RGB, warning: RGB, danger: RGB, fontFamily: String?) {
-        let surface1 = background.mixed(with: foreground, amount: 0.04)
-        let surface3 = background.mixed(with: foreground, amount: 0.11)
-        let mutedAlpha = ThemeContrast.alpha(of: foreground, over: surface3, reaching: 4.5)
-        func inkRGB(_ tone: RGB) -> RGB { ThemeContrast.ink(tone, toward: foreground, on: background, reaching: 4.5) }
-        func ink(_ tone: RGB) -> Color { Color(inkRGB(tone)) }
+        let roles = ThemeRoles(background: background, foreground: foreground, accent: accent, success: success, warning: warning, danger: danger)
         func mix(_ amount: Double) -> String { background.mixed(with: foreground, amount: amount).eventHex }
+        let dark = background.isDark
         self.background = Color(background)
         self.foreground = Color(foreground)
         self.accent = Color(accent)
-        self.success = ink(success)
-        self.warning = ink(warning)
-        self.warningFill = Color(warning)
-        let dark = background.isDark
-        self.onWarning = Color(ThemeContrast.on(warning, candidates: [dark ? background : foreground, RGB(hex: 0x1A1A1A)], reaching: 4.5))
-        self.danger = ink(danger)
+        self.success = Color(success)
+        self.successInk = Color(roles.successInk)
+        self.warning = Color(warning)
+        self.warningInk = Color(roles.warningInk)
+        self.onWarning = Color(roles.onWarning)
+        self.danger = Color(danger)
+        self.dangerInk = Color(roles.dangerInk)
         self.fontFamily = fontFamily
         self.isDark = dark
         self.backgroundHex = background.eventHex
         self.foregroundHex = foreground.eventHex
-        self.surface1 = Color(surface1)
-        self.surface2 = Color(background.mixed(with: foreground, amount: 0.07))
-        self.surface3 = Color(surface3)
-        self.text2 = Color(foreground).opacity(ThemeContrast.alpha(of: foreground, over: surface3, reaching: 7))
-        self.muted = Color(foreground).opacity(mutedAlpha)
-        self.accentInk = ink(accent)
-        self.onAccent = Color(ThemeContrast.on(accent, candidates: [background, RGB(hex: 0xFFFFFF)], reaching: 4.5))
+        self.surface1 = Color(roles.surface1)
+        self.surface2 = Color(roles.surface2)
+        self.surface3 = Color(roles.surface3)
+        self.text2 = Color(foreground).opacity(roles.text2Alpha)
+        self.muted = Color(foreground).opacity(roles.mutedAlpha)
+        self.accentInk = Color(roles.accentInk)
+        self.onAccent = Color(roles.onAccent)
         self.documentBase = DocumentTheme(
             background: background.eventHex, text: foreground.eventHex,
-            muted: mix(mutedAlpha), accent: inkRGB(accent).eventHex,
-            border: mix(0.12), codeBackground: mix(0.07),
-            success: inkRGB(success).eventHex, warning: inkRGB(warning).eventHex, danger: inkRGB(danger).eventHex,
+            muted: mix(roles.mutedAlpha), accent: roles.accentInk.eventHex,
+            border: mix(Roles.Mix.border), codeBackground: mix(Roles.Mix.surface2),
+            success: roles.successInk.eventHex, warning: roles.warningInk.eventHex, danger: roles.dangerInk.eventHex,
             dark: dark
         )
     }
@@ -79,17 +79,17 @@ struct Theme: Sendable {
         interfaceFamily == FontFamily.terminal ? fontFamily : interfaceFamily
     }
 
-    var faint: Color { foreground.opacity(isDark ? 0.42 : 0.52) }
-    var border: Color { foreground.opacity(0.12) }
-    var borderStrong: Color { foreground.opacity(0.22) }
-    var hover: Color { foreground.opacity(0.06) }
-    var pressed: Color { foreground.opacity(0.11) }
-    var selected: Color { accent.opacity(0.20) }
-    var selectedIdle: Color { foreground.opacity(0.09) }
+    var faint: Color { foreground.opacity(isDark ? Roles.Mix.faintDark : Roles.Mix.faintLight) }
+    var border: Color { foreground.opacity(Roles.Mix.border) }
+    var borderStrong: Color { foreground.opacity(Roles.Mix.borderStrong) }
+    var hover: Color { foreground.opacity(Roles.Mix.hover) }
+    var pressed: Color { foreground.opacity(Roles.Mix.pressed) }
+    var selected: Color { accent.opacity(Roles.Mix.selected) }
+    var selectedIdle: Color { foreground.opacity(Roles.Mix.selectedIdle) }
     let focusRing: CGFloat = 1.5
 
-    func toneBg(_ tone: Color) -> Color { tone.opacity(0.15) }
-    func toneBorder(_ tone: Color) -> Color { tone.opacity(0.48) }
+    func toneBg(_ tone: Color) -> Color { tone.opacity(Roles.Mix.toneBg) }
+    func toneBorder(_ tone: Color) -> Color { tone.opacity(Roles.Mix.toneBorder) }
 
     var ui: Font { font(size: uiSize) }
     var uiSmall: Font { font(size: uiSize - 1) }
@@ -140,8 +140,18 @@ struct Theme: Sendable {
     var event: ThemeEvent? { terminal }
 
     func tone(_ name: String?) -> Color? {
-        switch name {
+        switch Roles.canonicalTone(name) {
         case "accent": accentInk
+        case "success": successInk
+        case "warning": warningInk
+        case "danger": dangerInk
+        default: nil
+        }
+    }
+
+    func toneFill(_ name: String?) -> Color? {
+        switch Roles.canonicalTone(name) {
+        case "accent": accent
         case "success": success
         case "warning": warning
         case "danger": danger
@@ -149,26 +159,15 @@ struct Theme: Sendable {
         }
     }
 
-    func toneFill(_ name: String?) -> Color? {
-        name == "warning" ? warningFill : tone(name)
-    }
-
-    static let identities = ["sky", "blue", "indigo", "purple", "magenta", "graphite"]
+    static let identities = Roles.identityTokens
 
     func identity(_ token: String?) -> Color {
         Self.identity(token, dark: isDark)
     }
 
     static func identity(_ token: String?, dark isDark: Bool) -> Color {
-        let hex: UInt32 = switch token {
-        case "sky": isDark ? 0x5AC8FA : 0x0A78A8
-        case "blue": isDark ? 0x3D8BFF : 0x1F62D0
-        case "indigo": isDark ? 0x8582FF : 0x5450D6
-        case "purple": isDark ? 0xBF7AF0 : 0x8540BF
-        case "magenta": isDark ? 0xF06FC8 : 0xB02E8C
-        default: isDark ? 0xA1A1A6 : 0x636369
-        }
-        return Color(RGB(hex: hex))
+        let pair = Roles.identity(token)
+        return Color(RGB(hex: isDark ? pair.dark : pair.light))
     }
 
     static func identityName(_ token: String?) -> String {
@@ -258,17 +257,15 @@ struct Theme: Sendable {
     static let fallback = mate(dark: true)
 
     static func mate(dark: Bool) -> Theme {
-        dark
-            ? Theme(background: RGB(hex: 0x151B17), foreground: RGB(hex: 0xE3E3D3), accent: RGB(hex: 0xA6D85B), success: RGB(hex: 0x4FB3A0), warning: RGB(hex: 0xF2B84B), danger: RGB(hex: 0xFF6B5E), fontFamily: nil)
-            : Theme(background: RGB(hex: 0xF6F1E6), foreground: RGB(hex: 0x2B2A22), accent: RGB(hex: 0x357A27), success: RGB(hex: 0x1F7F70), warning: RGB(hex: 0xB5761E), danger: RGB(hex: 0xC93A30), fontFamily: nil)
+        let base = dark ? Roles.mateDark : Roles.mateLight
+        return Theme(
+            background: RGB(hex: base.bg), foreground: RGB(hex: base.fg), accent: RGB(hex: base.accent),
+            success: RGB(hex: base.success), warning: RGB(hex: base.warning), danger: RGB(hex: base.danger), fontFamily: nil
+        )
     }
 }
 
 extension RGB {
-    var isDark: Bool {
-        0.2126 * red + 0.7152 * green + 0.0722 * blue < 128.0 / 255
-    }
-
     var eventHex: String {
         ThemeEvent.hex(red: UInt8((red * 255).rounded()), green: UInt8((green * 255).rounded()), blue: UInt8((blue * 255).rounded()))
     }

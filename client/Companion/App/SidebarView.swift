@@ -68,19 +68,20 @@ struct RowIcon: View {
             .font(.system(size: 14, weight: .medium))
             .foregroundStyle(tint ?? Color.captionInk)
             .frame(width: 28, height: 28)
-            .background(fill ?? Color(.tertiarySystemFill), in: .circle)
+            .background(fill ?? Color.chipFill, in: .circle)
     }
 }
 
 struct RowChevron: View {
     var always = false
-    @Environment(AppNavigation.self) private var navigation
+    @Environment(AppNavigation.self) private var navigation: AppNavigation?
+    @Environment(\.rowFaintInk) private var ink
 
     var body: some View {
-        if always || navigation.layout == .compact {
+        if always || navigation?.layout == .compact {
             Image(systemName: "chevron.right")
                 .font(.footnote.weight(.semibold))
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(ink)
                 .accessibilityHidden(true)
         }
     }

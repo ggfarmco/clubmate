@@ -240,7 +240,7 @@ struct ReportSheet: View {
             if let blocked = model.blocked {
                 Text(blocked)
                     .font(theme.uiSmall)
-                    .foregroundStyle(theme.danger)
+                    .foregroundStyle(theme.dangerInk)
                     .lineLimit(1)
                     .help(blocked)
             }
@@ -316,6 +316,6 @@ private struct ReportFileRow: View {
                 .help(item.source)
         }
         .font(theme.uiSmall)
-        .foregroundStyle(theme.warning)
+        .foregroundStyle(theme.warningInk)
     }
 }

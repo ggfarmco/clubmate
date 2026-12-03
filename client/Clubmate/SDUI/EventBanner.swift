@@ -60,7 +60,7 @@ struct BannerLabel: View {
             .padding(.horizontal, theme.gutter * 1.5)
             .padding(.vertical, theme.gutter * 0.75)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(quiet ? theme.surface1 : theme.toneBg(theme.danger))
+            .background(quiet ? theme.surface1 : theme.toneBg(theme.dangerInk))
             .background(theme.background)
             .overlay(alignment: edge) { theme.border.frame(height: 1) }
             .testNode("banner", role: "banner", label: text)

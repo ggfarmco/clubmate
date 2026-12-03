@@ -12,7 +12,7 @@ struct PerfBareScreen: View {
                         NavigationLink(value: seed) {
                             VStack(alignment: .leading) {
                                 Text("Session #\(seed)")
-                                Text("Done · 20 h").font(.footnote).foregroundStyle(.secondary)
+                                Text("Done · 20 h").font(.footnote).foregroundStyle(Color.captionInk)
                             }
                         }
                         .accessibilityIdentifier(String(format: "row.agt_%016x", 0x900 + seed))

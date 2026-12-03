@@ -6,6 +6,10 @@ enum ListColumn {
     static let width = ColumnStep.Room.list
 }
 
+extension EnvironmentValues {
+    @Entry var rowFaintInk = Color.rowFaint
+}
+
 struct ColumnList: ViewModifier {
     @Environment(AppNavigation.self) private var navigation: AppNavigation?
 
@@ -29,7 +33,8 @@ struct ColumnRow: ViewModifier {
         if wide {
             content
                 .listRowBackground(background(selected ? Color.selectedRow : Color.surface1))
-                .foregroundStyle(selected ? AnyShapeStyle(Color(.label)) : AnyShapeStyle(.foreground))
+                .foregroundStyle(selected ? AnyShapeStyle(Color.text) : AnyShapeStyle(.foreground))
+                .environment(\.rowFaintInk, selected ? .rowFaint : .faint)
         } else if ring {
             content.listRowBackground(background(selected ? Color.selectedRow : Color.surface1))
         } else if always {
@@ -51,6 +56,10 @@ struct ColumnRow: ViewModifier {
 extension View {
     func columnList() -> some View {
         modifier(ColumnList())
+    }
+
+    func formList() -> some View {
+        listStyle(.insetGrouped)
     }
 
     func columnRow(selected: Bool = false, always: Bool = false, ring: Bool = false) -> some View {

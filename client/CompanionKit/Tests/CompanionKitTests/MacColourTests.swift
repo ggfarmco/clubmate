@@ -55,6 +55,12 @@ final class MacColourTests: XCTestCase {
         XCTAssertEqual(MacColour(token: "magenta"), .magenta)
     }
 
+    func testEveryRoleIdentityIsAMacColourWithItsValues() {
+        XCTAssertEqual(MacColour.allCases.map(\.rawValue), Roles.identityTokens)
+        XCTAssertEqual(MacColour.allCases.map(\.light), [0x0A78A8, 0x1F62D0, 0x5450D6, 0x8540BF, 0xB02E8C, 0x636369])
+        XCTAssertEqual(MacColour.allCases.map(\.dark), [0x5AC8FA, 0x3D8BFF, 0x8582FF, 0xBF7AF0, 0xF06FC8, 0xA1A1A6])
+    }
+
     func testEachMacHearsAboutTheOthersAfterHelloAndAnOlderMacStaysOnline() async throws {
         let macs = try pairedMacs()
         macs.model.start()

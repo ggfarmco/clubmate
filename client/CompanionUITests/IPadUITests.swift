@@ -550,18 +550,13 @@ final class IPadUITests: XCTestCase {
     private struct Column: Equatable {
         let list: CGRect
         let capsule: CGRect
-        let card: [UInt8]
-        let ground: [UInt8]
     }
 
     private func column(_ app: XCUIApplication, _ text: XCUIElement) -> Column {
         XCTAssertTrue(shown(text))
         let frame = app.cells.containing(NSPredicate(format: "identifier == %@ OR label == %@", text.identifier, text.label)).firstMatch.frame
         let list = app.collectionViews.allElementsBoundByIndex.first { $0.frame.contains(frame) }?.frame ?? .zero
-        let shot = upright(app.screenshot())
-        return Column(list: list, capsule: app.buttons["workspace.capsule"].frame,
-                      card: color(at: CGPoint(x: list.maxX - 22, y: text.frame.midY), in: shot),
-                      ground: color(at: CGPoint(x: 6, y: text.frame.midY), in: shot))
+        return Column(list: list, capsule: app.buttons["workspace.capsule"].frame)
     }
 
     private func tab(_ app: XCUIApplication, _ title: String) -> XCUIElement {
@@ -624,14 +619,6 @@ final class IPadUITests: XCTestCase {
         let format = UIGraphicsImageRendererFormat()
         format.scale = shot.image.scale
         return UIGraphicsImageRenderer(size: shot.image.size, format: format).image { _ in shot.image.draw(at: .zero) }
-    }
-
-    private func color(at point: CGPoint, in image: UIImage) -> [UInt8] {
-        guard let cgImage = image.cgImage else { return [] }
-        var pixel = [UInt8](repeating: 0, count: 4)
-        let context = CGContext(data: &pixel, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
-        context?.draw(cgImage, in: CGRect(x: -point.x * image.scale, y: point.y * image.scale - CGFloat(cgImage.height) + 1, width: CGFloat(cgImage.width), height: CGFloat(cgImage.height)))
-        return Array(pixel.prefix(3))
     }
 
     private func launch(open target: String, _ extra: [String] = []) -> XCUIApplication {

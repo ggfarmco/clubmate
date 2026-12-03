@@ -224,7 +224,7 @@ private struct NewSessionRow: View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                    .foregroundStyle(dim ? Color(.tertiaryLabel) : Color.primary)
+                    .foregroundStyle(dim ? Color.faint : Color.primary)
                     .lineLimit(1)
                     .truncationMode(.middle)
                 if let word {

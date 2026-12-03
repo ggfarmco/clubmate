@@ -15,7 +15,7 @@ struct SDUIGalleryScreen: View {
         NavigationStack {
             content
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                .background(Color(.systemGroupedBackground))
+                .background(Color.ground)
                 .navigationTitle("SDUI Gallery")
                 .navigationBarTitleDisplayMode(.inline)
                 .safeAreaInset(edge: .bottom) {

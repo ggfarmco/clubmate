@@ -207,11 +207,11 @@ struct CardNode: View {
     @Environment(\.sduiInset) private var inset
 
     var body: some View {
-        let tone = SDUITone.fill(node.string("tone"))
+        let tone = Color.toneFill(node.string("tone"))
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             if let icon = node.string("icon") {
                 Image(systemName: icon)
-                    .foregroundStyle(SDUITone.ink(node.string("tone")) ?? Color.captionInk)
+                    .foregroundStyle(Color.tone(node.string("tone")) ?? Color.captionInk)
             }
             VStack(alignment: .leading, spacing: 10) { SDUIChildren(node: node, context: context) }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -329,27 +329,5 @@ struct FlowLayout: Layout {
             row = max(row, size.height)
         }
         return frames
-    }
-}
-
-enum SDUITone {
-    static func ink(_ tone: String?) -> Color? {
-        switch tone {
-        case "accent": .accentColor
-        case "success", "ok": .successInk
-        case "warning", "warn": .warningInk
-        case "danger": .dangerInk
-        default: nil
-        }
-    }
-
-    static func fill(_ tone: String?) -> Color? {
-        switch tone {
-        case "accent": .accentColor
-        case "success", "ok": .success
-        case "warning", "warn": .warning
-        case "danger": .danger
-        default: nil
-        }
     }
 }

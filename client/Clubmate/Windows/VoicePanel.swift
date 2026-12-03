@@ -37,7 +37,7 @@ struct VoicePanel: View {
                 }
                 if phase == .done, let result = voice.state?.result, !result.isEmpty {
                     Text("✓ \(result)")
-                        .foregroundStyle(theme.success)
+                        .foregroundStyle(theme.successInk)
                         .lineLimit(2)
                         .help(result)
                 }
@@ -157,7 +157,7 @@ struct VoicePanel: View {
     private func failure(_ error: String) -> some View {
         VStack(alignment: .leading, spacing: theme.spacing.m) {
             Text(error)
-                .foregroundStyle(theme.danger)
+                .foregroundStyle(theme.dangerInk)
                 .lineLimit(3)
                 .textSelection(.enabled)
                 .help(error)

@@ -199,7 +199,7 @@ private struct TableRowView: View {
                 .background(alignment: .leading) {
                     if let bar = cell.bar {
                         BarShape(fraction: bar)
-                            .fill(cell.toneColor(theme) ?? theme.accent)
+                            .fill(theme.tone(cell.tone) ?? theme.accent)
                             .opacity(0.3)
                             .padding(.vertical, theme.spacing.xs)
                     }
@@ -254,7 +254,7 @@ private struct TableCellView: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
-        let tone = cell.toneColor(theme)
+        let tone = theme.tone(cell.tone)
         HStack(spacing: theme.spacing.s) {
             if let spark = cell.spark {
                 SparklineView(spark: spark, color: tone)
@@ -341,17 +341,6 @@ private struct SparkShape: Shape {
             }
         }
         return path
-    }
-}
-
-private extension SDUICell {
-    func toneColor(_ theme: Theme) -> Color? {
-        switch tone {
-        case "ok": theme.success
-        case "warn": theme.warning
-        case "danger": theme.danger
-        default: nil
-        }
     }
 }
 

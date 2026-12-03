@@ -167,9 +167,9 @@ struct StatusBar<Trailing: View>: View {
     private var tone: Color {
         switch connection {
         case .connected: theme.muted
-        case .connecting: theme.warning
-        case .reconnecting: reconnectShown ? theme.warning : theme.muted
-        case .failed: theme.danger
+        case .connecting: theme.warningInk
+        case .reconnecting: reconnectShown ? theme.warningInk : theme.muted
+        case .failed: theme.dangerInk
         }
     }
 }
@@ -239,8 +239,8 @@ private struct UsageStatus: View {
     private func tone(_ status: UsageWindow.Status) -> Color {
         switch status {
         case .allowed: theme.muted
-        case .warning: theme.warning
-        case .rejected: theme.danger
+        case .warning: theme.warningInk
+        case .rejected: theme.dangerInk
         }
     }
 

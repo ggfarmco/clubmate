@@ -101,7 +101,7 @@ struct ChoiceNodeView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Text(answer ?? (radio ? "not answered" : "none ticked"))
                     .font(theme.uiSmall)
-                    .foregroundStyle(answer == nil ? theme.faint : theme.success)
+                    .foregroundStyle(answer == nil ? theme.faint : theme.successInk)
                     .lineLimit(1)
                     .truncationMode(.label)
                 Image(systemName: "chevron.down")
@@ -162,10 +162,10 @@ struct ChoiceNodeView: View {
         if let number {
             Text("\(number)")
                 .font(theme.uiSmall)
-                .foregroundStyle(answer == nil ? theme.text2 : theme.success)
+                .foregroundStyle(answer == nil ? theme.text2 : theme.successInk)
                 .frame(width: Self.numberSize, height: Self.numberSize)
-                .background(Circle().fill(answer == nil ? Color.clear : theme.toneBg(theme.success)))
-                .overlay(Circle().stroke(answer == nil ? theme.borderStrong : theme.toneBorder(theme.success), lineWidth: 1))
+                .background(Circle().fill(answer == nil ? Color.clear : theme.toneBg(theme.successInk)))
+                .overlay(Circle().stroke(answer == nil ? theme.borderStrong : theme.toneBorder(theme.successInk), lineWidth: 1))
         }
         if let title = node.string("title"), !title.isEmpty {
             Text(title)
@@ -506,8 +506,8 @@ private struct AsideMark: View {
     private var ink: Color {
         switch state {
         case "thinking": theme.accentInk
-        case "asks": theme.warning
-        case "sent": theme.success
+        case "asks": theme.warningInk
+        case "sent": theme.successInk
         default: theme.muted
         }
     }
@@ -570,11 +570,11 @@ private struct PinnedStrip: View {
         VStack(alignment: .leading, spacing: theme.spacing.m) {
             HStack(alignment: .firstTextBaseline, spacing: theme.spacing.m) {
                 Image(systemName: "exclamationmark.circle")
-                    .foregroundStyle(theme.warning)
+                    .foregroundStyle(theme.warningInk)
                 if let note = node.string("note") {
                     Text(note)
                         .font(theme.uiSmall)
-                        .foregroundStyle(theme.warning)
+                        .foregroundStyle(theme.warningInk)
                         .lineLimit(1)
                         .truncationMode(.label)
                         .help(note)
@@ -609,8 +609,8 @@ private struct PinnedStrip: View {
         }
         .padding(theme.spacing.l)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: theme.radius.m).fill(theme.toneBg(theme.warning)))
-        .overlay(RoundedRectangle(cornerRadius: theme.radius.m).stroke(theme.toneBorder(theme.warning), lineWidth: 1))
+        .background(RoundedRectangle(cornerRadius: theme.radius.m).fill(theme.toneBg(theme.warningInk)))
+        .overlay(RoundedRectangle(cornerRadius: theme.radius.m).stroke(theme.toneBorder(theme.warningInk), lineWidth: 1))
     }
 }
 

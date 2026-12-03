@@ -51,8 +51,8 @@ struct TabsNode: View {
     }
 
     private func chip(_ item: SDUIItem, on: Bool) -> some View {
-        let tone = SDUITone.fill(item.tone)
-        let ink = on ? Color.onAccent : SDUITone.ink(item.tone) ?? .primary
+        let tone = Color.toneFill(item.tone)
+        let ink = on ? Color.onAccent : Color.tone(item.tone) ?? .primary
         return HStack(spacing: 6) {
             Text(item.label)
                 .lineLimit(1)
@@ -86,7 +86,7 @@ struct RowGroup<Header: View, Row: View>: View {
     @Environment(\.sduiInset) private var inset
 
     private func background(_ id: String) -> Color {
-        id == selected ? Color.accentColor.opacity(0.15) : Color.surface1
+        id == selected ? Color.selectedRow : Color.surface1
     }
 
     var body: some View {
@@ -110,6 +110,7 @@ struct RowGroup<Header: View, Row: View>: View {
                     }
                 }
             }
+            .environment(\.rowFaintInk, .faint)
         } else {
             List {
                 ForEach(sections) { section in
@@ -163,6 +164,7 @@ struct ItemLabel: View {
     var faint = false
     var opens = false
     @Environment(\.sduiRowHeight) private var rowHeight
+    @Environment(\.rowFaintInk) private var faintInk
 
     var body: some View {
         HStack(spacing: 12) {
@@ -171,7 +173,7 @@ struct ItemLabel: View {
                     SessionGlyphView(glyph: glyph)
                 } else {
                     Image(systemName: icon)
-                        .foregroundStyle(SDUITone.ink(item.tone) ?? Color.captionInk)
+                        .foregroundStyle(Color.tone(item.tone) ?? Color.captionInk)
                         .frame(width: 28)
                 }
             }
@@ -179,11 +181,11 @@ struct ItemLabel: View {
                 Text(item.label)
                     .lineLimit(2)
                     .truncationMode(item.truncate.mode)
-                    .foregroundStyle(faint ? AnyShapeStyle(.tertiary) : AnyShapeStyle(muted ? Color.captionInk : .primary))
+                    .foregroundStyle(faint ? AnyShapeStyle(faintInk) : AnyShapeStyle(muted ? Color.captionInk : .primary))
                 if let detail = item.detail, !detail.isEmpty {
                     Text(detail)
                         .font(.footnote)
-                        .foregroundStyle(SDUITone.ink(detailTone) ?? Color.captionInk)
+                        .foregroundStyle(Color.tone(detailTone) ?? Color.captionInk)
                         .lineLimit(1)
                 }
                 if let caption = item.caption {
@@ -198,9 +200,7 @@ struct ItemLabel: View {
                 BadgeView(text: badge, tone: badgeTone)
             }
             if opens {
-                Image(systemName: "chevron.right")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.tertiary)
+                RowChevron(always: true)
             }
         }
         .frame(minHeight: rowHeight ?? (item.caption == nil ? 52 : 56))
@@ -687,7 +687,7 @@ struct TableNode: View {
                         Text(first?.text ?? "")
                             .lineLimit(2)
                             .truncationMode(columns.first?.truncate.mode ?? .tail)
-                            .foregroundStyle(SDUITone.ink(first?.bar == nil ? first?.tone : nil) ?? .primary)
+                            .foregroundStyle(Color.tone(first?.bar == nil ? first?.tone : nil) ?? .primary)
                         let cells = Array(zip(columns, row.cells).dropFirst().filter { !$0.1.text.isEmpty || $0.1.bar != nil || $0.1.spark != nil }.enumerated())
                         if !cells.isEmpty {
                             ViewThatFits(in: .horizontal) {
@@ -702,9 +702,7 @@ struct TableNode: View {
                     }
                     Spacer(minLength: 0)
                     if context.mainSlot != nil {
-                        Image(systemName: "chevron.right")
-                            .font(.footnote.weight(.semibold))
-                            .foregroundStyle(.tertiary)
+                        RowChevron(always: true)
                     }
                 }
                 .padding(.vertical, 8)
@@ -730,25 +728,26 @@ struct TableNode: View {
 private struct TableCellView: View {
     let column: SDUIColumn
     let cell: SDUICell
+    @Environment(\.rowFaintInk) private var faintInk
 
     var body: some View {
         HStack(spacing: 4) {
             Text(column.title)
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(faintInk)
                 .lineLimit(1)
                 .fixedSize()
             if let bar = cell.bar {
                 Capsule()
-                    .fill(.quaternary)
+                    .fill(Color.chipFill)
                     .frame(width: 36, height: 6)
                     .overlay(alignment: .leading) {
                         Capsule()
-                            .fill(SDUITone.fill(cell.tone) ?? .accentColor)
+                            .fill(Color.toneFill(cell.tone) ?? .accentColor)
                             .frame(width: max(36 * bar, 2), height: 6)
                     }
             }
             if let spark = cell.spark {
-                SparkChart(spark: spark, tint: SDUITone.fill(cell.tone) ?? .accentColor)
+                SparkChart(spark: spark, tint: Color.toneFill(cell.tone) ?? .accentColor)
                     .frame(width: 60, height: 16)
             }
             if !cell.text.isEmpty {
@@ -756,7 +755,7 @@ private struct TableCellView: View {
                     .monospacedDigit()
                     .lineLimit(1)
                     .truncationMode(column.truncate.mode)
-                    .foregroundStyle(cell.bar == nil ? SDUITone.ink(cell.tone) ?? Color.captionInk : Color.captionInk)
+                    .foregroundStyle(cell.bar == nil ? Color.tone(cell.tone) ?? Color.captionInk : Color.captionInk)
             }
         }
         .font(.footnote)
