@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	internalsdui "clubmate/internal/sdui"
+	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/agents/acp"
 )
@@ -387,4 +388,11 @@ func TestTheTurnEndLineNamesOnlyExceptions(t *testing.T) {
 	for want, by := range map[string]*stopper{"Stopped": {}, "Stopped by an agent": {StoppedBy: stoppedByAgent}, "Stopped by Clubmate": &stoppedByClubmate} {
 		assert.Equal(t, "Turn 4 · "+want, turnNote(turnInfo{Turn: 4, StopReason: acp.StopCancelled, Ended: true, stoppedBy: by}, 0))
 	}
+}
+
+func TestACronJobsStopIsClubmatesThoughItFiresAsItsOwner(t *testing.T) {
+	t.Parallel()
+	a := &app{}
+
+	assert.Equal(t, stoppedByClubmate, a.stopperOf(pluginsdk.CommandRun{Agent: true, Caller: "agt_1", Via: "cron"}))
 }
