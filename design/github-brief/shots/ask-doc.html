@@ -1,0 +1,24 @@
+<title>Notification limits · 3 decisions</title>
+<h2>What changes</h2>
+<p>One workspace can post hundreds of notifications in a minute (a graph that loops, a cron job that fails each minute). Today every one of them goes to the Mac and the phone. A limiter per workspace stops the flood; the other workspaces still post.</p>
+<cm-code src="internal/notify/notify.go" lines="42-63" title="The limiter"></cm-code>
+<p>The limiter counts posts per key in a window. Three numbers and one behaviour are open.</p>
+<cm-ask id="limit" header="Limit">
+  How many notifications can one workspace post per minute?
+  <cm-option recommended label="10 per minute">A loop gets quiet after 10; a normal day never hits it</cm-option>
+  <cm-option label="30 per minute">Room for a big graph run with many steps</cm-option>
+  <cm-option label="No limit">Keep today's behaviour</cm-option>
+</cm-ask>
+<p>The wait has no ceiling today: a post that hits the limit waits for the window to end.</p>
+<cm-ask id="over" header="Over limit">
+  What happens to a post over the limit?
+  <cm-option recommended label="Fold into one">One "12 more from clubmate" at the end of the window</cm-option>
+  <cm-option label="Drop it">The inbox still keeps it</cm-option>
+  <cm-option label="Queue it">Send it later, in order</cm-option>
+</cm-ask>
+<p>Questions and permission requests need you, so a limit there can hide a blocked agent.</p>
+<cm-ask id="needs" header="Needs you">
+  Do posts that need you count toward the limit?
+  <cm-option recommended label="Never count">A question always reaches you at once</cm-option>
+  <cm-option label="Count them">One rule for every post</cm-option>
+</cm-ask>

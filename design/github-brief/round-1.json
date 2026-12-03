@@ -1,0 +1,18 @@
+{
+  "title": "GitHub page · round 1",
+  "fit": 1200,
+  "intro": [
+    "Claude Design, 2 Dec 2026, canvas \"Clubmate · GitHub\". Every app picture is a real screenshot (Mate dark Mac windows, the App Store iPhone shot), cropped or scaled; nothing is drawn.",
+    "Hero and social preview (1280×640, the same image is the README hero). A · keep the layout and fix it: a crop with Needs you, a 56 px headline. B · one big moment: the real ask doc with an answer picked, the only card whose app text reads at X size. C · Mac and phone together (designer's pick): the real Mac window behind the real iPhone shot, the clearest shape at 360–506 px and the same story as the App Store set.",
+    "README: one column instead of the table; every picture 506 px wide at 1:1 with a baked edge, so the right edge is straight and nothing scrolls sideways at 390. Demo: a 32 s storyboard of eight scenes for a README GIF and an X video. Rules: the pick, the measured type sizes and the open questions.",
+    "Designer's note on board crops: the agents and backlog crops show empty panes (an empty transcript, \"Select a task\") and the ask doc crop cuts text on the right; they need a re-shoot after your pick, not before."
+  ],
+  "boards": [
+    {"file": "R1-Hero-A.dc.html", "w": 3040, "title": "A · Keep the layout, fix it", "caption": "The card at 1280, X (506×253) and Slack (360×180), and the README top in GitHub light and dark at 880 and 390."},
+    {"file": "R1-Hero-B.dc.html", "w": 3040, "title": "B · One big moment", "caption": "The real ask doc with \"Cap at 30 s\" checked under the line; the same five views."},
+    {"file": "R1-Hero-C.dc.html", "w": 3040, "title": "C · Mac and phone · designer's pick", "caption": "The real Mac window behind the real iPhone Agents shot; the same five views."},
+    {"file": "R1-README.dc.html", "w": 3040, "title": "README · What's in the workshop", "caption": "One column, 506 px pictures at 1:1 with a baked edge; the crop table in px of the source; GitHub light, dark and phone."},
+    {"file": "R1-Demo.dc.html", "w": 2400, "title": "Demo · 32 s storyboard", "caption": "Eight scenes with time, caption, what to do in the test app and the rect to cut; README GIF and X video settings."},
+    {"file": "R1-Rules.dc.html", "w": 2400, "title": "Rules, pick, open questions", "caption": "A/B/C pitches, type sizes at every viewing size, fixed and new rules, seven open questions."}
+  ]
+}

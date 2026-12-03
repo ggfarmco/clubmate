@@ -1,0 +1,25 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+@font-face{font-family:'Atkinson Hyperlegible Next';font-weight:200 800;src:url('__FONTS__/AtkinsonHyperlegibleNext.ttf') format('truetype')}
+:root{--bg:#151B17;--fg:#E3E3D3;--t2:rgba(227,227,211,.8);--t3:rgba(227,227,211,.62);--ac:#A6D85B;--edge:#3A413C}
+html,body{margin:0;background:var(--bg)}
+.card{position:relative;width:1280px;height:640px;overflow:hidden;background:radial-gradient(120% 90% at 78% 30%,#1D2620 0%,var(--bg) 62%);color:var(--fg);font-family:'Atkinson Hyperlegible Next',system-ui,sans-serif}
+.text{position:absolute;left:64px;top:64px;width:300px;display:flex;flex-direction:column;gap:22px}
+.brand{display:flex;align-items:center;gap:12px;font-size:24px;line-height:30px;font-weight:600}
+.brand img{width:48px;height:48px}
+h1{margin:0;display:flex;flex-direction:column;gap:4px}
+h1 span:first-child{font-size:40px;line-height:46px;white-space:nowrap;font-weight:600;letter-spacing:-1px}
+h1 span:last-child{font-size:32px;line-height:40px;font-weight:600;letter-spacing:-.5px;color:var(--ac)}
+.sub{max-width:250px;font-size:18px;line-height:26px;color:var(--t2)}
+.mac{position:absolute;left:436px;top:64px;width:788px;height:492px;border-radius:12px;overflow:hidden;box-shadow:0 0 0 1px var(--edge),0 24px 56px rgba(0,0,0,.55)}
+.mac img{width:100%;height:100%;display:block}
+.phone{position:absolute;left:356px;top:170px;width:196px;height:426px;border-radius:34px;padding:6px;background:#0B0E0C;box-shadow:0 0 0 1px var(--edge),0 24px 48px rgba(0,0,0,.6)}
+.phone img{width:196px;height:426px;border-radius:28px;display:block}
+</style></head><body><div class="card">
+<div class="text">
+<div class="brand"><img src="__ASSETS__/clubmate-icon-1024.png" alt="">Clubmate</div>
+<h1><span>Your workshop,</span><span>set up your way.</span></h1>
+<div class="sub">Agents work on your Mac.<br>You answer from your phone.</div>
+</div>
+<div class="mac"><img src="__MAC__" alt=""></div>
+<div class="phone"><img src="__PHONE__" alt=""></div>
+</div></body></html>
