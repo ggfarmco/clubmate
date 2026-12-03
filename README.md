@@ -1,8 +1,6 @@
 <p align="center">
-  <img src=".github/hero.png" width="880" alt="Clubmate on a Mac and on an iPhone: the same agent session asks to run the tests on both">
+  <img src=".github/hero.png" width="880" alt="Clubmate on a Mac and on an iPhone: an agent asks three questions in one doc, and an aside is open beside the session">
 </p>
-
-# Clubmate
 
 A native Mac app where coding agents work on your projects as a team. They share your backlog and your wiki,
 start on a schedule, hand work to each other, and land it through the checks you set up.
@@ -29,61 +27,9 @@ signed, notarized, updates itself.
   per project and in Home.
 - **Clubmate is built in Clubmate.** This repo's backlog, reviews and nightly runs go through the same app.
 
-## What's in the workshop
-
-### Agents
-Coding agents over ACP, each in its own worktree if you want, with a git checkpoint every turn; Needs you shows the ones that wait. [More](docs/agents.md)
-
-<img src=".github/shots/agents.png" width="506" alt="An agent session waits for permission to run the tests">
-
-### Your phone
-Watch, answer and prompt from the Companion on your iPhone or iPad, over Tailscale or through the Clubmate relay on an end-to-end encrypted channel. [App Store](https://apps.apple.com/app/clm-companion/id6840999124) · [More](docs/remote.md)
-
-<img src=".github/shots/phone.png" width="506" alt="The Companion on the iPhone: Needs you, and the same permission request">
-
-### Ask docs
-When an agent has several decisions for you, it asks them in one document with the diagrams and code each answer needs, and one Send gives it all your answers. [More](docs/agents.md#ask-doc)
-
-<img src=".github/shots/ask-doc.png" width="506" alt="An ask doc: two answers picked, the third question open">
-
-### Asides
-Ask something on the side: an aside is a read-only fork of a session that opens beside it. [More](docs/agents.md#asides)
-
-<img src=".github/shots/aside.png" width="506" alt="An aside forked from a passage of the morning brief">
-
-### Backlog
-Your tasks, per project and in Home, shared with the agents; Start agent (⌘↩) hands a task to a new session. [More](docs/backlog.md)
-
-<img src=".github/shots/backlog.png" width="506" alt="A backlog task in progress">
-
-### Cron
-Agents that start on a schedule, like this morning brief at 08:00. [More](docs/cron.md)
-
-<img src=".github/shots/cron.png" width="506" alt="The Morning brief cron job starts an agent every day at 08:00">
-
-### Triggers
-When something happens, run a command: this one pushes each notification that needs you to the phone. [More](docs/triggers.md)
-
-<img src=".github/shots/triggers.png" width="506" alt="A trigger: when a notification is posted, push it to the phone">
-
-### Wiki
-Your own wiki. Agents write to it as they learn your code and your plans. [More](docs/wiki.md)
-
-<img src=".github/shots/wiki.png" width="506" alt="A wiki page the agents keep">
-
-### Agent graphs
-Write a process down once, such as coder → reviewer, and the graph hands the work from one agent to the next. [More](docs/agent-graphs.md)
-
-<img src=".github/shots/graph.png" width="506" alt="A review loop graph run: the coder waits for you, the reviewer is next">
-
-### Land gates
-Add a land gate, and each merge into your branch goes to a fresh reviewer first; after the rounds you set, you decide. [More](docs/agents.md#gates)
-
-<img src=".github/shots/gate.png" width="506" alt="A land gate: an Opus review approved a landing into main">
-
 ## Use cases from this repo
 
-Clubmate is built in Clubmate. These are real setups from this repo, not examples made for the page.
+These are real setups from this repo, not examples made for the page.
 
 ### Agents that review and merge their own work
 
@@ -119,12 +65,15 @@ The gate, as `agents.gates` lists it, and its graph, `.clubmate/graphs/opus-revi
 }
 ```
 
-<img src=".github/shots/gate.png" width="506" alt="A land gate: an Opus review approved a landing into main">
-
 The other way is a graph inside the task: a coder and a reviewer, where the reviewer's `changes` prompts the coder
 again until it says `approved` ([Review loop](docs/agent-graphs.md#graph-file)).
 
-<img src=".github/shots/graph.png" width="506" alt="A review loop graph run: the coder waits for you, the reviewer is next">
+<table>
+<tr>
+<td width="50%" valign="top"><img src=".github/shots/gate.png" width="100%" alt="The Landing into main gate: its review graph, rounds and the history of verdicts"></td>
+<td width="50%" valign="top"><img src=".github/shots/graph.png" width="100%" alt="A review loop graph run: a coder node and a reviewer node"></td>
+</tr>
+</table>
 
 ### A night shift that fixes its own red tests
 
@@ -152,6 +101,77 @@ A trigger sends every notification that needs you to the paired iPhone or iPad:
  "match": {"kind": ["needs-input", "permission", "question", "stuck", "done"]},
  "command": "remote.push", "args": {"notification": "{{payload}}"}}
 ```
+
+## What's in the workshop
+
+Agent graphs and land gates are in the use cases above.
+
+<table>
+<tr>
+<td width="50%" valign="top">
+
+**Agents** — Coding agents over ACP, each in its own worktree if you want, with a git checkpoint every turn. Needs you shows the ones that wait. [More](docs/agents.md)
+
+<img src=".github/shots/agents.png" width="100%" alt="The Agents section: sessions by branch, one of them waits for you">
+
+</td>
+<td width="50%" valign="top">
+
+**Your phone** — Watch, answer and prompt from the Companion on your iPhone or iPad, over Tailscale or the end-to-end encrypted relay. [More](docs/remote.md)
+
+<img src=".github/shots/phone.png" width="100%" alt="The Companion on the iPhone: Needs you and an agent session">
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+**Ask docs** — An agent asks several decisions in one doc, with the diagrams and code each answer needs; one Send gives all your answers. [More](docs/agents.md#ask-doc)
+
+<img src=".github/shots/ask-doc.png" width="100%" alt="An ask doc: two answers picked, the third question open">
+
+</td>
+<td width="50%" valign="top">
+
+**Asides** — Ask something on the side: an aside is a read-only fork of a session that opens beside it. [More](docs/agents.md#asides)
+
+<img src=".github/shots/aside.png" width="100%" alt="An aside open beside an agent session">
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+**Backlog** — Your tasks, per project and in Home, shared with the agents. Start agent (⌘↩) hands a task to a new session. [More](docs/backlog.md)
+
+<img src=".github/shots/backlog.png" width="100%" alt="A backlog task in progress">
+
+</td>
+<td width="50%" valign="top">
+
+**Cron** — Agents that start on a schedule, like a morning brief at 08:00. [More](docs/cron.md)
+
+<img src=".github/shots/cron.png" width="100%" alt="The Morning brief cron job starts an agent every day at 08:00">
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+**Triggers** — When something happens, run a command: this one pushes each notification that needs you to the phone. [More](docs/triggers.md)
+
+<img src=".github/shots/triggers.png" width="100%" alt="A trigger: when a notification is posted, push it to the phone">
+
+</td>
+<td width="50%" valign="top">
+
+**Wiki** — Your own wiki. Agents write to it as they learn your code and your plans. [More](docs/wiki.md)
+
+<img src=".github/shots/wiki.png" width="100%" alt="A wiki page the agents keep">
+
+</td>
+</tr>
+</table>
 
 ## Get started
 
