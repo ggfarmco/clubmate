@@ -196,6 +196,8 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 	a.graphs = a.newGraphs(h)
 	installHooks(a.stateDir)
 	a.loadSlots(ctx)
+	a.loadCloseAfter(ctx)
+	a.loadHandoffLimit(ctx)
 	logError("write the tool hooks", a.syncToolHooks(ctx))
 	a.sweepToolHooks(time.Now())
 	go a.hookLoop(envDelay(toolHookPollEnv, toolHookPoll))
@@ -331,8 +333,6 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 	a.recheckSetup()
 	a.resumeClones()
 	go a.landingAtStart()
-	a.loadCloseAfter(ctx)
-	a.loadHandoffLimit(ctx)
 	if err := a.renderSettings(ctx); err != nil {
 		fmt.Fprintln(os.Stderr, "agents: render settings:", err)
 	}

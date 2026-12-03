@@ -105,6 +105,15 @@ func (f *fixture) askRead(t *testing.T, workspace, session, request string) askR
 	return out
 }
 
+func TestAskDocThatGrowsPastTheLimitWhenReadSaysTheSize(t *testing.T) {
+	t.Parallel()
+	f, workspace, session := startAsk(t)
+
+	_, err := f.askDoc(t, workspace, session, "<title>x</title>"+strings.Repeat("\xff", 3<<19))
+
+	require.ErrorContains(t, err, "the limit is 4194304")
+}
+
 func TestAskDocIsPendingAndNeedsYou(t *testing.T) {
 	t.Parallel()
 	f, workspace, session := startAsk(t)

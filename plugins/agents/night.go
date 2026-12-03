@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 
 	"clubmate/pkg/pluginsdk"
@@ -282,18 +283,12 @@ func (a *app) improveSandbox(ctx context.Context, dir string, days []nightDay) e
 }
 
 func readTomorrow(dir string) string {
-	path := filepath.Join(dir, nightTomorrow)
-	info, err := os.Lstat(path)
+	data, size, err := readRegular(filepath.Join(dir, nightTomorrow), syscall.O_NOFOLLOW, tomorrowCap)
 	if errors.Is(err, fs.ErrNotExist) {
 		return ""
 	}
-	if err != nil || !info.Mode().IsRegular() {
+	if err != nil {
 		fmt.Fprintln(os.Stderr, "agents: night: unreadable", nightTomorrow, err)
-		return ""
-	}
-	data, ok := readCapped(path, tomorrowCap)
-	if !ok {
-		fmt.Fprintln(os.Stderr, "agents: night: unreadable", nightTomorrow)
 		return ""
 	}
 	shown := strings.ToValidUTF8(string(data), "")
@@ -301,7 +296,7 @@ func readTomorrow(dir string) string {
 	if text == "" {
 		return ""
 	}
-	if cut := info.Size() - int64(len(data)); cut > 0 {
+	if cut := size - int64(len(data)); cut > 0 {
 		text += fmt.Sprintf(reportCut, cut)
 	}
 	return text

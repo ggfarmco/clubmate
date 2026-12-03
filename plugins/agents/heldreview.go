@@ -51,7 +51,10 @@ const (
 	byUnmatched        = "unmatched"
 )
 
-var errHeldMoved = errors.New("the session's files changed since this review began: review the new prompt, then give the verdict again")
+var (
+	errHeldMoved  = errors.New("the session's files changed since this review began: review the new prompt, then give the verdict again")
+	errNotRegular = errors.New("not a regular file")
+)
 
 type heldAsk struct {
 	graph  string
@@ -884,16 +887,25 @@ func binaryText(data []byte, cut bool) bool {
 }
 
 func readCapped(p string, limit int) ([]byte, bool) {
-	f, err := os.OpenFile(p, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	data, _, err := readRegular(p, 0, limit)
+	return data, err == nil
+}
+
+func readRegular(p string, flag, limit int) ([]byte, int64, error) {
+	f, err := os.OpenFile(p, os.O_RDONLY|syscall.O_NONBLOCK|flag, 0)
 	if err != nil {
-		return nil, false
+		return nil, 0, err
 	}
 	defer f.Close()
-	if info, err := f.Stat(); err != nil || !info.Mode().IsRegular() {
-		return nil, false
+	info, err := f.Stat()
+	if err != nil {
+		return nil, 0, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, 0, errNotRegular
 	}
 	data, err := io.ReadAll(io.LimitReader(f, int64(limit)))
-	return data, err == nil
+	return data, info.Size(), err
 }
 
 func (s *session) lastReply() string {

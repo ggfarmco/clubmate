@@ -5,7 +5,11 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
+	"syscall"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -126,6 +130,41 @@ func TestHandoffLimitSettingSurvivesRestartAndMovesTheContextHandoff(t *testing.
 
 	assert.Equal(t, "context", next.Handoff)
 	assert.Contains(t, brief, "context 150k")
+}
+
+func TestACommandSentDuringAStartSeesTheStoredHandoffLimit(t *testing.T) {
+	t.Parallel()
+	f := start(t, map[string]any{})
+	workspace := f.workspace(t, newRepo(t))
+	require.NoError(t, f.h.Client(t).Call(t.Context(), "ui.event", map[string]any{"workspaceId": "", "slot": "agents.settings", "nodeId": "handoff-limit", "action": "handoff-limit", "value": "never"}, nil))
+	testutil.Eventually(t, func() bool { return selectShown(t, f, "handoff-limit") == "never" }, wait)
+	var reading atomic.Bool
+	release := make(chan struct{})
+	resume := sync.OnceFunc(func() { close(release) })
+	t.Cleanup(resume)
+	f.h.OnKVRead(t, "agents", "handoff.limit", func() error {
+		reading.Store(true)
+		<-release
+		return nil
+	})
+	pid := f.agentsPID(t)
+	require.NotZero(t, pid)
+	require.NoError(t, syscall.Kill(pid, syscall.SIGKILL))
+	testutil.Eventually(t, reading.Load, restartWait)
+
+	var out struct {
+		Session string `json:"session"`
+	}
+	client, done := f.h.Client(t), make(chan error, 1)
+	go func() {
+		done <- client.Call(t.Context(), "command.run", map[string]any{"id": "agents.new", "workspaceId": workspace, "args": map[string]any{}}, &out)
+	}()
+	testutil.Never(t, func() bool { return len(done) > 0 }, time.Second)
+	resume()
+
+	testutil.Eventually(t, func() bool { return len(done) > 0 }, restartWait)
+	require.NoError(t, <-done)
+	assert.Empty(t, f.session(t, workspace, out.Session).Handoff)
 }
 
 func TestHandoffLimitNeverStartsSessionsWithoutHandoffAndNeverFiresOnContext(t *testing.T) {
