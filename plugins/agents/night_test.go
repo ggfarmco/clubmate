@@ -256,3 +256,30 @@ func unreadableStorage(t *testing.T) (*pluginsdk.Host, *atomic.Int32) {
 	require.NoError(t, core.Call(t.Context(), "plugin.initialize", map[string]any{"protocol": 1, "pluginId": "test"}, nil))
 	return <-ready, sets
 }
+
+func TestTomorrowSwappedForALinkDuringTheReadStaysUnread(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	secret := filepath.Join(t.TempDir(), "secret")
+	require.NoError(t, os.WriteFile(secret, []byte("outside the sandbox"), 0o600))
+	path, next := filepath.Join(dir, nightTomorrow), filepath.Join(dir, "next")
+	var stop atomic.Bool
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for !stop.Load() {
+			assert.NoError(t, os.WriteFile(next, []byte("notes"), 0o600))
+			assert.NoError(t, os.Rename(next, path))
+			assert.NoError(t, os.Symlink(secret, next))
+			assert.NoError(t, os.Rename(next, path))
+		}
+	}()
+	defer func() {
+		stop.Store(true)
+		<-done
+	}()
+
+	for range 2000 {
+		require.NotContains(t, readTomorrow(dir), "outside")
+	}
+}

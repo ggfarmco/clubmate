@@ -1,6 +1,7 @@
 package rpc
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -9,7 +10,6 @@ import (
 
 const (
 	handleBoardRender = "board.render"
-	boardRenderMethod = "board.render"
 	boardTimeout      = 85 * time.Second
 	boardMaxPNG       = 8 << 20
 )
@@ -39,7 +39,7 @@ type boardRenderResult struct {
 }
 
 func (s *Server) boardMethods() map[string]handlerFunc {
-	return map[string]handlerFunc{boardRenderMethod: method(s.boardRender)}
+	return map[string]handlerFunc{handleBoardRender: method(s.boardRender)}
 }
 
 func (s *Server) boardRender(ctx context.Context, p boardRenderParams) (boardRenderResult, error) {
@@ -59,7 +59,7 @@ func (s *Server) boardRender(ctx context.Context, p boardRenderParams) (boardRen
 	if err := conn.Call(ctx, handleBoardRender, p, &out); err != nil {
 		return boardRenderResult{}, fmt.Errorf("the app could not draw the board: %w", err)
 	}
-	if len(out.PNG) == 0 || len(out.PNG) > p.MaxBytes || len(out.PNG) < len(pngMagic) || string(out.PNG[:len(pngMagic)]) != string(pngMagic) {
+	if len(out.PNG) > p.MaxBytes || !bytes.HasPrefix(out.PNG, pngMagic) {
 		return boardRenderResult{}, errBoardResponse
 	}
 	return out, nil

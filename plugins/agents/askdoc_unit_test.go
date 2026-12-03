@@ -392,7 +392,7 @@ func TestAskAllowedFollowsLinksAndKeepsFilesNotWrittenYet(t *testing.T) {
 	require.NoError(t, os.Symlink(filepath.Join(outside, "secret.html"), filepath.Join(worktree, "link.html")))
 
 	require.NoError(t, os.Symlink(filepath.Join(outside, "gone.html"), filepath.Join(worktree, "dangling.html")))
-	allowed := askAllowed(nil, worktree)
+	allowed := askAllowed(askRealRoots(nil, worktree))
 
 	assert.True(t, allowed(filepath.Join(worktree, "board.html")))
 	assert.True(t, allowed(filepath.Join(worktree, "later", "notes.html")))

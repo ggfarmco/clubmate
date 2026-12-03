@@ -177,10 +177,11 @@ func (a *app) askDocCommand(ctx context.Context, cmd pluginsdk.CommandRun, args 
 	if err := a.host.RunCommand(ctx, cmdid.DocsRead, cmd.WorkspaceID, map[string]string{"path": file}, &read); err != nil {
 		return nil, err
 	}
-	if read.Kind != "artifact" || len(read.HTML) > docrender.MaxAskBytes {
+	if read.Kind != "artifact" {
 		return nil, errAskNotHTML
 	}
-	doc, err := docrender.ParseAsk([]byte(read.HTML), docrender.AskOptions{Path: read.Path, Allowed: askAllowed(w.Paths(), rec.Worktree), Excerpt: askExcerptReader(ctx, rec.Worktree), Board: a.askBoardReader(ctx, cmd.WorkspaceID, w.Paths(), rec.Worktree)})
+	roots := askRealRoots(w.Paths(), rec.Worktree)
+	doc, err := docrender.ParseAsk([]byte(read.HTML), docrender.AskOptions{Path: read.Path, Allowed: askAllowed(roots), Excerpt: askExcerptReader(ctx, rec.Worktree), Board: a.askBoardReader(ctx, cmd.WorkspaceID, roots)})
 	if err != nil {
 		return nil, err
 	}
@@ -272,8 +273,7 @@ func askRealPath(p string) (string, bool) {
 	return filepath.Join(real, filepath.Base(p)), ok
 }
 
-func askAllowed(folders []string, worktree string) func(string) bool {
-	roots := askRealRoots(folders, worktree)
+func askAllowed(roots []string) func(string) bool {
 	return func(abs string) bool {
 		_, _, ok := askRealIn(abs, roots)
 		return ok
@@ -294,9 +294,9 @@ type boardRenderResult struct {
 	Broken int    `json:"broken"`
 }
 
-func (a *app) askBoardReader(ctx context.Context, workspaceID string, folders []string, worktree string) func(abs string, width, height, maxBytes int) (docrender.Board, error) {
+func (a *app) askBoardReader(ctx context.Context, workspaceID string, roots []string) func(abs string, width, height, maxBytes int) (docrender.Board, error) {
 	return func(abs string, width, height, maxBytes int) (docrender.Board, error) {
-		real, root, ok := askRealIn(abs, askRealRoots(folders, worktree))
+		real, root, ok := askRealIn(abs, roots)
 		if !ok {
 			return docrender.Board{}, errAskBoardScope
 		}

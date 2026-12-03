@@ -58,7 +58,7 @@ func (a *app) askBeforeLand(ctx context.Context, workspaceID string, args landGa
 		return landGateResult{}, err
 	}
 	g := a.landingGate(ctx, workspaceID, args.Session, args.Target, args.Into, args.Source)
-	detail := askDetail(ctx, g, args)
+	detail := askDetail(g, args.Source, askCount(ctx, args))
 	var v landgate.Verdict
 	decided := false
 	if g != nil {
@@ -94,12 +94,22 @@ func (a *app) askBeforeLand(ctx context.Context, workspaceID string, args landGa
 	return res, nil
 }
 
-func askDetail(ctx context.Context, g *gateConfig, args landGateArgs) string {
+func askCount(ctx context.Context, args landGateArgs) int {
+	if args.Source == "" {
+		return 0
+	}
+	n, err := countCommits(ctx, args.Target, args.Old+".."+cmp.Or(args.Head, headsPrefix+args.Source))
+	if err != nil {
+		return 0
+	}
+	return n
+}
+
+func askDetail(g *gateConfig, source string, n int) string {
 	parts := []string{queueStaged}
-	if args.Source != "" {
-		n, err := countCommits(ctx, args.Target, args.Old+".."+cmp.Or(args.Head, headsPrefix+args.Source))
+	if source != "" {
 		parts = parts[:0]
-		if err == nil && n > 0 {
+		if n > 0 {
 			parts = append(parts, counted(n, "commit"))
 		}
 	}
@@ -184,19 +194,17 @@ func (a *app) queueAskCommits(ctx context.Context, workspaceID, request string) 
 		args.Source = e.Source
 	}
 	g := a.landingGate(ctx, workspaceID, e.Session, q.Target, q.Into, e.Source)
-	out := landCommitsResult{Commits: []landCommit{}, Detail: askDetail(ctx, g, args)}
+	n := askCount(ctx, args)
+	out := landCommitsResult{Commits: []landCommit{}, Detail: askDetail(g, args.Source, n)}
 	if args.Source == "" {
 		return out, true, nil
 	}
-	revs := args.Old + ".." + headsPrefix + args.Source
-	commits, err := logCommits(ctx, q.Target, revs)
+	commits, err := logCommits(ctx, q.Target, args.Old+".."+headsPrefix+args.Source)
 	if err != nil {
 		return out, true, err
 	}
 	out.Commits = commits
-	if n, err := countCommits(ctx, q.Target, revs); err == nil {
-		out.More = max(n-len(commits), 0)
-	}
+	out.More = max(n-len(commits), 0)
 	return out, true, nil
 }
 
