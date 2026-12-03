@@ -95,7 +95,7 @@ When an agent lands a change on `main` in this repo, it goes this way:
 3. The reviewer reports only confirmed bugs as `changes`, each as `file:line — what breaks`; nits and ideas go to
    `deferred`. The coder fixes them and calls `git_land` again, and the gate reviews the new tree.
 4. On `approved`, `git_land` squashes the branch into one commit on `main` and adds the reviewer's summary to its message.
-   After 2 rounds of changes, you decide. A change only in `.md` files lands without a review.
+   After 2 rounds of changes, you decide. A change only in plain `.md` docs lands without a review (not agent instructions such as CLAUDE.md or skills, and not a file the code embeds).
 
 The reviewer starts with no memory of the session that wrote the code, the practice that Anthropic's
 [Claude Code best practices](https://code.claude.com/docs/en/best-practices#give-claude-a-check-to-run) give for review

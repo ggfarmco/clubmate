@@ -92,6 +92,7 @@ A plugin button with a `shortcut` prints it (`⌘R`) and presses on it while the
 | ⌘↩ | Add the ticked repos, on the Add repos sheet (⎋ cancels) | agents |
 | ⌘↩ | Create gate on the New gate sheet, Save on the Edit gate sheet (⎋ cancels) | agents |
 | ⌘↩ | Trust and run on a gate page whose graph changed (the trust card; Mac only) | agents |
+| ⌘↩ | Save the resource limit kind's form (Settings › Agents › Resource limits, Edit or Add kind) | agents |
 | ⌃⌘N | New session in…: opens the picker of the ⌄ next to + in the Agents sidebar to pick the worktree and the agent; the workspace does not switch. Worktrees view: type to filter worktrees and branches · ↑ ↓ move · ↩ start in the highlighted row · ⌘↩ new branch from the typed text · ⇥ Agent view · ⎋ close. Agent view: type to filter (past 8 agents) · ↑ ↓ move · ↩ pick and go back · ⌘↩ pick and start · ⎋ or ⇧⇥ back to Worktrees | agents |
 | ⌥-click + | New session in… from the sidebar's + | agents |
 | ⌘N | New gate: opens the New gate sheet (on How gates work in Agents; also + on the docked Gates row and New gate… in ⌘K) | agents |
@@ -324,6 +325,7 @@ A connect request (`Connect a repo?`), a Land request (`Land ‹repo›?`) or a 
 | ⌥1 ⌥2 ⌥3 | Land review card ("‹graph› still asks for changes after N rounds"): Land anyway · One more round · Stop |
 | ⌥1 ⌥2 ⌥3 | Held turn card ("‹graph› still asks for changes after N rounds" / "‹graph› ended without a verdict"): Accept as done · One more round (Check again on "Couldn't check this turn against its gates") · Stop |
 | ⌥1 ⌥2 ⌥3 | Held tool call card ("‹graph› still asks for changes after N rounds" / "N gates still ask for changes"): Run anyway · One more round · Stop |
+| ⌥1 ⌥2 | Landing queue card ("Land into ‹branch›?"): Land · Not yet |
 
 ## Agent questions (Agents section or Code chat panel)
 
@@ -422,7 +424,7 @@ Keys inside the page:
 | o | Other: open its field in the focused question | same |
 | c | On a question: the note on its answer; on any other block: the comment (on a remark, the reply); on a figure it also works in the enlarged view | same |
 | a | Ask aside about the focused option (after a hover or a pick), else the focused question, else the block under the cursor | same |
-| ⌘\ | Ask aside about the selected passage of a block | same |
+| ⌘\ | Ask aside about the selected passage of a block; with no selection, about the focused question, else the block under the cursor | same |
 | n | Next open question (after the page was sent: open the next waiting session) | same |
 | ↩ | Enlarge the figure under the cursor | same |
 | ⌘↩ | Send answers; with open questions it moves to the first one, shows "↑ N left" and sends nothing | same |

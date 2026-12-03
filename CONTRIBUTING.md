@@ -38,7 +38,7 @@ Then:
 
 ```sh
 make build   # the core, the CLI and the plugins in bin/
-make test    # Go tests with -race, the release script tests and the test lint
+make test    # Go tests with -race, the release script tests, the docs web page and store-contract tests, and the test lint
 make app     # the Mac app (Debug), "Clubmate Dev"
 make run-app # opens it
 ```
