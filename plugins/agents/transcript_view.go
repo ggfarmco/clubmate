@@ -464,7 +464,7 @@ func turnNotes(v transcriptView) map[int]string {
 }
 
 func turnNote(t turnInfo, files int) string {
-	stop := stopNote(t.StopReason)
+	stop := stopNote(t.StopReason, t.stoppedBy)
 	if !t.Ended {
 		return stop
 	}
@@ -481,14 +481,25 @@ func turnNote(t turnInfo, files int) string {
 	return strings.Join(append([]string{"Turn " + strconv.Itoa(t.Turn)}, parts...), " · ")
 }
 
-func stopNote(reason string) string {
+func stopNote(reason string, by *stopper) string {
 	switch reason {
 	case "", acp.StopEndTurn:
 		return ""
 	case acp.StopCancelled:
-		return "Stopped"
+		return by.note()
 	}
 	return "Stopped: " + strings.ReplaceAll(reason, "_", " ")
+}
+
+func (by *stopper) note() string {
+	switch {
+	case by == nil:
+	case by.StoppedBy == stoppedByAgent:
+		return "Stopped by " + cmp.Or(by.StoppedByTitle, "an agent")
+	case by.StoppedBy == actorClubmate:
+		return "Stopped by Clubmate"
+	}
+	return "Stopped"
 }
 
 func nodeCost(n sdui.Node) int {

@@ -318,7 +318,7 @@
         "hidden": true,
         "remote": true,
         "agent": true,
-        "description": "Cancel the running turn of a session this agent started (a child or deeper descendant, never itself) and answer its pending permission requests with cancelled. Queued prompts stay queued. A session a Done gate holds (held in agents.sessions) is refused: \"a Done gate holds this session's turn; only the user can stop it\".",
+        "description": "Cancel the running turn of a session this agent started (a child or deeper descendant, never itself) and answer its pending permission requests with cancelled. Queued prompts stay queued. The stopped turn's end line names this session (\"Stopped by ‹title›\"). A session a Done gate holds (held in agents.sessions) is refused: \"a Done gate holds this session's turn; only the user can stop it\".",
         "args": {
           "properties": {
             "session": {"type": "string", "description": "Session id."},

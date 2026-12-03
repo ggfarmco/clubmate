@@ -353,4 +353,7 @@ func TestTheTurnEndLineCountsFilesOnceTheEditCompletes(t *testing.T) {
 func TestTheTurnEndLineNamesOnlyExceptions(t *testing.T) {
 	assert.Equal(t, "Turn 2 · 1 file changed · no checkpoint", turnNote(turnInfo{Turn: 2, Ended: true}, 1))
 	assert.Equal(t, "Turn 3 · Stopped", turnNote(turnInfo{Turn: 3, CheckpointSha: "abc", StopReason: acp.StopCancelled, Ended: true}, 0))
+	for want, by := range map[string]*stopper{"Stopped": {}, "Stopped by an agent": {StoppedBy: stoppedByAgent}, "Stopped by Clubmate": &stoppedByClubmate} {
+		assert.Equal(t, "Turn 4 · "+want, turnNote(turnInfo{Turn: 4, StopReason: acp.StopCancelled, Ended: true, stoppedBy: by}, 0))
+	}
 }

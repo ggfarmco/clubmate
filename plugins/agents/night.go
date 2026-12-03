@@ -364,10 +364,10 @@ func (a *app) awaitNight(ctx context.Context, s *session) error {
 		select {
 		case <-woken:
 		case <-timer.C:
-			a.cancel(s, true)
+			a.cancel(s, true, stoppedByClubmate)
 			return errNightLimit
 		case <-ctx.Done():
-			a.cancel(s, true)
+			a.cancel(s, true, stoppedByClubmate)
 			return nightEnded(ctx)
 		case <-a.quit:
 			return errNightQuit

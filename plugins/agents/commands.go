@@ -766,8 +766,18 @@ func (a *app) cancelCommand(_ context.Context, cmd pluginsdk.CommandRun, args ca
 	if args.Turn != 0 && !s.turnActive(args.Turn) {
 		return nil, fmt.Errorf("%w: turn %d is over", errTurnChanged, args.Turn)
 	}
-	a.cancel(s, a.userWord(cmd))
+	a.cancel(s, a.userWord(cmd), a.stopperOf(cmd))
 	return nil, nil
+}
+
+func (a *app) stopperOf(cmd pluginsdk.CommandRun) stopper {
+	switch {
+	case a.userWord(cmd):
+		return stopper{}
+	case a.bySession(cmd):
+		return stopper{StoppedBy: stoppedByAgent, StoppedByTitle: a.senderTitle(cmd.Caller)}
+	}
+	return stoppedByClubmate
 }
 
 func (a *app) stopSubagentCommand(_ context.Context, cmd pluginsdk.CommandRun, args subagentArgs) (any, error) {

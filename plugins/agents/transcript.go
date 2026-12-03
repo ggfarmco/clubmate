@@ -228,6 +228,21 @@ type turnInfo struct {
 	Ended         bool     `json:"ended,omitempty"`
 	relayed       bool
 	failed        bool
+	stoppedBy     *stopper
+}
+
+const stoppedByAgent = "agent"
+
+var stoppedByClubmate = stopper{StoppedBy: actorClubmate}
+
+type stopper struct {
+	StoppedBy      string `json:"stoppedBy,omitempty"`
+	StoppedByTitle string `json:"stoppedByTitle,omitempty"`
+}
+
+type cancelPayload struct {
+	acp.SessionRequest
+	stopper
 }
 
 type promptPayload struct {
@@ -700,6 +715,10 @@ func (s *session) apply(e envelope) {
 		}
 		s.failedTurn = ""
 	case kindCancel:
+		var p cancelPayload
+		if t := s.findTurn(e.Turn); t != nil && t.stoppedBy == nil && json.Unmarshal(e.Payload, &p) == nil {
+			t.stoppedBy = &p.stopper
+		}
 		s.cancelTools(e.Turn)
 	case kindPermission:
 		s.nextID++
@@ -1057,11 +1076,18 @@ func (s *session) upsert(kind, id string, turn int) *entry {
 	return en
 }
 
-func (s *session) turnInfo(n int) *turnInfo {
+func (s *session) findTurn(n int) *turnInfo {
 	for i := range s.turns {
 		if s.turns[i].Turn == n {
 			return &s.turns[i]
 		}
+	}
+	return nil
+}
+
+func (s *session) turnInfo(n int) *turnInfo {
+	if t := s.findTurn(n); t != nil {
+		return t
 	}
 	s.turns = append(s.turns, turnInfo{Turn: n})
 	return &s.turns[len(s.turns)-1]
