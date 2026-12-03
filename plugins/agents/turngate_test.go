@@ -311,9 +311,10 @@ func TestPromptThenNoPlanStillGated(t *testing.T) {
 
 func TestBackgroundSettleIsGated(t *testing.T) {
 	t.Parallel()
+	gate := filepath.Join(t.TempDir(), "gate")
 	f := start(t, map[string]any{
 		"prompt": []map[string]any{{"run": writesNote}, backgroundCall("b1"), {"shell": "sleep 30; :"}},
-		"after":  followUp(1500),
+		"after":  followUp(gate),
 	})
 	repo := newRepo(t)
 	workspace := f.workspace(t, repo)
@@ -322,6 +323,7 @@ func TestBackgroundSettleIsGated(t *testing.T) {
 	f.prompt(t, workspace, session, "watch CI")
 	require.Equal(t, "running", endedTurn(t, f, workspace, session).Status)
 	require.Nil(t, f.held(t, workspace, session))
+	write(t, gate, "")
 
 	f.waitHeld(t, workspace, session)
 	testutil.Never(t, func() bool { return f.session(t, workspace, session).Status != "running" }, quiet)
