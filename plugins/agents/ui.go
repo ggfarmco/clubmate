@@ -104,6 +104,9 @@ type workspaceUI struct {
 	back       string
 	previous   string
 	prevSet    bool
+	askLeftMu  sync.Mutex
+	askLeft    map[string]string
+	askLeftSet bool
 	reviewFrom reviewTrail
 	beside     map[string]string
 	focusNode  asideFocus
@@ -737,6 +740,10 @@ func (a *app) resolveSelected(ctx context.Context, workspaceID string, recs []re
 }
 
 func (a *app) selectSession(ctx context.Context, workspaceID, sid string) error {
+	sid, err := a.resumeAskPage(ctx, workspaceID, sid)
+	if err != nil {
+		return err
+	}
 	if err := a.remember(ctx, workspaceID, sid); err != nil {
 		return err
 	}
@@ -810,6 +817,13 @@ func (a *app) reveal(ctx context.Context, workspaceID, sid string) error {
 }
 
 func (a *app) focusComposer(ctx context.Context, workspaceID, sid string) error {
+	p := a.workspaceState(workspaceID)
+	a.uiMu.Lock()
+	selected := p.selected
+	a.uiMu.Unlock()
+	if askPageID(selected) && askOwner(selected) == askOwner(sid) {
+		return a.host.Focus(ctx, workspaceID, sectionID, mainSlot)
+	}
 	return a.host.FocusNode(ctx, workspaceID, sectionID, mainSlot, sid+"/composer")
 }
 

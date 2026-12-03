@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -104,7 +105,8 @@ func (a *app) askPage(ctx context.Context, workspace, id string, infos []session
 	if err != nil {
 		return sdui.Empty(err.Error())
 	}
-	crumb := strings.Join([]string{"Agents", cmp.Or(firstLine(s.snapshot().Title), "New session"), askCrumbLeaf}, " / ")
+	leaf := strings.Join(append([]string{askCrumbLeaf}, askWhich(d, askMany(s.askAll()))...), " · ")
+	crumb := strings.Join([]string{"Agents", cmp.Or(firstLine(s.snapshot().Title), "New session"), leaf}, " / ")
 	back := sdui.WithShortcut(sdui.WithAction(sdui.Button(backNode, askBackLabel, "chevron.left"), actBack), askBackKey)
 	transcript := sdui.WithShortcut(sdui.WithIconOnly(sdui.WithVariant(sdui.WithAction(sdui.Button(askTranscriptNode, askTranscriptWord, askTranscriptIcon), actBack), sdui.VariantGhost)), askTranscriptKey)
 	focus := a.askFocusOf(workspace, id)
@@ -297,4 +299,72 @@ func askRecordNode(sid, request string, r askRecordView) sdui.Node {
 	n := sdui.WithRows(sdui.Card(tone, icon, children...))
 	n.ID = askOpenNode(sid, request, "entry")
 	return n
+}
+
+func (a *app) askLeftLoad(ctx context.Context, p *workspaceUI, workspace string) error {
+	if p.askLeftSet {
+		return nil
+	}
+	var stored map[string]string
+	if _, err := a.host.StorageGet(ctx, askLeftKey+workspace, &stored); err != nil {
+		return err
+	}
+	if stored == nil {
+		stored = map[string]string{}
+	}
+	p.askLeft, p.askLeftSet = stored, true
+	return nil
+}
+
+func (a *app) askWaits(workspace, id string) bool {
+	sid, request, ok := parseAskNode(id)
+	if !ok || a.askPageDead(workspace, id) {
+		return false
+	}
+	d, err := a.session(sid).askSnapshot(request)
+	return err == nil && d.waits()
+}
+
+func (a *app) resumeAskPage(ctx context.Context, workspace, sid string) (string, error) {
+	p := a.workspaceState(workspace)
+	p.askLeftMu.Lock()
+	defer p.askLeftMu.Unlock()
+	if err := a.askLeftLoad(ctx, p, workspace); err != nil {
+		return sid, err
+	}
+	a.uiMu.Lock()
+	restored, old := p.restored, p.selected
+	a.uiMu.Unlock()
+	if !restored {
+		if _, err := a.host.StorageGet(ctx, selectedKey+workspace, &old); err != nil {
+			return sid, err
+		}
+	}
+	before := maps.Clone(p.askLeft)
+	if owner, _, ok := parseAskNode(old); ok && sid != old && askOwner(sid) != owner {
+		p.askLeft[owner] = old
+	} else if ok && sid == owner {
+		delete(p.askLeft, owner)
+	}
+	for owner, page := range p.askLeft {
+		if !a.askWaits(workspace, page) {
+			delete(p.askLeft, owner)
+		}
+	}
+	resume := ""
+	if !pageID(sid) {
+		resume = p.askLeft[sid]
+	}
+	if resume != "" {
+		a.uiMu.Lock()
+		p.back = sid
+		a.uiMu.Unlock()
+	}
+	if maps.Equal(before, p.askLeft) {
+		return cmp.Or(resume, sid), nil
+	}
+	if err := a.host.StorageSet(ctx, askLeftKey+workspace, p.askLeft); err != nil {
+		return sid, err
+	}
+	return cmp.Or(resume, sid), nil
 }
