@@ -1,0 +1,25 @@
+name: Feature request
+description: An idea for Clubmate or the Companion.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use this form for a clear request with a problem you can describe. For an open idea or a question, start a thread in [Discussions › Ideas](https://github.com/ggfarmco/clubmate/discussions/categories/ideas).
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What do you want to do, and what stops you now?
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: Solution
+      description: What you want Clubmate to do. A sketch or a screenshot helps.
+  - type: textarea
+    id: now
+    attributes:
+      label: What you do now
+      description: Optional. Your workaround, or another tool that does it.

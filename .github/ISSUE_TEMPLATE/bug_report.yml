@@ -1,0 +1,63 @@
+name: Bug report
+description: Something in Clubmate or the Companion does not work.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Update to the latest release first: only the latest release gets fixes. For a vulnerability, do not open an issue: follow [SECURITY.md](https://github.com/ggfarmco/clubmate/blob/main/SECURITY.md).
+  - type: dropdown
+    id: app
+    attributes:
+      label: Where
+      options:
+        - Clubmate on the Mac
+        - Companion on the iPhone
+        - Companion on the iPad
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: On the Mac, Clubmate › About Clubmate. For the Companion, the version that the App Store shows.
+      placeholder: "0.0.128"
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: macOS or iOS version
+      placeholder: "macOS 26.2"
+    validations:
+      required: true
+  - type: dropdown
+    id: agent
+    attributes:
+      label: Agent
+      description: The agent of the session, when the bug is in an agent session.
+      options:
+        - Not about an agent
+        - Claude
+        - Codex
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected and what you saw. A screenshot helps.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps
+      placeholder: |
+        1. Open a project folder.
+        2. Press ⌘N.
+        3. …
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Optional. The lines around the error in `~/Library/Application Support/clubmate/core.log` or a plugin log in `~/Library/Application Support/clubmate/plugins/<plugin>.log` (a build from source writes to `clubmate-dev` in place of `clubmate`). Remove tokens and private paths before you paste them.
+      render: text

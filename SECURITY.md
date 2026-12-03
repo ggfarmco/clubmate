@@ -22,7 +22,7 @@ Clubmate runs agents with your user's rights on your Mac. What it guards, and wh
 
 ### The socket is not a boundary
 
-The core listens on a unix socket in your runtime dir, mode `0700`, and checks that a peer has your uid. Past that it trusts what a request says about itself: `agent`, `caller` (the agent session) and `terminal` are request fields. So every guard below that looks at who is calling stops an agent from acting for you **by accident** or through the MCP tools. It does not stop a process with your uid that unsets `CLUBMATE_AGENT_SESSION`, makes up a caller or talks to the socket itself. Agents get a shell, so treat anything an agent can run as able to do what you can. Making the core verify where a call comes from is open work (backlog task 401).
+The core listens on a unix socket in your runtime dir, mode `0700`, and checks that a peer has your uid. Past that it trusts what a request says about itself: `agent`, `caller` (the agent session) and `terminal` are request fields. So every guard below that looks at who is calling stops an agent from acting for you **by accident** or through the MCP tools. It does not stop a process with your uid that unsets `CLUBMATE_AGENT_SESSION`, makes up a caller or talks to the socket itself. Agents get a shell, so treat anything an agent can run as able to do what you can. Making the core verify where a call comes from is open work.
 
 ### What an agent may do
 
