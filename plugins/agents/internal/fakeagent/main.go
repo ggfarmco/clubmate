@@ -61,6 +61,7 @@ type step struct {
 	Sleep      int             `json:"sleep"`
 	Echo       bool            `json:"echo"`
 	Match      string          `json:"match"`
+	Prefix     bool            `json:"prefix"`
 	Fail       string          `json:"fail"`
 	Code       int             `json:"code"`
 	ErrorKind  string          `json:"errorKind"`
@@ -414,6 +415,13 @@ func (a *agent) update(session string, update any) {
 	_ = a.conn.Notify(acp.MethodSessionUpdate, map[string]any{"sessionId": session, "update": update})
 }
 
+func (s step) matches(text string) bool {
+	if s.Prefix {
+		return strings.HasPrefix(text, s.Match)
+	}
+	return strings.Contains(text, s.Match)
+}
+
 func (a *agent) isCancelled(session string) bool {
 	_, ok := a.cancelled.Load(session)
 	return ok
@@ -431,7 +439,7 @@ func (a *agent) waitFile(session, path string) {
 func (a *agent) run(ctx context.Context, prompt acp.PromptRequest, steps []step) error {
 	session := prompt.SessionID
 	for _, s := range steps {
-		if s.Match != "" && (len(prompt.Prompt) == 0 || !strings.Contains(prompt.Prompt[0].Text, s.Match)) {
+		if s.Match != "" && (len(prompt.Prompt) == 0 || !s.matches(prompt.Prompt[0].Text)) {
 			continue
 		}
 		target := cmp.Or(s.Session, session)

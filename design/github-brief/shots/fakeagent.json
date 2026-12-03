@@ -1,0 +1,461 @@
+{
+ "fork": true,
+ "resume": true,
+ "modes": {
+  "currentModeId": "auto",
+  "availableModes": [
+   {
+    "id": "auto",
+    "name": "Auto"
+   },
+   {
+    "id": "default",
+    "name": "Ask before edits"
+   },
+   {
+    "id": "acceptEdits",
+    "name": "Accept edits"
+   },
+   {
+    "id": "plan",
+    "name": "Plan"
+   }
+  ]
+ },
+ "prompt": [
+  {
+   "match": "Rate-limit notifications",
+   "update": {
+    "sessionUpdate": "session_info_update",
+    "title": "Rate-limit notifications per workspace"
+   },
+   "prefix": true
+  },
+  {
+   "match": "Rate-limit notifications",
+   "update": {
+    "sessionUpdate": "agent_thought_chunk",
+    "content": {
+     "type": "text",
+     "text": "The bus publishes every notification immediately; a per-workspace token bucket in front of Publish keeps one noisy workspace from flooding the rest."
+    }
+   },
+   "prefix": true
+  },
+  {
+   "match": "Rate-limit notifications",
+   "update": {
+    "sessionUpdate": "plan",
+    "entries": [
+     {
+      "content": "Read notify.go and the bus publish path",
+      "priority": "high",
+      "status": "completed"
+     },
+     {
+      "content": "Add a token bucket per workspace",
+      "priority": "high",
+      "status": "completed"
+     },
+     {
+      "content": "Cover the burst case with a test",
+      "priority": "medium",
+      "status": "in_progress"
+     },
+     {
+      "content": "Run go test ./internal/notify",
+      "priority": "medium",
+      "status": "pending"
+     }
+    ]
+   },
+   "prefix": true
+  },
+  {
+   "match": "Rate-limit notifications",
+   "update": {
+    "sessionUpdate": "tool_call",
+    "toolCallId": "r1",
+    "title": "Read internal/notify/notify.go",
+    "kind": "read",
+    "status": "completed",
+    "rawInput": {
+     "file_path": "internal/notify/notify.go"
+    }
+   },
+   "prefix": true
+  },
+  {
+   "match": "Rate-limit notifications",
+   "update": {
+    "sessionUpdate": "tool_call",
+    "toolCallId": "s1",
+    "title": "Search notify.posted in internal, plugins",
+    "kind": "search",
+    "status": "completed",
+    "rawInput": {
+     "pattern": "notify.posted",
+     "path": "internal, plugins"
+    },
+    "rawOutput": {
+     "numFiles": 4
+    }
+   },
+   "prefix": true
+  },
+  {
+   "match": "Rate-limit notifications",
+   "update": {
+    "sessionUpdate": "tool_call",
+    "toolCallId": "e1",
+    "title": "Edit internal/notify/notify.go",
+    "kind": "edit",
+    "status": "completed",
+    "content": [
+     {
+      "type": "diff",
+      "path": "__WT__/internal/notify/notify.go",
+      "oldText": "func (s *Service) Post(ctx context.Context, n Notification) error {\n\treturn s.bus.Publish(ctx, Topic, n)\n}\n",
+      "newText": "func (s *Service) Post(ctx context.Context, n Notification) error {\n\tif !s.limiter.Allow(n.Project) {\n\t\treturn ErrRateLimited\n\t}\n\treturn s.bus.Publish(ctx, Topic, n)\n}\n"
+     }
+    ]
+   },
+   "prefix": true
+  },
+  {
+   "match": "Rate-limit notifications",
+   "update": {
+    "sessionUpdate": "agent_message_chunk",
+    "content": {
+     "type": "text",
+     "text": "Added a per-workspace **token bucket** in front of `bus.Publish`:\n\n- a burst of 10, refill 1/s\n- the global cap stays as before\n- `ErrRateLimited` goes back to the caller, so `cm notify` exits 1\n\nThree numbers decide how the limiter behaves. I put them in one doc with the code."
+    }
+   },
+   "prefix": true
+  },
+  {
+   "match": "Rate-limit notifications",
+   "prefix": true,
+   "run": "cp '__DIR__/ask-doc.html' notification-limits.html && '__CLI__' command run agents.ask-doc path=notification-limits.html > '__OUT__/ask-doc.log' 2>&1"
+  },
+  {
+   "match": "[Clubmate] Answers to \"Notification limits",
+   "update": {
+    "sessionUpdate": "tool_call",
+    "toolCallId": "x1",
+    "title": "go test ./internal/notify/...",
+    "kind": "execute",
+    "status": "completed",
+    "rawInput": {
+     "command": "go test ./internal/notify/..."
+    },
+    "content": [
+     {
+      "type": "content",
+      "content": {
+       "type": "text",
+       "text": "ok  \tgithub.com/ggfarmco/clubmate/internal/notify\t0.412s"
+      }
+     }
+    ]
+   },
+   "prefix": true
+  },
+  {
+   "match": "[Clubmate] Answers to \"Notification limits",
+   "update": {
+    "sessionUpdate": "plan",
+    "entries": [
+     {
+      "content": "Read notify.go and the bus publish path",
+      "priority": "high",
+      "status": "completed"
+     },
+     {
+      "content": "Add a token bucket per workspace",
+      "priority": "high",
+      "status": "completed"
+     },
+     {
+      "content": "Cover the burst case with a test",
+      "priority": "high",
+      "status": "completed"
+     },
+     {
+      "content": "Run go test ./internal/notify",
+      "priority": "high",
+      "status": "completed"
+     }
+    ]
+   },
+   "prefix": true
+  },
+  {
+   "match": "[Clubmate] Answers to \"Notification limits",
+   "run": "perl -0pi -e 's/(\\tMaxTitle    = 120\\n)/$1\\tPerMinute   = 10\\n/' internal/notify/notify.go && git commit -qam 'feat(notify): limit notifications per workspace'",
+   "prefix": true
+  },
+  {
+   "match": "[Clubmate] Answers to \"Notification limits",
+   "update": {
+    "sessionUpdate": "tool_call",
+    "toolCallId": "l1",
+    "title": "git_land into main",
+    "kind": "other",
+    "status": "completed",
+    "content": [
+     {
+      "type": "content",
+      "content": {
+       "type": "text",
+       "text": "review pending: the land gate's Opus review reads the diff"
+      }
+     }
+    ]
+   },
+   "prefix": true
+  },
+  {
+   "match": "[Clubmate] Answers to \"Notification limits",
+   "run": "'__CLI__' command run git.land path=\"$PWD\" message='feat(notify): limit notifications per workspace' > '__OUT__/land-1.log' 2>&1",
+   "prefix": true
+  },
+  {
+   "match": "[Clubmate] Answers to \"Notification limits",
+   "update": {
+    "sessionUpdate": "agent_message_chunk",
+    "content": {
+     "type": "text",
+     "text": "Tests pass: **12 passed** in `internal/notify`.\n\nThe change waits for the land gate. When the review approves it, it lands in `main`."
+    }
+   },
+   "prefix": true
+  },
+  {
+   "match": "approved by",
+   "update": {
+    "sessionUpdate": "tool_call",
+    "toolCallId": "l2",
+    "title": "git_land into main",
+    "kind": "other",
+    "status": "completed",
+    "content": [
+     {
+      "type": "content",
+      "content": {
+       "type": "text",
+       "text": "landed 1 commit in main"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "match": "approved by",
+   "run": "'__CLI__' command run git.land path=\"$PWD\" message='feat(notify): limit notifications per workspace' > '__OUT__/land-2.log' 2>&1"
+  },
+  {
+   "match": "approved by",
+   "update": {
+    "sessionUpdate": "agent_message_chunk",
+    "content": {
+     "type": "text",
+     "text": "Landed in `main`. The review approved the limiter and asked for nothing more."
+    }
+   }
+  },
+  {
+   "match": "Review this change before it lands",
+   "wait": "__OUT__/go-verdict"
+  },
+  {
+   "match": "Review this change before it lands",
+   "update": {
+    "sessionUpdate": "tool_call",
+    "toolCallId": "v1",
+    "title": "git diff main feat/notify-rate-limit",
+    "kind": "execute",
+    "status": "completed",
+    "content": [
+     {
+      "type": "content",
+      "content": {
+       "type": "text",
+       "text": " internal/notify/notify.go | 1 +\n 1 file changed, 1 insertion(+)"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "match": "Review this change before it lands",
+   "update": {
+    "sessionUpdate": "tool_call",
+    "toolCallId": "v2",
+    "title": "Read internal/notify/notify.go",
+    "kind": "read",
+    "status": "completed"
+   }
+  },
+  {
+   "match": "Review this change before it lands",
+   "update": {
+    "sessionUpdate": "agent_thought_chunk",
+    "content": {
+     "type": "text",
+     "text": "The limiter is keyed per workspace and the global cap stays. Posts that need the user are not counted."
+    }
+   }
+  },
+  {
+   "match": "Review this change before it lands",
+   "update": {
+    "sessionUpdate": "agent_message_chunk",
+    "content": {
+     "type": "text",
+     "text": "**Approved.** The limit is per workspace, the global cap is unchanged and the burst test covers 11 posts in one window."
+    }
+   }
+  },
+  {
+   "match": "Review this change before it lands",
+   "run": "T=$('__CLI__' --json command run agents.transcript session=\"$CLUBMATE_AGENT_SESSION\" 2>/dev/null | grep -oE 'with tree [0-9a-f]{40}' | tail -1 | cut -c11-); T=${T:-$(git rev-parse 'HEAD^{tree}')}; echo \"tree $T\" > '__OUT__/verdict.log'; '__CLI__' command run agents.land-verdict tree=\"$T\" outcome=approved summary='The limit is per workspace and the global cap is unchanged.' >> '__OUT__/verdict.log' 2>&1"
+  },
+  {
+   "match": "Brief me",
+   "update": {
+    "sessionUpdate": "session_info_update",
+    "title": "Morning brief"
+   }
+  },
+  {
+   "match": "Brief me",
+   "update": {
+    "sessionUpdate": "tool_call",
+    "toolCallId": "b1",
+    "title": "List the backlog",
+    "kind": "other",
+    "status": "completed"
+   }
+  },
+  {
+   "match": "Brief me",
+   "update": {
+    "sessionUpdate": "tool_call",
+    "toolCallId": "b2",
+    "title": "git log --since=yesterday main",
+    "kind": "execute",
+    "status": "completed"
+   }
+  },
+  {
+   "match": "Brief me",
+   "update": {
+    "sessionUpdate": "agent_message_chunk",
+    "content": {
+     "type": "text",
+     "text": "## Morning brief\n\n- **3 landings** in `main` since yesterday; CI is green.\n- **Dependency audit failed** at 03:00: `golang.org/x/net` v0.30 has an advisory.\n- **Needs you:** *Rate-limit notifications* waits for a permission to run tests.\n- Backlog: 2 high tasks; *Flaky switcher test on CI* is the oldest.\n\nToday I would fix the audit first: it is one version bump."
+    }
+   }
+  },
+  {
+   "match": "\"Dependency audit failed\"",
+   "update": {
+    "sessionUpdate": "agent_message_chunk",
+    "content": {
+     "type": "text",
+     "text": "The audit found an advisory in `golang.org/x/net` v0.30 (HTTP/2 header parsing). v0.31 fixes it. Nothing else in `go.mod` or `Package.resolved` is flagged, so one bump closes the audit."
+    }
+   }
+  },
+  {
+   "match": "\"Three numbers decide",
+   "update": {
+    "sessionUpdate": "agent_message_chunk",
+    "content": {
+     "type": "text",
+     "text": "Ten a minute still shows each failure of a test loop one by one. At twenty, a loop that fails fast fills the inbox before the fold starts. The global cap of 60 a minute covers the case where many workspaces post at once."
+    }
+   }
+  },
+  {
+   "match": "flaky",
+   "update": {
+    "sessionUpdate": "session_info_update",
+    "title": "Fix flaky switcher test"
+   }
+  },
+  {
+   "match": "flaky",
+   "update": {
+    "sessionUpdate": "tool_call",
+    "toolCallId": "f1",
+    "title": "Read client/Clubmate/Windows/Switcher.swift",
+    "kind": "read",
+    "status": "completed"
+   }
+  },
+  {
+   "match": "flaky",
+   "update": {
+    "sessionUpdate": "tool_call",
+    "toolCallId": "f2",
+    "title": "go test -run TestSwitcher -count 50 ./client/...",
+    "kind": "execute",
+    "status": "in_progress"
+   }
+  },
+  {
+   "match": "flaky",
+   "sleep": 3600000
+  },
+  {
+   "match": "Port cron",
+   "update": {
+    "sessionUpdate": "session_info_update",
+    "title": "Port cron to the shared scheduler"
+   }
+  },
+  {
+   "match": "Port cron",
+   "update": {
+    "sessionUpdate": "tool_call",
+    "toolCallId": "p1",
+    "title": "Read plugins/cron/view.go",
+    "kind": "read",
+    "status": "completed"
+   }
+  },
+  {
+   "match": "Port cron",
+   "update": {
+    "sessionUpdate": "tool_call",
+    "toolCallId": "p2",
+    "title": "go build ./plugins/cron",
+    "kind": "execute",
+    "status": "in_progress"
+   }
+  },
+  {
+   "match": "Port cron",
+   "sleep": 3600000
+  },
+  {
+   "match": "Bump",
+   "update": {
+    "sessionUpdate": "session_info_update",
+    "title": "Bump golang.org/x/net to v0.31"
+   }
+  },
+  {
+   "match": "Bump",
+   "update": {
+    "sessionUpdate": "agent_message_chunk",
+    "content": {
+     "type": "text",
+     "text": "Bumped the pinned ghostty rev and rebuilt GhosttyKit; `make app` is green."
+    }
+   }
+  }
+ ]
+}

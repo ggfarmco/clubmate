@@ -51,7 +51,7 @@ clubmate command run remote.reports-done ids=rpt_…,rpt_…
 - Port `47621` by default (plugin storage key `port`); `remote.set-port {port}` changes it. A paired phone keeps the port from its pairing link, so after a change every paired device stays offline until it pairs again. The port is ignored while `CLUBMATE_REMOTE_LISTEN` is set.
 - Addresses are rescanned every 30 s, so Tailscale may come up after Clubmate.
 - The QR link lists hosts in order: MagicDNS name (from `tailscale status --json`, optional), IPv4, IPv6.
-- `CLUBMATE_REMOTE_LISTEN=host:port` (env of the core, inherited by the plugin) replaces the tailnet scan with that one address, e.g. `127.0.0.1:47621` for the iOS simulator or tests. A wildcard host (`:47621`, `0.0.0.0`, `::`) is refused.
+- `CLUBMATE_REMOTE_LISTEN=host:port` (env of the core, inherited by the plugin) replaces the tailnet scan with that one address, e.g. `127.0.0.1:47621` for the iOS simulator or tests. A wildcard host (`:47621`, `0.0.0.0`, `::`) is refused. `scripts/test-app.sh` never passes it through from your shell; set `TEST_APP_REMOTE_LISTEN=host:port` and it gives that address to the test instance as `CLUBMATE_REMOTE_LISTEN`, so a simulator can pair with that instance (`remote.pair`).
 
 ## Relay for every Mac
 
