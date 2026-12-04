@@ -2,6 +2,7 @@ package mcp_test
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -9,6 +10,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -197,22 +199,47 @@ func TestMCPHandshakeAndTools(t *testing.T) {
 	assert.Contains(t, res.Result.Content[0].Text, `"name":"demo"`)
 }
 
-func TestMCPListsAgentsOutcomes(t *testing.T) {
-	data, err := os.ReadFile("../../plugins/agents/plugin.json")
+func TestMCPListsEveryAgentCommand(t *testing.T) {
+	paths, err := filepath.Glob("../../plugins/*/plugin.json")
 	require.NoError(t, err)
-	var real struct {
-		Contributes struct {
-			Commands []json.RawMessage `json:"commands"`
-		} `json:"contributes"`
+	require.NotEmpty(t, paths)
+	var manifests []string
+	var agentCommands [][]string
+	for _, path := range paths {
+		data, err := os.ReadFile(path)
+		require.NoError(t, err)
+		var real struct {
+			ID          string `json:"id"`
+			Contributes struct {
+				Commands []json.RawMessage `json:"commands"`
+			} `json:"contributes"`
+		}
+		require.NoError(t, json.Unmarshal(data, &real))
+		var commands []string
+		for _, raw := range real.Contributes.Commands {
+			var c struct {
+				ID       string   `json:"id"`
+				Agent    bool     `json:"agent"`
+				Provides []string `json:"provides"`
+			}
+			require.NoError(t, json.Unmarshal(raw, &c))
+			commands = append(commands, string(raw))
+			if c.Agent {
+				agentCommands = append(agentCommands, append([]string{c.ID}, c.Provides...))
+			}
+		}
+		manifests = append(manifests, manifest(real.ID, strings.Join(commands, ",")))
 	}
-	require.NoError(t, json.Unmarshal(data, &real))
-	agents, err := json.Marshal(map[string]any{"id": "agents", "name": "agents", "version": "0.1.0", "protocol": 1, "command": []string{"echo"}, "contributes": map[string]any{"commands": real.Contributes.Commands}})
-	require.NoError(t, err)
-	_, dial, workspace := startPlugins(t, string(agents))
+	_, dial, workspace := startPlugins(t, manifests...)
+	var log bytes.Buffer
 
-	tools := names(start(t, dial, workspace).call(t, 1, "tools/list", nil))
+	tools := names(startServer(t, &mcp.Server{Dial: dial, Version: "test", Workspace: workspace, Log: &log}).call(t, 1, "tools/list", nil))
 
-	assert.Contains(t, tools, "agents_outcomes")
+	assert.Empty(t, log.String())
+	toolName := strings.NewReplacer(".", "_", "-", "_")
+	for _, ids := range agentCommands {
+		assert.True(t, slices.ContainsFunc(ids, func(id string) bool { return slices.Contains(tools, toolName.Replace(id)) }), "no tool for %s", ids[0])
+	}
 }
 
 func TestMCPAliasHiddenButCallable(t *testing.T) {
