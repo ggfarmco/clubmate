@@ -186,7 +186,7 @@ func TestReturnOnASessionRowOpensItAndNeverUnfoldsIt(t *testing.T) {
 	in.focusSection("agents", "agents.sidebar")
 	parent := in.idleSession("Hello")
 	before := in.sessions()
-	in.runAs(parent, "command", "run", "--agent", "agents.new", "prompt=Hello")
+	in.runAs(parent, "command", "run", "--agent", "agents.new", "prompt=Hello", "kind=feature", "size=S")
 	child := in.added(before).ID
 	kid := "sessions#" + child
 

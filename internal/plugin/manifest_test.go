@@ -15,6 +15,7 @@ import (
 
 	"clubmate/internal/plugin"
 	"clubmate/internal/rpc"
+	"clubmate/internal/schema"
 	"clubmate/internal/sdui"
 )
 
@@ -161,6 +162,99 @@ func TestBundledShortcutsAreInDocs(t *testing.T) {
 		for _, s := range m.Contributes.Shortcuts {
 			assert.True(t, documented[keyLabel(s.Keys)], "%s: %s (%s) is not in docs/shortcuts.md", m.ID, s.Keys, keyLabel(s.Keys))
 		}
+	}
+}
+
+const agentTextBudget = 2500
+
+var agentTextOver = map[string]int{
+	"agents.ask-doc":    4225,
+	"agents.gates":      3003,
+	"agents.new":        9538,
+	"agents.outcomes":   4425,
+	"agents.quiz":       2562,
+	"agents.sessions":   8914,
+	"agents.transcript": 2940,
+	"git.land":          3231,
+	"triggers.add":      2810,
+}
+
+func TestAgentCommandTextFitsBudget(t *testing.T) {
+	for _, c := range bundledAgentCommands(t) {
+		size := agentText(c)
+		limit, over := agentTextOver[c.ID]
+		if !over {
+			assert.LessOrEqual(t, size, agentTextBudget, "%s: description and argument texts are %d bytes; keep the MCP text short and move the details to docs/", c.ID, size)
+			continue
+		}
+		assert.LessOrEqual(t, size, limit, "%s: description and argument texts grew to %d bytes over its old size %d", c.ID, size, limit)
+		assert.Greater(t, size, agentTextBudget, "%s is %d bytes, within the budget now: remove it from agentTextOver", c.ID, size)
+	}
+}
+
+func TestAgentCommandsAreInDocs(t *testing.T) {
+	paths, err := filepath.Glob("../../docs/*.md")
+	require.NoError(t, err)
+	var docs strings.Builder
+	for _, path := range paths {
+		raw, err := os.ReadFile(path)
+		require.NoError(t, err)
+		docs.Write(raw)
+	}
+	for _, c := range bundledAgentCommands(t) {
+		tool := strings.NewReplacer(".", "_", "-", "_").Replace(c.ID)
+		assert.True(t, namesCommand(docs.String(), c.ID) || namesCommand(docs.String(), tool), "%s (MCP tool %s) is an agent command that no docs/*.md names", c.ID, tool)
+	}
+}
+
+func bundledAgentCommands(t *testing.T) []rpc.CommandDef {
+	t.Helper()
+	paths, err := filepath.Glob("../../plugins/*/plugin.json")
+	require.NoError(t, err)
+	require.NotEmpty(t, paths)
+	var out []rpc.CommandDef
+	for _, path := range paths {
+		for _, c := range loadBundled(t, path).Contributes.Commands {
+			if c.Agent {
+				out = append(out, c)
+			}
+		}
+	}
+	return out
+}
+
+func agentText(c rpc.CommandDef) int {
+	size := len(c.Description)
+	if c.Args != nil {
+		for _, p := range c.Args.Properties {
+			size += propText(p)
+		}
+	}
+	return size
+}
+
+func propText(p schema.Prop) int {
+	size := len(p.Description)
+	if p.Items != nil {
+		size += propText(*p.Items)
+	}
+	for _, q := range p.Properties {
+		size += propText(q)
+	}
+	return size
+}
+
+func namesCommand(doc, id string) bool {
+	for i := 0; ; {
+		j := strings.Index(doc[i:], id)
+		if j < 0 {
+			return false
+		}
+		end := i + j + len(id)
+		if end == len(doc) || !strings.ContainsRune("abcdefghijklmnopqrstuvwxyz0123456789-_", rune(doc[end])) {
+			return true
+		}
+		i = end
 	}
 }
 

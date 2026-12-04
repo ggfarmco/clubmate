@@ -16,7 +16,7 @@ func TestAgentStartsNoSessionElsewhereAndNamelessGetsNoAFK(t *testing.T) {
 	require.NoError(t, f.run(t, home, "agents.afk-default", map[string]any{"on": true}, nil))
 	caller := f.newSession(t, home)
 
-	assert.ErrorContains(t, f.runAs(t, other, caller, "agents.new", map[string]any{}, nil), "agents act only in their own workspace")
+	assert.ErrorContains(t, f.runAs(t, other, caller, "agents.new", map[string]any{"kind": "feature", "size": "S"}, nil), "agents act only in their own workspace")
 	nameless := f.session(t, home, f.newChild(t, home, "", map[string]any{}).Session)
 	assert.False(t, nameless.AFK)
 	assert.Equal(t, "unknown", nameless.StartedBy)

@@ -88,7 +88,7 @@ func (f *fixture) startTask(t *testing.T, workspace, finish, slug string, repos 
 	require.NoError(t, f.declareTask(t, workspace, l.owner, slug, declared...))
 	for _, repo := range repos {
 		var kid child
-		require.NoError(t, f.runFrom(t, workspace, l.owner, "agents.new", map[string]any{"repo": repo, "slug": slug, "prompt": "work"}, &kid))
+		require.NoError(t, f.runFrom(t, workspace, l.owner, "agents.new", map[string]any{"kind": "feature", "size": "S", "repo": repo, "slug": slug, "prompt": "work"}, &kid))
 		f.waitBranchChildDone(t, workspace, kid.Session)
 		write(t, filepath.Join(kid.Worktree, slug+".go"), "change\n")
 		git(t, kid.Worktree, "add", ".")
@@ -402,7 +402,7 @@ func TestAFKConnectedRepoIsCappedAtAPullRequest(t *testing.T) {
 	l := &landing{f: f, workspace: workspace, owner: owner.Session, repos: []string{other}}
 	require.NoError(t, f.declareTask(t, workspace, l.owner, "pause", map[string]any{"path": other, "order": 1, "landsBy": "merge", "source": "its CLAUDE.md"}))
 	var kid child
-	require.NoError(t, f.runFrom(t, workspace, l.owner, "agents.new", map[string]any{"repo": other, "slug": "pause", "prompt": "work"}, &kid))
+	require.NoError(t, f.runFrom(t, workspace, l.owner, "agents.new", map[string]any{"kind": "feature", "size": "S", "repo": other, "slug": "pause", "prompt": "work"}, &kid))
 	f.waitBranchChildDone(t, workspace, kid.Session)
 	l.kids = []child{kid}
 
@@ -439,7 +439,7 @@ func TestMergedClaimOnAnUntouchedBranchIsDenied(t *testing.T) {
 	f.waitStatus(t, workspace, owner.Session, "done")
 	require.NoError(t, f.declareTask(t, workspace, owner.Session, "pause", map[string]any{"path": repo, "order": 1, "landsBy": "merge", "source": "s"}))
 	var kid child
-	require.NoError(t, f.runFrom(t, workspace, owner.Session, "agents.new", map[string]any{"repo": repo, "slug": "pause", "prompt": "work"}, &kid))
+	require.NoError(t, f.runFrom(t, workspace, owner.Session, "agents.new", map[string]any{"kind": "feature", "size": "S", "repo": repo, "slug": "pause", "prompt": "work"}, &kid))
 	f.waitBranchChildDone(t, workspace, kid.Session)
 	l := &landing{f: f, workspace: workspace, owner: owner.Session, repos: []string{repo}, kids: []child{kid}}
 	l.land(t, 0)
@@ -617,7 +617,7 @@ func TestRepoChildIsNotCleanedUpAfterAMerge(t *testing.T) {
 	workspace := f.workspace(t, repo)
 	parent := f.taskParent(t, workspace, repo)
 	var kid child
-	require.NoError(t, f.runFrom(t, workspace, parent, "agents.new", map[string]any{"repo": repo, "slug": "pause", "prompt": "hi"}, &kid))
+	require.NoError(t, f.runFrom(t, workspace, parent, "agents.new", map[string]any{"kind": "feature", "size": "S", "repo": repo, "slug": "pause", "prompt": "hi"}, &kid))
 	f.waitBranchChildDone(t, workspace, kid.Session)
 	write(t, filepath.Join(kid.Worktree, "b.go"), "two\n")
 	git(t, kid.Worktree, "add", ".")
@@ -1178,7 +1178,7 @@ func TestRunningFirstTurnReadsRunning(t *testing.T) {
 		map[string]any{"path": repo, "order": 2, "landsBy": "merge", "source": "s"},
 	))
 	var kid child
-	require.NoError(t, f.runFrom(t, l.workspace, l.owner, "agents.new", map[string]any{"repo": repo, "slug": "pause", "prompt": "slow"}, &kid))
+	require.NoError(t, f.runFrom(t, l.workspace, l.owner, "agents.new", map[string]any{"kind": "feature", "size": "S", "repo": repo, "slug": "pause", "prompt": "slow"}, &kid))
 	l.repos = append(l.repos, repo)
 
 	assert.Equal(t, "running", l.waitState(t, 1, "running").State)
@@ -1258,7 +1258,7 @@ func TestAFKConnectedRepoIsNotFetchedBeforeItIsSeen(t *testing.T) {
 	l := &landing{f: f, workspace: workspace, owner: owner.Session, repos: []string{other}}
 	require.NoError(t, f.declareTask(t, workspace, l.owner, "pause", map[string]any{"path": other, "order": 1, "landsBy": "pr", "source": "s"}))
 	var kid child
-	require.NoError(t, f.runFrom(t, workspace, l.owner, "agents.new", map[string]any{"repo": other, "slug": "pause", "prompt": "work"}, &kid))
+	require.NoError(t, f.runFrom(t, workspace, l.owner, "agents.new", map[string]any{"kind": "feature", "size": "S", "repo": other, "slug": "pause", "prompt": "work"}, &kid))
 	f.waitBranchChildDone(t, workspace, kid.Session)
 	l.kids = []child{kid}
 

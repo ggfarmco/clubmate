@@ -26,7 +26,7 @@ final class PushTests: E2ETestCase {
         let app = try launch(open: "agents")
         XCTAssertTrue(online(app, timeout: 15))
         XCUIDevice.shared.press(.home)
-        let child = (try mac.run("agents.new", ["prompt": "E2E kid reports"], caller: parent, agent: true) as? [String: Any])?["session"] as? String
+        let child = (try mac.run("agents.new", ["prompt": "E2E kid reports", "kind": "feature", "size": "S"], caller: parent, agent: true) as? [String: Any])?["session"] as? String
         XCTAssertNotNil(child)
         eventually("the parent to ask", timeout: 20) { try status(parent) == "waiting" }
         eventually("one question alert for the parent", timeout: 10) { try delivered(parent).map(\.kind) == ["question"] }

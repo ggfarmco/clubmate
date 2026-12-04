@@ -2503,7 +2503,7 @@ func TestHandoffCarriesRepoTaskAndConnectRequests(t *testing.T) {
 	require.NoError(t, f.declareTask(t, workspace, parent, "pause", map[string]any{"path": second, "order": 1, "landsBy": "pr", "source": "the plan"}))
 	res := f.connect(t, workspace, parent, map[string]any{"path": third})
 	var kid child
-	require.NoError(t, f.runFrom(t, workspace, parent, "agents.new", map[string]any{"repo": second, "slug": "pause", "prompt": "hi"}, &kid))
+	require.NoError(t, f.runFrom(t, workspace, parent, "agents.new", map[string]any{"kind": "feature", "size": "S", "repo": second, "slug": "pause", "prompt": "hi"}, &kid))
 	f.waitBranchChildDone(t, workspace, kid.Session)
 
 	var handed, carried struct {
@@ -2827,6 +2827,16 @@ type child struct {
 func (f *fixture) newChild(t *testing.T, workspace, caller string, args map[string]any) child {
 	t.Helper()
 	var out child
+	args = maps.Clone(args)
+	if args == nil {
+		args = map[string]any{}
+	}
+	if _, ok := args["kind"]; !ok {
+		args["kind"] = "review"
+	}
+	if _, ok := args["size"]; !ok {
+		args["size"] = "S"
+	}
 	require.NoError(t, f.runAs(t, workspace, caller, "agents.new", args, &out))
 	require.NotEmpty(t, out.Session)
 	return out
@@ -2897,6 +2907,17 @@ func TestAgentNewCreatesChildInOwnWorktree(t *testing.T) {
 	assert.Equal(t, parent, from)
 }
 
+func TestAgentSessionStartsChildWithKindAndSize(t *testing.T) {
+	t.Parallel()
+	f := start(t, nil)
+	workspace := f.workspace(t, newRepo(t))
+	parent := f.newSession(t, workspace)
+
+	err := f.runAs(t, workspace, parent, "agents.new", map[string]any{"prompt": "work", "kind": "fix"}, nil)
+
+	assert.ErrorContains(t, err, "an agent session starts a session with kind")
+}
+
 func TestChildLimit(t *testing.T) {
 	t.Parallel()
 	f := start(t, map[string]any{"prompt": []map[string]any{{"permission": permissionScript()}}})
@@ -2907,7 +2928,7 @@ func TestChildLimit(t *testing.T) {
 		f.newChild(t, workspace, parent, map[string]any{"prompt": "work"})
 	}
 
-	started := f.runAs(t, workspace, parent, "agents.new", map[string]any{"prompt": "work"}, nil)
+	started := f.runAs(t, workspace, parent, "agents.new", map[string]any{"prompt": "work", "kind": "feature", "size": "S"}, nil)
 	prompted := f.runAs(t, workspace, parent, "agents.prompt", map[string]any{"session": idle, "text": "work"}, nil)
 
 	require.Error(t, started)

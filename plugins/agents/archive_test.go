@@ -127,7 +127,7 @@ func (f *fixture) startTaskFor(t *testing.T, workspace, owner, slug string, repo
 	require.NoError(t, f.declareTask(t, workspace, owner, slug, declared...))
 	for _, repo := range repos {
 		var kid child
-		require.NoError(t, f.runFrom(t, workspace, owner, "agents.new", map[string]any{"repo": repo, "slug": slug, "prompt": "work"}, &kid))
+		require.NoError(t, f.runFrom(t, workspace, owner, "agents.new", map[string]any{"kind": "feature", "size": "S", "repo": repo, "slug": slug, "prompt": "work"}, &kid))
 		f.waitBranchChildDone(t, workspace, kid.Session)
 		write(t, filepath.Join(kid.Worktree, slug+".go"), "change\n")
 		git(t, kid.Worktree, "add", ".")

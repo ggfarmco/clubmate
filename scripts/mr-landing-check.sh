@@ -67,7 +67,7 @@ fake_script() {
   orchestrate="$(cat <<EOF
 [ -d .git ] || exit 0
 $env '$cli' command run agents.task --args '{"slug":"$SLUG","repos":$repos}' &&
-for r in '$A' '$B'; do $env '$cli' command run agents.new --args "{\"repo\":\"\$r\",\"slug\":\"$SLUG\",\"prompt\":\"MR-CHILD add the line\"}"; done
+for r in '$A' '$B'; do $env '$cli' command run agents.new --args "{\"repo\":\"\$r\",\"slug\":\"$SLUG\",\"kind\":\"feature\",\"size\":\"S\",\"prompt\":\"MR-CHILD add the line\"}"; done
 EOF
 )"
   child="$(cat <<EOF

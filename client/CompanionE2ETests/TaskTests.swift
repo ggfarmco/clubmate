@@ -40,7 +40,7 @@ final class TaskTests: E2ETestCase {
         let lib = try mac.repo("land-lib")
         try mac.addFolder(lib)
         _ = try mac.run("agents.task", ["slug": "e2e-land", "repos": [["path": lib, "order": 1, "landsBy": "merge", "source": "its CLAUDE.md"]]], caller: owner, agent: true)
-        let kid = try XCTUnwrap(try mac.run("agents.new", ["repo": lib, "slug": "e2e-land", "prompt": "E2E kid work"], caller: owner, agent: true) as? [String: Any])
+        let kid = try XCTUnwrap(try mac.run("agents.new", ["repo": lib, "slug": "e2e-land", "prompt": "E2E kid work", "kind": "feature", "size": "S"], caller: owner, agent: true) as? [String: Any])
         let session = try XCTUnwrap(kid["session"] as? String)
         let worktree = try XCTUnwrap(kid["worktree"] as? String)
         eventually("the repo child's turn to end", timeout: 30) { try status(session) == "done" }

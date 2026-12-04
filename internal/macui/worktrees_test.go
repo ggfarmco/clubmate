@@ -403,7 +403,7 @@ func TestArchiveTaskFromTheRowMenu(t *testing.T) {
 		Session  string `json:"session"`
 		Worktree string `json:"worktree"`
 	}
-	require.NoError(t, json.Unmarshal([]byte(in.runAs(owner, "--json", "command", "run", "--agent", "agents.new", "repo="+in.repo, "slug=arch", "prompt=work")), &kid))
+	require.NoError(t, json.Unmarshal([]byte(in.runAs(owner, "--json", "command", "run", "--agent", "agents.new", "repo="+in.repo, "slug=arch", "prompt=work", "kind=feature", "size=S")), &kid))
 	in.eventually("the child's worktree exists", func() bool { _, err := os.Stat(kid.Worktree); return err == nil })
 	in.eventually("the child's turn ends", func() bool {
 		for _, s := range in.sessions() {

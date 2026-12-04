@@ -2,6 +2,7 @@ package main_test
 
 import (
 	"encoding/json"
+	"maps"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -31,7 +32,7 @@ func TestRepoChildRunsInItsSlugWorktreeWithNoOtherFolders(t *testing.T) {
 	parent := f.taskParent(t, workspace, second)
 
 	var kid child
-	require.NoError(t, f.runFrom(t, workspace, parent, "agents.new", map[string]any{"repo": second, "slug": "pause", "prompt": "hi"}, &kid))
+	require.NoError(t, f.runFrom(t, workspace, parent, "agents.new", map[string]any{"kind": "feature", "size": "S", "repo": second, "slug": "pause", "prompt": "hi"}, &kid))
 
 	assert.Equal(t, filepath.Join(second, ".worktrees", "pause"), kid.Worktree)
 	got := f.waitBranchChildDone(t, workspace, kid.Session)
@@ -51,7 +52,7 @@ func TestRepoChildTakesAGivenBranch(t *testing.T) {
 	parent := f.taskParent(t, workspace, second)
 
 	var kid child
-	require.NoError(t, f.runFrom(t, workspace, parent, "agents.new", map[string]any{"repo": second, "slug": "pause", "branch": "team/pause", "prompt": "hi"}, &kid))
+	require.NoError(t, f.runFrom(t, workspace, parent, "agents.new", map[string]any{"kind": "feature", "size": "S", "repo": second, "slug": "pause", "branch": "team/pause", "prompt": "hi"}, &kid))
 
 	assert.Equal(t, filepath.Join(second, ".worktrees", "pause"), kid.Worktree)
 	f.waitBranchChildDone(t, workspace, kid.Session)
@@ -65,7 +66,7 @@ func TestRepoChildBranchNamesTheFolderWithoutASlug(t *testing.T) {
 	parent := f.taskParent(t, workspace, second)
 
 	var kid child
-	require.NoError(t, f.runFrom(t, workspace, parent, "agents.new", map[string]any{"repo": second, "branch": "team/pause", "prompt": "hi"}, &kid))
+	require.NoError(t, f.runFrom(t, workspace, parent, "agents.new", map[string]any{"kind": "feature", "size": "S", "repo": second, "branch": "team/pause", "prompt": "hi"}, &kid))
 
 	assert.Equal(t, filepath.Join(second, ".worktrees", "team", "pause"), kid.Worktree)
 	f.waitBranchChildDone(t, workspace, kid.Session)
@@ -79,7 +80,7 @@ func TestRepoChildOutsideTheWorkspaceIsRefused(t *testing.T) {
 	workspace := f.workspace(t, first)
 	parent := f.doneSession(t, workspace)
 
-	err := f.runFrom(t, workspace, parent, "agents.new", map[string]any{"repo": outside, "slug": "pause"}, nil)
+	err := f.runFrom(t, workspace, parent, "agents.new", map[string]any{"kind": "feature", "size": "S", "repo": outside, "slug": "pause"}, nil)
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "connect it first")
@@ -103,7 +104,9 @@ func TestRepoChildRefusesArgumentsThatDoNotFit(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			require.Error(t, f.runFrom(t, workspace, parent, "agents.new", tt.args, nil))
+			args := maps.Clone(tt.args)
+			args["kind"], args["size"] = "feature", "S"
+			require.Error(t, f.runFrom(t, workspace, parent, "agents.new", args, nil))
 		})
 	}
 }
@@ -116,7 +119,7 @@ func TestRepoChildTellsWhenTheFetchFailed(t *testing.T) {
 	parent := f.taskParent(t, workspace, second)
 
 	var kid child
-	require.NoError(t, f.runFrom(t, workspace, parent, "agents.new", map[string]any{"repo": second, "slug": "pause", "prompt": "hi"}, &kid))
+	require.NoError(t, f.runFrom(t, workspace, parent, "agents.new", map[string]any{"kind": "feature", "size": "S", "repo": second, "slug": "pause", "prompt": "hi"}, &kid))
 	f.waitBranchChildDone(t, workspace, kid.Session)
 
 	notices := ofKind(f.transcript(t, workspace, kid.Session).Entries, "notice")
@@ -172,7 +175,7 @@ func TestAgentsDriveATaskAndNeverAnswerForTheUser(t *testing.T) {
 	var kid struct {
 		Session string `json:"session"`
 	}
-	require.NoError(t, f.runAs(t, workspace, parent, "agents.new", map[string]any{"repo": second, "slug": "pause", "prompt": "hi"}, &kid))
+	require.NoError(t, f.runAs(t, workspace, parent, "agents.new", map[string]any{"repo": second, "slug": "pause", "prompt": "hi", "kind": "feature", "size": "S"}, &kid))
 	f.waitBranchChildDone(t, workspace, kid.Session)
 	require.NoError(t, f.runAs(t, workspace, kid.Session, "agents.task-report", map[string]any{"state": "ready"}, nil))
 

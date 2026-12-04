@@ -83,3 +83,7 @@ Opening a file larger than 5 MiB, or one whose first 8000 bytes contain a NUL by
 ## Quickfix
 
 `editor.quickfix {title, items:[{path, line, col?, text?}]}` replaces nvim's quickfix list with a new one (`setqflist({}, ' ', {title})`, so `:colder` brings back the previous one) and focuses the Neovim section. It takes 1 to 10 000 items with at most 2 MiB of paths and text in all, and a `title` of at most 512 characters; each `path` is absolute (at most 4096 bytes), `line` at least 1, `col` a 1-based byte column (0 or absent for none) and `text` at most 512 characters; line breaks are rejected in `title` and `path`, NUL in all three, and unknown fields too. nvim creates a buffer for every distinct file in the list, which is slow, so only items in the first 1000 distinct files are kept and the title then ends in " (first 1000 files)". The command returns once the request is validated. nvim then appends the items in batches of about 40 ms each, so it stays responsive. It opens the quickfix window with `copen` after the first batch and returns the cursor with `wincmd p`. A newer quickfix request stops an older one that is still filling. A failure shows as an "open failed: quickfix: ..." badge.
+
+## Terminal here
+
+`editor-nvim.terminal` (agent tool `editor_nvim_terminal`, palette "Open terminal here") opens a new terminal in the directory of the file open in Neovim, else in the current root.

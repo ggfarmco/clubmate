@@ -167,6 +167,7 @@ var (
 	errReviewOnly    = errors.New("invalid_params: only the editor-nvim plugin may send a review")
 	errFirstModeUser = errors.New("invalid_params: only the user may set firstMode")
 	errWorktreeUser  = errors.New("invalid_params: only the user may set worktree")
+	errKindSize      = errors.New("invalid_params: an agent session starts a session with kind (feature, fix, refactor, docs, test, ui-check, review or spike) and size (S up to 30 tool calls, M 30-90, L more)")
 	errWorktreeRepo  = errors.New("invalid_params: worktree and repo don't go together: worktree picks a worktree of a workspace folder, repo a task repo")
 	errSettingUser   = errors.New("only the user changes this setting")
 )
@@ -420,6 +421,9 @@ func (a *app) newCommand(ctx context.Context, cmd pluginsdk.CommandRun, args new
 	if args.Worktree != "" && !a.userWord(cmd) {
 		return nil, errWorktreeUser
 	}
+	if (args.Kind == "" || args.Size == "") && a.agentSessionCall(cmd) {
+		return nil, errKindSize
+	}
 	args.via = cmd.Via
 	res, err := a.newSession(ctx, a.host, cmd.WorkspaceID, origin(cmd), args)
 	if err != nil {
@@ -439,6 +443,14 @@ func (a *app) newCommand(ctx context.Context, cmd pluginsdk.CommandRun, args new
 		return nil, err
 	}
 	return res, a.focusComposer(ctx, cmd.WorkspaceID, res.Session)
+}
+
+func (a *app) agentSessionCall(cmd pluginsdk.CommandRun) bool {
+	if cmd.Via != "" {
+		return false
+	}
+	s := a.session(cmd.Caller)
+	return s != nil && !s.snapshot().restricted()
 }
 
 func fromAway(cmd pluginsdk.CommandRun) bool {
