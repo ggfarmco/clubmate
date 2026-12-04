@@ -9,7 +9,7 @@ KILLERS = {"pkill", "killall"}
 PREFIXES = {"sudo", "env", "xargs", "command", "exec", "nohup", "time", "nice"}
 SEPARATORS = {";", "&", "&&", "|", "||", "(", ")", "\n"}
 ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
-READ_ONLY_AGENTS = {"Explore", "Plan", "web-fetch", "claude-code-guide", "feature-dev:code-explorer", "feature-dev:code-architect", "feature-dev:code-reviewer"}
+ALLOWED_AGENTS = {"general-purpose", "Explore", "Plan", "web-fetch", "claude-code-guide", "feature-dev:code-explorer", "feature-dev:code-architect", "feature-dev:code-reviewer"}
 
 
 HEREDOC = re.compile(r"<<(-?)\s*['\"]?([A-Za-z_][A-Za-z0-9_]*)['\"]?")
@@ -87,13 +87,13 @@ def killer_in(command):
 def reason(call):
     tool, args = call.get("tool_name", ""), call.get("tool_input") or {}
     if tool == "Bash":
-        found = killer(args.get("command", ""))
+        found = killer(str(args.get("command", "")))
         if found:
             return f"{found} stops every process that matches, also the xcodebuild and make runs of other sessions and the nightly graph. Stop your own run by its pid (from $! or a pid file)."
     if tool in ("Agent", "Task"):
-        kind = args.get("subagent_type") or "general-purpose"
-        if kind not in READ_ONLY_AGENTS:
-            return f"The built-in {kind} subagent can edit files; in this repo edits, reviews and long work run as a Clubmate child: agents_new with a branch, kind and size, so it shows in the Agents tree. Read-only subagents (Explore, Plan, web-fetch, feature-dev explorers and reviewers) stay allowed."
+        kind = str(args.get("subagent_type") or "general-purpose")
+        if kind not in ALLOWED_AGENTS:
+            return f"The built-in {kind} subagent is not allowed in this repo. Work that edits files, reviews and long work run as a Clubmate child: agents_new with a branch, kind and size, so it shows in the Agents tree."
     return ""
 
 
