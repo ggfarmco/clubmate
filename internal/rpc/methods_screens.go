@@ -23,6 +23,7 @@ const (
 	maxConnScreens   = 32
 	maxPluginScreens = 1024
 	maxMinIntervalMS = 60_000
+	maxOpenWindows   = 64
 
 	lifecycleTimeout = 5 * time.Second
 )
@@ -99,6 +100,13 @@ func (s *Server) uiOpen(ctx context.Context, p screenOpenParams) (subscriptionPa
 	if p.MinInterval < 0 || p.MinInterval > maxMinIntervalMS {
 		return subscriptionParams{}, invalidParams(fmt.Sprintf("minInterval is 0 to %d ms", maxMinIntervalMS))
 	}
+	if len(p.Windows) > maxOpenWindows {
+		return subscriptionParams{}, invalidParams(fmt.Sprintf("windows names at most %d nodes", maxOpenWindows))
+	}
+	limit := screenLimit(ctx)
+	if subscriptionsFrom(ctx).full(kindScreen, limit) {
+		return subscriptionParams{}, tooManyScreens(limit)
+	}
 	leave := func() {}
 	if countsAsPresence(p.WorkspaceID, p.Presence) {
 		leave = s.presence.join(s.bus, s.logger, p.WorkspaceID)
@@ -107,13 +115,12 @@ func (s *Server) uiOpen(ctx context.Context, p screenOpenParams) (subscriptionPa
 	if !u.router.Available(owner) {
 		u.screens.Refuse(p.key())
 	}
-	limit := screenLimit(ctx)
 	sid, err := subscriptionsFrom(ctx).addValue(kindScreen, sub, limit, sync.OnceFunc(func() {
 		sub.Close()
 		leave()
 	}), s.forwardScreen(ctx, connFrom(ctx), sub))
 	if errors.Is(err, errTooManySubscriptions) {
-		return subscriptionParams{}, invalidParams(fmt.Sprintf("a connection keeps at most %d open screens", limit))
+		return subscriptionParams{}, tooManyScreens(limit)
 	}
 	return subscriptionParams{Subscription: sid}, err
 }
@@ -263,6 +270,10 @@ func screenLimit(ctx context.Context) int {
 		return maxPluginScreens
 	}
 	return maxConnScreens
+}
+
+func tooManyScreens(limit int) error {
+	return invalidParams(fmt.Sprintf("a connection keeps at most %d open screens", limit))
 }
 
 func (t screenTarget) key() sdui.ScreenKey {

@@ -1077,7 +1077,7 @@ The slot tree is `Downlevel` of the instance for `{idiom: desktop, width: regula
 
 ### Limits
 
-`params` has only names the screen declares, each value at most 256 bytes. A client connection keeps at most 32 open screens, a plugin connection at most 1024 (remote opens the screens of every phone on its one connection and keeps 32 for each phone stream, see [remote § Screens on the phone](remote.md#screens-on-the-phone-sdui-v2)). Both are invalid params.
+`params` has only names the screen declares, each value at most 256 bytes. `windows` of `ui.open` names at most 64 nodes. A client connection keeps at most 32 open screens, a plugin connection at most 1024 (remote opens the screens of every phone on its one connection and keeps 32 for each phone stream, see [remote § Screens on the phone](remote.md#screens-on-the-phone-sdui-v2)). Each of these limits is invalid params.
 
 ## Windows
 

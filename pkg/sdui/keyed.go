@@ -2,6 +2,7 @@ package sdui
 
 import (
 	"bytes"
+	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -40,6 +41,8 @@ type Keyed struct {
 	nodes []keyedNode
 	byID  map[string]int32
 
+	inputLen, autoIDLen int
+
 	once sync.Once
 	json []byte
 }
@@ -72,7 +75,7 @@ func IndexKeyed(tree []byte) (*Keyed, error) {
 	if err := assignIDs(root, true); err != nil {
 		return nil, err
 	}
-	return buildKeyed(root)
+	return buildKeyed(root, len(tree))
 }
 
 func IndexSlot(tree []byte) (*Keyed, error) {
@@ -83,18 +86,22 @@ func IndexSlot(tree []byte) (*Keyed, error) {
 	if err := assignIDs(root, false); err != nil {
 		return nil, err
 	}
-	return buildKeyed(root)
+	return buildKeyed(root, len(tree))
 }
 
 func (k *Keyed) JSON() []byte {
 	k.once.Do(func() {
-		k.json = k.appendNode(make([]byte, 0, 64*len(k.nodes)), 0, false)
+		k.json = k.appendNode(make([]byte, 0, k.plainLen()+k.autoIDLen), 0, false)
 	})
 	return k.json
 }
 
 func (k *Keyed) JSONWithoutAutoIDs() []byte {
-	return k.appendNode(make([]byte, 0, 64*len(k.nodes)), 0, true)
+	return k.appendNode(make([]byte, 0, k.plainLen()), 0, true)
+}
+
+func (k *Keyed) plainLen() int {
+	return cmp.Or(k.inputLen, 64*len(k.nodes))
 }
 
 type KeyedNode struct {
@@ -392,8 +399,8 @@ func isAutoID(id string) bool {
 	return id == rootID || strings.Contains(id, autoMark)
 }
 
-func buildKeyed(root *draftNode) (*Keyed, error) {
-	k := &Keyed{byID: map[string]int32{}}
+func buildKeyed(root *draftNode, inputLen int) (*Keyed, error) {
+	k := &Keyed{byID: map[string]int32{}, inputLen: inputLen}
 	if err := k.flatten(root, -1); err != nil {
 		return nil, err
 	}
@@ -406,6 +413,9 @@ func (k *Keyed) flatten(n *draftNode, parent int32) error {
 	}
 	i := int32(len(k.nodes))
 	k.byID[n.id] = i
+	if isAutoID(n.id) {
+		k.autoIDLen += len(`,"id":""`) + len(n.id)
+	}
 	k.nodes = append(k.nodes, keyedNode{id: n.id, typ: n.typ, props: n.props, fields: n.fields, parent: parent})
 	if len(n.children) > 0 {
 		k.nodes[i].children = make([]int32, 0, len(n.children))
