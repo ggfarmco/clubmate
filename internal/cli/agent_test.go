@@ -30,7 +30,7 @@ func TestAgentSubcommandsRunAgentsCommands(t *testing.T) {
 		args []string
 		want map[string]any
 	}{
-		"spawn":        {[]string{"spawn", "fix it", "--branch", "fix/x", "--title", "Fix"}, map[string]any{"prompt": "fix it", "branch": "fix/x", "title": "Fix"}},
+		"spawn":        {[]string{"spawn", "fix it", "--branch", "fix/x", "--title", "Fix", "--kind", "fix", "--size", "S"}, map[string]any{"prompt": "fix it", "branch": "fix/x", "title": "Fix", "kind": "fix", "size": "S"}},
 		"tell":         {[]string{"tell", "agt_1", "go on"}, map[string]any{"session": "agt_1", "text": "go on"}},
 		"wait":         {[]string{"wait", "agt_1", "agt_2", "--timeout", "30"}, map[string]any{"sessions": []any{"agt_1", "agt_2"}, "timeout": 30.0}},
 		"output":       {[]string{"output", "agt_1", "--from-turn", "2"}, map[string]any{"session": "agt_1", "fromTurn": 2.0}},

@@ -60,6 +60,7 @@ test:
 	scripts/release/ship-test.sh
 	scripts/release/deltas-test.sh
 	scripts/release/check-workflows.sh
+	scripts/hooks/pretooluse-test.sh
 	$(MAKE) document-test
 	$(MAKE) store-contract
 	$(MAKE) lint-tests

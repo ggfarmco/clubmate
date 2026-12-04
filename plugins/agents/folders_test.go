@@ -122,7 +122,7 @@ func TestFolderImpactListsSessionsAndWorktrees(t *testing.T) {
 	workspace, first, second := f.twoFolders(t)
 	parent := f.taskParent(t, workspace, second)
 	var kid child
-	require.NoError(t, f.runFrom(t, workspace, parent, "agents.new", map[string]any{"repo": second, "slug": "pause", "prompt": "hi"}, &kid))
+	require.NoError(t, f.runFrom(t, workspace, parent, "agents.new", map[string]any{"kind": "feature", "size": "S", "repo": second, "slug": "pause", "prompt": "hi"}, &kid))
 	f.waitBranchChildDone(t, workspace, kid.Session)
 
 	var there, here folderImpact

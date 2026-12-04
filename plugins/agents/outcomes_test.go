@@ -97,7 +97,7 @@ func TestOutcomeBindsLandingToChildBuilderWithReviewCost(t *testing.T) {
 	parent := f.newLander(t, workspace)
 	f.prompt(t, workspace, parent, "orchestrate")
 	f.waitStatus(t, workspace, parent, "done")
-	kid := f.newChild(t, workspace, parent, map[string]any{"branch": "c1", "prompt": "[exp kind=feature size=M arm=opus/high]\nbuild it"})
+	kid := f.newChild(t, workspace, parent, map[string]any{"branch": "c1", "prompt": "[exp kind=feature size=M arm=opus/high]\nbuild it", "kind": "feature", "size": "M"})
 	f.waitStatus(t, workspace, kid.Session, "done")
 	helper := f.newChild(t, workspace, kid.Session, map[string]any{"prompt": "help"})
 	require.Equal(t, kid.Worktree, helper.Worktree)
@@ -217,7 +217,7 @@ func TestOutcomeKeepsCostAfterSessionIsDeleted(t *testing.T) {
 	parent := f.newSession(t, workspace)
 	f.prompt(t, workspace, parent, "orchestrate")
 	f.waitStatus(t, workspace, parent, "done")
-	kid := f.newChild(t, workspace, parent, map[string]any{"prompt": "[exp kind=fix size=S arm=sonnet/low]\ngo"}).Session
+	kid := f.newChild(t, workspace, parent, map[string]any{"prompt": "[exp kind=fix size=S arm=sonnet/low]\ngo", "kind": "fix", "size": "S"}).Session
 	f.waitStatus(t, workspace, kid, "done")
 
 	require.NoError(t, f.run(t, workspace, "agents.delete", map[string]any{"session": kid}, nil))

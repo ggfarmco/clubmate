@@ -67,6 +67,7 @@ jobs:
           command -v actionlint >/dev/null || brew install actionlint
           command -v yq >/dev/null || brew install yq
           scripts/release/check-workflows.sh
+          scripts/hooks/pretooluse-test.sh
 
       - name: Save Go cache
         if: github.event_name == 'push'

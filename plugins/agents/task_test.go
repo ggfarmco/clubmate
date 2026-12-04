@@ -94,7 +94,7 @@ func TestRepoChildCorrectsOnlyItsOwnRule(t *testing.T) {
 		map[string]any{"path": second, "order": 2, "landsBy": "merge", "source": "the plan"},
 	))
 	var kid child
-	require.NoError(t, f.runFrom(t, workspace, parent, "agents.new", map[string]any{"repo": second, "slug": "pause"}, &kid))
+	require.NoError(t, f.runFrom(t, workspace, parent, "agents.new", map[string]any{"kind": "feature", "size": "S", "repo": second, "slug": "pause"}, &kid))
 
 	require.NoError(t, f.declareTask(t, workspace, kid.Session, "pause", map[string]any{"path": second, "landsBy": "pr", "source": "its CLAUDE.md"}))
 	require.Error(t, f.declareTask(t, workspace, kid.Session, "pause", map[string]any{"path": first, "landsBy": "pr", "source": "its CLAUDE.md"}))
@@ -114,7 +114,7 @@ func TestAgentStartsARepoChildOnlyForARepoOfItsTask(t *testing.T) {
 	f := startGit(t, map[string]any{})
 	workspace, first, second := f.twoFolders(t)
 	parent := f.doneSession(t, workspace)
-	args := map[string]any{"repo": second, "slug": "pause"}
+	args := map[string]any{"repo": second, "slug": "pause", "kind": "feature", "size": "S"}
 
 	err := f.runFrom(t, workspace, parent, "agents.new", args, nil)
 	require.ErrorContains(t, err, "agents_task")

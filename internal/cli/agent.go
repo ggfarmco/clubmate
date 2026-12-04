@@ -33,7 +33,7 @@ func (a *app) agentCmd() *cobra.Command {
 type agentRun func(cmd *cobra.Command, id string, args map[string]any) error
 
 func (a *app) agentSpawnCmd(run agentRun) *cobra.Command {
-	var branch, title string
+	var branch, title, kind, size string
 	cmd := &cobra.Command{
 		Use:   "spawn [prompt]",
 		Short: "Start a child session, in a new worktree with --branch (agents.new)",
@@ -49,11 +49,19 @@ func (a *app) agentSpawnCmd(run agentRun) *cobra.Command {
 			if title != "" {
 				args["title"] = title
 			}
+			if kind != "" {
+				args["kind"] = kind
+			}
+			if size != "" {
+				args["size"] = size
+			}
 			return run(cmd, "agents.new", args)
 		},
 	}
 	cmd.Flags().StringVar(&branch, "branch", "", "branch for a new worktree .worktrees/<branch>; default the caller's worktree")
 	cmd.Flags().StringVar(&title, "title", "", "session title; default the prompt's first line")
+	cmd.Flags().StringVar(&kind, "kind", "", "what the child does: feature, fix, refactor, docs, test, ui-check, review or spike; an agent session must pass it")
+	cmd.Flags().StringVar(&size, "size", "", "size estimate: S up to 30 tool calls, M 30-90, L more; an agent session must pass it")
 	return cmd
 }
 
