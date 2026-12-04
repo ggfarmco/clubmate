@@ -58,8 +58,8 @@ The JSON-RPC transport is a fork of `github.com/sourcegraph/jsonrpc2` in `third_
 ## Shared packages (`pkg/`)
 | Package | Role |
 |---|---|
-| `pluginsdk` | The plugin side of the protocol: JSON-RPC over stdio, commands, events, slots, kv and `Host` calls into the core. |
-| `sdui` | Node builders and deltas for plugin views. |
+| `pluginsdk` | The plugin side of the protocol: JSON-RPC over stdio, commands, events, slots, screens (`Host.Screen`, `OnClose`, `UIOpen`), screen actions (`Host.On`), kv and `Host` calls into the core. |
+| `sdui` | Node builders and deltas for plugin views, and for SDUI v2 the keyed tree and its patches, expressions, actions, `Screen` and `Result`/`Nav`. |
 | `contract` | Types shared by core, CLI and plugins: workspaces, sessions, processes, events, errors. |
 | `docext` | Which files the docs viewer opens (Markdown, mermaid, HTML artifacts) and their titles. |
 | `docrender` | Markdown and mermaid to HTML (GFM, highlighted code, local images, links) for the docs viewer and backlog; `ParseAsk` (`ask*.go`) checks an agent's ask doc (`<cm-ask>`, `<cm-remark>`, `<cm-chart>`, `<cm-code>` excerpts read from git, at most 8 questions), refuses it with every problem and writes its cleaned body. |

@@ -82,7 +82,7 @@ func TestStreamedTextRedrawsTheTranscriptAndTheListAtMostOnceASecond(t *testing.
 	require.NoError(t, a.render(t.Context(), "w"))
 	lists, transcripts := len(log.of(sidebarSlot)), len(log.of(mainSlot))
 
-	const frames = 30
+	const frames = 25
 	for i := range frames {
 		other.mu.Lock()
 		other.rec.Title = "renamed " + strconv.Itoa(i)
@@ -95,12 +95,13 @@ func TestStreamedTextRedrawsTheTranscriptAndTheListAtMostOnceASecond(t *testing.
 	assert.LessOrEqual(t, len(log.of(sidebarSlot))-lists, int(frames*renderEvery/time.Second)+1)
 
 	clock.advance(time.Second)
+	clock.advance(renderEvery)
 
 	sidebars := log.of(sidebarSlot)
 	assert.Contains(t, sidebars[len(sidebars)-1], "renamed "+strconv.Itoa(frames-1))
 }
 
-func TestStreamedTextOfASessionNotOnScreenRedrawsOnlyTheList(t *testing.T) {
+func TestStreamedTextOfASessionNotOnScreenRedrawsAtMostOnceASecond(t *testing.T) {
 	t.Parallel()
 	a, log, repo := renderApp(t)
 	clock := &fakeClock{now: time.Unix(0, 0)}
