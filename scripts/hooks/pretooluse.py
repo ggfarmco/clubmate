@@ -28,8 +28,32 @@ def without_heredocs(command):
     return "\n".join(kept)
 
 
+def without_comments(command):
+    out, quote, escaped, skipping = [], "", False, False
+    for i, ch in enumerate(command):
+        if skipping:
+            if ch == "\n":
+                skipping = False
+                out.append(ch)
+            continue
+        if escaped:
+            escaped = False
+        elif ch == "\\" and quote != "'":
+            escaped = True
+        elif quote:
+            if ch == quote:
+                quote = ""
+        elif ch in "'\"":
+            quote = ch
+        elif ch == "#" and (i == 0 or command[i - 1] in " \t\n;&|()"):
+            skipping = True
+            continue
+        out.append(ch)
+    return "".join(out)
+
+
 def words(command):
-    text = without_heredocs(command).replace("$(", "; ").replace("`", " ; ").replace("\n", " ; ")
+    text = command.replace("$(", "; ").replace("`", " ; ").replace("\n", " ; ")
     lexer = shlex.shlex(text, posix=True, punctuation_chars=";&|()")
     lexer.whitespace_split = True
     lexer.commenters = ""
@@ -40,6 +64,11 @@ def words(command):
 
 
 def killer(command):
+    body = without_heredocs(command)
+    return killer_in(without_comments(body)) or killer_in(body)
+
+
+def killer_in(command):
     first = True
     for word in words(command):
         if word in SEPARATORS or set(word) <= set(";&|()"):

@@ -4,7 +4,7 @@ Agents running in Clubmate terminals (Claude Code, Codex, scripts) can drive Clu
 
 ## What agents can do
 
-`clubmate command list --agent` shows everything an agent may run, and `clubmate command describe <id>` shows one command's arguments.
+`clubmate command list --agent` shows everything an agent may run, and `clubmate command describe <id>` shows one command's arguments. An MCP tool carries only the command's title and short `description` and the args not marked `agentHidden` (the ones only the user or a plugin passes, e.g. `finish` or `cronJob` of `agents.new`); the command's `details` (its full text: the reply's fields, refusals, limits) shows only in `describe`, in place of the short `description`, and so do its hidden args, marked `[not for agents]`; a required arg cannot be hidden.
 
 - Workspaces: list, open folders, open the home workspace.
 - Sessions: list, start a login shell, type into one (`session.send`), read its recent output (`session.read`), kill one.

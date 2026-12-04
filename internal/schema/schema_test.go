@@ -63,6 +63,7 @@ func TestSchemaCheck(t *testing.T) {
 		{name: "unknown type", schema: `{"properties":{"x":{"type":"object","properties":{"p":{"type":"string"}}}}}`, err: `x: unsupported type "object"`},
 		{name: "array without items", schema: `{"properties":{"x":{"type":"array"}}}`, err: `x: array needs scalar or object items`},
 		{name: "required not declared", schema: `{"properties":{},"required":["x"]}`, err: `required "x" is not a property`},
+		{name: "required hidden from agents", schema: `{"properties":{"x":{"type":"string","agentHidden":true}},"required":["x"]}`, err: `required "x" is agentHidden: an agent could not pass it`},
 		{name: "mistyped enum", schema: `{"properties":{"x":{"type":"integer","enum":[1,"two"]}}}`, err: `x: enum value "two" is not integer`},
 		{name: "mistyped default", schema: `{"properties":{"x":{"type":"boolean","default":"yes"}}}`, err: `x: default: want boolean`},
 		{name: "enum on array", schema: `{"properties":{"x":{"type":"array","items":{"type":"string"},"enum":["a"]}}}`, err: `x: enum on array`},

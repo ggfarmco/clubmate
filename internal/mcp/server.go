@@ -632,11 +632,13 @@ func inputSchema(args *schema.Object) map[string]any {
 	var required []string
 	if args != nil {
 		for name, p := range args.Properties {
-			props[name] = p
+			if !p.AgentHidden {
+				props[name] = p
+			}
 		}
 		required = args.Required
 	}
-	props[workspaceArg] = schema.Prop{Type: "string", Description: "Workspace id. Defaults to $CLUBMATE_WORKSPACE_ID, else the most recently opened workspace; ignored by tools that don't act on a workspace. When $CLUBMATE_WORKSPACE_ID is set, any other workspace is refused: agents act only in their own workspace. An agent in Home may pass another workspace to read-only tools; workspace_list gives the ids."}
+	props[workspaceArg] = schema.Prop{Type: "string", Description: "Workspace id; default $CLUBMATE_WORKSPACE_ID. Agents act only in their own; from Home, read-only tools take another (workspace_list)."}
 	out := map[string]any{"type": "object", "properties": props}
 	if len(required) > 0 {
 		out["required"] = required
