@@ -238,7 +238,7 @@ func TestChatPickerFilterTakesN(t *testing.T) {
 		if i < 7 {
 			in.cm("agent", "spawn", p)
 		} else {
-			in.runAs(first.Session, "agent", "spawn", p)
+			in.runAs(first.Session, "agent", "spawn", p, "--kind", "fix", "--size", "S")
 		}
 	}
 	in.eventually("every session has its title", func() bool {
