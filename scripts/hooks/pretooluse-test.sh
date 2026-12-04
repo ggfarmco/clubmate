@@ -26,7 +26,9 @@ check allow '{"tool_name":"Bash","tool_input":{"command":"make app # then pkill 
 check deny '{"tool_name":"Bash","tool_input":{"command":"true # it'"'"'s\npkill -f x\necho '"'"'ok'"''"'"}}'
 check allow '{"tool_name":"Bash","tool_input":{"command":"echo '"'"'# not a comment'"'"' ${#x}"}}'
 check deny '{"tool_name":"Bash","tool_input":{"command":"echo $'"'"'a\\'"'"' # '"'"'\npkill -f x"}}'
-check deny '{"tool_name":"Agent","tool_input":{"prompt":"edit"}}'
+check allow '{"tool_name":"Agent","tool_input":{"prompt":"edit"}}'
+check deny '{"tool_name":"Agent","tool_input":{"subagent_type":"claude","prompt":"edit"}}'
 check deny '{"tool_name":"Agent","tool_input":{"subagent_type":"fork","prompt":"edit"}}'
 check allow '{"tool_name":"Agent","tool_input":{"subagent_type":"Explore","prompt":"find"}}'
+check deny '{"tool_name":"Agent","tool_input":{"subagent_type":["fork"],"prompt":"edit"}}'
 exit $fail
