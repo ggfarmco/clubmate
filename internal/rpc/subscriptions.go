@@ -60,7 +60,7 @@ func (r *subscriptions) addValue(kind string, value any, limit int, stop func(),
 		stop()
 		return "", errConnClosed
 	}
-	if limit > 0 && r.countLocked(kind) >= limit {
+	if r.fullLocked(kind, limit) {
 		stop()
 		return "", errTooManySubscriptions
 	}
@@ -117,14 +117,23 @@ func (r *subscriptions) remove(sid string) {
 	delete(r.entries, sid)
 }
 
-func (r *subscriptions) countLocked(kind string) int {
+func (r *subscriptions) full(kind string, limit int) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.fullLocked(kind, limit)
+}
+
+func (r *subscriptions) fullLocked(kind string, limit int) bool {
+	if limit <= 0 {
+		return false
+	}
 	n := 0
 	for _, e := range r.entries {
 		if e.kind == kind {
 			n++
 		}
 	}
-	return n
+	return n >= limit
 }
 
 func (e *subscriptionEntry) end() {

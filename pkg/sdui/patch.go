@@ -80,7 +80,7 @@ func Apply(base *Keyed, ops []Op) (*Keyed, error) {
 	if p.root == nil {
 		return nil, unresolved("the patch leaves no root")
 	}
-	return buildKeyed(p.root)
+	return buildKeyed(p.root, base.inputLen)
 }
 
 type differ struct {
@@ -156,11 +156,6 @@ func (d *differ) parentsKept(j int32) bool {
 		return false
 	}
 	k := d.r[d.base.nodes[d.m[j]].parent]
-	return k >= 0 && d.kept[k]
-}
-
-func (d *differ) baseKept(b int32) bool {
-	k := d.r[b]
 	return k >= 0 && d.kept[k]
 }
 

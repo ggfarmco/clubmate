@@ -275,7 +275,7 @@ func (r WindowRequest) check() error {
 	case asked != 1:
 		return fmt.Errorf("%w: it takes exactly one of before, after, tail or trim", ErrWindow)
 	case min(r.Before, r.After, trim.Before, trim.After) < 0:
-		return fmt.Errorf("%w: a count is not negative", ErrWindow)
+		return fmt.Errorf("%w: a count is negative", ErrWindow)
 	case r.Trim != nil && (trim.Before > 0) == (trim.After > 0):
 		return fmt.Errorf("%w: trim takes exactly one of before or after", ErrWindow)
 	}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net"
+	"strconv"
 	"testing"
 	"time"
 
@@ -11,6 +12,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"clubmate/internal/bus"
+	"clubmate/internal/plugin"
 	"clubmate/internal/rpc"
 	internalsdui "clubmate/internal/sdui"
 	"clubmate/internal/testutil"
@@ -103,12 +106,35 @@ func TestScreenThatFailsToCompileSendsAnErrorFrame(t *testing.T) {
 }
 
 func TestConnectionKeepsAtMost32Screens(t *testing.T) {
-	h, ws := screenHarness(t)
+	h := testutil.NewHarness(t, plugin.WithEnv("ECHO_SCREEN=alpha.list", "ECHO_SCREEN_ROWS=1"))
+	h.Start(t, testutil.EchoPluginDirAs(t, manifestJSON("alpha", `{"sections":[{"id":"alpha","title":"Alpha"}],"screens":[{"id":"alpha.list"}]}`)))
+	ws, other := h.CreateWorkspace(t, "demo").ID, h.CreateWorkspace(t, "other").ID
 	c := h.Client(t)
 	for range 32 {
 		openScreen(t, c, ws)
 	}
-	assert.ErrorIs(t, c.Call(t.Context(), "ui.open", openRequest(ws), nil), rpc.ErrInvalidParams)
+	testutil.WaitEvents(t, h.Bus, "echo.rendered", func(events []bus.Event) bool { return len(events) == 1 })
+	assert.ErrorIs(t, c.Call(t.Context(), "ui.open", openRequest(other), nil), rpc.ErrInvalidParams)
+	testutil.Never(t, func() bool {
+		events, err := h.Bus.Read(t.Context(), "echo.rendered", 0, 10)
+		return err != nil || len(events) > 1
+	}, 300*time.Millisecond)
+}
+
+func TestOpenTakesAtMost64Windows(t *testing.T) {
+	h, ws := screenHarness(t)
+	c := h.Client(t)
+	open := func(n int) error {
+		windows := map[string]internalsdui.Window{}
+		for i := range n {
+			windows[strconv.Itoa(i)] = internalsdui.Window{Tail: true}
+		}
+		req := openRequest(ws)
+		req["windows"] = windows
+		return c.Call(t.Context(), "ui.open", req, nil)
+	}
+	require.NoError(t, open(64))
+	assert.ErrorIs(t, open(65), rpc.ErrInvalidParams)
 }
 
 func TestPluginConnectionKeepsMoreThan32Screens(t *testing.T) {

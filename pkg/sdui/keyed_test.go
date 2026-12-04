@@ -1,6 +1,8 @@
 package sdui_test
 
 import (
+	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -78,4 +80,16 @@ func keyed(t testing.TB, tree string) *sdui.Keyed {
 	k, err := sdui.IndexKeyed([]byte(tree))
 	require.NoError(t, err)
 	return k
+}
+
+func TestKeyedJSONIsBuiltInABufferOfTheInputSize(t *testing.T) {
+	text := strings.Repeat("x", 4096)
+	input := `{"type":"vstack","children":[{"type":"text","props":{"text":"` + text + `"}},{"type":"text","id":"b","props":{"text":"` + text + `"}}]}`
+	k := keyed(t, input)
+	shorter, err := sdui.Apply(k, []sdui.Op{{Op: "set", ID: "b", Props: map[string]json.RawMessage{"text": json.RawMessage(`"y"`)}}})
+	require.NoError(t, err)
+
+	assert.Less(t, cap(k.JSON()), len(input)+128)
+	assert.Less(t, cap(shorter.JSON()), len(input)+128)
+	assert.Greater(t, cap(shorter.JSON()), len(input)-1)
 }
