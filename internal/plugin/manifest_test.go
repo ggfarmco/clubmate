@@ -165,30 +165,11 @@ func TestBundledShortcutsAreInDocs(t *testing.T) {
 	}
 }
 
-const agentTextBudget = 2500
-
-var agentTextOver = map[string]int{
-	"agents.ask-doc":    4225,
-	"agents.gates":      3003,
-	"agents.new":        9538,
-	"agents.outcomes":   4425,
-	"agents.quiz":       2562,
-	"agents.sessions":   8914,
-	"agents.transcript": 2940,
-	"git.land":          3231,
-	"triggers.add":      2810,
-}
+const agentTextBudget = 2000
 
 func TestAgentCommandTextFitsBudget(t *testing.T) {
 	for _, c := range bundledAgentCommands(t) {
-		size := agentText(c)
-		limit, over := agentTextOver[c.ID]
-		if !over {
-			assert.LessOrEqual(t, size, agentTextBudget, "%s: description and argument texts are %d bytes; keep the MCP text short and move the details to docs/", c.ID, size)
-			continue
-		}
-		assert.LessOrEqual(t, size, limit, "%s: description and argument texts grew to %d bytes over its old size %d", c.ID, size, limit)
-		assert.Greater(t, size, agentTextBudget, "%s is %d bytes, within the budget now: remove it from agentTextOver", c.ID, size)
+		assert.LessOrEqual(t, agentText(c), agentTextBudget, "%s: the description and argument texts agents see are %d bytes; keep them short and move the rest to details", c.ID, agentText(c))
 	}
 }
 
@@ -227,7 +208,9 @@ func agentText(c rpc.CommandDef) int {
 	size := len(c.Description)
 	if c.Args != nil {
 		for _, p := range c.Args.Properties {
-			size += propText(p)
+			if !p.AgentHidden {
+				size += propText(p)
+			}
 		}
 	}
 	return size

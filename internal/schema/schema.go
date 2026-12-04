@@ -22,6 +22,7 @@ type Prop struct {
 	Enum        []any           `json:"enum,omitempty"`
 	Description string          `json:"description,omitempty"`
 	Default     any             `json:"default,omitempty"`
+	AgentHidden bool            `json:"agentHidden,omitempty"`
 }
 
 var scalars = []string{"string", "integer", "number", "boolean"}
@@ -40,8 +41,12 @@ func checkObject(prefix string, props map[string]Prop, required []string) error 
 		}
 	}
 	for _, name := range required {
-		if _, ok := props[name]; !ok {
+		p, ok := props[name]
+		if !ok {
 			return fmt.Errorf("required %q is not a property", prefix+name)
+		}
+		if p.AgentHidden {
+			return fmt.Errorf("required %q is agentHidden: an agent could not pass it", prefix+name)
 		}
 	}
 	return nil

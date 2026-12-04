@@ -49,6 +49,7 @@ type CommandDef struct {
 	ID          string         `json:"id"`
 	Title       string         `json:"title"`
 	Description string         `json:"description"`
+	Details     string         `json:"details,omitempty"`
 	Hidden      bool           `json:"hidden"`
 	Confirm     string         `json:"confirm"`
 	Args        *schema.Object `json:"args,omitempty"`

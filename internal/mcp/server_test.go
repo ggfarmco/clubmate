@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -35,6 +36,10 @@ type reply struct {
 		Instructions    string `json:"instructions"`
 		Tools           []struct {
 			Name        string `json:"name"`
+			Description string `json:"description"`
+			InputSchema struct {
+				Properties map[string]any `json:"properties"`
+			} `json:"inputSchema"`
 			Annotations struct {
 				ReadOnlyHint    bool `json:"readOnlyHint"`
 				DestructiveHint bool `json:"destructiveHint"`
@@ -69,7 +74,7 @@ func startCore(t *testing.T) (func(ctx context.Context) (mcp.Core, error), strin
 func startHarness(t *testing.T) (*testutil.PluginHarness, func(ctx context.Context) (mcp.Core, error), string) {
 	t.Helper()
 	return startPlugins(t,
-		manifest("alpha", `{"id":"alpha.say","title":"Open","agent":true,"provides":["editor.open"],"aliases":["graphs.open"],"args":{"properties":{"path":{"type":"string"}}}},{"id":"alpha.secret","title":"Secret","hidden":true},{"id":"alpha.ws","title":"Ws","agent":true,"args":{"properties":{"workspace":{"type":"string"}}}}`),
+		manifest("alpha", `{"id":"alpha.say","title":"Open","description":"Opens a file.","details":"Only in the Code section.","agent":true,"provides":["editor.open"],"aliases":["graphs.open"],"args":{"properties":{"path":{"type":"string"},"origin":{"type":"string","agentHidden":true}}}},{"id":"alpha.secret","title":"Secret","hidden":true},{"id":"alpha.ws","title":"Ws","agent":true,"args":{"properties":{"workspace":{"type":"string"}}}}`),
 		manifest("terminals", `{"id":"terminals.close","title":"Close Terminal","agent":true,"destructive":true,"args":{"properties":{"sessionId":{"type":"string"}}}}`),
 	)
 }
@@ -189,6 +194,12 @@ func TestMCPHandshakeAndTools(t *testing.T) {
 	}
 	assert.Equal(t, [2]bool{true, false}, hints["workspace_list"])
 	assert.Equal(t, [2]bool{false, true}, hints["terminals_close"])
+	for _, tool := range list.Result.Tools {
+		if tool.Name == "editor_open" {
+			assert.Equal(t, "Open. Opens a file.", tool.Description)
+			assert.ElementsMatch(t, []string{"path", "workspace"}, slices.Collect(maps.Keys(tool.InputSchema.Properties)))
+		}
+	}
 	opened := p.call(t, 4, "tools/call", map[string]any{"name": "editor_open", "arguments": map[string]any{"path": "/x.go", "workspace": workspace}})
 	require.False(t, opened.Result.IsError, opened.Result.Content)
 	assert.JSONEq(t, `{"plugin":"alpha","args":{"path":"/x.go"}}`, opened.Result.Content[0].Text)

@@ -44,6 +44,16 @@ func TestCLIOpenUsesCapability(t *testing.T) {
 	assert.Equal(t, echoed{Plugin: "alpha", Args: map[string]any{"path": "/tmp/x.go", "line": 3.0}}, out)
 }
 
+func TestDescribeShowsDetailsAndArgsHiddenFromAgents(t *testing.T) {
+	startEcho(t, `{"id":"alpha.say","title":"Open","description":"Opens a file.","details":"Only in the Code section.","agent":true,"args":{"properties":{"origin":{"type":"string","agentHidden":true}}}}`)
+
+	out := string(run(t, "command", "describe", "alpha.say"))
+
+	assert.Contains(t, out, "Only in the Code section.")
+	assert.NotContains(t, out, "Opens a file.")
+	assert.Contains(t, out, "origin (string) [not for agents]")
+}
+
 func TestUIActSendsTheSessionAsCaller(t *testing.T) {
 	startEchoPlugin(t, `{"id":"alpha","name":"alpha","version":"0.1.0","protocol":1,"command":["echo"],"contributes":{"sections":[{"id":"alpha","title":"Alpha"}],"screens":[{"id":"alpha.list"}]}}`)
 	t.Setenv("CLUBMATE_AGENT_SESSION", "")

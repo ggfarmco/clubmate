@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -232,8 +233,12 @@ func commandFlags(c rpc.Command) string {
 
 func describe(w io.Writer, c rpc.Command) {
 	fmt.Fprintf(w, "%s  %s  (plugin %s)\n", c.ID, c.Title, c.Plugin)
-	if c.Description != "" {
-		fmt.Fprintf(w, "  %s\n", c.Description)
+	text := cmp.Or(c.Details, c.Description)
+	for line := range strings.Lines(text) {
+		fmt.Fprintf(w, "  %s", line)
+	}
+	if text != "" && !strings.HasSuffix(text, "\n") {
+		fmt.Fprintln(w)
 	}
 	if f := commandFlags(c); f != "" {
 		fmt.Fprintf(w, "  flags: %s\n", f)
@@ -267,6 +272,9 @@ func describeSchema(w io.Writer, label string, o *schema.Object) {
 		if p.Default != nil {
 			def, _ := json.Marshal(p.Default)
 			notes = append(notes, "default "+string(def))
+		}
+		if p.AgentHidden {
+			notes = append(notes, "not for agents")
 		}
 		line := fmt.Sprintf("    %s (%s)", name, typ)
 		if len(notes) > 0 {
