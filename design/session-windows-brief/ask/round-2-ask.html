@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="ru">
+<head><meta charset="utf-8"><title>Окна сессий · раунд 2</title></head>
+<body>
+<h1>Окна сессий · раунд 2</h1>
+<p>Дизайнер нарисовал новую модель: окно — раскладка карточек, editor-карточка = nvim одного worktree, chat-карточка = сессия. У него 4 вопроса к тебе, и нужно решить, делаем ли финальный набор.</p>
+<cm-remark>Все 6 бордов: <code>design/session-windows-brief/round-2.html</code>. Предложения дизайнера, которые я принимаю без вопроса: Code главного окна = раскладка текущего worktree (editor + чат), отличается от других окон только rail, верхней строкой и пикером; карточку двигают одним меню (новое окно / открытое окно / рядом с карточкой), ⇧⌘M-подобной клавишей и drag за шапку.</cm-remark>
+
+<h2>1. Связь чата и nvim одного worktree</h2>
+<p>Предложение дизайнера: каждая карточка показывает свой worktree в шапке. Связанные карточки помечены знаком связи; когда одна в фокусе, знаки всей группы становятся accent. У чата без связанного nvim есть кнопка «Open editor», она ставит nvim его worktree слева.</p>
+<figure><cm-board src="r2-link.html" id="board-link" width="1400" height="1100" title="Связь worktree"></cm-board><figcaption>Связь worktree крупно</figcaption></figure>
+<cm-ask id="link" header="Связь" about="board-link">Где действует связь чата и nvim?
+<cm-option label="Только в одном окне" recommended>Так на бордах: связь видна и понятна там, где карточки рядом. Чат в другом окне просто показывает метку worktree.</cm-option>
+<cm-option label="И между окнами">Чат связан с nvim своего worktree, даже если nvim в другом окне; знак связи есть и там.</cm-option>
+</cm-ask>
+
+<h2>2. Открытие Code запускает nvim?</h2>
+<p>nvim стартует только по твоему действию. Вопрос: считается ли открытие секции Code таким действием для nvim текущего worktree.</p>
+<figure><cm-board src="r2-code.html" id="board-code" width="1400" height="1100" title="Code"></cm-board><figcaption>Code главного окна: раскладка по умолчанию и сплит</figcaption></figure>
+<cm-ask id="codestart" header="Code→nvim" about="board-code">Открыл Code — nvim текущего worktree стартует?
+<cm-option label="Да, стартует" recommended>Ты сам открыл Code — это и есть «надо». Как сегодня.</cm-option>
+<cm-option label="Нет, по кнопке">Code показывает пустую editor-карточку с кнопкой «Start nvim».</cm-option>
+</cm-ask>
+
+<h2>3. ⌘W на editor-карточке</h2>
+<p>Дизайнер: ⌘W закрывает карточку, а nvim продолжает работать (его вкладки и позиция ревью сохраняются). Остановить nvim — <code>:qa</code> или «Quit nvim»; при несохранённых буферах — лист «сохранить всё и выйти / отмена».</p>
+<figure><cm-board src="r2-editor.html" id="board-editor" width="1400" height="1100" title="Editor"></cm-board><figcaption>Editor-карточка без сессии, выход из nvim, «переместить в», цели drag</figcaption></figure>
+<cm-ask id="cmdweditor" header="⌘W nvim" about="board-editor">⌘W на editor-карточке останавливает nvim?
+<cm-option label="Нет, только карточку" recommended>Случайный ⌘W не теряет табы и ревью. nvim останавливаешь явно.</cm-option>
+<cm-option label="Да, и nvim">Закрыл карточку — nvim остановился (лист при несохранённых буферах).</cm-option>
+</cm-ask>
+
+<h2>4. Сайдбар</h2>
+<p>Главное окно — как сегодня. В других окнах сайдбар скрыт и показывается клавишей поверх карточек; закреплённый — сдвигает карточки. Ниже 1000 pt — всегда drawer. В дереве по worktree добавится строка nvim на каждый worktree. Rex сдвигает карточки, но на 1280 pt с двумя worktree рядом это оставляет по 504 pt на колонку.</p>
+<figure><cm-board src="r2-sidebar.html" id="board-sidebar" width="1400" height="1100" title="Сайдбар"></cm-board><figcaption>Сайдбар в главном и другом окне, comfortable 1280 и compact 800</figcaption></figure>
+<cm-ask id="sidebar" header="Сайдбар" about="board-sidebar">Сайдбар в других окнах:
+<cm-option label="Поверх, закреплённый сдвигает" recommended>Окна размером под карточки; сайдбар нужен на секунду — выбрать и спрятать.</cm-option>
+<cm-option label="Всегда сдвигает, как Rex">Сайдбар — колонка; карточки сужаются.</cm-option>
+</cm-ask>
+
+<h2>5. Что дальше</h2>
+<p>После твоих ответов можно попросить дизайнера собрать финальный набор: борды и <code>rules.md</code> в <code>design/features/session-windows/</code>, с новыми свободными клавишами (см. заметку ниже). Потом — дизайн-док и план реализации.</p>
+<cm-ask id="next" header="Дальше">Следующий шаг?
+<cm-option label="Финальный набор" recommended>Дизайнер собирает финальные борды и правила с твоими ответами; потом спек и план.</cm-option>
+<cm-option label="Ещё раунд">Модель ещё не устоялась — нужен раунд 3 по конкретным местам (напиши каким).</cm-option>
+</cm-ask>
+
+<cm-remark>Клавиши дизайнера конфликтуют с текущими (он не видел docs/shortcuts.md): ⌘/ — сейчас «клавиши панели» в Agents; ⇧⌘M — Tour; ⌃⌘← / ⌃⌘→ — соседний workspace; ⌘\ — Ask aside. Свободны: ⌥⌘E, ⇧⌘T, ⇧⌘W, ⌥⌘[ / ⌥⌘]. В финальном наборе попрошу дизайнера подобрать свободные клавиши по docs/shortcuts.md.</cm-remark>
+</body>
+</html>

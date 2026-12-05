@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Session window as cards on glass, 1280, Mate</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="/_blob/fb5e286026d3c952d67ca29404cd73d3">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&amp;family=IBM+Plex+Sans:wght@400;500;600&amp;display=swap">
+<style>
+body{margin:0}
+a{color:inherit}a:hover{color:inherit}
+.doc .frame{border-radius:10px;overflow:hidden;box-shadow:0 0 0 1px #1B1D1C,0 12px 28px rgba(0,0,0,.12);flex:none}
+.doc .k{display:inline-flex;align-items:center;height:20px;padding:0 6px;border-radius:4px;border:1px solid #B9B6AA;background:#FFFFFF;font-family:'JetBrains Mono',monospace;font-size:12px;line-height:18px;color:#1B1D1C;white-space:nowrap}
+.doc .note{font-size:14px;line-height:21px;color:#3A3D3B}
+.doc ul.note{display:flex;flex-direction:column;gap:4px}
+.doc ul.note li{margin:0}
+.doc .lbl{font-family:'JetBrains Mono',monospace;font-size:13px;line-height:20px;color:#1B1D1C;font-weight:600}
+.doc figure{margin:0;display:flex;flex-direction:column;gap:12px;min-width:0}
+.doc .ghost{border:1.5px dashed #8E8B80;border-radius:10px;color:#5B5F5C}
+.cm .nl{display:grid;grid-template-columns:18px 34px minmax(0,1fr);white-space:pre;font-size:12px;line-height:19px}
+.cm .nl>span:first-child{text-align:center}
+.cm .nl>span:nth-child(2){text-align:right;padding-right:10px;color:var(--t4)}
+.cm .nl>span:nth-child(3){overflow:hidden}
+.cm .nl.add{background:color-mix(in srgb,var(--ok) 13%,transparent)}
+.cm .nl.add>span:first-child{color:var(--ok-i)}
+.cm .nl.del{background:color-mix(in srgb,var(--er) 13%,transparent)}
+.cm .nl.del>span:first-child{color:var(--er-i)}
+.cm .nl.cur>span:nth-child(2){color:var(--fg);font-weight:600}
+.cm .rc{margin:4px 0 4px 52px;max-width:460px;border:1px solid var(--bd2);border-radius:6px;padding:4px 10px;background:var(--s1);display:flex;flex-direction:column;white-space:normal}
+.cm .ntabs{display:flex;align-items:center;height:22px;flex:none;background:var(--s1);font-size:12px;white-space:nowrap;overflow:hidden}
+.cm .nt{padding:0 10px;height:22px;line-height:22px;color:var(--t3)}
+.cm .nt.on{background:var(--bg);color:var(--fg);font-weight:600}
+.cm .nrev{display:flex;align-items:center;gap:8px;height:20px;padding:0 10px 0 6px;flex:none;white-space:nowrap;overflow:hidden}
+.cm .nbar{width:72px;height:2px;background:var(--t3);flex:none}
+.cm .nstat{display:flex;align-items:center;height:22px;flex:none;font-size:12px;background:var(--s1);white-space:nowrap;overflow:hidden}
+.cm .nmode{background:var(--ac);color:var(--on-ac);padding:0 10px;font-weight:600;height:22px;line-height:22px;flex:none}
+.cm .npos{padding:0 12px;background:var(--ac);color:var(--on-ac);font-weight:600;height:22px;line-height:22px;flex:none}
+.cm .ub{align-self:flex-end;max-width:86%;padding:6px 12px;background:var(--s1);border-radius:8px}
+.cm .chip{display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 8px;border-radius:10px;background:var(--hov);color:var(--t2);white-space:nowrap;flex:none}
+.cm .strip{display:flex;align-items:center;gap:8px;min-height:30px;padding:4px 8px 4px 10px;border-bottom:1px solid var(--bd);background:var(--s1);flex:none;min-width:0}
+.cm .strip.wa{background:color-mix(in srgb,var(--wa) 7%,var(--bg));border-bottom-color:var(--wa-bd)}
+.cm .menu{position:absolute;padding:4px;display:flex;flex-direction:column;z-index:5}
+.cm .menu .row{height:24px;padding:0 10px;gap:8px}
+.cm .scrim{position:absolute;inset:0;background:var(--scrim);z-index:4}
+.cm.gl{background:var(--s2)}
+.cm .gwin{display:grid;width:100%;height:100%;overflow:hidden}
+.cm .gtb{display:flex;align-items:center;gap:8px;height:38px;padding:0 8px 0 14px;min-width:0}
+.cm .gtb .pill{background:var(--bg)}
+.cm .gsb{display:flex;align-items:center;gap:14px;height:22px;padding:0 12px;font-size:11px;line-height:16px;color:var(--t3);white-space:nowrap;overflow:hidden;min-width:0}
+.cm .gc{display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden;background:var(--bg);border:1px solid var(--bd);border-radius:8px}
+.cm .gc.foc{border-color:var(--bd2)}
+.cm .gt{display:flex;align-items:center;gap:6px;height:26px;padding:0 3px 0 10px;flex:none;min-width:0;white-space:nowrap;color:var(--t3)}
+.cm .gc.foc .gt{color:var(--fg)}
+.cm .gt .ctl{display:flex;color:var(--t4);flex:none}
+.cm .gc.foc .gt .ctl{color:var(--t3)}
+.cm .gb{width:22px;height:22px;display:inline-flex;align-items:center;justify-content:center;border-radius:4px;color:inherit}
+.cm.gl .rail{background:transparent;border-right:0}
+.cm.gl .ri .bdg{box-shadow:0 0 0 2px var(--s2)}
+.cm.gl .side{background:transparent;border-right:0}
+.cm .mini{display:flex;align-items:center;justify-content:center;font-size:10.5px;line-height:14px;color:var(--t3);border-radius:5px}
+.cm .mini.foc{color:var(--fg)}
+.doc .desk{padding:28px;border-radius:14px;background:linear-gradient(135deg,#5B5F5C 0 28%,#B9B6AA 28% 52%,#3A3D3B 52% 78%,#DAD8CF 78%)}
+.doc .wframe{border-radius:18px;overflow:hidden;box-shadow:0 0 0 1px rgba(27,29,28,.55),0 18px 40px rgba(0,0,0,.28);flex:none}
+.doc .wframe.off{box-shadow:0 0 0 1px rgba(27,29,28,.4),0 8px 18px rgba(0,0,0,.14)}
+.cm.gl2{background:color-mix(in srgb,var(--bg) 80%,transparent);-webkit-backdrop-filter:blur(30px);backdrop-filter:blur(30px)}
+.cm.gl2.flat{background:var(--s1);-webkit-backdrop-filter:none;backdrop-filter:none}
+.cm .gc2{display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden;background:var(--bg);border-radius:10px;box-shadow:0 0 0 1px var(--bd),inset 0 1px 0 var(--bd),0 4px 4px var(--scrim)}
+.cm.th-matelight .gc2{box-shadow:0 0 0 1px var(--bd),0 4px 12px var(--scrim)}
+.cm .gc2.foc{box-shadow:0 0 0 1px var(--ac-bd),inset 0 1px 0 var(--bd),0 4px 4px var(--scrim)}
+.cm.th-matelight .gc2.foc{box-shadow:0 0 0 1px var(--ac-bd),0 4px 12px var(--scrim)}
+.cm.flat .gc2,.cm.th-matelight.flat .gc2{box-shadow:0 0 0 1px var(--bd)}
+.cm.flat .gc2.foc,.cm.th-matelight.flat .gc2.foc{box-shadow:0 0 0 1px var(--bd2)}
+.cm .gh2{display:flex;align-items:center;gap:8px;height:32px;padding:0 4px 0 12px;flex:none;min-width:0;white-space:nowrap;color:var(--t3)}
+.cm .gc2.foc .gh2{color:var(--fg)}
+.cm.flat .gc2.foc .gh2{color:var(--t3)}
+.cm .gh2 .ctl{display:flex;color:var(--t3);flex:none}
+.cm .gb2{width:24px;height:24px;display:inline-flex;align-items:center;justify-content:center;border-radius:5px;color:inherit}
+.cm .gsb2{display:flex;align-items:center;gap:14px;height:22px;padding:0 14px;font-size:11px;line-height:16px;color:var(--t2);white-space:nowrap;overflow:hidden;min-width:0}
+.cm.flat .gsb2{color:var(--t3)}
+</style>
+</helmet>
+<div class="doc" style="width: 3120px; height: 1360px; padding: 40px; display: flex; flex-direction: column; gap: 24px; overflow: hidden">
+<header style="display: flex; flex-direction: column; gap: 8px"><span class="eyebrow">r1c · 1 · Mac 1280 · Mate dark</span><h1 style="font-size: 32px; line-height: 38px">Session window as cards on glass: focused card, other card, window not key</h1><p class="lead" style="max-width: 1900px">Three layers: window glass, cards, opaque content. The glass is the window ground only and shows in the 8 pt gaps and under the status line. nvim and the transcript stay on the opaque --bg. The striped area behind each window is a stand-in desktop, not a Clubmate colour.</p></header><div style="display: flex; gap: 40px; align-items: flex-start">
+<figure style="width: 1096px"><span class="lbl">Key window · 1040 × 800 · focus in the nvim card</span>
+<div class="desk"><div class="wframe"><div class="cm gl2 th-mate" style="width: 1040px; height: 800px; overflow: hidden; position: relative"><div class="gwin" style="grid-template-rows: minmax(0, 1fr) 22px"><div style="display: grid; padding: 8px 8px 0; min-height: 0; min-width: 0"><div style="display: grid; grid-template-columns: minmax(0, 1fr) 392px; gap: 8px; min-width: 0; min-height: 0"><div class="gc2 foc"><div class="gh2" style="padding-left: 10px"><div class="lights"><i style="background: #FF5F57"></i><i style="background: #FEBC2E"></i><i style="background: #28C840"></i></div><svg class="i " viewBox="0 0 16 16" aria-hidden="true"><circle cx="4.5" cy="3.5" r="1.5"/><circle cx="4.5" cy="12.5" r="1.5"/><circle cx="11.5" cy="5" r="1.5"/><path d="M4.5 5v6M11.5 6.5c0 3-4 2.5-7 4.5"/></svg><span class="b ell" style="flex: 0 1 auto">fix/cart-rounding</span><span class="faint">nvim</span><span style="flex: 1"></span><span class="ctl"><button class="gb2" aria-label="Zoom ⇧⌘⏎"><svg class="i " viewBox="0 0 16 16" aria-hidden="true"><path d="M9.5 2.5h4v4M13.5 2.5 9 7M6.5 13.5h-4v-4M2.5 13.5 7 9"/></svg></button><button class="gb2" aria-label="Hide card"><svg class="i " viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 4.5 7 7M11.5 4.5l-7 7"/></svg></button></span></div><div style="flex: 1; min-height: 0; min-width: 0; display: grid"><section aria-label="Neovim" style="display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; background: var(--bg)">
+<div class="ntabs"><span class="nt">total.go</span><span class="nt on">Review · fix/cart-rounding · working tree</span><span style="flex: 1"></span></div>
+<div class="nrev"><span class="mut">≡</span><span class="b">Review</span><span class="nbar"></span><span class="b">0/2</span><span class="mut">· 0 open</span><span style="flex: 1"></span><span class="mut">‹</span><span>total.go 1 of 2</span><span class="mut">›</span></div><div style="flex: 1; min-height: 0; overflow: hidden">
+<div class="nl cur"><span></span><span>1</span><span><span class="ac-i">package</span> cart</span></div>
+<div class="nl"><span></span><span>2</span><span></span></div>
+<div class="nl"><span></span><span>3</span><span><span class="ac-i">type</span> Line <span class="ac-i">struct</span> {</span></div>
+<div class="nl"><span></span><span>4</span><span>    Price <span class="wa-i">int64</span> <span class="faint">// cents</span></span></div>
+<div class="nl"><span></span><span>5</span><span>    Qty   <span class="wa-i">int</span></span></div>
+<div class="nl"><span></span><span>6</span><span>    TaxBP <span class="wa-i">int64</span> <span class="faint">// basis points</span></span></div>
+<div class="nl"><span></span><span>7</span><span>}</span></div>
+<div class="nl"><span></span><span>8</span><span></span></div>
+<div class="nl"><span></span><span>9</span><span><span class="faint">// Total returns the order total in cents.</span></span></div>
+<div class="nl"><span></span><span>10</span><span><span class="ac-i">func</span> <span class="ok-i">Total</span>(lines []Line) <span class="wa-i">int64</span> {</span></div>
+<div class="nl"><span></span><span>11</span><span>    <span class="ac-i">var</span> sum <span class="wa-i">int64</span></span></div>
+<div class="nl"><span></span><span>12</span><span>    <span class="ac-i">for</span> _, l := <span class="ac-i">range</span> lines {</span></div>
+<div class="nl del"><span>−</span><span>13</span><span>        tax := <span class="wa-i">float64</span>(l.Price) * <span class="wa-i">float64</span>(l.Qty) * <span class="wa-i">float64</span>(l.TaxBP) / 10000</span></div>
+<div class="nl del"><span>−</span><span>14</span><span>        sum += l.Price*<span class="wa-i">int64</span>(l.Qty) + <span class="wa-i">int64</span>(tax+0.5)</span></div>
+<div class="nl add"><span>+</span><span>13</span><span>        net := l.Price * <span class="wa-i">int64</span>(l.Qty)</span></div>
+<div class="nl add"><span>+</span><span>14</span><span>        sum += net + <span class="ok-i">divHalfEven</span>(net*l.TaxBP, 10000)</span></div>
+<div class="nl"><span></span><span>15</span><span>    }</span></div>
+<div class="nl"><span></span><span>16</span><span>    <span class="ac-i">return</span> sum</span></div>
+<div class="nl"><span></span><span>17</span><span>}</span></div>
+<div class="nl"><span></span><span>18</span><span></span></div>
+<div class="nl add"><span>+</span><span>19</span><span><span class="faint">// divHalfEven divides a by b and rounds half to even.</span></span></div>
+<div class="nl add"><span>+</span><span>20</span><span><span class="ac-i">func</span> <span class="ok-i">divHalfEven</span>(a, b <span class="wa-i">int64</span>) <span class="wa-i">int64</span> {</span></div>
+<div class="nl add"><span>+</span><span>21</span><span>    q, r := a/b, a%b</span></div>
+<div class="nl add"><span>+</span><span>22</span><span>    if 2*r &gt; b || (2*r == b &amp;&amp; q%2 == 1) {</span></div>
+<div class="rc"><span class="cap mut">comment · Claude · line 22</span><span>Refund lines are negative: this rounds them toward zero.</span></div>
+<div class="nl add"><span>+</span><span>23</span><span>        q++</span></div>
+<div class="nl add"><span>+</span><span>24</span><span>    }</span></div>
+<div class="nl add"><span>+</span><span>25</span><span>    <span class="ac-i">return</span> q</span></div>
+<div class="nl add"><span>+</span><span>26</span><span>}</span></div>
+<div class="nl"><span></span><span>27</span><span></span></div>
+<div class="nl"><span></span><span>28</span><span><span class="faint">// Count returns the number of units in the cart.</span></span></div>
+<div class="nl"><span></span><span>29</span><span><span class="ac-i">func</span> <span class="ok-i">Count</span>(lines []Line) <span class="wa-i">int</span> {</span></div>
+<div class="nl"><span></span><span>30</span><span>    n := 0</span></div>
+<div class="nl"><span></span><span>31</span><span>    <span class="ac-i">for</span> _, l := <span class="ac-i">range</span> lines {</span></div>
+<div class="nl"><span></span><span>32</span><span>        n += l.Qty</span></div>
+<div class="nl"><span></span><span>33</span><span>    }</span></div>
+<div class="nl"><span></span><span>34</span><span>    <span class="ac-i">return</span> n</span></div>
+<div class="nl"><span></span><span>35</span><span>}</span></div>
+</div>
+<div class="nstat"><span class="nmode">NORMAL</span><span class="t2 ell" style="padding: 0 10px; display: flex; align-items: center; gap: 5px"><svg class="i s12" viewBox="0 0 16 16" aria-hidden="true"><circle cx="4.5" cy="3.5" r="1.5"/><circle cx="4.5" cy="12.5" r="1.5"/><circle cx="11.5" cy="5" r="1.5"/><path d="M4.5 5v6M11.5 6.5c0 3-4 2.5-7 4.5"/></svg>fix/cart-rounding</span><span class="mut ell" style="padding: 0 10px">cart/total.go</span><span style="flex: 1"></span><span class="mut" style="padding: 0 10px">go</span><span class="mut" style="padding: 0 10px">Top</span><span class="npos">1:1</span></div>
+</section></div></div><div class="gc2"><div class="gh2"><svg class="i wa-i " viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M8 4.8v3.8M8 11.1v.1"/></svg><span class="b ell" style="flex: 0 1 auto">Review fix/cart-rounding</span><span class="badge wa">needs you</span><span style="flex: 1"></span><span class="ctl"><button class="gb2" aria-label="Split right ⌘\"><svg class="i " viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="3" width="12" height="10" rx="1.5"/><path d="M8 3v10"/></svg></button><button class="gb2" aria-label="Split down ⇧⌘\"><svg class="i " viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="3" width="12" height="10" rx="1.5"/><path d="M2 8h12"/></svg></button><button class="gb2" aria-label="Move back to main window ⇧⌘M"><svg class="i " viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="5.5" width="9" height="9" rx="1.5"/><path d="M14 2 9.5 6.5M9.5 3v3.5H13"/></svg></button><button class="gb2" aria-label="Zoom ⇧⌘⏎"><svg class="i " viewBox="0 0 16 16" aria-hidden="true"><path d="M9.5 2.5h4v4M13.5 2.5 9 7M6.5 13.5h-4v-4M2.5 13.5 7 9"/></svg></button><button class="gb2" aria-label="Hide card"><svg class="i " viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 4.5 7 7M11.5 4.5l-7 7"/></svg></button></span></div><div style="flex: 1; min-height: 0; min-width: 0; display: grid"><aside aria-label="Chat" style="display: flex; flex-direction: column; min-width: 0; min-height: 0; ; background: var(--bg)">
+<div style="flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; gap: 10px; padding: 10px 14px">
+<div class="ub"><p>Review fix/cart-rounding against main</p></div><p>Tax is now computed on integers and rounded half to even per line. Two things: <code>divHalfEven</code> is wrong for negative amounts (refund lines), and <code>total_test.go</code> has no half-way case. I left comments at cart/total.go:22 and :14.</p><p class="t2">I want to run the cart tests before I suggest a fix.</p>
+</div>
+<div style="padding: 0 12px 8px; flex: none"><section class="card" aria-label="Permission request" style="padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; border-color: var(--wa-bd); background: color-mix(in srgb, var(--wa) 7%, var(--bg))">
+<div style="display: flex; align-items: center; gap: 8px; min-width: 0"><svg class="i wa-i" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5 13.5 3.5v4c0 3.5-2.5 6-5.5 7-3-1-5.5-3.5-5.5-7v-4Z"/><path d="M8 5.5v3M8 10.8v.1"/></svg><span class="b">Run a command?</span><span class="mut cap ell">go test isn't in this workspace's allow list</span></div>
+<div style="background: var(--bg); border: 1px solid var(--bd); border-radius: 5px; padding: 2px 10px">go test ./cart/...</div>
+<div class="abar"><button class="btn pri">Allow once<span class="kbd">⌥1</span></button><button class="btn">Always allow…<span class="kbd">⌥2</span></button><button class="btn dg">Reject<span class="kbd">⌥3</span></button></div>
+</section></div><div style="padding: 0 12px 12px; flex: none"><div class="card" style="display: flex; flex-direction: column"><div style="display: flex; gap: 6px; padding: 8px 10px 0; flex-wrap: nowrap; overflow: hidden"><span class="badge" style="background: var(--s2); border: 1px solid var(--bd); height: 20px"><svg class="i s12" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 1.5h5l3.5 3.5v9.5h-8.5Z"/><path d="M9 1.5V5h3.5"/></svg>total.go<svg class="i s12 mut" viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 4.5 7 7M11.5 4.5l-7 7"/></svg></span><span class="badge" style="background: var(--s2); border: 1px solid var(--bd); height: 20px"><svg class="i s12" viewBox="0 0 16 16" aria-hidden="true"><circle cx="4.5" cy="3.5" r="1.5"/><circle cx="4.5" cy="12.5" r="1.5"/><circle cx="11.5" cy="5" r="1.5"/><path d="M4.5 5v6M11.5 6.5c0 3-4 2.5-7 4.5"/></svg>Review fix/cart-rounding<svg class="i s12 mut" viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 4.5 7 7M11.5 4.5l-7 7"/></svg></span><span class="kbd">⌘I</span></div>
+<label for="d-1a" class="faint" style="padding: 6px 12px 0; min-height: 44px">Message Claude…</label>
+<textarea id="d-1a" aria-label="Message Claude" style="position: absolute; width: 1px; height: 1px; opacity: 0" tabindex="-1"></textarea>
+<div style="display: flex; align-items: center; gap: 4px; padding: 4px 6px 6px 6px"><button class="btn sm gh"><span class="mut">Claude</span><span class="faint">|</span>Ask when done</button><button class="btn ico sm gh" aria-label="Attach file"><svg class="i " viewBox="0 0 16 16" aria-hidden="true"><path d="m13 7.5-5.3 5.3a3.2 3.2 0 0 1-4.5-4.5l5.6-5.6a2.1 2.1 0 0 1 3 3L6.2 11.3a1 1 0 0 1-1.5-1.5L9.8 4.7"/></svg></button><span style="flex: 1"></span><button class="btn sm pri dis" disabled><svg class="i " viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8 14 2.5 10 14 8 9Z"/></svg>Send</button></div>
+</div></div>
+</aside></div></div></div></div><footer class="gsb2"><span style="display: flex; align-items: center; gap: 6px"><span class="dot"></span>core</span><span style="flex: 1"></span><span>⌘\ split</span><span>⇧⌘M back to main window</span><span>⌘W closes the window, not the session</span></footer></div></div></div></div>
+<ul class="note"><li>The nvim card has focus: accent edge, header text in --fg, and nvim’s own mode block in the accent. The chat card has the plain edge and a --t3 header; its transcript is not dimmed.</li><li>Both cards show their controls because they belong to the focused session. A session without focus shows them on hover (board 2).</li><li>The traffic lights sit in the first card’s header. There is no window title bar.</li></ul>
+</figure>
+<figure style="width: 1096px"><span class="lbl">The same window, not key · flat</span>
+<div class="desk"><div class="wframe off"><div class="cm gl2 flat th-mate" style="width: 1040px; height: 800px; overflow: hidden; position: relative"><div class="gwin" style="grid-template-rows: minmax(0, 1fr) 22px"><div style="display: grid; padding: 8px 8px 0; min-height: 0; min-width: 0"><div style="display: grid; grid-template-columns: minmax(0, 1fr) 392px; gap: 8px; min-width: 0; min-height: 0"><div class="gc2 foc"><div class="gh2" style="padding-left: 10px"><div class="lights"><i style="background: var(--bd2)"></i><i style="background: var(--bd2)"></i><i style="background: var(--bd2)"></i></div><svg class="i " viewBox="0 0 16 16" aria-hidden="true"><circle cx="4.5" cy="3.5" r="1.5"/><circle cx="4.5" cy="12.5" r="1.5"/><circle cx="11.5" cy="5" r="1.5"/><path d="M4.5 5v6M11.5 6.5c0 3-4 2.5-7 4.5"/></svg><span class="b ell" style="flex: 0 1 auto">fix/cart-rounding</span><span class="faint">nvim</span><span style="flex: 1"></span></div><div style="flex: 1; min-height: 0; min-width: 0; display: grid"><section aria-label="Neovim" style="display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; background: var(--bg)">
+<div class="ntabs"><span class="nt">total.go</span><span class="nt on">Review · fix/cart-rounding · working tree</span><span style="flex: 1"></span></div>
+<div class="nrev"><span class="mut">≡</span><span class="b">Review</span><span class="nbar"></span><span class="b">0/2</span><span class="mut">· 0 open</span><span style="flex: 1"></span><span class="mut">‹</span><span>total.go 1 of 2</span><span class="mut">›</span></div><div style="flex: 1; min-height: 0; overflow: hidden">
+<div class="nl cur"><span></span><span>1</span><span><span class="ac-i">package</span> cart</span></div>
+<div class="nl"><span></span><span>2</span><span></span></div>
+<div class="nl"><span></span><span>3</span><span><span class="ac-i">type</span> Line <span class="ac-i">struct</span> {</span></div>
+<div class="nl"><span></span><span>4</span><span>    Price <span class="wa-i">int64</span> <span class="faint">// cents</span></span></div>
+<div class="nl"><span></span><span>5</span><span>    Qty   <span class="wa-i">int</span></span></div>
+<div class="nl"><span></span><span>6</span><span>    TaxBP <span class="wa-i">int64</span> <span class="faint">// basis points</span></span></div>
+<div class="nl"><span></span><span>7</span><span>}</span></div>
+<div class="nl"><span></span><span>8</span><span></span></div>
+<div class="nl"><span></span><span>9</span><span><span class="faint">// Total returns the order total in cents.</span></span></div>
+<div class="nl"><span></span><span>10</span><span><span class="ac-i">func</span> <span class="ok-i">Total</span>(lines []Line) <span class="wa-i">int64</span> {</span></div>
+<div class="nl"><span></span><span>11</span><span>    <span class="ac-i">var</span> sum <span class="wa-i">int64</span></span></div>
+<div class="nl"><span></span><span>12</span><span>    <span class="ac-i">for</span> _, l := <span class="ac-i">range</span> lines {</span></div>
+<div class="nl del"><span>−</span><span>13</span><span>        tax := <span class="wa-i">float64</span>(l.Price) * <span class="wa-i">float64</span>(l.Qty) * <span class="wa-i">float64</span>(l.TaxBP) / 10000</span></div>
+<div class="nl del"><span>−</span><span>14</span><span>        sum += l.Price*<span class="wa-i">int64</span>(l.Qty) + <span class="wa-i">int64</span>(tax+0.5)</span></div>
+<div class="nl add"><span>+</span><span>13</span><span>        net := l.Price * <span class="wa-i">int64</span>(l.Qty)</span></div>
+<div class="nl add"><span>+</span><span>14</span><span>        sum += net + <span class="ok-i">divHalfEven</span>(net*l.TaxBP, 10000)</span></div>
+<div class="nl"><span></span><span>15</span><span>    }</span></div>
+<div class="nl"><span></span><span>16</span><span>    <span class="ac-i">return</span> sum</span></div>
+<div class="nl"><span></span><span>17</span><span>}</span></div>
+<div class="nl"><span></span><span>18</span><span></span></div>
+<div class="nl add"><span>+</span><span>19</span><span><span class="faint">// divHalfEven divides a by b and rounds half to even.</span></span></div>
+<div class="nl add"><span>+</span><span>20</span><span><span class="ac-i">func</span> <span class="ok-i">divHalfEven</span>(a, b <span class="wa-i">int64</span>) <span class="wa-i">int64</span> {</span></div>
+<div class="nl add"><span>+</span><span>21</span><span>    q, r := a/b, a%b</span></div>
+<div class="nl add"><span>+</span><span>22</span><span>    if 2*r &gt; b || (2*r == b &amp;&amp; q%2 == 1) {</span></div>
+<div class="rc"><span class="cap mut">comment · Claude · line 22</span><span>Refund lines are negative: this rounds them toward zero.</span></div>
+<div class="nl add"><span>+</span><span>23</span><span>        q++</span></div>
+<div class="nl add"><span>+</span><span>24</span><span>    }</span></div>
+<div class="nl add"><span>+</span><span>25</span><span>    <span class="ac-i">return</span> q</span></div>
+<div class="nl add"><span>+</span><span>26</span><span>}</span></div>
+<div class="nl"><span></span><span>27</span><span></span></div>
+<div class="nl"><span></span><span>28</span><span><span class="faint">// Count returns the number of units in the cart.</span></span></div>
+<div class="nl"><span></span><span>29</span><span><span class="ac-i">func</span> <span class="ok-i">Count</span>(lines []Line) <span class="wa-i">int</span> {</span></div>
+<div class="nl"><span></span><span>30</span><span>    n := 0</span></div>
+<div class="nl"><span></span><span>31</span><span>    <span class="ac-i">for</span> _, l := <span class="ac-i">range</span> lines {</span></div>
+<div class="nl"><span></span><span>32</span><span>        n += l.Qty</span></div>
+<div class="nl"><span></span><span>33</span><span>    }</span></div>
+<div class="nl"><span></span><span>34</span><span>    <span class="ac-i">return</span> n</span></div>
+<div class="nl"><span></span><span>35</span><span>}</span></div>
+</div>
+<div class="nstat"><span class="nmode" style="background: var(--s3); color: var(--fg)">NORMAL</span><span class="t2 ell" style="padding: 0 10px; display: flex; align-items: center; gap: 5px"><svg class="i s12" viewBox="0 0 16 16" aria-hidden="true"><circle cx="4.5" cy="3.5" r="1.5"/><circle cx="4.5" cy="12.5" r="1.5"/><circle cx="11.5" cy="5" r="1.5"/><path d="M4.5 5v6M11.5 6.5c0 3-4 2.5-7 4.5"/></svg>fix/cart-rounding</span><span class="mut ell" style="padding: 0 10px">cart/total.go</span><span style="flex: 1"></span><span class="mut" style="padding: 0 10px">go</span><span class="mut" style="padding: 0 10px">Top</span><span class="npos" style="background: var(--s3); color: var(--fg)">1:1</span></div>
+</section></div></div><div class="gc2"><div class="gh2"><svg class="i wa-i " viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M8 4.8v3.8M8 11.1v.1"/></svg><span class="b ell" style="flex: 0 1 auto">Review fix/cart-rounding</span><span class="badge wa">needs you</span><span style="flex: 1"></span></div><div style="flex: 1; min-height: 0; min-width: 0; display: grid"><aside aria-label="Chat" style="display: flex; flex-direction: column; min-width: 0; min-height: 0; ; background: var(--bg)">
+<div style="flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; gap: 10px; padding: 10px 14px">
+<div class="ub"><p>Review fix/cart-rounding against main</p></div><p>Tax is now computed on integers and rounded half to even per line. Two things: <code>divHalfEven</code> is wrong for negative amounts (refund lines), and <code>total_test.go</code> has no half-way case. I left comments at cart/total.go:22 and :14.</p><p class="t2">I want to run the cart tests before I suggest a fix.</p>
+</div>
+<div style="padding: 0 12px 8px; flex: none"><section class="card" aria-label="Permission request" style="padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; border-color: var(--wa-bd); background: color-mix(in srgb, var(--wa) 7%, var(--bg))">
+<div style="display: flex; align-items: center; gap: 8px; min-width: 0"><svg class="i wa-i" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5 13.5 3.5v4c0 3.5-2.5 6-5.5 7-3-1-5.5-3.5-5.5-7v-4Z"/><path d="M8 5.5v3M8 10.8v.1"/></svg><span class="b">Run a command?</span><span class="mut cap ell">go test isn't in this workspace's allow list</span></div>
+<div style="background: var(--bg); border: 1px solid var(--bd); border-radius: 5px; padding: 2px 10px">go test ./cart/...</div>
+<div class="abar"><button class="btn pri">Allow once<span class="kbd">⌥1</span></button><button class="btn">Always allow…<span class="kbd">⌥2</span></button><button class="btn dg">Reject<span class="kbd">⌥3</span></button></div>
+</section></div><div style="padding: 0 12px 12px; flex: none"><div class="card" style="display: flex; flex-direction: column"><div style="display: flex; gap: 6px; padding: 8px 10px 0; flex-wrap: nowrap; overflow: hidden"><span class="badge" style="background: var(--s2); border: 1px solid var(--bd); height: 20px"><svg class="i s12" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 1.5h5l3.5 3.5v9.5h-8.5Z"/><path d="M9 1.5V5h3.5"/></svg>total.go<svg class="i s12 mut" viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 4.5 7 7M11.5 4.5l-7 7"/></svg></span><span class="badge" style="background: var(--s2); border: 1px solid var(--bd); height: 20px"><svg class="i s12" viewBox="0 0 16 16" aria-hidden="true"><circle cx="4.5" cy="3.5" r="1.5"/><circle cx="4.5" cy="12.5" r="1.5"/><circle cx="11.5" cy="5" r="1.5"/><path d="M4.5 5v6M11.5 6.5c0 3-4 2.5-7 4.5"/></svg>Review fix/cart-rounding<svg class="i s12 mut" viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 4.5 7 7M11.5 4.5l-7 7"/></svg></span><span class="kbd">⌘I</span></div>
+<label for="d-1b" class="faint" style="padding: 6px 12px 0; min-height: 44px">Message Claude…</label>
+<textarea id="d-1b" aria-label="Message Claude" style="position: absolute; width: 1px; height: 1px; opacity: 0" tabindex="-1"></textarea>
+<div style="display: flex; align-items: center; gap: 4px; padding: 4px 6px 6px 6px"><button class="btn sm gh"><span class="mut">Claude</span><span class="faint">|</span>Ask when done</button><button class="btn ico sm gh" aria-label="Attach file"><svg class="i " viewBox="0 0 16 16" aria-hidden="true"><path d="m13 7.5-5.3 5.3a3.2 3.2 0 0 1-4.5-4.5l5.6-5.6a2.1 2.1 0 0 1 3 3L6.2 11.3a1 1 0 0 1-1.5-1.5L9.8 4.7"/></svg></button><span style="flex: 1"></span><button class="btn sm pri dis" disabled><svg class="i " viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8 14 2.5 10 14 8 9Z"/></svg>Send</button></div>
+</div></div>
+</aside></div></div></div></div><footer class="gsb2"><span style="display: flex; align-items: center; gap: 6px"><span class="dot"></span>core</span><span style="flex: 1"></span><span>⌘\ split</span><span>⇧⌘M back to main window</span><span>⌘W closes the window, not the session</span></footer></div></div></div></div>
+<ul class="note"><li>The ground becomes flat --s1; rims and shadows go; the focused card’s edge drops from the accent to --bd2; the mode block goes grey.</li><li>Nothing moves: same gaps, same radii, same header height. One switch on the window’s key state.</li><li>With “Reduce transparency” on in macOS, the key window uses this flat ground too and keeps the accent edge.</li></ul>
+</figure>
+<div style="width: 760px; display: flex; flex-direction: column; gap: 14px; padding-top: 32px">
+<h3>Values, in cm.css tokens</h3>
+<table><thead><tr><th>Part</th><th>Key window</th><th>Window not key</th></tr></thead><tbody><tr><td style="width: 110px; white-space: nowrap">Ground</td><td>Glass: the system blur, tinted with --bg at 80 %.</td><td>Flat --s1, opaque.</td></tr><tr><td style="width: 110px; white-space: nowrap">Gap, inset</td><td>8 pt, one value: window edge to card and card to card.</td><td>Same.</td></tr><tr><td style="width: 110px; white-space: nowrap">Card radius</td><td>Window radius minus 8. Drawn 18 − 8 = 10.</td><td>Same.</td></tr><tr><td style="width: 110px; white-space: nowrap">Card fill</td><td>--bg, opaque. Content never shows the glass.</td><td>Same.</td></tr><tr><td style="width: 110px; white-space: nowrap">Card edge</td><td>1 px --bd outside. In dark, a 1 px --bd rim inside the top.</td><td>1 px --bd. No rim.</td></tr><tr><td style="width: 110px; white-space: nowrap">Card shadow</td><td>0 4 4 --scrim in dark; 0 4 12 --scrim in light.</td><td>None.</td></tr><tr><td style="width: 110px; white-space: nowrap">Focused card</td><td>Edge --ac-bd. Header text --fg. nvim’s mode block or the composer ring in the accent.</td><td>Edge --bd2. No accent anywhere.</td></tr><tr><td style="width: 110px; white-space: nowrap">Other cards</td><td>Header text --t3. Content at full opacity.</td><td>Same.</td></tr><tr><td style="width: 110px; white-space: nowrap">Header</td><td>32 pt, the height .phead already has.</td><td>Same; controls hidden.</td></tr><tr><td style="width: 110px; white-space: nowrap">Text on ground</td><td>--t2 or stronger.</td><td>--t3, as today.</td></tr></tbody></table>
+<h3 style="margin-top: 6px">Changed from r1b</h3>
+<ul class="note"><li>Ground: solid --s2 → glass on the key window. The tint is 80 %, heavier than Rex’s 35–40 %, because the status line and, in the main window, the rail sit on the ground and must stay readable over a bright desktop.</li><li>Gaps: 6 pt, and 12 pt between sessions → 8 pt everywhere. The column or row a session occupies shows which cards belong together.</li><li>Title row: 26 pt → 32 pt. Focused card: --bd2 edge → --ac-bd edge.</li></ul>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":3120,"height":1360}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>
