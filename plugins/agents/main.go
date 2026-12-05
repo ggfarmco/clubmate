@@ -657,11 +657,7 @@ func (a *app) infosOf(workspaceID string, recs []record) []sessionInfo {
 			reopen := reopenAction(rec.ID, cannotResume, ownsTask(rec))
 			info.Reopen = &reopen
 		}
-		info.Continued = a.continuedOf(rec)
-		if info.HandoffFrom != "" && a.session(info.HandoffFrom) == nil {
-			info.HandoffFrom = ""
-		}
-		info.HandoffChain = a.handoffChain(info.record)
+		a.handoffInfo(&info, rec)
 		if rec.connectWaits() {
 			info.Pending = append(info.Pending, rec.connectIDs()...)
 			info.PendingSummary = rec.connectSummary()

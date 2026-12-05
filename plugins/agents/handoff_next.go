@@ -36,6 +36,35 @@ type chainEntry struct {
 	CreatedAt time.Time `json:"createdAt"`
 }
 
+func (a *app) handoffInfo(info *sessionInfo, rec record) {
+	info.Continued = a.continuedOf(rec)
+	info.Chain = a.chainOf(rec)
+	if info.HandoffFrom != "" && a.session(info.HandoffFrom) == nil {
+		info.HandoffFrom = ""
+	}
+	info.HandoffChain = a.handoffChain(info.record)
+}
+
+func (a *app) chainOf(rec record) string {
+	if rec.Chain != "" || rec.HandoffFrom == "" && rec.HandoffTo == "" {
+		return rec.Chain
+	}
+	head, seen := rec.ID, map[string]bool{rec.ID: true}
+	for prev := rec.HandoffFrom; prev != "" && !seen[prev] && len(seen) < continuedHops; {
+		seen[prev], head = true, prev
+		s := a.session(prev)
+		if s == nil {
+			break
+		}
+		r := s.snapshot()
+		if r.Chain != "" {
+			return r.Chain
+		}
+		prev = r.HandoffFrom
+	}
+	return head
+}
+
 func (a *app) handoffChain(rec record) []chainEntry {
 	if rec.HandoffFrom == "" {
 		return nil

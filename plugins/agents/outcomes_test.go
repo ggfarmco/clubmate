@@ -5,7 +5,9 @@ import (
 	"encoding/hex"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -264,7 +266,12 @@ func TestOutcomeHandedOffChildLandsInItsArmAndTreeOnce(t *testing.T) {
 	}
 	require.NoError(t, f.run(t, workspace, "agents.handoff", map[string]any{"session": kid.Session}, &handed))
 	f.waitStatus(t, workspace, handed.Session, "done")
-	require.NoError(t, f.run(t, workspace, "agents.handoff", map[string]any{"session": parent}, &lander))
+	var handoffErr error
+	testutil.Eventually(t, func() bool {
+		handoffErr = f.run(t, workspace, "agents.handoff", map[string]any{"session": parent}, &lander)
+		return handoffErr == nil || !strings.Contains(handoffErr.Error(), "stop the session's running turn")
+	}, 30*time.Second)
+	require.NoError(t, handoffErr)
 	f.waitStatus(t, workspace, lander.Session, "done")
 	require.NoError(t, f.run(t, workspace, "agents.config", map[string]any{"session": lander.Session, "id": "finish", "value": "merge"}, nil))
 	var listed []expListed
