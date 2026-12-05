@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"net"
-	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -97,7 +96,7 @@ func TestCallTimesOutWhenPluginStopsReading(t *testing.T) {
 	_, err := plugin.CallConn(ctx, conn, "wedged", "ui.event", json.RawMessage(`{}`))
 	assert.ErrorIs(t, err, rpc.ErrPluginUnavailable)
 	conn.Close()
-	testutil.Eventually(t, func() bool { return !strings.Contains(goroutines(), "plugin.callConn") }, 2*time.Second)
+	testutil.Eventually(t, func() bool { return !strings.Contains(testutil.Goroutines(), "plugin.callConn") }, 2*time.Second)
 }
 
 func TestRoutingToStoppedPluginIsUnavailable(t *testing.T) {
@@ -236,11 +235,6 @@ func treeType(t *testing.T, v internalsdui.SlotView) string {
 	n, err := v.Node()
 	require.NoError(t, err)
 	return n.Type
-}
-
-func goroutines() string {
-	buf := make([]byte, 1<<20)
-	return string(buf[:runtime.Stack(buf, true)])
 }
 
 func TestResolveFollowsPluginState(t *testing.T) {

@@ -472,7 +472,9 @@ func (s *Service) RefreshLoop(ctx context.Context, every time.Duration) {
 		case <-ctx.Done():
 			return
 		case <-tick.C:
-			_, _ = s.ProcessTree(ctx, TreeFilter{})
+			if _, err := s.ProcessTree(ctx, TreeFilter{}); err != nil && ctx.Err() == nil {
+				s.logger.Warn("refresh process tree", "err", err)
+			}
 			if err := s.CheckTransitions(ctx); err != nil && ctx.Err() == nil {
 				s.logger.Error("check session transitions", "err", err)
 			}
