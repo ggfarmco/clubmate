@@ -328,7 +328,7 @@ func lastQuestion(entries []*entry) string {
 		}
 		text := strings.TrimRight(entries[i].Text, " \t\r\n*_`")
 		if !strings.HasSuffix(text, "?") {
-			return ""
+			return userStep(text)
 		}
 		text = text[strings.LastIndex(text, "\n")+1:]
 		start := 0

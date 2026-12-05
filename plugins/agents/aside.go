@@ -43,7 +43,7 @@ const (
 	actAsideAsk      = "asideAsk"
 	actAsideQuote    = "asideQuote"
 	pinnedNode       = "pinned"
-	asideSystemText  = "When you need the user's answer or decision before you can go on, ask it with the AskUserQuestion tool instead of ending your turn with a question in your reply."
+	asideSystemText  = "When you need the user's answer, decision or action (a sign-in, an extension turned on, a device connected) before you can go on, ask it with the AskUserQuestion tool instead of ending your turn with a question or a request in your reply."
 )
 
 var (
