@@ -84,6 +84,8 @@ public final class AgentsStore {
     public private(set) var foldedTasks: Set<String> = []
     public var asidePresentation: [String: AsidePresentation] = [:]
     public private(set) var askPages: [AskDocKey: AskDocPage] = [:]
+    @ObservationIgnored public var askOnce = AskOnce()
+    public var askFocus: String?
     public private(set) var askErrors: [AskDocKey: String] = [:]
     public private(set) var summaryAsked: [String: Int] = [:]
     @ObservationIgnored private var appliedPrefills: [String: AsidePrefill] = [:]
@@ -126,6 +128,7 @@ public final class AgentsStore {
     @ObservationIgnored private var followers: [String: Task<Void, Never>] = [:]
     @ObservationIgnored private var inflight: Set<String> = []
     @ObservationIgnored private var again: Set<String> = []
+    @ObservationIgnored private var landing: [String: [CheckedContinuation<Void, Never>]] = [:]
     @ObservationIgnored private var searchTask: Task<Void, Never>?
     @ObservationIgnored private var watchedRuns: [String: Int] = [:]
     @ObservationIgnored private var closings: [String: Task<Void, Never>] = [:]
@@ -726,7 +729,7 @@ public final class AgentsStore {
     }
 
     public func loadTranscript(_ session: String, incremental: Bool = false) async {
-        await coalesced("transcript/" + session) { [weak self] in
+        await coalesced(Self.transcriptKey(session)) { [weak self] in
             guard let self, let runner else { return }
             var failure: (any Error)?
             for _ in 0..<2 {
@@ -1229,7 +1232,18 @@ public final class AgentsStore {
             let next = try page.with(state: state)
             if next.state.rev >= (askPages[key]?.state.rev ?? 0) { askPages[key] = next }
         }
-        await loadTranscript(key.session, incremental: true)
+        await reloadTranscript(key.session)
+    }
+
+    public func askOp(_ key: AskDocKey, _ op: String) async throws {
+        try await askEvent(key, AskEvent.json(["op": op]))
+    }
+
+    public func askDocWaiting(_ session: String, besides request: String) -> String? {
+        for entry in entries(session).reversed() {
+            if case .askDoc(let doc) = entry.content, doc.card != nil, doc.request != request { return doc.request }
+        }
+        return nil
     }
 
     public func asideOpen(_ id: String) -> Bool {
@@ -1451,13 +1465,27 @@ public final class AgentsStore {
         if watched[session] != nil { await loadTranscript(session, incremental: true) }
     }
 
+    private static func transcriptKey(_ session: String) -> String {
+        "transcript/" + session
+    }
+
+    private func reloadTranscript(_ session: String) async {
+        await loadTranscript(session, incremental: true)
+        let key = Self.transcriptKey(session)
+        guard inflight.contains(key) else { return }
+        await withCheckedContinuation { landing[key, default: []].append($0) }
+    }
+
     private func coalesced(_ key: String, _ work: @MainActor () async -> Void) async {
         guard !inflight.contains(key) else {
             again.insert(key)
             return
         }
         inflight.insert(key)
-        defer { inflight.remove(key) }
+        defer {
+            inflight.remove(key)
+            landing.removeValue(forKey: key)?.forEach { $0.resume() }
+        }
         repeat {
             again.remove(key)
             await work()

@@ -414,6 +414,8 @@ The page is the shared document web view (`client/ClubmateDocument/Sources/Clubm
 | ⌘[ | Back to the session's transcript (the page's Back to the session; also when an aside is beside the page, whose header then has no ⌘[ of its own) | `plugins/agents/askdoc_page.go` |
 | ⌥Q | On the page: back to the transcript. In the transcript while a doc waits: open the doc (Open on the bar docked above the composer) | same |
 | ↩, ⌘↩ | In the composer while a doc waits and the composer is empty: Send answers (the composer's Continue); with open questions it opens the page at the first open question with "↑ N left" and sends nothing. With text, ↩ and ⌘↩ send it to Claude as a prompt; the doc keeps waiting | `plugins/agents/actions.go`, `askdoc_page.go` |
+| ⌘Z | In the session while the answers are held for 5 s after Send: Undo (the bar above the composer); the doc opens again with every pick, comment and note. While a text field holds text, ⌘Z edits the text and the Undo button still undoes the send | `plugins/agents/askdoc_page.go` (`askDockNode`, button prop `yieldsToText`) |
+| ⌥N | In the session while the held or sent bar shows Next waiting: open that session | same |
 
 Keys inside the page:
 
@@ -427,9 +429,10 @@ Keys inside the page:
 | a | Ask aside about the focused option (after a hover or a pick), else the focused question, else the block under the cursor | same |
 | ⌘\ | Ask aside about the selected passage of a block; with no selection, about the focused question, else the block under the cursor | same |
 | n | Next open question (after the page was sent: open the next waiting session) | same |
+| ⌥X | Not this approach: close the doc without answers and write the reason in the session (the header button, the first row of ···). Only while the page state offers it. A field of the page takes the key itself. On the Mac it also works with the focus outside the page, but not in a text field | `Web/ask.js`, `SDUI/DocumentNodeView.swift` |
 | ↩ | Enlarge the figure under the cursor | same |
 | ⌘↩ | Send answers; with open questions it moves to the first one, shows "↑ N left" and sends nothing | same |
-| ⎋ | Close the menu; else let the focused question fold again | same |
+| ⎋ | Close the menu; else, in a copy opened by Change answers, Cancel (nothing is sent); else let the focused question fold again | same |
 | ↩ or ⌘↩, ⇧↩, ⎋ in a field (comment, reply, note, Other, answer, doc's note) | Save and leave the field; new line; cancel. A field never sends the doc. Blur saves too | same |
 | ⌘↩, ⎋ in the Dismiss sheet | Dismiss the doc (the reason is required); cancel | same |
 | + (=), −, 0, ⎋, c in the enlarged figure | Zoom in, zoom out, fit; close; comment on the figure (iPhone and iPad: = − 0 ⎋ c on the native figure screen, `FigureScreen`) | `Web/document.js` |
@@ -462,6 +465,10 @@ Defined by the `keys` scope in `plugins/agents/open_view.go`, handled in `plugin
 | ⌥1 ⌥2 ⌥3 | The pending permission card's keys from the agents plugin (`shortcut` in its `card`): ⌥1 Allow once, ⌥2 opens the Always allow confirm sheet (nothing is stored until its Always allow button), ⌥3 Reject; Always reject in ••• has no key |
 | ⌘↩ | Send the composer's message (Session menu) |
 | ⌥D | Ask in a doc: the "Ask in a doc" capsule in the docked question card's header (`elicitation.askDoc`, `TranscriptViews.swift`), also while the composer has focus; the answers picked so far and the composer's text go with it. Only while a question card waits (the guide step's Go deeper keeps ⌥D otherwise); on the iPhone the same action is the round doc button |
+| ⌥X | On an ask doc page that waits: Not this approach (the "Not this approach… ⌥X" capsule in the detail bar, from the page state's `reject`; `AskDocViews.swift`). On the iPhone it is the first row of ••• and has no key |
+| ⌘Z | In a session while an ask doc's send is held and the composer is empty: Undo (the hold bar's Undo, `askDock` held; `AskDocViews.swift`) |
+| ⌥N | In a session while the held or sent bar shows Next: open that session |
+| ⎋ | On the copy that Change answers opened: Cancel, nothing is sent (the answer bar's "Cancel ⎋" and the page itself); on the iPhone Cancel is also in ••• (`AskDocViews.swift`) |
 | ⌥1 ⌥2 ⌥3 | On a graph run's screen, a step waiting for approval: ⌥1 Allow once, ⌥2 opens the Always allow confirm sheet (only when the step's command can be a rule), ⌥3 Reject |
 | ⌘↩ | On a graph run's screen held at a round cap: Continue (Session menu) |
 | ⌘F | On an open wiki or doc page: the system find bar (WebKit's find interaction; also Find in Page in the page's •••) |

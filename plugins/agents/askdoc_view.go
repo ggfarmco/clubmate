@@ -38,6 +38,16 @@ const (
 	askToneWarning = "warning"
 	askToneSuccess = "success"
 	askToneNeutral = "neutral"
+
+	askRejectLabel  = "Not this approach…"
+	askRejectKey    = "⌥X"
+	askChangeBanner = "Changing your answers. Claude already has the first ones; only changes are sent."
+	askWasWord      = "changed · was "
+	askSendChanges  = "Send changes"
+	askChangingWord = "changing"
+	askHasFirst     = "Claude already has your first answers"
+	askMidTurn      = "Claude is mid-turn: sends after it"
+	askMidTurnShort = "Sends after Claude's turn"
 )
 
 var askLabels = map[string]string{
@@ -100,6 +110,21 @@ type askState struct {
 	Menu     []askMenuItem              `json:"menu"`
 	Dismiss  askDismissWords            `json:"dismiss"`
 	Asides   askAsidesState             `json:"asides"`
+	Reject   *askRejectState            `json:"reject,omitempty"`
+	Change   *askChangeState            `json:"change,omitempty"`
+	Toast    string                     `json:"toast,omitempty"`
+}
+
+type askRejectState struct {
+	Label string `json:"label"`
+	Key   string `json:"key"`
+}
+
+type askChangeState struct {
+	Badge     string `json:"badge"`
+	Banner    string `json:"banner"`
+	Cancel    string `json:"cancel"`
+	CancelKey string `json:"cancelKey"`
 }
 
 type askBadge struct {
@@ -125,6 +150,7 @@ type askQuestionState struct {
 	Note     string           `json:"note"`
 	Aside    *askAsideMark    `json:"aside"`
 	Mark     *string          `json:"mark"`
+	Changed  string           `json:"changed,omitempty"`
 }
 
 type askOptionState struct {
@@ -198,6 +224,7 @@ type askFooter struct {
 	Next       *askNextStep `json:"next"`
 	Left       string       `json:"left"`
 	LeftUrgent string       `json:"leftUrgent"`
+	Short      string       `json:"short,omitempty"`
 	Moved      string       `json:"moved"`
 	Skip       string       `json:"skip"`
 	Send       askSendState `json:"send"`
@@ -229,6 +256,7 @@ type askSentLine struct {
 type askNextDoc struct {
 	Label   string `json:"label"`
 	Session string `json:"session"`
+	Title   string `json:"-"`
 }
 
 type askMenuItem struct {
@@ -258,9 +286,11 @@ type askAside struct {
 }
 
 type askViewCtx struct {
-	Stale  map[string]string
-	Asides []askAside
-	Next   *askNextDoc
+	Base    *askDocState
+	Stale   map[string]string
+	Asides  []askAside
+	Next    *askNextDoc
+	MidTurn bool
 }
 
 func askStateOf(d *askDocState, c askViewCtx) askState {
@@ -276,11 +306,32 @@ func askStateOf(d *askDocState, c askViewCtx) askState {
 		Dismiss: askDismissWords{Title: "Dismiss the doc?", Body: "The questions close unanswered. Claude gets your reason as your reply and goes on from there. This can't be undone.", Field: "Reason · required", Cancel: "Cancel", Confirm: "Dismiss the doc"},
 		Asides:  askAsidesOf(c),
 	}
-	if d.waits() {
-		if len(left) > 0 {
-			st.Menu = append(st.Menu, askMenuItem{Op: opSkipRest, Label: "Skip the rest"})
+	if !d.waits() {
+		return st
+	}
+	if d.ChangeOf == "" {
+		st.Reject = &askRejectState{Label: askRejectLabel, Key: askRejectKey}
+		st.Menu = append(st.Menu, askMenuItem{Op: opReject, Label: askRejectLabel})
+	}
+	if len(left) > 0 {
+		st.Menu = append(st.Menu, askMenuItem{Op: opSkipRest, Label: "Skip the rest"})
+	}
+	if c.Base != nil {
+		st.Change = &askChangeState{Badge: askChangingWord, Banner: askChangeBanner, Cancel: "Cancel", CancelKey: "⎋"}
+		st.Badge = askBadge{Text: askChangingWord, Tone: askToneSuccess}
+		for i, q := range d.Doc.Questions {
+			was, now := askAnswerText(c.Base, q, c.Base.Answers[q.ID]), askAnswerText(d, q, d.Answers[q.ID])
+			if was != now {
+				st.Ask[i].Changed = askWasWord + was
+			}
 		}
-		st.Menu = append(st.Menu, askMenuItem{Op: opDismiss, Label: "Dismiss…", Tone: "danger"})
+		n := askChangeCount(c.Base, d)
+		st.Footer.Count, st.Footer.Comments = counted(n, "change"), askHasFirst
+		if c.MidTurn && len(left) == 0 {
+			st.Footer.Left, st.Footer.Short = askMidTurn, askMidTurnShort
+		}
+		st.Footer.Send.Label, st.Footer.Send.A11y = askSendChanges, askSendChanges
+		st.Footer.Send.Ready = st.Footer.Send.Ready && n > 0
 	}
 	return st
 }
@@ -291,6 +342,10 @@ func askBadgeOf(state string) askBadge {
 		return askBadge{Text: "needs you", Tone: askToneWarning}
 	case askAnswered:
 		return askBadge{Text: "answered", Tone: askToneSuccess}
+	case askHeld:
+		return askBadge{Text: "sending", Tone: askToneSuccess}
+	case askRejected:
+		return askBadge{Text: "not this approach", Tone: askToneNeutral}
 	}
 	return askBadge{Text: state, Tone: askToneNeutral}
 }

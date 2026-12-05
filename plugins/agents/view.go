@@ -211,7 +211,9 @@ func mainView(sc screen) sdui.Node {
 	if card, ok := dockedPermission(sc); ok {
 		children = append(children, card)
 	}
-	if b := sc.View.AskBar; b != nil {
+	if d := sc.View.AskDock; d != nil {
+		children = append(children, askDockNode(sid, *d, sc.Now))
+	} else if b := sc.View.AskBar; b != nil {
 		children = append(children, askBarNode(sid, *b))
 	}
 	if len(sc.Queue) > 0 {
@@ -345,7 +347,7 @@ func header(sc screen) sdui.Node {
 	row := sc.Row
 	row.Rec, row.Children, row.Review = rec, sc.Children, sc.Review
 	activity := rowActivity(row, sc.Now)
-	if needsYou(rec) || rec.Status == statusError || reviewRow(row) {
+	if needsYou(rec) || rec.Status == statusError || reviewRow(row) || askHolding(rec) {
 		activity = ""
 	}
 	notify := notifyLabels[row.Notify]
@@ -419,7 +421,14 @@ func header(sc screen) sdui.Node {
 		if u := sc.Row.Ungated; u != nil {
 			badges = append(badges, sdui.HeaderBadge{Text: u.Badge, Tone: toneNeutral})
 		}
-		if needsYou(rec) {
+		askWord := askHeaderWord(rec)
+		switch {
+		case askHolding(rec):
+			badges = append(badges, sdui.HeaderBadge{Text: fmt.Sprintf(askWord, askLeftSeconds(rec.AskHoldUntil, sc.Now)), Tone: toneSuccess})
+		case askWord != "":
+			badges = append(badges, sdui.HeaderBadge{Text: askWord, Tone: statusTones[statusWaiting]})
+		}
+		if needsYou(rec) && (askWord == "" || askHolding(rec)) {
 			badges = append(badges, sdui.HeaderBadge{Text: cmp.Or(landBadge(rec), asks), Tone: statusTones[statusWaiting]})
 		}
 		if rec.Status == statusError {
@@ -446,14 +455,18 @@ func header(sc screen) sdui.Node {
 		icon, segments, statusTone := statusIcons[display], []string(nil), ""
 		if l := sc.Row.Landing; l != nil && len(l.MacSegments) > 0 && !needsYou(rec) && rec.Status != statusError {
 			icon, segments, statusTone = l.Glyph, l.MacSegments, toneNeutral
-		} else if g := rowWordsOf(sc.Row).Glyph; g != "" {
+		} else if g := tickingRowWords(row, sc.Now).Glyph; g != "" {
 			icon = g
+		}
+		status := display
+		if askHolding(rec) {
+			status, statusTone = statusRunning, statusTones[statusRunning]
 		}
 		top = sdui.Header(title, sdui.HeaderProps{
 			Icon:       icon,
 			Meta:       strings.Join(meta, " · "),
 			Badges:     byUrgency(badges),
-			Status:     display,
+			Status:     status,
 			StatusTone: statusTone,
 			Segments:   segments,
 			Details:    headerDetails(sc),
@@ -528,7 +541,10 @@ func queueView(sc screen) sdui.Node {
 	rec := sc.View.Session
 	sid := rec.ID
 	head := []sdui.Node{sdui.MutedText(queuedNote)}
-	if !turnActive(rec) {
+	switch {
+	case slices.ContainsFunc(sc.Queue, func(q queuedPrompt) bool { return q.AskHold != "" }):
+		head = []sdui.Node{sdui.MutedText(askQueuedHead)}
+	case !turnActive(rec):
 		head = []sdui.Node{sdui.MutedText(heldNote), sdui.WithAction(sdui.Button(sid+"/"+queuePrefix+"send", "Send queued", "paperplane"), actSendQueued)}
 	}
 	rows := []sdui.Node{sdui.HStack(head...)}
@@ -581,7 +597,7 @@ func composer(sc screen) sdui.Node {
 	if w, ok := dockedQuiz(sc); ok {
 		placeholder, hint = w.Labels.SayIt, w.Labels.AnswerHint
 	}
-	return sdui.Composer(sc.Composer, sdui.ComposerProps{
+	props := sdui.ComposerProps{
 		Placeholder: placeholder,
 		Hint:        hint,
 		Agent:       agentLabel(rec.Agent),
@@ -599,7 +615,9 @@ func composer(sc screen) sdui.Node {
 		Draft:       composerDraftNode(rec.ComposerDraft),
 		Suggestion:  sc.Suggestion,
 		Continue:    cmp.Or(continueLabel(sc), askContinue(sc)),
-	})
+	}
+	askComposerProps(&props, sc.View.AskComposer)
+	return sdui.Composer(sc.Composer, props)
 }
 
 func composerContext(sc screen) string {

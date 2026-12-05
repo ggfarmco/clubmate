@@ -88,7 +88,7 @@ func TestAskDocPageEventsAnswerAndSendLeaveARecordWithThePrompt(t *testing.T) {
 	assert.Equal(t, "answered", f.askRead(t, workspace, session, res.Request).State.State)
 	f.h.Event(t, workspace, "agents.main", "back", "back", nil)
 	main := f.h.WaitSlot(t, workspace, "agents.main", shows(page+"/prompt"))
-	assert.Empty(t, nodesWithID(main, page+"/dock"))
+	assert.Empty(t, nodesWithID(main, page+"/bar"))
 	assert.Nil(t, cardsOf(main, "composer")[0].Props["continue"])
 	prompt := cardsOf(nodesWithID(main, page+"/prompt")[0], "text")
 	require.Len(t, prompt, 1)

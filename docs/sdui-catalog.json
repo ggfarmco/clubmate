@@ -44,7 +44,8 @@
         "pill",
         "shortcut",
         "variant",
-        "withForm"
+        "withForm",
+        "yieldsToText"
       ],
       "required": [
         "label"
@@ -119,6 +120,7 @@
         "agent",
         "attach",
         "attachments",
+        "caption",
         "chip",
         "commands",
         "context",
@@ -127,11 +129,13 @@
         "docked",
         "draft",
         "hint",
+        "lead",
         "mode",
         "modes",
         "pickers",
         "placeholder",
         "running",
+        "sendLabel",
         "steers",
         "suggestion"
       ],
@@ -141,6 +145,7 @@
       },
       "interactive": true,
       "bind": {
+        "caption": "string",
         "disabled": "bool",
         "placeholder": "string"
       }
@@ -674,6 +679,7 @@
     "progress": {
       "version": 1,
       "props": [
+        "countdown",
         "tone",
         "total",
         "value"

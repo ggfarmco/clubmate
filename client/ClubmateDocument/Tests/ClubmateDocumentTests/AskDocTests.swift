@@ -20,6 +20,11 @@ final class AskDocTests: XCTestCase {
         return String(decoding: try JSONSerialization.data(withJSONObject: object), as: UTF8.self)
     }
 
+    private static func withoutReject(_ object: inout [String: Any]) {
+        object["reject"] = nil
+        object["menu"] = [["op": "dismiss", "label": "Dismiss…", "tone": "danger"], ["op": "skipRest", "label": "Skip the rest"]]
+    }
+
     private func open(width: CGFloat = 1100, height: CGFloat = 700, dock: Bool = false, nativeChrome: Bool = false, nativeZoom: Bool = false, inset: Double? = nil, body: String? = nil, mutate: (inout [String: Any]) -> Void = { _ in }) async throws -> (DocumentController, Events) {
         let page = DocumentController(kind: .ask)
         let events = Events()
@@ -359,7 +364,7 @@ final class AskDocTests: XCTestCase {
     }
 
     func testNativeChromeDrawsAPlainHeaderAndTheAppRunsItsMenu() async throws {
-        let (page, events) = try await open(width: 390, height: 800, nativeChrome: true)
+        let (page, events) = try await open(width: 390, height: 800, nativeChrome: true, mutate: Self.withoutReject)
         let head = try await run(page, """
             const top = document.querySelector('#ask-top');
             return [
@@ -381,6 +386,70 @@ final class AskDocTests: XCTestCase {
         XCTAssertTrue(events.all.isEmpty)
         await page.askMenu("skipRest")
         try await expectEvent(events, ["op": "skipRest"], after: 0)
+    }
+
+    func testRejectIsOfferedInTheHeaderTheMenuAndOnTheKeyInsteadOfTheSheet() async throws {
+        let offer: (inout [String: Any]) -> Void = { object in
+            object["reject"] = ["label": "Not this approach…", "key": "⌥X"]
+            object["menu"] = [["op": "reject", "label": "Not this approach…"], ["op": "skipRest", "label": "Skip the rest"]]
+        }
+        XCTAssertTrue(DocumentAsk.rejects(try state(offer)))
+        XCTAssertFalse(DocumentAsk.rejects(try state(Self.withoutReject)))
+        let (page, events) = try await open(width: 1100, mutate: offer)
+        let drawn = try await run(page, """
+            const button = document.querySelector('.ask-reject')
+            button.click()
+            document.querySelector('.ask-iconbtn[aria-haspopup]').click()
+            const rows = [...document.querySelectorAll('.ask-menu button')]
+            rows[0].click()
+            const press = (target) => target.dispatchEvent(new KeyboardEvent('keydown', { key: '≈', code: 'KeyX', altKey: true, bubbles: true }))
+            press(document.querySelector('.cm-docnote textarea'))
+            press(document)
+            return [button.textContent, getComputedStyle(button.querySelector('.lbl')).display, button.parentElement.lastElementChild.getAttribute('aria-label'), ...rows.map((r) => r.textContent), document.querySelector('.ask-sheet').hidden ? 'no sheet' : 'sheet']
+            """) as? [String]
+        XCTAssertEqual(drawn, ["Not this approach…⌥X", "block", "More", "Not this approach…⌥X", "Skip the rest", "no sheet"])
+        try await waitUntil { events.all.count >= 3 }
+        XCTAssertEqual(events.all.compactMap { $0["op"] as? String }, ["reject", "reject", "reject"])
+        page.webView.frame = CGRect(x: 0, y: 0, width: 600, height: 700)
+        try await waitUntil { try await self.run(page, "return getComputedStyle(document.querySelector('.ask-reject .lbl')).display") as? String == "none" }
+    }
+
+    func testChangeCopyMarksTheChangeAndEscCancelsIt() async throws {
+        let (page, events) = try await open(dock: true) { object in
+            object["change"] = ["badge": "changing", "banner": "Changing your answers. Claude already has the first ones; only changes are sent.", "cancel": "Cancel", "cancelKey": "⎋"]
+            var questions = object["questions"] as! [[String: Any]]
+            questions[0]["changed"] = "changed · was Hold"
+            questions[3]["changed"] = "changed · was 0.9.4, 0.8 LTS"
+            object["questions"] = questions
+            var footer = object["footer"] as! [String: Any]
+            footer["count"] = "1 change"
+            footer["comments"] = ""
+            footer["next"] = NSNull()
+            footer["left"] = ""
+            footer["all"] = "All 5 answered"
+            footer["send"] = ["label": "Send changes", "ready": true, "a11y": "Send changes"]
+            object["footer"] = footer
+        }
+        let drawn = try await run(page, """
+            const text = (s) => document.querySelector(s)?.textContent
+            return [
+                text('.ask-badge'), text('.ask-banner b'), text('.ask-banner span'),
+                text('section.is-folded[data-q="approve"] .cq-changed'), text('section[data-q="backport"] .cq-head .cq-changed'),
+                text('#ask-footer .cnt'), text('#ask-footer .left'), text('#ask-footer .cancel'), text('#ask-footer .btn.primary'),
+                String(document.querySelectorAll('#ask-footer .skip, #ask-footer .bars').length),
+            ]
+            """) as? [String]
+        XCTAssertEqual(drawn, ["changing", "Changing your answers.", "Changing your answers. Claude already has the first ones; only changes are sent.", "changed · was Hold", "changed · was 0.9.4, 0.8 LTS", "1 change", "", "Cancel⎋", "Send changes⌘↩", "0"])
+        _ = try await run(page, """
+            document.querySelector('figure[data-fig="f2"] .fh .enlarge').click()
+            document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+            """)
+        try await key(page, "Enter", meta: true)
+        try await expectEvent(events, ["op": "send"], after: 0)
+        try await key(page, "Escape")
+        try await expectEvent(events, ["op": "cancelChange"], after: 1)
+        _ = try await run(page, "document.querySelector('#ask-footer .cancel').click()")
+        try await expectEvent(events, ["op": "cancelChange"], after: 2)
     }
 
     func testCancelledDocWithNoFooterShowsNoSendBar() async throws {

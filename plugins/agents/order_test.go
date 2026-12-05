@@ -153,6 +153,7 @@ func TestListRowsSendTheMacRowWords(t *testing.T) {
 		{ID: "agt_q", Worktree: orderHome, Status: statusIdle, CreatedAt: at(8), UpdatedAt: at(8)},
 		{ID: "agt_qr", Worktree: orderHome, Status: statusRunning, CreatedAt: at(9), UpdatedAt: at(9)},
 		{ID: "agt_qh", Worktree: orderHome, Status: statusDone, CreatedAt: at(10), UpdatedAt: at(10)},
+		{ID: "agt_why", Worktree: orderHome, Status: statusDone, AskDocs: []string{"ask-1"}, AskDocLine: askWriteWhy, CreatedAt: at(11), UpdatedAt: at(11)},
 	}
 	owned := &queueOwned{Queue: "q1", Into: "main", Branches: 2, Word: wordLanding, Tone: toneAccent, Line: "landing · 2 branches → main", Waits: true}
 	head := &queueOwned{Queue: "q1", Into: "main", Branches: 1, Word: wordLanding, Tone: toneAccent, Line: "landing · 1 branch → main"}
@@ -181,18 +182,19 @@ func TestListRowsSendTheMacRowWords(t *testing.T) {
 		words[info.ID] = [4]string{info.RowWord, info.RowLine, info.RowTone, info.RowGlyph}
 	}
 	assert.Equal(t, map[string][4]string{
-		"agt_w":  {asksWord, asksWord, ""},
-		"agt_e":  {"failed · exit 2", "failed · exit 2", toneDanger},
-		"agt_d":  {docWord, "▤ wants to show agents.md", ""},
-		"agt_o":  {},
-		"agt_ok": {},
-		"agt_x":  {},
-		"agt_n":  {},
-		"agt_q":  {wordLanding, "landing · 2 branches → main", toneAccent, queueGlyph},
-		"agt_qr": {wordLanding, "landing · 2 branches → main", toneAccent},
-		"agt_qh": {wordLanding, "landing · 1 branch → main", toneAccent},
-		"run_1":  {asksWord, asksWord, ""},
-		"gt_1":   {},
+		"agt_w":   {asksWord, asksWord, ""},
+		"agt_e":   {"failed · exit 2", "failed · exit 2", toneDanger},
+		"agt_d":   {docWord, "▤ wants to show agents.md", ""},
+		"agt_o":   {},
+		"agt_ok":  {},
+		"agt_x":   {},
+		"agt_n":   {},
+		"agt_q":   {wordLanding, "landing · 2 branches → main", toneAccent, queueGlyph},
+		"agt_qr":  {wordLanding, "landing · 2 branches → main", toneAccent},
+		"agt_qh":  {wordLanding, "landing · 1 branch → main", toneAccent},
+		"agt_why": {askWriteWhy, askWriteWhy},
+		"run_1":   {asksWord, asksWord, ""},
+		"gt_1":    {},
 	}, words)
 	assert.Equal(t, []docWaiting{{Path: "/r/m/docs/agents.md", Title: "agents.md", Kind: "markdown", Rel: "docs/agents.md"}, {Path: "/r/m/a.md", Title: "Plan", Kind: "markdown", Rel: "a.md"}}, infos[2].DocsWaiting)
 	assert.Equal(t, []int{0, 0, 0, 3, 0, 0}, []int{infos[0].ListOpen, infos[1].ListOpen, infos[2].ListOpen, infos[3].ListOpen, infos[4].ListOpen, infos[5].ListOpen})
@@ -209,7 +211,7 @@ func TestListRowsSendTheMacRowWords(t *testing.T) {
 	assert.Equal(t, queueGlyph, findItem(items, "agt_q").Icon)
 	assert.Equal(t, statusIcons[statusRunning], findItem(items, "agt_qr").Icon)
 	assert.Equal(t, groupPrefix+inboxNeedsKey, items[0].ID)
-	assert.Equal(t, "3", items[0].Detail)
+	assert.Equal(t, "4", items[0].Detail)
 }
 
 func TestGroupLabelsNameTheBranchAndRunsSitWithTheirFirstNode(t *testing.T) {

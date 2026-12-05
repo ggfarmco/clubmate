@@ -49,6 +49,7 @@ type session struct {
 	prefills     map[string]map[int]elicitPrefill
 
 	chainTurn     int
+	askUI         *askSessionUI
 	taskTitles    map[int]string
 	tasksWanted   bool
 	minor         int64

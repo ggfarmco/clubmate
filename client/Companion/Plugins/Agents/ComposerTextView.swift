@@ -52,11 +52,22 @@ struct ComposerTextView: UIViewRepresentable {
             DispatchQueue.main.async {
                 let wanted = context.coordinator.parent.focused
                 if wanted && !view.isFirstResponder {
-                    view.becomeFirstResponder()
+                    Self.focus(view, coordinator: context.coordinator)
                 } else if !wanted && view.isFirstResponder {
                     view.resignFirstResponder()
                 }
             }
+        }
+    }
+
+    private static func focus(_ view: UITextView, coordinator: Coordinator) {
+        let controller = sequence(first: view as UIResponder, next: \.next).lazy.compactMap { $0 as? UIViewController }.first
+        guard let transition = controller?.transitionCoordinator else {
+            view.becomeFirstResponder()
+            return
+        }
+        transition.animate(alongsideTransition: nil) { _ in
+            if coordinator.parent.focused, !view.isFirstResponder { view.becomeFirstResponder() }
         }
     }
 

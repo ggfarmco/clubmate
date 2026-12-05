@@ -10,6 +10,17 @@ public final class DocumentAsk {
 
     public init() {}
 
+    public static func rejects(_ state: String?) -> Bool {
+        guard let state else { return false }
+        return (try? JSONDecoder().decode(State.self, from: Data(state.utf8)))?.reject != nil
+    }
+
+    private struct State: Decodable {
+        struct Reject: Decodable {}
+
+        let reject: Reject?
+    }
+
     public func focus(_ target: String, urgent: Bool = false) {
         run { await $0.askFocus(target, urgent: urgent) }
     }

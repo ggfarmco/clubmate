@@ -582,7 +582,7 @@ struct SessionRow: View {
     var words = true
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 30)) { timeline in
+        TimelineView(.periodic(from: .now, by: session.askHoldUntil == nil ? 30 : 1)) { timeline in
             HStack(alignment: .top, spacing: 12) {
                 SessionGlyphView(glyph: session.glyph(waitingChildren: waitingChildren), size: depth > 0 ? 24 : 28, muted: words && !mirror && session.pointsToNeedsYou, review: session.gateRound != nil)
                 VStack(alignment: .leading, spacing: 2) {

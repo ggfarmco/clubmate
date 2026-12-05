@@ -99,6 +99,7 @@ type app struct {
 	worktreeMu     sync.Mutex
 	connectMu      sync.Mutex
 	askRefs        askRefCache
+	askHolds       askHoldTimers
 	cloners        map[string]bool
 	landMu         sync.Mutex
 	gateMu         sync.Mutex
@@ -186,6 +187,7 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 	a.trustPoll = envDelay(trustPollEnv, trustPollDefault)
 	a.takeHold = envDelay(takeHoldEnv, 0)
 	quizHold = envDelay(quizHoldEnv, quizHold)
+	askHold = askHoldFromEnv()
 	a.closeGate = os.Getenv(closeGateEnv)
 	a.roundAfter = envDelay(roundResetEnv, roundReset)
 	a.olderAfter = envDelay(olderAfterEnv, olderAfter)
@@ -252,6 +254,9 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 			}
 		}
 		waitsAlone := !rec.closed() && len(rec.HereCards) > 0 && a.restoreHere(s)
+		if !rec.AskHoldUntil.IsZero() {
+			a.askRearm(s)
+		}
 		if stale || waitsAlone {
 			a.notes.mark(s, changeStatus, true)
 			if rec.Night == "" && !waitsAlone {
@@ -662,6 +667,10 @@ func (a *app) infosOf(workspaceID string, recs []record) []sessionInfo {
 			info.Pending = append(info.Pending, rec.connectIDs()...)
 			info.PendingSummary = rec.connectSummary()
 		}
+		if !rec.AskHoldUntil.IsZero() {
+			info.AskHoldWord = askHoldWord
+		}
+		info.AskHeaderWord = askHeaderWord(info.record)
 		if rec.askDocWaits() {
 			info.Pending = append(info.Pending, rec.AskDocs...)
 			if s := a.session(rec.ID); s != nil && info.PendingSummary == nil {

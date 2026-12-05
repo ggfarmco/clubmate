@@ -92,6 +92,9 @@ public struct AgentSession: Codable, Sendable, Hashable, Identifiable {
     public var rowGlyph: String?
     public var askDocs: [String] = []
     public var askDocLine: String?
+    public var askHoldUntil: Date?
+    public var askHoldWord: String?
+    public var askHeaderWord: String?
     public var numbered = false
     public var needsRank: Int?
     public var agentLabel: String?
@@ -210,7 +213,7 @@ public struct AgentSession: Codable, Sendable, Hashable, Identifiable {
         case limitShare, shareLabel, shareWords, shareDetail, listKey
         case hidden, rowUnder, gateRound, landing, ungated, turnHeld, heldRound
         case aside, canAside, forkedFrom, composerDraft, suggestion, callHeld, slotWaits, rowGlyph, numbered, needsRank, agentLabel, agentWords, docsWaiting
-        case askDocs, askDocLine
+        case askDocs, askDocLine, askHoldUntil, askHoldWord, askHeaderWord
         case listGroupKey, listGroupLabel, rowWord, rowLine, rowTone, listOpen, inboxKey, older
     }
 
@@ -314,6 +317,9 @@ public struct AgentSession: Codable, Sendable, Hashable, Identifiable {
         rowGlyph = try optional(.rowGlyph)
         askDocs = (try? c.decodeIfPresent([String].self, forKey: .askDocs)) ?? []
         askDocLine = try optional(.askDocLine)
+        askHoldUntil = date(.askHoldUntil)
+        askHoldWord = try? optional(.askHoldWord)
+        askHeaderWord = try? optional(.askHeaderWord)
         numbered = try flag(.numbered)
         needsRank = try c.decodeIfPresent(Int.self, forKey: .needsRank)
         agentLabel = try optional(.agentLabel)
@@ -400,6 +406,9 @@ public struct AgentSession: Codable, Sendable, Hashable, Identifiable {
         try c.encodeIfPresent(needsRank, forKey: .needsRank)
         if !askDocs.isEmpty { try c.encode(askDocs, forKey: .askDocs) }
         try c.encodeIfPresent(askDocLine, forKey: .askDocLine)
+        try c.encodeIfPresent(askHoldUntil.map(formatter.string(from:)), forKey: .askHoldUntil)
+        try c.encodeIfPresent(askHoldWord, forKey: .askHoldWord)
+        try c.encodeIfPresent(askHeaderWord, forKey: .askHeaderWord)
         try c.encodeIfPresent(listGroupKey, forKey: .listGroupKey)
         try c.encodeIfPresent(listGroupLabel, forKey: .listGroupLabel)
         try c.encodeIfPresent(rowWord, forKey: .rowWord)

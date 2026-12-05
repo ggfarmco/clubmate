@@ -77,6 +77,7 @@ func (a *app) prompt(workspaceID string, args promptArgs) error {
 	if err := a.refuseLeaving(s.snapshot().Worktree); err != nil {
 		return err
 	}
+	a.askIntercept(s, &args)
 	if args.From == "" {
 		a.routeFirst(s, args.Text)
 		err := a.submit(s, &args)
@@ -250,6 +251,7 @@ func (a *app) sendSteerText(s *session, text string) {
 func (a *app) steer(s *session, p *agentProc, rec record, args promptArgs) bool {
 	blocks := promptBlocks(a.withImages(rec.ID, args), rec.Worktree, p.caps.PromptCapabilities)
 	req := acp.NewSteerRequest(rec.AgentSessionID, slices.Clone(blocks))
+	req.Prompt[0].Text = args.Lead + req.Prompt[0].Text
 	fromTitle := a.senderTitle(args.From)
 	if args.From != "" {
 		req.Prompt[0].Text = fromPrefix(args.From, fromTitle) + req.Prompt[0].Text
@@ -330,6 +332,7 @@ func (a *app) playTurn(s *session, turn, epoch int, args promptArgs) (int, int, 
 	}
 	blocks := promptBlocks(a.withImages(rec.ID, args), rec.Worktree, p.caps.PromptCapabilities)
 	req := acp.PromptRequest{SessionID: rec.AgentSessionID, Prompt: slices.Clone(blocks)}
+	req.Prompt[0].Text = args.Lead + req.Prompt[0].Text
 	fromTitle := a.senderTitle(args.From)
 	ctx, cancel = context.WithTimeout(context.Background(), callTimeout)
 	policies, told := a.policies(ctx, rec, turn)
@@ -337,7 +340,7 @@ func (a *app) playTurn(s *session, turn, epoch int, args promptArgs) (int, int, 
 	req.Prompt = append(slices.Clip(req.Prompt), policies...)
 	req.Prompt = append(req.Prompt, askWaitsBlocks(s)...)
 	cancel()
-	if s.isCommand(args.Text) {
+	if args.Lead == "" && s.isCommand(args.Text) {
 		req.Prompt = append(slices.Clip(req.Prompt[1:]), req.Prompt[0])
 		if args.From != "" {
 			req.Prompt = slices.Insert(req.Prompt, 0, acp.ContentBlock{Type: "text", Text: fromPrefix(args.From, fromTitle)})

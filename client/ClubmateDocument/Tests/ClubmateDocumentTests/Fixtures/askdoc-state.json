@@ -160,9 +160,10 @@
     "sent": null
   },
   "menu": [
-    {"op": "skipRest", "label": "Skip the rest"},
-    {"op": "dismiss", "label": "Dismiss…", "tone": "danger"}
+    {"op": "reject", "label": "Not this approach…"},
+    {"op": "skipRest", "label": "Skip the rest"}
   ],
+  "reject": {"label": "Not this approach…", "key": "⌥X"},
   "dismiss": {
     "title": "Dismiss the doc?",
     "body": "The questions close unanswered. Claude gets your reason as your reply and goes on from there. This can't be undone.",
