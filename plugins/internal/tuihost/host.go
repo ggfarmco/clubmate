@@ -85,10 +85,6 @@ func New[C Conn, X any](spec Spec[C, X]) *Host[C, X] {
 	}
 }
 
-func (o *Host[C, X]) UnsavedUnknown() error {
-	return o.unknown
-}
-
 func (o *Host[C, X]) Init(ctx context.Context, h *pluginsdk.Host, from int64) error {
 	sessions, err := h.ListSessions(ctx, "", true)
 	if err != nil {

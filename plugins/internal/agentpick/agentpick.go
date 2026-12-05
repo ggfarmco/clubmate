@@ -11,6 +11,7 @@ import (
 
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
+	"clubmate/plugins/internal/automation"
 	"clubmate/plugins/internal/cmdid"
 )
 
@@ -103,7 +104,7 @@ func (c Catalog) Agent(id string) Agent {
 		return c.Agents[0]
 	}
 	id = cmp.Or(id, fallbackID)
-	return Agent{Agent: id, Label: capitalize(id)}
+	return Agent{Agent: id, Label: automation.Capitalize(id)}
 }
 
 func (c Catalog) Words(p Pick) string {
@@ -142,7 +143,7 @@ func label(opts []Option, value string) string {
 			return cmp.Or(o.Label, o.Value)
 		}
 	}
-	return capitalize(value)
+	return automation.Capitalize(value)
 }
 
 func normal(value string) string {
@@ -150,13 +151,6 @@ func normal(value string) string {
 		return ""
 	}
 	return value
-}
-
-func capitalize(s string) string {
-	if s == "" {
-		return ""
-	}
-	return strings.ToUpper(s[:1]) + s[1:]
 }
 
 func Target(nodeID string) (string, bool) {
