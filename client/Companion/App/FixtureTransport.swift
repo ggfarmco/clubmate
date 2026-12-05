@@ -199,7 +199,7 @@ actor FixtureServer {
     private lazy var olderRows: [[String: JSONValue]] = Self.olderRows(sessions.first)
     private var others: [[String: JSONValue]] = []
     private var transcripts: [String: [String: JSONValue]] = [:]
-    private var askSent = AskDocFixture.startsSent
+    private var askFlow = AskDocFixture.Flow()
     private var quizAnswered: JSONValue = .null
     private var quizRev = 0
     private var tasks: [[String: JSONValue]] = []
@@ -496,8 +496,8 @@ actor FixtureServer {
             }
         }
         if AskDocFixture.on, let template = sessions.first {
-            sessions = AskDocFixture.sessions(template, stamp: { Self.stamp(ago: $0) }, sent: AskDocFixture.startsSent) + sessions
-            transcripts.merge(AskDocFixture.transcripts(sent: AskDocFixture.startsSent) { kind, id, text in Self.entry(kind, id, text: text) }) { $1 }
+            sessions = AskDocFixture.sessions(template, stamp: { Self.stamp(ago: $0) }, flow: askFlow) + sessions
+            transcripts.merge(AskDocFixture.transcripts(flow: askFlow) { kind, id, text in Self.entry(kind, id, text: text) }) { $1 }
         }
         if LandReviewFixture.on, let template = sessions.first {
             sessions += LandReviewFixture.sessions(template) { Self.stamp(ago: $0) }
@@ -773,16 +773,13 @@ actor FixtureServer {
             }
             return .object(transcript)
         case AskDocCommand.read where session == AskDocFixture.session:
-            return AskDocFixture.read(sent: askSent)
+            return AskDocFixture.read(flow: askFlow, request: args["request"]?.stringValue ?? AskDocFixture.request)
         case AskDocCommand.event where session == AskDocFixture.session:
-            if AskEvent.op(args["event"]?.stringValue ?? "") == "send", !askSent, let template = sessions.first(where: { $0["id"]?.stringValue == AskDocFixture.session }) {
-                askSent = true
-                let fresh = AskDocFixture.sessions(template, stamp: { Self.stamp(ago: $0) }, sent: true)
-                sessions = sessions.map { row in fresh.first { $0["id"] == row["id"] } ?? row }
-                transcripts.merge(AskDocFixture.transcripts(sent: true) { kind, id, text in Self.entry(kind, id, text: text) }) { $1 }
-                publish("agents.changed", ["workspace": .string(workspace), "session": .string(AskDocFixture.session), "kind": .string("status")])
+            if askFlow.apply(AskEvent.op(args["event"]?.stringValue ?? "") ?? "") {
+                askChanged(workspace)
+                if askFlow.stage == .held { endHold(workspace, gen: askFlow.gen) }
             }
-            return .object(["state": AskDocFixture.state(sent: askSent)])
+            return .object(["state": AskDocFixture.state(flow: askFlow, request: args["request"]?.stringValue ?? AskDocFixture.request)])
         case AgentCommand.toolCall:
             let call = (transcripts[session]?["entries"]?.arrayValue ?? []).first { $0["kind"] == .string("tool") && $0["id"] == args["tool"] }
             return .object(["tool": call?["tool"] ?? .null])
@@ -1910,6 +1907,26 @@ actor FixtureServer {
             out["alert"] = .object(["window": .string("five_hour"), "status": .string(five.1), "used": .number(five.0), "resetsAt": .number(now + 2 * 3_600)])
         }
         return .object(out)
+    }
+
+    private func askChanged(_ workspace: String) {
+        guard let template = sessions.first(where: { $0["id"]?.stringValue == AskDocFixture.session }) else { return }
+        let fresh = AskDocFixture.sessions(template, stamp: { Self.stamp(ago: $0) }, flow: askFlow)
+        sessions = sessions.map { row in fresh.first { $0["id"] == row["id"] } ?? row }
+        transcripts.merge(AskDocFixture.transcripts(flow: askFlow) { kind, id, text in Self.entry(kind, id, text: text) }) { $1 }
+        publish("agents.changed", ["workspace": .string(workspace), "session": .string(AskDocFixture.session), "kind": .string("status")])
+    }
+
+    private func endHold(_ workspace: String, gen: Int) {
+        Task {
+            try? await Task.sleep(for: .seconds(AskDocFixture.hold))
+            holdEnded(workspace, gen: gen)
+        }
+    }
+
+    private func holdEnded(_ workspace: String, gen: Int) {
+        guard askFlow.gen == gen, askFlow.apply("sendNow") else { return }
+        askChanged(workspace)
     }
 
     private func publish(_ topic: String, _ payload: [String: JSONValue]) {

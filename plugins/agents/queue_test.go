@@ -110,3 +110,21 @@ func TestQueuedMessageTakenByWaitIsNotRestoredBeforeTheSave(t *testing.T) {
 	assert.False(t, unsent)
 	assert.Empty(t, booted.queued())
 }
+
+func TestWaitLeavesAPromptHeldBehindAskDocAnswers(t *testing.T) {
+	t.Parallel()
+	rec := record{ID: "agt_1", Workspace: "ws_1"}
+	s := newSession(rec, newEventLog(logPath(t.TempDir(), rec.ID)), false, func(string, bool) {})
+	s.mu.Lock()
+	s.enqueueLocked(promptArgs{Text: "and tag 0.9.4", User: true, Queued: true, AskHold: "ask-1"})
+	s.enqueueLocked(promptArgs{Text: "stop", User: true})
+	s.mu.Unlock()
+
+	msg := s.takeUserPrompts()
+
+	require.NotNil(t, msg)
+	assert.Equal(t, "stop", msg.Text)
+	queued := s.queued()
+	require.Len(t, queued, 1)
+	assert.Equal(t, "and tag 0.9.4", queued[0].Text)
+}

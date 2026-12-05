@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strconv"
@@ -17,12 +18,18 @@ const (
 	askSkippedAnswer   = "skipped, you decide"
 	askQuoteLead       = "Claude's note"
 	askBlockQuoteLimit = 40
+	askNoteRemoved     = "(removed)"
+	askRejectedLead    = "[Clubmate] The user rejected your ask doc ‘%s’ (%s) and sent no answers. Their reason follows.\n\n"
+	askPromptChanged   = "[Clubmate] The user changed answers in ask doc ‘%s’ (%s) after you got them:"
 	askWaitsNote       = "[Clubmate ask doc] Your ask doc %q (%s) still waits for the user's answers; they come in a later prompt. This message is not an answer to it: reply to it and keep the doc's questions open."
 )
 
 func askWaitsBlocks(s *session) []acp.ContentBlock {
 	var out []acp.ContentBlock
 	for _, d := range s.askWaiting() {
+		if d.ChangeOf != "" {
+			continue
+		}
 		out = append(out, acp.ContentBlock{Type: "text", Text: fmt.Sprintf(askWaitsNote, d.Title, d.Request)})
 	}
 	return out
@@ -111,4 +118,74 @@ func askOpenNames(left []docrender.AskQuestion) string {
 		names = append(names, q.Header)
 	}
 	return strings.Join(slices.Compact(names), ", ")
+}
+
+func askRejectLead(d *askDocState) string {
+	return fmt.Sprintf(askRejectedLead, d.Title, d.Request)
+}
+
+type askChangeLine struct {
+	q       docrender.AskQuestion
+	was     string
+	now     string
+	note    bool
+	noteNow string
+}
+
+func askChanges(base, d *askDocState) []askChangeLine {
+	var out []askChangeLine
+	for _, q := range d.Doc.Questions {
+		was, now := askAnswerText(base, q, base.Answers[q.ID]), askAnswerText(d, q, d.Answers[q.ID])
+		noteWas, noteNow := base.Answers[q.ID].Note, d.Answers[q.ID].Note
+		if was == now && noteWas == noteNow {
+			continue
+		}
+		out = append(out, askChangeLine{q: q, was: was, now: now, note: noteWas != noteNow, noteNow: noteNow})
+	}
+	return out
+}
+
+func askChangedComments(base, d *askDocState) []askComment {
+	var out []askComment
+	for _, c := range d.liveComments() {
+		if !slices.ContainsFunc(base.liveComments(), func(o askComment) bool { return o.Block == c.Block && o.Text == c.Text }) {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+func askChangeCount(base, d *askDocState) int {
+	n := len(askChanges(base, d)) + len(askChangedComments(base, d))
+	if base.DocNote != d.DocNote {
+		n++
+	}
+	return n
+}
+
+func askChangePrompt(base, d *askDocState) string {
+	lines := []string{fmt.Sprintf(askPromptChanged, d.Title, base.rootRequest())}
+	for _, c := range askChanges(base, d) {
+		if c.was != c.now {
+			lines = append(lines, fmt.Sprintf("%d %s: %s → %s", c.q.Number, c.q.Header, c.was, c.now))
+		}
+		if c.note {
+			lines = append(lines, fmt.Sprintf("Note on %d: %s", c.q.Number, cmp.Or(c.noteNow, askNoteRemoved)))
+		}
+	}
+	for _, c := range askChangedComments(base, d) {
+		lines = append(lines, askCommentLine(d, c))
+	}
+	if base.DocNote != d.DocNote {
+		note := askNoteRemoved
+		if d.DocNote != "" {
+			note = strconv.Quote(d.DocNote)
+		}
+		lines = append(lines, "Note for the doc: "+note)
+	}
+	return strings.Join(lines, "\n")
+}
+
+func (d *askDocState) rootRequest() string {
+	return cmp.Or(d.ChangeOf, d.Request)
 }

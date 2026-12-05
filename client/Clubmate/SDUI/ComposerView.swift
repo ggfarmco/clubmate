@@ -36,6 +36,12 @@ private enum ComposerFocus {
     }
 }
 
+private struct ComposerLead {
+    let text: String
+    let action: String
+    let help: String
+}
+
 private struct DraftText: Equatable {
     let id: String?
     let text: String
@@ -118,8 +124,9 @@ struct ComposerNodeView: View {
     private var editor: some View {
         VStack(alignment: .leading, spacing: theme.spacing.m) {
             let attachments = node.attachments()
-            if !attachments.isEmpty || contextLabel != nil {
+            if !attachments.isEmpty || contextLabel != nil || lead != nil {
                 FlowLayout(spacing: theme.spacing.m) {
+                    if let lead { leadChip(lead) }
                     ForEach(attachments) { attachment in chip(attachment) }
                     if let contextLabel {
                         contextControl(contextLabel, alone: attachments.isEmpty)
@@ -154,6 +161,14 @@ struct ComposerNodeView: View {
                     }
                 }
             controls
+            if let caption {
+                Text(caption)
+                    .font(theme.uiSmall)
+                    .foregroundStyle(theme.muted)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .help(caption)
+            }
         }
         .padding(theme.gutter)
         .background(RoundedRectangle(cornerRadius: theme.radius.l).fill(theme.surface2))
@@ -185,6 +200,40 @@ struct ComposerNodeView: View {
     }
 
     private var contextLabel: String? { node.string("context").flatMap { $0.isEmpty ? nil : $0 } }
+
+    private var caption: String? { node.string("caption").flatMap { $0.isEmpty ? nil : $0 } }
+
+    private var sendLabel: String { node.string("sendLabel").flatMap { $0.isEmpty ? nil : $0 } ?? (queues ? "Queue" : "Send") }
+
+    private var lead: ComposerLead? {
+        guard let object = node.props["lead"]?.objectValue, let text = object["text"]?.stringValue, let action = object["action"]?.stringValue else { return nil }
+        return ComposerLead(text: text, action: action, help: object["help"]?.stringValue ?? "")
+    }
+
+    private func leadChip(_ lead: ComposerLead) -> some View {
+        HStack(spacing: theme.spacing.s) {
+            Text(lead.text)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .layoutPriority(1)
+            Button {
+                dispatch(node, .named(lead.action, .null))
+            } label: {
+                Image(systemName: "xmark")
+                    .font(theme.glyph)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(lead.help)
+            .accessibilityLabel(lead.help)
+        }
+        .font(theme.uiSmall)
+        .foregroundStyle(theme.warningInk)
+        .padding(theme.spacing.chip)
+        .background(RoundedRectangle(cornerRadius: theme.radius.s).fill(theme.toneBg(theme.warningInk)))
+        .overlay(RoundedRectangle(cornerRadius: theme.radius.s).stroke(theme.toneBorder(theme.warningInk), lineWidth: 1))
+        .help(lead.text)
+    }
 
     private func contextKey(_ event: NSEvent) -> Bool {
         guard Self.contextCombo?.fires(on: event) == true, ownsKeys(event.window?.firstResponder) else { return false }
@@ -404,7 +453,7 @@ struct ComposerNodeView: View {
     }
 
     @ViewBuilder private var actions: some View {
-        CardButton(label: queues ? "Queue" : "Send", icon: "paperplane.fill", tone: node.bool("docked") == true ? .plain : .primary, disabled: disabled || model.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) {
+        CardButton(label: sendLabel, icon: "paperplane.fill", tone: node.bool("docked") == true ? .plain : .primary, disabled: disabled || model.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) {
             if case .send(let text) = model.handle(.send) { send(text) }
         }
         .fixedSize()

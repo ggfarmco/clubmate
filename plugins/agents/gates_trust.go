@@ -212,7 +212,7 @@ func orderLine(lines []sdui.DiffLine) string {
 	return gateOrderWhat + " " + strings.Join(steps, " · ")
 }
 
-var markdownEscaper = strings.NewReplacer(`\`, `\\`, "*", `\*`, "_", `\_`, "`", "\\`", "[", `\[`, "]", `\]`, "<", `\<`, "#", `\#`)
+var markdownEscaper = strings.NewReplacer(`\`, `\\`, "*", `\*`, "_", `\_`, "`", "\\`", "[", `\[`, "]", `\]`, "<", `\<`, "#", `\#`, "~", `\~`)
 
 func nodeKind(n graphs.GateNodeInfo) string {
 	if n.Step {

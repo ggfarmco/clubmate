@@ -174,6 +174,7 @@ public enum SessionDock: Sendable, Equatable {
     case land(LandCard)
     case open(OpenCard)
     case askDoc(AskBar)
+    case askDock(AskDock)
 }
 
 public struct SessionScreen: Sendable, Equatable {
@@ -181,7 +182,7 @@ public struct SessionScreen: Sendable, Equatable {
     public let dock: SessionDock?
     public let quizzes: Set<String>
 
-    public init(entries: [TranscriptEntry], session: AgentSession?, request: RequestCard? = nil, repos: ReposCard? = nil, askBar: AskBar? = nil) {
+    public init(entries: [TranscriptEntry], session: AgentSession?, request: RequestCard? = nil, repos: ReposCard? = nil, askBar: AskBar? = nil, askDock: AskDock? = nil) {
         let pending = Set(session?.pending ?? [])
         var asked: (index: Int, question: String, drop: Bool)?
         if session?.state == .askingYou, let index = entries.lastIndex(where: { if case .agent = $0.content { true } else { false } }),
@@ -272,6 +273,8 @@ public struct SessionScreen: Sendable, Equatable {
             dock = .connect(card)
         } else if case .land(let card) = request {
             dock = .land(card)
+        } else if let askDock, askDock.kind != .other, session?.isClosed != true {
+            dock = .askDock(askDock)
         } else if let askBar, session?.isClosed != true {
             dock = .askDoc(askBar)
         } else if let summary = session?.pendingSummary, summary.onMac == true, summary.kind != .failed || repos == nil {

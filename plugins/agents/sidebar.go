@@ -371,7 +371,7 @@ func asksHome(inbox []inboxEntry) map[string]bool {
 	out := map[string]bool{}
 	for _, entry := range inbox {
 		switch {
-		case entry.Open, entry.Gate:
+		case entry.Open, entry.Gate, entry.Own:
 		case entry.Run:
 			out[runPrefix+entry.ID] = true
 		default:
@@ -923,11 +923,11 @@ func sessionItem(row sessionRow, descendants int, now time.Time) sdui.TreeItem {
 	if display == statusError && rec.LimitWait.pausing() {
 		icon, tone = pausedIcon, ""
 	}
-	words := rowWordsOf(row)
+	words := tickingRowWords(row, now)
 	if l := row.Landing; l != nil && l.Glyph != "" && display != statusError && display != statusAsks && !needsYou(rec) {
 		icon, tone = l.Glyph, l.GlyphTone
 	} else if words.Glyph != "" {
-		icon, tone = words.Glyph, words.Tone
+		icon, tone = words.Glyph, cmp.Or(words.GlyphTone, words.Tone)
 	}
 	var badges []sdui.HeaderBadge
 	if rec.OpenCount > 0 && (display == statusDone || display == statusReview) {
@@ -953,10 +953,20 @@ func sessionItem(row sessionRow, descendants int, now time.Time) sdui.TreeItem {
 }
 
 type rowWords struct {
-	Word  string
-	Line  string
-	Tone  string
-	Glyph string
+	Word      string
+	Line      string
+	Tone      string
+	Glyph     string
+	GlyphTone string
+}
+
+func tickingRowWords(row sessionRow, now time.Time) rowWords {
+	rec := row.Rec
+	if !askHolding(rec) || rec.Status == statusError {
+		return rowWordsOf(row)
+	}
+	word := fmt.Sprintf(askHoldWord, askLeftSeconds(rec.AskHoldUntil, now))
+	return rowWords{Word: word, Line: word, Glyph: statusIcons[statusRunning], GlyphTone: statusTones[statusRunning]}
 }
 
 func rowWordsOf(row sessionRow) rowWords {
@@ -967,6 +977,8 @@ func rowWordsOf(row sessionRow) rowWords {
 	case rec.Status == statusError && !rec.LimitWait.pausing():
 		word := strings.Join(nonEmpty(failedWord, failureWord(rec.Error)), " · ")
 		return rowWords{Word: word, Line: word, Tone: toneDanger}
+	case rec.AskDocLine == askWriteWhy:
+		return rowWords{Word: askWriteWhy, Line: askWriteWhy}
 	}
 	if word, tone := rowGateChip(row); word != "" {
 		return rowWords{Word: word, Line: cmp.Or(row.Landing.Line, word), Tone: tone}
@@ -1070,6 +1082,9 @@ func activity(row sessionRow, now time.Time) string {
 	rec := row.Rec
 	display := displayStatus(rec, row.Children)
 	label := cmp.Or(statusLabels[display], rec.Status)
+	if !rec.AskHoldUntil.IsZero() && !rec.closed() {
+		return fmt.Sprintf(askHoldWord, askLeftSeconds(rec.AskHoldUntil, now))
+	}
 	if display == statusAsks && rec.askDocWaits() && rec.AskDocLine != "" {
 		return rec.AskDocLine
 	}

@@ -104,7 +104,20 @@ extension AgentSession {
         waitingChildren > 0 && !glyph.needsYou ? .childWaiting : glyph
     }
 
+    public func askHoldLine(now: Date) -> SessionStateLine? {
+        guard let askHoldUntil, let askHoldWord, askHoldUntil > now else { return nil }
+        return SessionStateLine(text: AskHold.word(askHoldWord, until: askHoldUntil, now: now), tone: .accent)
+    }
+
+    public func askHeader(now: Date) -> String? {
+        guard let askHeaderWord, !askHeaderWord.isEmpty else { return nil }
+        guard askHeaderWord.contains("%d") else { return askHeaderWord }
+        guard let askHoldUntil, askHoldUntil > now else { return nil }
+        return AskHold.word(askHeaderWord, until: askHoldUntil, now: now)
+    }
+
     public func listLine(now: Date, mirror: Bool, words: Bool = true, place: String? = nil, waitingChildren: Int = 0, waitingAsides: Int = 0) -> SessionStateLine? {
+        if let hold = askHoldLine(now: now) { return hold }
         if !words || mirror || isAside || glyph.needsYou && !pointsToNeedsYou {
             var line = stateLine(now: now, waitingChildren: waitingChildren, waitingAsides: waitingAsides)
             line.age = words ? (mirror ? place : nil) : place ?? line.age
@@ -116,6 +129,7 @@ extension AgentSession {
 
     public func stateLine(now: Date, waitingChildren: Int = 0, waitingAsides: Int = 0) -> SessionStateLine {
         let age = { (date: Date) in ShortAge.since(date, now: now) }
+        if let hold = askHoldLine(now: now) { return hold }
         if let rowDetail, kind == GateEntry.kind, let cut = rowDetail.range(of: " · ") {
             return SessionStateLine(lead: String(rowDetail[..<cut.lowerBound]), text: "· " + rowDetail[cut.upperBound...])
         }

@@ -21,6 +21,10 @@ var errAskLinkOutside = errors.New("the file is outside the session's worktree")
 const (
 	actAskOpen     = "askOpen"
 	actAskOpenFile = "openFile"
+	actAskOp       = "askOp"
+	actAskReopen   = "askReopen"
+	askOpPrefix    = "op/"
+	askNextOp      = "next"
 
 	askOpenCard   = "card"
 	askOpenBar    = "bar"
@@ -45,6 +49,14 @@ const (
 	askCommentIcon    = "text.bubble"
 	askNoteWord       = "note: "
 	askDocNoteWord    = "Note for the doc: "
+	askUndoIcon       = "arrow.uturn.backward"
+	askChangeIcon     = "pencil"
+	askUndoCombo      = "cmd+z"
+	askNextCombo      = "opt+n"
+	askCloseWord      = "Close"
+	askWasFormat      = "~~%s~~"
+	askArrow          = "→"
+	askNextArrow      = "→ "
 )
 
 func askOwner(selected string) string {
@@ -101,7 +113,11 @@ func (a *app) askPage(ctx context.Context, workspace, id string, infos []session
 	if err != nil {
 		return sdui.Empty(err.Error())
 	}
-	raw, err := json.Marshal(a.askStateOf(ctx, s, d, infos))
+	state := a.askStateOf(ctx, s, d, infos)
+	if ui := s.askUIView(); ui.Notice != nil && ui.Notice.Request == d.Request && time.Since(ui.At) < askNoticeShown {
+		state.Toast = ui.Notice.Text
+	}
+	raw, err := json.Marshal(state)
 	if err != nil {
 		return sdui.Empty(err.Error())
 	}
@@ -200,6 +216,56 @@ func (a *app) askOpenAct(ctx context.Context, ev pluginsdk.UIEvent) error {
 	return a.openAskPage(ctx, ev.WorkspaceID, sid, request, "")
 }
 
+func (a *app) askOpAct(ctx context.Context, ev pluginsdk.UIEvent) error {
+	sid, request, ok := parseAskOpen(ev.NodeID)
+	_, op, cut := strings.Cut(ev.NodeID, "/"+askOpPrefix)
+	if !ok || !cut {
+		return errAskNoDoc
+	}
+	s, err := a.lookup(ev.WorkspaceID, sid)
+	if err != nil {
+		return err
+	}
+	if op == askNextOp {
+		rec := s.snapshot()
+		next := askNextOf(rec, a.infos(rec.Workspace))
+		if next == nil {
+			return errAskNoNext
+		}
+		return a.reveal(ctx, ev.WorkspaceID, next.Session)
+	}
+	if op == opChange {
+		copyID, err := a.askChange(s, request)
+		if err != nil {
+			return err
+		}
+		return a.openAskPage(ctx, ev.WorkspaceID, sid, copyID, "")
+	}
+	if err := a.askDispatch(ctx, s, request, askEvent{Op: op}); err != nil {
+		return err
+	}
+	switch op {
+	case opUndo, opReopen:
+		return a.openAskPage(ctx, ev.WorkspaceID, sid, request, "")
+	}
+	return nil
+}
+
+func (a *app) askReopenAct(ctx context.Context, workspace string, s *session) error {
+	d := s.askRejected()
+	if d == nil {
+		return errAskNoReject
+	}
+	if err := a.askReopen(s, d.Request); err != nil {
+		return err
+	}
+	return a.openAskPage(ctx, workspace, s.snapshot().ID, d.Request, "")
+}
+
+func askOpNode(sid, request, op string) string {
+	return askOpenNode(sid, request, askOpPrefix+op)
+}
+
 func (a *app) askComposerSend(ctx context.Context, workspace string, s *session, request string) error {
 	err := a.askSend(s, request)
 	if !errors.Is(err, errAskOpen) {
@@ -261,24 +327,58 @@ func askBarNode(sid string, b askBarView) sdui.Node {
 	return n
 }
 
+func askActionNode(id string, act askActionView, variant string) sdui.Node {
+	icon := ""
+	switch act.Op {
+	case opUndo:
+		icon = askUndoIcon
+	case opChange:
+		icon = askChangeIcon
+	case opReopen:
+		icon = askDocIcon
+	}
+	return sdui.WithVariant(sdui.WithAction(sdui.Button(id, act.Label, icon), actAskOp), variant)
+}
+
 func askRecordNode(sid, request string, r askRecordView) sdui.Node {
 	icon, tone := askAnsweredIcon, ""
-	if r.State != askAnswered {
+	switch r.State {
+	case askAnswered:
+	case askHeld:
+		tone = askToneSuccess
+	default:
 		icon = askClosedIcon
 	}
 	open := sdui.WithVariant(sdui.WithAction(sdui.Button(askOpenNode(sid, request, askOpenRecord), r.Open, askDocIcon), actAskOpen), sdui.VariantGhost)
 	tail := []sdui.Node{sdui.Spacer()}
+	for _, act := range r.Actions {
+		tail = append(tail, askActionNode(askOpNode(sid, request+"/"+askOpenRecord, act.Op), act, sdui.VariantGhost))
+	}
 	if r.Prompt != "" {
 		link := sdui.WithVariant(sdui.Button(askOpenNode(sid, request, askPromptNode), r.PromptLink, askPromptIcon), sdui.VariantGhost)
 		tail = append(tail, sdui.WithPopover(link, sdui.Form(askOpenNode(sid, request, askPromptNode)+"/form", sdui.BlockText(r.Prompt))))
 	}
-	children := []sdui.Node{sdui.WithTwoRows(sdui.HStack(sdui.StrongText(r.Head), sdui.HStack(append(tail, open)...)))}
+	if r.State != askHeld {
+		tail = append(tail, open)
+	}
+	head := sdui.StrongText(r.Head)
+	if r.State == askHeld {
+		head = sdui.WithGap(sdui.HStack(sdui.WithTone(sdui.Icon(statusIcons[statusRunning]), statusTones[statusRunning]), head), askIconGap)
+	}
+	children := []sdui.Node{sdui.WithTwoRows(sdui.HStack(head, sdui.HStack(tail...)))}
 	for _, row := range r.Rows {
 		text := row.Text
 		if row.Prefix != "" {
 			text = row.Prefix + " " + text
 		}
-		line := sdui.HStack(sdui.MutedText(strconv.Itoa(row.Number)), sdui.Badge(row.Header, ""), sdui.WithLines(sdui.Text(text), 2))
+		parts := []sdui.Node{sdui.MutedText(strconv.Itoa(row.Number)), sdui.Badge(row.Header, "")}
+		if row.Was != "" {
+			parts = append(parts, sdui.Markdown(fmt.Sprintf(askWasFormat, markdownEscaper.Replace(row.Was))), sdui.MutedText(askArrow))
+		}
+		line := sdui.HStack(append(parts, sdui.WithLines(sdui.Text(text), 2))...)
+		if row.Was != "" {
+			line = sdui.WithGap(line, askIconGap)
+		}
 		children = append(children, line)
 		if row.Note != "" {
 			children = append(children, sdui.WithGap(sdui.HStack(sdui.Icon(askNoteIcon), sdui.WithLines(sdui.MutedText(askNoteWord+row.Note), 2)), askIconGap))
@@ -299,6 +399,60 @@ func askRecordNode(sid, request string, r askRecordView) sdui.Node {
 	n := sdui.WithRows(sdui.Card(tone, icon, children...))
 	n.ID = askOpenNode(sid, request, "entry")
 	return n
+}
+
+func askDockNode(sid string, d askDockView, now time.Time) sdui.Node {
+	title := d.Title
+	if d.Kind == askDockKindHeld {
+		title = fmt.Sprintf(d.Title, askLeftSeconds(d.HoldUntil, now))
+	}
+	head := []sdui.Node{}
+	tone, icon := askToneSuccess, askAnsweredIcon
+	switch d.Kind {
+	case askDockKindHeld:
+		ring := sdui.WithCountdown(sdui.Progress(askOpenNode(sid, d.Request, "ring"), 0, int(d.HoldMs), askToneSuccess), d.HoldUntil, time.Duration(d.HoldMs)*time.Millisecond)
+		head = append(head, ring)
+		icon = ""
+	case askDockKindReason:
+		tone, icon = "", askClosedIcon
+	}
+	head = append(head, sdui.StrongText(title))
+	if d.Line != "" {
+		head = append(head, sdui.WithLines(sdui.MutedText(d.Line), 1))
+	}
+	head = append(head, sdui.Spacer())
+	if d.Next != nil {
+		label, variant := d.Next.Label, sdui.VariantGhost
+		if rest, ok := strings.CutPrefix(label, askNextLead); ok {
+			head = append(head, sdui.MutedText(strings.TrimSpace(askNextLead)))
+			label, variant = askNextArrow+rest, sdui.VariantPrimary
+		}
+		next := sdui.WithShortcut(sdui.WithVariant(sdui.WithAction(sdui.Button(askOpNode(sid, d.Request, askNextOp), label, ""), actAskOp), variant), askNextCombo)
+		head = append(head, next)
+	}
+	for _, act := range d.Actions {
+		b := askActionNode(askOpNode(sid, d.Request, act.Op), act, sdui.VariantGhost)
+		if act.Op == opUndo {
+			b = sdui.WithYieldsToText(sdui.WithShortcut(b, askUndoCombo))
+		}
+		head = append(head, b)
+	}
+	if d.Close {
+		head = append(head, sdui.WithIconOnly(sdui.WithVariant(sdui.WithAction(sdui.Button(askOpNode(sid, d.Request, opSentSeen), askCloseWord, "xmark"), actAskOp), sdui.VariantGhost)))
+	}
+	n := sdui.Card(tone, icon, sdui.WithTwoRows(sdui.HStack(head...)))
+	n.ID = askOpenNode(sid, d.Request, "dock")
+	return n
+}
+
+func askComposerProps(p *sdui.ComposerProps, c *askComposerView) {
+	if c == nil {
+		return
+	}
+	p.SendLabel, p.Caption = c.Send, c.Caption
+	if c.Chip != "" {
+		p.Lead = &sdui.ComposerLead{Text: c.Chip, Action: actAskReopen, Help: askReopenWord}
+	}
 }
 
 func (a *app) askLeftLoad(ctx context.Context, p *workspaceUI, workspace string) error {

@@ -67,6 +67,11 @@ struct DocumentNodeView: View {
         .onChange(of: AskAnchor(node)) {
             if asks { moveToAnchor(key) }
         }
+        .keyMonitor(active: DocumentAsk.rejects(content.ask)) { event in
+            guard AskDocFocus.rejects(event) else { return false }
+            ask.menu("reject")
+            return true
+        }
         .overlay(alignment: .topTrailing) {
             if !fit, let find, find.visible {
                 DocumentFindBar(find: find)
@@ -119,6 +124,12 @@ enum AskDocFocus {
             view = current.superview
         }
         return false
+    }
+
+    static func rejects(_ event: NSEvent) -> Bool {
+        let responder = event.window?.firstResponder
+        let chord = event.modifierFlags.intersection([.command, .control, .option, .shift])
+        return event.keyCode == 7 && chord == .option && !owns(responder) && !(responder is NSText)
     }
 
     static func passes(_ event: NSEvent) -> Bool {

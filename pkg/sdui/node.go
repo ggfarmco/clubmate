@@ -352,6 +352,15 @@ type ComposerProps struct {
 	Draft       *ComposerDraft
 	Suggestion  string
 	Continue    string
+	SendLabel   string
+	Caption     string
+	Lead        *ComposerLead
+}
+
+type ComposerLead struct {
+	Text   string `json:"text"`
+	Action string `json:"action"`
+	Help   string `json:"help,omitempty"`
 }
 
 type ComposerDraft struct {
@@ -1285,6 +1294,11 @@ func Composer(id string, p ComposerProps) Node {
 	props = withOptional(props, "context", p.Context)
 	props = withOptional(props, "suggestion", p.Suggestion)
 	props = withOptional(props, "continue", p.Continue)
+	props = withOptional(props, "sendLabel", p.SendLabel)
+	props = withOptional(props, "caption", p.Caption)
+	if p.Lead != nil {
+		props["lead"] = *p.Lead
+	}
 	if p.Draft != nil {
 		props["draft"] = *p.Draft
 	}
@@ -1326,6 +1340,14 @@ func WithVariant(n Node, variant string) Node {
 
 func WithShortcut(n Node, combo string) Node {
 	return withProp(n, "shortcut", combo)
+}
+
+func WithYieldsToText(n Node) Node {
+	return withProp(n, "yieldsToText", true)
+}
+
+func WithCountdown(n Node, until time.Time, total time.Duration) Node {
+	return withProp(n, "countdown", map[string]any{"until": until.UnixMilli(), "total": total.Milliseconds()})
 }
 
 func WithPill(n Node, detail, tone string) Node {

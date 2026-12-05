@@ -281,6 +281,14 @@ struct ProgressNodeView: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
+        if let countdown = node.props["countdown"]?.objectValue, let until = countdown["until"]?.numberValue, let total = countdown["total"]?.numberValue, total > 0 {
+            CountdownRing(until: Date(timeIntervalSince1970: until / 1000), total: total / 1000, tone: theme.tone(node.string("tone")) ?? theme.accent)
+        } else {
+            bar
+        }
+    }
+
+    @ViewBuilder private var bar: some View {
         let total = node.props["total"]?.numberValue ?? 0
         let fraction = total > 0 ? min(1, max(0, (node.props["value"]?.numberValue ?? 0) / total)) : 0
         GeometryReader { proxy in
@@ -294,6 +302,30 @@ struct ProgressNodeView: View {
         .frame(height: 4)
         .accessibilityElement()
         .accessibilityValue("\((node.props["value"]?.numberValue ?? 0).formatted()) of \(total.formatted())")
+    }
+}
+
+struct CountdownRing: View {
+    let until: Date
+    let total: TimeInterval
+    let tone: Color
+
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 30)) { context in
+            let left = min(1, max(0, until.timeIntervalSince(context.date) / total))
+            ZStack {
+                Circle().stroke(theme.hover, lineWidth: 2)
+                Circle()
+                    .trim(from: 0, to: left)
+                    .stroke(tone, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+            }
+            .frame(width: theme.uiSize, height: theme.uiSize)
+        }
+        .accessibilityElement()
+        .accessibilityLabel("Time left")
     }
 }
 

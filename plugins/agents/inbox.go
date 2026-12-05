@@ -34,6 +34,7 @@ type inboxEntry struct {
 	Words string
 	Point string
 	Open  bool
+	Own   bool
 	Since time.Time
 	Key   string
 }
@@ -99,6 +100,7 @@ func inboxEntries(infos []sessionInfo) []inboxEntry {
 			continue
 		}
 		entry.ID, entry.Run, entry.Gate = info.ID, info.Kind == kindRun, info.Kind == kindGate
+		entry.Own = askHeaderWord(info.record) == askHeaderWhy
 		if entry.Gate {
 			entry.Label, entry.Words, entry.Point = info.Title, info.RowDetail, info.gatePoint
 		}

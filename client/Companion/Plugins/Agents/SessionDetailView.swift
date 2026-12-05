@@ -58,6 +58,7 @@ struct SessionDetailView: View {
     @State private var showingTour = false
     @State private var stepping: String?
     @State private var columnWidth = 0.0
+    @State private var askToast: String?
 
     private static let pairedWidth = 520.0
     private static let tourPaneWidth = 960.0
@@ -146,6 +147,20 @@ struct SessionDetailView: View {
             defer { store.unwatch(sessionID) }
             while !Task.isCancelled { try? await Task.sleep(for: .seconds(3600)) }
         }
+        .onChange(of: transcript?.askDraft, initial: true) { _, next in
+            guard let next, store.askOnce.take("draft/" + next.id), draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+            draft = next.text
+        }
+        .onChange(of: transcript?.askNotice, initial: true) { _, next in
+            if case .askDoc(let doc, _) = navigation.path.last?.destination, doc == sessionID { return }
+            guard let next, store.askOnce.take("notice/" + next.id) else { return }
+            withAnimation { askToast = next.text }
+        }
+        .onChange(of: store.askFocus, initial: true) { _, id in
+            guard id == sessionID else { return }
+            store.askFocus = nil
+            composerFocused = true
+        }
         .onChange(of: session?.composerDraft, initial: true) { _, next in
             guard let next else { return }
             if let text = next.apply(local: draft, seen: draftSeen) { draft = text }
@@ -185,7 +200,7 @@ struct SessionDetailView: View {
         let entries = store.entries(sessionID)
         let session = store.session(sessionID)
         let repos = store.repos(sessionID)
-        let screen = SessionScreen(entries: entries, session: session, request: store.request(sessionID), repos: repos, askBar: transcript?.askBar)
+        let screen = SessionScreen(entries: entries, session: session, request: store.request(sessionID), repos: repos, askBar: transcript?.askBar, askDock: transcript?.askDock)
         let blocked = context.connection.blocked
         let queued = store.queue?.item(sessionID)
         let rows = screen.rows
@@ -350,6 +365,7 @@ struct SessionDetailView: View {
             } : nil)
             .environment(\.openDoc, docOpener)
             .environment(\.openAskDoc, Opener(key: "\(context.connection.computer.id)/\(store.workspace)/\(sessionID)/ask") { request in openAskDoc(request) })
+            .environment(\.askDocAct, askDocActor(blocked))
             .environment(\.foldScope, sessionID)
             .environment(\.openTask, taskOpener)
             .environment(\.openSession, Opener(key: "\(context.connection.computer.id)/\(store.workspace)/\(sessionID)") { id in reachSession(id) })
@@ -439,6 +455,8 @@ struct SessionDetailView: View {
                     if leader {
                         CursorNote(text: TranscriptLeader.whichKey, id: "transcript.leader")
                             .transition(.opacity)
+                    } else if let askToast {
+                        askNote(askToast)
                     } else if let newNote {
                         CursorNote(text: newNote, id: "transcript.newer")
                             .transition(.opacity)
@@ -486,8 +504,8 @@ struct SessionDetailView: View {
                                 QuestionCard(question: question, agentName: session.agentName, subagent: session.parentSession != nil)
                             case .onMac(let text):
                                 AnswerOnMacRow(text: text)
-                            case .askDoc(let bar):
-                                AskDocBarView(bar: bar) { openAskDoc(bar.request) }
+                            case .askDoc, .askDock:
+                                askDocDock(dock)
                             case .connect(let card):
                                 ConnectRepoCard(card: card, blocked: blocked, canQueue: context.connection.queues, queued: queued?.request == card.request ? queued : nil, queuedLine: context.connection.queuedLine, draft: Binding(get: { store.connectDraft(card.request) }, set: { store.setConnectDraft($0, request: card.request) })) { answers in
                                     do {
@@ -581,7 +599,7 @@ struct SessionDetailView: View {
                 if stopInHeader {
                     ToolbarItem(placement: .principal) {
                         PadHeader(title: session.displayTitle) {
-                            TimelineView(.periodic(from: .now, by: 30)) { timeline in
+                            TimelineView(.periodic(from: .now, by: SessionHeader.tick(session))) { timeline in
                                 SessionHeader.subtitle(session, mac: context.model.tag(context.connection.computer.id), mode: true, now: timeline.date)
                                     + (transcript?.tour.map { Text(" · " + $0.stepLabel).foregroundStyle(Color.captionInk) } ?? Text(""))
                             }
@@ -984,6 +1002,11 @@ struct SessionDetailView: View {
         return context.model.docs(computer: context.connection.computer.id, workspace: store.workspace, session: sessionID)
     }
 
+    private func askDocActor(_ blocked: String?) -> AskDocAct? {
+        guard blocked == nil else { return nil }
+        return AskDocAct(key: "\(context.connection.computer.id)/\(store.workspace)/\(sessionID)/act") { request, action in askAct(request, action) }
+    }
+
     private var docOpener: Opener? {
         guard context.connection.supports(DocsCommand.read) else { return nil }
         return Opener(key: "\(context.connection.computer.id)/\(store.workspace)/\(sessionID)") { path in open(doc: path) }
@@ -1038,6 +1061,57 @@ struct SessionDetailView: View {
         navigation.push(.askDoc(session: sessionID, request: request), from: navigation.origin())
     }
 
+    private func openAskDocOnce(_ request: String) {
+        if case .askDoc = navigation.path.last?.destination { return }
+        openAskDoc(request)
+    }
+
+    private func askNote(_ text: String) -> some View {
+        CursorNote(text: text, id: "askdoc.notice")
+            .transition(.opacity)
+            .task(id: text) {
+                try? await Task.sleep(for: .seconds(4))
+                withAnimation { askToast = nil }
+            }
+    }
+
+    @ViewBuilder private func askDocDock(_ dock: SessionDock) -> some View {
+        switch dock {
+        case .askDoc(let bar):
+            AskDocBarView(bar: bar) { openAskDoc(bar.request) }
+        case .askDock(let dock):
+            askDockView(dock)
+        default:
+            EmptyView()
+        }
+    }
+
+    private func askDockView(_ dock: AskDock) -> some View {
+        AskDockView(dock: dock, keys: horizontalSizeClass == .regular, undoKey: draft.isEmpty && cardField == nil) { action in
+            askAct(dock.request, action)
+        } next: { id in
+            navigation.openSession(id)
+        } close: {
+            askAct(dock.request, AskAction(op: "sentSeen", label: ""))
+        }
+        .id("askdock/" + dock.request)
+    }
+
+    private func askAct(_ request: String, _ action: AskAction) {
+        if action.op == "undo" { openAskDocOnce(request) }
+        perform {
+            try await store.askOp(AskDocKey(session: sessionID, request: request), action.op)
+            switch action.op {
+            case "reopen":
+                openAskDocOnce(request)
+            case "change":
+                if let copy = store.askDocWaiting(sessionID, besides: request) { openAskDocOnce(copy) }
+            default:
+                break
+            }
+        }
+    }
+
     private func openWaiting(_ card: DocCard) {
         open(doc: card.path)
         guard context.connection.supports(AgentCommand.docSeen) else { return }
@@ -1087,6 +1161,8 @@ struct SessionDetailView: View {
             sending: sending,
             wide: stopInHeader,
             hint: answersGoWith(screen) ? "Your answers go with it" : quizPlaceholder(screen),
+            ask: store.transcripts[sessionID]?.askComposer,
+            askChipClose: { request in perform { try await store.askOp(AskDocKey(session: sessionID, request: request), "reopen") } },
             trailing: session.isAside ? "Plan" : nil,
             reopen: { action in
                 perform {
@@ -1406,7 +1482,7 @@ struct SessionDetailView: View {
         let attached = attachments
         guard !text.isEmpty || !attached.isEmpty else { return }
         let typed = draft
-        let screen = SessionScreen(entries: store.entries(sessionID), session: store.session(sessionID), request: store.request(sessionID), repos: store.repos(sessionID), askBar: store.transcripts[sessionID]?.askBar)
+        let screen = SessionScreen(entries: store.entries(sessionID), session: store.session(sessionID), request: store.request(sessionID), repos: store.repos(sessionID), askBar: store.transcripts[sessionID]?.askBar, askDock: store.transcripts[sessionID]?.askDock)
         if case .quiz(let quiz) = screen.dock, attached.isEmpty {
             let local = store.quizDraft(quiz.request).rating
             guard quiz.confidence?.needsRating != true || local != nil else {
@@ -1569,7 +1645,7 @@ struct SessionHeader: View {
             Text(session.displayTitle)
                 .font(.headline)
                 .lineLimit(1)
-            TimelineView(.periodic(from: .now, by: 30)) { timeline in
+            TimelineView(.periodic(from: .now, by: Self.tick(session))) { timeline in
                 (Self.subtitle(session, mac: mac, now: timeline.date) + (step.map { Text(" · " + $0).foregroundStyle(Color.captionInk) } ?? Text("")))
                     .font(.footnote)
                     .lineLimit(1)
@@ -1579,8 +1655,16 @@ struct SessionHeader: View {
         .accessibilityElement(children: .combine)
     }
 
+    static func tick(_ session: AgentSession) -> TimeInterval {
+        session.askHoldUntil == nil ? 30 : 1
+    }
+
     static func subtitle(_ session: AgentSession, mac: MacTag?, mode: Bool = false, now: Date) -> Text {
         let detail = [session.headerDetail, (mode ? session.shareDetail : session.shareLabel) ?? "", mode ? session.modeLabel ?? "" : ""].filter { !$0.isEmpty }.joined(separator: " · ")
+        if let word = session.askHeader(now: now) {
+            return Text(word).foregroundStyle(session.askHoldUntil == nil ? Color.warningInk : Color.accent)
+                + (mac != nil || !detail.isEmpty ? Text(" · ") + mac.lead(detail) : Text("")).foregroundStyle(Color.captionInk)
+        }
         if let wait = session.slotHeaderLine(whole: mode, now: now) {
             return Text(wait).foregroundStyle(Color.captionInk)
                 + (mac != nil || !detail.isEmpty ? Text(" · ") + mac.lead(detail) : Text("")).foregroundStyle(Color.captionInk)
@@ -1773,6 +1857,8 @@ struct ComposerView: View {
     let sending: Bool
     var wide = false
     var hint: String?
+    var ask: AskComposer?
+    var askChipClose: (String) -> Void = { _ in }
     var trailing: String?
     var reopen: (FailureAction) -> Void = { _ in }
     var continued: HandoffNext?
@@ -1913,24 +1999,29 @@ struct ComposerView: View {
                         .fileImporter(isPresented: $choosingFiles, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
                             if case .success(let urls) = result { addFiles(urls) }
                         }
-                        ComposerTextView(text: $draft, caret: caret, focused: $focused, placeholder: placeholder, enabled: enabled, pasteImage: paste, escape: escape, go: go)
-                            .overlay(alignment: .topLeading) {
-                                if draft.isEmpty {
-                                    Text(placeholder)
-                                        .foregroundStyle(Color(uiColor: .placeholderText))
-                                        .lineLimit(1)
-                                        .allowsHitTesting(false)
-                                        .accessibilityHidden(true)
-                                }
+                        VStack(alignment: .leading, spacing: 6) {
+                            if let ask, let chip = ask.chip {
+                                AskComposerChip(text: chip) { askChipClose(ask.request) }
                             }
-                            .overlay(alignment: .trailing) {
-                                if let trailing, draft.isEmpty {
-                                    Text(trailing)
-                                        .font(.caption)
-                                        .foregroundStyle(Color.captionInk)
-                                        .allowsHitTesting(false)
+                            ComposerTextView(text: $draft, caret: caret, focused: $focused, placeholder: placeholder, enabled: enabled, pasteImage: paste, escape: escape, go: go)
+                                .overlay(alignment: .topLeading) {
+                                    if draft.isEmpty {
+                                        Text(placeholder)
+                                            .foregroundStyle(Color(uiColor: .placeholderText))
+                                            .lineLimit(1)
+                                            .allowsHitTesting(false)
+                                            .accessibilityHidden(true)
+                                    }
                                 }
-                            }
+                                .overlay(alignment: .trailing) {
+                                    if let trailing, draft.isEmpty {
+                                        Text(trailing)
+                                            .font(.caption)
+                                            .foregroundStyle(Color.captionInk)
+                                            .allowsHitTesting(false)
+                                    }
+                                }
+                        }
                             .padding(.horizontal, 16)
                             .padding(.vertical, 11)
                             .glassEffect(.regular, in: .rect(cornerRadius: 22))
@@ -1943,11 +2034,11 @@ struct ComposerView: View {
                     if let suggestion = session?.suggestion, draft.isEmpty, attachments.isEmpty, blocked == nil {
                         SuggestedPrompt(text: suggestion) { draft = suggestion }
                     }
-                    if let caption = blocked ?? sizeCaption ?? session?.composerCaption(stopInHeader: wide) {
+                    if let caption = blocked ?? sizeCaption ?? ask?.caption ?? session?.composerCaption(stopInHeader: wide) {
                         Text(caption)
                             .font(.caption)
                             .foregroundStyle(Color.captionInk)
-                            .lineLimit(1)
+                            .lineLimit(ask?.caption == nil ? 1 : 2)
                             .padding(.leading, 4)
                     }
                 }
@@ -1989,7 +2080,7 @@ struct ComposerView: View {
         .buttonStyle(.glassProminent)
         .buttonBorderShape(.circle)
         .disabled(!canSend || empty || sending || importing > 0 || attachedBytes > ComposerAttachment.maxBytes)
-        .accessibilityLabel(session?.sendLabel ?? "Send")
+        .accessibilityLabel(ask?.send ?? session?.sendLabel ?? "Send")
     }
 
     private func insertDictation() {
@@ -2140,5 +2231,35 @@ private struct CursorWatch: ViewModifier {
             .sheet(isPresented: $keysShown) {
                 PaneKeysSheet { keysShown = false }
             }
+    }
+}
+
+struct AskComposerChip: View {
+    let text: String
+    let close: () -> Void
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text(text)
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(Color.warningInk)
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.vertical, 2)
+            Button("Reopen doc", systemImage: "xmark", action: close)
+                .labelStyle(.iconOnly)
+                .font(.caption2.weight(.bold))
+                .foregroundStyle(Color.warningInk)
+                .buttonStyle(.plain)
+                .frame(minWidth: 24, minHeight: 24)
+                .contentShape(.rect)
+                .accessibilityIdentifier("askdoc.chip.close")
+        }
+        .padding(.leading, 10)
+        .padding(.trailing, 4)
+        .background(Color.warning.opacity(0.14), in: .rect(cornerRadius: 12))
+        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.warning.opacity(0.55), lineWidth: 1))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("askdoc.chip")
     }
 }

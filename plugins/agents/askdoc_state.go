@@ -23,6 +23,8 @@ const (
 	askAnswered  = "answered"
 	askDismissed = "dismissed"
 	askCancelled = "cancelled"
+	askHeld      = "held"
+	askRejected  = "rejected"
 
 	askSingle = "single"
 	askMulti  = "multi"
@@ -45,6 +47,13 @@ const (
 	opMermaidError = "mermaidError"
 	opOpenFile     = "openFile"
 	opCopy         = "copy"
+	opUndo         = "undo"
+	opSendNow      = "sendNow"
+	opReject       = "reject"
+	opReopen       = "reopen"
+	opChange       = "change"
+	opCancelChange = "cancelChange"
+	opSentSeen     = "sentSeen"
 
 	askRequestPrefix = "ask-"
 	askCommentPrefix = "c"
@@ -65,6 +74,10 @@ var (
 	errAskExcerpt   = errors.New("not an excerpt of this ask doc")
 	errAskAsideTo   = errors.New("an aside of this ask doc goes to its first target or to the doc's note")
 	errAskAsideAnch = errors.New("an aside of an ask doc needs a question, an option or a block")
+	errAskNotHeld   = errors.New("this ask doc is not being sent")
+	errAskNoReject  = errors.New("this ask doc is not closed for a reason")
+	errAskNoChange  = errors.New("the answers of this ask doc can not change now")
+	errAskSame      = errors.New("no answer changed")
 )
 
 type askEvent struct {
@@ -101,12 +114,13 @@ type askComment struct {
 }
 
 type askDocPayload struct {
-	Request string           `json:"request"`
-	Title   string           `json:"title"`
-	Path    string           `json:"path"`
-	Source  string           `json:"source"`
-	Doc     docrender.AskDoc `json:"doc"`
-	Carry   *askCarry        `json:"carry,omitempty"`
+	Request  string           `json:"request"`
+	Title    string           `json:"title"`
+	Path     string           `json:"path"`
+	Source   string           `json:"source"`
+	Doc      docrender.AskDoc `json:"doc"`
+	Carry    *askCarry        `json:"carry,omitempty"`
+	ChangeOf string           `json:"changeOf,omitempty"`
 }
 
 type askPicked struct {
@@ -115,33 +129,40 @@ type askPicked struct {
 }
 
 type askClosed struct {
-	Request string `json:"request"`
-	State   string `json:"state"`
-	Prompt  string `json:"prompt,omitempty"`
-	Reason  string `json:"reason,omitempty"`
-	By      string `json:"by,omitempty"`
-	Other   bool   `json:"other,omitempty"`
+	Request   string    `json:"request"`
+	State     string    `json:"state"`
+	Prompt    string    `json:"prompt,omitempty"`
+	Reason    string    `json:"reason,omitempty"`
+	By        string    `json:"by,omitempty"`
+	Other     bool      `json:"other,omitempty"`
+	HoldUntil time.Time `json:"holdUntil,omitzero"`
 }
 
 type askDocState struct {
-	Request  string
-	Title    string
-	Path     string
-	Doc      docrender.AskDoc
-	At       time.Time
-	ClosedAt time.Time
-	Turn     int
-	Rev      int
-	State    string
-	Prompt   string
-	Reason   string
-	By       string
-	Other    bool
-	Answers  map[string]askAnswer
-	Comments []askComment
-	NextNote int
-	DocNote  string
-	Mermaid  map[string]string
+	Request   string
+	Title     string
+	Path      string
+	Doc       docrender.AskDoc
+	At        time.Time
+	ClosedAt  time.Time
+	Turn      int
+	Rev       int
+	State     string
+	Prompt    string
+	Reason    string
+	By        string
+	Other     bool
+	HoldUntil time.Time
+	ChangeOf  string
+	Base      string
+	ChangedAt time.Time
+	SentTurn  int
+	Rejected  bool
+	Answers   map[string]askAnswer
+	Comments  []askComment
+	NextNote  int
+	DocNote   string
+	Mermaid   map[string]string
 }
 
 func (d *askDocState) clone() *askDocState {
@@ -154,6 +175,10 @@ func (d *askDocState) clone() *askDocState {
 
 func (d *askDocState) waits() bool {
 	return d.State == askWaiting
+}
+
+func (d *askDocState) held() bool {
+	return d.State == askHeld
 }
 
 func (d *askDocState) question(id string) (docrender.AskQuestion, bool) {
@@ -364,8 +389,14 @@ func (s *session) applyAskDoc(e envelope) {
 	if _, found := s.askDocFor(p.Request); found != nil {
 		return
 	}
-	d := &askDocState{Request: p.Request, Title: p.Title, Path: p.Path, Doc: p.Doc, At: e.TS, Turn: e.Turn, Rev: 1, State: askWaiting, Answers: map[string]askAnswer{}}
+	d := &askDocState{Request: p.Request, Title: p.Title, Path: p.Path, Doc: p.Doc, At: e.TS, Turn: e.Turn, Rev: 1, State: askWaiting, Answers: map[string]askAnswer{}, ChangeOf: p.ChangeOf}
 	d.seed(p.Carry)
+	if p.ChangeOf != "" && p.Carry != nil && len(p.Carry.From) > 0 {
+		d.Base = p.Carry.From[0]
+		if _, base := s.askDocFor(d.Base); base != nil {
+			d.NextNote = base.NextNote
+		}
+	}
 	s.askDocs = append(s.askDocs, d)
 	s.upsert(entryAskDoc, p.Request, e.Turn).AskDoc = &askDocEntry{Request: p.Request}
 	s.syncAskDocs()
@@ -387,27 +418,47 @@ func (s *session) applyAskClosed(e envelope) {
 		return
 	}
 	_, d := s.askDocFor(p.Request)
-	if d != nil && p.State == askWaiting && !d.waits() {
-		d.State, d.Prompt, d.Reason, d.ClosedAt = askWaiting, "", "", time.Time{}
-		d.Rev++
-		s.touchAskDoc(p.Request)
-		s.syncAskDocs()
+	if d == nil || !d.closesTo(p.State) {
 		return
 	}
-	if d != nil && p.State == askCancelled && d.State != askCancelled {
-		d.State, d.Prompt, d.Reason, d.By, d.Other, d.ClosedAt = askCancelled, "", "", p.By, p.Other, e.TS
-		d.Rev++
-		s.touchAskDoc(p.Request)
-		s.syncAskDocs()
-		return
+	switch p.State {
+	case askWaiting:
+		d.State, d.Prompt, d.Reason, d.ClosedAt, d.HoldUntil, d.Rejected = askWaiting, "", "", time.Time{}, time.Time{}, false
+	case askCancelled:
+		d.State, d.Prompt, d.Reason, d.By, d.Other, d.ClosedAt, d.HoldUntil = askCancelled, "", "", p.By, p.Other, e.TS, time.Time{}
+	case askHeld:
+		d.State, d.Prompt, d.HoldUntil, d.ClosedAt = askHeld, p.Prompt, p.HoldUntil, e.TS
+	case askRejected:
+		d.State, d.Rejected, d.ClosedAt = askRejected, true, e.TS
+	case askAnswered:
+		d.State, d.Prompt, d.ClosedAt, d.HoldUntil, d.SentTurn = askAnswered, p.Prompt, e.TS, time.Time{}, e.Turn
+		if _, orig := s.askDocFor(d.ChangeOf); orig != nil {
+			orig.ChangedAt = e.TS
+			orig.Rev++
+			s.touchAskDoc(orig.Request)
+		}
+	default:
+		d.State, d.Prompt, d.Reason, d.ClosedAt = p.State, p.Prompt, p.Reason, e.TS
 	}
-	if d == nil || !d.waits() {
-		return
-	}
-	d.State, d.Prompt, d.Reason, d.ClosedAt = p.State, p.Prompt, p.Reason, e.TS
 	d.Rev++
 	s.touchAskDoc(p.Request)
 	s.syncAskDocs()
+}
+
+func (d *askDocState) closesTo(state string) bool {
+	switch state {
+	case askWaiting:
+		return !d.waits()
+	case askCancelled:
+		return d.State != askCancelled
+	case askHeld, askRejected:
+		return d.waits()
+	case askAnswered:
+		return d.waits() || d.held()
+	case askDismissed:
+		return d.waits() || d.State == askRejected
+	}
+	return false
 }
 
 func (s *session) touchAskDoc(request string) {
@@ -427,15 +478,26 @@ func (s *session) askDocFor(request string) (int, *askDocState) {
 func (s *session) syncAskDocs() {
 	var ids []string
 	questions := 0
+	rejected := false
+	s.rec.AskHoldUntil = time.Time{}
 	for _, d := range s.askDocs {
-		if d.waits() {
+		switch {
+		case d.waits() && d.ChangeOf == "":
 			ids = append(ids, d.Request)
 			questions += len(d.Doc.Questions)
+		case d.State == askRejected:
+			ids = append(ids, d.Request)
+			rejected = true
+		case d.held():
+			s.rec.AskHoldUntil = d.HoldUntil
 		}
 	}
 	s.rec.AskDocs = ids
 	s.rec.AskDocLine = ""
-	if questions > 0 {
+	switch {
+	case rejected:
+		s.rec.AskDocLine = askWriteWhy
+	case questions > 0:
 		s.rec.AskDocLine = counted(questions, "question")
 	}
 }

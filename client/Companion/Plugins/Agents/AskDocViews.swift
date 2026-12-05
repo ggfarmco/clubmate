@@ -15,6 +15,23 @@ extension EnvironmentValues {
     }
 }
 
+struct AskDocAct: Equatable {
+    let key: String
+    let run: @MainActor (String, AskAction) -> Void
+
+    @MainActor func callAsFunction(_ request: String, _ action: AskAction) {
+        run(request, action)
+    }
+
+    static func == (a: Self, b: Self) -> Bool {
+        a.key == b.key
+    }
+}
+
+extension EnvironmentValues {
+    @Entry var askDocAct: AskDocAct?
+}
+
 struct AskAsideSpot: Equatable {
     let doc: Destination
     let aside: String
@@ -46,12 +63,13 @@ struct AskDots: View {
 struct AskDocEntryView: View {
     let entry: AskDocEntry
     @Environment(\.openAskDoc) private var openAskDoc
+    @Environment(\.askDocAct) private var act
 
     var body: some View {
         if let card = entry.card {
             AskDocCardView(card: card) { openAskDoc?(entry.request) }
         } else if let record = entry.record {
-            AskDocRecordView(record: record) { openAskDoc?(entry.request) }
+            AskDocRecordView(record: record, act: act.map { act in { act(entry.request, $0) } }) { openAskDoc?(entry.request) }
         }
     }
 }
@@ -102,14 +120,35 @@ struct AskDocCardView: View {
 
 struct AskDocRecordView: View {
     let record: AskDocEntry.Record
+    var act: ((AskAction) -> Void)?
     let open: () -> Void
     @State private var showingPrompt = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(record.head)
-                .font(.subheadline.weight(.semibold))
-                .lineLimit(2)
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                headline
+                    .font(.subheadline.weight(.semibold))
+                    .lineLimit(2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if let act {
+                    ForEach(record.actions) { action in
+                        Button(action.label, systemImage: AskActionGlyph.symbol(action.op)) { act(action) }
+                            .font(.footnote.weight(.semibold))
+                            .buttonStyle(.glass)
+                            .controlSize(.small)
+                            .lineLimit(1)
+                            .fixedSize()
+                            .accessibilityIdentifier("askdoc.record." + action.op)
+                    }
+                }
+            }
+            if let subhead = record.subhead {
+                Text(subhead)
+                    .font(.footnote)
+                    .foregroundStyle(Color.captionInk)
+                    .accessibilityIdentifier("askdoc.record.subhead")
+            }
             if let reason = record.reason {
                 Text("“\(reason)”")
                     .font(.footnote)
@@ -183,6 +222,195 @@ struct AskDocRecordView: View {
     }
 }
 
+enum AskActionGlyph {
+    static func symbol(_ op: String) -> String {
+        switch op {
+        case "undo": "arrow.uturn.backward"
+        case "change": "pencil"
+        case "reopen": "doc.text"
+        default: "circle"
+        }
+    }
+}
+
+extension AskDocRecordView {
+    @ViewBuilder fileprivate var headline: some View {
+        if record.held {
+            TimelineView(.periodic(from: .now, by: 1)) { timeline in
+                Label(record.headline(now: timeline.date), systemImage: "paperplane")
+                    .monospacedDigit()
+            }
+        } else if record.state == "rejected" {
+            Label(record.headline(now: .now), systemImage: "xmark.circle")
+        } else {
+            Text(record.headline(now: .now))
+        }
+    }
+}
+
+struct AskDockView: View {
+    let dock: AskDock
+    let keys: Bool
+    let undoKey: Bool
+    let act: (AskAction) -> Void
+    let next: (String) -> Void
+    let close: () -> Void
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            row(wide: true)
+            row(wide: false)
+        }
+        .font(.subheadline.weight(.semibold))
+        .padding(.leading, 14)
+        .padding(.trailing, 8)
+        .frame(minHeight: 56)
+        .glassEffect(.regular, in: .capsule)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("askdoc.dock." + dock.kind.rawValue)
+    }
+
+    private func row(wide: Bool) -> some View {
+        HStack(spacing: 10) {
+            lead
+            lines(wide: wide)
+                .layoutPriority(1)
+            Spacer(minLength: 4)
+            if let target = dock.next, wide || dock.kind != .held {
+                nextButton(target, wide: wide)
+            }
+            ForEach(dock.actions) { action in
+                actionButton(action, wide: wide)
+            }
+            if dock.close {
+                Button("Close", systemImage: "xmark", action: close)
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.plain)
+                    .frame(width: 36, height: 36)
+                    .contentShape(.rect)
+                    .accessibilityIdentifier("askdoc.dock.close")
+            }
+        }
+    }
+
+    @ViewBuilder private var lead: some View {
+        switch dock.kind {
+        case .held:
+            TimelineView(.animation(minimumInterval: 1.0 / 15)) { timeline in
+                ZStack {
+                    Circle().stroke(Color.accentLineSoft, lineWidth: 3)
+                    Circle()
+                        .trim(from: 0, to: dock.left(now: timeline.date))
+                        .stroke(Color.accent, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                }
+                .frame(width: 20, height: 20)
+            }
+            .accessibilityHidden(true)
+        case .sent:
+            Image(systemName: "checkmark")
+                .foregroundStyle(Color.successInk)
+                .accessibilityHidden(true)
+        case .reason, .other:
+            Image(systemName: "xmark.circle")
+                .foregroundStyle(Color.captionInk)
+                .accessibilityHidden(true)
+        }
+    }
+
+    @ViewBuilder private func lines(wide: Bool) -> some View {
+        if dock.kind == .held {
+            VStack(alignment: .leading, spacing: 2) {
+                TimelineView(.periodic(from: .now, by: 1)) { timeline in
+                    Text(dock.headline(now: timeline.date, narrow: !wide))
+                        .monospacedDigit()
+                        .lineLimit(2)
+                }
+                if let line = dock.line {
+                    secondLine(line)
+                        .lineLimit(2)
+                }
+            }
+        } else {
+            let parts = dock.title.components(separatedBy: " · ")
+            let rest = parts.count > 1 ? parts.dropFirst().joined(separator: " · ") : nil
+            VStack(alignment: .leading, spacing: 2) {
+                Text(parts.first ?? "")
+                    .lineLimit(1)
+                if let second = dock.next?.line ?? rest {
+                    secondLine(second)
+                        .lineLimit(1)
+                }
+            }
+        }
+    }
+
+    private func secondLine(_ text: String) -> some View {
+        Text(text)
+            .font(.caption)
+            .foregroundStyle(Color.captionInk)
+            .accessibilityIdentifier("askdoc.dock.line")
+    }
+
+    @ViewBuilder private func nextButton(_ target: AskDock.Next, wide: Bool) -> some View {
+        let button = Button { next(target.session) } label: {
+            if wide, dock.kind == .held {
+                Text(target.label)
+            } else {
+                Label("Next", systemImage: "arrow.right")
+                    .labelStyle(TrailingIcon())
+            }
+        }
+        .lineLimit(1)
+        .fixedSize()
+        .keyboardShortcut("n", modifiers: .option)
+        .accessibilityLabel(target.label)
+        .accessibilityIdentifier("askdoc.dock.next")
+        if dock.kind == .sent {
+            button.buttonStyle(.glassProminent)
+        } else {
+            button.buttonStyle(.glass)
+        }
+    }
+
+    @ViewBuilder private func actionButton(_ action: AskAction, wide: Bool) -> some View {
+        switch action.op {
+        case "undo":
+            Button { act(action) } label: {
+                HStack(spacing: 6) {
+                    Label(action.label, systemImage: AskActionGlyph.symbol(action.op))
+                    if keys, let key = action.key {
+                        Text(key)
+                            .font(.caption)
+                            .foregroundStyle(Color.captionInk)
+                            .accessibilityHidden(true)
+                    }
+                }
+            }
+            .buttonStyle(.glass)
+            .lineLimit(1)
+            .fixedSize()
+            .keyboardShortcut(undoKey ? KeyboardShortcut("z", modifiers: .command) : nil)
+            .accessibilityLabel(action.label)
+            .accessibilityIdentifier("askdoc.dock.undo")
+        case "reopen":
+            Button(action.label) { act(action) }
+                .buttonStyle(.glass)
+                .lineLimit(1)
+                .fixedSize()
+                .accessibilityIdentifier("askdoc.dock.reopen")
+        default:
+            Button(action.label) { act(action) }
+                .buttonStyle(.plain)
+                .lineLimit(1)
+                .fixedSize()
+                .padding(.horizontal, 6)
+                .frame(minHeight: 36)
+                .accessibilityIdentifier("askdoc.dock." + action.op)
+        }
+    }
+}
+
 struct AskDocBarView: View {
     let bar: AskBar
     let open: () -> Void
@@ -230,6 +458,8 @@ struct AskAnswerBar: View {
     let skip: () -> Void
     let nextSession: () -> Void
     let back: () -> Void
+    var change: AskDocState.Change?
+    var cancel: () -> Void = {}
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
@@ -268,7 +498,7 @@ struct AskAnswerBar: View {
                 openLines(wide: wide)
                     .layoutPriority(1)
                 Spacer(minLength: 4)
-                if wide, footer.canSkip, let skip = footer.skip {
+                if wide, change == nil, footer.canSkip, let skip = footer.skip {
                     Button(skip, action: self.skip)
                         .buttonStyle(.plain)
                         .font(.subheadline)
@@ -287,6 +517,25 @@ struct AskAnswerBar: View {
                     .fixedSize()
                     .accessibilityLabel(step.label)
                     .accessibilityIdentifier("askdoc.answer.next")
+                }
+                if let change {
+                    Button(action: cancel) {
+                        HStack(spacing: 6) {
+                            Text(change.cancel)
+                            if wide, let key = change.cancelKey {
+                                Text(key)
+                                    .font(.caption)
+                                    .foregroundStyle(Color.captionInk)
+                            }
+                        }
+                    }
+                    .buttonStyle(.glass)
+                    .lineLimit(1)
+                    .fixedSize()
+                    .disabled(busy)
+                    .keyboardShortcut(.cancelAction)
+                    .accessibilityLabel(change.cancel)
+                    .accessibilityIdentifier("askdoc.answer.cancel")
                 }
                 if let button = footer.send {
                     Button(button.label, action: send)
@@ -308,12 +557,14 @@ struct AskAnswerBar: View {
                 .font(.subheadline.weight(.semibold))
                 .lineLimit(1)
             HStack(spacing: 6) {
-                AskDots(bars: footer.bars)
-                if let second = wide || urgent ? footer.second(urgent: urgent) : footer.comments {
+                if wide || change == nil {
+                    AskDots(bars: footer.bars)
+                }
+                if let second = wide || urgent ? footer.second(urgent: urgent) : footer.short ?? footer.comments {
                     Text(second)
                         .font(.caption)
                         .foregroundStyle(urgent ? Color.warningInk : Color.captionInk)
-                        .lineLimit(1)
+                        .lineLimit(change == nil || wide ? 1 : 2)
                         .accessibilityIdentifier("askdoc.answer.left")
                 }
             }
@@ -356,6 +607,7 @@ struct AskDocPageView: View {
     @State private var urgent = false
     @State private var sheetAside: AsideItem?
     @State private var failure: String?
+    @State private var notice: String?
     @State private var inFlight = 0
     @State private var find = DocumentFind()
     @State private var figure: DocumentFigure?
@@ -390,24 +642,51 @@ struct AskDocPageView: View {
         .toolbarTitleDisplayMode(.inline)
         .toolbar(removing: .title)
         .toolbar {
+            if pad, let reject = page?.state.reject {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { post(AskEvent.json(["op": "reject"])) } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "xmark.circle")
+                            Text(reject.label)
+                                .lineLimit(1)
+                            if let key = reject.key {
+                                Text(key)
+                                    .font(.caption)
+                                    .foregroundStyle(Color.captionInk)
+                            }
+                        }
+                    }
+                    .keyboardShortcut("x", modifiers: .option)
+                    .disabled(inFlight > 0)
+                    .accessibilityLabel(reject.label)
+                    .accessibilityIdentifier("askdoc.reject")
+                }
+            }
             if page != nil, !chip {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Find", systemImage: "magnifyingglass") { find.show() }
                 }
             }
-            if let state = page?.state, chip || state.nextAside != nil || !state.menuItems.isEmpty {
+            if let state = page?.state, chip || state.nextAside != nil || !state.menuItems.isEmpty || state.change != nil {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu("More", systemImage: "ellipsis") {
+                        ForEach(state.firstMenuItems, id: \.op) { item in
+                            Button(item.label, systemImage: "xmark.circle") { ask.menu(item.op) }
+                        }
                         if chip {
                             Button("Find in Page", systemImage: "magnifyingglass") { find.show() }
                         }
                         if let aside = state.nextAside {
                             Button(aside.label, systemImage: AsideGlyph.symbol) { show(aside: aside.session) }
                         }
-                        ForEach(state.menuItems, id: \.op) { item in
+                        ForEach(state.otherMenuItems, id: \.op) { item in
                             Button(item.label, role: item.danger ? .destructive : nil) { ask.menu(item.op) }
                         }
+                        if let change = state.change {
+                            Button(change.cancel, systemImage: "xmark", action: cancelChange)
+                        }
                     }
+                    .menuOrder(.fixed)
                     .accessibilityIdentifier("askdoc.more")
                 }
             }
@@ -447,6 +726,10 @@ struct AskDocPageView: View {
         .onChange(of: store.transcripts[session]?.cursor) {
             Task { await store.loadAskDoc(key) }
         }
+        .onChange(of: store.transcripts[session]?.askNotice, initial: true) { _, next in
+            guard let next, store.askOnce.take("notice/" + next.id) else { return }
+            notice = next.text
+        }
         .onChange(of: page?.state.footer?.left) { _, left in
             if left == nil { urgent = false }
         }
@@ -483,6 +766,19 @@ struct AskDocPageView: View {
                     .ignoresSafeArea(.container, edges: [.top, .bottom])
                     .navigationDestination(item: $figure) { FigureScreen(figure: $0) }
                 VStack(spacing: 8) {
+                    if let notice {
+                        Text(notice)
+                            .font(.footnote.weight(.semibold))
+                            .lineLimit(2)
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 10)
+                            .glassEffect(.regular, in: .capsule)
+                            .accessibilityIdentifier("askdoc.notice")
+                            .task(id: notice) {
+                                try? await Task.sleep(for: .seconds(4))
+                                self.notice = nil
+                            }
+                    }
                     if let failure {
                         Label(failure, systemImage: "exclamationmark.triangle")
                             .font(.footnote)
@@ -497,7 +793,7 @@ struct AskDocPageView: View {
                             }
                     }
                     if !navigation.typing, let footer = page.state.footer {
-                        AskAnswerBar(footer: footer, urgent: urgent, wide: pad, busy: inFlight > 0, next: next, send: send, skip: { post(AskEvent.json(["op": "skipRest"])) }, nextSession: openNext, back: { navigation.pop() })
+                        AskAnswerBar(footer: footer, urgent: urgent, wide: pad, busy: inFlight > 0, next: next, send: send, skip: { post(AskEvent.json(["op": "skipRest"])) }, nextSession: openNext, back: { navigation.pop() }, change: page.state.change, cancel: cancelChange)
                             .transition(.move(edge: .bottom).combined(with: .opacity))
                     }
                 }
@@ -526,6 +822,10 @@ struct AskDocPageView: View {
         }
         urgent = true
         if let target = footer.next?.target { ask.focus(target, urgent: true) }
+    }
+
+    private func cancelChange() {
+        post(AskEvent.json(["op": "cancelChange"]))
     }
 
     private func openNext() {
@@ -565,12 +865,20 @@ struct AskDocPageView: View {
         Task {
             do {
                 try await store.askEvent(key, json)
+                leaveAfter(AskEvent.op(json))
             } catch {
                 failure = (error as? RemoteError)?.message ?? error.localizedDescription
                 await store.loadAskDoc(key)
             }
             inFlight -= 1
         }
+    }
+
+    private func leaveAfter(_ op: String?) {
+        let held = store.askPages[key]?.state.held == true || store.transcripts[session]?.askDock?.request == request
+        guard op == "reject" || op == "cancelChange" || op == "send" && held, navigation.path.last?.destination == destination else { return }
+        if op == "reject" { store.askFocus = session }
+        navigation.pop()
     }
 
     private func show(aside id: String) {

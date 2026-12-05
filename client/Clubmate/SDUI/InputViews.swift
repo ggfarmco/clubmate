@@ -193,11 +193,12 @@ struct ButtonNodeView: View {
 
 extension KeyCombo {
     @MainActor
-    func fires(on event: NSEvent) -> Bool {
+    func fires(on event: NSEvent, overUndo: Bool = false) -> Bool {
         let flags = event.modifierFlags
         guard matches(keyCode: event.keyCode, command: flags.contains(.command), control: flags.contains(.control), option: flags.contains(.option), shift: flags.contains(.shift)) else { return false }
         if bare || movesCaret, event.window?.firstResponder is NSTextView { return false }
-        return NSApp.mainMenu.map { MenuKeys.claims($0, event) } != true
+        guard let item = NSApp.mainMenu.flatMap({ MenuKeys.item(in: $0, matching: event) }) else { return true }
+        return overUndo && item.action == Selector(("undo:"))
     }
 }
 
@@ -219,7 +220,9 @@ struct ButtonPress {
     var saving: String? { form?.saving == true && node.string("action") == nil ? UIFormSave.verb : nil }
 
     func handle(_ event: NSEvent) -> Bool {
-        guard combos.contains(where: { $0.fires(on: event) }) else { return false }
+        let yields = node.bool("yieldsToText") == true
+        guard combos.contains(where: { $0.fires(on: event, overUndo: yields) }) else { return false }
+        if yields, let text = event.window?.firstResponder as? NSText, !text.string.isEmpty { return false }
         click()
         return true
     }

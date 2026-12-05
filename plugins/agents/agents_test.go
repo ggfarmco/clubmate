@@ -93,6 +93,9 @@ type record struct {
 	NeedsYou      bool     `json:"needsYou"`
 	AskDocs       []string `json:"askDocs"`
 	AskDocLine    string   `json:"askDocLine"`
+	AskHoldUntil  string   `json:"askHoldUntil"`
+	AskHoldWord   string   `json:"askHoldWord"`
+	AskHeaderWord string   `json:"askHeaderWord"`
 	Suggestion    string   `json:"suggestion"`
 	Gate          string   `json:"gate"`
 	Hidden        bool     `json:"hidden"`
@@ -324,6 +327,7 @@ func startSeeded(t *testing.T, env []string, script map[string]any, seed func(h 
 		"FAKEAGENT_LOG=" + f.fakeLog,
 		"CLUBMATE_TEST_MODE=1",
 		"CLUBMATE_AGENTS_END_HOLD=0s",
+		"CLUBMATE_ASKDOC_HOLD_MS=0",
 		"CLUBMATE_AGENTS_SLOTS_DEFAULT=off",
 		"CLUBMATE_AGENTS_SHUTDOWN_FLUSH=" + testutil.Timeout(1500*time.Millisecond).String(),
 	}, env...)

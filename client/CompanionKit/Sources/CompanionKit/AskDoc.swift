@@ -73,8 +73,27 @@ public struct AskDocEntry: Decodable, Sendable, Equatable {
         public var promptLink = ""
         public var open = ""
         public var key = ""
+        public var holdUntil: Date?
+        public var holdMs = 0
+        public var holdLine: String?
+        public var actions: [AskAction] = []
 
         public var dismissed: Bool { state == "dismissed" }
+        public var held: Bool { state == "held" && holdUntil != nil }
+
+        public var splitsHead: Bool { ["held", "rejected", "dismissed"].contains(state) }
+
+        public var subhead: String? {
+            guard splitsHead else { return nil }
+            return head.components(separatedBy: " · ").dropFirst().joined(separator: " · ").nonEmpty
+        }
+
+        public func headline(now: Date) -> String {
+            guard held, let holdUntil, let holdLine else {
+                return splitsHead ? head.components(separatedBy: " · ")[0] : head
+            }
+            return AskHold.word(holdLine, until: holdUntil, now: now)
+        }
 
         public init(state: String = "", head: String = "", rows: [Row] = [], comments: String? = nil, docNote: String? = nil, reason: String? = nil, sent: String? = nil, prompt: String? = nil, promptLink: String = "", open: String = "", key: String = "") {
             self.state = state
@@ -103,10 +122,14 @@ public struct AskDocEntry: Decodable, Sendable, Equatable {
             promptLink = try c.decodeIfPresent(String.self, forKey: .promptLink) ?? ""
             open = try c.decodeIfPresent(String.self, forKey: .open) ?? ""
             key = try c.decodeIfPresent(String.self, forKey: .key) ?? ""
+            holdUntil = (try? c.decodeIfPresent(String.self, forKey: .holdUntil)).flatMap { $0 }.flatMap(Date.parseRFC3339)
+            holdMs = (try? c.decodeIfPresent(Int.self, forKey: .holdMs)).flatMap { $0 } ?? 0
+            holdLine = (try? c.decodeIfPresent(String.self, forKey: .holdLine)).flatMap { $0 }?.nonEmpty
+            actions = AskAction.list(c, .actions)
         }
 
         enum CodingKeys: String, CodingKey {
-            case state, head, rows, comments, docNote, reason, sent, prompt, promptLink, open, key
+            case state, head, rows, comments, docNote, reason, sent, prompt, promptLink, open, key, holdUntil, holdMs, holdLine, actions
         }
     }
 
@@ -118,6 +141,138 @@ public struct AskDocEntry: Decodable, Sendable, Equatable {
         self.request = request
         self.card = card
         self.record = record
+    }
+}
+
+public struct AskAction: Decodable, Sendable, Equatable, Identifiable {
+    public var op: String
+    public var label: String
+    public var key: String?
+
+    public var id: String { op }
+
+    public init(op: String, label: String, key: String? = nil) {
+        self.op = op
+        self.label = label
+        self.key = key
+    }
+
+    static func list<K: CodingKey>(_ c: KeyedDecodingContainer<K>, _ key: K) -> [AskAction] {
+        let raw = (try? c.decodeIfPresent([JSONValue].self, forKey: key)).flatMap { $0 } ?? []
+        return raw.compactMap { try? $0.decode(AskAction.self) }.filter { !$0.op.isEmpty && !$0.label.isEmpty }
+    }
+}
+
+public enum AskHold {
+    public static func seconds(until: Date, now: Date) -> Int {
+        max(0, Int(until.timeIntervalSince(now).rounded(.up)))
+    }
+
+    public static func word(_ format: String, until: Date, now: Date) -> String {
+        format.replacingOccurrences(of: "%d", with: String(seconds(until: until, now: now)))
+    }
+
+    public static func left(until: Date, ms: Int, now: Date) -> Double {
+        guard ms > 0 else { return 0 }
+        return min(1, max(0, until.timeIntervalSince(now) * 1000 / Double(ms)))
+    }
+}
+
+public struct AskDock: Decodable, Sendable, Equatable {
+    public enum Kind: String, FallbackEnum {
+        case held
+        case sent
+        case reason
+        case other
+
+        public static let fallback = Self.other
+    }
+
+    public struct Next: Decodable, Sendable, Equatable {
+        public var session: String
+        public var label: String
+        public var key: String?
+        public var line: String?
+    }
+
+    public var kind: Kind
+    public var request: String
+    public var title: String
+    public var line: String?
+    public var short: String?
+    public var holdUntil: Date?
+    public var holdMs: Int
+    public var next: Next?
+    public var actions: [AskAction]
+    public var close: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case kind, request, title, line, short, holdUntil, holdMs, next, actions, close
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        kind = (try? c.decodeIfPresent(Kind.self, forKey: .kind)).flatMap { $0 } ?? .other
+        request = try c.decode(String.self, forKey: .request)
+        title = (try? c.decodeIfPresent(String.self, forKey: .title)).flatMap { $0 } ?? ""
+        line = (try? c.decodeIfPresent(String.self, forKey: .line)).flatMap { $0 }?.nonEmpty
+        short = (try? c.decodeIfPresent(String.self, forKey: .short)).flatMap { $0 }?.nonEmpty
+        holdUntil = (try? c.decodeIfPresent(String.self, forKey: .holdUntil)).flatMap { $0 }.flatMap(Date.parseRFC3339)
+        holdMs = (try? c.decodeIfPresent(Int.self, forKey: .holdMs)).flatMap { $0 } ?? 0
+        next = (try? c.decodeIfPresent(Next.self, forKey: .next)).flatMap { $0 }.flatMap { $0.session.isEmpty ? nil : $0 }
+        actions = AskAction.list(c, .actions)
+        close = (try? c.decodeIfPresent(Bool.self, forKey: .close)).flatMap { $0 } ?? false
+    }
+
+    public func headline(now: Date, narrow: Bool = false) -> String {
+        let words = narrow ? short ?? title : title
+        guard kind == .held, let holdUntil else { return words }
+        return AskHold.word(words, until: holdUntil, now: now)
+    }
+
+    public func left(now: Date) -> Double {
+        holdUntil.map { AskHold.left(until: $0, ms: holdMs, now: now) } ?? 0
+    }
+}
+
+public struct AskComposer: Decodable, Sendable, Equatable {
+    public var request: String
+    public var chip: String?
+    public var send: String?
+    public var caption: String?
+
+    enum CodingKeys: String, CodingKey {
+        case request, chip, send, caption
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        request = try c.decode(String.self, forKey: .request)
+        chip = (try? c.decodeIfPresent(String.self, forKey: .chip)).flatMap { $0 }?.nonEmpty
+        send = (try? c.decodeIfPresent(String.self, forKey: .send)).flatMap { $0 }?.nonEmpty
+        caption = (try? c.decodeIfPresent(String.self, forKey: .caption)).flatMap { $0 }?.nonEmpty
+    }
+}
+
+public struct AskDraft: Decodable, Sendable, Equatable {
+    public var request: String
+    public var text: String
+    public var id: String
+}
+
+public struct AskNotice: Decodable, Sendable, Equatable {
+    public var id: String
+    public var text: String
+}
+
+public struct AskOnce: Sendable, Equatable {
+    private var seen: Set<String> = []
+
+    public init() {}
+
+    public mutating func take(_ id: String) -> Bool {
+        guard !id.isEmpty else { return false }
+        return seen.insert(id).inserted
     }
 }
 
@@ -184,9 +339,10 @@ public struct AskFooter: Decodable, Sendable, Equatable {
     public var all: String?
     public var skipped: String?
     public var sent: Sent?
+    public var short: String?
 
     enum CodingKeys: String, CodingKey {
-        case bars, count, comments, next, left, leftUrgent, moved, skip, send, all, skipped, sent
+        case bars, count, comments, next, left, leftUrgent, moved, skip, send, all, skipped, sent, short
     }
 
     public init(from decoder: any Decoder) throws {
@@ -203,6 +359,7 @@ public struct AskFooter: Decodable, Sendable, Equatable {
         all = try c.decodeIfPresent(String.self, forKey: .all)?.nonEmpty
         skipped = try c.decodeIfPresent(String.self, forKey: .skipped)?.nonEmpty
         sent = try c.decodeIfPresent(Sent.self, forKey: .sent)
+        short = (try? c.decodeIfPresent(String.self, forKey: .short)).flatMap { $0 }?.nonEmpty
     }
 
     public var head: String {
@@ -233,9 +390,26 @@ public struct AskDocState: Decodable, Sendable, Equatable {
         public var next: String?
     }
 
+    public struct Reject: Decodable, Sendable, Equatable {
+        public var label: String
+        public var key: String?
+    }
+
+    public struct Change: Decodable, Sendable, Equatable {
+        public var cancel: String
+        public var cancelKey: String?
+
+        public init(cancel: String, cancelKey: String? = nil) {
+            self.cancel = cancel
+            self.cancelKey = cancelKey
+        }
+    }
+
     public var request = ""
     public var rev = 0
     public var state = ""
+    public var reject: Reject?
+    public var change: Change?
     public var readOnly = false
     public var title = ""
     public var footer: AskFooter?
@@ -243,8 +417,11 @@ public struct AskDocState: Decodable, Sendable, Equatable {
     public var asides: Asides?
 
     public var waiting: Bool { state == "waiting" }
+    public var held: Bool { state == "held" }
 
     public var menuItems: [MenuItem] { readOnly ? [] : menu }
+    public var firstMenuItems: [MenuItem] { menuItems.filter { $0.op == "reject" } }
+    public var otherMenuItems: [MenuItem] { menuItems.filter { $0.op != "reject" } }
 
     public var nextAside: (label: String, session: String)? {
         guard let asides, asides.count > 0, let next = asides.next, !next.isEmpty else { return nil }
@@ -252,7 +429,7 @@ public struct AskDocState: Decodable, Sendable, Equatable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case request, rev, state, readOnly, title, footer, menu, asides
+        case request, rev, state, readOnly, title, footer, menu, asides, reject, change
     }
 
     public init(from decoder: any Decoder) throws {
@@ -265,6 +442,8 @@ public struct AskDocState: Decodable, Sendable, Equatable {
         footer = try? c.decodeIfPresent(AskFooter.self, forKey: .footer)
         menu = (try? c.decodeIfPresent([MenuItem].self, forKey: .menu)) ?? []
         asides = try? c.decodeIfPresent(Asides.self, forKey: .asides)
+        reject = (try? c.decodeIfPresent(Reject.self, forKey: .reject)).flatMap { $0 }.flatMap { readOnly || $0.label.isEmpty ? nil : $0 }
+        change = (try? c.decodeIfPresent(Change.self, forKey: .change)).flatMap { $0 }.flatMap { readOnly || $0.cancel.isEmpty ? nil : $0 }
     }
 }
 

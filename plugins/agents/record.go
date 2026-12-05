@@ -135,6 +135,7 @@ type record struct {
 	AskDocs         []string         `json:"askDocs,omitempty"`
 	HereCards       []string         `json:"hereCards,omitempty"`
 	AskDocLine      string           `json:"askDocLine,omitempty"`
+	AskHoldUntil    time.Time        `json:"askHoldUntil,omitzero"`
 	LandReviews     []landReview     `json:"landReviews,omitempty"`
 	QueueAsks       []queueAsk       `json:"queueAsks,omitempty"`
 	AfkConnected    []string         `json:"afkConnected,omitempty"`
@@ -155,6 +156,8 @@ type sessionInfo struct {
 	Can             agentsapi.Can      `json:"can,omitzero"`
 	Kind            string             `json:"kind,omitempty"`
 	RowDetail       string             `json:"rowDetail,omitempty"`
+	AskHoldWord     string             `json:"askHoldWord,omitempty"`
+	AskHeaderWord   string             `json:"askHeaderWord,omitempty"`
 	Pending         []string           `json:"pending,omitempty"`
 	CardRequests    []string           `json:"cardRequests,omitempty"`
 	PendingSummary  *pendingSummary    `json:"pendingSummary,omitempty"`

@@ -68,9 +68,93 @@ final class AskDocUITests: XCTestCase {
         let more = app.buttons["askdoc.more"]
         XCTAssertTrue(more.waitForExistence(timeout: 20))
         XCTAssertFalse(app.webViews.buttons["More"].exists)
-        more.tap()
-        XCTAssertTrue(app.buttons["Dismiss…"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["Asides · 2"].exists)
+        let asides = app.buttons["Asides · 2"]
+        for _ in 0..<3 where !asides.exists {
+            more.tap()
+            _ = asides.waitForExistence(timeout: 3)
+        }
+        XCTAssertTrue(asides.exists)
+        XCTAssertFalse(app.buttons["Dismiss…"].exists)
+        XCTAssertTrue(app.buttons["Not this approach…"].exists)
+        XCTAssertLessThan(app.buttons["Not this approach…"].frame.maxY, asides.frame.maxY)
+    }
+
+    func testNotThisApproachGoesBackToTheSessionAndReopenBringsTheDocBack() {
+        let app = launch(Self.doc)
+        let more = app.buttons["askdoc.more"]
+        XCTAssertTrue(more.waitForExistence(timeout: 20))
+        let reject = app.buttons["Not this approach…"]
+        for _ in 0..<3 where !reject.exists {
+            more.tap()
+            _ = reject.waitForExistence(timeout: 3)
+        }
+        reject.tap()
+        let reason = app.descendants(matching: .any)["askdoc.dock.reason"]
+        XCTAssertTrue(reason.waitForExistence(timeout: 10))
+        XCTAssertFalse(more.exists)
+        XCTAssertTrue(app.staticTexts["Why not this approach · goes to Claude"].exists)
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        let keyboard = app.keyboards.firstMatch
+        let composer = app.textViews["composer"]
+        let reopen = app.buttons["askdoc.dock.reopen"]
+        XCTAssertTrue(wait { composer.frame.maxY <= keyboard.frame.minY && reopen.frame.maxY <= composer.frame.minY }, "composer \(composer.frame), keyboard \(keyboard.frame)")
+        app.staticTexts["Review PR #212 and ask me what you need."].tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
+        app.buttons["askdoc.dock.reopen"].tap()
+        XCTAssertTrue(more.waitForExistence(timeout: 10))
+    }
+
+    func testThePadCapsuleRejectsTheDoc() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad)
+        let app = launch(Self.doc)
+        let capsule = app.buttons["askdoc.reject"]
+        XCTAssertTrue(capsule.waitForExistence(timeout: 30))
+        XCTAssertEqual(capsule.label, "Not this approach…")
+        capsule.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["askdoc.dock.reason"].waitForExistence(timeout: 10))
+        XCTAssertFalse(capsule.exists)
+    }
+
+    func testUndoDuringTheHoldReopensTheDocWithANotice() {
+        let app = launch("push:session/agt_00000000000000d1", ["-askDocStage", "held"])
+        let undo = app.buttons["askdoc.dock.undo"]
+        XCTAssertTrue(undo.waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["askdoc.dock.sendNow"].exists)
+        undo.tap()
+        XCTAssertTrue(app.buttons["askdoc.more"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Send undone · nothing went to Claude"].waitForExistence(timeout: 10))
+    }
+
+    func testSendNowEndsTheHoldAndTheSentBarOffersNext() {
+        let app = launch("push:session/agt_00000000000000d1", ["-askDocStage", "held"])
+        let now = app.buttons["askdoc.dock.sendNow"]
+        XCTAssertTrue(now.waitForExistence(timeout: 20))
+        now.tap()
+        XCTAssertTrue(app.buttons["askdoc.dock.next"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["askdoc.record.change"].exists)
+        app.buttons["askdoc.dock.close"].tap()
+        XCTAssertTrue(app.buttons["askdoc.dock.next"].waitForNonExistence(timeout: 10))
+    }
+
+    func testChangeAnswersOpensTheCopyAndCancelGoesBackToTheSession() {
+        let app = launch("push:session/agt_00000000000000d1", ["-askDocStage", "sent"])
+        let change = app.buttons["askdoc.record.change"]
+        XCTAssertTrue(change.waitForExistence(timeout: 20))
+        change.tap()
+        let cancel = app.buttons["askdoc.answer.cancel"]
+        XCTAssertTrue(cancel.waitForExistence(timeout: 10))
+        cancel.tap()
+        XCTAssertTrue(cancel.waitForNonExistence(timeout: 10))
+        XCTAssertTrue(change.waitForExistence(timeout: 10))
+    }
+
+    func testCommandZUndoesTheHeldSendOnThePad() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad)
+        let app = launch("push:session/agt_00000000000000d1", ["-askDocStage", "held"])
+        XCTAssertTrue(app.buttons["askdoc.dock.undo"].waitForExistence(timeout: 30))
+        app.typeKey(XCUIKeyboardKey.shift, modifierFlags: [])
+        app.typeKey("z", modifierFlags: .command)
+        XCTAssertTrue(app.buttons["askdoc.more"].waitForExistence(timeout: 10))
     }
 
     func testALongTitleKeepsTheBarsOpenButtonOnOneLine() {
@@ -117,6 +201,10 @@ final class AskDocUITests: XCTestCase {
         comment.tap()
         XCTAssertTrue(image.waitForNonExistence(timeout: 5))
         XCTAssertTrue(app.webViews.textViews.firstMatch.waitForExistence(timeout: 5))
+    }
+
+    private func wait(_ condition: @escaping () -> Bool) -> Bool {
+        XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in condition() }, object: nil)], timeout: 5) == .completed
     }
 
     private func launch(_ target: String, _ extra: [String] = []) -> XCUIApplication {

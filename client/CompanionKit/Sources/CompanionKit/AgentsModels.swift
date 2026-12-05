@@ -389,6 +389,22 @@ public struct AgentTranscript: Codable, Sendable, Equatable {
         header["askBar"].flatMap { try? $0.decode(AskBar.self) }
     }
 
+    public var askDock: AskDock? {
+        header["askDock"].flatMap { try? $0.decode(AskDock.self) }
+    }
+
+    public var askComposer: AskComposer? {
+        header["askComposer"].flatMap { try? $0.decode(AskComposer.self) }
+    }
+
+    public var askDraft: AskDraft? {
+        header["askDraft"].flatMap { try? $0.decode(AskDraft.self) }.flatMap { $0.id.isEmpty || $0.text.isEmpty ? nil : $0 }
+    }
+
+    public var askNotice: AskNotice? {
+        header["askNotice"].flatMap { try? $0.decode(AskNotice.self) }.flatMap { $0.id.isEmpty || $0.text.isEmpty ? nil : $0 }
+    }
+
     public func merging(delta newer: AgentTranscript) -> AgentTranscript {
         let changed = Dictionary(newer.entries.map { ($0.id, $0) }, uniquingKeysWith: { $1 })
         let known = Set(entries.map(\.id))

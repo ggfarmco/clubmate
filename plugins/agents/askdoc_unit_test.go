@@ -140,6 +140,19 @@ func TestAskFooterCountsWhatIsLeftWithoutNames(t *testing.T) {
 	assert.Equal(t, "↑ 2 left", f.LeftUrgent)
 }
 
+func TestAskChangeFooterSaysClaudeHasTheFirstAnswersAndSendsAfterTheTurn(t *testing.T) {
+	t.Parallel()
+	base := prState()
+	copied := base.clone()
+	copied.ChangeOf, copied.Base = base.Request, base.Request
+	require.NoError(t, copied.change(askEvent{Op: opPick, Q: "backport", Value: "1"}))
+	require.NoError(t, copied.change(askEvent{Op: opText, Q: "release-note", Text: "Retries."}))
+
+	f := askStateOf(copied, askViewCtx{Base: base, MidTurn: true}).Footer
+
+	assert.Equal(t, []string{"Claude already has your first answers", "Claude is mid-turn: sends after it", "Sends after Claude's turn"}, []string{f.Comments, f.Left, f.Short})
+}
+
 func TestAskPromptCarriesEveryAnswerWithIds(t *testing.T) {
 	t.Parallel()
 	d := prState()
@@ -409,4 +422,11 @@ func TestAskDocLabelsEachWaitingDocOfOneSession(t *testing.T) {
 
 	assert.Contains(t, askBarOf(docs[0], many).Line, "ask-1 · ask.html")
 	assert.Contains(t, askCardOf(docs[1], many).Line, "ask-2 · second.html")
+}
+
+func TestAskRearmLeavesAtLeastTwoSeconds(t *testing.T) {
+	now := time.Date(2026, 12, 5, 9, 44, 0, 0, time.UTC)
+
+	assert.Equal(t, now.Add(2*time.Second), askRearmAt(now.Add(-time.Minute), now))
+	assert.Equal(t, now.Add(4*time.Second), askRearmAt(now.Add(4*time.Second), now))
 }

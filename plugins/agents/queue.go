@@ -36,6 +36,8 @@ type queuedPrompt struct {
 	AfterTool   bool         `json:"afterTool,omitempty"`
 	Steering    bool         `json:"steering,omitempty"`
 	WaitTold    bool         `json:"-"`
+	AskHold     string       `json:"askHold,omitempty"`
+	Lead        string       `json:"lead,omitempty"`
 }
 
 func (s *session) enqueueLocked(args promptArgs) {
@@ -89,27 +91,27 @@ func (s *session) queued() []queuedPrompt {
 }
 
 func (s *session) queuedLocked(args promptArgs) queuedPrompt {
-	return queuedPrompt{ID: rand.Text(), Text: args.Text, Attachments: args.Attachments, From: args.From, Voice: args.Voice, Review: args.Review, Answered: args.Answered, Land: args.Land, Gate: args.Gate, Message: args.Message, Relayed: !args.User}
+	return queuedPrompt{ID: rand.Text(), Text: args.Text, Attachments: args.Attachments, From: args.From, Voice: args.Voice, Review: args.Review, Answered: args.Answered, Land: args.Land, Gate: args.Gate, Message: args.Message, Relayed: !args.User, AskHold: args.AskHold, Lead: args.Lead}
 }
 
 func (s *session) dequeueLocked() (promptArgs, bool) {
 	s.requeueSendingLocked()
-	if len(s.queue) == 0 || s.steeringLocked() {
+	if len(s.queue) == 0 || s.steeringLocked() || s.queue[0].AskHold != "" {
 		return promptArgs{}, false
 	}
 	from, voice := s.queue[0].From, s.queue[0].Voice
 	n := slices.IndexFunc(s.queue, func(q queuedPrompt) bool {
-		return q.From != from || q.Voice != voice || q.Review != nil || q.Message != nil
+		return q.From != from || q.Voice != voice || q.Review != nil || q.Message != nil || q.AskHold != "" || q.Lead != ""
 	})
 	switch {
-	case s.queue[0].Review != nil, s.queue[0].Message != nil:
+	case s.queue[0].Review != nil, s.queue[0].Message != nil, s.queue[0].Lead != "":
 		n = 1
 	case n < 0:
 		n = len(s.queue)
 	}
 	parts := s.queue[:n]
 	s.queue = slices.Clone(s.queue[n:])
-	args := promptArgs{From: from, Voice: voice, Review: parts[0].Review, User: slices.ContainsFunc(parts, func(q queuedPrompt) bool { return !q.Relayed })}
+	args := promptArgs{From: from, Voice: voice, Review: parts[0].Review, Lead: parts[0].Lead, User: slices.ContainsFunc(parts, func(q queuedPrompt) bool { return !q.Relayed })}
 	var texts, ids []string
 	for _, q := range parts {
 		ids = append(ids, q.ID)

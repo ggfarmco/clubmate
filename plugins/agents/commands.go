@@ -262,6 +262,8 @@ type promptArgs struct {
 	Gate        bool         `json:"-"`
 	Message     *gateMessage `json:"-"`
 	User        bool         `json:"-"`
+	AskHold     string       `json:"-"`
+	Lead        string       `json:"-"`
 }
 
 type attachment struct {

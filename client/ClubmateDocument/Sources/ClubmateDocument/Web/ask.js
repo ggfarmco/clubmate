@@ -54,6 +54,9 @@
     doc: [['path', 'M4 2h6l3 3v9H4zM10 2v3h3M6 8h5M6 10.5h5']],
     down: [['path', 'M8 3v9M4 8.5l4 4 4-4']],
     x: [['path', 'M4 4l8 8M12 4l-8 8']],
+    reject: [['circle', 8, 8, 6], ['path', 'M5.8 5.8l4.4 4.4M10.2 5.8l-4.4 4.4']],
+    pen: [['path', 'M10.5 2.5l3 3-8 8h-3v-3z']],
+    undo: [['path', 'M6 3.5L3 6.5l3 3M3 6.5h6.5a3 3 0 0 1 0 6H7']],
   };
 
   const svgEl = (tag, attrs = {}, ...kids) => {
@@ -363,6 +366,7 @@
       h('span', 'ft', f.prefix ? h('span', 'pre', `${f.prefix} `) : null, f.text),
       f.tag ? h('span', 'tag', f.tag) : null,
       q.mark ? h('span', 'mark', q.mark) : null,
+      q.changed ? h('span', 'cq-changed', q.changed) : null,
       q.about ? h('span', 'about', q.about) : null,
       asideMark(q.aside)),
       q.note ? h('div', 'cq-foldnote', icon('note'), q.note) : null,
@@ -375,6 +379,7 @@
         ring(q),
         h('span', 'cq-chip', q.header),
         h('span', 'cq-text', q.text),
+        q.changed ? h('span', 'cq-changed', q.changed) : null,
         h('span', 'cq-meta',
           q.kind === 'multi' ? h('span', null, L('anyThatApply')) : null,
           q.about ? h('span', 'about', q.about) : null,
@@ -482,14 +487,43 @@
   let hover;
   let menuEl;
   let ctxEl;
+  let toast;
   let sheet;
   let live;
 
+  const headBadge = () => (S.change ? { text: S.change.badge, tone: 'accent' } : S.badge);
+
+  const changeBanner = () => {
+    const text = S.change?.banner;
+    if (!text) return null;
+    const cut = text.indexOf('. ') + 1;
+    return h('div', 'ask-banner', icon('pen'), h('span', null, cut ? h('b', null, text.slice(0, cut)) : null, text.slice(cut)));
+  };
+
+  const reject = () => {
+    if (ro() || !S.reject) return;
+    menuEl.hidden = true;
+    ui.urgent = false;
+    emit({ op: 'reject' });
+  };
+
+  const cancelChange = () => {
+    if (S.change) emit({ op: 'cancelChange' });
+  };
+
+  const rejectButton = () => {
+    const r = S.reject;
+    if (!r || ro()) return null;
+    return h('button', { class: 'ask-iconbtn ask-reject', type: 'button', title: [r.label, r.key].filter(Boolean).join(' '), 'aria-label': r.label, onclick: reject },
+      icon('reject'), h('span', 'lbl', r.label), r.key ? kbd(r.key) : null);
+  };
+
   const renderHead = () => {
+    const shown = headBadge();
     if (native()) {
-      const badge = S.badge?.text ? h('span', `ask-lead tone-${S.badge.tone ?? 'muted'}`, S.badge.text) : null;
+      const badge = shown?.text ? h('span', `ask-lead tone-${shown.tone ?? 'muted'}`, shown.text) : null;
       const line = [badge, badge && S.meta ? ' · ' : null, S.meta || null].filter(Boolean);
-      put(top, h('h1', 'ask-title', S.title), line.length ? h('div', 'ask-line', ...line) : null, S.status ? h('div', 'ask-status', S.status) : null);
+      put(top, h('h1', 'ask-title', S.title), line.length ? h('div', 'ask-line', ...line) : null, S.status ? h('div', 'ask-status', S.status) : null, changeBanner());
       root.style.setProperty('--top-h', topHeight());
       return;
     }
@@ -498,13 +532,14 @@
     const row = h('div', 'ask-row',
       icon('doc'),
       h('span', 'ask-title', S.title),
-      h('span', { class: `ask-badge tone-${S.badge?.tone ?? 'muted'}` }, S.badge?.text ?? ''),
+      h('span', { class: `ask-badge tone-${shown?.tone ?? 'muted'}` }, shown?.text ?? ''),
       spacer(),
       h('span', 'ask-meta', S.meta ?? ''),
       ro() ? h('span', { class: 'ask-iconbtn', 'aria-label': 'read-only' }, icon('lock')) : null,
+      rejectButton(),
       a && a.count > 0 && a.next ? h('button', { class: 'ask-iconbtn', type: 'button', title: a.label, onclick: () => emit({ op: 'asideOpen', session: a.next }) }, icon('aside'), a.label) : null,
       !ro() && menuItems.length ? h('button', { class: 'ask-iconbtn', type: 'button', 'aria-label': 'More', 'aria-haspopup': 'menu', onclick: (e) => { e.stopPropagation(); toggleMenu(e.currentTarget); } }, icon('dots')) : null);
-    put(top, row, S.status ? h('div', 'ask-status', S.status) : null);
+    put(top, row, S.status ? h('div', 'ask-status', S.status) : null, changeBanner());
     root.style.setProperty('--top-h', topHeight());
   };
 
@@ -518,19 +553,24 @@
       menuEl.hidden = true;
       return;
     }
-    menuEl.replaceChildren(...(S.menu ?? []).map((item) => h('button', {
-      class: item.tone === 'danger' ? 'danger' : '',
-      type: 'button',
-      role: 'menuitem',
-      onclick: () => {
-        menuEl.hidden = true;
-        menuAction(item.op);
-      },
-    }, item.label)));
+    const items = S.menu ?? [];
+    menuEl.replaceChildren(...items.flatMap((item, i) => {
+      const rejects = item.op === 'reject';
+      const row = h('button', {
+        class: item.tone === 'danger' ? 'danger' : '',
+        type: 'button',
+        role: 'menuitem',
+        onclick: () => {
+          menuEl.hidden = true;
+          menuAction(item.op);
+        },
+      }, rejects ? icon('reject') : null, item.label, rejects && S.reject?.key ? kbd(S.reject.key) : null);
+      return rejects && i < items.length - 1 ? [row, h('hr')] : [row];
+    }));
+    menuEl.hidden = false;
     const rect = anchor.getBoundingClientRect();
     menuEl.style.top = `${rect.bottom + window.scrollY + 4}px`;
-    menuEl.style.left = `${Math.max(8, Math.min(rect.right - 190, window.innerWidth - 198))}px`;
-    menuEl.hidden = false;
+    menuEl.style.left = `${Math.max(8, Math.min(rect.right, window.innerWidth - 8) - menuEl.offsetWidth)}px`;
     menuEl.querySelector('button')?.focus({ preventScroll: true });
   };
 
@@ -570,15 +610,23 @@
       foot.firstChild.classList.add('ok');
       return;
     }
-    const left = ui.urgent ? f.leftUrgent : (f.left || f.skipped || f.all || '');
-    put(foot, h('span', 'bars', ...(f.bars ?? []).map(bar)),
+    const change = S.change;
+    const left = ui.urgent ? f.leftUrgent : (f.left || (change ? '' : f.skipped || f.all) || '');
+    put(foot, change ? icon('pen') : h('span', 'bars', ...(f.bars ?? []).map(bar)),
       h('span', 'cnt', f.count),
       f.comments ? h('span', 'mut', `· ${f.comments}`) : null,
       f.next ? h('button', { class: 'btn', type: 'button', onclick: () => focusTarget(f.next.target, false) }, icon('down'), h('span', 'long', f.next.label), h('span', 'short', f.next.short ?? f.next.label), kbd('N')) : null,
       spacer(),
       h('span', { class: `left${ui.urgent ? ' urgent' : ''}`, title: ui.urgent ? f.moved : null }, left),
-      h('button', { class: 'btn quiet skip', type: 'button', onclick: () => emit({ op: 'skipRest' }) }, f.skip),
+      change
+        ? h('button', { class: 'btn quiet cancel', type: 'button', onclick: cancelChange }, change.cancel, change.cancelKey ? kbd(change.cancelKey) : null)
+        : h('button', { class: 'btn quiet skip', type: 'button', onclick: () => emit({ op: 'skipRest' }) }, f.skip),
       h('button', { class: `btn primary${f.send.ready ? '' : ' dim'}`, type: 'button', 'aria-label': f.send.a11y, onclick: send }, f.send.label, kbd('⌘↩')));
+  };
+
+  const renderToast = () => {
+    toast.hidden = !S.toast;
+    put(toast, ...(S.toast ? [icon('undo'), S.toast] : []));
   };
 
   const renderFigures = () => {
@@ -617,6 +665,7 @@
     renderFigures();
     renderDocNote();
     renderFooter();
+    renderToast();
     applyCursor();
     fields.forEach((f) => { if (f.ta.isConnected) autosize(f.ta); });
     rendering = false;
@@ -719,7 +768,7 @@
   const keyFor = (event) => (event.code?.startsWith('Digit') ? event.code.slice(5) : event.key);
 
   document.addEventListener('keydown', (event) => {
-    if (!S || C.lightbox.isOpen()) return;
+    if (!S || event.defaultPrevented || C.lightbox.isOpen()) return;
     if (event.target.closest?.('textarea, input')) return;
     if (!sheet.hidden) return;
     const cmd = event.metaKey || event.ctrlKey;
@@ -743,10 +792,17 @@
       if (!menuEl.hidden || !ctxEl.hidden) {
         menuEl.hidden = true;
         ctxEl.hidden = true;
+      } else if (S.change) {
+        cancelChange();
       } else {
         ui.focusQ = null;
         renderAll();
       }
+      return;
+    }
+    if (event.altKey && !event.shiftKey && event.code === 'KeyX' && S.reject) {
+      event.preventDefault();
+      reject();
       return;
     }
     if (event.altKey && !event.code?.startsWith('Digit')) return;
@@ -1129,7 +1185,7 @@
 
   const openSheet = () => {
     const d = S.dismiss;
-    if (!d) return;
+    if (!d || S.reject) return;
     const ta = h('textarea', { rows: 3, spellcheck: 'false' });
     const confirm = h('button', { class: 'btn danger', type: 'button', disabled: true, onclick: () => submit() }, d.confirm, kbd('⌘↩'));
     const submit = () => {
@@ -1175,8 +1231,9 @@
     menuEl = h('div', { class: 'ask-menu', role: 'menu', hidden: true });
     ctxEl = h('div', { class: 'ask-ctx', role: 'menu', hidden: true });
     live = h('div', { class: 'sr', role: 'status', 'aria-live': 'polite' });
+    toast = h('div', { class: 'ask-toast', role: 'status', hidden: true });
     document.body.insertBefore(top, doc);
-    document.body.append(side, foot, hover, menuEl, ctxEl, live);
+    document.body.append(side, foot, toast, hover, menuEl, ctxEl, live);
     sheetSetup();
     decorate();
   };
