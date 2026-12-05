@@ -16,7 +16,6 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -300,10 +299,7 @@ func TestReportLeavesTheConnectionAliveAfterTheBody(t *testing.T) {
 
 	f.relay.reports.mu.Lock()
 	require.NoError(t, upload.Write(conn))
-	parked := func() bool {
-		buf := make([]byte, 1<<20)
-		return strings.Contains(string(buf[:runtime.Stack(buf, true)]), "clubmate-push-relay.(*store).")
-	}
+	parked := func() bool { return strings.Contains(testutil.Goroutines(), "clubmate-push-relay.(*store).") }
 	reached := testutil.Poll(parked, 5*time.Second)
 	stayed := reached && !testutil.Poll(func() bool { return !parked() }, 2*f.relay.grace)
 	f.relay.reports.mu.Unlock()

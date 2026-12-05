@@ -7,7 +7,6 @@ import (
 	"errors"
 	"io"
 	"net"
-	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -76,7 +75,7 @@ func TestRPCBusSubscriptionReleasedWhenForwardingFails(t *testing.T) {
 		func(context.Context, *jsonrpc2.Conn, *jsonrpc2.Request) (any, error) { return nil, nil }))
 	t.Cleanup(func() { client.Close() })
 	require.NoError(t, client.Call(t.Context(), "bus.subscribe", map[string]any{"pattern": "demo.*"}, nil))
-	testutil.Eventually(t, func() bool { return !strings.Contains(goroutines(), "bus.(*Subscription).backfill") }, 2*time.Second)
+	testutil.Eventually(t, func() bool { return !strings.Contains(testutil.Goroutines(), "bus.(*Subscription).backfill") }, 2*time.Second)
 }
 
 func TestRPCClientThatStopsReadingIsDisconnected(t *testing.T) {
@@ -99,12 +98,12 @@ func TestRPCClientThatStopsReadingIsDisconnected(t *testing.T) {
 	require.NoError(t, err)
 	payload, err := json.Marshal(map[string]string{"blob": strings.Repeat("x", 60<<10)})
 	require.NoError(t, err)
-	testutil.Eventually(t, func() bool { return strings.Contains(goroutines(), "rpc.forwardBus") }, 2*time.Second)
+	testutil.Eventually(t, func() bool { return strings.Contains(testutil.Goroutines(), "rpc.forwardBus") }, 2*time.Second)
 	for range 32 {
 		_, err := b.Publish(t.Context(), "demo.big", "test", payload)
 		require.NoError(t, err)
 	}
-	testutil.Eventually(t, func() bool { return !strings.Contains(goroutines(), "rpc.forwardBus") }, 2*time.Second)
+	testutil.Eventually(t, func() bool { return !strings.Contains(testutil.Goroutines(), "rpc.forwardBus") }, 2*time.Second)
 	require.NoError(t, nc.SetReadDeadline(time.Now().Add(testutil.Timeout(2*time.Second))))
 	_, err = io.Copy(io.Discard, nc)
 	require.NoError(t, err)
@@ -154,11 +153,6 @@ func (s failingNotifyStream) WriteObject(v any) error {
 		return errors.New("write failed")
 	}
 	return s.ObjectStream.WriteObject(v)
-}
-
-func goroutines() string {
-	buf := make([]byte, 1<<20)
-	return string(buf[:runtime.Stack(buf, true)])
 }
 
 func recvNotification(t *testing.T, c *rpc.Client) rpc.Notification {

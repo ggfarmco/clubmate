@@ -2,6 +2,7 @@ package testutil
 
 import (
 	"os"
+	"runtime"
 	"strconv"
 	"testing"
 	"time"
@@ -30,6 +31,11 @@ func parseScale(s string) float64 {
 
 func Timeout(d time.Duration) time.Duration {
 	return time.Duration(float64(d) * timeScale)
+}
+
+func Goroutines() string {
+	buf := make([]byte, 1<<20)
+	return string(buf[:runtime.Stack(buf, true)])
 }
 
 func Eventually(t *testing.T, cond func() bool, timeout time.Duration) {

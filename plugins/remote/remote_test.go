@@ -15,7 +15,6 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -1201,9 +1200,7 @@ func (m *memKV) StorageList(_ context.Context, prefix string) ([]string, error) 
 }
 
 func parkedOnMutex(frame string) bool {
-	buf := make([]byte, 1<<20)
-	buf = buf[:runtime.Stack(buf, true)]
-	for g := range strings.SplitSeq(string(buf), "\n\n") {
+	for g := range strings.SplitSeq(testutil.Goroutines(), "\n\n") {
 		if strings.Contains(g, "[sync.Mutex.Lock") && strings.Contains(g, frame) {
 			return true
 		}

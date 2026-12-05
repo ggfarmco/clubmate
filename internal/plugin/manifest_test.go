@@ -19,15 +19,9 @@ import (
 	"clubmate/internal/sdui"
 )
 
-func TestLoadRejectsCommandOutsideDir(t *testing.T) {
-	dir := t.TempDir()
-	writeManifest(t, dir, `{"id":"bad","name":"Bad","version":"0.1.0","protocol":1,"command":["../../bin/sh"]}`)
-	_, err := plugin.Load(dir)
-	assert.ErrorIs(t, err, plugin.ErrInvalidManifest)
-}
-
 func writeManifest(t *testing.T, dir, body string) {
 	t.Helper()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "run"), []byte("#!/bin/sh\n"), 0o700))
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "plugin.json"), []byte(body), 0o600))
 }
 
@@ -40,10 +34,13 @@ func TestLoadRejectsInvalidManifest(t *testing.T) {
 		"invalidArgsSchema":        `{"id":"beta","name":"Beta","version":"0.1.0","protocol":1,"command":["run"],"contributes":{"commands":[{"id":"beta.go","title":"Go","args":{"properties":{"x":{"type":"object"}}}}]}}`,
 		"selfHostedSection":        `{"id":"beta","name":"Beta","version":"0.1.0","protocol":1,"command":["run"],"contributes":{"sections":[{"id":"beta","title":"Beta","host":"beta"}]}}`,
 		"commandTimeoutOutOfRange": `{"id":"beta","name":"Beta","version":"0.1.0","protocol":1,"command":["run"],"contributes":{"commands":[{"id":"beta.go","title":"Go","timeout":601}]}}`,
+		"commandOutsideDir":        `{"id":"bad","name":"Bad","version":"0.1.0","protocol":1,"command":["../../bin/sh"]}`,
+		"extraSlotMain":            `{"id":"beta","name":"Beta","version":"0.1.0","protocol":1,"command":["run"],"contributes":{"sections":[{"id":"beta","title":"Beta","slots":["main"]}]}}`,
+		"extraSlotSettings":        `{"id":"beta","name":"Beta","version":"0.1.0","protocol":1,"command":["run"],"contributes":{"sections":[{"id":"beta","title":"Beta","slots":["settings"]}]}}`,
+		"extraSlotChat":            `{"id":"beta","name":"Beta","version":"0.1.0","protocol":1,"command":["run"],"contributes":{"sections":[{"id":"beta","title":"Beta","slots":["chat"]}]}}`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			dir := t.TempDir()
-			require.NoError(t, os.WriteFile(filepath.Join(dir, "run"), []byte("#!/bin/sh\n"), 0o700))
 			writeManifest(t, dir, body)
 			_, err := plugin.Load(dir)
 			assert.ErrorIs(t, err, plugin.ErrInvalidManifest)
@@ -53,7 +50,6 @@ func TestLoadRejectsInvalidManifest(t *testing.T) {
 
 func TestManifestMetadataOptional(t *testing.T) {
 	dir := t.TempDir()
-	require.NoError(t, os.WriteFile(filepath.Join(dir, "run"), []byte("#!/bin/sh\n"), 0o700))
 	writeManifest(t, dir, `{"id":"beta","name":"Beta","version":"0.1.0","icon":"mic","protocol":1,"command":["run"],"contributes":{"commands":[{"id":"beta.go","title":"Go"}]}}`)
 	m, err := plugin.Load(dir)
 	require.NoError(t, err)
@@ -61,19 +57,8 @@ func TestManifestMetadataOptional(t *testing.T) {
 	assert.Equal(t, "mic", m.Icon)
 }
 
-func TestLoadRejectsInvalidExtraSlot(t *testing.T) {
-	for _, slot := range []string{"main", "settings", "chat"} {
-		dir := t.TempDir()
-		require.NoError(t, os.WriteFile(filepath.Join(dir, "run"), []byte("#!/bin/sh\n"), 0o700))
-		writeManifest(t, dir, fmt.Sprintf(`{"id":"beta","name":"Beta","version":"0.1.0","protocol":1,"command":["run"],"contributes":{"sections":[{"id":"beta","title":"Beta","slots":[%q]}]}}`, slot))
-		_, err := plugin.Load(dir)
-		assert.ErrorIs(t, err, plugin.ErrInvalidManifest, slot)
-	}
-}
-
 func TestManifestAcceptsChatSlotClaim(t *testing.T) {
 	dir := t.TempDir()
-	require.NoError(t, os.WriteFile(filepath.Join(dir, "run"), []byte("#!/bin/sh\n"), 0o700))
 	writeManifest(t, dir, `{"id":"beta","name":"Beta","version":"0.1.0","protocol":1,"command":["run"],"contributes":{"views":[{"slot":"alpha.chat"}]}}`)
 	m, err := plugin.Load(dir)
 	require.NoError(t, err)
@@ -84,7 +69,6 @@ func TestManifestAcceptsChatSlotClaim(t *testing.T) {
 func TestLoadSettingsSlotOnlyForOwnID(t *testing.T) {
 	for slot, ok := range map[string]bool{"beta.settings": true, "alpha.settings": false} {
 		dir := t.TempDir()
-		require.NoError(t, os.WriteFile(filepath.Join(dir, "run"), []byte("#!/bin/sh\n"), 0o700))
 		writeManifest(t, dir, fmt.Sprintf(`{"id":"beta","name":"Beta","version":"0.1.0","protocol":1,"command":["run"],"contributes":{"views":[{"slot":%q}]}}`, slot))
 		_, err := plugin.Load(dir)
 		if ok {
@@ -110,7 +94,6 @@ func TestLoadChecksCommandIDStyle(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.id, func(t *testing.T) {
 			dir := t.TempDir()
-			require.NoError(t, os.WriteFile(filepath.Join(dir, "run"), []byte("#!/bin/sh\n"), 0o700))
 			writeManifest(t, dir, `{"id":"beta","name":"Beta","version":"0.1.0","protocol":1,"command":["run"],"contributes":{"commands":[{"id":"`+tt.id+`","title":"Go"}]}}`)
 			_, err := plugin.Load(dir)
 			if tt.ok {
@@ -138,7 +121,6 @@ func TestLoadChecksShortcuts(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			dir := t.TempDir()
-			require.NoError(t, os.WriteFile(filepath.Join(dir, "run"), []byte("#!/bin/sh\n"), 0o700))
 			writeManifest(t, dir, `{"id":"beta","name":"Beta","version":"0.1.0","protocol":1,"command":["run"],"contributes":{"shortcuts":`+tt.shortcuts+`}}`)
 			m, err := plugin.Load(dir)
 			if !tt.ok {
@@ -306,7 +288,6 @@ func TestManifestAliases(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			dir := t.TempDir()
-			require.NoError(t, os.WriteFile(filepath.Join(dir, "run"), []byte("#!/bin/sh\n"), 0o700))
 			writeManifest(t, dir, `{"id":"beta","name":"Beta","version":"0.1.0","protocol":1,"command":["run"],"contributes":{"commands":`+tt.aliases+`}}`)
 			m, err := plugin.Load(dir)
 			if !tt.ok {
@@ -321,7 +302,6 @@ func TestManifestAliases(t *testing.T) {
 
 func TestManifestRefusesAScreenOfAForeignSection(t *testing.T) {
 	dir := t.TempDir()
-	require.NoError(t, os.WriteFile(filepath.Join(dir, "run"), []byte("#!/bin/sh\n"), 0o700))
 	load := func(screens string) error {
 		writeManifest(t, dir, `{"id":"beta","name":"Beta","version":"0.1.0","protocol":1,"command":["run"],"contributes":{"sections":[{"id":"beta","title":"Beta"}],"screens":`+screens+`}}`)
 		_, err := plugin.Load(dir)
@@ -338,7 +318,6 @@ func TestManifestRefusesAScreenOfAForeignSection(t *testing.T) {
 
 func TestManifestRefusesABadLegacyScreen(t *testing.T) {
 	dir := t.TempDir()
-	require.NoError(t, os.WriteFile(filepath.Join(dir, "run"), []byte("#!/bin/sh\n"), 0o700))
 	load := func(screens string) error {
 		writeManifest(t, dir, `{"id":"beta","name":"Beta","version":"0.1.0","protocol":1,"command":["run"],"contributes":{"sections":[{"id":"beta","title":"Beta"},{"id":"beta.more","title":"More"},{"id":"beta.app","title":"App","scope":"app"}],"screens":`+screens+`}}`)
 		_, err := plugin.Load(dir)
