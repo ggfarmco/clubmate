@@ -399,3 +399,14 @@ func TestAskAllowedFollowsLinksAndKeepsFilesNotWrittenYet(t *testing.T) {
 	assert.False(t, allowed(filepath.Join(worktree, "link.html")))
 	assert.False(t, allowed(filepath.Join(worktree, "dangling.html")))
 }
+
+func TestAskDocLabelsEachWaitingDocOfOneSession(t *testing.T) {
+	docs := []*askDocState{
+		{Request: "ask-1", Path: "/w/ask.html", State: askWaiting, Doc: prDoc()},
+		{Request: "ask-2", Path: "/w/second.html", State: askWaiting, Doc: prDoc()},
+	}
+	many := askMany(docs)
+
+	assert.Contains(t, askBarOf(docs[0], many).Line, "ask-1 · ask.html")
+	assert.Contains(t, askCardOf(docs[1], many).Line, "ask-2 · second.html")
+}

@@ -211,23 +211,22 @@ func (a *app) askNew(s *session, p askDocPayload) (string, []string) {
 	s.loadLocked()
 	p.Request = askRequestPrefix + strconv.Itoa(len(s.askDocs)+1)
 	pressed := s.pendingPressLocked()
-	olds := s.waitingAt(p.Path)
-	if len(olds) > 0 {
-		p.Carry = carryAsk(olds, p.Doc)
+	olds := s.waitingLocked()
+	if same := s.waitingAt(p.Path); len(same) > 0 {
+		p.Carry = carryAsk(same, p.Doc)
 	}
 	s.recordLocked(s.actor(), kindAskDoc, p)
+	var replaced []string
 	for _, d := range olds {
-		s.recordLocked(s.actor(), kindAskClosed, askClosed{Request: d.Request, State: askCancelled, By: p.Request})
+		s.recordLocked(s.actor(), kindAskClosed, askClosed{Request: d.Request, State: askCancelled, By: p.Request, Other: d.Path != p.Path})
+		replaced = append(replaced, d.Request)
 	}
 	if pressed != nil {
 		s.prefillAskDocLocked(p.Request, pressed.Picks)
 	}
 	s.mu.Unlock()
 	s.changed(changeStatus, true)
-	if p.Carry == nil {
-		return p.Request, nil
-	}
-	return p.Request, p.Carry.From
+	return p.Request, replaced
 }
 
 func (a *app) selectedIs(workspace, id string) bool {

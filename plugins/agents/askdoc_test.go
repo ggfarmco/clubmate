@@ -84,7 +84,12 @@ func startAsk(t *testing.T) (*fixture, string, string) {
 
 func (f *fixture) askDoc(t *testing.T, workspace, session, source string) (askResult, error) {
 	t.Helper()
-	file := filepath.Join(f.session(t, workspace, session).Worktree, "ask.html")
+	return f.askDocAt(t, workspace, session, "ask.html", source)
+}
+
+func (f *fixture) askDocAt(t *testing.T, workspace, session, name, source string) (askResult, error) {
+	t.Helper()
+	file := filepath.Join(f.session(t, workspace, session).Worktree, name)
 	write(t, file, source)
 	var out askResult
 	err := f.runFrom(t, workspace, session, "agents.ask-doc", map[string]any{"path": file}, &out)
@@ -323,6 +328,21 @@ func TestAskDocRefusesAForeignAside(t *testing.T) {
 	require.NoError(t, err)
 
 	require.Error(t, f.askEvent(t, workspace, session, res.Request, map[string]any{"op": "asideOpen", "session": session}))
+}
+
+func TestAskDocAtAnotherPathReplacesTheWaitingOne(t *testing.T) {
+	t.Parallel()
+	f, workspace, session := startAsk(t)
+	first, err := f.askDoc(t, workspace, session, askSource)
+	require.NoError(t, err)
+
+	second, err := f.askDocAt(t, workspace, session, "other.html", askSource)
+	require.NoError(t, err)
+	f.restartPlugin(t, workspace)
+
+	assert.Equal(t, []string{first.Request}, second.Replaced)
+	assert.Equal(t, []string{second.Request}, f.session(t, workspace, session).AskDocs)
+	assert.Equal(t, "cancelled", f.askRead(t, workspace, session, first.Request).State.State)
 }
 
 func TestAskDocSentAgainReplacesTheWaitingOneAndKeepsItsAnswers(t *testing.T) {
