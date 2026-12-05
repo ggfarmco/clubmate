@@ -80,6 +80,32 @@ func TestAutoHandoffOverContextAsksForNotesOnce(t *testing.T) {
 	}, wait)
 }
 
+func TestAutoHandoffWaitsForAWaitingAskDoc(t *testing.T) {
+	t.Parallel()
+	notesHead := "[Clubmate handoff notes]"
+	f := start(t, map[string]any{"prompt": []map[string]any{
+		{"match": "report usage", "update": map[string]any{"sessionUpdate": "usage_update", "used": 412000, "size": 1000000}},
+		say("report usage", "built it"),
+		{"echo": true},
+	}}, testutil.BuildPluginDir(t, "clubmate/plugins/docs", "plugins/docs/plugin.json"))
+	workspace := f.workspace(t, newRepo(t))
+	session := f.newSession(t, workspace)
+	notesPrompts := func() bool {
+		return slices.ContainsFunc(f.calls(t, "session/prompt"), func(c fakeCall) bool { return strings.Contains(string(c.Params), notesHead) })
+	}
+	res, err := f.askDoc(t, workspace, session, askSource)
+	require.NoError(t, err)
+
+	f.prompt(t, workspace, session, "report usage")
+	f.waitPromptWith(t, "report usage")
+	f.waitStatus(t, workspace, session, "done")
+
+	testutil.Never(t, notesPrompts, 500*time.Millisecond)
+	assert.Equal(t, []string{res.Request}, f.session(t, workspace, session).AskDocs)
+	require.NoError(t, f.askEvent(t, workspace, session, res.Request, map[string]any{"op": "dismiss", "reason": "later"}))
+	testutil.Eventually(t, notesPrompts, wait)
+}
+
 func TestAutoHandoffAfterLandingIntoTheDefaultBranch(t *testing.T) {
 	t.Parallel()
 	f := startEnv(t, nil, map[string]any{"prompt": []map[string]any{say("[Clubmate handoff notes]", "nothing open")}}, testutil.BuildPluginDir(t, "clubmate/plugins/git", "plugins/git/plugin.json"))
