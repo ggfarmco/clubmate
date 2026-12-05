@@ -79,6 +79,7 @@ type screen struct {
 	SignInFailed string
 	Continue     bool
 	Continued    *handoffNext
+	Chain        []chainEntry
 	SignIn       string
 	NodeProblem  string
 	Installing   bool
@@ -387,7 +388,7 @@ func header(sc screen) sdui.Node {
 		buttons = append(buttons, asideNextButton(sid, sc.AsideCount))
 	}
 	if rec.HandoffFrom != "" {
-		buttons = append(buttons, sdui.WithAction(sdui.Button(sid+"/"+handoffFromNode, "Earlier session", "clock.arrow.circlepath"), actOpenHandoff))
+		buttons = append(buttons, handoffFromButton(sid, sc.Chain, sc.Now))
 	}
 	var top sdui.Node
 	if rec.isAside() && sc.Code == nil {

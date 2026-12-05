@@ -174,6 +174,7 @@ type sessionInfo struct {
 	Failure         *sessionFailure    `json:"failure,omitempty"`
 	Reopen          *failureAction     `json:"reopen,omitempty"`
 	Continued       *handoffNext       `json:"continued,omitempty"`
+	HandoffChain    []chainEntry       `json:"handoffChain,omitempty"`
 	ReviewProgress  *reviewProgress    `json:"reviewProgress,omitempty"`
 	Repo            string             `json:"repo,omitempty"`
 	TaskSummary     string             `json:"taskSummary,omitempty"`

@@ -46,6 +46,7 @@ The final boards are the round's boards with columns B and C cut out, two change
 - The notices ("Handed off to a new session", "Continues a session handed off by itself") stay text on every client.
 - Mac: the header button "Earlier session" stays as today.
 - iPhone and iPad: "Earlier session" (`clock.arrow.circlepath`) is the first item of •••, only when `handoffFrom` is set. It opens the closed session in place. In a chain it steps back one session at a time.
+- **Chain list (the user, 5 Dec 2026).** When the chain has 3 sessions or more, the button is "Handoff chain" and shows the whole chain as a list instead of stepping back one session: on the Mac a popover under the header button, on the iPhone and the iPad a submenu of •••. Rows `‹n›. ‹title›` with `‹state› · ‹start time›`; this session reads "This session" and is not pickable. The plugin sends the chain as `handoffChain` in `agents.sessions` (`docs/agents.md` § What agents can do, Handoffs).
 
 ## For the builder
 
