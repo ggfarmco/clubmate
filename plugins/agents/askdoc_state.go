@@ -120,6 +120,7 @@ type askClosed struct {
 	Prompt  string `json:"prompt,omitempty"`
 	Reason  string `json:"reason,omitempty"`
 	By      string `json:"by,omitempty"`
+	Other   bool   `json:"other,omitempty"`
 }
 
 type askDocState struct {
@@ -135,6 +136,7 @@ type askDocState struct {
 	Prompt   string
 	Reason   string
 	By       string
+	Other    bool
 	Answers  map[string]askAnswer
 	Comments []askComment
 	NextNote int
@@ -393,7 +395,7 @@ func (s *session) applyAskClosed(e envelope) {
 		return
 	}
 	if d != nil && p.State == askCancelled && d.State != askCancelled {
-		d.State, d.Prompt, d.Reason, d.By, d.ClosedAt = askCancelled, "", "", p.By, e.TS
+		d.State, d.Prompt, d.Reason, d.By, d.Other, d.ClosedAt = askCancelled, "", "", p.By, p.Other, e.TS
 		d.Rev++
 		s.touchAskDoc(p.Request)
 		s.syncAskDocs()

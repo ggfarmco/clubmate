@@ -23,6 +23,8 @@ const (
 	askMarkChanged  = "changed"
 	askReplacedHead = "↻ Sent again"
 	askReplacedLine = "answers moved to the new copy"
+	askOtherHead    = "↻ Replaced"
+	askOtherLine    = "a newer doc took its place"
 )
 
 type askDocEntry struct {
@@ -223,7 +225,10 @@ func askRecordOf(d *askDocState) *askRecordView {
 		}
 	default:
 		r.Head = askCancelHead + " · " + d.Title
-		if d.By != "" {
+		switch {
+		case d.Other:
+			r.Head = strings.Join([]string{askOtherHead, d.Title, askOtherLine}, " · ")
+		case d.By != "":
 			r.Head = strings.Join([]string{askReplacedHead, d.Title, askReplacedLine}, " · ")
 		}
 	}

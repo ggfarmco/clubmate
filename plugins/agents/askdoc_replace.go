@@ -20,14 +20,18 @@ func (a askAnswer) empty() bool {
 	return len(a.Picks) == 0 && !a.None && a.Other == "" && a.Text == "" && a.Note == "" && !a.Skipped
 }
 
-func (s *session) waitingAt(path string) []*askDocState {
+func (s *session) waitingLocked() []*askDocState {
 	var out []*askDocState
 	for _, d := range s.askDocs {
-		if d.waits() && d.Path == path {
+		if d.waits() {
 			out = append(out, d)
 		}
 	}
 	return out
+}
+
+func (s *session) waitingAt(path string) []*askDocState {
+	return slices.DeleteFunc(s.waitingLocked(), func(d *askDocState) bool { return d.Path != path })
 }
 
 func carryAsk(olds []*askDocState, doc docrender.AskDoc) *askCarry {
