@@ -54,6 +54,7 @@ type record struct {
 	ParentSession  string        `json:"parentSession"`
 	HandoffFrom    string        `json:"handoffFrom"`
 	HandoffTo      string        `json:"handoffTo"`
+	Chain          string        `json:"chainId"`
 	ImportedFrom   string        `json:"importedFrom"`
 	Notify         string        `json:"notify"`
 	Advisor        string        `json:"advisor"`
@@ -2547,6 +2548,7 @@ func TestHandoff(t *testing.T) {
 	assert.True(t, next.AFK)
 	closed := f.waitStatus(t, workspace, old, "closed")
 	assert.Equal(t, out.Session, closed.HandoffTo)
+	assert.Equal(t, []string{old, old}, []string{next.Chain, closed.Chain})
 	sent := f.waitCall(t, "session/prompt", func(c fakeCall) bool { return strings.HasSuffix(promptText(t, c), "finish it") })
 	assert.Contains(t, promptText(t, sent), "Last reply (turn 1):\nhalf done")
 }

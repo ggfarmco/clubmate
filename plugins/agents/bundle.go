@@ -154,14 +154,15 @@ func (a *app) importSession(ctx context.Context, h *pluginsdk.Host, workspaceID,
 	if err != nil {
 		return importResult{}, err
 	}
+	copiedID := id.New(agentsapi.IDPrefix)
 	copied := record{
-		ID:        id.New(agentsapi.IDPrefix),
+		ID:        copiedID,
 		Workspace: workspaceID,
 		Worktree:  res.Worktree,
 		Agent:     old.Agent,
 		Title:     old.Title,
 		TitleSet:  old.TitleSet,
-		lineage:   lineage{HandoffTo: res.Session, ImportedFrom: old.ID},
+		lineage:   lineage{HandoffTo: res.Session, ImportedFrom: old.ID, Chain: copiedID},
 		Status:    statusClosed,
 		CreatedAt: old.CreatedAt,
 		UpdatedAt: old.UpdatedAt,
@@ -174,6 +175,7 @@ func (a *app) importSession(ctx context.Context, h *pluginsdk.Host, workspaceID,
 	next := a.session(res.Session)
 	next.mu.Lock()
 	next.rec.HandoffFrom = copied.ID
+	next.rec.Chain = copied.ID
 	next.mu.Unlock()
 	next.changed(changeUpdate, true)
 	first := promptArgs{Session: res.Session, Text: handoffBrief(imported.view(0), args.Note, ""), From: from}

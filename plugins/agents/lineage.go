@@ -15,6 +15,7 @@ type lineage struct {
 	ForkBranch    string `json:"forkBranch,omitempty"`
 	HandoffFrom   string `json:"handoffFrom,omitempty"`
 	HandoffTo     string `json:"handoffTo,omitempty"`
+	Chain         string `json:"chainId,omitempty"`
 	ImportedFrom  string `json:"importedFrom,omitempty"`
 }
 

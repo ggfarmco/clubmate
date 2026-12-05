@@ -139,6 +139,7 @@ func TestHandoffChainList(t *testing.T) {
 		a.sessions[rec.ID] = newSession(rec, nil, true, func(string, bool) {})
 	}
 	assert.Nil(t, a.handoffChain(recs[4]))
+	assert.Equal(t, []string{"a", "x", ""}, []string{a.chainOf(recs[2]), a.chainOf(recs[4]), a.chainOf(record{ID: "z"})})
 	chain := a.handoffChain(recs[1])
 	assert.Equal(t, []chainEntry{{Session: "a", Title: "T", State: "Closed"}, {Session: "b", Title: "T", State: "Closed"}, {Session: "c", Title: "T", State: "Running"}}, chain)
 
@@ -158,6 +159,15 @@ func TestHandoffChainList(t *testing.T) {
 	assert.Equal(t, "c", pick("c"))
 	assert.Empty(t, pick("b"))
 	assert.Empty(t, pick("x"))
+
+	delete(a.sessions, "a")
+	var got []string
+	for _, rec := range recs[1:3] {
+		info := sessionInfo{record: rec}
+		a.handoffInfo(&info, rec)
+		got = append(got, info.Chain)
+	}
+	assert.Equal(t, []string{"a", "a"}, got)
 }
 
 func buttonIDs(n sdui.Node, action string) []string {

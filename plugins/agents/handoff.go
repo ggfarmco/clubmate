@@ -64,6 +64,7 @@ func (a *app) handoff(ctx context.Context, s *session, args handoffArgs, from st
 	if first.Text == "" {
 		first.Text = handoffBrief(s.view(0), args.Note, a.chainTask(s))
 	}
+	chain := cmp.Or(a.chainOf(old), old.ID)
 	a.beginHandoff(old.ID)
 	a.closeSession(ctx, s, false)
 	a.connectMu.Lock()
@@ -78,6 +79,7 @@ func (a *app) handoff(ctx context.Context, s *session, args handoffArgs, from st
 			Advisor:       old.Advisor,
 			Fork:          old.Fork,
 			HandoffFrom:   old.ID,
+			Chain:         chain,
 		},
 		Run:       old.Run,
 		CronJob:   old.CronJob,
@@ -107,6 +109,7 @@ func (a *app) handoff(ctx context.Context, s *session, args handoffArgs, from st
 	}, first, nil)
 	s.mu.Lock()
 	s.rec.HandoffTo = next.snapshot().ID
+	s.rec.Chain = chain
 	s.rec.ConnectRequests = nil
 	s.rec.Task = nil
 	s.mu.Unlock()
