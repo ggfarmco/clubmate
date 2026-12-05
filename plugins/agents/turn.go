@@ -255,7 +255,7 @@ func (a *app) steer(s *session, p *agentProc, rec record, args promptArgs) bool 
 		req.Prompt[0].Text = fromPrefix(args.From, fromTitle) + req.Prompt[0].Text
 	}
 	req.Prompt = sendable(req.Prompt)
-	w := s.watchSteer(args.From, fromTitle)
+	w := s.watchSteer(steerSender{from: args.From, title: fromTitle, user: args.From == "" && args.User})
 	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
 	defer cancel()
 	var res acp.SteerResponse

@@ -824,7 +824,8 @@ func (a *app) trackHolderPIDs() {
 }
 
 func holderShell(root int, h slotHolder, procs []proc.Process, claimed map[int]bool, args func(int) []string) (int, bool) {
-	text := plainCommand(strings.TrimSuffix(h.Command, "…"))
+	full, clipped := strings.CutSuffix(h.Command, "…")
+	text := plainCommand(full)
 	if text == "" {
 		return 0, false
 	}
@@ -836,7 +837,7 @@ func holderShell(root int, h slotHolder, procs []proc.Process, claimed map[int]b
 			if ok {
 				return
 			}
-			if isShell(c.Comm) && !claimed[c.PID] && !c.StartTime.Before(cmp.Or(h.Asked, h.Since)) && runsCommand(plainCommand(strings.Join(args(c.PID), " ")), text) {
+			if isShell(c.Comm) && !claimed[c.PID] && !c.StartTime.Before(cmp.Or(h.Asked, h.Since)) && runsCommand(plainCommand(strings.Join(args(c.PID), " ")), text, clipped) {
 				pid, ok = c.PID, true
 				return
 			}

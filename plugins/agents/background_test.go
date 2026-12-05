@@ -97,3 +97,14 @@ func TestDropKeepsATaskTrackedWhileItRan(t *testing.T) {
 
 	assert.Equal(t, map[string]bool{"live": true, "new": true}, s.background)
 }
+
+func TestHolderShellFindsAClippedCommand(t *testing.T) {
+	t.Parallel()
+	command := `cd /work/repository/backend/service/test && TZ=UTC go test ./... -count=1 2>&1 | grep -E "^(--- FAIL|FAIL|ok|panic)|Error:" | head; cd ../src && go test ./...`
+	argv := map[int][]string{2: {"/bin/zsh", "-c", "-l", "source snap.sh && eval '" + command + "' < /dev/null && pwd -P"}}
+	h := slotHolder{Command: clipRunes(oneLine(command), slotCommandRunes)}
+
+	pid, ok := holderShell(1, h, []proc.Process{{PID: 2, PPID: 1, Comm: "zsh"}}, map[int]bool{}, func(pid int) []string { return argv[pid] })
+
+	assert.Equal(t, []any{2, true}, []any{pid, ok})
+}
