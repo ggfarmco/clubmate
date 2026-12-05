@@ -1,0 +1,16 @@
+{
+  "title": "Ask doc · round 5 · Send flow (Claude Design, 5 Dec 2026)",
+  "fit": 1200,
+  "intro": [
+    "The user asked for four changes after use: reject the whole approach and write why, go back to the session after Send, undo a send, change answers after Send. The designer ruled on each. Same example as rounds 1 to 4 (the review of PR #212, 5 questions). Mac 1280 Mate dark first, then iPhone 18 Pro and today's iPad.",
+    "Left open for the user: the hold length (3, 5 or 8 s; pick 5), Next waiting during the hold (in the bar, pick; or only after), Change answers while Claude works (queue it, pick; or only between turns), the key ⌥X for Not this approach (keep, pick; or no key)."
+  ],
+  "boards": [
+    {"file": "R5-Rules.dc.html", "w": 1880, "title": "Round 5 · Rules: per point the ruling, labels, keys, timings", "caption": "Not this approach replaces Dismiss…. After Send the page goes back to the session at once and the send is held 5 s with Undo. Change answers sends a correction with only the difference."},
+    {"file": "R5-Mac-Reject.dc.html", "w": 2720, "title": "Round 5 · Mac 1280 dark · 1 Not this approach", "caption": "A ghost button in the doc header (left of Asides and ···) and the first row of ···, key ⌥X. The doc closes with no answers; the composer gets the chip \"Why not this approach · goes to Claude\" and \"Send to Claude\"; the bar reads \"Doc closed · Claude waits for your reason\" with Reopen doc. The record: \"Not this approach · waiting for your reason · nothing sent\", then \"no answers sent · reason sent\"."},
+    {"file": "R5-Mac-Send.dc.html", "w": 2720, "title": "Round 5 · Mac 1280 dark · 2–3 After Send: back at once, 5 s hold, Undo, Next waiting", "caption": "The page goes back to the session at once. The record says \"Sending in 4 s…\"; a bar above the composer has a draining ring, \"Sending your answers in 4 s\", Undo (⌘Z when no field holds text) and Send now. Nothing pauses the hold. Then \"Sent · Claude has your answers · Next waiting: Rate-limit notices · 1 question\" (⌥N) until Claude replies."},
+    {"file": "R5-Mac-Record.dc.html", "w": 2720, "title": "Round 5 · Mac 1280 dark · 4 Change answers", "caption": "Change answers on the answered record opens an editable copy: badge \"changing\", the banner \"Changing your answers. Claude already has the first ones…\", \"changed · was …\" on the question, footer \"1 change · Send changes ⌘↩\" and Cancel ⎋. Claude gets only the difference after the same 5 s hold; a new \"Changed answers\" record, the first reads \"changed 09:44\"."},
+    {"file": "R5-iPhone.dc.html", "w": 1840, "title": "Round 5 · iPhone 18 Pro · the same flow · dark and light", "caption": "Not this approach is the first row of ··· only. The hold bar with the ring, Undo and Send now sits above the composer; the record and Change answers are as on the Mac."},
+    {"file": "R5-iPad.dc.html", "w": 2580, "title": "Round 5 · today's iPad · where it differs", "caption": "Not this approach is also a capsule in the detail bar; the rest is as on the iPhone."}
+  ]
+}
