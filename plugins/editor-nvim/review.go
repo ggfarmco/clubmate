@@ -328,11 +328,6 @@ type editorTab struct {
 	conn *nvimConn
 }
 
-func (a *app) tabEntered(ctx context.Context, h reviewHost, ws, root string, tab int) {
-	a.setTab(ws, root, tab, nil)
-	a.publishCurrent(ctx, h, ws, root)
-}
-
 func (a *app) setTab(ws, root string, tab int, conn *nvimConn) {
 	a.tabMu.Lock()
 	defer a.tabMu.Unlock()

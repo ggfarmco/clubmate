@@ -263,17 +263,21 @@ func TestReviewCurrentPublishedOnTabEnter(t *testing.T) {
 		defer h.mu.Unlock()
 		return h.current[len(h.current)-1]
 	}
+	enter := func(tab int) {
+		a.setTab("ws", "/repo", tab, nil)
+		a.publishCurrent(t.Context(), h, "ws", "/repo")
+	}
 
-	a.tabEntered(t.Context(), h, "ws", "/repo", 2)
+	enter(2)
 	assert.Equal(t, currentReview{WorkspaceID: "ws", Worktree: "/repo", ID: second.ID}, current())
-	a.tabEntered(t.Context(), h, "ws", "/repo", 1)
+	enter(1)
 	assert.Equal(t, first.ID, current().ID)
-	a.tabEntered(t.Context(), h, "ws", "/repo", 1)
+	enter(1)
 	assert.Len(t, h.current, 2)
-	a.tabEntered(t.Context(), h, "ws", "/repo", 3)
+	enter(3)
 	assert.Equal(t, currentReview{WorkspaceID: "ws", Worktree: "/repo"}, current())
 
-	a.tabEntered(t.Context(), h, "ws", "/repo", 1)
+	enter(1)
 	a.applyReviewEvent(t.Context(), h, "ws", "/repo", nvimEvent{Event: "review", Kind: "closed", Tab: 1})
 	assert.Empty(t, current().ID)
 

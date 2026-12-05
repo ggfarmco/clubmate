@@ -54,11 +54,6 @@ func newPairing(now func() time.Time) *pairing {
 	return &pairing{now: now}
 }
 
-func (p *pairing) issue() (string, time.Time) {
-	code, _, expires := p.issueWithTicket()
-	return code, expires
-}
-
 func (p *pairing) issueWithTicket() (string, string, time.Time) {
 	raw := make([]byte, codeBytes)
 	_, _ = rand.Read(raw)
@@ -102,11 +97,6 @@ func (p *pairing) cancel() {
 	defer p.mu.Unlock()
 	p.active = false
 	p.gen++
-}
-
-func (p *pairing) redeem(code, source string) (uint64, bool) {
-	gen, result := p.try(code, source)
-	return gen, result == pairOK
 }
 
 func (p *pairing) try(code, source string) (uint64, string) {

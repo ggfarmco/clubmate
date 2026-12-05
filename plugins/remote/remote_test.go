@@ -128,21 +128,21 @@ func TestPairRejectsBadCodes(t *testing.T) {
 		code func(t *testing.T, f *fixture) string
 	}{
 		{"wrong", func(t *testing.T, f *fixture) string {
-			f.srv.pairing.issue()
+			f.srv.pairing.issueWithTicket()
 			return "WRONG"
 		}},
 		{"reused", func(t *testing.T, f *fixture) string {
-			code, _ := f.srv.pairing.issue()
+			code, _, _ := f.srv.pairing.issueWithTicket()
 			f.postPair(t, code, "first")
 			return code
 		}},
 		{"expired", func(t *testing.T, f *fixture) string {
-			code, _ := f.srv.pairing.issue()
+			code, _, _ := f.srv.pairing.issueWithTicket()
 			f.clock.advance(codeTTL)
 			return code
 		}},
 		{"locked out", func(t *testing.T, f *fixture) string {
-			code, _ := f.srv.pairing.issue()
+			code, _, _ := f.srv.pairing.issueWithTicket()
 			for range maxFailures {
 				f.postPair(t, "WRONG", "x")
 			}
@@ -171,18 +171,18 @@ func TestPairingLockoutIsPerSource(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			p := newPairing(time.Now)
-			code, _ := p.issue()
+			code, _, _ := p.issueWithTicket()
 			for i := range tt.sources {
 				for range maxFailures {
-					p.redeem("WRONG", strconv.Itoa(i))
+					p.try("WRONG", strconv.Itoa(i))
 				}
 			}
 
-			_, blocked := p.redeem(code, "0")
-			_, ok := p.redeem(code, "other")
+			_, blocked := p.try(code, "0")
+			_, other := p.try(code, "other")
 
-			assert.False(t, blocked)
-			assert.Equal(t, tt.want, ok)
+			assert.NotEqual(t, pairOK, blocked)
+			assert.Equal(t, tt.want, other == pairOK)
 		})
 	}
 }
@@ -190,7 +190,7 @@ func TestPairingLockoutIsPerSource(t *testing.T) {
 func TestPairKeepsOldTokenAndCodeWhenSaveFails(t *testing.T) {
 	f := newFixture(t)
 	old := f.pair(t, "phone")
-	code, _ := f.srv.pairing.issue()
+	code, _, _ := f.srv.pairing.issueWithTicket()
 	f.kv.failWith(errors.New("disk full"))
 
 	status, _ := f.postPair(t, code, "phone")
@@ -268,7 +268,7 @@ func TestDevicesMigrateFromLegacyList(t *testing.T) {
 
 func TestPairLeavesTheColourToTheMacsCall(t *testing.T) {
 	f := newFixture(t)
-	code, _ := f.srv.pairing.issue()
+	code, _, _ := f.srv.pairing.issueWithTicket()
 
 	res := f.post(t, "/v1/pair", "", map[string]any{"code": code, "device": map[string]any{"id": "phone", "macs": []macInfo{{Name: "Studio", Colour: "blue"}}}})
 	defer res.Body.Close()
@@ -423,7 +423,7 @@ func TestSessionCallerCannotPairOrChangeAccess(t *testing.T) {
 	a := &app{ready: make(chan struct{}), srv: f.srv, ident: f.srv.identity}
 	close(a.ready)
 	f.pair(t, "phone")
-	f.srv.pairing.issue()
+	f.srv.pairing.issueWithTicket()
 	args := json.RawMessage(`{"enabled":true,"port":1234,"device":"phone","url":"https://relay.example","token":"cmr_x","path":"/nope.zip","on":true}`)
 	ids := []string{"remote.enable", "remote.set-port", "remote.pair", "remote.cancel-pair", "remote.revoke", "remote.set-push-relay", "remote.report-upload", "remote.set-report-inbox", "remote.set-tunnel", "remote.tunnel-rotate"}
 
@@ -908,7 +908,7 @@ func (f *fixture) pair(t *testing.T, deviceID string) string {
 
 func (f *fixture) pairDevice(t *testing.T, d deviceInfo) pairResponse {
 	t.Helper()
-	code, _ := f.srv.pairing.issue()
+	code, _, _ := f.srv.pairing.issueWithTicket()
 	var out pairResponse
 	res := f.post(t, "/v1/pair", "", pairRequest{Code: code, Device: d})
 	defer res.Body.Close()
