@@ -1,0 +1,18 @@
+{
+  "title": "Mac shell · final set · main screen, one split, ⌘J scratch screen",
+  "fit": 1400,
+  "intro": [
+    "Claude Design, 5 Dec 2026, Mac only. Canvas https://claude.ai/artifact/BaE8wtiAyzXbq1bWVPXYb3, page shell-final. Rules: rules.md (written copy of SF-6). Rounds: design/shell-brief/round-1.html … round-5.html; rulings in design/shell-brief/brief.md.",
+    "The model (agterm): no tabs, no pins. The main screen is the selected session's transcript with at most one vertical split; ⌥-click puts a thing into the split; ⌘W in the split closes it. ⌘J toggles the session's scratch screen: its worktree's nvim with this session's chat as a linked column, app sidebar hidden, ⌃⌘S as a drawer. Terminals belong to the worktree and live in the split of the screen in front (⌥⌘T, ⇧⌥⌘T). Dock: 4 slots at 256 pt and \"⋯ More\"; ⌘1…⌘9 pick slots. Agents sidebar: \"Needs you\" block (at most 4 rows, then \"N more\"), no chip or group in the tree. Status line: \"N need you\" only while the sidebar is hidden or a drawer. Focus rules 1–7 on SF-6.",
+    "Bottom band (5 Dec 2026, after the user saw the dock row and the status line at different heights): the dock row and the status line are one 32 pt band across the window, one top edge and one baseline; the panes end on its top edge. Sizes on SF-5 and in rules.md.",
+    "Open for the user (rules.md § Open points): ⌘W on the main pane when the split holds no session; which terminal ⌥⌘T shows when two run (drawn: the last used, the mark opens a list); the label that closes \"N more\" (drawn: \"Show 4\"); Backlog's smallest width (drawn 360 pt); roles for the drawer's shadow and scrim and the permission card fill. The designer moved the \"Needs you\" block to the warning toneBg/toneBorder roles. Keys checked against docs/shortcuts.md: no key beyond the ruled ones; ⇧⌘J, ⌥⌘T and ⇧⌥⌘T are free."
+  ],
+  "boards": [
+    {"file": "SF-1-Main-Screen.dc.html", "w": 4480, "title": "SF-1 · The main screen and its one split · 1280 Mate dark", "caption": "Transcript alone; aside, second session, terminal, Backlog in the split; make, replace, close."},
+    {"file": "SF-2-Scratch-Pairs.dc.html", "w": 4168, "title": "SF-2 · The scratch screen and pairs · 1280 Mate dark", "caption": "Sidebar hidden; ⌃⌘S drawer; another pair; shared nvim; Starting nvim…; ⌘J with an nvim in the split."},
+    {"file": "SF-3-Sidebar-Dock-Terminals-Status.dc.html", "w": 4168, "title": "SF-3 · Sidebar, dock, terminals, status line · 1280 Mate dark", "caption": "Needs you block states; worktree marks; dock and More; ⌥⌘T on both screens; ⇧⌥⌘T; the N need you list."},
+    {"file": "SF-4-Under-1000-MateLight.dc.html", "w": 3624, "title": "SF-4 · Under 1000 pt · 800 Mate light", "caption": "Main screen, drawer with the dock, split at full width, scratch screen stacked."},
+    {"file": "SF-5-Components.dc.html", "w": 3400, "title": "SF-5 · Components, states and roles", "caption": "For a later design system; roles from design/tokens/roles.json."},
+    {"file": "SF-6-Rules.dc.html", "w": 3480, "title": "SF-6 · Rules · focus rules · keys with marks", "caption": "The written copy is rules.md."}
+  ]
+}

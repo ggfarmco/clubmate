@@ -1,0 +1,46 @@
+{
+  "title": "Session windows · final set (Claude Design, 5 Dec 2026)",
+  "fit": 1400,
+  "intro": [
+    "Mac only. A window is a layout of cards: an editor card is the nvim of one worktree (one nvim per worktree, started only by the user's own action), a chat card is one agent session. A chat and an editor are linked when they share a worktree and a window. Rules: rules.md next to this page.",
+    "Rounds 1 and 2 are in rounds/ (rejected or replaced). Where a board and rules.md differ, rules.md wins."
+  ],
+  "boards": [
+    {
+      "file": "F-1-Code-Default-Split-1280-Mate.dc.html",
+      "w": 3940,
+      "title": "F-1 · Main window Code · default layout, split, picker · 1280 Mate dark",
+      "caption": "Code is the layout of the current worktree: its editor card and one chat card. Split: editor A + chat A + chat B (fix/cart-rounding, not linked). The split picker lists the focused card's worktree first."
+    },
+    {
+      "file": "F-2-Link-States-1280-Mate.dc.html",
+      "w": 3496,
+      "title": "F-2 · The link states · 1280 Mate dark",
+      "caption": "Linked only in one window. Not linked: another worktree, or the same worktree with its nvim in another window or not running; the chat shows \"Open editor\" or \"Bring editor here\" ⌥⌘E."
+    },
+    {
+      "file": "F-3-SecondWindow-Sidebar-1280-Mate.dc.html",
+      "w": 2792,
+      "title": "F-3 · A second window · two reviews of two worktrees · sidebar over the cards and pinned · 1280 Mate dark",
+      "caption": "⌃⌘S shows the sidebar over the cards; pinned, it pushes them and holds the traffic lights."
+    },
+    {
+      "file": "F-4-Compact-800-MateLight.dc.html",
+      "w": 3624,
+      "title": "F-4 · Compact 800 Mate light · main window and another window · sidebar drawer",
+      "caption": "Under 1000 pt: one flat sheet, hairlines, no glass and no gaps; the sidebar is a drawer."
+    },
+    {
+      "file": "F-5-Editor-Close-Quit-Move-Mate.dc.html",
+      "w": 6440,
+      "title": "F-5 · Editor card with no session · ⌘W · Quit nvim · move menu · drag targets",
+      "caption": "⌘W closes the card and the nvim runs on (sidebar: \"running, not shown\"). Quit nvim asks only with unsaved buffers: save all and quit, or cancel. Move: one menu, ⌥⌘N, ⌥⇧⌘ arrows, or a drag by the header."
+    },
+    {
+      "file": "F-6-Rules.dc.html",
+      "w": 3480,
+      "title": "F-6 · Rules and final keys",
+      "caption": "Card kinds, the link rule, nvim start and stop, close versus quit, sidebar, densities, plugin fields, keys."
+    }
+  ]
+}

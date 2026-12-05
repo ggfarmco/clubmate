@@ -1,0 +1,97 @@
+{
+  "title": "Session windows · round 1",
+  "fit": 1400,
+  "intro": [
+    "Claude Design, 5 Dec 2026, Mac only. Canvas \"Clubmate · Session windows\" https://claude.ai/artifact/BaE8wtiAyzXbq1bWVPXYb3, page r1. Brief: brief.md, prompt.md. Today's shots: today/.",
+    "Designer's recommendations. Q1: (a) Code shows the nvim and chat of the selected session, the session window is the same pair: one rule for both, Code still looks like today. Q2: title bar, nvim, chat, no rail and no tree, review panel stays in nvim; chat 392 pt at the right, stacks under 1000 pt, at 640 × 480 one pane at a time. Q3: out by ⇧⌘M, the row menu, the header button or drag the row out; back by ⇧⌘M or the title-bar button; the row stays in the tree with a window mark. Q4: ⏎ on the row, the Windows pill, ⌘K, ⌥⌘[ / ⌥⌘] history. Q5: close closes the window only; a status-bar line, the row in the tree and a 6-second line say so; ⇧⌘T reopens; a sheet only for unsaved buffers. Q6: one core window frame with fixed slots; the plugin fills title, icon, context, state and body.",
+    "Open for the user (designer's list): (a) reverses today's rule that a session pick never moves the editor; a worktree with no session needs a draft session; when an idle session's nvim may stop, and the limit; dragging a window back into the main window is not drawn.",
+    "Follow-up r1b (the user's Rex screenshots rex/user-glass-panes.png and rex/user-splits.png). Card look: take the layers, not the glass: ground --s2, cards --bg with a hairline, 8 pt corners, 6 pt gaps, a 26 pt title row; no blur, so no wallpaper colour comes in. Splits: a split puts a second session beside or below the first; a session's nvim and chat cards stay together. Keys: split right ⌘\\, split down ⇧⌘\\, move to a new window or back ⇧⌘M, zoom ⇧⌘⏎, close the focused session's cards ⌘W, close the window ⇧⌘W, focus between cards ⌥⌘ arrows. Fit: Q2 keeps its content (the session window loses its title bar: traffic lights in the first card's row, title, state and badge in the chat card's row); Q6 becomes one card for every movable view, same slots. Open: ⌘W changes meaning with two sessions in a window; ⌘D stays Full diff, so no ⌘D splits; real macOS vibrancy on the ground only is not drawn; in the main window at 800 pt nvim loses about 32 pt of height to the cards.",
+    "Follow-up r1c (Rex design language, rex-language.md: What fits / What does not fit, sent as inspiration in Mate). All three r1b choices changed. Taken: three layers, glass is the window ground only, cards and content opaque --bg; ground tint --bg at 80 % (designer's estimate, not tested; Rex uses 35–40 %) so the status line and rail stay readable. One 8 pt gap everywhere, card radius = window radius − 8. Card edge: 1 px --bd stroke, 1 px --bd top rim (dark only), shadow from --scrim. Focused card: --ac-bd edge on by default, no fill; other cards full opacity, header --t3. Window not key: ground --s1, rims and shadows go, accent edge → --bd2; Reduce transparency uses the same flat ground. 32 pt header (= .phead in cm.css), same grammar on every card; the nvim card has only zoom and hide. Compact density: one header per session, focus by nvim mode block and composer ring; by itself under 1000 pt, a setting above; at 800 × 800 nvim gets 438 pt vs 390 pt with cards. All six 'does not fit' items left out. Open: the 80 % glass tint is a much quieter glass than Rex; the status line under the cards breaks the concentric bottom edge (22 pt vs 8 pt), kept for the '⌘W closes the window, not the session' line. The glass on the boards is a browser blur over a striped stand-in desktop."
+  ],
+  "boards": [
+    {
+      "file": "r1-1-TwoReviews-1280-Mate.dc.html",
+      "w": 2448,
+      "title": "1 · Main window + session window · two reviews, each with its agent · 1280 Mate dark",
+      "caption": "Main window on the review of feat/login-lockout; the session \"Review fix/cart-rounding\" in its own window beside it."
+    },
+    {
+      "file": "r1-2a-Code-1280-Mate.dc.html",
+      "w": 1360,
+      "title": "A · (a) Code shows the selected session's nvim and chat (designer's pick)",
+      "caption": "One model: the session window is the same pair, only separate. A pick changes nvim too."
+    },
+    {
+      "file": "r1-2b-Code-1280-Mate.dc.html",
+      "w": 1360,
+      "title": "B · (b) Code as today: the worktree's nvim + the chat panel",
+      "caption": "Two models: a session gets its own nvim only when it goes to a window."
+    },
+    {
+      "file": "r1-2c-Code-1280-Mate.dc.html",
+      "w": 1360,
+      "title": "C · (c) No Code section: Agents opens a session as chat + nvim",
+      "caption": "The rail loses Code; Agents is the one place."
+    },
+    {
+      "file": "r1-3-MoveOut-1280-Mate.dc.html",
+      "w": 3176,
+      "title": "3 · Moving a session out · the tree row of a session in a window · 1280 Mate dark",
+      "caption": "Row menu as the entry point (⇧⌘M, header button, drag out); the row stays with a window mark."
+    },
+    {
+      "file": "r1-4-SessionWindow-800-MateLight.dc.html",
+      "w": 2000,
+      "title": "4 · Session window at 800 × 800 and at the smallest size 640 × 480 · Mate light",
+      "caption": "Chat stacks under nvim below 1000 pt; at 640 × 480 one pane at a time, ⌘B flips Editor and Chat."
+    },
+    {
+      "file": "r1-5-OtherNvim-Close-Mate.dc.html",
+      "w": 2208,
+      "title": "5 · File changed in the other nvim · closing a window with unsaved buffers",
+      "caption": "The other session's nvim changed a file; closing asks only when buffers are unsaved, and no button discards."
+    },
+    {
+      "file": "r1-6-Rules.dc.html",
+      "w": 2200,
+      "title": "6 · Rules · keys (proposals) · recommendations Q1–Q6",
+      "caption": "What can go to a window, open/close/return, keys ⇧⌘M ⌘W ⇧⌘T ⌥⌘[ ⌥⌘] ⌘K, one frame for every movable view."
+    },
+    {
+      "file": "r1b-1-Cards-1280-Mate.dc.html",
+      "w": 2448,
+      "title": "r1b · 1 · Chat and nvim as cards · main window + session window · 1280 Mate dark",
+      "caption": "Ground --s2, cards --bg with a hairline, 8 pt corners, 6 pt gaps, 26 pt title row per card."
+    },
+    {
+      "file": "r1b-2-Splits-1280-Mate.dc.html",
+      "w": 2388,
+      "title": "r1b · 2 · Splits · two sessions in one window · card controls and keys",
+      "caption": "Split right ⌘\\, split down ⇧⌘\\, ⇧⌘M, zoom ⇧⌘⏎, ⌘W / ⇧⌘W, ⌥⌘ arrows; six layout sketches."
+    },
+    {
+      "file": "r1b-3-Cards-800-MateLight-Fit.dc.html",
+      "w": 2636,
+      "title": "r1b · 3 · Cards at 800 Mate light · fit with round 1",
+      "caption": "Session window and main window as stacked cards; how Q2 and Q6 change."
+    },
+    {
+      "file": "r1c-1-SessionWindow-Cards-1280-Mate.dc.html",
+      "w": 3120,
+      "title": "r1c · 1 · Session window as cards on glass · focused card, other card, window not key · 1280 Mate dark",
+      "caption": "Ground glass --bg 80 %, 8 pt gap, radius = window − 8, --ac-bd edge on the focused card; not key: flat --s1."
+    },
+    {
+      "file": "r1c-2-Splits-Header-1280-Mate.dc.html",
+      "w": 2404,
+      "title": "r1c · 2 · Splits · the 32 pt card header and its controls · 1280 Mate dark",
+      "caption": "Two sessions in one window; the header in four cases incl. a lazygit card; controls with keys."
+    },
+    {
+      "file": "r1c-3-Compact-800-MateLight.dc.html",
+      "w": 2532,
+      "title": "r1c · 3 · Compact density at 800 Mate light, beside the comfortable cards",
+      "caption": "One header per session, no gaps, focus by mode block and composer ring; nvim 438 pt vs 390 pt."
+    }
+  ]
+}

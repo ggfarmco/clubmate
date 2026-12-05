@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Shell round 2: rules, keys and the dock recommendation</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="/_blob/fb5e286026d3c952d67ca29404cd73d3">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&amp;family=IBM+Plex+Sans:wght@400;500;600&amp;display=swap">
+<style>
+body{margin:0}
+a{color:inherit}a:hover{color:inherit}
+.doc .frame{border-radius:10px;overflow:hidden;box-shadow:0 0 0 1px #1B1D1C,0 12px 28px rgba(0,0,0,.12);flex:none}
+.doc .k{display:inline-flex;align-items:center;height:20px;padding:0 6px;border-radius:4px;border:1px solid #B9B6AA;background:#FFFFFF;font-family:'JetBrains Mono',monospace;font-size:12px;line-height:18px;color:#1B1D1C;white-space:nowrap}
+.doc .note{font-size:14px;line-height:21px;color:#3A3D3B}
+.doc ul.note{display:flex;flex-direction:column;gap:4px}
+.doc ul.note li{margin:0}
+.doc .lbl{font-family:'JetBrains Mono',monospace;font-size:13px;line-height:20px;color:#1B1D1C;font-weight:600}
+.doc figure{margin:0;display:flex;flex-direction:column;gap:12px;min-width:0}
+.doc .ghost{border:1.5px dashed #8E8B80;border-radius:10px;color:#5B5F5C}
+.cm .nl{display:grid;grid-template-columns:18px 34px minmax(0,1fr);white-space:pre;font-size:12px;line-height:19px}
+.cm .nl>span:first-child{text-align:center}
+.cm .nl>span:nth-child(2){text-align:right;padding-right:10px;color:var(--t4)}
+.cm .nl>span:nth-child(3){overflow:hidden}
+.cm .nl.add{background:color-mix(in srgb,var(--ok) 13%,transparent)}
+.cm .nl.add>span:first-child{color:var(--ok-i)}
+.cm .nl.del{background:color-mix(in srgb,var(--er) 13%,transparent)}
+.cm .nl.del>span:first-child{color:var(--er-i)}
+.cm .nl.cur>span:nth-child(2){color:var(--fg);font-weight:600}
+.cm .rc{margin:4px 0 4px 52px;max-width:460px;border:1px solid var(--bd2);border-radius:6px;padding:4px 10px;background:var(--s1);display:flex;flex-direction:column;white-space:normal}
+.cm .ntabs{display:flex;align-items:center;height:22px;flex:none;background:var(--s1);font-size:12px;white-space:nowrap;overflow:hidden}
+.cm .nt{padding:0 10px;height:22px;line-height:22px;color:var(--t3)}
+.cm .nt.on{background:var(--bg);color:var(--fg);font-weight:600}
+.cm .nrev{display:flex;align-items:center;gap:8px;height:20px;padding:0 10px 0 6px;flex:none;white-space:nowrap;overflow:hidden}
+.cm .nbar{width:72px;height:2px;background:var(--t3);flex:none}
+.cm .nstat{display:flex;align-items:center;height:22px;flex:none;font-size:12px;background:var(--s1);white-space:nowrap;overflow:hidden}
+.cm .nmode{background:var(--ac);color:var(--on-ac);padding:0 10px;font-weight:600;height:22px;line-height:22px;flex:none}
+.cm .npos{padding:0 12px;background:var(--ac);color:var(--on-ac);font-weight:600;height:22px;line-height:22px;flex:none}
+.cm .ub{align-self:flex-end;max-width:86%;padding:6px 12px;background:var(--s1);border-radius:8px}
+.cm .chip{display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 8px;border-radius:10px;background:var(--hov);color:var(--t2);white-space:nowrap;flex:none}
+.cm .strip{display:flex;align-items:center;gap:8px;min-height:30px;padding:4px 8px 4px 10px;border-bottom:1px solid var(--bd);background:var(--s1);flex:none;min-width:0}
+.cm .strip.wa{background:color-mix(in srgb,var(--wa) 7%,var(--bg));border-bottom-color:var(--wa-bd)}
+.cm .menu{position:absolute;padding:4px;display:flex;flex-direction:column;z-index:5}
+.cm .menu .row{height:24px;padding:0 10px;gap:8px}
+.cm .scrim{position:absolute;inset:0;background:var(--scrim);z-index:4}
+.cm.gl{background:var(--s2)}
+.cm .gwin{display:grid;width:100%;height:100%;overflow:hidden}
+.cm .gtb{display:flex;align-items:center;gap:8px;height:38px;padding:0 8px 0 14px;min-width:0}
+.cm .gtb .pill{background:var(--bg)}
+.cm .gsb{display:flex;align-items:center;gap:14px;height:22px;padding:0 12px;font-size:11px;line-height:16px;color:var(--t3);white-space:nowrap;overflow:hidden;min-width:0}
+.cm .gc{display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden;background:var(--bg);border:1px solid var(--bd);border-radius:8px}
+.cm .gc.foc{border-color:var(--bd2)}
+.cm .gt{display:flex;align-items:center;gap:6px;height:26px;padding:0 3px 0 10px;flex:none;min-width:0;white-space:nowrap;color:var(--t3)}
+.cm .gc.foc .gt{color:var(--fg)}
+.cm .gt .ctl{display:flex;color:var(--t4);flex:none}
+.cm .gc.foc .gt .ctl{color:var(--t3)}
+.cm .gb{width:22px;height:22px;display:inline-flex;align-items:center;justify-content:center;border-radius:4px;color:inherit}
+.cm.gl .rail{background:transparent;border-right:0}
+.cm.gl .ri .bdg{box-shadow:0 0 0 2px var(--s2)}
+.cm.gl .side{background:transparent;border-right:0}
+.cm .mini{display:flex;align-items:center;justify-content:center;font-size:10.5px;line-height:14px;color:var(--t3);border-radius:5px}
+.cm .mini.foc{color:var(--fg)}
+.doc .desk{padding:28px;border-radius:14px;background:linear-gradient(135deg,#5B5F5C 0 28%,#B9B6AA 28% 52%,#3A3D3B 52% 78%,#DAD8CF 78%)}
+.doc .wframe{border-radius:18px;overflow:hidden;box-shadow:0 0 0 1px rgba(27,29,28,.55),0 18px 40px rgba(0,0,0,.28);flex:none}
+.doc .wframe.off{box-shadow:0 0 0 1px rgba(27,29,28,.4),0 8px 18px rgba(0,0,0,.14)}
+.cm.gl2{background:color-mix(in srgb,var(--bg) 80%,transparent);-webkit-backdrop-filter:blur(30px);backdrop-filter:blur(30px)}
+.cm.gl2.flat{background:var(--s1);-webkit-backdrop-filter:none;backdrop-filter:none}
+.cm .gc2{display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden;background:var(--bg);border-radius:10px;box-shadow:0 0 0 1px var(--bd),inset 0 1px 0 var(--bd),0 4px 4px var(--scrim)}
+.cm.th-matelight .gc2{box-shadow:0 0 0 1px var(--bd),0 4px 12px var(--scrim)}
+.cm .gc2.foc{box-shadow:0 0 0 1px var(--ac-bd),inset 0 1px 0 var(--bd),0 4px 4px var(--scrim)}
+.cm.th-matelight .gc2.foc{box-shadow:0 0 0 1px var(--ac-bd),0 4px 12px var(--scrim)}
+.cm.flat .gc2,.cm.th-matelight.flat .gc2{box-shadow:0 0 0 1px var(--bd)}
+.cm.flat .gc2.foc,.cm.th-matelight.flat .gc2.foc{box-shadow:0 0 0 1px var(--bd2)}
+.cm .gh2{display:flex;align-items:center;gap:8px;height:32px;padding:0 4px 0 12px;flex:none;min-width:0;white-space:nowrap;color:var(--t3)}
+.cm .gc2.foc .gh2{color:var(--fg)}
+.cm.flat .gc2.foc .gh2{color:var(--t3)}
+.cm .gh2 .ctl{display:flex;color:var(--t3);flex:none}
+.cm .gb2{width:24px;height:24px;display:inline-flex;align-items:center;justify-content:center;border-radius:5px;color:inherit}
+.cm .gsb2{display:flex;align-items:center;gap:14px;height:22px;padding:0 14px;font-size:11px;line-height:16px;color:var(--t2);white-space:nowrap;overflow:hidden;min-width:0}
+.cm.flat .gsb2{color:var(--t3)}
+.cm .wt{display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 8px;border-radius:10px;background:var(--hov);color:var(--t2);white-space:nowrap;flex:0 1 auto;min-width:0;font-weight:400}
+.cm .wt.hot{background:var(--ac-bg);color:var(--ac-i)}
+.cm .wt.ico{padding:0 5px;flex:none}
+.cm.flat .wt.hot{background:var(--hov);color:var(--t2)}
+.cm.gl2 .rail{background:transparent;border-right:0}
+.cm.gl2 .ri{color:var(--t2)}
+.cm.gl2 .ri .bdg{box-shadow:none}
+.cm.gl2 .side{background:transparent;border-right:0}
+.cm.gl2 .gtb{color:var(--fg)}
+.cm .sdo{position:absolute;z-index:6;display:flex;flex-direction:column;overflow:hidden}
+.cm .sdo .side{background:transparent;border-right:0;flex:1}
+.cm .dz{position:absolute;border:1.5px dashed var(--ac-bd);background:var(--ac-bg);border-radius:8px;z-index:5;display:flex;align-items:center;justify-content:center;color:var(--ac-i);font-size:11px;line-height:16px;text-align:center}
+.cm .dz.on{background:color-mix(in srgb,var(--ac) 30%,transparent);border-style:solid}
+.cm .ph{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;padding:24px;background:var(--bg);min-height:0}
+.cm .cph{display:flex;align-items:center;gap:8px;height:32px;padding:0 4px 0 12px;flex:none;min-width:0;white-space:nowrap;color:var(--t3);background:var(--s1);border-bottom:1px solid var(--bd)}
+.cm .cph.foc{color:var(--fg);background:var(--s2)}
+.cm .cph .ctl{display:flex;color:var(--t3);flex:none}
+.cm .shs{display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden}
+.cm.gl2 .shs .sec,.cm.gl2 .shs .mut{color:var(--t2)}
+.cm .shs .row.two{height:36px}
+.cm .shs .brk{border-left:1px solid var(--bd2);margin-left:9px;padding-left:1px;display:flex;flex-direction:column}
+.cm .shs .nstrip{margin:2px 4px 4px;border:1px solid var(--wa-bd);background:color-mix(in srgb,var(--wa) 7%,var(--bg));border-radius:8px;padding:2px;display:flex;flex-direction:column}
+.cm .dock{display:flex;justify-content:space-between;padding:4px 8px;border-top:1px solid var(--bd)}
+.cm .term{padding:6px 12px;white-space:pre;font-size:12px;line-height:19px;overflow:hidden;background:var(--bg);min-height:0}
+.cm .gly{display:inline-flex;gap:3px;flex:none;margin-top:3px;color:var(--t3)}
+.cm .dk{display:flex;align-items:center;gap:2px;padding:6px 8px;border-top:1px solid var(--bd);flex:none}
+.cm .dk .ri{width:28px;height:28px}
+.cm .dk .ri .bdg{box-shadow:none;top:4px;right:4px}
+.cm .wsb{display:inline-flex;align-items:center;gap:4px;height:24px;padding:0 8px;border-radius:6px;font-weight:600;flex:none}
+.cm .dcol{display:flex;flex-direction:column;align-items:center;gap:2px;padding-top:2px}
+.cm .dcol .ri .bdg{box-shadow:none}
+.cm .av{width:24px;height:24px;border-radius:6px;background:var(--s3);display:flex;align-items:center;justify-content:center;font-weight:600;color:var(--fg)}
+</style>
+</helmet>
+<div class="doc" style="width: 3480px; height: 1700px; padding: 40px; display: flex; flex-direction: column; gap: 24px; overflow: hidden">
+<header style="display: flex; flex-direction: column; gap: 8px"><span class="eyebrow">shell-r2 · 6 · Rules</span><h1 style="font-size: 32px; line-height: 38px">Shell round 2: screens, pins, restore, the dock, Settings and keys</h1><p class="lead" style="max-width: 2400px">One sidebar and an area of panes; no sections and no worktree picker. The rules below are the rulings on shell round 1 written out, plus the dock recommendation. Keys are marked against docs/shortcuts.md as listed in the brief.</p></header><div class="rule"></div><div style="display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 40px; align-items: start"><section style="display: flex; flex-direction: column; gap: 14px; min-width: 0">
+<h2>Screens</h2>
+<ul class="note"><li><b>A screen</b> is the panes shown together. Panes split right, down and nested.</li><li><b>A sidebar row is a screen.</b> Picking it shows it. The other screens stay open with their splits, not visible.</li><li><b>Pane kinds:</b> agent session, terminal, nvim, plugin screen. All have the same 32 pt header: icon, title, worktree, then the controls.</li><li><b>A plugin pane</b> has a smallest width that the plugin sends. The core does not make it narrower. Backlog is drawn at 360 pt, where it shows one column.</li><li><b>Worktree:</b> there is no picker at the top. Each pane header says its worktree; the row’s second line says the screen’s.</li><li><b>Link:</b> a chat and an nvim of one worktree in one window are linked, as in the final set. Whether “one window” now means “one screen” is an open question.</li><li><b>One nvim per worktree,</b> in one pane at a time, started only by the user. ⌘W closes the pane; the nvim and the session keep running. ⇧⌘W closes the window.</li><li><b>Never:</b> a session, run or doc the user did not start opens no pane, moves no focus and brings no screen to the front.</li></ul>
+<h3 style="margin-top: 6px">The list in the sidebar</h3>
+<table><thead><tr><th>Block</th><th>Holds</th></tr></thead><tbody><tr><td style="width: 170px; white-space: nowrap"><b>Needs you · not open</b></td><td>Sessions that wait for the user and are on no screen, by name. One click opens one as a screen. Gone when empty. “Needs you” is the plugin’s field.</td></tr><tr><td style="width: 170px; white-space: nowrap"><b>Pinned</b></td><td>Pinned screens, open or not, numbered ⌘1…⌘9.</td></tr><tr><td style="width: 170px; white-space: nowrap"><b>Open</b></td><td>The other open screens. The one in front is in the accent.</td></tr></tbody></table>
+<p class="note">How a row names a mixed screen is shown three ways on S2-2 and is not decided.</p>
+</section><section style="display: flex; flex-direction: column; gap: 14px; min-width: 0">
+<h2>New, pins, restore</h2>
+<table><thead><tr><th></th><th>Rule</th></tr></thead><tbody><tr><td style="width: 130px; white-space: nowrap"><b>New</b></td><td>A new session, terminal, nvim or plugin screen opens as its own screen.</td></tr><tr><td style="width: 130px; white-space: nowrap"><b>⌥ New</b></td><td>With ⌥ on the click or on ↩ it opens as a split beside the focused pane, on the same screen. This holds in the New menu, the dock and ⌘K.</td></tr><tr><td style="width: 130px; white-space: nowrap"><b>Pin</b></td><td>⌥⌘P pins the screen in front, with all its panes and its split. The row moves to Pinned and gets the next number.</td></tr><tr><td style="width: 130px; white-space: nowrap"><b>Pinned and closed</b></td><td>The row stays, dimmed. Opening it brings the screen back with its split.</td></tr><tr><td style="width: 130px; white-space: nowrap"><b>Restart</b></td><td>The open screens and the pins come back. The nvim of the focused screen starts again. On any other screen an nvim pane shows “↩ Start” until the user starts it. Sessions never stopped.</td></tr><tr><td style="width: 130px; white-space: nowrap"><b>Stored</b></td><td>Pins and open screens are kept on this Mac only. The Mac ↔ phone protocol does not change.</td></tr></tbody></table>
+<h2 style="margin-top: 10px">Under 1000 pt</h2>
+<ul class="note"><li>The window is compact: one flat sheet, hairlines, the same pane headers.</li><li>The sidebar is a drawer; ⌃⌘S opens and closes it. The dock is inside it.</li><li>With the drawer closed, the count of sessions that need you stays in the status line.</li></ul>
+<h2 style="margin-top: 10px">Settings</h2>
+<p class="note">No row and no icon in the sidebar or the dock. Settings is in the app menu, in ⌘K, and on ⌘,. It opens as a pane.</p>
+</section><section style="display: flex; flex-direction: column; gap: 14px; min-width: 0">
+<h2>Dock · recommendation: variant 1, at the foot</h2>
+<p class="note" style="font-size: 15px; line-height: 23px; color: #1B1D1C">It carries the idea through: the header at the top goes away, and the workspace, the Inbox and New share one fixed row with the plugin screens. The price is 40 pt at the foot.</p>
+<table><thead><tr><th>Variant</th><th>Removes</th><th>Costs</th></tr></thead><tbody><tr><td style="width: 110px; white-space: nowrap"><b>1 · foot</b> <span class="tag a">rec.</span></td><td>The whole top header; the Inbox row.</td><td>40 pt of height. Workspace name at the bottom. Plugin icons to learn.</td></tr><tr><td style="width: 110px; white-space: nowrap"><b>2 · top</b></td><td>The second header row; the Inbox row.</td><td>No room for plugin screens. Long workspace names are cut.</td></tr><tr><td style="width: 110px; white-space: nowrap"><b>3 · column</b></td><td>The top header; the Inbox row.</td><td>40 pt of width, always. Looks like the old rail. Needs a rule at 800 pt.</td></tr><tr><td style="width: 110px; white-space: nowrap"><b>0 · none</b></td><td>The workspace row; the Inbox row.</td><td>Workspace and Inbox small, in the status line. Plugin screens only through ⌘K and pins.</td></tr></tbody></table>
+<h3 style="margin-top: 6px">What a dock icon does, in every variant</h3>
+<ul class="note"><li>Click: opens that thing as a new screen, or goes to it if it is open. ⌥ click: opens it as a split.</li><li>An icon is lit while its screen is open. The Inbox mark is the plugin’s field.</li><li>Nothing in the dock is a section: it never changes what the rest of the window shows by itself.</li></ul>
+<h3 style="margin-top: 6px">Still to choose, whichever dock</h3>
+<ul class="note"><li>Which plugin screens get an icon, and whether the user can add or remove them.</li><li>Whether the dock’s order is fixed or the user’s.</li></ul>
+</section><section style="display: flex; flex-direction: column; gap: 14px; min-width: 0">
+<h2>Keys · changed and kept</h2>
+<table><thead><tr><th>Key</th><th>Does</th><th></th></tr></thead><tbody><tr><td style="width: 140px; white-space: nowrap"><span class="k">⌘1</span>…<span class="k">⌘9</span></td><td>Go to pinned screen 1…9. Today: the sections.</td><td><span class="tag b">changed</span></td></tr><tr><td style="width: 140px; white-space: nowrap"><span class="k">⌘W</span></td><td>Close the focused pane. In macOS it closes the window.</td><td><span class="tag b">changed</span></td></tr><tr><td style="width: 140px; white-space: nowrap"><span class="k">⌥⌘←→↑↓</span></td><td>Focus the pane in that direction. Today these go to named panes in Agents (the tree, the prompt, the transcript).</td><td><span class="tag b">changed</span></td></tr><tr><td style="width: 140px; white-space: nowrap"><span class="k">⌃⌘S</span></td><td>Sidebar: show or hide; under 1000 pt, the drawer.</td><td><span class="tag">in use, same meaning</span></td></tr><tr><td style="width: 140px; white-space: nowrap"><span class="k">⌘K</span></td><td>Palette; it is also the search.</td><td><span class="tag">in use, same meaning</span></td></tr><tr><td style="width: 140px; white-space: nowrap"><span class="k">⌘N</span> <span class="k">⌃⌘N</span></td><td>New session; new session in… Both open a new screen.</td><td><span class="tag">in use, same meaning</span></td></tr><tr><td style="width: 140px; white-space: nowrap"><span class="k">⇧⌘I</span></td><td>Inbox. It opens as a pane.</td><td><span class="tag">in use, same meaning</span></td></tr><tr><td style="width: 140px; white-space: nowrap"><span class="k">⌃⌘J</span> <span class="k">⌃⇧⌘J</span></td><td>Next session that needs you.</td><td><span class="tag">in use, same meaning</span></td></tr><tr><td style="width: 140px; white-space: nowrap"><span class="k">⌃⌘W</span></td><td>Workspace switcher.</td><td><span class="tag">in use, same meaning</span></td></tr><tr><td style="width: 140px; white-space: nowrap"><span class="k">⌘,</span></td><td>Settings.</td><td><span class="tag">in use, same meaning</span></td></tr><tr><td style="width: 140px; white-space: nowrap"><span class="k">⌘B</span></td><td>Chat for the focused nvim’s worktree.</td><td><span class="tag">in use, same meaning</span></td></tr></tbody></table>
+<p class="note">Not touched and not re-read here: ⌃⌘↑ ⌃⌘↓ (previous, next session) and ⌃⌘1…⌃⌘9 (numbered sessions). Whether they should walk screens now is an open question.</p>
+</section><section style="display: flex; flex-direction: column; gap: 14px; min-width: 0">
+<h2>Keys · new, all free</h2>
+<table><thead><tr><th>Key</th><th>Does</th><th></th></tr></thead><tbody><tr><td style="width: 140px; white-space: nowrap"><span class="k">⌥⌘T</span></td><td>New terminal on the focused pane’s worktree.</td><td><span class="tag a">new</span></td></tr><tr><td style="width: 140px; white-space: nowrap"><span class="k">⌥⌘P</span></td><td>Pin or unpin the screen in front.</td><td><span class="tag a">new</span></td></tr><tr><td style="width: 140px; white-space: nowrap"><span class="k">⌥⌘E</span></td><td>The nvim of a worktree: open it, or bring it here.</td><td><span class="tag a">new</span></td></tr><tr><td style="width: 140px; white-space: nowrap"><span class="k">⌥⌘\</span> <span class="k">⌥⇧⌘\</span></td><td>Split right; split down. A picker asks what goes there.</td><td><span class="tag a">new</span></td></tr><tr><td style="width: 140px; white-space: nowrap"><span class="k">⌥⌘N</span></td><td>Move the focused pane to a new window.</td><td><span class="tag a">new</span></td></tr><tr><td style="width: 140px; white-space: nowrap"><span class="k">⌥⇧⌘←→↑↓</span></td><td>Move the pane to that side on its screen.</td><td><span class="tag a">new</span></td></tr><tr><td style="width: 140px; white-space: nowrap"><span class="k">⌥⌘↩</span></td><td>Zoom the focused pane; again to restore.</td><td><span class="tag a">new</span></td></tr><tr><td style="width: 140px; white-space: nowrap"><span class="k">⇧⌘T</span></td><td>Reopen the last closed pane or screen.</td><td><span class="tag a">new</span></td></tr><tr><td style="width: 140px; white-space: nowrap"><span class="k">⇧⌘W</span></td><td>Close the window.</td><td><span class="tag a">new</span></td></tr><tr><td style="width: 140px; white-space: nowrap"><span class="k">⌥⌘[</span> <span class="k">⌥⌘]</span></td><td>Back and forward through the screens you visited.</td><td><span class="tag a">new</span></td></tr><tr><td style="width: 140px; white-space: nowrap"><span class="k">⌥↩</span> or ⌥ click</td><td>In the New menu, the dock and ⌘K: open as a split, not as a screen.</td><td><span class="tag a">new</span></td></tr></tbody></table>
+<p class="note">⌥ New is drawn on the click and on ↩ only. The chord ⌥⌘N already means “pane to a new window” in this set, so ⌘N with ⌥ held is not “new session as a split”. That clash is listed as an open question.</p>
+</section></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":3480,"height":1700}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>
