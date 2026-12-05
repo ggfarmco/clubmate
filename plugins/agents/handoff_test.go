@@ -7,7 +7,9 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
+	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 )
 
@@ -121,6 +123,41 @@ func TestContinuedFollowsTheChain(t *testing.T) {
 			assert.Equal(t, tt.want, a.continuedOf(tt.recs[0]))
 		})
 	}
+}
+
+func TestHandoffChainList(t *testing.T) {
+	t.Parallel()
+	a := &app{registry: newRegistry()}
+	recs := []record{
+		{ID: "a", Title: "T", Status: statusClosed, lineage: lineage{HandoffTo: "b"}},
+		{ID: "b", Title: "T", Status: statusClosed, lineage: lineage{HandoffFrom: "a", HandoffTo: "c"}},
+		{ID: "c", Title: "T", Status: statusRunning, lineage: lineage{HandoffFrom: "b"}},
+		{ID: "x", Status: statusIdle},
+		{ID: "y", Status: statusIdle, lineage: lineage{HandoffFrom: "x"}},
+	}
+	for _, rec := range recs {
+		a.sessions[rec.ID] = newSession(rec, nil, true, func(string, bool) {})
+	}
+	assert.Nil(t, a.handoffChain(recs[4]))
+	chain := a.handoffChain(recs[1])
+	assert.Equal(t, []chainEntry{{Session: "a", Title: "T", State: "Closed"}, {Session: "b", Title: "T", State: "Closed"}, {Session: "c", Title: "T", State: "Running"}}, chain)
+
+	view := mainView(screen{View: transcriptView{Session: recs[1]}, Chain: chain})
+	lists := nodesOf(view, "list")
+	i := slices.IndexFunc(lists, func(n sdui.Node) bool { return n.ID == "b/"+chainNode })
+	require.GreaterOrEqual(t, i, 0)
+	items := lists[i].Props["items"].([]sdui.Item)
+	assert.Equal(t, []string{"1. T", "2. T", "3. T"}, []string{items[0].Label, items[1].Label, items[2].Label})
+	assert.Equal(t, []bool{false, true, false}, []bool{items[0].Disabled, items[1].Disabled, items[2].Disabled})
+
+	pick := func(id string) string {
+		target, err := a.handoffTarget(pluginsdk.UIEvent{Value: []byte(`"` + chainPrefix + id + `"`)}, recs[1], chainNode)
+		require.NoError(t, err)
+		return target
+	}
+	assert.Equal(t, "c", pick("c"))
+	assert.Empty(t, pick("b"))
+	assert.Empty(t, pick("x"))
 }
 
 func buttonIDs(n sdui.Node, action string) []string {

@@ -697,13 +697,9 @@ func (a *app) sessionAct(ctx context.Context, ev pluginsdk.UIEvent, s *session, 
 	case actContinue:
 		return a.handoffAndSelect(ctx, ev, s)
 	case actOpenHandoff:
-		rec := s.snapshot()
-		target := rec.HandoffFrom
-		if node != handoffFromNode {
-			target = ""
-			if n := a.continuedOf(rec); n != nil {
-				target = n.Session
-			}
+		target, err := a.handoffTarget(ev, s.snapshot(), node)
+		if err != nil {
+			return err
 		}
 		if a.session(target) == nil {
 			return nil

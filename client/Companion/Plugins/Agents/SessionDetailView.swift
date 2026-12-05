@@ -618,7 +618,18 @@ struct SessionDetailView: View {
             }
             ToolbarItem(placement: .primaryAction) {
                 Menu("More", systemImage: "ellipsis") {
-                    if let from = session?.handoffFrom {
+                    if let chain = session?.handoffChain, !chain.isEmpty {
+                        Menu("Handoff chain", systemImage: "clock.arrow.circlepath") {
+                            ForEach(Array(chain.enumerated()), id: \.element.session) { index, entry in
+                                Button { replaceSession(entry.session) } label: {
+                                    Text("\(index + 1). \(entry.title)")
+                                    Text(chainDetail(entry))
+                                }
+                                .disabled(entry.session == sessionID)
+                            }
+                        }
+                        Divider()
+                    } else if let from = session?.handoffFrom {
                         Button("Earlier session", systemImage: "clock.arrow.circlepath") { replaceSession(from) }
                         Divider()
                     }
@@ -999,6 +1010,14 @@ struct SessionDetailView: View {
 
     private func pushRun(_ run: String) {
         context.navigation.push(Destination.run(run), from: context.navigation.origin())
+    }
+
+    private func chainDetail(_ entry: HandoffChainEntry) -> String {
+        if entry.session == sessionID { return "This session" }
+        let start = entry.createdAt.map { date in
+            Calendar.current.isDateInToday(date) ? date.formatted(date: .omitted, time: .shortened) : date.formatted(.dateTime.day().month(.abbreviated).hour().minute())
+        }
+        return [entry.state, start].compactMap { $0 }.joined(separator: " · ")
     }
 
     private func continued(_ session: AgentSession) -> HandoffNext? {

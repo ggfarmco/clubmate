@@ -661,6 +661,7 @@ func (a *app) infosOf(workspaceID string, recs []record) []sessionInfo {
 		if info.HandoffFrom != "" && a.session(info.HandoffFrom) == nil {
 			info.HandoffFrom = ""
 		}
+		info.HandoffChain = a.handoffChain(info.record)
 		if rec.connectWaits() {
 			info.Pending = append(info.Pending, rec.connectIDs()...)
 			info.PendingSummary = rec.connectSummary()

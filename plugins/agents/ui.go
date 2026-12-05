@@ -735,6 +735,7 @@ func (a *app) screen(ctx context.Context, workspaceID string, s *session, childr
 		SignInFailed: a.signInFailed[v.Session.Agent],
 		Continue:     cannotResume,
 		Continued:    continued,
+		Chain:        a.handoffChain(v.Session),
 		SignIn:       st.signIn,
 		NodeProblem:  a.nodeProblem,
 		Installing:   a.installing[v.Session.Agent] && detached && !v.Session.closed(),

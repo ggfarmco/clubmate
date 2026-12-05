@@ -926,7 +926,10 @@ actor FixtureServer {
                 $0["status"] = .string("closed"); $0["handoffTo"] = next["session"]; $0["error"] = nil; $0["failure"] = nil; $0["reopen"] = nil
                 $0["continued"] = .object(["session": next["session"] ?? .null, "text": .string("Continued in a new session"), "state": .string("Idle")])
             }
-            if let id = next["session"]?.stringValue { update(id) { $0["handoffFrom"] = .string(session) } }
+            if let id = next["session"]?.stringValue {
+                update(id) { $0["handoffFrom"] = .string(session) }
+                relinkHandoffChain(id)
+            }
             return .object(["session": next["session"] ?? .null])
         case "agents.mode":
             update(session) { $0["mode"] = args["mode"] ?? .null }
@@ -1648,6 +1651,20 @@ actor FixtureServer {
         var transcript = transcripts[session] ?? [:]
         transcript["entries"] = .array((transcript["entries"]?.arrayValue ?? []) + [entry])
         transcripts[session] = transcript
+    }
+
+    private func relinkHandoffChain(_ id: String) {
+        func field(_ id: String, _ key: String) -> String? { sessions.first { $0["id"]?.stringValue == id }?[key]?.stringValue }
+        var first = id
+        var back: Set<String> = [id]
+        while let prev = field(first, "handoffFrom"), back.insert(prev).inserted { first = prev }
+        var chain = [first]
+        while let next = field(chain[chain.count - 1], "handoffTo"), !chain.contains(next) { chain.append(next) }
+        guard chain.count >= 3 else { return }
+        let entries = JSONValue.array(chain.map { id in
+            .object(["session": .string(id), "title": .string(field(id, "title") ?? ""), "state": .string(field(id, "status") == "closed" ? "Closed" : "Idle")])
+        })
+        for id in chain where field(id, "handoffFrom") != nil { update(id) { $0["handoffChain"] = entries } }
     }
 
     private func update(_ session: String, _ change: (inout [String: JSONValue]) -> Void) {
