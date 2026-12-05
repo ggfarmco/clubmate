@@ -17,6 +17,8 @@ const (
 	paragraphBreak  = "\n\n"
 )
 
+var waitsForUserRe = regexp.MustCompile(`(?i)(?:^|\P{L})(?:напиши(?:те)?(?:\s+мне|\s*[—–-]|,?\s+когда)|дай(?:те)?\s+(?:мне\s+)?знать,?\s+когда|сообщи(?:те)?,?\s+когда|жд[её]т\s+(?:тебя|вас)|жду\s+(?:тебя|вас|твоего|вашего)|let me know (?:when|once)|tell me (?:when|once)|ping me (?:when|once)|waiting (?:for|on) you\b)`)
+
 var mayAskRe = regexp.MustCompile(`(?i)your call|up to you|should it|should I|if you want|let me know if|want me to|если хочешь|решать тебе|на твоё усмотрение|могу сделать|скажи, если`)
 
 type openMark struct {
@@ -175,4 +177,23 @@ func lastParagraph(text string) string {
 		return text[i+len(paragraphBreak):]
 	}
 	return text
+}
+
+func userStep(text string) string {
+	para := lastParagraph(text)
+	found := waitsForUserRe.FindAllStringIndex(para, -1)
+	if len(found) == 0 {
+		return ""
+	}
+	at, end := found[len(found)-1][0], len(para)
+	start := 0
+	for _, sep := range []string{". ", "! ", "? ", "\n"} {
+		if j := strings.LastIndex(para[:at+1], sep); j >= 0 {
+			start = max(start, j+len(sep))
+		}
+		if j := strings.Index(para[found[len(found)-1][1]:], sep); j >= 0 {
+			end = min(end, found[len(found)-1][1]+j+len(strings.TrimRight(sep, " ")))
+		}
+	}
+	return clipRunes(strings.TrimLeft(strings.TrimSpace(para[start:end]), " \t*_`#>-"), summaryRunes)
 }
