@@ -165,7 +165,7 @@ func liveCommands(leader int, agentID string, alone bool, procs []proc.Process, 
 		for _, c := range kids[pid] {
 			if isShell(c.Comm) {
 				argv := plainCommand(strings.Join(args(c.PID), " "))
-				if i := slices.IndexFunc(commands, func(b bgCommand) bool { return !live[b.task] && runsCommand(argv, b.text) }); i >= 0 {
+				if i := slices.IndexFunc(commands, func(b bgCommand) bool { return !live[b.task] && runsCommand(argv, b.text, false) }); i >= 0 {
 					live[commands[i].task] = true
 					continue
 				}
@@ -185,7 +185,7 @@ func childrenOf(procs []proc.Process) map[int][]proc.Process {
 	return kids
 }
 
-func runsCommand(argv, command string) bool {
+func runsCommand(argv, command string, clipped bool) bool {
 	if command == "" {
 		return false
 	}
@@ -195,7 +195,7 @@ func runsCommand(argv, command string) bool {
 			return false
 		}
 		start, end := at+i, at+i+len(command)
-		if (start == 0 || !commandRune(argv[start-1])) && (end == len(argv) || !commandRune(argv[end])) {
+		if (start == 0 || !commandRune(argv[start-1])) && (clipped || end == len(argv) || !commandRune(argv[end])) {
 			return true
 		}
 		at = start + 1

@@ -161,6 +161,27 @@ func TestParallelCallCancelledBySteerIsExplained(t *testing.T) {
 	f.waitStatus(t, workspace, session, "done")
 }
 
+func TestToolCallCutByUserSteerIsExplained(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	cut, turnDone := filepath.Join(dir, "cut"), filepath.Join(dir, "turn")
+	f := start(t, map[string]any{"steering": true, "prompt": []map[string]any{toolStep("toolu_b", "pending"), {"await": cut}, cancelStep("toolu_b"), {"await": turnDone}}})
+	workspace := f.workspace(t, newRepo(t))
+	session := f.newSession(t, workspace)
+	f.prompt(t, workspace, session, "one")
+	f.waitTool(t, workspace, session)
+
+	f.prompt(t, workspace, session, "mine")
+	f.waitCall(t, "_session/steering", func(c fakeCall) bool { return promptText(t, c) == "mine" })
+	touch(t, cut)
+
+	told := f.waitCall(t, "_session/steering", func(c fakeCall) bool { return strings.HasPrefix(promptText(t, c), "[Clubmate]") })
+	assert.Equal(t, `[Clubmate] The tool call "swift test" (toolu_b) was stopped because the user sent a message while it ran. The user did not refuse the call: ignore the "The user doesn't want to take this action" text, read the user's message and run the call again if you still need it.`, promptText(t, told))
+	testutil.Eventually(t, func() bool { return f.transcriptHas(t, workspace, session, "swift test was stopped by your message.") }, wait)
+	touch(t, turnDone)
+	f.waitStatus(t, workspace, session, "done")
+}
+
 func TestUserSteerKeepsTheAgentSteerExplained(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
