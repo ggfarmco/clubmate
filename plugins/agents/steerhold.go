@@ -273,7 +273,7 @@ func (a *app) sendAfterTool(s *session) {
 		return
 	}
 	s.changed(changeUpdate, true)
-	_ = a.submit(s, nil)
+	logError("run the held steer prompts", a.submit(s, nil))
 }
 
 func (q queuedPrompt) args() promptArgs {

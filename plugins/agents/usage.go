@@ -150,16 +150,6 @@ func spendParent(rec record) string {
 	return ""
 }
 
-func spendTreeOf(recs []record) spendTree {
-	kids := map[string][]string{}
-	for _, rec := range recs {
-		if p := spendParent(rec); p != "" && p != rec.ID {
-			kids[p] = append(kids[p], rec.ID)
-		}
-	}
-	return spendTreeFrom(kids)
-}
-
 func spendTreeFrom(kids map[string][]string) spendTree {
 	out := spendTree{}
 	for id := range kids {

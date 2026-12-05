@@ -50,3 +50,13 @@ func TestShareAddsUpChildrenAsidesAndReviewersIntoTheParent(t *testing.T) {
 	recs = slices.Delete(recs, 3, 4)
 	assert.InDelta(t, 5.8, u.sessionShare(u.lineage().of("parent"))[windowFiveHour], 0.001)
 }
+
+func spendTreeOf(recs []record) spendTree {
+	kids := map[string][]string{}
+	for _, rec := range recs {
+		if p := spendParent(rec); p != "" && p != rec.ID {
+			kids[p] = append(kids[p], rec.ID)
+		}
+	}
+	return spendTreeFrom(kids)
+}
