@@ -108,7 +108,7 @@ struct WorkspaceLayout: View {
             }
         }
         .environment(\.paneGap, gap)
-        .background(LightsAlign(center: gap + theme.header / 2))
+        .background(LightsAlign(center: gap + theme.header / 2, lead: gap))
         .overlay(alignment: side == .left ? .leading : .trailing) {
             if drawer, let sidebar {
                 VStack(spacing: 0) {
