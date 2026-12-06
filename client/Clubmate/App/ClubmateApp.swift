@@ -67,6 +67,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let closeKey = CloseKeyOwner()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        if TestMode.current, UserDefaults.standard.string(forKey: "AppleInterfaceStyle") == "Dark" {
+            NSApp.appearance = NSAppearance(named: .darkAqua)
+        }
         if TestMode.current { TestHarness.shared.start() }
         closeKey.start()
         MenuExtraKeys.install()

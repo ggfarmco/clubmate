@@ -14,7 +14,7 @@ struct WorkspaceWindow: View {
 
     var body: some View {
         WindowMinimum(size: CGSize(width: 800, height: 500)) { content }
-            .background(theme.background, ignoresSafeAreaEdges: .all)
+            .background { GlassGround(tint: theme.background).ignoresSafeArea() }
             .navigationTitle(title)
             .toolbar(removing: .title)
             .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
@@ -29,6 +29,7 @@ struct WorkspaceWindow: View {
                 if let windowID { windows.windowBecameKey(windowID) }
             } onAttach: { [app, windowID, dark = theme.isDark] window in
                 window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+                WindowGround.apply(window)
                 window.contentView?.additionalSafeAreaInsets.top = window.contentLayoutRect.height - window.frame.height
                 if let windowID { windows.windowAttached(windowID, window) }
             } onClose: { [app, windowID] in

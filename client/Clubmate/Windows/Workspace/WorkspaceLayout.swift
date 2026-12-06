@@ -27,8 +27,10 @@ struct WorkspaceLayout: View {
         let column = store.columnSlot
         let stacked = column != nil && ChatColumn.stacksChat(width: Double(rowWidth))
         let drawer = store.sidebarDrawer
+        let gap = gap
         VStack(spacing: 0) {
             panes(sidebar: drawer ? nil : sidebar, column: column, stacked: stacked, side: side)
+                .padding(gap)
                 .frame(minWidth: 0, maxWidth: .infinity)
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { [store] width in
                     rowWidth = width
@@ -66,7 +68,7 @@ struct WorkspaceLayout: View {
                 }
             HStack(spacing: 0) {
                 if dockInBand, side == .left {
-                    dock(width: sidebarWidth)
+                    dock(width: sidebarWidth + gap)
                 }
                 StatusBar(
                     voice: voice, connection: connection, usage: app.usage.usage, awake: app.awake,
@@ -96,15 +98,17 @@ struct WorkspaceLayout: View {
                 }
                 .frame(maxWidth: .infinity)
                 if dockInBand, side == .right {
-                    dock(width: sidebarWidth)
+                    dock(width: sidebarWidth + gap)
                 }
             }
             .frame(height: DockModel.height)
-            .background(theme.surface1, ignoresSafeAreaEdges: [])
+            .background(store.narrow ? theme.surface1 : .clear, ignoresSafeAreaEdges: [])
             .overlay(alignment: .top) {
-                if store.narrow { theme.border.frame(height: 1) }
+                theme.border.frame(height: 1).opacity(store.narrow ? 1 : 0)
             }
         }
+        .environment(\.paneGap, gap)
+        .background(LightsAlign(center: gap + theme.header / 2))
         .overlay(alignment: side == .left ? .leading : .trailing) {
             if drawer, let sidebar {
                 VStack(spacing: 0) {
@@ -200,31 +204,40 @@ struct WorkspaceLayout: View {
         let header = store.slot("\(section).main")?.tree.leadingHeader
         let lights = !sidebarLeads && !fullScreen
         let row = narrow ? AnyLayout(ZStackLayout()) : AnyLayout(HStackLayout(spacing: 0))
+        let cards = gap > 0
         return VStack(spacing: 0) {
-            if !covered, header == nil || full {
+            if !covered, full {
                 paneHeader(lights: lights)
             }
             row {
                 if narrow || !full {
-                    mainContent
-                        .environment(\.headerLeadingInset, header != nil && lights ? WindowLights.inset - theme.gutter : 0)
-                        .environment(\.headerAccessory, header.map { HeaderAccessory(node: $0, screenSwitch: screenSwitch) })
-                        .background(PaneMarker(slot: "\(section).main"))
-                        .environment(\.chatColumnShown, store.columnShown)
-                        .environment(\.documentFind, mainFind)
-                        .environment(\.guidePaneShown, guidePaneShown)
-                        .environment(\.headerDragsWindow, true)
-                        .keyMonitor(active: pageFindActive, handle: handlePageFind)
-                        .modifier(MainFocus(store: store, slot: "\(section).main"))
-                        .overlay(alignment: .top) {
-                            if let failure = store.failure { BannerLabel(text: failure, edge: .bottom) }
+                    VStack(spacing: 0) {
+                        if !covered, !full, header == nil {
+                            paneHeader(lights: lights)
                         }
-                        .frame(maxHeight: .infinity)
-                        .offset(x: covered ? rowWidth : 0)
-                        .opacity(covered ? 0 : 1)
-                        .allowsHitTesting(!covered)
-                        .accessibilityHidden(covered)
-                        .environment(\.paneCovered, covered)
+                        mainContent
+                            .environment(\.headerLeadingInset, header != nil && lights ? WindowLights.inset - theme.gutter : 0)
+                            .environment(\.headerAccessory, header.map { HeaderAccessory(node: $0, screenSwitch: screenSwitch) })
+                            .background(PaneMarker(slot: "\(section).main"))
+                            .environment(\.chatColumnShown, store.columnShown)
+                            .environment(\.documentFind, mainFind)
+                            .environment(\.guidePaneShown, guidePaneShown)
+                            .environment(\.headerDragsWindow, true)
+                            .keyMonitor(active: pageFindActive, handle: handlePageFind)
+                            .modifier(MainFocus(store: store, slot: "\(section).main"))
+                            .overlay(alignment: .top) {
+                                if let failure = store.failure { BannerLabel(text: failure, edge: .bottom) }
+                            }
+                            .frame(maxHeight: .infinity)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(theme.background, ignoresSafeAreaEdges: [])
+                    .paneCard(cards && !full)
+                    .offset(x: covered ? rowWidth : 0)
+                    .opacity(covered ? 0 : 1)
+                    .allowsHitTesting(!covered)
+                    .accessibilityHidden(covered)
+                    .environment(\.paneCovered, covered)
                 }
                 if let split {
                     SplitPane(store: store, content: split, full: full, width: splitWidth(split), limit: CGFloat(SplitLayout.limit(split, area: Double(mainWidth))), title: store.splitTitle(split), lights: covered && lights) { [store] width in
@@ -241,6 +254,8 @@ struct WorkspaceLayout: View {
                 }
             }
         }
+        .background(full ? theme.background : .clear, ignoresSafeAreaEdges: [])
+        .paneCard(cards && full)
     }
 
     @ViewBuilder private var mainContent: some View {
@@ -287,6 +302,10 @@ struct WorkspaceLayout: View {
         default: store.shell.splitWidth
         }
         return CGFloat(SplitLayout.width(split, area: Double(mainWidth), saved: saved))
+    }
+
+    private var gap: CGFloat {
+        store.narrow ? 0 : PaneGlass.gap
     }
 
     private var sidebarWidth: CGFloat {
@@ -391,7 +410,7 @@ struct WorkspaceLayout: View {
 
     private var mainWidth: CGFloat {
         let sidebar = store.sidebarSlot == nil || store.sidebarDrawer ? 0 : sidebarWidth
-        return max(0, rowWidth - sidebar)
+        return max(0, rowWidth - 2 * gap - sidebar)
     }
 
     private var asideTree: SDUINode? {
