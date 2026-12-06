@@ -877,7 +877,7 @@ func (a *app) resolveStep(ctx context.Context, r *Run, n *Node, move int) (stepS
 		if err != nil {
 			return stepSpec{}, err
 		}
-		if roots := w.Roots(); len(roots) > 0 {
+		if roots := w.Paths(); len(roots) > 0 {
 			folder = roots[0]
 		}
 	}
@@ -943,7 +943,7 @@ func stepEnv(r *Run, move int, trees []worktreeInfo, worktreeOf func(string) str
 
 func (a *app) startCommits(ctx context.Context, workspace string, dirs []string) []Start {
 	if w, err := a.workspace(ctx, workspace); err == nil {
-		dirs = append(dirs, w.Roots()...)
+		dirs = append(dirs, w.Paths()...)
 	}
 	var out []Start
 	for _, dir := range dirs {

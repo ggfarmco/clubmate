@@ -42,7 +42,7 @@ type quickfixItem struct {
 	Text string `json:"text" msgpack:"text"`
 }
 
-func (a *app) quickfix(ctx context.Context, h *pluginsdk.Host, workspaceID string, args quickfixArgs) error {
+func (a *app) quickfix(ctx context.Context, h *pluginsdk.Host, workspaceID string, args quickfixArgs, show bool) error {
 	if err := validQuickfix(args); err != nil {
 		return err
 	}
@@ -54,7 +54,9 @@ func (a *app) quickfix(ctx context.Context, h *pluginsdk.Host, workspaceID strin
 	if err := c.quickfix(title, items); err != nil {
 		return err
 	}
-	a.host.FocusMain(ctx, h, e.ID, contract.OpenedForEdit)
+	if show {
+		a.host.FocusMain(ctx, h, e.ID, contract.OpenedForEdit, e.Root)
+	}
 	return nil
 }
 

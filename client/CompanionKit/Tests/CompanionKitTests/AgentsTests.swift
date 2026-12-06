@@ -207,6 +207,14 @@ final class AgentsTests: XCTestCase {
         XCTAssertEqual(ComposerAttachment.promptText("why", [.photo(Data([0])), video]), "why\n\n[Video, 6.0 s — 2 frames in order at 1.5 s, 4.5 s]")
     }
 
+    func testOfferEntryShowsOfferedOnTheMac() throws {
+        let json = #"{"session":{"id":"s","status":"done"},"entries":[{"kind":"offer","id":"of-1","turn":1,"offer":{"tool":"editor_open","label":"Open auth/login.go:31","state":"offered"}}]}"#
+        let transcript = try JSONDecoder.clubmate.decode(AgentTranscript.self, from: Data(json.utf8))
+        guard case .offer(let offer) = transcript.entries.first?.content else { return XCTFail("not an offer: \(transcript.entries.map(\.id))") }
+        XCTAssertEqual(offer.label, "Open auth/login.go:31")
+        XCTAssertEqual(SessionScreen(entries: transcript.entries, session: nil).rows.count, 1)
+    }
+
     func testDecodesTranscriptFixture() throws {
         let transcript = try JSONDecoder.clubmate.decode(AgentTranscript.self, from: fixture("agents-transcript"))
         XCTAssertEqual(transcript.modes.map(\.id), ["default", "plan"])

@@ -1,0 +1,166 @@
+{
+  "session": {
+    "id": "agt_0000000000000001",
+    "workspace": "prj_00000000000000f1",
+    "worktree": "/Users/me/src/shop",
+    "agent": "claude",
+    "agentSessionId": "claude-session-1",
+    "title": "after",
+    "titleAsks": 1,
+    "status": "done",
+    "mode": "",
+    "turns": 1,
+    "finish": "ask",
+    "handoff": "context",
+    "createdAt": "2026-10-30T09:41:00Z",
+    "updatedAt": "2026-10-30T09:41:00Z",
+    "asks": false
+  },
+  "modes": null,
+  "configOptions": null,
+  "commands": null,
+  "turns": [
+    {
+      "turn": 1,
+      "checkpointSha": "0123456789abcdef0123456789abcdef01234567",
+      "stopReason": "end_turn",
+      "ended": true
+    }
+  ],
+  "entries": [
+    {
+      "kind": "offer",
+      "id": "of-1",
+      "turn": 0,
+      "at": "2026-10-30T09:41:00Z",
+      "offer": {
+        "tool": "git_worktree_switch",
+        "label": "Open the scratch screen of main",
+        "detail": "another worktree · starts its nvim",
+        "state": "offered"
+      }
+    },
+    {
+      "kind": "user",
+      "id": "prompt-1",
+      "turn": 1,
+      "text": "after",
+      "content": [
+        {
+          "type": "text",
+          "text": "after"
+        }
+      ],
+      "at": "2026-10-30T09:41:00Z"
+    },
+    {
+      "kind": "agent",
+      "id": "agent-1",
+      "turn": 1,
+      "text": "I can show it.",
+      "at": "2026-10-30T09:41:00Z"
+    }
+  ],
+  "cursor": "6:4:epoch:key",
+  "headerRev": "rev",
+  "chip": [
+    {
+      "text": "Claude",
+      "title": "Agent",
+      "help": "Chosen when the session started. Another agent: + ⌄ › New session with (⌃⌘N)"
+    },
+    {
+      "text": "Ask when done",
+      "title": "Finish",
+      "menu": "finish",
+      "help": "What the agent does once the task is done"
+    }
+  ],
+  "pickers": [
+    {
+      "id": "advisor",
+      "title": "Advisor",
+      "help": "Advisor model for new sessions in this worktree",
+      "value": "",
+      "options": [
+        {
+          "value": "",
+          "label": "Default"
+        },
+        {
+          "value": "fable",
+          "label": "Fable"
+        },
+        {
+          "value": "opus",
+          "label": "Opus"
+        },
+        {
+          "value": "sonnet",
+          "label": "Sonnet"
+        }
+      ],
+      "section": "finish"
+    },
+    {
+      "id": "finish",
+      "title": "Finish",
+      "help": "What the agent does once the task is done",
+      "value": "ask",
+      "options": [
+        {
+          "value": "ask",
+          "label": "Ask"
+        },
+        {
+          "value": "merge",
+          "label": "Merge to main"
+        }
+      ],
+      "section": "finish"
+    },
+    {
+      "id": "handoff",
+      "title": "Handoff",
+      "help": "Hands the session off to a fresh one by itself when a turn ends: after it landed into the default branch with no child running, or once its context is over 250k",
+      "value": "context",
+      "options": [
+        {
+          "value": "off",
+          "label": "Off"
+        },
+        {
+          "value": "landed",
+          "label": "After landing"
+        },
+        {
+          "value": "context",
+          "label": "Over 250k"
+        },
+        {
+          "value": "either",
+          "label": "Either"
+        }
+      ],
+      "section": "finish"
+    },
+    {
+      "id": "afk",
+      "title": "AFK",
+      "help": "Away mode: the agent works without asking you and reports when done; child sessions follow it",
+      "value": "false",
+      "options": [
+        {
+          "value": "true",
+          "label": "On"
+        },
+        {
+          "value": "false",
+          "label": "Off"
+        }
+      ],
+      "toggle": true,
+      "section": "finish"
+    }
+  ]
+}

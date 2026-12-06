@@ -339,6 +339,8 @@ func entryShape(sc screen, shown []*entry, i int) (show, tool bool) {
 	case entryOpenItems:
 		_, ok := openEntryNode(sc, en)
 		return ok, false
+	case entryOffer:
+		return en.Offer != nil, false
 	case entryNotice:
 		var n noticeUpdate
 		return json.Unmarshal(en.Notice, &n) == nil && (n.Title != "" || n.Description != ""), false
@@ -534,7 +536,7 @@ func entryNode(sc screen, en *entry, sha string) builtNode {
 		}
 		return builtNode{node: n, shown: true, cost: nodeCost(n)}
 	}
-	if en.node == nil || en.Kind == entryTool && (sc.Expanded[en.ID] || gateDecorated(en)) || en.Kind == entryOpenItems || en.Kind == entryNotice || en.Kind == entryAskDoc {
+	if en.node == nil || en.Kind == entryTool && (sc.Expanded[en.ID] || gateDecorated(en)) || en.Kind == entryOpenItems || en.Kind == entryNotice || en.Kind == entryAskDoc || en.Kind == entryOffer {
 		return build()
 	}
 	key := nodeKey{sid: sc.View.Session.ID, root: sc.View.Session.Worktree, reviewable: sha != "", editor: sc.EditorReview, pending: sc.Pending[en.ID], from: sc.FromTitles[en.From], review: reviewCardKey(sc, en), note: permissionNote(sc.NeedsYou, sc.View.Session.ID, en) != "", slot: slotKey(sc.Slot, en.ID, sc.Now)}
@@ -637,6 +639,8 @@ func buildEntryNode(sc screen, en *entry, sha string) (sdui.Node, bool) {
 		return openEntryNode(sc, en)
 	case entryAskDoc:
 		return askEntryNode(sid, en.AskDoc)
+	case entryOffer:
+		return offerEntryNode(sc, en)
 	case entryStep:
 		return stepEntryNode(sid, en)
 	case entryCompaction:

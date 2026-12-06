@@ -13,7 +13,7 @@ import (
 func TestBacklogStartPopoverAndDrop(t *testing.T) {
 	in := start(t, "macui-backlog", "")
 	in.cm("command", "run", "backlog.add", "title=Fix the flaky test", "status=todo")
-	in.focusSection("backlog", "backlog.sidebar")
+	in.focusPlugin("backlog", "backlog.sidebar")
 	in.eventually("the task is listed", func() bool { return in.snapshot().main().has("tasks#1") })
 	in.pointer("click", "tasks#1")
 	in.eventually("the task opens", func() bool { return in.snapshot().main().has("start") })
@@ -56,7 +56,7 @@ func TestBacklogStartPopoverAndDrop(t *testing.T) {
 func TestBacklogTagMenuPicksATag(t *testing.T) {
 	in := start(t, "macui-tags", "")
 	in.cm("command", "run", "backlog.add", "title=Tagged", "status=todo", "tags=a,b,c,d")
-	in.focusSection("backlog", "backlog.sidebar")
+	in.focusPlugin("backlog", "backlog.sidebar")
 	in.eventually("one tag chip and the rest behind +3", func() bool {
 		w := in.snapshot().main()
 		return w.has("tags#tag:a") && !w.has("tags#tag:b") && w.has("tagMenu")
@@ -68,7 +68,7 @@ func TestBacklogTagMenuPicksATag(t *testing.T) {
 func TestBacklogNewTaskFromPlusAndCmdN(t *testing.T) {
 	in := start(t, "macui-bnew", "")
 	in.cm("command", "run", "backlog.add", "title=First", "status=todo", "description=Body")
-	in.focusSection("backlog", "backlog.sidebar")
+	in.focusPlugin("backlog", "backlog.sidebar")
 	in.eventually("the task is listed", func() bool { return in.snapshot().main().has("tasks#1") })
 	assert.False(t, in.snapshot().main().has("title"), "the New task field waits for + or cmd+n")
 	keyFocus := func() string {
@@ -99,7 +99,7 @@ func TestBacklogNewTaskFromPlusAndCmdN(t *testing.T) {
 func TestBacklogWheelOverDescriptionScrollsTheTask(t *testing.T) {
 	in := start(t, "macui-bdesc", "")
 	in.cm("command", "run", "backlog.add", "title=Long", "status=todo", "description="+strings.Repeat("A line of the description.\n\n", 20))
-	in.focusSection("backlog", "backlog.sidebar")
+	in.focusPlugin("backlog", "backlog.sidebar")
 	in.eventually("the task is listed", func() bool { return in.snapshot().main().has("tasks#1") })
 	in.pointer("click", "tasks#1")
 	var doc *element
@@ -121,7 +121,7 @@ func TestBacklogSearch(t *testing.T) {
 	in.cm("command", "run", "backlog.add", "title=Other", "status=todo")
 	in.cm("command", "run", "backlog.add", "title=Old mic", "status=todo")
 	in.cm("command", "run", "backlog.done", "id=3")
-	in.focusSection("backlog", "backlog.sidebar")
+	in.focusPlugin("backlog", "backlog.sidebar")
 	in.eventually("the tasks are listed", func() bool { return in.snapshot().main().has("tasks#2") })
 	keyFocus := func() string {
 		if w := in.snapshot().key(); w != nil {
@@ -147,7 +147,7 @@ func TestBacklogSearch(t *testing.T) {
 	assert.False(t, in.snapshot().main().has("tasks#3"), "Done folds again")
 
 	in.pointer("click", "tasks#2")
-	in.focusSection("backlog", "backlog.sidebar")
+	in.focusPlugin("backlog", "backlog.sidebar")
 	in.key("g", "c")
 	in.eventually("gc in the tree focuses the search", func() bool { return keyFocus() == "search" })
 }
@@ -161,7 +161,7 @@ func TestBacklogNumberSearchOpensTheTask(t *testing.T) {
 		}
 		in.cm("command", "run", "backlog.add", "title="+title, "status=todo")
 	}
-	in.focusSection("backlog", "backlog.sidebar")
+	in.focusPlugin("backlog", "backlog.sidebar")
 	in.eventually("the tasks are listed", func() bool { return in.snapshot().main().has("tasks#12") })
 	in.pointer("click", "tasks#5")
 	in.eventually("task 5 opens", func() bool { return in.snapshot().main().has("description") })
@@ -200,7 +200,7 @@ func TestBacklogFocusedNoteTakesAnAgentNote(t *testing.T) {
 	in := start(t, "macui-bnote", "")
 	in.cm("command", "run", "backlog.add", "title=Task", "status=todo")
 	in.cm("command", "run", "backlog.update", "id=1", "note=mine")
-	in.focusSection("backlog", "backlog.sidebar")
+	in.focusPlugin("backlog", "backlog.sidebar")
 	in.eventually("the task is listed", func() bool { return in.snapshot().main().has("tasks#1") })
 	in.pointer("click", "tasks#1")
 	in.eventually("the note shows", func() bool { return in.snapshot().main().has("note") })
@@ -228,7 +228,7 @@ func TestBacklogWontDo(t *testing.T) {
 	in := start(t, "macui-bwont", "")
 	in.cm("command", "run", "backlog.add", "title=First", "status=todo")
 	in.cm("command", "run", "backlog.add", "title=Second", "status=todo")
-	in.focusSection("backlog", "backlog.sidebar")
+	in.focusPlugin("backlog", "backlog.sidebar")
 	in.eventually("the tasks are listed", func() bool { return in.snapshot().main().has("tasks#2") })
 	keyFocus := func() string {
 		if w := in.snapshot().key(); w != nil {

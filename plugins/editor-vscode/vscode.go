@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/internal/editorroot"
@@ -45,7 +46,7 @@ func (a *app) active(ctx context.Context, h *pluginsdk.Host, workspaceID string)
 	if err != nil {
 		return "", false, err
 	}
-	root, _, ok, err := a.selectRoot(ctx, h, p, "")
+	root, _, ok, err := a.selectRoot(ctx, h, p)
 	if !ok || err != nil {
 		return "", false, err
 	}
@@ -53,15 +54,42 @@ func (a *app) active(ctx context.Context, h *pluginsdk.Host, workspaceID string)
 	return root, true, nil
 }
 
-func (a *app) selectRoot(ctx context.Context, h *pluginsdk.Host, p pluginsdk.Workspace, want string) (string, bool, bool, error) {
-	existing := editorroot.Existing(p)
+func (a *app) selectRoot(ctx context.Context, h *pluginsdk.Host, p pluginsdk.Workspace) (string, bool, bool, error) {
 	a.mu.Lock()
-	root, moved, ok, err := a.roots.Select(p, existing, want)
+	seeded := a.roots.Seeded(p.ID)
+	a.mu.Unlock()
+	if !seeded {
+		screen, err := h.UIScreen(ctx, p.ID)
+		logError("screen "+p.ID, err)
+		a.mu.Lock()
+		a.roots.Seed(p.ID, screen.ScratchRoot)
+		a.mu.Unlock()
+	}
+	a.mu.Lock()
+	root, moved, ok, err := a.roots.Follow(p)
 	a.mu.Unlock()
 	if ok && err == nil && moved {
 		logError("publish root", editorroot.PublishMoved(ctx, h, p, root))
 	}
 	return root, moved, ok, err
+}
+
+func (a *app) screenChanged(ctx context.Context, h *pluginsdk.Host, screen contract.UIScreen) {
+	a.mu.Lock()
+	a.roots.Scratch(screen.Workspace, screen.ScratchRoot)
+	p := a.roots.Workspace(screen.Workspace)
+	a.mu.Unlock()
+	if !a.isTracked(screen.Workspace) {
+		return
+	}
+	root, moved, ok, err := a.selectRoot(ctx, h, p)
+	if !ok || err != nil {
+		logError(contract.TopicUIScreen, err)
+		return
+	}
+	if moved {
+		go func() { logError("show "+p.ID, a.show(ctx, h, p.ID, root, nil)) }()
+	}
 }
 
 func (a *app) codeRoot(ctx context.Context, h *pluginsdk.Host, workspaceID string, args editorroot.CodeRootArgs) (editorroot.CodeRoot, error) {
@@ -71,16 +99,20 @@ func (a *app) codeRoot(ctx context.Context, h *pluginsdk.Host, workspaceID strin
 	}
 	if args.Folder == "" {
 		root, ok := a.current(workspaceID)
-		if existing := editorroot.Existing(p); !ok && len(existing) > 0 {
-			root = existing[0]
+		if !ok {
+			if root, err = editorroot.Home(p, ""); err != nil {
+				return editorroot.CodeRoot{}, err
+			}
 		}
 		return editorroot.Describe(p, root), nil
 	}
-	want, err := editorroot.Want(p, args.Folder)
-	if err != nil {
+	if _, err := editorroot.Want(p, args.Folder); err != nil {
 		return editorroot.CodeRoot{}, err
 	}
-	root, moved, ok, err := a.selectRoot(ctx, h, p, want)
+	a.mu.Lock()
+	a.roots.Choose(workspaceID, args.Folder)
+	a.mu.Unlock()
+	root, moved, ok, err := a.selectRoot(ctx, h, p)
 	if !ok || err != nil {
 		return editorroot.CodeRoot{}, err
 	}
@@ -97,7 +129,7 @@ func (a *app) workspaceUpdated(ctx context.Context, h *pluginsdk.Host, p plugins
 	if !a.isTracked(p.ID) {
 		return
 	}
-	root, moved, ok, err := a.selectRoot(ctx, h, p, "")
+	root, moved, ok, err := a.selectRoot(ctx, h, p)
 	if !ok || err != nil {
 		logError("workspace.updated", err)
 		return
@@ -126,20 +158,20 @@ func (a *app) open(ctx context.Context, h *pluginsdk.Host, workspaceID string, a
 	if strings.ContainsAny(args.Path, "\n\r") {
 		return errBadPath
 	}
-	t, err := editorroot.Resolve(ctx, h, workspaceID, args.Path)
+	p, err := h.GetWorkspace(ctx, workspaceID)
 	if err != nil {
 		return err
 	}
-	root, _, ok, err := a.selectRoot(ctx, h, t.Workspace, t.Want)
+	root, _, ok, err := a.selectRoot(ctx, h, p)
 	if !ok || err != nil {
 		return err
 	}
-	logError("watch "+workspaceID, a.heads.Watch(ctx, h, t.Workspace))
+	logError("watch "+workspaceID, a.heads.Watch(ctx, h, p))
 	args.Path = gitrepo.Canonical(args.Path)
 	if err := a.show(ctx, h, workspaceID, root, &args); err != nil {
 		return err
 	}
-	if args.Focus || t.Switched {
+	if args.Focus {
 		if err := h.Focus(ctx, workspaceID, h.PluginID(), mainSlot); err != nil {
 			logError("focus", err)
 		}

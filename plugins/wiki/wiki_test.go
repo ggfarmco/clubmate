@@ -155,6 +155,10 @@ func TestUIEventGuards(t *testing.T) {
 		_, ok := findNode(n, newNode)
 		return ok
 	})
+	e.h.WaitSlot(t, e.ws, mainSlot, func(n sdui.Node) bool {
+		_, ok := findNode(n, docNode)
+		return ok
+	})
 
 	for _, node := range []string{newNode, restoreNode} {
 		err := event(node, node, nil, true)
@@ -172,9 +176,38 @@ func TestUIEventGuards(t *testing.T) {
 	require.NoError(t, e.run("wiki.list", "", map[string]any{}, &list))
 	assert.Len(t, list.Pages, 1)
 
+	err = event(docNode, "openFile", "/etc/hosts", true)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "not for agents")
 	err = event(docNode, "openFile", "/etc/hosts", false)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "not in workspace")
+}
+
+func TestPollsWhenWikiPageOnScreen(t *testing.T) {
+	e := newPluginEnv(t)
+	var out struct {
+		Path string `json:"path"`
+	}
+	require.NoError(t, e.run("wiki.write", "", map[string]any{"page": "a.md", "content": "# A\n", "summary": "x"}, &out))
+	require.NoError(t, e.h.Client(t).Call(t.Context(), "ui.subscribe", map[string]string{"workspaceId": e.ws}, nil))
+	require.NoError(t, e.h.Client(t).Call(t.Context(), "ui.screen.set", map[string]any{"workspaceId": e.ws, "onScreen": []string{"page:wiki"}}, nil))
+	e.h.WaitSlot(t, e.ws, mainSlot, func(n sdui.Node) bool {
+		h, ok := findNode(n, headerNode)
+		return ok && h.Props["title"] == "A"
+	})
+
+	edits := 0
+	testutil.Eventually(t, func() bool {
+		edits++
+		require.NoError(t, os.WriteFile(out.Path, []byte("# Edited "+strconv.Itoa(edits)+"\n"), 0o644))
+		_, ok := e.h.SlotNode(t, e.ws, mainSlot, func(n sdui.Node) bool {
+			h, ok := findNode(n, headerNode)
+			title, _ := h.Props["title"].(string)
+			return ok && strings.HasPrefix(title, "Edited")
+		})
+		return ok
+	}, 30*time.Second)
 }
 
 func TestLinkToPageSelectsIt(t *testing.T) {

@@ -123,9 +123,8 @@ func sidebarView(d sidebarData) sdui.Node {
 }
 
 func sidebarHead(d sidebarData) sdui.Node {
-	title := sdui.Node{Type: "text", Props: map[string]any{"text": "Wiki", "style": "strong"}}
 	add := sdui.WithIconOnly(sdui.WithVariant(newButton(), sdui.VariantGhost))
-	head := []sdui.Node{title}
+	var head []sdui.Node
 	if n := pageCount(d.Projects); n > 0 {
 		head = append(head, sdui.MutedText(plural.N(n, "page")))
 	}

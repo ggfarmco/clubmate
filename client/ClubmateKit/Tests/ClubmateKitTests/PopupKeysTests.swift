@@ -36,9 +36,12 @@ final class PopupKeysTests: XCTestCase {
         XCTAssertEqual(key("cmd+w", lightbox: true), .close)
     }
 
-    func testCmdJSwitchesFocusOverAnyPopup() {
-        XCTAssertEqual(key("cmd+j", document: false), .switchFocus)
-        XCTAssertNil(key("cmd+shift+j"))
+    func testShiftCmdJSwitchesFocus() {
+        XCTAssertEqual(key("cmd+shift+j", document: false), .switchFocus)
+    }
+
+    func testCmdJIsNotAPopupKey() {
+        XCTAssertNil(key("cmd+j"))
     }
 
     func testPageFindTakesOnlyFindKeysOverAPageDocument() {

@@ -42,6 +42,7 @@ var (
 )
 
 type app struct {
+	tools        worktreeTools
 	host         *pluginsdk.Host
 	stateDir     string
 	catalog      *catalog
@@ -111,6 +112,7 @@ type app struct {
 	classify       func(ctx context.Context, prompt string) (string, error)
 	gateRuns       sync.Map
 	docsRun        func(ctx context.Context, id, workspaceID string, args map[string]any) error
+	screenRead     func(ctx context.Context, workspaceID string) (contract.UIScreen, error)
 	gateLogMu      sync.Mutex
 	historyMu      sync.Mutex
 	historyCache   map[string][]gateVerdict
@@ -299,6 +301,9 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 	if _, err := h.Subscribe(ctx, currentReviewTopic+","+wikiPageTopic, 0); err != nil {
 		return err
 	}
+	if _, err := h.Subscribe(ctx, nvimInstancesTopic+","+terminalInstancesTopic, 0); err != nil {
+		return err
+	}
 	reviewsAfter, err := a.loadReviews(ctx, h)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "agents: load reviews:", err)
@@ -369,8 +374,15 @@ func (a *app) busEvent(ctx context.Context, _ *pluginsdk.Host, sub string, ev pl
 	case "session.exited":
 		a.signInExited(ctx, ev)
 		a.setupFixExited(ev)
-	case "ui.opened", "ui.idle", "ui.section":
+	case "ui.opened", "ui.idle", "ui.section", contract.TopicUIScreen:
 		a.presenceEvent(ctx, ev)
+	case nvimInstancesTopic, terminalInstancesTopic:
+		if workspaceID, ok := a.tools.apply(ev.Topic, ev.Payload); ok {
+			if ev.Topic == terminalInstancesTopic {
+				a.sweepOffers(ctx, workspaceID, true)
+			}
+			a.kick(workspaceID)
+		}
 	case pluginChangedTopic:
 		a.pluginChanged(ev.Payload)
 	case gitChangedTopic:

@@ -12,7 +12,7 @@ import (
 func TestTerminalDropPastesAQuotedPath(t *testing.T) {
 	in := start(t, "macui-drop", "")
 	in.cm("command", "run", "terminals.new")
-	in.focusSection("terminals", "terminals.main")
+	in.focusPlugin("terminals", "terminals.main")
 	var id string
 	in.eventually("the terminal session runs", func() bool {
 		var list []struct {

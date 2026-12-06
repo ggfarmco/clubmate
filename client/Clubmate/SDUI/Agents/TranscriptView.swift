@@ -40,6 +40,12 @@ struct TranscriptNodeView: View {
         return TranscriptBlocks.docked(in: agentsFocus.store.slot(column.slot)?.tree)
     }
 
+    private var reachedFromPrompt: String? {
+        guard let column, let panes, case .composer = panes.pane, AgentsColumn(slot: panes.slot) == column else { return nil }
+        let blocks = blocks
+        return blocks.contains { $0.id == cursor } ? cursor : TranscriptCursor.landing(blocks)
+    }
+
     private var blocks: [TranscriptBlock] {
         TranscriptBlocks.blocks(node, folds: TranscriptFolding.folds, docked: docked)
     }
@@ -157,6 +163,7 @@ struct TranscriptNodeView: View {
         .background {
             if column != nil { ResponderInside { inside = $0 } }
         }
+        .environment(\.offerFromPrompt, reachedFromPrompt)
         .reportsFocus(.transcript, reading, slot: focusSlot)
         .keyMonitor(active: reading, fallback: true, handle: read)
         .keyMonitor(active: reading, handle: copy)
@@ -226,6 +233,8 @@ struct TranscriptNodeView: View {
                 router?.request(column.slot + AgentsKeys.cardSuffix)
             } else if let button = node.transcriptChild(id), button.type == "button" {
                 dispatch(button, .click)
+            } else if let card = node.transcriptChild(id), card.type == "toolOffer", let agentsFocus {
+                ToolOffer.take(card, store: agentsFocus.store, panes: panes)
             }
         case .top(let id, let earlier):
             if let earlier, let button = node.transcriptChild(earlier) { dispatch(button, .click) }

@@ -200,10 +200,10 @@ type pointerResult struct {
 	Menu []menuItem `json:"menu"`
 }
 
-func (in *instance) focusSection(section, slot string) {
+func (in *instance) focusPlugin(plugin, slot string) {
 	in.t.Helper()
-	in.cm("command", "run", "ui.focus", "section="+section, "slot="+slot)
-	in.eventually("section "+section+" is shown", func() bool { return in.snapshot().main().has(slot) || in.snapshot().main().hasPrefix(section) })
+	in.cm("command", "run", "ui.focus", "section="+plugin, "slot="+slot)
+	in.eventually("plugin "+plugin+" is shown", func() bool { return in.snapshot().main().has(slot) || in.snapshot().main().hasPrefix(plugin) })
 }
 
 func (in *instance) snapshot() snapshot {
@@ -311,6 +311,21 @@ func (n *sduiNode) find(id string) *sduiNode {
 		}
 	}
 	return nil
+}
+
+func (in *instance) settled(id string) {
+	in.t.Helper()
+	var last *rect
+	in.eventually(id+" stops moving", func() bool {
+		e := in.snapshot().main().node(id)
+		if e == nil {
+			last = nil
+			return false
+		}
+		still := last != nil && *last == e.Frame
+		last = &e.Frame
+		return still
+	})
 }
 
 func (in *instance) selected(id string) bool {

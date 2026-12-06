@@ -20,7 +20,7 @@ const (
 	captionNvim   = "Review changes and Full diff open diffview in Neovim, where you comment on lines."
 	captionVSCode = "Files open in VS Code. Review changes and Full diff need Neovim; turn it on to review."
 	captionBoth   = "Both on: Review changes and Full diff open in Neovim (diffview)."
-	captionNone   = "Both off: no Code in the rail. Review changes, Full diff and Open in editor are hidden; edit cards keep their inline diff."
+	captionNone   = "Both off: no editor page. Review changes, Full diff and Open in editor are hidden; edit cards keep their inline diff."
 )
 
 func (c *Control) Editors(ctx context.Context) (rpc.EditorState, error) {

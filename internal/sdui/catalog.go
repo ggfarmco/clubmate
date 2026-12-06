@@ -71,20 +71,23 @@ var (
 	anyChildren = childRule{min: 0, max: -1}
 	noChildren  = childRule{min: 0, max: 0}
 
-	directions    = []string{"vertical", "horizontal"}
-	textStyles    = []string{"body", "muted", "title", "strong", "mono", "block"}
-	diffSigns     = []string{"-", "+", ""}
-	alignments    = []string{"leading", "center", "trailing"}
-	variants      = []string{"primary", "secondary", "ghost", "danger"}
-	insets        = []string{"bar", "foot"}
-	clientActions = []string{"hideChat", "pairDevice"}
-	toggleStyles  = []string{"switch", "checkbox"}
-	choiceStyles  = []string{"radio", "check"}
+	directions        = []string{"vertical", "horizontal"}
+	textStyles        = []string{"body", "muted", "title", "strong", "mono", "block"}
+	diffSigns         = []string{"-", "+", ""}
+	alignments        = []string{"leading", "center", "trailing"}
+	variants          = []string{"primary", "secondary", "ghost", "danger"}
+	insets            = []string{"bar", "foot"}
+	clientActions     = []string{"hideChat", "hideSplit", "pairDevice"}
+	menuClientActions = []string{"switchBranch", "newWorktree", "addFolder"}
+	toggleStyles      = []string{"switch", "checkbox"}
+	choiceStyles      = []string{"radio", "check"}
 
 	reservedKeys = []string{"esc", "return", "tab"}
 	badgeTones   = []string{"neutral", "accent", "success", "warning", "danger"}
 	detailTones  = append(slices.Clone(badgeTones), "plain")
 	titleTones   = []string{"caption", "accent"}
+
+	toolOfferStates = []string{"offered", "taken", "used", "gone"}
 
 	itemFields = map[string]propCheck{
 		"id": uniqueItemID, "label": isString, "detail": isString, "icon": isString, "badge": isString, "menu": listOf(menuEntryCheck),
@@ -212,7 +215,7 @@ var (
 		},
 		"tree": {
 			required:    []string{"items"},
-			props:       withWindow(map[string]propCheck{"items": listOf(treeItemCheck), "selected": isString, "action": actionCheck, "dock": listOf(treeDockCheck), "hold": isString}),
+			props:       withWindow(map[string]propCheck{"items": listOf(treeItemCheck), "selected": isString, "action": actionCheck, "dock": listOf(treeDockCheck), "hold": isString, "inboxCap": countNumber}),
 			children:    noChildren,
 			interactive: true,
 		},
@@ -301,6 +304,15 @@ var (
 			children: childRule{min: 0, max: 3, only: []string{"button", "flow", "form", "stack"}, once: []string{"button", "flow", "form", "stack"}},
 		},
 
+		"toolOffer": {
+			required: []string{"offer", "session", "state", "text"},
+			props: map[string]propCheck{
+				"offer": isString, "session": isString, "state": oneOf(toolOfferStates), "icon": isString, "header": isString, "text": isString,
+				"detail": isString, "button": isString, "tone": isString, "word": isString, "until": isString, "browser": isBool,
+			},
+			children:    noChildren,
+			interactive: true,
+		},
 		"offer": {
 			required: []string{"text"},
 			props:    map[string]propCheck{"text": isString, "icon": isString},
@@ -966,7 +978,7 @@ func timerCheck(c *validator, v any) error {
 }
 
 func menuEntryCheck(c *validator, v any) error {
-	return objectCheck([]string{"action", "label"}, map[string]propCheck{"action": actionCheck, "label": isString, "confirm": isString, "key": menuKeyCheck, "disabled": isBool, "divider": isBool})(c, v)
+	return objectCheck([]string{"action", "label"}, map[string]propCheck{"action": actionCheck, "label": isString, "confirm": isString, "key": menuKeyCheck, "disabled": isBool, "divider": isBool, "destructive": isBool, "clientAction": oneOf(menuClientActions)})(c, v)
 }
 
 func menuKeyCheck(_ *validator, v any) error {
@@ -1128,9 +1140,12 @@ func isScalar(v any) bool {
 }
 
 var (
-	treeOpens    = []string{"session", "run", "graph", "gate"}
-	treeAddCheck = objectCheck([]string{"action", "label"}, map[string]propCheck{"action": isString, "label": isString, "help": isString})
-	treeDockRows = objectCheck([]string{"id", "label"}, map[string]propCheck{
+	treeOpens      = []string{"session", "run", "graph", "gate"}
+	rowMarkStates  = []string{sdui.MarkQuiet, sdui.MarkFull, sdui.MarkFront, sdui.MarkKeys, sdui.MarkStart}
+	treeBlockCheck = objectCheck([]string{"tone"}, map[string]propCheck{"tone": oneOf(badgeTones), "fill": isBool})
+	rowMarkCheck   = objectCheck([]string{"id", "icon", "action", "label"}, map[string]propCheck{"id": isString, "icon": isString, "text": isString, "state": oneOf(rowMarkStates), "action": isString, "label": isString})
+	treeAddCheck   = objectCheck([]string{"action", "label"}, map[string]propCheck{"action": isString, "label": isString, "help": isString})
+	treeDockRows   = objectCheck([]string{"id", "label"}, map[string]propCheck{
 		"id": isString, "label": isString, "icon": isString, "detail": isString, "state": isString, "attention": isBool, "expanded": isBool,
 		"rows": listOf(treeItemCheck), "add": treeAddCheck, "cap": countNumber,
 	})
@@ -1159,11 +1174,11 @@ func treeItemCheck(c *validator, v any) error {
 		"muted": isBool, "faint": isBool, "action": isBool, "hasChildren": isBool, "expanded": isBool, "children": listOf(treeItemCheck),
 		"badges": listOf(headerBadgeCheck), "changes": changesCheck, "detailTone": oneOf(detailTones), "detailFaint": isBool,
 		"labelIcon": isString, "pinned": isBool, "open": oneOf(treeOpens), "mirrorOf": isString, "keepFolded": isBool, "help": isString,
-		"number": rowNumber, "place": isString, "trail": isString, "add": treeAddCheck,
+		"number": rowNumber, "place": isString, "trail": isString, "add": treeAddCheck, "caption": isString, "block": treeBlockCheck, "marks": listOf(rowMarkCheck), "offer": isString, "thin": isBool,
 		"mark": objectCheck([]string{"monogram", "label"}, map[string]propCheck{"monogram": isString, "label": isString}),
 	}
 	for k, f := range itemFields {
-		if k == "caption" || k == "section" || k == "disabled" || k == "footer" {
+		if k == "section" || k == "disabled" || k == "footer" {
 			continue
 		}
 		if _, ok := fields[k]; !ok {

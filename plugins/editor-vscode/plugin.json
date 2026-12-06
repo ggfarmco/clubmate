@@ -15,13 +15,13 @@
         "title": "Open file",
         "hidden": true,
         "agent": true,
-        "description": "Open a file in the workspace's VS Code, starting the VS Code server if needed, optionally at a line and column; this reloads the workbench. An absolute path inside another git worktree of a workspace folder switches that folder to the worktree first and opens the file there.",
+        "description": "Open a file in the workspace's VS Code, starting the VS Code server if needed, optionally at a line and column; this reloads the workbench. It switches no worktree: the file opens in the root VS Code shows (the scratch screen's worktree, else home). Called by an agent it opens and moves nothing: your transcript gets an offer card, the user's key on it shows VS Code with the file, and the reply is {offered: true}; call it when you want the user to look at a place, then go on.",
         "args": {
           "properties": {
             "path": {"type": "string", "description": "File to open; absolute, or relative to the current root (the selected worktree of the first workspace folder that exists, else home)."},
             "line": {"type": "integer", "description": "1-based line to put the cursor on; 0 or absent keeps the default position."},
             "col": {"type": "integer", "description": "1-based column on that line; 0 or absent puts the cursor at the line start. Ignored without line."},
-            "focus": {"type": "boolean", "description": "Also show the VS Code section and focus VS Code."}
+            "focus": {"type": "boolean", "description": "Also show the VS Code section and focus VS Code. Only when the user calls this; ignored for an agent, which only offers."}
           },
           "required": ["path"]
         }
@@ -31,7 +31,7 @@
         "provides": ["editor.code-root"],
         "title": "Folder Code shows",
         "hidden": true,
-        "description": "The workspace folder Code shows, and with folder moves Code to it, keeping that folder's selected worktree. Returns {folder, root}; folder is empty when the root is no folder's.",
+        "description": "The workspace folder Code shows, and with folder makes that folder's own checkout home while no scratch screen is shown. Returns {folder, root}; folder is empty when the root is no folder's.",
         "args": {
           "properties": {
             "folder": {"type": "string", "description": "A folder of the workspace, as its path. Empty reads without moving."}
@@ -42,7 +42,7 @@
         "id": "editor-vscode.terminal",
         "title": "Open terminal here",
         "agent": true,
-        "description": "Open a new terminal in the root VS Code shows (at first the selected worktree of the first workspace folder that exists, else home)."
+        "description": "Open a new terminal in the root VS Code shows (the scratch screen's worktree, else home: the first workspace folder that exists). Called by an agent the terminal starts off screen, your transcript gets an offer card whose key shows it in the split, and the reply is {session, offered: true}."
       },
       {
         "id": "editor-vscode.restart",

@@ -71,7 +71,7 @@ enum TestKeyWindow {
     static func announce() {
         sync()
         guard let current, announced.insert(current.windowNumber).inserted else { return }
-        current.resignKey()
+        if !current.isPopover { current.resignKey() }
         current.becomeKey()
     }
 

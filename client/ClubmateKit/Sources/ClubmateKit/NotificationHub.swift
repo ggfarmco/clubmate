@@ -98,13 +98,15 @@ public struct HubNotification: Sendable, Equatable, Codable {
 public struct HubFocus: Sendable, Equatable {
     public let appActive: Bool
     public let workspace: String?
+    public let onScreen: [String]
     public let sidebar: SDUINode?
     public let main: SDUINode?
     public let panel: SDUINode?
 
-    public init(appActive: Bool, workspace: String?, sidebar: SDUINode? = nil, main: SDUINode? = nil, panel: SDUINode? = nil) {
+    public init(appActive: Bool, workspace: String?, onScreen: [String] = [], sidebar: SDUINode? = nil, main: SDUINode? = nil, panel: SDUINode? = nil) {
         self.appActive = appActive
         self.workspace = workspace
+        self.onScreen = onScreen
         self.sidebar = sidebar
         self.main = main
         self.panel = panel
@@ -117,10 +119,11 @@ public struct HubFocus: Sendable, Equatable {
     public func shows(workspace: String, session: String?) -> Bool {
         guard front == workspace else { return false }
         guard let session else { return true }
-        return main?.showsSurface(session) == true
+        return onScreen.contains(ShellItem.session(session))
+            || onScreen.contains(SplitContent.terminal(session).item)
+            || main?.showsSurface(session) == true
             || sidebar?.showsSurface(session) == true
             || main?.contains(idPrefix: session + "/") == true
-            || sidebar?.selects(session) == true
             || panel?.contains(idPrefix: session + "/") == true
     }
 }
@@ -260,10 +263,5 @@ extension SDUINode {
     func contains(idPrefix: String) -> Bool {
         if id?.hasPrefix(idPrefix) == true { return true }
         return children.contains { $0.contains(idPrefix: idPrefix) }
-    }
-
-    func selects(_ value: String) -> Bool {
-        if type == "list" || type == "tree", string("selected") == value { return true }
-        return children.contains { $0.selects(value) }
     }
 }

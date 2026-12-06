@@ -38,6 +38,7 @@ type app struct {
 	present     map[string]bool
 	sections    map[string]string
 	watched     map[string]bool
+	pages       map[string]bool
 	deleted     map[string]time.Time
 	skipped     int
 }
@@ -55,6 +56,7 @@ func newApp(memKiB int64) *app {
 		present:    map[string]bool{},
 		sections:   map[string]string{},
 		watched:    map[string]bool{},
+		pages:      map[string]bool{},
 		deleted:    map[string]time.Time{},
 	}
 }
@@ -116,6 +118,11 @@ func (a *app) busEvent(ctx context.Context, h *pluginsdk.Host, _ string, ev plug
 		}
 		a.setSection(p.Workspace, p.Section)
 		if p.Section == sectionID {
+			a.renderLogged(ctx, h, p.Workspace)
+		}
+	case contract.TopicUIScreen:
+		var p contract.UIScreen
+		if decode(ev, &p) && a.setScreen(p) {
 			a.renderLogged(ctx, h, p.Workspace)
 		}
 	case contract.TopicRemoteWatching:

@@ -150,7 +150,6 @@ type worktree struct {
 	Branch    string    `json:"branch"`
 	Committed time.Time `json:"committed"`
 	Main      bool      `json:"main"`
-	Current   bool      `json:"current"`
 }
 
 func resolve(ctx context.Context, h host, workspace string, p Pointer) (Context, error) {
@@ -355,7 +354,7 @@ func branches(worktrees []worktree) []string {
 	for _, wt := range worktrees {
 		switch {
 		case wt.Branch == "":
-		case wt.Main || wt.Current:
+		case wt.Main:
 			if !slices.Contains(current, wt.Branch) {
 				current = append(current, wt.Branch)
 			}

@@ -105,6 +105,10 @@ func (h *Host) FocusFor(ctx context.Context, workspaceID, section, slot, openedF
 	return h.Call(ctx, "ui.focus", map[string]string{"workspaceId": workspaceID, "section": section, "slot": slot, "openedFor": openedFor}, nil)
 }
 
+func (h *Host) FocusRoot(ctx context.Context, workspaceID, section, slot, openedFor, root string) error {
+	return h.Call(ctx, "ui.focus", map[string]string{"workspaceId": workspaceID, "section": section, "slot": slot, "openedFor": openedFor, "root": root}, nil)
+}
+
 func (h *Host) FocusNode(ctx context.Context, workspaceID, section, slot, node string) error {
 	return h.Call(ctx, "ui.focus", map[string]string{"workspaceId": workspaceID, "section": section, "slot": slot, "node": node}, nil)
 }
@@ -131,6 +135,16 @@ func (h *Host) SelectedSection(ctx context.Context, workspaceID string) (string,
 	}
 	err := h.Call(ctx, "ui.state.section", map[string]string{"workspaceId": workspaceID}, &out)
 	return out.Section, err
+}
+
+func (h *Host) UIScreen(ctx context.Context, workspaceID string) (contract.UIScreen, error) {
+	var out contract.UIScreen
+	err := h.Call(ctx, "ui.state.screen", map[string]string{"workspaceId": workspaceID}, &out)
+	return out, err
+}
+
+func (h *Host) SetNeedsYou(ctx context.Context, workspaceID, section string, count int) error {
+	return h.Call(ctx, "ui.needs.set", map[string]any{"workspaceId": workspaceID, "section": section, "count": count}, nil)
 }
 
 func (h *Host) RunCommand(ctx context.Context, id, workspaceID string, args any, out any) error {

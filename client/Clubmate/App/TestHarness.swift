@@ -1,4 +1,5 @@
 import AppKit
+import Observation
 import SwiftUI
 
 import ClubmateKit
@@ -130,6 +131,10 @@ final class TestHarness {
             MessageExpansion.shared.set(String(request.target.dropFirst(8)), expanded: request.shown)
             return request.shown
         }
+        if request.target.hasPrefix(TestSurfaces.target) {
+            TestSurfaces.shared.sessions = request.shown ? request.target.dropFirst(TestSurfaces.target.count).split(separator: ",").map(String.init) : []
+            return request.shown
+        }
         guard let present = presenters[request.target] else {
             throw TestModeError("unknown target \(request.target); known: \(presenters.keys.sorted().joined(separator: ", "))")
         }
@@ -147,6 +152,8 @@ final class TestHarness {
         var routes: [String] = []
         for combo in combos {
             TestKeyWindow.sync()
+            NSApp.mainMenu?.items.compactMap(\.submenu).forEach(TestMenus.prepare)
+            await Task.yield()
             if request.focus == nil || window?.isVisible != true { window = TestKeyWindow.current }
             guard let window else { throw TestModeError("no window to send keys to") }
             if let guarded = guardedWindow(), !(combo.bare && !combo.shift && combo.keyCode == 53) {
@@ -704,12 +711,43 @@ extension View {
     }
 
     @ViewBuilder
+    func testSurfaces() -> some View {
+        if TestMode.current {
+            overlay { TestSurfacesView() }
+        } else {
+            self
+        }
+    }
+
+    @ViewBuilder
     func testPresenter(_ target: String, _ shown: Binding<Bool>) -> some View {
         if TestMode.current {
             onAppear { TestHarness.shared.register(target) { shown.wrappedValue = $0 } }
                 .onDisappear { TestHarness.shared.unregister(target) }
         } else {
             self
+        }
+    }
+}
+
+@MainActor
+@Observable
+final class TestSurfaces {
+    static let shared = TestSurfaces()
+    static let target = "testapp.twoSurfaces:"
+
+    var sessions: [String] = []
+}
+
+private struct TestSurfacesView: View {
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        if !TestSurfaces.shared.sessions.isEmpty {
+            HStack(spacing: 8) {
+                ForEach(TestSurfaces.shared.sessions, id: \.self) { SurfaceHost(sessionID: $0) }
+            }
+            .background(theme.background)
         }
     }
 }

@@ -9,12 +9,14 @@ final class SessionRegistry {
     private let settings: AppSettings
     private let launchCache: LaunchCache
     private let workspace: @MainActor (String) -> Workspace?
+    private let takeOverBrowser: @MainActor (String) -> Bool
     private var sessions: [String: WorkspaceSession] = [:]
 
-    init(supervisor: ConnectionSupervisor, settings: AppSettings, launchCache: LaunchCache, workspace: @escaping @MainActor (String) -> Workspace?) {
+    init(supervisor: ConnectionSupervisor, settings: AppSettings, launchCache: LaunchCache, takeOverBrowser: @escaping @MainActor (String) -> Bool = { _ in false }, workspace: @escaping @MainActor (String) -> Workspace?) {
         self.supervisor = supervisor
         self.settings = settings
         self.launchCache = launchCache
+        self.takeOverBrowser = takeOverBrowser
         self.workspace = workspace
     }
 
@@ -52,6 +54,7 @@ final class SessionRegistry {
 
     private func adopt(_ session: WorkspaceSession, _ client: CoreClient) {
         guard let store = session.adopt(client, settings, launchCache) else { return }
+        store.takeOverBrowser = takeOverBrowser
         supervisor.attach(store)
     }
 }

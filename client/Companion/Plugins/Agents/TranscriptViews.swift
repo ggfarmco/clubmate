@@ -127,6 +127,8 @@ struct EntryView: View {
             StepHeaderRow(step: step)
         case .askDoc(let doc):
             AskDocEntryView(entry: doc)
+        case .offer(let offer):
+            OfferedRow(offer: offer)
         case .other:
             EmptyView()
         }
@@ -2408,6 +2410,27 @@ struct NoticeView: View {
         .foregroundStyle(Color.captionInk)
         .frame(maxWidth: .infinity)
         .padding(.vertical, 4)
+    }
+}
+
+struct OfferedRow: View {
+    let offer: OfferEntry
+
+    var body: some View {
+        VStack(spacing: 2) {
+            Label(OfferEntry.line, systemImage: "arrow.right.circle")
+                .font(.footnote.weight(.semibold))
+            if !offer.label.isEmpty {
+                Text(offer.label)
+                    .font(.footnote)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.center)
+            }
+        }
+        .foregroundStyle(Color.captionInk)
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 4)
+        .accessibilityElement(children: .combine)
     }
 }
 

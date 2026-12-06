@@ -46,6 +46,7 @@ boards_for() {
     client/Clubmate/Windows/SwitcherGrid.swift) echo x-Switcher ;;
     client/Clubmate/Windows/InboxView.swift) echo x-Inbox-popover ;;
     client/Clubmate/App/Settings*) echo Mac-Settings-Remote ;;
+    client/Clubmate/Windows/Workspace/*|client/Clubmate/Windows/Dock.swift|client/ClubmateKit/Sources/ClubmateKit/Shell*|client/ClubmateKit/Sources/ClubmateKit/Dock*|client/ClubmateKit/Sources/ClubmateKit/SplitLayout.swift) echo Shell-Main-1280 Shell-Scratch-1280 Shell-Split-1280 Shell-Narrow-800 ;;
     client/Clubmate/*|client/ClubmateKit/*) echo MAC ;;
     plugins/backlog/view*.go) echo Backlog-1280 Backlog-640 ;;
     plugins/cron/view*.go) echo Cron-1280 ;;

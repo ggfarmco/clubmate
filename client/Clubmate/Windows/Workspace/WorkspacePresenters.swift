@@ -56,6 +56,7 @@ struct WorkspacePresenters: ViewModifier {
         }
     }
 
+
     private var switcherPresented: Binding<Bool> {
         Binding { windowID != nil && windows.switcherWindow == windowID } set: { shown in
             guard let windowID, shown != (windows.switcherWindow == windowID) else { return }

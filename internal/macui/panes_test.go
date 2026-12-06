@@ -10,7 +10,7 @@ import (
 func TestDragOnTheDividerResizesTheSidebar(t *testing.T) {
 	in := start(t, "macui-drag", "")
 	in.cm("agent", "spawn", "A session so the sidebar shows its search row")
-	in.focusSection("agents", "agents.sidebar")
+	in.focusPlugin("agents", "agents.sidebar")
 	in.eventually("the search row shows", func() bool { return in.snapshot().main().node("search") != nil })
 	divider := func() float64 {
 		n := in.snapshot().main().node("agents.sidebar/resize")
@@ -18,8 +18,8 @@ func TestDragOnTheDividerResizesTheSidebar(t *testing.T) {
 		return n.Frame.X + n.Frame.Width/2
 	}
 	before := divider()
-	in.pointer("drag", "agents.sidebar/resize", "worktree.pill")
-	in.eventually("the sidebar shrinks from 248 to its 200 pt minimum", func() bool { return math.Abs(before-48-divider()) < 1 })
+	in.pointer("drag", "agents.sidebar/resize", "sidebar.header")
+	in.eventually("the sidebar shrinks from 256 to its 200 pt minimum", func() bool { return math.Abs(before-56-divider()) < 1 })
 	in.eventually("the search row fits between the rail and the divider", func() bool {
 		main := in.snapshot().main()
 		edge, field, last := main.node("agents.sidebar/resize"), main.node("search"), main.node("newWith")

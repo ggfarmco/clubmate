@@ -74,6 +74,10 @@ extension SDUINode {
         type == "document" && string("kind") == "ask"
     }
 
+    public var leadingHeader: SDUINode? {
+        type == "header" ? self : children.first?.leadingHeader
+    }
+
     public var firstHeader: SDUINode? {
         type == "header" ? self : children.lazy.compactMap(\.firstHeader).first
     }

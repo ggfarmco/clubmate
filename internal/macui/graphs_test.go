@@ -13,7 +13,7 @@ import (
 
 func TestGraphHoverAndTrustSheetKeys(t *testing.T) {
 	in := start(t, "macui-graphs", "")
-	in.focusSection("agents", "agents.sidebar")
+	in.focusPlugin("agents", "agents.sidebar")
 	in.cm("command", "run", "agents.graph-start")
 	in.eventually("the built-in untrusted Review gate is listed in the dock", func() bool { return in.snapshot().main().has("sessions#graph:review-gate") })
 	hovered := func(id string) func() bool {
@@ -88,7 +88,7 @@ func TestGraphRunPageInAgents(t *testing.T) {
 		})
 	}
 	in.eventually("the step waits for approval", waiting)
-	in.focusSection("agents", "agents.sidebar")
+	in.focusPlugin("agents", "agents.sidebar")
 	in.pointer("click", "sessions#"+session.Session)
 	in.eventually("the session is selected", func() bool { return in.selected("sessions#" + session.Session) })
 	row := "sessions#run:" + run.ID

@@ -91,7 +91,7 @@ var (
 	errUserAction    = errors.New("only the user presses this")
 )
 
-var userActions = []string{actPickSelect, actPickStart, actPickCreate, actPickKey, actSend, actAsidePick, actAsideAsk, actAsideQuote, actAsideFull, actAsideBeside, actAsideParent, actAsideNext, actAsideKeep, actAsideClose, actSendBackOpen, actSendBackDraft, actSendBackFrom, actSendBackSend, actSendBackCancel, actSendBackKey, actPermission, actElicitation, actElicitPick, actElicitDecline, actElicitOpen, actElicitAskDoc, actElicitAskAgain, actElicitAnswerHere, actQuizPick, actQuizRate, actQuizUndo, actQuizSkip, actQuizOpen, actStepAct, actTourOffer, actTourPanel, actMode, actConfig, actDelete, actOpenKey, actOpenSendAll, actConnectAnswer, actLandAnswer, actFolderRemove, actFolderTick, actFolderCancel, actFolderConfirm, actRepoFix, actRepoLeave, actArchive, actArchiveTick, actArchiveFolder, actArchiveCancel, actArchiveConfirm, actArchiveClose, actRestore, actCleanupTick, actCleanupGroup, actCleanupShow, actCleanupFilter, actCleanupFolder, actCleanupCancel, actCleanupConfirm, actRemoveRun, actGateDelete, actNewGate, actNewGraph, actPhoneNotNow, actSetupFix, actJump, actLast, actNeeds, actQueueUp, actQueueDown, actQueueSkip, actQueueRemove, actOpenLaterDoc, actAsk, actAskSend, actAskOpen, actAskOp, actAskReopen}
+var userActions = []string{actPickSelect, actPickStart, actPickCreate, actPickKey, actSend, actAsidePick, actAsideAsk, actAsideQuote, actAsideFull, actAsideBeside, actAsideParent, actAsideNext, actAsideKeep, actAsideClose, actAsideHide, actSendBackOpen, actSendBackDraft, actSendBackFrom, actSendBackSend, actSendBackCancel, actSendBackKey, actPermission, actElicitation, actElicitPick, actElicitDecline, actElicitOpen, actElicitAskDoc, actElicitAskAgain, actElicitAnswerHere, actQuizPick, actQuizRate, actQuizUndo, actQuizSkip, actQuizOpen, actStepAct, actTourOffer, actTourPanel, actMode, actConfig, actDelete, actOpenKey, actOpenSendAll, actConnectAnswer, actLandAnswer, actFolderRemove, actFolderTick, actFolderCancel, actFolderConfirm, actRepoFix, actRepoLeave, actArchive, actArchiveTick, actArchiveFolder, actArchiveCancel, actArchiveConfirm, actArchiveClose, actRestore, actCleanupTick, actCleanupGroup, actCleanupShow, actCleanupFilter, actCleanupFolder, actCleanupCancel, actCleanupConfirm, actRemoveRun, actGateDelete, actNewGate, actNewGraph, actPhoneNotNow, actSetupFix, actJump, actLast, actNeeds, actQueueUp, actQueueDown, actQueueSkip, actQueueRemove, actOpenLaterDoc, actAsk, actAskSend, actAskOpen, actAskOp, actAskReopen, actOpenLocation, actOpenOutput}
 
 type textValue struct {
 	Text string `json:"text"`
@@ -218,6 +218,9 @@ func (a *app) act(ctx context.Context, ev pluginsdk.UIEvent) error {
 	if sid, ok := isContextEvent(ev); ok {
 		return a.contextAct(ev, sid)
 	}
+	if isFolderAction(ev.Action) {
+		return a.folderAct(ctx, ev)
+	}
 	switch ev.Action {
 	case actAsk:
 		return a.askAct(ctx, ev)
@@ -266,6 +269,9 @@ func (a *app) act(ctx context.Context, ev pluginsdk.UIEvent) error {
 			a.uiMu.Unlock()
 			return nil
 		}
+		if section, ok := strings.CutPrefix(id, inboxMoreKey); ok {
+			return a.toggleInboxMore(ctx, ev.WorkspaceID, section)
+		}
 		if strings.HasPrefix(id, groupPrefix) {
 			return nil
 		}
@@ -290,6 +296,9 @@ func (a *app) act(ctx context.Context, ev pluginsdk.UIEvent) error {
 		s, err := a.lookup(ev.WorkspaceID, id)
 		if err != nil {
 			return err
+		}
+		if a.inSplit(ev.WorkspaceID, id) {
+			return a.focusSplit(ctx, ev.WorkspaceID, id)
 		}
 		s.invalidateChanges()
 		a.leaveQueue(ev.WorkspaceID, id)
@@ -425,7 +434,7 @@ func (a *app) act(ctx context.Context, ev pluginsdk.UIEvent) error {
 }
 
 func userAction(ev pluginsdk.UIEvent) bool {
-	return ev.Slot == settingsSlot || ev.Slot == gatesSidebarSlot || ev.Slot == gatesMainSlot || isGateSheetAction(ev.Action) || isOpenAction(ev.Action) || slices.Contains(userActions, ev.Action)
+	return isFolderAction(ev.Action) || ev.Slot == settingsSlot || ev.Slot == gatesSidebarSlot || ev.Slot == gatesMainSlot || isGateSheetAction(ev.Action) || isOpenAction(ev.Action) || slices.Contains(userActions, ev.Action)
 }
 
 func itemID(ev pluginsdk.UIEvent) (string, error) {
@@ -555,7 +564,7 @@ func (a *app) sessionAct(ctx context.Context, ev pluginsdk.UIEvent, s *session, 
 			return err
 		}
 		return a.actOnQuiz(ctx, ev.WorkspaceID, s, act)
-	case actAsideFull, actAsideBeside, actAsideParent, actAsideNext, actAsideKeep, actAsideClose, actAsideForked:
+	case actAsideFull, actAsideBeside, actAsideParent, actAsideNext, actAsideKeep, actAsideClose, actAsideHide, actAsideForked:
 		return a.asideAct(ctx, ev, s)
 	case actSendBackOpen, actSendBackDraft, actSendBackFrom, actSendBackSend, actSendBackCancel, actSendBackKey:
 		return a.sendBackAct(ctx, ev, s)

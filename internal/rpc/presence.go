@@ -19,6 +19,7 @@ type presence struct {
 	mu      sync.Mutex
 	counts  map[string]int
 	targets map[string]map[*focusTarget]struct{}
+	idle    func(workspaceID string)
 }
 
 type focusTarget struct {
@@ -82,6 +83,9 @@ func (p *presence) leave(b *bus.Bus, logger *slog.Logger, workspaceID string) {
 	p.counts[workspaceID]--
 	if p.counts[workspaceID] == 0 {
 		delete(p.counts, workspaceID)
+		if p.idle != nil {
+			p.idle(workspaceID)
+		}
 		publishPresence(b, logger, contract.TopicUIIdle, workspaceID)
 	}
 }

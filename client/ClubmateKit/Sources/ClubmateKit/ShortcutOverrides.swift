@@ -65,12 +65,13 @@ public enum ShortcutCheck: Equatable, Sendable {
 public enum ShortcutCatalog {
     public static let menu: [(shortcut: Shortcut, place: String?)] = [
         (AppShortcuts.new, nil), (AppShortcuts.newHomeTerminal, nil), (AppShortcuts.openFolder, nil), (AppShortcuts.openHome, nil),
-        (AppShortcuts.openDoc, nil), (AppShortcuts.switchPopupFocus, "popup open"), (AppShortcuts.closeSession, nil),
+        (AppShortcuts.openDoc, nil), (AppShortcuts.switchPopupFocus, "popup open"), (AppShortcuts.scratch, nil), (AppShortcuts.closeSession, nil),
         (AppShortcuts.palette, nil), (AppShortcuts.toggleChat, "chat sections"), (AppShortcuts.toggleSidebar, nil),
         (AppShortcuts.fontIncrease, "focused pane"), (AppShortcuts.fontDecrease, "focused pane"), (AppShortcuts.fontReset, "focused pane"),
         (AppShortcuts.nextWorkspace, nil), (AppShortcuts.previousWorkspace, nil),
-        (AppShortcuts.nextSession, "agents"), (AppShortcuts.previousSession, "agents"),
-        (AppShortcuts.nextNeeds, "agents"), (AppShortcuts.previousNeeds, "agents"), (AppShortcuts.openItems, "agents"),
+        (AppShortcuts.terminal, nil), (AppShortcuts.secondTerminal, nil), (AppShortcuts.paneLeft, nil), (AppShortcuts.paneRight, nil), (AppShortcuts.keys, nil),
+        (AppShortcuts.nextSession, nil), (AppShortcuts.previousSession, nil),
+        (AppShortcuts.nextNeeds, nil), (AppShortcuts.previousNeeds, nil), (AppShortcuts.openItems, nil),
         (AppShortcuts.workspaceSwitcher, nil), (AppShortcuts.notifications, nil), (AppShortcuts.keepAwake, nil),
     ]
 
@@ -108,7 +109,7 @@ public enum ShortcutCatalog {
     public static let appHandledPlugins: Set<String> = ["agents"]
 
     static let ranges: [String: (keys: [String], scope: ShortcutScope)] = [
-        AppShortcuts.section.id: ((1...9).map(AppShortcuts.section), .everywhere),
+        AppShortcuts.dockSlot.id: ((1...9).map(AppShortcuts.dockSlot), .everywhere),
         AppShortcuts.jumpSession.id: ((1...9).map(AppShortcuts.jumpSession), .everywhere),
     ]
 

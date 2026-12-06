@@ -203,11 +203,11 @@ func findWikiPages(ctx context.Context, h *pluginsdk.Host, workspaceID, query st
 
 func wikiFolder(ws pluginsdk.Workspace) string {
 	for _, f := range ws.Folders {
-		if _, ok := gitrepo.RepoRoot(gitrepo.Canonical(f.Root())); ok {
-			return f.Root()
+		if _, ok := gitrepo.RepoRoot(gitrepo.Canonical(f.Path)); ok {
+			return f.Path
 		}
 	}
-	return ws.Folders[0].Root()
+	return ws.Folders[0].Path
 }
 
 func findDocs(ctx context.Context, h *pluginsdk.Host, workspaceID, query string) ([]searchItem, error) {

@@ -22,22 +22,3 @@ struct TitlePill<Content: View>: View {
         .onHover { hovering = $0 }
     }
 }
-
-struct CountBadge: View {
-    let count: Int
-    let needsYou: Bool
-
-    @Environment(\.theme) private var theme
-
-    var body: some View {
-        if count > 0 {
-            Text("\(count)")
-                .font(theme.count.monospacedDigit())
-                .foregroundStyle(needsYou ? theme.onWarning : theme.text2)
-                .padding(.horizontal, theme.spacing.s)
-                .frame(minWidth: 16, minHeight: 16)
-                .background(Capsule().fill(needsYou ? theme.warning : theme.hover))
-                .accessibilityLabel(needsYou ? "\(count), needs you" : "\(count) unread")
-        }
-    }
-}

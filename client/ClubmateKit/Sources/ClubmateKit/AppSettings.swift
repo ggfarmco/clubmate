@@ -31,8 +31,7 @@ public enum SectionSidebar {
 }
 
 public enum SidebarDrawer {
-    public static let narrowBelow: Double = 900
-    public static let section = AgentsSection.id
+    public static let narrowBelow: Double = 1000
     static let groupPrefix = "wt:"
     static let opens: Set<String> = ["new", "newInSelect", "newInStart", "newInCreate"]
 

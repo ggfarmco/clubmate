@@ -155,10 +155,10 @@ func (w *wiki) who(ctx context.Context, cmd pluginsdk.CommandRun) (caller, error
 	if len(ws.Folders) == 0 {
 		return caller{}, errNoWiki
 	}
-	c := caller{by: userName, folder: ws.Folders[0].Root()}
+	c := caller{by: userName, folder: ws.Folders[0].Path}
 	for _, f := range ws.Folders {
-		if _, ok := gitrepo.RepoRoot(gitrepo.Canonical(f.Root())); ok {
-			c.folder = f.Root()
+		if _, ok := gitrepo.RepoRoot(gitrepo.Canonical(f.Path)); ok {
+			c.folder = f.Path
 			break
 		}
 	}

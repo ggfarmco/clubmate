@@ -166,6 +166,8 @@ struct ListNodeView: View {
     @Environment(\.focusRouter) private var router
     @Environment(\.sidebarSide) private var side
     @Environment(\.sidebarSlot) private var sidebarSlot
+    @Environment(\.sidebarRowPicked) private var rowPicked
+    @Environment(\.sidebarRowSplit) private var rowSplit
     @Environment(\.sduiPopover) private var popover
     @Environment(\.theme) private var theme
 
@@ -295,6 +297,7 @@ struct ListNodeView: View {
         return ItemRow(item: item, selected: current, active: focused, faint: item.faint, tone: item.tone, keyCap: cap, badgeTone: item.tone) {
             focused = true
             cursor = item.id
+            if HeldKeys.option, split(item.id) { return }
             select(item.id)
         } leading: {
             EmptyView()
@@ -352,8 +355,17 @@ struct ListNodeView: View {
         } else {
             selected = id
             dispatch(node, .select(id))
+            if !picking, popover == nil { rowPicked?(id) }
         }
         if popover?.held != true { popover?.dismiss() }
+    }
+
+    private func split(_ id: String) -> Bool {
+        guard !picking, popover == nil, let rowSplit, let item = rows.first(where: { $0.id == id }), !item.disabled else { return false }
+        selected = id
+        dispatch(node, .select(id))
+        rowSplit(id)
+        return true
     }
 
     private func handle(_ event: NSEvent) -> Bool {
@@ -362,7 +374,10 @@ struct ListNodeView: View {
             filterFocused = true
             return true
         }
-        switch TreeKeys.action(keyCode: event.keyCode, control: flags.contains(.control), command: flags.contains(.command), side: side, shift: flags.contains(.shift)) {
+        switch TreeKeys.action(keyCode: event.keyCode, control: flags.contains(.control), command: flags.contains(.command), side: side, shift: flags.contains(.shift), option: flags.contains(.option)) {
+        case .split:
+            guard let id = picking ? cursor : selected else { return false }
+            return split(id)
         case .move(let delta):
             let ids = rows.map { TreeRow(id: $0.id, depth: 0, parent: nil, hasChildren: false, expanded: false) }
             guard let id = TreeCursor.move(picking ? cursor : selected, by: delta, in: ids) else { return true }
@@ -418,12 +433,18 @@ struct TreeNodeView: View {
     @State private var origin: String?
     @State private var leader = false
     @State private var ownScroll: ScrollViewProxy?
+    @State private var menuAnchor = RowMenuAnchor()
     @FocusState private var focused: Bool
+    @Environment(\.theme) private var theme
     @Environment(\.sduiDispatch) private var dispatch
     @Environment(\.scrollProxy) private var scroll
     @Environment(\.focusRouter) private var router
     @Environment(\.sidebarSide) private var side
     @Environment(\.sidebarSlot) private var sidebarSlot
+    @Environment(\.sidebarRowPicked) private var rowPicked
+    @Environment(\.sidebarRowSplit) private var rowSplit
+    @Environment(\.sidebarSplit) private var splitContent
+    @Environment(\.sidebarTerminals) private var sidebarTerminals
     @Environment(\.sidebarHasField) private var sidebarHasField
     @Environment(\.sidebarTabs) private var sidebarTabs
     @Environment(\.treeHold) private var treeHold
@@ -437,6 +458,7 @@ struct TreeNodeView: View {
         let depth: Int
         let section: Bool
         let first: Bool
+        var block: SDUITreeBlock?
 
         var id: String { item.id }
     }
@@ -448,14 +470,15 @@ struct TreeNodeView: View {
 
     private var rows: [Row] {
         var rows: [Row] = []
-        func visit(_ items: [SDUITreeItem], _ depth: Int) {
+        func visit(_ items: [SDUITreeItem], _ depth: Int, _ block: SDUITreeBlock?) {
             for item in items {
                 let section = depth == 0 && item.heading
-                rows.append(Row(item: item, depth: depth, section: section, first: rows.isEmpty))
-                visit(item.shownChildren, section ? depth : depth + 1)
+                let block = section ? item.block : block
+                rows.append(Row(item: item, depth: depth, section: section, first: rows.isEmpty, block: block))
+                visit(item.shownChildren, section ? depth : depth + 1, block)
             }
         }
-        visit(node.treeItems(), 0)
+        visit(node.treeItems(), 0, nil)
         return rows
     }
 
@@ -507,18 +530,17 @@ struct TreeNodeView: View {
             icon: rows.contains { !$0.section && $0.item.item.icon?.isEmpty == false }
         )
         let primary = TreeSelection.primary(rows.map { TreeSelection.Row(id: $0.id, target: $0.item.target, mirror: $0.item.mirrorOf != nil) }, selected: selected, origin: origin)
+        let blocked = Array(rows.prefix { $0.block != nil })
         return LazyVStack(alignment: .leading, spacing: 0) {
-            ForEach(rows) { row in
-                itemRow(row, columns: columns, selected: row.item.target == selected, soft: row.id != primary, cursor: focused && row.id == cursor) {
-                    cursor = row.id
-                    focused = true
-                    if case .fold(let expand) = row.item.tap {
-                        dispatch(node, expand ? .expand(row.id) : .collapse(row.id))
-                    } else {
-                        select(row.id)
+            if !blocked.isEmpty {
+                TreeBlockFrame(sections: TreeBlockFrame.sections(blocked.map { ($0.id, $0.section, $0.block) })) { id in
+                    if let row = blocked.first(where: { $0.id == id }) {
+                        treeRow(row, columns: Columns(chevron: false, icon: columns.icon), primary: primary)
                     }
                 }
-                .id(row.id)
+            }
+            ForEach(rows.dropFirst(blocked.count)) { row in
+                treeRow(row, columns: columns, primary: primary)
             }
         }
         .disclosureAnimation(Set(rows.filter(\.item.expanded).map(\.id)))
@@ -537,6 +559,21 @@ struct TreeNodeView: View {
                 }
             }
         }
+    }
+
+    private func treeRow(_ row: Row, columns: Columns, primary: String?) -> some View {
+        itemRow(row, columns: columns, selected: row.item.target == selected, soft: row.id != primary, cursor: focused && row.id == cursor) {
+            cursor = row.id
+            focused = true
+            if case .fold(let expand) = row.item.tap {
+                dispatch(node, expand ? .expand(row.id) : .collapse(row.id))
+            } else if HeldKeys.option, split(row.id) {
+                return
+            } else {
+                select(row.id)
+            }
+        }
+        .id(row.id)
     }
 
     private func keyed(_ content: some View) -> some View {
@@ -581,7 +618,13 @@ struct TreeNodeView: View {
             }
         } else {
             let digit = leader || rowNumbers.shown ? row.item.number.map(String.init) : nil
-            ItemRow(item: row.item.item, selected: selected, active: focused && !soft, cursor: cursor, muted: row.item.muted, faint: row.item.faint, tone: row.item.tone, detailTone: row.item.detailTone, detailFaint: row.item.detailFaint, detailHidden: digit != nil, depth: row.depth, badges: row.item.badges, changes: row.item.changes, labelIcon: row.item.labelIcon, mark: row.item.mark, trail: row.item.trail, help: row.item.help, reserveIcon: columns.icon, keyCap: digit, wordEms: TreeWords.ems, action: action) {
+            ItemRow(item: row.item.item, selected: selected, active: focused && !soft, cursor: cursor, muted: row.item.muted, faint: row.item.faint, tone: row.item.tone, detailTone: row.item.detailTone, detailFaint: row.item.detailFaint, detailHidden: digit != nil, depth: row.depth, badges: row.item.badges, changes: row.item.changes, labelIcon: row.item.labelIcon, mark: row.item.mark, trail: row.item.trail, help: row.item.help, offer: row.item.offer, marks: row.item.marks, thin: row.item.thin, markTap: { mark in
+                if HeldKeys.option, let content = RowSplit.mark(mark.id, row: row.id, terminals: sidebarTerminals?.store.terminals ?? []), let splitContent {
+                    splitContent(content)
+                } else {
+                    dispatch(node, .named(mark.action, .string(row.id)))
+                }
+            }, menuAnchor: cursor ? menuAnchor : nil, reserveIcon: columns.icon, keyCap: digit, wordEms: TreeWords.ems, action: action) {
                 Disclosure(hasChildren: row.item.hasChildren, expanded: row.item.expanded, reserve: columns.chevron) { expanded in
                     dispatch(node, expanded ? .collapse(row.id) : .expand(row.id))
                 }
@@ -604,7 +647,24 @@ struct TreeNodeView: View {
         let target = item?.target ?? id
         if item?.action != true { selected = target; origin = id } else if item?.hasChildren == false { activated = id }
         dispatch(node, .select(target))
+        if item?.action != true { rowPicked?(target) }
         if let item, case .open(_, unfold: true) = item.tap { dispatch(node, .expand(id)) }
+    }
+
+    private func split(_ id: String) -> Bool {
+        guard let rowSplit, let item = treeItem(id), item.action != true else { return false }
+        let target = item.target
+        if sidebarSlot == AgentsSection.sidebarSlot {
+            let session = RowSplit.session(target)
+            guard let session else { return false }
+            rowSplit(session)
+            return true
+        }
+        selected = target
+        origin = id
+        dispatch(node, .select(target))
+        rowSplit(target)
+        return true
     }
 
     private func handle(_ event: NSEvent) -> Bool {
@@ -630,6 +690,7 @@ struct TreeNodeView: View {
             return true
         }
         if plain, let key = event.charactersIgnoringModifiers, menuKey(key) { return true }
+        if plain, event.charactersIgnoringModifiers == RowMenu.key, openRowMenu() { return true }
         if sidebarSlot == AgentsSection.sidebarSlot, AgentsChord.control(keyCode: event.keyCode, command: flags.contains(.command), control: flags.contains(.control), option: flags.contains(.option), shift: flags.contains(.shift)) { return false }
         let rows = TreeCursor.rows(node.treeItems(), dock: dock)
         guard let action = TreeKeys.action(keyCode: event.keyCode, control: flags.contains(.control), command: flags.contains(.command), side: side, shift: flags.contains(.shift), option: flags.contains(.option)) else { return false }
@@ -643,6 +704,8 @@ struct TreeNodeView: View {
         case .openPage(let id):
             select(id)
             router?.requestMain(from: sidebarSlot ?? dispatch.slot)
+        case .split(let id):
+            if !split(id) { select(id) }
         case .remove(let id):
             let item = treeItem(id)
             guard let item, let entry = item.item.menu.first(where: { $0.key == Self.removeKey }) else { return false }
@@ -665,6 +728,12 @@ struct TreeNodeView: View {
     private func menuKey(_ key: String) -> Bool {
         guard let id = cursor ?? selected, let row = rows.first(where: { $0.id == id }), let entry = row.item.item.menu.first(where: { $0.key == key && !$0.disabled }) else { return false }
         dispatch.choose(entry, item: row.item.target, in: node)
+        return true
+    }
+
+    private func openRowMenu() -> Bool {
+        guard let id = cursor, let row = rows.first(where: { $0.id == id }), !row.item.item.menu.isEmpty else { return false }
+        RowMenu.popUp(row.item.item.menu, at: menuAnchor.view, danger: theme.dangerInk) { dispatch.choose($0, item: row.item.target, in: node) }
         return true
     }
 
@@ -850,6 +919,11 @@ struct ItemRow<Leading: View>: View {
     var mark: SDUITreeMark?
     var trail: String?
     var help: String?
+    var offer: String?
+    var marks: [SDUIRowMark] = []
+    var thin = false
+    var markTap: (SDUIRowMark) -> Void = { _ in }
+    var menuAnchor: RowMenuAnchor?
     var note: ItemNote?
     var reserveIcon = false
     var reserveTrailing: CGFloat = 0
@@ -872,7 +946,9 @@ struct ItemRow<Leading: View>: View {
     private var row: some View {
         HStack(spacing: theme.spacing.m) {
             leading()
-            if let icon = item.icon, !icon.isEmpty {
+            if thin {
+                Color.clear.frame(width: 14, height: 1)
+            } else if let icon = item.icon, !icon.isEmpty {
                 let symbol = SymbolName.resolve(icon)
                 if tone == "warning", symbol.hasSuffix(".fill") {
                     Image(systemName: symbol)
@@ -896,7 +972,7 @@ struct ItemRow<Leading: View>: View {
                 AgentTile(mark: mark)
                     .padding(.leading, theme.spacing.s - theme.spacing.m)
             }
-            RowLayout(hasDetail: item.detail != nil && !detailHidden, lead: labelIcon == nil ? theme.gutter + theme.spacing.m * 2 : theme.spacing.l, spacing: theme.spacing.m, keptLabel: keptLabel, keptDetail: keptDetail, foldable: badges.map { ($0.tone ?? "").isEmpty }) {
+            RowLayout(hasDetail: item.detail != nil && !detailHidden && marks.isEmpty, lead: labelIcon == nil ? theme.gutter + theme.spacing.m * 2 : theme.spacing.l, spacing: theme.spacing.m, keptLabel: keptLabel, keptDetail: keptDetail, foldable: badges.map { ($0.tone ?? "").isEmpty }) {
                 VStack(alignment: .leading, spacing: 0) {
                     HStack(spacing: theme.spacing.s) {
                         Text(item.label)
@@ -932,7 +1008,7 @@ struct ItemRow<Leading: View>: View {
                         Color.clear.frame(width: 0, height: 0)
                     }
                 }
-                if let detail = item.detail, !detailHidden {
+                if let detail = item.detail, !detailHidden, marks.isEmpty {
                     Text(detail)
                         .font(theme.uiSmall)
                         .foregroundStyle(detailInk)
@@ -952,6 +1028,24 @@ struct ItemRow<Leading: View>: View {
                 }
             }
             .frame(maxWidth: .infinity)
+            if thin, let icon = item.icon, !icon.isEmpty {
+                Image(systemName: SymbolName.resolve(icon))
+                    .font(.system(size: 8, weight: .semibold))
+                    .foregroundStyle(theme.muted)
+            }
+            if let offer {
+                OfferRowMark(row: item.id, help: offer)
+            }
+            if !marks.isEmpty {
+                RowMarks(row: item.id, marks: marks, reveal: hovering || selected || cursor, tap: markTap)
+                if let detail = item.detail, !detailHidden {
+                    Text(detail)
+                        .font(theme.uiSmall)
+                        .foregroundStyle(detailInk)
+                        .lineLimit(1)
+                        .fixedSize()
+                }
+            }
             if let badge = item.badge {
                 BadgeLabel(text: badge, tone: theme.tone(badgeTone) ?? theme.accentInk)
                     .fixedSize()
@@ -971,8 +1065,9 @@ struct ItemRow<Leading: View>: View {
         .font(theme.ui)
         .padding(.leading, theme.gutter + CGFloat(depth) * theme.indent)
         .padding(.trailing, theme.gutter + reserveTrailing)
-        .frame(height: item.caption == nil ? theme.rowHeight : theme.rowHeight2)
+        .frame(height: thin ? theme.rowHeightThin : item.caption == nil ? theme.rowHeight : theme.rowHeight2)
         .background(alignment: .leading) { guides }
+        .background { if let menuAnchor { RowMenuAnchorView(anchor: menuAnchor) } }
         .background(background, ignoresSafeAreaEdges: [])
         .overlay {
             if cursor && !selected { Rectangle().strokeBorder(theme.accent, lineWidth: theme.focusRing) }
@@ -1073,13 +1168,13 @@ private struct ItemMenu: ViewModifier {
                     Group {
                         switch MenuEntryKey(entry.key) {
                         case .plain(let key):
-                            Button(entry.label, role: entry.confirm != nil ? .destructive : nil) { choose(entry) }
+                            Button(entry.label, role: entry.red ? .destructive : nil) { choose(entry) }
                                 .keyboardShortcut(KeyEquivalent(key), modifiers: [])
                         case .commandDelete:
-                            Button(entry.label, role: entry.confirm != nil ? .destructive : nil) { choose(entry) }
+                            Button(entry.label, role: entry.red ? .destructive : nil) { choose(entry) }
                                 .keyboardShortcut(.delete, modifiers: .command)
                         case nil:
-                            Button(entry.label, role: entry.confirm != nil ? .destructive : nil) { choose(entry) }
+                            Button(entry.label, role: entry.red ? .destructive : nil) { choose(entry) }
                         }
                     }
                     .disabled(entry.disabled)

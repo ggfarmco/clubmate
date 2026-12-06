@@ -1,0 +1,36 @@
+{
+  "repos": [
+    {
+      "repo": "/Users/me/src/shop",
+      "name": "shop",
+      "label": "Worktrees",
+      "phoneLabel": "In"
+    }
+  ],
+  "worktrees": [
+    {
+      "path": "/Users/me/src/shop",
+      "repo": "/Users/me/src/shop",
+      "branch": "main",
+      "label": "main",
+      "word": "home",
+      "phoneWord": "home",
+      "current": true,
+      "listGroupKey": "0"
+    },
+    {
+      "path": "/Users/me/src/shop/.worktrees/feat",
+      "repo": "/Users/me/src/shop",
+      "branch": "feat",
+      "label": "feat"
+    }
+  ],
+  "branches": [
+    {
+      "repo": "/Users/me/src/shop",
+      "name": "old",
+      "word": "+ worktree"
+    }
+  ],
+  "more": {}
+}

@@ -40,7 +40,7 @@ func (in *instance) look(name, size string) {
 
 func TestAsideBesideFullPageAndSendBack(t *testing.T) {
 	in := start(t, "macui-aside", asideScript)
-	in.focusSection("agents", "agents.sidebar")
+	in.focusPlugin("agents", "agents.sidebar")
 	var spawned struct {
 		Session string `json:"session"`
 	}
@@ -121,7 +121,7 @@ func (in *instance) userMessage(session, part string) bool {
 
 func TestAsideCloseKeyOnTheParentsCardOverAWideAside(t *testing.T) {
 	in := start(t, "macui-aside-wide", asideScript)
-	in.focusSection("agents", "agents.sidebar")
+	in.focusPlugin("agents", "agents.sidebar")
 	parent := in.doneWithOpenItems("Tell me about lists")
 	in.eventually("the open items card shows", func() bool { return in.snapshot().main().has(parent + "/open/card") })
 	before := in.sessions()
@@ -206,7 +206,7 @@ func (in *instance) waitDone(id string) {
 
 func TestAsideFromTheLastAnswerAndAnOpenItem(t *testing.T) {
 	in := start(t, "macui-aside-passage", asideScript)
-	in.focusSection("agents", "agents.sidebar")
+	in.focusPlugin("agents", "agents.sidebar")
 	parent := in.doneWithOpenItems("Tell me about `lists`:\n\n- **rows** keep a detail\n- a key gives way")
 	row := parent + "/open/oi-1#Global"
 	in.eventually("the open items card shows", func() bool { return in.snapshot().main().has(row) })

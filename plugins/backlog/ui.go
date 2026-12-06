@@ -275,6 +275,8 @@ func (b *backlog) act(ctx context.Context, ev pluginsdk.UIEvent) error {
 	switch {
 	case changesTasks(ev, verb) && (ev.Agent || b.fromSession(ctx, ev.WorkspaceID, ev.Caller)):
 		return fmt.Errorf("%w: %q is the user's; agents use the backlog commands", errUnknownAction, ev.Action)
+	case ev.NodeID == attachNode && ev.Action == "select" && (ev.Agent || b.fromSession(ctx, ev.WorkspaceID, ev.Caller)):
+		return fmt.Errorf("%w: %q opens a file on the user's Mac", errUnknownAction, ev.Action)
 	case ev.NodeID == "new" && ev.Action == "add":
 		var args commandArgs
 		if err := json.Unmarshal(ev.Value, &args); err != nil {

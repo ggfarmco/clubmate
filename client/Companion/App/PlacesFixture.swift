@@ -56,8 +56,8 @@ enum PlacesFixture {
         if let group { fields["listGroupKey"] = .string(group) }
         if current {
             fields["current"] = .bool(true)
-            fields["word"] = .string("current")
-            fields["phoneWord"] = .string("current on the Mac")
+            fields["word"] = .string("home")
+            fields["phoneWord"] = .string("home")
         }
         return .object(fields)
     }

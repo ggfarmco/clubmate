@@ -1,11 +1,16 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
+	"fmt"
+	"net"
 	"strconv"
+	"sync"
 	"testing"
 	"time"
 
+	"github.com/sourcegraph/jsonrpc2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -159,9 +164,14 @@ func TestSidebarInboxMirrorsSessionsOnTop(t *testing.T) {
 	}
 	assert.Equal(t, []string{"agt_p", "agt_b", runPrefix + "run_1", "agt_a"}, mirrored)
 	assert.Equal(t, "chore · "+timeHelp(inboxAt(10), inboxAt(90)), needs.Children[1].Help)
+	assert.Equal(t, "chore/awake-mac-shots", needs.Children[1].Caption)
+	assert.Equal(t, &sdui.TreeBlock{Tone: toneWarning, Fill: true}, needs.Block)
+	assert.Equal(t, &sdui.TreeBlock{Tone: toneWarning}, open.Block)
+	assert.Equal(t, inboxCap, tree.Props["inboxCap"])
 	assert.Equal(t, groupPrefix+inboxOpenKey, open.ID)
 	require.Len(t, open.Children, 1)
 	assert.Equal(t, "agt_o", open.Children[0].MirrorOf)
+	assert.Equal(t, "m · 2 open", open.Children[0].Caption)
 	assert.Equal(t, groupPrefix+orderHome, items[2].ID)
 	home := findItem(items[2:], "agt_a")
 	require.NotNil(t, home)
@@ -255,4 +265,85 @@ func TestCollapseOfNeedsYouIsNotStored(t *testing.T) {
 		require.NoError(t, a.act(t.Context(), pluginsdk.UIEvent{WorkspaceID: "ws", Slot: sidebarSlot, Action: actCollapse, Value: json.RawMessage(strconv.Quote(groupPrefix + id))}))
 	}
 	assert.Equal(t, map[string]bool{inboxOpenKey: true}, p.collapsed)
+}
+
+func TestInboxCapsAtFourWithMore(t *testing.T) {
+	t.Parallel()
+	var infos []sessionInfo
+	var rows []sessionRow
+	for i := range 6 {
+		info := inboxInfo(record{ID: fmt.Sprintf("agt_%d", i), Worktree: orderHome, Status: statusWaiting}, 10+i)
+		infos = append(infos, info)
+		rows = append(rows, sessionRow{Rec: info.record})
+	}
+	setGroups(infos)
+	var memo inboxMemo
+	memo.apply("ws", infos)
+	needs := func(more map[string]bool) sdui.TreeItem {
+		tree := nodesOf(sidebarView(rows, "", nil, inboxAt(90), orderHome, map[string]string{orderHome: homeListGroup}, sidebarSearch{}, 0, sidebarPlus{inboxMore: more}, inboxOf(infos)), "tree")[0]
+		require.NoError(t, internalsdui.Validate(tree))
+		return tree.Props["items"].([]sdui.TreeItem)[0]
+	}
+
+	folded := needs(nil)
+	assert.Equal(t, "6", folded.Detail)
+	require.Len(t, folded.Children, inboxCap+1)
+	assert.Equal(t, "agt_3", folded.Children[inboxCap-1].MirrorOf)
+	assert.Equal(t, sdui.TreeItem{ID: inboxMoreKey + "needs", Label: "2 more", Icon: "chevron.down", Action: true, Muted: true, Thin: true}, folded.Children[inboxCap])
+
+	open := needs(map[string]bool{"needs": true})
+	require.Len(t, open.Children, 7)
+	assert.Equal(t, "agt_5", open.Children[5].MirrorOf)
+	assert.Equal(t, inboxFoldWord, open.Children[6].Label)
+}
+
+func TestInboxExpandSurvivesRestart(t *testing.T) {
+	t.Parallel()
+	h := kvHost(t)
+	first := &app{host: h, ui: map[string]*workspaceUI{}}
+	require.NoError(t, first.act(t.Context(), pluginsdk.UIEvent{WorkspaceID: "ws", Slot: sidebarSlot, Action: actSelect, Value: json.RawMessage(strconv.Quote(inboxMoreKey + "open"))}))
+
+	restarted := &app{host: h, ui: map[string]*workspaceUI{}}
+	more, err := restarted.inboxMore(t.Context(), "ws")
+	require.NoError(t, err)
+	assert.Equal(t, map[string]bool{"open": true}, more)
+}
+
+func kvHost(t *testing.T) *pluginsdk.Host {
+	t.Helper()
+	var mu sync.Mutex
+	stored := map[string]json.RawMessage{}
+	coreSide, pluginSide := net.Pipe()
+	core := jsonrpc2.NewConn(t.Context(), jsonrpc2.NewPlainObjectStream(coreSide), jsonrpc2.HandlerWithError(func(_ context.Context, _ *jsonrpc2.Conn, req *jsonrpc2.Request) (any, error) {
+		var p struct {
+			Key   string
+			Value json.RawMessage
+		}
+		if req.Params != nil {
+			_ = json.Unmarshal(*req.Params, &p)
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		switch req.Method {
+		case "storage.set":
+			stored[p.Key] = p.Value
+		case "storage.get":
+			if v, ok := stored[p.Key]; ok {
+				return map[string]any{"found": true, "value": v}, nil
+			}
+		}
+		return nil, nil
+	}))
+	t.Cleanup(func() { core.Close() })
+	ready := make(chan *pluginsdk.Host, 1)
+	go func() {
+		_ = pluginsdk.RunConn(t.Context(), pluginSide, pluginsdk.Plugin{
+			Init: func(_ context.Context, h *pluginsdk.Host) error {
+				ready <- h
+				return nil
+			},
+		})
+	}()
+	require.NoError(t, core.Call(t.Context(), "plugin.initialize", map[string]any{"protocol": 1, "pluginId": "test"}, nil))
+	return <-ready
 }

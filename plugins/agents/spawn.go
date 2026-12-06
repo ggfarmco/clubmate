@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -84,6 +85,10 @@ func (a *app) newSession(ctx context.Context, h *pluginsdk.Host, workspaceID, fr
 	if args.Run != "" {
 		rec.Run = &agentsapi.Run{ID: args.Run, Title: args.RunTitle, After: args.RunAfter, Next: args.RunNext}
 	}
+	if args.atSelected && args.Branch == "" {
+		root = a.selectedRoot(ctx, p, workspaceID, root)
+	}
+	root = cmp.Or(args.root, root)
 	var prec record
 	if parent, err := a.lookup(workspaceID, from); err == nil {
 		if prec = parent.snapshot(); !prec.restricted() {
@@ -189,8 +194,37 @@ func workspaceRoot(ctx context.Context, h *pluginsdk.Host, workspaceID string) (
 	return p, root, err
 }
 
+func (a *app) selectedRoot(ctx context.Context, p pluginsdk.Workspace, workspaceID, home string) string {
+	worktree := a.selectedWorktree(ctx, workspaceID)
+	if worktree == "" || !inFolders(ctx, p, worktree) {
+		return home
+	}
+	return worktree
+}
+
+func inFolders(ctx context.Context, p pluginsdk.Workspace, dir string) bool {
+	if _, err := os.Stat(dir); err != nil {
+		return false
+	}
+	if _, ok := folderIn(p, dir); ok {
+		return true
+	}
+	top, ok := gitrepo.RepoRoot(dir)
+	return ok && slices.ContainsFunc(p.Paths(), func(repo string) bool {
+		f, err := gitrepo.OpenFolder(ctx, repo)
+		if err != nil {
+			return false
+		}
+		_, member := f.Member(top)
+		return member
+	})
+}
+
 func workRoot(p pluginsdk.Workspace) (string, []string, error) {
-	roots := p.Roots()
+	return gitRoot(p.Paths())
+}
+
+func gitRoot(roots []string) (string, []string, error) {
 	if len(roots) == 0 {
 		return "", nil, errNoFolder
 	}

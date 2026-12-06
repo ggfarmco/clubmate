@@ -162,7 +162,7 @@ var primitives = browserPrimitives(map[string]primitive{
 		method: "testapp.list",
 	},
 	"ui.focus": {
-		cmd: coreCommand("ui.focus", "Focus Section", "Show a section in the workspace's window.", &schema.Object{
+		cmd: coreCommand("ui.focus", "Focus Section", "Show a section in the workspace's window. An agent never moves the Mac: its transcript gets an offer card whose key goes there, and the reply is {offered: true}; an agent with no session gets an error.", &schema.Object{
 			Properties: map[string]schema.Prop{
 				"section": {Type: "string", Description: "Section id, e.g. editor-nvim, terminals, agents."},
 				"slot":    {Type: "string", Description: "Slot to focus: <section>.sidebar, <section>.main, or <section>.popup when the section declares it; empty shows the section only."},

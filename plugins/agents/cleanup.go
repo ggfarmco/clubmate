@@ -146,7 +146,7 @@ func (a *app) cleanupPlan(ctx context.Context, workspaceID, folder string) (clea
 	firsts := map[string]bool{}
 	held := a.heldDirs()
 	listed := map[string]bool{}
-	for _, row := range joined.Worktrees {
+	for _, row := range joined {
 		if !row.listed(roots) || folder != "" && row.Repo != folder || inCode(held, row.Path) || listed[row.Path] {
 			continue
 		}
@@ -204,24 +204,17 @@ func (a *app) heldDirs() []string {
 	return out
 }
 
-func (a *app) worktreeRows(ctx context.Context, workspaceID string) (worktreesResult, error) {
+func (a *app) worktreeRows(ctx context.Context, workspaceID string) ([]worktreeRow, error) {
 	var index []gitWorktree
 	if err := a.host.RunCommand(ctx, worktreeIndexCmd, workspaceID, struct{}{}, &index); err != nil {
-		return worktreesResult{}, err
-	}
-	w, err := a.host.GetWorkspace(ctx, workspaceID)
-	if err != nil {
-		return worktreesResult{}, err
+		return nil, err
 	}
 	sessions := a.workspaceSessions(workspaceID)
 	facts := make([]sessionFact, 0, len(sessions))
 	for _, s := range sessions {
 		facts = append(facts, sessionFact{rec: s.snapshot(), live: s.blocksFolder()})
 	}
-	now := time.Now()
-	rows, tasks := joinWorktrees(index, facts, a.codeFolder(ctx, workspaceID), now)
-	folders := worktreeFolders(w, rows, facts, now)
-	return worktreesResult{Folders: folders, Tasks: tasks, Worktrees: rows, Picker: buildPicker(w.Name, folders, rows)}, nil
+	return joinWorktrees(index, facts, a.codeFolder(ctx, workspaceID), time.Now()), nil
 }
 
 func (a *app) proveRows(ctx context.Context, workspaceID string, p *cleanupPlan, paths []string) {

@@ -126,7 +126,7 @@ func (w *wiki) renderAll(ctx context.Context) {
 func (w *wiki) projects(ctx context.Context, ws contract.Workspace) []wikiroot.Project {
 	var out []wikiroot.Project
 	for _, f := range ws.Folders {
-		p, ok, err := wikiroot.Find(ctx, f.Root())
+		p, ok, err := wikiroot.Find(ctx, f.Path)
 		if err != nil {
 			logError("wiki of "+f.Path, err)
 			continue
@@ -212,8 +212,8 @@ func (w *wiki) renderNow(ctx context.Context, workspaceID string) error {
 }
 
 func (w *wiki) looking(ctx context.Context, workspaceID string) bool {
-	section, err := w.h.SelectedSection(ctx, workspaceID)
-	return err == nil && section == sectionID
+	screen, err := w.h.UIScreen(ctx, workspaceID)
+	return err == nil && (screen.Section == sectionID || screen.ShowsPage(sectionID))
 }
 
 func newest(rows []recentRow) (recentRow, bool) {
@@ -483,6 +483,8 @@ func (w *wiki) handle(ctx context.Context, ev pluginsdk.UIEvent) error {
 		return w.restoreSelected(ctx, ev.WorkspaceID, u)
 	case ev.NodeID == deleteNode:
 		return w.deleteSelected(ctx, ev.WorkspaceID, u)
+	case ev.NodeID == docNode && ev.Action == "openFile" && (ev.Agent || w.fromSession(ctx, ev.WorkspaceID, ev.Caller)):
+		return errNotForAgents
 	case ev.NodeID == docNode && (ev.Action == "openDoc" || ev.Action == "openFile"):
 		var target string
 		if err := json.Unmarshal(ev.Value, &target); err != nil {
@@ -671,7 +673,7 @@ func (w *wiki) poll(ctx context.Context) {
 
 func (w *wiki) pollOnce(ctx context.Context) {
 	for _, id := range w.presentIDs() {
-		if section, err := w.h.SelectedSection(ctx, id); err != nil || section != sectionID {
+		if !w.looking(ctx, id) {
 			continue
 		}
 		ws, err := w.h.GetWorkspace(ctx, id)

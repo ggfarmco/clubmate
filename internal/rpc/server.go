@@ -48,6 +48,10 @@ type Server struct {
 	ui                atomic.Pointer[uiState]
 	presence          presence
 	uiStateMu         sync.Mutex
+	screenMu          sync.Mutex
+	screens           map[string]shownScreen
+	needsMu           sync.Mutex
+	needs             map[string]map[string]sectionNeeds
 	openedFor         map[string]openedFor
 	openedSeq         uint64
 	logger            *slog.Logger
@@ -104,6 +108,7 @@ func WithWriteTimeout(d time.Duration) ServerOption {
 func NewServer(svc *core.Service, b *bus.Bus, opts ...ServerOption) *Server {
 	s := &Server{svc: svc, bus: b, clients: map[*jsonrpc2.Conn]*client{}, started: time.Now(), logger: slog.New(slog.DiscardHandler), notifyLimit: notify.NewLimiter(notifyRateMax, notifyRateTotal, notifyRateWindow), pluginNotifyLimit: notify.NewLimiter(notifyRateMax, notifyRateTotal, notifyRateWindow), testAppRoot: "/tmp", writeTimeout: clientWriteTimeout, fsOverflow: fswatch.OverflowOver, reportTimeout: reportTimeout, browserResolve: systemResolver}
 	s.browserGuard = s.guardBrowserURL
+	s.presence.idle = s.clearScreen
 	for _, opt := range opts {
 		opt(s)
 	}
@@ -183,6 +188,7 @@ func (s *Server) open(ctx context.Context, stream jsonrpc2.ObjectStream, caller 
 		<-conn.DisconnectNotify()
 		s.untrackClient(conn)
 		subs.closeAll()
+		s.dropScreens(conn)
 		if caller.IsPlugin() {
 			s.svc.DropProcesses(caller.rootOwner())
 		}

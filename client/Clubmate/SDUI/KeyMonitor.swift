@@ -3,6 +3,10 @@ import SwiftUI
 
 import ClubmateKit
 
+extension EnvironmentValues {
+    @Entry var paneCovered = false
+}
+
 enum KeyClaim: Int {
     case idle
     case docked
@@ -31,7 +35,7 @@ private struct KeyMonitor: NSViewRepresentable {
         view.overTerminals = overTerminals
         view.fallback = fallback
         view.claims = claims
-        view.active = active
+        view.active = active && !context.environment.paneCovered
     }
 }
 

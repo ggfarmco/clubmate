@@ -85,7 +85,7 @@ func TestSidebarGroupsByWorktree(t *testing.T) {
 	assert.Equal(t, []string{"detached · 03a9ff5f", "feat/auth", "Closed"}, []string{groups[0].Label, groups[1].Label, groups[2].Label})
 	assert.Equal(t, "2", groups[2].Detail)
 	assert.Equal(t, []bool{true, false}, []bool{groups[0].Faint, groups[1].Faint})
-	assert.Empty(t, groups[1].Detail)
+	assert.Equal(t, []string{"1", "2"}, []string{groups[0].Detail, groups[1].Detail})
 	assert.Equal(t, []string{"middle", "middle"}, []string{groups[0].Truncate, groups[1].Truncate})
 	a, b := groups[0].Children, groups[1].Children
 	require.Len(t, a, 1)
@@ -1080,16 +1080,14 @@ func TestCodePanelHeaderAndStarters(t *testing.T) {
 	t.Parallel()
 	rec := record{ID: "agt_1", Worktree: "/r/a", Agent: agentClaude, Status: statusIdle}
 	idle := screen{View: transcriptView{Session: rec}, Composer: "agt_1/composer/0", Branch: "docs/design-brief"}
-	back := sdui.WithShortcut(sdui.WithAction(sdui.Button(chatBackNode, backLabel, "chevron.left"), actChatBack), backKey)
-	tree := codeView([]record{rec}, idle, codePanel{Back: back, Worktree: "side", File: "/r/a/internal/notify/notify.go"})
+	tree := codeView([]record{rec}, idle, codePanel{Back: backButton(), Worktree: "side", File: "/r/a/internal/notify/notify.go"})
 	require.NoError(t, internalsdui.Validate(tree))
 
 	assert.Subset(t, texts(tree), []string{"New chat in docs/design-brief", starterNote})
 	row := tree.Children[0].Children[0].Children
-	assert.Equal(t, []string{"button", "divider", "icon", "text", "text"}, []string{row[0].Type, row[1].Type, row[2].Type, row[3].Type, row[4].Type})
-	assert.Equal(t, []any{backLabel, backKey}, []any{row[0].Props["label"], row[0].Props["shortcut"]})
-	assert.Equal(t, "circle", row[2].Props["name"])
-	assert.Equal(t, []any{newSessionLabel, "side"}, []any{row[3].Props["text"], row[4].Props["text"]})
+	assert.Equal(t, []string{"icon", "text", "spacer"}, []string{row[0].Type, row[1].Type, row[2].Type})
+	assert.Equal(t, []any{"circle", newSessionLabel}, []any{row[0].Props["name"], row[1].Props["text"]})
+	assert.NotContains(t, texts(tree), "side")
 	assert.Empty(t, nodesOf(tree, "select"))
 	assert.Equal(t, "notify.go", nodesOf(tree, "badge")[0].Props["text"])
 	var starts []string
@@ -1115,7 +1113,7 @@ func TestCodePanelOnUnstartedGraphStep(t *testing.T) {
 	composer := nodesOf(tree, "composer")
 	require.Len(t, composer, 1)
 	assert.Equal(t, []any{true, "Reviewer runs as part of Review loop"}, []any{composer[0].Props["disabled"], composer[0].Props["placeholder"]})
-	assert.Equal(t, graphIcon, tree.Children[0].Children[0].Children[2].Props["name"])
+	assert.Equal(t, graphIcon, tree.Children[0].Children[0].Children[0].Props["name"])
 	assert.Equal(t, true, nodesOf(tree, "transcript")[0].Props["center"])
 	assert.Contains(t, texts(tree), "It starts on its own when Coder finishes its turn or stops with an error, and gets Coder's result. You can write here once it has run.")
 	tones := map[string]any{}

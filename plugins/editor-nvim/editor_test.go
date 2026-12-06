@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
-	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -23,6 +22,7 @@ import (
 	"clubmate/internal/rpc"
 	"clubmate/internal/session"
 	"clubmate/internal/testutil"
+	"clubmate/pkg/contract"
 	"clubmate/pkg/sdui"
 )
 
@@ -57,6 +57,7 @@ type setup struct {
 	plugins      []string
 	theme        string
 	second       bool
+	idle         bool
 }
 
 type editor struct {
@@ -161,7 +162,7 @@ func TestQuickfix(t *testing.T) {
 	c := e.h.Client(t)
 	quickfix := func(items ...map[string]any) error {
 		args := map[string]any{"title": "Search: foo", "items": items}
-		return c.Call(t.Context(), "command.run", map[string]any{"id": "editor-nvim.quickfix", "workspaceId": e.workspaceID, "agent": true, "args": args}, nil)
+		return c.Call(t.Context(), "command.run", map[string]any{"id": "editor-nvim.quickfix", "workspaceId": e.workspaceID, "args": args}, nil)
 	}
 	require.ErrorContains(t, quickfix(map[string]any{"path": "a.go", "line": 1}), "absolute")
 	drain(c)
@@ -291,16 +292,55 @@ func TestPluginRestartReconnects(t *testing.T) {
 	assert.Equal(t, []string{e.sessionID}, e.running(t))
 }
 
-func TestQuitNeovimStartsItAgain(t *testing.T) {
+func TestStartOnlyOnCommand(t *testing.T) {
+	e := startEditorIn(t, setup{idle: true})
+	e.h.WaitSlot(t, e.workspaceID, mainSlot, func(n sdui.Node) bool { return hasText(n, "nvim is not running") })
+	testutil.Never(t, func() bool { return len(e.running(t)) > 0 }, time.Second)
+	assert.Empty(t, e.instances(t))
+
+	e.run(t, "start", nil, nil)
+
+	running := e.running(t)
+	require.Len(t, running, 1)
+	assert.Equal(t, []instance{{Root: e.repo, Session: running[0], State: "running"}}, e.instances(t))
+}
+
+func TestInstanceExitIsPublished(t *testing.T) {
 	e := startEditor(t)
 	require.NoError(t, e.h.Svc.CheckTransitions(t.Context()))
 	_ = dial(t, e.sock).Command("qa!")
 	testutil.Eventually(t, func() bool { return e.h.GetSession(t, e.sessionID).State != session.StateRunning }, 5*time.Second)
 	require.NoError(t, e.h.Svc.CheckTransitions(t.Context()))
-	main := e.h.WaitSlot(t, e.workspaceID, mainSlot, func(n sdui.Node) bool {
-		return n.Type == "surface" && n.Props["sessionId"] != e.sessionID
+
+	exited := []instance{{Root: e.repo, State: "exited"}}
+	testutil.WaitEvents(t, e.h.Bus, "editor-nvim.instances", func(ev []bus.Event) bool {
+		var last struct {
+			Workspace string     `json:"workspace"`
+			Instances []instance `json:"instances"`
+		}
+		return len(ev) > 0 && json.Unmarshal(ev[len(ev)-1].Payload, &last) == nil &&
+			last.Workspace == e.workspaceID && slices.Equal(exited, last.Instances)
 	})
-	assert.Equal(t, []string{main.Props["sessionId"].(string)}, e.running(t))
+	e.h.WaitSlot(t, e.workspaceID, mainSlot, func(n sdui.Node) bool { return hasNode(n, "restart") })
+	testutil.Never(t, func() bool { return len(e.running(t)) > 0 }, time.Second)
+
+	require.NoError(t, e.h.Sup.Restart("editor-nvim"))
+	testutil.WaitEvents(t, e.h.Bus, "editor-nvim.ready", func(ev []bus.Event) bool { return len(ev) == 2 })
+	testutil.Eventually(t, func() bool { return slices.Equal(exited, e.instances(t)) }, restartWait)
+	assert.Empty(t, e.running(t))
+}
+
+func TestInstancesListsEachRoot(t *testing.T) {
+	e, wt := startWorktreeEditor(t, setup{})
+	var started instance
+	e.run(t, "start", map[string]string{"root": wt}, &started)
+	want := []instance{{Root: e.repo, Session: e.sessionID, State: "running"}, {Root: wt, Session: started.Session, State: "running"}}
+	assert.Equal(t, want, e.instances(t))
+
+	require.NoError(t, e.h.Sup.Restart("editor-nvim"))
+	testutil.WaitEvents(t, e.h.Bus, "editor-nvim.ready", func(ev []bus.Event) bool { return len(ev) == 2 })
+
+	testutil.Eventually(t, func() bool { return slices.Equal(want, e.instances(t)) }, restartWait)
 }
 
 func TestServerExitsWhenHostStopsAndExitErrors(t *testing.T) {
@@ -407,17 +447,14 @@ func TestDiffviewRejectsRange(t *testing.T) {
 	assert.Equal(t, 0, eval[int](t, v, "exists('g:dv_log')"))
 }
 
-func TestDiffviewSwitchesWorktree(t *testing.T) {
+func TestDiffviewOpensInOwningWorktree(t *testing.T) {
 	e, wt := startWorktreeEditor(t, setup{initLua: stubDiffview})
 	sha := strings.TrimSpace(gitIn(t, e.top, "rev-parse", "HEAD"))
 	e.run(t, "diffview", map[string]any{"cwd": wt, "rev": sha}, nil)
 	p, err := e.h.Svc.GetWorkspace(t.Context(), e.workspaceID)
 	require.NoError(t, err)
-	assert.Equal(t, wt, p.Folders[0].Root())
-	feat := e.h.WaitSlot(t, e.workspaceID, mainSlot, func(n sdui.Node) bool {
-		return n.Type == "surface" && n.Props["sessionId"] != e.sessionID
-	})
-	v := dial(t, listenSocket(e.h.GetSession(t, feat.Props["sessionId"].(string))))
+	assert.Equal(t, e.repo, p.Folders[0].Root())
+	v := dial(t, listenSocket(e.sessionAt(t, wt)))
 	testutil.Eventually(t, func() bool { return len(eval[[]string](t, v, "get(g:, 'dv_log', [])")) == 1 }, 5*time.Second)
 	assert.Equal(t, 0, eval[int](t, dial(t, e.sock), "exists('g:dv_log')"))
 }
@@ -430,10 +467,7 @@ func TestDiffviewOpensBranchMergeBase(t *testing.T) {
 	gitIn(t, wt, "add", ".")
 	gitIn(t, wt, "commit", "-qm", "b")
 	e.run(t, "diffview", map[string]any{"cwd": wt, "base": base}, nil)
-	feat := e.h.WaitSlot(t, e.workspaceID, mainSlot, func(n sdui.Node) bool {
-		return n.Type == "surface" && n.Props["sessionId"] != e.sessionID
-	})
-	v := dial(t, listenSocket(e.h.GetSession(t, feat.Props["sessionId"].(string))))
+	v := dial(t, listenSocket(e.sessionAt(t, wt)))
 	testutil.Eventually(t, func() bool { return len(eval[[]string](t, v, "get(g:, 'dv_log', [])")) == 1 }, 5*time.Second)
 	var got map[string]any
 	require.NoError(t, json.Unmarshal([]byte(eval[[]string](t, v, "g:dv_log")[0]), &got))
@@ -469,14 +503,18 @@ echo '[{"id":1,"file":"a.go","side":"new","line_start":1,"line_end":1,"type":"is
 		Worktree string `json:"worktree"`
 		Base     string `json:"base"`
 		Head     string `json:"head"`
+		Offered  bool   `json:"offered"`
 	}
-	require.NoError(t, e.h.Client(t).Call(t.Context(), "command.run", map[string]any{"id": "editor-nvim.review", "workspaceId": e.workspaceID, "agent": true, "caller": "agt_1", "args": map[string]any{"head": "feat", "base": base}}, &res))
+	c := e.h.Client(t)
+	require.NoError(t, c.Call(t.Context(), "ui.subscribe", map[string]string{"workspaceId": e.workspaceID}, nil))
+	drain(c)
+	require.NoError(t, c.Call(t.Context(), "command.run", map[string]any{"id": "editor-nvim.review", "workspaceId": e.workspaceID, "agent": true, "caller": "agt_1", "args": map[string]any{"head": "feat", "base": base}}, &res))
+	assert.True(t, res.Offered)
+	assert.Equal(t, contract.OfferRequest{Session: "agt_1", Tool: contract.OfferReview, Label: "Open the review of feat", Detail: "1 file · 1 comment", Args: contract.OfferArgs{Root: wt, Review: res.ID}}, offers(t, e, 1)[0])
+	notMoved(t, c)
 	assert.Regexp(t, `^rv_[0-9a-f]{8}$`, res.ID)
 	assert.Equal(t, []string{wt, base, ""}, []string{res.Worktree, res.Base, res.Head})
-	feat := e.h.WaitSlot(t, e.workspaceID, mainSlot, func(n sdui.Node) bool {
-		return n.Type == "surface" && n.Props["sessionId"] != e.sessionID
-	})
-	v := dial(t, listenSocket(e.h.GetSession(t, feat.Props["sessionId"].(string))))
+	v := dial(t, listenSocket(e.sessionAt(t, wt)))
 	testutil.Eventually(t, func() bool { return len(eval[[]string](t, v, "get(g:, 'dv_log', [])")) == 1 }, 5*time.Second)
 	var got map[string]any
 	require.NoError(t, json.Unmarshal([]byte(eval[[]string](t, v, "g:dv_log")[0]), &got))
@@ -495,6 +533,7 @@ echo '[{"id":1,"file":"a.go","side":"new","line_start":1,"line_end":1,"type":"is
 	})
 	require.NoError(t, e.h.Client(t).Call(t.Context(), "ui.event", map[string]any{"workspaceId": e.workspaceID, "slot": reviewSlot, "nodeId": "review", "action": "layout", "value": "inline"}, nil))
 	testutil.Eventually(t, func() bool { return eval[string](t, v, "get(g:, 'dv_layout', '')") == "inline" }, 5*time.Second)
+	require.NoError(t, e.h.Client(t).Call(t.Context(), "ui.screen.set", map[string]any{"workspaceId": e.workspaceID, "scratchRoot": wt}, nil))
 	e.h.WaitSlot(t, e.workspaceID, statusSlot, func(n sdui.Node) bool {
 		send, ok := nodeByID(n, "status/send")
 		return ok && send.Props["disabled"] == nil
@@ -516,12 +555,12 @@ func TestMissingFirstRepoStartsInNext(t *testing.T) {
 	assert.Equal(t, e.repo, e.h.GetSession(t, e.sessionID).Cwd)
 }
 
-func TestSwitchKeepsNvimPerRoot(t *testing.T) {
+func TestScratchRootPicksTheShownNvim(t *testing.T) {
 	e, wt := startWorktreeEditor(t, setup{})
 	pid := eval[int](t, dial(t, e.sock), "getpid()")
-	feat := e.setWorktree(t, wt)
+	feat := e.scratch(t, wt)
 	assert.Equal(t, wt, eval[string](t, dial(t, listenSocket(feat)), "getcwd()"))
-	e.setWorktree(t, "")
+	assert.Equal(t, e.sessionID, e.scratch(t, "").ID)
 	assert.Equal(t, pid, eval[int](t, dial(t, e.sock), "getpid()"))
 	assert.ElementsMatch(t, []string{e.sessionID, feat.ID}, e.running(t))
 }
@@ -529,14 +568,28 @@ func TestSwitchKeepsNvimPerRoot(t *testing.T) {
 func TestOpenRoutesToOwningWorktree(t *testing.T) {
 	e, wt := startWorktreeEditor(t, setup{link: true, sub: "sub"})
 	path := filepath.Join(e.top, ".worktrees", "feat", "sub", "a.go")
-	require.NoError(t, e.open(t, path, 1))
+	open := func(agent bool) {
+		require.NoError(t, e.h.Client(t).Call(t.Context(), "command.run", map[string]any{"id": "editor-nvim.open", "workspaceId": e.workspaceID, "agent": agent, "args": map[string]any{"path": path, "focus": true}}, nil))
+	}
+	c := e.h.Client(t)
+	drain(c)
+	open(true)
+	_, focused := nextFocus(c, 500*time.Millisecond)
+	assert.False(t, focused, "an agent's open must not move the Mac")
+
+	open(false)
+
+	n, ok := nextFocus(c, 5*time.Second)
+	require.True(t, ok, "no ui.focus notification")
+	var focus struct {
+		Root string `json:"root"`
+	}
+	require.NoError(t, json.Unmarshal(n.Params, &focus))
+	assert.Equal(t, filepath.Join(wt, "sub"), focus.Root)
 	p, err := e.h.Svc.GetWorkspace(t.Context(), e.workspaceID)
 	require.NoError(t, err)
-	assert.Equal(t, filepath.Join(wt, "sub"), p.Folders[0].Root())
-	feat := e.h.WaitSlot(t, e.workspaceID, mainSlot, func(n sdui.Node) bool {
-		return n.Type == "surface" && n.Props["sessionId"] != e.sessionID
-	})
-	v := dial(t, listenSocket(e.h.GetSession(t, feat.Props["sessionId"].(string))))
+	assert.Equal(t, e.repo, p.Folders[0].Root())
+	v := dial(t, listenSocket(e.sessionAt(t, filepath.Join(wt, "sub"))))
 	real, err := filepath.EvalSymlinks(path)
 	require.NoError(t, err)
 	testutil.Eventually(t, func() bool { return eval[string](t, v, "resolve(expand('%:p'))") == real }, 5*time.Second)
@@ -565,13 +618,13 @@ func TestOpenIgnoresForeignWorktreeList(t *testing.T) {
 func TestStopRootRefusesUnsaved(t *testing.T) {
 	e, wt := startWorktreeEditor(t, setup{})
 	pid := eval[int](t, dial(t, e.sock), "getpid()")
-	feat := e.setWorktree(t, wt)
+	feat := e.scratch(t, wt)
 	path := filepath.Join(wt, "a.go")
 	require.NoError(t, e.open(t, path, 1))
 	v := dial(t, listenSocket(feat))
 	testutil.Eventually(t, func() bool { return eval[string](t, v, "expand('%:p')") == path }, 5*time.Second)
 	require.NoError(t, v.Command("normal! ix"))
-	e.setWorktree(t, "")
+	e.scratch(t, "")
 	run := func(id string, args any) error {
 		return e.h.Client(t).Call(t.Context(), "command.run", map[string]any{"id": id, "workspaceId": e.workspaceID, "args": args}, nil)
 	}
@@ -621,7 +674,7 @@ func TestUnsavedListsModifiedBuffersWithoutStopping(t *testing.T) {
 
 func TestStopRootBlocksStartUntilReleased(t *testing.T) {
 	e, wt := startWorktreeEditor(t, setup{})
-	feat := e.setWorktree(t, wt)
+	feat := e.scratch(t, wt)
 	run := func(id string, args any) error {
 		return e.h.Client(t).Call(t.Context(), "command.run", map[string]any{"id": id, "workspaceId": e.workspaceID, "args": args}, nil)
 	}
@@ -644,11 +697,7 @@ func TestSecondFolderHasOwnNvim(t *testing.T) {
 	path := filepath.Join(e.repo2, "b.go")
 	require.NoError(t, os.WriteFile(path, []byte("b\n"), 0o600))
 	require.NoError(t, e.open(t, path, 1))
-	main := e.h.WaitSlot(t, e.workspaceID, mainSlot, func(n sdui.Node) bool {
-		id, _ := n.Props["sessionId"].(string)
-		return n.Type == "surface" && id != "" && e.h.GetSession(t, id).Cwd == e.repo2
-	})
-	v := dial(t, listenSocket(e.h.GetSession(t, main.Props["sessionId"].(string))))
+	v := dial(t, listenSocket(e.scratch(t, e.repo2)))
 	testutil.Eventually(t, func() bool { return eval[string](t, v, "expand('%:p')") == path }, 5*time.Second)
 	require.NoError(t, v.Command("normal! ix"))
 	require.NoError(t, v.Command("normal! V\x1b"))
@@ -673,14 +722,14 @@ func TestSecondFolderWorktreeGetsOwnNvim(t *testing.T) {
 	e := startEditorIn(t, setup{second: true})
 	require.NoError(t, os.WriteFile(filepath.Join(e.repo2, "b.go"), []byte("b\n"), 0o600))
 	wt := addWorktree(t, e.repo2)
-	feat := e.setFolderWorktree(t, e.repo2, wt)
+	feat := e.scratch(t, wt)
 	assert.Equal(t, wt, eval[string](t, dial(t, listenSocket(feat)), "getcwd()"))
 	assert.ElementsMatch(t, []string{e.sessionID, feat.ID}, e.running(t))
 }
 
 func TestStatusBranchFollowsInPlaceSwitch(t *testing.T) {
 	e, wt := startWorktreeEditor(t, setup{})
-	require.NoError(t, dial(t, listenSocket(e.setWorktree(t, wt))).Command("set laststatus=0"))
+	require.NoError(t, dial(t, listenSocket(e.scratch(t, wt))).Command("set laststatus=0"))
 	e.h.WaitSlot(t, e.workspaceID, statusSlot, func(n sdui.Node) bool { return hasText(n, "feat") })
 	gitIn(t, wt, "switch", "-q", "-c", "other")
 	testutil.Repeat(t, func() { gitIn(t, wt, "symbolic-ref", "HEAD", "refs/heads/other") }, func() bool {
@@ -714,21 +763,37 @@ func addWorktree(t *testing.T, top string) string {
 	return trees[1]
 }
 
-func (e *editor) setWorktree(t *testing.T, path string) session.Session {
-	t.Helper()
-	return e.setFolderWorktree(t, e.repo, path)
+type instance struct {
+	Root    string `json:"root"`
+	Session string `json:"session"`
+	State   string `json:"state"`
 }
 
-func (e *editor) setFolderWorktree(t *testing.T, repo, path string) session.Session {
+func (e *editor) instances(t *testing.T) []instance {
 	t.Helper()
-	_, err := e.h.Svc.SetWorktree(t.Context(), e.workspaceID, repo, path)
-	require.NoError(t, err)
-	want := cmp.Or(path, repo)
+	var list []instance
+	e.run(t, "instances", nil, &list)
+	return list
+}
+
+func (e *editor) scratch(t *testing.T, root string) session.Session {
+	t.Helper()
+	require.NoError(t, e.h.Client(t).Call(t.Context(), "ui.screen.set", map[string]any{"workspaceId": e.workspaceID, "scratchRoot": root}, nil))
+	want := cmp.Or(root, e.repo)
+	e.run(t, "start", map[string]string{"root": want}, nil)
 	main := e.h.WaitSlot(t, e.workspaceID, mainSlot, func(n sdui.Node) bool {
 		id, _ := n.Props["sessionId"].(string)
 		return n.Type == "surface" && id != "" && e.h.GetSession(t, id).Cwd == want
 	})
 	return e.h.GetSession(t, main.Props["sessionId"].(string))
+}
+
+func (e *editor) sessionAt(t *testing.T, root string) session.Session {
+	t.Helper()
+	list := e.instances(t)
+	i := slices.IndexFunc(list, func(in instance) bool { return in.Root == root })
+	require.GreaterOrEqual(t, i, 0, "no nvim in %s: %v", root, list)
+	return e.h.GetSession(t, list[i].Session)
 }
 
 func startEditor(t *testing.T) *editor {
@@ -786,6 +851,10 @@ func startEditorIn(t *testing.T, s setup) *editor {
 		Subscription string `json:"subscription"`
 	}
 	require.NoError(t, h.Client(t).Call(t.Context(), "ui.subscribe", map[string]string{"workspaceId": p.ID}, &sub))
+	if s.idle {
+		return e
+	}
+	e.run(t, "start", nil, nil)
 	main := h.WaitSlot(t, p.ID, mainSlot, func(n sdui.Node) bool { return n.Type == "surface" })
 	h.WaitSlot(t, p.ID, statusSlot, func(n sdui.Node) bool { return contains(n, "badge") || hasText(n, "⌘B chat") })
 	e.sessionID = main.Props["sessionId"].(string)
@@ -929,7 +998,7 @@ func nodeByID(n sdui.Node, id string) (sdui.Node, bool) {
 }
 
 func hasText(n sdui.Node, text string) bool {
-	if s, _ := n.Props["text"].(string); n.Type == "text" && s == text {
+	if s, _ := n.Props["text"].(string); (n.Type == "text" || n.Type == "empty") && s == text {
 		return true
 	}
 	return slices.ContainsFunc(n.Children, func(c sdui.Node) bool { return hasText(c, text) })
@@ -1093,40 +1162,57 @@ func TestImportRefused(t *testing.T) {
 	testutil.Never(t, func() bool { return len(agentCalls(t, e, 0)) > 0 }, 250*time.Millisecond)
 }
 
-func TestImportAskedOnceWhenCodeOpensToEdit(t *testing.T) {
+func TestImportAskedOnceWhenNvimOnScreen(t *testing.T) {
 	importHome(t)
 	distroWith(t, `package.loaded["clubmate.import"] = { offer = function() vim.g.offered = (vim.g.offered or 0) + 1 end }`)
 	e := startEditor(t)
 	v := dial(t, e.sock)
 	offered := func() int { return eval[int](t, v, "get(g:, 'offered', 0)") }
 
-	e.shown(t, "review")
+	e.shown(t, false)
 	testutil.Never(t, func() bool { return offered() > 0 }, 500*time.Millisecond)
-	e.shown(t, "edit")
+	e.shown(t, true)
 	testutil.Eventually(t, func() bool { return offered() == 1 }, 5*time.Second)
 	assert.Equal(t, "declined", e.importState(t))
 
 	require.NoError(t, e.h.Sup.Restart("editor-nvim"))
 	testutil.WaitEvents(t, e.h.Bus, "editor-nvim.ready", func(ev []bus.Event) bool { return len(ev) == 2 })
-	e.shown(t, "edit")
 	testutil.Never(t, func() bool { return offered() > 1 }, time.Second)
 	require.NoError(t, e.h.KV.Delete(t.Context(), "editor-nvim", "nvimImport"))
-	e.shown(t, "edit")
+	e.shown(t, false)
+	e.shown(t, true)
 	testutil.Eventually(t, func() bool { return offered() == 2 }, 5*time.Second)
+}
+
+func TestImportOfferWaitsForStart(t *testing.T) {
+	importHome(t)
+	distroWith(t, `package.loaded["clubmate.import"] = { offer = function() end }`)
+	e := startEditorIn(t, setup{idle: true})
+	e.h.WaitSlot(t, e.workspaceID, mainSlot, func(n sdui.Node) bool { return hasText(n, "nvim is not running") })
+
+	e.shown(t, true)
+	testutil.Never(t, func() bool { return len(e.running(t)) > 0 || e.importState(t) != "" }, time.Second)
+
+	e.run(t, "start", nil, nil)
+	testutil.Eventually(t, func() bool { return e.importState(t) == "declined" }, 5*time.Second)
 }
 
 func TestImportEventStartsSession(t *testing.T) {
 	importHome(t)
 	distroWith(t, `package.loaded["clubmate.import"] = { offer = function() vim.schedule(function() vim.rpcnotify(require("clubmate").chan, "clubmate", { event = "import" }) end) end }`)
 	e := startEditorIn(t, setup{plugins: []string{fakeAgents(t)}})
-	e.shown(t, "edit")
+	e.shown(t, true)
 	require.Len(t, agentCalls(t, e, 1), 1)
 	testutil.Eventually(t, func() bool { return e.importState(t) == "imported" }, 5*time.Second)
 }
 
-func (e *editor) shown(t *testing.T, openedFor string) {
+func (e *editor) shown(t *testing.T, nvim bool) {
 	t.Helper()
-	e.publish(t, "ui.section", fmt.Sprintf(`{"workspace":%q,"section":"editor-nvim","openedFor":%q}`, e.workspaceID, openedFor))
+	onScreen := []string{"page:agents"}
+	if nvim {
+		onScreen = []string{"nvim:" + e.repo}
+	}
+	require.NoError(t, e.h.Client(t).Call(t.Context(), "ui.screen.set", map[string]any{"workspaceId": e.workspaceID, "onScreen": onScreen}, nil))
 }
 
 func (e *editor) importState(t *testing.T) string {
@@ -1214,7 +1300,7 @@ func fakeAgentsWith(t *testing.T, worktree string) string {
 	t.Helper()
 	sessions, err := json.Marshal([]map[string]string{{"id": "agt_1", "worktree": worktree, "title": "Coder"}})
 	require.NoError(t, err)
-	return testutil.EchoPluginDirAs(t, `{"id":"agents","name":"Agents","version":"0.1.0","protocol":1,"command":["echo"],"contributes":{"sections":[{"id":"agents","title":"Agents","icon":"sparkles","order":25}],"commands":[{"id":"agents.sessions","title":"Sessions","hidden":true,"agent":true}]},"echoResults":{"agents.sessions":`+string(sessions)+`}}`)
+	return testutil.EchoPluginDirAs(t, `{"id":"agents","name":"Agents","version":"0.1.0","protocol":1,"command":["echo"],"contributes":{"sections":[{"id":"agents","title":"Agents","icon":"sparkles","order":25}],"commands":[{"id":"agents.sessions","title":"Sessions","hidden":true,"agent":true},{"id":"agents.offer","title":"Offer","hidden":true}]},"echoResults":{"agents.offer":{"offer":"of-1"},"agents.sessions":`+string(sessions)+`}}`)
 }
 
 func agentCalls(t *testing.T, e *editor, n int) []agentsNew {

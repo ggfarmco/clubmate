@@ -10,13 +10,18 @@ struct BarNote {
 
 enum SDUIClientAction {
     static let hideChat = "hideChat"
+    static let hideSplit = "hideSplit"
     static let pairDevice = "pairDevice"
+    static let switchBranch = "switchBranch"
+    static let newWorktree = "newWorktree"
+    static let addFolder = "addFolder"
 }
 
 extension EnvironmentValues {
     @Entry var barNote: BarNote?
     @Entry var railKeys: [String: String] = [:]
     @Entry var sduiClientAction: (@MainActor (String) -> Bool)?
+    @Entry var sduiMenuClientAction: (@MainActor @Sendable (_ action: String, _ item: String) -> Bool)?
 }
 
 struct BarNoteView: View {

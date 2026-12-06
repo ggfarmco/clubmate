@@ -22,7 +22,7 @@ Agents reach the same thing through MCP as the `notify_post` tool (`notify.post`
 
 ## In the app
 
-- A notification is shown unless you are already looking at its target: the app is active, its workspace is the active one in the key window, and the session is on screen (a terminal or editor surface in the selected section, or the session selected in the sidebar, e.g. an agent session). Without a session the workspace being in front is enough.
+- A notification is shown unless you are already looking at its target: the app is active, its workspace is the active one in the key window, and the session is on screen: an item the Mac reports in `ui.screen` `onScreen` (the main pane, the split, the scratch screen's column: `session:‹id›`, `terminal:‹id›`), or a terminal or editor surface in the main pane or the sidebar (`HubFocus`). A session that is only selected in the sidebar is not on screen when the main pane shows something else or a terminal covers the scratch column: its permission or question only marks (pins in Waiting for you, counts on the bell) and no pane opens. Without a session the workspace being in front is enough.
 - The title is the workspace name and the notification's title (the kind when it has none); the body is the message.
 - Clicking it brings up the workspace's window and the session: a terminal is selected in Terminals and focused, an agent session opens in Agents.
 - macOS asks for notification permission the first time one is shown.
@@ -57,7 +57,7 @@ Each agent session of the Agents section has a notification policy: **All** (def
 
 ## Inbox
 
-The bell in the window's title bar, next to the workspace switcher, or ⇧⌘I opens the inbox. It works whether or not macOS notifications are allowed.
+The bell in the sidebar header, next to the plugin's name (in the status line while the sidebar is hidden or a closed drawer), or ⇧⌘I opens the inbox. Its count is grey: the notes not handled yet. It works whether or not macOS notifications are allowed.
 
 - **Waiting for you**, pinned at the top: agent permission requests and questions until they are answered (or the session is deleted, or the workspace is closed; their history entries and delivered macOS notifications go too), and unhandled `needs-input` notifications. A request is held back only while you are looking at its session (the session is on screen, as for banners above) and pins as soon as you look away; other sessions of the workspace in front pin and count on the bell as usual. Once pinned, looking at the session or a window becoming key does not unpin it.
 - **History**, newest first, across all workspaces: kind icon, title, two lines of the message, the source (workspace · session · "via agent"), how long ago (kept current while the inbox is open), and a dot when unhandled. A menu filters by kind. Notifications skipped because you were looking at the session are listed as read.

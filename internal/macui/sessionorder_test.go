@@ -9,7 +9,7 @@ import (
 
 func TestSessionsTreeHoldsNewRowsUnderThePointer(t *testing.T) {
 	in := start(t, "macui-hold", permissionScript)
-	in.focusSection("agents", "agents.sidebar")
+	in.focusPlugin("agents", "agents.sidebar")
 	spawn := func(prompt, status string) string {
 		var spawned struct {
 			Session string `json:"session"`
@@ -43,6 +43,7 @@ func TestSessionsTreeHoldsNewRowsUnderThePointer(t *testing.T) {
 		return w.has("sessions#mirror:"+asker) && !w.has("sessions.hold")
 	})
 
+	in.settled("sessions#mirror:" + asker)
 	in.pointer("click", "sessions#mirror:"+asker)
 	in.eventually("the inbox copy and its row are selected together", func() bool {
 		return in.selected("sessions#"+asker) && in.selected("sessions#mirror:"+asker) && !in.selected("sessions#"+other)

@@ -103,7 +103,7 @@ func TestExitRestartsAtOnceAndQuickSecondExitShowsRestart(t *testing.T) {
 	assert.Equal(t, []string{again}, d.running(t))
 
 	d.exit(t, again)
-	d.h.WaitSlot(t, d.ws, mainSlot, func(n sdui.Node) bool { return hasText(n, "Demo exited (code 0)") })
+	d.h.WaitSlot(t, d.ws, mainSlot, func(n sdui.Node) bool { return hasText(n, "Demo exited") })
 	testutil.Never(t, func() bool { return len(d.running(t)) > 0 }, time.Second)
 
 	d.h.Event(t, d.ws, mainSlot, "restart", "restart", nil)
@@ -127,7 +127,7 @@ func TestStopRootRefusesUnsavedThenStopsAndReleaseStartsAgain(t *testing.T) {
 }
 
 func hasText(n sdui.Node, text string) bool {
-	if s, _ := n.Props["text"].(string); n.Type == "text" && s == text {
+	if s, _ := n.Props["text"].(string); (n.Type == "text" || n.Type == "empty") && s == text {
 		return true
 	}
 	return slices.ContainsFunc(n.Children, func(c sdui.Node) bool { return hasText(c, text) })

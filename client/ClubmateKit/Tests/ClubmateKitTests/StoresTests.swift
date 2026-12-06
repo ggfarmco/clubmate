@@ -69,6 +69,111 @@ final class StoresTests: XCTestCase {
         await client.close()
     }
 
+    func testShellStatePersistsAcrossStores() async throws {
+        let client = try await startCore()
+        let workspace = try await client.createWorkspace(name: "demo")
+        let first = WorkspaceUIStore(client: client, workspaceID: workspace.id)
+        try await first.start()
+        var shell = first.shell
+        shell.screen = .scratch
+        shell.scratchRoot = "/r"
+        shell.split = .session("s")
+        shell.mainPlugin = "echo"
+        first.apply(ShellChange(state: shell))
+        first.scratch["/r"] = ScratchState(width: 400)
+        first.dock = DockState(order: ["echo", "terminals"], more: ["terminals"])
+        await first.stop()
+
+        let second = WorkspaceUIStore(client: client, workspaceID: workspace.id)
+        try await second.start()
+
+        XCTAssertEqual(second.shell.screen, .scratch)
+        XCTAssertEqual(second.shell.scratchRoot, "/r")
+        XCTAssertEqual(second.shell.split, .session("s"))
+        XCTAssertEqual(second.shell.mainPlugin, "echo")
+        XCTAssertEqual(second.shell.pickedPlugin, "terminals")
+        XCTAssertEqual(second.scratch, ["/r": ScratchState(width: 400)])
+        XCTAssertEqual(second.dock, DockState(order: ["echo", "terminals"], more: ["terminals"]))
+        await second.stop()
+        await client.close()
+    }
+
+    func testLegacySectionMigratesToShell() async throws {
+        let client = try await startCore()
+        let workspace = try await client.createWorkspace(name: "demo")
+        try await client.uiStateSet(workspaceID: workspace.id, state: .object([
+            "section": .string("echo"), "sidebarHidden": .object(["echo": .bool(true)]), "chatHidden": .object([CodeSection.id: .bool(true)]),
+        ]))
+        let store = WorkspaceUIStore(client: client, workspaceID: workspace.id, homeRoot: { "/home" })
+
+        try await store.start()
+
+        XCTAssertEqual(store.shell.pickedPlugin, "echo")
+        XCTAssertEqual(store.shell.mainPlugin, "echo")
+        XCTAssertEqual(store.scratch["/home"]?.chatHidden, true)
+        await store.stop()
+        await client.close()
+    }
+
+    func testPaletteListsTheActionsOfEachWorktreeRow() {
+        func item(_ id: String, _ label: String, _ children: [JSONValue] = []) -> JSONValue {
+            .object(["id": .string(id), "label": .string(label), "children": .array(children)])
+        }
+        let tree = SDUINode(type: "tree", id: "sessions", props: ["items": .array([
+            item("wt:inbox:needs", "Needs you", [item("mirror:agt_1", "Fix")]),
+            item("wt:/r", "main", [item("wt:/r/.worktrees/a", "a"), item("agt_1", "Fix")]),
+        ])])
+
+        let rows = PaletteWorktree.rows(in: tree)
+        let entries = CommandPalette.entries(commands: [], sections: [], sidebar: false, rows: rows)
+
+        XCTAssertEqual(rows, [PaletteWorktree(path: "/r", name: "main"), PaletteWorktree(path: "/r/.worktrees/a", name: "a")])
+        XCTAssertEqual(entries.map(\.title), ["Open folder…", "Open Home", "New home terminal", "Show nvim", "Open terminal", "New session in…", "Show nvim", "Open terminal", "New session in…"])
+        XCTAssertEqual(PaletteAction(entryID: entries[7].id), .folder(.terminal, "/r/.worktrees/a"))
+    }
+
+    func testOnScreenIsSentLive() async throws {
+        let client = try await startCore()
+        let workspace = try await client.createWorkspace(name: "demo")
+        let store = WorkspaceUIStore(client: client, workspaceID: workspace.id)
+        try await store.start()
+        var shell = store.shell
+        shell.split = .session("b")
+        shell.scratchRoot = "/r"
+        shell.keys = .split
+
+        store.apply(ShellChange(state: shell))
+        await store.screenSent()
+
+        let screen = try await client.uiStateScreen(workspaceID: workspace.id)
+        XCTAssertEqual(screen.objectValue?["onScreen"], .array([.string("page:terminals"), .string("session:b")]))
+        XCTAssertEqual(screen.objectValue?["behind"], .array([.string("nvim:/r")]))
+        XCTAssertEqual(screen.objectValue?["keys"], .string("session:b"))
+        let state = try await client.uiStateGet(workspaceID: workspace.id)
+        XCTAssertNil(state?.objectValue?["onScreen"])
+        await store.stop()
+        await client.close()
+    }
+
+    func testTypingInTheKeysHoldersComposerIsSentLive() async throws {
+        let client = try await startCore()
+        let workspace = try await client.createWorkspace(name: "demo")
+        let store = WorkspaceUIStore(client: client, workspaceID: workspace.id)
+        try await store.start()
+        var shell = store.shell
+        shell.split = .session("b")
+        shell.keys = .split
+        store.apply(ShellChange(state: shell))
+
+        store.drafts.model(for: "b/composer").text = "hi"
+        await store.screenSent()
+
+        let screen = try await client.uiStateScreen(workspaceID: workspace.id)
+        XCTAssertEqual(screen.objectValue?["typing"], .bool(true))
+        await store.stop()
+        await client.close()
+    }
+
     func testConcurrentStoresKeepEachOthersKeys() async throws {
         let client = try await startCore()
         let workspace = try await client.createWorkspace(name: "demo")
@@ -241,6 +346,26 @@ final class StoresTests: XCTestCase {
         await client.close()
     }
 
+    func testHiddenSidebarOpensAsDrawerOnPickInAWideWindow() async throws {
+        let client = try await startCore()
+        let workspace = try await client.createWorkspace(name: "demo")
+        let store = WorkspaceUIStore(client: client, workspaceID: workspace.id)
+        try await store.start()
+        store.selectedSection = AgentsSection.id
+        store.toggleSidebar()
+        XCTAssertNil(store.sidebarSlot)
+
+        store.apply(ShellRules.pickPlugin(index: 1, dock: DockState(order: [AgentsSection.id]), in: store.shell))
+
+        XCTAssertEqual(store.sidebarSlot, AgentsSection.sidebarSlot)
+        XCTAssertTrue(store.sidebarDrawer)
+        store.toggleSidebar()
+        XCTAssertFalse(store.sidebarDrawer)
+        XCTAssertEqual(store.sidebarSlot, AgentsSection.sidebarSlot)
+        await store.stop()
+        await client.close()
+    }
+
     func testDrawerClosesOnASelectedRowNotAGroup() {
         let event = { (action: String, value: String) in UIEvent(workspaceId: "w", slot: AgentsSection.sidebarSlot, nodeId: "sessions", action: action, value: .string(value)) }
         XCTAssertTrue(SidebarDrawer.closes(event("select", "agt_1")))
@@ -255,20 +380,85 @@ final class StoresTests: XCTestCase {
         XCTAssertFalse(SidebarDrawer.narrow(width: 1280))
     }
 
-    func testCodeSectionHasNoSidebar() async throws {
+    func testCodePageKeepsPickedSidebar() async throws {
         let client = try await startCore()
         let workspace = try await client.createWorkspace(name: "demo")
         let store = WorkspaceUIStore(client: client, workspaceID: workspace.id)
         try await store.start()
         XCTAssertEqual(store.sidebarSlot, "terminals.sidebar")
-        store.toggleSidebar()
-        XCTAssertNil(store.sidebarSlot)
 
         store.selectedSection = CodeSection.id
-        XCTAssertNil(store.sidebarSlot)
+
+        XCTAssertEqual(store.shell.mainPlugin, CodeSection.id)
+        XCTAssertEqual(store.sidebarSlot, "terminals.sidebar")
+        await store.stop()
+        await client.close()
+    }
+
+    func testPickingPluginKeepsMainPane() async throws {
+        let client = try await startCore()
+        let workspace = try await client.createWorkspace(name: "demo")
+        let store = WorkspaceUIStore(client: client, workspaceID: workspace.id)
+        try await store.start()
+        store.selectedSection = "terminals"
+
+        store.apply(ShellRules.pickPlugin(index: 1, dock: DockState(order: ["echo"]), in: store.shell))
+
+        XCTAssertEqual(store.sidebarSlot, "echo.sidebar")
+        XCTAssertEqual(store.mainSection, "terminals")
+        store.pickRow("r1", in: "echo")
+        XCTAssertEqual(store.mainSection, "echo")
+        XCTAssertEqual(store.shell.keys, .sidebar)
+        await store.stop()
+        await client.close()
+    }
+
+    func testMainPaneTakesThePageOutOfTheSplit() async throws {
+        let client = try await startCore()
+        let workspace = try await client.createWorkspace(name: "demo")
+        let store = WorkspaceUIStore(client: client, workspaceID: workspace.id)
+        try await store.start()
+        store.selectedSection = "terminals"
+        store.splitRow("r1", in: "echo")
+        XCTAssertEqual(store.shell.split, .page(plugin: "echo"))
+
+        store.pickRow("r2", in: "echo")
+
+        XCTAssertEqual(store.mainSection, "echo")
+        XCTAssertNil(store.shell.split)
+        XCTAssertEqual(store.shell.keys, .main)
+        await store.stop()
+        await client.close()
+    }
+
+    func testNarrowWindowShowsThePaneWithTheKeys() async throws {
+        let client = try await startCore()
+        let workspace = try await client.createWorkspace(name: "demo")
+        let store = WorkspaceUIStore(client: client, workspaceID: workspace.id)
+        try await store.start()
+        store.selectedSection = "terminals"
+        store.splitRow("r1", in: "echo")
+
+        store.narrow = true
+        XCTAssertTrue(store.splitCovers)
+        XCTAssertEqual(store.onScreen, ["page:echo"])
         store.toggleSidebar()
-        XCTAssertEqual(store.sidebarHidden, ["terminals": true])
-        XCTAssertNil(store.sidebarSlot)
+        store.rememberFocus("terminals.sidebar")
+        XCTAssertTrue(store.splitCovers)
+        store.toggleSidebar()
+        XCTAssertEqual(store.shell.keys, .split)
+
+        store.toggleSidebar()
+        store.rememberFocus("terminals.sidebar")
+        store.pickRow("r2", in: "terminals")
+        XCTAssertFalse(store.splitCovers)
+        XCTAssertEqual(store.onScreen, ["page:terminals"])
+        XCTAssertEqual(store.focusRequest?.slot, "terminals.main")
+        store.stepPane(1)
+        XCTAssertTrue(store.splitCovers)
+        XCTAssertEqual(store.focusRequest?.slot, "echo.main")
+        store.hideSplit()
+        XCTAssertEqual(store.focusRequest?.slot, "terminals.main")
         await store.stop()
         await client.close()
     }
@@ -695,11 +885,11 @@ final class StoresTests: XCTestCase {
 
         let entries = CommandPalette.entries(commands: commands, sections: sections, sidebar: true, worktrees: worktrees.worktrees)
 
-        XCTAssertEqual(entries.map(\.title), ["Open terminal here", "Companion status", "Go to Code", "Go to Terminals", "Toggle sidebar", "Open folder…", "Open Home", "New home terminal", "Switch worktree…", "New worktree…"])
+        XCTAssertEqual(entries.map(\.title), ["Open terminal here", "Companion status", "Go to Code", "Go to Terminals", "Toggle sidebar", "Open folder…", "Open Home", "New home terminal", "Switch branch…", "New worktree…"])
         XCTAssertEqual(entries.map(\.detail), ["Code", "Remote", "⌘1", "⌘2", "⌃⌘S", "⌘O", "⇧⌘H", "⇧⌘N", "", ""])
         XCTAssertEqual(
             entries.map { PaletteAction(entryID: $0.id) },
-            [.command("editor-nvim.terminal"), .command("remote.status"), .section("editor-nvim"), .section("terminals"), .toggleSidebar, .openFolder, .openHome, .newHomeTerminal, .switchWorktree, .newWorktree]
+            [.command("editor-nvim.terminal"), .command("remote.status"), .section("editor-nvim"), .section("terminals"), .toggleSidebar, .openFolder, .openHome, .newHomeTerminal, .switchBranch, .newWorktree]
         )
         XCTAssertFalse(CommandPalette.entries(commands: [], sections: [], sidebar: false).contains { $0.title == "Toggle sidebar" })
         let chat = CommandPalette.entries(commands: [], sections: [], sidebar: false, chat: true).first { $0.id == PaletteAction.toggleChat.entryID }
@@ -762,6 +952,16 @@ final class StoresTests: XCTestCase {
         XCTAssertNil(CommandInvocation.close(section: "echo", main: main, commands: commands))
     }
 
+    func testNewStartsASessionUnlessAPluginTreeAsked() throws {
+        let commands = try JSONDecoder().decode([Command].self, from: Data(#"""
+        [{"id":"agents.new","title":"New","plugin":"agents","hidden":true},
+         {"id":"backlog.new","title":"New","plugin":"backlog","hidden":false}]
+        """#.utf8))
+
+        XCTAssertEqual(CommandInvocation.new(.session, commands: commands), CommandInvocation(id: "agents.new"))
+        XCTAssertEqual(CommandInvocation.new(.plugin("backlog"), commands: commands), CommandInvocation(id: "backlog.new"))
+    }
+
     func testShouldAutoNew() throws {
         let sections = try JSONDecoder().decode([SectionInfo].self, from: Data(#"""
         [{"id":"terminals","title":"Terminals","icon":"terminal","order":20,"scope":"workspace","autoNew":true,"plugin":"terminals"},
@@ -782,9 +982,8 @@ final class StoresTests: XCTestCase {
         {"id":"terminals","title":"Terminals","icon":"terminal","order":20,"scope":"workspace","autoNew":true,"plugin":"terminals"}
         """#.utf8))
         let empty = SDUINode(type: "empty")
-        let loading = AutoNewGate.Key(section: "terminals", loaded: false, request: 0)
-        let shown = AutoNewGate.Key(section: "terminals", loaded: true, request: 0)
-        let requested = AutoNewGate.Key(section: "terminals", loaded: true, request: 1)
+        let loading = AutoNewGate.Key(section: "terminals", loaded: false)
+        let shown = AutoNewGate.Key(section: "terminals", loaded: true)
         var gate = AutoNewGate()
 
         XCTAssertFalse(gate.fires(from: loading, to: loading, section: terminals, main: nil))
@@ -792,7 +991,6 @@ final class StoresTests: XCTestCase {
         XCTAssertFalse(gate.fires(from: shown, to: loading, section: terminals, main: nil))
         XCTAssertFalse(gate.fires(from: loading, to: shown, section: terminals, main: empty))
         XCTAssertTrue(gate.fires(from: shown, to: shown, section: terminals, main: empty))
-        XCTAssertTrue(gate.fires(from: shown, to: requested, section: terminals, main: empty))
     }
 
     func testTerminalClose() throws {
@@ -841,8 +1039,7 @@ final class StoresTests: XCTestCase {
         [{"id":"agents.step","title":"Next agent session","plugin":"agents","hidden":true}]
         """#.utf8))
 
-        XCTAssertEqual(AgentsSection.step(-1, section: "agents", commands: commands), CommandInvocation(id: "agents.step", args: .object(["by": .number(-1)])))
-        XCTAssertNil(AgentsSection.step(1, section: "terminals", commands: commands))
+        XCTAssertEqual(AgentsSection.step(-1, commands: commands), CommandInvocation(id: "agents.step", args: .object(["by": .number(-1)])))
     }
 
     func testTerminalBusyMessage() {

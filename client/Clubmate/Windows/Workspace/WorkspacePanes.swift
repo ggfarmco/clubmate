@@ -36,7 +36,7 @@ struct SlotPane: View {
                 return result
             }
             .equatable()
-            .environment(\.railKeys, SectionHosting.railKeys(app.settings.ordered(store.sections)))
+            .environment(\.railKeys, store.dockKeys)
             .environment(\.theme, (paneTheme ?? theme.interface(family: app.settings.paneFontFamily(fontKey), fallback: app.settings.paneFallbackFamily(fontKey), size: app.settings.paneFontSize(fontKey))).stepped(PaneFont.typeStep(slot: slot)))
         } else {
             EmptyNodeView(text: "")
@@ -52,22 +52,47 @@ struct SidebarPane: View {
     let store: WorkspaceUIStore
     let slot: String
     let side: SidebarSide
+    var lights = false
     var sent: ((UIEvent) -> Void)?
 
+    static let defaultWidth: CGFloat = 256
+
     @State private var hold = TreeHold()
+    @Environment(AppModel.self) private var app
     @Environment(\.theme) private var theme
 
+    private var plugin: String? {
+        SectionHosting.section(ofSlot: slot, in: store.sections.map(\.id))
+    }
+
+    private var title: String {
+        store.sections.first { $0.id == plugin }?.title ?? ""
+    }
+
     var body: some View {
-        ResizablePane(id: slot + "/resize", side: side, saved: store.sidebarWidth.map { CGFloat($0) } ?? 248, range: 200...320) { [store] width in
+        ResizablePane(id: slot + "/resize", side: side, saved: store.sidebarWidth.map { CGFloat($0) } ?? Self.defaultWidth, range: 200...320) { [store] width in
             store.sidebarWidth = width
         } content: {
-            SlotPane(store: store, slot: slot, hold: hold, sent: sent)
-                .environment(\.sidebarSlot, slot)
-                .environment(\.sidebarField, store.textFieldID(slot))
-                .environment(\.sidebarTabs, store.firstTabs(slot))
-                .environment(\.treeHold, hold)
-                .background { PointerInside { hold.hover($0) } }
-                .background(theme.surface1, ignoresSafeAreaEdges: [])
+            VStack(spacing: 0) {
+                SidebarHeader(title: title, lights: lights)
+                SlotPane(store: store, slot: slot, hold: hold, sent: sent)
+                    .environment(\.sidebarSlot, slot)
+                    .environment(\.sidebarRowPicked) { [store, plugin] row in
+                        if let plugin { store.pickRow(row, in: plugin) }
+                    }
+                    .environment(\.sidebarRowSplit) { [store, plugin] row in
+                        if let plugin { store.splitRow(row, in: plugin) }
+                    }
+                    .environment(\.sidebarSplit) { [store] content in
+                        if let terminal = content.terminal { store.splitTerminal(terminal) } else { store.put(content) }
+                    }
+                    .environment(\.sidebarTerminals, app.sessions.existing(store.workspaceID).map { SidebarTerminals(store: store, session: $0) })
+                    .environment(\.sidebarField, store.textFieldID(slot))
+                    .environment(\.sidebarTabs, store.firstTabs(slot))
+                    .environment(\.treeHold, hold)
+                    .background { PointerInside { hold.hover($0) } }
+            }
+            .background(theme.surface1, ignoresSafeAreaEdges: [])
         }
     }
 }
@@ -100,7 +125,32 @@ struct ChatColumnView: View {
         }
     }
 
-    private var pane: some View {
+    @ViewBuilder private var pane: some View {
+        if let terminal = store.columnTerminal {
+            VStack(spacing: 0) {
+                HStack(spacing: theme.spacing.m) {
+                    if let instance = store.terminal(terminal) {
+                        TerminalTitle(terminal: instance, worktree: store.worktreeName(instance.root))
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, theme.gutter)
+                .frame(height: theme.header)
+                .background(theme.surface1, ignoresSafeAreaEdges: [])
+                .overlay(alignment: .bottom) { theme.border.frame(height: 1) }
+                .testNode("column/header", role: "header", label: store.splitTitle(.terminal(terminal)))
+                TerminalPane(store: store, id: terminal)
+                    .id(terminal)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            .background(theme.background, ignoresSafeAreaEdges: [])
+            .testNode("column.terminal", role: "pane", label: "terminal:" + terminal)
+        } else {
+            chat
+        }
+    }
+
+    private var chat: some View {
         SlotPane(store: store, slot: slot)
             .environment(\.composerFocusSlot, slot)
             .environment(\.sduiInsetButtons, true)
@@ -119,75 +169,6 @@ struct ChatColumnView: View {
             store.dismissChatHint()
             router?.request(slot)
         }
-    }
-}
-
-struct AsideColumn: View {
-    let store: WorkspaceUIStore
-    let stacked: Bool
-    let width: CGFloat
-    let limit: CGFloat
-    let commit: (Double) -> Void
-
-    static let minWidth: CGFloat = 320
-
-    @Environment(\.theme) private var theme
-    @State private var dragStart: CGFloat?
-    @State private var dragWidth: CGFloat?
-    @State private var hovering = false
-
-    private var current: CGFloat {
-        min(max(dragWidth ?? width, Self.minWidth), max(Self.minWidth, limit))
-    }
-
-    var body: some View {
-        let layout = stacked ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
-        layout {
-            edge
-            SlotPane(store: store, slot: AgentsSection.asideSlot)
-                .environment(\.composerFocusSlot, AgentsSection.asideSlot)
-                .background(PaneMarker(slot: AgentsSection.asideSlot))
-                .focusedValue(\.focusedPane, AgentsSection.asideSlot)
-                .frame(width: stacked ? nil : current)
-                .frame(maxHeight: .infinity)
-        }
-    }
-
-    private var edge: some View {
-        theme.border
-            .frame(width: stacked ? nil : 1, height: stacked ? 1 : nil)
-            .overlay {
-                if !stacked {
-                    Color.clear
-                        .frame(width: 7)
-                        .contentShape(Rectangle())
-                        .onHover(perform: hover)
-                        .onDisappear { hover(false) }
-                        .gesture(resize)
-                        .testNode(AgentsSection.asideSlot + "/resize", role: "divider")
-                }
-            }
-            .zIndex(1)
-    }
-
-    private var resize: some Gesture {
-        DragGesture(minimumDistance: 1, coordinateSpace: .global)
-            .onChanged { drag in
-                let start = dragStart ?? current
-                dragStart = start
-                dragWidth = min(max(start - drag.translation.width, Self.minWidth), max(Self.minWidth, limit))
-            }
-            .onEnded { _ in
-                if let dragWidth { commit(Double(dragWidth)) }
-                dragStart = nil
-                dragWidth = nil
-            }
-    }
-
-    private func hover(_ inside: Bool) {
-        guard inside != hovering else { return }
-        hovering = inside
-        if inside { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() }
     }
 }
 

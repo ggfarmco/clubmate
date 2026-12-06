@@ -114,7 +114,7 @@ func TestDesignCapturePlan(t *testing.T) {
 		require.Equal(t, 0, code, out)
 		assert.Contains(t, out, "mode: all (Sunday)")
 		assert.Contains(t, out, "would capture on simulator cm-design-gr-t1:")
-		assert.Len(t, strings.Fields(r.readRun("boards")), 39)
+		assert.Len(t, strings.Fields(r.readRun("boards")), 43)
 	})
 
 	t.Run("an unknown board in the boards file is refused", func(t *testing.T) {

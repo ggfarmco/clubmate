@@ -45,6 +45,7 @@ type reviewResult struct {
 	Worktree string `json:"worktree"`
 	Base     string `json:"base"`
 	Head     string `json:"head"`
+	Offered  bool   `json:"offered,omitempty"`
 }
 
 type openReviewReq struct {
@@ -53,6 +54,7 @@ type openReviewReq struct {
 	Left        string
 	Opener      string
 	OpenerTitle string
+	Quiet       bool
 }
 
 type reviewState struct {
@@ -115,13 +117,19 @@ func (a *app) reviewCommand(ctx context.Context, h *pluginsdk.Host, cmd pluginsd
 	if err != nil {
 		return reviewResult{}, err
 	}
+	quiet := cmd.Agent || cmd.Caller != "" && cmd.Via == ""
 	r, err := a.openReview(ctx, h, cmd.WorkspaceID, openReviewReq{
-		Key: reviewKey{Worktree: worktree, Base: base, Head: head}, BaseRev: baseRev, Left: left, Opener: caller.ID, OpenerTitle: title,
+		Key: reviewKey{Worktree: worktree, Base: base, Head: head}, BaseRev: baseRev, Left: left, Opener: caller.ID, OpenerTitle: title, Quiet: quiet,
 	})
 	if err != nil {
 		return reviewResult{}, err
 	}
-	return reviewResult{ID: r.ID, Worktree: worktree, Base: base, Head: head}, nil
+	res := reviewResult{ID: r.ID, Worktree: worktree, Base: base, Head: head}
+	if quiet && cmd.Caller != "" {
+		res.Offered = true
+		return res, a.offerReview(ctx, h, cmd, r, head)
+	}
+	return res, nil
 }
 
 func (a *app) callerSession(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.CommandRun) (agentSession, string) {
@@ -196,7 +204,9 @@ func (a *app) openReview(ctx context.Context, h *pluginsdk.Host, workspaceID str
 		a.scheduleStatus(h, e)
 		return nil, err
 	}
-	a.host.FocusMain(ctx, h, workspaceID, contract.OpenedForReview)
+	if !req.Quiet {
+		a.host.FocusMain(ctx, h, workspaceID, contract.OpenedForReview, r.Root)
+	}
 	return r, nil
 }
 

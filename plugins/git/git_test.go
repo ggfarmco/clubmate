@@ -26,11 +26,9 @@ import (
 	"clubmate/internal/session"
 	"clubmate/internal/testutil"
 	"clubmate/pkg/contract"
-	"clubmate/pkg/sdui"
 )
 
 const (
-	editorSlot         = "editor-nvim.main"
 	editorManifest     = `{"id":"editor-nvim","name":"Code","version":"0.1.0","protocol":1,"command":["echo"],"contributes":{"sections":[{"id":"editor-nvim","title":"Code","order":10}],"commands":[{"id":"editor-nvim.checktime","title":"Checktime","hidden":true,"handles":["git.worktree.switched"]},{"id":"editor-nvim.guard-switch","title":"Guard Switch","hidden":true,"handles":["git.worktree.switching"]}]}}`
 	readyWait          = 15 * time.Second
 	stopEditorManifest = `{"id":"editor-nvim","name":"Code","version":"0.1.0","protocol":1,"command":["echo"],"contributes":{"commands":[{"id":"editor-nvim.stop-root","title":"Stop Root","hidden":true,"handles":["git.worktree.removing"]},{"id":"editor-nvim.release-root","title":"Release Root","hidden":true,"handles":["git.worktree.released"]}]},"echoResults":{"editor-nvim.stop-root":{},"editor-nvim.release-root":{}}}`
@@ -271,7 +269,7 @@ func TestNewWorktree(t *testing.T) {
 	write(t, filepath.Join(xy, "a.go"), "three\n")
 	git(t, xy, "commit", "-qam", "three")
 	assert.Empty(t, create("z").Error)
-	assert.Equal(t, git(t, xy, "rev-parse", "HEAD"), git(t, repo, "rev-parse", "z"))
+	assert.Equal(t, git(t, repo, "rev-parse", "HEAD"), git(t, repo, "rev-parse", "z"))
 
 	assert.Empty(t, create("old").Error)
 	assert.Equal(t, old, git(t, filepath.Join(repo, ".worktrees", "old"), "rev-parse", "HEAD"))
@@ -554,13 +552,12 @@ func TestRemoveWorktree(t *testing.T) {
 	feat := filepath.Join(repo, ".worktrees", "feat")
 	git(t, repo, "worktree", "add", "-q", "-b", "feat", feat)
 	h, id := open(t, repo, testutil.BuildPluginDir(t, "clubmate/plugins/editor-nvim", "plugins/editor-nvim/plugin.json"), testutil.EchoPluginDirAs(t, agentsManifest))
-	surface := func(not string) string {
-		n := h.WaitSlot(t, id, editorSlot, func(n sdui.Node) bool { return n.Type == "surface" && n.Props["sessionId"] != not })
-		return n.Props["sessionId"].(string)
-	}
-	first := surface("")
 	require.NoError(t, runCommand(t, h, id, "git.worktree-switch", map[string]string{"path": feat}, nil))
-	featNvim := surface(first)
+	var nvim struct {
+		Session string `json:"session"`
+	}
+	require.NoError(t, runCommand(t, h, id, "editor-nvim.start", map[string]string{"root": feat}, &nvim))
+	featNvim := nvim.Session
 
 	git(t, repo, "worktree", "lock", feat)
 	require.ErrorContains(t, runCommand(t, h, id, "git.worktree-remove", map[string]string{"path": feat}, nil), "locked")

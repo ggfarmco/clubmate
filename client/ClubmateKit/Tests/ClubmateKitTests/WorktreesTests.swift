@@ -87,25 +87,21 @@ final class WorktreesTests: XCTestCase {
         XCTAssertFalse(model.worktrees.isEmpty)
     }
 
-    func testSwitcherGroupsBranchesAfterWorktreesAndPickDispatches() async throws {
+    func testBranchPickerListsTheFolderBranchesAndPickSwitches() async throws {
         let core = FakeGitCore()
         let model = makeModel(core)
         await model.menuOpened()
 
-        let picker = FuzzyPickerModel(placeholder: "", debounce: .zero, source: model.switcherSource)
+        let picker = FuzzyPickerModel(placeholder: "", debounce: .zero, source: model.branchSource(repo: "/r"))
         picker.update("fe")
         _ = await picker.choose()
-        XCTAssertEqual(picker.items.map(\.label), ["feat", "feature/x", "origin/fetch"])
-        XCTAssertEqual((0..<3).map { picker.header(at: $0) }, ["Worktrees", "Branches", nil])
+        XCTAssertEqual(picker.items.map(\.label), ["feature/x", "origin/fetch"])
+        XCTAssertTrue(model.branchItems("", repo: "/elsewhere").isEmpty)
 
-        await model.pick(picker.items[2])
-        await model.pick(picker.items[0])
+        await model.pick(picker.items[1])
 
         XCTAssertEqual(core.calls.filter { $0.id == "git.branch-switch" }.map(\.args), [
             .object(["repo": .string("/r"), "branch": .string("origin/fetch")]),
-        ])
-        XCTAssertEqual(core.calls.filter { $0.id == "git.worktree-switch" }.map(\.args), [
-            .object(["repo": .string("/r"), "path": .string("/r/.worktrees/feat")]),
         ])
     }
 
@@ -115,9 +111,8 @@ final class WorktreesTests: XCTestCase {
         let model = makeModel(core)
         await model.load()
 
-        let items = model.switcherItems("")
-        XCTAssertEqual(items.map(\.label), ["main", "feat", "detached · 03a9ff5f"])
-        XCTAssertEqual(items.map(\.faint), [false, false, true])
+        XCTAssertEqual(model.worktrees.map(model.label), ["main", "feat", "detached · 03a9ff5f"])
+        XCTAssertEqual(model.worktrees.map(\.detached), [false, false, true])
     }
 
     func testMenuOpenedReloadsList() async throws {

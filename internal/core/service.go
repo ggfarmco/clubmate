@@ -569,7 +569,7 @@ func startedAfter(p proc.Process, startedAt time.Time) bool {
 
 func defaultCwd(p workspace.Workspace) (string, error) {
 	if len(p.Folders) > 0 {
-		return p.Folders[0].Root(), nil
+		return p.Folders[0].Path, nil
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {

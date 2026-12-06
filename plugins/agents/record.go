@@ -80,6 +80,8 @@ type record struct {
 	AsksParent      bool           `json:"asksParent,omitempty"`
 	Reminding       bool           `json:"reminding,omitempty"`
 	MayAsk          bool           `json:"mayAsk,omitempty"`
+	Offers          []offerRef     `json:"offerRefs,omitempty"`
+	BrowserUntil    time.Time      `json:"browserUntil,omitzero"`
 	OpenCount       int            `json:"openCount,omitempty"`
 	OpenDecisions   int            `json:"openDecisions,omitempty"`
 	OpenOffers      int            `json:"openOffers,omitempty"`

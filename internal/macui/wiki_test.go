@@ -25,7 +25,7 @@ func TestWikiAgentNotesFoldHistoryKeyAndRestoreConfirm(t *testing.T) {
 	write("a.md", "# A\n\nBody of A.\n")
 	write("a.md", "# A\n\nNew body of A.\n")
 	write(".agents/trap.md", "# Trap\n\nA note.\n")
-	in.focusSection("wiki", "wiki.sidebar")
+	in.focusPlugin("wiki", "wiki.sidebar")
 
 	row := func(suffix string) *element {
 		return in.snapshot().main().find(func(e element) bool { return strings.HasPrefix(e.ID, "pages#") && strings.HasSuffix(e.ID, suffix) })
@@ -72,7 +72,7 @@ func TestWikiMarginAllChangesOpensHistory(t *testing.T) {
 		require.NoError(t, err)
 		in.cm("command", "run", "wiki.write", "--args", string(args))
 	}
-	in.focusSection("wiki", "wiki.sidebar")
+	in.focusPlugin("wiki", "wiki.sidebar")
 	var page *element
 	in.eventually("the page shows at 1280", func() bool {
 		page = in.snapshotAt("1280x800").main().find(func(e element) bool { return e.ID == "page" })
@@ -91,7 +91,7 @@ func TestWikiPageFindOpensOnCmdFAndEscClosesIt(t *testing.T) {
 	args, err := json.Marshal(map[string]string{"page": "a.md", "content": "# A\n\nThe fox and the fox.\n", "summary": "seed"})
 	require.NoError(t, err)
 	in.cm("command", "run", "wiki.write", "--args", string(args))
-	in.focusSection("wiki", "wiki.sidebar")
+	in.focusPlugin("wiki", "wiki.sidebar")
 	in.eventually("the page shows", func() bool { return in.snapshot().main().has("page") })
 
 	findFocused := func() bool { w := in.snapshot().key(); return w != nil && w.Focus == "page" && w.Responder == "NSTextView" }
@@ -117,7 +117,7 @@ func TestWikiChatPanelOpensOnPickerThenOnThePick(t *testing.T) {
 		Session string `json:"session"`
 	}
 	in.json(&spawned, "agent", "spawn", "Hello")
-	in.focusSection("wiki", "wiki.sidebar")
+	in.focusPlugin("wiki", "wiki.sidebar")
 	var page *element
 	in.eventually("the page shows at 1280", func() bool {
 		page = in.snapshotAt("1280x800").main().find(func(e element) bool { return e.ID == "page" })
@@ -162,7 +162,7 @@ func TestWikiFolderRowOpensItsIndexPage(t *testing.T) {
 		require.NoError(t, err)
 		in.cm("command", "run", "wiki.write", "--args", string(args))
 	}
-	in.focusSection("wiki", "wiki.sidebar")
+	in.focusPlugin("wiki", "wiki.sidebar")
 
 	row := func(suffix string) *element {
 		return in.snapshot().main().find(func(e element) bool { return strings.HasPrefix(e.ID, "pages#") && strings.HasSuffix(e.ID, suffix) })
@@ -192,7 +192,7 @@ func TestWikiFolderRowOpensItsIndexPage(t *testing.T) {
 	in.cm("ui", "event", "--workspace="+in.workspace, "--slot=wiki.sidebar", "--node=pages", "--action=select", `--value="`+page+`"`)
 	in.eventually("the index page opens from outside the tree", func() bool { return title() == "SDUI protocol" && selected("/guides/sdui") })
 	in.cm("command", "run", "ui.focus", "section=wiki", "slot=wiki.main")
-	in.focusSection("wiki", "wiki.sidebar")
+	in.focusPlugin("wiki", "wiki.sidebar")
 	in.key("j")
 	in.eventually("focusing the sidebar puts the cursor on the folder, so j steps to its first child", func() bool { return hasRole(row("/guides/sdui/examples"), "focused") })
 	in.pointer("click", row("/guides/sdui/examples").ID)
@@ -248,7 +248,7 @@ func TestChatPickerFilterTakesN(t *testing.T) {
 		}
 		return len(titles) == len(prompts) && !slices.ContainsFunc(prompts, func(p string) bool { return !slices.Contains(titles, p) })
 	})
-	in.focusSection("wiki", "wiki.sidebar")
+	in.focusPlugin("wiki", "wiki.sidebar")
 	in.key("cmd+b")
 	rows := func() []string {
 		var labels []string

@@ -85,8 +85,6 @@ public final class WorktreeModel {
     public static let changedTopic = "git.changed"
     public static let outcomeTopic = "git.outcome"
     static let rootTopics = ["editor-nvim.root", "editor-vscode.root"]
-    public static let worktreesSection = "Worktrees"
-    public static let branchesSection = "Branches"
     static let topics = (["git.*"] + rootTopics).joined(separator: ",")
     static let source = "plugin:git"
     static let maxBranchRows = 200
@@ -148,24 +146,20 @@ public final class WorktreeModel {
         return current.flatMap { tree in groups.first { $0.repo == tree.repo }?.name }
     }
 
-    public func switcherItems(_ query: String) -> [PickerItem] {
-        let trees = worktrees.map { PickerItem(id: $0.id, label: label($0), checked: $0.current, section: Self.worktreesSection, faint: $0.detached) }
-        let multi = groups.count > 1
-        let names = branches.map { branch in
+    public func branchItems(_ query: String, repo: String? = nil) -> [PickerItem] {
+        let multi = repo == nil && groups.count > 1
+        let names = branches.filter { repo == nil || $0.repo == repo }.map { branch in
             let name = multi ? "\(URL(fileURLWithPath: branch.repo).lastPathComponent) ▸ \(branch.name)" : branch.name
-            return PickerItem(id: branch.id, label: name, detail: branch.remote ? "remote" : "", section: Self.branchesSection)
+            return PickerItem(id: branch.id, label: name, detail: branch.remote ? "remote" : "")
         }
-        return FuzzyRank.rank(trees, query: query, text: \.label) + FuzzyRank.rank(names, query: query, text: \.label).prefix(Self.maxBranchRows)
+        return Array(FuzzyRank.rank(names, query: query, text: \.label).prefix(Self.maxBranchRows))
     }
 
-    public var switcherSource: FuzzyPickerModel.Source {
-        { [weak self] query in .success(self?.switcherItems(query) ?? []) }
+    public func branchSource(repo: String? = nil) -> FuzzyPickerModel.Source {
+        { [weak self] query in .success(self?.branchItems(query, repo: repo) ?? []) }
     }
 
     public func pick(_ item: PickerItem) async {
-        if let tree = worktree(id: item.id) {
-            return await open(repo: tree.repo, path: tree.path)
-        }
         guard let branch = branches.first(where: { $0.id == item.id }) else { return }
         await switchBranch(branch)
     }

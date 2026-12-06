@@ -49,7 +49,10 @@ for build in $builds; do
     echo "$commit" >"$dir/.commit"
   fi
 
-  cat >"$dir/Package.swift" <<'SWIFT'
+  defines=""
+  [[ -f "$dir/client/CompanionKit/Sources/CompanionKit/SessionPlaces.swift" ]] && defines='.define("SESSION_PLACES")'
+
+  cat >"$dir/Package.swift" <<SWIFT
 // swift-tools-version: 6.0
 import PackageDescription
 
@@ -67,7 +70,8 @@ let package = Package(
                 .product(name: "CompanionKit", package: "CompanionKit"),
                 .product(name: "ClubmateProtocol", package: "ClubmateProtocol"),
             ],
-            resources: [.copy("Fixtures")]
+            resources: [.copy("Fixtures")],
+            swiftSettings: [$defines]
         )
     ]
 )

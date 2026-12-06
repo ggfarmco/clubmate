@@ -15,13 +15,21 @@ struct AgentsFocus {
         AgentsLayout(main: store.slot(AgentsSection.mainSlot)?.tree, aside: store.asideShown ? store.slot(AgentsSection.asideSlot)?.tree : nil, lastComposer: panes.typedIn, side: side)
     }
 
-    func apply(_ move: AgentsMove) {
+    func apply(_ move: AgentsMove, escape: Bool = false) {
         switch move {
         case .focus(.tree):
-            openDrawer()
+            if escape {
+                guard ShellRules.escape(sidebarOnScreen: store.sidebarSlot != nil, in: store.shell).state.keys == .sidebar else { return }
+            } else {
+                openDrawer()
+            }
             router.request(AgentsSection.sidebarSlot)
-        case .focus(.composer(let column)): router.request(column.slot)
-        case .focus(.transcript(let column)): router.request(column.slot + AgentsKeys.transcriptSuffix)
+        case .focus(.composer(let column)):
+            if store.narrow { store.bring(column.slot) }
+            router.request(column.slot)
+        case .focus(.transcript(let column)):
+            if store.narrow { store.bring(column.slot) }
+            router.request(column.slot + AgentsKeys.transcriptSuffix)
         case .note(let text): panes.flash(text)
         case .stay: break
         }
@@ -30,8 +38,8 @@ struct AgentsFocus {
     func go(_ chord: TreeChord, from column: AgentsColumn) {
         let invocation: CommandInvocation?
         switch chord {
-        case .jump(let n): invocation = AgentsSection.jump(n, section: AgentsSection.id, commands: commands)
-        case .needs(let by): invocation = AgentsSection.needs(by, section: AgentsSection.id, commands: commands)
+        case .jump(let n): invocation = AgentsSection.jump(n, commands: commands)
+        case .needs(let by): invocation = AgentsSection.needs(by, commands: commands)
         case .last: invocation = AgentsSection.last(section: AgentsSection.id, commands: commands)
         case .tree: return apply(.focus(.tree))
         case .composer: return apply(AgentsKeys.move(.composer, from: .transcript(column), in: layout))
@@ -52,6 +60,7 @@ struct AgentsFocus {
         if (responder as? NSTextInputClient)?.hasMarkedText() == true { return false }
         if AgentsChord.control(keyCode: event.keyCode, command: flags.contains(.command), control: flags.contains(.control), option: flags.contains(.option), shift: flags.contains(.shift)),
            (responder as? NSTextView)?.isFieldEditor == true, panes.pane != .field || panes.slot != AgentsSection.sidebarSlot + SidebarField.suffix || chord == .column(-1) || chord == .column(1) { return false }
+        if chord == .stepOut, let pane = panes.slot.flatMap({ ShellPane(slot: $0, screen: store.shell.screen) }), !AgentsKeys.steps(pane: pane) { return false }
         if chord == .keys {
             panes.keysShown.toggle()
             return true
@@ -90,7 +99,7 @@ struct AgentsFocus {
             } else if let column = column(of: responder) {
                 place = .transcript(column)
                 if chord == .stepOut {
-                    apply(.focus(layout.transcripts.contains(column) ? .transcript(column) : .tree))
+                    apply(.focus(layout.transcripts.contains(column) ? .transcript(column) : .tree), escape: true)
                     return true
                 }
             }
@@ -101,9 +110,19 @@ struct AgentsFocus {
         }
         var running = false
         if case .composer(running: true, queues: _, steps: _) = panes.pane { running = chord == .stepOut }
-        apply(AgentsKeys.move(chord, from: place, in: layout))
+        if let delta = chord.paneStep, stepsSplit(delta, from: place) {
+            store.stepPane(delta)
+            return true
+        }
+        apply(AgentsKeys.move(chord, from: place, in: layout), escape: chord == .stepOut)
         if running, StopHint().show() { panes.flash(StopHint.text) }
         return true
+    }
+
+    private func stepsSplit(_ delta: Int, from place: AgentsPlace?) -> Bool {
+        guard store.shell.screen == .main, store.shell.visibleSplit != nil else { return false }
+        if panes.slot.flatMap(store.pane(of:)) == .split { return true }
+        return delta > 0 && place?.column == .main
     }
 
     private func openDrawer() {
@@ -123,6 +142,17 @@ struct AgentsFocus {
     }
 }
 
+private extension AgentsChord {
+    var paneStep: Int? {
+        switch self {
+        case .tree: -1
+        case .right: 1
+        case .column(let delta): delta
+        default: nil
+        }
+    }
+}
+
 extension EnvironmentValues {
     @Entry var agentsFocus: AgentsFocus?
 }
@@ -134,15 +164,10 @@ struct AgentsKeysSink: ViewModifier {
         content
             .environment(\.agentsFocus, focus)
             .keyMonitor(active: focus != nil, fallback: true) { event in focus?.handle(event) ?? false }
-            .overlay(alignment: .bottomTrailing) {
-                if let panes = focus?.panes, panes.keysShown {
-                    PaneKeysCard(pane: panes.mode ?? "AGENTS", groups: PaneKeysHelp.groups(panes.pane)) { panes.keysShown = false }
-                }
-            }
     }
 }
 
-private struct PaneKeysCard: View {
+struct PaneKeysCard: View {
     let pane: String
     let groups: [ShortcutGroup]
     let close: () -> Void

@@ -145,8 +145,8 @@ func TestStepSkipsRowsWithNoSession(t *testing.T) {
 	collapsed := map[string]bool{expandPrefix + "agt_o": true}
 	raw, err := json.Marshal(sidebarView(taskRows(now), "agt_d", collapsed, now, "/r/a", nil, sidebarSearch{}, 0, sidebarPlus{}, nil))
 	require.NoError(t, err)
-	assert.Equal(t, "agt_o", stepSession(raw, 1))
-	assert.Equal(t, "agt_b", stepSession(raw, -1))
+	assert.Equal(t, "agt_o", stepSession(raw, 1, ""))
+	assert.Equal(t, "agt_b", stepSession(raw, -1, ""))
 }
 
 func TestCrumbCarriesThePositionAndTheKeys(t *testing.T) {

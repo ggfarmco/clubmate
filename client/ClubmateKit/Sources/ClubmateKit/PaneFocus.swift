@@ -55,6 +55,7 @@ public final class PaneFocus {
 
     public var whichKey: String?
     public var keysShown = false
+    @ObservationIgnored public var onSlot: (@MainActor (String) -> Void)?
 
     public var hints: String? { note ?? whichKey ?? agentsKeys ?? pane?.hints }
 
@@ -101,6 +102,7 @@ public final class PaneFocus {
             owner = id
             if self.pane != pane { self.pane = pane }
             if self.slot != slot { self.slot = slot }
+            if let slot { onSlot?(slot) }
         } else if owner == id {
             owner = nil
             self.pane = nil

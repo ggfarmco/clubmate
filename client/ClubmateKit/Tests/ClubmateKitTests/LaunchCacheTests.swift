@@ -50,6 +50,21 @@ final class LaunchCacheTests: XCTestCase {
         XCTAssertNil(LaunchCache(url: url, version: "1.0").record("ws"))
     }
 
+    func testSkeletonReadsTheShellAndTheDock() {
+        var record = LaunchRecord()
+        record.sections = ["a", "b", "c", "terminals"].map { LaunchSection(id: $0, title: $0, icon: "") }
+        XCTAssertEqual(record.dockSlots(from: record.sections, width: 256).map(\.id), ["a", "b", "c"])
+        record.dock = DockState(order: ["c", "a", "b"], more: ["a"])
+        record.shell = ShellState(screen: .main, split: .page(plugin: "b"), mainPlugin: "b", pickedPlugin: "c")
+        XCTAssertEqual(record.dockSlots(from: record.sections, width: 256).map(\.id), ["c", "b"])
+        XCTAssertEqual(record.mainPlugin, "b")
+        XCTAssertEqual(record.pickedPlugin, "c")
+        XCTAssertEqual(record.splitShown, .page(plugin: "b"))
+        record.shell?.screen = .scratch
+        XCTAssertTrue(record.scratchInFront)
+        XCTAssertNil(record.splitShown)
+    }
+
     func testSidebarShowsOnlyWhereTheSectionHasOne() {
         var record = LaunchRecord()
         record.sections = [LaunchSection(id: "terminals", title: "Terminals", icon: ""), LaunchSection(id: "lazygit", title: "lazygit", icon: "", sidebar: false)]

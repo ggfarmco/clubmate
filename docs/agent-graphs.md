@@ -16,7 +16,7 @@ So everything triggers do still holds: a busy target holds the prompt until its 
 
 ## Graph file
 
-Graphs live in `.clubmate/graphs/<name>.json` of the caller's worktree (an agent's own worktree, else the current worktree of each folder of the workspace; from another worktree the repo's main checkout is not looked in), or in `~/.clubmate/graphs/<name>.json` for [your own graphs](#your-own-graphs), which show in every workspace. `<name>` is lowercase letters, digits, `-` and `_`. Unknown fields are errors.
+Graphs live in `.clubmate/graphs/<name>.json` of the caller's worktree (an agent's own worktree, else each workspace folder's own checkout; from another worktree the repo's main checkout is not looked in), or in `~/.clubmate/graphs/<name>.json` for [your own graphs](#your-own-graphs), which show in every workspace. `<name>` is lowercase letters, digits, `-` and `_`. Unknown fields are errors.
 
 ```json
 {
@@ -248,7 +248,7 @@ Cycles are the point (coder ↔ reviewer), so loops are bounded by `maxTurns`, t
 
 ## Graphs in Agents
 
-Graphs live inside Agents on the Mac, not in the rail. A run is a row in its worktree group of the Agents tree with its node sessions under it (state, detail and home decided by the agents plugin, see [agents § Needs you](agents.md#needs-you) Run rows); ↩ or a click opens the run page below in the Agents main pane, with a crumb (Agents / ‹branch of its worktree› / ‹run title› · #N) and Back to the session ⌘[. The definitions are under Graphs, docked at the bottom of the Agents sidebar with How graphs work and + (New graph…); a definition opens its page with Run ⌘↩, Input, Turns, the diagram and Runs of this graph, newest first. A run started there, from Triggers' Open graph, a notification or Code chat's Open run selects the run row and opens its page. Remove run… (⌘⌫) is on an ended run's page. The `agents.graphs` section below still renders the same sidebar and pages for the phone; it is not in the Mac rail.
+Graphs live inside Agents on the Mac, not in the dock. A run is a row in its worktree group of the Agents tree with its node sessions under it (state, detail and home decided by the agents plugin, see [agents § Needs you](agents.md#needs-you) Run rows); ↩ or a click opens the run page below in the Agents main pane, with a crumb (Agents / ‹branch of its worktree› / ‹run title› · #N) and Back to the session ⌘[. The definitions are under Graphs, docked at the bottom of the Agents sidebar with How graphs work and + (New graph…); a definition opens its page with Run ⌘↩, Input, Turns, the diagram and Runs of this graph, newest first. A run started there, from Triggers' Open graph, a notification or Code chat's Open run selects the run row and opens its page. Remove run… (⌘⌫) is on an ended run's page. The `agents.graphs` section below still renders the same sidebar and pages for the phone; it is not in the Mac rail.
 
 ## Graphs section
 

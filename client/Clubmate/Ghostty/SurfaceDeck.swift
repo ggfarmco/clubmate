@@ -1,62 +1,70 @@
 import AppKit
-import Observation
 import SwiftUI
 
 import ClubmateKit
 
 @MainActor
-@Observable
 final class SurfaceDeck {
-    private(set) var owner: UUID?
+    weak var panes: PaneFocus?
+    private var hosts: [UUID: Host] = [:]
+    private var views: [String: TerminalSurfaceView] = [:]
+    private var slots: [String: String] = [:]
+    private var mountedAt: [String: Date] = [:]
+    private var placements = 0
+    private var closed = false
 
-    @ObservationIgnored weak var panes: PaneFocus?
-    @ObservationIgnored let container = SurfaceDeckView()
-    @ObservationIgnored private var views: [String: TerminalSurfaceView] = [:]
-    @ObservationIgnored private var selected: String?
-    @ObservationIgnored private var slots: [String: String] = [:]
-    @ObservationIgnored private var mountedAt: [String: Date] = [:]
-    @ObservationIgnored private var closed = false
-
-    init() {
-        container.onWindowChange = { [weak self] in self?.apply() }
+    private struct Host {
+        let container: SurfaceDeckView
+        var claim: SurfaceClaim?
     }
 
-    func claim(_ host: UUID) {
-        guard owner == nil else { return }
-        owner = host
+    func container(for host: UUID) -> SurfaceDeckView {
+        if let existing = hosts[host] { return existing.container }
+        let container = SurfaceDeckView()
+        container.onWindowChange = { [weak self] in self?.apply(focus: self?.hosts[host]?.claim?.session) }
+        hosts[host] = Host(container: container)
+        return container
     }
 
-    func release(_ host: UUID) {
-        guard owner == host else { return }
-        owner = nil
-    }
-
-    func select(_ sessionID: String, slot: String) {
+    func place(_ sessionID: String, in host: UUID, slot: String = "") {
+        _ = container(for: host)
         slots[sessionID] = slot
-        guard !closed, selected != sessionID || views[sessionID] == nil else { return }
-        selected = sessionID
+        guard !closed, hosts[host]?.claim?.session != sessionID || views[sessionID] == nil else { return }
+        placements += 1
+        hosts[host]?.claim = SurfaceClaim(host: host, session: sessionID, order: placements)
         if views[sessionID] == nil { mount(sessionID) }
-        apply()
+        apply(focus: sessionID)
+    }
+
+    func remove(_ sessionID: String, from host: UUID) {
+        guard let removed = hosts[host], removed.claim.map({ $0.session == sessionID }) ?? true else { return }
+        hosts[host] = nil
+        removed.container.onWindowChange = nil
+        apply(focus: nil)
     }
 
     func focus(_ sessionID: String) {
-        guard selected == sessionID, container.window != nil else { return }
-        views[sessionID]?.focus()
+        guard let view = views[sessionID], view.window != nil, !view.isHidden else { return }
+        view.focus()
     }
 
     func surfaceClosed(_ sessionID: String) {
         slots[sessionID] = nil
         unmount(sessionID)
-        if selected == sessionID { selected = nil }
+    }
+
+    private func claimed(_ sessionID: String) -> Bool {
+        hosts.values.contains { $0.claim?.session == sessionID }
     }
 
     private func childExited(_ sessionID: String, closing: Bool) {
         let mountedFor = mountedAt[sessionID].map { Date().timeIntervalSince($0) } ?? 0
         let alive = SurfaceDeckPolicy.sessionListening(at: ClubmatePaths.resolve().sessionSocket(sessionID))
-        guard !closed, SurfaceDeckPolicy.shouldRemount(shown: selected == sessionID, sessionAlive: alive, mountedFor: mountedFor) else {
+        let shown = claimed(sessionID)
+        guard !closed, SurfaceDeckPolicy.shouldRemount(shown: shown, sessionAlive: alive, mountedFor: mountedFor) else {
             if closing {
                 surfaceClosed(sessionID)
-            } else if !closed, alive, selected != sessionID {
+            } else if !closed, alive, !shown {
                 unmount(sessionID)
             }
             return
@@ -65,7 +73,7 @@ final class SurfaceDeck {
         let hadFocus = views[sessionID].map { $0.window?.firstResponder === $0 } ?? false
         unmount(sessionID)
         mount(sessionID)
-        apply(focus: hadFocus)
+        apply(focus: hadFocus ? sessionID : nil)
     }
 
     private func unmount(_ sessionID: String) {
@@ -87,20 +95,36 @@ final class SurfaceDeck {
         view.onClose = { [weak self] in self?.childExited(sessionID, closing: true) }
         view.onChildExited = { [weak self] in self?.childExited(sessionID, closing: false) }
         view.onFocus = { [weak self] focused in self?.panes?.report(.terminal, from: "terminal:" + sessionID, slot: self?.slots[sessionID], focused: focused) }
-        view.frame = container.bounds
         view.autoresizingMask = [.width, .height]
         view.setVisible(false)
-        container.addSubview(view)
         views[sessionID] = view
         mountedAt[sessionID] = Date()
     }
 
-    private func apply(focus: Bool = true) {
-        let onScreen = container.window != nil
-        for (id, view) in views {
-            view.setVisible(onScreen && id == selected)
+    private func apply(focus: String?) {
+        let claims = hosts.values.compactMap { host in
+            host.claim.map { SurfaceClaim(host: $0.host, session: $0.session, order: $0.order, onScreen: host.container.window != nil) }
         }
-        if focus, onScreen, let selected { views[selected]?.focus() }
+        let placement = SurfaceDeckPolicy.placement(claims)
+        for (id, view) in views {
+            guard let container = placement[id].flatMap({ hosts[$0]?.container }) else {
+                detach(view)
+                continue
+            }
+            if view.superview !== container {
+                detach(view)
+                view.frame = container.bounds
+                container.addSubview(view)
+            }
+            view.setVisible(container.window != nil)
+        }
+        if let focus { self.focus(focus) }
+    }
+
+    private func detach(_ view: TerminalSurfaceView) {
+        if let window = view.window, window.firstResponder === view { window.makeFirstResponder(nil) }
+        view.setVisible(false)
+        view.removeFromSuperview()
     }
 }
 

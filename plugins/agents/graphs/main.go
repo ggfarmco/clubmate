@@ -865,7 +865,7 @@ func (a *app) graphDirs(ctx context.Context, workspace string, agent bool, calle
 	if err != nil {
 		return nil, err
 	}
-	return p.Roots(), nil
+	return p.Paths(), nil
 }
 
 func (a *app) fromSession(ctx context.Context, workspace, caller string) bool {

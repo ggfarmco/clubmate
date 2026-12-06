@@ -2,12 +2,15 @@ package main_test
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"hash/fnv"
 	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -1085,7 +1088,7 @@ func TestUserActionsRefuseAgentOrigins(t *testing.T) {
 	l := f.landing(t, "merge", "pause", 1)
 
 	for name, origin := range agentOrigins(l.owner) {
-		for _, action := range []string{"connectAnswer", "landAnswer", "folderRemove", "folderTick", "folderCancel", "folderConfirm", "repoFix", "repoLeave", "archive", "archiveTick", "archiveFolder", "archiveCancel", "archiveConfirm", "archiveClose", "restore", "cleanupTick", "cleanupGroup", "cleanupShow", "cleanupFilter", "cleanupFolder", "cleanupCancel", "cleanupConfirm", "gateRepo", "gateRounds", "gatePaused", "gateCancel", "gateSave", "newInSelect", "newInStart", "newInCreate", "newInKey"} {
+		for _, action := range []string{"connectAnswer", "landAnswer", "folderRemove", "folderTick", "folderCancel", "folderConfirm", "repoFix", "repoLeave", "archive", "archiveTick", "archiveFolder", "archiveCancel", "archiveConfirm", "archiveClose", "restore", "cleanupTick", "cleanupGroup", "cleanupShow", "cleanupFilter", "cleanupFolder", "cleanupCancel", "cleanupConfirm", "gateRepo", "gateRounds", "gatePaused", "gateCancel", "gateSave", "newInSelect", "newInStart", "newInCreate", "newInKey", "openLocation", "openOutput"} {
 			err := f.eventFrom(t, origin, l.workspace, l.owner+"/repos/row/card", action, map[string]any{})
 			assert.ErrorContains(t, err, "only the user presses this", "%s %s", name, action)
 		}
@@ -1118,6 +1121,34 @@ func TestARowEventWithNoRowIsIgnored(t *testing.T) {
 	}
 
 	assert.Equal(t, l.owner, f.session(t, l.workspace, l.owner).ID)
+}
+
+func TestOpenInCodeFocusesTheChildsWorktree(t *testing.T) {
+	t.Parallel()
+	nvim := `{"id":"editor-nvim","name":"Neovim","version":"0.1.0","protocol":1,"command":["echo"],"contributes":{"sections":[{"id":"editor-nvim","title":"Neovim","icon":"x","order":10}]}}`
+	f := start(t, map[string]any{}, testutil.BuildPluginDir(t, "clubmate/plugins/git", "plugins/git/plugin.json"), testutil.EchoPluginDirAs(t, nvim))
+	l := f.landing(t, "merge", "pause", 1)
+	c := f.h.Client(t)
+	require.NoError(t, c.Call(t.Context(), "ui.subscribe", map[string]string{"workspaceId": l.workspace}, nil))
+	worktree := f.session(t, l.workspace, l.kids[0].Session).Worktree
+	row := fnv.New64a()
+	row.Write([]byte(l.repos[0]))
+
+	require.NoError(t, f.cardEvent(t, l.workspace, l.owner+"/repos/"+strconv.FormatUint(row.Sum64(), 36)+"/code", "repoCode", nil))
+
+	deadline := time.After(testutil.Timeout(wait))
+	for {
+		select {
+		case n := <-c.Notifications():
+			var got struct{ Section, Root string }
+			if n.Method == "ui.focus" && json.Unmarshal(n.Params, &got) == nil && got.Section == "editor-nvim" {
+				assert.Equal(t, worktree, got.Root)
+				return
+			}
+		case <-deadline:
+			t.Fatal("no ui.focus for editor-nvim")
+		}
+	}
 }
 
 func TestAskItToFixGoesOncePerFailure(t *testing.T) {

@@ -11,6 +11,7 @@ import (
 	"os"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -25,13 +26,17 @@ import (
 )
 
 const (
-	sidebarSlot   = "agents.sidebar"
-	mainSlot      = "agents.main"
-	sectionID     = "agents"
-	codeSlot      = "editor-nvim.chat"
-	editorSection = "editor-nvim"
-	wikiChatSlot  = "wiki.chat"
-	wikiSection   = "wiki"
+	sidebarSlot    = "agents.sidebar"
+	mainSlot       = "agents.main"
+	splitSlot      = "agents.split"
+	successorTopic = "agents.successor"
+	splitHideNode  = "splitHide"
+	splitHideLabel = "Hide split"
+	sectionID      = "agents"
+	codeSlot       = "editor-nvim.chat"
+	editorSection  = "editor-nvim"
+	wikiChatSlot   = "wiki.chat"
+	wikiSection    = "wiki"
 
 	renderEvery    = 100 * time.Millisecond
 	listEvery      = time.Second
@@ -65,6 +70,7 @@ type uiState struct {
 	present        map[string]bool
 	sections       map[string]string
 	watched        map[string][]string
+	screens        map[string]contract.UIScreen
 	editorFiles    map[string]editorFile
 	currentReviews map[string]map[string]string
 	wikiPages      map[string]wikiPage
@@ -79,45 +85,47 @@ type editorFile struct {
 }
 
 type workspaceUI struct {
-	render     sync.Mutex
-	sent       map[string][]byte
-	throttle   *throttle
-	tick       *ticker
-	settle     *ticker
-	listDue    atomic.Bool
-	frame      *listFrame
-	onScreen   map[string]bool
-	selected   string
-	queue      bool
-	query      string
-	closed     int
-	older      int
-	restored   bool
-	collapsed  map[string]bool
-	folds      bool
-	picker     pickerState
-	sessions   map[string]*sessionUI
-	focusAfter string
-	chat       map[string]chatEntry
-	chatRead   bool
-	folder     *folderSheet
-	archive    *archiveSheet
-	cleanup    *cleanupSheet
-	repos      *reposSheet
-	gate       string
-	gatePick   string
-	gateSheet  *gateDraft
-	dock       string
-	back       string
-	previous   string
-	prevSet    bool
-	askLeftMu  sync.Mutex
-	askLeft    map[string]string
-	askLeftSet bool
-	reviewFrom reviewTrail
-	beside     map[string]string
-	focusNode  asideFocus
-	askFocus   askFocusAt
+	render      sync.Mutex
+	sent        map[string][]byte
+	throttle    *throttle
+	tick        *ticker
+	settle      *ticker
+	listDue     atomic.Bool
+	frame       *listFrame
+	onScreen    map[string]bool
+	selected    string
+	queue       bool
+	query       string
+	closed      int
+	older       int
+	restored    bool
+	collapsed   map[string]bool
+	folds       bool
+	picker      pickerState
+	sessions    map[string]*sessionUI
+	focusAfter  string
+	chat        map[string]chatEntry
+	chatRead    bool
+	folder      *folderSheet
+	archive     *archiveSheet
+	cleanup     *cleanupSheet
+	repos       *reposSheet
+	gate        string
+	gatePick    string
+	gateSheet   *gateDraft
+	dock        string
+	inboxMore   map[string]bool
+	inboxLoaded bool
+	back        string
+	previous    string
+	prevSet     bool
+	askLeftMu   sync.Mutex
+	askLeft     map[string]string
+	askLeftSet  bool
+	reviewFrom  reviewTrail
+	beside      map[string]string
+	focusNode   asideFocus
+	askFocus    askFocusAt
 }
 
 type sessionUI struct {
@@ -150,7 +158,7 @@ func newUIState() uiState {
 	return uiState{
 		ui: map[string]*workspaceUI{}, goneWorkspaces: map[string]bool{}, reposChecked: map[string]bool{}, auth: map[string]authCommand{}, signIns: map[string]string{}, browserAuth: map[string]context.CancelFunc{}, installing: map[string]bool{}, signInFailed: map[string]string{},
 		resumable: map[string]bool{}, forks: map[string]bool{}, steers: map[string]bool{}, noResume: map[string]bool{}, advisors: map[string]string{},
-		present: map[string]bool{}, sections: map[string]string{}, watched: map[string][]string{}, editorFiles: map[string]editorFile{},
+		present: map[string]bool{}, sections: map[string]string{}, watched: map[string][]string{}, screens: map[string]contract.UIScreen{}, editorFiles: map[string]editorFile{},
 		currentReviews: map[string]map[string]string{}, wikiPages: map[string]wikiPage{},
 	}
 }
@@ -227,6 +235,7 @@ func (a *app) forgetWorkspace(workspaceID string) {
 	delete(a.present, workspaceID)
 	delete(a.sections, workspaceID)
 	delete(a.watched, workspaceID)
+	delete(a.screens, workspaceID)
 	delete(a.editorFiles, workspaceID)
 	delete(a.currentReviews, workspaceID)
 	delete(a.wikiPages, workspaceID)
@@ -277,6 +286,7 @@ func (a *app) renderLogged(workspaceID string) {
 }
 
 func (a *app) render(ctx context.Context, workspaceID string) error {
+	a.sweepOffers(ctx, workspaceID, false)
 	return a.renderSlots(ctx, workspaceID, a.shownSlots(workspaceID))
 }
 
@@ -414,6 +424,11 @@ func (a *app) renderList(ctx context.Context, p *workspaceUI, workspaceID string
 	}
 	plus := graphs.plus(dock, collapsed)
 	plus.older = side
+	tools := a.rowTools(ctx, workspace)
+	plus.tools = &tools
+	if plus.inboxMore, err = a.inboxMore(ctx, workspaceID); err != nil {
+		return err
+	}
 	plus.picker = a.pickerButton(ctx, workspaceID)
 	if err := a.push(ctx, p, workspaceID, sidebarSlot, sidebarView(rows, askOwner(selected), collapsed, time.Now(), home, groups, search, closedExtra, plus, inboxOf(infos))); err != nil {
 		return err
@@ -461,7 +476,7 @@ func (a *app) renderPanes(ctx context.Context, p *workspaceUI, workspace plugins
 			sc.Workspace, sc.Folders = workspace.Name, workspace
 			sc.Back = a.reviewCrumb(ctx, workspaceID, sc.View.Session, sc.GateReview)
 			sc.Crumb = a.repoCrumb(s)
-			sc.Place = worktreeBadge(workspace, sc.View.Session.Worktree, sc.Branch, func(root string) string { return a.branches.name(ctx, workspaceID, root) })
+			sc.Place = worktreeBadge(workspace, sc.View.Session.Worktree, sc.Branch)
 			main, shown = mainView(sc), &sc
 			onScreen[selected] = true
 		}
@@ -475,13 +490,28 @@ func (a *app) renderPanes(ctx context.Context, p *workspaceUI, workspace plugins
 				if sc, ok := a.asideScreen(ctx, workspaceID, id, f.children[id]); ok {
 					sc.Workspace, sc.Folders, sc.BesideDoc = workspace.Name, workspace, askPage
 					aside = mainView(sc)
-					onScreen[id] = true
+					onScreen[id] = a.asideOnScreen(workspaceID)
 				}
 			} else if shown != nil && shown.Guide.tour != nil && shown.Guide.tour.Shown {
 				aside = sdui.WithAction(sdui.TourMap(shown.View.Session.ID+"/"+tourNode, *shown.Guide.tour), actTourOffer)
 			}
 		}
 		if err := a.push(ctx, p, workspaceID, asideSlot, aside); err != nil {
+			return err
+		}
+	}
+	if slices.Contains(slots, splitSlot) {
+		split := sdui.Empty("")
+		if s := a.session(a.splitSession(workspaceID)); s != nil {
+			id := s.snapshot().ID
+			sc := a.screen(ctx, workspaceID, s, f.children[id])
+			sc.Workspace, sc.Folders = workspace.Name, workspace
+			sc.Crumb = a.repoCrumb(s)
+			sc.Place = worktreeBadge(workspace, sc.View.Session.Worktree, sc.Branch)
+			split = withSplitHide(mainView(sc), id)
+			onScreen[id] = true
+		}
+		if err := a.push(ctx, p, workspaceID, splitSlot, split); err != nil {
 			return err
 		}
 	}
@@ -499,8 +529,62 @@ func (a *app) renderPanes(ctx context.Context, p *workspaceUI, workspace plugins
 	return nil
 }
 
+func withSplitHide(n sdui.Node, sid string) sdui.Node {
+	n, _ = addSplitHide(n, sid)
+	return n
+}
+
+func addSplitHide(n sdui.Node, sid string) (sdui.Node, bool) {
+	if n.Type == "header" {
+		hide := sdui.WithCorner(sdui.WithHint(sdui.WithIconOnly(sdui.WithVariant(sdui.WithClientAction(sdui.Button(sid+"/"+splitHideNode, splitHideLabel, "xmark"), sdui.ClientHideSplit), sdui.VariantGhost)), "cmd+w"))
+		n.Children = append(slices.Clone(n.Children), hide)
+		return n, true
+	}
+	for i, c := range n.Children {
+		if next, ok := addSplitHide(c, sid); ok {
+			n.Children = slices.Clone(n.Children)
+			n.Children[i] = next
+			return n, true
+		}
+	}
+	return n, false
+}
+
+func (a *app) splitSession(workspaceID string) string {
+	a.uiMu.Lock()
+	split := a.screens[workspaceID].Split
+	a.uiMu.Unlock()
+	id, ok := strings.CutPrefix(split, contract.ScreenSession)
+	if !ok {
+		return ""
+	}
+	return a.successorOf(id)
+}
+
+func (a *app) successorOf(id string) string {
+	for range maxHandoffHops {
+		s := a.session(id)
+		if s == nil {
+			return id
+		}
+		next := s.snapshot().HandoffTo
+		if next == "" || a.session(next) == nil {
+			return id
+		}
+		id = next
+	}
+	return id
+}
+
+func (a *app) asideOnScreen(workspaceID string) bool {
+	a.uiMu.Lock()
+	screen := a.screens[workspaceID]
+	a.uiMu.Unlock()
+	return !screen.Known() || slices.ContainsFunc(asideSplitItems, screen.HasPrefix)
+}
+
 func (a *app) slots() []string {
-	slots := []string{sidebarSlot, mainSlot, asideSlot, sheetSlot, gatesSidebarSlot, gatesMainSlot}
+	slots := []string{sidebarSlot, mainSlot, asideSlot, splitSlot, sheetSlot, gatesSidebarSlot, gatesMainSlot}
 	if a.codePanel {
 		slots = append(slots, codeSlot)
 	}
@@ -512,20 +596,25 @@ func (a *app) slots() []string {
 
 func (a *app) shownSlots(workspaceID string) []string {
 	a.uiMu.Lock()
-	present, section, watched := a.present[workspaceID], a.sections[workspaceID], a.watched[workspaceID]
+	present, section, watched, screen := a.present[workspaceID], a.sections[workspaceID], a.watched[workspaceID], a.screens[workspaceID]
 	a.uiMu.Unlock()
 	if !present {
 		return nil
 	}
-	shown := func(id string) bool { return section == "" || section == id || slices.Contains(watched, id) }
+	shown := func(id string) bool {
+		return section == "" || section == id || slices.Contains(watched, id) || screen.ShowsPage(id)
+	}
 	slots := []string{sidebarSlot, sheetSlot}
-	if shown(sectionID) {
+	if shown(sectionID) || slices.ContainsFunc(sessionItems, screen.HasPrefix) {
 		slots = append(slots, mainSlot, asideSlot)
+	}
+	if strings.HasPrefix(screen.Split, contract.ScreenSession) {
+		slots = append(slots, splitSlot)
 	}
 	if shown(gatesSection) {
 		slots = append(slots, gatesSidebarSlot, gatesMainSlot)
 	}
-	if a.codePanel && shown(editorSection) {
+	if a.codePanel && (shown(editorSection) || screen.HasPrefix(contract.ScreenNvim)) {
 		slots = append(slots, codeSlot)
 	}
 	if a.wikiPanel && shown(wikiSection) {
@@ -533,6 +622,13 @@ func (a *app) shownSlots(workspaceID string) []string {
 	}
 	return slots
 }
+
+var (
+	sessionItems    = []string{contract.ScreenSession, "aside:", "tour:", "ask:"}
+	asideSplitItems = []string{"aside:", "ask:"}
+)
+
+const maxHandoffHops = 32
 
 func (a *app) loadPresence(ctx context.Context) error {
 	present, err := a.host.Presence(ctx)
@@ -548,11 +644,13 @@ func (a *app) loadPresence(ctx context.Context) error {
 }
 
 func (a *app) presenceEvent(ctx context.Context, ev pluginsdk.Event) {
-	var p contract.UISection
+	var p contract.UIScreen
 	if err := json.Unmarshal(ev.Payload, &p); err != nil || p.Workspace == "" {
 		return
 	}
 	switch ev.Topic {
+	case contract.TopicUIScreen:
+		a.setScreen(p)
 	case "ui.opened", "ui.idle":
 		if err := a.setPresent(ctx, p.Workspace, ev.Topic == "ui.opened"); err != nil {
 			fmt.Fprintln(os.Stderr, "agents: presence:", err)
@@ -573,7 +671,7 @@ func (a *app) setPresent(ctx context.Context, workspaceID string, on bool) error
 		a.uiMu.Unlock()
 		return nil
 	}
-	section, err := a.host.SelectedSection(ctx, workspaceID)
+	screen, err := a.host.UIScreen(ctx, workspaceID)
 	a.uiMu.Lock()
 	defer a.uiMu.Unlock()
 	if a.goneWorkspaces[workspaceID] {
@@ -581,9 +679,22 @@ func (a *app) setPresent(ctx context.Context, workspaceID string, on bool) error
 	}
 	a.present[workspaceID] = true
 	if err == nil {
-		a.sections[workspaceID] = section
+		a.sections[workspaceID] = screen.Section
+		a.screens[workspaceID] = screen
 	}
 	return err
+}
+
+func (a *app) setScreen(screen contract.UIScreen) {
+	a.uiMu.Lock()
+	defer a.uiMu.Unlock()
+	if a.goneWorkspaces[screen.Workspace] {
+		return
+	}
+	if screen.Section != "" {
+		a.sections[screen.Workspace] = screen.Section
+	}
+	a.screens[screen.Workspace] = screen
 }
 
 func (a *app) setWatched(workspaceID string, sections []string) {
@@ -836,9 +947,16 @@ func (a *app) resolveSelected(ctx context.Context, workspaceID string, recs []re
 	restored, selected := p.restored, p.selected
 	a.uiMu.Unlock()
 	if !restored {
-		if _, err := a.host.StorageGet(ctx, selectedKey+workspaceID, &selected); err != nil {
+		var stored string
+		if _, err := a.host.StorageGet(ctx, selectedKey+workspaceID, &stored); err != nil {
 			return "", err
 		}
+		a.uiMu.Lock()
+		restored, selected = p.restored, stored
+		if restored {
+			selected = p.selected
+		}
+		a.uiMu.Unlock()
 	}
 	resolved := selected
 	if (!pageID(selected) || a.deadPage(ctx, workspaceID, selected)) && !slices.ContainsFunc(recs, func(r record) bool { return r.ID == selected }) {
@@ -851,6 +969,11 @@ func (a *app) resolveSelected(ctx context.Context, workspaceID string, recs []re
 		}
 	}
 	a.uiMu.Lock()
+	if p.restored && p.selected != selected {
+		resolved = p.selected
+		a.uiMu.Unlock()
+		return resolved, nil
+	}
 	p.restored, p.selected = true, resolved
 	a.uiMu.Unlock()
 	if resolved == selected && restored {

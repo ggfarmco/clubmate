@@ -18,6 +18,7 @@ import (
 
 	"clubmate/internal/rpc"
 	"clubmate/internal/testutil"
+	"clubmate/pkg/contract"
 	"clubmate/pkg/sdui"
 )
 
@@ -61,6 +62,7 @@ type vscodeEditor struct {
 type setup struct {
 	accepted bool
 	bare     bool
+	agents   bool
 	marks    []string
 	seed     func(h *testutil.PluginHarness)
 }
@@ -84,7 +86,11 @@ func startVSCode(t *testing.T, s setup) *vscodeEditor {
 	if s.seed != nil {
 		s.seed(h)
 	}
-	h.Start(t, testutil.BuildPluginDir(t, "clubmate/plugins/editor-vscode", "plugins/editor-vscode/plugin.json"))
+	dirs := []string{testutil.BuildPluginDir(t, "clubmate/plugins/editor-vscode", "plugins/editor-vscode/plugin.json")}
+	if s.agents {
+		dirs = append(dirs, testutil.OfferAgentsDir(t))
+	}
+	h.Start(t, dirs...)
 	if s.bare {
 		return &vscodeEditor{h: h, code: code}
 	}
@@ -256,13 +262,12 @@ func TestAcceptInSettingsDownloadsWithoutWorkspace(t *testing.T) {
 	assert.FileExists(t, filepath.Join(e.state(), "cli", "serve-web", "c1", "bin", "code-server"))
 }
 
-func TestVSCodeFollowsRoot(t *testing.T) {
+func TestVSCodeFollowsTheScratchWorktree(t *testing.T) {
 	e := startVSCode(t, setup{accepted: true})
 	wt := addWorktree(t, e.top)
 	e.webview(t, func(q url.Values) bool { return q.Get("folder") == e.top })
 
-	_, err := e.h.Svc.SetWorktree(t.Context(), e.workspaceID, e.top, wt)
-	require.NoError(t, err)
+	require.NoError(t, e.h.Client(t).Call(t.Context(), "ui.screen.set", map[string]any{"workspaceId": e.workspaceID, "onScreen": []string{"nvim:" + wt}, "scratchRoot": wt}, nil))
 
 	e.webview(t, func(q url.Values) bool { return q.Get("folder") == wt })
 }
@@ -287,6 +292,29 @@ func TestVSCodeOpenAddsPayload(t *testing.T) {
 		u, err := url.Parse(n.Props["url"].(string))
 		return err != nil || !opened(u.Query())
 	}, time.Second)
+}
+
+func TestAgentOpenOffersAndLeavesVSCodeAlone(t *testing.T) {
+	e := startVSCode(t, setup{accepted: true, agents: true})
+	first := e.waitWebview(t)
+	path := filepath.Join(e.top, "a.go")
+	require.NoError(t, os.WriteFile(path, []byte("package a\n"), 0o600))
+	c := e.h.Client(t)
+	drain(c)
+
+	var res struct {
+		Offered bool `json:"offered"`
+	}
+	require.NoError(t, c.Call(t.Context(), "command.run", map[string]any{"id": "editor-vscode.open", "workspaceId": e.workspaceID, "agent": true, "caller": "agt_0123456789abcdef", "args": map[string]any{"path": "a.go", "line": 4, "focus": true}}, &res))
+
+	assert.True(t, res.Offered)
+	offer := testutil.Offers(t, e.h, 1)[0]
+	assert.Equal(t, "agt_0123456789abcdef", offer.Session)
+	assert.Equal(t, "Open a.go:4", offer.Label)
+	assert.Equal(t, contract.OfferArgs{Root: e.top, Path: path, Line: 4, Exists: true, Section: "editor-vscode", Slot: mainSlot}, offer.Args)
+	_, moved := nextFocus(c, time.Second)
+	assert.False(t, moved, "the Mac was moved")
+	assert.Equal(t, first.Props["url"], e.waitWebview(t).Props["url"], "VS Code reloaded")
 }
 
 func TestRetryAfterDownloadFailure(t *testing.T) {

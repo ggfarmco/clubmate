@@ -7,6 +7,7 @@ import (
 	"slices"
 	"time"
 
+	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 )
@@ -103,12 +104,31 @@ func (a *app) presentIDs() []string {
 }
 
 func (a *app) loadSection(ctx context.Context, h *pluginsdk.Host, id string) {
-	section, err := h.SelectedSection(ctx, id)
+	screen, err := h.UIScreen(ctx, id)
 	if err != nil {
 		logError("section "+id, err)
 		return
 	}
-	a.setSection(id, section)
+	a.setScreen(screen)
+}
+
+func (a *app) setScreen(screen contract.UIScreen) bool {
+	on := screen.ShowsPage(sectionID)
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if _, gone := a.deleted[screen.Workspace]; gone {
+		return false
+	}
+	if screen.Section != "" {
+		a.sections[screen.Workspace] = screen.Section
+	}
+	was := a.pages[screen.Workspace]
+	if on {
+		a.pages[screen.Workspace] = true
+	} else {
+		delete(a.pages, screen.Workspace)
+	}
+	return on && !was
 }
 
 func (a *app) setSection(id, section string) {
@@ -139,7 +159,7 @@ func (a *app) visible(id string) bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	section := a.sections[id]
-	return section == "" || section == sectionID || a.watched[id]
+	return section == "" || section == sectionID || a.watched[id] || a.pages[id]
 }
 
 func (a *app) drop(ctx context.Context, h *pluginsdk.Host, id string) {
@@ -154,6 +174,7 @@ func (a *app) forget(id string, now time.Time) {
 	delete(a.present, id)
 	delete(a.sections, id)
 	delete(a.watched, id)
+	delete(a.pages, id)
 	a.deleted[id] = now
 }
 

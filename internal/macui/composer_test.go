@@ -44,7 +44,7 @@ func (in *instance) chips(composer string) []string {
 
 func TestComposerTakesImagesDroppedOrPasted(t *testing.T) {
 	in := start(t, "macui-composer-image", "")
-	in.focusSection("agents", "agents.sidebar")
+	in.focusPlugin("agents", "agents.sidebar")
 	session := in.idleSession("Hello")
 	composer := session + "/composer/0"
 	var img bytes.Buffer
@@ -70,7 +70,7 @@ func TestComposerTakesImagesDroppedOrPasted(t *testing.T) {
 
 func TestSentMessageShowsDimmedUntilTheAgentHasIt(t *testing.T) {
 	in := startWith(t, "macui-composer-sending", "", []string{"CLUBMATE_AGENTS_TAKE_HOLD=4s", "CLUBMATE_AGENTS_SEND_HOLD=4s"})
-	in.focusSection("agents", "agents.sidebar")
+	in.focusPlugin("agents", "agents.sidebar")
 	session := in.idleSession("Hello")
 	echo := session + "/echo/"
 	sent := session + "/msg/user/prompt-2"

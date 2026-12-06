@@ -22,7 +22,7 @@ func TestSectionMenuNew(t *testing.T) {
 	} {
 		t.Run(tc.section, func(t *testing.T) {
 			in := app.at(t)
-			in.focusSection(tc.section, tc.section+".sidebar")
+			in.focusPlugin(tc.section, tc.section+".sidebar")
 			before := in.sessions()
 			assert.Equal(t, []string{"menu New"}, in.key("cmd+n"))
 			added := in.added(before)
@@ -40,7 +40,7 @@ func TestSectionMenuNew(t *testing.T) {
 
 func TestAgentsMenuKeys(t *testing.T) {
 	app := start(t, "macui-agents", "")
-	app.focusSection("agents", "agents.sidebar")
+	app.focusPlugin("agents", "agents.sidebar")
 
 	t.Run("cmd+n from the sessions tree", func(t *testing.T) {
 		in := app.at(t)
@@ -80,13 +80,17 @@ func TestAgentsMenuKeys(t *testing.T) {
 		in := app.at(t)
 		assert.Equal(t, []string{"menu Notifications", "menu Notifications"}, in.key("cmd+shift+i", "cmd+shift+i"))
 	})
-	t.Run("cmd+n in Terminals opens a terminal", func(t *testing.T) {
+	t.Run("cmd+n over a terminal starts a session", func(t *testing.T) {
 		in := app.at(t)
-		in.focusSection("terminals", "terminals.sidebar")
-		before, sessions := in.terminals(), len(in.sessions())
+		in.focusPlugin("terminals", "terminals.sidebar")
+		in.cm("command", "run", "terminals.new")
+		in.eventually("the terminal has the keys", func() bool {
+			w := in.snapshot().key()
+			return w != nil && w.Responder == "TerminalSurfaceView"
+		})
+		sessions := in.sessions()
 		assert.Equal(t, []string{"menu New over terminal"}, in.key("cmd+n"))
-		in.eventually("a terminal is added", func() bool { return in.terminals() == before+1 })
-		assert.Len(t, in.sessions(), sessions)
+		in.focusIn(in.added(sessions).ID)
 	})
 	t.Run("agents.new from Terminals lands in the new prompt", func(t *testing.T) {
 		in := app.at(t)
@@ -100,7 +104,7 @@ func TestCloseSessionAsksWhileTheTurnRuns(t *testing.T) {
 	release := filepath.Join(root, "build", "mac-ui", "macui-close-busy-release")
 	require.NoError(t, os.RemoveAll(release))
 	in := start(t, "macui-close-busy", fmt.Sprintf(`{"prompt": [{"match": "Hold", "wait": %q}]}`, release))
-	in.focusSection("agents", "agents.sidebar")
+	in.focusPlugin("agents", "agents.sidebar")
 	before := in.sessions()
 	in.cm("command", "run", "agents.new", "prompt=Hold")
 	id := in.added(before).ID
@@ -137,7 +141,7 @@ func TestCloseSessionAsksWhileTheTurnRuns(t *testing.T) {
 
 func TestCloseSessionAsksWhileATerminalRunsAProcess(t *testing.T) {
 	in := start(t, "macui-close-terminal", "")
-	in.focusSection("terminals", "terminals.sidebar")
+	in.focusPlugin("terminals", "terminals.sidebar")
 	ids := func() []string {
 		var list []struct {
 			ID          string `json:"id"`
@@ -154,7 +158,7 @@ func TestCloseSessionAsksWhileATerminalRunsAProcess(t *testing.T) {
 		return out
 	}
 	before := ids()
-	in.key("cmd+n")
+	in.cm("command", "run", "terminals.new")
 	var id string
 	in.eventually("a terminal is added", func() bool {
 		for _, s := range ids() {
@@ -183,7 +187,7 @@ func TestCloseSessionAsksWhileATerminalRunsAProcess(t *testing.T) {
 
 func TestReturnOnASessionRowOpensItAndNeverUnfoldsIt(t *testing.T) {
 	in := start(t, "macui-session-return", "")
-	in.focusSection("agents", "agents.sidebar")
+	in.focusPlugin("agents", "agents.sidebar")
 	parent := in.idleSession("Hello")
 	before := in.sessions()
 	in.runAs(parent, "command", "run", "--agent", "agents.new", "prompt=Hello", "kind=feature", "size=S")

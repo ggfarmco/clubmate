@@ -7,6 +7,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -68,49 +69,138 @@ func TestTerminalPathHasTools(t *testing.T) {
 	assert.True(t, strings.HasSuffix(string(path), ":"+tools), string(path))
 }
 
-func TestExitedShellRespawnsAtOnceAndQuickSecondExitShowsRestart(t *testing.T) {
+func TestTerminalExitPublished(t *testing.T) {
 	h := newHarness(t)
 	p := h.CreateWorkspace(t, "demo")
 	require.NoError(t, h.Svc.CheckTransitions(t.Context()))
-	h.WaitSlot(t, p.ID, "terminals.sidebar", func(n sdui.Node) bool { return contains(n, "empty") })
-	h.Event(t, p.ID, "terminals.sidebar", "new", "new", nil)
-	first := surface(t, h, p.ID, "")
-	exitShell(t, h, first)
+	first := newTerminal(t, h, p.ID, nil)
+	exitShell(t, h, first.Session)
 
-	second := surface(t, h, p.ID, first)
-	assert.Equal(t, "Terminal 1", h.GetSession(t, second).Title)
-	h.WaitSessionGone(t, first)
-
-	exitShell(t, h, second)
+	exited := published(t, h, p.ID, func(list []terminal) bool { return len(list) == 1 && list[0].Exited })[0]
+	assert.Equal(t, first.Session, exited.Session)
 	h.WaitSlot(t, p.ID, "terminals.main", func(n sdui.Node) bool { return contains(n, "button") })
-	h.Event(t, p.ID, "terminals.main", "restart", "restart", nil)
-	third := surface(t, h, p.ID, second)
-	assert.Equal(t, "Terminal 1", h.GetSession(t, third).Title)
-	h.WaitSessionGone(t, second)
+
+	run(t, h, p.ID, "terminals.restart", map[string]any{"id": first.ID}, nil)
+
+	again := published(t, h, p.ID, func(list []terminal) bool { return len(list) == 1 && !list[0].Exited })[0]
+	assert.Equal(t, first.ID, again.ID)
+	assert.NotEqual(t, first.Session, again.Session)
+	h.WaitSessionGone(t, first.Session)
 }
 
-func TestCommandTerminalStaysExitedAfterPluginRestart(t *testing.T) {
+func TestTerminalBelongsToWorktreeOfCwd(t *testing.T) {
+	h := newHarness(t)
+	folder, err := filepath.EvalSymlinks(t.TempDir())
+	require.NoError(t, err)
+	tree := filepath.Join(folder, "trees", "side")
+	require.NoError(t, os.MkdirAll(filepath.Join(tree, "pkg"), 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(tree, ".git"), []byte("gitdir: x\n"), 0o600))
+	require.NoError(t, os.Mkdir(filepath.Join(folder, "plain"), 0o700))
+	p, err := h.Svc.CreateWorkspace(t.Context(), "demo", []string{folder})
+	require.NoError(t, err)
+
+	inTree := newTerminal(t, h, p.ID, map[string]any{"cwd": filepath.Join(tree, "pkg")})
+	inFolder := newTerminal(t, h, p.ID, map[string]any{"cwd": filepath.Join(folder, "plain")})
+	byRoot := newTerminal(t, h, p.ID, map[string]any{"root": tree})
+
+	roots := map[string]string{}
+	for _, in := range instances(t, h, p.ID) {
+		roots[in.ID] = in.Root
+	}
+	assert.Equal(t, map[string]string{inTree.ID: tree, inFolder.ID: folder, byRoot.ID: tree}, roots)
+	assert.Equal(t, tree, h.GetSession(t, byRoot.Session).Cwd)
+}
+
+func TestTerminalRootSurvivesRestart(t *testing.T) {
 	h := newHarness(t)
 	p := h.CreateWorkspace(t, "demo")
 	require.NoError(t, h.Svc.CheckTransitions(t.Context()))
-	var out struct {
-		Session string `json:"session"`
+	made := newTerminal(t, h, p.ID, nil)
+	run(t, h, p.ID, "terminals.rename", map[string]any{"id": made.ID, "title": "dev server"}, nil)
+	for _, command := range []string{"terminals.rename", "terminals.restart"} {
+		params := map[string]any{"id": command, "workspaceId": p.ID, "caller": "agt_x", "args": map[string]any{"id": made.ID, "title": "x"}}
+		require.ErrorContains(t, h.Client(t).Call(t.Context(), "command.run", params, nil), "user-only")
 	}
-	args := map[string]any{"command": []string{"cat"}, "title": "Install Node"}
-	require.NoError(t, h.Client(t).Call(t.Context(), "command.run", map[string]any{"id": "terminals.new", "workspaceId": p.ID, "args": args}, &out))
-	surface(t, h, p.ID, "")
+	before := instances(t, h, p.ID)
 
 	require.NoError(t, h.Sup.Restart("terminals"))
 	testutil.WaitEvents(t, h.Bus, "terminals.ready", func(ev []bus.Event) bool { return len(ev) == 2 })
-	_, _ = h.Svc.SendSession(t.Context(), out.Session, "\x04", false)
-	testutil.Eventually(t, func() bool { return h.GetSession(t, out.Session).State != session.StateRunning }, 5*time.Second)
-	require.NoError(t, h.Svc.CheckTransitions(t.Context()))
 
-	h.WaitSlot(t, p.ID, "terminals.main", func(n sdui.Node) bool { return contains(n, "button") })
-	testutil.Never(t, func() bool {
-		sessions, err := h.Svc.ListSessions(t.Context(), session.ListFilter{WorkspaceID: p.ID})
-		return err != nil || len(sessions) != 1
-	}, time.Second)
+	after := instances(t, h, p.ID)
+	require.Len(t, after, 1)
+	assert.Equal(t, "dev server", after[0].Title)
+	assert.Equal(t, before, after)
+}
+
+func TestTerminalLastUsedFollowsScreen(t *testing.T) {
+	h := newHarness(t)
+	p := h.CreateWorkspace(t, "demo")
+	first := newTerminal(t, h, p.ID, nil)
+	second := newTerminal(t, h, p.ID, nil)
+	item := "terminal:" + first.ID
+
+	require.NoError(t, h.Client(t).Call(t.Context(), "ui.screen.set", map[string]any{"workspaceId": p.ID, "onScreen": []string{item}, "keys": item}, nil))
+
+	published(t, h, p.ID, func(list []terminal) bool {
+		used := map[string]int64{}
+		for _, in := range list {
+			used[in.ID] = in.LastUsed
+		}
+		return used[first.ID] > used[second.ID]
+	})
+}
+
+type created struct {
+	Session string `json:"session"`
+	ID      string `json:"id"`
+}
+
+type terminal struct {
+	ID       string `json:"id"`
+	Title    string `json:"title"`
+	Root     string `json:"root"`
+	Session  string `json:"session"`
+	Exited   bool   `json:"exited"`
+	LastUsed int64  `json:"lastUsed"`
+}
+
+func run(t *testing.T, h *testutil.PluginHarness, workspaceID, command string, args map[string]any, out any) {
+	t.Helper()
+	require.NoError(t, h.Client(t).Call(t.Context(), "command.run", map[string]any{"id": command, "workspaceId": workspaceID, "args": args}, out))
+}
+
+func newTerminal(t *testing.T, h *testutil.PluginHarness, workspaceID string, args map[string]any) created {
+	t.Helper()
+	h.WaitSlot(t, workspaceID, "terminals.sidebar", func(sdui.Node) bool { return true })
+	var out created
+	run(t, h, workspaceID, "terminals.new", args, &out)
+	return out
+}
+
+func instances(t *testing.T, h *testutil.PluginHarness, workspaceID string) []terminal {
+	t.Helper()
+	var out []terminal
+	run(t, h, workspaceID, "terminals.instances", nil, &out)
+	return out
+}
+
+func published(t *testing.T, h *testutil.PluginHarness, workspaceID string, ok func([]terminal) bool) []terminal {
+	t.Helper()
+	var list []terminal
+	testutil.WaitEvents(t, h.Bus, "terminals.instances", func(events []bus.Event) bool {
+		for _, ev := range slices.Backward(events) {
+			var got struct {
+				Workspace string     `json:"workspace"`
+				Instances []terminal `json:"instances"`
+			}
+			if json.Unmarshal(ev.Payload, &got) == nil && got.Workspace == workspaceID {
+				list = got.Instances
+				return ok(list)
+			}
+		}
+		return false
+	})
+	return list
 }
 
 func surface(t *testing.T, h *testutil.PluginHarness, workspaceID, not string) string {
@@ -135,7 +225,8 @@ func TestNewTerminalFocusesMainSlot(t *testing.T) {
 	h.WaitSlot(t, p.ID, "terminals.sidebar", func(n sdui.Node) bool { return contains(n, "empty") })
 	c := h.Client(t)
 	require.NoError(t, c.Call(t.Context(), "ui.subscribe", map[string]string{"workspaceId": p.ID}, nil))
-	require.NoError(t, c.Call(t.Context(), "command.run", map[string]any{"id": "terminals.new", "workspaceId": p.ID}, nil))
+	var out created
+	require.NoError(t, c.Call(t.Context(), "command.run", map[string]any{"id": "terminals.new", "workspaceId": p.ID}, &out))
 	deadline := time.After(testutil.Timeout(2 * time.Second))
 	for {
 		select {
@@ -143,10 +234,11 @@ func TestNewTerminalFocusesMainSlot(t *testing.T) {
 			if n.Method != "ui.focus" {
 				continue
 			}
-			var got struct{ Section, Slot string }
+			var got struct{ Section, Slot, Node string }
 			require.NoError(t, json.Unmarshal(n.Params, &got))
 			assert.Equal(t, "terminals", got.Section)
 			assert.Equal(t, "terminals.main", got.Slot)
+			assert.Equal(t, out.ID, got.Node)
 			return
 		case <-deadline:
 			t.Fatal("no ui.focus notification")

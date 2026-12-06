@@ -2,6 +2,9 @@ package main
 
 import (
 	"cmp"
+	"context"
+	"fmt"
+	"maps"
 	"path"
 	"slices"
 	"strconv"
@@ -16,9 +19,13 @@ const (
 	inboxPrefix    = "inbox:"
 	inboxNeedsKey  = inboxPrefix + "needs"
 	inboxOpenKey   = inboxPrefix + "open"
+	inboxMoreKey   = inboxPrefix + "more:"
 	mirrorPrefix   = "mirror:"
-	inboxNeedsIcon = "tray"
-	inboxOpenIcon  = "tray.full"
+	inboxCap       = 4
+	inboxMoreWord  = "%d more"
+	inboxFoldWord  = "Show 4"
+	inboxStoreKey  = "inbox/"
+	inboxOpenWords = "%d open"
 	inboxNeedsWord = "Needs you"
 	inboxOpenWord  = "Open"
 	inboxNeeds     = "0"
@@ -34,6 +41,7 @@ type inboxEntry struct {
 	Words string
 	Point string
 	Open  bool
+	Count int
 	Own   bool
 	Since time.Time
 	Key   string
@@ -101,8 +109,15 @@ func inboxEntries(infos []sessionInfo) []inboxEntry {
 		}
 		entry.ID, entry.Run, entry.Gate = info.ID, info.Kind == kindRun, info.Kind == kindGate
 		entry.Own = askHeaderWord(info.record) == askHeaderWhy
-		if entry.Gate {
+		switch {
+		case entry.Gate:
 			entry.Label, entry.Words, entry.Point = info.Title, info.RowDetail, info.gatePoint
+		case entry.Open:
+			entry.Count = info.OpenCount
+		case info.browserWaits():
+			entry.Words = handoffRowWord
+		case info.PendingSummary != nil:
+			entry.Words = info.PendingSummary.Text
 		}
 		entry.Since = cmp.Or(entry.Since, info.UpdatedAt)
 		out = append(out, entry)
@@ -175,7 +190,7 @@ func inboxOf(infos []sessionInfo) []inboxEntry {
 	return out
 }
 
-func inboxGroups(entries []inboxEntry, roots []sessionRow, kids map[string][]sessionRow, collapsed map[string]bool, now time.Time, oldest map[string]time.Time) []sdui.TreeItem {
+func inboxGroups(entries []inboxEntry, roots []sessionRow, kids map[string][]sessionRow, collapsed, more map[string]bool, now time.Time, oldest map[string]time.Time) []sdui.TreeItem {
 	byID := make(map[string]sessionRow, len(roots))
 	byRun := map[string][]sessionRow{}
 	for _, row := range roots {
@@ -212,35 +227,99 @@ func inboxGroups(entries []inboxEntry, roots []sessionRow, kids map[string][]ses
 	}
 	var out []sdui.TreeItem
 	for _, section := range []struct {
-		key, label, icon string
-		items            []sdui.TreeItem
-	}{{inboxNeedsKey, inboxNeedsWord, inboxNeedsIcon, needs}, {inboxOpenKey, inboxOpenWord, inboxOpenIcon, open}} {
+		key, label string
+		items      []sdui.TreeItem
+	}{{inboxNeedsKey, inboxNeedsWord, needs}, {inboxOpenKey, inboxOpenWord, open}} {
 		if len(section.items) == 0 {
 			continue
 		}
-		group := groupItem(section.key, section.label, section.icon, section.items, section.key == inboxNeedsKey || !collapsed[section.key])
+		needsKey := section.key == inboxNeedsKey
+		group := groupItem(section.key, section.label, "", capInbox(section.key, section.items, more), needsKey || !collapsed[section.key])
 		group.Detail = strconv.Itoa(len(section.items))
+		group.Block = &sdui.TreeBlock{Tone: toneWarning, Fill: needsKey}
+		if needsKey {
+			group.DetailTone = toneWarning
+		}
 		out = append(out, group)
 	}
 	return out
+}
+
+func capInbox(key string, items []sdui.TreeItem, more map[string]bool) []sdui.TreeItem {
+	if len(items) <= inboxCap {
+		return items
+	}
+	section := strings.TrimPrefix(key, inboxPrefix)
+	row := sdui.TreeItem{ID: inboxMoreKey + section, Action: true, Muted: true, Thin: true}
+	if more[section] {
+		row.Label, row.Icon = inboxFoldWord, "chevron.up"
+		return append(items, row)
+	}
+	row.Label, row.Icon = fmt.Sprintf(inboxMoreWord, len(items)-inboxCap), "chevron.down"
+	return append(items[:inboxCap:inboxCap], row)
 }
 
 func mirrorItem(item sdui.TreeItem, row sessionRow, entry inboxEntry, now time.Time) sdui.TreeItem {
 	item.MirrorOf = item.ID
 	item.ID = mirrorPrefix + item.ID
 	item.Children, item.HasChildren, item.Expanded, item.Pinned = nil, false, false, false
-	where := row.Branch
-	if where == "" && row.Rec.Worktree != "" {
-		where = path.Base(row.Rec.Worktree)
+	branch := row.Branch
+	if branch == "" && row.Rec.Worktree != "" {
+		branch = path.Base(row.Rec.Worktree)
 	}
-	where, _, _ = strings.Cut(where, "/")
+	where, _, _ := strings.Cut(branch, "/")
 	where = clipRunes(where, mirrorWhere)
 	item.Help = strings.Join(nonEmpty(where, timeHelp(entry.Since, now)), " · ")
+	what := entry.Words
+	if entry.Open && entry.Count > 0 {
+		what = fmt.Sprintf(inboxOpenWords, entry.Count)
+	}
+	item.Caption = strings.Join(nonEmpty(branch, what), " · ")
 	item.Detail, item.DetailFaint, item.DetailTone = "", false, ""
 	if !entry.Open {
 		item.Tone = statusTones[statusWaiting]
 	}
 	return item
+}
+
+func (a *app) inboxMore(ctx context.Context, workspaceID string) (map[string]bool, error) {
+	p := a.workspaceState(workspaceID)
+	a.uiMu.Lock()
+	loaded, more := p.inboxLoaded, maps.Clone(p.inboxMore)
+	a.uiMu.Unlock()
+	if loaded {
+		return more, nil
+	}
+	var stored map[string]bool
+	if _, err := a.host.StorageGet(ctx, inboxStoreKey+workspaceID, &stored); err != nil {
+		return nil, err
+	}
+	a.uiMu.Lock()
+	defer a.uiMu.Unlock()
+	if !p.inboxLoaded {
+		p.inboxMore, p.inboxLoaded = stored, true
+	}
+	return maps.Clone(p.inboxMore), nil
+}
+
+func (a *app) toggleInboxMore(ctx context.Context, workspaceID, section string) error {
+	more, err := a.inboxMore(ctx, workspaceID)
+	if err != nil {
+		return err
+	}
+	if more == nil {
+		more = map[string]bool{}
+	}
+	if more[section] {
+		delete(more, section)
+	} else {
+		more[section] = true
+	}
+	p := a.workspaceState(workspaceID)
+	a.uiMu.Lock()
+	p.inboxMore = maps.Clone(more)
+	a.uiMu.Unlock()
+	return a.host.StorageSet(ctx, inboxStoreKey+workspaceID, more)
 }
 
 func gateInboxItem(entry inboxEntry) sdui.TreeItem {

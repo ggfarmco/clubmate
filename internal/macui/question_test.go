@@ -19,7 +19,7 @@ const askScript = `{"prompt": [{"match": "Ask", "elicitation": {"mode": "form", 
 
 func TestQuestionCardPointerAndSendKey(t *testing.T) {
 	in := start(t, "macui-question", askScript)
-	in.focusSection("agents", "agents.sidebar")
+	in.focusPlugin("agents", "agents.sidebar")
 	var spawned struct {
 		Session string `json:"session"`
 	}
@@ -43,7 +43,7 @@ func TestQuestionCardPointerAndSendKey(t *testing.T) {
 
 func TestQuestionCardLongOtherAnswerWraps(t *testing.T) {
 	in := start(t, "macui-question-other", askScript)
-	in.focusSection("agents", "agents.sidebar")
+	in.focusPlugin("agents", "agents.sidebar")
 	var spawned struct {
 		Session string `json:"session"`
 	}
@@ -89,7 +89,7 @@ func TestQuestionCardLongOtherAnswerWraps(t *testing.T) {
 
 func TestAskInADocKeyIsTakenOnlyWhileTheCardWaits(t *testing.T) {
 	in := start(t, "macui-question-askdoc", strings.Replace(askScript, `"match": "Ask"`, `"match": "Ask two things"`, 1))
-	in.focusSection("agents", "agents.sidebar")
+	in.focusPlugin("agents", "agents.sidebar")
 	var spawned struct {
 		Session string `json:"session"`
 	}

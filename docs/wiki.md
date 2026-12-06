@@ -27,7 +27,7 @@ Decided in the plugin and sent as `stale`; clients only draw it. A page is stale
 | `wiki.delete` (agent, destructive) | `page` | `{}` |
 | `wiki.history` (hidden, not agent) | `page` | `{changes: [{at, by, summary}]}`, newest first, at most 50 |
 
-The project of a command is the calling agent session's worktree, else the workspace's first git folder's selected worktree, else its first folder. Reads never create a wiki (no wiki yet → empty list, `not found`). Errors: `no wiki here`, `bad page path`, `not a page`, `too large`, `not found`. Every write and delete (and a sweep from the poll) publishes `wiki.changed {workspace, page}`.
+The project of a command is the calling agent session's worktree, else the workspace's first git folder (its own checkout, home), else its first folder. Reads never create a wiki (no wiki yet → empty list, `not found`). Errors: `no wiki here`, `bad page path`, `not a page`, `too large`, `not found`. Every write and delete (and a sweep from the poll) publishes `wiki.changed {workspace, page}`.
 
 ## Section
 

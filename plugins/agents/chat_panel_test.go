@@ -140,7 +140,7 @@ func TestPanelContextLivesInTheComposer(t *testing.T) {
 		if st.context {
 			s.Context = &contextScreen{Problem: noContextLog, Selected: st.contextSelected, Open: st.contextOpen, Worktree: "/r"}
 		}
-		tree := codeView([]record{rec}, s, codePanel{Back: backButton(), Chips: []contextChip{chip}})
+		tree := codeView([]record{rec}, s, codePanel{Wiki: true, Back: backButton(), Chips: []contextChip{chip}})
 		require.NoError(t, internalsdui.Validate(tree))
 		return tree
 	}
@@ -167,14 +167,14 @@ func TestPanelContextDetailKeepsAWayBackWithoutChips(t *testing.T) {
 	rec := record{ID: "agt_1", Worktree: "/r", Agent: agentClaude, AgentSessionID: "s1", Status: statusDone}
 	sc := screen{View: transcriptView{Session: rec}, Composer: "agt_1/composer/0", Context: &contextScreen{Problem: noContextLog, Selected: ctxChatItem + "ctx/page"}}
 
-	tree := codeView([]record{rec}, sc, codePanel{Back: backButton()})
+	tree := codeView([]record{rec}, sc, codePanel{Wiki: true, Back: backButton()})
 
 	require.NoError(t, internalsdui.Validate(tree))
 	assert.Len(t, nodesOf(tree, "empty"), 1)
 	assert.Equal(t, transcriptLabel, nodesOf(tree, "composer")[0].Props["context"])
 }
 
-func TestPanelHeaderHasOnlyStopAndNoContextChipWithoutChips(t *testing.T) {
+func TestScratchColumnHeaderHasStopWhileRunning(t *testing.T) {
 	t.Parallel()
 	rec := record{ID: "agt_1", Worktree: "/r", Agent: agentClaude, AgentSessionID: "s1", Status: statusRunning, HandoffFrom: "agt_0"}
 	sc := screen{
@@ -195,9 +195,15 @@ func TestPanelHeaderHasOnlyStopAndNoContextChipWithoutChips(t *testing.T) {
 	for _, b := range nodesOf(barOf(t, tree), "button") {
 		ids = append(ids, b.ID)
 	}
-	assert.Equal(t, []string{chatBackNode, "agt_1/stop", chatHideNode}, ids)
-	assert.Equal(t, true, buttonsOf(tree, actStop)[0].Props["iconOnly"])
+	assert.Equal(t, []string{"agt_1/stop", "agt_1/" + contextNode + "/toggle", chatHideNode}, ids)
+	assert.NotContains(t, buttonsOf(tree, actStop)[0].Props, "iconOnly")
+	assert.NotContains(t, nodesOf(barOf(t, tree), "button")[2].Props, "hint")
 	assert.NotContains(t, nodesOf(tree, "composer")[0].Props, "context")
+
+	rec.Status = statusIdle
+	sc.View.Session = rec
+	tree = codeView([]record{rec}, sc, codePanel{})
+	assert.Empty(t, buttonsOf(tree, actStop))
 }
 
 func TestPanelHideClickIsIgnored(t *testing.T) {

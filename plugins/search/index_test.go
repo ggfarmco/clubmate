@@ -138,7 +138,7 @@ func git(t *testing.T, dir string, args ...string) {
 	require.NoError(t, err, string(out))
 }
 
-func TestSearchFollowsWorktree(t *testing.T) {
+func TestSearchStaysHomeAfterAWorktreeSwitch(t *testing.T) {
 	repo := tempDir(t)
 	write(t, repo, "a.txt", "")
 	git(t, repo, "init", "-q", "-b", "main")
@@ -158,7 +158,7 @@ func TestSearchFollowsWorktree(t *testing.T) {
 
 	_, err := h.Svc.SetWorktree(t.Context(), id, repo, wt)
 	require.NoError(t, err)
-	assert.Equal(t, []string{filepath.Join(wt, "a.txt")}, absPaths())
+	assert.Contains(t, absPaths(), filepath.Join(repo, "a.txt"))
 }
 
 func TestSearchListsAFileUnderTheDeepestFolder(t *testing.T) {

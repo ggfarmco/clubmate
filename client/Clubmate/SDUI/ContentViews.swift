@@ -403,6 +403,11 @@ struct CrumbNodeView: View {
     }
 }
 
+struct HeaderAccessory: Equatable {
+    let node: SDUINode
+    let screenSwitch: ScreenSwitch
+}
+
 struct HeaderNodeView: View {
     let node: SDUINode
 
@@ -410,6 +415,9 @@ struct HeaderNodeView: View {
     @State private var metaWidth: CGFloat = .infinity
     @Environment(\.theme) private var theme
     @Environment(\.headerTrailingInset) private var trailingInset
+    @Environment(\.headerLeadingInset) private var leadingInset
+    @Environment(\.headerAccessory) private var accessory
+    @Environment(\.headerDragsWindow) private var dragsWindow
     @Environment(FormState.self) private var form: FormState?
 
     private static let inlineCaptionWidth: CGFloat = 640
@@ -417,24 +425,31 @@ struct HeaderNodeView: View {
     var body: some View {
         let title = node.string("title") ?? ""
         let compact = node.bool("compact") == true
-        Group {
-            if compact {
-                SessionHeaderRow(node: node)
-                    .padding(.trailing, trailingInset)
-            } else if node.headerField != nil || node.bool("inline") == true {
-                ViewThatFits(in: .horizontal) {
-                    oneLine(title)
+        HStack(alignment: compact ? .center : .top, spacing: theme.spacing.m) {
+            Group {
+                if compact {
+                    SessionHeaderRow(node: node)
+                        .padding(.trailing, trailingInset)
+                } else if node.headerField != nil || node.bool("inline") == true {
+                    ViewThatFits(in: .horizontal) {
+                        oneLine(title)
+                        stacked(title)
+                    }
+                } else {
                     stacked(title)
                 }
-            } else {
-                stacked(title)
+            }
+            if let accessory, accessory.node == node {
+                accessory.screenSwitch
             }
         }
+        .padding(.leading, leadingInset)
         .padding(.horizontal, theme.gutter)
-        .padding(.vertical, compact ? theme.spacing.xs : theme.spacing.l)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, compact ? dragsWindow ? 0 : theme.spacing.xs : theme.spacing.l)
+        .frame(maxWidth: .infinity, minHeight: compact && dragsWindow ? theme.header : nil, alignment: .leading)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .background(alignment: .topLeading) { metaProbe }
+        .background { if dragsWindow { WindowDragArea() } }
         .overlay(alignment: .bottom) { theme.border.frame(height: 1) }
     }
 

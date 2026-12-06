@@ -14,7 +14,7 @@ func TestPickerRefusesAGatedRepoPerRowAndDimsAMissingFolder(t *testing.T) {
 		places: placesResult{
 			Repos: []placeRepo{{Repo: "/shop", Name: "shop", Label: "Worktrees · shop"}, {Repo: "/ledger", Name: "ledger", Label: "Worktrees · ledger · Tool call gates", Reason: "Codex can't run here: ledger has Tool call gates", Use: "claude", UseLabel: "Claude"}},
 			Worktrees: []placeWorktree{
-				{Path: "/shop", Repo: "/shop", Label: "main", Word: "current", Current: true},
+				{Path: "/shop", Repo: "/shop", Label: "main", Word: "home", Current: true},
 				{Path: "/shop/.worktrees/gone", Repo: "/shop", Label: "gone", Word: "missing", Missing: true, Reason: "The folder .worktrees/gone is gone. Remove it from the title's switcher."},
 				{Path: "/ledger", Repo: "/ledger", Label: "main"},
 			},

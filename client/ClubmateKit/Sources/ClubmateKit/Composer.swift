@@ -75,8 +75,10 @@ public final class ComposerModel {
             guard text != oldValue else { return }
             highlighted = 0
             if text != dismissed { dismissed = nil }
+            if text.isEmpty != oldValue.isEmpty { onTyping?() }
         }
     }
+    @ObservationIgnored public var onTyping: (() -> Void)?
     public var commands: [ComposerCommand] = []
     public var running = false
     public var stepsOut = false
@@ -205,8 +207,13 @@ public final class ComposerDrafts {
     private var quizCards: [String: QuizCardModel] = [:]
     private var unrated: Set<String> = []
     public private(set) var focused: String?
+    public var typingChanged: (() -> Void)?
 
     public init() {}
+
+    public func typing(session: String) -> Bool {
+        models.contains { Self.session(of: $0.key) == session && !$0.value.text.isEmpty }
+    }
 
     public static func session(of id: String) -> String {
         String(id.prefix { $0 != "/" })
@@ -234,6 +241,7 @@ public final class ComposerDrafts {
     public func model(for id: String) -> ComposerModel {
         if let model = models[id] { return model }
         let model = ComposerModel()
+        model.onTyping = { [weak self] in self?.typingChanged?() }
         models[id] = model
         return model
     }

@@ -62,7 +62,8 @@ type openArgs struct {
 }
 
 type terminalArgs struct {
-	Cwd string `json:"cwd"`
+	Cwd   string `json:"cwd"`
+	Quiet bool   `json:"quiet,omitempty"`
 }
 
 type themeDark struct {
@@ -87,7 +88,7 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 	if err != nil {
 		return err
 	}
-	for _, pattern := range []string{contract.TopicUIOpened, contract.TopicWorkspaceUpdated, contract.TopicWorkspaceDeleted} {
+	for _, pattern := range []string{contract.TopicUIOpened, contract.TopicUIScreen, contract.TopicWorkspaceUpdated, contract.TopicWorkspaceDeleted} {
 		if _, err := h.Subscribe(ctx, pattern, ready.Seq); err != nil {
 			return err
 		}
@@ -122,6 +123,13 @@ func (a *app) busEvent(ctx context.Context, h *pluginsdk.Host, _ string, ev plug
 			return
 		}
 		go a.showLogged(ctx, h, opened.Workspace)
+	case contract.TopicUIScreen:
+		var screen contract.UIScreen
+		if err := json.Unmarshal(ev.Payload, &screen); err != nil {
+			logError(ev.Topic, err)
+			return
+		}
+		a.screenChanged(ctx, h, screen)
 	case contract.TopicWorkspaceUpdated:
 		var p contract.WorkspaceChanged
 		if err := json.Unmarshal(ev.Payload, &p); err != nil {
@@ -206,6 +214,10 @@ func (a *app) command(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.Comm
 		if err := json.Unmarshal(cmd.Args, &args); err != nil {
 			return nil, fmt.Errorf("open args: %w", err)
 		}
+		if cmd.Caller != "" {
+			return a.offerOpen(ctx, h, cmd, args)
+		}
+		args.Focus = args.Focus && !cmd.Agent
 		return nil, a.open(ctx, h, cmd.WorkspaceID, args)
 	case "code-root":
 		var args editorroot.CodeRootArgs
@@ -214,16 +226,26 @@ func (a *app) command(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.Comm
 		}
 		return a.codeRoot(ctx, h, cmd.WorkspaceID, args)
 	case "terminal":
-		root, ok, err := a.active(ctx, h, cmd.WorkspaceID)
-		if !ok || err != nil {
-			return nil, err
-		}
-		return nil, h.RunCommand(ctx, cmdid.TerminalsNew, cmd.WorkspaceID, terminalArgs{Cwd: root}, nil)
+		return a.terminal(ctx, h, cmd)
 	case "restart":
 		a.restart(ctx, h)
 		return nil, nil
 	}
 	return nil, fmt.Errorf("%w: %q", errUnknownCommand, cmd.ID)
+}
+
+func (a *app) terminal(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.CommandRun) (any, error) {
+	root, ok, err := a.active(ctx, h, cmd.WorkspaceID)
+	if !ok || err != nil {
+		return nil, err
+	}
+	args := terminalArgs{Cwd: root, Quiet: cmd.Agent && cmd.Caller == ""}
+	if !cmd.Agent && cmd.Caller == "" {
+		return nil, h.RunCommand(ctx, cmdid.TerminalsNew, cmd.WorkspaceID, args, nil)
+	}
+	var res json.RawMessage
+	err = h.RunCommandFor(ctx, cmd.Caller, cmdid.TerminalsNew, cmd.WorkspaceID, args, &res)
+	return res, err
 }
 
 func (a *app) loadSettings(ctx context.Context, h *pluginsdk.Host) (settings, error) {

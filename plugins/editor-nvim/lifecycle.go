@@ -14,8 +14,10 @@ import (
 func (a *app) spec() tuihost.Spec[*client, nvimState] {
 	return tuihost.Spec[*client, nvimState]{
 		Name:     "Neovim",
+		Pane:     "nvim",
 		Title:    sessionTitle,
 		MainSlot: mainSlot,
+		OnDemand: true,
 		Launch:   a.launchNvim,
 		Owns:     ownedSocket,
 		Attach:   a.attachNvim,
@@ -24,6 +26,7 @@ func (a *app) spec() tuihost.Spec[*client, nvimState] {
 			go a.clearTabOnExit(h, e.ID, e.Root, c, c.conn)
 			go a.adoptReviews(context.Background(), h, e.ID, e.Root, c)
 			go a.applyTheme(c)
+			go a.attachedShown(h, e, c)
 		},
 		Refresh:     a.scheduleStatus,
 		OnReset:     func(e *editor) { e.X.clear() },

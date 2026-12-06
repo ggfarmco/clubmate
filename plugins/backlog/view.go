@@ -212,9 +212,8 @@ func tagRow(tasks []Task, counts map[string]int, filter string) sdui.Node {
 }
 
 func sidebarHead(tasks []Task) sdui.Node {
-	title := sdui.Node{Type: "text", Props: map[string]any{"text": "Backlog", "style": "strong"}}
 	add := sdui.WithIconOnly(sdui.WithVariant(sdui.WithAction(sdui.Button("newTask", "New task", "plus"), actNewOpen), sdui.VariantGhost))
-	head := []sdui.Node{title}
+	var head []sdui.Node
 	if len(tasks) > 0 {
 		head = append(head, sdui.MutedText(fmt.Sprintf("%d open", openCount(tasks))))
 	}

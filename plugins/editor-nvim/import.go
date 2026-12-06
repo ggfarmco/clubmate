@@ -100,36 +100,49 @@ func (a *app) importFromEditor(h *pluginsdk.Host, e *editor) {
 	}
 }
 
-func (a *app) sectionShown(h *pluginsdk.Host, ev contract.UISection) {
-	if ev.Section != h.PluginID() || ev.OpenedFor != contract.OpenedForEdit {
-		return
+func (a *app) screenShown(h *pluginsdk.Host, screen contract.UIScreen) {
+	for _, item := range screen.OnScreen {
+		root, ok := strings.CutPrefix(item, contract.ScreenNvim)
+		if !ok {
+			continue
+		}
+		if e := a.host.Lookup(screen.Workspace, root); e != nil {
+			if c := connected(e); c != nil {
+				a.offerImport(h, c)
+			}
+		}
 	}
-	a.offerImport(h, ev.Workspace)
 }
 
-func (a *app) offerImport(h *pluginsdk.Host, workspaceID string) {
+func (a *app) attachedShown(h *pluginsdk.Host, e *editor, c *client) {
+	screen, err := h.UIScreen(context.Background(), e.ID)
+	if err != nil {
+		logError(importEvent, err)
+		return
+	}
+	for _, item := range screen.OnScreen {
+		if root, ok := strings.CutPrefix(item, contract.ScreenNvim); ok && a.host.Lookup(e.ID, root) == e {
+			a.offerImport(h, c)
+			return
+		}
+	}
+}
+
+func (a *app) offerImport(h *pluginsdk.Host, c *client) {
 	ctx := context.Background()
 	if !distroInUse() || importSource() == "" {
 		return
 	}
 	a.offerMu.Lock()
 	defer a.offerMu.Unlock()
-	if err := a.askImport(ctx, h, workspaceID); err != nil {
+	if err := a.askImport(ctx, h, c); err != nil {
 		logError(importEvent, err)
 	}
 }
 
-func (a *app) askImport(ctx context.Context, h *pluginsdk.Host, workspaceID string) error {
+func (a *app) askImport(ctx context.Context, h *pluginsdk.Host, c *client) error {
 	state, err := importState(ctx, h)
 	if err != nil || state != importUnasked {
-		return err
-	}
-	e, err := a.host.Active(ctx, h, workspaceID)
-	if e == nil || err != nil {
-		return err
-	}
-	c, err := a.host.Ensure(ctx, h, e)
-	if err != nil {
 		return err
 	}
 	if err := a.setImportState(ctx, h, importDeclined); err != nil {
