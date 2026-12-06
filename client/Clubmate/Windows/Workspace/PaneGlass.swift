@@ -88,27 +88,81 @@ final class LightsAlignView: NSView {
         didSet { if lead != oldValue { align() } }
     }
 
+    private var watched: [ObjectIdentifier: NSButton] = [:]
+    private var base: [ObjectIdentifier: NSPoint] = [:]
+    private var placed: [ObjectIdentifier: NSPoint] = [:]
+    private var paused = false
+
+    private static let kinds: [NSWindow.ButtonType] = [.closeButton, .miniaturizeButton, .zoomButton]
+
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        super.viewWillMove(toWindow: newWindow)
+        if newWindow == nil { restore() }
+    }
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         NotificationCenter.default.removeObserver(self)
+        watched = [:]
         guard let window else { return }
-        for name in [NSWindow.didResizeNotification, NSWindow.didExitFullScreenNotification, NSWindow.didEnterFullScreenNotification] {
+        paused = window.styleMask.contains(.fullScreen)
+        for name in [NSWindow.didResizeNotification, NSWindow.didUpdateNotification, NSWindow.didExitFullScreenNotification] {
             NotificationCenter.default.addObserver(self, selector: #selector(changed), name: name, object: window)
+        }
+        NotificationCenter.default.addObserver(self, selector: #selector(entering), name: NSWindow.willEnterFullScreenNotification, object: window)
+        align()
+    }
+
+    private var queued = false
+
+    @objc private func changed(_ note: Notification) {
+        if note.name == NSWindow.didExitFullScreenNotification { paused = false }
+        if note.name == NSView.frameDidChangeNotification {
+            guard !queued else { return }
+            queued = true
+            DispatchQueue.main.async { [weak self] in
+                self?.queued = false
+                self?.align()
+            }
+            return
         }
         align()
     }
 
-    @objc private func changed(_ note: Notification) {
-        align()
+    @objc private func entering(_ note: Notification) {
+        restore()
+        paused = true
+    }
+
+    private func restore() {
+        for (id, button) in watched {
+            if let origin = base[id], placed[id] == button.frame.origin { button.setFrameOrigin(origin) }
+        }
+        base = [:]
+        placed = [:]
     }
 
     private func align() {
-        guard let window, !window.styleMask.contains(.fullScreen), let container = window.standardWindowButton(.closeButton)?.superview?.superview else { return }
-        let y = window.frame.height - container.frame.height - (center - container.frame.height / 2)
-        let frame = NSRect(x: lead, y: y, width: window.frame.width - lead, height: container.frame.height)
-        guard !NSEqualRects(container.frame.integral, frame.integral) else { return }
-        container.frame = frame
+        guard let window, !paused, !window.styleMask.contains(.fullScreen) else { return }
+        for kind in Self.kinds {
+            guard let button = window.standardWindowButton(kind), button.window === window, let bar = button.superview else { continue }
+            let id = ObjectIdentifier(button)
+            if watched[id] == nil {
+                watched[id] = button
+                button.postsFrameChangedNotifications = true
+                NotificationCenter.default.addObserver(self, selector: #selector(changed), name: NSView.frameDidChangeNotification, object: button)
+            }
+            if placed[id] != button.frame.origin { base[id] = button.frame.origin }
+            guard let origin = base[id] else { continue }
+            let half = button.frame.height / 2
+            let barTop = window.frame.height - bar.convert(NSPoint(x: 0, y: bar.isFlipped ? 0 : bar.bounds.height), to: nil).y
+            let fromTop = bar.isFlipped ? origin.y + half : bar.bounds.height - origin.y - half
+            let down = center - barTop - fromTop
+            let target = NSPoint(x: origin.x + lead, y: bar.isFlipped ? origin.y + down : origin.y - down)
+            placed[id] = target
+            if button.frame.origin != target { button.frame = NSRect(origin: target, size: button.frame.size) }
+        }
     }
 }
