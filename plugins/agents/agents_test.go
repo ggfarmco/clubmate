@@ -1696,66 +1696,12 @@ func TestReviewActionUsesCheckpoint(t *testing.T) {
 	sha := f.transcript(t, workspace, session).Turns[0].CheckpointSha
 	require.NotEmpty(t, sha)
 
-	f.h.Event(t, workspace, "agents.main", session+"/review", "review", nil)
+	f.h.Event(t, workspace, "agents.main", session+"/review", "review", map[string]any{"turn": 1})
 
 	assert.JSONEq(t, `{"cwd":"`+repo+`","rev":"`+sha+`","session":"`+session+`","turn":1}`, string(echoed(t, f, "editor-nvim.diffview")))
 }
 
-func TestReviewPopoverComparesWithChosenBranch(t *testing.T) {
-	t.Parallel()
-	repo := newRepo(t)
-	git(t, repo, "branch", "release")
-	f := start(t, map[string]any{"prompt": []map[string]any{{"echo": true}}}, testutil.EchoPluginDirAs(t, diffviewManifest))
-	workspace := f.workspace(t, repo)
-	session := f.newSession(t, workspace)
-	f.prompt(t, workspace, session, "change it")
-	f.waitStatus(t, workspace, session, "done")
-	write(t, filepath.Join(repo, "new.txt"), "x\n")
-	f.h.Event(t, workspace, "agents.sidebar", session, "select", session)
-	main := f.h.WaitSlot(t, workspace, "agents.main", func(n sdui.Node) bool { return len(cardsOf(n, "select")) == 1 })
-	assert.Equal(t, []any{map[string]any{"value": "", "label": "Session start · before turn 1"}, map[string]any{"value": "release", "label": "release"}}, cardsOf(main, "select")[0].Props["options"])
-
-	f.h.Event(t, workspace, "agents.main", session+"/review/form", "review", map[string]any{"reviewBase": "release"})
-	f.h.Event(t, workspace, "agents.main", session+"/review", "review", nil)
-
-	want := `{"cwd":"` + repo + `","base":"release","session":"` + session + `"}`
-	got := echoedN(t, f, "editor-nvim.diffview", 2)
-	assert.JSONEq(t, want, string(got[0]))
-	assert.JSONEq(t, want, string(got[1]))
-	f.h.WaitSlot(t, workspace, "agents.main", func(n sdui.Node) bool {
-		sel := cardsOf(n, "select")
-		return len(sel) == 1 && sel[0].Props["value"] == "release"
-	})
-
-	f.h.Event(t, workspace, "agents.main", session+"/review/form", "review", map[string]any{"reviewBase": "gone"})
-	assert.Contains(t, string(echoedN(t, f, "editor-nvim.diffview", 3)[2]), `"rev":"`)
-}
-
-func TestReviewButtonFollowsWorktreeChanges(t *testing.T) {
-	t.Parallel()
-	repo := newRepo(t)
-	f := start(t, map[string]any{"prompt": []map[string]any{{"echo": true}}}, testutil.EchoPluginDirAs(t, diffviewManifest))
-	workspace := f.workspace(t, repo)
-	session := f.newSession(t, workspace)
-	button := func(n sdui.Node, id string) bool {
-		return slices.ContainsFunc(cardsOf(n, "button"), func(b sdui.Node) bool { return b.ID == session+"/"+id })
-	}
-
-	f.prompt(t, workspace, session, "just answer")
-	f.waitStatus(t, workspace, session, "done")
-	main := f.h.WaitSlot(t, workspace, "agents.main", func(n sdui.Node) bool { return len(cardsOf(n, "message")) == 2 && !button(n, "stop") })
-	assert.False(t, button(main, "review"))
-
-	write(t, filepath.Join(repo, "new.txt"), "x\n")
-	f.prompt(t, workspace, session, "now change it")
-	f.h.WaitSlot(t, workspace, "agents.main", func(n sdui.Node) bool { return button(n, "review") })
-
-	require.NoError(t, os.Remove(filepath.Join(repo, "new.txt")))
-	f.h.Event(t, workspace, "agents.sidebar", session, "select", session)
-	f.h.WaitSlot(t, workspace, "agents.main", func(n sdui.Node) bool { return !button(n, "review") })
-}
-
-func TestNoEditorHidesReviewAndOpenActions(t *testing.T) {
+func TestNoEditorHidesFullDiffAndOpenActions(t *testing.T) {
 	t.Parallel()
 	repo := newRepo(t)
 	path := filepath.Join(repo, "a.go")
@@ -1779,21 +1725,18 @@ func TestNoEditorHidesReviewAndOpenActions(t *testing.T) {
 		}
 		return out
 	}
-	review := func(n sdui.Node) bool {
-		return slices.ContainsFunc(cardsOf(n, "button"), func(b sdui.Node) bool { return b.ID == session+"/review" })
-	}
 	f.prompt(t, workspace, session, "change it")
 	f.waitStatus(t, workspace, session, "done")
 	write(t, path, "two\n")
 	f.prompt(t, workspace, session, "change it again")
 	f.h.WaitSlot(t, workspace, "agents.main", func(n sdui.Node) bool {
-		return review(n) && slices.Contains(actions(n), "review") && slices.Contains(actions(n), "openLocation")
+		return slices.Contains(actions(n), "review") && slices.Contains(actions(n), "openLocation")
 	})
 
 	require.NoError(t, f.h.Client(t).Call(t.Context(), "plugin.set-enabled", map[string]any{"id": "editor-nvim", "enabled": false}, nil))
 
 	main := f.h.WaitSlot(t, workspace, "agents.main", func(n sdui.Node) bool {
-		return len(cardsOf(n, "toolCard")) > 0 && !review(n) && !slices.Contains(actions(n), "review") && !slices.Contains(actions(n), "openLocation")
+		return len(cardsOf(n, "toolCard")) > 0 && !slices.Contains(actions(n), "review") && !slices.Contains(actions(n), "openLocation")
 	})
 	body, _ := cardsOf(main, "toolCard")[0].Props["body"].(map[string]any)
 	assert.Equal(t, "diff", body["format"])

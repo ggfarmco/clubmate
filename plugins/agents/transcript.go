@@ -704,7 +704,6 @@ func (s *session) apply(e envelope) {
 			s.seeOffers()
 		}
 	case kindTurnEnd:
-		s.changesFresh = false
 		if s.ended == nil {
 			s.ended = map[int]bool{}
 		}
@@ -725,7 +724,6 @@ func (s *session) apply(e envelope) {
 			s.present(e.Turn, p)
 		}
 	case kindError:
-		s.changesFresh = false
 		if t := s.turnInfo(e.Turn); !t.Ended {
 			t.failed = true
 		}

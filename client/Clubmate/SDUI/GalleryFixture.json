@@ -400,7 +400,6 @@
                       "children": [
                         {"type": "button", "id": "gallery-session-heavy-header/stop", "props": {"label": "Stop", "icon": "stop.fill", "variant": "ghost", "action": "stop", "shortcut": "cmd+."}},
                         {"type": "button", "id": "gallery-session-heavy-header/context", "props": {"label": "Context", "icon": "list.bullet.rectangle", "action": "context", "shortcut": "cmd+i"}},
-                        {"type": "button", "id": "gallery-session-heavy-header/review", "props": {"label": "Review changes", "icon": "doc.text.magnifyingglass"}},
                         {"type": "button", "id": "gallery-session-heavy-header/reviewed", "props": {"label": "Reviewed", "icon": "checkmark"}},
                         {"type": "button", "id": "gallery-session-heavy-header/parent", "props": {"label": "from Backend readthrough", "icon": "arrow.turn.up.left"}},
                         {"type": "button", "id": "gallery-session-heavy-header/handoff", "props": {"label": "Earlier session", "icon": "clock.arrow.circlepath"}}
