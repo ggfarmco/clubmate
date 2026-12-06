@@ -46,14 +46,18 @@ struct StartupSkeleton: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 0) {
-                SkeletonRail(sections: record.map { app.settings.ordered($0.sections) }, selected: section, select: select)
-                theme.border.frame(width: 1)
                 if sidebar, app.settings.sidebarSide == .left {
                     sidebarPane
                     theme.border.frame(width: 1)
                 }
                 content {
                     mainPane
+                    if let split {
+                        theme.border.frame(width: 1)
+                        PaneSkeleton(kind: failure == nil ? kind(SplitLayout.slot(of: split)) : .terminal, slot: SplitLayout.slot(of: split))
+                            .frame(width: splitWidth)
+                            .frame(maxHeight: .infinity)
+                    }
                     if sidebar, app.settings.sidebarSide == .right {
                         theme.border.frame(width: 1)
                         sidebarPane
@@ -68,7 +72,14 @@ struct StartupSkeleton: View {
             }
             .frame(maxHeight: .infinity)
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
-            SkeletonStatusBar(note: note, showsLog: showsLog, failed: failure != nil)
+            HStack(spacing: 0) {
+                if sidebar, app.settings.sidebarSide == .left { dock }
+                SkeletonStatusBar(note: note, showsLog: showsLog, failed: failure != nil)
+                if sidebar, app.settings.sidebarSide == .right { dock }
+            }
+            .frame(height: DockModel.height)
+            .background(theme.surface1, ignoresSafeAreaEdges: [])
+            .overlay(alignment: .top) { theme.border.frame(height: 1) }
         }
         .background(theme.background, ignoresSafeAreaEdges: [])
         .accessibilityElement(children: failure == nil ? .ignore : .contain)
@@ -91,12 +102,34 @@ struct StartupSkeleton: View {
         }
     }
 
+    private var picked: Bool {
+        selected != nil
+    }
+
+    private var scratch: Bool {
+        !picked && record?.scratchInFront == true
+    }
+
     private var section: String? {
-        selected ?? record?.selected
+        selected ?? record?.pickedPlugin ?? record?.selected
+    }
+
+    private var mainSection: String? {
+        if scratch { return CodeSection.id }
+        return selected ?? record?.mainPlugin ?? section
     }
 
     private var main: String {
-        "\(section ?? "").main"
+        "\(mainSection ?? "").main"
+    }
+
+    private var split: SplitContent? {
+        failure == nil && !picked ? record?.splitShown : nil
+    }
+
+    private var splitWidth: CGFloat {
+        guard let split else { return 0 }
+        return CGFloat(SplitLayout.width(split, area: Double(width), saved: record?.shell?.splitWidth))
     }
 
     private var sidebar: Bool {
@@ -105,12 +138,12 @@ struct StartupSkeleton: View {
     }
 
     private var chat: Bool {
-        guard let record, let section else { return false }
-        return record.chatShown(in: section)
+        guard let record, let mainSection else { return false }
+        return scratch || record.chatShown(in: mainSection)
     }
 
     private var chatSlot: String {
-        ChatColumn.slot(for: section ?? "")
+        ChatColumn.slot(for: mainSection ?? "")
     }
 
     private var stacked: Bool {
@@ -125,12 +158,23 @@ struct StartupSkeleton: View {
         CGFloat(ChatColumn.width(saved: record?.chatWidth, limit: width > 0 ? Double(width) / 2 : 640))
     }
 
+    private var sidebarWidth: CGFloat {
+        min(max(CGFloat(record?.sidebarWidth ?? Double(SidebarPane.defaultWidth)), 200), 320)
+    }
+
     private var sidebarPane: some View {
         let slot = "\(section ?? "").sidebar"
-        return PaneSkeleton(kind: failure != nil ? .terminal : kind(slot) == .unknown ? .list : kind(slot), slot: slot)
-            .frame(width: min(max(CGFloat(record?.sidebarWidth ?? 248), 200), 320))
-            .frame(maxHeight: .infinity)
-            .background(theme.surface1, ignoresSafeAreaEdges: [])
+        return VStack(spacing: 0) {
+            Color.clear.frame(height: theme.header)
+            PaneSkeleton(kind: failure != nil ? .terminal : kind(slot) == .unknown ? .list : kind(slot), slot: slot)
+        }
+        .frame(width: sidebarWidth)
+        .frame(maxHeight: .infinity)
+        .background(theme.surface1, ignoresSafeAreaEdges: [])
+    }
+
+    private var dock: some View {
+        SkeletonDock(sections: record.map { $0.dockSlots(from: app.settings.ordered($0.sections), width: Double(sidebarWidth)) }, selected: section, width: sidebarWidth, select: select)
     }
 
     private func kind(_ slot: String) -> PaneKind {
@@ -138,41 +182,38 @@ struct StartupSkeleton: View {
     }
 }
 
-private struct SkeletonRail: View {
+private struct SkeletonDock: View {
     let sections: [LaunchSection]?
     let selected: String?
+    let width: CGFloat
     let select: (String) -> Void
 
     @Environment(\.theme) private var theme
 
     var body: some View {
-        VStack(spacing: 0) {
+        HStack(spacing: 2) {
+            SkeletonBar(width: CGFloat(DockModel.switcher) - 14)
+                .padding(.horizontal, 6)
             if let sections, !sections.isEmpty {
                 ForEach(sections, id: \.id) { section in
                     Button { select(section.id) } label: {
                         Image(systemName: SymbolName.resolve(section.icon, fallback: "square.grid.2x2"))
                             .font(.system(size: 14))
                             .foregroundStyle(theme.faint)
-                            .frame(width: theme.rail, height: 36)
-                            .background(section.id == selected ? theme.hover : .clear)
+                            .frame(width: 26, height: 28)
+                            .overlay(alignment: .bottom) {
+                                if section.id == selected { theme.pressed.frame(height: 2) }
+                            }
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .help(section.title)
                 }
-            } else {
-                ForEach(0..<6, id: \.self) { _ in
-                    RoundedRectangle(cornerRadius: 4)
-                        .fill(theme.pressed)
-                        .frame(width: 16, height: 16)
-                        .frame(width: theme.rail, height: 36)
-                }
             }
             Spacer(minLength: 0)
         }
-        .frame(width: theme.rail)
-        .frame(maxHeight: .infinity)
-        .background(theme.surface1, ignoresSafeAreaEdges: [])
+        .padding(.horizontal, 6)
+        .frame(width: width, height: DockModel.height)
     }
 }
 
@@ -203,10 +244,9 @@ private struct SkeletonStatusBar: View {
                 SkeletonBar(width: 40)
             }
         }
-        .padding(.horizontal, theme.gutter)
-        .frame(height: 22)
-        .background(theme.surface1, ignoresSafeAreaEdges: [])
-        .overlay(alignment: .top) { theme.border.frame(height: 1) }
+        .padding(.horizontal, 12)
+        .frame(maxWidth: .infinity)
+        .frame(height: DockModel.height)
     }
 }
 

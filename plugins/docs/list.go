@@ -151,8 +151,7 @@ func (d *docs) list(ctx context.Context, h *pluginsdk.Host, workspaceID string, 
 	if args.Session != "" {
 		return l.res, nil
 	}
-	roots := ws.Roots()
-	files, err := d.index.Files(ctx, roots, ws.Paths()...)
+	files, err := d.index.Files(ctx, ws.Paths(), ws.Paths()...)
 	if err != nil {
 		return listResult{}, err
 	}
@@ -168,12 +167,12 @@ func (d *docs) list(ctx context.Context, h *pluginsdk.Host, workspaceID string, 
 }
 
 func newLister(ws contract.Workspace, allow func(string) bool) *lister {
-	labels := fileindex.Labels(ws.Roots())
+	labels := fileindex.Labels(ws.Paths())
 	l := &lister{allow: allow, seen: map[string]bool{}, res: listResult{Docs: []listItem{}}}
 	for i, f := range ws.Folders {
-		dirs := []string{gitrepo.Canonical(f.Root())}
-		if p := gitrepo.Canonical(f.Path); p != dirs[0] {
-			dirs = append(dirs, p)
+		dirs := []string{gitrepo.Canonical(f.Path)}
+		if r := gitrepo.Canonical(f.Root()); r != dirs[0] {
+			dirs = append(dirs, r)
 		}
 		l.roots = append(l.roots, listRoot{label: labels[i], dirs: dirs})
 	}

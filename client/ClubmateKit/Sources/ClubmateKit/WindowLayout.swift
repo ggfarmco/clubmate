@@ -192,9 +192,29 @@ public final class WindowLayout {
     }
 }
 
+public struct SurfaceClaim: Equatable, Sendable {
+    public let host: UUID
+    public let session: String
+    public let order: Int
+    public let onScreen: Bool
+
+    public init(host: UUID, session: String, order: Int, onScreen: Bool = false) {
+        self.host = host
+        self.session = session
+        self.order = order
+        self.onScreen = onScreen
+    }
+}
+
 @MainActor
 public enum SurfaceDeckPolicy {
     public static let remountAfter: TimeInterval = 2
+
+    public nonisolated static func placement(_ claims: [SurfaceClaim]) -> [String: UUID] {
+        Dictionary(grouping: claims, by: \.session).compactMapValues { wanted in
+            wanted.max { ($0.onScreen ? 1 : 0, $0.order) < ($1.onScreen ? 1 : 0, $1.order) }?.host
+        }
+    }
 
     public static func shouldRemount(shown: Bool, sessionAlive: Bool, mountedFor: TimeInterval) -> Bool {
         shown && sessionAlive && mountedFor >= remountAfter

@@ -28,6 +28,23 @@ type key struct {
 	root      string
 }
 
+const (
+	PhaseStarting = "starting"
+	PhaseRunning  = "running"
+	PhaseExited   = "exited"
+)
+
+type Info struct {
+	Root    string `json:"root"`
+	Session string `json:"session"`
+	State   string `json:"state"`
+}
+
+type InstancesEvent struct {
+	Workspace string `json:"workspace"`
+	Instances []Info `json:"instances"`
+}
+
 type Instance[C Conn, X any] struct {
 	ID      string
 	Root    string
@@ -38,6 +55,8 @@ type Instance[C Conn, X any] struct {
 	client  C
 	has     bool
 	autoAt  time.Time
+	phase   string
+	code    *int
 	onReset func(*Instance[C, X])
 }
 
@@ -75,6 +94,24 @@ func (e *Instance[C, X]) setSession(id string) {
 	e.session = id
 }
 
+func (e *Instance[C, X]) setPhase(phase string) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.phase, e.code = phase, nil
+}
+
+func (e *Instance[C, X]) info() Info {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return Info{Root: e.Root, Session: e.session, State: e.phase}
+}
+
+func (e *Instance[C, X]) exitCode() *int {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.code
+}
+
 func (e *Instance[C, X]) setClient(c C) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -87,13 +124,14 @@ func (e *Instance[C, X]) reset() (C, bool) {
 	return e.detachLocked()
 }
 
-func (e *Instance[C, X]) exited(sessionID string) (C, bool, bool) {
+func (e *Instance[C, X]) exited(sessionID string, code *int) (C, bool, bool) {
 	e.mu.Lock()
 	if e.session != sessionID {
 		e.mu.Unlock()
 		var zero C
 		return zero, false, false
 	}
+	e.phase, e.code = PhaseExited, code
 	c, ok := e.detachLocked()
 	e.mu.Unlock()
 	return c, ok, true

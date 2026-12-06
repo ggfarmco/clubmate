@@ -120,7 +120,7 @@ func TestResolveKeepsActiveRecentAndSelectedSessions(t *testing.T) {
 	}
 }
 
-func TestResolveKeepsCurrentAndNewestBranches(t *testing.T) {
+func TestResolveKeepsHomeAndNewestBranches(t *testing.T) {
 	_, h, _ := newTestVoice(t)
 	stubAgents(h, nil, nil)
 	day := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
@@ -133,7 +133,7 @@ func TestResolveKeepsCurrentAndNewestBranches(t *testing.T) {
 	c, err := resolve(t.Context(), h, testWorkspace, Pointer{Device: "mac", Section: "cron"})
 
 	require.NoError(t, err)
-	want := []string{"main", "feat/here"}
+	want := []string{"main"}
 	for i := maxOtherBranches + 1; i > 1; i-- {
 		want = append(want, "feat/b"+strconv.Itoa(i))
 	}

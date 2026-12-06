@@ -54,7 +54,7 @@ func (b *backlog) root(ctx context.Context, workspaceID string) string {
 	if err != nil || len(ws.Folders) == 0 {
 		return ""
 	}
-	return ws.Folders[0].Root()
+	return ws.Folders[0].Path
 }
 
 func (b *backlog) openAttachment(ctx context.Context, workspaceID string, a Attachment) error {

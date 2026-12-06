@@ -12,7 +12,7 @@ import (
 
 func TestCompactHeaderDrawsTheGuideStripAndItsKey(t *testing.T) {
 	in := start(t, "macui-guide-strip", `{}`)
-	in.focusSection("agents", "agents.sidebar")
+	in.focusPlugin("agents", "agents.sidebar")
 	before := in.sessions()
 	in.cm("command", "run", "agents.new", "prompt=Hello")
 	id := in.added(before).ID

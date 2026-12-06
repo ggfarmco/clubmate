@@ -16,15 +16,35 @@
         "title": "Open file",
         "hidden": true,
         "agent": true,
-        "description": "Open a file in the workspace's Neovim, starting it if needed, optionally at a line and column. An absolute path inside another git worktree of a workspace folder switches that folder to the worktree first and opens the file there.",
+        "description": "Open a file in the workspace's Neovim, starting it if needed, optionally at a line and column. There is one Neovim per worktree: an absolute path inside a git worktree of a workspace folder opens in that worktree's Neovim; the folder's worktree is never switched. Called by an agent it opens and moves nothing: your transcript gets an offer card, the user's key on it opens the file in that worktree's Neovim, and the reply is {offered: true}; call it when you want the user to look at a place, then go on.",
         "args": {
           "properties": {
-            "path": {"type": "string", "description": "File to open; absolute, or relative to Neovim's working directory (the selected worktree of the first workspace folder that exists, else home)."},
+            "path": {"type": "string", "description": "File to open; absolute, or relative to Neovim's working directory (the worktree the Mac's scratch screen shows, else the first workspace folder that exists, else home)."},
             "line": {"type": "integer", "description": "1-based line to put the cursor on; 0 or absent keeps the default position."},
             "col": {"type": "integer", "description": "1-based byte column on that line, clamped to the line length; 0 or absent puts the cursor at the line start. Ignored without line."},
-            "focus": {"type": "boolean", "description": "Also show the Neovim section and focus Neovim."}
+            "focus": {"type": "boolean", "description": "Also show that worktree's Neovim and focus it. Only when the user calls this; ignored for an agent, which only offers."}
           },
           "required": ["path"]
+        }
+      },
+      {
+        "id": "editor-nvim.instances",
+        "title": "Neovim instances",
+        "hidden": true,
+        "agent": false,
+        "description": "The workspace's Neovims, one per worktree, sorted by root: [{root, session, state}], state starting, running or exited; session is empty until the session exists and after an exit. A root never started, or stopped with stop-root, is not listed. Every change is published on the bus topic editor-nvim.instances as {workspace, instances}."
+      },
+      {
+        "id": "editor-nvim.start",
+        "title": "Start Neovim",
+        "hidden": true,
+        "agent": false,
+        "timeout": 60,
+        "description": "Start the Neovim of root, or connect to it when it already runs, and return its {root, session, state}. Neovim never starts just because the workspace opens or a worktree is shown, and one that exits stays exited until this, restart or an opened file starts it.",
+        "args": {
+          "properties": {
+            "root": {"type": "string", "description": "Absolute directory of a worktree; empty means the shown root (the scratch screen's worktree, else home)."}
+          }
         }
       },
       {
@@ -32,7 +52,7 @@
         "provides": ["editor.code-root"],
         "title": "Folder Code shows",
         "hidden": true,
-        "description": "The workspace folder Code shows, and with folder moves Code to it, keeping that folder's selected worktree. Returns {folder, root}; folder is empty when the root is no folder's.",
+        "description": "The workspace folder Code shows, and with folder makes that folder's own checkout the one Code shows while the scratch screen is not in front. Returns {folder, root}; folder is empty when the root is no folder's.",
         "args": {
           "properties": {
             "folder": {"type": "string", "description": "A folder of the workspace, as its path. Empty reads without moving."}
@@ -45,7 +65,7 @@
         "title": "Show in quickfix",
         "hidden": true,
         "agent": true,
-        "description": "Replace the workspace Neovim's quickfix list with the given locations, open the quickfix window and show the Neovim section. Returns once validated; nvim fills the list asynchronously in small batches. The first item's path picks the Neovim: a path in another git worktree of a workspace folder switches that folder to the worktree first. At most 2 MiB of paths and text in all. Takes 1 to 10000 items; only items in the first 1000 distinct files are kept, and the title then gets \" (first 1000 files)\". Unknown fields are rejected.",
+        "description": "Replace the workspace Neovim's quickfix list with the given locations, open the quickfix window and show the Neovim section. Called by an agent it changes and moves nothing: your transcript gets an offer card, the user's key on it fills the list and shows it, and the reply is {offered: true}. For a user call it returns once validated; nvim fills the list asynchronously in small batches. The first item's path picks the Neovim: the one of the worktree that holds it. The folder's worktree is never switched. At most 2 MiB of paths and text in all. Takes 1 to 10000 items; only items in the first 1000 distinct files are kept, and the title then gets \" (first 1000 files)\". Unknown fields are rejected.",
         "args": {
           "properties": {
             "title": {"type": "string", "description": "Quickfix list title, at most 512 chars without line breaks or NUL."},
@@ -72,7 +92,7 @@
         "title": "Open review",
         "hidden": true,
         "agent": true,
-        "description": "Open a review of head against base for the user in its worktree's Neovim (Diffview with its review file panel) and show it at once in the Code section. base defaults to main; a branch base is compared from its merge-base with head. head defaults to your worktree's working tree; a branch checked out in a worktree of the repo means that worktree's working tree (editable, its nrev comments and marks); a branch or commit checked out nowhere is its tip, read-only, opened in your worktree. You become the review's opener: the user's Send hands the review comments back to you as one message. Asking again for the same worktree, base and head reuses the open review and makes you the opener. Returns {id, worktree, base, head}.",
+        "description": "Open a review of head against base for the user in its worktree's Neovim (Diffview with its review file panel). A user call shows it at once; called by an agent the review is made ready, nothing on the Mac moves, your transcript gets an offer card whose key shows it, and the reply also has offered: true. base defaults to main; a branch base is compared from its merge-base with head. head defaults to your worktree's working tree; a branch checked out in a worktree of the repo means that worktree's working tree (editable, its nrev comments and marks); a branch or commit checked out nowhere is its tip, read-only, opened in your worktree. You become the review's opener: the user's Send hands the review comments back to you as one message. Asking again for the same worktree, base and head reuses the open review and makes you the opener. Returns {id, worktree, base, head}.",
         "args": {
           "properties": {
             "base": {"type": "string", "description": "Left side: a branch (compared from its merge-base with head) or a commit; default main."},
@@ -86,7 +106,7 @@
         "title": "Show review",
         "hidden": true,
         "agent": false,
-        "description": "Make the open review with this id the selected one, switch its folder's worktree when it lives in another Neovim, make its tab current and show the Code section with Neovim focused. Fails for an id that is not open in the workspace.",
+        "description": "Make the open review with this id the selected one, make its tab current in the Neovim it lives in and show the Code section with Neovim focused. Fails for an id that is not open in the workspace.",
         "args": {
           "properties": {
             "id": {"type": "string", "description": "Review id (rv_ and 8 hex digits) from the editor-nvim.review bus topic."}
@@ -99,7 +119,7 @@
         "title": "Open Diffview",
         "hidden": true,
         "agent": false,
-        "description": "Open a review of the working tree of the git worktree containing cwd (uncommitted and untracked files included) against rev, or against base's merge-base with HEAD, in that worktree's Neovim, switching the workspace folder to it when it is not the selected one, and show it in the Code section. With turn the left side reads Before turn <turn>; session becomes the review's opener. Reuses an open review of the same worktree and rev or base. When the diffview host API is missing, Neovim's error shows as the open failed badge and the command fails.",
+        "description": "Open a review of the working tree of the git worktree containing cwd (uncommitted and untracked files included) against rev, or against base's merge-base with HEAD, in that worktree's Neovim, and show it in the Code section. The folder's worktree is never switched. With turn the left side reads Before turn <turn>; session becomes the review's opener. Reuses an open review of the same worktree and rev or base. When the diffview host API is missing, Neovim's error shows as the open failed badge and the command fails.",
         "args": {
           "properties": {
             "cwd": {"type": "string", "description": "Absolute path of the worktree root."},
@@ -116,7 +136,7 @@
         "title": "Current selection",
         "hidden": true,
         "agent": false,
-        "description": "The current or last visual selection of the current root's Neovim: {path, startLine, endLine, text}. Fails with no selection when there is none or Neovim is not running."
+        "description": "The current or last visual selection of the Neovim of the shown root (the scratch screen's worktree, else home): {path, startLine, endLine, text}. Fails with no selection when there is none or Neovim is not running."
       },
       {
         "id": "editor-nvim.checktime",
@@ -182,7 +202,7 @@
         "agent": false,
         "timeout": 60,
         "handles": ["git.worktree.released"],
-        "description": "End a stop-root: Neovim may start in the given root again, and starts now when it is still the workspace's current root.",
+        "description": "End a stop-root: Neovim may start in the given root again, and starts again now when stop-root stopped a running one and the directory still exists.",
         "args": {
           "properties": {
             "root": {"type": "string", "description": "Absolute root path passed to stop-root."}
@@ -201,7 +221,7 @@
         "id": "editor-nvim.terminal",
         "title": "Open terminal here",
         "agent": true,
-        "description": "Open a new terminal in the directory of the file open in Neovim, or in the current root."
+        "description": "Open a new terminal in the directory of the file open in Neovim, or in the shown root (the scratch screen's worktree, else home). Called by an agent the terminal starts off screen, your transcript gets an offer card whose key shows it in the split, and the reply is {session, offered: true}."
       },
       {
         "id": "editor-nvim.import-config",
@@ -214,7 +234,7 @@
         "title": "Restart Neovim",
         "agent": true,
         "destructive": true,
-        "description": "Restart every running Neovim of the workspace (one per worktree). Fails while file buffers in any of them have unsaved changes, or while a running Neovim does not answer (unsaved buffers: unknown), unless force is true.",
+        "description": "Restart every running Neovim of the workspace (one per worktree), and start the shown root's one (the scratch screen's worktree, else home) when it is not running. Fails while file buffers in any of them have unsaved changes, or while a running Neovim does not answer (unsaved buffers: unknown), unless force is true.",
         "args": {
           "properties": {
             "force": {"type": "boolean", "description": "Restart even with unsaved buffers, discarding their changes."}

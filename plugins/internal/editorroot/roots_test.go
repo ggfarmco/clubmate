@@ -10,17 +10,16 @@ import (
 	"clubmate/pkg/pluginsdk"
 )
 
-func TestWantMovesTheRootToASelectedFolderItAlreadyHas(t *testing.T) {
+func TestChosenFolderIsHomeWithoutAScratchRoot(t *testing.T) {
 	t.Parallel()
 	a, b := t.TempDir(), t.TempDir()
 	p := pluginsdk.Workspace{ID: "w", Folders: []contract.Folder{{Path: a}, {Path: b}}}
 	roots := NewRoots()
-	_, _, _, err := roots.Select(p, []string{a, b}, "")
+	_, _, _, err := roots.Follow(p)
 	require.NoError(t, err)
 
-	want, err := Want(p, b)
-	require.NoError(t, err)
-	root, moved, ok, err := roots.Select(p, []string{a, b}, want)
+	roots.Choose("w", b)
+	root, moved, ok, err := roots.Follow(p)
 
 	require.NoError(t, err)
 	assert.True(t, ok)

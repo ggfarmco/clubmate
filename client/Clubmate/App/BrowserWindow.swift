@@ -20,6 +20,7 @@ final class BrowserWindowHost: NSObject, BrowserHost, NSWindowDelegate {
     private let theme: () -> Theme
     private let title: (String) async -> String?
     private var presented: WKWebView?
+    private var presentedOwner: String?
     private var find: DocumentFind?
     private var finder: WebPageFinder?
     private var observations: [NSKeyValueObservation] = []
@@ -53,9 +54,16 @@ final class BrowserWindowHost: NSObject, BrowserHost, NSWindowDelegate {
         webView.removeFromSuperview()
     }
 
-    func handoff(_ webView: WKWebView, reason: String, owner: String) async -> Bool {
+    func handoff(_ webView: WKWebView, reason: String, owner: String, offered: Bool) async -> Bool {
         show(webView, reason: reason, owner: owner)
+        if !offered { bringForward() }
         return await slot.wait(for: webView)
+    }
+
+    func takeOver(owner: String) -> Bool {
+        guard presented != nil, presentedOwner == owner else { return false }
+        bringForward()
+        return true
     }
 
     func cancelHandoff() {
@@ -74,6 +82,7 @@ final class BrowserWindowHost: NSObject, BrowserHost, NSWindowDelegate {
     private func show(_ webView: WKWebView, reason: String, owner: String) {
         restore()
         presented = webView
+        presentedOwner = owner
         bar.reason = reason
         bar.owner = owner
         observations = [
@@ -113,7 +122,10 @@ final class BrowserWindowHost: NSObject, BrowserHost, NSWindowDelegate {
             findBar.trailingAnchor.constraint(equalTo: webView.trailingAnchor, constant: -theme.gutter),
         ])
         window.contentView = content
-        if let visible = NSScreen.main?.visibleFrame {
+    }
+
+    private func bringForward() {
+        if window.isExcludedFromWindowsMenu, let visible = NSScreen.main?.visibleFrame {
             let size = NSSize(width: min(Self.size.width, visible.width), height: min(Self.size.height, visible.height))
             var frame = window.frameRect(forContentRect: NSRect(origin: .zero, size: size))
             frame.size.height = min(frame.height, visible.height)
@@ -154,6 +166,7 @@ final class BrowserWindowHost: NSObject, BrowserHost, NSWindowDelegate {
         observations = []
         guard let webView = presented else { return }
         presented = nil
+        presentedOwner = nil
         webView.removeFromSuperview()
         attach(webView)
     }

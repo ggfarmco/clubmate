@@ -111,7 +111,7 @@ struct SDUIPopoverView: View {
     }
 }
 
-private struct PopoverKeyWindow: NSViewRepresentable {
+struct PopoverKeyWindow: NSViewRepresentable {
     func makeNSView(context: Context) -> PopoverKeyWindowView {
         PopoverKeyWindowView()
     }
@@ -119,7 +119,7 @@ private struct PopoverKeyWindow: NSViewRepresentable {
     func updateNSView(_ view: PopoverKeyWindowView, context: Context) {}
 }
 
-private final class PopoverKeyWindowView: NSView {
+final class PopoverKeyWindowView: NSView {
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         DispatchQueue.main.async { [weak self] in

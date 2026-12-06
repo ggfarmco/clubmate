@@ -10,6 +10,7 @@ struct SDUIDispatch: Sendable, Equatable {
     var workspaceID = ""
     var sink: UIEventSink = { _ in .success(.null) }
     var banner: EventBanner?
+    var menuClient: (@MainActor @Sendable (_ action: String, _ item: String) -> Bool)?
 
     nonisolated static func == (lhs: SDUIDispatch, rhs: SDUIDispatch) -> Bool {
         lhs.slot == rhs.slot && lhs.workspaceID == rhs.workspaceID && lhs.banner === rhs.banner
@@ -29,6 +30,7 @@ struct SDUIDispatch: Sendable, Equatable {
 
     @MainActor
     func choose(_ entry: SDUIMenuEntry, item: String, in node: SDUINode) {
+        if let action = entry.clientAction, menuClient?(action, item) == true { return }
         guard let message = entry.confirm else { return self(node, .named(entry.action, .string(item))) }
         Task {
             if await Confirmation.ask(message, action: entry.label, destructive: true) { self(node, .named(entry.action, .string(item))) }
@@ -45,6 +47,11 @@ enum HeldKeys {
         }
         guard let event = NSApp.currentEvent, ButtonNodeView.mouseEvents.contains(event.type) else { return nil }
         return names(event.modifierFlags)
+    }
+
+    static var option: Bool {
+        guard let event = NSApp.currentEvent, ButtonNodeView.mouseEvents.contains(event.type) else { return false }
+        return event.modifierFlags.contains(.option)
     }
 
     static func names(_ flags: NSEvent.ModifierFlags) -> [String]? {
@@ -87,6 +94,7 @@ struct FocusTarget: Equatable {
 final class FocusRouter {
     private(set) var pending: FocusTarget?
     @ObservationIgnored private var serial = 0
+    @ObservationIgnored var main: String?
 
     static let nodeWait = Duration.milliseconds(1500)
 
@@ -104,7 +112,8 @@ final class FocusRouter {
 
     func requestMain(from slot: String) {
         guard let dot = slot.lastIndex(of: ".") else { return }
-        request(String(slot[..<dot]) + ".main")
+        let main = slot.hasSuffix(".sidebar") ? self.main : nil
+        request((main ?? String(slot[..<dot])) + ".main")
     }
 
     func take(_ slot: String, node: String? = nil) -> Bool {
@@ -223,6 +232,14 @@ extension EnvironmentValues {
         get { self[SidebarSlotKey.self] }
         set { self[SidebarSlotKey.self] = newValue }
     }
+
+    @Entry var sidebarRowPicked: ((String) -> Void)?
+    @Entry var sidebarRowSplit: ((String) -> Void)?
+    @Entry var sidebarSplit: ((SplitContent) -> Void)?
+    @Entry var sidebarTerminals: SidebarTerminals?
+    @Entry var headerDragsWindow = false
+    @Entry var headerLeadingInset: CGFloat = 0
+    @Entry var headerAccessory: HeaderAccessory?
 }
 
 struct SDUIView: View, Equatable {
@@ -238,15 +255,16 @@ struct SDUIView: View, Equatable {
     }
 
     @Environment(EventBanner.self) private var banner: EventBanner?
+    @Environment(\.sduiMenuClientAction) private var menuClient
     @Environment(\.theme) private var theme
 
     private var topInset: CGFloat {
-        slot.hasSuffix(".main") && !["surface", "webview"].contains(node.type) ? theme.gutter : 0
+        slot.hasSuffix(".main") && !["surface", "webview"].contains(node.type) && node.leadingHeader?.bool("compact") != true ? theme.gutter : 0
     }
 
     var body: some View {
         let sheet = node.rootSheet
-        let dispatch = SDUIDispatch(slot: slot, workspaceID: workspaceID, sink: send, banner: banner)
+        let dispatch = SDUIDispatch(slot: slot, workspaceID: workspaceID, sink: send, banner: banner, menuClient: menuClient)
         SDUINodeView(node: sheet == nil ? node : node.withoutSheets)
             .padding(.top, topInset)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -330,6 +348,7 @@ struct SDUINodeView: View, Equatable {
         case "sheet": SheetNodeView(node: node)
         case "permissionCard": PermissionCardNodeView(node: node)
         case "offer": OfferNodeView(node: node)
+        case "toolOffer": ToolOfferCard(node: node)
         case "request.connectRepo": ConnectRepoCardView(node: node)
         case "request.land": LandRequestCardView(node: node)
         case "request.quiz": QuizCardView(node: node)
@@ -388,7 +407,7 @@ enum SDUIGutter {
             false
         case "list", "tree", "table", "header", "crumb", "empty", "graph", "lanes", "runstrip", "composer", "surface", "webview":
             false
-        case "transcript", "message", "plan", "toolCard", "permissionCard", "offer", "request.connectRepo", "request.land", "request.quiz", "repos", "guide.step", "guide.steps", "guide.tour", "guide.strip":
+        case "transcript", "message", "plan", "toolCard", "permissionCard", "offer", "toolOffer", "request.connectRepo", "request.land", "request.quiz", "repos", "guide.step", "guide.steps", "guide.tour", "guide.strip":
             false
         case "button", "progress", "radio":
             false

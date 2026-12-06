@@ -3,13 +3,10 @@ package main
 import (
 	"cmp"
 	"context"
-	"fmt"
 	"path/filepath"
 	"slices"
-	"strings"
 	"time"
 
-	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/internal/cmdid"
 	"clubmate/plugins/internal/editorroot"
 	"clubmate/plugins/internal/gitrepo"
@@ -29,11 +26,6 @@ const (
 	groupOther  = "other"
 	groupHand   = "byHand"
 	groupStale  = "stale"
-
-	taskFolderOne     = "1 folder"
-	taskFoldersFormat = "%d folders"
-	taskWordFormat    = "%d %s"
-	taskStateJoin     = " · "
 )
 
 var worktreeGroups = []string{groupNow, groupLive, groupRecent, groupTask, groupOther, groupHand, groupStale}
@@ -84,45 +76,6 @@ type worktreeSessionRef struct {
 	Status string `json:"status"`
 }
 
-type worktreeTaskRow struct {
-	Session   string   `json:"session"`
-	Slug      string   `json:"slug"`
-	Title     string   `json:"title"`
-	State     string   `json:"state"`
-	Live      bool     `json:"live"`
-	Stale     bool     `json:"stale"`
-	Group     string   `json:"group"`
-	Icon      string   `json:"icon"`
-	Tone      string   `json:"tone,omitempty"`
-	Folders   []string `json:"folders"`
-	Worktrees []string `json:"worktrees"`
-}
-
-type worktreeFolder struct {
-	Path      string          `json:"path"`
-	Name      string          `json:"name"`
-	AddedBy   string          `json:"addedBy,omitempty"`
-	AddedAt   time.Time       `json:"addedAt,omitzero"`
-	AddedAfk  bool            `json:"addedAfk,omitempty"`
-	New       bool            `json:"new"`
-	Worktrees int             `json:"worktrees"`
-	Live      int             `json:"live"`
-	Session   string          `json:"session,omitempty"`
-	Caption   string          `json:"caption,omitempty"`
-	Byline    string          `json:"byline,omitempty"`
-	Summary   string          `json:"summary"`
-	Filter    string          `json:"filter"`
-	Rows      []int           `json:"rows,omitempty"`
-	Sections  []pickerSection `json:"sections,omitempty"`
-}
-
-type worktreesResult struct {
-	Folders   []worktreeFolder  `json:"folders"`
-	Tasks     []worktreeTaskRow `json:"tasks"`
-	Worktrees []worktreeRow     `json:"worktrees"`
-	Picker    worktreePicker    `json:"picker"`
-}
-
 type sessionFact struct {
 	rec  record
 	live bool
@@ -132,15 +85,6 @@ type taskLink struct {
 	owner record
 	look  repoLook
 	repo  taskRepo
-}
-
-func (a *app) worktreesCommand(ctx context.Context, cmd pluginsdk.CommandRun) (worktreesResult, error) {
-	res, err := a.worktreeRows(ctx, cmd.WorkspaceID)
-	if err != nil {
-		return res, err
-	}
-	res.Picker.AddRepos = append(res.Picker.AddRepos, a.addReposActions(ctx, cmd.WorkspaceID, res.Folders)...)
-	return res, nil
 }
 
 func (a *app) codeFolder(ctx context.Context, workspaceID string) string {
@@ -153,7 +97,7 @@ func (a *app) codeFolder(ctx context.Context, workspaceID string) string {
 	return out.Folder
 }
 
-func joinWorktrees(index []gitWorktree, facts []sessionFact, code string, now time.Time) ([]worktreeRow, []worktreeTaskRow) {
+func joinWorktrees(index []gitWorktree, facts []sessionFact, code string, now time.Time) []worktreeRow {
 	rows := make([]worktreeRow, len(index))
 	byPath := make(map[string][]int, len(index))
 	if code == "" && len(index) > 0 {
@@ -181,15 +125,13 @@ func joinWorktrees(index []gitWorktree, facts []sessionFact, code string, now ti
 		}
 	}
 	for i := range rows {
-		look := rows[i].attach(best[i], links)
+		rows[i].attach(best[i], links)
 		rows[i].classify(now)
-		rows[i].describe(look, now)
 	}
-	tasks := worktreeTaskRows(facts, rows, links, now)
 	slices.SortStableFunc(rows, func(x, y worktreeRow) int {
 		return cmp.Or(cmp.Compare(groupRank(x.Group), groupRank(y.Group)), y.lastTouched().Compare(x.lastTouched()))
 	})
-	return rows, tasks
+	return rows
 }
 
 func (w *worktreeRow) attach(fact *sessionFact, links map[string]taskLink) repoLook {
@@ -259,79 +201,6 @@ func taskLinks(facts []sessionFact, now time.Time) map[string]taskLink {
 		}
 	}
 	return links
-}
-
-func worktreeTaskRows(facts []sessionFact, rows []worktreeRow, links map[string]taskLink, now time.Time) []worktreeTaskRow {
-	out := []worktreeTaskRow{}
-	for _, fact := range facts {
-		rec := fact.rec
-		if !ownsTask(rec) {
-			continue
-		}
-		row := worktreeTaskRow{Session: rec.ID, Slug: rec.Task.Slug, Title: rec.Title, State: taskState(rec, now), Group: groupTask, Stale: true, Folders: make([]string, 0, len(rec.Task.Repos))}
-		row.Icon, row.Tone = taskGlyph(rec, now)
-		for _, r := range rec.Task.Repos {
-			row.Folders = append(row.Folders, r.Path)
-		}
-		for _, w := range rows {
-			if w.Task == nil || w.Task.Session != rec.ID {
-				continue
-			}
-			row.Worktrees = append(row.Worktrees, w.Path)
-			row.Live = row.Live || w.Live
-			row.Stale = row.Stale && w.Stale
-			if groupRank(w.Group) < groupRank(row.Group) {
-				row.Group = w.Group
-			}
-		}
-		row.Stale = row.Stale && len(row.Worktrees) > 0
-		if len(row.Worktrees) > 0 || !rec.closed() {
-			out = append(out, row)
-		}
-	}
-	slices.SortStableFunc(out, func(x, y worktreeTaskRow) int { return cmp.Compare(groupRank(x.Group), groupRank(y.Group)) })
-	return out
-}
-
-func taskState(rec record, now time.Time) string {
-	var order []string
-	counts := map[string]int{}
-	for _, e := range rec.repoEntries() {
-		word := lookOf(e, nil, now).word
-		if counts[word] == 0 {
-			order = append(order, word)
-		}
-		counts[word]++
-	}
-	parts := make([]string, 0, len(order)+1)
-	if len(rec.Task.Repos) == 1 {
-		parts = append(parts, taskFolderOne)
-	} else {
-		parts = append(parts, fmt.Sprintf(taskFoldersFormat, len(rec.Task.Repos)))
-	}
-	for _, word := range order {
-		parts = append(parts, fmt.Sprintf(taskWordFormat, counts[word], word))
-	}
-	return strings.Join(parts, taskStateJoin)
-}
-
-func worktreeFolders(w pluginsdk.Workspace, rows []worktreeRow, facts []sessionFact, now time.Time) []worktreeFolder {
-	out := make([]worktreeFolder, 0, len(w.Folders))
-	for i, f := range w.Folders {
-		row := worktreeFolder{Path: f.Path, Name: filepath.Base(f.Path), AddedBy: f.AddedBy, AddedAt: f.AddedAt, AddedAfk: f.AddedAfk, New: !f.Seen}
-		row.Session = openSessionOf(row, rows, facts)
-		row.Caption, row.Byline = folderWords(row, i == 0, now)
-		for _, r := range rows {
-			if r.Repo == f.Path {
-				row.Worktrees++
-				if r.Live {
-					row.Live++
-				}
-			}
-		}
-		out = append(out, row)
-	}
-	return out
 }
 
 func rowsHolding(byPath map[string][]int, worktree string) []int {

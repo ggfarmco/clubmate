@@ -26,7 +26,7 @@ public struct TranscriptFolds: Equatable, Sendable {
 }
 
 public enum TranscriptBlocks {
-    public static let cardTypes: Set<String> = ["permissionCard", "request.land", "request.connectRepo", "request.quiz", "repos", "offer", "card"]
+    public static let cardTypes: Set<String> = ["permissionCard", "request.land", "request.connectRepo", "request.quiz", "repos", "offer", "toolOffer", "card"]
     public static let openFile = "openLocation"
 
     public static func docked(in tree: SDUINode?) -> SDUINode? {

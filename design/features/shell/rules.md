@@ -1,116 +1,197 @@
-# Mac shell — rules (Claude Design shell rounds 1–5 and final set, 5 Dec 2026)
+# Mac shell — rules (Claude Design shell rounds 1–5, final set and redraw, 5 Dec 2026)
 
-> Superseded in part by the design spec `clubmate-notes/superpowers/specs/2026-12-05-mac-shell-design.md` (5 Dec 2026, after Fable's review): where the two differ, the spec wins. The boards are out of date in the places the spec § 15 lists.
+> The design spec `clubmate-notes/superpowers/specs/2026-12-05-mac-shell-design.md` (5 Dec 2026, after Fable's review) wins over this file and over the boards. This file is the written copy of what the boards show now.
 
-Mac only. The iPhone and the iPad stay as they are, and the Mac ↔ phone protocol does not change. Canvas "Clubmate · Session windows" (https://claude.ai/artifact/BaE8wtiAyzXbq1bWVPXYb3, pages shell-seed, shell-r1 … shell-r5, shell-final; chat https://claude.ai/chat/e43ca13b-1415-41a6-949b-6b4144506bac). Brief and rounds: `design/shell-brief/` (`brief.md` is the source of the rulings; `round-1.html` … `round-5.html`; `focus-rules.md`). This file replaces the session-windows rules (`design/features/session-windows/`) for the Mac shell.
+Mac only. The iPhone and the iPad stay as they are. The Mac ↔ phone protocol only gets new fields and one new entry kind (spec § 11). Canvas "Clubmate · Session windows" (https://claude.ai/artifact/BaE8wtiAyzXbq1bWVPXYb3, pages shell-seed, shell-r1 … shell-r5, shell-final, shell-final-2; chat https://claude.ai/chat/e43ca13b-1415-41a6-949b-6b4144506bac). Brief and rounds: `design/shell-brief/`. This file replaces the session-windows rules (`design/features/session-windows/`) for the Mac shell.
 
-The model comes from agterm: one screen with the session's transcript and at most one split, and ⌘J to a second screen with the session's nvim. Tabs, pins and the preview tab of rounds 2–4 are dropped.
+The model comes from agterm: one main pane with at most one split, and ⌘J to a second screen with the session's nvim. Tabs, pins and the preview tab of rounds 2–4 are dropped.
 
-Boards (a PNG next to each `.dc.html`; all on one page in `index.html`, built from `index.json`):
+## Boards
 
-| Board | Shows |
-|---|---|
-| `SF-1-Main-Screen` | 1280 Mate dark: the transcript alone; the split holding an aside (440 pt), a second session, a terminal, Backlog (360 pt); make, replace, ⌘W in the split, ⌘W on the main pane |
-| `SF-2-Scratch-Pairs` | The scratch screen with the sidebar hidden; the ⌃⌘S drawer over it; another session's pair; two sessions sharing one nvim; "Starting nvim…"; ⌘J with an nvim in the main split |
-| `SF-3-Sidebar-Dock-Terminals-Status` | The "Needs you" block (2, 6 → 4 + "2 more", opened, none); worktree marks; the dock with More and "Move to More"; ⌥⌘T on both screens; ⇧⌥⌘T; the "N need you" list |
-| `SF-4-Under-1000-MateLight` | 800 Mate light: main screen, the drawer with the dock, the split at full width, the scratch screen stacked |
-| `SF-5-Components` | Pane header, tree row, dock slot, "Needs you" block, status line, the bottom band, drawer, chat column: states and the roles each part uses, with role swatches in both themes |
-| `SF-6-Rules` | The rules, the focus rules and the keys (this file is the written copy) |
+A PNG is next to each `.dc.html`. All boards are on one page in `index.html`, built from `index.json`.
+
+| Board | Shows | Build parts |
+|---|---|---|
+| `SG-1-Sidebar-NeedsYou` | Sidebar header with the bell; "Needs you" and "Open"; tree; docked rows; dock; states | B, F |
+| `SG-2-StatusLine` | The status line: right part, pane slot, problems, notes, which-key, "N need you" and its list, priority, narrow widths | B |
+| `SG-3-Scratch-Column-States` | Chat column header on the scratch screen; ⌘I; ⌘B steps; nvim not running, starting, exited; exited terminal; ⌘J disabled | C, E |
+| `SG-4-WorktreeRow-Menu-Marks` | Worktree row menu (linked worktree, home, folder), ⌘K, Remove folder sheet, mark tones, terminal list | F, E |
+| `SG-5-Backlog-Task-And-Split` | Backlog picked in the dock, a task in the main pane, a session in the split; ⌘W, ⌥↩, ⌘J | B, D |
+| `SG-6-OfferCard` | The offer card: seven offers, states, browser handoff, narrow places, the row mark | H |
+| `SF-1-Main-Screen` | The transcript alone; the split with an aside, a session, a terminal, Backlog; make, replace, hide, promote | D |
+| `SF-2-Scratch-Pairs` | The scratch screen, the drawer over it, pairs, a shared nvim, "Starting nvim…", ⌘J with an nvim in the split | C |
+| `SF-3-Sidebar-Dock-Terminals-Status` | Sidebar states, marks, dock and More, ⌥⌘T, ⇧⌥⌘T, the "N need you" list | B, E |
+| `SF-4-Under-1000-MateLight` | 800 Mate light: main screen, drawer, split at full width, scratch screen stacked | B5 |
+| `SF-5-Components` | Components, states and roles | all |
+| `SF-6-Rules` | Rules, focus rules and keys on one board | all |
+
+### What the redraw replaced
+
+The SG boards are new. SF-1…SF-6 were edited in place on the same day: the old sidebar (chips "All / Running", newest first, no bell, no docked rows), the old status line, the old chat column header and the old rules are gone from them. For the sidebar read SG-1, for the status line SG-2, for the scratch chat header SG-3, for the row menu and marks SG-4.
+
+### Known differences from the spec (the spec wins)
+
+| Where | Drawn | Build |
+|---|---|---|
+| SF-1 frame 5 | The split shows the Backlog list | The split holds a plugin page: a task page, as SG-5 frame 5 |
+| SF-3, right click on a dock slot | "Move to More", "Move left", "Move right" | "Move to More" on a slot, "Show in dock" in More, "Reset dock" in the More menu; no left and right |
+| SG-4, Remove folder sheet | A sketch with invented counts and layout | The sheet that exists (`docs/agents.md` § Remove folder sheet) |
+| SF-4 | Only step 1 of the narrow drop order | All steps, as SG-2 |
+| SG-3 ⌘I, SG-5 task page, SG-1 Service row | Invented sample content | The content of today's views |
+| SF-6 rule 6 | Says nothing about a doc | Focus rule 6 below |
 
 ## The model
 
 | Point | Ruling |
 |---|---|
 | Sections | Agents, Code, Backlog, Wiki, Graphs, Cron are no longer separate screens. |
-| Window | A sidebar (the picked plugin's tree, with the dock at its foot) and the main area. |
-| Main screen | The transcript of the session selected in the sidebar, with at most one vertical split. No tabs, no pins. |
-| The split | Holds one thing: an aside, another session, a terminal, an nvim, a plugin screen (Backlog, Wiki, a run). The plugin gives its smallest width. Today's aside column is this split. |
-| Make the split | ⌥-click on a sidebar row (or on a worktree mark) puts the thing into the split. When the split is full, it replaces what the split holds; the thing replaced keeps running. |
-| Close the split | ⌘W in the split, or its ×. Focus goes back to the main pane. |
-| ⌘W on the main pane | With a split, the split becomes the main pane. Without one, nothing happens. The session keeps running. |
-| Plain click on a row | Shows the thing on the main screen (a session becomes the selected one). A plain click on the session that is in the split puts focus there. |
-| Scratch screen | ⌘J toggles the selected session's scratch screen: the nvim of its worktree, with this session's chat as a column beside it. ⌘J again goes back. The app sidebar is hidden there; ⌃⌘S shows it as a drawer over it. |
-| Which screen | A "Main · Scratch" switch with ⌘J in the first pane's header. |
-| Pairs | Each session has its own pair. On the scratch screen a click on another session (in the drawer) shows its pair. Two sessions of one worktree share one nvim; only the chat column changes. |
-| Link | The chat column and the nvim on the scratch screen are linked: the chat sees the file open in that nvim and its current review; the composer shows both as chips. A chat on the main screen is not linked. |
-| nvim | One per worktree. It starts only on the user's key or click (⌘J, the "start nvim" mark). A worktree with no running nvim: ⌘J starts it, the pane says "Starting nvim…". ⌘J while an nvim is in the main screen's split moves that nvim to the scratch screen. Leaving the scratch screen stops nothing. |
-| Terminals | A terminal belongs to the worktree. It lives in the split of the screen in front: beside the transcript on the main screen, in place of the chat column on the scratch screen. ⌥⌘T shows or hides the worktree's terminal there and starts one if none runs; ⇧⌥⌘T starts a second one. nvim's own `:terminal` is nvim's business. |
-| Sidebar | The picked plugin's own tree. Agents: the "Needs you" block on top, then the tree by worktree. |
-| "Needs you" block | One row per session that waits for the user, from any worktree, newest first: title, worktree and what it asks. At most 4 rows, then "N more", which opens in place. Gone when nothing waits. The tree's "Needs you" chip and group are gone; "All" and "Running" stay. "Needs you" is the plugin's field (`needsYou`); the Mac never derives it. |
-| Worktree row marks | A mark for the running nvim and one for the running terminals (with a count). Quiet tone = running, not shown; full tone = shown on a screen not in front; grey fill = on the screen in front; accent fill = in the focused pane. A faint "start nvim" mark shows under the pointer and on a selected row. A click on a mark shows it, ⌥-click puts it into the split; several terminals: a short list to pick from. |
-| Dock | At the foot of the sidebar: workspace switcher, 4 plugin slots at a 256 pt sidebar, "⋯ More", New. Every plugin has a slot by default; the rest start in More. Right-click a slot → "Move to More"; in More, right-click → "Show in dock". A plugin's "needs you" dot shows on its slot, or on More. No slot for nvim, terminals or Settings. |
-| Settings | No row and no icon: the app menu, ⌘K and ⌘,. |
-| Status line | Left part empty when all works; it shows one problem at a time (core not answering, a plugin stopped, disk nearly full) with at most one action. "N need you" shows at the left only while the sidebar is hidden or a drawer; a click opens a small list above it (the keys go there, Esc gives them back). The right part (Awake, ⌘/ keys, ⌘K) stays. |
-| Bottom band | The dock row at the sidebar foot and the status line are one band across the full window width: 32 pt high, one top edge, one text baseline (12/20, centred). The panes and the sidebar list end on its top edge (0 gap; the panes keep 8 pt to the window's sides and to each other). Dock part: the sidebar's width, padding 0 6 pt, slots 26 × 28 pt, 2 pt apart, centred (click area the full 32 pt); the picked slot has a 2 pt accent line on the band's bottom edge. Status part: the rest of the width, padding 0 12 pt, items 14 pt apart. With the sidebar hidden the band is all status line and starts at the window's left edge; the drawer's dock row has the band's height and sits on its top edge. At 1280 no stroke on the glass; under 1000 pt a 1 pt hairline on top across the full width. Ruled 5 Dec 2026 after the user saw the dock row and the status line at different heights. |
-| Under 1000 pt | The sidebar is a drawer (⌃⌘S) with the dock at its foot. The split takes the full width, as "aside full page" does today; ⌘W gives the transcript back. The scratch screen puts the chat column under nvim. |
-| Look | Glass ground 80 %, opaque panes, 8 pt gap, 32 pt pane header. Mate dark and Mate light; tokens from `design/tokens/roles.json`. |
-| Restart | The selected session, the split and the screen (main or scratch) come back. An nvim starts again only when its scratch screen is in front, else on ⌘J. Stored on this Mac only. |
+| Window | A sidebar (the picked plugin's tree, the dock at its foot) and the main area. No title bar; the traffic lights are in the first pane header or the sidebar header. |
+| Main pane | The page of the row picked last in a sidebar: a transcript, a Backlog task, a wiki page, a run, a gate, the ask page, the open items queue. Each plugin keeps its own picked row. |
+| Selected session | The session picked last in Agents. It stays selected while the main pane shows another page. |
+| The split | One, vertical, at the right. **Free** content (a session, a terminal, an nvim, a plugin page) stays when another session is selected. **Bound** content (an aside, the Tour, the ask page, the ⌘I context) hides and comes back with its parent. The content gives the smallest width; a narrower split opens it at full width. |
+| Make the split | ⌥-click or ⌥↩ on a row or a mark, ⌥↩ in ⌘K. A full split is replaced; what leaves keeps running. ⌥-click on the selected session swaps main pane and split. |
+| Hide the split | ⌘W in the split, or its ×. Nothing stops. |
+| ⌘W on the main pane | With a session or a plugin page in the split: it becomes the main pane and the status line flashes "Now: ‹title›". Else nothing. On the scratch screen and in the sidebar: nothing. |
+| Plain click on a row | Shows its page in the main pane. A plain click on the session that is in the split puts the keys there. |
+| Scratch screen | The nvim of a worktree with one session's chat as a column (392 pt at 1280). The app sidebar is hidden; ⌃⌘S shows it as a drawer. A "Main · Scratch" switch with ⌘J is in the first pane's header. |
+| Which pair ⌘J shows | The session in the pane with the keys, else the selected session; that session becomes selected. ⌘J again gives the main screen back as it was. |
+| Chat column | The selected session when it is in this worktree, else the session shown there last, else the session picker. |
+| Link | The chat column and the nvim are linked: file and review are chips in the composer. |
+| nvim | One per worktree. It starts only on the user's key or click. Two sessions of one worktree share it. |
+| Terminals | A terminal belongs to the worktree of its start folder. It lives in the split of the screen in front: beside the main pane, or in place of the chat column. |
+| Restart | Screen, picked plugin, picked rows, split content and width come back. Stored on this Mac. |
+
+## Sidebar (SG-1)
+
+- **Width** 256 pt by default, 200…320 pt.
+- **Header:** traffic lights, plugin name, bell with its unread count (⇧⌘I opens the popover); under it the search field. No +: New is in the dock. The bell count is grey (`pressed` fill, `text2`): it counts unread notes.
+- **"Needs you" block** (Agents): section "Needs you", then section "Open". The plugin sets membership and order: the longest wait first. Each section shows 4 rows, then "N more", which opens in place; "Show 4" folds it. The count in the heading is the full number. A section with no rows is gone; with both gone the block is gone. No chips and no "Needs you" group in the tree.
+- **Block look:** one frame (`toneBorder` warning, 8 pt corners). "Needs you" has the `toneBg` warning fill and warning ink; "Open" has no fill and grey glyphs, with a 1 pt warning rule above it. Rows are 40 pt: title, then "‹worktree› · ‹what it asks›" or "‹worktree› · N open". "N more" is a 20 pt row.
+- **Tree:** by worktree, home first, no word "current". A waiting session keeps its row: plain glyph, word "↑ asks". A session with open items has no word. "Closed" is the last tree row. A selected session that is also in the block: the row you came from has the selection, the other copy `selectedIdle` without a bar.
+- **Keys:** j k walk block, tree and docked rows as one list; ↩ opens, ⌥↩ puts into the split.
+- **Hold:** while the pointer is over the sidebar, a change that would move rows waits; the search field shows "N to show".
+- **Docked rows:** Service, Land gates, Graphs. They unfold upward. "2 asking" and "1 to trust" use warning ink; "1 in line" and counts are muted. A 1 pt rule sits between the docked rows and the dock; a second one above the docked rows only when the tree is cut.
+- **Short window:** header, block, docked rows and dock stay; the tree scrolls.
+- **Dock:** workspace switcher (with the unread count of the other workspaces), plugin slots (3 at 200 pt, 4 at 256, 6 at 320), "⋯ More", New. ⌘1…⌘9 pick the Nth plugin in dock order, More included. A pick changes only the sidebar.
+
+## Worktree row (SG-4)
+
+| Row | Menu |
+|---|---|
+| Linked worktree | Start nvim / Show nvim, Open terminal, Terminals… (when some exist), New session in… · Clean up worktrees… · Reveal in Finder |
+| Home (the folder's own row) | Start nvim / Show nvim, Open terminal, Terminals…, New session in… · Clean up worktrees…, Remove from ‹workspace›… (destructive) · Reveal in Finder, Show N stale |
+| A folder that is not a repo and holds some | Start nvim, Open terminal, New session in… · Add repos…, Remove from ‹workspace›… · Reveal in Finder |
+
+- The same actions are in ⌘K: worktree actions under the worktree, folder actions under the folder.
+- Remove from ‹workspace›… removes the whole folder and opens the Remove folder sheet (⌘↩ removes, ⎋ cancels).
+- Stale: merged, or nothing for 30 days (`docs/sdui-protocol.md`).
+- The menu opens on right click and on bare **m** with the cursor on the row (ruled 5 Dec 2026, see Decided). Menu rows have no letter keys: j k, ↩, ⌥↩, ⎋.
+- **Marks:** quiet (`muted`) = running, shown nowhere; full (`fg`) = on a screen not in front; grey fill (`fg` on `selectedIdle`) = on the screen in front; accent fill (`fg` on `selected`) = in the pane with the keys. A faint "start nvim" mark under the pointer and on the selected row. Click shows, ⌥-click puts into the split.
+- **Terminal list:** opens from the terminals mark, also for one terminal: name, running command, rename, restart, close; a terminal an agent made says "by agent". An exited terminal stays in the list and is not counted in the mark. m on a list row opens Show, Put into the split, Rename…, Restart, Close.
+
+## Bottom band and status line (SG-2)
+
+- One band, 32 pt, across the window: the dock row under the sidebar and the status line under the panes, one top edge, one baseline (12/20). Dock part: padding 0 6 pt, slots 26 × 28 pt, 2 pt apart, picked slot with a 2 pt accent line on the bottom edge. Status part: padding 0 12 pt, items 14 pt apart. At 1280 no stroke on the glass; under 1000 pt a 1 pt hairline on top.
+- **Right part, in order:** status slot of the pane with the keys (then a 1 pt rule), bell (only when the sidebar is hidden), mic, Pair iPhone, usage, Awake, ⌘/ keys, ⌘K.
+- **Gone:** TREE / READ / TYPE, the core dot, the agent counts.
+- **Left part,** empty when all works. In order of priority: which-key line (until the next key); a note for 4 s ("Now: ‹title›", "No worktree for this page", "↓ 3 new · G", "Nothing runs here", "Copied as Markdown"); one problem with at most one action; "N need you" (only with the sidebar hidden or a drawer). A problem and "N need you" show side by side. A note covers both.
+- **Problems, worst first:** core stopped (Retry ⌘R); core reconnecting (Retry now) or still starting (Show log ⌘L); a plugin stopped (Restart, no key); disk nearly full (no action).
+- **"N need you":** a click or ⌘K opens a small list above it, plugin order, 40 pt rows; the keys go there; j k move, ↩ shows, ⎋ gives the keys back.
+- **No room:** in this order: usage keeps only "5h 42%"; Pair iPhone becomes an icon; "⌘/ keys" becomes "⌘/"; Awake becomes an icon; usage goes; Pair iPhone goes; "2 need you" becomes "2"; the left text ends with "…". The pane slot, bell, mic and ⌘K never go.
+
+## Scratch screen (SG-3, SF-2)
+
+- **Chat column header** (32 pt): state glyph and title; Stop ⌘. only while a turn runs; Context ⌘I; a button that hides the column. Nothing else.
+- **⌘I** on the scratch screen opens the context view in the column in place of the transcript; the composer stays; ⌘I or ⎋ gives the transcript back. On the main screen it is bound content in the split.
+- **⌘B:** column hidden → show it with the keys; shown without the keys → give it the keys; shown with the keys → back to nvim. ⌘B never hides it.
+- **nvim pane states:** "nvim is not running" with "↩ Start" (a pair reached by picking a session; the chat works); "Starting nvim…" after ⌘J; "nvim exited" with "↩ Restart", and the mark is gone. ↩ acts only while that pane has the keys; a click works from anywhere.
+- **Exited terminal,** in the split or in place of the column: "exited" with "↩ Restart".
+- **⌘J disabled** on a page with no worktree (a run, a gate, a task with no session, a closed session): the switch is at 42 % and the status line says "No worktree for this page". The switch is enabled when ⌘J would work for the pane with the keys; with the keys in the sidebar it follows the main pane.
+
+## Offer card (SG-6, spec § 10.3)
+
+- A new transcript entry. One line above the card: the quiet word "offer" (handoff: "browser handoff · waits for you"). The card: icon, what, where, one button.
+- **Offers:** open a file at a line; show a quickfix list; open a review; show a terminal in the split; go to a place; open the scratch screen of a new worktree; browser handoff.
+- **Key:** ↩ with the transcript bar on the card; a click on the button does the same. While the composer has the keys, the button prints "⎋ ↩".
+- **States:** offered; bar on it (accent button with ↩); used (one quiet line: "Opened auth/login.go:31 · 14:02"); not possible (dashed, no button, the reason).
+- **Browser handoff** blocks the agent: warning tone, "Take over", then "taken over", then "done" or "no human" after the timeout. Only this offer is in "Needs you".
+- **Row mark:** a muted 12 pt arrow in a ring at the right of the session row while an offer waits. It goes when the last offer is used or not possible, or when the user sends the next message there. No count, no tone, no sound.
 
 ## Focus rules
 
-Accepted by the user (ask-7), from `design/shell-brief/focus-rules.md` § 1, adapted to this model. Its § 2 cases table is the check list where it still fits.
+Accepted by the user (ask-7), adapted to this model and to the review. The cases table of `review-fable.md` § "Cases with no answer now" is the check list.
 
-1. **One place has the keys.** The keyboard is in one pane or in the sidebar, and only that place has the accent edge.
-2. **Only you move things.** Focus, the screen (main or scratch), the split and the layout change only on the user's click or key on this Mac, and focus then goes to the thing opened.
-3. **Plain shows, ⌥ splits.** A click or ↩ on a row shows the thing on the main screen; with ⌥ it goes into the split, replacing what the split holds.
+1. **One place has the keys.** One pane or the sidebar, and only that place has the accent edge (in the sidebar: the cursor ring).
+2. **Only you move things.** Focus, screen, split and layout change only on the user's click or key on this Mac.
+3. **Plain shows, ⌥ splits.**
 4. **One thing, one place.** A session, a terminal and an nvim each show in one place at a time.
-5. **Close gives focus back.** Closing the split, a popup, the drawer or the palette, and leaving the scratch screen, return focus to the place it was in before. Nothing stops running.
-6. **Others ask in their own pane.** An agent, a cron job, a trigger, a graph or the phone only writes in its own session: a card in its transcript, a mark on its row and the dock. Nothing opens and no focus moves. An agent request for a review, a file, a terminal, `ui_focus`, a worktree switch or a browser handoff becomes a card with one key in its transcript; the tool replies `offered`. A doc that waits opens only on the user's key (↩ on the card or the "▤ doc" chip); a doc that opens at once does not take the keys while the composer has text.
-7. **A restart changes nothing.** See Restart above.
+5. **Close gives focus back.** Nothing stops running.
+6. **Others ask in their own pane.** An agent, a cron job, a trigger, a graph or the phone only writes in its own session: a card in its transcript and a mark. An agent request for a review, a file, a terminal, `ui_focus`, a worktree switch or a browser handoff is an offer card; the tool replies `offered` (`browser_handoff` still blocks). A doc that waits opens only on the user's key; a doc opens at once only when the caller's pane has the keys and the composer is empty.
+7. **A restart changes nothing.** An nvim starts again only when its scratch screen is in front; an nvim in the split shows "↩ Start".
 
-Also ruled: picking a plugin in the dock (click or ⌘1…⌘9) puts the keys in its tree; Esc gives them back to the pane. j k in the tree only move the cursor; no pane opens.
+Also ruled: picking a plugin in the dock puts the keys in its tree, Esc gives them back to the pane; j k in a tree only move the cursor. An automatic handoff puts the successor in the place of the old session.
 
 ## Keys
 
-Checked against `docs/shortcuts.md` on 5 Dec 2026. "Changed" keys need `docs/shortcuts.md` updated in the commit that rebinds them.
+`docs/shortcuts.md` changes in the commit that rebinds a key.
 
 | Key | Does | Mark |
 |---|---|---|
-| ⌘J | Scratch screen of the selected session, and back. A menu key, so it works from nvim and terminals. Today: Switch Popup Focus | changed |
-| ⇧⌘J | Switch Popup Focus (moved from ⌘J). Free today | changed |
-| ⌘1…⌘9 | Pick dock slot 1…9 (only the slots shown in the dock); the keys go to its tree. Today: sections | changed |
-| ⌥⌘T | The worktree's terminal in the split of the screen in front: show or hide; start one if none runs. Free today | new |
-| ⇧⌥⌘T | A second terminal of the worktree. Free today | new |
-| ⌘W | In the split: close it. On the main pane with a split: the split becomes the main pane; without one: nothing. Today: depends on the section | changed |
-| ⌥-click on a row or a mark | Into the split | new |
-| ⌃⌘S | Sidebar; the drawer on the scratch screen and under 1000 pt | in use, same meaning |
-| ⌃⌘1…⌃⌘9 | Numbered sessions | in use, same meaning |
-| ⌃⌘↑ ⌃⌘↓ | Previous, next session | in use, same meaning |
-| ⌃⌘J ⌃⇧⌘J | Next, previous session that needs you | in use, same meaning |
-| ⌘\ ⇧⌘\ | Ask aside (opens in the split); aside full page or beside | in use, same meaning |
-| ⌥⌘← ⌥⌘→ ⌥⌘↑ ⌥⌘↓ | Named panes in Agents; the split is one of them | in use, same meaning |
-| ⌘B | Chat; on the scratch screen the chat column | in use, same meaning |
-| ⌘K, ⌘N, ⌃⌘N, ⌥-click on + | Palette; new session; New session in… | in use, same meaning |
-| ⌘, ⌥⌘A ⌘/ | Settings; keep awake; keys | in use, same meaning |
+| ⌘J | Scratch screen and back; menu key | changed |
+| ⇧⌘J | Switch Popup Focus | changed |
+| ⌘1…⌘9 | Nth plugin in dock order, More included; opens the drawer when the sidebar is hidden | changed |
+| ⌘N | New session in the selected session's worktree; the plugin's "new" while its tree has the keys | changed |
+| ⌘W | See the model | changed |
+| ⌘B | Scratch: the three steps; Wiki chat as today | changed |
+| ⌃⌘S | Sidebar; the drawer on the scratch screen and under 1000 pt, any plugin | changed |
+| ⌘/ | Keys of the pane; now a menu key | changed |
+| ⌥⌘← ⌥⌘→ | Pane left or right, at the left edge the sidebar; now menu keys | changed |
+| ⌥⌘T, ⇧⌥⌘T | Worktree terminal: show or hide; one more | new |
+| ⌥↩, ⌥-click | Into the split | new |
+| ⌥⌘⌫ | Close the session, aside or terminal with the keys | in use, same meaning |
+| m | Tree row or terminal list row under the cursor: its menu | new (ruled 5 Dec 2026) |
+| ↩ on an offer card | Runs the offer | in use, same meaning |
+| ⌘I, ⌘., ⇧⌘I, ⌘R, ⌘L, ⌥Space | Context; stop; notifications; retry core; show log; voice | in use, same meaning |
+| ⌃⌘1…⌃⌘9, ⌃⌘↑ ⌃⌘↓, ⌃⌘J ⌃⇧⌘J, ⌥O | Sessions; now with any plugin and on the scratch screen | in use, same meaning |
+| ⌘\ ⇧⌘\ | Ask aside (for the session in the main pane; elsewhere that session becomes main first); full page or beside | in use, same meaning |
+| ⌥⌘↑ ⌥⌘↓, ⌃K ⌃J, Esc | Transcript and composer of the column; step out (to the tree only when the sidebar is on screen) | in use, same meaning |
+| ⌘K, ⌃⌘N, ⌘, ⌥⌘A | Palette; New session in…; Settings; keep awake | in use, same meaning |
 
-Not used by this model (proposed in rounds 2–4 for tabs and moves, left free): ⌥⌘1…⌥⌘9, ⌥⌘E, ⌥⇧⌘E, ⌥⌘N, ⌥⇧⌘N, ⌥⌘P, ⌥⌘\, ⌥⇧⌘\, ⌥⇧⌘ arrows, ⌥⌘↩, ⇧⌘T, ⇧⌘W, ⌥⌘[, ⌥⌘].
+Not used by this model, left free: ⌥⌘1…⌥⌘9, ⌥⌘E, ⌥⇧⌘E, ⌥⌘N, ⌥⇧⌘N, ⌥⌘P, ⌥⌘\, ⌥⇧⌘\, ⌥⇧⌘ arrows, ⌥⌘↩, ⇧⌘T, ⇧⌘W, ⌥⌘[, ⌥⌘].
+
+## Under 1000 pt (SF-4)
+
+The sidebar is a drawer (⌃⌘S) with the dock at its foot. The split takes the full width; ⌘W gives the main pane back. A pick of another session brings the main pane forward; ⌥⌘→ goes back to the split. The scratch screen puts the chat column under nvim (below 1100 pt). The accent edge is drawn inside the pane.
+
+## Decided (the user, 5 Dec 2026: every drawn default stays)
+
+Nothing here is open. The boards draw these defaults and no redraw is needed for them.
+
+| # | Question | Decision (as drawn) | Not chosen |
+|---|---|---|---|
+| 1 | Place of the pane slot in the status line | First in the right part, so mic, Pair iPhone and usage never move | Between usage and Awake |
+| 2 | Hide the scratch chat column by keyboard | A ⌘K command, no key | A new key |
+| 3 | ⌘I on the scratch screen | In the chat column, in place of the transcript | A popover over the column header |
+| 4 | Key for the row menu | Bare m, free in `docs/shortcuts.md` | Right click and ⌘K only |
+| 5 | "Remove from ‹workspace›…" | Only on the folder's own row | On every worktree row of the folder |
+| 6 | Mark of a waiting offer (focus rule 6 says "row and dock") | Row only; gone on use, when not possible, or on the next message; the dock dot stays for "Needs you" | A dock mark too |
+| 7 | ⌘J with the keys on a task with no session while a session is selected (spec § 4.2 and case 8 against the words of § 4.3) | Disabled with the note | Shows the selected session's pair |
+
+The three board differences in "Known differences from the spec" above stay as listed: the spec wins, and the boards change on the next designer round (backlog #1671).
+
+## Decided by default (no user question, kept by the same ruling)
+
+- A note covers a problem for 4 s; a problem and "N need you" show side by side.
+- After ⌘J from a session in the split, ⌘J back shows the main screen as it was.
+- Esc from the composer puts the transcript bar on the newest block, as today.
+- Two terminals: ⌥⌘T shows the one used last. The label that folds "N more" is "Show 4". Backlog's smallest width is drawn at 360 pt; the plugin sends the real one.
+- The drawer's shadow and scrim and the permission card's fill get new roles in `design/tokens/roles.json` when the shell is built (colour-token goal #1032).
+
+## Roles
+
+SF-5 maps the roles to `cm.css`: surface1–3 = `--s1`…`--s3`, border = `--bd`, borderStrong = `--bd2`, hover = `--hov`, pressed = `--prs`, selectedIdle = `--seli`, selected = `--sel`, toneBg = `--ac-bg`/`--ok-bg`/`--wa-bg`/`--er-bg`, toneBorder = `--*-bd`, faint = `--t4`, muted = `--t3`, text2 = `--t2`, ink = each tone's `-i`, on = `--on-ac`. Look: glass ground 80 %, opaque panes, 8 pt gap, 32 pt pane header; Mate dark and Mate light from `design/tokens/roles.json`.
 
 ## Dropped on the way
 
-- Rounds 1–4: one sidebar of open things (B1–B3), screens as tabs, pinned screens, the preview tab, "bring" as a move between tabs, the tab strip with its overflow. The user (after round 4): the tab scheme "looks complex and not clear".
+- Rounds 1–4: one sidebar of open things, screens as tabs, pinned screens, the preview tab, "bring" as a move between tabs. The user (after round 4): the tab scheme "looks complex and not clear".
 - Session windows (`design/features/session-windows/`): cards in several windows, the move menu, splits in two directions.
-
-## Open points
-
-The designer drew these where no ruling exists; each is open for the user:
-
-- **⌘W on the main pane when the split holds no session.** The ruling ("the split becomes the main pane") is drawn for a session in the split. With a terminal, an aside or Backlog in the split, the main pane would stop being a transcript. Does ⌘W do nothing then?
-- **Two terminals:** ⌥⌘T shows the one used last; a click on the terminal mark opens a short list (SF-3).
-- **The label that closes "N more"** in the "Needs you" block: drawn as "Show 4".
-- **Backlog's smallest width:** drawn at 360 pt (the designer's number); the plugin sends the real one.
-- **Roles for values with none:** the drawer's shadow and scrim (`cm.css` `--sh`, `--scrim`) and the permission card's fill in the transcript have no role in `design/tokens/roles.json`.
-
-Changed by the designer beyond the rulings (accept or revert when building):
-
-- The "Needs you" block uses the warning `toneBg` and `toneBorder` roles (rounds 4 and 5 used a lighter warning mix that has no role).
-- Under 1000 pt the pane with the keys has its accent edge drawn just inside its bounds, because a flat sheet has no card edge.
-- With the bottom band (5 Dec 2026): the status line text went from 11 pt to 12 pt, so it shares the baseline of the workspace name; at 1280 the dock row lost its own top border (one alignment edge, no stroke on the glass).
-
-The role mapping on SF-5 (surface1–3 = `--s1`…`--s3`, border = `--bd`, borderStrong = `--bd2`, hover = `--hov`, pressed = `--prs`, selectedIdle = `--seli`, selected = `--sel`, toneBg = `--ac-bg`/`--ok-bg`/`--wa-bg`/`--er-bg`, toneBorder = `--*-bd`, faint = `--t4`, muted = `--t3`, text2 = `--t2`, ink = each tone's `-i`, on = `--on-ac`) was checked against `cm.css` and `roles.json` (same mixes) on 5 Dec 2026.
-
-### Decided by the orchestrator (5 Dec 2026, defaults, no user question)
-
-- ⌘W on the main pane: with a session in the split, the split becomes the main pane; with anything else in the split (terminal, aside, plugin screen), ⌘W does nothing; the main pane is always a transcript.
-- Two terminals, the "Show 4" label and Backlog's 360 pt stay as drawn; the plugin sends its real smallest width.
-- The drawer's shadow and scrim and the permission card's fill get new roles in `design/tokens/roles.json` when the shell is built (colour-token goal #1032).
-- Both designer changes are accepted: the "Needs you" block uses the warning `toneBg`/`toneBorder` roles; under 1000 pt the accent edge is drawn inside the focused pane.

@@ -51,7 +51,13 @@ public enum AppShortcuts {
     public static let openHome = Shortcut("app.open-home", ["cmd+shift+h"], "Open Home")
     public static let openFolder = Shortcut("app.open-folder", ["cmd+o"], "Open Folder…")
     public static let openDoc = Shortcut("app.open-doc", ["cmd+shift+d"], "Open Doc…")
-    public static let switchPopupFocus = Shortcut("app.switch-popup-focus", ["cmd+j"], "Switch Popup Focus", when: "A popup is open")
+    public static let switchPopupFocus = Shortcut("app.switch-popup-focus", ["cmd+shift+j"], "Switch Popup Focus", when: "A popup is open")
+    public static let scratch = Shortcut("app.scratch", ["cmd+j"], "Scratch screen and back: the worktree's nvim and the session's chat; for the session in the pane with the keys, else the selected session")
+    public static let terminal = Shortcut("app.terminal", ["cmd+opt+t"], "Show or hide the terminal of the selected session's worktree")
+    public static let secondTerminal = Shortcut("app.second-terminal", ["cmd+opt+shift+t"], "Start one more terminal in the selected session's worktree")
+    public static let paneLeft = Shortcut("app.pane-left", ["cmd+opt+left"], "Pane on the left; at the left edge, the sidebar")
+    public static let paneRight = Shortcut("app.pane-right", ["cmd+opt+right"], "Pane on the right")
+    public static let keys = Shortcut("app.keys", ["cmd+/"], "Show or hide the keys of the pane with the keys")
     public static let closeSession = Shortcut("app.close-session", ["cmd+opt+delete"], "Close Session")
     public static let close = Shortcut("app.close", ["cmd+w"], "Close terminal session, popup or window")
     public static let palette = Shortcut("app.palette", ["cmd+k"], "Command Palette")
@@ -60,16 +66,16 @@ public enum AppShortcuts {
     public static let fontIncrease = Shortcut("app.font-increase", ["cmd+=", "⌘+"], "Increase font size where focus is")
     public static let fontDecrease = Shortcut("app.font-decrease", ["cmd+-"], "Decrease font size where focus is")
     public static let fontReset = Shortcut("app.font-reset", ["cmd+0"], "Reset font size where focus is")
-    public static let section = Shortcut("app.section", ["⌘1…⌘9"], "Switch to the Nth section in the rail")
+    public static let dockSlot = Shortcut("app.dock-slot", ["⌘1…⌘9"], "Nth plugin in the dock, More counted; the keys go to its tree")
     public static let nextWorkspace = Shortcut("app.next-workspace", ["ctrl+cmd+right"], "Next workspace")
     public static let previousWorkspace = Shortcut("app.previous-workspace", ["ctrl+cmd+left"], "Previous workspace")
-    public static let nextSession = Shortcut("app.next-session", ["ctrl+cmd+down"], "Next agent session", when: "Agents")
-    public static let previousSession = Shortcut("app.previous-session", ["ctrl+cmd+up"], "Previous agent session", when: "Agents")
-    public static let jumpSession = Shortcut("app.jump-session", ["⌃⌘1…⌃⌘9"], "Nth top-level agent session or graph run", when: "Agents")
+    public static let nextSession = Shortcut("app.next-session", ["ctrl+cmd+down"], "Next agent session")
+    public static let previousSession = Shortcut("app.previous-session", ["ctrl+cmd+up"], "Previous agent session")
+    public static let jumpSession = Shortcut("app.jump-session", ["⌃⌘1…⌃⌘9"], "Nth top-level agent session or graph run")
     public static let lastSession = Shortcut("app.last-session", ["ctrl+tab"], "Last agent session, and back", when: "Agents pane focused")
-    public static let nextNeeds = Shortcut("app.next-needs", ["ctrl+cmd+j"], "Next agent session that needs you, oldest first", when: "Agents")
-    public static let previousNeeds = Shortcut("app.previous-needs", ["ctrl+cmd+shift+j"], "Previous agent session that needs you", when: "Agents")
-    public static let openItems = Shortcut("app.open-items", ["opt+o"], "Show or hide the open items queue", when: "Agents")
+    public static let nextNeeds = Shortcut("app.next-needs", ["ctrl+cmd+j"], "Next agent session that needs you, oldest first")
+    public static let previousNeeds = Shortcut("app.previous-needs", ["ctrl+cmd+shift+j"], "Previous agent session that needs you")
+    public static let openItems = Shortcut("app.open-items", ["opt+o"], "Show or hide the open items queue")
     public static let workspaceSwitcher = Shortcut("app.workspace-switcher", ["ctrl+cmd+w"], "Workspace switcher")
     public static let notifications = Shortcut("app.notifications", ["cmd+shift+i"], "Notifications")
     public static let keepAwake = Shortcut("app.keep-awake", ["cmd+opt+a"], "Keep Awake: Until Turned Off, or Turn Off while a choice is active")
@@ -77,7 +83,7 @@ public enum AppShortcuts {
     public static let retry = Shortcut("app.retry", ["cmd+r"], "Retry starting the core", when: "Core didn't start or stopped")
     public static let showLog = Shortcut("app.show-log", ["cmd+l"], "Show the core log", when: "Core slow to start or didn't start")
 
-    public static func section(_ index: Int) -> String {
+    public static func dockSlot(_ index: Int) -> String {
         "cmd+\(index)"
     }
 
@@ -88,7 +94,7 @@ public enum AppShortcuts {
     public static let groups: [ShortcutGroup] = [
         ShortcutGroup(id: "app", title: "App and windows", shortcuts: [
             new, newHomeTerminal, openFolder, openHome, openDoc, close, closeSession, palette, toggleChat, toggleSidebar,
-            fontIncrease, fontDecrease, fontReset, section, nextWorkspace, previousWorkspace, nextSession, previousSession, jumpSession, lastSession, nextNeeds, previousNeeds, openItems, workspaceSwitcher, notifications, keepAwake, retry, showLog,
+            fontIncrease, fontDecrease, fontReset, dockSlot, scratch, terminal, secondTerminal, paneLeft, paneRight, keys, nextWorkspace, previousWorkspace, nextSession, previousSession, jumpSession, lastSession, nextNeeds, previousNeeds, openItems, workspaceSwitcher, notifications, keepAwake, retry, showLog,
             Shortcut("voice.talk", ["opt+space"], "Voice: hold to talk, release to send", when: "While voice is on"),
             Shortcut("voice.confirm", ["return", "esc"], "Voice confirmation: yes, no", when: "Voice panel"),
             Shortcut("voice.cancel", ["esc"], "Cancel the utterance before it is sent", when: "Voice panel, Sending"),
@@ -145,12 +151,9 @@ public enum AppShortcuts {
         ShortcutGroup(id: "agents-panes", title: "Agents panes", shortcuts: [
             Shortcut("agents-panes.step-out", ["esc", "ctrl+["], "Step out: prompt, transcript, tree, back to the prompt; never ends full screen", when: "Agents"),
             Shortcut("agents-panes.stop", ["cmd+."], "Stop the running turn; on a running graph run's page, stop the run", when: "Agents"),
-            Shortcut("agents-panes.tree", ["opt+cmd+left"], "Go to the sessions tree", when: "Agents"),
-            Shortcut("agents-panes.main", ["opt+cmd+right"], "Go to the main pane's prompt; from the main pane, to the aside", when: "Agents"),
             Shortcut("agents-panes.transcript", ["opt+cmd+up", "ctrl+k"], "Go to the transcript of the column you are in", when: "Agents"),
             Shortcut("agents-panes.composer", ["opt+cmd+down", "ctrl+j"], "Go to the prompt of the column you are in", when: "Agents"),
             Shortcut("agents-panes.column", ["ctrl+h", "ctrl+l"], "Column left, right: tree, main pane, aside", when: "Agents"),
-            Shortcut("agents-panes.keys", ["cmd+/"], "Show or hide the keys of the focused pane", when: "Agents"),
         ]),
         ShortcutGroup(id: "transcript", title: "Agent transcript", shortcuts: [
             Shortcut("transcript.move", ["j", "down", "k", "up"], "Next, previous block: prompt, thought, plan, actions, answer, card", when: "Agents, transcript focused"),
@@ -187,13 +190,14 @@ public enum AppShortcuts {
             Shortcut("vscode.keys", ["cmd+w", "cmd+n", "cmd+o", "cmd+p", "cmd+shift+p"], "Go to VS Code: close, new, open, quick open, palette", when: "VS Code focused"),
             Shortcut("vscode.palette", ["cmd+k"], "Stays the Command Palette", when: "VS Code focused"),
             Shortcut("vscode.chat", ["cmd+b"], "Stays Toggle Chat, which does nothing in VS Code", when: "VS Code focused"),
-            Shortcut("vscode.popup", ["cmd+j"], "Stays Switch Popup Focus", when: "VS Code focused"),
+            Shortcut("vscode.scratch", ["cmd+j"], "Stays the scratch screen key", when: "VS Code focused"),
         ]),
     ]
 }
 
 public enum PaneKeysHelp {
-    public static func groups(_ pane: FocusedPane?) -> [ShortcutGroup] {
+    public static func groups(_ pane: FocusedPane?, agents: Bool = true) -> [ShortcutGroup] {
+        guard agents else { return plain(pane) }
         let ids: [String] = switch pane {
         case .tree, .field: ["trees", "agents-panes"]
         case .transcript: ["transcript", "permissions", "agents-panes"]
@@ -201,5 +205,18 @@ public enum PaneKeysHelp {
         default: ["agents-panes"]
         }
         return ids.compactMap { id in AppShortcuts.groups.first { $0.id == id } }
+    }
+
+    private static func plain(_ pane: FocusedPane?) -> [ShortcutGroup] {
+        switch pane {
+        case .tree, .field: return AppShortcuts.groups.filter { $0.id == "trees" }
+        default:
+            let hints = (pane?.hints ?? "").components(separatedBy: " · ").filter { !$0.isEmpty }
+            let shortcuts = hints.enumerated().map { index, hint in
+                let parts = hint.split(separator: " ", maxSplits: 1).map(String.init)
+                return Shortcut("pane.\(index)", [parts[0]], parts.count > 1 ? parts[1] : "")
+            }
+            return shortcuts.isEmpty ? [] : [ShortcutGroup(id: "pane", title: "This pane", shortcuts: shortcuts)]
+        }
     }
 }

@@ -55,7 +55,8 @@ func TestChatPickerTakesFocusOnOpen(t *testing.T) {
 
 	t.Run("cmd+b over Neovim opens the picker focused on the suggestion", func(t *testing.T) {
 		in := in.at(t)
-		in.focusSection("editor-nvim", "editor-nvim.main")
+		in.cm("command", "run", "editor-nvim.start")
+		in.focusPlugin("editor-nvim", "editor-nvim.main")
 		in.key("cmd+b")
 		in.eventually("the picker shows", func() bool { return in.snapshot().main().has("chat/sessions") })
 		in.key("cmd+b")
@@ -71,7 +72,7 @@ func TestChatPickerTakesFocusOnOpen(t *testing.T) {
 	})
 	t.Run("Got it on the Wiki hint gives focus back to the picker", func(t *testing.T) {
 		in := in.at(t)
-		in.focusSection("wiki", "wiki.main")
+		in.focusPlugin("wiki", "wiki.main")
 		in.key("cmd+b")
 		in.eventually("the hint shows over the focused picker", func() bool {
 			return in.snapshot().main().has("barNote/dismiss") && in.suggestionFocused()

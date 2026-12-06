@@ -20,12 +20,8 @@ type Roots struct {
 	current    map[string]string
 	workspaces map[string]pluginsdk.Workspace
 	deleted    map[string]bool
-}
-
-type Target struct {
-	Workspace pluginsdk.Workspace
-	Want      string
-	Switched  bool
+	scratch    map[string]string
+	chosen     map[string]string
 }
 
 type CodeRootArgs struct {
@@ -43,35 +39,60 @@ type RootEvent struct {
 }
 
 func NewRoots() Roots {
-	return Roots{current: map[string]string{}, workspaces: map[string]pluginsdk.Workspace{}, deleted: map[string]bool{}}
+	return Roots{current: map[string]string{}, workspaces: map[string]pluginsdk.Workspace{}, deleted: map[string]bool{}, scratch: map[string]string{}, chosen: map[string]string{}}
 }
 
-func (r Roots) Select(p pluginsdk.Workspace, existing []string, want string) (string, bool, bool, error) {
+func (r Roots) Scratch(workspaceID, root string) {
+	r.scratch[workspaceID] = root
+}
+
+func (r Roots) Seed(workspaceID, root string) {
+	if !r.Seeded(workspaceID) {
+		r.scratch[workspaceID] = root
+	}
+}
+
+func (r Roots) Seeded(workspaceID string) bool {
+	_, ok := r.scratch[workspaceID]
+	return ok
+}
+
+func (r Roots) Choose(workspaceID, folder string) {
+	r.chosen[workspaceID] = folder
+}
+
+func (r Roots) Follow(p pluginsdk.Workspace) (string, bool, bool, error) {
 	if r.deleted[p.ID] {
 		return "", false, false, nil
 	}
+	root := r.scratch[p.ID]
+	if !filepath.IsAbs(root) || !isDir(root) {
+		home, err := Home(p, r.chosen[p.ID])
+		if err != nil {
+			return "", false, false, err
+		}
+		root = home
+	}
 	prev, known := r.current[p.ID]
-	root := ""
-	for _, c := range []string{want, changed(r.workspaces[p.ID], p), prev} {
-		if c != "" && slices.Contains(existing, c) {
-			root = c
-			break
-		}
-	}
-	if root == "" {
-		if len(existing) > 0 {
-			root = existing[0]
-		} else {
-			home, err := os.UserHomeDir()
-			if err != nil {
-				return "", false, false, err
-			}
-			root = home
-		}
-	}
 	r.current[p.ID] = root
 	r.workspaces[p.ID] = p
 	return root, known && prev != root, true, nil
+}
+
+func Home(p pluginsdk.Workspace, folder string) (string, error) {
+	paths := p.Paths()
+	if slices.Contains(paths, folder) && isDir(folder) {
+		return folder, nil
+	}
+	if i := slices.IndexFunc(paths, isDir); i >= 0 {
+		return paths[i], nil
+	}
+	return os.UserHomeDir()
+}
+
+func isDir(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && info.IsDir()
 }
 
 func (r Roots) Current(workspaceID string) (string, bool) {
@@ -98,39 +119,13 @@ func (r Roots) Tracked() []string {
 func (r Roots) Drop(workspaceID string) {
 	delete(r.current, workspaceID)
 	delete(r.workspaces, workspaceID)
+	delete(r.scratch, workspaceID)
+	delete(r.chosen, workspaceID)
 	r.deleted[workspaceID] = true
 }
 
 func (r Roots) Deleted(workspaceID string) bool {
 	return r.deleted[workspaceID]
-}
-
-func Existing(p pluginsdk.Workspace) []string {
-	var out []string
-	for _, r := range p.Roots() {
-		if info, err := os.Stat(r); err == nil && info.IsDir() {
-			out = append(out, r)
-		}
-	}
-	return out
-}
-
-func Resolve(ctx context.Context, h *pluginsdk.Host, workspaceID, path string) (Target, error) {
-	p, err := h.GetWorkspace(ctx, workspaceID)
-	if err != nil {
-		return Target{}, err
-	}
-	folder, root, switched := owner(ctx, p, path)
-	if switched {
-		if p, err = h.SetWorktree(ctx, workspaceID, p.Folders[folder].Path, root); err != nil {
-			return Target{}, err
-		}
-	}
-	t := Target{Workspace: p, Switched: switched}
-	if folder >= 0 && folder < len(p.Folders) {
-		t.Want = p.Folders[folder].Root()
-	}
-	return t, nil
 }
 
 func Want(p pluginsdk.Workspace, folder string) (string, error) {
@@ -148,6 +143,9 @@ func Describe(p pluginsdk.Workspace, root string) CodeRoot {
 			return CodeRoot{Folder: f.Path, Root: root}
 		}
 	}
+	if slices.Contains(p.Paths(), root) {
+		return CodeRoot{Folder: root, Root: root}
+	}
 	return CodeRoot{Root: root}
 }
 
@@ -157,29 +155,24 @@ func PublishMoved(ctx context.Context, h *pluginsdk.Host, p pluginsdk.Workspace,
 	return err
 }
 
-func changed(prev, p pluginsdk.Workspace) string {
-	if !slices.Equal(prev.Paths(), p.Paths()) {
-		return ""
-	}
-	found := ""
-	for i, f := range p.Folders {
-		r := f.Root()
-		if r == prev.Folders[i].Root() {
-			continue
-		}
-		if found != "" {
-			return ""
-		}
-		found = r
-	}
-	return found
-}
-
-func owner(ctx context.Context, p pluginsdk.Workspace, path string) (int, string, bool) {
+func Locate(ctx context.Context, p pluginsdk.Workspace, path string) (int, string) {
 	if !filepath.IsAbs(path) {
-		return -1, "", false
+		return -1, ""
 	}
 	target := gitrepo.Canonical(filepath.Clean(path))
+	if i, f, tree, ok := worktreeOf(ctx, p, target); ok {
+		if f.Selection(tree) == "" {
+			return i, p.Folders[i].Path
+		}
+		return i, f.Mapped(tree)
+	}
+	if i := containing(p.Paths(), target); i >= 0 {
+		return i, p.Folders[i].Path
+	}
+	return -1, ""
+}
+
+func worktreeOf(ctx context.Context, p pluginsdk.Workspace, target string) (int, *gitrepo.Folder, gitrepo.Worktree, bool) {
 	for i, folder := range p.Folders {
 		f, err := gitrepo.OpenFolder(ctx, folder.Path)
 		if errors.Is(err, gitrepo.ErrNotRepo) {
@@ -190,19 +183,12 @@ func owner(ctx context.Context, p pluginsdk.Workspace, path string) (int, string
 			continue
 		}
 		owning := gitrepo.Longest(f.Trees, target)
-		if owning == nil {
+		if owning == nil || !gitrepo.Within(target, f.Mapped(*owning)) {
 			continue
 		}
-		mapped := f.Mapped(*owning)
-		if !gitrepo.Within(target, mapped) {
-			continue
-		}
-		if gitrepo.Canonical(folder.Root()) == mapped {
-			return i, "", false
-		}
-		return i, f.Selection(*owning), true
+		return i, f, *owning, true
 	}
-	return containing(p.Roots(), target), "", false
+	return -1, nil, gitrepo.Worktree{}, false
 }
 
 func containing(roots []string, target string) int {

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -16,6 +17,7 @@ import (
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
+	"clubmate/plugins/internal/cmdid"
 )
 
 const (
@@ -24,12 +26,14 @@ const (
 	sectionID    = "terminals"
 	titlePrefix  = "Terminal "
 	refreshEvery = 2 * time.Second
-	respawnGuard = 10 * time.Second
+	offerLabel   = "Show the terminal “%s”"
+	offerDetail  = "started by this agent · into the split"
 )
 
 var (
 	errUnknownAction = errors.New("unknown action")
 	errUserOnly      = errors.New("command is user-only")
+	errEmptyTitle    = errors.New("empty title")
 )
 
 type closeArgs struct {
@@ -40,10 +44,14 @@ type newArgs struct {
 	Cwd     string   `json:"cwd"`
 	Command []string `json:"command"`
 	Title   string   `json:"title"`
+	Quiet   bool     `json:"quiet"`
+	Root    string   `json:"root"`
 }
 
 type newResult struct {
 	Session string `json:"session"`
+	Offered bool   `json:"offered,omitempty"`
+	ID      string `json:"id"`
 }
 
 type busyResult struct {
@@ -56,7 +64,10 @@ type app struct {
 	known     map[string]string
 	seen      map[string]time.Time
 	rendered  map[string]views
-	respawned map[string]time.Time
+	records   map[string]record
+	published map[string][]instance
+	front     map[string]string
+	clock     int64
 }
 
 type views struct {
@@ -66,7 +77,8 @@ type views struct {
 }
 
 func main() {
-	a := &app{known: map[string]string{}, seen: map[string]time.Time{}, rendered: map[string]views{}, respawned: map[string]time.Time{}}
+	a := &app{known: map[string]string{}, seen: map[string]time.Time{}, rendered: map[string]views{},
+		records: map[string]record{}, published: map[string][]instance{}, front: map[string]string{}}
 	pluginsdk.Main(pluginsdk.Plugin{Init: a.init, UIEvent: a.uiEvent, Command: a.command, BusEvent: a.busEvent})
 }
 
@@ -90,6 +102,9 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 		return err
 	}
 	if _, err := h.Subscribe(ctx, "session.*", ready.Seq); err != nil {
+		return err
+	}
+	if _, err := h.Subscribe(ctx, contract.TopicUIScreen, ready.Seq); err != nil {
 		return err
 	}
 	go every(ctx, refreshEvery, func() { a.refresh(ctx, h) })
@@ -150,65 +165,126 @@ func (a *app) command(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.Comm
 		if err := json.Unmarshal(cmd.Args, &args); err != nil {
 			return nil, fmt.Errorf("terminals.busy args: %w", err)
 		}
-		return busy(ctx, h, cmd.WorkspaceID, args.SessionID)
-	}
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	created := ""
-	switch cmd.ID {
-	case "terminals.new":
-		var args newArgs
-		if len(cmd.Args) > 0 {
-			if err := json.Unmarshal(cmd.Args, &args); err != nil {
-				return nil, fmt.Errorf("terminals.new args: %w", err)
-			}
-		}
-		if len(args.Command) > 0 && (cmd.Agent || cmd.Caller != "") {
-			return nil, fmt.Errorf("%w: terminals.new with command", errUserOnly)
-		}
-		id, err := a.create(ctx, h, cmd.WorkspaceID, args)
+		a.mu.Lock()
+		id, err := a.sessionOf(ctx, h, cmd.WorkspaceID, args.SessionID)
+		a.mu.Unlock()
 		if err != nil {
 			return nil, err
 		}
-		created = id
+		return busy(ctx, h, cmd.WorkspaceID, id)
+	}
+	if cmd.ID == "terminals.new" {
+		return a.newCommand(ctx, h, cmd)
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	switch cmd.ID {
+	case instancesTopic:
+		return a.listInstances(ctx, h, cmd.WorkspaceID)
 	case "terminals.close":
 		var args closeArgs
 		if err := json.Unmarshal(cmd.Args, &args); err != nil {
 			return nil, fmt.Errorf("terminals.close args: %w", err)
 		}
-		if err := a.closeSession(ctx, h, cmd.WorkspaceID, args.SessionID); err != nil {
+		id, err := a.sessionOf(ctx, h, cmd.WorkspaceID, args.SessionID)
+		if err != nil {
+			return nil, err
+		}
+		if err := a.closeSession(ctx, h, cmd.WorkspaceID, id); err != nil {
+			return nil, err
+		}
+	case cmdid.TerminalsRename, cmdid.TerminalsRestart:
+		if err := a.userCommand(ctx, h, cmd); err != nil {
 			return nil, err
 		}
 	default:
 		return nil, fmt.Errorf("%w: command %q", errUnknownAction, cmd.ID)
 	}
-	if err := a.render(ctx, h, cmd.WorkspaceID); err != nil {
+	return nil, a.render(ctx, h, cmd.WorkspaceID)
+}
+
+func (a *app) newCommand(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.CommandRun) (any, error) {
+	var args newArgs
+	if len(cmd.Args) > 0 {
+		if err := json.Unmarshal(cmd.Args, &args); err != nil {
+			return nil, fmt.Errorf("terminals.new args: %w", err)
+		}
+	}
+	agent := cmd.Agent || cmd.Caller != ""
+	if len(args.Command) > 0 && agent {
+		return nil, fmt.Errorf("%w: terminals.new with command", errUserOnly)
+	}
+	quiet := agent || args.Quiet
+	created, title, err := a.add(ctx, h, cmd.WorkspaceID, args, !quiet)
+	if err != nil {
 		return nil, err
 	}
-	if cmd.ID == "terminals.new" {
-		return newResult{Session: created}, h.Focus(ctx, cmd.WorkspaceID, sectionID, mainSlot)
+	if !quiet {
+		return created, h.FocusNode(ctx, cmd.WorkspaceID, sectionID, mainSlot, created.ID)
 	}
-	return nil, nil
+	if cmd.Caller == "" {
+		return created, nil
+	}
+	err = h.RunCommand(ctx, contract.CommandAgentsOffer, cmd.WorkspaceID, contract.OfferRequest{
+		Session: cmd.Caller, Tool: contract.OfferTerminal, Label: fmt.Sprintf(offerLabel, title), Detail: offerDetail, Args: contract.OfferArgs{Terminal: created.ID},
+	}, nil)
+	if err != nil {
+		return nil, fmt.Errorf("terminal %s runs, but its offer failed: %w", created.ID, err)
+	}
+	created.Offered = true
+	return created, nil
+}
+
+func (a *app) add(ctx context.Context, h *pluginsdk.Host, workspaceID string, args newArgs, show bool) (newResult, string, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	created, title, err := a.create(ctx, h, workspaceID, args, show)
+	if err != nil {
+		return newResult{}, "", err
+	}
+	return created, title, a.render(ctx, h, workspaceID)
 }
 
 func (a *app) busEvent(ctx context.Context, h *pluginsdk.Host, _ string, ev pluginsdk.Event) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	if ev.Topic == contract.TopicUIScreen {
+		a.screen(ctx, h, ev)
+		return
+	}
 	workspaceID, err := a.eventWorkspace(ev)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "terminals:", ev.Topic, err)
 		return
 	}
+	if ev.Topic == contract.TopicSessionRemoved {
+		var gone contract.SessionGone
+		if err := json.Unmarshal(ev.Payload, &gone); err == nil && workspaceID != "" {
+			if err := a.dropRecord(ctx, h, gone.ID); err != nil {
+				fmt.Fprintln(os.Stderr, "terminals: forget:", err)
+			}
+		}
+	}
 	if workspaceID == "" {
 		return
 	}
-	if ev.Topic == contract.TopicSessionExited {
-		if err := a.respawn(ctx, h, workspaceID, ev); err != nil {
-			fmt.Fprintln(os.Stderr, "terminals: respawn:", err)
-		}
-	}
 	if err := a.render(ctx, h, workspaceID); err != nil {
 		fmt.Fprintln(os.Stderr, "terminals: render:", err)
+	}
+}
+
+func (a *app) screen(ctx context.Context, h *pluginsdk.Host, ev pluginsdk.Event) {
+	var screen contract.UIScreen
+	if err := json.Unmarshal(ev.Payload, &screen); err != nil {
+		fmt.Fprintln(os.Stderr, "terminals:", ev.Topic, err)
+		return
+	}
+	changed, err := a.used(ctx, h, screen)
+	if err == nil && changed {
+		err = a.render(ctx, h, screen.Workspace)
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "terminals: screen:", err)
 	}
 }
 
@@ -222,6 +298,8 @@ func (a *app) eventWorkspace(ev pluginsdk.Event) (string, error) {
 		var deleted contract.WorkspaceDeleted
 		err := json.Unmarshal(ev.Payload, &deleted)
 		delete(a.rendered, deleted.Workspace)
+		delete(a.published, deleted.Workspace)
+		delete(a.front, deleted.Workspace)
 		return "", err
 	case contract.TopicSessionExited:
 		var exited contract.SessionExited
@@ -243,7 +321,7 @@ func (a *app) eventWorkspace(ev pluginsdk.Event) (string, error) {
 func (a *app) act(ctx context.Context, h *pluginsdk.Host, ev pluginsdk.UIEvent) error {
 	switch ev.Action {
 	case "new":
-		_, err := a.create(ctx, h, ev.WorkspaceID, newArgs{})
+		_, _, err := a.create(ctx, h, ev.WorkspaceID, newArgs{}, true)
 		return err
 	case "select":
 		var id string
@@ -263,20 +341,35 @@ func (a *app) act(ctx context.Context, h *pluginsdk.Host, ev pluginsdk.UIEvent) 
 	return fmt.Errorf("%w: %q", errUnknownAction, ev.Action)
 }
 
-func (a *app) create(ctx context.Context, h *pluginsdk.Host, workspaceID string, args newArgs) (string, error) {
+func (a *app) create(ctx context.Context, h *pluginsdk.Host, workspaceID string, args newArgs, show bool) (newResult, string, error) {
 	title := args.Title
 	if title == "" {
 		sessions, err := h.ListSessions(ctx, workspaceID, true)
 		if err != nil {
-			return "", err
+			return newResult{}, "", err
 		}
 		title = titlePrefix + strconv.Itoa(maxNumber(sessions)+1)
 	}
-	id, err := a.spawn(ctx, h, workspaceID, title, args.Cwd, args.Command)
+	w, err := h.GetWorkspace(ctx, workspaceID)
 	if err != nil {
-		return "", err
+		return newResult{}, "", err
 	}
-	return id, h.StorageSet(ctx, selectedKey(workspaceID), id)
+	s, err := a.spawn(ctx, h, workspaceID, title, cmp.Or(args.Cwd, args.Root), args.Command)
+	if err != nil {
+		return newResult{}, "", err
+	}
+	r := record{ID: s.ID, Root: rootOf(w.Paths(), s.Cwd), ByAgent: !show}
+	if show {
+		r.LastUsed = a.stamp()
+	}
+	if err := a.saveRecord(ctx, h, s.ID, r); err != nil {
+		return newResult{}, "", err
+	}
+	created := newResult{Session: s.ID, ID: r.ID}
+	if !show {
+		return created, title, nil
+	}
+	return created, title, h.StorageSet(ctx, selectedKey(workspaceID), s.ID)
 }
 
 func (a *app) restart(ctx context.Context, h *pluginsdk.Host, workspaceID string) error {
@@ -296,46 +389,24 @@ func (a *app) restart(ctx context.Context, h *pluginsdk.Host, workspaceID string
 	return err
 }
 
-func (a *app) respawn(ctx context.Context, h *pluginsdk.Host, workspaceID string, ev pluginsdk.Event) error {
-	var exited contract.SessionExited
-	if err := json.Unmarshal(ev.Payload, &exited); err != nil {
-		return err
-	}
-	now := time.Now()
-	if at, ok := a.respawned[exited.ID]; ok && now.Sub(at) < respawnGuard {
-		return nil
-	}
-	sessions, err := h.ListSessions(ctx, workspaceID, true)
-	if err != nil {
-		return err
-	}
-	idx := slices.IndexFunc(sessions, func(s pluginsdk.Session) bool { return s.ID == exited.ID })
-	if idx < 0 || sessions[idx].State == contract.SessionStateRunning || !loginShell(sessions[idx].Command) {
-		return nil
-	}
-	selected, err := a.selected(ctx, h, workspaceID)
-	if err != nil {
-		return err
-	}
-	id, err := a.replace(ctx, h, workspaceID, sessions[idx], selected)
-	if err != nil {
-		return err
-	}
-	a.respawned[id] = now
-	return nil
-}
-
 func (a *app) replace(ctx context.Context, h *pluginsdk.Host, workspaceID string, old pluginsdk.Session, selected string) (string, error) {
-	id, err := a.spawn(ctx, h, workspaceID, old.Title, old.Cwd, nil)
+	r, err := a.record(ctx, h, workspaceID, old)
 	if err != nil {
 		return "", err
 	}
+	s, err := a.spawn(ctx, h, workspaceID, old.Title, old.Cwd, nil)
+	if err != nil {
+		return "", err
+	}
+	if err := a.saveRecord(ctx, h, s.ID, r); err != nil {
+		return "", err
+	}
 	if old.ID == selected {
-		if err := h.StorageSet(ctx, selectedKey(workspaceID), id); err != nil {
+		if err := h.StorageSet(ctx, selectedKey(workspaceID), s.ID); err != nil {
 			return "", err
 		}
 	}
-	return id, a.removeSession(ctx, h, old)
+	return s.ID, a.removeSession(ctx, h, old)
 }
 
 func (a *app) closeSession(ctx context.Context, h *pluginsdk.Host, workspaceID, id string) error {
@@ -372,21 +443,23 @@ func (a *app) removeSession(ctx context.Context, h *pluginsdk.Host, s pluginsdk.
 		return err
 	}
 	delete(a.seen, s.ID)
-	delete(a.respawned, s.ID)
+	if err := a.dropRecord(ctx, h, s.ID); err != nil {
+		return err
+	}
 	return h.StorageDelete(ctx, bellKey(s.ID))
 }
 
-func (a *app) spawn(ctx context.Context, h *pluginsdk.Host, workspaceID, title, cwd string, command []string) (string, error) {
+func (a *app) spawn(ctx context.Context, h *pluginsdk.Host, workspaceID, title, cwd string, command []string) (pluginsdk.Session, error) {
 	req := pluginsdk.SessionRequest{WorkspaceID: workspaceID, Title: title, Cwd: cwd, Command: command}
 	if tools := pluginsdk.ToolsDir(); tools != "" {
 		req.PathAppend = []string{tools}
 	}
 	s, err := h.CreateSession(ctx, req)
 	if err != nil {
-		return "", err
+		return pluginsdk.Session{}, err
 	}
 	a.known[s.ID] = workspaceID
-	return s.ID, nil
+	return s, nil
 }
 
 func (a *app) render(ctx context.Context, h *pluginsdk.Host, workspaceID string) error {
@@ -405,7 +478,14 @@ func (a *app) renderChanged(ctx context.Context, h *pluginsdk.Host, workspaceID 
 	terminals := make([]terminal, 0, len(sessions))
 	for _, s := range sessions {
 		a.known[s.ID] = workspaceID
-		terminals = append(terminals, terminal{ID: s.ID, Title: s.Title, State: s.State, ExitCode: s.ExitCode, OutputAt: s.OutputAt})
+		r, err := a.record(ctx, h, workspaceID, s)
+		if err != nil {
+			return err
+		}
+		terminals = append(terminals, terminal{ID: s.ID, Title: cmp.Or(r.Title, s.Title), State: s.State, ExitCode: s.ExitCode, OutputAt: s.OutputAt})
+	}
+	if err := a.publish(ctx, h, workspaceID, sessions); err != nil {
+		return err
 	}
 	resolved := resolveSelection(terminals, selected)
 	if resolved != selected {
@@ -534,10 +614,6 @@ func maxNumber(sessions []pluginsdk.Session) int {
 
 func selectedKey(workspaceID string) string {
 	return "selected/" + workspaceID
-}
-
-func loginShell(command []string) bool {
-	return len(command) == 2 && command[1] == "-l"
 }
 
 func bellKey(sessionID string) string {

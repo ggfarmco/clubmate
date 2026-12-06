@@ -76,6 +76,7 @@ type transcriptState struct {
 	askDocs []*askDocState
 
 	openState
+	offerState
 }
 
 type transcriptView struct {
@@ -192,6 +193,8 @@ type entry struct {
 	HeldCalls  []*entry            `json:"heldCalls,omitempty"`
 
 	AskDoc *askDocEntry `json:"askDoc,omitempty"`
+
+	Offer *offerCard `json:"offer,omitempty"`
 
 	Items    []openItem `json:"items,omitempty"`
 	Overflow []int      `json:"overflow,omitempty"`
@@ -697,6 +700,9 @@ func (s *session) apply(e envelope) {
 	case kindPrompt:
 		s.failedTurn = ""
 		s.applyPrompt(e)
+		if e.Actor == actorUser {
+			s.seeOffers()
+		}
 	case kindTurnEnd:
 		s.changesFresh = false
 		if s.ended == nil {
@@ -705,6 +711,7 @@ func (s *session) apply(e envelope) {
 		s.ended[e.Turn] = true
 		s.lastEnd = e.TS
 		s.turnInfo(e.Turn).Ended = true
+		s.endHandoffs(e.Turn, e.TS)
 		s.linkDocs(e.Turn)
 		var p turnEndPayload
 		if json.Unmarshal(e.Payload, &p) == nil {
@@ -779,6 +786,10 @@ func (s *session) apply(e envelope) {
 		s.applyOpenItems(e)
 	case kindOpenChanged:
 		s.applyOpenChanged(e)
+	case kindOffer:
+		s.applyOffer(e)
+	case kindOfferState:
+		s.applyOfferState(e)
 	case kindReviewClosed:
 		s.applyReviewClosed(e)
 	}

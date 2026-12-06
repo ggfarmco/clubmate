@@ -21,6 +21,7 @@ const (
 	actAsideNext   = "asideNext"
 	actAsideKeep   = "asideKeep"
 	actAsideClose  = "asideClose"
+	actAsideHide   = "asideHide"
 	actAsideForked = "asideForked"
 
 	asideFullKey   = "cmd+shift+\\"
@@ -232,6 +233,8 @@ func (a *app) asideAct(ctx context.Context, ev pluginsdk.UIEvent, s *session) er
 			return err
 		}
 		a.focusAfterNode(ev.WorkspaceID, mainSlot, rec.ID+"/composer")
+	case actAsideHide:
+		a.setBeside(ev.WorkspaceID, parent, "")
 	case actAsideClose:
 		a.closeTree(ctx, s)
 		a.setBeside(ev.WorkspaceID, parent, "")

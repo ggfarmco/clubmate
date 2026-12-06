@@ -9,7 +9,6 @@ enum WorkspaceOverlay: Equatable {
     case palette
     case pickFile
     case picker
-    case worktrees
 }
 
 struct PickerRequest {
@@ -29,9 +28,7 @@ final class WorkspaceSession {
     private(set) var picker: PickerRequest?
     private(set) var filePicker: FilePickerModel?
     var thumbnail: NSImage?
-    var autoNewRequest = 0
-    @ObservationIgnored private var autoNewArgs: JSONValue = .null
-    @ObservationIgnored private var terminalWaiting = false
+    @ObservationIgnored private var waitingTerminal: JSONValue?
     var popupPoppedOut = false
     var popupHidden = false
     private(set) var popupFocusRequest = 0
@@ -51,13 +48,6 @@ final class WorkspaceSession {
         report: { [weak self] message in self?.banner.show(message) }
     )
 
-    @ObservationIgnored private(set) lazy var worktreePicker = WorktreePickerModel(
-        run: storeRun,
-        branches: { [weak self] in self?.worktrees.branches ?? [] }
-    )
-    @ObservationIgnored private var worktreePickerClosed = Date.distantPast
-    var worktreePillLeading: CGFloat = 0
-
     @ObservationIgnored private(set) lazy var voice = VoiceController(
         run: storeRun,
         source: VoiceCapture(),
@@ -67,7 +57,8 @@ final class WorkspaceSession {
     )
 
     static let revealCommand = "agents.reveal"
-    private static let pillReopenGuard: TimeInterval = 0.3
+    static let sessionsCommand = "agents.sessions"
+    static let startNvimCommand = "editor-nvim.start"
 
     init(workspaceID: String, legacyChat: LegacyChat? = nil, launchRecord: LaunchRecord? = nil, workspace: @escaping @MainActor () -> Workspace?) {
         self.workspaceID = workspaceID
@@ -109,19 +100,6 @@ final class WorkspaceSession {
         overlay = .picker
     }
 
-    func chooseWorktree() {
-        Task { [weak self] in
-            guard let worktrees = self?.worktrees else { return }
-            await worktrees.load()
-            self?.openPicker("Switch to worktree or branch", source: worktrees.switcherSource) { [weak self] item in
-                self?.pickWorktree(item)
-            }
-            guard let model = self?.picker?.model else { return }
-            await worktrees.loadBranches()
-            model.update(model.query)
-        }
-    }
-
     func chooseDoc() {
         let docs = DocsPicker(run: storeRun)
         openPicker("Open doc", source: docs.source) { [weak self] item in
@@ -154,39 +132,28 @@ final class WorkspaceSession {
         run(CommandInvocation(id: "agents.cleanup-sheet", args: .object(folder.map { ["folder": .string($0)] } ?? [:])))
     }
 
-    func pickWorktree(_ item: PickerItem) {
-        Task { await worktrees.pick(item) }
-    }
-
-    func worktreeMenuOpened() {
-        Task { await worktrees.menuOpened() }
-        Task { await worktreePicker.load() }
-    }
-
-    func toggleWorktreePicker() {
-        if overlay == .worktrees {
-            closeWorktreePicker()
-        } else if Date.now.timeIntervalSince(worktreePickerClosed) > Self.pillReopenGuard {
-            openWorktreePicker()
+    func folderAction(_ action: FolderAction, _ path: String) {
+        switch action {
+        case .cleanUp: askToCleanUp(path)
+        case .addRepos: askToAddRepos(path)
+        case .remove: askToRemoveFolder(path)
+        case .reveal: NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
+        case .nvim, .terminal, .newSession:
+            guard let store, let rowAction = action.rowAction else { return }
+            let event = UIEvent(workspaceId: workspaceID, slot: AgentsSection.sidebarSlot, nodeId: "sessions", action: rowAction, value: .string(RowSplit.worktreePrefix + path))
+            Task { _ = await store.send(event) }
         }
     }
 
-    func openWorktreePicker() {
-        worktreePicker.reset()
-        overlay = .worktrees
+    func chooseBranch(repo: String?) {
         Task {
             await worktrees.menuOpened()
-            worktreePicker.branchesChanged()
+            let title = repo.map { "Switch \(URL(fileURLWithPath: $0).lastPathComponent) to branch" } ?? "Switch branch"
+            openPicker(title, source: worktrees.branchSource(repo: repo)) { [weak self] item in
+                guard let self else { return }
+                Task { await self.worktrees.pick(item) }
+            }
         }
-    }
-
-    func closeWorktreePicker() {
-        worktreePickerClosed = .now
-        close(.worktrees)
-    }
-
-    func openWorktree(_ entry: WorktreeEntry) {
-        Task { await worktrees.open(repo: entry.repo, path: entry.path) }
     }
 
     func switchBranch(_ branch: Branch) {
@@ -203,10 +170,6 @@ final class WorkspaceSession {
         }
     }
 
-    func worktreesChanged() {
-        guard overlay == .worktrees else { return }
-        Task { await worktreePicker.load() }
-    }
 
     func pickFile(_ target: @escaping @MainActor (String) -> Void) {
         filePicker?.cancel()
@@ -239,6 +202,129 @@ final class WorkspaceSession {
         popupFocusRequest += 1
     }
 
+    func toggleScratch() {
+        guard let store else { return }
+        let shell = store.shell
+        let keysSession = keysSession(shell, store: store)
+        let target = shell.screen == .scratch ? nil : ShellRules.scratchTarget(selected: shell.selected, keysSession: keysSession, in: shell)
+        Task {
+            let root = await sessionRoot(target)
+            flash(store.apply(ShellRules.toggleScratch(selected: shell.selected, keysSession: keysSession, rootOf: { $0 == target ? root : nil }, in: store.shell)))
+            guard store.shell.screen == .scratch, let root = store.shell.scratchRoot, shell.screen == .main else { return }
+            if case .failure(let failure) = await store.run(CommandInvocation(id: Self.startNvimCommand, args: .object(["root": .string(root)]))) {
+                banner.show(failure.message)
+            }
+        }
+    }
+
+    var scratchEnabled: Bool {
+        guard let store else { return false }
+        let shell = store.shell
+        return shell.screen == .scratch || ShellRules.scratchTarget(selected: shell.selected, keysSession: keysSession(shell, store: store), in: shell) != nil
+    }
+
+    func pickDock(_ index: Int, plugins: [String]) {
+        guard let store, ready else {
+            if plugins.indices.contains(index - 1) { selectSection(plugins[index - 1]) }
+            return
+        }
+        store.apply(ShellRules.pickPlugin(index: index, dock: DockState(order: store.dockPlugins.map(\.id)), in: store.shell))
+    }
+
+    func closeKey() -> Bool {
+        guard let store else { return false }
+        if store.shell.keys == .split, store.shell.screen == .main {
+            guard store.splitShown != nil else { return false }
+            if store.keysTerminal != nil { store.hideTerminal() } else { store.hideSplit() }
+            return true
+        }
+        let change = ShellRules.closeKey(in: store.shell)
+        guard change.state != store.shell else { return false }
+        flash(store.apply(change))
+        return true
+    }
+
+    func stepPane(_ delta: Int) {
+        store?.stepPane(delta)
+    }
+
+    func toggleTerminal() {
+        guard let store else { return }
+        Task {
+            guard let root = await terminalRoot(store) else { return panes.flash(ShellNote.noWorktreeText) }
+            guard let target = TerminalInstances.target(root: root, shown: store.shownTerminal, in: store.terminals) else { return await startTerminal(root, store) }
+            if target.exited, target.id != store.shownTerminal { await restartTerminal(target.id) }
+            store.toggleTerminal(target.id, root: root)
+        }
+    }
+
+    func newWorktreeTerminal() {
+        guard let store else { return }
+        Task {
+            guard let root = await terminalRoot(store) else { return panes.flash(ShellNote.noWorktreeText) }
+            await startTerminal(root, store)
+        }
+    }
+
+    private func terminalRoot(_ store: WorkspaceUIStore) async -> String? {
+        if store.shell.screen == .scratch { return store.shell.scratchRoot }
+        guard let selected = store.shell.selected else { return lookup()?.folders.first?.path }
+        return await sessionRoot(selected)
+    }
+
+    private func startTerminal(_ root: String, _ store: WorkspaceUIStore) async {
+        if let failure = await store.newTerminal(.object(["root": .string(root)])) { banner.show(failure.message) }
+    }
+
+    func restartTerminal(_ id: String) async {
+        guard let store else { return }
+        if case .failure(let failure) = await store.run(CommandInvocation(id: TerminalsSection.restartCommand, args: .object(["id": .string(id)]))) {
+            banner.show(failure.message)
+        }
+        await store.loadTerminals()
+    }
+
+    func askToRestartTerminal(_ id: String) {
+        Task {
+            guard await allowed(TerminalsSection.close(id).args, busy: TerminalsSection.busyCommand, message: TerminalsSection.busyMessage, action: "Restart") else { return }
+            await restartTerminal(id)
+        }
+    }
+
+    func askToRenameTerminal(_ id: String) {
+        guard let store, let terminal = store.terminal(id) else { return }
+        Task {
+            guard let title = await TextPrompt.ask("Rename Terminal", text: terminal.title, action: "Rename"),
+                  !title.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+            run(CommandInvocation(id: TerminalsSection.renameCommand, args: .object(["id": .string(id), "title": .string(title)])))
+        }
+    }
+
+    func closeKeysTerminal() -> Bool {
+        guard let id = store?.keysTerminal else { return false }
+        closeTerminal(TerminalsSection.close(id))
+        return true
+    }
+
+    private func keysSession(_ shell: ShellState, store: WorkspaceUIStore) -> String? {
+        switch shell.keys {
+        case .main: shell.mainSession
+        case .split: if case .session(let id) = shell.split { id } else { nil }
+        case .scratchColumn: shell.scratchRoot.flatMap { store.scratch[$0]?.session } ?? shell.selected
+        default: nil
+        }
+    }
+
+    private func sessionRoot(_ session: String?) async -> String? {
+        guard let session, case .success(let list) = await store?.run(CommandInvocation(id: Self.sessionsCommand, args: .object([:]))) else { return nil }
+        return list.arrayValue?.lazy.compactMap(\.objectValue).first { $0["id"]?.stringValue == session }?["worktree"]?.stringValue
+    }
+
+    private func flash(_ note: ShellNote?) {
+        guard let note else { return }
+        panes.flash(note.text { [weak self] content in self?.store?.splitTitle(content) ?? "" })
+    }
+
     func closePopup(_ slot: String) {
         guard let store else { return }
         Task {
@@ -267,32 +353,27 @@ final class WorkspaceSession {
 
     func adopt(_ client: CoreClient, _ settings: AppSettings, _ launchCache: LaunchCache) -> WorkspaceUIStore? {
         guard store == nil else { return nil }
-        let store = WorkspaceUIStore(client: client, workspaceID: workspaceID, legacyChat: legacyChat, launchCache: launchCache) { [weak settings] in settings?.ordered($0) ?? $0 }
+        let store = WorkspaceUIStore(client: client, workspaceID: workspaceID, legacyChat: legacyChat, launchCache: launchCache, order: { [weak settings] in settings?.ordered($0) ?? $0 }, homeRoot: { [lookup] in lookup()?.folders.first?.path })
         if let launchSection { store.show(section: launchSection) }
         legacyChat = nil
         self.store = store
-        if terminalWaiting { openTerminal(store) }
+        panes.onSlot = { [weak store] slot in store?.rememberFocus(slot) }
+        if let waitingTerminal {
+            self.waitingTerminal = nil
+            Task { _ = await store.newTerminal(waitingTerminal) }
+        }
         return store
     }
 
     func requestTerminal(cwd: String) {
-        autoNewArgs = .object(["cwd": .string(cwd)])
-        if let store { openTerminal(store) } else { terminalWaiting = true }
-    }
-
-    func takeAutoNewArgs() -> JSONValue {
-        defer { autoNewArgs = .null }
-        return autoNewArgs
-    }
-
-    func clearAutoNewArgs() {
-        autoNewArgs = .null
-    }
-
-    private func openTerminal(_ store: WorkspaceUIStore) {
-        terminalWaiting = false
-        store.show(section: TerminalsSection.id)
-        autoNewRequest += 1
+        let args = JSONValue.object(["cwd": .string(cwd)])
+        guard let store else {
+            waitingTerminal = args
+            return
+        }
+        Task {
+            if let failure = await store.newTerminal(args) { banner.show(failure.message) }
+        }
     }
 
     func run(_ invocation: CommandInvocation?) {
@@ -333,15 +414,20 @@ final class WorkspaceSession {
     }
 
     private func closeAsking(_ close: CommandInvocation, busy: String, message: @escaping (JSONValue) -> String?) {
-        guard let store else { return }
         Task {
-            switch await store.run(CommandInvocation(id: busy, args: close.args)) {
-            case .success(let result):
-                if let message = message(result), !(await Confirmation.ask(message, action: "Close")) { return }
-                run(close)
-            case .failure(let error):
-                banner.show(error.message)
-            }
+            if await allowed(close.args, busy: busy, message: message, action: "Close") { run(close) }
+        }
+    }
+
+    private func allowed(_ args: JSONValue, busy: String, message: (JSONValue) -> String?, action: String) async -> Bool {
+        guard let store else { return false }
+        switch await store.run(CommandInvocation(id: busy, args: args)) {
+        case .success(let result):
+            guard let message = message(result) else { return true }
+            return await Confirmation.ask(message.replacingOccurrences(of: "Close the terminal?", with: "\(action) the terminal?"), action: action)
+        case .failure(let error):
+            banner.show(error.message)
+            return false
         }
     }
 

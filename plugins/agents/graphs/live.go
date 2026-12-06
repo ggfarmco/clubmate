@@ -6,6 +6,8 @@ import (
 	"os"
 	"strings"
 	"time"
+
+	"clubmate/pkg/contract"
 )
 
 const liveEvery = 2 * time.Second
@@ -62,8 +64,8 @@ func (a *app) tickLive(ctx context.Context) {
 	}
 	a.mu.Unlock()
 	for ws := range workspaces {
-		section, err := a.host.SelectedSection(ctx, ws)
-		if err != nil || !liveIn(section) {
+		screen, err := a.host.UIScreen(ctx, ws)
+		if err != nil || !liveIn(screen) {
 			continue
 		}
 		a.mu.Lock()
@@ -73,6 +75,10 @@ func (a *app) tickLive(ctx context.Context) {
 	a.flush(ctx)
 }
 
-func liveIn(section string) bool {
-	return section == "" || section == sectionID || section == agentsSection
+func liveIn(screen contract.UIScreen) bool {
+	switch screen.Section {
+	case "", sectionID, agentsSection:
+		return true
+	}
+	return screen.ShowsPage(sectionID) || screen.HasPrefix(contract.ScreenSession)
 }

@@ -10,7 +10,7 @@ A repo can prepare every new worktree and clean up before one is removed. This a
 
 ## Include list
 
-One path per line, relative to the repo root; empty lines and `#` comments are skipped. Each file is copied from the worktree the new one starts from (`from`, else the current worktree), e.g. `.env` that git does not track. A file already in the new worktree is kept. No globs and no folders; absolute paths, `..` and symlinks are refused and reported in the operation's notice, missing files are skipped. Copying needs no trust.
+One path per line, relative to the repo root; empty lines and `#` comments are skipped. Each file is copied from the worktree the new one starts from (`from`, else the folder's own checkout, home), e.g. `.env` that git does not track. A file already in the new worktree is kept. No globs and no folders; absolute paths, `..` and symlinks are refused and reported in the operation's notice, missing files are skipped. Copying needs no trust.
 
 ## Scripts
 

@@ -175,7 +175,7 @@ func (a *app) listing(ctx context.Context, h *pluginsdk.Host, p pluginsdk.Worksp
 	}
 	a.mu.Unlock()
 	ws.mu.Lock()
-	roots := p.Roots()
+	roots := p.Paths()
 	if !slices.Equal(ws.folders, roots) || !ws.watched(a) {
 		if err := a.rewatch(ctx, h, p.ID, ws); err != nil {
 			ws.mu.Unlock()

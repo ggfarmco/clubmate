@@ -47,7 +47,7 @@ const (
 var (
 	errMainCheckout   = errors.New("cannot remove the main checkout")
 	errUnseenFolder   = errors.New("it was connected while you were away and you haven't seen it yet")
-	errLookFirst      = fmt.Errorf("%w: open the title picker to look at it first", errUnseenFolder)
+	errLookFirst      = fmt.Errorf("%w: look at it first: Seen on the new-folder note in the status line of the Mac window", errUnseenFolder)
 	errFolderCheckout = errors.New("cannot remove the checkout of the workspace folder")
 	errDirtyWorktree  = errors.New("worktree has uncommitted changes")
 	errDiscardRefused = errors.New("only the app discards a worktree's uncommitted changes")
@@ -180,7 +180,7 @@ func prepareNew(ctx context.Context, a *app, h *pluginsdk.Host, workspaceID stri
 	if err != nil {
 		return nil, err
 	}
-	cur := f.currentTree()
+	cur := f.Checkout
 	if err := validBranch(ctx, cur.Path, args.Branch); err != nil {
 		return nil, err
 	}

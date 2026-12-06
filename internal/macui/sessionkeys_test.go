@@ -11,7 +11,7 @@ import (
 
 func TestSessionKeys(t *testing.T) {
 	in := start(t, "macui-session-keys", askScript)
-	in.focusSection("agents", "agents.sidebar")
+	in.focusPlugin("agents", "agents.sidebar")
 	before := in.sessions()
 	in.cm("command", "run", "agents.new")
 	plain := in.added(before)
@@ -36,10 +36,14 @@ func TestSessionKeys(t *testing.T) {
 	assert.Equal(t, []string{"monitor"}, in.key("ctrl+tab"))
 	in.focusIn(spawned.Session)
 
-	in.focusSection("terminals", "terminals.sidebar")
+	in.focusPlugin("terminals", "terminals.sidebar")
 	terminals := in.terminals()
-	in.key("cmd+n")
+	in.cm("command", "run", "terminals.new")
 	in.eventually("a terminal is added", func() bool { return in.terminals() == terminals+1 })
+	in.eventually("the terminal has the keys", func() bool {
+		w := in.snapshot().key()
+		return w != nil && w.Responder == "TerminalSurfaceView"
+	})
 	out, err := in.run("--json", "ui", "key", "ctrl+tab")
 	require.Error(t, err)
 	assert.Contains(t, string(out), "neither a key monitor nor an app command took")

@@ -120,6 +120,7 @@ func (a *app) handoff(ctx context.Context, s *session, args handoffArgs, from st
 	}
 	a.moveChildren(ctx, old.ID, next.snapshot().ID)
 	a.endHandoff(old.ID, next.snapshot().ID)
+	a.publishSuccessor(ctx, old.Workspace, old.ID, next.snapshot().ID)
 	return next, err
 }
 
@@ -203,4 +204,15 @@ func clipRunes(text string, limit int) string {
 		return text
 	}
 	return string(r[:limit]) + "…"
+}
+
+type successorEvent struct {
+	Workspace string `json:"workspace"`
+	Old       string `json:"old"`
+	New       string `json:"new"`
+}
+
+func (a *app) publishSuccessor(ctx context.Context, workspace, old, next string) {
+	_, err := a.host.Publish(context.WithoutCancel(ctx), successorTopic, successorEvent{Workspace: workspace, Old: old, New: next})
+	logError("publish "+successorTopic, err)
 }

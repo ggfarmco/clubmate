@@ -48,7 +48,7 @@
       {"keys": "cmd+shift+k", "action": "Aside: keep it as its own session", "when": "an aside is open"},
       {"keys": "cmd+.", "action": "Stop the running turn (the session header's Stop prints it; in an aside beside its parent, the Stop of the column with focus); on a running graph run's page, stop the run (confirmed)", "when": "Agents, a turn runs or a running run is open in Graphs, from any pane, the prompt too"}
     ],
-    "sections": [{"id": "agents", "title": "Agents", "icon": "sparkles", "order": 25, "opensFirst": true, "slots": ["sheet", "aside"]}, {"id": "agents.graphs", "title": "Graphs", "icon": "point.3.connected.trianglepath.dotted", "order": 37, "rail": false}, {"id": "agents.gates", "title": "Gates", "icon": "checkmark.shield", "order": 38, "rail": false}],
+    "sections": [{"id": "agents", "title": "Agents", "icon": "sparkles", "order": 25, "opensFirst": true, "slots": ["sheet", "aside", "split"]}, {"id": "agents.graphs", "title": "Graphs", "icon": "point.3.connected.trianglepath.dotted", "order": 37, "rail": false}, {"id": "agents.gates", "title": "Gates", "icon": "checkmark.shield", "order": 38, "rail": false}],
     "views": [{"slot": "editor-nvim.chat"}, {"slot": "wiki.chat"}, {"slot": "agents.settings"}],
     "commands": [
       {
@@ -58,7 +58,7 @@
         "remote": true,
         "agent": true,
         "description": "Start an agent session. From an agent session it is your child: it runs in your worktree, with branch in a new worktree .worktrees/<branch> from your HEAD, with repo as that task repo's child. An agent session passes kind and size, and model auto unless the task needs a named model. At most 8 children run or wait at once. Returns {session, worktree} at once: wait with agents_wait, answer its permission requests with agents_permission and pass the user's own answers with agents_answer, never paraphrased. Details: clubmate command describe agents.new",
-        "details": "Start an agent session. Called from an agent session, the new session is its child: it runs in the caller's worktree, starts with the caller's mode, model and effort, without the advisor and with a light profile (docs/agents.md § Approvals), and the caller may answer its permission requests. At most 8 children of one session may be running or waiting at once (\"a session may run at most 8 child sessions at once\"; prompting an idle child counts too). A session an agent starts outside its own tree (another workspace, a cron job or trigger it made) is not its child, and one agent keeps at most 8 of those open (\"an agent may keep at most 8 sessions open outside its own tree\"). With branch, the session runs in a new worktree <main checkout>/.worktrees/<branch> created in the background from the HEAD of the caller's worktree (or the existing branch checked out), without switching the user's workspace; the agent starts once it exists, and if git fails the session's status is error with git's message. With worktree (only the user), it runs in that worktree of a workspace folder, and with branch too in a new or existing branch of that worktree's repo; the workspace does not switch. With repo, a folder of the workspace, it is that task repo's child; called from an agent session the repo must be in its task (agents.task) first, in a worktree of that repo from its default branch: branch feat/<slug> and <repo>/.worktrees/<slug>, unless branch names one. With prompt, sends it as the first turn, marked as coming from the calling agent session. A child with its own branch merges its tested work into the caller's branch in the caller's worktree (only commits when the caller is on the default branch); once merged and clean, Clubmate closes it and removes its worktree and branch. Toward the user, report only the children's questions that need the user's answer; the sidebar shows their status. Answer their permission requests yourself with agents_permission and pass the user's answers with agents_answer, never paraphrased. model, from any caller, is set right after the session starts (a child's too, instead of the caller's model) and keeps it an ordinary session; a model the agent does not offer leaves a notice in its transcript naming the offered ones, and the session runs on its current model. disallowedTools, systemPrompt and mode are accepted only from the voice plugin (anyone else gets \"invalid_params: only the voice plugin may set disallowedTools, systemPrompt or mode\"); a session started with them runs without the user's Claude Code settings (no settings files, CLAUDE.md, auto memory, plugins, hooks or output style; MCP only Clubmate's server), is listed in the Agents sidebar's folded \"Service\" group, and a session it starts is not its child but a top-level session of the user. The plugin's night sessions are service sessions too, started by the plugin itself, never through these arguments. afk sets the session's AFK mode from its first prompt, for any caller; finish its finish mode, from the user only. A session a cron job or trigger starts remembers its id (cronJob or trigger, in agents.sessions and on every agents.turn of it), so a trigger can follow it: on agents.turn match {\"cronJob\":\"cj_…\",\"finished\":true}. Returns {session, worktree} at once; wait for it with agents.wait.\n\nArgs:\n- agent: Agent to run: claude (Claude Code) or codex (Codex through codex-acp, signed in with ChatGPT; no tool call gates, slots, Advisor or Context). Default: the calling session's agent, claude when the user or a plugin starts it. A child of another agent does not inherit the caller's mode, model or effort. A repo with Tool call gates refuses an agent that can't be gated.\n- branch: Branch for a new worktree to run the session in; omit to run in the caller's worktree (or the workspace's first git folder). A new branch made from a caller's worktree on a non-default branch gets that branch as its base: git.land without into lands there, and a base (the parent's branch) gate holds it. An existing branch keeps the base it has, none if it was made with git.\n- model: Model set right after the session starts, e.g. sonnet or fable; for a child too, instead of the caller's model. The session stays an ordinary one. A model the agent does not offer leaves a notice in the session's transcript listing the offered ones, and the same text in startNotice of agents.sessions. auto: Clubmate picks one of the experiment's arms (agents.model-arms, default opus and sonnet) from a hash of the new session's id, so the arms split evenly within every kind × size, except a kind the agent has settled (claude: fix and ui-check start on sonnet, armBy settled); pass auto by default, also for features and fixes, and name a model only when the task needs it (opus for a review, a plan or a spike). An agent without arms (codex) keeps its default model for auto. exp in agents.sessions records {kind, size, arm, armBy}: armBy auto for a picked model, settled for a kind's settled model, caller for one named here, default for auto on an agent without arms.\n- effort: Effort level set right after the session starts, e.g. low, medium, high, xhigh or max (the levels depend on the model); for a child too. Like model, a level the agent does not offer leaves a notice and startNotice.\n- afk: Start the session in AFK mode (true) or not (false) from its first prompt, instead of the AFK default (agents.afk-default, top-level sessions the user starts only; a session an agent starts outside its own tree, e.g. in another workspace, from a cron job or trigger an agent made, or from an agent without a session, starts without AFK unless this is true, and then it is that agent's AFK). A child of an AFK session is in AFK mode anyway.",
+        "details": "Start an agent session. Called from an agent session, the new session is its child: it runs in the caller's worktree, starts with the caller's mode, model and effort, without the advisor and with a light profile (docs/agents.md § Approvals), and the caller may answer its permission requests. At most 8 children of one session may be running or waiting at once (\"a session may run at most 8 child sessions at once\"; prompting an idle child counts too). A session an agent starts outside its own tree (another workspace, a cron job or trigger it made) is not its child, and one agent keeps at most 8 of those open (\"an agent may keep at most 8 sessions open outside its own tree\"). Without worktree, repo and a parent session, the session runs in home (the first git folder's own checkout); only the user's own start without a branch, on the Mac or its CLI, runs in the selected session's worktree when that one is open to it (not a service session or gate reviewer, and the folder exists). With branch, the session runs in a new worktree <main checkout>/.worktrees/<branch> created in the background from the HEAD of the caller's worktree, or of home without a caller (or the existing branch checked out), without switching the user's workspace; the agent starts once it exists, and if git fails the session's status is error with git's message. With worktree (only the user), it runs in that worktree of a workspace folder, and with branch too in a new or existing branch of that worktree's repo; the workspace does not switch. With repo, a folder of the workspace, it is that task repo's child; called from an agent session the repo must be in its task (agents.task) first, in a worktree of that repo from its default branch: branch feat/<slug> and <repo>/.worktrees/<slug>, unless branch names one. With prompt, sends it as the first turn, marked as coming from the calling agent session. A child with its own branch merges its tested work into the caller's branch in the caller's worktree (only commits when the caller is on the default branch); once merged and clean, Clubmate closes it and removes its worktree and branch. Toward the user, report only the children's questions that need the user's answer; the sidebar shows their status. Answer their permission requests yourself with agents_permission and pass the user's answers with agents_answer, never paraphrased. model, from any caller, is set right after the session starts (a child's too, instead of the caller's model) and keeps it an ordinary session; a model the agent does not offer leaves a notice in its transcript naming the offered ones, and the session runs on its current model. disallowedTools, systemPrompt and mode are accepted only from the voice plugin (anyone else gets \"invalid_params: only the voice plugin may set disallowedTools, systemPrompt or mode\"); a session started with them runs without the user's Claude Code settings (no settings files, CLAUDE.md, auto memory, plugins, hooks or output style; MCP only Clubmate's server), is listed in the Agents sidebar's folded \"Service\" group, and a session it starts is not its child but a top-level session of the user. The plugin's night sessions are service sessions too, started by the plugin itself, never through these arguments. afk sets the session's AFK mode from its first prompt, for any caller; finish its finish mode, from the user only. A session a cron job or trigger starts remembers its id (cronJob or trigger, in agents.sessions and on every agents.turn of it), so a trigger can follow it: on agents.turn match {\"cronJob\":\"cj_…\",\"finished\":true}. Returns {session, worktree} at once; wait for it with agents.wait.\n\nArgs:\n- agent: Agent to run: claude (Claude Code) or codex (Codex through codex-acp, signed in with ChatGPT; no tool call gates, slots, Advisor or Context). Default: the calling session's agent, claude when the user or a plugin starts it. A child of another agent does not inherit the caller's mode, model or effort. A repo with Tool call gates refuses an agent that can't be gated.\n- branch: Branch for a new worktree to run the session in; omit to run in the caller's worktree (or the workspace's first git folder). A new branch made from a caller's worktree on a non-default branch gets that branch as its base: git.land without into lands there, and a base (the parent's branch) gate holds it. An existing branch keeps the base it has, none if it was made with git.\n- model: Model set right after the session starts, e.g. sonnet or fable; for a child too, instead of the caller's model. The session stays an ordinary one. A model the agent does not offer leaves a notice in the session's transcript listing the offered ones, and the same text in startNotice of agents.sessions. auto: Clubmate picks one of the experiment's arms (agents.model-arms, default opus and sonnet) from a hash of the new session's id, so the arms split evenly within every kind × size, except a kind the agent has settled (claude: fix and ui-check start on sonnet, armBy settled); pass auto by default, also for features and fixes, and name a model only when the task needs it (opus for a review, a plan or a spike). An agent without arms (codex) keeps its default model for auto. exp in agents.sessions records {kind, size, arm, armBy}: armBy auto for a picked model, settled for a kind's settled model, caller for one named here, default for auto on an agent without arms.\n- effort: Effort level set right after the session starts, e.g. low, medium, high, xhigh or max (the levels depend on the model); for a child too. Like model, a level the agent does not offer leaves a notice and startNotice.\n- afk: Start the session in AFK mode (true) or not (false) from its first prompt, instead of the AFK default (agents.afk-default, top-level sessions the user starts only; a session an agent starts outside its own tree, e.g. in another workspace, from a cron job or trigger an agent made, or from an agent without a session, starts without AFK unless this is true, and then it is that agent's AFK). A child of an AFK session is in AFK mode anyway.",
         "args": {
           "properties": {
             "agent": {"type": "string", "enum": ["claude", "codex"], "default": "claude", "description": "Agent to run: claude (Claude Code) or codex (Codex through codex-acp, signed in with ChatGPT."},
@@ -268,7 +268,7 @@
         "args": {
           "properties": {
             "agent": {"type": "string", "enum": ["claude", "codex"], "description": "Only this agent; omit for every agent."},
-            "root": {"type": "string", "description": "A worktree or repo path: sets blocked on each agent that can't start there; omit for the workspace's current worktree."}
+            "root": {"type": "string", "description": "A worktree or repo path: sets blocked on each agent that can't start there; omit for home, the first git folder's own checkout."}
           }
         }
       },
@@ -277,7 +277,7 @@
         "title": "Places for a new session",
         "hidden": true,
         "remote": true,
-        "description": "Where the user can start a new session in this workspace, for the Mac's New session in… picker and the phone's New session sheet; every word is the plugin's, clients don't sort or reword. Returns {repos: [{repo, name, label, phoneLabel, gated?, reason?, use?, useLabel?}], worktrees: [{path, repo, branch?, label, word?, phoneWord?, current?, detached?, missing?, reason?}], branches: [{repo, name, word}], more: {repo: n}}. repos in the workspace's folder order: repo the folder path, label the Mac section label (\"Worktrees\", \"Worktrees · shop\" with more than one repo, \"· Tool call gates\" added for a gated repo), phoneLabel the phone's (\"In\", \"In · shop\"); in a gated repo reason is why agent can't start there (\"Codex can't run here: ledger has Tool call gates\", or \"No agent can run here: ledger has Tool call gates\") and use, useLabel the agent the Use button picks (the default agent if it can be gated, else the first such agent A-Z). worktrees per repo in the sidebar's group order for worktrees with sessions, then the rest A-Z: path for agents.new worktree, label the branch (the folder name for a detached head), word \"current\" / \"detached\" / \"missing\" and phoneWord \"current on the Mac\" for the current one; a missing one has reason and can't be picked. listGroupKey is the worktree's listGroupKey in agents.sessions (only for a worktree with sessions, and the home), so a client finds the place of a session group without comparing paths. branches: local branches with no worktree, newest commit first, word \"+ worktree\", 5 per repo (more counts the rest) unless query. Read-only.",
+        "description": "Where the user can start a new session in this workspace, for the Mac's New session in… picker and the phone's New session sheet; every word is the plugin's, clients don't sort or reword. Returns {repos: [{repo, name, label, phoneLabel, gated?, reason?, use?, useLabel?}], worktrees: [{path, repo, branch?, label, word?, phoneWord?, current?, detached?, missing?, reason?}], branches: [{repo, name, word}], more: {repo: n}}. repos in the workspace's folder order: repo the folder path, label the Mac section label (\"Worktrees\", \"Worktrees · shop\" with more than one repo, \"· Tool call gates\" added for a gated repo), phoneLabel the phone's (\"In\", \"In · shop\"); in a gated repo reason is why agent can't start there (\"Codex can't run here: ledger has Tool call gates\", or \"No agent can run here: ledger has Tool call gates\") and use, useLabel the agent the Use button picks (the default agent if it can be gated, else the first such agent A-Z). worktrees per repo in the sidebar's group order for worktrees with sessions, then the rest A-Z: path for agents.new worktree, label the branch (the folder name for a detached head), word and phoneWord \"home\" with current true for a folder's own checkout, else \"detached\" / \"missing\"; a missing one has reason and can't be picked. listGroupKey is the worktree's listGroupKey in agents.sessions (only for a worktree with sessions, and the home), so a client finds the place of a session group without comparing paths. branches: local branches with no worktree, newest commit first, word \"+ worktree\", 5 per repo (more counts the rest) unless query. Read-only.",
         "args": {
           "properties": {
             "query": {"type": "string", "description": "Filter branches by this text (case-insensitive), with no limit."},
@@ -636,10 +636,22 @@
         }
       },
       {
+        "id": "agents.select",
+        "title": "Select agent session",
+        "hidden": true,
+        "description": "Select the session in agents.sidebar (its ancestors expand) and render again, without a focus and without a section change; the Mac shell runs it when the user's click or key picks a session for the main pane, the split or the scratch screen. Only the user can run it.",
+        "args": {
+          "properties": {
+            "session": {"type": "string", "description": "Session id."}
+          },
+          "required": ["session"]
+        }
+      },
+      {
         "id": "agents.step",
         "title": "Next agent session",
         "hidden": true,
-        "description": "Select the session `by` rows below the selected one in the Agents sidebar (negative: above), counting only the rows shown and wrapping around, and focus its prompt; the app's Next and Previous Session run it.",
+        "description": "Select the session `by` rows below the selected one in the Agents sidebar (negative: above), counting only the rows shown and wrapping around, and focus its prompt; the session in the Mac's split takes the keys there and the selection stays, and with the keys there the step goes on from it; the app's Next and Previous Session run it.",
         "args": {
           "properties": {
             "by": {"type": "integer", "description": "Rows to move: 1 the next session, -1 the previous one."}
@@ -651,7 +663,7 @@
         "id": "agents.jump",
         "title": "Go to numbered agent session",
         "hidden": true,
-        "description": "Open the row with number `n` in the Agents sidebar and focus its prompt. Numbers 1–9 go to the first nine top-level sessions and graph runs that the sidebar shows, in its order, with its filter, search and folds applied; asides, graph steps, reviewer rows and inbox copies get no number. A graph run opens its page. Only the user can run it; the app's ⌃⌘1…⌃⌘9 and the sidebar's g1…g9 run it.",
+        "description": "Open the row with number `n` in the Agents sidebar and focus its prompt (the session in the Mac's split keeps the selection and gets the keys there). Numbers 1–9 go to the first nine top-level sessions and graph runs that the sidebar shows, in its order, with its filter, search and folds applied; asides, graph steps, reviewer rows and inbox copies get no number. A graph run opens its page. Only the user can run it; the app's ⌃⌘1…⌃⌘9 and the sidebar's g1…g9 run it.",
         "args": {
           "properties": {
             "n": {"type": "integer", "description": "Row number, 1 to 9."}
@@ -663,14 +675,14 @@
         "id": "agents.last",
         "title": "Last agent session",
         "hidden": true,
-        "description": "Open the session or page that was selected in the Agents section before the current one and focus its prompt; a second run goes back. The previous selection is stored and stays after a restart. Refuses with \"no previous session\" when there is none, or when it is closed or deleted. Only the user can run it; ⌃⇥ in the Agents section and gl in the sidebar run it.",
+        "description": "Open the session or page that was selected in the Agents section before the current one and focus its prompt (the session in the Mac's split keeps the selection and gets the keys there); a second run goes back. The previous selection is stored and stays after a restart. Refuses with \"no previous session\" when there is none, or when it is closed or deleted. Only the user can run it; ⌃⇥ in the Agents section and gl in the sidebar run it.",
         "args": {"properties": {}}
       },
       {
         "id": "agents.needs",
         "title": "Next agent session that needs you",
         "hidden": true,
-        "description": "Open the next session that needs you, in the order of `needsRank` in agents.sessions (oldest `needsYouSince` first; asides, graph steps and graph runs included, hidden rows not), after the selected one and wrapping around, and focus its prompt. Refuses with \"nothing needs you\" when none needs you. Only the user can run it; ⌃⌘J, ⇧⌃⌘J and the sidebar's gn, gN run it.",
+        "description": "Open the next session that needs you, in the order of `needsRank` in agents.sessions (oldest `needsYouSince` first; asides, graph steps and graph runs included, hidden rows not), after the selected one (the split's session while it has the keys) and wrapping around, and focus its prompt (the session in the split keeps the selection and gets the keys there). Refuses with \"nothing needs you\" when none needs you. Only the user can run it; ⌃⌘J, ⇧⌃⌘J and the sidebar's gn, gN run it.",
         "args": {
           "properties": {
             "by": {"type": "integer", "description": "1 the next session that needs you, -1 the previous one."}
@@ -1073,12 +1085,6 @@
           },
           "required": ["path"]
         }
-      },
-      {
-        "id": "agents.worktrees",
-        "title": "Worktrees for the picker",
-        "hidden": true,
-        "description": "What the title picker draws, decided here: {folders: [{path, name, addedBy?, addedAt?, addedAfk?, new, worktrees, live, session?, caption?, byline?, summary, filter, rows?, sections?}], tasks: [{session, slug, title, state, live, stale, group, icon, tone?, folders, worktrees}], worktrees: [the git.worktree-index fields + now, live, active?, task?: {session?, title, state}, session?: {id, title, status}, byHand, stale, group, folder, detail, icon, tone?], picker: {placeholder, count?, byFolder, addFolder, addRepos: [{folder, title}], remove, cleanup?, searchHint, searchStale, sections: [{id, title, hint?, rows, shown, fold?, clean?}]}}. group is now, live, recent, task, other, byHand or stale; worktrees come sorted in that order, newest first; rows are indices into worktrees. addRepos has one entry per folder that isn't a git repo and holds a repo, two levels down, that isn't a folder of the workspace yet."
       },
       {
         "id": "agents.archive-plan",
@@ -1571,6 +1577,48 @@
         }
       },
       {
+        "id": "agents.offer",
+        "title": "Post an offer card",
+        "hidden": true,
+        "description": "Put an offer card into a session's transcript: one thing the user can do with one key, in place of an agent moving the Mac. Clubmate's plugins and core call it for an agent's editor_open, editor_quickfix, editor_nvim_review, editor_nvim_terminal, terminal_new, ui_focus, git_worktree_switch, git_worktree_new and browser_handoff. A direct call from an agent session is refused. The object args carries what the user's key needs: {root, path, line, col, exists, title, items, review, terminal, section, slot, node, timeout}. Returns {offer}.",
+        "args": {
+          "properties": {
+            "session": {"type": "string", "description": "Session that gets the card."},
+            "tool": {"type": "string", "enum": ["editor_open", "editor_quickfix", "editor_nvim_review", "terminal_new", "ui_focus", "git_worktree_switch", "git_worktree_new", "browser_handoff"], "description": "Tool the offer stands for; it decides the icon, the button and what the user's key does."},
+            "label": {"type": "string", "description": "What the card offers, e.g. Open auth/login.go:31."},
+            "detail": {"type": "string", "description": "Where, the card's second line."}
+          },
+          "required": ["session", "tool", "label"]
+        }
+      },
+      {
+        "id": "agents.offer-end",
+        "title": "End a browser handoff offer",
+        "hidden": true,
+        "description": "End the browser handoff card of a session with done or no-human; Clubmate's core calls it when the browser_handoff call returns. A direct call from an agent session is refused.",
+        "args": {
+          "properties": {
+            "session": {"type": "string", "description": "Session of the card."},
+            "offer": {"type": "string", "description": "Offer id from agents.offer."},
+            "result": {"type": "string", "enum": ["done", "no-human", ""], "description": "How the handoff ended; anything but done reads as no-human."}
+          },
+          "required": ["session", "offer"]
+        }
+      },
+      {
+        "id": "agents.offer-take",
+        "title": "Take an offer",
+        "hidden": true,
+        "description": "Run the offer of a card: the Mac calls it on the user's key or click. It prepares what the card offers (opens the file or the quickfix list in nvim, selects the review), marks the card used (a browser handoff: taken) and returns {move: {kind: scratch|terminal|place|browser, root, session, terminal, section, slot, node}}, which the Mac applies to its own screen. When the thing is gone the card turns not possible and the reply is {note: the reason}. A used card returns {}. Only the user can run it.",
+        "args": {
+          "properties": {
+            "session": {"type": "string", "description": "Session of the card."},
+            "offer": {"type": "string", "description": "Offer id."}
+          },
+          "required": ["session", "offer"]
+        }
+      },
+      {
         "id": "agents.reviewed",
         "title": "Mark agent session reviewed",
         "hidden": true,
@@ -1788,7 +1836,7 @@
         "id": "agents.doc-gate",
         "title": "Queue a doc for a gated turn",
         "hidden": true,
-        "description": "Only the docs plugin, from an agent's docs.open or docs.present: session is the calling agent session, for the session the doc is for (default session); queued is true while the session's turn runs and its repo has an active Done gate holding its kind; the agents plugin then opens or presents the doc (gated: false) when the turn ends not held or its gate releases it, and drops it when the session closes. For mode open, when session is not the session selected on the Mac, queued and unseen are true: the agents plugin keeps the call in the session's openOnSelect and opens it (gated: false) when the user selects that session.",
+        "description": "Only the docs plugin, from an agent's docs.open or docs.present: session is the calling agent session, for the session the doc is for (default session); queued is true while the session's turn runs and its repo has an active Done gate holding its kind; the agents plugin then opens or presents the doc (gated: false) when the turn ends not held or its gate releases it, and drops it when the session closes. For mode open, unless the Mac's pane of session has the keys and its composer is empty (ui.screen keys and typing), queued and unseen are true: the agents plugin keeps the call in the session's openOnSelect and opens it (gated: false) when the user selects that session.",
         "args": {
           "properties": {
             "session": {"type": "string"}, "for": {"type": "string"}, "path": {"type": "string"},
@@ -1896,7 +1944,7 @@
         "title": "List agent graphs",
         "hidden": true,
         "agent": true,
-        "description": "List the agent graphs in .clubmate/graphs/*.json of your worktree (else of the current worktree of each workspace folder; a repo's main checkout is not looked in from another worktree), the user's own graphs in ~/.clubmate/graphs/*.json shown in every workspace (user: true), not the gate graphs (\"gate\": true, picked only in the Gates sheet), the graphs built into Clubmate (builtin: true; a project file replaces a user or built-in graph of the same name, a user graph a built-in one) and this workspace's graph runs: {graphs: [{name, title?, description?, path, nodes, builtin?, user?, untrusted?, hash?, changed?, trusted?, error?}], runs: [{id, graph, title, status, reason?, turns, maxTurns, startedAt}]}. A graph whose file is invalid has error set. Non-destructive."
+        "description": "List the agent graphs in .clubmate/graphs/*.json of your worktree (else of each workspace folder's own checkout; a repo's main checkout is not looked in from another worktree), the user's own graphs in ~/.clubmate/graphs/*.json shown in every workspace (user: true), not the gate graphs (\"gate\": true, picked only in the Gates sheet), the graphs built into Clubmate (builtin: true; a project file replaces a user or built-in graph of the same name, a user graph a built-in one) and this workspace's graph runs: {graphs: [{name, title?, description?, path, nodes, builtin?, user?, untrusted?, hash?, changed?, trusted?, error?}], runs: [{id, graph, title, status, reason?, turns, maxTurns, startedAt}]}. A graph whose file is invalid has error set. Non-destructive."
       },
       {
         "id": "agents.graph-run",

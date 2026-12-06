@@ -16,7 +16,7 @@ ws() {
   cat "$TDIR/workspace"
 }
 
-focus() {
+focus_plugin() {
   cm command run ui.focus section="$1" ${2:+slot="$2"} >/dev/null
   sleep "${3:-1.5}"
 }
@@ -121,16 +121,17 @@ close_pickers() {
 }
 
 open_code() {
-  focus editor-nvim "" 3
+  cm command run editor-nvim.start >/dev/null
+  focus_plugin editor-nvim "" 3
   close_pickers
   sleep 1
   cm command run editor-nvim.open path="$TREE/internal/notify/notify.go" line=40 >/dev/null
   sleep 2
-  focus editor-nvim editor-nvim.chat 2
+  focus_plugin editor-nvim editor-nvim.chat 2
 }
 
 agents_card() {
-  focus agents
+  focus_plugin agents
   select_in agents.sidebar sessions "$RATE"
   cm ui present "card:$RATE/tool/e1" --workspace "$(ws)" >/dev/null
   sleep 1.5
@@ -167,7 +168,7 @@ pass_dark() {
     fi
   fi
   if wanted x-Failed-Session-1280; then
-    focus agents
+    focus_plugin agents
     select_in agents.sidebar sessions "$MIGRATE"
     snap x-Failed-Session-1280
   fi
@@ -181,32 +182,54 @@ pass_dark() {
     fi
   fi
   if wanted Backlog-1280; then
-    focus backlog
+    focus_plugin backlog
     select_in backlog.sidebar tasks 2
     snap Backlog-1280
   fi
   if wanted Cron-1280; then
-    focus cron
+    focus_plugin cron
     snap Cron-1280
   fi
   if wanted x-Triggers-1280; then
-    focus triggers
+    focus_plugin triggers
     select_in triggers.sidebar triggers "$GRAPH_TRIGGER"
     snap x-Triggers-1280
   fi
   if wanted Graphs-1280; then
-    focus agents.graphs
+    focus_plugin agents.graphs
     snap Graphs-1280
   fi
   if wanted Processes-1280; then
-    focus processes "" 2.5
+    focus_plugin processes "" 2.5
     snap Processes-1280
   fi
-  focus agents
+  focus_plugin agents
   wanted x-Palette && present_snap palette x-Palette window
   wanted x-Switcher && present_snap switcher x-Switcher window
   wanted x-Inbox-popover && present_snap inbox x-Inbox-popover other
   wanted x-Worktree-Picker && present_snap worktree x-Worktree-Picker other
+  return 0
+}
+
+pass_shell() {
+  any_wanted Shell-Main-1280 Shell-Scratch-1280 Shell-Split-1280 Shell-Narrow-800 || return 0
+  relaunch "Kanagawa Wave" -AppleInterfaceStyle Dark || return 1
+  focus_plugin agents
+  select_in agents.sidebar sessions "$RATE"
+  wanted Shell-Main-1280 && snap Shell-Main-1280
+  if wanted Shell-Scratch-1280; then
+    cm ui key cmd+j --workspace "$(ws)" >/dev/null
+    sleep 4
+    snap Shell-Scratch-1280
+    cm ui key cmd+j --workspace "$(ws)" >/dev/null
+    sleep 1.5
+  fi
+  if any_wanted Shell-Split-1280 Shell-Narrow-800; then
+    cm ui click "sessions#$MIGRATE" --keys opt --workspace "$(ws)" >/dev/null
+    sleep 2
+    wanted Shell-Split-1280 && snap Shell-Split-1280
+    wanted Shell-Narrow-800 && snap Shell-Narrow-800 800x800
+  fi
   return 0
 }
 
@@ -223,27 +246,27 @@ pass_light() {
     snap Code-640 640x800
   fi
   if wanted Backlog-640; then
-    focus backlog
+    focus_plugin backlog
     select_in backlog.sidebar tasks 2
     snap Backlog-640 640x800
   fi
   if wanted Triggers-640; then
-    focus triggers
+    focus_plugin triggers
     select_in triggers.sidebar triggers "$GRAPH_TRIGGER"
     snap Triggers-640 640x800
   fi
   if wanted Graphs-640; then
-    focus agents.graphs
+    focus_plugin agents.graphs
     snap Graphs-640 640x800
   fi
   if wanted Processes-640; then
-    focus processes "" 2.5
+    focus_plugin processes "" 2.5
     pid="$(terminal_pid)"
     [[ -n "$pid" ]] && select_in processes.main processes "$pid" select-pid
     snap Processes-640 640x800
   fi
   if wanted x-Approval-Sheet; then
-    focus agents
+    focus_plugin agents
     present_snap approval x-Approval-Sheet other
   fi
   return 0
@@ -253,7 +276,7 @@ pass_settings() {
   local png
   any_wanted Mac-Settings-Remote x-Title-Dot-1280 || return 0
   relaunch "Kanagawa Wave" -NSRequiresAquaSystemAppearance YES --settings-tab remote --remote-fixture || return 1
-  focus agents
+  focus_plugin agents
   cm ui present settings --workspace "$(ws)" >/dev/null
   sleep 2
   wanted Mac-Settings-Remote && snap Mac-Settings-Remote 1280x800 settings
@@ -302,6 +325,7 @@ capture_mac() {
   pass_dark || { mac_fail "dark pass"; return 1; }
   pass_light || { mac_fail "light pass"; return 1; }
   pass_settings || { mac_fail "settings pass"; return 1; }
+  pass_shell || { mac_fail "shell pass"; return 1; }
   stop_instance
   trap - EXIT
   local b

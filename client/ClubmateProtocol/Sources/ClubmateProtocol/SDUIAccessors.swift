@@ -91,8 +91,12 @@ public struct SDUIMenuEntry: Sendable, Equatable, Identifiable {
     public let key: String?
     public let disabled: Bool
     public let divider: Bool
+    public let destructive: Bool
+    public let clientAction: String?
 
     public var id: String { action }
+
+    public var red: Bool { confirm != nil || destructive }
 
     public init?(_ value: JSONValue) {
         guard let fields = value.objectValue, let action = fields["action"]?.stringValue, let label = fields["label"]?.stringValue else { return nil }
@@ -102,6 +106,8 @@ public struct SDUIMenuEntry: Sendable, Equatable, Identifiable {
         key = fields["key"]?.stringValue.flatMap { $0.count == 1 || $0 == "cmd+delete" ? $0 : nil }
         disabled = fields["disabled"]?.boolValue ?? false
         divider = fields["divider"]?.boolValue ?? false
+        destructive = fields["destructive"]?.boolValue ?? false
+        clientAction = fields["clientAction"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }
     }
 }
 
@@ -129,6 +135,10 @@ public struct SDUITreeItem: Sendable, Equatable, Identifiable {
     public let mark: SDUITreeMark?
     public let trail: String?
     public let add: SDUITreeDock.Add?
+    public let block: SDUITreeBlock?
+    public let marks: [SDUIRowMark]
+    public let offer: String?
+    public let thin: Bool
 
     public var id: String { item.id }
 
@@ -177,6 +187,44 @@ public struct SDUITreeItem: Sendable, Equatable, Identifiable {
         mark = fields["mark"].flatMap(SDUITreeMark.init)
         trail = fields["trail"]?.stringValue
         add = SDUITreeDock.Add(fields["add"])
+        block = fields["block"].flatMap(SDUITreeBlock.init)
+        marks = fields["marks"]?.arrayValue?.compactMap(SDUIRowMark.init) ?? []
+        offer = fields["offer"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }
+        thin = fields["thin"]?.boolValue ?? false
+    }
+}
+
+public struct SDUITreeBlock: Sendable, Equatable {
+    public let tone: String
+    public let fill: Bool
+
+    public init?(_ json: JSONValue) {
+        guard let fields = json.objectValue, let tone = fields["tone"]?.stringValue else { return nil }
+        self.tone = tone
+        fill = fields["fill"]?.boolValue ?? false
+    }
+}
+
+public struct SDUIRowMark: Sendable, Equatable, Identifiable {
+    public enum State: String, Sendable {
+        case quiet, full, front, keys, start
+    }
+
+    public let id: String
+    public let icon: String
+    public let text: String?
+    public let state: State
+    public let action: String
+    public let label: String
+
+    public init?(_ json: JSONValue) {
+        guard let fields = json.objectValue, let id = fields["id"]?.stringValue, let icon = fields["icon"]?.stringValue, let action = fields["action"]?.stringValue, let label = fields["label"]?.stringValue else { return nil }
+        self.id = id
+        self.icon = icon
+        self.action = action
+        self.label = label
+        text = fields["text"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }
+        state = fields["state"]?.stringValue.flatMap(State.init) ?? .quiet
     }
 }
 

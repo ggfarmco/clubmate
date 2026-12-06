@@ -51,7 +51,7 @@ func TestWorktreeSelection(t *testing.T) {
 
 	_, err = set(a, a2)
 	require.NoError(t, err)
-	assert.Equal(t, a2, cwd())
+	assert.Equal(t, a, cwd())
 
 	got, err = set(a, "")
 	require.NoError(t, err)

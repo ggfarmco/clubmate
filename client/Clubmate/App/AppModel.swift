@@ -36,8 +36,12 @@ final class AppModel {
     @ObservationIgnored private var presence: [String: WorkspacePresence] = [:]
     @ObservationIgnored private var publishedTheme: (client: ObjectIdentifier, event: ThemeEvent)?
 
-    @ObservationIgnored private(set) lazy var sessions: SessionRegistry = SessionRegistry(supervisor: supervisor, settings: settings, launchCache: launchCache) { [weak self] id in
+    @ObservationIgnored private(set) lazy var sessions: SessionRegistry = SessionRegistry(supervisor: supervisor, settings: settings, launchCache: launchCache, takeOverBrowser: { [weak self] owner in self?.takeOverBrowser(owner) ?? false }) { [weak self] id in
         self?.workspace(id)
+    }
+
+    private func takeOverBrowser(_ owner: String) -> Bool {
+        agentBrowser?.takeOver(owner: owner) ?? false
     }
 
     @ObservationIgnored private(set) lazy var windows: WindowRouter = WindowRouter(
@@ -398,10 +402,7 @@ final class AppModel {
         gitChanges = Task { [weak self] in
             await WorktreeModel.follow(client) { event in
                 guard let session = self?.sessions.existing(event.workspace) else { return }
-                Task {
-                    await session.worktrees.receive(event)
-                    session.worktreesChanged()
-                }
+                Task { await session.worktrees.receive(event) }
             }
         }
         usageChanges?.cancel()

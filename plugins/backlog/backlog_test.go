@@ -903,6 +903,7 @@ func TestAgentUIEventsDontChangeTasks(t *testing.T) {
 		{"backlog.main", "attachText", "attach", "https://example.org"},
 		{"backlog.main", "links", "unlink", strconv.Itoa(other.ID)},
 		{"backlog.main", "attachments", "detach", "0"},
+		{"backlog.main", "attachments", "select", "0"},
 		{"backlog.main", "reasonText", "close", "obsolete"},
 	} {
 		params := map[string]any{"workspaceId": e.p, "slot": ev.slot, "nodeId": ev.node, "action": ev.action, "value": ev.value, "agent": true}

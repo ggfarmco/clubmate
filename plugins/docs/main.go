@@ -303,7 +303,7 @@ func (d *docs) joined(ws contract.Workspace, sessions sessionsFn, session, path 
 	if len(ws.Folders) == 0 {
 		return path
 	}
-	return filepath.Join(ws.Folders[0].Root(), path)
+	return filepath.Join(ws.Folders[0].Path, path)
 }
 
 func (d *docs) space(workspaceID string) *space {

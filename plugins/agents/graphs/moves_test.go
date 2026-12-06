@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/internal/agentsapi"
@@ -218,9 +219,9 @@ func TestTurnEdgesMatchTheirTriggers(t *testing.T) {
 	}
 }
 
-func TestLiveOutputFollowsTheAgentsSection(t *testing.T) {
-	assert.True(t, liveIn("agents"))
-	assert.True(t, liveIn(sectionID))
-	assert.True(t, liveIn(""))
-	assert.False(t, liveIn("triggers"))
+func TestLiveOutputFollowsWhatIsOnScreen(t *testing.T) {
+	assert.True(t, liveIn(contract.UIScreen{Section: "agents"}))
+	assert.True(t, liveIn(contract.UIScreen{Section: "triggers", OnScreen: []string{"page:" + sectionID}}))
+	assert.True(t, liveIn(contract.UIScreen{Section: "triggers", OnScreen: []string{"session:agt_1"}}))
+	assert.False(t, liveIn(contract.UIScreen{Section: "triggers", OnScreen: []string{"page:triggers"}}))
 }

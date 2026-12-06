@@ -24,7 +24,7 @@ const permissionScript = `{"prompt": [{"match": "Wait", "permission": {"toolCall
 
 func TestInboxPinsTheFrontWorkspacesRequestOnceYouLookAway(t *testing.T) {
 	in := start(t, "macui-inbox-look-away", permissionScript)
-	in.focusSection("agents", "agents.sidebar")
+	in.focusPlugin("agents", "agents.sidebar")
 	spawn := func(prompt string) string {
 		var spawned struct {
 			Session string `json:"session"`

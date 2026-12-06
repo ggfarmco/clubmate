@@ -167,6 +167,20 @@ func (a *app) jumpCommand(ctx context.Context, cmd pluginsdk.CommandRun, args ju
 	return nil, a.jump(ctx, cmd.WorkspaceID, args.N)
 }
 
+func (a *app) selectCommand(ctx context.Context, cmd pluginsdk.CommandRun, args sessionArgs) (any, error) {
+	if a.bySession(cmd) {
+		return nil, errUserAction
+	}
+	s, err := a.lookup(cmd.WorkspaceID, args.Session)
+	if err != nil {
+		return nil, err
+	}
+	if err := a.selectSession(ctx, cmd.WorkspaceID, s.snapshot().ID); err != nil {
+		return nil, err
+	}
+	return nil, a.render(ctx, cmd.WorkspaceID)
+}
+
 func (a *app) lastCommand(ctx context.Context, cmd pluginsdk.CommandRun) (any, error) {
 	if a.bySession(cmd) {
 		return nil, errUserAction
@@ -212,6 +226,9 @@ func (a *app) jump(ctx context.Context, workspaceID string, n int) error {
 }
 
 func (a *app) open(ctx context.Context, workspaceID, id string) error {
+	if a.inSplit(workspaceID, id) {
+		return a.focusSplit(ctx, workspaceID, id)
+	}
 	if !pageID(id) {
 		return a.reveal(ctx, workspaceID, id)
 	}
@@ -228,7 +245,7 @@ func (a *app) nextNeeds(ctx context.Context, workspaceID string, by int) error {
 	a.uiMu.Lock()
 	selected := p.selected
 	a.uiMu.Unlock()
-	next := stepNeeds(needsIDs(a.infos(workspaceID)), selected, by)
+	next := stepNeeds(needsIDs(a.infos(workspaceID)), cmp.Or(a.splitWithKeys(workspaceID), selected), by)
 	if next == "" {
 		return errNoNeeds
 	}
@@ -297,4 +314,22 @@ func (a *app) remember(ctx context.Context, workspaceID, sid string) error {
 	p.previous, p.prevSet = old, true
 	a.uiMu.Unlock()
 	return a.host.StorageSet(ctx, previousKey+workspaceID, old)
+}
+
+func (a *app) inSplit(workspaceID, id string) bool {
+	return id != "" && id == a.splitSession(workspaceID)
+}
+
+func (a *app) splitWithKeys(workspaceID string) string {
+	a.uiMu.Lock()
+	screen := a.screens[workspaceID]
+	a.uiMu.Unlock()
+	if screen.Split == "" || screen.Keys != screen.Split {
+		return ""
+	}
+	return a.splitSession(workspaceID)
+}
+
+func (a *app) focusSplit(ctx context.Context, workspaceID, sid string) error {
+	return a.host.FocusNode(ctx, workspaceID, sectionID, splitSlot, sid+"/composer")
 }

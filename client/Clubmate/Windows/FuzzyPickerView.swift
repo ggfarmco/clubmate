@@ -29,6 +29,7 @@ struct FuzzyPickerList: View {
         }
         .onAppear { model.update("") }
         .onDisappear { model.cancel() }
+        .testNode("picker", role: "list", label: model.placeholder)
     }
 
     @ViewBuilder private var results: some View {

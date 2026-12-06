@@ -48,7 +48,6 @@ type app struct {
 	reviewDBMu       sync.Mutex
 	reviewDBPending  map[string]bool
 	reviewDBDelay    time.Duration
-	switchRoot       func(ctx context.Context, r *review)
 	nrev             string
 	readComments     commentReader
 	sheetSeq         int64
@@ -74,16 +73,8 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 	a.reviewStatusHint = func(workspaceID string) { a.refreshStatus(h, workspaceID) }
 	a.nrev = filepath.Join(pluginsdk.ResourcesDir(), "tools", "nrev")
 	a.readComments = nrevComments(a.nrev)
-	a.switchRoot = func(ctx context.Context, r *review) {
-		if _, err := a.host.Target(ctx, h, r.Workspace, r.Root); err != nil {
-			logError("review switch", err)
-		}
-	}
 	ready, err := h.Publish(ctx, h.PluginID()+".ready", nil)
 	if err != nil {
-		return err
-	}
-	if _, err := h.Subscribe(ctx, contract.TopicUISection, ready.Seq); err != nil {
 		return err
 	}
 	var themeSeq int64
@@ -101,6 +92,12 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 }
 
 func (a *app) busEvent(ctx context.Context, h *pluginsdk.Host, _ string, ev pluginsdk.Event) {
+	if ev.Topic == contract.TopicUIScreen {
+		var screen contract.UIScreen
+		if err := json.Unmarshal(ev.Payload, &screen); err == nil {
+			go a.screenShown(h, screen)
+		}
+	}
 	if a.host.BusEvent(ctx, h, ev) {
 		if ev.Topic == contract.TopicWorkspaceDeleted {
 			var p contract.WorkspaceDeleted
@@ -111,13 +108,6 @@ func (a *app) busEvent(ctx context.Context, h *pluginsdk.Host, _ string, ev plug
 		return
 	}
 	switch ev.Topic {
-	case contract.TopicUISection:
-		var shown contract.UISection
-		if err := json.Unmarshal(ev.Payload, &shown); err != nil {
-			logError(ev.Topic, err)
-			return
-		}
-		go a.sectionShown(h, shown)
 	case themeTopic:
 		a.themeChanged(ev.Payload)
 		if err := h.StorageSet(ctx, themeSeqKey, ev.Seq); err != nil {

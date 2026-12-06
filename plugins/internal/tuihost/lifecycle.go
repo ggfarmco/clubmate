@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"path/filepath"
 	"slices"
 	"time"
 
@@ -22,7 +23,11 @@ func (o *Host[C, X]) EnsureLogged(ctx context.Context, h *pluginsdk.Host, worksp
 	}
 	e, err := o.Active(ctx, h, workspaceID)
 	if e != nil && err == nil {
-		_, err = o.Ensure(ctx, h, e)
+		if o.spec.OnDemand {
+			err = o.renderState(ctx, h, e)
+		} else {
+			_, err = o.Ensure(ctx, h, e)
+		}
 	}
 	if err != nil && !o.Quiet(err) {
 		logError(h, "start "+workspaceID, err)
@@ -46,6 +51,18 @@ func (o *Host[C, X]) EnsureLocked(ctx context.Context, h *pluginsdk.Host, e *Ins
 	if c, ok := e.Connected(); ok {
 		return c, nil
 	}
+	o.mark(ctx, h, e, PhaseStarting)
+	c, err := o.connectLocked(ctx, h, e)
+	phase := PhaseRunning
+	if e.SessionID() == "" {
+		phase = PhaseExited
+	}
+	o.mark(ctx, h, e, phase)
+	return c, err
+}
+
+func (o *Host[C, X]) connectLocked(ctx context.Context, h *pluginsdk.Host, e *Instance[C, X]) (C, error) {
+	var zero C
 	s, addr, err := o.session(ctx, h, e)
 	if errors.Is(err, ErrMissing) {
 		return zero, errors.Join(err, o.Render(ctx, h, e, o.spec.MainSlot, MissingView(err)))
@@ -54,9 +71,10 @@ func (o *Host[C, X]) EnsureLocked(ctx context.Context, h *pluginsdk.Host, e *Ins
 		return zero, err
 	}
 	if err != nil {
-		return zero, errors.Join(err, o.Render(ctx, h, e, o.spec.MainSlot, FailedView(o.spec.Name, err)))
+		return zero, errors.Join(err, o.Render(ctx, h, e, o.spec.MainSlot, FailedView(o.paneName(), err)))
 	}
 	e.setSession(s)
+	o.changed(ctx, h, e.ID)
 	if err := o.Render(ctx, h, e, o.spec.MainSlot, RunningView(s)); err != nil {
 		return zero, err
 	}
@@ -73,7 +91,84 @@ func (o *Host[C, X]) EnsureLocked(ctx context.Context, h *pluginsdk.Host, e *Ins
 	return c, nil
 }
 
+func (o *Host[C, X]) Start(ctx context.Context, h *pluginsdk.Host, workspaceID, root string) (Info, error) {
+	if root != "" && (!filepath.IsAbs(root) || !isDir(root)) {
+		return Info{}, errStartRoot
+	}
+	e, err := o.Active(ctx, h, workspaceID)
+	if e == nil || err != nil {
+		return Info{}, err
+	}
+	if root != "" {
+		if e = o.At(workspaceID, filepath.Clean(root)); e == nil {
+			return Info{}, ErrDeleted
+		}
+	}
+	if _, err := o.Ensure(ctx, h, e); err != nil {
+		return e.info(), err
+	}
+	o.refresh(h, e)
+	return e.info(), o.renderState(ctx, h, e)
+}
+
+func (o *Host[C, X]) restore(ctx context.Context, h *pluginsdk.Host, workspaceID string, sessions []pluginsdk.Session) error {
+	var roots []string
+	if _, err := h.StorageGet(ctx, instancesPrefix+workspaceID, &roots); err != nil {
+		return err
+	}
+	type live struct {
+		e       *Instance[C, X]
+		session string
+	}
+	var adopted []live
+	for _, root := range roots {
+		if !isDir(root) {
+			continue
+		}
+		if e := o.At(workspaceID, root); e != nil {
+			e.setPhase(PhaseExited)
+		}
+	}
+	for _, s := range sessions {
+		if s.WorkspaceID != workspaceID || s.State != contract.SessionStateRunning {
+			continue
+		}
+		if _, ok := o.spec.Owns(s, workspaceID, s.Cwd); !ok {
+			continue
+		}
+		if e := o.At(workspaceID, s.Cwd); e != nil {
+			e.setSession(s.ID)
+			e.setPhase(PhaseStarting)
+			adopted = append(adopted, live{e: e, session: s.ID})
+		}
+	}
+	if _, err := o.Active(ctx, h, workspaceID); err != nil {
+		return err
+	}
+	o.changed(ctx, h, workspaceID)
+	for _, a := range adopted {
+		go func() {
+			a.e.Lock()
+			defer a.e.Unlock()
+			if a.e.SessionID() != a.session {
+				return
+			}
+			if _, err := o.EnsureLocked(ctx, h, a.e); err != nil && !o.Quiet(err) {
+				logError(h, "adopt "+a.e.Root, err)
+			}
+		}()
+	}
+	return nil
+}
+
 func (o *Host[C, X]) Show(ctx context.Context, h *pluginsdk.Host, e *Instance[C, X]) error {
+	if o.spec.OnDemand {
+		if !o.IsCurrent(e) {
+			return nil
+		}
+		o.refresh(h, e)
+		return o.renderState(ctx, h, e)
+	}
 	if err := e.LockCtx(ctx); err != nil {
 		return err
 	}
@@ -167,7 +262,7 @@ func (o *Host[C, X]) StopRoot(ctx context.Context, h *pluginsdk.Host, workspaceI
 		if err := ctx.Err(); err != nil {
 			return fmt.Errorf("%w: %w", o.busy, err)
 		}
-		o.setStopping(workspaceID, root, true)
+		o.setStopping(workspaceID, root, false)
 		return nil
 	}
 	if e == nil {
@@ -191,9 +286,10 @@ func (o *Host[C, X]) stop(ctx context.Context, h *pluginsdk.Host, e *Instance[C,
 	if err := ctx.Err(); err != nil {
 		return fmt.Errorf("%w: %w", o.busy, err)
 	}
-	o.setStopping(e.ID, e.Root, true)
+	o.setStopping(e.ID, e.Root, len(kill) > 0)
 	e.closeClient()
 	o.forget(e)
+	defer o.changed(ctx, h, e.ID)
 	for _, id := range kill {
 		if err := h.KillSession(ctx, id); err != nil {
 			return err
@@ -203,9 +299,20 @@ func (o *Host[C, X]) stop(ctx context.Context, h *pluginsdk.Host, e *Instance[C,
 }
 
 func (o *Host[C, X]) ReleaseRoot(ctx context.Context, h *pluginsdk.Host, workspaceID, root string) error {
-	o.setStopping(workspaceID, root, false)
+	ran := o.clearStopping(workspaceID, root)
+	if o.spec.OnDemand {
+		if !ran || !isDir(root) {
+			return nil
+		}
+		e := o.At(workspaceID, root)
+		if e == nil {
+			return nil
+		}
+		_, err := o.Ensure(ctx, h, e)
+		return err
+	}
 	e, err := o.Active(ctx, h, workspaceID)
-	if e == nil || err != nil || e.Root != root {
+	if e == nil || err != nil || gitrepo.Canonical(e.Root) != gitrepo.Canonical(root) {
 		return err
 	}
 	return o.Show(ctx, h, e)
@@ -251,7 +358,7 @@ func (o *Host[C, X]) Unsaved(workspaceID, root string) ([]string, error) {
 
 func (o *Host[C, X]) Exited(ctx context.Context, h *pluginsdk.Host, ev contract.SessionExited) {
 	for _, e := range o.Workspace(ev.Workspace) {
-		c, ok, mine := e.exited(ev.ID)
+		c, ok, mine := e.exited(ev.ID, ev.ExitCode)
 		if !mine {
 			continue
 		}
@@ -259,6 +366,13 @@ func (o *Host[C, X]) Exited(ctx context.Context, h *pluginsdk.Host, ev contract.
 			go c.Close()
 		}
 		o.refresh(h, e)
+		if o.spec.OnDemand {
+			o.changed(ctx, h, e.ID)
+			if err := o.renderState(ctx, h, e); err != nil {
+				logError(h, "render", err)
+			}
+			return
+		}
 		if !o.IsCurrent(e) {
 			return
 		}
@@ -268,7 +382,7 @@ func (o *Host[C, X]) Exited(ctx context.Context, h *pluginsdk.Host, ev contract.
 			}
 			return
 		}
-		if err := o.Render(ctx, h, e, o.spec.MainSlot, ExitedView(o.spec.Name, ev.ExitCode)); err != nil {
+		if err := o.Render(ctx, h, e, o.spec.MainSlot, ExitedView(o.paneName(), ev.ExitCode)); err != nil {
 			logError(h, "render", err)
 		}
 		return
@@ -289,7 +403,7 @@ func (o *Host[C, X]) session(ctx context.Context, h *pluginsdk.Host, e *Instance
 	if err != nil {
 		return "", "", err
 	}
-	if err := o.Render(ctx, h, e, o.spec.MainSlot, StartingView(o.spec.Name)); err != nil {
+	if err := o.Render(ctx, h, e, o.spec.MainSlot, StartingView(o.paneName())); err != nil {
 		return "", "", err
 	}
 	for _, s := range sessions {

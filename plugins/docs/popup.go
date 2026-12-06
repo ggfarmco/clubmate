@@ -56,6 +56,9 @@ func (d *docs) uiEvent(ctx context.Context, h *pluginsdk.Host, ev pluginsdk.UIEv
 	case "openDoc":
 		return nil, d.openDoc(ctx, h, ev)
 	case "openFile":
+		if ev.Agent || ev.Caller != "" {
+			return nil, errNotForAgents
+		}
 		return nil, d.openFile(ctx, h, ev)
 	case "back":
 		return nil, d.back(ctx, h, ev.WorkspaceID)

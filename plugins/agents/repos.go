@@ -7,26 +7,18 @@ import (
 	"strings"
 
 	"clubmate/pkg/pluginsdk"
-	"clubmate/plugins/internal/cmdid"
-	"clubmate/plugins/internal/editorroot"
 )
 
 const (
-	repoFixFormat  = "[Clubmate] %s failed and the user asks you to fix it.\n\n"
-	repoFixTail    = "Where it failed:\n\n%s\n\n"
-	repoFixRule    = "Fix it, then report with agents_task_report: ready, or failed with tail."
-	worktreeSwitch = cmdid.GitWorktreeSwitch
+	repoFixFormat = "[Clubmate] %s failed and the user asks you to fix it.\n\n"
+	repoFixTail   = "Where it failed:\n\n%s\n\n"
+	repoFixRule   = "Fix it, then report with agents_task_report: ready, or failed with tail."
 )
 
 var (
 	errRepoNotFailed = errors.New("this repo hasn't failed")
 	errRepoNoChild   = errors.New("this repo has no open session to ask")
 )
-
-type worktreeSwitchArgs struct {
-	Repo string `json:"repo"`
-	Path string `json:"path"`
-}
 
 func (a *app) repoFixCommand(ctx context.Context, cmd pluginsdk.CommandRun, args repoLeaveArgs) (any, error) {
 	if !a.userWord(cmd) {
@@ -146,18 +138,7 @@ func (a *app) openRepoInCode(ctx context.Context, workspaceID string, r taskRepo
 	if kid == nil {
 		return errRepoNoChild
 	}
-	if err := a.moveCode(ctx, workspaceID, r.Path, kid.snapshot().Worktree); err != nil {
-		return err
-	}
-	return a.host.Focus(ctx, workspaceID, editorSection, codeSlot)
-}
-
-func (a *app) moveCode(ctx context.Context, workspaceID, folder, worktree string) error {
-	args := worktreeSwitchArgs{Repo: folder, Path: worktree}
-	if err := a.host.RunCommand(ctx, worktreeSwitch, workspaceID, args, nil); err != nil {
-		return err
-	}
-	return a.host.RunCommand(ctx, codeRootCmd, workspaceID, editorroot.CodeRootArgs{Folder: folder}, nil)
+	return a.host.FocusRoot(ctx, workspaceID, editorSection, codeSlot, "", kid.snapshot().Worktree)
 }
 
 func (a *app) showRepos(ctx context.Context, ev pluginsdk.UIEvent, rec record, st *sessionUI, turn int) error {

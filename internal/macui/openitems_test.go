@@ -51,7 +51,7 @@ func (in *instance) otherText(item string) string {
 
 func TestOpenItemsCardPointer(t *testing.T) {
 	in := start(t, "macui-open", "")
-	in.focusSection("agents", "agents.sidebar")
+	in.focusPlugin("agents", "agents.sidebar")
 	a := in.doneWithOpenItems("First")
 	b := in.doneWithOpenItems("Second")
 	in.pointer("click", "sessions#"+a)
@@ -103,7 +103,7 @@ func TestOpenItemsCardPointer(t *testing.T) {
 
 func TestOpenBadgeShowsALaterCard(t *testing.T) {
 	in := start(t, "macui-open-badge", "")
-	in.focusSection("agents", "agents.sidebar")
+	in.focusPlugin("agents", "agents.sidebar")
 	a := in.doneWithOpenItems("First")
 	in.pointer("click", "sessions#"+a)
 	in.eventually("the card shows", func() bool { return in.snapshot().main().has(a + "/open/card") })

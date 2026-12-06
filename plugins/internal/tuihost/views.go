@@ -1,6 +1,7 @@
 package tuihost
 
 import (
+	"cmp"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -10,11 +11,31 @@ import (
 
 const (
 	RestartAction = "restart"
+	ProcessNodeID = "process"
 	noName        = "[No Name]"
 )
 
+func (o *Host[C, X]) paneName() string {
+	return cmp.Or(o.spec.Pane, o.spec.Name)
+}
+
+func processView(text, action string) sdui.Node {
+	props := sdui.EmptyProps{Center: true}
+	if action != "" {
+		button := sdui.Button(RestartAction, action, "")
+		props.Action = &button
+	}
+	n := sdui.EmptyState(text, props)
+	n.ID = ProcessNodeID
+	return n
+}
+
 func StartingView(name string) sdui.Node {
-	return sdui.Empty("Starting " + name + "…")
+	return processView("Starting "+name+"…", "")
+}
+
+func IdleView(name string) sdui.Node {
+	return processView(name+" is not running", "Start")
 }
 
 func MissingView(err error) sdui.Node {
@@ -27,14 +48,14 @@ func RunningView(sessionID string) sdui.Node {
 
 func ExitedView(name string, code *int) sdui.Node {
 	text := name + " exited"
-	if code != nil {
+	if code != nil && *code != 0 {
 		text = fmt.Sprintf("%s exited (code %d)", name, *code)
 	}
-	return sdui.VStack(sdui.Text(text), sdui.Button(RestartAction, "Restart", "arrow.clockwise"))
+	return processView(text, "Restart")
 }
 
 func FailedView(name string, err error) sdui.Node {
-	return sdui.VStack(sdui.Text(name+" failed to start: "+err.Error()), sdui.Button(RestartAction, "Restart", "arrow.clockwise"))
+	return processView(name+" failed to start: "+err.Error(), "Restart")
 }
 
 func Relative(file string, folders []string) string {

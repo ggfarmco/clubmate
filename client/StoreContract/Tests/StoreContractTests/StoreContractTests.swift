@@ -105,6 +105,16 @@ final class StoreContractTests: XCTestCase {
         XCTAssertEqual(gone, notices.filter { $0.kind == "needs-input" }.map(\.identifier))
     }
 
+    #if SESSION_PLACES
+    func testPlacesStartInTheHomeWorktree() throws {
+        let places = try Fixture.json("agents-places").decode(SessionPlaces.self)
+        let home = try XCTUnwrap(places.worktrees.first)
+        XCTAssertEqual(home.phoneWord, "home")
+        XCTAssertEqual(places.start(group: nil, path: nil)?.worktree, home.path)
+        XCTAssertEqual(places.newBranch("fx-rates", in: home.repo)?.worktree, home.path)
+    }
+    #endif
+
     func testSlotViewsDecodeIntoAKnownTree() throws {
         let views = try JSONDecoder.clubmate.decode([SlotView].self, from: Fixture.data("sdui-slots"))
         let view = try XCTUnwrap(views.first)
@@ -115,6 +125,13 @@ final class StoreContractTests: XCTestCase {
         XCTAssertEqual(tree.type, "tree")
         XCTAssertGreaterThan(tree.props["items"]?.arrayValue?.count ?? 0, 2)
         XCTAssertTrue(nodes.contains { $0.id == "search" && $0.type == "textField" })
+    }
+
+    func testATranscriptWithAnOfferStillRenders() throws {
+        let transcript = try Fixture.json("agents-transcript-offer").decode(AgentTranscript.self)
+        XCTAssertEqual(transcript.entries.map(\.entryID), ["of-1", "prompt-1", "agent-1"])
+        XCTAssertEqual(transcript.entries.last?.content, .agent("I can show it."))
+        try Enums.check("enums-transcript-entry-kind", TranscriptEntryKind.self)
     }
 
     func testEveryStrictEnumValueTheMacSendsDecodes() throws {

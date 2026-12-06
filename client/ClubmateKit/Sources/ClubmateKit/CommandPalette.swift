@@ -30,11 +30,65 @@ public struct PaletteWorkspace: Hashable, Sendable {
     }
 }
 
+public struct PaletteFolder: Hashable, Sendable {
+    public let path: String
+    public let repo: Bool
+
+    public init(path: String, repo: Bool) {
+        self.path = path
+        self.repo = repo
+    }
+
+    public var name: String { URL(fileURLWithPath: path).lastPathComponent }
+}
+
+public enum FolderAction: String, Hashable, Sendable, CaseIterable {
+    case cleanUp
+    case addRepos
+    case remove
+    case reveal
+    case nvim
+    case terminal
+    case newSession
+
+    public var rowAction: String? {
+        switch self {
+        case .nvim: "folder.nvim"
+        case .terminal: "folder.terminal"
+        case .newSession: "folder.newSession"
+        default: nil
+        }
+    }
+}
+
+public struct PaletteWorktree: Hashable, Sendable {
+    public let path: String
+    public let name: String
+
+    public init(path: String, name: String) {
+        self.path = path
+        self.name = name
+    }
+
+    public static func rows(in tree: SDUINode?) -> [PaletteWorktree] {
+        func visit(_ items: [SDUITreeItem]) -> [PaletteWorktree] {
+            items.flatMap { item in
+                var rows: [PaletteWorktree] = []
+                if let root = RowSplit.worktree(item.id), root.hasPrefix("/") { rows.append(PaletteWorktree(path: root, name: item.item.label)) }
+                return rows + visit(item.children)
+            }
+        }
+        var seen = Set<String>()
+        return visit(tree?.treeItems() ?? []).filter { seen.insert($0.path).inserted }
+    }
+}
+
 public enum PaletteAction: Hashable, Sendable {
     case command(String)
     case section(String)
     case toggleSidebar
     case toggleChat
+    case hideChat
     case openFolder
     case openHome
     case newHomeTerminal
@@ -43,19 +97,21 @@ public enum PaletteAction: Hashable, Sendable {
     case removeWorkspace
     case moveWorkspaceToNewWindow
     case switchWorkspace(String)
-    case switchWorktree
+    case switchBranch
     case newWorktree
+    case addFolder
     case removeWorktree
     case openDoc
     case pairDevice
     case editor(String)
+    case folder(FolderAction, String)
 
     public static let pairCommand = "remote.pair"
 
     private static let fixed: [PaletteAction] = [
-        .toggleChat, .toggleSidebar, .openFolder, .openHome, .newHomeTerminal,
+        .toggleChat, .hideChat, .toggleSidebar, .openFolder, .openHome, .newHomeTerminal,
         .renameWorkspace, .closeWorkspace, .removeWorkspace, .moveWorkspaceToNewWindow,
-        .switchWorktree, .newWorktree, .removeWorktree, .openDoc, .pairDevice,
+        .switchBranch, .newWorktree, .addFolder, .removeWorktree, .openDoc, .pairDevice,
     ]
 
     public init?(entryID: String) {
@@ -67,6 +123,8 @@ public enum PaletteAction: Hashable, Sendable {
             self = .switchWorkspace(id)
         } else if let id = entryID.dropPrefix("editor:") {
             self = .editor(id)
+        } else if let rest = entryID.dropPrefix("folder:"), let colon = rest.firstIndex(of: ":"), let action = FolderAction(rawValue: String(rest[..<colon])) {
+            self = .folder(action, String(rest[rest.index(after: colon)...]))
         } else if let action = Self.fixed.first(where: { $0.entryID == entryID }) {
             self = action
         } else {
@@ -80,8 +138,10 @@ public enum PaletteAction: Hashable, Sendable {
         case .section(let id): "section:\(id)"
         case .switchWorkspace(let id): "workspace:\(id)"
         case .editor(let id): "editor:\(id)"
+        case .folder(let action, let path): "folder:\(action.rawValue):\(path)"
         case .toggleSidebar: "toggle-sidebar"
         case .toggleChat: "toggle-chat"
+        case .hideChat: "hide-chat"
         case .openFolder: "open-folder"
         case .openHome: "open-home"
         case .newHomeTerminal: "new-home-terminal"
@@ -89,8 +149,9 @@ public enum PaletteAction: Hashable, Sendable {
         case .closeWorkspace: "close-workspace"
         case .removeWorkspace: "remove-workspace"
         case .moveWorkspaceToNewWindow: "move-workspace-to-new-window"
-        case .switchWorktree: "switch-worktree"
+        case .switchBranch: "switch-branch"
         case .newWorktree: "new-worktree"
+        case .addFolder: "add-folder"
         case .removeWorktree: "remove-worktree"
         case .openDoc: "open-doc"
         case .pairDevice: "pair-device"
@@ -99,19 +160,45 @@ public enum PaletteAction: Hashable, Sendable {
 }
 
 extension CommandPalette {
-    public static func entries(commands: [Command], sections: [SectionInfo], sidebar: Bool, chat: Bool = false, workspaces: [PaletteWorkspace] = [], active: String? = nil, worktrees: [Worktree] = [], editors: [EditorCommand] = []) -> [PaletteEntry] {
+    public static func entries(commands: [Command], sections: [SectionInfo], sidebar: Bool, chat: Bool = false, hideChat: Bool = false, workspaces: [PaletteWorkspace] = [], active: String? = nil, worktrees: [Worktree] = [], editors: [EditorCommand] = [], keys: [String: String]? = nil, folders: [PaletteFolder] = [], rows: [PaletteWorktree] = []) -> [PaletteEntry] {
         let commandEntries = commands.filter { !$0.hidden && $0.running }.map {
             PaletteEntry(id: PaletteAction.command($0.id).entryID, title: $0.title, detail: pluginName($0.plugin, sections: sections))
         }
-        let sectionEntries = SectionHosting.rail(sections).enumerated().map { index, section in
-            PaletteEntry(id: PaletteAction.section(section.id).entryID, title: "Go to \(section.title)", detail: index < 9 ? "⌘\(index + 1)" : "")
+        let keys = keys ?? SectionHosting.railKeys(sections)
+        let sectionEntries = SectionHosting.rail(sections).map { section in
+            PaletteEntry(id: PaletteAction.section(section.id).entryID, title: "Go to \(section.title)", detail: keys[section.id] ?? "")
         }
-        let chatEntries = chat ? [PaletteEntry(id: PaletteAction.toggleChat.entryID, title: "Toggle chat", detail: "⌘B")] : []
+        let chatEntries = (chat ? [PaletteEntry(id: PaletteAction.toggleChat.entryID, title: "Toggle chat", detail: "⌘B")] : []) + (hideChat ? [PaletteEntry(id: PaletteAction.hideChat.entryID, title: "Hide chat column", detail: "")] : [])
         let sidebarEntries = sidebar ? [PaletteEntry(id: PaletteAction.toggleSidebar.entryID, title: "Toggle sidebar", detail: "⌃⌘S")] : []
         let docEntries = commands.contains { $0.id == DocsPicker.listCommand } ? [PaletteEntry(id: PaletteAction.openDoc.entryID, title: "Open doc…", detail: "⇧⌘D")] : []
         let pairEntries = commands.contains { $0.id == PaletteAction.pairCommand } ? [PaletteEntry(id: PaletteAction.pairDevice.entryID, title: "Pair iPhone or iPad…", detail: "Remote")] : []
         let editorEntries = editors.map { PaletteEntry(id: PaletteAction.editor($0.id).entryID, title: $0.title, detail: $0.detail) }
-        return commandEntries + sectionEntries + chatEntries + sidebarEntries + docEntries + pairEntries + editorEntries + workspaceEntries(workspaces, active: active) + worktreeEntries(worktrees)
+        return commandEntries + sectionEntries + chatEntries + sidebarEntries + docEntries + pairEntries + editorEntries + workspaceEntries(workspaces, active: active) + worktreeEntries(worktrees) + rowEntries(rows) + folderEntries(folders, workspace: workspaces.first { $0.id == active }?.name)
+    }
+
+    private static func rowEntries(_ rows: [PaletteWorktree]) -> [PaletteEntry] {
+        rows.flatMap { row in
+            [
+                PaletteEntry(id: PaletteAction.folder(.nvim, row.path).entryID, title: "Show nvim", detail: row.name),
+                PaletteEntry(id: PaletteAction.folder(.terminal, row.path).entryID, title: "Open terminal", detail: row.name),
+                PaletteEntry(id: PaletteAction.folder(.newSession, row.path).entryID, title: "New session in…", detail: row.name),
+            ]
+        }
+    }
+
+    private static func folderEntries(_ folders: [PaletteFolder], workspace: String?) -> [PaletteEntry] {
+        guard let workspace else { return [] }
+        return folders.flatMap { folder in
+            var entries: [PaletteEntry] = []
+            if folder.repo {
+                entries.append(PaletteEntry(id: PaletteAction.folder(.cleanUp, folder.path).entryID, title: "Clean up worktrees…", detail: folder.name))
+            } else {
+                entries.append(PaletteEntry(id: PaletteAction.folder(.addRepos, folder.path).entryID, title: "Add repos…", detail: folder.name))
+            }
+            entries.append(PaletteEntry(id: PaletteAction.folder(.remove, folder.path).entryID, title: "Remove \(folder.name) from \(workspace)…", detail: folder.name))
+            entries.append(PaletteEntry(id: PaletteAction.folder(.reveal, folder.path).entryID, title: "Reveal in Finder", detail: folder.name))
+            return entries
+        }
     }
 
     private static func pluginName(_ plugin: String, sections: [SectionInfo]) -> String {
@@ -121,7 +208,7 @@ extension CommandPalette {
     private static func worktreeEntries(_ worktrees: [Worktree]) -> [PaletteEntry] {
         guard !worktrees.isEmpty else { return [] }
         var entries = [
-            PaletteEntry(id: PaletteAction.switchWorktree.entryID, title: "Switch worktree…", detail: ""),
+            PaletteEntry(id: PaletteAction.switchBranch.entryID, title: "Switch branch…", detail: ""),
             PaletteEntry(id: PaletteAction.newWorktree.entryID, title: "New worktree…", detail: ""),
         ]
         if worktrees.contains(where: { !$0.main }) {
@@ -141,7 +228,8 @@ extension CommandPalette {
             PaletteEntry(id: PaletteAction.renameWorkspace.entryID, title: "Rename workspace…", detail: ""),
             PaletteEntry(id: PaletteAction.closeWorkspace.entryID, title: "Close workspace", detail: ""),
         ]
-        if workspaces.first(where: { $0.id == active })?.home != true {
+        if let workspace = workspaces.first(where: { $0.id == active }), !workspace.home {
+            entries.append(PaletteEntry(id: PaletteAction.addFolder.entryID, title: "Add a folder to \(workspace.name)…", detail: ""))
             entries.append(PaletteEntry(id: PaletteAction.removeWorkspace.entryID, title: "Remove workspace…", detail: ""))
         }
         if workspaces.count > 1 {

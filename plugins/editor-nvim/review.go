@@ -483,11 +483,8 @@ func (a *app) reviewUIEvent(ctx context.Context, h reviewHost, ev pluginsdk.UIEv
 	return fmt.Errorf("%w: %q", errUnknownAction, ev.Action)
 }
 
-func (a *app) selectReviewLocked(ctx context.Context, r *review) error {
+func (a *app) selectReviewLocked(r *review) error {
 	a.reviewSel[r.Workspace] = r.ID
-	if a.switchRoot != nil {
-		a.switchRoot(ctx, r)
-	}
 	return r.nv.reviewFocus(r.Tab)
 }
 
@@ -498,7 +495,7 @@ func (a *app) showReview(ctx context.Context, h *pluginsdk.Host, ws, id string) 
 		a.reviewMu.Unlock()
 		return fmt.Errorf("%w: %s", errUnknownReview, id)
 	}
-	err := a.selectReviewLocked(ctx, r)
+	err := a.selectReviewLocked(r)
 	if err == nil {
 		a.reviewChangedLocked(ctx, h, r)
 	}
@@ -506,7 +503,7 @@ func (a *app) showReview(ctx context.Context, h *pluginsdk.Host, ws, id string) 
 	if err != nil {
 		return err
 	}
-	a.host.FocusMain(ctx, h, ws, contract.OpenedForReview)
+	a.host.FocusMain(ctx, h, ws, contract.OpenedForReview, r.Root)
 	return nil
 }
 

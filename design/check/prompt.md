@@ -60,6 +60,7 @@ Ignore differences caused by seed data (names, counts, text) unless the structur
 | `Processes-1280.png`, `Processes-640.png` | Processes-* | All processes grouped by owner, totals strip |
 | `Mac-Settings-Remote.png` | Mac-Settings-Remote | Settings → Remote with This Mac and its colour |
 | `x-Title-Dot-1280.png` | Agents-Mate-1280 (pill only) | The Mac's colour dot in the title pill |
+| `Shell-Main-1280.png`, `Shell-Scratch-1280.png`, `Shell-Split-1280.png`, `Shell-Narrow-800.png` | SF-1, SF-2, SF-4, SG-1…SG-6 (`design/features/shell/`) | The main screen, the ⌘J scratch screen, one split beside a session, the split at 800 pt |
 | `x-Palette.png`, `x-Switcher.png`, `x-Worktree-Picker.png`, `x-Inbox-popover.png`, `x-Approval-Sheet.png` | Components / Patterns | Overlays with no screen board |
 
 ### Phone (`companion/`, boards in `design/companion/png/`)

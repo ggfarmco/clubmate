@@ -4,7 +4,6 @@ import ClubmateKit
 
 final class NotificationHubTests: XCTestCase {
     private let terminal = SDUINode(type: "surface", props: ["sessionId": .string("ses_1")])
-    private let agents = SDUINode(type: "tree", id: "sessions", props: ["selected": .string("agt_1")])
 
     func testPostsUnlessTargetSessionIsVisibleInFront() {
         let note = HubNotification(id: "n", workspace: "w", session: "ses_1", message: "hi")
@@ -22,9 +21,25 @@ final class NotificationHubTests: XCTestCase {
 
         var hub = NotificationHub()
         let agent = HubNotification(id: "a", workspace: "w", session: "agt_1", message: "hi", kind: .permission)
-        XCTAssertFalse(hub.receive(agent, focus: HubFocus(appActive: true, workspace: "w", sidebar: agents)))
+        XCTAssertFalse(hub.receive(agent, focus: HubFocus(appActive: true, workspace: "w", onScreen: ["session:agt_1"])))
         XCTAssertFalse(hub.receive(HubNotification(id: "p", workspace: "w", session: "agt_2", message: "hi"), focus: HubFocus(appActive: true, workspace: "w", panel: SDUINode(type: "composer", id: "agt_2/composer/0"))))
         XCTAssertFalse(hub.receive(HubNotification(id: "x", workspace: "w", message: "hi"), focus: HubFocus(appActive: true, workspace: "w")))
+    }
+
+    func testShowsSessionInSplit() {
+        var hub = NotificationHub()
+        let split = HubFocus(appActive: true, workspace: "w", onScreen: ["session:agt_1", "session:agt_2"])
+        XCTAssertFalse(hub.receive(HubNotification(id: "d", workspace: "w", session: "agt_2", message: "Done", kind: .done), focus: split))
+        XCTAssertEqual(hub.unseen("w"), 0)
+    }
+
+    func testPermissionForHiddenSelectedSessionOnlyMarks() {
+        var hub = NotificationHub()
+        let covered = HubFocus(appActive: true, workspace: "w", onScreen: ["nvim:/r", "terminal:ses_9"], sidebar: SDUINode(type: "tree", id: "sessions", props: ["selected": .string("agt_1")]))
+        let waiting = AgentSession(id: "agt_1", workspace: "w", agent: "claude", title: "", status: .waiting, pending: ["p1"])
+        hub.waiting.update(workspace: "w", session: nil, sessions: [waiting], shown: { covered.shows(workspace: $0.workspace, session: $0.id) })
+        XCTAssertEqual(hub.waiting.alerts.map(\.id), ["agt_1/p1"])
+        XCTAssertEqual(hub.bellCount, 1)
     }
 
     func testHiddenSessionInFrontWorkspaceStaysUnhandledAndPinned() {

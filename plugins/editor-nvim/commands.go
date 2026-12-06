@@ -58,7 +58,8 @@ type reviewShowArgs struct {
 }
 
 type terminalArgs struct {
-	Cwd string `json:"cwd"`
+	Cwd   string `json:"cwd"`
+	Quiet bool   `json:"quiet,omitempty"`
 }
 
 type selectionResult struct {
@@ -82,6 +83,10 @@ func (a *app) command(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.Comm
 		if err := json.Unmarshal(cmd.Args, &args); err != nil {
 			return nil, fmt.Errorf("open args: %w", err)
 		}
+		if cmd.Caller != "" {
+			return a.offerOpen(ctx, h, cmd, args)
+		}
+		args.Focus = args.Focus && !cmd.Agent
 		return nil, a.open(ctx, h, cmd.WorkspaceID, args)
 	case "quickfix":
 		var args quickfixArgs
@@ -90,7 +95,10 @@ func (a *app) command(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.Comm
 		if err := dec.Decode(&args); err != nil {
 			return nil, fmt.Errorf("quickfix args: %w", err)
 		}
-		return nil, a.quickfix(ctx, h, cmd.WorkspaceID, args)
+		if cmd.Caller != "" {
+			return a.offerQuickfix(ctx, h, cmd, args)
+		}
+		return nil, a.quickfix(ctx, h, cmd.WorkspaceID, args, !cmd.Agent)
 	case "diffview":
 		var args diffviewArgs
 		if err := json.Unmarshal(cmd.Args, &args); err != nil {
@@ -131,7 +139,7 @@ func (a *app) command(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.Comm
 		}
 		return c.selection()
 	case "terminal":
-		return nil, a.terminal(ctx, h, e)
+		return a.terminal(ctx, h, cmd, e)
 	}
 	return nil, fmt.Errorf("%w: %q", errUnknownCommand, cmd.ID)
 }
@@ -151,7 +159,7 @@ func (a *app) open(ctx context.Context, h *pluginsdk.Host, workspaceID string, a
 		return err
 	}
 	if args.Focus {
-		a.host.FocusMain(ctx, h, e.ID, contract.OpenedForEdit)
+		a.host.FocusMain(ctx, h, e.ID, contract.OpenedForEdit, e.Root)
 	}
 	return nil
 }
@@ -198,12 +206,18 @@ func (a *app) checktime(workspaceID string) error {
 	return errors.Join(errs...)
 }
 
-func (a *app) terminal(ctx context.Context, h *pluginsdk.Host, e *editor) error {
+func (a *app) terminal(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.CommandRun, e *editor) (any, error) {
 	cwd := e.Root
 	if file := e.X.current().File; file != "" {
 		cwd = filepath.Dir(file)
 	}
-	return h.RunCommand(ctx, cmdid.TerminalsNew, e.ID, terminalArgs{Cwd: cwd}, nil)
+	args := terminalArgs{Cwd: cwd, Quiet: cmd.Agent && cmd.Caller == ""}
+	if !agentCall(cmd) {
+		return nil, h.RunCommand(ctx, cmdid.TerminalsNew, e.ID, args, nil)
+	}
+	var res json.RawMessage
+	err := h.RunCommandFor(ctx, cmd.Caller, cmdid.TerminalsNew, e.ID, args, &res)
+	return res, err
 }
 
 func (a *app) attach(ctx context.Context, h *pluginsdk.Host, workspaceID, path string) (*editor, *client, error) {

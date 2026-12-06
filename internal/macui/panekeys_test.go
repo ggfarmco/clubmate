@@ -36,7 +36,7 @@ func TestAgentsPaneKeys(t *testing.T) {
 	release := filepath.Join(root, "build", "mac-ui", "macui-pane-keys-release")
 	require.NoError(t, os.RemoveAll(release))
 	in := start(t, "macui-pane-keys", fmt.Sprintf(`{"commands": [{"name": "compact", "description": "c"}, {"name": "context", "description": "c"}], "prompt": [{"match": "Hold", "wait": %q}]}`, release))
-	in.focusSection("agents", "agents.sidebar")
+	in.focusPlugin("agents", "agents.sidebar")
 	idle := in.idleSession("Hello")
 	in.pointer("click", idle+"/composer/0")
 	in.focusIn(idle)

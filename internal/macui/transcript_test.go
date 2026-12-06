@@ -22,7 +22,7 @@ func TestTranscriptImageLinkOpensViewer(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, png.Encode(f, image.NewGray(image.Rect(0, 0, 40, 30))))
 	require.NoError(t, f.Close())
-	in.focusSection("agents", "agents.sidebar")
+	in.focusPlugin("agents", "agents.sidebar")
 	var spawned struct {
 		Session string `json:"session"`
 	}
@@ -54,7 +54,7 @@ func TestTranscriptTableTextStaysInsideItsFrame(t *testing.T) {
 	script, err := os.ReadFile(filepath.Join("testdata", "table-message.json"))
 	require.NoError(t, err)
 	in := start(t, "macui-prose-table", string(script))
-	in.focusSection("agents", "agents.sidebar")
+	in.focusPlugin("agents", "agents.sidebar")
 	in.cm("agent", "spawn", "Plan it")
 	in.eventually("the message's text fits its frame in a wide pane", func() bool {
 		prose := in.snapshotAt("1600x900").main().find(func(e element) bool { return e.Role == "text" && e.Label == "План такой." })
@@ -67,7 +67,7 @@ const taskScript = `{"prompt": [{"update": {"sessionUpdate": "agent_message_chun
 func TestTranscriptTaskLinkRevealsTheTask(t *testing.T) {
 	in := start(t, "macui-tasklink", taskScript)
 	in.cm("command", "run", "backlog.add", "title=Pin the exact task", "status=todo")
-	in.focusSection("agents", "agents.sidebar")
+	in.focusPlugin("agents", "agents.sidebar")
 	var spawned struct {
 		Session string `json:"session"`
 	}
@@ -105,7 +105,7 @@ const refusedScript = `{"modes": {"currentModeId": "auto", "availableModes": [{"
 func TestRefusedCallTitleShowsWholeAt640(t *testing.T) {
 	in := start(t, "macui-refused", refusedScript)
 	in.cm("command", "run", "agents.gate-add", "repo="+in.repo, "point=tool", "how=command", "text=git push")
-	in.focusSection("agents", "agents.sidebar")
+	in.focusPlugin("agents", "agents.sidebar")
 	var spawned struct {
 		Session string `json:"session"`
 	}

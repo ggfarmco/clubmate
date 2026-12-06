@@ -2,6 +2,8 @@ package contract
 
 import (
 	"encoding/json"
+	"slices"
+	"strings"
 	"time"
 )
 
@@ -16,6 +18,8 @@ const (
 	TopicUIOpened         = "ui.opened"
 	TopicUIIdle           = "ui.idle"
 	TopicUISection        = "ui.section"
+	TopicUIScreen         = "ui.screen"
+	TopicUINeeds          = "ui.needs"
 	TopicRemoteWatching   = "remote.watching"
 )
 
@@ -66,6 +70,44 @@ type UISection struct {
 	Workspace string `json:"workspace"`
 	Section   string `json:"section"`
 	OpenedFor string `json:"openedFor"`
+}
+
+type UIScreen struct {
+	Workspace      string   `json:"workspace"`
+	Section        string   `json:"section"`
+	OnScreen       []string `json:"onScreen"`
+	Behind         []string `json:"behind,omitempty"`
+	Keys           string   `json:"keys,omitempty"`
+	Split          string   `json:"split,omitempty"`
+	ScratchRoot    string   `json:"scratchRoot,omitempty"`
+	ScratchSession string   `json:"scratchSession,omitempty"`
+	Typing         bool     `json:"typing,omitempty"`
+}
+
+const (
+	ScreenSession = "session:"
+	ScreenPage    = "page:"
+	ScreenNvim    = "nvim:"
+)
+
+func (s UIScreen) Known() bool {
+	return len(s.OnScreen) > 0 || s.Keys != ""
+}
+
+func (s UIScreen) Has(item string) bool {
+	return slices.Contains(s.OnScreen, item)
+}
+
+func (s UIScreen) HasPrefix(prefix string) bool {
+	return slices.ContainsFunc(s.OnScreen, func(item string) bool { return strings.HasPrefix(item, prefix) })
+}
+
+func (s UIScreen) ShowsPage(plugin string) bool {
+	return s.Has(ScreenPage + plugin)
+}
+
+func (s UIScreen) KeysIn(session string) bool {
+	return session != "" && s.Keys == ScreenSession+session
 }
 
 type RemoteWatching struct {

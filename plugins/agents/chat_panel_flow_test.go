@@ -82,7 +82,7 @@ func picking(t *testing.T, suggested, caption string) func(sdui.Node) bool {
 func chatting(sid string) func(sdui.Node) bool {
 	return func(n sdui.Node) bool {
 		composers := cardsOf(n, "composer")
-		return len(composers) == 1 && strings.HasPrefix(composers[0].ID, sid+"/") && len(buttonsWith(n, actChatBack)) == 1
+		return len(composers) == 1 && strings.HasPrefix(composers[0].ID, sid+"/")
 	}
 }
 
@@ -272,4 +272,47 @@ func TestChatPanelOtherWorktreeHasNoFileChip(t *testing.T) {
 
 	panel := f.h.WaitSlot(t, workspace, codeSlot, chatting(other.Session))
 	assert.Empty(t, chatChips(t, panel))
+}
+
+func (f *fixture) scratch(t *testing.T, workspace, root, sid string) {
+	t.Helper()
+	item := "nvim:" + root
+	require.NoError(t, f.run(t, workspace, "agents.select", map[string]any{"session": sid}, nil))
+	require.NoError(t, f.h.Client(t).Call(t.Context(), "ui.screen.set", map[string]any{"workspaceId": workspace, "onScreen": []string{item}, "keys": item, "scratchRoot": root}, nil))
+}
+
+func TestScratchColumnFollowsSelectedSession(t *testing.T) {
+	t.Parallel()
+	f := start(t, map[string]any{}, testutil.EchoPluginDirAs(t, codeManifest))
+	repo := newRepo(t)
+	workspace := f.workspace(t, repo)
+	first := f.newSession(t, workspace)
+	second := f.newSession(t, workspace)
+
+	f.scratch(t, workspace, repo, first)
+	f.h.WaitSlot(t, workspace, codeSlot, chatting(first))
+	f.scratch(t, workspace, repo, second)
+	f.h.WaitSlot(t, workspace, codeSlot, chatting(second))
+}
+
+func TestScratchColumnKeepsLastSessionOfOtherRoot(t *testing.T) {
+	t.Parallel()
+	f := start(t, map[string]any{}, testutil.EchoPluginDirAs(t, codeManifest))
+	repo := newRepo(t)
+	workspace := f.workspace(t, repo)
+	here := f.newSession(t, workspace)
+	var other struct {
+		Session  string `json:"session"`
+		Worktree string `json:"worktree"`
+	}
+	require.NoError(t, f.run(t, workspace, "agents.new", map[string]any{"branch": "side"}, &other))
+	require.NotEmpty(t, other.Worktree)
+	f.scratch(t, workspace, repo, here)
+	f.h.WaitSlot(t, workspace, codeSlot, chatting(here))
+	f.scratch(t, workspace, other.Worktree, other.Session)
+	f.h.WaitSlot(t, workspace, codeSlot, chatting(other.Session))
+
+	f.scratch(t, workspace, repo, other.Session)
+
+	f.h.WaitSlot(t, workspace, codeSlot, chatting(here))
 }

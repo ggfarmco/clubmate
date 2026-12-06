@@ -21,7 +21,7 @@
       {
         "id": "lazygit.restart",
         "title": "Restart lazygit",
-        "description": "Restart every running lazygit of the workspace (one per worktree), and start the current worktree's one when it is not running."
+        "description": "Restart every running lazygit of the workspace (one per worktree), and start the shown root's one (the scratch screen's worktree, else home) when it is not running."
       },
       {
         "id": "lazygit.stop-root",
@@ -56,7 +56,7 @@
         "handles": [
           "git.worktree.released"
         ],
-        "description": "End a stop-root: lazygit may start in the given root again, and starts now when it is still the workspace's current root.",
+        "description": "End a stop-root: lazygit may start in the given root again, and starts now when it is still the shown root.",
         "args": {
           "properties": {
             "root": {

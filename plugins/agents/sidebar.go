@@ -144,6 +144,9 @@ type sidebarPlus struct {
 	graphs []sdui.TreeItem
 	open   string
 	older  olderSide
+
+	inboxMore map[string]bool
+	tools     *rowTools
 }
 
 type olderSide struct {
@@ -319,7 +322,7 @@ func sidebarView(rows []sessionRow, selected string, collapsed map[string]bool, 
 		b.open = append(b.open, row)
 	}
 	slices.SortStableFunc(order, func(x, y string) int { return cmp.Compare(worktreeOrder[x], worktreeOrder[y]) })
-	mirrors := inboxGroups(inbox, roots, kids, collapsed, now, oldest)
+	mirrors := inboxGroups(inbox, roots, kids, collapsed, plus.inboxMore, now, oldest)
 	var groups []sdui.TreeItem
 	for _, wt := range order {
 		b := buckets[wt]
@@ -331,8 +334,9 @@ func sidebarView(rows []sessionRow, selected string, collapsed map[string]bool, 
 		group := groupItem(wt, b.label, "arrow.triangle.branch", children, !collapsed[wt] || anyNeeds(b.open, oldest))
 		group.Truncate = "middle"
 		group.Faint = b.detached
-		if wt == home {
-			group.Detail, group.DetailFaint = placesCurrent, true
+		group.Detail = strconv.Itoa(len(b.open))
+		if plus.tools != nil {
+			group.Marks, group.Menu = plus.tools.marks(wt), plus.tools.menu(wt)
 		}
 		groups = append(groups, group)
 	}
@@ -355,7 +359,7 @@ func sidebarView(rows []sessionRow, selected string, collapsed map[string]bool, 
 	pointHome(groups, asksHome(inbox))
 	uniqueItemIDs(groups, map[string]int{})
 	numberRows(groups, numbered)
-	return sdui.VStack(append(head(field), docked(sdui.WithTreeHold(sdui.Tree(sessionsTree, groups, selected), sessionsTree)))...)
+	return sdui.VStack(append(head(field), docked(sdui.WithInboxCap(sdui.WithTreeHold(sdui.Tree(sessionsTree, groups, selected), sessionsTree), inboxCap)))...)
 }
 
 const dupMark = "@dup"
@@ -562,11 +566,12 @@ func searchResults(search sidebarSearch, selected string, now time.Time, numbere
 	return sdui.Tree(searchTree, items, selected)
 }
 
-func stepSession(sidebar []byte, by int) string {
+func stepSession(sidebar []byte, by int, from string) string {
 	items, selected, ok := sentTree(sidebar)
 	if by == 0 || !ok {
 		return ""
 	}
+	selected = cmp.Or(from, selected)
 	ids := shownSessions(items)
 	if len(ids) == 0 {
 		return ""
@@ -946,10 +951,18 @@ func sessionItem(row sessionRow, descendants int, now time.Time) sdui.TreeItem {
 		Tone:       tone,
 		Menu:       menu,
 		Badges:     badges,
+		Offer:      offerMark(rec),
 		Open:       openSessionPage,
 		KeepFolded: true,
 		Help:       strings.Join(nonEmpty(rowHelp(row), strings.Join(nonEmpty(afkDetail(rec), notifyLabels[row.Notify], tipActivity(row, now), mayAsk), " · "), strings.Join(nonEmpty(row.AgentWords, timeHelp(rec.UpdatedAt, now)), " · ")), "\n"),
 	}
+}
+
+func offerMark(rec record) string {
+	if rec.closed() || len(rec.Offers) == 0 {
+		return ""
+	}
+	return offerRowHelp
 }
 
 type rowWords struct {
@@ -1062,7 +1075,7 @@ func displayStatus(rec record, children string) string {
 	if rec.AsksParent {
 		return statusAsksParent
 	}
-	if needsYou(rec) && rec.Status == statusDone || rec.heldWaits() || len(rec.callRequests()) > 0 {
+	if needsYou(rec) && rec.Status == statusDone || rec.browserWaits() || rec.heldWaits() || len(rec.callRequests()) > 0 {
 		return statusAsks
 	}
 	if rec.Review && rec.Status == statusDone {
@@ -1075,7 +1088,7 @@ func needsYou(rec record) bool {
 	if rec.isAside() {
 		return asideState(rec) == asideAsks
 	}
-	return rec.Status == statusWaiting && !rec.AsksParent || rec.Status == statusDone && rec.Asks && rec.ParentSession == "" && rec.Night == "" || rec.connectWaits() || rec.askDocWaits() || rec.taskWaits() || rec.gateWaits()
+	return rec.Status == statusWaiting && !rec.AsksParent || rec.Status == statusDone && rec.Asks && rec.ParentSession == "" && rec.Night == "" || rec.connectWaits() || rec.askDocWaits() || rec.taskWaits() || rec.gateWaits() || rec.browserWaits()
 }
 
 func activity(row sessionRow, now time.Time) string {

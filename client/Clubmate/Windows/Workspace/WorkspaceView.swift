@@ -24,6 +24,7 @@ struct WorkspaceView: View {
 
     var body: some View {
         content
+            .testSurfaces()
             .slotPopup(session)
             .background { VisibleSlotsWatch(store: session.store) { [app] in app.notifications.focusChanged() } }
             .environment(\.surfaceDeck, session.deck)
@@ -37,12 +38,22 @@ struct WorkspaceView: View {
                 Task { await app.remoteDevices.pair(in: windowID) }
                 return true
             }
+            .environment(\.sduiMenuClientAction) { [actions, session] action, item in
+                switch action {
+                case SDUIClientAction.switchBranch: session.chooseBranch(repo: RowSplit.worktree(item))
+                case SDUIClientAction.newWorktree:
+                    guard let repo = RowSplit.worktree(item) else { return false }
+                    session.newWorktree(repo: repo)
+                case SDUIClientAction.addFolder: actions.addFolder(to: session.workspaceID)
+                default: return false
+                }
+                return true
+            }
             .eventBanner(session.banner)
             .commandPalette(session, entries: paletteEntries, run: perform)
             .testPresenter("palette", palettePresented)
             .filePicker(session)
             .fuzzyPicker(session)
-            .worktreePicker(session) { [actions, session] in actions.addFolder(to: session.workspaceID) }
             .focusedSceneValue(\.workspaceSession, session)
             .onChange(of: session.store?.focusRequest) { _, request in
                 guard let request, !request.slot.isEmpty else { return }
@@ -76,23 +87,20 @@ struct WorkspaceView: View {
                 session.closeOverlay()
                 app.notifications.focusChanged()
             }
-            .onChange(of: session.panes.slot) { _, slot in
-                if let slot { session.store?.rememberFocus(slot) }
+            .onChange(of: session.store?.mainSection, initial: true) { _, main in
+                focus.main = main
+                app.notifications.focusChanged()
             }
             .onChange(of: autoNewKey, initial: true) { old, new in
                 let store = session.store
                 let section = store?.sections.first { $0.id == new.section }
                 let main = new.section.flatMap { store?.mainTree($0) }
-                let terminals = new.section == TerminalsSection.id
-                guard session.autoNew.fires(from: old, to: new, section: section, main: main) else {
-                    if terminals, main != nil { session.clearAutoNewArgs() }
-                    return
-                }
-                session.run(.new(section: new.section, commands: app.commands, args: terminals ? session.takeAutoNewArgs() : .null))
+                guard session.autoNew.fires(from: old, to: new, section: section, main: main) else { return }
+                session.run(.new(section: new.section, commands: app.commands))
             }
             .onChange(of: sidebarKey) { old, new in
-                guard let new, new.hidden, old?.section == new.section, old?.hidden == false else { return }
-                focus.request("\(new.section).main")
+                guard let new, new.hidden, old?.section == new.section, old?.hidden == false, let store = session.store, !(store.narrow && store.shell.screen == .main), let main = store.mainSection else { return }
+                focus.request("\(main).main")
             }
             .onChange(of: columnKey) { old, new in
                 guard let old, let new, old.section == new.section, old.shown != new.shown else { return }
@@ -106,7 +114,7 @@ struct WorkspaceView: View {
     }
 
     private var columnKey: ColumnKey? {
-        guard let store = session.store, let section = store.selectedSection, store.togglesChat else { return nil }
+        guard let store = session.store, let section = store.mainSection, store.togglesChat, store.columnTerminal == nil else { return nil }
         return ColumnKey(section: section, shown: store.columnShown)
     }
 
@@ -123,16 +131,16 @@ struct WorkspaceView: View {
     }
 
     private var autoNewKey: AutoNewGate.Key {
-        let section = session.store?.selectedSection
-        return AutoNewGate.Key(section: section, loaded: section.map { session.store?.hasSlot("\($0).main") == true } ?? false, request: session.autoNewRequest)
+        let section = session.store?.mainSection
+        return AutoNewGate.Key(section: section, loaded: section.map { session.store?.hasSlot("\($0).main") == true } ?? false)
     }
 
     private var content: some View {
         ZStack {
-            if let store = session.store, let section = store.selectedSection {
+            if let store = session.store, store.selectedSection != nil, let section = store.mainSection {
                 WorkspaceLayout(store: store, section: section, rowWidth: $rowWidth)
                     .agentsSessionKeys(active: section == AgentsSection.id) { [session, app] in
-                        session.run(AgentsSection.last(section: store.selectedSection, commands: app.commands))
+                        session.run(AgentsSection.last(section: store.mainSection, commands: app.commands))
                     }
             } else if let placeholder {
                 EmptyNodeView(text: placeholder)
@@ -165,7 +173,7 @@ struct WorkspaceView: View {
     }
 
     private var panesPending: Bool {
-        guard let store = session.store, let section = store.selectedSection else { return false }
+        guard let store = session.store, let section = store.mainSection else { return false }
         return [store.sidebarSlot, "\(section).main", store.columnSlot].compactMap(\.self).contains { store.launchKind($0) != nil }
     }
 
@@ -178,7 +186,13 @@ struct WorkspaceView: View {
     private func paletteEntries() -> [PaletteEntry] {
         let workspaces = (windows.window(windowID)?.workspaces ?? []).map { PaletteWorkspace(id: $0, name: app.workspace($0)?.name ?? $0, home: app.workspace($0)?.home == true) }
         let sections = app.settings.ordered(session.store?.sections ?? [])
-        return CommandPalette.entries(commands: app.commands, sections: sections, sidebar: session.store?.togglesSidebar == true, chat: session.store?.togglesChat == true, workspaces: workspaces, active: session.workspaceID, worktrees: session.worktrees.worktrees, editors: app.editors.state?.commands ?? [])
+        return CommandPalette.entries(commands: app.commands, sections: sections, sidebar: session.store?.togglesSidebar == true, chat: session.store?.togglesChat == true, hideChat: session.store?.scratchColumnRoot != nil && session.store?.columnShown == true, workspaces: workspaces, active: session.workspaceID, worktrees: session.worktrees.worktrees, editors: app.editors.state?.commands ?? [], keys: session.store?.dockKeys, folders: paletteFolders, rows: PaletteWorktree.rows(in: session.store?.slot(AgentsSection.sidebarSlot)?.tree))
+    }
+
+    private var paletteFolders: [PaletteFolder] {
+        (app.workspace(session.workspaceID)?.folders ?? []).filter { !$0.missing }.map {
+            PaletteFolder(path: $0.path, repo: FileManager.default.fileExists(atPath: ($0.path as NSString).appendingPathComponent(".git")))
+        }
     }
 
     private func perform(_ action: PaletteAction) {
@@ -187,6 +201,7 @@ struct WorkspaceView: View {
         case .section(let id): session.store?.select(id)
         case .toggleSidebar: session.store?.toggleSidebar()
         case .toggleChat: session.store?.toggleChat()
+        case .hideChat: session.store?.hideChat()
         case .openFolder: actions.openFolder(in: windowID)
         case .openHome: actions.openHome(in: windowID)
         case .newHomeTerminal: actions.newHomeTerminal(in: windowID)
@@ -195,12 +210,14 @@ struct WorkspaceView: View {
         case .removeWorkspace: actions.remove(session.workspaceID)
         case .moveWorkspaceToNewWindow: windows.moveToNewWindow(session.workspaceID)
         case .switchWorkspace(let id): windows.activate(id, in: windowID)
-        case .switchWorktree: session.chooseWorktree()
+        case .switchBranch: session.chooseBranch(repo: nil)
+        case .addFolder: actions.addFolder(to: session.workspaceID)
         case .newWorktree: session.newWorktree(chooseFolder: true)
         case .removeWorktree: session.chooseWorktreeToRemove()
         case .openDoc: session.chooseDoc()
         case .pairDevice: Task { [app, windowID] in await app.remoteDevices.pair(in: windowID) }
         case .editor(let id): runEditor(id)
+        case .folder(let action, let path): session.folderAction(action, path)
         }
     }
 
@@ -229,8 +246,8 @@ private struct VisibleSlotsWatch: View {
     let changed: () -> Void
 
     private var revs: [Int64?] {
-        let section = store?.selectedSection
-        return [section.flatMap { store?.slot("\($0).sidebar")?.rev }, section.flatMap { store?.slot("\($0).main")?.rev }, store?.columnSlot.flatMap { store?.slot($0)?.rev }]
+        let section = store?.selectedSection, main = store?.mainSection
+        return [section.flatMap { store?.slot("\($0).sidebar")?.rev }, main.flatMap { store?.slot("\($0).main")?.rev }, store?.columnSlot.flatMap { store?.slot($0)?.rev }]
     }
 
     var body: some View {

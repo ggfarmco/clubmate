@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"time"
 
+	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 )
 
@@ -102,7 +103,8 @@ type sessionInfo struct {
 }
 
 type opStarted struct {
-	ID string `json:"id"`
+	ID      string `json:"id"`
+	Offered bool   `json:"offered,omitempty"`
 }
 
 type prompt struct {
@@ -151,6 +153,9 @@ func worktreesCommand(ctx context.Context, _ *app, c call) (any, error) {
 }
 
 func worktreeSwitchCommand(ctx context.Context, _ *app, c call) (any, error) {
+	if c.agent {
+		return offerSwitch(ctx, c)
+	}
 	return nil, switchWorktree(ctx, c.h, c.workspaceID, c.state, c.args.Repo, c.args.Path)
 }
 
@@ -163,7 +168,13 @@ func branchSwitchCommand(ctx context.Context, a *app, c call) (any, error) {
 }
 
 func worktreeNewCommand(ctx context.Context, a *app, c call) (any, error) {
-	return a.startOp(ctx, c, func(ctx context.Context, h *pluginsdk.Host, workspaceID string, args worktreeArgs) (opFunc, error) {
+	held := c.agent && (c.args.Switch == nil || *c.args.Switch)
+	if held {
+		off := false
+		c.args.Switch = &off
+	}
+	offered := held && c.caller != ""
+	started, err := a.startOp(ctx, c, func(ctx context.Context, h *pluginsdk.Host, workspaceID string, args worktreeArgs) (opFunc, error) {
 		run, err := prepareNew(ctx, a, h, workspaceID, args)
 		if err != nil {
 			return nil, err
@@ -173,9 +184,14 @@ func worktreeNewCommand(ctx context.Context, a *app, c call) (any, error) {
 			if err == nil {
 				logError("record "+path, a.meta.update(ctx, h, path, func(m *worktreeMeta) { m.MadeBy = c.via }))
 			}
+			if err == nil && offered {
+				logError("offer "+path, postOffer(ctx, c, contract.OfferWorktreeNew, createdDetail, args.Branch, path))
+			}
 			return path, err
 		}, nil
 	})
+	started.Offered = offered && err == nil
+	return started, err
 }
 
 func worktreeRemoveCommand(ctx context.Context, a *app, c call) (any, error) {

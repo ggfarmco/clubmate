@@ -13,10 +13,14 @@ final class AgentsKeysTests: XCTestCase {
         XCTAssertNil(AgentsChord.resolve(keyCode: 53, command: false, control: false, option: false, shift: true))
     }
 
-    func testOnlyTheAgentsSectionStepsOut() {
-        XCTAssertTrue(AgentsKeys.steps(section: "agents"))
-        XCTAssertFalse(AgentsKeys.steps(section: "agents.graphs"))
-        XCTAssertFalse(AgentsKeys.steps(section: "agents.gates"))
+    func testEveryPaneStepsOut() {
+        XCTAssertEqual(ShellPane.allCases.filter(AgentsKeys.steps), [.sidebar, .main, .split, .scratchColumn])
+    }
+
+    func testEscInScratchColumnDoesNotOpenDrawer() {
+        let scratch = ShellState(screen: .scratch, selected: "a", keys: .scratchColumn, mainPlugin: "agents", pickedPlugin: "agents", scratchRoot: "/r")
+
+        XCTAssertEqual(ShellRules.escape(sidebarOnScreen: false, in: scratch), ShellChange(state: scratch))
     }
 
     func testTheLadderGoesComposerTranscriptTreeAndBackToTheLastComposer() {

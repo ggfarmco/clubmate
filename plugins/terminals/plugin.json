@@ -5,19 +5,21 @@
   "protocol": 1,
   "command": ["terminals"],
   "contributes": {
-    "sections": [{"id": "terminals", "title": "Terminals", "icon": "terminal", "order": 20, "autoNew": true}],
+    "sections": [{"id": "terminals", "title": "Terminals", "icon": "terminal", "order": 20, "slots": ["list"]}],
     "commands": [
       {
         "id": "terminals.new",
         "provides": ["terminal.new"],
         "title": "New terminal",
         "agent": true,
-        "description": "Open a new login-shell terminal in the workspace and focus it. With command, the terminal runs that command instead of a shell; the tab stays open after it exits, with its output, until Restart (a login shell) or Close. A login shell that exits is replaced at once by a new one in the same tab. command is user-only: an agent call with it is refused. Returns {session}.",
+        "description": "Open a new login-shell terminal in the workspace. It belongs to the worktree that holds its working directory (the folder when there is no git). A user call shows it in the Mac's split; called by an agent it starts off screen, your transcript gets an offer card whose key shows it in the split, and the reply has offered: true. With command, the terminal runs that command instead of a shell. A shell or command that exits stays in the list as exited until the user restarts or closes it. command is user-only: an agent call with it is refused. Returns {session, id, offered}: id names the terminal and stays when it is restarted, session is its current session.",
         "args": {
           "properties": {
-            "cwd": {"type": "string", "description": "Working directory; the first workspace folder (or home) when absent."},
+            "cwd": {"type": "string", "description": "Working directory; root when absent, else the first workspace folder (or home)."},
+            "root": {"type": "string", "description": "Worktree to open the terminal in, as its absolute path; the working directory when cwd is absent."},
             "command": {"type": "array", "items": {"type": "string"}, "description": "Argument list to run instead of the login shell. User only; refused from an agent."},
-            "title": {"type": "string", "description": "Tab title; \"Terminal N\" when absent."}
+            "title": {"type": "string", "description": "Tab title; \"Terminal N\" when absent."},
+            "quiet": {"type": "boolean", "agentHidden": true, "description": "Start it without selecting or focusing it; a plugin passes it for an agent with no session."}
           }
         }
       },
@@ -30,8 +32,43 @@
         "description": "Close a terminal session, killing whatever runs in it; a no-op when the session is absent or unknown.",
         "args": {
           "properties": {
-            "sessionId": {"type": "string", "description": "Session to close."}
+            "sessionId": {"type": "string", "description": "Session or terminal id to close."}
           }
+        }
+      },
+      {
+        "id": "terminals.instances",
+        "title": "Terminal instances",
+        "hidden": true,
+        "agent": false,
+        "description": "The workspace's terminals, sorted by id: [{id, title, root, session, exited, lastUsed, byAgent, process}]. id stays when a terminal is restarted, session is its current session, root the worktree it belongs to, lastUsed the time in milliseconds the user last brought it on screen (0 for one an agent made and the user never saw), process the command it runs now (empty when idle or exited). Every change is published on the bus topic terminals.instances as {workspace, instances} without process."
+      },
+      {
+        "id": "terminals.restart",
+        "title": "Restart terminal",
+        "hidden": true,
+        "agent": false,
+        "destructive": true,
+        "description": "Replace the terminal's process with a new login shell in the same working directory, killing whatever runs in it; the id, title and worktree stay. User only.",
+        "args": {
+          "properties": {
+            "id": {"type": "string", "description": "Terminal id or its session."}
+          },
+          "required": ["id"]
+        }
+      },
+      {
+        "id": "terminals.rename",
+        "title": "Rename terminal",
+        "hidden": true,
+        "agent": false,
+        "description": "Give a terminal another title; it stays when the terminal is restarted. An empty title is refused. User only.",
+        "args": {
+          "properties": {
+            "id": {"type": "string", "description": "Terminal id or its session."},
+            "title": {"type": "string", "description": "New title."}
+          },
+          "required": ["id", "title"]
         }
       },
       {
@@ -43,7 +80,7 @@
         "description": "Report whether a terminal session is running a process besides its shell: {busy, process}, process the name of its newest one, empty when not busy.",
         "args": {
           "properties": {
-            "sessionId": {"type": "string", "description": "Session to check; an unknown or exited one is not busy."}
+            "sessionId": {"type": "string", "description": "Session or terminal id to check; an unknown or exited one is not busy."}
           }
         },
         "result": {

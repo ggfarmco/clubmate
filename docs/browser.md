@@ -70,7 +70,7 @@ The guard does not stop DNS rebinding: a name that resolves to a public address 
 
 ## Handoff
 
-`browser_handoff {reason}` asks the user to take over the tab:
+`browser_handoff {reason}` asks the user to take over the tab. The call blocks. From an agent session it also puts a card in the caller's transcript ([offer cards](agents.md#offer-cards)) and the Agent Browser window waits off screen: only the user's "Take over" on the card brings it forward. A caller with no agent session has no card, so the window comes forward at once.
 
 1. Clubmate posts a `needs-input` notification "Browser needs you" with the reason.
 2. The Agent Browser window comes to the front, centred, 1280×900, showing that tab. The bar at the top shows the page's host (the full URL on hover; a warning and **Not secure** unless the page is https with only secure content), the reason as `Agent: <reason>` (it is the agent's text, not Clubmate's), the agent session's title (or its id) and **Done**. Check the host before typing a password. While it is shown the window is in the Window menu and in ⌘` cycling.

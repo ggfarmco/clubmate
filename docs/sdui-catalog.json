@@ -1156,6 +1156,39 @@
         "title": "string"
       }
     },
+    "toolOffer": {
+      "version": 1,
+      "props": [
+        "browser",
+        "button",
+        "detail",
+        "header",
+        "icon",
+        "offer",
+        "session",
+        "state",
+        "text",
+        "tone",
+        "until",
+        "word"
+      ],
+      "required": [
+        "offer",
+        "session",
+        "state",
+        "text"
+      ],
+      "children": {
+        "min": 0,
+        "max": 0
+      },
+      "interactive": true,
+      "bind": {
+        "detail": "string",
+        "text": "string",
+        "tone": "string"
+      }
+    },
     "transcript": {
       "version": 1,
       "props": [
@@ -1182,6 +1215,7 @@
         "hasAfter",
         "hasBefore",
         "hold",
+        "inboxCap",
         "items",
         "more",
         "selected",

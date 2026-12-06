@@ -8,6 +8,8 @@ public enum AgentsColumn: String, Equatable, Sendable {
 
     public var slot: String { self == .main ? AgentsSection.mainSlot : AgentsSection.asideSlot }
 
+    public var pane: ShellPane { self == .main ? .main : .split }
+
     public init?(slot: String?) {
         switch slot {
         case AgentsSection.mainSlot: self = .main
@@ -148,8 +150,8 @@ public enum AgentsKeys {
     public static let noSession = "No session open · ↩ open · ⌘N new"
     public static let nothingRuns = "Nothing runs here"
 
-    public static func steps(section: String?) -> Bool {
-        section == AgentsSection.id
+    public static func steps(pane: ShellPane) -> Bool {
+        pane != .scratchEditor
     }
 
     public static func isAgents(slot: String?) -> Bool {

@@ -170,7 +170,9 @@ func TestNeighboursNoteOnLandWithoutGate(t *testing.T) {
 	repo := newRepo(t)
 	workspace := f.workspace(t, repo)
 	other := f.topLevel(t, workspace, "other", "touch-a")
-	lander := f.newLander(t, workspace)
+	var started child
+	require.NoError(t, f.run(t, workspace, "agents.new", map[string]any{"finish": "merge", "worktree": repo}, &started))
+	lander := started.Session
 	feat := filepath.Join(repo, ".worktrees", "feat")
 	git(t, repo, "worktree", "add", "-q", "-b", "feat", feat)
 	write(t, filepath.Join(feat, "a.go"), "feat\n")

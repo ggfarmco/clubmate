@@ -80,12 +80,10 @@ func (f *fixture) runningInTree(t *testing.T, repo, tree string) {
 	created, err := f.h.Svc.CreateWorkspace(t.Context(), "other", []string{repo})
 	require.NoError(t, err)
 	other := created.ID
-	require.NoError(t, f.run(t, other, "git.worktree-switch", map[string]any{"repo": repo, "path": tree}, nil))
 	var out child
-	require.NoError(t, f.run(t, other, "agents.new", map[string]any{"prompt": "long"}, &out))
+	require.NoError(t, f.run(t, other, "agents.new", map[string]any{"prompt": "long", "worktree": tree}, &out))
 	f.waitStatus(t, other, out.Session, "running")
 	require.Equal(t, tree, f.session(t, other, out.Session).Worktree)
-	require.NoError(t, f.run(t, other, "git.worktree-switch", map[string]any{"repo": repo, "path": repo}, nil))
 }
 
 func (f *fixture) terminalIn(t *testing.T, workspace, tree, title string) {
@@ -427,11 +425,9 @@ func (f *fixture) doneSessionIn(t *testing.T, repo, tree, title string) string {
 	t.Helper()
 	created, err := f.h.Svc.CreateWorkspace(t.Context(), "other", []string{repo})
 	require.NoError(t, err)
-	require.NoError(t, f.run(t, created.ID, "git.worktree-switch", map[string]any{"repo": repo, "path": tree}, nil))
 	var out child
-	require.NoError(t, f.run(t, created.ID, "agents.new", map[string]any{"prompt": "x", "title": title}, &out))
+	require.NoError(t, f.run(t, created.ID, "agents.new", map[string]any{"prompt": "x", "title": title, "worktree": tree}, &out))
 	f.waitBranchChildDone(t, created.ID, out.Session)
-	require.NoError(t, f.run(t, created.ID, "git.worktree-switch", map[string]any{"repo": repo, "path": repo}, nil))
 	return out.Session
 }
 

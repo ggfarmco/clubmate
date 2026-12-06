@@ -8,7 +8,8 @@ import ClubmateProtocol
 public protocol BrowserHost: AnyObject {
     func attach(_ webView: WKWebView)
     func detach(_ webView: WKWebView)
-    func handoff(_ webView: WKWebView, reason: String, owner: String) async -> Bool
+    func handoff(_ webView: WKWebView, reason: String, owner: String, offered: Bool) async -> Bool
+    func takeOver(owner: String) -> Bool
     func cancelHandoff()
 }
 
@@ -72,6 +73,10 @@ public final class AgentBrowser {
         }
     }
 
+    public func takeOver(owner: String) -> Bool {
+        host.takeOver(owner: owner)
+    }
+
     public func close(owner: String) {
         let prefix = owner + "/"
         for (key, tab) in tabs where key.hasPrefix(prefix) {
@@ -131,12 +136,12 @@ public final class AgentBrowser {
             return try JSONValue.encoding(await tab.back())
         case .screenshot:
             return .object(["path": .string(try await tab.screenshot(to: screenshots).path)])
-        case .handoff(let reason, let owner):
-            return await handoff(tab, reason: reason, owner: owner, call: call, deadline: deadline)
+        case .handoff(let reason, let owner, let offered):
+            return await handoff(tab, reason: reason, owner: owner, offered: offered, call: call, deadline: deadline)
         }
     }
 
-    private func handoff(_ tab: BrowserTab, reason: String, owner: String, call: Call, deadline: ContinuousClock.Instant) async -> JSONValue {
+    private func handoff(_ tab: BrowserTab, reason: String, owner: String, offered: Bool, call: Call, deadline: ContinuousClock.Instant) async -> JSONValue {
         let ticket = HandoffTicket(call: call)
         guard await acquireHandoff(ticket, until: deadline) else { return Self.handoffResult(false) }
         guard !ticket.outcome.resolved, !call.resolved, ContinuousClock.now < deadline else {
@@ -145,7 +150,7 @@ public final class AgentBrowser {
         }
         ticket.shown = true
         Task.immediate { [host] in
-            let done = await host.handoff(tab.webView, reason: reason, owner: owner)
+            let done = await host.handoff(tab.webView, reason: reason, owner: owner, offered: offered)
             self.endHandoff(ticket, done: done, cancel: false)
         }
         let timer = Task {
@@ -226,7 +231,7 @@ private enum Step {
     case scroll(String?, String?)
     case back
     case screenshot
-    case handoff(String, String)
+    case handoff(String, String, Bool)
 
     init(_ call: BrowserCall) throws {
         let args = call.args
@@ -250,7 +255,7 @@ private enum Step {
         case .scroll: self = .scroll(args["direction"]?.stringValue, args["ref"]?.stringValue)
         case .back: self = .back
         case .screenshot: self = .screenshot
-        case .handoff: self = .handoff(args["reason"]?.stringValue ?? "", call.owner)
+        case .handoff: self = .handoff(args["reason"]?.stringValue ?? "", call.owner, call.offered ?? false)
         }
     }
 }

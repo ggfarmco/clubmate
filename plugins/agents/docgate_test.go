@@ -32,6 +32,7 @@ func startGatedDocs(t *testing.T, sessions []string, steps ...map[string]any) ga
 	g.ws = g.workspace(t, repo)
 	g.gate = g.doneGate(t, g.ws, repo, map[string]any{"sessions": sessions})
 	g.sid = g.newSession(t, g.ws)
+	g.keys(t, g.ws, g.sid, false)
 	g.prompt(t, g.ws, g.sid, "write")
 	testutil.Eventually(t, func() bool { return len(g.calls(t, "run")) > 0 }, wait)
 	return g
@@ -70,6 +71,12 @@ func (g gatedDocs) queued(t *testing.T) bool {
 }
 
 const queuedNote = "queued: shown when this turn is reviewed"
+
+func (f *fixture) keys(t *testing.T, ws, sid string, typing bool) {
+	t.Helper()
+	item := "session:" + sid
+	require.NoError(t, f.h.Client(t).Call(t.Context(), "ui.screen.set", map[string]any{"workspaceId": ws, "onScreen": []string{item}, "keys": item, "typing": typing}, nil))
+}
 
 func TestDocOpenWaitsForRelease(t *testing.T) {
 	t.Parallel()
@@ -208,6 +215,7 @@ func TestDocOfAnAFKParentsChildOpensAtOnce(t *testing.T) {
 	kid := f.newChild(t, ws, parent, map[string]any{"title": "Kid", "prompt": "work"}).Session
 	f.waitStatus(t, ws, kid, "running")
 	f.h.Event(t, ws, "agents.sidebar", "sessions", "select", kid)
+	f.keys(t, ws, kid, false)
 	var res struct {
 		Note string `json:"note"`
 	}
@@ -219,10 +227,26 @@ func TestDocOfAnAFKParentsChildOpensAtOnce(t *testing.T) {
 
 const unseenNote = "queued: opens when the user selects your session"
 
+func TestDocOpensAtOnceOnlyForKeysHolder(t *testing.T) {
+	t.Parallel()
+	g := startGatedDocs(t, []string{"child"})
+	require.NoError(t, g.h.Client(t).Call(t.Context(), "ui.screen.set", map[string]any{"workspaceId": g.ws, "onScreen": []string{"session:" + g.sid}, "keys": "sidebar:agents"}, nil))
+	assert.Equal(t, unseenNote, g.agentDoc(t, "docs.open"))
+	g.keys(t, g.ws, g.sid, true)
+	assert.Equal(t, unseenNote, g.agentDoc(t, "docs.open"))
+	testutil.Never(t, func() bool { return g.shown(t, "docs.opened") }, quiet)
+
+	g.keys(t, g.ws, g.sid, false)
+
+	assert.Empty(t, g.agentDoc(t, "docs.open"))
+	testutil.Eventually(t, func() bool { return g.shown(t, "docs.opened") }, wait)
+	write(t, g.hold, "")
+}
+
 func TestDocOpenOfAnUnselectedSessionOpensOnSelect(t *testing.T) {
 	t.Parallel()
 	g := startGatedDocs(t, []string{"child"})
-	g.newSession(t, g.ws)
+	g.keys(t, g.ws, g.newSession(t, g.ws), false)
 
 	assert.Equal(t, []string{unseenNote, ""}, []string{g.agentDoc(t, "docs.open"), g.agentDoc(t, "docs.present")})
 	testutil.Eventually(t, func() bool { return len(g.session(t, g.ws, g.sid).DocsWaiting) == 1 }, wait)
@@ -251,7 +275,7 @@ func laterDocs(t *testing.T, n sdui.Node) *sdui.HeaderDocs {
 func TestNewestKeptDocOpensAndOlderWaitInTheHeaderChip(t *testing.T) {
 	t.Parallel()
 	g := startGatedDocs(t, []string{"child"})
-	g.newSession(t, g.ws)
+	g.keys(t, g.ws, g.newSession(t, g.ws), false)
 	notes := filepath.Join(filepath.Dir(g.spec), "notes.md")
 	write(t, notes, "# Notes\n")
 	for _, path := range []string{g.spec, notes} {
@@ -282,6 +306,7 @@ func TestDocOpenedByAnotherSessionStopsWaiting(t *testing.T) {
 	t.Parallel()
 	g := startGatedDocs(t, []string{"child"})
 	other := g.newSession(t, g.ws)
+	g.keys(t, g.ws, other, false)
 	dir := filepath.Dir(g.spec)
 	notes, plan := filepath.Join(dir, "notes.md"), filepath.Join(dir, "plan.md")
 	write(t, notes, "# Notes\n")
@@ -299,6 +324,7 @@ func TestDocOpenedByAnotherSessionStopsWaiting(t *testing.T) {
 	testutil.Eventually(t, func() bool { return len(waiting()) == 3 }, wait)
 
 	g.h.Event(t, g.ws, "agents.sidebar", "sessions", "select", other)
+	g.keys(t, g.ws, other, false)
 	require.NoError(t, g.runAs(t, g.ws, other, "docs.open", map[string]any{"path": plan}, nil))
 	testutil.Eventually(t, func() bool { return slices.Equal(waiting(), []string{"notes.md", "spec.md"}) }, wait)
 
@@ -307,6 +333,7 @@ func TestDocOpenedByAnotherSessionStopsWaiting(t *testing.T) {
 	assert.Equal(t, "notes.md +1", laterDocs(t, main).Label)
 
 	g.h.Event(t, g.ws, "agents.sidebar", "sessions", "select", other)
+	g.keys(t, g.ws, other, false)
 	require.NoError(t, g.runAs(t, g.ws, other, "docs.open", map[string]any{"path": g.spec + "#top"}, nil))
 	g.restartPlugin(t, g.ws)
 	g.h.Event(t, g.ws, "agents.sidebar", "sessions", "select", g.sid)
@@ -319,7 +346,9 @@ func TestDocKeptForAnotherSessionOpensAndStopsItsOwnCopy(t *testing.T) {
 	t.Parallel()
 	g := startGatedDocs(t, []string{"child"})
 	other := g.newSession(t, g.ws)
-	g.h.Event(t, g.ws, "agents.sidebar", "sessions", "select", g.newSession(t, g.ws))
+	third := g.newSession(t, g.ws)
+	g.h.Event(t, g.ws, "agents.sidebar", "sessions", "select", third)
+	g.keys(t, g.ws, third, false)
 	require.NoError(t, g.runAs(t, g.ws, other, "docs.open", map[string]any{"path": g.spec}, nil))
 	require.NoError(t, g.runAs(t, g.ws, g.sid, "docs.open", map[string]any{"path": g.spec, "session": other}, nil))
 	testutil.Eventually(t, func() bool {
@@ -345,7 +374,7 @@ func TestQuestionCardCarriesTheDocsItsSessionKeeps(t *testing.T) {
 	t.Parallel()
 	ask := filepath.Join(t.TempDir(), "ask")
 	g := startGatedDocs(t, []string{"child"}, map[string]any{"wait": ask}, map[string]any{"elicitation": askScript(false)})
-	g.newSession(t, g.ws)
+	g.keys(t, g.ws, g.newSession(t, g.ws), false)
 	require.Equal(t, unseenNote, g.agentDoc(t, "docs.open"))
 	write(t, ask, "")
 	g.waitStatus(t, g.ws, g.sid, "waiting")
@@ -378,7 +407,7 @@ func TestReleasedDocOfAnUnselectedSessionWaitsForSelect(t *testing.T) {
 	t.Parallel()
 	g := startGatedDocs(t, nil)
 	require.Equal(t, queuedNote, g.agentDoc(t, "docs.open"))
-	g.newSession(t, g.ws)
+	g.keys(t, g.ws, g.newSession(t, g.ws), false)
 
 	require.NoError(t, g.run(t, g.ws, "agents.cancel", map[string]any{"session": g.sid}, nil))
 
@@ -391,7 +420,7 @@ func TestReleasedDocOfAnUnselectedSessionWaitsForSelect(t *testing.T) {
 func TestClosingSessionDropsItsUnseenDocs(t *testing.T) {
 	t.Parallel()
 	g := startGatedDocs(t, []string{"child"})
-	g.newSession(t, g.ws)
+	g.keys(t, g.ws, g.newSession(t, g.ws), false)
 	require.Equal(t, unseenNote, g.agentDoc(t, "docs.open"))
 
 	require.NoError(t, g.run(t, g.ws, "agents.close", map[string]any{"session": g.sid}, nil))
@@ -404,7 +433,7 @@ func TestClosingSessionDropsItsUnseenDocs(t *testing.T) {
 func TestUnseenDocOpensWhenTheDocsPluginIsBack(t *testing.T) {
 	t.Parallel()
 	g := startGatedDocs(t, []string{"child"})
-	g.newSession(t, g.ws)
+	g.keys(t, g.ws, g.newSession(t, g.ws), false)
 	require.Equal(t, unseenNote, g.agentDoc(t, "docs.open"))
 	require.NoError(t, g.h.Sup.SetEnabled(t.Context(), "docs", false))
 	g.h.Event(t, g.ws, "agents.sidebar", "sessions", "select", g.sid)
@@ -420,6 +449,7 @@ func TestDocSeenOnThePhoneClearsAKeptDoc(t *testing.T) {
 	t.Parallel()
 	g := startGatedDocs(t, []string{"child"})
 	other := g.newSession(t, g.ws)
+	g.keys(t, g.ws, other, false)
 	require.Equal(t, unseenNote, g.agentDoc(t, "docs.open"))
 	testutil.Eventually(t, func() bool { return len(g.session(t, g.ws, g.sid).DocsWaiting) == 1 }, wait)
 	args := map[string]any{"session": g.sid, "path": g.spec + "#top"}
@@ -441,7 +471,7 @@ func TestDocSeenOnThePhoneClearsAKeptDoc(t *testing.T) {
 func TestKeptDocWhoseFileIsGoneIsDropped(t *testing.T) {
 	t.Parallel()
 	g := startGatedDocs(t, []string{"child"})
-	g.newSession(t, g.ws)
+	g.keys(t, g.ws, g.newSession(t, g.ws), false)
 	require.Equal(t, unseenNote, g.agentDoc(t, "docs.open"))
 	testutil.Eventually(t, func() bool { return len(g.session(t, g.ws, g.sid).DocsWaiting) == 1 }, wait)
 	require.NoError(t, os.Remove(g.spec))

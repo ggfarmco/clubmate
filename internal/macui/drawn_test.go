@@ -25,7 +25,7 @@ func TestDrawnTriggerLanesKeys(t *testing.T) {
 		second := time.Now().Unix()
 		in.eventually("the clock moves to the next second", func() bool { return time.Now().Unix() > second })
 	}
-	in.focusSection("triggers", "triggers.sidebar")
+	in.focusPlugin("triggers", "triggers.sidebar")
 	in.pointer("click", "triggers#"+added.ID)
 	lanes := added.ID + "/lanes#"
 	in.eventually("Runs starts folded, the table with it", func() bool {
@@ -79,7 +79,7 @@ func TestDrawnCronRunstrip(t *testing.T) {
 	for _, id := range jobs {
 		app.cm("command", "run", "cron.pause", "id="+id)
 	}
-	app.focusSection("cron", "cron.sidebar")
+	app.focusPlugin("cron", "cron.sidebar")
 	alpha, beta := jobs[0]+"/strip", jobs[1]+"/strip"
 	app.pointer("click", "jobs#"+jobs[0])
 	app.eventually("Runs starts folded, the table with it", func() bool {
@@ -176,7 +176,7 @@ func TestDrawnGraphRun(t *testing.T) {
 			return list.Triggers[i].ID
 		}
 		done, changes := named("Coder done → Reviewer"), named("Reviewer says changes → Coder")
-		in.focusSection("triggers", "triggers.sidebar")
+		in.focusPlugin("triggers", "triggers.sidebar")
 		in.pointer("click", "triggers#help")
 		in.eventually("the graph run group starts folded", func() bool {
 			w := in.snapshot().main()
@@ -219,7 +219,7 @@ func TestDrawnGraphRun(t *testing.T) {
 		return n.ID == "coder"
 	})].Session
 	openRun := func(in *instance) {
-		in.focusSection("agents", "agents.sidebar")
+		in.focusPlugin("agents", "agents.sidebar")
 		in.pointer("click", "sessions#run:"+run.ID)
 		in.eventually("the run's diagram shows", func() bool { return in.snapshot().main().has(diagram + "#card/coder") })
 	}

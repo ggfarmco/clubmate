@@ -77,6 +77,18 @@ final class TreeKeysTests: XCTestCase {
         }
     }
 
+    func testOptionReturnSplitsLeafRows() {
+        let rows = [
+            TreeRow(id: "g", depth: 0, parent: nil, hasChildren: true, expanded: true),
+            TreeRow(id: "s", depth: 1, parent: "g", hasChildren: false, expanded: false),
+        ]
+        let action = TreeKeys.action(keyCode: 36, control: false, command: false, side: .left, option: true)
+
+        XCTAssertEqual(action, .split)
+        XCTAssertEqual(TreeCursor.resolve(.split, cursor: "s", in: rows), .split("s"))
+        XCTAssertNil(TreeCursor.resolve(.split, cursor: "g", in: rows))
+    }
+
     func testTreeCursorSettles() {
         let old = ["a", "more", "b"]
         XCTAssertEqual(TreeCursor.settle("more", activated: true, from: old, to: ["a", "c1", "c2", "b"]), "c1")

@@ -131,6 +131,7 @@ type screen struct {
 }
 
 type codePanel struct {
+	Wiki     bool
 	Back     sdui.Node
 	Worktree string
 	File     string
@@ -400,11 +401,15 @@ func header(sc screen) sdui.Node {
 		if unstartedStep(sc) {
 			icon = graphIcon
 		}
-		row := []sdui.Node{sc.Code.Back, sdui.Divider(), sdui.Icon(icon), sdui.WithLines(openStrong(cmp.Or(rec.Title, newSessionLabel)), 1)}
-		if sc.Code.Worktree != "" {
+		var row []sdui.Node
+		if sc.Code.Wiki {
+			row = append(row, sc.Code.Back, sdui.Divider())
+		}
+		row = append(row, sdui.Icon(icon), sdui.WithLines(openStrong(cmp.Or(rec.Title, newSessionLabel)), 1))
+		if sc.Code.Wiki && sc.Code.Worktree != "" {
 			row = append(row, sdui.WithLines(sdui.MutedText(sc.Code.Worktree), 1))
 		}
-		top = chatBar(append(append(append(row, sdui.Spacer()), panelButtons(sc)...), hideButton())...)
+		top = chatBar(append(append(append(row, sdui.Spacer()), panelButtons(sc)...), hideButton(sc.Code.Wiki))...)
 	} else {
 		var badges []sdui.HeaderBadge
 		title := cmp.Or(rec.Title, "New session")
@@ -587,7 +592,9 @@ func composer(sc screen) sdui.Node {
 			chips = append(chips, c.chip)
 		}
 		attachments = append(chips, attachments...)
-		contextLabel = composerContext(sc)
+		if sc.Code.Wiki {
+			contextLabel = composerContext(sc)
+		}
 	}
 	modes := modeOptions(v)
 	if rec.isAside() {
@@ -634,10 +641,18 @@ func composerContext(sc screen) string {
 
 func panelButtons(sc screen) []sdui.Node {
 	rec := sc.View.Session
-	if !turnActive(rec) {
-		return nil
+	var buttons []sdui.Node
+	if turnActive(rec) {
+		stop := stopButton(rec.ID)
+		if sc.Code.Wiki {
+			stop = sdui.WithIconOnly(stop)
+		}
+		buttons = append(buttons, stop)
 	}
-	return []sdui.Node{sdui.WithIconOnly(stopButton(rec.ID))}
+	if b, ok := contextButton(sc); ok && !sc.Code.Wiki {
+		buttons = append(buttons, b)
+	}
+	return buttons
 }
 
 func stopButton(sid string) sdui.Node {

@@ -193,7 +193,9 @@ private final class FakeHost: BrowserHost {
         detached.append(webView)
     }
 
-    func handoff(_ webView: WKWebView, reason: String, owner: String) async -> Bool {
+    func takeOver(owner: String) -> Bool { false }
+
+    func handoff(_ webView: WKWebView, reason: String, owner: String, offered: Bool) async -> Bool {
         handoffs += 1
         open += 1
         maxOpen = max(maxOpen, open)

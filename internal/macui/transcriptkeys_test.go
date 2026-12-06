@@ -30,7 +30,7 @@ func (in *instance) barOn(id string) func() bool {
 
 func TestTranscriptBlockKeys(t *testing.T) {
 	in := start(t, "macui-transcript-keys", transcriptKeysScript)
-	in.focusSection("agents", "agents.sidebar")
+	in.focusPlugin("agents", "agents.sidebar")
 	sid := in.idleSession("Edit")
 	group, edit := sid+"/tool/r1/actions", sid+"/tool/e1"
 	in.pointer("click", sid+"/composer/0")
@@ -70,7 +70,7 @@ func TestTranscriptBlockKeys(t *testing.T) {
 
 func TestAsideKeyOnANonAnswerBlockAsksAboutTheLastAnswer(t *testing.T) {
 	in := start(t, "macui-transcript-aside", transcriptKeysScript)
-	in.focusSection("agents", "agents.sidebar")
+	in.focusPlugin("agents", "agents.sidebar")
 	sid := in.idleSession("Edit")
 	in.pointer("click", sid+"/composer/0")
 	in.focusIn(sid)
@@ -86,7 +86,7 @@ func TestAsideKeyOnANonAnswerBlockAsksAboutTheLastAnswer(t *testing.T) {
 
 func TestBareDigitAnswersTheCardFromTheTranscript(t *testing.T) {
 	in := start(t, "macui-transcript-card", transcriptKeysScript)
-	in.focusSection("agents", "agents.sidebar")
+	in.focusPlugin("agents", "agents.sidebar")
 	var spawned struct {
 		Session string `json:"session"`
 	}

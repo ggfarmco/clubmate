@@ -270,6 +270,18 @@ func TestSubfolderWorktreeOpensLandedCopy(t *testing.T) {
 	assert.Equal(t, kept, e.d.landed(e.core.ws, lazySessions(t.Context(), e.h, "ws"), kept))
 }
 
+func TestPopupOpenFileRefusesAnAgent(t *testing.T) {
+	e := newEnv(t)
+	a := e.doc("a.md", "# A")
+	e.open(a)
+
+	for _, ev := range []pluginsdk.UIEvent{{Agent: true}, {Caller: "agt_x"}} {
+		ev.WorkspaceID, ev.Slot, ev.Action, ev.Value = "ws", popupSlot, "openFile", []byte(`"`+a+`"`)
+		_, err := e.d.uiEvent(t.Context(), e.h, ev)
+		require.ErrorIs(t, err, errNotForAgents)
+	}
+}
+
 func TestPopupFollowsRemovedWorktree(t *testing.T) {
 	e := newEnv(t)
 	e.doc(".git", "")

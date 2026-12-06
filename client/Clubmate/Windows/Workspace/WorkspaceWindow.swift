@@ -16,22 +16,20 @@ struct WorkspaceWindow: View {
         WindowMinimum(size: CGSize(width: 800, height: 500)) { content }
             .background(theme.background, ignoresSafeAreaEdges: .all)
             .navigationTitle(title)
-            .toolbar(removing: titleShown && !activeIsHome ? nil : .title)
+            .toolbar(removing: .title)
+            .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
             .overlay {
                 if let windowID, windows.switcherWindow == windowID {
                     SwitcherGridView(windowID: windowID)
                 }
             }
-            .toolbar { toolbarItems }
-            .toolbarBackground(theme.surface1, for: .windowToolbar)
-            .toolbarBackgroundVisibility(.visible, for: .windowToolbar)
-            .background(FullScreenTitlebar(color: NSColor(theme.surface1)))
             .modifier(WorkspacePresenters(windowID: $windowID))
             .focusedSceneValue(\.workspaceWindowID, windowID)
             .background(WindowObserver { [app, windowID] in
                 if let windowID { windows.windowBecameKey(windowID) }
             } onAttach: { [app, windowID, dark = theme.isDark] window in
                 window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+                window.contentView?.additionalSafeAreaInsets.top = window.contentLayoutRect.height - window.frame.height
                 if let windowID { windows.windowAttached(windowID, window) }
             } onClose: { [app, windowID] in
                 if let windowID { windows.windowClosed(windowID) }
@@ -58,20 +56,6 @@ struct WorkspaceWindow: View {
         windowID.flatMap { windows.window($0)?.active }
     }
 
-    var activeIsHome: Bool {
-        active.flatMap(app.workspace)?.home == true
-    }
-
-    var worktreeSession: WorkspaceSession? {
-        guard let session = active.flatMap(app.sessions.existing), session.ready, !session.worktrees.worktrees.isEmpty else { return nil }
-        return session
-    }
-
-    var titleShown: Bool {
-        guard let session = active.flatMap(app.sessions.existing) else { return true }
-        return session.ready && session.worktrees.worktrees.isEmpty
-    }
-
     var title: String {
         guard let active else { return "Clubmate" }
         return app.sessions.existing(active)?.worktrees.title(workspaceName) ?? workspaceName
@@ -85,6 +69,9 @@ struct WorkspaceWindow: View {
         if let windowID, let active, let session = app.sessions.existing(active) {
             WorkspaceView(session: session, windowID: windowID)
                 .id(ObjectIdentifier(session))
+                .environment(\.workspaceWindow, windowID)
+                .environment(\.windowFullScreen, fullScreen)
+                .ignoresSafeArea(.container, edges: .top)
         } else {
             WelcomeView(windowID: windowID)
         }

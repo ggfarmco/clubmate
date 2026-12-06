@@ -1894,6 +1894,30 @@ func TestRevealSelectsTheSessionAndFocusesAgents(t *testing.T) {
 	waitFocus(t, c, "agents", "agents.main", first+"/composer")
 }
 
+func TestSelectCommandSelectsWithoutFocus(t *testing.T) {
+	t.Parallel()
+	f := start(t, nil)
+	workspace := f.workspace(t, newRepo(t))
+	c := f.h.Client(t)
+	require.NoError(t, c.Call(t.Context(), "ui.subscribe", map[string]string{"workspaceId": workspace}, nil))
+	first := f.newSession(t, workspace)
+	second := f.newSession(t, workspace)
+	waitFocus(t, c, "agents", "agents.main", second+"/composer")
+	require.Error(t, f.runAs(t, workspace, second, "agents.select", map[string]any{"session": first}, nil))
+
+	require.NoError(t, f.run(t, workspace, "agents.select", map[string]any{"session": first}, nil))
+
+	f.h.WaitSlot(t, workspace, "agents.sidebar", func(n sdui.Node) bool { return cardsOf(n, "tree")[0].Props["selected"] == first })
+	testutil.Never(t, func() bool {
+		select {
+		case n := <-c.Notifications():
+			return n.Method == "ui.focus" && strings.Contains(string(n.Params), first)
+		default:
+			return false
+		}
+	}, testutil.Timeout(300*time.Millisecond))
+}
+
 func TestNewFromTheAppFocusesItsPrompt(t *testing.T) {
 	t.Parallel()
 	f := start(t, nil)
@@ -2146,8 +2170,7 @@ func TestChatPanelNewFocusesThePanel(t *testing.T) {
 	f.h.Event(t, workspace, codeSlot, chatNewNode, actChatNew, nil)
 
 	waitFocus(t, c, editorSection, codeSlot, "")
-	panel := f.h.WaitSlot(t, workspace, codeSlot, func(n sdui.Node) bool { return len(cardsOf(n, "composer")) == 1 && !chatting(first)(n) })
-	assert.Len(t, buttonsWith(panel, actChatBack), 1)
+	f.h.WaitSlot(t, workspace, codeSlot, func(n sdui.Node) bool { return len(cardsOf(n, "composer")) == 1 && !chatting(first)(n) })
 }
 
 func TestChatPanelOpenKeepsThePickAndFocusesOnlyWhenAsked(t *testing.T) {

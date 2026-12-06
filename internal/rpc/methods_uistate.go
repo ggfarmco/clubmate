@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/sourcegraph/jsonrpc2"
@@ -37,6 +38,33 @@ type uiStatePatchParams struct {
 
 type uiStateResult struct {
 	State json.RawMessage `json:"state"`
+}
+
+type uiScreenSetParams struct {
+	WorkspaceID    string   `json:"workspaceId"`
+	OnScreen       []string `json:"onScreen"`
+	Behind         []string `json:"behind"`
+	Keys           string   `json:"keys"`
+	Split          string   `json:"split"`
+	ScratchRoot    string   `json:"scratchRoot"`
+	ScratchSession string   `json:"scratchSession"`
+	Typing         bool     `json:"typing"`
+}
+
+type shownScreen struct {
+	conn   *jsonrpc2.Conn
+	screen contract.UIScreen
+}
+
+type uiNeedsSetParams struct {
+	WorkspaceID string `json:"workspaceId"`
+	Section     string `json:"section"`
+	Count       int    `json:"count"`
+}
+
+type sectionNeeds struct {
+	conn  *jsonrpc2.Conn
+	count int
 }
 
 type uiSectionResult struct {
@@ -83,6 +111,210 @@ func (s *Server) uiStateMethods() map[string]handlerFunc {
 			section, err := s.savedSection(ctx, p.WorkspaceID)
 			return uiSectionResult{Section: section}, err
 		}),
+		"ui.screen.set": method(func(ctx context.Context, p uiScreenSetParams) (empty, error) {
+			if err := s.checkUIStateClient(ctx, p.WorkspaceID); err != nil {
+				return empty{}, err
+			}
+			section, err := s.savedSection(ctx, p.WorkspaceID)
+			if err != nil {
+				return empty{}, err
+			}
+			s.setScreen(connFrom(ctx), contract.UIScreen{
+				Workspace: p.WorkspaceID, Section: section, OnScreen: nonNil(p.OnScreen), Behind: p.Behind, Keys: p.Keys,
+				Split: p.Split, ScratchRoot: p.ScratchRoot, ScratchSession: p.ScratchSession, Typing: p.Typing,
+			})
+			return empty{}, nil
+		}),
+		"ui.needs.set": method(func(ctx context.Context, p uiNeedsSetParams) (empty, error) {
+			caller := CallerFrom(ctx)
+			if !caller.IsPlugin() {
+				return empty{}, invalidParams("ui.needs.set requires a plugin caller")
+			}
+			if p.Count < 0 {
+				return empty{}, invalidParams("count must not be negative")
+			}
+			u, err := s.uiState()
+			if err != nil {
+				return empty{}, err
+			}
+			if owner, ok := u.sections.Owner(p.Section); !ok || owner != caller.PluginID {
+				return empty{}, invalidParams(fmt.Sprintf("section %q is not owned by plugin %q", p.Section, caller.PluginID))
+			}
+			if err := s.requireWorkspace(ctx, p.WorkspaceID); err != nil {
+				return empty{}, err
+			}
+			s.setNeeds(connFrom(ctx), p.WorkspaceID, p.Section, p.Count)
+			return empty{}, nil
+		}),
+		"ui.state.needs": method(func(ctx context.Context, p uiStateGetParams) (map[string]int, error) {
+			if err := s.requireWorkspace(ctx, p.WorkspaceID); err != nil {
+				return nil, err
+			}
+			return s.sectionNeeds(p.WorkspaceID), nil
+		}),
+		"ui.state.screen": method(func(ctx context.Context, p uiStateGetParams) (contract.UIScreen, error) {
+			if err := s.requireWorkspace(ctx, p.WorkspaceID); err != nil {
+				return contract.UIScreen{}, err
+			}
+			section, err := s.savedSection(ctx, p.WorkspaceID)
+			if err != nil {
+				return contract.UIScreen{}, err
+			}
+			screen := s.screen(p.WorkspaceID)
+			screen.Section = section
+			return screen, nil
+		}),
+	}
+}
+
+func (s *Server) screen(workspaceID string) contract.UIScreen {
+	s.screenMu.Lock()
+	defer s.screenMu.Unlock()
+	if shown, ok := s.screens[workspaceID]; ok {
+		return shown.screen
+	}
+	return contract.UIScreen{Workspace: workspaceID, OnScreen: []string{}}
+}
+
+func (s *Server) setScreen(conn *jsonrpc2.Conn, screen contract.UIScreen) {
+	s.screenMu.Lock()
+	old, ok := s.screens[screen.Workspace]
+	if ok && sameScreen(old.screen, screen) {
+		old.conn = conn
+		s.screens[screen.Workspace] = old
+		s.screenMu.Unlock()
+		return
+	}
+	if s.screens == nil {
+		s.screens = map[string]shownScreen{}
+	}
+	s.screens[screen.Workspace] = shownScreen{conn: conn, screen: screen}
+	s.screenMu.Unlock()
+	s.publishScreen(screen)
+}
+
+func (s *Server) moveScreen(workspaceID, section string) {
+	s.screenMu.Lock()
+	shown, ok := s.screens[workspaceID]
+	if !ok || shown.screen.Section == section {
+		s.screenMu.Unlock()
+		return
+	}
+	shown.screen.Section = section
+	s.screens[workspaceID] = shown
+	s.screenMu.Unlock()
+	s.publishScreen(shown.screen)
+}
+
+func (s *Server) clearScreen(workspaceID string) {
+	s.screenMu.Lock()
+	_, ok := s.screens[workspaceID]
+	delete(s.screens, workspaceID)
+	s.screenMu.Unlock()
+	if ok {
+		s.publishScreen(contract.UIScreen{Workspace: workspaceID, OnScreen: []string{}})
+	}
+}
+
+func (s *Server) setNeeds(conn *jsonrpc2.Conn, workspaceID, section string, count int) {
+	s.needsMu.Lock()
+	if s.needs == nil {
+		s.needs = map[string]map[string]sectionNeeds{}
+	}
+	if s.needs[workspaceID] == nil {
+		s.needs[workspaceID] = map[string]sectionNeeds{}
+	}
+	if s.needs[workspaceID][section].count == count {
+		s.needsMu.Unlock()
+		return
+	}
+	if count == 0 {
+		delete(s.needs[workspaceID], section)
+	} else {
+		s.needs[workspaceID][section] = sectionNeeds{conn: conn, count: count}
+	}
+	s.needsMu.Unlock()
+	s.publishNeeds(workspaceID, section, count)
+}
+
+func (s *Server) sectionNeeds(workspaceID string) map[string]int {
+	s.needsMu.Lock()
+	defer s.needsMu.Unlock()
+	out := map[string]int{}
+	for section, n := range s.needs[workspaceID] {
+		out[section] = n.count
+	}
+	return out
+}
+
+func (s *Server) dropNeeds(conn *jsonrpc2.Conn) {
+	type gone struct{ workspace, section string }
+	s.needsMu.Lock()
+	var dropped []gone
+	for workspaceID, sections := range s.needs {
+		for section, n := range sections {
+			if n.conn == conn {
+				dropped = append(dropped, gone{workspaceID, section})
+				delete(sections, section)
+			}
+		}
+	}
+	s.needsMu.Unlock()
+	slices.SortFunc(dropped, func(a, b gone) int {
+		return cmp.Or(cmp.Compare(a.workspace, b.workspace), cmp.Compare(a.section, b.section))
+	})
+	for _, g := range dropped {
+		s.publishNeeds(g.workspace, g.section, 0)
+	}
+}
+
+func (s *Server) publishNeeds(workspaceID, section string, count int) {
+	if s.bus == nil {
+		return
+	}
+	raw, err := json.Marshal(map[string]any{"workspace": workspaceID, "section": section, "count": count})
+	if err != nil {
+		s.logger.Error("marshal needs event", "err", err)
+		return
+	}
+	if _, err := s.bus.Publish(context.Background(), contract.TopicUINeeds, coreSource, raw); err != nil {
+		s.logger.Error("publish needs event", "err", err)
+	}
+}
+
+func (s *Server) dropScreens(conn *jsonrpc2.Conn) {
+	s.dropNeeds(conn)
+	s.screenMu.Lock()
+	var gone []string
+	for workspaceID, shown := range s.screens {
+		if shown.conn == conn {
+			gone = append(gone, workspaceID)
+			delete(s.screens, workspaceID)
+		}
+	}
+	s.screenMu.Unlock()
+	slices.Sort(gone)
+	for _, workspaceID := range gone {
+		s.publishScreen(contract.UIScreen{Workspace: workspaceID, OnScreen: []string{}})
+	}
+}
+
+func sameScreen(a, b contract.UIScreen) bool {
+	return a.Section == b.Section && a.Keys == b.Keys && a.Split == b.Split && a.ScratchRoot == b.ScratchRoot &&
+		a.ScratchSession == b.ScratchSession && a.Typing == b.Typing && slices.Equal(a.OnScreen, b.OnScreen) && slices.Equal(a.Behind, b.Behind)
+}
+
+func (s *Server) publishScreen(screen contract.UIScreen) {
+	if s.bus == nil {
+		return
+	}
+	raw, err := json.Marshal(screen)
+	if err != nil {
+		s.logger.Error("marshal screen event", "err", err)
+		return
+	}
+	if _, err := s.bus.Publish(context.Background(), contract.TopicUIScreen, coreSource, raw); err != nil {
+		s.logger.Error("publish screen event", "err", err)
 	}
 }
 
@@ -147,6 +379,7 @@ func (s *Server) writeUIState(ctx context.Context, workspaceID, previous string,
 	}
 	if section := sectionOf(state); section != previous {
 		s.publishSection(workspaceID, section)
+		s.moveScreen(workspaceID, section)
 	}
 	return nil
 }

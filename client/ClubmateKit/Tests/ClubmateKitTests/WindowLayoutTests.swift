@@ -138,6 +138,19 @@ final class WindowLayoutTests: XCTestCase {
         return fd
     }
 
+    func testTwoHostsShowTwoSurfaces() {
+        let first = UUID()
+        let second = UUID()
+        let nvim = SurfaceClaim(host: first, session: "nvim", order: 1, onScreen: true)
+
+        XCTAssertEqual(
+            SurfaceDeckPolicy.placement([nvim, SurfaceClaim(host: second, session: "shell", order: 2, onScreen: true)]),
+            ["nvim": first, "shell": second]
+        )
+        XCTAssertEqual(SurfaceDeckPolicy.placement([nvim, SurfaceClaim(host: second, session: "nvim", order: 2, onScreen: true)]), ["nvim": second])
+        XCTAssertEqual(SurfaceDeckPolicy.placement([nvim, SurfaceClaim(host: second, session: "nvim", order: 2)]), ["nvim": first])
+    }
+
     func testDeckRemountsOnlyAShownLiveSessionThatHeldUp() {
         XCTAssertTrue(SurfaceDeckPolicy.shouldRemount(shown: true, sessionAlive: true, mountedFor: 5))
         XCTAssertFalse(SurfaceDeckPolicy.shouldRemount(shown: true, sessionAlive: false, mountedFor: 5))

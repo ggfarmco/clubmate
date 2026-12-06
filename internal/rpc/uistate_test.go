@@ -157,3 +157,71 @@ func TestMigrateUIStateMovesClientKV(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, keys)
 }
+
+func TestUIScreenSetPublishes(t *testing.T) {
+	svc, b := testutil.NewServiceWithBus(t)
+	srv := rpc.NewServer(svc, b)
+	client := connectAs(t, srv, rpc.Caller{})
+	var p workspace.Workspace
+	require.NoError(t, client.Call(t.Context(), "workspace.create", map[string]any{"name": "demo", "repos": []string{t.TempDir()}}, &p))
+	require.NoError(t, client.Call(t.Context(), "ui.state.patch", map[string]any{"workspaceId": p.ID, "key": "section", "value": "backlog"}, nil))
+	screen := map[string]any{"workspaceId": p.ID, "onScreen": []string{"session:a", "session:b"}, "behind": []string{"nvim:/r"}, "keys": "session:b", "split": "session:b"}
+
+	require.NoError(t, client.Call(t.Context(), "ui.screen.set", screen, nil))
+	require.NoError(t, client.Call(t.Context(), "ui.screen.set", screen, nil))
+
+	want := `{"workspace":"` + p.ID + `","section":"backlog","onScreen":["session:a","session:b"],"behind":["nvim:/r"],"keys":"session:b","split":"session:b"}`
+	events := testutil.WaitEvents(t, b, "ui.screen", func(e []bus.Event) bool { return len(e) > 0 })
+	require.Len(t, events, 1)
+	assert.JSONEq(t, want, string(events[0].Payload))
+	var got json.RawMessage
+	require.NoError(t, client.Call(t.Context(), "ui.state.screen", map[string]any{"workspaceId": p.ID}, &got))
+	assert.JSONEq(t, want, string(got))
+	var state uiStateResult
+	require.NoError(t, client.Call(t.Context(), "ui.state.get", map[string]any{"workspaceId": p.ID}, &state))
+	assert.Equal(t, map[string]any{"section": "backlog"}, state.State)
+}
+
+func TestUIScreenFollowsTheSavedSection(t *testing.T) {
+	svc, b := testutil.NewServiceWithBus(t)
+	client := connectAs(t, rpc.NewServer(svc, b), rpc.Caller{})
+	var p workspace.Workspace
+	require.NoError(t, client.Call(t.Context(), "workspace.create", map[string]any{"name": "demo", "repos": []string{t.TempDir()}}, &p))
+	require.NoError(t, client.Call(t.Context(), "ui.screen.set", map[string]any{"workspaceId": p.ID, "onScreen": []string{"session:a"}}, nil))
+
+	require.NoError(t, client.Call(t.Context(), "ui.state.patch", map[string]any{"workspaceId": p.ID, "key": "section", "value": "wiki"}, nil))
+
+	events := testutil.WaitEvents(t, b, "ui.screen", func(e []bus.Event) bool { return len(e) == 2 })
+	assert.JSONEq(t, `{"workspace":"`+p.ID+`","section":"wiki","onScreen":["session:a"]}`, string(events[1].Payload))
+}
+
+func TestUIScreenClearedOnDisconnect(t *testing.T) {
+	svc, b := testutil.NewServiceWithBus(t)
+	srv := rpc.NewServer(svc, b)
+	client, other := connectAs(t, srv, rpc.Caller{}), connectAs(t, srv, rpc.Caller{})
+	var p workspace.Workspace
+	require.NoError(t, client.Call(t.Context(), "workspace.create", map[string]any{"name": "demo", "repos": []string{t.TempDir()}}, &p))
+	require.NoError(t, client.Call(t.Context(), "ui.screen.set", map[string]any{"workspaceId": p.ID, "onScreen": []string{"session:a"}}, nil))
+
+	require.NoError(t, client.Close())
+
+	events := testutil.WaitEvents(t, b, "ui.screen", func(e []bus.Event) bool { return len(e) == 2 })
+	assert.JSONEq(t, `{"workspace":"`+p.ID+`","section":"","onScreen":[]}`, string(events[1].Payload))
+	var got struct {
+		OnScreen []string `json:"onScreen"`
+	}
+	require.NoError(t, other.Call(t.Context(), "ui.state.screen", map[string]any{"workspaceId": p.ID}, &got))
+	assert.Empty(t, got.OnScreen)
+}
+
+func TestUIScreenRefusedFromPlugin(t *testing.T) {
+	svc, b := testutil.NewServiceWithBus(t)
+	srv := rpc.NewServer(svc, b)
+	client, plug := connectAs(t, srv, rpc.Caller{}), connectAs(t, srv, rpc.Caller{PluginID: "a"})
+	var p workspace.Workspace
+	require.NoError(t, client.Call(t.Context(), "workspace.create", map[string]any{"name": "demo", "repos": []string{t.TempDir()}}, &p))
+
+	err := plug.Call(t.Context(), "ui.screen.set", map[string]any{"workspaceId": p.ID, "onScreen": []string{"session:a"}}, nil)
+
+	assert.EqualValues(t, -32602, rpcCode(t, err))
+}

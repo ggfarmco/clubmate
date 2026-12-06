@@ -96,7 +96,7 @@ private struct SlotPopup: ViewModifier {
     }
 
     private func returnFocus() {
-        guard !responder.restore(), let section = session.store?.selectedSection else { return }
+        guard !responder.restore(), let section = session.store?.mainSection else { return }
         router?.request("\(section).main")
     }
 

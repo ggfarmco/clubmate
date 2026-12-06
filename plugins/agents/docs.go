@@ -650,15 +650,24 @@ func (a *app) docGateCommand(ctx context.Context, cmd pluginsdk.CommandRun, args
 	if args.Mode != docGateOpen {
 		return docGateResult{}, nil
 	}
-	shown, err := a.macOn(ctx, cmd.WorkspaceID, args.Session)
+	shown, err := a.docNow(ctx, cmd.WorkspaceID, args.Session)
 	if err != nil || shown {
 		return docGateResult{}, err
 	}
 	s.keepUnseen([]gatedDoc{doc})
-	if shown, err := a.macOn(ctx, cmd.WorkspaceID, args.Session); err == nil && shown {
+	if shown, err := a.docNow(ctx, cmd.WorkspaceID, args.Session); err == nil && shown {
 		a.openOnSelect(s)
 	}
 	return docGateResult{Queued: true, Unseen: true}, nil
+}
+
+func (a *app) docNow(ctx context.Context, workspaceID, sid string) (bool, error) {
+	read := a.host.UIScreen
+	if a.screenRead != nil {
+		read = a.screenRead
+	}
+	screen, err := read(ctx, workspaceID)
+	return err == nil && screen.KeysIn(sid) && !screen.Typing, err
 }
 
 func (a *app) doneHolds(ctx context.Context, s *session) (bool, error) {
@@ -836,7 +845,7 @@ func (a *app) dropUnseenOfClosed(s *session) {
 func (a *app) unseenOpens(s *session, docs []gatedDoc) (shown, unseen []gatedDoc) {
 	rec := s.snapshot()
 	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
-	on, err := a.macOn(ctx, rec.Workspace, rec.ID)
+	on, err := a.docNow(ctx, rec.Workspace, rec.ID)
 	cancel()
 	if err != nil || on {
 		return docs, nil

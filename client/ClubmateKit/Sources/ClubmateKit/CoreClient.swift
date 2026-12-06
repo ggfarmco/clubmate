@@ -186,12 +186,24 @@ public final class CoreClient {
         return result.state == .null ? nil : result.state
     }
 
+    public func uiStateNeeds(workspaceID: String) async throws -> [String: Int] {
+        try await connection.call("ui.state.needs", WorkspaceParams(workspaceId: workspaceID))
+    }
+
     public func uiStateSet(workspaceID: String, state: JSONValue) async throws {
         let _: NoParams = try await connection.call("ui.state.set", StateSetParams(workspaceId: workspaceID, state: state))
     }
 
     public func uiStatePatch(workspaceID: String, key: String, value: JSONValue) async throws {
         let _: NoParams = try await connection.call("ui.state.patch", StatePatchParams(workspaceId: workspaceID, key: key, value: value))
+    }
+
+    public func uiScreenSet(_ report: ShellScreenReport) async throws {
+        let _: NoParams = try await connection.call("ui.screen.set", report)
+    }
+
+    public func uiStateScreen(workspaceID: String) async throws -> JSONValue {
+        try await connection.call("ui.state.screen", WorkspaceParams(workspaceId: workspaceID))
     }
 
     public func busSubscribe(pattern: String, after: Int64 = 0) async throws -> String {

@@ -61,8 +61,34 @@ public struct LaunchRecord: Codable, Equatable, Sendable {
     public var chatHidden: [String: Bool] = [:]
     public var sidebarWidth: Double?
     public var chatWidth: Double?
+    public var shell: ShellState?
+    public var dock: DockState?
 
     public init() {}
+
+    public var mainPlugin: String? {
+        guard let plugin = shell?.mainPlugin, !plugin.isEmpty else { return nil }
+        return plugin
+    }
+
+    public var pickedPlugin: String? {
+        guard let plugin = shell?.pickedPlugin, !plugin.isEmpty else { return nil }
+        return plugin
+    }
+
+    public var scratchInFront: Bool {
+        shell?.screen == .scratch
+    }
+
+    public var splitShown: SplitContent? {
+        shell?.screen == .main ? shell?.split : nil
+    }
+
+    public func dockSlots(from ordered: [LaunchSection], width: Double) -> [LaunchSection] {
+        let plugins = ordered.filter { $0.sidebar && $0.id != TerminalsSection.id }
+        let state = (dock ?? DockState()).resolved(plugins.map(\.id))
+        return DockModel.visible(order: state.order, more: state.more, width: width).compactMap { id in plugins.first { $0.id == id } }
+    }
 
     public func sidebarShown(_ section: String) -> Bool {
         SectionSidebar.shows(section, declared: sections.first { $0.id == section }?.sidebar) && !(sidebarHidden[section] ?? false)

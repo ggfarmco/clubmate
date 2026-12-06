@@ -105,6 +105,7 @@ struct Theme: Sendable {
 
     var rowHeight: CGFloat { (uiSize * 5 / 3).rounded() }
     var labelMaxWidth: CGFloat { (uiSize * 12).rounded() }
+    var rowHeightThin: CGFloat { (uiSize * 3 / 2).rounded() }
     var rowHeight2: CGFloat { (uiSize * 3).rounded() }
     var control: CGFloat { (uiSize * 2).rounded() }
     var pill: CGFloat { (uiSize * 11 / 6).rounded() }

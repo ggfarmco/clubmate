@@ -40,6 +40,17 @@ CI runs on a 3-core macOS runner under `-race`, about 3× slower than a dev Mac.
 - `make store-contract` decodes the JSON that the Mac sends with the decoders of each App Store Companion build in `client/store-builds.json` (CI job `store-contract`); see [remote](remote.md#store-contract-test).
 - To reproduce a timing flake locally, run `TEST_TIMEOUT_SCALE=1 GOMAXPROCS=3 go test -race -p 3 -count=N` with a dozen `yes >/dev/null` running, and kill them afterwards. Run the test in the foreground: a job a script starts with `&` has SIGINT ignored, so a test that sends ^C to a pty fails.
 
+## Mac UI test ids
+
+`make mac-ui-test` (`internal/macui`) finds views by test-app node ids (`ui snapshot`, `ui click`). The shell's ids:
+
+- `pane.header` is the 32 pt header of the main pane (it drags the window), `pane.screen` its Main · Scratch switch (label `main` or `scratch`, `… disabled` when ⌘J has no worktree), `pane.state` the text of a nvim or terminal state and `pane.state/action` its button (↩ Start, ↩ Restart).
+- `shell.scratch` is the row of sidebar, panes and chat column, present only while the scratch screen is in front.
+- `split` is the split pane; its label names the content (`session:‹id›`, `nvim:‹root›`, `terminal:‹id›`, `page:‹plugin›`).
+- `dock` is the dock in the bottom band, `dock#‹plugin›` a slot (role `selected` for the picked one), `dock.switcher`, `dock.more` and `dock.new` its other items; `statusbar` is the status line next to it (same 32 pt line), with `statusbar.keys`, `statusbar.hints`, `statusbar.needs`, `statusbar.mode` and `statusbar.problem` inside.
+- `sidebar.header` and `sidebar.drawer` (under 1000 pt) belong to the sidebar; its rows are `‹tree id›#‹row id›`.
+- `focusPlugin(plugin, slot)` runs `ui.focus` for a plugin and waits until its slot shows; use `key`, `pointer` and the `selected`/`splitHolds` helpers instead of reading the layout.
+
 ## Simulators
 
 A booted simulator holds 1–2 GB of memory until it is shut down, and a plain `xcodebuild test -destination` leaves it booted.

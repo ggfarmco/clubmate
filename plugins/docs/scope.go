@@ -29,6 +29,7 @@ const (
 
 var (
 	errNotInWorkspace = errors.New("not in workspace")
+	errNotForAgents   = errors.New("not for agents: an agent offers a file with editor_open")
 	errNotDocument    = errors.New("not a document")
 	errTooLarge       = errors.New("too large")
 	errNotFound       = errors.New("not found")

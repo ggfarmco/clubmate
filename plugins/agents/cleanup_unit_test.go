@@ -94,16 +94,6 @@ func TestCleanupGroupsReconcile(t *testing.T) {
 	assert.Equal(t, plan.Total, plan.Stale+plan.ByHand)
 }
 
-func TestPickerOffersCleanUpOnlyWithSomethingToClean(t *testing.T) {
-	t.Parallel()
-	folders := []worktreeFolder{{Path: "/r", Name: "r"}}
-	rows := []worktreeRow{{gitWorktree: gitWorktree{Repo: "/r"}, Stale: true, Group: groupStale}}
-
-	assert.Equal(t, "Clean up worktrees…", buildPicker("ads", folders, rows).Cleanup)
-	assert.Empty(t, buildPicker("ads", folders, []worktreeRow{{gitWorktree: gitWorktree{Repo: "/r"}, Group: groupOther}}).Cleanup)
-	assert.Equal(t, "Clean up 1…", folderSections("/r", rows)[0].Clean)
-}
-
 func TestArchiveRemovesIgnoredFilesButKeepsSecrets(t *testing.T) {
 	t.Parallel()
 	built, _ := treeStep(folderWorktree{Read: true, Remote: true, Ignored: 40}, false, false, nil)

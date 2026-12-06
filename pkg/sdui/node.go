@@ -50,12 +50,14 @@ type ListFilter struct {
 }
 
 type MenuEntry struct {
-	Action   string `json:"action"`
-	Label    string `json:"label"`
-	Confirm  string `json:"confirm,omitempty"`
-	Key      string `json:"key,omitempty"`
-	Disabled bool   `json:"disabled,omitempty"`
-	Divider  bool   `json:"divider,omitempty"`
+	Action       string `json:"action"`
+	Label        string `json:"label"`
+	Confirm      string `json:"confirm,omitempty"`
+	Key          string `json:"key,omitempty"`
+	Disabled     bool   `json:"disabled,omitempty"`
+	Divider      bool   `json:"divider,omitempty"`
+	Destructive  bool   `json:"destructive,omitempty"`
+	ClientAction string `json:"clientAction,omitempty"`
 }
 
 type Changes struct {
@@ -93,7 +95,34 @@ type TreeItem struct {
 	Trail       string        `json:"trail,omitempty"`
 	Place       string        `json:"place,omitempty"`
 	Add         *TreeAdd      `json:"add,omitempty"`
+	Caption     string        `json:"caption,omitempty"`
+	Block       *TreeBlock    `json:"block,omitempty"`
+	Marks       []RowMark     `json:"marks,omitempty"`
+	Offer       string        `json:"offer,omitempty"`
+	Thin        bool          `json:"thin,omitempty"`
 }
+
+type TreeBlock struct {
+	Tone string `json:"tone"`
+	Fill bool   `json:"fill,omitempty"`
+}
+
+type RowMark struct {
+	ID     string `json:"id"`
+	Icon   string `json:"icon"`
+	Text   string `json:"text,omitempty"`
+	State  string `json:"state,omitempty"`
+	Action string `json:"action"`
+	Label  string `json:"label"`
+}
+
+const (
+	MarkQuiet = "quiet"
+	MarkFull  = "full"
+	MarkFront = "front"
+	MarkKeys  = "keys"
+	MarkStart = "start"
+)
 
 type TreeDock struct {
 	ID        string     `json:"id"`
@@ -483,6 +512,11 @@ func Tree(id string, items []TreeItem, selected string) Node {
 
 func WithTreeHold(n Node, key string) Node {
 	n.Props["hold"] = key
+	return n
+}
+
+func WithInboxCap(n Node, cap int) Node {
+	n.Props["inboxCap"] = cap
 	return n
 }
 
@@ -1423,8 +1457,28 @@ func WithFill(n Node) Node {
 
 const (
 	ClientHideChat   = "hideChat"
+	ClientHideSplit  = "hideSplit"
 	ClientPairDevice = "pairDevice"
 )
+
+type ToolOfferProps struct {
+	Offer   string `json:"offer"`
+	Session string `json:"session"`
+	State   string `json:"state"`
+	Icon    string `json:"icon,omitempty"`
+	Header  string `json:"header,omitempty"`
+	Text    string `json:"text"`
+	Detail  string `json:"detail,omitempty"`
+	Button  string `json:"button,omitempty"`
+	Tone    string `json:"tone,omitempty"`
+	Word    string `json:"word,omitempty"`
+	Until   string `json:"until,omitempty"`
+	Browser bool   `json:"browser,omitempty"`
+}
+
+func ToolOffer(id string, p ToolOfferProps) Node {
+	return Node{Type: "toolOffer", ID: id, Props: propsOf(p)}
+}
 
 func Offer(id, text, icon string, actions ...Node) Node {
 	props := withOptional(map[string]any{"text": text}, "icon", icon)

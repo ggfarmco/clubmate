@@ -161,6 +161,7 @@ public enum TranscriptEntryKind: String, FallbackEnum {
     case notice
     case compaction
     case openItems
+    case offer
     case other
 
     public static let fallback = Self.other

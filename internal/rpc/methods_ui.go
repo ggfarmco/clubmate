@@ -108,6 +108,7 @@ type focusParams struct {
 	Field       bool   `json:"field"`
 	Node        string `json:"node"`
 	OpenedFor   string `json:"openedFor"`
+	Root        string `json:"root"`
 }
 
 type uiFocusParams struct {
@@ -116,10 +117,12 @@ type uiFocusParams struct {
 	Slot         string `json:"slot"`
 	Field        bool   `json:"field,omitempty"`
 	Node         string `json:"node,omitempty"`
+	Root         string `json:"root,omitempty"`
 }
 
 type deliveredResult struct {
-	Delivered int `json:"delivered"`
+	Delivered int  `json:"delivered"`
+	Offered   bool `json:"offered,omitempty"`
 }
 
 type revResult struct {
@@ -268,6 +271,9 @@ func (s *Server) uiFocus(ctx context.Context, p focusParams) (deliveredResult, e
 	if !slices.Contains([]string{"", contract.OpenedForEdit, contract.OpenedForReview}, p.OpenedFor) {
 		return deliveredResult{}, invalidParams(fmt.Sprintf("openedFor must be %s or %s", contract.OpenedForEdit, contract.OpenedForReview))
 	}
+	if isAgentCall(ctx) || originFrom(ctx).caller != "" {
+		return s.offerPlace(ctx, u, p)
+	}
 	token, err := s.expectSection(ctx, p.WorkspaceID, p.Section, p.OpenedFor)
 	if err != nil {
 		return deliveredResult{}, err
@@ -276,7 +282,7 @@ func (s *Server) uiFocus(ctx context.Context, p focusParams) (deliveredResult, e
 	var delivered atomic.Int32
 	for _, t := range s.presence.focusTargets(p.WorkspaceID) {
 		wg.Go(func() {
-			params := uiFocusParams{Subscription: t.sid, Section: p.Section, Slot: p.Slot, Field: p.Field, Node: p.Node}
+			params := uiFocusParams{Subscription: t.sid, Section: p.Section, Slot: p.Slot, Field: p.Field, Node: p.Node, Root: p.Root}
 			if t.conn.Notify(ctx, notifyUIFocus, params) == nil {
 				delivered.Add(1)
 			}

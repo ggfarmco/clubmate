@@ -19,6 +19,9 @@ import (
 func replayApp(t *testing.T, rec record, run func(context.Context) error) (*app, *session, *atomic.Int32) {
 	t.Helper()
 	a := &app{registry: newRegistry(), ui: map[string]*workspaceUI{rec.Workspace: {restored: true, selected: rec.ID}}}
+	a.screenRead = func(context.Context, string) (contract.UIScreen, error) {
+		return contract.UIScreen{Workspace: rec.Workspace, OnScreen: []string{"session:" + rec.ID}, Keys: "session:" + rec.ID}, nil
+	}
 	var calls atomic.Int32
 	a.docsRun = func(ctx context.Context, _, _ string, _ map[string]any) error {
 		calls.Add(1)

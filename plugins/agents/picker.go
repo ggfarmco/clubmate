@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -108,13 +109,22 @@ func (a *app) openPicker(workspaceID, at string) {
 	a.setPicker(workspaceID, func(st *pickerState) { *st = pickerState{open: true, at: at} })
 }
 
-func (a *app) selectedWorktree(workspaceID string) string {
+func (a *app) selectedWorktree(ctx context.Context, workspaceID string) string {
 	p := a.workspaceState(workspaceID)
 	a.uiMu.Lock()
-	sid := p.selected
+	restored, sid := p.restored, p.selected
 	a.uiMu.Unlock()
-	if s := a.session(sid); s != nil {
-		return s.snapshot().Worktree
+	if !restored {
+		if _, err := a.host.StorageGet(ctx, selectedKey+workspaceID, &sid); err != nil {
+			fmt.Fprintln(os.Stderr, "agents: read the selected session:", err)
+		}
+	}
+	s, err := a.lookup(workspaceID, askOwner(sid))
+	if err != nil {
+		return ""
+	}
+	if rec := s.snapshot(); !rec.restricted() && rec.GateFor == nil {
+		return rec.Worktree
 	}
 	return ""
 }
@@ -149,8 +159,12 @@ func (a *app) pickerData(ctx context.Context, workspaceID, agentID string, all b
 		}
 		d.agents[r.Repo] = list.Agents
 	}
-	if i := slices.IndexFunc(pl.Worktrees, func(w placeWorktree) bool { return w.Current }); i >= 0 {
-		d.current = pl.Worktrees[i].Path
+	d.current = a.selectedWorktree(ctx, workspaceID)
+	selected := gitrepo.Canonical(d.current)
+	if !slices.ContainsFunc(pl.Worktrees, func(w placeWorktree) bool { return !w.Missing && gitrepo.Canonical(w.Path) == selected }) {
+		if i := slices.IndexFunc(pl.Worktrees, func(w placeWorktree) bool { return w.Current }); i >= 0 {
+			d.current = pl.Worktrees[i].Path
+		}
 	}
 	return d, nil
 }
@@ -348,7 +362,7 @@ func (a *app) pickerAct(ctx context.Context, ev pluginsdk.UIEvent) error {
 		case v.Open == nil:
 			return a.startIn(ctx, ws, newArgs{})
 		case *v.Open:
-			a.openPicker(ws, a.selectedWorktree(ws))
+			a.openPicker(ws, a.selectedWorktree(ctx, ws))
 		default:
 			a.setPicker(ws, func(st *pickerState) { *st = pickerState{} })
 		}
@@ -437,13 +451,14 @@ func (a *app) folderRoot(ctx context.Context, ws, repo string) (string, error) {
 	}
 	for _, f := range p.Folders {
 		if f.Path == repo {
-			return f.Root(), nil
+			return f.Path, nil
 		}
 	}
 	return "", fmt.Errorf("%w: %s", errRepoFolder, repo)
 }
 
 func (a *app) startIn(ctx context.Context, ws string, args newArgs) error {
+	args.atSelected = args.Worktree == "" && args.root == ""
 	res, err := a.newSession(ctx, a.host, ws, "", args)
 	if err != nil {
 		return err
@@ -455,12 +470,12 @@ func (a *app) startIn(ctx context.Context, ws string, args newArgs) error {
 	return a.selectSession(ctx, ws, res.Session)
 }
 
-func worktreeBadge(p pluginsdk.Workspace, worktree, branch string, branchOf func(string) string) *sdui.HeaderBadge {
+func worktreeBadge(p pluginsdk.Workspace, worktree, branch string) *sdui.HeaderBadge {
 	if worktree == "" {
 		return nil
 	}
 	real := gitrepo.Canonical(worktree)
-	if slices.ContainsFunc(p.Folders, func(f contract.Folder) bool { return gitrepo.Canonical(f.Root()) == real }) {
+	if slices.ContainsFunc(p.Folders, func(f contract.Folder) bool { return gitrepo.Canonical(f.Path) == real }) {
 		return nil
 	}
 	label := cmp.Or(branch, filepath.Base(worktree))
@@ -470,19 +485,16 @@ func worktreeBadge(p pluginsdk.Workspace, worktree, branch string, branchOf func
 		if err != nil || strings.HasPrefix(rel, "..") {
 			continue
 		}
-		current := f.Root()
-		stays := fmt.Sprintf(badgeStays, cmp.Or(branchOf(current), filepath.Base(current)))
 		runs := fmt.Sprintf(badgeTree, rel)
 		if rel == "." {
 			runs = fmt.Sprintf(badgeHome, label, filepath.Base(f.Path))
 		}
-		return &sdui.HeaderBadge{Text: label, Icon: branchIcon, Help: runs + "\n" + stays}
+		return &sdui.HeaderBadge{Text: label, Icon: branchIcon, Help: runs}
 	}
 	return nil
 }
 
 const (
-	badgeHome  = "Runs in %s, %s's home folder"
-	badgeTree  = "Runs in %s"
-	badgeStays = "The workspace stays on %s; only the title switches it."
+	badgeHome = "Runs in %s, %s's home folder"
+	badgeTree = "Runs in %s"
 )

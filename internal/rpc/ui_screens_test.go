@@ -149,3 +149,35 @@ func TestPluginConnectionKeepsMoreThan32Screens(t *testing.T) {
 		require.NoError(t, c.Call(t.Context(), "ui.open", openRequest(ws), nil))
 	}
 }
+
+func TestSectionNeedsYouIsSetByItsPluginAndPublished(t *testing.T) {
+	h, ws := screenHarness(t)
+	c := h.Client(t)
+	plugin := func(id string) *jsonrpc2.Conn {
+		serverSide, clientSide := net.Pipe()
+		server := h.Srv.ServeConn(context.Background(), jsonrpc2.NewPlainObjectStream(serverSide), rpc.Caller{PluginID: id})
+		client := jsonrpc2.NewConn(t.Context(), jsonrpc2.NewPlainObjectStream(clientSide), jsonrpc2.HandlerWithError(func(context.Context, *jsonrpc2.Conn, *jsonrpc2.Request) (any, error) { return nil, nil }))
+		t.Cleanup(func() { client.Close(); server.Close() })
+		return client
+	}
+	alpha, beta := plugin("alpha"), plugin("beta")
+	set := func(conn *jsonrpc2.Conn, count int) error {
+		return conn.Call(t.Context(), "ui.needs.set", map[string]any{"workspaceId": ws, "section": "alpha", "count": count}, nil)
+	}
+	needs := func() map[string]int {
+		var got map[string]int
+		require.NoError(t, c.Call(t.Context(), "ui.state.needs", map[string]string{"workspaceId": ws}, &got))
+		return got
+	}
+
+	assert.EqualValues(t, -32602, rpcCode(t, set(beta, 1)))
+	require.NoError(t, set(alpha, 2))
+	require.NoError(t, set(alpha, 2))
+	assert.Equal(t, map[string]int{"alpha": 2}, needs())
+	events := testutil.WaitEvents(t, h.Bus, "ui.needs", func(e []bus.Event) bool { return len(e) > 0 })
+	require.Len(t, events, 1)
+	assert.JSONEq(t, `{"workspace":"`+ws+`","section":"alpha","count":2}`, string(events[0].Payload))
+
+	require.NoError(t, alpha.Close())
+	testutil.Eventually(t, func() bool { return len(needs()) == 0 }, testutil.Timeout(5*time.Second))
+}

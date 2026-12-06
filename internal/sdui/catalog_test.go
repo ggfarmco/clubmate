@@ -447,13 +447,6 @@ func TestCatalogRejectsActionOnSectionItem(t *testing.T) {
 	}
 }
 
-func TestCatalogRejectsCaptionOnTreeItem(t *testing.T) {
-	item := sdui.TreeItem{ID: "a", Label: "A"}
-	assert.NoError(t, internalsdui.Validate(sdui.Tree("t", []sdui.TreeItem{item}, "")))
-	bad := sdui.Node{Type: "tree", ID: "t", Props: map[string]any{"items": []any{map[string]any{"id": "a", "label": "A", "caption": "x"}}}}
-	assert.ErrorIs(t, internalsdui.Validate(bad), internalsdui.ErrInvalidTree)
-}
-
 func TestCatalogAcceptsContextAttachment(t *testing.T) {
 	chips := []sdui.Attachment{
 		{ID: "review", Kind: "review", Path: "Review main → feat/x", Context: true, Removable: true},

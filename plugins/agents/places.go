@@ -21,8 +21,7 @@ const (
 	placesIn          = "In"
 	placesGated       = "Tool call gates"
 	placesJoin        = " · "
-	placesCurrent     = "current"
-	placesCurrentMac  = "current on the Mac"
+	placesHome        = "home"
 	placesDetached    = "detached"
 	placesMissing     = "missing"
 	placesAddWorktree = "+ worktree"
@@ -97,8 +96,8 @@ func (a *app) places(ctx context.Context, workspaceID string, args placesArgs) (
 	}
 	gated := toolGatedRepos(a.gatesOrLast(ctx))
 	type opened struct {
-		folder  *gitrepo.Folder
-		current string
+		folder *gitrepo.Folder
+		home   string
 	}
 	var folders []opened
 	for _, f := range p.Folders {
@@ -106,7 +105,7 @@ func (a *app) places(ctx context.Context, workspaceID string, args placesArgs) (
 		if err != nil || len(folder.Trees) == 0 {
 			continue
 		}
-		folders = append(folders, opened{folder: folder, current: gitrepo.Canonical(f.Root())})
+		folders = append(folders, opened{folder: folder, home: gitrepo.Canonical(f.Path)})
 	}
 	for _, o := range folders {
 		f := o.folder
@@ -125,7 +124,7 @@ func (a *app) places(ctx context.Context, workspaceID string, args placesArgs) (
 			repo.PhoneLabel += placesJoin + strings.Join(words, placesJoin)
 		}
 		out.Repos = append(out.Repos, repo)
-		trees := placeTrees(f, o.current, groups)
+		trees := placeTrees(f, o.home, groups)
 		out.Worktrees = append(out.Worktrees, trees...)
 		branches, more := placeBranches(ctx, f, args.Query, args.all)
 		out.Branches = append(out.Branches, branches...)
@@ -164,7 +163,7 @@ func gateRefusal(agentID, repoName string) (string, string, string) {
 	return fmt.Sprintf(placesAgentRefused, agentLabel(agentID), repoName), use, agentLabel(use)
 }
 
-func placeTrees(f *gitrepo.Folder, current string, groups map[string]string) []placeWorktree {
+func placeTrees(f *gitrepo.Folder, home string, groups map[string]string) []placeWorktree {
 	var out []placeWorktree
 	for _, t := range f.Trees {
 		if t.Bare || f.GateTree(t) {
@@ -173,8 +172,8 @@ func placeTrees(f *gitrepo.Folder, current string, groups map[string]string) []p
 		w := placeWorktree{Path: t.Path, Repo: f.Repo, Branch: t.Branch, Label: cmp.Or(t.Branch, filepath.Base(t.Path)), Group: groups[t.Real]}
 		w.Detached = t.Branch == ""
 		switch {
-		case t.Real == current:
-			w.Current, w.Word, w.PhoneWord = true, placesCurrent, placesCurrentMac
+		case t.Real == home:
+			w.Current, w.Word, w.PhoneWord = true, placesHome, placesHome
 		case w.Detached:
 			w.Word, w.PhoneWord = placesDetached, placesDetached
 		}

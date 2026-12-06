@@ -90,7 +90,7 @@ func dockRows(service []sessionInfo, gates gateCount, defs []graphs.Definition) 
 	case gates.Trust > 0:
 		gate.State, gate.Which, gate.Attention = strconv.Itoa(gates.Trust)+" to trust", onlyOne(gates.trusted), true
 	case gates.Asking > 0:
-		gate.Detail = strconv.Itoa(gates.Asking) + " asking"
+		gate.State, gate.Attention = strconv.Itoa(gates.Asking)+" asking", true
 	case gates.InLine > 0:
 		gate.Detail = fmt.Sprintf(queueInLine, gates.InLine)
 	case gates.Held > 0:

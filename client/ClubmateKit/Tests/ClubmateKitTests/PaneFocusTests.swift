@@ -4,6 +4,21 @@ import ClubmateKit
 
 @MainActor
 final class PaneFocusTests: XCTestCase {
+    func testFocusReportSetsKeysHolder() {
+        let focus = PaneFocus()
+        var slots: [String] = []
+        focus.onSlot = { slots.append($0) }
+
+        focus.report(.field, from: "f", slot: "agents.sidebar.field", focused: true)
+        focus.report(.composer(running: false, queues: false), from: "c", slot: "agents.aside", focused: true)
+        focus.report(.transcript, from: "t", slot: "agents.main.transcript", focused: true)
+
+        XCTAssertEqual(slots.compactMap { ShellPane(slot: $0, screen: .main) }, [.sidebar, .split, .main])
+        XCTAssertEqual(ShellPane(slot: "editor-nvim.main", screen: .scratch), .scratchEditor)
+        XCTAssertEqual(ShellPane(slot: "editor-nvim.chat", screen: .scratch), .scratchColumn)
+        XCTAssertNil(ShellPane(slot: "docs.popup", screen: .main))
+    }
+
     func testOnlyTheFocusedPaneClearsIt() {
         let focus = PaneFocus()
         focus.report(.tree(field: true), from: "sidebar", focused: true)

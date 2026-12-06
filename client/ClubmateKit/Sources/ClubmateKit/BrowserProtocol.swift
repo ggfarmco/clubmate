@@ -11,16 +11,18 @@ public struct BrowserCall: Decodable, Sendable {
     public let action: BrowserAction
     public let args: JSONValue
     public let timeout: Int?
+    public let offered: Bool?
 
     public var key: String { owner + "/" + tab + (workspace.map { "@" + $0 } ?? "") }
 
-    public init(workspace: String? = nil, owner: String, tab: String, action: BrowserAction, args: JSONValue = .object([:]), timeout: Int? = nil) {
+    public init(workspace: String? = nil, owner: String, tab: String, action: BrowserAction, args: JSONValue = .object([:]), timeout: Int? = nil, offered: Bool? = nil) {
         self.workspace = workspace
         self.owner = owner
         self.tab = tab
         self.action = action
         self.args = args
         self.timeout = timeout
+        self.offered = offered
     }
 }
 

@@ -146,25 +146,6 @@ func (f reposFound) left(added map[string]bool) int {
 	return n
 }
 
-func (a *app) addReposActions(ctx context.Context, workspaceID string, folders []worktreeFolder) []pickerAddRepos {
-	var out []pickerAddRepos
-	w, err := a.host.GetWorkspace(ctx, workspaceID)
-	if err != nil {
-		return out
-	}
-	added := addedPaths(w)
-	for _, f := range folders {
-		if f.Worktrees > 0 {
-			continue
-		}
-		found, err := a.reposIn(ctx, workspaceID, f.Path, false)
-		if err == nil && found.left(added) > 0 {
-			out = append(out, pickerAddRepos{Folder: f.Path, Title: fmt.Sprintf(reposAction, f.Name)})
-		}
-	}
-	return out
-}
-
 func (a *app) offerRepos(workspaceID string) {
 	a.uiMu.Lock()
 	present := a.present[workspaceID]

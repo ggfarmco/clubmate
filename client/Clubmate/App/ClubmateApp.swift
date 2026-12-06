@@ -43,7 +43,7 @@ struct ClubmateApp: App {
             .modifier(SettingsTheme(settings: app.settings))
         }
         .defaultSize(width: 1100, height: 700)
-        .windowToolbarStyle(.unifiedCompact)
+        .windowStyle(.hiddenTitleBar)
         .commands { WorkspaceCommands(app: app, windows: app.windows, actions: app.actions) }
 
         Settings {
@@ -97,7 +97,20 @@ private final class CloseKeyOwner {
                 MainActor.assumeIsolated { self?.schedule() }
             }
         }
+        NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            MainActor.assumeIsolated { self?.claim(event) }
+            return event
+        }
         schedule()
+    }
+
+    private func claim(_ event: NSEvent) {
+        guard event.modifierFlags.intersection([.command, .control, .option, .shift]) == .command, event.keyCode == 13 || event.charactersIgnoringModifiers == "w" else { return }
+        for menu in NSApp.mainMenu?.items.compactMap(\.submenu) ?? [] {
+            menu.delegate?.menuNeedsUpdate?(menu)
+            menu.update()
+        }
+        apply()
     }
 
     private func schedule() {
@@ -221,6 +234,24 @@ private struct WorkspaceCommands: Commands {
             Button("Toggle Sidebar") { store?.toggleSidebar() }
                 .keyboardShortcut(AppShortcuts.toggleSidebar)
                 .disabled(store == nil)
+            Button("Scratch Screen") { session?.toggleScratch() }
+                .keyboardShortcut(AppShortcuts.scratch)
+                .disabled(store == nil)
+            Button("Pane on the Left") { session?.stepPane(-1) }
+                .keyboardShortcut(AppShortcuts.paneLeft)
+                .disabled(store == nil)
+            Button("Pane on the Right") { session?.stepPane(1) }
+                .keyboardShortcut(AppShortcuts.paneRight)
+                .disabled(store == nil)
+            Button("Terminal") { session?.toggleTerminal() }
+                .keyboardShortcut(AppShortcuts.terminal)
+                .disabled(store == nil)
+            Button("New Terminal in Worktree") { session?.newWorktreeTerminal() }
+                .keyboardShortcut(AppShortcuts.secondTerminal)
+                .disabled(store == nil)
+            Button("Pane Keys") { session?.panes.keysShown.toggle() }
+                .keyboardShortcut(AppShortcuts.keys)
+                .disabled(store == nil)
             Divider()
             Button("Increase Font Size") { app.stepFont(1, panes: session?.panes, store: store) }
                 .keyboardShortcut(AppShortcuts.fontIncrease)
@@ -236,24 +267,24 @@ private struct WorkspaceCommands: Commands {
             Button("Previous Workspace") { windowID.map(windows.previous) }
                 .keyboardShortcut(AppShortcuts.previousWorkspace)
                 .disabled(!canSwitchWorkspace)
-            Button("Next Session") { run { AgentsSection.step(1, section: $0.selectedSection, commands: $1) } }
+            Button("Next Session") { run { AgentsSection.step(1, commands: $1) } }
                 .keyboardShortcut(AppShortcuts.nextSession)
                 .disabled(!canStepSession)
-            Button("Previous Session") { run { AgentsSection.step(-1, section: $0.selectedSection, commands: $1) } }
+            Button("Previous Session") { run { AgentsSection.step(-1, commands: $1) } }
                 .keyboardShortcut(AppShortcuts.previousSession)
                 .disabled(!canStepSession)
-            Button("Next Session That Needs You") { run { AgentsSection.needs(1, section: $0.selectedSection, commands: $1) } }
+            Button("Next Session That Needs You") { run { AgentsSection.needs(1, commands: $1) } }
                 .keyboardShortcut(AppShortcuts.nextNeeds)
                 .disabled(!canJumpSession)
-            Button("Previous Session That Needs You") { run { AgentsSection.needs(-1, section: $0.selectedSection, commands: $1) } }
+            Button("Previous Session That Needs You") { run { AgentsSection.needs(-1, commands: $1) } }
                 .keyboardShortcut(AppShortcuts.previousNeeds)
                 .disabled(!canJumpSession)
-            Button("Open Items Queue") { run { AgentsSection.openToggle(section: $0.selectedSection, commands: $1) } }
+            Button("Open Items Queue") { run { AgentsSection.openToggle(commands: $1) } }
                 .keyboardShortcut(AppShortcuts.openItems)
                 .disabled(!canJumpSession)
             Menu("Go to Session") {
                 ForEach(1..<10, id: \.self) { index in
-                    Button("Session \(index)") { run { AgentsSection.jump(index, section: $0.selectedSection, commands: $1) } }
+                    Button("Session \(index)") { run { AgentsSection.jump(index, commands: $1) } }
                         .keyboardShortcut(AppShortcuts.jumpSession, key: AppShortcuts.jumpSession(index))
                         .disabled(!canJumpSession)
                 }
@@ -272,10 +303,10 @@ private struct WorkspaceCommands: Commands {
                     .keyboardShortcut(AppShortcuts.retry)
             }
         }
-        CommandMenu("Section") {
+        CommandMenu("Dock") {
             ForEach(1..<10, id: \.self) { index in
-                Button(sectionTitle(index)) { selectSection(index) }
-                    .keyboardShortcut(AppShortcuts.section, key: AppShortcuts.section(index))
+                Button(sectionTitle(index)) { session?.pickDock(index, plugins: dockPlugins.map(\.id)) }
+                    .keyboardShortcut(AppShortcuts.dockSlot, key: AppShortcuts.dockSlot(index))
                     .disabled(section(index) == nil)
             }
         }
@@ -288,11 +319,11 @@ private struct WorkspaceCommands: Commands {
     }
 
     private var canStepSession: Bool {
-        store.flatMap { AgentsSection.step(1, section: $0.selectedSection, commands: app.commands) } != nil
+        store != nil && AgentsSection.step(1, commands: app.commands) != nil
     }
 
     private var canJumpSession: Bool {
-        store.flatMap { AgentsSection.jump(1, section: $0.selectedSection, commands: app.commands) } != nil
+        store != nil && AgentsSection.jump(1, commands: app.commands) != nil
     }
 
     private var canSwitchWorkspace: Bool {
@@ -306,7 +337,7 @@ private struct WorkspaceCommands: Commands {
 
     private func newItem() {
         guard store != nil else { return actions.newHomeTerminal(in: windowID) }
-        run { .new(section: $0.selectedSection, commands: $1) }
+        run { .new(ShellRules.newTarget(in: $0.shell), commands: $1) }
     }
 
     private func closeWorkspace() {
@@ -316,13 +347,14 @@ private struct WorkspaceCommands: Commands {
 
     private func closeSession() {
         guard let session, let store else { return }
-        switch store.selectedSection {
+        if session.closeKeysTerminal() { return }
+        switch store.mainSection {
         case AgentsSection.id:
             AgentsSection.close(sidebar: store.slot(AgentsSection.sidebarSlot)?.tree, aside: store.slot(AgentsSection.asideSlot)?.tree, focused: store.drafts.focused, inAside: focusedPane == AgentsSection.asideSlot || PaneMarker.holds(AgentsSection.asideSlot, NSApp.keyWindow?.firstResponder), commands: app.commands).map(session.closeAgent)
         case TerminalsSection.id:
-            CommandInvocation.close(section: store.selectedSection, main: store.mainTree(TerminalsSection.id), commands: app.commands).map(session.closeTerminal)
+            CommandInvocation.close(section: store.mainSection, main: store.mainTree(TerminalsSection.id), commands: app.commands).map(session.closeTerminal)
         default:
-            session.run(.close(section: store.selectedSection, main: store.selectedSection.flatMap(store.mainTree), commands: app.commands))
+            session.run(.close(section: store.mainSection, main: store.mainSection.flatMap(store.mainTree), commands: app.commands))
         }
     }
 
@@ -331,6 +363,7 @@ private struct WorkspaceCommands: Commands {
             NSApp.keyWindow?.performClose(nil)
             return
         }
+        if session.closeKey() { return }
         guard let store = session.store, store.selectedSection == TerminalsSection.id,
               let close = TerminalsSection.close(sidebar: store.slot("\(TerminalsSection.id).sidebar")?.tree, commands: app.commands)
         else { return }
@@ -346,19 +379,19 @@ private struct WorkspaceCommands: Commands {
         session.run(resolve(store, app.commands))
     }
 
+    private var dockPlugins: [LaunchSection] {
+        guard let session else { return [] }
+        guard session.ready, let store = session.store else { return app.settings.ordered(session.launchSections).filter { $0.sidebar && $0.id != TerminalsSection.id } }
+        return store.dockPlugins.map { LaunchSection(id: $0.id, title: $0.title, icon: $0.icon) }
+    }
+
     private func section(_ index: Int) -> LaunchSection? {
-        guard let session else { return nil }
-        let sections = session.ready ? app.settings.ordered(session.store?.sections ?? []).map { LaunchSection(id: $0.id, title: $0.title, icon: $0.icon) } : app.settings.ordered(session.launchSections)
-        return sections.indices.contains(index - 1) ? sections[index - 1] : nil
+        let plugins = dockPlugins
+        return plugins.indices.contains(index - 1) ? plugins[index - 1] : nil
     }
 
     private func sectionTitle(_ index: Int) -> String {
-        section(index)?.title ?? "Section \(index)"
-    }
-
-    private func selectSection(_ index: Int) {
-        guard let id = section(index)?.id else { return }
-        session?.selectSection(id)
+        section(index)?.title ?? "Plugin \(index)"
     }
 }
 

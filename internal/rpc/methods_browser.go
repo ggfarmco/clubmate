@@ -40,6 +40,7 @@ type BrowserCall struct {
 	Action    string          `json:"action"`
 	Args      json.RawMessage `json:"args"`
 	Timeout   int             `json:"timeout,omitempty"`
+	Offered   bool            `json:"offered,omitempty"`
 }
 
 type BrowserGuardInput struct {
@@ -153,8 +154,11 @@ func (s *Server) browserDispatch(ctx context.Context, workspaceID string, call B
 		return nil, err
 	}
 	timeout := browserCallTimeout
+	offer := ""
 	if call.Action == "handoff" {
 		s.browserHandoffNotify(ctx, workspaceID, call.Owner, call.Args)
+		offer = s.offerHandoff(ctx, workspaceID, call)
+		call.Offered = offer != ""
 	}
 	if call.Timeout > 0 {
 		timeout = time.Duration(call.Timeout)*time.Second + browserHandoffGrace
@@ -162,7 +166,11 @@ func (s *Server) browserDispatch(ctx context.Context, workspaceID string, call B
 	callCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	var out json.RawMessage
-	if err := conn.Call(callCtx, handleBrowserCall, call, &out); err != nil {
+	err = conn.Call(callCtx, handleBrowserCall, call, &out)
+	if offer != "" {
+		s.endHandoffOffer(ctx, workspaceID, call.Owner, offer, out)
+	}
+	if err != nil {
 		return nil, err
 	}
 	landed := s.trackBrowserURL(key, call.Action, out)
@@ -236,7 +244,7 @@ func browserPrimitives(base map[string]primitive) map[string]primitive {
 			map[string]schema.Prop{"direction": {Type: "string", Description: "Scroll direction.", Enum: []any{"up", "down"}}, "ref": str("Element ref to scroll into view.")}, nil},
 		{"back", "Browser Back", "Go back one page in the tab history.", nil, nil},
 		{"screenshot", "Browser Screenshot", "Save a PNG of the visible part of the page (the 1280×900 viewport) to a file and return its path.", nil, nil},
-		{"handoff", "Browser Handoff", "Ask the human to take over the tab, for example to solve a captcha or sign in, and wait until they are done; returns {result: \"done\"}, or {result: \"no-human\"} when nobody comes in time.",
+		{"handoff", "Browser Handoff", "Ask the human to take over the tab, for example to solve a captcha or sign in, and wait until they are done; returns {result: \"done\"}, or {result: \"no-human\"} when nobody comes in time. Your transcript gets a card with Take over; the browser window comes forward only on the user's key.",
 			map[string]schema.Prop{"reason": str("Why the human is needed, shown in the notification."), "timeout": {Type: "integer", Description: "Seconds to wait, 1-600.", Default: handoffDefaultSeconds}}, []string{"reason"}},
 	}
 	for _, sp := range specs {

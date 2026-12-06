@@ -523,7 +523,7 @@ func TestLandGatesDockRowReadsAskingThenInLineThenHeld(t *testing.T) {
 
 	assert.Equal(t, []string{"Land gates", "1 held", "1 held", ""}, read([]gateRow{done}, nil))
 	assert.Equal(t, []string{"Land gates", "2 in line", "2 in line", ""}, read([]gateRow{land, done}, line))
-	assert.Equal(t, []string{"Land gates", "1 asking", "1 asking", ""}, read([]gateRow{land, done}, asks))
+	assert.Equal(t, []string{"Land gates", "2", "2", "1 asking"}, read([]gateRow{land, done}, asks))
 	assert.Equal(t, []string{"Land gates", "2", "2", ""}, read([]gateRow{land, {gateConfig: gateConfig{ID: "gt_idle", Point: gatePointLand}}}, nil))
 }
 
