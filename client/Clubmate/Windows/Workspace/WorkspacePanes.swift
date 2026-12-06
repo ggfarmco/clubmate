@@ -106,6 +106,7 @@ struct ChatColumnView: View {
     let commit: (Double) -> Void
 
     @Environment(\.theme) private var theme
+    @Environment(\.paneGap) private var gap
     @Environment(\.focusRouter) private var router
     @Environment(\.sduiClientAction) private var outer
 
@@ -114,13 +115,16 @@ struct ChatColumnView: View {
     var body: some View {
         if stacked {
             VStack(spacing: 0) {
-                theme.border.frame(height: 1)
+                (gap > 0 ? Color.clear : theme.border).frame(height: max(1, gap))
                 pane
+                    .background(theme.background, ignoresSafeAreaEdges: [])
+                    .paneCard(gap > 0)
             }
             .frame(maxHeight: .infinity)
         } else {
             ResizablePane(id: slot + "/resize", side: .right, saved: width, range: Self.minWidth...max(Self.minWidth, limit), commit: commit) {
                 pane
+                    .background(theme.background, ignoresSafeAreaEdges: [])
             }
         }
     }
@@ -213,6 +217,7 @@ private struct ResizablePane<Content: View>: View {
     @ViewBuilder let content: Content
 
     @Environment(\.theme) private var theme
+    @Environment(\.paneGap) private var gap
     @State private var dragStart: CGFloat?
     @State private var dragWidth: CGFloat?
     @State private var hovering = false
@@ -227,13 +232,14 @@ private struct ResizablePane<Content: View>: View {
             content
                 .frame(width: width, alignment: .leading)
                 .clipped()
+                .paneCard(gap > 0)
             if side == .left { handle }
         }
     }
 
     private var handle: some View {
-        theme.border
-            .frame(width: 1)
+        (gap > 0 ? Color.clear : theme.border)
+            .frame(width: max(1, gap))
             .overlay {
                 Color.clear
                     .frame(width: 7)

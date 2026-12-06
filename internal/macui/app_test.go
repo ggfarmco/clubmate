@@ -103,6 +103,9 @@ func startWith(t *testing.T, name, script string, extra []string, args ...string
 	}
 	in := &instance{t: t, name: name, dir: "/tmp/clubmate-test-" + name, cli: filepath.Join(app, "Contents", "Resources", "bin", "clubmate"), repo: repo}
 	in.script(env, append([]string{"stop", name}, nil...)...)
+	if os.Getenv("MACUI_DARK") != "" {
+		args = append(args, "-AppleInterfaceStyle", "Dark")
+	}
 	out, err := in.script(env, append([]string{"start", name, app, "--"}, args...)...)
 	require.NoError(t, err, string(out))
 	t.Cleanup(func() {

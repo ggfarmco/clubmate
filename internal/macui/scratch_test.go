@@ -18,6 +18,7 @@ func TestScratchStartsNvimOnCmdJ(t *testing.T) {
 		w := in.snapshot().main()
 		return w.label("switch", "scratch") != nil && w.has("shell.scratch") && w.has("editor-nvim.main/surface") && in.snapshot().key().Responder == "TerminalSurfaceView"
 	})
+	in.look("scratch-1280", "1280x800")
 	in.key("cmd+j")
 	in.eventually("cmd+j gives the main screen back", func() bool {
 		w := in.snapshot().main()

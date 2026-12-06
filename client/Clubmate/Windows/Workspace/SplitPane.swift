@@ -14,6 +14,7 @@ struct SplitPane: View {
     let commit: (Double) -> Void
 
     @Environment(\.theme) private var theme
+    @Environment(\.paneGap) private var gap
     @Environment(\.sduiClientAction) private var outer
     @State private var dragStart: CGFloat?
     @State private var dragWidth: CGFloat?
@@ -45,6 +46,7 @@ struct SplitPane: View {
             .frame(width: full ? nil : current)
             .frame(maxWidth: full ? .infinity : nil, maxHeight: .infinity)
             .background(theme.background, ignoresSafeAreaEdges: [])
+            .paneCard(gap > 0 && !full)
             .environment(\.sduiClientAction) { [store, outer] action in
                 guard action == SDUIClientAction.hideSplit else { return outer?(action) ?? false }
                 store.hideSplit()
@@ -76,8 +78,8 @@ struct SplitPane: View {
     }
 
     private var edge: some View {
-        theme.border
-            .frame(width: 1)
+        (gap > 0 ? Color.clear : theme.border)
+            .frame(width: max(1, gap))
             .overlay {
                 Color.clear
                     .frame(width: 7)
