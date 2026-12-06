@@ -11,3 +11,4 @@ Shots of the test app (`MACUI_LOOK=<dir> make mac-ui-test`, light is the system 
 | 4b-narrow-800-drawer-dark, 7-…-light | 800 pt, main screen, drawer |
 | 5-main-split-session-1280-light | Mate light, main + split |
 | 8-main-terminal-split-1280-dark | main pane + terminal in the split |
+| 9-welcome-light, 10-welcome-dark | start window (no workspace): one card on the glass, a 32 pt header with the bell, lights centred on it |
