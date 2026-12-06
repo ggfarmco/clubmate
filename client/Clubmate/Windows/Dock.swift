@@ -20,8 +20,10 @@ struct Dock: View {
         let order = plugins.map(\.id)
         let shown = DockModel.visible(order: order, more: dock.more, width: Double(width))
         let overflow = DockModel.overflow(order: order, more: dock.more, width: Double(width))
+        let buttons = shown.count + (overflow.isEmpty ? 1 : 2)
+        let room = width - CGFloat(DockModel.padding) - CGFloat(buttons) * CGFloat(DockModel.slot) - 2 * CGFloat(buttons + 1)
         HStack(spacing: 2) {
-            DockSwitcher(workspace: workspace, compact: DockModel.compact(width: Double(width)), action: switcher)
+            DockSwitcher(workspace: workspace, compact: DockModel.compact(width: Double(width)), room: room, action: switcher)
             ForEach(shown, id: \.self) { id in
                 if let plugin = plugin(id) {
                     DockSlot(plugin: plugin, picked: id == picked, attention: attention.contains(id)) { pick(id) }
@@ -32,7 +34,7 @@ struct Dock: View {
                 }
             }
             Spacer(minLength: 0)
-            more(overflow)
+            if !overflow.isEmpty { more(overflow) }
             DockButton(icon: "plus", help: "New (\(ShortcutOverrides.shared.label(AppShortcuts.new) ?? "⌘N"))") { new?() }
                 .disabled(new == nil)
                 .testNode("dock.new", role: "button", label: "New")
@@ -61,9 +63,6 @@ struct Dock: View {
                     }
                 }
             }
-            Divider()
-            Button("Reset dock") { update(DockModel.reset()) }
-                .disabled(dock == DockModel.reset())
         } label: {
             Image(systemName: "ellipsis")
                 .font(.system(size: 13))
@@ -101,10 +100,22 @@ extension DockModel {
 private struct DockSwitcher: View {
     let workspace: DockWorkspace
     let compact: Bool
+    let room: CGFloat
     let action: () -> Void
 
     @State private var hovering = false
     @Environment(\.theme) private var theme
+
+    private var frameWidth: CGFloat {
+        let base = CGFloat(compact ? DockModel.compactSwitcher : DockModel.switcher) - 2
+        guard !compact else { return base }
+        let font = theme.nsFont(size: theme.uiSize - 1, bold: false)
+        let text = { (s: String) in (s as NSString).size(withAttributes: [.font: font]).width.rounded(.up) }
+        var need = 2 * theme.spacing.m + text(workspace.name) + theme.spacing.s + 10
+        if workspace.dot != nil { need += 8 + theme.spacing.s }
+        if workspace.unread > 0 { need += max(16, text("\(workspace.unread)") + 2 * theme.spacing.s) + theme.spacing.s }
+        return min(max(base, need), max(base, room))
+    }
 
     var body: some View {
         Button(action: action) {
@@ -133,7 +144,7 @@ private struct DockSwitcher: View {
             .font(theme.uiSmall)
             .foregroundStyle(theme.muted)
             .padding(.horizontal, theme.spacing.m)
-            .frame(width: CGFloat(compact ? DockModel.compactSwitcher : DockModel.switcher) - 2, height: 28, alignment: .leading)
+            .frame(width: frameWidth, height: 28, alignment: .leading)
             .background(RoundedRectangle(cornerRadius: theme.radius.s).fill(hovering ? theme.hover : .clear))
             .contentShape(Rectangle())
         }
