@@ -3,7 +3,8 @@ import SwiftUI
 
 enum PaneGlass {
     static let gap: CGFloat = 8
-    static let tint = 0.8
+    static let tint = 0.6
+    static let popoverTint = 0.72
 }
 
 extension EnvironmentValues {
@@ -34,17 +35,24 @@ extension View {
 
 struct GlassGround: NSViewRepresentable {
     let tint: Color
+    var alpha = PaneGlass.tint
 
     func makeNSView(context: Context) -> NSGlassEffectView {
         let view = NSGlassEffectView()
         view.cornerRadius = 0
         view.style = .regular
-        view.tintColor = NSColor(tint).withAlphaComponent(PaneGlass.tint)
+        view.tintColor = NSColor(tint).withAlphaComponent(alpha)
         return view
     }
 
     func updateNSView(_ view: NSGlassEffectView, context: Context) {
-        view.tintColor = NSColor(tint).withAlphaComponent(PaneGlass.tint)
+        view.tintColor = NSColor(tint).withAlphaComponent(alpha)
+    }
+}
+
+extension View {
+    func glassPopover(_ tint: Color) -> some View {
+        presentationBackground { GlassGround(tint: tint, alpha: PaneGlass.popoverTint) }
     }
 }
 

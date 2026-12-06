@@ -105,7 +105,7 @@ struct SDUIPopoverView: View {
             .padding(.horizontal, theme.gutter * 2)
             .frame(width: SDUIPopover.width, alignment: .leading)
             .fixedSize(horizontal: false, vertical: true)
-            .presentationBackground(theme.surface3)
+            .glassPopover(theme.surface3)
             .keyMonitor(active: true, handle: popover.handle)
             .background(PopoverKeyWindow())
     }

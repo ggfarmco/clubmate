@@ -66,6 +66,7 @@ struct BellButton: View {
                 .environment(app)
                 .environment(windows)
                 .environment(\.theme, theme)
+                .glassPopover(theme.background)
         }
     }
 

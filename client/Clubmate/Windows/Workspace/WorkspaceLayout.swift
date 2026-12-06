@@ -283,11 +283,6 @@ struct WorkspaceLayout: View {
         }
     }
 
-    private var screenSwitch: ScreenSwitch {
-        let session = app.sessions.existing(store.workspaceID)
-        return ScreenSwitch(screen: store.shell.screen, enabled: session?.scratchEnabled == true) { session?.toggleScratch() }
-    }
-
     private var shownSplit: SplitContent? {
         guard let split = store.splitShown else { return nil }
         if case .tour = split, !GuideTour.asideVisible(shown: true, aside: asideTree, main: Double(mainWidth)) { return nil }
@@ -329,9 +324,13 @@ struct WorkspaceLayout: View {
                 app.sessions.existing(store.workspaceID)?.pickDock(index + 1, plugins: store.dockPlugins.map(\.id))
             },
             update: { [store] in store.dock = $0 },
-            switcher: { [windows, store] in windows.window(holding: store.workspaceID).map(windows.toggleSwitcher) },
-            new: newItem
+            switcher: { [windows, store] in windows.window(holding: store.workspaceID).map(windows.toggleSwitcher) }
         )
+    }
+
+    private var screenSwitch: ScreenSwitch {
+        let session = app.sessions.existing(store.workspaceID)
+        return ScreenSwitch(screen: store.shell.screen, enabled: session?.scratchEnabled == true) { session?.toggleScratch() }
     }
 
     private var dockWorkspace: DockWorkspace {
@@ -343,11 +342,6 @@ struct WorkspaceLayout: View {
             unread: others.reduce(0) { $0 + app.notifications.unseen($1) },
             dot: remote?.titleDot == true ? remote?.computer?.colour ?? "" : nil
         )
-    }
-
-    private var newItem: (() -> Void)? {
-        guard let invocation = CommandInvocation.new(section: store.selectedSection, commands: app.commands) else { return nil }
-        return { [app, store] in app.sessions.existing(store.workspaceID)?.run(invocation) }
     }
 
     private var statusSlot: String {

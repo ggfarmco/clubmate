@@ -15,6 +15,12 @@ final class DockModelTests: XCTestCase {
         XCTAssertTrue(DockModel.compact(width: 200))
     }
 
+    func testLongNamePushesSlotsToMoreUpToTheCap() {
+        XCTAssertEqual(DockModel.slots(width: 256, name: 100), 4)
+        XCTAssertEqual(DockModel.slots(width: 256, name: 131), 3)
+        XCTAssertEqual(DockModel.slots(width: 320, name: 400), DockModel.slots(width: 320, name: DockModel.switcherCap))
+    }
+
     func testSixAt320() {
         XCTAssertEqual(DockModel.slots(width: 320), 6)
     }
