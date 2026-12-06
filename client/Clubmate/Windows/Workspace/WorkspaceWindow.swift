@@ -15,6 +15,7 @@ struct WorkspaceWindow: View {
     var body: some View {
         WindowMinimum(size: CGSize(width: 800, height: 500)) { content }
             .background { GlassGround(tint: theme.background).ignoresSafeArea() }
+            .background(FullScreenLights(tint: theme.background))
             .navigationTitle(title)
             .toolbar(removing: .title)
             .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
