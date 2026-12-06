@@ -34,7 +34,7 @@ The SG boards are new. SF-1…SF-6 were edited in place on the same day: the old
 | Where | Drawn | Build |
 |---|---|---|
 | SF-1 frame 5 | The split shows the Backlog list | The split holds a plugin page: a task page, as SG-5 frame 5 |
-| SF-3, right click on a dock slot | "Move to More", "Move left", "Move right" | "Move to More" on a slot, "Show in dock" in More, "Reset dock" in the More menu; no left and right |
+| SF-3, right click on a dock slot | "Move to More", "Move left", "Move right" | "Move to More" on a slot, "Show in dock" in More; no "Reset dock" (Show in dock undoes Move to More); ⋯ More hides while nothing is in it; no left and right |
 | SG-4, Remove folder sheet | A sketch with invented counts and layout | The sheet that exists (`docs/agents.md` § Remove folder sheet) |
 | SF-4 | Only step 1 of the narrow drop order | All steps, as SG-2 |
 | SG-3 ⌘I, SG-5 task page, SG-1 Service row | Invented sample content | The content of today's views |
