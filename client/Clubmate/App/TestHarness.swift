@@ -525,6 +525,10 @@ final class TestHarness {
             let label = String(text.string.prefix { $0 != "\n" }.prefix(60))
             out.append(LayoutElement(id: "text-\(ObjectIdentifier(text).hashValue)", source: "text", role: "text", label: label, frame: flip(text.convert(text.bounds, to: nil)), parent: nil, text: nil, idealWidth: nil, lineHeight: nil, menu: nil, flags: [], textHeight: ceil(height)))
         }
+        for (name, kind) in [("close", NSWindow.ButtonType.closeButton), ("minimize", .miniaturizeButton), ("zoom", .zoomButton)] {
+            guard let button = window.standardWindowButton(kind), button.window === window, !button.isHiddenOrHasHiddenAncestor else { continue }
+            out.append(LayoutElement(id: "window.\(name)", source: "appkit", role: "lights", label: name, frame: flip(button.convert(button.bounds, to: nil)), parent: nil, text: nil, idealWidth: nil, lineHeight: nil, menu: nil, flags: []))
+        }
         for terminal in WindowImage.terminals(in: root) {
             out.append(LayoutElement(id: "terminal-\(terminal.sessionID)", source: "terminal", role: "terminal", label: terminal.sessionID, frame: flip(terminal.convert(terminal.bounds, to: nil)), parent: nil, text: terminal.viewportText(), idealWidth: nil, lineHeight: nil, menu: nil, flags: []))
         }

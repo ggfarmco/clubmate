@@ -4,6 +4,19 @@ import "testing"
 
 func TestPanesAreCardsOnTheGlassWithAGap(t *testing.T) {
 	in := start(t, "macui-glass", "")
+	lights := func(size, header string, x float64) func() bool {
+		return func() bool {
+			w := in.snapshotAt(size).main()
+			h, close, zoom := w.node(header), w.node("window.close"), w.node("window.zoom")
+			if h == nil || close == nil || zoom == nil {
+				return false
+			}
+			mid := h.Frame.Y + h.Frame.Height/2
+			return close.Frame.X == h.Frame.X+x && close.Frame.Y+close.Frame.Height/2 == mid && zoom.Frame.Y+zoom.Frame.Height/2 == mid
+		}
+	}
+	in.eventually("at 1280 pt the traffic lights sit inside the sidebar card, centred on its header", lights("1280x800", "sidebar.header", 9))
+	in.eventually("under 1000 pt the traffic lights centre on the flat header", lights("800x800", "pane.header", 9))
 	in.focusPlugin("agents", "agents.sidebar")
 	before := in.sessions()
 	in.cm("command", "run", "agents.new")
