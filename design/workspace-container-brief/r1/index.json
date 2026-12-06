@@ -1,0 +1,17 @@
+{
+  "title": "Workspace container · round 1 · three directions",
+  "fit": 1400,
+  "intro": [
+    "Claude Design, 6 Dec 2026, Mac only. Canvas https://claude.ai/artifact/BaE8wtiAyzXbq1bWVPXYb3, page wc-r1; chat https://claude.ai/chat/e43ca13b-1415-41a6-949b-6b4144506bac. Brief: ../brief.md; prompt: ../prompt-r1.md.",
+    "The main area is a container of at most 4 parts plus a scratch pad; tabs on top show the icons of their activities; plugins send only activities and states. The boards draw C, O and G letter marks where the Claude, OpenAI and Gemini logos go.",
+    "Designer's pick: A. Fewest things to learn (4 concepts), adding a part is one action with one result, the 2 × 2 grid of the sketch, tabs grow only by ⌘T. B is the most able but brings back many ways to make and move things; C is the smallest step from today but has no grid and one scratch side per tab.",
+    "Guard rails the designer added: at most 9 tabs, ⌥⌘1…9 reach every tab, no scroll, no overflow menu; an empty tab is allowed (⌘W on the last part leaves it empty); an activity is in a tab at most once; closing a tab goes to the tab at its left, no focus history; tabs have no names, the icons are the name. New keys (proposal, check): ⌘T new tab, ⇧⌘W close tab, ⌥⌘1…9 tab N, ⌥⌘[ ⌥⌘] previous and next tab, ⌥⌘↩ part fills the tab (A, B) or changes places with the main part (C)."
+  ],
+  "boards": [
+    {"file": "WC1-A-Count-Sets-Layout.dc.html", "w": 3420, "h": 2595, "title": "A · The part count sets the layout (designer's pick)", "caption": "1 full, 2 side by side, 3 one left and two right, 4 a 2 × 2 grid. One scratch pad for the window, over the tab in front. Main · Scratch moves to the tab bar."},
+    {"file": "WC1-B-Free-Splits-Scratch-Tab.dc.html", "w": 3420, "h": 2595, "title": "B · Free split tree, the scratch pad is the last tab", "caption": "Drag and drop, any tree up to 4 parts; a tab is made by ⌘T, + or a drag; the scratch tab replaces the switch."},
+    {"file": "WC1-C-Main-And-Side-Scratch-Side.dc.html", "w": 3420, "h": 2616, "title": "C · A main part and a side column, a scratch side per tab", "caption": "Main part plus up to 3 parts in a side column (no grid); each tab keeps today's nvim + chat scratch side."},
+    {"file": "WC1-D-Under-1000-MateLight.dc.html", "w": 2728, "h": 1331, "title": "D · Under 1000 pt · 800 Mate light", "caption": "A 4-part tab in each direction: A one part at a time (tab icons switch), B parts fold to header bars, C side column over the main part."},
+    {"file": "WC1-E-Compare.dc.html", "w": 2580, "h": 1191, "title": "E · Compare", "caption": "The three directions on the six points, and what is the same in all three."}
+  ]
+}
