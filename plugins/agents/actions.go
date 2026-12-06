@@ -134,10 +134,13 @@ type selection struct {
 	Text      string `json:"text"`
 }
 
+type reviewValue struct {
+	Turn int `json:"turn"`
+}
+
 type diffviewArgs struct {
 	Cwd     string `json:"cwd"`
 	Rev     string `json:"rev,omitempty"`
-	Base    string `json:"base,omitempty"`
 	Session string `json:"session"`
 	Turn    int    `json:"turn,omitempty"`
 }
@@ -293,14 +296,12 @@ func (a *app) act(ctx context.Context, ev pluginsdk.UIEvent) error {
 		if owner, ok := repoOwner(id); ok {
 			id = owner
 		}
-		s, err := a.lookup(ev.WorkspaceID, id)
-		if err != nil {
+		if _, err := a.lookup(ev.WorkspaceID, id); err != nil {
 			return err
 		}
 		if a.inSplit(ev.WorkspaceID, id) {
 			return a.focusSplit(ctx, ev.WorkspaceID, id)
 		}
-		s.invalidateChanges()
 		a.leaveQueue(ev.WorkspaceID, id)
 		return a.selectSession(ctx, ev.WorkspaceID, id)
 	case actSearch:
@@ -665,9 +666,6 @@ func (a *app) sessionAct(ctx context.Context, ev pluginsdk.UIEvent, s *session, 
 		var v reviewValue
 		if err := decode(ev.Value, &v); err != nil {
 			return err
-		}
-		if v.Turn == 0 {
-			return a.reviewAgainst(ctx, ev.WorkspaceID, s, st, v.Base)
 		}
 		return a.review(ctx, ev.WorkspaceID, s, v.Turn)
 	case actShowEarlier:

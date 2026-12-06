@@ -143,7 +143,6 @@ type sessionUI struct {
 	repos        reposChoice
 	restoreNote  string
 	sendBack     *sendBackDraft
-	reviewBase   string
 
 	context         bool
 	contextSelected string
@@ -759,9 +758,6 @@ func (a *app) sessionRow(ctx context.Context, rec record, children string) sessi
 }
 
 func (a *app) screen(ctx context.Context, workspaceID string, s *session, children string) screen {
-	if s.claimChangesCheck() {
-		go a.refreshChanges(s)
-	}
 	sending := s.sendingEntry()
 	v := s.view(0)
 	a.withAskDocContent(&v, s)
@@ -777,7 +773,6 @@ func (a *app) screen(ctx context.Context, workspaceID string, s *session, childr
 	queue := s.queued()
 	pending := s.pendingIDs()
 	detached := s.detached()
-	changes, bases := s.hasChanges()
 	sid := v.Session.ID
 	st := a.sessionState(workspaceID, sid)
 	parent, fromTitles := a.relatives(v)
@@ -850,10 +845,7 @@ func (a *app) screen(ctx context.Context, workspaceID string, s *session, childr
 		SignIn:       st.signIn,
 		NodeProblem:  a.nodeProblem,
 		Installing:   a.installing[v.Session.Agent] && detached && !v.Session.closed(),
-		Changes:      changes,
 		EditorReview: a.editorReviewMode(),
-		ReviewBases:  bases,
-		ReviewBase:   st.reviewBase,
 		Advisor:      advisor,
 		Branch:       row.Branch,
 		Parent:       parent,

@@ -19,7 +19,6 @@ import (
 type session struct {
 	mu           recLock
 	attachMu     sync.Mutex
-	changesMu    sync.Mutex
 	openMu       sync.Mutex
 	saveMu       sync.Mutex
 	rec          record
@@ -62,7 +61,6 @@ type session struct {
 
 	transcriptState
 	runState
-	changeState
 	hookState
 	steerState
 }

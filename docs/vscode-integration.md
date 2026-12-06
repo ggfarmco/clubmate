@@ -12,7 +12,7 @@ Settings › General › Editors has the Neovim switch, the Neovim config row (s
 
 The core decides what this means once: `editor.state` (clients and plugins) returns `{enabled, review, nvimImport, importRow, caption, commands}`. `review` is `diffview` while Neovim is on, `vscode` with VS Code only, `hidden` with both off. `nvimImport` (`unasked`, `imported`, `declined`) is read from editor-nvim's storage. `importRow` says whether Settings shows the Neovim config row, `caption` is the line under the group, `commands` the palette entries. The Mac renders these fields and decides nothing; it reloads them on `plugin.changed` and `editor-nvim.import`.
 
-With both editors off there is no editor page, and the agents plugin hides Review changes, Full diff and Open in nvim; edit cards keep their inline diff. With VS Code only, Open in nvim stays (it opens VS Code, the `editor.open` default) and Review changes and Full diff are hidden too, because only Neovim shows a review today.
+With both editors off there is no editor page, and the agents plugin hides Full diff and Open in nvim; edit cards keep their inline diff. With VS Code only, Open in nvim stays (it opens VS Code, the `editor.open` default) and Full diff is hidden too, because only Neovim shows a review today.
 
 ## What it runs
 
@@ -56,7 +56,7 @@ The main slot `editor-vscode.main` is a `webview` node (key `vscode`) at `http:/
 - `editor-vscode.open` (`editor.open` when VS Code is the default editor) switches no worktree: it loads the workbench of the shown root with `&payload=[["openFile","vscode-remote://127.0.0.1:<port><path>:<line>:<col>"],["gotoLineMode","true"]]`. This reloads the workbench. Later re-renders of that root keep the same URL, so they don't reload it again; a root change drops it. It focuses the VS Code section only when `focus: true` is passed by the user, like Neovim's open. Called by an agent it loads and focuses nothing: the reply is `{offered: true}` and the caller's transcript gets an [offer card](agents.md#offer-cards) whose key shows the VS Code page.
 - The status slot `editor-vscode.status` reads `VS Code` and the branch. The agent chat panel (⌘B in Neovim) is not in the VS Code section.
 - `editor-vscode.terminal` opens a terminal in the root (an agent's starts off screen with an [offer card](agents.md#offer-cards)); `editor-vscode.restart` restarts the server and clears a shown failure.
-- Quickfix, Review changes / Full diff (diffview, nrev comments), the chat's attach selection and Reveal in Finder are Neovim's and open in the Neovim section. `editor-nvim.unsaved` and the worktree switch guard see only Neovim's buffers; VS Code's hot exit keeps its own unsaved edits.
+- Quickfix, Full diff (diffview, nrev comments), the chat's attach selection and Reveal in Finder are Neovim's and open in the Neovim section. `editor-nvim.unsaved` and the worktree switch guard see only Neovim's buffers; VS Code's hot exit keeps its own unsaved edits.
 
 ## Keys
 

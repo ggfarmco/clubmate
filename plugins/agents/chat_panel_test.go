@@ -180,7 +180,6 @@ func TestScratchColumnHeaderHasStopWhileRunning(t *testing.T) {
 	sc := screen{
 		View:         transcriptView{Session: rec, Entries: []*entry{{Kind: entryUser, ID: "u1", Text: "hi"}}},
 		Composer:     "agt_1/composer/0",
-		Changes:      true,
 		EditorReview: reviewDiffview,
 		Parent:       "Orchestrator",
 		ForkedFrom:   "agt_2",

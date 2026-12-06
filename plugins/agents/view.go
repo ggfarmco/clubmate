@@ -83,10 +83,7 @@ type screen struct {
 	SignIn       string
 	NodeProblem  string
 	Installing   bool
-	Changes      bool
 	EditorReview string
-	ReviewBases  []string
-	ReviewBase   string
 	Advisor      string
 	Branch       string
 	Parent       string
@@ -371,9 +368,6 @@ func header(sc screen) sdui.Node {
 	}
 	if t := sc.Guide.tour; t != nil && sc.Code == nil && !rec.isAside() {
 		buttons = append(buttons, sdui.WithAction(sdui.TourStrip(sid+"/"+stripNode, *t), actTourOffer))
-	}
-	if sc.Changes && sc.EditorReview == reviewDiffview {
-		buttons = append(buttons, reviewButton(sid, sc.ReviewBases, sc.ReviewBase))
 	}
 	if display == statusReview {
 		buttons = append(buttons, sdui.WithAction(sdui.Button(sid+"/"+reviewedNode, reviewedLabel, "checkmark"), actReviewed))

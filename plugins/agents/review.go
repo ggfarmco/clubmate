@@ -20,7 +20,7 @@ func (a *app) markReview(s *session) {
 	if rec.ParentSession != "" || rec.Run != nil || rec.restricted() || rec.Finish == finishMerge {
 		return
 	}
-	_, root, base := s.changesBase()
+	root, base := s.changesBase()
 	if base == "" {
 		return
 	}
@@ -59,4 +59,11 @@ func (a *app) setReviewed(s *session) {
 	if was {
 		s.changed(changeUpdate, true)
 	}
+}
+
+func (s *session) changesBase() (string, string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.loadLocked()
+	return s.rec.Worktree, firstCheckpoint(s.turns).CheckpointSha
 }
