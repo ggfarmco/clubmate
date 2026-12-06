@@ -64,7 +64,7 @@ The SG boards are new. SF-1…SF-6 were edited in place on the same day: the old
 ## Sidebar (SG-1)
 
 - **Width** 256 pt by default, 200…320 pt.
-- **Header:** traffic lights, plugin name, bell with its unread count (⇧⌘I opens the popover); under it the search field. No +: New is in the dock. The bell count is grey (`pressed` fill, `text2`): it counts unread notes.
+- **Header:** traffic lights, plugin name, bell with its unread count (⇧⌘I opens the popover); under it the search field. New is ⌘N (and the plugin's own + under the header); the dock has no New since 6 Dec 2026. The bell count is grey (`pressed` fill, `text2`): it counts unread notes.
 - **"Needs you" block** (Agents): section "Needs you", then section "Open". The plugin sets membership and order: the longest wait first. Each section shows 4 rows, then "N more", which opens in place; "Show 4" folds it. The count in the heading is the full number. A section with no rows is gone; with both gone the block is gone. No chips and no "Needs you" group in the tree.
 - **Block look:** one frame (`toneBorder` warning, 8 pt corners). "Needs you" has the `toneBg` warning fill and warning ink; "Open" has no fill and grey glyphs, with a 1 pt warning rule above it. Rows are 40 pt: title, then "‹worktree› · ‹what it asks›" or "‹worktree› · N open". "N more" is a 20 pt row.
 - **Tree:** by worktree, home first, no word "current". A waiting session keeps its row: plain glyph, word "↑ asks". A session with open items has no word. "Closed" is the last tree row. A selected session that is also in the block: the row you came from has the selection, the other copy `selectedIdle` without a bar.
@@ -72,7 +72,7 @@ The SG boards are new. SF-1…SF-6 were edited in place on the same day: the old
 - **Hold:** while the pointer is over the sidebar, a change that would move rows waits; the search field shows "N to show".
 - **Docked rows:** Service, Land gates, Graphs. They unfold upward. "2 asking" and "1 to trust" use warning ink; "1 in line" and counts are muted. A 1 pt rule sits between the docked rows and the dock; a second one above the docked rows only when the tree is cut.
 - **Short window:** header, block, docked rows and dock stay; the tree scrolls.
-- **Dock:** workspace switcher (with the unread count of the other workspaces), plugin slots (3 at 200 pt, 4 at 256, 6 at 320), "⋯ More", New. ⌘1…⌘9 pick the Nth plugin in dock order, More included. A pick changes only the sidebar.
+- **Dock:** workspace switcher (with the unread count of the other workspaces), plugin slots (3 at 200 pt, 4 at 256, 6 at 320), "⋯ More" (no New: removed 6 Dec 2026, the user: «+ снизу я бы тоже убрать»; ⌘N stays). ⌘1…⌘9 pick the Nth plugin in dock order, More included. A pick changes only the sidebar.
 
 ## Worktree row (SG-4)
 
@@ -189,7 +189,7 @@ The three board differences in "Known differences from the spec" above stay as l
 
 ## Roles
 
-SF-5 maps the roles to `cm.css`: surface1–3 = `--s1`…`--s3`, border = `--bd`, borderStrong = `--bd2`, hover = `--hov`, pressed = `--prs`, selectedIdle = `--seli`, selected = `--sel`, toneBg = `--ac-bg`/`--ok-bg`/`--wa-bg`/`--er-bg`, toneBorder = `--*-bd`, faint = `--t4`, muted = `--t3`, text2 = `--t2`, ink = each tone's `-i`, on = `--on-ac`. Look: glass ground 80 %, opaque panes, 8 pt gap, 32 pt pane header; Mate dark and Mate light from `design/tokens/roles.json`.
+SF-5 maps the roles to `cm.css`: surface1–3 = `--s1`…`--s3`, border = `--bd`, borderStrong = `--bd2`, hover = `--hov`, pressed = `--prs`, selectedIdle = `--seli`, selected = `--sel`, toneBg = `--ac-bg`/`--ok-bg`/`--wa-bg`/`--er-bg`, toneBorder = `--*-bd`, faint = `--t4`, muted = `--t3`, text2 = `--t2`, ink = each tone's `-i`, on = `--on-ac`. Look: glass ground 60 % (80 % until 6 Dec 2026), opaque panes, 8 pt gap, 32 pt pane header; Mate dark and Mate light from `design/tokens/roles.json`.
 
 ## Dropped on the way
 
