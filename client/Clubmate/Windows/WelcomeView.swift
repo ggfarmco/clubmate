@@ -14,6 +14,24 @@ enum WelcomeEntry: Hashable {
     }
 }
 
+private struct WelcomeHeader: View {
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        HStack(spacing: theme.spacing.m) {
+            Spacer(minLength: 0)
+            BellButton(id: "welcome.bell")
+        }
+        .padding(.leading, WindowLights.inset)
+        .padding(.trailing, theme.spacing.m)
+        .frame(height: theme.header)
+        .background(WindowDragArea())
+        .background(theme.surface1, ignoresSafeAreaEdges: [])
+        .overlay(alignment: .bottom) { theme.border.frame(height: 1) }
+        .testNode("welcome.header", role: "header", label: "Clubmate")
+    }
+}
+
 struct WelcomeView: View {
     let windowID: String?
     var cursor: WelcomeEntry?
@@ -59,7 +77,7 @@ struct WelcomeView: View {
     }
 
     var body: some View {
-        welcome
+        card
             .keyMonitor(active: keysActive, handle: handle)
             .task(id: starting) {
                 guard starting else { return }
@@ -73,6 +91,22 @@ struct WelcomeView: View {
 
     private var starting: Bool {
         app.workspaceStore == nil && app.startFailure == nil
+    }
+
+    @ViewBuilder private var card: some View {
+        if picked == nil {
+            VStack(spacing: 0) {
+                WelcomeHeader()
+                    .environment(\.workspaceWindow, windowID)
+                welcome
+            }
+            .background(theme.background, ignoresSafeAreaEdges: [])
+            .paneCard(true)
+            .padding(PaneGlass.gap)
+            .background(LightsAlign(center: PaneGlass.gap + theme.header / 2))
+        } else {
+            welcome
+        }
     }
 
     private var welcome: some View {
