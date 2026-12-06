@@ -103,7 +103,7 @@ struct WelcomeView: View {
             .background(theme.background, ignoresSafeAreaEdges: [])
             .paneCard(true)
             .padding(PaneGlass.gap)
-            .background(LightsAlign(center: PaneGlass.gap + theme.header / 2))
+            .background(LightsAlign(center: PaneGlass.gap + theme.header / 2, lead: PaneGlass.gap))
         } else {
             welcome
         }

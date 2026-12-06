@@ -59,6 +59,7 @@ enum WindowGround {
 
 struct LightsAlign: NSViewRepresentable {
     let center: CGFloat
+    let lead: CGFloat
 
     func makeNSView(context: Context) -> LightsAlignView {
         LightsAlignView()
@@ -66,12 +67,17 @@ struct LightsAlign: NSViewRepresentable {
 
     func updateNSView(_ view: LightsAlignView, context: Context) {
         view.center = center
+        view.lead = lead
     }
 }
 
 final class LightsAlignView: NSView {
     var center: CGFloat = 16 {
         didSet { if center != oldValue { align() } }
+    }
+
+    var lead: CGFloat = 0 {
+        didSet { if lead != oldValue { align() } }
     }
 
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
@@ -93,7 +99,8 @@ final class LightsAlignView: NSView {
     private func align() {
         guard let window, !window.styleMask.contains(.fullScreen), let container = window.standardWindowButton(.closeButton)?.superview?.superview else { return }
         let y = window.frame.height - container.frame.height - (center - container.frame.height / 2)
-        guard abs(container.frame.minY - y) > 0.5 else { return }
-        container.frame.origin.y = y
+        let frame = NSRect(x: lead, y: y, width: window.frame.width - lead, height: container.frame.height)
+        guard !NSEqualRects(container.frame.integral, frame.integral) else { return }
+        container.frame = frame
     }
 }
