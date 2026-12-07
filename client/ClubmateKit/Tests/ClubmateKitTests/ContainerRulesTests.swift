@@ -32,6 +32,19 @@ final class ContainerRulesTests: XCTestCase {
         container.active.parts.map(\.activity)
     }
 
+    func testOldWindowPadGoesToTheFrontTab() throws {
+        let tabs = [Tab(id: "t1", layout: PartLayout(root: .part(Part(id: "p1")), keys: "p1")), Tab(id: "t2", layout: PartLayout(root: .part(Part(id: "p2")), keys: "p2"))]
+        let pad = PartLayout(root: .part(Part(id: "p3", activity: wiki)), keys: "p3")
+        let old = try JSONEncoder().encode(["tabs": AnyEncodable(tabs), "front": AnyEncodable(1), "pad": AnyEncodable(pad), "padShown": AnyEncodable(true)])
+
+        let container = try JSONDecoder().decode(Container.self, from: old)
+
+        XCTAssertEqual(container.front, 1)
+        XCTAssertTrue(container.padShown)
+        XCTAssertEqual(shown(container), [wiki])
+        XCTAssertFalse(container.tabs[0].padShown)
+    }
+
     func testContainerRoundTrip() throws {
         var container = tab(a, nvim)
         container = ContainerRules.zoom(container).0
@@ -163,17 +176,18 @@ final class ContainerRulesTests: XCTestCase {
         XCTAssertEqual(ContainerRules.stepTab(ContainerRules.goToTab(container, 0).0, by: -1).0.front, 2)
     }
 
-    func testTabKeysHideThePadFirst() {
-        let padded = ContainerRules.togglePad(ContainerRules.newTab(Container()).0).0
-        let steps: [(Container) -> Container] = [
-            { ContainerRules.newTab($0).0 },
-            { ContainerRules.goToTab($0, 0).0 },
-            { ContainerRules.stepTab($0, by: 1).0 },
-            { ContainerRules.closeTab($0, index: 1).0 },
-        ]
+    func testEachTabKeepsItsOwnPad() {
+        let first = ContainerRules.togglePad(tab(a)).0
+        let padded = ContainerRules.fill(first, activity: wiki, in: first.active.keys!).0
+        let second = ContainerRules.newTab(padded).0
+        let back = ContainerRules.goToTab(second, 0).0
 
-        XCTAssertTrue(padded.padShown)
-        for step in steps { XCTAssertFalse(step(padded).padShown) }
+        XCTAssertFalse(second.padShown)
+        XCTAssertNil(second.pad.root)
+        XCTAssertTrue(back.padShown)
+        XCTAssertEqual(shown(back), [wiki])
+        XCTAssertFalse(ContainerRules.goToTab(back, 0).0.padShown)
+        XCTAssertEqual(ContainerRules.views(of: second).behind, [a, wiki])
     }
 
     func testSessionClickKeepsNvimOfPair() {
@@ -504,5 +518,17 @@ final class ContainerRulesTests: XCTestCase {
         XCTAssertEqual(tabFront.front, [b])
         XCTAssertEqual(tabFront.behind, [a, nvim, wiki])
         XCTAssertEqual(tabFront.keys, b)
+    }
+}
+
+private struct AnyEncodable: Encodable {
+    let value: any Encodable
+
+    init(_ value: any Encodable) {
+        self.value = value
+    }
+
+    func encode(to encoder: any Encoder) throws {
+        try value.encode(to: encoder)
     }
 }

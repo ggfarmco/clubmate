@@ -53,4 +53,17 @@ func TestPadKeepsWhatItHolds(t *testing.T) {
 		w := in.snapshot().main()
 		return w.has("pad") && len(w.parts()) == 2 && w.partOf("agents:session/"+session) != nil
 	})
+
+	in.key("cmd+t")
+	in.eventually("a new tab has no pad of its own on screen", func() bool {
+		w := in.snapshot().main()
+		f := w.frontTab()
+		return !w.has("pad") && f != nil && f.ID == "tab#2" && w.partOf("agents:session/"+session) == nil
+	})
+	in.look("pad-per-tab-new-1280", "1280x800")
+	in.pointer("click", "tab#1")
+	in.eventually("back on tab 1, its pad shows as it was left", func() bool {
+		w := in.snapshot().main()
+		return w.has("pad") && len(w.parts()) == 2 && w.partOf("agents:session/"+session) != nil
+	})
 }

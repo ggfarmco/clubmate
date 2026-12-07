@@ -260,10 +260,33 @@ public struct PartLayout: Codable, Equatable, Sendable {
 public struct Tab: Codable, Equatable, Identifiable, Sendable {
     public var id: String
     public var layout: PartLayout
+    public var pad: PartLayout
+    public var padShown: Bool
 
-    public init(id: String, layout: PartLayout) {
+    public init(id: String, layout: PartLayout, pad: PartLayout = PartLayout(), padShown: Bool = false) {
         self.id = id
         self.layout = layout
+        self.pad = pad
+        self.padShown = padShown
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id
+        case layout
+        case pad
+        case padShown
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(String.self, forKey: .id)
+        layout = try container.decode(PartLayout.self, forKey: .layout)
+        pad = try container.decodeIfPresent(PartLayout.self, forKey: .pad) ?? PartLayout()
+        padShown = try container.decodeIfPresent(Bool.self, forKey: .padShown) ?? false
+    }
+
+    public var active: PartLayout {
+        padShown ? pad : layout
     }
 }
 
@@ -274,8 +297,6 @@ public struct Container: Codable, Equatable, Sendable {
 
     public var tabs: [Tab]
     public var front: Int
-    public var pad: PartLayout
-    public var padShown: Bool
     public var recent: [String]
     public var lastNvim: String?
     public var serial: Int
@@ -283,11 +304,16 @@ public struct Container: Codable, Equatable, Sendable {
     public init(tabs: [Tab] = [], front: Int = 0, pad: PartLayout = PartLayout(), padShown: Bool = false, recent: [String] = [], lastNvim: String? = nil, serial: Int = 0) {
         self.tabs = tabs
         self.front = front
-        self.pad = pad
-        self.padShown = padShown
         self.recent = recent
         self.lastNvim = lastNvim
         self.serial = serial
+        if !self.tabs.isEmpty, pad.root != nil || padShown {
+            let index = min(max(front, 0), self.tabs.count - 1)
+            if self.tabs[index].pad.root == nil, !self.tabs[index].padShown {
+                self.tabs[index].pad = pad
+                self.tabs[index].padShown = padShown
+            }
+        }
         self = normalized()
     }
 
@@ -314,6 +340,25 @@ public struct Container: Codable, Equatable, Sendable {
         )
     }
 
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(tabs, forKey: .tabs)
+        try container.encode(front, forKey: .front)
+        try container.encode(recent, forKey: .recent)
+        try container.encodeIfPresent(lastNvim, forKey: .lastNvim)
+        try container.encode(serial, forKey: .serial)
+    }
+
+    public var pad: PartLayout {
+        get { tabs[front].pad }
+        set { tabs[front].pad = newValue }
+    }
+
+    public var padShown: Bool {
+        get { tabs[front].padShown }
+        set { tabs[front].padShown = newValue }
+    }
+
     public var active: PartLayout {
         get { padShown ? pad : tabs[front].layout }
         set {
@@ -326,7 +371,7 @@ public struct Container: Codable, Equatable, Sendable {
     }
 
     public var layouts: [PartLayout] {
-        tabs.map(\.layout) + [pad]
+        tabs.flatMap { [$0.layout, $0.pad] }
     }
 
     mutating func makePartID() -> PartID {
@@ -342,19 +387,21 @@ public struct Container: Codable, Equatable, Sendable {
 
     func normalized() -> Container {
         var container = self
-        let ids = tabs.flatMap { [$0.id] + $0.layout.parts.map(\.id) } + pad.parts.map(\.id)
+        let ids = tabs.flatMap { [$0.id] + $0.layout.parts.map(\.id) + $0.pad.parts.map(\.id) }
         container.serial = max(serial, ids.compactMap(Self.number).max() ?? 0)
         if container.tabs.isEmpty { container.tabs = [container.makeTab()] }
         for index in container.tabs.indices where container.tabs[index].layout.root == nil {
             container.tabs[index].layout = container.makeTab().layout
         }
         container.front = min(max(front, 0), container.tabs.count - 1)
-        container.tabs = container.tabs.map { Tab(id: $0.id, layout: $0.layout.normalized()) }
-        if container.pad.root == nil, container.padShown {
-            let part = container.makePartID()
-            container.pad = PartLayout(root: .part(Part(id: part)), keys: part)
+        for index in container.tabs.indices {
+            container.tabs[index].layout = container.tabs[index].layout.normalized()
+            if container.tabs[index].pad.root == nil, container.tabs[index].padShown {
+                let part = container.makePartID()
+                container.tabs[index].pad = PartLayout(root: .part(Part(id: part)), keys: part)
+            }
+            container.tabs[index].pad = container.tabs[index].pad.normalized()
         }
-        container.pad = container.pad.normalized()
         if recent.count > Self.recentLimit { container.recent = Array(recent.prefix(Self.recentLimit)) }
         return container
     }

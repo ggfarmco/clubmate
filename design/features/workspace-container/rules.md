@@ -48,7 +48,7 @@ The main area (right of the sidebar) is a **container** that belongs to no plugi
 | Part | A place for one activity. One part has the keys. |
 | Split | Split right or split down cuts a part in two. The new part is empty. At most 4 parts. |
 | Zoom | A part fills the tab, and back. |
-| Scratch pad | One spare place over the tab in front. ⌘J shows and hides it. It splits as a tab does. |
+| Scratch pad | One spare place per tab, over that tab. ⌘J shows and hides the pad of the tab in front. It splits as a tab does. |
 
 An **activity** is one agent session, one nvim instance (one per worktree), one terminal instance, a wiki page, a backlog view (a task or a list), or any other page that a sidebar row opens: a graph run, a gate, a graph, a cron job or trigger page, the open items queue (⌥O, ⌘[).
 
@@ -113,14 +113,15 @@ gf, ⌘D Full diff, ⌘R Open review, an offer card and the file and review chip
 
 - One activity can be in two tabs and on the scratch pad. Each place is a view of the same live activity, not a move.
 - ⌘W hides the view in that place only. ⌥⌘⌫ closes the activity; then every view of it is gone.
-- An nvim and a terminal have one size, so they are drawn in one place: the tab in front, or the pad when it is in front. Another place shows "This nvim is drawn in another place", with no action: in one window this happens only under the pad, which covers that part.
+- An nvim and a terminal have one size, so they are drawn in one place: the tab in front, or the pad when it is in front. Another place shows "This nvim is drawn in another place", with no action: in one window this happens only under a pad, which covers that part.
 
 ## Scratch pad
 
-- One for the window, over the tab in front. ⌘J shows and hides it. There is no "Main · Scratch" switch.
+- One per tab, over that tab (the user, 7 Dec 2026: «Я думал scratch pad будет привязан к табу»). ⌘J shows and hides the pad of the tab in front. There is no "Main · Scratch" switch.
+- Each tab keeps its pad and whether it is shown: go to another tab and back, and its pad is there as you left it. A new tab has an empty, hidden pad; closing a tab closes its pad.
 - It starts empty, with the same list as an empty part, and keeps what the user puts there. It splits as a tab does (at most 4 parts).
 - While it is in front: the tabs are dim (tiles only) and a raised capsule "Scratch pad · ⌘J back" sits next to them. Only its parts take a drop.
-- A click on a tab, ⌥⌘1…9, ⌥⌘[ ⌥⌘], ⌘T and ⇧⌘W hide the pad first, then do their work.
+- A click on the tab under the pad (or ⌥⌘ and its number) hides the pad. A click on another tab, ⌥⌘[ ⌥⌘], ⌘T and ⇧⌘W go to that tab and leave this tab's pad as it is.
 - ⌘I and ⌘\ act on the session in the part with the keys.
 
 ## nvim sidebar
@@ -155,7 +156,7 @@ One part at a time, at full width; the glyph tiles of the tab in front are the s
 | ⌘T | New, empty tab | new |
 | ⇧⌘W | Close the tab in front; on the only tab it leaves one empty tab | new |
 | ⌥⌘1…⌥⌘9 | Go to tab N | new |
-| ⌥⌘[ ⌥⌘] | Previous, next tab (hide the pad first) | new |
+| ⌥⌘[ ⌥⌘] | Previous, next tab (each tab keeps its own pad) | new |
 | ⌥⌘\ | Split right | new |
 | ⌥⇧⌘\ | Split down | new |
 | ⌥⌘↩ | Zoom the part with the keys, and back | new |
@@ -188,7 +189,7 @@ A drag has no key. ⇧⌘T stays free. ⌘D and ⇧⌘D are in use and are not t
 | 1 | How parts are laid out | Free: one split rule, right or down, at most 4 | Fixed shapes by count (A), main + side column (C), a split tree by drag (B) | the user, round 1 |
 | 2 | Main · Scratch switch | None; only ⌘J | A switch in the tab bar | the user, round 1 |
 | 3 | Scratch pad at start | Empty | Today's nvim + chat pair | the user, round 1 |
-| 4 | Scratch pad: how many | One for the window, over the tab in front | One per tab; a tab at the end of the bar | default, round 1 |
+| 4 | Scratch pad: how many | One per tab, over that tab; each tab keeps whether its pad shows | One for the window | the user, 7 Dec 2026 (was one for the window, default of round 1) |
 | 5 | Tab look | Rex: capsule bar, glyph tiles, title of the part with the keys | Names to type | the user, round 1 |
 | 6 | Split buttons | Always shown on every part | Only on the part with the keys and under the pointer | the user, round 2 |
 | 7 | How a part is filled | Split first, then list, click or drag | ⌥-click splits and fills | the user, round 2; designer's pick, round 3 |
