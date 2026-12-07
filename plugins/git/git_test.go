@@ -738,6 +738,17 @@ func TestBranchSwitch(t *testing.T) {
 	assert.ErrorContains(t, err, "not a valid branch name")
 }
 
+func TestBranchSwitchRefusesAnAgentSessionCaller(t *testing.T) {
+	repo := clonedRepo(t)
+	git(t, repo, "worktree", "add", "-q", "-b", "wt", filepath.Join(repo, ".worktrees", "wt"))
+	h, id := open(t, repo, switchEditor(t, ""))
+
+	err := h.Client(t).Call(t.Context(), "command.run", map[string]any{"id": "git.branch-switch", "workspaceId": id, "caller": "agt_0123456789abcdef", "args": map[string]string{"branch": "wt"}}, nil)
+
+	require.ErrorContains(t, err, "for the user only")
+	testutil.Never(t, func() bool { return firstRoot(t, h, id) != repo }, testutil.Timeout(300*time.Millisecond))
+}
+
 func switchEditor(t *testing.T, refusal string) string {
 	t.Helper()
 	canned := `"echoResults":{"editor-nvim.guard-switch":null,"editor-nvim.checktime":null},`

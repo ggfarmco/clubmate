@@ -1837,6 +1837,32 @@ func TestRevealSelectsTheSessionAndFocusesAgents(t *testing.T) {
 	waitFocus(t, c, "agents", "agents.main", first+"/composer")
 }
 
+func TestRevealAndStepRefuseAnAgentSession(t *testing.T) {
+	t.Parallel()
+	f := start(t, nil)
+	workspace := f.workspace(t, newRepo(t))
+	c := f.h.Client(t)
+	require.NoError(t, c.Call(t.Context(), "ui.subscribe", map[string]string{"workspaceId": workspace}, nil))
+	first := f.newSession(t, workspace)
+	second := f.newSession(t, workspace)
+	waitFocus(t, c, "agents", "agents.main", second+"/composer")
+
+	asCaller := func(command string, args map[string]any) error {
+		return c.Call(t.Context(), "command.run", map[string]any{"id": command, "workspaceId": workspace, "args": args, "caller": second}, nil)
+	}
+	assert.ErrorContains(t, asCaller("agents.reveal", map[string]any{"session": first}), "only the user presses this")
+	assert.ErrorContains(t, asCaller("agents.step", map[string]any{"by": 1}), "only the user presses this")
+
+	testutil.Never(t, func() bool {
+		select {
+		case n := <-c.Notifications():
+			return n.Method == "ui.focus" && strings.Contains(string(n.Params), first)
+		default:
+			return false
+		}
+	}, testutil.Timeout(300*time.Millisecond))
+}
+
 func TestSelectCommandSelectsWithoutFocus(t *testing.T) {
 	t.Parallel()
 	f := start(t, nil)

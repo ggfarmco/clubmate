@@ -626,7 +626,7 @@
         "id": "agents.reveal",
         "title": "Show agent session",
         "hidden": true,
-        "description": "Select the session in the Agents section and focus its transcript; Cron and Backlog call it to show an owner or claimer.",
+        "description": "Select the session in the Agents section and focus its transcript; Cron and Backlog call it to show an owner or claimer. Only the user or a plugin can run it; an agent session is refused.",
         "args": {
           "properties": {
             "session": {"type": "string", "description": "Session id."},
@@ -651,7 +651,7 @@
         "id": "agents.step",
         "title": "Next agent session",
         "hidden": true,
-        "description": "Select the session `by` rows below the selected one in the Agents sidebar (negative: above), counting only the rows shown and wrapping around, and focus its prompt; the session in the Mac's split takes the keys there and the selection stays, and with the keys there the step goes on from it; the app's Next and Previous Session run it.",
+        "description": "Select the session `by` rows below the selected one in the Agents sidebar (negative: above), counting only the rows shown and wrapping around, and focus its prompt; the session in the Mac's split takes the keys there and the selection stays, and with the keys there the step goes on from it; the app's Next and Previous Session run it. Only the user can run it.",
         "args": {
           "properties": {
             "by": {"type": "integer", "description": "Rows to move: 1 the next session, -1 the previous one."}
