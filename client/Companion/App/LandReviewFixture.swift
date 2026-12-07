@@ -147,14 +147,14 @@ enum LandReviewFixture {
             "request": .string(heldRequest), "title": .string("Plan pipeline still asks for changes after 2 rounds"), "name": .string("Plan rate limits"), "dock": .bool(true),
             "caption": .string("shop · Done · plans and specs · held since 12:41"), "gate": .bool(true), "question": .string("Accept the plan as done?"),
             "detail": .string("- Fable review — the plan still doesn't say who owns the muted-workspace setting\n- Lint — plans/inbox-groups.md:12 line length\n\nSummary: Groups the inbox by workspace, then by day; muted workspaces fold into one row."),
-            "rule": .string("Accept as done shows the turn as done as it is. One more round sends the agent these findings and reviews its next finished turn. Stop leaves the session idle and its turn not done."),
+            "rule": .string("One more round sends the agent these findings and reviews its next finished turn."),
             "options": .array([option("merge", "Accept as done", "allow_once", "opt+1"), option("more", "One more round", nil, "opt+2"), option("leave", "Stop", "reject_once", "opt+3")]),
         ])])
         let callNode = JSONValue.object(["type": .string("request.land"), "id": .string(callCard + "/landgate/" + callRequest), "props": .object([
             "request": .string(callRequest), "title": .string("Fable review still asks for changes after 2 rounds"), "name": .string("Push the cart total"), "dock": .bool(true),
             "caption": .string("shop · Tool call · git push · held since 12:58"), "gate": .bool(true), "question": .string("Run it without another review?"),
             "detail": .string("git push origin fix/cart-total\n\n- internal/cart/total.go:5 — discounts are applied before the nil check\n- internal/cart/total_test.go — no test covers a discount on an empty cart"),
-            "rule": .string("Run anyway runs the call as it is. One more round refuses it and sends the agent the findings; its next matching call is reviewed again. Stop cancels the call and stops the turn."),
+            "rule": .string("One more round refuses the call and sends the agent the findings; its next matching call is reviewed again."),
             "options": .array([option("merge", "Run anyway", "allow_once", "opt+1"), option("more", "One more round", nil, "opt+2"), option("leave", "Stop", "reject_once", "opt+3")]),
         ])])
         return [

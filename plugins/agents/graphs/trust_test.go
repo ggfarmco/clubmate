@@ -412,7 +412,7 @@ func TestChangedCardShowsLimitDiff(t *testing.T) {
 	}{
 		{"changed", limitsOf(was), []string{"limits · the rest is the same", "Limits · maxTurns", "− 12", "+ 40", "Coder · branch", "− none", "+ graph/{{run}}"}},
 		{"no field differs", limitsOf(spec(40, "graph/{{run}}")), []string{"limits · the rest is the same", "Limits · the agent nodes' order changed"}},
-		{"trusted before limits", "", []string{"limits · the rest is the same", "Limits · trusted before Clubmate checked maxTurns, maxSteps, branches and afk"}},
+		{"trusted before limits", "", []string{"limits · the rest is the same", "Limits · not part of what you trusted"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -16,8 +16,8 @@ const (
 	handoffLimitKey   = "handoff.limit"
 	handoffLimitID    = "handoff-limit"
 	handoffNever      = "never"
-	handoffLimitHint  = "Sessions with Handoff Over or Either move to a fresh session past this, when a turn ends. Running sessions follow it too; sessions already past it hand off at their next turn end. The context ring counts up to it."
-	handoffNeverHint  = "No session hands itself off for its context. New sessions start with Handoff Off. Running sessions follow it from their next turn end. The context ring counts up to the window."
+	handoffLimitHint  = "A session with Handoff Over or Either moves to a fresh session at the first turn end past this."
+	handoffNeverHint  = "No session hands itself off for its context."
 	handoffNeverLabel = "Over the limit (Never in Settings)"
 	handoffNeverHelp  = "Hands the session off to a fresh one by itself when a turn ends: after it landed into the default branch with no child running. The context limit is Never in Settings › Agents › Hand off over"
 )

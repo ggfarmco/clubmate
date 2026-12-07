@@ -423,15 +423,16 @@ func gatesCount(rows []gateRow) string {
 
 func gateMain(sc gateScreen) sdui.Node {
 	r := sc.Row
-	badges := []sdui.HeaderBadge{{Text: gateStateActive}}
+	var badges []sdui.HeaderBadge
 	if r.Paused {
-		badges[0].Text = gateStatePaused
+		paused := sdui.HeaderBadge{Text: gateStatePaused}
 		if held := r.holdCount(); held != "" {
-			badges[0].Text = r.pausedBeside(held)
+			paused.Text = r.pausedBeside(held)
 			if heldPoint(r.Point) {
-				badges[0].Tone = toneAccent
+				paused.Tone = toneAccent
 			}
 		}
+		badges = append(badges, paused)
 	}
 	if r.State == gateStateTrust {
 		badges = append(badges, sdui.HeaderBadge{Text: gateToTrust, Tone: "warning"})

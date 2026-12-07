@@ -109,7 +109,7 @@ const (
 	gateAgainCaption       = "; asked again because the change or its target moved after the last answer"
 	gateMovedOnCaption     = "; asked again because the target moved on files this landing changes"
 	gateChangeMovedCaption = " and the change moved"
-	gateCardRule           = "Land anyway squashes it into %s as it is. One more round runs the review again after the agent fixes the findings. Stop tells the agent not to land it."
+	gateCardRule           = "Land anyway squashes it into %s as it is; One more round reviews it again after the agent fixes the findings."
 	gateLandLabel          = "Land anyway"
 	gateMoreLabel          = "One more round"
 	gateStopLabel          = "Stop"

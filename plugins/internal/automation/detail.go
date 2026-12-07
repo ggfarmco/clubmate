@@ -96,9 +96,9 @@ func DeleteAction(confirm string) DetailAction {
 }
 
 func StateBadges(enabled bool, history []Run) []sdui.HeaderBadge {
-	badges := []sdui.HeaderBadge{{Text: "active"}}
+	var badges []sdui.HeaderBadge
 	if !enabled {
-		badges[0].Text = "paused"
+		badges = append(badges, sdui.HeaderBadge{Text: "paused"})
 	}
 	if Failed(history) {
 		badges = append(badges, sdui.HeaderBadge{Text: "failed", Tone: "danger"})

@@ -73,7 +73,7 @@ func TestMainSplitsMissedRunsFromThePolicy(t *testing.T) {
 
 	view := mainView(j, nil, nil, nil, automation.Open{}, automation.RunsView{}, draft{}, agentpick.Catalog{}, now)
 	require.NoError(t, isdui.Validate(view))
-	assert.Equal(t, []sdui.HeaderBadge{{Text: "active"}, {Text: "missed 1 run", Tone: "warning"}}, view.Children[0].Props["badges"])
+	assert.Equal(t, []sdui.HeaderBadge{{Text: "missed 1 run", Tone: "warning"}}, view.Children[0].Props["badges"])
 	got := texts(view)
 	assert.Contains(t, got, "in 13 h")
 	props := nodesWithType(view, "form")[0]

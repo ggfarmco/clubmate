@@ -1567,7 +1567,7 @@ func TestUnreadableRepoOpensItsCardAfterThreeTries(t *testing.T) {
 	assert.Equal(t, "Couldn't check this turn against its gates", card["title"])
 	assert.Equal(t, "Accept as done without a review?", card["question"])
 	assert.Contains(t, card["rule"], "When the turn ended, Clubmate couldn't read "+filepath.Base(u.repo)+"'s repo: not a git repository")
-	assert.Contains(t, card["rule"], "It tried 3 times. Check again tries now.")
+	assert.Contains(t, card["rule"], "It tried 3 times.")
 	assert.Regexp(t, `^held since \d\d:\d\d · tried \d\d:\d\d, \d\d:\d\d, \d\d:\d\d$`, card["caption"])
 	var labels []string
 	for _, o := range card["options"].([]any) {

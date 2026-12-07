@@ -21,7 +21,7 @@ const (
 	gateRepoHint         = "%s · default branch %s"
 	gateHoldsLine        = "An agent's landing waits for the graph."
 	gateMatchTaken       = "%s is there already"
-	gateBaseLine         = "Only a branch that Clubmate made from a parent's worktree has a parent's branch: its landing into that branch waits for the graph. A branch made with git has none and lands as before; to hold every landing into a feature branch, use any branch."
+	gateBaseLine         = "A child's landing into its parent's branch waits for the graph; a branch made with git has no parent. To hold every landing into a feature branch, pick any branch."
 	gateAnyLine          = "Every landing, also a child's merge into its parent's branch."
 	gateLikeLine         = "A pattern: * stays within one / segment, ** crosses them, so release/* holds release/1.0 and release/** also release/1.0/hotfix."
 	gateLikeKeyword      = "default, base and any are in the menu: pick it from there"

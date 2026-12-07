@@ -9,9 +9,6 @@
       "props": {
         "badges": [
           {
-            "text": "active"
-          },
-          {
             "text": "missed 1 run",
             "tone": "warning"
           }

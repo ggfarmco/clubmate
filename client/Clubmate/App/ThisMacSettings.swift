@@ -120,7 +120,7 @@ struct ThisMacPointerRow: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
-        SettingsRow(title: "This Mac", detail: "Name and colour moved to the top of the sidebar.") {
+        SettingsRow(title: "This Mac", detail: "How the phone and notifications name this Mac.") {
             HStack(spacing: theme.spacing.m) {
                 MacDot(colour: mac.colour)
                 Text(mac.name)
