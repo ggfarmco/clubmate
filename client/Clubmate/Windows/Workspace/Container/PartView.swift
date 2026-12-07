@@ -63,8 +63,15 @@ struct PartView: View {
             }
         }
         .overlay {
+            if let move = store.moveTarget, move.part == part.id {
+                MovePreview(move: move, title: part.activity.map(store.title(of:)) ?? "Empty", part: part.id)
+                    .clipShape(shape)
+                    .allowsHitTesting(false)
+            }
+        }
+        .overlay {
             let blinking = store.blinking == part.id
-            let target = store.dropTarget == part.id
+            let target = store.dropTarget == part.id || store.moveTarget?.part == part.id
             shape
                 .strokeBorder(blinking ? theme.borderStrong : target ? theme.accent : keyed ? theme.toneBorder(theme.accent) : theme.border, lineWidth: blinking ? 3 : (keyed || target) ? 1.5 : 1)
                 .allowsHitTesting(false)
@@ -75,6 +82,12 @@ struct PartView: View {
                 Color.clear.allowsHitTesting(false).testNode("part#\(part.id)/blink", role: "blink", label: "Already in this tab")
             }
         }
+        .overlay {
+            if store.movingPart == part.id {
+                shape.strokeBorder(theme.borderStrong, style: StrokeStyle(lineWidth: 1.5, dash: [4, 3])).allowsHitTesting(false)
+            }
+        }
+        .opacity(store.movingPart == part.id ? 0.45 : 1)
         .testNode("part#\(part.id)", role: keyed ? "pane focused" : "pane", label: part.activity ?? "empty")
     }
 
@@ -137,8 +150,10 @@ private struct PartHeader: View {
         .padding(.leading, theme.spacing.l)
         .padding(.trailing, theme.spacing.s)
         .frame(height: theme.header)
+        .background(store.movingPart == part.id ? theme.pressed : .clear)
         .contentShape(Rectangle())
         .onTapGesture { [store, part] in store.change(ContainerRules.focus(store.container, part: part.id)) }
+        .modifier(MovableHeader(store: store, part: part, flash: flash))
         .overlay(alignment: .bottom) { theme.border.frame(height: 1) }
         .testNode("part#\(part.id)/header", role: "header", label: title)
     }
@@ -244,6 +259,158 @@ private struct PartHeader: View {
         .help("\(label) (\(ShortcutOverrides.shared.label(shortcut) ?? shortcut.labels[0]))")
         .accessibilityLabel(label)
         .testNode("part#\(part.id)/\(id)", role: "button", label: dim ? "\(label) dim" : label)
+    }
+}
+
+private struct MovableHeader: ViewModifier {
+    let store: WorkspaceUIStore
+    let part: Part
+    let flash: (ContainerNote?) -> Void
+
+    func body(content: Content) -> some View {
+        if part.activity != nil {
+            content
+                .onDrag { [store, part] in PartDrag.begin(part.id, in: store) } preview: { PartGhost(store: store, activity: part.activity) }
+                .contextMenu { PartMenu(store: store, part: part.id, flash: flash) }
+        } else {
+            content
+        }
+    }
+}
+
+private struct PartMenu: View {
+    let store: WorkspaceUIStore
+    let part: PartID
+    let flash: (ContainerNote?) -> Void
+
+    var body: some View {
+        let container = store.container
+        let tabs = container.tabs.indices.filter { $0 != container.front }
+        let others = container.active.parts.filter { $0.id != part }
+        entry("Move to New Tab", .newTab)
+        if tabs.isEmpty {
+            Button("Move to Tab — no other tab") {}.disabled(true)
+        } else {
+            Menu("Move to Tab") {
+                ForEach(tabs, id: \.self) { index in
+                    entry("\(index + 1) · \(tabTitle(container.tabs[index]))", .tab(index))
+                }
+            }
+        }
+        if container.padShown {
+            entry("Move to This Tab", .tab(container.front))
+        } else {
+            entry("Move to Scratch Pad", .pad)
+        }
+        if others.isEmpty {
+            Button("Swap with — no other part") {}.disabled(true)
+        } else {
+            Menu("Swap with") {
+                ForEach(others) { other in
+                    entry(other.activity.map(store.title(of:)) ?? "Empty", .swap(other.id))
+                }
+            }
+        }
+        Divider()
+        Button("Close") { [store, part] in
+            flash(store.change(ContainerRules.closePart(ContainerRules.focus(store.container, part: part).0)))
+        }
+        .keyboardShortcut(AppShortcuts.close)
+    }
+
+    private func entry(_ title: String, _ target: PartMove) -> some View {
+        let note = ContainerRules.movePart(store.container, part, to: target).1
+        return Button(note.map { "\(title) — \(Self.reason($0))" } ?? title) { [store, part] in flash(store.move(part, to: target)) }
+            .disabled(note != nil)
+    }
+
+    private static func reason(_ note: ContainerNote) -> String {
+        switch note {
+        case .tabLimit: "9 tabs"
+        case .tabFull, .padFull, .partLimit: "has 4 parts"
+        case .alreadyInThatTab, .alreadyOnPad, .alreadyInTab: "shows it"
+        case .noWorktree: note.text
+        }
+    }
+
+    private func tabTitle(_ tab: ClubmateKit.Tab) -> String {
+        tab.layout.keysPart?.activity.map(store.title(of:)) ?? "Empty"
+    }
+}
+
+private struct PartGhost: View {
+    let store: WorkspaceUIStore
+    let activity: String?
+
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        let title = activity.map { ActivityID.kind(of: $0) == .nvim ? "nvim" : store.title(of: $0) } ?? "Empty"
+        HStack(spacing: theme.spacing.m) {
+            GlyphTile(mark: TileMark.of(activity, in: store), state: activity.flatMap { store.activities[$0]?.state })
+            Text(title)
+                .font(theme.uiSmall)
+                .foregroundStyle(theme.foreground)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .frame(maxWidth: 220, alignment: .leading)
+                .fixedSize()
+        }
+        .padding(.horizontal, theme.spacing.m)
+        .frame(height: 26)
+        .background(Capsule().fill(theme.surface3))
+        .overlay(Capsule().strokeBorder(theme.borderStrong, lineWidth: 1))
+    }
+}
+
+private struct MovePreview: View {
+    let move: PartMove
+    let title: String
+    let part: PartID
+
+    @Environment(\.theme) private var theme
+
+    private var text: String {
+        guard case .edge(_, let side) = move else { return "Drop to swap with \(title)" }
+        switch side {
+        case .left: return "Drop to put left of \(title)"
+        case .right: return "Drop to put right of \(title)"
+        case .up: return "Drop to put above \(title)"
+        case .down: return "Drop to put below \(title)"
+        }
+    }
+
+    private var alignment: Alignment {
+        guard case .edge(_, let side) = move else { return .center }
+        switch side {
+        case .left: return .leading
+        case .right: return .trailing
+        case .up: return .top
+        case .down: return .bottom
+        }
+    }
+
+    var body: some View {
+        GeometryReader { geo in
+            let across = alignment == .leading || alignment == .trailing
+            let size = alignment == .center ? geo.size : across ? CGSize(width: geo.size.width / 2, height: geo.size.height) : CGSize(width: geo.size.width, height: geo.size.height / 2)
+            ZStack {
+                theme.toneBg(theme.accent)
+                Text(text)
+                    .font(theme.uiSmall)
+                    .foregroundStyle(theme.foreground)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .padding(.horizontal, theme.spacing.l)
+                    .padding(.vertical, theme.spacing.s)
+                    .background(theme.background, in: RoundedRectangle(cornerRadius: theme.radius.l))
+                    .overlay(RoundedRectangle(cornerRadius: theme.radius.l).strokeBorder(theme.toneBorder(theme.accent), lineWidth: 1))
+                    .padding(theme.spacing.l)
+            }
+            .frame(width: size.width, height: size.height)
+            .frame(width: geo.size.width, height: geo.size.height, alignment: alignment)
+        }
+        .testNode("part#\(part)/move", role: "drop", label: text)
     }
 }
 

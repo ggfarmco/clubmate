@@ -1,0 +1,53 @@
+{
+ "title": "Workspace container · round 4 · move a part",
+ "fit": 1400,
+ "intro": [
+  "Claude Design, 7 Dec 2026, Mac only. Canvas https://claude.ai/artifact/BaE8wtiAyzXbq1bWVPXYb3#page-wc-move. Prompt ./prompt.md; ruling ./ruling.md.",
+  "The user: «Надо подумать как можно будет расположение менять» → drag the part header, plus options. This reverses decision 9 (a part header cannot be dragged).",
+  "Designer changes: an edge drop at 4 parts is allowed (a move inside one layout keeps the count at 4); on a pad part the menu says Move to This Tab."
+ ],
+ "boards": [
+  {
+   "file": "WCM-1-Header-Drag-Swap.dc.html",
+   "w": 5544,
+   "h": 1442,
+   "title": "1 · Drag a part header: ghost, the place it leaves, swap",
+   "caption": "The drag starts after 4 pt; the ghost is the row capsule (glyph tile + title); the part stays at 45 % with a dashed edge; a drop in the middle swaps (whole target: accent edge, wash, \"Drop to swap with ‹title›\"); Mate light copy."
+  },
+  {
+   "file": "WCM-2-Edge-Zones.dc.html",
+   "w": 5544,
+   "h": 1804,
+   "title": "2 · Edge zones: put a part at a side of another part",
+   "caption": "Band = outer 25 % of the part, 48–160 pt, the nearer edge wins in a corner; only the half where the part lands gets the edge and wash; the target splits, the old place closes as ⌘W; at 4 parts an edge drop is allowed (the count stays 4)."
+  },
+  {
+   "file": "WCM-3-Tab-Plus-Pad.dc.html",
+   "w": 5544,
+   "h": 2322,
+   "title": "3 · Move to another tab, a new tab, or the scratch pad",
+   "caption": "A tab takes the drop (fills its empty part with the keys, else right of its part with the keys); + makes a new tab; a dashed \"Scratch pad\" chip shows in the tab bar only during a header drag; the target comes in front, the moved part has the keys; refused: 4 parts, already there, 9 tabs."
+  },
+  {
+   "file": "WCM-4-Header-Menu.dc.html",
+   "w": 4840,
+   "h": 1146,
+   "title": "4 · The header menu (right click)",
+   "caption": "Move to New Tab · Move to Tab ▸ · Move to Scratch Pad (on the pad: Move to This Tab) · Swap with ▸ · Close ⌘W; a refused entry is dim with a short reason; the same actions are in ⌘K for the part with the keys."
+  },
+  {
+   "file": "WCM-5-One-Part-On-Screen.dc.html",
+   "w": 4168,
+   "h": 2137,
+   "title": "5 · One part on screen: 800 Mate light, and zoomed",
+   "caption": "The glyph tiles of the tab in front take the drop and only swap; tabs, + and the chip work as at 1280; zoom does not end; no edge zones here."
+  },
+  {
+   "file": "WCM-6-Rules-Keys.dc.html",
+   "w": 3400,
+   "h": 1012,
+   "title": "6 · Rules, refused cases, keys",
+   "caption": "What changes against WCF-6; every refused case with its status line text; no new key (drag, right click, ⎋ ends a drag)."
+  }
+ ]
+}
