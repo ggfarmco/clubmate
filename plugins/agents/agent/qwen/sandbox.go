@@ -84,7 +84,7 @@ const Profile = `(version 1)
     (global-name "com.apple.SecurityServer")
     (global-name "com.apple.pasteboard.1")
     (global-name-regex #"^com\.apple\.lsd\."))
-(deny file-read*
+(deny file-read-data
     (subpath (string-append (param "HOME") "/.ssh"))
     (subpath (string-append (param "HOME") "/.gnupg"))
     (subpath (string-append (param "HOME") "/.aws"))
@@ -105,13 +105,13 @@ const Profile = `(version 1)
     (subpath (string-append (param "HOME") "/.config"))
     (subpath (string-append (param "HOME") "/Library/Application Support"))
     (subpath (string-append (param "HOME") "/Library/Group Containers")))
-(allow file-read*
+(allow file-read-data file-read-metadata file-read-xattr
     (subpath (string-append (param "HOME") "/.config/git"))
     (literal (string-append (param "HOME") "/Library/Application Support/go/env"))
     (subpath (param "QWEN_DIR"))
     (subpath (param "HOOKS"))
     (subpath (param "VERDICTS")))
-(deny file-read*
+(deny file-read-data
     (literal (string-append (param "HOME") "/.config/git/credentials")))
 `
 
