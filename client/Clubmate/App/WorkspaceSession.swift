@@ -202,6 +202,11 @@ final class WorkspaceSession {
         flash(store.change(rule(store.container)))
     }
 
+    func closeTab() {
+        guard let store else { return }
+        flash(store.closeTab(store.container.front))
+    }
+
     func togglePad() {
         container(ContainerRules.togglePad)
     }

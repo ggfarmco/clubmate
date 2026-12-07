@@ -70,7 +70,7 @@ struct TabBar: View {
                 TabCapsule(store: store, index: index, tab: tab, front: !container.padShown && index == container.front, dim: container.padShown, titleWidth: title) { [store] in
                     flash(store.change(ContainerRules.goToTab(store.container, index)))
                 } close: { [store] in
-                    flash(store.change(ContainerRules.closeTab(store.container, index: index)))
+                    flash(store.closeTab(index))
                 } move: { [store] from in
                     flash(store.change(ContainerRules.moveTab(store.container, from: from, to: index), focus: false))
                 }

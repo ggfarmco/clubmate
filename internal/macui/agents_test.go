@@ -48,6 +48,19 @@ func TestAgentsMenuKeys(t *testing.T) {
 		assert.Equal(t, []string{"menu New"}, in.key("cmd+n"))
 		in.focusIn(in.added(before).ID)
 	})
+	t.Run("cmd+n opens a new tab and closing it deletes the session while it has no prompt", func(t *testing.T) {
+		in := app.at(t)
+		tabs := len(in.snapshot().main().tabs())
+		before := in.sessions()
+		in.key("cmd+n")
+		added := in.added(before).ID
+		in.focusIn(added)
+		in.eventually("the session has a tab of its own", func() bool { return len(in.snapshot().main().tabs()) == tabs+1 })
+		assert.Equal(t, []string{"menu Close Tab"}, in.key("cmd+shift+w"))
+		in.eventually("the unused session is deleted", func() bool {
+			return !slices.ContainsFunc(in.sessions(), func(s session) bool { return s.ID == added })
+		})
+	})
 	t.Run("cmd+n with the caret in another prompt", func(t *testing.T) {
 		in := app.at(t)
 		in.key("h", "i")

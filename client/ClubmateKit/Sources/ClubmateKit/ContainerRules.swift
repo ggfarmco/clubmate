@@ -258,7 +258,19 @@ public enum ContainerRules {
     }
 
     public static func newSessionTarget(_ container: Container) -> (Container, PartID) {
-        spot(container, .right)
+        let tab = container.tabs[container.front]
+        guard tab.padShown || !tab.layout.activities.isEmpty, container.tabs.count < tabLimit else { return spot(container, .right) }
+        return spot(newTab(container).0, .right)
+    }
+
+    public static func leftSessions(_ container: Container, closing index: Int) -> [String] {
+        guard container.tabs.indices.contains(index) else { return [] }
+        let closing = container.tabs[index]
+        let kept = Set(container.tabs.indices.filter { $0 != index }.flatMap { container.tabs[$0].layout.activities + container.tabs[$0].pad.activities })
+        var seen: Set<String> = []
+        return (closing.layout.activities + closing.pad.activities)
+            .compactMap { kept.contains($0) ? nil : ActivityID.sessionID(of: $0) }
+            .filter { seen.insert($0).inserted }
     }
 
     private static func spot(_ container: Container, _ axis: Axis) -> (Container, PartID) {
