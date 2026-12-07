@@ -230,12 +230,13 @@ private struct DigitCap: View {
 
     var body: some View {
         Text("\(digit)")
-            .font(.system(size: 9, weight: .bold))
+            .font(.system(size: 9, weight: .semibold))
             .foregroundStyle(theme.foreground)
             .frame(width: 12, height: 12)
             .background(RoundedRectangle(cornerRadius: 3, style: .continuous).fill(theme.surface3))
             .overlay(RoundedRectangle(cornerRadius: 3, style: .continuous).strokeBorder(theme.borderStrong, lineWidth: 1))
             .testNode("digit", role: "hint", label: "\(digit)")
+            .offset(x: 1, y: -1)
     }
 }
 

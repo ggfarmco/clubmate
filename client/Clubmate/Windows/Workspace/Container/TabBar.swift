@@ -139,7 +139,7 @@ private struct TabCapsule: View {
                     .overlay {
                         if tilesTakeSwaps { MoveDropTarget(store: store, target: .swap(part.id), flash: flash) }
                     }
-                    .zIndex(narrow && part.id == tab.layout.keys ? Double(Self.tiles + 1) : Double(Self.tiles - position))
+                    .zIndex(position == 0 && digit != nil ? Double(Self.tiles + 2) : narrow && part.id == tab.layout.keys ? Double(Self.tiles + 1) : Double(Self.tiles - position))
                 }
             }
             if !dim, front || titleWidth > 0 {
@@ -150,9 +150,9 @@ private struct TabCapsule: View {
                     .truncationMode(.tail)
                     .frame(maxWidth: front ? 220 : titleWidth, alignment: .leading)
                     .fixedSize(horizontal: true, vertical: false)
-                    .help(keyLabel.isEmpty ? title : "\(title) \(keyLabel)")
             }
         }
+        .help(keyLabel.isEmpty ? title : "\(title) \(keyLabel)")
         .padding(.horizontal, theme.spacing.m)
         .frame(height: 26)
         .background {

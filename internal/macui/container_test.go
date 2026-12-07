@@ -1,7 +1,9 @@
 package macui_test
 
 import (
+	"cmp"
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 
@@ -27,6 +29,21 @@ func (w *window) tabs() []element {
 		}
 	}
 	return found
+}
+
+func (w *window) hints() []string {
+	var found []element
+	for _, e := range w.elements {
+		if e.Role == "hint" {
+			found = append(found, e)
+		}
+	}
+	slices.SortFunc(found, func(a, b element) int { return cmp.Compare(a.Frame.X, b.Frame.X) })
+	labels := make([]string, 0, len(found))
+	for _, e := range found {
+		labels = append(labels, e.Label)
+	}
+	return labels
 }
 
 func (w *window) keysPart() *element {
@@ -139,6 +156,27 @@ func TestTabsNewCloseGoTo(t *testing.T) {
 	in.pointer("click", "tab#2/close")
 	in.eventually("the x on a tab closes it", func() bool { return len(in.snapshot().main().tabs()) == 2 })
 	in.look("container-tabs-1280", "1280x800")
+}
+
+func TestHeldModifiersShowKeyDigits(t *testing.T) {
+	in := start(t, "macui-container-key-hints", "")
+	in.key("cmd+t")
+	in.eventually("two tabs", func() bool { return len(in.snapshot().main().tabs()) == 2 })
+
+	in.key("hold:cmd")
+	in.eventually("⌘ held shows a digit on each tab", func() bool {
+		return slices.Equal(in.snapshot().main().hints(), []string{"1", "2"})
+	})
+	in.key("release")
+	in.eventually("the release hides the digits", func() bool { return len(in.snapshot().main().hints()) == 0 })
+
+	in.key("hold:cmd+opt")
+	in.eventually("⌥⌘ held shows a digit on each dock slot", func() bool {
+		hints := in.snapshot().main().hints()
+		return len(hints) > 0 && hints[0] == "1"
+	})
+	in.pointer("click", "tabs/drag")
+	in.eventually("a click hides the digits", func() bool { return len(in.snapshot().main().hints()) == 0 })
 }
 
 func TestZoom(t *testing.T) {
