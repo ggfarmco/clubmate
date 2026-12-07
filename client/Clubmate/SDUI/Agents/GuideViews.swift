@@ -299,6 +299,8 @@ private struct TourTreeView: View {
 struct TourPaneView: View {
     let node: SDUINode
 
+    @State private var hovering = false
+    @Environment(\.sduiDispatch) private var dispatch
     @Environment(\.theme) private var theme
 
     var body: some View {
@@ -312,6 +314,17 @@ struct TourPaneView: View {
                         Text(tour.stepLabel)
                             .font(theme.uiSmall)
                             .foregroundStyle(theme.muted)
+                        Spacer(minLength: 0)
+                        if let end = tour.end {
+                            Button(end.label) { dispatch(node, .named("stepAct", .object(["action": .string(end.id)]))) }
+                                .buttonStyle(.plain)
+                                .font(theme.uiSmall)
+                                .foregroundStyle(theme.muted)
+                                .disabled(!end.enabled)
+                                .fixedSize()
+                                .testNode("\(tour.session)/tour/end", role: "button", label: end.label)
+                        }
+                        hide(tour)
                     }
                     Text(tour.summary)
                         .font(theme.uiSmall)
@@ -326,6 +339,20 @@ struct TourPaneView: View {
         } else {
             UnsupportedNodeView(type: node.type)
         }
+    }
+
+    private func hide(_ tour: SDUITour) -> some View {
+        Button { dispatch(node, .named("tourPanel", .null)) } label: {
+            Image(systemName: "xmark")
+                .font(theme.glyph)
+                .foregroundStyle(hovering ? theme.foreground : theme.muted)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .help(KeyCombo(tour.shortcut ?? "")?.label ?? "")
+        .accessibilityLabel(tour.title)
+        .testNode("\(tour.session)/tour/hide", role: "button", label: tour.shortcut ?? "")
     }
 
     private func legend(_ tour: SDUITour) -> some View {
@@ -377,6 +404,7 @@ struct GuideStripView: View {
             .overlay(RoundedRectangle(cornerRadius: theme.radius.s).strokeBorder(theme.toneBorder(theme.successInk)))
             .fixedSize()
             .help(tour.summary)
+            .testNode("\(tour.session)/chip", role: "label", label: tour.stepLabel)
     }
 
     private func strip(_ tour: SDUITour) -> some View {

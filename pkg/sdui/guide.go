@@ -63,6 +63,7 @@ type TourMapProps struct {
 	Legend    []TourLegend  `json:"legend"`
 	Shown     bool          `json:"shown"`
 	Shortcut  string        `json:"shortcut,omitempty"`
+	End       *StepAction   `json:"end,omitempty"`
 }
 
 type TourCounts struct {

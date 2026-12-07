@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestCompactHeaderDrawsTheGuideStripAndItsKey(t *testing.T) {
+func TestTourPaneHidesFromItsCloseButtonAndItsKey(t *testing.T) {
 	in := start(t, "macui-guide-strip", `{}`)
 	in.focusPlugin("agents", "agents.sidebar")
 	before := in.sessions()
@@ -32,8 +32,7 @@ func TestCompactHeaderDrawsTheGuideStripAndItsKey(t *testing.T) {
 	require.NoError(t, err)
 	in.runAs(id, "command", "run", "--agent", "agents.guide-step", "--args", string(args))
 
-	strip := func(size string) bool { return in.snapshotAt(size).main().has(id + "/strip") }
-	in.eventually("the compact header draws the strip while the tour pane is hidden", func() bool { return strip("900x700") })
+	header := func(node string) bool { return in.snapshotAt("1100x700").main().has(id + node) }
 	shown := func() bool {
 		var views []struct {
 			Tree json.RawMessage `json:"tree"`
@@ -47,8 +46,17 @@ func TestCompactHeaderDrawsTheGuideStripAndItsKey(t *testing.T) {
 		return false
 	}
 	in.eventually("the plugin shows the tour pane", shown)
+	in.eventually("the header draws the step chip while the tour pane shows", func() bool { return header("/chip") })
+	in.look("tour-pane", "1100x700")
+	in.pointer("click", id+"/tour/hide")
+	in.eventually("the pane's close button hides the tour pane", func() bool { return !shown() })
+	in.eventually("the header draws the strip while the tour pane is hidden", func() bool { return header("/strip") })
+	in.look("tour-hidden", "1100x700")
 	assert.Contains(t, in.key("cmd+shift+m"), "monitor")
-	in.eventually("cmd+shift+m from the header's strip hides the tour pane", func() bool { return !shown() })
+	in.eventually("cmd+shift+m from the header's strip shows the tour pane again", shown)
+	in.eventually("the pane offers End tour", func() bool { return in.snapshot().main().has(id + "/tour/end") })
+	in.pointer("click", id+"/tour/end")
+	in.eventually("End tour in the pane ends the tour", func() bool { return !header("/chip") && !header("/strip") })
 }
 
 func stripShown(raw json.RawMessage, id string) (bool, bool) {

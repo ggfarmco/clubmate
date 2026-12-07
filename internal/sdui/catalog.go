@@ -1074,7 +1074,7 @@ var (
 			"counts":   objectCheck([]string{"known", "shaky", "missed", "notYet"}, map[string]propCheck{"known": nonNegative, "shaky": nonNegative, "missed": nonNegative, "notYet": nonNegative}),
 			"concepts": arrayOf(tourConceptCheck), "edges": arrayOf(objectCheck([]string{"from", "to"}, map[string]propCheck{"from": isString, "to": isString, "branch": isBool})),
 			"legend": arrayOf(objectCheck([]string{"state", "label"}, map[string]propCheck{"state": oneOf(tourStates), "label": isString})),
-			"shown":  isBool, "shortcut": shortcutCheck, "action": actionCheck,
+			"shown":  isBool, "shortcut": shortcutCheck, "action": actionCheck, "end": stepActionCheck,
 		},
 		children:    noChildren,
 		interactive: true,

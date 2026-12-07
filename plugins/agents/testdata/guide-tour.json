@@ -37,6 +37,7 @@
    {"state": "not_yet", "label": "not yet"}
   ],
   "shown": true,
-  "shortcut": "cmd+shift+m"
+  "shortcut": "cmd+shift+m",
+  "end": {"id": "end", "label": "End tour", "enabled": true}
  }
 }
