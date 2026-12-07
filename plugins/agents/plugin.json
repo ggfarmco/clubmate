@@ -706,6 +706,23 @@
         }
       },
       {
+        "id": "agents.discard",
+        "title": "Discard unused agent session",
+        "hidden": true,
+        "description": "Delete the session only when it was never used: no prompt was ever sent to it, no turn runs or waits, and it is not an aside, a child, a fork, a handoff, an import, a graph step or a cron or trigger session, and has no child sessions. Otherwise it does nothing. The Mac runs it for each session that a closed tab held and no other tab holds. Only the user can run it; an agent session is refused. Returns {deleted}.",
+        "args": {
+          "properties": {
+            "session": {"type": "string", "description": "Session id."}
+          },
+          "required": ["session"]
+        },
+        "result": {
+          "properties": {
+            "deleted": {"type": "boolean", "description": "Whether the session was unused and is now deleted."}
+          }
+        }
+      },
+      {
         "id": "agents.resume",
         "title": "Resume agent session",
         "hidden": true,

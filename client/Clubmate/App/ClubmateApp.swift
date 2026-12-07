@@ -244,7 +244,7 @@ private struct WorkspaceCommands: Commands {
             Button("New Tab") { session?.container(ContainerRules.newTab) }
                 .keyboardShortcut(AppShortcuts.newTab)
                 .disabled(store == nil)
-            Button("Close Tab") { session?.container { ContainerRules.closeTab($0, index: $0.front) } }
+            Button("Close Tab") { session?.closeTab() }
                 .keyboardShortcut(AppShortcuts.closeTab)
                 .disabled(store == nil)
             Button("Previous Tab") { session?.container { ContainerRules.stepTab($0, by: -1) } }

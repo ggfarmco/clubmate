@@ -87,6 +87,7 @@ var (
 		"agents.close":                 withSession((*app).closeCommand),
 		"agents.busy":                  withSession((*app).busyCommand),
 		"agents.delete":                withSession((*app).deleteCommand),
+		"agents.discard":               withSession((*app).discardCommand),
 		"agents.resume":                withSession((*app).resumeCommand),
 		"agents.limit-resume":          withArgs((*app).limitResumeCommand),
 		"agents.limit-cancel":          withSession((*app).limitCancelCommand),
@@ -835,6 +836,20 @@ func (a *app) busyCommand(_ context.Context, cmd pluginsdk.CommandRun, s *sessio
 
 func (a *app) deleteCommand(ctx context.Context, _ pluginsdk.CommandRun, s *session) (any, error) {
 	return nil, a.deleteTree(ctx, s)
+}
+
+type discardReply struct {
+	Deleted bool `json:"deleted"`
+}
+
+func (a *app) discardCommand(ctx context.Context, cmd pluginsdk.CommandRun, s *session) (any, error) {
+	if a.bySession(cmd) {
+		return nil, errUserAction
+	}
+	if !a.unused(s) {
+		return discardReply{}, nil
+	}
+	return discardReply{Deleted: true}, a.deleteTree(ctx, s)
 }
 
 func (a *app) resumeCommand(ctx context.Context, cmd pluginsdk.CommandRun, s *session) (any, error) {

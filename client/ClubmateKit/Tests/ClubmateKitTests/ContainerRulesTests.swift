@@ -280,14 +280,38 @@ final class ContainerRulesTests: XCTestCase {
         XCTAssertEqual(next.active.keys, part(of: nvim, in: next))
     }
 
-    func testNewSessionAtFourPartsTargetsLeastRecentNotKeys() {
+    func testNewSessionOpensANewTabUnlessTheFrontTabIsEmpty() {
+        let (same, inEmpty) = ContainerRules.newSessionTarget(Container())
+        let (next, target) = ContainerRules.newSessionTarget(tab(a))
+        let filled = ContainerRules.fill(next, activity: b, in: target).0
+
+        XCTAssertEqual(same.tabs.count, 1)
+        XCTAssertEqual(inEmpty, same.active.keys)
+        XCTAssertEqual(filled.tabs.count, 2)
+        XCTAssertEqual(filled.front, 1)
+        XCTAssertEqual(shown(filled), [b])
+        XCTAssertEqual(filled.tabs[0].layout.activities, [a])
+    }
+
+    func testNewSessionAtTabLimitTargetsLeastRecentPartNotKeys() {
         var full = tab(a, b, c, d)
         full = ContainerRules.focus(full, part: part(of: a, in: full)).0
+        while full.tabs.count < ContainerRules.tabLimit { full = ContainerRules.newTab(full).0 }
+        full = ContainerRules.goToTab(full, 0).0
 
         let (next, target) = ContainerRules.newSessionTarget(full)
 
+        XCTAssertEqual(next.tabs.count, ContainerRules.tabLimit)
         XCTAssertEqual(target, part(of: b, in: full))
         XCTAssertEqual(shown(next), shown(full))
+    }
+
+    func testLeftSessionsAreTheClosedTabsSessionsNoOtherTabHolds() {
+        var container = tab(a, b, nvim)
+        container = ContainerRules.newTab(container).0
+        container = ContainerRules.fill(container, activity: b, in: container.active.keys!).0
+
+        XCTAssertEqual(ContainerRules.leftSessions(container, closing: 0), ["a"])
     }
 
     func testTerminalTargetSplitsDownAndHidesOnTheSecondPress() {

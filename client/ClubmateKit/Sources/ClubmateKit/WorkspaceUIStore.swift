@@ -930,6 +930,16 @@ public final class WorkspaceUIStore {
         }
     }
 
+    @discardableResult
+    public func closeTab(_ index: Int) -> ContainerNote? {
+        let left = ContainerRules.leftSessions(container, closing: index)
+        let note = change(ContainerRules.closeTab(container, index: index))
+        for session in left {
+            Task { _ = await run(CommandInvocation(id: AgentsSection.discardCommand, args: .object(["session": .string(session)]))) }
+        }
+        return note
+    }
+
     public func runNew(_ invocation: CommandInvocation) async -> ClubmateError? {
         switch await run(invocation) {
         case .failure(let error):

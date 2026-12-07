@@ -366,3 +366,28 @@ func TestComposerAttachesADroppedImageByItsBytes(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, [2]int{1568, 500}, [2]int{cfg.Width, cfg.Height})
 }
+
+func TestDiscardDeletesOnlyUnusedSessions(t *testing.T) {
+	t.Parallel()
+	f := start(t, map[string]any{})
+	workspace := f.workspace(t, newRepo(t))
+	unused := f.newSession(t, workspace)
+	used := f.newSession(t, workspace)
+	f.prompt(t, workspace, used, "go")
+	f.waitStatus(t, workspace, used, "done")
+	f.restartPlugin(t, workspace)
+
+	asAgent := map[string]any{"id": "agents.discard", "workspaceId": workspace, "args": map[string]any{"session": unused}, "caller": used}
+	assert.ErrorContains(t, f.h.Client(t).Call(t.Context(), "command.run", asAgent, nil), "only the user presses this")
+
+	var reply struct {
+		Deleted bool `json:"deleted"`
+	}
+	require.NoError(t, f.run(t, workspace, "agents.discard", map[string]any{"session": used}, &reply))
+	assert.False(t, reply.Deleted)
+	assert.Equal(t, used, f.session(t, workspace, used).ID)
+
+	require.NoError(t, f.run(t, workspace, "agents.discard", map[string]any{"session": unused}, &reply))
+	assert.True(t, reply.Deleted)
+	assert.Empty(t, f.session(t, workspace, unused).ID)
+}

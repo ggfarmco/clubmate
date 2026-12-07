@@ -67,10 +67,10 @@ The core merges the answers of all plugins, adds Recent (what this window showed
 
 ## Tabs
 
-- ⌘T or + makes an empty tab. Nothing else makes a tab: not a click, not an agent, not the phone.
+- ⌘T or + makes an empty tab, and ⌘N makes a tab for the new session when the tab in front shows something (decision 27). Nothing else makes a tab: not a click, not an agent, not the phone.
 - At most 9. At 9 the titles get short, + is dim and ⌘T says "9 tabs is the limit".
 - **Look (Rex):** a 32 pt glass capsule bar; the tab in front is a raised capsule; glyph tiles of its activities (20 × 20 pt, 5 pt overlap, at most 4) with a 7 pt state dot; then the title of the part with the keys. An agent session's tile is its model's mark (C, O, G drawn; the real logos in the build).
-- ⇧⌘W, or the × that shows on a tab under the pointer, closes the tab; the tab at its left comes in front (for the first tab: the new first tab). Its activities run on. ⇧⌘W on the only tab leaves one empty tab.
+- ⇧⌘W, or the × that shows on a tab under the pointer, closes the tab; the tab at its left comes in front (for the first tab: the new first tab). Its activities run on, except an agent session that never got a prompt and that no other tab or pad holds: it is deleted (`agents.discard`, decision 27). ⇧⌘W on the only tab leaves one empty tab.
 - A tab can be dragged to a new place in the bar.
 - No pins, no preview tab, no names to type, no tab history.
 - **Sidebar hidden:** the traffic lights and the show button are at the start of the tab bar (⌃⌘S).
@@ -141,7 +141,7 @@ Rules 1, 2, 5 and 6 of the shell rules stay. 3, 4 and 7 change:
 7. **A restart changes nothing.** Tabs, parts, their sizes, the pad and the part with the keys come back, stored on this Mac. An nvim or a terminal starts again only when its part is on screen: an nvim in a tab that is not in front starts when that tab comes in front.
 
 - **Session target.** A click or ↩ on a session row, ⌃⌘↑ ⌃⌘↓ and ⌃⌘1…9 put the session into: the part with the keys if it is empty or holds a session; else the first part of the tab that holds a session; else the part with the keys. So a click on a session row never removes the nvim of an nvim + session pair.
-- ⌥⌘T, ⌥⇧⌘T and ⌘N use the worktree of the part with the keys (no "selected session"); with no worktree there, the workspace's home folder. ⌥⌘T opens the worktree terminal as a split down of the part with the keys; again hides that part. A terminal that the tab already shows gets the keys. At 4 parts ⌥⌘T, ⇧⌥⌘T and a new session from ⌘N replace the part that had the keys least recently, never the part with the keys (decision 26).
+- ⌥⌘T, ⌥⇧⌘T and ⌘N use the worktree of the part with the keys (no "selected session"); with no worktree there, the workspace's home folder. ⌥⌘T opens the worktree terminal as a split down of the part with the keys; again hides that part. A terminal that the tab already shows gets the keys. At 4 parts ⌥⌘T and ⇧⌥⌘T replace the part that had the keys least recently, never the part with the keys (decision 26). ⌘N puts the new session into a new tab, or into the tab in front when it shows nothing; at 9 tabs it goes into the tab in front like ⌥⌘T (decision 27).
 
 ## Under 1000 pt
 
@@ -177,7 +177,7 @@ One part at a time, at full width; the glyph tiles of the tab in front are the s
 | ⌘I, ⌘\ | Context; aside: for the session in the part with the keys | in use, same meaning |
 | ⇧⌥⌘T | One more terminal on the worktree of the part with the keys | changed |
 | ⌘K, ⌘/ | Palette ("All…" opens it filtered to activities); keys | in use, same meaning |
-| ⌘N | New session in the worktree of the part with the keys | changed |
+| ⌘N | New session in the worktree of the part with the keys, in a new tab | changed |
 | gf, ⌘D, ⌘R | Open in nvim: see § Open in nvim | changed |
 
 A drag has no key. ⇧⌘T stays free. ⌘D and ⇧⌘D are in use and are not touched. ⌥⌘D and ⌥⇧⌘D are not used (macOS takes ⌥⌘D).
@@ -212,3 +212,4 @@ A drag has no key. ⇧⌘T stays free. ⌘D and ⇧⌘D are in use and are not t
 | 24 | Drop of an activity already in the tab (finding 11) | Refused, as drawn: the holder blinks once | Move or swap | the user, 6 Dec («Отказ») |
 | 25 | Zoom (finding 13) | Stays; a split, a click, a drop and the part-walk keys first end the zoom | Out of the first build | the user, 6 Dec («Оставить»); the open cases are the orchestrator's default |
 | 26 | Open in nvim, ⌥⌘T, ⇧⌥⌘T and ⌘N at 4 parts | They replace the part that had the keys least recently, never the part with the keys (it is usually the session that asked); the replaced activity runs on | Replace the part with the keys (§ Open in nvim, § Focus rules above) | orchestrator default, spec § 4, 6 Dec 2026 |
+| 27 | ⌘N and its tab | ⌘N opens the new session in a new tab (in the tab in front when it shows nothing, in a part of the tab in front at 9 tabs); closing a tab deletes each session in it that never got a prompt and that no other tab or pad holds | The session goes into a part of the tab in front | the user, 7 Dec 2026 («я бы скорее ожидал что это оно будет делать в новом и если я вдруг решаю таб закрыть так и не стартанув сессию то и сессию бы тоже удалял») |

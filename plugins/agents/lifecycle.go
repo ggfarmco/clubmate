@@ -83,6 +83,24 @@ func (a *app) closeTree(ctx context.Context, s *session) {
 	walk(s)
 }
 
+func (a *app) unused(s *session) bool {
+	s.mu.Lock()
+	if s.rec.Turns > 0 {
+		s.mu.Unlock()
+		return false
+	}
+	s.loadLocked()
+	idle := s.loaded && !s.prompted && s.turn == 0 && !s.running && s.sending == nil && len(s.queue) == 0
+	rec := s.rec
+	s.mu.Unlock()
+	if !idle || rec.closed() || rec.lineage != (lineage{Root: rec.Root}) || rec.Aside != nil || rec.Run != nil || rec.CronJob != "" || rec.Trigger != "" {
+		return false
+	}
+	a.spawnMu.Lock()
+	defer a.spawnMu.Unlock()
+	return len(a.children(rec.ID)) == 0
+}
+
 func (a *app) deleteTree(ctx context.Context, s *session) error {
 	seen := map[string]bool{}
 	var walk func(*session) error

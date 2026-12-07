@@ -93,6 +93,7 @@ public enum AgentsSection {
     public static let sheetSlot = "agents.sheet"
     public static let id = "agents"
     public static let closeCommand = "agents.close"
+    public static let discardCommand = "agents.discard"
     public static let busyCommand = "agents.busy"
     public static let stepCommand = "agents.step"
     public static let jumpCommand = "agents.jump"
