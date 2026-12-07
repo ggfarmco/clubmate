@@ -6,6 +6,8 @@ import ClubmateKit
 struct SidebarHeader: View {
     let title: String
     let lights: Bool
+    var side: SidebarSide = .left
+    var hide: (() -> Void)?
 
     @Environment(\.theme) private var theme
 
@@ -20,6 +22,19 @@ struct SidebarHeader: View {
                 .layoutPriority(1)
             Spacer(minLength: 0)
             BellButton(id: "sidebar.bell")
+            if let hide {
+                Button(action: hide) {
+                    Image(systemName: side == .left ? "sidebar.left" : "sidebar.right")
+                        .font(theme.uiSmall)
+                        .foregroundStyle(theme.muted)
+                        .frame(width: 24, height: 24)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("Hide sidebar (\(ShortcutOverrides.shared.label(AppShortcuts.toggleSidebar) ?? "⌃⌘S"))")
+                .accessibilityLabel("Hide sidebar")
+                .testNode("sidebar.hide", role: "button", label: "Hide sidebar")
+            }
         }
         .padding(.leading, lights ? WindowLights.inset : theme.gutter)
         .padding(.trailing, theme.spacing.m)
