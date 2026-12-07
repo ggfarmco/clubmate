@@ -40,6 +40,7 @@ type session struct {
 	resolved     func(kind, request string)
 	requested    func(kind, request string)
 	bounced      func()
+	boardCard    func(el elicitation) bool
 	holdCall     func(ctx context.Context, p *agentProc, request string, req acp.RequestPermissionRequest) (acp.PermissionOutcome, bool)
 	withdrawCall func(request string) bool
 	began        func(session string)
@@ -48,6 +49,7 @@ type session struct {
 	prefills     map[string]map[int]elicitPrefill
 
 	chainTurn     int
+	boardTurn     int
 	askUI         *askSessionUI
 	taskTitles    map[int]string
 	tasksWanted   bool

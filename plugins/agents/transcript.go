@@ -764,6 +764,8 @@ func (s *session) apply(e envelope) {
 		s.applyElicitationPress(e)
 	case kindElicitationBounce:
 		s.applyElicitationBounce(e)
+	case kindBoardBounce:
+		s.applyBoardBounce(e)
 	case kindElicitationReopen:
 		s.applyElicitationReopen(e)
 	case kindQuizState:
