@@ -37,11 +37,13 @@ func TestSandboxKeepsAChildToItsBranch(t *testing.T) {
 	wt := filepath.Join(repo, ".worktrees", "x")
 	gitRun(t, repo, "worktree", "add", "-q", wt, "-b", "feat/x")
 	home := t.TempDir()
-	state := t.TempDir()
+	state := filepath.Join(home, "Library", "Application Support", "clubmate", "plugin-data", "agents")
+	require.NoError(t, os.MkdirAll(state, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(state, "sessions.json"), []byte("{}"), 0o600))
 	hooks := filepath.Join(state, "githooks")
 	require.NoError(t, os.MkdirAll(hooks, 0o755))
 	require.NoError(t, os.WriteFile(filepath.Join(hooks, "pre-commit"), []byte("#!/bin/sh\nexit 0\n"), 0o755))
-	box, err := sandboxFor(t.Context(), wt, state, home, DefaultURL, t.TempDir(), []string{"HOME=" + home, "TMPDIR=" + t.TempDir()})
+	box, err := sandboxFor(t.Context(), wt, t.TempDir(), home, DefaultURL, t.TempDir(), []string{"HOME=" + home, "TMPDIR=" + t.TempDir(), "GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=core.hooksPath", "GIT_CONFIG_VALUE_0=" + hooks})
 	require.NoError(t, err)
 	assert.Equal(t, "feat/x", box.Branch)
 	assert.Equal(t, "localhost:8000", box.Model)
@@ -56,7 +58,7 @@ func TestSandboxKeepsAChildToItsBranch(t *testing.T) {
 		return cmd.Run()
 	}
 
-	require.NoError(t, run("echo b > b.txt && git add -A && git -c core.hooksPath="+hooks+" commit -qm child"))
+	require.NoError(t, run("echo b > b.txt && git add -A && git -c core.hooksPath='"+hooks+"' commit -qm child"))
 	assert.Equal(t, "child", gitRun(t, repo, "log", "-1", "--format=%s", "feat/x"))
 	assert.Error(t, run("git update-ref refs/heads/main HEAD"))
 	assert.Equal(t, "base", gitRun(t, repo, "log", "-1", "--format=%s", "main"))
@@ -81,12 +83,16 @@ func TestSandboxKeepsAChildToItsBranch(t *testing.T) {
 	assert.Error(t, run("/usr/bin/open -a Calculator"))
 	assert.Error(t, run(`/usr/bin/osascript -e 'return 1'`))
 	assert.Error(t, run("/bin/launchctl submit -l clubmate.qwen.escape -- /usr/bin/true"))
+	assert.Error(t, run("cp /bin/launchctl ./lc && ./lc submit -l clubmate.qwen.escape2 -- /usr/bin/true"))
 	require.NoError(t, os.MkdirAll(filepath.Join(home, ".claude"), 0o700))
 	require.NoError(t, os.WriteFile(filepath.Join(home, ".claude", "x"), []byte("k"), 0o600))
 	assert.Error(t, run("cat "+filepath.Join(home, ".claude", "x")))
 	require.NoError(t, os.MkdirAll(filepath.Join(home, ".config", "git"), 0o700))
 	require.NoError(t, os.WriteFile(filepath.Join(home, ".config", "git", "ignore"), []byte("k"), 0o600))
 	require.NoError(t, run("cat "+filepath.Join(home, ".config", "git", "ignore")))
+	require.NoError(t, os.WriteFile(filepath.Join(home, ".config", "git", "credentials"), []byte("k"), 0o600))
+	assert.Error(t, run("cat "+filepath.Join(home, ".config", "git", "credentials")))
+	assert.Error(t, run("cat '"+filepath.Join(state, "sessions.json")+"'"))
 	require.NoError(t, run("go version >/dev/null && git status --short >/dev/null"))
 	assert.NoFileExists(t, filepath.Join(repo, ".git", "hooks", "pre-commit"))
 }
@@ -138,4 +144,11 @@ func TestSandboxLetsTheClubmateMCPServerReachTheCore(t *testing.T) {
 	}
 
 	testutil.Eventually(t, reached.Load, 20*time.Second)
+}
+
+func TestHooksPathTakesTheLastEntryAsGitDoes(t *testing.T) {
+	env := []string{"GIT_CONFIG_COUNT=3", "GIT_CONFIG_KEY_0=core.hooksPath", "GIT_CONFIG_VALUE_0=/a", "GIT_CONFIG_KEY_1=user.name", "GIT_CONFIG_VALUE_1=x", "GIT_CONFIG_KEY_2=core.hooksPath", "GIT_CONFIG_VALUE_2=/b"}
+
+	assert.Equal(t, "/b", hooksPath(env))
+	assert.Empty(t, hooksPath(nil))
 }
