@@ -119,8 +119,9 @@ func (a *app) handoff(ctx context.Context, s *session, args handoffArgs, from st
 		a.saveNow(ctx, s)
 	}
 	a.moveChildren(ctx, old.ID, next.snapshot().ID)
-	a.endHandoff(old.ID, next.snapshot().ID)
 	a.publishSuccessor(ctx, old.Workspace, old.ID, next.snapshot().ID)
+	a.endHandoff(old.ID, next.snapshot().ID)
+	a.kick(old.Workspace)
 	return next, err
 }
 
