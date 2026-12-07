@@ -31,5 +31,6 @@ if [[ -z "$NAMES" ]]; then
 fi
 COUNT="$(printf '%s\n' "$NAMES" | wc -l | tr -d ' ')"
 echo "mac-ui.sh: $COUNT failing test(s), exit $status"
+echo "mac-ui.sh: the logs of each failing test's instance are in $PWD/build/mac-ui/failed/<test>/"
 notify "$COUNT failed: $(printf '%s\n' "$NAMES" | paste -sd, - | sed 's/,/, /g'); main was not pushed."
 exit "$status"

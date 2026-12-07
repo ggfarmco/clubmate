@@ -484,6 +484,10 @@ func TestWorkspaceOpenLaunchesAppOnlyWithoutClients(t *testing.T) {
 		root.SetArgs([]string{"workspace", "open", "--id", p.ID})
 		require.NoError(t, root.Execute())
 	}
+	t.Setenv("CLUBMATE_TEST_MODE", "1")
+	open()
+	assert.Empty(t, launched)
+	t.Setenv("CLUBMATE_TEST_MODE", "")
 	open()
 	assert.Equal(t, []string{p.ID}, launched)
 
