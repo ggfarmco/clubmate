@@ -56,6 +56,16 @@ type touchedKey struct {
 	moves   uint64
 }
 
+type treeSlot struct {
+	real string
+	key  touchedKey
+}
+
+type landedMark struct {
+	key    string
+	landed bool
+}
+
 type treeState struct {
 	ok      bool
 	primary string
@@ -76,8 +86,6 @@ type touched struct {
 	base      string
 	head      string
 	baseTip   string
-	landedKey string
-	landed    bool
 	mergeBase string
 	files     []string
 	untracked []string
@@ -108,8 +116,9 @@ type overlapsAt struct {
 
 type overlapCache struct {
 	mu          sync.Mutex
-	touched     map[string]touched
-	flight      map[string]*touchedFlight
+	touched     map[treeSlot]touched
+	flight      map[treeSlot]*touchedFlight
+	landed      map[string]landedMark
 	leads       sync.WaitGroup
 	overlaps    map[string]overlapsAt
 	busy        map[string]bool
@@ -291,28 +300,28 @@ func (st treeState) onBranch() bool {
 	return st.key.branch != "" && st.key.branch != st.def
 }
 
-func (a *app) touchedFor(ctx context.Context, id string, st treeState, exact bool) touched {
+func (a *app) touchedFor(ctx context.Context, st treeState, exact bool) touched {
 	if !st.ok {
 		return touched{at: time.Now()}
 	}
-	return a.overlapCache.shared(ctx, id, st.key, exact, func(ctx context.Context) touched { return a.overlapCache.compute(ctx, st) })
+	return a.overlapCache.shared(ctx, treeSlot{st.real, st.key.git()}, st.key, exact, func(ctx context.Context) touched { return a.overlapCache.compute(ctx, st) })
 }
 
-func (c *overlapCache) shared(ctx context.Context, id string, key touchedKey, exact bool, compute func(context.Context) touched) touched {
+func (c *overlapCache) shared(ctx context.Context, slot treeSlot, key touchedKey, exact bool, compute func(context.Context) touched) touched {
 	for {
 		c.mu.Lock()
-		if t, ok := c.touched[id]; ok && t.fresh(key, exact) {
+		if t, ok := c.touched[slot]; ok && t.fresh(key, exact) {
 			c.mu.Unlock()
 			return t
 		}
-		f, busy := c.flight[id]
+		f, busy := c.flight[slot]
 		if !busy {
 			f = &touchedFlight{done: make(chan struct{})}
 			if c.flight == nil {
-				c.flight = map[string]*touchedFlight{}
+				c.flight = map[treeSlot]*touchedFlight{}
 			}
-			c.flight[id] = f
-			c.leads.Go(func() { c.lead(id, f, compute) })
+			c.flight[slot] = f
+			c.leads.Go(func() { c.lead(slot, f, compute) })
 		}
 		c.mu.Unlock()
 		select {
@@ -326,23 +335,21 @@ func (c *overlapCache) shared(ctx context.Context, id string, key touchedKey, ex
 	}
 }
 
-func (c *overlapCache) lead(id string, f *touchedFlight, compute func(context.Context) touched) {
+func (c *overlapCache) lead(slot treeSlot, f *touchedFlight, compute func(context.Context) touched) {
 	defer close(f.done)
 	ctx, cancel := context.WithTimeout(context.Background(), touchedLimit)
 	defer cancel()
 	f.t = compute(ctx)
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	delete(c.flight, id)
+	delete(c.flight, slot)
 	if f.ok = ctx.Err() == nil; !f.ok || f.gone {
 		return
 	}
 	if c.touched == nil {
-		c.touched = map[string]touched{}
+		c.touched = map[treeSlot]touched{}
 	}
-	old := c.touched[id]
-	f.t.landedKey, f.t.landed = old.landedKey, old.landed
-	c.touched[id] = f.t
+	c.touched[slot] = f.t
 }
 
 func (a *app) landedOf(ctx context.Context, id string, t touched) bool {
@@ -350,14 +357,11 @@ func (a *app) landedOf(ctx context.Context, id string, t touched) bool {
 		return false
 	}
 	key := t.head + "\x00" + t.baseTip
-	if t.landedKey == key {
-		return t.landed
-	}
 	c := &a.overlapCache
 	c.mu.Lock()
-	kept, known := c.touched[id]
+	kept := c.landed[id]
 	c.mu.Unlock()
-	if known && kept.landedKey == key {
+	if kept.key == key {
 		return kept.landed
 	}
 	check := c.landedCheck
@@ -369,10 +373,10 @@ func (a *app) landedOf(ctx context.Context, id string, t touched) bool {
 		return landed
 	}
 	c.mu.Lock()
-	if e, ok := c.touched[id]; ok && e.head == t.head && e.baseTip == t.baseTip {
-		e.landedKey, e.landed = key, landed
-		c.touched[id] = e
+	if c.landed == nil {
+		c.landed = map[string]landedMark{}
 	}
+	c.landed[id] = landedMark{key: key, landed: landed}
 	c.mu.Unlock()
 	return landed
 }
@@ -413,7 +417,7 @@ func (a *app) neighbours(ctx context.Context, rec record) []neighbour {
 			return nil
 		}
 	}
-	t := a.touchedFor(ctx, rec.ID, st, true)
+	t := a.touchedFor(ctx, st, true)
 	if !t.ok || len(t.files) == 0 {
 		return nil
 	}
@@ -443,7 +447,7 @@ func (a *app) overlapSet(ctx context.Context, repo string) overlapSet {
 	set.touched = make([]touched, len(set.recs))
 	limited(len(set.recs), func(i int) {
 		if st := set.states[i]; st.onBranch() || set.pairs(st) {
-			set.touched[i] = a.touchedFor(ctx, set.recs[i].ID, st, false)
+			set.touched[i] = a.touchedFor(ctx, st, false)
 		} else {
 			set.touched[i] = touched{at: time.Now()}
 		}
@@ -883,9 +887,10 @@ func (a *app) pruneOverlaps() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	maps.DeleteFunc(c.overlaps, func(id string, _ overlapsAt) bool { return !open[id] })
-	maps.DeleteFunc(c.touched, func(id string, _ touched) bool { return !open[id] })
-	for id, f := range c.flight {
-		f.gone = f.gone || !open[id]
+	maps.DeleteFunc(c.landed, func(id string, _ landedMark) bool { return !open[id] })
+	maps.DeleteFunc(c.touched, func(slot treeSlot, t touched) bool { return !trees[slot.real] || time.Since(t.at) >= touchedMaxAge })
+	for slot, f := range c.flight {
+		f.gone = f.gone || !trees[slot.real]
 	}
 	maps.DeleteFunc(c.moved, func(tree string, _ treeMove) bool { return !trees[tree] })
 	maps.DeleteFunc(c.views, func(_ string, v *repoView) bool { return time.Since(v.at) >= max(repoViewMaxAge, overlapsAge) })

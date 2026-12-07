@@ -73,18 +73,18 @@ func TestNeighboursCheckLandedOnlyForSharedFilesOnce(t *testing.T) {
 		checked = append(checked, tip)
 		return tip == "landed"
 	}
-	c.touched = map[string]touched{}
+	kept := map[string]touched{}
 	files := map[string]string{"shared": "a.go", "landed": "a.go", "apart": "b.go"}
 	for id, file := range files {
 		a.sessions[id] = newSession(record{ID: id, Status: statusRunning, Worktree: t.TempDir()}, nil, true, nil)
-		c.touched[id] = touched{at: time.Now(), ok: true, primary: "/repo", real: "/w/" + id, branch: id, def: "main", base: "main", head: id, baseTip: "tip", files: []string{file}}
+		kept[id] = touched{at: time.Now(), ok: true, primary: "/repo", real: "/w/" + id, branch: id, def: "main", base: "main", head: id, baseTip: "tip", files: []string{file}}
 	}
 	self := touched{primary: "/repo", real: "/w/self", branch: "self", base: "main"}
 
 	for range 2 {
 		var set overlapSet
 		for id := range files {
-			set.recs, set.touched = append(set.recs, a.sessions[id].snapshot()), append(set.touched, c.touched[id])
+			set.recs, set.touched = append(set.recs, a.sessions[id].snapshot()), append(set.touched, kept[id])
 		}
 		got := a.neighboursIn(t.Context(), set, "self", self, []string{"a.go"})
 		assert.Len(t, got, 1)
@@ -206,6 +206,26 @@ func TestOverlapPassListsWorktreesOncePerRepo(t *testing.T) {
 	assert.Len(t, a.overlapCache.overlaps["one"].list, 3)
 }
 
+func TestSessionsInOneWorktreeShareTouchedFiles(t *testing.T) {
+	t.Parallel()
+	a := &app{registry: newRegistry(), uiState: newUIState()}
+	a.goneWorkspaces["w"] = true
+	repo, runs := overlapTrees(t, a, "one", "two")
+	one := filepath.Join(repo, ".worktrees", "one")
+	a.sessions["one-b"] = newSession(record{ID: "one-b", Workspace: "w", Status: statusRunning, Worktree: one}, nil, true, nil)
+
+	a.refreshOverlaps("w")
+
+	assert.EqualValues(t, 1, runs[one].Load())
+	a.overlapCache.mu.Lock()
+	defer a.overlapCache.mu.Unlock()
+	for _, id := range []string{"one", "one-b"} {
+		list := a.overlapCache.overlaps[id].list
+		require.Len(t, list, 1, id)
+		assert.Equal(t, "two", list[0].Session, id)
+	}
+}
+
 func TestRepoViewIsSharedByEveryWorktreeOfItsRepo(t *testing.T) {
 	t.Parallel()
 	a := &app{registry: newRegistry()}
@@ -229,7 +249,7 @@ func TestTouchedFilesRunsOnceForConcurrentCallers(t *testing.T) {
 	c := &overlapCache{}
 	started, release := make(chan struct{}), make(chan struct{})
 	var runs atomic.Int32
-	go c.shared(t.Context(), "one", touchedKey{}, true, func(context.Context) touched {
+	go c.shared(t.Context(), treeSlot{real: "/w/one"}, touchedKey{}, true, func(context.Context) touched {
 		runs.Add(1)
 		close(started)
 		<-release
@@ -238,7 +258,7 @@ func TestTouchedFilesRunsOnceForConcurrentCallers(t *testing.T) {
 	<-started
 	got := make(chan touched, 1)
 	go func() {
-		got <- c.shared(t.Context(), "one", touchedKey{}, true, func(context.Context) touched {
+		got <- c.shared(t.Context(), treeSlot{real: "/w/one"}, touchedKey{}, true, func(context.Context) touched {
 			runs.Add(1)
 			return touched{}
 		})
@@ -273,10 +293,10 @@ func TestTouchedFilesOutlivesTheCallersTimeLimit(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 
-	assert.False(t, c.shared(ctx, "one", touchedKey{}, true, compute).ok)
+	assert.False(t, c.shared(ctx, treeSlot{real: "/w/one"}, touchedKey{}, true, compute).ok)
 	close(release)
 
-	testutil.Eventually(t, func() bool { return c.shared(t.Context(), "one", touchedKey{}, true, compute).ok }, time.Second)
+	testutil.Eventually(t, func() bool { return c.shared(t.Context(), treeSlot{real: "/w/one"}, touchedKey{}, true, compute).ok }, time.Second)
 	assert.EqualValues(t, 1, runs.Load())
 }
 
@@ -285,7 +305,8 @@ func TestTouchedFilesOfASessionPrunedMeanwhileAreNotKept(t *testing.T) {
 	a := &app{registry: newRegistry()}
 	c := &a.overlapCache
 	started, release := make(chan struct{}), make(chan struct{})
-	go c.shared(t.Context(), "gone", touchedKey{}, true, func(context.Context) touched {
+	gone := treeSlot{real: "/w/gone"}
+	go c.shared(t.Context(), gone, touchedKey{}, true, func(context.Context) touched {
 		close(started)
 		<-release
 		return touched{at: time.Now(), ok: true}
@@ -298,7 +319,7 @@ func TestTouchedFilesOfASessionPrunedMeanwhileAreNotKept(t *testing.T) {
 
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	assert.NotContains(t, c.touched, "gone")
+	assert.NotContains(t, c.touched, gone)
 }
 
 func mainCheckoutSessions(t *testing.T, a *app, repo string, ids ...string) *atomic.Int32 {
@@ -352,16 +373,23 @@ func TestDefaultBranchSessionPairsWithABranchOnAnotherBase(t *testing.T) {
 
 func TestRefreshOverlapsDropsGoneSessions(t *testing.T) {
 	t.Parallel()
-	a := &app{registry: newRegistry()}
-	a.sessions["one"] = newSession(record{ID: "one", Workspace: "w", Status: statusRunning, Worktree: t.TempDir()}, nil, true, nil)
+	a := &app{registry: newRegistry(), uiState: newUIState()}
+	a.goneWorkspaces["w"] = true
+	repo, _ := overlapTrees(t, a, "one")
+	real := treeKey(filepath.Join(repo, ".worktrees", "one"))
+	open, old, gone := treeSlot{real: real}, treeSlot{real: real, key: touchedKey{head: "old"}}, treeSlot{real: "/w/gone"}
 	c := &a.overlapCache
 	c.overlaps = map[string]overlapsAt{"one": {}, "gone": {}}
-	c.touched = map[string]touched{"one": {at: time.Now()}, "gone": {at: time.Now()}}
+	c.touched = map[treeSlot]touched{open: {at: time.Now()}, old: {at: time.Now().Add(-touchedMaxAge)}, gone: {at: time.Now()}}
+	c.landed = map[string]landedMark{"one": {}, "gone": {}}
 	c.landing = map[string]landTold{"k1": {lander: "one"}, "k2": {lander: "gone"}}
 
 	a.refreshOverlaps("w")
 
 	assert.Equal(t, []string{"one"}, slices.Sorted(maps.Keys(c.overlaps)))
-	assert.Equal(t, []string{"one"}, slices.Sorted(maps.Keys(c.touched)))
+	assert.Contains(t, c.touched, open)
+	assert.NotContains(t, c.touched, old)
+	assert.NotContains(t, c.touched, gone)
+	assert.Equal(t, []string{"one"}, slices.Sorted(maps.Keys(c.landed)))
 	assert.Equal(t, []string{"k1"}, slices.Sorted(maps.Keys(c.landing)))
 }
