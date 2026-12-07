@@ -24,11 +24,11 @@ const (
 	heldKeptChanging  = "The files kept changing during %s"
 	heldSinceFormat   = "held since %s"
 	heldSummaryFormat = "Summary: %s"
-	heldRuleChanges   = "Accept as done shows the turn as done as it is. One more round sends the agent these findings and reviews its next finished turn. Stop leaves the session idle and its turn not done."
-	heldRuleRerun     = "Accept as done shows the turn as done as it is. One more round runs the review again on this turn. Stop leaves the session idle and its turn not done."
+	heldRuleChanges   = "One more round sends the agent these findings and reviews its next finished turn."
+	heldRuleRerun     = "One more round runs the review again on this turn."
 	heldUnreadTitle   = "Couldn't check this turn against its gates"
 	heldUnreadAsk     = "Accept as done without a review?"
-	heldUnreadRule    = "When the turn ended, Clubmate couldn't read %s%s. It tried %s. Check again tries now. Stop leaves the session idle and the turn not done."
+	heldUnreadRule    = "When the turn ended, Clubmate couldn't read %s%s. It tried %s."
 	heldUnreadGates   = "the gates"
 	heldUnreadRepo    = "%s's repo"
 	heldTriedFormat   = "tried %s"
@@ -41,8 +41,8 @@ const (
 	callManyNeed      = "%d gates need you on this call"
 	callRoundsLine    = "%s · %d of %s"
 	callGroupHead     = "%s · %s"
-	callRuleChanges   = "Run anyway runs the call as it is. One more round refuses it and sends the agent the findings; its next matching call is reviewed again. Stop cancels the call and stops the turn."
-	callRuleRerun     = "Run anyway runs the call as it is. One more round runs the review again on this call. Stop cancels the call and stops the turn."
+	callRuleChanges   = "One more round refuses the call and sends the agent the findings; its next matching call is reviewed again."
+	callRuleRerun     = "One more round runs the review again on this call."
 )
 
 var errGateAction = errors.New("action is accept, more or stop")

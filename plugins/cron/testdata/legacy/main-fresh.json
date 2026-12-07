@@ -7,11 +7,6 @@
     {
       "type": "header",
       "props": {
-        "badges": [
-          {
-            "text": "active"
-          }
-        ],
         "icon": "clock",
         "title": "e"
       },

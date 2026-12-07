@@ -113,7 +113,7 @@ struct ClaudeUsageView: View {
     }
 
     private var note: some View {
-        Text("Each account's windows are its own; the phone never adds them up. The label in a header is the email up to “@”, plus the domain's first part when two accounts share it.")
+        Text("Each account's windows are its own; the phone never adds them up.")
     }
 
     private func seen(_ lead: [String], _ account: UsageAccount, now: Date) -> String {

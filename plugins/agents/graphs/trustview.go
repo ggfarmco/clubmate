@@ -55,7 +55,7 @@ func stepDiff(was, now Node) []fieldChange {
 func limitRows(spec *Graph, trusted string) []sdui.Node {
 	var was limitsShape
 	if trusted == "" || json.Unmarshal([]byte(trusted), &was) != nil {
-		return []sdui.Node{sdui.MutedText("Limits · trusted before Clubmate checked maxTurns, maxSteps, branches and afk")}
+		return []sdui.Node{sdui.MutedText("Limits · not part of what you trusted")}
 	}
 	var now limitsShape
 	_ = json.Unmarshal([]byte(limitsOf(spec)), &now)

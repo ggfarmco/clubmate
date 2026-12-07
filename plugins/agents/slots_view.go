@@ -49,7 +49,7 @@ const (
 	slotNow             = "Now"
 	slotHolding         = "Holding"
 	slotWaiting         = "Waiting"
-	slotSheetNote       = "A Bash command that matches a pattern waits for a slot. The first slot is always free; more need CPU at or below the limit, the memory floor and the settle pause since the last start."
+	slotSheetNote       = "A Bash command that matches a pattern waits for a free slot."
 	slotRemoveAsk       = "Remove this kind? Its commands run without a slot."
 	slotNoHolders       = "Nothing in use"
 	slotNowFormat       = "%d of %d in use · CPU %.0f %%"
