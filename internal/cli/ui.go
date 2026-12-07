@@ -315,7 +315,7 @@ func (a *app) uiKeyCmd() *cobra.Command {
 	var workspaceID, focus string
 	cmd := &cobra.Command{
 		Use:   "key [combo]...",
-		Short: "Send key combos such as opt+return or cmd+n to a test-mode app",
+		Short: "Send key combos such as opt+return or cmd+n, or hold:cmd+opt and release, to a test-mode app",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if len(args) == 0 && focus == "" {
 				return errors.New("give at least one combo or --focus")

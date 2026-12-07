@@ -143,19 +143,32 @@ final class TestHarness {
     }
 
     func key(_ request: KeyRequest) async throws -> [String] {
-        let combos = try request.keys.map { key in
-            guard let combo = KeyCombo(key) else { throw TestModeError("unknown key \(key); use [cmd+][ctrl+][opt+][shift+]<a-z, 0-9, punctuation, return, tab, space, delete, esc, up, down, left, right>") }
-            return combo
+        let steps = try request.keys.map { key in
+            if key == "release" { return KeyStep.hold([]) }
+            if key.hasPrefix("hold:") { return .hold(try modifiers(String(key.dropFirst("hold:".count)))) }
+            guard let combo = KeyCombo(key) else { throw TestModeError("unknown key \(key); use [cmd+][ctrl+][opt+][shift+]<a-z, 0-9, punctuation, return, tab, space, delete, esc, up, down, left, right>, hold:<modifiers> or release") }
+            return .press(combo)
         }
         TestKeyWindow.announce()
         var window = try request.focus.map(focus)
         var routes: [String] = []
-        for combo in combos {
+        for step in steps {
             TestKeyWindow.sync()
             NSApp.mainMenu?.items.compactMap(\.submenu).forEach(TestMenus.prepare)
             await Task.yield()
             if request.focus == nil || window?.isVisible != true { window = TestKeyWindow.current }
             guard let window else { throw TestModeError("no window to send keys to") }
+            let combo: KeyCombo
+            switch step {
+            case .press(let pressed):
+                combo = pressed
+            case .hold(let flags):
+                guard let event = NSEvent.keyEvent(with: .flagsChanged, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: 55) else { throw TestModeError("cannot build a flags event") }
+                NSApp.postEvent(event, atStart: false)
+                routes.append("flags")
+                try await Task.sleep(for: .milliseconds(50))
+                continue
+            }
             if let guarded = guardedWindow(), !(combo.bare && !combo.shift && combo.keyCode == 53) {
                 throw TestModeError("\(guarded) is open; keys other than esc are never sent to it")
             }
@@ -186,6 +199,11 @@ final class TestHarness {
             try await Task.sleep(for: .milliseconds(50))
         }
         return routes
+    }
+
+    private enum KeyStep {
+        case press(KeyCombo)
+        case hold(NSEvent.ModifierFlags)
     }
 
     private func keyEvent(_ type: NSEvent.EventType, _ combo: KeyCombo, _ window: NSWindow) -> NSEvent? {
