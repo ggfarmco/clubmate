@@ -245,6 +245,7 @@ func (a *app) forgetWorkspace(workspaceID string) {
 	a.runNeeds.mu.Lock()
 	delete(a.runNeeds.byWS, workspaceID)
 	a.runNeeds.mu.Unlock()
+	a.tools.forget(workspaceID)
 	if p != nil {
 		p.throttle.stop()
 		p.tick.stop()
@@ -423,7 +424,7 @@ func (a *app) renderList(ctx context.Context, p *workspaceUI, workspaceID string
 	}
 	plus := graphs.plus(dock, collapsed)
 	plus.older = side
-	tools := a.rowTools(ctx, workspace)
+	tools := a.rowTools(workspace)
 	plus.tools = &tools
 	if plus.inboxMore, err = a.inboxMore(ctx, workspaceID); err != nil {
 		return err

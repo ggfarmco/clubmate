@@ -305,6 +305,32 @@ func TestStartOnlyOnCommand(t *testing.T) {
 	assert.Equal(t, []instance{{Root: e.repo, Session: running[0], State: "running"}}, e.instances(t))
 }
 
+func TestStartRefusesRootOutsideTheWorkspace(t *testing.T) {
+	e := startEditorIn(t, setup{idle: true})
+
+	err := e.h.Client(t).Call(t.Context(), "command.run", map[string]any{"id": "editor-nvim.start", "workspaceId": e.workspaceID, "args": map[string]string{"root": t.TempDir()}}, nil)
+
+	require.ErrorContains(t, err, "not in a folder or worktree of the workspace")
+	assert.Empty(t, e.running(t))
+	assert.Empty(t, e.instances(t))
+}
+
+func TestRestartDropsStoredInstancesOfDeletedWorkspace(t *testing.T) {
+	e := startEditorIn(t, setup{idle: true})
+	gone, err := e.h.Svc.CreateWorkspace(t.Context(), "gone", []string{e.repo})
+	require.NoError(t, err)
+	require.NoError(t, e.h.Svc.DeleteWorkspace(t.Context(), gone.ID))
+	key := "instances/" + gone.ID
+	require.NoError(t, e.h.KV.Set(t.Context(), "editor-nvim", key, json.RawMessage(`["`+e.repo+`"]`)))
+
+	require.NoError(t, e.h.Sup.Restart("editor-nvim"))
+
+	testutil.Eventually(t, func() bool {
+		_, found, err := e.h.KV.Get(t.Context(), "editor-nvim", key)
+		return err == nil && !found
+	}, restartWait)
+}
+
 func TestInstanceExitIsPublished(t *testing.T) {
 	e := startEditor(t)
 	require.NoError(t, e.h.Svc.CheckTransitions(t.Context()))

@@ -13,6 +13,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/sourcegraph/jsonrpc2"
+
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
@@ -25,6 +27,7 @@ const (
 	autoRestartGuard     = 10 * time.Second
 	instancesPrefix      = "instances/"
 	instancesTopicSuffix = ".instances"
+	codeNotFound         = -32004
 )
 
 var (
@@ -35,6 +38,7 @@ var (
 	ErrUnsavedSwitch = errors.New("Save or discard unsaved changes first")
 	errStopRoot      = errors.New("stop-root: root must be absolute")
 	errStartRoot     = errors.New("start: root must be an existing absolute directory")
+	errStartOutside  = errors.New("start: root is not in a folder or worktree of the workspace")
 	errUnsavedRoot   = errors.New("unsaved: root must be absolute")
 )
 
@@ -484,6 +488,11 @@ func (o *Host[C, X]) IsStopping(workspaceID, root string) bool {
 
 func (o *Host[C, X]) Quiet(err error) bool {
 	return errors.Is(err, ErrMissing) || errors.Is(err, ErrDeleted) || errors.Is(err, ErrStopping) || workspaceDeleting(err)
+}
+
+func workspaceGone(err error) bool {
+	rpcErr, ok := errors.AsType[*jsonrpc2.Error](err)
+	return ok && rpcErr.Code == codeNotFound && contract.ReasonIn(rpcErr.Data) == contract.ReasonStale
 }
 
 func workspaceDeleting(err error) bool {

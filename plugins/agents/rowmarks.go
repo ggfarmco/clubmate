@@ -112,6 +112,13 @@ func (t *worktreeTools) apply(topic string, payload json.RawMessage) (string, bo
 	return "", false
 }
 
+func (t *worktreeTools) forget(workspaceID string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	delete(t.nvim, workspaceID)
+	delete(t.terminals, workspaceID)
+}
+
 func (t *worktreeTools) of(workspaceID string) rowTools {
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -204,12 +211,10 @@ func isFolderAction(action string) bool {
 	return strings.HasPrefix(action, folderPrefix) || action == actMarkNvim || action == actMarkTerminals
 }
 
-func (a *app) rowTools(ctx context.Context, w pluginsdk.Workspace) rowTools {
+func (a *app) rowTools(w pluginsdk.Workspace) rowTools {
 	r := a.tools.of(w.ID)
 	r.folders, r.workspace = w.Paths(), w.Name
-	screen, err := a.host.UIScreen(ctx, w.ID)
-	logError("read ui.screen", err)
-	r.screen = screen
+	r.screen = a.shownScreen(w.ID)
 	return r
 }
 

@@ -219,12 +219,6 @@ func published(t *testing.T, h *testutil.PluginHarness, workspaceID string, ok f
 	return list
 }
 
-func surface(t *testing.T, h *testutil.PluginHarness, workspaceID, not string) string {
-	t.Helper()
-	n := h.WaitSlot(t, workspaceID, "terminals.main", func(n sdui.Node) bool { return n.Type == "surface" && n.Props["sessionId"] != not })
-	return n.Props["sessionId"].(string)
-}
-
 func exitShell(t *testing.T, h *testutil.PluginHarness, id string) {
 	t.Helper()
 	_, _ = h.Svc.SendSession(t.Context(), id, "exit", true)

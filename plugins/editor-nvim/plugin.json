@@ -43,7 +43,7 @@
         "description": "Start the Neovim of root, or connect to it when it already runs, and return its {root, session, state}. Neovim never starts just because the workspace opens or a worktree is shown, and one that exits stays exited until this, restart or an opened file starts it.",
         "args": {
           "properties": {
-            "root": {"type": "string", "description": "Absolute directory of a worktree; empty means the shown root (the scratch screen's worktree, else home)."}
+            "root": {"type": "string", "description": "Absolute directory inside a folder or a worktree of the workspace; empty means the shown root (the scratch screen's worktree, else home)."}
           }
         }
       },
