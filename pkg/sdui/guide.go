@@ -8,6 +8,7 @@ const (
 	StepGoDeeper     = "go_deeper"
 	StepSmallerSteps = "smaller_steps"
 	StepContinue     = "continue"
+	StepEnd          = "end"
 
 	TourKnown   = "known"
 	TourShaky   = "shaky"

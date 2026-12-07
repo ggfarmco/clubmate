@@ -22,6 +22,7 @@ const (
 	entryStep       = "step"
 	kindStep        = "step"
 	kindStepPressed = "step/pressed"
+	kindStepEnded   = "step/ended"
 	stepIDPrefix    = "step-"
 	ledgerName      = "tour.json"
 	ledgerLimit     = 1 << 20
@@ -41,7 +42,7 @@ var (
 	errTourOffer   = errors.New("this concept has no such offer now")
 	errStepUser    = errors.New("only the user presses a step control or a map offer")
 	stepKeys       = map[string]string{sdui.StepTestMe: "opt+t", sdui.StepShowMe: "opt+s", sdui.StepGoDeeper: "opt+d", sdui.StepSmallerSteps: "opt+m", sdui.StepContinue: continueKey}
-	stepActionList = []string{sdui.StepContinue, sdui.StepTestMe, sdui.StepShowMe, sdui.StepGoDeeper, sdui.StepSmallerSteps}
+	stepActionList = []string{sdui.StepContinue, sdui.StepTestMe, sdui.StepShowMe, sdui.StepGoDeeper, sdui.StepSmallerSteps, sdui.StepEnd}
 )
 
 type guideWords struct {
@@ -64,13 +65,14 @@ var (
 	guideEnglish = guideWords{
 		Step: "Step %d · %s",
 		Actions: map[string]string{
-			sdui.StepContinue: "Continue", sdui.StepTestMe: "I know this · test me", sdui.StepShowMe: "Show me", sdui.StepGoDeeper: "Go deeper", sdui.StepSmallerSteps: "Smaller steps",
+			sdui.StepContinue: "Continue", sdui.StepTestMe: "I know this · test me", sdui.StepShowMe: "Show me", sdui.StepGoDeeper: "Go deeper", sdui.StepSmallerSteps: "Smaller steps", sdui.StepEnd: "End tour",
 		},
 		Requests: map[string]string{
 			sdui.StepContinue:     "Continue: go to the next step.",
 			sdui.StepTestMe:       "I know this step: test me with one harder question.",
 			sdui.StepShowMe:       "Show me: reveal the answer of this step.",
 			sdui.StepSmallerSteps: "Smaller steps: split this step into smaller ones.",
+			sdui.StepEnd:          "End the tour: stop here and do not go on with its steps.",
 		},
 		Title: "Reading tour", StepOf: "step %d of %d", StepN: "step %d", Summary: "%d known · %d shaky · %d missed",
 		States:   map[string]string{sdui.TourKnown: "known", sdui.TourShaky: "shaky", sdui.TourMissed: "missed", sdui.TourCurrent: "now", sdui.TourNotYet: "not yet"},
@@ -81,13 +83,14 @@ var (
 	guideRussian = guideWords{
 		Step: "Шаг %d · %s",
 		Actions: map[string]string{
-			sdui.StepContinue: "Дальше", sdui.StepTestMe: "Знаю · проверь меня", sdui.StepShowMe: "Покажи", sdui.StepGoDeeper: "Глубже", sdui.StepSmallerSteps: "Мельче",
+			sdui.StepContinue: "Дальше", sdui.StepTestMe: "Знаю · проверь меня", sdui.StepShowMe: "Покажи", sdui.StepGoDeeper: "Глубже", sdui.StepSmallerSteps: "Мельче", sdui.StepEnd: "Завершить тур",
 		},
 		Requests: map[string]string{
 			sdui.StepContinue:     "Дальше: следующий шаг.",
 			sdui.StepTestMe:       "Знаю этот шаг: проверь меня одним вопросом посложнее.",
 			sdui.StepShowMe:       "Покажи: открой ответ этого шага.",
 			sdui.StepSmallerSteps: "Мельче: раздели этот шаг на шаги поменьше.",
+			sdui.StepEnd:          "Заверши тур: остановись здесь и не продолжай его шаги.",
 		},
 		Title: "Тур по коду", StepOf: "шаг %d из %d", StepN: "шаг %d", Summary: "знаю %d · шатко %d · промах %d",
 		States:   map[string]string{sdui.TourKnown: "знаю", sdui.TourShaky: "шатко", sdui.TourMissed: "промах", sdui.TourCurrent: "сейчас", sdui.TourNotYet: "ещё нет"},
@@ -120,7 +123,12 @@ type stepPressed struct {
 	Action string `json:"action"`
 }
 
+type stepEnded struct {
+	Step string `json:"step"`
+}
+
 type guideStepArgs struct {
+	End     bool   `json:"end"`
 	Title   string `json:"title"`
 	Check   bool   `json:"check"`
 	Concept string `json:"concept"`
@@ -128,9 +136,10 @@ type guideStepArgs struct {
 }
 
 type stepResult struct {
-	Step string `json:"step"`
-	N    int    `json:"n"`
-	Of   int    `json:"of,omitempty"`
+	Step  string `json:"step"`
+	N     int    `json:"n"`
+	Of    int    `json:"of,omitempty"`
+	Ended bool   `json:"ended,omitempty"`
 }
 
 type stepActArgs struct {
@@ -168,6 +177,7 @@ type ledgerAnswer struct {
 
 type guideState struct {
 	steps []*entry
+	ended bool
 }
 
 type ledgerCache struct {
@@ -221,6 +231,9 @@ func (a *app) guideStepCommand(_ context.Context, cmd pluginsdk.CommandRun, args
 	if s == nil || s.snapshot().Workspace != cmd.WorkspaceID {
 		return nil, errStepCaller
 	}
+	if args.End {
+		return s.endTour(s.actor(), "")
+	}
 	mark := stepMark{Title: clipRunes(strings.Join(strings.Fields(args.Title), " "), stepTitleRunes), Check: args.Check, Concept: strings.TrimSpace(args.Concept)}
 	if mark.Title == "" {
 		return nil, errStepTitle
@@ -259,6 +272,41 @@ func (s *session) applyStep(e envelope) {
 	w := guideWordsFor(m.Title)
 	en.Step = &sdui.GuideStepProps{Step: m.ID, Label: fmt.Sprintf(w.Step, m.N, m.Title)}
 	s.guide.steps = append(s.guide.steps, en)
+	s.guide.ended = false
+}
+
+func (s *session) applyStepEnded(e envelope) {
+	var p stepEnded
+	if json.Unmarshal(e.Payload, &p) != nil || len(s.guide.steps) == 0 {
+		return
+	}
+	if last := s.guide.steps[len(s.guide.steps)-1]; last.Mark != nil && last.Mark.ID == p.Step {
+		s.guide.ended = true
+		s.touch(last)
+	}
+}
+
+func (s *session) endTour(actor, step string) (stepResult, error) {
+	s.mu.Lock()
+	s.loadLocked()
+	if len(s.guide.steps) == 0 || s.guide.steps[len(s.guide.steps)-1].Mark == nil {
+		s.mu.Unlock()
+		return stepResult{}, errNoStep
+	}
+	m := *s.guide.steps[len(s.guide.steps)-1].Mark
+	if step != "" && m.ID != step {
+		s.mu.Unlock()
+		return stepResult{}, errNoStep
+	}
+	open := !s.guide.ended
+	if open {
+		s.recordLocked(actor, kindStepEnded, stepEnded{Step: m.ID})
+	}
+	s.mu.Unlock()
+	if open {
+		s.changed(changeUpdate, true)
+	}
+	return stepResult{Step: m.ID, N: m.N, Of: m.Of, Ended: true}, nil
 }
 
 func (s *session) applyStepPressed(e envelope) {
@@ -281,7 +329,7 @@ type guideSnapshot struct {
 
 func (s *session) guideSnapshot() (guideSnapshot, bool) {
 	defer s.lockLoaded()()
-	if len(s.guide.steps) == 0 {
+	if len(s.guide.steps) == 0 || s.guide.ended {
 		return guideSnapshot{}, false
 	}
 	last := s.guide.steps[len(s.guide.steps)-1]
@@ -385,6 +433,10 @@ func (a *app) actOnStep(ctx context.Context, workspaceID string, s *session, act
 	out, err := a.runStepAction(ctx, workspaceID, s, *g.step, action, beside)
 	if err != nil {
 		return stepActResult{}, err
+	}
+	if action == sdui.StepEnd {
+		_, err = s.endTour(actorUser, g.step.ID)
+		return out, err
 	}
 	s.mu.Lock()
 	s.recordLocked(actorUser, kindStepPressed, stepPressed{Step: g.step.ID, Action: action})

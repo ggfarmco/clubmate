@@ -774,6 +774,8 @@ func (s *session) apply(e envelope) {
 		s.applyStep(e)
 	case kindStepPressed:
 		s.applyStepPressed(e)
+	case kindStepEnded:
+		s.applyStepEnded(e)
 	case kindAskDoc:
 		s.applyAskDoc(e)
 	case kindAskPicked:
