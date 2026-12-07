@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"clubmate/pkg/contract"
@@ -304,6 +305,9 @@ func loginStatus(ctx context.Context, node, script string) (bool, bool) {
 	defer cancel()
 	cmd := exec.CommandContext(ctx, node, script, "--cli", "auth", "status", "--json")
 	cmd.Env = npm.WithPathDir(claude.Env(agentEnv("")), filepath.Dir(node))
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	cmd.WaitDelay = loginWaitDelay
 	out, _ := cmd.Output()
 	return parseLogin(out)
 }

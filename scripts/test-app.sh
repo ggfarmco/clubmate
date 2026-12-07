@@ -51,6 +51,7 @@ instance_pids() {
   local dir="$1"
   { ps -E -axo pid=,command= | grep "clubmate-session .*CLUBMATE_RUNTIME_DIR=$dir/run" || true
     ps -axo pid=,command= | grep -- "--listen $dir/run/" || true
+    ps -E -axo pid=,command= | grep -E "(CLUBMATE_[A-Z_]*=| )$dir/(run|state|xdg)(/| |$)" || true
   } | { grep -v grep || true; } | awk '{print $1}' | sort -u | tr '\n' ' '
 }
 
