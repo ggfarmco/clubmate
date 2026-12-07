@@ -42,11 +42,6 @@ func (in *instance) worktree(repo, branch, date string) string {
 	return path
 }
 
-func (in *instance) addFolder(path string) {
-	in.t.Helper()
-	in.cm("workspace", "add-folder", in.workspace, path)
-}
-
 func (in *instance) folders() []string {
 	in.t.Helper()
 	var list []struct {

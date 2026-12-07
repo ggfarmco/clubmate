@@ -11,6 +11,7 @@ import (
 
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/internal/editorroot"
 	"clubmate/plugins/internal/gitrepo"
 )
 
@@ -95,6 +96,15 @@ func (o *Host[C, X]) Start(ctx context.Context, h *pluginsdk.Host, workspaceID, 
 	if root != "" && (!filepath.IsAbs(root) || !isDir(root)) {
 		return Info{}, errStartRoot
 	}
+	if root != "" {
+		p, err := h.GetWorkspace(ctx, workspaceID)
+		if err != nil {
+			return Info{}, err
+		}
+		if i, _ := editorroot.Locate(ctx, p, root); i < 0 {
+			return Info{}, errStartOutside
+		}
+	}
 	e, err := o.Active(ctx, h, workspaceID)
 	if e == nil || err != nil {
 		return Info{}, err
@@ -112,6 +122,11 @@ func (o *Host[C, X]) Start(ctx context.Context, h *pluginsdk.Host, workspaceID, 
 }
 
 func (o *Host[C, X]) restore(ctx context.Context, h *pluginsdk.Host, workspaceID string, sessions []pluginsdk.Session) error {
+	if _, err := h.GetWorkspace(ctx, workspaceID); workspaceGone(err) {
+		return h.StorageDelete(ctx, instancesPrefix+workspaceID)
+	} else if err != nil {
+		return err
+	}
 	var roots []string
 	if _, err := h.StorageGet(ctx, instancesPrefix+workspaceID, &roots); err != nil {
 		return err
