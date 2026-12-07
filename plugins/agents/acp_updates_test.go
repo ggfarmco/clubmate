@@ -45,7 +45,8 @@ func TestUsageKeepsLatestAndCostAndWarnsInHeader(t *testing.T) {
 	assert.Equal(t, 200000, got.Usage.Size)
 	assert.InDelta(t, 0.5, got.Usage.Cost.Amount, 0.001)
 	f.h.WaitSlot(t, workspace, "agents.main", func(n sdui.Node) bool {
-		warned := strings.Contains(string(rawTree(t, n)), `"badges":[{"text":"84% context","tone":"warning"}]`)
+		tree := string(rawTree(t, n))
+		warned := strings.Contains(tree, `84% context`) && strings.Contains(tree, `"context":{"fill":84,"tone":"warning"}`) && !strings.Contains(tree, `"badges"`)
 		return warned && !slices.ContainsFunc(cardsOf(n, "text"), func(x sdui.Node) bool { return strings.Contains(x.Props["text"].(string), "$0.50") })
 	})
 	assert.Len(t, updates(t, f.logLines(t, session), "usage_update"), 1)
