@@ -281,6 +281,11 @@ final class TestHarness {
             TestScroll.done()
             return result(nil)
         case "drop":
+            if let part = request.part {
+                try drop([], part: part, at: point, in: window)
+                try await settle()
+                return result(nil)
+            }
             if let activity = request.activity {
                 try drop([], activity: activity, at: point, in: window)
                 try await settle()
@@ -367,10 +372,10 @@ final class TestHarness {
         NSApp.postEvent(event, atStart: false)
     }
 
-    private func drop(_ urls: [URL], activity: String? = nil, at point: NSPoint, in window: NSWindow) throws {
-        let info = TestDraggingInfo(window: window, location: point, urls: urls, activity: activity)
+    private func drop(_ urls: [URL], activity: String? = nil, part: String? = nil, at point: NSPoint, in window: NSWindow) throws {
+        let info = TestDraggingInfo(window: window, location: point, urls: urls, activity: activity, part: part)
         defer { info.release() }
-        let names = activity ?? urls.map(\.lastPathComponent).joined(separator: ", ")
+        let names = part.map { "part \($0)" } ?? activity ?? urls.map(\.lastPathComponent).joined(separator: ", ")
         let targets = Self.dropTargets(in: window.contentView?.superview, at: point)
         for target in targets {
             guard let entered = Self.dragging(target, "draggingEntered:", info, as: UInt.self), entered != 0 else { continue }

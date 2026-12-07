@@ -10,6 +10,21 @@ public enum TerminalMove: Equatable, Sendable {
     case refused(ContainerNote)
 }
 
+public enum PartMove: Equatable, Sendable {
+    case swap(PartID)
+    case edge(PartID, Direction)
+    case tab(Int)
+    case newTab
+    case pad
+
+    public var part: PartID? {
+        switch self {
+        case .swap(let id), .edge(let id, _): id
+        case .tab, .newTab, .pad: nil
+        }
+    }
+}
+
 public enum ContainerRules {
     public static let tabLimit = Container.tabLimit
     public static let partLimit = Container.partLimit
@@ -255,6 +270,95 @@ public enum ContainerRules {
         }
         let (next, part) = spot(container, .down)
         return (next, .fill(part))
+    }
+
+    public static func movePart(_ container: Container, _ id: PartID, to move: PartMove) -> (Container, ContainerNote?) {
+        let source = container.active
+        guard let root = source.root, let moved = root.part(id), let activity = moved.activity else { return (container, nil) }
+        switch move {
+        case .swap(let target):
+            guard target != id, let other = root.part(target) else { return (container, nil) }
+            var next = container
+            var layout = source
+            layout.zoom = source.zoom == nil ? nil : target
+            layout.root = root.mapping { part in
+                if part.id == id { return Part(id: id, activity: other.activity) }
+                if part.id == target { return Part(id: target, activity: activity) }
+                return part
+            }
+            next.active = layout
+            return (take(next, target), nil)
+        case .edge(let target, let side):
+            guard target != id, root.contains(target), let rest = root.removing(id).node, let anchor = rest.part(target) else { return (container, nil) }
+            let axis: Axis = side == .left || side == .right ? .right : .down
+            let before = side == .left || side == .up
+            var next = container
+            var layout = source
+            layout.zoom = nil
+            layout.root = rest.replacing(target, with: .split(axis: axis, ratio: 0.5, first: .part(before ? moved : anchor), second: .part(before ? anchor : moved)))
+            next.active = layout
+            return (take(next, id), nil)
+        case .tab(let index):
+            return carry(container, moved, activity, to: index, pad: false)
+        case .newTab:
+            guard container.tabs.count < tabLimit else { return (container, .tabLimit) }
+            var next = container
+            next.tabs.append(next.makeTab())
+            return carry(next, moved, activity, to: next.tabs.count - 1, pad: false)
+        case .pad:
+            return carry(container, moved, activity, to: container.front, pad: true)
+        }
+    }
+
+    public static func dropZone(at point: CGPoint, in size: CGSize, on part: PartID) -> PartMove {
+        let across = band(size.width)
+        let down = band(size.height)
+        let edges: [(CGFloat, CGFloat, Direction)] = [(point.x, across, .left), (size.width - point.x, across, .right), (point.y, down, .up), (size.height - point.y, down, .down)]
+        guard let nearest = edges.filter({ $0.0 < $0.1 }).min(by: { $0.0 < $1.0 }) else { return .swap(part) }
+        return .edge(part, nearest.2)
+    }
+
+    private static func band(_ extent: CGFloat) -> CGFloat {
+        min(max(extent * 0.25, 48), 160)
+    }
+
+    private static func carry(_ container: Container, _ moved: Part, _ activity: String, to index: Int, pad: Bool) -> (Container, ContainerNote?) {
+        guard container.tabs.indices.contains(index), index != container.front || pad != container.padShown else { return (container, nil) }
+        let wanted = pad ? container.tabs[index].pad : container.tabs[index].layout
+        if wanted.holder(of: activity) != nil { return (container, pad ? .alreadyOnPad : .alreadyInThatTab) }
+        let empty = wanted.keysPart?.activity == nil ? wanted.keysPart : wanted.parts.first { $0.activity == nil }
+        guard empty != nil || wanted.parts.count < partLimit else { return (container, pad ? .padFull : .tabFull) }
+        var next = container
+        var source = next.active
+        if source.parts.count > 1, let current = source.root {
+            let (rest, near) = current.removing(moved.id)
+            source.root = rest
+            source.used.removeAll { $0 == moved.id }
+            if source.keys == moved.id { source.keys = near }
+            if source.zoom == moved.id { source.zoom = nil }
+        } else {
+            source.root = .part(Part(id: moved.id))
+        }
+        next.active = source
+        var dest = pad ? next.tabs[index].pad : next.tabs[index].layout
+        let target: PartID
+        if let empty {
+            target = empty.id
+            dest.root = dest.root?.mapping { $0.id == target ? Part(id: target, activity: activity) : $0 }
+        } else {
+            target = next.makePartID()
+            let created = Node.part(Part(id: target, activity: activity))
+            if let root = dest.root, let anchor = dest.keys ?? dest.parts.first?.id, let old = root.part(anchor) {
+                dest.root = root.replacing(anchor, with: .split(axis: .right, ratio: 0.5, first: .part(old), second: created))
+            } else {
+                dest.root = created
+            }
+        }
+        dest.zoom = nil
+        if pad { next.tabs[index].pad = dest } else { next.tabs[index].layout = dest }
+        next.front = index
+        next.tabs[index].padShown = pad
+        return (take(next, target), nil)
     }
 
     public static func newSessionTarget(_ container: Container) -> (Container, PartID) {

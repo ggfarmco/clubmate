@@ -416,16 +416,28 @@ public enum ContainerNote: Error, Equatable, Sendable {
     case tabLimit
     case alreadyInTab(PartID)
     case noWorktree
+    case alreadyInThatTab
+    case alreadyOnPad
+    case tabFull
+    case padFull
 
     public static let partLimitText = "4 parts is the limit"
     public static let tabLimitText = "9 tabs is the limit"
     public static let alreadyInTabText = "Already in this tab"
+    public static let alreadyInThatTabText = "Already in that tab"
+    public static let alreadyOnPadText = "Already on the scratch pad"
+    public static let tabFullText = "That tab has 4 parts"
+    public static let padFullText = "The scratch pad has 4 parts"
 
     public var text: String {
         switch self {
         case .partLimit: Self.partLimitText
         case .tabLimit: Self.tabLimitText
         case .alreadyInTab: Self.alreadyInTabText
+        case .alreadyInThatTab: Self.alreadyInThatTabText
+        case .alreadyOnPad: Self.alreadyOnPadText
+        case .tabFull: Self.tabFullText
+        case .padFull: Self.padFullText
         case .noWorktree: ShellNote.noWorktreeText
         }
     }

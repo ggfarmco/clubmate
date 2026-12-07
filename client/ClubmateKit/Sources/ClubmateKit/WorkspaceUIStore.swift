@@ -1028,6 +1028,33 @@ public final class WorkspaceUIStore {
         }
     }
 
+    public private(set) var movingPart: PartID?
+    public private(set) var moveTarget: PartMove?
+
+    public func beginMove(_ part: PartID) {
+        movingPart = part
+    }
+
+    public func endMove() {
+        movingPart = nil
+        hoverMove(nil)
+    }
+
+    public func hoverMove(_ target: PartMove?, of part: PartID? = nil) {
+        let result = target.flatMap { target in part.map { ContainerRules.movePart(container, $0, to: target) } }
+        guard let target, let result, result.1 == nil, result.0 != container else {
+            if moveTarget != nil { moveTarget = nil }
+            return
+        }
+        if moveTarget != target { moveTarget = target }
+    }
+
+    @discardableResult
+    public func move(_ part: PartID, to target: PartMove) -> ContainerNote? {
+        hoverMove(nil)
+        return change(ContainerRules.movePart(container, part, to: target))
+    }
+
     private func blink(_ part: PartID) {
         blinkSerial += 1
         let serial = blinkSerial

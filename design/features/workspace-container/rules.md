@@ -37,6 +37,11 @@ A PNG is next to each `.dc.html`. All boards are on one page in `index.html`, bu
 | WCF-1 f6 | Sidebar hidden, no "1 need you" in the status line | The status line shows "N need you" while the sidebar is hidden (shell rules § Bottom band) |
 | WCF-6 "Three ways" | "A plain click, or ↩, on a sidebar row fills the part with the keys" | A session row uses the session target (§ Focus rules); WCF-3 f3 is correct (the empty part with the keys takes it) |
 | WCF-2, tab bar | No way to close a tab with the pointer; tabs do not move | A tab shows × on hover; a tab can be dragged to a new place in the bar (§ Tabs) |
+| WCF-2, WCF-3, WCF-6 | A part header cannot be dragged | A part header drags to move the part; a right-click on it opens the part menu (§ Move a part, decision 28) |
+| WCM-6 | "Six concepts … and move" | Five concepts; a move is an action on a part (fixed on the canvas) |
+| WCM-3, WCM-4 | The pad as one per window | One pad per tab (decision 4) |
+| WCM-1, WCM-3 | A refused target shows a red × on the ghost while it is under the pointer | Not built: the ghost is the system drag image; a refused target gets no highlight and the drop puts the reason in the status line |
+| WCM-4, WCM-6 | Move actions in ⌘K for the part with the keys ("Move part to new tab", "Move part to tab…", "Move part to scratch pad", "Swap part with…") | Not built yet (backlog) |
 
 ## The model
 
@@ -80,7 +85,7 @@ The core merges the answers of all plugins, adds Recent (what this window showed
 - **Header buttons**, at all times, in muted ink at the top right: split right, split down, zoom, close. A tooltip shows the key. At 4 parts both split buttons are dim on every part and the status line says "4 parts is the limit".
 - **Narrow header:** the buttons stay; first the worktree label goes, then the state word becomes a dot, then the title ends with "…".
 - **Split:** cuts the part with the keys into two halves; the new part is at the right or below, empty, and has the keys. "Two on top, one full width below" needs split down first, then a split of the top part.
-- **Dividers** can be dragged. A part header cannot be dragged.
+- **Dividers** can be dragged. A part header can be dragged to move the part (§ Move a part).
 - **⌘W or ×** hides the part with the keys; the part next to it takes the room. After the last part the tab stays, empty. ⌘W in an empty tab, or with the keys in the sidebar, does nothing.
 - **An activity goes away** (a session deleted, a worktree removed, a page deleted): its part becomes empty and shows the empty part's list.
 - **Zoom** (⌥⌘↩, or the zoom button) fills the tab with the part with the keys, and back. While a part is zoomed, a split, a click or ↩ on a sidebar row, a drop and the part-walk keys (⌥⌘← ⌥⌘→ ⌥⇧⌘↑ ⌥⇧⌘↓) first end the zoom, then do their work. Under 1000 pt one part is always on screen; this rule does not apply there.
@@ -92,8 +97,25 @@ The activity that leaves a part runs on in all three.
 
 1. **The empty part's list.** A filter field that has the keys at once, then Suggested, Recent and All… (⌘K filtered to activities), then the quiet line "or drag a row from the sidebar". Rows are 24 pt: glyph tile with state dot, title, worktree, the plugin's word (session, nvim, terminal, task, page). The cursor row shows "↩ Show", or "↩ Start" for an activity not started. Every letter filters; the arrows and ⌃N ⌃P move; ↩ shows or starts; ⎋ clears the filter. An activity already in the tab is left out.
 2. **A click.** A plain click or ↩ on a sidebar row fills the part with the keys, or replaces what it holds. A session row uses the session target (§ Focus rules), the same rule as ⌃⌘↑ ⌃⌘↓. When the tab already shows that activity, see § An activity the tab already shows.
-3. **A drag.** A row of any plugin's sidebar onto a part. One kind of drop: on the part, no edge zones, a drag never splits. The target gets a 1.5 pt accent edge, a `toneBg` accent wash and the label "Drop to show here" or "Drop to replace ‹title›". After the drop the part has the keys. A drop of an exited or not-started row starts it.
+3. **A drag.** A row of any plugin's sidebar onto a part. One kind of drop: on the part, no edge zones, a row drag never splits (a part header drag can: § Move a part). The target gets a 1.5 pt accent edge, a `toneBg` accent wash and the label "Drop to show here" or "Drop to replace ‹title›". After the drop the part has the keys. A drop of an exited or not-started row starts it.
    - **Refused** (the activity is already in this tab): no wash, a red × on the ghost, the part that holds it blinks once, the status line says "Already in this tab". The keys do not move.
+
+## Move a part
+
+Decision 28; boards `WCM-1…6` (round 4, `design/workspace-container-brief/r4-move/ruling.md`). The part keeps its activity, which runs on; nothing starts or stops.
+
+- **Drag the part header** (not of an empty part); the drag starts after 4 pt of travel, so the header buttons still click. The ghost is a small capsule (glyph tile + title). The part stays in place at 45 % with a dashed edge and a pressed header; nothing changes size until the drop. ⎋ ends the drag with no change. Only move targets take the drop:
+  - **Another part, in its middle:** the two parts trade places. The whole part gets the accent edge and wash, "Drop to swap with ‹title›".
+  - **Another part, in an edge band** (the outer 25 % at that side, at least 48 pt, at most 160 pt; in a corner the nearer edge wins): the dragged part leaves its place and the target splits in two at that side; the dragged part takes that half. Only that half gets the wash, "Drop to put left of ‹title›" (right of, above, below). The part count does not change, so this works at 4 parts.
+  - **A tab in the bar:** the part goes to that tab: into its empty part with the keys, else its first empty part, else a split right of its part with the keys.
+  - **+:** a new tab with only this part.
+  - **The "Scratch pad" chip** (dashed, after the tabs, only during a header drag while the pad is hidden): the part goes to the pad of the tab in front, by the same rule as a tab, and the pad shows.
+  - While the pad is in front only its parts take a drop (§ Scratch pad): a pad part goes to a tab with the menu.
+- **One part on screen** (under 1000 pt, or zoomed): the glyph tiles of the tab in front take the drop, as a swap only (the tile gets the accent ring); no edge zones. Tabs, + and the chip work as at 1280. The zoom does not end: it follows the moved activity.
+- **The part menu** (right-click on the part header; no button): Move to New Tab · Move to Tab ▸ (number · title) · Move to Scratch Pad (on a pad part: Move to This Tab, the tab under the pad, and the pad hides) · Swap with ▸ (the other parts by title) · Close ⌘W. A refused entry is dim with a short reason ("— has 4 parts", "— shows it", "— 9 tabs", "— no other tab", "— no other part").
+- **After a move** the moved part has the keys, and the tab or pad it went to is in front.
+- **The place it left** closes as ⌘W closes a part; a last part stays as an empty part. A zoomed part that leaves ends the old tab's zoom.
+- **Refused**, with the reason in the status line and no change: "That tab has 4 parts", "The scratch pad has 4 parts", "Already in that tab", "Already on the scratch pad", "9 tabs is the limit". A drop on the part's own place does nothing and gets no highlight.
 
 ## An activity the tab already shows
 
@@ -135,7 +157,7 @@ Rules 1, 2, 5 and 6 of the shell rules stay. 3, 4 and 7 change:
 1. **One place has the keys:** one part of the tab in front, or of the pad, or the sidebar; only that place has the accent edge. Each tab keeps its own part with the keys; hiding the pad gives the keys back to the part they left.
 2. **Only you move things.** Only the user's click or key on this Mac changes tabs, parts, the pad and focus. An agent, a cron job, a trigger, a graph or the phone only changes a state dot or writes in its own session (an offer card).
 3. **Split first, then the content.** A split makes an empty part; the list, a click or a drag fills it.
-4. **Views, not moves.** One activity can show in several places; an nvim and a terminal are drawn in one.
+4. **Views, not moves.** One activity can show in several places; an nvim and a terminal are drawn in one. Only the user's header drag or part menu moves a part (§ Move a part).
 5. **Close gives focus back.** Nothing stops running.
 6. **Others ask in their own pane.** As the shell rules say.
 7. **A restart changes nothing.** Tabs, parts, their sizes, the pad and the part with the keys come back, stored on this Mac. An nvim or a terminal starts again only when its part is on screen: an nvim in a tab that is not in front starts when that tab comes in front.
@@ -194,7 +216,7 @@ A drag has no key. ⇧⌘T stays free. ⌘D and ⇧⌘D are in use and are not t
 | 6 | Split buttons | Always shown on every part | Only on the part with the keys and under the pointer | the user, round 2 |
 | 7 | How a part is filled | Split first, then list, click or drag | ⌥-click splits and fills | the user, round 2; designer's pick, round 3 |
 | 8 | Suggestions | Each plugin answers `suggest`; the core merges, adds Recent, ranks | Only the core | the user, round 2 |
-| 9 | "2 on top + 1 full width" | Split down first | Drag of part headers | default, round 2 |
+| 9 | "2 on top + 1 full width" | Split down first; since decision 28 also by a part header drag to an edge | Drag of part headers | default, round 2; changed by 28 |
 | 10 | A drop or pick of a stopped nvim or terminal | Starts it | Shows "↩ Start" first | default, round 3 |
 | 11 | Empty tab's Suggested | From the window: needs you, then running | Empty | default, round 3 |
 | 12 | Keys in the list | Letters filter; arrows and ⌃N ⌃P move | j k move | default, round 3 |
@@ -213,3 +235,4 @@ A drag has no key. ⇧⌘T stays free. ⌘D and ⇧⌘D are in use and are not t
 | 25 | Zoom (finding 13) | Stays; a split, a click, a drop and the part-walk keys first end the zoom | Out of the first build | the user, 6 Dec («Оставить»); the open cases are the orchestrator's default |
 | 26 | Open in nvim, ⌥⌘T, ⇧⌥⌘T and ⌘N at 4 parts | They replace the part that had the keys least recently, never the part with the keys (it is usually the session that asked); the replaced activity runs on | Replace the part with the keys (§ Open in nvim, § Focus rules above) | orchestrator default, spec § 4, 6 Dec 2026 |
 | 27 | ⌘N and its tab | ⌘N opens the new session in a new tab (in the tab in front when it shows nothing, in a part of the tab in front at 9 tabs); closing a tab deletes each session in it that never got a prompt and that no other tab or pad holds | The session goes into a part of the tab in front | the user, 7 Dec 2026 («я бы скорее ожидал что это оно будет делать в новом и если я вдруг решаю таб закрыть так и не стартанув сессию то и сессию бы тоже удалял») |
+| 28 | How the user moves a part | A part header drags onto another part (middle: swap; edge: place at that side), a tab, + or the pad chip; a right-click menu on the header does the same (§ Move a part) | Show it again elsewhere, then ⌘W (views only) | the user, 7 Dec 2026 («Надо подумать как можно будет расположение менять, это было бы полезно», then «drag заголовка и мб какие-то опции или тип того сделать»); the look and the cases are Claude Design's, round 4 (`design/workspace-container-brief/r4-move/ruling.md`) |

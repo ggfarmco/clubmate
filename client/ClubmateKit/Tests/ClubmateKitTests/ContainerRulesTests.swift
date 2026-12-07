@@ -526,6 +526,103 @@ final class ContainerRulesTests: XCTestCase {
         XCTAssertEqual(next.tabs[next.front].id, ids[1])
     }
 
+    func testMovePartSwapTradesPlacesAndKeysFollow() {
+        let container = ContainerRules.zoom(tab(a, b, nvim)).0
+
+        let (next, note) = ContainerRules.movePart(container, part(of: a, in: container), to: .swap(part(of: nvim, in: container)))
+
+        XCTAssertNil(note)
+        XCTAssertEqual(shown(next), [nvim, b, a])
+        XCTAssertEqual(next.active.keysPart?.activity, a)
+        XCTAssertEqual(next.active.zoom, next.active.keys)
+    }
+
+    func testMovePartToAnEdgeSplitsTheTargetThere() throws {
+        let container = tab(a, b, c)
+        let moved = part(of: c, in: container)
+
+        let (next, _) = ContainerRules.movePart(container, moved, to: .edge(part(of: a, in: container), .up))
+
+        let frames = next.active.frames(in: area)
+        let top = try XCTUnwrap(frames[moved])
+        let below = try XCTUnwrap(frames[part(of: a, in: next)])
+        XCTAssertEqual(next.active.parts.count, 3)
+        XCTAssertEqual(top.maxY, below.minY)
+        XCTAssertEqual(top.minX, below.minX)
+        XCTAssertEqual(next.active.keys, moved)
+    }
+
+    func testMovePartToAnotherTabLeavesHereAndSplitsThere() {
+        var container = ContainerRules.newTab(tab(a)).0
+        container = ContainerRules.fill(container, activity: b, in: container.active.keys!).0
+        container = ContainerRules.split(container, .right).0
+        container = ContainerRules.fill(container, activity: c, in: container.active.keys!).0
+        container = ContainerRules.zoom(container).0
+
+        let (next, note) = ContainerRules.movePart(container, part(of: c, in: container), to: .tab(0))
+
+        XCTAssertNil(note)
+        XCTAssertEqual(next.front, 0)
+        XCTAssertEqual(shown(next), [a, c])
+        XCTAssertEqual(next.active.keysPart?.activity, c)
+        XCTAssertEqual(next.tabs[1].layout.parts.map(\.activity), [b])
+        XCTAssertNil(next.tabs[1].layout.zoom)
+    }
+
+    func testMoveOnlyPartToNewTabLeavesAnEmptyPartWithAnotherID() {
+        let container = tab(a)
+
+        let (next, note) = ContainerRules.movePart(container, part(of: a, in: container), to: .newTab)
+
+        XCTAssertNil(note)
+        XCTAssertEqual(next.front, 1)
+        XCTAssertEqual(shown(next), [a])
+        XCTAssertEqual(next.tabs[0].layout.parts.map(\.activity), [nil])
+        XCTAssertNotEqual(next.tabs[0].layout.parts[0].id, next.active.parts[0].id)
+    }
+
+    func testMovePartToThePadAndBack() {
+        let container = tab(a, b)
+
+        let (onPad, _) = ContainerRules.movePart(container, part(of: b, in: container), to: .pad)
+        let (back, _) = ContainerRules.movePart(onPad, part(of: b, in: onPad), to: .tab(0))
+
+        XCTAssertTrue(onPad.padShown)
+        XCTAssertEqual(shown(onPad), [b])
+        XCTAssertEqual(onPad.tabs[0].layout.parts.map(\.activity), [a])
+        XCTAssertFalse(back.padShown)
+        XCTAssertEqual(shown(back), [a, b])
+        XCTAssertEqual(back.pad.parts.map(\.activity), [nil])
+    }
+
+    func testDropZoneIsTheNearestEdgeBandElseSwap() {
+        let size = CGSize(width: 1000, height: 160)
+
+        XCTAssertEqual(ContainerRules.dropZone(at: CGPoint(x: 500, y: 80), in: size, on: "p1"), .swap("p1"))
+        XCTAssertEqual(ContainerRules.dropZone(at: CGPoint(x: 100, y: 20), in: size, on: "p1"), .edge("p1", .up))
+        XCTAssertEqual(ContainerRules.dropZone(at: CGPoint(x: 845, y: 80), in: size, on: "p1"), .edge("p1", .right))
+        XCTAssertEqual(ContainerRules.dropZone(at: CGPoint(x: 835, y: 80), in: size, on: "p1"), .swap("p1"))
+    }
+
+    func testMovePartRefusals() {
+        var full = ContainerRules.newTab(tab(a, b, c, d)).0
+        full = ContainerRules.fill(full, activity: a, in: full.active.keys!).0
+        full = ContainerRules.split(full, .right).0
+        full = ContainerRules.fill(full, activity: nvim, in: full.active.keys!).0
+        var many = tab(wiki)
+        for _ in 1..<9 { many = ContainerRules.newTab(many).0 }
+        many = ContainerRules.goToTab(many, 0).0
+
+        let shownThere = ContainerRules.movePart(full, part(of: a, in: full), to: .tab(0))
+        let fourParts = ContainerRules.movePart(full, part(of: nvim, in: full), to: .tab(0))
+        let nineTabs = ContainerRules.movePart(many, part(of: wiki, in: many), to: .newTab)
+
+        XCTAssertEqual(shownThere.1, .alreadyInThatTab)
+        XCTAssertEqual(shownThere.0, full)
+        XCTAssertEqual(fourParts.1, .tabFull)
+        XCTAssertEqual(nineTabs.1, .tabLimit)
+    }
+
     func testViewsListFrontBehindAndKeys() {
         var container = tab(a, nvim)
         container = ContainerRules.newTab(container).0
