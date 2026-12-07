@@ -58,10 +58,17 @@ type archiveOutcome struct {
 	Kept    []string `json:"kept"`
 }
 
+func startQuietGit(t *testing.T) *fixture {
+	t.Helper()
+	git := testutil.BuildPluginDir(t, "clubmate/plugins/git", "plugins/git/plugin.json")
+	return startSeeded(t, []string{"CLUBMATE_AGENTS_WAKE_DELAY=1h"}, map[string]any{}, nil, git)
+}
+
 func (l *landing) settle(t *testing.T) {
 	t.Helper()
 	for i := range l.repos {
 		l.land(t, i)
+		l.f.waitStatus(t, l.workspace, l.kids[i].Session, "done")
 		l.mergeInto(t, i)
 		assert.Equal(t, "merged", l.report(t, i, "merged").State)
 	}
@@ -162,7 +169,7 @@ func hasBranch(t *testing.T, repo, branch string) bool {
 
 func TestArchiveRemovesWhatLandedAndClosesTheSessions(t *testing.T) {
 	t.Parallel()
-	f := startGit(t, map[string]any{})
+	f := startQuietGit(t)
 	l := f.landing(t, "merge", "pause", 1, 2)
 	l.settle(t)
 	branch := l.branch(t)
@@ -204,7 +211,7 @@ func TestArchiveRefusedWhileAChildRuns(t *testing.T) {
 
 func TestArchiveKeepsADirtyWorktreeUnlessTicked(t *testing.T) {
 	t.Parallel()
-	f := startGit(t, map[string]any{})
+	f := startQuietGit(t)
 	l := f.landing(t, "merge", "pause", 1)
 	l.settle(t)
 	branch := l.branch(t)
@@ -226,7 +233,7 @@ func TestArchiveKeepsADirtyWorktreeUnlessTicked(t *testing.T) {
 
 func TestArchiveRemovesADirtyWorktreeOnlyWhenToldAnyway(t *testing.T) {
 	t.Parallel()
-	f := startGit(t, map[string]any{})
+	f := startQuietGit(t)
 	l := f.landing(t, "merge", "pause", 1)
 	l.settle(t)
 	branch := l.branch(t)
@@ -243,7 +250,7 @@ func TestArchiveRemovesADirtyWorktreeOnlyWhenToldAnyway(t *testing.T) {
 
 func TestArchiveOpenPRKeepsTheBranch(t *testing.T) {
 	t.Parallel()
-	f := startGit(t, map[string]any{})
+	f := startQuietGit(t)
 	l := f.landing(t, "merge", "pause", 1)
 	l.land(t, 0)
 	l.report(t, 0, "prOpen", "https://github.com/acme/ads/pull/412")
@@ -262,7 +269,7 @@ func TestArchiveOpenPRKeepsTheBranch(t *testing.T) {
 
 func TestArchiveKeepsABranchOnTheRemoteAndNeverTouchesIt(t *testing.T) {
 	t.Parallel()
-	f := startGit(t, map[string]any{})
+	f := startQuietGit(t)
 	l := f.landing(t, "merge", "pause", 1)
 	remote := t.TempDir()
 	git(t, remote, "init", "-q", "--bare")
@@ -284,7 +291,7 @@ func TestArchiveKeepsABranchOnTheRemoteAndNeverTouchesIt(t *testing.T) {
 
 func TestArchiveDeletesASquashMergedBranch(t *testing.T) {
 	t.Parallel()
-	f := startGit(t, map[string]any{})
+	f := startQuietGit(t)
 	l := f.landing(t, "merge", "pause", 1)
 	l.land(t, 0)
 	branch := l.branch(t)
@@ -303,7 +310,7 @@ func TestArchiveDeletesASquashMergedBranch(t *testing.T) {
 
 func TestCloseSessionsOnlyTouchesNoWorktreeOrBranch(t *testing.T) {
 	t.Parallel()
-	f := startGit(t, map[string]any{})
+	f := startQuietGit(t)
 	l := f.landing(t, "merge", "pause", 1)
 	l.settle(t)
 	branch := l.branch(t)
@@ -318,7 +325,7 @@ func TestCloseSessionsOnlyTouchesNoWorktreeOrBranch(t *testing.T) {
 
 func TestArchiveSheetIsPlainUntilTheTickLosesSomething(t *testing.T) {
 	t.Parallel()
-	f := startGit(t, map[string]any{})
+	f := startQuietGit(t)
 	l := f.landing(t, "merge", "pause", 1)
 	l.settle(t)
 	tree := l.kids[0].Worktree
@@ -343,7 +350,7 @@ func TestArchiveSheetIsPlainUntilTheTickLosesSomething(t *testing.T) {
 
 func TestWorktreeThatBecameDirtyAfterTheSheetOpenedIsKept(t *testing.T) {
 	t.Parallel()
-	f := startGit(t, map[string]any{})
+	f := startQuietGit(t)
 	l := f.landing(t, "merge", "pause", 1)
 	l.settle(t)
 	branch := l.branch(t)
@@ -363,7 +370,7 @@ func TestWorktreeThatBecameDirtyAfterTheSheetOpenedIsKept(t *testing.T) {
 
 func TestMergedThatChangedSinceThePlanIsKept(t *testing.T) {
 	t.Parallel()
-	f := startGit(t, map[string]any{})
+	f := startQuietGit(t)
 	l := f.landing(t, "merge", "pause", 1)
 	l.settle(t)
 	branch := l.branch(t)
@@ -381,7 +388,7 @@ func TestMergedThatChangedSinceThePlanIsKept(t *testing.T) {
 
 func TestArchiveKeepsANestedWorktreeEvenWhenTold(t *testing.T) {
 	t.Parallel()
-	f := startGit(t, map[string]any{})
+	f := startQuietGit(t)
 	l := f.landing(t, "merge", "pause", 1)
 	l.settle(t)
 	nested := filepath.Join(l.kids[0].Worktree, "vendor")
@@ -405,7 +412,7 @@ func TestArchiveKeepsANestedWorktreeEvenWhenTold(t *testing.T) {
 
 func TestArchiveKeepsAWorktreeOpenInCode(t *testing.T) {
 	t.Parallel()
-	f := startGit(t, map[string]any{})
+	f := startQuietGit(t)
 	l := f.landing(t, "merge", "pause", 1)
 	l.settle(t)
 	r := l.plan(t).Repos[0]
@@ -440,7 +447,7 @@ func TestArchiveKeepsAWorktreeASessionOfAnotherWorkspaceHolds(t *testing.T) {
 
 func TestArchiveKeepsAWorktreeWithATerminalAndNamesIt(t *testing.T) {
 	t.Parallel()
-	f := startGit(t, map[string]any{})
+	f := startQuietGit(t)
 	l := f.landing(t, "merge", "pause", 1)
 	l.settle(t)
 	branch := l.branch(t)
@@ -572,7 +579,7 @@ func TestRestoreRefusedWhenTheFolderLeft(t *testing.T) {
 
 func TestArchiveAndRestoreRefuseAgentCallers(t *testing.T) {
 	t.Parallel()
-	f := startGit(t, map[string]any{})
+	f := startQuietGit(t)
 	l := f.landing(t, "merge", "pause", 1)
 	l.settle(t)
 	session := l.kids[0].Session
@@ -587,7 +594,7 @@ func TestArchiveAndRestoreRefuseAgentCallers(t *testing.T) {
 
 func TestRepoCardAndRowOfferArchiveOnceEveryChildIsDone(t *testing.T) {
 	t.Parallel()
-	f := startGit(t, map[string]any{})
+	f := startQuietGit(t)
 	l := f.landing(t, "merge", "pause", 1, 2)
 	require.NoError(t, f.run(t, l.workspace, "agents.reveal", map[string]any{"session": l.owner}, nil))
 	running := f.h.WaitSlot(t, l.workspace, "agents.main", func(n sdui.Node) bool { return len(cardsOf(n, "repos")) == 1 })
@@ -667,7 +674,7 @@ func TestClosedTaskOffersRestoreAndAPlainSessionKeepsReopen(t *testing.T) {
 
 func TestArchiveKeepsALockedWorktreeWithNoBox(t *testing.T) {
 	t.Parallel()
-	f := startGit(t, map[string]any{})
+	f := startQuietGit(t)
 	l := f.landing(t, "merge", "pause", 1)
 	l.settle(t)
 	git(t, l.repos[0], "worktree", "lock", "--reason", "on a USB drive", l.kids[0].Worktree)
@@ -687,7 +694,7 @@ func TestArchiveKeepsALockedWorktreeWithNoBox(t *testing.T) {
 
 func TestArchiveKeepsAWorktreeAnOutsideOpenSessionUsesAndNamesIt(t *testing.T) {
 	t.Parallel()
-	f := startGit(t, map[string]any{})
+	f := startQuietGit(t)
 	l := f.landing(t, "merge", "pause", 1)
 	l.settle(t)
 	outside := f.doneSessionIn(t, l.repos[0], l.kids[0].Worktree, "Outsider")
@@ -729,7 +736,7 @@ func TestReopenIsRefusedLikeRestore(t *testing.T) {
 
 func TestTickingAnOutsideSessionNamesItAndTurnsTheButtonRed(t *testing.T) {
 	t.Parallel()
-	f := startGit(t, map[string]any{})
+	f := startQuietGit(t)
 	l := f.landing(t, "merge", "pause", 1)
 	l.settle(t)
 	tree := l.kids[0].Worktree

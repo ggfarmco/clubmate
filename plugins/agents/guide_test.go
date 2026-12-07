@@ -226,8 +226,10 @@ func TestGuideEndTourWhileTheAgentRunsFromTheMap(t *testing.T) {
 		}
 		return out
 	}
-	steps := nodeIn(t, f, workspace, "agents.main", "guide.steps", func(n sdui.Node) bool { return enabled(n)[sdui.StepEnd] })
-	assert.False(t, enabled(steps)[sdui.StepShowMe])
+	nodeIn(t, f, workspace, "agents.main", "guide.steps", func(n sdui.Node) bool {
+		on := enabled(n)
+		return on[sdui.StepEnd] && !on[sdui.StepShowMe]
+	})
 	tour := nodeIn(t, f, workspace, "agents.aside", "guide.tour", func(n sdui.Node) bool { return n.Props["end"] != nil })
 	assert.JSONEq(t, `{"id":"end","label":"End tour","enabled":true}`, jsonOf(t, tour.Props["end"]))
 
