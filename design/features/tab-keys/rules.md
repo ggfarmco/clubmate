@@ -38,7 +38,8 @@ So a tab switch never moves the layout, and "hide, then pick another plugin" kee
 
 - Hold ⌘ alone ½ s: the first glyph tile of each tab shows its key digit (same 20 pt tile, `surface3` fill, `borderStrong` edge, `foreground` digit 11 pt bold; the state dot stays; no tab moves).
 - Hold ⌥⌘ ½ s: each dock slot shows a 12 pt digit cap at its lower right (`surface3`, `borderStrong`, `foreground`). More has no cap.
+- The rows of the More menu carry ⌥⌘N as the menu's own key text, at any time the menu is open.
 - Any other modifier set, a key press or a click hides the digits; a fast chord shows nothing. ⌃ alone keeps showing the session row digits.
-- Tooltips give the key: "Review feat/login-lockout ⌘1", "Terminals ⌥⌘3".
+- Tooltips give the key: "Review feat/login-lockout ⌘1" on the whole tab, "Terminals ⌥⌘3".
 
-Not built from the boards: the digits on the rows of the open More menu (TK1-5 draws Wiki 5, Graphs 6); an AppKit menu takes no overlay.
+Differs from the boards: TK1-5 draws digit caps on the More menu rows while ⌥⌘ is held (Wiki 5, Graphs 6). An AppKit menu takes no overlay, so the rows show the key text instead.

@@ -50,6 +50,7 @@ type menuItem struct {
 	Enabled  bool       `json:"enabled"`
 	Checked  bool       `json:"checked"`
 	Children []menuItem `json:"children"`
+	Key      string     `json:"key"`
 }
 
 type window struct {
