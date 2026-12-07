@@ -906,7 +906,7 @@
             },
             "agent": {
               "type": "string",
-              "enum": ["claude", "codex"],
+              "enum": ["claude", "codex", "qwen"],
               "description": "Agent to run (agents.new agent); omit for claude. agents.models lists the agents with their models and effort levels."
             },
             "model": {
