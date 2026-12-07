@@ -67,7 +67,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let closeKey = CloseKeyOwner()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        if TestMode.current, UserDefaults.standard.string(forKey: "AppleInterfaceStyle") == "Dark" {
+        if TestMode.current, UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)["AppleInterfaceStyle"] as? String == "Dark" {
             NSApp.appearance = NSAppearance(named: .darkAqua)
         }
         if TestMode.current { TestHarness.shared.start() }
