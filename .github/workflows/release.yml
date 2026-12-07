@@ -86,32 +86,6 @@ jobs:
           HOMEBREW_NO_AUTO_UPDATE: '1'
         run: brew install xcodegen
 
-      - name: GhosttyKit cache key
-        id: ghostty
-        run: |
-          rev="$(sed -n 's/^GHOSTTY_REV="\(.*\)"$/\1/p' scripts/build-ghostty.sh)"
-          zig="$(sed -n 's/^ZIG_FORMULA="\(.*\)"$/\1/p' scripts/build-ghostty.sh)"
-          echo "key=ghosttykit-$rev-$zig" >>"$GITHUB_OUTPUT"
-
-      - name: Restore GhosttyKit
-        id: ghostty-cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          key: ${{ steps.ghostty.outputs.key }}
-          path: |
-            client/GhosttyKit.xcframework
-            client/Clubmate/Resources/ghostty
-            client/Clubmate/Resources/terminfo
-            .ghostty-build-stamp
-
-      - name: Install zig
-        if: steps.ghostty-cache.outputs.cache-hit != 'true'
-        run: brew install "$(sed -n 's/^ZIG_FORMULA="\(.*\)"$/\1/p' scripts/build-ghostty.sh)"
-
-      - name: Install Metal toolchain
-        if: steps.ghostty-cache.outputs.cache-hit != 'true'
-        run: xcrun metal --version >/dev/null 2>&1 || xcodebuild -downloadComponent MetalToolchain
-
       - name: Restore vendor cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:

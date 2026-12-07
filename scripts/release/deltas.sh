@@ -52,7 +52,7 @@ rm -f "$OUT"/Clubmate-*.delta
 : >"$LIST"
 
 if [[ $# -eq 0 ]]; then
-  if ! TAGS="$(gh release list --limit 20 --exclude-drafts --json tagName -q '.[].tagName')"; then
+  if ! TAGS="$(gh release list --limit 20 --exclude-drafts --json tagName -q '.[].tagName | select(startswith("v"))')"; then
     skip "cannot list releases: no delta updates"
     exit 0
   fi
