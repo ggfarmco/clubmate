@@ -200,6 +200,17 @@ echo "ok: wait-ci.sh reruns only the jobs no runner took, never a failed one"
 JOB=cancelled STEPS='[]' SHA="$SHA" STATE="$STATE" SHIP_GH="$TMP/gh-rerun" "$ROOT/scripts/release/unacquired.sh" 70 || fail "unacquired.sh missed a job cancelled with no steps"
 JOB=cancelled STEPS='[{}]' SHA="$SHA" STATE="$STATE" SHIP_GH="$TMP/gh-rerun" "$ROOT/scripts/release/unacquired.sh" 70 && fail "unacquired.sh took a job that ran and was cancelled for one no runner took"
 echo "ok: unacquired.sh tells a job no runner took from one that ran"
+cat >"$TMP/gh-flaky" <<'GH'
+#!/usr/bin/env bash
+n=$(($(cat "$STATE/flaky" 2>/dev/null || echo 0) + 1))
+echo "$n" >"$STATE/flaky"
+((n == 1)) && { echo "HTTP 502: Server Error" >&2; exit 1; }
+exec "$TMP/gh-rerun" "$@"
+GH
+chmod +x "$TMP/gh-flaky"
+rm -f "$STATE/flaky"
+JOB=cancelled STEPS='[]' SHA="$SHA" STATE="$STATE" TMP="$TMP" UNACQUIRED_WAIT=0 SHIP_GH="$TMP/gh-flaky" "$ROOT/scripts/release/unacquired.sh" 70 2>/dev/null || fail "unacquired.sh gave up on one failed jobs read"
+echo "ok: unacquired.sh reads the jobs again after an API error"
 
 notes_from() {
   printf '#!/bin/bash\ncat >/dev/null\n%s\n' "$1" >"$TMP/claude"
