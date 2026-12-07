@@ -197,11 +197,16 @@ func (a *app) elicitationCommand(_ context.Context, cmd pluginsdk.CommandRun, ar
 }
 
 func (s *session) requestElicitation(ctx context.Context, request string, params json.RawMessage) acp.ElicitationResponse {
-	if el, err := parseElicitation(params); err == nil && el.Mode == acp.ElicitationForm && s.bounceCard() {
-		if s.bounced != nil {
-			s.bounced()
+	if el, err := parseElicitation(params); err == nil && el.Mode == acp.ElicitationForm {
+		if s.bounceCard() {
+			if s.bounced != nil {
+				s.bounced()
+			}
+			return acp.ElicitationResponse{Action: acp.ElicitationDecline}
 		}
-		return acp.ElicitationResponse{Action: acp.ElicitationDecline}
+		if el.Quiz == nil && s.boardCard != nil && s.boardCard(*el) {
+			return acp.ElicitationResponse{Action: acp.ElicitationDecline}
+		}
 	}
 	perm := &pendingPermission{request: request, at: time.Now().UTC(), reply: make(chan acp.PermissionOutcome, 1), elicit: make(chan acp.ElicitationResponse, 1)}
 	s.mu.Lock()

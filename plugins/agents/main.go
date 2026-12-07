@@ -546,6 +546,13 @@ func (a *app) addSession(rec record, loaded bool, ready *setup) *session {
 	s.resolved = func(kind, request string) { a.notes.resolved(s, kind, request) }
 	s.began = a.notes.superseded
 	s.bounced = func() { a.steerText(s, askBounceText) }
+	s.boardCard = func(el elicitation) bool {
+		text := s.bounceBoardCard(el, a.askDeclined(s.snapshot()))
+		if text != "" {
+			a.steerText(s, text)
+		}
+		return text != ""
+	}
 	s.requested = func(kind, request string) {
 		if kind == entryPermission {
 			a.firstPermission(rec.ID, request)
