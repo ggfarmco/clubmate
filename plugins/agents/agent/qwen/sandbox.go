@@ -62,6 +62,32 @@ const Profile = `(version 1)
 (allow network-outbound
     (remote ip (param "MODEL_ADDR"))
     (remote unix-socket (subpath (param "RUNTIME"))))
+(deny process-exec
+    (literal "/usr/bin/open")
+    (literal "/usr/bin/osascript")
+    (literal "/usr/bin/osacompile")
+    (literal "/usr/bin/automator")
+    (literal "/usr/bin/shortcuts"))
+(deny appleevent-send)
+(deny mach-lookup
+    (global-name "com.apple.coreservices.launchservicesd")
+    (global-name "com.apple.coreservices.appleevents")
+    (global-name "com.apple.mDNSResponder")
+    (global-name "com.apple.SecurityServer")
+    (global-name "com.apple.pasteboard.1")
+    (global-name-regex #"^com\.apple\.lsd\."))
+(deny file-read*
+    (subpath (string-append (param "HOME") "/.ssh"))
+    (subpath (string-append (param "HOME") "/.gnupg"))
+    (subpath (string-append (param "HOME") "/.aws"))
+    (subpath (string-append (param "HOME") "/.config/gh"))
+    (subpath (string-append (param "HOME") "/.docker"))
+    (subpath (string-append (param "HOME") "/.kube"))
+    (literal (string-append (param "HOME") "/.netrc"))
+    (literal (string-append (param "HOME") "/.git-credentials"))
+    (subpath (string-append (param "HOME") "/Library/Keychains"))
+    (subpath (string-append (param "HOME") "/Library/Cookies"))
+    (subpath (string-append (param "HOME") "/.qwen")))
 `
 
 var (
@@ -79,6 +105,7 @@ type Sandbox struct {
 	GoCache  string
 	Runtime  string
 	Model    string
+	Home     string
 }
 
 func (b Sandbox) Params() map[string]string {
@@ -114,6 +141,7 @@ func (b Sandbox) Params() map[string]string {
 		"GO_CACHE":            b.GoCache,
 		"RUNTIME":             b.Runtime,
 		"MODEL_ADDR":          b.Model,
+		"HOME":                b.Home,
 	}
 }
 
@@ -162,6 +190,7 @@ func sandboxFor(ctx context.Context, root, qwenHome, modelURL, runtime string, e
 		GoCache:  real(cmp.Or(envValue(env, "GOCACHE"), filepath.Join(home, "Library", "Caches", "go-build"))),
 		Runtime:  real(runtime),
 		Model:    addr,
+		Home:     real(home),
 	}
 	return b, nil
 }
