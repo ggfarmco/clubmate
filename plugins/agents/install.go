@@ -22,6 +22,7 @@ import (
 const (
 	agentClaude     = claude.ID
 	probeTimeout    = 15 * time.Second
+	loginWaitDelay  = time.Second
 	mcpName         = "clubmate"
 	agentSessionEnv = "CLUBMATE_AGENT_SESSION"
 )

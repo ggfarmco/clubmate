@@ -4,8 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
@@ -205,4 +209,37 @@ func TestSetupFixEventRefusesAgents(t *testing.T) {
 	a := &app{registry: newRegistry(), uiState: newUIState(), loaded: loaded}
 	_, err := a.uiEvent(t.Context(), nil, pluginsdk.UIEvent{WorkspaceID: "ws", Slot: mainSlot, NodeID: "main/setup-fix", Action: actSetupFix, Agent: true})
 	assert.ErrorIs(t, err, errUserAction)
+}
+
+func TestLoginStatusCancelKillsTheWholeProcessGroup(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	pidFile := filepath.Join(dir, "child.pid")
+	node := filepath.Join(dir, "node")
+	require.NoError(t, os.WriteFile(node, []byte("#!/bin/sh\nsleep 300 &\necho $! > '"+pidFile+"'\nwait\n"), 0o700))
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		loginStatus(ctx, node, "index.js")
+	}()
+	var child int
+	testutil.Eventually(t, func() bool {
+		raw, err := os.ReadFile(pidFile)
+		if err != nil || !strings.HasSuffix(string(raw), "\n") {
+			return false
+		}
+		child, err = strconv.Atoi(strings.TrimSpace(string(raw)))
+		return err == nil
+	}, 10*time.Second)
+	cancel()
+	testutil.Eventually(t, func() bool {
+		select {
+		case <-done:
+			return true
+		default:
+			return false
+		}
+	}, 10*time.Second)
+	testutil.Eventually(t, func() bool { return syscall.Kill(child, 0) != nil }, 10*time.Second)
 }
