@@ -19,7 +19,7 @@
         "description": "Open a file in the workspace's Neovim, starting it if needed, optionally at a line and column. There is one Neovim per worktree: an absolute path inside a git worktree of a workspace folder opens in that worktree's Neovim; the folder's worktree is never switched. Called by an agent it opens and moves nothing: your transcript gets an offer card, the user's key on it opens the file in that worktree's Neovim, and the reply is {offered: true}; call it when you want the user to look at a place, then go on.",
         "args": {
           "properties": {
-            "path": {"type": "string", "description": "File to open; absolute, or relative to Neovim's working directory (the worktree the Mac's scratch screen shows, else the first workspace folder that exists, else home)."},
+            "path": {"type": "string", "description": "File to open; absolute, or relative to Neovim's working directory (the worktree the Mac's scratch screen shows, else the first workspace folder that exists, else home). Called by an agent, a relative path resolves against the agent's worktree first."},
             "line": {"type": "integer", "description": "1-based line to put the cursor on; 0 or absent keeps the default position."},
             "col": {"type": "integer", "description": "1-based byte column on that line, clamped to the line length; 0 or absent puts the cursor at the line start. Ignored without line."},
             "focus": {"type": "boolean", "description": "Also show that worktree's Neovim and focus it. Only when the user calls this; ignored for an agent, which only offers."}
@@ -32,7 +32,7 @@
         "title": "Neovim instances",
         "hidden": true,
         "agent": false,
-        "description": "The workspace's Neovims, one per worktree, sorted by root: [{root, session, state}], state starting, running or exited; session is empty until the session exists and after an exit. A root never started, or stopped with stop-root, is not listed. Every change is published on the bus topic editor-nvim.instances as {workspace, instances}."
+        "description": "The workspace's Neovims, one per worktree, sorted by root: [{root, session, state}], state starting, running or exited; session is empty until the session exists and after an exit. A root never started, stopped with stop-root, or whose directory is gone, is not listed. Every change is published on the bus topic editor-nvim.instances as {workspace, instances}."
       },
       {
         "id": "editor-nvim.start",
