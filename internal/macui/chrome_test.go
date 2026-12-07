@@ -78,10 +78,10 @@ func TestBandOneHeight(t *testing.T) {
 	in := start(t, "macui-chrome-band", "")
 	in.focusPlugin("agents", "agents.sidebar")
 
-	in.eventually("the dock and the status line are one 32 pt band", func() bool {
+	in.eventually("the dock and the status line are one 28 pt band", func() bool {
 		w := in.snapshot().main()
 		dock, status := w.node("dock"), w.node("statusbar")
-		return dock != nil && status != nil && dock.Frame.Y == status.Frame.Y && dock.Frame.Height == 32 && status.Frame.Height == 32 && dock.Frame.X+dock.Frame.Width <= status.Frame.X
+		return dock != nil && status != nil && dock.Frame.Y == status.Frame.Y && dock.Frame.Height == 28 && status.Frame.Height == 28 && dock.Frame.X+dock.Frame.Width <= status.Frame.X
 	})
 }
 

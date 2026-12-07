@@ -93,7 +93,7 @@ The SG boards are new. SF-1…SF-6 were edited in place on the same day: the old
 
 ## Bottom band and status line (SG-2)
 
-- One band, 32 pt, across the window: the dock row under the sidebar and the status line under the panes, one top edge, one baseline (12/20). Dock part: padding 0 6 pt, slots 26 × 28 pt, 2 pt apart, picked slot with a 2 pt accent line on the bottom edge. Status part: padding 0 12 pt, items 14 pt apart. At 1280 no stroke on the glass; under 1000 pt a 1 pt hairline on top.
+- One band, 28 pt (32 pt until 7 Dec 2026; the user: «можно снизу чуть-чуть уменьшить высоту футера»), across the window: the dock row under the sidebar and the status line under the panes, one top edge, one baseline (12/20). Dock part: padding 0 6 pt, slots 26 × 28 pt, 2 pt apart, picked slot with a 2 pt accent line on the bottom edge. Status part: padding 0 12 pt, items 14 pt apart. At 1280 no stroke on the glass; under 1000 pt a 1 pt hairline on top.
 - **Right part, in order:** status slot of the pane with the keys (then a 1 pt rule), bell (only when the sidebar is hidden), mic, Pair iPhone, usage, Awake, ⌘/ keys, ⌘K.
 - **Gone:** TREE / READ / TYPE, the core dot, the agent counts.
 - **Left part,** empty when all works. In order of priority: which-key line (until the next key); a note for 4 s ("Now: ‹title›", "No worktree for this page", "↓ 3 new · G", "Nothing runs here", "Copied as Markdown"); one problem with at most one action; "N need you" (only with the sidebar hidden or a drawer). A problem and "N need you" show side by side. A note covers both.
