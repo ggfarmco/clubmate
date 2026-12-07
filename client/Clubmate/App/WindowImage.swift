@@ -18,9 +18,9 @@ enum WindowImage {
         return pages
     }
 
-    static func bitmap(_ window: NSWindow, titlebar: Bool = false, pages: [(NSView, CGImage)] = []) -> NSBitmapImageRep? {
+    static func bitmap(_ window: NSWindow, titlebar: Bool = false, pages: [(NSView, CGImage)] = [], scale: CGFloat? = nil) -> NSBitmapImageRep? {
         guard let root = titlebar ? window.contentView?.superview ?? window.contentView : window.contentView, root.bounds.width > 0, root.bounds.height > 0,
-              let rep = root.bitmapImageRepForCachingDisplay(in: root.bounds) else { return nil }
+              let rep = scale.map({ small(root, scale: $0 * window.backingScaleFactor) }) ?? root.bitmapImageRepForCachingDisplay(in: root.bounds) else { return nil }
         root.cacheDisplay(in: root.bounds, to: rep)
         if window.sheetParent != nil { fillBackground(rep, of: window) }
         let surfaces = terminals(in: root)
@@ -41,8 +41,9 @@ enum WindowImage {
             context.cgContext.restoreGState()
         }
         context.cgContext.setBlendMode(.destinationOver)
+        let pixels = CGFloat(rep.pixelsWide) / root.bounds.width
         for view in surfaces {
-            if let image = view.layer.flatMap(surfaceImage) {
+            if let image = view.layer.flatMap({ surfaceImage($0, scale: scale == nil ? nil : pixels / max(view.layer?.contentsScale ?? 1, 1)) }) {
                 context.cgContext.draw(image, in: rect(view))
             }
         }
@@ -71,14 +72,24 @@ enum WindowImage {
         return view.subviews.flatMap(terminals)
     }
 
-    private static func surfaceImage(_ layer: CALayer) -> CGImage? {
+    private static func small(_ root: NSView, scale: CGFloat) -> NSBitmapImageRep? {
+        let rep = NSBitmapImageRep(
+            bitmapDataPlanes: nil, pixelsWide: max(1, Int((root.bounds.width * scale).rounded())), pixelsHigh: max(1, Int((root.bounds.height * scale).rounded())),
+            bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
+        )
+        rep?.size = root.bounds.size
+        return rep
+    }
+
+    private static func surfaceImage(_ layer: CALayer, scale: CGFloat?) -> CGImage? {
         if let contents = layer.contents, CFGetTypeID(contents as CFTypeRef) == IOSurfaceGetTypeID() {
-            let image = CIImage(ioSurface: contents as! IOSurfaceRef)
+            var image = CIImage(ioSurface: contents as! IOSurfaceRef)
+            if let scale, scale < 1 { image = image.transformed(by: CGAffineTransform(scaleX: scale, y: scale)) }
             return images.createCGImage(image, from: image.extent)
         }
         if let contents = layer.contents, CFGetTypeID(contents as CFTypeRef) == CGImage.typeID {
             return (contents as! CGImage)
         }
-        return layer.sublayers?.lazy.compactMap(surfaceImage).first
+        return layer.sublayers?.lazy.compactMap({ surfaceImage($0, scale: scale) }).first
     }
 }

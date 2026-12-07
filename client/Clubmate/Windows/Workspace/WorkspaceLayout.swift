@@ -62,46 +62,7 @@ struct WorkspaceLayout: View {
                             .padding(voice.dictating ? .top : .bottom, theme.spacing.xl)
                     }
                 }
-            HStack(spacing: 0) {
-                if dockInBand, side == .left {
-                    dock(width: sidebarWidth + gap)
-                }
-                StatusBar(
-                    voice: voice, connection: connection, usage: app.usage.usage, awake: app.awake,
-                    whichKey: panes?.whichKey, note: panes?.note, mode: panes?.mode,
-                    bell: store.sidebarSlot == nil,
-                    needs: needsShown ? StatusLine.needs(sidebar: store.slot(AgentsSection.sidebarSlot)?.tree) : [],
-                    needsCount: needsShown ? needYou : 0,
-                    newFolders: app.newFolders(store.workspaceID).map { URL(fileURLWithPath: $0.path).lastPathComponent },
-                    seenFolders: { [app, store] in app.markFoldersSeen(store.workspaceID) },
-                    pairPhone: pairPhone,
-                    slotShown: store.slot(statusSlot).map { $0.tree.type != "stack" || !$0.tree.children.isEmpty } ?? false
-                ) { [app] in
-                    app.retry()
-                } awakeSettings: { [app, openSettings] in
-                    app.settingsRequest = .plugin("awake")
-                    openSettings()
-                } openSession: { [app, store] session, workspace in
-                    app.revealSession(session, in: workspace.isEmpty ? store.workspaceID : workspace)
-                } showNeed: { [store] row in
-                    store.selectedSection = AgentsSection.id
-                    store.pickRow(row.id, in: AgentsSection.id)
-                    Task { _ = await store.send(UIEvent(workspaceId: store.workspaceID, slot: AgentsSection.sidebarSlot, nodeId: "sessions", action: "select", value: .string(row.id))) }
-                } keys: { [panes] in
-                    panes?.keysShown.toggle()
-                } slot: {
-                    SlotPane(store: store, slot: statusSlot, paneTheme: theme.scaled(theme.uiSize - 1))
-                }
-                .frame(maxWidth: .infinity)
-                if dockInBand, side == .right {
-                    dock(width: sidebarWidth + gap)
-                }
-            }
-            .frame(height: DockModel.height)
-            .background(store.narrow ? theme.surface1 : .clear, ignoresSafeAreaEdges: [])
-            .overlay(alignment: .top) {
-                theme.border.frame(height: 1).opacity(store.narrow ? 1 : 0)
-            }
+            BottomBand(store: store, sidebarWidth: sidebarWidth, gap: gap, voice: voice)
         }
         .environment(\.paneGap, gap)
         .background(lightsAlign(inDrawer: drawer && sidebar != nil && side == .left, gap: gap))
@@ -111,7 +72,7 @@ struct WorkspaceLayout: View {
                     SidebarPane(store: store, slot: sidebar, side: side, lights: side == .left && !fullScreen) { [store] event in
                         if SidebarDrawer.closes(event) { store.closeDrawer() }
                     }
-                    dock(width: sidebarWidth)
+                    DockBand(store: store, width: sidebarWidth)
                         .overlay(alignment: .top) { theme.border.frame(height: 1) }
                         .background(theme.surface1, ignoresSafeAreaEdges: [])
                 }
@@ -161,7 +122,7 @@ struct WorkspaceLayout: View {
                 TabBar(store: store, lights: !sidebarLeads && !fullScreen, showSidebar: showSidebar) { [session] note in session?.flash(note) }
                 LayoutView(store: store) { [session] note in session?.flash(note) }
                     .environment(\.documentFind, mainFind)
-                    .keyMonitor(active: pageFindActive, handle: handlePageFind)
+                    .modifier(PageFindKeys(store: store))
                     .overlay(alignment: .top) {
                         if let failure = store.failure { BannerLabel(text: failure, edge: .bottom) }
                     }
@@ -190,11 +151,6 @@ struct WorkspaceLayout: View {
         return AgentsFocus(store: store, panes: panes, router: router, side: app.settings.sidebarSide, commands: app.commands)
     }
 
-    private var pairPhone: (() -> Void)? {
-        guard app.remoteDevices.status?.companion?.state == .dismissed, let window = windows.window(holding: store.workspaceID) else { return nil }
-        return { [app] in Task { await app.remoteDevices.pair(in: window) } }
-    }
-
     private var gap: CGFloat {
         store.narrow ? 0 : PaneGlass.gap
     }
@@ -203,11 +159,129 @@ struct WorkspaceLayout: View {
         store.sidebarSlot != nil && !store.sidebarDrawer && sidebarLive > 0 ? sidebarLive : CGFloat(store.sidebarWidth ?? SidebarPane.defaultWidth)
     }
 
+    private func lightsAlign(inDrawer: Bool, gap: CGFloat) -> LightsAlign {
+        if inDrawer { return LightsAlign(center: theme.header / 2, lead: 0) }
+        return LightsAlign(center: gap + (sidebarLeads ? theme.header : TabBar.height) / 2, lead: gap)
+    }
+
+    private var sidebarLeads: Bool {
+        store.sidebarSlot != nil && !store.sidebarDrawer && app.settings.sidebarSide == .left
+    }
+
+    private var sectionTitle: String {
+        store.sections.first { $0.id == section }?.title ?? ""
+    }
+
+    private var mainFind: DocumentFind? {
+        app.sessions.existing(store.workspaceID)?.mainFind
+    }
+
+    private var reviewLayout: String? {
+        guard rowWidth > 0, store.connected, store.hasSlot(CodeSection.reviewSlot) else { return nil }
+        return CodeSection.reviewLayout(width: Double(rowWidth))
+    }
+
+    private var voice: VoiceController? {
+        guard app.voiceSettings.isOn else { return nil }
+        return app.sessions.existing(store.workspaceID)?.voice
+    }
+}
+
+private struct BottomBand: View {
+    let store: WorkspaceUIStore
+    let sidebarWidth: CGFloat
+    let gap: CGFloat
+    let voice: VoiceController?
+
+    @Environment(AppModel.self) private var app
+    @Environment(WindowRouter.self) private var windows
+    @Environment(\.theme) private var theme
+    @Environment(\.paneFocus) private var panes
+    @Environment(\.openSettings) private var openSettings
+
+    var body: some View {
+        let side = app.settings.sidebarSide
+        HStack(spacing: 0) {
+            if dockInBand, side == .left {
+                DockBand(store: store, width: sidebarWidth + gap)
+            }
+            StatusBar(
+                voice: voice, connection: connection, usage: app.usage.usage, awake: app.awake,
+                whichKey: panes?.whichKey, note: panes?.note, mode: panes?.mode,
+                bell: store.sidebarSlot == nil,
+                needs: needsShown ? StatusLine.needs(sidebar: store.slot(AgentsSection.sidebarSlot)?.tree) : [],
+                needsCount: needsShown ? needYou : 0,
+                newFolders: app.newFolders(store.workspaceID).map { URL(fileURLWithPath: $0.path).lastPathComponent },
+                seenFolders: { [app, store] in app.markFoldersSeen(store.workspaceID) },
+                pairPhone: pairPhone,
+                slotShown: store.slot(statusSlot).map { $0.tree.type != "stack" || !$0.tree.children.isEmpty } ?? false
+            ) { [app] in
+                app.retry()
+            } awakeSettings: { [app, openSettings] in
+                app.settingsRequest = .plugin("awake")
+                openSettings()
+            } openSession: { [app, store] session, workspace in
+                app.revealSession(session, in: workspace.isEmpty ? store.workspaceID : workspace)
+            } showNeed: { [store] row in
+                store.selectedSection = AgentsSection.id
+                store.pickRow(row.id, in: AgentsSection.id)
+                Task { _ = await store.send(UIEvent(workspaceId: store.workspaceID, slot: AgentsSection.sidebarSlot, nodeId: "sessions", action: "select", value: .string(row.id))) }
+            } keys: { [panes] in
+                panes?.keysShown.toggle()
+            } slot: {
+                SlotPane(store: store, slot: statusSlot, paneTheme: theme.scaled(theme.uiSize - 1))
+            }
+            .frame(maxWidth: .infinity)
+            if dockInBand, side == .right {
+                DockBand(store: store, width: sidebarWidth + gap)
+            }
+        }
+        .frame(height: DockModel.height)
+        .background(store.narrow ? theme.surface1 : .clear, ignoresSafeAreaEdges: [])
+        .overlay(alignment: .top) {
+            theme.border.frame(height: 1).opacity(store.narrow ? 1 : 0)
+        }
+    }
+
+    private var pairPhone: (() -> Void)? {
+        guard app.remoteDevices.status?.companion?.state == .dismissed, let window = windows.window(holding: store.workspaceID) else { return nil }
+        return { [app] in Task { await app.remoteDevices.pair(in: window) } }
+    }
+
     private var dockInBand: Bool {
         !store.sidebarDrawer
     }
 
-    private func dock(width: CGFloat) -> some View {
+    private var statusSlot: String {
+        "\(StatusLine.keysPlugin(place: store.place, picked: store.pickedPlugin, keysActivity: store.container.active.keysPart?.activity)).status"
+    }
+
+    private var needYou: Int {
+        app.notifications.agents[store.workspaceID]?.needYou ?? 0
+    }
+
+    private var needsShown: Bool {
+        StatusLine.needsShown(sidebarOnScreen: store.sidebarSlot != nil, count: needYou)
+    }
+
+    private var connection: ConnectionStatus {
+        switch app.phase {
+        case .ready: store.connected ? .connected : .connecting
+        case .connecting: .connecting
+        case .reconnecting(let attempt): .reconnecting(attempt: attempt)
+        case .failed(let message): .failed(message)
+        }
+    }
+}
+
+private struct DockBand: View {
+    let store: WorkspaceUIStore
+    let width: CGFloat
+
+    @Environment(AppModel.self) private var app
+    @Environment(WindowRouter.self) private var windows
+
+    var body: some View {
         Dock(
             plugins: store.dockPlugins,
             dock: store.dock,
@@ -235,29 +309,19 @@ struct WorkspaceLayout: View {
         )
     }
 
-    private var statusSlot: String {
-        "\(StatusLine.keysPlugin(place: store.place, picked: store.pickedPlugin, keysActivity: store.container.active.keysPart?.activity)).status"
-    }
-
     private var needYou: Int {
         app.notifications.agents[store.workspaceID]?.needYou ?? 0
     }
+}
 
-    private var needsShown: Bool {
-        StatusLine.needsShown(sidebarOnScreen: store.sidebarSlot != nil, count: needYou)
-    }
+private struct PageFindKeys: ViewModifier {
+    let store: WorkspaceUIStore
 
-    private func lightsAlign(inDrawer: Bool, gap: CGFloat) -> LightsAlign {
-        if inDrawer { return LightsAlign(center: theme.header / 2, lead: 0) }
-        return LightsAlign(center: gap + (sidebarLeads ? theme.header : TabBar.height) / 2, lead: gap)
-    }
+    @Environment(AppModel.self) private var app
+    @Environment(\.focusRouter) private var router
 
-    private var sidebarLeads: Bool {
-        store.sidebarSlot != nil && !store.sidebarDrawer && app.settings.sidebarSide == .left
-    }
-
-    private var sectionTitle: String {
-        store.sections.first { $0.id == section }?.title ?? ""
+    func body(content: Content) -> some View {
+        content.keyMonitor(active: pageFindActive, handle: handlePageFind)
     }
 
     private var mainFind: DocumentFind? {
@@ -301,24 +365,5 @@ struct WorkspaceLayout: View {
 
     private var keysSlot: String? {
         store.container.active.keysPart.flatMap { $0.activity.flatMap(store.viewSlot(of:)) }
-    }
-
-    private var reviewLayout: String? {
-        guard rowWidth > 0, store.connected, store.hasSlot(CodeSection.reviewSlot) else { return nil }
-        return CodeSection.reviewLayout(width: Double(rowWidth))
-    }
-
-    private var voice: VoiceController? {
-        guard app.voiceSettings.isOn else { return nil }
-        return app.sessions.existing(store.workspaceID)?.voice
-    }
-
-    private var connection: ConnectionStatus {
-        switch app.phase {
-        case .ready: store.connected ? .connected : .connecting
-        case .connecting: .connecting
-        case .reconnecting(let attempt): .reconnecting(attempt: attempt)
-        case .failed(let message): .failed(message)
-        }
     }
 }

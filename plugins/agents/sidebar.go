@@ -237,7 +237,7 @@ type notifyChoice struct {
 }
 
 func sidebarView(rows []sessionRow, selected string, collapsed map[string]bool, now time.Time, home string, worktreeOrder map[string]string, search sidebarSearch, closedExtra int, plus sidebarPlus, inbox []inboxEntry) sdui.Node {
-	newButton := sdui.WithHint(sdui.WithIconOnly(sdui.WithVariant(sdui.WithAction(sdui.Button("new", "New", "plus"), actNew), sdui.VariantGhost)), "cmd+n")
+	newButton := sdui.WithHint(sdui.WithIconOnly(sdui.WithVariant(sdui.WithOpens(sdui.WithAction(sdui.Button("new", "New", "plus"), actNew), sdui.OpensSession), sdui.VariantGhost)), "cmd+n")
 	picker := plus.picker
 	if picker.Type == "" {
 		picker = sdui.WithPopover(sdui.WithOpen(sdui.WithShortcut(sdui.WithIconOnly(sdui.WithVariant(sdui.WithAction(sdui.Button(newWithNode, pickerLabel, "chevron.down"), actNewWith), sdui.VariantGhost)), newWithKey), false), sdui.Form(newWithForm))

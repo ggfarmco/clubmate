@@ -33,11 +33,11 @@ struct WorkspaceView: View {
             .environment(\.paneFocus, session.panes)
             .environment(\.sidebarSide, app.settings.sidebarSide)
             .environment(\.filePicker, FilePicker { [session] target in session.pickFile(target) })
-            .environment(\.sduiClientAction) { [app, windowID] action in
+            .environment(\.sduiClientAction, ClientAction(key: "window/\(windowID)") { [app, windowID] action in
                 guard action == SDUIClientAction.pairDevice else { return false }
                 Task { await app.remoteDevices.pair(in: windowID) }
                 return true
-            }
+            })
             .environment(\.sduiMenuClientAction) { [actions, session] action, item in
                 switch action {
                 case SDUIClientAction.switchBranch: session.chooseBranch(repo: RowSplit.worktree(item))
@@ -55,82 +55,17 @@ struct WorkspaceView: View {
             .filePicker(session)
             .fuzzyPicker(session)
             .focusedSceneValue(\.workspaceSession, session)
-            .onChange(of: session.store?.focusRequest) { _, request in
-                guard let request, !request.slot.isEmpty else { return }
-                session.closeOverlay()
-                if request.slot.hasSuffix(Self.sidebarSuffix) {
-                    session.store?.revealSidebar(String(request.slot.dropLast(Self.sidebarSuffix.count)))
-                }
-                focus.request(request.field ? request.slot + SidebarField.suffix : request.slot, node: request.node)
-            }
-            .onChange(of: session.store?.connected, initial: true) { _, connected in
-                guard connected == true else { return }
-                Task { await session.worktrees.load(retrying: true) }
-                Task { [app, session] in await app.notifications.tally(session.workspaceID) }
-            }
-            .onChange(of: app.workspace(session.workspaceID)) {
-                Task { await session.worktrees.load(retrying: true) }
-            }
             .task(id: watching) {
                 guard watching else { return }
                 await watch.run()
             }
-            .task(id: session.ready) {
-                guard session.ready else { return }
-                if panesPending { try? await Task.sleep(for: StartupHandOver.group) }
-                handOver.finish(reduceMotion: reduceMotion)
-            }
-            .onChange(of: panesPending) { _, pending in
-                if session.ready, !pending { handOver.finish(reduceMotion: reduceMotion) }
-            }
-            .onChange(of: session.store?.selectedSection) {
-                session.closeOverlay()
-                app.notifications.focusChanged()
-            }
-            .onChange(of: keysSlot, initial: true) { _, slot in
-                focus.main = slot
-                focus.mainSlot = { [weak session] in
-                    guard let store = session?.store, let part = store.container.active.keysPart else { return nil }
-                    return store.focusSlot(of: part)
-                }
-                app.notifications.focusChanged()
-            }
-            .onChange(of: session.store?.container) {
-                session.store?.claimWanted()
-            }
-            .onChange(of: sidebarKey) { old, new in
-                guard let new, new.hidden, old?.section == new.section, old?.hidden == false, let store = session.store, !store.narrow else { return }
-                store.focusKeysPart()
-            }
-    }
-
-    private var keysSlot: String? {
-        guard let store = session.store, let part = store.container.active.keysPart else { return nil }
-        return store.focusSlot(of: part)
-    }
-
-    private static let sidebarSuffix = ".sidebar"
-
-    private struct SidebarKey: Equatable {
-        let section: String
-        let hidden: Bool
-    }
-
-    private var sidebarKey: SidebarKey? {
-        guard let store = session.store, let section = store.selectedSection else { return nil }
-        return SidebarKey(section: section, hidden: store.sidebarSlot == nil)
+            .background { WorkspaceWatch(session: session, focus: focus, handOver: handOver) }
     }
 
     private var content: some View {
         ZStack {
-            if let store = session.store, store.selectedSection != nil {
-                let section = store.mainSection ?? store.selectedSection ?? ""
-                WorkspaceLayout(store: store, section: section, rowWidth: $rowWidth)
-                    .agentsSessionKeys(active: section == AgentsSection.id || store.selectedSection == AgentsSection.id) { [session, app] in
-                        session.show(AgentsSection.last(section: AgentsSection.id, commands: app.commands))
-                    }
-                    .keyHints()
-            } else if let placeholder {
+            WorkspaceBody(session: session, rowWidth: $rowWidth)
+            if let placeholder {
                 EmptyNodeView(text: placeholder)
             }
             if handOver.skeleton, placeholder == nil {
@@ -158,12 +93,6 @@ struct WorkspaceView: View {
 
     private var watching: Bool {
         !session.ready && startFailure == nil
-    }
-
-    private var panesPending: Bool {
-        guard let store = session.store else { return false }
-        let parts = store.container.active.parts.compactMap { $0.activity.flatMap(store.viewSlot(of:)) }
-        return ([store.sidebarSlot].compactMap(\.self) + parts).contains { store.launchKind($0) != nil }
     }
 
     private var palettePresented: Binding<Bool> {
@@ -227,6 +156,103 @@ struct WorkspaceView: View {
             await store.reloadSections()
             _ = store.select(plugin)
         }
+    }
+}
+
+private struct WorkspaceBody: View {
+    let session: WorkspaceSession
+    @Binding var rowWidth: CGFloat
+
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        if let store = session.store, store.selectedSection != nil {
+            let section = store.mainSection ?? store.selectedSection ?? ""
+            WorkspaceLayout(store: store, section: section, rowWidth: $rowWidth)
+                .agentsSessionKeys(active: section == AgentsSection.id || store.selectedSection == AgentsSection.id) { [session, app] in
+                    session.show(AgentsSection.last(section: AgentsSection.id, commands: app.commands))
+                }
+                .keyHints()
+        }
+    }
+}
+
+private struct WorkspaceWatch: View {
+    let session: WorkspaceSession
+    let focus: FocusRouter
+    let handOver: StartupHandOver
+
+    @Environment(AppModel.self) private var app
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private static let sidebarSuffix = ".sidebar"
+
+    private struct SidebarKey: Equatable {
+        let section: String
+        let hidden: Bool
+    }
+
+    private var keysSlot: String? {
+        guard let store = session.store, let part = store.container.active.keysPart else { return nil }
+        return store.focusSlot(of: part)
+    }
+
+    private var sidebarKey: SidebarKey? {
+        guard let store = session.store, let section = store.selectedSection else { return nil }
+        return SidebarKey(section: section, hidden: store.sidebarSlot == nil)
+    }
+
+    private var panesPending: Bool {
+        guard let store = session.store else { return false }
+        let parts = store.container.active.parts.compactMap { $0.activity.flatMap(store.viewSlot(of:)) }
+        return ([store.sidebarSlot].compactMap(\.self) + parts).contains { store.launchKind($0) != nil }
+    }
+
+    var body: some View {
+        Color.clear
+            .onChange(of: session.store?.focusRequest) { _, request in
+                guard let request, !request.slot.isEmpty else { return }
+                session.closeOverlay()
+                if request.slot.hasSuffix(Self.sidebarSuffix) {
+                    session.store?.revealSidebar(String(request.slot.dropLast(Self.sidebarSuffix.count)))
+                }
+                focus.request(request.field ? request.slot + SidebarField.suffix : request.slot, node: request.node)
+            }
+            .onChange(of: session.store?.connected, initial: true) { _, connected in
+                guard connected == true else { return }
+                Task { await session.worktrees.load(retrying: true) }
+                Task { [app, session] in await app.notifications.tally(session.workspaceID) }
+            }
+            .onChange(of: app.workspace(session.workspaceID)) {
+                Task { await session.worktrees.load(retrying: true) }
+            }
+            .task(id: session.ready) {
+                guard session.ready else { return }
+                if panesPending { try? await Task.sleep(for: StartupHandOver.group) }
+                handOver.finish(reduceMotion: reduceMotion)
+            }
+            .onChange(of: panesPending) { _, pending in
+                if session.ready, !pending { handOver.finish(reduceMotion: reduceMotion) }
+            }
+            .onChange(of: session.store?.selectedSection) {
+                session.closeOverlay()
+                app.notifications.focusChanged()
+            }
+            .onChange(of: keysSlot, initial: true) { _, slot in
+                focus.main = slot
+                focus.mainSlot = { [weak session] in
+                    guard let store = session?.store, let part = store.container.active.keysPart else { return nil }
+                    return store.focusSlot(of: part)
+                }
+                app.notifications.focusChanged()
+            }
+            .onChange(of: session.store?.container) {
+                session.store?.claimWanted()
+            }
+            .onChange(of: sidebarKey) { old, new in
+                guard let new, new.hidden, old?.section == new.section, old?.hidden == false, let store = session.store, !store.narrow else { return }
+                store.focusKeysPart()
+            }
     }
 }
 

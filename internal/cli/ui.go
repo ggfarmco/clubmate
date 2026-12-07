@@ -39,7 +39,7 @@ type uiEventOptions struct {
 
 func (a *app) uiCmd() *cobra.Command {
 	cmd := &cobra.Command{Use: "ui", Short: "Inspect and drive plugin UI"}
-	cmd.AddCommand(a.uiSectionsCmd(), a.uiScreensCmd(), a.uiOpenCmd(), a.uiActCmd(), a.uiDumpCmd(), a.uiEventCmd(), a.uiSnapshotCmd(), a.uiPresentCmd(), a.uiKeyCmd(), a.uiPointerCmd("click"), a.uiPointerCmd("hover"), a.uiPointerCmd("drag"), a.uiPointerCmd("menu"), a.uiPointerCmd("scroll"), a.uiPointerCmd("drop"))
+	cmd.AddCommand(a.uiSectionsCmd(), a.uiScreensCmd(), a.uiOpenCmd(), a.uiActCmd(), a.uiDumpCmd(), a.uiEventCmd(), a.uiSnapshotCmd(), a.uiPresentCmd(), a.uiKeyCmd(), a.uiLatencyCmd(), a.uiPointerCmd("click"), a.uiPointerCmd("hover"), a.uiPointerCmd("drag"), a.uiPointerCmd("menu"), a.uiPointerCmd("scroll"), a.uiPointerCmd("drop"))
 	return cmd
 }
 
@@ -333,6 +333,17 @@ func (a *app) uiKeyCmd() *cobra.Command {
 	cmd.Flags().StringVar(&workspaceID, "workspace", "", "workspace id")
 	cmd.Flags().StringVar(&focus, "focus", "", "focus this node (an id from the snapshot layout) first")
 	return cmd
+}
+
+func (a *app) uiLatencyCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "latency",
+		Short: "Print and clear a test-mode app's input latency samples",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return a.callAndPrint(cmd.Context(), "ui.latency", map[string]any{})
+		},
+	}
 }
 
 var pointerUsage = map[string][2]string{

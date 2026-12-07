@@ -33,7 +33,7 @@ struct KeysNodeView: View {
             .onChange(of: paneFocused, initial: true) { _, value in
                 if value, node.bool("pane") == true, focusOwner == nil || focusOwner == node.id { focused = true }
             }
-            .onChange(of: router?.pending, initial: true) {
+            .onFocusPending(router, initial: true) {
                 if let id = node.id, router?.pending?.node != nil, router?.take(dispatch.slot, node: id) == true { focused = true }
             }
     }

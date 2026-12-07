@@ -12,6 +12,7 @@ public final class CoreClient {
     public var presentHandler: (@MainActor (PresentRequest) async throws -> Bool)?
     public var keyHandler: (@MainActor (KeyRequest) async throws -> [String])?
     public var pointerHandler: (@MainActor (PointerRequest) async throws -> PointerResult)?
+    public var latencyHandler: (@MainActor (JSONValue) async throws -> [InteractionSample])?
     public var browserHandler: (@MainActor (BrowserCall) async throws -> JSONValue)?
     public var boardHandler: (@MainActor (BoardRenderRequest) async throws -> BoardRenderReply)?
     private var pressCaller: String?
@@ -260,6 +261,9 @@ public final class CoreClient {
                 }
             }
             await answerTest(request, pointer)
+            return
+        case "ui.latency":
+            await answerTest(request, latencyHandler)
             return
         case "browser.call":
             await answerTest(request, browserHandler)

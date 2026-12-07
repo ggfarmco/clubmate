@@ -14,6 +14,7 @@ const (
 	handleUIPresent  = "ui.present"
 	handleUIKey      = "ui.key"
 	handleUIPointer  = "ui.pointer"
+	handleUILatency  = "ui.latency"
 	testCallTimeout  = 30 * time.Second
 )
 
@@ -23,6 +24,7 @@ func (s *Server) testModeMethods() map[string]handlerFunc {
 		handleUIPresent:  method(s.forwardToTestApp(handleUIPresent, "present")),
 		handleUIKey:      method(s.forwardToTestApp(handleUIKey, "key input")),
 		handleUIPointer:  method(s.forwardToTestApp(handleUIPointer, "pointer input")),
+		handleUILatency:  method(s.forwardToTestApp(handleUILatency, "latency samples")),
 	}
 }
 

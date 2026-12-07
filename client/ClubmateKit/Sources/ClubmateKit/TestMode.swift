@@ -8,6 +8,7 @@ public enum TestMode {
     }()
 
     public static let startHold: String? = current ? ProcessInfo.processInfo.environment["CLUBMATE_TEST_START_HOLD"] : nil
+    public static let nodeProbes = ProcessInfo.processInfo.environment["CLUBMATE_TEST_PROBES"] != "rows"
 
     public static func suiteName(paths: ClubmatePaths) -> String {
         "com.clubmate.app.dev.test." + paths.state.deletingLastPathComponent().lastPathComponent

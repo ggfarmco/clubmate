@@ -106,7 +106,7 @@ struct ComposerNodeView: View {
         }
         .onChange(of: selection) { model.caret = caret.map { model.text.distance(from: model.text.startIndex, to: min($0, model.text.endIndex)) } }
         .onDisappear { drafts.focus(node.id ?? "", false) }
-        .onChange(of: router?.pending, initial: true) { claim() }
+        .onFocusPending(router, initial: true) { claim() }
         .onChange(of: node.id) { claim() }
         .onChange(of: node.id, initial: true) { drafts.shown(node.id ?? "") }
         .onAppear {

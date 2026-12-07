@@ -142,6 +142,7 @@ final class AppModel {
     func terminating() {
         windows.terminating()
         notifications.flush()
+        launchCache.flush()
     }
 
     static func launchWorkspaceID(_ arguments: [String]) -> String? {
@@ -307,6 +308,7 @@ final class AppModel {
             client.presentHandler = { try TestHarness.shared.present($0) }
             client.keyHandler = { try await TestHarness.shared.key($0) }
             client.pointerHandler = { try await TestHarness.shared.pointer($0) }
+            client.latencyHandler = { _ in InputLatency.take() }
             try await TestHarness.shared.holdStart(client)
         }
         do {

@@ -20,6 +20,7 @@ struct TranscriptNodeView: View {
     @State private var inside = false
     @State private var page = TranscriptPage()
     @State private var cursor: String?
+    @State private var revealOwner = TranscriptRevealOwner()
     @Environment(\.paneFocus) private var panes
 
     private var column: AgentsColumn? { agentsFocus == nil ? nil : AgentsColumn(slot: focusSlot) }
@@ -32,7 +33,7 @@ struct TranscriptNodeView: View {
 
     private var asideQuote: AsideQuote? {
         guard let action = node.string("asideAction") else { return nil }
-        return AsideQuote { [dispatch] message, quote in dispatch(message, .named(action, .object(["quote": .string(quote)]))) }
+        return AsideQuote(action: action, dispatch: dispatch)
     }
 
     private var docked: SDUINode? {
@@ -72,7 +73,7 @@ struct TranscriptNodeView: View {
             .padding(.horizontal, theme.gutter * 2)
             .padding(.vertical, theme.gutter + theme.spacing.s)
             .environment(\.inTranscript, true)
-            .environment(\.transcriptReveal, TranscriptReveal { id in Motion.disclose { position.scrollTo(id: id, anchor: .center) } })
+            .environment(\.transcriptReveal, TranscriptReveal(owner: revealOwner) { id in Motion.disclose { position.scrollTo(id: id, anchor: .center) } })
         }
         .scrollPosition($position)
         .defaultScrollAnchor(.bottom)
@@ -167,7 +168,7 @@ struct TranscriptNodeView: View {
         .reportsFocus(.transcript, reading, slot: focusSlot)
         .keyMonitor(active: reading, fallback: true, handle: read)
         .keyMonitor(active: reading, handle: copy)
-        .onChange(of: router?.pending, initial: true) {
+        .onFocusPending(router, initial: true) {
             guard let column, router?.take((focusSlot ?? column.slot) + AgentsKeys.transcriptSuffix) == true else { return }
             focused = true
         }
@@ -322,8 +323,15 @@ struct TranscriptNodeView: View {
     }
 }
 
-struct TranscriptReveal {
+final class TranscriptRevealOwner {}
+
+struct TranscriptReveal: Equatable {
+    let owner: TranscriptRevealOwner
     let show: @MainActor (String) -> Void
+
+    nonisolated static func == (lhs: TranscriptReveal, rhs: TranscriptReveal) -> Bool {
+        lhs.owner === rhs.owner
+    }
 }
 
 extension EnvironmentValues {
@@ -393,8 +401,14 @@ private struct TranscriptAnchor: Equatable {
     }
 }
 
-struct AsideQuote {
-    let ask: (SDUINode, String) -> Void
+struct AsideQuote: Equatable {
+    let action: String
+    let dispatch: SDUIDispatch
+
+    @MainActor
+    func ask(_ message: SDUINode, _ quote: String) {
+        dispatch(message, .named(action, .object(["quote": .string(quote)])))
+    }
 }
 
 enum AsideKey {

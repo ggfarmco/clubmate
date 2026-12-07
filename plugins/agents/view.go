@@ -225,7 +225,7 @@ func mainView(sc screen) sdui.Node {
 }
 
 func pickSessionView(home bool, setup setupState, first bool) sdui.Node {
-	add := sdui.WithShortcut(sdui.WithVariant(sdui.WithAction(sdui.Button(newSessionNode, newSessionText, "plus"), actNew), sdui.VariantPrimary), "cmd+n")
+	add := sdui.WithShortcut(sdui.WithVariant(sdui.WithOpens(sdui.WithAction(sdui.Button(newSessionNode, newSessionText, "plus"), actNew), sdui.OpensSession), sdui.VariantPrimary), "cmd+n")
 	if n, ok := setupEmpty(setup, add); ok {
 		return n
 	}

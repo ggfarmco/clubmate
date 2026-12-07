@@ -34,7 +34,7 @@ final class TestHarness {
         guard let hold = startHold else { return }
         startHold = nil
         do {
-            try await client.register(handles: ["ui.snapshot", "ui.present", "ui.key", "ui.pointer"])
+            try await client.register(handles: ["ui.snapshot", "ui.present", "ui.key", "ui.pointer", "ui.latency"])
         } catch {
             await client.close()
             throw error
@@ -173,6 +173,7 @@ final class TestHarness {
                 throw TestModeError("\(guarded) is open; keys other than esc are never sent to it")
             }
             let overTerminal = window.firstResponder is TerminalSurfaceView
+            InputLatency.began("key \(combo.label)")
             guard let down = keyEvent(.keyDown, combo, window), let up = keyEvent(.keyUp, combo, window) else { throw TestModeError("cannot build a key event") }
             if let voiceKeys, voiceKeys(down) {
                 _ = voiceKeys(up)

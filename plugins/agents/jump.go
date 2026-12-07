@@ -279,7 +279,7 @@ func (a *app) previous(ctx context.Context, workspaceID string) (string, error) 
 	if loaded {
 		return prev, nil
 	}
-	if _, err := a.host.StorageGet(ctx, previousKey+workspaceID, &prev); err != nil {
+	if _, err := a.saved().get(ctx, previousKey+workspaceID, &prev); err != nil {
 		return "", err
 	}
 	a.uiMu.Lock()
@@ -296,7 +296,7 @@ func (a *app) remember(ctx context.Context, workspaceID, sid string) error {
 	restored, old := p.restored, p.selected
 	a.uiMu.Unlock()
 	if !restored {
-		if _, err := a.host.StorageGet(ctx, selectedKey+workspaceID, &old); err != nil {
+		if _, err := a.saved().get(ctx, selectedKey+workspaceID, &old); err != nil {
 			return err
 		}
 	}
@@ -306,7 +306,7 @@ func (a *app) remember(ctx context.Context, workspaceID, sid string) error {
 	a.uiMu.Lock()
 	p.previous, p.prevSet = old, true
 	a.uiMu.Unlock()
-	return a.host.StorageSet(ctx, previousKey+workspaceID, old)
+	return a.saved().set(previousKey+workspaceID, old)
 }
 
 func (a *app) open(ctx context.Context, workspaceID, id string) error {

@@ -453,11 +453,11 @@ private struct SessionPart: View {
                 BoundColumn(store: store, full: full, width: width, minWidth: Self.minWidth)
             }
         }
-        .environment(\.sduiClientAction) { [store, outer] action in
+        .environment(\.sduiClientAction, ClientAction(key: "split/\(store.workspaceID)/\(outer?.key ?? "")") { [store, outer] action in
             guard action == SDUIClientAction.hideSplit else { return outer?(action) ?? false }
             store.hideAside()
             return true
-        }
+        })
     }
 }
 
@@ -541,11 +541,11 @@ private struct PagePart: View {
                     .background(PaneMarker(slot: chat))
                     .environment(\.barNote, hint(chat))
                     .frame(width: CGFloat(ChatColumn.width(saved: store.chatWidth, limit: Double(width / 2))))
-                    .environment(\.sduiClientAction) { [store, outer] action in
+                    .environment(\.sduiClientAction, ClientAction(key: "chat/\(store.workspaceID)/\(outer?.key ?? "")") { [store, outer] action in
                         guard action == SDUIClientAction.hideChat else { return outer?(action) ?? false }
                         store.hideChat()
                         return true
-                    }
+                    })
             }
         }
     }
@@ -588,7 +588,7 @@ struct NvimPart: View {
             }
         }
         .background(PaneMarker(slot: slot))
-        .onChange(of: router?.pending, initial: true) { claim() }
+        .onFocusPending(router, initial: true) { claim() }
         .onChange(of: instance?.session) { claim() }
         .task(id: root) { await watch() }
     }

@@ -26,6 +26,7 @@ final class LaunchCacheTests: XCTestCase {
             record.kinds = ["agents.main": .transcript]
             record.sidebarWidth = 260
         }
+        cache.flush()
         let relaunched = LaunchCache(url: url, version: "1.0")
         XCTAssertEqual(relaunched.record("ws"), cache.record("ws"))
         XCTAssertEqual(relaunched.recentCount, 3)
@@ -35,6 +36,7 @@ final class LaunchCacheTests: XCTestCase {
         let cache = LaunchCache(url: url, version: "1.0")
         cache.recentCount = 2
         cache.update("ws") { $0.selected = "agents" }
+        cache.flush()
         let upgraded = LaunchCache(url: url, version: "1.1")
         XCTAssertNil(upgraded.record("ws"))
         XCTAssertEqual(upgraded.recentCount, 0)
@@ -47,6 +49,7 @@ final class LaunchCacheTests: XCTestCase {
         cache.plugins(["terminals", "agents"])
         XCTAssertNotNil(cache.record("ws"))
         cache.plugins(["agents"])
+        cache.flush()
         XCTAssertNil(LaunchCache(url: url, version: "1.0").record("ws"))
     }
 
@@ -62,6 +65,7 @@ final class LaunchCacheTests: XCTestCase {
         let container = ContainerRules.togglePad(ContainerRules.split(Container(), .down).0).0
         let cache = LaunchCache(url: url, version: "1.0")
         cache.update("ws") { $0.container = container }
+        cache.flush()
 
         XCTAssertEqual(LaunchCache(url: url, version: "1.0").record("ws")?.container, container)
         XCTAssertNil(try JSONDecoder().decode(LaunchRecord.self, from: JSONEncoder().encode(LaunchRecord())).container)

@@ -328,22 +328,12 @@ final class SwitcherKeyView: NSView {
 @MainActor
 enum WorkspaceThumbnail {
     static func capture(_ window: NSWindow) -> NSImage? {
-        guard let root = window.contentView, let screen = WindowImage.bitmap(window) else { return nil }
+        guard let root = window.contentView, root.bounds.width > 0, root.bounds.height > 0 else { return nil }
         let tile = SwitcherGridView.tile
-        let scale = max(tile.width / root.bounds.width, tile.height / root.bounds.height)
+        let scale = min(1, max(tile.width / root.bounds.width, tile.height / root.bounds.height))
+        guard let rep = WindowImage.bitmap(window, scale: scale) else { return nil }
         let size = NSSize(width: (root.bounds.width * scale).rounded(), height: (root.bounds.height * scale).rounded())
-        let backing = window.backingScaleFactor
-        guard let rep = NSBitmapImageRep(
-            bitmapDataPlanes: nil, pixelsWide: Int(size.width * backing), pixelsHigh: Int(size.height * backing),
-            bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
-            colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
-        ) else { return nil }
         rep.size = size
-        guard let context = NSGraphicsContext(bitmapImageRep: rep) else { return nil }
-        NSGraphicsContext.saveGraphicsState()
-        NSGraphicsContext.current = context
-        screen.draw(in: NSRect(origin: .zero, size: size))
-        NSGraphicsContext.restoreGraphicsState()
         let image = NSImage(size: size)
         image.addRepresentation(rep)
         return image

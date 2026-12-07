@@ -275,7 +275,7 @@ struct CardFocusTarget: ViewModifier {
     @Environment(\.composerFocusSlot) private var slot
 
     func body(content: Content) -> some View {
-        content.onChange(of: router?.pending) {
+        content.onFocusPending(router) {
             guard let slot, router?.take(slot + AgentsKeys.cardSuffix) == true else { return }
             focused.wrappedValue = true
         }
