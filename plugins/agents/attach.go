@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/agent"
 )
 
 var (
@@ -340,8 +341,12 @@ func (a *app) applyConfigs(ctx context.Context, s *session, configs []acp.Sessio
 }
 
 func startConfigs(rec record) []startConfig {
+	model := rec.StartModel
+	if _, ok := agentOf(rec).(agent.ModelAtLaunch); ok {
+		model = ""
+	}
 	return []startConfig{
-		{category: acp.CategoryModel, name: "Model", noun: "model", offered: "Models", value: rec.StartModel},
+		{category: acp.CategoryModel, name: "Model", noun: "model", offered: "Models", value: model},
 		{category: acp.CategoryThoughtLevel, name: "Effort", noun: "effort", offered: "Effort levels", value: rec.StartEffort},
 	}
 }

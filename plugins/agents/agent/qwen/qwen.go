@@ -4,13 +4,15 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
-	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
+	"clubmate/internal/paths"
 	"clubmate/plugins/agents/agent"
 	"clubmate/plugins/agents/agent/npm"
 )
@@ -25,18 +27,35 @@ const (
 	BaseURLEnv    = "CLUBMATE_QWEN_BASE_URL"
 	ModelEnv      = "CLUBMATE_QWEN_MODEL"
 	DefaultsEnv   = "QWEN_CODE_SYSTEM_DEFAULTS_PATH"
+	HomeEnv       = "QWEN_HOME"
 	DefaultURL    = "http://127.0.0.1:8000/v1"
-	DefaultModel  = "trymirai/Qwen4-35B-A3B-S"
+	ModelS        = "trymirai/Qwen4-35B-A3B-S"
+	ModelM        = "trymirai/Qwen4-35B-A3B-M"
+	DefaultModel  = ModelS
 	ContextWindow = 131072
 	label         = "Qwen (local)"
 	askTool       = "ask_user_question"
 	sessionEnv    = "CLUBMATE_AGENT_SESSION"
 	defaultsFile  = "system-defaults.json"
+	homeDir       = "home"
+	goCacheDir    = "gocache"
+	GoCacheEnv    = "GOCACHE"
 	localKey      = "local"
 	probeTimeout  = 3 * time.Second
 )
 
-var npmPackage = npm.Package{Name: Package, Version: Version, Bin: Bin, Label: label}
+var (
+	Models     = []string{ModelS, ModelM}
+	npmPackage = npm.Package{Name: Package, Version: Version, Bin: Bin, Label: label}
+	errNoMirai = errors.New("mirai is not installed: brew install --cask mirai, or the release from github.com/trymirai/uzu")
+	miraiDirs  = []string{".local/bin", "/opt/homebrew/bin", "/usr/local/bin"}
+	Allow      = []string{
+		"Bash(go test *)", "Bash(go vet *)", "Bash(go build *)", "Bash(gofmt *)", "Bash(make lint-tests)",
+		"Bash(git status)", "Bash(git status *)", "Bash(git diff)", "Bash(git diff *)", "Bash(git log)", "Bash(git log *)",
+		"Bash(git show *)", "Bash(git add *)", "Bash(git commit *)",
+		"mcp__clubmate__agents_rename", "mcp__clubmate__backlog_get", "mcp__clubmate__wiki_search",
+	}
+)
 
 type Agent struct{}
 
@@ -49,9 +68,29 @@ func (Agent) Scope() agent.Scope         { return agent.PerSession }
 func (Agent) Auth() agent.Auth           { return agent.Auth{} }
 func (Agent) ToolNames() agent.ToolNames { return agent.ToolNames{Ask: askTool} }
 func (Agent) InstallSize() string        { return "about 270 MB" }
+func (Agent) AgentOnly()                 {}
+func (Agent) ModelAtLaunch()             {}
 
 func (Agent) Installed(stateDir string) bool {
 	return npm.Installed(filepath.Join(stateDir, Dir), npmPackage)
+}
+
+func (Agent) Start(stateDir string) {
+	server.Adopt(filepath.Join(stateDir, Dir))
+}
+
+func (Agent) Unavailable(env []string) string {
+	url, model := endpoint(env)
+	if url != DefaultURL {
+		return ""
+	}
+	if Mirai(env) == "" {
+		return label + " can't run: " + errNoMirai.Error()
+	}
+	if !Downloaded(envValue(env, "HOME"), model) {
+		return fmt.Sprintf("%s can't run: the model %s is not downloaded; run: mirai --model %s -m hi", label, model, model)
+	}
+	return ""
 }
 
 type ServerError struct {
@@ -61,28 +100,56 @@ type ServerError struct {
 }
 
 func (e ServerError) Error() string {
-	return fmt.Sprintf("Qwen needs a local model server at %s (%v); start it with: mirai server --model %s", e.URL, e.Err, e.Model)
+	return fmt.Sprintf("Qwen needs a local model server at %s for %s: %v", e.URL, e.Model, e.Err)
 }
 
 func (e ServerError) Unwrap() error { return e.Err }
 
 func (Agent) Launch(ctx context.Context, in agent.LaunchInput) (agent.Launch, error) {
 	url, model := endpoint(in.Env)
+	if in.Model != "" {
+		model = in.Model
+	}
+	if url == DefaultURL && !slices.Contains(Models, model) {
+		return agent.Launch{}, fmt.Errorf("qwen offers the models %s, not %s", strings.Join(Models, ", "), model)
+	}
+	dir := filepath.Join(in.StateDir, Dir)
+	home := filepath.Join(dir, homeDir)
 	env := agent.DropEnv(in.Env, openAIVars(in.Env)...)
 	for k, v := range in.SessionEnv {
 		env = append(agent.DropEnv(env, k), k+"="+v)
 	}
-	defaults, err := writeDefaults(filepath.Join(in.StateDir, Dir))
+	defaults, err := writeDefaults(dir)
 	if err != nil {
 		return agent.Launch{}, err
 	}
-	env = append(agent.DropEnv(env, DefaultsEnv), DefaultsEnv+"="+defaults)
+	for _, d := range append([]string{home}, lockedDirs(home)...) {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			return agent.Launch{}, err
+		}
+	}
+	cache := filepath.Join(dir, goCacheDir)
+	if err := os.MkdirAll(cache, 0o755); err != nil {
+		return agent.Launch{}, err
+	}
+	env = append(agent.DropEnv(env, DefaultsEnv, HomeEnv, GoCacheEnv), DefaultsEnv+"="+defaults, HomeEnv+"="+home, GoCacheEnv+"="+cache)
 	if in.Command != "" {
 		return agent.Launch{Argv: []string{in.Command}, Env: env}, nil
 	}
-	if err := probe(ctx, url); err != nil {
-		return agent.Launch{}, ServerError{URL: url, Model: model, Err: err}
+	release, err := server.Acquire(ctx, dir, url, model, env)
+	if err != nil {
+		return agent.Launch{}, err
 	}
+	l, err := launch(ctx, in, dir, home, url, model, env)
+	if err != nil {
+		release()
+		return agent.Launch{}, err
+	}
+	l.Release = release
+	return l, nil
+}
+
+func launch(ctx context.Context, in agent.LaunchInput, dir, home, url, model string, env []string) (agent.Launch, error) {
 	node, err := npm.Node(ctx, MinNode, label)
 	if err != nil {
 		return agent.Launch{}, err
@@ -90,29 +157,57 @@ func (Agent) Launch(ctx context.Context, in agent.LaunchInput) (agent.Launch, er
 	env = npm.WithPathDir(env, filepath.Dir(node))
 	ictx, cancel := context.WithTimeout(ctx, npm.InstallTimeout)
 	defer cancel()
-	script, err := npm.Install(ictx, filepath.Join(in.StateDir, Dir), npmPackage, env, in.Installing)
+	script, err := npm.Install(ictx, dir, npmPackage, env, in.Installing)
 	if err != nil {
 		return agent.Launch{}, err
 	}
-	return agent.Launch{Argv: append([]string{node, script}, Args(url, model)...), Env: env}, nil
+	runtime, err := paths.Resolve()
+	if err != nil {
+		return agent.Launch{}, err
+	}
+	box, err := sandboxFor(ctx, in.Root, home, url, runtime.Runtime, env)
+	if err != nil {
+		return agent.Launch{}, err
+	}
+	profile, err := writeFile(dir, profileFile, []byte(Profile))
+	if err != nil {
+		return agent.Launch{}, err
+	}
+	return agent.Launch{Argv: box.Wrap(profile, append([]string{node, script}, Args(url, model)...)), Env: env}, nil
 }
 
 func Args(url, model string) []string {
 	return []string{"--acp", "--auth-type", "openai", "--openai-base-url", url, "--openai-api-key", localKey, "--model", model, "--approval-mode", "auto-edit"}
 }
 
-func endpoint(env []string) (string, string) {
-	var url, model string
-	for _, kv := range env {
-		k, v, _ := strings.Cut(kv, "=")
-		switch k {
-		case BaseURLEnv:
-			url = v
-		case ModelEnv:
-			model = v
+func Mirai(env []string) string {
+	home := envValue(env, "HOME")
+	for _, d := range append(filepath.SplitList(envValue(env, "PATH")), miraiDirs...) {
+		if d == "" {
+			continue
+		}
+		if !filepath.IsAbs(d) {
+			d = filepath.Join(home, d)
+		}
+		p := filepath.Join(d, "mirai")
+		if info, err := os.Stat(p); err == nil && info.Mode().Perm()&0o111 != 0 {
+			return p
 		}
 	}
-	return strings.TrimSuffix(cmp.Or(url, DefaultURL), "/"), cmp.Or(model, DefaultModel)
+	return ""
+}
+
+func Downloaded(home, model string) bool {
+	v, ok := variant(model)
+	if !ok || home == "" {
+		return false
+	}
+	matches, _ := filepath.Glob(filepath.Join(home, ".cache", "mirai", "models", "mirai", "*qwen4-35b-a3b-mirai-mirai-"+v+"-*", "*", "config.json"))
+	return len(matches) > 0
+}
+
+func endpoint(env []string) (string, string) {
+	return strings.TrimSuffix(cmp.Or(envValue(env, BaseURLEnv), DefaultURL), "/"), cmp.Or(envValue(env, ModelEnv), DefaultModel)
 }
 
 func openAIVars(env []string) []string {
@@ -127,11 +222,12 @@ func openAIVars(env []string) []string {
 
 func Defaults() map[string]any {
 	return map[string]any{
-		"model":     map[string]any{"generationConfig": map[string]any{"contextWindowSize": ContextWindow}},
-		"context":   map[string]any{"fileName": []string{"QWEN.md", "AGENTS.md", "CLAUDE.md"}},
-		"privacy":   map[string]any{"usageStatisticsEnabled": false},
-		"telemetry": map[string]any{"enabled": false},
-		"general":   map[string]any{"enableAutoUpdate": false},
+		"model":       map[string]any{"generationConfig": map[string]any{"contextWindowSize": ContextWindow}},
+		"context":     map[string]any{"fileName": []string{"QWEN.md", "AGENTS.md", "CLAUDE.md"}},
+		"permissions": map[string]any{"allow": Allow},
+		"privacy":     map[string]any{"usageStatisticsEnabled": false},
+		"telemetry":   map[string]any{"enabled": false},
+		"general":     map[string]any{"enableAutoUpdate": false},
 	}
 }
 
@@ -140,10 +236,14 @@ func writeDefaults(dir string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	return writeFile(dir, defaultsFile, raw)
+}
+
+func writeFile(dir, name string, raw []byte) (string, error) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err
 	}
-	path := filepath.Join(dir, defaultsFile)
+	path := filepath.Join(dir, name)
 	tmp := path + ".tmp"
 	if err := os.WriteFile(tmp, raw, 0o644); err != nil {
 		return "", err
@@ -151,24 +251,10 @@ func writeDefaults(dir string) (string, error) {
 	return path, os.Rename(tmp, path)
 }
 
-func probe(ctx context.Context, url string) error {
-	ctx, cancel := context.WithTimeout(ctx, probeTimeout)
-	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url+"/models", nil)
-	if err != nil {
-		return err
-	}
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("GET /models: %s", resp.Status)
-	}
-	return nil
-}
-
 func (Agent) Session(in agent.SessionInput) agent.SessionParams {
 	return agent.SessionParams{McpEnv: map[string]string{sessionEnv: in.RecordID}}
+}
+
+func lockedDirs(home string) []string {
+	return []string{filepath.Join(home, "skills"), filepath.Join(home, "memories"), filepath.Join(home, "extensions"), filepath.Join(home, "agents")}
 }

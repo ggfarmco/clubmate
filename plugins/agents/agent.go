@@ -40,6 +40,7 @@ type launch struct {
 	env        []string
 	mcp        []acp.McpServer
 	registered bool
+	release    func()
 }
 
 type agentProc struct {
@@ -461,5 +462,11 @@ func subagentOf(params json.RawMessage) string {
 func closeAll(files ...*os.File) {
 	for _, f := range files {
 		f.Close()
+	}
+}
+
+func (l launch) done() {
+	if l.release != nil {
+		l.release()
 	}
 }

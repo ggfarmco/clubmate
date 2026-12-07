@@ -40,6 +40,7 @@ var (
 	errRepoName   = errors.New("a repo child needs a slug or a branch")
 	errRepoOnly   = errors.New("slug and base go with repo: pass repo, the workspace folder this child works in, after declaring it in your task with agents_task")
 	errRepoBase   = errors.New("base is default or empty")
+	errAgentOnly  = errors.New("only an agent session may start this agent, as its child")
 	errRepoTask   = errors.New("this repo is not in your task: declare it with agents_task first (slug, repos with path, order, landsBy and source), then start its child")
 )
 
@@ -388,6 +389,14 @@ func (a *app) startAgent(workspaceID, from string, args newArgs) (agent.Agent, e
 	}
 	if _, ok := ag.(agent.Service); ok {
 		return ag, nil
+	}
+	if _, only := ag.(agent.AgentOnly); only {
+		if _, err := a.lookup(workspaceID, from); err != nil {
+			return nil, fmt.Errorf("%w: %s", errAgentOnly, ag.Label())
+		}
+	}
+	if why := unavailable(id); why != "" {
+		return nil, errors.New(why)
 	}
 	for _, arg := range []struct {
 		name string

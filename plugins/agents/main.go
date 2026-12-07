@@ -184,6 +184,11 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 	}
 	a.notes = newNotifier(h, a.stateDir)
 	a.catalog = newCatalog(a.stateDir)
+	for _, id := range agent.IDs() {
+		if s, ok := agentByID(id).(agent.Starter); ok {
+			s.Start(a.stateDir)
+		}
+	}
 	a.sendHold = envDelay(sendHoldEnv, 0)
 	a.rechecks = recheckDelays(envDelay(recheckEnv, 0))
 	a.trustPoll = envDelay(trustPollEnv, trustPollDefault)

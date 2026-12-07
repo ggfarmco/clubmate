@@ -94,12 +94,13 @@ func TestAgentListWordsDefaultAndGatedRepo(t *testing.T) {
 		} `json:"agents"`
 	}
 	require.NoError(t, f.run(t, workspace, "agents.models", map[string]any{"root": repo}, &out))
-	require.Len(t, out.Agents, 3)
+	require.Len(t, out.Agents, 2)
 	require.Empty(t, out.Agents[1].Blocked)
 
 	f.addContainsGate(t, workspace, repo, "Bash", "rm")
 
-	require.NoError(t, f.run(t, workspace, "agents.models", map[string]any{"root": repo}, &out))
+	caller := f.newSession(t, workspace)
+	require.NoError(t, f.runAs(t, workspace, caller, "agents.models", map[string]any{"root": repo}, &out))
 
 	require.Len(t, out.Agents, 3)
 	assert.Equal(t, "claude", out.Agents[0].Agent)
@@ -112,6 +113,11 @@ func TestAgentListWordsDefaultAndGatedRepo(t *testing.T) {
 	assert.Equal(t, "Codex can't run here: this repo has Tool call gates", out.Agents[1].Blocked)
 	assert.Equal(t, "qwen", out.Agents[2].Agent)
 	assert.Equal(t, "Qwen (local) can't run here: this repo has Tool call gates", out.Agents[2].Blocked)
+
+	require.NoError(t, f.run(t, workspace, "agents.models", map[string]any{"root": repo}, &out))
+	assert.Len(t, out.Agents, 2)
+	require.NoError(t, f.runAs(t, workspace, caller, "agents.models", map[string]any{"root": repo}, &out))
+	assert.Len(t, out.Agents, 3)
 }
 
 func TestRowCarriesAgentWordsAndNoTileOrModel(t *testing.T) {

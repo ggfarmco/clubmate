@@ -86,12 +86,13 @@ func (a *app) startProc(ctx context.Context, rec record) (*agentProc, error) {
 		return nil, fmt.Errorf("%w: %s", errUnknownAgent, id)
 	}
 	env := a.processEnv(ctx, ag, rec)
-	l, err := launcherFor(context.WithoutCancel(ctx), a.stateDir, ag, workspace, root, env, a.installingFor(ag.ID()))
+	l, err := launcherFor(context.WithoutCancel(ctx), a.stateDir, ag, workspace, root, rec.StartModel, env, a.installingFor(ag.ID()))
 	if err != nil {
 		return nil, err
 	}
 	p, err := startProc(l, id, root, a.procExited, a.usage.observe)
 	if err != nil {
+		l.done()
 		return nil, err
 	}
 	p.sessionEnv = env
@@ -134,6 +135,7 @@ func (a *app) registerProc(ctx context.Context, p *agentProc, workspace string) 
 }
 
 func (a *app) procExited(p *agentProc, reason string) {
+	p.launch.done()
 	a.groups.remove(p.pgid)
 	a.mu.Lock()
 	delete(a.live, p)
