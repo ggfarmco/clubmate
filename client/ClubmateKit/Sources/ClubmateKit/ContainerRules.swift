@@ -62,6 +62,17 @@ public enum ContainerRules {
         return (next, nil)
     }
 
+    public static func tabIndex(key: Int, count: Int) -> Int? {
+        guard count > 0, (1...9).contains(key) else { return nil }
+        if key == 9 { return count - 1 }
+        return key <= count ? key - 1 : nil
+    }
+
+    public static func tabKey(index: Int, count: Int) -> Int? {
+        guard (0..<count).contains(index) else { return nil }
+        return index < 8 ? index + 1 : index == count - 1 ? 9 : nil
+    }
+
     public static func stepTab(_ container: Container, by delta: Int) -> (Container, ContainerNote?) {
         let count = container.tabs.count
         return goToTab(container, ((container.front + delta) % count + count) % count)

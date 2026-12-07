@@ -61,9 +61,9 @@ public enum AppShortcuts {
     public static let partDown = Shortcut("app.part-down", ["cmd+opt+shift+down"], "Part below")
     public static let newTab = Shortcut("app.new-tab", ["cmd+t"], "New, empty tab")
     public static let closeTab = Shortcut("app.close-tab", ["cmd+shift+w"], "Close the tab in front; on the only tab it leaves one empty tab")
-    public static let goToTab = Shortcut("app.go-to-tab", ["⌥⌘1…⌥⌘9"], "Go to tab N")
-    public static let previousTab = Shortcut("app.previous-tab", ["cmd+opt+["], "Previous tab")
-    public static let nextTab = Shortcut("app.next-tab", ["cmd+opt+]"], "Next tab")
+    public static let goToTab = Shortcut("app.go-to-tab", ["⌘1…⌘9"], "Go to tab N; ⌘9 the last tab")
+    public static let previousTab = Shortcut("app.previous-tab", ["cmd+shift+["], "Previous tab")
+    public static let nextTab = Shortcut("app.next-tab", ["cmd+shift+]"], "Next tab")
     public static let splitRight = Shortcut("app.split-right", ["cmd+opt+\\"], "Split the part with the keys: a new, empty part at the right")
     public static let splitDown = Shortcut("app.split-down", ["cmd+opt+shift+\\"], "Split the part with the keys: a new, empty part below")
     public static let zoom = Shortcut("app.zoom", ["cmd+opt+return"], "Zoom the part with the keys, and back")
@@ -76,7 +76,7 @@ public enum AppShortcuts {
     public static let fontIncrease = Shortcut("app.font-increase", ["cmd+=", "⌘+"], "Increase font size where focus is")
     public static let fontDecrease = Shortcut("app.font-decrease", ["cmd+-"], "Decrease font size where focus is")
     public static let fontReset = Shortcut("app.font-reset", ["cmd+0"], "Reset font size where focus is")
-    public static let dockSlot = Shortcut("app.dock-slot", ["⌘1…⌘9"], "Nth plugin in the dock, More counted; the keys go to its tree")
+    public static let dockSlot = Shortcut("app.dock-slot", ["⌥⌘1…⌥⌘9"], "Nth plugin in the dock, More counted; the keys go to its tree, a drawer while the sidebar is hidden")
     public static let nextWorkspace = Shortcut("app.next-workspace", ["ctrl+cmd+right"], "Next workspace")
     public static let previousWorkspace = Shortcut("app.previous-workspace", ["ctrl+cmd+left"], "Previous workspace")
     public static let nextSession = Shortcut("app.next-session", ["ctrl+cmd+down"], "Next agent session")
@@ -94,11 +94,11 @@ public enum AppShortcuts {
     public static let showLog = Shortcut("app.show-log", ["cmd+l"], "Show the core log", when: "Core slow to start or didn't start")
 
     public static func dockSlot(_ index: Int) -> String {
-        "cmd+\(index)"
+        "cmd+opt+\(index)"
     }
 
     public static func goToTab(_ index: Int) -> String {
-        "cmd+opt+\(index)"
+        "cmd+\(index)"
     }
 
     public static func jumpSession(_ index: Int) -> String {

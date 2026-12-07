@@ -129,6 +129,7 @@ struct WorkspaceView: View {
                     .agentsSessionKeys(active: section == AgentsSection.id || store.selectedSection == AgentsSection.id) { [session, app] in
                         session.show(AgentsSection.last(section: AgentsSection.id, commands: app.commands))
                     }
+                    .keyHints()
             } else if let placeholder {
                 EmptyNodeView(text: placeholder)
             }

@@ -88,7 +88,7 @@ func TestRestartKeepsContainer(t *testing.T) {
 	in.key("cmd+t")
 	in.key("cmd+opt+shift+\\")
 	in.partCount(2)
-	in.key("cmd+opt+1")
+	in.key("cmd+1")
 	in.key("cmd+j")
 	in.key("cmd+opt+\\")
 	in.partCount(2)

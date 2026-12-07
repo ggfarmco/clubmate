@@ -152,13 +152,13 @@ final class StoresTests: XCTestCase {
         try await second.start()
         for width in 1...20 {
             first.sidebarWidth = Double(width)
-            second.sidebarHidden["s\(width)"] = true
+            second.sidebarHidden = width.isMultiple(of: 2)
         }
         await first.stop()
         await second.stop()
         let state = try await client.uiStateGet(workspaceID: workspace.id)?.objectValue
         XCTAssertEqual(state?["sidebarWidth"], .number(20))
-        XCTAssertEqual(state?["sidebarHidden"]?.objectValue?.count, 20)
+        XCTAssertEqual(state?["sidebarHidden"], .bool(true))
         await client.close()
     }
 
@@ -275,16 +275,23 @@ final class StoresTests: XCTestCase {
         let workspace = try await client.createWorkspace(name: "demo")
         let first = WorkspaceUIStore(client: client, workspaceID: workspace.id)
         try await first.start()
-        XCTAssertEqual(first.sidebarHidden, [:])
-        first.sidebarHidden["terminals"] = true
+        XCTAssertFalse(first.sidebarHidden)
+        first.sidebarHidden = true
         await first.stop()
         let state = try await client.uiStateGet(workspaceID: workspace.id)
-        XCTAssertEqual(state?.objectValue?["sidebarHidden"], .object(["terminals": .bool(true)]))
+        XCTAssertEqual(state?.objectValue?["sidebarHidden"], .bool(true))
 
         let second = WorkspaceUIStore(client: client, workspaceID: workspace.id)
         try await second.start()
-        XCTAssertEqual(second.sidebarHidden, ["terminals": true])
+        XCTAssertTrue(second.sidebarHidden)
         await second.stop()
+
+        try await client.uiStatePatch(workspaceID: workspace.id, key: "sidebarHidden", value: .object(["terminals": .bool(true), "agents": .bool(false)]))
+        let migrated = WorkspaceUIStore(client: client, workspaceID: workspace.id)
+        try await migrated.start()
+        XCTAssertEqual(migrated.selectedSection, "terminals")
+        XCTAssertTrue(migrated.sidebarHidden)
+        await migrated.stop()
         await client.close()
     }
 
@@ -298,7 +305,7 @@ final class StoresTests: XCTestCase {
         XCTAssertNil(store.sidebarSlot)
         store.toggleSidebar()
         XCTAssertEqual(store.sidebarSlot, AgentsSection.sidebarSlot)
-        XCTAssertEqual(store.sidebarHidden, [:])
+        XCTAssertFalse(store.sidebarHidden)
         store.closeDrawer()
         XCTAssertNil(store.sidebarSlot)
         store.revealSidebar(AgentsSection.id)
@@ -328,9 +335,18 @@ final class StoresTests: XCTestCase {
 
         XCTAssertEqual(store.sidebarSlot, AgentsSection.sidebarSlot)
         XCTAssertTrue(store.sidebarDrawer)
+        store.selectedSection = "terminals"
+        store.focusSidebar()
+        XCTAssertEqual(store.sidebarSlot, "terminals.sidebar")
+        XCTAssertTrue(store.drawerOpen)
+        store.change(ContainerRules.newTab(store.container))
+        XCTAssertFalse(store.drawerOpen)
+        XCTAssertNil(store.sidebarSlot)
+
+        store.focusSidebar()
         store.toggleSidebar()
         XCTAssertFalse(store.sidebarDrawer)
-        XCTAssertEqual(store.sidebarSlot, AgentsSection.sidebarSlot)
+        XCTAssertEqual(store.sidebarSlot, "terminals.sidebar")
         await store.stop()
         await client.close()
     }
@@ -459,7 +475,7 @@ final class StoresTests: XCTestCase {
         try await waitUntil { store.togglesSidebar }
         XCTAssertFalse(store.togglesChat)
         store.toggleSidebar()
-        XCTAssertEqual(store.sidebarHidden, ["terminals": true])
+        XCTAssertTrue(store.sidebarHidden)
         XCTAssertNil(store.sidebarSlot)
         XCTAssertEqual(store.chatHidden, [:])
 
@@ -561,11 +577,13 @@ final class StoresTests: XCTestCase {
         XCTAssertEqual(store.focusRequest?.slot, "terminals.sidebar.field")
 
         store.toggleSidebar()
+        let held = store.focusRequest
         store.selectedSection = "echo"
-        let echo = store.focusRequest
-        XCTAssertEqual(echo?.slot, "echo.sidebar")
+        XCTAssertEqual(store.focusRequest, held)
+        store.toggleSidebar()
         store.selectedSection = "terminals"
-        XCTAssertEqual(store.focusRequest, echo)
+        store.selectedSection = "echo"
+        XCTAssertEqual(store.focusRequest?.slot, "echo.sidebar")
 
         store.requestFocus(section: "echo", slot: "echo.sidebar")
         XCTAssertEqual(store.focusRequest?.slot, "echo.sidebar")

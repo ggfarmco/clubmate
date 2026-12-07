@@ -27,7 +27,7 @@ struct Dock: View {
             Spacer(minLength: 0)
             ForEach(shown, id: \.self) { id in
                 if let plugin = plugin(id) {
-                    DockSlot(plugin: plugin, picked: id == picked, attention: attention.contains(id)) { pick(id) }
+                    DockSlot(plugin: plugin, picked: id == picked, attention: attention.contains(id), key: order.firstIndex(of: id).flatMap { $0 < 9 ? $0 + 1 : nil }) { pick(id) }
                         .environment(\.sduiParent, "dock")
                         .contextMenu {
                             Button("Move to More") { update(DockModel.moveToMore(id, in: dock)) }
@@ -167,10 +167,12 @@ private struct DockSlot: View {
     let plugin: SectionInfo
     let picked: Bool
     let attention: Bool
+    let key: Int?
     let action: () -> Void
 
     @State private var hovering = false
     @Environment(\.theme) private var theme
+    @Environment(\.keyHint) private var keyHint
 
     var body: some View {
         Button(action: action) {
@@ -185,12 +187,15 @@ private struct DockSlot: View {
                 .overlay(alignment: .bottom) {
                     if picked { theme.accent.frame(height: 2) }
                 }
+                .overlay(alignment: .bottomTrailing) {
+                    if keyHint == .dock, let key { DigitCap(digit: key) }
+                }
                 .contentShape(Rectangle())
                 .testRow(plugin.id, label: plugin.title, selected: picked)
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
-        .help(plugin.title)
+        .help(key.map { "\(plugin.title) ⌥⌘\($0)" } ?? plugin.title)
         .accessibilityLabel(attention ? "\(plugin.title), needs you" : plugin.title)
     }
 }
@@ -215,6 +220,22 @@ private struct DockButton: View {
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
         .help(help)
+    }
+}
+
+private struct DigitCap: View {
+    let digit: Int
+
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        Text("\(digit)")
+            .font(.system(size: 9, weight: .bold))
+            .foregroundStyle(theme.foreground)
+            .frame(width: 12, height: 12)
+            .background(RoundedRectangle(cornerRadius: 3, style: .continuous).fill(theme.surface3))
+            .overlay(RoundedRectangle(cornerRadius: 3, style: .continuous).strokeBorder(theme.borderStrong, lineWidth: 1))
+            .testNode("digit", role: "hint", label: "\(digit)")
     }
 }
 

@@ -74,11 +74,11 @@ The SG boards are new. SF-1…SF-6 were edited in place on the same day: the old
 - **Hold:** while the pointer is over the sidebar, a change that would move rows waits; the search field shows "N to show".
 - **Docked rows:** Service, Land gates, Graphs. They unfold upward. "2 asking" and "1 to trust" use warning ink; "1 in line" and counts are muted. A 1 pt rule sits between the docked rows and the dock; a second one above the docked rows only when the tree is cut.
 - **Short window:** header, block, docked rows and dock stay; the tree scrolls.
-- **Dock:** workspace switcher (with the unread count of the other workspaces), plugin slots (at most 3 at 200 pt, 4 at 256, 6 at 320), "⋯ More" (no New: removed 6 Dec 2026, the user: «+ снизу я бы тоже убрать»; ⌘N stays). ⌘1…⌘9 pick the Nth plugin in dock order, More included. A pick changes only the sidebar.
+- **Dock:** workspace switcher (with the unread count of the other workspaces), plugin slots (at most 3 at 200 pt, 4 at 256, 6 at 320), "⋯ More" (no New: removed 6 Dec 2026, the user: «+ снизу я бы тоже убрать»; ⌘N stays). ⌥⌘1…⌥⌘9 pick the Nth plugin in dock order, More included (⌘1…⌘9 until 7 Dec 2026, now tabs: `design/features/tab-keys/rules.md`). A pick changes only the sidebar.
 - **Dock name (SH-dock-name-1, -2; decision 8):** "name first, middle cut". Order: switcher at the left, it hugs the name; the free room sits between ⌄ and the first slot; the slots and More sit at the right edge. A slot goes into More (from the end) only when that shows the whole name; Agents and nvim always stay (at least 2 slots). When the whole name does not fit even with 2 slots, keep the most slots that give the name at least 10 cells (66 pt), else 2, and cut the name in the middle: "taxo…-2026" (the tail keeps the last word after `-` `_` `.` or a space when it is at most 2/3 of the cells, else the last half). Under 10 cells: end cut. The slot count can change when the workspace changes.
   - Numbers: switcher 28 pt high, radius 6, padding 0 4 0 6: dot 8 · 6 · name · 4 · [capsule 16 · 4] · ⌄ 9, fixed part 37 pt (57 with the unread capsule); 2 pt to the first slot; More 26 × 28, 2 pt after the last slot, shown only while a plugin is in it (dc128962e). room(k) = (sidebar − 14) − 28 · (k + (More shown ? 1 : 0)) − the switcher without the name (37, 57 with the unread capsule). Measure the name with the real font (the board counts 6.6 pt per cell at 11 pt).
   - Tooltip after 0.5 s, also when the name is not cut: the full name; "N unread in other workspaces" when N > 0; "Switch workspace ⌃⌘W". The VoiceOver label always has the full name. Hover: `hover` fill on the switcher.
-  - The open plugin is in More: More gets the 2 pt accent line, the More menu marks the plugin; the slot order does not change. ⌘1…⌘9 and ⌃⌘W do not change.
+  - The open plugin is in More: More gets the 2 pt accent line, the More menu marks the plugin; the slot order does not change. ⌥⌘1…⌥⌘9 and ⌃⌘W do not change.
 
 ## Worktree row (SG-4)
 
@@ -145,7 +145,7 @@ Also ruled: picking a plugin in the dock puts the keys in its tree, Esc gives th
 |---|---|---|
 | ⌘J | Scratch screen and back; menu key | changed |
 | ⇧⌘J | Switch Popup Focus | changed |
-| ⌘1…⌘9 | Nth plugin in dock order, More included; opens the drawer when the sidebar is hidden | changed |
+| ⌥⌘1…⌥⌘9 | Nth plugin in dock order, More included; opens the drawer when the sidebar is hidden (moved from ⌘1…⌘9 on 7 Dec 2026, `design/features/tab-keys/rules.md`) | changed |
 | ⌘N | New session in the selected session's worktree; the plugin's "new" while its tree has the keys | changed |
 | ⌘W | See the model | changed |
 | ⌘B | Scratch: the three steps; Wiki chat as today | changed |

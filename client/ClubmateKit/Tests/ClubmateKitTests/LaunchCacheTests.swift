@@ -72,7 +72,7 @@ final class LaunchCacheTests: XCTestCase {
         record.sections = [LaunchSection(id: "terminals", title: "Terminals", icon: ""), LaunchSection(id: "lazygit", title: "lazygit", icon: "", sidebar: false)]
         XCTAssertTrue(record.sidebarShown("terminals"))
         XCTAssertFalse(record.sidebarShown("lazygit"))
-        record.sidebarHidden = ["terminals": true]
+        record.hidden = true
         XCTAssertFalse(record.sidebarShown("terminals"))
     }
 

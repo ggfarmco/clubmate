@@ -143,7 +143,7 @@ gf, ⌘D Full diff, ⌘R Open review, an offer card and the file and review chip
 - Each tab keeps its pad and whether it is shown: go to another tab and back, and its pad is there as you left it. A new tab has an empty, hidden pad; closing a tab closes its pad.
 - It starts empty, with the same list as an empty part, and keeps what the user puts there. It splits as a tab does (at most 4 parts).
 - While it is in front: the tabs are dim (tiles only) and a raised capsule "Scratch pad · ⌘J back" sits next to them. Only its parts take a drop.
-- A click on the tab under the pad (or ⌥⌘ and its number) hides the pad. A click on another tab, ⌥⌘[ ⌥⌘], ⌘T and ⇧⌘W go to that tab and leave this tab's pad as it is.
+- A click on the tab under the pad (or ⌘ and its number) hides the pad. A click on another tab, ⇧⌘[ ⇧⌘], ⌘T and ⇧⌘W go to that tab and leave this tab's pad as it is.
 - ⌘I and ⌘\ act on the session in the part with the keys.
 
 ## nvim sidebar
@@ -177,8 +177,8 @@ One part at a time, at full width; the glyph tiles of the tab in front are the s
 |---|---|---|
 | ⌘T | New, empty tab | new |
 | ⇧⌘W | Close the tab in front; on the only tab it leaves one empty tab | new |
-| ⌥⌘1…⌥⌘9 | Go to tab N | new |
-| ⌥⌘[ ⌥⌘] | Previous, next tab (each tab keeps its own pad) | new |
+| ⌘1…⌘9 | Go to tab N, ⌘9 the last tab (was ⌥⌘1…⌥⌘9 until 7 Dec 2026, `design/features/tab-keys/rules.md`) | new |
+| ⇧⌘[ ⇧⌘] | Previous, next tab (each tab keeps its own pad; was ⌥⌘[ ⌥⌘]) | new |
 | ⌥⌘\ | Split right | new |
 | ⌥⇧⌘\ | Split down | new |
 | ⌥⌘↩ | Zoom the part with the keys, and back | new |
@@ -194,7 +194,7 @@ One part at a time, at full width; the glyph tiles of the tab in front are the s
 | ↑ ↓, ⌃N ⌃P, ↩, ⎋, letters | In an empty part's list, as in ⌘K: move, show or start, clear the filter, filter | in use, same meaning |
 | ⌥⌘⌫ | Close the activity; every view of it goes | in use, same meaning |
 | ⌥⌘↑ ⌥⌘↓ | In a session: transcript, composer | in use, same meaning |
-| ⌘1…⌘9 | Pick the Nth dock plugin | in use, same meaning |
+| ⌥⌘1…⌥⌘9 | Pick the Nth dock plugin (was ⌘1…⌘9) | changed |
 | ⌃⌘S | Sidebar, or the drawer | in use, same meaning |
 | ⌘I, ⌘\ | Context; aside: for the session in the part with the keys | in use, same meaning |
 | ⇧⌥⌘T | One more terminal on the worktree of the part with the keys | changed |

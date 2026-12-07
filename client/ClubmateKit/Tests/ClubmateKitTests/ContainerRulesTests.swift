@@ -176,6 +176,13 @@ final class ContainerRulesTests: XCTestCase {
         XCTAssertEqual(ContainerRules.stepTab(ContainerRules.goToTab(container, 0).0, by: -1).0.front, 2)
     }
 
+    func testDigitKeysGoToTabsAndNineToTheLast() {
+        XCTAssertEqual((1...9).map { ContainerRules.tabIndex(key: $0, count: 3) }, [0, 1, 2, nil, nil, nil, nil, nil, 2])
+        XCTAssertEqual((0..<3).map { ContainerRules.tabKey(index: $0, count: 3) }, [1, 2, 3])
+        XCTAssertEqual(ContainerRules.tabKey(index: 8, count: 9), 9)
+        XCTAssertEqual(ContainerRules.tabIndex(key: 9, count: 0), nil)
+    }
+
     func testEachTabKeepsItsOwnPad() {
         let first = ContainerRules.togglePad(tab(a)).0
         let padded = ContainerRules.fill(first, activity: wiki, in: first.active.keys!).0

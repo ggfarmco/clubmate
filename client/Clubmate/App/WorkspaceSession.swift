@@ -202,6 +202,11 @@ final class WorkspaceSession {
         flash(store.change(rule(store.container)))
     }
 
+    func goToTab(_ key: Int) {
+        guard let store, let index = ContainerRules.tabIndex(key: key, count: store.container.tabs.count) else { return }
+        container { ContainerRules.goToTab($0, index) }
+    }
+
     func closeTab() {
         guard let store else { return }
         flash(store.closeTab(store.container.front))

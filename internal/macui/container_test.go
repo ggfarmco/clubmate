@@ -106,13 +106,23 @@ func TestTabsNewCloseGoTo(t *testing.T) {
 		return len(w.tabs()) == 3 && f != nil && f.ID == "tab#3"
 	})
 
-	in.key("cmd+opt+1")
-	in.eventually("cmd+opt+1 brings tab 1 in front", func() bool {
+	in.key("cmd+1")
+	in.eventually("cmd+1 brings tab 1 in front", func() bool {
 		f := in.snapshot().main().frontTab()
 		return f != nil && f.ID == "tab#1"
 	})
-	in.key("cmd+opt+]")
-	in.eventually("cmd+opt+] goes to the next tab", func() bool {
+	in.key("cmd+shift+]")
+	in.eventually("cmd+shift+] goes to the next tab", func() bool {
+		f := in.snapshot().main().frontTab()
+		return f != nil && f.ID == "tab#2"
+	})
+	in.key("cmd+9")
+	in.eventually("cmd+9 goes to the last tab", func() bool {
+		f := in.snapshot().main().frontTab()
+		return f != nil && f.ID == "tab#3"
+	})
+	in.key("cmd+shift+[")
+	in.eventually("cmd+shift+[ goes to the previous tab", func() bool {
 		f := in.snapshot().main().frontTab()
 		return f != nil && f.ID == "tab#2"
 	})
@@ -212,7 +222,7 @@ func TestSameSessionInTwoTabs(t *testing.T) {
 		w := in.snapshot().main()
 		return w.partOf(activity) != nil && w.has(s.ID+"/composer/0")
 	})
-	in.key("cmd+opt+1")
+	in.key("cmd+1")
 	in.eventually("tab 1 still shows it", func() bool {
 		w := in.snapshot().main()
 		f := w.frontTab()

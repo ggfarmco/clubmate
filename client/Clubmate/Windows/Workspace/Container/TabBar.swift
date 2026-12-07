@@ -103,8 +103,21 @@ private struct TabCapsule: View {
     @State private var hovering = false
     @State private var target = false
     @Environment(\.theme) private var theme
+    @Environment(\.keyHint) private var keyHint
 
     private static let tiles = 4
+
+    private var key: Int? {
+        ContainerRules.tabKey(index: index, count: store.container.tabs.count)
+    }
+
+    private var digit: Int? {
+        keyHint == .tabs && !dim ? key : nil
+    }
+
+    private var keyLabel: String {
+        key.map { "⌘\($0)" } ?? ""
+    }
 
     var body: some View {
         let parts = tab.layout.parts
@@ -112,7 +125,7 @@ private struct TabCapsule: View {
         HStack(spacing: theme.spacing.m) {
             HStack(spacing: -GlyphTile.overlap) {
                 ForEach(Array(parts.prefix(Self.tiles).enumerated()), id: \.element.id) { position, part in
-                    let tile = GlyphTile(mark: TileMark.of(part.activity, in: store), state: part.activity.flatMap { store.activities[$0]?.state }, ring: (narrow && part.id == tab.layout.keys) || (front && store.moveTarget == .swap(part.id)))
+                    let tile = GlyphTile(mark: TileMark.of(part.activity, in: store), state: part.activity.flatMap { store.activities[$0]?.state }, ring: (narrow && part.id == tab.layout.keys) || (front && store.moveTarget == .swap(part.id)), digit: position == 0 ? digit : nil)
                     Group {
                         if narrow {
                             Button { [store] in store.change(ContainerRules.focus(store.container, part: part.id)) } label: { tile }
@@ -137,7 +150,7 @@ private struct TabCapsule: View {
                     .truncationMode(.tail)
                     .frame(maxWidth: front ? 220 : titleWidth, alignment: .leading)
                     .fixedSize(horizontal: true, vertical: false)
-                    .help(title)
+                    .help(keyLabel.isEmpty ? title : "\(title) \(keyLabel)")
             }
         }
         .padding(.horizontal, theme.spacing.m)
