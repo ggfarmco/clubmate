@@ -1,14 +1,19 @@
 package qwen
 
 import (
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"clubmate/internal/testutil"
 )
 
 func gitRun(t *testing.T, dir string, args ...string) string {
@@ -32,7 +37,11 @@ func TestSandboxKeepsAChildToItsBranch(t *testing.T) {
 	wt := filepath.Join(repo, ".worktrees", "x")
 	gitRun(t, repo, "worktree", "add", "-q", wt, "-b", "feat/x")
 	home := t.TempDir()
-	box, err := sandboxFor(t.Context(), wt, home, DefaultURL, t.TempDir(), []string{"HOME=" + home, "TMPDIR=" + t.TempDir()})
+	state := t.TempDir()
+	hooks := filepath.Join(state, "githooks")
+	require.NoError(t, os.MkdirAll(hooks, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(hooks, "pre-commit"), []byte("#!/bin/sh\nexit 0\n"), 0o755))
+	box, err := sandboxFor(t.Context(), wt, state, home, DefaultURL, t.TempDir(), []string{"HOME=" + home, "TMPDIR=" + t.TempDir()})
 	require.NoError(t, err)
 	assert.Equal(t, "feat/x", box.Branch)
 	assert.Equal(t, "localhost:8000", box.Model)
@@ -47,7 +56,7 @@ func TestSandboxKeepsAChildToItsBranch(t *testing.T) {
 		return cmd.Run()
 	}
 
-	require.NoError(t, run("echo b > b.txt && git add -A && git commit -qm child"))
+	require.NoError(t, run("echo b > b.txt && git add -A && git -c core.hooksPath="+hooks+" commit -qm child"))
 	assert.Equal(t, "child", gitRun(t, repo, "log", "-1", "--format=%s", "feat/x"))
 	assert.Error(t, run("git update-ref refs/heads/main HEAD"))
 	assert.Equal(t, "base", gitRun(t, repo, "log", "-1", "--format=%s", "main"))
@@ -71,6 +80,62 @@ func TestSandboxKeepsAChildToItsBranch(t *testing.T) {
 	assert.Error(t, run("cat "+filepath.Join(home, ".ssh", "id")))
 	assert.Error(t, run("/usr/bin/open -a Calculator"))
 	assert.Error(t, run(`/usr/bin/osascript -e 'return 1'`))
+	assert.Error(t, run("/bin/launchctl submit -l clubmate.qwen.escape -- /usr/bin/true"))
+	require.NoError(t, os.MkdirAll(filepath.Join(home, ".claude"), 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(home, ".claude", "x"), []byte("k"), 0o600))
+	assert.Error(t, run("cat "+filepath.Join(home, ".claude", "x")))
+	require.NoError(t, os.MkdirAll(filepath.Join(home, ".config", "git"), 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(home, ".config", "git", "ignore"), []byte("k"), 0o600))
+	require.NoError(t, run("cat "+filepath.Join(home, ".config", "git", "ignore")))
 	require.NoError(t, run("go version >/dev/null && git status --short >/dev/null"))
 	assert.NoFileExists(t, filepath.Join(repo, ".git", "hooks", "pre-commit"))
+}
+
+func TestSandboxLetsTheClubmateMCPServerReachTheCore(t *testing.T) {
+	if _, err := os.Stat(SandboxExec); err != nil {
+		t.Skip("no sandbox-exec")
+	}
+	cli := testutil.BuildBinary(t, "clubmate/cmd/clubmate")
+	repo := t.TempDir()
+	gitRun(t, repo, "init", "-q", "-b", "main")
+	gitRun(t, repo, "commit", "-q", "--allow-empty", "-m", "base")
+	home := t.TempDir()
+	dirs := testutil.ShortDirs(t)
+	dirs.State = filepath.Join(home, "Library", "Application Support", "clubmate")
+	require.NoError(t, dirs.Ensure())
+	l, err := net.Listen("unix", dirs.CoreSocket())
+	require.NoError(t, err)
+	t.Cleanup(func() { l.Close() })
+	var reached atomic.Bool
+	go func() {
+		for {
+			conn, err := l.Accept()
+			if err != nil {
+				return
+			}
+			reached.Store(true)
+			conn.Close()
+		}
+	}()
+	box, err := sandboxFor(t.Context(), repo, t.TempDir(), filepath.Join(home, "q"), DefaultURL, dirs.Runtime, []string{"HOME=" + home, "TMPDIR=" + t.TempDir()})
+	require.NoError(t, err)
+	profile, err := writeFile(t.TempDir(), profileFile, []byte(Profile))
+	require.NoError(t, err)
+	argv := box.Wrap(profile, []string{cli, "mcp"})
+	cmd := exec.Command(argv[0], argv[1:]...)
+	cmd.Env = append(os.Environ(), "HOME="+home, "CLUBMATE_STATE_DIR="+dirs.State, "CLUBMATE_RUNTIME_DIR="+dirs.Runtime)
+	in, err := cmd.StdinPipe()
+	require.NoError(t, err)
+	require.NoError(t, cmd.Start())
+	t.Cleanup(func() { _ = cmd.Process.Kill(); _ = cmd.Wait() })
+	for _, m := range []string{
+		`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"1"}}}`,
+		`{"jsonrpc":"2.0","method":"notifications/initialized"}`,
+		`{"jsonrpc":"2.0","id":2,"method":"tools/list"}`,
+	} {
+		_, err := in.Write([]byte(m + "\n"))
+		require.NoError(t, err)
+	}
+
+	testutil.Eventually(t, reached.Load, 20*time.Second)
 }

@@ -166,7 +166,7 @@ func launch(ctx context.Context, in agent.LaunchInput, dir, home, url, model str
 	if err != nil {
 		return agent.Launch{}, err
 	}
-	box, err := sandboxFor(ctx, in.Root, home, url, runtime.Runtime, env)
+	box, err := sandboxFor(ctx, in.Root, in.StateDir, home, url, runtime.Runtime, env)
 	if err != nil {
 		return agent.Launch{}, err
 	}
