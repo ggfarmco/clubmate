@@ -88,6 +88,7 @@ type workspaceUI struct {
 	tick        *ticker
 	settle      *ticker
 	listDue     atomic.Bool
+	viewsDue    atomic.Bool
 	frame       *listFrame
 	onScreen    map[string]bool
 	selected    string
@@ -302,6 +303,13 @@ type listFrame struct {
 }
 
 func (a *app) renderDue(workspaceID string, p *workspaceUI) {
+	if p.viewsDue.Swap(false) {
+		ctx, cancel := context.WithTimeout(context.Background(), renderTimeout)
+		if err := a.renderNewViews(ctx, workspaceID, p); err != nil {
+			fmt.Fprintln(os.Stderr, "agents: render:", err)
+		}
+		cancel()
+	}
 	if p.listDue.Swap(false) {
 		a.renderLogged(workspaceID)
 		return
@@ -617,8 +625,14 @@ func (a *app) presenceEvent(ctx context.Context, ev pluginsdk.Event) {
 	}
 	switch ev.Topic {
 	case contract.TopicUIScreen:
-		if from := a.setScreen(p); from != "" {
+		from, views := a.setScreen(p)
+		if from != "" {
 			a.rememberKeys(ctx, p.Workspace, from)
+		}
+		if views {
+			state := a.workspaceState(p.Workspace)
+			state.viewsDue.Store(true)
+			state.throttle.now()
 		}
 	case "ui.opened", "ui.idle":
 		if err := a.setPresent(ctx, p.Workspace, ev.Topic == "ui.opened"); err != nil {
@@ -626,6 +640,7 @@ func (a *app) presenceEvent(ctx context.Context, ev pluginsdk.Event) {
 		}
 		if ev.Topic == "ui.opened" {
 			go a.offerRepos(p.Workspace)
+			go a.warmFolders(p.Workspace)
 		}
 	case "ui.section":
 		a.setSection(p.Workspace, p.Section)
@@ -654,21 +669,23 @@ func (a *app) setPresent(ctx context.Context, workspaceID string, on bool) error
 	return err
 }
 
-func (a *app) setScreen(screen contract.UIScreen) string {
+func (a *app) setScreen(screen contract.UIScreen) (string, bool) {
 	a.uiMu.Lock()
 	defer a.uiMu.Unlock()
 	if a.goneWorkspaces[screen.Workspace] {
-		return ""
+		return "", false
 	}
 	if screen.Section != "" {
 		a.sections[screen.Workspace] = screen.Section
 	}
-	from, to := keysTarget(a.screens[screen.Workspace]), keysTarget(screen)
+	old := a.screens[screen.Workspace]
+	from, to := keysTarget(old), keysTarget(screen)
 	a.screens[screen.Workspace] = screen
+	views := !slices.Equal(old.Views, screen.Views)
 	if from == "" || to == "" || from == to {
-		return ""
+		return "", views
 	}
-	return from
+	return from, views
 }
 
 func (a *app) setWatched(workspaceID string, sections []string) {
@@ -916,7 +933,7 @@ func (a *app) resolveSelected(ctx context.Context, workspaceID string, recs []re
 	a.uiMu.Unlock()
 	if !restored {
 		var stored string
-		if _, err := a.host.StorageGet(ctx, selectedKey+workspaceID, &stored); err != nil {
+		if _, err := a.saved().get(ctx, selectedKey+workspaceID, &stored); err != nil {
 			return "", err
 		}
 		a.uiMu.Lock()
@@ -947,7 +964,7 @@ func (a *app) resolveSelected(ctx context.Context, workspaceID string, recs []re
 	if resolved == selected && restored {
 		return resolved, nil
 	}
-	return resolved, a.host.StorageSet(ctx, selectedKey+workspaceID, resolved)
+	return resolved, a.saved().set(selectedKey+workspaceID, resolved)
 }
 
 func (a *app) selectSession(ctx context.Context, workspaceID, sid string) error {
@@ -965,7 +982,7 @@ func (a *app) selectSession(ctx context.Context, workspaceID, sid string) error 
 		p.reviewFrom = reviewTrail{}
 	}
 	a.uiMu.Unlock()
-	if err := a.host.StorageSet(ctx, selectedKey+workspaceID, sid); err != nil {
+	if err := a.saved().set(selectedKey+workspaceID, sid); err != nil {
 		return err
 	}
 	if s := a.session(sid); s != nil {
@@ -1069,7 +1086,7 @@ func (a *app) restoreCollapsed(ctx context.Context, workspaceID string) error {
 		return nil
 	}
 	var stored map[string]bool
-	if _, err := a.host.StorageGet(ctx, collapsedKey+workspaceID, &stored); err != nil {
+	if _, err := a.saved().get(ctx, collapsedKey+workspaceID, &stored); err != nil {
 		return err
 	}
 	a.uiMu.Lock()
@@ -1101,7 +1118,7 @@ func (a *app) setCollapsed(ctx context.Context, workspaceID string, keys map[str
 	if !changed {
 		return nil
 	}
-	return a.host.StorageSet(ctx, collapsedKey+workspaceID, collapsed)
+	return a.saved().set(collapsedKey+workspaceID, collapsed)
 }
 
 func (a *app) recoveryLocked(rec record) (needsAuth, cannotResume bool) {

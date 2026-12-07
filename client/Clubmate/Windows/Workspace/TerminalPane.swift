@@ -87,7 +87,7 @@ struct TerminalPane: View {
             }
         }
         .background(PaneMarker(slot: slot))
-        .onChange(of: router?.pending, initial: true) { claim(terminal) }
+        .onFocusPending(router, initial: true) { claim(terminal) }
         .onChange(of: terminal?.session) { claim(store.terminal(id)) }
     }
 

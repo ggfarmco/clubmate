@@ -27,8 +27,8 @@ struct SlotPane: View {
     }
 
     @ViewBuilder private var pane: some View {
-        if let view = store.slot(slot) {
-            SDUIView(node: view.tree, slot: slot, workspaceID: store.workspaceID, rev: view.rev, drafts: store.drafts) { [store, hold, sent] event in
+        if let view = store.slot(slot), !pending(view) {
+            SDUIView(node: view.tree, slot: slot, workspaceID: store.workspaceID, rev: view.rev, drafts: store.drafts, opens: { [store] in store.openNewSession() }) { [store, hold, sent] event in
                 await hold?.act()
                 let result = await store.send(event)
                 sent?(event)
@@ -38,6 +38,11 @@ struct SlotPane: View {
             .equatable()
             .environment(\.railKeys, store.dockKeys)
             .environment(\.theme, (paneTheme ?? theme.interface(family: app.settings.paneFontFamily(fontKey), fallback: app.settings.paneFallbackFamily(fontKey), size: app.settings.paneFontSize(fontKey))).stepped(PaneFont.typeStep(slot: slot)))
+        } else if slot.hasPrefix(AgentsSection.sessionViewPrefix) {
+            ProgressView()
+                .controlSize(.small)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .testNode(slot + ".loading", role: "state", label: "loading")
         } else {
             EmptyNodeView(text: "")
         }
@@ -45,6 +50,11 @@ struct SlotPane: View {
 
     private var fontKey: String {
         PaneFont.key(slot: slot, composer: store.hasComposer(slot))
+    }
+
+    private func pending(_ view: SlotView) -> Bool {
+        guard view.tree.type == "empty", slot.hasPrefix(AgentsSection.sessionViewPrefix) else { return false }
+        return store.pendingSessions.contains(String(slot.dropFirst(AgentsSection.sessionViewPrefix.count)))
     }
 }
 
@@ -78,10 +88,8 @@ struct SidebarPane: View {
                 SidebarHeader(title: title, lights: lights, side: side, hide: hide)
                 SlotPane(store: store, slot: slot, hold: hold, sent: sent)
                     .environment(\.sidebarSlot, slot)
-                    .environment(\.sidebarRowPicked) { [store, plugin] row, activity in
-                        if let plugin { store.pickRow(row, in: plugin, activity: activity) }
-                    }
-                    .environment(\.sidebarRowDrag) { [store] activity in ActivityDrag.begin(activity, in: store) }
+                    .environment(\.sidebarRowPicked, SidebarRowPick(store: store, plugin: plugin))
+                    .environment(\.sidebarRowDrag, SidebarRowDrag(store: store))
                     .environment(\.sidebarTerminals, app.sessions.existing(store.workspaceID).map { SidebarTerminals(store: store, session: $0) })
                     .environment(\.sidebarField, store.textFieldID(slot))
                     .environment(\.sidebarTabs, store.firstTabs(slot))
@@ -214,7 +222,7 @@ struct MainFocus: ViewModifier {
             .focusEffectDisabled()
             .focused($focused)
             .environment(\.composerFocusSlot, slot)
-            .onChange(of: router?.pending, initial: true) { claim() }
+            .onFocusPending(router, initial: true) { claim() }
             .onChange(of: slot) { claim() }
             .onChange(of: surface) { claim() }
             .onChange(of: composer) { claim() }

@@ -158,6 +158,10 @@ func Valid(s string) bool {
 	return id.Valid(IDPrefix, s)
 }
 
+func FullID(s string) bool {
+	return Valid(s) && len(s) == len(IDPrefix)+17
+}
+
 func AgentIDs() []string {
 	return []string{"claude", "codex", "qwen"}
 }

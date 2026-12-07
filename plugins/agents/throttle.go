@@ -52,6 +52,18 @@ func (t *throttle) kick() {
 	t.pending = t.clock.AfterFunc(max(t.every-t.clock.Now().Sub(t.last), 0), t.fire)
 }
 
+func (t *throttle) now() {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.stopped {
+		return
+	}
+	if t.pending != nil {
+		t.pending()
+	}
+	t.pending = t.clock.AfterFunc(0, t.fire)
+}
+
 func (t *throttle) fire() {
 	t.mu.Lock()
 	t.pending = nil

@@ -27,7 +27,7 @@ const (
 
 var (
 	testAppName    = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)
-	testAppMethods = []string{"command.list", "command.run", "workspace.list", "ui.act", "ui.event", "ui.get", "ui.key", "ui.pointer", "ui.present", "ui.snapshot", "workspace.open"}
+	testAppMethods = []string{"command.list", "command.run", "workspace.list", "ui.act", "ui.event", "ui.get", "ui.key", "ui.latency", "ui.pointer", "ui.present", "ui.snapshot", "workspace.open"}
 )
 
 type testAppCallParams struct {

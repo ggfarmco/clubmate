@@ -209,7 +209,7 @@ struct ButtonPress {
     let form: FormState?
     var open: (() -> Void)?
     var dismiss: (() -> Void)?
-    var client: (@MainActor (String) -> Bool)?
+    var client: ClientAction?
     var picker: SDUIPopover?
 
     var combos: [KeyCombo] { ShortcutOverrides.shared.combos(node.string("shortcut"), slot: dispatch.slot) }
@@ -239,6 +239,9 @@ struct ButtonPress {
         if let text = node.string("copy") { return Clipboard.copy(text) }
         if let action = node.string("clientAction"), client?(action) == true { return }
         if let open { return open() }
+        if node.string("opens") == "session", let action = node.string("action"), !HeldKeys.option, let opening = dispatch.opens?() {
+            return dispatch(node, .named(action, .object(["session": .string(opening.session)])), done: opening.done)
+        }
         if let dismiss, node.string("action") == SDUIPopover.dismissAction { return dismiss() }
         if node.string("cursorOf") != nil, let picker { return dispatch(node, .named(node.string("action") ?? node.id ?? "", picker.cursorValue)) }
         guard let form else { return dispatch(node, .click) }
@@ -468,7 +471,7 @@ struct TextFieldNodeView: View {
         field
             .focused($focused)
             .reportsFocus(.field, focused, slot: sidebarSlot.map { node.id == sidebarField ? $0 + SidebarField.suffix : $0 })
-            .onChange(of: router?.pending, initial: true) {
+            .onFocusPending(router, initial: true) {
                 if let sidebarSlot, node.id == sidebarField, router?.take(sidebarSlot + SidebarField.suffix) == true { focused = true }
                 if let id = node.id, router?.pending?.node != nil, router?.take(sidebarSlot ?? dispatch.slot, node: id) == true { focused = true }
             }

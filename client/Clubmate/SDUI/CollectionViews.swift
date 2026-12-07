@@ -261,7 +261,7 @@ struct ListNodeView: View {
         .onChange(of: query) { report() }
         .onChange(of: query) { clampCursor() }
         .onChange(of: rows.map(\.id)) { clampCursor() }
-        .onChange(of: router?.pending, initial: true) {
+        .onFocusPending(router, initial: true) {
             guard let routedSlot, router?.take(routedSlot) == true else { return }
             focused = true
         }
@@ -579,7 +579,7 @@ struct TreeNodeView: View {
             selected = value
             if let value { scroller?.scrollTo(rowID(value), anchor: .center) }
         }
-        .onChange(of: router?.pending, initial: true) {
+        .onFocusPending(router, initial: true) {
             guard let sidebarSlot, router?.take(sidebarSlot) == true else { return }
             cursor = selected.map(rowID) ?? rows.first?.id
             focused = true

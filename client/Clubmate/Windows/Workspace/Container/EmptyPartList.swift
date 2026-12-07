@@ -82,7 +82,7 @@ struct EmptyPartList: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(PaneMarker(slot: slot))
         .reportsFocus(.keys("↑↓ · ↩ show · ⎋ clear"), focused, slot: slot)
-        .onChange(of: router?.pending, initial: true) {
+        .onFocusPending(router, initial: true) {
             if router?.take(slot) == true { claim += 1 }
         }
         .onChange(of: keyed, initial: true) {

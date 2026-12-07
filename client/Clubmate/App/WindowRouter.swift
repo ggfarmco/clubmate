@@ -15,7 +15,11 @@ final class WindowRouter {
     @ObservationIgnored private(set) var keyWindowID: String?
     @ObservationIgnored private var openWindow: OpenWindowAction?
     @ObservationIgnored private let hosts = NSMapTable<NSString, NSWindow>.strongToWeakObjects()
-    @ObservationIgnored private var captured: [String: ContinuousClock.Instant] = [:]
+    @ObservationIgnored private var captured: [String: Double] = [:]
+    @ObservationIgnored private var thumbnails: Timer?
+
+    private static let thumbnailEvery: TimeInterval = 2
+    private static let thumbnailIdle: TimeInterval = 1
     @ObservationIgnored private var shownWindows: Set<String> = []
     @ObservationIgnored private var restored = false
     @ObservationIgnored private var launched = false
@@ -40,6 +44,7 @@ final class WindowRouter {
         self.openWindow = openWindow
         guard !launched else { return }
         launched = true
+        startThumbnails()
         for window in layout.windows where !shownWindows.contains(window.id) {
             openWindow(value: window.id)
         }
@@ -94,7 +99,6 @@ final class WindowRouter {
 
     func open(_ workspaceID: String, in target: String? = nil) {
         let preferred = target ?? keyWindowID ?? layout.windows.last?.id
-        snapshot(layout.windows.first { $0.workspaces.contains(workspaceID) }?.id ?? preferred, leaving: workspaceID)
         let window = layout.open(workspaceID, preferring: preferred)
         syncSessions()
         touched(workspaceID)
@@ -104,26 +108,22 @@ final class WindowRouter {
 
     func activateFromSwitcher(_ workspaceID: String, in window: String) {
         hideSwitcher()
-        host(window)?.contentView?.layoutSubtreeIfNeeded()
         activate(workspaceID, in: window)
     }
 
     func activate(_ workspaceID: String, in window: String) {
-        snapshot(window, leaving: workspaceID)
         layout.activate(workspaceID, in: window)
         touchActive(in: window)
     }
 
     func next(in window: String) {
         guard (layout.window(window)?.workspaces.count ?? 0) > 1 else { return }
-        snapshot(window)
         layout.next(in: window)
         touchActive(in: window)
     }
 
     func previous(in window: String) {
         guard (layout.window(window)?.workspaces.count ?? 0) > 1 else { return }
-        snapshot(window)
         layout.previous(in: window)
         touchActive(in: window)
     }
@@ -150,7 +150,6 @@ final class WindowRouter {
 
     func toggleSwitcher(in window: String) {
         guard switcherWindow != window else { return hideSwitcher() }
-        snapshot(window, throttled: false)
         switcherWindow = window
     }
 
@@ -170,7 +169,6 @@ final class WindowRouter {
         if keyWindowID == window { keyWindowID = nil }
         if switcherWindow == window { switcherWindow = nil }
         if inboxWindow == window { inboxWindow = nil }
-        captured[window] = nil
         shownWindows.remove(window)
         layout.closeWindow(window)
         syncSessions()
@@ -193,14 +191,27 @@ final class WindowRouter {
         sessions.sync(layout)
     }
 
-    private func snapshot(_ window: String?, leaving target: String? = nil, throttled: Bool = true) {
-        guard let window, switcherWindow != window, let active = layout.window(window)?.active, active != target,
-              let session = sessions.existing(active), session.overlay == nil,
-              let host = host(window), !PaletteTextField.isShown(in: host) else { return }
-        let now = ContinuousClock.now
-        if throttled, let last = captured[window], now - last < .milliseconds(200) { return }
-        captured[window] = now
+    func startThumbnails() {
+        guard thumbnails == nil else { return }
+        thumbnails = Timer.scheduledTimer(withTimeInterval: Self.thumbnailEvery, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.keepThumbnail(idle: Self.thumbnailIdle) }
+        }
+        thumbnails?.tolerance = Self.thumbnailEvery / 4
+        NotificationCenter.default.addObserver(forName: NSApplication.willResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.keepThumbnail(idle: 0) }
+        }
+    }
+
+    func keepThumbnail(idle: TimeInterval) {
+        let now = Interactions.clock()
+        guard let window = keyWindowID, switcherWindow != window, now - Interactions.lastInput >= idle,
+              let active = layout.window(window)?.active, let session = sessions.existing(active), session.overlay == nil,
+              let host = host(window), host.isVisible, !PaletteTextField.isShown(in: host) else { return }
+        let last = captured[active] ?? -.infinity
+        guard session.thumbnail == nil || max(Interactions.lastInput, Interactions.lastChange) > last else { return }
+        captured[active] = now
         session.thumbnail = WorkspaceThumbnail.capture(host)
+        Interactions.mark("thumbnail")
     }
 
     private func touchActive(in window: String) {

@@ -11,6 +11,7 @@ struct SDUIDispatch: Sendable, Equatable {
     var sink: UIEventSink = { _ in .success(.null) }
     var banner: EventBanner?
     var menuClient: (@MainActor @Sendable (_ action: String, _ item: String) -> Bool)?
+    var opens: (@MainActor @Sendable () -> OpeningSession)?
 
     nonisolated static func == (lhs: SDUIDispatch, rhs: SDUIDispatch) -> Bool {
         lhs.slot == rhs.slot && lhs.workspaceID == rhs.workspaceID && lhs.banner === rhs.banner
@@ -80,6 +81,49 @@ extension EnvironmentValues {
     var composerDrafts: ComposerDrafts? {
         get { self[ComposerDraftsKey.self] }
         set { self[ComposerDraftsKey.self] = newValue }
+    }
+}
+
+extension View {
+    func onFocusPending(_ router: FocusRouter?, initial: Bool = false, perform: @escaping @MainActor () -> Void) -> some View {
+        background(FocusPendingWatch(router: router, initial: initial, perform: perform))
+    }
+}
+
+private struct FocusPendingWatch: View {
+    let router: FocusRouter?
+    let initial: Bool
+    let perform: @MainActor () -> Void
+
+    var body: some View {
+        Color.clear.onChange(of: router?.pending, initial: initial) { perform() }
+    }
+}
+
+struct SidebarRowPick: Equatable {
+    let store: WorkspaceUIStore
+    let plugin: String?
+
+    nonisolated static func == (lhs: SidebarRowPick, rhs: SidebarRowPick) -> Bool {
+        lhs.store === rhs.store && lhs.plugin == rhs.plugin
+    }
+
+    @MainActor
+    func callAsFunction(_ row: String, _ activity: String?) {
+        if let plugin { store.pickRow(row, in: plugin, activity: activity) }
+    }
+}
+
+struct SidebarRowDrag: Equatable {
+    let store: WorkspaceUIStore
+
+    nonisolated static func == (lhs: SidebarRowDrag, rhs: SidebarRowDrag) -> Bool {
+        lhs.store === rhs.store
+    }
+
+    @MainActor
+    func callAsFunction(_ activity: String) -> NSItemProvider {
+        ActivityDrag.begin(activity, in: store)
     }
 }
 
@@ -233,8 +277,8 @@ extension EnvironmentValues {
         set { self[SidebarSlotKey.self] = newValue }
     }
 
-    @Entry var sidebarRowPicked: ((String, String?) -> Void)?
-    @Entry var sidebarRowDrag: ((String) -> NSItemProvider)?
+    @Entry var sidebarRowPicked: SidebarRowPick?
+    @Entry var sidebarRowDrag: SidebarRowDrag?
     @Entry var sidebarTerminals: SidebarTerminals?
     @Entry var headerDragsWindow = false
     @Entry var headerLeadingInset: CGFloat = 0
@@ -251,6 +295,7 @@ struct SDUIView: View, Equatable {
     let workspaceID: String
     var rev: Int64 = 0
     var drafts = ComposerDrafts()
+    var opens: (@MainActor @Sendable () -> OpeningSession)?
     let send: UIEventSink
 
     nonisolated static func == (lhs: SDUIView, rhs: SDUIView) -> Bool {
@@ -267,7 +312,7 @@ struct SDUIView: View, Equatable {
 
     var body: some View {
         let sheet = node.rootSheet
-        let dispatch = SDUIDispatch(slot: slot, workspaceID: workspaceID, sink: send, banner: banner, menuClient: menuClient)
+        let dispatch = SDUIDispatch(slot: slot, workspaceID: workspaceID, sink: send, banner: banner, menuClient: menuClient, opens: opens)
         SDUINodeView(node: sheet == nil ? node : node.withoutSheets)
             .padding(.top, topInset)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -295,7 +340,7 @@ struct SDUINodeView: View, Equatable {
     @Environment(\.treeHold) private var treeHold
 
     var body: some View {
-        if TestMode.current {
+        if TestMode.current, TestMode.nodeProbes || node.type == "tree" {
             inset.modifier(SDUIProbe(node: node))
         } else {
             inset

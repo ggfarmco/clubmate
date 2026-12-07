@@ -115,7 +115,7 @@ func (a *app) selectedWorktree(ctx context.Context, workspaceID string) string {
 	restored, sid := p.restored, p.selected
 	a.uiMu.Unlock()
 	if !restored {
-		if _, err := a.host.StorageGet(ctx, selectedKey+workspaceID, &sid); err != nil {
+		if _, err := a.saved().get(ctx, selectedKey+workspaceID, &sid); err != nil {
 			fmt.Fprintln(os.Stderr, "agents: read the selected session:", err)
 		}
 	}

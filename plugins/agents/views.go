@@ -115,6 +115,35 @@ func (a *app) renderView(ctx context.Context, p *workspaceUI, workspace pluginsd
 	return a.push(ctx, p, workspace.ID, slot, node)
 }
 
+func (a *app) renderNewViews(ctx context.Context, workspaceID string, p *workspaceUI) error {
+	slots := a.shownSlots(workspaceID)
+	p.render.Lock()
+	defer p.render.Unlock()
+	f := p.frame
+	if f == nil {
+		return nil
+	}
+	var workspace pluginsdk.Workspace
+	for _, slot := range slots {
+		if kind, _, ok := parseViewSlot(slot); !ok || kind != contract.ActivitySession {
+			continue
+		}
+		if _, sent := p.sent[slot]; sent {
+			continue
+		}
+		if workspace.ID == "" {
+			var err error
+			if workspace, err = a.host.GetWorkspace(ctx, workspaceID); err != nil {
+				return err
+			}
+		}
+		if err := a.renderView(ctx, p, workspace, f, slot, map[string]*renderedView{}, map[string]bool{}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func (a *app) dropViews(ctx context.Context, p *workspaceUI, workspaceID string, ui contract.UIScreen) {
 	keep := map[string]bool{}
 	for _, local := range append(ui.ViewLocals(sectionID), ui.ViewLocalsBehind(sectionID)...) {
@@ -168,7 +197,7 @@ func (a *app) rememberKeys(ctx context.Context, workspaceID, from string) {
 	a.uiMu.Lock()
 	p.previous, p.prevSet = from, true
 	a.uiMu.Unlock()
-	if err := a.host.StorageSet(ctx, previousKey+workspaceID, from); err != nil {
+	if err := a.saved().set(previousKey+workspaceID, from); err != nil {
 		fmt.Fprintln(os.Stderr, "agents: store the previous session:", err)
 	}
 }

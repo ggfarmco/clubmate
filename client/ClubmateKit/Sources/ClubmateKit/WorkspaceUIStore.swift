@@ -44,6 +44,7 @@ public final class WorkspaceUIStore {
             cacheLayout()
         }
     }
+    public private(set) var pendingSessions: Set<String> = []
     public var container = Container() {
         didSet {
             guard container != oldValue else { return }
@@ -790,6 +791,8 @@ public final class WorkspaceUIStore {
             popupOrder.append(name)
         }
         cell.set(view)
+        Interactions.mark("slot " + name)
+        Interactions.changed()
         if name == AgentsSection.asideSlot || name == AgentsSection.mainSlot { sendScreen() }
         guard connected, let launchCache, PaneKind.caches(name) else { return }
         let kind = PaneKind.of(view.tree)
@@ -846,6 +849,7 @@ public final class WorkspaceUIStore {
         let next = result.0
         let changed = next != container
         container = next
+        if changed { Interactions.mark("container") }
         guard moves, let keys = container.active.keys else { return result.1 }
         drawerOpen = false
         if changed || place != .part(keys) {
@@ -881,6 +885,7 @@ public final class WorkspaceUIStore {
         switch ActivityID.kind(of: activity) {
         case .session:
             let id = ActivityID.sessionID(of: activity) ?? ""
+            if pendingSessions.contains(id) { return "New session" }
             return AgentsSection.title(of: id, sidebar: slot(AgentsSection.sidebarSlot)?.tree) ?? id
         case .nvim: return "nvim"
         case .terminal: return ActivityID.terminalID(of: activity).flatMap(terminal)?.title ?? "Terminal"
@@ -939,13 +944,38 @@ public final class WorkspaceUIStore {
     }
 
     public func runNew(_ invocation: CommandInvocation) async -> ClubmateError? {
-        switch await run(invocation) {
+        let opening = openNewSession()
+        var args = invocation.args.objectValue ?? [:]
+        args["session"] = .string(opening.session)
+        switch await run(CommandInvocation(id: invocation.id, args: .object(args))) {
         case .failure(let error):
+            opening.done(false)
             return error
         case .success(let reply):
-            guard let session = reply["session"]?.stringValue, !session.isEmpty else { return nil }
-            change(ContainerRules.showNew(container, activity: ActivityID.session(session)))
+            if let session = reply["session"]?.stringValue, !session.isEmpty, session != opening.session {
+                container = ContainerRules.successor(container, old: opening.session, new: session).0
+            }
+            opening.done(true)
             return nil
+        }
+    }
+
+    public func openNewSession() -> OpeningSession {
+        let session = AgentSessionID.make()
+        let activity = ActivityID.session(session)
+        let before = container
+        pendingSessions.insert(session)
+        change(ContainerRules.showNew(container, activity: activity))
+        let opened = container
+        return OpeningSession(session: session) { [weak self] created in
+            guard let self else { return }
+            self.pendingSessions.remove(session)
+            guard !created else { return }
+            if self.container == opened {
+                self.change((before, nil))
+            } else {
+                self.container = ContainerRules.activityGone(self.container, activity).0
+            }
         }
     }
 

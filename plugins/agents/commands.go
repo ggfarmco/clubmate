@@ -173,6 +173,8 @@ var (
 	errReviewOnly    = errors.New("invalid_params: only the editor-nvim plugin may send a review")
 	errFirstModeUser = errors.New("invalid_params: only the user may set firstMode")
 	errWorktreeUser  = errors.New("invalid_params: only the user may set worktree")
+	errSessionUser   = errors.New("invalid_params: only the user may set session")
+	errSessionID     = errors.New("invalid_params: session must be a new session id")
 	errKindSize      = errors.New("invalid_params: an agent session starts a session with kind (feature, fix, refactor, docs, test, ui-check, review or spike) and size (S up to 30 tool calls, M 30-90, L more)")
 	errWorktreeRepo  = errors.New("invalid_params: worktree and repo don't go together: worktree picks a worktree of a workspace folder, repo a task repo")
 	errSettingUser   = errors.New("only the user changes this setting")
@@ -239,6 +241,7 @@ type newArgs struct {
 	Base            string               `json:"base"`
 	Background      bool                 `json:"background"`
 	Worktree        string               `json:"worktree"`
+	Session         string               `json:"session"`
 	review          *reviewSent
 	via             string
 	root            string
@@ -431,6 +434,9 @@ func (a *app) newCommand(ctx context.Context, cmd pluginsdk.CommandRun, args new
 	if args.Worktree != "" && !a.userWord(cmd) {
 		return nil, errWorktreeUser
 	}
+	if args.Session != "" && !a.userWord(cmd) {
+		return nil, errSessionUser
+	}
 	if (args.Kind == "" || args.Size == "") && a.agentSessionCall(cmd) {
 		return nil, errKindSize
 	}
@@ -487,7 +493,7 @@ func (a *app) macOn(ctx context.Context, workspaceID, sid string) (bool, error) 
 	restored, selected := p.restored, p.selected
 	a.uiMu.Unlock()
 	if !restored {
-		if _, err := a.host.StorageGet(ctx, selectedKey+workspaceID, &selected); err != nil {
+		if _, err := a.saved().get(ctx, selectedKey+workspaceID, &selected); err != nil {
 			return false, err
 		}
 	}

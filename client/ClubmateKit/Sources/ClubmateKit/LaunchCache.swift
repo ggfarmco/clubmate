@@ -87,15 +87,20 @@ public struct LaunchRecord: Codable, Equatable, Sendable {
 
 @MainActor
 public final class LaunchCache {
-    private struct File: Codable {
+    private struct File: Codable, Sendable {
         var version: String
         var plugins: [String] = []
         var recent = 0
         var workspaces: [String: LaunchRecord] = [:]
     }
 
+    private static let saveAfter: Duration = .milliseconds(300)
+
     private let url: URL
     private var file: File
+    private var dirty = false
+    private var pending: Task<Void, Never>?
+    private let writes = DispatchQueue(label: "com.clubmate.launch-cache", qos: .utility)
 
     public init(url: URL, version: String) {
         self.url = url
@@ -135,7 +140,28 @@ public final class LaunchCache {
         save()
     }
 
+    public func flush() {
+        guard dirty else { return }
+        dirty = false
+        let file = file, url = url
+        writes.sync { Self.write(file, to: url) }
+    }
+
     private func save() {
+        dirty = true
+        guard pending == nil else { return }
+        pending = Task { [weak self] in
+            try? await Task.sleep(for: Self.saveAfter)
+            guard let self else { return }
+            self.pending = nil
+            guard self.dirty else { return }
+            self.dirty = false
+            let file = self.file, url = self.url
+            self.writes.async { Self.write(file, to: url) }
+        }
+    }
+
+    private nonisolated static func write(_ file: File, to url: URL) {
         guard let data = try? JSONEncoder().encode(file) else { return }
         try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try? data.write(to: url, options: .atomic)

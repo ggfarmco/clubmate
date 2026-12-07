@@ -251,7 +251,7 @@ private struct PopupFocus: ViewModifier {
     func body(content: Content) -> some View {
         content
             .background(PopupFocusAnchor(box: anchor))
-            .onChange(of: router?.pending, initial: true) { claim() }
+            .onFocusPending(router, initial: true) { claim() }
             .onChange(of: slot) { claim() }
     }
 

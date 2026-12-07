@@ -44,6 +44,9 @@ var (
 type app struct {
 	tools        worktreeTools
 	host         *pluginsdk.Host
+	savedOnce    sync.Once
+	savedUI      *uiStore
+	folders      folderCache
 	stateDir     string
 	catalog      *catalog
 	sendHold     time.Duration

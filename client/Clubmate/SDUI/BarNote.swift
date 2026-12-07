@@ -17,10 +17,24 @@ enum SDUIClientAction {
     static let addFolder = "addFolder"
 }
 
+struct ClientAction: Equatable {
+    let key: String
+    let run: @MainActor (String) -> Bool
+
+    nonisolated static func == (lhs: ClientAction, rhs: ClientAction) -> Bool {
+        lhs.key == rhs.key
+    }
+
+    @MainActor
+    func callAsFunction(_ action: String) -> Bool {
+        run(action)
+    }
+}
+
 extension EnvironmentValues {
     @Entry var barNote: BarNote?
     @Entry var railKeys: [String: String] = [:]
-    @Entry var sduiClientAction: (@MainActor (String) -> Bool)?
+    @Entry var sduiClientAction: ClientAction?
     @Entry var sduiMenuClientAction: (@MainActor @Sendable (_ action: String, _ item: String) -> Bool)?
 }
 

@@ -71,6 +71,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             NSApp.appearance = NSAppearance(named: .darkAqua)
         }
         if TestMode.current { TestHarness.shared.start() }
+        InputLatency.start()
         closeKey.start()
         MenuExtraKeys.install()
     }

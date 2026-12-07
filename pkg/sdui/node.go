@@ -1487,6 +1487,12 @@ func Offer(id, text, icon string, actions ...Node) Node {
 	return Node{Type: "offer", ID: id, Props: props, Children: actions}
 }
 
+const OpensSession = "session"
+
+func WithOpens(n Node, kind string) Node {
+	return withProp(n, "opens", kind)
+}
+
 func WithClientAction(n Node, action string) Node {
 	return withProp(n, "clientAction", action)
 }

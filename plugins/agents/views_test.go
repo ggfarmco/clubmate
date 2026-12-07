@@ -149,3 +149,49 @@ func TestOpenQueueViewMovesItsOwnCursor(t *testing.T) {
 
 	f.h.WaitSlot(t, workspace, "agents.view/page/open", func(n sdui.Node) bool { return openCursorOwner(n) == newer })
 }
+
+func TestNewSessionTakesTheIDTheMacChose(t *testing.T) {
+	t.Parallel()
+	f := start(t, nil)
+	workspace := f.workspace(t, newRepo(t))
+	caller := f.newSession(t, workspace)
+	const chosen = "agt_00112233445566aa"
+	var out struct {
+		Session string `json:"session"`
+	}
+
+	require.NoError(t, f.run(t, workspace, "agents.new", map[string]any{"session": chosen}, &out))
+
+	assert.Equal(t, chosen, out.Session)
+	require.ErrorContains(t, f.run(t, workspace, "agents.new", map[string]any{"session": chosen}, nil), "session must be a new session id")
+	require.ErrorContains(t, f.run(t, workspace, "agents.new", map[string]any{"session": "agt_1"}, nil), "session must be a new session id")
+	require.ErrorContains(t, f.runAs(t, workspace, caller, "agents.new", map[string]any{"session": "agt_00112233445566bb", "kind": "fix", "size": "S"}, nil), "only the user may set session")
+
+	f.fire(t, workspace, "agents.sidebar", "new", "new", map[string]any{"session": "agt_00112233445566cc"})
+
+	f.h.WaitSlot(t, workspace, "agents.sidebar", func(n sdui.Node) bool { return cardsOf(n, "tree")[0].Props["selected"] == "agt_00112233445566cc" })
+}
+
+func TestSelectedAndPreviousSessionSurviveARestartAfterFastSwitches(t *testing.T) {
+	t.Parallel()
+	f := start(t, nil)
+	workspace := f.workspace(t, newRepo(t))
+	one, two, three := f.newSession(t, workspace), f.newSession(t, workspace), f.newSession(t, workspace)
+	for _, id := range []string{one, two, three, one, two, three} {
+		f.pick(t, workspace, id)
+	}
+	pids := f.h.Sup.PIDs()
+
+	require.NoError(t, f.h.Sup.Restart("agents"))
+	testutil.Eventually(t, func() bool {
+		now := f.h.Sup.PIDs()
+		return len(now) == 1 && now[0] != pids[0] && f.run(t, workspace, "agents.sessions", map[string]any{}, nil) == nil
+	}, restartWait)
+
+	f.h.WaitSlot(t, workspace, "agents.sidebar", func(n sdui.Node) bool { return cardsOf(n, "tree")[0].Props["selected"] == three })
+	var got struct {
+		Session string `json:"session"`
+	}
+	require.NoError(t, f.run(t, workspace, "agents.last", map[string]any{}, &got))
+	assert.Equal(t, two, got.Session)
+}

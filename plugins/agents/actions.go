@@ -250,7 +250,13 @@ func (a *app) act(ctx context.Context, ev pluginsdk.UIEvent) error {
 			a.openPicker(ev.WorkspaceID, "")
 			return nil
 		}
-		return a.startIn(ctx, ev.WorkspaceID, newArgs{})
+		var opened struct {
+			Session string `json:"session"`
+		}
+		if len(ev.Value) > 0 && !ev.Agent && a.session(ev.Caller) == nil {
+			_ = json.Unmarshal(ev.Value, &opened)
+		}
+		return a.startIn(ctx, ev.WorkspaceID, newArgs{Session: opened.Session})
 	case actOpenGraphs:
 		sid, _, _ := strings.Cut(ev.NodeID, "/")
 		s, err := a.lookup(ev.WorkspaceID, sid)

@@ -215,6 +215,11 @@ func (a *app) shutdown(ctx context.Context, _ *pluginsdk.Host) {
 		logError("save sessions before stop", a.notes.flush(fctx))
 		cancel()
 	}
+	if a.host != nil {
+		fctx, cancel := context.WithTimeout(ctx, envDelay(shutdownFlushEnv, shutdownFlush))
+		logError("save ui state before stop", a.saved().flush(fctx))
+		cancel()
+	}
 	a.stopAll()
 }
 

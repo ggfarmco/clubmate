@@ -74,7 +74,12 @@ func (a *app) newSession(ctx context.Context, h *pluginsdk.Host, workspaceID, fr
 	if args.Finish != "" && !validFinish(args.Finish) {
 		return newResult{}, fmt.Errorf("%w: %s=%s", errUnknownValue, finishID, args.Finish)
 	}
-	sid := id.New(agentsapi.IDPrefix)
+	sid := args.Session
+	if sid == "" {
+		sid = id.New(agentsapi.IDPrefix)
+	} else if !agentsapi.FullID(sid) || a.session(sid) != nil {
+		return newResult{}, errSessionID
+	}
 	exp, model, err := a.startExp(ctx, sid, args, ag)
 	if err != nil {
 		return newResult{}, err
@@ -100,7 +105,7 @@ func (a *app) newSession(ctx context.Context, h *pluginsdk.Host, workspaceID, fr
 		if args.Repo != "" {
 			return newResult{}, errWorktreeRepo
 		}
-		if err := workspaceWorktree(ctx, p, args.Worktree); err != nil {
+		if err := a.workspaceWorktree(ctx, p, args.Worktree); err != nil {
 			return newResult{}, err
 		}
 		root = args.Worktree
@@ -197,13 +202,13 @@ func workspaceRoot(ctx context.Context, h *pluginsdk.Host, workspaceID string) (
 
 func (a *app) selectedRoot(ctx context.Context, p pluginsdk.Workspace, workspaceID, home string) string {
 	worktree := a.selectedWorktree(ctx, workspaceID)
-	if worktree == "" || !inFolders(ctx, p, worktree) {
+	if worktree == "" || !a.inFolders(ctx, p, worktree) {
 		return home
 	}
 	return worktree
 }
 
-func inFolders(ctx context.Context, p pluginsdk.Workspace, dir string) bool {
+func (a *app) inFolders(ctx context.Context, p pluginsdk.Workspace, dir string) bool {
 	if _, err := os.Stat(dir); err != nil {
 		return false
 	}
@@ -211,14 +216,7 @@ func inFolders(ctx context.Context, p pluginsdk.Workspace, dir string) bool {
 		return true
 	}
 	top, ok := gitrepo.RepoRoot(dir)
-	return ok && slices.ContainsFunc(p.Paths(), func(repo string) bool {
-		f, err := gitrepo.OpenFolder(ctx, repo)
-		if err != nil {
-			return false
-		}
-		_, member := f.Member(top)
-		return member
-	})
+	return ok && a.folders.member(ctx, p.Paths(), top)
 }
 
 func workRoot(p pluginsdk.Workspace) (string, []string, error) {
@@ -331,19 +329,15 @@ func planRepoWorktree(ctx context.Context, p pluginsdk.Workspace, args newArgs) 
 	return worktreeNewArgs{Repo: repo, Branch: branch, Slug: args.Slug, Base: baseDefault}, dir, nil
 }
 
-func workspaceWorktree(ctx context.Context, p pluginsdk.Workspace, dir string) error {
+func (a *app) workspaceWorktree(ctx context.Context, p pluginsdk.Workspace, dir string) error {
 	if !filepath.IsAbs(dir) || filepath.Clean(dir) != dir {
 		return errNotGit
 	}
 	if top, ok := gitrepo.RepoRoot(dir); !ok || top != dir {
 		return errNotGit
 	}
-	for _, repo := range p.Paths() {
-		if f, err := gitrepo.OpenFolder(ctx, repo); err == nil {
-			if _, ok := f.Member(dir); ok {
-				return nil
-			}
-		}
+	if a.folders.member(ctx, p.Paths(), dir) {
+		return nil
 	}
 	return errNotGit
 }
@@ -441,7 +435,7 @@ func (a *app) toolGatesAllow(ctx context.Context, ag agent.Agent, root string) e
 	if len(repos) == 0 {
 		return nil
 	}
-	if primary := primaryOf(ctx, root); primary != "" && slices.Contains(repos, primary) {
+	if primary := a.folders.primaryOf(ctx, root); primary != "" && slices.Contains(repos, primary) {
 		return toolGatedError{label: ag.Label()}
 	}
 	return nil

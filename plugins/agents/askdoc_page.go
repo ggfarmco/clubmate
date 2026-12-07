@@ -497,7 +497,7 @@ func (a *app) resumeAskPage(ctx context.Context, workspace, sid string) (string,
 	restored, old := p.restored, p.selected
 	a.uiMu.Unlock()
 	if !restored {
-		if _, err := a.host.StorageGet(ctx, selectedKey+workspace, &old); err != nil {
+		if _, err := a.saved().get(ctx, selectedKey+workspace, &old); err != nil {
 			return sid, err
 		}
 	}
