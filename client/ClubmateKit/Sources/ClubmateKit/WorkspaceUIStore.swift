@@ -1181,7 +1181,7 @@ public final class WorkspaceUIStore {
             var local = String(base[range.upperBound...])
             if plugin == AgentsSection.id {
                 let parts = local.split(separator: "/", maxSplits: 2, omittingEmptySubsequences: false)
-                if parts.count > 2, parts[0] == "session" || parts[0] == "page" { local = parts[0] + "/" + parts[1] }
+                if parts.count > 2, parts[0] == "session" { local = parts[0] + "/" + parts[1] }
             }
             return plugin + ":" + local
         }
