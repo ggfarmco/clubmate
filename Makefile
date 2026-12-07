@@ -59,6 +59,7 @@ test:
 	cd third_party/jsonrpc2 && go test ./...
 	scripts/release/ship-test.sh
 	scripts/release/deltas-test.sh
+	scripts/ghosttykit-test.sh
 	scripts/release/check-workflows.sh
 	scripts/hooks/pretooluse-test.sh
 	$(MAKE) document-test

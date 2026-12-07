@@ -17,7 +17,7 @@ fail() {
 }
 
 [[ "$(git -C "$GHOSTTY_SRC" rev-parse HEAD 2>/dev/null || true)" == "$GHOSTTY_REV" && -d "$GHOSTTY_SRC/zig-pkg" ]] ||
-  fail "$GHOSTTY_SRC is not a built ghostty $GHOSTTY_REV checkout (run make ghostty)"
+  fail "$GHOSTTY_SRC is not a built ghostty $GHOSTTY_REV checkout (run GHOSTTYKIT_SOURCE=1 make ghostty)"
 VENDORED_SIMDUTF="$(sed -n 's/^#define SIMDUTF_VERSION "\(.*\)"$/\1/p' "$GHOSTTY_SRC/pkg/simdutf/vendor/simdutf.h")"
 [[ "$VENDORED_SIMDUTF" == "$SIMDUTF_VERSION" ]] ||
   fail "ghostty vendors simdutf $VENDORED_SIMDUTF, $FRAGMENTS/simdutf has $SIMDUTF_VERSION licences"

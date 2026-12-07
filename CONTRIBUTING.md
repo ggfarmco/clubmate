@@ -31,7 +31,7 @@ You need an Apple silicon Mac with:
 
 - macOS 26 or later and Xcode 27
 - Go (the version in [go.mod](go.mod))
-- [Homebrew](https://brew.sh) with `zig` and `xcodegen` (`brew install zig xcodegen`), for the terminal library and the Xcode project
+- [Homebrew](https://brew.sh) with `xcodegen` (`brew install xcodegen`), for the Xcode project; `zig` only to build the terminal library from source (`GHOSTTYKIT_SOURCE=1 make ghostty`), since `make app` downloads a prebuilt one
 - Node 22 or later and a Claude Code login, only to run real agents
 
 Then:
