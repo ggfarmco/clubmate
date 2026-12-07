@@ -18,16 +18,13 @@ import (
 const (
 	inboxPrefix    = "inbox:"
 	inboxNeedsKey  = inboxPrefix + "needs"
-	inboxOpenKey   = inboxPrefix + "open"
 	inboxMoreKey   = inboxPrefix + "more:"
 	mirrorPrefix   = "mirror:"
 	inboxCap       = 4
 	inboxMoreWord  = "%d more"
 	inboxFoldWord  = "Show 4"
 	inboxStoreKey  = "inbox/"
-	inboxOpenWords = "%d open"
 	inboxNeedsWord = "Needs you"
-	inboxOpenWord  = "Open"
 	inboxNeeds     = "0"
 	inboxOpen      = "1"
 	mirrorWhere    = 8
@@ -41,7 +38,6 @@ type inboxEntry struct {
 	Words string
 	Point string
 	Open  bool
-	Count int
 	Own   bool
 	Since time.Time
 	Key   string
@@ -113,7 +109,6 @@ func inboxEntries(infos []sessionInfo) []inboxEntry {
 		case entry.Gate:
 			entry.Label, entry.Words, entry.Point = info.Title, info.RowDetail, info.gatePoint
 		case entry.Open:
-			entry.Count = info.OpenCount
 		case info.browserWaits():
 			entry.Words = handoffRowWord
 		case info.PendingSummary != nil:
@@ -199,9 +194,12 @@ func inboxGroups(entries []inboxEntry, roots []sessionRow, kids map[string][]ses
 			byRun[r.ID] = append(byRun[r.ID], row)
 		}
 	}
-	var needs, open []sdui.TreeItem
+	var needs []sdui.TreeItem
 	copied := map[string]bool{}
 	for _, entry := range entries {
+		if entry.Open {
+			continue
+		}
 		if entry.Gate {
 			needs = append(needs, gateInboxItem(entry))
 			continue
@@ -218,31 +216,16 @@ func inboxGroups(entries []inboxEntry, roots []sessionRow, kids map[string][]ses
 			continue
 		}
 		copied[items[0].ID] = true
-		item := mirrorItem(items[0], rows[0], entry, now)
-		if entry.Open {
-			open = append(open, item)
-		} else {
-			needs = append(needs, item)
-		}
+		needs = append(needs, mirrorItem(items[0], rows[0], entry, now))
 	}
-	var out []sdui.TreeItem
-	for _, section := range []struct {
-		key, label string
-		items      []sdui.TreeItem
-	}{{inboxNeedsKey, inboxNeedsWord, needs}, {inboxOpenKey, inboxOpenWord, open}} {
-		if len(section.items) == 0 {
-			continue
-		}
-		needsKey := section.key == inboxNeedsKey
-		group := groupItem(section.key, section.label, "", capInbox(section.key, section.items, more), needsKey || !collapsed[section.key])
-		group.Detail = strconv.Itoa(len(section.items))
-		group.Block = &sdui.TreeBlock{Tone: toneWarning, Fill: needsKey}
-		if needsKey {
-			group.DetailTone = toneWarning
-		}
-		out = append(out, group)
+	if len(needs) == 0 {
+		return nil
 	}
-	return out
+	group := groupItem(inboxNeedsKey, inboxNeedsWord, "", capInbox(inboxNeedsKey, needs, more), true)
+	group.Detail = strconv.Itoa(len(needs))
+	group.Block = &sdui.TreeBlock{Tone: toneWarning, Fill: true}
+	group.DetailTone = toneWarning
+	return []sdui.TreeItem{group}
 }
 
 func capInbox(key string, items []sdui.TreeItem, more map[string]bool) []sdui.TreeItem {
@@ -270,15 +253,9 @@ func mirrorItem(item sdui.TreeItem, row sessionRow, entry inboxEntry, now time.T
 	where, _, _ := strings.Cut(branch, "/")
 	where = clipRunes(where, mirrorWhere)
 	item.Help = strings.Join(nonEmpty(where, timeHelp(entry.Since, now)), " · ")
-	what := entry.Words
-	if entry.Open && entry.Count > 0 {
-		what = fmt.Sprintf(inboxOpenWords, entry.Count)
-	}
-	item.Caption = strings.Join(nonEmpty(branch, what), " · ")
+	item.Caption = strings.Join(nonEmpty(branch, entry.Words), " · ")
 	item.Detail, item.DetailFaint, item.DetailTone = "", false, ""
-	if !entry.Open {
-		item.Tone = statusTones[statusWaiting]
-	}
+	item.Tone = statusTones[statusWaiting]
 	return item
 }
 
