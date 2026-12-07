@@ -555,7 +555,7 @@ The Mac shows up to 4 parts per layout, each one activity (spec `2026-12-06-work
 - **Bound content.** `agents.aside` renders the aside, the Tour, the session beside an ask page and the ⌘I context of the session or ask page named by `viewsKeys`; the Mac shows it inside that session's part. `agents.main` stays rendered from the plugin's stored selection for old readers (a phone), but the Mac does not show it; a selected session that is also in `views` is rendered once.
 - **The tree.** The selected row of the Agents tree is the session or page named by `viewsKeys` when it is one of the plugin's; else the plugin's stored selection.
 - **Code context.** A session view shows the file and review chips of the Neovim of its worktree when that Neovim is in `views` (`editor-nvim:<root>`); a send from the view attaches them.
-- **Handoff.** `agents.handoff` publishes `agents.successor {workspace, old, new}` on the bus so the Mac puts the successor in the same place.
+- **Handoff.** `agents.handoff` publishes `agents.successor {workspace, old, new}` on the bus so the Mac puts the successor in the same place. The closed old session stays in `activities` until that event is out, so the Mac never sees it go before its successor and does not empty its part.
 - **Not unloaded.** A session in `views` or `viewsBehind` of a present workspace is never unloaded.
 
 ## Worktree row

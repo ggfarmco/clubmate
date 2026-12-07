@@ -161,7 +161,7 @@ func TestAgentJumpMovesNothing(t *testing.T) {
 }
 
 func TestHandoffSuccessorTakesThePart(t *testing.T) {
-	in := start(t, "macui-fill-successor", "")
+	in := start(t, "macui-fill-successor", `{"closeSleep": 500}`)
 	old := in.sessionIn()
 	var handed struct {
 		Session string `json:"session"`
