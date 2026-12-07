@@ -174,6 +174,30 @@ echo "ok: a refused tag push deletes the local tag and the next run tags"
 [[ "$(SHIP_GH="$TMP/gh" WAIT_CI_INTERVAL=0 WAIT_CI_TOTAL_SECONDS=0 "$ROOT/scripts/release/wait-ci.sh" "$SHA")" == "ci run 50 passed" ]] || fail "wait-ci.sh did not find ci run 50 of $SHA by its headSha"
 echo "ok: wait-ci.sh finds the ci run by its headSha"
 
+cat >"$TMP/gh-rerun" <<'GH'
+#!/usr/bin/env bash
+set -uo pipefail
+echo "$*" >>"$STATE/rerun.log"
+q=""
+for ((i = 1; i <= $#; i++)); do [[ "${!i}" == -q ]] && { j=$((i + 1)); q="${!j}"; }; done
+state="$(cat "$STATE/ci" 2>/dev/null || echo cancelled)"
+case "$1 $2" in
+  "run list") jq -r "($q) | values" <<<"[{\"databaseId\":70,\"headSha\":\"$SHA\",\"status\":\"completed\",\"conclusion\":\"$state\"}]" ;;
+  "run view") jq -r "($q) | values" <<<"{\"jobs\":[{\"name\":\"go\",\"conclusion\":\"success\",\"steps\":[{}]},{\"name\":\"app\",\"conclusion\":\"$JOB\",\"steps\":$STEPS}]}" ;;
+  "run rerun") echo success >"$STATE/ci" ;;
+  *) exit 97 ;;
+esac
+GH
+chmod +x "$TMP/gh-rerun"
+rm -f "$STATE/ci" "$STATE/rerun.log"
+out="$(JOB=cancelled STEPS='[]' SHA="$SHA" STATE="$STATE" SHIP_GH="$TMP/gh-rerun" WAIT_CI_INTERVAL=0 "$ROOT/scripts/release/wait-ci.sh" "$SHA")" || fail "wait-ci.sh failed although only jobs no runner took were cancelled"
+[[ "$out" == *"ci run 70 passed"* ]] || fail "wait-ci.sh did not pass after rerunning the jobs no runner took: $out"
+grep -qx "run rerun 70 --failed" "$STATE/rerun.log" || fail "wait-ci.sh did not rerun the jobs no runner took"
+rm -f "$STATE/ci" "$STATE/rerun.log"
+JOB=failure STEPS='[{}]' SHA="$SHA" STATE="$STATE" SHIP_GH="$TMP/gh-rerun" WAIT_CI_INTERVAL=0 "$ROOT/scripts/release/wait-ci.sh" "$SHA" 2>/dev/null && fail "wait-ci.sh passed a ci run with a failed job"
+grep -q "run rerun" "$STATE/rerun.log" 2>/dev/null && fail "wait-ci.sh reran a ci run with a failed job"
+echo "ok: wait-ci.sh reruns only the jobs no runner took, never a failed one"
+
 notes_from() {
   printf '#!/bin/bash\ncat >/dev/null\n%s\n' "$1" >"$TMP/claude"
   chmod +x "$TMP/claude"
