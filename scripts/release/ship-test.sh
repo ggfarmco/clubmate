@@ -32,7 +32,9 @@ done
 tagged() { git --git-dir "$ORIGIN" rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null; }
 case "$sub" in
   "run list")
-    if [[ "$wf" == ci.yml && "$status" == success ]]; then
+    if [[ "$wf" == ci.yml && "$status" == in_progress ]]; then
+      runs="${RUNNING:-[]}"
+    elif [[ "$wf" == ci.yml && "$status" == success ]]; then
       runs="[{\"databaseId\":40,\"headSha\":\"$GREEN\"}]"
     elif [[ "$wf" == ci.yml ]]; then
       runs="[{\"databaseId\":60,\"headSha\":\"other\",\"status\":\"in_progress\"},{\"databaseId\":50,\"headSha\":\"$SHA\",\"status\":\"completed\",\"conclusion\":\"success\"},{\"databaseId\":40,\"headSha\":\"$GREEN\"}]"
@@ -88,7 +90,7 @@ ship_setup() {
   git init -q --bare "$ORIGIN"
   git init -q -b main "$WORK"
   mkdir -p "$WORK/scripts/release"
-  cp "$ROOT/scripts/release/ship.sh" "$ROOT/scripts/release/green-sha.sh" "$ROOT/scripts/release/flaky-backlog.sh" "$ROOT/scripts/release/user-notes.sh" "$ROOT/scripts/release/notes.sh" "$WORK/scripts/release/"
+  cp "$ROOT/scripts/release/ship.sh" "$ROOT/scripts/release/green-sha.sh" "$ROOT/scripts/release/flaky-backlog.sh" "$ROOT/scripts/release/user-notes.sh" "$ROOT/scripts/release/notes.sh" "$ROOT/scripts/release/unacquired.sh" "$WORK/scripts/release/"
   git -C "$WORK" add .
   git -C "$WORK" commit -q -m green
   GREEN="$(git -C "$WORK" rev-parse HEAD)"
@@ -160,6 +162,14 @@ for want in "backlog.add" "epic/flaky" "[ci run 40](https://github.com/ggfarmco/
   grep -qF -- "$want" "$STATE/notify.log" || fail "the flaky tests of the green commit's ci run 40 were not filed: no $want"
 done
 echo "ok: ship.sh ships the newest green commit when the ci run was replaced"
+
+ship_setup running '{"status":"completed","conclusion":"cancelled"}' "exit 1"
+export RUNNING="[{\"databaseId\":45,\"headSha\":\"$GREEN\"}]"
+ship_run || fail "ship.sh failed although a ci run was running when its own was replaced"
+unset RUNNING
+[[ "$(tag_sha)" == "$GREEN" ]] || fail "tag v$VERSION is not on $GREEN, the commit whose ci run was running"
+grep -qF "shipping $GREEN, whose ci run 45 is running" "$STATE/out" || fail "ship.sh did not ship the commit whose ci run was running"
+echo "ok: ship.sh ships the commit whose ci run is running when its own was replaced"
 
 ship_setup pushfail '{"status":"in_progress","conclusion":""}' "exit 1"
 printf '#!/bin/sh\nif [ -e "%s/reject" ]; then rm "%s/reject"; exit 1; fi\n' "$STATE" "$STATE" >"$ORIGIN/hooks/pre-receive"

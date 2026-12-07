@@ -60,8 +60,19 @@ run_of() {
 }
 
 repick() {
-  local green tagged
+  local green tagged running id sha last
   git fetch -q --tags origin || stuck "ci run $CI_RUN for $SHA was replaced; fetching origin failed; no tag pushed"
+  running="$("$GH" run list -R "$REPO" --workflow ci.yml --event push --branch main --status in_progress --limit 1 --json databaseId,headSha -q '.[0] | select(.) | "\(.databaseId) \(.headSha)"')" || running=""
+  if [[ -n "$running" ]]; then
+    read -r id sha <<<"$running"
+    last="$(git tag -l 'v*' --sort=-v:refname | head -1)"
+    if git cat-file -e "$sha^{commit}" 2>/dev/null && [[ -z "$(git tag -l 'v*' --points-at "$sha")" ]] && { [[ -z "$last" ]] || git merge-base --is-ancestor "$last" "$sha"; }; then
+      echo "ci run $CI_RUN for $SHA was replaced; shipping $sha, whose ci run $id is running and no newer push can replace"
+      SHA="$sha"
+      CI_RUN="$id"
+      return
+    fi
+  fi
   green="$(scripts/release/green-sha.sh origin/main)" || stuck "ci run $CI_RUN for $SHA was replaced and origin/main has no green commit; no tag pushed"
   tagged="$(git tag -l 'v*' --points-at "$green")"
   [[ -z "$tagged" ]] || stuck "ci run $CI_RUN for $SHA was replaced; the newest green commit $green is already $tagged; no tag pushed"
