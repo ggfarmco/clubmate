@@ -2,6 +2,7 @@ package macui_test
 
 import (
 	"os/exec"
+	"slices"
 	"strings"
 	"testing"
 
@@ -64,7 +65,10 @@ func TestTranscriptBlockKeys(t *testing.T) {
 		in.key("g")
 		in.eventually("the which-key line offers f", func() bool { return strings.Contains(in.statusBar("statusbar.hints"), "f file") })
 		require.Contains(t, in.key("f"), "monitor")
-		in.eventually("nvim shows", func() bool { return in.snapshot().main().hasPrefix("editor-nvim") })
+		in.eventually("an nvim part draws its nvim", func() bool {
+			w := in.snapshot().main()
+			return slices.ContainsFunc(w.parts(), func(p element) bool { return strings.HasPrefix(p.Label, "editor-nvim:") && w.surfaceIn(&p) != nil })
+		})
 	})
 }
 
@@ -91,6 +95,7 @@ func TestBareDigitAnswersTheCardFromTheTranscript(t *testing.T) {
 		Session string `json:"session"`
 	}
 	in.json(&spawned, "agent", "spawn", "Wait")
+	in.show(spawned.Session)
 	pending := func() string {
 		return in.nodeID(func(n *sduiNode) bool { return n.Type == "permissionCard" && n.Props["outcome"] == nil })
 	}

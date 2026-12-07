@@ -133,6 +133,14 @@ wait_ui() {
   done
 }
 
+wait_app() {
+  local dir="$1"
+  for _ in $(seq 1 100); do
+    cli "$dir" ui snapshot --no-png --out "$dir/probe" >/dev/null 2>&1 && break
+    sleep 0.2
+  done
+}
+
 open_workspace() {
   local dir="$1" out=""
   for _ in $(seq 1 150); do
@@ -172,7 +180,7 @@ relaunch() {
   [[ -n "$pid" ]] || { echo "instance $name: the app did not start again" >&2; exit 1; }
   echo "$pid" > "$dir/app.pid"
   wait_ui "$dir"
-  sleep 2
+  wait_app "$dir"
   open_workspace "$dir"
   echo "relaunched $name: app pid $old -> $pid"
 }

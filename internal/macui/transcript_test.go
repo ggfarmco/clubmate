@@ -27,6 +27,7 @@ func TestTranscriptImageLinkOpensViewer(t *testing.T) {
 		Session string `json:"session"`
 	}
 	in.json(&spawned, "agent", "spawn", "Code")
+	in.show(spawned.Session)
 	sid := spawned.Session
 
 	for i, tc := range []struct{ prompt, link string }{{"Code", "`shot.png`"}, {"Link", "[shot.png]"}} {
@@ -55,7 +56,11 @@ func TestTranscriptTableTextStaysInsideItsFrame(t *testing.T) {
 	require.NoError(t, err)
 	in := start(t, "macui-prose-table", string(script))
 	in.focusPlugin("agents", "agents.sidebar")
-	in.cm("agent", "spawn", "Plan it")
+	var spawned struct {
+		Session string `json:"session"`
+	}
+	in.json(&spawned, "agent", "spawn", "Plan it")
+	in.show(spawned.Session)
 	in.eventually("the message's text fits its frame in a wide pane", func() bool {
 		prose := in.snapshotAt("1600x900").main().find(func(e element) bool { return e.Role == "text" && e.Label == "План такой." })
 		return prose != nil && !slices.Contains(prose.Flags, "text-overflow")
@@ -72,6 +77,7 @@ func TestTranscriptTaskLinkRevealsTheTask(t *testing.T) {
 		Session string `json:"session"`
 	}
 	in.json(&spawned, "agent", "spawn", "File it")
+	in.show(spawned.Session)
 	sid := spawned.Session
 	var transcript struct {
 		Entries []struct {
@@ -110,6 +116,7 @@ func TestRefusedCallTitleShowsWholeAt640(t *testing.T) {
 		Session string `json:"session"`
 	}
 	in.json(&spawned, "agent", "spawn", "Push")
+	in.show(spawned.Session)
 	type reviewer struct {
 		ID      string `json:"id"`
 		GateFor *struct {

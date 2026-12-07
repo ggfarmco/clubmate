@@ -61,6 +61,7 @@ struct PaneStateView: View {
 struct TerminalPane: View {
     let store: WorkspaceUIStore
     let id: String
+    let slot: String
 
     @Environment(AppModel.self) private var app
     @Environment(\.focusRouter) private var router
@@ -72,7 +73,7 @@ struct TerminalPane: View {
         let terminal = store.terminal(id)
         Group {
             if let terminal, !terminal.exited {
-                SurfaceHost(sessionID: terminal.session, slot: SplitLayout.surfaceSlot)
+                SurfaceHost(sessionID: terminal.session, slot: slot)
             } else if terminal != nil {
                 PaneStateView(text: "exited", action: "Restart", keyed: keyed) { [app, store, id] in
                     Task { await app.sessions.existing(store.workspaceID)?.restartTerminal(id) }
@@ -80,12 +81,12 @@ struct TerminalPane: View {
                 .focusable()
                 .focusEffectDisabled()
                 .focused($focused)
-                .simultaneousGesture(TapGesture().onEnded { store.rememberFocus(SplitLayout.surfaceSlot) })
+                .simultaneousGesture(TapGesture().onEnded { store.rememberFocus(slot) })
             } else {
                 theme.background
             }
         }
-        .background(PaneMarker(slot: SplitLayout.surfaceSlot))
+        .background(PaneMarker(slot: slot))
         .onChange(of: router?.pending, initial: true) { claim(terminal) }
         .onChange(of: terminal?.session) { claim(store.terminal(id)) }
     }
@@ -95,7 +96,7 @@ struct TerminalPane: View {
     }
 
     private func claim(_ terminal: TerminalInstance?) {
-        guard let terminal, router?.take(SplitLayout.surfaceSlot) == true else { return }
+        guard let terminal, router?.take(slot) == true else { return }
         if terminal.exited {
             focused = true
         } else {

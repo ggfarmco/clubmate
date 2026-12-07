@@ -336,6 +336,7 @@ func (a *app) revealOwner(ctx context.Context, workspace, id string) (any, error
 }
 
 func (a *app) renderWorkspace(ctx context.Context, workspace string) error {
+	a.publishActivities(ctx, workspace)
 	return errors.Join(a.host.Invalidate(ctx, workspace, listRoute, nil), a.host.Invalidate(ctx, workspace, jobRoute, nil))
 }
 

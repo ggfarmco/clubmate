@@ -21,9 +21,8 @@ Captured 2026-11-01 from `46e46e47` (Debug build, `make app`), one test instance
 | Agents-640 | 1600×1600 | Latte | same at 800 pt |
 | Mac-AlwaysAllow | 892×374 | Kanagawa | ⌥2 on the docked permission: the confirm popover window only (⎋ closed it, nothing stored) |
 | x-Failed-Session-1280 | 2560×1600 | Kanagawa | Migrate session after its failed retry |
-| Code-1280 | 2560×1600 | Kanagawa | `internal/notify/notify.go:40` in nvim, chat panel on a new chat |
-| Code-640 | 1600×1600 | Latte | same, chat under the editor |
-| Mac-ChatGraphStep | 760×1476 | Kanagawa | chat panel cropped from the window, Review loop · Reviewer picked by hand (`codeSelect`) |
+| WC-List-1280 / -Main / -Pad / -Nvim | 2560×1600 | Kanagawa | the workspace container: a split with the empty part's list; session, nvim and terminal; the ⌘J pad; the nvim sidebar |
+| WC-Narrow-800 | 1600×1600 | Latte | one part at a time at 800 pt |
 | Backlog-1280 / -640 | 2560×1600 / 1600×1600 | Kanagawa / Latte | task #2 selected |
 | Cron-1280 | 2560×1600 | Kanagawa | Nightly dependency audit |
 | x-Cron-Missed-1280 | 2560×1600 | Kanagawa, light system | Poll CI for main with one missed run |
@@ -61,15 +60,6 @@ The `*-640` boards (except Agents-640) draw the 640 pt narrow layout: no sidebar
 
 **x-Failed-Session-1280** — ✕ in the sidebar and the header.
 - Gap: the error line reads "acp error -32603: exit status 1" (raw ACP code), and the header has no "Stopped · error" (P0 status map, names over ids).
-
-**Code-1280 / -640** — the panel opens on the last regular session, never on a graph step; New chat works; suggestions have no ⌥ keys (decision 5 allows no keys).
-- Gap: the title reads "New session", the board "New chat"; the empty state is still "Claude is idle / Ask anything, @ to attach a file…", the board "New chat in ‹branch› / It sees the file and selection you're on." (K1 Code row; not in the fix list §3).
-- Gap: context shows one `notify.go` chip, the board `notify.go:40` + `Limiter` (not in the fix list).
-- Gap: the app status bar shows "⌘B chat · ⌘↩ send", the board "⌘J chat · ⌘L focus chat" (P1 Code).
-
-**Mac-ChatGraphStep** — matches the structure: "Reviewer is a step of Review loop", step states (Coder waiting for you in amber, Reviewer not started), Open in Graphs, New chat.
-- Gap: no composer at all; the board keeps a disabled one ("Reviewer runs as part of Review loop") (decision 4).
-- Gap: buttons have no ⌘8 / ⌘N; the note is generic ("when the graph reaches it" vs "when Coder finishes its turn, and gets Coder's result"); no "runs after Coder"; the header glyph is a plain circle, not the graph icon; the content sits at the bottom of the panel, the board centres it (decision 4).
 
 **Backlog-1280 / -640** — now match: title once, no header badges, `!!` / `↓` glyphs, `#n` at the right, Delete at the far end, "✓ Saved ⌘S" (§4).
 - Gap: "New task…" field plus a separate "+ Add" row, no ⌘N; no "Backlog" title/search (not in the fix list).

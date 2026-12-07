@@ -148,7 +148,38 @@ func (r rowTools) liveTerminals(root string) []string {
 	return out
 }
 
+func activityOfItem(item string) string {
+	if root, ok := strings.CutPrefix(item, contract.ScreenNvim); ok {
+		return contract.ActivityID(editorSection, root)
+	}
+	if id, ok := strings.CutPrefix(item, "terminal:"); ok {
+		return contract.ActivityID(terminalsSection, id)
+	}
+	return ""
+}
+
+func (r rowTools) viewTone(items []string) string {
+	ids := make([]string, 0, len(items))
+	for _, item := range items {
+		if id := activityOfItem(item); id != "" {
+			ids = append(ids, id)
+		}
+	}
+	switch {
+	case r.screen.ViewsKeys != "" && slices.Contains(ids, r.screen.ViewsKeys):
+		return sdui.MarkKeys
+	case slices.ContainsFunc(ids, func(id string) bool { return slices.Contains(r.screen.Views, id) }):
+		return sdui.MarkFront
+	case slices.ContainsFunc(ids, func(id string) bool { return slices.Contains(r.screen.ViewsBehind, id) }):
+		return sdui.MarkFull
+	}
+	return sdui.MarkQuiet
+}
+
 func (r rowTools) tone(items ...string) string {
+	if r.screen.HasViews() {
+		return r.viewTone(items)
+	}
 	switch {
 	case r.screen.Keys != "" && slices.Contains(items, r.screen.Keys):
 		return sdui.MarkKeys

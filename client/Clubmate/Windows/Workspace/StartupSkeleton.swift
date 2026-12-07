@@ -50,24 +50,10 @@ struct StartupSkeleton: View {
                     sidebarPane
                     theme.border.frame(width: 1)
                 }
-                content {
-                    mainPane
-                    if let split {
-                        theme.border.frame(width: 1)
-                        PaneSkeleton(kind: failure == nil ? kind(SplitLayout.slot(of: split)) : .terminal, slot: SplitLayout.slot(of: split))
-                            .frame(width: splitWidth)
-                            .frame(maxHeight: .infinity)
-                    }
-                    if sidebar, app.settings.sidebarSide == .right {
-                        theme.border.frame(width: 1)
-                        sidebarPane
-                    }
-                    if chat {
-                        if stacked { theme.border.frame(height: 1) } else { theme.border.frame(width: 1) }
-                        PaneSkeleton(kind: failure == nil ? kind(chatSlot) : .terminal, slot: chatSlot)
-                            .frame(width: stacked ? nil : chatWidth)
-                            .frame(maxHeight: .infinity)
-                    }
+                mainPane
+                if sidebar, app.settings.sidebarSide == .right {
+                    theme.border.frame(width: 1)
+                    sidebarPane
                 }
             }
             .frame(maxHeight: .infinity)
@@ -96,66 +82,59 @@ struct StartupSkeleton: View {
             StartupFailure(message: failure)
                 .padding(theme.spacing.xxl)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        } else if !picked, let layout = record?.container?.active, !layout.parts.isEmpty {
+            container(layout)
         } else {
             PaneSkeleton(kind: kind(main), slot: main)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 
+    private func container(_ layout: PartLayout) -> some View {
+        VStack(spacing: PaneGlass.gap) {
+            Capsule().fill(theme.hover).frame(height: TabBar.height)
+            GeometryReader { geo in
+                let rect = CGRect(origin: .zero, size: geo.size)
+                let frames = layout.frames(in: rect)
+                ForEach(layout.parts) { part in
+                    let frame = (frames[part.id] ?? rect).insetBy(dx: PaneGlass.gap / 4, dy: PaneGlass.gap / 4)
+                    PaneSkeleton(kind: skeleton(part.activity), slot: part.activity == layout.keysPart?.activity ? main : "part.\(part.id)")
+                        .frame(width: frame.width, height: frame.height, alignment: .top)
+                        .clipShape(RoundedRectangle(cornerRadius: theme.radius.xl, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: theme.radius.xl, style: .continuous).strokeBorder(theme.border))
+                        .offset(x: frame.minX, y: frame.minY)
+                }
+            }
+        }
+        .padding(PaneGlass.gap)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func skeleton(_ activity: String?) -> PaneKind {
+        guard let activity else { return .unknown }
+        return [.nvim, .terminal].contains(ActivityID.kind(of: activity)) ? .terminal : kind("\(ActivityID.plugin(of: activity)).main")
+    }
+
     private var picked: Bool {
         selected != nil
     }
 
-    private var scratch: Bool {
-        !picked && record?.scratchInFront == true
-    }
-
     private var section: String? {
-        selected ?? record?.pickedPlugin ?? record?.selected
+        selected ?? record?.selected
     }
 
-    private var mainSection: String? {
-        if scratch { return CodeSection.id }
-        return selected ?? record?.mainPlugin ?? section
+    private var keysActivity: String? {
+        picked ? nil : record?.container?.active.keysPart?.activity
     }
 
     private var main: String {
-        "\(mainSection ?? "").main"
-    }
-
-    private var split: SplitContent? {
-        failure == nil && !picked ? record?.splitShown : nil
-    }
-
-    private var splitWidth: CGFloat {
-        guard let split else { return 0 }
-        return CGFloat(SplitLayout.width(split, area: Double(width), saved: record?.shell?.splitWidth))
+        guard let keysActivity else { return "\(selected ?? section ?? "").main" }
+        return "\(ActivityID.plugin(of: keysActivity)).main"
     }
 
     private var sidebar: Bool {
         guard let record, let section else { return true }
         return record.sidebarShown(section) && record.kinds["\(section).sidebar"] != nil
-    }
-
-    private var chat: Bool {
-        guard let record, let mainSection else { return false }
-        return scratch || record.chatShown(in: mainSection)
-    }
-
-    private var chatSlot: String {
-        ChatColumn.slot(for: mainSection ?? "")
-    }
-
-    private var stacked: Bool {
-        ChatColumn.stacksChat(width: Double(width))
-    }
-
-    private var content: AnyLayout {
-        chat && stacked ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
-    }
-
-    private var chatWidth: CGFloat {
-        CGFloat(ChatColumn.width(saved: record?.chatWidth, limit: width > 0 ? Double(width) / 2 : 640))
     }
 
     private var sidebarWidth: CGFloat {

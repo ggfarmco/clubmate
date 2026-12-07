@@ -403,11 +403,6 @@ struct CrumbNodeView: View {
     }
 }
 
-struct HeaderAccessory: Equatable {
-    let node: SDUINode
-    let screenSwitch: ScreenSwitch
-}
-
 struct HeaderNodeView: View {
     let node: SDUINode
 
@@ -416,16 +411,27 @@ struct HeaderNodeView: View {
     @Environment(\.theme) private var theme
     @Environment(\.headerTrailingInset) private var trailingInset
     @Environment(\.headerLeadingInset) private var leadingInset
-    @Environment(\.headerAccessory) private var accessory
     @Environment(\.headerDragsWindow) private var dragsWindow
+    @Environment(\.sduiHeaderPlace) private var place
     @Environment(FormState.self) private var form: FormState?
 
     private static let inlineCaptionWidth: CGFloat = 640
 
-    var body: some View {
+    @ViewBuilder var body: some View {
+        if node.bool("compact") != true {
+            full
+        } else if place == .bar {
+            SessionHeaderRow(node: node)
+                .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        } else if place == .inline {
+            full
+        }
+    }
+
+    private var full: some View {
         let title = node.string("title") ?? ""
         let compact = node.bool("compact") == true
-        HStack(alignment: compact ? .center : .top, spacing: theme.spacing.m) {
+        return HStack(alignment: compact ? .center : .top, spacing: theme.spacing.m) {
             Group {
                 if compact {
                     SessionHeaderRow(node: node)
@@ -438,9 +444,6 @@ struct HeaderNodeView: View {
                 } else {
                     stacked(title)
                 }
-            }
-            if let accessory, accessory.node == node {
-                accessory.screenSwitch
             }
         }
         .padding(.leading, leadingInset)

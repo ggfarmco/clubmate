@@ -58,6 +58,8 @@ type workspaceUI struct {
 	collapsed  map[string]bool
 	sent       map[string][32]byte
 	shown      pageEvent
+	views      []string
+	behind     []string
 }
 
 func (w *wiki) workspace(workspaceID string) *workspaceUI {
@@ -97,12 +99,19 @@ func (w *wiki) loadPresence(ctx context.Context) error {
 	}
 	for _, id := range present {
 		w.setPresent(id, true)
+		if screen, err := w.h.UIScreen(ctx, id); err == nil {
+			w.setViews(id, screen)
+		}
 	}
 	w.renderAll(ctx)
 	return nil
 }
 
 func (w *wiki) presenceEvent(ctx context.Context, ev pluginsdk.Event) {
+	if ev.Topic == contract.TopicUIScreen {
+		w.screenEvent(ctx, ev.Payload)
+		return
+	}
 	if ev.Topic != "ui.opened" && ev.Topic != "ui.idle" {
 		return
 	}
@@ -147,10 +156,12 @@ func (w *wiki) renderNow(ctx context.Context, workspaceID string) error {
 		return err
 	}
 	if len(ws.Folders) == 0 {
+		w.publishActivities(ctx, workspaceID, nil)
 		w.pageShown(ctx, u, pageEvent{Workspace: workspaceID})
 		if err := w.push(ctx, u, workspaceID, sidebarSlot, sdui.Empty(noFoldersText)); err != nil {
 			return err
 		}
+		w.dropViews(ctx, u, workspaceID, nil)
 		return w.push(ctx, u, workspaceID, mainSlot, sdui.Empty(noFoldersText))
 	}
 	w.mu.Lock()
@@ -184,6 +195,7 @@ func (w *wiki) renderNow(ctx context.Context, workspaceID string) error {
 	slices.SortStableFunc(all, func(a, b recentRow) int {
 		return cmp.Or(b.Page.Updated.Compare(a.Page.Updated), cmp.Compare(pageID(a.Project, a.Page.Path), pageID(b.Project, b.Page.Path)))
 	})
+	w.publishActivities(ctx, workspaceID, all)
 	current, ok := findRow(all, selected)
 	if !ok {
 		current, ok = newest(all)
@@ -208,7 +220,10 @@ func (w *wiki) renderNow(ctx context.Context, workspaceID string) error {
 	if err := w.push(ctx, u, workspaceID, sidebarSlot, sidebarView(d)); err != nil {
 		return err
 	}
-	return w.push(ctx, u, workspaceID, mainSlot, mainView(m))
+	if err := w.push(ctx, u, workspaceID, mainSlot, mainView(m)); err != nil {
+		return err
+	}
+	return w.renderViews(ctx, u, viewsFrame{ws: ws, projects: projects, stores: stores, all: all, listed: d.Projects, selected: d.Selected, history: history, change: change, collapse: collapsed, find: f})
 }
 
 func (w *wiki) looking(ctx context.Context, workspaceID string) bool {
@@ -404,6 +419,13 @@ func (w *wiki) uiEvent(ctx context.Context, _ *pluginsdk.Host, ev pluginsdk.UIEv
 
 func (w *wiki) handle(ctx context.Context, ev pluginsdk.UIEvent) error {
 	u := w.workspace(ev.WorkspaceID)
+	if id, ok := viewPage(ev.Slot); ok {
+		w.mu.Lock()
+		if u.selected != id {
+			u.selected, u.history, u.change, u.find = id, false, "", ""
+		}
+		w.mu.Unlock()
+	}
 	if (ev.NodeID == newNode || ev.NodeID == deleteNode || ev.NodeID == editNode || ev.NodeID == revealNode || ev.NodeID == restoreNode) && (ev.Agent || w.fromSession(ctx, ev.WorkspaceID, ev.Caller)) {
 		return errNotForAgents
 	}

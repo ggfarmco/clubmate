@@ -872,6 +872,16 @@ func TestDefaultCacheRetriesAReadErrorAndKeepsNotFound(t *testing.T) {
 	assert.Equal(t, 3, reads)
 }
 
+func TestComposerShowsAContextChipOnceWhenTheViewAndTheCodePanelBothHaveIt(t *testing.T) {
+	t.Parallel()
+	chip := contextChip{chip: sdui.Attachment{ID: ctxChipPrefix + "file", Kind: "file", Path: "a.go", Context: true}}
+	v := transcriptView{Session: record{ID: "agt_1", Worktree: "/r", Agent: agentClaude, Status: statusIdle}}
+	tree := mainView(screen{View: v, Composer: "agt_1/composer/0", Chips: []contextChip{chip}, Code: &codePanel{Chips: []contextChip{chip}}})
+
+	require.NoError(t, internalsdui.Validate(tree))
+	assert.Len(t, nodesOf(tree, "composer")[0].Props["attachments"], 1)
+}
+
 func TestComposerClipsCommandDescriptions(t *testing.T) {
 	t.Parallel()
 	long := strings.Repeat("é", commandRunes+50)

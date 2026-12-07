@@ -32,6 +32,7 @@ const (
 var (
 	commandTable = map[string]commandFunc{
 		"agents.new":                   withArgs((*app).newCommand),
+		"agents.suggest":               withArgs((*app).suggestCommand),
 		"agents.aside":                 withArgs((*app).asideCommand),
 		"agents.aside-summary":         withArgs((*app).asideSummaryCommand),
 		"agents.aside-send":            withArgs((*app).asideSendCommand),
@@ -471,6 +472,15 @@ func fromAway(cmd pluginsdk.CommandRun) bool {
 }
 
 func (a *app) macOn(ctx context.Context, workspaceID, sid string) (bool, error) {
+	if ui := a.shownScreen(workspaceID); ui.HasViews() {
+		return slices.ContainsFunc(ui.ViewLocals(sectionID), func(local string) bool {
+			if id, ok := strings.CutPrefix(local, sessionLocal); ok {
+				return id == sid
+			}
+			id, ok := strings.CutPrefix(local, pageLocal)
+			return ok && askPageID(id) && askOwner(id) == sid
+		}), nil
+	}
 	p := a.workspaceState(workspaceID)
 	a.uiMu.Lock()
 	restored, selected := p.restored, p.selected
@@ -859,14 +869,7 @@ func (a *app) stepCommand(ctx context.Context, cmd pluginsdk.CommandRun, args st
 	p.render.Lock()
 	raw := p.sent[sidebarSlot]
 	p.render.Unlock()
-	next := stepSession(raw, args.By, a.splitWithKeys(cmd.WorkspaceID))
-	if next == "" {
-		return nil, nil
-	}
-	if a.inSplit(cmd.WorkspaceID, next) {
-		return nil, a.focusSplit(ctx, cmd.WorkspaceID, next)
-	}
-	return nil, a.reveal(ctx, cmd.WorkspaceID, next)
+	return navTarget{Session: stepSession(raw, args.By, a.keysSession(cmd.WorkspaceID))}, nil
 }
 
 func (n newArgs) restricted() bool {

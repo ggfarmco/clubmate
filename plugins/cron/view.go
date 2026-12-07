@@ -58,12 +58,13 @@ func sidebarView(jobs []*Job, now time.Time) sdui.Node {
 	for _, j := range jobs {
 		icon, tone := automation.ListIcon(j.Enabled, j.History, "clock")
 		items = append(items, sdui.TreeItem{
-			ID:     j.ID,
-			Label:  j.Name,
-			Detail: jobDetail(j, now),
-			Icon:   icon,
-			Tone:   tone,
-			Menu:   jobMenu(j),
+			ID:       j.ID,
+			Activity: jobActivityID(sectionID, j.ID),
+			Label:    j.Name,
+			Detail:   jobDetail(j, now),
+			Icon:     icon,
+			Tone:     tone,
+			Menu:     jobMenu(j),
 		})
 	}
 	tree := sdui.Tree(jobsList, items, "")

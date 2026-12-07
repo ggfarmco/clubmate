@@ -120,19 +120,19 @@ close_pickers() {
   done
 }
 
-open_code() {
-  cm command run editor-nvim.start >/dev/null
-  focus_plugin editor-nvim "" 3
-  close_pickers
-  sleep 1
-  cm command run editor-nvim.open path="$TREE/internal/notify/notify.go" line=40 >/dev/null
-  sleep 2
-  focus_plugin editor-nvim editor-nvim.chat 2
+click() {
+  cm ui click "$1" --workspace "$(ws)" >/dev/null 2>&1
+  sleep "${2:-1.5}"
+}
+
+press() {
+  cm ui key "$@" --workspace "$(ws)" >/dev/null
+  sleep 1.5
 }
 
 agents_card() {
-  focus_plugin agents
-  select_in agents.sidebar sessions "$RATE"
+  focus_plugin agents agents.sidebar
+  click "sessions#$RATE" 2
   cm ui present "card:$RATE/tool/e1" --workspace "$(ws)" >/dev/null
   sleep 1.5
 }
@@ -154,7 +154,7 @@ present_snap() {
 }
 
 pass_dark() {
-  any_wanted Agents-1280 Mac-AlwaysAllow x-Failed-Session-1280 Code-1280 Mac-ChatGraphStep Backlog-1280 Cron-1280 x-Triggers-1280 Graphs-1280 Processes-1280 x-Palette x-Switcher x-Inbox-popover x-Worktree-Picker || return 0
+  any_wanted Agents-1280 Mac-AlwaysAllow x-Failed-Session-1280 Backlog-1280 Cron-1280 x-Triggers-1280 Graphs-1280 Processes-1280 x-Palette x-Switcher x-Inbox-popover x-Worktree-Picker || return 0
   relaunch "Kanagawa Wave" -AppleInterfaceStyle Dark || return 1
   if any_wanted Agents-1280 Mac-AlwaysAllow; then
     agents_card
@@ -168,22 +168,13 @@ pass_dark() {
     fi
   fi
   if wanted x-Failed-Session-1280; then
-    focus_plugin agents
-    select_in agents.sidebar sessions "$MIGRATE"
+    focus_plugin agents agents.sidebar
+    click "sessions#$MIGRATE" 2
     snap x-Failed-Session-1280
   fi
-  if any_wanted Code-1280 Mac-ChatGraphStep; then
-    open_code
-    wanted Code-1280 && snap Code-1280
-    if wanted Mac-ChatGraphStep; then
-      select_in editor-nvim.chat chat/sessions "$REVIEWER" chatPick
-      snap Mac-ChatGraphStep && sips -c 1520 762 --cropOffset 80 1798 "$SHOTS/Mac-ChatGraphStep.png" >/dev/null 2>&1
-      select_in editor-nvim.chat chat/sessions "$RATE" chatPick
-    fi
-  fi
   if wanted Backlog-1280; then
-    focus_plugin backlog
-    select_in backlog.sidebar tasks 2
+    focus_plugin backlog backlog.sidebar
+    click "tasks#2" 2
     snap Backlog-1280
   fi
   if wanted Cron-1280; then
@@ -191,8 +182,9 @@ pass_dark() {
     snap Cron-1280
   fi
   if wanted x-Triggers-1280; then
-    focus_plugin triggers
+    focus_plugin triggers triggers.sidebar
     select_in triggers.sidebar triggers "$GRAPH_TRIGGER"
+    click "triggers#$GRAPH_TRIGGER" 2
     snap x-Triggers-1280
   fi
   if wanted Graphs-1280; then
@@ -211,48 +203,63 @@ pass_dark() {
   return 0
 }
 
-pass_shell() {
-  any_wanted Shell-Main-1280 Shell-Scratch-1280 Shell-Split-1280 Shell-Narrow-800 || return 0
+pass_container() {
+  any_wanted WC-List-1280 WC-Main-1280 WC-Pad-1280 WC-Nvim-1280 || return 0
   relaunch "Kanagawa Wave" -AppleInterfaceStyle Dark || return 1
-  focus_plugin agents
-  select_in agents.sidebar sessions "$RATE"
-  wanted Shell-Main-1280 && snap Shell-Main-1280
-  if wanted Shell-Scratch-1280; then
-    cm ui key cmd+j --workspace "$(ws)" >/dev/null
-    sleep 4
-    snap Shell-Scratch-1280
-    cm ui key cmd+j --workspace "$(ws)" >/dev/null
-    sleep 1.5
+  focus_plugin agents agents.sidebar
+  click "sessions#$RATE" 2
+  press 'cmd+opt+\'
+  wanted WC-List-1280 && snap WC-List-1280
+  press n v i m
+  press return
+  sleep 5
+  close_pickers
+  cm command run editor-nvim.open path="$TREE/internal/notify/notify.go" line=40 >/dev/null
+  sleep 2
+  press cmd+opt+t
+  sleep 3
+  wanted WC-Main-1280 && snap WC-Main-1280
+  if wanted WC-Pad-1280; then
+    press cmd+j
+    click "sessions#$MIGRATE" 2
+    press 'cmd+opt+\'
+    click "dock#editor-nvim" 2
+    click "worktrees#$TREE" 3
+    focus_plugin agents agents.sidebar
+    snap WC-Pad-1280
+    press cmd+j
   fi
-  if any_wanted Shell-Split-1280 Shell-Narrow-800; then
-    cm ui click "sessions#$MIGRATE" --keys opt --workspace "$(ws)" >/dev/null
-    sleep 2
-    wanted Shell-Split-1280 && snap Shell-Split-1280
-    wanted Shell-Narrow-800 && snap Shell-Narrow-800 800x800
+  if wanted WC-Nvim-1280; then
+    click "dock#editor-nvim" 2
+    snap WC-Nvim-1280
   fi
   return 0
 }
 
 pass_light() {
   local pid
-  any_wanted Agents-640 Code-640 Backlog-640 Triggers-640 Graphs-640 Processes-640 x-Approval-Sheet || return 0
+  any_wanted WC-Narrow-800 Agents-640 Backlog-640 Triggers-640 Graphs-640 Processes-640 x-Approval-Sheet || return 0
   relaunch "Catppuccin Latte" -NSRequiresAquaSystemAppearance YES || return 1
+  if wanted WC-Narrow-800; then
+    focus_plugin agents agents.sidebar
+    click "sessions#$RATE" 2
+    press 'cmd+opt+\'
+    snap WC-Narrow-800 800x800
+    press cmd+w
+  fi
   if wanted Agents-640; then
     agents_card
     snap Agents-640 640x800
   fi
-  if wanted Code-640; then
-    open_code
-    snap Code-640 640x800
-  fi
   if wanted Backlog-640; then
-    focus_plugin backlog
-    select_in backlog.sidebar tasks 2
+    focus_plugin backlog backlog.sidebar
+    click "tasks#2" 2
     snap Backlog-640 640x800
   fi
   if wanted Triggers-640; then
-    focus_plugin triggers
+    focus_plugin triggers triggers.sidebar
     select_in triggers.sidebar triggers "$GRAPH_TRIGGER"
+    click "triggers#$GRAPH_TRIGGER" 2
     snap Triggers-640 640x800
   fi
   if wanted Graphs-640; then
@@ -325,7 +332,7 @@ capture_mac() {
   pass_dark || { mac_fail "dark pass"; return 1; }
   pass_light || { mac_fail "light pass"; return 1; }
   pass_settings || { mac_fail "settings pass"; return 1; }
-  pass_shell || { mac_fail "shell pass"; return 1; }
+  pass_container || { mac_fail "container pass"; return 1; }
   stop_instance
   trap - EXIT
   local b

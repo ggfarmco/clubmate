@@ -66,7 +66,7 @@ type app struct {
 	rendered  map[string]views
 	records   map[string]record
 	published map[string][]instance
-	front     map[string]string
+	front     map[string]map[string]bool
 	clock     int64
 }
 
@@ -78,7 +78,7 @@ type views struct {
 
 func main() {
 	a := &app{known: map[string]string{}, seen: map[string]time.Time{}, rendered: map[string]views{},
-		records: map[string]record{}, published: map[string][]instance{}, front: map[string]string{}}
+		records: map[string]record{}, published: map[string][]instance{}, front: map[string]map[string]bool{}}
 	pluginsdk.Main(pluginsdk.Plugin{Init: a.init, UIEvent: a.uiEvent, Command: a.command, BusEvent: a.busEvent})
 }
 
@@ -182,6 +182,8 @@ func (a *app) command(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.Comm
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	switch cmd.ID {
+	case "terminals.suggest":
+		return a.suggest(ctx, h, cmd)
 	case instancesTopic:
 		return a.listInstances(ctx, h, cmd.WorkspaceID)
 	case "terminals.close":
@@ -485,7 +487,7 @@ func (a *app) renderChanged(ctx context.Context, h *pluginsdk.Host, workspaceID 
 		if err != nil {
 			return err
 		}
-		terminals = append(terminals, terminal{ID: s.ID, Title: cmp.Or(r.Title, s.Title), State: s.State, ExitCode: s.ExitCode, OutputAt: s.OutputAt})
+		terminals = append(terminals, terminal{ID: s.ID, Activity: contract.ActivityID(h.PluginID(), r.ID), Title: cmp.Or(r.Title, s.Title), State: s.State, ExitCode: s.ExitCode, OutputAt: s.OutputAt})
 	}
 	if err := a.publish(ctx, h, workspaceID, sessions); err != nil {
 		return err

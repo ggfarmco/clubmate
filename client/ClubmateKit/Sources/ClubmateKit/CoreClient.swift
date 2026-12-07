@@ -202,6 +202,14 @@ public final class CoreClient {
         let _: NoParams = try await connection.call("ui.screen.set", report)
     }
 
+    public func activitiesList(workspaceID: String) async throws -> [Activities] {
+        try await connection.call("activities.list", ActivitiesListParams(workspace: workspaceID))
+    }
+
+    public func activitiesSuggest(workspaceID: String, root: String, activities: [String], recent: [String]) async throws -> ActivitySuggestion {
+        try await connection.call("activities.suggest", ActivitiesSuggestParams(workspace: workspaceID, root: root, activities: activities, recent: recent))
+    }
+
     public func uiStateScreen(workspaceID: String) async throws -> JSONValue {
         try await connection.call("ui.state.screen", WorkspaceParams(workspaceId: workspaceID))
     }
@@ -382,6 +390,17 @@ private struct AddRepoParams: Encodable, Sendable {
 
 private struct WorkspaceParams: Encodable, Sendable {
     let workspaceId: String
+}
+
+private struct ActivitiesListParams: Encodable, Sendable {
+    let workspace: String
+}
+
+private struct ActivitiesSuggestParams: Encodable, Sendable {
+    let workspace: String
+    let root: String
+    let activities: [String]
+    let recent: [String]
 }
 
 private struct UISubscribeParams: Encodable, Sendable {

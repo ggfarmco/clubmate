@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"maps"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -71,6 +72,12 @@ func askPageID(id string) bool {
 }
 
 func (a *app) showsAskPage(workspace, sid string) bool {
+	if ui := a.shownScreen(workspace); ui.HasViews() {
+		return slices.ContainsFunc(ui.ViewLocals(sectionID), func(local string) bool {
+			id, ok := strings.CutPrefix(local, pageLocal)
+			return ok && askPageID(id) && askOwner(id) == sid
+		})
+	}
 	p := a.workspaceState(workspace)
 	a.uiMu.Lock()
 	defer a.uiMu.Unlock()

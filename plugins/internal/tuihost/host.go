@@ -56,6 +56,7 @@ type Spec[C Conn, X any] struct {
 	Refresh     func(h *pluginsdk.Host, inst *Instance[C, X])
 	OnReset     func(inst *Instance[C, X])
 	OnWorkspace func(ctx context.Context, h *pluginsdk.Host, p pluginsdk.Workspace)
+	OnInstances func(ctx context.Context, h *pluginsdk.Host, workspaceID string)
 }
 
 type Host[C Conn, X any] struct {
@@ -423,6 +424,9 @@ func (o *Host[C, X]) changed(ctx context.Context, h *pluginsdk.Host, workspaceID
 	}
 	if _, err := h.Publish(ctx, h.PluginID()+instancesTopicSuffix, InstancesEvent{Workspace: workspaceID, Instances: list}); err != nil {
 		logError(h, "publish instances", err)
+	}
+	if o.spec.OnInstances != nil {
+		go o.spec.OnInstances(ctx, h, workspaceID)
 	}
 }
 

@@ -70,6 +70,7 @@ type Server struct {
 	writeTimeout      time.Duration
 	fsOverflow        int
 	reportTimeout     time.Duration
+	activities        activityBoard
 }
 
 type boundedConn struct {
@@ -132,6 +133,7 @@ func NewServer(svc *core.Service, b *bus.Bus, opts ...ServerOption) *Server {
 	maps.Copy(s.methods, s.processMethods())
 	maps.Copy(s.methods, s.testModeMethods())
 	maps.Copy(s.methods, s.testAppMethods())
+	maps.Copy(s.methods, s.activitiesMethods())
 	return s
 }
 

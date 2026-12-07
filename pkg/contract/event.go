@@ -82,6 +82,9 @@ type UIScreen struct {
 	ScratchRoot    string   `json:"scratchRoot,omitempty"`
 	ScratchSession string   `json:"scratchSession,omitempty"`
 	Typing         bool     `json:"typing,omitempty"`
+	Views          []string `json:"views,omitempty"`
+	ViewsBehind    []string `json:"viewsBehind,omitempty"`
+	ViewsKeys      string   `json:"viewsKeys,omitempty"`
 }
 
 const (

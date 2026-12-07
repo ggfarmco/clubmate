@@ -23,6 +23,7 @@ const (
 	reviewTopic        = "editor-nvim.review"
 	currentReviewTopic = "editor-nvim.review.current"
 	sessionTitle       = "nvim"
+	gitChangedTopic    = "git.changed"
 )
 
 var errUnknownAction = errors.New("unknown action")
@@ -33,6 +34,8 @@ type app struct {
 	themeMu  sync.Mutex
 	heads    *editorroot.Heads
 	branchMu sync.Mutex
+
+	activityMu sync.Mutex
 
 	reviewMu         sync.Mutex
 	reviews          map[string]*review
@@ -84,14 +87,27 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 	if _, err := h.Subscribe(ctx, themeTopic, themeSeq); err != nil {
 		return err
 	}
+	if _, err := h.Subscribe(ctx, contract.TopicWorkspaceCreated+","+gitChangedTopic, ready.Seq); err != nil {
+		return err
+	}
 	if err := a.host.Init(ctx, h, ready.Seq); err != nil {
 		return err
 	}
+	go a.publishAllActivities(context.WithoutCancel(ctx), h)
 	go a.pruneReviews(ctx, h, time.Now())
 	return nil
 }
 
 func (a *app) busEvent(ctx context.Context, h *pluginsdk.Host, _ string, ev pluginsdk.Event) {
+	if ev.Topic == contract.TopicWorkspaceCreated || ev.Topic == contract.TopicWorkspaceUpdated || ev.Topic == gitChangedTopic {
+		var p contract.WorkspaceDeleted
+		if err := json.Unmarshal(ev.Payload, &p); err == nil && p.Workspace != "" {
+			go a.publishActivities(ctx, h, p.Workspace)
+		}
+	}
+	if ev.Topic == gitChangedTopic {
+		return
+	}
 	if ev.Topic == contract.TopicUIScreen {
 		var screen contract.UIScreen
 		if err := json.Unmarshal(ev.Payload, &screen); err == nil {
@@ -117,6 +133,9 @@ func (a *app) busEvent(ctx context.Context, h *pluginsdk.Host, _ string, ev plug
 }
 
 func (a *app) uiEvent(ctx context.Context, h *pluginsdk.Host, ev pluginsdk.UIEvent) (any, error) {
+	if ev.Slot == sidebarSlot {
+		return nil, a.sidebarEvent(ctx, h, ev)
+	}
 	if ev.Slot == reviewSlot {
 		return nil, a.reviewUIEvent(ctx, h, ev)
 	}

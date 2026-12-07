@@ -73,10 +73,10 @@ func TestFolderIndexPageIsTheFirstRowOrTheFolderRow(t *testing.T) {
 	require.True(t, ok)
 	items := tree.Props["items"].([]sdui.TreeItem)
 	assert.Equal(t, []string{"app/index.md", "app/solo/README.md", "dir:app/guides", "app/guides/index.md", "dir:app/guides/sdui", "app/guides/sdui/README.md", "app/guides/sdui/nodes.md", "dir:app/.agents", "app/.agents/index.md"}, treeIDs(items))
-	assert.Equal(t, sdui.TreeItem{ID: "app/solo/README.md", Label: "Solo", Icon: folderPageIcon, Truncate: "tail"}, items[1])
+	assert.Equal(t, sdui.TreeItem{ID: "app/solo/README.md", Label: "Solo", Icon: folderPageIcon, Truncate: "tail", Activity: "wiki:page/app/solo/README.md"}, items[1])
 	guides := items[2]
 	assert.Equal(t, "guides", guides.Label)
-	assert.Equal(t, sdui.TreeItem{ID: "app/guides/index.md", Label: "Guides home", Icon: folderPageIcon, Truncate: "tail"}, guides.Children[0])
+	assert.Equal(t, sdui.TreeItem{ID: "app/guides/index.md", Label: "Guides home", Icon: folderPageIcon, Truncate: "tail", Activity: "wiki:page/app/guides/index.md"}, guides.Children[0])
 	sub := guides.Children[1]
 	assert.Equal(t, sdui.TreeItem{ID: "dir:app/guides/sdui", Label: "SDUI protocol", Icon: folderPageIcon, MirrorOf: "app/guides/sdui/index.md", Truncate: "tail", Badges: []sdui.HeaderBadge{{Text: staleBadge, Tone: "warning"}}, HasChildren: true, Expanded: true, Children: sub.Children}, sub)
 	assert.Equal(t, d.Selected, tree.Props["selected"])

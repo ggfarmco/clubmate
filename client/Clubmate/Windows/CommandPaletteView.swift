@@ -94,6 +94,8 @@ struct PaletteField: NSViewRepresentable {
     var alternateSubmit: (() -> Void)?
     var autofocus = true
     var fontSize: CGFloat = 13
+    var claim = 0
+    var onFocus: ((Bool) -> Void)?
 
     @Environment(\.theme) private var theme
 
@@ -110,6 +112,7 @@ struct PaletteField: NSViewRepresentable {
         field.font = theme.nsFont(size: fontSize, bold: false)
         field.autofocus = autofocus
         field.delegate = context.coordinator
+        field.onBecomeFirst = { [weak coordinator = context.coordinator] in coordinator?.parent.onFocus?(true) }
         field.onListKey = { [weak coordinator = context.coordinator] action in
             guard let parent = coordinator?.parent else { return false }
             switch action {
@@ -124,13 +127,26 @@ struct PaletteField: NSViewRepresentable {
     func updateNSView(_ field: PaletteTextField, context: Context) {
         context.coordinator.parent = self
         field.textColor = NSColor(theme.foreground)
-        if field.stringValue != text { field.stringValue = text }
+        if let typed = context.coordinator.typed {
+            if text == typed { context.coordinator.typed = nil }
+        } else if field.stringValue != text {
+            field.stringValue = text
+        }
         context.coordinator.syncPlaceholder(field)
+        if claim != context.coordinator.claimed {
+            context.coordinator.claimed = claim
+            DispatchQueue.main.async { [weak field] in
+                guard let field, let window = field.window, field.currentEditor() == nil else { return }
+                window.makeFirstResponder(field)
+            }
+        }
     }
 
     @MainActor
     final class Coordinator: NSObject, NSTextFieldDelegate {
         var parent: PaletteField
+        var claimed = 0
+        var typed: String?
 
         init(_ parent: PaletteField) {
             self.parent = parent
@@ -138,8 +154,13 @@ struct PaletteField: NSViewRepresentable {
 
         func controlTextDidChange(_ notification: Notification) {
             guard let field = notification.object as? NSTextField else { return }
+            typed = field.stringValue
             parent.text = field.stringValue
             syncPlaceholder(field)
+        }
+
+        func controlTextDidEndEditing(_ notification: Notification) {
+            parent.onFocus?(false)
         }
 
         func syncPlaceholder(_ field: NSTextField) {
@@ -186,6 +207,7 @@ final class PaletteTextField: NSTextField {
 
     var autofocus = true
     var onListKey: ((ListKeyAction) -> Bool)?
+    var onBecomeFirst: (() -> Void)?
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
@@ -211,7 +233,9 @@ final class PaletteTextField: NSTextField {
         if !autofocus, let responder = window?.firstResponder, Self.owner(of: responder) !== self {
             remember(responder)
         }
-        return super.becomeFirstResponder()
+        let accepted = super.becomeFirstResponder()
+        if accepted { onBecomeFirst?() }
+        return accepted
     }
 
     private func remember(_ responder: NSResponder?) {

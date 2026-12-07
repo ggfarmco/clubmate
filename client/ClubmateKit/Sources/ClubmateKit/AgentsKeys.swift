@@ -8,12 +8,11 @@ public enum AgentsColumn: String, Equatable, Sendable {
 
     public var slot: String { self == .main ? AgentsSection.mainSlot : AgentsSection.asideSlot }
 
-    public var pane: ShellPane { self == .main ? .main : .split }
-
     public init?(slot: String?) {
         switch slot {
         case AgentsSection.mainSlot: self = .main
         case AgentsSection.asideSlot: self = .aside
+        case let slot? where slot.hasPrefix(AgentsSection.sessionViewPrefix): self = .main
         default: return nil
         }
     }
@@ -149,10 +148,6 @@ public enum AgentsKeys {
     public static let cardSuffix = ".card"
     public static let noSession = "No session open · ↩ open · ⌘N new"
     public static let nothingRuns = "Nothing runs here"
-
-    public static func steps(pane: ShellPane) -> Bool {
-        pane != .scratchEditor
-    }
 
     public static func isAgents(slot: String?) -> Bool {
         slot?.hasPrefix(AgentsSection.id + ".") == true

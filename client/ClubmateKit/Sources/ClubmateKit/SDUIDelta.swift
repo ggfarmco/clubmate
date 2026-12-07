@@ -92,6 +92,7 @@ struct SlotUpdate: Decodable, Sendable {
     let tree: SDUINode?
     let base: Int64?
     let delta: SDUIDelta?
+    let removed: Bool?
 
     func view(over current: SlotView?) -> SlotView? {
         if let tree { return SlotView(workspaceId: workspaceId, slot: slot, owner: owner, rev: rev, tree: tree) }

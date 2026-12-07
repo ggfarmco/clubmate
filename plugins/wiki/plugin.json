@@ -5,7 +5,7 @@
   "protocol": 1,
   "command": ["wiki"],
   "contributes": {
-    "sections": [{"id": "wiki", "title": "Wiki", "icon": "book.closed", "order": 28}],
+    "sections": [{"id": "wiki", "title": "Wiki", "icon": "book.closed", "order": 28, "views": true}],
     "commands": [
       {
         "id": "wiki.search",

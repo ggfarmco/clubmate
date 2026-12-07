@@ -238,7 +238,7 @@ func (a *app) showRun(ctx context.Context, workspace, run string) error {
 		return err
 	}
 	a.kick(workspace)
-	return a.host.Focus(ctx, workspace, sectionID, mainSlot)
+	return a.host.Focus(ctx, workspace, sectionID, pageViewSlot(runPrefix+run))
 }
 
 func (a *app) pageView(ctx context.Context, workspace, id, back string, infos []sessionInfo) sdui.Node {

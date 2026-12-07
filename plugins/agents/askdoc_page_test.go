@@ -2,6 +2,7 @@ package main_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -202,12 +203,33 @@ func TestAskDocPageTakesTheFocusWhenOpenSessionReturnsToIt(t *testing.T) {
 	f.openAskPage(t, workspace, session, res.Request)
 	c := f.h.Client(t)
 	require.NoError(t, c.Call(t.Context(), "ui.subscribe", map[string]string{"workspaceId": workspace}, nil))
+	f.views(t, workspace, "page/"+page, "page/"+page, "session/"+other)
 	f.h.Event(t, workspace, "agents.sidebar", other, "select", other)
-	for nextFocus(t, c, "agents", "agents.main") != other+"/composer" {
+	for nextFocus(t, c, "agents", "agents.view/session/"+other) != other+"/composer" {
 	}
 
-	f.h.Event(t, workspace, "agents.main", session+"/open/session", "openSession", nil)
+	f.h.Event(t, workspace, "agents.view/session/"+session, session+"/open/session", "openSession", nil)
 
-	f.h.WaitSlot(t, workspace, "agents.main", shows(page))
-	assert.Empty(t, nextFocus(t, c, "agents", "agents.main"))
+	f.h.WaitSlot(t, workspace, "agents.view/page/"+page, shows(page))
+	assert.Empty(t, nextFocus(t, c, "agents", "agents.view/page/"+page))
+}
+
+func TestEventInViewSlotActsOnItsPage(t *testing.T) {
+	t.Parallel()
+	f, workspace, session := startAsk(t)
+	other := f.doneSession(t, workspace)
+	res, err := f.askDoc(t, workspace, session, askSource)
+	require.NoError(t, err)
+	page := askPageOf(session, res.Request)
+	f.openAskPage(t, workspace, session, res.Request)
+	f.h.Event(t, workspace, "agents.sidebar", other, "select", other)
+	f.views(t, workspace, "", "page/"+page, "session/"+other)
+	f.h.WaitSlot(t, workspace, "agents.view/page/"+page, shows(page))
+
+	f.h.Event(t, workspace, "agents.view/page/"+page, page, "ask", askEventText(t, map[string]any{"op": "pick", "q": "approve", "value": "1"}))
+
+	f.h.WaitSlot(t, workspace, "agents.view/page/"+page, func(n sdui.Node) bool {
+		nodes := nodesWithID(n, page)
+		return len(nodes) > 0 && strings.Contains(fmt.Sprint(nodes[0].Props["ask"]), `"picked":true`)
+	})
 }

@@ -104,9 +104,14 @@ func TestGraphRunPageInAgents(t *testing.T) {
 	}
 	require.True(t, cursor(), "the keyboard cursor reaches the run row")
 	in.key("return")
-	in.eventually("return opens the run page", func() bool { return in.snapshot().main().has("back") })
+	in.eventually("return opens the run page in the part with the keys", func() bool {
+		k := in.snapshot().main().keysPart()
+		return k != nil && k.Label == "agents:page/run:"+run.ID
+	})
 	in.key("opt+1")
 	in.eventually("opt+1 answers the step card", func() bool { return !waiting() })
-	in.key("cmd+[")
-	in.eventually("cmd+[ goes back to the session", func() bool { return in.selected("sessions#" + session.Session) })
+	in.pointer("click", "sessions#"+session.Session)
+	in.eventually("a click on the session row shows the session in the part", func() bool {
+		return in.snapshot().main().partOf("agents:session/"+session.Session) != nil
+	})
 }

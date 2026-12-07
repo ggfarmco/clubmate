@@ -79,6 +79,8 @@ func (a *app) command(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.Comm
 		return res, err
 	}
 	switch name {
+	case "suggest":
+		return a.suggest(ctx, h, cmd)
 	case "open":
 		var args openArgs
 		if err := json.Unmarshal(cmd.Args, &args); err != nil {

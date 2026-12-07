@@ -276,6 +276,7 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 	go a.reconcileLimitWaits()
 	go a.seedGateRuns()
 	go a.dropClosedGateTrees()
+	go a.publishAllActivities(context.WithoutCancel(ctx))
 	ready, err := h.Publish(ctx, h.PluginID()+".ready", nil)
 	if err != nil {
 		return err

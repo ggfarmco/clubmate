@@ -211,3 +211,19 @@ func TestUISectionSaysWhyTheSectionOpened(t *testing.T) {
 	}
 	assert.Equal(t, []string{"echo:edit", "echo.other:edit", "echo:review", "echo.other:edit"}, got)
 }
+
+func TestUIFocusAcceptsViewSlotOfViewsSection(t *testing.T) {
+	h := testutil.NewHarness(t)
+	h.Start(t, testutil.EchoPluginDirAs(t,
+		manifestJSON("echo", `{"sections":[{"id":"echo","title":"Echo","views":true},{"id":"echo.plain","title":"Plain"}]}`),
+	))
+	p := h.CreateWorkspace(t, "p")
+	c := h.Client(t)
+	focus := func(section, slot string) error {
+		return c.Call(t.Context(), "ui.focus", map[string]string{"workspaceId": p.ID, "section": section, "slot": slot}, nil)
+	}
+
+	require.NoError(t, focus("echo", "echo.view/page/a"))
+	assert.ErrorIs(t, focus("echo.plain", "echo.view/page/a"), rpc.ErrInvalidParams)
+	assert.ErrorIs(t, focus("echo.plain", "echo.plain.view/page/a"), rpc.ErrInvalidParams)
+}

@@ -105,7 +105,7 @@ gf, ⌘D Full diff, ⌘R Open review, an offer card and the file and review chip
 
 - If the tab in front shows that nvim, its part gets the keys.
 - Else the nvim opens as a split right of the part with the keys.
-- At 4 parts it replaces the part with the keys (that activity runs on).
+- At 4 parts it replaces the part that had the keys least recently, never the part with the keys (that activity runs on; decision 26).
 
 **Suggested** comes from the tab's context. In an empty tab it comes from the window: first what needs you, then what runs. The empty scratch pad's list uses the tab under it.
 
@@ -140,7 +140,7 @@ Rules 1, 2, 5 and 6 of the shell rules stay. 3, 4 and 7 change:
 7. **A restart changes nothing.** Tabs, parts, their sizes, the pad and the part with the keys come back, stored on this Mac. An nvim or a terminal starts again only when its part is on screen: an nvim in a tab that is not in front starts when that tab comes in front.
 
 - **Session target.** A click or ↩ on a session row, ⌃⌘↑ ⌃⌘↓ and ⌃⌘1…9 put the session into: the part with the keys if it is empty or holds a session; else the first part of the tab that holds a session; else the part with the keys. So a click on a session row never removes the nvim of an nvim + session pair.
-- ⌥⌘T, ⌥⇧⌘T and ⌘N use the worktree of the part with the keys (no "selected session"); with no worktree there, the workspace's home folder. ⌥⌘T opens the worktree terminal as a split down of the part with the keys; again hides that part. A terminal that the tab already shows gets the keys. At 4 parts ⌥⌘T, ⌥⇧⌘T and a new session from ⌘N replace the part with the keys.
+- ⌥⌘T, ⌥⇧⌘T and ⌘N use the worktree of the part with the keys (no "selected session"); with no worktree there, the workspace's home folder. ⌥⌘T opens the worktree terminal as a split down of the part with the keys; again hides that part. A terminal that the tab already shows gets the keys. At 4 parts ⌥⌘T, ⇧⌥⌘T and a new session from ⌘N replace the part that had the keys least recently, never the part with the keys (decision 26).
 
 ## Under 1000 pt
 
@@ -210,3 +210,4 @@ A drag has no key. ⇧⌘T stays free. ⌘D and ⇧⌘D are in use and are not t
 | 23 | Click or ↩ on a session row (finding 6) | Session target, as ⌃⌘↑ ⌃⌘↓: the part with the keys if empty or a session, else the first session part, else the part with the keys | Always the part with the keys | the user, 6 Dec («Как ⌃⌘↑/↓»); "empty part first" is my default |
 | 24 | Drop of an activity already in the tab (finding 11) | Refused, as drawn: the holder blinks once | Move or swap | the user, 6 Dec («Отказ») |
 | 25 | Zoom (finding 13) | Stays; a split, a click, a drop and the part-walk keys first end the zoom | Out of the first build | the user, 6 Dec («Оставить»); the open cases are the orchestrator's default |
+| 26 | Open in nvim, ⌥⌘T, ⇧⌥⌘T and ⌘N at 4 parts | They replace the part that had the keys least recently, never the part with the keys (it is usually the session that asked); the replaced activity runs on | Replace the part with the keys (§ Open in nvim, § Focus rules above) | orchestrator default, spec § 4, 6 Dec 2026 |

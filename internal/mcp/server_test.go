@@ -598,3 +598,38 @@ func TestReadOnlyHintFollowsTheFlag(t *testing.T) {
 	assert.True(t, hints["workspace_list"])
 	assert.False(t, hints["backlog_add"])
 }
+
+func TestSuggestNotAgentVisible(t *testing.T) {
+	type section struct {
+		Suggest bool `json:"suggest"`
+	}
+	type command struct {
+		ID     string `json:"id"`
+		Hidden bool   `json:"hidden"`
+		Agent  bool   `json:"agent"`
+	}
+	paths, err := filepath.Glob("../../plugins/*/plugin.json")
+	require.NoError(t, err)
+	suggesting := 0
+	for _, path := range paths {
+		data, err := os.ReadFile(path)
+		require.NoError(t, err)
+		var m struct {
+			ID          string `json:"id"`
+			Contributes struct {
+				Sections []section `json:"sections"`
+				Commands []command `json:"commands"`
+			} `json:"contributes"`
+		}
+		require.NoError(t, json.Unmarshal(data, &m))
+		if !slices.ContainsFunc(m.Contributes.Sections, func(s section) bool { return s.Suggest }) {
+			continue
+		}
+		suggesting++
+		i := slices.IndexFunc(m.Contributes.Commands, func(c command) bool { return c.ID == m.ID+".suggest" })
+		require.GreaterOrEqual(t, i, 0, "%s has no suggest command", m.ID)
+		c := m.Contributes.Commands[i]
+		assert.True(t, c.Hidden && !c.Agent, "%s must be hidden and not agent-visible", c.ID)
+	}
+	assert.Equal(t, 3, suggesting)
+}

@@ -13,6 +13,7 @@ import (
 	internalsdui "clubmate/internal/sdui"
 	"clubmate/internal/session"
 	"clubmate/internal/testutil"
+	"clubmate/pkg/contract"
 	"clubmate/pkg/sdui"
 )
 
@@ -117,4 +118,27 @@ func TestSelectedSessionClearedWhenItEnds(t *testing.T) {
 	testutil.Eventually(t, func() bool { return h.Svc.RemoveSession(t.Context(), sess.ID) == nil }, 5*time.Second)
 	h.WaitSlot(t, p.ID, "processes.sidebar", selected("all"))
 	testutil.Eventually(t, func() bool { return !stored() }, 5*time.Second)
+}
+
+func TestSessionGroupsPublishedAsActivities(t *testing.T) {
+	h := testutil.NewPluginHarness(t, testutil.BuildPluginDir(t, "clubmate/plugins/processes", "plugins/processes/plugin.json"))
+	p := h.CreateWorkspace(t, "demo")
+	require.NoError(t, h.Client(t).Call(t.Context(), "ui.subscribe", map[string]string{"workspaceId": p.ID}, nil))
+	s, err := h.Svc.CreateSession(t.Context(), session.CreateRequest{WorkspaceID: p.ID, Title: "sleeper", Command: []string{"/bin/sh", "-c", "sleep 300"}})
+	require.NoError(t, err)
+	id := "processes:group/" + s.ID
+	h.WaitActivities(t, p.ID, "processes", 12*time.Second, func(l []contract.Activity) bool {
+		a, ok := testutil.FindActivity(l, id)
+		_, all := testutil.FindActivity(l, "processes:all")
+		return ok && a.Title == "sleeper" && all
+	})
+	h.WaitRowActivity(t, p.ID, "processes.sidebar", id)
+
+	require.NoError(t, h.Svc.KillSession(t.Context(), s.ID))
+	testutil.Eventually(t, func() bool { return h.Svc.RemoveSession(t.Context(), s.ID) == nil }, 5*time.Second)
+
+	h.WaitActivities(t, p.ID, "processes", 12*time.Second, func(l []contract.Activity) bool {
+		_, ok := testutil.FindActivity(l, id)
+		return len(l) > 0 && !ok
+	})
 }

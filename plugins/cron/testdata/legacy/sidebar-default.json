@@ -11,6 +11,7 @@
       },
       {
         "id": "cj_a",
+        "activity": "cron:job/cj_a",
         "label": "a",
         "detail": "09:00",
         "icon": "clock",
@@ -40,6 +41,7 @@
       },
       {
         "id": "cj_b",
+        "activity": "cron:job/cj_b",
         "label": "b",
         "detail": "paused",
         "icon": "xmark.circle",
@@ -70,6 +72,7 @@
       },
       {
         "id": "cj_e",
+        "activity": "cron:job/cj_e",
         "label": "e",
         "detail": "Oct 31 13:00",
         "icon": "clock",

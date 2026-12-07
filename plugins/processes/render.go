@@ -131,6 +131,7 @@ func (a *app) render(ctx context.Context, h *pluginsdk.Host, id string) error {
 }
 
 func (a *app) show(ctx context.Context, h *pluginsdk.Host, id string, sessions []group, nodes []pluginsdk.ProcessNode) error {
+	a.publishActivities(ctx, h, id, sessions)
 	cleared, err := a.draw(ctx, h, id, sessions, nodes)
 	if cleared {
 		err = errors.Join(err, h.StorageDelete(ctx, selectedKey(id)))

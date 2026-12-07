@@ -440,8 +440,27 @@ func (in *instance) added(before []session) session {
 	return added
 }
 
+func (in *instance) show(id string) bool {
+	in.t.Helper()
+	shown := func() bool {
+		w := in.snapshot().main()
+		return w.partOf("agents:session/"+id) != nil || w.has(id+"/composer/0")
+	}
+	in.eventually("the session has a row", func() bool { return shown() || in.snapshot().main().has("sessions#"+id) })
+	if shown() {
+		return false
+	}
+	in.pointer("click", "sessions#"+id)
+	in.eventually("the session shows in a part", shown)
+	return true
+}
+
 func (in *instance) focusIn(id string) {
 	in.t.Helper()
+	if in.show(id) {
+		in.eventually("the prompt is drawn", func() bool { return in.snapshot().main().has(id + "/composer/0") })
+		in.pointer("click", id+"/composer/0")
+	}
 	var last *window
 	in.eventually("the caret is in "+id+"'s prompt", func() bool {
 		last = in.snapshot().key()

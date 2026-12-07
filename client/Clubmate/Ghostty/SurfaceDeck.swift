@@ -11,6 +11,7 @@ final class SurfaceDeck {
     private var slots: [String: String] = [:]
     private var mountedAt: [String: Date] = [:]
     private var placements = 0
+    private var wanted: String?
     private var closed = false
 
     private struct Host {
@@ -44,7 +45,11 @@ final class SurfaceDeck {
     }
 
     func focus(_ sessionID: String) {
-        guard let view = views[sessionID], view.window != nil, !view.isHidden else { return }
+        guard let view = views[sessionID], view.window != nil, !view.isHidden else {
+            wanted = sessionID
+            return
+        }
+        wanted = nil
         view.focus()
     }
 
@@ -118,7 +123,12 @@ final class SurfaceDeck {
             }
             view.setVisible(container.window != nil)
         }
-        if let focus { self.focus(focus) }
+        if let focus {
+            self.focus(focus)
+        } else if let wanted, let view = views[wanted], view.window != nil, !view.isHidden {
+            self.wanted = nil
+            view.focus()
+        }
     }
 
     private func detach(_ view: TerminalSurfaceView) {

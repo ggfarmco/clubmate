@@ -21,6 +21,8 @@ const (
 	instancesTopic = "terminals.instances"
 	recordPrefix   = "terminal/"
 	listSlot       = "terminals.list"
+	terminalGlyph  = "terminal"
+	terminalWord   = "terminal"
 )
 
 var errUnknownTerminal = errors.New("unknown terminal")
@@ -151,6 +153,9 @@ func (a *app) publish(ctx context.Context, h *pluginsdk.Host, workspaceID string
 	if err != nil {
 		return err
 	}
+	if err := pluginsdk.PublishActivities(ctx, h, workspaceID, h.PluginID(), activities(h.PluginID(), list)); err != nil {
+		return err
+	}
 	if last, ok := a.published[workspaceID]; ok && slices.Equal(last, list) {
 		return nil
 	}
@@ -159,6 +164,49 @@ func (a *app) publish(ctx context.Context, h *pluginsdk.Host, workspaceID string
 	}
 	a.published[workspaceID] = list
 	return nil
+}
+
+func activities(plugin string, list []instance) []contract.Activity {
+	out := make([]contract.Activity, 0, len(list))
+	for _, in := range list {
+		state := contract.StateRunning
+		if in.Exited {
+			state = contract.StateExited
+		}
+		out = append(out, contract.Activity{
+			ID: contract.ActivityID(plugin, in.ID), Kind: contract.ActivityTerminal, Title: in.Title,
+			Glyph: terminalGlyph, Root: in.Root, State: state, Word: terminalWord,
+		})
+	}
+	return out
+}
+
+func (a *app) suggest(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.CommandRun) (any, error) {
+	var args pluginsdk.SuggestArgs
+	if err := json.Unmarshal(cmd.Args, &args); err != nil {
+		return nil, fmt.Errorf("terminals.suggest args: %w", err)
+	}
+	sessions, err := h.ListSessions(ctx, cmd.WorkspaceID, true)
+	if err != nil {
+		return nil, err
+	}
+	list, err := a.instances(ctx, h, cmd.WorkspaceID, sessions)
+	if err != nil {
+		return nil, err
+	}
+	root := gitrepo.Canonical(args.Root)
+	return pluginsdk.Suggest(activities(h.PluginID(), list), args, func(act contract.Activity) (string, int, bool) {
+		sameRoot := args.Root != "" && gitrepo.Canonical(act.Root) == root
+		switch {
+		case sameRoot && act.State == contract.StateRunning:
+			return pluginsdk.ReasonSameWorktree, 0, true
+		case sameRoot:
+			return pluginsdk.ReasonSameWorktree, 1, true
+		case args.Root == "" && act.State == contract.StateRunning:
+			return pluginsdk.ReasonRunning, 2, true
+		}
+		return "", 0, false
+	}), nil
 }
 
 func (a *app) listInstances(ctx context.Context, h *pluginsdk.Host, workspaceID string) ([]instance, error) {
@@ -197,27 +245,52 @@ func foreground(nodes []pluginsdk.ProcessNode, shell int) string {
 	return strings.Join(append([]string{filepath.Base(newest.Args[0])}, newest.Args[1:]...), " ")
 }
 
-func (a *app) used(ctx context.Context, h *pluginsdk.Host, screen contract.UIScreen) (bool, error) {
-	shown := ""
-	for _, item := range append([]string{screen.Keys}, screen.OnScreen...) {
-		if id, ok := strings.CutPrefix(item, "terminal:"); ok {
-			shown = id
-			break
+func shownTerminals(screen contract.UIScreen) []string {
+	var ids []string
+	add := func(id string) {
+		if id != "" && !slices.Contains(ids, id) {
+			ids = append(ids, id)
 		}
 	}
-	if shown == a.front[screen.Workspace] {
-		return false, nil
+	for _, item := range append([]string{screen.Keys}, screen.OnScreen...) {
+		if id, ok := strings.CutPrefix(item, "terminal:"); ok {
+			add(id)
+		}
 	}
-	a.front[screen.Workspace] = shown
-	if shown == "" {
-		return false, nil
+	for _, id := range contract.LocalIDs(append([]string{screen.ViewsKeys}, append(slices.Clone(screen.Views), screen.ViewsBehind...)...), sectionID) {
+		add(id)
 	}
-	s, r, ok, err := a.find(ctx, h, screen.Workspace, shown)
-	if err != nil || !ok {
-		return false, err
+	return ids
+}
+
+func (a *app) used(ctx context.Context, h *pluginsdk.Host, screen contract.UIScreen) (bool, error) {
+	ids := shownTerminals(screen)
+	before := a.front[screen.Workspace]
+	front := make(map[string]bool, len(ids))
+	var fresh []string
+	for _, id := range ids {
+		front[id] = true
+		if !before[id] {
+			fresh = append(fresh, id)
+		}
 	}
-	r.LastUsed = a.stamp()
-	return true, a.saveRecord(ctx, h, s.ID, r)
+	a.front[screen.Workspace] = front
+	changed := false
+	for _, id := range slices.Backward(fresh) {
+		s, r, ok, err := a.find(ctx, h, screen.Workspace, id)
+		if err != nil {
+			return changed, err
+		}
+		if !ok {
+			continue
+		}
+		r.LastUsed = a.stamp()
+		if err := a.saveRecord(ctx, h, s.ID, r); err != nil {
+			return changed, err
+		}
+		changed = true
+	}
+	return changed, nil
 }
 
 func (a *app) stamp() int64 {

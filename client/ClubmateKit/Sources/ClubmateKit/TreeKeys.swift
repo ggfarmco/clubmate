@@ -72,9 +72,6 @@ public enum TreeCursor {
             if row.opens { return .openPage(row.id) }
             guard row.hasChildren, !row.selects else { return .select(row.id) }
             return row.expanded ? .collapse(row.id) : .expand(row.id)
-        case .split:
-            guard let index, !rows[index].heading, !rows[index].hasChildren || rows[index].selects else { return nil }
-            return .split(rows[index].id)
         case .remove:
             return index.map { .remove(rows[$0].id) }
         case .escape:
@@ -151,7 +148,6 @@ public enum TreeKeyAction: Equatable, Sendable {
     case move(Int)
     case activate
     case open
-    case split
     case expand
     case collapse
     case focusMain
@@ -166,7 +162,6 @@ public enum TreeCommand: Equatable, Sendable {
     case expand(String)
     case collapse(String)
     case openPage(String)
-    case split(String)
     case remove(String)
     case focusMain
     case cycleTabs(Int)
@@ -259,7 +254,7 @@ public enum TreeKeys {
         case 4: return control ? (side == .right ? .focusMain : nil) : .collapse
         case 124: return .expand
         case 123: return .collapse
-        case 36: return option ? .split : .open
+        case 36: return option ? nil : .open
         case 31: return .activate
         case 53: return .escape
         case 33: return control ? .escape : nil

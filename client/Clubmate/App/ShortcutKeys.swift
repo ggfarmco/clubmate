@@ -27,6 +27,10 @@ extension KeyboardShortcut {
             self.init(KeyEquivalent(character), modifiers: flags)
             return
         }
+        if flags.contains(.shift), rest.count == 1, let first = rest.first, !first.isLetter, let shifted = KeyCombo("shift+" + rest)?.charactersIgnoringModifiers.first, shifted != first {
+            self.init(KeyEquivalent(shifted), modifiers: flags)
+            return
+        }
         self.init(named[String(rest)] ?? KeyEquivalent(Character(rest.lowercased())), modifiers: flags)
     }
 }

@@ -69,49 +69,21 @@ final class StoresTests: XCTestCase {
         await client.close()
     }
 
-    func testShellStatePersistsAcrossStores() async throws {
+    func testPickedPluginAndDockPersist() async throws {
         let client = try await startCore()
         let workspace = try await client.createWorkspace(name: "demo")
         let first = WorkspaceUIStore(client: client, workspaceID: workspace.id)
         try await first.start()
-        var shell = first.shell
-        shell.screen = .scratch
-        shell.scratchRoot = "/r"
-        shell.split = .session("s")
-        shell.mainPlugin = "echo"
-        first.apply(ShellChange(state: shell))
-        first.scratch["/r"] = ScratchState(width: 400)
+        first.selectedSection = "terminals"
         first.dock = DockState(order: ["echo", "terminals"], more: ["terminals"])
         await first.stop()
 
         let second = WorkspaceUIStore(client: client, workspaceID: workspace.id)
         try await second.start()
 
-        XCTAssertEqual(second.shell.screen, .scratch)
-        XCTAssertEqual(second.shell.scratchRoot, "/r")
-        XCTAssertEqual(second.shell.split, .session("s"))
-        XCTAssertEqual(second.shell.mainPlugin, "echo")
-        XCTAssertEqual(second.shell.pickedPlugin, "terminals")
-        XCTAssertEqual(second.scratch, ["/r": ScratchState(width: 400)])
+        XCTAssertEqual(second.pickedPlugin, "terminals")
         XCTAssertEqual(second.dock, DockState(order: ["echo", "terminals"], more: ["terminals"]))
         await second.stop()
-        await client.close()
-    }
-
-    func testLegacySectionMigratesToShell() async throws {
-        let client = try await startCore()
-        let workspace = try await client.createWorkspace(name: "demo")
-        try await client.uiStateSet(workspaceID: workspace.id, state: .object([
-            "section": .string("echo"), "sidebarHidden": .object(["echo": .bool(true)]), "chatHidden": .object([CodeSection.id: .bool(true)]),
-        ]))
-        let store = WorkspaceUIStore(client: client, workspaceID: workspace.id, homeRoot: { "/home" })
-
-        try await store.start()
-
-        XCTAssertEqual(store.shell.pickedPlugin, "echo")
-        XCTAssertEqual(store.shell.mainPlugin, "echo")
-        XCTAssertEqual(store.scratch["/home"]?.chatHidden, true)
-        await store.stop()
         await client.close()
     }
 
@@ -137,18 +109,18 @@ final class StoresTests: XCTestCase {
         let workspace = try await client.createWorkspace(name: "demo")
         let store = WorkspaceUIStore(client: client, workspaceID: workspace.id)
         try await store.start()
-        var shell = store.shell
-        shell.split = .session("b")
-        shell.scratchRoot = "/r"
-        shell.keys = .split
+        var container = ContainerRules.fill(store.container, activity: ActivityID.nvim(root: "/r"), in: store.container.active.keys!).0
+        container = ContainerRules.newTab(container).0
+        container = ContainerRules.fill(container, activity: ActivityID.session("b"), in: container.active.keys!).0
 
-        store.apply(ShellChange(state: shell))
+        store.change((container, nil))
         await store.screenSent()
 
         let screen = try await client.uiStateScreen(workspaceID: workspace.id)
-        XCTAssertEqual(screen.objectValue?["onScreen"], .array([.string("page:terminals"), .string("session:b")]))
+        XCTAssertEqual(screen.objectValue?["onScreen"], .array([.string("session:b")]))
         XCTAssertEqual(screen.objectValue?["behind"], .array([.string("nvim:/r")]))
         XCTAssertEqual(screen.objectValue?["keys"], .string("session:b"))
+        XCTAssertEqual(screen.objectValue?["viewsKeys"], .string(ActivityID.session("b")))
         let state = try await client.uiStateGet(workspaceID: workspace.id)
         XCTAssertNil(state?.objectValue?["onScreen"])
         await store.stop()
@@ -160,10 +132,7 @@ final class StoresTests: XCTestCase {
         let workspace = try await client.createWorkspace(name: "demo")
         let store = WorkspaceUIStore(client: client, workspaceID: workspace.id)
         try await store.start()
-        var shell = store.shell
-        shell.split = .session("b")
-        shell.keys = .split
-        store.apply(ShellChange(state: shell))
+        store.change(ContainerRules.fill(store.container, activity: ActivityID.session("b"), in: store.container.active.keys!))
 
         store.drafts.model(for: "b/composer").text = "hi"
         await store.screenSent()
@@ -355,7 +324,7 @@ final class StoresTests: XCTestCase {
         store.toggleSidebar()
         XCTAssertNil(store.sidebarSlot)
 
-        store.apply(ShellRules.pickPlugin(index: 1, dock: DockState(order: [AgentsSection.id]), in: store.shell))
+        store.focusSidebar()
 
         XCTAssertEqual(store.sidebarSlot, AgentsSection.sidebarSlot)
         XCTAssertTrue(store.sidebarDrawer)
@@ -380,7 +349,7 @@ final class StoresTests: XCTestCase {
         XCTAssertFalse(SidebarDrawer.narrow(width: 1280))
     }
 
-    func testCodePageKeepsPickedSidebar() async throws {
+    func testPickingNvimShowsItsSidebar() async throws {
         let client = try await startCore()
         let workspace = try await client.createWorkspace(name: "demo")
         let store = WorkspaceUIStore(client: client, workspaceID: workspace.id)
@@ -389,8 +358,7 @@ final class StoresTests: XCTestCase {
 
         store.selectedSection = CodeSection.id
 
-        XCTAssertEqual(store.shell.mainPlugin, CodeSection.id)
-        XCTAssertEqual(store.sidebarSlot, "terminals.sidebar")
+        XCTAssertEqual(store.sidebarSlot, "editor-nvim.sidebar")
         await store.stop()
         await client.close()
     }
@@ -401,64 +369,42 @@ final class StoresTests: XCTestCase {
         let store = WorkspaceUIStore(client: client, workspaceID: workspace.id)
         try await store.start()
         store.selectedSection = "terminals"
+        store.pickRow("t1", in: "terminals")
 
-        store.apply(ShellRules.pickPlugin(index: 1, dock: DockState(order: ["echo"]), in: store.shell))
+        store.selectedSection = "echo"
+        store.focusSidebar()
 
         XCTAssertEqual(store.sidebarSlot, "echo.sidebar")
         XCTAssertEqual(store.mainSection, "terminals")
         store.pickRow("r1", in: "echo")
         XCTAssertEqual(store.mainSection, "echo")
-        XCTAssertEqual(store.shell.keys, .sidebar)
+        XCTAssertEqual(store.place, .sidebar)
         await store.stop()
         await client.close()
     }
 
-    func testMainPaneTakesThePageOutOfTheSplit() async throws {
+    func testNarrowWindowShowsThePartWithTheKeys() async throws {
         let client = try await startCore()
         let workspace = try await client.createWorkspace(name: "demo")
         let store = WorkspaceUIStore(client: client, workspaceID: workspace.id)
         try await store.start()
         store.selectedSection = "terminals"
-        store.splitRow("r1", in: "echo")
-        XCTAssertEqual(store.shell.split, .page(plugin: "echo"))
-
-        store.pickRow("r2", in: "echo")
-
-        XCTAssertEqual(store.mainSection, "echo")
-        XCTAssertNil(store.shell.split)
-        XCTAssertEqual(store.shell.keys, .main)
-        await store.stop()
-        await client.close()
-    }
-
-    func testNarrowWindowShowsThePaneWithTheKeys() async throws {
-        let client = try await startCore()
-        let workspace = try await client.createWorkspace(name: "demo")
-        let store = WorkspaceUIStore(client: client, workspaceID: workspace.id)
-        try await store.start()
-        store.selectedSection = "terminals"
-        store.splitRow("r1", in: "echo")
-
+        store.change(ContainerRules.split(store.container, .right))
+        let (left, right) = (store.container.active.parts[0].id, store.container.active.parts[1].id)
         store.narrow = true
-        XCTAssertTrue(store.splitCovers)
-        XCTAssertEqual(store.onScreen, ["page:echo"])
-        store.toggleSidebar()
-        store.rememberFocus("terminals.sidebar")
-        XCTAssertTrue(store.splitCovers)
-        store.toggleSidebar()
-        XCTAssertEqual(store.shell.keys, .split)
 
         store.toggleSidebar()
-        store.rememberFocus("terminals.sidebar")
-        store.pickRow("r2", in: "terminals")
-        XCTAssertFalse(store.splitCovers)
-        XCTAssertEqual(store.onScreen, ["page:terminals"])
-        XCTAssertEqual(store.focusRequest?.slot, "terminals.main")
-        store.stepPane(1)
-        XCTAssertTrue(store.splitCovers)
+        XCTAssertTrue(store.drawerOpen)
+        store.pickRow("r2", in: "echo")
+        XCTAssertFalse(store.drawerOpen)
+        XCTAssertEqual(store.place, .part(right))
         XCTAssertEqual(store.focusRequest?.slot, "echo.main")
-        store.hideSplit()
-        XCTAssertEqual(store.focusRequest?.slot, "terminals.main")
+        store.walk(.left)
+        XCTAssertEqual(store.place, .part(left))
+        XCTAssertEqual(store.focusRequest?.slot, "part.\(left)")
+        store.walk(.left)
+        XCTAssertEqual(store.place, .sidebar)
+        XCTAssertTrue(store.drawerOpen)
         await store.stop()
         await client.close()
     }
@@ -468,17 +414,17 @@ final class StoresTests: XCTestCase {
         let workspace = try await client.createWorkspace(name: "demo")
         let store = WorkspaceUIStore(client: client, workspaceID: workspace.id)
         try await store.start()
-        store.selectedSection = "echo"
+        store.pickRow("r1", in: "echo")
         try await waitUntil { store.togglesChat }
-        XCTAssertNil(store.columnSlot)
+        XCTAssertNil(chatColumn(store))
 
         await store.toggleChat()?.value
-        XCTAssertEqual(store.columnSlot, "echo.chat")
+        XCTAssertEqual(chatColumn(store), "echo.chat")
         let afterShow = try await echoOpens(store)
         XCTAssertEqual(afterShow, 1)
 
         XCTAssertNil(store.toggleChat())
-        XCTAssertNil(store.columnSlot)
+        XCTAssertNil(chatColumn(store))
         let afterHide = try await echoOpens(store)
         XCTAssertEqual(afterHide, 1)
         await store.stop()
@@ -490,49 +436,17 @@ final class StoresTests: XCTestCase {
         let workspace = try await client.createWorkspace(name: "demo")
         let first = WorkspaceUIStore(client: client, workspaceID: workspace.id)
         try await first.start()
-        first.selectedSection = "echo"
+        first.pickRow("r1", in: "echo")
         try await waitUntil { first.togglesChat }
         await first.toggleChat()?.value
         await first.stop()
 
         let second = WorkspaceUIStore(client: client, workspaceID: workspace.id)
         try await second.start()
-        try await waitUntil { second.columnSlot == "echo.chat" }
+        try await waitUntil { chatColumn(second) == "echo.chat" }
         let opens = try await echoOpens(second)
         XCTAssertEqual(opens, 1)
         await second.stop()
-        await client.close()
-    }
-
-    func testChatHiddenMigratesFromSidebarHidden() async throws {
-        let client = try await startCore()
-        let workspace = try await client.createWorkspace(name: "demo")
-        try await client.uiStatePatch(workspaceID: workspace.id, key: "sidebarHidden", value: .object([CodeSection.id: .bool(false), "terminals": .bool(true)]))
-
-        let first = WorkspaceUIStore(client: client, workspaceID: workspace.id)
-        try await first.start()
-        XCTAssertEqual(first.chatHidden, [CodeSection.id: false])
-        XCTAssertEqual(first.sidebarHidden, ["terminals": true])
-        await first.stop()
-        let state = try await client.uiStateGet(workspaceID: workspace.id)
-        XCTAssertEqual(state?.objectValue?["chatHidden"], .object([CodeSection.id: .bool(false)]))
-        XCTAssertEqual(state?.objectValue?["sidebarHidden"], .object(["terminals": .bool(true)]))
-
-        try await client.uiStatePatch(workspaceID: workspace.id, key: "sidebarHidden", value: .object([CodeSection.id: .bool(true)]))
-        let second = WorkspaceUIStore(client: client, workspaceID: workspace.id)
-        try await second.start()
-        XCTAssertEqual(second.chatHidden, [CodeSection.id: false])
-        await second.stop()
-
-        let other = try await client.createWorkspace(name: "other")
-        try await client.uiStatePatch(workspaceID: other.id, key: "sidebarHidden", value: .object([CodeSection.id: .bool(true)]))
-        let hidden = WorkspaceUIStore(client: client, workspaceID: other.id)
-        try await hidden.start()
-        XCTAssertEqual(hidden.chatHidden, [CodeSection.id: true])
-        XCTAssertEqual(hidden.sidebarHidden, [:])
-        await hidden.stop()
-        let state2 = try await client.uiStateGet(workspaceID: other.id)
-        XCTAssertEqual(state2?.objectValue?["chatHidden"], .object([CodeSection.id: .bool(true)]))
         await client.close()
     }
 
@@ -549,11 +463,11 @@ final class StoresTests: XCTestCase {
         XCTAssertNil(store.sidebarSlot)
         XCTAssertEqual(store.chatHidden, [:])
 
-        store.selectedSection = "echo"
+        store.pickRow("r1", in: "echo")
         try await waitUntil { store.togglesChat }
         await store.toggleChat()?.value
         store.toggleSidebar()
-        XCTAssertTrue(store.columnShown)
+        XCTAssertNotNil(chatColumn(store))
         XCTAssertEqual(store.chatHidden, ["echo": false])
         await store.stop()
         await client.close()
@@ -569,32 +483,12 @@ final class StoresTests: XCTestCase {
         XCTAssertNil(store.toggleChat())
         XCTAssertEqual(store.chatHidden, [:])
 
-        store.selectedSection = "echo"
+        store.pickRow("r1", in: "echo")
         try await waitUntil { store.togglesChat }
         XCTAssertEqual(ChatColumn.slot(for: "echo"), "echo.chat")
         store.revealChat("echo")
-        XCTAssertEqual(store.columnSlot, "echo.chat")
+        XCTAssertEqual(chatColumn(store), "echo.chat")
         await store.stop()
-        await client.close()
-    }
-
-    func testLegacyChatMovesIntoUIStateOnce() async throws {
-        let client = try await startCore()
-        let workspace = try await client.createWorkspace(name: "demo")
-        let first = WorkspaceUIStore(client: client, workspaceID: workspace.id, legacyChat: LegacyChat(shown: true, width: 420))
-        try await first.start()
-        XCTAssertEqual(first.chatHidden, [CodeSection.id: false])
-        XCTAssertEqual(first.chatWidth, 420)
-        await first.stop()
-        let state = try await client.uiStateGet(workspaceID: workspace.id)
-        XCTAssertEqual(state?.objectValue?["chatHidden"], .object([CodeSection.id: .bool(false)]))
-        XCTAssertEqual(state?.objectValue?["chatWidth"], .number(420))
-
-        let second = WorkspaceUIStore(client: client, workspaceID: workspace.id, legacyChat: LegacyChat(shown: false, width: 300))
-        try await second.start()
-        XCTAssertEqual(second.chatHidden, [CodeSection.id: false])
-        XCTAssertEqual(second.chatWidth, 420)
-        await second.stop()
         await client.close()
     }
 
@@ -604,13 +498,15 @@ final class StoresTests: XCTestCase {
         let store = WorkspaceUIStore(client: client, workspaceID: workspace.id)
         try await store.start()
         store.selectedSection = "echo"
+        store.pickRow("t1", in: "terminals")
         guard let paths = core?.paths else { throw TestFailure(description: "no core") }
         let caller = try await CoreClient.connect(paths: paths)
         _ = try await caller.call(method: "ui.focus", params: .object([
             "workspaceId": .string(workspace.id), "section": .string("terminals"), "slot": .string("terminals.main"),
         ]))
         try await waitUntil { store.focusRequest?.slot == "terminals.main" }
-        XCTAssertEqual(store.selectedSection, "terminals")
+        XCTAssertEqual(store.selectedSection, "echo")
+        XCTAssertEqual(store.place, .part(store.container.active.keys!))
         await caller.close()
         await store.stop()
         await client.close()
@@ -621,6 +517,7 @@ final class StoresTests: XCTestCase {
         let workspace = try await client.createWorkspace(name: "demo")
         let store = WorkspaceUIStore(client: client, workspaceID: workspace.id)
         try await store.start()
+        store.pickRow("r1", in: "echo")
         guard let paths = core?.paths else { throw TestFailure(description: "no core") }
         let caller = try await CoreClient.connect(paths: paths)
         _ = try await caller.call(method: "ui.focus", params: .object([
@@ -657,7 +554,7 @@ final class StoresTests: XCTestCase {
         let store = WorkspaceUIStore(client: client, workspaceID: workspace.id)
         try await store.start()
         store.selectedSection = "echo"
-        store.rememberFocus("echo.main")
+        store.rememberFocus("echo.sidebar")
         store.rememberFocus("terminals.sidebar.field")
 
         store.selectedSection = "terminals"
@@ -666,7 +563,7 @@ final class StoresTests: XCTestCase {
         store.toggleSidebar()
         store.selectedSection = "echo"
         let echo = store.focusRequest
-        XCTAssertEqual(echo?.slot, "echo.main")
+        XCTAssertEqual(echo?.slot, "echo.sidebar")
         store.selectedSection = "terminals"
         XCTAssertEqual(store.focusRequest, echo)
 
@@ -1053,6 +950,11 @@ final class StoresTests: XCTestCase {
     }
 
     private let exited = SDUINode(type: "stack", children: [SDUINode(type: "text", props: ["text": .string("Terminal exited (code 0)")]), SDUINode(type: "button", id: "restart")])
+
+    private func chatColumn(_ store: WorkspaceUIStore) -> String? {
+        let keys = store.container.active.keysPart?.activity
+        return store.chatShown(for: keys) ? store.chatSlot(of: keys) : nil
+    }
 
     private func startCore(chat: Bool = false) async throws -> CoreClient {
         let core = try await TestCore.start(env: chat ? ["ECHO_CHAT": "1"] : [:])

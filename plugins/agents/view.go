@@ -59,6 +59,7 @@ var (
 
 type screen struct {
 	View         transcriptView
+	Chips        []contextChip
 	HandoffLimit int
 	Workspace    string
 	Pending      map[string]bool
@@ -580,9 +581,19 @@ func composer(sc screen) sdui.Node {
 		attachments = append(attachments, sdui.Attachment{ID: a.ID, Kind: a.Kind, Path: path, StartLine: a.StartLine, EndLine: a.EndLine})
 	}
 	contextLabel := ""
+	if len(sc.Chips) > 0 {
+		chips := make([]sdui.Attachment, 0, len(sc.Chips))
+		for _, c := range sc.Chips {
+			chips = append(chips, c.chip)
+		}
+		attachments = append(chips, attachments...)
+	}
 	if sc.Code != nil {
 		chips := make([]sdui.Attachment, 0, len(sc.Code.Chips))
 		for _, c := range sc.Code.Chips {
+			if slices.ContainsFunc(attachments, func(a sdui.Attachment) bool { return a.ID == c.chip.ID }) {
+				continue
+			}
 			chips = append(chips, c.chip)
 		}
 		attachments = append(chips, attachments...)

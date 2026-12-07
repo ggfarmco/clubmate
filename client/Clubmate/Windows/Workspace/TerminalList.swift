@@ -97,7 +97,7 @@ struct TerminalList: View {
     }
 
     private func row(_ item: TerminalInstance, cursor: Bool) -> some View {
-        let shown = store.shownTerminal == item.id
+        let shown = store.shown(terminal: item.id)
         return HStack(spacing: theme.spacing.m) {
             Button { show(item) } label: {
                 HStack(alignment: .top, spacing: theme.spacing.m) {
@@ -186,7 +186,7 @@ struct TerminalList: View {
     }
 
     private func note(_ item: TerminalInstance, shown: Bool) -> String? {
-        if shown { return store.shell.screen == .scratch ? "in the column" : "in the split" }
+        if shown { return "in this tab" }
         return item.byAgent == true ? "by agent" : nil
     }
 
@@ -229,9 +229,6 @@ struct TerminalList: View {
     private func perform(_ action: TerminalAction, _ item: TerminalInstance) {
         switch action {
         case .show: show(item)
-        case .split:
-            dismiss()
-            store.splitTerminal(item.id)
         case .rename: rename(item)
         case .restart: restart(item)
         case .close: close(item)
@@ -251,7 +248,7 @@ struct TerminalList: View {
             if let menu {
                 perform(TerminalAction.allCases[menuCursor], menu)
             } else if items.indices.contains(cursor) {
-                perform(option ? .split : .show, items[cursor])
+                perform(.show, items[cursor])
             }
         case (_, "m"):
             guard menu == nil, items.indices.contains(cursor) else { return true }
@@ -270,7 +267,6 @@ struct TerminalList: View {
 
 private enum TerminalAction: String, CaseIterable {
     case show = "Show"
-    case split = "Put into the split"
     case rename = "Rename…"
     case restart = "Restart"
     case close = "Close"
@@ -278,7 +274,6 @@ private enum TerminalAction: String, CaseIterable {
     var icon: String? {
         switch self {
         case .show: "apple.terminal"
-        case .split: nil
         case .rename: "pencil"
         case .restart: "arrow.clockwise"
         case .close: "xmark"

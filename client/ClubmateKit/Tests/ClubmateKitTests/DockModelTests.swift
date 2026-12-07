@@ -47,4 +47,14 @@ final class DockModelTests: XCTestCase {
         XCTAssertEqual(DockModel.reset().resolved(plugins), DockState(order: plugins))
         XCTAssertNotEqual(moved.resolved(plugins), DockState(order: plugins))
     }
+
+    func testNvimAndTerminalsGetSlots() throws {
+        let ids = ["wiki", "backlog", "terminals", "editor-nvim", "agents", "graphs"]
+        let list = ids.enumerated().map { #"{"id":"\#($1)","title":"\#($1)","icon":"x","order":\#($0),"scope":"workspace","plugin":"\#($1)","sidebar":\#($1 != "graphs")}"# }
+        let sections = try JSONDecoder().decode([SectionInfo].self, from: Data("[\(list.joined(separator: ","))]".utf8))
+        let plugins = DockModel.plugins(sections).map(\.id)
+
+        XCTAssertEqual(plugins, ["agents", "editor-nvim", "terminals", "backlog", "wiki"])
+        XCTAssertEqual(DockState(order: ["wiki", "agents", "backlog"]).resolved(plugins).order, ["wiki", "agents", "backlog", "editor-nvim", "terminals"])
+    }
 }

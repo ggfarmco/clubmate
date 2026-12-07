@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"clubmate/internal/testutil"
+	"clubmate/pkg/contract"
 	"clubmate/pkg/sdui"
 )
 
@@ -246,4 +247,22 @@ func findNodes(n sdui.Node, id string) []sdui.Node {
 		out = append(out, findNodes(c, id)...)
 	}
 	return out
+}
+
+func TestTriggersPublishedAsActivities(t *testing.T) {
+	f := newFixture(t)
+	var added struct {
+		ID string `json:"id"`
+	}
+	require.NoError(t, f.run(t, "triggers.add", map[string]any{"name": "ping", "on": "event.ping", "command": "notify.post", "args": `{"message":"hi"}`}, &added))
+	id := "triggers:trigger/" + added.ID
+	f.h.WaitActivities(t, f.workspace, "triggers", wait, func(l []contract.Activity) bool {
+		a, ok := testutil.FindActivity(l, id)
+		return ok && a.Title == "ping"
+	})
+	f.h.WaitRowActivity(t, f.workspace, "triggers.sidebar", id)
+
+	require.NoError(t, f.run(t, "triggers.delete", map[string]any{"id": added.ID}, nil))
+
+	f.h.WaitActivities(t, f.workspace, "triggers", wait, func(l []contract.Activity) bool { return len(l) == 0 })
 }

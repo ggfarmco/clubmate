@@ -214,7 +214,7 @@ func (a *app) asideAct(ctx context.Context, ev pluginsdk.UIEvent, s *session) er
 		if err := a.selectSession(ctx, ev.WorkspaceID, rec.ID); err != nil {
 			return err
 		}
-		a.focusAfterNode(ev.WorkspaceID, mainSlot, rec.ID+"/composer")
+		a.focusAfterNode(ev.WorkspaceID, sessionViewSlot(rec.ID), rec.ID+"/composer")
 	case actAsideBeside:
 		return a.showBeside(ctx, ev.WorkspaceID, parent, rec.ID)
 	case actAsideParent:
@@ -223,7 +223,7 @@ func (a *app) asideAct(ctx context.Context, ev pluginsdk.UIEvent, s *session) er
 			return err
 		}
 		a.anchorAside(ev.WorkspaceID, rec)
-		a.focusAfterNode(ev.WorkspaceID, mainSlot, parent+"/composer")
+		a.focusAfterNode(ev.WorkspaceID, sessionViewSlot(parent), parent+"/composer")
 	case actAsideKeep:
 		if err := a.keepAside(ctx, s); err != nil {
 			return err
@@ -232,7 +232,7 @@ func (a *app) asideAct(ctx context.Context, ev pluginsdk.UIEvent, s *session) er
 		if err := a.selectSession(ctx, ev.WorkspaceID, rec.ID); err != nil {
 			return err
 		}
-		a.focusAfterNode(ev.WorkspaceID, mainSlot, rec.ID+"/composer")
+		a.focusAfterNode(ev.WorkspaceID, sessionViewSlot(rec.ID), rec.ID+"/composer")
 	case actAsideHide:
 		a.setBeside(ev.WorkspaceID, parent, "")
 	case actAsideClose:
@@ -244,7 +244,7 @@ func (a *app) asideAct(ctx context.Context, ev pluginsdk.UIEvent, s *session) er
 		if err := a.selectSession(ctx, ev.WorkspaceID, parent); err != nil {
 			return err
 		}
-		a.focusAfterNode(ev.WorkspaceID, mainSlot, parent+"/composer")
+		a.focusAfterNode(ev.WorkspaceID, sessionViewSlot(parent), parent+"/composer")
 	}
 	return nil
 }

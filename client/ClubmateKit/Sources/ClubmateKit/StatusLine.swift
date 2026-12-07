@@ -27,11 +27,8 @@ public enum StatusLine {
         }
     }
 
-    public static func keysPlugin(_ shell: ShellState) -> String {
-        switch shell.keys {
-        case .sidebar: shell.pickedPlugin
-        case .scratchEditor, .scratchColumn: CodeSection.id
-        default: shell.mainPlugin.isEmpty ? shell.pickedPlugin : shell.mainPlugin
-        }
+    public static func keysPlugin(place: Place, picked: String, keysActivity: String?) -> String {
+        guard case .part = place, let keysActivity else { return picked }
+        return ActivityID.plugin(of: keysActivity)
     }
 }

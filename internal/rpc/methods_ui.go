@@ -101,6 +101,11 @@ type renderParams struct {
 	Delta       json.RawMessage `json:"delta"`
 }
 
+type dropParams struct {
+	WorkspaceID string `json:"workspaceId"`
+	Slot        string `json:"slot"`
+}
+
 type focusParams struct {
 	WorkspaceID string `json:"workspaceId"`
 	Section     string `json:"section"`
@@ -172,6 +177,7 @@ func (s *Server) uiMethods() map[string]handlerFunc {
 		"ui.presence":          method(s.uiPresence),
 		"ui.focus":             method(s.uiFocus),
 		"ui.render":            method(s.uiRender),
+		"ui.drop":              method(s.uiDrop),
 		"ui.approve":           method(s.uiApprove),
 		"ui.event":             method(s.uiEvent),
 		"command.list":         method(s.commandList),
@@ -259,7 +265,7 @@ func (s *Server) uiFocus(ctx context.Context, p focusParams) (deliveredResult, e
 	if scope, _ := u.sections.SlotScope(p.Section + ".main"); scope == sdui.ScopeApp {
 		return deliveredResult{}, invalidParams(fmt.Sprintf("section %q is app-scope", p.Section))
 	}
-	if !slices.Contains(focusSlots(u.sections, p.Section), p.Slot) {
+	if !slices.Contains(focusSlots(u.sections, p.Section), p.Slot) && !u.sections.OwnsView(p.Section, p.Slot) {
 		return deliveredResult{}, invalidParams(fmt.Sprintf("invalid slot: %q", p.Slot))
 	}
 	if p.Field && p.Slot != p.Section+".sidebar" {
@@ -326,6 +332,28 @@ func (s *Server) uiRender(ctx context.Context, p renderParams) (revResult, error
 	}
 	rev, err := u.store.RenderDelta(ctx, p.WorkspaceID, p.Slot, caller.PluginID, p.Base, p.Delta)
 	return revResult{Rev: rev}, err
+}
+
+func (s *Server) uiDrop(ctx context.Context, p dropParams) (empty, error) {
+	caller := CallerFrom(ctx)
+	if !caller.IsPlugin() {
+		return empty{}, invalidParams("ui.drop requires a plugin caller")
+	}
+	u, err := s.uiState()
+	if err != nil {
+		return empty{}, err
+	}
+	if !u.sections.Known(p.Slot) {
+		return empty{}, invalidParams(fmt.Sprintf("invalid slot: %q", p.Slot))
+	}
+	if owner, _ := u.sections.SlotOwner(p.Slot); owner != caller.PluginID {
+		return empty{}, invalidParams(fmt.Sprintf("slot %q is not owned by plugin %q", p.Slot, caller.PluginID))
+	}
+	if err := s.requireSlotScope(ctx, u, p.Slot, p.WorkspaceID); err != nil {
+		return empty{}, err
+	}
+	u.store.Drop(p.WorkspaceID, p.Slot)
+	return empty{}, nil
 }
 
 func (s *Server) uiEvent(ctx context.Context, p uiEventParams) (json.RawMessage, error) {

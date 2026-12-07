@@ -12,8 +12,7 @@ import (
 
 const (
 	renderDelay  = 30 * time.Millisecond
-	chatHint     = "⌘B chat"
-	reviewHint   = ",b files · " + chatHint
+	reviewHint   = ",b files"
 	sendAction   = "send"
 	sendNode     = "status/send"
 	sendShortcut = "cmd+return"
@@ -112,7 +111,7 @@ func appItems(st status) []sdui.Node {
 	if st.Review {
 		return append(items, sendButton(st), sdui.MutedText(reviewHint))
 	}
-	return append(items, sdui.MutedText(chatHint))
+	return items
 }
 
 func modeName(mode string) string {

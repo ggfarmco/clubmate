@@ -40,20 +40,20 @@ boards_for() {
   case "$1" in
     client/Clubmate/Theme/*|pkg/sdui/*|client/ClubmateProtocol/*|client/ClubmateDocument/*) echo ALL ;;
     client/Companion/*|client/CompanionKit/*) echo PHONE ;;
-    client/Clubmate/SDUI/Agents/*|plugins/agents/view*.go) echo Agents-1280 Agents-640 Mac-AlwaysAllow x-Failed-Session-1280 Code-1280 Code-640 Mac-ChatGraphStep ;;
+    client/Clubmate/SDUI/Agents/*|plugins/agents/view*.go) echo Agents-1280 Agents-640 Mac-AlwaysAllow x-Failed-Session-1280 ;;
     client/Clubmate/Windows/CommandPaletteView.swift) echo x-Palette ;;
     client/Clubmate/Windows/FuzzyPickerView.swift) echo x-Palette x-Worktree-Picker ;;
     client/Clubmate/Windows/SwitcherGrid.swift) echo x-Switcher ;;
     client/Clubmate/Windows/InboxView.swift) echo x-Inbox-popover ;;
     client/Clubmate/App/Settings*) echo Mac-Settings-Remote ;;
-    client/Clubmate/Windows/Workspace/*|client/Clubmate/Windows/Dock.swift|client/ClubmateKit/Sources/ClubmateKit/Shell*|client/ClubmateKit/Sources/ClubmateKit/Dock*|client/ClubmateKit/Sources/ClubmateKit/SplitLayout.swift) echo Shell-Main-1280 Shell-Scratch-1280 Shell-Split-1280 Shell-Narrow-800 ;;
+    client/Clubmate/Windows/Workspace/*|client/Clubmate/Windows/Dock.swift|client/ClubmateKit/Sources/ClubmateKit/Container*|client/ClubmateKit/Sources/ClubmateKit/EmptyPartModel.swift|client/ClubmateKit/Sources/ClubmateKit/Shell*|client/ClubmateKit/Sources/ClubmateKit/Dock*) echo WC-List-1280 WC-Main-1280 WC-Pad-1280 WC-Nvim-1280 WC-Narrow-800 ;;
     client/Clubmate/*|client/ClubmateKit/*) echo MAC ;;
     plugins/backlog/view*.go) echo Backlog-1280 Backlog-640 ;;
     plugins/cron/view*.go) echo Cron-1280 ;;
     plugins/triggers/view*.go) echo Triggers-640 x-Triggers-1280 ;;
-    plugins/agents/graphs/view*.go) echo Graphs-1280 Graphs-640 Mac-ChatGraphStep ;;
+    plugins/agents/graphs/view*.go) echo Graphs-1280 Graphs-640 ;;
     plugins/processes/view*.go) echo Processes-1280 Processes-640 ;;
-    plugins/editor-nvim/view*.go) echo Code-1280 Code-640 ;;
+    plugins/editor-nvim/view*.go|plugins/editor-nvim/sidebar.go) echo WC-Main-1280 WC-Nvim-1280 ;;
     plugins/remote/view*.go) echo Mac-Settings-Remote x-Title-Dot-1280 ;;
     plugins/*/view*.go) echo MAC ;;
   esac

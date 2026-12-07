@@ -167,7 +167,6 @@ struct ListNodeView: View {
     @Environment(\.sidebarSide) private var side
     @Environment(\.sidebarSlot) private var sidebarSlot
     @Environment(\.sidebarRowPicked) private var rowPicked
-    @Environment(\.sidebarRowSplit) private var rowSplit
     @Environment(\.sduiPopover) private var popover
     @Environment(\.theme) private var theme
 
@@ -297,12 +296,12 @@ struct ListNodeView: View {
         return ItemRow(item: item, selected: current, active: focused, faint: item.faint, tone: item.tone, keyCap: cap, badgeTone: item.tone) {
             focused = true
             cursor = item.id
-            if HeldKeys.option, split(item.id) { return }
             select(item.id)
         } leading: {
             EmptyView()
         }
         .itemMenu(item.menu) { dispatch.choose($0, item: item.id, in: node) }
+        .modifier(RowDrag(activity: item.activity))
         .id(item.id)
     }
 
@@ -355,17 +354,9 @@ struct ListNodeView: View {
         } else {
             selected = id
             dispatch(node, .select(id))
-            if !picking, popover == nil { rowPicked?(id) }
+            if !picking, popover == nil { rowPicked?(id, rows.first { $0.id == id }?.activity) }
         }
         if popover?.held != true { popover?.dismiss() }
-    }
-
-    private func split(_ id: String) -> Bool {
-        guard !picking, popover == nil, let rowSplit, let item = rows.first(where: { $0.id == id }), !item.disabled else { return false }
-        selected = id
-        dispatch(node, .select(id))
-        rowSplit(id)
-        return true
     }
 
     private func handle(_ event: NSEvent) -> Bool {
@@ -375,9 +366,6 @@ struct ListNodeView: View {
             return true
         }
         switch TreeKeys.action(keyCode: event.keyCode, control: flags.contains(.control), command: flags.contains(.command), side: side, shift: flags.contains(.shift), option: flags.contains(.option)) {
-        case .split:
-            guard let id = picking ? cursor : selected else { return false }
-            return split(id)
         case .move(let delta):
             let ids = rows.map { TreeRow(id: $0.id, depth: 0, parent: nil, hasChildren: false, expanded: false) }
             guard let id = TreeCursor.move(picking ? cursor : selected, by: delta, in: ids) else { return true }
@@ -442,8 +430,6 @@ struct TreeNodeView: View {
     @Environment(\.sidebarSide) private var side
     @Environment(\.sidebarSlot) private var sidebarSlot
     @Environment(\.sidebarRowPicked) private var rowPicked
-    @Environment(\.sidebarRowSplit) private var rowSplit
-    @Environment(\.sidebarSplit) private var splitContent
     @Environment(\.sidebarTerminals) private var sidebarTerminals
     @Environment(\.sidebarHasField) private var sidebarHasField
     @Environment(\.sidebarTabs) private var sidebarTabs
@@ -567,8 +553,6 @@ struct TreeNodeView: View {
             focused = true
             if case .fold(let expand) = row.item.tap {
                 dispatch(node, expand ? .expand(row.id) : .collapse(row.id))
-            } else if HeldKeys.option, split(row.id) {
-                return
             } else {
                 select(row.id)
             }
@@ -619,17 +603,14 @@ struct TreeNodeView: View {
         } else {
             let digit = leader || rowNumbers.shown ? row.item.number.map(String.init) : nil
             ItemRow(item: row.item.item, selected: selected, active: focused && !soft, cursor: cursor, muted: row.item.muted, faint: row.item.faint, tone: row.item.tone, detailTone: row.item.detailTone, detailFaint: row.item.detailFaint, detailHidden: digit != nil, depth: row.depth, badges: row.item.badges, changes: row.item.changes, labelIcon: row.item.labelIcon, mark: row.item.mark, trail: row.item.trail, help: row.item.help, offer: row.item.offer, marks: row.item.marks, thin: row.item.thin, markTap: { mark in
-                if HeldKeys.option, let content = RowSplit.mark(mark.id, row: row.id, terminals: sidebarTerminals?.store.terminals ?? []), let splitContent {
-                    splitContent(content)
-                } else {
-                    dispatch(node, .named(mark.action, .string(row.id)))
-                }
+                dispatch(node, .named(mark.action, .string(row.id)))
             }, menuAnchor: cursor ? menuAnchor : nil, reserveIcon: columns.icon, keyCap: digit, wordEms: TreeWords.ems, action: action) {
                 Disclosure(hasChildren: row.item.hasChildren, expanded: row.item.expanded, reserve: columns.chevron) { expanded in
                     dispatch(node, expanded ? .collapse(row.id) : .expand(row.id))
                 }
             }
             .itemMenu(row.item.item.menu) { dispatch.choose($0, item: row.item.target, in: node) }
+            .modifier(RowDrag(activity: row.item.item.activity))
             .modifier(RowAdd(add: row.item.add, cursor: cursor) {
                 if let add = row.item.add { dispatch(node, .named(add.action, .string(row.id))) }
             })
@@ -647,24 +628,8 @@ struct TreeNodeView: View {
         let target = item?.target ?? id
         if item?.action != true { selected = target; origin = id } else if item?.hasChildren == false { activated = id }
         dispatch(node, .select(target))
-        if item?.action != true { rowPicked?(target) }
+        if item?.action != true || item?.item.activity != nil { rowPicked?(target, item?.item.activity) }
         if let item, case .open(_, unfold: true) = item.tap { dispatch(node, .expand(id)) }
-    }
-
-    private func split(_ id: String) -> Bool {
-        guard let rowSplit, let item = treeItem(id), item.action != true else { return false }
-        let target = item.target
-        if sidebarSlot == AgentsSection.sidebarSlot {
-            let session = RowSplit.session(target)
-            guard let session else { return false }
-            rowSplit(session)
-            return true
-        }
-        selected = target
-        origin = id
-        dispatch(node, .select(target))
-        rowSplit(target)
-        return true
     }
 
     private func handle(_ event: NSEvent) -> Bool {
@@ -704,8 +669,6 @@ struct TreeNodeView: View {
         case .openPage(let id):
             select(id)
             router?.requestMain(from: sidebarSlot ?? dispatch.slot)
-        case .split(let id):
-            if !split(id) { select(id) }
         case .remove(let id):
             let item = treeItem(id)
             guard let item, let entry = item.item.menu.first(where: { $0.key == Self.removeKey }) else { return false }
@@ -752,6 +715,20 @@ struct TreeNodeView: View {
         case .last: dispatch(node, .named(TreeChord.lastAction, .null))
         case .composer: router?.requestMain(from: sidebarSlot ?? dispatch.slot)
         case .tree, nil: break
+        }
+    }
+}
+
+private struct RowDrag: ViewModifier {
+    let activity: String?
+
+    @Environment(\.sidebarRowDrag) private var drag
+
+    func body(content: Content) -> some View {
+        if let activity, let drag {
+            content.onDrag { drag(activity) }
+        } else {
+            content
         }
     }
 }

@@ -226,7 +226,7 @@ func TestSidebarInboxDrawsAGateWaitingForTrustOnOneLine(t *testing.T) {
 
 	assert.Equal(t, []sdui.TreeItem{{
 		ID: mirrorPrefix + gatePrefix + "gt_1", MirrorOf: gatePrefix + "gt_1", Label: "plans and specs", Icon: gateDoneIcon, Tone: toneWarning,
-		Badges: []sdui.HeaderBadge{{Text: "to trust", Tone: toneWarning}}, Help: "Graph changed · 2 waits",
+		Badges: []sdui.HeaderBadge{{Text: "to trust", Tone: toneWarning}}, Help: "Graph changed · 2 waits", Activity: "agents:page/gate:gt_1",
 	}}, got)
 }
 

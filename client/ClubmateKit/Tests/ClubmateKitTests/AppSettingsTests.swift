@@ -132,10 +132,6 @@ final class AppSettingsTests: XCTestCase {
         XCTAssertEqual(AppSettings(defaults: defaults).paneFontOverrideCount, 0)
     }
 
-    func testCodeChatStacksUnderTheEditorBelow1100() {
-        XCTAssertEqual([0, 900, 1099, 1100, 1280].map(ChatColumn.stacksChat), [false, true, true, false, false])
-    }
-
     func testSectionOrderKeepsUnknownSectionsAtDefaultPosition() {
         XCTAssertEqual(SectionOrder.apply(["d", "gone", "a", "c"], to: ["a", "b", "c", "d", "e"]), ["d", "e", "a", "b", "c"])
     }

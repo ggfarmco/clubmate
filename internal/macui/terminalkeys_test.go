@@ -41,6 +41,11 @@ func (in *instance) terminalAdded(before []terminalInstance) terminalInstance {
 	return added
 }
 
+func (in *instance) shows(activity string) bool {
+	in.t.Helper()
+	return in.snapshot().main().partOf(activity) != nil
+}
+
 func (in *instance) terminalHasKeys(session string) bool {
 	in.t.Helper()
 	s := in.snapshot()
@@ -67,28 +72,16 @@ func TestOptCmdTTogglesWorktreeTerminal(t *testing.T) {
 
 	made := in.terminalAdded(nil)
 	assert.Equal(t, side, made.Root)
-	in.eventually("the worktree's terminal has the keys in the split", func() bool {
-		return in.splitHolds("terminal:"+made.ID) && in.terminalHasKeys(made.Session)
+	in.eventually("the worktree's terminal has the keys in a part below the session", func() bool {
+		return in.shows("terminals:"+made.ID) && in.terminalHasKeys(made.Session)
 	})
 	in.look("terminal-split-1280", "1280x800")
 	in.key("opt+cmd+t")
-	in.eventually("the split is gone", func() bool { return !in.snapshot().main().has("split") })
+	in.eventually("again hides its part", func() bool { return !in.shows("terminals:" + made.ID) })
 	in.focusIn(session)
 	in.key("opt+cmd+t")
-	in.eventually("the same terminal is back", func() bool { return in.splitHolds("terminal:"+made.ID) && in.terminalHasKeys(made.Session) })
+	in.eventually("the same terminal is back", func() bool { return in.shows("terminals:"+made.ID) && in.terminalHasKeys(made.Session) })
 
-	in.key("cmd+j")
-	in.eventually("the scratch screen shows", func() bool { return in.snapshot().main().label("switch", "scratch") != nil })
-	in.key("opt+cmd+t")
-	in.eventually("the terminal takes the chat column beside the running nvim", func() bool {
-		return in.snapshot().main().label("pane", "terminal:"+made.ID) != nil && in.snapshot().main().has("editor-nvim.main/surface") && in.terminalHasKeys(made.Session)
-	})
-	in.look("terminal-column-1280", "1280x800")
-	in.key("opt+cmd+t")
-	in.eventually("the chat is back", func() bool {
-		w := in.snapshot().main()
-		return !w.has("column.terminal") && w.hasPrefix(session+"/composer")
-	})
 	assert.Len(t, in.terminalList(), 1)
 }
 
@@ -102,17 +95,16 @@ func TestShiftOptCmdTStartsSecond(t *testing.T) {
 	assert.Equal(t, []string{"menu New Terminal in Worktree over terminal"}, in.key("shift+opt+cmd+t"))
 
 	second := in.terminalAdded([]terminalInstance{first})
-	in.eventually("the second takes the split", func() bool { return in.splitHolds("terminal:"+second.ID) && in.terminalHasKeys(second.Session) })
+	in.eventually("the second opens below with the keys", func() bool { return in.shows("terminals:"+second.ID) && in.terminalHasKeys(second.Session) })
 	in.key("opt+cmd+t")
-	in.eventually("the split is gone", func() bool { return !in.snapshot().main().has("split") })
-	in.focusIn(session)
-	in.key("opt+cmd+t")
-	in.eventually("the one used last is shown", func() bool { return in.splitHolds("terminal:"+second.ID) && in.terminalHasKeys(second.Session) })
+	in.eventually("again hides its part and the first terminal gets the keys", func() bool {
+		return !in.shows("terminals:"+second.ID) && in.terminalHasKeys(first.Session)
+	})
 	in.key("cmd+opt+delete")
 	in.eventually("the terminal with the keys is closed", func() bool {
-		return len(in.terminalList()) == 1 && !in.snapshot().main().has("split")
+		return len(in.terminalList()) == 1 && !in.shows("terminals:"+first.ID)
 	})
-	in.focusIn(session)
+	assert.True(t, in.shows("agents:session/"+session))
 }
 
 func TestExitedTerminalRestartsOnReturn(t *testing.T) {
@@ -126,13 +118,13 @@ func TestExitedTerminalRestartsOnReturn(t *testing.T) {
 	in.cm("session", "send", made.Session, "exit", "--enter")
 
 	in.eventually("the pane stays and says exited", func() bool {
-		return in.splitHolds("terminal:"+made.ID) && in.snapshot().main().label("text", "exited") != nil
+		return in.shows("terminals:"+made.ID) && in.snapshot().main().label("text", "exited") != nil
 	})
 	in.look("terminal-exited-1280", "1280x800")
 	in.key("return")
 	in.eventually("return restarts it in the same place", func() bool {
 		list := in.terminalList()
-		return len(list) == 1 && !list[0].Exited && list[0].ID == made.ID && in.splitHolds("terminal:"+made.ID) && in.terminalHasKeys(list[0].Session)
+		return len(list) == 1 && !list[0].Exited && list[0].ID == made.ID && in.shows("terminals:"+made.ID) && in.terminalHasKeys(list[0].Session)
 	})
 }
 
@@ -145,7 +137,7 @@ func TestTerminalsMarkOpensList(t *testing.T) {
 	mark := "wt:" + side + "/mark/terminals"
 	in.eventually("the row has the terminals mark", func() bool { return in.snapshot().main().has(mark) })
 	in.key("opt+cmd+t")
-	in.eventually("the split is gone", func() bool { return !in.snapshot().main().has("split") })
+	in.eventually("the terminal's part is gone", func() bool { return !in.shows("terminals:" + made.ID) })
 
 	in.pointer("click", mark)
 
@@ -156,21 +148,23 @@ func TestTerminalsMarkOpensList(t *testing.T) {
 	})
 	in.look("terminal-list-1280", "1280x800")
 	in.key("m")
-	in.eventually("m opens the row's menu", func() bool { return list().has("terminals.list#Put into the split") })
+	in.eventually("m opens the row's menu", func() bool { return list().has("terminals.list#Show") })
 	in.look("terminal-list-menu-1280", "1280x800")
 	in.key("esc", "return")
-	in.eventually("return shows it in the split with the keys", func() bool {
-		return list() == nil && in.splitHolds("terminal:"+made.ID) && in.terminalHasKeys(made.Session)
+	in.eventually("return shows it in the part with the keys", func() bool {
+		return list() == nil && in.shows("terminals:"+made.ID) && in.terminalHasKeys(made.Session)
 	})
 }
 
 func TestReturnRestartsExitedNvim(t *testing.T) {
-	in := start(t, "macui-scratch-nvim-exit", "")
-	session := in.sessionIn()
-	in.key("cmd+j")
+	in := start(t, "macui-nvim-exit", "")
+	side := in.worktree(in.repo, "side", "2026-11-03T10:00:00")
+	in.sessionIn("worktree=" + side)
+	in.startNvimFromRow(side)
+	nvim := "editor-nvim:" + side
 	surface := func() bool {
-		w := in.snapshot()
-		return w.main().has("editor-nvim.main/surface") && w.key().Responder == "TerminalSurfaceView"
+		s := in.snapshot()
+		return s.main().surfaceIn(s.main().partOf(nvim)) != nil && s.key().Responder == "TerminalSurfaceView"
 	}
 	in.eventually("nvim has the keys", surface)
 	var nvims []struct {
@@ -181,17 +175,10 @@ func TestReturnRestartsExitedNvim(t *testing.T) {
 
 	in.cm("session", "kill", nvims[0].Session)
 
-	in.eventually("the pane says nvim exited", func() bool { return in.snapshot().main().has("pane.state/action") })
+	in.eventually("the part says nvim exited", func() bool { return in.snapshot().main().has("pane.state/action") })
 	in.look("nvim-exited-1280", "1280x800")
 	in.key("return")
 	in.eventually("return restarts nvim", surface)
-	in.key("cmd+b")
-	in.eventually("the chat column has the keys", func() bool { return focusedSession(in.snapshot().key()) == session })
-	in.key("cmd+j")
-	in.eventually("cmd+j gives the session's page back", func() bool {
-		w := in.snapshot().main()
-		return w.label("switch", "main") != nil && w.has(session+"/composer/0")
-	})
 }
 
 func TestTerminalListRestartsAndClosesARow(t *testing.T) {
@@ -203,7 +190,7 @@ func TestTerminalListRestartsAndClosesARow(t *testing.T) {
 	mark := "wt:" + side + "/mark/terminals"
 	in.eventually("the row has the terminals mark", func() bool { return in.snapshot().main().has(mark) })
 	in.key("opt+cmd+t")
-	in.eventually("the split is gone", func() bool { return !in.snapshot().main().has("split") })
+	in.eventually("the terminal's part is gone", func() bool { return !in.shows("terminals:" + made.ID) })
 	open := func(action string) {
 		in.pointer("click", mark)
 		in.eventually("the list shows the row", func() bool { return in.snapshot().kind("popover").has("terminals.list#" + made.ID) })

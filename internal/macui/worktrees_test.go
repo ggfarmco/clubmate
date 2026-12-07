@@ -171,6 +171,7 @@ func (in *instance) idleSession(prompt string) string {
 		}
 		return false
 	})
+	in.show(spawned.Session)
 	return spawned.Session
 }
 

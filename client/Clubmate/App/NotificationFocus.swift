@@ -15,15 +15,14 @@ struct NotificationFocus {
               let active = windows.window(window)?.active else { return HubFocus(appActive: NSApp.isActive, workspace: nil) }
         let store = sessions.existing(active)?.store
         let section = store?.selectedSection
-        let main = store?.shell.screen == .main ? store?.mainSection : nil
-        let code = section == CodeSection.id
+        let main = store?.mainSection
         return HubFocus(
             appActive: NSApp.isActive,
             workspace: active,
             onScreen: store?.onScreen ?? [],
-            sidebar: code ? nil : section.flatMap { store?.slot("\($0).sidebar")?.tree },
-            main: main.flatMap { store?.mainTree($0) },
-            panel: store?.columnSlot.flatMap { store?.slot($0)?.tree }
+            sidebar: section.flatMap { store?.slot("\($0).sidebar")?.tree },
+            main: store?.keysTree,
+            panel: store?.chatSlot(of: store?.container.active.keysPart?.activity).flatMap { store?.slot($0)?.tree }
         )
     }
 
@@ -40,6 +39,7 @@ struct NotificationFocus {
             if let event = target.event, case .failure(let error) = await store.send(event) {
                 sessions.existing(workspace)?.banner.show(error.message)
             }
+            if target.section == AgentsSection.id, let row = target.event?.value.stringValue { store.showAgentsRow(row) }
             if target.focusMain { store.requestFocus(section: target.section, slot: "\(target.section).main") }
         }
     }

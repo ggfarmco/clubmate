@@ -77,101 +77,20 @@ struct SidebarPane: View {
                 SidebarHeader(title: title, lights: lights)
                 SlotPane(store: store, slot: slot, hold: hold, sent: sent)
                     .environment(\.sidebarSlot, slot)
-                    .environment(\.sidebarRowPicked) { [store, plugin] row in
-                        if let plugin { store.pickRow(row, in: plugin) }
+                    .environment(\.sidebarRowPicked) { [store, plugin] row, activity in
+                        if let plugin { store.pickRow(row, in: plugin, activity: activity) }
                     }
-                    .environment(\.sidebarRowSplit) { [store, plugin] row in
-                        if let plugin { store.splitRow(row, in: plugin) }
-                    }
-                    .environment(\.sidebarSplit) { [store] content in
-                        if let terminal = content.terminal { store.splitTerminal(terminal) } else { store.put(content) }
-                    }
+                    .environment(\.sidebarRowDrag) { [store] activity in ActivityDrag.begin(activity, in: store) }
                     .environment(\.sidebarTerminals, app.sessions.existing(store.workspaceID).map { SidebarTerminals(store: store, session: $0) })
                     .environment(\.sidebarField, store.textFieldID(slot))
                     .environment(\.sidebarTabs, store.firstTabs(slot))
                     .environment(\.treeHold, hold)
                     .background { PointerInside { hold.hover($0) } }
+                    .overlay {
+                        if hold.gate.holding { Color.clear.allowsHitTesting(false).testNode("\(slot).holding", role: "state", label: "holding") }
+                    }
             }
             .background(theme.surface1, ignoresSafeAreaEdges: [])
-        }
-    }
-}
-
-struct ChatColumnView: View {
-    let store: WorkspaceUIStore
-    let slot: String
-    let stacked: Bool
-    let width: CGFloat
-    let limit: CGFloat
-    let commit: (Double) -> Void
-
-    @Environment(\.theme) private var theme
-    @Environment(\.paneGap) private var gap
-    @Environment(\.focusRouter) private var router
-    @Environment(\.sduiClientAction) private var outer
-
-    private static let minWidth = CGFloat(ChatColumn.minWidth)
-
-    var body: some View {
-        if stacked {
-            VStack(spacing: 0) {
-                (gap > 0 ? Color.clear : theme.border).frame(height: max(1, gap))
-                pane
-                    .background(theme.background, ignoresSafeAreaEdges: [])
-                    .paneCard(gap > 0)
-            }
-            .frame(maxHeight: .infinity)
-        } else {
-            ResizablePane(id: slot + "/resize", side: .right, saved: width, range: Self.minWidth...max(Self.minWidth, limit), commit: commit) {
-                pane
-                    .background(theme.background, ignoresSafeAreaEdges: [])
-            }
-        }
-    }
-
-    @ViewBuilder private var pane: some View {
-        if let terminal = store.columnTerminal {
-            VStack(spacing: 0) {
-                HStack(spacing: theme.spacing.m) {
-                    if let instance = store.terminal(terminal) {
-                        TerminalTitle(terminal: instance, worktree: store.worktreeName(instance.root))
-                    }
-                    Spacer(minLength: 0)
-                }
-                .padding(.horizontal, theme.gutter)
-                .frame(height: theme.header)
-                .background(theme.surface1, ignoresSafeAreaEdges: [])
-                .overlay(alignment: .bottom) { theme.border.frame(height: 1) }
-                .testNode("column/header", role: "header", label: store.splitTitle(.terminal(terminal)))
-                TerminalPane(store: store, id: terminal)
-                    .id(terminal)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
-            .background(theme.background, ignoresSafeAreaEdges: [])
-            .testNode("column.terminal", role: "pane", label: "terminal:" + terminal)
-        } else {
-            chat
-        }
-    }
-
-    private var chat: some View {
-        SlotPane(store: store, slot: slot)
-            .environment(\.composerFocusSlot, slot)
-            .environment(\.sduiInsetButtons, true)
-            .background(PaneMarker(slot: slot))
-            .environment(\.barNote, hint)
-            .environment(\.sduiClientAction) { [store, outer] action in
-                guard action == SDUIClientAction.hideChat else { return outer?(action) ?? false }
-                store.hideChat()
-                return true
-            }
-    }
-
-    private var hint: BarNote? {
-        guard store.chatHintShown, slot == ChatColumn.slot(for: ChatHint.section) else { return nil }
-        return BarNote(text: ChatHint.text, action: ChatHint.dismiss) { [store, router, slot] in
-            store.dismissChatHint()
-            router?.request(slot)
         }
     }
 }

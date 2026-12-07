@@ -45,6 +45,7 @@ func TestAsideBesideFullPageAndSendBack(t *testing.T) {
 		Session string `json:"session"`
 	}
 	in.json(&spawned, "agent", "spawn", "Ask about lists")
+	in.show(spawned.Session)
 	card := spawned.Session + "/elicitation/elicitation-2"
 	row := card + "/f/0#Add an SDUI prop"
 	in.eventually("the question card shows", func() bool { return in.snapshot().main().has(card + "/submit") })
@@ -135,7 +136,7 @@ func TestAsideCloseKeyOnTheParentsCardOverAWideAside(t *testing.T) {
 		stack := in.snapshot().main().node("agents.aside/stack")
 		return stack != nil && stack.Frame.Width > 640
 	})
-	in.cm("command", "run", "ui.focus", "section=agents", "slot=agents.main", "node="+parent+"/open/keys")
+	in.cm("command", "run", "ui.focus", "section=agents", "slot=agents.view/session/"+parent, "node="+parent+"/open/keys")
 	hints := func(want string) func() bool {
 		return func() bool {
 			n := in.sdui(parent + "/open/keys")

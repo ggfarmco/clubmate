@@ -1,0 +1,508 @@
+import CoreGraphics
+import Foundation
+import XCTest
+
+import ClubmateKit
+import ClubmateProtocol
+
+final class ContainerRulesTests: XCTestCase {
+    private let a = ActivityID.session("a")
+    private let b = ActivityID.session("b")
+    private let c = ActivityID.session("c")
+    private let d = ActivityID.session("d")
+    private let nvim = ActivityID.nvim(root: "/r")
+    private let wiki = "wiki:page/x"
+    private let terminal = ActivityID.terminal("t1")
+    private let area = CGRect(x: 0, y: 0, width: 1000, height: 600)
+
+    private func tab(_ activities: String?...) -> Container {
+        var container = Container()
+        for (index, activity) in activities.enumerated() {
+            if index > 0 { container = ContainerRules.split(container, .right).0 }
+            if let activity { container = ContainerRules.fill(container, activity: activity, in: container.active.keys!).0 }
+        }
+        return container
+    }
+
+    private func part(of activity: String, in container: Container) -> PartID {
+        container.active.holder(of: activity)!.id
+    }
+
+    private func shown(_ container: Container) -> [String?] {
+        container.active.parts.map(\.activity)
+    }
+
+    func testContainerRoundTrip() throws {
+        var container = tab(a, nvim)
+        container = ContainerRules.zoom(container).0
+        container = ContainerRules.newTab(container).0
+        container = ContainerRules.togglePad(container).0
+        container.lastNvim = "/r"
+
+        let decoded = try JSONDecoder().decode(Container.self, from: JSONEncoder().encode(container))
+
+        XCTAssertEqual(decoded, container)
+    }
+
+    func testDefaultContainerHasOneEmptyTab() {
+        let container = Container()
+
+        XCTAssertEqual(container.tabs.count, 1)
+        XCTAssertEqual(container.active.parts.map(\.activity), [nil])
+        XCTAssertEqual(container.active.keys, container.active.parts[0].id)
+        XCTAssertFalse(container.padShown)
+        XCTAssertNil(container.pad.root)
+    }
+
+    func testSplitCutsThePartWithTheKeys() {
+        let start = Container()
+        let first = start.active.keys!
+        let (right, note) = ContainerRules.split(start, .right)
+        let second = right.active.keys!
+        let (down, _) = ContainerRules.split(right, .down)
+        let third = down.active.keys!
+
+        XCTAssertNil(note)
+        XCTAssertNotEqual(first, second)
+        XCTAssertEqual(
+            down.active.root,
+            .split(axis: .right, ratio: 0.5, first: .part(Part(id: first)), second: .split(axis: .down, ratio: 0.5, first: .part(Part(id: second)), second: .part(Part(id: third))))
+        )
+    }
+
+    func testSplitAtFourPartsIsRefused() {
+        let full = tab(a, b, c, d)
+
+        let (next, note) = ContainerRules.split(full, .down)
+
+        XCTAssertEqual(note, .partLimit)
+        XCTAssertEqual(next, full)
+        XCTAssertEqual(note?.text, "4 parts is the limit")
+    }
+
+    func testCloseLastPartLeavesEmptyTab() {
+        let one = tab(a)
+
+        let (closed, _) = ContainerRules.closePart(one)
+
+        XCTAssertEqual(shown(closed), [nil])
+        XCTAssertEqual(closed.tabs.count, 1)
+        XCTAssertEqual(ContainerRules.closePart(closed).0, closed)
+    }
+
+    func testClosePartGivesRoomAndKeysToTheSibling() {
+        var container = tab(a, b, c)
+        container = ContainerRules.focus(container, part: part(of: b, in: container)).0
+
+        let (closed, _) = ContainerRules.closePart(container)
+
+        XCTAssertEqual(shown(closed), [a, c])
+        XCTAssertEqual(closed.active.keys, part(of: c, in: closed))
+    }
+
+    func testNewTabIsEmptyAndInFront() {
+        let (next, note) = ContainerRules.newTab(tab(a))
+
+        XCTAssertNil(note)
+        XCTAssertEqual(next.tabs.count, 2)
+        XCTAssertEqual(next.front, 1)
+        XCTAssertEqual(shown(next), [nil])
+    }
+
+    func testTenthTabRefused() {
+        var container = Container()
+        for _ in 1..<9 { container = ContainerRules.newTab(container).0 }
+
+        let (next, note) = ContainerRules.newTab(container)
+
+        XCTAssertEqual(container.tabs.count, 9)
+        XCTAssertEqual(note, .tabLimit)
+        XCTAssertEqual(next, container)
+        XCTAssertEqual(note?.text, "9 tabs is the limit")
+    }
+
+    func testCloseOnlyTabLeavesEmptyTab() {
+        let (closed, _) = ContainerRules.closeTab(tab(a), index: 0)
+
+        XCTAssertEqual(closed.tabs.count, 1)
+        XCTAssertEqual(shown(closed), [nil])
+    }
+
+    func testCloseFirstTabGoesToNewFirst() {
+        var container = Container()
+        container = ContainerRules.newTab(container).0
+        container = ContainerRules.newTab(container).0
+        container = ContainerRules.goToTab(container, 0).0
+        let second = container.tabs[1].id
+
+        let (closed, _) = ContainerRules.closeTab(container, index: 0)
+
+        XCTAssertEqual(closed.front, 0)
+        XCTAssertEqual(closed.tabs[closed.front].id, second)
+    }
+
+    func testCloseTabGoesToTheOneAtItsLeftAndKeepsAnotherFront() {
+        var container = Container()
+        container = ContainerRules.newTab(container).0
+        container = ContainerRules.newTab(container).0
+        let ids = container.tabs.map(\.id)
+
+        let closedFront = ContainerRules.closeTab(container, index: 2).0
+        let closedOther = ContainerRules.closeTab(container, index: 0).0
+
+        XCTAssertEqual(closedFront.tabs[closedFront.front].id, ids[1])
+        XCTAssertEqual(closedOther.tabs[closedOther.front].id, ids[2])
+    }
+
+    func testStepTabWraps() {
+        var container = Container()
+        container = ContainerRules.newTab(container).0
+        container = ContainerRules.newTab(container).0
+
+        XCTAssertEqual(ContainerRules.stepTab(container, by: 1).0.front, 0)
+        XCTAssertEqual(ContainerRules.stepTab(ContainerRules.goToTab(container, 0).0, by: -1).0.front, 2)
+    }
+
+    func testTabKeysHideThePadFirst() {
+        let padded = ContainerRules.togglePad(ContainerRules.newTab(Container()).0).0
+        let steps: [(Container) -> Container] = [
+            { ContainerRules.newTab($0).0 },
+            { ContainerRules.goToTab($0, 0).0 },
+            { ContainerRules.stepTab($0, by: 1).0 },
+            { ContainerRules.closeTab($0, index: 1).0 },
+        ]
+
+        XCTAssertTrue(padded.padShown)
+        for step in steps { XCTAssertFalse(step(padded).padShown) }
+    }
+
+    func testSessionClickKeepsNvimOfPair() {
+        let pair = tab(a, nvim)
+
+        let (next, _) = ContainerRules.click(pair, activity: b, kind: .session)
+
+        XCTAssertEqual(shown(next), [b, nvim])
+        XCTAssertEqual(next.active.keys, next.active.parts[0].id)
+    }
+
+    func testSessionClickFillsAnEmptyOrSessionKeysPart() {
+        XCTAssertEqual(shown(ContainerRules.click(Container(), activity: a, kind: .session).0), [a])
+        XCTAssertEqual(shown(ContainerRules.click(tab(a), activity: b, kind: .session).0), [b])
+    }
+
+    func testPageClickReplacesThePartWithTheKeys() {
+        let pair = tab(a, nvim)
+        let focused = ContainerRules.focus(pair, part: part(of: a, in: pair)).0
+
+        XCTAssertEqual(shown(ContainerRules.click(focused, activity: wiki, kind: .page).0), [wiki, nvim])
+    }
+
+    func testClickOnShownActivityMovesKeysOnly() {
+        let pair = tab(a, nvim)
+
+        let (next, note) = ContainerRules.click(pair, activity: a, kind: .session)
+
+        XCTAssertNil(note)
+        XCTAssertEqual(shown(next), [a, nvim])
+        XCTAssertEqual(next.active.keys, part(of: a, in: next))
+    }
+
+    func testDropOfShownActivityIsRefusedKeysStay() {
+        let pair = tab(a, nvim)
+        let target = part(of: nvim, in: pair)
+
+        let result = ContainerRules.drop(pair, activity: a, on: target)
+
+        XCTAssertEqual(result, .failure(.alreadyInTab(part(of: a, in: pair))))
+        XCTAssertEqual(pair.active.keys, target)
+    }
+
+    func testDropReplacesAndGivesTheKeys() throws {
+        var pair = tab(a, nvim)
+        pair = ContainerRules.focus(pair, part: part(of: a, in: pair)).0
+
+        let next = try ContainerRules.drop(pair, activity: wiki, on: part(of: nvim, in: pair)).get()
+
+        XCTAssertEqual(shown(next), [a, wiki])
+        XCTAssertEqual(next.active.keys, part(of: wiki, in: next))
+    }
+
+    func testPadDropCountsOnlyThePadsParts() throws {
+        var container = ContainerRules.togglePad(tab(a)).0
+        let target = container.active.keys!
+
+        container = try ContainerRules.drop(container, activity: a, on: target).get()
+
+        XCTAssertEqual(shown(container), [a])
+        XCTAssertEqual(ContainerRules.drop(container, activity: a, on: target), .failure(.alreadyInTab(target)))
+    }
+
+    func testOpenNvimShownGivesItTheKeys() {
+        let pair = tab(nvim, a)
+
+        let (next, _) = ContainerRules.openNvim(pair, root: "/r")
+
+        XCTAssertEqual(shown(next), [nvim, a])
+        XCTAssertEqual(next.active.keys, part(of: nvim, in: next))
+    }
+
+    func testOpenNvimSplitsRightOfThePartWithTheKeys() {
+        let (next, _) = ContainerRules.openNvim(tab(a), root: "/r")
+
+        XCTAssertEqual(shown(next), [a, nvim])
+        XCTAssertEqual(next.active.keys, part(of: nvim, in: next))
+        guard case .split(let axis, _, _, _) = next.active.root else { return XCTFail("no split") }
+        XCTAssertEqual(axis, .right)
+    }
+
+    func testOpenNvimAtFourPartsReplacesLeastRecentNotKeys() {
+        var full = tab(a, b, c, d)
+        full = ContainerRules.focus(full, part: part(of: a, in: full)).0
+
+        let (next, note) = ContainerRules.openNvim(full, root: "/r")
+
+        XCTAssertNil(note)
+        XCTAssertEqual(shown(next), [a, nvim, c, d])
+        XCTAssertEqual(next.active.keys, part(of: nvim, in: next))
+    }
+
+    func testNewSessionAtFourPartsTargetsLeastRecentNotKeys() {
+        var full = tab(a, b, c, d)
+        full = ContainerRules.focus(full, part: part(of: a, in: full)).0
+
+        let (next, target) = ContainerRules.newSessionTarget(full)
+
+        XCTAssertEqual(target, part(of: b, in: full))
+        XCTAssertEqual(shown(next), shown(full))
+    }
+
+    func testTerminalTargetSplitsDownAndHidesOnTheSecondPress() {
+        let start = tab(a)
+
+        let (split, move) = ContainerRules.terminalTarget(start, root: "/r", terminals: [], new: false)
+        guard case .fill(let target) = move else { return XCTFail("no fill") }
+        let filled = ContainerRules.fill(split, activity: terminal, in: target).0
+        let (hidden, again) = ContainerRules.terminalTarget(filled, root: "/r", terminals: [terminal], new: false)
+        let (more, extra) = ContainerRules.terminalTarget(filled, root: "/r", terminals: [terminal], new: true)
+
+        guard case .split(let axis, _, _, _) = split.active.root else { return XCTFail("no split") }
+        XCTAssertEqual(axis, .down)
+        XCTAssertEqual(shown(filled), [a, terminal])
+        XCTAssertEqual(again, .hidden)
+        XCTAssertEqual(shown(hidden), [a])
+        guard case .fill = extra else { return XCTFail("new terminal does not fill") }
+        XCTAssertEqual(more.active.parts.count, 3)
+    }
+
+    func testTerminalTargetGivesKeysToAShownTerminal() {
+        let pair = tab(terminal, a)
+
+        let (next, move) = ContainerRules.terminalTarget(pair, root: "/r", terminals: [terminal], new: false)
+
+        XCTAssertEqual(move, .shown(part(of: terminal, in: pair)))
+        XCTAssertEqual(next.active.keys, part(of: terminal, in: next))
+    }
+
+    func testTerminalTargetWithoutAWorktreeIsRefused() {
+        let start = tab(a)
+
+        let (next, move) = ContainerRules.terminalTarget(start, root: nil, terminals: [], new: false)
+
+        XCTAssertEqual(move, .refused(.noWorktree))
+        XCTAssertEqual(next, start)
+    }
+
+    func testZoomToggles() {
+        let pair = tab(a, b)
+        let zoomed = ContainerRules.zoom(pair).0
+
+        XCTAssertEqual(zoomed.active.zoom, pair.active.keys)
+        XCTAssertNil(ContainerRules.zoom(zoomed).0.active.zoom)
+        XCTAssertEqual(ContainerRules.zoom(tab(a)).0, tab(a))
+    }
+
+    func testZoomEndsOnSplitClickDropWalk() throws {
+        let zoomed = ContainerRules.zoom(tab(a, b)).0
+        let other = part(of: a, in: zoomed)
+
+        XCTAssertNil(ContainerRules.split(zoomed, .down).0.active.zoom)
+        XCTAssertNil(ContainerRules.click(zoomed, activity: wiki, kind: .page).0.active.zoom)
+        XCTAssertNil(try ContainerRules.drop(zoomed, activity: wiki, on: other).get().active.zoom)
+        XCTAssertNil(ContainerRules.walk(zoomed, .left, frames: zoomed.active.frames(in: area)).0.active.zoom)
+    }
+
+    func testTogglePadShowsAnEmptyPadAndKeepsItsContent() {
+        let shownPad = ContainerRules.togglePad(tab(a)).0
+        let filled = ContainerRules.fill(shownPad, activity: wiki, in: shownPad.active.keys!).0
+
+        let again = ContainerRules.togglePad(ContainerRules.togglePad(filled).0).0
+
+        XCTAssertEqual(shown(shownPad), [nil])
+        XCTAssertTrue(again.padShown)
+        XCTAssertEqual(shown(again), [wiki])
+    }
+
+    func testHidePadGivesKeysBack() {
+        var container = tab(a, nvim)
+        let keys = container.active.keys
+        container = ContainerRules.togglePad(container).0
+        container = ContainerRules.fill(container, activity: wiki, in: container.active.keys!).0
+
+        let hidden = ContainerRules.togglePad(container).0
+
+        XCTAssertEqual(hidden.active.keys, keys)
+    }
+
+    func testPadPartContextIsTabUnderPad() {
+        var container = tab(a, nvim)
+        container = ContainerRules.focus(container, part: part(of: a, in: container)).0
+        container = ContainerRules.togglePad(container).0
+        container = ContainerRules.fill(container, activity: wiki, in: container.active.keys!).0
+
+        let context = ContainerRules.suggestContext(container)
+
+        XCTAssertEqual(context.keys, a)
+        XCTAssertEqual(Set(context.activities), [a, nvim, wiki])
+    }
+
+    func testNewEmptyPartTakesTheContextOfItsTab() {
+        let container = ContainerRules.split(tab(a), .right).0
+
+        let context = ContainerRules.suggestContext(container)
+
+        XCTAssertEqual(context.keys, a)
+        XCTAssertEqual(context.activities, [a])
+    }
+
+    func testEmptyTabContextLeavesOutNothing() {
+        var container = tab(a)
+        container = ContainerRules.newTab(container).0
+
+        let context = ContainerRules.suggestContext(container)
+
+        XCTAssertNil(context.keys)
+        XCTAssertEqual(context.activities, [])
+    }
+
+    func testActivityGoneEmptiesPart() {
+        var container = tab(a, nvim)
+        container = ContainerRules.togglePad(container).0
+        container = ContainerRules.fill(container, activity: a, in: container.active.keys!).0
+        container = ContainerRules.noteKeys(container, activity: nvim).0
+
+        let (next, _) = ContainerRules.activityGone(container, a)
+        let (after, _) = ContainerRules.activityGone(next, nvim)
+
+        XCTAssertEqual(shown(next), [nil])
+        XCTAssertEqual(shown(ContainerRules.togglePad(next).0), [nil, nvim])
+        XCTAssertEqual(next.active.keys, container.active.keys)
+        XCTAssertFalse(next.recent.contains(a))
+        XCTAssertEqual(container.lastNvim, "/r")
+        XCTAssertNil(after.lastNvim)
+    }
+
+    func testWalkGoesByGeometry() {
+        var container = tab(a, b)
+        container = ContainerRules.split(container, .down).0
+        let frames = container.active.frames(in: area)
+        let left = part(of: a, in: container)
+        let top = part(of: b, in: container)
+        let bottom = container.active.keys!
+
+        XCTAssertEqual(ContainerRules.walk(container, .up, frames: frames).1, .part(top))
+        XCTAssertEqual(ContainerRules.walk(container, .left, frames: frames).1, .part(left))
+        XCTAssertEqual(ContainerRules.walk(container, .down, frames: frames).1, .part(bottom))
+        let atLeft = ContainerRules.focus(container, part: left).0
+        XCTAssertEqual(ContainerRules.walk(atLeft, .right, frames: frames).1, .part(top))
+    }
+
+    func testWalkLeftFromLeftmostGoesToSidebar() {
+        var container = tab(a, b)
+        container = ContainerRules.focus(container, part: part(of: a, in: container)).0
+        let frames = container.active.frames(in: area)
+
+        let (next, place) = ContainerRules.walk(container, .left, frames: frames)
+
+        XCTAssertEqual(place, .sidebar)
+        XCTAssertEqual(next.active.keys, container.active.keys)
+        XCTAssertEqual(ContainerRules.walk(next, .right, frames: frames, from: .sidebar).1, .part(container.active.keys!))
+    }
+
+    func testResizeClampsToPartMinimum() {
+        let pair = tab(a, b)
+
+        func ratio(_ wanted: Double) -> Double {
+            guard case .split(_, let ratio, _, _) = ContainerRules.resize(pair, divider: 0, ratio: wanted, in: area.size).0.active.root else { return -1 }
+            return ratio
+        }
+
+        XCTAssertEqual(ratio(0.05), 0.24, accuracy: 0.0001)
+        XCTAssertEqual(ratio(0.99), 0.76, accuracy: 0.0001)
+        XCTAssertEqual(ratio(0.6), 0.6, accuracy: 0.0001)
+    }
+
+    func testNarrowStepWalksPartsInOrder() {
+        let trio = tab(a, b, c)
+
+        let back = ContainerRules.narrowStep(trio, by: -1).0
+
+        XCTAssertEqual(back.active.keys, part(of: b, in: back))
+        XCTAssertEqual(ContainerRules.narrowStep(ContainerRules.narrowStep(back, by: -1).0, by: -1).0.active.keys, part(of: a, in: back))
+    }
+
+    func testNoteKeysKeepsTwentyRecentAndLastNvim() {
+        var container = Container()
+        for index in 0..<25 { container = ContainerRules.noteKeys(container, activity: ActivityID.session("s\(index)")).0 }
+        container = ContainerRules.noteKeys(container, activity: nvim).0
+        container = ContainerRules.noteKeys(container, activity: ActivityID.session("s20")).0
+
+        XCTAssertEqual(container.recent.count, 20)
+        XCTAssertEqual(container.recent.prefix(2), [ActivityID.session("s20"), nvim])
+        XCTAssertEqual(container.lastNvim, "/r")
+    }
+
+    func testSuccessorReplacesEveryViewAndRecent() {
+        var container = tab(a, wiki)
+        container = ContainerRules.togglePad(container).0
+        container = ContainerRules.fill(container, activity: a, in: container.active.keys!).0
+        container.recent = [a, wiki]
+
+        let (next, _) = ContainerRules.successor(container, old: "a", new: "b")
+
+        XCTAssertEqual(next.recent, [b, wiki])
+        XCTAssertEqual(shown(next), [b])
+        XCTAssertEqual(shown(ContainerRules.togglePad(next).0), [b, wiki])
+        XCTAssertEqual(next.active.keys, container.active.keys)
+    }
+
+    func testMoveTabKeepsFront() {
+        var container = Container()
+        container = ContainerRules.newTab(container).0
+        container = ContainerRules.newTab(container).0
+        container = ContainerRules.goToTab(container, 1).0
+        let ids = container.tabs.map(\.id)
+
+        let (next, _) = ContainerRules.moveTab(container, from: 0, to: 2)
+
+        XCTAssertEqual(next.tabs.map(\.id), [ids[1], ids[2], ids[0]])
+        XCTAssertEqual(next.tabs[next.front].id, ids[1])
+    }
+
+    func testViewsListFrontBehindAndKeys() {
+        var container = tab(a, nvim)
+        container = ContainerRules.newTab(container).0
+        container = ContainerRules.fill(container, activity: b, in: container.active.keys!).0
+        container = ContainerRules.togglePad(container).0
+        container = ContainerRules.fill(container, activity: wiki, in: container.active.keys!).0
+
+        let padFront = ContainerRules.views(of: container)
+        let tabFront = ContainerRules.views(of: ContainerRules.togglePad(container).0)
+
+        XCTAssertEqual(padFront.front, [wiki])
+        XCTAssertEqual(padFront.behind, [a, nvim, b])
+        XCTAssertEqual(padFront.keys, wiki)
+        XCTAssertEqual(tabFront.front, [b])
+        XCTAssertEqual(tabFront.behind, [a, nvim, wiki])
+        XCTAssertEqual(tabFront.keys, b)
+    }
+}
