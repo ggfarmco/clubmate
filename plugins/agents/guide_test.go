@@ -206,3 +206,37 @@ func TestGuideEndTourHidesControlsAndMapUntilANewStep(t *testing.T) {
 	assert.True(t, res.Ended)
 	f.h.WaitSlot(t, workspace, "agents.main", func(n sdui.Node) bool { return len(cardsOf(n, "guide.steps")) == 0 && len(cardsOf(n, "guide.strip")) == 0 })
 }
+
+func TestGuideEndTourWhileTheAgentRunsFromTheMap(t *testing.T) {
+	t.Parallel()
+	gate := filepath.Join(t.TempDir(), "go")
+	f := start(t, asideScript(map[string]any{"match": "slow", "wait": gate}))
+	workspace := f.workspace(t, newRepo(t))
+	parent := f.promptedParent(t, workspace)
+	f.guideStep(t, workspace, parent.ID, map[string]any{"title": "Lazy create", "check": false, "concept": "c3", "ledger": writeLedger(t)})
+	f.prompt(t, workspace, parent.ID, "slow one")
+	f.waitStatus(t, workspace, parent.ID, "running")
+
+	enabled := func(n sdui.Node) map[string]bool {
+		var actions []sdui.StepAction
+		require.NoError(t, json.Unmarshal([]byte(jsonOf(t, n.Props["actions"])), &actions))
+		out := map[string]bool{}
+		for _, a := range actions {
+			out[a.ID] = a.Enabled
+		}
+		return out
+	}
+	steps := nodeIn(t, f, workspace, "agents.main", "guide.steps", func(n sdui.Node) bool { return enabled(n)[sdui.StepEnd] })
+	assert.False(t, enabled(steps)[sdui.StepShowMe])
+	tour := nodeIn(t, f, workspace, "agents.aside", "guide.tour", func(n sdui.Node) bool { return n.Props["end"] != nil })
+	assert.JSONEq(t, `{"id":"end","label":"End tour","enabled":true}`, jsonOf(t, tour.Props["end"]))
+
+	f.h.Event(t, workspace, "agents.aside", tour.ID, "stepAct", map[string]any{"action": "end"})
+	f.h.WaitSlot(t, workspace, "agents.main", func(n sdui.Node) bool {
+		return len(cardsOf(n, "guide.steps")) == 0 && len(cardsOf(n, "guide.strip")) == 0
+	})
+	require.NoError(t, os.WriteFile(gate, nil, 0o600))
+	testutil.Eventually(t, func() bool {
+		return len(f.promptsTo(t, parent.AgentSessionID, "End the tour: stop here and do not go on with its steps.")) == 1
+	}, wait)
+}

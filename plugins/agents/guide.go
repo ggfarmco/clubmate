@@ -377,6 +377,12 @@ func (a *app) guideViewOf(s *session, hidden bool) guideView {
 		out.steps = a.stepControls(rec, *g.step)
 	}
 	out.tour = tourOf(rec.ID, g, !hidden)
+	if out.tour != nil && offersStep(out.steps, sdui.StepEnd) {
+		i := slices.IndexFunc(out.steps.Actions, func(x sdui.StepAction) bool { return x.ID == sdui.StepEnd })
+		end := out.steps.Actions[i]
+		end.Shortcut = ""
+		out.tour.End = &end
+	}
 	return out
 }
 
@@ -404,7 +410,7 @@ func (a *app) stepControls(rec record, m stepMark) *sdui.StepControlsProps {
 		if id == sdui.StepContinue && m.Check {
 			continue
 		}
-		enabled := !running
+		enabled := !running || id == sdui.StepEnd
 		if id == sdui.StepGoDeeper {
 			enabled = enabled && (p.Aside != nil && p.Aside.Open || a.canAside(rec))
 		}

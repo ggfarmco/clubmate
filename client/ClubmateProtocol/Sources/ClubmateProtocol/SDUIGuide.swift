@@ -107,6 +107,7 @@ public struct SDUITour: Sendable, Equatable {
     public let legend: [SDUITourLegend]
     public let shown: Bool
     public let shortcut: String?
+    public let end: SDUIStepAction?
 
     public var currentConcept: SDUITourConcept? { concepts.first { $0.id == current } }
 }
@@ -137,7 +138,8 @@ extension SDUINode {
             concepts: props["concepts"]?.arrayValue?.compactMap(SDUITourConcept.init) ?? [],
             legend: props["legend"]?.arrayValue?.compactMap(SDUITourLegend.init) ?? [],
             shown: bool("shown") ?? true,
-            shortcut: string("shortcut").flatMap { $0.isEmpty ? nil : $0 }
+            shortcut: string("shortcut").flatMap { $0.isEmpty ? nil : $0 },
+            end: props["end"].flatMap(SDUIStepAction.init)
         )
     }
 

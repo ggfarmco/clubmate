@@ -88,6 +88,7 @@ struct PartView: View {
             }
         }
         .opacity(store.movingPart == part.id ? 0.45 : 1)
+        .environment(\.guidePaneShown, keys && store.asideShown && GuideTour.isTour(store.slot(AgentsSection.asideSlot)?.tree))
         .testNode("part#\(part.id)", role: keyed ? "pane focused" : "pane", label: part.activity ?? "empty")
     }
 
