@@ -348,6 +348,30 @@ func TestArchiveSheetIsPlainUntilTheTickLosesSomething(t *testing.T) {
 	assert.NoDirExists(t, tree)
 }
 
+func TestSheetOpenedWhileTheChildLandsRemovesItsWorktreeOnceItIsDone(t *testing.T) {
+	t.Parallel()
+	gate := filepath.Join(t.TempDir(), "go")
+	git := testutil.BuildPluginDir(t, "clubmate/plugins/git", "plugins/git/plugin.json")
+	f := startSeeded(t, []string{"CLUBMATE_AGENTS_WAKE_DELAY=1h"}, map[string]any{"prompt": []map[string]any{{"match": landMarker, "wait": gate}, {"echo": true}}}, nil, git)
+	l := f.landing(t, "merge", "pause", 1)
+	l.land(t, 0)
+	l.mergeInto(t, 0)
+	l.report(t, 0, "merged")
+	f.waitStatus(t, l.workspace, l.owner, "done")
+	l.openArchiveSheet(t)
+	f.h.WaitSlot(t, l.workspace, "agents.sheet", func(n sdui.Node) bool { return strings.Contains(sheetText(n), "Keep worktree") })
+
+	require.NoError(t, os.WriteFile(gate, nil, 0o600))
+
+	f.waitStatus(t, l.workspace, l.kids[0].Session, "done")
+	f.h.WaitSlot(t, l.workspace, "agents.sheet", func(n sdui.Node) bool {
+		b := sheetNodes(n, "button")
+		return strings.Contains(sheetText(n), "Remove worktree") && len(b) == 3 && b[2].Props["disabled"] == nil
+	})
+	l.press(t, "archiveSheet/archive", "archiveConfirm", noSheet)
+	assert.NoDirExists(t, l.kids[0].Worktree)
+}
+
 func TestWorktreeThatBecameDirtyAfterTheSheetOpenedIsKept(t *testing.T) {
 	t.Parallel()
 	f := startQuietGit(t)
