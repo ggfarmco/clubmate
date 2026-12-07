@@ -234,7 +234,7 @@ private struct WorkspaceCommands: Commands {
             Button("Toggle Chat") { store?.toggleChat() }
                 .keyboardShortcut(AppShortcuts.toggleChat)
                 .disabled(store == nil)
-            Button("Toggle Sidebar") { store?.toggleSidebar() }
+            Button("Toggle Sidebar") { Motion.disclose { store?.toggleSidebar() } }
                 .keyboardShortcut(AppShortcuts.toggleSidebar)
                 .disabled(store == nil)
             Button("Scratch Pad") { session?.togglePad() }

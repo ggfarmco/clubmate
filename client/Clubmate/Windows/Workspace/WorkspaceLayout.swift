@@ -104,7 +104,7 @@ struct WorkspaceLayout: View {
             }
         }
         .environment(\.paneGap, gap)
-        .background(LightsAlign(center: gap + theme.header / 2, lead: gap))
+        .background(lightsAlign(inDrawer: drawer && sidebar != nil && side == .left, gap: gap))
         .overlay(alignment: side == .left ? .leading : .trailing) {
             if drawer, let sidebar {
                 VStack(spacing: 0) {
@@ -119,8 +119,10 @@ struct WorkspaceLayout: View {
                 .compositingGroup()
                 .shadow(color: .black.opacity(0.35), radius: 16, y: 6)
                 .testNode("sidebar.drawer", role: "drawer")
+                .transition(.move(edge: side == .left ? .leading : .trailing))
             }
         }
+        .animation(Motion.disclosure, value: store.drawerOpen)
         .environment(\.voice, voice)
         .onChange(of: store.drawerOpen) { _, open in
             if open, let sidebar = store.sidebarSlot { router?.request(sidebar) }
@@ -151,8 +153,9 @@ struct WorkspaceLayout: View {
     private func panes(sidebar: String?, side: SidebarSide) -> some View {
         HStack(spacing: 0) {
             if let sidebar, side == .left {
-                SidebarPane(store: store, slot: sidebar, side: .left, lights: !fullScreen, hide: { [store] in store.toggleSidebar() })
+                SidebarPane(store: store, slot: sidebar, side: .left, lights: !fullScreen, hide: { [store] in Motion.disclose { store.toggleSidebar() } })
                     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { sidebarLive = $0 }
+                    .transition(.move(edge: .leading).combined(with: .opacity))
             }
             VStack(spacing: gap) {
                 TabBar(store: store, lights: !sidebarLeads && !fullScreen, showSidebar: showSidebar) { [session] note in session?.flash(note) }
@@ -166,8 +169,9 @@ struct WorkspaceLayout: View {
             }
             .frame(maxWidth: .infinity)
             if let sidebar, side == .right {
-                SidebarPane(store: store, slot: sidebar, side: .right, hide: { [store] in store.toggleSidebar() })
+                SidebarPane(store: store, slot: sidebar, side: .right, hide: { [store] in Motion.disclose { store.toggleSidebar() } })
                     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { sidebarLive = $0 }
+                    .transition(.move(edge: .trailing).combined(with: .opacity))
             }
         }
     }
@@ -178,7 +182,7 @@ struct WorkspaceLayout: View {
 
     private var showSidebar: (() -> Void)? {
         guard store.sidebarSlot == nil || store.sidebarDrawer, store.togglesSidebar else { return nil }
-        return { [store] in store.toggleSidebar() }
+        return { [store] in Motion.disclose { store.toggleSidebar() } }
     }
 
     private var agentsFocus: AgentsFocus? {
@@ -241,6 +245,11 @@ struct WorkspaceLayout: View {
 
     private var needsShown: Bool {
         StatusLine.needsShown(sidebarOnScreen: store.sidebarSlot != nil, count: needYou)
+    }
+
+    private func lightsAlign(inDrawer: Bool, gap: CGFloat) -> LightsAlign {
+        if inDrawer { return LightsAlign(center: theme.header / 2, lead: 0) }
+        return LightsAlign(center: gap + (sidebarLeads ? theme.header : TabBar.height) / 2, lead: gap)
     }
 
     private var sidebarLeads: Bool {
