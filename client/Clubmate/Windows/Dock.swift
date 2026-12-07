@@ -91,7 +91,7 @@ struct DockWorkspace: Equatable {
 }
 
 extension DockModel {
-    static let height: CGFloat = 32
+    static let height: CGFloat = 28
 }
 
 private struct DockSwitcher: View {
