@@ -3,8 +3,6 @@ package qwen
 import (
 	"context"
 	"encoding/json"
-	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
@@ -18,9 +16,9 @@ import (
 	"clubmate/plugins/internal/agentsapi"
 )
 
-func TestQwenLaunchDropsOpenAIVarsAndWritesDefaults(t *testing.T) {
+func TestQwenLaunchDropsOpenAIVarsAndOwnsItsSettings(t *testing.T) {
 	dir := t.TempDir()
-	in := agent.LaunchInput{StateDir: dir, Command: "/bin/fake", Env: []string{"OPENAI_API_KEY=a", "OPENAI_BASE_URL=https://api.openai.com/v1", "HOME=/h"}, SessionEnv: map[string]string{"CLUBMATE_AGENT_SESSION": "agt_1"}}
+	in := agent.LaunchInput{StateDir: dir, Command: "/bin/fake", Env: []string{"OPENAI_API_KEY=a", "OPENAI_BASE_URL=https://api.openai.com/v1", "QWEN_HOME=/u/.qwen", "HOME=/h"}, SessionEnv: map[string]string{"CLUBMATE_AGENT_SESSION": "agt_1"}}
 
 	l, err := New().Launch(context.Background(), in)
 	require.NoError(t, err)
@@ -28,33 +26,54 @@ func TestQwenLaunchDropsOpenAIVarsAndWritesDefaults(t *testing.T) {
 	assert.Equal(t, []string{"/bin/fake"}, l.Argv)
 	assert.False(t, slices.ContainsFunc(l.Env, func(kv string) bool { return strings.HasPrefix(kv, "OPENAI_") }))
 	assert.Contains(t, l.Env, "CLUBMATE_AGENT_SESSION=agt_1")
+	assert.Contains(t, l.Env, HomeEnv+"="+filepath.Join(dir, Dir, homeDir))
+	assert.NotContains(t, l.Env, "QWEN_HOME=/u/.qwen")
+	assert.Contains(t, l.Env, GoCacheEnv+"="+filepath.Join(dir, Dir, goCacheDir))
 	path := filepath.Join(dir, Dir, defaultsFile)
 	assert.Contains(t, l.Env, DefaultsEnv+"="+path)
 	raw, err := os.ReadFile(path)
 	require.NoError(t, err)
-	var got map[string]any
+	var got struct {
+		Model       map[string]any      `json:"model"`
+		Permissions map[string][]string `json:"permissions"`
+	}
 	require.NoError(t, json.Unmarshal(raw, &got))
-	assert.Equal(t, map[string]any{"generationConfig": map[string]any{"contextWindowSize": float64(ContextWindow)}}, got["model"])
+	assert.Equal(t, map[string]any{"generationConfig": map[string]any{"contextWindowSize": float64(ContextWindow)}}, got.Model)
+	assert.Equal(t, Allow, got.Permissions["allow"])
 }
 
-func TestQwenEndpointFromEnvAndArgs(t *testing.T) {
+func TestQwenLaunchRefusesAModelItDoesNotOffer(t *testing.T) {
+	_, err := New().Launch(context.Background(), agent.LaunchInput{StateDir: t.TempDir(), Command: "/bin/fake", Model: "opus"})
+
+	require.ErrorContains(t, err, "qwen offers the models "+ModelS+", "+ModelM+", not opus")
+}
+
+func TestQwenEndpointAndArgs(t *testing.T) {
 	url, model := endpoint([]string{BaseURLEnv + "=http://h:9/v1/", ModelEnv + "=m"})
 	assert.Equal(t, "http://h:9/v1", url)
 	assert.Equal(t, "m", model)
 
 	url, model = endpoint(nil)
-	assert.Equal(t, []string{"--acp", "--auth-type", "openai", "--openai-base-url", DefaultURL, "--openai-api-key", localKey, "--model", DefaultModel, "--approval-mode", "auto-edit"}, Args(url, model))
+	assert.Equal(t, []string{"--acp", "--auth-type", "openai", "--openai-base-url", DefaultURL, "--openai-api-key", localKey, "--model", ModelS, "--approval-mode", "auto-edit"}, Args(url, model))
 }
 
-func TestQwenLaunchRefusesWithoutAServer(t *testing.T) {
-	down := httptest.NewServer(http.NotFoundHandler())
-	down.Close()
+func TestQwenIsUnavailableWithoutMiraiOrTheModel(t *testing.T) {
+	home := t.TempDir()
+	env := []string{"HOME=" + home, "PATH=" + t.TempDir()}
 
-	_, err := New().Launch(context.Background(), agent.LaunchInput{StateDir: t.TempDir(), Env: []string{BaseURLEnv + "=" + down.URL}})
+	assert.Contains(t, New().Unavailable(env), "mirai is not installed")
 
-	var se ServerError
-	require.ErrorAs(t, err, &se)
-	assert.Contains(t, err.Error(), "mirai server --model "+DefaultModel)
+	bin := filepath.Join(home, ".local", "bin")
+	require.NoError(t, os.MkdirAll(bin, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(bin, "mirai"), []byte("#!/bin/sh\n"), 0o755))
+	assert.Equal(t, "Qwen (local) can't run: the model "+ModelS+" is not downloaded; run: mirai --model "+ModelS+" -m hi", New().Unavailable(env))
+
+	model := filepath.Join(home, ".cache", "mirai", "models", "mirai", "alibaba-qwen4-35b-a3b-mirai-mirai-s-2", "91e7")
+	require.NoError(t, os.MkdirAll(model, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(model, "config.json"), []byte("{}"), 0o644))
+	assert.Empty(t, New().Unavailable(env))
+	assert.False(t, Downloaded(home, ModelM))
+	assert.Empty(t, New().Unavailable(append(env, BaseURLEnv+"=http://127.0.0.1:9/v1")))
 }
 
 func TestQwenSessionAndCan(t *testing.T) {
