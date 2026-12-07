@@ -131,9 +131,9 @@ func TestAsideCloseKeyOnTheParentsCardOverAWideAside(t *testing.T) {
 
 	in.snapshotAt("1280x800")
 	in.pointer("drag", "agents.aside/resize", "agents.sidebar/resize")
-	in.eventually("the aside covers the window's centre", func() bool {
-		divider := in.snapshot().main().node("agents.aside/resize")
-		return divider != nil && divider.Frame.X < 640
+	in.eventually("the aside is wider than half the window", func() bool {
+		stack := in.snapshot().main().node("agents.aside/stack")
+		return stack != nil && stack.Frame.Width > 640
 	})
 	in.cm("command", "run", "ui.focus", "section=agents", "slot=agents.main", "node="+parent+"/open/keys")
 	hints := func(want string) func() bool {
