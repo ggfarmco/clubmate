@@ -43,7 +43,10 @@ func TestSandboxKeepsAChildToItsBranch(t *testing.T) {
 	hooks := filepath.Join(state, "githooks")
 	require.NoError(t, os.MkdirAll(hooks, 0o755))
 	require.NoError(t, os.WriteFile(filepath.Join(hooks, "pre-commit"), []byte("#!/bin/sh\nexit 0\n"), 0o755))
-	box, err := sandboxFor(t.Context(), wt, filepath.Join(state, Dir), home, DefaultURL, t.TempDir(), []string{"HOME=" + home, "TMPDIR=" + t.TempDir(), "GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=core.hooksPath", "GIT_CONFIG_VALUE_0=" + hooks})
+	testDir, err := os.MkdirTemp("/tmp", "cq")
+	require.NoError(t, err)
+	t.Cleanup(func() { os.RemoveAll(testDir) })
+	box, err := sandboxFor(t.Context(), wt, filepath.Join(state, Dir), home, DefaultURL, t.TempDir(), []string{"HOME=" + home, "TMPDIR=" + t.TempDir(), TestDirEnv + "=" + testDir, "GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=core.hooksPath", "GIT_CONFIG_VALUE_0=" + hooks})
 	require.NoError(t, err)
 	assert.Equal(t, "feat/x", box.Branch)
 	assert.Equal(t, "localhost:8000", box.Model)
@@ -99,6 +102,8 @@ func TestSandboxKeepsAChildToItsBranch(t *testing.T) {
 	require.NoError(t, run("/bin/realpath '"+qwenFile+"' && cat '"+qwenFile+"'"))
 	assert.Error(t, run("ls '"+filepath.Join(home, "Library", "Application Support")+"'"))
 	require.NoError(t, run("go version >/dev/null && git status --short >/dev/null"))
+	require.NoError(t, run("mkdir -p "+filepath.Join(testDir, "bin")))
+	assert.Error(t, run("mkdir "+testDir+"-other"))
 	assert.NoFileExists(t, filepath.Join(repo, ".git", "hooks", "pre-commit"))
 }
 
