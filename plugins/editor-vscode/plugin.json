@@ -18,7 +18,7 @@
         "description": "Open a file in the workspace's VS Code, starting the VS Code server if needed, optionally at a line and column; this reloads the workbench. It switches no worktree: the file opens in the root VS Code shows (the scratch screen's worktree, else home). Called by an agent it opens and moves nothing: your transcript gets an offer card, the user's key on it shows VS Code with the file, and the reply is {offered: true}; call it when you want the user to look at a place, then go on.",
         "args": {
           "properties": {
-            "path": {"type": "string", "description": "File to open; absolute, or relative to the current root (the selected worktree of the first workspace folder that exists, else home)."},
+            "path": {"type": "string", "description": "File to open; absolute, or relative to the current root (the worktree the Mac's scratch screen shows, else home). Called by an agent, a relative path resolves against the agent's worktree, else home."},
             "line": {"type": "integer", "description": "1-based line to put the cursor on; 0 or absent keeps the default position."},
             "col": {"type": "integer", "description": "1-based column on that line; 0 or absent puts the cursor at the line start. Ignored without line."},
             "focus": {"type": "boolean", "description": "Also show the VS Code section and focus VS Code. Only when the user calls this; ignored for an agent, which only offers."}

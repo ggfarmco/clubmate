@@ -111,7 +111,7 @@ Interactive types (`tabs list tree table document button textField toggle choice
 | impact | rows* (impact row[]) | 0+: `stack` (a row's body, `id` the row's `id`) | no |
 | permissionCard | request* (string), text* (string), title, command, caption (strings), options* (permission option[]), outcome (string), note (string), action | none | yes |
 | offer | text* (string), icon (string) | 1-2: `button` | no |
-| toolOffer | offer*, session*, state* (`offered`\|`taken`\|`used`\|`gone`), text* (strings), icon, header, detail, button, tone, word, until (strings) | none | yes |
+| toolOffer | offer*, session*, state* (`offered`\|`taken`\|`used`\|`gone`), text* (strings), icon, header, detail, button, tone, word, until (strings), browser (bool) | none | yes |
 | request.connectRepo | request*, title*, connect* (strings), repos* (connect repo[]), caption, effect, hint, declined, more, seen (strings), effects (connect effect[]), dock (bool), action | none | yes |
 | request.land | request*, title*, name* (strings), options* (permission option[]), caption, detail, rule, hint, confirm, question (strings), gate, dock (bools), action | none | yes |
 | request.quiz | request*, type*, state*, title*, question* (strings), step, hint, concept (strings), excerpt (quiz excerpt), options (quiz option[]), confidence (quiz confidence), reveal (quiz reveal), labels (quiz labels), dock (bool), action | none | yes |
