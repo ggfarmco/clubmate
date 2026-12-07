@@ -1034,8 +1034,10 @@ func TestSessionHeaderSendsDetailsContextAndUrgentBadgesFirst(t *testing.T) {
 	}, h.Props["details"])
 	assert.Equal(t, sdui.HeaderContext{Fill: 85, Tone: "warning"}, h.Props["context"])
 	assert.Equal(t, true, h.Props["compact"])
+	assert.Contains(t, h.Props["meta"], "85% context")
 	badges := h.Props["badges"].([]sdui.HeaderBadge)
-	assert.Equal(t, []string{"danger", "warning", "neutral"}, []string{badges[0].Tone, badges[1].Tone, badges[2].Tone})
+	assert.Equal(t, []string{"danger", "neutral"}, []string{badges[0].Tone, badges[1].Tone})
+	assert.Len(t, badges, 2)
 }
 
 func TestPendingPermissionDocksAboveTheComposer(t *testing.T) {

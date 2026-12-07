@@ -550,12 +550,12 @@ func shareLabel(share map[string]float64) string {
 	return ""
 }
 
-func usageParts(u *acp.UsageUpdate, end int) (string, bool) {
+func usageLabel(u *acp.UsageUpdate, end int) string {
 	fill, ok := contextFill(u, end)
 	if !ok {
-		return "", false
+		return ""
 	}
-	return strconv.Itoa(fill) + "% context", fill >= contextWarnPercent
+	return strconv.Itoa(fill) + "% context"
 }
 
 func contextDenominator(u *acp.UsageUpdate, end int) int {

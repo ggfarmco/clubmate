@@ -355,10 +355,7 @@ func header(sc screen) sdui.Node {
 		notify, head = "", h.meta()
 	}
 	meta := append(head, nonEmpty(afkDetail(rec), notify, activity)...)
-	fill, full := usageParts(sc.View.Usage, sc.handoffEnd())
-	if !full {
-		meta = append(meta, nonEmpty(fill)...)
-	}
+	meta = append(meta, nonEmpty(usageLabel(sc.View.Usage, sc.handoffEnd()))...)
 	meta = append(meta, shareParts(sc.Share)...)
 	var buttons []sdui.Node
 	if turnActive(rec) {
@@ -433,9 +430,6 @@ func header(sc screen) sdui.Node {
 		}
 		if rec.Status == statusError {
 			badges = append(badges, sdui.HeaderBadge{Text: failureOf(rec).Badge, Tone: statusTones[statusError]})
-		}
-		if full {
-			badges = append(badges, sdui.HeaderBadge{Text: fill, Tone: "warning"})
 		}
 		if sc.Review != nil {
 			badges = append(badges, reviewBadge(sc.Review))
