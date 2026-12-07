@@ -114,6 +114,7 @@ type focusParams struct {
 	Node        string `json:"node"`
 	OpenedFor   string `json:"openedFor"`
 	Root        string `json:"root"`
+	Fresh       bool   `json:"fresh"`
 }
 
 type uiFocusParams struct {
@@ -123,6 +124,7 @@ type uiFocusParams struct {
 	Field        bool   `json:"field,omitempty"`
 	Node         string `json:"node,omitempty"`
 	Root         string `json:"root,omitempty"`
+	Fresh        bool   `json:"fresh,omitempty"`
 }
 
 type deliveredResult struct {
@@ -288,7 +290,7 @@ func (s *Server) uiFocus(ctx context.Context, p focusParams) (deliveredResult, e
 	var delivered atomic.Int32
 	for _, t := range s.presence.focusTargets(p.WorkspaceID) {
 		wg.Go(func() {
-			params := uiFocusParams{Subscription: t.sid, Section: p.Section, Slot: p.Slot, Field: p.Field, Node: p.Node, Root: p.Root}
+			params := uiFocusParams{Subscription: t.sid, Section: p.Section, Slot: p.Slot, Field: p.Field, Node: p.Node, Root: p.Root, Fresh: p.Fresh}
 			if t.conn.Notify(ctx, notifyUIFocus, params) == nil {
 				delivered.Add(1)
 			}

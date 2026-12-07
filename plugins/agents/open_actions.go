@@ -15,6 +15,7 @@ import (
 const (
 	focusQueue    = "queue"
 	focusComposer = "composer"
+	focusFresh    = "fresh"
 )
 
 type openStop struct {

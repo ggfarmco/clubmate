@@ -1035,6 +1035,14 @@ func (a *app) focusComposer(ctx context.Context, workspaceID, sid string) error 
 	return a.host.FocusNode(ctx, workspaceID, sectionID, slot, sid+"/composer")
 }
 
+func (a *app) focusFresh(ctx context.Context, workspaceID, sid string) error {
+	slot, page := a.focusSlot(workspaceID, sid)
+	if page {
+		return a.host.Focus(ctx, workspaceID, sectionID, slot)
+	}
+	return a.host.FocusNew(ctx, workspaceID, sectionID, slot, sid+"/composer")
+}
+
 func (a *app) anchorTurn(workspaceID string, s *session, turn int) error {
 	v := s.view(turn)
 	i := slices.IndexFunc(v.Entries, func(en *entry) bool { return en.Kind == entryUser && en.Turn == turn })

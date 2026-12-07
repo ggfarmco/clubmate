@@ -711,7 +711,7 @@ public final class WorkspaceUIStore {
             }
             if let node = params.node, !node.isEmpty { return showTerminal(node) }
         }
-        focus(section: params.section, slot: params.slot, field: params.field ?? false, node: params.section == TerminalsSection.id ? nil : params.node)
+        focus(section: params.section, slot: params.slot, field: params.field ?? false, node: params.section == TerminalsSection.id ? nil : params.node, fresh: params.fresh ?? false)
     }
 
     public func openNvim(_ root: String, slot: String = "") {
@@ -946,8 +946,7 @@ public final class WorkspaceUIStore {
             return error
         case .success(let reply):
             guard let session = reply["session"]?.stringValue, !session.isEmpty else { return nil }
-            let (next, part) = ContainerRules.newSessionTarget(container)
-            change(ContainerRules.fill(next, activity: ActivityID.session(session), in: part))
+            change(ContainerRules.showNew(container, activity: ActivityID.session(session)))
             return nil
         }
     }
@@ -1143,7 +1142,7 @@ public final class WorkspaceUIStore {
         }
     }
 
-    private func focus(section: String, slot: String, field: Bool = false, node: String? = nil) {
+    private func focus(section: String, slot: String, field: Bool = false, node: String? = nil, fresh: Bool = false) {
         if slot.hasSuffix(".sidebar") || slot.hasPrefix("\(section).sidebar") {
             let slot = select(section, slot: slot)
             place = .sidebar
@@ -1153,7 +1152,7 @@ public final class WorkspaceUIStore {
         if let section = ChatColumn.section(ofSlot: slot) { revealChat(section) }
         let request = FocusRequest(slot: slot, serial: 0, field: field, node: node)
         if viewPlace(of: slot) == nil, Place(slot: slot, in: container) == nil, userActed, let activity = Self.activity(ofSlot: slot) {
-            change(ContainerRules.click(container, activity: activity, kind: ActivityID.kind(of: activity)), focus: false)
+            change(fresh ? ContainerRules.showNew(container, activity: activity) : ContainerRules.click(container, activity: activity, kind: ActivityID.kind(of: activity)), focus: false)
         }
         guard let place = viewPlace(of: slot) ?? Place(slot: slot, in: container) else {
             wantedSlot = request
@@ -1410,6 +1409,7 @@ private struct UIFocusNotification: Decodable, Sendable {
     let field: Bool?
     let node: String?
     let root: String?
+    let fresh: Bool?
 }
 
 private struct UINotification: Decodable, Sendable {
