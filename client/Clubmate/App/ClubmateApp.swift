@@ -255,9 +255,9 @@ private struct WorkspaceCommands: Commands {
                 .disabled(store == nil)
             Menu("Go to Tab") {
                 ForEach(1..<10, id: \.self) { index in
-                    Button("Tab \(index)") { session?.container { ContainerRules.goToTab($0, index - 1) } }
+                    Button(index == 9 ? "Last Tab" : "Tab \(index)") { session?.goToTab(index) }
                         .keyboardShortcut(AppShortcuts.goToTab, key: AppShortcuts.goToTab(index))
-                        .disabled((store?.container.tabs.count ?? 0) < index)
+                        .disabled(store == nil)
                 }
             }
             Button("Split Right") { session?.container { ContainerRules.split($0, .right) } }

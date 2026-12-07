@@ -110,6 +110,7 @@ public enum ShortcutCatalog {
 
     static let ranges: [String: (keys: [String], scope: ShortcutScope)] = [
         AppShortcuts.dockSlot.id: ((1...9).map(AppShortcuts.dockSlot), .everywhere),
+        AppShortcuts.goToTab.id: ((1...9).map(AppShortcuts.goToTab), .everywhere),
         AppShortcuts.jumpSession.id: ((1...9).map(AppShortcuts.jumpSession), .everywhere),
     ]
 

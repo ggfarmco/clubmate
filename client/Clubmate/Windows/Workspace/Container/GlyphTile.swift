@@ -6,6 +6,7 @@ struct GlyphTile: View {
     let mark: TileMark
     var state: ActivityState?
     var ring = false
+    var digit: Int?
 
     @Environment(\.theme) private var theme
 
@@ -15,9 +16,18 @@ struct GlyphTile: View {
 
     var body: some View {
         RoundedRectangle(cornerRadius: 6, style: .continuous)
-            .fill(theme.background)
-            .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(ring ? theme.accent : theme.border, lineWidth: ring ? 1.5 : 1))
-            .overlay { glyph }
+            .fill(digit == nil ? theme.background : theme.surface3)
+            .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(ring ? theme.accent : digit == nil ? theme.border : theme.borderStrong, lineWidth: ring ? 1.5 : 1))
+            .overlay {
+                if let digit {
+                    Text("\(digit)")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(theme.foreground)
+                        .testNode("digit", role: "hint", label: "\(digit)")
+                } else {
+                    glyph
+                }
+            }
             .overlay(alignment: .topTrailing) {
                 if let tone = dotTone {
                     Circle()

@@ -1,0 +1,117 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-07T21:20:00Z"
+ },
+ "title": "Clubmate · tab keys",
+ "launch": {
+  "view": "canvas",
+  "page": "seed"
+ },
+ "pages": [
+  {
+   "id": "seed",
+   "name": "Seed"
+  },
+  {
+   "id": "r1",
+   "name": "r1"
+  }
+ ],
+ "boards": {
+  "Today-Shots.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 3800,
+   "h": 1960,
+   "page": "seed",
+   "title": "TODAY · real test-app shots, 7 Dec 2026, 1280 × 800 Mate dark"
+  },
+  "SF-3-Sidebar-Dock-Terminals-Status.dc.html": {
+   "x": 0,
+   "y": 2080,
+   "w": 4168,
+   "h": 2467,
+   "page": "seed",
+   "title": "SF-3 · Sidebar, dock, status line (decided 5 Dec)"
+  },
+  "WCF-2-Components.dc.html": {
+   "x": 0,
+   "y": 4667,
+   "w": 2464,
+   "h": 2868,
+   "page": "seed",
+   "title": "WCF-2 · Tab bar and container components (decided 6 Dec)"
+  },
+  "WCF-6-Rules-Keys.dc.html": {
+   "x": 2544,
+   "y": 4667,
+   "w": 3200,
+   "h": 1550,
+   "page": "seed",
+   "title": "WCF-6 · Container rules and keys (decided 6 Dec)"
+  },
+  "TK1-1-Compare.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 3000,
+   "h": 2050,
+   "page": "r1",
+   "title": "TK1-1 · Compare the three directions"
+  },
+  "TK1-5-Key-Hints.dc.html": {
+   "x": 3080,
+   "y": 0,
+   "w": 2620,
+   "h": 1520,
+   "page": "r1",
+   "title": "TK1-5 · Key hints on the tab bar and the dock"
+  },
+  "TK1-6-Rules.dc.html": {
+   "x": 3080,
+   "y": 1640,
+   "w": 3000,
+   "h": 1000,
+   "page": "r1",
+   "title": "TK1-6 · Rules: state model, drawer fix, iPad, pick"
+  },
+  "TK1-2-A-Flows.dc.html": {
+   "x": 0,
+   "y": 2760,
+   "w": 3000,
+   "h": 2880,
+   "page": "r1",
+   "title": "TK1-2 · A · Window sidebar · flows"
+  },
+  "TK1-3-B-Flows.dc.html": {
+   "x": 3080,
+   "y": 2760,
+   "w": 3000,
+   "h": 2880,
+   "page": "r1",
+   "title": "TK1-3 · B · Tab sidebar · flows"
+  },
+  "TK1-4-C-Flows.dc.html": {
+   "x": 6160,
+   "y": 2760,
+   "w": 3000,
+   "h": 2780,
+   "page": "r1",
+   "title": "TK1-4 · C · Fewer keys · flows"
+  }
+ },
+ "order": [
+  "Today-Shots.dc.html",
+  "SF-3-Sidebar-Dock-Terminals-Status.dc.html",
+  "WCF-2-Components.dc.html",
+  "WCF-6-Rules-Keys.dc.html",
+  "TK1-1-Compare.dc.html",
+  "TK1-5-Key-Hints.dc.html",
+  "TK1-6-Rules.dc.html",
+  "TK1-2-A-Flows.dc.html",
+  "TK1-3-B-Flows.dc.html",
+  "TK1-4-C-Flows.dc.html"
+ ],
+ "notes": {}
+}

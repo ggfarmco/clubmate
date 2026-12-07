@@ -37,7 +37,7 @@ func TestPartHeaderDropSwapsThenMovesToANewTab(t *testing.T) {
 		f := w.frontTab()
 		return len(w.tabs()) == 2 && f != nil && f.ID == "tab#2" && len(w.parts()) == 1 && w.partOf(second) != nil
 	})
-	in.key("cmd+opt+1")
+	in.key("cmd+1")
 	in.eventually("tab 1 keeps only the first session", func() bool {
 		w := in.snapshot().main()
 		return len(w.parts()) == 1 && w.partOf(first) != nil && w.partOf(second) == nil

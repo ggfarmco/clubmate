@@ -81,8 +81,9 @@ final class ShortcutOverridesTests: XCTestCase {
         XCTAssertEqual(overrides.check("cmd+n", at: 0, for: palette, in: [palette, cronNew]), .conflict(cronNew))
 
         let entries = ShortcutCatalog.sections(plugins: []).flatMap(\.entries)
-        XCTAssertEqual(overrides.check("cmd+3", at: 0, for: palette, in: entries), .refused("⌘3 is \(AppShortcuts.dockSlot.action) (everywhere), a fixed key. Press another key."))
+        XCTAssertEqual(overrides.check("cmd+3", at: 0, for: palette, in: entries), .refused("⌘3 is \(AppShortcuts.goToTab.action) (everywhere), a fixed key. Press another key."))
         XCTAssertEqual(overrides.using("ctrl+cmd+4", in: entries).map(\.id), [AppShortcuts.jumpSession.id])
+        XCTAssertEqual(overrides.using("cmd+opt+2", in: entries).map(\.id), [AppShortcuts.dockSlot.id])
     }
 
     func testCatalogLocksMacOSAndStandardKeys() throws {

@@ -87,10 +87,10 @@ public final class WorkspaceUIStore {
             cacheLayout()
         }
     }
-    public var sidebarHidden: [String: Bool] = [:] {
+    public var sidebarHidden = false {
         didSet {
             guard !restoring, sidebarHidden != oldValue else { return }
-            updateState("sidebarHidden", .object(sidebarHidden.mapValues { .bool($0) }))
+            updateState("sidebarHidden", .bool(sidebarHidden))
             cacheLayout()
         }
     }
@@ -380,12 +380,12 @@ public final class WorkspaceUIStore {
 
     public var sidebarSlot: String? {
         guard let selectedSection, SectionSidebar.shows(selectedSection, in: sections) else { return nil }
-        guard sidebarDrawer ? drawerOpen : !isSidebarHidden(selectedSection) else { return nil }
+        guard sidebarDrawer ? drawerOpen : !sidebarHidden else { return nil }
         return "\(selectedSection).sidebar"
     }
 
     public var sidebarDrawer: Bool {
-        narrow || selectedSection.map(isSidebarHidden) == true
+        narrow || (selectedSection != nil && sidebarHidden)
     }
 
     public func closeDrawer() {
@@ -513,7 +513,7 @@ public final class WorkspaceUIStore {
         }
         drawerOpen = false
         if selectedSection == ChatHint.section { dismissChatHint() }
-        setSidebarHidden(selectedSection, !isSidebarHidden(selectedSection))
+        sidebarHidden.toggle()
     }
 
     public func dismissChatHint() {
@@ -557,23 +557,16 @@ public final class WorkspaceUIStore {
     }
 
     public func revealSidebar(_ section: String) {
-        if sidebarDrawer, section == selectedSection {
+        guard section == selectedSection else { return }
+        if sidebarDrawer {
             drawerOpen = true
             return
         }
-        setSidebarHidden(section, false)
+        sidebarHidden = false
     }
 
     public func revealChat(_ section: String) {
         setChatHidden(section, false)
-    }
-
-    private func isSidebarHidden(_ section: String) -> Bool {
-        sidebarHidden[section] ?? false
-    }
-
-    private func setSidebarHidden(_ section: String, _ hidden: Bool) {
-        sidebarHidden[section] = hidden ? true : nil
     }
 
     private func isChatHidden(_ section: String) -> Bool {
@@ -697,7 +690,7 @@ public final class WorkspaceUIStore {
     }
 
     private func refocus(_ section: String) {
-        guard let slot = focusedSlots[section], slot.hasPrefix("\(section).sidebar"), !isSidebarHidden(section) else { return }
+        guard let slot = focusedSlots[section], slot.hasPrefix("\(section).sidebar"), !sidebarHidden else { return }
         focus(slot: slot)
     }
 
@@ -812,7 +805,7 @@ public final class WorkspaceUIStore {
             record.sections = sections.map { LaunchSection(id: $0.id, title: $0.title, icon: $0.icon, sidebar: $0.sidebar) }
             record.selected = selectedSection
             record.kinds = kinds
-            record.sidebarHidden = sidebarHidden
+            record.hidden = sidebarHidden
             record.chatHidden = chatHidden
             record.sidebarWidth = sidebarWidth
             record.chatWidth = chatWidth
@@ -831,12 +824,17 @@ public final class WorkspaceUIStore {
         restoreContainer(from: saved)
         restoredNvims = Set(container.layouts.flatMap(\.parts).compactMap { $0.activity.flatMap(ActivityID.nvimRoot(of:)) })
         sidebarWidth = saved["sidebarWidth"]?.numberValue
-        sidebarHidden = saved["sidebarHidden"]?.objectValue?.compactMapValues(\.boolValue) ?? [:]
+        sidebarHidden = Self.hidden(saved["sidebarHidden"], picked: pickedPlugin)
         chatHidden = saved["chatHidden"]?.objectValue?.compactMapValues(\.boolValue) ?? [:]
         chatWidth = saved["chatWidth"]?.numberValue
         asideWidth = saved["asideWidth"]?.numberValue
         restoring = false
         if let selectedSection, saved["section"]?.stringValue != selectedSection { updateState("section", .string(selectedSection)) }
+    }
+
+    static func hidden(_ saved: JSONValue?, picked: String) -> Bool {
+        if let flag = saved?.boolValue { return flag }
+        return saved?.objectValue?[picked]?.boolValue ?? false
     }
 
     public func startedRestored(_ root: String) -> Bool {
@@ -849,7 +847,7 @@ public final class WorkspaceUIStore {
         let changed = next != container
         container = next
         guard moves, let keys = container.active.keys else { return result.1 }
-        if narrow { drawerOpen = false }
+        drawerOpen = false
         if changed || place != .part(keys) {
             place = .part(keys)
             focusKeysPart()
@@ -1079,6 +1077,7 @@ public final class WorkspaceUIStore {
 
     public func pickDock(_ index: Int) {
         guard let picked = ShellRules.pickPlugin(index: index, dock: DockState(order: dockPlugins.map(\.id))) else { return }
+        if picked == selectedSection, sidebarDrawer, drawerOpen { return closeDrawer() }
         selectedSection = picked
         focusSidebar()
     }
@@ -1166,7 +1165,7 @@ public final class WorkspaceUIStore {
         wantedSlot = nil
         if case .part(let id) = place { change(ContainerRules.focus(container, part: id), focus: false) }
         self.place = place
-        if narrow { drawerOpen = false }
+        if narrow || place != .sidebar { drawerOpen = false }
         var slot = request.slot
         if case .part(let id) = place, slot.hasSuffix(".main"), let part = container.active.root?.part(id), let shown = part.activity.flatMap(viewSlot(of:)), shown != slot {
             slot = shown

@@ -1,0 +1,20 @@
+{
+  "title": "Tab keys · round 1",
+  "fit": 1200,
+  "intro": [
+    "Claude Design, 7 Dec 2026. The ask: ⌘1…⌘9 go to tab N (today they pick a plugin), and what the sidebar does when it is hidden and you pick another plugin, and when you come back to a tab.",
+    "Today (measured in the test app): hidden is stored per plugin, so after ⌃⌘S on Agents a ⌘3 brings the Terminals sidebar back docked and ⌘1 opens Agents as a drawer; the sidebar has no state per tab; an open drawer stays over the next tab after ⌥⌘N and Esc does not close it (a defect).",
+    "Shared by all three directions: ⌘1…⌘8 tab N, ⌘9 the last tab (as in Safari, Chrome and Ghostty); previous and next tab move to ⇧⌘[ ⇧⌘]; hidden is no longer per plugin; the drawer closes on Esc, every tab switch, ⌘T, ⇧⌘W, ⌘J and a click outside it; hold ⌘ ½ s and the first glyph tile of each tab shows its digit; the iPad keeps ⌘1–⌘4 for its tabs Agents · Backlog · Wiki · More.",
+    "A · Window sidebar (designer's pick): one sidebar for the window; plugin keys move to ⌥⌘1…⌥⌘9; a plugin key while hidden opens that plugin as a drawer, the same as under 1000 pt; Esc or the same key closes it, ⌃⌘S docks it. A tab switch never moves the layout.",
+    "B · Tab sidebar: each tab keeps its own picked plugin and hidden flag, so you come back to a tab as you left it. Cost: the tab bar and the parts jump 256 pt when two tabs differ.",
+    "C · Fewer keys: no plugin keys; pick a plugin with a dock click or ⌘K; a pick always shows the sidebar docked, so a drawer exists only under 1000 pt."
+  ],
+  "boards": [
+    {"file": "TK1-1-Compare.dc.html", "w": 3000, "title": "Compare: A, B, C side by side", "caption": "A key table per direction (new, changed, in use same meaning) and one line on the iPad."},
+    {"file": "TK1-2-A-Flows.dc.html", "w": 3000, "title": "A · Window sidebar · flows (designer's pick)", "caption": "Hidden + plugin pick, drawer open + tab switch, tab 1 → tab 2 hide → back, ⌘T while hidden; the accent edge shows where the keys are."},
+    {"file": "TK1-3-B-Flows.dc.html", "w": 3000, "title": "B · Tab sidebar · flows", "caption": "The same flows; each tab keeps its own sidebar."},
+    {"file": "TK1-4-C-Flows.dc.html", "w": 3000, "title": "C · Fewer keys · flows", "caption": "The same flows; no plugin keys, a pick always docks the sidebar."},
+    {"file": "TK1-5-Key-Hints.dc.html", "w": 2620, "title": "Key hints on the tab bar and the dock", "caption": "⌘ held ½ s: digits on the first glyph tile of each tab, at 3 and 9 tabs, sidebar shown and hidden, 800 Mate light."},
+    {"file": "TK1-6-Rules.dc.html", "w": 3000, "title": "Rules: state model, drawer fix, iPad, pick", "caption": "What is per window, per tab, per plugin and stored, per direction."}
+  ]
+}

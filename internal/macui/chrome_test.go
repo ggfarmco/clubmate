@@ -58,7 +58,7 @@ func TestDockPicksPluginTree(t *testing.T) {
 	in.cm("command", "run", "backlog.add", "title=Fix the flaky test", "status=todo")
 	in.focusPlugin("agents", "agents.sidebar")
 
-	assert.Equal(t, []string{"menu Backlog"}, in.key("cmd+4"))
+	assert.Equal(t, []string{"menu Backlog"}, in.key("cmd+opt+4"))
 
 	in.eventually("Backlog is picked in the dock and its tree has the keys", func() bool {
 		w := in.snapshot().main()
@@ -138,7 +138,7 @@ func TestTaskShowsInMainPaneSessionStaysSelected(t *testing.T) {
 	in.focusIn(s.ID)
 	composer := s.ID + "/composer/0"
 
-	in.key("cmd+4")
+	in.key("cmd+opt+4")
 	in.eventually("Backlog's tree is in the sidebar and the session stays in the main pane", func() bool {
 		w := in.snapshot().main()
 		return w.has("tasks#1") && w.has(composer)
@@ -150,7 +150,7 @@ func TestTaskShowsInMainPaneSessionStaysSelected(t *testing.T) {
 		w := in.snapshot().main()
 		return w.has("start") && !w.has(composer)
 	})
-	in.key("cmd+1")
+	in.key("cmd+opt+1")
 	in.eventually("the session stays selected and the task stays in the main pane", func() bool {
 		w := in.snapshot().main()
 		return in.selected("sessions#"+s.ID) && w.has("start")
