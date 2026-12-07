@@ -297,6 +297,35 @@ func TestLanderIsNotifiedDoneOnlyWhenItNoLongerWaitsInTheQueue(t *testing.T) {
 	q.f.waitNotes(t, func(n []notePost) bool { return dones(n) == 2 })
 }
 
+func TestLanderLeavingTheQueueWithoutATurnIsNotifiedDone(t *testing.T) {
+	t.Parallel()
+	q := startQueue(t, true, "CLUBMATE_AGENTS_QUEUE_LOOP=50ms")
+	a, b := q.lander(t, "A", "x.go"), q.lander(t, "B", "y.go")
+	require.ErrorContains(t, q.land(t, a), "review pending")
+	require.ErrorContains(t, q.land(t, b), "queued")
+	dones := func(notes []notePost) int {
+		n := 0
+		for _, p := range notes {
+			if p.Session == b.id && p.Kind == "done" {
+				n++
+			}
+		}
+		return n
+	}
+	q.f.waitNotes(t, func(n []notePost) bool { return dones(n) == 1 })
+	endTurn := func() {
+		turns := q.f.session(t, q.workspace, b.id).Turns
+		q.f.prompt(t, q.workspace, b.id, "go")
+		q.f.waitRecord(t, q.workspace, b.id, "turn ended", func(r record) bool { return r.Turns > turns && r.Status == "done" })
+	}
+	endTurn()
+	testutil.Never(t, func() bool { return dones(q.f.notes(t)) > 1 }, 500*time.Millisecond)
+
+	git(t, b.worktree, "reset", "-q", "--hard", "main")
+
+	q.f.waitNotes(t, func(n []notePost) bool { return dones(n) == 2 })
+}
+
 func TestOrchestratorIsNotNotifiedDoneWhileItsChildWaitsInTheQueue(t *testing.T) {
 	t.Parallel()
 	q := startQueue(t, false, "CLUBMATE_AGENTS_QUEUE_LOOP=50ms")
