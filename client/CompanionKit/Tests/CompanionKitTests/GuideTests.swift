@@ -25,8 +25,8 @@ final class GuideTests: XCTestCase {
         XCTAssertEqual(step.node, "guide")
 
         let steps = try XCTUnwrap(transcript.steps)
-        XCTAssertEqual(steps.actions.map(\.id), ["continue", "test_me", "show_me", "go_deeper", "smaller_steps"])
-        XCTAssertEqual(steps.actions.map { $0.key?.label }, ["⌘↩", "⌥T", "⌥S", "⌥D", "⌥M"])
+        XCTAssertEqual(steps.actions.map(\.id), ["continue", "test_me", "show_me", "go_deeper", "smaller_steps", "end"])
+        XCTAssertEqual(steps.actions.map { $0.key?.label }, ["⌘↩", "⌥T", "⌥S", "⌥D", "⌥M", nil])
         XCTAssertEqual(steps.actions.filter(\.primary).map(\.id), ["continue"])
 
         let tour = try XCTUnwrap(transcript.tour)

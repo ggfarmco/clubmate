@@ -1064,7 +1064,7 @@ func quizLabelsCheck(c *validator, v any) error {
 }
 
 var (
-	stepActions = []string{"continue", "test_me", "show_me", "go_deeper", "smaller_steps"}
+	stepActions = []string{"continue", "test_me", "show_me", "go_deeper", "smaller_steps", "end"}
 	tourStates  = []string{"known", "shaky", "missed", "current", "not_yet"}
 	tourOffers  = []string{"ask_again", "go_back"}
 	tourSpec    = spec{

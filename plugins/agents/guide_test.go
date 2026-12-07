@@ -165,3 +165,44 @@ func TestGuideStepControlsSendFixedRequestsAndSurviveRestart(t *testing.T) {
 	require.NotNil(t, tr.Tour)
 	assert.Equal(t, "step 5 of 8", tr.Tour.StepLabel)
 }
+
+func TestGuideEndTourHidesControlsAndMapUntilANewStep(t *testing.T) {
+	t.Parallel()
+	f := start(t, asideScript())
+	workspace := f.workspace(t, newRepo(t))
+	parent := f.promptedParent(t, workspace)
+	end := map[string]any{"end": true}
+	require.ErrorContains(t, f.runAs(t, workspace, parent.ID, "agents.guide-step", end, nil), "no step")
+	f.guideStep(t, workspace, parent.ID, map[string]any{"title": "Lazy create", "check": false, "concept": "c3", "ledger": writeLedger(t)})
+	nodeIn(t, f, workspace, "agents.main", "guide.strip", anyNode)
+	steps := nodeIn(t, f, workspace, "agents.main", "guide.steps", anyNode)
+	assert.Contains(t, jsonOf(t, steps.Props["actions"]), `"id":"end","label":"End tour"`)
+
+	require.NoError(t, f.phone(t, workspace, "agents.step-act", map[string]any{"session": parent.ID, "action": "end"}, nil))
+	testutil.Eventually(t, func() bool {
+		return len(f.promptsTo(t, parent.AgentSessionID, "End the tour: stop here and do not go on with its steps.")) == 1
+	}, wait)
+	tourGone := func(n sdui.Node) bool {
+		return len(cardsOf(n, "guide.steps")) == 0 && len(cardsOf(n, "guide.strip")) == 0 && len(cardsOf(n, "guide.step")) == 1
+	}
+	f.h.WaitSlot(t, workspace, "agents.main", tourGone)
+	f.waitStatus(t, workspace, parent.ID, "done")
+	var res struct {
+		Ended bool `json:"ended"`
+	}
+	require.NoError(t, f.runAs(t, workspace, parent.ID, "agents.guide-step", end, &res))
+	assert.True(t, res.Ended)
+
+	f.restartPlugin(t, workspace)
+	var tr guideTranscript
+	require.NoError(t, f.run(t, workspace, "agents.transcript", map[string]any{"session": parent.ID}, &tr))
+	assert.Nil(t, tr.Steps)
+	assert.Nil(t, tr.Tour)
+
+	f.guideStep(t, workspace, parent.ID, map[string]any{"title": "Spend a token", "check": true, "concept": "c6"})
+	nodeIn(t, f, workspace, "agents.main", "guide.steps", anyNode)
+	res.Ended = false
+	require.NoError(t, f.runAs(t, workspace, parent.ID, "agents.guide-step", end, &res))
+	assert.True(t, res.Ended)
+	f.h.WaitSlot(t, workspace, "agents.main", func(n sdui.Node) bool { return len(cardsOf(n, "guide.steps")) == 0 && len(cardsOf(n, "guide.strip")) == 0 })
+}
