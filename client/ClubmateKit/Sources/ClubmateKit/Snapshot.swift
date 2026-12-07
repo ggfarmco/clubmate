@@ -137,13 +137,15 @@ public struct LayoutMenuItem: Codable, Equatable, Sendable {
     public let destructive: Bool
     public let checked: Bool?
     public let children: [LayoutMenuItem]?
+    public let key: String?
 
-    public init(title: String, enabled: Bool = true, destructive: Bool = false, checked: Bool? = nil, children: [LayoutMenuItem]? = nil) {
+    public init(title: String, enabled: Bool = true, destructive: Bool = false, checked: Bool? = nil, children: [LayoutMenuItem]? = nil, key: String? = nil) {
         self.title = title
         self.enabled = enabled
         self.destructive = destructive
         self.checked = checked
         self.children = children
+        self.key = key
     }
 }
 

@@ -185,8 +185,15 @@ enum TestMenus {
                 prepare(submenu)
                 return items(submenu)
             }
-            return LayoutMenuItem(title: item.title, enabled: item.isEnabled, checked: item.state == .on, children: children)
+            return LayoutMenuItem(title: item.title, enabled: item.isEnabled, checked: item.state == .on, children: children, key: key(of: item))
         }
+    }
+
+    private static func key(of item: NSMenuItem) -> String? {
+        guard !item.keyEquivalent.isEmpty else { return nil }
+        let mask = item.keyEquivalentModifierMask
+        let modifiers: [(NSEvent.ModifierFlags, String)] = [(.control, "ctrl+"), (.option, "opt+"), (.shift, "shift+"), (.command, "cmd+")]
+        return Shortcut.label(modifiers.filter { mask.contains($0.0) }.map(\.1).joined() + item.keyEquivalent)
     }
 
     private static func find(_ path: [String], in menu: NSMenu) -> (NSMenu, Int)? {

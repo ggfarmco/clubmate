@@ -1,6 +1,7 @@
 package macui_test
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -71,6 +72,35 @@ func TestDockPicksPluginTree(t *testing.T) {
 	in.eventually("a click on a slot picks that plugin", func() bool {
 		h := in.snapshot().main().node("sidebar.header")
 		return in.selected("dock#agents") && h != nil && h.Label == "Agents"
+	})
+}
+
+func TestMoreRowsCarryTheirDockKey(t *testing.T) {
+	in := start(t, "macui-chrome-more", "")
+	in.focusPlugin("agents", "agents.sidebar")
+	slots := 0
+	in.eventually("the dock has its slots and More", func() bool {
+		w := in.snapshot().main()
+		slots = 0
+		for _, e := range w.elements {
+			if strings.HasPrefix(e.ID, "dock#") {
+				slots++
+			}
+		}
+		return slots > 0 && w.has("dock.more")
+	})
+
+	rows := in.pointer("menu", "dock.more").Menu
+
+	require.NotEmpty(t, rows)
+	for i, row := range rows {
+		assert.Equal(t, fmt.Sprintf("⌥⌘%d", slots+1+i), row.Key, row.Title)
+	}
+	in.key("ctrl+cmd+s")
+	assert.Equal(t, []string{"menu " + rows[0].Title}, in.key(fmt.Sprintf("cmd+opt+%d", slots+1)))
+	in.eventually("one press opens the More plugin as a drawer and leaves it open", func() bool {
+		h := in.snapshot().main().node("sidebar.header")
+		return h != nil && h.Label == rows[0].Title
 	})
 }
 

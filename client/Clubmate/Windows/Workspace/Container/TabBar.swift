@@ -152,7 +152,6 @@ private struct TabCapsule: View {
                     .fixedSize(horizontal: true, vertical: false)
             }
         }
-        .help(keyLabel.isEmpty ? title : "\(title) \(keyLabel)")
         .padding(.horizontal, theme.spacing.m)
         .frame(height: 26)
         .background {
@@ -182,6 +181,7 @@ private struct TabCapsule: View {
             }
         }
         .contentShape(Capsule())
+        .help(keyLabel.isEmpty ? title : "\(title) \(keyLabel)")
         .overlay {
             if !dim, !tilesTakeSwaps { MoveDropTarget(store: store, target: .tab(index), flash: flash) }
         }

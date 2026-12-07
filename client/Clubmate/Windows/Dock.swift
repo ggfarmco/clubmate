@@ -34,7 +34,7 @@ struct Dock: View {
                         }
                 }
             }
-            if !overflow.isEmpty { more(overflow) }
+            if !overflow.isEmpty { more(overflow, keys: DockModel.keys(order)) }
         }
         .padding(.horizontal, 6)
         .frame(width: width, height: DockModel.height)
@@ -42,13 +42,14 @@ struct Dock: View {
         .testNode("dock", role: "dock")
     }
 
-    private func more(_ overflow: [String]) -> some View {
+    private func more(_ overflow: [String], keys: [String: String]) -> some View {
         Menu {
             ForEach(overflow, id: \.self) { id in
                 if let plugin = plugin(id) {
                     Button { pick(id) } label: {
                         Label(plugin.title, systemImage: id == picked ? "checkmark" : SymbolName.resolve(plugin.icon, fallback: "square.grid.2x2"))
                     }
+                    .keyboardShortcut(keys[id].map { KeyboardShortcut($0) })
                 }
             }
             let hidden = overflow.filter(dock.more.contains)
