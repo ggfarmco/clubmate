@@ -836,6 +836,9 @@ func (a *app) resumeCommand(ctx context.Context, cmd pluginsdk.CommandRun, s *se
 }
 
 func (a *app) revealCommand(ctx context.Context, cmd pluginsdk.CommandRun, args revealArgs) (any, error) {
+	if a.bySession(cmd) {
+		return nil, errUserAction
+	}
 	s, err := a.lookup(cmd.WorkspaceID, args.Session)
 	if err != nil {
 		return nil, err
@@ -849,6 +852,9 @@ func (a *app) revealCommand(ctx context.Context, cmd pluginsdk.CommandRun, args 
 }
 
 func (a *app) stepCommand(ctx context.Context, cmd pluginsdk.CommandRun, args stepArgs) (any, error) {
+	if a.bySession(cmd) {
+		return nil, errUserAction
+	}
 	p := a.workspaceState(cmd.WorkspaceID)
 	p.render.Lock()
 	raw := p.sent[sidebarSlot]

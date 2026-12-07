@@ -145,6 +145,9 @@ func every(ctx context.Context, interval time.Duration, run func()) {
 }
 
 func (a *app) uiEvent(ctx context.Context, h *pluginsdk.Host, ev pluginsdk.UIEvent) (any, error) {
+	if ev.Agent || ev.Caller != "" {
+		return nil, fmt.Errorf("%w: ui event %s", errUserOnly, ev.Action)
+	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if err := a.act(ctx, h, ev); err != nil {

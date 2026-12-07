@@ -30,6 +30,7 @@ var (
 	errBadPath        = errors.New("open: path must not contain line breaks")
 	errNoPath         = errors.New("open: path is required")
 	errUnknownCommand = errors.New("unknown command")
+	errUserOnly       = errors.New("command is user-only")
 	errDiffviewCwd    = errors.New("diffview: cwd must be absolute")
 	errDiffviewRev    = errors.New("diffview: rev must be a commit sha")
 	errDiffviewBase   = errors.New("diffview: pass a commit sha as rev or a branch as base")
@@ -100,6 +101,9 @@ func (a *app) command(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.Comm
 		}
 		return nil, a.quickfix(ctx, h, cmd.WorkspaceID, args, !cmd.Agent)
 	case "diffview":
+		if agentCall(cmd) {
+			return nil, errUserOnly
+		}
 		var args diffviewArgs
 		if err := json.Unmarshal(cmd.Args, &args); err != nil {
 			return nil, fmt.Errorf("diffview args: %w", err)
@@ -108,6 +112,9 @@ func (a *app) command(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.Comm
 	case "review":
 		return a.reviewCommand(ctx, h, cmd)
 	case "review-show":
+		if agentCall(cmd) {
+			return nil, errUserOnly
+		}
 		var args reviewShowArgs
 		if err := json.Unmarshal(cmd.Args, &args); err != nil {
 			return nil, fmt.Errorf("review-show args: %w", err)

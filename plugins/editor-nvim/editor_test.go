@@ -447,6 +447,18 @@ func TestDiffviewRejectsRange(t *testing.T) {
 	assert.Equal(t, 0, eval[int](t, v, "exists('g:dv_log')"))
 }
 
+func TestDiffviewAndReviewShowRefuseAnAgentSessionCaller(t *testing.T) {
+	e := startEditorIn(t, setup{initLua: stubDiffview})
+	v := dial(t, e.sock)
+	call := func(command string, args map[string]any) error {
+		return e.h.Client(t).Call(t.Context(), "command.run", map[string]any{"id": command, "workspaceId": e.workspaceID, "caller": "agt_0123456789abcdef", "args": args}, nil)
+	}
+
+	require.ErrorContains(t, call("editor-nvim.diffview", map[string]any{"cwd": e.repo, "rev": "abcdef0"}), "user-only")
+	require.ErrorContains(t, call("editor-nvim.review-show", map[string]any{"id": "rv_00000000"}), "user-only")
+	testutil.Never(t, func() bool { return eval[int](t, v, "exists('g:dv_log')") != 0 }, testutil.Timeout(300*time.Millisecond))
+}
+
 func TestDiffviewOpensInOwningWorktree(t *testing.T) {
 	e, wt := startWorktreeEditor(t, setup{initLua: stubDiffview})
 	sha := strings.TrimSpace(gitIn(t, e.top, "rev-parse", "HEAD"))

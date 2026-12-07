@@ -13,6 +13,7 @@ import (
 
 var (
 	errUnknownCommand = errors.New("unknown command")
+	errUserOnly       = errors.New("git.branch-switch is for the user only")
 	commandTable      = map[string]commandFunc{
 		"git.worktrees":          worktreesCommand,
 		"git.worktree-switch":    worktreeSwitchCommand,
@@ -164,6 +165,9 @@ func branchesCommand(ctx context.Context, _ *app, c call) (any, error) {
 }
 
 func branchSwitchCommand(ctx context.Context, a *app, c call) (any, error) {
+	if c.agent {
+		return nil, errUserOnly
+	}
 	return a.startOp(ctx, c, prepareBranchSwitch)
 }
 

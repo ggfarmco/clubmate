@@ -46,6 +46,22 @@ func TestTerminalsLifecycle(t *testing.T) {
 	assert.Equal(t, other, h.GetSession(t, main.Props["sessionId"].(string)).Cwd)
 }
 
+func TestTerminalUIEventRefusesAnAgent(t *testing.T) {
+	h := newHarness(t)
+	p := h.CreateWorkspace(t, "demo")
+	require.NoError(t, h.Client(t).Call(t.Context(), "command.run", map[string]any{"id": "terminals.new", "workspaceId": p.ID}, nil))
+	main := h.WaitSlot(t, p.ID, "terminals.main", func(n sdui.Node) bool { return n.Type == "surface" })
+	sid := main.Props["sessionId"].(string)
+
+	err := h.Client(t).Call(t.Context(), "ui.event", map[string]any{"workspaceId": p.ID, "slot": "terminals.main", "nodeId": "close", "action": "close", "agent": true, "caller": "agt_0123456789abcdef"}, nil)
+
+	require.ErrorContains(t, err, "user-only")
+	testutil.Never(t, func() bool {
+		_, err := h.Svc.GetSession(t.Context(), sid)
+		return err != nil
+	}, testutil.Timeout(300*time.Millisecond))
+}
+
 func TestTerminalPathHasTools(t *testing.T) {
 	dir := t.TempDir()
 	tools := filepath.Join(dir, "tools")
