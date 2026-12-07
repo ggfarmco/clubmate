@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>DN1-5 · Rules and numbers</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="/_blob/6df2e3982e2db5ff638f77fe6bc0ac64">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&amp;family=IBM+Plex+Sans:wght@400;500;600&amp;display=swap">
+<style>
+body{margin:0}
+a{color:inherit}a:hover{color:inherit}
+.doc .frame{border-radius:10px;overflow:hidden;box-shadow:0 0 0 1px #1B1D1C,0 12px 28px rgba(0,0,0,.12);flex:none}
+.doc .k{display:inline-flex;align-items:center;height:20px;padding:0 6px;border-radius:4px;border:1px solid #B9B6AA;background:#FFFFFF;font-family:'JetBrains Mono',monospace;font-size:12px;line-height:18px;color:#1B1D1C;white-space:nowrap}
+.doc .note{font-size:14px;line-height:21px;color:#3A3D3B}
+.doc ul.note{display:flex;flex-direction:column;gap:4px}
+.doc ul.note li{margin:0}
+.doc .lbl{font-family:'JetBrains Mono',monospace;font-size:13px;line-height:20px;color:#1B1D1C;font-weight:600}
+.doc figure{margin:0;display:flex;flex-direction:column;gap:12px;min-width:0}
+.doc .ghost{border:1.5px dashed #8E8B80;border-radius:10px;color:#5B5F5C}
+.cm .nl{display:grid;grid-template-columns:18px 34px minmax(0,1fr);white-space:pre;font-size:12px;line-height:19px}
+.cm .nl>span:first-child{text-align:center}
+.cm .nl>span:nth-child(2){text-align:right;padding-right:10px;color:var(--t4)}
+.cm .nl>span:nth-child(3){overflow:hidden}
+.cm .nl.add{background:color-mix(in srgb,var(--ok) 13%,transparent)}
+.cm .nl.add>span:first-child{color:var(--ok-i)}
+.cm .nl.del{background:color-mix(in srgb,var(--er) 13%,transparent)}
+.cm .nl.del>span:first-child{color:var(--er-i)}
+.cm .nl.cur>span:nth-child(2){color:var(--fg);font-weight:600}
+.cm .rc{margin:4px 0 4px 52px;max-width:460px;border:1px solid var(--bd2);border-radius:6px;padding:4px 10px;background:var(--s1);display:flex;flex-direction:column;white-space:normal}
+.cm .ntabs{display:flex;align-items:center;height:22px;flex:none;background:var(--s1);font-size:12px;white-space:nowrap;overflow:hidden}
+.cm .nt{padding:0 10px;height:22px;line-height:22px;color:var(--t3)}
+.cm .nt.on{background:var(--bg);color:var(--fg);font-weight:600}
+.cm .nrev{display:flex;align-items:center;gap:8px;height:20px;padding:0 10px 0 6px;flex:none;white-space:nowrap;overflow:hidden}
+.cm .nbar{width:72px;height:2px;background:var(--t3);flex:none}
+.cm .nstat{display:flex;align-items:center;height:22px;flex:none;font-size:12px;background:var(--s1);white-space:nowrap;overflow:hidden}
+.cm .nmode{background:var(--ac);color:var(--on-ac);padding:0 10px;font-weight:600;height:22px;line-height:22px;flex:none}
+.cm .npos{padding:0 12px;background:var(--ac);color:var(--on-ac);font-weight:600;height:22px;line-height:22px;flex:none}
+.cm .ub{align-self:flex-end;max-width:86%;padding:6px 12px;background:var(--s1);border-radius:8px}
+.cm .chip{display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 8px;border-radius:10px;background:var(--hov);color:var(--t2);white-space:nowrap;flex:none}
+.cm .strip{display:flex;align-items:center;gap:8px;min-height:30px;padding:4px 8px 4px 10px;border-bottom:1px solid var(--bd);background:var(--s1);flex:none;min-width:0}
+.cm .strip.wa{background:color-mix(in srgb,var(--wa) 7%,var(--bg));border-bottom-color:var(--wa-bd)}
+.cm .menu{position:absolute;padding:4px;display:flex;flex-direction:column;z-index:5}
+.cm .menu .row{height:24px;padding:0 10px;gap:8px}
+.cm .scrim{position:absolute;inset:0;background:var(--scrim);z-index:4}
+.cm.gl{background:var(--s2)}
+.cm .gwin{display:grid;width:100%;height:100%;overflow:hidden}
+.cm .gtb{display:flex;align-items:center;gap:8px;height:38px;padding:0 8px 0 14px;min-width:0}
+.cm .gtb .pill{background:var(--bg)}
+.cm .gsb{display:flex;align-items:center;gap:14px;height:22px;padding:0 12px;font-size:11px;line-height:16px;color:var(--t3);white-space:nowrap;overflow:hidden;min-width:0}
+.cm .gc{display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden;background:var(--bg);border:1px solid var(--bd);border-radius:8px}
+.cm .gc.foc{border-color:var(--bd2)}
+.cm .gt{display:flex;align-items:center;gap:6px;height:26px;padding:0 3px 0 10px;flex:none;min-width:0;white-space:nowrap;color:var(--t3)}
+.cm .gc.foc .gt{color:var(--fg)}
+.cm .gt .ctl{display:flex;color:var(--t4);flex:none}
+.cm .gc.foc .gt .ctl{color:var(--t3)}
+.cm .gb{width:22px;height:22px;display:inline-flex;align-items:center;justify-content:center;border-radius:4px;color:inherit}
+.cm.gl .rail{background:transparent;border-right:0}
+.cm.gl .ri .bdg{box-shadow:0 0 0 2px var(--s2)}
+.cm.gl .side{background:transparent;border-right:0}
+.cm .mini{display:flex;align-items:center;justify-content:center;font-size:10.5px;line-height:14px;color:var(--t3);border-radius:5px}
+.cm .mini.foc{color:var(--fg)}
+.doc .desk{padding:28px;border-radius:14px;background:linear-gradient(135deg,#5B5F5C 0 28%,#B9B6AA 28% 52%,#3A3D3B 52% 78%,#DAD8CF 78%)}
+.doc .wframe{border-radius:18px;overflow:hidden;box-shadow:0 0 0 1px rgba(27,29,28,.55),0 18px 40px rgba(0,0,0,.28);flex:none}
+.doc .wframe.off{box-shadow:0 0 0 1px rgba(27,29,28,.4),0 8px 18px rgba(0,0,0,.14)}
+.cm.gl2{background:color-mix(in srgb,var(--bg) 80%,transparent);-webkit-backdrop-filter:blur(30px);backdrop-filter:blur(30px)}
+.cm.gl2.flat{background:var(--s1);-webkit-backdrop-filter:none;backdrop-filter:none}
+.cm .gc2{display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden;background:var(--bg);border-radius:10px;box-shadow:0 0 0 1px var(--bd),inset 0 1px 0 var(--bd),0 4px 4px var(--scrim)}
+.cm.th-matelight .gc2{box-shadow:0 0 0 1px var(--bd),0 4px 12px var(--scrim)}
+.cm .gc2.foc{box-shadow:0 0 0 1px var(--ac-bd),inset 0 1px 0 var(--bd),0 4px 4px var(--scrim)}
+.cm.th-matelight .gc2.foc{box-shadow:0 0 0 1px var(--ac-bd),0 4px 12px var(--scrim)}
+.cm.flat .gc2,.cm.th-matelight.flat .gc2{box-shadow:0 0 0 1px var(--bd)}
+.cm.flat .gc2.foc,.cm.th-matelight.flat .gc2.foc{box-shadow:0 0 0 1px var(--bd2)}
+.cm .gh2{display:flex;align-items:center;gap:8px;height:32px;padding:0 4px 0 12px;flex:none;min-width:0;white-space:nowrap;color:var(--t3)}
+.cm .gc2.foc .gh2{color:var(--fg)}
+.cm.flat .gc2.foc .gh2{color:var(--t3)}
+.cm .gh2 .ctl{display:flex;color:var(--t3);flex:none}
+.cm .gb2{width:24px;height:24px;display:inline-flex;align-items:center;justify-content:center;border-radius:5px;color:inherit}
+.cm .gsb2{display:flex;align-items:center;gap:14px;height:22px;padding:0 14px;font-size:11px;line-height:16px;color:var(--t2);white-space:nowrap;overflow:hidden;min-width:0}
+.cm.flat .gsb2{color:var(--t3)}
+.cm .wt{display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 8px;border-radius:10px;background:var(--hov);color:var(--t2);white-space:nowrap;flex:0 1 auto;min-width:0;font-weight:400}
+.cm .wt.hot{background:var(--ac-bg);color:var(--ac-i)}
+.cm .wt.ico{padding:0 5px;flex:none}
+.cm.flat .wt.hot{background:var(--hov);color:var(--t2)}
+.cm.gl2 .rail{background:transparent;border-right:0}
+.cm.gl2 .ri{color:var(--t2)}
+.cm.gl2 .ri .bdg{box-shadow:none}
+.cm.gl2 .side{background:transparent;border-right:0}
+.cm.gl2 .gtb{color:var(--fg)}
+.cm .sdo{position:absolute;z-index:6;display:flex;flex-direction:column;overflow:hidden}
+.cm .sdo .side{background:transparent;border-right:0;flex:1}
+.cm .dz{position:absolute;border:1.5px dashed var(--ac-bd);background:var(--ac-bg);border-radius:8px;z-index:5;display:flex;align-items:center;justify-content:center;color:var(--ac-i);font-size:11px;line-height:16px;text-align:center}
+.cm .dz.on{background:color-mix(in srgb,var(--ac) 30%,transparent);border-style:solid}
+.cm .ph{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;padding:24px;background:var(--bg);min-height:0}
+.cm .cph{display:flex;align-items:center;gap:8px;height:32px;padding:0 4px 0 12px;flex:none;min-width:0;white-space:nowrap;color:var(--t3);background:var(--s1);border-bottom:1px solid var(--bd)}
+.cm .cph.foc{color:var(--fg);background:var(--s2)}
+.cm .cph .ctl{display:flex;color:var(--t3);flex:none}
+.cm .shs{display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden}
+.cm.gl2 .shs .sec,.cm.gl2 .shs .mut{color:var(--t2)}
+.cm .shs .row.two{height:36px}
+.cm .shs .brk{border-left:1px solid var(--bd2);margin-left:9px;padding-left:1px;display:flex;flex-direction:column}
+.cm .shs .nstrip{margin:2px 4px 4px;border:1px solid var(--wa-bd);background:color-mix(in srgb,var(--wa) 7%,var(--bg));border-radius:8px;padding:2px;display:flex;flex-direction:column}
+.cm .dock{display:flex;justify-content:space-between;padding:4px 8px;border-top:1px solid var(--bd)}
+.cm .term{padding:6px 12px;white-space:pre;font-size:12px;line-height:19px;overflow:hidden;background:var(--bg);min-height:0}
+.cm .gly{display:inline-flex;gap:3px;flex:none;margin-top:3px;color:var(--t3)}
+.cm .dk{display:flex;align-items:center;gap:2px;padding:6px 8px;border-top:1px solid var(--bd);flex:none}
+.cm .dk .ri{width:28px;height:28px}
+.cm .dk .ri .bdg{box-shadow:none;top:4px;right:4px}
+.cm .wsb{display:inline-flex;align-items:center;gap:4px;height:24px;padding:0 8px;border-radius:6px;font-weight:600;flex:none}
+.cm .dcol{display:flex;flex-direction:column;align-items:center;gap:2px;padding-top:2px}
+.cm .dcol .ri .bdg{box-shadow:none}
+.cm .av{width:24px;height:24px;border-radius:6px;background:var(--s3);display:flex;align-items:center;justify-content:center;font-weight:600;color:var(--fg)}
+.cm .tabs{display:flex;align-items:center;gap:4px;height:28px;min-width:0;overflow:hidden}
+.cm .tab{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border-radius:8px;color:var(--t2);min-width:0;flex:0 1 auto;white-space:nowrap}
+.cm .tab.on{background:var(--bg);color:var(--fg);box-shadow:0 0 0 1px var(--bd)}
+.cm .tab.off{color:var(--t3)}
+.cm .tabs.flat{height:30px;padding:0 6px;background:var(--s1);border-bottom:1px solid var(--bd);gap:2px}
+.cm .tabs.flat .tab{height:24px;border-radius:5px}
+.cm .tabs.flat .tab.on{box-shadow:none}
+.cm .dk .ri.on::before{left:6px;right:6px;top:auto;bottom:-4px;height:2px;width:auto}
+.cm .pr{display:inline-block;font-family:'JetBrains Mono',monospace;font-size:10.5px;line-height:14px;padding:0 5px;border-radius:3px;background:var(--wa-bg);color:var(--wa-i);flex:none}
+.doc .prop{display:inline-block;font-family:'JetBrains Mono',monospace;font-size:11.5px;line-height:18px;padding:0 7px;border-radius:4px;background:#F3E0C3;color:#71440B;white-space:nowrap}
+.cm .dk4{display:flex;align-items:center;gap:2px;padding:6px;border-top:1px solid var(--bd);flex:none;min-width:0}
+.cm .dk4 .ri{width:26px;height:28px}
+.cm .dk4 .ri .bdg{box-shadow:none;top:4px;right:3px}
+.cm .dk4 .ri.on::before{left:5px;right:5px;top:auto;bottom:-4px;height:2px;width:auto}
+.cm .dk4 .wsb{padding:0 6px;max-width:76px;min-width:0}
+.cm .wm{display:inline-flex;align-items:center;gap:2px;height:18px;padding:0 3px;border-radius:4px;color:var(--t3);flex:none;font-size:10.5px}
+.cm .wm.tab{color:var(--fg)}
+.cm .wm.front{color:var(--fg);background:var(--seli)}
+.cm .wm.foc{color:var(--fg);background:var(--sel)}
+.cm .wm.off{color:var(--t4)}
+.cm .shs.kf .tree{box-shadow:inset 0 0 0 1px var(--ac-bd);border-radius:8px}
+.cm .act{font-size:10.5px;line-height:14px;padding:0 5px;border-radius:3px;background:var(--ac-bg);color:var(--ac-i);flex:none}
+.cm .shs .nstrip{background:var(--wa-bg)}
+.cm .dk4{height:32px;padding:0 6px;border-top:0;align-items:center}
+.cm .dk4 .ri{width:26px;height:28px}
+.cm .dk4 .ri.on::before{bottom:-2px}
+.cm .dk4 .wsb{height:28px;font-size:12px;line-height:20px}
+.cm .gsb2{height:32px;padding:0 12px;font-size:12px;line-height:20px}
+.cm .sb.band{height:32px;padding:0 12px;font-size:12px;line-height:20px}
+.cm .sdo.cpt .dk4{border-top:1px solid var(--bd)}
+.cm .nyb{margin:0 6px 6px;border:1px solid var(--wa-bd);border-radius:8px;display:flex;flex-direction:column;overflow:hidden;flex:none}
+.cm .nyb .nyp{background:var(--wa-bg);padding:0 2px 2px;display:flex;flex-direction:column}
+.cm .nyb .opp{padding:0 2px 2px;display:flex;flex-direction:column}
+.cm .nyb .nyp+.opp{border-top:1px solid var(--wa-bd)}
+.cm .nyb .sec{height:22px;padding-top:4px}
+.cm .nyb .row.two,.cm .nyl .row.two{height:40px;padding-top:2px;margin:1px 0}
+.cm .dkd{display:flex;flex-direction:column;padding:4px;flex:none;border-bottom:1px solid var(--bd)}
+.cm .dkd.sc{border-top:1px solid var(--bd)}
+.cm .dkd .unf{display:flex;flex-direction:column;margin:0 0 2px 13px;padding-left:2px;border-left:1px solid var(--bd2)}
+.cm .sbi{display:inline-flex;align-items:center;gap:5px;height:20px;color:inherit;flex:none}
+.cm .gsb2 .kbd{color:var(--t2)}
+.cm .tp{display:flex;flex-direction:column;gap:10px;padding:16px 20px;min-height:0;overflow:hidden;background:var(--bg)}
+.cm .ph2{flex:1;display:flex;flex-direction:column;gap:8px;align-items:center;justify-content:center;background:var(--bg);min-height:0;text-align:center;padding:12px}
+.cm .of{display:flex;align-items:center;gap:10px;padding:7px 8px 7px 10px;border:1px solid var(--bd2);border-radius:8px;background:var(--s1);min-width:0}
+.cm .of .tx{display:flex;flex-direction:column;min-width:0;flex:1}
+.cm .of.wa{border-color:var(--wa-bd);background:var(--wa-bg)}
+.cm .of.gone{border-style:dashed;border-color:var(--bd);background:transparent;color:var(--t3)}
+.cm .ent{position:relative;padding:4px 8px 4px 10px;border-radius:6px;display:flex;flex-direction:column;gap:4px;min-width:0}
+.cm .ent.bar{background:var(--sel)}
+.cm .ent.bar::before{content:'';position:absolute;left:0;top:4px;bottom:4px;width:2px;border-radius:2px;background:var(--ac)}
+.cm .rec{display:flex;align-items:center;gap:6px;color:var(--t3);font-size:11px;line-height:16px;min-width:0}
+.cm .mi{display:inline-flex;width:20px;height:20px;align-items:center;justify-content:center;border-radius:4px;color:var(--t3);flex:none}
+.doc .cm code{background:var(--hov);border-radius:3px;padding:0 4px;font-size:12px;font-family:inherit}
+.cm .menu .row.two{height:36px}
+.doc .prop{display:inline-block;font-family:'JetBrains Mono',monospace;font-size:11.5px;line-height:18px;padding:0 7px;border-radius:4px;background:#F3E0C3;color:#71440B;white-space:nowrap}
+</style>
+<style>
+.cm .wsx{display:inline-flex;align-items:center;height:28px;padding:0 4px 0 6px;border-radius:6px;flex:0 1 auto;min-width:0;font-size:11px;line-height:16px;font-weight:500;color:var(--fg);white-space:nowrap;text-align:left}
+.cm .wsx.hov{background:var(--hov)}
+.cm .wsx .wd{width:8px;height:8px;border-radius:4px;background:var(--id);flex:none;margin-right:6px}
+.cm .wsx .wn{overflow:hidden;min-width:0;flex:0 1 auto;white-space:nowrap}
+.cm .wsx .count{margin-left:4px}
+.cm .wsx svg.i.chv{width:9px;height:9px;margin-left:4px;color:var(--t3);stroke-width:1.7}
+.cm .tip{position:absolute;z-index:7;padding:5px 8px;border-radius:6px;background:var(--s3);box-shadow:var(--sh);font-size:11px;line-height:16px;white-space:nowrap;display:flex;flex-direction:column;gap:1px}
+.doc .cp{display:flex;flex-direction:column;font-family:'JetBrains Mono',monospace;font-size:12px;line-height:18px;color:#1B1D1C;white-space:nowrap;height:36px;overflow:hidden}
+.doc .cp .muted{color:#4A4E4B}
+.doc .colh{display:flex;flex-direction:column;gap:6px}
+.doc .rowh{display:flex;flex-direction:column;gap:6px;padding-top:4px}
+.doc .rowh h3{overflow-wrap:anywhere}
+.doc .rowh p{font-size:14px;line-height:20px;color:#3A3D3B}
+.doc .pill{display:inline-flex;align-items:center;height:26px;padding:0 10px;border-radius:13px;background:#1B1D1C;color:#F4F3EE;font-family:'JetBrains Mono',monospace;font-size:13px;font-weight:600;align-self:flex-start}
+.doc .pill.pick{background:#2B6E39}
+.doc .rt td{font-size:14px;line-height:20px}
+.doc .rt td:first-child{font-family:'JetBrains Mono',monospace;font-size:12.5px;color:#3A3D3B;width:210px}
+.doc pre{margin:0;font-family:'JetBrains Mono',monospace;font-size:13px;line-height:20px;background:#FFFFFF;border:1px solid #DAD8CF;border-radius:10px;padding:16px 18px;white-space:pre;color:#1B1D1C}
+</style>
+</helmet>
+<div class="doc" style="width: 2640px; height: 1680px; padding: 48px; display: flex; flex-direction: column; gap: 28px; overflow: hidden">
+<header style="display: flex; flex-direction: column; gap: 8px; flex: none; height: 132px"><span class="eyebrow">dock name · round 1 · rules and numbers</span><h1 style="font-size: 32px; line-height: 38px">Rules and numbers for each direction</h1><p class="lead" style="max-width: 1900px">What gives way, the cut mode, the min. name width, the tooltip and the numbers a builder needs. The keys do not change in any direction.</p></header><div style="display: flex; gap: 64px; align-items: flex-start; flex: none"><div style="display: flex; flex-direction: column; gap: 16px; width: 1560px; flex: none"><table class="rt" style="table-layout: fixed"><colgroup><col style="width: 210px"><col><col><col></colgroup><thead><tr><th>Rule</th><th>A · Name left, slots right</th><th>B · Slots left, name after</th><th style="color: #2B6E39">C · Name first, middle cut · pick</th></tr></thead><tbody><tr><td>Order in the row</td><td>● name (3) ⌄, then the free room, then the slots and More at the right.</td><td>Slots and More at the left, then ● name (3) ⌄, then the free room at the row end.</td><td>As A.</td></tr><tr><td>What gives way first</td><td>The name. It is cut at the end. A slot goes into More only when the name would show fewer than 5 cells.</td><td>As A. The order does not give more room: the arithmetic is the same.</td><td>The slots, but only when that shows the whole name. At least 2 slots stay. If the whole name cannot fit, all slots stay and the name is cut in the middle.</td></tr><tr><td>Most slots</td><td>3 at 200 pt, 4 at 256 pt, 6 at 320 pt (as today). Never more than the plugins.</td><td>As A.</td><td>As A.</td></tr><tr><td>Min. name before a slot goes</td><td>5 cells = 33 pt (4 letters and …).</td><td>As A.</td><td>The whole name. If it cannot fit: 10 cells = 66 pt. Below 10 cells a slot goes, down to 2 slots.</td></tr><tr><td>Cut mode</td><td>End: “taxonomy-…”.</td><td>End, as A.</td><td>Middle when the name has 10 cells or more: “taxo…-2026”, “taxon…eline”. The tail keeps the last word (after - _ . or a space) when it is not longer than 2/3 of the cells; else the last half. End cut below 10 cells.</td></tr><tr><td>The switcher button</td><td>Hugs the name. Its max. width is the room. The free room sits between ⌄ and the first slot.</td><td>Hugs the name. The count and ⌄ stay with the name, not at the far edge, so the button has no gap in it.</td><td>As A.</td></tr><tr><td>Hover</td><td>hov fill on the switcher button, radius 6. Slots and More: as today.</td><td>As A.</td><td>As A.</td></tr><tr><td>Tooltip, after 0.5 s</td><td>Line 1: the full name. Line 2: “N unread in other workspaces” when N &gt; 0. Line 3: “Switch workspace ⌃⌘W”. It also shows when the name is not cut. The VoiceOver label always has the full name.</td><td>As A.</td><td>As A.</td></tr><tr><td>The open plugin is in More</td><td>More gets the 2 pt accent line. The More menu marks the plugin. The slot order does not change.</td><td>As A.</td><td>As A.</td></tr><tr><td>⌘1 … ⌘9, ⌃⌘W</td><td>No change. The keys follow the plugin order, also for plugins in More: Backlog is ⌘4 in the dock and in More.</td><td>As A.</td><td>As A.</td></tr><tr><td>Another workspace</td><td>The dock stays the same. Only the name changes.</td><td>As A.</td><td>The slot count can change: at 256 pt clubmate shows 4 slots, taxonomy-pipeline 2. Slots go from the end; Agents and nvim always stay.</td></tr><tr><td>Weak point</td><td>At 256 pt both taxonomy names show “taxonomy-…”. You cannot tell them apart.</td><td>As A. The slots never move, but the name sits in the middle of the band.</td><td>The dock shape changes with the workspace.</td></tr></tbody></table></div><div style="display: flex; flex-direction: column; gap: 20px; width: 920px; flex: none"><h2>Numbers, all directions</h2><pre>Band          32 pt high. Row padding 0 6, so inner width = sidebar − 12.
+Slot          26 × 28 pt, 2 pt apart. Picked: hov fill, 2 pt accent line at the band foot.
+More        26 × 28 pt. Always shown, 2 pt after the last slot.
+Switcher      28 pt high, radius 6, padding 0 4 0 6:
+              dot 8 · 6 · name · 4 · [capsule 16 · 4 ·] ⌄ 9
+              fixed part 37 pt; 57 pt with the unread capsule.
+Name          JetBrains Mono 11 pt (uiSmall). 1 cell = 6.6 pt.
+Switcher ↔ slot   2 pt, as between two slots.
+
+room(k)  = (sidebar − 12) − 28 · (k + 1) − 37 − (unread ? 20 : 0)
+cells    = floor(room / 6.6)</pre><h3>Name room by slot count (no unread)</h3><table style="width: 100%"><thead><tr><th>Sidebar</th><th>k = 2</th><th>3</th><th>4</th><th>5</th><th>6</th></tr></thead><tbody><tr><td class="n" style="width: 90px">200</td><td class="mono">67 pt · 10</td><td class="mono">39 pt · 5</td><td class="mono muted">–</td><td class="mono muted">–</td><td class="mono muted">–</td></tr><tr><td class="n" style="width: 90px">256</td><td class="mono">123 pt · 18</td><td class="mono">95 pt · 14</td><td class="mono">67 pt · 10</td><td class="mono muted">–</td><td class="mono muted">–</td></tr><tr><td class="n" style="width: 90px">320</td><td class="mono">187 pt · 28</td><td class="mono">159 pt · 24</td><td class="mono">131 pt · 19</td><td class="mono">103 pt · 15</td><td class="mono">75 pt · 11</td></tr></tbody></table><h3>The rule, as code</h3><pre>// C · name first
+kMax = min(plugins, cap)            // cap 3 · 4 · 6
+kMin = min(2, kMax)
+for k in kMax … kMin                // 1. the whole name
+    if room(k) ≥ 6.6 · name.count: return (k, name)
+k = first k in kMax … kMin with room(k) ≥ 66, else kMin
+c = cells(room(k))
+text = c ≥ 10 ? middleCut(name, c) : endCut(name, c)
+
+middleCut(name, c):
+    n    = c − 1                    // one cell for …
+    tail = last word with its separator   // &quot;-2026&quot;
+    if tail is empty or tail.count &gt; n · 2/3:
+        tail = last ⌊n / 2⌋ characters
+    head = first (n − tail.count) characters
+    return head + &quot;…&quot; + tail
+
+// A and B · slots first
+k    = largest k ≤ kMax with room(k) ≥ 33, else 1
+text = endCut(name, cells(room(k)))</pre></div></div><div style="display: flex; gap: 64px; align-items: flex-start; flex: none"><div style="width: 1060px; flex: none"><section style="display: flex; flex-direction: column; gap: 10px; flex: none"><h2>The row at 256 pt, measured (C, clubmate, 4×)</h2><div class="frame" style="width: 1024px; height: 128px; position: relative; border-radius: 8px"><div class="cm th-mate" style="position: absolute; left: 0; top: 0; width: 256px; height: 32px; background: var(--s1); transform: scale(4); transform-origin: 0 0; display: flex; flex-direction: column"><nav class="dk4" style="gap: 2px" aria-label="Dock: workspace, plugins, More"><button style="margin-right: auto" class="wsx id-blue" aria-label="Workspace clubmate, switch ⌃⌘W"><span class="wd"></span><span class="wn">clubmate</span><svg class="i chv" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 6 8 10.5 12.5 6"/></svg></button><button class="ri on" aria-label="Agents, ⌘1"><svg class="i s16" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5 9.3 6.7 14.5 8 9.3 9.3 8 14.5 6.7 9.3 1.5 8 6.7 6.7Z"/></svg></button><button class="ri" aria-label="nvim, ⌘2"><svg class="i s16" viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 4 2 8l3.5 4M10.5 4 14 8l-3.5 4"/></svg></button><button class="ri" aria-label="Terminals, ⌘3"><svg class="i s16" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="11" rx="2"/><path d="m4.5 6 2 2-2 2M8.5 10.5h3"/></svg></button><button class="ri" aria-label="Backlog, ⌘4"><svg class="i s16" viewBox="0 0 16 16" aria-hidden="true"><path d="m1.8 4 1.2 1.2L5 3M7.5 4h7M7.5 8.5h7M7.5 13h7"/><circle cx="3.3" cy="8.5" r="1.3"/><circle cx="3.3" cy="13" r="1.3"/></svg></button><button class="ri" aria-label="More"><svg class="i s16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="3.5" cy="8" r=".9"/><circle cx="8" cy="8" r=".9"/><circle cx="12.5" cy="8" r=".9"/></svg></button></nav></div></div><div style="display: flex; width: 1024px; height: 30px; flex: none"><div style="width: 24px; flex: none; height: 30px; background: #DAD8CF; border-right: 1px solid #F4F3EE; display: flex; align-items: center; justify-content: center; font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #1B1D1C; overflow: hidden; white-space: nowrap">6</div><div style="width: 24px; flex: none; height: 30px; background: #DAD8CF; border-right: 1px solid #F4F3EE; display: flex; align-items: center; justify-content: center; font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #1B1D1C; overflow: hidden; white-space: nowrap">6</div><div style="width: 32px; flex: none; height: 30px; background: #BFD0F2; border-right: 1px solid #F4F3EE; display: flex; align-items: center; justify-content: center; font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #1B1D1C; overflow: hidden; white-space: nowrap">8</div><div style="width: 24px; flex: none; height: 30px; background: #B9B6AA; border-right: 1px solid #F4F3EE; display: flex; align-items: center; justify-content: center; font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #1B1D1C; overflow: hidden; white-space: nowrap">6</div><div style="width: 211.2px; flex: none; height: 30px; background: #D9EAD9; border-right: 1px solid #F4F3EE; display: flex; align-items: center; justify-content: center; font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #1B1D1C; overflow: hidden; white-space: nowrap">name 52.8</div><div style="width: 16px; flex: none; height: 30px; background: #B9B6AA; border-right: 1px solid #F4F3EE; display: flex; align-items: center; justify-content: center; font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #1B1D1C; overflow: hidden; white-space: nowrap">4</div><div style="width: 36px; flex: none; height: 30px; background: #E4E2D9; border-right: 1px solid #F4F3EE; display: flex; align-items: center; justify-content: center; font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #1B1D1C; overflow: hidden; white-space: nowrap">9</div><div style="width: 16px; flex: none; height: 30px; background: #DAD8CF; border-right: 1px solid #F4F3EE; display: flex; align-items: center; justify-content: center; font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #1B1D1C; overflow: hidden; white-space: nowrap">4</div><div style="width: 56.8px; flex: none; height: 30px; background: #FFFFFF; border-right: 1px solid #F4F3EE; display: flex; align-items: center; justify-content: center; font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #1B1D1C; overflow: hidden; white-space: nowrap">free 14.2</div><div style="width: 8px; flex: none; height: 30px; background: #B9B6AA; border-right: 1px solid #F4F3EE; display: flex; align-items: center; justify-content: center; font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #1B1D1C; overflow: hidden; white-space: nowrap"></div><div style="width: 104px; flex: none; height: 30px; background: #F3E0C3; border-right: 1px solid #F4F3EE; display: flex; align-items: center; justify-content: center; font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #1B1D1C; overflow: hidden; white-space: nowrap">26</div><div style="width: 8px; flex: none; height: 30px; background: #B9B6AA; border-right: 1px solid #F4F3EE; display: flex; align-items: center; justify-content: center; font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #1B1D1C; overflow: hidden; white-space: nowrap"></div><div style="width: 104px; flex: none; height: 30px; background: #F3E0C3; border-right: 1px solid #F4F3EE; display: flex; align-items: center; justify-content: center; font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #1B1D1C; overflow: hidden; white-space: nowrap">26</div><div style="width: 8px; flex: none; height: 30px; background: #B9B6AA; border-right: 1px solid #F4F3EE; display: flex; align-items: center; justify-content: center; font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #1B1D1C; overflow: hidden; white-space: nowrap"></div><div style="width: 104px; flex: none; height: 30px; background: #F3E0C3; border-right: 1px solid #F4F3EE; display: flex; align-items: center; justify-content: center; font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #1B1D1C; overflow: hidden; white-space: nowrap">26</div><div style="width: 8px; flex: none; height: 30px; background: #B9B6AA; border-right: 1px solid #F4F3EE; display: flex; align-items: center; justify-content: center; font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #1B1D1C; overflow: hidden; white-space: nowrap"></div><div style="width: 104px; flex: none; height: 30px; background: #F3E0C3; border-right: 1px solid #F4F3EE; display: flex; align-items: center; justify-content: center; font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #1B1D1C; overflow: hidden; white-space: nowrap">26</div><div style="width: 8px; flex: none; height: 30px; background: #B9B6AA; border-right: 1px solid #F4F3EE; display: flex; align-items: center; justify-content: center; font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #1B1D1C; overflow: hidden; white-space: nowrap"></div><div style="width: 104px; flex: none; height: 30px; background: #F3E0C3; border-right: 1px solid #F4F3EE; display: flex; align-items: center; justify-content: center; font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #1B1D1C; overflow: hidden; white-space: nowrap">More 26</div><div style="width: 24px; flex: none; height: 30px; background: #DAD8CF; border-right: 1px solid #F4F3EE; display: flex; align-items: center; justify-content: center; font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #1B1D1C; overflow: hidden; white-space: nowrap">6</div></div><p class="note">Dark grey = the 2 pt gaps. Row padding 6, then the switcher (6 + 8 + 6 + 52.8 + 4 + 9 + 4), 14.2 free, 2, 4 × 28, More 26, row padding 6 = 256. In A and C the free room sits before the first slot; in B it sits at the row end.</p></section></div><div style="display: flex; flex-direction: column; gap: 24px; width: 1420px; flex: none"><section class="panel" style="padding: 20px 24px; display: flex; flex-direction: column; gap: 8px; flex: none; border-color: #2B6E39; border-width: 1.5px"><span class="eyebrow">My pick</span><h2>C · Name first, middle cut</h2><p class="lead" style="max-width: 2400px">It shows the whole name in most cases (clubmate and taxonomy-pipeline at 256 pt), it keeps the end that tells similar names apart, and no key moves.</p></section><section style="display: flex; flex-direction: column; gap: 8px; flex: none"><h3>Not drawn, and why</h3><ul class="note" style="max-width: 2400px"><li>The name at the start of the status line: SG-2 gives that place to the which-key line, notes, problems and “N need you”.</li><li>The name on its own line above the dock: the band stays 32 pt, and one more line takes a tree row.</li><li>The name only in a tooltip, with a dot-and-⌄ switcher: users ask to see the name, not to look for it.</li><li>The middle cut alone also helps A and B. If you keep the slots stable, take A with the middle cut from C.</li></ul></section></div></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":2640,"height":1680}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

@@ -7,18 +7,26 @@ final class DockModelTests: XCTestCase {
 
     func testFourSlotsAt256() {
         XCTAssertEqual(DockModel.visible(order: plugins, more: [], width: 256), ["agents", "backlog", "wiki", "graphs"])
-        XCTAssertFalse(DockModel.compact(width: 256))
     }
 
     func testThreeAt200() {
         XCTAssertEqual(DockModel.visible(order: plugins, more: ["backlog"], width: 200), ["agents", "wiki", "graphs"])
-        XCTAssertTrue(DockModel.compact(width: 200))
     }
 
-    func testLongNamePushesSlotsToMoreUpToTheCap() {
-        XCTAssertEqual(DockModel.slots(width: 256, name: 100), 4)
-        XCTAssertEqual(DockModel.slots(width: 256, name: 131), 3)
-        XCTAssertEqual(DockModel.slots(width: 320, name: 400), DockModel.slots(width: 320, name: DockModel.switcherCap))
+    func testSlotGoesToMoreOnlyWhenTheWholeNameThenFits() {
+        XCTAssertEqual(DockModel.slots(width: 256, name: 60), 4)
+        XCTAssertEqual(DockModel.slots(width: 256, name: 90), 3)
+        XCTAssertEqual(DockModel.slots(width: 256, name: 400), 3)
+        XCTAssertEqual(DockModel.slots(width: 200, name: 400), 2)
+    }
+
+    func testCutKeepsTheLastWordInTheMiddleAndEndsUnderTenCells() {
+        let fits = { (n: Int) in { (s: String) in s.count <= n } }
+
+        XCTAssertEqual(DockModel.cut("clubmate", fits: fits(10)), "clubmate")
+        XCTAssertEqual(DockModel.cut("taxonomy-service-migration-2026", fits: fits(10)), "taxo…-2026")
+        XCTAssertEqual(DockModel.cut("taxonomy-pipeline", fits: fits(10)), "taxon…line")
+        XCTAssertEqual(DockModel.cut("taxonomy-pipeline", fits: fits(8)), "taxonom…")
     }
 
     func testSixAt320() {
