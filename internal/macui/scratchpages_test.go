@@ -96,7 +96,7 @@ func TestScratchStepFromColumnToIdleNvimThenReturnStartsIt(t *testing.T) {
 		return w.hasPrefix(home+"/composer") && w.has("pane.state/action") && !w.has("editor-nvim.main/surface")
 	})
 
-	in.key("opt+cmd+right")
+	in.pointer("click", home+"/composer/0")
 	in.eventually("the chat column has the keys", func() bool { return focusedSession(in.snapshot().key()) == home })
 
 	in.key("opt+cmd+left")

@@ -22,11 +22,11 @@ func TestDragOnTheDividerResizesTheSidebar(t *testing.T) {
 	in.eventually("the sidebar shrinks from 256 to its 200 pt minimum", func() bool { return math.Abs(before-56-divider()) < 1 })
 	in.eventually("the search row fits between the rail and the divider", func() bool {
 		main := in.snapshot().main()
-		edge, field, last := main.node("agents.sidebar/resize"), main.node("search"), main.node("newWith")
-		if edge == nil || field == nil || last == nil {
+		edge, card, field, last := main.node("agents.sidebar/resize"), main.node("sidebar.header"), main.node("search"), main.node("newWith")
+		if edge == nil || card == nil || field == nil || last == nil {
 			return false
 		}
 		center := edge.Frame.X + edge.Frame.Width/2
-		return last.Frame.X+last.Frame.Width <= center && field.Frame.X >= center-201
+		return last.Frame.X+last.Frame.Width <= center && field.Frame.X >= card.Frame.X
 	})
 }
