@@ -19,6 +19,7 @@ const (
 	SandboxExec = "/usr/bin/sandbox-exec"
 	profileFile = "sandbox.sb"
 	detachedRef = "/nonexistent/clubmate-detached-head"
+	VerdictsEnv = "CLUBMATE_LAND_VERDICTS"
 	gitTimeout  = 10 * time.Second
 )
 
@@ -67,7 +68,13 @@ const Profile = `(version 1)
     (literal "/usr/bin/osascript")
     (literal "/usr/bin/osacompile")
     (literal "/usr/bin/automator")
-    (literal "/usr/bin/shortcuts"))
+    (literal "/usr/bin/shortcuts")
+    (literal "/bin/launchctl")
+    (literal "/usr/bin/at")
+    (literal "/usr/bin/batch")
+    (literal "/usr/bin/crontab")
+    (literal "/usr/bin/lsappinfo"))
+(deny job-creation)
 (deny appleevent-send)
 (deny mach-lookup
     (global-name "com.apple.coreservices.launchservicesd")
@@ -87,7 +94,21 @@ const Profile = `(version 1)
     (literal (string-append (param "HOME") "/.git-credentials"))
     (subpath (string-append (param "HOME") "/Library/Keychains"))
     (subpath (string-append (param "HOME") "/Library/Cookies"))
-    (subpath (string-append (param "HOME") "/.qwen")))
+    (subpath (string-append (param "HOME") "/.qwen"))
+    (subpath (string-append (param "HOME") "/.claude"))
+    (literal (string-append (param "HOME") "/.claude.json"))
+    (subpath (string-append (param "HOME") "/.codex"))
+    (subpath (string-append (param "HOME") "/.gemini"))
+    (literal (string-append (param "HOME") "/.npmrc"))
+    (literal (string-append (param "HOME") "/.pypirc"))
+    (subpath (string-append (param "HOME") "/.config"))
+    (subpath (string-append (param "HOME") "/Library/Application Support"))
+    (subpath (string-append (param "HOME") "/Library/Group Containers")))
+(allow file-read*
+    (subpath (string-append (param "HOME") "/.config/git"))
+    (literal (string-append (param "HOME") "/Library/Application Support/go/env"))
+    (subpath (param "STATE"))
+    (subpath (param "VERDICTS")))
 `
 
 var (
@@ -106,6 +127,8 @@ type Sandbox struct {
 	Runtime  string
 	Model    string
 	Home     string
+	State    string
+	Verdicts string
 }
 
 func (b Sandbox) Params() map[string]string {
@@ -142,6 +165,8 @@ func (b Sandbox) Params() map[string]string {
 		"RUNTIME":             b.Runtime,
 		"MODEL_ADDR":          b.Model,
 		"HOME":                b.Home,
+		"STATE":               b.State,
+		"VERDICTS":            b.Verdicts,
 	}
 }
 
@@ -159,7 +184,7 @@ func (b Sandbox) Wrap(profile string, argv []string) []string {
 	return append(out, argv...)
 }
 
-func sandboxFor(ctx context.Context, root, qwenHome, modelURL, runtime string, env []string) (Sandbox, error) {
+func sandboxFor(ctx context.Context, root, state, qwenHome, modelURL, runtime string, env []string) (Sandbox, error) {
 	if _, err := os.Stat(SandboxExec); err != nil {
 		return Sandbox{}, errNoSandbox
 	}
@@ -191,6 +216,8 @@ func sandboxFor(ctx context.Context, root, qwenHome, modelURL, runtime string, e
 		Runtime:  real(runtime),
 		Model:    addr,
 		Home:     real(home),
+		State:    real(state),
+		Verdicts: real(envValue(env, VerdictsEnv)),
 	}
 	return b, nil
 }
