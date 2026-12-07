@@ -453,7 +453,7 @@ func (a *app) newCommand(ctx context.Context, cmd pluginsdk.CommandRun, args new
 	if err := a.render(ctx, cmd.WorkspaceID); err != nil {
 		return nil, err
 	}
-	return res, a.focusComposer(ctx, cmd.WorkspaceID, res.Session)
+	return res, a.focusFresh(ctx, cmd.WorkspaceID, res.Session)
 }
 
 func (a *app) agentSessionCall(cmd pluginsdk.CommandRun) bool {

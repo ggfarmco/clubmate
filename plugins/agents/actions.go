@@ -193,6 +193,8 @@ func (a *app) uiEvent(ctx context.Context, h *pluginsdk.Host, ev pluginsdk.UIEve
 		return nil, h.Focus(ctx, ev.WorkspaceID, sectionID, pageViewSlot(openPage))
 	case focusComposer:
 		return nil, a.focusComposer(ctx, ev.WorkspaceID, sid)
+	case focusFresh:
+		return nil, a.focusFresh(ctx, ev.WorkspaceID, sid)
 	}
 	if (ev.Slot == gatesSidebarSlot || ev.Slot == gatesMainSlot) && (ev.Action == actGateReview || ev.Action == actGateLanding) {
 		sid, err := gateOpens(ev)

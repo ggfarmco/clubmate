@@ -280,10 +280,10 @@ final class ContainerRulesTests: XCTestCase {
         XCTAssertEqual(next.active.keys, part(of: nvim, in: next))
     }
 
-    func testNewSessionOpensANewTabUnlessTheFrontTabIsEmpty() {
+    func testNewSessionOpensOneNewTabUnlessTheFrontTabIsEmpty() {
         let (same, inEmpty) = ContainerRules.newSessionTarget(Container())
-        let (next, target) = ContainerRules.newSessionTarget(tab(a))
-        let filled = ContainerRules.fill(next, activity: b, in: target).0
+        let once = ContainerRules.showNew(tab(a), activity: b).0
+        let filled = ContainerRules.showNew(once, activity: b).0
 
         XCTAssertEqual(same.tabs.count, 1)
         XCTAssertEqual(inEmpty, same.active.keys)

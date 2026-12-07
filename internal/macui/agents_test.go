@@ -113,6 +113,14 @@ func TestAgentsMenuKeys(t *testing.T) {
 		in.focusPlugin("agents", "agents.sidebar")
 		in.focusIn(added)
 	})
+	t.Run("the sidebar + opens the session in a new tab too", func(t *testing.T) {
+		in := app.at(t)
+		tabs := len(in.snapshot().main().tabs())
+		before := in.sessions()
+		in.pointer("click", "new")
+		in.focusIn(in.added(before).ID)
+		in.eventually("the session has a tab of its own", func() bool { return len(in.snapshot().main().tabs()) == tabs+1 })
+	})
 }
 
 func TestCloseSessionAsksWhileTheTurnRuns(t *testing.T) {

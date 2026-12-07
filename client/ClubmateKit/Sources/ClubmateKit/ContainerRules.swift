@@ -367,6 +367,12 @@ public enum ContainerRules {
         return spot(newTab(container).0, .right)
     }
 
+    public static func showNew(_ container: Container, activity: String) -> (Container, ContainerNote?) {
+        if container.active.holder(of: activity) != nil { return click(container, activity: activity, kind: ActivityID.kind(of: activity)) }
+        let (next, part) = newSessionTarget(container)
+        return fill(next, activity: activity, in: part)
+    }
+
     public static func leftSessions(_ container: Container, closing index: Int) -> [String] {
         guard container.tabs.indices.contains(index) else { return [] }
         let closing = container.tabs[index]

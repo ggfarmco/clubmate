@@ -465,7 +465,7 @@ func (a *app) startIn(ctx context.Context, ws string, args newArgs) error {
 	}
 	p := a.workspaceState(ws)
 	a.uiMu.Lock()
-	p.focusAfter = focusComposer
+	p.focusAfter = focusFresh
 	a.uiMu.Unlock()
 	return a.selectSession(ctx, ws, res.Session)
 }
