@@ -17,7 +17,6 @@ public enum ContainerRules {
     public static func newTab(_ container: Container) -> (Container, ContainerNote?) {
         guard container.tabs.count < tabLimit else { return (container, .tabLimit) }
         var next = container
-        next.padShown = false
         next.tabs.append(next.makeTab())
         next.front = next.tabs.count - 1
         return (next, nil)
@@ -26,7 +25,6 @@ public enum ContainerRules {
     public static func closeTab(_ container: Container, index: Int) -> (Container, ContainerNote?) {
         guard container.tabs.indices.contains(index) else { return (container, nil) }
         var next = container
-        next.padShown = false
         if next.tabs.count == 1 {
             next.tabs = [next.makeTab()]
             next.front = 0
@@ -44,7 +42,7 @@ public enum ContainerRules {
     public static func goToTab(_ container: Container, _ index: Int) -> (Container, ContainerNote?) {
         guard container.tabs.indices.contains(index) else { return (container, nil) }
         var next = container
-        next.padShown = false
+        if index == next.front { next.padShown = false }
         next.front = index
         return (next, nil)
     }
@@ -283,8 +281,10 @@ public enum ContainerRules {
     public static func activityGone(_ container: Container, _ activity: String) -> (Container, ContainerNote?) {
         var next = container
         let empty = { (part: Part) in part.activity == activity ? Part(id: part.id) : part }
-        for index in next.tabs.indices { next.tabs[index].layout.root = next.tabs[index].layout.root?.mapping(empty) }
-        next.pad.root = next.pad.root?.mapping(empty)
+        for index in next.tabs.indices {
+            next.tabs[index].layout.root = next.tabs[index].layout.root?.mapping(empty)
+            next.tabs[index].pad.root = next.tabs[index].pad.root?.mapping(empty)
+        }
         next.recent.removeAll { $0 == activity }
         if ActivityID.nvimRoot(of: activity) == next.lastNvim { next.lastNvim = nil }
         return (next, nil)
@@ -295,8 +295,10 @@ public enum ContainerRules {
         let from = ActivityID.session(old)
         let to = ActivityID.session(new)
         let swap = { (part: Part) in part.activity == from ? Part(id: part.id, activity: to) : part }
-        for index in next.tabs.indices { next.tabs[index].layout.root = next.tabs[index].layout.root?.mapping(swap) }
-        next.pad.root = next.pad.root?.mapping(swap)
+        for index in next.tabs.indices {
+            next.tabs[index].layout.root = next.tabs[index].layout.root?.mapping(swap)
+            next.tabs[index].pad.root = next.tabs[index].pad.root?.mapping(swap)
+        }
         var seen: Set<String> = []
         next.recent = next.recent.map { $0 == from ? to : $0 }.filter { seen.insert($0).inserted }
         return (next, nil)
@@ -308,10 +310,13 @@ public enum ContainerRules {
 
     public static func views(of container: Container) -> (front: [String], behind: [String], keys: String?) {
         let front = container.active.activities
-        let others = container.tabs.indices.filter { container.padShown || $0 != container.front }.map { container.tabs[$0].layout }
-        let hidden = container.padShown ? [] : [container.pad]
+        let others = container.tabs.indices.flatMap { index in
+            let tab = container.tabs[index]
+            guard index == container.front else { return [tab.layout, tab.pad] }
+            return [tab.padShown ? tab.layout : tab.pad]
+        }
         var seen = Set(front)
-        let behind = (others + hidden).flatMap(\.activities).filter { seen.insert($0).inserted }
+        let behind = others.flatMap(\.activities).filter { seen.insert($0).inserted }
         return (front, behind, container.active.keysPart?.activity)
     }
 
