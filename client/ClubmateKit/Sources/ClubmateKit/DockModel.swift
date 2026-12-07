@@ -6,8 +6,10 @@ public enum DockModel {
     public static let moreAndNew: Double = 2 * slot
     public static let switcher: Double = 76
     public static let compactSwitcher: Double = 40
-    public static let switcherCap: Double = 150
-    public static let fewestSlots = 3
+    public static let fewestSlots = 2
+    public static let switcherFixed: Double = 37
+    public static let nameCells = 10
+    public static let cellWidth: Double = 6.6
 
     public static let defaultOrder = [AgentsSection.id, "editor-nvim", TerminalsSection.id, "backlog"]
 
@@ -21,27 +23,55 @@ public enum DockModel {
         Dictionary(uniqueKeysWithValues: plugins.prefix(9).enumerated().map { ($1, "⌘\($0 + 1)") })
     }
 
-    public static func slots(width: Double, name: Double = 0) -> Int {
+    public static func most(width: Double) -> Int {
         let full = fit(width, switcher: switcher)
-        guard full >= fewestSlots else { return fit(width, switcher: compactSwitcher) }
-        let named = Int(((width - padding - slot - min(name, switcherCap)) / slot).rounded(.down))
-        return max(min(full, named), fewestSlots)
+        return full >= 3 ? full : fit(width, switcher: compactSwitcher)
     }
 
-    public static func compact(width: Double) -> Bool {
-        fit(width, switcher: switcher) < fewestSlots
+    public static func room(width: Double, slots: Int, more: Bool, fixed: Double = switcherFixed) -> Double {
+        width - padding - 2 - slot * Double(slots + (more ? 1 : 0)) - fixed
+    }
+
+    public static func slots(width: Double, name: Double = 0, fixed: Double = switcherFixed, available: Int = .max, hidden: Bool = false) -> Int {
+        let most = min(most(width: width), available)
+        let least = min(fewestSlots, most)
+        guard most > least else { return most }
+        let counts = Array((least...most).reversed())
+        let room = { (k: Int) in Self.room(width: width, slots: k, more: hidden || k < available, fixed: fixed) }
+        if let whole = counts.first(where: { room($0) >= name }) { return whole }
+        return counts.first { room($0) >= Double(nameCells) * cellWidth } ?? least
+    }
+
+    public static func cut(_ name: String, fits: (String) -> Bool) -> String {
+        if fits(name) { return name }
+        let chars = Array(name)
+        let separator = chars.lastIndex { "-_. ".contains($0) }
+        for cells in stride(from: chars.count - 1, through: 1, by: -1) {
+            let label = cut(chars, cells: cells, separator: separator)
+            if fits(label) { return label }
+        }
+        return "…"
+    }
+
+    private static func cut(_ chars: [Character], cells: Int, separator: Int?) -> String {
+        guard cells >= nameCells else { return String(chars.prefix(cells - 1)) + "…" }
+        let word = separator.map { chars.count - $0 } ?? .max
+        let tail = Double(word) <= Double(cells) * 2 / 3 ? word : (cells - 1) / 2
+        return String(chars.prefix(cells - 1 - tail)) + "…" + String(chars.suffix(tail))
     }
 
     public static func sequence(_ dock: DockState) -> [String] {
         dock.order.filter { !dock.more.contains($0) } + dock.order.filter { dock.more.contains($0) }
     }
 
-    public static func visible(order: [String], more: Set<String>, width: Double, name: Double = 0) -> [String] {
-        Array(order.filter { !more.contains($0) }.prefix(slots(width: width, name: name)))
+    public static func visible(order: [String], more: Set<String>, width: Double, name: Double = 0, fixed: Double = switcherFixed) -> [String] {
+        let docked = order.filter { !more.contains($0) }
+        let hidden = order.contains(where: more.contains)
+        return Array(docked.prefix(slots(width: width, name: name, fixed: fixed, available: docked.count, hidden: hidden)))
     }
 
-    public static func overflow(order: [String], more: Set<String>, width: Double, name: Double = 0) -> [String] {
-        let shown = Set(visible(order: order, more: more, width: width, name: name))
+    public static func overflow(order: [String], more: Set<String>, width: Double, name: Double = 0, fixed: Double = switcherFixed) -> [String] {
+        let shown = Set(visible(order: order, more: more, width: width, name: name, fixed: fixed))
         return sequence(DockState(order: order, more: more)).filter { !shown.contains($0) }
     }
 
@@ -56,11 +86,11 @@ public enum DockModel {
         return DockState(order: dock.order.filter { !more.contains($0) } + dock.order.filter { more.contains($0) && $0 != id } + [id], more: more)
     }
 
-    public static func showInDock(_ id: String, in dock: DockState, width: Double, name: Double = 0) -> DockState {
+    public static func showInDock(_ id: String, in dock: DockState, width: Double, name: Double = 0, fixed: Double = switcherFixed) -> DockState {
         guard dock.order.contains(id) else { return dock }
         let more = dock.more.subtracting([id])
         var shown = dock.order.filter { !more.contains($0) && $0 != id }
-        shown.insert(id, at: min(max(slots(width: width, name: name) - 1, 0), shown.count))
+        shown.insert(id, at: min(max(slots(width: width, name: name, fixed: fixed) - 1, 0), shown.count))
         return DockState(order: shown + dock.order.filter { more.contains($0) }, more: more)
     }
 

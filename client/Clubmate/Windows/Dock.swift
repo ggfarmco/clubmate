@@ -17,13 +17,14 @@ struct Dock: View {
 
     var body: some View {
         let order = plugins.map(\.id)
-        let name = Double(DockSwitcher.need(workspace, theme: theme))
-        let shown = DockModel.visible(order: order, more: dock.more, width: Double(width), name: name)
-        let overflow = DockModel.overflow(order: order, more: dock.more, width: Double(width), name: name)
-        let buttons = shown.count + (overflow.isEmpty ? 0 : 1)
-        let room = width - CGFloat(DockModel.padding) - CGFloat(buttons) * CGFloat(DockModel.slot) - 2 * CGFloat(buttons + 1)
+        let name = Double(DockSwitcher.text(workspace.name, theme: theme))
+        let fixed = Double(DockSwitcher.fixed(workspace, theme: theme))
+        let shown = DockModel.visible(order: order, more: dock.more, width: Double(width), name: name, fixed: fixed)
+        let overflow = DockModel.overflow(order: order, more: dock.more, width: Double(width), name: name, fixed: fixed)
+        let room = CGFloat(DockModel.room(width: Double(width), slots: shown.count, more: !overflow.isEmpty, fixed: fixed))
         HStack(spacing: 2) {
-            DockSwitcher(workspace: workspace, compact: DockModel.compact(width: Double(width)), room: room, action: switcher)
+            DockSwitcher(workspace: workspace, room: room, action: switcher)
+            Spacer(minLength: 0)
             ForEach(shown, id: \.self) { id in
                 if let plugin = plugin(id) {
                     DockSlot(plugin: plugin, picked: id == picked, attention: attention.contains(id)) { pick(id) }
@@ -33,7 +34,6 @@ struct Dock: View {
                         }
                 }
             }
-            Spacer(minLength: 0)
             if !overflow.isEmpty { more(overflow) }
         }
         .padding(.horizontal, 6)
@@ -47,7 +47,7 @@ struct Dock: View {
             ForEach(overflow, id: \.self) { id in
                 if let plugin = plugin(id) {
                     Button { pick(id) } label: {
-                        Label(plugin.title, systemImage: SymbolName.resolve(plugin.icon, fallback: "square.grid.2x2"))
+                        Label(plugin.title, systemImage: id == picked ? "checkmark" : SymbolName.resolve(plugin.icon, fallback: "square.grid.2x2"))
                     }
                 }
             }
@@ -56,7 +56,7 @@ struct Dock: View {
                 Divider()
                 Menu("Show in dock") {
                     ForEach(hidden, id: \.self) { id in
-                        Button(plugin(id)?.title ?? id) { update(DockModel.showInDock(id, in: dock, width: Double(width), name: Double(DockSwitcher.need(workspace, theme: theme)))) }
+                        Button(plugin(id)?.title ?? id) { update(DockModel.showInDock(id, in: dock, width: Double(width), name: Double(DockSwitcher.text(workspace.name, theme: theme)), fixed: Double(DockSwitcher.fixed(workspace, theme: theme)))) }
                     }
                 }
             }
@@ -67,6 +67,9 @@ struct Dock: View {
                 .frame(width: 26, height: 28)
                 .overlay(alignment: .topTrailing) {
                     if overflow.contains(where: attention.contains) { AttentionDot().offset(x: -4, y: 6) }
+                }
+                .overlay(alignment: .bottom) {
+                    if let picked, overflow.contains(picked) { theme.accent.frame(height: 2) }
                 }
                 .contentShape(Rectangle())
         }
@@ -96,40 +99,43 @@ extension DockModel {
 
 private struct DockSwitcher: View {
     let workspace: DockWorkspace
-    let compact: Bool
     let room: CGFloat
     let action: () -> Void
 
     @State private var hovering = false
     @Environment(\.theme) private var theme
 
-    static func need(_ workspace: DockWorkspace, theme: Theme) -> CGFloat {
-        let font = theme.nsFont(size: theme.uiSize - 1, bold: false)
-        let text = { (s: String) in (s as NSString).size(withAttributes: [.font: font]).width.rounded(.up) }
-        var need = 2 * theme.spacing.m + text(workspace.name) + theme.spacing.s + 10
-        if workspace.dot != nil { need += 8 + theme.spacing.s }
-        if workspace.unread > 0 { need += max(16, text("\(workspace.unread)") + 2 * theme.spacing.s) + theme.spacing.s }
-        return need
+    static func text(_ s: String, theme: Theme) -> CGFloat {
+        (s as NSString).size(withAttributes: [.font: theme.nsFont(size: theme.uiSize - 1, bold: false)]).width.rounded(.up)
     }
 
-    private var frameWidth: CGFloat {
-        let base = CGFloat(compact ? DockModel.compactSwitcher : DockModel.switcher) - 2
-        guard !compact else { return base }
-        return min(max(base, Self.need(workspace, theme: theme)), max(base, room))
+    static func fixed(_ workspace: DockWorkspace, theme: Theme) -> CGFloat {
+        var fixed = 2 * theme.spacing.m + theme.spacing.s + 10
+        if workspace.dot != nil { fixed += 8 + theme.spacing.s }
+        if workspace.unread > 0 { fixed += max(16, text("\(workspace.unread)", theme: theme) + 2 * theme.spacing.s) + theme.spacing.s }
+        return fixed
+    }
+
+    private var label: String {
+        DockModel.cut(workspace.name) { Self.text($0, theme: theme) <= room }
+    }
+
+    private var help: String {
+        var lines = [workspace.name]
+        if workspace.unread > 0 { lines.append("\(workspace.unread) unread in other workspaces") }
+        lines.append("Switch workspace \(ShortcutOverrides.shared.label(AppShortcuts.workspaceSwitcher) ?? "⌃⌘W")")
+        return lines.joined(separator: "\n")
     }
 
     var body: some View {
+        let label = label
         Button(action: action) {
             HStack(spacing: theme.spacing.s) {
                 if let dot = workspace.dot { MacDot(colour: dot) }
-                if compact {
-                    Image(systemName: "square.on.square")
-                } else {
-                    Text(workspace.name)
-                        .foregroundStyle(theme.foreground)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                }
+                Text(label)
+                    .foregroundStyle(theme.foreground)
+                    .lineLimit(1)
+                    .fixedSize()
                 if workspace.unread > 0 {
                     Text("\(workspace.unread)")
                         .font(theme.count.monospacedDigit())
@@ -145,13 +151,13 @@ private struct DockSwitcher: View {
             .font(theme.uiSmall)
             .foregroundStyle(theme.muted)
             .padding(.horizontal, theme.spacing.m)
-            .frame(width: frameWidth, height: 28, alignment: .leading)
+            .frame(height: 28, alignment: .leading)
             .background(RoundedRectangle(cornerRadius: theme.radius.s).fill(hovering ? theme.hover : .clear))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
-        .help("Workspaces (\(ShortcutOverrides.shared.label(AppShortcuts.workspaceSwitcher) ?? "⌃⌘W"))")
+        .help(help)
         .accessibilityLabel(workspace.unread > 0 ? "Workspaces, \(workspace.name), \(workspace.unread) unread" : "Workspaces, \(workspace.name)")
         .testNode("dock.switcher", role: "button", label: workspace.name)
     }

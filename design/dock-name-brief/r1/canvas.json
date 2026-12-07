@@ -1,0 +1,117 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-07T19:30:00Z"
+ },
+ "title": "Clubmate · dock name",
+ "launch": {
+  "view": "canvas",
+  "page": "seed"
+ },
+ "pages": [
+  {
+   "id": "seed",
+   "name": "Seed"
+  },
+  {
+   "id": "r1",
+   "name": "r1"
+  }
+ ],
+ "boards": {
+  "SF-3-Sidebar-Dock-Terminals-Status.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 4168,
+   "h": 2467,
+   "page": "seed",
+   "title": "SF-3 · Sidebar, dock, terminals, status line · 1280 · Mate (decided 5 Dec)"
+  },
+  "SG-1-Sidebar-NeedsYou.dc.html": {
+   "x": 0,
+   "y": 2587,
+   "w": 2400,
+   "h": 2290,
+   "page": "seed",
+   "title": "SG-1 · Agents sidebar and the Needs you block (decided)"
+  },
+  "SG-2-StatusLine.dc.html": {
+   "x": 2480,
+   "y": 2587,
+   "w": 3620,
+   "h": 2181,
+   "page": "seed",
+   "title": "SG-2 · The status line (decided)"
+  },
+  "Today-Shots.dc.html": {
+   "x": 4248,
+   "y": 0,
+   "w": 2400,
+   "h": 1700,
+   "page": "seed",
+   "title": "TODAY-SHOTS · the dock in the test app, 7 Dec 2026"
+  },
+  "DN1-1-Compare-256.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 3394,
+   "h": 1840,
+   "title": "DN1-1 · Compare: today, A, B, C at 256 pt",
+   "page": "r1"
+  },
+  "DN1-5-Rules.dc.html": {
+   "x": 3474,
+   "y": 0,
+   "w": 2640,
+   "h": 1680,
+   "title": "DN1-5 · Rules and numbers · pick C",
+   "page": "r1"
+  },
+  "DN1-2-A-Name-Left.dc.html": {
+   "x": 0,
+   "y": 1960,
+   "w": 2682,
+   "h": 2796,
+   "title": "DN1-2 · A · Name left, slots right · 200 / 256 / 320",
+   "page": "r1"
+  },
+  "DN1-3-B-Slots-Left.dc.html": {
+   "x": 2762,
+   "y": 1960,
+   "w": 2682,
+   "h": 2796,
+   "title": "DN1-3 · B · Slots left, name after · 200 / 256 / 320",
+   "page": "r1"
+  },
+  "DN1-4-C-Name-First.dc.html": {
+   "x": 5524,
+   "y": 1960,
+   "w": 2682,
+   "h": 3712,
+   "title": "DN1-4 · C · Name first, middle cut · 200 / 256 / 320",
+   "page": "r1"
+  }
+ },
+ "order": [
+  "SF-3-Sidebar-Dock-Terminals-Status.dc.html",
+  "SG-1-Sidebar-NeedsYou.dc.html",
+  "SG-2-StatusLine.dc.html",
+  "Today-Shots.dc.html",
+  "DN1-1-Compare-256.dc.html",
+  "DN1-5-Rules.dc.html",
+  "DN1-2-A-Name-Left.dc.html",
+  "DN1-3-B-Slots-Left.dc.html",
+  "DN1-4-C-Name-First.dc.html"
+ ],
+ "notes": {
+  "dn1title": {
+   "x": 0,
+   "y": -320,
+   "text": "Dock name · round 1",
+   "kind": "title1",
+   "maxW": 6114,
+   "page": "r1"
+  }
+ }
+}

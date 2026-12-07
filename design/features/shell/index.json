@@ -78,6 +78,18 @@
       "w": 3480,
       "title": "SF-6 · Rules · focus rules · keys with marks",
       "caption": "The board copy of the current rules and keys."
+    },
+    {
+      "file": "SH-dock-name-1-C-Name-First.dc.html",
+      "w": 2682,
+      "title": "SH-dock-name-1 · Dock name: name first, middle cut · 200 / 256 / 320 (7 Dec 2026)",
+      "caption": "A slot goes into More only when that shows the whole name; at least Agents and nvim stay; else a middle cut. States: three names, unread 3, 6 plugins, hover tooltip, More open, the 1280 window."
+    },
+    {
+      "file": "SH-dock-name-2-Rules.dc.html",
+      "w": 2640,
+      "title": "SH-dock-name-2 · Dock name: rules and numbers",
+      "caption": "What gives way, cut mode, room(k) formula, the rule as code, the 256 pt row measured. Only column C is decided."
     }
   ]
 }
