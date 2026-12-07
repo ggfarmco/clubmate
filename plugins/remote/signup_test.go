@@ -352,6 +352,19 @@ func TestSetTunnelWithAccessOffMakesNoSignUpCall(t *testing.T) {
 	assert.False(t, f.srv.relay.configured())
 }
 
+func TestAFailedSetTunnelSignUpRetriesInTheBackground(t *testing.T) {
+	f, fs := newSignupFixture(t, signupStep{status: http.StatusInternalServerError})
+	relay := f.srv.relay
+	require.NoError(t, relay.configure(t.Context(), "", ""))
+	tc := newTestTunnel(t, f, fileStore{path: filepath.Join(t.TempDir(), "key")})
+
+	require.ErrorIs(t, tc.configure(t.Context(), true), errSignupFailed)
+	testutil.Eventually(t, relay.configured, 10*time.Second)
+
+	assert.Equal(t, 2, fs.callCount())
+	assert.Equal(t, relayAuto, relay.relayMode())
+}
+
 func TestTheFirstSignUpTurnsTheRelayPathOnOnlyWhenItWasNeverStored(t *testing.T) {
 	tests := []struct {
 		name   string

@@ -485,6 +485,12 @@ func (c *relayClient) signUpNow(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, signupTimeout)
 	defer cancel()
 	if err := c.attempt(ctx); err != nil {
+		wait := signupWait(c.first)
+		if se, ok := errors.AsType[*signupError](err); ok && se.retry > 0 {
+			wait = se.retry
+		}
+		c.scheduleNext(c.baseCtx(), c.now().Add(wait))
+		c.ensure()
 		return fmt.Errorf("%w: %s", errSignupFailed, signupDetail(err))
 	}
 	return nil
