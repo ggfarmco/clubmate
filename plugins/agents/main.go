@@ -51,6 +51,7 @@ type app struct {
 	closeGate    string
 	roundAfter   time.Duration
 	olderAfter   time.Duration
+	permHold     time.Duration
 	loaded       chan struct{}
 	quit         chan struct{}
 	halting      atomic.Bool
@@ -198,6 +199,7 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 	a.closeGate = os.Getenv(closeGateEnv)
 	a.roundAfter = envDelay(roundResetEnv, roundReset)
 	a.olderAfter = envDelay(olderAfterEnv, olderAfter)
+	a.permHold = envDelay(permHoldEnv, permHold)
 	a.groups = newGroups(a.stateDir)
 	a.groups.reap(orphanMarkers())
 	a.self = newSelfStore(a.stateDir)
@@ -561,7 +563,10 @@ func (a *app) addSession(rec record, loaded bool, ready *setup) *session {
 		if kind == entryElicitation && a.askDeclined(s.snapshot()) == "" && s.cardChain() {
 			a.steerText(s, askChainWarning)
 		}
-		if kind != entryElicitation || !a.asksParent(s, s.snapshot()) {
+		switch {
+		case kind == entryPermission:
+			a.routePermissions(s)
+		case kind != entryElicitation || !a.asksParent(s, s.snapshot()):
 			a.notes.requested(s, kind, request)
 		}
 	}
@@ -635,6 +640,7 @@ func (a *app) infosOf(workspaceID string, recs []record) []sessionInfo {
 	for _, rec := range recs {
 		rec.HubPrior, rec.HubMissed = nil, nil
 		rec.DocIndex, rec.NeighboursTold, rec.HubSeen, rec.QueueTold, rec.LandOverlap, rec.Prompts, rec.PromptArms, rec.Routed = nil, nil, nil, nil, nil, nil, nil, false
+		rec.PermAskedAt = time.Time{}
 		info := baseInfo(rec, nest)
 		info.AgentLabel, info.Can = agentLabel(rec.Agent), agent.Can(agentOf(rec))
 		info.AgentWords = rowAgentWords(rec)

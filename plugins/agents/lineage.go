@@ -3,6 +3,7 @@ package main
 import (
 	"iter"
 	"slices"
+	"time"
 
 	"clubmate/plugins/internal/agentsapi"
 )
@@ -32,11 +33,39 @@ func (a *app) asides(id string) []*session {
 }
 
 func (a *app) asksParent(s *session, rec record) bool {
-	if rec.Status != statusWaiting || rec.ParentSession == "" || rec.isAside() || !s.onlyQuestions() {
+	if rec.Status != statusWaiting || rec.ParentSession == "" || rec.isAside() || !s.parentCanAnswer(a.permHoldOf(rec)) {
 		return false
 	}
 	parent := a.session(rec.ParentSession)
 	return parent != nil && !parent.snapshot().closed()
+}
+
+func (a *app) permHoldOf(rec record) time.Duration {
+	if rec.Night != "" || rec.Run != nil || rec.GateFor != nil {
+		return 0
+	}
+	return a.permHold
+}
+
+func (a *app) routePermissions(s *session) bool {
+	rec := s.snapshot()
+	if a.asksParent(s, rec) {
+		if s.untoldPermission() {
+			time.AfterFunc(time.Until(rec.PermAskedAt.Add(a.permHold)), func() { a.permissionsDue(s) })
+		}
+		return false
+	}
+	ids := s.tellPermissions()
+	for _, id := range ids {
+		a.notes.requested(s, entryPermission, id)
+	}
+	return len(ids) > 0
+}
+
+func (a *app) permissionsDue(s *session) {
+	if a.routePermissions(s) {
+		s.changed(changeStatus, false)
+	}
 }
 
 func (a *app) subtree(s *session) []*session {

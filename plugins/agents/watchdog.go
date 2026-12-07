@@ -14,6 +14,8 @@ import (
 const (
 	wakeDelay    = time.Second
 	wakeDelayEnv = "CLUBMATE_AGENTS_WAKE_DELAY"
+	permHold     = 3 * time.Minute
+	permHoldEnv  = "CLUBMATE_AGENTS_PERMISSION_HOLD"
 	cutOffText   = "[Clubmate] Your turn was cut off by a restart; continue from where you stopped."
 	childFormat  = "[Clubmate] Child %q (%s) is %s."
 	askFormat    = "[Clubmate] Child %q (%s) asks you, not the user: %q (agents_elicitation request %s). Answer it yourself; ask the user only when the decision is theirs."
@@ -213,7 +215,7 @@ func (a *app) flushWake(id string) {
 		key, ok := taken[k.ID]
 		switch {
 		case !ok || k.Status == statusRunning:
-		case a.asksParent(kid, k):
+		case kid.onlyQuestions() && a.asksParent(kid, k):
 			if sum, ids := kid.permissionSummary(), kid.pending(); sum != nil && len(ids) > 0 {
 				lines = append(lines, fmt.Sprintf(askFormat, childName(k), k.ID, sum.Text, ids[0]))
 				break

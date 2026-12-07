@@ -78,6 +78,7 @@ type record struct {
 	ClosedStatus    string         `json:"closedStatus,omitempty"`
 	Review          bool           `json:"review,omitempty"`
 	AsksParent      bool           `json:"asksParent,omitempty"`
+	PermAskedAt     time.Time      `json:"permAskedAt,omitzero"`
 	Reminding       bool           `json:"reminding,omitempty"`
 	MayAsk          bool           `json:"mayAsk,omitempty"`
 	Offers          []offerRef     `json:"offerRefs,omitempty"`

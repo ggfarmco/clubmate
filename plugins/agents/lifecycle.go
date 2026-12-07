@@ -260,6 +260,11 @@ func (a *app) stopRoot(ctx context.Context, root, except string) error {
 	for _, s := range hit {
 		a.closeSession(ctx, s, false)
 	}
+	for _, s := range hit {
+		for _, c := range a.children(s.snapshot().ID) {
+			a.permissionsDue(c)
+		}
+	}
 	a.mu.Lock()
 	var procs []*agentProc
 	for p := range a.live {
