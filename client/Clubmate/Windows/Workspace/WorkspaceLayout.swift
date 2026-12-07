@@ -151,7 +151,7 @@ struct WorkspaceLayout: View {
     private func panes(sidebar: String?, side: SidebarSide) -> some View {
         HStack(spacing: 0) {
             if let sidebar, side == .left {
-                SidebarPane(store: store, slot: sidebar, side: .left, lights: !fullScreen)
+                SidebarPane(store: store, slot: sidebar, side: .left, lights: !fullScreen, hide: { [store] in store.toggleSidebar() })
                     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { sidebarLive = $0 }
             }
             VStack(spacing: gap) {
@@ -166,7 +166,7 @@ struct WorkspaceLayout: View {
             }
             .frame(maxWidth: .infinity)
             if let sidebar, side == .right {
-                SidebarPane(store: store, slot: sidebar, side: .right)
+                SidebarPane(store: store, slot: sidebar, side: .right, hide: { [store] in store.toggleSidebar() })
                     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { sidebarLive = $0 }
             }
         }

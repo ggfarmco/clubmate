@@ -54,6 +54,7 @@ struct SidebarPane: View {
     let side: SidebarSide
     var lights = false
     var sent: ((UIEvent) -> Void)?
+    var hide: (() -> Void)?
 
     static let defaultWidth: CGFloat = 256
 
@@ -74,7 +75,7 @@ struct SidebarPane: View {
             store.sidebarWidth = width
         } content: {
             VStack(spacing: 0) {
-                SidebarHeader(title: title, lights: lights)
+                SidebarHeader(title: title, lights: lights, side: side, hide: hide)
                 SlotPane(store: store, slot: slot, hold: hold, sent: sent)
                     .environment(\.sidebarSlot, slot)
                     .environment(\.sidebarRowPicked) { [store, plugin] row, activity in

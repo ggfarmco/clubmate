@@ -37,6 +37,22 @@ func TestWindowDragsFromTheTabBar(t *testing.T) {
 	assert.Equal(t, "WindowDragView", in.pointer("hover", "tabs/drag").View)
 }
 
+func TestSidebarHideButton(t *testing.T) {
+	in := start(t, "macui-chrome-hide", "")
+	in.focusPlugin("agents", "agents.sidebar")
+
+	in.pointer("click", "sidebar.hide")
+	in.eventually("the sidebar hides and the tab bar shows the show button", func() bool {
+		w := in.snapshot().main()
+		return !w.has("sidebar.header") && w.has("tabs/sidebar")
+	})
+	in.pointer("click", "tabs/sidebar")
+	in.eventually("the show button brings the sidebar back", func() bool {
+		w := in.snapshot().main()
+		return w.has("sidebar.hide") && !w.has("tabs/sidebar")
+	})
+}
+
 func TestDockPicksPluginTree(t *testing.T) {
 	in := start(t, "macui-chrome-dock", "")
 	in.cm("command", "run", "backlog.add", "title=Fix the flaky test", "status=todo")
