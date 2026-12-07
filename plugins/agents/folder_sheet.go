@@ -299,7 +299,7 @@ func (a *app) sheetTree(workspaceID string, p *workspaceUI) sdui.Node {
 	if node, ok := a.cleanupSheetTree(p); ok {
 		return node
 	}
-	if node, ok := a.archiveSheetTree(p); ok {
+	if node, ok := a.archiveSheetTree(workspaceID, p); ok {
 		return node
 	}
 	return a.folderSheetTree(workspaceID, p)

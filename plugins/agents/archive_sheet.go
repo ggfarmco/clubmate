@@ -52,13 +52,24 @@ const (
 )
 
 type archiveSheet struct {
-	plan    archivePlan
-	session *session
-	ticked  map[string]bool
-	folders map[string]bool
-	busy    bool
-	note    string
-	kept    []string
+	plan       archivePlan
+	held       string
+	replanning bool
+	session    *session
+	ticked     map[string]bool
+	folders    map[string]bool
+	busy       bool
+	note       string
+	kept       []string
+}
+
+func holdKey(blockers []folderSession, holds []string) string {
+	var b strings.Builder
+	for _, x := range blockers {
+		b.WriteString(x.Session + "\x00")
+	}
+	b.WriteString("\x01" + strings.Join(holds, "\x00"))
+	return b.String()
 }
 
 func (a *app) archiveSheetCommand(ctx context.Context, cmd pluginsdk.CommandRun, s *session) (any, error) {
@@ -76,7 +87,7 @@ func (a *app) openArchiveSheet(ctx context.Context, workspaceID string, s *sessi
 	if err != nil {
 		return err
 	}
-	sheet := &archiveSheet{plan: plan, session: s, ticked: map[string]bool{}, folders: map[string]bool{}}
+	sheet := &archiveSheet{plan: plan, held: holdKey(plan.Blockers, plan.Holds), session: s, ticked: map[string]bool{}, folders: map[string]bool{}}
 	p := a.workspaceState(workspaceID)
 	a.uiMu.Lock()
 	defer a.uiMu.Unlock()
@@ -124,7 +135,7 @@ func (a *app) archiveSheetAct(ev pluginsdk.UIEvent) error {
 	case actArchiveFolder:
 		return sheet.tick(ev, archiveFolderNode, sheet.folders)
 	case actArchiveConfirm, actArchiveClose:
-		if len(blockers) > 0 || len(holds) > 0 || len(sheet.kept) > 0 {
+		if len(blockers) > 0 || len(holds) > 0 || len(sheet.kept) > 0 || holdKey(blockers, holds) != sheet.held {
 			return nil
 		}
 		choices := sheet.choices()
@@ -197,7 +208,7 @@ func (a *app) finishArchive(workspaceID string, sheet *archiveSheet, choices []a
 		if fresh, err = a.archivePlan(ctx, workspaceID, sheet.session); err == nil {
 			a.uiMu.Lock()
 			if p.archive == sheet {
-				sheet.plan = fresh
+				sheet.plan, sheet.held = fresh, holdKey(fresh.Blockers, fresh.Holds)
 			}
 			a.uiMu.Unlock()
 		}
@@ -215,7 +226,7 @@ func pathExists(path string) bool {
 	return err == nil
 }
 
-func (a *app) archiveSheetTree(p *workspaceUI) (sdui.Node, bool) {
+func (a *app) archiveSheetTree(workspaceID string, p *workspaceUI) (sdui.Node, bool) {
 	a.uiMu.Lock()
 	sheet := p.archive
 	a.uiMu.Unlock()
@@ -225,16 +236,42 @@ func (a *app) archiveSheetTree(p *workspaceUI) (sdui.Node, bool) {
 	blockers, holds := a.archiveHolds(sheet.session.snapshot(), a.subtree(sheet.session))
 	a.uiMu.Lock()
 	defer a.uiMu.Unlock()
-	return sdui.VStack(sheet.view(blockers, holds)), true
+	stale := holdKey(blockers, holds) != sheet.held && !sheet.busy && len(sheet.kept) == 0
+	if stale && !sheet.replanning {
+		sheet.replanning = true
+		go a.replanArchive(workspaceID, p, sheet)
+	}
+	return sdui.VStack(sheet.view(blockers, holds, stale)), true
 }
 
-func (s *archiveSheet) view(blockers []folderSession, holds []string) sdui.Node {
+func (a *app) replanArchive(workspaceID string, p *workspaceUI, sheet *archiveSheet) {
+	ctx, cancel := context.WithTimeout(context.Background(), folderRemoveTimeout)
+	defer cancel()
+	fresh, err := a.archivePlan(ctx, workspaceID, sheet.session)
+	var now string
+	if err != nil {
+		now = holdKey(a.archiveHolds(sheet.session.snapshot(), a.subtree(sheet.session)))
+	}
+	a.uiMu.Lock()
+	sheet.replanning = false
+	if p.archive == sheet && !sheet.busy {
+		if err != nil {
+			sheet.held, sheet.note = now, keptWhy(err)
+		} else {
+			sheet.plan, sheet.held = fresh, holdKey(fresh.Blockers, fresh.Holds)
+		}
+	}
+	a.uiMu.Unlock()
+	a.renderLogged(workspaceID)
+}
+
+func (s *archiveSheet) view(blockers []folderSession, holds []string, stale bool) sdui.Node {
 	if len(s.kept) > 0 {
 		return s.keptView()
 	}
 	rows, bodies := s.rows()
 	note, tone := s.footnote(blockers, holds)
-	held := len(blockers) > 0 || len(holds) > 0
+	held := len(blockers) > 0 || len(holds) > 0 || stale
 	children := []sdui.Node{
 		sdui.Markdown(s.lead(held)),
 		sdui.Text(s.summary()),
