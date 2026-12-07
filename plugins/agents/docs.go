@@ -894,7 +894,7 @@ func (s *session) queueDoc(doc gatedDoc, toParent bool) bool {
 }
 
 func (s *session) asksUserLocked(toParent bool) bool {
-	if s.rec.Held != nil || toParent && s.onlyQuestionsLocked() {
+	if s.rec.Held != nil || toParent && s.parentCanAnswerLocked(false) {
 		return false
 	}
 	for _, p := range s.perms {

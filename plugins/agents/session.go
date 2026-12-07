@@ -183,6 +183,7 @@ func (s *session) setStatusLocked(status, errText string) {
 			s.rec.HeldGate = h.Gate
 		}
 		s.rec.Held = nil
+		s.rec.PermAskedAt = time.Time{}
 	}
 	s.rec.AutoClosed = false
 	s.rec.Review = false

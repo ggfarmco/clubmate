@@ -24,6 +24,7 @@ type pendingPermission struct {
 	reply    chan acp.PermissionOutcome
 	elicit   chan acp.ElicitationResponse
 	userOnly bool
+	told     bool
 }
 
 func (s *session) requestPermission(ctx context.Context, proc *agentProc, request string, params json.RawMessage) acp.PermissionOutcome {
@@ -34,6 +35,9 @@ func (s *session) requestPermission(ctx context.Context, proc *agentProc, reques
 	delete(s.userOnly, request)
 	id := entryPermission + "-" + strconv.Itoa(s.nextID+1)
 	s.perms[id] = perm
+	if s.rec.PermAskedAt.IsZero() {
+		s.rec.PermAskedAt = perm.at
+	}
 	s.recordLocked(s.actor(), kindPermission, permissionPayload{ID: id, RequestID: request, Params: params})
 	s.settleLocked()
 	waiting := s.turnLocked()
@@ -79,6 +83,7 @@ func (s *session) answer(id, option string) error {
 		return errUnknownOption
 	}
 	delete(s.perms, id)
+	s.permAskedLocked()
 	perm.reply <- acp.PermissionOutcome{Outcome: acp.OutcomeSelected, OptionID: option}
 	return nil
 }
@@ -98,19 +103,66 @@ func (s *session) pending() []string {
 	return ids
 }
 
+func (s *session) permAskedLocked() {
+	var oldest time.Time
+	for _, perm := range s.perms {
+		if perm.elicit == nil && (oldest.IsZero() || perm.at.Before(oldest)) {
+			oldest = perm.at
+		}
+	}
+	s.rec.PermAskedAt = oldest
+}
+
+func (s *session) untoldPermission() bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	for _, perm := range s.perms {
+		if perm.elicit == nil && !perm.told {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *session) tellPermissions() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var ids []string
+	for id, perm := range s.perms {
+		if perm.elicit == nil && !perm.told {
+			perm.told = true
+			ids = append(ids, id)
+		}
+	}
+	slices.Sort(ids)
+	return ids
+}
+
 func (s *session) onlyQuestions() bool {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	return s.onlyQuestionsLocked()
+	return s.parentCanAnswerLocked(false)
 }
 
-func (s *session) onlyQuestionsLocked() bool {
+func (s *session) parentCanAnswer(hold time.Duration) bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.parentCanAnswerLocked(time.Since(s.rec.PermAskedAt) < hold)
+}
+
+func (s *session) parentCanAnswerLocked(permissions bool) bool {
 	if len(s.perms) == 0 {
 		return false
 	}
 	for id, perm := range s.perms {
+		if perm.elicit == nil {
+			if !permissions || perm.userOnly {
+				return false
+			}
+			continue
+		}
 		i, ok := s.index[key(entryElicitation, id)]
-		if perm.elicit == nil || !ok || s.entries[i].Elicitation == nil || s.entries[i].Elicitation.Mode != acp.ElicitationForm {
+		if !ok || s.entries[i].Elicitation == nil || s.entries[i].Elicitation.Mode != acp.ElicitationForm {
 			return false
 		}
 	}
@@ -174,6 +226,7 @@ func (s *session) cancelRequest(request string) bool {
 	for id, perm := range s.perms {
 		if perm.request == request {
 			delete(s.perms, id)
+			s.permAskedLocked()
 			perm.reply <- acp.PermissionOutcome{Outcome: acp.OutcomeCancelled}
 			return true
 		}
