@@ -116,7 +116,15 @@ TAGGED=1
 RUN="$(run_of "${BEFORE:-0}" "$SHA" --workflow release.yml --branch "v$VERSION")"
 [[ -n "$RUN" ]] || stuck "no release run for v$VERSION newer than ${BEFORE:-none}; tag v$VERSION left in place"
 echo "release run $RUN"
-if ! "$GH" run watch "$RUN" -R "$REPO" --exit-status --interval 60 >/dev/null; then
+reruns=0
+until "$GH" run watch "$RUN" -R "$REPO" --exit-status --interval 60 >/dev/null; do
+  ((reruns < ${SHIP_RERUNS:-2})) && SHIP_GH="$GH" scripts/release/unacquired.sh "$RUN" || break
+  reruns=$((reruns + 1))
+  echo "release run $RUN: no runner took a job; rerunning it ($reruns of ${SHIP_RERUNS:-2})"
+  "$GH" run rerun "$RUN" -R "$REPO" --failed || break
+  sleep "$POLL"
+done
+if ! "$GH" run view "$RUN" -R "$REPO" --json conclusion -q '.conclusion == "success"' | grep -qx true; then
   "$GH" release view "v$VERSION" -R "$REPO" >/dev/null 2>&1 && stuck "release run $RUN failed after publishing v$VERSION"
   git push -q origin ":refs/tags/v$VERSION" && git tag -d "v$VERSION" >/dev/null
   ci="$("$GH" run view "$CI_RUN" -R "$REPO" --json conclusion -q .conclusion)"

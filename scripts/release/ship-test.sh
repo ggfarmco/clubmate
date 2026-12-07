@@ -197,6 +197,9 @@ rm -f "$STATE/ci" "$STATE/rerun.log"
 JOB=failure STEPS='[{}]' SHA="$SHA" STATE="$STATE" SHIP_GH="$TMP/gh-rerun" WAIT_CI_INTERVAL=0 "$ROOT/scripts/release/wait-ci.sh" "$SHA" 2>/dev/null && fail "wait-ci.sh passed a ci run with a failed job"
 grep -q "run rerun" "$STATE/rerun.log" 2>/dev/null && fail "wait-ci.sh reran a ci run with a failed job"
 echo "ok: wait-ci.sh reruns only the jobs no runner took, never a failed one"
+JOB=cancelled STEPS='[]' SHA="$SHA" STATE="$STATE" SHIP_GH="$TMP/gh-rerun" "$ROOT/scripts/release/unacquired.sh" 70 || fail "unacquired.sh missed a job cancelled with no steps"
+JOB=cancelled STEPS='[{}]' SHA="$SHA" STATE="$STATE" SHIP_GH="$TMP/gh-rerun" "$ROOT/scripts/release/unacquired.sh" 70 && fail "unacquired.sh took a job that ran and was cancelled for one no runner took"
+echo "ok: unacquired.sh tells a job no runner took from one that ran"
 
 notes_from() {
   printf '#!/bin/bash\ncat >/dev/null\n%s\n' "$1" >"$TMP/claude"

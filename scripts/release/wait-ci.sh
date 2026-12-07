@@ -14,7 +14,7 @@ RERUNS="${WAIT_CI_RERUNS:-2}"
 GH="${SHIP_GH:-gh}"
 
 unacquired() {
-  [[ "$("$GH" run view "$1" --json jobs -q '[.jobs[] | select(.conclusion != "success" and .conclusion != "skipped")] | length > 0 and all(.conclusion == "cancelled" and (.steps | length) == 0)')" == true ]]
+  SHIP_GH="$GH" "$(dirname "$0")/unacquired.sh" "$1"
 }
 
 start=$SECONDS
