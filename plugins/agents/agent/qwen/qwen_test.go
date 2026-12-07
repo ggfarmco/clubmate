@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -29,6 +30,7 @@ func TestQwenLaunchDropsOpenAIVarsAndOwnsItsSettings(t *testing.T) {
 	assert.Contains(t, l.Env, HomeEnv+"="+filepath.Join(dir, Dir, homesDir, "agt_1"))
 	assert.NotContains(t, l.Env, "QWEN_HOME=/u/.qwen")
 	assert.Contains(t, l.Env, GoCacheEnv+"="+filepath.Join(dir, Dir, goCacheDir))
+	assert.Contains(t, l.Env, TestDirEnv+"="+filepath.Join("/tmp", testDirName+"-"+strconv.Itoa(os.Getuid())))
 	path := filepath.Join(dir, Dir, defaultsFile)
 	assert.Contains(t, l.Env, DefaultsEnv+"="+path)
 	raw, err := os.ReadFile(path)

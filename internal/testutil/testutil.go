@@ -1,6 +1,7 @@
 package testutil
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -33,6 +34,7 @@ const (
 	testKillGrace = 300 * time.Millisecond
 	binCacheTTL   = 24 * time.Hour
 	binRootMarker = ".root"
+	TestDirEnv    = "CLUBMATE_TEST_DIR"
 )
 
 type builtBinary struct {
@@ -45,13 +47,37 @@ var (
 	buildsMu sync.Mutex
 	builds   = map[string]*builtBinary{}
 
-	binCache, binCacheErr = os.UserCacheDir()
+	binCache, binCacheErr = binCacheDir()
 	pruneOnce             sync.Once
 )
 
+func testDir() (string, error) {
+	dir := os.Getenv(TestDirEnv)
+	if dir == "" {
+		return "", nil
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", err
+	}
+	return dir, paths.CheckPrivate(dir)
+}
+
+func binCacheDir() (string, error) {
+	if dir, err := testDir(); dir != "" || err != nil {
+		return filepath.Join(dir, "bin"), err
+	}
+	dir, err := os.UserCacheDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, "clubmate-test-bin"), nil
+}
+
 func ShortDirs(t *testing.T) paths.Dirs {
 	t.Helper()
-	runtime, err := os.MkdirTemp("/tmp", "cmt")
+	root, err := testDir()
+	require.NoError(t, err)
+	runtime, err := os.MkdirTemp(cmp.Or(root, "/tmp"), "cmt")
 	require.NoError(t, err)
 	t.Cleanup(func() { os.RemoveAll(runtime) })
 	d := paths.Dirs{State: t.TempDir(), Runtime: runtime}
@@ -112,7 +138,7 @@ func BuildBinary(t *testing.T, pkg string) string {
 	t.Helper()
 	pruneOnce.Do(func() {
 		if binCacheErr == nil {
-			pruneBinCache(filepath.Join(binCache, "clubmate-test-bin"), time.Now().Add(-binCacheTTL))
+			pruneBinCache(binCache, time.Now().Add(-binCacheTTL))
 		}
 	})
 	buildsMu.Lock()
@@ -283,7 +309,7 @@ func build(pkg string) (string, error) {
 	if binCacheErr != nil {
 		return "", binCacheErr
 	}
-	dir := filepath.Join(binCache, "clubmate-test-bin", hex.EncodeToString(sum[:8]))
+	dir := filepath.Join(binCache, hex.EncodeToString(sum[:8]))
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", err
 	}

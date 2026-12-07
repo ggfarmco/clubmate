@@ -33,6 +33,7 @@ const Profile = `(version 1)
     (subpath (param "TMP"))
     (subpath (param "QWEN_HOME"))
     (subpath (param "GO_CACHE"))
+    (subpath (param "TEST_DIR"))
     (literal "/dev/null") (literal "/dev/stdout") (literal "/dev/stderr")
     (literal "/dev/tty") (literal "/dev/ptmx") (regex #"^/dev/ttys[0-9]+$"))
 (deny file-write*
@@ -63,7 +64,8 @@ const Profile = `(version 1)
 (deny network-outbound)
 (allow network-outbound
     (remote ip (param "MODEL_ADDR"))
-    (remote unix-socket (subpath (param "RUNTIME"))))
+    (remote unix-socket (subpath (param "RUNTIME")))
+    (remote unix-socket (subpath (param "TEST_DIR"))))
 (deny process-exec
     (literal "/usr/bin/open")
     (literal "/usr/bin/osascript")
@@ -128,6 +130,7 @@ type Sandbox struct {
 	Tmp      string
 	QwenHome string
 	GoCache  string
+	TestDir  string
 	Runtime  string
 	Model    string
 	Home     string
@@ -167,6 +170,7 @@ func (b Sandbox) Params() map[string]string {
 		"QWEN_EXTENSIONS":     filepath.Join(b.QwenHome, "extensions"),
 		"QWEN_AGENTS":         filepath.Join(b.QwenHome, "agents"),
 		"GO_CACHE":            b.GoCache,
+		"TEST_DIR":            b.TestDir,
 		"RUNTIME":             b.Runtime,
 		"MODEL_ADDR":          b.Model,
 		"HOME":                b.Home,
@@ -219,6 +223,7 @@ func sandboxFor(ctx context.Context, root, qwenDir, qwenHome, modelURL, runtime 
 		Tmp:      real(cmp.Or(envValue(env, "TMPDIR"), os.TempDir())),
 		QwenHome: real(qwenHome),
 		GoCache:  real(cmp.Or(envValue(env, "GOCACHE"), filepath.Join(home, "Library", "Caches", "go-build"))),
+		TestDir:  real(envValue(env, TestDirEnv)),
 		Runtime:  real(runtime),
 		Model:    addr,
 		Home:     real(home),

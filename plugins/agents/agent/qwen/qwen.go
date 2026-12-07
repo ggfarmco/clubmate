@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -41,6 +42,8 @@ const (
 	homesDir      = "homes"
 	goCacheDir    = "gocache"
 	GoCacheEnv    = "GOCACHE"
+	TestDirEnv    = "CLUBMATE_TEST_DIR"
+	testDirName   = "cmq"
 	localKey      = "local"
 	probeTimeout  = 3 * time.Second
 )
@@ -133,7 +136,14 @@ func (Agent) Launch(ctx context.Context, in agent.LaunchInput) (agent.Launch, er
 	if err := os.MkdirAll(cache, 0o755); err != nil {
 		return agent.Launch{}, err
 	}
-	env = append(agent.DropEnv(env, DefaultsEnv, HomeEnv, GoCacheEnv), DefaultsEnv+"="+defaults, HomeEnv+"="+home, GoCacheEnv+"="+cache)
+	testDir := filepath.Join("/tmp", testDirName+"-"+strconv.Itoa(os.Getuid()))
+	if err := os.MkdirAll(testDir, 0o700); err != nil {
+		return agent.Launch{}, err
+	}
+	if err := paths.CheckPrivate(testDir); err != nil {
+		return agent.Launch{}, err
+	}
+	env = append(agent.DropEnv(env, DefaultsEnv, HomeEnv, GoCacheEnv, TestDirEnv), DefaultsEnv+"="+defaults, HomeEnv+"="+home, GoCacheEnv+"="+cache, TestDirEnv+"="+testDir)
 	if in.Command != "" {
 		return agent.Launch{Argv: []string{in.Command}, Env: env}, nil
 	}
