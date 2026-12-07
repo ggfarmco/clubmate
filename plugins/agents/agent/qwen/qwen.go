@@ -57,6 +57,8 @@ var (
 		"Bash(go test *)", "Bash(go vet *)", "Bash(go build *)", "Bash(gofmt *)", "Bash(make lint-tests)",
 		"Bash(git status)", "Bash(git status *)", "Bash(git diff)", "Bash(git diff *)", "Bash(git log)", "Bash(git log *)",
 		"Bash(git show *)", "Bash(git add *)", "Bash(git commit *)",
+		"Bash(cd *)", "Bash(pwd)", "Bash(ls)", "Bash(ls *)", "Bash(cat *)", "Bash(head *)", "Bash(tail *)", "Bash(wc *)",
+		"Bash(grep *)", "Bash(rg *)", "Bash(sort)", "Bash(sort *)", "Bash(uniq)", "Bash(uniq *)", "Bash(echo *)", "Bash(unset *)",
 		"mcp__clubmate__agents_rename", "mcp__clubmate__backlog_get", "mcp__clubmate__wiki_search",
 	}
 )
