@@ -165,7 +165,7 @@
         "title": "Set relay path",
         "hidden": true,
         "scope": "app",
-        "description": "Turn the relay path on or off: a second, end-to-end encrypted path for paired phones through the push relay (same URL and cmr_ token as push). With no relay set it signs this Mac up to the Clubmate relay first (relay mode becomes auto, up to 30 s) and fails with the reason when the sign-up fails. The relay path is on by default after the first automatic sign-up unless it was turned off before. Runs only while companion access is on (remote.enable). The first time on makes this Mac's relay key in the login Keychain. User only. Returns the status.",
+        "description": "Turn the relay path on or off: a second, end-to-end encrypted path for paired phones through the push relay (same URL and cmr_ token as push). With no relay set it signs this Mac up to the Clubmate relay first (relay mode becomes auto, up to 30 s) and fails with the reason when the sign-up fails; it then keeps signing up in the background with the usual back-off. The relay path is on by default after the first automatic sign-up unless it was turned off before. Runs only while companion access is on (remote.enable). The first time on makes this Mac's relay key in the login Keychain. User only. Returns the status.",
         "args": {
           "properties": {
             "on": {"type": "boolean", "description": "true turns the relay path on, false turns it off."}
