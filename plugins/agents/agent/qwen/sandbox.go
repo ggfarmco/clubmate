@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -107,8 +108,11 @@ const Profile = `(version 1)
 (allow file-read*
     (subpath (string-append (param "HOME") "/.config/git"))
     (literal (string-append (param "HOME") "/Library/Application Support/go/env"))
-    (subpath (param "STATE"))
+    (subpath (param "QWEN_DIR"))
+    (subpath (param "HOOKS"))
     (subpath (param "VERDICTS")))
+(deny file-read*
+    (literal (string-append (param "HOME") "/.config/git/credentials")))
 `
 
 var (
@@ -127,7 +131,8 @@ type Sandbox struct {
 	Runtime  string
 	Model    string
 	Home     string
-	State    string
+	QwenDir  string
+	Hooks    string
 	Verdicts string
 }
 
@@ -165,7 +170,8 @@ func (b Sandbox) Params() map[string]string {
 		"RUNTIME":             b.Runtime,
 		"MODEL_ADDR":          b.Model,
 		"HOME":                b.Home,
-		"STATE":               b.State,
+		"QWEN_DIR":            b.QwenDir,
+		"HOOKS":               b.Hooks,
 		"VERDICTS":            b.Verdicts,
 	}
 }
@@ -184,7 +190,7 @@ func (b Sandbox) Wrap(profile string, argv []string) []string {
 	return append(out, argv...)
 }
 
-func sandboxFor(ctx context.Context, root, state, qwenHome, modelURL, runtime string, env []string) (Sandbox, error) {
+func sandboxFor(ctx context.Context, root, qwenDir, qwenHome, modelURL, runtime string, env []string) (Sandbox, error) {
 	if _, err := os.Stat(SandboxExec); err != nil {
 		return Sandbox{}, errNoSandbox
 	}
@@ -216,7 +222,8 @@ func sandboxFor(ctx context.Context, root, state, qwenHome, modelURL, runtime st
 		Runtime:  real(runtime),
 		Model:    addr,
 		Home:     real(home),
-		State:    real(state),
+		QwenDir:  real(qwenDir),
+		Hooks:    real(hooksPath(env)),
 		Verdicts: real(envValue(env, VerdictsEnv)),
 	}
 	return b, nil
@@ -285,4 +292,18 @@ func controlNames() string {
 		quoted[i] = regexp.QuoteMeta(name)
 	}
 	return strings.Join(quoted, "|")
+}
+
+func hooksPath(env []string) string {
+	n, err := strconv.Atoi(envValue(env, "GIT_CONFIG_COUNT"))
+	if err != nil {
+		return ""
+	}
+	var path string
+	for i := range n {
+		if strings.EqualFold(envValue(env, fmt.Sprintf("GIT_CONFIG_KEY_%d", i)), "core.hooksPath") {
+			path = envValue(env, fmt.Sprintf("GIT_CONFIG_VALUE_%d", i))
+		}
+	}
+	return path
 }
