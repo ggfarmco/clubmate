@@ -34,7 +34,7 @@ private_dir() {
 cli() {
   local dir="$1"; shift
   env -u CLUBMATE_AGENT_SESSION CLUBMATE_WORKSPACE_ID="$(cat "$dir/workspace" 2>/dev/null || true)" \
-    CLUBMATE_STATE_DIR="$dir/state" CLUBMATE_RUNTIME_DIR="$dir/run" "$(cat "$dir/cli")" "$@"
+    CLUBMATE_STATE_DIR="$dir/state" CLUBMATE_RUNTIME_DIR="$dir/run" CLUBMATE_TEST_MODE=1 "$(cat "$dir/cli")" "$@"
 }
 
 alive() {
@@ -122,7 +122,7 @@ launch() {
   for v in $(env | grep -o '^CLUBMATE_AGENTS_[A-Z_]*\|^CLUBMATE_VOICE_[A-Z_]*\|^HF_HOME\|^UV_CACHE_DIR\|^FAKEAGENT_[A-Z_]*\|^CLUBMATE_TEST_START_HOLD' || true); do passthrough+=(--env "$v=${!v}"); done
   [[ -n "${TEST_APP_REMOTE_LISTEN:-}" ]] && passthrough+=(--env "CLUBMATE_REMOTE_LISTEN=$TEST_APP_REMOTE_LISTEN")
   env -i HOME="$HOME" USER="$USER" LOGNAME="${LOGNAME:-$USER}" PATH="/usr/bin:/bin:/usr/sbin:/sbin" TMPDIR="${TMPDIR:-/tmp}" \
-    open -n -g -j "${envs[@]}" ${passthrough[@]+"${passthrough[@]}"} "$app" --args -ApplePersistenceIgnoreState YES "$@"
+    open -n -g -j --stdout "$dir/app.log" --stderr "$dir/app.log" "${envs[@]}" ${passthrough[@]+"${passthrough[@]}"} "$app" --args -ApplePersistenceIgnoreState YES "$@"
 }
 
 wait_ui() {
@@ -134,8 +134,14 @@ wait_ui() {
 }
 
 open_workspace() {
-  local dir="$1"
-  cli "$dir" --json workspace open "$ROOT" | sed -n 's/.*"id": "\(prj_[a-z0-9]*\)".*/\1/p' > "$dir/workspace"
+  local dir="$1" out=""
+  for _ in $(seq 1 150); do
+    out="$(cli "$dir" --json workspace open "$ROOT")"
+    grep -q '"clients": [1-9]' <<<"$out" && break
+    sleep 0.2
+  done
+  grep -q '"clients": [1-9]' <<<"$out" || { echo "$dir: the app did not connect to the core" >&2; exit 1; }
+  sed -n 's/.*"id": "\(prj_[a-z0-9]*\)".*/\1/p' <<<"$out" > "$dir/workspace"
 }
 
 relaunch() {

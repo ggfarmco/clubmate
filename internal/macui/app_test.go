@@ -106,13 +106,16 @@ func startWith(t *testing.T, name, script string, extra []string, args ...string
 	if os.Getenv("MACUI_DARK") != "" {
 		args = append(args, "-AppleInterfaceStyle", "Dark")
 	}
-	out, err := in.script(env, append([]string{"start", name, app, "--"}, args...)...)
-	require.NoError(t, err, string(out))
 	t.Cleanup(func() {
+		if t.Failed() {
+			in.keepLogs()
+		}
 		if out, err := in.script(nil, "stop", name); err != nil {
 			t.Logf("stop %s: %v %s", name, err, out)
 		}
 	})
+	out, err := in.script(env, append([]string{"start", name, app, "--"}, args...)...)
+	require.NoError(t, err, string(out))
 	var opened struct {
 		ID string `json:"id"`
 	}
@@ -124,6 +127,34 @@ func startWith(t *testing.T, name, script string, extra []string, args ...string
 		return w != nil && strings.HasPrefix(w.Title, "repo ")
 	})
 	return in
+}
+
+func (in *instance) keepLogs() {
+	kept := filepath.Join(root, "build", "mac-ui", "failed", strings.ReplaceAll(in.t.Name(), "/", "_"), in.name)
+	if err := os.RemoveAll(kept); err != nil {
+		in.t.Logf("keep logs: %v", err)
+		return
+	}
+	for _, pattern := range []string{"app.log", "state/core.log*", "state/plugins/*.log*", "state/sessions/*.log*"} {
+		logs, _ := filepath.Glob(filepath.Join(in.dir, pattern))
+		for _, log := range logs {
+			rel, err := filepath.Rel(in.dir, log)
+			if err != nil {
+				continue
+			}
+			data, err := os.ReadFile(log)
+			if err == nil {
+				err = os.MkdirAll(filepath.Join(kept, filepath.Dir(rel)), 0o700)
+			}
+			if err == nil {
+				err = os.WriteFile(filepath.Join(kept, rel), data, 0o600)
+			}
+			if err != nil {
+				in.t.Logf("keep logs: %v", err)
+			}
+		}
+	}
+	in.t.Logf("instance logs kept in %s", kept)
 }
 
 func (in *instance) at(t *testing.T) *instance {
@@ -162,7 +193,7 @@ func cleanEnv() []string {
 
 func (in *instance) command(args ...string) *exec.Cmd {
 	cmd := exec.Command(in.cli, args...)
-	cmd.Env = append(cleanEnv(), "CLUBMATE_STATE_DIR="+in.dir+"/state", "CLUBMATE_RUNTIME_DIR="+in.dir+"/run", "CLUBMATE_WORKSPACE_ID="+in.workspace)
+	cmd.Env = append(cleanEnv(), "CLUBMATE_STATE_DIR="+in.dir+"/state", "CLUBMATE_RUNTIME_DIR="+in.dir+"/run", "CLUBMATE_WORKSPACE_ID="+in.workspace, "CLUBMATE_TEST_MODE=1")
 	return cmd
 }
 
