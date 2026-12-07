@@ -159,5 +159,5 @@ func Valid(s string) bool {
 }
 
 func AgentIDs() []string {
-	return []string{"claude", "codex"}
+	return []string{"claude", "codex", "qwen"}
 }
