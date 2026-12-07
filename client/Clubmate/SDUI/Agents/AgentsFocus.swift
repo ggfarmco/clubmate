@@ -12,24 +12,34 @@ struct AgentsFocus {
     let commands: [Command]
 
     var layout: AgentsLayout {
-        AgentsLayout(main: store.slot(AgentsSection.mainSlot)?.tree, aside: store.asideShown ? store.slot(AgentsSection.asideSlot)?.tree : nil, lastComposer: panes.typedIn, side: side)
+        AgentsLayout(main: store.slot(mainSlot)?.tree, aside: store.asideShown ? store.slot(AgentsSection.asideSlot)?.tree : nil, lastComposer: panes.typedIn, side: side)
+    }
+
+    private var mainSlot: String {
+        guard let part = store.container.active.keysPart, let activity = part.activity, ActivityID.kind(of: activity) == .session else {
+            return store.container.active.parts.lazy.compactMap { $0.activity }.first { ActivityID.kind(of: $0) == .session }.flatMap(store.viewSlot(of:)) ?? AgentsSection.mainSlot
+        }
+        return store.viewSlot(of: activity) ?? AgentsSection.mainSlot
+    }
+
+    private func slot(_ column: AgentsColumn) -> String {
+        column == .main ? mainSlot : column.slot
     }
 
     func apply(_ move: AgentsMove, escape: Bool = false) {
         switch move {
         case .focus(.tree):
             if escape {
-                guard ShellRules.escape(sidebarOnScreen: store.sidebarSlot != nil, in: store.shell).state.keys == .sidebar else { return }
+                guard store.sidebarSlot != nil else { return }
+                store.place = .sidebar
             } else {
                 openDrawer()
             }
             router.request(AgentsSection.sidebarSlot)
         case .focus(.composer(let column)):
-            if store.narrow { store.bring(column.slot) }
-            router.request(column.slot)
+            router.request(slot(column))
         case .focus(.transcript(let column)):
-            if store.narrow { store.bring(column.slot) }
-            router.request(column.slot + AgentsKeys.transcriptSuffix)
+            router.request(slot(column) + AgentsKeys.transcriptSuffix)
         case .note(let text): panes.flash(text)
         case .stay: break
         }
@@ -49,7 +59,7 @@ struct AgentsFocus {
         }
         guard let invocation else { return }
         Task { [store, panes] in
-            if case .failure(let error) = await store.run(invocation) { panes.flash(error.message) }
+            if let error = await store.runShowing(invocation) { panes.flash(error.message) }
         }
     }
 
@@ -60,7 +70,7 @@ struct AgentsFocus {
         if (responder as? NSTextInputClient)?.hasMarkedText() == true { return false }
         if AgentsChord.control(keyCode: event.keyCode, command: flags.contains(.command), control: flags.contains(.control), option: flags.contains(.option), shift: flags.contains(.shift)),
            (responder as? NSTextView)?.isFieldEditor == true, panes.pane != .field || panes.slot != AgentsSection.sidebarSlot + SidebarField.suffix || chord == .column(-1) || chord == .column(1) { return false }
-        if chord == .stepOut, let pane = panes.slot.flatMap({ ShellPane(slot: $0, screen: store.shell.screen) }), !AgentsKeys.steps(pane: pane) { return false }
+        if panes.pane == .terminal || panes.slot?.hasPrefix("part.") == true { return false }
         if chord == .keys {
             panes.keysShown.toggle()
             return true
@@ -108,21 +118,27 @@ struct AgentsFocus {
         default:
             break
         }
-        var running = false
-        if case .composer(running: true, queues: _, steps: _) = panes.pane { running = chord == .stepOut }
-        if let delta = chord.paneStep, stepsSplit(delta, from: place) {
-            store.stepPane(delta)
+        if let direction = walk(chord, from: place, in: layout) {
+            store.walk(direction)
             return true
         }
+        var running = false
+        if case .composer(running: true, queues: _, steps: _) = panes.pane { running = chord == .stepOut }
         apply(AgentsKeys.move(chord, from: place, in: layout), escape: chord == .stepOut)
         if running, StopHint().show() { panes.flash(StopHint.text) }
         return true
     }
 
-    private func stepsSplit(_ delta: Int, from place: AgentsPlace?) -> Bool {
-        guard store.shell.screen == .main, store.shell.visibleSplit != nil else { return false }
-        if panes.slot.flatMap(store.pane(of:)) == .split { return true }
-        return delta > 0 && place?.column == .main
+    private func walk(_ chord: AgentsChord, from place: AgentsPlace?, in layout: AgentsLayout) -> Direction? {
+        switch (chord, place) {
+        case (.tree, nil): .left
+        case (.right, nil): .right
+        case (.tree, .some(let place)) where place.column == .main: .left
+        case (.right, .tree?): .right
+        case (.right, .some(let place)) where place.column == .aside: .right
+        case (.right, .some(let place)) where place.column == .main && !layout.transcripts.contains(.aside) && !layout.composers.contains(.aside): .right
+        default: nil
+        }
     }
 
     private func openDrawer() {
@@ -138,18 +154,7 @@ struct AgentsFocus {
     }
 
     private func column(of responder: NSResponder?) -> AgentsColumn? {
-        [AgentsColumn.main, .aside].first { PaneMarker.holds($0.slot, responder) }
-    }
-}
-
-private extension AgentsChord {
-    var paneStep: Int? {
-        switch self {
-        case .tree: -1
-        case .right: 1
-        case .column(let delta): delta
-        default: nil
-        }
+        [AgentsColumn.main, .aside].first { PaneMarker.holds(slot($0), responder) }
     }
 }
 

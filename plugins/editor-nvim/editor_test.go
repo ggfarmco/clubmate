@@ -894,7 +894,7 @@ func startEditorIn(t *testing.T, s setup) *editor {
 	}
 	e.run(t, "start", nil, nil)
 	main := h.WaitSlot(t, p.ID, mainSlot, func(n sdui.Node) bool { return n.Type == "surface" })
-	h.WaitSlot(t, p.ID, statusSlot, func(n sdui.Node) bool { return contains(n, "badge") || hasText(n, "⌘B chat") })
+	h.WaitSlot(t, p.ID, statusSlot, func(n sdui.Node) bool { return n.Type == "stack" })
 	e.sessionID = main.Props["sessionId"].(string)
 	sess := h.GetSession(t, e.sessionID)
 	assert.Equal(t, "nvim", sess.Title)
@@ -1364,4 +1364,27 @@ func echoCalls[T any](t *testing.T, e *editor, id string, n int) []T {
 		return len(out) >= n
 	})
 	return out
+}
+
+func TestNvimActivityPerWorktree(t *testing.T) {
+	e, wt := startWorktreeEditor(t, setup{idle: true})
+
+	e.run(t, "start", map[string]string{"root": wt}, nil)
+
+	e.h.WaitActivities(t, e.workspaceID, "editor-nvim", restartWait, func(l []contract.Activity) bool {
+		main, _ := testutil.FindActivity(l, "editor-nvim:"+e.repo)
+		feat, _ := testutil.FindActivity(l, "editor-nvim:"+wt)
+		return len(l) == 2 && main.State == contract.StateNotStarted && feat.State == contract.StateRunning &&
+			feat.Kind == contract.ActivityNvim && feat.Root == wt && feat.Title == "feat"
+	})
+}
+
+func TestSuggestNvimOfRootStartedOrNot(t *testing.T) {
+	e, wt := startWorktreeEditor(t, setup{idle: true})
+	e.h.WaitActivities(t, e.workspaceID, "editor-nvim", restartWait, func(l []contract.Activity) bool { return len(l) > 0 })
+
+	var got map[string][]string
+	require.NoError(t, e.h.Client(t).Call(t.Context(), "activities.suggest", map[string]any{"workspace": e.workspaceID, "root": wt}, &got))
+
+	assert.Equal(t, []string{"editor-nvim:" + wt}, got["suggested"])
 }

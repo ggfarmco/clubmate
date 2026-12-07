@@ -514,7 +514,7 @@ func (a *app) openReviewer(ctx context.Context, workspaceID, reviewer, from stri
 		return err
 	}
 	a.setSection(workspaceID, sectionID)
-	return a.host.Focus(ctx, workspaceID, sectionID, mainSlot)
+	return a.host.FocusNode(ctx, workspaceID, sectionID, sessionViewSlot(reviewer), reviewer+"/composer")
 }
 
 func (a *app) reviewCrumb(ctx context.Context, workspaceID string, rec record, h *reviewHead) string {

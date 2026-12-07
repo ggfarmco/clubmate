@@ -19,6 +19,7 @@ func TestOfferCardRunsOnReturn(t *testing.T) {
 	before := in.sessions()
 	in.cm("command", "run", "agents.new", "prompt=Hello")
 	sid := in.added(before).ID
+	in.show(sid)
 	in.eventually("the turn ends", func() bool {
 		for _, s := range in.sessions() {
 			if s.ID == sid {
@@ -45,7 +46,7 @@ func TestOfferCardRunsOnReturn(t *testing.T) {
 
 	in.key("return")
 
-	in.eventually("↩ opens the scratch screen of the worktree", func() bool {
+	in.eventually("↩ opens the nvim of the worktree with the keys", func() bool {
 		return strings.Contains(in.cm("--json", "bus", "read", "ui.screen", "--limit", "1000"), `"scratchRoot":"`+side+`"`)
 	})
 	in.eventually("the card is a used record and the mark is gone", func() bool {
@@ -54,7 +55,7 @@ func TestOfferCardRunsOnReturn(t *testing.T) {
 	})
 }
 
-func TestOfferCardsShowInTheScratchScreenAndTheSplit(t *testing.T) {
+func TestOfferCardsOpenNvimAndTerminalInParts(t *testing.T) {
 	in := start(t, "macui-offer-views", "")
 	side := in.worktree(in.repo, "side", "2026-11-03T10:00:00")
 	file := filepath.Join(side, "notes.txt")
@@ -79,9 +80,9 @@ func TestOfferCardsShowInTheScratchScreenAndTheSplit(t *testing.T) {
 
 	offer(1, "editor_open", "Open notes.txt", map[string]any{"root": side, "path": file, "exists": true})
 
-	in.eventually("the scratch screen shows the worktree's nvim beside the offering session's chat", func() bool {
+	in.eventually("the worktree's nvim opens at the right of the offering session", func() bool {
 		w := in.snapshot().main()
-		return w.label("switch", "scratch") != nil && w.has("editor-nvim.main/surface") && w.hasPrefix(sid+"/composer")
+		return w.surfaceIn(w.partOf("editor-nvim:"+side)) != nil && w.hasPrefix(sid+"/composer")
 	})
 	var nvims []struct {
 		Root    string `json:"root"`
@@ -90,14 +91,13 @@ func TestOfferCardsShowInTheScratchScreenAndTheSplit(t *testing.T) {
 	in.json(&nvims, "command", "run", "editor-nvim.instances")
 	require.Len(t, nvims, 1)
 	assert.Equal(t, side, nvims[0].Root)
-	in.key("cmd+j")
-	in.eventually("the main screen shows the session", func() bool { return in.snapshot().main().label("switch", "main") != nil })
 	before := in.terminalList()
 	in.cm("command", "run", "terminals.new", "root="+side)
 	made := in.terminalAdded(before)
 	offer(2, "terminal_new", "Show the terminal", map[string]any{"root": side, "terminal": made.ID})
 
-	in.eventually("the not selected terminal shows in the split with the keys", func() bool {
-		return in.snapshot().main().label("switch", "main") != nil && in.splitHolds("terminal:"+made.ID) && in.terminalHasKeys(made.Session)
+	in.eventually("the offered terminal shows in the part with the keys", func() bool {
+		k := in.snapshot().main().keysPart()
+		return k != nil && k.Label == "terminals:"+made.ID
 	})
 }

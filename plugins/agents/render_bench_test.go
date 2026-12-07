@@ -241,3 +241,19 @@ func BenchmarkRenderLargeWorkspace(b *testing.B) {
 		frame(b, func() error { a.suspendIdle(time.Hour); return nil })
 	})
 }
+
+func BenchmarkRenderSessionViews(b *testing.B) {
+	s := benchSession(b, 60)
+	for _, n := range []int{1, 4} {
+		b.Run(strconv.Itoa(n)+" views", func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				for range n {
+					if _, err := json.Marshal(mainView(benchScreen(s))); err != nil {
+						b.Fatal(err)
+					}
+				}
+			}
+		})
+	}
+}

@@ -290,6 +290,7 @@ func (a *app) drawnEvent(ctx context.Context, ev pluginsdk.UIEvent) error {
 
 func (a *app) renderWorkspace(ctx context.Context, workspace string) error {
 	triggers := a.registry.InWorkspace(workspace)
+	a.publishActivities(ctx, workspace, triggers)
 	current, selected, err := automation.HelpSelection(ctx, a.host, workspace, triggers)
 	if err != nil {
 		return fmt.Errorf("render %s: %w", workspace, err)

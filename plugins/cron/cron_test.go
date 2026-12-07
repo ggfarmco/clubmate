@@ -17,6 +17,7 @@ import (
 
 	isdui "clubmate/internal/sdui"
 	"clubmate/internal/testutil"
+	"clubmate/pkg/contract"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/internal/automation"
 )
@@ -854,4 +855,20 @@ func TestShowLogOfAStaleIDOpensTheShownJob(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, found)
 	assert.JSONEq(t, `"`+added.ID+`"`, string(stored))
+}
+
+func TestJobsPublishedAsActivities(t *testing.T) {
+	f := newFixture(t)
+	var added job
+	require.NoError(t, f.run(t, "cron.add", ping(nil), &added))
+	id := "cron:job/" + added.ID
+	f.h.WaitActivities(t, f.workspace, "cron", restartWait, func(l []contract.Activity) bool {
+		a, ok := testutil.FindActivity(l, id)
+		return ok && a.Title == "ping" && a.Kind == contract.ActivityPage
+	})
+	f.h.WaitRowActivity(t, f.workspace, "cron.sidebar", id)
+
+	require.NoError(t, f.run(t, "cron.delete", map[string]any{"id": added.ID}, nil))
+
+	f.h.WaitActivities(t, f.workspace, "cron", restartWait, func(l []contract.Activity) bool { return len(l) == 0 })
 }

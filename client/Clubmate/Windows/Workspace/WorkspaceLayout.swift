@@ -9,9 +9,7 @@ struct WorkspaceLayout: View {
     let section: String
     @Binding var rowWidth: CGFloat
 
-    @State private var tourWidth: Double?
     @State private var sidebarLive: CGFloat = 0
-    @State private var askAsideWidth: Double?
 
     @Environment(AppModel.self) private var app
     @Environment(WindowRouter.self) private var windows
@@ -24,12 +22,10 @@ struct WorkspaceLayout: View {
     var body: some View {
         let side = app.settings.sidebarSide
         let sidebar = store.sidebarSlot
-        let column = store.columnSlot
-        let stacked = column != nil && ChatColumn.stacksChat(width: Double(rowWidth))
         let drawer = store.sidebarDrawer
         let gap = gap
         VStack(spacing: 0) {
-            panes(sidebar: drawer ? nil : sidebar, column: column, stacked: stacked, side: side)
+            panes(sidebar: drawer ? nil : sidebar, side: side)
                 .padding(gap)
                 .frame(minWidth: 0, maxWidth: .infinity)
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { [store] width in
@@ -46,7 +42,7 @@ struct WorkspaceLayout: View {
                     .accessibilityHidden(true)
                 }
                 .background {
-                    if section == CodeSection.id, store.isOpen(CodeSection.reviewSlot) {
+                    if store.isOpen(CodeSection.reviewSlot) {
                         SlotPane(store: store, slot: CodeSection.reviewSlot)
                             .frame(width: 0, height: 0)
                             .clipped()
@@ -79,7 +75,7 @@ struct WorkspaceLayout: View {
                     newFolders: app.newFolders(store.workspaceID).map { URL(fileURLWithPath: $0.path).lastPathComponent },
                     seenFolders: { [app, store] in app.markFoldersSeen(store.workspaceID) },
                     pairPhone: pairPhone,
-                    slotShown: store.hasSlot(statusSlot)
+                    slotShown: store.slot(statusSlot).map { $0.tree.type != "stack" || !$0.tree.children.isEmpty } ?? false
                 ) { [app] in
                     app.retry()
                 } awakeSettings: { [app, openSettings] in
@@ -152,30 +148,37 @@ struct WorkspaceLayout: View {
         }
     }
 
-    private func panes(sidebar: String?, column: String?, stacked: Bool, side: SidebarSide) -> some View {
-        let content = stacked ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
-        return HStack(spacing: 0) {
+    private func panes(sidebar: String?, side: SidebarSide) -> some View {
+        HStack(spacing: 0) {
             if let sidebar, side == .left {
                 SidebarPane(store: store, slot: sidebar, side: .left, lights: !fullScreen)
                     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { sidebarLive = $0 }
             }
-            if let sidebar, side == .right, !stacked {
-                mainPane
+            VStack(spacing: gap) {
+                TabBar(store: store, lights: !sidebarLeads && !fullScreen, showSidebar: showSidebar) { [session] note in session?.flash(note) }
+                LayoutView(store: store) { [session] note in session?.flash(note) }
+                    .environment(\.documentFind, mainFind)
+                    .keyMonitor(active: pageFindActive, handle: handlePageFind)
+                    .overlay(alignment: .top) {
+                        if let failure = store.failure { BannerLabel(text: failure, edge: .bottom) }
+                    }
+                    .frame(maxHeight: .infinity)
+            }
+            .frame(maxWidth: .infinity)
+            if let sidebar, side == .right {
                 SidebarPane(store: store, slot: sidebar, side: .right)
                     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { sidebarLive = $0 }
-                chatColumn(column, stacked: false)
-            } else {
-                content {
-                    mainPane
-                    chatColumn(column, stacked: stacked)
-                }
-                if let sidebar, side == .right {
-                    SidebarPane(store: store, slot: sidebar, side: .right)
-                        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { sidebarLive = $0 }
-                }
             }
         }
-        .modifier(ScratchMarker(shown: store.shell.screen == .scratch))
+    }
+
+    private var session: WorkspaceSession? {
+        app.sessions.existing(store.workspaceID)
+    }
+
+    private var showSidebar: (() -> Void)? {
+        guard store.sidebarSlot == nil || store.sidebarDrawer, store.togglesSidebar else { return nil }
+        return { [store] in store.toggleSidebar() }
     }
 
     private var agentsFocus: AgentsFocus? {
@@ -186,117 +189,6 @@ struct WorkspaceLayout: View {
     private var pairPhone: (() -> Void)? {
         guard app.remoteDevices.status?.companion?.state == .dismissed, let window = windows.window(holding: store.workspaceID) else { return nil }
         return { [app] in Task { await app.remoteDevices.pair(in: window) } }
-    }
-
-    @ViewBuilder private func chatColumn(_ slot: String?, stacked: Bool) -> some View {
-        if let slot {
-            ChatColumnView(store: store, slot: slot, stacked: stacked, width: columnWidth(limit: Double(columnLimit)), limit: columnLimit) { [store] width in
-                store.columnWidth = width
-            }
-        }
-    }
-
-    private var mainPane: some View {
-        let narrow = store.narrow && store.shell.screen == .main
-        let split = narrow && !store.splitCovers ? nil : shownSplit
-        let covered = narrow && split != nil
-        let full = covered || split.map { SplitLayout.fullWidth($0, area: Double(mainWidth)) } ?? false
-        let header = store.slot("\(section).main")?.tree.leadingHeader
-        let lights = !sidebarLeads && !fullScreen
-        let row = narrow ? AnyLayout(ZStackLayout()) : AnyLayout(HStackLayout(spacing: 0))
-        let cards = gap > 0
-        return VStack(spacing: 0) {
-            if !covered, full {
-                paneHeader(lights: lights)
-            }
-            row {
-                if narrow || !full {
-                    VStack(spacing: 0) {
-                        if !covered, !full, header == nil {
-                            paneHeader(lights: lights)
-                        }
-                        mainContent
-                            .environment(\.headerLeadingInset, header != nil && lights ? WindowLights.inset - theme.gutter : 0)
-                            .environment(\.headerAccessory, header.map { HeaderAccessory(node: $0, screenSwitch: screenSwitch) })
-                            .background(PaneMarker(slot: "\(section).main"))
-                            .environment(\.chatColumnShown, store.columnShown)
-                            .environment(\.documentFind, mainFind)
-                            .environment(\.guidePaneShown, guidePaneShown)
-                            .environment(\.headerDragsWindow, true)
-                            .keyMonitor(active: pageFindActive, handle: handlePageFind)
-                            .modifier(MainFocus(store: store, slot: "\(section).main"))
-                            .overlay(alignment: .top) {
-                                if let failure = store.failure { BannerLabel(text: failure, edge: .bottom) }
-                            }
-                            .frame(maxHeight: .infinity)
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(theme.background, ignoresSafeAreaEdges: [])
-                    .paneCard(cards && !full)
-                    .offset(x: covered ? rowWidth : 0)
-                    .opacity(covered ? 0 : 1)
-                    .allowsHitTesting(!covered)
-                    .accessibilityHidden(covered)
-                    .environment(\.paneCovered, covered)
-                }
-                if let split {
-                    SplitPane(store: store, content: split, full: full, width: splitWidth(split), limit: CGFloat(SplitLayout.limit(split, area: Double(mainWidth))), title: store.splitTitle(split), lights: covered && lights) { [store] width in
-                        switch split {
-                        case .askPage: askAsideWidth = width
-                        case .tour: tourWidth = width
-                        case .aside: store.asideWidth = width
-                        default:
-                            var next = store.shell
-                            next.splitWidth = width
-                            store.shell = next
-                        }
-                    }
-                }
-            }
-        }
-        .background(full ? theme.background : .clear, ignoresSafeAreaEdges: [])
-        .paneCard(cards && full)
-    }
-
-    @ViewBuilder private var mainContent: some View {
-        let slot = "\(section).main"
-        if section == CodeSection.id, let state = ProcessPane(store.slot(slot)?.tree) {
-            PaneStateView(text: state.text, action: state.action, running: state.action == nil, keyed: processKeyed) { [store] in
-                Task { _ = await store.send(UIEvent(workspaceId: store.workspaceID, slot: slot, nodeId: ProcessPane.restart, action: ProcessPane.restart)) }
-            }
-            .simultaneousGesture(TapGesture().onEnded { [store] in store.rememberFocus(slot) })
-        } else {
-            SlotPane(store: store, slot: slot)
-        }
-    }
-
-    private var processKeyed: Bool {
-        store.shell.keys == (store.shell.screen == .scratch ? .scratchEditor : .main)
-            && app.sessions.existing(store.workspaceID)?.overlay == nil && store.popup == nil
-    }
-
-    @ViewBuilder private func paneHeader(lights: Bool) -> some View {
-        if let root = store.scratchColumnRoot {
-            PaneHeader(title: "nvim", icon: "chevron.left.forwardslash.chevron.right", worktree: store.worktreeName(root), lights: lights, screen: screenSwitch)
-        } else {
-            PaneHeader(title: sectionTitle, lights: lights, screen: screenSwitch)
-        }
-    }
-
-    private var shownSplit: SplitContent? {
-        guard let split = store.splitShown else { return nil }
-        if case .tour = split, !GuideTour.asideVisible(shown: true, aside: asideTree, main: Double(mainWidth)) { return nil }
-        return split
-    }
-
-    private func splitWidth(_ split: SplitContent) -> CGFloat {
-        let saved: Double? = switch split {
-        case .askPage: askAsideWidth
-        case .tour: tourWidth
-        case .aside: store.asideWidth
-        default: store.shell.splitWidth
-        }
-        return CGFloat(SplitLayout.width(split, area: Double(mainWidth), saved: saved))
     }
 
     private var gap: CGFloat {
@@ -328,11 +220,6 @@ struct WorkspaceLayout: View {
         )
     }
 
-    private var screenSwitch: ScreenSwitch {
-        let session = app.sessions.existing(store.workspaceID)
-        return ScreenSwitch(screen: store.shell.screen, enabled: session?.scratchEnabled == true) { session?.toggleScratch() }
-    }
-
     private var dockWorkspace: DockWorkspace {
         let window = windows.window(holding: store.workspaceID)
         let others = (window.flatMap { windows.window($0)?.workspaces } ?? []).filter { $0 != store.workspaceID }
@@ -345,7 +232,7 @@ struct WorkspaceLayout: View {
     }
 
     private var statusSlot: String {
-        "\(StatusLine.keysPlugin(store.shell)).status"
+        "\(StatusLine.keysPlugin(place: store.place, picked: store.pickedPlugin, keysActivity: store.container.active.keysPart?.activity)).status"
     }
 
     private var needYou: Int {
@@ -371,7 +258,7 @@ struct WorkspaceLayout: View {
     private var pageFindActive: Bool {
         guard let session = app.sessions.existing(store.workspaceID), session.overlay == nil else { return false }
         guard store.popup == nil || session.popupPoppedOut || session.popupHidden else { return false }
-        return store.slot("\(section).main")?.tree.hasPageDocument == true
+        return keysSlot.flatMap { store.slot($0)?.tree.hasPageDocument } == true
     }
 
     private func handlePageFind(_ event: NSEvent) -> Bool {
@@ -382,14 +269,15 @@ struct WorkspaceLayout: View {
             command: flags.contains(.command), control: flags.contains(.control), option: flags.contains(.option), shift: flags.contains(.shift),
             finding: find.visible
         )
-        if key != .find, !Self.focusIn("\(section).main", event.window) { return false }
+        guard let slot = keysSlot else { return false }
+        if key != .find, !Self.focusIn(slot, event.window) { return false }
         switch key {
         case .find: find.show()
         case .findNext: Task { await find.next() }
         case .findPrevious: Task { await find.previous() }
         case .closeFind:
             find.hide()
-            router?.request("\(section).main")
+            router?.request(slot)
         default: return false
         }
         return true
@@ -402,34 +290,13 @@ struct WorkspaceLayout: View {
         return PaneMarker.holds(slot, responder)
     }
 
-    private var mainWidth: CGFloat {
-        let sidebar = store.sidebarSlot == nil || store.sidebarDrawer ? 0 : sidebarWidth
-        return max(0, rowWidth - 2 * gap - sidebar)
-    }
-
-    private var asideTree: SDUINode? {
-        store.slot(AgentsSection.asideSlot)?.tree
-    }
-
-    private var guidePaneShown: Bool {
-        GuideTour.paneShown(shown: store.asideShown, aside: asideTree, main: Double(mainWidth))
-    }
-
-    private var columnLimit: CGFloat {
-        rowWidth > 0 ? rowWidth / 2 : 640
-    }
-
-    private func columnWidth(limit: Double) -> CGFloat {
-        CGFloat(ChatColumn.width(saved: store.columnWidth, limit: limit))
-    }
-
-    private var editorWidth: Double {
-        CodeSection.editorWidth(row: Double(rowWidth), rail: 0, column: store.columnShown ? Double(columnWidth(limit: Double(columnLimit))) : nil)
+    private var keysSlot: String? {
+        store.container.active.keysPart.flatMap { $0.activity.flatMap(store.viewSlot(of:)) }
     }
 
     private var reviewLayout: String? {
-        guard rowWidth > 0, section == CodeSection.id, store.connected, store.hasSlot(CodeSection.reviewSlot) else { return nil }
-        return CodeSection.reviewLayout(width: editorWidth)
+        guard rowWidth > 0, store.connected, store.hasSlot(CodeSection.reviewSlot) else { return nil }
+        return CodeSection.reviewLayout(width: Double(rowWidth))
     }
 
     private var voice: VoiceController? {
@@ -443,16 +310,6 @@ struct WorkspaceLayout: View {
         case .connecting: .connecting
         case .reconnecting(let attempt): .reconnecting(attempt: attempt)
         case .failed(let message): .failed(message)
-        }
-    }
-}
-
-private struct ScratchMarker: ViewModifier {
-    let shown: Bool
-
-    func body(content: Content) -> some View {
-        content.background {
-            if shown { Color.clear.testNode("shell.scratch", role: "screen") }
         }
     }
 }

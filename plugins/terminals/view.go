@@ -13,6 +13,7 @@ const idleAfter = time.Minute
 
 type terminal struct {
 	ID       string
+	Activity string
 	Title    string
 	State    contract.SessionState
 	ExitCode *int
@@ -23,7 +24,7 @@ type terminal struct {
 func sidebarView(terminals []terminal, selected string, now time.Time) sdui.Node {
 	items := make([]sdui.Item, 0, len(terminals))
 	for _, t := range terminals {
-		items = append(items, sdui.Item{ID: t.ID, Label: t.Title, Detail: detail(t, now), Badge: badge(t)})
+		items = append(items, sdui.Item{ID: t.ID, Label: t.Title, Detail: detail(t, now), Badge: badge(t), Activity: t.Activity})
 	}
 	var body sdui.Node
 	if len(items) == 0 {

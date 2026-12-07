@@ -1834,7 +1834,7 @@ func TestRevealSelectsTheSessionAndFocusesAgents(t *testing.T) {
 	require.NoError(t, f.run(t, workspace, "agents.reveal", map[string]any{"session": first}, nil))
 
 	f.h.WaitSlot(t, workspace, "agents.sidebar", func(n sdui.Node) bool { return cardsOf(n, "tree")[0].Props["selected"] == first })
-	waitFocus(t, c, "agents", "agents.main", first+"/composer")
+	waitFocus(t, c, "agents", "agents.view/session/"+first, first+"/composer")
 }
 
 func TestRevealAndStepRefuseAnAgentSession(t *testing.T) {
@@ -1845,7 +1845,7 @@ func TestRevealAndStepRefuseAnAgentSession(t *testing.T) {
 	require.NoError(t, c.Call(t.Context(), "ui.subscribe", map[string]string{"workspaceId": workspace}, nil))
 	first := f.newSession(t, workspace)
 	second := f.newSession(t, workspace)
-	waitFocus(t, c, "agents", "agents.main", second+"/composer")
+	waitFocus(t, c, "agents", "agents.view/session/"+second, second+"/composer")
 
 	asCaller := func(command string, args map[string]any) error {
 		return c.Call(t.Context(), "command.run", map[string]any{"id": command, "workspaceId": workspace, "args": args, "caller": second}, nil)
@@ -1871,7 +1871,7 @@ func TestSelectCommandSelectsWithoutFocus(t *testing.T) {
 	require.NoError(t, c.Call(t.Context(), "ui.subscribe", map[string]string{"workspaceId": workspace}, nil))
 	first := f.newSession(t, workspace)
 	second := f.newSession(t, workspace)
-	waitFocus(t, c, "agents", "agents.main", second+"/composer")
+	waitFocus(t, c, "agents", "agents.view/session/"+second, second+"/composer")
 	require.Error(t, f.runAs(t, workspace, second, "agents.select", map[string]any{"session": first}, nil))
 
 	require.NoError(t, f.run(t, workspace, "agents.select", map[string]any{"session": first}, nil))
@@ -1887,7 +1887,7 @@ func TestSelectCommandSelectsWithoutFocus(t *testing.T) {
 	}, testutil.Timeout(300*time.Millisecond))
 }
 
-func TestNewFromTheAppFocusesItsPrompt(t *testing.T) {
+func TestFocusGoesToViewSlot(t *testing.T) {
 	t.Parallel()
 	f := start(t, nil)
 	workspace := f.workspace(t, newRepo(t))
@@ -1898,10 +1898,10 @@ func TestNewFromTheAppFocusesItsPrompt(t *testing.T) {
 	second := f.newSession(t, workspace)
 
 	f.h.WaitSlot(t, workspace, "agents.sidebar", func(n sdui.Node) bool { return cardsOf(n, "tree")[0].Props["selected"] == second })
-	waitFocus(t, c, "agents", "agents.main", second+"/composer")
+	waitFocus(t, c, "agents", "agents.view/session/"+second, second+"/composer")
 }
 
-func TestStepWalksTheShownSessionsAround(t *testing.T) {
+func TestStepRepliesSessionWithoutSelecting(t *testing.T) {
 	t.Parallel()
 	f := start(t, nil)
 	workspace := f.workspace(t, newRepo(t))
@@ -1922,16 +1922,61 @@ func TestStepWalksTheShownSessionsAround(t *testing.T) {
 		return len(order) == 3 && tree.Props["selected"] == last
 	})
 	at := slices.Index(order, last)
-	selects := func(by int, want string) {
-		require.NoError(t, f.run(t, workspace, "agents.step", map[string]any{"by": by}, nil))
-		f.h.WaitSlot(t, workspace, "agents.sidebar", func(n sdui.Node) bool { return cardsOf(n, "tree")[0].Props["selected"] == want })
+	step := func(by int) string {
+		var got struct {
+			Session string `json:"session"`
+		}
+		require.NoError(t, f.run(t, workspace, "agents.step", map[string]any{"by": by}, &got))
+		return got.Session
 	}
 
-	selects(1, order[(at+1)%3])
-	selects(-2, order[(at+2)%3])
+	assert.Equal(t, order[(at+1)%3], step(1))
+	assert.Equal(t, order[(at+2)%3], step(-1))
+	assert.Contains(t, f.slotTree(t, workspace, "agents.sidebar"), `"selected":"`+last+`"`)
 }
 
-func TestTreeChordOpensTheNumberedRow(t *testing.T) {
+func TestStepGoesOnFromTheSessionViewWithKeys(t *testing.T) {
+	t.Parallel()
+	f := start(t, nil)
+	workspace := f.workspace(t, newRepo(t))
+	first := f.newSession(t, workspace)
+	f.newSession(t, workspace)
+	third := f.newSession(t, workspace)
+	order := f.sidebarOrder(t, workspace, 3)
+	f.views(t, workspace, "session/"+first, "session/"+first, "session/"+third)
+	f.h.WaitSlot(t, workspace, "agents.view/session/"+first, showsSession(first))
+	at := slices.Index(order, first)
+	var got struct {
+		Session string `json:"session"`
+	}
+
+	require.NoError(t, f.run(t, workspace, "agents.step", map[string]any{"by": 1}, &got))
+
+	assert.Equal(t, order[(at+1)%3], got.Session)
+}
+
+func TestTreeSelectionFollowsViewsKeys(t *testing.T) {
+	t.Parallel()
+	f := start(t, nil)
+	workspace := f.workspace(t, newRepo(t))
+	first := f.newSession(t, workspace)
+	second := f.newSession(t, workspace)
+	selected := func(want string) {
+		f.h.WaitSlot(t, workspace, "agents.sidebar", func(n sdui.Node) bool {
+			trees := cardsOf(n, "tree")
+			return len(trees) > 0 && trees[0].Props["selected"] == want
+		})
+	}
+	selected(second)
+
+	f.views(t, workspace, "session/"+first, "session/"+first, "session/"+second)
+	selected(first)
+
+	require.NoError(t, f.h.Client(t).Call(t.Context(), "ui.screen.set", map[string]any{"workspaceId": workspace, "views": []string{"agents:session/" + first}, "viewsKeys": "editor-nvim:/r"}, nil))
+	selected(second)
+}
+
+func TestJumpRepliesNumberedRowWithoutSelecting(t *testing.T) {
 	t.Parallel()
 	f := start(t, nil)
 	workspace := f.workspace(t, newRepo(t))
@@ -1939,29 +1984,34 @@ func TestTreeChordOpensTheNumberedRow(t *testing.T) {
 	first := f.newSession(t, workspace)
 	second := f.newSession(t, workspace)
 	f.h.WaitSlot(t, workspace, "agents.sidebar", func(n sdui.Node) bool { return cardsOf(n, "tree")[0].Props["selected"] == second })
+	number := f.sidebarItem(t, workspace, first).Number
+	var got struct {
+		Session string `json:"session"`
+	}
 
-	f.h.Event(t, workspace, "agents.sidebar", "sessions", "jump", 1)
+	require.NoError(t, f.run(t, workspace, "agents.jump", map[string]any{"n": number}, &got))
 
-	f.h.WaitSlot(t, workspace, "agents.sidebar", func(n sdui.Node) bool { return cardsOf(n, "tree")[0].Props["selected"] == first })
+	assert.Equal(t, first, got.Session)
+	assert.Contains(t, f.slotTree(t, workspace, "agents.sidebar"), `"selected":"`+second+`"`)
 }
 
 func TestLastSessionSurvivesAPluginRestart(t *testing.T) {
 	t.Parallel()
 	f := start(t, nil)
 	workspace := f.workspace(t, newRepo(t))
-	require.NoError(t, f.h.Client(t).Call(t.Context(), "ui.subscribe", map[string]string{"workspaceId": workspace}, nil))
 	first := f.newSession(t, workspace)
 	second := f.newSession(t, workspace)
-	f.h.WaitSlot(t, workspace, "agents.sidebar", func(n sdui.Node) bool { return cardsOf(n, "tree")[0].Props["selected"] == second })
+	f.views(t, workspace, "session/"+first, "session/"+first, "session/"+second)
+	f.views(t, workspace, "session/"+second, "session/"+first, "session/"+second)
 	require.Error(t, f.runAs(t, workspace, second, "agents.last", map[string]any{}, nil))
 
 	f.restartPlugin(t, workspace)
 
-	require.NoError(t, f.run(t, workspace, "agents.last", map[string]any{}, nil))
-	f.h.WaitSlot(t, workspace, "agents.sidebar", func(n sdui.Node) bool {
-		trees := cardsOf(n, "tree")
-		return len(trees) > 0 && trees[0].Props["selected"] == first
-	})
+	var got struct {
+		Session string `json:"session"`
+	}
+	require.NoError(t, f.run(t, workspace, "agents.last", map[string]any{}, &got))
+	assert.Equal(t, first, got.Session)
 }
 
 func TestNewFromThePhoneKeepsTheMacSelection(t *testing.T) {

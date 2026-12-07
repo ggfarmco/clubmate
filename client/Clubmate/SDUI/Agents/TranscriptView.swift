@@ -37,7 +37,7 @@ struct TranscriptNodeView: View {
 
     private var docked: SDUINode? {
         guard let agentsFocus, let column else { return nil }
-        return TranscriptBlocks.docked(in: agentsFocus.store.slot(column.slot)?.tree)
+        return TranscriptBlocks.docked(in: agentsFocus.store.slot(focusSlot ?? column.slot)?.tree)
     }
 
     private var reachedFromPrompt: String? {
@@ -168,7 +168,7 @@ struct TranscriptNodeView: View {
         .keyMonitor(active: reading, fallback: true, handle: read)
         .keyMonitor(active: reading, handle: copy)
         .onChange(of: router?.pending, initial: true) {
-            guard let column, router?.take(column.slot + AgentsKeys.transcriptSuffix) == true else { return }
+            guard let column, router?.take((focusSlot ?? column.slot) + AgentsKeys.transcriptSuffix) == true else { return }
             focused = true
         }
         .onChange(of: reading, initial: true) { _, reading in
@@ -230,7 +230,7 @@ struct TranscriptNodeView: View {
             reveal(to)
         case .press(let id):
             if id == docked?.id {
-                router?.request(column.slot + AgentsKeys.cardSuffix)
+                router?.request((focusSlot ?? column.slot) + AgentsKeys.cardSuffix)
             } else if let button = node.transcriptChild(id), button.type == "button" {
                 dispatch(button, .click)
             } else if let card = node.transcriptChild(id), card.type == "toolOffer", let agentsFocus {

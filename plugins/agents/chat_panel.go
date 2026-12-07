@@ -590,12 +590,20 @@ func (a *app) shownChips(workspaceID string, cc chatContext, rec record, branch 
 	})
 }
 
-func (a *app) panelChips(ctx context.Context, ev pluginsdk.UIEvent, rec record, shown bool) []contextChip {
-	if !chatSlot(ev.Slot) {
-		return nil
+func (a *app) chipContext(ctx context.Context, ev pluginsdk.UIEvent, rec record) (chatContext, bool) {
+	if chatSlot(ev.Slot) {
+		cc, err := a.chatContextFor(ctx, ev.WorkspaceID, ev.Slot)
+		return cc, err == nil
 	}
-	cc, err := a.chatContextFor(ctx, ev.WorkspaceID, ev.Slot)
-	if err != nil {
+	if kind, _, ok := parseViewSlot(ev.Slot); ok && kind == contract.ActivitySession {
+		return viewChatContext(a.shownScreen(ev.WorkspaceID), rec.Worktree)
+	}
+	return chatContext{}, false
+}
+
+func (a *app) panelChips(ctx context.Context, ev pluginsdk.UIEvent, rec record, shown bool) []contextChip {
+	cc, ok := a.chipContext(ctx, ev, rec)
+	if !ok {
 		return nil
 	}
 	if shown {

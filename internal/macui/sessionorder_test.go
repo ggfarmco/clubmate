@@ -23,10 +23,11 @@ func TestSessionsTreeHoldsNewRowsUnderThePointer(t *testing.T) {
 	}
 	asker := spawn("Hello", "done")
 	other := spawn("Hello again", "done")
-	in.cm("ui", "event", "--workspace="+in.workspace, "--slot=agents.sidebar", "--node=sessions", "--action=select", `--value="`+other+`"`)
+	in.pointer("click", "sessions#"+other)
 	in.eventually("the other session is picked", func() bool { return in.selected("sessions#" + other) })
 
 	in.pointer("hover", "sessions#"+other)
+	in.eventually("the list holds changes under the pointer", func() bool { return in.snapshot().main().has("agents.sidebar.holding") })
 	in.cm("command", "run", "agents.prompt", "session="+asker, "text=Wait now")
 	in.eventually("the pill counts the held inbox copy", func() bool {
 		pill := in.snapshot().main().node("sessions.hold")

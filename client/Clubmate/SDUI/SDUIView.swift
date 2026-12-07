@@ -95,6 +95,7 @@ final class FocusRouter {
     private(set) var pending: FocusTarget?
     @ObservationIgnored private var serial = 0
     @ObservationIgnored var main: String?
+    @ObservationIgnored var mainSlot: (() -> String?)?
 
     static let nodeWait = Duration.milliseconds(1500)
 
@@ -111,9 +112,8 @@ final class FocusRouter {
     }
 
     func requestMain(from slot: String) {
-        guard let dot = slot.lastIndex(of: ".") else { return }
-        let main = slot.hasSuffix(".sidebar") ? self.main : nil
-        request((main ?? String(slot[..<dot])) + ".main")
+        guard let main = mainSlot?() ?? main else { return }
+        request(main)
     }
 
     func take(_ slot: String, node: String? = nil) -> Bool {
@@ -233,13 +233,16 @@ extension EnvironmentValues {
         set { self[SidebarSlotKey.self] = newValue }
     }
 
-    @Entry var sidebarRowPicked: ((String) -> Void)?
-    @Entry var sidebarRowSplit: ((String) -> Void)?
-    @Entry var sidebarSplit: ((SplitContent) -> Void)?
+    @Entry var sidebarRowPicked: ((String, String?) -> Void)?
+    @Entry var sidebarRowDrag: ((String) -> NSItemProvider)?
     @Entry var sidebarTerminals: SidebarTerminals?
     @Entry var headerDragsWindow = false
     @Entry var headerLeadingInset: CGFloat = 0
-    @Entry var headerAccessory: HeaderAccessory?
+    @Entry var sduiHeaderPlace = SDUIHeaderPlace.inline
+}
+
+enum SDUIHeaderPlace {
+    case inline, hoisted, bar
 }
 
 struct SDUIView: View, Equatable {

@@ -19,6 +19,7 @@ func (in *instance) doneWithOpenItems(prompt string) string {
 		Session string `json:"session"`
 	}
 	in.json(&spawned, "agent", "spawn", prompt)
+	in.show(spawned.Session)
 	in.eventually(prompt+" is done", func() bool {
 		for _, s := range in.sessions() {
 			if s.ID == spawned.Session {

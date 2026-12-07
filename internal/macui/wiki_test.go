@@ -15,6 +15,21 @@ import (
 	"clubmate/internal/testutil"
 )
 
+func (in *instance) showWikiPage(page string) {
+	in.t.Helper()
+	in.focusPlugin("wiki", "wiki.sidebar")
+	row := func() *element {
+		return in.snapshot().main().find(func(e element) bool { return strings.HasPrefix(e.ID, "pages#") && strings.HasSuffix(e.ID, "/"+page) })
+	}
+	in.eventually("the page is listed", func() bool { return row() != nil })
+	in.pointer("click", row().ID)
+	in.eventually("the page shows in a part", func() bool {
+		return in.snapshot().main().find(func(e element) bool {
+			return strings.HasPrefix(e.ID, "part#") && !strings.Contains(e.ID, "/") && strings.HasPrefix(e.Label, "wiki:")
+		}) != nil
+	})
+}
+
 func TestWikiAgentNotesFoldHistoryKeyAndRestoreConfirm(t *testing.T) {
 	in := start(t, "macui-wiki", "")
 	write := func(page, content string) {
@@ -72,7 +87,7 @@ func TestWikiMarginAllChangesOpensHistory(t *testing.T) {
 		require.NoError(t, err)
 		in.cm("command", "run", "wiki.write", "--args", string(args))
 	}
-	in.focusPlugin("wiki", "wiki.sidebar")
+	in.showWikiPage("a.md")
 	var page *element
 	in.eventually("the page shows at 1280", func() bool {
 		page = in.snapshotAt("1280x800").main().find(func(e element) bool { return e.ID == "page" })
@@ -91,7 +106,7 @@ func TestWikiPageFindOpensOnCmdFAndEscClosesIt(t *testing.T) {
 	args, err := json.Marshal(map[string]string{"page": "a.md", "content": "# A\n\nThe fox and the fox.\n", "summary": "seed"})
 	require.NoError(t, err)
 	in.cm("command", "run", "wiki.write", "--args", string(args))
-	in.focusPlugin("wiki", "wiki.sidebar")
+	in.showWikiPage("a.md")
 	in.eventually("the page shows", func() bool { return in.snapshot().main().has("page") })
 
 	findFocused := func() bool { w := in.snapshot().key(); return w != nil && w.Focus == "page" && w.Responder == "NSTextView" }
@@ -117,7 +132,7 @@ func TestWikiChatPanelOpensOnPickerThenOnThePick(t *testing.T) {
 		Session string `json:"session"`
 	}
 	in.json(&spawned, "agent", "spawn", "Hello")
-	in.focusPlugin("wiki", "wiki.sidebar")
+	in.showWikiPage("a.md")
 	var page *element
 	in.eventually("the page shows at 1280", func() bool {
 		page = in.snapshotAt("1280x800").main().find(func(e element) bool { return e.ID == "page" })
@@ -248,7 +263,7 @@ func TestChatPickerFilterTakesN(t *testing.T) {
 		}
 		return len(titles) == len(prompts) && !slices.ContainsFunc(prompts, func(p string) bool { return !slices.Contains(titles, p) })
 	})
-	in.focusPlugin("wiki", "wiki.sidebar")
+	in.showWikiPage("a.md")
 	in.key("cmd+b")
 	rows := func() []string {
 		var labels []string

@@ -11,6 +11,7 @@ const (
 	ScopeApp       = "app"
 
 	SettingsSuffix = ".settings"
+	ViewInfix      = ".view/"
 )
 
 type SectionDef struct {
@@ -25,6 +26,8 @@ type SectionDef struct {
 	Host    string   `json:"host,omitempty"`
 	Rail    *bool    `json:"rail,omitempty"`
 	Sidebar *bool    `json:"sidebar,omitempty"`
+	Views   bool     `json:"views,omitempty"`
+	Suggest bool     `json:"suggest,omitempty"`
 }
 
 type Section struct {
@@ -43,10 +46,11 @@ type Sections struct {
 	scopes map[string]string
 	views  map[string]string
 	extra  map[string]string
+	perAct map[string]bool
 }
 
 func NewSections(defs []Section, views ...ViewDef) *Sections {
-	s := &Sections{list: []Section{}, owners: map[string]string{}, scopes: map[string]string{}, views: map[string]string{}, extra: map[string]string{}}
+	s := &Sections{list: []Section{}, owners: map[string]string{}, scopes: map[string]string{}, views: map[string]string{}, extra: map[string]string{}, perAct: map[string]bool{}}
 	for _, v := range views {
 		s.views[v.Slot] = v.Plugin
 	}
@@ -63,6 +67,7 @@ func NewSections(defs []Section, views ...ViewDef) *Sections {
 			d.Sidebar = nil
 		}
 		s.scopes[d.ID] = d.Scope
+		s.perAct[d.ID] = d.Views
 		for _, name := range d.Slots {
 			s.extra[d.ID+"."+name] = d.ID
 		}
@@ -129,7 +134,27 @@ func (s *Sections) SlotSection(slot string) (string, bool) {
 	if section, ok := s.extra[slot]; ok {
 		return section, true
 	}
+	if section, ok := ViewSection(slot); ok && s.perAct[section] {
+		return section, true
+	}
 	return SlotSection(slot)
+}
+
+func (s *Sections) OwnsView(section, slot string) bool {
+	owner, ok := ViewSection(slot)
+	return ok && owner == section && s.perAct[section]
+}
+
+func (s *Sections) Suggesting() []Section {
+	return slices.DeleteFunc(s.List(), func(sec Section) bool { return !sec.Suggest })
+}
+
+func ViewSection(slot string) (string, bool) {
+	section, local, ok := strings.Cut(slot, ViewInfix)
+	if !ok || section == "" || local == "" || strings.Contains(section, "/") {
+		return "", false
+	}
+	return section, true
 }
 
 func (s *Sections) Known(slot string) bool {

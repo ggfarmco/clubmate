@@ -103,11 +103,11 @@ public enum AgentsSection {
     public static let openToggleCommand = "agents.open-toggle"
     public static let sidebarSlot = "agents.sidebar"
     public static let asideSlot = "agents.aside"
-    public static let splitSlot = "agents.split"
     public static let successorTopic = "agents.successor"
     public static let asideHideAction = "asideHide"
     public static let tourPanelAction = "tourPanel"
     public static let mainSlot = "agents.main"
+    public static let sessionViewPrefix = "agents.view/session/"
     static let trees = ["sessions", "searchResults"]
 
     public static func showsAside(_ tree: SDUINode?) -> Bool {

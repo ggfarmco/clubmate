@@ -3,6 +3,7 @@ package main
 import (
 	"maps"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -36,6 +37,14 @@ func (a *app) shownSessions() map[string]bool {
 	for workspaceID := range a.present {
 		if p := a.ui[workspaceID]; p != nil && p.selected != "" {
 			shown[askOwner(p.selected)] = true
+		}
+		ui := a.screens[workspaceID]
+		for _, local := range append(ui.ViewLocals(sectionID), ui.ViewLocalsBehind(sectionID)...) {
+			if id, ok := strings.CutPrefix(local, sessionLocal); ok {
+				shown[id] = true
+			} else if id, ok := strings.CutPrefix(local, pageLocal); ok && askPageID(id) {
+				shown[askOwner(id)] = true
+			}
 		}
 	}
 	return shown

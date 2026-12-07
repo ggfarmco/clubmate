@@ -50,19 +50,21 @@ final class LaunchCacheTests: XCTestCase {
         XCTAssertNil(LaunchCache(url: url, version: "1.0").record("ws"))
     }
 
-    func testSkeletonReadsTheShellAndTheDock() {
+    func testSkeletonReadsTheDock() {
         var record = LaunchRecord()
         record.sections = ["a", "b", "c", "terminals"].map { LaunchSection(id: $0, title: $0, icon: "") }
         XCTAssertEqual(record.dockSlots(from: record.sections, width: 256).map(\.id), ["a", "b", "c"])
         record.dock = DockState(order: ["c", "a", "b"], more: ["a"])
-        record.shell = ShellState(screen: .main, split: .page(plugin: "b"), mainPlugin: "b", pickedPlugin: "c")
         XCTAssertEqual(record.dockSlots(from: record.sections, width: 256).map(\.id), ["c", "b"])
-        XCTAssertEqual(record.mainPlugin, "b")
-        XCTAssertEqual(record.pickedPlugin, "c")
-        XCTAssertEqual(record.splitShown, .page(plugin: "b"))
-        record.shell?.screen = .scratch
-        XCTAssertTrue(record.scratchInFront)
-        XCTAssertNil(record.splitShown)
+    }
+
+    func testSkeletonReadsTheContainer() throws {
+        let container = ContainerRules.togglePad(ContainerRules.split(Container(), .down).0).0
+        let cache = LaunchCache(url: url, version: "1.0")
+        cache.update("ws") { $0.container = container }
+
+        XCTAssertEqual(LaunchCache(url: url, version: "1.0").record("ws")?.container, container)
+        XCTAssertNil(try JSONDecoder().decode(LaunchRecord.self, from: JSONEncoder().encode(LaunchRecord())).container)
     }
 
     func testSidebarShowsOnlyWhereTheSectionHasOne() {

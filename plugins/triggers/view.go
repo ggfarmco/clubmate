@@ -65,12 +65,13 @@ func sidebarView(triggers []*Trigger, selected string, expanded map[string]bool,
 func triggerItem(t *Trigger, titles map[string]string) sdui.TreeItem {
 	icon, tone := automation.ListIcon(t.Enabled, t.History, "bolt")
 	return sdui.TreeItem{
-		ID:     t.ID,
-		Label:  t.Name,
-		Detail: triggerDetail(t, titles),
-		Icon:   icon,
-		Tone:   tone,
-		Menu:   triggerMenu(t),
+		ID:       t.ID,
+		Activity: triggerActivityID(sectionID, t.ID),
+		Label:    t.Name,
+		Detail:   triggerDetail(t, titles),
+		Icon:     icon,
+		Tone:     tone,
+		Menu:     triggerMenu(t),
 	}
 }
 

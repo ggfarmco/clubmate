@@ -11,10 +11,6 @@ public enum CodeSection {
     public static let reviewSlot = "editor-nvim.review"
     public static let narrowBelow: Double = 900
 
-    public static func editorWidth(row: Double, rail: Double, column: Double?) -> Double {
-        row - rail - 1 - (column.map { $0 + 1 } ?? 0)
-    }
-
     public static func reviewLayout(width: Double) -> String {
         width > 0 && width < narrowBelow ? "inline" : "split"
     }
@@ -22,7 +18,7 @@ public enum CodeSection {
 
 public enum SectionSidebar {
     public static func shows(_ section: String, declared: Bool?) -> Bool {
-        section != CodeSection.id && declared ?? true
+        declared ?? true
     }
 
     public static func shows(_ section: String, in sections: [SectionInfo]) -> Bool {
@@ -50,7 +46,6 @@ public enum SidebarDrawer {
 
 public enum ChatColumn {
     public static let suffix = ".chat"
-    public static let stackedBelow: Double = 1100
     public static let minWidth: Double = 320
     public static let defaultWidth: Double = 392
 
@@ -60,10 +55,6 @@ public enum ChatColumn {
 
     public static func section(ofSlot slot: String) -> String? {
         slot.hasSuffix(suffix) ? String(slot.dropLast(suffix.count)) : nil
-    }
-
-    public static func stacksChat(width: Double) -> Bool {
-        width > 0 && width < stackedBelow
     }
 
     public static func width(saved: Double?, limit: Double) -> Double {

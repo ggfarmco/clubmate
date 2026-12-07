@@ -1,0 +1,385 @@
+import CoreGraphics
+import Foundation
+
+import ClubmateProtocol
+
+public typealias PartID = String
+
+public enum Axis: String, Codable, Sendable {
+    case right
+    case down
+}
+
+public enum Direction: Sendable {
+    case left
+    case right
+    case up
+    case down
+}
+
+public enum Place: Equatable, Sendable {
+    case sidebar
+    case part(PartID)
+}
+
+public struct Part: Codable, Equatable, Identifiable, Sendable {
+    public var id: PartID
+    public var activity: String?
+
+    public init(id: PartID, activity: String? = nil) {
+        self.id = id
+        self.activity = activity
+    }
+}
+
+public struct Divider: Equatable, Sendable {
+    public var index: Int
+    public var axis: Axis
+    public var ratio: Double
+    public var rect: CGRect
+}
+
+public indirect enum Node: Codable, Equatable, Sendable {
+    case part(Part)
+    case split(axis: Axis, ratio: Double, first: Node, second: Node)
+
+    public static let minWidth: CGFloat = 240
+    public static let minHeight: CGFloat = 160
+
+    private enum CodingKeys: String, CodingKey {
+        case part
+        case axis
+        case ratio
+        case first
+        case second
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        if let part = try container.decodeIfPresent(Part.self, forKey: .part) {
+            self = .part(part)
+            return
+        }
+        self = .split(
+            axis: try container.decode(Axis.self, forKey: .axis),
+            ratio: try container.decode(Double.self, forKey: .ratio),
+            first: try container.decode(Node.self, forKey: .first),
+            second: try container.decode(Node.self, forKey: .second)
+        )
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        switch self {
+        case .part(let part):
+            try container.encode(part, forKey: .part)
+        case .split(let axis, let ratio, let first, let second):
+            try container.encode(axis, forKey: .axis)
+            try container.encode(ratio, forKey: .ratio)
+            try container.encode(first, forKey: .first)
+            try container.encode(second, forKey: .second)
+        }
+    }
+
+    public var parts: [Part] {
+        switch self {
+        case .part(let part): [part]
+        case .split(_, _, let first, let second): first.parts + second.parts
+        }
+    }
+
+    public func part(_ id: PartID) -> Part? {
+        parts.first { $0.id == id }
+    }
+
+    public func contains(_ id: PartID) -> Bool {
+        part(id) != nil
+    }
+
+    func mapping(_ change: (Part) -> Part) -> Node {
+        switch self {
+        case .part(let part): .part(change(part))
+        case .split(let axis, let ratio, let first, let second): .split(axis: axis, ratio: ratio, first: first.mapping(change), second: second.mapping(change))
+        }
+    }
+
+    func replacing(_ id: PartID, with node: Node) -> Node {
+        switch self {
+        case .part(let part): part.id == id ? node : self
+        case .split(let axis, let ratio, let first, let second): .split(axis: axis, ratio: ratio, first: first.replacing(id, with: node), second: second.replacing(id, with: node))
+        }
+    }
+
+    func removing(_ id: PartID) -> (node: Node?, near: PartID?) {
+        guard case .split(let axis, let ratio, let first, let second) = self else {
+            if case .part(let part) = self, part.id == id { return (nil, nil) }
+            return (self, nil)
+        }
+        if case .part(let part) = first, part.id == id { return (second, second.parts.first?.id) }
+        if case .part(let part) = second, part.id == id { return (first, first.parts.last?.id) }
+        if first.contains(id) {
+            let (node, near) = first.removing(id)
+            return (node.map { .split(axis: axis, ratio: ratio, first: $0, second: second) }, near)
+        }
+        let (node, near) = second.removing(id)
+        return (node.map { .split(axis: axis, ratio: ratio, first: first, second: $0) }, near)
+    }
+
+    var minimum: CGSize {
+        switch self {
+        case .part: CGSize(width: Self.minWidth, height: Self.minHeight)
+        case .split(let axis, _, let first, let second):
+            switch axis {
+            case .right: CGSize(width: first.minimum.width + second.minimum.width, height: max(first.minimum.height, second.minimum.height))
+            case .down: CGSize(width: max(first.minimum.width, second.minimum.width), height: first.minimum.height + second.minimum.height)
+            }
+        }
+    }
+
+    static func cut(_ rect: CGRect, _ axis: Axis, _ ratio: Double) -> (CGRect, CGRect) {
+        switch axis {
+        case .right:
+            let width = rect.width * ratio
+            return (CGRect(x: rect.minX, y: rect.minY, width: width, height: rect.height), CGRect(x: rect.minX + width, y: rect.minY, width: rect.width - width, height: rect.height))
+        case .down:
+            let height = rect.height * ratio
+            return (CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: height), CGRect(x: rect.minX, y: rect.minY + height, width: rect.width, height: rect.height - height))
+        }
+    }
+
+    public func frames(in rect: CGRect) -> [PartID: CGRect] {
+        switch self {
+        case .part(let part):
+            return [part.id: rect]
+        case .split(let axis, let ratio, let first, let second):
+            let (a, b) = Self.cut(rect, axis, ratio)
+            return first.frames(in: a).merging(second.frames(in: b)) { $1 }
+        }
+    }
+
+    public func dividers(in rect: CGRect) -> [Divider] {
+        var found: [Divider] = []
+        collectDividers(in: rect, into: &found)
+        return found
+    }
+
+    private func collectDividers(in rect: CGRect, into found: inout [Divider]) {
+        guard case .split(let axis, let ratio, let first, let second) = self else { return }
+        found.append(Divider(index: found.count, axis: axis, ratio: ratio, rect: rect))
+        let (a, b) = Self.cut(rect, axis, ratio)
+        first.collectDividers(in: a, into: &found)
+        second.collectDividers(in: b, into: &found)
+    }
+
+    func settingRatio(_ wanted: Double, at target: Int, in rect: CGRect, counter: inout Int) -> Node {
+        guard case .split(let axis, let ratio, let first, let second) = self else { return self }
+        let index = counter
+        counter += 1
+        if index == target {
+            return .split(axis: axis, ratio: Self.clamped(wanted, axis: axis, first: first, second: second, in: rect), first: first, second: second)
+        }
+        let (a, b) = Self.cut(rect, axis, ratio)
+        let nextFirst = first.settingRatio(wanted, at: target, in: a, counter: &counter)
+        let nextSecond = second.settingRatio(wanted, at: target, in: b, counter: &counter)
+        return .split(axis: axis, ratio: ratio, first: nextFirst, second: nextSecond)
+    }
+
+    private static func clamped(_ wanted: Double, axis: Axis, first: Node, second: Node, in rect: CGRect) -> Double {
+        let extent = axis == .right ? rect.width : rect.height
+        let lower = (axis == .right ? first.minimum.width : first.minimum.height) / extent
+        let upper = 1 - (axis == .right ? second.minimum.width : second.minimum.height) / extent
+        guard extent > 0, lower <= upper else { return 0.5 }
+        return min(max(wanted, lower), upper)
+    }
+}
+
+public struct PartLayout: Codable, Equatable, Sendable {
+    public var root: Node?
+    public var keys: PartID?
+    public var zoom: PartID?
+    public var used: [PartID]
+
+    public init(root: Node? = nil, keys: PartID? = nil, zoom: PartID? = nil, used: [PartID] = []) {
+        self.root = root
+        self.keys = keys
+        self.zoom = zoom
+        self.used = used
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case root
+        case keys
+        case zoom
+        case used
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        root = try container.decodeIfPresent(Node.self, forKey: .root)
+        keys = try container.decodeIfPresent(PartID.self, forKey: .keys)
+        zoom = try container.decodeIfPresent(PartID.self, forKey: .zoom)
+        used = try container.decodeIfPresent([PartID].self, forKey: .used) ?? []
+    }
+
+    public var parts: [Part] {
+        root?.parts ?? []
+    }
+
+    public var keysPart: Part? {
+        keys.flatMap { id in parts.first { $0.id == id } }
+    }
+
+    public var activities: [String] {
+        var seen: Set<String> = []
+        return parts.compactMap(\.activity).filter { seen.insert($0).inserted }
+    }
+
+    public func holder(of activity: String) -> Part? {
+        parts.first { $0.activity == activity }
+    }
+
+    public func frames(in rect: CGRect) -> [PartID: CGRect] {
+        root?.frames(in: rect) ?? [:]
+    }
+
+    public func dividers(in rect: CGRect) -> [Divider] {
+        root?.dividers(in: rect) ?? []
+    }
+
+    func normalized() -> PartLayout {
+        var layout = self
+        let ids = parts.map(\.id)
+        if let keys, !ids.contains(keys) { layout.keys = ids.first }
+        if layout.keys == nil { layout.keys = ids.first }
+        if let zoom, !ids.contains(zoom) { layout.zoom = nil }
+        layout.used = used.filter(ids.contains)
+        return layout
+    }
+}
+
+public struct Tab: Codable, Equatable, Identifiable, Sendable {
+    public var id: String
+    public var layout: PartLayout
+
+    public init(id: String, layout: PartLayout) {
+        self.id = id
+        self.layout = layout
+    }
+}
+
+public struct Container: Codable, Equatable, Sendable {
+    public static let tabLimit = 9
+    public static let partLimit = 4
+    public static let recentLimit = 20
+
+    public var tabs: [Tab]
+    public var front: Int
+    public var pad: PartLayout
+    public var padShown: Bool
+    public var recent: [String]
+    public var lastNvim: String?
+    public var serial: Int
+
+    public init(tabs: [Tab] = [], front: Int = 0, pad: PartLayout = PartLayout(), padShown: Bool = false, recent: [String] = [], lastNvim: String? = nil, serial: Int = 0) {
+        self.tabs = tabs
+        self.front = front
+        self.pad = pad
+        self.padShown = padShown
+        self.recent = recent
+        self.lastNvim = lastNvim
+        self.serial = serial
+        self = normalized()
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case tabs
+        case front
+        case pad
+        case padShown
+        case recent
+        case lastNvim
+        case serial
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            tabs: try container.decodeIfPresent([Tab].self, forKey: .tabs) ?? [],
+            front: try container.decodeIfPresent(Int.self, forKey: .front) ?? 0,
+            pad: try container.decodeIfPresent(PartLayout.self, forKey: .pad) ?? PartLayout(),
+            padShown: try container.decodeIfPresent(Bool.self, forKey: .padShown) ?? false,
+            recent: try container.decodeIfPresent([String].self, forKey: .recent) ?? [],
+            lastNvim: try container.decodeIfPresent(String.self, forKey: .lastNvim),
+            serial: try container.decodeIfPresent(Int.self, forKey: .serial) ?? 0
+        )
+    }
+
+    public var active: PartLayout {
+        get { padShown ? pad : tabs[front].layout }
+        set {
+            if padShown {
+                pad = newValue
+            } else {
+                tabs[front].layout = newValue
+            }
+        }
+    }
+
+    public var layouts: [PartLayout] {
+        tabs.map(\.layout) + [pad]
+    }
+
+    mutating func makePartID() -> PartID {
+        serial += 1
+        return "p\(serial)"
+    }
+
+    mutating func makeTab() -> Tab {
+        let part = makePartID()
+        serial += 1
+        return Tab(id: "t\(serial)", layout: PartLayout(root: .part(Part(id: part)), keys: part))
+    }
+
+    func normalized() -> Container {
+        var container = self
+        let ids = tabs.flatMap { [$0.id] + $0.layout.parts.map(\.id) } + pad.parts.map(\.id)
+        container.serial = max(serial, ids.compactMap(Self.number).max() ?? 0)
+        if container.tabs.isEmpty { container.tabs = [container.makeTab()] }
+        for index in container.tabs.indices where container.tabs[index].layout.root == nil {
+            container.tabs[index].layout = container.makeTab().layout
+        }
+        container.front = min(max(front, 0), container.tabs.count - 1)
+        container.tabs = container.tabs.map { Tab(id: $0.id, layout: $0.layout.normalized()) }
+        if container.pad.root == nil, container.padShown {
+            let part = container.makePartID()
+            container.pad = PartLayout(root: .part(Part(id: part)), keys: part)
+        }
+        container.pad = container.pad.normalized()
+        if recent.count > Self.recentLimit { container.recent = Array(recent.prefix(Self.recentLimit)) }
+        return container
+    }
+
+    private static func number(_ id: String) -> Int? {
+        Int(id.drop { !$0.isNumber })
+    }
+}
+
+public enum ContainerNote: Error, Equatable, Sendable {
+    case partLimit
+    case tabLimit
+    case alreadyInTab(PartID)
+    case noWorktree
+
+    public static let partLimitText = "4 parts is the limit"
+    public static let tabLimitText = "9 tabs is the limit"
+    public static let alreadyInTabText = "Already in this tab"
+
+    public var text: String {
+        switch self {
+        case .partLimit: Self.partLimitText
+        case .tabLimit: Self.tabLimitText
+        case .alreadyInTab: Self.alreadyInTabText
+        case .noWorktree: ShellNote.noWorktreeText
+        }
+    }
+}

@@ -29,7 +29,7 @@ Ignore differences caused by seed data (names, counts, text) unless the structur
 ## 3. Decisions that overrule the boards (don't flag these)
 
 - **Failed tool calls stay folded** on the Mac and the phone: the failure shows as the danger title and border; the output opens on tap like any card (the boards had "failures expand").
-- **The Mac window's minimum width is 800pt**: no < 800 breakpoint exists. For the 640 boards, check only what applies at 800pt: the Code chat panel stacked below 1100pt, and the header overflow menu under 480pt.
+- **The Mac window's minimum width is 800pt**: no < 800 breakpoint exists. For the 640 boards, check only what applies at 800pt: one part at a time, and the header overflow menu under 480pt.
 - Diff line backgrounds use the 15% tone fill, not 13%.
 - Backlog autosaves; a ghost "✓ Saved ⌘S" sits where Save was, not top-right of the header.
 - Agents sidebar (3 Nov): branch rows only when open sessions live in two or more worktrees or in one that is not the title pill's; Closed and Service sit once at the root after the branches; Closed shows the newest 3, then "Show 25 more · N left" (it shows the next 25; the boards' "N more · search to find one" is overruled), with each row's worktree short name as its detail when it holds several worktrees. The Service count turns warning while it needs you, and its glyph with it (a toned row tints glyph and detail together).
@@ -39,7 +39,6 @@ Ignore differences caused by seed data (names, counts, text) unless the structur
 
 - Graphs: no node/edge diagram at ≥ 800pt, no turns progress bar, no relative start time, no Edit definition, no Definitions sidebar section, no per-node state icons, no Copy id.
 - Processes: ⌘C on Copy command, `/` and search glyph on Filter, filter beside the title.
-- Code chat: no line/symbol chip, doc icon sits before the file chip, status glyph has no tone, stacked panel not resizable, no collapse chevron.
 - Agents sidebar: the graph run row has no `turn N of M` and doesn't open Graphs.
 - Plan card caption is `Plan · <done> of <all>` on one line (board puts the count at the right end).
 
@@ -51,8 +50,6 @@ Ignore differences caused by seed data (names, counts, text) unless the structur
 |---|---|---|
 | `Agents-1280.png` | Agents-1280 | Sessions tree with a graph run, plan, action group with an expanded edit, reply, docked permission, composer |
 | `Agents-640.png` | Agents-640 | Same at 800pt, Latte |
-| `Code-1280.png` | Code-1280 | Neovim with the chat panel on the right (graph Reviewer session) |
-| `Code-640.png` | Code-640 | Chat panel stacked under the editor, Latte |
 | `Backlog-1280.png`, `Backlog-640.png` | Backlog-* | Tree by status, task detail with header, properties and autosave |
 | `Cron-1280.png` | Cron-1280 | Job detail |
 | `Triggers-640.png` | Triggers-640 | Graph edge trigger detail (`x-Triggers-1280.png` is the same at full width) |
@@ -60,7 +57,7 @@ Ignore differences caused by seed data (names, counts, text) unless the structur
 | `Processes-1280.png`, `Processes-640.png` | Processes-* | All processes grouped by owner, totals strip |
 | `Mac-Settings-Remote.png` | Mac-Settings-Remote | Settings → Remote with This Mac and its colour |
 | `x-Title-Dot-1280.png` | Agents-Mate-1280 (pill only) | The Mac's colour dot in the title pill |
-| `Shell-Main-1280.png`, `Shell-Scratch-1280.png`, `Shell-Split-1280.png`, `Shell-Narrow-800.png` | SF-1, SF-2, SF-4, SG-1…SG-6 (`design/features/shell/`) | The main screen, the ⌘J scratch screen, one split beside a session, the split at 800 pt |
+| `WC-List-1280.png`, `WC-Main-1280.png`, `WC-Pad-1280.png`, `WC-Nvim-1280.png`, `WC-Narrow-800.png` | WCF-1…WCF-5 (`design/features/workspace-container/`) | A split with the empty part's list; session, nvim and terminal in three parts; the ⌘J scratch pad; the nvim sidebar; one part at a time at 800 pt, light |
 | `x-Palette.png`, `x-Switcher.png`, `x-Worktree-Picker.png`, `x-Inbox-popover.png`, `x-Approval-Sheet.png` | Components / Patterns | Overlays with no screen board |
 
 ### Phone (`companion/`, boards in `design/companion/png/`)

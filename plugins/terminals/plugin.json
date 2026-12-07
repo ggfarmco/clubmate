@@ -5,8 +5,9 @@
   "protocol": 1,
   "command": ["terminals"],
   "contributes": {
-    "sections": [{"id": "terminals", "title": "Terminals", "icon": "terminal", "order": 20, "slots": ["list"]}],
+    "sections": [{"id": "terminals", "suggest": true, "title": "Terminals", "icon": "terminal", "order": 20, "slots": ["list"]}],
     "commands": [
+      {"id": "terminals.suggest", "title": "Suggest activities", "hidden": true, "agent": false, "description": "Activities the empty part list may show (the core's activities.suggest calls it): the terminals of root, running first; with an empty root the running terminals. New terminal is not an activity. Args {workspace, root, activities, limit}; ids in activities are left out. Reply {ids, reasons}: at most limit (8) activity ids terminals:<id>, reasons by id: same worktree or running.", "args": {"properties": {"workspace": {"type": "string"}, "root": {"type": "string"}, "activities": {"type": "array", "items": {"type": "string"}}, "limit": {"type": "integer"}}}},
       {
         "id": "terminals.new",
         "provides": ["terminal.new"],

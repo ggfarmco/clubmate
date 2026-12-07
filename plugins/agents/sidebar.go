@@ -190,8 +190,11 @@ func openDock(current, id string, expand bool) string {
 	return current
 }
 
-func (plus sidebarPlus) treeDock(service []sdui.TreeItem, query string) []sdui.TreeDock {
+func (plus sidebarPlus) treeDock(service []sdui.TreeItem, query string, sessions map[string]bool) []sdui.TreeDock {
 	rows := map[string][]sdui.TreeItem{dockService: service, dockGates: plus.gates, dockGraphs: plus.graphs}
+	for id, items := range rows {
+		rows[id] = markActivities(slices.Clone(items), sessions)
+	}
 	add := map[string]*sdui.TreeAdd{dockGates: {Action: actNewGate, Label: "New gate…"}, dockGraphs: {Action: actNewGraph, Label: "New graph…"}}
 	out := make([]sdui.TreeDock, 0, len(plus.dock))
 	matched := false
@@ -243,6 +246,10 @@ func sidebarView(rows []sessionRow, selected string, collapsed map[string]bool, 
 		return []sdui.Node{sdui.HStack(lead, newButton, picker)}
 	}
 	roots, kids := sidebarTree(rows)
+	sessions := make(map[string]bool, len(rows))
+	for _, row := range rows {
+		sessions[row.Rec.ID] = true
+	}
 	var serviceRows []sessionRow
 	for _, row := range roots {
 		if row.Rec.restricted() && !row.Rec.closed() {
@@ -256,7 +263,7 @@ func sidebarView(rows []sessionRow, selected string, collapsed map[string]bool, 
 				return slices.ContainsFunc(search.results, func(r searchResult) bool { return r.Session == item.ID })
 			})
 		}
-		return sdui.WithTreeDock(tree, plus.treeDock(service, search.query))
+		return sdui.WithTreeDock(tree, plus.treeDock(service, search.query, sessions))
 	}
 	emptied := plus.emptiedRuns()
 	dockOnly := func(nodes ...sdui.Node) sdui.Node {
@@ -357,6 +364,7 @@ func sidebarView(rows []sessionRow, selected string, collapsed map[string]bool, 
 		groups = append(groups, group)
 	}
 	pointHome(groups, asksHome(inbox))
+	groups = markActivities(groups, sessions)
 	uniqueItemIDs(groups, map[string]int{})
 	numberRows(groups, numbered)
 	return sdui.VStack(append(head(field), docked(sdui.WithInboxCap(sdui.WithTreeHold(sdui.Tree(sessionsTree, groups, selected), sessionsTree), inboxCap)))...)

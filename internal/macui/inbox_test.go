@@ -37,10 +37,10 @@ func TestInboxPinsTheFrontWorkspacesRequestOnceYouLookAway(t *testing.T) {
 		return spawned.Session
 	}
 	first := spawn("Wait one")
-	in.cm("ui", "event", "--workspace="+in.workspace, "--slot=agents.sidebar", "--node=sessions", "--action=select", `--value="`+first+`"`)
+	in.pointer("click", "sessions#"+first)
 	in.eventually("the first session is on screen", func() bool { return in.selected("sessions#" + first) })
 	second := spawn("Wait two")
-	in.cm("ui", "event", "--workspace="+in.workspace, "--slot=agents.sidebar", "--node=sessions", "--action=select", `--value="`+second+`"`)
+	in.pointer("click", "sessions#"+second)
 	in.eventually("the second session is on screen", func() bool { return in.selected("sessions#" + second) })
 
 	in.cm("ui", "present", "inbox")

@@ -230,6 +230,9 @@ func (a *app) askNew(s *session, p askDocPayload) (string, []string) {
 }
 
 func (a *app) selectedIs(workspace, id string) bool {
+	if ui := a.shownScreen(workspace); ui.HasViews() {
+		return slices.Contains(ui.ViewLocals(sectionID), pageLocal+id)
+	}
 	p := a.workspaceState(workspace)
 	a.uiMu.Lock()
 	defer a.uiMu.Unlock()

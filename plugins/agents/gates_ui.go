@@ -340,7 +340,7 @@ func (a *app) openGateSession(ctx context.Context, workspaceID, sid string) erro
 		return err
 	}
 	a.setSection(workspaceID, sectionID)
-	return a.host.Focus(ctx, workspaceID, sectionID, mainSlot)
+	return a.host.FocusNode(ctx, workspaceID, sectionID, sessionViewSlot(sid), sid+"/composer")
 }
 
 func (a *app) gateSheetAct(ctx context.Context, ev pluginsdk.UIEvent) error {

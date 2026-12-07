@@ -196,7 +196,7 @@ func newItems(d sidebarData) []sdui.TreeItem {
 	items := make([]sdui.TreeItem, 0, len(d.New))
 	for _, r := range d.New {
 		id := pageID(r.Project, r.Page.Path)
-		items = append(items, sdui.TreeItem{ID: newPrefix + id, MirrorOf: id, Label: r.Page.Title, Icon: "circlebadge.fill", Tone: "accent", DetailTone: "neutral", Detail: r.Page.By + " · " + shortTime(r.Page.Updated, d.Now), Truncate: "tail"})
+		items = append(items, sdui.TreeItem{ID: newPrefix + id, MirrorOf: id, Activity: pageActivityID(id), Label: r.Page.Title, Icon: "circlebadge.fill", Tone: "accent", DetailTone: "neutral", Detail: r.Page.By + " · " + shortTime(r.Page.Updated, d.Now), Truncate: "tail"})
 	}
 	return items
 }
@@ -204,7 +204,7 @@ func newItems(d sidebarData) []sdui.TreeItem {
 func hitItems(d sidebarData) []sdui.TreeItem {
 	var pages, notes []sdui.TreeItem
 	for _, h := range d.Hits {
-		it := sdui.TreeItem{ID: pageID(h.Project, h.Hit.Page), Label: h.Hit.Title, Icon: pageIcon(h.Hit.Page), Detail: snippetAround(h.Hit.Snippet, d.Query), Truncate: "tail"}
+		it := sdui.TreeItem{ID: pageID(h.Project, h.Hit.Page), Activity: pageActivityID(pageID(h.Project, h.Hit.Page)), Label: h.Hit.Title, Icon: pageIcon(h.Hit.Page), Detail: snippetAround(h.Hit.Snippet, d.Query), Truncate: "tail"}
 		if isShadow(h.Hit.Page) {
 			notes = append(notes, it)
 			continue
@@ -330,7 +330,7 @@ func indexPage(folder string, pages []Page) (Page, bool) {
 }
 
 func pageItem(project string, pg Page) sdui.TreeItem {
-	it := sdui.TreeItem{ID: pageID(project, pg.Path), Label: pg.Title, Icon: pageIcon(pg.Path), Truncate: "tail"}
+	it := sdui.TreeItem{ID: pageID(project, pg.Path), Label: pg.Title, Icon: pageIcon(pg.Path), Truncate: "tail", Activity: pageActivityID(pageID(project, pg.Path))}
 	if pg.Stale {
 		it.Badges = []sdui.HeaderBadge{{Text: staleBadge, Tone: "warning"}}
 	}

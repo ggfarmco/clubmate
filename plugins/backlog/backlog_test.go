@@ -1183,3 +1183,34 @@ func TestRevealShowsHiddenTask(t *testing.T) {
 	_, err := e.user("backlog.reveal", map[string]any{"id": 99})
 	require.ErrorContains(t, err, "task not found")
 }
+
+func TestOpenTasksPublishedAsActivities(t *testing.T) {
+	e := newEnv(t)
+	require.NoError(t, e.h.Client(t).Call(t.Context(), "ui.subscribe", map[string]string{"workspaceId": e.p}, nil))
+	tk := e.add("ship it", map[string]any{"status": "todo"})
+	id := "backlog:task/" + strconv.Itoa(tk.ID)
+	e.h.WaitActivities(t, e.p, "backlog", 10*time.Second, func(l []contract.Activity) bool {
+		a, ok := testutil.FindActivity(l, id)
+		_, list := testutil.FindActivity(l, "backlog:list/todo")
+		return ok && a.Title == "ship it" && a.Word == "task" && list
+	})
+	e.h.WaitRowActivity(t, e.p, "backlog.sidebar", id)
+
+	e.must(e.user("backlog.done", map[string]any{"id": tk.ID}))
+
+	e.h.WaitActivities(t, e.p, "backlog", 10*time.Second, func(l []contract.Activity) bool {
+		_, ok := testutil.FindActivity(l, id)
+		return len(l) > 0 && !ok
+	})
+}
+
+func TestOpenTasksPublishedAsActivitiesWithNoWindow(t *testing.T) {
+	e := newEnv(t)
+
+	tk := e.add("ship it", map[string]any{"status": "todo"})
+
+	e.h.WaitActivities(t, e.p, "backlog", 10*time.Second, func(l []contract.Activity) bool {
+		_, ok := testutil.FindActivity(l, "backlog:task/"+strconv.Itoa(tk.ID))
+		return ok
+	})
+}

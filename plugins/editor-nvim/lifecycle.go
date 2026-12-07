@@ -31,6 +31,7 @@ func (a *app) spec() tuihost.Spec[*client, nvimState] {
 		Refresh:     a.scheduleStatus,
 		OnReset:     func(e *editor) { e.X.clear() },
 		OnWorkspace: a.watch,
+		OnInstances: a.publishActivities,
 	}
 }
 

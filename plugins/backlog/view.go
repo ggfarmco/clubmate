@@ -314,7 +314,7 @@ func pageRows(rows []sdui.TreeItem, status, selected string, limit int, budget *
 }
 
 func taskItem(t Task) sdui.TreeItem {
-	return sdui.TreeItem{ID: strconv.Itoa(t.ID), Label: t.Title, Detail: fmt.Sprintf("#%d", t.ID), Icon: priorityIcon[t.Priority], Menu: taskMenu(t)}
+	return sdui.TreeItem{ID: strconv.Itoa(t.ID), Label: t.Title, Detail: fmt.Sprintf("#%d", t.ID), Icon: priorityIcon[t.Priority], Menu: taskMenu(t), Activity: taskActivityID(t.ID)}
 }
 
 func taskMenu(t Task) []sdui.MenuEntry {

@@ -87,35 +87,26 @@ struct WorkspaceView: View {
                 session.closeOverlay()
                 app.notifications.focusChanged()
             }
-            .onChange(of: session.store?.mainSection, initial: true) { _, main in
-                focus.main = main
+            .onChange(of: keysSlot, initial: true) { _, slot in
+                focus.main = slot
+                focus.mainSlot = { [weak session] in
+                    guard let store = session?.store, let part = store.container.active.keysPart else { return nil }
+                    return store.focusSlot(of: part)
+                }
                 app.notifications.focusChanged()
             }
-            .onChange(of: autoNewKey, initial: true) { old, new in
-                let store = session.store
-                let section = store?.sections.first { $0.id == new.section }
-                let main = new.section.flatMap { store?.mainTree($0) }
-                guard session.autoNew.fires(from: old, to: new, section: section, main: main) else { return }
-                session.run(.new(section: new.section, commands: app.commands))
+            .onChange(of: session.store?.container) {
+                session.store?.claimWanted()
             }
             .onChange(of: sidebarKey) { old, new in
-                guard let new, new.hidden, old?.section == new.section, old?.hidden == false, let store = session.store, !(store.narrow && store.shell.screen == .main), let main = store.mainSection else { return }
-                focus.request("\(main).main")
-            }
-            .onChange(of: columnKey) { old, new in
-                guard let old, let new, old.section == new.section, old.shown != new.shown else { return }
-                focus.request(new.shown ? ChatColumn.slot(for: new.section) : "\(new.section).main")
+                guard let new, new.hidden, old?.section == new.section, old?.hidden == false, let store = session.store, !store.narrow else { return }
+                store.focusKeysPart()
             }
     }
 
-    private struct ColumnKey: Equatable {
-        let section: String
-        let shown: Bool
-    }
-
-    private var columnKey: ColumnKey? {
-        guard let store = session.store, let section = store.mainSection, store.togglesChat, store.columnTerminal == nil else { return nil }
-        return ColumnKey(section: section, shown: store.columnShown)
+    private var keysSlot: String? {
+        guard let store = session.store, let part = store.container.active.keysPart else { return nil }
+        return store.focusSlot(of: part)
     }
 
     private static let sidebarSuffix = ".sidebar"
@@ -130,17 +121,13 @@ struct WorkspaceView: View {
         return SidebarKey(section: section, hidden: store.sidebarSlot == nil)
     }
 
-    private var autoNewKey: AutoNewGate.Key {
-        let section = session.store?.mainSection
-        return AutoNewGate.Key(section: section, loaded: section.map { session.store?.hasSlot("\($0).main") == true } ?? false)
-    }
-
     private var content: some View {
         ZStack {
-            if let store = session.store, store.selectedSection != nil, let section = store.mainSection {
+            if let store = session.store, store.selectedSection != nil {
+                let section = store.mainSection ?? store.selectedSection ?? ""
                 WorkspaceLayout(store: store, section: section, rowWidth: $rowWidth)
-                    .agentsSessionKeys(active: section == AgentsSection.id) { [session, app] in
-                        session.run(AgentsSection.last(section: store.mainSection, commands: app.commands))
+                    .agentsSessionKeys(active: section == AgentsSection.id || store.selectedSection == AgentsSection.id) { [session, app] in
+                        session.show(AgentsSection.last(section: AgentsSection.id, commands: app.commands))
                     }
             } else if let placeholder {
                 EmptyNodeView(text: placeholder)
@@ -173,8 +160,9 @@ struct WorkspaceView: View {
     }
 
     private var panesPending: Bool {
-        guard let store = session.store, let section = store.mainSection else { return false }
-        return [store.sidebarSlot, "\(section).main", store.columnSlot].compactMap(\.self).contains { store.launchKind($0) != nil }
+        guard let store = session.store else { return false }
+        let parts = store.container.active.parts.compactMap { $0.activity.flatMap(store.viewSlot(of:)) }
+        return ([store.sidebarSlot].compactMap(\.self) + parts).contains { store.launchKind($0) != nil }
     }
 
     private var palettePresented: Binding<Bool> {
@@ -186,7 +174,7 @@ struct WorkspaceView: View {
     private func paletteEntries() -> [PaletteEntry] {
         let workspaces = (windows.window(windowID)?.workspaces ?? []).map { PaletteWorkspace(id: $0, name: app.workspace($0)?.name ?? $0, home: app.workspace($0)?.home == true) }
         let sections = app.settings.ordered(session.store?.sections ?? [])
-        return CommandPalette.entries(commands: app.commands, sections: sections, sidebar: session.store?.togglesSidebar == true, chat: session.store?.togglesChat == true, hideChat: session.store?.scratchColumnRoot != nil && session.store?.columnShown == true, workspaces: workspaces, active: session.workspaceID, worktrees: session.worktrees.worktrees, editors: app.editors.state?.commands ?? [], keys: session.store?.dockKeys, folders: paletteFolders, rows: PaletteWorktree.rows(in: session.store?.slot(AgentsSection.sidebarSlot)?.tree))
+        return CommandPalette.entries(commands: app.commands, sections: sections, sidebar: session.store?.togglesSidebar == true, chat: session.store?.togglesChat == true, hideChat: false, workspaces: workspaces, active: session.workspaceID, worktrees: session.worktrees.worktrees, editors: app.editors.state?.commands ?? [], keys: session.store?.dockKeys, folders: paletteFolders, rows: PaletteWorktree.rows(in: session.store?.slot(AgentsSection.sidebarSlot)?.tree))
     }
 
     private var paletteFolders: [PaletteFolder] {
@@ -246,8 +234,9 @@ private struct VisibleSlotsWatch: View {
     let changed: () -> Void
 
     private var revs: [Int64?] {
-        let section = store?.selectedSection, main = store?.mainSection
-        return [section.flatMap { store?.slot("\($0).sidebar")?.rev }, main.flatMap { store?.slot("\($0).main")?.rev }, store?.columnSlot.flatMap { store?.slot($0)?.rev }]
+        let section = store?.selectedSection
+        let parts = store?.container.active.parts.compactMap { part in part.activity.flatMap { store?.viewSlot(of: $0) } } ?? []
+        return [section.flatMap { store?.slot("\($0).sidebar")?.rev }] + parts.map { store?.slot($0)?.rev }
     }
 
     var body: some View {

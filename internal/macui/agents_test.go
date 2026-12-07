@@ -92,11 +92,13 @@ func TestAgentsMenuKeys(t *testing.T) {
 		assert.Equal(t, []string{"menu New over terminal"}, in.key("cmd+n"))
 		in.focusIn(in.added(sessions).ID)
 	})
-	t.Run("agents.new from Terminals lands in the new prompt", func(t *testing.T) {
+	t.Run("agents.new from Terminals moves nothing; its row shows the session with the caret in the prompt", func(t *testing.T) {
 		in := app.at(t)
 		before := in.sessions()
 		in.cm("command", "run", "agents.new")
-		in.focusIn(in.added(before).ID)
+		added := in.added(before).ID
+		in.focusPlugin("agents", "agents.sidebar")
+		in.focusIn(added)
 	})
 }
 
@@ -124,6 +126,7 @@ func TestCloseSessionAsksWhileTheTurnRuns(t *testing.T) {
 	assert.Equal(t, []string{"alert"}, in.key("esc"))
 	in.eventually("esc keeps the session", func() bool { return in.alert() == nil })
 	assert.Equal(t, []string{"menu Close Terminal"}, in.key("cmd+w"))
+	in.eventually("cmd+w hides the session's part only", func() bool { return in.snapshot().main().has("part.empty") })
 	testutil.Never(t, func() bool { return statusOf() != "running" }, testutil.Timeout(time.Second))
 
 	in.cm("ui", "menu", "sessions#"+id, "Close Session", "--context")
@@ -134,6 +137,9 @@ func TestCloseSessionAsksWhileTheTurnRuns(t *testing.T) {
 
 	require.NoError(t, os.WriteFile(release, nil, 0o600))
 	in.eventually("the turn ends", status("done"))
+	in.pointer("click", "sessions#"+id)
+	in.eventually("the row shows the session again", func() bool { return in.snapshot().main().has(id + "/composer/0") })
+	in.pointer("click", id+"/composer/0")
 	in.focusIn(id)
 	in.key("cmd+opt+delete")
 	in.eventually("an idle session closes without asking", status("closed"))

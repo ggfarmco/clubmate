@@ -147,7 +147,7 @@ func (a *app) showRepos(ctx context.Context, ev pluginsdk.UIEvent, rec record, s
 	st.anchor, st.anchorTurn = reposKeysID(rec.ID), turn
 	st.anchorRev++
 	a.uiMu.Unlock()
-	return a.host.FocusNode(ctx, ev.WorkspaceID, sectionID, mainSlot, reposKeysID(rec.ID))
+	return a.host.FocusNode(ctx, ev.WorkspaceID, sectionID, sessionViewSlot(rec.ID), reposKeysID(rec.ID))
 }
 
 func (a *app) toggleRepoRow(st *sessionUI, task taskRecord, id string) {

@@ -225,3 +225,39 @@ func TestUIScreenRefusedFromPlugin(t *testing.T) {
 
 	assert.EqualValues(t, -32602, rpcCode(t, err))
 }
+
+func TestUIScreenViewsRoundTrip(t *testing.T) {
+	svc, b := testutil.NewServiceWithBus(t)
+	srv := rpc.NewServer(svc, b)
+	client := connectAs(t, srv, rpc.Caller{})
+	var p workspace.Workspace
+	require.NoError(t, client.Call(t.Context(), "workspace.create", map[string]any{"name": "demo", "repos": []string{t.TempDir()}}, &p))
+
+	require.NoError(t, client.Call(t.Context(), "ui.screen.set", map[string]any{
+		"workspaceId": p.ID, "onScreen": []string{"session:a"},
+		"views": []string{"agents:session/a", "wiki:page/x"}, "viewsBehind": []string{"terminals:t1"}, "viewsKeys": "agents:session/a",
+	}, nil))
+
+	want := `{"workspace":"` + p.ID + `","section":"","onScreen":["session:a"],"views":["agents:session/a","wiki:page/x"],"viewsBehind":["terminals:t1"],"viewsKeys":"agents:session/a"}`
+	events := testutil.WaitEvents(t, b, "ui.screen", func(e []bus.Event) bool { return len(e) > 0 })
+	assert.JSONEq(t, want, string(events[0].Payload))
+	var got json.RawMessage
+	require.NoError(t, client.Call(t.Context(), "ui.state.screen", map[string]any{"workspaceId": p.ID}, &got))
+	assert.JSONEq(t, want, string(got))
+}
+
+func TestUIScreenViewsOnlyChangePublishes(t *testing.T) {
+	svc, b := testutil.NewServiceWithBus(t)
+	client := connectAs(t, rpc.NewServer(svc, b), rpc.Caller{})
+	var p workspace.Workspace
+	require.NoError(t, client.Call(t.Context(), "workspace.create", map[string]any{"name": "demo", "repos": []string{t.TempDir()}}, &p))
+	set := func(views ...string) {
+		require.NoError(t, client.Call(t.Context(), "ui.screen.set", map[string]any{"workspaceId": p.ID, "onScreen": []string{"page:wiki"}, "views": views}, nil))
+	}
+
+	set("wiki:page/a")
+	set("wiki:page/b")
+
+	events := testutil.WaitEvents(t, b, "ui.screen", func(e []bus.Event) bool { return len(e) == 2 })
+	assert.Contains(t, string(events[1].Payload), `"views":["wiki:page/b"]`)
+}

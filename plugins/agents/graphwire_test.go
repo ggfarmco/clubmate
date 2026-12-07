@@ -317,12 +317,6 @@ func TestJumpOpensANumberedRunAndLastComesBack(t *testing.T) {
 	f, workspace, run := runPageFixture(t)
 	step := run.Nodes[0].Session
 	f.h.Event(t, workspace, "agents.sidebar", "sessions", "select", step)
-	selected := func(want string) {
-		f.h.WaitSlot(t, workspace, "agents.sidebar", func(n sdui.Node) bool {
-			trees := cardsOf(n, "tree")
-			return len(trees) > 0 && trees[0].Props["selected"] == want
-		})
-	}
 	var number int
 	f.h.WaitSlot(t, workspace, "agents.sidebar", func(n sdui.Node) bool {
 		trees := cardsOf(n, "tree")
@@ -342,10 +336,19 @@ func TestJumpOpensANumberedRunAndLastComesBack(t *testing.T) {
 	})
 	require.Positive(t, number)
 
-	require.NoError(t, f.run(t, workspace, "agents.jump", map[string]any{"n": number}, nil))
-	selected("run:" + run.ID)
-	require.NoError(t, f.run(t, workspace, "agents.last", map[string]any{}, nil))
-	selected(step)
+	var jumped struct {
+		Session string `json:"session"`
+		Page    string `json:"page"`
+	}
+	require.NoError(t, f.run(t, workspace, "agents.jump", map[string]any{"n": number}, &jumped))
+	assert.Equal(t, "run:"+run.ID, jumped.Page)
+	assert.Empty(t, jumped.Session)
+	f.views(t, workspace, "page/run:"+run.ID, "page/run:"+run.ID, "session/"+step)
+	f.views(t, workspace, "session/"+step, "page/run:"+run.ID, "session/"+step)
+
+	require.NoError(t, f.run(t, workspace, "agents.last", map[string]any{}, &jumped))
+
+	assert.Equal(t, "run:"+run.ID, jumped.Page)
 }
 
 func TestGraphsAndGatesNotOnRail(t *testing.T) {

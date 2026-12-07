@@ -25,12 +25,12 @@ func TestStatusViewLeavesNvimItemsToItsStatusline(t *testing.T) {
 	for _, c := range n.Children {
 		texts = append(texts, c.Props["text"].(string))
 	}
-	assert.Equal(t, []string{"light", chatHint}, texts)
+	assert.Equal(t, []string{"light"}, texts)
 }
 
 func TestStatusSendsTheCurrentReviewTab(t *testing.T) {
 	n := statusView(status{Statusline: true}, nil)
-	assert.Equal(t, chatHint, n.Children[len(n.Children)-1].Props["text"])
+	assert.Empty(t, n.Children)
 	_, ok := findNode(n, sendNode)
 	assert.False(t, ok)
 

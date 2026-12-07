@@ -68,7 +68,11 @@ func (s *Server) busMethods() map[string]handlerFunc {
 	b := s.bus
 	methods := map[string]handlerFunc{
 		"bus.publish": method(func(ctx context.Context, p publishParams) (bus.Event, error) {
-			return b.Publish(ctx, p.Topic, CallerFrom(ctx).String(), p.Payload)
+			e, err := b.Publish(ctx, p.Topic, CallerFrom(ctx).String(), p.Payload)
+			if err == nil {
+				s.activities.record(e)
+			}
+			return e, err
 		}),
 		"bus.read": method(func(ctx context.Context, p readParams) ([]bus.Event, error) {
 			events, err := b.Read(ctx, p.Pattern, p.After, p.Limit)

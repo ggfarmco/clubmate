@@ -21,7 +21,8 @@
         "id": "backlog",
         "title": "Backlog",
         "icon": "checklist",
-        "order": 27
+        "order": 27,
+        "views": true
       }
     ],
     "commands": [

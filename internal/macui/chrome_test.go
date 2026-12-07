@@ -28,13 +28,13 @@ func TestBellInSidebarHeader(t *testing.T) {
 	})
 }
 
-func TestWindowDragsFromPaneHeader(t *testing.T) {
+func TestWindowDragsFromTheTabBar(t *testing.T) {
 	in := start(t, "macui-chrome-drag", "")
 	in.focusPlugin("agents", "agents.sidebar")
 	in.key("ctrl+cmd+s")
-	in.eventually("the main pane has the header", func() bool { return in.snapshot().main().has("pane.header") })
+	in.eventually("the tab bar shows the sidebar button", func() bool { return in.snapshot().main().has("tabs/sidebar") })
 
-	assert.Equal(t, "WindowDragView", in.pointer("hover", "pane.header").View)
+	assert.Equal(t, "WindowDragView", in.pointer("hover", "tabs/drag").View)
 }
 
 func TestDockPicksPluginTree(t *testing.T) {
@@ -42,7 +42,7 @@ func TestDockPicksPluginTree(t *testing.T) {
 	in.cm("command", "run", "backlog.add", "title=Fix the flaky test", "status=todo")
 	in.focusPlugin("agents", "agents.sidebar")
 
-	assert.Equal(t, []string{"menu Backlog"}, in.key("cmd+2"))
+	assert.Equal(t, []string{"menu Backlog"}, in.key("cmd+4"))
 
 	in.eventually("Backlog is picked in the dock and its tree has the keys", func() bool {
 		w := in.snapshot().main()
@@ -122,7 +122,7 @@ func TestTaskShowsInMainPaneSessionStaysSelected(t *testing.T) {
 	in.focusIn(s.ID)
 	composer := s.ID + "/composer/0"
 
-	in.key("cmd+2")
+	in.key("cmd+4")
 	in.eventually("Backlog's tree is in the sidebar and the session stays in the main pane", func() bool {
 		w := in.snapshot().main()
 		return w.has("tasks#1") && w.has(composer)

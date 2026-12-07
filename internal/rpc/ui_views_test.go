@@ -389,3 +389,67 @@ func TestRenderDeltaResolvesAgainstCurrentRev(t *testing.T) {
 	require.True(t, ok, err)
 	assert.Equal(t, -32016, remote.Code)
 }
+
+func TestViewSlotAcceptedForViewsSection(t *testing.T) {
+	h := testutil.NewHarness(t)
+	h.Start(t, testutil.EchoPluginDirAs(t,
+		manifestJSON("alpha", `{"sections":[{"id":"alpha","title":"Alpha","views":true}]}`),
+		manifestJSON("beta", `{"sections":[{"id":"beta","title":"Beta"}]}`),
+	))
+	testutil.Eventually(t, func() bool {
+		st := h.Sup.Statuses()
+		return len(st) == 2 && st[0].State == plugin.StateRunning && st[1].State == plugin.StateRunning
+	}, 5*time.Second)
+	p := h.CreateWorkspace(t, "demo")
+	tree := map[string]any{"type": "empty", "props": map[string]any{"text": "x"}}
+	render := func(plugin, slot string) error {
+		return h.PluginCall(t, plugin, "ui.render", map[string]any{"workspaceId": p.ID, "slot": slot, "tree": tree})
+	}
+
+	require.NoError(t, render("alpha", "alpha.view/page/a"))
+	assert.ErrorIs(t, render("beta", "alpha.view/page/a"), rpc.ErrInvalidParams)
+	assert.ErrorIs(t, render("beta", "beta.view/page/a"), rpc.ErrInvalidParams)
+	assert.ErrorIs(t, render("alpha", "alpha.view/"), rpc.ErrInvalidParams)
+}
+
+func TestDropRemovesOneSlot(t *testing.T) {
+	h := testutil.NewHarness(t)
+	h.Start(t, testutil.EchoPluginDirAs(t, manifestJSON("alpha", `{"sections":[{"id":"alpha","title":"Alpha","views":true}]}`)))
+	testutil.Eventually(t, func() bool {
+		st := h.Sup.Statuses()
+		return len(st) == 1 && st[0].State == plugin.StateRunning
+	}, 5*time.Second)
+	p := h.CreateWorkspace(t, "demo")
+	c := h.Client(t)
+	tree := map[string]any{"type": "empty", "props": map[string]any{"text": "x"}}
+	for _, slot := range []string{"alpha.view/a", "alpha.view/b"} {
+		require.NoError(t, h.PluginCall(t, "alpha", "ui.render", map[string]any{"workspaceId": p.ID, "slot": slot, "tree": tree}))
+	}
+	require.NoError(t, c.Call(t.Context(), "ui.subscribe", map[string]any{"workspaceId": p.ID, "delta": true}, nil))
+
+	require.NoError(t, h.PluginCall(t, "alpha", "ui.drop", map[string]any{"workspaceId": p.ID, "slot": "alpha.view/a"}))
+
+	for {
+		select {
+		case n := <-c.Notifications():
+			var params struct {
+				View map[string]any `json:"view"`
+			}
+			require.NoError(t, json.Unmarshal(n.Params, &params))
+			if params.View["slot"] != "alpha.view/a" || params.View["removed"] != true {
+				continue
+			}
+			var views []internalsdui.SlotView
+			require.NoError(t, c.Call(t.Context(), "ui.get", map[string]string{"workspaceId": p.ID}, &views))
+			slots := make([]string, 0, len(views))
+			for _, v := range views {
+				slots = append(slots, v.Slot)
+			}
+			assert.Contains(t, slots, "alpha.view/b")
+			assert.NotContains(t, slots, "alpha.view/a")
+			return
+		case <-time.After(testutil.Timeout(2 * time.Second)):
+			require.FailNow(t, "missing removed update")
+		}
+	}
+}

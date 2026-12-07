@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -111,7 +112,7 @@ func (a *app) revealOpen(ctx context.Context, workspaceID string, s *session, st
 	st.anchorRev++
 	st.window.reveal = entryOpenItems + "/" + data.Entry
 	a.uiMu.Unlock()
-	return a.host.FocusNode(ctx, workspaceID, sectionID, mainSlot, openKeysID(sid))
+	return a.host.FocusNode(ctx, workspaceID, sectionID, sessionViewSlot(sid), openKeysID(sid))
 }
 
 func (a *app) queueSelect(ctx context.Context, workspaceID, sid string) error {
@@ -119,10 +120,25 @@ func (a *app) queueSelect(ctx context.Context, workspaceID, sid string) error {
 	a.uiMu.Lock()
 	queue, selected := p.queue, p.selected
 	a.uiMu.Unlock()
-	if !queue || selected == sid {
-		return nil
+	if queue && selected != sid {
+		if err := a.selectSession(ctx, workspaceID, sid); err != nil {
+			return err
+		}
 	}
-	return a.selectSession(ctx, workspaceID, sid)
+	a.uiMu.Lock()
+	p.queueCard = sid
+	a.uiMu.Unlock()
+	return nil
+}
+
+func (a *app) queueCurrent(workspaceID, selected string) string {
+	p := a.workspaceState(workspaceID)
+	a.uiMu.Lock()
+	defer a.uiMu.Unlock()
+	if p.queueCard != "" {
+		return p.queueCard
+	}
+	return selected
 }
 
 func (a *app) leaveQueue(workspaceID, sid string) {
@@ -148,7 +164,7 @@ func (a *app) openToggleCommand(ctx context.Context, cmd pluginsdk.CommandRun) (
 func (a *app) toggleQueue(ctx context.Context, workspaceID string) error {
 	p := a.workspaceState(workspaceID)
 	a.uiMu.Lock()
-	p.queue = !p.queue
+	p.queue, p.queueCard = !p.queue, ""
 	on := p.queue
 	a.uiMu.Unlock()
 	if on {
@@ -164,7 +180,7 @@ func (a *app) toggleQueue(ctx context.Context, workspaceID string) error {
 	if !on {
 		return nil
 	}
-	return a.host.Focus(ctx, workspaceID, sectionID, mainSlot)
+	return a.host.Focus(ctx, workspaceID, sectionID, pageViewSlot(openPage))
 }
 
 func (a *app) showOpenSession(ctx context.Context, workspaceID, sid string) error {
@@ -326,7 +342,7 @@ func (a *app) stopIndex(workspaceID, only string, stops []openStop) int {
 	if sid == "" {
 		p := a.workspaceState(workspaceID)
 		a.uiMu.Lock()
-		sid = p.selected
+		sid = cmp.Or(p.queueCard, p.selected)
 		a.uiMu.Unlock()
 	}
 	if sid == "" {

@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import Observation
 
@@ -16,46 +17,47 @@ public final class WorkspaceUIStore {
     public private(set) var focusRequest: FocusRequest?
     private var launchSettled = false
     static let needsTopic = "ui.needs"
+    public static let activitiesTopic = "activities"
     public private(set) var sectionNeeds: [String: Int] = [:]
     public var selectedSection: String? {
-        get { shell.pickedPlugin.isEmpty ? nil : shell.pickedPlugin }
+        get { pickedPlugin.isEmpty ? nil : pickedPlugin }
         set {
-            guard let newValue else { return }
-            var next = shell
-            if shell.pickedPlugin.isEmpty || SectionSidebar.shows(newValue, in: sections) { next.pickedPlugin = newValue }
-            next.mainPlugin = newValue
-            shell = next
+            guard let newValue, newValue != pickedPlugin else { return }
+            guard pickedPlugin.isEmpty || sections.isEmpty || SectionSidebar.shows(newValue, in: sections) else {
+                change(ContainerRules.click(container, activity: ActivityID.main(newValue), kind: .page), focus: false)
+                return
+            }
+            pickedPlugin = newValue
         }
     }
     public var mainSection: String? {
-        if scratchColumnRoot != nil { return CodeSection.id }
-        let main = shell.mainPlugin
-        return sections.contains { $0.id == main } ? main : selectedSection
+        container.active.keysPart?.activity.map(ActivityID.plugin(of:))
     }
-    public var shell = ShellState() {
+    public private(set) var pickedPlugin = "" {
         didSet {
-            guard shell != oldValue else { return }
-            if shell.pickedPlugin != oldValue.pickedPlugin || shell.screen != oldValue.screen { drawerOpen = false }
-            if shell.keys != .sidebar {
-                splitInFront = shell.keys == .split
-            } else if shell.selected != oldValue.selected || shell.mainPlugin != oldValue.mainPlugin {
-                splitInFront = false
-            }
+            guard pickedPlugin != oldValue else { return }
+            drawerOpen = false
             sendScreen()
             guard !restoring else { return }
-            saveShell(from: oldValue)
-            if shell.pickedPlugin != oldValue.pickedPlugin, !shell.pickedPlugin.isEmpty { refocus(shell.pickedPlugin) }
+            updateState("section", .string(pickedPlugin))
+            refocus(pickedPlugin)
             cacheLayout()
         }
     }
-    public var scratch: [String: ScratchState] = [:] {
+    public var container = Container() {
         didSet {
-            guard scratch != oldValue else { return }
+            guard container != oldValue else { return }
+            if case .part(let id) = place, container.active.root?.contains(id) != true { place = .part(container.active.keys ?? "") }
             sendScreen()
             guard !restoring else { return }
-            for root in Set(scratch.keys).union(oldValue.keys) where scratch[root] != oldValue[root] {
-                updateState(ShellKeys.scratch(root), scratch[root].flatMap { try? JSONValue.encoding($0) } ?? .null)
-            }
+            saveContainer()
+            cacheLayout()
+        }
+    }
+    public var place: Place = .sidebar {
+        didSet {
+            guard place != oldValue else { return }
+            sendScreen()
         }
     }
     public var dock = DockState() {
@@ -64,9 +66,11 @@ public final class WorkspaceUIStore {
             updateState(ShellKeys.dock, (try? JSONValue.encoding(dock)) ?? .null)
         }
     }
-    public var selectedSession: String? { shell.selected }
+    public private(set) var activities: [String: Activity] = [:]
     public private(set) var terminals: [TerminalInstance] = []
     public var terminalList: String?
+    @ObservationIgnored public var partArea: CGSize = .zero
+    @ObservationIgnored public private(set) var restoredNvims: Set<String> = []
 
     public var dockPlugins: [SectionInfo] {
         let plugins = DockModel.plugins(sections)
@@ -101,18 +105,12 @@ public final class WorkspaceUIStore {
     public var narrow = false {
         didSet {
             guard narrow != oldValue else { return }
-            if narrow {
-                let keys = shell.keys
-                apply(ShellRules.narrow(true, in: shell))
-                if shell.keys != keys { focusFront() }
-            } else if shell.screen == .main {
-                drawerOpen = false
-            }
+            if !narrow { drawerOpen = false }
+            if case .part = place { focusKeysPart() }
             sendScreen()
         }
     }
     public private(set) var drawerOpen = false
-    public private(set) var splitInFront = false
     public var chatWidth: Double? {
         didSet {
             guard !restoring, chatWidth != oldValue, let chatWidth else { return }
@@ -138,24 +136,28 @@ public final class WorkspaceUIStore {
     @ObservationIgnored private var listener: Task<Void, Never>?
     @ObservationIgnored private var pluginWatch: Task<Void, Never>?
     @ObservationIgnored private var saving: Task<Void, Never>?
-    @ObservationIgnored private var restoring = false
+    @ObservationIgnored var restoring = false
     @ObservationIgnored private var focusSerial = 0
     @ObservationIgnored private var focusedSlots: [String: String] = [:]
     @ObservationIgnored private var requestedSection: String?
-    @ObservationIgnored private var legacyChat: LegacyChat?
+    @ObservationIgnored private var published: [String: Set<String>] = [:]
+    @ObservationIgnored private var wantedSlot: FocusRequest?
+    @ObservationIgnored private var wantedAt: ContinuousClock.Instant?
+    @ObservationIgnored private var userAt: ContinuousClock.Instant?
+    static let userWindow = Duration.seconds(2)
+    static let wantedWindow = Duration.seconds(3)
     @ObservationIgnored private let order: @MainActor ([SectionInfo]) -> [SectionInfo]
     @ObservationIgnored private let launchCache: LaunchCache?
     @ObservationIgnored private let chatHint: ChatHint
-    @ObservationIgnored private let homeRoot: @MainActor () -> String?
+    @ObservationIgnored let homeRoot: @MainActor () -> String?
     @ObservationIgnored private var sentScreen: ShellScreenReport?
     @ObservationIgnored private var screenSending: Task<Void, Never>?
-    @ObservationIgnored private var pendingTerminal: JSONValue?
+    @ObservationIgnored private var pendingTerminal: (args: JSONValue, part: PartID?)?
     public let launchRecord: LaunchRecord?
 
     public init(
         client: CoreClient,
         workspaceID: String,
-        legacyChat: LegacyChat? = nil,
         launchCache: LaunchCache? = nil,
         chatHint: ChatHint = ChatHint(),
         order: @escaping @MainActor ([SectionInfo]) -> [SectionInfo] = { $0 },
@@ -165,7 +167,6 @@ public final class WorkspaceUIStore {
         self.homeRoot = homeRoot
         self.client = client
         self.workspaceID = workspaceID
-        self.legacyChat = legacyChat
         self.launchCache = workspaceID.isEmpty ? nil : launchCache
         launchRecord = workspaceID.isEmpty ? nil : launchCache?.record(workspaceID)
         self.order = order
@@ -186,12 +187,13 @@ public final class WorkspaceUIStore {
         }
         let client = self.client
         pluginWatch = Task { [weak self] in
-            guard let events = try? await client.busEvents(pattern: [Topic.pluginChanged, AgentsSection.successorTopic, TerminalsSection.instancesTopic, Self.needsTopic].joined(separator: ",")) else { return }
+            guard let events = try? await client.busEvents(pattern: [Topic.pluginChanged, AgentsSection.successorTopic, TerminalsSection.instancesTopic, Self.needsTopic, Self.activitiesTopic].joined(separator: ",")) else { return }
             for await event in events {
                 switch event.topic {
                 case AgentsSection.successorTopic: self?.successor(event.payload)
                 case TerminalsSection.instancesTopic: self?.terminalsPublished(event.payload)
                 case Self.needsTopic: self?.needsPublished(event.payload)
+                case Self.activitiesTopic: self?.activitiesPublished(event.payload)
                 default:
                     await self?.refreshSections(generation)
                     await self?.loadTerminals()
@@ -220,24 +222,20 @@ public final class WorkspaceUIStore {
         }
         connected = true
         failure = nil
-        let firstStart = !launchSettled
         launchSettled = true
         applyRequestedSection()
         cacheLayout()
         sentScreen = nil
         sendScreen()
         openGate()
-        if firstStart, !isAppScope, shell.screen == .scratch, let root = shell.scratchRoot {
-            let start = CommandInvocation(id: RowSplit.nvimStartCommand, args: .object(["root": .string(root)]))
-            Task { [weak self] in _ = await self?.run(start) }
-        }
         guard !isAppScope else { return }
         let pending = pendingTerminal
         pendingTerminal = nil
         Task { [weak self] in
             await self?.loadNeeds()
+            await self?.loadActivities()
             await self?.loadTerminals()
-            if let pending { _ = await self?.newTerminal(pending) }
+            if let pending { _ = await self?.newTerminal(pending.args, in: pending.part) }
         }
     }
 
@@ -387,57 +385,14 @@ public final class WorkspaceUIStore {
     }
 
     public var sidebarDrawer: Bool {
-        narrow || shell.screen == .scratch || selectedSection.map(isSidebarHidden) == true
-    }
-
-    private var holdsSplitSession: Bool {
-        if case .session = shell.split { true } else { false }
-    }
-
-    public var splitCovers: Bool {
-        narrow && splitInFront && splitShown != nil
+        narrow || selectedSection.map(isSidebarHidden) == true
     }
 
     public func closeDrawer() {
         guard drawerOpen else { return }
         drawerOpen = false
-        guard shell.screen == .main, shell.keys == .sidebar else { return }
-        shell.keys = splitInFront && splitShown != nil ? .split : .main
-        focusFront()
-    }
-
-    public func bring(_ slot: String) {
-        guard shell.screen == .main, let pane = pane(of: slot), pane == .split || pane == .main && slot == mainSection.map({ "\($0).main" }) else { return }
-        shell.keys = pane
-    }
-
-    public func stepPane(_ delta: Int) {
-        let panes = shell.screen == .main && splitShown != nil ? [.main, .split] : shell.panes(columnShown: true)
-        let before = shell.keys
-        apply(ShellRules.stepPane(delta, panes: panes, in: shell))
-        if shell.screen == .scratch, shell.keys != before { return focusScratch() }
-        guard shell.screen == .main, shell.keys == .main || shell.keys == .split && before == .split else { return }
-        focusFront()
-    }
-
-    private func focusScratch() {
-        guard shell.keys == .scratchColumn || shell.keys == .scratchEditor else { return }
-        let chat = ChatColumn.slot(for: CodeSection.id)
-        focusSerial += 1
-        focusRequest = FocusRequest(slot: shell.keys == .scratchColumn ? chat : "\(CodeSection.id).main", serial: focusSerial)
-        guard shell.keys == .scratchColumn else { return }
-        let event = UIEvent(workspaceId: workspaceID, slot: chat, nodeId: "panel", action: "open", value: .object(["focus": .bool(true)]))
-        Task { [weak self] in _ = await self?.send(event) }
-    }
-
-    private func focusFront(node: String? = nil) {
-        if shell.keys == .split, let split = splitShown {
-            focusSerial += 1
-            focusRequest = FocusRequest(slot: SplitLayout.slot(of: split), serial: focusSerial)
-        } else if shell.keys == .main, let section = mainSection {
-            focusSerial += 1
-            focusRequest = FocusRequest(slot: "\(section).main", serial: focusSerial, node: node)
-        }
+        guard place == .sidebar else { return }
+        focusKeysPart()
     }
 
     public var togglesSidebar: Bool {
@@ -445,108 +400,30 @@ public final class WorkspaceUIStore {
         return hasSlot("\(selectedSection).sidebar")
     }
 
-    public var togglesChat: Bool {
-        mainSection.map { hasSlot(ChatColumn.slot(for: $0)) } ?? false
-    }
-
-    public var columnShown: Bool {
-        if columnTerminal != nil { return true }
-        guard let mainSection else { return false }
-        return togglesChat && !isChatHidden(mainSection)
-    }
-
-    public var boundSplit: SplitContent? {
-        guard shell.screen == .main, shell.visibleSplit == nil, let parent = shell.mainSession, asideShown else { return nil }
-        if GuideTour.isTour(slot(AgentsSection.asideSlot)?.tree) { return .tour(parent: parent) }
-        if slot(AgentsSection.mainSlot)?.tree.hasAskDocument == true { return .askPage(parent: parent) }
-        return .aside(parent: parent)
-    }
-
-    public var splitShown: SplitContent? {
-        guard shell.screen == .main else { return nil }
-        return shell.visibleSplit ?? boundSplit
-    }
-
-    public func pane(of slot: String) -> ShellPane? {
-        if shell.screen == .main, case .page(let plugin) = shell.visibleSplit, plugin != shell.mainPlugin, slot.hasPrefix("\(plugin).main") { return .split }
-        return ShellPane(slot: slot, screen: shell.screen)
-    }
-
     public func worktreeName(_ root: String) -> String {
         AgentsSection.branch(of: root, sidebar: slot(AgentsSection.sidebarSlot)?.tree) ?? URL(fileURLWithPath: root).lastPathComponent
-    }
-
-    public func splitTitle(_ content: SplitContent) -> String {
-        switch content {
-        case .session(let id): AgentsSection.title(of: id, sidebar: slot(AgentsSection.sidebarSlot)?.tree) ?? id
-        case .page(let plugin): allSections.first { $0.id == plugin }?.title ?? plugin
-        case .terminal(let id): terminal(id)?.title ?? "Terminal"
-        case .nvim(let root): "nvim · \(worktreeName(root))"
-        case .aside, .tour, .askPage: ""
-        }
-    }
-
-    public func hideSplit() {
-        let held = shell.keys == .split
-        if shell.visibleSplit != nil {
-            apply(ShellRules.closeSplit(in: shell))
-        } else {
-            guard boundSplit != nil, let event = AgentsSection.hideAside(slot(AgentsSection.asideSlot)?.tree, workspace: workspaceID) else { return }
-            if held { shell.keys = .main }
-            Task { [weak self] in _ = await self?.send(event) }
-        }
-        if held { focusFront() }
-    }
-
-    public func put(_ content: SplitContent) {
-        let change = ShellRules.put(content, in: shell)
-        guard change.state != shell else { return }
-        apply(change)
-        guard case .nvim(let root) = content else { return }
-        let start = CommandInvocation(id: RowSplit.nvimStartCommand, args: .object(["root": .string(root)]))
-        Task { [weak self] in _ = await self?.run(start) }
-    }
-
-    private func successor(_ payload: JSONValue) {
-        guard payload["workspace"]?.stringValue == workspaceID, let old = payload["old"]?.stringValue, let new = payload["new"]?.stringValue else { return }
-        let change = ShellRules.sessionGone(old, successor: new, in: shell)
-        if change.state != shell { apply(change) }
-    }
-
-    public func splitRow(_ row: String, in plugin: String) {
-        apply(ShellRules.select(row: row, plugin: plugin, option: true, root: scratchRoot(of: row, in: plugin), in: shell))
-    }
-
-    private func scratchRoot(of row: String, in plugin: String) -> String? {
-        guard shell.screen == .scratch, plugin == AgentsSection.id else { return nil }
-        return AgentsSection.worktree(of: row, sidebar: slot(AgentsSection.sidebarSlot)?.tree, home: homeRoot())
     }
 
     public func terminal(_ id: String) -> TerminalInstance? {
         terminals.first { $0.id == id }
     }
 
-    public var columnTerminal: String? {
-        scratchColumnRoot.flatMap { scratch[$0]?.shownTerminal }
-    }
-
-    public var shownTerminal: String? {
-        shell.screen == .scratch ? columnTerminal : splitShown?.terminal
-    }
-
     public var keysTerminal: String? {
-        shell.keys == (shell.screen == .scratch ? .scratchColumn : .split) ? shownTerminal : nil
+        guard case .part = place else { return nil }
+        return container.active.keysPart?.activity.flatMap(ActivityID.terminalID(of:))
     }
 
-    public func showTerminal(_ id: String) {
-        if let root = scratchColumnRoot {
-            setColumnTerminal(id, root: root)
+    public func shown(terminal id: String) -> Bool {
+        container.active.holder(of: ActivityID.terminal(id)) != nil
+    }
+
+    public func showTerminal(_ id: String, in part: PartID? = nil) {
+        let activity = ActivityID.terminal(terminals.first { $0.session == id }?.id ?? id)
+        if let part {
+            change(ContainerRules.fill(container, activity: activity, in: part))
         } else {
-            guard shell.screen == .main else { return }
-            if shell.mainPlugin == TerminalsSection.id { shell.mainPlugin = AgentsSection.id }
-            put(.terminal(id))
+            change(ContainerRules.click(container, activity: activity, kind: .terminal))
         }
-        focus(slot: SplitLayout.surfaceSlot)
     }
 
     public func revealTerminal(session: String) -> Bool {
@@ -555,49 +432,14 @@ public final class WorkspaceUIStore {
         return true
     }
 
-    public func splitTerminal(_ id: String) {
-        if shell.screen == .scratch {
-            var next = shell
-            next.screen = .main
-            next.keys = .main
-            shell = next
-        }
-        showTerminal(id)
-    }
-
-    public func toggleTerminal(_ id: String, root: String) {
-        let hides = shell.screen == .scratch
-            ? columnTerminal == id
-            : ShellRules.terminalKey(selectedRoot: root, terminal: id, narrow: narrow, in: shell).state.split == nil && shell.mainPlugin != TerminalsSection.id
-        if hides { hideTerminal() } else { showTerminal(id) }
-    }
-
-    public func hideTerminal() {
-        if let root = scratchColumnRoot {
-            let held = shell.keys == .scratchColumn
-            setColumnTerminal(nil, root: root)
-            if held { focus(slot: "\(CodeSection.id).main") }
-        } else {
-            let held = shell.keys == .split
-            hideSplit()
-            if held, let main = mainSection { focus(slot: "\(main).main") }
-        }
-    }
-
-    private func setColumnTerminal(_ id: String?, root: String) {
-        let result = ShellRules.scratchTerminal(id, scratch: scratch[root] ?? ScratchState(), in: shell)
-        scratch[root] = result.scratch
-        apply(result.change)
-    }
-
-    public func newTerminal(_ args: JSONValue) async -> ClubmateError? {
+    public func newTerminal(_ args: JSONValue, in part: PartID? = nil) async -> ClubmateError? {
         guard connected else {
-            pendingTerminal = args
+            pendingTerminal = (args, part)
             return nil
         }
         switch await run(CommandInvocation(id: TerminalsSection.newCommand, args: args)) {
         case .success(let result):
-            if let id = result["id"]?.stringValue { showTerminal(id) }
+            if let id = result["id"]?.stringValue { showTerminal(id, in: part) }
             return nil
         case .failure(let error):
             return error
@@ -607,8 +449,7 @@ public final class WorkspaceUIStore {
     public func loadTerminals() async {
         guard case .success(let value) = await run(CommandInvocation(id: TerminalsSection.instancesCommand, args: .object([:]))),
               let list = TerminalInstances.list(value) else { return }
-        let held = [shell.split?.terminal].compactMap { $0 } + scratch.values.compactMap(\.terminal)
-        adopt(list, held: held)
+        adopt(list)
     }
 
     private func needsPublished(_ payload: JSONValue) {
@@ -623,40 +464,50 @@ public final class WorkspaceUIStore {
 
     private func terminalsPublished(_ payload: JSONValue) {
         guard payload["workspace"]?.stringValue == workspaceID, let list = TerminalInstances.list(payload) else { return }
-        adopt(list, held: [])
+        adopt(list)
     }
 
-    private func adopt(_ list: [TerminalInstance], held: [String]) {
-        let gone = Set(terminals.map(\.id) + held).subtracting(list.map(\.id))
+    private func adopt(_ list: [TerminalInstance]) {
         if terminals != list { terminals = list }
-        for id in gone { terminalGone(id) }
     }
 
-    private func terminalGone(_ id: String) {
-        for (root, state) in scratch where state.terminal == id {
-            if root == scratchColumnRoot, state.shownTerminal == id { hideTerminal() }
-            scratch[root]?.column = .chat
-            scratch[root]?.terminal = nil
-        }
-        guard shell.split == .terminal(id) else { return }
-        if shell.screen == .main {
-            hideTerminal()
-        } else {
-            shell.split = nil
-        }
+    private func loadActivities() async {
+        guard let lists = try? await client.activitiesList(workspaceID: workspaceID) else { return }
+        for list in lists { adopt(list) }
+    }
+
+    private func activitiesPublished(_ payload: JSONValue) {
+        guard let list = try? payload.decode(Activities.self), list.workspace == workspaceID else { return }
+        adopt(list)
+    }
+
+    func adopt(_ list: Activities) {
+        let ids = Set(list.list.map(\.id))
+        let gone = (published[list.plugin] ?? []).subtracting(ids)
+        published[list.plugin] = ids
+        var next = activities
+        for id in gone { next[id] = nil }
+        for activity in list.list { next[activity.id] = activity }
+        if next != activities { activities = next }
+        var emptied = container
+        for id in gone { emptied = ContainerRules.activityGone(emptied, id).0 }
+        if emptied != container { container = emptied }
     }
 
     public var asideShown: Bool {
-        mainSection == AgentsSection.id && AgentsSection.showsAside(slot(AgentsSection.asideSlot)?.tree)
+        guard let keys = container.active.keysPart?.activity, ActivityID.kind(of: keys) == .session else { return false }
+        return AgentsSection.showsAside(slot(AgentsSection.asideSlot)?.tree)
     }
 
-    public var columnSlot: String? {
-        columnShown ? mainSection.map(ChatColumn.slot) : nil
+    public func hideAside() {
+        guard let event = AgentsSection.hideAside(slot(AgentsSection.asideSlot)?.tree, workspace: workspaceID) else { return }
+        Task { [weak self] in _ = await self?.send(event) }
+        focusKeysPart()
     }
 
     public func toggleSidebar() {
         guard let selectedSection, SectionSidebar.shows(selectedSection, in: sections) else { return }
-        if narrow || shell.screen == .scratch {
+        if narrow {
             if drawerOpen { closeDrawer() } else { drawerOpen = true }
             return
         }
@@ -670,53 +521,38 @@ public final class WorkspaceUIStore {
         chatHint.finish()
     }
 
+    public func chatSlot(of activity: String?) -> String? {
+        guard let activity, ActivityID.kind(of: activity) == .page else { return nil }
+        let plugin = ActivityID.plugin(of: activity)
+        guard plugin != CodeSection.id, hasSlot(ChatColumn.slot(for: plugin)) else { return nil }
+        return ChatColumn.slot(for: plugin)
+    }
+
+    public func chatShown(for activity: String?) -> Bool {
+        guard let slot = chatSlot(of: activity), let section = ChatColumn.section(ofSlot: slot) else { return false }
+        return !isChatHidden(section)
+    }
+
+    public var togglesChat: Bool {
+        chatSlot(of: container.active.keysPart?.activity) != nil
+    }
+
     public func hideChat() {
-        guard let mainSection, togglesChat else { return }
+        guard let slot = chatSlot(of: container.active.keysPart?.activity), let section = ChatColumn.section(ofSlot: slot) else { return }
         chatHintShown = false
-        setChatHidden(mainSection, true)
-    }
-
-    public var scratchColumnRoot: String? {
-        guard shell.screen == .scratch, let root = shell.scratchRoot, sections.contains(where: { $0.id == CodeSection.id }) else { return nil }
-        return root
-    }
-
-    public var columnWidth: Double? {
-        get { scratchColumnRoot.flatMap { scratch[$0]?.width } ?? chatWidth }
-        set {
-            guard let root = scratchColumnRoot else {
-                chatWidth = newValue
-                return
-            }
-            scratch[root, default: ScratchState()].width = newValue
-        }
+        setChatHidden(section, true)
     }
 
     @discardableResult
     public func toggleChat() -> Task<Void, Never>? {
-        guard let mainSection, togglesChat else { return nil }
-        if scratchColumnRoot != nil { return stepScratchChat() }
-        guard isChatHidden(mainSection) else {
+        guard let slot = chatSlot(of: container.active.keysPart?.activity), let section = ChatColumn.section(ofSlot: slot) else { return nil }
+        guard isChatHidden(section) else {
             hideChat()
             return nil
         }
-        setChatHidden(mainSection, false)
-        chatHintShown = mainSection == ChatHint.section && chatHint.show()
-        let event = UIEvent(workspaceId: workspaceID, slot: ChatColumn.slot(for: mainSection), nodeId: "panel", action: "open", value: .object(["focus": .bool(true)]))
-        return Task { [weak self] in _ = await self?.send(event) }
-    }
-
-    private func stepScratchChat() -> Task<Void, Never>? {
-        let covered = columnTerminal != nil
-        if covered, let root = scratchColumnRoot { scratch[root]?.column = .chat }
-        let step = ShellRules.scratchChat(hidden: covered || isChatHidden(CodeSection.id), in: shell)
-        if step.show { setChatHidden(CodeSection.id, false) }
-        shell.keys = step.keys
-        let chat = ChatColumn.slot(for: CodeSection.id)
-        focusSerial += 1
-        focusRequest = FocusRequest(slot: step.keys == .scratchColumn ? chat : "\(CodeSection.id).main", serial: focusSerial)
-        guard step.keys == .scratchColumn else { return nil }
-        let event = UIEvent(workspaceId: workspaceID, slot: chat, nodeId: "panel", action: "open", value: .object(["focus": .bool(true)]))
+        setChatHidden(section, false)
+        chatHintShown = section == ChatHint.section && chatHint.show()
+        let event = UIEvent(workspaceId: workspaceID, slot: slot, nodeId: "panel", action: "open", value: .object(["focus": .bool(true)]))
         return Task { [weak self] in _ = await self?.send(event) }
     }
 
@@ -741,20 +577,24 @@ public final class WorkspaceUIStore {
     }
 
     private func isChatHidden(_ section: String) -> Bool {
-        if section == CodeSection.id, let root = scratchColumnRoot { return scratch[root]?.chatHidden ?? false }
-        return chatHidden[section] ?? true
+        chatHidden[section] ?? true
     }
 
     private func setChatHidden(_ section: String, _ hidden: Bool) {
-        guard section == CodeSection.id, let root = scratchColumnRoot else {
-            chatHidden[section] = hidden ? nil : false
-            return
-        }
-        scratch[root, default: ScratchState()].chatHidden = hidden
+        chatHidden[section] = hidden ? nil : false
+    }
+
+    public func markUser() {
+        userAt = ContinuousClock.now
+    }
+
+    private var userActed: Bool {
+        userAt.map { ContinuousClock.now - $0 < Self.userWindow } ?? false
     }
 
     public func send(_ event: UIEvent) async -> Result<JSONValue, ClubmateError> {
-        await result { try await self.client.uiEvent(event) }
+        markUser()
+        return await result { try await self.client.uiEvent(event) }
     }
 
     public func events(_ pattern: String) async -> AsyncStream<BusEvent>? {
@@ -824,58 +664,58 @@ public final class WorkspaceUIStore {
 
     @ObservationIgnored public var takeOverBrowser: (@MainActor (String) -> Bool)?
 
-    private func focus(slot: String) {
+    func focus(slot: String, node: String? = nil, field: Bool = false) {
         focusSerial += 1
-        focusRequest = FocusRequest(slot: slot, serial: focusSerial)
+        focusRequest = FocusRequest(slot: slot, serial: focusSerial, field: field, node: node)
     }
 
     public func requestFocus(section: String, slot: String) {
         let slot = select(section, slot: slot)
-        focusSerial += 1
-        focusRequest = FocusRequest(slot: slot, serial: focusSerial)
+        focus(slot: slot)
     }
 
     public func rememberFocus(_ slot: String) {
-        if let pane = pane(of: slot), pane != shell.keys { shell.keys = pane }
+        if let focused = Place(slot: slot, in: container) ?? viewPlace(of: slot) {
+            wantedSlot = nil
+            focus(place: focused)
+        }
         guard let section = SectionHosting.section(ofSlot: slot, in: sections.map(\.id)) else { return }
         focusedSlots[section] = slot
     }
 
-    private func refocus(_ section: String) {
-        guard let slot = focusedSlots[section], refocusable(slot, in: section) else { return }
-        focusSerial += 1
-        focusRequest = FocusRequest(slot: slot, serial: focusSerial)
+    private func viewPlace(of slot: String) -> Place? {
+        let base = slot.hasSuffix(".field") ? String(slot.dropLast(".field".count)) : slot
+        let layout = container.active
+        let holders = layout.parts.filter { part in part.activity.flatMap(viewSlot(of:)).map { base == $0 || base.hasPrefix($0 + "/") } ?? false }
+        guard !holders.isEmpty else {
+            let plugin = ChatColumn.section(ofSlot: base) ?? (base.hasSuffix(".main") ? String(base.dropLast(".main".count)) : nil)
+            guard let plugin, plugin != AgentsSection.id else { return nil }
+            let shows = layout.parts.filter { $0.activity.map(ActivityID.plugin(of:)) == plugin }
+            return (shows.first { $0.id == layout.keys } ?? shows.first).map { .part($0.id) }
+        }
+        return .part((holders.first { $0.id == layout.keys } ?? holders[0]).id)
     }
 
-    private func refocusable(_ slot: String, in section: String) -> Bool {
-        if slot.hasPrefix("\(section).sidebar") { return !isSidebarHidden(section) }
-        guard section == mainSection else { return false }
-        if slot.hasPrefix(ChatColumn.slot(for: section)) { return !isChatHidden(section) }
-        return true
+    private func refocus(_ section: String) {
+        guard let slot = focusedSlots[section], slot.hasPrefix("\(section).sidebar"), !isSidebarHidden(section) else { return }
+        focus(slot: slot)
     }
 
     private func focus(_ params: UIFocusNotification) {
         guard params.subscription == subscription else { return }
-        if params.section == CodeSection.id, let root = params.root, !root.isEmpty { return showScratch(root, slot: params.slot) }
+        if params.section == CodeSection.id, let root = params.root, !root.isEmpty { return openNvim(root, slot: params.slot) }
         if params.section == TerminalsSection.id {
             if params.slot == TerminalsSection.listSlot {
                 terminalList = params.root
                 return
             }
-            if let node = params.node, !node.isEmpty, shell.screen == .scratch || shell.mainPlugin != TerminalsSection.id { return showTerminal(node) }
+            if let node = params.node, !node.isEmpty { return showTerminal(node) }
         }
         focus(section: params.section, slot: params.slot, field: params.field ?? false, node: params.section == TerminalsSection.id ? nil : params.node)
     }
 
-    private func showScratch(_ root: String, slot: String) {
-        var next = shell
-        next.screen = .scratch
-        next.scratchRoot = root
-        next.keys = .scratchEditor
-        if next.split == .nvim(root: root) { next.split = nil }
-        shell = next
-        focusSerial += 1
-        focusRequest = FocusRequest(slot: slot.isEmpty ? "\(CodeSection.id).main" : slot, serial: focusSerial)
+    public func openNvim(_ root: String, slot: String = "") {
+        change(ContainerRules.openNvim(container, root: root))
     }
 
     private func recover() async {
@@ -922,7 +762,7 @@ public final class WorkspaceUIStore {
         }
     }
 
-    private var isAppScope: Bool { workspaceID.isEmpty }
+    var isAppScope: Bool { workspaceID.isEmpty }
 
     private var scope: String { isAppScope ? "app" : "workspace" }
 
@@ -939,6 +779,11 @@ public final class WorkspaceUIStore {
 
     private func apply(_ update: SlotUpdate) -> Bool {
         guard update.workspaceId == workspaceID, update.rev > revs[update.slot] ?? 0 else { return true }
+        if update.removed == true {
+            revs[update.slot] = update.rev
+            cell(update.slot).set(nil)
+            return true
+        }
         guard let view = update.view(over: cells[update.slot]?.view) else { return false }
         revs[view.slot] = view.rev
         store(view, in: view.slot)
@@ -946,9 +791,7 @@ public final class WorkspaceUIStore {
     }
 
     private func store(_ view: SlotView, in name: String) {
-        if name == AgentsSection.sidebarSlot, let selected = AgentsSection.selected(sidebar: view.tree), selected != shell.selected { shell = ShellRules.selected(selected, in: shell) }
         let cell = cell(name)
-        defer { if name == ChatColumn.slot(for: CodeSection.id), shell.screen == .scratch { sendScreen() } }
         if popupSlots.contains(name), Popups.isOpen(view), cell.view.map(Popups.isOpen) != true {
             popupOrder.removeAll { $0 == name }
             popupOrder.append(name)
@@ -960,7 +803,7 @@ public final class WorkspaceUIStore {
         if launchCache.record(workspaceID)?.kinds[name] != kind { launchCache.update(workspaceID) { $0.kinds[name] = kind } }
     }
 
-    private func cacheLayout() {
+    func cacheLayout() {
         guard let launchCache, connected, !restoring else { return }
         let kinds = Dictionary(uniqueKeysWithValues: cells.compactMap { name, cell in
             cell.view.flatMap { PaneKind.caches(name) ? (name, PaneKind.of($0.tree)) : nil }
@@ -973,10 +816,7 @@ public final class WorkspaceUIStore {
             record.chatHidden = chatHidden
             record.sidebarWidth = sidebarWidth
             record.chatWidth = chatWidth
-            var cached = shell
-            cached.keys = .main
-            cached.selected = nil
-            record.shell = cached
+            record.container = container
             record.dock = dock
         }
     }
@@ -987,72 +827,262 @@ public final class WorkspaceUIStore {
         let ordered = order(sections)
         selectedSection = (ordered.first(where: \.opensFirst) ?? ordered.first)?.id
         if let section = requestedSection ?? saved["section"]?.stringValue { select(section) }
-        restoreShell(saved, order: ordered.map(\.id))
+        dock = (try? saved[ShellKeys.dock]?.decode(DockState.self)) ?? DockState(order: DockModel.plugins(ordered).map(\.id))
+        restoreContainer(from: saved)
+        restoredNvims = Set(container.layouts.flatMap(\.parts).compactMap { $0.activity.flatMap(ActivityID.nvimRoot(of:)) })
         sidebarWidth = saved["sidebarWidth"]?.numberValue
         sidebarHidden = saved["sidebarHidden"]?.objectValue?.compactMapValues(\.boolValue) ?? [:]
         chatHidden = saved["chatHidden"]?.objectValue?.compactMapValues(\.boolValue) ?? [:]
         chatWidth = saved["chatWidth"]?.numberValue
         asideWidth = saved["asideWidth"]?.numberValue
-        let migrated = saved["chatHidden"] == nil ? sidebarHidden[CodeSection.id] : nil
         restoring = false
-        if let migrated {
-            sidebarHidden[CodeSection.id] = nil
-            chatHidden[CodeSection.id] = migrated
-        }
-        adoptLegacyChat()
-        migrateScratch(saved)
         if let selectedSection, saved["section"]?.stringValue != selectedSection { updateState("section", .string(selectedSection)) }
     }
 
-    private func adoptLegacyChat() {
-        guard let legacy = legacyChat else { return }
-        legacyChat = nil
-        if legacy.shown, chatHidden[CodeSection.id] == nil { revealChat(CodeSection.id) }
-        if chatWidth == nil, let width = legacy.width { chatWidth = width }
+    public func startedRestored(_ root: String) -> Bool {
+        restoredNvims.remove(root) != nil
     }
 
     @discardableResult
-    public func apply(_ change: ShellChange) -> ShellNote? {
-        let before = shell
-        let bound = boundSplit
-        shell = change.state
-        if bound != nil, shell.visibleSplit != nil, shell.split != before.split, let event = AgentsSection.hideAside(slot(AgentsSection.asideSlot)?.tree, workspace: workspaceID) {
-            Task { [weak self] in _ = await self?.send(event) }
+    public func change(_ result: (Container, ContainerNote?), focus moves: Bool = true) -> ContainerNote? {
+        let next = result.0
+        let changed = next != container
+        container = next
+        guard moves, let keys = container.active.keys else { return result.1 }
+        if narrow { drawerOpen = false }
+        if changed || place != .part(keys) {
+            place = .part(keys)
+            focusKeysPart()
         }
-        if let select = change.select {
-            let invocation = CommandInvocation(id: AgentsSection.selectCommand, args: .object(["session": .string(select)]))
-            Task { [weak self] in _ = await self?.run(invocation) }
-        }
-        if shell.screen == .main, shell.keys == .split, before.keys != .split {
-            if narrow { drawerOpen = false }
-            focusFront()
-        }
-        if shell.keys == .sidebar, shell.pickedPlugin != before.pickedPlugin || before.keys != .sidebar {
-            if sidebarDrawer { drawerOpen = true }
-            if let section = selectedSection, SectionSidebar.shows(section, in: sections) {
-                focusSerial += 1
-                focusRequest = FocusRequest(slot: "\(section).sidebar", serial: focusSerial)
-            }
-        }
-        return change.note
+        return result.1
     }
 
-    public func pickRow(_ row: String, in plugin: String) {
-        var change = ShellRules.select(row: row, plugin: plugin, option: false, root: scratchRoot(of: row, in: plugin), in: shell)
-        if plugin == AgentsSection.id {
-            change.state.selected = shell.selected
-            change.select = nil
+    public func focusKeysPart() {
+        guard let part = container.active.keysPart else { return }
+        place = .part(part.id)
+        focus(slot: focusSlot(of: part))
+    }
+
+    public func focusSlot(of part: Part) -> String {
+        guard let activity = part.activity else { return "part.\(part.id)" }
+        return viewSlot(of: activity) ?? "part.\(part.id)/\(activity)"
+    }
+
+    public func viewSlot(of activity: String) -> String? {
+        let kind = ActivityID.kind(of: activity)
+        guard kind != .nvim, kind != .terminal else { return nil }
+        let plugin = ActivityID.plugin(of: activity)
+        let local = ActivityID.local(of: activity)
+        if local != ActivityID.mainLocal, allSections.contains(where: { $0.id == plugin && $0.views }) { return "\(plugin).view/\(local)" }
+        return "\(plugin).main"
+    }
+
+    public func title(of activity: String) -> String {
+        if let root = ActivityID.nvimRoot(of: activity) { return "nvim · \(worktreeName(root))" }
+        if let known = activities[activity]?.title, !known.isEmpty { return known }
+        switch ActivityID.kind(of: activity) {
+        case .session:
+            let id = ActivityID.sessionID(of: activity) ?? ""
+            return AgentsSection.title(of: id, sidebar: slot(AgentsSection.sidebarSlot)?.tree) ?? id
+        case .nvim: return "nvim"
+        case .terminal: return ActivityID.terminalID(of: activity).flatMap(terminal)?.title ?? "Terminal"
+        case .page:
+            let plugin = ActivityID.plugin(of: activity)
+            return allSections.first { $0.id == plugin }?.title ?? plugin
         }
-        let narrowPick = narrow && shell.screen == .main && !row.hasPrefix(SidebarDrawer.groupPrefix)
-        let splitLeft = shell.keys == .split && change.state.split == nil
-        if change.state.screen == shell.screen, !splitLeft, !narrowPick { change.state.keys = shell.keys }
-        apply(change)
-        guard narrowPick else { return }
-        drawerOpen = false
-        focusFront(node: plugin == AgentsSection.id && AgentsSection.isSession(row) ? row + "/composer" : nil)
+    }
+
+    public func root(of activity: String) -> String? {
+        if let root = ActivityID.nvimRoot(of: activity) { return root }
+        if let id = ActivityID.terminalID(of: activity), let root = terminal(id)?.root { return root }
+        if let root = activities[activity]?.root, !root.isEmpty { return root }
+        guard let session = ActivityID.sessionID(of: activity) else { return nil }
+        return AgentsSection.worktree(of: session, sidebar: slot(AgentsSection.sidebarSlot)?.tree, home: homeRoot())
+    }
+
+    public var keysRoot: String? {
+        container.active.keysPart?.activity.flatMap(root(of:)) ?? homeRoot()
+    }
+
+    public func pickRow(_ row: String, in plugin: String, activity: String? = nil) {
+        let target = activity ?? (plugin == AgentsSection.id && AgentsSection.isSession(row) ? ActivityID.session(row) : ActivityID.main(plugin))
+        let kind = activity.map { activities[$0]?.kind ?? ActivityID.kind(of: $0) } ?? ActivityID.kind(of: target)
+        let moves = narrow && !row.hasPrefix(SidebarDrawer.groupPrefix)
+        change(ContainerRules.click(container, activity: target, kind: kind), focus: moves)
+    }
+
+    public func runShowing(_ invocation: CommandInvocation) async -> ClubmateError? {
+        markUser()
+        return await runShowingReply(invocation)
+    }
+
+    private func runShowingReply(_ invocation: CommandInvocation) async -> ClubmateError? {
+        switch await run(invocation) {
+        case .failure(let error):
+            return error
+        case .success(let reply):
+            if let session = reply["session"]?.stringValue, !session.isEmpty {
+                change(ContainerRules.click(container, activity: ActivityID.session(session), kind: .session))
+            } else if let page = reply["page"]?.stringValue, !page.isEmpty {
+                change(ContainerRules.click(container, activity: AgentsSection.id + ":page/" + page, kind: .page))
+            }
+            return nil
+        }
+    }
+
+    public func runNew(_ invocation: CommandInvocation) async -> ClubmateError? {
+        switch await run(invocation) {
+        case .failure(let error):
+            return error
+        case .success(let reply):
+            guard let session = reply["session"]?.stringValue, !session.isEmpty else { return nil }
+            let (next, part) = ContainerRules.newSessionTarget(container)
+            change(ContainerRules.fill(next, activity: ActivityID.session(session), in: part))
+            return nil
+        }
+    }
+
+    public func showAgentsRow(_ row: String) {
+        let id = row.hasPrefix(RowSplit.mirrorPrefix) ? String(row.dropFirst(RowSplit.mirrorPrefix.count)) : row
+        if AgentsSection.isSession(id) {
+            change(ContainerRules.click(container, activity: ActivityID.session(id), kind: .session))
+        } else if ["run:", "graph:", "gate:"].contains(where: id.hasPrefix) {
+            change(ContainerRules.click(container, activity: AgentsSection.id + ":page/" + id, kind: .page))
+        }
+    }
+
+    public var held: [String] {
+        container.active.activities
+    }
+
+    public func worktreeNames() -> [String: String] {
+        var names: [String: String] = [:]
+        for root in activities.values.compactMap(\.root) where !root.isEmpty { names[root] = worktreeName(root) }
+        return names
+    }
+
+    public func suggestion() async -> ActivitySuggestion {
+        let context = ContainerRules.suggestContext(container)
+        let root = context.keys.flatMap(root(of:)) ?? ""
+        let fallback = ActivitySuggestion(suggested: [], recent: container.recent)
+        guard connected else { return fallback }
+        return (try? await client.activitiesSuggest(workspaceID: workspaceID, root: root, activities: context.activities, recent: container.recent)) ?? fallback
+    }
+
+    public func pickerItems() -> [PickerItem] {
+        ActivityPicker.items(Array(activities.values), held: Set(held), worktrees: worktreeNames())
+    }
+
+    @discardableResult
+    public func show(_ activity: String, in part: PartID? = nil) -> ContainerNote? {
+        let state = activities[activity]?.state
+        let note = change(part.map { ContainerRules.fill(container, activity: activity, in: $0) } ?? ContainerRules.click(container, activity: activity, kind: ActivityID.kind(of: activity)))
+        if state == .notStarted || state == .exited { start(activity) }
+        return note
+    }
+
+    public private(set) var dragging: String?
+    public private(set) var dropTarget: PartID?
+    public private(set) var dropText: String?
+    public private(set) var blinking: PartID?
+    @ObservationIgnored private var blinkSerial = 0
+
+    public func beginDrag(_ activity: String) {
+        dragging = activity
+    }
+
+    public func endDrag() {
+        dragging = nil
+        hover(nil)
+    }
+
+    public func hover(_ part: PartID?, activity: String? = nil) {
+        guard let part, let activity, container.active.holder(of: activity) == nil, let held = container.active.root?.part(part) else {
+            if dropTarget != nil { dropTarget = nil }
+            if dropText != nil { dropText = nil }
+            return
+        }
+        dropTarget = part
+        dropText = held.activity.map { "Drop to replace \(title(of: $0))" } ?? "Drop to show here"
+    }
+
+    @discardableResult
+    public func drop(_ activity: String, on part: PartID) -> ContainerNote? {
+        hover(nil)
+        switch ContainerRules.drop(container, activity: activity, on: part) {
+        case .failure(let note):
+            if case .alreadyInTab(let holder) = note { blink(holder) }
+            return note
+        case .success:
+            return show(activity, in: part)
+        }
+    }
+
+    private func blink(_ part: PartID) {
+        blinkSerial += 1
+        let serial = blinkSerial
+        blinking = part
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1.5))
+            guard let self, self.blinkSerial == serial else { return }
+            self.blinking = nil
+        }
+    }
+
+    private func start(_ activity: String) {
+        let invocation: CommandInvocation
+        if let root = ActivityID.nvimRoot(of: activity) {
+            invocation = CommandInvocation(id: RowSplit.nvimStartCommand, args: .object(["root": .string(root)]))
+        } else if let id = ActivityID.terminalID(of: activity), activities[activity]?.state == .exited {
+            invocation = CommandInvocation(id: TerminalsSection.restartCommand, args: .object(["id": .string(id)]))
+        } else {
+            return
+        }
+        Task { [weak self] in _ = await self?.run(invocation) }
+    }
+
+    public func pickDock(_ index: Int) {
+        guard let picked = ShellRules.pickPlugin(index: index, dock: DockState(order: dockPlugins.map(\.id))) else { return }
+        selectedSection = picked
+        focusSidebar()
+    }
+
+    public func walk(_ direction: Direction) {
+        if narrow {
+            let ids = container.active.parts.map(\.id)
+            if place == .sidebar {
+                guard direction == .right || direction == .down else { return }
+                return focusKeysPart()
+            }
+            if direction == .left, container.active.keys == ids.first { return focusSidebar() }
+            change(ContainerRules.narrowStep(container, by: direction == .left || direction == .up ? -1 : 1))
+            return focusKeysPart()
+        }
+        let frames = container.active.frames(in: CGRect(origin: .zero, size: partArea))
+        let (next, target) = ContainerRules.walk(container, direction, frames: frames, from: place)
+        container = next
+        if target == .sidebar {
+            guard selectedSection.map({ SectionSidebar.shows($0, in: sections) }) == true else { return focusKeysPart() }
+            return focusSidebar()
+        }
+        focusKeysPart()
+    }
+
+    public func focusSidebar() {
+        guard let section = selectedSection, SectionSidebar.shows(section, in: sections) else { return }
+        place = .sidebar
+        if sidebarDrawer { drawerOpen = true }
+        focus(slot: "\(section).sidebar")
+    }
+
+    private func successor(_ payload: JSONValue) {
+        guard payload["workspace"]?.stringValue == workspaceID, let old = payload["old"]?.stringValue, let new = payload["new"]?.stringValue else { return }
+        let next = ContainerRules.successor(container, old: old, new: new).0
+        if next != container { container = next }
     }
 
     public func takeOffer(session: String, offer: String, browser: Bool = false) async -> String? {
+        markUser()
         if browser, takeOverBrowser?(session) != true { return OfferTaken.browserBusyNote }
         let invocation = CommandInvocation(id: AgentsSection.offerTakeCommand, args: .object(["session": .string(session), "offer": .string(offer)]))
         switch await run(invocation) {
@@ -1061,20 +1091,74 @@ public final class WorkspaceUIStore {
         case .success(let value):
             guard let taken = try? value.decode(OfferTaken.self) else { return nil }
             guard let move = taken.move else { return taken.note }
-            apply(ShellRules.offer(move, in: shell))
-            if move.kind == .place, let section = move.section { focus(section: section, slot: move.slot ?? "", node: move.node) }
+            switch move.kind {
+            case .scratch:
+                if let root = move.root { openNvim(root) }
+            case .terminal:
+                if let terminal = move.terminal { showTerminal(terminal) }
+            case .place:
+                guard let section = move.section else { break }
+                focus(section: section, slot: move.slot ?? "", node: move.node)
+            case .browser:
+                break
+            }
             return nil
         }
     }
 
     private func focus(section: String, slot: String, field: Bool = false, node: String? = nil) {
-        let toSplitSession = slot == AgentsSection.splitSlot && shell.screen == .main && holdsSplitSession
-        let slot = toSplitSession || shell.screen == .scratch && section == CodeSection.id ? slot : select(section, slot: slot)
-        guard !slot.isEmpty else { return }
-        if narrow || toSplitSession { bring(slot) }
+        if slot.hasSuffix(".sidebar") || slot.hasPrefix("\(section).sidebar") {
+            let slot = select(section, slot: slot)
+            place = .sidebar
+            return focus(slot: slot, node: node, field: field)
+        }
+        let slot = slot.isEmpty ? "\(section).main" : slot
         if let section = ChatColumn.section(ofSlot: slot) { revealChat(section) }
-        focusSerial += 1
-        focusRequest = FocusRequest(slot: slot, serial: focusSerial, field: field, node: node)
+        let request = FocusRequest(slot: slot, serial: 0, field: field, node: node)
+        if viewPlace(of: slot) == nil, Place(slot: slot, in: container) == nil, userActed, let activity = Self.activity(ofSlot: slot) {
+            change(ContainerRules.click(container, activity: activity, kind: ActivityID.kind(of: activity)), focus: false)
+        }
+        guard let place = viewPlace(of: slot) ?? Place(slot: slot, in: container) else {
+            wantedSlot = request
+            wantedAt = ContinuousClock.now
+            return
+        }
+        claim(request, at: place)
+    }
+
+    private func claim(_ request: FocusRequest, at place: Place) {
+        wantedSlot = nil
+        if case .part(let id) = place { change(ContainerRules.focus(container, part: id), focus: false) }
+        self.place = place
+        if narrow { drawerOpen = false }
+        var slot = request.slot
+        if case .part(let id) = place, slot.hasSuffix(".main"), let part = container.active.root?.part(id), let shown = part.activity.flatMap(viewSlot(of:)), shown != slot {
+            slot = shown
+        }
+        focus(slot: slot, node: request.node, field: request.field)
+    }
+
+    static func activity(ofSlot slot: String) -> String? {
+        let base = slot.hasSuffix(".field") ? String(slot.dropLast(".field".count)) : slot
+        if let range = base.range(of: ".view/") {
+            let plugin = String(base[..<range.lowerBound])
+            var local = String(base[range.upperBound...])
+            if plugin == AgentsSection.id {
+                let parts = local.split(separator: "/", maxSplits: 2, omittingEmptySubsequences: false)
+                if parts.count > 2, parts[0] == "session" || parts[0] == "page" { local = parts[0] + "/" + parts[1] }
+            }
+            return plugin + ":" + local
+        }
+        return nil
+    }
+
+    public func claimWanted() {
+        if let at = wantedAt, ContinuousClock.now - at > Self.wantedWindow {
+            wantedSlot = nil
+            wantedAt = nil
+        }
+        guard let wanted = wantedSlot, let place = viewPlace(of: wanted.slot) ?? Place(slot: wanted.slot, in: container) else { return }
+        claim(wanted, at: place)
     }
 
     public var onScreen: [String] {
@@ -1082,47 +1166,18 @@ public final class WorkspaceUIStore {
     }
 
     var screenReport: ShellScreenReport {
-        var report = shownReport
-        if let keys = report.keys, keys.hasPrefix(ShellItem.session("")) {
-            report.typing = drafts.typing(session: String(keys.dropFirst(ShellItem.session("").count)))
+        var report = ShellScreenReport(workspaceId: workspaceID, container: container, place: place, picked: pickedPlugin, bound: bound, rootOf: { [weak self] in self?.root(of: $0) })
+        if let keys = report.viewsKeys, let session = ActivityID.sessionID(of: keys) {
+            report.typing = drafts.typing(session: session)
         }
         return report
     }
 
-    private var shownReport: ShellScreenReport {
-        var report = ShellScreenReport(workspaceId: workspaceID)
-        let covered = splitCovers
-        if shell.screen == .scratch, let root = shell.scratchRoot {
-            let state = scratch[root] ?? ScratchState()
-            report.onScreen.append("nvim:\(root)")
-            report.scratchRoot = root
-            if let main = shell.mainItem { report.behind.append(main) }
-            if let split = splitShown { report.behind.append(split.item) }
-            if state.column == .terminal, let terminal = state.terminal {
-                report.onScreen.append(SplitContent.terminal(terminal).item)
-            } else if !state.chatHidden, let session = AgentsSection.columnSession(slot(ChatColumn.slot(for: CodeSection.id))?.tree) {
-                report.onScreen.append(ShellItem.session(session))
-                report.scratchSession = session
-            }
-            report.keys = switch shell.keys {
-            case .scratchColumn: report.onScreen.count > 1 ? report.onScreen[1] : nil
-            case .sidebar: ShellItem.sidebar(shell.pickedPlugin)
-            default: report.onScreen[0]
-            }
-            return report
-        }
-        if let main = shell.mainItem, !covered { report.onScreen.append(main) }
-        if let split = splitShown {
-            if !narrow || covered { report.onScreen.append(split.item) }
-            report.split = split.item
-        }
-        if let root = shell.scratchRoot { report.behind.append("nvim:\(root)") }
-        report.keys = switch shell.keys {
-        case .sidebar: shell.pickedPlugin.isEmpty ? nil : ShellItem.sidebar(shell.pickedPlugin)
-        case .split: report.split
-        default: shell.mainItem
-        }
-        return report
+    private var bound: [String] {
+        guard asideShown, let session = container.active.keysPart?.activity.flatMap(ActivityID.sessionID(of:)) else { return [] }
+        if GuideTour.isTour(slot(AgentsSection.asideSlot)?.tree) { return ["tour:\(session)"] }
+        if slot(AgentsSection.mainSlot)?.tree.hasAskDocument == true { return ["ask:\(session)"] }
+        return ["aside:\(session)"]
     }
 
     private func sendScreen() {
@@ -1142,38 +1197,7 @@ public final class WorkspaceUIStore {
         await screenSending?.value
     }
 
-    private func saveShell(from old: ShellState) {
-        if shell.screen != old.screen { updateState(ShellKeys.screen, .string(shell.screen.rawValue)) }
-        if shell.split != old.split { updateState(ShellKeys.split, shell.split.flatMap { try? JSONValue.encoding($0) } ?? .null) }
-        if shell.splitWidth != old.splitWidth { updateState(ShellKeys.splitWidth, shell.splitWidth.map(JSONValue.number) ?? .null) }
-        if shell.pickedPlugin != old.pickedPlugin, !shell.pickedPlugin.isEmpty { updateState("section", .string(shell.pickedPlugin)) }
-        let main = { (state: ShellState) in state.mainPlugin == state.pickedPlugin ? nil : state.mainPlugin }
-        if main(shell) != main(old) { updateState(ShellKeys.mainPlugin, main(shell).map(JSONValue.string) ?? .null) }
-        if shell.scratchRoot != old.scratchRoot { updateState(ShellKeys.scratchRoot, shell.scratchRoot.map(JSONValue.string) ?? .null) }
-    }
-
-    private func restoreShell(_ saved: [String: JSONValue], order: [String]) {
-        shell.screen = saved[ShellKeys.screen]?.stringValue.flatMap(ShellScreen.init) ?? .main
-        shell.split = try? saved[ShellKeys.split]?.decode(SplitContent.self)
-        shell.splitWidth = saved[ShellKeys.splitWidth]?.numberValue
-        if let main = saved[ShellKeys.mainPlugin]?.stringValue, sections.contains(where: { $0.id == main }) { shell.mainPlugin = main }
-        shell.scratchRoot = saved[ShellKeys.scratchRoot]?.stringValue
-        if shell.screen == .scratch, shell.scratchRoot == nil { shell.screen = .main }
-        shell.keys = shell.screen == .scratch ? .scratchEditor : .main
-        dock = (try? saved[ShellKeys.dock]?.decode(DockState.self)) ?? DockState(order: order)
-        var scratch: [String: ScratchState] = [:]
-        for (key, value) in saved where key.hasPrefix(ShellKeys.scratchPrefix) {
-            if let state = try? value.decode(ScratchState.self) { scratch[String(key.dropFirst(ShellKeys.scratchPrefix.count))] = state }
-        }
-        self.scratch = scratch
-    }
-
-    private func migrateScratch(_ saved: [String: JSONValue]) {
-        guard let root = homeRoot(), saved[ShellKeys.scratch(root)] == nil, let hidden = saved["chatHidden"]?.objectValue?[CodeSection.id]?.boolValue else { return }
-        scratch[root, default: ScratchState()].chatHidden = hidden
-    }
-
-    private func updateState(_ key: String, _ value: JSONValue) {
+    func updateState(_ key: String, _ value: JSONValue) {
         guard !isAppScope else { return }
         let previous = saving
         saving = Task {
@@ -1263,9 +1287,41 @@ public struct ShellScreenReport: Encodable, Equatable, Sendable {
     public var scratchRoot: String?
     public var scratchSession: String?
     public var typing = false
+    public var views: [String] = []
+    public var viewsBehind: [String] = []
+    public var viewsKeys: String?
 
     public init(workspaceId: String) {
         self.workspaceId = workspaceId
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case workspaceId
+        case onScreen
+        case behind
+        case keys
+        case split
+        case scratchRoot
+        case scratchSession
+        case typing
+        case views
+        case viewsBehind
+        case viewsKeys
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(workspaceId, forKey: .workspaceId)
+        try container.encode(onScreen, forKey: .onScreen)
+        try container.encode(behind, forKey: .behind)
+        try container.encodeIfPresent(keys, forKey: .keys)
+        try container.encodeIfPresent(split, forKey: .split)
+        try container.encodeIfPresent(scratchRoot, forKey: .scratchRoot)
+        try container.encodeIfPresent(scratchSession, forKey: .scratchSession)
+        try container.encode(typing, forKey: .typing)
+        if !views.isEmpty { try container.encode(views, forKey: .views) }
+        if !viewsBehind.isEmpty { try container.encode(viewsBehind, forKey: .viewsBehind) }
+        if let viewsKeys { try container.encode(viewsKeys, forKey: .viewsKeys) }
     }
 }
 

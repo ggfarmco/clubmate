@@ -53,6 +53,8 @@ type workspaceUI struct {
 	notes      map[int]*noteState
 	pick       agentpick.Pick
 	pickTask   int
+	views      []string
+	behind     []string
 }
 
 type noteState struct {
@@ -118,6 +120,9 @@ func (b *backlog) loadPresence(ctx context.Context) error {
 	}
 	for _, id := range present {
 		b.setPresent(id, true)
+		if screen, err := b.h.UIScreen(ctx, id); err == nil {
+			b.setViews(id, screen)
+		}
 	}
 	for _, id := range present {
 		b.render(ctx, id)
@@ -126,6 +131,10 @@ func (b *backlog) loadPresence(ctx context.Context) error {
 }
 
 func (b *backlog) presenceEvent(ctx context.Context, ev pluginsdk.Event) {
+	if ev.Topic == contract.TopicUIScreen {
+		b.screenEvent(ctx, ev.Payload)
+		return
+	}
 	if ev.Topic != "ui.opened" && ev.Topic != "ui.idle" {
 		return
 	}
@@ -142,6 +151,12 @@ func (b *backlog) presenceEvent(ctx context.Context, ev pluginsdk.Event) {
 
 func (b *backlog) render(ctx context.Context, workspaceID string) {
 	if !b.isPresent(workspaceID) {
+		tasks, err := b.store.snapshot(ctx, workspaceID)
+		if err != nil {
+			logError("snapshot "+workspaceID, err)
+			return
+		}
+		b.publishActivities(ctx, workspaceID, tasks)
 		return
 	}
 	logError("render "+workspaceID, b.renderNow(ctx, workspaceID))
@@ -155,6 +170,7 @@ func (b *backlog) renderNow(ctx context.Context, workspaceID string) error {
 	if err != nil {
 		return err
 	}
+	b.publishActivities(ctx, workspaceID, tasks)
 	b.mu.Lock()
 	if w.tagFilter != "" && tagCounts(tasks)[w.tagFilter] == 0 {
 		w.tagFilter = ""
@@ -178,27 +194,31 @@ func (b *backlog) renderNow(ctx context.Context, workspaceID string) error {
 	if current != nil {
 		selectedID = strconv.Itoa(current.ID)
 	}
-	owners := b.ownerLabels(ctx, workspaceID, current)
 	sidebarErr := b.push(ctx, w, workspaceID, sidebarSlot, sidebarView(tasks, selectedID, collapsed, pages, rev, filter, query, adding))
-	var errs map[string]string
-	if fieldErr.task == selected && fieldErr.text != "" {
-		errs = map[string]string{fieldErr.field: fieldErr.text}
-	}
-	d := detail{owners: owners, linked: byID, hasTasks: len(tasks) > 0, errs: errs, editing: current != nil && editing == current.ID, prompt: current != nil && prompt == current.ID, linking: current != nil && linking == current.ID, closing: current != nil && closing == current.ID, noteVer: noteVer, rev: rev + fieldRev}
-	if current != nil {
-		if p := primary(current, owners[current.ClaimedBy]); p != nil && p.Action == actStart {
-			d.cat = b.catalog(ctx, workspaceID)
+	detailOf := func(current *Task, id, noteVer int) detail {
+		owners := b.ownerLabels(ctx, workspaceID, current)
+		var errs map[string]string
+		if fieldErr.task == id && fieldErr.text != "" {
+			errs = map[string]string{fieldErr.field: fieldErr.text}
 		}
-		if pickTask == current.ID {
-			d.pick = pick
+		d := detail{owners: owners, linked: byID, hasTasks: len(tasks) > 0, errs: errs, editing: current != nil && editing == current.ID, prompt: current != nil && prompt == current.ID, linking: current != nil && linking == current.ID, closing: current != nil && closing == current.ID, noteVer: noteVer, rev: rev + fieldRev}
+		if current != nil {
+			if p := primary(current, owners[current.ClaimedBy]); p != nil && p.Action == actStart {
+				d.cat = b.catalog(ctx, workspaceID)
+			}
+			if pickTask == current.ID {
+				d.pick = pick
+			}
 		}
-	}
-	if !d.hasTasks {
-		if ws, err := b.h.GetWorkspace(ctx, workspaceID); err == nil {
-			d.home = ws.Home
+		if !d.hasTasks {
+			if ws, err := b.h.GetWorkspace(ctx, workspaceID); err == nil {
+				d.home = ws.Home
+			}
 		}
+		return d
 	}
-	return errors.Join(sidebarErr, b.push(ctx, w, workspaceID, mainSlot, mainView(current, d)))
+	mainErr := b.push(ctx, w, workspaceID, mainSlot, mainView(current, detailOf(current, selected, noteVer)))
+	return errors.Join(sidebarErr, mainErr, b.renderViews(ctx, w, workspaceID, tasks, byID, detailOf, pages, rev))
 }
 
 func (b *backlog) push(ctx context.Context, w *workspaceUI, workspaceID, slot string, n sdui.Node) error {
@@ -270,6 +290,7 @@ func (b *backlog) uiEvent(ctx context.Context, _ *pluginsdk.Host, ev pluginsdk.U
 
 func (b *backlog) act(ctx context.Context, ev pluginsdk.UIEvent) error {
 	w := b.workspace(ev.WorkspaceID)
+	ev = b.fromView(w, ev)
 	user := pluginsdk.CommandRun{WorkspaceID: ev.WorkspaceID}
 	verb, _ := parseAction(ev.Action)
 	switch {

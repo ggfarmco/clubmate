@@ -19,6 +19,7 @@ import (
 	"clubmate/internal/session"
 	"clubmate/internal/testutil"
 	"clubmate/internal/wire"
+	"clubmate/pkg/contract"
 	"clubmate/pkg/sdui"
 )
 
@@ -163,6 +164,26 @@ func TestTerminalLastUsedFollowsScreen(t *testing.T) {
 			used[in.ID] = in.LastUsed
 		}
 		return used[first.ID] > used[second.ID]
+	})
+}
+
+func TestTerminalUsedFromViews(t *testing.T) {
+	h := newHarness(t)
+	p := h.CreateWorkspace(t, "demo")
+	first := newTerminal(t, h, p.ID, nil)
+	second := newTerminal(t, h, p.ID, nil)
+	third := newTerminal(t, h, p.ID, nil)
+
+	require.NoError(t, h.Client(t).Call(t.Context(), "ui.screen.set", map[string]any{
+		"workspaceId": p.ID, "views": []string{"terminals:" + first.ID}, "viewsBehind": []string{"terminals:" + second.ID}, "viewsKeys": "terminals:" + first.ID,
+	}, nil))
+
+	published(t, h, p.ID, func(list []terminal) bool {
+		used := map[string]int64{}
+		for _, in := range list {
+			used[in.ID] = in.LastUsed
+		}
+		return used[first.ID] > used[second.ID] && used[second.ID] > used[third.ID]
 	})
 }
 
@@ -360,4 +381,39 @@ func TestNewTerminalRunsCommandWithTitle(t *testing.T) {
 		maps.Copy(params, from)
 		require.ErrorContains(t, h.Client(t).Call(t.Context(), "command.run", params, nil), "user-only")
 	}
+}
+
+func TestTerminalActivitiesFollowInstances(t *testing.T) {
+	h := newHarness(t)
+	p := h.CreateWorkspace(t, "demo")
+	require.NoError(t, h.Svc.CheckTransitions(t.Context()))
+	first := newTerminal(t, h, p.ID, nil)
+	id := "terminals:" + first.ID
+	h.WaitActivities(t, p.ID, "terminals", 5*time.Second, func(l []contract.Activity) bool {
+		a, ok := testutil.FindActivity(l, id)
+		return ok && a.Kind == contract.ActivityTerminal && a.State == contract.StateRunning && a.Word == "terminal"
+	})
+	h.WaitRowActivity(t, p.ID, "terminals.sidebar", id)
+
+	exitShell(t, h, first.Session)
+
+	h.WaitActivities(t, p.ID, "terminals", 5*time.Second, func(l []contract.Activity) bool {
+		a, _ := testutil.FindActivity(l, id)
+		return a.State == contract.StateExited
+	})
+}
+
+func TestSuggestTerminalsOfRoot(t *testing.T) {
+	h := newHarness(t)
+	repo, other := t.TempDir(), t.TempDir()
+	p, err := h.Svc.CreateWorkspace(t.Context(), "demo", []string{repo, other})
+	require.NoError(t, err)
+	mine := newTerminal(t, h, p.ID, map[string]any{"root": p.Folders[0].Path})
+	newTerminal(t, h, p.ID, map[string]any{"root": p.Folders[1].Path})
+	h.WaitActivities(t, p.ID, "terminals", 5*time.Second, func(l []contract.Activity) bool { return len(l) == 2 })
+
+	var got map[string][]string
+	require.NoError(t, h.Client(t).Call(t.Context(), "activities.suggest", map[string]any{"workspace": p.ID, "root": p.Folders[0].Path}, &got))
+
+	assert.Equal(t, []string{"terminals:" + mine.ID}, got["suggested"])
 }

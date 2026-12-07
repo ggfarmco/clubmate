@@ -160,11 +160,23 @@ func stepNeeds(ids []string, selected string, by int) string {
 	return ids[((at+by)%len(ids)+len(ids))%len(ids)]
 }
 
+type navTarget struct {
+	Session string `json:"session"`
+	Page    string `json:"page,omitempty"`
+}
+
+func targetOf(id string) navTarget {
+	if pageID(id) {
+		return navTarget{Page: id}
+	}
+	return navTarget{Session: id}
+}
+
 func (a *app) jumpCommand(ctx context.Context, cmd pluginsdk.CommandRun, args jumpArgs) (any, error) {
 	if a.bySession(cmd) {
 		return nil, errUserAction
 	}
-	return nil, a.jump(ctx, cmd.WorkspaceID, args.N)
+	return a.jump(cmd.WorkspaceID, args.N), nil
 }
 
 func (a *app) selectCommand(ctx context.Context, cmd pluginsdk.CommandRun, args sessionArgs) (any, error) {
@@ -185,82 +197,63 @@ func (a *app) lastCommand(ctx context.Context, cmd pluginsdk.CommandRun) (any, e
 	if a.bySession(cmd) {
 		return nil, errUserAction
 	}
-	return nil, a.last(ctx, cmd.WorkspaceID)
+	return a.last(ctx, cmd.WorkspaceID)
 }
 
 func (a *app) needsCommand(ctx context.Context, cmd pluginsdk.CommandRun, args stepArgs) (any, error) {
 	if a.bySession(cmd) {
 		return nil, errUserAction
 	}
-	return nil, a.nextNeeds(ctx, cmd.WorkspaceID, args.By)
+	return a.nextNeeds(cmd.WorkspaceID, args.By)
 }
 
-func (a *app) jumpEvent(ctx context.Context, ev pluginsdk.UIEvent) error {
+func (a *app) jumpEvent(ctx context.Context, ev pluginsdk.UIEvent) (any, error) {
 	var n float64
 	if ev.Action != actLast && json.Unmarshal(ev.Value, &n) != nil {
-		return nil
+		return nil, nil
 	}
 	switch ev.Action {
 	case actJump:
-		return a.jump(ctx, ev.WorkspaceID, int(n))
+		return a.jump(ev.WorkspaceID, int(n)), nil
 	case actNeeds:
-		return a.nextNeeds(ctx, ev.WorkspaceID, int(n))
+		return a.nextNeeds(ev.WorkspaceID, int(n))
 	}
 	return a.last(ctx, ev.WorkspaceID)
 }
 
-func (a *app) jump(ctx context.Context, workspaceID string, n int) error {
+func (a *app) jump(workspaceID string, n int) navTarget {
 	p := a.workspaceState(workspaceID)
 	p.render.Lock()
 	raw := p.sent[sidebarSlot]
 	p.render.Unlock()
 	items, _, ok := sentTree(raw)
 	if !ok || n < 1 || n > maxNumbered {
-		return nil
+		return navTarget{}
 	}
-	id := numberedRow(items, n)
-	if id == "" {
-		return nil
-	}
-	return a.open(ctx, workspaceID, id)
+	return targetOf(numberedRow(items, n))
 }
 
-func (a *app) open(ctx context.Context, workspaceID, id string) error {
-	if a.inSplit(workspaceID, id) {
-		return a.focusSplit(ctx, workspaceID, id)
-	}
-	if !pageID(id) {
-		return a.reveal(ctx, workspaceID, id)
-	}
-	a.setSection(workspaceID, sectionID)
-	if err := a.selectPage(ctx, workspaceID, id); err != nil {
-		return err
-	}
-	a.kick(workspaceID)
-	return a.host.Focus(ctx, workspaceID, sectionID, mainSlot)
-}
-
-func (a *app) nextNeeds(ctx context.Context, workspaceID string, by int) error {
+func (a *app) nextNeeds(workspaceID string, by int) (navTarget, error) {
 	p := a.workspaceState(workspaceID)
 	a.uiMu.Lock()
 	selected := p.selected
 	a.uiMu.Unlock()
-	next := stepNeeds(needsIDs(a.infos(workspaceID)), cmp.Or(a.splitWithKeys(workspaceID), selected), by)
+	next := stepNeeds(needsIDs(a.infos(workspaceID)), cmp.Or(a.keysSession(workspaceID), selected), by)
 	if next == "" {
-		return errNoNeeds
+		return navTarget{}, errNoNeeds
 	}
-	return a.open(ctx, workspaceID, next)
+	return targetOf(next), nil
 }
 
-func (a *app) last(ctx context.Context, workspaceID string) error {
+func (a *app) last(ctx context.Context, workspaceID string) (navTarget, error) {
 	prev, err := a.previous(ctx, workspaceID)
 	if err != nil {
-		return err
+		return navTarget{}, err
 	}
 	if !a.reachable(ctx, workspaceID, prev) {
-		return errNoPrevious
+		return navTarget{}, errNoPrevious
 	}
-	return a.open(ctx, workspaceID, prev)
+	return targetOf(prev), nil
 }
 
 func (a *app) reachable(ctx context.Context, workspaceID, id string) bool {
@@ -316,20 +309,14 @@ func (a *app) remember(ctx context.Context, workspaceID, sid string) error {
 	return a.host.StorageSet(ctx, previousKey+workspaceID, old)
 }
 
-func (a *app) inSplit(workspaceID, id string) bool {
-	return id != "" && id == a.splitSession(workspaceID)
-}
-
-func (a *app) splitWithKeys(workspaceID string) string {
-	a.uiMu.Lock()
-	screen := a.screens[workspaceID]
-	a.uiMu.Unlock()
-	if screen.Split == "" || screen.Keys != screen.Split {
-		return ""
+func (a *app) open(ctx context.Context, workspaceID, id string) error {
+	if !pageID(id) {
+		return a.reveal(ctx, workspaceID, id)
 	}
-	return a.splitSession(workspaceID)
-}
-
-func (a *app) focusSplit(ctx context.Context, workspaceID, sid string) error {
-	return a.host.FocusNode(ctx, workspaceID, sectionID, splitSlot, sid+"/composer")
+	a.setSection(workspaceID, sectionID)
+	if err := a.selectPage(ctx, workspaceID, id); err != nil {
+		return err
+	}
+	a.kick(workspaceID)
+	return a.host.Focus(ctx, workspaceID, sectionID, pageViewSlot(id))
 }

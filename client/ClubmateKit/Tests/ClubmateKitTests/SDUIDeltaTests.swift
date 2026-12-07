@@ -29,4 +29,11 @@ final class SDUIDeltaTests: XCTestCase {
         let next = #"{"workspaceId":"prj_1","slot":"a.main","owner":"a","rev":5,"base":4,"delta":{"ref":[]}}"#
         XCTAssertEqual(try JSONDecoder().decode(SlotUpdate.self, from: Data(next.utf8)).view(over: current)?.tree, current.tree)
     }
+
+    func testRemovedUpdateDecodes() throws {
+        let json = #"{"workspaceId":"prj_1","slot":"a.view/x","owner":"a","rev":7,"tree":null,"removed":true}"#
+        let update = try JSONDecoder().decode(SlotUpdate.self, from: Data(json.utf8))
+        XCTAssertEqual(update.removed, true)
+        XCTAssertNil(update.view(over: nil))
+    }
 }

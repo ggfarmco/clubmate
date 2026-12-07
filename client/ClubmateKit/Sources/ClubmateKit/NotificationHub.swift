@@ -120,7 +120,7 @@ public struct HubFocus: Sendable, Equatable {
         guard front == workspace else { return false }
         guard let session else { return true }
         return onScreen.contains(ShellItem.session(session))
-            || onScreen.contains(SplitContent.terminal(session).item)
+            || onScreen.contains("terminal:" + session)
             || main?.showsSurface(session) == true
             || sidebar?.showsSurface(session) == true
             || main?.contains(idPrefix: session + "/") == true

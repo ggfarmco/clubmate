@@ -9,8 +9,12 @@ public enum DockModel {
     public static let switcherCap: Double = 150
     public static let fewestSlots = 3
 
+    public static let defaultOrder = [AgentsSection.id, "editor-nvim", TerminalsSection.id, "backlog"]
+
     public static func plugins(_ sections: [SectionInfo]) -> [SectionInfo] {
-        sections.filter { $0.sidebar && $0.id != TerminalsSection.id }
+        let shown = sections.filter(\.sidebar)
+        let first = defaultOrder.compactMap { id in shown.first { $0.id == id } }
+        return first + shown.filter { !defaultOrder.contains($0.id) }
     }
 
     public static func keys(_ plugins: [String]) -> [String: String] {

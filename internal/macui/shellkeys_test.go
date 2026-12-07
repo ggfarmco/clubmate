@@ -9,13 +9,12 @@ import (
 func TestCmdJRoutesFromTerminal(t *testing.T) {
 	in := start(t, "macui-shell-cmd-j", "")
 	in.cm("command", "run", "terminals.new")
-	in.focusPlugin("terminals", "terminals.main")
 	in.eventually("the terminal has the keys", func() bool {
 		w := in.snapshot().key()
 		return w != nil && w.Responder == "TerminalSurfaceView"
 	})
 
-	assert.Equal(t, []string{"menu Scratch Screen over terminal"}, in.key("cmd+j"))
+	assert.Equal(t, []string{"menu Scratch Pad over terminal"}, in.key("cmd+j"))
 }
 
 func TestSessionKeysWorkWithBacklogPicked(t *testing.T) {

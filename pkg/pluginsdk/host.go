@@ -37,6 +37,9 @@ type Host struct {
 	renderMu   sync.Mutex
 	rendered   map[slotRef]renderedTree
 	renderTick uint64
+
+	activitiesMu   sync.Mutex
+	activitiesSent map[string][]byte
 }
 
 func (h *Host) PluginID() string {
@@ -286,6 +289,13 @@ func (h *Host) renderOwned(ctx context.Context, workspaceID, slot string, tree j
 	return rev, err
 }
 
+func (h *Host) DropSlot(ctx context.Context, workspaceID, slot string) error {
+	h.renderMu.Lock()
+	delete(h.rendered, slotRef{workspace: workspaceID, slot: slot})
+	h.renderMu.Unlock()
+	return h.Call(ctx, "ui.drop", dropParams{WorkspaceID: workspaceID, Slot: slot}, nil)
+}
+
 func (h *Host) UISections(ctx context.Context) ([]json.RawMessage, error) {
 	var out []json.RawMessage
 	err := h.Call(ctx, "ui.sections", struct{}{}, &out)
@@ -478,6 +488,11 @@ type pidParams struct {
 
 type watchResult struct {
 	Watch string `json:"watch"`
+}
+
+type dropParams struct {
+	WorkspaceID string `json:"workspaceId"`
+	Slot        string `json:"slot"`
 }
 
 type renderResult struct {

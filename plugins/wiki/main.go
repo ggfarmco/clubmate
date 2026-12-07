@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -90,6 +91,9 @@ func (w *wiki) busEvent(ctx context.Context, _ *pluginsdk.Host, _ string, ev plu
 func (w *wiki) changed(ctx context.Context, workspaceID, page string) {
 	_, err := w.h.Publish(ctx, changedTopic, changedEvent{Workspace: workspaceID, Page: page})
 	logError("publish "+changedTopic, err)
+	if !slices.Contains(w.presentIDs(), workspaceID) {
+		logError("activities "+workspaceID, w.refreshActivities(ctx, workspaceID))
+	}
 }
 
 func (w *wiki) pageShown(ctx context.Context, u *workspaceUI, ev pageEvent) {

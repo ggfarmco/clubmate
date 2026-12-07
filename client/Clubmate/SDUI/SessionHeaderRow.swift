@@ -7,10 +7,12 @@ struct SessionHeaderRow: View {
 
     @State private var detailsShown = false
     @Environment(\.theme) private var theme
+    @Environment(\.sduiHeaderPlace) private var place
 
     private struct Fold: Hashable {
         var titleWidth: CGFloat?
         var allBadges = true
+        var badges = true
         var inline: Int
         var percent = true
         var compactStop = false
@@ -18,6 +20,7 @@ struct SessionHeaderRow: View {
 
     static let titleMin: CGFloat = 160
     static let titleMinNarrow: CGFloat = 120
+    static let titleMinBar: CGFloat = 56
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
@@ -41,6 +44,10 @@ struct SessionHeaderRow: View {
         out.append(Fold(titleWidth: Self.titleMinNarrow, allBadges: false, inline: 0))
         out.append(Fold(titleWidth: Self.titleMinNarrow, allBadges: false, inline: 0, percent: false))
         out.append(Fold(titleWidth: Self.titleMinNarrow, allBadges: false, inline: 0, percent: false, compactStop: true))
+        if place == .bar {
+            out.append(Fold(titleWidth: Self.titleMinBar, allBadges: false, inline: 0, percent: false, compactStop: true))
+            out.append(Fold(titleWidth: Self.titleMinBar, badges: false, inline: 0, percent: false, compactStop: true))
+        }
         return out
     }
 
@@ -54,7 +61,7 @@ struct SessionHeaderRow: View {
             if let pill = node.headerPill {
                 HeaderPillView(node: pill.node)
             }
-            badges(all: fold.allBadges)
+            if fold.badges { badges(all: fold.allBadges) }
             Spacer(minLength: theme.spacing.m)
             if let strip = node.headerStrip {
                 SDUINodeView(node: strip.node)

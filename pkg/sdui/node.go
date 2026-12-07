@@ -34,6 +34,7 @@ type Item struct {
 	Disabled bool        `json:"disabled,omitempty"`
 	Faint    bool        `json:"faint,omitempty"`
 	Footer   string      `json:"footer,omitempty"`
+	Activity string      `json:"activity,omitempty"`
 }
 
 type ListCreate struct {
@@ -100,6 +101,7 @@ type TreeItem struct {
 	Marks       []RowMark     `json:"marks,omitempty"`
 	Offer       string        `json:"offer,omitempty"`
 	Thin        bool          `json:"thin,omitempty"`
+	Activity    string        `json:"activity,omitempty"`
 }
 
 type TreeBlock struct {

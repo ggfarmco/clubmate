@@ -21,6 +21,10 @@ func NewDeltaTracker(opts DeltaOptions) *DeltaTracker {
 }
 
 func (d *DeltaTracker) Frame(view SlotView) SlotView {
+	if view.Removed {
+		delete(d.sent, view.Slot)
+		return view
+	}
 	next := view.index
 	if next == nil {
 		ix, err := sdui.IndexTree(view.Tree)

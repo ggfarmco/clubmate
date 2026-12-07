@@ -21,6 +21,7 @@ public struct SDUIItem: Sendable, Equatable, Identifiable {
     public let disabled: Bool
     public let faint: Bool
     public let footer: String?
+    public let activity: String?
 
     public init?(_ value: JSONValue) {
         guard let fields = value.objectValue, let id = fields["id"]?.stringValue, let label = fields["label"]?.stringValue else { return nil }
@@ -37,6 +38,7 @@ public struct SDUIItem: Sendable, Equatable, Identifiable {
         section = fields["section"]?.boolValue ?? false
         disabled = fields["disabled"]?.boolValue ?? false
         faint = fields["faint"]?.boolValue ?? false
+        activity = fields["activity"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }
         footer = fields["footer"]?.stringValue
     }
 }

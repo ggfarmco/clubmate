@@ -444,6 +444,6 @@ func (a *app) sendBack(ctx context.Context, ev pluginsdk.UIEvent, s *session, st
 	if draft.to == sendAnswer {
 		a.anchorAside(ev.WorkspaceID, rec)
 	}
-	a.focusAfterNode(ev.WorkspaceID, mainSlot, parent+"/composer")
+	a.focusAfterNode(ev.WorkspaceID, sessionViewSlot(parent), parent+"/composer")
 	return nil
 }

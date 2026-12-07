@@ -11,6 +11,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -29,6 +30,7 @@ import (
 	internalsdui "clubmate/internal/sdui"
 	"clubmate/internal/session"
 	"clubmate/internal/workspace"
+	"clubmate/pkg/contract"
 	"clubmate/pkg/sdui"
 )
 
@@ -186,6 +188,44 @@ func (h *PluginHarness) SlotNode(t *testing.T, workspaceID, slot string, cond fu
 		}
 	}
 	return sdui.Node{}, false
+}
+
+func (h *PluginHarness) WaitActivities(t *testing.T, workspaceID, plugin string, timeout time.Duration, cond func([]contract.Activity) bool) []contract.Activity {
+	t.Helper()
+	var got []contract.Activity
+	reached := Poll(func() bool {
+		var lists []contract.Activities
+		if h.Client(t).Call(t.Context(), "activities.list", map[string]any{"workspace": workspaceID}, &lists) != nil {
+			return false
+		}
+		got = nil
+		for _, l := range lists {
+			if l.Plugin == plugin {
+				got = l.List
+			}
+		}
+		return cond(got)
+	}, timeout)
+	require.True(t, reached, "activities of %s never matched: %+v", plugin, got)
+	return got
+}
+
+func (h *PluginHarness) WaitRowActivity(t *testing.T, workspaceID, slot, activity string) {
+	t.Helper()
+	want := `"activity":` + strconv.Quote(activity)
+	h.WaitSlot(t, workspaceID, slot, func(n sdui.Node) bool {
+		raw, err := json.Marshal(n)
+		return err == nil && strings.Contains(string(raw), want)
+	})
+}
+
+func FindActivity(list []contract.Activity, id string) (contract.Activity, bool) {
+	for _, a := range list {
+		if a.ID == id {
+			return a, true
+		}
+	}
+	return contract.Activity{}, false
 }
 
 func (h *PluginHarness) OpenScreen(t *testing.T, workspaceID, route string, params sdui.Params) *internalsdui.ScreenSub {

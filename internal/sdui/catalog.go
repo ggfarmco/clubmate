@@ -92,7 +92,7 @@ var (
 	itemFields = map[string]propCheck{
 		"id": uniqueItemID, "label": isString, "detail": isString, "icon": isString, "badge": isString, "menu": listOf(menuEntryCheck),
 		"truncate": oneOf(truncates), "tone": oneOf(badgeTones), "shortcut": shortcutCheck, "caption": isString, "section": isBool,
-		"disabled": isBool, "faint": isBool, "footer": isString,
+		"disabled": isBool, "faint": isBool, "footer": isString, "activity": isString,
 	}
 	itemRequired = []string{"id", "label"}
 

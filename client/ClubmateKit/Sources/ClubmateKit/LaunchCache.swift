@@ -61,28 +61,10 @@ public struct LaunchRecord: Codable, Equatable, Sendable {
     public var chatHidden: [String: Bool] = [:]
     public var sidebarWidth: Double?
     public var chatWidth: Double?
-    public var shell: ShellState?
+    public var container: Container?
     public var dock: DockState?
 
     public init() {}
-
-    public var mainPlugin: String? {
-        guard let plugin = shell?.mainPlugin, !plugin.isEmpty else { return nil }
-        return plugin
-    }
-
-    public var pickedPlugin: String? {
-        guard let plugin = shell?.pickedPlugin, !plugin.isEmpty else { return nil }
-        return plugin
-    }
-
-    public var scratchInFront: Bool {
-        shell?.screen == .scratch
-    }
-
-    public var splitShown: SplitContent? {
-        shell?.screen == .main ? shell?.split : nil
-    }
 
     public func dockSlots(from ordered: [LaunchSection], width: Double) -> [LaunchSection] {
         let plugins = ordered.filter { $0.sidebar && $0.id != TerminalsSection.id }

@@ -36,12 +36,10 @@ final class WorkspaceSession {
     let popupZoom = DocumentZoom()
     let popupFind = DocumentFind()
     let mainFind = DocumentFind()
-    @ObservationIgnored var autoNew = AutoNewGate()
     private(set) var store: WorkspaceUIStore?
     let launchRecord: LaunchRecord?
     private(set) var launchSection: String?
     @ObservationIgnored private let lookup: @MainActor () -> Workspace?
-    @ObservationIgnored private var legacyChat: LegacyChat?
     @ObservationIgnored private(set) lazy var worktrees = WorktreeModel(
         run: storeRun,
         confirm: { message, detail in await Confirmation.ask(message, detail: detail, action: "Remove", destructive: true) },
@@ -57,12 +55,9 @@ final class WorkspaceSession {
     )
 
     static let revealCommand = "agents.reveal"
-    static let sessionsCommand = "agents.sessions"
-    static let startNvimCommand = "editor-nvim.start"
 
-    init(workspaceID: String, legacyChat: LegacyChat? = nil, launchRecord: LaunchRecord? = nil, workspace: @escaping @MainActor () -> Workspace?) {
+    init(workspaceID: String, launchRecord: LaunchRecord? = nil, workspace: @escaping @MainActor () -> Workspace?) {
         self.workspaceID = workspaceID
-        self.legacyChat = legacyChat
         self.launchRecord = launchRecord
         lookup = workspace
     }
@@ -202,25 +197,13 @@ final class WorkspaceSession {
         popupFocusRequest += 1
     }
 
-    func toggleScratch() {
+    func container(_ rule: (Container) -> (Container, ContainerNote?)) {
         guard let store else { return }
-        let shell = store.shell
-        let keysSession = keysSession(shell, store: store)
-        let target = shell.screen == .scratch ? nil : ShellRules.scratchTarget(selected: shell.selected, keysSession: keysSession, in: shell)
-        Task {
-            let root = await sessionRoot(target)
-            flash(store.apply(ShellRules.toggleScratch(selected: shell.selected, keysSession: keysSession, rootOf: { $0 == target ? root : nil }, in: store.shell)))
-            guard store.shell.screen == .scratch, let root = store.shell.scratchRoot, shell.screen == .main else { return }
-            if case .failure(let failure) = await store.run(CommandInvocation(id: Self.startNvimCommand, args: .object(["root": .string(root)]))) {
-                banner.show(failure.message)
-            }
-        }
+        flash(store.change(rule(store.container)))
     }
 
-    var scratchEnabled: Bool {
-        guard let store else { return false }
-        let shell = store.shell
-        return shell.screen == .scratch || ShellRules.scratchTarget(selected: shell.selected, keysSession: keysSession(shell, store: store), in: shell) != nil
+    func togglePad() {
+        container(ContainerRules.togglePad)
     }
 
     func pickDock(_ index: Int, plugins: [String]) {
@@ -228,52 +211,57 @@ final class WorkspaceSession {
             if plugins.indices.contains(index - 1) { selectSection(plugins[index - 1]) }
             return
         }
-        store.apply(ShellRules.pickPlugin(index: index, dock: DockState(order: store.dockPlugins.map(\.id)), in: store.shell))
+        store.pickDock(index)
     }
 
     func closeKey() -> Bool {
-        guard let store else { return false }
-        if store.shell.keys == .split, store.shell.screen == .main {
-            guard store.splitShown != nil else { return false }
-            if store.keysTerminal != nil { store.hideTerminal() } else { store.hideSplit() }
-            return true
-        }
-        let change = ShellRules.closeKey(in: store.shell)
-        guard change.state != store.shell else { return false }
-        flash(store.apply(change))
+        guard let store, case .part = store.place else { return false }
+        container(ContainerRules.closePart)
         return true
     }
 
-    func stepPane(_ delta: Int) {
-        store?.stepPane(delta)
+    func walk(_ direction: Direction) {
+        store?.walk(direction)
     }
 
     func toggleTerminal() {
         guard let store else { return }
-        Task {
-            guard let root = await terminalRoot(store) else { return panes.flash(ShellNote.noWorktreeText) }
-            guard let target = TerminalInstances.target(root: root, shown: store.shownTerminal, in: store.terminals) else { return await startTerminal(root, store) }
-            if target.exited, target.id != store.shownTerminal { await restartTerminal(target.id) }
-            store.toggleTerminal(target.id, root: root)
+        let root = store.keysRoot
+        let held = store.terminals.filter { $0.root == root }.map { ActivityID.terminal($0.id) }
+        let (next, move) = ContainerRules.terminalTarget(store.container, root: root, terminals: held, new: false)
+        switch move {
+        case .refused(let note):
+            flash(note)
+        case .hidden, .shown:
+            store.change((next, nil))
+        case .fill(let part):
+            guard let root else { return }
+            Task {
+                guard let target = TerminalInstances.target(root: root, shown: nil, in: store.terminals.filter { !store.shown(terminal: $0.id) }) else {
+                    store.change((next, nil))
+                    return await startTerminal(root, store, in: part)
+                }
+                if target.exited { await restartTerminal(target.id) }
+                store.change(ContainerRules.fill(next, activity: ActivityID.terminal(target.id), in: part))
+            }
         }
     }
 
     func newWorktreeTerminal() {
         guard let store else { return }
-        Task {
-            guard let root = await terminalRoot(store) else { return panes.flash(ShellNote.noWorktreeText) }
-            await startTerminal(root, store)
+        let (next, move) = ContainerRules.terminalTarget(store.container, root: store.keysRoot, terminals: [], new: true)
+        switch move {
+        case .refused(let note): flash(note)
+        case .fill(let part):
+            guard let root = store.keysRoot else { return }
+            store.change((next, nil))
+            Task { await startTerminal(root, store, in: part) }
+        case .hidden, .shown: store.change((next, nil))
         }
     }
 
-    private func terminalRoot(_ store: WorkspaceUIStore) async -> String? {
-        if store.shell.screen == .scratch { return store.shell.scratchRoot }
-        guard let selected = store.shell.selected else { return lookup()?.folders.first?.path }
-        return await sessionRoot(selected)
-    }
-
-    private func startTerminal(_ root: String, _ store: WorkspaceUIStore) async {
-        if let failure = await store.newTerminal(.object(["root": .string(root)])) { banner.show(failure.message) }
+    private func startTerminal(_ root: String, _ store: WorkspaceUIStore, in part: PartID? = nil) async {
+        if let failure = await store.newTerminal(.object(["root": .string(root)]), in: part) { banner.show(failure.message) }
     }
 
     func restartTerminal(_ id: String) async {
@@ -306,23 +294,9 @@ final class WorkspaceSession {
         return true
     }
 
-    private func keysSession(_ shell: ShellState, store: WorkspaceUIStore) -> String? {
-        switch shell.keys {
-        case .main: shell.mainSession
-        case .split: if case .session(let id) = shell.split { id } else { nil }
-        case .scratchColumn: shell.scratchRoot.flatMap { store.scratch[$0]?.session } ?? shell.selected
-        default: nil
-        }
-    }
-
-    private func sessionRoot(_ session: String?) async -> String? {
-        guard let session, case .success(let list) = await store?.run(CommandInvocation(id: Self.sessionsCommand, args: .object([:]))) else { return nil }
-        return list.arrayValue?.lazy.compactMap(\.objectValue).first { $0["id"]?.stringValue == session }?["worktree"]?.stringValue
-    }
-
-    private func flash(_ note: ShellNote?) {
+    func flash(_ note: ContainerNote?) {
         guard let note else { return }
-        panes.flash(note.text { [weak self] content in self?.store?.splitTitle(content) ?? "" })
+        panes.flash(note.text)
     }
 
     func closePopup(_ slot: String) {
@@ -353,9 +327,8 @@ final class WorkspaceSession {
 
     func adopt(_ client: CoreClient, _ settings: AppSettings, _ launchCache: LaunchCache) -> WorkspaceUIStore? {
         guard store == nil else { return nil }
-        let store = WorkspaceUIStore(client: client, workspaceID: workspaceID, legacyChat: legacyChat, launchCache: launchCache, order: { [weak settings] in settings?.ordered($0) ?? $0 }, homeRoot: { [lookup] in lookup()?.folders.first?.path })
+        let store = WorkspaceUIStore(client: client, workspaceID: workspaceID, launchCache: launchCache, order: { [weak settings] in settings?.ordered($0) ?? $0 }, homeRoot: { [lookup] in lookup()?.folders.first?.path })
         if let launchSection { store.show(section: launchSection) }
-        legacyChat = nil
         self.store = store
         panes.onSlot = { [weak store] slot in store?.rememberFocus(slot) }
         if let waitingTerminal {
@@ -373,6 +346,20 @@ final class WorkspaceSession {
         }
         Task {
             if let failure = await store.newTerminal(args) { banner.show(failure.message) }
+        }
+    }
+
+    func runNew(_ invocation: CommandInvocation?) {
+        guard let invocation, let store else { return }
+        Task {
+            if let error = await store.runNew(invocation) { banner.show(error.message) }
+        }
+    }
+
+    func show(_ invocation: CommandInvocation?) {
+        guard let invocation, let store else { return }
+        Task {
+            if let error = await store.runShowing(invocation) { banner.show(error.message) }
         }
     }
 

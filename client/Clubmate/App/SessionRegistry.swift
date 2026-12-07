@@ -30,7 +30,7 @@ final class SessionRegistry {
 
     func sync(_ layout: WindowLayout) {
         for workspace in layout.workspaces where sessions[workspace] == nil {
-            open(workspace, legacyChat: layout.takeLegacyChat(workspace))
+            open(workspace)
         }
         for (workspace, session) in sessions where SurfaceDeckPolicy.shouldCloseDeck(workspace: workspace, layout: layout) {
             sessions[workspace] = nil
@@ -46,8 +46,8 @@ final class SessionRegistry {
         }
     }
 
-    private func open(_ workspaceID: String, legacyChat: LegacyChat?) {
-        let session = WorkspaceSession(workspaceID: workspaceID, legacyChat: legacyChat, launchRecord: launchCache.record(workspaceID)) { [workspace] in workspace(workspaceID) }
+    private func open(_ workspaceID: String) {
+        let session = WorkspaceSession(workspaceID: workspaceID, launchRecord: launchCache.record(workspaceID)) { [workspace] in workspace(workspaceID) }
         sessions[workspaceID] = session
         if let client = supervisor.client { adopt(session, client) }
     }

@@ -20,7 +20,7 @@ func TestDragOnTheDividerResizesTheSidebar(t *testing.T) {
 	before := divider()
 	in.pointer("drag", "agents.sidebar/resize", "sidebar.header")
 	in.eventually("the sidebar shrinks from 256 to its 200 pt minimum", func() bool { return math.Abs(before-56-divider()) < 1 })
-	in.eventually("the search row fits between the rail and the divider", func() bool {
+	in.eventually("the search row fits between the window edge and the divider", func() bool {
 		main := in.snapshot().main()
 		edge, card, field, last := main.node("agents.sidebar/resize"), main.node("sidebar.header"), main.node("search"), main.node("newWith")
 		if edge == nil || card == nil || field == nil || last == nil {

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 )
@@ -107,9 +108,9 @@ type ownerGroup struct {
 }
 
 func sidebarView(sessions []group, cpu map[string]string, total int, selected string) sdui.Node {
-	items := []sdui.Item{{ID: allID, Label: "All", Detail: strconv.Itoa(total)}}
+	items := []sdui.Item{{ID: allID, Label: "All", Detail: strconv.Itoa(total), Activity: contract.ActivityID(sectionID, allID)}}
 	for _, s := range sessions {
-		items = append(items, sdui.Item{ID: s.ID, Label: s.Title, Icon: cmp.Or(ownerIcons[s.Owner], "gearshape"), Detail: cpu[s.ID], Truncate: "tail"})
+		items = append(items, sdui.Item{ID: s.ID, Label: s.Title, Icon: cmp.Or(ownerIcons[s.Owner], "gearshape"), Detail: cpu[s.ID], Truncate: "tail", Activity: contract.ActivityID(sectionID, groupLocal+s.ID)})
 	}
 	if selected == "" {
 		selected = allID

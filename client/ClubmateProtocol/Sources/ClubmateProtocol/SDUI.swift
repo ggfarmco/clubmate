@@ -51,6 +51,8 @@ public struct SectionInfo: Codable, Sendable, Equatable {
     public let slots: [String]
     public let rail: Bool
     public let sidebar: Bool
+    public let views: Bool
+    public let suggest: Bool
 
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -66,6 +68,8 @@ public struct SectionInfo: Codable, Sendable, Equatable {
         slots = try container.decodeIfPresent([String].self, forKey: .slots) ?? []
         rail = try container.decodeIfPresent(Bool.self, forKey: .rail) ?? true
         sidebar = try container.decodeIfPresent(Bool.self, forKey: .sidebar) ?? true
+        views = try container.decodeIfPresent(Bool.self, forKey: .views) ?? false
+        suggest = try container.decodeIfPresent(Bool.self, forKey: .suggest) ?? false
     }
 }
 

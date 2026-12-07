@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"clubmate/pkg/contract"
 	"clubmate/pkg/docrender"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
@@ -154,6 +155,9 @@ func (a *app) uiEvent(ctx context.Context, h *pluginsdk.Host, ev pluginsdk.UIEve
 	if graphsSlot(ev.Slot) {
 		return a.graphs.UIEvent(ctx, ev)
 	}
+	if kind, id, ok := parseViewSlot(ev.Slot); ok && kind == contract.ActivityPage && id != openPage && ev.Action != actBack {
+		return a.pageEvent(ctx, ev, id)
+	}
 	if ev.Slot == mainSlot && ev.Action != actBack {
 		if selected, ok := a.shownPage(ev.WorkspaceID); ok {
 			return a.pageEvent(ctx, ev, selected)
@@ -164,6 +168,10 @@ func (a *app) uiEvent(ctx context.Context, h *pluginsdk.Host, ev pluginsdk.UIEve
 	}
 	if ev.Slot == settingsSlot {
 		return nil, a.settingsEvent(ctx, ev)
+	}
+	switch ev.Action {
+	case actJump, actLast, actNeeds:
+		return a.jumpEvent(ctx, ev)
 	}
 	err := a.act(ctx, ev)
 	if rerr := a.render(ctx, ev.WorkspaceID); err == nil {
@@ -182,7 +190,7 @@ func (a *app) uiEvent(ctx context.Context, h *pluginsdk.Host, ev pluginsdk.UIEve
 	}
 	switch focus, sid := a.takeFocusAfter(ev.WorkspaceID); focus {
 	case focusQueue:
-		return nil, h.Focus(ctx, ev.WorkspaceID, sectionID, mainSlot)
+		return nil, h.Focus(ctx, ev.WorkspaceID, sectionID, pageViewSlot(openPage))
 	case focusComposer:
 		return nil, a.focusComposer(ctx, ev.WorkspaceID, sid)
 	}
@@ -231,8 +239,6 @@ func (a *app) act(ctx context.Context, ev pluginsdk.UIEvent) error {
 		return a.askOpenAct(ctx, ev)
 	case actAskOp:
 		return a.askOpAct(ctx, ev)
-	case actJump, actLast, actNeeds:
-		return a.jumpEvent(ctx, ev)
 	case actPhoneNotNow:
 		return a.phoneNotNow(ctx, ev.Caller)
 	case actSetupFix:
@@ -299,9 +305,6 @@ func (a *app) act(ctx context.Context, ev pluginsdk.UIEvent) error {
 		if _, err := a.lookup(ev.WorkspaceID, id); err != nil {
 			return err
 		}
-		if a.inSplit(ev.WorkspaceID, id) {
-			return a.focusSplit(ctx, ev.WorkspaceID, id)
-		}
 		a.leaveQueue(ev.WorkspaceID, id)
 		return a.selectSession(ctx, ev.WorkspaceID, id)
 	case actSearch:
@@ -324,6 +327,9 @@ func (a *app) act(ctx context.Context, ev pluginsdk.UIEvent) error {
 		back := p.back
 		trail, selected := p.reviewFrom, p.selected
 		a.uiMu.Unlock()
+		if kind, id, ok := parseViewSlot(ev.Slot); ok && kind == contract.ActivitySession {
+			selected = id
+		}
 		if s := a.session(selected); s != nil && s.snapshot().GateFor != nil {
 			back = reviewBack(s.snapshot(), trail)
 		}

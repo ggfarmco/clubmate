@@ -33,6 +33,7 @@ type SlotView struct {
 	Tree        json.RawMessage `json:"tree,omitempty"`
 	Base        int64           `json:"base,omitempty"`
 	Delta       json.RawMessage `json:"delta,omitempty"`
+	Removed     bool            `json:"removed,omitempty"`
 
 	index *sdui.TreeIndex
 }
@@ -261,6 +262,20 @@ func (s *Store) ClearOwner(owner string) {
 	s.clear(func(_ slotKey, view SlotView) bool { return view.Owner == owner })
 }
 
+func (s *Store) Drop(workspaceID, slot string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	key := slotKey{workspaceID, slot}
+	view, ok := s.slots[key]
+	if !ok {
+		return false
+	}
+	delete(s.slots, key)
+	s.revs[key]++
+	s.notifyLocked(SlotView{WorkspaceID: workspaceID, Slot: slot, Owner: view.Owner, Rev: s.revs[key], Removed: true})
+	return true
+}
+
 func (s *Store) isDropped(workspaceID string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -307,6 +322,9 @@ func (v SlotView) AppendJSON(dst []byte) []byte {
 	dst, _ = jsontext.AppendQuote(dst, v.Owner)
 	dst = append(dst, `,"rev":`...)
 	dst = strconv.AppendInt(dst, v.Rev, 10)
+	if v.Removed {
+		return append(dst, `,"tree":null,"removed":true}`...)
+	}
 	if len(v.Delta) > 0 {
 		dst = append(dst, `,"base":`...)
 		dst = strconv.AppendInt(dst, v.Base, 10)

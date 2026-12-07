@@ -24,6 +24,7 @@ func TestQuestionCardPointerAndSendKey(t *testing.T) {
 		Session string `json:"session"`
 	}
 	in.json(&spawned, "agent", "spawn", "Ask two things")
+	in.show(spawned.Session)
 	card := spawned.Session + "/elicitation/elicitation-1"
 	in.eventually("the question card shows", func() bool { return in.snapshot().main().has(card + "/submit") })
 
@@ -48,6 +49,7 @@ func TestQuestionCardLongOtherAnswerWraps(t *testing.T) {
 		Session string `json:"session"`
 	}
 	in.json(&spawned, "agent", "spawn", "Ask two things")
+	in.show(spawned.Session)
 	card := spawned.Session + "/elicitation/elicitation-1"
 	question := card + "/f/0"
 	in.eventually("the question card shows", func() bool { return in.snapshot().main().has(card + "/submit") })
@@ -94,6 +96,7 @@ func TestAskInADocKeyIsTakenOnlyWhileTheCardWaits(t *testing.T) {
 		Session string `json:"session"`
 	}
 	in.json(&spawned, "agent", "spawn", "Ask two things")
+	in.show(spawned.Session)
 	card := spawned.Session + "/elicitation/elicitation-1"
 	composer := spawned.Session + "/composer/0"
 	in.eventually("the question card shows Ask in a doc", func() bool {

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -15,6 +16,7 @@ import (
 	"clubmate/internal/bus"
 	"clubmate/internal/plugin"
 	"clubmate/internal/testutil"
+	"clubmate/pkg/contract"
 	"clubmate/pkg/sdui"
 )
 
@@ -313,5 +315,42 @@ func TestOpeningSearchHitMarksMatches(t *testing.T) {
 	e.h.WaitSlot(t, e.ws, mainSlot, func(n sdui.Node) bool {
 		doc, ok := findNode(n, docNode)
 		return ok && doc.Props["anchor"] == matchAnchor+"1" && strings.Contains(doc.Props["html"].(string), `<mark id="wiki-match-1">socket</mark>`)
+	})
+}
+
+func TestWikiPagesPublishedAsActivities(t *testing.T) {
+	e := newPluginEnv(t)
+	require.NoError(t, e.h.Client(t).Call(t.Context(), "ui.subscribe", map[string]string{"workspaceId": e.ws}, nil))
+	page := func(l []contract.Activity) (contract.Activity, bool) {
+		i := slices.IndexFunc(l, func(a contract.Activity) bool { return strings.HasSuffix(a.ID, "/sdui/nodes.md") })
+		if i < 0 {
+			return contract.Activity{}, false
+		}
+		return l[i], true
+	}
+
+	require.NoError(t, e.run("wiki.write", "agt_1", map[string]any{"page": "sdui/nodes.md", "content": "# Nodes\n", "summary": "add"}, nil))
+
+	e.h.WaitActivities(t, e.ws, "wiki", 10*time.Second, func(l []contract.Activity) bool {
+		a, ok := page(l)
+		return ok && strings.HasPrefix(a.ID, "wiki:page/") && a.Title == "Nodes" && a.Kind == contract.ActivityPage
+	})
+	l := e.h.WaitActivities(t, e.ws, "wiki", 10*time.Second, func(l []contract.Activity) bool { _, ok := page(l); return ok })
+	a, _ := page(l)
+	e.h.WaitRowActivity(t, e.ws, "wiki.sidebar", a.ID)
+	require.NoError(t, e.run("wiki.delete", "", map[string]any{"page": "sdui/nodes.md"}, nil))
+	e.h.WaitActivities(t, e.ws, "wiki", 10*time.Second, func(l []contract.Activity) bool {
+		_, ok := page(l)
+		return !ok
+	})
+}
+
+func TestWikiPagesPublishedAsActivitiesWithNoWindow(t *testing.T) {
+	e := newPluginEnv(t)
+
+	require.NoError(t, e.run("wiki.write", "agt_1", map[string]any{"page": "sdui/nodes.md", "content": "# Nodes\n", "summary": "add"}, nil))
+
+	e.h.WaitActivities(t, e.ws, "wiki", 10*time.Second, func(l []contract.Activity) bool {
+		return slices.ContainsFunc(l, func(a contract.Activity) bool { return strings.HasSuffix(a.ID, "/sdui/nodes.md") })
 	})
 }
