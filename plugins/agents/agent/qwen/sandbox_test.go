@@ -66,5 +66,11 @@ func TestSandboxKeepsAChildToItsBranch(t *testing.T) {
 	assert.Error(t, run("echo gitdir: /tmp/evil > .GIT"))
 	assert.Error(t, run("echo /tmp/evil > "+filepath.Join(box.GitDir, "COMMONDIR")))
 	require.NoError(t, run("mkdir -p .github && echo x > .github/ci.yml && echo x > .gitignore"))
+	require.NoError(t, os.MkdirAll(filepath.Join(home, ".ssh"), 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(home, ".ssh", "id"), []byte("k"), 0o600))
+	assert.Error(t, run("cat "+filepath.Join(home, ".ssh", "id")))
+	assert.Error(t, run("/usr/bin/open -a Calculator"))
+	assert.Error(t, run(`/usr/bin/osascript -e 'return 1'`))
+	require.NoError(t, run("go version >/dev/null && git status --short >/dev/null"))
 	assert.NoFileExists(t, filepath.Join(repo, ".git", "hooks", "pre-commit"))
 }

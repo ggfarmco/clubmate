@@ -38,6 +38,7 @@ const (
 	sessionEnv    = "CLUBMATE_AGENT_SESSION"
 	defaultsFile  = "system-defaults.json"
 	homeDir       = "home"
+	homesDir      = "homes"
 	goCacheDir    = "gocache"
 	GoCacheEnv    = "GOCACHE"
 	localKey      = "local"
@@ -114,7 +115,7 @@ func (Agent) Launch(ctx context.Context, in agent.LaunchInput) (agent.Launch, er
 		return agent.Launch{}, fmt.Errorf("qwen offers the models %s, not %s", strings.Join(Models, ", "), model)
 	}
 	dir := filepath.Join(in.StateDir, Dir)
-	home := filepath.Join(dir, homeDir)
+	home := homeFor(dir, in.SessionEnv[sessionEnv])
 	env := agent.DropEnv(in.Env, openAIVars(in.Env)...)
 	for k, v := range in.SessionEnv {
 		env = append(agent.DropEnv(env, k), k+"="+v)
@@ -257,4 +258,11 @@ func (Agent) Session(in agent.SessionInput) agent.SessionParams {
 
 func lockedDirs(home string) []string {
 	return []string{filepath.Join(home, "skills"), filepath.Join(home, "memories"), filepath.Join(home, "extensions"), filepath.Join(home, "agents")}
+}
+
+func homeFor(dir, session string) string {
+	if session == "" || strings.ContainsAny(session, `/\.`) {
+		return filepath.Join(dir, homeDir)
+	}
+	return filepath.Join(dir, homesDir, session)
 }

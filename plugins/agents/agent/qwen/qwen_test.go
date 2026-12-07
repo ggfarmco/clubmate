@@ -26,7 +26,7 @@ func TestQwenLaunchDropsOpenAIVarsAndOwnsItsSettings(t *testing.T) {
 	assert.Equal(t, []string{"/bin/fake"}, l.Argv)
 	assert.False(t, slices.ContainsFunc(l.Env, func(kv string) bool { return strings.HasPrefix(kv, "OPENAI_") }))
 	assert.Contains(t, l.Env, "CLUBMATE_AGENT_SESSION=agt_1")
-	assert.Contains(t, l.Env, HomeEnv+"="+filepath.Join(dir, Dir, homeDir))
+	assert.Contains(t, l.Env, HomeEnv+"="+filepath.Join(dir, Dir, homesDir, "agt_1"))
 	assert.NotContains(t, l.Env, "QWEN_HOME=/u/.qwen")
 	assert.Contains(t, l.Env, GoCacheEnv+"="+filepath.Join(dir, Dir, goCacheDir))
 	path := filepath.Join(dir, Dir, defaultsFile)
