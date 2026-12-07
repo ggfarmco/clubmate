@@ -341,6 +341,7 @@ func (q *landQueue) empty() bool {
 
 func (a *app) mutateQueue(ctx context.Context, qid string, fresh *landQueue, caller string, change func(*landQueue) error) (landQueue, error) {
 	lock := a.queues.lock(qid)
+	waited := a.queueWaiters(qid)
 	q, tells, synced, changed, err := a.mutateLocked(ctx, qid, fresh, caller, change)
 	a.queues.unlock(qid, lock)
 	if err != nil {
@@ -353,7 +354,37 @@ func (a *app) mutateQueue(ctx context.Context, qid string, fresh *landQueue, cal
 		a.kick(q.Workspace)
 	}
 	a.tellQueue(tells)
+	a.notifyLeft(waited, q, tells)
 	return q, nil
+}
+
+func (a *app) queueWaiters(qid string) []string {
+	a.queues.mu.Lock()
+	defer a.queues.mu.Unlock()
+	var ids []string
+	if q := a.queues.byID[qid]; q != nil {
+		for _, e := range q.Entries {
+			if e.Session != "" && entryWaits(e) && !slices.Contains(ids, e.Session) {
+				ids = append(ids, e.Session)
+			}
+		}
+	}
+	return ids
+}
+
+func (a *app) notifyLeft(waited []string, q landQueue, tells []queueTell) {
+	for _, id := range waited {
+		if slices.ContainsFunc(q.Entries, func(e queueEntry) bool { return e.Session == id }) ||
+			slices.ContainsFunc(tells, func(t queueTell) bool { return t.session == id }) || a.queueWaits(id) {
+			continue
+		}
+		if s := a.session(id); s != nil {
+			s.mu.Lock()
+			t := s.turnLocked()
+			s.mu.Unlock()
+			a.notifyEnd(s, t)
+		}
+	}
 }
 
 func (a *app) mutateLocked(ctx context.Context, qid string, fresh *landQueue, caller string, change func(*landQueue) error) (landQueue, []queueTell, []*session, bool, error) {
