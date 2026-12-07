@@ -8,6 +8,7 @@ fi
 
 VERSION="$1"
 SHA="$2"
+WANT="$2"
 WS="$3"
 REPO=ggfarmco/clubmate
 CM="${SHIP_CLUBMATE:-/Applications/Clubmate.app/Contents/Resources/bin/clubmate}"
@@ -59,23 +60,33 @@ run_of() {
   echo "$id"
 }
 
+holds() {
+  git cat-file -e "$1^{commit}" 2>/dev/null && git merge-base --is-ancestor "$WANT" "$1" && [[ -z "$(git tag -l 'v*' --points-at "$1")" ]]
+}
+
 repick() {
-  local green tagged running id sha last
+  local green live id sha status follow=""
   git fetch -q --tags origin || stuck "ci run $CI_RUN for $SHA was replaced; fetching origin failed; no tag pushed"
-  running="$("$GH" run list -R "$REPO" --workflow ci.yml --event push --branch main --status in_progress --limit 1 --json databaseId,headSha -q '.[0] | select(.) | "\(.databaseId) \(.headSha)"')" || running=""
-  if [[ -n "$running" ]]; then
-    read -r id sha <<<"$running"
-    last="$(git tag -l 'v*' --sort=-v:refname | head -1)"
-    if git cat-file -e "$sha^{commit}" 2>/dev/null && [[ -z "$(git tag -l 'v*' --points-at "$sha")" ]] && { [[ -z "$last" ]] || git merge-base --is-ancestor "$last" "$sha"; }; then
-      echo "ci run $CI_RUN for $SHA was replaced; shipping $sha, whose ci run $id is running and no newer push can replace"
+  live="$("$GH" run list -R "$REPO" --workflow ci.yml --event push --branch main --limit 20 --json databaseId,headSha,status -q '.[] | select(.status != "completed") | "\(.databaseId) \(.headSha) \(.status)"')" || live=""
+  while read -r id sha status; do
+    [[ -n "$id" ]] && holds "$sha" || continue
+    if [[ "$status" == in_progress ]]; then
+      echo "ci run $CI_RUN for $SHA was replaced; shipping $sha, whose ci run $id is running and holds $WANT"
       SHA="$sha"
       CI_RUN="$id"
       return
     fi
+    [[ -n "$follow" ]] || follow="$id $sha"
+  done <<<"$live"
+  if [[ -n "$follow" ]]; then
+    read -r id sha <<<"$follow"
+    echo "ci run $CI_RUN for $SHA was replaced; waiting for ci run $id of $sha, which holds $WANT"
+    SHA="$sha"
+    CI_RUN="$id"
+    return
   fi
   green="$(scripts/release/green-sha.sh origin/main)" || stuck "ci run $CI_RUN for $SHA was replaced and origin/main has no green commit; no tag pushed"
-  tagged="$(git tag -l 'v*' --points-at "$green")"
-  [[ -z "$tagged" ]] || stuck "ci run $CI_RUN for $SHA was replaced; the newest green commit $green is already $tagged; no tag pushed"
+  holds "$green" || stuck "ci run $CI_RUN for $SHA was replaced and no ci run on main holds $WANT; no tag pushed"
   echo "ci run $CI_RUN for $SHA was replaced; shipping the newest green commit $green"
   SHA="$green"
   CI_RUN="$(newest_run "$SHA" --workflow ci.yml --event push --status success)"
