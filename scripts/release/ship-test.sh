@@ -32,10 +32,10 @@ done
 tagged() { git --git-dir "$ORIGIN" rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null; }
 case "$sub" in
   "run list")
-    if [[ "$wf" == ci.yml && "$status" == in_progress ]]; then
-      runs="${RUNNING:-[]}"
-    elif [[ "$wf" == ci.yml && "$status" == success ]]; then
+    if [[ "$wf" == ci.yml && "$status" == success ]]; then
       runs="[{\"databaseId\":40,\"headSha\":\"$GREEN\"}]"
+    elif [[ "$wf" == ci.yml && "$branch" == main ]]; then
+      runs="${LIVE:-[]}"
     elif [[ "$wf" == ci.yml ]]; then
       runs="[{\"databaseId\":60,\"headSha\":\"other\",\"status\":\"in_progress\"},{\"databaseId\":50,\"headSha\":\"$SHA\",\"status\":\"completed\",\"conclusion\":\"success\"},{\"databaseId\":40,\"headSha\":\"$GREEN\"}]"
     elif [[ "$wf" == release.yml && "$branch" == "v$VERSION" ]]; then
@@ -114,9 +114,19 @@ ship_run() {
   return "$status"
 }
 
+next_commit() {
+  git -C "$WORK" commit -q --allow-empty -m "$1"
+  git -C "$WORK" push -q origin main
+  git -C "$WORK" rev-parse HEAD
+}
+
 ship() {
   ship_setup "$@"
   ship_run || fail "ship.sh exited $?"
+  shipped
+}
+
+shipped() {
   (($(cat "$STATE/views" 2>/dev/null || echo 0) >= 3)) || fail "ship.sh did not wait for queued ci run 50 to start"
   [[ -e "$STATE/tagged-while-queued" ]] && fail "ship.sh pushed the tag while ci run 50 was queued"
   grep -qx "release run 200" "$STATE/out" || fail "ship.sh did not pick the new release run 200"
@@ -154,22 +164,45 @@ ship started '{"status":"in_progress","conclusion":""}' "printf '### New\\n- Voi
 echo "ok: ship.sh puts the user notes in the tag and notes.sh prints them"
 echo "ok: ship.sh tags only after the ci run started and watches the new release run"
 
-ship replaced '{"status":"completed","conclusion":"cancelled"}' "exit 1"
-[[ "$(tag_sha)" == "$GREEN" ]] || fail "tag v$VERSION is not on the green commit $GREEN"
-[[ "$("$WORK/scripts/release/notes.sh" "v$VERSION")" == "- green" ]] || fail "notes.sh did not fall back to the commit list: $("$WORK/scripts/release/notes.sh" "v$VERSION")"
+ship_setup replaced '{"status":"completed","conclusion":"cancelled"}' "exit 1"
+NEXT="$(next_commit next)"
+export GREEN="$NEXT" SHIPPED="$NEXT"
+ship_run || fail "ship.sh exited $?"
+shipped
+[[ "$(tag_sha)" == "$NEXT" ]] || fail "tag v$VERSION is not on the green commit $NEXT"
+[[ "$("$WORK/scripts/release/notes.sh" "v$VERSION")" == $'- next\n- pending\n- green' ]] || fail "notes.sh did not fall back to the commit list: $("$WORK/scripts/release/notes.sh" "v$VERSION")"
 echo "ok: a failed notes call still tags, and notes.sh lists the commits"
 for want in "backlog.add" "epic/flaky" "[ci run 40](https://github.com/ggfarmco/clubmate/actions/runs/40)" '`TestRace`'; do
   grep -qF -- "$want" "$STATE/notify.log" || fail "the flaky tests of the green commit's ci run 40 were not filed: no $want"
 done
-echo "ok: ship.sh ships the newest green commit when the ci run was replaced"
+echo "ok: ship.sh ships the newest green commit that holds its own when its ci run was replaced"
+
+ship_setup stranded '{"status":"completed","conclusion":"cancelled"}' "exit 1"
+ship_run && fail "ship.sh succeeded although no ci run holds $SHA"
+tag_sha >/dev/null && fail "ship.sh tagged $(tag_sha), which does not hold $SHA"
+grep -qF "no ci run on main holds $SHA" "$STATE/out" || fail "ship.sh did not say that no ci run holds $SHA"
+echo "ok: ship.sh never ships an older commit than its own"
 
 ship_setup running '{"status":"completed","conclusion":"cancelled"}' "exit 1"
-export RUNNING="[{\"databaseId\":45,\"headSha\":\"$GREEN\"}]"
-ship_run || fail "ship.sh failed although a ci run was running when its own was replaced"
-unset RUNNING
-[[ "$(tag_sha)" == "$GREEN" ]] || fail "tag v$VERSION is not on $GREEN, the commit whose ci run was running"
-grep -qF "shipping $GREEN, whose ci run 45 is running" "$STATE/out" || fail "ship.sh did not ship the commit whose ci run was running"
-echo "ok: ship.sh ships the commit whose ci run is running when its own was replaced"
+NEXT="$(next_commit next)"
+LATER="$(next_commit later)"
+export SHIPPED="$NEXT" LIVE="[{\"databaseId\":90,\"headSha\":\"$LATER\",\"status\":\"queued\"},{\"databaseId\":80,\"headSha\":\"$NEXT\",\"status\":\"in_progress\"},{\"databaseId\":45,\"headSha\":\"$GREEN\",\"status\":\"in_progress\"}]"
+ship_run || fail "ship.sh failed although a ci run that holds its commit was running"
+unset LIVE
+shipped
+[[ "$(tag_sha)" == "$NEXT" ]] || fail "tag v$VERSION is not on $NEXT, the commit whose ci run was running"
+grep -qF "shipping $NEXT, whose ci run 80 is running" "$STATE/out" || fail "ship.sh did not ship the running commit that holds its own"
+echo "ok: ship.sh ships the running commit that holds its own, not an older running one"
+
+ship_setup follow '{"status":"completed","conclusion":"cancelled"}' "exit 1"
+NEXT="$(next_commit next)"
+export SHIPPED="$NEXT" LIVE="[{\"databaseId\":80,\"headSha\":\"$NEXT\",\"status\":\"queued\"},{\"databaseId\":45,\"headSha\":\"$GREEN\",\"status\":\"in_progress\"}]"
+ship_run || fail "ship.sh failed although a queued ci run holds its commit"
+unset LIVE
+shipped
+[[ "$(tag_sha)" == "$NEXT" ]] || fail "tag v$VERSION is not on $NEXT, whose queued ci run replaced its own"
+grep -qF "waiting for ci run 80 of $NEXT" "$STATE/out" || fail "ship.sh did not wait for the queued ci run that holds its commit"
+echo "ok: ship.sh waits for the queued ci run that holds its commit"
 
 ship_setup pushfail '{"status":"in_progress","conclusion":""}' "exit 1"
 printf '#!/bin/sh\nif [ -e "%s/reject" ]; then rm "%s/reject"; exit 1; fi\n' "$STATE" "$STATE" >"$ORIGIN/hooks/pre-receive"
