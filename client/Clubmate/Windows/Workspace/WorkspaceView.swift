@@ -187,7 +187,7 @@ struct WorkspaceView: View {
         switch action {
         case .command(let id): session.runConfirmed(id, commands: app.commands)
         case .section(let id): session.store?.select(id)
-        case .toggleSidebar: session.store?.toggleSidebar()
+        case .toggleSidebar: Motion.disclose { session.store?.toggleSidebar() }
         case .toggleChat: session.store?.toggleChat()
         case .hideChat: session.store?.hideChat()
         case .openFolder: actions.openFolder(in: windowID)
