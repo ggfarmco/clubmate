@@ -151,7 +151,7 @@ func TestSidebarInboxMirrorsSessionsOnTop(t *testing.T) {
 	assert.Equal(t, sessionsTree, tree.Props["hold"])
 	items := tree.Props["items"].([]sdui.TreeItem)
 	require.GreaterOrEqual(t, len(items), 3)
-	needs, open := items[0], items[1]
+	needs := items[0]
 	assert.Equal(t, groupPrefix+inboxNeedsKey, needs.ID)
 	assert.Equal(t, "4", needs.Detail)
 	var mirrored []string
@@ -166,20 +166,16 @@ func TestSidebarInboxMirrorsSessionsOnTop(t *testing.T) {
 	assert.Equal(t, "chore · "+timeHelp(inboxAt(10), inboxAt(90)), needs.Children[1].Help)
 	assert.Equal(t, "chore/awake-mac-shots", needs.Children[1].Caption)
 	assert.Equal(t, &sdui.TreeBlock{Tone: toneWarning, Fill: true}, needs.Block)
-	assert.Equal(t, &sdui.TreeBlock{Tone: toneWarning}, open.Block)
 	assert.Equal(t, inboxCap, tree.Props["inboxCap"])
-	assert.Equal(t, groupPrefix+inboxOpenKey, open.ID)
-	require.Len(t, open.Children, 1)
-	assert.Equal(t, "agt_o", open.Children[0].MirrorOf)
-	assert.Equal(t, "m · 2 open", open.Children[0].Caption)
-	assert.Equal(t, groupPrefix+orderHome, items[2].ID)
-	home := findItem(items[2:], "agt_a")
+	assert.Equal(t, groupPrefix+orderHome, items[1].ID)
+	home := findItem(items[1:], "agt_a")
 	require.NotNil(t, home)
 	assert.Equal(t, asksWord, home.Detail)
 	assert.Empty(t, home.Tone)
 	assert.Empty(t, home.DetailTone)
-	assert.Empty(t, findItem(items[2:], "agt_o").Detail)
+	assert.Empty(t, findItem(items[1:], "agt_o").Detail)
 	assert.NotContains(t, shownSessions(items), mirrorPrefix+"agt_b")
+	assert.NotContains(t, shownSessions(items), mirrorPrefix+"agt_o")
 
 	flat := nodesOf(view(nil), "tree")[0].Props["items"].([]sdui.TreeItem)
 	assert.Nil(t, findItem(flat, groupPrefix+inboxNeedsKey))
@@ -209,7 +205,6 @@ func TestSidebarInboxCopiesARunOnce(t *testing.T) {
 	require.Equal(t, groupPrefix+inboxNeedsKey, items[0].ID)
 	require.Len(t, items[0].Children, 1)
 	assert.Equal(t, runPrefix+"run_1", items[0].Children[0].MirrorOf)
-	assert.Nil(t, findItem(items, groupPrefix+inboxOpenKey))
 }
 
 func TestSidebarInboxDrawsAGateWaitingForTrustOnOneLine(t *testing.T) {
@@ -234,7 +229,6 @@ func TestSidebarNeedsYouIgnoresFold(t *testing.T) {
 	t.Parallel()
 	recs := []record{
 		{ID: "agt_w", Worktree: orderHome, Status: statusWaiting},
-		{ID: "agt_o", Worktree: orderHome, Status: statusDone, OpenCount: 1, OpenSince: inboxAt(1)},
 	}
 	infos := make([]sessionInfo, 0, len(recs))
 	rows := make([]sessionRow, 0, len(recs))
@@ -245,26 +239,24 @@ func TestSidebarNeedsYouIgnoresFold(t *testing.T) {
 	setGroups(infos)
 	var memo inboxMemo
 	memo.apply("ws", infos)
-	folded := map[string]bool{inboxNeedsKey: true, inboxOpenKey: true}
+	folded := map[string]bool{inboxNeedsKey: true}
 	tree := nodesOf(sidebarView(rows, "", folded, inboxAt(90), orderHome, map[string]string{orderHome: homeListGroup}, sidebarSearch{}, 0, sidebarPlus{}, inboxOf(infos)), "tree")[0]
 	items := tree.Props["items"].([]sdui.TreeItem)
-	needs, open := items[0], items[1]
+	needs := items[0]
 	require.Equal(t, groupPrefix+inboxNeedsKey, needs.ID)
 	assert.True(t, needs.Expanded)
 	require.Len(t, needs.Children, 1)
 	assert.Equal(t, "agt_w", needs.Children[0].MirrorOf)
-	require.Equal(t, groupPrefix+inboxOpenKey, open.ID)
-	assert.False(t, open.Expanded)
 }
 
 func TestCollapseOfNeedsYouIsNotStored(t *testing.T) {
 	t.Parallel()
 	p := &workspaceUI{collapsed: map[string]bool{}, folds: true}
 	a := &app{host: scriptedHost(t, func(string, string) any { return nil }), ui: map[string]*workspaceUI{"ws": p}}
-	for _, id := range []string{inboxNeedsKey, inboxOpenKey} {
+	for _, id := range []string{inboxNeedsKey, closedKey} {
 		require.NoError(t, a.act(t.Context(), pluginsdk.UIEvent{WorkspaceID: "ws", Slot: sidebarSlot, Action: actCollapse, Value: json.RawMessage(strconv.Quote(groupPrefix + id))}))
 	}
-	assert.Equal(t, map[string]bool{inboxOpenKey: true}, p.collapsed)
+	assert.Equal(t, map[string]bool{closedKey: true}, p.collapsed)
 }
 
 func TestInboxCapsAtFourWithMore(t *testing.T) {
