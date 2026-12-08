@@ -47,7 +47,7 @@ One interface family (Settings → General → Interface font; by default the te
 | caption / body / strong / title / heading | u−1 / u / u 600 / u+1 600 / u+4 600 |
 | count (badge numbers) | max(9, u−2) 600 |
 | spacing xs s m l xl xxl section | u/6 u/3 u/2 2u/3 u 4u/3 2u (2 4 6 8 12 16 24) |
-| radius s m l xl | 3 5 8 10 (keycap/badge, button/field, card, popover) |
+| radius s m l xl | 3 5 8 14 (keycap/badge, button/field, card, pane and popover; a sheet around panes: xl + its padding) |
 | rowHeight / rowHeight2 | round(5u/3) = 20 / 3u = 36 (notifications) |
 | control / header | 2u = 24 (buttons, fields, pills) / round(8u/3) = 32, measured, may grow |
 | rail | 40pt, items 30pt |
