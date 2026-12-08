@@ -1,7 +1,9 @@
 package testutil
 
 import (
+	"errors"
 	"os"
+	"os/exec"
 	"runtime"
 	"strconv"
 	"testing"
@@ -19,6 +21,13 @@ const (
 	eventReadLimit   = 1000
 	repeatEvery      = time.Second
 )
+
+func NeedPS(t testing.TB) {
+	t.Helper()
+	if err := exec.Command("/bin/ps", "-p", strconv.Itoa(os.Getpid())).Run(); errors.Is(err, os.ErrPermission) {
+		t.Skip("this sandbox forbids /bin/ps (setuid), as the sandbox of a qwen child does, and this test needs it")
+	}
+}
 
 var timeScale = parseScale(os.Getenv("TEST_TIMEOUT_SCALE"))
 

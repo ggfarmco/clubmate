@@ -1,5 +1,15 @@
 'use strict';
 
+const fs = require('node:fs');
+const path = require('node:path');
+
+const GIT = new Set(['status', 'diff', 'log', 'show', 'add', 'commit', 'blame']);
+const FILTERS = new Set(['head', 'tail', 'wc', 'grep', 'rg', 'sort', 'uniq', 'cat']);
+const ENV_PREFIX = /^\s*(\/usr\/bin\/)?env[ \t]+[^ \t|&;<>\n]/;
+
+const ENV = 'Refused: do not put `env` before a command. Write the variables first, with no `env`: ' +
+  '`CLUBMATE_AGENT_SESSION= CLUBMATE_WORKSPACE_ID= go test ./x`. `VAR=` gives a variable an empty value.';
+
 const SEPARATORS = ' \t\n;&|<>()';
 
 const BACKGROUND = 'Refused: this session does not run commands in the background (is_background). ' +
@@ -186,9 +196,139 @@ function firstOperator(cmd) {
 
 function refusal(input) {
   if (input.is_background === true) return BACKGROUND;
-  const op = firstOperator(String(input.command ?? ''));
+  const command = String(input.command ?? '');
+  const op = firstOperator(command);
   if (op === '&') return AMPERSAND;
-  return op ? chain(op) : '';
+  if (op) return chain(op);
+  return ENV_PREFIX.test(command) ? ENV : '';
+}
+
+function pipeline(cmd) {
+  const parts = [[]];
+  let word = null;
+  let i = 0;
+  const add = (text, length) => {
+    word = (word ?? '') + text;
+    i += length;
+  };
+  const end = () => {
+    if (word !== null) parts[parts.length - 1].push(word);
+    word = null;
+  };
+  const variable = () => {
+    const found = /^\$(CLUBMATE_TEST_DIR(?!\w)|\{CLUBMATE_TEST_DIR\})/.exec(cmd.slice(i));
+    const value = process.env.CLUBMATE_TEST_DIR;
+    if (!found || !value) return false;
+    add(value, found[0].length);
+    return true;
+  };
+  const doubleQuoted = () => {
+    add('', 1);
+    while (i < cmd.length && cmd[i] !== '"') {
+      if (cmd[i] === '`') return false;
+      if (cmd[i] === '$') {
+        if (!variable()) return false;
+      } else if (cmd[i] === '\\' && '$`"\\\n'.includes(cmd[i + 1])) {
+        add(cmd[i + 1] === '\n' ? '' : cmd[i + 1], 2);
+      } else {
+        add(cmd[i], 1);
+      }
+    }
+    i++;
+    return i <= cmd.length;
+  };
+
+  while (i < cmd.length) {
+    const c = cmd[i];
+    const quiet = word === null && /^(2>&1|2?>\/dev\/null)(?=$|[ \t|])/.exec(cmd.slice(i));
+    if (quiet) {
+      i += quiet[0].length;
+    } else if (c === ' ' || c === '\t') {
+      end();
+      i++;
+    } else if (c === '|') {
+      end();
+      parts.push([]);
+      i++;
+    } else if (c === "'") {
+      const stop = cmd.indexOf("'", i + 1);
+      if (stop < 0) return null;
+      add(cmd.slice(i + 1, stop), stop + 1 - i);
+    } else if (c === '"') {
+      if (!doubleQuoted()) return null;
+    } else if (c === '$') {
+      if (!variable()) return null;
+    } else if (c === '\\') {
+      if (cmd[i + 1] === '\n') i += 2;
+      else add(cmd[i + 1] ?? '', 2);
+    } else if (';&<>()`{}*?[]\n\r'.includes(c) || (word === null && (c === '~' || c === '#'))) {
+      return null;
+    } else {
+      add(c, 1);
+    }
+  }
+  end();
+  return parts.every((part) => part.length) ? parts : null;
+}
+
+function real(file) {
+  try {
+    return fs.realpathSync.native(file);
+  } catch {
+    return '';
+  }
+}
+
+function from(cwd, file) {
+  return path.isAbsolute(file) ? file : `${cwd}/${file}`;
+}
+
+function inside(root, file) {
+  return root !== '' && file.startsWith(root + path.sep);
+}
+
+function ownGit([name, flag, dir, subcommand], cwd, worktree) {
+  if (name !== 'git' || flag !== '-C' || !GIT.has(subcommand)) return false;
+  const target = real(from(cwd, dir));
+  if (target !== worktree && !inside(worktree, target)) return false;
+  for (let d = target; d !== worktree; d = path.dirname(d)) {
+    if (fs.existsSync(path.join(d, '.git'))) return false;
+  }
+  return true;
+}
+
+function ownRm([name, ...args], cwd, roots) {
+  if (name !== 'rm') return false;
+  let first = 0;
+  while (/^-[fv]+$/.test(args[first] ?? '')) first++;
+  if (args[first] === '--') first++;
+  const files = args.slice(first);
+  return files.length > 0 && files.every((file) => {
+    const dir = real(from(cwd, path.dirname(file)));
+    const base = path.basename(file);
+    if (file.startsWith('-') || !dir || base === '.' || base === '..') return false;
+    const target = path.join(dir, base);
+    return roots.some((root) => inside(root, target) && !target.slice(root.length).toLowerCase().split(path.sep).includes('.git'));
+  });
+}
+
+function allowed(input) {
+  const worktree = real(process.env.CLUBMATE_QWEN_WORKTREE ?? '');
+  const parts = pipeline(String(input.command ?? '').trim());
+  if (!worktree || !parts) return false;
+  const [first, ...rest] = parts;
+  if (!rest.every((part) => FILTERS.has(part[0]))) return false;
+  const cwd = input.directory || worktree;
+  return ownGit(first, cwd, worktree) || ownRm(first, cwd, [worktree, real(process.env.CLUBMATE_TEST_DIR ?? '')]);
+}
+
+function answer(event) {
+  const input = event.tool_input ?? {};
+  if (event.hook_event_name === 'PermissionRequest') {
+    return allowed(input) ? { hookEventName: 'PermissionRequest', decision: { behavior: 'allow' } } : null;
+  }
+  const reason = refusal(input);
+  return reason ? { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason } : null;
 }
 
 let raw = '';
@@ -203,9 +343,6 @@ process.stdin.on('end', () => {
   } catch {
     return;
   }
-  const reason = refusal(event.tool_input ?? {});
-  if (!reason) return;
-  process.stdout.write(JSON.stringify({
-    hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason },
-  }));
+  const output = answer(event);
+  if (output) process.stdout.write(JSON.stringify({ hookSpecificOutput: output }));
 });

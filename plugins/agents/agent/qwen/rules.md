@@ -8,8 +8,9 @@ You are a child session. A parent session gave you the task and reads your repor
 - Do not use `git stash`: all worktrees share one stash. Do not use `git push`, `git reset --hard` or `git clean`.
 - Write only in the worktree and in `$CLUBMATE_TEST_DIR` (for temporary files), not in `$HOME` or in other folders of `/tmp`.
 - Do not run a command in the background: no `&`, no `nohup`, no `is_background`. Do not use `sleep` or a loop that waits.
-- Run Go tests in this form: `CLUBMATE_AGENT_SESSION= CLUBMATE_WORKSPACE_ID= go test -timeout 40m ./path`
+- Run Go tests in this form: `CLUBMATE_AGENT_SESSION= CLUBMATE_WORKSPACE_ID= go test -timeout 40m ./path`. Do not put `env` before a command.
 - When a command is denied, do not try it in a different form. Use a different method, or tell the parent.
+- A refusal is not the end of the task, also when it ends your turn. Go on another way, and end with the report.
 
 ## Work
 

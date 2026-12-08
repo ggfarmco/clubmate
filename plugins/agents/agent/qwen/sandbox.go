@@ -67,6 +67,8 @@ const Profile = `(version 1)
     (literal (string-append (param "BRANCH_REF") ".lock"))
     (literal (param "BRANCH_LOG"))
     (literal (string-append (param "GIT_PACKED_REFS") ".lock")))
+(allow file-write-create
+    (require-all (regex (param "REF_DIRS")) (vnode-type DIRECTORY)))
 (deny network-outbound)
 (allow network-outbound
     (remote ip "localhost:*")
@@ -167,6 +169,7 @@ func (b Sandbox) Params() map[string]string {
 		"GIT_WORKTREE_CONFIG": filepath.Join(b.GitDir, "config.worktree"),
 		"BRANCH_REF":          ref,
 		"BRANCH_LOG":          log,
+		"REF_DIRS":            b.refDirs(),
 		"WORKTREE_GIT":        filepath.Join(b.Worktree, ".git"),
 		"NESTED_GIT":          "^" + regexp.QuoteMeta(b.Worktree) + "/(.+/)?\\.git(/|$)",
 		"CONTROL":             "^" + regexp.QuoteMeta(b.Worktree) + "/(" + controlNames() + ")(/|$)",
@@ -243,23 +246,24 @@ func sandboxFor(ctx context.Context, root, qwenDir, qwenHome, modelURL, runtime 
 		Hooks:    real(hooksPath(env)),
 		Verdicts: real(envValue(env, VerdictsEnv)),
 	}
-	if err := b.makeRefDirs(); err != nil {
-		return Sandbox{}, err
-	}
 	return b, nil
 }
 
-func (b Sandbox) makeRefDirs() error {
-	if !strings.Contains(b.Branch, "/") || b.Branch == "HEAD" {
-		return nil
-	}
-	params := b.Params()
-	for _, p := range []string{params["BRANCH_REF"], params["BRANCH_LOG"]} {
-		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
-			return fmt.Errorf("make the ref dir of %s: %w", b.Branch, err)
+func (b Sandbox) refDirs() string {
+	var dirs []string
+	if b.Branch != "HEAD" {
+		parts := strings.Split(b.Branch, "/")
+		for i := 1; i < len(parts); i++ {
+			dir := filepath.Join(parts[:i]...)
+			for _, root := range []string{"refs", filepath.Join("logs", "refs")} {
+				dirs = append(dirs, regexp.QuoteMeta(filepath.Join(b.Common, root, "heads", dir)))
+			}
 		}
 	}
-	return nil
+	if len(dirs) == 0 {
+		dirs = []string{detachedRef}
+	}
+	return "^(" + strings.Join(dirs, "|") + ")$"
 }
 
 func hostPort(raw string) (string, error) {

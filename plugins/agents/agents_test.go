@@ -1570,6 +1570,7 @@ func TestDeleteWorkspaceDeletesSessions(t *testing.T) {
 
 func TestOrphanAgentReapedAfterPluginCrash(t *testing.T) {
 	t.Parallel()
+	testutil.NeedPS(t)
 	f := start(t, map[string]any{"linger": true})
 	workspace := f.workspace(t, newRepo(t))
 	session := f.newSession(t, workspace)
