@@ -1,0 +1,13 @@
+{
+  "title": "A · Fold · compact tab header, round 1",
+  "fit": 1200,
+  "intro": [],
+  "boards": [
+    {
+      "file": "R1-A-Fold.dc.html",
+      "w": 2776,
+      "title": "A · Fold",
+      "caption": "With 1 tab the tab bar goes away; its + and the scratch-pad pocket move into the part header. Saves 40 pt at 1 tab, 0 at 3 tabs; the content jumps 40 pt when a second tab opens."
+    }
+  ]
+}

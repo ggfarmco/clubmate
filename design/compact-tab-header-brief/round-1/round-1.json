@@ -1,0 +1,46 @@
+{
+  "title": "Compact tab bar and part header · round 1",
+  "fit": 1200,
+  "intro": [
+    "Today: 8 pt gap + 32 pt tab bar + 8 pt gap + 32 pt part header + 1 pt border = 81 pt above the first content line.",
+    "Six directions from Claude Design, each at 1280 Mate dark: 1 tab + 1 part, 1 tab + 2 parts, 3 tabs + 2 parts, sidebar hidden. Designer's pick: B (Lens) plus C's hover name tag for the parts without the keys."
+  ],
+  "boards": [
+    {
+      "file": "R1-A-Fold.dc.html",
+      "w": 2776,
+      "title": "A · Fold",
+      "caption": "With 1 tab the tab bar goes away; its + and the scratch-pad pocket move into the part header. Saves 40 pt at 1 tab, 0 at 3 tabs; the content jumps 40 pt when a second tab opens."
+    },
+    {
+      "file": "R1-B-Lens.dc.html",
+      "w": 2776,
+      "title": "B · Lens",
+      "caption": "Designer's pick. The front tab becomes the header of the part with the keys; parts have no header row. Saves 33 pt in every frame; other parts show title and Stop on hover (name tag) or when they get the keys."
+    },
+    {
+      "file": "R1-C-Float.dc.html",
+      "w": 2776,
+      "title": "C · Float",
+      "caption": "Each header becomes a 26 pt capsule at the top right of its part; agent text flows around it, over nvim or a terminal it fades while you type. Saves 33 pt; it covers terminal cells at the top right."
+    },
+    {
+      "file": "R1-D-Shelf.dc.html",
+      "w": 2776,
+      "title": "D · Shelf",
+      "caption": "Tabs become the top section of the sidebar; the tab bar is gone. Saves 40 pt everywhere; with the sidebar hidden only a \"2 tabs ▾\" switcher shows."
+    },
+    {
+      "file": "R1-E-Bottom-line.dc.html",
+      "w": 2776,
+      "title": "E · Bottom line",
+      "caption": "Tabs move into today's 32 pt bottom band, like a tmux status line. Saves 40 pt; not where Mac apps put tabs, and a drag to a tab crosses the window."
+    },
+    {
+      "file": "R1-F-Hairline.dc.html",
+      "w": 2776,
+      "title": "F · Hairline",
+      "caption": "28 pt tab bar and a 20 pt header line that grows to the full header when the pointer comes near. Saves 16 pt; header buttons are no longer shown at all times."
+    }
+  ]
+}

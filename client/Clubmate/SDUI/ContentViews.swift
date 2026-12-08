@@ -422,7 +422,6 @@ struct HeaderNodeView: View {
             full
         } else if place == .bar {
             SessionHeaderRow(node: node)
-                .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         } else if place == .inline {
             full
         }

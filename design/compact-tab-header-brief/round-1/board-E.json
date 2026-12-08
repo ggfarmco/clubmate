@@ -1,0 +1,13 @@
+{
+  "title": "E · Bottom line · compact tab header, round 1",
+  "fit": 1200,
+  "intro": [],
+  "boards": [
+    {
+      "file": "R1-E-Bottom-line.dc.html",
+      "w": 2776,
+      "title": "E · Bottom line",
+      "caption": "Tabs move into today's 32 pt bottom band, like a tmux status line. Saves 40 pt; not where Mac apps put tabs, and a drag to a tab crosses the window."
+    }
+  ]
+}

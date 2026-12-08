@@ -21,6 +21,7 @@ struct SessionHeaderRow: View {
     static let titleMin: CGFloat = 160
     static let titleMinNarrow: CGFloat = 120
     static let titleMinBar: CGFloat = 56
+    static let titleMaxBar: CGFloat = 240
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
@@ -61,8 +62,12 @@ struct SessionHeaderRow: View {
             if let pill = node.headerPill {
                 HeaderPillView(node: pill.node)
             }
-            if fold.badges { badges(all: fold.allBadges) }
-            Spacer(minLength: theme.spacing.m)
+            if fold.badges { badges(all: fold.allBadges && place != .bar) }
+            if place == .bar {
+                rule
+            } else {
+                Spacer(minLength: theme.spacing.m)
+            }
             if let strip = node.headerStrip {
                 SDUINodeView(node: strip.node)
                     .equatable()
@@ -104,7 +109,17 @@ struct SessionHeaderRow: View {
         let text = node.string("title") ?? ""
         let segments = self.segments
         let help = segments.isEmpty ? text : ([text] + segments).joined(separator: " · ")
-        if let width {
+        if place == .bar {
+            Text(text)
+                .font(theme.uiSmall)
+                .fontWeight(.semibold)
+                .foregroundStyle(theme.foreground)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .help(help)
+                .frame(maxWidth: min(width ?? Self.titleMaxBar, Self.titleMaxBar), alignment: .leading)
+                .fixedSize(horizontal: true, vertical: false)
+        } else if let width {
             ViewThatFits(in: .horizontal) {
                 ForEach(Array(stride(from: segments.count, to: 1, by: -1)), id: \.self) { shown in
                     titleText(text, segments: segments.prefix(shown)).fixedSize()
@@ -267,7 +282,7 @@ private struct ContextRing: View {
             Circle().stroke(theme.border, lineWidth: 2)
             Circle()
                 .trim(from: 0, to: min(1, CGFloat(context.fill) / 100))
-                .stroke(theme.tone(context.tone) ?? theme.accent, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                .stroke(theme.tone(context.tone) ?? theme.muted, style: StrokeStyle(lineWidth: 2, lineCap: .round))
                 .rotationEffect(.degrees(-90))
         }
         .frame(width: size, height: size)

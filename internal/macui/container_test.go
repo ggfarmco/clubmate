@@ -113,7 +113,10 @@ func TestSplitRightDownAndLimit(t *testing.T) {
 	})
 	w = in.snapshot().main()
 	assert.Len(t, w.parts(), 4)
-	assert.Equal(t, "Split right dim", w.node(first+"/split-right").Label, "at 4 parts the split buttons are dim on every part")
+	keys := in.keysInPart()
+	assert.Equal(t, "Split right dim", w.node(keys+"/split-right").Label, "at 4 parts the split buttons in the front tab are dim")
+	assert.False(t, w.has(keys+"/tag"), "the part with the keys has no name tag: the front tab is its header")
+	assert.True(t, w.has(first+"/tag") && w.has(right+"/tag"), "every other part shows a name tag")
 	in.look("container-four-1280", "1280x800")
 }
 
@@ -276,19 +279,22 @@ func TestSameSessionInTwoTabs(t *testing.T) {
 	in.focusIn(s.ID)
 }
 
-func TestSessionPartHasOneHeader(t *testing.T) {
+func TestSessionControlsSitInTheFrontTab(t *testing.T) {
 	in := start(t, "macui-container-one-header", "")
 	session := in.sessionIn()
 
-	in.eventually("the session's controls sit in the part header", func() bool {
+	in.eventually("the session's controls sit in the front tab, and the part has no header row", func() bool {
 		w := in.snapshot().main()
 		part := w.partOf("agents:session/" + session)
 		if part == nil {
 			return false
 		}
-		head, details := w.node(part.ID+"/header"), w.node("header.details")
-		return head != nil && details != nil && details.Frame.Y+details.Frame.Height <= head.Frame.Y+head.Frame.Height+1
+		tabs, front, details := w.node("tabs"), w.frontTab(), w.node("header.details")
+		return tabs != nil && front != nil && details != nil && !w.has(part.ID+"/header") &&
+			details.Frame.Y >= tabs.Frame.Y && details.Frame.Y+details.Frame.Height <= tabs.Frame.Y+tabs.Frame.Height+1 &&
+			front.Frame.Width < tabs.Frame.Width/2
 	})
+	in.look("container-session-1280", "1280x800")
 }
 
 func TestNvimDockSlotShowsEveryWorktreeAndStartsOne(t *testing.T) {

@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>F-6 Rules and keys</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="/_blob/db5fe8b21df5d44c5a8c14cd2ad49288">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+.doc .fr{margin:0;display:flex;flex-direction:column;gap:8px;width:1328px;flex:none}
+.doc .frc{display:flex;align-items:center;gap:12px;height:24px;white-space:nowrap;overflow:hidden}
+.doc .lbl{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:13px;line-height:20px;color:#1B1D1C;font-weight:600}
+.doc .prop{display:inline-block;font-family:'JetBrains Mono',ui-monospace,monospace;font-size:11.5px;line-height:18px;padding:0 7px;border-radius:4px;background:#D9EAD9;color:#1D5A2B;white-space:nowrap}
+.doc .note{font-size:14px;line-height:21px;color:#3A3D3B}
+.doc .muted{color:#5B5F5C}
+.doc .meas{position:relative;width:48px;height:360px;flex:none}
+.doc .mbar{position:absolute;right:8px;top:0;width:3px;border-radius:2px;background:#2B6E39}
+.doc .mlab{position:absolute;right:16px;font-family:'JetBrains Mono',ui-monospace,monospace;font-size:12px;line-height:18px;color:#1D5A2B;font-weight:600}
+.doc .mtoday{position:absolute;right:4px;width:12px;height:0;border-top:1.5px dashed #8E8B80}
+.doc .mtl{position:absolute;right:18px;font-family:'JetBrains Mono',ui-monospace,monospace;font-size:10.5px;line-height:14px;color:#8E8B80}
+.doc .info{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:20px}
+.doc .ip{background:#FFFFFF;border:1px solid #DAD8CF;border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.doc .ip h3{font-size:15px;line-height:22px}
+.doc .ip p,.doc .ip li{font-size:14px;line-height:20px;color:#2C302D}
+.doc .ip ul{display:flex;flex-direction:column;gap:4px;margin:0;padding-left:16px}
+.doc .ip li{margin:0}
+.doc .ip td,.doc .ip th{padding:5px 8px}
+.doc .k{display:inline-flex;align-items:center;height:18px;padding:0 5px;border-radius:4px;border:1px solid #B9B6AA;background:#FFFFFF;font-family:'JetBrains Mono',ui-monospace,monospace;font-size:11.5px;line-height:16px;color:#1B1D1C;white-space:nowrap}
+.doc .ku{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:10.5px;color:#5B5F5C}
+.doc .sv{font-family:'JetBrains Mono',ui-monospace,monospace;font-weight:600;color:#1D5A2B}
+.doc .sv0{font-family:'JetBrains Mono',ui-monospace,monospace;font-weight:600;color:#71440B}
+.doc .pitch{font-size:20px;line-height:28px;color:#1B1D1C;max-width:2600px;font-weight:500}
+.cm.win{position:relative;overflow:hidden;border-radius:12px;background:var(--s2);box-shadow:0 0 0 1px rgba(27,29,28,.6),0 12px 28px rgba(0,0,0,.18);flex:none}
+.cm .sbar{position:absolute;left:0;top:0;bottom:0;width:280px;display:flex;flex-direction:column;padding:8px 6px 0 8px;gap:6px}
+.cm .shd{display:flex;align-items:center;gap:6px;height:32px;padding:0 0 0 6px;flex:none}
+.cm .shd .lights{margin-right:14px}
+.cm .srch{display:flex;align-items:center;gap:4px;flex:none}
+.cm .slist{display:flex;flex-direction:column;gap:2px}
+.cm .row.sr{height:24px;gap:6px;padding:0 6px}
+.cm .row.sr .badge{height:18px}
+.cm .tbtn{width:24px;height:24px;display:inline-flex;align-items:center;justify-content:center;border-radius:6px;color:var(--t2);flex:none}
+.cm .tbar{position:absolute;display:flex;align-items:center;gap:6px;min-width:0;white-space:nowrap}
+.cm .rtb{display:flex;align-items:center;gap:2px;height:32px;padding:3px;border-radius:16px;background:var(--hov);min-width:0;flex:0 1 auto}
+.cm .rt{display:inline-flex;align-items:center;gap:8px;height:26px;padding:0 12px 0 4px;border-radius:13px;color:var(--t2);min-width:0;flex:0 1 auto;font-size:12px;line-height:20px;white-space:nowrap}
+.cm .tbar.thin .rtb{height:28px}
+.cm .tbar.thin .rt{height:22px;border-radius:11px}
+.cm .rt.lens{padding-right:3px;gap:8px}
+.cm .rt.lens .hb{height:22px}
+.cm .rt.on{background:var(--prs);color:var(--fg);box-shadow:inset 0 1px 0 var(--bd2),0 1px 3px var(--scrim);flex-shrink:0}
+.cm .tiles{display:inline-flex;flex:none;padding-left:5px}
+.cm .tl{width:20px;height:20px;border-radius:6px;background:var(--bg);box-shadow:0 0 0 1px var(--bd);display:inline-flex;align-items:center;justify-content:center;margin-left:-5px;position:relative;color:var(--t2);flex:none}
+.cm .tl>i{position:absolute;top:-2px;right:-2px;width:7px;height:7px;border-radius:4px;box-shadow:0 0 0 1.5px var(--bg)}
+.cm .tl.cur{box-shadow:0 0 0 1.5px var(--ac)}
+.cm .tl .mm{width:13px;height:13px;border-radius:4px}
+.cm .mm{display:inline-flex;align-items:center;justify-content:center;width:14px;height:14px;border-radius:4px;border:1.2px solid currentColor;font-size:9px;line-height:1;font-weight:700;flex:none}
+.cm .mm.sm{width:12px;height:12px;font-size:8px;border-radius:3px}
+.cm .hb{width:22px;height:24px;display:inline-flex;align-items:center;justify-content:center;border-radius:5px;color:var(--t3);flex:none}
+.cm .gc2{display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden;background:var(--bg);border-radius:10px;box-shadow:0 0 0 1px var(--bd),inset 0 1px 0 var(--bd),0 4px 4px var(--scrim)}
+.cm.th-matelight .gc2{box-shadow:0 0 0 1px var(--bd),0 4px 12px var(--scrim)}
+.cm .gc2.foc{box-shadow:0 0 0 1px var(--ac-bd),inset 0 1px 0 var(--bd),0 4px 4px var(--scrim)}
+.cm.th-matelight .gc2.foc{box-shadow:0 0 0 1px var(--ac-bd),0 4px 12px var(--scrim)}
+.cm .pa{position:absolute}
+.cm .gh2{display:flex;align-items:center;gap:8px;height:32px;padding:0 4px 0 12px;flex:none;min-width:0;white-space:nowrap;color:var(--t3)}
+.cm .gc2.foc .gh2{color:var(--fg)}
+.cm .hdr{height:33px;border-bottom:1px solid var(--bd)}
+.cm .hdr.slim{height:21px;gap:6px;font-size:11px;line-height:16px;padding:0 6px 0 10px}
+.cm .ctl{display:flex;color:var(--t3);flex:none}
+.cm .rg{display:inline-flex;align-items:center;gap:4px;color:var(--t2);font-size:11px;line-height:16px;flex:none}
+.cm .stop{display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 6px;border-radius:5px;color:var(--t2);flex:none;font-size:12px}
+.cm .stop.sl{height:16px;padding:0 3px;gap:3px}
+.cm .stop.sl .kbd{height:14px;font-size:10px}
+.cm .sep{width:1px;height:16px;background:var(--bd);flex:none;margin:0 2px}
+.cm .tx{display:flex;flex-direction:column;gap:6px;padding:8px 14px;color:var(--fg);min-height:0;overflow:hidden;white-space:normal}
+.cm .tx p{margin:0}
+.cm .tbl{display:grid;grid-template-columns:minmax(0,1fr) 30%;column-gap:12px}
+.cm .tbl>span{border-bottom:1px solid var(--bd);line-height:26px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cm .code{display:flex;flex-direction:column;min-height:0;overflow:hidden}
+.cm .cl{display:grid;grid-template-columns:40px minmax(0,1fr);white-space:pre;font-size:12px;line-height:19px}
+.cm .cl>span:first-child{text-align:right;padding-right:12px;color:var(--t4)}
+.cm .cl.cur{background:var(--hov)}
+.cm .cl.cur>span:first-child{color:var(--fg);font-weight:600}
+.cm .kw{color:var(--ac-i)} .cm .nu{color:var(--wa-i)}
+.cm .nst{display:flex;align-items:center;height:22px;font-size:12px;background:var(--s1);white-space:nowrap;flex:none}
+.cm .nmo{background:var(--ac);color:var(--on-ac);padding:0 10px;font-weight:600;line-height:22px}
+.cm .npo{background:var(--ac);color:var(--on-ac);padding:0 12px;font-weight:600;line-height:22px}
+.cm .tip{position:absolute;z-index:9;display:inline-flex;align-items:center;gap:8px;height:24px;padding:0 8px;border-radius:6px;background:var(--s3);box-shadow:var(--sh);color:var(--fg);white-space:nowrap}
+.cm .ghost{position:absolute;z-index:9;display:inline-flex;align-items:center;gap:8px;height:26px;padding:0 12px 0 6px;border-radius:8px;background:var(--s3);box-shadow:var(--sh);color:var(--fg);white-space:nowrap;opacity:.95}
+.cm .ghost .tl{margin-left:0}
+.cm .ptr{position:absolute;z-index:10;width:14px;height:20px}
+.cm .cap2{position:absolute;z-index:3;display:flex;align-items:center;gap:6px;height:26px;padding:0 4px 0 8px;border-radius:13px;background:color-mix(in srgb,var(--s3) 94%,transparent);box-shadow:0 0 0 1px var(--bd2),0 2px 6px var(--scrim);white-space:nowrap;color:var(--t2)}
+.cm.th-matelight .cap2{background:var(--bg);box-shadow:0 0 0 1px var(--bd2),0 3px 10px var(--scrim)}
+.cm .cap2.k{box-shadow:0 0 0 1px var(--ac-bd),0 2px 6px var(--scrim);color:var(--fg)}
+.cm.th-matelight .cap2.k{box-shadow:0 0 0 1px var(--ac-bd),0 3px 10px var(--scrim)}
+.cm .cap2 .hb{height:22px}
+.cm .ntag{position:absolute;z-index:3;display:flex;align-items:center;gap:6px;height:22px;padding:0 8px;border-radius:6px;background:var(--s3);box-shadow:0 0 0 1px var(--bd2),0 2px 6px var(--scrim);color:var(--fg);white-space:nowrap;font-size:12px}
+.cm .shelf{position:absolute;z-index:8;display:flex;align-items:center;gap:6px;height:32px;padding:3px;border-radius:16px;background:var(--s3);box-shadow:var(--sh)}
+.cm .chip{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 12px 0 8px;border-radius:13px;color:var(--t2);white-space:nowrap;flex:none}
+.cm .chip.dash{border:1.5px dashed var(--bd2)}
+.cm .chip.tgt{border:1.5px dashed var(--ac);background:var(--ac-bg);color:var(--fg)}
+.cm .band{position:absolute;display:flex;align-items:center;gap:6px;height:32px;white-space:nowrap;min-width:0}
+.cm .brk{position:absolute;left:0;right:0;z-index:7;background:#F4F3EE;display:flex;align-items:center;justify-content:center;border-top:1.5px dashed #8E8B80;border-bottom:1.5px dashed #8E8B80;font-family:'IBM Plex Sans',-apple-system,sans-serif;font-size:12px;color:#5B5F5C}
+.cm .tsec{display:flex;flex-direction:column;gap:2px;flex:none;padding-bottom:6px;border-bottom:1px solid var(--bd)}
+.cm .tsec .sec{height:20px;padding:0 6px}
+.cm .trow{display:flex;align-items:center;gap:8px;height:28px;padding:0 6px 0 4px;border-radius:8px;color:var(--t2);white-space:nowrap;min-width:0}
+.cm .trow.on{background:var(--prs);color:var(--fg);box-shadow:inset 0 1px 0 var(--bd2),0 1px 3px var(--scrim)}
+.cm .trow .tiles{padding-left:5px}
+.cm .trow.tgt{box-shadow:0 0 0 1.5px var(--ac);background:var(--ac-bg);color:var(--fg)}
+.cm .trow.sm{height:24px;color:var(--t3)}
+.cm .swc{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 6px 0 2px;border-radius:12px;background:var(--hov);color:var(--t2);flex:none}
+.cm .grow{position:absolute;left:0;right:0;top:0;z-index:4;background:var(--bg);box-shadow:0 1px 0 var(--bd),0 6px 14px var(--scrim)}
+.cm .dzl{position:absolute;z-index:6;display:flex;align-items:center;justify-content:center;border:1.5px solid var(--ac);background:var(--ac-bg);border-radius:10px}
+.cm .dzl>span{background:var(--bg);border:1px solid var(--ac-bd);border-radius:8px;padding:2px 10px;color:var(--fg);font-size:12px;white-space:nowrap}
+
+.doc .fr{margin:0;display:flex;flex-direction:column;gap:8px;flex:none}
+.doc .ell2{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.doc .ip h3{font-size:16px;line-height:22px}
+.doc .ip .small{font-size:13px;line-height:19px;color:#5B5F5C}
+.doc table.sz td{padding:5px 8px;font-size:13.5px;line-height:19px}
+.doc table.sz th{padding:6px 8px}
+.doc .pick{background:#D9EAD9;color:#1D5A2B;font-family:'JetBrains Mono',ui-monospace,monospace;font-size:12px;line-height:18px;padding:1px 8px;border-radius:4px;font-weight:600}
+.doc .rej{background:#E4E2D9;color:#3A3D3B;font-family:'JetBrains Mono',ui-monospace,monospace;font-size:12px;line-height:18px;padding:1px 8px;border-radius:4px;font-weight:600}
+.doc .mk{display:inline-block;font-family:'JetBrains Mono',ui-monospace,monospace;font-size:11px;line-height:17px;padding:0 6px;border-radius:4px;white-space:nowrap}
+.doc .mk.new{background:#D9E2F2;color:#23457C}
+.doc .mk.chg{background:#F3E0C3;color:#71440B}
+.doc .mk.use{background:#E4E2D9;color:#3A3D3B}
+.doc .mk.same{background:#D9EAD9;color:#1D5A2B}
+.doc .piece{display:flex;flex-direction:column;gap:8px;align-items:flex-start;min-width:0}
+.doc .plab{font-size:12.5px;line-height:17px;color:#3A3D3B;max-width:170px}
+.doc .plab b{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:12px;color:#1B1D1C}
+.cm.smp{padding:10px;border-radius:10px;background:var(--s2);position:relative}
+.cm .tbar.st{position:static}
+.cm .rt.lens{padding-right:3px;gap:8px}
+.cm .rt.lens .hb{height:22px}
+.cm .rt.hov{background:var(--hov);color:var(--fg)}
+.cm .rt.nt{padding-right:4px}
+.cm .rt .pk{display:inline-flex;color:var(--t3);flex:none;margin-left:-2px}
+.cm .rt .tx2{display:inline-flex;width:16px;height:16px;align-items:center;justify-content:center;border-radius:4px;color:var(--t2);margin-right:-6px;flex:none}
+.cm .hb.on{background:var(--prs);color:var(--fg)}
+.cm .hb.dis{color:var(--t4);opacity:.8}
+.cm .gm{position:relative;display:inline-flex;flex:none;color:inherit}
+.cm .gm>i{position:absolute;top:-3px;right:-3px;width:7px;height:7px;border-radius:4px;box-shadow:0 0 0 1.5px var(--s3)}
+.cm .ntg{position:absolute;z-index:4;display:flex;align-items:center;gap:5px;height:22px;padding:0 6px;border-radius:11px;background:color-mix(in srgb,var(--s3) 94%,transparent);box-shadow:0 0 0 1px var(--bd2),0 2px 6px var(--scrim);color:var(--t2);white-space:nowrap}
+.cm.th-matelight .ntg{background:var(--bg);box-shadow:0 0 0 1px var(--bd2),0 2px 8px var(--scrim)}
+.cm .ntg.wa{background:color-mix(in srgb,var(--wa) 15%,var(--s3));box-shadow:0 0 0 1px var(--wa-bd),0 2px 6px var(--scrim)}
+.cm.th-matelight .ntg.wa{background:color-mix(in srgb,var(--wa) 12%,var(--bg))}
+.cm .ntg.wa .gm>i{box-shadow:0 0 0 1.5px color-mix(in srgb,var(--wa) 15%,var(--s3))}
+.cm .ntg.pr{box-shadow:0 0 0 1.5px var(--fg),0 2px 6px var(--scrim)}
+.cm .ntg.open{height:26px;border-radius:13px;padding:0 3px 0 8px;gap:6px;color:var(--fg)}
+.cm .ntg .hb{height:22px}
+.cm .ntg .rg{gap:3px}
+.cm .stop{display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 6px;border-radius:5px;color:var(--t2);flex:none;font-size:12px}
+.cm .opt{display:flex;align-items:center;gap:8px}
+.cm .mono2{display:flex;flex-direction:column;white-space:pre;color:var(--t2)}
+.cm .term{display:flex;flex-direction:column;padding:8px 14px;white-space:pre;font-size:12px;line-height:19px;overflow:hidden}
+.cm .el2{display:flex;flex-direction:column;gap:2px;padding:8px;min-height:0;overflow:hidden}
+.cm .el2 .row{height:24px;gap:8px}
+.cm .menu{position:absolute;z-index:9;display:flex;flex-direction:column;padding:4px;min-width:220px;background:var(--s3);border-radius:8px;box-shadow:var(--sh)}
+.cm .menu .mi{display:flex;align-items:center;gap:8px;height:24px;padding:0 10px;border-radius:5px;color:var(--fg);white-space:nowrap;text-align:left;width:100%}
+.cm .menu .mi.on{background:var(--ac);color:var(--on-ac)}
+.cm .menu .mi.on .kbd{color:var(--on-ac);border-color:color-mix(in srgb,var(--on-ac) 40%,transparent)}
+.cm .menu .mi .kbd{margin-left:auto}
+.cm .menu .hr{margin:4px 6px}
+.cm .menu .nw{font-size:10.5px;line-height:14px;padding:0 5px;border-radius:3px;background:var(--ac-bg);color:var(--ac-i)}
+.cm .menu .mi.on .nw{background:color-mix(in srgb,var(--on-ac) 15%,transparent);color:var(--on-ac)}
+.cm .card2{position:absolute;z-index:9;display:flex;flex-direction:column;gap:6px;padding:10px 12px;border-radius:10px;background:var(--s3);box-shadow:var(--sh);white-space:nowrap}
+.cm .zone{position:absolute;z-index:6;border:1.5px dashed var(--ac-bd);border-radius:8px;display:flex;align-items:center;justify-content:center;color:var(--ac-i);font-size:11px;line-height:16px;background:color-mix(in srgb,var(--ac) 6%,transparent)}
+.cm .zone.on{border-style:solid;border-color:var(--ac);background:var(--ac-bg);color:var(--fg)}
+.cm .tgt{box-shadow:0 0 0 1.5px var(--ac) !important;background:var(--ac-bg) !important;color:var(--fg) !important}
+.cm .tgtd{outline:1.5px dashed var(--ac-bd);outline-offset:1px}
+.cm .padchip{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 10px 0 8px;border-radius:13px;border:1.5px dashed var(--bd2);color:var(--t2);flex:none;white-space:nowrap}
+.cm .rim{position:absolute;left:0;top:0;height:3px;z-index:3;border-radius:10px 0 0 0}
+.cm .rimt{position:absolute;left:0;right:0;top:0;height:3px;z-index:2;background:var(--hov)}
+.cm .rtl{position:relative;display:inline-flex;width:26px;height:26px;align-items:center;justify-content:center;flex:none}
+.cm .rtl svg.rr{position:absolute;inset:0;width:26px;height:26px;fill:none;stroke-width:2}
+.cm .rtl .tl{margin-left:0;box-shadow:none}
+.cm .tlg{display:inline-flex;gap:2px;flex:none}
+.cm .dimtabs{opacity:.45}
+</style>
+</helmet>
+<div class="doc" style="width: 2776px; height: 1220px; box-sizing: border-box; padding: 40px; display: flex; flex-direction: column; gap: 24px; overflow: hidden">
+<header style="display: flex; flex-direction: column; gap: 8px; flex: none">
+<span class="eyebrow">Final · F-6 · 1280 pt · Mate dark unless said</span>
+<h1 style="font-size: 40px; line-height: 46px">F-6 · Rules and keys</h1>
+<p class="pitch">What changes against today, what stays, every key with its mark, and every number a builder needs.</p>
+</header>
+<div style="display: flex; gap: 40px; align-items: flex-start; flex: none"><section class="ip" style="width: 880px; flex: none"><h3>Rules that change against today</h3><ul><li><b>No part header.</b> Every part loses its 32 + 1 pt header row. The front tab capsule is the header of the part with the keys. Chrome above the content: 81 → 48 pt.</li><li><b>Capsule content:</b> tiles · title · ring + % · doc · Stop (sessions) · split right · split down · zoom · close, all for the part with the keys.</li><li><b>Name tags:</b> every part without the keys shows a tag at its top-right, at all times: mark, state dot and ring for sessions, glyph for other parts. It opens on hover to title, state word, ring %, Stop and the four part buttons.</li><li>The part with the keys shows no tag (its tag is the capsule).</li><li><b>Keys tile:</b> accent ring at every width (today: only under 1000 pt and zoomed). Accent edge on the part: unchanged.</li><li><b>Stop</b> shows only while a session runs or needs you, in the capsule and in tags.</li><li><b>Ring arc</b> turns ink(warning) from 85 % (proposal).</li><li><b>Front tab:</b> no hover ×; it closes with ⇧⌘W or its menu. Back tabs keep the hover ×.</li><li><b>Part drag</b> starts from a tile or a name tag (today: the header). Dragging the capsule title moves the tab.</li><li><b>Part menu</b> opens from a tile or a name tag (today: the header), and gains Give It the Keys and Stop.</li><li><b>Narrow</b> (bar out of room): back tabs to tiles, capsule drops doc, then the %, Stop becomes ■ ⌘., title cut. Replaces the header’s narrow steps (worktree, state word, title).</li><li><b>Worktree label and state word</b> leave the resting chrome: the state word shows in the open tag and the tile card; the worktree in the tile card and tooltip.</li><li><b>Under 1000 pt / zoomed:</b> tiles get a hover card (title, worktree, state, ring %, Stop).</li><li><b>Transcripts</b> wrap around the resting tag.</li><li><b>New key</b> ⌥⌘.: stop every running session in the front tab.</li></ul></section><div style="display: flex; flex-direction: column; gap: 24px; width: 880px; flex: none"><section class="ip" style=""><h3>Every key, with its mark</h3><table class='sz'><thead><tr><th>Key</th><th>Does</th><th>Mark</th></tr></thead><tbody><tr><td><span class='k'>⌘T</span></td><td>New tab</td><td><span class="mk use">in use</span> <span class="mk same">same meaning</span></td></tr><tr><td><span class='k'>⇧⌘W</span></td><td>Close the front tab (now its only quick close)</td><td><span class="mk use">in use</span> <span class="mk same">same meaning</span></td></tr><tr><td><span class='k'>⌘W</span></td><td>Close the part with the keys</td><td><span class="mk use">in use</span> <span class="mk same">same meaning</span></td></tr><tr><td><span class='k'>⌘.</span></td><td>Stop the session with the keys</td><td><span class="mk use">in use</span> <span class="mk same">same meaning</span></td></tr><tr><td><span class='k'>⌥⌘.</span></td><td>Stop every running session in the front tab (confirm when 2 or more run)</td><td><span class="mk new">new</span></td></tr><tr><td><span class='k'>⌥⌘\</span></td><td>Split right the part with the keys</td><td><span class="mk use">in use</span> <span class="mk same">same meaning</span></td></tr><tr><td><span class='k'>⌥⇧⌘\</span></td><td>Split down the part with the keys</td><td><span class="mk use">in use</span> <span class="mk same">same meaning</span></td></tr><tr><td><span class='k'>⌥⌘↩</span></td><td>Zoom the part with the keys</td><td><span class="mk use">in use</span> <span class="mk same">same meaning</span></td></tr><tr><td><span class='k'>⌘J</span></td><td>Show or leave the front tab’s scratch pad</td><td><span class="mk use">in use</span> <span class="mk same">same meaning</span></td></tr><tr><td><span class='k'>⌃⌘S</span></td><td>Show the sidebar</td><td><span class="mk use">in use</span> <span class="mk same">same meaning</span></td></tr><tr><td><span class='k'>Esc</span></td><td>Cancel a drag; close a menu, a tag or a tile card</td><td><span class="mk use">in use</span> <span class="mk same">same meaning</span></td></tr></tbody></table><p class='small'>⌥⌘. is free: it is not in the in-use list and macOS does not take it. No key is rebound. Mouse: click a part or a tile gives it the keys; right-click a tile or a tag opens the part menu; right-click the capsule title opens the tab menu.</p></section><section class="ip" style=""><h3>Same as today</h3><ul><li>Tabs are layouts; ⌘T or + makes one; at most 9; tab drag reorders.</li><li>Tab bar 32 pt on the glass; front tab raised capsule; tiles 20 pt with dots.</li><li>Up to 4 parts per tab; split right ⌥⌘\, split down ⌥⇧⌘\, zoom ⌥⌘↩, close ⌘W.</li><li>Drag after 4 pt; drop targets: other part (middle swaps, edge band places), a tab, +, Scratch pad chip.</li><li>Part menu items: Move to New Tab, Move to Tab ▸, Move to Scratch Pad, Swap with ▸, Close.</li><li>⌘J scratch pad of the tab; its pocket in the tab chip.</li><li>Sidebar hidden: traffic lights and show-sidebar at the start of the tab bar.</li><li>Under 1000 pt one part at a time; the tiles are the switch.</li><li>One part has the keys; only it has the accent edge.</li><li>Tooltips show the key of every button.</li></ul></section></div><div style="display: flex; flex-direction: column; gap: 24px; width: 856px; flex: none"><section class="ip" style=""><h3>Numbers for the build (pt, ms)</h3><table class='sz'><tbody><tr><td style='width: 200px'><b>Window gap</b></td><td class='mono'>8</td></tr><tr><td style='width: 200px'><b>Tab bar</b></td><td class='mono'>32 high, corner 16, padding 3, gap 2</td></tr><tr><td style='width: 200px'><b>Front capsule</b></td><td class='mono'>26, corner 13, padding 4 / 3, gap 8</td></tr><tr><td style='width: 200px'><b>Back tab</b></td><td class='mono'>26, corner 13, padding 4 / 12, gap 8, title max 180</td></tr><tr><td style='width: 200px'><b>Tile</b></td><td class='mono'>20 × 20, corner 6, overlap 5; dot 7 + 1.5 ring</td></tr><tr><td style='width: 200px'><b>Ring</b></td><td class='mono'>14, r 5.5, stroke 1.4; % 11/16, gap 4</td></tr><tr><td style='width: 200px'><b>Buttons</b></td><td class='mono'>22 × 22, corner 5, glyph 14</td></tr><tr><td style='width: 200px'><b>Stop</b></td><td class='mono'>22, padding 6, gap 5, square 12, key cap 16</td></tr><tr><td style='width: 200px'><b>+</b></td><td class='mono'>24 × 24, corner 6</td></tr><tr><td style='width: 200px'><b>Bar to part</b></td><td class='mono'>8</td></tr><tr><td style='width: 200px'><b>Chrome above content</b></td><td class='mono'>48 (today 81)</td></tr><tr><td style='width: 200px'><b>Name tag rest</b></td><td class='mono'>22, corner 11, padding 6, gap 5, inset 6; 45 wide (session), 26 (other)</td></tr><tr><td style='width: 200px'><b>Name tag open</b></td><td class='mono'>26, corner 13, padding 8 / 3, gap 6, title max 200, max width part − 12</td></tr><tr><td style='width: 200px'><b>Edge band</b></td><td class='mono'>44 from each part edge</td></tr><tr><td style='width: 200px'><b>Tag opens</b></td><td class='mono'>150 ms; grow 120 ms ease-out</td></tr><tr><td style='width: 200px'><b>Tag closes</b></td><td class='mono'>300 ms after leaving</td></tr><tr><td style='width: 200px'><b>Tooltip</b></td><td class='mono'>500 ms</td></tr><tr><td style='width: 200px'><b>Tile card</b></td><td class='mono'>300 ms</td></tr><tr><td style='width: 200px'><b>Keys move</b></td><td class='mono'>cross-fade 120 ms</td></tr><tr><td style='width: 200px'><b>Drag start</b></td><td class='mono'>4 pt</td></tr></tbody></table></section><section class="ip" style=""><h3>Open points</h3><ul><li>Ring warning at 85 %: a proposal; today’s ring may already have a threshold.</li><li>Worktree label: moved to the tile card and tooltip; if it must stay visible, it can join the open tag.</li><li>⌥⌘. confirm when 2 or more sessions run: worth a check with the user.</li><li>Wrapping transcripts around the tag needs the agent view to support an exclusion; if it can’t, the transcript gets 28 pt of right inset on its first two lines.</li></ul></section></div></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":2776,"height":1220}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

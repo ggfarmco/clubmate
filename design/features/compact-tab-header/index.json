@@ -1,0 +1,45 @@
+{
+  "title": "Compact tab header · final set (Lens with resting name tags)",
+  "fit": 1200,
+  "intro": [
+    "Ruling 8 Dec 2026: direction B (Lens) plus C's name tag. The front tab capsule is the header of the part with the keys; every other part shows a resting name tag. Chrome above the first content line: 48 pt (today 81)."
+  ],
+  "boards": [
+    {
+      "file": "F-1-Four-sessions.dc.html",
+      "w": 2776,
+      "title": "F-1 · Four sessions in one tab",
+      "caption": "The user's question: with 4 sessions in one tab, where is each session's context and state? Three ways compared; pick: resting name tags (22 pt, model mark + state dot + ring) on every part without the keys."
+    },
+    {
+      "file": "F-2-Main-window.dc.html",
+      "w": 2776,
+      "title": "F-2 · Main window",
+      "caption": "1 tab + 1 part, 1 tab + 2 parts, 3 tabs + 2 parts, 4 sessions 2 × 2, sidebar hidden, Mate light: 48 pt above the first content line in every frame (today 81)."
+    },
+    {
+      "file": "F-3-Components.dc.html",
+      "w": 2776,
+      "title": "F-3 · Components",
+      "caption": "Front capsule anatomy, name tag at rest and open, what the capsule holds per kind of part, back tabs, 9 tabs, scratch pad, states, narrow steps, timing, with sizes in pt."
+    },
+    {
+      "file": "F-4-Interactions.dc.html",
+      "w": 2776,
+      "title": "F-4 · Interactions",
+      "caption": "Hover, click to give the keys, part drag from a tile or a name tag with every drop target, the part menu, Stop for a part without the keys, closing the front tab."
+    },
+    {
+      "file": "F-5-Narrow-and-zoom.dc.html",
+      "w": 2776,
+      "title": "F-5 · Under 1000 pt and zoomed",
+      "caption": "One part on screen: the tiles are the switch; a tile hover card shows the other parts' title, state, ring and Stop."
+    },
+    {
+      "file": "F-6-Rules-and-keys.dc.html",
+      "w": 2776,
+      "title": "F-6 · Rules and keys",
+      "caption": "What changes against today, what stays, every key with its mark (one new: ⌥⌘.), and the numbers for the build."
+    }
+  ]
+}

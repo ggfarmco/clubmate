@@ -142,19 +142,21 @@ private struct TabCapsule: View {
         HStack(spacing: theme.spacing.m) {
             partTiles(narrow: narrow)
             if pocketShown { Pocket(store: store, index: index, tab: tab, front: front, things: padThings, limit: step.padLimit, narrow: narrow, flash: flash) { pick(true) } }
-            if titled {
+            if front {
+                FrontControls(store: store, index: index, title: title, flash: flash)
+            } else if titled {
                 Text(title)
                     .font(theme.uiSmall)
-                    .foregroundStyle(front || hovering ? theme.foreground : theme.text2)
+                    .foregroundStyle(hovering ? theme.foreground : theme.text2)
                     .lineLimit(1)
                     .truncationMode(.tail)
-                    .frame(maxWidth: front ? 220 : step.titleWidth ?? 0, alignment: .leading)
+                    .frame(maxWidth: step.titleWidth ?? 0, alignment: .leading)
                     .fixedSize(horizontal: true, vertical: false)
                     .padding(.leading, theme.spacing.xs)
             }
         }
         .padding(.leading, theme.spacing.s)
-        .padding(.trailing, titled ? theme.spacing.xl : theme.spacing.s)
+        .padding(.trailing, front ? 3 : titled ? theme.spacing.xl : theme.spacing.s)
         .frame(height: 26)
         .background {
             if front {
@@ -165,7 +167,7 @@ private struct TabCapsule: View {
             }
         }
         .overlay(alignment: .trailing) {
-            if titled {
+            if titled, !front {
                 Button(action: close) {
                     Image(systemName: "xmark")
                         .font(.system(size: 9, weight: .semibold))
@@ -207,15 +209,16 @@ private struct TabCapsule: View {
         HStack(spacing: 2) {
             HStack(spacing: -GlyphTile.overlap) {
                 ForEach(Array(tiles.enumerated()), id: \.element.id) { position, part in
-                    let tile = GlyphTile(mark: TileMark.of(part.activity, in: store), state: part.activity.flatMap { store.activities[$0]?.state }, ring: (narrow && !padFront && part.id == tab.layout.keys) || (front && store.moveTarget == .swap(part.id)), digit: position == 0 ? digit : nil, dim: padFront)
+                    let tile = GlyphTile(mark: TileMark.of(part.activity, in: store), state: part.activity.flatMap { store.activities[$0]?.state }, ring: (front && !padFront && part.id == tab.layout.keys) || (front && store.moveTarget == .swap(part.id)), digit: position == 0 ? digit : nil, dim: padFront)
                     Group {
-                        if narrow {
+                        if front {
                             Button { [store] in
                                 if padFront { store.change(ContainerRules.pickTab(store.container, index, pad: false)) }
                                 store.change(ContainerRules.focus(store.container, part: part.id))
                             } label: { tile }
                                 .buttonStyle(.plain)
-                                .help(part.activity.map(store.title(of:)) ?? "Empty")
+                                .help(PartControls.help(of: part.activity, in: store))
+                                .modifier(MovablePart(store: store, part: part, flash: flash))
                                 .testNode("tile#\(part.id)", role: "button", label: part.activity ?? "empty")
                         } else {
                             tile
@@ -224,7 +227,7 @@ private struct TabCapsule: View {
                     .overlay {
                         if tilesTakeSwaps { MoveDropTarget(store: store, target: .swap(part.id), flash: flash) }
                     }
-                    .zIndex(position == 0 && digit != nil ? Double(Container.partLimit + 2) : narrow && !padFront && part.id == tab.layout.keys ? Double(Container.partLimit + 1) : Double(Container.partLimit - position))
+                    .zIndex(position == 0 && digit != nil ? Double(Container.partLimit + 2) : front && !padFront && part.id == tab.layout.keys ? Double(Container.partLimit + 1) : Double(Container.partLimit - position))
                 }
             }
             if more > 0 { MoreCount(count: more, dim: padFront) }
@@ -313,7 +316,7 @@ private struct Pocket: View {
     }
 
     @ViewBuilder private func tile(_ part: Part, hint: String?) -> some View {
-        let tile = GlyphTile(mark: TileMark.of(part.activity, in: store), state: part.activity.flatMap { store.activities[$0]?.state }, ring: narrow && raised && part.id == tab.pad.keys, hint: hint, small: true, dim: !raised)
+        let tile = GlyphTile(mark: TileMark.of(part.activity, in: store), state: part.activity.flatMap { store.activities[$0]?.state }, ring: front && raised && part.id == tab.pad.keys, hint: hint, small: true, dim: !raised)
         if narrow {
             Button { [store] in
                 if !raised { store.change(ContainerRules.pickTab(store.container, index, pad: true)) }
@@ -324,6 +327,67 @@ private struct Pocket: View {
                 .testNode("padtile#\(part.id)", role: "button", label: part.activity ?? "empty")
         } else {
             tile
+        }
+    }
+}
+
+private struct FrontControls: View {
+    let store: WorkspaceUIStore
+    let index: Int
+    let title: String
+    let flash: (ContainerNote?) -> Void
+
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        let layout = store.container.active
+        let part = layout.keysPart
+        let session = PartControls.sessionHeader(of: part, in: store)
+        HStack(spacing: theme.spacing.m) {
+            Group {
+                if let session {
+                    Hug {
+                        SDUIView(node: session.node, slot: session.slot, workspaceID: store.workspaceID, rev: session.rev, drafts: store.drafts) { [store] event in
+                            await store.send(event)
+                        }
+                        .environment(\.sduiHeaderPlace, .bar)
+                        .environment(\.guidePaneShown, store.asideShown && GuideTour.isTour(store.slot(AgentsSection.asideSlot)?.tree))
+                    }
+                } else {
+                    Text(title)
+                        .font(theme.uiSmall)
+                        .fontWeight(part?.activity == nil ? .regular : .semibold)
+                        .foregroundStyle(part?.activity == nil ? theme.muted : theme.foreground)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .frame(maxWidth: 240, alignment: .leading)
+                        .fixedSize(horizontal: true, vertical: false)
+                }
+            }
+            .padding(.leading, theme.spacing.xs)
+            .contextMenu { TabMenu(store: store, flash: flash) }
+            .testNode("tab#\(index + 1)/title", role: "title", label: title)
+            if let part {
+                PartRule()
+                PartButtons(store: store, part: part, count: layout.parts.count, zoomed: layout.zoom == part.id, flash: flash)
+            }
+        }
+        .frame(height: 22)
+    }
+}
+
+private struct TabMenu: View {
+    let store: WorkspaceUIStore
+    let flash: (ContainerNote?) -> Void
+
+    var body: some View {
+        Button("New Tab") { [store] in flash(store.change(ContainerRules.newTab(store.container))) }
+            .keyboardShortcut(AppShortcuts.newTab)
+        Button("Close Tab") { [store] in flash(store.closeTab(store.container.front)) }
+            .keyboardShortcut(AppShortcuts.closeTab)
+        if !store.container.padShown {
+            Button("Show Scratch Pad") { [store] in flash(store.change(ContainerRules.pickTab(store.container, store.container.front, pad: true))) }
+                .keyboardShortcut(AppShortcuts.scratch)
         }
     }
 }
