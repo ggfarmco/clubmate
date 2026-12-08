@@ -61,6 +61,7 @@ func (a *app) closeAsk(rec record, kids map[string][]*record) busyResult {
 }
 
 func (a *app) closeTree(ctx context.Context, s *session) {
+	defer a.closingTree(s.snapshot().ID)()
 	seen := map[string]bool{}
 	var walk func(*session)
 	walk = func(x *session) {
@@ -103,6 +104,7 @@ func (a *app) unused(s *session) bool {
 }
 
 func (a *app) deleteTree(ctx context.Context, s *session) error {
+	defer a.closingTree(s.snapshot().ID)()
 	seen := map[string]bool{}
 	var walk func(*session) error
 	walk = func(x *session) error {
@@ -146,6 +148,7 @@ func (a *app) closeSession(ctx context.Context, s *session, remove bool) *agentP
 	s.running = false
 	s.epoch++
 	s.dropBackgroundLocked()
+	lost := s.agentQueueLocked()
 	s.queue, s.sending = nil, nil
 	s.cancelPermissionsLocked()
 	dropped, spares := s.endCallsLocked(true)
@@ -176,6 +179,11 @@ func (a *app) closeSession(ctx context.Context, s *session, remove bool) *agentP
 	a.wakeOpenAging()
 	a.gateTurnEnded(s, false)
 	a.landerClosed(ctx, s)
+	reason := droppedClosed
+	if a.handingOff(rec.ID) {
+		reason = droppedHanded
+	}
+	a.tellDropped(rec, lost, reason)
 	a.cancelSignIn(ctx, rec.Workspace, rec.ID)
 	if p == nil {
 		return nil

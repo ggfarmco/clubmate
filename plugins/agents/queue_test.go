@@ -128,3 +128,13 @@ func TestWaitLeavesAPromptHeldBehindAskDocAnswers(t *testing.T) {
 	require.Len(t, queued, 1)
 	assert.Equal(t, "and tag 0.9.4", queued[0].Text)
 }
+
+func TestAWaitDoesNotTakeAClubmateNoticeAsTheUsersMessage(t *testing.T) {
+	t.Parallel()
+	rec := record{ID: "agt_1", Workspace: "ws_1"}
+	s := newSession(rec, newEventLog(logPath(t.TempDir(), rec.ID)), false, func(string, bool) {})
+	s.enqueueLocked(promptArgs{Text: "not delivered", Notice: true})
+
+	assert.Nil(t, s.takeUserPrompts())
+	assert.Len(t, s.queued(), 1)
+}

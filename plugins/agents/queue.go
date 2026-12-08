@@ -38,6 +38,7 @@ type queuedPrompt struct {
 	WaitTold    bool         `json:"-"`
 	AskHold     string       `json:"askHold,omitempty"`
 	Lead        string       `json:"lead,omitempty"`
+	Notice      bool         `json:"notice,omitempty"`
 }
 
 func (s *session) enqueueLocked(args promptArgs) {
@@ -91,7 +92,7 @@ func (s *session) queued() []queuedPrompt {
 }
 
 func (s *session) queuedLocked(args promptArgs) queuedPrompt {
-	return queuedPrompt{ID: rand.Text(), Text: args.Text, Attachments: args.Attachments, From: args.From, Voice: args.Voice, Review: args.Review, Answered: args.Answered, Land: args.Land, Gate: args.Gate, Message: args.Message, Relayed: !args.User, AskHold: args.AskHold, Lead: args.Lead}
+	return queuedPrompt{ID: rand.Text(), Text: args.Text, Attachments: args.Attachments, From: args.From, Voice: args.Voice, Review: args.Review, Answered: args.Answered, Land: args.Land, Gate: args.Gate, Message: args.Message, Relayed: !args.User, AskHold: args.AskHold, Lead: args.Lead, Notice: args.Notice}
 }
 
 func (s *session) dequeueLocked() (promptArgs, bool) {
@@ -128,6 +129,7 @@ func (s *session) dequeueLocked() (promptArgs, bool) {
 	sending.Sending, sending.Parts = true, ids
 	sending.Land = !slices.ContainsFunc(parts, func(q queuedPrompt) bool { return !q.Land })
 	sending.Gate = !slices.ContainsFunc(parts, func(q queuedPrompt) bool { return !q.Gate })
+	sending.Notice = !slices.ContainsFunc(parts, func(q queuedPrompt) bool { return !q.Notice })
 	s.sending = &sending
 	return args, true
 }

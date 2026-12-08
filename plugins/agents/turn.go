@@ -593,6 +593,7 @@ func (a *app) dropGoneTurn(s *session, epoch int) {
 	}
 	s.running = false
 	s.cancelRequested = false
+	lost, rec := s.agentQueueLocked(), s.rec
 	s.sending = nil
 	s.queue = nil
 	s.refuseCallsLocked()
@@ -606,6 +607,7 @@ func (a *app) dropGoneTurn(s *session, epoch int) {
 	s.turned(ended)
 	s.changed(changeStatus, true)
 	a.notifyEnd(s, ended)
+	a.tellDropped(rec, lost, droppedRemoved)
 }
 
 func (s *session) attachFailedLocked(epoch int) bool {

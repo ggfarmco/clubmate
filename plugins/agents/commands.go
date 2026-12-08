@@ -268,6 +268,7 @@ type promptArgs struct {
 	Voice       bool         `json:"-"`
 	Review      *reviewSent  `json:"-"`
 	Queued      bool         `json:"-"`
+	Notice      bool         `json:"-"`
 	Answered    []string     `json:"-"`
 	Land        bool         `json:"-"`
 	Gate        bool         `json:"-"`
