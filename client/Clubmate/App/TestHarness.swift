@@ -93,7 +93,8 @@ final class TestHarness {
         probes.add(probe)
     }
 
-    func probe(_ id: String, role: String, label: String, menu: [LayoutMenuItem]? = nil, filling view: NSView) {
+    @discardableResult
+    func probe(_ id: String, role: String, label: String, menu: [LayoutMenuItem]? = nil, filling view: NSView) -> TestProbeNSView {
         let probe = TestProbeNSView(frame: view.bounds)
         probe.autoresizingMask = [.width, .height]
         probe.nodeID = id
@@ -102,6 +103,7 @@ final class TestHarness {
         probe.menuItems = menu
         view.addSubview(probe)
         register(probe)
+        return probe
     }
 
     func register(_ monitor: KeyMonitorView) {
@@ -489,7 +491,7 @@ final class TestHarness {
     }
 
     private func focused(_ responder: NSView, in window: NSWindow) -> String? {
-        guard responder !== window.contentView, responder !== window.contentView?.superview else { return nil }
+        guard responder !== window.contentView, responder !== window.contentView?.superview, !String(describing: type(of: responder)).contains("HostingView") else { return nil }
         let frame = responder.convert(responder.bounds, to: nil)
         return probes.allObjects
             .filter { $0.window === window && !$0.isHiddenOrHasHiddenAncestor && $0.convert($0.bounds, to: nil).insetBy(dx: -1, dy: -1).contains(frame) }
@@ -545,7 +547,7 @@ final class TestHarness {
             let frame = flip(bounds)
             let shown = bounds.intersection(probe.convert(probe.visibleRect, to: nil))
             let visible = flip(shown.isNull ? NSRect(origin: bounds.origin, size: .zero) : shown)
-            out.append(LayoutElement(id: probe.nodeID, source: probe.source, role: probe.role, label: probe.label, frame: frame, parent: probe.parent, text: nil, idealWidth: probe.idealWidth, lineHeight: probe.lineHeight, menu: probe.menuItems, flags: [], visible: visible == frame ? nil : visible))
+            out.append(LayoutElement(id: probe.nodeID, source: probe.source, role: probe.role, label: probe.live?() ?? probe.label, frame: frame, parent: probe.parent, text: nil, idealWidth: probe.idealWidth, lineHeight: probe.lineHeight, menu: probe.menuItems, flags: [], visible: visible == frame ? nil : visible))
         }
         for text in Self.inlineTexts(in: root) {
             guard let container = text.textContainer, let layout = text.layoutManager else { continue }
@@ -595,6 +597,7 @@ final class TestProbeNSView: NSView {
     var idealWidth: Double?
     var lineHeight: Double?
     var menuItems: [LayoutMenuItem]?
+    var live: (() -> String)?
 
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 }

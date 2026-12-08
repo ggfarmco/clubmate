@@ -8,6 +8,7 @@ public enum TestMode {
     }()
 
     public static let startHold: String? = current ? ProcessInfo.processInfo.environment["CLUBMATE_TEST_START_HOLD"] : nil
+    public static let slotHold: Double? = current ? ProcessInfo.processInfo.environment["CLUBMATE_TEST_SLOT_HOLD"].flatMap(Double.init) : nil
     public static let nodeProbes = ProcessInfo.processInfo.environment["CLUBMATE_TEST_PROBES"] != "rows"
 
     public static func suiteName(paths: ClubmatePaths) -> String {

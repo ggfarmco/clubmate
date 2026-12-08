@@ -6,7 +6,7 @@ The goal: every reaction of the Mac app to the user's input is instant. This fil
 
 1. **10 ms to the local state.** From an input event (a click, a key) to the end of the main-thread pass that commits its visible result, the app uses at most 10 ms. The visible result is the local state: the highlight, the part that opens, the overlay that shows, a placeholder.
 2. **No wait between input and local state.** The handler does not wait for the core, a plugin, git, a file or a GPU read before the local state changes. A reply can only correct the local state later.
-3. **Content comes after, in its own pass.** Content that only a plugin has arrives after the local state. Until then the place shows the last tree the client has (stale) or a spinner. Slow content may stay slow, but it never holds the input path. Main-thread work is made small by structure (build only what is on screen, read state in leaf views), never by timers, delays or builds cut into timed steps (the user, 7 Dec 2026: «не должна достигаться хаками а должна достигаться правильной архитектурой»).
+3. **Content comes after, in its own pass.** Content that only a plugin has arrives after the local state. Until then the place shows the last tree the client has (stale) or the loading state. Slow content may stay slow, but it never holds the input path. Main-thread work is made small by structure (build only what is on screen, prepare off the main thread, read state in leaf views), never by timers, delays or builds cut into timed steps (the user, 7 Dec 2026: «не должна достигаться хаками а должна достигаться правильной архитектурой»). The only timers are the two of the loading state (§ Session switch), which the user chose.
 4. **The plugin's event path has no git and no blocking I/O.** A UI event or a screen change is answered from memory. State the user relies on is written behind the event.
 
 `InteractionTrace.budget` (ClubmateKit) holds the 10 ms.
@@ -22,9 +22,19 @@ The goal: every reaction of the Mac app to the user's input is instant. This fil
 
 ### Session switch (Mac + plugin)
 
-- A click on a session row changes the container at once (local echo). The part shows the last tree the client has for that view slot, or a centered spinner (`SlotPane`, test node `<slot>.loading`) until the plugin's tree comes. The spinner has no timer: it shows only while the slot has no tree. A slow build may stay slow; it must not block input.
-- The old session's view is torn down and the new one is built in full when its tree comes. That build is the cost of a switch now (see Numbers).
-- The structural fix is backlog #1753: a virtualized transcript (only the rows on screen are built) and a client cache of the last tree of each session view, so a switch builds a screenful from a tree the client already has. Hidden mounted panes and timed partial builds are not used: they change the architecture without saying so (the user, 7 Dec 2026).
+- A click on a session row changes the container at once (local echo). The part shows the last tree the client has for that session view, in the pass of the click.
+- **Kept views (data only).** When the plugin drops a session view slot (the session left the screen), `WorkspaceUIStore` keeps its last tree (`SlotViewCache`, least recently dropped first out, 24 MB) and the session's `TranscriptStore` (`TranscriptStores`, 48 MB). No view of that session stays mounted. The plugin's fresh tree replaces the kept one in place.
+- **Loading state (the calm spinner).** A session view with no tree (never shown, or a new session whose start is pending) shows the part's frame at once and an empty content area. After 200 ms a small centered spinner shows (`LoadingGate`, test node `<slot>.loading`), and it stays at least 300 ms; then the content comes with a 150 ms fade (no fade with Reduce Motion). The fade is a cover in the background colour that fades out over the content. The content itself gets no transition and no opacity: a view in an insertion transition does not take the keyboard focus (the prompt must take it when the view comes), and an opacity modifier on the whole session view made the pass of a switch 138 ms in place of 84. Content that is ready in 200 ms shows with no spinner. `LoadingPhase` (ClubmateKit) holds the two timings; the user chose them on 7 Dec 2026, and they are allowed only here. The transcript area uses the same gate while its first rows are prepared.
+
+### Transcript (Mac)
+
+The transcript follows four rules: a row model with a stable id, made off the main thread; a list that builds only the rows on screen and reuses them; updates by id; a stream that touches only the rows that changed.
+
+- **`TranscriptStore`** (ClubmateKit, one for each session's transcript): the rows (`TranscriptRow`: id, item, content revision, prepared height), the scroll position as a row id and an offset in that row, and the heights measured so far (valid for one content revision and one width). `submit` prepares off the main thread (`transcript.prepare`): it groups the nodes into rows, keeps each row whose node did not change, parses the markdown of the others, makes their attributed text and lays it out with a stand-alone TextKit stack (`ProseStore`, a byte-limited cache that is safe from every thread). One prepare runs for each store; a newer tree replaces the waiting one. `apply` is the only main-thread step and tells the list which rows were added, removed or changed.
+- **`TranscriptList`** (app): one `NSTableView` for each pane (`TranscriptHost` in `SlotPane`). A cell hosts the SwiftUI row and is reused. A session switch gives the list another store; the list is not built again, and the old session's position stays in its store. Rows get a fixed list of environment values from the transcript's view (`TranscriptRowShared`, `TranscriptRowRoot`); the whole environment is never passed on, because it holds the outer view's focus system and a card in a row could then not take the keys. A value that a row view reads from the environment and that is set above the transcript must be in that list.
+- **Heights.** A row's height comes from, in this order: the height measured when the row was on screen; the height the prepare step computed (an agent message that is only prose: exact); the height learned from a row of the same shape (a folded action line); a guess. A row that comes on screen is measured in the same pass, before it is drawn, and the list holds the first row on screen whose height was already exact. Scroll math uses a row id and an offset, never an absolute offset.
+- **Pin.** The list follows the end while it is pinned (at the end, within one row height). The user's scroll, a reveal and the page keys change the pin; a new tree, a row that grows and a pane that changes its size do not.
+- A row is the unit: one message of 40 paragraphs is one row and is built whole. An unfolded actions group builds all its lines. Both are in #1759.
 
 ### Small SwiftUI updates (Mac)
 
@@ -48,9 +58,10 @@ A window holds a large tree (the sidebar, the transcripts of the parts), so one 
 ## Measure
 
 - **The probe:** `InputLatency` (app) feeds `InteractionTrace` (ClubmateKit) from an event monitor and a run-loop observer, in every build. One sample per input event: `commit` (ms from the event's timestamp to the end of the pass that handled it), `marks` (name, `at`, and `shown`: the end of the pass in which it happened; `container` is the local state, `slot <name>` a tree that arrived), `stalls` (each later pass over 10 ms in the next 2 s). A sample over the budget goes to the unified log, category `latency`.
-- **Test mode:** `ui.latency` (`cm ui latency`, `testapp.call`) returns the samples and clears them.
-- **Guards in CI** have no clock (docs/testing.md rule 2). They check the structure the rule needs: `InstantUITests` (ClubmateKit: the part of a new session is there before any reply and goes when the start fails; the trace), `TestUIStoreWritesBehindInOrderAndReadsItsPendingValue`, `TestFolderCacheAnswersAMemberWithoutGitAndConfirmsAMissFresh`, `TestSelectedAndPreviousSessionSurviveARestartAfterFastSwitches`, `TestNewSessionTakesTheIDTheMacChose` (agents), and `TestAPickedSessionAndANewSessionShowBeforeThePluginAnswers` (`internal/macui`: in the samples of a row click and of ⌘N the `container` mark comes before any `slot` mark).
-- **The bench** is local, on an `-O` build (a Debug build is much slower and says little): a test instance on a scratch repo with 60 worktrees, 150 short sessions and 4 sessions of 40 messages and 40 tool cards (a tree of about 620 KB), driven with `ui.pointer` and `ui.key`, read with `ui.latency`. `CLUBMATE_TEST_PROBES=rows` (passed on by `scripts/test-app.sh`) leaves out the per-node probe views of test mode. The scripts are in clubmate-notes `research/2026-12-07-ui-latency/` (`ab.sh` runs it all).
+- **Test mode:** `ui.latency` (`cm ui latency`, `testapp.call`) returns the samples and clears them. A transcript on screen has the layout node `<session>/transcript.rows`; its label gives `rows` (rows of the transcript), `live` (row views that exist), `built` and `bodies` (row views configured and row bodies evaluated since the app started), `corrected` (rows whose height changed when they came on screen), `pinned`, and `cost` (for each row kind: count × mean ms to configure and measure one row). `CLUBMATE_TEST_SLOT_HOLD=<seconds>` (passed on by `scripts/test-app.sh`) holds each session view frame that long before the Mac applies it, so the loading state can be looked at.
+- **Signposts** (Instruments, subsystem of the app, category Points of Interest): `slot.decode`, `slot.apply`, `transcript.prepare` (never on the main thread; a debug build asserts it), `transcript.apply`, `row.configure`.
+- **Guards in CI** have no clock (docs/testing.md rule 2). They check the structure the rule needs: `InstantUITests` (ClubmateKit: the part of a new session is there before any reply and goes when the start fails; the trace), `TestUIStoreWritesBehindInOrderAndReadsItsPendingValue`, `TestFolderCacheAnswersAMemberWithoutGitAndConfirmsAMissFresh`, `TestSelectedAndPreviousSessionSurviveARestartAfterFastSwitches`, `TestNewSessionTakesTheIDTheMacChose` (agents), `TestAPickedSessionAndANewSessionShowBeforeThePluginAnswers` (`internal/macui`: in the samples of a row click and of ⌘N the `container` mark comes before any `slot` mark), `TranscriptStoreTests` (ClubmateKit: a frame that changes one message updates one row; frames that arrive while a prepare runs give one more prepare; a height is exact only for its content and width; both caches keep their byte limit; the loading phases on a test clock), `TestALongTranscriptBuildsOnlyItsRowsOnScreenAndComesBackWhereItWas` (a transcript of 61 rows has at most 16 live row views, and after a switch away and back the same row is at the same offset) and `TestALateSessionViewShowsTheSpinnerAndAShownOneComesBackAtOnce` (`internal/macui`).
+- **The bench** is local, on an `-O` build (a Debug build is much slower and says little): a test instance on a scratch repo with 60 worktrees, 150 short sessions and 4 sessions of 40 messages and 40 tool cards (a tree of about 620 KB), driven with `ui.pointer` and `ui.key`, read with `ui.latency`. `CLUBMATE_TEST_PROBES=rows` (passed on by `scripts/test-app.sh`) leaves out the per-node probe views of test mode. The scripts are in clubmate-notes `research/2026-12-07-ui-latency/` (`ab.sh` runs it all; `sw.sh` runs only the switches, `rows600.sh` the 600-row case).
 
 ## Numbers
 
@@ -68,14 +79,41 @@ Measured 7 Dec 2026 on the bench above (M5 Pro, load 3–9). "Main" is main at a
 
 A session switch has two modes on both builds: an app start lands in the fast or the slow one and keeps it for the whole run (slow in 3 of 6 starts of main, in about half of the starts of the branch). The slow mode adds one pass of about 80 after the transcript build; its cause is not found. The branch does not change a session switch: the old view is torn down and the new one built in full in the pass after its tree arrives.
 
+### 8 Dec 2026: the transcript list (#1753)
+
+The same bench, with the workspace on a worktree of the Clubmate repo (56 worktrees) and `CLUBMATE_TEST_PROBES=rows`. "Before" is main at 37f2aa6ab; both `-O` builds ran in turn, two app starts each, 16 warm switches for each start (M5 Pro, load 2–6). Medians of a start in ms; a range in brackets is min–max of all switches.
+
+| Session switch (warm) | Before | After |
+|---|---|---|
+| Content shown, from the click | 177–194 (146–210) | 83–84 (49–92), in the pass of the click |
+| Pass of the click | 75–82 | 83–84 |
+| Pass that applies the session's fresh tree | 63–109 | 2–3 |
+| Longest later pass | 67–89 | 22–23, none of it the transcript |
+| Sum of the later passes over 10 ms | 104–140 | 35–37 |
+| First show of a session after the app start: content shown | 182–200 | 97–104 |
+
+The step that changed each number: the list and the kept views moved the content into the pass of the click and made the fresh tree's pass small; the text prepared off the main thread removed the height corrections for rows not yet seen (`corrected` stays at its count after the first screen while the user scrolls up), and did not change the pass of the click.
+
+One row, configure and measure (the `cost` counters, the bench's long sessions and a 600-row session):
+
+| Row kind | ms |
+|---|---|
+| Agent message, prose (6–12 paragraphs) | 0.6–0.9 |
+| Folded action line | 0.6–0.9 |
+| User message | 1.6–2.0 |
+| Offer card | 1.6 |
+| "Earlier" button | 2.1 |
+
+A screen is about 8 rows, so about 6 ms; native cells for the two hot row kinds (step 6 of the design) are not needed. The cost follows the screen, not the data: a transcript with 61 rows and one with 601 rows (all "earlier" pages loaded) both have 8 live row views, and the pass of the click is 68 (52–81) and 77 (63–81).
+
 Not at the budget yet:
 
-- A session switch: the click's pass is 45–85 and the build of the transcript 75–160. The structural fix is #1753 (a virtualized transcript and a client cache of the last tree).
+- The pass of a session-row click is 50–90 with the content in it. A switch between two empty sessions costs the same, 68 (43–82), so the transcript is 6–15 of it. The rest is the build of the session view outside the transcript (header, composer), the sidebar and the focus: the main SwiftUI graph update is about 65–75 for each switch. #1745.
+- Later passes of a switch: the sidebar tree, 11–16; a pass 1 s after the input, 17–22; the switcher picture when it is taken, 58–69 (`WindowRouter.keepThumbnail`). #1745.
 - The click on + New opens the new tab in its own pass, 60–75 (the part is built in that pass).
 - The plugin renders the whole list before it answers a UI event and before it answers "new" (15–125 with 160 sessions), #1747.
-- The sidebar tree costs a pass of 10–25 for each new sidebar tree.
 
-The backlog tasks with these numbers are tagged `ui-latency`: #1753 (the session switch), #1747 (the plugin's render before the reply), #1748 (the Companion).
+The backlog tasks with these numbers are tagged `ui-latency`: #1745 (the pass of the click outside the transcript), #1747 (the plugin's render before the reply), #1748 (the Companion), #1759 (what is left in the transcript list), #1760 (the nightly bench and the lints).
 
 ## Add a new interaction
 

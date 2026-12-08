@@ -153,7 +153,7 @@ extension SDUINode {
         identifiedChildren.first { $0.id == id }?.node
     }
 
-    var reviewsDiff: Bool {
+    public var reviewsDiff: Bool {
         type == "toolCard" && toolBody()?.format == .diff && cardActions().contains { $0.action == "review" }
     }
 }
