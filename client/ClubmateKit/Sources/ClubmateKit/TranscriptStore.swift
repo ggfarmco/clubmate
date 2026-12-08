@@ -126,6 +126,7 @@ public final class TranscriptStore {
     private struct Input: Sendable {
         let node: SDUINode
         let width: CGFloat
+        let tools: ToolExpansionState
         let preparer: any TranscriptPreparing
     }
 
@@ -151,9 +152,9 @@ public final class TranscriptStore {
         watchers[ObjectIdentifier(owner)] = nil
     }
 
-    public func submit(_ node: SDUINode, width: CGFloat, preparer: any TranscriptPreparing) {
-        if let last, waiting == nil, last.width == width, last.preparer.key == preparer.key, last.node == node { return }
-        let input = Input(node: node, width: width, preparer: preparer)
+    public func submit(_ node: SDUINode, width: CGFloat, tools: ToolExpansionState = ToolExpansionState(), preparer: any TranscriptPreparing) {
+        if let last, waiting == nil, last.width == width, last.preparer.key == preparer.key, last.tools == tools, last.node == node { return }
+        let input = Input(node: node, width: width, tools: tools, preparer: preparer)
         last = input
         waiting = input
         pump()
@@ -161,7 +162,7 @@ public final class TranscriptStore {
 
     public func resize(_ width: CGFloat) {
         guard let last, last.width != width else { return }
-        submit(last.node, width: width, preparer: last.preparer)
+        submit(last.node, width: width, tools: last.tools, preparer: last.preparer)
     }
 
     public func settled() async {
@@ -229,7 +230,7 @@ public final class TranscriptStore {
         let width = input.width
         let old = rekeyed ? [:] : Dictionary(previous.map { ($0.id, $0) }) { first, _ in first }
         var seen = Set<String>()
-        let rows = input.node.transcriptItems().filter { seen.insert($0.id).inserted }.map { item -> TranscriptRow in
+        let rows = input.node.transcriptItems(tools: input.tools).filter { seen.insert($0.id).inserted }.map { item -> TranscriptRow in
             if let was = old[item.id], was.item == item {
                 if was.width == width { return was }
                 return TranscriptRow(id: was.id, item: was.item, rev: was.rev, prepared: input.preparer.prepare(item, width: width), width: width)

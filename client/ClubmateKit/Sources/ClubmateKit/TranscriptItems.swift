@@ -5,12 +5,13 @@ import ClubmateProtocol
 public enum TranscriptItem: Sendable, Equatable, Identifiable {
     case node(SDUIChild)
     case action(SDUIChild)
-    case actions(id: String, cards: [SDUIChild])
+    case actions(id: String, cards: [SDUIChild], open: Bool)
+    case member(SDUIChild, group: String, last: Bool)
 
     public var id: String {
         switch self {
-        case let .node(child), let .action(child): child.id
-        case let .actions(id, _): id
+        case let .node(child), let .action(child), let .member(child, _, _): child.id
+        case let .actions(id, _, _): id
         }
     }
 }
@@ -159,14 +160,17 @@ extension SDUINode {
 }
 
 extension SDUINode {
-    public func transcriptItems() -> [TranscriptItem] {
+    public func transcriptItems(tools: ToolExpansionState? = nil) -> [TranscriptItem] {
         var items: [TranscriptItem] = []
         var run: [SDUIChild] = []
         func flush() {
             if run.count == 1 {
                 items.append(.action(run[0]))
             } else if let first = run.first {
-                items.append(.actions(id: first.id + "/actions", cards: run))
+                let id = first.id + "/actions"
+                let open = tools?.isExpanded(group: run.map(\.id)) == true
+                items.append(.actions(id: id, cards: run, open: open))
+                if open { items += run.indices.map { .member(run[$0], group: id, last: $0 == run.count - 1) } }
             }
             run = []
         }

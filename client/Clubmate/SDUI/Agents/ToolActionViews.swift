@@ -10,49 +10,35 @@ struct ToolActionsView: View {
     var body: some View {
         let summary = ToolActionsSummary(cards.map(\.node))
         let ids = cards.map(\.id)
-        let state = ToolExpansion.shared.state
-        let expanded = state.isExpanded(group: ids)
-        VStack(alignment: .leading, spacing: theme.spacing.s) {
-            HStack(spacing: theme.spacing.s) {
-                Button { ToolExpansion.shared.toggle(group: ids) } label: {
-                    HStack(spacing: theme.spacing.s) {
-                        Chevron(expanded: expanded)
-                        Text(summary.text)
-                            .lineLimit(1)
-                            .truncationMode(.label)
-                    }
-                    .contentShape(Rectangle())
+        let expanded = ToolExpansion.shared.state.isExpanded(group: ids)
+        HStack(spacing: theme.spacing.s) {
+            Button { ToolExpansion.shared.toggle(group: ids) } label: {
+                HStack(spacing: theme.spacing.s) {
+                    Chevron(expanded: expanded)
+                    Text(summary.text)
+                        .lineLimit(1)
+                        .truncationMode(.label)
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(summary.text)
-                .accessibilityValue(expanded ? "Expanded" : "Collapsed")
-                if summary.failed > 0 {
-                    Label("\(summary.failed) failed", systemImage: "xmark.circle.fill")
-                        .foregroundStyle(theme.dangerInk)
-                }
-                if let running = summary.running {
-                    ProgressView().controlSize(.mini)
-                    if !expanded {
-                        Text("running: \(running)")
-                            .lineLimit(1)
-                            .truncationMode(.label)
-                    }
-                }
+                .contentShape(Rectangle())
             }
-            .font(theme.uiSmall)
-            .foregroundStyle(theme.muted)
-            if expanded {
-                LazyVStack(alignment: .leading, spacing: theme.spacing.xs) {
-                    ForEach(cards) { card in
-                        ToolActionLine(id: card.id, node: card.node, expanded: state.isExpanded(card: card.id)).equatable()
-                            .overlay(alignment: .leading) {
-                                if TranscriptBar.shared.block == card.id { BlockBar(id: card.id) }
-                            }
-                    }
+            .buttonStyle(.plain)
+            .accessibilityLabel(summary.text)
+            .accessibilityValue(expanded ? "Expanded" : "Collapsed")
+            if summary.failed > 0 {
+                Label("\(summary.failed) failed", systemImage: "xmark.circle.fill")
+                    .foregroundStyle(theme.dangerInk)
+            }
+            if let running = summary.running {
+                ProgressView().controlSize(.mini)
+                if !expanded {
+                    Text("running: \(running)")
+                        .lineLimit(1)
+                        .truncationMode(.label)
                 }
-                .padding(.leading, theme.indent)
             }
         }
+        .font(theme.uiSmall)
+        .foregroundStyle(theme.muted)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

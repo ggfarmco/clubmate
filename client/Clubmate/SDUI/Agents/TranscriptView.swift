@@ -86,7 +86,7 @@ struct TranscriptNodeView: View {
                     LoadingGate(key: store.id, ready: false, probe: (node.id ?? "transcript") + ".loading") { EmptyView() }
                 }
             }
-            .onChange(of: TranscriptInput(node: node, theme: TranscriptRowPreparer(theme: theme).key), initial: true) {
+            .onChange(of: TranscriptInput(node: node, theme: TranscriptRowPreparer(theme: theme).key, tools: ToolExpansion.shared.state), initial: true) {
                 submit()
             }
             .onChange(of: store.applied) {
@@ -168,7 +168,7 @@ struct TranscriptNodeView: View {
 
     private func submit() {
         bind()
-        store.submit(node, width: host.made ? host.list.rowWidth : 0, preparer: TranscriptRowPreparer(theme: theme))
+        store.submit(node, width: host.made ? host.list.rowWidth : 0, tools: ToolExpansion.shared.state, preparer: TranscriptRowPreparer(theme: theme))
     }
 
     private func applied() {
@@ -304,6 +304,7 @@ struct TranscriptNodeView: View {
 private struct TranscriptInput: Equatable {
     let node: SDUINode
     let theme: String
+    let tools: ToolExpansionState
 }
 
 final class TranscriptRevealOwner {}
@@ -332,15 +333,15 @@ struct TranscriptItemView: View, Equatable {
         let _ = TranscriptCounters.bodies += 1
         switch item {
         case let .node(child): SDUINodeView(node: child.node).equatable()
-        case let .action(child): ToolActionLine(id: child.id, node: child.node, expanded: ToolExpansion.shared.state.isExpanded(card: child.id)).equatable()
-        case let .actions(_, cards): ToolActionsView(cards: cards)
+        case let .action(child), let .member(child, _, _): ToolActionLine(id: child.id, node: child.node, expanded: ToolExpansion.shared.state.isExpanded(card: child.id)).equatable()
+        case let .actions(_, cards, _): ToolActionsView(cards: cards)
         }
     }
 }
 
 extension TranscriptItem {
     func contains(_ id: String) -> Bool {
-        if case let .actions(_, cards) = self, cards.contains(where: { $0.id == id }) { return true }
+        if case let .actions(_, cards, _) = self, cards.contains(where: { $0.id == id }) { return true }
         return self.id == id
     }
 }

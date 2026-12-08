@@ -37,7 +37,7 @@ import ClubmateKit
         switch block.kind {
         case .actions:
             var ids: [String] = []
-            if case let .actions(_, cards)? = transcript.transcriptItems().first(where: { $0.id == block.id }) { ids = cards.map(\.id) }
+            if case let .actions(_, cards, _)? = transcript.transcriptItems().first(where: { $0.id == block.id }) { ids = cards.map(\.id) }
             if ToolExpansion.shared.state.isExpanded(group: ids) != expanded { ToolExpansion.shared.toggle(group: ids) }
         case .action:
             ToolExpansion.shared.set(card: block.id, expanded: expanded)

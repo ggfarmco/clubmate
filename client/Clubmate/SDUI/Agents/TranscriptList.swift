@@ -38,17 +38,27 @@ enum TranscriptMetrics {
         switch item {
         case .node(let child):
             child.node.type == "message" ? "message." + (child.node.string("role") ?? "") : child.node.type
-        case .action: "action"
+        case .action, .member: "action"
         case .actions: "actions"
+        }
+    }
+
+    static func insets(_ item: TranscriptItem, _ theme: Theme) -> EdgeInsets {
+        let half = spacing(theme) / 2
+        let line = theme.spacing.xs / 2
+        switch item {
+        case .actions(_, _, true): return EdgeInsets(top: half, leading: 0, bottom: theme.spacing.s - line, trailing: 0)
+        case .member(_, _, let last): return EdgeInsets(top: line, leading: theme.indent, bottom: last ? half : line, trailing: 0)
+        default: return EdgeInsets(top: half, leading: 0, bottom: half, trailing: 0)
         }
     }
 
     @MainActor static func plain(_ item: TranscriptItem) -> Bool {
         switch item {
-        case .action(let child):
+        case .action(let child), .member(let child, _, _):
             return !ToolExpansion.shared.state.isExpanded(card: child.id)
-        case .actions(_, let cards):
-            return !ToolExpansion.shared.state.isExpanded(group: cards.map(\.id))
+        case .actions:
+            return true
         case .node(let child):
             guard child.node.type == "message", child.node.messageRole == .thought else { return true }
             return !MessageExpansion.shared.thought(child.id, open: child.node.bool("open") == true)
@@ -62,13 +72,19 @@ struct TranscriptRowRoot: View {
 
     var body: some View {
         let theme = shared.environment.theme
+        let insets = TranscriptMetrics.insets(item, theme)
         TranscriptItemView(item: item).equatable()
             .overlay(alignment: .leading) {
                 if TranscriptBar.shared.block == item.id { BlockBar(id: item.id) }
             }
             .simultaneousGesture(TapGesture().onEnded { shared.pick(item.id) })
+            .padding(.leading, insets.leading)
+            .overlay(alignment: .leading) {
+                if case let .member(_, group, _) = item, TranscriptBar.shared.block == group { BlockBar(id: group) }
+            }
             .padding(.horizontal, theme.gutter * 2)
-            .padding(.vertical, TranscriptMetrics.spacing(theme) / 2)
+            .padding(.top, insets.top)
+            .padding(.bottom, insets.bottom)
             .frame(maxWidth: .infinity, alignment: .leading)
             .fixedSize(horizontal: false, vertical: true)
             .onGeometryChange(for: CGSize.self) { $0.size } action: { [shared, id = item.id] size in
@@ -345,9 +361,9 @@ final class TranscriptListView: NSView, NSTableViewDataSource, NSTableViewDelega
 
     @discardableResult
     func reveal(_ id: String, _ place: Place) -> Bool {
-        guard let row = rows.first(where: { $0.item.contains(id) }) else { return false }
+        guard index(of: id) != nil else { return false }
         pinned = false
-        target = Target(id: row.id, place: place)
+        target = Target(id: id, place: place)
         hold(nil)
         table.needsLayout = true
         return true
@@ -505,8 +521,12 @@ final class TranscriptListView: NSView, NSTableViewDataSource, NSTableViewDelega
         move(to: table.rect(ofRow: index).minY - anchor.top)
     }
 
+    private func index(of id: String) -> Int? {
+        rows.firstIndex { $0.id == id } ?? rows.firstIndex { $0.item.contains(id) }
+    }
+
     private func go(_ target: Target) {
-        guard let index = rows.firstIndex(where: { $0.id == target.id }) else {
+        guard let index = index(of: target.id) else {
             self.target = nil
             return
         }
@@ -643,6 +663,10 @@ struct TranscriptList: NSViewRepresentable, Equatable {
         NSView()
     }
 
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSView, context: Context) -> CGSize? {
+        CGSize(width: proposal.width ?? 0, height: proposal.height ?? 0)
+    }
+
     func updateNSView(_ view: NSView, context: Context) {
         context.coordinator.host = host
         shared.environment = context.environment
@@ -670,8 +694,12 @@ struct TranscriptRowPreparer: TranscriptPreparing {
         switch item {
         case .action(let child):
             return TranscriptPrepared(shape: "action." + child.node.toolStatus.rawValue + (child.node.toolStatusWord ?? ""), guess: line + pad)
-        case .actions:
-            return TranscriptPrepared(shape: "actions", guess: line + pad)
+        case .member(let child, _, let last):
+            let insets = TranscriptMetrics.insets(item, theme)
+            return TranscriptPrepared(shape: "member." + child.node.toolStatus.rawValue + (child.node.toolStatusWord ?? "") + (last ? ".last" : ""), guess: line + insets.top + insets.bottom)
+        case .actions(_, _, let open):
+            let insets = TranscriptMetrics.insets(item, theme)
+            return TranscriptPrepared(shape: open ? "actions.open" : "actions", guess: line + insets.top + insets.bottom)
         case .node(let child):
             let node = child.node
             guard node.type == "message" else {
