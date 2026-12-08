@@ -118,7 +118,7 @@ struct ComposerNodeView: View {
 
     private func claim() {
         guard let focusSlot, router?.take(focusSlot, node: node.id) == true, !disabled else { return }
-        focused = true
+        DispatchQueue.main.async { focused = true }
     }
 
     private var editor: some View {
