@@ -1,0 +1,16 @@
+{
+  "title": "C \u00b7 glass, tint 90 % (simulated) \u00b7 light | dark",
+  "fit": 1200,
+  "intro": [],
+  "boards": [
+    {
+      "file": "r1-C-Glass-Tint-90.dc.html",
+      "w": 2680,
+      "title": "C \u00b7 glass, tint 90 % (simulated) \u00b7 light | dark",
+      "caption": "Smallest change; warm grey-yellow off any token in light, the sidebar vanishes in dark."
+    }
+  ],
+  "css": [
+    "round-1.css"
+  ]
+}

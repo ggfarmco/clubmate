@@ -15,7 +15,7 @@ struct WorkspaceWindow: View {
     var body: some View {
         WindowMinimum(size: CGSize(width: 800, height: 500)) { content }
             .environment(\.paneCovered, windowID != nil && windows.switcherWindow == windowID)
-            .background { GlassGround(tint: theme.background).ignoresSafeArea() }
+            .background { WindowGroundView(fullScreen: fullScreen).ignoresSafeArea() }
             .background(FullScreenLights(tint: theme.background))
             .navigationTitle(title)
             .toolbar(removing: .title)
