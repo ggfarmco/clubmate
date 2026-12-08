@@ -112,6 +112,10 @@ func (p *askParser) boardFile(n *html.Node, src string) (string, bool) {
 		p.bad(n, "<cm-board>: %q is not an .html file", truncate(src, 60))
 		return "", false
 	}
+	if strings.HasSuffix(strings.ToLower(abs), ".dc.html") {
+		p.bad(n, "<cm-board>: %q is a raw Claude Design board: it loads its styles and icons from the canvas, so it draws as bare markup; build a self-contained page of it with scripts/design/boards-page/build.mjs and show that page", truncate(src, 60))
+		return "", false
+	}
 	fi, err := os.Stat(abs)
 	if err != nil || !fi.Mode().IsRegular() {
 		p.bad(n, "<cm-board>: %q is not a file", truncate(src, 60))
