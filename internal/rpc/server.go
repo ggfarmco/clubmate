@@ -201,6 +201,9 @@ func (s *Server) open(ctx context.Context, stream jsonrpc2.ObjectStream, caller 
 func (s *Server) trackClient(conn *jsonrpc2.Conn) {
 	s.clientsMu.Lock()
 	defer s.clientsMu.Unlock()
+	if _, ok := s.clients[conn]; ok {
+		return
+	}
 	s.clientSeq++
 	s.clients[conn] = &client{handles: map[string]struct{}{}, seq: s.clientSeq}
 }
@@ -212,10 +215,24 @@ func (s *Server) untrackClient(conn *jsonrpc2.Conn) {
 }
 
 func (s *Server) registerClient(conn *jsonrpc2.Conn, handle string) {
+	select {
+	case <-conn.DisconnectNotify():
+		return
+	default:
+	}
 	s.clientsMu.Lock()
-	defer s.clientsMu.Unlock()
-	if c, ok := s.clients[conn]; ok {
-		c.handles[handle] = struct{}{}
+	c, ok := s.clients[conn]
+	if !ok {
+		s.clientSeq++
+		c = &client{handles: map[string]struct{}{}, seq: s.clientSeq}
+		s.clients[conn] = c
+	}
+	c.handles[handle] = struct{}{}
+	s.clientsMu.Unlock()
+	select {
+	case <-conn.DisconnectNotify():
+		s.untrackClient(conn)
+	default:
 	}
 }
 
