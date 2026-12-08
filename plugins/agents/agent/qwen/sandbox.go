@@ -231,7 +231,23 @@ func sandboxFor(ctx context.Context, root, qwenDir, qwenHome, modelURL, runtime 
 		Hooks:    real(hooksPath(env)),
 		Verdicts: real(envValue(env, VerdictsEnv)),
 	}
+	if err := b.makeRefDirs(); err != nil {
+		return Sandbox{}, err
+	}
 	return b, nil
+}
+
+func (b Sandbox) makeRefDirs() error {
+	if !strings.Contains(b.Branch, "/") || b.Branch == "HEAD" {
+		return nil
+	}
+	params := b.Params()
+	for _, p := range []string{params["BRANCH_REF"], params["BRANCH_LOG"]} {
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			return fmt.Errorf("make the ref dir of %s: %w", b.Branch, err)
+		}
+	}
+	return nil
 }
 
 func hostPort(raw string) (string, error) {

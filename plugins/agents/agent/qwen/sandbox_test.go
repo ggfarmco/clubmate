@@ -46,6 +46,8 @@ func TestSandboxKeepsAChildToItsBranch(t *testing.T) {
 	testDir, err := os.MkdirTemp("/tmp", "cq")
 	require.NoError(t, err)
 	t.Cleanup(func() { os.RemoveAll(testDir) })
+	gitRun(t, repo, "pack-refs", "--all", "--prune")
+	require.NoDirExists(t, filepath.Join(repo, ".git", "refs", "heads", "feat"))
 	box, err := sandboxFor(t.Context(), wt, filepath.Join(state, Dir), home, DefaultURL, t.TempDir(), []string{"HOME=" + home, "TMPDIR=" + t.TempDir(), TestDirEnv + "=" + testDir, "GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=core.hooksPath", "GIT_CONFIG_VALUE_0=" + hooks})
 	require.NoError(t, err)
 	assert.Equal(t, "feat/x", box.Branch)
@@ -62,6 +64,7 @@ func TestSandboxKeepsAChildToItsBranch(t *testing.T) {
 	}
 
 	require.NoError(t, run("echo b > b.txt && git add -A && git -c core.hooksPath='"+hooks+"' commit -qm child"))
+	assert.Error(t, run("mkdir "+filepath.Join(box.Common, "refs", "heads", "other")))
 	assert.Equal(t, "child", gitRun(t, repo, "log", "-1", "--format=%s", "feat/x"))
 	assert.Error(t, run("git update-ref refs/heads/main HEAD"))
 	assert.Equal(t, "base", gitRun(t, repo, "log", "-1", "--format=%s", "main"))
