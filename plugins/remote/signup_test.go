@@ -351,6 +351,20 @@ func TestSetTunnelSignsUpAndAStreamTokenRefusalSignsUpAgain(t *testing.T) {
 	assert.Equal(t, tunnelConnected, tc.status().State)
 }
 
+func TestSetTunnelWithAnUnreadableKeyStoresNothingAndMakesNoSignUp(t *testing.T) {
+	f, fs := newSignupFixture(t)
+	tc := newTestTunnel(t, f, &flakyKeys{keyStore: fileStore{path: filepath.Join(t.TempDir(), "key")}, fails: 1})
+	tc.relay.onSigned = func(ctx context.Context) {
+		tc.defaultOn(ctx)
+		tc.restart()
+	}
+
+	require.Error(t, tc.configure(t.Context(), true))
+
+	assert.Empty(t, f.kv.get(tunnelOnKey))
+	assert.Equal(t, 0, fs.callCount())
+}
+
 func TestSetTunnelWithAccessOffMakesNoSignUpCall(t *testing.T) {
 	f, fs := newSignupFixture(t)
 	f.srv.relay.setAccess(false)

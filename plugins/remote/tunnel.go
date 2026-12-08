@@ -168,13 +168,13 @@ func (c *tunnelClient) defaultOn(ctx context.Context) {
 
 func (c *tunnelClient) configure(ctx context.Context, on bool) error {
 	if on {
+		if _, err := c.key(ctx); err != nil {
+			return err
+		}
 		if !c.relay.configured() {
 			if err := c.relay.signUpNow(ctx); err != nil {
 				return err
 			}
-		}
-		if _, err := c.key(ctx); err != nil {
-			return err
 		}
 	}
 	if err := c.kv.StorageSet(ctx, tunnelOnKey, on); err != nil {
