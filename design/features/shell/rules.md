@@ -196,13 +196,13 @@ The three board differences in "Known differences from the spec" above stay as l
 
 ## Full screen (SI-1, SI-2; the user, 8 Dec 2026)
 
-- In macOS full screen the ground (gaps, outer margin, bottom band) is opaque `surface3`, not glass: with no desktop behind the window the 60 % glass turned khaki (the user: «почему такого странного цвета окантовка»). Directions A (`surface1`), B (`background`) and C (glass 90 %) are in `rounds/fullscreen-r1-*`. A window keeps the glass. The ground turns opaque at the start of the enter animation and back to glass at the end of the exit animation (`WindowGroundNSView`: will enter → did exit), since during both animations no desktop is behind the window either (the user, 8 Dec 2026: «в анимации растягивания оно становится опять желтым»). Text on the ground is `text2` or `foreground`, never `muted` (`muted` on `surface3` is 4.43:1 in light).
+- In macOS full screen the ground (gaps, outer margin, bottom band) stays the same glass as in a window. With no desktop behind the window the 60 % glass looks khaki; the opaque `surface3` ground the user picked in round 1 (SI-1, directions in `rounds/fullscreen-r1-*`) was built (cba5a8585, f6cb37c7b) and taken back the same day after a look at the dev build (the user, 8 Dec 2026: «фигня чуть-чуть давай вернемся к старой версии когда у нас на развернутом экране было просто стекло»).
 - The traffic-light pill stays glass, 60 % background tint, 30 pt (`FullScreenLights.swift`).
-- The top strip: the user picked the ground colour, no line under it (SI-2). On a display with a camera housing (safe area top 32 pt) macOS places the full-screen window below it and paints that strip black itself, so the app cannot draw there; on a display without one the window covers the whole screen and there is no strip.
+- The top strip: on a display with a camera housing (safe area top 32 pt) macOS places the full-screen window below it and paints that strip black itself, so the app cannot draw there; on a display without one the window covers the whole screen and there is no strip.
 
 ## Roles
 
-SF-5 maps the roles to `cm.css`: surface1–3 = `--s1`…`--s3`, border = `--bd`, borderStrong = `--bd2`, hover = `--hov`, pressed = `--prs`, selectedIdle = `--seli`, selected = `--sel`, toneBg = `--ac-bg`/`--ok-bg`/`--wa-bg`/`--er-bg`, toneBorder = `--*-bd`, faint = `--t4`, muted = `--t3`, text2 = `--t2`, ink = each tone's `-i`, on = `--on-ac`. Look: glass ground 60 % (80 % until 6 Dec 2026; opaque `surface3` in full screen), opaque panes, 8 pt gap, 32 pt pane header; Mate dark and Mate light from `design/tokens/roles.json`.
+SF-5 maps the roles to `cm.css`: surface1–3 = `--s1`…`--s3`, border = `--bd`, borderStrong = `--bd2`, hover = `--hov`, pressed = `--prs`, selectedIdle = `--seli`, selected = `--sel`, toneBg = `--ac-bg`/`--ok-bg`/`--wa-bg`/`--er-bg`, toneBorder = `--*-bd`, faint = `--t4`, muted = `--t3`, text2 = `--t2`, ink = each tone's `-i`, on = `--on-ac`. Look: glass ground 60 % (80 % until 6 Dec 2026), opaque panes, 8 pt gap, 32 pt pane header; Mate dark and Mate light from `design/tokens/roles.json`.
 
 ## Dropped on the way
 
