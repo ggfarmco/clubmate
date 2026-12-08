@@ -188,9 +188,13 @@ func (a *app) toggleQueue(ctx context.Context, workspaceID string) error {
 func (a *app) showOpenSession(ctx context.Context, workspaceID, sid string) error {
 	p := a.workspaceState(workspaceID)
 	a.uiMu.Lock()
-	p.queue, p.focusAfter = false, focusComposer
+	p.queue = false
 	a.uiMu.Unlock()
-	return a.selectSession(ctx, workspaceID, sid)
+	if err := a.selectSession(ctx, workspaceID, sid); err != nil {
+		return err
+	}
+	a.focusNext(workspaceID, focusComposer, sid)
+	return nil
 }
 
 func (a *app) laterOpen(ctx context.Context, cmd pluginsdk.CommandRun, s *session) error {
@@ -406,7 +410,14 @@ func (a *app) takeFocusAfter(workspaceID string) (string, string) {
 	p := a.workspaceState(workspaceID)
 	a.uiMu.Lock()
 	defer a.uiMu.Unlock()
-	focus := p.focusAfter
-	p.focusAfter = ""
-	return focus, p.selected
+	focus, sid := p.focusAfter, cmp.Or(p.focusFor, p.selected)
+	p.focusAfter, p.focusFor = "", ""
+	return focus, sid
+}
+
+func (a *app) focusNext(workspaceID, focus, sid string) {
+	p := a.workspaceState(workspaceID)
+	a.uiMu.Lock()
+	p.focusAfter, p.focusFor = focus, sid
+	a.uiMu.Unlock()
 }

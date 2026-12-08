@@ -102,6 +102,7 @@ type workspaceUI struct {
 	picker      pickerState
 	sessions    map[string]*sessionUI
 	focusAfter  string
+	focusFor    string
 	queueCard   string
 	chat        map[string]chatEntry
 	chatRead    bool
