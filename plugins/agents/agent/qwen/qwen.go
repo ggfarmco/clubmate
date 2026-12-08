@@ -41,6 +41,10 @@ const (
 	defaultsFile  = "system-defaults.json"
 	homeDir       = "home"
 	rulesFile     = "QWEN.md"
+	hookFile      = "shellhook.js"
+	hookName      = "clubmate-shell-rules"
+	hookTimeout   = 10
+	shellTool     = "run_shell_command"
 	homesDir      = "homes"
 	goCacheDir    = "gocache"
 	GoCacheEnv    = "GOCACHE"
@@ -53,6 +57,9 @@ const (
 //go:embed rules.md
 var Rules string
 
+//go:embed shellhook.js
+var ShellHook string
+
 var (
 	Models     = []string{ModelS, ModelM}
 	npmPackage = npm.Package{Name: Package, Version: Version, Bin: Bin, Label: label}
@@ -62,7 +69,7 @@ var (
 		"Bash(go test *)", "Bash(go vet *)", "Bash(go build *)", "Bash(gofmt *)", "Bash(make lint-tests)",
 		"Bash(git status)", "Bash(git status *)", "Bash(git diff)", "Bash(git diff *)", "Bash(git log)", "Bash(git log *)",
 		"Bash(git show *)", "Bash(git add *)", "Bash(git commit *)",
-		"Bash(cd *)", "Bash(pwd)", "Bash(ls)", "Bash(ls *)", "Bash(cat *)", "Bash(head *)", "Bash(tail *)", "Bash(wc *)",
+		"Bash(cd *)", "Bash(pwd)", "Bash(ls)", "Bash(ls *)", "Bash(cat *)", "Bash(cp *)", "Bash(head *)", "Bash(tail *)", "Bash(wc *)",
 		"Bash(grep *)", "Bash(rg *)", "Bash(sort)", "Bash(sort *)", "Bash(uniq)", "Bash(uniq *)", "Bash(echo *)", "Bash(unset *)",
 		"mcp__clubmate__agents_rename", "mcp__clubmate__backlog_get", "mcp__clubmate__wiki_search",
 	}
@@ -136,7 +143,11 @@ func (Agent) Launch(ctx context.Context, in agent.LaunchInput) (agent.Launch, er
 	for k, v := range in.SessionEnv {
 		env = append(agent.DropEnv(env, k), k+"="+v)
 	}
-	defaults, err := writeDefaults(dir)
+	hook, err := writeFile(dir, hookFile, []byte(ShellHook))
+	if err != nil {
+		return agent.Launch{}, err
+	}
+	defaults, err := writeDefaults(dir, hook)
 	if err != nil {
 		return agent.Launch{}, err
 	}
@@ -247,8 +258,10 @@ func openAIVars(env []string) []string {
 	return out
 }
 
-func Defaults() map[string]any {
+func Defaults(hook string) map[string]any {
+	shell := map[string]any{"type": "command", "command": "node", "args": []string{hook}, "name": hookName, "timeout": hookTimeout}
 	return map[string]any{
+		"hooks":       map[string]any{"PreToolUse": []any{map[string]any{"matcher": shellTool, "hooks": []any{shell}}}},
 		"model":       map[string]any{"generationConfig": map[string]any{"contextWindowSize": ContextWindow}},
 		"context":     map[string]any{"fileName": []string{"QWEN.md", "AGENTS.md", "CLAUDE.md"}},
 		"permissions": map[string]any{"allow": Allow, "deny": Deny},
@@ -258,8 +271,8 @@ func Defaults() map[string]any {
 	}
 }
 
-func writeDefaults(dir string) (string, error) {
-	raw, err := json.Marshal(Defaults())
+func writeDefaults(dir, hook string) (string, error) {
+	raw, err := json.Marshal(Defaults(hook))
 	if err != nil {
 		return "", err
 	}

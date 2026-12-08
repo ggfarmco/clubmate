@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -38,11 +39,20 @@ func TestQwenLaunchDropsOpenAIVarsAndOwnsItsSettings(t *testing.T) {
 	var got struct {
 		Model       map[string]any      `json:"model"`
 		Permissions map[string][]string `json:"permissions"`
+		Hooks       map[string]any      `json:"hooks"`
 	}
 	require.NoError(t, json.Unmarshal(raw, &got))
 	assert.Equal(t, map[string]any{"generationConfig": map[string]any{"contextWindowSize": float64(ContextWindow)}}, got.Model)
 	assert.Equal(t, Allow, got.Permissions["allow"])
 	assert.Equal(t, Deny, got.Permissions["deny"])
+	assert.Contains(t, got.Permissions["allow"], "Bash(cp *)")
+	hook := filepath.Join(dir, Dir, hookFile)
+	assert.Equal(t, map[string]any{"PreToolUse": []any{map[string]any{"matcher": "run_shell_command", "hooks": []any{map[string]any{
+		"type": "command", "command": "node", "args": []any{hook}, "name": hookName, "timeout": float64(hookTimeout),
+	}}}}}, got.Hooks)
+	script, err := os.ReadFile(hook)
+	require.NoError(t, err)
+	assert.Equal(t, ShellHook, string(script))
 	rules, err := os.ReadFile(filepath.Join(dir, Dir, homesDir, "agt_1", rulesFile))
 	require.NoError(t, err)
 	assert.Equal(t, Rules, string(rules))
@@ -106,4 +116,55 @@ func TestQwenSessionAndCan(t *testing.T) {
 	assert.Equal(t, agent.SessionParams{McpEnv: map[string]string{"CLUBMATE_AGENT_SESSION": "agt_1"}}, p)
 	assert.Equal(t, agentsapi.Can{Finish: true}, agent.Can(New()))
 	assert.Equal(t, agent.PerSession, New().Scope())
+}
+
+func TestQwenShellHookRefusesChainsAndBackgroundRuns(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node is not installed")
+	}
+	script := filepath.Join(t.TempDir(), hookFile)
+	require.NoError(t, os.WriteFile(script, []byte(ShellHook), 0o644))
+	tests := []struct {
+		name    string
+		input   map[string]any
+		refusal string
+	}{
+		{"and", map[string]any{"command": "cd x && go test ./..."}, "joins commands with `&&`"},
+		{"or", map[string]any{"command": "go vet ./x || true"}, "joins commands with `||`"},
+		{"semicolon", map[string]any{"command": "git add a; git commit -m x"}, "joins commands with `;`"},
+		{"lines", map[string]any{"command": "git status\ngit diff"}, "puts commands on separate lines"},
+		{"trailing ampersand", map[string]any{"command": "go test ./... &"}, "`&` runs a command in the background"},
+		{"is_background", map[string]any{"command": "go test ./...", "is_background": true}, "is_background"},
+		{"pipe", map[string]any{"command": "git diff 2>&1 | tail -n 40"}, ""},
+		{"quoted message", map[string]any{"command": `git commit -m "fix: a && b; c" -m 'd || e'`}, ""},
+		{"heredoc message", map[string]any{"command": "git commit -F - <<'EOF'\nfix: a && b\n\nc; d &\nEOF\n"}, ""},
+		{"heredoc in a substitution", map[string]any{"command": "git commit -m \"$(cat <<'EOF'\nfix: \"a\" && b\nEOF\n)\""}, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			in, err := json.Marshal(map[string]any{"hook_event_name": "PreToolUse", "tool_name": "run_shell_command", "tool_input": tt.input})
+			require.NoError(t, err)
+			cmd := exec.Command(node, script)
+			cmd.Stdin = strings.NewReader(string(in))
+			out, err := cmd.Output()
+			require.NoError(t, err)
+
+			if tt.refusal == "" {
+				assert.Empty(t, string(out))
+				return
+			}
+			var got struct {
+				HookSpecificOutput struct {
+					HookEventName            string `json:"hookEventName"`
+					PermissionDecision       string `json:"permissionDecision"`
+					PermissionDecisionReason string `json:"permissionDecisionReason"`
+				} `json:"hookSpecificOutput"`
+			}
+			require.NoError(t, json.Unmarshal(out, &got))
+			assert.Equal(t, "PreToolUse", got.HookSpecificOutput.HookEventName)
+			assert.Equal(t, "deny", got.HookSpecificOutput.PermissionDecision)
+			assert.Contains(t, got.HookSpecificOutput.PermissionDecisionReason, tt.refusal)
+		})
+	}
 }
