@@ -82,8 +82,13 @@ jobs:
             ~/go/pkg/mod
 
   go-agents:
+    name: go-agents (${{ matrix.part }}/3)
     runs-on: xcode-27
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -100,9 +105,9 @@ jobs:
       - name: Restore Go cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
-          key: go-agents-${{ hashFiles('go.mod', 'go.sum') }}-${{ github.sha }}
+          key: go-agents-${{ matrix.part }}-${{ hashFiles('go.mod', 'go.sum') }}-${{ github.sha }}
           restore-keys: |
-            go-agents-${{ hashFiles('go.mod', 'go.sum') }}-
+            go-agents-${{ matrix.part }}-${{ hashFiles('go.mod', 'go.sum') }}-
             go-agents-
           path: |
             ~/Library/Caches/go-build
@@ -112,13 +117,13 @@ jobs:
         run: sysctl -n hw.ncpu hw.memsize
 
       - name: Agents plugin tests
-        run: scripts/ci/go-test.sh ./plugins/agents/
+        run: GO_TEST_FILTER="$(scripts/ci/shard-tests.sh plugins/agents ${{ matrix.part }} 3)" scripts/ci/go-test.sh ./plugins/agents/
 
       - name: Save Go cache
         if: github.event_name == 'push'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
-          key: go-agents-${{ hashFiles('go.mod', 'go.sum') }}-${{ github.sha }}
+          key: go-agents-${{ matrix.part }}-${{ hashFiles('go.mod', 'go.sum') }}-${{ github.sha }}
           path: |
             ~/Library/Caches/go-build
             ~/go/pkg/mod
