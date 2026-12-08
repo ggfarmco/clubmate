@@ -172,7 +172,14 @@ func (c *relayClient) setAccess(on bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.access = on
+	if on && c.accessOff == nil {
+		c.accessCtx, c.accessOff = context.WithCancel(context.Background())
+	}
 	if !on {
+		if c.accessOff != nil {
+			c.accessOff()
+			c.accessOff = nil
+		}
 		c.stopLoopLocked()
 		c.state, c.detail = "", ""
 	}
@@ -397,7 +404,7 @@ func (c *relayClient) storeSignup(ctx context.Context, gen int, base, token stri
 	c.cfgMu.Lock()
 	defer c.cfgMu.Unlock()
 	c.mu.Lock()
-	stale := c.gen != gen
+	stale := c.gen != gen || !c.access
 	c.mu.Unlock()
 	if stale {
 		return context.Canceled
@@ -477,14 +484,21 @@ func (c *relayClient) signUpNow(ctx context.Context) error {
 		return err
 	}
 	c.mu.Lock()
-	access := c.access
+	access, accessCtx := c.access, c.accessCtx
 	c.mu.Unlock()
 	if !access {
 		return nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, signupTimeout)
 	defer cancel()
+	defer context.AfterFunc(accessCtx, cancel)()
 	if err := c.attempt(ctx); err != nil {
+		c.mu.Lock()
+		access := c.access
+		c.mu.Unlock()
+		if !access {
+			return nil
+		}
 		wait := signupWait(c.first)
 		if se, ok := errors.AsType[*signupError](err); ok && se.retry > 0 {
 			wait = se.retry
