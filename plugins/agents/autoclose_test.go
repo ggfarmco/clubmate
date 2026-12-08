@@ -330,3 +330,48 @@ func TestChildWithNoRecordedBaseLandsAgainstTheBranchItsOpenParentsGoneWorktreeW
 
 	assert.True(t, f.waitStatus(t, workspace, kid.Session, "closed").AutoClosed)
 }
+
+func TestChildWhoseParentsBranchIsGoneLandsAgainstTheDefaultBranch(t *testing.T) {
+	t.Parallel()
+	repo := newRepo(t)
+	f, workspace, root, _ := startDoneTree(t, repo)
+	mid := f.newChild(t, workspace, root, map[string]any{"branch": "feat", "prompt": "mid"})
+	f.waitBranchChildDone(t, workspace, mid.Session)
+	kid := f.newChild(t, workspace, mid.Session, map[string]any{"branch": "c1", "prompt": "work"})
+	f.waitBranchChildDone(t, workspace, kid.Session)
+	f.waitTurnEnds(t, mid.Session, 2)
+	f.waitStatus(t, workspace, mid.Session, "done")
+	commitIn(t, kid.Worktree, "b.go")
+	git(t, mid.Worktree, "merge", "-q", "--ff-only", "c1")
+	require.NoError(t, f.run(t, workspace, "agents.close", map[string]any{"session": mid.Session}, nil))
+	f.waitStatus(t, workspace, kid.Session, "closed")
+	git(t, repo, "worktree", "remove", "--force", mid.Worktree)
+	git(t, repo, "merge", "-q", "--squash", "feat")
+	git(t, repo, "commit", "-qm", "feat")
+	git(t, repo, "branch", "-D", "feat")
+	require.NoError(t, f.run(t, workspace, "agents.resume", map[string]any{"session": kid.Session}, nil))
+	f.prompt(t, workspace, kid.Session, "go")
+
+	assert.True(t, f.waitStatus(t, workspace, kid.Session, "closed").AutoClosed)
+}
+
+func TestChildWithNoCommitOfItsOwnHoldsNothingWhenItsParentsWorkIsUnlanded(t *testing.T) {
+	t.Parallel()
+	repo := newRepo(t)
+	f, workspace, root, _ := startDoneTree(t, repo)
+	mid := f.newChild(t, workspace, root, map[string]any{"branch": "feat", "prompt": "mid"})
+	f.waitBranchChildDone(t, workspace, mid.Session)
+	commitIn(t, mid.Worktree, "b.go")
+	kid := f.newChild(t, workspace, mid.Session, map[string]any{"branch": "c1", "prompt": "look"})
+	f.waitBranchChildDone(t, workspace, kid.Session)
+	f.waitTurnEnds(t, mid.Session, 2)
+	f.waitStatus(t, workspace, mid.Session, "done")
+	require.NoError(t, f.run(t, workspace, "agents.close", map[string]any{"session": mid.Session}, nil))
+	f.waitStatus(t, workspace, kid.Session, "closed")
+	git(t, repo, "worktree", "remove", "--force", mid.Worktree)
+	git(t, repo, "branch", "-D", "feat")
+	require.NoError(t, f.run(t, workspace, "agents.resume", map[string]any{"session": kid.Session}, nil))
+	f.prompt(t, workspace, kid.Session, "go")
+
+	assert.True(t, f.waitStatus(t, workspace, kid.Session, "closed").AutoClosed)
+}

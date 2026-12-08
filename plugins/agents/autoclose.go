@@ -216,9 +216,20 @@ func (a *app) landRefs(ctx context.Context, rec record) (string, []string, error
 	if err != nil || t == nil {
 		return "", nil, err
 	}
+	own, err := gitrepo.Tips(ctx, t.primary.Path, headsPrefix+t.own.Branch)
+	if err != nil || own[0] == "" || own[0] == rec.Fork {
+		return "", nil, err
+	}
 	parent, err := a.parentBranch(ctx, rec, t)
 	if err != nil || parent == "" || parent == t.own.Branch {
 		return "", nil, err
+	}
+	parentTip, err := gitrepo.Tips(ctx, t.primary.Path, headsPrefix+parent)
+	if err != nil {
+		return "", nil, err
+	}
+	if parentTip[0] == "" && t.defaultBranch != "" && t.defaultBranch != t.own.Branch {
+		parent = t.defaultBranch
 	}
 	refs := []string{headsPrefix + t.own.Branch, headsPrefix + parent}
 	if t.isDefault(parent) {
