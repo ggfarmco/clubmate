@@ -196,7 +196,7 @@ The three board differences in "Known differences from the spec" above stay as l
 
 ## Full screen (SI-1, SI-2; the user, 8 Dec 2026)
 
-- In macOS full screen the ground (gaps, outer margin, bottom band) is opaque `surface3`, not glass: with no desktop behind the window the 60 % glass turned khaki (the user: «почему такого странного цвета окантовка»). Directions A (`surface1`), B (`background`) and C (glass 90 %) are in `rounds/fullscreen-r1-*`. A window keeps the glass. Text on the ground is `text2` or `foreground`, never `muted` (`muted` on `surface3` is 4.43:1 in light).
+- In macOS full screen the ground (gaps, outer margin, bottom band) is opaque `surface3`, not glass: with no desktop behind the window the 60 % glass turned khaki (the user: «почему такого странного цвета окантовка»). Directions A (`surface1`), B (`background`) and C (glass 90 %) are in `rounds/fullscreen-r1-*`. A window keeps the glass. The ground turns opaque at the start of the enter animation and back to glass at the end of the exit animation (`WindowGroundNSView`: will enter → did exit), since during both animations no desktop is behind the window either (the user, 8 Dec 2026: «в анимации растягивания оно становится опять желтым»). Text on the ground is `text2` or `foreground`, never `muted` (`muted` on `surface3` is 4.43:1 in light).
 - The traffic-light pill stays glass, 60 % background tint, 30 pt (`FullScreenLights.swift`).
 - The top strip: the user picked the ground colour, no line under it (SI-2). On a display with a camera housing (safe area top 32 pt) macOS places the full-screen window below it and paints that strip black itself, so the app cannot draw there; on a display without one the window covers the whole screen and there is no strip.
 
