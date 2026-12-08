@@ -51,7 +51,12 @@ struct SwitcherGridView: View {
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Workspace switcher")
             .accessibilityAddTraits(.isModal)
-            .background(SwitcherKeys { key in handle(key, columns: columns) })
+            .background(SwitcherKeys())
+            .keyMonitor(active: true, overTerminals: true) { event in
+                guard let key = SwitcherKeys.key(event) else { return false }
+                handle(key, columns: columns)
+                return true
+            }
         }
     }
 
@@ -264,21 +269,37 @@ enum SwitcherKey {
 }
 
 private struct SwitcherKeys: NSViewRepresentable {
-    let handle: (SwitcherKey) -> Void
+    static func key(_ event: NSEvent) -> SwitcherKey? {
+        let flags = event.modifierFlags.intersection([.command, .control, .option, .shift])
+        if let arrow = ListKeys.gridArrow(
+            keyCode: event.keyCode,
+            control: flags.contains(.control),
+            command: flags.contains(.command),
+            option: flags.contains(.option)
+        ) {
+            return .arrow(arrow)
+        }
+        guard flags.isEmpty else { return nil }
+        switch event.keyCode {
+        case 123: return .arrow(.left)
+        case 124: return .arrow(.right)
+        case 125: return .arrow(.down)
+        case 126: return .arrow(.up)
+        case 36, 76: return .choose
+        case 53: return .dismiss
+        case 51, 117: return .close
+        default: return nil
+        }
+    }
 
     func makeNSView(context: Context) -> SwitcherKeyView {
-        let view = SwitcherKeyView()
-        view.handle = handle
-        return view
+        SwitcherKeyView()
     }
 
-    func updateNSView(_ view: SwitcherKeyView, context: Context) {
-        view.handle = handle
-    }
+    func updateNSView(_ view: SwitcherKeyView, context: Context) {}
 }
 
 final class SwitcherKeyView: NSView {
-    var handle: ((SwitcherKey) -> Void)?
     private weak var previous: NSView?
 
     override var acceptsFirstResponder: Bool { true }
@@ -297,32 +318,7 @@ final class SwitcherKeyView: NSView {
         super.viewWillMove(toWindow: newWindow)
     }
 
-    override func keyDown(with event: NSEvent) {
-        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
-        if let arrow = ListKeys.gridArrow(
-            keyCode: event.keyCode,
-            control: flags.contains(.control),
-            command: flags.contains(.command),
-            option: flags.contains(.option)
-        ) {
-            handle?(.arrow(arrow))
-            return
-        }
-        interpretKeyEvents([event])
-    }
-
-    override func doCommand(by selector: Selector) {
-        switch selector {
-        case #selector(NSResponder.moveLeft(_:)): handle?(.arrow(.left))
-        case #selector(NSResponder.moveRight(_:)): handle?(.arrow(.right))
-        case #selector(NSResponder.moveUp(_:)): handle?(.arrow(.up))
-        case #selector(NSResponder.moveDown(_:)): handle?(.arrow(.down))
-        case #selector(NSResponder.insertNewline(_:)): handle?(.choose)
-        case #selector(NSResponder.cancelOperation(_:)): handle?(.dismiss)
-        case #selector(NSResponder.deleteBackward(_:)), #selector(NSResponder.deleteForward(_:)): handle?(.close)
-        default: break
-        }
-    }
+    override func keyDown(with event: NSEvent) {}
 }
 
 @MainActor
