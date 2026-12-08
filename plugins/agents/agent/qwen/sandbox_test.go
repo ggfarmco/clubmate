@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -106,6 +107,19 @@ func TestSandboxKeepsAChildToItsBranch(t *testing.T) {
 	require.NoError(t, run("/bin/realpath '"+qwenFile+"' && cat '"+qwenFile+"'"))
 	assert.Error(t, run("ls '"+filepath.Join(home, "Library", "Application Support")+"'"))
 	require.NoError(t, run("go version >/dev/null && git status --short >/dev/null"))
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	t.Cleanup(func() { l.Close() })
+	go func() {
+		for {
+			c, err := l.Accept()
+			if err != nil {
+				return
+			}
+			c.Close()
+		}
+	}()
+	require.NoError(t, run("/usr/bin/nc -z 127.0.0.1 "+strconv.Itoa(l.Addr().(*net.TCPAddr).Port)))
 	require.NoError(t, run("mkdir -p "+filepath.Join(testDir, "bin")))
 	assert.Error(t, run("mkdir "+testDir+"-other"))
 	assert.NoFileExists(t, filepath.Join(repo, ".git", "hooks", "pre-commit"))

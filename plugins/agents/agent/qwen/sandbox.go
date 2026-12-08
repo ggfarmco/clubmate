@@ -69,7 +69,7 @@ const Profile = `(version 1)
     (literal (string-append (param "GIT_PACKED_REFS") ".lock")))
 (deny network-outbound)
 (allow network-outbound
-    (remote ip (param "MODEL_ADDR"))
+    (remote ip "localhost:*")
     (remote unix-socket (subpath (param "RUNTIME")))
     (remote unix-socket (subpath (param "TEST_DIR"))))
 (deny process-exec
@@ -185,7 +185,6 @@ func (b Sandbox) Params() map[string]string {
 		"GO_CACHE":            b.GoCache,
 		"TEST_DIR":            b.TestDir,
 		"RUNTIME":             b.Runtime,
-		"MODEL_ADDR":          b.Model,
 		"HOME":                b.Home,
 		"QWEN_DIR":            b.QwenDir,
 		"HOOKS":               b.Hooks,
