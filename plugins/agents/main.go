@@ -117,6 +117,7 @@ type app struct {
 	gateRuns       sync.Map
 	docsRun        func(ctx context.Context, id, workspaceID string, args map[string]any) error
 	screenRead     func(ctx context.Context, workspaceID string) (contract.UIScreen, error)
+	docRetry       time.Duration
 	gateLogMu      sync.Mutex
 	historyMu      sync.Mutex
 	historyCache   map[string][]gateVerdict

@@ -167,6 +167,7 @@ const (
 	docsReadyTopic     = "docs.ready"
 	codeNotFound       = -32004
 	maxDocMisses       = 5
+	docRetryDelay      = 2 * time.Second
 	laterDocSep        = "|"
 )
 
@@ -715,7 +716,7 @@ func (a *app) openOnSelect(s *session) {
 	s.openingDocs = true
 	s.mu.Unlock()
 	go func() {
-		settled, missed := a.replayDocs(docs[:1])
+		settled, missed, _ := a.replayDocs(docs[:1])
 		s.mu.Lock()
 		again := s.openAgain
 		s.openingDocs, s.openAgain = false, false
@@ -780,7 +781,7 @@ func (a *app) openLaterDoc(s *session, value string) error {
 	if !found {
 		return nil
 	}
-	settled, missed := a.replayDocs([]gatedDoc{doc})
+	settled, missed, _ := a.replayDocs([]gatedDoc{doc})
 	s.mu.Lock()
 	if l := s.rec.DocsLater; l != nil {
 		rest := slices.Clone(l.Docs)
@@ -938,31 +939,60 @@ func (a *app) settleGatedDocs(s *session) {
 			s.changed(changeUpdate, true)
 			return
 		}
-		docs, unseen := a.unseenOpens(s, docs)
-		settled, missed := a.replayDocs(docs)
-		s.keepUnseen(unseen)
-		settled = append(settled, unseen...)
-		s.mu.Lock()
-		again := s.replayAgain
-		s.replayingDocs, s.replayAgain = false, false
-		left := slices.DeleteFunc(slices.Clone(s.rec.GatedDocs), func(d gatedDoc) bool { return slices.Contains(settled, d) })
-		for i, d := range left {
-			if slices.Contains(missed, d) {
-				left[i].Missed++
-			}
-		}
-		s.rec.GatedDocs = left
-		s.mu.Unlock()
-		if len(settled) > 0 || len(missed) > 0 {
-			s.changed(changeUpdate, true)
-		}
-		if again {
-			a.settleGatedDocs(s)
-		}
+		a.replayGated(s, docs)
 	}()
 }
 
-func (a *app) replayDocs(docs []gatedDoc) (settled, missed []gatedDoc) {
+func (a *app) replayGated(s *session, docs []gatedDoc) {
+	docs, unseen := a.unseenOpens(s, docs)
+	settled, missed, timedOut := a.replayDocs(docs)
+	s.keepUnseen(unseen)
+	settled = append(settled, unseen...)
+	s.mu.Lock()
+	again := s.replayAgain
+	s.replayingDocs, s.replayAgain = false, false
+	left := slices.DeleteFunc(slices.Clone(s.rec.GatedDocs), func(d gatedDoc) bool { return slices.Contains(settled, d) })
+	for i, d := range left {
+		if slices.Contains(missed, d) {
+			left[i].Missed++
+		}
+	}
+	s.rec.GatedDocs = left
+	s.mu.Unlock()
+	if len(settled) > 0 || len(missed) > 0 {
+		s.changed(changeUpdate, true)
+	}
+	if again {
+		a.settleGatedDocs(s)
+	}
+	if len(timedOut) > 0 {
+		delay := a.docRetry
+		if delay <= 0 {
+			delay = docRetryDelay
+		}
+		time.AfterFunc(delay, func() { a.retryMissedDocs(s, timedOut) })
+	}
+}
+
+func (a *app) retryMissedDocs(s *session, docs []gatedDoc) {
+	s.mu.Lock()
+	if s.replayingDocs || s.rec.closed() {
+		s.mu.Unlock()
+		return
+	}
+	kept := slices.DeleteFunc(slices.Clone(s.rec.GatedDocs), func(d gatedDoc) bool {
+		return !slices.ContainsFunc(docs, func(t gatedDoc) bool { return sameDoc(d, t) })
+	})
+	if len(kept) == 0 {
+		s.mu.Unlock()
+		return
+	}
+	s.replayingDocs, s.replayAgain = true, false
+	s.mu.Unlock()
+	a.replayGated(s, kept)
+}
+
+func (a *app) replayDocs(docs []gatedDoc) (settled, missed, timedOut []gatedDoc) {
 	for _, d := range docs {
 		args := map[string]any{"path": d.Path, "session": d.For, "gated": false}
 		id := cmdid.DocsOpen
@@ -984,13 +1014,18 @@ func (a *app) replayDocs(docs []gatedDoc) (settled, missed []gatedDoc) {
 			missed = append(missed, d)
 			continue
 		}
+		if errors.Is(err, context.DeadlineExceeded) && d.Mode == docGateOpen && d.Missed+1 < maxDocMisses {
+			missed = append(missed, d)
+			timedOut = append(timedOut, d)
+			continue
+		}
 		if docsDown(err) && !docsMissing(err) {
 			continue
 		}
 		logError("show a doc after its turn", err)
 		settled = append(settled, d)
 	}
-	return settled, missed
+	return settled, missed, timedOut
 }
 
 func (a *app) runDocs(ctx context.Context, id, workspaceID string, args map[string]any) error {
