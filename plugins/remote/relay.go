@@ -58,6 +58,8 @@ type relayClient struct {
 	registered string
 	mode       string
 	access     bool
+	accessCtx  context.Context
+	accessOff  context.CancelFunc
 	next       time.Time
 	state      string
 	detail     string

@@ -38,6 +38,9 @@ type fakeSignup struct {
 	tokens  []string
 	calls   int
 	revoked map[string]bool
+
+	hold chan struct{}
+	held atomic.Int32
 }
 
 func newFakeSignup(t *testing.T, steps ...signupStep) *fakeSignup {
@@ -52,6 +55,14 @@ func (s *fakeSignup) handle(w http.ResponseWriter, r *http.Request) {
 	token := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
 	switch {
 	case r.Method == http.MethodPost && r.URL.Path == relayMacsPath:
+		if s.hold != nil {
+			s.held.Add(1)
+			select {
+			case <-s.hold:
+			case <-r.Context().Done():
+				return
+			}
+		}
 		s.signup(w, r)
 	case r.URL.Path == relayDevicesPath:
 		if s.isRevoked(token) {
@@ -350,6 +361,28 @@ func TestSetTunnelWithAccessOffMakesNoSignUpCall(t *testing.T) {
 	testutil.Never(t, func() bool { return fs.callCount() > 0 }, 200*time.Millisecond)
 	assert.Equal(t, "true", f.kv.get(tunnelOnKey))
 	assert.False(t, f.srv.relay.configured())
+}
+
+func TestAccessOffCancelsARunningSignUpNowAndStoresNoToken(t *testing.T) {
+	f, fs := newSignupFixture(t)
+	relay := f.srv.relay
+	fs.hold = make(chan struct{})
+	t.Cleanup(func() { close(fs.hold) })
+
+	done := make(chan error, 1)
+	go func() { done <- relay.signUpNow(t.Context()) }()
+	testutil.Eventually(t, func() bool { return fs.held.Load() == 1 }, 10*time.Second)
+	relay.setAccess(false)
+
+	select {
+	case err := <-done:
+		require.NoError(t, err)
+	case <-time.After(testutil.Timeout(10 * time.Second)):
+		t.Fatal("signUpNow did not end when access went off")
+	}
+
+	assert.False(t, relay.configured())
+	assert.Empty(t, f.kv.get(pushRelayTokenKey))
 }
 
 func TestAFailedSetTunnelSignUpRetriesInTheBackground(t *testing.T) {
