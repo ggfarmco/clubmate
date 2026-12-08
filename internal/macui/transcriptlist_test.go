@@ -128,3 +128,50 @@ func TestALateSessionViewShowsTheSpinnerAndAShownOneComesBackAtOnce(t *testing.T
 	require.True(t, w.has(first+"/composer/0"), "the view shown before did not come back from the client's cache")
 	require.False(t, w.has("agents.view/session/"+first+".loading"), "a view shown before came back with a spinner")
 }
+
+func manyCallsScript(t *testing.T) string {
+	t.Helper()
+	var steps []map[string]any
+	for n := range 60 {
+		steps = append(steps, map[string]any{"update": map[string]any{"sessionUpdate": "tool_call", "toolCallId": fmt.Sprintf("c%d", n), "title": fmt.Sprintf("Read `file%d.go`", n), "kind": "read", "status": "completed"}})
+	}
+	steps = append(steps, map[string]any{"update": map[string]any{"sessionUpdate": "agent_message_chunk", "content": map[string]any{"type": "text", "text": "Read them all."}}})
+	out, err := json.Marshal(map[string]any{"resume": true, "prompt": steps})
+	require.NoError(t, err)
+	return string(out)
+}
+
+func TestAnUnfoldedGroupOfManyCallsBuildsOnlyTheCallsOnScreen(t *testing.T) {
+	in := start(t, "macui-group-rows", manyCallsScript(t))
+	in.focusPlugin("agents", "agents.sidebar")
+	sid := in.idleSession("Go")
+	in.pointer("click", sid+"/composer/0")
+	in.focusIn(sid)
+	in.stepOut("opt+cmd+up")
+	in.mode("READ")
+	in.key("g", "g", "j")
+	in.eventually("the bar is on the actions", in.barOn(sid+"/tool/c0/actions"))
+	lines := func(w *window) int {
+		count := 0
+		for _, e := range w.elements {
+			if e.Role == "toolLine" && strings.HasPrefix(e.ID, sid+"/") {
+				count++
+			}
+		}
+		return count
+	}
+
+	in.key("l")
+
+	in.eventually("each call is a row and only the rows on screen have lines", func() bool {
+		w := in.snapshot().main()
+		l := w.list(sid)
+		return l != nil && l.rows >= 63 && l.live <= 40 && lines(w) > 0 && lines(w) <= l.live
+	})
+	in.key("h")
+	in.eventually("the folded group is one row again", func() bool {
+		w := in.snapshot().main()
+		l := w.list(sid)
+		return l != nil && l.rows <= 4 && lines(w) == 0
+	})
+}

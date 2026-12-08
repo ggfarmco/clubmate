@@ -248,7 +248,7 @@ final class AgentsUITests: XCTestCase {
         let items = transcript.transcriptItems()
 
         XCTAssertEqual(items.map(\.id), ["m1", "t1/actions", "p1", "t3/actions", "c1", "t8"])
-        guard case let .actions(_, cards) = items[3] else { return XCTFail() }
+        guard case let .actions(_, cards, _) = items[3] else { return XCTFail() }
         XCTAssertEqual(cards.map(\.id), ["t3", "t4", "t5", "t6", "t7"])
     }
 

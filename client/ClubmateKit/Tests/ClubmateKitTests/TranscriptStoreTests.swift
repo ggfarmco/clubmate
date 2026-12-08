@@ -56,6 +56,28 @@ final class TranscriptStoreTests: XCTestCase {
         XCTAssertTrue(store.ready)
     }
 
+    func testAnUnfoldedGroupIsAHeaderRowAndOneRowForEachCallThatFoldingRemoves() async {
+        let store = TranscriptStore(id: "s/transcript")
+        var seen: [TranscriptChanges] = []
+        store.watch(self) { seen.append($0) }
+        let cards = (1...3).map { SDUINode(type: "toolCard", id: "s/t\($0)", props: ["kind": .string("read"), "status": .string("completed")]) }
+        let node = transcript("Done.", extra: cards)
+        var open = ToolExpansionState()
+        open.toggle(group: cards.compactMap(\.id))
+
+        for tools in [ToolExpansionState(), open, ToolExpansionState()] {
+            store.submit(node, width: 400, tools: tools, preparer: GatedPreparer())
+            await store.settled()
+            if tools == open {
+                XCTAssertEqual(store.rows.map(\.id), ["s/p", "s/a", "s/t1/actions", "s/t1", "s/t2", "s/t3"])
+                XCTAssertEqual(store.rows.map { if case let .member(_, group, last) = $0.item { "\(group) \(last)" } else { "" } }, ["", "", "", "s/t1/actions false", "s/t1/actions false", "s/t1/actions true"])
+            }
+        }
+
+        XCTAssertEqual(seen, [TranscriptChanges(inserted: [0, 1, 2]), TranscriptChanges(inserted: [3, 4, 5], updated: [2]), TranscriptChanges(removed: [3, 4, 5], updated: [2])])
+        guard case .actions(_, _, false)? = store.rows.last?.item else { return XCTFail("the folded group is not one row") }
+    }
+
     func testFramesThatArriveWhileOnePrepareRunsAreCoalescedIntoOne() async {
         let store = TranscriptStore(id: "s/transcript")
         let preparer = GatedPreparer(hold: true)

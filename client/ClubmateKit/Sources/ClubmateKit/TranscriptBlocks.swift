@@ -46,7 +46,9 @@ public enum TranscriptBlocks {
                 if let block = block(child, folds: folds) { blocks.append(block) }
             case let .action(child):
                 blocks.append(action(child, folds: folds, parent: nil))
-            case let .actions(id, cards):
+            case .member:
+                continue
+            case let .actions(id, cards, _):
                 let expanded = folds.tools.isExpanded(group: cards.map(\.id))
                 blocks.append(TranscriptBlock(id: id, kind: .actions, folds: true, expanded: expanded))
                 if expanded { blocks += cards.map { action($0, folds: folds, parent: id) } }
@@ -68,7 +70,7 @@ public enum TranscriptBlocks {
                 return markdown(child.node)
             case let .action(child) where child.id == id:
                 return tool(child.node)
-            case let .actions(group, cards):
+            case let .actions(group, cards, _):
                 if group == id {
                     return ([ToolActionsSummary(cards.map(\.node)).text, ""] + cards.map { "- " + ($0.node.string("title") ?? "") }).joined(separator: "\n")
                 }
