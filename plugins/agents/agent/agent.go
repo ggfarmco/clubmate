@@ -120,6 +120,8 @@ type ModelAtLaunch interface{ ModelAtLaunch() }
 
 type OwnTurns interface{ OwnTurns() (start, end string) }
 
+type StopsOnRefusal interface{ StopsOnRefusal() }
+
 type Availability interface {
 	Unavailable(env []string) string
 }

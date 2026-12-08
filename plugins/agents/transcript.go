@@ -541,6 +541,9 @@ func (s *session) update(params json.RawMessage) {
 	switch {
 	case chunked && json.Unmarshal(n.Update, &chunk) == nil && chunk.Content.Type == "text":
 		e.Seq = s.log.chunk(e, head.SessionUpdate, chunk.MessageID, chunk.Content.Text)
+		if head.SessionUpdate != acp.UpdateUserMessageChunk && chunk.Content.Text != "" {
+			s.refused = ""
+		}
 	case head.SessionUpdate == acp.UpdateCompactionChunk && json.Unmarshal(n.Update, &summary) == nil && summary.Content.Type == "text":
 		e.Seq = s.log.chunk(e, head.SessionUpdate, summary.CompactionID, summary.Content.Text)
 	case head.SessionUpdate == acp.UpdateUsage:

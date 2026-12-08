@@ -106,6 +106,63 @@ func TestQwensOwnTurnRunsFromItsStartToItsEndOrACancel(t *testing.T) {
 	assert.Equal(t, "done", f.session(t, workspace, kid).Status)
 }
 
+func TestAParentsRefusalThatEndsAQwenTurnGetsOneFollowUp(t *testing.T) {
+	t.Parallel()
+	f, workspace, parent, kid := startQwenAsking(t)
+
+	require.NoError(t, f.runAs(t, workspace, parent, "agents.permission", map[string]any{"session": kid, "request": "permission-1", "option": "no"}, nil))
+
+	f.waitStatus(t, workspace, kid, "done")
+	sent := f.promptsTo(t, f.agentID(t, workspace, kid), "The parent refused this call")
+	require.Len(t, sent, 1)
+	assert.Contains(t, sent[0], "Refused call: make deploy")
+}
+
+func TestNoFollowUpAfterAUsersRefusalOrWhenTheQwenTurnGoesOn(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		after    []map[string]any
+		byParent bool
+	}{
+		"the user refuses": {},
+		"the turn goes on": {byParent: true, after: []map[string]any{{"update": map[string]any{"sessionUpdate": "agent_message_chunk", "content": map[string]any{"type": "text", "text": "done another way"}}}}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f, workspace, parent, kid := startQwenAsking(t, tc.after...)
+
+			if tc.byParent {
+				require.NoError(t, f.runAs(t, workspace, parent, "agents.permission", map[string]any{"session": kid, "request": "permission-1", "option": "no"}, nil))
+			} else {
+				f.h.Event(t, workspace, "agents.main", kid+"/permission/permission-1", "permission", map[string]any{"request": "permission-1", "option": "no"})
+			}
+
+			f.waitStatus(t, workspace, kid, "done")
+			assert.Empty(t, f.promptsTo(t, f.agentID(t, workspace, kid), "The parent refused this call"))
+		})
+	}
+}
+
+func startQwenAsking(t *testing.T, after ...map[string]any) (*fixture, string, string, string) {
+	t.Helper()
+	ask := map[string]any{"match": "deploy it", "permission": map[string]any{
+		"toolCall": map[string]any{"toolCallId": "t1", "title": "Deploy", "kind": "execute", "rawInput": map[string]any{"command": "make deploy"}},
+		"options":  []map[string]any{{"optionId": "no", "name": "Reject", "kind": "reject_once"}},
+	}}
+	for _, step := range after {
+		step["match"] = "deploy it"
+	}
+	f := startEnv(t, []string{
+		"CLUBMATE_AGENTS_COMMAND_QWEN=" + testutil.BuildBinary(t, "clubmate/plugins/agents/internal/fakeagent"),
+		"CLUBMATE_QWEN_BASE_URL=http://127.0.0.1:9/v1",
+	}, map[string]any{"prompt": append([]map[string]any{ask}, after...)})
+	workspace := f.workspace(t, newRepo(t))
+	parent := f.newSession(t, workspace)
+	kid := f.newChild(t, workspace, parent, map[string]any{"agent": "qwen", "prompt": "deploy it"}).Session
+	f.waitStatus(t, workspace, kid, "waiting")
+	return f, workspace, parent, kid
+}
+
 func qwenUsage(gate, marker string) []map[string]any {
 	return []map[string]any{
 		{"await": gate},

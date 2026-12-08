@@ -93,6 +93,7 @@ func (Agent) ToolNames() agent.ToolNames { return agent.ToolNames{Ask: askTool} 
 func (Agent) InstallSize() string        { return "about 270 MB" }
 func (Agent) AgentOnly()                 {}
 func (Agent) ModelAtLaunch()             {}
+func (Agent) StopsOnRefusal()            {}
 
 func (Agent) OwnTurns() (string, string) { return "_qwencode/start_turn", "_qwencode/end_turn" }
 
