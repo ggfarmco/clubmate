@@ -344,11 +344,17 @@ func TestJumpOpensANumberedRunAndLastComesBack(t *testing.T) {
 	assert.Equal(t, "run:"+run.ID, jumped.Page)
 	assert.Empty(t, jumped.Session)
 	f.views(t, workspace, "page/run:"+run.ID, "page/run:"+run.ID, "session/"+step)
+	review, err := json.Marshal(map[string]any{"workspaceId": workspace, "id": "flood"})
+	require.NoError(t, err)
+	for range 150 {
+		_, err = f.h.Bus.Publish(t.Context(), "editor-nvim.review", "test", review)
+		require.NoError(t, err)
+	}
 	f.views(t, workspace, "session/"+step, "page/run:"+run.ID, "session/"+step)
 
-	require.NoError(t, f.run(t, workspace, "agents.last", map[string]any{}, &jumped))
-
-	assert.Equal(t, "run:"+run.ID, jumped.Page)
+	testutil.Eventually(t, func() bool {
+		return f.run(t, workspace, "agents.last", map[string]any{}, &jumped) == nil && jumped.Page == "run:"+run.ID
+	}, wait)
 }
 
 func TestGraphsAndGatesNotOnRail(t *testing.T) {
