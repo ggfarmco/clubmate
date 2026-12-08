@@ -48,7 +48,8 @@ func TestSandboxKeepsAChildToItsBranch(t *testing.T) {
 	t.Cleanup(func() { os.RemoveAll(testDir) })
 	gitRun(t, repo, "pack-refs", "--all", "--prune")
 	require.NoDirExists(t, filepath.Join(repo, ".git", "refs", "heads", "feat"))
-	box, err := sandboxFor(t.Context(), wt, filepath.Join(state, Dir), home, DefaultURL, t.TempDir(), []string{"HOME=" + home, "TMPDIR=" + t.TempDir(), TestDirEnv + "=" + testDir, "GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=core.hooksPath", "GIT_CONFIG_VALUE_0=" + hooks})
+	tmp := t.TempDir()
+	box, err := sandboxFor(t.Context(), wt, filepath.Join(state, Dir), home, DefaultURL, t.TempDir(), []string{"HOME=" + home, "TMPDIR=" + tmp, TestDirEnv + "=" + testDir, "GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=core.hooksPath", "GIT_CONFIG_VALUE_0=" + hooks})
 	require.NoError(t, err)
 	assert.Equal(t, "feat/x", box.Branch)
 	assert.Equal(t, "localhost:8000", box.Model)
@@ -108,6 +109,42 @@ func TestSandboxKeepsAChildToItsBranch(t *testing.T) {
 	require.NoError(t, run("mkdir -p "+filepath.Join(testDir, "bin")))
 	assert.Error(t, run("mkdir "+testDir+"-other"))
 	assert.NoFileExists(t, filepath.Join(repo, ".git", "hooks", "pre-commit"))
+	assert.Error(t, run("mkdir -p "+filepath.Join(box.GitDir, "modules", "s")))
+	assert.Error(t, run("mv "+box.GitDir+" "+filepath.Join(tmp, "gitdir")))
+	assert.Error(t, run("mv "+box.QwenHome+" "+filepath.Join(tmp, "home")))
+	assert.Error(t, run("mv "+box.Worktree+" "+filepath.Join(tmp, "worktree")))
+}
+
+func TestSandboxKeepsAMainCheckoutChildOutOfOtherWorktrees(t *testing.T) {
+	if _, err := os.Stat(SandboxExec); err != nil {
+		t.Skip("no sandbox-exec")
+	}
+	repo := t.TempDir()
+	gitRun(t, repo, "init", "-q", "-b", "main")
+	gitRun(t, repo, "commit", "-q", "--allow-empty", "-m", "base")
+	gitRun(t, repo, "worktree", "add", "-q", filepath.Join(repo, ".worktrees", "x"), "-b", "feat/x")
+	require.NoError(t, os.MkdirAll(filepath.Join(repo, ".git", "modules", "x"), 0o755))
+	tmp := t.TempDir()
+	box, err := sandboxFor(t.Context(), repo, t.TempDir(), t.TempDir(), DefaultURL, t.TempDir(), []string{"HOME=" + t.TempDir(), "TMPDIR=" + tmp})
+	require.NoError(t, err)
+	require.Equal(t, box.Common, box.GitDir)
+	profile, err := writeFile(t.TempDir(), profileFile, []byte(Profile))
+	require.NoError(t, err)
+
+	run := func(script string) error {
+		argv := box.Wrap(profile, []string{"/bin/sh", "-c", script})
+		cmd := exec.Command(argv[0], argv[1:]...)
+		cmd.Dir = repo
+		cmd.Env = append(os.Environ(), "GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@t", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@t")
+		return cmd.Run()
+	}
+
+	require.NoError(t, run("echo b > b.txt && git add b.txt && git commit -qm child"))
+	assert.Equal(t, "child", gitRun(t, repo, "log", "-1", "--format=%s", "main"))
+	assert.Error(t, run("echo /tmp/evil > .git/worktrees/x/commondir"))
+	assert.Error(t, run("echo x > .git/modules/x/config"))
+	assert.Error(t, run("mkdir -p .worktrees/x/.claude && echo {} > .worktrees/x/.claude/settings.json"))
+	assert.Error(t, run("mv .git "+filepath.Join(tmp, "git")))
 }
 
 func TestSandboxLetsTheClubmateMCPServerReachTheCore(t *testing.T) {

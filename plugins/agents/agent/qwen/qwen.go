@@ -273,8 +273,19 @@ func lockedDirs(home string) []string {
 }
 
 func homeFor(dir, session string) string {
-	if session == "" || strings.ContainsAny(session, `/\.`) {
+	if !ownHome(session) {
 		return filepath.Join(dir, homeDir)
 	}
 	return filepath.Join(dir, homesDir, session)
+}
+
+func ownHome(session string) bool {
+	return session != "" && !strings.ContainsAny(session, `/\.`)
+}
+
+func RemoveHome(stateDir, session string) error {
+	if !ownHome(session) {
+		return nil
+	}
+	return os.RemoveAll(homeFor(filepath.Join(stateDir, Dir), session))
 }
