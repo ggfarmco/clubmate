@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/agent"
 )
 
 const (
@@ -212,7 +213,7 @@ func (p *agentProc) Notify(method string, params json.RawMessage) {
 		p.completeElicitation(params)
 		return
 	}
-	if method != acp.MethodSessionUpdate {
+	if handled, _ := p.ownTurn(method, params); handled || method != acp.MethodSessionUpdate {
 		return
 	}
 	var n acp.SessionNotification
@@ -243,6 +244,28 @@ func (p *agentProc) Notify(method string, params json.RawMessage) {
 	for _, params := range deliver {
 		s.update(params)
 	}
+}
+
+func (p *agentProc) ownTurn(method string, params json.RawMessage) (handled, accepted bool) {
+	ag, ok := agentByID(p.agent).(agent.OwnTurns)
+	if !ok {
+		return false, false
+	}
+	start, end := ag.OwnTurns()
+	if method != start && method != end {
+		return false, false
+	}
+	var req acp.SessionRequest
+	if json.Unmarshal(params, &req) != nil {
+		return true, false
+	}
+	p.mu.Lock()
+	s := p.sessions[req.SessionID]
+	p.mu.Unlock()
+	if s == nil {
+		return true, false
+	}
+	return true, s.ownTurn(method == start)
 }
 
 func (p *agentProc) noteWithdrawn(request string) {
@@ -290,6 +313,9 @@ func withMcpEnv(servers []acp.McpServer, env map[string]string) []acp.McpServer 
 func (p *agentProc) Request(ctx context.Context, id, method string, params json.RawMessage) (any, error) {
 	if method == acp.MethodElicitationCreate {
 		return p.elicit(ctx, id, params), nil
+	}
+	if handled, accepted := p.ownTurn(method, params); handled {
+		return map[string]bool{"accepted": accepted}, nil
 	}
 	if method != acp.MethodRequestPermission {
 		return nil, acp.MethodNotFound(method)

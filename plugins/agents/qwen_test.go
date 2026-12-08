@@ -54,3 +54,89 @@ func TestOnlyDeletingAQwenSessionRemovesItsHome(t *testing.T) {
 	require.NoError(t, f.run(t, workspace, "agents.delete", map[string]any{"session": parent}, nil))
 	assert.DirExists(t, filepath.Join(homes, parent))
 }
+
+func TestQwenUsageChunkAfterATurnStartsNoTurn(t *testing.T) {
+	t.Parallel()
+	gate := filepath.Join(t.TempDir(), "usage")
+	f, workspace, parent, kid := startQwenDone(t, qwenUsage(gate, "memory"))
+
+	write(t, gate, "")
+	testutil.Eventually(t, func() bool { return f.transcriptHas(t, workspace, kid, "memory") }, wait)
+
+	assert.Equal(t, "done", f.session(t, workspace, kid).Status)
+	assert.Equal(t, "done", f.wait(t, workspace, parent, kid)[0].Status)
+}
+
+func TestQwenUsageChunkAfterACancelStartsNoTurn(t *testing.T) {
+	t.Parallel()
+	gate := filepath.Join(t.TempDir(), "usage")
+	f, workspace, _, kid := startQwenDone(t, qwenUsage(gate, "memory"))
+	require.NoError(t, f.run(t, workspace, "agents.cancel", map[string]any{"session": kid}, nil))
+
+	write(t, gate, "")
+	testutil.Eventually(t, func() bool { return f.transcriptHas(t, workspace, kid, "memory") }, wait)
+
+	assert.Equal(t, "done", f.session(t, workspace, kid).Status)
+}
+
+func TestQwensOwnTurnRunsFromItsStartToItsEndOrACancel(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	first, end, second, usage := filepath.Join(dir, "first"), filepath.Join(dir, "end"), filepath.Join(dir, "second"), filepath.Join(dir, "usage")
+	after := []map[string]any{
+		{"await": first}, {"request": "_qwencode/start_turn"},
+		{"await": end}, {"notify": "_qwencode/end_turn"},
+		{"await": second}, {"request": "_qwencode/start_turn"},
+	}
+	f, workspace, _, kid := startQwenDone(t, append(after, qwenUsage(usage, "memory")...))
+
+	write(t, first, "")
+	f.waitStatus(t, workspace, kid, "running")
+	assert.JSONEq(t, `{"accepted":true}`, string(f.waitCall(t, "request_response", func(fakeCall) bool { return true }).Params))
+	write(t, end, "")
+	f.waitStatus(t, workspace, kid, "done")
+
+	write(t, second, "")
+	f.waitStatus(t, workspace, kid, "running")
+	require.NoError(t, f.run(t, workspace, "agents.cancel", map[string]any{"session": kid}, nil))
+	f.waitStatus(t, workspace, kid, "done")
+	write(t, usage, "")
+	testutil.Eventually(t, func() bool { return f.transcriptHas(t, workspace, kid, "memory") }, wait)
+
+	assert.Equal(t, "done", f.session(t, workspace, kid).Status)
+}
+
+func qwenUsage(gate, marker string) []map[string]any {
+	return []map[string]any{
+		{"await": gate},
+		{"update": map[string]any{"sessionUpdate": "agent_message_chunk", "content": map[string]any{"type": "text", "text": ""}}},
+		{"update": map[string]any{"sessionUpdate": "tool_call", "toolCallId": marker, "title": marker, "kind": "other", "status": "completed"}},
+	}
+}
+
+func startQwenDone(t *testing.T, after []map[string]any) (*fixture, string, string, string) {
+	t.Helper()
+	f := startEnv(t, []string{
+		"CLUBMATE_AGENTS_COMMAND_QWEN=" + testutil.BuildBinary(t, "clubmate/plugins/agents/internal/fakeagent"),
+		"CLUBMATE_QWEN_BASE_URL=http://127.0.0.1:9/v1",
+	}, map[string]any{"after": after})
+	workspace := f.workspace(t, newRepo(t))
+	parent := f.newSession(t, workspace)
+	kid := f.newChild(t, workspace, parent, map[string]any{"agent": "qwen", "prompt": "go"}).Session
+	f.waitStatus(t, workspace, kid, "done")
+	return f, workspace, parent, kid
+}
+
+func TestQwensOwnTurnIsRefusedWhileATurnRuns(t *testing.T) {
+	t.Parallel()
+	f := startEnv(t, []string{
+		"CLUBMATE_AGENTS_COMMAND_QWEN=" + testutil.BuildBinary(t, "clubmate/plugins/agents/internal/fakeagent"),
+		"CLUBMATE_QWEN_BASE_URL=http://127.0.0.1:9/v1",
+	}, map[string]any{"prompt": []map[string]any{{"request": "_qwencode/start_turn"}}})
+	workspace := f.workspace(t, newRepo(t))
+	parent := f.newSession(t, workspace)
+	kid := f.newChild(t, workspace, parent, map[string]any{"agent": "qwen", "prompt": "go"}).Session
+
+	assert.JSONEq(t, `{"accepted":false}`, string(f.waitCall(t, "request_response", func(fakeCall) bool { return true }).Params))
+	f.waitStatus(t, workspace, kid, "done")
+}
