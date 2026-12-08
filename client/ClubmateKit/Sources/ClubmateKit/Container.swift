@@ -401,6 +401,8 @@ public struct Container: Codable, Equatable, Sendable {
                 container.tabs[index].pad = PartLayout(root: .part(Part(id: part)), keys: part)
             }
             container.tabs[index].pad = container.tabs[index].pad.normalized()
+            let held = Set(container.tabs[index].layout.activities)
+            container.tabs[index].pad.root = container.tabs[index].pad.root?.mapping { part in part.activity.map(held.contains) == true ? Part(id: part.id) : part }
         }
         if recent.count > Self.recentLimit { container.recent = Array(recent.prefix(Self.recentLimit)) }
         return container
@@ -420,14 +422,18 @@ public enum ContainerNote: Error, Equatable, Sendable {
     case alreadyOnPad
     case tabFull
     case padFull
+    case nvimRuns
+    case terminalRuns
 
-    public static let partLimitText = "4 parts is the limit"
+    public static let partLimitText = "4 parts is the limit · ⌘W closes one"
     public static let tabLimitText = "9 tabs is the limit"
     public static let alreadyInTabText = "Already in this tab"
     public static let alreadyInThatTabText = "Already in that tab"
     public static let alreadyOnPadText = "Already on the scratch pad"
     public static let tabFullText = "That tab has 4 parts"
     public static let padFullText = "The scratch pad has 4 parts"
+    public static let nvimRunsText = "nvim keeps running · ⌘K Quit nvim"
+    public static let terminalRunsText = "terminal keeps running · ⌘K Close Terminal"
 
     public var text: String {
         switch self {
@@ -438,6 +444,8 @@ public enum ContainerNote: Error, Equatable, Sendable {
         case .alreadyOnPad: Self.alreadyOnPadText
         case .tabFull: Self.tabFullText
         case .padFull: Self.padFullText
+        case .nvimRuns: Self.nvimRunsText
+        case .terminalRuns: Self.terminalRunsText
         case .noWorktree: ShellNote.noWorktreeText
         }
     }

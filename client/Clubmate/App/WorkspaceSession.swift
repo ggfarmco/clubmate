@@ -226,7 +226,7 @@ final class WorkspaceSession {
 
     func closeKey() -> Bool {
         guard let store, case .part = store.place else { return false }
-        container(ContainerRules.closePart)
+        flash(store.closePart())
         return true
     }
 
@@ -341,6 +341,8 @@ final class WorkspaceSession {
         if let launchSection { store.show(section: launchSection) }
         self.store = store
         panes.onSlot = { [weak store] slot in store?.rememberFocus(slot) }
+        store.onNote = { [weak panes] text in panes?.flash(text) }
+        store.onEnd = { [weak self] part in self?.endPart(part) }
         if let waitingTerminal {
             self.waitingTerminal = nil
             Task { _ = await store.newTerminal(waitingTerminal) }
@@ -402,17 +404,58 @@ final class WorkspaceSession {
         }
     }
 
-    func closeTerminal(_ close: CommandInvocation) {
-        closeAsking(close, busy: TerminalsSection.busyCommand, message: TerminalsSection.busyMessage)
+    func closeTerminal(_ close: CommandInvocation, ending: (String, PartID)? = nil) {
+        closeAsking(close, busy: TerminalsSection.busyCommand, message: TerminalsSection.busyMessage, ending: ending)
     }
 
-    func closeAgent(_ close: CommandInvocation) {
-        closeAsking(close, busy: AgentsSection.busyCommand, message: AgentsSection.busyMessage)
+    func closeAgent(_ close: CommandInvocation, ending: (String, PartID)? = nil) {
+        closeAsking(close, busy: AgentsSection.busyCommand, message: AgentsSection.busyMessage, ending: ending)
     }
 
-    private func closeAsking(_ close: CommandInvocation, busy: String, message: @escaping (JSONValue) -> String?) {
+    func endPart(_ part: PartID? = nil) {
+        guard let store else { return }
+        if let part { store.change(ContainerRules.focus(store.container, part: part)) }
+        guard let keys = store.container.active.keysPart else { return }
+        guard let activity = keys.activity else { return flash(store.closePart()) }
+        switch ActivityID.kind(of: activity) {
+        case .terminal:
+            guard let id = ActivityID.terminalID(of: activity) else { return }
+            closeTerminal(TerminalsSection.close(id), ending: (activity, keys.id))
+        case .session:
+            guard let id = ActivityID.sessionID(of: activity) else { return }
+            closeAgent(CommandInvocation(id: AgentsSection.closeCommand, args: .object(["session": .string(id)])), ending: (activity, keys.id))
+        case .nvim:
+            quitNvim(activity, part: keys.id)
+        case .page:
+            flash(store.closePart())
+        }
+    }
+
+    func quitNvim(_ activity: String, part: PartID? = nil) {
+        guard let store, let root = store.activities[activity]?.root ?? ActivityID.nvimRoot(of: activity) else { return }
+        let banner = banner
         Task {
-            if await allowed(close.args, busy: busy, message: message, action: "Close") { run(close) }
+            let outcome = await NvimQuit.run(root: root, name: store.worktreeName(root), run: { await store.run($0) }) { message in
+                switch await Confirmation.choose(message, detail: "Quit nvim?", actions: ["Save All and Quit", "Discard"], destructive: 1) {
+                case 0: .save
+                case 1: .discard
+                default: .cancel
+                }
+            }
+            switch outcome {
+            case .quit: store.change(ContainerRules.ended(store.container, activity, in: part))
+            case .failed(let message): banner.show(message)
+            case .declined: break
+            }
+        }
+    }
+
+    private func closeAsking(_ close: CommandInvocation, busy: String, message: @escaping (JSONValue) -> String?, ending: (String, PartID)? = nil) {
+        Task {
+            guard await allowed(close.args, busy: busy, message: message, action: "Close") else { return }
+            guard let ending, let store else { return run(close) }
+            if case .failure(let error) = await store.run(close) { return banner.show(error.message) }
+            store.change(ContainerRules.ended(store.container, ending.0, in: ending.1))
         }
     }
 

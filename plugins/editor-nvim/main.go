@@ -22,6 +22,7 @@ const (
 	reviewSlot         = "editor-nvim.review"
 	reviewTopic        = "editor-nvim.review"
 	currentReviewTopic = "editor-nvim.review.current"
+	closedTopic        = "editor-nvim.closed"
 	sessionTitle       = "nvim"
 	gitChangedTopic    = "git.changed"
 )

@@ -52,6 +52,12 @@ func (w *window) keysPart() *element {
 	})
 }
 
+func (w *window) padShown() bool {
+	return w.find(func(e element) bool {
+		return strings.HasPrefix(e.ID, "tab#") && strings.HasSuffix(e.ID, "/pocket") && e.Role == "pocket raised" && w.frontTab() != nil && strings.HasPrefix(e.ID, w.frontTab().ID+"/")
+	}) != nil
+}
+
 func (w *window) frontTab() *element {
 	return w.find(func(e element) bool {
 		return strings.HasPrefix(e.ID, "tab#") && !strings.Contains(e.ID, "/") && strings.Contains(e.Role, "selected")
@@ -103,7 +109,7 @@ func TestSplitRightDownAndLimit(t *testing.T) {
 	in.key("cmd+opt+shift+\\")
 
 	in.eventually("a fifth split is refused with the note", func() bool {
-		return in.statusBar("statusbar.hints") == "4 parts is the limit"
+		return in.statusBar("statusbar.hints") == "4 parts is the limit · ⌘W closes one"
 	})
 	w = in.snapshot().main()
 	assert.Len(t, w.parts(), 4)
@@ -164,8 +170,8 @@ func TestHeldModifiersShowKeyDigits(t *testing.T) {
 	in.eventually("two tabs", func() bool { return len(in.snapshot().main().tabs()) == 2 })
 
 	in.key("hold:cmd")
-	in.eventually("⌘ held shows a digit on each tab", func() bool {
-		return slices.Equal(in.snapshot().main().hints(), []string{"1", "2"})
+	in.eventually("⌘ held shows a digit on each tab and J on the pocket in front", func() bool {
+		return slices.Equal(in.snapshot().main().hints(), []string{"1", "2", "J"})
 	})
 	in.key("release")
 	in.eventually("the release hides the digits", func() bool { return len(in.snapshot().main().hints()) == 0 })
@@ -316,6 +322,11 @@ func TestTwoWorktreeNvimsInOneTab(t *testing.T) {
 		w := in.snapshot().main()
 		return w.surfaceIn(w.partOf("editor-nvim:"+one)) != nil
 	})
+	in.key("cmd+opt+\\")
+	in.eventually("a new empty part has the keys", func() bool {
+		k := in.snapshot().main().keysPart()
+		return k != nil && k.Label == "empty"
+	})
 	in.startNvimFromRow(two)
 
 	in.eventually("both nvims are drawn, each in its own part", func() bool {
@@ -342,19 +353,13 @@ func TestNvimDrawnInOnePlace(t *testing.T) {
 	})
 
 	in.key("cmd+j")
-	in.eventually("the pad is in front", func() bool { return in.snapshot().main().has("pad") })
+	in.eventually("the pad is in front", func() bool { return in.snapshot().main().padShown() })
 	in.startNvimFromRow(side)
-	in.eventually("the pad draws the same nvim and the tab under it draws nothing", func() bool {
+	in.eventually("asking for the nvim from the pad brings back its place in the tab, drawn once", func() bool {
 		w := in.snapshot().main()
-		s := w.surfaceIn(w.partOf("editor-nvim:" + side))
-		return s != nil && s.ID == surface && len(w.parts()) == 1
-	})
-
-	in.key("cmd+j")
-	in.eventually("back in the tab the same surface is drawn there again", func() bool {
-		w := in.snapshot().main()
-		s := w.surfaceIn(w.partOf("editor-nvim:" + side))
-		return !w.has("pad") && s != nil && s.ID == surface
+		part, k := w.partOf("editor-nvim:"+side), w.keysPart()
+		s := w.surfaceIn(part)
+		return !w.padShown() && s != nil && s.ID == surface && k != nil && k.ID == part.ID
 	})
 }
 

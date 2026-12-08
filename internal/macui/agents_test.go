@@ -146,7 +146,7 @@ func TestCloseSessionAsksWhileTheTurnRuns(t *testing.T) {
 	in.eventually("the close alert is the key window", func() bool { return in.alert() != nil })
 	assert.Equal(t, []string{"alert"}, in.key("esc"))
 	in.eventually("esc keeps the session", func() bool { return in.alert() == nil })
-	assert.Equal(t, []string{"menu Close Terminal"}, in.key("cmd+w"))
+	assert.Equal(t, []string{"menu Close Part"}, in.key("cmd+w"))
 	in.eventually("cmd+w hides the session's part only", func() bool { return in.snapshot().main().has("part.empty") })
 	testutil.Never(t, func() bool { return statusOf() != "running" }, testutil.Timeout(time.Second))
 
@@ -205,7 +205,7 @@ func TestCloseSessionAsksWhileATerminalRunsAProcess(t *testing.T) {
 		return busy.Busy
 	})
 
-	assert.Equal(t, []string{"menu Close Session over terminal"}, in.key("cmd+opt+delete"))
+	assert.Equal(t, []string{"menu Close Terminal over terminal"}, in.key("cmd+opt+delete"))
 	in.eventually("the close alert is the key window", func() bool { return in.alert() != nil })
 	assert.Equal(t, []string{"alert"}, in.key("esc"))
 	in.eventually("esc keeps the terminal", func() bool { return in.alert() == nil })

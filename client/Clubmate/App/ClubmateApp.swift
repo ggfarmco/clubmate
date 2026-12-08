@@ -90,7 +90,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
 @MainActor
 private final class CloseKeyOwner {
-    static let terminalTitle = "Close Terminal"
+    static let terminalTitle = "Close Part"
     static let windowTitle = "Close Window"
 
     private var pending = false
@@ -221,7 +221,7 @@ private struct WorkspaceCommands: Commands {
             Button("Remove Workspace…") { active.map(actions.remove) }
                 .disabled(active == nil || activeIsHome)
             Divider()
-            Button("Close Session") { closeSession() }
+            Button(endTitle) { closeSession() }
             .keyboardShortcut(AppShortcuts.closeSession)
             .disabled(store == nil)
             Button(session != nil ? CloseKeyOwner.terminalTitle : CloseKeyOwner.windowTitle) { closeTerminal() }
@@ -389,20 +389,29 @@ private struct WorkspaceCommands: Commands {
         windows.closeWorkspace(active, in: windowID)
     }
 
+    private var endTitle: String {
+        switch store?.container.active.keysPart?.activity.map(ActivityID.kind(of:)) {
+        case .nvim: "Quit nvim"
+        case .terminal: "Close Terminal"
+        case .page: "Close Page"
+        default: "Close Session"
+        }
+    }
+
     private func closeSession() {
         guard let session, let store else { return }
         let activity = store.container.active.keysPart?.activity
         switch activity.map(ActivityID.kind(of:)) {
-        case .terminal:
-            if let id = activity.flatMap(ActivityID.terminalID(of:)) { session.closeTerminal(TerminalsSection.close(id)) }
         case .session:
             let inAside = focusedPane == AgentsSection.asideSlot || PaneMarker.holds(AgentsSection.asideSlot, NSApp.keyWindow?.firstResponder)
             if inAside, let aside = AgentsSection.close(sidebar: nil, aside: store.slot(AgentsSection.asideSlot)?.tree, inAside: true, commands: app.commands) { return session.closeAgent(aside) }
-            guard let id = activity.flatMap(ActivityID.sessionID(of:)), app.commands.contains(where: { $0.id == AgentsSection.closeCommand }) else { return }
-            session.closeAgent(CommandInvocation(id: AgentsSection.closeCommand, args: .object(["session": .string(id)])))
+            guard app.commands.contains(where: { $0.id == AgentsSection.closeCommand }) else { return }
+            session.endPart()
+        case .page:
+            if let close = CommandInvocation.close(section: activity.map(ActivityID.plugin(of:)), main: store.keysTree, commands: app.commands) { return session.run(close) }
+            session.endPart()
         default:
-            let section = activity.map(ActivityID.plugin(of:))
-            session.run(.close(section: section, main: store.keysTree, commands: app.commands))
+            session.endPart()
         }
     }
 

@@ -45,6 +45,7 @@ struct WorkspaceView: View {
                     guard let repo = RowSplit.worktree(item) else { return false }
                     session.newWorktree(repo: repo)
                 case SDUIClientAction.addFolder: actions.addFolder(to: session.workspaceID)
+                case SDUIClientAction.quitNvim: session.quitNvim(ActivityID.nvim(root: item))
                 default: return false
                 }
                 return true
@@ -104,7 +105,15 @@ struct WorkspaceView: View {
     private func paletteEntries() -> [PaletteEntry] {
         let workspaces = (windows.window(windowID)?.workspaces ?? []).map { PaletteWorkspace(id: $0, name: app.workspace($0)?.name ?? $0, home: app.workspace($0)?.home == true) }
         let sections = app.settings.ordered(session.store?.sections ?? [])
-        return CommandPalette.entries(commands: app.commands, sections: sections, sidebar: session.store?.togglesSidebar == true, chat: session.store?.togglesChat == true, hideChat: false, workspaces: workspaces, active: session.workspaceID, worktrees: session.worktrees.worktrees, editors: app.editors.state?.commands ?? [], keys: session.store?.dockKeys, folders: paletteFolders, rows: PaletteWorktree.rows(in: session.store?.slot(AgentsSection.sidebarSlot)?.tree))
+        return CommandPalette.entries(commands: app.commands, sections: sections, sidebar: session.store?.togglesSidebar == true, chat: session.store?.togglesChat == true, hideChat: false, workspaces: workspaces, active: session.workspaceID, worktrees: session.worktrees.worktrees, editors: app.editors.state?.commands ?? [], keys: session.store?.dockKeys, folders: paletteFolders, rows: PaletteWorktree.rows(in: session.store?.slot(AgentsSection.sidebarSlot)?.tree), parts: paletteParts)
+    }
+
+    private var paletteParts: PaletteParts {
+        guard let store = session.store else { return PaletteParts() }
+        let nvims = store.activities.values.filter { $0.kind == .nvim && $0.state == .running }.sorted { $0.title < $1.title }.map { PaletteParts.Thing(id: $0.id, name: $0.title) }
+        let terminals = store.terminals.filter { !$0.exited }.map { PaletteParts.Thing(id: $0.id, name: $0.title) }
+        let close = store.container.active.keysPart.map { _ in ShortcutOverrides.shared.label(AppShortcuts.close) ?? "⌘W" }
+        return PaletteParts(close: close, nvims: nvims, terminals: terminals)
     }
 
     private var paletteFolders: [PaletteFolder] {
@@ -136,6 +145,11 @@ struct WorkspaceView: View {
         case .pairDevice: Task { [app, windowID] in await app.remoteDevices.pair(in: windowID) }
         case .editor(let id): runEditor(id)
         case .folder(let action, let path): session.folderAction(action, path)
+        case .closePart: session.flash(session.store?.closePart())
+        case .quitNvim(let activity): session.quitNvim(activity)
+        case .closeTerminal(let id):
+            let activity = ActivityID.terminal(id)
+            session.closeTerminal(TerminalsSection.close(id), ending: session.store?.container.active.holder(of: activity).map { (activity, $0.id) })
         }
     }
 

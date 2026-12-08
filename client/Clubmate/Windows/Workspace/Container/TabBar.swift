@@ -30,11 +30,16 @@ struct TabBar: View {
                 .testNode("tabs/sidebar", role: "button", label: "Show sidebar")
             }
             ViewThatFits(in: .horizontal) {
-                if container.tabs.count <= 4 { capsules(title: 140) }
-                capsules(title: 48)
-                capsules(title: 0)
+                if container.tabs.count <= 4 { capsules(.full) }
+                capsules(.shortTitles)
+                capsules(.noTitles)
+                capsules(.onePadTile)
+                capsules(.twoPartTiles)
+                capsules(.onePartTile)
+                capsules(.oneTile)
             }
             .frame(minWidth: 0, alignment: .leading)
+            .frame(height: Self.height)
             .clipped()
             .layoutPriority(1)
             WindowDragArea()
@@ -67,22 +72,17 @@ struct TabBar: View {
         .testNode("tabs", role: "tabs", label: "\(container.tabs.count)")
     }
 
-    private func capsules(title: CGFloat) -> some View {
+    private func capsules(_ step: ChipStep) -> some View {
         let container = store.container
         return HStack(spacing: theme.spacing.xs) {
             ForEach(Array(container.tabs.enumerated()), id: \.element.id) { index, tab in
-                TabCapsule(store: store, index: index, tab: tab, front: !container.padShown && index == container.front, dim: container.padShown, titleWidth: title, flash: flash) { [store] in
-                    flash(store.change(ContainerRules.goToTab(store.container, index)))
+                TabCapsule(store: store, index: index, tab: tab, front: index == container.front, step: index == container.front ? .full : step, flash: flash) { [store] pad in
+                    flash(store.change(ContainerRules.pickTab(store.container, index, pad: pad)))
                 } close: { [store] in
                     flash(store.closeTab(index))
                 } move: { [store] from in
                     flash(store.change(ContainerRules.moveTab(store.container, from: from, to: index), focus: false))
                 }
-            }
-            if container.padShown {
-                PadCapsule(store: store)
-            } else if store.movingPart != nil {
-                PadDropChip(store: store, flash: flash)
             }
         }
     }
@@ -93,10 +93,9 @@ private struct TabCapsule: View {
     let index: Int
     let tab: ClubmateKit.Tab
     let front: Bool
-    let dim: Bool
-    let titleWidth: CGFloat
+    let step: ChipStep
     let flash: (ContainerNote?) -> Void
-    let pick: () -> Void
+    let pick: (Bool) -> Void
     let close: () -> Void
     let move: (Int) -> Void
 
@@ -105,54 +104,57 @@ private struct TabCapsule: View {
     @Environment(\.theme) private var theme
     @Environment(\.keyHint) private var keyHint
 
-    private static let tiles = 4
-
     private var key: Int? {
         ContainerRules.tabKey(index: index, count: store.container.tabs.count)
     }
 
     private var digit: Int? {
-        keyHint == .tabs && !dim ? key : nil
+        keyHint == .tabs ? key : nil
     }
 
     private var keyLabel: String {
         key.map { "⌘\($0)" } ?? ""
     }
 
+    private var titled: Bool {
+        front || step.titleWidth != nil
+    }
+
+    private var padFront: Bool {
+        tab.padShown
+    }
+
+    private var padThings: [Part] {
+        tab.pad.parts.filter { $0.activity != nil }
+    }
+
+    private var pocketShown: Bool {
+        guard step.padLimit > 0 else { return false }
+        return !padThings.isEmpty || front
+    }
+
+    private func needsYou(_ part: Part) -> Bool {
+        part.activity.flatMap { store.activities[$0]?.state } == .needsYou
+    }
+
     var body: some View {
-        let parts = tab.layout.parts
         let narrow = store.narrow && front
         HStack(spacing: theme.spacing.m) {
-            HStack(spacing: -GlyphTile.overlap) {
-                ForEach(Array(parts.prefix(Self.tiles).enumerated()), id: \.element.id) { position, part in
-                    let tile = GlyphTile(mark: TileMark.of(part.activity, in: store), state: part.activity.flatMap { store.activities[$0]?.state }, ring: (narrow && part.id == tab.layout.keys) || (front && store.moveTarget == .swap(part.id)), digit: position == 0 ? digit : nil)
-                    Group {
-                        if narrow {
-                            Button { [store] in store.change(ContainerRules.focus(store.container, part: part.id)) } label: { tile }
-                                .buttonStyle(.plain)
-                                .help(part.activity.map(store.title(of:)) ?? "Empty")
-                                .testNode("tile#\(part.id)", role: "button", label: part.activity ?? "empty")
-                        } else {
-                            tile
-                        }
-                    }
-                    .overlay {
-                        if tilesTakeSwaps { MoveDropTarget(store: store, target: .swap(part.id), flash: flash) }
-                    }
-                    .zIndex(position == 0 && digit != nil ? Double(Self.tiles + 2) : narrow && part.id == tab.layout.keys ? Double(Self.tiles + 1) : Double(Self.tiles - position))
-                }
-            }
-            if !dim, front || titleWidth > 0 {
+            partTiles(narrow: narrow)
+            if pocketShown { Pocket(store: store, index: index, tab: tab, front: front, things: padThings, limit: step.padLimit, narrow: narrow, flash: flash) { pick(true) } }
+            if titled {
                 Text(title)
                     .font(theme.uiSmall)
                     .foregroundStyle(front || hovering ? theme.foreground : theme.text2)
                     .lineLimit(1)
                     .truncationMode(.tail)
-                    .frame(maxWidth: front ? 220 : titleWidth, alignment: .leading)
+                    .frame(maxWidth: front ? 220 : step.titleWidth ?? 0, alignment: .leading)
                     .fixedSize(horizontal: true, vertical: false)
+                    .padding(.leading, theme.spacing.xs)
             }
         }
-        .padding(.horizontal, theme.spacing.m)
+        .padding(.leading, theme.spacing.s)
+        .padding(.trailing, titled ? theme.spacing.xl : theme.spacing.s)
         .frame(height: 26)
         .background {
             if front {
@@ -163,7 +165,7 @@ private struct TabCapsule: View {
             }
         }
         .overlay(alignment: .trailing) {
-            if !dim {
+            if titled {
                 Button(action: close) {
                     Image(systemName: "xmark")
                         .font(.system(size: 9, weight: .semibold))
@@ -182,93 +184,163 @@ private struct TabCapsule: View {
         }
         .contentShape(Capsule())
         .help(keyLabel.isEmpty ? title : "\(title) \(keyLabel)")
-        .overlay {
-            if !dim, !tilesTakeSwaps { MoveDropTarget(store: store, target: .tab(index), flash: flash) }
+        .background {
+            if !store.container.padShown, !tilesTakeSwaps { MoveDropTarget(store: store, target: .tab(index), flash: flash) }
         }
-        .opacity(dim ? 0.45 : 1)
         .onHover { hovering = $0 }
-        .onTapGesture(perform: pick)
+        .onTapGesture { pick(false) }
         .draggable(TabDrag.payload(index))
         .dropDestination(for: String.self) { items, _ in
             guard let from = items.first.flatMap(TabDrag.index) else { return false }
             move(from)
             return true
         } isTargeted: { target = $0 }
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .contain)
         .accessibilityAddTraits(front ? [.isButton, .isSelected] : .isButton)
         .testNode("tab#\(index + 1)", role: front ? "tab selected" : "tab", label: title)
     }
 
+    @ViewBuilder private func partTiles(narrow: Bool) -> some View {
+        let parts = step == .oneTile ? tab.layout.parts + padThings : tab.layout.parts
+        let keys = parts.firstIndex { $0.id == (padFront ? tab.pad.keys : tab.layout.keys) } ?? 0
+        let (tiles, more) = ChipTiles.pick(parts, limit: step.partLimit, lead: keys, needsYou: needsYou)
+        HStack(spacing: 2) {
+            HStack(spacing: -GlyphTile.overlap) {
+                ForEach(Array(tiles.enumerated()), id: \.element.id) { position, part in
+                    let tile = GlyphTile(mark: TileMark.of(part.activity, in: store), state: part.activity.flatMap { store.activities[$0]?.state }, ring: (narrow && !padFront && part.id == tab.layout.keys) || (front && store.moveTarget == .swap(part.id)), digit: position == 0 ? digit : nil, dim: padFront)
+                    Group {
+                        if narrow {
+                            Button { [store] in
+                                if padFront { store.change(ContainerRules.pickTab(store.container, index, pad: false)) }
+                                store.change(ContainerRules.focus(store.container, part: part.id))
+                            } label: { tile }
+                                .buttonStyle(.plain)
+                                .help(part.activity.map(store.title(of:)) ?? "Empty")
+                                .testNode("tile#\(part.id)", role: "button", label: part.activity ?? "empty")
+                        } else {
+                            tile
+                        }
+                    }
+                    .overlay {
+                        if tilesTakeSwaps { MoveDropTarget(store: store, target: .swap(part.id), flash: flash) }
+                    }
+                    .zIndex(position == 0 && digit != nil ? Double(Container.partLimit + 2) : narrow && !padFront && part.id == tab.layout.keys ? Double(Container.partLimit + 1) : Double(Container.partLimit - position))
+                }
+            }
+            if more > 0 { MoreCount(count: more, dim: padFront) }
+        }
+    }
+
     private var tilesTakeSwaps: Bool {
-        front && (store.narrow || tab.layout.zoom != nil)
+        front && !padFront && (store.narrow || tab.layout.zoom != nil)
     }
 
     private var title: String {
-        tab.layout.keysPart?.activity.map(store.title(of:)) ?? "Empty"
+        let activity = padFront ? tab.pad.keysPart?.activity ?? tab.layout.keysPart?.activity : tab.layout.keysPart?.activity
+        return activity.map(store.title(of:)) ?? "Empty"
     }
 }
 
-private struct PadCapsule: View {
+private struct Pocket: View {
     let store: WorkspaceUIStore
+    let index: Int
+    let tab: ClubmateKit.Tab
+    let front: Bool
+    let things: [Part]
+    let limit: Int
+    let narrow: Bool
+    let flash: (ContainerNote?) -> Void
+    let pick: () -> Void
 
+    @State private var hovering = false
     @Environment(\.theme) private var theme
+    @Environment(\.keyHint) private var keyHint
+
+    private var raised: Bool {
+        tab.padShown
+    }
+
+    private var dragging: Bool {
+        store.movingPart != nil && !store.container.padShown
+    }
+
+    private var targeted: Bool {
+        store.moveTarget == (front ? .pad : .padOf(index))
+    }
 
     var body: some View {
-        let parts = store.container.pad.parts
-        Button { [store] in store.change(ContainerRules.togglePad(store.container)) } label: {
-            HStack(spacing: theme.spacing.m) {
-                HStack(spacing: -GlyphTile.overlap) {
-                    GlyphTile(mark: .pad)
-                        .zIndex(4)
-                    ForEach(Array(parts.compactMap(\.activity).prefix(3).enumerated()), id: \.element) { position, activity in
-                        GlyphTile(mark: TileMark.of(activity, in: store), state: store.activities[activity]?.state)
-                            .zIndex(Double(3 - position))
+        let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+        let lead = things.firstIndex { $0.id == tab.pad.keys } ?? 0
+        let picked = ChipTiles.pick(things, limit: limit, lead: lead) { part in part.activity.flatMap { store.activities[$0]?.state } == .needsYou }
+        Button(action: pick) {
+            HStack(spacing: theme.spacing.xs) {
+                HStack(spacing: -GlyphTile.smallOverlap) {
+                    if things.isEmpty {
+                        GlyphTile(mark: .blank, hint: front && keyHint == .tabs ? "J" : nil, small: true)
+                    } else {
+                        ForEach(Array(picked.tiles.enumerated()), id: \.element.id) { position, part in
+                            tile(part, hint: position == 0 && front && keyHint == .tabs ? "J" : nil)
+                                .zIndex(Double(Container.partLimit - position))
+                        }
                     }
                 }
-                Text("Scratch pad")
-                    .font(theme.uiSmall)
-                    .foregroundStyle(theme.foreground)
-                    .lineLimit(1)
-                KeyCapLabel(label: ShortcutOverrides.shared.label(AppShortcuts.scratch) ?? "⌘J")
-                Text("back")
-                    .font(theme.uiSmall)
-                    .foregroundStyle(theme.muted)
+                if picked.more > 0 { MoreCount(count: picked.more, dim: !raised) }
             }
-            .padding(.horizontal, theme.spacing.m)
-            .frame(height: 26)
-            .background(Capsule().fill(theme.pressed))
-            .overlay(Capsule().strokeBorder(theme.borderStrong, lineWidth: 1).mask(alignment: .top) { Rectangle().frame(height: 1) })
-            .contentShape(Capsule())
+            .padding(.horizontal, 3)
+            .frame(minWidth: dragging ? 44 : nil, minHeight: dragging ? TabBar.height : 22)
+            .background {
+                if targeted {
+                    shape.fill(theme.toneBg(theme.accentInk))
+                } else if raised {
+                    shape.fill(theme.pressed)
+                        .overlay(shape.strokeBorder(theme.borderStrong, lineWidth: 1).mask(alignment: .top) { Rectangle().frame(height: 1) })
+                        .shadow(color: .black.opacity(0.25), radius: 2, y: 1)
+                } else if hovering || dragging {
+                    shape.fill(theme.hover)
+                }
+            }
+            .overlay(shape.strokeBorder(targeted ? theme.accent : theme.borderStrong, style: StrokeStyle(lineWidth: 1, dash: dragging && !targeted ? [3, 3] : [])))
+            .contentShape(shape)
         }
         .buttonStyle(.plain)
-        .help("Hide the scratch pad")
-        .testNode("pad", role: "tab selected", label: "Scratch pad")
+        .onHover { hovering = $0 }
+        .overlay {
+            if dragging { MoveDropTarget(store: store, target: front ? .pad : .padOf(index), flash: flash) }
+        }
+        .help(dragging ? "Drop to move to the scratch pad" : front ? "Scratch pad \(ShortcutOverrides.shared.label(AppShortcuts.scratch) ?? "⌘J")" : "Scratch pad")
+        .accessibilityLabel("Scratch pad")
+        .testNode("tab#\(index + 1)/pocket", role: raised ? "pocket raised" : "pocket", label: things.isEmpty ? "empty" : things.compactMap(\.activity).joined(separator: ","))
+    }
+
+    @ViewBuilder private func tile(_ part: Part, hint: String?) -> some View {
+        let tile = GlyphTile(mark: TileMark.of(part.activity, in: store), state: part.activity.flatMap { store.activities[$0]?.state }, ring: narrow && raised && part.id == tab.pad.keys, hint: hint, small: true, dim: !raised)
+        if narrow {
+            Button { [store] in
+                if !raised { store.change(ContainerRules.pickTab(store.container, index, pad: true)) }
+                store.change(ContainerRules.focus(store.container, part: part.id))
+            } label: { tile }
+                .buttonStyle(.plain)
+                .help(part.activity.map(store.title(of:)) ?? "Empty")
+                .testNode("padtile#\(part.id)", role: "button", label: part.activity ?? "empty")
+        } else {
+            tile
+        }
     }
 }
 
-private struct PadDropChip: View {
-    let store: WorkspaceUIStore
-    let flash: (ContainerNote?) -> Void
+private struct MoreCount: View {
+    let count: Int
+    let dim: Bool
 
     @Environment(\.theme) private var theme
 
     var body: some View {
-        let on = store.moveTarget == .pad
-        HStack(spacing: theme.spacing.m) {
-            GlyphTile(mark: .pad)
-            Text("Scratch pad")
-                .font(theme.uiSmall)
-                .foregroundStyle(on ? theme.foreground : theme.text2)
-                .lineLimit(1)
-                .fixedSize()
-        }
-        .padding(.horizontal, theme.spacing.m)
-        .frame(height: 26)
-        .background(Capsule().fill(on ? theme.toneBg(theme.accent) : .clear))
-        .overlay(Capsule().strokeBorder(on ? theme.accent : theme.border, style: StrokeStyle(lineWidth: 1, dash: on ? [] : [3, 3])))
-        .overlay { MoveDropTarget(store: store, target: .pad, flash: flash) }
-        .help("Drop to move to the scratch pad")
-        .testNode("pad.drop", role: "drop", label: "Scratch pad")
+        Text("+\(count)")
+            .font(.system(size: 10, weight: .medium))
+            .foregroundStyle(theme.muted)
+            .fixedSize()
+            .opacity(dim ? 0.45 : 1)
+            .testNode("more", role: "count", label: "+\(count)")
     }
 }
 

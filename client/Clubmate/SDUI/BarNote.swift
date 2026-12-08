@@ -15,6 +15,7 @@ enum SDUIClientAction {
     static let switchBranch = "switchBranch"
     static let newWorktree = "newWorktree"
     static let addFolder = "addFolder"
+    static let quitNvim = "quitNvim"
 }
 
 struct ClientAction: Equatable {

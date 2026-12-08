@@ -32,6 +32,22 @@ func (a *app) spec() tuihost.Spec[*client, nvimState] {
 		OnReset:     func(e *editor) { e.X.clear() },
 		OnWorkspace: a.watch,
 		OnInstances: a.publishActivities,
+		OnClosed:    a.publishClosed,
+
+		CleanExitCloses: true,
+	}
+}
+
+type closedEvent struct {
+	Workspace string `json:"workspace"`
+	Root      string `json:"root"`
+	Activity  string `json:"activity"`
+}
+
+func (a *app) publishClosed(ctx context.Context, h *pluginsdk.Host, e *editor) {
+	ev := closedEvent{Workspace: e.ID, Root: e.Root, Activity: contract.ActivityID(h.PluginID(), e.Root)}
+	if _, err := h.Publish(context.WithoutCancel(ctx), closedTopic, ev); err != nil {
+		logError("publish closed", err)
 	}
 }
 

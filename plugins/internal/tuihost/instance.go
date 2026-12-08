@@ -17,6 +17,10 @@ type Unsaved interface {
 	Modified() ([]string, error)
 }
 
+type Saver interface {
+	SaveAll() error
+}
+
 type NoConn struct{}
 
 func (NoConn) Close() {}
