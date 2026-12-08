@@ -18,10 +18,11 @@ echo "$*" >>"$STATE/gh.log"
 sub="$1 $2"
 id="${3:-}"
 shift 2
-q="" wf="" branch="" status=""
+q="" wf="" branch="" status="" json=""
 while (($#)); do
   case "$1" in
     -q) q="$2"; shift 2 ;;
+    --json) json="$2"; shift 2 ;;
     --workflow) wf="$2"; shift 2 ;;
     --branch) branch="$2"; shift 2 ;;
     --commit) echo "gh run list --commit lags behind finished runs" >&2; exit 97 ;;
@@ -52,12 +53,17 @@ case "$sub" in
     jq -r "($q) | values" <<<"$runs"
     ;;
   "run view")
-    if [[ "$id" == 50 ]]; then
+    if [[ "$json" == jobs ]]; then
+      run="${JOBS:-}"
+      [[ -n "$run" ]] || run='{"jobs":[]}'
+    elif [[ "$id" == 50 ]]; then
       n=$(($(cat "$STATE/views" 2>/dev/null || echo 0) + 1))
       echo "$n" >"$STATE/views"
       if ((n <= 2)); then
         tagged && touch "$STATE/tagged-while-queued"
         run='{"status":"queued","conclusion":""}'
+      elif [[ -e "$STATE/rerun" ]]; then
+        run='{"status":"in_progress","conclusion":""}'
       else
         run="$CI_LATER"
       fi
@@ -68,6 +74,7 @@ case "$sub" in
     ;;
   "api repos/ggfarmco/clubmate/actions/runs/40/jobs") jq -r "$q" <<<'{"jobs":[{"id":7}]}' ;;
   "api repos/ggfarmco/clubmate/check-runs/7/annotations") jq -r "$q" <<<'[{"title":"Flaky test","message":"TestRace"}]' ;;
+  "run rerun") touch "$STATE/rerun" ;;
   "run watch")
     [[ "$id" == 200 ]] || exit 1
     touch "$STATE/published"
@@ -203,6 +210,18 @@ shipped
 [[ "$(tag_sha)" == "$NEXT" ]] || fail "tag v$VERSION is not on $NEXT, whose queued ci run replaced its own"
 grep -qF "waiting for ci run 80 of $NEXT" "$STATE/out" || fail "ship.sh did not wait for the queued ci run that holds its commit"
 echo "ok: ship.sh waits for the queued ci run that holds its commit"
+
+export JOBS='{"jobs":[{"conclusion":"success","steps":[{}]},{"conclusion":"cancelled","steps":[]}]}'
+ship unacquired '{"status":"completed","conclusion":"failure"}' "exit 1"
+[[ "$(tag_sha)" == "$SHA" ]] || fail "tag v$VERSION is not on $SHA after rerunning the jobs no runner took"
+grep -qx "run rerun 50 -R ggfarmco/clubmate --failed" "$STATE/gh.log" || fail "ship.sh did not rerun the jobs no runner took"
+export JOBS='{"jobs":[{"conclusion":"failure","steps":[{}]}]}'
+ship_setup red '{"status":"completed","conclusion":"failure"}' "exit 1"
+ship_run && fail "ship.sh succeeded although a job of ci run 50 failed"
+unset JOBS
+tag_sha >/dev/null && fail "ship.sh tagged a commit whose ci run has a failed job"
+grep -q "^run rerun" "$STATE/gh.log" && fail "ship.sh reran a ci run with a failed job"
+echo "ok: ship.sh reruns a ci run that no runner took before it tags, never one with a failed job"
 
 ship_setup pushfail '{"status":"in_progress","conclusion":""}' "exit 1"
 printf '#!/bin/sh\nif [ -e "%s/reject" ]; then rm "%s/reject"; exit 1; fi\n' "$STATE" "$STATE" >"$ORIGIN/hooks/pre-receive"

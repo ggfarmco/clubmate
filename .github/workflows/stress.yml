@@ -1,9 +1,10 @@
 name: stress
 
 on:
-  push:
-    branches: [main]
   pull_request:
+  schedule:
+    - cron: "40 2 * * *"
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -53,11 +54,11 @@ jobs:
       - name: Stress changed tests
         timeout-minutes: 30
         env:
-          BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
-        run: scripts/test-stress.sh "$BASE"
+          BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || '' }}
+        run: scripts/test-stress.sh "${BASE:-$(git rev-list -1 --before='25 hours ago' HEAD)}"
 
       - name: Save Go cache
-        if: ${{ !cancelled() && github.event_name == 'push' }}
+        if: ${{ !cancelled() && github.event_name != 'pull_request' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           key: go-stress-${{ hashFiles('go.mod', 'go.sum') }}-${{ github.sha }}

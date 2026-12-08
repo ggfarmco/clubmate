@@ -37,7 +37,7 @@ while :; do
       if ((reruns < RERUNS)) && unacquired "$id"; then
         reruns=$((reruns + 1))
         echo "ci run $id for $SHA ended $conclusion only because no runner took some jobs; rerunning them ($reruns of $RERUNS)"
-        "$GH" run rerun "$id" --failed
+        "$GH" run rerun "$id" --failed || echo "rerun of ci run $id refused; another rerun may have started it"
         start=$SECONDS
         sleep "$INTERVAL"
         continue

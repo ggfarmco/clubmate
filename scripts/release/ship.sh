@@ -96,14 +96,21 @@ repick() {
 }
 
 wait_ci_start() {
-  local start=$SECONDS state status conclusion
+  local start=$SECONDS state status conclusion reruns=0
   while :; do
     state="$("$GH" run view "$CI_RUN" -R "$REPO" --json status,conclusion -q '"\(.status) \(.conclusion)"')" || stuck "reading ci run $CI_RUN failed; no tag pushed"
     read -r status conclusion <<<"$state"
     case "$status $conclusion" in
       "in_progress "* | "completed success") return 0 ;;
       "completed cancelled") repick ;;
-      completed*) stuck "ci run $CI_RUN for $SHA ended ${conclusion:-unknown}; no tag pushed" ;;
+      completed*)
+        ((reruns < ${SHIP_RERUNS:-2})) && SHIP_GH="$GH" scripts/release/unacquired.sh "$CI_RUN" || stuck "ci run $CI_RUN for $SHA ended ${conclusion:-unknown}; no tag pushed"
+        reruns=$((reruns + 1))
+        echo "ci run $CI_RUN for $SHA: no runner took a job; rerunning it ($reruns of ${SHIP_RERUNS:-2})"
+        "$GH" run rerun "$CI_RUN" -R "$REPO" --failed || echo "rerun of ci run $CI_RUN refused; another rerun may have started it"
+        start=$SECONDS
+        sleep "$POLL"
+        ;;
       *)
         ((SECONDS - start >= CI_START_SECONDS)) && stuck "ci run $CI_RUN for $SHA still $status after ${CI_START_SECONDS}s; no tag pushed"
         sleep "$POLL"
