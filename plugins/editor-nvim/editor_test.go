@@ -1042,18 +1042,6 @@ func hasText(n sdui.Node, text string) bool {
 	return slices.ContainsFunc(n.Children, func(c sdui.Node) bool { return hasText(c, text) })
 }
 
-func contains(n sdui.Node, typ string) bool {
-	if n.Type == typ {
-		return true
-	}
-	for _, c := range n.Children {
-		if contains(c, typ) {
-			return true
-		}
-	}
-	return false
-}
-
 func TestLaunchSetsAppNameAndDistro(t *testing.T) {
 	system, err := exec.LookPath("nvim")
 	if err != nil {
