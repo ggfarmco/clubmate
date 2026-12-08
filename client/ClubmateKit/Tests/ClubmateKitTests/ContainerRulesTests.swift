@@ -211,6 +211,14 @@ final class ContainerRulesTests: XCTestCase {
         XCTAssertEqual(shown(ContainerRules.click(tab(a), activity: b, kind: .session).0), [b])
     }
 
+    func testSessionClickReplacesItsAskPageInThePartWithTheKeys() {
+        let ask = "agents:page/ask:a/r1"
+        let pair = tab(ask, b)
+        let focused = ContainerRules.focus(pair, part: part(of: ask, in: pair)).0
+
+        XCTAssertEqual(shown(ContainerRules.click(focused, activity: a, kind: .session).0), [a, b])
+    }
+
     func testPageClickReplacesThePartWithTheKeys() {
         let pair = tab(a, nvim)
         let focused = ContainerRules.focus(pair, part: part(of: a, in: pair)).0

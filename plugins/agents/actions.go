@@ -195,6 +195,11 @@ func (a *app) uiEvent(ctx context.Context, h *pluginsdk.Host, ev pluginsdk.UIEve
 		return nil, a.focusComposer(ctx, ev.WorkspaceID, sid)
 	case focusFresh:
 		return nil, a.focusFresh(ctx, ev.WorkspaceID, sid)
+	case focusSession:
+		if pageID(sid) {
+			return nil, h.Focus(ctx, ev.WorkspaceID, sectionID, pageViewSlot(sid))
+		}
+		return nil, h.FocusNode(ctx, ev.WorkspaceID, sectionID, sessionViewSlot(sid), sid+"/composer")
 	}
 	if (ev.Slot == gatesSidebarSlot || ev.Slot == gatesMainSlot) && (ev.Action == actGateReview || ev.Action == actGateLanding) {
 		sid, err := gateOpens(ev)
@@ -337,8 +342,12 @@ func (a *app) act(ctx context.Context, ev pluginsdk.UIEvent) error {
 		back := p.back
 		trail, selected := p.reviewFrom, p.selected
 		a.uiMu.Unlock()
-		if kind, id, ok := parseViewSlot(ev.Slot); ok && kind == contract.ActivitySession {
+		kind, id, view := parseViewSlot(ev.Slot)
+		if view {
 			selected = id
+		}
+		if owner, _, ok := parseAskNode(id); view && kind == contract.ActivityPage && ok {
+			back = owner
 		}
 		if s := a.session(selected); s != nil && s.snapshot().GateFor != nil {
 			back = reviewBack(s.snapshot(), trail)
@@ -346,6 +355,11 @@ func (a *app) act(ctx context.Context, ev pluginsdk.UIEvent) error {
 		if back == "" {
 			return nil
 		}
+		a.uiMu.Lock()
+		if view {
+			p.selected, p.focusAfter = selected, focusSession
+		}
+		a.uiMu.Unlock()
 		return a.selectSession(ctx, ev.WorkspaceID, back)
 	case actRemoveRun:
 		id, err := treeItemID(ev)

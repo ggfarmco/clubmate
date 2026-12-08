@@ -240,14 +240,19 @@ public enum ContainerRules {
     public static func click(_ container: Container, activity: String, kind: ActivityKind) -> (Container, ContainerNote?) {
         let layout = container.active
         if let holder = layout.holder(of: activity) { return fill(container, activity: activity, in: holder.id) }
-        guard let target = kind == .session ? sessionTarget(layout) : layout.keys ?? layout.parts.first?.id else { return (container, nil) }
+        guard let target = kind == .session ? sessionTarget(layout, activity) : layout.keys ?? layout.parts.first?.id else { return (container, nil) }
         return fill(container, activity: activity, in: target)
     }
 
-    private static func sessionTarget(_ layout: PartLayout) -> PartID? {
+    private static func sessionTarget(_ layout: PartLayout, _ session: String) -> PartID? {
         let keys = layout.keysPart ?? layout.parts.first
-        if let keys, keys.activity == nil || isSession(keys.activity) { return keys.id }
+        if let keys, keys.activity == nil || isSession(keys.activity) || isAskPage(keys.activity, of: session) { return keys.id }
         return layout.parts.first { isSession($0.activity) }?.id ?? keys?.id
+    }
+
+    private static func isAskPage(_ activity: String?, of session: String) -> Bool {
+        guard let activity, let id = ActivityID.sessionID(of: session) else { return false }
+        return activity.hasPrefix(AgentsSection.id + ":page/ask:" + id + "/")
     }
 
     private static func isSession(_ activity: String?) -> Bool {

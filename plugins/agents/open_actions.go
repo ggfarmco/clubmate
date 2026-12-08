@@ -16,6 +16,7 @@ const (
 	focusQueue    = "queue"
 	focusComposer = "composer"
 	focusFresh    = "fresh"
+	focusSession  = "session"
 )
 
 type openStop struct {

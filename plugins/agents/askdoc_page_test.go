@@ -233,3 +233,26 @@ func TestEventInViewSlotActsOnItsPage(t *testing.T) {
 		return len(nodes) > 0 && strings.Contains(fmt.Sprint(nodes[0].Props["ask"]), `"picked":true`)
 	})
 }
+
+func TestBackOnAnAskPageInAViewFocusesItsSession(t *testing.T) {
+	t.Parallel()
+	f, workspace, session := startAsk(t)
+	other := f.doneSession(t, workspace)
+	res, err := f.askDoc(t, workspace, session, askSource)
+	require.NoError(t, err)
+	page := askPageOf(session, res.Request)
+	f.openAskPage(t, workspace, session, res.Request)
+	c := f.h.Client(t)
+	require.NoError(t, c.Call(t.Context(), "ui.subscribe", map[string]string{"workspaceId": workspace}, nil))
+	f.views(t, workspace, "page/"+page, "page/"+page)
+	f.h.WaitSlot(t, workspace, "agents.view/page/"+page, shows(page))
+	f.h.Event(t, workspace, "agents.sidebar", other, "select", other)
+	for nextFocus(t, c, "agents", "agents.view/session/"+other) != other+"/composer" {
+	}
+	f.restartPlugin(t, workspace)
+	f.h.WaitSlot(t, workspace, "agents.view/page/"+page, shows(page))
+
+	f.h.Event(t, workspace, "agents.view/page/"+page, "back", "back", nil)
+
+	waitFocus(t, c, "agents", "agents.view/session/"+session, session+"/composer")
+}
