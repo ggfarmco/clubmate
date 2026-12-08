@@ -46,10 +46,10 @@ struct MarkdownText: View, Equatable {
 
     var body: some View {
         VStack(alignment: .leading, spacing: theme.spacing.l) {
-            ForEach(Array(MarkdownSection.split(Markdown.blocks(text)).enumerated()), id: \.offset) { _, section in
+            ForEach(Array(ProseStore.sections(text).enumerated()), id: \.offset) { _, section in
                 switch section {
                 case .prose(let blocks):
-                    ProseText(content: theme.prose(blocks, muted: muted, links: links), linkColor: NSColor(theme.accent), openDoc: openDoc, openImage: openImage, openCode: openCode)
+                    ProseText(content: ProseStore.content(blocks, muted: muted, links: links, theme: theme), linkColor: NSColor(theme.accent), openDoc: openDoc, openImage: openImage, openCode: openCode)
                 case .code(let language, let text):
                     CodeBlock(language: language, text: text)
                 case .mermaid(let source):
@@ -60,7 +60,7 @@ struct MarkdownText: View, Equatable {
     }
 }
 
-private enum MarkdownSection {
+enum MarkdownSection: Sendable {
     case prose([MarkdownBlock])
     case code(language: String, text: String)
     case mermaid(String)
@@ -86,9 +86,10 @@ private enum MarkdownSection {
     }
 }
 
-@MainActor
-private enum ProseCache {
-    struct Key: Hashable {
+enum ProseStore {
+    static let limit = 16 << 20
+
+    private struct Piece: Hashable {
         let block: MarkdownBlock
         let first: Bool
         let muted: Bool
@@ -96,28 +97,131 @@ private enum ProseCache {
         let theme: String
     }
 
-    private static let limit = 2048
-    private static var pieces: [Key: NSAttributedString] = [:]
+    private struct Content: Hashable {
+        let blocks: [MarkdownBlock]
+        let muted: Bool
+        let links: ProseLinks
+        let theme: String
+    }
 
-    static func piece(_ key: Key, make: () -> NSAttributedString) -> NSAttributedString {
-        if let piece = pieces[key] { return piece }
-        if pieces.count >= limit { pieces.removeAll() }
+    private struct Fit: Hashable {
+        let content: ObjectIdentifier
+        let width: CGFloat
+        let finite: Bool
+    }
+
+    private struct State {
+        var sections: [String: [MarkdownSection]] = [:]
+        var pieces: [Piece: NSAttributedString] = [:]
+        var contents: [Content: NSAttributedString] = [:]
+        var fits: [Fit: CGSize] = [:]
+        var held: Set<ObjectIdentifier> = []
+        var bytes = 0
+
+        mutating func spend(_ count: Int) {
+            bytes += count
+            if bytes > ProseStore.limit { self = State() }
+        }
+    }
+
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var state = State()
+
+    private static func locked<T>(_ work: (inout State) -> T) -> T {
+        lock.lock()
+        defer { lock.unlock() }
+        return work(&state)
+    }
+
+    static func sections(_ text: String) -> [MarkdownSection] {
+        if let sections = locked({ $0.sections[text] }) { return sections }
+        let sections = MarkdownSection.split(Markdown.blocks(text))
+        locked {
+            $0.spend(text.utf8.count * 2)
+            $0.sections[text] = sections
+        }
+        return sections
+    }
+
+    static func content(_ blocks: [MarkdownBlock], muted: Bool, links: ProseLinks, theme: Theme) -> NSAttributedString {
+        let key = Content(blocks: blocks, muted: muted, links: links, theme: theme.proseKey)
+        if let content = locked({ $0.contents[key] }) { return content }
+        let content = NSAttributedString(attributedString: theme.prose(blocks, muted: muted, links: links))
+        return locked {
+            if let raced = $0.contents[key] { return raced }
+            $0.spend(content.length * 8)
+            $0.contents[key] = content
+            $0.held.insert(ObjectIdentifier(content))
+            return content
+        }
+    }
+
+    fileprivate static func piece(_ block: MarkdownBlock, first: Bool, muted: Bool, links: ProseLinks, theme: String, make: () -> NSAttributedString) -> NSAttributedString {
+        let key = Piece(block: block, first: first, muted: muted, links: links, theme: theme)
+        if let piece = locked({ $0.pieces[key] }) { return piece }
         let piece = make()
-        pieces[key] = piece
+        locked {
+            $0.spend(piece.length * 8)
+            $0.pieces[key] = piece
+        }
         return piece
+    }
+
+    static func fit(_ content: NSAttributedString, width: CGFloat, finite: Bool) -> CGSize? {
+        locked { $0.fits[Fit(content: ObjectIdentifier(content), width: width, finite: finite)] }
+    }
+
+    static func keep(_ size: CGSize, for content: NSAttributedString, width: CGFloat, finite: Bool) {
+        locked {
+            guard $0.held.contains(ObjectIdentifier(content)) else { return }
+            $0.fits[Fit(content: ObjectIdentifier(content), width: width, finite: finite)] = size
+        }
+    }
+
+    static func measure(_ content: NSAttributedString, width: CGFloat) -> CGSize {
+        if let size = fit(content, width: width, finite: true) { return size }
+        let storage = NSTextStorage(attributedString: content)
+        let layout = NSLayoutManager()
+        layout.backgroundLayoutEnabled = false
+        let container = NSTextContainer(size: NSSize(width: width, height: .greatestFiniteMagnitude))
+        container.lineFragmentPadding = 0
+        layout.addTextContainer(container)
+        storage.addLayoutManager(layout)
+        let size = fitted(container, layout, width: width, finite: true)
+        keep(size, for: content, width: width, finite: true)
+        return size
+    }
+
+    static func fitted(_ container: NSTextContainer, _ layout: NSLayoutManager, width: CGFloat, finite: Bool) -> CGSize {
+        let used = layOut(container, layout, width: width)
+        let fitted = ceil(used.width)
+        guard fitted < width else { return CGSize(width: width, height: ceil(used.height)) }
+        let narrow = layOut(container, layout, width: fitted)
+        if ceil(narrow.height) == ceil(used.height) || !finite { return CGSize(width: fitted, height: ceil(narrow.height)) }
+        layOut(container, layout, width: width)
+        return CGSize(width: width, height: ceil(used.height))
+    }
+
+    @discardableResult
+    private static func layOut(_ container: NSTextContainer, _ layout: NSLayoutManager, width: CGFloat) -> NSRect {
+        container.containerSize = NSSize(width: width, height: .greatestFiniteMagnitude)
+        layout.ensureLayout(for: container)
+        return layout.usedRect(for: container)
     }
 }
 
 extension Theme {
-    @MainActor
+    var proseKey: String {
+        [fontFamily ?? "", interfaceFamily, fallbackFamily, "\(uiSize)", foregroundHex, backgroundHex].joined(separator: "\u{1}")
+    }
+
     func prose(_ blocks: [MarkdownBlock], muted: Bool, links: ProseLinks = ProseLinks()) -> NSAttributedString {
         let result = NSMutableAttributedString()
         let body = nsFont(size: uiSize, bold: false)
-        let theme = [fontFamily ?? "", interfaceFamily, fallbackFamily, "\(uiSize)", foregroundHex, backgroundHex].joined(separator: "\u{1}")
+        let theme = proseKey
         for (index, block) in blocks.enumerated() {
             if index > 0 { result.append(NSAttributedString(string: "\n", attributes: [.font: body])) }
-            let key = ProseCache.Key(block: block, first: index == 0, muted: muted, links: links, theme: theme)
-            result.append(ProseCache.piece(key) { prose(block, gap: index == 0 ? 0 : spacing.l, muted: muted, links: links) })
+            result.append(ProseStore.piece(block, first: index == 0, muted: muted, links: links, theme: theme) { prose(block, gap: index == 0 ? 0 : spacing.l, muted: muted, links: links) })
         }
         return result
     }
@@ -207,8 +311,8 @@ extension Theme {
         for run in source.runs {
             let intent = run.inlinePresentationIntent ?? []
             var runFont = font
-            if intent.contains(.stronglyEmphasized) { runFont = NSFontManager.shared.convert(runFont, toHaveTrait: .boldFontMask) }
-            if intent.contains(.emphasized) { runFont = NSFontManager.shared.convert(runFont, toHaveTrait: .italicFontMask) }
+            if intent.contains(.stronglyEmphasized) { runFont = runFont.with(.bold) }
+            if intent.contains(.emphasized) { runFont = runFont.with(.italic) }
             var attributes: [NSAttributedString.Key: Any] = [.font: runFont, .foregroundColor: color, .paragraphStyle: paragraphStyle(lead: indent, hang: indent, before: 0)]
             if intent.contains(.code) {
                 attributes[.font] = nsMono(size: runFont.pointSize, bold: runFont.fontDescriptor.symbolicTraits.contains(.bold))
@@ -240,6 +344,12 @@ extension Theme {
         style.headIndent = hang
         style.paragraphSpacingBefore = before
         return style
+    }
+}
+
+private extension NSFont {
+    func with(_ trait: NSFontDescriptor.SymbolicTraits) -> NSFont {
+        NSFont(descriptor: fontDescriptor.withSymbolicTraits(fontDescriptor.symbolicTraits.union(trait)), size: pointSize) ?? self
     }
 }
 
@@ -375,20 +485,11 @@ private struct ProseText: NSViewRepresentable {
     func sizeThatFits(_ proposal: ProposedViewSize, nsView view: ProseTextView, context: Context) -> CGSize? {
         guard let container = view.textContainer, let layout = view.layoutManager else { return nil }
         let width = proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? .greatestFiniteMagnitude
-        let used = Self.layOut(container, layout, width: width)
-        let fitted = ceil(used.width)
-        guard fitted < width else { return CGSize(width: width, height: ceil(used.height)) }
-        let narrow = Self.layOut(container, layout, width: fitted)
-        if ceil(narrow.height) == ceil(used.height) || proposal.width?.isFinite != true { return CGSize(width: fitted, height: ceil(narrow.height)) }
-        Self.layOut(container, layout, width: width)
-        return CGSize(width: width, height: ceil(used.height))
-    }
-
-    @discardableResult
-    private static func layOut(_ container: NSTextContainer, _ layout: NSLayoutManager, width: CGFloat) -> NSRect {
-        container.containerSize = NSSize(width: width, height: .greatestFiniteMagnitude)
-        layout.ensureLayout(for: container)
-        return layout.usedRect(for: container)
+        let finite = proposal.width?.isFinite == true
+        if let size = ProseStore.fit(content, width: width, finite: finite) { return size }
+        let size = ProseStore.fitted(container, layout, width: width, finite: finite)
+        ProseStore.keep(size, for: content, width: width, finite: finite)
+        return size
     }
 }
 

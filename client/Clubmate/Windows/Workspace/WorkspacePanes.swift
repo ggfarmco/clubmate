@@ -13,6 +13,7 @@ struct SlotPane: View {
     @Environment(AppModel.self) private var app
     @Environment(\.theme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var transcripts = TranscriptHost()
 
     var body: some View {
         let launchKind = store.launchKind(slot)
@@ -27,25 +28,32 @@ struct SlotPane: View {
     }
 
     @ViewBuilder private var pane: some View {
-        if let view = store.slot(slot), !pending(view) {
-            SDUIView(node: view.tree, slot: slot, workspaceID: store.workspaceID, rev: view.rev, drafts: store.drafts, opens: { [store] in store.openNewSession() }) { [store, hold, sent] event in
-                await hold?.act()
-                let result = await store.send(event)
-                sent?(event)
-                if let hold { Task { await hold.acted() } }
-                return result
+        let view = store.slot(slot)
+        if slot.hasPrefix(AgentsSection.sessionViewPrefix) {
+            let shown = view.flatMap { pending($0) ? nil : $0 }
+            LoadingGate(key: slot, ready: shown != nil, probe: slot + ".loading") {
+                if let shown { tree(shown) }
             }
-            .equatable()
-            .environment(\.railKeys, store.dockKeys)
-            .environment(\.theme, (paneTheme ?? theme.interface(family: app.settings.paneFontFamily(fontKey), fallback: app.settings.paneFallbackFamily(fontKey), size: app.settings.paneFontSize(fontKey))).stepped(PaneFont.typeStep(slot: slot)))
-        } else if slot.hasPrefix(AgentsSection.sessionViewPrefix) {
-            ProgressView()
-                .controlSize(.small)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .testNode(slot + ".loading", role: "state", label: "loading")
+        } else if let view {
+            tree(view)
         } else {
             EmptyNodeView(text: "")
         }
+    }
+
+    private func tree(_ view: SlotView) -> some View {
+        SDUIView(node: view.tree, slot: slot, workspaceID: store.workspaceID, rev: view.rev, drafts: store.drafts, opens: { [store] in store.openNewSession() }) { [store, hold, sent] event in
+            await hold?.act()
+            let result = await store.send(event)
+            sent?(event)
+            if let hold { Task { await hold.acted() } }
+            return result
+        }
+        .equatable()
+        .environment(\.railKeys, store.dockKeys)
+        .environment(\.transcriptHost, transcripts)
+        .environment(\.transcriptStores, store.transcripts)
+        .environment(\.theme, (paneTheme ?? theme.interface(family: app.settings.paneFontFamily(fontKey), fallback: app.settings.paneFallbackFamily(fontKey), size: app.settings.paneFontSize(fontKey))).stepped(PaneFont.typeStep(slot: slot)))
     }
 
     private var fontKey: String {

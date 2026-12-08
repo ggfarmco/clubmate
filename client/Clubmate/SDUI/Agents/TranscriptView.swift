@@ -1,5 +1,4 @@
 import AppKit
-import os
 import SwiftUI
 
 import ClubmateKit
@@ -7,24 +6,35 @@ import ClubmateKit
 struct TranscriptNodeView: View {
     let node: SDUINode
 
-    @State private var position = ScrollPosition(edge: .bottom)
-    @State private var pinned = true
-    @State private var watchUntil = ContinuousClock.now + .seconds(3)
     @Environment(\.theme) private var theme
     @Environment(\.sduiDispatch) private var dispatch
     @Environment(\.composerDrafts) private var drafts
     @Environment(\.composerFocusSlot) private var focusSlot
     @Environment(\.focusRouter) private var router
     @Environment(\.agentsFocus) private var agentsFocus
+    @Environment(\.transcriptHost) private var paneHost
+    @Environment(\.transcriptStores) private var stores
     @FocusState private var focused: Bool
     @State private var inside = false
-    @State private var page = TranscriptPage()
     @State private var cursor: String?
     @State private var revealOwner = TranscriptRevealOwner()
+    @State private var shared = TranscriptRowShared()
+    @State private var ownHost = TranscriptHost()
+    @State private var ownStore = TranscriptStore(id: "")
     @Environment(\.paneFocus) private var panes
 
     private var column: AgentsColumn? { agentsFocus == nil ? nil : AgentsColumn(slot: focusSlot) }
     private var reading: Bool { column != nil && (focused || inside) }
+    private var host: TranscriptHost { paneHost ?? ownHost }
+
+    private var store: TranscriptStore {
+        guard let stores, let id = node.id else { return ownStore }
+        return stores.store(id)
+    }
+
+    private var list: TranscriptListView? {
+        host.made && host.list.shows(store) ? host.list : nil
+    }
 
     private var ownsFocus: Bool {
         guard let focused = drafts?.focused, let id = node.id else { return true }
@@ -51,136 +61,120 @@ struct TranscriptNodeView: View {
         TranscriptBlocks.blocks(node, folds: TranscriptFolding.folds, docked: docked)
     }
 
-    var body: some View {
-        let slack = theme.rowHeight
-        let items = node.transcriptItems()
-        let bar = TranscriptBar.shared.block
-        let fullDiff = node.fullDiffCard(focused: bar)
+    private var fullDiff: SDUINode? {
+        let store = store
+        _ = store.applied
+        if let bar = TranscriptBar.shared.block, let focused = node.transcriptChild(bar), focused.reviewsDiff { return focused }
+        return store.digest.fullDiff.flatMap(node.transcriptChild)
+    }
+
+    private var echoes: [TranscriptItem] {
         let echoes = drafts?.echoes.echoes(session: ComposerDrafts.session(of: node.id ?? "")) ?? []
-        ScrollView {
-            VStack(alignment: .leading, spacing: theme.gutter + theme.spacing.s) {
-                ForEach(items) { item in
-                    TranscriptItemView(item: item).equatable()
-                        .overlay(alignment: .leading) {
-                            if bar == item.id { BlockBar(id: item.id) }
-                        }
-                        .simultaneousGesture(TapGesture().onEnded { pick(item.id) })
-                }
-                ForEach(echoes) { echo in
-                    SDUINodeView(node: SDUINode(type: "message", id: echo.id, props: ["role": .string("user"), "text": .string(echo.text), "sending": .bool(true)])).equatable()
+        guard !echoes.isEmpty else { return [] }
+        return SDUINode(type: "transcript", children: echoes.map { SDUINode(type: "message", id: $0.id, props: ["role": .string("user"), "text": .string($0.text), "sending": .bool(true)]) }).transcriptItems()
+    }
+
+    var body: some View {
+        let store = store
+        let fullDiff = fullDiff
+        let asideQuote = asideQuote
+        let reached = reachedFromPrompt
+        TranscriptList(host: host, store: store, shared: shared, echoes: echoes, center: node.bool("center") == true)
+            .equatable()
+            .overlay {
+                if !store.ready {
+                    LoadingGate(key: store.id, ready: false, probe: (node.id ?? "transcript") + ".loading") { EmptyView() }
                 }
             }
-            .padding(.horizontal, theme.gutter * 2)
-            .padding(.vertical, theme.gutter + theme.spacing.s)
-            .environment(\.inTranscript, true)
-            .environment(\.transcriptReveal, TranscriptReveal(owner: revealOwner) { id in Motion.disclose { position.scrollTo(id: id, anchor: .center) } })
-        }
-        .scrollPosition($position)
-        .defaultScrollAnchor(.bottom)
-        .defaultScrollAnchor(node.bool("center") == true ? .center : .bottom, for: .alignment)
-        .onScrollGeometryChange(for: TranscriptScroll.self) { geometry in
-            TranscriptScroll(offset: geometry.contentOffset.y, pinned: geometry.contentOffset.y + geometry.containerSize.height >= geometry.contentSize.height - slack)
-        } action: { _, scroll in
-            if pinned != scroll.pinned { pinned = scroll.pinned }
-            if let id = node.id { TranscriptScroll.saved[id] = scroll }
-        }
-        .onScrollGeometryChange(for: TranscriptFit.self) { geometry in
-            TranscriptFit(container: geometry.containerSize.height, pinned: geometry.contentOffset.y + geometry.containerSize.height >= geometry.contentSize.height - slack)
-        } action: { old, new in
-            guard new.container < old.container, old.pinned else { return }
-            pinned = true
-            position.scrollTo(edge: .bottom)
-        }
-        .onScrollGeometryChange(for: TranscriptGeometry.self) { geometry in
-            TranscriptGeometry(offset: geometry.contentOffset.y, content: geometry.contentSize.height, container: geometry.containerSize.height)
-        } action: { _, geometry in
-            page.geometry = geometry
-            guard watching || geometry.pastEnd else { return }
-            transcriptLog.notice("geometry \(node.id ?? "", privacy: .public) offset=\(geometry.offset, format: .fixed(precision: 0)) content=\(geometry.content, format: .fixed(precision: 0)) container=\(geometry.container, format: .fixed(precision: 0)) pastEnd=\(geometry.pastEnd)")
-        }
-        .onChange(of: node.children) { old, _ in
-            if watching { transcriptLog.notice("children \(node.id ?? "", privacy: .public) items=\(items.count) pinned=\(pinned)") }
-            ToolExpansion.shared.prune(node)
-            MessageExpansion.shared.prune(node)
-            guard follow(from: old) else { return }
-            if pinned { position.scrollTo(edge: .bottom) }
-        }
-        .onChange(of: echoes.count) { old, new in
-            guard new > old else { return }
-            pinned = true
-            position.scrollTo(edge: .bottom)
-        }
-        .onChange(of: ToolExpansion.shared.opened) { _, opened in
-            guard let opened, let last = items.last, last.contains(opened) else { return }
-            Task { Motion.disclose { position.scrollTo(edge: .bottom) } }
-        }
-        .onChange(of: TranscriptAnchor(node)) {
-            scrollToAnchor()
-        }
-        .onAppear {
-            watchUntil = .now + .seconds(3)
-            let saved = node.id.flatMap { TranscriptScroll.saved[$0] }
-            let savedOffset = saved?.offset ?? 0
-            transcriptLog.notice("appear \(node.id ?? "", privacy: .public) items=\(items.count) savedPinned=\(saved?.pinned ?? true) savedOffset=\(savedOffset, format: .fixed(precision: 0))")
-            if scrollToAnchor() { return }
-            guard let saved, !saved.pinned else { return }
-            pinned = false
-            position.scrollTo(y: saved.offset)
-        }
-        .onDisappear {
-            transcriptLog.notice("disappear \(node.id ?? "", privacy: .public)")
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .clipped()
-        .environment(\.fullDiffCard, fullDiff?.id)
-        .environment(\.asideQuote, asideQuote)
-        .keyMonitor(active: asideQuote != nil) { event in
-            guard let asideQuote, AsideKey.matches(event) else { return false }
-            if let prose = NSApp.keyWindow?.firstResponder as? ProseTextView, prose.askAside == nil { return false }
-            guard ownsFocus else { return false }
-            if let prose = NSApp.keyWindow?.firstResponder as? ProseTextView, let ask = prose.askAside, let quote = prose.selectedQuote {
-                ask(quote)
+            .onChange(of: TranscriptInput(node: node, theme: TranscriptRowPreparer(theme: theme).key), initial: true) {
+                submit()
+            }
+            .onChange(of: store.applied) {
+                applied()
+            }
+            .onChange(of: ToolExpansion.shared.opened) { _, opened in
+                guard let opened, let last = store.rows.last, last.item.contains(opened) else { return }
+                list?.bottom()
+            }
+            .onChange(of: fullDiff?.id, initial: true) { shared.fullDiff = fullDiff?.id }
+            .onChange(of: asideQuote, initial: true) { shared.asideQuote = asideQuote }
+            .onChange(of: reached, initial: true) { shared.offerFromPrompt = reached }
+            .onAppear {
+                bind()
+                stores?.show(store.id)
+                if store.ready { scrollToAnchor() }
+            }
+            .onDisappear {
+                stores?.hide(store.id)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .clipped()
+            .keyMonitor(active: asideQuote != nil) { event in
+                guard let asideQuote, AsideKey.matches(event) else { return false }
+                if let prose = NSApp.keyWindow?.firstResponder as? ProseTextView, prose.askAside == nil { return false }
+                guard ownsFocus else { return false }
+                if let prose = NSApp.keyWindow?.firstResponder as? ProseTextView, let ask = prose.askAside, let quote = prose.selectedQuote {
+                    ask(quote)
+                    return true
+                }
+                if reading, let cursor, let block = node.transcriptChild(cursor), block.type == "message", block.messageRole == .agent, let text = block.string("text") {
+                    asideQuote.ask(block, text)
+                    return true
+                }
+                guard let last = node.lastAgentMessage, let text = last.string("text") else { return false }
+                asideQuote.ask(last, text)
                 return true
             }
-            if reading, let cursor, let block = node.transcriptChild(cursor), block.type == "message", block.messageRole == .agent, let text = block.string("text") {
-                asideQuote.ask(block, text)
+            .keyMonitor(active: fullDiff != nil) { event in
+                guard let fullDiff, let review = fullDiff.cardActions().first(where: { $0.action == "review" }), FullDiffKey.matches(event) else { return false }
+                dispatch(fullDiff, .named(review.action, review.value))
                 return true
             }
-            guard let last = node.lastAgentMessage, let text = last.string("text") else { return false }
-            asideQuote.ask(last, text)
-            return true
+            .focusable(column != nil)
+            .focusEffectDisabled()
+            .focused($focused)
+            .overlay(alignment: .leading) {
+                if reading { theme.accent.frame(width: 2).allowsHitTesting(false) }
+            }
+            .background {
+                if column != nil { ResponderInside { inside = $0 } }
+            }
+            .reportsFocus(.transcript, reading, slot: focusSlot)
+            .keyMonitor(active: reading, fallback: true, handle: read)
+            .keyMonitor(active: reading, handle: copy)
+            .onFocusPending(router, initial: true) {
+                guard let column, router?.take((focusSlot ?? column.slot) + AgentsKeys.transcriptSuffix) == true else { return }
+                focused = true
+            }
+            .onChange(of: reading, initial: true) { _, reading in
+                if reading, cursor == nil || !blocks.contains(where: { $0.id == cursor }) { cursor = TranscriptCursor.landing(blocks) }
+                if !reading { panes?.whichKey = nil }
+                showBar()
+            }
+            .onChange(of: cursor) { showBar() }
+            .onDisappear {
+                if TranscriptBar.shared.block == cursor { TranscriptBar.shared.block = nil }
+            }
+    }
+
+    private func bind() {
+        shared.pick = { id in pick(id) }
+        shared.follows = { old in follow(from: old?.children ?? []) }
+        shared.reveal = TranscriptReveal(owner: revealOwner) { [host, store] id in
+            guard host.made, host.list.shows(store) else { return }
+            host.list.reveal(id, .center)
         }
-        .keyMonitor(active: fullDiff != nil) { event in
-            guard let fullDiff, let review = fullDiff.cardActions().first(where: { $0.action == "review" }), FullDiffKey.matches(event) else { return false }
-            dispatch(fullDiff, .named(review.action, review.value))
-            return true
-        }
-        .focusable(column != nil)
-        .focusEffectDisabled()
-        .focused($focused)
-        .overlay(alignment: .leading) {
-            if reading { theme.accent.frame(width: 2).allowsHitTesting(false) }
-        }
-        .background {
-            if column != nil { ResponderInside { inside = $0 } }
-        }
-        .environment(\.offerFromPrompt, reachedFromPrompt)
-        .reportsFocus(.transcript, reading, slot: focusSlot)
-        .keyMonitor(active: reading, fallback: true, handle: read)
-        .keyMonitor(active: reading, handle: copy)
-        .onFocusPending(router, initial: true) {
-            guard let column, router?.take((focusSlot ?? column.slot) + AgentsKeys.transcriptSuffix) == true else { return }
-            focused = true
-        }
-        .onChange(of: reading, initial: true) { _, reading in
-            if reading, cursor == nil || !blocks.contains(where: { $0.id == cursor }) { cursor = TranscriptCursor.landing(blocks) }
-            if !reading { panes?.whichKey = nil }
-            showBar()
-        }
-        .onChange(of: cursor) { showBar() }
-        .onDisappear {
-            if TranscriptBar.shared.block == cursor { TranscriptBar.shared.block = nil }
-        }
+    }
+
+    private func submit() {
+        bind()
+        store.submit(node, width: host.made ? host.list.rowWidth : 0, preparer: TranscriptRowPreparer(theme: theme))
+    }
+
+    private func applied() {
+        ToolExpansion.shared.prune(node)
+        MessageExpansion.shared.prune(node)
+        scrollToAnchor()
     }
 
     private func showBar() {
@@ -239,24 +233,18 @@ struct TranscriptNodeView: View {
             }
         case .top(let id, let earlier):
             if let earlier, let button = node.transcriptChild(earlier) { dispatch(button, .click) }
-            pinned = false
             cursor = id
-            position.scrollTo(id: scrollTarget(id), anchor: .top)
+            list?.reveal(id, .top)
         case .bottom(let id):
             cursor = id
-            pinned = true
-            position.scrollTo(edge: .bottom)
+            list?.bottom()
         }
     }
 
     private func reveal(_ id: String) {
         cursor = id
         guard id != docked?.id else { return }
-        position.scrollTo(id: scrollTarget(id))
-    }
-
-    private func scrollTarget(_ id: String) -> String {
-        node.transcriptItems().first { $0.contains(id) }?.id ?? id
+        list?.reveal(id, .nearest)
     }
 
     private func chord(_ chord: TranscriptChord?, column: AgentsColumn, focus: AgentsFocus) {
@@ -290,9 +278,7 @@ struct TranscriptNodeView: View {
         switch key {
         case .type: agentsFocus.apply(.focus(.composer(column)))
         case .page(let delta):
-            let geometry = page.geometry
-            let end = max(geometry.content - geometry.container, 0)
-            position.scrollTo(y: min(max(geometry.offset + CGFloat(delta) * geometry.container * 0.9, 0), end))
+            list?.page(delta)
         case .step(let move):
             step(move, column: column)
         case .leader:
@@ -303,24 +289,21 @@ struct TranscriptNodeView: View {
         return true
     }
 
-    private var watching: Bool {
-        ContinuousClock.now < watchUntil
-    }
-
-    @discardableResult
-    private func scrollToAnchor() -> Bool {
-        guard let id = node.id else { return false }
+    private func scrollToAnchor() {
+        let store = store
         guard let anchor = TranscriptAnchor(node) else {
-            TranscriptScroll.anchors[id] = nil
-            return false
+            store.anchorSeen = nil
+            return
         }
-        guard TranscriptScroll.anchors[id] != anchor else { return false }
-        TranscriptScroll.anchors[id] = anchor
-        pinned = false
-        let target = node.transcriptItems().first { $0.contains(anchor.id) }?.id ?? anchor.id
-        Task { position.scrollTo(id: target, anchor: .top) }
-        return true
+        let key = "\(anchor.id)#\(anchor.rev)"
+        guard store.anchorSeen != key, list?.reveal(anchor.id, .top) == true else { return }
+        store.anchorSeen = key
     }
+}
+
+private struct TranscriptInput: Equatable {
+    let node: SDUINode
+    let theme: String
 }
 
 final class TranscriptRevealOwner {}
@@ -338,7 +321,7 @@ extension EnvironmentValues {
     @Entry var transcriptReveal: TranscriptReveal?
 }
 
-private struct TranscriptItemView: View, Equatable {
+struct TranscriptItemView: View, Equatable {
     let item: TranscriptItem
 
     nonisolated static func == (lhs: TranscriptItemView, rhs: TranscriptItemView) -> Bool {
@@ -346,6 +329,7 @@ private struct TranscriptItemView: View, Equatable {
     }
 
     var body: some View {
+        let _ = TranscriptCounters.bodies += 1
         switch item {
         case let .node(child): SDUINodeView(node: child.node).equatable()
         case let .action(child): ToolActionLine(id: child.id, node: child.node, expanded: ToolExpansion.shared.state.isExpanded(card: child.id)).equatable()
@@ -359,35 +343,6 @@ extension TranscriptItem {
         if case let .actions(_, cards) = self, cards.contains(where: { $0.id == id }) { return true }
         return self.id == id
     }
-}
-
-private let transcriptLog = Logger(subsystem: Diagnostics.logSubsystem, category: "transcript")
-
-private struct TranscriptGeometry: Equatable {
-    let offset: CGFloat
-    let content: CGFloat
-    let container: CGFloat
-
-    var pastEnd: Bool {
-        content > container && offset > content - container + 1
-    }
-}
-
-private final class TranscriptPage {
-    var geometry = TranscriptGeometry(offset: 0, content: 0, container: 0)
-}
-
-private struct TranscriptFit: Equatable {
-    let container: CGFloat
-    let pinned: Bool
-}
-
-private struct TranscriptScroll: Equatable {
-    let offset: CGFloat
-    let pinned: Bool
-
-    @MainActor static var saved = RecentCache<String, TranscriptScroll>(limit: 32)
-    @MainActor static var anchors = RecentCache<String, TranscriptAnchor>(limit: 32)
 }
 
 private struct TranscriptAnchor: Equatable {
@@ -417,13 +372,6 @@ enum AsideKey {
     static func matches(_ event: NSEvent) -> Bool {
         let flags = event.modifierFlags.intersection([.command, .control, .option, .shift])
         return flags == .command && event.charactersIgnoringModifiers == character
-    }
-}
-
-extension SDUINode {
-    var lastAgentMessage: SDUINode? {
-        if type == "message", string("role") == "agent" { return self }
-        return children.reversed().lazy.compactMap(\.lastAgentMessage).first
     }
 }
 

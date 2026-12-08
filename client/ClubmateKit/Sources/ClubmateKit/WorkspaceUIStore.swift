@@ -134,6 +134,8 @@ public final class WorkspaceUIStore {
     @ObservationIgnored private var epoch = 0
     @ObservationIgnored private var revs: [String: Int64] = [:]
     @ObservationIgnored private var cells: [String: SlotCell] = [:]
+    @ObservationIgnored private var kept = SlotViewCache()
+    @ObservationIgnored public let transcripts = TranscriptStores()
     @ObservationIgnored private var listener: Task<Void, Never>?
     @ObservationIgnored private var pluginWatch: Task<Void, Never>?
     @ObservationIgnored private var saving: Task<Void, Never>?
@@ -617,6 +619,9 @@ public final class WorkspaceUIStore {
         }
         guard notification.subscription == subscription else { return }
         let message = await UIMessage.decode(notification)
+        if let hold = TestMode.slotHold, case .view(let params, _) = message, let slot = params.view?.slot, SlotViewCache.keeps(slot), params.view?.removed != true {
+            try? await Task.sleep(for: .seconds(hold))
+        }
         guard generation == self.generation else { return }
         if route(message) { await recover() }
     }
@@ -766,16 +771,18 @@ public final class WorkspaceUIStore {
 
     private func replace(with views: [SlotView]) {
         let mine = Dictionary(views.filter { $0.workspaceId == workspaceID }.map { ($0.slot, $0) }) { _, last in last }
-        for name in cells.keys where mine[name] == nil { cell(name).set(nil) }
+        for name in cells.keys where mine[name] == nil { drop(name) }
         for (name, view) in mine { store(view, in: name) }
         revs = mine.mapValues(\.rev)
     }
 
     private func apply(_ update: SlotUpdate) -> Bool {
         guard update.workspaceId == workspaceID, update.rev > revs[update.slot] ?? 0 else { return true }
+        let state = TranscriptSignposts.signposter.beginInterval("slot.apply")
+        defer { TranscriptSignposts.signposter.endInterval("slot.apply", state) }
         if update.removed == true {
             revs[update.slot] = update.rev
-            cell(update.slot).set(nil)
+            drop(update.slot)
             return true
         }
         guard let view = update.view(over: cells[update.slot]?.view) else { return false }
@@ -784,8 +791,35 @@ public final class WorkspaceUIStore {
         return true
     }
 
+    private func drop(_ name: String) {
+        guard SlotViewCache.keeps(name), let view = cells[name]?.view else {
+            cells[name]?.set(nil)
+            return
+        }
+        guard !kept.holds(name) else { return }
+        kept.keep(name)
+        let tree = view.tree
+        Task { [weak self] in
+            let bytes = await Self.bytes(of: tree)
+            guard let self else { return }
+            for old in self.kept.cost(name, bytes: bytes) {
+                self.cells[old]?.set(nil)
+                self.transcripts.drop(Self.transcript(ofSlot: old))
+            }
+        }
+    }
+
+    @concurrent private static func bytes(of tree: SDUINode) async -> Int {
+        tree.approximateBytes
+    }
+
+    static func transcript(ofSlot name: String) -> String {
+        name.dropFirst(AgentsSection.sessionViewPrefix.count) + "/transcript"
+    }
+
     private func store(_ view: SlotView, in name: String) {
         let cell = cell(name)
+        kept.fresh(name)
         if popupSlots.contains(name), Popups.isOpen(view), cell.view.map(Popups.isOpen) != true {
             popupOrder.removeAll { $0 == name }
             popupOrder.append(name)
@@ -1420,6 +1454,8 @@ private enum UIMessage: Sendable {
     }
 
     @concurrent static func decode(_ notification: RPCNotification) async -> UIMessage {
+        let state = TranscriptSignposts.signposter.beginInterval("slot.decode")
+        defer { TranscriptSignposts.signposter.endInterval("slot.decode", state) }
         switch notification.method {
         case "ui.focus":
             return (try? notification.decodeParams(UIFocusNotification.self)).map { .focus($0) } ?? .ignored

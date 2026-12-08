@@ -39,18 +39,7 @@ func localStateFirst(samples []latencySample) bool {
 func TestAPickedSessionAndANewSessionShowBeforeThePluginAnswers(t *testing.T) {
 	in := start(t, "macui-latency", permissionScript)
 	in.focusPlugin("agents", "agents.sidebar")
-	spawn := func(prompt string) string {
-		var spawned struct {
-			Session string `json:"session"`
-		}
-		in.json(&spawned, "agent", "spawn", prompt)
-		require.NotEmpty(t, spawned.Session)
-		in.eventually(prompt+" is done", func() bool {
-			return slices.ContainsFunc(in.sessions(), func(s session) bool { return s.ID == spawned.Session && s.Status == "done" })
-		})
-		return spawned.Session
-	}
-	first, second := spawn("Hello"), spawn("Hello again")
+	first, second := in.spawnDone("Hello"), in.spawnDone("Hello again")
 	in.pointer("click", "sessions#"+first)
 	in.eventually("the first session shows", func() bool { return in.snapshot().main().partOf("agents:session/"+first) != nil })
 	in.latency()
