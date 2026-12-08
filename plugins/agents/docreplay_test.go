@@ -61,17 +61,20 @@ func TestReplayErrorKeepsTheDocOnlyWhenDocsMayBeBack(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {
 		err  error
+		mode string
 		kept bool
 	}{
-		"timeout":            {context.DeadlineExceeded, false},
-		"outcome unknown":    {rpcError(contract.CodePluginUnavailable, contract.ReasonUnknown), false},
-		"workspace gone":     {rpcError(codeNotFound, contract.ReasonStale), false},
-		"command not loaded": {rpcError(codeNotFound, ""), true},
+		"timeout":            {context.DeadlineExceeded, docGateOpen, true},
+		"timed-out present":  {context.DeadlineExceeded, docGatePresent, false},
+		"outcome unknown":    {rpcError(contract.CodePluginUnavailable, contract.ReasonUnknown), docGateOpen, false},
+		"workspace gone":     {rpcError(codeNotFound, contract.ReasonStale), docGateOpen, false},
+		"command not loaded": {rpcError(codeNotFound, ""), docGateOpen, true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			rec := record{ID: "s1", Workspace: "ws", Status: statusDone, GatedDocs: []gatedDoc{{Workspace: "ws", For: "s1", Path: "/r/a.md", Mode: docGateOpen}}}
+			rec := record{ID: "s1", Workspace: "ws", Status: statusDone, GatedDocs: []gatedDoc{{Workspace: "ws", For: "s1", Path: "/r/a.md", Mode: tc.mode}}}
 			a, s, calls := replayApp(t, rec, func(context.Context) error { return tc.err })
+			a.docRetry = time.Hour
 
 			a.settleGatedDocs(s)
 
@@ -82,6 +85,35 @@ func TestReplayErrorKeepsTheDocOnlyWhenDocsMayBeBack(t *testing.T) {
 			testutil.Eventually(t, func() bool { return calls.Load() == 1 && !replaying(s) && queuedDocs(s) == want }, 10*time.Second)
 		})
 	}
+}
+
+func TestADocThatDidNotShowIsTriedAgain(t *testing.T) {
+	t.Parallel()
+	rec := record{ID: "s1", Workspace: "ws", Status: statusDone, GatedDocs: []gatedDoc{{Workspace: "ws", For: "s1", Path: "/r/a.md", Mode: docGateOpen}}}
+	var tries atomic.Int32
+	a, s, calls := replayApp(t, rec, func(context.Context) error {
+		if tries.Add(1) == 1 {
+			return context.DeadlineExceeded
+		}
+		return nil
+	})
+	a.docRetry = 10 * time.Millisecond
+
+	a.settleGatedDocs(s)
+
+	testutil.Eventually(t, func() bool { return calls.Load() == 2 && !replaying(s) && queuedDocs(s) == 0 }, 3*time.Second)
+}
+
+func TestAPlainNotFoundIsNotTriedOnATimer(t *testing.T) {
+	t.Parallel()
+	rec := record{ID: "s1", Workspace: "ws", Status: statusDone, GatedDocs: []gatedDoc{{Workspace: "ws", For: "s1", Path: "/r/a.md", Mode: docGateOpen}}}
+	a, s, calls := replayApp(t, rec, func(context.Context) error { return rpcError(codeNotFound, "") })
+	a.docRetry = 10 * time.Millisecond
+
+	a.settleGatedDocs(s)
+
+	testutil.Eventually(t, func() bool { return calls.Load() == 1 && !replaying(s) && queuedDocs(s) == 1 }, time.Second)
+	testutil.Never(t, func() bool { return calls.Load() > 1 }, 300*time.Millisecond)
 }
 
 func TestDocQueuedAgainDuringItsReplayIsKept(t *testing.T) {
@@ -130,6 +162,7 @@ func TestPlainNotFoundDropsTheDocAfterFiveTries(t *testing.T) {
 	t.Parallel()
 	rec := record{ID: "s1", Workspace: "ws", Status: statusDone, GatedDocs: []gatedDoc{{Workspace: "ws", For: "s1", Path: "/r/a.md", Mode: docGateOpen}}}
 	a, s, calls := replayApp(t, rec, func(context.Context) error { return rpcError(codeNotFound, "") })
+	a.docRetry = time.Hour
 
 	for i := int32(1); i <= maxDocMisses; i++ {
 		a.settleGatedDocs(s)
@@ -221,6 +254,7 @@ func TestLaterDocStaysInTheChipWhenItsReplayFails(t *testing.T) {
 	}{
 		"docs plugin down":   {rpcError(contract.CodePluginUnavailable, ""), 0},
 		"command not loaded": {rpcError(codeNotFound, ""), 1},
+		"the call was slow":  {context.DeadlineExceeded, 1},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
