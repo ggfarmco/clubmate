@@ -39,7 +39,7 @@ final class PaletteTests: XCTestCase {
             "separator": .separator, "label": .label, "tertiarySystemFill": .tertiarySystemFill,
         ]
         let file = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appending(path: "design/tokens/roles.json")
+            .appending(path: "design/system/tokens/roles.json")
         let source = try JSONDecoder().decode(Source.self, from: Data(contentsOf: file))
         let roles = source.phone
         func value(_ role: Role, _ style: UIUserInterfaceStyle) throws -> [Int] {

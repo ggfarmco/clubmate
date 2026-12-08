@@ -90,4 +90,4 @@ Switch 26×16 (knob 12; on: accent); select button 24 tall, surface-2, border-st
 2. The fixed macOS key list was written by the designer; the build checks it against the app's menu (`ClubmateKit/Shortcuts.swift`, `AppShortcuts.groups`) before it locks a key.
 3. Rebinding is a Mac Settings feature; the Companion's iPad hardware keys were not part of the brief and stay fixed.
 4. Made-up examples on the boards: Cron rows, the three changed keys, "voice 0.1.0" and "vscode 0.1.0".
-5. The new window pattern (settings sidebar, page header, label column, key cap button) goes into `.claude/skills/clubmate-ui/references/design-language.md` as a named step of the build; board `Mac-Settings-Remote` in `design/language/source/` is replaced by `final-ThisMac` (backlog #133).
+5. The new window pattern (settings sidebar, page header, label column, key cap button) goes into `.claude/skills/clubmate-ui/references/design-language.md` as a named step of the build; board `Mac-Settings-Remote` in `design/system/language/source/` is replaced by `final-ThisMac` (backlog #133).

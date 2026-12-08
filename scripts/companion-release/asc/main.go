@@ -38,7 +38,7 @@ func run(ctx context.Context, args []string, w io.Writer) error {
 	flags := flag.NewFlagSet("asc", flag.ContinueOnError)
 	flags.Usage = func() { fmt.Fprint(flags.Output(), usage) }
 	storePath := flags.String("store", "scripts/companion-release/store.json", "store texts")
-	shotsDir := flags.String("shots", "design/app-store/screenshots", "screenshot folder with iphone/ and ipad/")
+	shotsDir := flags.String("shots", "scripts/companion-release/screenshots", "screenshot folder with iphone/ and ipad/")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}

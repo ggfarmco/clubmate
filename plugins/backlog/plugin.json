@@ -462,7 +462,7 @@
                   "ref"
                 ]
               },
-              "description": "Attachments, e.g. [{\"kind\": \"file\", \"ref\": \"design/check/fix-list.md\"}], at most 20. On update the list replaces them ([] clears). Start agent passes them to the session."
+              "description": "Attachments, e.g. [{\"kind\": \"file\", \"ref\": \"design/system/check/fix-list.md\"}], at most 20. On update the list replaces them ([] clears). Start agent passes them to the session."
             },
             "status": {
               "type": "string",
@@ -721,7 +721,7 @@
                   "ref"
                 ]
               },
-              "description": "Attachments, e.g. [{\"kind\": \"file\", \"ref\": \"design/check/fix-list.md\"}], at most 20. On update the list replaces them ([] clears). Start agent passes them to the session."
+              "description": "Attachments, e.g. [{\"kind\": \"file\", \"ref\": \"design/system/check/fix-list.md\"}], at most 20. On update the list replaces them ([] clears). Start agent passes them to the session."
             },
             "status": {
               "type": "string",

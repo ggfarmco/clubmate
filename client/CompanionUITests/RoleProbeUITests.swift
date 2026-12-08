@@ -5,7 +5,7 @@ import XCTest
 final class RoleProbeUITests: XCTestCase {
     private static let client = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
     private static let fixtures = client.appending(path: "CompanionKit/Tests/CompanionKitTests/Fixtures").path()
-    private static let roles = client.deletingLastPathComponent().appending(path: "design/tokens/roles.json")
+    private static let roles = client.deletingLastPathComponent().appending(path: "design/system/tokens/roles.json")
     private static let pairLink = "clubmate://pair?v=1&c=ABCDEF&h=100.101.1.2&p=47622&id=mac-mock&n=Mac%20Studio&e=4000000000"
 
     private struct Stop {

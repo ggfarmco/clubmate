@@ -177,7 +177,7 @@ func TestAttachmentOpens(t *testing.T) {
 	}{
 		{Attachment{Kind: attachURL, Ref: "https://x.y/a"}, opensURL, ""},
 		{Attachment{Kind: attachArtifact, Ref: "https://claude.ai/artifact/1"}, opensURL, ""},
-		{Attachment{Kind: attachFile, Ref: "design/check/fix-list.md"}, opensDoc, "/r/design/check/fix-list.md"},
+		{Attachment{Kind: attachFile, Ref: "design/system/check/fix-list.md"}, opensDoc, "/r/design/system/check/fix-list.md"},
 		{Attachment{Kind: attachArtifact, Ref: "design/board.html"}, opensDoc, "/r/design/board.html"},
 		{Attachment{Kind: attachImage, Ref: "shots/missed-run.png"}, opensSystem, "/r/shots/missed-run.png"},
 		{Attachment{Kind: attachFile, Ref: "plugins/backlog/view.go"}, opensEditor, "/r/plugins/backlog/view.go"},
@@ -219,7 +219,7 @@ func TestPrimaryFollowsOwner(t *testing.T) {
 }
 
 func TestLinksAndAttachmentsSections(t *testing.T) {
-	task := &Task{ID: 1, Title: "a", Status: statusTodo, Links: []Link{{Kind: linkBlockedBy, Task: 8}}, Attachments: []Attachment{{Kind: attachFile, Ref: "design/check/fix-list.md"}}}
+	task := &Task{ID: 1, Title: "a", Status: statusTodo, Links: []Link{{Kind: linkBlockedBy, Task: 8}}, Attachments: []Attachment{{Kind: attachFile, Ref: "design/system/check/fix-list.md"}}}
 	main := mainView(task, detail{hasTasks: true, linked: map[int]Task{8: {ID: 8, Title: "Record missed runs", Status: statusDone}}, errs: map[string]string{linkField: "Bad link"}})
 	links, ok := findNode(main, linksNode)
 	require.True(t, ok)
@@ -234,7 +234,7 @@ func TestLinksAndAttachmentsSections(t *testing.T) {
 	assert.True(t, ok)
 	files, ok := findNode(main, attachNode)
 	require.True(t, ok)
-	assert.Equal(t, "design/check/fix-list.md", files.Props["items"].([]sdui.Item)[0].Label)
+	assert.Equal(t, "design/system/check/fix-list.md", files.Props["items"].([]sdui.Item)[0].Label)
 	_, ok = findNode(main, attachField)
 	assert.True(t, ok)
 	edit, _ := findNode(main, "edit")

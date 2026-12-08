@@ -1,0 +1,43 @@
+{
+ "title": "Dock name · round 1",
+ "fit": 1200,
+ "intro": [
+  "Claude Design, 7 Dec 2026. Problem: at the foot of the sidebar the workspace name is cut («taxono…») while a long gap sits between the last plugin slot and ⋯ More.",
+  "Designer's finding: moving the slots right (A) or the name after the slots (B) does not give the name more room. At 256 pt with 4 slots the name has only 67 pt (10 characters), so in A and B both taxonomy names show as «taxonomy-…». Only two things change the result: what gives way first (name or a slot) and where the cut goes (end or middle).",
+  "A · Name left, slots pushed right next to More: the gap goes away, the slot count stays as today, long names are still cut at the end.",
+  "B · Slots left, name after them next to the status line: the slots never move; the same room and the same cuts as A.",
+  "C · Name first, middle cut (designer's pick): a slot goes into More only when that shows the whole name; if the name still does not fit, all slots stay and the cut is in the middle («taxo…-2026»). Cost: the number of slots can change when you switch workspace. Keys ⌘1…⌘9 count the plugins in More too, so a plugin keeps its key."
+ ],
+ "boards": [
+  {
+   "file": "DN1-1-Compare-256.dc.html",
+   "w": 3394,
+   "title": "Compare at 256 pt: today, A, B, C",
+   "caption": "The three names and one case with 3 unread, side by side."
+  },
+  {
+   "file": "DN1-2-A-Name-Left.dc.html",
+   "w": 2682,
+   "title": "A · Name left, slots right · 200 / 256 / 320",
+   "caption": "Seven states each: three names, unread 3, 6 plugins, hover with tooltip, More open."
+  },
+  {
+   "file": "DN1-3-B-Slots-Left.dc.html",
+   "w": 2682,
+   "title": "B · Slots left, name after · 200 / 256 / 320",
+   "caption": "The slots stay at the left edge; the name sits next to the status line."
+  },
+  {
+   "file": "DN1-4-C-Name-First.dc.html",
+   "w": 2682,
+   "title": "C · Name first, middle cut · 200 / 256 / 320 (designer's pick)",
+   "caption": "A slot goes into More only when that shows the whole name; else a middle cut. Also C in the full 1280 window."
+  },
+  {
+   "file": "DN1-5-Rules.dc.html",
+   "w": 2640,
+   "title": "Rules and numbers",
+   "caption": "What gives way, cut mode, the width formula, the rule as code, the 256 pt row measured at 4×."
+  }
+ ]
+}

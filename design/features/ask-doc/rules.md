@@ -71,7 +71,7 @@ Checked against `docs/shortcuts.md` on 30 Nov: ⌘[ is already Back from a page 
 
 ## Round 2: figures in an HTML doc
 
-The user's ruling after round 1: "Я думаю что это должен быть какой-то html а не только маркдаун. В идеале чтобы графики и схемы для объяснения прикладывал". All round 1 rulings stay. A figure is a chart (the agent gives the data, Clubmate draws it), a diagram (mermaid) or an inline SVG drawing. The format and the security rule: `design/ask-doc-brief/concept.md` § Round 2: HTML. The example has Figure 1, a diagram "What #212 changes when GitHub answers 429", above question 1, and Figure 2, a chart "Syncs that failed on 429 · last 4 weeks", above question 4; the two comments are on the diff and on Figure 2.
+The user's ruling after round 1: "Я думаю что это должен быть какой-то html а не только маркдаун. В идеале чтобы графики и схемы для объяснения прикладывал". All round 1 rulings stay. A figure is a chart (the agent gives the data, Clubmate draws it), a diagram (mermaid) or an inline SVG drawing. The format and the security rule: `design/features/ask-doc/concept.md` § Round 2: HTML. The example has Figure 1, a diagram "What #212 changes when GitHub answers 429", above question 1, and Figure 2, a chart "Syncs that failed on 429 · last 4 weeks", above question 4; the two comments are on the diff and on Figure 2.
 
 Token names are those of `cm.css`; in `Theme.swift`: `--ac-i` accentInk, `--t2` text2, `--t3` muted, `--bd` border, `--bd2` borderStrong, `--s2` surface2, `--fg` foreground.
 
@@ -137,14 +137,14 @@ Right as drawn: the session's back button and centred title with its state line,
 
 ### Differences from the designer's text, for the build
 
-- The designer asked "four tabs or three". This is not a decision: the Wiki tab shows only when the Mac offers a wiki (`design/companion-brief/README.md`, `-wiki YES`); the iPhone shots came from a fixture without one.
+- The designer asked "four tabs or three". This is not a decision: the Wiki tab shows only when the Mac offers a wiki (`design/system/companion/capture.md`, `-wiki YES`); the iPhone shots came from a fixture without one.
 - The bar above the composer follows the question card fold ruling (`design/features/question-card-fold/rules.md`). The Companion of build `76f97b831` still shows the older full card and has no peek or bar, so the shots do not show that bar.
 - "An edge swipe" as Back in the iPad detail column was not checked against today's app.
 - The status strip (24 pt) is blank on the iPad boards.
 
 ## Round 4: the ten changes and Ask aside
 
-The user, 1 Dec 2026, after the comparison with agterm's annotate-document page (`design/ask-doc-brief/agterm-compare.md` § 4): "Answers: Extras → Items 1–10; Round 2 → Ids now, round 2 next (Recommended)", "У нас сайд сессии уже есть кстати можно их использовать", "Ну и дизайнера спрашивай совета тоже". Claude Design drew the changes that have UI in the same chat, page Round 4, with 2 real test-app shots of today's aside as input (`design/ask-doc-brief/today/mac-aside-beside-dark.jpg`, `mac-aside-sendback-dark.jpg`; on the canvas as the board `Today-R4`). All rulings of rounds 1 to 3 stay, except those in § What round 4 replaces.
+The user, 1 Dec 2026, after the comparison with agterm's annotate-document page (`design/features/ask-doc/agterm-compare.md` § 4): "Answers: Extras → Items 1–10; Round 2 → Ids now, round 2 next (Recommended)", "У нас сайд сессии уже есть кстати можно их использовать", "Ну и дизайнера спрашивай совета тоже". Claude Design drew the changes that have UI in the same chat, page Round 4, with 2 real test-app shots of today's aside as input (`design/ask-doc-brief/today/mac-aside-beside-dark.jpg`, `mac-aside-sendback-dark.jpg`; on the canvas as the board `Today-R4`). All rulings of rounds 1 to 3 stay, except those in § What round 4 replaces.
 
 The example changes in two places: question 4 (Backport, multi-choice) has two options, "0.9.4" (recommended) and "0.8 LTS", because "None of these" replaces the agent's own "Main only"; and the typed diff is now the excerpt `sync/client.go:40`, so the two comments are "on sync/client.go:40" and "on Figure 2".
 

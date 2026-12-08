@@ -255,7 +255,7 @@ func run(root string) ([]string, error) {
 		}
 	}
 	if len(problems) > 0 {
-		return warnings, fmt.Errorf("raw colours or list chrome outside the role files:\n%s\nuse a role from design/tokens/roles.json, on the phone a list helper from App/ListColumn.swift, or add path<TAB>pattern<TAB>reason to %s; on the phone the accent is Color.accent, not .accentColor", strings.Join(problems, "\n"), allowPath)
+		return warnings, fmt.Errorf("raw colours or list chrome outside the role files:\n%s\nuse a role from design/system/tokens/roles.json, on the phone a list helper from App/ListColumn.swift, or add path<TAB>pattern<TAB>reason to %s; on the phone the accent is Color.accent, not .accentColor", strings.Join(problems, "\n"), allowPath)
 	}
 	return warnings, nil
 }

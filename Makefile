@@ -159,7 +159,7 @@ companion-ui-test:
 	xcrun simctl shutdown $$udid 2>/dev/null; \
 	xcrun simctl erase $$udid && xcrun simctl boot $$udid && xcrun simctl bootstatus $$udid >/dev/null && \
 	xcrun simctl spawn $$udid defaults write com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true && \
-	xcrun simctl addmedia $$udid design/companion-brief/screens/01-macs-dark.png && \
+	xcrun simctl addmedia $$udid scripts/fixtures/sim-photo.png && \
 	files="$$(xcrun simctl get_app_container $$udid com.apple.DocumentsApp groups | awk '/FileProvider.LocalStorage/ {print $$2}')/File Provider Storage" && \
 	mkdir -p "$$files" && printf 'PK\005\006' > "$$files/crash-logs.zip" && \
 	cd client && xcodegen generate --spec companion.yml && \

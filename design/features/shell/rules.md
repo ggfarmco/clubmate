@@ -192,7 +192,7 @@ The three board differences in "Known differences from the spec" above stay as l
 - After ⌘J from a session in the split, ⌘J back shows the main screen as it was.
 - Esc from the composer puts the transcript bar on the newest block, as today.
 - Two terminals: ⌥⌘T shows the one used last. The label that folds "N more" is "Show 4". Backlog's smallest width is drawn at 360 pt; the plugin sends the real one.
-- The drawer's shadow and scrim and the permission card's fill get new roles in `design/tokens/roles.json` when the shell is built (colour-token goal #1032).
+- The drawer's shadow and scrim and the permission card's fill get new roles in `design/system/tokens/roles.json` when the shell is built (colour-token goal #1032).
 
 ## Full screen (SI-1, SI-2; the user, 8 Dec 2026)
 
@@ -202,7 +202,7 @@ The three board differences in "Known differences from the spec" above stay as l
 
 ## Roles
 
-SF-5 maps the roles to `cm.css`: surface1–3 = `--s1`…`--s3`, border = `--bd`, borderStrong = `--bd2`, hover = `--hov`, pressed = `--prs`, selectedIdle = `--seli`, selected = `--sel`, toneBg = `--ac-bg`/`--ok-bg`/`--wa-bg`/`--er-bg`, toneBorder = `--*-bd`, faint = `--t4`, muted = `--t3`, text2 = `--t2`, ink = each tone's `-i`, on = `--on-ac`. Look: glass ground 60 % (80 % until 6 Dec 2026), opaque panes, 8 pt gap, 32 pt pane header; Mate dark and Mate light from `design/tokens/roles.json`.
+SF-5 maps the roles to `cm.css`: surface1–3 = `--s1`…`--s3`, border = `--bd`, borderStrong = `--bd2`, hover = `--hov`, pressed = `--prs`, selectedIdle = `--seli`, selected = `--sel`, toneBg = `--ac-bg`/`--ok-bg`/`--wa-bg`/`--er-bg`, toneBorder = `--*-bd`, faint = `--t4`, muted = `--t3`, text2 = `--t2`, ink = each tone's `-i`, on = `--on-ac`. Look: glass ground 60 % (80 % until 6 Dec 2026), opaque panes, 8 pt gap, 32 pt pane header; Mate dark and Mate light from `design/system/tokens/roles.json`.
 
 ## Dropped on the way
 
