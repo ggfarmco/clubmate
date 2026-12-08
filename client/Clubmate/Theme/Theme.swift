@@ -135,7 +135,7 @@ struct Theme: Sendable {
         let s: CGFloat = 3
         let m: CGFloat = 5
         let l: CGFloat = 8
-        let xl: CGFloat = 10
+        let xl: CGFloat = 14
     }
 
     var event: ThemeEvent? { terminal }

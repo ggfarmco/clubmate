@@ -44,7 +44,7 @@ struct LayoutView: View {
         }
         .padding(sheet ? theme.spacing.m : 0)
         .background {
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
+            RoundedRectangle(cornerRadius: theme.radius.xl + theme.spacing.m, style: .continuous)
                 .fill(theme.surface2)
                 .shadow(color: .black.opacity(0.35), radius: 16, y: 6)
                 .opacity(sheet ? 1 : 0)
