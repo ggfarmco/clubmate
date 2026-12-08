@@ -2034,7 +2034,7 @@ struct ComposerView: View {
                     if let suggestion = session?.suggestion, draft.isEmpty, attachments.isEmpty, blocked == nil {
                         SuggestedPrompt(text: suggestion) { draft = suggestion }
                     }
-                    if let caption = blocked ?? sizeCaption ?? ask?.caption ?? session?.composerCaption(stopInHeader: wide) {
+                    if let caption = blocked ?? sizeCaption ?? ask?.caption ?? session?.composerCaption {
                         Text(caption)
                             .font(.caption)
                             .foregroundStyle(Color.captionInk)

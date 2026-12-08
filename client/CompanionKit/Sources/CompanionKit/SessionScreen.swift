@@ -101,9 +101,8 @@ extension AgentSession {
         landing?.phoneHint?.nilIfEmpty
     }
 
-    public func composerCaption(stopInHeader: Bool = false) -> String? {
-        guard isTurnActive else { return nil }
-        return stopInHeader ? "Sends after the current turn" : "Sends after the current turn · Stop is in •••"
+    public var composerCaption: String? {
+        isTurnActive ? "Sends after the current turn" : nil
     }
 
     public var sendLabel: String {
