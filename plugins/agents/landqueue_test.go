@@ -98,6 +98,19 @@ func (q queueSetup) landerWith(t *testing.T, title, file, content, finish string
 	return queueLander{id: kid.Session, worktree: kid.Worktree, branch: branch}
 }
 
+func (q queueSetup) landerHeld(t *testing.T, title, file string) queueLander {
+	t.Helper()
+	branch := strings.ToLower(title)
+	var kid child
+	require.NoError(t, q.f.run(t, q.workspace, "agents.new", map[string]any{"title": title, "branch": branch, "prompt": "hold work", "finish": "merge"}, &kid))
+	testutil.Eventually(t, func() bool { return q.f.session(t, q.workspace, kid.Session).AgentSessionID != "" }, restartWait)
+	q.f.waitStatus(t, q.workspace, kid.Session, "running")
+	write(t, filepath.Join(kid.Worktree, file), title+"\n")
+	git(t, kid.Worktree, "add", ".")
+	git(t, kid.Worktree, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "work on "+file)
+	return queueLander{id: kid.Session, worktree: kid.Worktree, branch: branch}
+}
+
 func (q queueSetup) land(t *testing.T, l queueLander) error {
 	t.Helper()
 	return q.f.runAs(t, q.workspace, l.id, "git.land", map[string]any{"path": l.worktree, "message": "feat: " + l.branch}, nil)
@@ -388,7 +401,11 @@ func TestClosedHeadLeavesQueue(t *testing.T) {
 func TestQueuedTopLevelSessionStaysOpenUntilItLeavesTheQueue(t *testing.T) {
 	t.Parallel()
 	repo := newRepo(t)
-	script := []map[string]any{{"match": "Clubmate land review", "wait": filepath.Join(t.TempDir(), "release")}}
+	hold := filepath.Join(t.TempDir(), "hold")
+	script := []map[string]any{
+		{"match": "Clubmate land review", "wait": filepath.Join(t.TempDir(), "release")},
+		{"match": "hold work", "wait": hold},
+	}
 	after := testutil.Timeout(time.Second)
 	f := startEnv(t, []string{"CLUBMATE_AGENTS_CLOSE_AFTER=" + after.String()}, map[string]any{"prompt": script},
 		testutil.BuildPluginDir(t, "clubmate/plugins/git", "plugins/git/plugin.json"),
@@ -396,11 +413,13 @@ func TestQueuedTopLevelSessionStaysOpenUntilItLeavesTheQueue(t *testing.T) {
 		testutil.BuildPluginDir(t, "clubmate/plugins/triggers", "plugins/triggers/plugin.json"))
 	q := queueSetup{f: f, repo: repo, workspace: f.workspace(t, repo)}
 	require.NoError(t, f.run(t, q.workspace, "agents.gate-add", map[string]any{"repo": repo}, nil))
-	a := q.lander(t, "A", "x.go")
+	a := q.landerHeld(t, "A", "x.go")
 	require.ErrorContains(t, q.land(t, a), "review pending")
-	b := q.lander(t, "B", "y.go")
+	b := q.landerHeld(t, "B", "y.go")
 	require.ErrorContains(t, q.land(t, b), "queued")
 
+	write(t, hold, "go\n")
+	q.f.waitStatus(t, q.workspace, b.id, "done")
 	testutil.Never(t, func() bool { return f.session(t, q.workspace, b.id).Status == "closed" }, 3*after)
 
 	entry := q.queue(t).Entries[1]
