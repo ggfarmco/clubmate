@@ -1369,10 +1369,25 @@ func TestNvimActivityPerWorktree(t *testing.T) {
 
 func TestSuggestNvimOfRootStartedOrNot(t *testing.T) {
 	e, wt := startWorktreeEditor(t, setup{idle: true})
-	e.h.WaitActivities(t, e.workspaceID, "editor-nvim", restartWait, func(l []contract.Activity) bool { return len(l) > 0 })
+	listed := func(root string) {
+		e.h.WaitActivities(t, e.workspaceID, "editor-nvim", restartWait, func(l []contract.Activity) bool {
+			_, ok := testutil.FindActivity(l, "editor-nvim:"+root)
+			return ok
+		})
+	}
+	suggest := func(root string) []string {
+		var got map[string][]string
+		require.NoError(t, e.h.Client(t).Call(t.Context(), "activities.suggest", map[string]any{"workspace": e.workspaceID, "root": root}, &got))
+		return got["suggested"]
+	}
+	suggest(wt)
+	listed(wt)
+	assert.Equal(t, []string{"editor-nvim:" + wt}, suggest(wt))
 
-	var got map[string][]string
-	require.NoError(t, e.h.Client(t).Call(t.Context(), "activities.suggest", map[string]any{"workspace": e.workspaceID, "root": wt}, &got))
+	late := filepath.Join(filepath.Dir(wt), "late")
+	gitIn(t, e.top, "worktree", "add", "-q", late, "-b", "late")
+	suggest(late)
+	listed(late)
 
-	assert.Equal(t, []string{"editor-nvim:" + wt}, got["suggested"])
+	assert.Equal(t, []string{"editor-nvim:" + late}, suggest(late))
 }

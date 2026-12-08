@@ -102,11 +102,35 @@ func (a *app) publishActivities(ctx context.Context, h *pluginsdk.Host, workspac
 		logError("activities", err)
 		return
 	}
-	list := nvimActivities(h.PluginID(), worktreeRoots(ctx, w), a.host.Instances(workspaceID))
+	roots := worktreeRoots(ctx, w)
+	a.keepRoots(workspaceID, roots)
+	list := nvimActivities(h.PluginID(), roots, a.host.Instances(workspaceID))
 	if err := pluginsdk.PublishActivities(ctx, h, workspaceID, h.PluginID(), list); err != nil {
 		logError("activities", err)
 	}
 	a.renderSidebar(ctx, h, workspaceID, list)
+}
+
+func (a *app) keepRoots(workspaceID string, roots []worktreeRoot) {
+	a.rootsMu.Lock()
+	defer a.rootsMu.Unlock()
+	if a.roots == nil {
+		a.roots = map[string][]worktreeRoot{}
+	}
+	a.roots[workspaceID] = roots
+}
+
+func (a *app) keptRoots(workspaceID string) ([]worktreeRoot, bool) {
+	a.rootsMu.Lock()
+	defer a.rootsMu.Unlock()
+	roots, ok := a.roots[workspaceID]
+	return roots, ok
+}
+
+func (a *app) forgetRoots(workspaceID string) {
+	a.rootsMu.Lock()
+	defer a.rootsMu.Unlock()
+	delete(a.roots, workspaceID)
 }
 
 func (a *app) publishAllActivities(ctx context.Context, h *pluginsdk.Host) {
@@ -125,12 +149,19 @@ func (a *app) suggest(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.Comm
 	if err := json.Unmarshal(cmd.Args, &args); err != nil {
 		return nil, fmt.Errorf("suggest args: %w", err)
 	}
-	w, err := h.GetWorkspace(ctx, cmd.WorkspaceID)
-	if err != nil {
-		return nil, err
+	roots, kept := a.keptRoots(cmd.WorkspaceID)
+	if !kept {
+		w, err := h.GetWorkspace(ctx, cmd.WorkspaceID)
+		if err != nil {
+			return nil, err
+		}
+		roots = worktreeRoots(ctx, w)
 	}
 	root := gitrepo.Canonical(args.Root)
-	list := nvimActivities(h.PluginID(), worktreeRoots(ctx, w), a.host.Instances(cmd.WorkspaceID))
+	list := nvimActivities(h.PluginID(), roots, a.host.Instances(cmd.WorkspaceID))
+	if kept && args.Root != "" && !slices.ContainsFunc(list, func(act contract.Activity) bool { return gitrepo.Canonical(act.Root) == root }) {
+		go a.publishActivities(ctx, h, cmd.WorkspaceID)
+	}
 	return pluginsdk.Suggest(list, args, func(act contract.Activity) (string, int, bool) {
 		switch {
 		case args.Root != "" && gitrepo.Canonical(act.Root) == root:

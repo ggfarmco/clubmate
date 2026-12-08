@@ -1,9 +1,13 @@
 package main
 
 import (
+	"maps"
+	"os"
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestSessionBlocksFolder(t *testing.T) {
@@ -32,6 +36,18 @@ func TestSessionBlocksFolder(t *testing.T) {
 			assert.Equal(t, tt.want, s.blocksFolder())
 		})
 	}
+}
+
+func TestFolderCacheForgetsThePrimaryOfARemovedWorktree(t *testing.T) {
+	t.Parallel()
+	gone, kept := gitRepo(t), gitRepo(t)
+	var cache folderCache
+	cache.primaryOf(t.Context(), gone)
+	require.NoError(t, os.RemoveAll(gone))
+
+	cache.primaryOf(t.Context(), kept)
+
+	assert.Equal(t, []string{kept}, slices.Collect(maps.Keys(cache.primary)))
 }
 
 func TestWorkspacesWithClonesResumeOnce(t *testing.T) {

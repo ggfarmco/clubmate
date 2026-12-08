@@ -87,13 +87,12 @@ func (a *app) activitiesOf(ctx context.Context, workspaceID string) []contract.A
 		}
 		page(runPrefix+r.ID, cmp.Or(r.Title, r.Graph+" #"+strconv.Itoa(r.Number)), graphsIcon, state)
 	}
-	for _, d := range a.graphs.Definitions(ctx, workspaceID) {
+	for _, d := range a.graphs.Pages(ctx, workspaceID) {
 		page(graphPrefix+d.Name, cmp.Or(d.Title, d.Name), graphsIcon, contract.StateRunning)
 	}
-	if gates, err := a.gates(ctx); err == nil {
-		for _, g := range gates {
-			page(gatePrefix+g.ID, cmp.Or(g.Point, g.ID), gatesIcon, contract.StateRunning)
-		}
+	gates, _ := a.knownGates(ctx)
+	for _, g := range gates {
+		page(gatePrefix+g.ID, cmp.Or(g.Point, g.ID), gatesIcon, contract.StateRunning)
 	}
 	return out
 }

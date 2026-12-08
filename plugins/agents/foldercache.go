@@ -2,6 +2,11 @@ package main
 
 import (
 	"context"
+	"errors"
+	"io/fs"
+	"maps"
+	"os"
+	"path/filepath"
 	"sync"
 	"time"
 
@@ -111,6 +116,10 @@ func (c *folderCache) primaryOf(ctx context.Context, worktree string) string {
 	if c.primary == nil {
 		c.primary = map[string]string{}
 	}
+	maps.DeleteFunc(c.primary, func(tree, _ string) bool {
+		_, err := os.Lstat(filepath.Join(tree, ".git"))
+		return errors.Is(err, fs.ErrNotExist)
+	})
 	c.primary[top] = primary
 	return primary
 }

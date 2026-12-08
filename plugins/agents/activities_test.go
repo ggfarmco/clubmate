@@ -42,6 +42,32 @@ func TestActivitiesPublishedOnChange(t *testing.T) {
 	})
 }
 
+func TestGraphAndGatePagesFollowChanges(t *testing.T) {
+	t.Parallel()
+	f := start(t, map[string]any{})
+	repo := newRepo(t)
+	workspace := f.workspace(t, repo)
+	graph := func(title string) {
+		writeGraph(t, repo, "mine", `{"title":"`+title+`","nodes":[{"id":"a","prompt":"p","start":true}]}`)
+	}
+	pages := func(title string, gate string, gated bool) func([]contract.Activity) bool {
+		return func(l []contract.Activity) bool {
+			g, _ := testutil.FindActivity(l, "agents:page/graph:mine")
+			_, ok := testutil.FindActivity(l, "agents:page/gate:"+gate)
+			return g.Title == title && ok == gated
+		}
+	}
+	graph("One")
+	var added gateListed
+	require.NoError(t, f.run(t, workspace, "agents.gate-add", map[string]any{"repo": repo}, &added))
+	f.h.WaitActivities(t, workspace, "agents", wait, pages("One", added.ID, true))
+
+	graph("Renamed")
+	require.NoError(t, f.run(t, workspace, "agents.gate-delete", map[string]any{"id": added.ID}, nil))
+
+	f.h.WaitActivities(t, workspace, "agents", wait, pages("Renamed", added.ID, false))
+}
+
 func TestSuggestSessionsOfRootFirst(t *testing.T) {
 	t.Parallel()
 	f := start(t, map[string]any{})
