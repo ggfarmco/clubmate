@@ -463,11 +463,11 @@ func (a *app) startIn(ctx context.Context, ws string, args newArgs) error {
 	if err != nil {
 		return err
 	}
-	p := a.workspaceState(ws)
-	a.uiMu.Lock()
-	p.focusAfter = focusFresh
-	a.uiMu.Unlock()
-	return a.selectSession(ctx, ws, res.Session)
+	if err := a.selectSession(ctx, ws, res.Session); err != nil {
+		return err
+	}
+	a.focusNext(ws, focusFresh, res.Session)
+	return nil
 }
 
 func worktreeBadge(p pluginsdk.Workspace, worktree, branch string) *sdui.HeaderBadge {
