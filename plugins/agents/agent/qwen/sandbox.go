@@ -50,6 +50,12 @@ const Profile = `(version 1)
     (literal (param "GIT_WORKTREE_CONFIG"))
     (literal (param "GIT_COMMONDIR"))
     (literal (param "GIT_GITDIR"))
+    (literal (param "WORKTREE"))
+    (literal (param "GIT_DIR"))
+    (literal (param "QWEN_HOME"))
+    (subpath (param "GIT_MODULES"))
+    (subpath (param "GIT_WORKTREES"))
+    (subpath (param "NESTED_WORKTREES"))
     (regex (param "CONTROL"))
     (literal (param "QWEN_SETTINGS"))
     (subpath (param "QWEN_SKILLS"))
@@ -145,6 +151,10 @@ func (b Sandbox) Params() map[string]string {
 		ref = filepath.Join(b.Common, "refs", "heads", filepath.FromSlash(b.Branch))
 		log = filepath.Join(b.Common, "logs", "refs", "heads", filepath.FromSlash(b.Branch))
 	}
+	worktrees := detachedRef
+	if b.GitDir == b.Common {
+		worktrees = filepath.Join(b.Common, "worktrees")
+	}
 	return map[string]string{
 		"WORKTREE":            b.Worktree,
 		"GIT_DIR":             b.GitDir,
@@ -162,6 +172,9 @@ func (b Sandbox) Params() map[string]string {
 		"CONTROL":             "^" + regexp.QuoteMeta(b.Worktree) + "/(" + controlNames() + ")(/|$)",
 		"GIT_COMMONDIR":       filepath.Join(b.GitDir, "commondir"),
 		"GIT_GITDIR":          filepath.Join(b.GitDir, "gitdir"),
+		"GIT_MODULES":         filepath.Join(b.GitDir, "modules"),
+		"GIT_WORKTREES":       worktrees,
+		"NESTED_WORKTREES":    filepath.Join(b.Worktree, ".worktrees"),
 		"TMP":                 b.Tmp,
 		"QWEN_HOME":           b.QwenHome,
 		"QWEN_SETTINGS":       filepath.Join(b.QwenHome, "settings.json"),

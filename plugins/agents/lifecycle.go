@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/agent/qwen"
 	"clubmate/plugins/internal/gitrepo"
 )
 
@@ -197,7 +198,7 @@ func (a *app) closeSession(ctx context.Context, s *session, remove bool) *agentP
 }
 
 func (a *app) deleteSession(ctx context.Context, s *session, remote bool) error {
-	a.closeSession(ctx, s, remote)
+	p := a.closeSession(ctx, s, remote)
 	s.mu.Lock()
 	s.deleted = true
 	rec := s.rec
@@ -205,7 +206,7 @@ func (a *app) deleteSession(ctx context.Context, s *session, remote bool) error 
 	s.mu.Unlock()
 	a.texts.forget(logPath(a.stateDir, rec.ID))
 	a.usage.fold(rec.ID, spendParent(rec))
-	err = errors.Join(err, a.dropUploads(rec.ID))
+	err = errors.Join(err, a.dropUploads(rec.ID), a.dropHome(rec, p))
 	a.mu.Lock()
 	delete(a.sessions, rec.ID)
 	delete(a.dropped, rec.ID)
@@ -219,6 +220,16 @@ func (a *app) deleteSession(ctx context.Context, s *session, remote bool) error 
 	refsCtx, cancel := context.WithTimeout(context.Background(), refsTimeout)
 	defer cancel()
 	return errors.Join(err, a.deleteRefs(refsCtx, rec))
+}
+
+func (a *app) dropHome(rec record, p *agentProc) error {
+	if rec.Agent != qwen.ID {
+		return nil
+	}
+	if p != nil {
+		p.shutdown()
+	}
+	return qwen.RemoveHome(a.stateDir, rec.ID)
 }
 
 func (a *app) deleteRefs(ctx context.Context, rec record) error {
