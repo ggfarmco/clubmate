@@ -49,6 +49,7 @@ const (
 	goCacheDir    = "gocache"
 	GoCacheEnv    = "GOCACHE"
 	TestDirEnv    = "CLUBMATE_TEST_DIR"
+	WorktreeEnv   = "CLUBMATE_QWEN_WORKTREE"
 	testDirName   = "cmq"
 	localKey      = "local"
 	probeTimeout  = 3 * time.Second
@@ -68,7 +69,7 @@ var (
 	Allow      = []string{
 		"Bash(go test *)", "Bash(go vet *)", "Bash(go build *)", "Bash(gofmt *)", "Bash(make lint-tests)",
 		"Bash(git status)", "Bash(git status *)", "Bash(git diff)", "Bash(git diff *)", "Bash(git log)", "Bash(git log *)",
-		"Bash(git show *)", "Bash(git add *)", "Bash(git commit *)",
+		"Bash(git show *)", "Bash(git blame *)", "Bash(git add *)", "Bash(git commit *)",
 		"Bash(cd *)", "Bash(pwd)", "Bash(ls)", "Bash(ls *)", "Bash(cat *)", "Bash(cp *)", "Bash(head *)", "Bash(tail *)", "Bash(wc *)",
 		"Bash(grep *)", "Bash(rg *)", "Bash(sort)", "Bash(sort *)", "Bash(uniq)", "Bash(uniq *)", "Bash(echo *)", "Bash(unset *)",
 		"mcp__clubmate__agents_rename", "mcp__clubmate__backlog_get", "mcp__clubmate__wiki_search",
@@ -170,7 +171,7 @@ func (Agent) Launch(ctx context.Context, in agent.LaunchInput) (agent.Launch, er
 	if err := paths.CheckPrivate(testDir); err != nil {
 		return agent.Launch{}, err
 	}
-	env = append(agent.DropEnv(env, DefaultsEnv, HomeEnv, GoCacheEnv, TestDirEnv), DefaultsEnv+"="+defaults, HomeEnv+"="+home, GoCacheEnv+"="+cache, TestDirEnv+"="+testDir)
+	env = append(agent.DropEnv(env, DefaultsEnv, HomeEnv, GoCacheEnv, TestDirEnv, WorktreeEnv), DefaultsEnv+"="+defaults, HomeEnv+"="+home, GoCacheEnv+"="+cache, TestDirEnv+"="+testDir, WorktreeEnv+"="+in.Root)
 	if in.Command != "" {
 		return agent.Launch{Argv: []string{in.Command}, Env: env}, nil
 	}
@@ -260,8 +261,9 @@ func openAIVars(env []string) []string {
 
 func Defaults(hook string) map[string]any {
 	shell := map[string]any{"type": "command", "command": "node", "args": []string{hook}, "name": hookName, "timeout": hookTimeout}
+	onShell := []any{map[string]any{"matcher": shellTool, "hooks": []any{shell}}}
 	return map[string]any{
-		"hooks":       map[string]any{"PreToolUse": []any{map[string]any{"matcher": shellTool, "hooks": []any{shell}}}},
+		"hooks":       map[string]any{"PreToolUse": onShell, "PermissionRequest": onShell},
 		"model":       map[string]any{"generationConfig": map[string]any{"contextWindowSize": ContextWindow}},
 		"context":     map[string]any{"fileName": []string{"QWEN.md", "AGENTS.md", "CLAUDE.md"}},
 		"permissions": map[string]any{"allow": Allow, "deny": Deny},

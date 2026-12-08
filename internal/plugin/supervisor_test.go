@@ -127,6 +127,7 @@ func TestKillGroupRepeatsUntilTheGroupIsEmpty(t *testing.T) {
 }
 
 func TestStopDoesNotHangOnWedgedPlugin(t *testing.T) {
+	testutil.NeedPS(t)
 	t.Setenv("ECHO_WEDGE", "1")
 	h := testutil.NewHarness(t, plugin.WithBackoff(time.Minute))
 	sub, err := h.Bus.Subscribe("echo.ready", 0)
