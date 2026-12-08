@@ -1,0 +1,52 @@
+{
+ "title": "Tab model · final set · TMF-1…TMF-6",
+ "fit": 1400,
+ "intro": [
+  "Claude Design, 8 Dec 2026, Mac only. Canvas https://claude.ai/artifact/BaE8wtiAyzXbq1bWVPXYb3, page tm-final. Rules: rules.md. Concept, round 1 and the Fable review: ../../tab-model-brief/.",
+  "A tab is a desk: up to 4 parts and one scratch pad over them. Each thing lies on the desk once and stays in its place until you take it away. A click only brings a thing in front, or turns the page in a place of its own kind."
+ ],
+ "boards": [
+  {
+   "file": "TMF-1-Tab-Chip-Pad.dc.html",
+   "w": 2792,
+   "h": 2706,
+   "title": "TMF-1 · The tab chip with the pad: the pocket",
+   "caption": "15 chip states, state dots on dim tiles (16 pt tile: 5 pt dot), model marks at 16 pt, the give-way order and the worst case at 1280 and 800 (bar scroll: proposal, see rules.md), two full windows."
+  },
+  {
+   "file": "TMF-2-Where-A-Click-Goes.dc.html",
+   "w": 6624,
+   "h": 2201,
+   "title": "TMF-2 · Where a click goes",
+   "caption": "The order a–h with the new step e; frames for b, g, like over like, a drop, step e with a reading part and with an empty tab, gf to the pad; “Before” chips where the layer changes."
+  },
+  {
+   "file": "TMF-3-Close-And-Hide.dc.html",
+   "w": 5544,
+   "h": 2297,
+   "title": "TMF-3 · Close and hide",
+   "caption": "⌘W with the ⌘K note, ⌥⌘⌫ and its sheets, the part menus and × tooltips per kind, a crash, the kind × key table."
+  },
+  {
+   "file": "TMF-4-At-The-Limit.dc.html",
+   "w": 5544,
+   "h": 2116,
+   "title": "TMF-4 · At the limit",
+   "caption": "gf and ⌥⌘T refused at 4 parts, like over like still works, a drop, dim split buttons on every part."
+  },
+  {
+   "file": "TMF-5-Pad-Flows.dc.html",
+   "w": 5544,
+   "h": 4006,
+   "title": "TMF-5 · Pad flows",
+   "caption": "A click picks the layer, the tab keys bring a tab back as left, the empty pad part's list, ⌘W on the empty pad, header drags onto a pocket of the tab in front and of a tab not in front, 800 pt in Mate light."
+  },
+  {
+   "file": "TMF-6-Rules-Keys.dc.html",
+   "w": 3700,
+   "h": 1416,
+   "title": "TMF-6 · Rules and keys",
+   "caption": "The model sentence, rules 1–10, the order a–h, close and hide, the chip rules, every key with its mark."
+  }
+ ]
+}

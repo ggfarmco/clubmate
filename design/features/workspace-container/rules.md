@@ -1,5 +1,7 @@
 # Workspace container — rules (Claude Design rounds 1–3 and final set, 6 Dec 2026)
 
+> **Replaced in part by `design/features/tab-model/rules.md` (8 Dec 2026), which wins where the two differ:** § Three ways to fill a part rules 1 and 2 (the empty list leaves out what the desk holds; a click uses the order a–h), the session target in § Focus rules, § Open in nvim at 4 parts and decision 26 (refused, nothing is replaced), the § Views line on one activity in a tab and its pad (not allowed), the § Scratch pad bar look and decisions 2 and 5 (the pocket in the tab chip, no capsule, no dim tabs), and the meaning of ⌥⌘⌫ (ends every kind, "Quit nvim" too).
+
 Mac only. The iPhone and the iPad keep their native screens. Canvas "Clubmate · Session windows" (https://claude.ai/artifact/BaE8wtiAyzXbq1bWVPXYb3, pages wc-r1, wc-r2, wc-r3, wc-final; chat https://claude.ai/chat/e43ca13b-1415-41a6-949b-6b4144506bac). Brief, rounds and the user's rulings word for word: `design/workspace-container-brief/brief.md`.
 
 This file replaces the main area of `design/features/shell/rules.md`: the one split, the scratch screen (nvim + chat pair), the "Main · Scratch" switch and focus rules 3, 4 and 7. The sidebar, the dock, the bottom band, the status line, the worktree row and the offer card stay as the shell rules say. A new spec replaces the one-split model of `clubmate-notes/superpowers/specs/2026-12-05-mac-shell-design.md` before the build; until then, where this file and that spec differ about the main area, this file wins.

@@ -1,0 +1,16 @@
+{
+ "title": "Tab model · round 1 · TM1-1 variant C · A layer on top",
+ "fit": 1200,
+ "intro": [
+  "Claude Design, 8 Dec 2026, Mac only. Canvas https://claude.ai/artifact/BaE8wtiAyzXbq1bWVPXYb3, page tm-r1. Concept and rulings: ../concept.md; prompt ../prompt-r1.md; notes notes.md.",
+  "Designer: says “over the parts” best, but the tiles cover each other and the state dots collide."
+ ],
+ "boards": [
+  {
+   "file": "TM1-1C-Tab-Chip-Pad.dc.html",
+   "w": 1100,
+   "title": "TM1-1 C · A layer on top",
+   "caption": "Same states in each variant: pad empty (tab in front, tab behind), pad with 1, 2 and 3 things, pad in front, a needs-you dot on a hidden pad, 1, 5 and 9 tabs, ⌘ held (J on the pad tile), the tooltip, Mate light with the pad in front. No divider: pad tiles at 16 pt, lifted 4 pt over the corner of the last part tile, with a shadow (“over the parts”); dim is 45 %."
+  }
+ ]
+}
