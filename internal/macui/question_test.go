@@ -114,7 +114,7 @@ func TestAskInADocKeyIsTakenOnlyWhileTheCardWaits(t *testing.T) {
 
 const askDocScript = `{"prompt": [{"match": "Post a doc", "run": "echo '<title>Pick</title><cm-ask id=pick header=Pick>Pick one?<cm-option label=A>a</cm-option><cm-option label=B>b</cm-option></cm-ask>' > ask.html && \"%s\" command run --agent agents.ask-doc path=ask.html"}]}`
 
-func TestAskDocOpenShowsTheDocument(t *testing.T) {
+func TestAskDocOpenShowsTheDocumentAndBackReturnsToTheSession(t *testing.T) {
 	cli := filepath.Join(appPath(t), "Contents", "Resources", "bin", "clubmate")
 	in := start(t, "macui-askdoc-open", fmt.Sprintf(askDocScript, cli))
 	in.focusPlugin("agents", "agents.sidebar")
@@ -129,4 +129,11 @@ func TestAskDocOpenShowsTheDocument(t *testing.T) {
 	in.pointer("click", page+"/bar")
 
 	in.eventually("the ask page shows the document", func() bool { return in.snapshot().main().has(page) })
+
+	in.pointer("click", "back")
+
+	in.eventually("Back to the session shows the session again", func() bool {
+		main := in.snapshot().main()
+		return !main.has(page) && main.has(spawned.Session+"/composer/0")
+	})
 }
