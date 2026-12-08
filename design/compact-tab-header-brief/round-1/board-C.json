@@ -1,0 +1,13 @@
+{
+  "title": "C · Float · compact tab header, round 1",
+  "fit": 1200,
+  "intro": [],
+  "boards": [
+    {
+      "file": "R1-C-Float.dc.html",
+      "w": 2776,
+      "title": "C · Float",
+      "caption": "Each header becomes a 26 pt capsule at the top right of its part; agent text flows around it, over nvim or a terminal it fades while you type. Saves 33 pt; it covers terminal cells at the top right."
+    }
+  ]
+}

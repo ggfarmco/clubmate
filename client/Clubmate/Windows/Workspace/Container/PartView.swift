@@ -15,8 +15,6 @@ struct PartView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.theme) private var theme
 
-    private static let hoistWidth: CGFloat = 420
-
     private var keyed: Bool {
         keys && store.place == .part(part.id)
     }
@@ -25,23 +23,14 @@ struct PartView: View {
         RoundedRectangle(cornerRadius: store.narrow ? 0 : theme.radius.xl, style: .continuous)
     }
 
-    private var session: SessionBar? {
-        guard width >= Self.hoistWidth, let activity = part.activity, ActivityID.kind(of: activity) == .session else { return nil }
-        let slot = store.viewSlot(of: activity) ?? AgentsSection.mainSlot
-        guard let view = store.slot(slot), let header = view.tree.leadingHeader, header.bool("compact") == true else { return nil }
-        var props = header.props
-        props["icon"] = nil
-        return SessionBar(slot: slot, node: SDUINode(type: header.type, id: header.id, props: props, children: header.children), rev: view.rev)
+    private var tagged: Bool {
+        !keys && !zoomed && count > 1 && !store.narrow
     }
 
     var body: some View {
-        let session = session
-        return VStack(spacing: 0) {
-            PartHeader(store: store, part: part, count: count, zoomed: zoomed, keyed: keyed, session: session, flash: flash)
-            content(hoisted: session != nil)
-                .frame(maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: part.activity.map { ActivityID.kind(of: $0) == .session } == true ? .bottom : .top)
-                .clipped()
-        }
+        content(hoisted: PartControls.sessionHeader(of: part, in: store) != nil)
+        .frame(maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: part.activity.map { ActivityID.kind(of: $0) == .session } == true ? .bottom : .top)
+        .clipped()
         .background(theme.background, ignoresSafeAreaEdges: [])
         .clipShape(shape)
         .overlay { ActivityDropTarget(store: store, part: part.id, flash: flash) }
@@ -87,6 +76,9 @@ struct PartView: View {
                 shape.strokeBorder(theme.borderStrong, style: StrokeStyle(lineWidth: 1.5, dash: [4, 3])).allowsHitTesting(false)
             }
         }
+        .overlay(alignment: .topTrailing) {
+            if tagged { NameTag(store: store, part: part, count: count, width: width, flash: flash) }
+        }
         .opacity(store.movingPart == part.id ? 0.45 : 1)
         .environment(\.guidePaneShown, keys && store.asideShown && GuideTour.isTour(store.slot(AgentsSection.asideSlot)?.tree))
         .testNode("part#\(part.id)", role: keyed ? "pane focused" : "pane", label: part.activity ?? "empty")
@@ -108,263 +100,6 @@ struct PartView: View {
         } else {
             EmptyPartList(store: store, part: part.id, slot: "part.\(part.id)", keyed: keyed)
         }
-    }
-}
-
-private struct SessionBar {
-    let slot: String
-    let node: SDUINode
-    let rev: Int64
-}
-
-private struct PartHeader: View {
-    let store: WorkspaceUIStore
-    let part: Part
-    let count: Int
-    let zoomed: Bool
-    let keyed: Bool
-    let session: SessionBar?
-    let flash: (ContainerNote?) -> Void
-
-    @Environment(\.theme) private var theme
-
-    var body: some View {
-        HStack(spacing: theme.spacing.m) {
-            if let session {
-                GlyphTile(mark: TileMark.of(part.activity, in: store), state: state)
-                SDUIView(node: session.node, slot: session.slot, workspaceID: store.workspaceID, rev: session.rev, drafts: store.drafts) { [store] event in
-                    await store.send(event)
-                }
-                .environment(\.sduiHeaderPlace, .bar)
-                .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
-                .clipped()
-            } else {
-                ViewThatFits(in: .horizontal) {
-                    left(worktree: true, word: true)
-                    left(worktree: false, word: true)
-                    left(worktree: false, word: false)
-                }
-                .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
-            }
-            buttons
-        }
-        .padding(.leading, theme.spacing.l)
-        .padding(.trailing, theme.spacing.s)
-        .frame(height: theme.header)
-        .background(store.movingPart == part.id ? theme.pressed : .clear)
-        .contentShape(Rectangle())
-        .onTapGesture { [store, part] in store.change(ContainerRules.focus(store.container, part: part.id)) }
-        .modifier(MovableHeader(store: store, part: part, flash: flash))
-        .overlay(alignment: .bottom) { theme.border.frame(height: 1) }
-        .testNode("part#\(part.id)/header", role: "header", label: title)
-    }
-
-    private var title: String {
-        guard let activity = part.activity else { return "Empty" }
-        return ActivityID.kind(of: activity) == .nvim ? "nvim" : store.title(of: activity)
-    }
-
-    private var titledBelow: Bool {
-        part.activity.map { ActivityID.kind(of: $0) == .session } ?? false
-    }
-
-    private var state: ActivityState? {
-        part.activity.flatMap { store.activities[$0]?.state }
-    }
-
-    private var worktree: String? {
-        guard let activity = part.activity, ActivityID.kind(of: activity) != .page, let root = store.root(of: activity) else { return nil }
-        return store.worktreeName(root)
-    }
-
-    private func left(worktree shown: Bool, word: Bool) -> some View {
-        HStack(spacing: theme.spacing.m) {
-            GlyphTile(mark: TileMark.of(part.activity, in: store), state: state)
-            if !titledBelow {
-                Text(title)
-                    .font(theme.uiSmall)
-                    .foregroundStyle(keyed ? theme.foreground : theme.muted)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                    .help(title)
-                    .layoutPriority(1)
-            }
-            if shown, let worktree {
-                Label(worktree, systemImage: "arrow.triangle.branch")
-                    .labelStyle(.titleAndIcon)
-                    .font(theme.uiSmall)
-                    .foregroundStyle(theme.text2)
-                    .lineLimit(1)
-                    .fixedSize()
-                    .padding(.horizontal, theme.spacing.m)
-                    .frame(height: 20)
-                    .background(theme.hover, in: Capsule())
-            }
-            if let state, let tone = tone(state) {
-                if word {
-                    Text(Self.word(state))
-                        .font(theme.uiSmall)
-                        .foregroundStyle(tone)
-                        .lineLimit(1)
-                        .fixedSize()
-                } else {
-                    Circle().fill(tone).frame(width: 6, height: 6)
-                }
-            }
-        }
-        .fixedSize(horizontal: shown || word, vertical: false)
-    }
-
-    private func tone(_ state: ActivityState) -> Color? {
-        switch state {
-        case .needsYou: theme.warningInk
-        case .exited: theme.dangerInk
-        default: nil
-        }
-    }
-
-    private static func word(_ state: ActivityState) -> String {
-        switch state {
-        case .needsYou: "needs you"
-        case .exited: "exited"
-        default: ""
-        }
-    }
-
-    private var buttons: some View {
-        let full = count >= Container.partLimit
-        return HStack(spacing: 0) {
-            button("rectangle.split.2x1", "Split right", AppShortcuts.splitRight, id: "split-right", dim: full) { ContainerRules.split($0, .right) }
-            button("rectangle.split.1x2", "Split down", AppShortcuts.splitDown, id: "split-down", dim: full) { ContainerRules.split($0, .down) }
-            if !store.narrow {
-                button(zoomed ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right", zoomed ? "Zoom back" : "Zoom", AppShortcuts.zoom, id: "zoom", dim: count < 2, on: zoomed) { ContainerRules.zoom($0) }
-            }
-            button("xmark", "Close Part", AppShortcuts.close, id: "close", dim: false, more: PartEnd.title(of: part.activity, sessions: false).map { "\($0) \(ShortcutOverrides.shared.label(AppShortcuts.closeSession) ?? "⌥⌘⌫")" }) { [store] in ContainerRules.closePart($0, running: store.runs) }
-        }
-    }
-
-    private func button(_ icon: String, _ label: String, _ shortcut: Shortcut, id: String, dim: Bool, on: Bool = false, more: String? = nil, rule: @escaping (Container) -> (Container, ContainerNote?)) -> some View {
-        Button { [store, part] in
-            let focused = ContainerRules.focus(store.container, part: part.id).0
-            flash(store.change(rule(focused)))
-        } label: {
-            Image(systemName: icon)
-                .font(.system(size: 11, weight: .regular))
-                .foregroundStyle(dim ? theme.faint : on ? theme.foreground : theme.muted)
-                .opacity(dim ? 0.8 : 1)
-                .frame(width: 22, height: 24)
-                .background(on ? theme.pressed : .clear, in: RoundedRectangle(cornerRadius: theme.radius.s))
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(PartButtonStyle())
-        .help(id == "close" ? (["\(label) \(ShortcutOverrides.shared.label(shortcut) ?? shortcut.labels[0])"] + [more].compactMap { $0 }).joined(separator: " · ") : "\(label) (\(ShortcutOverrides.shared.label(shortcut) ?? shortcut.labels[0]))")
-        .accessibilityLabel(label)
-        .testNode("part#\(part.id)/\(id)", role: "button", label: dim ? "\(label) dim" : label)
-    }
-}
-
-private struct MovableHeader: ViewModifier {
-    let store: WorkspaceUIStore
-    let part: Part
-    let flash: (ContainerNote?) -> Void
-
-    func body(content: Content) -> some View {
-        if part.activity != nil {
-            content
-                .onDrag { [store, part] in PartDrag.begin(part.id, in: store) } preview: { PartGhost(store: store, activity: part.activity) }
-                .contextMenu { PartMenu(store: store, part: part.id, flash: flash) }
-        } else {
-            content
-        }
-    }
-}
-
-private struct PartMenu: View {
-    let store: WorkspaceUIStore
-    let part: PartID
-    let flash: (ContainerNote?) -> Void
-
-    var body: some View {
-        let container = store.container
-        let tabs = container.tabs.indices.filter { $0 != container.front }
-        let others = container.active.parts.filter { $0.id != part }
-        entry("Move to New Tab", .newTab)
-        if tabs.isEmpty {
-            Button("Move to Tab — no other tab") {}.disabled(true)
-        } else {
-            Menu("Move to Tab") {
-                ForEach(tabs, id: \.self) { index in
-                    entry("\(index + 1) · \(tabTitle(container.tabs[index]))", .tab(index))
-                }
-            }
-        }
-        if container.padShown {
-            entry("Move to This Tab", .tab(container.front))
-        } else {
-            entry("Move to Scratch Pad", .pad)
-        }
-        if others.isEmpty {
-            Button("Swap with — no other part") {}.disabled(true)
-        } else {
-            Menu("Swap with") {
-                ForEach(others) { other in
-                    entry(other.activity.map(store.title(of:)) ?? "Empty", .swap(other.id))
-                }
-            }
-        }
-        Divider()
-        Button("Close Part") { [store, part] in
-            flash(store.change(ContainerRules.closePart(ContainerRules.focus(store.container, part: part).0, running: store.runs)))
-        }
-        .keyboardShortcut(AppShortcuts.close)
-        if let title = PartEnd.title(of: container.active.root?.part(part)?.activity) {
-            Button(title) { [store, part] in store.onEnd?(part) }
-                .keyboardShortcut(AppShortcuts.closeSession)
-        }
-    }
-
-    private func entry(_ title: String, _ target: PartMove) -> some View {
-        let note = ContainerRules.movePart(store.container, part, to: target).1
-        return Button(note.map { "\(title) — \(Self.reason($0))" } ?? title) { [store, part] in flash(store.move(part, to: target)) }
-            .disabled(note != nil)
-    }
-
-    private static func reason(_ note: ContainerNote) -> String {
-        switch note {
-        case .tabLimit: "9 tabs"
-        case .tabFull, .padFull, .partLimit: "has 4 parts"
-        case .alreadyInThatTab, .alreadyOnPad, .alreadyInTab: "shows it"
-        case .noWorktree, .nvimRuns, .terminalRuns: note.text
-        }
-    }
-
-    private func tabTitle(_ tab: ClubmateKit.Tab) -> String {
-        tab.layout.keysPart?.activity.map(store.title(of:)) ?? "Empty"
-    }
-}
-
-private struct PartGhost: View {
-    let store: WorkspaceUIStore
-    let activity: String?
-
-    @Environment(\.theme) private var theme
-
-    var body: some View {
-        let title = activity.map { ActivityID.kind(of: $0) == .nvim ? "nvim" : store.title(of: $0) } ?? "Empty"
-        HStack(spacing: theme.spacing.m) {
-            GlyphTile(mark: TileMark.of(activity, in: store), state: activity.flatMap { store.activities[$0]?.state })
-            Text(title)
-                .font(theme.uiSmall)
-                .foregroundStyle(theme.foreground)
-                .lineLimit(1)
-                .truncationMode(.tail)
-                .frame(maxWidth: 220, alignment: .leading)
-                .fixedSize()
-        }
-        .padding(.horizontal, theme.spacing.m)
-        .frame(height: 26)
-        .background(Capsule().fill(theme.surface3))
-        .overlay(Capsule().strokeBorder(theme.borderStrong, lineWidth: 1))
     }
 }
 
@@ -416,17 +151,6 @@ private struct MovePreview: View {
             .frame(width: geo.size.width, height: geo.size.height, alignment: alignment)
         }
         .testNode("part#\(part)/move", role: "drop", label: text)
-    }
-}
-
-private struct PartButtonStyle: ButtonStyle {
-    @State private var hovering = false
-    @Environment(\.theme) private var theme
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .background(hovering || configuration.isPressed ? theme.hover : .clear, in: RoundedRectangle(cornerRadius: theme.radius.s))
-            .onHover { hovering = $0 }
     }
 }
 

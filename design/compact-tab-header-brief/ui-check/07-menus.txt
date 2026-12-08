@@ -1,0 +1,13 @@
+Part menu, right-click on a tile (the test app cannot draw a menu; items as listed)
+  Stop
+  Move to New Tab
+  Move to Tab — no other tab   (disabled)
+  Move to Scratch Pad
+  Swap with >
+  Close Part      ⌘W
+  Close Session   ⌥⌘⌫
+Part menu, right-click on a name tag: "no menu opened"
+Tab menu, right-click on the front tab title
+  New Tab ⌘T
+  Close Tab ⇧⌘W
+  Show Scratch Pad ⌘J

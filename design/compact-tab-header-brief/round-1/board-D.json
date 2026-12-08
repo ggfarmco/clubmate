@@ -1,0 +1,13 @@
+{
+  "title": "D · Shelf · compact tab header, round 1",
+  "fit": 1200,
+  "intro": [],
+  "boards": [
+    {
+      "file": "R1-D-Shelf.dc.html",
+      "w": 2776,
+      "title": "D · Shelf",
+      "caption": "Tabs become the top section of the sidebar; the tab bar is gone. Saves 40 pt everywhere; with the sidebar hidden only a \"2 tabs ▾\" switcher shows."
+    }
+  ]
+}

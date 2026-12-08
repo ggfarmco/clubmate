@@ -44,7 +44,7 @@ func TestPadKeepsWhatItHolds(t *testing.T) {
 		return in.snapshot().main().partOf("agents:session/"+session) != nil
 	})
 
-	in.pointer("click", "tab#1")
+	in.pointer("click", "tab#1/title")
 	in.eventually("a click on a tab hides the pad first", func() bool {
 		w := in.snapshot().main()
 		f := w.frontTab()

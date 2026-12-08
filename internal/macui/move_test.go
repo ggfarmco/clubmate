@@ -43,7 +43,7 @@ func TestPartHeaderDropSwapsThenMovesToANewTab(t *testing.T) {
 		return len(w.parts()) == 1 && w.partOf(first) != nil && w.partOf(second) == nil
 	})
 
-	in.cm("ui", "menu", in.snapshot().main().partOf(first).ID+"/header", "Move to Scratch Pad", "--context")
+	in.cm("ui", "menu", tile(in.snapshot().main().partOf(first).ID), "Move to Scratch Pad", "--context")
 
 	in.eventually("the part menu moves it onto the pad, which shows", func() bool {
 		w := in.snapshot().main()

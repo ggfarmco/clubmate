@@ -1,0 +1,13 @@
+{
+  "title": "F-2 · Main window",
+  "fit": 1200,
+  "intro": [],
+  "boards": [
+    {
+      "file": "F-2-Main-window.dc.html",
+      "w": 2776,
+      "title": "F-2 · Main window",
+      "caption": "1 tab + 1 part, 1 tab + 2 parts, 3 tabs + 2 parts, 4 sessions 2 × 2, sidebar hidden, Mate light: 48 pt above the first content line in every frame (today 81)."
+    }
+  ]
+}

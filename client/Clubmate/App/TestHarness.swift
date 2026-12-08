@@ -495,7 +495,16 @@ final class TestHarness {
         let frame = responder.convert(responder.bounds, to: nil)
         return probes.allObjects
             .filter { $0.window === window && !$0.isHiddenOrHasHiddenAncestor && $0.convert($0.bounds, to: nil).insetBy(dx: -1, dy: -1).contains(frame) }
-            .min { $0.bounds.width * $0.bounds.height < $1.bounds.width * $1.bounds.height }?.nodeID
+            .min { a, b in
+                let areaA = a.bounds.width * a.bounds.height, areaB = b.bounds.width * b.bounds.height
+                if abs(areaA - areaB) > 1 { return areaA < areaB }
+                let paneA = a.role.hasPrefix("pane"), paneB = b.role.hasPrefix("pane")
+                return paneA != paneB ? paneB : Self.depth(a) > Self.depth(b)
+            }?.nodeID
+    }
+
+    private static func depth(_ view: NSView) -> Int {
+        sequence(first: view, next: \.superview).reduce(0) { count, _ in count + 1 }
     }
 
     func conceal() {
