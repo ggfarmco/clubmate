@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -56,10 +57,11 @@ type childLayout struct {
 }
 
 type taskTree struct {
-	trees     []gitrepo.Worktree
-	primary   gitrepo.Worktree
-	own       gitrepo.Worktree
-	isDefault func(string) bool
+	trees         []gitrepo.Worktree
+	primary       gitrepo.Worktree
+	own           gitrepo.Worktree
+	isDefault     func(string) bool
+	defaultBranch string
 }
 
 type worktreeSession struct {
@@ -184,7 +186,7 @@ func taskTreeOf(ctx context.Context, trees []gitrepo.Worktree, own gitrepo.Workt
 	}
 	base, _ := gitrepo.DefaultBase(ctx, primary.Path)
 	_, remoteBase, _ := strings.Cut(base, "/")
-	t := &taskTree{trees: trees, primary: primary, own: own, isDefault: func(branch string) bool {
+	t := &taskTree{trees: trees, primary: primary, own: own, defaultBranch: cmp.Or(remoteBase, base), isDefault: func(branch string) bool {
 		return branch == base || branch == remoteBase || slices.Contains(defaultBranches, branch)
 	}}
 	if t.isDefault(own.Branch) {
