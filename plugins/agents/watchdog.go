@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"maps"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -33,6 +34,7 @@ type watchdog struct {
 	pending map[string]map[string]string
 	waits   map[string][]*waitReg
 	handing map[string]bool
+	closing map[string]bool
 	timers  map[string]*time.Timer
 	delay   time.Duration
 
@@ -42,7 +44,7 @@ type watchdog struct {
 }
 
 func newWatchdog() watchdog {
-	return watchdog{last: map[string]string{}, seen: map[string]string{}, pending: map[string]map[string]string{}, waits: map[string][]*waitReg{}, handing: map[string]bool{}, timers: map[string]*time.Timer{}, delay: envDelay(wakeDelayEnv, wakeDelay), retries: map[string]int{}, retryTimers: map[string]*time.Timer{}, retryAfter: map[string]string{}}
+	return watchdog{last: map[string]string{}, seen: map[string]string{}, pending: map[string]map[string]string{}, waits: map[string][]*waitReg{}, handing: map[string]bool{}, closing: map[string]bool{}, timers: map[string]*time.Timer{}, delay: envDelay(wakeDelayEnv, wakeDelay), retries: map[string]int{}, retryTimers: map[string]*time.Timer{}, retryAfter: map[string]string{}}
 }
 
 func (a *app) continueCutOff(cut map[*session]string) {
@@ -275,6 +277,25 @@ func (a *app) giveWakes(id string, wakes map[string]string) {
 	}
 	w.mu.Unlock()
 	a.scheduleWake(id)
+}
+
+func (a *app) closingTree(root string) func() {
+	w := &a.watchdog
+	w.mu.Lock()
+	w.closing[root] = true
+	w.mu.Unlock()
+	return func() {
+		w.mu.Lock()
+		delete(w.closing, root)
+		w.mu.Unlock()
+	}
+}
+
+func (a *app) closingRoots() []string {
+	w := &a.watchdog
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return slices.Collect(maps.Keys(w.closing))
 }
 
 func (a *app) handingOff(id string) bool {
