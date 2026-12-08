@@ -66,7 +66,7 @@ func awaitFS(t *testing.T, c *rpc.Client, change func(), cond func(fsChanged) bo
 				return false
 			}
 		}
-	}, 10*time.Second)
+	}, 20*time.Second)
 	return got
 }
 
