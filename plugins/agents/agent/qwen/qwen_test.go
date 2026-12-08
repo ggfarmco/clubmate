@@ -42,6 +42,28 @@ func TestQwenLaunchDropsOpenAIVarsAndOwnsItsSettings(t *testing.T) {
 	require.NoError(t, json.Unmarshal(raw, &got))
 	assert.Equal(t, map[string]any{"generationConfig": map[string]any{"contextWindowSize": float64(ContextWindow)}}, got.Model)
 	assert.Equal(t, Allow, got.Permissions["allow"])
+	assert.Equal(t, Deny, got.Permissions["deny"])
+	rules, err := os.ReadFile(filepath.Join(dir, Dir, homesDir, "agt_1", rulesFile))
+	require.NoError(t, err)
+	assert.Equal(t, Rules, string(rules))
+}
+
+func TestQwenLaunchDoesNotWriteThroughLinksInTheHome(t *testing.T) {
+	dir := t.TempDir()
+	home := filepath.Join(dir, Dir, homesDir, "agt_1")
+	require.NoError(t, os.MkdirAll(home, 0o755))
+	outside := filepath.Join(t.TempDir(), "outside")
+	require.NoError(t, os.WriteFile(outside, []byte("mine"), 0o644))
+	for _, name := range []string{rulesFile, rulesFile + ".tmp"} {
+		require.NoError(t, os.Symlink(outside, filepath.Join(home, name)))
+	}
+
+	_, err := New().Launch(context.Background(), agent.LaunchInput{StateDir: dir, Command: "/bin/fake", SessionEnv: map[string]string{"CLUBMATE_AGENT_SESSION": "agt_1"}})
+	require.NoError(t, err)
+
+	raw, err := os.ReadFile(outside)
+	require.NoError(t, err)
+	assert.Equal(t, "mine", string(raw))
 }
 
 func TestQwenLaunchRefusesAModelItDoesNotOffer(t *testing.T) {
