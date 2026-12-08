@@ -103,7 +103,7 @@ func TestBoardCopiesCarryTheRoleBlock(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	folders := []string{"design/language/source", "design/language/html/assets", "design/companion/source", "design/companion/html/assets"}
+	folders := []string{"design/system/language/source", "design/system/assets", "design/system/companion/source", "design/system/assets"}
 	for _, sheet := range []struct {
 		name, block string
 		folders     []string

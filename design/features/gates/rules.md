@@ -157,15 +157,15 @@ The user ruled 18 Nov: a session whose agent process runs a background command k
 
 ### Pending Claude Design (phone check, 23 Nov)
 
-- **P5 affordance.** The ruling names no sign that the row opens the review; the builder chose a trailing chevron in caption ink (`design/check/gates-s4/phone/iphone-light-bb.png`, `iphone-light-bc.png`).
+- **P5 affordance.** The ruling names no sign that the row opens the review; the builder chose a trailing chevron in caption ink (`design/system/check/gates-s4/phone/iphone-light-bb.png`, `iphone-light-bc.png`).
 - **Header of a held Done turn.** P2 covers a held call; a held Done turn still reads "Running · 6 min · ‹branch›" in the phone header (`iphone-light-b9.png`). Should it read "Held by a gate · ‹branch›" too? A change goes into the plugin (`landing.header` for a held turn).
 
-### Pending Claude Design (visual check 4.5, 23 Nov; shots in `design/check/gates-s4/mac/`; backlog #1220)
+### Pending Claude Design (visual check 4.5, 23 Nov; shots in `design/system/check/gates-s4/mac/`; backlog #1220)
 
 - **Dock gate rows at the default sidebar width (248 pt).** A gate row sits two levels deep, and the row drops its detail when the detail can't keep 6 em beside the label (`RowFit`). So "paused · 1 held" never shows, and "git push · changes now" drops while "origin · changes now" shows (`S7-dock-paused-held-*`, `T2-T6-refused-3gates-*`). The same cut gives "Deploy it · waits for tr…" in the session tree (`R1-R4-trust-card-1-waits-*`). Needs a ruling: a shorter dock word ("paused · 1"), a smaller label-to-detail gap for nested rows, or the label truncating first.
 - **Live row and verdict row for one call.** While a gate that said changes waits for another gate, its history shows the live row "changes · waits for ‹match›" and, under it, the stored "changes" verdict of the same call (`S10-gate-page-changes-waits-*`). Keep both, or fold the verdict into the live row until the call settles?
 
-### Pending Claude Design (visual check 4.5b, 23 Nov; shots in `design/check/gates-s4/mac-b/`; backlog #1221)
+### Pending Claude Design (visual check 4.5b, 23 Nov; shots in `design/system/check/gates-s4/mac-b/`; backlog #1221)
 
 - **Ran-ungated notice.** The transcript notice "git push ran ungated — Clubmate's hook didn't see it; the turn is stopped." is plain caption ink with no icon, between the tool card and the turn line (`F-ran-ungated-session-*`). The gate page row is in warning ink. Should the notice have a warning icon or a call block?
 - **Gate page card while a reviewer waits on its own permission.** A landing's reviewer that asks for a permission shows "asks you" in the tree and the lander is in Needs you, but the gate page's live card still reads "Round 1 · reviewing" in accent (`H-asking-gate-page-*`). The card says "asking" only for a graph run's own need (`runNeed`). Should the card follow the reviewer's request too?

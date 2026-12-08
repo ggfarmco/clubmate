@@ -12,7 +12,7 @@ final class GitHubShotsUITests: XCTestCase {
 
     override func setUpWithError() throws {
         continueAfterFailure = false
-        try XCTSkipUnless(env["GITHUB_SHOTS"] != nil, "run with TEST_RUNNER_GITHUB_SHOTS=<dir> (design/github-brief/shots/shoot.sh)")
+        try XCTSkipUnless(env["GITHUB_SHOTS"] != nil, "run with TEST_RUNNER_GITHUB_SHOTS=<dir> (scripts/github-shots/shoot.sh)")
         out = URL(filePath: env["GITHUB_SHOTS"] ?? "", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
     }

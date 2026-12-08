@@ -21,8 +21,8 @@ import (
 )
 
 const (
-	rolesPath        = "design/tokens/roles.json"
-	cssPath          = "design/tokens/roles.css"
+	rolesPath        = "design/system/tokens/roles.json"
+	cssPath          = "design/system/tokens/roles.css"
 	swiftRolesPath   = "client/ClubmateProtocol/Sources/ClubmateProtocol/Roles.generated.swift"
 	documentPath     = "client/ClubmateDocument/Sources/ClubmateDocument/DocumentBase.generated.swift"
 	accentPath       = "client/Companion/Assets.xcassets/AccentColor.colorset/Contents.json"

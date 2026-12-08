@@ -713,8 +713,8 @@ func TestLinksStaySymmetric(t *testing.T) {
 
 func TestAttachmentsValidated(t *testing.T) {
 	e := newEnv(t)
-	tk := e.add("Files", map[string]any{"attachments": []map[string]any{{"kind": "file", "ref": "design/check/fix-list.md"}, {"kind": "url", "ref": "https://example.com/a", "title": "Spec"}}})
-	assert.Equal(t, []map[string]string{{"kind": "file", "ref": "design/check/fix-list.md"}, {"kind": "url", "ref": "https://example.com/a", "title": "Spec"}}, tk.Attachments)
+	tk := e.add("Files", map[string]any{"attachments": []map[string]any{{"kind": "file", "ref": "design/system/check/fix-list.md"}, {"kind": "url", "ref": "https://example.com/a", "title": "Spec"}}})
+	assert.Equal(t, []map[string]string{{"kind": "file", "ref": "design/system/check/fix-list.md"}, {"kind": "url", "ref": "https://example.com/a", "title": "Spec"}}, tk.Attachments)
 	for _, bad := range []map[string]any{{"kind": "file", "ref": "/etc/passwd"}, {"kind": "file", "ref": "../x"}, {"kind": "url", "ref": "ftp://x"}} {
 		_, err := e.user("backlog.update", map[string]any{"id": tk.ID, "attachments": []map[string]any{bad}})
 		assert.Error(t, err, bad)
@@ -735,13 +735,13 @@ func TestStartAgentHandsTheTaskToASession(t *testing.T) {
 	e := newEnv(t, testutil.EchoPluginDirAs(t, agentsManifest))
 	require.NoError(t, e.h.Client(t).Call(t.Context(), "ui.subscribe", map[string]string{"workspaceId": e.p}, nil))
 	dep := e.add("Record missed runs", nil)
-	tk := e.add("Show missed runs", map[string]any{"description": "Builds on #1.", "links": []map[string]any{{"kind": "blocked_by", "task": dep.ID}}, "attachments": []map[string]any{{"kind": "file", "ref": "design/check/fix-list.md"}}})
+	tk := e.add("Show missed runs", map[string]any{"description": "Builds on #1.", "links": []map[string]any{{"kind": "blocked_by", "task": dep.ID}}, "attachments": []map[string]any{{"kind": "file", "ref": "design/system/check/fix-list.md"}}})
 	e.h.Event(t, e.p, "backlog.sidebar", "tasks", "select", strconv.Itoa(tk.ID))
 	e.slotHas("backlog.main", `"text":"description, 1 link, 1 file"`)
 
 	e.h.Event(t, e.p, "backlog.main", "start", "start", nil)
 
-	e.waitEchoed("agents.new", `Builds on #1.`, `blocked by #1 Record missed runs (todo)`, `file design/check/fix-list.md`)
+	e.waitEchoed("agents.new", `Builds on #1.`, `blocked by #1 Record missed runs (todo)`, `file design/system/check/fix-list.md`)
 	got := e.must(e.user("backlog.get", map[string]any{"id": tk.ID}))
 	assert.Equal(t, "in_progress", got.Status)
 	assert.Equal(t, "agt_new", got.ClaimedBy)

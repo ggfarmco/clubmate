@@ -23,7 +23,7 @@ func TestCapturePhoneScript(t *testing.T) {
 		out, err := capture(t, "C-Permission-Light", "C-iPad")
 		require.NoError(t, err, out)
 		assert.Equal(t, "would C-Permission-Light light 9s -macs 3 -open agents/agt_0000000000000001\n"+
-			"skipped C-iPad needs a UI-test rotation (judge the committed design/check/companion/C-iPad.png)\n", out)
+			"skipped C-iPad needs a UI-test rotation (judge the committed design/system/check/companion/C-iPad.png)\n", out)
 	})
 
 	t.Run("unknown board", func(t *testing.T) {

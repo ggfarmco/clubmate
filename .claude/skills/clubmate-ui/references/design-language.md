@@ -1,6 +1,6 @@
 # Clubmate design language
 
-Distilled from the boards in `design/language/` (open `png/<Board>.png` or `html/<Board>.html` when you need the picture). `u` = `theme.uiSize` (12pt by default). The boards are the target; `Theme.swift` does not have every token yet (see "Status" below).
+Distilled from the boards in `design/system/language/` (for the picture, `node scripts/design/boards-page/render.mjs <folder>` builds one page of them into `build/design/`). `u` = `theme.uiSize` (12pt by default). The boards are the target; `Theme.swift` does not have every token yet (see "Status" below).
 
 ## Principles (earlier wins)
 
@@ -13,11 +13,11 @@ Distilled from the boards in `design/language/` (open `png/<Board>.png` or `html
 
 The interface is always Mate (`Theme.mate`), dark or light with macOS, in every window and plugin panel; the Ghostty theme no longer colours it, only the terminal and, through `theme.changed`, nvim and VS Code. Ghostty starts on Clubmate / Clubmate Light (`client/ghostty-themes/`, nvim side `nvim-distro/lua/clubmate/mate.lua`, boards `T-Themes`, `T-Nvim-Clubmate`); a `theme =` in Clubmate's own `ghostty.conf` (the system Ghostty config is never read) wins, and the chrome around that terminal then won't match. Mate's accent and tones equal the companion's (dark warning `#F2B84B`, danger `#FF6B5E`; light accent `#357A27`, danger `#C93A30`); success is teal, never the accent.
 
-Mac colours (`--id-*` in `cm.css`, spec in `design/companion/png/C-MacColour.png`): one of six tokens per Mac, a name tag next to the Mac's name, never a role. On the Mac it is only the 8pt dot in the workspace title pill (`Agents-Mate-1280`) while `remote.status` says `titleDot`, and the This Mac avatar, header and picker in Settings → This Mac (`design/features/settings/final-ThisMac`).
+Mac colours (`--id-*` in `cm.css`, spec in `design/system/companion/source/C-MacColour.dc.html`): one of six tokens per Mac, a name tag next to the Mac's name, never a role. On the Mac it is only the 8pt dot in the workspace title pill (`Agents-Mate-1280`) while `remote.status` says `titleDot`, and the This Mac avatar, header and picker in Settings → This Mac (`design/features/settings/final-ThisMac`).
 
 ## Colour roles
 
-The values (Mate base, Mac mix amounts and contrast targets, phone pairs, identity colours, tone names) are in `design/tokens/roles.json`; the table says what each role is for. `make colours` regenerates the code and `design/tokens/roles.css`, `make lint-colours` fails on a raw colour.
+The values (Mate base, Mac mix amounts and contrast targets, phone pairs, identity colours, tone names) are in `design/system/tokens/roles.json`; the table says what each role is for. `make colours` regenerates the code and `design/system/tokens/roles.css`, `make lint-colours` fails on a raw colour.
 
 | Role | Formula | Use |
 |---|---|---|

@@ -1,0 +1,9 @@
+*.png
+*.jpg
+*.jpeg
+*.webp
+*.gif
+boards*.html
+round-*.html
+features/*/index.html
+!system/assets/*.png

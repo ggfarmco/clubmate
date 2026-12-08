@@ -34,7 +34,7 @@ A PNG is next to each `.dc.html`. All boards are on one page in `index.html`, bu
 | F-4, F-6 | ⌥⌘. stops every running session in the front tab, with a confirm when 2 or more run | Not built: the user said «Пока нет» (decision 5) |
 | F-4 | A tab menu (right-click on the capsule title): New Tab, Close Tab ⇧⌘W, Show Scratch Pad | New: there is no tab menu today. Build it with these three items |
 | F-6 | ⌘1…⌘9 left out of the key list | They keep their meaning (go to tab N); this design does not touch them |
-| F-3, F-6 | Name tag fill "surface3 at 94 %", scrim shadows | Use the theme roles of `design/tokens/roles.json`; no new colours |
+| F-3, F-6 | Name tag fill "surface3 at 94 %", scrim shadows | Use the theme roles of `design/system/tokens/roles.json`; no new colours |
 | All | Agent model mark "C" | The real Claude, OpenAI and Gemini marks, as today |
 
 ## The model

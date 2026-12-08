@@ -324,7 +324,7 @@ capture_mac() {
   fi
   [[ -d "$APP" ]] || { mac_fail "make app built no $APP"; return 1; }
   (cd "$TREE" && go build -o "$FAKE" ./plugins/agents/internal/fakeagent) > "$LOGS/fakeagent.log" 2>&1 || { mac_fail "building the fake agent failed"; return 1; }
-  sed -E "s#\"/[^\"]+/((internal|plugins|client|pkg|cmd|docs|scripts)/[^\"]*)\"#\"$TREE/\\1\"#g" "$TREE/design/check/mac/fakeagent-script.json" > "$FAKE_SCRIPT" || { mac_fail "rewriting the fake agent script failed"; return 1; }
+  sed -E "s#\"/[^\"]+/((internal|plugins|client|pkg|cmd|docs|scripts)/[^\"]*)\"#\"$TREE/\\1\"#g" "$TREE/design/system/check/mac/fakeagent-script.json" > "$FAKE_SCRIPT" || { mac_fail "rewriting the fake agent script failed"; return 1; }
   [[ ! -d "$TDIR" ]] || stop_instance
   trap stop_instance EXIT
   tapp start "$NAME" "$APP" >> "$LOGS/test-app.log" 2>&1 || { mac_fail "test instance $NAME did not start: $(tail -1 "$LOGS/test-app.log")"; return 1; }

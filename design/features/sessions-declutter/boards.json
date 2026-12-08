@@ -1,0 +1,34 @@
+{
+ "title": "Sessions declutter · final",
+ "fit": 1200,
+ "intro": [
+  "Claude Design, 28 Nov 2026, after the user's pick (Q4 B, Q2 no filter at all). Rules: design/features/sessions-declutter/rules.md.",
+  "Q1 the landing queue leaves the tree for the Land gates dock row (\"2 in line\" / \"1 asking\"). Q2 the chips All / Needs you / Open / Running go and nothing replaces them: no funnel, no is: tokens; search is plain text; < and > are freed. The Needs you group at the top of the tree stays (amber glyph, oldest ask first); the same session keeps its home row in its worktree group with a plain glyph and \"↑ asks\"; the status bar \"N need you\" item goes. Q3 no time on rows, only words you act on. Q4 the ring popover is read-only facts (Activity, Branch, Landing, Context, Limits, Context ⌘I). Q5 one quiet composer chip \"Claude Auto · Opus 5.5 · High · Merge to main ⌄\"; the / @ hint only until the first message. Q6 status bar: \"? keys\" / \"⌘/ keys\" and ⌘K; \"⌃⌘S sessions\" at 640. Q7 a plain \"doc\" mark on the row; the doc opens when you go there."
+ ],
+ "boards": [
+  {
+   "file": "final-Agents-1280-Mate.dc.html",
+   "w": 1280,
+   "title": "Agents view · 1280 Mate dark",
+   "caption": "Everything assembled: no chips, plain search, rows without times, Land gates unfolded in the dock, the read-only ring popover open, the composer chip, the short status bar."
+  },
+  {
+   "file": "final-Drawer-640-MateLight.dc.html",
+   "w": 640,
+   "title": "The ⌃⌘S sessions drawer · 640 Mate light",
+   "caption": "The same rules at 640."
+  },
+  {
+   "file": "final-C-Agents.dc.html",
+   "w": 393,
+   "title": "Companion Agents list · dark",
+   "caption": "Needs you 1 first, then main with the home row \"↑ asks · 1 child\"; same groups and counts as the Mac."
+  },
+  {
+   "file": "final-Rules.dc.html",
+   "w": 1280,
+   "title": "Rules · Q1–Q7, states, keys, handoff",
+   "caption": "The ruling as a board."
+  }
+ ]
+}

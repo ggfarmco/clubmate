@@ -1,6 +1,6 @@
 # Ask doc — build contract (#1485)
 
-1 Dec 2026. The contract between the build tasks. Design: `rules.md` (rounds 1 to 4, § Left open has the rulings of 1 Dec). Concept: `design/ask-doc-brief/concept.md` § B, § Round 2. Where this file and `rules.md` differ on a word or a state, `rules.md` wins; where they differ on a field name or a shape, this file wins.
+1 Dec 2026. The contract between the build tasks. Design: `rules.md` (rounds 1 to 4, § Left open has the rulings of 1 Dec). Concept: `design/features/ask-doc/concept.md` § B, § Round 2. Where this file and `rules.md` differ on a word or a state, `rules.md` wins; where they differ on a field name or a shape, this file wins.
 
 **Goal.** An agent calls `agents_ask_doc` with one HTML file. The user answers it as a document on the Mac, the iPhone and the iPad (questions, remarks, comments, notes, figures, code excerpts, asides). One Send starts one turn of the agent with all answers.
 
