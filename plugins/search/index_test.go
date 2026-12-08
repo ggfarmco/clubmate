@@ -102,9 +102,16 @@ func start(t *testing.T, folders ...string) (*testutil.PluginHarness, string) {
 
 func searchFiles(t *testing.T, h *testutil.PluginHarness, workspaceID string, args map[string]any) result {
 	t.Helper()
+	c := h.Client(t)
 	var out result
-	require.NoError(t, h.Client(t).Call(t.Context(), "command.run", map[string]any{"id": "search.files", "workspaceId": workspaceID, "args": args}, &out))
-	require.False(t, out.Indexing)
+	var err error
+	ok := testutil.Poll(func() bool {
+		out = result{}
+		err = c.Call(t.Context(), "command.run", map[string]any{"id": "search.files", "workspaceId": workspaceID, "args": args}, &out)
+		return err != nil || !out.Indexing
+	}, 10*time.Second)
+	require.NoError(t, err)
+	require.True(t, ok, "search.files still indexing")
 	return out
 }
 
