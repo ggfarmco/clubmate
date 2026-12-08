@@ -3,6 +3,7 @@ package qwen
 import (
 	"cmp"
 	"context"
+	_ "embed"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -39,6 +40,7 @@ const (
 	sessionEnv    = "CLUBMATE_AGENT_SESSION"
 	defaultsFile  = "system-defaults.json"
 	homeDir       = "home"
+	rulesFile     = "QWEN.md"
 	homesDir      = "homes"
 	goCacheDir    = "gocache"
 	GoCacheEnv    = "GOCACHE"
@@ -47,6 +49,9 @@ const (
 	localKey      = "local"
 	probeTimeout  = 3 * time.Second
 )
+
+//go:embed rules.md
+var Rules string
 
 var (
 	Models     = []string{ModelS, ModelM}
@@ -60,6 +65,10 @@ var (
 		"Bash(cd *)", "Bash(pwd)", "Bash(ls)", "Bash(ls *)", "Bash(cat *)", "Bash(head *)", "Bash(tail *)", "Bash(wc *)",
 		"Bash(grep *)", "Bash(rg *)", "Bash(sort)", "Bash(sort *)", "Bash(uniq)", "Bash(uniq *)", "Bash(echo *)", "Bash(unset *)",
 		"mcp__clubmate__agents_rename", "mcp__clubmate__backlog_get", "mcp__clubmate__wiki_search",
+	}
+	Deny = []string{
+		"Bash(git stash *)", "Bash(git push *)", "Bash(git reset * --hard *)", "Bash(git clean *)",
+		"Bash(sleep *)", "Bash(do sleep *)", "Bash(nohup *)",
 	}
 )
 
@@ -135,6 +144,9 @@ func (Agent) Launch(ctx context.Context, in agent.LaunchInput) (agent.Launch, er
 		if err := os.MkdirAll(d, 0o755); err != nil {
 			return agent.Launch{}, err
 		}
+	}
+	if _, err := writeFile(home, rulesFile, []byte(Rules)); err != nil {
+		return agent.Launch{}, err
 	}
 	cache := filepath.Join(dir, goCacheDir)
 	if err := os.MkdirAll(cache, 0o755); err != nil {
@@ -239,7 +251,7 @@ func Defaults() map[string]any {
 	return map[string]any{
 		"model":       map[string]any{"generationConfig": map[string]any{"contextWindowSize": ContextWindow}},
 		"context":     map[string]any{"fileName": []string{"QWEN.md", "AGENTS.md", "CLAUDE.md"}},
-		"permissions": map[string]any{"allow": Allow},
+		"permissions": map[string]any{"allow": Allow, "deny": Deny},
 		"privacy":     map[string]any{"usageStatisticsEnabled": false},
 		"telemetry":   map[string]any{"enabled": false},
 		"general":     map[string]any{"enableAutoUpdate": false},
@@ -258,12 +270,17 @@ func writeFile(dir, name string, raw []byte) (string, error) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err
 	}
-	path := filepath.Join(dir, name)
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, raw, 0o644); err != nil {
+	tmp, err := os.CreateTemp(dir, name+".*.tmp")
+	if err != nil {
 		return "", err
 	}
-	return path, os.Rename(tmp, path)
+	defer os.Remove(tmp.Name())
+	_, err = tmp.Write(raw)
+	if err := errors.Join(err, tmp.Chmod(0o644), tmp.Close()); err != nil {
+		return "", err
+	}
+	path := filepath.Join(dir, name)
+	return path, os.Rename(tmp.Name(), path)
 }
 
 func (Agent) Session(in agent.SessionInput) agent.SessionParams {
