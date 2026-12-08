@@ -172,6 +172,19 @@ func TestNewSessionTakesTheIDTheMacChose(t *testing.T) {
 	f.h.WaitSlot(t, workspace, "agents.sidebar", func(n sdui.Node) bool { return cardsOf(n, "tree")[0].Props["selected"] == "agt_00112233445566cc" })
 }
 
+func TestNewButtonWithABadValueStartsNoSession(t *testing.T) {
+	t.Parallel()
+	f := start(t, nil)
+	workspace := f.workspace(t, newRepo(t))
+
+	err := f.h.Client(t).Call(t.Context(), "ui.event", map[string]any{"workspaceId": workspace, "slot": "agents.sidebar", "nodeId": "new", "action": "new", "value": "agt_00112233445566dd"}, nil)
+
+	require.ErrorContains(t, err, "new session value")
+	var sessions []any
+	require.NoError(t, f.run(t, workspace, "agents.sessions", map[string]any{}, &sessions))
+	assert.Empty(t, sessions)
+}
+
 func TestSelectedAndPreviousSessionSurviveARestartAfterFastSwitches(t *testing.T) {
 	t.Parallel()
 	f := start(t, nil)

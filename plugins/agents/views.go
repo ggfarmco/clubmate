@@ -192,7 +192,7 @@ func keysTarget(ui contract.UIScreen) string {
 	return id
 }
 
-func (a *app) rememberKeys(ctx context.Context, workspaceID, from string) {
+func (a *app) rememberKeys(workspaceID, from string) {
 	p := a.workspaceState(workspaceID)
 	a.uiMu.Lock()
 	p.previous, p.prevSet = from, true

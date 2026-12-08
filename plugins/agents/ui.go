@@ -603,8 +603,6 @@ var (
 	asideSplitItems = []string{"aside:", "ask:"}
 )
 
-const maxHandoffHops = 32
-
 func (a *app) loadPresence(ctx context.Context) error {
 	present, err := a.host.Presence(ctx)
 	if err != nil {
@@ -627,7 +625,7 @@ func (a *app) presenceEvent(ctx context.Context, ev pluginsdk.Event) {
 	case contract.TopicUIScreen:
 		from, views := a.setScreen(p)
 		if from != "" {
-			a.rememberKeys(ctx, p.Workspace, from)
+			a.rememberKeys(p.Workspace, from)
 		}
 		if views {
 			state := a.workspaceState(p.Workspace)

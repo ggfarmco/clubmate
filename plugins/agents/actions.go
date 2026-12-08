@@ -254,7 +254,9 @@ func (a *app) act(ctx context.Context, ev pluginsdk.UIEvent) error {
 			Session string `json:"session"`
 		}
 		if len(ev.Value) > 0 && !ev.Agent && a.session(ev.Caller) == nil {
-			_ = json.Unmarshal(ev.Value, &opened)
+			if err := json.Unmarshal(ev.Value, &opened); err != nil {
+				return fmt.Errorf("new session value: %w", err)
+			}
 		}
 		return a.startIn(ctx, ev.WorkspaceID, newArgs{Session: opened.Session})
 	case actOpenGraphs:
