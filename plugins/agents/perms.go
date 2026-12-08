@@ -1,9 +1,11 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"maps"
 	"slices"
 	"strconv"
@@ -11,6 +13,7 @@ import (
 	"time"
 
 	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/agent"
 )
 
 var (
@@ -71,7 +74,7 @@ func (s *session) requestPermission(ctx context.Context, proc *agentProc, reques
 	return out
 }
 
-func (s *session) answer(id, option string) error {
+func (s *session) answer(id, option string, byParent bool) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	perm, ok := s.perms[id]
@@ -79,13 +82,45 @@ func (s *session) answer(id, option string) error {
 		return errUnknownRequest
 	}
 	en := s.entries[s.index[key(entryPermission, id)]]
-	if !slices.ContainsFunc(en.Options, func(o acp.PermissionOption) bool { return o.OptionID == option }) {
+	i := slices.IndexFunc(en.Options, func(o acp.PermissionOption) bool { return o.OptionID == option })
+	if i < 0 {
 		return errUnknownOption
+	}
+	if strings.HasPrefix(en.Options[i].Kind, rejectPrefix) {
+		s.noteRefusalLocked(en, byParent)
 	}
 	delete(s.perms, id)
 	s.permAskedLocked()
 	perm.reply <- acp.PermissionOutcome{Outcome: acp.OutcomeSelected, OptionID: option}
 	return nil
+}
+
+func (s *session) noteRefusalLocked(en *entry, byParent bool) {
+	s.refused = ""
+	if _, stops := agentOf(s.rec).(agent.StopsOnRefusal); !stops || !byParent {
+		return
+	}
+	_, text := callSummary(en)
+	s.refused = cmp.Or(clipRunes(firstLine(text), summaryRunes), en.ID)
+}
+
+func (s *session) followRefusalLocked() {
+	if s.refused != "" && len(s.queue) == 0 {
+		s.enqueueLocked(promptArgs{Text: fmt.Sprintf(refusedFormat, s.refused)})
+	}
+}
+
+func (s *session) stoppedLocked(reason string) bool {
+	return s.cancelRequested || reason == acp.StopCancelled && s.refused == ""
+}
+
+func callSummary(en *entry) (kind, text string) {
+	var call toolFields
+	_ = json.Unmarshal(en.ToolCall, &call)
+	if command, ok := call.RawInput["command"].(string); ok && strings.TrimSpace(command) != "" {
+		return call.Kind, command
+	}
+	return call.Kind, call.Title
 }
 
 func (s *session) userOnlyPermission(id string) bool {
@@ -199,13 +234,8 @@ func (s *session) summaryLocked(en *entry) *pendingSummary {
 	case en.Kind == entryElicitation && en.Elicitation != nil:
 		return &pendingSummary{Kind: pendingQuestion, Text: clipRunes(firstLine(en.Elicitation.Message), summaryRunes), At: perm.at}
 	case en.Kind == entryPermission:
-		var call toolFields
-		_ = json.Unmarshal(en.ToolCall, &call)
-		text := call.Title
-		if command, ok := call.RawInput["command"].(string); ok && strings.TrimSpace(command) != "" {
-			text = command
-		}
-		return &pendingSummary{Kind: entryPermission, Text: clipRunes(firstLine(text), summaryRunes), Tool: call.Kind, At: perm.at}
+		kind, text := callSummary(en)
+		return &pendingSummary{Kind: entryPermission, Text: clipRunes(firstLine(text), summaryRunes), Tool: kind, At: perm.at}
 	}
 	return nil
 }

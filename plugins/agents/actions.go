@@ -572,7 +572,7 @@ func (a *app) sessionAct(ctx context.Context, ev pluginsdk.UIEvent, s *session, 
 		if err := decode(ev.Value, &v); err != nil {
 			return err
 		}
-		return s.answer(v.Request, v.Option)
+		return s.answer(v.Request, v.Option, false)
 	case actConnectAnswer:
 		var v connectAnswerArgs
 		if err := decode(ev.Value, &v); err != nil {

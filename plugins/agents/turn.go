@@ -33,6 +33,8 @@ const (
 	retryFormat  = "[Clubmate] Your previous reply ended with an error (%s). Continue the task from where you stopped."
 	fromFormat   = "[From Clubmate agent session \"%s\" (%s), not from the user]\n\n"
 	fromUnknown  = "[From another agent session, not from the user]\n\n"
+
+	refusedFormat = "[Clubmate] The parent refused this call. That does not end the task: go on another way, and end with the report.\nRefused call: %s"
 )
 
 type runState struct {
@@ -61,6 +63,7 @@ type runState struct {
 	ending          *turnOutcome
 	answered        bool
 	late            bool
+	refused         string
 }
 
 func (a *app) prompt(workspaceID string, args promptArgs) error {
@@ -422,10 +425,13 @@ func (a *app) playTurn(s *session, turn, epoch int, args promptArgs) (int, int, 
 	a.logUngatedMain(rec, commits)
 	a.pruneBackground(s)
 	s.mu.Lock()
-	cancelled := s.cancelRequested || res.StopReason == acp.StopCancelled
+	cancelled := s.stoppedLocked(res.StopReason)
 	s.mu.Unlock()
 	a.tellFindings(s, cancelled)
 	s.mu.Lock()
+	if err == nil && !cancelled && s.epoch == epoch && !s.rec.closed() {
+		s.followRefusalLocked()
+	}
 	ends := err == nil && !s.rec.closed() && (cancelled || len(s.queue) == 0) && s.rec.Status != statusWaiting && len(s.background) == 0 && !s.late
 	s.mu.Unlock()
 	var plan *donePlan
@@ -448,7 +454,7 @@ func (a *app) playTurn(s *session, turn, epoch int, args promptArgs) (int, int, 
 	edited := s.edited
 	var next promptArgs
 	nextTurn, nextEpoch, finished, held, settle, stale := 0, 0, false, false, false, false
-	cancelled = s.cancelRequested || res.StopReason == acp.StopCancelled
+	cancelled = s.stoppedLocked(res.StopReason)
 	if cancelled && plan != nil {
 		plan = &donePlan{stop: true}
 	}
@@ -682,6 +688,7 @@ func (s *session) beginTurnLocked() (int, int) {
 	s.superseded = nil
 	s.steerer = nil
 	s.asked = false
+	s.refused = ""
 	s.ending = nil
 	s.answered, s.late = false, false
 	if s.sending == nil || !s.sending.Gate {

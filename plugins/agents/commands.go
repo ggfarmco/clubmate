@@ -537,7 +537,7 @@ func (a *app) permissionCommand(_ context.Context, cmd pluginsdk.CommandRun, arg
 	if !asUser(cmd) && s.userOnlyPermission(args.Request) {
 		return nil, errUserOnly
 	}
-	return nil, s.answer(args.Request, args.Option)
+	return nil, s.answer(args.Request, args.Option, !asUser(cmd))
 }
 
 func (a *app) modeCommand(ctx context.Context, cmd pluginsdk.CommandRun, args modeArgs) (any, error) {
