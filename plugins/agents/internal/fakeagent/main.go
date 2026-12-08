@@ -67,6 +67,8 @@ type step struct {
 	ErrorKind  string          `json:"errorKind"`
 	Session    string          `json:"session"`
 	Batch      []string        `json:"batch"`
+	Request    string          `json:"request"`
+	Notify     string          `json:"notify"`
 
 	Elicitation json.RawMessage `json:"elicitation"`
 	Complete    string          `json:"complete"`
@@ -446,6 +448,15 @@ func (a *agent) run(ctx context.Context, prompt acp.PromptRequest, steps []step)
 		switch {
 		case s.Update != nil:
 			a.update(target, s.Update)
+		case s.Request != "":
+			var res json.RawMessage
+			if err := a.conn.Call(ctx, s.Request, map[string]any{"sessionId": target}, &res); err != nil {
+				a.record("request_error", err.Error())
+				continue
+			}
+			a.record("request_response", res)
+		case s.Notify != "":
+			_ = a.conn.Notify(s.Notify, map[string]any{"sessionId": target})
 		case s.Burst > 0:
 			for i := range s.Burst {
 				a.update(session, map[string]any{"sessionUpdate": acp.UpdateToolCall, "toolCallId": "b" + strconv.Itoa(i), "title": "step " + strconv.Itoa(i), "kind": "read", "status": "completed"})

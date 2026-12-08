@@ -9,6 +9,7 @@ import (
 
 	"clubmate/internal/proc"
 	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/agent"
 )
 
 var cycleKinds = []string{acp.UpdateAgentMessageChunk, acp.UpdateAgentThoughtChunk, acp.UpdateToolCall}
@@ -37,6 +38,7 @@ func (s *session) workingLocked() bool {
 }
 
 func (s *session) trackLocked(kind string, payload json.RawMessage) (started, ended bool) {
+	_, announced := agentOf(s.rec).(agent.OwnTurns)
 	switch {
 	case s.rec.closed():
 	case kind == acp.UpdateToolCallUpdate:
@@ -52,30 +54,73 @@ func (s *session) trackLocked(kind string, payload json.RawMessage) (started, en
 			s.background[res.BackgroundTaskID] = true
 		}
 		s.noteBackgroundCallLocked(u, res.BackgroundTaskID)
+	case announced:
 	case slices.Contains(cycleKinds, kind) && s.running && s.answered:
 		s.late = true
 	case kind == acp.UpdateUsage && s.late && s.running && hasCost(payload):
 		s.late = false
 	case kind == acp.UpdateUsage && s.cycle && !s.running && hasCost(payload):
-		s.cycle = false
-		s.cycleSignedIn = s.cycleAuth == ""
-		if s.dropping > 0 {
-			s.followOwed = true
-		} else {
-			s.followedUpLocked()
-		}
-		s.refuseCallsLocked()
+		s.endCycleLocked()
 		return false, true
 	case slices.Contains(cycleKinds, kind) && s.cycle && !s.running:
 		s.cycleAuth = signedOutText(kind, payload)
 	case slices.Contains(cycleKinds, kind) && !s.workingLocked() && s.proc != nil:
-		s.cycle = true
-		s.cycleAuth = signedOutText(kind, payload)
-		s.started = time.Now()
-		s.settleLocked()
+		s.startCycleLocked(signedOutText(kind, payload))
 		return true, false
 	}
 	return false, false
+}
+
+func (s *session) startCycleLocked(auth string) {
+	s.cycle, s.cycleAuth, s.started = true, auth, time.Now()
+	s.settleLocked()
+}
+
+func (s *session) endCycleLocked() {
+	s.cycle = false
+	s.cycleSignedIn = s.cycleAuth == ""
+	if s.dropping > 0 {
+		s.followOwed = true
+	} else {
+		s.followedUpLocked()
+	}
+	s.refuseCallsLocked()
+}
+
+func (s *session) ownTurn(starts bool) bool {
+	s.mu.Lock()
+	s.loadLocked()
+	var started, ended bool
+	var accepted bool
+	switch {
+	case s.rec.closed() || s.running:
+	case starts && s.cycle:
+		accepted = true
+	case starts && !s.cycle && s.proc != nil:
+		s.startCycleLocked("")
+		started, accepted = true, true
+	case !starts && s.cycle:
+		s.endCycleLocked()
+		ended = true
+	}
+	s.mu.Unlock()
+	if ended {
+		s.payRefusals()
+	}
+	s.cycleMoved(started, ended)
+	return accepted
+}
+
+func (s *session) cycleMoved(started, ended bool) {
+	if started {
+		s.changed(changeStatus, true)
+		if s.cycled != nil {
+			s.cycled()
+		}
+	}
+	if ended && s.idled != nil {
+		go s.idled()
+	}
 }
 
 func hasCost(payload json.RawMessage) bool {

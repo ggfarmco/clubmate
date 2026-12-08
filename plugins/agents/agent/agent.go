@@ -118,6 +118,8 @@ type AgentOnly interface{ AgentOnly() }
 
 type ModelAtLaunch interface{ ModelAtLaunch() }
 
+type OwnTurns interface{ OwnTurns() (start, end string) }
+
 type Availability interface {
 	Unavailable(env []string) string
 }

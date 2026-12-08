@@ -580,15 +580,7 @@ func (s *session) update(params json.RawMessage) {
 	if lateCost && s.costed != nil {
 		go s.costed()
 	}
-	if started {
-		s.changed(changeStatus, true)
-		if s.cycled != nil {
-			s.cycled()
-		}
-	}
-	if ended && s.idled != nil {
-		go s.idled()
-	}
+	s.cycleMoved(started, ended)
 	if ran != nil && s.ran != nil {
 		go s.ran(*ran)
 	}
