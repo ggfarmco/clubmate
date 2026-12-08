@@ -205,3 +205,157 @@ func TestDeleteBranchWithNoNetChangeStays(t *testing.T) {
 
 	assert.Equal(t, tip, gitT(t, repo, "rev-parse", "feat"))
 }
+
+const lockShimTemplate = `#!/bin/sh
+real_git="__REALGIT__"
+mode="__MODE__"
+flag="__FLAG__"
+counter="__COUNTER__"
+workdir=""
+prev=""
+is_reset=0
+for a in "$@"; do
+  if [ "$prev" = "-C" ]; then workdir="$a"; fi
+  if [ "$a" = "reset" ]; then is_reset=1; fi
+  prev="$a"
+done
+if [ "$is_reset" = "1" ]; then
+  count=$(cat "$counter" 2>/dev/null)
+  count=$(( ${count:-0} + 1 ))
+  echo "$count" > "$counter"
+  hold=1
+  if [ "$mode" = "once" ] && [ -e "$flag" ]; then hold=0; fi
+  if [ "$hold" = "1" ]; then
+    touch "$flag" 2>/dev/null
+    gitdir=$("$real_git" -C "$workdir" rev-parse --absolute-git-dir 2>/dev/null)
+    if [ -n "$gitdir" ]; then touch "$gitdir/index.lock" 2>/dev/null; fi
+  fi
+fi
+exec "$real_git" "$@"
+`
+
+func lockHoldingGitShim(t *testing.T, mode string) string {
+	t.Helper()
+	realGit, err := exec.LookPath("git")
+	require.NoError(t, err)
+	bin := t.TempDir()
+	flag := filepath.Join(t.TempDir(), "held")
+	counter := filepath.Join(t.TempDir(), "count")
+	script := strings.NewReplacer(
+		"__REALGIT__", realGit,
+		"__MODE__", mode,
+		"__FLAG__", flag,
+		"__COUNTER__", counter,
+	).Replace(lockShimTemplate)
+	require.NoError(t, os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o755))
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	return counter
+}
+
+const lockHookTemplate = `#!/bin/sh
+mode="__MODE__"
+flag="__FLAG__"
+counter="__COUNTER__"
+cd_=$(git rev-parse --git-common-dir 2>/dev/null) || exit 0
+case "$cd_" in /*) ;; *) cd_="$(pwd)/$cd_" ;; esac
+for d in "$cd_"/worktrees/*/; do
+  [ -d "$d" ] || continue
+  [ -e "$d/index" ] && continue
+  [ -e "$d/index.lock" ] && continue
+  if [ "$mode" = "once" ] && [ -e "$flag" ]; then continue; fi
+  c=$(cat "$counter" 2>/dev/null)
+  echo $(( ${c:-0} + 1 )) > "$counter"
+  touch "$flag" 2>/dev/null
+  touch "$d/index.lock" 2>/dev/null
+done
+exit 0
+`
+
+func lockHoldingHook(t *testing.T, repo, mode string) string {
+	t.Helper()
+	hooks := t.TempDir()
+	flag := filepath.Join(t.TempDir(), "held")
+	counter := filepath.Join(t.TempDir(), "count")
+	script := strings.NewReplacer(
+		"__MODE__", mode,
+		"__FLAG__", flag,
+		"__COUNTER__", counter,
+	).Replace(lockHookTemplate)
+	require.NoError(t, os.WriteFile(filepath.Join(hooks, "reference-transaction"), []byte(script), 0o755))
+	gitT(t, repo, "config", "core.hooksPath", hooks)
+	return counter
+}
+
+func lockCount(t *testing.T, counter string) string {
+	t.Helper()
+	data, err := os.ReadFile(counter)
+	require.NoError(t, err)
+	return strings.TrimSpace(string(data))
+}
+
+func TestAddWorktreeRetriesWhenAnotherGitHoldsTheIndexLock(t *testing.T) {
+	repo := branchRepo(t)
+	counter := lockHoldingGitShim(t, "once")
+	dir := filepath.Join(repo, ".worktrees", "lockretry")
+
+	require.NoError(t, addWorktree(t.Context(), repo, dir, true, "lockretry", []string{"-b", "lockretry", dir, "main"}))
+
+	assert.Equal(t, "2", lockCount(t, counter))
+	assert.FileExists(t, filepath.Join(dir, "a.go"))
+	assert.NotEmpty(t, gitT(t, repo, "branch", "--list", "lockretry"))
+}
+
+func TestAddWorktreeGivesUpAfterOneRetryAndCleansUp(t *testing.T) {
+	repo := branchRepo(t)
+	counter := lockHoldingGitShim(t, "always")
+	dir := filepath.Join(repo, ".worktrees", "lockfail")
+
+	err := addWorktree(t.Context(), repo, dir, true, "lockfail", []string{"-b", "lockfail", dir, "main"})
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "index.lock")
+	assert.Equal(t, "2", lockCount(t, counter))
+	assert.NoDirExists(t, dir)
+	assert.Empty(t, gitT(t, repo, "branch", "--list", "lockfail"))
+}
+
+func TestAddWorktreeRetriesSeenPathWhenAnotherGitHoldsTheIndexLock(t *testing.T) {
+	repo := branchRepo(t)
+	counter := lockHoldingHook(t, repo, "once")
+	dir := filepath.Join(repo, ".worktrees", "seenretry")
+
+	require.NoError(t, addWorktree(t.Context(), repo, dir, false, "seenretry", []string{"-b", "seenretry", dir, "main"}))
+
+	assert.Equal(t, "1", lockCount(t, counter))
+	assert.FileExists(t, filepath.Join(dir, "a.go"))
+	assert.NotEmpty(t, gitT(t, repo, "branch", "--list", "seenretry"))
+}
+
+func TestAddWorktreeSeenPathGivesUpAndCleansUp(t *testing.T) {
+	repo := branchRepo(t)
+	counter := lockHoldingHook(t, repo, "always")
+	dir := filepath.Join(repo, ".worktrees", "seenfail")
+
+	err := addWorktree(t.Context(), repo, dir, false, "seenfail", []string{"-b", "seenfail", dir, "main"})
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "index.lock")
+	assert.Equal(t, "2", lockCount(t, counter))
+	assert.NoDirExists(t, dir)
+	assert.Empty(t, gitT(t, repo, "branch", "--list", "seenfail"))
+}
+
+func TestAddWorktreeCleanupKeepsAForeignBranchAndStaysQuiet(t *testing.T) {
+	repo := branchRepo(t)
+	gitT(t, repo, "branch", "keepme")
+	keepTip := gitT(t, repo, "rev-parse", "keepme")
+	dir := filepath.Join(repo, ".worktrees", "keepwt")
+
+	err := addWorktree(t.Context(), repo, dir, false, "keepme", []string{"-b", "keepme", dir, "main"})
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "already exists")
+	assert.NotContains(t, err.Error(), "not a working tree")
+	assert.Equal(t, keepTip, gitT(t, repo, "rev-parse", "keepme"))
+	assert.NoDirExists(t, dir)
+}
