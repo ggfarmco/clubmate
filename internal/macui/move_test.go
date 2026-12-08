@@ -47,6 +47,6 @@ func TestPartHeaderDropSwapsThenMovesToANewTab(t *testing.T) {
 
 	in.eventually("the part menu moves it onto the pad, which shows", func() bool {
 		w := in.snapshot().main()
-		return w.has("pad") && w.partOf(first) != nil
+		return w.padShown() && w.partOf(first) != nil
 	})
 }

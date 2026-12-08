@@ -45,6 +45,8 @@ public final class WorkspaceUIStore {
         }
     }
     public private(set) var pendingSessions: Set<String> = []
+    @ObservationIgnored public var onNote: ((String) -> Void)?
+    @ObservationIgnored public var onEnd: ((PartID) -> Void)?
     public var container = Container() {
         didSet {
             guard container != oldValue else { return }
@@ -190,13 +192,14 @@ public final class WorkspaceUIStore {
         }
         let client = self.client
         pluginWatch = Task { [weak self] in
-            guard let events = try? await client.busEvents(pattern: [Topic.pluginChanged, AgentsSection.successorTopic, TerminalsSection.instancesTopic, Self.needsTopic, Self.activitiesTopic].joined(separator: ",")) else { return }
+            guard let events = try? await client.busEvents(pattern: [Topic.pluginChanged, AgentsSection.successorTopic, TerminalsSection.instancesTopic, Self.needsTopic, Self.activitiesTopic, NvimInstances.closedTopic].joined(separator: ",")) else { return }
             for await event in events {
                 switch event.topic {
                 case AgentsSection.successorTopic: self?.successor(event.payload)
                 case TerminalsSection.instancesTopic: self?.terminalsPublished(event.payload)
                 case Self.needsTopic: self?.needsPublished(event.payload)
                 case Self.activitiesTopic: self?.activitiesPublished(event.payload)
+                case NvimInstances.closedTopic: self?.nvimClosed(event.payload)
                 default:
                     await self?.refreshSections(generation)
                     await self?.loadTerminals()
@@ -417,7 +420,7 @@ public final class WorkspaceUIStore {
     }
 
     public func shown(terminal id: String) -> Bool {
-        container.active.holder(of: ActivityID.terminal(id)) != nil
+        ContainerRules.holds(container, ActivityID.terminal(id))
     }
 
     public func showTerminal(_ id: String, in part: PartID? = nil) {
@@ -436,6 +439,10 @@ public final class WorkspaceUIStore {
     }
 
     public func newTerminal(_ args: JSONValue, in part: PartID? = nil) async -> ClubmateError? {
+        if part == nil, case .failure(let note) = ContainerRules.target(container, kind: .terminal) {
+            onNote?(note.text)
+            return nil
+        }
         guard connected else {
             pendingTerminal = (args, part)
             return nil
@@ -880,6 +887,7 @@ public final class WorkspaceUIStore {
 
     @discardableResult
     public func change(_ result: (Container, ContainerNote?), focus moves: Bool = true) -> ContainerNote? {
+        if let note = result.1 { onNote?(note.text) }
         let next = result.0
         let changed = next != container
         container = next
@@ -978,6 +986,10 @@ public final class WorkspaceUIStore {
     }
 
     public func runNew(_ invocation: CommandInvocation) async -> ClubmateError? {
+        if let note = ContainerRules.showNew(container, activity: ActivityID.session(AgentSessionID.make())).1 {
+            onNote?(note.text)
+            return nil
+        }
         let opening = openNewSession()
         var args = invocation.args.objectValue ?? [:]
         args["session"] = .string(opening.session)
@@ -1022,8 +1034,19 @@ public final class WorkspaceUIStore {
         }
     }
 
+    public func runs(_ activity: String) -> Bool {
+        if let id = ActivityID.terminalID(of: activity) { return terminal(id).map { !$0.exited } ?? false }
+        guard let state = activities[activity]?.state else { return false }
+        return state != .exited && state != .notStarted
+    }
+
+    @discardableResult
+    public func closePart() -> ContainerNote? {
+        change(ContainerRules.closePart(container, running: runs))
+    }
+
     public var held: [String] {
-        container.active.activities
+        ContainerRules.desk(container)
     }
 
     public func worktreeNames() -> [String: String] {
@@ -1048,7 +1071,7 @@ public final class WorkspaceUIStore {
     public func show(_ activity: String, in part: PartID? = nil) -> ContainerNote? {
         let state = activities[activity]?.state
         let note = change(part.map { ContainerRules.fill(container, activity: activity, in: $0) } ?? ContainerRules.click(container, activity: activity, kind: ActivityID.kind(of: activity)))
-        if state == .notStarted || state == .exited { start(activity) }
+        if note == nil, state == .notStarted || state == .exited { start(activity) }
         return note
     }
 
@@ -1172,6 +1195,13 @@ public final class WorkspaceUIStore {
         place = .sidebar
         if sidebarDrawer { drawerOpen = true }
         focus(slot: "\(section).sidebar")
+    }
+
+    private func nvimClosed(_ payload: JSONValue) {
+        guard payload["workspace"]?.stringValue == workspaceID, let activity = payload["activity"]?.stringValue, !activity.isEmpty else { return }
+        let next = ContainerRules.ended(container, activity).0
+        guard next != container else { return }
+        _ = change((next, nil), focus: place != .sidebar)
     }
 
     private func successor(_ payload: JSONValue) {

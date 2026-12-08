@@ -109,7 +109,7 @@ func TestRestartKeepsContainer(t *testing.T) {
 	in.key("cmd+j")
 	in.eventually("the pad comes back with its two parts", func() bool {
 		w := in.snapshot().main()
-		return w.has("pad") && len(w.parts()) == 2
+		return w.padShown() && len(w.parts()) == 2
 	})
 }
 
@@ -127,7 +127,7 @@ func TestRestartMigratesOldShell(t *testing.T) {
 	in.eventually("tab 1 holds the old main session and the old split at its right; the pad is empty", func() bool {
 		w := in.snapshot().main()
 		a, b := w.partOf("agents:session/"+shown), w.partOf("agents:session/"+other)
-		return len(w.tabs()) == 1 && !w.has("pad") && a != nil && b != nil && b.Frame.X > a.Frame.X
+		return len(w.tabs()) == 1 && !w.padShown() && a != nil && b != nil && b.Frame.X > a.Frame.X
 	})
 	in.eventually("the old keys are gone and the container is stored", func() bool {
 		state := in.uiState()

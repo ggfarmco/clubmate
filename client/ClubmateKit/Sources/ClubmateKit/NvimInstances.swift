@@ -11,6 +11,7 @@ public struct NvimInstance: Codable, Equatable, Sendable {
 public enum NvimInstances {
     public static let command = "editor-nvim.instances"
     public static let topic = "editor-nvim.instances"
+    public static let closedTopic = "editor-nvim.closed"
 
     private struct Event: Decodable {
         let instances: [NvimInstance]

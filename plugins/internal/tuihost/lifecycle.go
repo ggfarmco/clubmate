@@ -313,6 +313,84 @@ func (o *Host[C, X]) stop(ctx context.Context, h *pluginsdk.Host, e *Instance[C,
 	return nil
 }
 
+func (o *Host[C, X]) CloseRoot(ctx context.Context, h *pluginsdk.Host, workspaceID, root string, force, save bool) error {
+	sessions, err := h.ListSessions(ctx, workspaceID, true)
+	if err != nil {
+		return err
+	}
+	var kill []string
+	for _, s := range sessions {
+		if _, ok := o.spec.Owns(s, workspaceID, root); ok {
+			kill = append(kill, s.ID)
+		}
+	}
+	e := o.Lookup(workspaceID, root)
+	if e == nil && len(kill) == 0 {
+		return nil
+	}
+	if e == nil {
+		if e = o.At(workspaceID, root); e == nil {
+			return nil
+		}
+	}
+	if err := e.LockCtx(ctx); err != nil {
+		return fmt.Errorf("%w: %w", o.busy, err)
+	}
+	defer e.Unlock()
+	running := map[*Instance[C, X]]bool{e: len(kill) > 0}
+	if save {
+		if err := o.saveAll(ctx, h, e, running[e]); err != nil {
+			return err
+		}
+	}
+	if !force {
+		if err := o.checkUnsaved(ctx, h, []*Instance[C, X]{e}, running); err != nil {
+			return err
+		}
+	}
+	if err := ctx.Err(); err != nil {
+		return fmt.Errorf("%w: %w", o.busy, err)
+	}
+	ran := len(kill) > 0 || e.SessionID() != ""
+	e.closeClient()
+	e.setPhase("")
+	defer o.changed(ctx, h, e.ID)
+	for _, id := range kill {
+		if err := h.KillSession(ctx, id); err != nil {
+			return err
+		}
+	}
+	o.refresh(h, e)
+	if err := o.renderState(ctx, h, e); err != nil {
+		logError(h, "render", err)
+	}
+	if ran && o.spec.OnClosed != nil {
+		o.spec.OnClosed(ctx, h, e)
+	}
+	return nil
+}
+
+func (o *Host[C, X]) saveAll(ctx context.Context, h *pluginsdk.Host, e *Instance[C, X], running bool) error {
+	c, ok := e.Connected()
+	if !ok {
+		if !running {
+			return nil
+		}
+		var err error
+		if c, err = o.EnsureLocked(ctx, h, e); err != nil {
+			return err
+		}
+	}
+	s, ok := any(c).(Saver)
+	if !ok {
+		return nil
+	}
+	if err := s.SaveAll(); err != nil {
+		return fmt.Errorf("save all: %w", err)
+	}
+	return nil
+}
+
 func (o *Host[C, X]) ReleaseRoot(ctx context.Context, h *pluginsdk.Host, workspaceID, root string) error {
 	ran := o.clearStopping(workspaceID, root)
 	if o.spec.OnDemand {
@@ -381,6 +459,17 @@ func (o *Host[C, X]) Exited(ctx context.Context, h *pluginsdk.Host, ev contract.
 			go c.Close()
 		}
 		o.refresh(h, e)
+		if o.spec.CleanExitCloses && ev.ExitCode != nil && *ev.ExitCode == 0 {
+			e.setPhase("")
+			o.changed(ctx, h, e.ID)
+			if err := o.renderState(ctx, h, e); err != nil {
+				logError(h, "render", err)
+			}
+			if o.spec.OnClosed != nil {
+				o.spec.OnClosed(ctx, h, e)
+			}
+			return
+		}
 		if o.spec.OnDemand {
 			o.changed(ctx, h, e.ID)
 			if err := o.renderState(ctx, h, e); err != nil {

@@ -8,12 +8,15 @@ import (
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
+	"clubmate/plugins/internal/tuihost"
 )
 
 const (
 	sidebarSlot   = "editor-nvim.sidebar"
 	worktreesNode = "worktrees"
 	exitedBadge   = "exited"
+	actQuit       = "quit"
+	clientQuit    = "quitNvim"
 )
 
 type sidebarGroup struct {
@@ -36,8 +39,11 @@ func sidebarView(list []contract.Activity) sdui.Node {
 				continue
 			}
 			row := sdui.Item{ID: act.Root, Label: act.Title, Icon: act.Glyph, Activity: act.ID}
-			if act.State == contract.StateExited {
+			switch act.State {
+			case contract.StateExited:
 				row.Badge = exitedBadge
+			case contract.StateRunning:
+				row.Menu = []sdui.MenuEntry{{Action: actQuit, Label: "Quit nvim", ClientAction: clientQuit}}
 			}
 			rows = append(rows, row)
 		}
@@ -59,12 +65,20 @@ func (a *app) renderSidebar(ctx context.Context, h *pluginsdk.Host, workspaceID 
 }
 
 func (a *app) sidebarEvent(ctx context.Context, h *pluginsdk.Host, ev pluginsdk.UIEvent) error {
-	if ev.NodeID != worktreesNode || ev.Action != "select" {
+	if ev.NodeID != worktreesNode || ev.Action != "select" && ev.Action != actQuit {
 		return fmt.Errorf("%w: %q", errUnknownAction, ev.Action)
 	}
 	var root string
 	if err := json.Unmarshal(ev.Value, &root); err != nil {
-		return fmt.Errorf("select value: %w", err)
+		return fmt.Errorf("%s value: %w", ev.Action, err)
+	}
+	if ev.Action == actQuit {
+		if ev.Agent {
+			return errUserOnly
+		}
+		ctx, cancel := context.WithTimeout(ctx, tuihost.RootBudget)
+		defer cancel()
+		return a.host.CloseRoot(ctx, h, ev.WorkspaceID, root, false, false)
 	}
 	w, err := h.GetWorkspace(ctx, ev.WorkspaceID)
 	if err != nil {

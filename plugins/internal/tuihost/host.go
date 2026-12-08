@@ -37,6 +37,7 @@ var (
 	ErrBusy          = errors.New("busy, try again")
 	ErrUnsavedSwitch = errors.New("Save or discard unsaved changes first")
 	errStopRoot      = errors.New("stop-root: root must be absolute")
+	errCloseRoot     = errors.New("close: root must be absolute")
 	errStartRoot     = errors.New("start: root must be an existing absolute directory")
 	errStartOutside  = errors.New("start: root is not in a folder or worktree of the workspace")
 	errUnsavedRoot   = errors.New("unsaved: root must be absolute")
@@ -57,6 +58,9 @@ type Spec[C Conn, X any] struct {
 	OnReset     func(inst *Instance[C, X])
 	OnWorkspace func(ctx context.Context, h *pluginsdk.Host, p pluginsdk.Workspace)
 	OnInstances func(ctx context.Context, h *pluginsdk.Host, workspaceID string)
+	OnClosed    func(ctx context.Context, h *pluginsdk.Host, inst *Instance[C, X])
+
+	CleanExitCloses bool
 }
 
 type Host[C Conn, X any] struct {
@@ -74,6 +78,7 @@ type Host[C Conn, X any] struct {
 type RootArgs struct {
 	Root  string `json:"root"`
 	Force bool   `json:"force"`
+	Save  bool   `json:"save"`
 }
 
 type startArgs struct {
@@ -231,6 +236,14 @@ func (o *Host[C, X]) Command(ctx context.Context, h *pluginsdk.Host, name string
 		ctx, cancel := context.WithTimeout(ctx, RootBudget)
 		defer cancel()
 		return nil, true, o.StopRoot(ctx, h, cmd.WorkspaceID, args.Root, args.Force)
+	case "close":
+		args, err := DecodeRoot(name, cmd.Args, errCloseRoot)
+		if err != nil {
+			return nil, true, err
+		}
+		ctx, cancel := context.WithTimeout(ctx, RootBudget)
+		defer cancel()
+		return nil, true, o.CloseRoot(ctx, h, cmd.WorkspaceID, args.Root, args.Force, args.Save)
 	case "unsaved":
 		args, err := DecodeRoot(name, cmd.Args, errUnsavedRoot)
 		if err != nil {

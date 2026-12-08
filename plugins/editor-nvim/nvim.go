@@ -184,6 +184,10 @@ func (c *client) checktime() error {
 	return c.exec(checktimeLua, nil)
 }
 
+func (c *client) SaveAll() error {
+	return c.call(func(v *nvim.Nvim) error { return v.Command("wall") })
+}
+
 func (c *client) Modified() ([]string, error) {
 	var names []string
 	if err := c.callWithin(saveCheckWait, func(v *nvim.Nvim) error { return v.ExecLua(modifiedLua, &names) }); err != nil {

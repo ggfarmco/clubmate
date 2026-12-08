@@ -239,11 +239,11 @@ private struct PartHeader: View {
             if !store.narrow {
                 button(zoomed ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right", zoomed ? "Zoom back" : "Zoom", AppShortcuts.zoom, id: "zoom", dim: count < 2, on: zoomed) { ContainerRules.zoom($0) }
             }
-            button("xmark", "Close", AppShortcuts.close, id: "close", dim: false) { ContainerRules.closePart($0) }
+            button("xmark", "Close Part", AppShortcuts.close, id: "close", dim: false, more: PartEnd.title(of: part.activity, sessions: false).map { "\($0) \(ShortcutOverrides.shared.label(AppShortcuts.closeSession) ?? "⌥⌘⌫")" }) { [store] in ContainerRules.closePart($0, running: store.runs) }
         }
     }
 
-    private func button(_ icon: String, _ label: String, _ shortcut: Shortcut, id: String, dim: Bool, on: Bool = false, rule: @escaping (Container) -> (Container, ContainerNote?)) -> some View {
+    private func button(_ icon: String, _ label: String, _ shortcut: Shortcut, id: String, dim: Bool, on: Bool = false, more: String? = nil, rule: @escaping (Container) -> (Container, ContainerNote?)) -> some View {
         Button { [store, part] in
             let focused = ContainerRules.focus(store.container, part: part.id).0
             flash(store.change(rule(focused)))
@@ -257,7 +257,7 @@ private struct PartHeader: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(PartButtonStyle())
-        .help("\(label) (\(ShortcutOverrides.shared.label(shortcut) ?? shortcut.labels[0]))")
+        .help(id == "close" ? (["\(label) \(ShortcutOverrides.shared.label(shortcut) ?? shortcut.labels[0])"] + [more].compactMap { $0 }).joined(separator: " · ") : "\(label) (\(ShortcutOverrides.shared.label(shortcut) ?? shortcut.labels[0]))")
         .accessibilityLabel(label)
         .testNode("part#\(part.id)/\(id)", role: "button", label: dim ? "\(label) dim" : label)
     }
@@ -313,10 +313,14 @@ private struct PartMenu: View {
             }
         }
         Divider()
-        Button("Close") { [store, part] in
-            flash(store.change(ContainerRules.closePart(ContainerRules.focus(store.container, part: part).0)))
+        Button("Close Part") { [store, part] in
+            flash(store.change(ContainerRules.closePart(ContainerRules.focus(store.container, part: part).0, running: store.runs)))
         }
         .keyboardShortcut(AppShortcuts.close)
+        if let title = PartEnd.title(of: container.active.root?.part(part)?.activity) {
+            Button(title) { [store, part] in store.onEnd?(part) }
+                .keyboardShortcut(AppShortcuts.closeSession)
+        }
     }
 
     private func entry(_ title: String, _ target: PartMove) -> some View {
@@ -330,7 +334,7 @@ private struct PartMenu: View {
         case .tabLimit: "9 tabs"
         case .tabFull, .padFull, .partLimit: "has 4 parts"
         case .alreadyInThatTab, .alreadyOnPad, .alreadyInTab: "shows it"
-        case .noWorktree: note.text
+        case .noWorktree, .nvimRuns, .terminalRuns: note.text
         }
     }
 
@@ -641,5 +645,16 @@ struct NvimPart: View {
     private func start() {
         let invocation = CommandInvocation(id: RowSplit.nvimStartCommand, args: .object(["root": .string(root)]))
         Task { [store] in _ = await store.run(invocation) }
+    }
+}
+
+enum PartEnd {
+    static func title(of activity: String?, sessions: Bool = true) -> String? {
+        switch activity.map(ActivityID.kind(of:)) {
+        case .nvim: "Quit nvim"
+        case .terminal: "Close Terminal"
+        case .session: sessions ? "Close Session" : nil
+        default: nil
+        }
     }
 }

@@ -170,6 +170,23 @@
         }
       },
       {
+        "id": "editor-nvim.close",
+        "title": "Quit worktree Neovim",
+        "hidden": true,
+        "agent": false,
+        "timeout": 60,
+        "description": "Quit the workspace's Neovim whose root is the given path (the Mac's Quit nvim). Unlike stop-root it does not mark the root: a later start, restart or opened file starts it again. Fails with unsaved buffers: <names> while that Neovim has modified buffers, unless force or save. Publishes editor-nvim.closed {workspace, root, activity} when it stopped a running Neovim.",
+        "details": "Quit the workspace's Neovim whose root is the given path; the Mac's Quit nvim (⌥⌘⌫, the part menu, the nvim sidebar row's menu, ⌘K) calls it. Unlike editor-nvim.stop-root it does not mark the root as stopping, so a later start, restart or opened file starts Neovim there again; no release-root is needed. The root's activity goes to not started (not exited) and the main slot reads nvim is not running.\n\nArgs: root (absolute, required); force (discard unsaved buffers); save (run :wall first, then quit).\n\nReply: null. After it stopped a running Neovim it publishes the bus topic editor-nvim.closed {workspace, root, activity}: root is the Neovim's root and activity its activity id (editor-nvim:<root>). A root with no Neovim is no error and publishes nothing.\n\nRefusals: close: root must be absolute; unsaved buffers: <workspace-relative names> while that Neovim has modified buffers and neither force nor save is set (the Mac then asks Save All and Quit, Discard or Cancel); unsaved buffers: unknown (nvim not responding) when it does not answer; save all: <nvim error> when save is set and a write fails (a buffer with no file name, a read-only file), and Neovim keeps running; Neovim is busy, try again when the instance stays locked past its 55 s budget.",
+        "args": {
+          "properties": {
+            "root": {"type": "string", "description": "Absolute root path of the Neovim, as listed in the workspace roots."},
+            "force": {"type": "boolean", "description": "Quit even with unsaved buffers, discarding their changes."},
+            "save": {"type": "boolean", "description": "Write all modified buffers (:wall) first, then quit; a failed write fails the call and Neovim keeps running."}
+          },
+          "required": ["root"]
+        }
+      },
+      {
         "id": "editor-nvim.unsaved",
         "title": "Unsaved buffers",
         "hidden": true,

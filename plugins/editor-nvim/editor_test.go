@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -334,7 +335,7 @@ func TestRestartDropsStoredInstancesOfDeletedWorkspace(t *testing.T) {
 func TestInstanceExitIsPublished(t *testing.T) {
 	e := startEditor(t)
 	require.NoError(t, e.h.Svc.CheckTransitions(t.Context()))
-	_ = dial(t, e.sock).Command("qa!")
+	_ = dial(t, e.sock).Command("cq")
 	testutil.Eventually(t, func() bool { return e.h.GetSession(t, e.sessionID).State != session.StateRunning }, 5*time.Second)
 	require.NoError(t, e.h.Svc.CheckTransitions(t.Context()))
 
@@ -354,6 +355,63 @@ func TestInstanceExitIsPublished(t *testing.T) {
 	testutil.WaitEvents(t, e.h.Bus, "editor-nvim.ready", func(ev []bus.Event) bool { return len(ev) == 2 })
 	testutil.Eventually(t, func() bool { return slices.Equal(exited, e.instances(t)) }, restartWait)
 	assert.Empty(t, e.running(t))
+}
+
+func TestCleanExitClosesTheNvim(t *testing.T) {
+	e := startEditor(t)
+	require.NoError(t, e.h.Svc.CheckTransitions(t.Context()))
+	_ = dial(t, e.sock).Command("qa")
+	testutil.Eventually(t, func() bool { return e.h.GetSession(t, e.sessionID).State != session.StateRunning }, 5*time.Second)
+	require.NoError(t, e.h.Svc.CheckTransitions(t.Context()))
+
+	e.waitClosed(t)
+	e.h.WaitSlot(t, e.workspaceID, mainSlot, func(n sdui.Node) bool { return hasText(n, "nvim is not running") })
+	assert.Empty(t, e.instances(t))
+	testutil.Never(t, func() bool { return len(e.running(t)) > 0 }, time.Second)
+}
+
+func TestCloseStopsTheNvimWithoutBlockingAStart(t *testing.T) {
+	e := startEditor(t)
+
+	e.run(t, "close", map[string]any{"root": e.repo}, nil)
+
+	e.waitClosed(t)
+	testutil.Eventually(t, func() bool { return len(e.running(t)) == 0 }, 5*time.Second)
+	assert.Empty(t, e.instances(t))
+	require.NoError(t, e.open(t, e.file(t, "a.go"), 1))
+	assert.Len(t, e.running(t), 1)
+}
+
+func TestCloseRefusesUnsavedBuffersUnlessSavedOrForced(t *testing.T) {
+	e := startEditor(t)
+	path := e.file(t, "a.go")
+	quit := func(args map[string]any) error {
+		args["root"] = e.repo
+		return e.h.Client(t).Call(t.Context(), "command.run", map[string]any{"id": "editor-nvim.close", "workspaceId": e.workspaceID, "args": args}, nil)
+	}
+	edit := func() {
+		require.NoError(t, e.open(t, path, 1))
+		v := dial(t, e.sock)
+		testutil.Eventually(t, func() bool { return eval[string](t, v, "expand('%:p')") == path }, 5*time.Second)
+		require.NoError(t, v.Command("normal! ix"))
+	}
+	content := func() string {
+		raw, err := os.ReadFile(path)
+		require.NoError(t, err)
+		return string(raw)
+	}
+	edit()
+
+	require.ErrorContains(t, quit(map[string]any{}), "unsaved buffers: a.go")
+	assert.Equal(t, []string{e.sessionID}, e.running(t))
+	require.NoError(t, quit(map[string]any{"save": true}))
+	testutil.Eventually(t, func() bool { return len(e.running(t)) == 0 }, 5*time.Second)
+	assert.True(t, strings.HasPrefix(content(), "xline"), content())
+
+	edit()
+	require.NoError(t, quit(map[string]any{"force": true}))
+	testutil.Eventually(t, func() bool { return len(e.running(t)) == 0 }, 5*time.Second)
+	assert.True(t, strings.HasPrefix(content(), "xline"), content())
 }
 
 func TestInstancesListsEachRoot(t *testing.T) {
@@ -805,6 +863,15 @@ type instance struct {
 	Root    string `json:"root"`
 	Session string `json:"session"`
 	State   string `json:"state"`
+}
+
+func (e *editor) waitClosed(t *testing.T) {
+	t.Helper()
+	want := map[string]string{"workspace": e.workspaceID, "root": e.repo, "activity": "editor-nvim:" + e.repo}
+	testutil.WaitEvents(t, e.h.Bus, "editor-nvim.closed", func(ev []bus.Event) bool {
+		var got map[string]string
+		return len(ev) == 1 && json.Unmarshal(ev[0].Payload, &got) == nil && maps.Equal(want, got)
+	})
 }
 
 func (e *editor) instances(t *testing.T) []instance {

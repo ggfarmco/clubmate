@@ -16,11 +16,12 @@ public enum PartMove: Equatable, Sendable {
     case tab(Int)
     case newTab
     case pad
+    case padOf(Int)
 
     public var part: PartID? {
         switch self {
         case .swap(let id), .edge(let id, _): id
-        case .tab, .newTab, .pad: nil
+        case .tab, .newTab, .pad, .padOf: nil
         }
     }
 }
@@ -57,9 +58,20 @@ public enum ContainerRules {
     public static func goToTab(_ container: Container, _ index: Int) -> (Container, ContainerNote?) {
         guard container.tabs.indices.contains(index) else { return (container, nil) }
         var next = container
-        if index == next.front { next.padShown = false }
         next.front = index
         return (next, nil)
+    }
+
+    public static func pickTab(_ container: Container, _ index: Int, pad: Bool) -> (Container, ContainerNote?) {
+        guard container.tabs.indices.contains(index) else { return (container, nil) }
+        if pad, index == container.front { return togglePad(container) }
+        var next = container
+        next.front = index
+        guard pad, !next.padShown else {
+            next.padShown = pad
+            return (next, nil)
+        }
+        return togglePad(next)
     }
 
     public static func tabIndex(key: Int, count: Int) -> Int? {
@@ -108,23 +120,51 @@ public enum ContainerRules {
         return take(next, created.id)
     }
 
-    public static func closePart(_ container: Container) -> (Container, ContainerNote?) {
+    public static func closePart(_ container: Container, running: (String) -> Bool = { _ in false }) -> (Container, ContainerNote?) {
+        guard let keys = container.active.keysPart else { return (container, nil) }
+        let next = closing(container, keys.id)
+        guard next != container, let activity = keys.activity, running(activity) else { return (next, nil) }
+        switch ActivityID.kind(of: activity) {
+        case .nvim: return (next, .nvimRuns)
+        case .terminal: return (next, .terminalRuns)
+        default: return (next, nil)
+        }
+    }
+
+    public static func ended(_ container: Container, _ activity: String, in part: PartID? = nil) -> (Container, ContainerNote?) {
+        var next = container
+        let layout = next.active
+        let target = part.flatMap { id in layout.root?.part(id) }.flatMap { $0.activity == nil || $0.activity == activity ? $0.id : nil } ?? layout.holder(of: activity)?.id
+        if let target { next = closing(next, target, hidesPad: false) }
+        let empty = { (part: Part) in part.activity == activity ? Part(id: part.id) : part }
+        for index in next.tabs.indices {
+            next.tabs[index].layout.root = next.tabs[index].layout.root?.mapping(empty)
+            next.tabs[index].pad.root = next.tabs[index].pad.root?.mapping(empty)
+        }
+        return (next, nil)
+    }
+
+    private static func closing(_ container: Container, _ id: PartID, hidesPad: Bool = true) -> Container {
         var next = container
         var layout = next.active
-        guard let root = layout.root, let id = layout.keys, let current = root.part(id) else { return (container, nil) }
+        guard let root = layout.root, let current = root.part(id) else { return container }
         layout.zoom = nil
         guard layout.parts.count > 1 else {
-            guard current.activity != nil else { return (container, nil) }
+            guard current.activity != nil else {
+                if hidesPad { next.padShown = false }
+                return next
+            }
             layout.root = root.mapping { $0.id == id ? Part(id: id) : $0 }
             next.active = layout
-            return (next, nil)
+            return next
         }
+        let keys = layout.keys == id
         let (rest, near) = root.removing(id)
         layout.root = rest
         layout.used.removeAll { $0 == id }
         next.active = layout
-        guard let near else { return (next, nil) }
-        return (take(next, near), nil)
+        guard keys, let near else { return next }
+        return take(next, near)
     }
 
     public static func zoom(_ container: Container) -> (Container, ContainerNote?) {
@@ -234,29 +274,84 @@ public enum ContainerRules {
         }
         layout.root = root.mapping { $0.id == part ? Part(id: part, activity: activity) : $0 }
         next.active = layout
+        let empty = { (part: Part) in part.activity == activity ? Part(id: part.id) : part }
+        if next.padShown {
+            next.tabs[next.front].layout.root = next.tabs[next.front].layout.root?.mapping(empty)
+        } else {
+            next.pad.root = next.pad.root?.mapping(empty)
+        }
         return (take(next, part), nil)
     }
 
     public static func click(_ container: Container, activity: String, kind: ActivityKind) -> (Container, ContainerNote?) {
+        if let shown = bring(container, activity) { return (shown, nil) }
+        switch target(container, kind: kind) {
+        case .success(let (next, part)): return fill(next, activity: activity, in: part)
+        case .failure(let note): return (container, note)
+        }
+    }
+
+    public static func bring(_ container: Container, _ activity: String) -> Container? {
+        if let holder = container.active.holder(of: activity) { return take(endingZoom(container), holder.id) }
+        guard let holder = other(container).holder(of: activity) else { return nil }
+        var next = container
+        next.padShown.toggle()
+        return take(endingZoom(next), holder.id)
+    }
+
+    public static func target(_ container: Container, kind: ActivityKind) -> Result<(Container, PartID), ContainerNote> {
         let layout = container.active
-        if let holder = layout.holder(of: activity) { return fill(container, activity: activity, in: holder.id) }
-        guard let target = kind == .session ? sessionTarget(layout, activity) : layout.keys ?? layout.parts.first?.id else { return (container, nil) }
-        return fill(container, activity: activity, in: target)
+        if let keys = layout.keysPart, keys.activity == nil || fits(keys.activity, kind) { return .success((endingZoom(container), keys.id)) }
+        if let part = lastHeld(layout, kind) { return .success((endingZoom(container), part)) }
+        if let part = lastHeld(other(container), kind) {
+            var next = container
+            next.padShown.toggle()
+            return .success((endingZoom(next), part))
+        }
+        if reading(kind), container.padShown {
+            var next = container
+            next.padShown = false
+            return place(next, .right)
+        }
+        return place(container, kind == .terminal ? .down : .right)
     }
 
-    private static func sessionTarget(_ layout: PartLayout, _ session: String) -> PartID? {
-        let keys = layout.keysPart ?? layout.parts.first
-        if let keys, keys.activity == nil || isSession(keys.activity) || isAskPage(keys.activity, of: session) { return keys.id }
-        return layout.parts.first { isSession($0.activity) }?.id ?? keys?.id
+    private static func place(_ container: Container, _ axis: Axis) -> Result<(Container, PartID), ContainerNote> {
+        let layout = container.active
+        if let empty = layout.keysPart?.activity == nil ? layout.keysPart : layout.parts.first(where: { $0.activity == nil }) {
+            return .success((endingZoom(container), empty.id))
+        }
+        guard layout.parts.count < partLimit else { return .failure(.partLimit) }
+        let next = splitting(container, axis)
+        return .success((next, next.active.keys ?? ""))
     }
 
-    private static func isAskPage(_ activity: String?, of session: String) -> Bool {
-        guard let activity, let id = ActivityID.sessionID(of: session) else { return false }
-        return activity.hasPrefix(AgentsSection.id + ":page/ask:" + id + "/")
+    private static func other(_ container: Container) -> PartLayout {
+        container.padShown ? container.tabs[container.front].layout : container.pad
     }
 
-    private static func isSession(_ activity: String?) -> Bool {
-        activity.map { ActivityID.kind(of: $0) == .session } ?? false
+    private static func lastHeld(_ layout: PartLayout, _ kind: ActivityKind) -> PartID? {
+        let held = layout.parts.filter { fits($0.activity, kind) }.map(\.id)
+        return layout.used.first(where: held.contains) ?? held.first
+    }
+
+    private static func reading(_ kind: ActivityKind) -> Bool {
+        kind == .session || kind == .page
+    }
+
+    private static func fits(_ activity: String?, _ kind: ActivityKind) -> Bool {
+        guard let activity else { return false }
+        let own = ActivityID.kind(of: activity)
+        return own == kind || reading(own) && reading(kind)
+    }
+
+    public static func holds(_ container: Container, _ activity: String) -> Bool {
+        container.tabs[container.front].layout.holder(of: activity) != nil || container.pad.holder(of: activity) != nil
+    }
+
+    public static func desk(_ container: Container) -> [String] {
+        var seen: Set<String> = []
+        return (container.tabs[container.front].layout.activities + container.pad.activities).filter { seen.insert($0).inserted }
     }
 
     public static func drop(_ container: Container, activity: String, on part: PartID) -> Result<Container, ContainerNote> {
@@ -267,25 +362,32 @@ public enum ContainerRules {
     }
 
     public static func openNvim(_ container: Container, root: String) -> (Container, ContainerNote?) {
-        let activity = ActivityID.nvim(root: root)
-        if container.active.holder(of: activity) != nil { return click(container, activity: activity, kind: .nvim) }
-        let (next, part) = spot(container, .right)
-        return fill(next, activity: activity, in: part)
+        click(container, activity: ActivityID.nvim(root: root), kind: .nvim)
     }
 
     public static func terminalTarget(_ container: Container, root: String?, terminals: [String], new: Bool) -> (Container, TerminalMove) {
         guard root != nil else { return (container, .refused(.noWorktree)) }
         let layout = container.active
-        if !new {
-            if let held = layout.keysPart, let activity = held.activity, terminals.contains(activity) {
-                return (closePart(container).0, .hidden)
-            }
-            if let held = layout.parts.first(where: { $0.activity.map(terminals.contains) ?? false }) {
-                return (take(endingZoom(container), held.id), .shown(held.id))
-            }
+        guard !new else {
+            guard layout.parts.count < partLimit else { return (container, .refused(.partLimit)) }
+            let next = splitting(container, .down)
+            return (next, .fill(next.active.keys ?? ""))
         }
-        let (next, part) = spot(container, .down)
-        return (next, .fill(part))
+        if let held = layout.keysPart, let activity = held.activity, terminals.contains(activity) {
+            guard !container.padShown else {
+                var next = container
+                next.padShown = false
+                return (next, .hidden)
+            }
+            return (closePart(container).0, .hidden)
+        }
+        let shown = layout.parts.first { $0.activity.map(terminals.contains) ?? false }?.activity
+            ?? other(container).parts.first { $0.activity.map(terminals.contains) ?? false }?.activity
+        if let shown, let next = bring(container, shown), let keys = next.active.keys { return (next, .shown(keys)) }
+        switch target(container, kind: .terminal) {
+        case .success(let (next, part)): return (next, .fill(part))
+        case .failure(let note): return (container, .refused(note))
+        }
     }
 
     public static func movePart(_ container: Container, _ id: PartID, to move: PartMove) -> (Container, ContainerNote?) {
@@ -323,6 +425,8 @@ public enum ContainerRules {
             return carry(next, moved, activity, to: next.tabs.count - 1, pad: false)
         case .pad:
             return carry(container, moved, activity, to: container.front, pad: true)
+        case .padOf(let index):
+            return carry(container, moved, activity, to: index, pad: true)
         }
     }
 
@@ -342,6 +446,7 @@ public enum ContainerRules {
         guard container.tabs.indices.contains(index), index != container.front || pad != container.padShown else { return (container, nil) }
         let wanted = pad ? container.tabs[index].pad : container.tabs[index].layout
         if wanted.holder(of: activity) != nil { return (container, pad ? .alreadyOnPad : .alreadyInThatTab) }
+        if index != container.front, (pad ? container.tabs[index].layout : container.tabs[index].pad).holder(of: activity) != nil { return (container, .alreadyInThatTab) }
         let empty = wanted.keysPart?.activity == nil ? wanted.keysPart : wanted.parts.first { $0.activity == nil }
         guard empty != nil || wanted.parts.count < partLimit else { return (container, pad ? .padFull : .tabFull) }
         var next = container
@@ -377,16 +482,19 @@ public enum ContainerRules {
         return (take(next, target), nil)
     }
 
-    public static func newSessionTarget(_ container: Container) -> (Container, PartID) {
+    public static func newSessionTarget(_ container: Container) -> Result<(Container, PartID), ContainerNote> {
         let tab = container.tabs[container.front]
-        guard tab.padShown || !tab.layout.activities.isEmpty, container.tabs.count < tabLimit else { return spot(container, .right) }
-        return spot(newTab(container).0, .right)
+        guard tab.padShown || !tab.layout.activities.isEmpty, container.tabs.count < tabLimit else { return target(container, kind: .session) }
+        let next = newTab(container).0
+        return .success((next, next.active.keys ?? ""))
     }
 
     public static func showNew(_ container: Container, activity: String) -> (Container, ContainerNote?) {
-        if container.active.holder(of: activity) != nil { return click(container, activity: activity, kind: ActivityID.kind(of: activity)) }
-        let (next, part) = newSessionTarget(container)
-        return fill(next, activity: activity, in: part)
+        if let shown = bring(container, activity) { return (shown, nil) }
+        switch newSessionTarget(container) {
+        case .success(let (next, part)): return fill(next, activity: activity, in: part)
+        case .failure(let note): return (container, note)
+        }
     }
 
     public static func leftSessions(_ container: Container, closing index: Int) -> [String] {
@@ -397,23 +505,6 @@ public enum ContainerRules {
         return (closing.layout.activities + closing.pad.activities)
             .compactMap { kept.contains($0) ? nil : ActivityID.sessionID(of: $0) }
             .filter { seen.insert($0).inserted }
-    }
-
-    private static func spot(_ container: Container, _ axis: Axis) -> (Container, PartID) {
-        let layout = container.active
-        if let keys = layout.keysPart, keys.activity == nil { return (endingZoom(container), keys.id) }
-        guard layout.parts.count >= partLimit, let keys = layout.keys, let victim = lastUsed(container, except: keys) else {
-            let next = splitting(container, axis)
-            return (next, next.active.keys ?? "")
-        }
-        return (endingZoom(container), victim)
-    }
-
-    public static func lastUsed(_ container: Container, except keys: PartID) -> PartID? {
-        let layout = container.active
-        let candidates = layout.parts.map(\.id).filter { $0 != keys }
-        if let untouched = candidates.first(where: { !layout.used.contains($0) }) { return untouched }
-        return layout.used.last { candidates.contains($0) }
     }
 
     public static func activityGone(_ container: Container, _ activity: String) -> (Container, ContainerNote?) {

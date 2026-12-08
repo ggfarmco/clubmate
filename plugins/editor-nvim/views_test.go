@@ -50,7 +50,12 @@ func TestNvimSidebarListsEveryWorktree(t *testing.T) {
 
 	e.h.Event(t, e.workspaceID, sidebarSlot, "worktrees", "select", e.repo)
 
-	e.h.WaitSlot(t, e.workspaceID, sidebarSlot, layout("# Running", "editor-nvim:"+e.repo, "editor-nvim:"+wt))
+	n := e.h.WaitSlot(t, e.workspaceID, sidebarSlot, layout("# Running", "editor-nvim:"+e.repo, "editor-nvim:"+wt))
+	require.Equal(t, []sdui.MenuEntry{{Action: "quit", Label: "Quit nvim", ClientAction: "quitNvim"}}, sidebarRows(n)[2].Menu)
+
+	e.h.Event(t, e.workspaceID, sidebarSlot, "worktrees", "quit", wt)
+
+	e.h.WaitSlot(t, e.workspaceID, sidebarSlot, layout("# Running", "editor-nvim:"+e.repo, "# Not started", "editor-nvim:"+wt))
 }
 
 func TestTwoNvimsInViewsBothRenderState(t *testing.T) {
@@ -64,7 +69,7 @@ func TestTwoNvimsInViewsBothRenderState(t *testing.T) {
 	testutil.Never(t, func() bool { return len(e.running(t)) != 2 }, time.Second)
 
 	require.NoError(t, e.h.Svc.CheckTransitions(t.Context()))
-	_ = dial(t, listenSocket(e.h.GetSession(t, started.Session))).Command("qa!")
+	_ = dial(t, listenSocket(e.h.GetSession(t, started.Session))).Command("cq")
 	testutil.Eventually(t, func() bool { return e.h.GetSession(t, started.Session).State != session.StateRunning }, 5*time.Second)
 	require.NoError(t, e.h.Svc.CheckTransitions(t.Context()))
 

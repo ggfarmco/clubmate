@@ -79,7 +79,7 @@ var (
 	insets            = []string{"bar", "foot"}
 	clientActions     = []string{"hideChat", "hideSplit", "pairDevice"}
 	buttonOpens       = []string{"session"}
-	menuClientActions = []string{"switchBranch", "newWorktree", "addFolder"}
+	menuClientActions = []string{"switchBranch", "newWorktree", "addFolder", "quitNvim"}
 	toggleStyles      = []string{"switch", "checkbox"}
 	choiceStyles      = []string{"radio", "check"}
 

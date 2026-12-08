@@ -305,6 +305,23 @@ enum Confirmation {
         return await alert.beginSheetModal(for: window) == confirmed
     }
 
+    static func choose(_ message: String, detail: String = "", actions: [String], destructive: Int? = nil, window: NSWindow? = nil) async -> Int? {
+        let alert = NSAlert()
+        alert.messageText = message
+        alert.informativeText = detail
+        let buttons = (actions + ["Cancel"]).map { alert.addButton(withTitle: $0) }
+        if let destructive, actions.indices.contains(destructive) { buttons[destructive].hasDestructiveAction = true }
+        let response: NSApplication.ModalResponse
+        if let window = window ?? NSApp.promptWindow {
+            response = await alert.beginSheetModal(for: window)
+        } else {
+            if TestMode.current { return nil }
+            response = alert.runModal()
+        }
+        let index = response.rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue
+        return actions.indices.contains(index) ? index : nil
+    }
+
     private static func accessory(facts: String, body: String?, font: NSFont) -> NSView? {
         let small = NSFont(descriptor: font.fontDescriptor, size: max(font.pointSize - 1, NSFont.smallSystemFontSize)) ?? font
         let label: NSTextField? = facts.isEmpty ? nil : {

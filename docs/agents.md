@@ -223,7 +223,7 @@ An agent never moves the Mac. A tool that would show something puts an offer car
 
 | Tool | Before the key | Reply | The card's key |
 |---|---|---|---|
-| `editor_open` | nothing opens | `{offered: true}` | opens the file at the line in the nvim of its worktree (the part of the tab in front that shows that nvim gets the keys, else a new part opens at its right; at 4 parts the part used least recently is replaced, never the part with the keys); with VS Code as the default editor it loads VS Code's page with the file and shows that page |
+| `editor_open` | nothing opens | `{offered: true}` | opens the file at the line in the nvim of its worktree (the place of that nvim on the desk of the tab in front comes in front and gets the keys, the scratch pad too; else it goes by the tab model order of `docs/shortcuts.md` § Where a thing goes; at 4 parts it is refused with "4 parts is the limit · ⌘W closes one"); with VS Code as the default editor it loads VS Code's page with the file and shows that page |
 | `editor_quickfix` | the list waits in the card | `{offered: true}` | fills nvim's quickfix list and shows that nvim as above |
 | `editor_nvim_review` | the review is ready in its nvim | `{id, worktree, base, head, offered: true}` | shows the review |
 | `editor_nvim_terminal`, `terminal_new` | the terminal runs, off screen | `{session, offered: true}` | shows it in a part below the part with the keys (a terminal the tab already shows gets the keys) |
