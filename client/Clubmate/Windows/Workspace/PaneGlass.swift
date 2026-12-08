@@ -50,6 +50,20 @@ struct GlassGround: NSViewRepresentable {
     }
 }
 
+struct WindowGroundView: View {
+    let fullScreen: Bool
+
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        if fullScreen {
+            theme.surface3
+        } else {
+            GlassGround(tint: theme.background)
+        }
+    }
+}
+
 extension View {
     func glassPopover(_ tint: Color) -> some View {
         presentationBackground { GlassGround(tint: tint, alpha: PaneGlass.popoverTint) }
