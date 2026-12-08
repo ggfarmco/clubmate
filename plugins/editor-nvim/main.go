@@ -36,6 +36,8 @@ type app struct {
 	branchMu sync.Mutex
 
 	activityMu sync.Mutex
+	rootsMu    sync.Mutex
+	roots      map[string][]worktreeRoot
 
 	reviewMu         sync.Mutex
 	reviews          map[string]*review
@@ -119,6 +121,7 @@ func (a *app) busEvent(ctx context.Context, h *pluginsdk.Host, _ string, ev plug
 			var p contract.WorkspaceDeleted
 			if err := json.Unmarshal(ev.Payload, &p); err == nil {
 				a.unwatch(ctx, h, p.Workspace)
+				a.forgetRoots(p.Workspace)
 			}
 		}
 		return

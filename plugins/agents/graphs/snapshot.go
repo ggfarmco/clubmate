@@ -2,6 +2,11 @@ package graphs
 
 import (
 	"context"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
 
 	"clubmate/plugins/internal/agentsapi"
 )
@@ -34,6 +39,16 @@ type Definition struct {
 	Builtin    bool
 	Untrusted  bool
 	WaitsTrust bool
+}
+
+type Page struct {
+	Name  string
+	Title string
+}
+
+type pageList struct {
+	stamp string
+	pages []Page
 }
 
 func (e *Engine) Runs(workspace string) []RunSnapshot {
@@ -72,6 +87,48 @@ func (e *Engine) Definitions(ctx context.Context, workspace string) []Definition
 		out = append(out, d)
 	}
 	return out
+}
+
+func (e *Engine) Pages(ctx context.Context, workspace string) []Page {
+	a := e.a
+	dirs, err := a.graphDirs(ctx, workspace, false, "")
+	logError(err)
+	stamp := graphStamp(dirs, a.home)
+	a.mu.Lock()
+	kept, ok := a.pages[workspace]
+	a.mu.Unlock()
+	if ok && kept.stamp == stamp {
+		return kept.pages
+	}
+	var pages []Page
+	for _, f := range plainGraphs(listGraphs(dirs, a.home)) {
+		if f.Error == "" {
+			pages = append(pages, Page{Name: f.Name, Title: f.Title})
+		}
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.pages[workspace] = pageList{stamp: stamp, pages: pages}
+	return pages
+}
+
+func graphStamp(dirs []string, home string) string {
+	var b strings.Builder
+	for _, dir := range append(slices.Clip(dirs), home) {
+		if dir == "" {
+			continue
+		}
+		paths, err := filepath.Glob(filepath.Join(dir, graphsDir, "*"+graphExt))
+		if err != nil {
+			continue
+		}
+		for _, path := range paths {
+			if info, err := os.Stat(path); err == nil {
+				fmt.Fprintf(&b, "%s\x00%d\x00%d\n", path, info.Size(), info.ModTime().UnixNano())
+			}
+		}
+	}
+	return b.String()
 }
 
 func trustWaitKey(workspace, graph, hash string) string {

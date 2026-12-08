@@ -75,6 +75,7 @@ type app struct {
 	stepSel      map[string]pick
 	trusting     map[string]string
 	untrusted    map[string]bool
+	pages        map[string]pageList
 	refused      map[string]bool
 	shownHash    map[string]string
 	sentNeeds    map[string][]runNeed
@@ -148,6 +149,7 @@ func newApp() *app {
 	a.pending = map[string]pendingStep{}
 	a.stepSel = map[string]pick{}
 	a.trusting = map[string]string{}
+	a.pages = map[string]pageList{}
 	a.untrusted = map[string]bool{}
 	a.refused = map[string]bool{}
 	a.shownHash = map[string]string{}
