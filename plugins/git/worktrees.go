@@ -548,22 +548,49 @@ func excludeWorktrees(ctx context.Context, top string) error {
 }
 
 func addWorktree(ctx context.Context, repo, dir string, unseen bool, made string, add []string) error {
-	if !unseen {
-		_, err := mutate(ctx, repo, append([]string{"worktree", "add"}, add...)...)
+	mine := made != "" && madeTip(ctx, repo, made) == ""
+	err := addWorktreeOnce(ctx, repo, dir, unseen, made, mine, add)
+	if err == nil || !indexLockHeld(err) {
 		return err
+	}
+	return addWorktreeOnce(ctx, repo, dir, unseen, made, mine, add)
+}
+
+func addWorktreeOnce(ctx context.Context, repo, dir string, unseen bool, made string, mine bool, add []string) error {
+	if !unseen {
+		if _, err := mutate(ctx, repo, append([]string{"worktree", "add"}, add...)...); err != nil {
+			return errors.Join(err, undoHalfMade(ctx, repo, dir, made, mine))
+		}
+		return nil
 	}
 	if _, err := mutateInert(ctx, repo, append([]string{"worktree", "add", "--no-checkout"}, add...)...); err != nil {
 		return err
 	}
-	tip := madeTip(ctx, repo, made)
 	if _, err := mutateInert(ctx, dir, "reset", "--hard"); err != nil {
-		err = removeFailed(ctx, repo, dir, err)
-		if tip == "" {
-			return err
-		}
-		return errors.Join(err, dropMadeBranch(ctx, repo, made, tip))
+		return errors.Join(err, undoHalfMade(ctx, repo, dir, made, mine))
 	}
 	return nil
+}
+
+func undoHalfMade(ctx context.Context, repo, dir, made string, mine bool) error {
+	cleanCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), cleanupTimeout)
+	defer cancel()
+	err := removeFailed(cleanCtx, repo, dir, nil)
+	if mine {
+		if tip := madeTip(cleanCtx, repo, made); tip != "" {
+			err = errors.Join(err, dropMadeBranch(cleanCtx, repo, made, tip))
+		}
+	}
+	return err
+}
+
+func indexLockHeld(err error) bool {
+	if err == nil {
+		return false
+	}
+	msg := err.Error()
+	return strings.Contains(msg, "index.lock") &&
+		(strings.Contains(msg, "File exists") || strings.Contains(msg, "Another git process"))
 }
 
 func madeTip(ctx context.Context, repo, made string) string {
@@ -580,8 +607,25 @@ func madeTip(ctx context.Context, repo, made string) string {
 func removeFailed(ctx context.Context, repo, dir string, cause error) error {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), cleanupTimeout)
 	defer cancel()
+	if !worktreeListed(ctx, repo, dir) {
+		return cause
+	}
 	_, err := mutateInert(ctx, repo, "worktree", "remove", "--force", dir)
 	return errors.Join(cause, err)
+}
+
+func worktreeListed(ctx context.Context, repo, dir string) bool {
+	out, err := run(ctx, repo, "worktree", "list", "--porcelain")
+	if err != nil {
+		return true
+	}
+	want := gitrepo.Canonical(dir)
+	for _, line := range strings.Split(string(out), "\n") {
+		if path, ok := strings.CutPrefix(line, "worktree "); ok && gitrepo.Canonical(path) == want {
+			return true
+		}
+	}
+	return false
 }
 
 func dropMadeBranch(ctx context.Context, repo, branch, tip string) error {
