@@ -37,6 +37,19 @@ A PNG is next to each `.dc.html`. All boards are on one page in `index.html`, bu
 | F-3, F-6 | Name tag fill "surface3 at 94 %", scrim shadows | Use the theme roles of `design/system/tokens/roles.json`; no new colours |
 | All | Agent model mark "C" | The real Claude, OpenAI and Gemini marks, as today |
 
+## Ruling of 9 Dec 2026: the buttons are in the tags
+
+The user: «может нам убрать из таба эти кнопки раскрыть и прочее? пусть все кнопки будут в этом плавающем хэдере на который надо навести». Round `r2-buttons` (page `r2-buttons` of the canvas; brief, prompt and reply in `design/tab-buttons-brief/`) drew 3 directions; the user took the designer's pick, A (boards `R2B-A`, `R2B-D`). This section wins over the rest of this file where the two differ.
+
+- **Every part has a name tag**, also the part with the keys and a single part in the tab, and in a narrow window or a zoomed part. The tag of the part with the keys has the accent edge, and at rest it shows the ring and its %. A zoomed part's resting tag also shows Zoom back (a pressed zoom glyph).
+- **The part buttons are only in the open tag:** the session's own header items (doc, Session details ring, its actions, Stop), then split right, split down, zoom, close. Key caps and the keys of the header actions are in the keys tag only; the tag of a part without the keys shows its session's actions without keys. While the keys tag rests, its session header is still mounted (not drawn), so ⌘. and the other header keys keep working.
+- **The capsule is a plain tab:** tiles, pocket, title, and after the title the session's repos pill, its badges and its strip (the tour step chip) (they carry actions that the Mac shows nowhere else; the boards leave them out). The front tab has the hover × again.
+- **The tag stays open** while a menu or the Session details popover from it is open.
+- **Headers keep clear of the resting tag.** The rows of a `header` node and the tour pane's top row in a part get a right inset of the resting tag's width + 6 (`headerTrailingInset`), so the tag never covers their buttons (the aside's ×, a page's actions). Other content (transcript lines, the empty part's filter field) is not inset yet (backlog #1819).
+- **A narrow open tag** first drops the state word, then split right and split down, then folds the session header (no %, actions in •••, Stop as ■), then drops the header; the title is cut before the header folds. Nothing in the tag draws over another item.
+- **The tag opens at its corner:** top right, 6 pt in, it grows to the left, at most the part's width − 12 (the build of 8 Dec opened it from the left, almost as wide as the part).
+- **No first-run hint.** The designer's 4 s open keys tag on the first window open is not built.
+
 ## The model
 
 - **No part header row.** The 32 + 1 pt header of each part goes. Chrome above the first content line: 81 pt → 48 pt (8 gap + 32 tab bar + 8 gap) in every layout.
@@ -110,3 +123,7 @@ No key is added or rebound.
 | 5 | ⌥⌘. stops every running session in the front tab | Not now: each part has Stop (⌘., the capsule, an open tag) | The key with a confirm at 2 or more | the user, 8 Dec 2026 («Пока нет») |
 | 6 | Where the worktree name shows | The tile card and the tooltip only | A line in the open tag | the user, 8 Dec 2026 |
 | 7 | Build the final set | Yes, build it. The user is not sure the resting session tag is needed («я вообще не уверен на сколько этот показатель сессии нужен»): build it small and self-contained, so it can go after the user tries it | Another designer round | the user, 8 Dec 2026 |
+| 8 | Where the part buttons are | Only in the open name tag; every part has a tag; the capsule is a plain tab with the hover × (R2B-A) | B: a keys tag only when the pointer is in the top 40 pt; C: buttons only in a faint capsule, a ⋯ menu in the other tags | the user, 9 Dec 2026, ask-1 |
+| 9 | A first-run hint (the keys tag open for 4 s once) | No | Yes | the user, 9 Dec 2026, ask-1 |
+| 10 | Where the open tag is | Top right, grows left, at most part − 12 | From the left, almost the part's width (the build of 8 Dec) | the user, 9 Dec 2026, ask-1 |
+| 11 | The repos pill and the badges | Stay in the capsule after the title | Leave them out (R2B-A) | this file, land review of 8 Dec 2026: they carry actions the Mac shows nowhere else |

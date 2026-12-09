@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 import ClubmateKit
@@ -22,6 +23,12 @@ enum PartControls {
     static func stop(of part: Part?, in store: WorkspaceUIStore) -> UIEvent? {
         guard let bar = sessionHeader(of: part, in: store), let stop = bar.node.headerStop?.node, let action = stop.string("action") else { return nil }
         return UIEvent(workspaceId: store.workspaceID, slot: bar.slot, nodeId: stop.id ?? "", action: action)
+    }
+
+    static func unkeyed(_ node: SDUINode) -> SDUINode {
+        var props = node.props
+        props["shortcut"] = nil
+        return SDUINode(type: node.type, id: node.id, props: props, children: node.children.map(unkeyed))
     }
 
     static func title(of activity: String?, in store: WorkspaceUIStore) -> String {
@@ -50,6 +57,7 @@ struct PartButtons: View {
     let part: Part
     let count: Int
     let zoomed: Bool
+    var splits = true
     let flash: (ContainerNote?) -> Void
 
     @Environment(\.theme) private var theme
@@ -57,8 +65,10 @@ struct PartButtons: View {
     var body: some View {
         let full = count >= Container.partLimit
         HStack(spacing: 0) {
-            button("rectangle.split.2x1", "Split right", AppShortcuts.splitRight, id: "split-right", dim: full) { ContainerRules.split($0, .right) }
-            button("rectangle.split.1x2", "Split down", AppShortcuts.splitDown, id: "split-down", dim: full) { ContainerRules.split($0, .down) }
+            if splits {
+                button("rectangle.split.2x1", "Split right", AppShortcuts.splitRight, id: "split-right", dim: full) { ContainerRules.split($0, .right) }
+                button("rectangle.split.1x2", "Split down", AppShortcuts.splitDown, id: "split-down", dim: full) { ContainerRules.split($0, .down) }
+            }
             if !store.narrow {
                 button(zoomed ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right", zoomed ? "Zoom back" : "Zoom", AppShortcuts.zoom, id: "zoom", dim: count < 2, on: zoomed) { ContainerRules.zoom($0) }
             }
@@ -130,10 +140,15 @@ struct NameTag: View {
     let store: WorkspaceUIStore
     let part: Part
     let count: Int
+    let keys: Bool
+    let zoomed: Bool
     let width: CGFloat
     let flash: (ContainerNote?) -> Void
+    let rest: (CGFloat) -> Void
 
     @State private var hovering = false
+    @State private var held = false
+    @State private var menus = 0
     @State private var open = false
     @Environment(\.theme) private var theme
 
@@ -144,96 +159,135 @@ struct NameTag: View {
     var body: some View {
         let session = PartControls.sessionHeader(of: part, in: store)
         let needsYou = state == .needsYou
-        Group {
-            if open {
-                opened(session)
-            } else {
-                resting(session)
+        let pinned = hovering || held || menus > 0
+        Hug {
+            HStack(spacing: open ? 6 : 5) {
+                GlyphTile(mark: TileMark.of(part.activity, in: store), state: state, small: true)
+                if open {
+                    opened(session)
+                } else {
+                    resting(session)
+                }
             }
+            .padding(.leading, open ? theme.spacing.m : theme.spacing.s)
+            .padding(.trailing, open ? 3 : theme.spacing.s)
+            .frame(height: open ? 26 : 22)
         }
-        .padding(.leading, open ? theme.spacing.m : theme.spacing.s)
-        .padding(.trailing, open ? 3 : theme.spacing.s)
-        .frame(height: open ? 26 : 22)
-        .frame(maxWidth: open ? max(width - 24, 120) : nil, alignment: .leading)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { if !open { rest($0) } }
         .background {
             Capsule().fill(theme.surface3)
                 .overlay { if needsYou { Capsule().fill(theme.toneBg(theme.warningInk)) } }
         }
-        .overlay(Capsule().strokeBorder(needsYou ? theme.toneBorder(theme.warningInk) : theme.borderStrong, lineWidth: 1))
+        .overlay(Capsule().strokeBorder(needsYou ? theme.toneBorder(theme.warningInk) : keys && store.place == .part(part.id) ? theme.toneBorder(theme.accent) : theme.borderStrong, lineWidth: 1))
+        .background {
+            if keys, !open, let session {
+                header(session)
+                    .frame(width: 1, height: 1)
+                    .clipped()
+                    .opacity(0)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                    .environment(\.testProbesHidden, true)
+            }
+        }
         .shadow(color: .black.opacity(0.18), radius: 3, y: 1)
         .contentShape(Capsule())
         .onTapGesture { [store, part] in store.change(ContainerRules.focus(store.container, part: part.id)) }
         .modifier(MovablePart(store: store, part: part, flash: flash))
         .onHover { hovering = $0 }
-        .task(id: hovering) {
-            try? await Task.sleep(for: .milliseconds(hovering ? 150 : 300))
+        .onReceive(NotificationCenter.default.publisher(for: NSMenu.didBeginTrackingNotification)) { _ in if open { menus += 1 } }
+        .onReceive(NotificationCenter.default.publisher(for: NSMenu.didEndTrackingNotification)) { _ in menus = max(0, menus - 1) }
+        .task(id: pinned) {
+            try? await Task.sleep(for: .milliseconds(pinned ? 150 : 300))
             guard !Task.isCancelled else { return }
-            withAnimation(.easeOut(duration: 0.12)) { open = hovering }
+            withAnimation(.easeOut(duration: 0.12)) { open = pinned }
         }
+        .environment(\.tagHold) { held = $0 }
         .help(PartControls.help(of: part.activity, in: store))
+        .accessibilityElement(children: .contain)
+        .testNode("part#\(part.id)/tag", role: open ? "tag open" : keys ? "tag keys" : "tag", label: PartControls.title(of: part.activity, in: store))
+        .frame(maxWidth: max(width - 12, 40), alignment: .trailing)
         .padding(.top, 6)
         .padding(.trailing, 6)
-        .padding(.leading, 6)
-        .accessibilityElement(children: .contain)
-        .testNode("part#\(part.id)/tag", role: open ? "tag open" : "tag", label: PartControls.title(of: part.activity, in: store))
     }
 
-    private func resting(_ session: SessionBar?) -> some View {
-        HStack(spacing: 5) {
-            GlyphTile(mark: TileMark.of(part.activity, in: store), state: state, small: true)
-            if let context = session?.node.headerContext {
-                MiniRing(context: context)
+    @ViewBuilder private func resting(_ session: SessionBar?) -> some View {
+        if let context = session?.node.headerContext {
+            MiniRing(context: context)
+            if keys {
+                Text("\(context.fill)%")
+                    .font(theme.uiSmall)
+                    .foregroundStyle(theme.tone(context.tone) ?? theme.muted)
+                    .monospacedDigit()
+                    .fixedSize()
             }
         }
+        if keys, zoomed {
+            Button { [store, part] in
+                flash(store.change(ContainerRules.zoom(ContainerRules.focus(store.container, part: part.id).0)))
+            } label: {
+                Image(systemName: "arrow.down.right.and.arrow.up.left")
+                    .font(.system(size: 9, weight: .regular))
+                    .foregroundStyle(theme.foreground)
+                    .frame(width: 16, height: 16)
+                    .background(theme.pressed, in: RoundedRectangle(cornerRadius: theme.radius.s))
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help("Zoom back (\(ShortcutOverrides.shared.label(AppShortcuts.zoom) ?? AppShortcuts.zoom.labels[0]))")
+            .testNode("part#\(part.id)/unzoom", role: "button", label: "Zoom back")
+        }
+    }
+
+    private enum HeaderFit {
+        case full, folded, none
     }
 
     private func opened(_ session: SessionBar?) -> some View {
-        let stop = state == .running || state == .needsYou ? PartControls.stop(of: part, in: store) : nil
-        return HStack(spacing: 6) {
-            GlyphTile(mark: TileMark.of(part.activity, in: store), state: state, small: true)
+        ViewThatFits(in: .horizontal) {
+            openRow(session, word: true, splits: true, fit: .full)
+            openRow(session, word: false, splits: true, fit: .full)
+            openRow(session, word: false, splits: false, fit: .full)
+            openRow(session, word: false, splits: false, fit: .folded)
+            openRow(session, word: false, splits: false, fit: .none)
+        }
+    }
+
+    private func openRow(_ session: SessionBar?, word shown: Bool, splits: Bool, fit: HeaderFit) -> some View {
+        HStack(spacing: 6) {
             Text(PartControls.title(of: part.activity, in: store))
                 .font(theme.uiSmall)
                 .fontWeight(.semibold)
                 .foregroundStyle(theme.foreground)
                 .lineLimit(1)
                 .truncationMode(.tail)
-                .frame(maxWidth: 200, alignment: .leading)
-                .layoutPriority(1)
-            if let word = PartControls.word(state) {
+                .frame(idealWidth: fit == .full ? nil : 48, maxWidth: 200, alignment: .leading)
+                .layoutPriority(fit == .none ? 0 : 1)
+            if shown, let word = PartControls.word(state) {
                 Text(word)
                     .font(theme.uiSmall)
                     .foregroundStyle(state == .needsYou ? theme.warningInk : state == .exited ? theme.dangerInk : theme.muted)
                     .lineLimit(1)
                     .fixedSize()
             }
-            if let context = session?.node.headerContext {
-                HStack(spacing: 4) {
-                    MiniRing(context: context)
-                    Text("\(context.fill)%")
-                        .font(theme.uiSmall)
-                        .foregroundStyle(theme.tone(context.tone) ?? theme.muted)
-                        .monospacedDigit()
-                }
-                .fixedSize()
-            }
-            if let stop {
-                Button { [store] in Task { _ = await store.send(stop) } } label: {
-                    HStack(spacing: 5) {
-                        RoundedRectangle(cornerRadius: 2).fill(theme.text2).frame(width: 8, height: 8)
-                        Text("Stop").font(theme.uiSmall).foregroundStyle(theme.text2)
-                    }
-                    .padding(.horizontal, 6)
-                    .frame(height: 22)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(PartButtonStyle())
-                .fixedSize()
-                .help("Stop this session")
-                .testNode("part#\(part.id)/stop", role: "button", label: "Stop")
+            if let session, fit != .none {
+                PartRule()
+                header(session)
+                    .fixedSize()
+                    .environment(\.sduiHeaderFolded, fit == .folded)
             }
             PartRule()
-            PartButtons(store: store, part: part, count: count, zoomed: false, flash: flash)
+            PartButtons(store: store, part: part, count: count, zoomed: zoomed, splits: splits, flash: flash)
                 .fixedSize()
+        }
+    }
+
+    private func header(_ session: SessionBar) -> some View {
+        Hug {
+            SDUIView(node: keys ? session.node : PartControls.unkeyed(session.node), slot: session.slot, workspaceID: store.workspaceID, rev: session.rev, drafts: store.drafts) { [store] event in
+                await store.send(event)
+            }
+            .environment(\.sduiHeaderPlace, .tag)
         }
     }
 }

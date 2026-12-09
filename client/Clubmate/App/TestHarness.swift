@@ -636,6 +636,7 @@ struct TestProbe: NSViewRepresentable {
         view.idealWidth = idealWidth
         view.lineHeight = lineHeight
         view.menuItems = menu
+        view.isHidden = context.environment.testProbesHidden
     }
 }
 

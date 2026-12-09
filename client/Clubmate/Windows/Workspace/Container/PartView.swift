@@ -12,6 +12,7 @@ struct PartView: View {
     let width: CGFloat
     let flash: (ContainerNote?) -> Void
 
+    @State private var tagWidth: CGFloat = 0
     @Environment(AppModel.self) private var app
     @Environment(\.theme) private var theme
 
@@ -24,11 +25,12 @@ struct PartView: View {
     }
 
     private var tagged: Bool {
-        !keys && !zoomed && count > 1 && !store.narrow
+        keys || (!zoomed && count > 1 && !store.narrow)
     }
 
     var body: some View {
         content(hoisted: PartControls.sessionHeader(of: part, in: store) != nil)
+        .environment(\.headerTrailingInset, tagged ? tagWidth + 6 : 0)
         .frame(maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: part.activity.map { ActivityID.kind(of: $0) == .session } == true ? .bottom : .top)
         .clipped()
         .background(theme.background, ignoresSafeAreaEdges: [])
@@ -77,7 +79,7 @@ struct PartView: View {
             }
         }
         .overlay(alignment: .topTrailing) {
-            if tagged { NameTag(store: store, part: part, count: count, width: width, flash: flash) }
+            if tagged { NameTag(store: store, part: part, count: count, keys: keys, zoomed: zoomed, width: width, flash: flash) { tagWidth = $0 } }
         }
         .opacity(store.movingPart == part.id ? 0.45 : 1)
         .environment(\.guidePaneShown, keys && store.asideShown && GuideTour.isTour(store.slot(AgentsSection.asideSlot)?.tree))
