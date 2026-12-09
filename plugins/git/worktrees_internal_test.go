@@ -359,3 +359,16 @@ func TestAddWorktreeCleanupKeepsAForeignBranchAndStaysQuiet(t *testing.T) {
 	assert.Equal(t, keepTip, gitT(t, repo, "rev-parse", "keepme"))
 	assert.NoDirExists(t, dir)
 }
+
+func TestAddWorktreeLeavesATreeAnotherSessionMadeAtTheSameFolder(t *testing.T) {
+	repo := branchRepo(t)
+	dir := filepath.Join(repo, ".worktrees", "taken")
+	gitT(t, repo, "worktree", "add", "-q", "-b", "theirs", dir, "main")
+	dirty := filepath.Join(dir, "dirty.txt")
+	require.NoError(t, os.WriteFile(dirty, []byte("work\n"), 0o600))
+
+	err := addWorktree(t.Context(), repo, dir, false, "ours", []string{"-b", "ours", dir, "main"})
+
+	require.ErrorContains(t, err, "already exists")
+	assert.FileExists(t, dirty)
+}
