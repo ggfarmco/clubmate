@@ -99,7 +99,7 @@ struct ComposerChip: View {
             label(part, open: open)
         }
         .buttonStyle(.plain)
-        .help(part.help ?? part.title)
+        .help("\(part.text)\n\(part.help ?? part.title)")
         .accessibilityLabel("\(part.title): \(part.text)")
         .popover(isPresented: Binding(get: { panel == part.id }, set: { if !$0 { panel = nil } }), arrowEdge: .top) {
             ChipColumnsPanel(id: menuID(part), columns: items, note: part.help, pick: set, close: { panel = nil })
@@ -141,8 +141,8 @@ private extension View {
         menuStyle(.button)
             .buttonStyle(.plain)
             .menuIndicator(.hidden)
-            .fixedSize()
-            .help(part.help ?? part.title)
+            .fixedSize(horizontal: false, vertical: true)
+            .help("\(part.text)\n\(part.help ?? part.title)")
             .accessibilityLabel("\(part.title): \(part.text)")
     }
 }
