@@ -137,3 +137,26 @@ func TestAskDocOpenShowsTheDocumentAndBackReturnsToTheSession(t *testing.T) {
 		return !main.has(page) && main.has(spawned.Session+"/composer/0")
 	})
 }
+
+func TestAskDocSendOnThePageReturnsToTheSession(t *testing.T) {
+	cli := filepath.Join(appPath(t), "Contents", "Resources", "bin", "clubmate")
+	in := start(t, "macui-askdoc-send", fmt.Sprintf(askDocScript, cli))
+	in.focusPlugin("agents", "agents.sidebar")
+	var spawned struct {
+		Session string `json:"session"`
+	}
+	in.json(&spawned, "agent", "spawn", "Post a doc")
+	in.show(spawned.Session)
+	page := "ask:" + spawned.Session + "/ask-1"
+	in.eventually("the dock offers the ask doc", func() bool { return in.snapshot().main().has(page + "/bar") })
+	in.pointer("click", page+"/bar")
+	in.eventually("the ask page shows the document", func() bool { return in.snapshot().main().has(page) })
+	in.cm("command", "run", "agents.ask-doc-event", "session="+spawned.Session, "request=ask-1", `event={"op":"pick","q":"pick","value":"1"}`)
+
+	in.key("--focus", page, "cmd+return")
+
+	in.eventually("Send shows the session again", func() bool {
+		main := in.snapshot().main()
+		return !main.has(page) && main.has(spawned.Session+"/composer/0")
+	})
+}

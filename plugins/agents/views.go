@@ -72,24 +72,15 @@ func (a *app) treeSelection(workspaceID, selected string) string {
 	return id
 }
 
-func (a *app) viewPages(workspaceID string) []string {
-	ui := a.shownScreen(workspaceID)
-	var pages []string
-	for _, local := range append(ui.ViewLocals(sectionID), ui.ViewLocalsBehind(sectionID)...) {
-		if id, ok := strings.CutPrefix(local, pageLocal); ok {
-			pages = append(pages, id)
-		}
-	}
-	return pages
-}
-
 func (a *app) focusSlot(workspaceID, sid string) (string, bool) {
-	for _, id := range a.viewPages(workspaceID) {
-		if askPageID(id) && askOwner(id) == askOwner(sid) {
-			return pageViewSlot(id), true
-		}
+	p := a.workspaceState(workspaceID)
+	a.uiMu.Lock()
+	selected := p.selected
+	a.uiMu.Unlock()
+	if askPageID(selected) && askOwner(selected) == askOwner(sid) {
+		return pageViewSlot(selected), true
 	}
-	return sessionViewSlot(sid), false
+	return sessionViewSlot(askOwner(sid)), false
 }
 
 func (a *app) renderView(ctx context.Context, p *workspaceUI, workspace pluginsdk.Workspace, f *listFrame, slot string, rendered map[string]*renderedView, onScreen map[string]bool) error {
