@@ -558,7 +558,11 @@ func addWorktree(ctx context.Context, repo, dir string, unseen bool, made string
 
 func addWorktreeOnce(ctx context.Context, repo, dir string, unseen bool, made string, mine bool, add []string) error {
 	if !unseen {
+		taken := folderTaken(ctx, repo, dir)
 		if _, err := mutate(ctx, repo, append([]string{"worktree", "add"}, add...)...); err != nil {
+			if taken {
+				return err
+			}
 			return errors.Join(err, undoHalfMade(ctx, repo, dir, made, mine))
 		}
 		return nil
@@ -570,6 +574,11 @@ func addWorktreeOnce(ctx context.Context, repo, dir string, unseen bool, made st
 		return errors.Join(err, undoHalfMade(ctx, repo, dir, made, mine))
 	}
 	return nil
+}
+
+func folderTaken(ctx context.Context, repo, dir string) bool {
+	_, err := os.Lstat(dir)
+	return !errors.Is(err, fs.ErrNotExist) || worktreeListed(ctx, repo, dir)
 }
 
 func undoHalfMade(ctx context.Context, repo, dir, made string, mine bool) error {
