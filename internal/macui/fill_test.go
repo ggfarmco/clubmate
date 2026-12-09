@@ -1,11 +1,15 @@
 package macui_test
 
 import (
+	"maps"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"clubmate/internal/testutil"
 )
 
 func (w *window) emptyRow(activity string) *element {
@@ -57,6 +61,16 @@ func TestClickSessionKeepsNvimPair(t *testing.T) {
 		return k != nil && k.Label == nvim
 	})
 	second := in.newSession("worktree=" + side)
+	in.eventually("the second session opens in a new tab", func() bool {
+		w := in.snapshot().main()
+		f := w.frontTab()
+		return f != nil && f.ID == "tab#2" && w.partOf("agents:session/"+second) != nil
+	})
+	in.key("cmd+1")
+	in.eventually("tab 1 is back with the first session and the nvim", func() bool {
+		w := in.snapshot().main()
+		return w.partOf("agents:session/"+first) != nil && w.partOf(nvim) != nil
+	})
 
 	in.pointer("click", "sessions#"+second)
 
@@ -196,15 +210,15 @@ func TestGfOpensNvimSplitRight(t *testing.T) {
 	})
 }
 
-func TestOpenNvimAtFourPartsKeepsKeysPart(t *testing.T) {
+func TestOpenNvimAtFourPartsIsRefused(t *testing.T) {
 	in := start(t, "macui-fill-four", "")
 	side := in.worktree(in.repo, "side", "2026-11-03T10:00:00")
 	ids := []string{in.newSession("worktree=" + side), in.newSession(), in.newSession(), in.newSession()}
-	var first, shownLabel string
+	var shownLabel string
 	in.eventually("a session is shown", func() bool {
 		p := in.snapshot().main().sessionPart()
 		if p != nil {
-			first, shownLabel = p.ID, p.Label
+			shownLabel = p.Label
 		}
 		return p != nil
 	})
@@ -233,15 +247,25 @@ func TestOpenNvimAtFourPartsKeepsKeysPart(t *testing.T) {
 		})
 	}
 	keys := in.keysInPart()
-	before := in.snapshot().main().node(keys).Label
+	layout := func() map[string]string {
+		w := in.snapshot().main()
+		out := map[string]string{}
+		for _, p := range w.parts() {
+			out[p.ID] = p.Label
+		}
+		if k := w.keysPart(); k != nil {
+			out["keys"] = k.ID
+		}
+		return out
+	}
+	before := layout()
+	require.Len(t, before, 5)
+	require.Equal(t, keys, before["keys"])
 
 	in.startNvimFromRow(side)
 
-	nvim := "editor-nvim:" + side
-	in.eventually("the nvim replaced the part used least recently and the part with the keys kept its session", func() bool {
-		w := in.snapshot().main()
-		replaced := w.node(first)
-		kept := w.node(keys)
-		return len(w.parts()) == 4 && replaced != nil && replaced.Label == nvim && kept != nil && kept.Label == before
+	in.eventually("the fifth part is refused with the note", func() bool {
+		return in.statusBar("statusbar.hints") == "4 parts is the limit · ⌘W closes one"
 	})
+	testutil.Never(t, func() bool { return !maps.Equal(before, layout()) }, testutil.Timeout(time.Second))
 }
