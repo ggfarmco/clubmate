@@ -3,9 +3,12 @@ package macui_test
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"clubmate/internal/testutil"
 )
 
 type terminalInstance struct {
@@ -179,6 +182,26 @@ func TestReturnRestartsExitedNvim(t *testing.T) {
 	in.look("nvim-exited-1280", "1280x800")
 	in.key("return")
 	in.eventually("return restarts nvim", surface)
+}
+
+func TestEscInPaletteGivesKeysBackToNvim(t *testing.T) {
+	in := start(t, "macui-nvim-palette", "")
+	side := in.worktree(in.repo, "side", "2026-11-03T10:00:00")
+	in.sessionIn("worktree=" + side)
+	in.startNvimFromRow(side)
+	nvim := "editor-nvim:" + side
+	surface := func() bool {
+		s := in.snapshot()
+		return s.main().surfaceIn(s.main().partOf(nvim)) != nil && s.key().Responder == "TerminalSurfaceView"
+	}
+	in.eventually("nvim has the keys", surface)
+
+	in.key("cmd+k")
+	in.eventually("the palette has the keys", func() bool { return !surface() })
+	in.key("esc")
+
+	in.eventually("nvim has the keys again", surface)
+	testutil.Never(t, func() bool { return !surface() }, testutil.Timeout(time.Second))
 }
 
 func TestTerminalListRestartsAndClosesARow(t *testing.T) {
