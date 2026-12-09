@@ -77,6 +77,7 @@ var (
 	Deny = []string{
 		"Bash(git stash *)", "Bash(git push *)", "Bash(git reset * --hard *)", "Bash(git clean *)",
 		"Bash(sleep *)", "Bash(do sleep *)", "Bash(nohup *)",
+		"Bash(rg * --pre *)", "Bash(rg * --pre=*)", "Bash(rg * --hostname-bin*)", "Bash(sort * --co*)",
 	}
 )
 

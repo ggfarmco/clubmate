@@ -177,18 +177,11 @@ func (a *app) unlanded(ctx context.Context, rec record) bool {
 		a.unlandedMu.Unlock()
 		return false
 	}
-	repo, refs, err := a.landRefs(ctx, rec)
+	repo, tips, err := a.landTips(ctx, rec)
 	if err != nil {
 		return true
 	}
-	if refs == nil {
-		return false
-	}
-	tips, err := gitrepo.Tips(ctx, repo, refs...)
-	if err != nil {
-		return true
-	}
-	if tips[0] == "" {
+	if tips == nil {
 		return false
 	}
 	key := strings.Join(tips, " ")
@@ -211,31 +204,31 @@ func (a *app) unlanded(ctx context.Context, rec record) bool {
 	return out
 }
 
-func (a *app) landRefs(ctx context.Context, rec record) (string, []string, error) {
+func (a *app) landTips(ctx context.Context, rec record) (string, []string, error) {
 	t, err := a.childTree(ctx, rec)
 	if err != nil || t == nil {
 		return "", nil, err
 	}
-	own, err := gitrepo.Tips(ctx, t.primary.Path, headsPrefix+t.own.Branch)
-	if err != nil || own[0] == "" || own[0] == rec.Fork {
-		return "", nil, err
-	}
-	parent, err := a.parentBranch(ctx, rec, t)
-	if err != nil || parent == "" || parent == t.own.Branch {
-		return "", nil, err
-	}
-	parentTip, err := gitrepo.Tips(ctx, t.primary.Path, headsPrefix+parent)
-	if err != nil {
-		return "", nil, err
-	}
-	if parentTip[0] == "" && t.defaultBranch != "" && t.defaultBranch != t.own.Branch {
-		parent = t.defaultBranch
-	}
+	parent, parentErr := a.parentBranch(ctx, rec, t)
 	refs := []string{headsPrefix + t.own.Branch, headsPrefix + parent}
 	if t.isDefault(parent) {
 		refs = append(refs, originRefPrefix+parent)
 	}
-	return t.primary.Path, refs, nil
+	tips, err := gitrepo.Tips(ctx, t.primary.Path, refs...)
+	if err != nil || tips[0] == "" || tips[0] == rec.Fork {
+		return "", nil, err
+	}
+	if parentErr != nil || parent == "" || parent == t.own.Branch {
+		return "", nil, parentErr
+	}
+	if tips[1] == "" && t.defaultBranch != "" && t.defaultBranch != t.own.Branch {
+		base, err := gitrepo.Tips(ctx, t.primary.Path, headsPrefix+t.defaultBranch, originRefPrefix+t.defaultBranch)
+		if err != nil {
+			return "", nil, err
+		}
+		tips = append(tips[:1], base...)
+	}
+	return t.primary.Path, tips, nil
 }
 
 func (a *app) childTree(ctx context.Context, rec record) (*taskTree, error) {

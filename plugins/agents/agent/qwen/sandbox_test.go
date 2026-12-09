@@ -52,7 +52,6 @@ func TestSandboxKeepsAChildToItsBranch(t *testing.T) {
 	box, err := sandboxFor(t.Context(), wt, filepath.Join(state, Dir), home, DefaultURL, t.TempDir(), []string{"HOME=" + home, "TMPDIR=" + tmp, TestDirEnv + "=" + testDir, "GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=core.hooksPath", "GIT_CONFIG_VALUE_0=" + hooks})
 	require.NoError(t, err)
 	assert.Equal(t, "feat/x", box.Branch)
-	assert.Equal(t, "localhost:8000", box.Model)
 	profile, err := writeFile(t.TempDir(), profileFile, []byte(Profile))
 	require.NoError(t, err)
 

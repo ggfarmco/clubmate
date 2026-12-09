@@ -5,6 +5,7 @@ const path = require('node:path');
 
 const GIT = new Set(['status', 'diff', 'log', 'show', 'add', 'commit', 'blame']);
 const FILTERS = new Set(['head', 'tail', 'wc', 'grep', 'rg', 'sort', 'uniq', 'cat']);
+const RUNS_CODE = new Map([['rg', /^--(pre|pre-glob|hostname-bin)(=|$)/], ['sort', /^--co/]]);
 const ENV_PREFIX = /^\s*(\/usr\/bin\/)?env[ \t]+[^ \t|&;<>\n]/;
 
 const ENV = 'Refused: do not put `env` before a command. Write the variables first, with no `env`: ' +
@@ -312,12 +313,16 @@ function ownRm([name, ...args], cwd, roots) {
   });
 }
 
+function filter([name, ...args]) {
+  return FILTERS.has(name) && !args.some((arg) => RUNS_CODE.get(name)?.test(arg));
+}
+
 function allowed(input) {
   const worktree = real(process.env.CLUBMATE_QWEN_WORKTREE ?? '');
   const parts = pipeline(String(input.command ?? '').trim());
   if (!worktree || !parts) return false;
   const [first, ...rest] = parts;
-  if (!rest.every((part) => FILTERS.has(part[0]))) return false;
+  if (!rest.every(filter)) return false;
   const cwd = input.directory || worktree;
   return ownGit(first, cwd, worktree) || ownRm(first, cwd, [worktree, real(process.env.CLUBMATE_TEST_DIR ?? '')]);
 }

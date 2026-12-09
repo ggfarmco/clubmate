@@ -140,7 +140,6 @@ type Sandbox struct {
 	GoCache  string
 	TestDir  string
 	Runtime  string
-	Model    string
 	Home     string
 	QwenDir  string
 	Hooks    string
@@ -225,8 +224,7 @@ func sandboxFor(ctx context.Context, root, qwenDir, qwenHome, modelURL, runtime 
 	if len(lines) != 3 {
 		return Sandbox{}, fmt.Errorf("read git dirs of %s: %q", root, out)
 	}
-	addr, err := hostPort(modelURL)
-	if err != nil {
+	if err := checkLocal(modelURL); err != nil {
 		return Sandbox{}, err
 	}
 	home := envValue(env, "HOME")
@@ -240,7 +238,6 @@ func sandboxFor(ctx context.Context, root, qwenDir, qwenHome, modelURL, runtime 
 		GoCache:  real(cmp.Or(envValue(env, "GOCACHE"), filepath.Join(home, "Library", "Caches", "go-build"))),
 		TestDir:  real(envValue(env, TestDirEnv)),
 		Runtime:  real(runtime),
-		Model:    addr,
 		Home:     real(home),
 		QwenDir:  real(qwenDir),
 		Hooks:    real(hooksPath(env)),
@@ -266,23 +263,18 @@ func (b Sandbox) refDirs() string {
 	return "^(" + strings.Join(dirs, "|") + ")$"
 }
 
-func hostPort(raw string) (string, error) {
+func checkLocal(raw string) error {
 	u, err := url.Parse(raw)
 	if err != nil {
-		return "", err
+		return err
 	}
-	port := u.Port()
-	if port == "" {
-		return "", fmt.Errorf("%s has no port", raw)
+	if u.Port() == "" {
+		return fmt.Errorf("%s has no port", raw)
 	}
-	host := u.Hostname()
-	if host == "127.0.0.1" || host == "::1" {
-		host = "localhost"
+	if !slices.Contains([]string{"127.0.0.1", "::1", "localhost"}, u.Hostname()) {
+		return fmt.Errorf("%s is not a local server", raw)
 	}
-	if host != "localhost" {
-		return "", fmt.Errorf("%s is not a local server", raw)
-	}
-	return host + ":" + port, nil
+	return nil
 }
 
 func portOf(raw string) (string, error) {
