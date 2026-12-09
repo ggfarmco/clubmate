@@ -302,6 +302,7 @@ struct TourPaneView: View {
     @State private var hovering = false
     @Environment(\.sduiDispatch) private var dispatch
     @Environment(\.theme) private var theme
+    @Environment(\.headerTrailingInset) private var trailingInset
 
     var body: some View {
         if let tour = node.tour() {
@@ -330,6 +331,7 @@ struct TourPaneView: View {
                         .font(theme.uiSmall)
                         .foregroundStyle(theme.muted)
                 }
+                .padding(.trailing, trailingInset)
                 .padding(theme.gutter)
                 TourTreeView(node: node, tour: tour)
                 legend(tour)

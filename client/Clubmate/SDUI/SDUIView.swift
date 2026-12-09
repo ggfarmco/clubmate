@@ -283,10 +283,13 @@ extension EnvironmentValues {
     @Entry var headerDragsWindow = false
     @Entry var headerLeadingInset: CGFloat = 0
     @Entry var sduiHeaderPlace = SDUIHeaderPlace.inline
+    @Entry var tagHold: ((Bool) -> Void)?
+    @Entry var testProbesHidden = false
+    @Entry var sduiHeaderFolded = false
 }
 
 enum SDUIHeaderPlace {
-    case inline, hoisted, bar
+    case inline, hoisted, bar, tag
 }
 
 struct SDUIView: View, Equatable {

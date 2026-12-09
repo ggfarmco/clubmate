@@ -156,7 +156,7 @@ private struct TabCapsule: View {
             }
         }
         .padding(.leading, theme.spacing.s)
-        .padding(.trailing, front ? 3 : titled ? theme.spacing.xl : theme.spacing.s)
+        .padding(.trailing, front ? theme.spacing.s + 14 + theme.spacing.s : titled ? theme.spacing.xl : theme.spacing.s)
         .frame(height: 26)
         .background {
             if front {
@@ -167,7 +167,7 @@ private struct TabCapsule: View {
             }
         }
         .overlay(alignment: .trailing) {
-            if titled, !front {
+            if titled {
                 Button(action: close) {
                     Image(systemName: "xmark")
                         .font(.system(size: 9, weight: .semibold))
@@ -367,10 +367,6 @@ private struct FrontControls: View {
             .padding(.leading, theme.spacing.xs)
             .contextMenu { TabMenu(store: store, flash: flash) }
             .testNode("tab#\(index + 1)/title", role: "title", label: title)
-            if let part {
-                PartRule()
-                PartButtons(store: store, part: part, count: layout.parts.count, zoomed: layout.zoom == part.id, flash: flash)
-            }
         }
         .frame(height: 22)
     }

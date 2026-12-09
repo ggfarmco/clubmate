@@ -8,6 +8,7 @@ struct SessionHeaderRow: View {
     @State private var detailsShown = false
     @Environment(\.theme) private var theme
     @Environment(\.sduiHeaderPlace) private var place
+    @Environment(\.sduiHeaderFolded) private var folded
 
     private struct Fold: Hashable {
         var titleWidth: CGFloat?
@@ -49,58 +50,71 @@ struct SessionHeaderRow: View {
             out.append(Fold(titleWidth: Self.titleMinBar, allBadges: false, inline: 0, percent: false, compactStop: true))
             out.append(Fold(titleWidth: Self.titleMinBar, badges: false, inline: 0, percent: false, compactStop: true))
         }
-        return out
+        return folded ? Array(out.suffix(1)) : out
     }
 
     private func row(_ fold: Fold) -> some View {
         HStack(spacing: theme.spacing.m) {
-            if let icon = node.string("icon") {
-                Image(systemName: SymbolName.resolve(icon))
-                    .foregroundStyle(theme.tone(node.headerStatusTone) ?? theme.muted)
+            if place != .tag {
+                if let icon = node.string("icon") {
+                    Image(systemName: SymbolName.resolve(icon))
+                        .foregroundStyle(theme.tone(node.headerStatusTone) ?? theme.muted)
+                }
+                title(fold.titleWidth)
+                if let pill = node.headerPill {
+                    HeaderPillView(node: pill.node)
+                }
+                if fold.badges { badges(all: fold.allBadges && place != .bar) }
+                if place == .bar { strip }
             }
-            title(fold.titleWidth)
-            if let pill = node.headerPill {
-                HeaderPillView(node: pill.node)
-            }
-            if fold.badges { badges(all: fold.allBadges && place != .bar) }
-            if place == .bar {
-                rule
-            } else {
+            if place != .bar && place != .tag {
                 Spacer(minLength: theme.spacing.m)
             }
-            if let strip = node.headerStrip {
-                SDUINodeView(node: strip.node)
-                    .equatable()
-                    .fixedSize()
+            if place != .bar {
+                trailing(fold)
             }
-            if let docs = node.headerDocs, !docs.items.isEmpty {
-                LaterDocsChip(docs: docs)
-            }
-            ContextRing(node: node, percent: fold.percent, shown: $detailsShown)
-            let shown = Array(actions.prefix(fold.inline))
-            let more = Array(actions.dropFirst(fold.inline)) + forcedMore
-            if !shown.isEmpty || !more.isEmpty {
-                rule
-            }
-            ForEach(shown) { child in
-                SDUINodeView(node: Self.compact(child.node))
-                    .equatable()
-                    .fixedSize()
-            }
-            if !more.isEmpty {
-                HeaderMoreMenu(id: "\(node.id ?? "header").more", actions: more.map(\.node))
-            }
-            if let stop = node.headerStop {
-                rule
-                SDUINodeView(node: fold.compactStop ? Self.iconOnly(stop.node) : stop.node)
-                    .equatable()
-                    .fixedSize()
-            }
-            if let corner = node.headerCorner {
-                SDUINodeView(node: corner.node)
-                    .equatable()
-                    .fixedSize()
-            }
+        }
+    }
+
+    @ViewBuilder
+    private func trailing(_ fold: Fold) -> some View {
+        if place != .tag { strip }
+        if let docs = node.headerDocs, !docs.items.isEmpty {
+            LaterDocsChip(docs: docs)
+        }
+        ContextRing(node: node, percent: fold.percent, shown: $detailsShown)
+        let shown = Array(actions.prefix(fold.inline))
+        let more = Array(actions.dropFirst(fold.inline)) + forcedMore
+        if !shown.isEmpty || !more.isEmpty {
+            rule
+        }
+        ForEach(shown) { child in
+            SDUINodeView(node: Self.compact(child.node))
+                .equatable()
+                .fixedSize()
+        }
+        if !more.isEmpty {
+            HeaderMoreMenu(id: "\(node.id ?? "header").more", actions: more.map(\.node))
+        }
+        if let stop = node.headerStop {
+            rule
+            SDUINodeView(node: fold.compactStop ? Self.iconOnly(stop.node) : stop.node)
+                .equatable()
+                .fixedSize()
+        }
+        if let corner = node.headerCorner {
+            SDUINodeView(node: corner.node)
+                .equatable()
+                .fixedSize()
+        }
+    }
+
+    @ViewBuilder
+    private var strip: some View {
+        if let strip = node.headerStrip {
+            SDUINodeView(node: strip.node)
+                .equatable()
+                .fixedSize()
         }
     }
 
@@ -227,6 +241,7 @@ private struct ContextRing: View {
 
     @State private var hovering = false
     @Environment(\.theme) private var theme
+    @Environment(\.tagHold) private var tagHold
 
     var body: some View {
         let details = node.headerDetails()
@@ -259,6 +274,7 @@ private struct ContextRing: View {
             .help("Session details")
             .accessibilityLabel(node.string("meta") ?? "Session details")
             .testNode("header.details", role: "button", label: "Session details")
+            .onChange(of: shown) { _, now in tagHold?(now) }
             .popover(isPresented: $shown, arrowEdge: .bottom) {
                 SessionDetailsPopover(details: details, context: context, contextButton: contextButton)
                     .environment(\.theme, theme)

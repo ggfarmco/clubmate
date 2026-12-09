@@ -114,9 +114,10 @@ func TestSplitRightDownAndLimit(t *testing.T) {
 	w = in.snapshot().main()
 	assert.Len(t, w.parts(), 4)
 	keys := in.keysInPart()
-	assert.Equal(t, "Split right dim", w.node(keys+"/split-right").Label, "at 4 parts the split buttons in the front tab are dim")
-	assert.False(t, w.has(keys+"/tag"), "the part with the keys has no name tag: the front tab is its header")
+	assert.Equal(t, "tag keys", w.node(keys+"/tag").Role, "the part with the keys has its own name tag")
+	assert.False(t, w.has(keys+"/split-right"), "the part buttons are only in an open name tag, not in the front tab")
 	assert.True(t, w.has(first+"/tag") && w.has(right+"/tag"), "every other part shows a name tag")
+	in.openTag(keys, "split-right", "Split right dim")
 	in.look("container-four-1280", "1280x800")
 }
 
@@ -203,7 +204,11 @@ func TestZoom(t *testing.T) {
 		tabs := w.node("tabs")
 		return len(w.parts()) == 1 && p != nil && tabs != nil && p.Frame.Width >= tabs.Frame.Width-1
 	})
-	assert.Equal(t, "Zoom back", in.snapshot().main().node(second+"/zoom").Label)
+	in.eventually("the resting tag of a zoomed part shows Zoom back", func() bool { return in.snapshot().main().has(second + "/unzoom") })
+	in.pointer("click", second+"/unzoom")
+	in.partCount(2)
+	in.key("cmd+opt+return")
+	in.partCount(1)
 
 	in.key("cmd+opt+left")
 	in.eventually("a part-walk key ends the zoom and moves the keys", func() bool {
@@ -212,10 +217,19 @@ func TestZoom(t *testing.T) {
 		return len(w.parts()) == 2 && k != nil && k.ID == first
 	})
 
-	in.pointer("click", first+"/zoom")
+	in.key("cmd+opt+return")
 	in.partCount(1)
 	in.key("cmd+opt+shift+\\")
 	in.eventually("a split ends the zoom", func() bool { return len(in.snapshot().main().parts()) == 3 })
+}
+
+func (in *instance) openTag(part, button, label string) {
+	in.t.Helper()
+	in.eventually("hover opens the name tag of "+part+" with "+label, func() bool {
+		in.pointer("hover", part+"/tag")
+		n := in.snapshot().main().node(part + "/" + button)
+		return n != nil && n.Label == label
+	})
 }
 
 func (w *window) partOf(activity string) *element {
@@ -279,20 +293,24 @@ func TestSameSessionInTwoTabs(t *testing.T) {
 	in.focusIn(s.ID)
 }
 
-func TestSessionControlsSitInTheFrontTab(t *testing.T) {
+func TestSessionControlsSitInTheKeysTag(t *testing.T) {
 	in := start(t, "macui-container-one-header", "")
 	session := in.sessionIn()
 
-	in.eventually("the session's controls sit in the front tab, and the part has no header row", func() bool {
+	in.eventually("the front tab shows the session's title, and the part has no header row", func() bool {
+		w := in.snapshot().main()
+		part, title, tabs := w.partOf("agents:session/"+session), w.node("tab#1/title"), w.node("tabs")
+		return part != nil && title != nil && tabs != nil && !w.has(part.ID+"/header") && title.Frame.Width > 0 &&
+			title.Frame.Y >= tabs.Frame.Y && title.Frame.Y+title.Frame.Height <= tabs.Frame.Y+tabs.Frame.Height+1
+	})
+	in.eventually("the session's controls left the front tab: they show only in the open tag of the part with the keys", func() bool {
 		w := in.snapshot().main()
 		part := w.partOf("agents:session/" + session)
 		if part == nil {
 			return false
 		}
-		tabs, front, details := w.node("tabs"), w.frontTab(), w.node("header.details")
-		return tabs != nil && front != nil && details != nil && !w.has(part.ID+"/header") &&
-			details.Frame.Y >= tabs.Frame.Y && details.Frame.Y+details.Frame.Height <= tabs.Frame.Y+tabs.Frame.Height+1 &&
-			front.Frame.Width < tabs.Frame.Width/2
+		tag := w.node(part.ID + "/tag")
+		return tag != nil && tag.Role == "tag keys" && !w.has("header.details")
 	})
 	in.look("container-session-1280", "1280x800")
 }
