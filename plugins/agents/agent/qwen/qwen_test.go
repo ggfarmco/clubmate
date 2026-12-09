@@ -46,6 +46,7 @@ func TestQwenLaunchDropsOpenAIVarsAndOwnsItsSettings(t *testing.T) {
 	assert.Equal(t, map[string]any{"generationConfig": map[string]any{"contextWindowSize": float64(ContextWindow)}}, got.Model)
 	assert.Equal(t, Allow, got.Permissions["allow"])
 	assert.Equal(t, Deny, got.Permissions["deny"])
+	assert.Subset(t, got.Permissions["deny"], []string{"Bash(rg * --pre *)", "Bash(rg * --pre=*)", "Bash(rg * --hostname-bin*)", "Bash(sort * --co*)"})
 	assert.Contains(t, got.Permissions["allow"], "Bash(cp *)")
 	hook := filepath.Join(dir, Dir, hookFile)
 	onShell := []any{map[string]any{"matcher": "run_shell_command", "hooks": []any{map[string]any{
@@ -207,6 +208,9 @@ func TestQwenShellHookApprovesGitAndRmInTheSessionsOwnFolders(t *testing.T) {
 		{command: "git -C . -C " + outside + " status"},
 		{command: "git -C . log > out.txt"},
 		{command: "git -C . log | sh"},
+		{command: "git -C . status | rg --pre ./x y ."},
+		{command: "git -C . status | rg --hostname-bin=./x y ."},
+		{command: "git -C . status | sort --compress-prog ./x"},
 		{command: `git -C . commit -m "$(date)"`},
 		{command: `rm -f "$CLUBMATE_TEST_DIR/old.go" pkg/tmp.txt`, approved: true},
 		{command: "rm -rf pkg"},
