@@ -448,7 +448,8 @@ struct ComposerNodeView: View {
                 .font(theme.uiSmall)
                 .foregroundStyle(theme.muted)
                 .lineLimit(1)
-                .fixedSize()
+                .truncationMode(.tail)
+                .help(hint)
         }
     }
 
