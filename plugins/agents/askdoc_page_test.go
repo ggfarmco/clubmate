@@ -234,6 +234,33 @@ func TestEventInViewSlotActsOnItsPage(t *testing.T) {
 	})
 }
 
+func TestSendAndTheSentBackOnAnAskPageInAViewFocusTheSession(t *testing.T) {
+	t.Parallel()
+	f, workspace, session := startAsk(t)
+	res, err := f.askDoc(t, workspace, session, askSource)
+	require.NoError(t, err)
+	page := askPageOf(session, res.Request)
+	f.openAskPage(t, workspace, session, res.Request)
+	c := f.h.Client(t)
+	require.NoError(t, c.Call(t.Context(), "ui.subscribe", map[string]string{"workspaceId": workspace}, nil))
+	f.views(t, workspace, "page/"+page, "page/"+page)
+	f.h.WaitSlot(t, workspace, "agents.view/page/"+page, shows(page))
+	slot := "agents.view/page/" + page
+	for _, ev := range []map[string]any{
+		{"op": "pick", "q": "approve", "value": "1"},
+		{"op": "none", "q": "backport"},
+		{"op": "text", "q": "release-note", "text": "Sync retries on 429."},
+	} {
+		f.h.Event(t, workspace, slot, page, "ask", askEventText(t, ev))
+	}
+
+	f.h.Event(t, workspace, slot, page, "ask", askEventText(t, map[string]any{"op": "send"}))
+	waitFocus(t, c, "agents", "agents.view/session/"+session, session+"/composer")
+
+	f.h.Event(t, workspace, slot, page, "ask", askEventText(t, map[string]any{"op": "back"}))
+	waitFocus(t, c, "agents", "agents.view/session/"+session, session+"/composer")
+}
+
 func TestBackOnAnAskPageInAViewFocusesItsSession(t *testing.T) {
 	t.Parallel()
 	f, workspace, session := startAsk(t)

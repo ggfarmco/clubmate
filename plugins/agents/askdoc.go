@@ -411,6 +411,18 @@ func (a *app) askAct(ctx context.Context, ev pluginsdk.UIEvent) error {
 	switch ae.Op {
 	case opSend, opReject, opCancelChange:
 		return a.reveal(ctx, ev.WorkspaceID, session)
+	case opBack, opNext:
+		if _, _, view := parseViewSlot(ev.Slot); !view {
+			return nil
+		}
+		p := a.workspaceState(ev.WorkspaceID)
+		a.uiMu.Lock()
+		selected := p.selected
+		a.uiMu.Unlock()
+		if err := a.render(ctx, ev.WorkspaceID); err != nil {
+			return err
+		}
+		return a.focusComposer(ctx, ev.WorkspaceID, selected)
 	}
 	return nil
 }
