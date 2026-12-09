@@ -438,7 +438,7 @@ func TestParseAskRefusesABoardItCannotDraw(t *testing.T) {
 		"an external URL":    {`<cm-board src="https://x.test/b.html">`, fine, "never an external URL"},
 		"not an html file":   {`<cm-board src="board.txt">`, fine, "is not an .html file"},
 		"a missing file":     {`<cm-board src="gone.html">`, fine, "is not a file"},
-		"a raw design board": {`<cm-board src="r1-A.dc.html">`, fine, "build a self-contained page of it with scripts/design/boards-page/build.mjs"},
+		"a raw design board": {`<cm-board src="r1-A.dc.html">`, fine, "build its page with `node scripts/design/boards-page/render.mjs <its folder>`"},
 		"a bad width":        {`<cm-board src="board.html" width="50">`, fine, `width="50" is not a whole number of 320 to 4000`},
 		"no app to draw":     {`<cm-board src="board.html">`, nil, "no app is available here"},
 		"a drawing failure": {`<cm-board src="board.html">`, func(string, int, int, int) (docrender.Board, error) {
