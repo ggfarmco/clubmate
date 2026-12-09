@@ -113,7 +113,7 @@ func (p *askParser) boardFile(n *html.Node, src string) (string, bool) {
 		return "", false
 	}
 	if strings.HasSuffix(strings.ToLower(abs), ".dc.html") {
-		p.bad(n, "<cm-board>: %q is a raw Claude Design board: it loads its styles and icons from the canvas, so it draws as bare markup; build a self-contained page of it with scripts/design/boards-page/build.mjs and show that page", truncate(src, 60))
+		p.bad(n, "<cm-board>: %q is a raw Claude Design board: it loads its styles and icons from the canvas, so it draws as bare markup; build its page with `node scripts/design/boards-page/render.mjs <its folder>` and show that page", truncate(src, 60))
 		return "", false
 	}
 	fi, err := os.Stat(abs)
