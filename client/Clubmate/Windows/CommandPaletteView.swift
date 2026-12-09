@@ -247,7 +247,8 @@ final class PaletteTextField: NSTextField {
     }
 
     override func viewWillMove(toWindow newWindow: NSWindow?) {
-        if newWindow == nil, let window, Self.owner(of: window.firstResponder) === self, let previous, previous.window === window {
+        if newWindow == nil, let window, let previous, previous.window === window,
+           autofocus && window.firstResponder === window || Self.owner(of: window.firstResponder) === self {
             window.makeFirstResponder(previous)
         }
         super.viewWillMove(toWindow: newWindow)
