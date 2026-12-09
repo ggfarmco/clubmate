@@ -330,16 +330,10 @@ func planRepoWorktree(ctx context.Context, p pluginsdk.Workspace, args newArgs) 
 }
 
 func (a *app) workspaceWorktree(ctx context.Context, p pluginsdk.Workspace, dir string) error {
-	if !filepath.IsAbs(dir) || filepath.Clean(dir) != dir {
+	if !filepath.IsAbs(dir) || filepath.Clean(dir) != dir || !a.inFolders(ctx, p, dir) {
 		return errNotGit
 	}
-	if top, ok := gitrepo.RepoRoot(dir); !ok || top != dir {
-		return errNotGit
-	}
-	if a.folders.member(ctx, p.Paths(), dir) {
-		return nil
-	}
-	return errNotGit
+	return nil
 }
 
 func (a *app) createWorktree(s *session, ready *setup) {

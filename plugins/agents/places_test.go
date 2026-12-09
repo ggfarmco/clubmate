@@ -14,6 +14,7 @@ import (
 
 	"clubmate/internal/testutil"
 	"clubmate/internal/testutil/storecontract"
+	"clubmate/pkg/contract"
 	"clubmate/plugins/internal/gitrepo"
 )
 
@@ -146,6 +147,29 @@ func TestCmdNStartsInSelectedSessionsWorktree(t *testing.T) {
 	require.NoError(t, f.run(t, workspace, "agents.new", map[string]any{"worktree": feat}, nil))
 	require.NoError(t, os.RemoveAll(feat))
 	assert.Equal(t, repo, f.session(t, workspace, f.newSession(t, workspace)).Worktree)
+}
+
+func TestCmdNStartsInAWorkspaceFolderThatIsNoRepoRoot(t *testing.T) {
+	t.Parallel()
+	f := start(t, map[string]any{})
+	plain, err := filepath.EvalSymlinks(t.TempDir())
+	require.NoError(t, err)
+	workspace := f.workspace(t, plain)
+	repo := repoIn(t, plain, "shop")
+	sub := filepath.Join(newRepo(t), "ads")
+	require.NoError(t, os.Mkdir(sub, 0o700))
+	for _, folder := range []string{repo, sub} {
+		_, err := f.h.Svc.AddRepo(t.Context(), workspace, folder, contract.FolderMeta{})
+		require.NoError(t, err)
+	}
+
+	for _, folder := range []string{plain, sub} {
+		var out child
+		require.NoError(t, f.run(t, workspace, "agents.new", map[string]any{"worktree": folder}, &out))
+		assert.Equal(t, folder, out.Worktree)
+	}
+	assert.ErrorContains(t, f.run(t, workspace, "agents.new", map[string]any{"worktree": plain, "branch": "next"}, nil), "not in a git folder")
+	assert.ErrorContains(t, f.run(t, workspace, "agents.new", map[string]any{"worktree": newRepo(t)}, nil), "not in a git folder")
 }
 
 func TestGroupOrderHomeFirst(t *testing.T) {
