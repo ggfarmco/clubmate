@@ -53,6 +53,7 @@ struct CornerLights: View {
 
 struct ShowSidebarButton: View {
     let id: String
+    var tight = false
     let action: () -> Void
 
     @State private var hovering = false
@@ -63,8 +64,8 @@ struct ShowSidebarButton: View {
         Button(action: action) {
             Image(systemName: app.settings.sidebarSide == .left ? "sidebar.left" : "sidebar.right")
                 .font(theme.uiSmall)
-                .foregroundStyle(hovering ? theme.foreground : theme.muted)
-                .frame(width: 22, height: 22)
+                .foregroundStyle(hovering ? theme.foreground : theme.text2)
+                .frame(width: tight ? nil : 22, height: 22)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
