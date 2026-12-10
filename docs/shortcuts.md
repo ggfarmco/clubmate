@@ -341,7 +341,7 @@ A pending request is docked above the composer.
 
 Outside the Always allow confirm, Esc does not answer the request: in Agents it steps out of the prompt and ⌘. stops the turn; in the Wiki chat panel Esc stops the turn. Defined in `ClubmateKit/PermissionKeys.swift` and `SDUI/Agents/PermissionCardView.swift`.
 
-## Repo requests (Agents section or Code chat panel)
+## Repo requests (Agents section or Wiki chat panel)
 
 A connect request (`Connect a repo?`), a Land request (`Land ‹repo›?`) or a Done gate's held-turn card is docked above the composer. The card has the keys as soon as it shows, unless you are typing, and until you click the composer; ⌥1–⌥3 work either way.
 

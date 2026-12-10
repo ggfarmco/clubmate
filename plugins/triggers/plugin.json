@@ -35,7 +35,7 @@
             "args": {"type": "string", "default": "{}", "description": "Arguments of the command as JSON text, e.g. {\"session\":\"<id>\",\"text\":\"{{payload.session}} finished\"}; default {}."},
             "limit": {"type": "integer", "description": "Runs a minute (1–60) before the loop guard pauses the trigger; 0 or unset: 10."},
             "parallel": {"type": "boolean", "description": "true: a run starts while the previous one is still running instead of the event being dropped. Default false."},
-            "owner": {"type": "string", "enum": ["self", "none"], "default": "self", "description": "self (default): the trigger belongs to your agent session, fires as you and is deleted when your session is closed.."},
+            "owner": {"type": "string", "enum": ["self", "none"], "default": "self", "description": "self (default): the trigger belongs to your agent session, fires as you and is deleted when your session is closed."},
             "run": {"type": "string", "description": "Id of the agent graph run (gr_…) the trigger is an edge of."},
             "runTitle": {"type": "string", "description": "Title of that run, shown on the group row and as \"created by graph <title>\"."}
           },
