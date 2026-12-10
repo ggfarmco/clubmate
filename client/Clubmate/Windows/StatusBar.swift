@@ -50,7 +50,7 @@ struct StatusBar<Slot: View>: View {
     var body: some View {
         HStack(spacing: Self.spacing) {
             if let showSidebar {
-                ShowSidebarButton(id: "statusbar.sidebar", action: showSidebar)
+                ShowSidebarButton(id: "statusbar.sidebar", tight: true, action: showSidebar)
             }
             left
                 .layoutPriority(2)
