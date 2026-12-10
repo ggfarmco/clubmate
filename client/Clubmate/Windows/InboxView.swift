@@ -96,7 +96,7 @@ struct InboxView: View {
             .help("Show kind")
             .testMenu("inbox.kind", ["All"].map { LayoutMenuItem(title: $0) } + NotificationKind.allCases.map { LayoutMenuItem(title: $0.label) })
             ViewThatFits(in: .horizontal) {
-                Button("Mark all read") { notifications.handleAll() }
+                Button { notifications.handleAll() } label: { Text("Mark all read").font(theme.ui) }
                 Button { notifications.handleAll() } label: { Image(systemName: "checkmark.circle") }
                     .help("Mark all read")
                     .accessibilityLabel("Mark all read")
