@@ -9,6 +9,7 @@ struct Dock: View {
     var attention: Set<String> = []
     let width: CGFloat
     let workspace: DockWorkspace
+    var folders: FolderButton?
     let pick: (String) -> Void
     let update: (DockState) -> Void
     let switcher: () -> Void
@@ -18,12 +19,13 @@ struct Dock: View {
     var body: some View {
         let order = plugins.map(\.id)
         let name = Double(DockSwitcher.text(workspace.name, theme: theme))
-        let fixed = Double(DockSwitcher.fixed(workspace, theme: theme))
+        let fixed = fixed
         let shown = DockModel.visible(order: order, more: dock.more, width: Double(width), name: name, fixed: fixed)
         let overflow = DockModel.overflow(order: order, more: dock.more, width: Double(width), name: name, fixed: fixed)
         let room = CGFloat(DockModel.room(width: Double(width), slots: shown.count, more: !overflow.isEmpty, fixed: fixed))
         HStack(spacing: 2) {
             DockSwitcher(workspace: workspace, room: room, action: switcher)
+            folders
             Spacer(minLength: 0)
             ForEach(shown, id: \.self) { id in
                 if let plugin = plugin(id) {
@@ -42,6 +44,10 @@ struct Dock: View {
         .testNode("dock", role: "dock")
     }
 
+    private var fixed: Double {
+        Double(DockSwitcher.fixed(workspace, theme: theme)) + (folders == nil ? 0 : DockModel.folders)
+    }
+
     private func more(_ overflow: [String], keys: [String: String]) -> some View {
         Menu {
             ForEach(overflow, id: \.self) { id in
@@ -57,7 +63,7 @@ struct Dock: View {
                 Divider()
                 Menu("Show in dock") {
                     ForEach(hidden, id: \.self) { id in
-                        Button(plugin(id)?.title ?? id) { update(DockModel.showInDock(id, in: dock, width: Double(width), name: Double(DockSwitcher.text(workspace.name, theme: theme)), fixed: Double(DockSwitcher.fixed(workspace, theme: theme)))) }
+                        Button(plugin(id)?.title ?? id) { update(DockModel.showInDock(id, in: dock, width: Double(width), name: Double(DockSwitcher.text(workspace.name, theme: theme)), fixed: fixed)) }
                     }
                 }
             }

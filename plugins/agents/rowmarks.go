@@ -229,13 +229,17 @@ func (r rowTools) menu(root string) []sdui.MenuEntry {
 	if own {
 		group = append(group,
 			sdui.MenuEntry{Action: folderAddFolder, Label: fmt.Sprintf(addFolderWord, r.workspace), ClientAction: clientAddFolder},
-			sdui.MenuEntry{Action: folderRemove, Label: fmt.Sprintf(removeWord, r.workspace), Destructive: true})
+			r.removeEntry())
 	}
 	if len(group) > 0 {
 		group[0].Divider = true
 		out = append(out, group...)
 	}
 	return append(out, sdui.MenuEntry{Action: folderReveal, Label: "Reveal in Finder", Divider: true})
+}
+
+func (r rowTools) removeEntry() sdui.MenuEntry {
+	return sdui.MenuEntry{Action: folderRemove, Label: fmt.Sprintf(removeWord, r.workspace), Destructive: true}
 }
 
 func isFolderAction(action string) bool {

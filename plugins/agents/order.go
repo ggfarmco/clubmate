@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"clubmate/pkg/docext"
+	"clubmate/pkg/pluginsdk"
 )
 
 const (
@@ -138,12 +139,17 @@ func setListRows(infos []sessionInfo, needs map[string]runNeed) {
 }
 
 func (a *app) home(ctx context.Context, workspaceID string) (string, error) {
+	_, home, err := a.workspaceHome(ctx, workspaceID)
+	return home, err
+}
+
+func (a *app) workspaceHome(ctx context.Context, workspaceID string) (pluginsdk.Workspace, string, error) {
 	workspace, err := a.host.GetWorkspace(ctx, workspaceID)
 	if err != nil {
-		return "", err
+		return pluginsdk.Workspace{}, "", err
 	}
 	home, _, err := workRoot(workspace)
-	return home, err
+	return workspace, home, err
 }
 
 func sidebarWindow(recs []record, older map[string]bool) []record {

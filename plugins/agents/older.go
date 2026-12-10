@@ -42,7 +42,7 @@ type olderUnit struct {
 }
 
 func (a *app) sessionsOlderCommand(ctx context.Context, cmd pluginsdk.CommandRun, args sessionsOlderArgs) (any, error) {
-	home, err := a.home(ctx, cmd.WorkspaceID)
+	w, home, err := a.workspaceHome(ctx, cmd.WorkspaceID)
 	if err != nil && !errors.Is(err, errNoFolder) {
 		return nil, fmt.Errorf("sessions-older: workspace home: %w", err)
 	}
@@ -50,7 +50,7 @@ func (a *app) sessionsOlderCommand(ctx context.Context, cmd pluginsdk.CommandRun
 	if args.Limit > 0 {
 		limit = min(args.Limit, olderPageMax)
 	}
-	infos := visibleInfos(cmd, a.listInfos(ctx, cmd.WorkspaceID, home, nil))
+	infos := visibleInfos(cmd, a.listInfos(ctx, cmd.WorkspaceID, w, home, nil))
 	rows, next, count, err := olderPage(infos, args.Before, limit)
 	if err != nil {
 		return nil, err

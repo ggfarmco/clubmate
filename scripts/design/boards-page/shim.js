@@ -35,7 +35,7 @@
       return;
     }
     if (tag === 'helmet' || tag === 'script') return;
-    const el = document.createElementNS(node.namespaceURI, node.tagName);
+    const el = document.createElementNS(node.namespaceURI, node.localName);
     for (const a of node.attributes) {
       if (/^on[A-Z]/.test(a.name) || a.name.startsWith('hint-')) continue;
       el.setAttribute(a.name, interp(a.value, scope));

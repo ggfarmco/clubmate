@@ -580,8 +580,11 @@ struct TreeNodeView: View {
             if let value { scroller?.scrollTo(rowID(value), anchor: .center) }
         }
         .onFocusPending(router, initial: true) {
-            guard let sidebarSlot, router?.take(sidebarSlot) == true else { return }
-            cursor = selected.map(rowID) ?? rows.first?.id
+            guard let sidebarSlot else { return }
+            let wanted = router?.pending?.node.flatMap { id in rows.first { $0.id == id }?.id }
+            guard router?.take(sidebarSlot, node: wanted) == true else { return }
+            cursor = wanted ?? selected.map(rowID) ?? rows.first?.id
+            if let wanted { scroller?.scrollTo(wanted) }
             focused = true
         }
         .onChange(of: TreeCursor.rows(node.treeItems(), dock: dock).map(\.id)) { old, new in

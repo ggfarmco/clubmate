@@ -122,6 +122,7 @@ public enum PaletteAction: Hashable, Sendable {
     case switchBranch
     case newWorktree
     case addFolder
+    case showFolders
     case removeWorktree
     case openDoc
     case pairDevice
@@ -136,7 +137,7 @@ public enum PaletteAction: Hashable, Sendable {
     private static let fixed: [PaletteAction] = [
         .toggleChat, .hideChat, .toggleSidebar, .openFolder, .openHome, .newHomeTerminal,
         .renameWorkspace, .closeWorkspace, .removeWorkspace, .moveWorkspaceToNewWindow,
-        .switchBranch, .newWorktree, .addFolder, .removeWorktree, .openDoc, .pairDevice, .closePart,
+        .switchBranch, .newWorktree, .addFolder, .showFolders, .removeWorktree, .openDoc, .pairDevice, .closePart,
     ]
 
     public init?(entryID: String) {
@@ -184,6 +185,7 @@ public enum PaletteAction: Hashable, Sendable {
         case .switchBranch: "switch-branch"
         case .newWorktree: "new-worktree"
         case .addFolder: "add-folder"
+        case .showFolders: "show-folders"
         case .removeWorktree: "remove-worktree"
         case .openDoc: "open-doc"
         case .pairDevice: "pair-device"
@@ -192,7 +194,7 @@ public enum PaletteAction: Hashable, Sendable {
 }
 
 extension CommandPalette {
-    public static func entries(commands: [Command], sections: [SectionInfo], sidebar: Bool, chat: Bool = false, hideChat: Bool = false, workspaces: [PaletteWorkspace] = [], active: String? = nil, worktrees: [Worktree] = [], editors: [EditorCommand] = [], keys: [String: String]? = nil, folders: [PaletteFolder] = [], rows: [PaletteWorktree] = [], parts: PaletteParts = PaletteParts()) -> [PaletteEntry] {
+    public static func entries(commands: [Command], sections: [SectionInfo], sidebar: Bool, chat: Bool = false, hideChat: Bool = false, workspaces: [PaletteWorkspace] = [], active: String? = nil, worktrees: [Worktree] = [], editors: [EditorCommand] = [], keys: [String: String]? = nil, folders: [PaletteFolder] = [], foldersList: Bool = false, rows: [PaletteWorktree] = [], parts: PaletteParts = PaletteParts()) -> [PaletteEntry] {
         let commandEntries = commands.filter { !$0.hidden && $0.running }.map {
             PaletteEntry(id: PaletteAction.command($0.id).entryID, title: $0.title, detail: pluginName($0.plugin, sections: sections))
         }
@@ -205,7 +207,7 @@ extension CommandPalette {
         let docEntries = commands.contains { $0.id == DocsPicker.listCommand } ? [PaletteEntry(id: PaletteAction.openDoc.entryID, title: "Open doc…", detail: "⇧⌘D")] : []
         let pairEntries = commands.contains { $0.id == PaletteAction.pairCommand } ? [PaletteEntry(id: PaletteAction.pairDevice.entryID, title: "Pair iPhone or iPad…", detail: "Remote")] : []
         let editorEntries = editors.map { PaletteEntry(id: PaletteAction.editor($0.id).entryID, title: $0.title, detail: $0.detail) }
-        return commandEntries + sectionEntries + chatEntries + sidebarEntries + docEntries + pairEntries + editorEntries + workspaceEntries(workspaces, active: active) + worktreeEntries(worktrees) + rowEntries(rows) + folderEntries(folders, workspace: workspaces.first { $0.id == active }?.name) + partEntries(parts)
+        return commandEntries + sectionEntries + chatEntries + sidebarEntries + docEntries + pairEntries + editorEntries + workspaceEntries(workspaces, active: active, foldersList: foldersList) + worktreeEntries(worktrees) + rowEntries(rows) + folderEntries(folders, workspace: workspaces.first { $0.id == active }?.name) + partEntries(parts)
     }
 
     private static func partEntries(_ parts: PaletteParts) -> [PaletteEntry] {
@@ -255,7 +257,7 @@ extension CommandPalette {
         return entries
     }
 
-    private static func workspaceEntries(_ workspaces: [PaletteWorkspace], active: String?) -> [PaletteEntry] {
+    private static func workspaceEntries(_ workspaces: [PaletteWorkspace], active: String?, foldersList: Bool) -> [PaletteEntry] {
         var entries = [
             PaletteEntry(id: PaletteAction.openFolder.entryID, title: "Open folder…", detail: "⌘O"),
             PaletteEntry(id: PaletteAction.openHome.entryID, title: "Open Home", detail: "⇧⌘H"),
@@ -267,6 +269,7 @@ extension CommandPalette {
             PaletteEntry(id: PaletteAction.closeWorkspace.entryID, title: "Close workspace", detail: ""),
         ]
         if let workspace = workspaces.first(where: { $0.id == active }), !workspace.home {
+            if foldersList { entries.append(PaletteEntry(id: PaletteAction.showFolders.entryID, title: "Folders of \(workspace.name)", detail: "")) }
             entries.append(PaletteEntry(id: PaletteAction.addFolder.entryID, title: "Add a folder to \(workspace.name)…", detail: ""))
             entries.append(PaletteEntry(id: PaletteAction.removeWorkspace.entryID, title: "Remove workspace…", detail: ""))
         }
