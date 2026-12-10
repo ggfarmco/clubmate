@@ -22,6 +22,7 @@ public struct SDUIItem: Sendable, Equatable, Identifiable {
     public let faint: Bool
     public let footer: String?
     public let activity: String?
+    public let dot: String?
 
     public init?(_ value: JSONValue) {
         guard let fields = value.objectValue, let id = fields["id"]?.stringValue, let label = fields["label"]?.stringValue else { return nil }
@@ -40,6 +41,7 @@ public struct SDUIItem: Sendable, Equatable, Identifiable {
         faint = fields["faint"]?.boolValue ?? false
         activity = fields["activity"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }
         footer = fields["footer"]?.stringValue
+        dot = fields["dot"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }
     }
 }
 
@@ -319,9 +321,11 @@ public struct SDUIHeaderBadge: Sendable, Equatable {
     public let action: String?
     public let icon: String?
     public let help: String?
+    public let waits: Bool
 
     public init?(_ json: JSONValue) {
         guard let fields = json.objectValue, let text = fields["text"]?.stringValue else { return nil }
+        waits = fields["waits"]?.boolValue ?? false
         self.text = text
         tone = fields["tone"]?.stringValue
         outline = fields["outline"]?.boolValue ?? false
@@ -329,6 +333,21 @@ public struct SDUIHeaderBadge: Sendable, Equatable {
         action = fields["action"]?.stringValue
         icon = fields["icon"]?.stringValue
         help = fields["help"]?.stringValue
+    }
+}
+
+public struct SDUIHeaderSession: Sendable, Equatable, Identifiable {
+    public let id: String
+    public let label: String
+    public let icon: String?
+    public let tone: String?
+
+    public init?(_ json: JSONValue) {
+        guard let fields = json.objectValue, let id = fields["id"]?.stringValue, let label = fields["label"]?.stringValue else { return nil }
+        self.id = id
+        self.label = label
+        icon = fields["icon"]?.stringValue
+        tone = fields["tone"]?.stringValue
     }
 }
 
@@ -1013,6 +1032,14 @@ extension SDUINode {
 
     public func headerBadges() -> [SDUIHeaderBadge] {
         props["badges"]?.arrayValue?.compactMap(SDUIHeaderBadge.init) ?? []
+    }
+
+    public func headerSessions() -> [SDUIHeaderSession] {
+        props["sessions"]?.arrayValue?.compactMap(SDUIHeaderSession.init) ?? []
+    }
+
+    public var headerRest: [SDUIChild] {
+        identifiedChildren.filter { $0.node.bool("rest") == true }
     }
 
     public func headerDetails() -> [SDUIHeaderDetail] {

@@ -89,7 +89,7 @@ final class AppModel {
         focus: { [weak self] in self?.focus.current ?? HubFocus(appActive: false, workspace: nil) },
         workspaces: { [weak self] in self?.windows.openWorkspaces ?? [] },
         workspaceName: { [weak self] workspace in self?.workspace(workspace)?.name },
-        reveal: { [weak self] workspace, session, owner in self?.focus.reveal(workspace, session: session, owner: owner) }
+        reveal: { [weak self] workspace, session, owner in self?.focus.reveal(workspace, session: session, owner: owner, beside: true) }
     )
 
     @ObservationIgnored private lazy var browserHost = BrowserWindowHost(

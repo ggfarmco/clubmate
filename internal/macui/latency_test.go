@@ -27,7 +27,7 @@ func (in *instance) latency() []latencySample {
 
 func localStateFirst(samples []latencySample) bool {
 	for _, s := range samples {
-		local := slices.IndexFunc(s.Marks, func(m latencyMark) bool { return m.Name == "container" })
+		local := slices.IndexFunc(s.Marks, func(m latencyMark) bool { return m.Name == "screen" })
 		if local < 0 {
 			continue
 		}
@@ -41,19 +41,19 @@ func TestAPickedSessionAndANewSessionShowBeforeThePluginAnswers(t *testing.T) {
 	in.focusPlugin("agents", "agents.sidebar")
 	first, second := in.spawnDone("Hello"), in.spawnDone("Hello again")
 	in.pointer("click", "sessions#"+first)
-	in.eventually("the first session shows", func() bool { return in.snapshot().main().partOf("agents:session/"+first) != nil })
+	in.eventually("the first session shows", func() bool { return in.shows("agents:session/" + first) })
 	in.latency()
 
 	in.pointer("click", "sessions#"+second)
 
-	in.eventually("the second session shows", func() bool { return in.snapshot().main().partOf("agents:session/"+second) != nil })
-	require.True(t, localStateFirst(in.latency()), "the part changed only after a plugin tree arrived")
+	in.eventually("the second session shows", func() bool { return in.shows("agents:session/" + second) })
+	require.True(t, localStateFirst(in.latency()), "the screen changed only after a plugin tree arrived")
 
 	in.pointer("click", "sessions#"+first)
 
 	in.eventually("the first session shows again with its transcript", func() bool {
 		w := in.snapshot().main()
-		return w.partOf("agents:session/"+first) != nil && w.has(first+"/composer/0") && !w.has(second+"/composer/0")
+		return w.screen() == "agents:session/"+first && w.has(first+"/composer/0") && !w.has(second+"/composer/0")
 	})
 	in.latency()
 	before := len(in.sessions())
@@ -61,5 +61,5 @@ func TestAPickedSessionAndANewSessionShowBeforeThePluginAnswers(t *testing.T) {
 	in.key("cmd+n")
 
 	in.eventually("the new session exists", func() bool { return len(in.sessions()) == before+1 })
-	require.True(t, localStateFirst(in.latency()), "the new session's part opened only after a plugin tree arrived")
+	require.True(t, localStateFirst(in.latency()), "the new session showed only after a plugin tree arrived")
 }

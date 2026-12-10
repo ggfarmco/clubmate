@@ -13,7 +13,7 @@ import (
 	"clubmate/internal/rpc"
 )
 
-func (in *instance) restart() {
+func (in *instance) stopNvims() {
 	in.t.Helper()
 	var nvims []struct {
 		Session string `json:"session"`
@@ -27,6 +27,11 @@ func (in *instance) restart() {
 		out, err := in.run("--json", "command", "run", "editor-nvim.instances")
 		return err == nil && strings.TrimSpace(string(out)) == "[]"
 	})
+}
+
+func (in *instance) restart() {
+	in.t.Helper()
+	in.stopNvims()
 	out, err := in.script(nil, "relaunch", in.name)
 	require.NoError(in.t, err, string(out))
 	in.eventually("the workspace is shown again", func() bool {
@@ -55,10 +60,10 @@ func (in *instance) uiState() map[string]json.RawMessage {
 	return state.State
 }
 
-func (in *instance) storedContainer() string {
+func (in *instance) storedScreens() string {
 	in.t.Helper()
 	var value any
-	if err := json.Unmarshal(in.uiState()["container"], &value); err != nil {
+	if err := json.Unmarshal(in.uiState()["screens"], &value); err != nil {
 		return ""
 	}
 	out, err := json.Marshal(value)
@@ -74,66 +79,66 @@ func (in *instance) patchState(key string, value any) {
 	require.NoError(in.t, c.Call(context.Background(), "ui.state.patch", map[string]any{"workspaceId": in.workspace, "key": key, "value": value}, nil))
 }
 
-func TestRestartKeepsContainer(t *testing.T) {
-	in := start(t, "macui-restart-container", "")
+func TestRestartKeepsScreens(t *testing.T) {
+	in := start(t, "macui-restart-screens", "")
 	side := in.worktree(in.repo, "side", "2026-11-03T10:00:00")
 	session := in.sessionIn("worktree=" + side)
-	in.startNvimFromRow(side)
-	nvim := "editor-nvim:" + side
-	in.eventually("the nvim is drawn beside the session", func() bool {
-		w := in.snapshot().main()
-		return w.surfaceIn(w.partOf(nvim)) != nil
-	})
-	keys := in.keysInPart()
-	in.key("cmd+t")
-	in.key("cmd+opt+shift+\\")
-	in.partCount(2)
-	in.key("cmd+1")
-	in.key("cmd+j")
-	in.key("cmd+opt+\\")
-	in.partCount(2)
-	in.key("cmd+j")
+	in.openNvim(side)
 	in.cm("ui", "menu", "dock#backlog", "Move to More", "--context")
 	in.eventually("Backlog leaves the dock", func() bool { return !in.snapshot().main().has("dock#backlog") })
-	in.eventually("the container is stored", func() bool { return strings.Contains(in.storedContainer(), nvim) })
+	in.key("cmd+2")
+	in.eventually("nvim has the keys again", in.nvimHasKeys(side))
+	in.eventually("the screens are stored", func() bool { return strings.Contains(in.storedScreens(), "editor-nvim:") })
 
 	in.restart()
 
-	in.eventually("tab 1 is back in front with its parts, the keys and a drawn nvim", func() bool {
-		w := in.snapshot().main()
-		k, f := w.keysPart(), w.frontTab()
-		return len(w.tabs()) == 2 && f != nil && f.ID == "tab#1" && w.partOf("agents:session/"+session) != nil &&
-			k != nil && k.ID == keys && w.surfaceIn(w.partOf(nvim)) != nil
+	in.snapshotAt("1280x800")
+	in.eventually("Neovim is back in front with a started nvim, the keys and its chat", func() bool {
+		return in.nvimHasKeys(side)() && in.snapshot().main().has(session+"/composer/0")
 	})
 	assert.False(t, in.snapshot().main().has("dock#backlog"))
-	in.key("cmd+j")
-	in.eventually("the pad comes back with its two parts", func() bool {
-		w := in.snapshot().main()
-		return w.padShown() && len(w.parts()) == 2
-	})
+	in.key("cmd+1")
+	in.eventually("Agents is back with its session", func() bool { return in.shows("agents:session/" + session) })
+}
+
+func TestRestartMigratesTabs(t *testing.T) {
+	in := start(t, "macui-restart-tabs", "")
+	side := in.worktree(in.repo, "side", "2026-11-03T10:00:00")
+	in.sessionIn()
+	shown := in.sessionIn("worktree=" + side)
+	part := func(id, activity string) map[string]any {
+		return map[string]any{"part": map[string]string{"id": id, "activity": activity}}
+	}
+	tabs := map[string]any{"front": 0, "recent": []string{}, "tabs": []any{map[string]any{"id": "t1", "layout": map[string]any{
+		"keys": "p2",
+		"root": map[string]any{"axis": "horizontal", "share": 0.5, "first": part("p1", "agents:session/"+shown), "second": part("p2", "editor-nvim:"+side)},
+	}}}}
+	in.patchState("screens", nil)
+	in.patchState("container", tabs)
+
+	in.restart()
+
+	in.eventually("the nvim that had the keys is in front on the Neovim screen", in.nvimHasKeys(side))
+	in.key("cmd+1")
+	in.eventually("its session is on Agents", func() bool { return in.shows("agents:session/" + shown) })
+	assert.Contains(t, in.uiState(), "container", "the saved tabs stay for an older build")
 }
 
 func TestRestartMigratesOldShell(t *testing.T) {
 	in := start(t, "macui-restart-migrate", "")
-	other := in.sessionIn()
 	shown := in.sessionIn()
+	in.patchState("screens", nil)
 	in.patchState("container", nil)
 	in.patchState("screen", "scratch")
 	in.patchState("scratchRoot", in.repo)
-	in.patchState("split", map[string]string{"kind": "session", "id": other})
 
 	in.restart()
 
-	in.eventually("tab 1 holds the old main session and the old split at its right; the pad is empty", func() bool {
-		w := in.snapshot().main()
-		a, b := w.partOf("agents:session/"+shown), w.partOf("agents:session/"+other)
-		return len(w.tabs()) == 1 && !w.padShown() && a != nil && b != nil && b.Frame.X > a.Frame.X
-	})
-	in.eventually("the old keys are gone and the container is stored", func() bool {
+	in.eventually("Agents is in front with the old main session", func() bool { return in.shows("agents:session/" + shown) })
+	in.eventually("the old keys are gone and the screens are stored", func() bool {
 		state := in.uiState()
 		_, screen := state["screen"]
-		_, split := state["split"]
 		_, root := state["scratchRoot"]
-		return !screen && !split && !root && strings.Contains(in.storedContainer(), other)
+		return !screen && !root && strings.Contains(in.storedScreens(), "editor-nvim:")
 	})
 }

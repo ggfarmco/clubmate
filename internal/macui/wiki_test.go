@@ -23,11 +23,7 @@ func (in *instance) showWikiPage(page string) {
 	}
 	in.eventually("the page is listed", func() bool { return row() != nil })
 	in.pointer("click", row().ID)
-	in.eventually("the page shows in a part", func() bool {
-		return in.snapshot().main().find(func(e element) bool {
-			return strings.HasPrefix(e.ID, "part#") && !strings.Contains(e.ID, "/") && strings.HasPrefix(e.Label, "wiki:")
-		}) != nil
-	})
+	in.eventually("the page shows", func() bool { return strings.HasPrefix(in.snapshot().main().screen(), "wiki:") })
 }
 
 func TestWikiAgentNotesFoldHistoryKeyAndRestoreConfirm(t *testing.T) {
@@ -109,7 +105,10 @@ func TestWikiPageFindOpensOnCmdFAndEscClosesIt(t *testing.T) {
 	in.showWikiPage("a.md")
 	in.eventually("the page shows", func() bool { return in.snapshot().main().has("page") })
 
-	findFocused := func() bool { w := in.snapshot().key(); return w != nil && w.Focus == "page" && w.Responder == "NSTextView" }
+	findFocused := func() bool {
+		w := in.snapshot().key()
+		return w != nil && w.Focus == "page" && w.Responder == "NSTextView"
+	}
 	require.Equal(t, []string{"monitor"}, in.key("cmd+f"))
 	in.eventually("⌘F puts the caret in the find field over the page", findFocused)
 	for _, key := range []string{"shift+return", "esc"} {

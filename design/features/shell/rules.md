@@ -1,6 +1,6 @@
 # Mac shell — rules (Claude Design shell rounds 1–5, final set and redraw, 5 Dec 2026)
 
-> **Replaced in part by `design/features/plugin-screens/rules.md` (10 Dec 2026; not built yet):** one plugin = one screen. § The model, § Scratch screen, focus rules 3, 4 and 7, § Keys, § Under 1000 pt and decisions 2, 3 and 7 go; a dock pick switches the whole screen; "N need you" shows on every screen but Agents. The sidebar, the worktree row menu, the bottom band, the offer card and § Full screen stay.
+> **Replaced in part by `design/features/plugin-screens/rules.md` (10 Dec 2026):** one plugin = one screen. § The model, § Scratch screen, focus rules 3, 4 and 7, § Keys, § Under 1000 pt and decisions 2, 3 and 7 go; a dock pick switches the whole screen; "N need you" shows on every screen but Agents. The sidebar, the worktree row menu, the bottom band, the offer card and § Full screen stay.
 
 > The design spec `clubmate-notes/superpowers/specs/2026-12-05-mac-shell-design.md` (5 Dec 2026, after Fable's review) wins over this file and over the boards. This file is the written copy of what the boards show now.
 

@@ -112,18 +112,11 @@ struct SidebarRowPick: Equatable {
     func callAsFunction(_ row: String, _ activity: String?) {
         if let plugin { store.pickRow(row, in: plugin, activity: activity) }
     }
-}
-
-struct SidebarRowDrag: Equatable {
-    let store: WorkspaceUIStore
-
-    nonisolated static func == (lhs: SidebarRowDrag, rhs: SidebarRowDrag) -> Bool {
-        lhs.store === rhs.store
-    }
 
     @MainActor
-    func callAsFunction(_ activity: String) -> NSItemProvider {
-        ActivityDrag.begin(activity, in: store)
+    func shown(in items: [SDUIItem]) -> String? {
+        guard let plugin, let activity = store.screens.shown[plugin] else { return nil }
+        return items.first { $0.activity == activity }?.id
     }
 }
 
@@ -278,18 +271,20 @@ extension EnvironmentValues {
     }
 
     @Entry var sidebarRowPicked: SidebarRowPick?
-    @Entry var sidebarRowDrag: SidebarRowDrag?
     @Entry var sidebarTerminals: SidebarTerminals?
     @Entry var headerDragsWindow = false
     @Entry var headerLeadingInset: CGFloat = 0
     @Entry var sduiHeaderPlace = SDUIHeaderPlace.inline
     @Entry var tagHold: ((Bool) -> Void)?
     @Entry var testProbesHidden = false
-    @Entry var sduiHeaderFolded = false
+    @Entry var sduiHeaderExtra: HeaderExtra?
 }
 
-enum SDUIHeaderPlace {
-    case inline, hoisted, bar, tag
+enum SDUIHeaderPlace: Equatable {
+    case inline
+    case hoisted
+    case resting(keyed: Bool)
+    case tag
 }
 
 struct SDUIView: View, Equatable {

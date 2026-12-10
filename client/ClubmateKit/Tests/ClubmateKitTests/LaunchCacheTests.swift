@@ -61,14 +61,13 @@ final class LaunchCacheTests: XCTestCase {
         XCTAssertEqual(record.dockSlots(from: record.sections, width: 256).map(\.id), ["c", "b"])
     }
 
-    func testSkeletonReadsTheContainer() throws {
-        let container = ContainerRules.togglePad(ContainerRules.split(Container(), .down).0).0
+    func testSkeletonReadsTheScreens() {
+        let screens = Screens(front: CodeSection.id, shown: [CodeSection.id: ActivityID.nvim(root: "/r")])
         let cache = LaunchCache(url: url, version: "1.0")
-        cache.update("ws") { $0.container = container }
+        cache.update("ws") { $0.screens = screens }
         cache.flush()
 
-        XCTAssertEqual(LaunchCache(url: url, version: "1.0").record("ws")?.container, container)
-        XCTAssertNil(try JSONDecoder().decode(LaunchRecord.self, from: JSONEncoder().encode(LaunchRecord())).container)
+        XCTAssertEqual(LaunchCache(url: url, version: "1.0").record("ws")?.screens, screens)
     }
 
     func testSidebarShowsOnlyWhereTheSectionHasOne() {

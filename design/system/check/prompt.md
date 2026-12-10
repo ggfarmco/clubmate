@@ -57,7 +57,7 @@ Ignore differences caused by seed data (names, counts, text) unless the structur
 | `Processes-1280.png`, `Processes-640.png` | Processes-* | All processes grouped by owner, totals strip |
 | `Mac-Settings-Remote.png` | Mac-Settings-Remote | Settings → Remote with This Mac and its colour |
 | `x-Title-Dot-1280.png` | Agents-Mate-1280 (pill only) | The Mac's colour dot in the title pill |
-| `WC-List-1280.png`, `WC-Main-1280.png`, `WC-Pad-1280.png`, `WC-Nvim-1280.png`, `WC-Narrow-800.png` | WCF-1…WCF-5 (`design/features/workspace-container/`) | A split with the empty part's list; session, nvim and terminal in three parts; the ⌘J scratch pad; the nvim sidebar; one part at a time at 800 pt, light |
+| `NT-Agents-1280.png`, `NT-Neovim-1280.png`, `NT-Hidden-1280.png`, `NT-Terminals-1280.png`, `NT-Narrow-800.png` | NTF-1…NTF-4 (`design/features/plugin-screens/`) | A session on Agents; the nvim list, the nvim and its chat; the same with the sidebar hidden; a terminal; the nvim at 800 pt, light |
 | `x-Palette.png`, `x-Switcher.png`, `x-Worktree-Picker.png`, `x-Inbox-popover.png`, `x-Approval-Sheet.png` | Components / Patterns | Overlays with no screen board |
 
 ### Phone (`companion/`, boards in `design/system/companion/png/`)

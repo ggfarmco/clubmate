@@ -15,8 +15,8 @@ public enum StatusLine {
         return (group?.children ?? []).map { NeedsRow(id: $0.item.id, title: $0.item.label, detail: $0.help ?? $0.item.detail) }
     }
 
-    public static func needsShown(sidebarOnScreen: Bool, count: Int) -> Bool {
-        !sidebarOnScreen && count > 0
+    public static func needsShown(front: String, sidebarOnScreen: Bool, count: Int) -> Bool {
+        count > 0 && (front != AgentsSection.id || !sidebarOnScreen)
     }
 
     public static func newFolders(_ names: [String]) -> String? {
@@ -25,10 +25,5 @@ public enum StatusLine {
         case 1: "New folder \(names[0]) · added while you were away"
         default: "\(names.count) new folders · added while you were away"
         }
-    }
-
-    public static func keysPlugin(place: Place, picked: String, keysActivity: String?) -> String {
-        guard case .part = place, let keysActivity else { return picked }
-        return ActivityID.plugin(of: keysActivity)
     }
 }

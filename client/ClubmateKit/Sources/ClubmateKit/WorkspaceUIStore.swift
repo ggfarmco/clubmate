@@ -20,49 +20,26 @@ public final class WorkspaceUIStore {
     public static let activitiesTopic = "activities"
     public private(set) var sectionNeeds: [String: Int] = [:]
     public var selectedSection: String? {
-        get { pickedPlugin.isEmpty ? nil : pickedPlugin }
-        set {
-            guard let newValue, newValue != pickedPlugin else { return }
-            guard pickedPlugin.isEmpty || sections.isEmpty || SectionSidebar.shows(newValue, in: sections) else {
-                change(ContainerRules.click(container, activity: ActivityID.main(newValue), kind: .page), focus: false)
-                return
-            }
-            pickedPlugin = newValue
-        }
+        get { screens.tree.isEmpty ? nil : screens.tree }
+        set { if let newValue, newValue != screens.tree || newValue != screens.front { pick(newValue, focus: false) } }
     }
-    public var mainSection: String? {
-        container.active.keysPart?.activity.map(ActivityID.plugin(of:))
+    public var front: String {
+        screens.front
     }
-    public private(set) var pickedPlugin = "" {
+    public var screens = Screens() {
         didSet {
-            guard pickedPlugin != oldValue else { return }
-            drawerOpen = false
+            guard screens != oldValue else { return }
+            if screens.front != oldValue.front { sheetOpen = false }
             sendScreen()
             guard !restoring else { return }
-            updateState("section", .string(pickedPlugin))
-            refocus(pickedPlugin)
+            if screens.tree != oldValue.tree { updateState("section", .string(screens.tree)) }
+            saveScreens()
             cacheLayout()
         }
     }
     public private(set) var pendingSessions: Set<String> = []
+    private var openedSessions: Set<String> = []
     @ObservationIgnored public var onNote: ((String) -> Void)?
-    @ObservationIgnored public var onEnd: ((PartID) -> Void)?
-    public var container = Container() {
-        didSet {
-            guard container != oldValue else { return }
-            if case .part(let id) = place, container.active.root?.contains(id) != true { place = .part(container.active.keys ?? "") }
-            sendScreen()
-            guard !restoring else { return }
-            saveContainer()
-            cacheLayout()
-        }
-    }
-    public var place: Place = .sidebar {
-        didSet {
-            guard place != oldValue else { return }
-            sendScreen()
-        }
-    }
     public var dock = DockState() {
         didSet {
             guard !restoring, dock != oldValue else { return }
@@ -71,9 +48,9 @@ public final class WorkspaceUIStore {
     }
     public private(set) var activities: [String: Activity] = [:]
     public private(set) var terminals: [TerminalInstance] = []
+    public private(set) var nvims: [NvimInstance]?
     public var terminalList: String?
-    @ObservationIgnored public var partArea: CGSize = .zero
-    @ObservationIgnored public private(set) var restoredNvims: Set<String> = []
+    @ObservationIgnored private var restoredNvim: String?
 
     public var dockPlugins: [SectionInfo] {
         let plugins = DockModel.plugins(sections)
@@ -109,11 +86,18 @@ public final class WorkspaceUIStore {
         didSet {
             guard narrow != oldValue else { return }
             if !narrow { drawerOpen = false }
-            if case .part = place { focusKeysPart() }
+            if place == .main { focusPlace() }
             sendScreen()
         }
     }
     public private(set) var drawerOpen = false
+    public private(set) var sheetOpen = false
+    public var columnFits = true {
+        didSet {
+            guard columnFits != oldValue else { return }
+            sheetOpen = false
+        }
+    }
     public var chatWidth: Double? {
         didSet {
             guard !restoring, chatWidth != oldValue, let chatWidth else { return }
@@ -157,7 +141,8 @@ public final class WorkspaceUIStore {
     @ObservationIgnored let homeRoot: @MainActor () -> String?
     @ObservationIgnored private var sentScreen: ShellScreenReport?
     @ObservationIgnored private var screenSending: Task<Void, Never>?
-    @ObservationIgnored private var pendingTerminal: (args: JSONValue, part: PartID?)?
+    @ObservationIgnored private var pendingTerminal: JSONValue?
+    @ObservationIgnored private var columnPick: ColumnPick?
     public let launchRecord: LaunchRecord?
 
     public init(
@@ -192,17 +177,19 @@ public final class WorkspaceUIStore {
         }
         let client = self.client
         pluginWatch = Task { [weak self] in
-            guard let events = try? await client.busEvents(pattern: [Topic.pluginChanged, AgentsSection.successorTopic, TerminalsSection.instancesTopic, Self.needsTopic, Self.activitiesTopic, NvimInstances.closedTopic].joined(separator: ",")) else { return }
+            guard let events = try? await client.busEvents(pattern: [Topic.pluginChanged, AgentsSection.successorTopic, TerminalsSection.instancesTopic, Self.needsTopic, Self.activitiesTopic, NvimInstances.topic, NvimInstances.closedTopic].joined(separator: ",")) else { return }
             for await event in events {
                 switch event.topic {
                 case AgentsSection.successorTopic: self?.successor(event.payload)
                 case TerminalsSection.instancesTopic: self?.terminalsPublished(event.payload)
                 case Self.needsTopic: self?.needsPublished(event.payload)
                 case Self.activitiesTopic: self?.activitiesPublished(event.payload)
+                case NvimInstances.topic: self?.nvimsPublished(event)
                 case NvimInstances.closedTopic: self?.nvimClosed(event.payload)
                 default:
                     await self?.refreshSections(generation)
                     await self?.loadTerminals()
+                    await self?.loadNvims()
                 }
             }
         }
@@ -241,7 +228,8 @@ public final class WorkspaceUIStore {
             await self?.loadNeeds()
             await self?.loadActivities()
             await self?.loadTerminals()
-            if let pending { _ = await self?.newTerminal(pending.args, in: pending.part) }
+            await self?.loadNvims()
+            if let pending { _ = await self?.newTerminal(pending) }
         }
     }
 
@@ -260,9 +248,15 @@ public final class WorkspaceUIStore {
 
     private func refreshSections(_ generation: Int) async {
         guard generation == self.generation, let sections = try? await client.uiSections(), generation == self.generation else { return }
+        let before = Set(allSections.map(\.id))
         adopt(sections)
-        guard connected, !self.sections.contains(where: { $0.id == selectedSection }) else { return }
-        selectedSection = order(self.sections).first?.id
+        guard connected, let first = order(self.sections).first?.id else { return }
+        let gone = before.subtracting(allSections.map(\.id))
+        if gone.contains(screens.front) {
+            pick(first, focus: false)
+        } else if gone.contains(screens.tree) {
+            screens.tree = first
+        }
     }
 
     public func reloadSections() async {
@@ -396,9 +390,9 @@ public final class WorkspaceUIStore {
 
     public func closeDrawer() {
         guard drawerOpen else { return }
+        let held = place == .sidebar
         drawerOpen = false
-        guard place == .sidebar else { return }
-        focusKeysPart()
+        if held { focus(.main) }
     }
 
     public var togglesSidebar: Bool {
@@ -415,21 +409,15 @@ public final class WorkspaceUIStore {
     }
 
     public var keysTerminal: String? {
-        guard case .part = place else { return nil }
-        return container.active.keysPart?.activity.flatMap(ActivityID.terminalID(of:))
+        place == .main ? activity.flatMap(ActivityID.terminalID(of:)) : nil
     }
 
     public func shown(terminal id: String) -> Bool {
-        ContainerRules.holds(container, ActivityID.terminal(id))
+        activity == ActivityID.terminal(id)
     }
 
-    public func showTerminal(_ id: String, in part: PartID? = nil) {
-        let activity = ActivityID.terminal(terminals.first { $0.session == id }?.id ?? id)
-        if let part {
-            change(ContainerRules.fill(container, activity: activity, in: part))
-        } else {
-            change(ContainerRules.click(container, activity: activity, kind: .terminal))
-        }
+    public func showTerminal(_ id: String) {
+        change(ScreenRules.show(screens, activity: ActivityID.terminal(terminals.first { $0.session == id }?.id ?? id)))
     }
 
     public func revealTerminal(session: String) -> Bool {
@@ -438,18 +426,14 @@ public final class WorkspaceUIStore {
         return true
     }
 
-    public func newTerminal(_ args: JSONValue, in part: PartID? = nil) async -> ClubmateError? {
-        if part == nil, case .failure(let note) = ContainerRules.target(container, kind: .terminal) {
-            onNote?(note.text)
-            return nil
-        }
+    public func newTerminal(_ args: JSONValue) async -> ClubmateError? {
         guard connected else {
-            pendingTerminal = (args, part)
+            pendingTerminal = args
             return nil
         }
         switch await run(CommandInvocation(id: TerminalsSection.newCommand, args: args)) {
         case .success(let result):
-            if let id = result["id"]?.stringValue { showTerminal(id, in: part) }
+            if let id = result["id"]?.stringValue { showTerminal(id) }
             return nil
         case .failure(let error):
             return error
@@ -460,6 +444,22 @@ public final class WorkspaceUIStore {
         guard case .success(let value) = await run(CommandInvocation(id: TerminalsSection.instancesCommand, args: .object([:]))),
               let list = TerminalInstances.list(value) else { return }
         adopt(list)
+    }
+
+    public func loadNvims() async {
+        guard sections.contains(where: { $0.id == CodeSection.id }) else { return }
+        let value = await run(CommandInvocation(id: NvimInstances.command, args: .object([:])))
+        guard case .success(let list) = value else { return }
+        adopt(NvimInstances.list(list))
+    }
+
+    private func nvimsPublished(_ event: BusEvent) {
+        guard event.workspace.isEmpty || event.workspace == workspaceID else { return }
+        adopt(NvimInstances.list(event.payload))
+    }
+
+    private func adopt(_ list: [NvimInstance]) {
+        if nvims != list { nvims = list }
     }
 
     private func needsPublished(_ payload: JSONValue) {
@@ -495,24 +495,35 @@ public final class WorkspaceUIStore {
         let ids = Set(list.list.map(\.id))
         let gone = (published[list.plugin] ?? []).subtracting(ids)
         published[list.plugin] = ids
-        var next = activities
-        for id in gone { next[id] = nil }
-        for activity in list.list { next[activity.id] = activity }
-        if next != activities { activities = next }
-        var emptied = container
-        for id in gone { emptied = ContainerRules.activityGone(emptied, id).0 }
-        if emptied != container { container = emptied }
+        var known = activities
+        for id in gone { known[id] = nil }
+        for activity in list.list { known[activity.id] = activity }
+        if known != activities { activities = known }
+        leave(gone)
+    }
+
+    private func dropDeleted(_ view: String) {
+        guard let shown = screens.shown[AgentsSection.id], let session = ActivityID.sessionID(of: shown), viewSlot(of: shown) == view, !openedSessions.contains(session) else { return }
+        leave([shown])
+    }
+
+    private func leave(_ gone: Set<String>) {
+        let next = gone.reduce(screens, ScreenRules.gone)
+        guard next != screens else { return }
+        let held = place
+        screens = next
+        if place != held { focusPlace() }
     }
 
     public var asideShown: Bool {
-        guard let keys = container.active.keysPart?.activity, ActivityID.kind(of: keys) == .session else { return false }
+        guard front == AgentsSection.id, let activity, ActivityID.kind(of: activity) == .session else { return false }
         return AgentsSection.showsAside(slot(AgentsSection.asideSlot)?.tree)
     }
 
     public func hideAside() {
         guard let event = AgentsSection.hideAside(slot(AgentsSection.asideSlot)?.tree, workspace: workspaceID) else { return }
         Task { [weak self] in _ = await self?.send(event) }
-        focusKeysPart()
+        focus(.main)
     }
 
     public func toggleSidebar() {
@@ -531,38 +542,49 @@ public final class WorkspaceUIStore {
         chatHint.finish()
     }
 
-    public func chatSlot(of activity: String?) -> String? {
-        guard let activity, ActivityID.kind(of: activity) == .page else { return nil }
-        let plugin = ActivityID.plugin(of: activity)
-        guard plugin != CodeSection.id, hasSlot(ChatColumn.slot(for: plugin)) else { return nil }
-        return ChatColumn.slot(for: plugin)
+    public var chatSlot: String? {
+        guard front != AgentsSection.id, front != CodeSection.id || screens.nvimRoot != nil else { return nil }
+        let slot = ChatColumn.slot(for: front)
+        return hasSlot(slot) ? slot : nil
     }
 
-    public func chatShown(for activity: String?) -> Bool {
-        guard let slot = chatSlot(of: activity), let section = ChatColumn.section(ofSlot: slot) else { return false }
-        return !isChatHidden(section)
+    public var chatShown: Bool {
+        chatSlot != nil && (columnFits ? !isChatHidden(front) : sheetOpen)
     }
 
-    public var togglesChat: Bool {
-        chatSlot(of: container.active.keysPart?.activity) != nil
+    public var columnSlot: String? {
+        if asideShown { return AgentsSection.asideSlot }
+        return chatShown ? chatSlot : nil
+    }
+
+    public var columnSession: String? {
+        if let columnPick, columnPick.root == screens.nvimRoot { return columnPick.session }
+        return AgentsSection.shownSession(slot(ChatColumn.slot(for: CodeSection.id))?.tree)
     }
 
     public func hideChat() {
-        guard let slot = chatSlot(of: container.active.keysPart?.activity), let section = ChatColumn.section(ofSlot: slot) else { return }
+        guard chatShown else { return }
+        let held = place == .column
         chatHintShown = false
-        setChatHidden(section, true)
+        if columnFits { setChatHidden(front, true) } else { sheetOpen = false }
+        if held { focus(.main) }
     }
 
     @discardableResult
     public func toggleChat() -> Task<Void, Never>? {
-        guard let slot = chatSlot(of: container.active.keysPart?.activity), let section = ChatColumn.section(ofSlot: slot) else { return nil }
-        guard isChatHidden(section) else {
+        guard let slot = chatSlot else { return nil }
+        guard !chatShown else {
             hideChat()
             return nil
         }
-        setChatHidden(section, false)
-        chatHintShown = section == ChatHint.section && chatHint.show()
-        let event = UIEvent(workspaceId: workspaceID, slot: slot, nodeId: "panel", action: "open", value: .object(["focus": .bool(true)]))
+        revealChat(front)
+        chatHintShown = front == ChatHint.section && chatHint.show()
+        screens.place = .column
+        return openChat(slot, ["focus": .bool(true)])
+    }
+
+    private func openChat(_ slot: String, _ value: [String: JSONValue]) -> Task<Void, Never> {
+        let event = UIEvent(workspaceId: workspaceID, slot: slot, nodeId: "panel", action: "open", value: .object(value))
         return Task { [weak self] in _ = await self?.send(event) }
     }
 
@@ -576,15 +598,15 @@ public final class WorkspaceUIStore {
     }
 
     public func revealChat(_ section: String) {
-        setChatHidden(section, false)
+        if columnFits || section != front { setChatHidden(section, false) } else { sheetOpen = true }
     }
 
     private func isChatHidden(_ section: String) -> Bool {
-        chatHidden[section] ?? true
+        chatHidden[section] ?? ChatColumn.hiddenAtFirst(section)
     }
 
     private func setChatHidden(_ section: String, _ hidden: Bool) {
-        chatHidden[section] = hidden ? nil : false
+        chatHidden[section] = hidden == ChatColumn.hiddenAtFirst(section) ? nil : hidden
     }
 
     public func markUser() {
@@ -676,8 +698,8 @@ public final class WorkspaceUIStore {
     }
 
     public func requestFocus(section: String, slot: String) {
-        let slot = select(section, slot: slot)
-        focus(slot: slot)
+        markUser()
+        focus(section: section, slot: slot)
     }
 
     public func showRow(_ row: String, in section: String) {
@@ -690,35 +712,33 @@ public final class WorkspaceUIStore {
     }
 
     public func rememberFocus(_ slot: String) {
-        if let focused = Place(slot: slot, in: container) ?? viewPlace(of: slot) {
+        if let focused = place(of: slot) {
             wantedSlot = nil
-            focus(place: focused)
+            screens.place = focused
         }
         guard let section = SectionHosting.section(ofSlot: slot, in: sections.map(\.id)) else { return }
         focusedSlots[section] = slot
     }
 
-    private func viewPlace(of slot: String) -> Place? {
+    public func place(of slot: String) -> Place? {
         let base = slot.hasSuffix(".field") ? String(slot.dropLast(".field".count)) : slot
-        let layout = container.active
-        let holders = layout.parts.filter { part in part.activity.flatMap(viewSlot(of:)).map { base == $0 || base.hasPrefix($0 + "/") } ?? false }
-        guard !holders.isEmpty else {
-            let plugin = ChatColumn.section(ofSlot: base) ?? (base.hasSuffix(".main") ? String(base.dropLast(".main".count)) : nil)
-            guard let plugin, plugin != AgentsSection.id else { return nil }
-            let shows = layout.parts.filter { $0.activity.map(ActivityID.plugin(of:)) == plugin }
-            return (shows.first { $0.id == layout.keys } ?? shows.first).map { .part($0.id) }
+        func inside(_ outer: String?) -> Bool {
+            outer.map { base == $0 || base.hasPrefix($0 + "/") || base.hasPrefix($0 + ".") } ?? false
         }
-        return .part((holders.first { $0.id == layout.keys } ?? holders[0]).id)
+        if inside("\(screens.tree).sidebar") { return .sidebar }
+        if inside(columnSlot) { return .column }
+        if inside(mainFocus) || inside("\(front).main") { return .main }
+        return nil
     }
 
-    private func refocus(_ section: String) {
-        guard let slot = focusedSlots[section], slot.hasPrefix("\(section).sidebar"), !sidebarHidden else { return }
-        focus(slot: slot)
+    public func givesKeys(to slot: String) -> Bool {
+        place(of: slot).map { $0 == place } ?? true
     }
 
     private func focus(_ params: UIFocusNotification) {
         guard params.subscription == subscription else { return }
-        if params.section == CodeSection.id, let root = params.root, !root.isEmpty { return openNvim(root, slot: params.slot) }
+        if params.direct == true { markUser() }
+        if params.section == CodeSection.id, let root = params.root, !root.isEmpty { return openNvim(root) }
         if params.section == TerminalsSection.id {
             if params.slot == TerminalsSection.listSlot {
                 terminalList = params.root
@@ -726,11 +746,11 @@ public final class WorkspaceUIStore {
             }
             if let node = params.node, !node.isEmpty { return showTerminal(node) }
         }
-        focus(section: params.section, slot: params.slot, field: params.field ?? false, node: params.section == TerminalsSection.id ? nil : params.node, fresh: params.fresh ?? false)
+        focus(section: params.section, slot: params.slot, field: params.field ?? false, node: params.section == TerminalsSection.id ? nil : params.node)
     }
 
-    public func openNvim(_ root: String, slot: String = "") {
-        change(ContainerRules.openNvim(container, root: root))
+    public func openNvim(_ root: String) {
+        change(ScreenRules.show(screens, activity: ActivityID.nvim(root: root)))
     }
 
     private func recover() async {
@@ -841,6 +861,8 @@ public final class WorkspaceUIStore {
             popupOrder.append(name)
         }
         cell.set(view)
+        if name == ChatColumn.slot(for: CodeSection.id) { settleColumn(view.tree) }
+        if view.tree.type == "empty", view.tree.string("text")?.isEmpty != false { dropDeleted(name) }
         Interactions.mark("slot " + name)
         Interactions.changed()
         if name == AgentsSection.asideSlot || name == AgentsSection.mainSlot { sendScreen() }
@@ -862,7 +884,7 @@ public final class WorkspaceUIStore {
             record.chatHidden = chatHidden
             record.sidebarWidth = sidebarWidth
             record.chatWidth = chatWidth
-            record.container = container
+            record.screens = screens
             record.dock = dock
         }
     }
@@ -871,18 +893,16 @@ public final class WorkspaceUIStore {
         let saved = state?.objectValue ?? [:]
         restoring = true
         let ordered = order(sections)
-        selectedSection = (ordered.first(where: \.opensFirst) ?? ordered.first)?.id
-        if let section = requestedSection ?? saved["section"]?.stringValue { select(section) }
         dock = (try? saved[ShellKeys.dock]?.decode(DockState.self)) ?? DockState(order: DockModel.plugins(ordered).map(\.id))
-        restoreContainer(from: saved)
-        restoredNvims = Set(container.layouts.flatMap(\.parts).compactMap { $0.activity.flatMap(ActivityID.nvimRoot(of:)) })
+        restoreScreens(from: saved, first: (ordered.first(where: \.opensFirst) ?? ordered.first)?.id ?? "")
+        if let requestedSection { select(requestedSection) }
+        restoredNvim = front == CodeSection.id ? screens.nvimRoot : nil
         sidebarWidth = saved["sidebarWidth"]?.numberValue
-        sidebarHidden = Self.hidden(saved["sidebarHidden"], picked: pickedPlugin)
+        sidebarHidden = Self.hidden(saved["sidebarHidden"], picked: screens.tree)
         chatHidden = saved["chatHidden"]?.objectValue?.compactMapValues(\.boolValue) ?? [:]
         chatWidth = saved["chatWidth"]?.numberValue
         asideWidth = saved["asideWidth"]?.numberValue
         restoring = false
-        if let selectedSection, saved["section"]?.stringValue != selectedSection { updateState("section", .string(selectedSection)) }
     }
 
     static func hidden(_ saved: JSONValue?, picked: String) -> Bool {
@@ -891,34 +911,63 @@ public final class WorkspaceUIStore {
     }
 
     public func startedRestored(_ root: String) -> Bool {
-        restoredNvims.remove(root) != nil
+        guard restoredNvim == root else { return false }
+        restoredNvim = nil
+        return true
     }
 
-    @discardableResult
-    public func change(_ result: (Container, ContainerNote?), focus moves: Bool = true) -> ContainerNote? {
-        if let note = result.1 { onNote?(note.text) }
-        let next = result.0
-        let changed = next != container
-        container = next
-        if changed { Interactions.mark("container") }
-        guard moves, let keys = container.active.keys else { return result.1 }
-        drawerOpen = false
-        if changed || place != .part(keys) {
-            place = .part(keys)
-            focusKeysPart()
+    public var activity: String? {
+        if let shown = screens.activity { return shown }
+        switch front {
+        case "", CodeSection.id, TerminalsSection.id: return nil
+        case AgentsSection.id:
+            let selected = AgentsSection.selected(sidebar: slot(AgentsSection.sidebarSlot)?.tree)
+            return selected.flatMap { AgentsSection.isSession($0) ? ActivityID.session($0) : nil } ?? ActivityID.main(front)
+        default: return ActivityID.main(front)
         }
-        return result.1
     }
 
-    public func focusKeysPart() {
-        guard let part = container.active.keysPart else { return }
-        place = .part(part.id)
-        focus(slot: focusSlot(of: part))
+    public var place: Place {
+        switch screens.place {
+        case .sidebar where sidebarSlot == nil: .main
+        case .column where columnSlot == nil: .main
+        case let place: place
+        }
     }
 
-    public func focusSlot(of part: Part) -> String {
-        guard let activity = part.activity else { return "part.\(part.id)" }
-        return viewSlot(of: activity) ?? "part.\(part.id)/\(activity)"
+    public func pick(_ plugin: String, focus moves: Bool = true, drawer: Bool = false) {
+        let hasTree = SectionSidebar.shows(plugin, in: sections)
+        change(ScreenRules.pick(screens, plugin: plugin, hasTree: hasTree, treeHidden: sidebarDrawer && !(drawer && drawerOpen)), focus: moves, drawer: drawer)
+    }
+
+    public func change(_ next: Screens, focus moves: Bool = true, drawer: Bool = false) {
+        if next != screens {
+            screens = next
+            Interactions.mark("screen")
+        }
+        if !drawer { drawerOpen = false }
+        if moves { focusPlace() }
+    }
+
+    public func focus(_ place: Place) {
+        if place == .sidebar { return focusSidebar() }
+        screens.place = place
+        focusPlace()
+    }
+
+    public func focusPlace() {
+        switch place {
+        case .sidebar:
+            let sidebar = "\(screens.tree).sidebar"
+            focus(slot: focusedSlots[screens.tree].flatMap { $0.hasPrefix(sidebar) ? $0 : nil } ?? sidebar)
+        case .main: focus(slot: mainFocus)
+        case .column: if let columnSlot { focus(slot: columnSlot) }
+        }
+    }
+
+    public var mainFocus: String {
+        guard let activity else { return "screen/" + front }
+        return viewSlot(of: activity) ?? "screen/" + activity
     }
 
     public func viewSlot(of activity: String) -> String? {
@@ -955,50 +1004,101 @@ public final class WorkspaceUIStore {
     }
 
     public var keysRoot: String? {
-        container.active.keysPart?.activity.flatMap(root(of:)) ?? homeRoot()
+        activity.flatMap(root(of:)) ?? homeRoot()
     }
 
     public func pickRow(_ row: String, in plugin: String, activity: String? = nil) {
         let target = activity ?? (plugin == AgentsSection.id && AgentsSection.isSession(row) ? ActivityID.session(row) : ActivityID.main(plugin))
-        let kind = activity.map { activities[$0]?.kind ?? ActivityID.kind(of: $0) } ?? ActivityID.kind(of: target)
-        let moves = narrow && !row.hasPrefix(SidebarDrawer.groupPrefix)
-        change(ContainerRules.click(container, activity: target, kind: kind), focus: moves)
+        let moves = ActivityID.kind(of: target) != .page || narrow && !row.hasPrefix(SidebarDrawer.groupPrefix)
+        change(ScreenRules.show(screens, activity: target, at: moves ? .main : place), focus: moves, drawer: !moves)
+    }
+
+    public func showSession(_ session: String) {
+        change(ScreenRules.show(screens, activity: ActivityID.session(session)))
+    }
+
+    public func toggleCode() {
+        let root = [AgentsSection.id, TerminalsSection.id].contains(front) ? activity.flatMap(root(of:)) : nil
+        switch ScreenRules.code(screens, root: root, chat: columnSession) {
+        case .failure(let note):
+            onNote?(note.text)
+        case .success(.agents):
+            pick(AgentsSection.id)
+        case .success(.session(let session)):
+            showSession(session)
+            send(select: session)
+        case .success(.nvim(let root)):
+            let session = activity.flatMap(ActivityID.sessionID(of:))
+            show(ActivityID.nvim(root: root))
+            if let session { pickColumn(session, root: root, focus: false) }
+        }
+    }
+
+    public func showNeed(_ session: String) {
+        guard !showNeedBeside(session) else { return }
+        showSession(session)
+        send(select: session)
+    }
+
+    public func showNeedBeside(_ session: String) -> Bool {
+        let activity = ActivityID.session(session)
+        guard activities[activity]?.ask != true, let root = screens.nvimRoot else { return false }
+        let next = ScreenRules.needs(screens, session: session, root: self.root(of: activity))
+        guard next.front == CodeSection.id else { return false }
+        revealChat(CodeSection.id)
+        change(next)
+        pickColumn(session, root: root, focus: true)
+        return true
+    }
+
+    private func pickColumn(_ session: String, root: String, focus: Bool) {
+        let pick = ColumnPick(root: root, session: session)
+        columnPick = pick
+        sendScreen()
+        let event = UIEvent(workspaceId: workspaceID, slot: ChatColumn.slot(for: CodeSection.id), nodeId: "panel", action: "open", value: .object([
+            "root": .string(root), "session": .string(session), "focus": .bool(focus),
+        ]))
+        Task { [weak self] in
+            let result = await self?.send(event)
+            guard let self, self.columnPick == pick else { return }
+            if case .failure = result { self.columnPick = nil } else { self.columnPick?.answered = true }
+        }
+    }
+
+    private func settleColumn(_ tree: SDUINode) {
+        guard let pick = columnPick, pick.answered || AgentsSection.shownSession(tree) == pick.session else { return }
+        columnPick = nil
+    }
+
+    private func send(select row: String) {
+        let event = UIEvent(workspaceId: workspaceID, slot: AgentsSection.sidebarSlot, nodeId: "sessions", action: "select", value: .string(row))
+        Task { [weak self] in _ = await self?.send(event) }
+    }
+
+    public func showNeedsRow(_ row: String) {
+        guard let session = RowSplit.session(row) else {
+            send(select: row)
+            return showAgentsRow(row)
+        }
+        showNeed(session)
     }
 
     public func runShowing(_ invocation: CommandInvocation) async -> ClubmateError? {
         markUser()
-        return await runShowingReply(invocation)
-    }
-
-    private func runShowingReply(_ invocation: CommandInvocation) async -> ClubmateError? {
         switch await run(invocation) {
         case .failure(let error):
             return error
         case .success(let reply):
             if let session = reply["session"]?.stringValue, !session.isEmpty {
-                change(ContainerRules.click(container, activity: ActivityID.session(session), kind: .session))
+                if invocation.id == AgentsSection.needsCommand { showNeed(session) } else { showSession(session) }
             } else if let page = reply["page"]?.stringValue, !page.isEmpty {
-                change(ContainerRules.click(container, activity: AgentsSection.id + ":page/" + page, kind: .page))
+                change(ScreenRules.show(screens, activity: AgentsSection.id + ":page/" + page))
             }
             return nil
         }
     }
 
-    @discardableResult
-    public func closeTab(_ index: Int) -> ContainerNote? {
-        let left = ContainerRules.leftSessions(container, closing: index)
-        let note = change(ContainerRules.closeTab(container, index: index))
-        for session in left {
-            Task { _ = await run(CommandInvocation(id: AgentsSection.discardCommand, args: .object(["session": .string(session)]))) }
-        }
-        return note
-    }
-
     public func runNew(_ invocation: CommandInvocation) async -> ClubmateError? {
-        if let note = ContainerRules.showNew(container, activity: ActivityID.session(AgentSessionID.make())).1 {
-            onNote?(note.text)
-            return nil
-        }
         let opening = openNewSession()
         var args = invocation.args.objectValue ?? [:]
         args["session"] = .string(opening.session)
@@ -1008,7 +1108,7 @@ public final class WorkspaceUIStore {
             return error
         case .success(let reply):
             if let session = reply["session"]?.stringValue, !session.isEmpty, session != opening.session {
-                container = ContainerRules.successor(container, old: opening.session, new: session).0
+                screens = ScreenRules.successor(screens, old: opening.session, new: session)
             }
             opening.done(true)
             return nil
@@ -1017,19 +1117,19 @@ public final class WorkspaceUIStore {
 
     public func openNewSession() -> OpeningSession {
         let session = AgentSessionID.make()
-        let activity = ActivityID.session(session)
-        let before = container
+        let before = screens
         pendingSessions.insert(session)
-        change(ContainerRules.showNew(container, activity: activity))
-        let opened = container
+        openedSessions.insert(session)
+        showSession(session)
+        let opened = screens
         return OpeningSession(session: session) { [weak self] created in
             guard let self else { return }
             self.pendingSessions.remove(session)
             guard !created else { return }
-            if self.container == opened {
-                self.change((before, nil))
+            if self.screens == opened {
+                self.change(before)
             } else {
-                self.container = ContainerRules.activityGone(self.container, activity).0
+                self.screens = ScreenRules.gone(self.screens, ActivityID.session(session))
             }
         }
     }
@@ -1037,126 +1137,16 @@ public final class WorkspaceUIStore {
     public func showAgentsRow(_ row: String) {
         let id = row.hasPrefix(RowSplit.mirrorPrefix) ? String(row.dropFirst(RowSplit.mirrorPrefix.count)) : row
         if AgentsSection.isSession(id) {
-            change(ContainerRules.click(container, activity: ActivityID.session(id), kind: .session))
+            showSession(id)
         } else if ["run:", "graph:", "gate:"].contains(where: id.hasPrefix) {
-            change(ContainerRules.click(container, activity: AgentsSection.id + ":page/" + id, kind: .page))
+            change(ScreenRules.show(screens, activity: AgentsSection.id + ":page/" + id))
         }
     }
 
-    public func runs(_ activity: String) -> Bool {
-        if let id = ActivityID.terminalID(of: activity) { return terminal(id).map { !$0.exited } ?? false }
-        guard let state = activities[activity]?.state else { return false }
-        return state != .exited && state != .notStarted
-    }
-
-    @discardableResult
-    public func closePart() -> ContainerNote? {
-        change(ContainerRules.closePart(container, running: runs))
-    }
-
-    public var held: [String] {
-        ContainerRules.desk(container)
-    }
-
-    public func worktreeNames() -> [String: String] {
-        var names: [String: String] = [:]
-        for root in activities.values.compactMap(\.root) where !root.isEmpty { names[root] = worktreeName(root) }
-        return names
-    }
-
-    public func suggestion() async -> ActivitySuggestion {
-        let context = ContainerRules.suggestContext(container)
-        let root = context.keys.flatMap(root(of:)) ?? ""
-        let fallback = ActivitySuggestion(suggested: [], recent: container.recent)
-        guard connected else { return fallback }
-        return (try? await client.activitiesSuggest(workspaceID: workspaceID, root: root, activities: context.activities, recent: container.recent)) ?? fallback
-    }
-
-    public func pickerItems() -> [PickerItem] {
-        ActivityPicker.items(Array(activities.values), held: Set(held), worktrees: worktreeNames())
-    }
-
-    @discardableResult
-    public func show(_ activity: String, in part: PartID? = nil) -> ContainerNote? {
+    public func show(_ activity: String) {
         let state = activities[activity]?.state
-        let note = change(part.map { ContainerRules.fill(container, activity: activity, in: $0) } ?? ContainerRules.click(container, activity: activity, kind: ActivityID.kind(of: activity)))
-        if note == nil, state == .notStarted || state == .exited { start(activity) }
-        return note
-    }
-
-    public private(set) var dragging: String?
-    public private(set) var dropTarget: PartID?
-    public private(set) var dropText: String?
-    public private(set) var blinking: PartID?
-    @ObservationIgnored private var blinkSerial = 0
-
-    public func beginDrag(_ activity: String) {
-        dragging = activity
-    }
-
-    public func endDrag() {
-        dragging = nil
-        hover(nil)
-    }
-
-    public func hover(_ part: PartID?, activity: String? = nil) {
-        guard let part, let activity, container.active.holder(of: activity) == nil, let held = container.active.root?.part(part) else {
-            if dropTarget != nil { dropTarget = nil }
-            if dropText != nil { dropText = nil }
-            return
-        }
-        dropTarget = part
-        dropText = held.activity.map { "Drop to replace \(title(of: $0))" } ?? "Drop to show here"
-    }
-
-    @discardableResult
-    public func drop(_ activity: String, on part: PartID) -> ContainerNote? {
-        hover(nil)
-        switch ContainerRules.drop(container, activity: activity, on: part) {
-        case .failure(let note):
-            if case .alreadyInTab(let holder) = note { blink(holder) }
-            return note
-        case .success:
-            return show(activity, in: part)
-        }
-    }
-
-    public private(set) var movingPart: PartID?
-    public private(set) var moveTarget: PartMove?
-
-    public func beginMove(_ part: PartID) {
-        movingPart = part
-    }
-
-    public func endMove() {
-        movingPart = nil
-        hoverMove(nil)
-    }
-
-    public func hoverMove(_ target: PartMove?, of part: PartID? = nil) {
-        let result = target.flatMap { target in part.map { ContainerRules.movePart(container, $0, to: target) } }
-        guard let target, let result, result.1 == nil, result.0 != container else {
-            if moveTarget != nil { moveTarget = nil }
-            return
-        }
-        if moveTarget != target { moveTarget = target }
-    }
-
-    @discardableResult
-    public func move(_ part: PartID, to target: PartMove) -> ContainerNote? {
-        hoverMove(nil)
-        return change(ContainerRules.movePart(container, part, to: target))
-    }
-
-    private func blink(_ part: PartID) {
-        blinkSerial += 1
-        let serial = blinkSerial
-        blinking = part
-        Task { [weak self] in
-            try? await Task.sleep(for: .seconds(1.5))
-            guard let self, self.blinkSerial == serial else { return }
-            self.blinking = nil
-        }
+        change(ScreenRules.show(screens, activity: activity))
+        if state == .notStarted || state == .exited { start(activity) }
     }
 
     private func start(_ activity: String) {
@@ -1173,50 +1163,36 @@ public final class WorkspaceUIStore {
 
     public func pickDock(_ index: Int) {
         guard let picked = ShellRules.pickPlugin(index: index, dock: DockState(order: dockPlugins.map(\.id))) else { return }
-        if picked == selectedSection, sidebarDrawer, drawerOpen { return closeDrawer() }
-        selectedSection = picked
-        focusSidebar()
+        pickDock(picked)
     }
 
-    public func walk(_ direction: Direction) {
-        if narrow {
-            let ids = container.active.parts.map(\.id)
-            if place == .sidebar {
-                guard direction == .right || direction == .down else { return }
-                return focusKeysPart()
-            }
-            if direction == .left, container.active.keys == ids.first { return focusSidebar() }
-            change(ContainerRules.narrowStep(container, by: direction == .left || direction == .up ? -1 : 1))
-            return focusKeysPart()
-        }
-        let frames = container.active.frames(in: CGRect(origin: .zero, size: partArea))
-        let (next, target) = ContainerRules.walk(container, direction, frames: frames, from: place)
-        container = next
-        if target == .sidebar {
-            guard selectedSection.map({ SectionSidebar.shows($0, in: sections) }) == true else { return focusKeysPart() }
-            return focusSidebar()
-        }
-        focusKeysPart()
+    public func pickDock(_ plugin: String) {
+        if plugin == front, sidebarDrawer, drawerOpen { return closeDrawer() }
+        pick(plugin, drawer: true)
+    }
+
+    public func walk(_ delta: Int, side: SidebarSide = .left) {
+        let sidebar = SectionSidebar.shows(screens.tree, in: sections)
+        guard let target = ScreenRules.step(place, by: delta, sidebar: sidebar, column: columnSlot != nil, side: side) else { return }
+        drawerOpen = false
+        focus(target)
     }
 
     public func focusSidebar() {
         guard let section = selectedSection, SectionSidebar.shows(section, in: sections) else { return }
-        place = .sidebar
         if sidebarDrawer { drawerOpen = true }
-        focus(slot: "\(section).sidebar")
+        screens.place = .sidebar
+        focusPlace()
     }
 
     private func nvimClosed(_ payload: JSONValue) {
-        guard payload["workspace"]?.stringValue == workspaceID, let activity = payload["activity"]?.stringValue, !activity.isEmpty else { return }
-        let next = ContainerRules.ended(container, activity).0
-        guard next != container else { return }
-        _ = change((next, nil), focus: place != .sidebar)
+        guard payload["workspace"]?.stringValue == workspaceID, let closed = payload["activity"]?.stringValue, closed == activity, place == .main else { return }
+        focusPlace()
     }
 
     private func successor(_ payload: JSONValue) {
         guard payload["workspace"]?.stringValue == workspaceID, let old = payload["old"]?.stringValue, let new = payload["new"]?.stringValue else { return }
-        let next = ContainerRules.successor(container, old: old, new: new).0
-        if next != container { container = next }
+        screens = ScreenRules.successor(screens, old: old, new: new)
     }
 
     public func takeOffer(session: String, offer: String, browser: Bool = false) async -> String? {
@@ -1244,19 +1220,14 @@ public final class WorkspaceUIStore {
         }
     }
 
-    private func focus(section: String, slot: String, field: Bool = false, node: String? = nil, fresh: Bool = false) {
-        if slot.hasSuffix(".sidebar") || slot.hasPrefix("\(section).sidebar") {
-            let slot = select(section, slot: slot)
-            place = .sidebar
-            return focus(slot: slot, node: node, field: field)
-        }
-        let slot = slot.isEmpty ? "\(section).main" : slot
-        if let section = ChatColumn.section(ofSlot: slot) { revealChat(section) }
-        let request = FocusRequest(slot: slot, serial: 0, field: field, node: node)
-        if viewPlace(of: slot) == nil, Place(slot: slot, in: container) == nil, userActed, let activity = Self.activity(ofSlot: slot) {
-            change(fresh ? ContainerRules.showNew(container, activity: activity) : ContainerRules.click(container, activity: activity, kind: ActivityID.kind(of: activity)), focus: false)
-        }
-        guard let place = viewPlace(of: slot) ?? Place(slot: slot, in: container) else {
+    private func focus(section: String, slot: String, field: Bool = false, node: String? = nil) {
+        guard let target = SectionHosting.resolve(section, slot: slot.isEmpty ? "\(section).main" : slot, in: allSections) else { return }
+        let request = FocusRequest(slot: target.slot, serial: 0, field: field, node: node)
+        let chat = ChatColumn.section(ofSlot: target.slot)
+        if userActed, let next = bringing(target, chat: chat != nil) { change(next, focus: false) }
+        if let chat, chat == front { revealChat(chat) }
+        let column = chat == front || front == AgentsSection.id && target.slot == AgentsSection.asideSlot
+        guard let place = column ? .column : place(of: target.slot) else {
             wantedSlot = request
             wantedAt = ContinuousClock.now
             return
@@ -1264,16 +1235,25 @@ public final class WorkspaceUIStore {
         claim(request, at: place)
     }
 
+    private func bringing(_ target: SectionTarget, chat: Bool) -> Screens? {
+        if target.slot.hasSuffix("." + Popups.name) { return nil }
+        if let activity = Self.activity(ofSlot: target.slot) { return ScreenRules.show(screens, activity: activity) }
+        let hasTree = SectionSidebar.shows(target.section, in: sections)
+        let picked = ScreenRules.pick(screens, plugin: target.section, hasTree: hasTree, treeHidden: false)
+        if target.slot.hasPrefix("\(target.section).sidebar") { return ScreenRules.focus(picked, .sidebar) }
+        return ScreenRules.focus(picked, chat || target.slot == AgentsSection.asideSlot ? .column : .main)
+    }
+
     private func claim(_ request: FocusRequest, at place: Place) {
         wantedSlot = nil
-        if case .part(let id) = place { change(ContainerRules.focus(container, part: id), focus: false) }
-        self.place = place
-        if narrow || place != .sidebar { drawerOpen = false }
-        var slot = request.slot
-        if case .part(let id) = place, slot.hasSuffix(".main"), let part = container.active.root?.part(id), let shown = part.activity.flatMap(viewSlot(of:)), shown != slot {
-            slot = shown
+        screens.place = place
+        if place != .sidebar {
+            drawerOpen = false
+        } else if sidebarDrawer, userActed {
+            drawerOpen = true
         }
-        focus(slot: slot, node: request.node, field: request.field)
+        let shown = request.slot.hasSuffix(".main") ? mainFocus : request.slot
+        focus(slot: shown, node: request.node, field: request.field)
     }
 
     static func activity(ofSlot slot: String) -> String? {
@@ -1295,7 +1275,7 @@ public final class WorkspaceUIStore {
             wantedSlot = nil
             wantedAt = nil
         }
-        guard let wanted = wantedSlot, let place = viewPlace(of: wanted.slot) ?? Place(slot: wanted.slot, in: container) else { return }
+        guard let wanted = wantedSlot, let place = place(of: wanted.slot) else { return }
         claim(wanted, at: place)
     }
 
@@ -1304,15 +1284,21 @@ public final class WorkspaceUIStore {
     }
 
     var screenReport: ShellScreenReport {
-        var report = ShellScreenReport(workspaceId: workspaceID, container: container, place: place, picked: pickedPlugin, bound: bound, rootOf: { [weak self] in self?.root(of: $0) })
+        var report = ShellScreenReport(workspaceId: workspaceID, screens: effective, place: place, chat: front == CodeSection.id && chatShown ? columnSession : nil, bound: bound)
         if let keys = report.viewsKeys, let session = ActivityID.sessionID(of: keys) {
             report.typing = drafts.typing(session: session)
         }
         return report
     }
 
+    private var effective: Screens {
+        var shown = screens
+        shown.shown[front] = activity
+        return shown
+    }
+
     private var bound: [String] {
-        guard asideShown, let session = container.active.keysPart?.activity.flatMap(ActivityID.sessionID(of:)) else { return [] }
+        guard asideShown, let session = activity.flatMap(ActivityID.sessionID(of:)) else { return [] }
         if GuideTour.isTour(slot(AgentsSection.asideSlot)?.tree) { return ["tour:\(session)"] }
         if slot(AgentsSection.mainSlot)?.tree.hasAskDocument == true { return ["ask:\(session)"] }
         return ["aside:\(session)"]
@@ -1343,6 +1329,12 @@ public final class WorkspaceUIStore {
             try? await client.uiStatePatch(workspaceID: workspaceID, key: key, value: value)
         }
     }
+}
+
+private struct ColumnPick: Equatable {
+    let root: String
+    let session: String
+    var answered = false
 }
 
 @MainActor
@@ -1513,7 +1505,7 @@ private struct UIFocusNotification: Decodable, Sendable {
     let field: Bool?
     let node: String?
     let root: String?
-    let fresh: Bool?
+    let direct: Bool?
 }
 
 private struct UINotification: Decodable, Sendable {

@@ -66,7 +66,7 @@ func keysSubject(ui contract.UIScreen) (string, bool) {
 
 func (a *app) treeSelection(workspaceID, selected string) string {
 	id, queue := keysSubject(a.shownScreen(workspaceID))
-	if id == "" || queue {
+	if id == "" || queue || !pageID(id) && a.session(askOwner(id)) == nil {
 		return selected
 	}
 	return id

@@ -1,6 +1,6 @@
 # Plugin screens · rules (Claude Design final set, 10 Dec 2026)
 
-Mac only. The iPhone and the iPad do not change. Not built yet: until the build lands, the app works as the files in the table below say.
+Mac only. The iPhone and the iPad do not change. Built, except VS Code and lazygit (decision 21).
 
 **One plugin = one screen.** ⌘1…⌘9 or the dock switch the whole screen: the plugin's sidebar and its main area. No tabs, no parts, no scratch pad, no split. Each screen comes back as it was left. ⌘J goes between a session and the nvim of its worktree.
 

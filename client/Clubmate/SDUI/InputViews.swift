@@ -20,6 +20,7 @@ struct ButtonNodeView: View {
     @Environment(\.formDocked) private var docked
     @Environment(\.sduiClientAction) private var clientAction
     @Environment(\.paneFocus) private var panes
+    @Environment(\.tagButtonHeight) private var tagHeight
 
     private static let stopCombo = KeyCombo("cmd+.")
 
@@ -49,7 +50,7 @@ struct ButtonNodeView: View {
             .onHover { hovering = $0 }
             .keyMonitor(active: combo != nil && (!disabled || press.unanswered) && !popoverShown && ownsKey, overTerminals: combo?.passesTerminals == true && !docked, claims: docked ? claim : nil, handle: press.handle)
             .keyMonitor(active: popoverShown, handle: popoverLink.handle)
-            .help(iconOnly ? tooltip : "")
+            .help(iconOnly || tagHeight != nil ? tooltip : "")
             .accessibilityLabel(node.string("label") ?? "")
             .popover(isPresented: $popoverShown, arrowEdge: .bottom) {
                 if let popoverForm {
@@ -92,7 +93,7 @@ struct ButtonNodeView: View {
     private var fullWidth: Bool { node.bool("fill") == true }
     private var square: Bool { iconOnly && !(keyCap && keyLabel != nil) }
 
-    private var height: CGFloat { variant == nil ? theme.rowHeight : theme.control }
+    private var height: CGFloat { tagHeight ?? (variant == nil ? theme.rowHeight : theme.control) }
 
     private var tooltip: String {
         [node.string("label") ?? "", keyLabel ?? ""].filter { !$0.isEmpty }.joined(separator: " ")
@@ -107,9 +108,9 @@ struct ButtonNodeView: View {
                     .lineLimit(1)
             }
         }
-        .font(theme.ui)
+        .font(tagHeight == nil ? theme.ui : theme.uiSmall)
         .foregroundStyle(foreground)
-        .padding(.horizontal, square ? 0 : iconOnly ? theme.spacing.s : theme.gutter)
+        .padding(.horizontal, square ? 0 : iconOnly ? theme.spacing.s : tagHeight == nil ? theme.gutter : 7)
         .frame(width: square ? height : nil, height: height)
         .frame(maxWidth: fullWidth ? .infinity : nil)
         .background(RoundedRectangle(cornerRadius: theme.radius.m).fill(fill))
@@ -130,7 +131,7 @@ struct ButtonNodeView: View {
 
     private var label: some View {
         HStack(spacing: iconOnly ? theme.spacing.s : theme.spacing.m) {
-            if let icon = node.string("icon") {
+            if let icon = node.string("icon"), tagHeight == nil || iconOnly {
                 Image(systemName: SymbolName.resolve(icon))
             }
             if !iconOnly {
@@ -149,7 +150,7 @@ struct ButtonNodeView: View {
             }
             if let keyLabel, keyCap {
                 KeyCapLabel(label: keyLabel, onAccent: variant == "primary")
-            } else if let keyLabel, !iconOnly {
+            } else if let keyLabel, !iconOnly, tagHeight == nil {
                 Text(keyLabel)
                     .font(theme.uiSmall)
                     .foregroundStyle(disabled ? theme.faint : variant == "primary" ? theme.onAccent : theme.muted)

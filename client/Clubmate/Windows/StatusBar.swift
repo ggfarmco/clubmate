@@ -10,6 +10,11 @@ enum ConnectionStatus {
     case failed(String)
 }
 
+struct StatusName: Equatable {
+    let icon: String
+    let text: String
+}
+
 struct StatusBar<Slot: View>: View {
     var voice: VoiceController?
     let connection: ConnectionStatus
@@ -18,6 +23,8 @@ struct StatusBar<Slot: View>: View {
     var whichKey: String?
     var note: String?
     var mode: String?
+    var showSidebar: (() -> Void)?
+    var name: StatusName?
     var bell = false
     var needs: [NeedsRow] = []
     var needsCount = 0
@@ -42,6 +49,9 @@ struct StatusBar<Slot: View>: View {
 
     var body: some View {
         HStack(spacing: Self.spacing) {
+            if let showSidebar {
+                ShowSidebarButton(id: "statusbar.sidebar", action: showSidebar)
+            }
             left
                 .layoutPriority(2)
             Spacer(minLength: 0)
@@ -86,6 +96,18 @@ struct StatusBar<Slot: View>: View {
                 folders
                 if !needs.isEmpty || needsCount > 0 {
                     needsButton
+                }
+                if let name {
+                    HStack(spacing: theme.spacing.s) {
+                        Image(systemName: name.icon)
+                        Text(name.text)
+                            .truncationMode(.tail)
+                            .frame(maxWidth: 320, alignment: .leading)
+                            .fixedSize(horizontal: width >= 720, vertical: false)
+                    }
+                    .foregroundStyle(theme.text2)
+                    .help(name.text)
+                    .testNode("statusbar.name", role: "text", label: name.text)
                 }
             }
         }

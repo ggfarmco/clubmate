@@ -257,8 +257,7 @@ func TestBacklogWontDo(t *testing.T) {
 	})
 
 	in.pointer("menu", "tasks#2", "Won't Do…", "--context")
-	in.pointer("click", "tasks#2")
-	in.eventually("the row menu opens the field on that task once it shows", func() bool { return keyFocus() == "reasonText" })
+	in.eventually("the row menu opens the field on that task", func() bool { return keyFocus() == "reasonText" })
 	in.pointer("click", "closeCancel")
 	in.eventually("cancel closes the field", func() bool { return !in.snapshot().main().has("reasonText") })
 	assert.Equal(t, "todo ", status("2"))

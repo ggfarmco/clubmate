@@ -22,7 +22,7 @@ func TestSwitcherClosesAWorkspaceByItsCrossAndByDelete(t *testing.T) {
 	require.NotEmpty(t, opened.ID)
 	in.eventually("the second workspace is shown on Agents", func() bool {
 		w := in.snapshot().main()
-		return w != nil && strings.HasPrefix(w.Title, "other") && w.has("part.empty")
+		return w != nil && strings.HasPrefix(w.Title, "other") && in.selected("dock#agents")
 	})
 
 	in.cm("ui", "present", "switcher")

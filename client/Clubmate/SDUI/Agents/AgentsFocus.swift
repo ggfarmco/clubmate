@@ -16,10 +16,7 @@ struct AgentsFocus {
     }
 
     private var mainSlot: String {
-        guard let part = store.container.active.keysPart, let activity = part.activity, ActivityID.kind(of: activity) == .session else {
-            return store.container.active.parts.lazy.compactMap { $0.activity }.first { ActivityID.kind(of: $0) == .session }.flatMap(store.viewSlot(of:)) ?? AgentsSection.mainSlot
-        }
-        return store.viewSlot(of: activity) ?? AgentsSection.mainSlot
+        store.activity.flatMap(store.viewSlot(of:)) ?? AgentsSection.mainSlot
     }
 
     private func slot(_ column: AgentsColumn) -> String {
@@ -31,7 +28,7 @@ struct AgentsFocus {
         case .focus(.tree):
             if escape {
                 guard store.sidebarSlot != nil else { return }
-                store.place = .sidebar
+                store.screens.place = .sidebar
             } else {
                 openDrawer()
             }
@@ -70,7 +67,7 @@ struct AgentsFocus {
         if (responder as? NSTextInputClient)?.hasMarkedText() == true { return false }
         if AgentsChord.control(keyCode: event.keyCode, command: flags.contains(.command), control: flags.contains(.control), option: flags.contains(.option), shift: flags.contains(.shift)),
            (responder as? NSTextView)?.isFieldEditor == true, panes.pane != .field || panes.slot != AgentsSection.sidebarSlot + SidebarField.suffix || chord == .column(-1) || chord == .column(1) { return false }
-        if panes.pane == .terminal || panes.slot?.hasPrefix("part.") == true { return false }
+        if panes.pane == .terminal || panes.slot?.hasPrefix("screen/") == true { return false }
         if chord == .keys {
             panes.keysShown.toggle()
             return true
@@ -118,8 +115,8 @@ struct AgentsFocus {
         default:
             break
         }
-        if let direction = walk(chord, from: place, in: layout) {
-            store.walk(direction)
+        if let delta = walk(chord, from: place, in: layout) {
+            store.walk(delta, side: side)
             return true
         }
         var running = false
@@ -129,14 +126,14 @@ struct AgentsFocus {
         return true
     }
 
-    private func walk(_ chord: AgentsChord, from place: AgentsPlace?, in layout: AgentsLayout) -> Direction? {
+    private func walk(_ chord: AgentsChord, from place: AgentsPlace?, in layout: AgentsLayout) -> Int? {
         switch (chord, place) {
-        case (.tree, nil): .left
-        case (.right, nil): .right
-        case (.tree, .some(let place)) where place.column == .main: .left
-        case (.right, .tree?): .right
-        case (.right, .some(let place)) where place.column == .aside: .right
-        case (.right, .some(let place)) where place.column == .main && !layout.transcripts.contains(.aside) && !layout.composers.contains(.aside): .right
+        case (.tree, nil): -1
+        case (.right, nil): 1
+        case (.tree, .some(let place)) where place.column == .main: -1
+        case (.right, .tree?): 1
+        case (.right, .some(let place)) where place.column == .aside: 1
+        case (.right, .some(let place)) where place.column == .main && !layout.transcripts.contains(.aside) && !layout.composers.contains(.aside): 1
         default: nil
         }
     }

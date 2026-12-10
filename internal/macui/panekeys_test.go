@@ -98,11 +98,12 @@ func TestAgentsPaneKeys(t *testing.T) {
 		in.key("i")
 		in.focusIn(idle)
 	})
-	t.Run("a row click while typing gives the tree key focus", func(t *testing.T) {
+	t.Run("a row click puts the caret in that session's prompt", func(t *testing.T) {
 		in := in.at(t)
-		in.pointer("click", "sessions#"+idle)
+		in.stepOut("opt+cmd+left")
 		in.mode("TREE")
-		in.stepOut("esc")
+		in.pointer("click", "sessions#"+idle)
+		in.mode("TYPE")
 		in.focusIn(idle)
 	})
 	t.Run("esc in the search field clears it, then goes to the tree", func(t *testing.T) {

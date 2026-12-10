@@ -134,6 +134,7 @@ type codePanel struct {
 	Worktree string
 	File     string
 	Chips    []contextChip
+	Sessions []sdui.HeaderSession
 }
 
 type starter struct {
@@ -388,20 +389,14 @@ func header(sc screen) sdui.Node {
 	var top sdui.Node
 	if rec.isAside() && sc.Code == nil {
 		top = asideHeader(sc)
-	} else if sc.Code != nil {
-		icon := cmp.Or(statusIcons[display], statusIcons[statusIdle])
-		if unstartedStep(sc) {
-			icon = graphIcon
-		}
-		var row []sdui.Node
-		if sc.Code.Wiki {
-			row = append(row, sc.Code.Back, sdui.Divider())
-		}
-		row = append(row, sdui.Icon(icon), sdui.WithLines(openStrong(cmp.Or(rec.Title, newSessionLabel)), 1))
-		if sc.Code.Wiki && sc.Code.Worktree != "" {
+	} else if sc.Code != nil && sc.Code.Wiki {
+		row := []sdui.Node{sc.Code.Back, sdui.Divider(), sdui.Icon(columnIcon(sc, display)), sdui.WithLines(openStrong(cmp.Or(rec.Title, newSessionLabel)), 1)}
+		if sc.Code.Worktree != "" {
 			row = append(row, sdui.WithLines(sdui.MutedText(sc.Code.Worktree), 1))
 		}
-		top = chatBar(append(append(append(row, sdui.Spacer()), panelButtons(sc)...), hideButton(sc.Code.Wiki))...)
+		top = chatBar(append(append(append(row, sdui.Spacer()), panelButtons(sc)...), hideButton(true))...)
+	} else if sc.Code != nil {
+		top = columnHeader(sc, strings.Join(meta, " · "))
 	} else {
 		var badges []sdui.HeaderBadge
 		title := cmp.Or(rec.Title, "New session")
@@ -423,10 +418,11 @@ func header(sc screen) sdui.Node {
 		case askHolding(rec):
 			badges = append(badges, sdui.HeaderBadge{Text: fmt.Sprintf(askWord, askLeftSeconds(rec.AskHoldUntil, sc.Now)), Tone: toneSuccess})
 		case askWord != "":
-			badges = append(badges, sdui.HeaderBadge{Text: askWord, Tone: statusTones[statusWaiting]})
+			badges = append(badges, sdui.HeaderBadge{Text: askWord, Tone: statusTones[statusWaiting], Waits: needsYou(rec)})
 		}
 		if needsYou(rec) && (askWord == "" || askHolding(rec)) {
-			badges = append(badges, sdui.HeaderBadge{Text: cmp.Or(landBadge(rec), asks), Tone: statusTones[statusWaiting]})
+			word := cmp.Or(landBadge(rec), asks)
+			badges = append(badges, sdui.HeaderBadge{Text: word, Tone: statusTones[statusWaiting], Waits: word != waitingBadge})
 		}
 		if rec.Status == statusError {
 			badges = append(badges, sdui.HeaderBadge{Text: failureOf(rec).Badge, Tone: statusTones[statusError]})
@@ -454,7 +450,7 @@ func header(sc screen) sdui.Node {
 		}
 		status := display
 		if askHolding(rec) {
-			status, statusTone = statusRunning, statusTones[statusRunning]
+			status, statusTone = holdingStatus()
 		}
 		top = sdui.Header(title, sdui.HeaderProps{
 			Icon:       icon,
@@ -639,19 +635,49 @@ func composerContext(sc screen) string {
 }
 
 func panelButtons(sc screen) []sdui.Node {
+	if !turnActive(sc.View.Session) {
+		return nil
+	}
+	return []sdui.Node{sdui.WithIconOnly(stopButton(sc.View.Session.ID))}
+}
+
+func columnIcon(sc screen, display string) string {
+	if unstartedStep(sc) {
+		return graphIcon
+	}
+	return cmp.Or(statusIcons[display], statusIcons[statusIdle])
+}
+
+func holdingStatus() (string, string) {
+	return statusRunning, statusTones[statusRunning]
+}
+
+func columnHeader(sc screen, meta string) sdui.Node {
 	rec := sc.View.Session
+	display := displayStatus(rec, sc.Children)
+	status, statusTone := display, ""
+	if askHolding(rec) {
+		status, statusTone = holdingStatus()
+	}
 	var buttons []sdui.Node
 	if turnActive(rec) {
-		stop := stopButton(rec.ID)
-		if sc.Code.Wiki {
-			stop = sdui.WithIconOnly(stop)
-		}
-		buttons = append(buttons, stop)
+		buttons = append(buttons, stopButton(rec.ID))
 	}
-	if b, ok := contextButton(sc); ok && !sc.Code.Wiki {
+	if b, ok := contextButton(sc); ok {
 		buttons = append(buttons, b)
 	}
-	return buttons
+	return sdui.Header(cmp.Or(rec.Title, newSessionLabel), sdui.HeaderProps{
+		Icon:           columnIcon(sc, display),
+		Meta:           meta,
+		Status:         status,
+		StatusTone:     statusTone,
+		Details:        headerDetails(sc),
+		Context:        headerContext(sc.View.Usage, sc.handoffEnd()),
+		Compact:        true,
+		Sessions:       sc.Code.Sessions,
+		SessionsAction: actChatPick,
+		SessionsNew:    actChatNew,
+	}, append(buttons, sdui.WithCorner(hideButton(false)))...)
 }
 
 func stopButton(sid string) sdui.Node {

@@ -1,6 +1,6 @@
 # Chat panel — decided 22 Nov 2026
 
-> **Changed for Neovim by `design/features/plugin-screens/rules.md` (10 Dec 2026; not built yet):** the chat column beside the nvim comes back with a name tag in place of the header bar, only the sessions of that worktree, and a sheet over the nvim in place of the stack. Wiki and the iPad stay as written here.
+> **Changed for Neovim by `design/features/plugin-screens/rules.md` (10 Dec 2026):** the chat column beside the nvim comes back with a name tag in place of the header bar, only the sessions of that worktree, and a sheet over the nvim in place of the stack. Wiki and the iPad stay as written here.
 
 Picker **A** "One list", header **H1**, Wiki **W1**, key **K1**, iPad **P1 + P2** (Claude Design round 1, canvas "Clubmate · Chat panel", https://claude.ai/artifact/HCLWvvj99fj6sm88VeJnyG, page r1). The user picked A and K1; H1, W1 and P1 + P2 are the designer's recommendation, which the user did not change. Spec: `clubmate-notes/superpowers/specs/2026-11-22-chat-panel-design.md`. Brief and the A/B/C page: `design/chat-panel-brief/` (`prompt.md`, `round-1.json`, `round-1.html`).
 

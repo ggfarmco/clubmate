@@ -90,7 +90,9 @@ func TestGraphRunPageInAgents(t *testing.T) {
 	in.eventually("the step waits for approval", waiting)
 	in.focusPlugin("agents", "agents.sidebar")
 	in.pointer("click", "sessions#"+session.Session)
-	in.eventually("the session is selected", func() bool { return in.selected("sessions#" + session.Session) })
+	in.focusIn(session.Session)
+	in.stepOut("opt+cmd+left")
+	in.mode("TREE")
 	row := "sessions#run:" + run.ID
 	cursor := func() bool {
 		e := in.snapshot().main().node(row)
@@ -104,14 +106,13 @@ func TestGraphRunPageInAgents(t *testing.T) {
 	}
 	require.True(t, cursor(), "the keyboard cursor reaches the run row")
 	in.key("return")
-	in.eventually("return opens the run page in the part with the keys", func() bool {
-		k := in.snapshot().main().keysPart()
-		return k != nil && k.Label == "agents:page/run:"+run.ID
+	in.eventually("return opens the run page with the keys", func() bool {
+		w := in.snapshot().main()
+		return w.screen() == "agents:page/run:"+run.ID && w.mainHasKeys()
 	})
 	in.key("opt+1")
 	in.eventually("opt+1 answers the step card", func() bool { return !waiting() })
+	in.eventually("the run leaves Needs you", func() bool { return !in.snapshot().main().has("sessions#mirror:run:" + run.ID) })
 	in.pointer("click", "sessions#"+session.Session)
-	in.eventually("a click on the session row shows the session in the part", func() bool {
-		return in.snapshot().main().partOf("agents:session/"+session.Session) != nil
-	})
+	in.eventually("a click on the session row shows the session", func() bool { return in.shows("agents:session/" + session.Session) })
 }

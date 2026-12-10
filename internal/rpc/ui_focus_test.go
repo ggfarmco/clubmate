@@ -47,7 +47,7 @@ func TestUIFocusNotifiesWorkspaceSubscribers(t *testing.T) {
 	assert.Equal(t, 1, res.Delivered)
 	n, ok := nextFocus(pc, 2*time.Second)
 	require.True(t, ok, "no ui.focus notification")
-	assert.JSONEq(t, fmt.Sprintf(`{"subscription":%q,"section":"echo","slot":"echo.sidebar"}`, psub.Subscription), string(n.Params))
+	assert.JSONEq(t, fmt.Sprintf(`{"subscription":%q,"section":"echo","slot":"echo.sidebar","direct":true}`, psub.Subscription), string(n.Params))
 	_, ok = nextFocus(qc, 100*time.Millisecond)
 	assert.False(t, ok)
 	_, ok = nextFocus(ac, 100*time.Millisecond)
@@ -72,7 +72,7 @@ func TestUIFocusFieldTargetsSidebarField(t *testing.T) {
 	require.NoError(t, c.Call(t.Context(), "ui.focus", map[string]any{"workspaceId": p.ID, "section": "echo", "slot": "echo.sidebar", "field": true}, nil))
 	n, ok := nextFocus(c, 2*time.Second)
 	require.True(t, ok, "no ui.focus notification")
-	assert.JSONEq(t, fmt.Sprintf(`{"subscription":%q,"section":"echo","slot":"echo.sidebar","field":true}`, sub.Subscription), string(n.Params))
+	assert.JSONEq(t, fmt.Sprintf(`{"subscription":%q,"section":"echo","slot":"echo.sidebar","field":true,"direct":true}`, sub.Subscription), string(n.Params))
 	err := c.Call(t.Context(), "ui.focus", map[string]any{"workspaceId": p.ID, "section": "echo", "slot": "echo.main", "field": true}, nil)
 	assert.ErrorIs(t, err, rpc.ErrInvalidParams)
 }
@@ -89,7 +89,7 @@ func TestUIFocusNodeNamesItsTarget(t *testing.T) {
 	require.NoError(t, c.Call(t.Context(), "ui.focus", map[string]any{"workspaceId": p.ID, "section": "echo", "slot": "echo.main", "node": "s1/composer", "root": "/r"}, nil))
 	n, ok := nextFocus(c, 2*time.Second)
 	require.True(t, ok, "no ui.focus notification")
-	assert.JSONEq(t, fmt.Sprintf(`{"subscription":%q,"section":"echo","slot":"echo.main","node":"s1/composer","root":"/r"}`, sub.Subscription), string(n.Params))
+	assert.JSONEq(t, fmt.Sprintf(`{"subscription":%q,"section":"echo","slot":"echo.main","node":"s1/composer","root":"/r","direct":true}`, sub.Subscription), string(n.Params))
 	err := c.Call(t.Context(), "ui.focus", map[string]any{"workspaceId": p.ID, "section": "echo", "slot": "", "node": "s1/composer"}, nil)
 	assert.ErrorIs(t, err, rpc.ErrInvalidParams)
 }

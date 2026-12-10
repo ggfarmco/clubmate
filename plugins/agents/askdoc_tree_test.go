@@ -64,7 +64,7 @@ func TestAskDocRejectedTreeIsValidAndSaysWriteWhy(t *testing.T) {
 
 	f.h.Event(t, workspace, "agents.main", page, "ask", askEventText(t, map[string]any{"op": "reject"}))
 
-	main := f.h.WaitSlot(t, workspace, "agents.main", both(shows(page+"/dock"), headerSays(`{"text":"Write why","tone":"warning"}`)))
+	main := f.h.WaitSlot(t, workspace, "agents.main", both(shows(page+"/dock"), headerSays(`{"text":"Write why","tone":"warning","waits":true}`)))
 	require.NoError(t, internalsdui.Validate(main))
 	assert.Equal(t, "Write why", f.session(t, workspace, session).AskHeaderWord)
 	f.h.WaitSlot(t, workspace, "agents.sidebar", treeSays(`"detail":"write why"`))

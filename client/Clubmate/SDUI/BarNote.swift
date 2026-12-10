@@ -36,6 +36,7 @@ extension EnvironmentValues {
     @Entry var barNote: BarNote?
     @Entry var railKeys: [String: String] = [:]
     @Entry var sduiClientAction: ClientAction?
+    @Entry var tagButtonHeight: CGFloat?
     @Entry var sduiMenuClientAction: (@MainActor @Sendable (_ action: String, _ item: String) -> Bool)?
 }
 

@@ -105,15 +105,14 @@ struct WorkspaceView: View {
     private func paletteEntries() -> [PaletteEntry] {
         let workspaces = (windows.window(windowID)?.workspaces ?? []).map { PaletteWorkspace(id: $0, name: app.workspace($0)?.name ?? $0, home: app.workspace($0)?.home == true) }
         let sections = app.settings.ordered(session.store?.sections ?? [])
-        return CommandPalette.entries(commands: app.commands, sections: sections, sidebar: session.store?.togglesSidebar == true, chat: session.store?.togglesChat == true, hideChat: false, workspaces: workspaces, active: session.workspaceID, worktrees: session.worktrees.worktrees, editors: app.editors.state?.commands ?? [], keys: session.store?.dockKeys, folders: paletteFolders, foldersList: FolderList(session.store?.slot(AgentsSection.foldersSlot)?.tree) != nil, rows: PaletteWorktree.rows(in: session.store?.slot(AgentsSection.sidebarSlot)?.tree), parts: paletteParts)
+        return CommandPalette.entries(commands: app.commands, sections: sections, sidebar: session.store?.togglesSidebar == true, chat: session.store?.chatSlot != nil, hideChat: false, workspaces: workspaces, active: session.workspaceID, worktrees: session.worktrees.worktrees, editors: app.editors.state?.commands ?? [], keys: session.store?.dockKeys, folders: paletteFolders, foldersList: FolderList(session.store?.slot(AgentsSection.foldersSlot)?.tree) != nil, rows: PaletteWorktree.rows(in: session.store?.slot(AgentsSection.sidebarSlot)?.tree), running: running)
     }
 
-    private var paletteParts: PaletteParts {
-        guard let store = session.store else { return PaletteParts() }
-        let nvims = store.activities.values.filter { $0.kind == .nvim && $0.state == .running }.sorted { $0.title < $1.title }.map { PaletteParts.Thing(id: $0.id, name: $0.title) }
-        let terminals = store.terminals.filter { !$0.exited }.map { PaletteParts.Thing(id: $0.id, name: $0.title) }
-        let close = store.container.active.keysPart.map { _ in ShortcutOverrides.shared.label(AppShortcuts.close) ?? "⌘W" }
-        return PaletteParts(close: close, nvims: nvims, terminals: terminals)
+    private var running: PaletteRunning {
+        guard let store = session.store else { return PaletteRunning() }
+        let nvims = store.activities.values.filter { $0.kind == .nvim && $0.state == .running }.sorted { $0.title < $1.title }.map { PaletteRunning.Thing(id: $0.id, name: $0.title) }
+        let terminals = store.terminals.filter { !$0.exited }.map { PaletteRunning.Thing(id: $0.id, name: $0.title) }
+        return PaletteRunning(nvims: nvims, terminals: terminals)
     }
 
     private var paletteFolders: [PaletteFolder] {
@@ -146,11 +145,8 @@ struct WorkspaceView: View {
         case .pairDevice: Task { [app, windowID] in await app.remoteDevices.pair(in: windowID) }
         case .editor(let id): runEditor(id)
         case .folder(let action, let path): session.folderAction(action, path)
-        case .closePart: session.flash(session.store?.closePart())
         case .quitNvim(let activity): session.quitNvim(activity)
-        case .closeTerminal(let id):
-            let activity = ActivityID.terminal(id)
-            session.closeTerminal(TerminalsSection.close(id), ending: session.store?.container.active.holder(of: activity).map { (activity, $0.id) })
+        case .closeTerminal(let id): session.closeTerminal(TerminalsSection.close(id))
         }
     }
 
@@ -182,9 +178,8 @@ private struct WorkspaceBody: View {
 
     var body: some View {
         if let store = session.store, store.selectedSection != nil {
-            let section = store.mainSection ?? store.selectedSection ?? ""
-            WorkspaceLayout(store: store, section: section, rowWidth: $rowWidth)
-                .agentsSessionKeys(active: section == AgentsSection.id || store.selectedSection == AgentsSection.id) { [session, app] in
+            WorkspaceLayout(store: store, section: store.front, rowWidth: $rowWidth)
+                .agentsSessionKeys(active: store.front == AgentsSection.id) { [session, app] in
                     session.show(AgentsSection.last(section: AgentsSection.id, commands: app.commands))
                 }
                 .keyHints()
@@ -207,11 +202,6 @@ private struct WorkspaceWatch: View {
         let hidden: Bool
     }
 
-    private var keysSlot: String? {
-        guard let store = session.store, let part = store.container.active.keysPart else { return nil }
-        return store.focusSlot(of: part)
-    }
-
     private var sidebarKey: SidebarKey? {
         guard let store = session.store, let section = store.selectedSection else { return nil }
         return SidebarKey(section: section, hidden: store.sidebarSlot == nil)
@@ -219,8 +209,7 @@ private struct WorkspaceWatch: View {
 
     private var panesPending: Bool {
         guard let store = session.store else { return false }
-        let parts = store.container.active.parts.compactMap { $0.activity.flatMap(store.viewSlot(of:)) }
-        return ([store.sidebarSlot].compactMap(\.self) + parts).contains { store.launchKind($0) != nil }
+        return [store.sidebarSlot, store.activity.flatMap(store.viewSlot(of:)), store.columnSlot].compactMap(\.self).contains { store.launchKind($0) != nil }
     }
 
     var body: some View {
@@ -249,24 +238,21 @@ private struct WorkspaceWatch: View {
             .onChange(of: panesPending) { _, pending in
                 if session.ready, !pending { handOver.finish(reduceMotion: reduceMotion) }
             }
-            .onChange(of: session.store?.selectedSection) {
+            .onChange(of: session.store?.front) {
                 session.closeOverlay()
                 app.notifications.focusChanged()
             }
-            .onChange(of: keysSlot, initial: true) { _, slot in
+            .onChange(of: session.store?.mainFocus, initial: true) { _, slot in
                 focus.main = slot
-                focus.mainSlot = { [weak session] in
-                    guard let store = session?.store, let part = store.container.active.keysPart else { return nil }
-                    return store.focusSlot(of: part)
-                }
+                focus.mainSlot = { [weak session] in session?.store?.mainFocus }
                 app.notifications.focusChanged()
             }
-            .onChange(of: session.store?.container) {
+            .onChange(of: session.store?.screens) {
                 session.store?.claimWanted()
             }
             .onChange(of: sidebarKey) { old, new in
                 guard let new, new.hidden, old?.section == new.section, old?.hidden == false, let store = session.store, !store.narrow else { return }
-                store.focusKeysPart()
+                if store.screens.place == .sidebar { store.focus(.main) }
             }
     }
 }
@@ -276,9 +262,7 @@ private struct VisibleSlotsWatch: View {
     let changed: () -> Void
 
     private var revs: [Int64?] {
-        let section = store?.selectedSection
-        let parts = store?.container.active.parts.compactMap { part in part.activity.flatMap { store?.viewSlot(of: $0) } } ?? []
-        return [section.flatMap { store?.slot("\($0).sidebar")?.rev }] + parts.map { store?.slot($0)?.rev }
+        [store?.sidebarSlot, store?.activity.flatMap { store?.viewSlot(of: $0) }, store?.columnSlot].map { slot in slot.flatMap { store?.slot($0)?.rev } }
     }
 
     var body: some View {

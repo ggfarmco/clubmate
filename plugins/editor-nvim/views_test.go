@@ -2,6 +2,7 @@ package main_test
 
 import (
 	"encoding/json"
+	"maps"
 	"slices"
 	"testing"
 	"time"
@@ -11,6 +12,7 @@ import (
 	"clubmate/internal/bus"
 	"clubmate/internal/session"
 	"clubmate/internal/testutil"
+	"clubmate/pkg/contract"
 	"clubmate/pkg/sdui"
 )
 
@@ -80,4 +82,41 @@ func TestTwoNvimsInViewsBothRenderState(t *testing.T) {
 		}
 		return len(ev) > 0 && json.Unmarshal(ev[len(ev)-1].Payload, &last) == nil && slices.Equal(want, last.Instances)
 	})
+}
+
+func TestNvimRowHasADotWhileItsSessionNeedsYou(t *testing.T) {
+	e, wt := startWorktreeEditor(t, setup{idle: true})
+	publish := func(list ...contract.Activity) {
+		require.NoError(t, e.h.PluginCall(t, "agents", "bus.publish", map[string]any{
+			"topic": contract.TopicActivities, "payload": contract.Activities{Workspace: e.workspaceID, Plugin: "agents", List: list},
+		}))
+	}
+	asking := func(id, root, state string) contract.Activity {
+		return contract.Activity{ID: "agents:session/" + id, Kind: contract.ActivitySession, Title: id, Root: root, State: state}
+	}
+	dots := func(want map[string]string) func(sdui.Node) bool {
+		return func(n sdui.Node) bool {
+			got := map[string]string{}
+			for _, it := range sidebarRows(n) {
+				if it.Dot != "" {
+					got[it.ID] = it.Dot
+				}
+			}
+			return len(sidebarRows(n)) > 0 && maps.Equal(got, want)
+		}
+	}
+
+	publish(asking("a", wt, contract.StateNeedsYou), asking("b", e.repo, contract.StateRunning))
+
+	e.h.WaitSlot(t, e.workspaceID, sidebarSlot, dots(map[string]string{wt: "warning"}))
+
+	publish(asking("a", wt, contract.StateDone), asking("b", "", contract.StateNeedsYou))
+
+	e.h.WaitSlot(t, e.workspaceID, sidebarSlot, dots(map[string]string{e.repo: "warning"}))
+
+	_, err := e.h.Store.Render(t.Context(), e.workspaceID, sidebarSlot, "editor-nvim", sdui.Empty(""))
+	require.NoError(t, err)
+	require.NoError(t, e.h.Sup.Restart("editor-nvim"))
+
+	e.h.WaitSlot(t, e.workspaceID, sidebarSlot, dots(map[string]string{e.repo: "warning"}))
 }

@@ -32,31 +32,40 @@ func TestTourPaneHidesFromItsCloseButtonAndItsKey(t *testing.T) {
 	require.NoError(t, err)
 	in.runAs(id, "command", "run", "--agent", "agents.guide-step", "--args", string(args))
 
-	header := func(node string) bool { return in.snapshotAt("1100x700").main().has(id + node) }
-	shown := func() bool {
+	in.snapshotAt("1100x700")
+	strip := func() (shown, there bool) {
 		var views []struct {
 			Tree json.RawMessage `json:"tree"`
 		}
 		in.json(&views, "ui", "dump", "--workspace="+in.workspace)
 		for _, v := range views {
 			if on, ok := stripShown(v.Tree, id+"/strip"); ok {
-				return on
+				return on, true
 			}
 		}
-		return false
+		return false, false
+	}
+	shown := func() bool {
+		on, _ := strip()
+		return on
 	}
 	in.eventually("the plugin shows the tour pane", shown)
-	in.eventually("the header draws the step chip while the tour pane shows", func() bool { return header("/chip") })
+	in.openTag("screen.main/tag", id+"/chip")
 	in.look("tour-pane", "1100x700")
 	in.pointer("click", id+"/tour/hide")
 	in.eventually("the pane's close button hides the tour pane", func() bool { return !shown() })
-	in.eventually("the header draws the strip while the tour pane is hidden", func() bool { return header("/strip") })
+	in.openTag("screen.main/tag", id+"/strip")
 	in.look("tour-hidden", "1100x700")
+	in.pointer("hover", "statusbar")
+	in.eventually("the tag closes", func() bool { return !in.snapshot().main().has(id + "/strip") })
 	assert.Contains(t, in.key("cmd+shift+m"), "monitor")
-	in.eventually("cmd+shift+m from the header's strip shows the tour pane again", shown)
+	in.eventually("cmd+shift+m shows the tour pane again", shown)
 	in.eventually("the pane offers End tour", func() bool { return in.snapshot().main().has(id + "/tour/end") })
 	in.pointer("click", id+"/tour/end")
-	in.eventually("End tour in the pane ends the tour", func() bool { return !header("/chip") && !header("/strip") })
+	in.eventually("End tour in the pane ends the tour", func() bool {
+		_, there := strip()
+		return !there
+	})
 }
 
 func stripShown(raw json.RawMessage, id string) (bool, bool) {

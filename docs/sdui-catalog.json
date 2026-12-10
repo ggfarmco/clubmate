@@ -43,6 +43,7 @@
         "opens",
         "overflow",
         "pill",
+        "rest",
         "shortcut",
         "variant",
         "withForm",
@@ -442,6 +443,9 @@
         "inline",
         "meta",
         "segments",
+        "sessions",
+        "sessionsAction",
+        "sessionsNew",
         "status",
         "statusTone",
         "title"

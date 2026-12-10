@@ -21,8 +21,8 @@ Captured 2026-11-01 from `46e46e47` (Debug build, `make app`), one test instance
 | Agents-640 | 1600×1600 | Latte | same at 800 pt |
 | Mac-AlwaysAllow | 892×374 | Kanagawa | ⌥2 on the docked permission: the confirm popover window only (⎋ closed it, nothing stored) |
 | x-Failed-Session-1280 | 2560×1600 | Kanagawa | Migrate session after its failed retry |
-| WC-List-1280 / -Main / -Pad / -Nvim | 2560×1600 | Kanagawa | the workspace container: a split with the empty part's list; session, nvim and terminal; the ⌘J pad; the nvim sidebar |
-| WC-Narrow-800 | 1600×1600 | Latte | one part at a time at 800 pt |
+| NT-Agents-1280 / -Neovim / -Hidden / -Terminals | 2560×1600 | Kanagawa | the plugin screens: a session; the nvim with its list and chat; the same with the sidebar hidden; a terminal |
+| NT-Narrow-800 | 1600×1600 | Latte | the nvim at 800 pt |
 | Backlog-1280 / -640 | 2560×1600 / 1600×1600 | Kanagawa / Latte | task #2 selected |
 | Cron-1280 | 2560×1600 | Kanagawa | Nightly dependency audit |
 | x-Cron-Missed-1280 | 2560×1600 | Kanagawa, light system | Poll CI for main with one missed run |

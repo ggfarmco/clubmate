@@ -3,9 +3,11 @@ import SwiftUI
 import ClubmateKit
 
 struct PaneStateView: View {
+    var icon: String?
     let text: String
     var action: String?
     var running = false
+    var failed = false
     let keyed: Bool
     let act: () -> Void
 
@@ -13,17 +15,16 @@ struct PaneStateView: View {
 
     var body: some View {
         VStack(spacing: theme.spacing.m) {
-            HStack(spacing: theme.spacing.s) {
-                if running {
-                    Image(systemName: "play.circle")
-                        .foregroundStyle(theme.accentInk)
-                }
-                Text(text)
-                    .foregroundStyle(theme.muted)
-                    .multilineTextAlignment(.center)
-                    .textSelection(.enabled)
+            if let icon {
+                Image(systemName: SymbolName.resolve(icon))
+                    .font(theme.ui)
+                    .foregroundStyle(failed ? theme.dangerInk : running ? theme.accentInk : theme.muted)
             }
-            .font(theme.ui)
+            Text(text)
+                .font(theme.ui)
+                .foregroundStyle(failed ? theme.dangerInk : theme.muted)
+                .multilineTextAlignment(.center)
+                .textSelection(.enabled)
             if let action {
                 button(action)
             }
@@ -75,7 +76,7 @@ struct TerminalPane: View {
             if let terminal, !terminal.exited {
                 SurfaceHost(sessionID: terminal.session, slot: slot)
             } else if terminal != nil {
-                PaneStateView(text: "exited", action: "Restart", keyed: keyed) { [app, store, id] in
+                PaneStateView(icon: "apple.terminal", text: "exited", action: "Restart", keyed: keyed) { [app, store, id] in
                     Task { await app.sessions.existing(store.workspaceID)?.restartTerminal(id) }
                 }
                 .focusable()

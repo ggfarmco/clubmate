@@ -97,7 +97,6 @@ struct SidebarPane: View {
                 SlotPane(store: store, slot: slot, hold: hold, sent: sent)
                     .environment(\.sidebarSlot, slot)
                     .environment(\.sidebarRowPicked, SidebarRowPick(store: store, plugin: plugin))
-                    .environment(\.sidebarRowDrag, SidebarRowDrag(store: store))
                     .environment(\.sidebarTerminals, app.sessions.existing(store.workspaceID).map { SidebarTerminals(store: store, session: $0) })
                     .environment(\.sidebarField, store.textFieldID(slot))
                     .environment(\.sidebarTabs, store.firstTabs(slot))

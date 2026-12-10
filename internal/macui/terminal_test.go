@@ -36,17 +36,8 @@ func TestTerminalDropPastesAQuotedPath(t *testing.T) {
 	}
 	send("[ -e ")
 	in.eventually("the shell echoes the typed start", func() bool { return strings.Contains(read(), "[ -e") })
-	var part string
-	in.eventually("the terminal shows in a part", func() bool {
-		p := in.snapshot().main().find(func(e element) bool {
-			return strings.HasPrefix(e.ID, "part#") && !strings.Contains(e.ID, "/") && strings.HasPrefix(e.Label, "terminals:")
-		})
-		if p != nil {
-			part = p.ID
-		}
-		return p != nil
-	})
-	in.pointer("drop", part, file)
+	in.eventually("the terminal shows", func() bool { return strings.HasPrefix(in.snapshot().main().screen(), "terminals:") })
+	in.pointer("drop", "screen.main", file)
 	in.eventually("the path is on the command line", func() bool { return strings.Contains(read(), "file.txt") })
 	send(` ] && echo DROP-$((40+2))\r`)
 	in.eventually("the shell sees the dropped path as one existing file", func() bool { return strings.Contains(read(), "DROP-42") })

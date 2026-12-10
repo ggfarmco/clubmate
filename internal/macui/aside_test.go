@@ -56,7 +56,7 @@ func TestAsideBesideFullPageAndSendBack(t *testing.T) {
 	aside := in.added(before).ID
 	in.eventually("the aside opens beside the parent", func() bool {
 		w := in.snapshot().main()
-		return w.has(aside+"/asideFull") && w.has(card+"/submit")
+		return w.has(aside+"/sendBackButton") && w.has(card+"/submit")
 	})
 	in.focusIn(aside)
 	in.cm("command", "run", "agents.prompt", "session="+aside, "text=Would Backlog want detailMin too?")
@@ -88,7 +88,7 @@ func TestAsideBesideFullPageAndSendBack(t *testing.T) {
 
 	in.key("cmd+return")
 	in.eventually("the parent's card has the option picked", func() bool { return in.selected(row) })
-	assert.False(t, in.snapshot().main().has(aside+"/asideFull"))
+	assert.False(t, in.snapshot().main().has(aside+"/sendBackButton"))
 	in.look("4-sent-1280", "1280x800")
 }
 
@@ -128,7 +128,7 @@ func TestAsideCloseKeyOnTheParentsCardOverAWideAside(t *testing.T) {
 	before := in.sessions()
 	in.keyIn(parent, "cmd+\\")
 	aside := in.added(before).ID
-	in.eventually("the aside opens beside", func() bool { return in.snapshot().main().has(aside + "/asideClose") })
+	in.eventually("the aside opens beside", func() bool { return in.snapshot().main().has(aside + "/sendBackButton") })
 
 	in.snapshotAt("1280x800")
 	in.pointer("drag", "agents.aside/resize", "agents.sidebar/resize")
@@ -234,21 +234,20 @@ func TestAsideFromTheLastAnswerAndAnOpenItem(t *testing.T) {
 	in.key("2")
 	option := in.added(before)
 	assert.Equal(t, "Aside · Global", option.Title)
-	in.eventually("a then 2 opens the aside about Global", func() bool { return in.snapshot().main().has(option.ID + "/asideFull") })
+	in.eventually("a then 2 opens the aside about Global", func() bool { return in.snapshot().main().has(option.ID + "/sendBackButton") })
 	assert.False(t, in.selected(row))
 	in.look("7-open-item-a", "1280x800")
 
-	closeX := option.ID + "/asideClose"
 	in.snapshotAt("1280x800")
 	in.pointer("drag", "agents.aside/resize", option.ID+"/composer/0")
-	in.eventually("a narrow beside pane keeps its × on the title line", func() bool {
-		w := in.snapshot().main()
-		divider, x, full := w.node("agents.aside/resize"), w.node(closeX), w.node(option.ID+"/asideFull")
-		if divider == nil || x == nil || full == nil || 1280-divider.Frame.X > 400 {
-			return false
-		}
-		drawn := x.Visible == nil || x.Visible.Width == x.Frame.Width && x.Visible.Height == x.Frame.Height
-		return drawn && len(x.Flags) == 0 && x.Frame.Y+x.Frame.Height <= full.Frame.Y && x.Frame.X+x.Frame.Width <= 1280
+	in.eventually("the aside is narrow", func() bool {
+		divider := in.snapshot().main().node("agents.aside/resize")
+		return divider != nil && 1280-divider.Frame.X <= 400
+	})
+	in.openTag("screen.column/tag", option.ID+"/asideClose")
+	in.eventually("the open tag of a narrow aside shows the whole ×", func() bool {
+		x := in.snapshot().main().node(option.ID + "/asideClose")
+		return x != nil && len(x.Flags) == 0 && (x.Visible == nil || x.Visible.Width == x.Frame.Width && x.Visible.Height == x.Frame.Height)
 	})
 	in.look("7-open-item-narrow", "")
 
@@ -282,14 +281,15 @@ func TestAsideFromTheLastAnswerAndAnOpenItem(t *testing.T) {
 	assert.Equal(t, []string{"alert"}, in.key("esc"))
 	in.eventually("esc keeps the aside and its parent again", kept)
 	in.cm("command", "run", "agents.close", "session="+option.ID)
-	in.eventually("the aside closes", func() bool { return !in.snapshot().main().has(closeX) })
+	in.eventually("the aside closes", func() bool { return !in.snapshot().main().has(option.ID + "/sendBackButton") })
 
 	card = in.snapshot().main().node(parent + "/open/card")
 	in.pointer("click", parent+"/open/card", "--at", fmt.Sprintf("%d,4", int(card.Frame.Width)-20))
 	before = in.sessions()
 	in.key("a", "1")
 	other := in.added(before)
-	in.eventually("a then 1 opens another aside beside", func() bool { return in.snapshot().main().has(other.ID + "/asideClose") })
+	in.eventually("a then 1 opens another aside beside", func() bool { return in.snapshot().main().has(other.ID + "/sendBackButton") })
+	in.openTag("screen.column/tag", other.ID+"/asideClose")
 	in.pointer("click", other.ID+"/asideClose")
 	in.eventually("a click on the × closes it", func() bool {
 		for _, s := range in.sessions() {
@@ -301,7 +301,7 @@ func TestAsideFromTheLastAnswerAndAnOpenItem(t *testing.T) {
 	})
 
 	in.keyIn(parent, "cmd+]")
-	in.eventually("cmd+] shows the passage's aside beside", func() bool { return in.snapshot().main().has(passage.ID + "/asideFull") })
+	in.eventually("cmd+] shows the passage's aside beside", func() bool { return in.snapshot().main().has(passage.ID + "/sendBackButton") })
 	in.cm("command", "run", "agents.prompt", "session="+passage.ID, "text=What does it mean?")
 	in.waitDone(passage.ID)
 	in.keyIn(passage.ID, "cmd+shift+return")

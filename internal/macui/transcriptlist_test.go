@@ -112,6 +112,7 @@ func TestALateSessionViewShowsTheSpinnerAndAShownOneComesBackAtOnce(t *testing.T
 	in.focusPlugin("agents", "agents.sidebar")
 	first, second := in.spawnDone("Hello"), in.spawnDone("Hello again")
 	for _, id := range []string{first, second} {
+		in.eventually("the row of "+id+" shows", func() bool { return in.snapshot().main().has("sessions#" + id) })
 		in.pointer("click", "sessions#"+id)
 		in.eventually("the spinner of "+id+" shows while its view is late", func() bool {
 			return in.snapshot().main().has("agents.view/session/" + id + ".loading")
@@ -120,6 +121,7 @@ func TestALateSessionViewShowsTheSpinnerAndAShownOneComesBackAtOnce(t *testing.T
 			w := in.snapshot().main()
 			return w.has(id+"/composer/0") && !w.has("agents.view/session/"+id+".loading")
 		})
+		in.pointer("hover", "statusbar")
 	}
 
 	in.pointer("click", "sessions#"+first)

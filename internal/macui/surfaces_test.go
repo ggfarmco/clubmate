@@ -23,6 +23,7 @@ func TestTwoTerminalsVisibleTogether(t *testing.T) {
 		}
 		return len(ids) == 2
 	})
+	in.focusPlugin("agents", "agents.sidebar")
 
 	in.cm("ui", "present", "testapp.twoSurfaces:"+ids[0]+","+ids[1])
 

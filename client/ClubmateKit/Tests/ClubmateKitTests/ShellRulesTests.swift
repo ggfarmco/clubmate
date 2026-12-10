@@ -12,7 +12,7 @@ final class ShellRulesTests: XCTestCase {
 
     func testCmdNIsPluginNewWhenTreeHasKeys() {
         XCTAssertEqual(ShellRules.newTarget(place: .sidebar, picked: "backlog"), .plugin("backlog"))
-        XCTAssertEqual(ShellRules.newTarget(place: .part("p1"), picked: "backlog"), .session)
+        XCTAssertEqual(ShellRules.newTarget(place: .main, picked: "backlog"), .session)
         XCTAssertEqual(ShellRules.newTarget(place: .sidebar, picked: AgentsSection.id), .session)
     }
 

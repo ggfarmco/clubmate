@@ -65,7 +65,7 @@ public enum ShortcutCheck: Equatable, Sendable {
 public enum ShortcutCatalog {
     public static let menu: [(shortcut: Shortcut, place: String?)] = [
         (AppShortcuts.new, nil), (AppShortcuts.newHomeTerminal, nil), (AppShortcuts.openFolder, nil), (AppShortcuts.openHome, nil),
-        (AppShortcuts.openDoc, nil), (AppShortcuts.switchPopupFocus, "popup open"), (AppShortcuts.scratch, nil), (AppShortcuts.closeSession, nil),
+        (AppShortcuts.openDoc, nil), (AppShortcuts.switchPopupFocus, "popup open"), (AppShortcuts.scratch, nil), (AppShortcuts.closeSession, nil), (AppShortcuts.closeWindow, nil),
         (AppShortcuts.palette, nil), (AppShortcuts.toggleChat, "chat sections"), (AppShortcuts.toggleSidebar, nil),
         (AppShortcuts.fontIncrease, "focused pane"), (AppShortcuts.fontDecrease, "focused pane"), (AppShortcuts.fontReset, "focused pane"),
         (AppShortcuts.nextWorkspace, nil), (AppShortcuts.previousWorkspace, nil),
@@ -92,7 +92,7 @@ public enum ShortcutCatalog {
     ]
 
     static let macOSVerbs: [String: String] = [
-        "⌘W": "closes the window", "⌘Q": "quits Clubmate", "⌘H": "hides Clubmate", "⌥⌘H": "hides the other apps",
+        "⌘W": "hides or closes a pane", "⌘Q": "quits Clubmate", "⌘H": "hides Clubmate", "⌥⌘H": "hides the other apps",
         "⌘M": "minimizes the window", "⌘,": "opens Settings", "⌃⌘F": "enters full screen", "⌘`": "steps to the next window",
         "⌘C": "copies", "⌘X": "cuts", "⌘V": "pastes", "⌘A": "selects all", "⌘Z": "undoes", "⇧⌘Z": "redoes",
     ]
@@ -110,7 +110,6 @@ public enum ShortcutCatalog {
 
     static let ranges: [String: (keys: [String], scope: ShortcutScope)] = [
         AppShortcuts.dockSlot.id: ((1...9).map(AppShortcuts.dockSlot), .everywhere),
-        AppShortcuts.goToTab.id: ((1...9).map(AppShortcuts.goToTab), .everywhere),
         AppShortcuts.jumpSession.id: ((1...9).map(AppShortcuts.jumpSession), .everywhere),
     ]
 

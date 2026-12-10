@@ -4,7 +4,7 @@ import SwiftUI
 import ClubmateKit
 
 extension EnvironmentValues {
-    @Entry var keyHint: KeyHint?
+    @Entry var dockHint = false
 }
 
 extension View {
@@ -14,17 +14,17 @@ extension View {
 }
 
 private struct KeyHints: ViewModifier {
-    @State private var hint: KeyHint?
+    @State private var hint = false
 
     func body(content: Content) -> some View {
         content
-            .environment(\.keyHint, hint)
+            .environment(\.dockHint, hint)
             .background(KeyHintHold { hint = $0 })
     }
 }
 
 private struct KeyHintHold: NSViewRepresentable {
-    let changed: @MainActor (KeyHint?) -> Void
+    let changed: @MainActor (Bool) -> Void
 
     func makeNSView(context: Context) -> KeyHintHoldView {
         KeyHintHoldView()
@@ -36,12 +36,12 @@ private struct KeyHintHold: NSViewRepresentable {
 }
 
 final class KeyHintHoldView: NSView {
-    var changed: (@MainActor (KeyHint?) -> Void)?
+    var changed: (@MainActor (Bool) -> Void)?
 
     private var monitor: Any?
     private var timer: Timer?
-    private var pending: KeyHint?
-    private var shown: KeyHint?
+    private var pending = false
+    private var shown = false
 
     static let delay: TimeInterval = 0.5
 
@@ -60,24 +60,23 @@ final class KeyHintHoldView: NSView {
     }
 
     private func observe(_ event: NSEvent) {
-        guard event.window === window, window?.isKeyWindow == true, event.type == .flagsChanged else { return set(nil) }
+        guard event.window === window, window?.isKeyWindow == true, event.type == .flagsChanged else { return set(false) }
         let flags = event.modifierFlags
-        set(KeyHint.held(control: flags.contains(.control), command: flags.contains(.command), option: flags.contains(.option), shift: flags.contains(.shift)))
+        set(KeyHint.dock(control: flags.contains(.control), command: flags.contains(.command), option: flags.contains(.option), shift: flags.contains(.shift)))
     }
 
-    private func set(_ hint: KeyHint?) {
-        guard hint != pending || hint == nil else { return }
+    private func set(_ hint: Bool) {
+        guard hint != pending || !hint else { return }
         pending = hint
         timer?.invalidate()
         timer = nil
-        if shown != nil, shown != hint { show(nil) }
-        guard let hint else { return }
+        guard hint else { return show(false) }
         timer = Timer.scheduledTimer(withTimeInterval: Self.delay, repeats: false) { [weak self] _ in
-            MainActor.assumeIsolated { self?.show(hint) }
+            MainActor.assumeIsolated { self?.show(true) }
         }
     }
 
-    private func show(_ hint: KeyHint?) {
+    private func show(_ hint: Bool) {
         timer = nil
         guard shown != hint else { return }
         shown = hint
@@ -85,7 +84,7 @@ final class KeyHintHoldView: NSView {
     }
 
     private func remove() {
-        set(nil)
+        set(false)
         guard let monitor else { return }
         NSEvent.removeMonitor(monitor)
         self.monitor = nil

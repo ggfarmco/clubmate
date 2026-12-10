@@ -1,6 +1,6 @@
 # Compact tab header — rules (Claude Design, final set, 8 Dec 2026)
 
-> **Replaced in part by `design/features/plugin-screens/rules.md` (10 Dec 2026; not built yet):** the tab bar, the capsule, its tiles and menus and the split, zoom and close buttons go. The name tag stays (place, look, sizes, times); that file says what it carries. Until the build lands, the app works as this file says.
+> **Replaced in part by `design/features/plugin-screens/rules.md` (10 Dec 2026):** the tab bar, the capsule, its tiles and menus and the split, zoom and close buttons go. The name tag stays (place, look, sizes, times); that file says what it carries.
 
 Mac only. Canvas "Clubmate · compact tab header" (https://claude.ai/artifact/HrCJxcZkGd2prZzVmXowEg, pages `seed`, `r1`, `final`; chat https://claude.ai/chat/588a6a4e-2f08-4abd-8efa-04adea2c9914). Brief, prompts and round 1: `design/compact-tab-header-brief/`.
 

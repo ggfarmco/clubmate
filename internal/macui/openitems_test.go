@@ -126,6 +126,7 @@ func TestOpenBadgeShowsALaterCard(t *testing.T) {
 	in.cm("command", "run", "agents.open-later", "--args", fmt.Sprintf(`{"session": %q}`, a))
 	in.eventually("Later folds the card", func() bool { return !in.snapshot().main().has(a + "/open/card") })
 
+	in.openTag("screen.main/tag", a+"/open/badge")
 	in.pointer("click", a+"/open/badge")
 
 	in.eventually("the badge unfolds the card", func() bool { return in.snapshot().main().has(a + "/open/card") })

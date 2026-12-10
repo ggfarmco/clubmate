@@ -90,6 +90,7 @@ var (
 	errNoCheckpoint  = errors.New("no checkpoint to review yet")
 	errNoOutput      = errors.New("tool has no output")
 	errUserAction    = errors.New("only the user presses this")
+	errOtherWorktree = errors.New("the session is not in that worktree")
 )
 
 var userActions = []string{actPickSelect, actPickStart, actPickCreate, actPickKey, actSend, actAsidePick, actAsideAsk, actAsideQuote, actAsideFull, actAsideBeside, actAsideParent, actAsideNext, actAsideKeep, actAsideClose, actAsideHide, actSendBackOpen, actSendBackDraft, actSendBackFrom, actSendBackSend, actSendBackCancel, actSendBackKey, actPermission, actElicitation, actElicitPick, actElicitDecline, actElicitOpen, actElicitAskDoc, actElicitAskAgain, actElicitAnswerHere, actQuizPick, actQuizRate, actQuizUndo, actQuizSkip, actQuizOpen, actStepAct, actTourOffer, actTourPanel, actMode, actConfig, actDelete, actOpenKey, actOpenSendAll, actConnectAnswer, actLandAnswer, actFolderRemove, actFolderTick, actFolderCancel, actFolderConfirm, actRepoFix, actRepoLeave, actArchive, actArchiveTick, actArchiveFolder, actArchiveCancel, actArchiveConfirm, actArchiveClose, actRestore, actCleanupTick, actCleanupGroup, actCleanupShow, actCleanupFilter, actCleanupFolder, actCleanupCancel, actCleanupConfirm, actRemoveRun, actGateDelete, actNewGate, actNewGraph, actPhoneNotNow, actSetupFix, actJump, actLast, actNeeds, actQueueUp, actQueueDown, actQueueSkip, actQueueRemove, actOpenLaterDoc, actAsk, actAskSend, actAskOpen, actAskOp, actAskReopen, actOpenLocation, actOpenOutput}
@@ -179,7 +180,7 @@ func (a *app) uiEvent(ctx context.Context, h *pluginsdk.Host, ev pluginsdk.UIEve
 	}
 	switch {
 	case err != nil:
-	case isChatAction(ev) && (ev.Action != actChatOpen || openFocuses(ev)):
+	case isChatAction(ev) && (ev.Action != actChatOpen || openArgs(ev).Focus):
 		err = a.chatFocus(ctx, ev)
 	}
 	if err != nil {
@@ -468,7 +469,7 @@ func (a *app) act(ctx context.Context, ev pluginsdk.UIEvent) error {
 }
 
 func userAction(ev pluginsdk.UIEvent) bool {
-	return isFolderAction(ev.Action) || ev.Slot == settingsSlot || ev.Slot == gatesSidebarSlot || ev.Slot == gatesMainSlot || isGateSheetAction(ev.Action) || isOpenAction(ev.Action) || slices.Contains(userActions, ev.Action)
+	return isFolderAction(ev.Action) || ev.Slot == settingsSlot || ev.Slot == gatesSidebarSlot || ev.Slot == gatesMainSlot || isGateSheetAction(ev.Action) || isOpenAction(ev.Action) || isChatAction(ev) || slices.Contains(userActions, ev.Action)
 }
 
 func itemID(ev pluginsdk.UIEvent) (string, error) {

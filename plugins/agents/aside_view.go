@@ -329,13 +329,13 @@ func asideHeader(sc screen) sdui.Node {
 	display := displayStatus(rec, sc.Children)
 	badges := []sdui.HeaderBadge{{Text: readOnlyBadge}}
 	if needsYou(rec) {
-		badges = append([]sdui.HeaderBadge{{Text: waitingBadge, Tone: statusTones[statusWaiting]}}, badges...)
+		badges = append([]sdui.HeaderBadge{{Text: waitingBadge, Tone: statusTones[statusWaiting], Waits: true}}, badges...)
 	}
 	var buttons []sdui.Node
 	if turnActive(rec) {
 		buttons = append(buttons, sdui.WithShortcut(sdui.WithVariant(sdui.WithAction(sdui.Button(sid+"/stop", "Stop", "stop.fill"), actStop), sdui.VariantGhost), stopKey))
 	}
-	buttons = append(buttons, sdui.WithShortcut(sdui.WithVariant(sdui.WithAction(sdui.Button(sid+"/"+sendBackButtonNode, sendBackLabel, sendBackIcon), actSendBackOpen), sdui.VariantPrimary), sendBackKey))
+	buttons = append(buttons, sdui.WithRest(sdui.WithShortcut(sdui.WithVariant(sdui.WithAction(sdui.Button(sid+"/"+sendBackButtonNode, sendBackLabel, sendBackIcon), actSendBackOpen), sdui.VariantPrimary), sendBackKey)))
 	if sc.Beside {
 		buttons = append(buttons, sdui.WithShortcut(sdui.WithVariant(sdui.WithAction(sdui.Button(sid+"/"+asideFullNode, asideFullLabel, asideFullIcon), actAsideFull), sdui.VariantGhost), asideFullKey))
 	} else {
@@ -351,9 +351,10 @@ func asideHeader(sc screen) sdui.Node {
 	}
 	buttons = append(buttons, closeButton)
 	return sdui.Header(cmp.Or(rec.Title, asidePrefix), sdui.HeaderProps{
-		Icon:   asideIcon,
-		Badges: badges,
-		Status: display,
+		Icon:    asideIcon,
+		Badges:  badges,
+		Status:  display,
+		Compact: true,
 	}, buttons...)
 }
 

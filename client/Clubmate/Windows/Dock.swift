@@ -179,7 +179,7 @@ private struct DockSlot: View {
 
     @State private var hovering = false
     @Environment(\.theme) private var theme
-    @Environment(\.keyHint) private var keyHint
+    @Environment(\.dockHint) private var hint
 
     var body: some View {
         Button(action: action) {
@@ -195,14 +195,14 @@ private struct DockSlot: View {
                     if picked { theme.accent.frame(height: 2) }
                 }
                 .overlay(alignment: .bottomTrailing) {
-                    if keyHint == .dock, let key { DigitCap(digit: key) }
+                    if hint, let key { DigitCap(digit: key) }
                 }
                 .contentShape(Rectangle())
                 .testRow(plugin.id, label: plugin.title, selected: picked)
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
-        .help(key.map { "\(plugin.title) ⌥⌘\($0)" } ?? plugin.title)
+        .help(key.map { "\(plugin.title) ⌘\($0)" } ?? plugin.title)
         .accessibilityLabel(attention ? "\(plugin.title), needs you" : plugin.title)
     }
 }

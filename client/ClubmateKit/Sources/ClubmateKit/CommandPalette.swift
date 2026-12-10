@@ -61,7 +61,7 @@ public enum FolderAction: String, Hashable, Sendable, CaseIterable {
     }
 }
 
-public struct PaletteParts: Hashable, Sendable {
+public struct PaletteRunning: Hashable, Sendable {
     public struct Thing: Hashable, Sendable {
         public let id: String
         public let name: String
@@ -72,12 +72,10 @@ public struct PaletteParts: Hashable, Sendable {
         }
     }
 
-    public let close: String?
     public let nvims: [Thing]
     public let terminals: [Thing]
 
-    public init(close: String? = nil, nvims: [Thing] = [], terminals: [Thing] = []) {
-        self.close = close
+    public init(nvims: [Thing] = [], terminals: [Thing] = []) {
         self.nvims = nvims
         self.terminals = terminals
     }
@@ -128,7 +126,6 @@ public enum PaletteAction: Hashable, Sendable {
     case pairDevice
     case editor(String)
     case folder(FolderAction, String)
-    case closePart
     case quitNvim(String)
     case closeTerminal(String)
 
@@ -137,7 +134,7 @@ public enum PaletteAction: Hashable, Sendable {
     private static let fixed: [PaletteAction] = [
         .toggleChat, .hideChat, .toggleSidebar, .openFolder, .openHome, .newHomeTerminal,
         .renameWorkspace, .closeWorkspace, .removeWorkspace, .moveWorkspaceToNewWindow,
-        .switchBranch, .newWorktree, .addFolder, .showFolders, .removeWorktree, .openDoc, .pairDevice, .closePart,
+        .switchBranch, .newWorktree, .addFolder, .showFolders, .removeWorktree, .openDoc, .pairDevice,
     ]
 
     public init?(entryID: String) {
@@ -171,7 +168,6 @@ public enum PaletteAction: Hashable, Sendable {
         case .folder(let action, let path): "folder:\(action.rawValue):\(path)"
         case .quitNvim(let root): "quit-nvim:\(root)"
         case .closeTerminal(let id): "close-terminal:\(id)"
-        case .closePart: "close-part"
         case .toggleSidebar: "toggle-sidebar"
         case .toggleChat: "toggle-chat"
         case .hideChat: "hide-chat"
@@ -194,7 +190,7 @@ public enum PaletteAction: Hashable, Sendable {
 }
 
 extension CommandPalette {
-    public static func entries(commands: [Command], sections: [SectionInfo], sidebar: Bool, chat: Bool = false, hideChat: Bool = false, workspaces: [PaletteWorkspace] = [], active: String? = nil, worktrees: [Worktree] = [], editors: [EditorCommand] = [], keys: [String: String]? = nil, folders: [PaletteFolder] = [], foldersList: Bool = false, rows: [PaletteWorktree] = [], parts: PaletteParts = PaletteParts()) -> [PaletteEntry] {
+    public static func entries(commands: [Command], sections: [SectionInfo], sidebar: Bool, chat: Bool = false, hideChat: Bool = false, workspaces: [PaletteWorkspace] = [], active: String? = nil, worktrees: [Worktree] = [], editors: [EditorCommand] = [], keys: [String: String]? = nil, folders: [PaletteFolder] = [], foldersList: Bool = false, rows: [PaletteWorktree] = [], running: PaletteRunning = PaletteRunning()) -> [PaletteEntry] {
         let commandEntries = commands.filter { !$0.hidden && $0.running }.map {
             PaletteEntry(id: PaletteAction.command($0.id).entryID, title: $0.title, detail: pluginName($0.plugin, sections: sections))
         }
@@ -207,13 +203,12 @@ extension CommandPalette {
         let docEntries = commands.contains { $0.id == DocsPicker.listCommand } ? [PaletteEntry(id: PaletteAction.openDoc.entryID, title: "Open doc…", detail: "⇧⌘D")] : []
         let pairEntries = commands.contains { $0.id == PaletteAction.pairCommand } ? [PaletteEntry(id: PaletteAction.pairDevice.entryID, title: "Pair iPhone or iPad…", detail: "Remote")] : []
         let editorEntries = editors.map { PaletteEntry(id: PaletteAction.editor($0.id).entryID, title: $0.title, detail: $0.detail) }
-        return commandEntries + sectionEntries + chatEntries + sidebarEntries + docEntries + pairEntries + editorEntries + workspaceEntries(workspaces, active: active, foldersList: foldersList) + worktreeEntries(worktrees) + rowEntries(rows) + folderEntries(folders, workspace: workspaces.first { $0.id == active }?.name) + partEntries(parts)
+        return commandEntries + sectionEntries + chatEntries + sidebarEntries + docEntries + pairEntries + editorEntries + workspaceEntries(workspaces, active: active, foldersList: foldersList) + worktreeEntries(worktrees) + rowEntries(rows) + folderEntries(folders, workspace: workspaces.first { $0.id == active }?.name) + runningEntries(running)
     }
 
-    private static func partEntries(_ parts: PaletteParts) -> [PaletteEntry] {
-        (parts.close.map { [PaletteEntry(id: PaletteAction.closePart.entryID, title: "Close Part", detail: $0)] } ?? [])
-            + parts.nvims.map { PaletteEntry(id: PaletteAction.quitNvim($0.id).entryID, title: "Quit nvim", detail: $0.name) }
-            + parts.terminals.map { PaletteEntry(id: PaletteAction.closeTerminal($0.id).entryID, title: "Close Terminal", detail: $0.name) }
+    private static func runningEntries(_ running: PaletteRunning) -> [PaletteEntry] {
+        running.nvims.map { PaletteEntry(id: PaletteAction.quitNvim($0.id).entryID, title: "Quit nvim", detail: $0.name) }
+            + running.terminals.map { PaletteEntry(id: PaletteAction.closeTerminal($0.id).entryID, title: "Close Terminal", detail: $0.name) }
     }
 
     private static func rowEntries(_ rows: [PaletteWorktree]) -> [PaletteEntry] {

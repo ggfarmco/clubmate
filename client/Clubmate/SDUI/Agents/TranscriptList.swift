@@ -228,6 +228,7 @@ final class TranscriptListView: NSView, NSTableViewDataSource, NSTableViewDelega
     private var moving = false
     private var flushing = false
     private var stale: [String: Bool] = [:]
+    private var told: [String: CGFloat] = [:]
     private var target: Target?
     private var probe: TestProbeNSView?
 
@@ -353,6 +354,7 @@ final class TranscriptListView: NSView, NSTableViewDataSource, NSTableViewDelega
         rows = []
         kept = 0
         stale = [:]
+        told = [:]
         echoHeights = [:]
         target = nil
         pinned = true
@@ -427,7 +429,9 @@ final class TranscriptListView: NSView, NSTableViewDataSource, NSTableViewDelega
 
     func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
         guard rows.indices.contains(row) else { return 1 }
-        return max(1, height(rows[row], at: row).value)
+        let value = height(rows[row], at: row).value
+        told[rows[row].id] = value
+        return max(1, value)
     }
 
     func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool {
@@ -498,7 +502,7 @@ final class TranscriptListView: NSView, NSTableViewDataSource, NSTableViewDelega
         } else {
             store?.measure(row, width: width, height: fitted, plain: TranscriptMetrics.plain(row.item))
         }
-        guard abs(was.value - fitted) > 0.5 else { return }
+        guard abs((told[row.id] ?? was.value) - fitted) > 0.01 else { return }
         if stale[row.id] == nil { stale[row.id] = was.exact }
         table.needsLayout = true
     }

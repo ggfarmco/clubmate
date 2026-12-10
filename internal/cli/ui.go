@@ -352,17 +352,17 @@ var pointerUsage = map[string][2]string{
 	"drag":   {"drag <from node> <to node>", "Press on one node, move to another and release, in one window of a test-mode app"},
 	"menu":   {"menu <node> [item]", "Open the menu a click (or --context: a right click) on a node shows and pick an item (path a > b); without item list it"},
 	"scroll": {"scroll <node>", "Turn the scroll wheel over a node in a test-mode app (--dy lines, negative scrolls up; --keys cmd for ⌘+wheel)"},
-	"drop":   {"drop <node> [file]", "Drop a file on a node in a test-mode app as if dragged from Finder, with --activity an activity id as if dragged from a sidebar row, or with --part a part id as if dragged by its header"},
+	"drop":   {"drop <node> <file>", "Drop a file on a node in a test-mode app as if dragged from Finder"},
 }
 
 func (a *app) uiPointerCmd(action string) *cobra.Command {
 	var (
-		workspaceID, at, keys, activity, part string
-		count                           int
-		dy                              float64
-		context                         bool
+		workspaceID, at, keys string
+		count                 int
+		dy                    float64
+		context               bool
 	)
-	args := map[string]cobra.PositionalArgs{"drag": cobra.ExactArgs(2), "menu": cobra.RangeArgs(1, 2), "drop": cobra.RangeArgs(1, 2)}[action]
+	args := map[string]cobra.PositionalArgs{"drag": cobra.ExactArgs(2), "menu": cobra.RangeArgs(1, 2), "drop": cobra.ExactArgs(2)}[action]
 	if args == nil {
 		args = cobra.ExactArgs(1)
 	}
@@ -377,14 +377,7 @@ func (a *app) uiPointerCmd(action string) *cobra.Command {
 				params["to"] = args[1]
 			case action == "menu" && len(args) == 2:
 				params["item"] = args[1]
-			case action == "drop" && part != "":
-				params["part"] = part
-			case action == "drop" && activity != "":
-				params["activity"] = activity
 			case action == "drop":
-				if len(args) != 2 {
-					return fmt.Errorf("drop needs a file, --activity or --part")
-				}
 				file, err := filepath.Abs(args[1])
 				if err != nil {
 					return err
@@ -420,10 +413,6 @@ func (a *app) uiPointerCmd(action string) *cobra.Command {
 	}
 	cmd.Flags().StringVar(&workspaceID, "workspace", "", "workspace id")
 	cmd.Flags().StringVar(&at, "at", "", "point in the node, x,y in points from its top left (default: its centre)")
-	if action == "drop" {
-		cmd.Flags().StringVar(&activity, "activity", "", "an activity id such as agents:session/agt_1, dropped as if dragged from a sidebar row")
-		cmd.Flags().StringVar(&part, "part", "", "a part id such as p3, dropped as if dragged by its header")
-	}
 	cmd.Flags().StringVar(&keys, "keys", "", "modifiers held down, e.g. cmd or shift+opt")
 	switch action {
 	case "click":

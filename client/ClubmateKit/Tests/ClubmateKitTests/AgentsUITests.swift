@@ -337,4 +337,11 @@ final class AgentsUITests: XCTestCase {
         XCTAssertEqual(model.text, "second")
         XCTAssertEqual(model.caret, 6)
     }
+
+    func testTheChatColumnShowsTheSessionOfItsPrompt() {
+        let hide = SDUINode(type: "button", id: "chat/hide", props: ["corner": .bool(true)])
+        let column = SDUINode(type: "stack", children: [SDUINode(type: "header", children: [hide]), SDUINode(type: "composer", id: "agt_1/composer/0")])
+
+        XCTAssertEqual(AgentsSection.shownSession(column), "agt_1")
+    }
 }
