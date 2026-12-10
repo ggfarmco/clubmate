@@ -32,7 +32,6 @@ const (
 var (
 	commandTable = map[string]commandFunc{
 		"agents.new":                   withArgs((*app).newCommand),
-		"agents.suggest":               withArgs((*app).suggestCommand),
 		"agents.aside":                 withArgs((*app).asideCommand),
 		"agents.aside-summary":         withArgs((*app).asideSummaryCommand),
 		"agents.aside-send":            withArgs((*app).asideSendCommand),
@@ -460,7 +459,7 @@ func (a *app) newCommand(ctx context.Context, cmd pluginsdk.CommandRun, args new
 	if err := a.render(ctx, cmd.WorkspaceID); err != nil {
 		return nil, err
 	}
-	return res, a.focusFresh(ctx, cmd.WorkspaceID, res.Session)
+	return res, a.focusComposer(ctx, cmd.WorkspaceID, res.Session)
 }
 
 func (a *app) agentSessionCall(cmd pluginsdk.CommandRun) bool {

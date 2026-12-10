@@ -273,7 +273,6 @@ extension EnvironmentValues {
     @Entry var sidebarRowPicked: SidebarRowPick?
     @Entry var sidebarTerminals: SidebarTerminals?
     @Entry var headerDragsWindow = false
-    @Entry var headerLeadingInset: CGFloat = 0
     @Entry var sduiHeaderPlace = SDUIHeaderPlace.inline
     @Entry var tagHold: ((Bool) -> Void)?
     @Entry var testProbesHidden = false

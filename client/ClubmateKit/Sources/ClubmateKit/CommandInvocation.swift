@@ -23,37 +23,10 @@ public struct CommandInvocation: Sendable, Equatable {
         return CommandInvocation(id: id, args: .object(["sessionId": .string(session)]))
     }
 
-    public static func shouldAutoNew(section: SectionInfo?, main: SDUINode?) -> Bool {
-        section?.autoNew == true && main?.type == "empty"
-    }
-
     private static func resolve(_ verb: String, section: String?, commands: [Command]) -> String? {
         guard let section else { return nil }
         let id = "\(section).\(verb)"
         return commands.contains { $0.id == id } ? id : nil
-    }
-}
-
-public struct AutoNewGate: Sendable {
-    public struct Key: Equatable, Sendable {
-        public let section: String?
-        public let loaded: Bool
-
-        public init(section: String?, loaded: Bool) {
-            self.section = section
-            self.loaded = loaded
-        }
-    }
-
-    private var done: String?
-
-    public init() {}
-
-    public mutating func fires(from old: Key, to new: Key, section: SectionInfo?, main: SDUINode?) -> Bool {
-        if old == new || old.section != new.section { done = nil }
-        guard let selected = new.section, main != nil, done != selected else { return false }
-        done = selected
-        return CommandInvocation.shouldAutoNew(section: section, main: main)
     }
 }
 

@@ -44,7 +44,6 @@ public struct SectionInfo: Codable, Sendable, Equatable {
     public let icon: String
     public let order: Int
     public let scope: String
-    public let autoNew: Bool
     public let opensFirst: Bool
     public let plugin: String
     public let host: String?
@@ -52,7 +51,6 @@ public struct SectionInfo: Codable, Sendable, Equatable {
     public let rail: Bool
     public let sidebar: Bool
     public let views: Bool
-    public let suggest: Bool
 
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -61,7 +59,6 @@ public struct SectionInfo: Codable, Sendable, Equatable {
         icon = try container.decode(String.self, forKey: .icon)
         order = try container.decode(Int.self, forKey: .order)
         scope = try container.decode(String.self, forKey: .scope)
-        autoNew = try container.decodeIfPresent(Bool.self, forKey: .autoNew) ?? false
         opensFirst = try container.decodeIfPresent(Bool.self, forKey: .opensFirst) ?? false
         plugin = try container.decode(String.self, forKey: .plugin)
         host = try container.decodeIfPresent(String.self, forKey: .host)
@@ -69,7 +66,6 @@ public struct SectionInfo: Codable, Sendable, Equatable {
         rail = try container.decodeIfPresent(Bool.self, forKey: .rail) ?? true
         sidebar = try container.decodeIfPresent(Bool.self, forKey: .sidebar) ?? true
         views = try container.decodeIfPresent(Bool.self, forKey: .views) ?? false
-        suggest = try container.decodeIfPresent(Bool.self, forKey: .suggest) ?? false
     }
 }
 

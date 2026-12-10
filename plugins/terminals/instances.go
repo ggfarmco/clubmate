@@ -181,34 +181,6 @@ func activities(plugin string, list []instance) []contract.Activity {
 	return out
 }
 
-func (a *app) suggest(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.CommandRun) (any, error) {
-	var args pluginsdk.SuggestArgs
-	if err := json.Unmarshal(cmd.Args, &args); err != nil {
-		return nil, fmt.Errorf("terminals.suggest args: %w", err)
-	}
-	sessions, err := h.ListSessions(ctx, cmd.WorkspaceID, true)
-	if err != nil {
-		return nil, err
-	}
-	list, err := a.instances(ctx, h, cmd.WorkspaceID, sessions)
-	if err != nil {
-		return nil, err
-	}
-	root := gitrepo.Canonical(args.Root)
-	return pluginsdk.Suggest(activities(h.PluginID(), list), args, func(act contract.Activity) (string, int, bool) {
-		sameRoot := args.Root != "" && gitrepo.Canonical(act.Root) == root
-		switch {
-		case sameRoot && act.State == contract.StateRunning:
-			return pluginsdk.ReasonSameWorktree, 0, true
-		case sameRoot:
-			return pluginsdk.ReasonSameWorktree, 1, true
-		case args.Root == "" && act.State == contract.StateRunning:
-			return pluginsdk.ReasonRunning, 2, true
-		}
-		return "", 0, false
-	}), nil
-}
-
 func (a *app) listInstances(ctx context.Context, h *pluginsdk.Host, workspaceID string) ([]instance, error) {
 	sessions, err := h.ListSessions(ctx, workspaceID, true)
 	if err != nil {

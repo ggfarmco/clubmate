@@ -410,7 +410,6 @@ struct HeaderNodeView: View {
     @State private var metaWidth: CGFloat = .infinity
     @Environment(\.theme) private var theme
     @Environment(\.headerTrailingInset) private var trailingInset
-    @Environment(\.headerLeadingInset) private var leadingInset
     @Environment(\.headerDragsWindow) private var dragsWindow
     @Environment(\.sduiHeaderPlace) private var place
     @Environment(FormState.self) private var form: FormState?
@@ -447,7 +446,6 @@ struct HeaderNodeView: View {
                 }
             }
         }
-        .padding(.leading, leadingInset)
         .padding(.horizontal, theme.gutter)
         .padding(.vertical, compact ? dragsWindow ? 0 : theme.spacing.xs : theme.spacing.l)
         .frame(maxWidth: .infinity, minHeight: compact && dragsWindow ? theme.header : nil, alignment: .leading)

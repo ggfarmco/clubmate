@@ -48,10 +48,9 @@
       {"keys": "cmd+shift+k", "action": "Aside: keep it as its own session", "when": "an aside is open"},
       {"keys": "cmd+.", "action": "Stop the running turn (the session header's Stop prints it; in an aside beside its parent, the Stop of the column with focus); on a running graph run's page, stop the run (confirmed)", "when": "Agents, a turn runs or a running run is open in Graphs, from any pane, the prompt too"}
     ],
-    "sections": [{"id": "agents", "suggest": true, "title": "Agents", "icon": "sparkles", "order": 25, "opensFirst": true, "slots": ["sheet", "aside", "folders"], "views": true}, {"id": "agents.graphs", "title": "Graphs", "icon": "point.3.connected.trianglepath.dotted", "order": 37, "rail": false}, {"id": "agents.gates", "title": "Gates", "icon": "checkmark.shield", "order": 38, "rail": false}],
+    "sections": [{"id": "agents", "title": "Agents", "icon": "sparkles", "order": 25, "opensFirst": true, "slots": ["sheet", "aside", "folders"], "views": true}, {"id": "agents.graphs", "title": "Graphs", "icon": "point.3.connected.trianglepath.dotted", "order": 37, "rail": false}, {"id": "agents.gates", "title": "Gates", "icon": "checkmark.shield", "order": 38, "rail": false}],
     "views": [{"slot": "editor-nvim.chat"}, {"slot": "wiki.chat"}, {"slot": "agents.settings"}],
     "commands": [
-      {"id": "agents.suggest", "title": "Suggest activities", "hidden": true, "agent": false, "description": "Activities to suggest for a worktree (the core's activities.suggest calls it; the Mac shows no such list now): open sessions of root first, then sessions that need you, then running ones. Args {workspace, root, activities, limit}; ids in activities are left out. Reply {ids, reasons}: at most limit (8) activity ids agents:session/<sid>, reasons by id: same worktree, needs you or running.", "args": {"properties": {"workspace": {"type": "string"}, "root": {"type": "string"}, "activities": {"type": "array", "items": {"type": "string"}}, "limit": {"type": "integer"}}}},
       {
         "id": "agents.new",
         "title": "New agent session",

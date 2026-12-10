@@ -116,10 +116,6 @@ func (h *Host) FocusNode(ctx context.Context, workspaceID, section, slot, node s
 	return h.Call(ctx, "ui.focus", map[string]string{"workspaceId": workspaceID, "section": section, "slot": slot, "node": node}, nil)
 }
 
-func (h *Host) FocusNew(ctx context.Context, workspaceID, section, slot, node string) error {
-	return h.Call(ctx, "ui.focus", map[string]any{"workspaceId": workspaceID, "section": section, "slot": slot, "node": node, "fresh": true}, nil)
-}
-
 func (h *Host) FocusField(ctx context.Context, workspaceID, section string) error {
 	return h.Call(ctx, "ui.focus", map[string]any{"workspaceId": workspaceID, "section": section, "slot": section + ".sidebar", "field": true}, nil)
 }

@@ -81,22 +81,6 @@ public struct Activities: Codable, Sendable, Equatable {
     }
 }
 
-public struct ActivitySuggestion: Codable, Sendable, Equatable {
-    public let suggested: [String]
-    public let recent: [String]
-
-    public init(suggested: [String] = [], recent: [String] = []) {
-        self.suggested = suggested
-        self.recent = recent
-    }
-
-    public init(from decoder: any Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        suggested = try container.decodeIfPresent([String].self, forKey: .suggested) ?? []
-        recent = try container.decodeIfPresent([String].self, forKey: .recent) ?? []
-    }
-}
-
 public enum ActivityID {
     public static let sessionPrefix = "agents:session/"
     public static let nvimPrefix = "editor-nvim:"

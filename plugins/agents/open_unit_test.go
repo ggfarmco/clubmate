@@ -239,11 +239,11 @@ func TestQueueSkipsItemsTheLogNeverKept(t *testing.T) {
 func TestFocusAfterGoesToItsSessionWhenAnotherIsSelected(t *testing.T) {
 	t.Parallel()
 	a := &app{uiState: newUIState()}
-	a.focusNext("ws", focusFresh, "agt_new")
+	a.focusNext("ws", focusComposer, "agt_new")
 	a.workspaceState("ws").selected = "agt_other"
 
 	focus, sid := a.takeFocusAfter("ws")
 
-	assert.Equal(t, focusFresh, focus)
+	assert.Equal(t, focusComposer, focus)
 	assert.Equal(t, "agt_new", sid)
 }
