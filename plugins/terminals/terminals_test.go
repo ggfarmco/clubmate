@@ -402,18 +402,3 @@ func TestTerminalActivitiesFollowInstances(t *testing.T) {
 		return a.State == contract.StateExited
 	})
 }
-
-func TestSuggestTerminalsOfRoot(t *testing.T) {
-	h := newHarness(t)
-	repo, other := t.TempDir(), t.TempDir()
-	p, err := h.Svc.CreateWorkspace(t.Context(), "demo", []string{repo, other})
-	require.NoError(t, err)
-	mine := newTerminal(t, h, p.ID, map[string]any{"root": p.Folders[0].Path})
-	newTerminal(t, h, p.ID, map[string]any{"root": p.Folders[1].Path})
-	h.WaitActivities(t, p.ID, "terminals", 5*time.Second, func(l []contract.Activity) bool { return len(l) == 2 })
-
-	var got map[string][]string
-	require.NoError(t, h.Client(t).Call(t.Context(), "activities.suggest", map[string]any{"workspace": p.ID, "root": p.Folders[0].Path}, &got))
-
-	assert.Equal(t, []string{"terminals:" + mine.ID}, got["suggested"])
-}

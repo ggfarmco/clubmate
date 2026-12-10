@@ -85,29 +85,6 @@ func TestGraphAndGatePagesFollowChanges(t *testing.T) {
 	f.h.WaitActivities(t, workspace, "agents", wait, pages("Renamed", added.ID, false))
 }
 
-func TestSuggestSessionsOfRootFirst(t *testing.T) {
-	t.Parallel()
-	f := start(t, map[string]any{})
-	repo, other := newRepo(t), newRepo(t)
-	p, err := f.h.Svc.CreateWorkspace(t.Context(), "demo", []string{repo, other})
-	require.NoError(t, err)
-	f.subscribe(t, p.ID)
-	f.newSession(t, p.ID)
-	var there struct {
-		Session string `json:"session"`
-	}
-	require.NoError(t, f.run(t, p.ID, "agents.new", map[string]any{"worktree": other}, &there))
-	f.h.WaitActivities(t, p.ID, "agents", wait, func(l []contract.Activity) bool {
-		a, _ := testutil.FindActivity(l, "agents:session/"+there.Session)
-		return a.Root == other
-	})
-
-	var got map[string][]string
-	require.NoError(t, f.h.Client(t).Call(t.Context(), "activities.suggest", map[string]any{"workspace": p.ID, "root": other}, &got))
-
-	assert.Equal(t, []string{"agents:session/" + there.Session}, got["suggested"])
-}
-
 func TestHandoffKeepsTheOldSessionListedUntilItsSuccessor(t *testing.T) {
 	t.Parallel()
 	f := start(t, map[string]any{"closeSleep": 500})

@@ -5,12 +5,11 @@
   "protocol": 1,
   "command": ["editor-nvim"],
   "contributes": {
-    "sections": [{"id": "editor-nvim", "suggest": true, "title": "Neovim", "icon": "chevron.left.forwardslash.chevron.right", "order": 10, "slots": ["review"], "sidebar": true}],
+    "sections": [{"id": "editor-nvim", "title": "Neovim", "icon": "chevron.left.forwardslash.chevron.right", "order": 10, "slots": ["review"], "sidebar": true}],
     "shortcuts": [
       {"keys": "cmd+return", "action": "Send review: opens the Send sheet for the review in Neovim's current tab, and in the sheet sends its open comments", "when": "a review tab with open comments is current in Neovim"}
     ],
     "commands": [
-      {"id": "editor-nvim.suggest", "title": "Suggest activities", "hidden": true, "agent": false, "description": "Activities to suggest for a worktree (the core's activities.suggest calls it; the Mac shows no such list now): the Neovim of root, started or not; with an empty root the running Neovims. Args {workspace, root, activities, limit}; ids in activities are left out. Reply {ids, reasons}: at most limit (8) activity ids editor-nvim:<root>, reasons by id: same worktree or running.", "args": {"properties": {"workspace": {"type": "string"}, "root": {"type": "string"}, "activities": {"type": "array", "items": {"type": "string"}}, "limit": {"type": "integer"}}}},
       {
         "id": "editor-nvim.open",
         "provides": ["editor.open"],

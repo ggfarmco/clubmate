@@ -844,37 +844,6 @@ final class StoresTests: XCTestCase {
         XCTAssertEqual(CommandInvocation.new(.plugin("backlog"), commands: commands), CommandInvocation(id: "backlog.new"))
     }
 
-    func testShouldAutoNew() throws {
-        let sections = try JSONDecoder().decode([SectionInfo].self, from: Data(#"""
-        [{"id":"terminals","title":"Terminals","icon":"terminal","order":20,"scope":"workspace","autoNew":true,"plugin":"terminals"},
-         {"id":"echo","title":"Echo","icon":"","order":30,"scope":"workspace","plugin":"echo"}]
-        """#.utf8))
-        let surface = SDUINode(type: "stack", children: [SDUINode(type: "surface", props: ["sessionId": .string("ses_1")])])
-        let empty = SDUINode(type: "empty")
-
-        XCTAssertTrue(CommandInvocation.shouldAutoNew(section: sections[0], main: empty))
-        XCTAssertFalse(CommandInvocation.shouldAutoNew(section: sections[0], main: surface))
-        XCTAssertFalse(CommandInvocation.shouldAutoNew(section: sections[0], main: nil))
-        XCTAssertFalse(CommandInvocation.shouldAutoNew(section: sections[1], main: empty))
-        XCTAssertFalse(CommandInvocation.shouldAutoNew(section: sections[0], main: exited))
-    }
-
-    func testAutoNewGateFiresOnEachArrival() throws {
-        let terminals = try JSONDecoder().decode(SectionInfo.self, from: Data(#"""
-        {"id":"terminals","title":"Terminals","icon":"terminal","order":20,"scope":"workspace","autoNew":true,"plugin":"terminals"}
-        """#.utf8))
-        let empty = SDUINode(type: "empty")
-        let loading = AutoNewGate.Key(section: "terminals", loaded: false)
-        let shown = AutoNewGate.Key(section: "terminals", loaded: true)
-        var gate = AutoNewGate()
-
-        XCTAssertFalse(gate.fires(from: loading, to: loading, section: terminals, main: nil))
-        XCTAssertTrue(gate.fires(from: loading, to: shown, section: terminals, main: empty))
-        XCTAssertFalse(gate.fires(from: shown, to: loading, section: terminals, main: nil))
-        XCTAssertFalse(gate.fires(from: loading, to: shown, section: terminals, main: empty))
-        XCTAssertTrue(gate.fires(from: shown, to: shown, section: terminals, main: empty))
-    }
-
     func testTerminalClose() throws {
         let commands = try JSONDecoder().decode([Command].self, from: Data(#"""
         [{"id":"terminals.close","title":"Close","plugin":"terminals","hidden":false}]

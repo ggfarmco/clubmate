@@ -207,10 +207,6 @@ public final class CoreClient {
         try await connection.call("activities.list", ActivitiesListParams(workspace: workspaceID))
     }
 
-    public func activitiesSuggest(workspaceID: String, root: String, activities: [String], recent: [String]) async throws -> ActivitySuggestion {
-        try await connection.call("activities.suggest", ActivitiesSuggestParams(workspace: workspaceID, root: root, activities: activities, recent: recent))
-    }
-
     public func uiStateScreen(workspaceID: String) async throws -> JSONValue {
         try await connection.call("ui.state.screen", WorkspaceParams(workspaceId: workspaceID))
     }
@@ -398,13 +394,6 @@ private struct WorkspaceParams: Encodable, Sendable {
 
 private struct ActivitiesListParams: Encodable, Sendable {
     let workspace: String
-}
-
-private struct ActivitiesSuggestParams: Encodable, Sendable {
-    let workspace: String
-    let root: String
-    let activities: [String]
-    let recent: [String]
 }
 
 private struct UISubscribeParams: Encodable, Sendable {

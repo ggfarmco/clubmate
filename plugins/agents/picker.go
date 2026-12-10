@@ -466,7 +466,7 @@ func (a *app) startIn(ctx context.Context, ws string, args newArgs) error {
 	if err := a.selectSession(ctx, ws, res.Session); err != nil {
 		return err
 	}
-	a.focusNext(ws, focusFresh, res.Session)
+	a.focusNext(ws, focusComposer, res.Session)
 	return nil
 }
 

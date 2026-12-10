@@ -3,20 +3,11 @@ import Foundation
 import ClubmateProtocol
 
 public enum GuideTour {
-    public static let paneWidth = 960.0
     public static let tourType = "guide.tour"
     public static let continueAction = "continue"
 
     public static func isTour(_ aside: SDUINode?) -> Bool {
         aside?.type == tourType
-    }
-
-    public static func asideVisible(shown: Bool, aside: SDUINode?, main: Double) -> Bool {
-        shown && (!isTour(aside) || main >= paneWidth)
-    }
-
-    public static func paneShown(shown: Bool, aside: SDUINode?, main: Double) -> Bool {
-        isTour(aside) && asideVisible(shown: shown, aside: aside, main: main)
     }
 
     public static func stepAction(in actions: [SDUIStepAction], keyCode: UInt16, command: Bool, control: Bool, option: Bool, shift: Bool) -> SDUIStepAction? {

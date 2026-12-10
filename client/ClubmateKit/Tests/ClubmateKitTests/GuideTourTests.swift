@@ -32,17 +32,6 @@ final class GuideTourTests: XCTestCase {
         XCTAssertEqual(selection.selected, "a")
     }
 
-    func testTourPaneNeedsAWideMainColumnAndOtherAsidesAreKept() {
-        let tour = SDUINode(type: "guide.tour")
-        let aside = SDUINode(type: "stack")
-
-        XCTAssertTrue(GuideTour.paneShown(shown: true, aside: tour, main: 960))
-        XCTAssertFalse(GuideTour.paneShown(shown: true, aside: tour, main: 959))
-        XCTAssertFalse(GuideTour.asideVisible(shown: true, aside: tour, main: 700))
-        XCTAssertTrue(GuideTour.asideVisible(shown: true, aside: aside, main: 700))
-        XCTAssertFalse(GuideTour.asideVisible(shown: false, aside: tour, main: 1400))
-    }
-
     func testStepKeyFiresOnlyAnEnabledNonContinueAction() throws {
         let actions = try actions()
 

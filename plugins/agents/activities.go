@@ -66,20 +66,6 @@ func (a *app) asksOnPage(sid string) bool {
 	return s != nil && len(s.askWaiting()) > 0
 }
 
-func (a *app) suggestCommand(_ context.Context, cmd pluginsdk.CommandRun, args pluginsdk.SuggestArgs) (any, error) {
-	return pluginsdk.Suggest(a.sessionActivities(cmd.WorkspaceID), args, func(act contract.Activity) (string, int, bool) {
-		switch {
-		case args.Root != "" && act.Root == args.Root:
-			return pluginsdk.ReasonSameWorktree, 0, true
-		case act.State == contract.StateNeedsYou:
-			return pluginsdk.ReasonNeedsYou, 1, true
-		case act.State == contract.StateRunning:
-			return pluginsdk.ReasonRunning, 2, true
-		}
-		return "", 0, false
-	}), nil
-}
-
 func (a *app) activitiesOf(ctx context.Context, workspaceID string) []contract.Activity {
 	out := a.sessionActivities(workspaceID)
 	page := func(id, title, glyph, state string) {

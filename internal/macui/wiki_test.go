@@ -132,12 +132,20 @@ func TestWikiChatPanelOpensOnPickerThenOnThePick(t *testing.T) {
 	}
 	in.json(&spawned, "agent", "spawn", "Hello")
 	in.showWikiPage("a.md")
-	var page *element
-	in.eventually("the page shows at 1280", func() bool {
-		page = in.snapshotAt("1280x800").main().find(func(e element) bool { return e.ID == "page" })
-		return page != nil
-	})
+	const foldWidth = 960
+	widePage := func() *element {
+		page := in.snapshotAt("1800x800").main().node("page")
+		if page == nil || page.Frame.Width < foldWidth {
+			return nil
+		}
+		return page
+	}
+	in.eventually("the page shows at 1800", func() bool { return widePage() != nil })
 	marginShown := func() bool {
+		page := widePage()
+		if page == nil {
+			return false
+		}
 		for y := 90; y <= 140; y += 5 {
 			in.pointer("click", "page", "--at", fmt.Sprintf("%d,%d", int(page.Frame.Width)-110, y))
 			if in.snapshot().main().has("changes") {
@@ -155,14 +163,13 @@ func TestWikiChatPanelOpensOnPickerThenOnThePick(t *testing.T) {
 	in.eventually("cmd+b opens the picker with the suggestion selected", func() bool { return hasRole(in.snapshot().main().node(row), "selected") })
 	in.key("return")
 	in.focusIn(spawned.Session)
+	in.eventually("the page beside the panel is wide enough for the margin", func() bool { return widePage() != nil })
 	in.eventually("the margin is folded while the panel shows", func() bool { return !marginShown() })
+	require.NotNil(t, widePage(), "a click where the margin was still shows the page, not its History")
 
 	in.key("cmd+b")
 	in.eventually("cmd+b again closes the panel", func() bool { return !in.snapshot().main().has("chat/hide") })
-	in.eventually("the margin is back", func() bool {
-		page = in.snapshotAt("1280x800").main().find(func(e element) bool { return e.ID == "page" })
-		return page != nil && marginShown()
-	})
+	in.eventually("the margin is back", marginShown)
 
 	in.key("cmd+b")
 	in.focusIn(spawned.Session)

@@ -182,8 +182,6 @@ func (a *app) command(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.Comm
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	switch cmd.ID {
-	case "terminals.suggest":
-		return a.suggest(ctx, h, cmd)
 	case instancesTopic:
 		return a.listInstances(ctx, h, cmd.WorkspaceID)
 	case "terminals.close":

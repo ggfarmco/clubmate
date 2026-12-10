@@ -27,7 +27,6 @@ type SectionDef struct {
 	Rail    *bool    `json:"rail,omitempty"`
 	Sidebar *bool    `json:"sidebar,omitempty"`
 	Views   bool     `json:"views,omitempty"`
-	Suggest bool     `json:"suggest,omitempty"`
 }
 
 type Section struct {
@@ -143,10 +142,6 @@ func (s *Sections) SlotSection(slot string) (string, bool) {
 func (s *Sections) OwnsView(section, slot string) bool {
 	owner, ok := ViewSection(slot)
 	return ok && owner == section && s.perAct[section]
-}
-
-func (s *Sections) Suggesting() []Section {
-	return slices.DeleteFunc(s.List(), func(sec Section) bool { return !sec.Suggest })
 }
 
 func ViewSection(slot string) (string, bool) {
