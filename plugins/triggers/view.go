@@ -121,7 +121,7 @@ func mainView(t *Trigger, triggers []*Trigger, titles map[string]string, shape *
 		body = append(body, sdui.Form(t.ID+captionSuffix, sdui.MutedText(caption)), flow)
 	}
 	if len(t.History) == 0 {
-		body = append(body, automation.Properties(append(rows, automation.Property("Runs", "No runs yet. It runs when "+when+".", ""))...))
+		body = append(body, automation.Properties(append(rows, automation.Property("Runs", "No runs yet.", ""))...))
 		return sdui.VStack(header, sdui.Scroll(sdui.VStack(body...)))
 	}
 	cells := func(r Run) ([]string, string) {
