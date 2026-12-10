@@ -6,13 +6,20 @@ public final class DocumentAsk {
         didSet { flush() }
     }
 
+    private static let moves: Set<String> = ["back", "next", "asideOpen", "openFile"]
+
     private var pending: [@MainActor (DocumentController) async -> Void] = []
+    private var posted: Task<Void, Never>?
 
     public init() {}
 
     public static func rejects(_ state: String?) -> Bool {
         guard let state else { return false }
         return (try? JSONDecoder().decode(State.self, from: Data(state.utf8)))?.reject != nil
+    }
+
+    private struct Event: Decodable {
+        let op: String
     }
 
     private struct State: Decodable {
@@ -27,6 +34,21 @@ public final class DocumentAsk {
 
     public func menu(_ op: String) {
         run { await $0.askMenu(op) }
+    }
+
+    public func post(_ event: String, send: @escaping @MainActor () async -> Bool) {
+        let op = (try? JSONDecoder().decode(Event.self, from: Data(event.utf8)))?.op ?? ""
+        let moves = Self.moves.contains(op)
+        let before = moves ? nil : posted
+        let task = Task {
+            await before?.value
+            if await !send() { refused(event) }
+        }
+        if !moves { posted = task }
+    }
+
+    private func refused(_ event: String) {
+        run { await $0.askRefused(event) }
     }
 
     public func takeFocus() {

@@ -202,7 +202,12 @@ public final class ComposerModel {
 @MainActor
 public final class ComposerDrafts {
     private var models: [String: ComposerModel] = [:]
+    private struct LeftForm {
+        weak var form: FormState?
+    }
+
     private var forms: [String: FormState] = [:]
+    private var leftForms: [String: LeftForm] = [:]
     private var connectCards: [String: ConnectCardModel] = [:]
     private var quizCards: [String: QuizCardModel] = [:]
     private var unrated: Set<String> = []
@@ -278,13 +283,16 @@ public final class ComposerDrafts {
 
     public func form(for id: String) -> FormState {
         if let form = forms[id] { return form }
-        let form = FormState()
+        let form = leftForms.removeValue(forKey: id)?.form ?? FormState()
         forms[id] = form
         return form
     }
 
     public func left(form id: String) {
-        if forms[id]?.unsent == false, forms[id]?.mounted == false { forms[id] = nil }
+        guard let form = forms[id], !form.unsent, !form.mounted else { return }
+        leftForms = leftForms.filter { $0.value.form != nil }
+        leftForms[id] = LeftForm(form: form)
+        forms[id] = nil
     }
 
     public func dictate(_ id: String, _ text: String) {

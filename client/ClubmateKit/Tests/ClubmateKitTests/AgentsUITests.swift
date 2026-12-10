@@ -169,6 +169,17 @@ final class AgentsUITests: XCTestCase {
         XCTAssertTrue(drafts.form(for: "agents.main|a/elicitation/1") === form)
     }
 
+    func testAFormViewThatComesBackGetsTheFormItStillHolds() {
+        let drafts = ComposerDrafts()
+        var held: FormState? = drafts.form(for: "a/open")
+        held?.values["a/open/oi-1"] = .string("Fast")
+        drafts.left(form: "a/open")
+        XCTAssertTrue(drafts.form(for: "a/open") === held)
+        drafts.left(form: "a/open")
+        held = nil
+        XCTAssertEqual(drafts.form(for: "a/open").values, [:])
+    }
+
     func testOnlyTheNewestViewOfASharedFormSendsIt() {
         let drafts = ComposerDrafts()
         let dismissed = UUID(), reopened = UUID()

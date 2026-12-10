@@ -91,7 +91,11 @@ struct DocumentNodeView: View {
         if let event = try? JSONDecoder().decode(AskCopy.self, from: Data(json.utf8)), event.op == "copy" {
             return Clipboard.copy(event.text ?? "")
         }
-        dispatch(node, .named(node.string("action") ?? "ask", .string(json)))
+        ask.post(json) {
+            await withCheckedContinuation { reply in
+                dispatch(node, .named(node.string("action") ?? "ask", .string(json))) { reply.resume(returning: $0) }
+            }
+        }
     }
 
     private func open(_ link: DocumentLink) {

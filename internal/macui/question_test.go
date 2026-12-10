@@ -151,9 +151,8 @@ func TestAskDocSendOnThePageReturnsToTheSession(t *testing.T) {
 	in.eventually("the dock offers the ask doc", func() bool { return in.snapshot().main().has(page + "/bar") })
 	in.pointer("click", page+"/bar")
 	in.eventually("the ask page shows the document", func() bool { return in.snapshot().main().has(page) })
-	in.cm("command", "run", "agents.ask-doc-event", "session="+spawned.Session, "request=ask-1", `event={"op":"pick","q":"pick","value":"1"}`)
 
-	in.key("--focus", page, "cmd+return")
+	in.key("--focus", page, "n", "1", "cmd+return")
 
 	in.eventually("Send shows the session again", func() bool {
 		main := in.snapshot().main()

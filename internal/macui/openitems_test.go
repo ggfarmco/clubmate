@@ -2,6 +2,7 @@ package macui_test
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -36,6 +37,20 @@ func (in *instance) cursorOn(id string) func() bool {
 	return func() bool {
 		n := in.sdui(id)
 		return n != nil && n.Props["open"] == true
+	}
+}
+
+func (in *instance) picked(item, option string) func() bool {
+	return func() bool {
+		n := in.sdui(item)
+		if n == nil {
+			return false
+		}
+		options, _ := n.Props["options"].([]any)
+		return slices.ContainsFunc(options, func(o any) bool {
+			fields, _ := o.(map[string]any)
+			return fields["value"] == option && fields["on"] == true
+		})
 	}
 }
 
@@ -116,4 +131,26 @@ func TestOpenBadgeShowsALaterCard(t *testing.T) {
 	in.eventually("the badge unfolds the card", func() bool { return in.snapshot().main().has(a + "/open/card") })
 	in.key("j")
 	in.eventually("the card has the keys", in.cursorOn(a+"/open/oi-2"))
+}
+
+func TestOpenItemsCardTakesTheFirstPickAfterItScrolledAway(t *testing.T) {
+	in := start(t, "macui-open-scroll", longScript(t))
+	in.focusPlugin("agents", "agents.sidebar")
+	a := in.spawnDone("First")
+	in.cm("command", "run", "agents.open-items", "--args", fmt.Sprintf(openItems, a))
+	in.pointer("click", "sessions#"+a)
+	in.eventually("the card shows", func() bool { return in.snapshot().main().has(a + "/open/card") })
+	in.pointer("click", a+"/open/oi-1#Global")
+	in.eventually("the plugin has the first answer", in.picked(a+"/open/oi-1", "Global"))
+	in.pointer("click", a+"/composer/0")
+	in.pointer("scroll", a+"/transcript.rows", "--dy", "-300")
+	in.eventually("the card left the screen", func() bool { return !in.snapshot().main().has(a + "/open/card") })
+	in.pointer("scroll", a+"/transcript.rows", "--dy", "2000")
+	in.eventually("the card is back", func() bool { return in.snapshot().main().has(a + "/open/oi-2#Slow") })
+	in.settled(a + "/open/oi-2#Slow")
+
+	in.pointer("click", a+"/open/oi-2#Slow")
+
+	in.eventually("the plugin has the pick after one click", in.picked(a+"/open/oi-2", "Slow"))
+	assert.True(t, in.picked(a+"/open/oi-1", "Global")(), "the first answer stays")
 }

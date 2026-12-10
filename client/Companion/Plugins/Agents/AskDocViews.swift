@@ -862,15 +862,17 @@ struct AskDocPageView: View {
 
     private func post(_ json: String) {
         inFlight += 1
-        Task {
+        ask.post(json) {
+            defer { inFlight -= 1 }
             do {
                 try await store.askEvent(key, json)
                 leaveAfter(AskEvent.op(json))
+                return true
             } catch {
                 failure = (error as? RemoteError)?.message ?? error.localizedDescription
                 await store.loadAskDoc(key)
+                return false
             }
-            inFlight -= 1
         }
     }
 

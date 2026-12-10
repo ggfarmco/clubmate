@@ -8,6 +8,7 @@ import XCTest
 final class AskDocTests: XCTestCase {
     private final class Events {
         var all: [[String: Any]] = []
+        var json: [String] = []
     }
 
     private func fixture(_ name: String, _ ext: String) throws -> String {
@@ -29,6 +30,7 @@ final class AskDocTests: XCTestCase {
         let page = DocumentController(kind: .ask)
         let events = Events()
         page.onAsk = { json in
+            events.json.append(json)
             if let object = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any] { events.all.append(object) }
         }
         page.webView.frame = CGRect(x: 0, y: 0, width: width, height: height)
@@ -479,5 +481,83 @@ final class AskDocTests: XCTestCase {
         XCTAssertEqual(survived, true)
         try await expectEvent(events, ["op": "other", "q": "backport", "text": "Both"], after: 0)
         try await expectEvent(events, ["op": "pick", "q": "backport", "value": "1"], after: 1)
+    }
+
+    private func picked(_ page: DocumentController) async throws -> [String]? {
+        try await run(page, "return [...document.querySelectorAll('section[data-q=\"backport\"] .cq-opt.picked')].map((o) => o.dataset.value)") as? [String]
+    }
+
+    private func pick(_ page: DocumentController, _ value: String) async throws {
+        _ = try await run(page, "document.querySelector('section[data-q=\"backport\"] .cq-opt[data-value=\"\(value)\"]').click()")
+    }
+
+    func testAPickShowsAndSendsBeforeThePluginAnswers() async throws {
+        let onlyBackportOpen: (inout [String: Any]) -> Void = { object in
+            object["questions"] = (object["questions"] as! [[String: Any]]).filter { $0["id"] as? String != "release-note" }
+        }
+        let (page, events) = try await open(mutate: onlyBackportOpen)
+        try await pick(page, "1")
+        var shown = try await picked(page)
+        XCTAssertEqual(shown, ["1"])
+        _ = try await run(page, "window.clubmate.setAsk(\(jsString(state(onlyBackportOpen))))")
+        shown = try await picked(page)
+        XCTAssertEqual(shown, ["1"], "a state from before the pick keeps it")
+        try await key(page, "Enter", meta: true)
+        try await expectEvent(events, ["op": "send"], after: 1)
+        _ = try await run(page, "window.clubmate.setAsk(\(jsString(state { $0["rev"] = 13 })))")
+        shown = try await picked(page)
+        XCTAssertEqual(shown, [], "the state after the pick is the truth")
+    }
+
+    func testARefusedEventGoesAndTheOthersStay() async throws {
+        let (page, events) = try await open()
+        try await pick(page, "1")
+        _ = try await run(page, "return window.clubmate.askFocus('b1', false)")
+        try await key(page, "c")
+        try await submit(page, ".cm-comment.edit textarea", "Say why a/b")
+        _ = try await run(page, "return window.clubmate.askFocus('b16', false)")
+        try await pick(page, "2")
+        try await waitUntil { events.json.count == 3 }
+        await page.askRefused(events.json[0])
+        await page.askRefused(events.json[1])
+        let shown = try await picked(page)
+        XCTAssertEqual(shown, ["2"])
+        let comment = try await run(page, "return document.querySelector('.cm-comment[data-for=\"b1\"]')?.textContent ?? ''") as? String
+        XCTAssertEqual(comment?.contains("Say why a/b"), false)
+    }
+
+    func testEventsWaitForTheReplyBeforeThemAndBackDoesNot() async throws {
+        let ask = DocumentAsk()
+        var sent: [String] = []
+        var reply: CheckedContinuation<Bool, Never>?
+        ask.post(#"{"op":"pick"}"#) {
+            sent.append("pick")
+            return await withCheckedContinuation { reply = $0 }
+        }
+        ask.post(#"{"op":"send"}"#) {
+            sent.append("send")
+            return true
+        }
+        ask.post(#"{"op":"back"}"#) {
+            sent.append("back")
+            return true
+        }
+        try await waitUntil { sent.count == 2 && reply != nil }
+        XCTAssertEqual(sent, ["pick", "back"])
+        reply?.resume(returning: true)
+        try await waitUntil { sent.count == 3 }
+        XCTAssertEqual(sent.last, "send")
+    }
+
+    func testAStateThatComesDuringAPressKeepsTheOptionUnderThePointer() async throws {
+        let (page, _) = try await open()
+        let next = try state { $0["rev"] = 13 }
+        let same = try await run(page, """
+            const option = document.querySelector('section[data-q="backport"] .cq-opt[data-value="1"]')
+            option.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
+            window.clubmate.setAsk(\(jsString(next)))
+            return option.isConnected
+            """) as? Bool
+        XCTAssertEqual(same, true)
     }
 }

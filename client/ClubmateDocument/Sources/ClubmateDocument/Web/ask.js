@@ -6,6 +6,8 @@
   const SVG = 'http://www.w3.org/2000/svg';
 
   let S = null;
+  let received = null;
+  let echoes = [];
   let rendering = false;
   const ui = { focusQ: null, optFocus: null, cursor: null, open: new Set(), urgent: false, foldOpen: false };
   const fields = new Map();
@@ -90,7 +92,43 @@
     return doc.querySelector(`[data-b="${esc}"]`) ?? doc.querySelector(`[data-q="${esc}"]`) ?? document.getElementById(target);
   };
 
+  const eventKey = (event) => JSON.stringify(Object.entries(event).sort(([a], [b]) => (a < b ? -1 : 1)));
+
+  const change = (event, apply) => {
+    echoes.push({ rev: Math.max(S.rev, echoes.at(-1)?.rev ?? 0) + 1, key: eventKey(event), apply });
+    emit(event);
+    apply();
+  };
+
+  const setAnswer = (id, edit) => {
+    const q = qById(id);
+    if (!q) return;
+    edit(q);
+    q.answered = q.options.some((o) => o.picked) || q.none?.picked === true || q.other?.picked === true;
+    q.skipped = false;
+    q.folded = null;
+  };
+
+  const clearOther = (q) => {
+    if (q.other) q.other = { picked: false, text: '' };
+  };
+
   const patch = {
+    pick: (id, value, on) => setAnswer(id, (q) => {
+      const multi = q.kind === 'multi';
+      q.options.forEach((o) => {
+        if (o.value === value) o.picked = on;
+        else if (!multi) o.picked = false;
+      });
+      if (q.none) q.none.picked = false;
+      if (!multi) clearOther(q);
+    }),
+    none: (id, on) => setAnswer(id, (q) => {
+      q.none.picked = on;
+      if (!on) return;
+      q.options.forEach((o) => { o.picked = false; });
+      clearOther(q);
+    }),
     comment: (b, text) => {
       S.blocks ??= {};
       const entry = (S.blocks[b] ??= { comment: null, aside: null });
@@ -100,16 +138,12 @@
       const q = qById(id);
       if (q) q.note = text;
     },
-    other: (id, text) => {
-      const q = qById(id);
-      if (!q?.other) return;
+    other: (id, text) => setAnswer(id, (q) => {
       q.other = { picked: text !== '', text };
-      if (q.kind === 'single' && text) {
-        q.options.forEach((o) => { o.picked = false; });
-        q.answered = true;
-        q.folded = { prefix: L('otherPrefix', 'Other:'), text, tag: null };
-      }
-    },
+      if (!text) return;
+      if (q.none) q.none.picked = false;
+      if (q.kind === 'single') q.options.forEach((o) => { o.picked = false; });
+    }),
     text: (id, text) => {
       const q = qById(id);
       if (!q) return;
@@ -151,8 +185,7 @@
     const changed = text !== f.base.trim();
     if (changed) {
       ui.urgent = false;
-      emit(spec.event(idOf(key), text));
-      spec.patch(idOf(key), text);
+      change(spec.event(idOf(key), text), () => spec.patch(idOf(key), text));
       f.base = text;
     }
     if (spec.persistent) {
@@ -179,15 +212,15 @@
     if (pressing && !now) deferred = true;
     else renderAll();
   };
-  document.addEventListener('mousedown', (event) => {
-    if (event.button !== 0) return;
+  ['mousedown', 'touchstart'].forEach((name) => document.addEventListener(name, (event) => {
+    if (event.button) return;
     pressing = true;
     clearTimeout(release);
-  }, true);
-  document.addEventListener('mouseup', () => {
+  }, { capture: true, passive: true }));
+  ['mouseup', 'touchend', 'touchcancel'].forEach((name) => document.addEventListener(name, () => {
     clearTimeout(release);
     release = setTimeout(flush, 120);
-  }, true);
+  }, { capture: true, passive: true }));
   document.addEventListener('mousemove', (event) => {
     if (pressing && event.buttons === 0) flush();
   }, true);
@@ -277,14 +310,18 @@
     ui.urgent = false;
     ui.focusQ = q.id;
     ui.optFocus = value;
-    emit({ op: 'pick', q: q.id, value });
+    const on = q.kind !== 'multi' || !qById(q.id).options.find((o) => o.value === value).picked;
+    change({ op: 'pick', q: q.id, value }, () => patch.pick(q.id, value, on));
+    renderAll();
   };
 
   const pickNone = (q) => {
     if (ro()) return;
     ui.urgent = false;
     ui.focusQ = q.id;
-    emit({ op: 'none', q: q.id });
+    const on = !qById(q.id).none.picked;
+    change({ op: 'none', q: q.id }, () => patch.none(q.id, on));
+    renderAll();
   };
 
   const optionRow = (q, o) => {
@@ -1271,11 +1308,26 @@
 
   C.setAsk = (json) => {
     const next = typeof json === 'string' ? JSON.parse(json) : json;
-    if (S && S.request === next.request && next.rev < S.rev) return false;
+    const same = S?.request === next.request;
+    if (same && next.rev < S.rev) return false;
+    received = JSON.stringify(next);
     S = next;
+    echoes = same && !ro() ? echoes.filter((echo) => echo.rev > next.rev) : [];
+    echoes.forEach((echo) => echo.apply());
     mount();
-    renderAll();
+    renderSoon();
     return true;
+  };
+
+  C.askRefused = (json) => {
+    const key = eventKey(JSON.parse(json));
+    const at = echoes.findIndex((echo) => echo.key === key);
+    if (at < 0) return;
+    echoes.splice(at, 1);
+    echoes.slice(at).forEach((echo) => { echo.rev -= 1; });
+    S = JSON.parse(received);
+    echoes.forEach((echo) => echo.apply());
+    renderSoon();
   };
 
   C.askFocus = (target, urgent = false) => focusTarget(target, urgent === true);
