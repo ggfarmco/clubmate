@@ -17,7 +17,7 @@ PNG next to each `.dc.html`; all on one page in `boards.html` (config `design/se
 | Board | Shows |
 |---|---|
 | `final-General` | General, Mate dark: This Mac row on top, Appearance, Editors, VS Code "off" |
-| `final-Agents` | a plugin page, Mate light: header (icon, name, version, running, Restart, switch), sections New sessions, Review gate, Resources |
+| `final-Agents` | a plugin page, Mate light: header (icon, name, version, Restart, switch), sections New sessions, Review gate, Resources |
 | `final-ThisMac` | This Mac, Mate dark: Name and colour, Where it shows, Devices pointer |
 | `final-Shortcuts` | Shortcuts idle, Mate dark: changed keys, hover row, locked macOS keys, standard key rows, footer |
 | `final-Shortcuts-states` | the conflict card in the window; recording, refused key, reset one, Reset all… alert beside it |
@@ -46,8 +46,8 @@ PNG next to each `.dc.html`; all on one page in `boards.html` (config `design/se
 | General | gear (muted) · "General" |
 | Shortcuts | ⌘ · "Shortcuts" · "N changed" caption muted · spacer · Reset all… (ghost, small); count and button only when N ≥ 1 |
 | This Mac | Mac icon in the identity colour · the Mac's name · "This Mac" caption muted |
-| Plugin running | icon · name · "id 0.1.0" caption muted · neutral badge "running" · spacer · Restart (ghost) · on/off switch last |
-| Plugin failed | as running, danger badge "failed", Restart a secondary button |
+| Plugin running | icon · name · "id 0.1.0" caption muted · no badge (the switch says it) · spacer · Restart (ghost) · on/off switch last |
+| Plugin failed | as running, with a danger badge "failed" after the version, Restart a secondary button |
 | Plugin off | icon muted, no badge, no Restart; only the switch |
 
 ## Page body
