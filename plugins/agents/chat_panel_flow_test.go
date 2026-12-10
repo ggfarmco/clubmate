@@ -2,6 +2,7 @@ package main_test
 
 import (
 	"encoding/json"
+	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -274,45 +275,152 @@ func TestChatPanelOtherWorktreeHasNoFileChip(t *testing.T) {
 	assert.Empty(t, chatChips(t, panel))
 }
 
-func (f *fixture) scratch(t *testing.T, workspace, root, sid string) {
+func (f *fixture) scratch(t *testing.T, workspace, root string) {
 	t.Helper()
 	item := "nvim:" + root
-	require.NoError(t, f.run(t, workspace, "agents.select", map[string]any{"session": sid}, nil))
 	require.NoError(t, f.h.Client(t).Call(t.Context(), "ui.screen.set", map[string]any{"workspaceId": workspace, "onScreen": []string{item}, "keys": item, "scratchRoot": root}, nil))
 }
 
-func TestScratchColumnFollowsSelectedSession(t *testing.T) {
+func (f *fixture) sideTree(t *testing.T, repo string) string {
+	t.Helper()
+	dir := filepath.Join(repo, ".worktrees", "side")
+	git(t, repo, "worktree", "add", "-q", "-b", "side", dir)
+	return dir
+}
+
+func (f *fixture) sessionIn(t *testing.T, workspace, worktree string) string {
+	t.Helper()
+	var out struct {
+		Session string `json:"session"`
+	}
+	require.NoError(t, f.run(t, workspace, "agents.new", map[string]any{"worktree": worktree}, &out))
+	require.NotEmpty(t, out.Session)
+	return out.Session
+}
+
+func menuIDs(n sdui.Node) []string {
+	var ids []string
+	for _, h := range cardsOf(n, "header") {
+		list, _ := h.Props["sessions"].([]any)
+		for _, s := range list {
+			ids = append(ids, s.(map[string]any)["id"].(string))
+		}
+	}
+	return ids
+}
+
+func chatRows(t *testing.T, ids ...string) func(sdui.Node) bool {
+	return func(n sdui.Node) bool {
+		var got []string
+		for _, it := range chatItems(t, n) {
+			if !it.Section {
+				got = append(got, it.ID)
+			}
+		}
+		return slices.Equal(got, ids)
+	}
+}
+
+func TestColumnShowsOnlyItsWorktreesSessions(t *testing.T) {
 	t.Parallel()
 	f := start(t, map[string]any{}, testutil.EchoPluginDirAs(t, codeManifest))
 	repo := newRepo(t)
 	workspace := f.workspace(t, repo)
 	first := f.newSession(t, workspace)
 	second := f.newSession(t, workspace)
+	f.sessionIn(t, workspace, f.sideTree(t, repo))
 
-	f.scratch(t, workspace, repo, first)
-	f.h.WaitSlot(t, workspace, codeSlot, chatting(first))
-	f.scratch(t, workspace, repo, second)
-	f.h.WaitSlot(t, workspace, codeSlot, chatting(second))
+	f.scratch(t, workspace, repo)
+
+	panel := f.h.WaitSlot(t, workspace, codeSlot, func(n sdui.Node) bool { return len(menuIDs(n)) == 2 })
+	assert.ElementsMatch(t, []string{first, second}, menuIDs(panel))
+	shown, other := first, second
+	if chatting(second)(panel) {
+		shown, other = second, first
+	}
+	f.h.Event(t, workspace, codeSlot, "chat/header", actChatPick, other)
+	f.h.WaitSlot(t, workspace, codeSlot, chatting(other))
+	require.NoError(t, f.run(t, workspace, "agents.select", map[string]any{"session": shown}, nil))
+	testutil.Never(t, func() bool {
+		_, moved := f.h.SlotNode(t, workspace, codeSlot, func(n sdui.Node) bool { return !chatting(other)(n) })
+		return moved
+	}, time.Second)
+
+	require.NoError(t, f.run(t, workspace, "agents.close", map[string]any{"session": other}, nil))
+
+	f.h.WaitSlot(t, workspace, codeSlot, chatRows(t, shown))
 }
 
-func TestScratchColumnKeepsLastSessionOfOtherRoot(t *testing.T) {
+func TestColumnOpenStoresTheSessionOfARoot(t *testing.T) {
 	t.Parallel()
 	f := start(t, map[string]any{}, testutil.EchoPluginDirAs(t, codeManifest))
 	repo := newRepo(t)
 	workspace := f.workspace(t, repo)
 	here := f.newSession(t, workspace)
-	var other struct {
-		Session  string `json:"session"`
-		Worktree string `json:"worktree"`
+	tree := f.sideTree(t, repo)
+	older := f.sessionIn(t, workspace, tree)
+	newer := f.sessionIn(t, workspace, tree)
+	f.scratch(t, workspace, repo)
+	f.h.WaitSlot(t, workspace, codeSlot, chatting(here))
+	c := f.h.Client(t)
+	require.NoError(t, c.Call(t.Context(), "ui.subscribe", map[string]string{"workspaceId": workspace}, nil))
+	open := func(value map[string]any, extra map[string]any) error {
+		event := map[string]any{"workspaceId": workspace, "slot": codeSlot, "nodeId": panelNode, "action": actChatOpen, "value": value}
+		maps.Copy(event, extra)
+		return f.h.Client(t).Call(t.Context(), "ui.event", event, nil)
 	}
-	require.NoError(t, f.run(t, workspace, "agents.new", map[string]any{"branch": "side"}, &other))
-	require.NotEmpty(t, other.Worktree)
-	f.scratch(t, workspace, repo, here)
-	f.h.WaitSlot(t, workspace, codeSlot, chatting(here))
-	f.scratch(t, workspace, other.Worktree, other.Session)
-	f.h.WaitSlot(t, workspace, codeSlot, chatting(other.Session))
 
-	f.scratch(t, workspace, repo, other.Session)
+	require.Error(t, open(map[string]any{"root": tree, "session": here}, nil))
+	require.Error(t, open(map[string]any{"root": tree, "session": newer}, map[string]any{"agent": true}))
+	require.NoError(t, open(map[string]any{"root": tree, "session": older, "focus": true}, nil))
 
-	f.h.WaitSlot(t, workspace, codeSlot, chatting(here))
+	assert.Equal(t, older+"/composer", nextFocus(t, c, editorSection, codeSlot))
+	f.restartPlugin(t, workspace)
+	f.scratch(t, workspace, tree)
+	f.h.WaitSlot(t, workspace, codeSlot, chatting(older))
+}
+
+func TestColumnFollowsTheSuccessor(t *testing.T) {
+	t.Parallel()
+	f := start(t, map[string]any{}, testutil.EchoPluginDirAs(t, codeManifest))
+	repo := newRepo(t)
+	workspace := f.workspace(t, repo)
+	old := f.newSession(t, workspace)
+	f.scratch(t, workspace, repo)
+	f.h.WaitSlot(t, workspace, codeSlot, chatting(old))
+	var next struct {
+		Session string `json:"session"`
+	}
+
+	require.NoError(t, f.run(t, workspace, "agents.handoff", map[string]any{"session": old}, &next))
+
+	require.NotEmpty(t, next.Session)
+	f.h.WaitSlot(t, workspace, codeSlot, chatting(next.Session))
+}
+
+func TestColumnWithoutSessionsOffersNew(t *testing.T) {
+	t.Parallel()
+	f := start(t, map[string]any{}, testutil.EchoPluginDirAs(t, codeManifest))
+	repo := newRepo(t)
+	workspace := f.workspace(t, repo)
+	f.sessionIn(t, workspace, f.sideTree(t, repo))
+
+	f.scratch(t, workspace, repo)
+
+	f.h.WaitSlot(t, workspace, codeSlot, func(n sdui.Node) bool {
+		empty := cardsOf(n, "empty")
+		return len(empty) == 1 && empty[0].Props["title"] == "No open session in main" && newLabel(newSessionLabel)(n) && len(cardsOf(n, "keys")) == 1
+	})
+}
+
+func TestWikiChatStillListsEverySession(t *testing.T) {
+	t.Parallel()
+	f := start(t, map[string]any{}, testutil.EchoPluginDirAs(t, wikiManifest))
+	repo := newRepo(t)
+	workspace := f.workspace(t, repo)
+	here := f.newSession(t, workspace)
+	other := f.sessionIn(t, workspace, f.sideTree(t, repo))
+	f.scratch(t, workspace, repo)
+
+	f.h.WaitSlot(t, workspace, wikiChatSlot, chatRows(t, other, here))
 }

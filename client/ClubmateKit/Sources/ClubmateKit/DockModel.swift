@@ -21,7 +21,7 @@ public enum DockModel {
     }
 
     public static func keys(_ plugins: [String]) -> [String: String] {
-        Dictionary(uniqueKeysWithValues: plugins.prefix(9).enumerated().map { ($1, "⌥⌘\($0 + 1)") })
+        Dictionary(uniqueKeysWithValues: plugins.prefix(9).enumerated().map { ($1, "⌘\($0 + 1)") })
     }
 
     public static func most(width: Double) -> Int {

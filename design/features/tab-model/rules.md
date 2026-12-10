@@ -1,6 +1,6 @@
 # Tab model — rules (Claude Design round 1 and final set, 8 Dec 2026)
 
-> **Replaced by `design/features/plugin-screens/rules.md` (10 Dec 2026; not built yet):** there are no tabs and no pad. Only the meaning of ⌥⌘⌫ (it ends the thing) and its sheets stay. Until the build lands, the app works as this file says.
+> **Replaced by `design/features/plugin-screens/rules.md` (10 Dec 2026):** there are no tabs and no pad. Only the meaning of ⌥⌘⌫ (it ends the thing) and its sheets stay.
 
 Mac only. Canvas "Clubmate · Session windows" ((private link), pages tm-r1, tm-final; chat (private link)). Concept, inventory of today's code and the user's rulings: `design/tab-model-brief/concept.md`; round 1, its notes and the Fable review: `design/tab-model-brief/r1/` (`notes.md`, `review-fable.md`); prompts `design/tab-model-brief/prompt-r1.md`, `prompt-final.md`.
 

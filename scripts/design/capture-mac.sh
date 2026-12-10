@@ -203,49 +203,44 @@ pass_dark() {
   return 0
 }
 
-pass_container() {
-  any_wanted WC-List-1280 WC-Main-1280 WC-Pad-1280 WC-Nvim-1280 || return 0
+pass_screens() {
+  any_wanted NT-Agents-1280 NT-Neovim-1280 NT-Hidden-1280 NT-Terminals-1280 || return 0
   relaunch "Kanagawa Wave" -AppleInterfaceStyle Dark || return 1
   focus_plugin agents agents.sidebar
   click "sessions#$RATE" 2
-  press 'cmd+opt+\'
-  wanted WC-List-1280 && snap WC-List-1280
-  press n v i m
-  press return
+  wanted NT-Agents-1280 && snap NT-Agents-1280
+  cm ui snapshot --workspace "$(ws)" --size 1280x800 --out "$DIR/raw/size" >/dev/null
+  press cmd+j
   sleep 5
   close_pickers
   cm command run editor-nvim.open path="$TREE/internal/notify/notify.go" line=40 >/dev/null
   sleep 2
-  press cmd+opt+t
-  sleep 3
-  wanted WC-Main-1280 && snap WC-Main-1280
-  if wanted WC-Pad-1280; then
-    press cmd+j
-    click "sessions#$MIGRATE" 2
-    press 'cmd+opt+\'
-    click "dock#editor-nvim" 2
-    click "worktrees#$TREE" 3
-    focus_plugin agents agents.sidebar
-    snap WC-Pad-1280
-    press cmd+j
+  wanted NT-Neovim-1280 && snap NT-Neovim-1280
+  if wanted NT-Hidden-1280; then
+    press ctrl+cmd+s
+    sleep 1
+    snap NT-Hidden-1280
+    press ctrl+cmd+s
   fi
-  if wanted WC-Nvim-1280; then
-    click "dock#editor-nvim" 2
-    snap WC-Nvim-1280
+  if wanted NT-Terminals-1280; then
+    press cmd+opt+t
+    sleep 3
+    snap NT-Terminals-1280
   fi
   return 0
 }
 
 pass_light() {
   local pid
-  any_wanted WC-Narrow-800 Agents-640 Backlog-640 Triggers-640 Graphs-640 Processes-640 x-Approval-Sheet || return 0
+  any_wanted NT-Narrow-800 Agents-640 Backlog-640 Triggers-640 Graphs-640 Processes-640 x-Approval-Sheet || return 0
   relaunch "Catppuccin Latte" -NSRequiresAquaSystemAppearance YES || return 1
-  if wanted WC-Narrow-800; then
+  if wanted NT-Narrow-800; then
     focus_plugin agents agents.sidebar
     click "sessions#$RATE" 2
-    press 'cmd+opt+\'
-    snap WC-Narrow-800 800x800
-    press cmd+w
+    press cmd+j
+    sleep 5
+    close_pickers
+    snap NT-Narrow-800 800x800
   fi
   if wanted Agents-640; then
     agents_card
@@ -332,7 +327,7 @@ capture_mac() {
   pass_dark || { mac_fail "dark pass"; return 1; }
   pass_light || { mac_fail "light pass"; return 1; }
   pass_settings || { mac_fail "settings pass"; return 1; }
-  pass_container || { mac_fail "container pass"; return 1; }
+  pass_screens || { mac_fail "screens pass"; return 1; }
   stop_instance
   trap - EXIT
   local b

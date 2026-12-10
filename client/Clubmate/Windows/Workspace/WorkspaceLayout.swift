@@ -10,6 +10,7 @@ struct WorkspaceLayout: View {
     @Binding var rowWidth: CGFloat
 
     @State private var sidebarLive: CGFloat = 0
+    @State private var lightsShown = false
 
     @Environment(AppModel.self) private var app
     @Environment(WindowRouter.self) private var windows
@@ -23,7 +24,8 @@ struct WorkspaceLayout: View {
         let side = app.settings.sidebarSide
         let sidebar = store.sidebarSlot
         let drawer = store.sidebarDrawer
-        let gap = gap
+        let gap = PaneGlass.gap
+        let corner = !sidebarLeads && !fullScreen && !(store.drawerOpen && sidebar != nil && side == .left)
         VStack(spacing: 0) {
             panes(sidebar: drawer ? nil : sidebar, side: side)
                 .padding(gap)
@@ -62,10 +64,13 @@ struct WorkspaceLayout: View {
                             .padding(voice.dictating ? .top : .bottom, theme.spacing.xl)
                     }
                 }
-            BottomBand(store: store, sidebarWidth: sidebarWidth, gap: gap, voice: voice)
+            BottomBand(store: store, sidebarWidth: sidebarWidth, gap: gap, voice: voice, showSidebar: showSidebar)
+        }
+        .overlay(alignment: .topLeading) {
+            if corner { CornerLights(shown: $lightsShown, showSidebar: showSidebar) }
         }
         .environment(\.paneGap, gap)
-        .background(lightsAlign(inDrawer: drawer && sidebar != nil && side == .left, gap: gap))
+        .background(lightsAlign(inDrawer: drawer && sidebar != nil && side == .left, corner: corner, gap: gap))
         .overlay(alignment: side == .left ? .leading : .trailing) {
             if drawer, let sidebar {
                 VStack(spacing: 0) {
@@ -118,27 +123,19 @@ struct WorkspaceLayout: View {
                     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { sidebarLive = $0 }
                     .transition(.move(edge: .leading).combined(with: .opacity))
             }
-            VStack(spacing: gap) {
-                TabBar(store: store, lights: !sidebarLeads && !fullScreen, showSidebar: showSidebar) { [session] note in session?.flash(note) }
-                LayoutView(store: store) { [session] note in session?.flash(note) }
-                    .environment(\.documentFind, mainFind)
-                    .modifier(PageFindKeys(store: store))
-                    .overlay(alignment: .top) {
-                        if let failure = store.failure { BannerLabel(text: failure, edge: .bottom) }
-                    }
-                    .frame(maxHeight: .infinity)
-            }
-            .frame(maxWidth: .infinity)
+            ScreenView(store: store)
+                .environment(\.documentFind, mainFind)
+                .modifier(PageFindKeys(store: store))
+                .overlay(alignment: .top) {
+                    if let failure = store.failure { BannerLabel(text: failure, edge: .bottom) }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             if let sidebar, side == .right {
                 SidebarPane(store: store, slot: sidebar, side: .right, hide: { [store] in Motion.disclose { store.toggleSidebar() } })
                     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { sidebarLive = $0 }
                     .transition(.move(edge: .trailing).combined(with: .opacity))
             }
         }
-    }
-
-    private var session: WorkspaceSession? {
-        app.sessions.existing(store.workspaceID)
     }
 
     private var showSidebar: (() -> Void)? {
@@ -151,17 +148,17 @@ struct WorkspaceLayout: View {
         return AgentsFocus(store: store, panes: panes, router: router, side: app.settings.sidebarSide, commands: app.commands)
     }
 
-    private var gap: CGFloat {
-        store.narrow ? 0 : PaneGlass.gap
-    }
-
     private var sidebarWidth: CGFloat {
         store.sidebarSlot != nil && !store.sidebarDrawer && sidebarLive > 0 ? sidebarLive : CGFloat(store.sidebarWidth ?? SidebarPane.defaultWidth)
     }
 
-    private func lightsAlign(inDrawer: Bool, gap: CGFloat) -> LightsAlign {
+    private func lightsAlign(inDrawer: Bool, corner: Bool, gap: CGFloat) -> LightsAlign {
+        if corner {
+            let place = CornerLights.align(gap: gap)
+            return LightsAlign(center: place.center, lead: place.lead, hidden: !lightsShown)
+        }
         if inDrawer { return LightsAlign(center: theme.header / 2, lead: 0) }
-        return LightsAlign(center: gap + (sidebarLeads ? theme.header : TabBar.height) / 2, lead: gap)
+        return LightsAlign(center: gap + theme.header / 2, lead: gap)
     }
 
     private var sidebarLeads: Bool {
@@ -192,6 +189,7 @@ private struct BottomBand: View {
     let sidebarWidth: CGFloat
     let gap: CGFloat
     let voice: VoiceController?
+    let showSidebar: (() -> Void)?
 
     @Environment(AppModel.self) private var app
     @Environment(WindowRouter.self) private var windows
@@ -208,6 +206,7 @@ private struct BottomBand: View {
             StatusBar(
                 voice: voice, connection: connection, usage: app.usage.usage, awake: app.awake,
                 whichKey: panes?.whichKey, note: panes?.note, mode: panes?.mode,
+                showSidebar: showSidebar, name: showSidebar == nil ? nil : name,
                 bell: store.sidebarSlot == nil,
                 needs: needsShown ? StatusLine.needs(sidebar: store.slot(AgentsSection.sidebarSlot)?.tree) : [],
                 needsCount: needsShown ? needYou : 0,
@@ -224,9 +223,7 @@ private struct BottomBand: View {
             } openSession: { [app, store] session, workspace in
                 app.revealSession(session, in: workspace.isEmpty ? store.workspaceID : workspace)
             } showNeed: { [store] row in
-                store.selectedSection = AgentsSection.id
-                store.pickRow(row.id, in: AgentsSection.id)
-                Task { _ = await store.send(UIEvent(workspaceId: store.workspaceID, slot: AgentsSection.sidebarSlot, nodeId: "sessions", action: "select", value: .string(row.id))) }
+                store.showNeedsRow(row.id)
             } keys: { [panes] in
                 panes?.keysShown.toggle()
             } slot: {
@@ -242,9 +239,15 @@ private struct BottomBand: View {
             Color.clear.frame(width: DockModel.folders, height: 1)
                 .folderList(FolderList(store.slot(AgentsSection.foldersSlot)?.tree), store: store, here: store.sidebarDrawer && store.sidebarSlot == nil)
         }
-        .background(store.narrow ? theme.surface1 : .clear, ignoresSafeAreaEdges: [])
-        .overlay(alignment: .top) {
-            theme.border.frame(height: 1).opacity(store.narrow ? 1 : 0)
+    }
+
+    private var name: StatusName? {
+        guard let activity = store.activity else { return nil }
+        switch ActivityID.kind(of: activity) {
+        case .session: return StatusName(icon: "bubble.left", text: store.title(of: activity))
+        case .nvim: return ActivityID.nvimRoot(of: activity).map { StatusName(icon: "arrow.triangle.branch", text: store.worktreeName($0)) }
+        case .terminal: return StatusName(icon: "apple.terminal", text: store.title(of: activity))
+        case .page: return nil
         }
     }
 
@@ -258,7 +261,7 @@ private struct BottomBand: View {
     }
 
     private var statusSlot: String {
-        "\(StatusLine.keysPlugin(place: store.place, picked: store.pickedPlugin, keysActivity: store.container.active.keysPart?.activity)).status"
+        "\(store.place == .sidebar ? store.screens.tree : store.front).status"
     }
 
     private var needYou: Int {
@@ -266,7 +269,7 @@ private struct BottomBand: View {
     }
 
     private var needsShown: Bool {
-        StatusLine.needsShown(sidebarOnScreen: store.sidebarSlot != nil, count: needYou)
+        StatusLine.needsShown(front: store.front, sidebarOnScreen: store.sidebarSlot != nil, count: needYou)
     }
 
     private var connection: ConnectionStatus {
@@ -290,15 +293,12 @@ private struct DockBand: View {
         Dock(
             plugins: store.dockPlugins,
             dock: store.dock,
-            picked: store.selectedSection,
+            picked: store.front,
             attention: Set(store.sectionNeeds.keys).union(needYou > 0 ? [AgentNotifier.section] : []),
             width: width,
             workspace: dockWorkspace,
             folders: FolderList(store.slot(AgentsSection.foldersSlot)?.tree).map { FolderButton(list: $0, store: store) },
-            pick: { [app, store] id in
-                guard let index = store.dockPlugins.firstIndex(where: { $0.id == id }) else { return }
-                app.sessions.existing(store.workspaceID)?.pickDock(index + 1, plugins: store.dockPlugins.map(\.id))
-            },
+            pick: { [store] id in store.pickDock(id) },
             update: { [store] in store.dock = $0 },
             switcher: { [windows, store] in windows.window(holding: store.workspaceID).map(windows.toggleSwitcher) }
         )
@@ -370,6 +370,6 @@ private struct PageFindKeys: ViewModifier {
     }
 
     private var keysSlot: String? {
-        store.container.active.keysPart.flatMap { $0.activity.flatMap(store.viewSlot(of:)) }
+        store.activity.flatMap(store.viewSlot(of:))
     }
 }

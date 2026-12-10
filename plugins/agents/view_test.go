@@ -1096,9 +1096,8 @@ func TestCodePanelHeaderAndStarters(t *testing.T) {
 	require.NoError(t, internalsdui.Validate(tree))
 
 	assert.Subset(t, texts(tree), []string{"New chat in docs/design-brief", starterNote})
-	row := tree.Children[0].Children[0].Children
-	assert.Equal(t, []string{"icon", "text", "spacer"}, []string{row[0].Type, row[1].Type, row[2].Type})
-	assert.Equal(t, []any{"circle", newSessionLabel}, []any{row[0].Props["name"], row[1].Props["text"]})
+	head := nodesOf(tree, "header")[0]
+	assert.Equal(t, []any{"circle", newSessionLabel}, []any{head.Props["icon"], head.Props["title"]})
 	assert.NotContains(t, texts(tree), "side")
 	assert.Empty(t, nodesOf(tree, "select"))
 	assert.Equal(t, "notify.go", nodesOf(tree, "badge")[0].Props["text"])
@@ -1125,7 +1124,7 @@ func TestCodePanelOnUnstartedGraphStep(t *testing.T) {
 	composer := nodesOf(tree, "composer")
 	require.Len(t, composer, 1)
 	assert.Equal(t, []any{true, "Reviewer runs as part of Review loop"}, []any{composer[0].Props["disabled"], composer[0].Props["placeholder"]})
-	assert.Equal(t, graphIcon, tree.Children[0].Children[0].Children[0].Props["name"])
+	assert.Equal(t, graphIcon, nodesOf(tree, "header")[0].Props["icon"])
 	assert.Equal(t, true, nodesOf(tree, "transcript")[0].Props["center"])
 	assert.Contains(t, texts(tree), "It starts on its own when Coder finishes its turn or stops with an error, and gets Coder's result. You can write here once it has run.")
 	tones := map[string]any{}

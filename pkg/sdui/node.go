@@ -35,6 +35,7 @@ type Item struct {
 	Faint    bool        `json:"faint,omitempty"`
 	Footer   string      `json:"footer,omitempty"`
 	Activity string      `json:"activity,omitempty"`
+	Dot      string      `json:"dot,omitempty"`
 }
 
 type ListCreate struct {
@@ -1013,6 +1014,14 @@ type HeaderBadge struct {
 	Action  string `json:"action,omitempty"`
 	Icon    string `json:"icon,omitempty"`
 	Help    string `json:"help,omitempty"`
+	Waits   bool   `json:"waits,omitempty"`
+}
+
+type HeaderSession struct {
+	ID    string `json:"id"`
+	Label string `json:"label"`
+	Icon  string `json:"icon,omitempty"`
+	Tone  string `json:"tone,omitempty"`
 }
 
 type HeaderDetail struct {
@@ -1040,18 +1049,21 @@ type HeaderDoc struct {
 }
 
 type HeaderProps struct {
-	Icon       string
-	Meta       string
-	Badges     []HeaderBadge
-	Status     string
-	StatusTone string
-	Segments   []string
-	Field      string
-	Error      string
-	Details    []HeaderDetail
-	Context    *HeaderContext
-	Docs       *HeaderDocs
-	Compact    bool
+	Icon           string
+	Meta           string
+	Badges         []HeaderBadge
+	Status         string
+	StatusTone     string
+	Segments       []string
+	Field          string
+	Error          string
+	Details        []HeaderDetail
+	Context        *HeaderContext
+	Docs           *HeaderDocs
+	Compact        bool
+	Sessions       []HeaderSession
+	SessionsAction string
+	SessionsNew    string
 }
 
 func Header(title string, p HeaderProps, actions ...Node) Node {
@@ -1077,6 +1089,11 @@ func Header(title string, p HeaderProps, actions ...Node) Node {
 	if p.Compact {
 		props["compact"] = true
 	}
+	if len(p.Sessions) > 0 {
+		props["sessions"] = p.Sessions
+	}
+	props = withOptional(props, "sessionsAction", p.SessionsAction)
+	props = withOptional(props, "sessionsNew", p.SessionsNew)
 	return Node{Type: "header", Props: props, Children: actions}
 }
 
@@ -1447,6 +1464,10 @@ func WithTone(n Node, tone string) Node {
 
 func WithIconOnly(n Node) Node {
 	return withProp(n, "iconOnly", true)
+}
+
+func WithRest(n Node) Node {
+	return withProp(n, "rest", true)
 }
 
 func WithKeyCap(n Node) Node {

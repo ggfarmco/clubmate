@@ -155,6 +155,9 @@ func (in *instance) keepLogs() {
 			}
 		}
 	}
+	if out, err := in.run("ui", "snapshot", "--out", kept); err != nil {
+		in.t.Logf("keep a snapshot: %v %s", err, out)
+	}
 	in.t.Logf("instance logs kept in %s", kept)
 }
 
@@ -413,6 +416,7 @@ func (in *instance) eventually(what string, ok func() bool) {
 type session struct {
 	ID       string `json:"id"`
 	Title    string `json:"title"`
+	Worktree string `json:"worktree"`
 	Status   string `json:"status"`
 	Finish   string `json:"finish"`
 	ListKey  string `json:"listKey"`
@@ -445,14 +449,14 @@ func (in *instance) show(id string) bool {
 	in.t.Helper()
 	shown := func() bool {
 		w := in.snapshot().main()
-		return w.partOf("agents:session/"+id) != nil || w.has(id+"/composer/0")
+		return w.screen() == "agents:session/"+id || w.has(id+"/composer/0")
 	}
 	in.eventually("the session has a row", func() bool { return shown() || in.snapshot().main().has("sessions#"+id) })
 	if shown() {
 		return false
 	}
 	in.pointer("click", "sessions#"+id)
-	in.eventually("the session shows in a part", shown)
+	in.eventually("the session shows", shown)
 	return true
 }
 
@@ -469,7 +473,7 @@ func (in *instance) focusIn(id string) {
 	})
 }
 
-var composerID = regexp.MustCompile(`^(agt_[0-9a-f]+)/composer/0$`)
+var composerID = regexp.MustCompile(`^(agt_[0-9a-f]+)/composer/\d+$`)
 
 func focusedSession(w *window) string {
 	if w == nil {

@@ -39,6 +39,8 @@ type app struct {
 	activityMu sync.Mutex
 	rootsMu    sync.Mutex
 	roots      map[string][]worktreeRoot
+	needsMu    sync.Mutex
+	needs      map[string]map[string]bool
 
 	reviewMu         sync.Mutex
 	reviews          map[string]*review
@@ -90,7 +92,7 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 	if _, err := h.Subscribe(ctx, themeTopic, themeSeq); err != nil {
 		return err
 	}
-	if _, err := h.Subscribe(ctx, contract.TopicWorkspaceCreated+","+gitChangedTopic, ready.Seq); err != nil {
+	if _, err := h.Subscribe(ctx, contract.TopicWorkspaceCreated+","+contract.TopicActivities+","+gitChangedTopic, ready.Seq); err != nil {
 		return err
 	}
 	if err := a.host.Init(ctx, h, ready.Seq); err != nil {
@@ -108,6 +110,13 @@ func (a *app) busEvent(ctx context.Context, h *pluginsdk.Host, _ string, ev plug
 			go a.publishActivities(ctx, h, p.Workspace)
 		}
 	}
+	if ev.Topic == contract.TopicActivities {
+		var p contract.Activities
+		if err := json.Unmarshal(ev.Payload, &p); err == nil && ev.Source == "plugin:"+agentsPlugin && p.Plugin == agentsPlugin && a.keepWaiting(p) {
+			go a.publishActivities(ctx, h, p.Workspace)
+		}
+		return
+	}
 	if ev.Topic == gitChangedTopic {
 		return
 	}
@@ -123,6 +132,7 @@ func (a *app) busEvent(ctx context.Context, h *pluginsdk.Host, _ string, ev plug
 			if err := json.Unmarshal(ev.Payload, &p); err == nil {
 				a.unwatch(ctx, h, p.Workspace)
 				a.forgetRoots(p.Workspace)
+				a.forgetWaiting(p.Workspace)
 			}
 		}
 		return

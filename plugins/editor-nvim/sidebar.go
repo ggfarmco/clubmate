@@ -8,6 +8,7 @@ import (
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
+	"clubmate/plugins/internal/gitrepo"
 	"clubmate/plugins/internal/tuihost"
 )
 
@@ -17,6 +18,7 @@ const (
 	exitedBadge   = "exited"
 	actQuit       = "quit"
 	clientQuit    = "quitNvim"
+	waitingDot    = "warning"
 )
 
 type sidebarGroup struct {
@@ -30,7 +32,7 @@ var sidebarGroups = []sidebarGroup{
 	{contract.StateNotStarted, "Not started"},
 }
 
-func sidebarView(list []contract.Activity) sdui.Node {
+func sidebarView(list []contract.Activity, waiting map[string]bool) sdui.Node {
 	var items []sdui.Item
 	for _, g := range sidebarGroups {
 		var rows []sdui.Item
@@ -39,6 +41,9 @@ func sidebarView(list []contract.Activity) sdui.Node {
 				continue
 			}
 			row := sdui.Item{ID: act.Root, Label: act.Title, Icon: act.Glyph, Activity: act.ID}
+			if waiting[gitrepo.Canonical(act.Root)] {
+				row.Dot = waitingDot
+			}
 			switch act.State {
 			case contract.StateExited:
 				row.Badge = exitedBadge
@@ -58,8 +63,8 @@ func sidebarView(list []contract.Activity) sdui.Node {
 	return sdui.List(worktreesNode, items, "")
 }
 
-func (a *app) renderSidebar(ctx context.Context, h *pluginsdk.Host, workspaceID string, list []contract.Activity) {
-	if _, err := h.Render(ctx, workspaceID, sidebarSlot, sidebarView(list)); err != nil {
+func (a *app) renderSidebar(ctx context.Context, h *pluginsdk.Host, workspaceID string, list []contract.Activity, waiting map[string]bool) {
+	if _, err := h.Render(ctx, workspaceID, sidebarSlot, sidebarView(list, waiting)); err != nil {
 		logError("sidebar", err)
 	}
 }

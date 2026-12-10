@@ -176,6 +176,12 @@ struct ListNodeView: View {
 
     private var picking: Bool { node.string("focus") != nil }
 
+    private var starting: Bool {
+        rowPicked != nil && rows.contains { $0.activity.map { ActivityID.kind(of: $0) != .page } == true }
+    }
+
+    private var current: String? { rowPicked?.shown(in: node.items()) ?? node.string("selected") }
+
     private var filter: SDUIListFilter? {
         guard let filter = node.listFilter(), filter.shown(rows: node.items().filter { !$0.section }.count) else { return nil }
         return filter
@@ -246,7 +252,7 @@ struct ListNodeView: View {
             .keyMonitor(active: focused, handle: handle)
             .reportsFocus(.list, focused, slot: sidebarSlot)
         }
-        .onChange(of: node.string("selected"), initial: true) { _, value in
+        .onChange(of: current, initial: true) { _, value in
             guard value != selected else { return }
             selected = value
             if let value { scroll?.scrollTo(value, anchor: .center) }
@@ -263,6 +269,7 @@ struct ListNodeView: View {
         .onChange(of: rows.map(\.id)) { clampCursor() }
         .onFocusPending(router, initial: true) {
             guard let routedSlot, router?.take(routedSlot) == true else { return }
+            if starting { cursor = selected ?? rows.first?.id }
             focused = true
         }
         .task(id: popover == nil) {
@@ -292,8 +299,9 @@ struct ListNodeView: View {
 
     private func listRow(_ item: SDUIItem) -> some View {
         let current: Bool = picking ? item.id == cursor : item.id == selected
+        let outlined = starting && focused && item.id == cursor
         let cap: String? = picking && focused && item.id == cursor && !item.disabled ? "↩" : nil
-        return ItemRow(item: item, selected: current, active: focused, faint: item.faint, tone: item.tone, keyCap: cap, badgeTone: item.tone) {
+        return ItemRow(item: item, selected: current, active: focused, cursor: outlined, faint: item.faint, tone: item.tone, keyCap: cap, badgeTone: item.tone) {
             focused = true
             cursor = item.id
             select(item.id)
@@ -301,7 +309,6 @@ struct ListNodeView: View {
             EmptyView()
         }
         .itemMenu(item.menu) { dispatch.choose($0, item: item.id, in: node) }
-        .modifier(RowDrag(activity: item.activity))
         .id(item.id)
     }
 
@@ -368,14 +375,14 @@ struct ListNodeView: View {
         switch TreeKeys.action(keyCode: event.keyCode, control: flags.contains(.control), command: flags.contains(.command), side: side, shift: flags.contains(.shift), option: flags.contains(.option)) {
         case .move(let delta):
             let ids = rows.map { TreeRow(id: $0.id, depth: 0, parent: nil, hasChildren: false, expanded: false) }
-            guard let id = TreeCursor.move(picking ? cursor : selected, by: delta, in: ids) else { return true }
-            if picking {
+            guard let id = TreeCursor.move(picking || starting ? cursor ?? selected : selected, by: delta, in: ids) else { return true }
+            if picking || starting {
                 cursor = id
             } else if id != selected {
                 select(id)
             }
             scroll?.scrollTo(id)
-        case .open where picking:
+        case .open where picking || starting:
             guard let cursor else { return true }
             select(cursor)
         case .open, .focusMain, .escape:
@@ -613,7 +620,6 @@ struct TreeNodeView: View {
                 }
             }
             .itemMenu(row.item.item.menu) { dispatch.choose($0, item: row.item.target, in: node) }
-            .modifier(RowDrag(activity: row.item.item.activity))
             .modifier(RowAdd(add: row.item.add, cursor: cursor) {
                 if let add = row.item.add { dispatch(node, .named(add.action, .string(row.id))) }
             })
@@ -718,20 +724,6 @@ struct TreeNodeView: View {
         case .last: dispatch(node, .named(TreeChord.lastAction, .null))
         case .composer: router?.requestMain(from: sidebarSlot ?? dispatch.slot)
         case .tree, nil: break
-        }
-    }
-}
-
-private struct RowDrag: ViewModifier {
-    let activity: String?
-
-    @Environment(\.sidebarRowDrag) private var drag
-
-    func body(content: Content) -> some View {
-        if let activity, let drag {
-            content.onDrag { drag(activity) }
-        } else {
-            content
         }
     }
 }
@@ -1040,6 +1032,12 @@ struct ItemRow<Leading: View>: View {
                     .padding(theme.spacing.badge)
                     .overlay(RoundedRectangle(cornerRadius: theme.radius.s).strokeBorder(theme.accent))
                     .fixedSize()
+            }
+            if let ink = theme.tone(item.dot) {
+                Circle()
+                    .fill(ink)
+                    .frame(width: 6, height: 6)
+                    .testNode(item.id + ".dot", role: "dot")
             }
         }
         .font(theme.ui)

@@ -82,54 +82,34 @@ struct StartupSkeleton: View {
             StartupFailure(message: failure)
                 .padding(theme.spacing.xxl)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        } else if !picked, let layout = record?.container?.active, !layout.parts.isEmpty {
-            container(layout)
         } else {
-            PaneSkeleton(kind: kind(main), slot: main)
+            PaneSkeleton(kind: mainKind, slot: main)
+                .clipShape(RoundedRectangle(cornerRadius: theme.radius.xl, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: theme.radius.xl, style: .continuous).strokeBorder(theme.border))
+                .padding(PaneGlass.gap)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-    }
-
-    private func container(_ layout: PartLayout) -> some View {
-        VStack(spacing: PaneGlass.gap) {
-            Capsule().fill(theme.hover).frame(height: TabBar.height)
-            GeometryReader { geo in
-                let rect = CGRect(origin: .zero, size: geo.size)
-                let frames = layout.frames(in: rect)
-                ForEach(layout.parts) { part in
-                    let frame = (frames[part.id] ?? rect).insetBy(dx: PaneGlass.gap / 4, dy: PaneGlass.gap / 4)
-                    PaneSkeleton(kind: skeleton(part.activity), slot: part.activity == layout.keysPart?.activity ? main : "part.\(part.id)")
-                        .frame(width: frame.width, height: frame.height, alignment: .top)
-                        .clipShape(RoundedRectangle(cornerRadius: theme.radius.xl, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: theme.radius.xl, style: .continuous).strokeBorder(theme.border))
-                        .offset(x: frame.minX, y: frame.minY)
-                }
-            }
-        }
-        .padding(PaneGlass.gap)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-
-    private func skeleton(_ activity: String?) -> PaneKind {
-        guard let activity else { return .unknown }
-        return [.nvim, .terminal].contains(ActivityID.kind(of: activity)) ? .terminal : kind("\(ActivityID.plugin(of: activity)).main")
-    }
-
-    private var picked: Bool {
-        selected != nil
     }
 
     private var section: String? {
         selected ?? record?.selected
     }
 
-    private var keysActivity: String? {
-        picked ? nil : record?.container?.active.keysPart?.activity
+    private var front: String? {
+        selected ?? record?.screens?.front ?? record?.selected
+    }
+
+    private var activity: String? {
+        front.flatMap { record?.screens?.shown[$0] }
+    }
+
+    private var mainKind: PaneKind {
+        if let activity, [.nvim, .terminal].contains(ActivityID.kind(of: activity)) { return .terminal }
+        return kind(main)
     }
 
     private var main: String {
-        guard let keysActivity else { return "\(selected ?? section ?? "").main" }
-        return "\(ActivityID.plugin(of: keysActivity)).main"
+        "\(front ?? "").main"
     }
 
     private var sidebar: Bool {

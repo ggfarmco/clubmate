@@ -90,7 +90,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
 @MainActor
 private final class CloseKeyOwner {
-    static let terminalTitle = "Close Part"
+    static let paneTitle = "Close Pane"
     static let windowTitle = "Close Window"
 
     private var pending = false
@@ -130,7 +130,7 @@ private final class CloseKeyOwner {
         for item in NSApp.mainMenu?.items.compactMap(\.submenu).flatMap(\.items) ?? [] where item.keyEquivalentModifierMask == .command {
             if item.action == #selector(NSWindow.performClose(_:)), item.keyEquivalent == "w" {
                 item.keyEquivalent = ""
-            } else if [Self.terminalTitle, Self.windowTitle].contains(item.title), item.keyEquivalent != "w" {
+            } else if [Self.paneTitle, Self.windowTitle].contains(item.title), item.keyEquivalent != "w" {
                 item.keyEquivalent = "w"
             }
         }
@@ -144,7 +144,6 @@ private struct WorkspaceCommands: Commands {
 
     @FocusedValue(\.workspaceSession) private var session
     @FocusedValue(\.workspaceWindowID) private var windowID
-    @FocusedValue(\.focusedPane) private var focusedPane
 
     private var store: WorkspaceUIStore? {
         session?.store
@@ -221,11 +220,15 @@ private struct WorkspaceCommands: Commands {
             Button("Remove Workspace…") { active.map(actions.remove) }
                 .disabled(active == nil || activeIsHome)
             Divider()
-            Button(endTitle) { closeSession() }
-            .keyboardShortcut(AppShortcuts.closeSession)
-            .disabled(store == nil)
-            Button(session != nil ? CloseKeyOwner.terminalTitle : CloseKeyOwner.windowTitle) { closeTerminal() }
+            Button(ending?.title ?? "Close Session") { [session, ending] in ending.map { session?.end($0) } }
+                .keyboardShortcut(AppShortcuts.closeSession)
+                .disabled(ending == nil)
+            Button(session != nil ? CloseKeyOwner.paneTitle : CloseKeyOwner.windowTitle) { closePane() }
                 .keyboardShortcut(AppShortcuts.close)
+            if session != nil {
+                Button(CloseKeyOwner.windowTitle) { NSApp.keyWindow?.performClose(nil) }
+                    .keyboardShortcut(AppShortcuts.closeWindow)
+            }
         }
         CommandGroup(replacing: .printItem) {}
         CommandGroup(before: .toolbar) {
@@ -238,49 +241,15 @@ private struct WorkspaceCommands: Commands {
             Button("Toggle Sidebar") { Motion.disclose { store?.toggleSidebar() } }
                 .keyboardShortcut(AppShortcuts.toggleSidebar)
                 .disabled(store == nil)
-            Button("Scratch Pad") { session?.togglePad() }
+            Button("Session and Its nvim") { store?.toggleCode() }
                 .keyboardShortcut(AppShortcuts.scratch)
                 .disabled(store == nil)
             Divider()
-            Button("New Tab") { session?.container(ContainerRules.newTab) }
-                .keyboardShortcut(AppShortcuts.newTab)
-                .disabled(store == nil)
-            Button("Close Tab") { session?.closeTab() }
-                .keyboardShortcut(AppShortcuts.closeTab)
-                .disabled(store == nil)
-            Button("Previous Tab") { session?.container { ContainerRules.stepTab($0, by: -1) } }
-                .keyboardShortcut(AppShortcuts.previousTab)
-                .disabled(store == nil)
-            Button("Next Tab") { session?.container { ContainerRules.stepTab($0, by: 1) } }
-                .keyboardShortcut(AppShortcuts.nextTab)
-                .disabled(store == nil)
-            Menu("Go to Tab") {
-                ForEach(1..<10, id: \.self) { index in
-                    Button(index == 9 ? "Last Tab" : "Tab \(index)") { session?.goToTab(index) }
-                        .keyboardShortcut(AppShortcuts.goToTab, key: AppShortcuts.goToTab(index))
-                        .disabled(store == nil)
-                }
-            }
-            Button("Split Right") { session?.container { ContainerRules.split($0, .right) } }
-                .keyboardShortcut(AppShortcuts.splitRight)
-                .disabled(store == nil)
-            Button("Split Down") { session?.container { ContainerRules.split($0, .down) } }
-                .keyboardShortcut(AppShortcuts.splitDown)
-                .disabled(store == nil)
-            Button("Zoom Part") { session?.container(ContainerRules.zoom) }
-                .keyboardShortcut(AppShortcuts.zoom)
-                .disabled(store == nil || store?.narrow == true)
-            Button("Part on the Left") { session?.walk(.left) }
+            Button("Pane on the Left") { store?.walk(-1, side: app.settings.sidebarSide) }
                 .keyboardShortcut(AppShortcuts.paneLeft)
                 .disabled(store == nil)
-            Button("Part on the Right") { session?.walk(.right) }
+            Button("Pane on the Right") { store?.walk(1, side: app.settings.sidebarSide) }
                 .keyboardShortcut(AppShortcuts.paneRight)
-                .disabled(store == nil)
-            Button("Part Above") { session?.walk(.up) }
-                .keyboardShortcut(AppShortcuts.partUp)
-                .disabled(store == nil)
-            Button("Part Below") { session?.walk(.down) }
-                .keyboardShortcut(AppShortcuts.partDown)
                 .disabled(store == nil)
             Divider()
             Button("Terminal") { session?.toggleTerminal() }
@@ -378,9 +347,9 @@ private struct WorkspaceCommands: Commands {
     private func newItem() {
         guard store != nil else { return actions.newHomeTerminal(in: windowID) }
         guard let session, let store else { return }
-        let target = ShellRules.newTarget(place: store.place, picked: store.pickedPlugin)
+        let target = ShellRules.newTarget(place: store.place, picked: store.screens.tree)
         guard target == .session else { return session.run(.new(target, commands: app.commands)) }
-        let args: JSONValue = store.container.active.keysPart?.activity.flatMap(store.root(of:)).map { .object(["worktree": .string($0)]) } ?? .null
+        let args: JSONValue = store.activity.flatMap(store.root(of:)).map { .object(["worktree": .string($0)]) } ?? .null
         session.runNew(.new(section: AgentsSection.id, commands: app.commands, args: args))
     }
 
@@ -389,42 +358,16 @@ private struct WorkspaceCommands: Commands {
         windows.closeWorkspace(active, in: windowID)
     }
 
-    private var endTitle: String {
-        switch store?.container.active.keysPart?.activity.map(ActivityID.kind(of:)) {
-        case .nvim: "Quit nvim"
-        case .terminal: "Close Terminal"
-        case .page: "Close Page"
-        default: "Close Session"
-        }
+    private var ending: WorkspaceSession.Ending? {
+        session?.ending(commands: app.commands)
     }
 
-    private func closeSession() {
-        guard let session, let store else { return }
-        let activity = store.container.active.keysPart?.activity
-        switch activity.map(ActivityID.kind(of:)) {
-        case .session:
-            let inAside = focusedPane == AgentsSection.asideSlot || PaneMarker.holds(AgentsSection.asideSlot, NSApp.keyWindow?.firstResponder)
-            if inAside, let aside = AgentsSection.close(sidebar: nil, aside: store.slot(AgentsSection.asideSlot)?.tree, inAside: true, commands: app.commands) { return session.closeAgent(aside) }
-            guard app.commands.contains(where: { $0.id == AgentsSection.closeCommand }) else { return }
-            session.endPart()
-        case .page:
-            if let close = CommandInvocation.close(section: activity.map(ActivityID.plugin(of:)), main: store.keysTree, commands: app.commands) { return session.run(close) }
-            session.endPart()
-        default:
-            session.endPart()
-        }
-    }
-
-    private func closeTerminal() {
+    private func closePane() {
         guard let session else {
             NSApp.keyWindow?.performClose(nil)
             return
         }
-        if let store = session.store, store.asideShown, PaneMarker.holds(AgentsSection.asideSlot, NSApp.keyWindow?.firstResponder) {
-            store.hideAside()
-            return
-        }
-        _ = session.closeKey()
+        session.closeKey()
     }
 
     private func showAbout() {
@@ -458,7 +401,7 @@ private struct WorkspaceCommands: Commands {
 }
 
 extension WorkspaceUIStore {
-    var keysTree: SDUINode? {
-        container.active.keysPart?.activity.flatMap(viewSlot(of:)).flatMap { slot($0)?.tree }
+    var mainTree: SDUINode? {
+        activity.flatMap(viewSlot(of:)).flatMap { slot($0)?.tree }
     }
 }

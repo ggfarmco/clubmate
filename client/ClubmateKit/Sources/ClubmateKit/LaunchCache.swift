@@ -61,7 +61,7 @@ public struct LaunchRecord: Codable, Equatable, Sendable {
     public var chatHidden: [String: Bool] = [:]
     public var sidebarWidth: Double?
     public var chatWidth: Double?
-    public var container: Container?
+    public var screens: Screens?
     public var dock: DockState?
 
     public init() {}
@@ -77,7 +77,7 @@ public struct LaunchRecord: Codable, Equatable, Sendable {
     }
 
     public func chatShown(in section: String) -> Bool {
-        kinds[ChatColumn.slot(for: section)] != nil && chatHidden[section] == false
+        kinds[ChatColumn.slot(for: section)] != nil && chatHidden[section] ?? ChatColumn.hiddenAtFirst(section) == false
     }
 
     public func kind(_ slot: String) -> PaneKind {

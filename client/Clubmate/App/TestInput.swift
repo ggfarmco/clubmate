@@ -220,20 +220,14 @@ final class TestDraggingInfo: NSObject, NSDraggingInfo {
     var draggingSource: Any? { nil }
 
     @MainActor
-    init(window: NSWindow, location: NSPoint, urls: [URL], activity: String? = nil, part: String? = nil) {
+    init(window: NSWindow, location: NSPoint, urls: [URL]) {
         let pasteboard = NSPasteboard(name: NSPasteboard.Name("clubmate.test.drop.\(UUID().uuidString)"))
         pasteboard.clearContents()
-        if let part {
-            pasteboard.setData(Data(part.utf8), forType: PartDrag.type)
-        } else if let activity {
-            pasteboard.setData(Data(activity.utf8), forType: ActivityDrag.type)
-        } else {
-            pasteboard.writeObjects(urls as [NSURL])
-        }
+        pasteboard.writeObjects(urls as [NSURL])
         draggingDestinationWindow = window
         draggingLocation = location
         draggingPasteboard = pasteboard
-        numberOfValidItemsForDrop = activity == nil && part == nil ? urls.count : 1
+        numberOfValidItemsForDrop = urls.count
     }
 
     func slideDraggedImage(to screenPoint: NSPoint) {}

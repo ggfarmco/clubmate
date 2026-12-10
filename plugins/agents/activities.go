@@ -52,12 +52,18 @@ func (a *app) sessionActivities(workspaceID string) []contract.Activity {
 	slices.SortStableFunc(recs, func(x, y record) int { return y.UpdatedAt.Compare(x.UpdatedAt) })
 	out := make([]contract.Activity, 0, len(recs)+1)
 	for _, rec := range recs {
+		state := sessionState(rec)
 		out = append(out, contract.Activity{
 			ID: sessionActivityID(rec.ID), Kind: contract.ActivitySession, Title: cmp.Or(firstLine(rec.Title), newSessionLabel),
-			Model: agentModels[rec.Agent], Root: rec.Worktree, State: sessionState(rec), Word: wordSession,
+			Model: agentModels[rec.Agent], Root: rec.Worktree, State: state, Word: wordSession, Ask: state == contract.StateNeedsYou && a.asksOnPage(rec.ID),
 		})
 	}
 	return out
+}
+
+func (a *app) asksOnPage(sid string) bool {
+	s := a.session(sid)
+	return s != nil && len(s.askWaiting()) > 0
 }
 
 func (a *app) suggestCommand(_ context.Context, cmd pluginsdk.CommandRun, args pluginsdk.SuggestArgs) (any, error) {

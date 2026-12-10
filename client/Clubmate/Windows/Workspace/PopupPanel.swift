@@ -96,8 +96,8 @@ private struct SlotPopup: ViewModifier {
     }
 
     private func returnFocus() {
-        guard !responder.restore(), let section = session.store?.mainSection else { return }
-        router?.request("\(section).main")
+        guard !responder.restore(), let store = session.store else { return }
+        store.focusPlace()
     }
 
     private var host: PopupWindowHost {

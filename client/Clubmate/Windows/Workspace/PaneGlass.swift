@@ -68,6 +68,7 @@ enum WindowGround {
 struct LightsAlign: NSViewRepresentable {
     let center: CGFloat
     let lead: CGFloat
+    var hidden = false
 
     func makeNSView(context: Context) -> LightsAlignView {
         LightsAlignView()
@@ -76,6 +77,7 @@ struct LightsAlign: NSViewRepresentable {
     func updateNSView(_ view: LightsAlignView, context: Context) {
         view.center = center
         view.lead = lead
+        view.lightsHidden = hidden
     }
 }
 
@@ -86,6 +88,10 @@ final class LightsAlignView: NSView {
 
     var lead: CGFloat = 0 {
         didSet { if lead != oldValue { align() } }
+    }
+
+    var lightsHidden = false {
+        didSet { if lightsHidden != oldValue { align() } }
     }
 
     private var watched: [ObjectIdentifier: NSButton] = [:]
@@ -139,6 +145,7 @@ final class LightsAlignView: NSView {
     private func restore() {
         for (id, button) in watched {
             if let origin = base[id], placed[id] == button.frame.origin { button.setFrameOrigin(origin) }
+            button.alphaValue = 1
         }
         base = [:]
         placed = [:]
@@ -154,6 +161,8 @@ final class LightsAlignView: NSView {
                 button.postsFrameChangedNotifications = true
                 NotificationCenter.default.addObserver(self, selector: #selector(changed), name: NSView.frameDidChangeNotification, object: button)
             }
+            let alpha: CGFloat = lightsHidden ? 0 : 1
+            if button.alphaValue != alpha { button.alphaValue = alpha }
             if placed[id] != button.frame.origin { base[id] = button.frame.origin }
             guard let origin = base[id] else { continue }
             let half = button.frame.height / 2

@@ -34,8 +34,9 @@ public struct Activity: Codable, Sendable, Equatable, Identifiable {
     public let root: String?
     public let state: ActivityState
     public let word: String
+    public let ask: Bool
 
-    public init(id: String, kind: ActivityKind, title: String, glyph: String? = nil, model: String? = nil, root: String? = nil, state: ActivityState = .running, word: String = "") {
+    public init(id: String, kind: ActivityKind, title: String, glyph: String? = nil, model: String? = nil, root: String? = nil, state: ActivityState = .running, word: String = "", ask: Bool = false) {
         self.id = id
         self.kind = kind
         self.title = title
@@ -44,6 +45,7 @@ public struct Activity: Codable, Sendable, Equatable, Identifiable {
         self.root = root
         self.state = state
         self.word = word
+        self.ask = ask
     }
 
     public init(from decoder: any Decoder) throws {
@@ -56,6 +58,7 @@ public struct Activity: Codable, Sendable, Equatable, Identifiable {
         root = try container.decodeIfPresent(String.self, forKey: .root)
         state = try container.decodeIfPresent(ActivityState.self, forKey: .state) ?? .running
         word = try container.decodeIfPresent(String.self, forKey: .word) ?? ""
+        ask = try container.decodeIfPresent(Bool.self, forKey: .ask) ?? false
     }
 }
 

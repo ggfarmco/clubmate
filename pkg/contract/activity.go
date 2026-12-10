@@ -30,6 +30,7 @@ type Activity struct {
 	Root  string `json:"root,omitempty"`
 	State string `json:"state"`
 	Word  string `json:"word"`
+	Ask   bool   `json:"ask,omitempty"`
 }
 
 type Activities struct {

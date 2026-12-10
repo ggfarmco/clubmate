@@ -6,6 +6,8 @@ import ClubmateKit
 @MainActor
 final class SurfaceDeck {
     weak var panes: PaneFocus?
+    var takesKeys: (@MainActor (String) -> Bool)?
+    var focusSerial: (@MainActor () -> Int)?
     private var hosts: [UUID: Host] = [:]
     private var views: [String: TerminalSurfaceView] = [:]
     private var slots: [String: String] = [:]
@@ -22,7 +24,7 @@ final class SurfaceDeck {
     func container(for host: UUID) -> SurfaceDeckView {
         if let existing = hosts[host] { return existing.container }
         let container = SurfaceDeckView()
-        container.onWindowChange = { [weak self] in self?.apply(focus: self?.hosts[host]?.claim?.session) }
+        container.onWindowChange = { [weak self] in self?.shown(self?.hosts[host]?.claim?.session) }
         hosts[host] = Host(container: container)
         return container
     }
@@ -34,13 +36,19 @@ final class SurfaceDeck {
         placements += 1
         hosts[host]?.claim = SurfaceClaim(host: host, session: sessionID, order: placements)
         if views[sessionID] == nil { mount(sessionID) }
-        apply(focus: sessionID)
+        shown(sessionID)
+    }
+
+    private func shown(_ sessionID: String?) {
+        guard let sessionID, sessionID != wanted, let slot = slots[sessionID], takesKeys?(slot) == false else { return apply(focus: sessionID) }
+        apply(focus: nil)
     }
 
     func remove(_ sessionID: String, from host: UUID) {
         guard let removed = hosts[host], removed.claim.map({ $0.session == sessionID }) ?? true else { return }
         hosts[host] = nil
         removed.container.onWindowChange = nil
+        if wanted == sessionID, !claimed(sessionID) { wanted = nil }
         apply(focus: nil)
     }
 
@@ -100,6 +108,7 @@ final class SurfaceDeck {
         view.onClose = { [weak self] in self?.childExited(sessionID, closing: true) }
         view.onChildExited = { [weak self] in self?.childExited(sessionID, closing: false) }
         view.onFocus = { [weak self] focused in self?.panes?.report(.terminal, from: "terminal:" + sessionID, slot: self?.slots[sessionID], focused: focused) }
+        view.focusSerial = { [weak self] in self?.focusSerial?() ?? 0 }
         view.autoresizingMask = [.width, .height]
         view.setVisible(false)
         views[sessionID] = view

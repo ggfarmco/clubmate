@@ -122,7 +122,9 @@ public enum AgentsSection {
     }
 
     public static func shownSession(_ tree: SDUINode?) -> String? {
-        (tree?.firstNode(type: "header")?.headerCorner?.id ?? tree?.firstNode(type: "composer")?.id).map { String($0.prefix { $0 != "/" }) }
+        [tree?.firstNode(type: "header")?.headerCorner?.id, tree?.firstNode(type: "composer")?.id]
+            .compactMap { $0.map { String($0.prefix { $0 != "/" }) } }
+            .first(where: isSession)
     }
 
     public static func hideAside(_ tree: SDUINode?, workspace: String) -> UIEvent? {
@@ -169,10 +171,6 @@ public enum AgentsSection {
         guard let group = found else { return home }
         let path = String(group.dropFirst(prefix.count))
         return path.hasPrefix("/") ? path : nil
-    }
-
-    public static func columnSession(_ column: SDUINode?) -> String? {
-        column?.firstNode(type: "composer")?.id.map { String($0.prefix { $0 != "/" }) }
     }
 
     public static func title(of session: String, sidebar: SDUINode?) -> String? {

@@ -22,8 +22,7 @@ final class ShortcutsTests: XCTestCase {
         XCTAssertEqual(AppShortcuts.paneLeft.keys, ["cmd+opt+left"])
         XCTAssertEqual(AppShortcuts.paneRight.keys, ["cmd+opt+right"])
         XCTAssertEqual(AppShortcuts.keys.keys, ["cmd+/"])
-        XCTAssertEqual(AppShortcuts.dockSlot.labels, ["⌥⌘1…⌥⌘9"])
-        XCTAssertEqual(AppShortcuts.goToTab.labels, ["⌘1…⌘9"])
+        XCTAssertEqual(AppShortcuts.dockSlot.labels, ["⌘1…⌘9"])
         let sessionKeys = [AppShortcuts.nextSession, AppShortcuts.previousSession, AppShortcuts.jumpSession, AppShortcuts.nextNeeds, AppShortcuts.previousNeeds, AppShortcuts.openItems]
         XCTAssertEqual(sessionKeys.map(\.when), Array(repeating: "", count: sessionKeys.count))
     }

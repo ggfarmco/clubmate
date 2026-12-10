@@ -93,7 +93,7 @@ var (
 	itemFields = map[string]propCheck{
 		"id": uniqueItemID, "label": isString, "detail": isString, "icon": isString, "badge": isString, "menu": listOf(menuEntryCheck),
 		"truncate": oneOf(truncates), "tone": oneOf(badgeTones), "shortcut": shortcutCheck, "caption": isString, "section": isBool,
-		"disabled": isBool, "faint": isBool, "footer": isString, "activity": isString,
+		"disabled": isBool, "faint": isBool, "footer": isString, "activity": isString, "dot": oneOf(badgeTones),
 	}
 	itemRequired = []string{"id", "label"}
 
@@ -251,7 +251,7 @@ var (
 		},
 		"button": {
 			required:    []string{"label"},
-			props:       map[string]propCheck{"label": isString, "icon": isString, "confirm": isString, "confirmMessage": isString, "action": actionCheck, "variant": oneOf(variants), "disabled": isBool, "shortcut": shortcutCheck, "hint": isString, "loading": isString, "iconOnly": isBool, "keyCap": isBool, "fill": isBool, "clientAction": oneOf(clientActions), "copy": isString, "overflow": isBool, "withForm": isBool, "pill": isBool, "corner": isBool, "detail": isString, "detailTone": oneOf(badgeTones), "open": isBool, "cursorOf": isString, "yieldsToText": isBool, "opens": oneOf(buttonOpens)},
+			props:       map[string]propCheck{"label": isString, "icon": isString, "confirm": isString, "confirmMessage": isString, "action": actionCheck, "variant": oneOf(variants), "disabled": isBool, "shortcut": shortcutCheck, "hint": isString, "loading": isString, "iconOnly": isBool, "keyCap": isBool, "fill": isBool, "clientAction": oneOf(clientActions), "copy": isString, "overflow": isBool, "withForm": isBool, "pill": isBool, "corner": isBool, "detail": isString, "detailTone": oneOf(badgeTones), "open": isBool, "cursorOf": isString, "yieldsToText": isBool, "opens": oneOf(buttonOpens), "rest": isBool},
 			children:    childRule{min: 0, max: 1, only: []string{"form"}},
 			interactive: true,
 		},
@@ -289,8 +289,9 @@ var (
 				"title": isString, "icon": isString, "meta": isString, "badges": listOf(headerBadgeCheck),
 				"status": oneOf(sessionStatuses), "statusTone": oneOf(badgeTones), "segments": listOf(isString),
 				"field": nonEmptyString, "error": isString, "inline": isBool,
-				"details": listOf(objectCheck([]string{"label", "value"}, map[string]propCheck{"label": isString, "value": isString})),
-				"compact": isBool,
+				"details":  listOf(objectCheck([]string{"label", "value"}, map[string]propCheck{"label": isString, "value": isString})),
+				"compact":  isBool,
+				"sessions": listOf(objectCheck([]string{"id", "label"}, map[string]propCheck{"id": nonEmptyString, "label": isString, "icon": isString, "tone": oneOf(badgeTones)})), "sessionsAction": actionCheck, "sessionsNew": actionCheck,
 				"docs": objectCheck([]string{"id", "action", "label", "items"}, map[string]propCheck{
 					"id": nonEmptyString, "action": actionCheck, "label": isString, "help": isString,
 					"items": listOf(objectCheck([]string{"label", "value"}, map[string]propCheck{"label": isString, "value": isString, "help": isString})),
@@ -933,7 +934,7 @@ func itemCheck(c *validator, v any) error {
 }
 
 func headerBadgeCheck(c *validator, v any) error {
-	return objectCheck([]string{"text"}, map[string]propCheck{"text": isString, "tone": oneOf(badgeTones), "outline": isBool, "id": isString, "action": isString, "icon": isString, "help": isString})(c, v)
+	return objectCheck([]string{"text"}, map[string]propCheck{"text": isString, "tone": oneOf(badgeTones), "outline": isBool, "id": isString, "action": isString, "icon": isString, "help": isString, "waits": isBool})(c, v)
 }
 
 func reposSegmentCheck(c *validator, v any) error {

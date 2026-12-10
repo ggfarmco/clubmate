@@ -55,7 +55,7 @@ func TestOfferCardRunsOnReturn(t *testing.T) {
 	})
 }
 
-func TestOfferCardsOpenNvimAndTerminalInParts(t *testing.T) {
+func TestOfferCardsOpenNvimAndTerminal(t *testing.T) {
 	in := start(t, "macui-offer-views", "")
 	side := in.worktree(in.repo, "side", "2026-11-03T10:00:00")
 	file := filepath.Join(side, "notes.txt")
@@ -80,10 +80,7 @@ func TestOfferCardsOpenNvimAndTerminalInParts(t *testing.T) {
 
 	offer(1, "editor_open", "Open notes.txt", map[string]any{"root": side, "path": file, "exists": true})
 
-	in.eventually("the worktree's nvim opens at the right of the offering session", func() bool {
-		w := in.snapshot().main()
-		return w.surfaceIn(w.partOf("editor-nvim:"+side)) != nil && w.hasPrefix(sid+"/composer")
-	})
+	in.eventually("the worktree's nvim opens on the Neovim screen", in.nvimHasKeys(side))
 	var nvims []struct {
 		Root    string `json:"root"`
 		Session string `json:"session"`
@@ -94,10 +91,8 @@ func TestOfferCardsOpenNvimAndTerminalInParts(t *testing.T) {
 	before := in.terminalList()
 	in.cm("command", "run", "terminals.new", "root="+side)
 	made := in.terminalAdded(before)
+	in.key("cmd+1")
 	offer(2, "terminal_new", "Show the terminal", map[string]any{"root": side, "terminal": made.ID})
 
-	in.eventually("the offered terminal shows in the part with the keys", func() bool {
-		k := in.snapshot().main().keysPart()
-		return k != nil && k.Label == "terminals:"+made.ID
-	})
+	in.eventually("the offered terminal shows on Terminals", func() bool { return in.shows("terminals:" + made.ID) })
 }

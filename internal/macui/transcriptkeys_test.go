@@ -2,7 +2,6 @@ package macui_test
 
 import (
 	"os/exec"
-	"slices"
 	"strings"
 	"testing"
 
@@ -65,10 +64,7 @@ func TestTranscriptBlockKeys(t *testing.T) {
 		in.key("g")
 		in.eventually("the which-key line offers f", func() bool { return strings.Contains(in.statusBar("statusbar.hints"), "f file") })
 		require.Contains(t, in.key("f"), "monitor")
-		in.eventually("an nvim part draws its nvim", func() bool {
-			w := in.snapshot().main()
-			return slices.ContainsFunc(w.parts(), func(p element) bool { return strings.HasPrefix(p.Label, "editor-nvim:") && w.surfaceIn(&p) != nil })
-		})
+		in.eventually("the Neovim screen has the keys", in.nvimHasKeys(in.repo))
 	})
 }
 
@@ -85,7 +81,7 @@ func TestAsideKeyOnANonAnswerBlockAsksAboutTheLastAnswer(t *testing.T) {
 	before := in.sessions()
 	assert.Contains(t, in.key("cmd+\\"), "monitor")
 	aside := in.added(before).ID
-	in.eventually("the aside opens beside", func() bool { return in.snapshot().main().has(aside + "/asideClose") })
+	in.eventually("the aside opens beside", func() bool { return in.snapshot().main().has(aside + "/sendBackButton") })
 }
 
 func TestBareDigitAnswersTheCardFromTheTranscript(t *testing.T) {

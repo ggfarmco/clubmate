@@ -420,10 +420,12 @@ struct HeaderNodeView: View {
     @ViewBuilder var body: some View {
         if node.bool("compact") != true {
             full
-        } else if place == .bar || place == .tag {
-            SessionHeaderRow(node: node)
-        } else if place == .inline {
-            full
+        } else {
+            switch place {
+            case .inline: full
+            case .hoisted: EmptyView()
+            case .resting, .tag: SessionHeaderRow(node: node)
+            }
         }
     }
 

@@ -9,6 +9,7 @@ final class TerminalSurfaceView: NSView {
     var onClose: (() -> Void)?
     var onChildExited: (() -> Void)?
     var onFocus: ((Bool) -> Void)?
+    var focusSerial: (() -> Int)?
 
     nonisolated(unsafe) private(set) var surface: ghostty_surface_t?
     nonisolated(unsafe) private var cStrings: [UnsafeMutablePointer<CChar>] = []
@@ -20,6 +21,7 @@ final class TerminalSurfaceView: NSView {
     private var keyTextAccumulator: [String]?
     private var focusAttempts = 0
     private var focusHeld = 0
+    private var focusedFor: Int?
 
     init(sessionID: String) {
         self.sessionID = sessionID
@@ -81,6 +83,7 @@ final class TerminalSurfaceView: NSView {
     func focus() {
         focusAttempts = 0
         focusHeld = 0
+        focusedFor = focusSerial?()
         retryFocus()
     }
 
@@ -207,7 +210,7 @@ final class TerminalSurfaceView: NSView {
     }
 
     private func retryFocus() {
-        guard !destroyed, visible, let window else { return }
+        guard !destroyed, visible, let window, focusSerial?() == focusedFor else { return }
         if window.firstResponder !== self { window.makeFirstResponder(self) }
         updateFocus()
         focusHeld = window.firstResponder === self ? focusHeld + 1 : 0

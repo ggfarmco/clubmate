@@ -51,7 +51,7 @@
     "sections": [{"id": "agents", "suggest": true, "title": "Agents", "icon": "sparkles", "order": 25, "opensFirst": true, "slots": ["sheet", "aside", "folders"], "views": true}, {"id": "agents.graphs", "title": "Graphs", "icon": "point.3.connected.trianglepath.dotted", "order": 37, "rail": false}, {"id": "agents.gates", "title": "Gates", "icon": "checkmark.shield", "order": 38, "rail": false}],
     "views": [{"slot": "editor-nvim.chat"}, {"slot": "wiki.chat"}, {"slot": "agents.settings"}],
     "commands": [
-      {"id": "agents.suggest", "title": "Suggest activities", "hidden": true, "agent": false, "description": "Activities the empty part list may show (the core's activities.suggest calls it): open sessions of root first, then sessions that need you, then running ones. Args {workspace, root, activities, limit}; ids in activities are left out. Reply {ids, reasons}: at most limit (8) activity ids agents:session/<sid>, reasons by id: same worktree, needs you or running.", "args": {"properties": {"workspace": {"type": "string"}, "root": {"type": "string"}, "activities": {"type": "array", "items": {"type": "string"}}, "limit": {"type": "integer"}}}},
+      {"id": "agents.suggest", "title": "Suggest activities", "hidden": true, "agent": false, "description": "Activities to suggest for a worktree (the core's activities.suggest calls it; the Mac shows no such list now): open sessions of root first, then sessions that need you, then running ones. Args {workspace, root, activities, limit}; ids in activities are left out. Reply {ids, reasons}: at most limit (8) activity ids agents:session/<sid>, reasons by id: same worktree, needs you or running.", "args": {"properties": {"workspace": {"type": "string"}, "root": {"type": "string"}, "activities": {"type": "array", "items": {"type": "string"}}, "limit": {"type": "integer"}}}},
       {
         "id": "agents.new",
         "title": "New agent session",
@@ -653,7 +653,7 @@
         "id": "agents.step",
         "title": "Next agent session",
         "hidden": true,
-        "description": "Find the session `by` rows below the one in the part with the keys (negative: above) in the Agents sidebar, counting only the rows shown and wrapping around, and reply {session}; it selects and focuses nothing, the Mac opens the session as a click on its row. With the keys in no Agents part the step goes on from the plugin's stored selection. The app's Next and Previous Session run it. Only the user can run it.",
+        "description": "Find the session `by` rows below the one on screen (negative: above) in the Agents sidebar, counting only the rows shown and wrapping around, and reply {session}; it selects and focuses nothing, the Mac opens the session as a click on its row. With the keys in no Agents part the step goes on from the plugin's stored selection. The app's Next and Previous Session run it. Only the user can run it.",
         "args": {
           "properties": {
             "by": {"type": "integer", "description": "Rows to move: 1 the next session, -1 the previous one."}
@@ -684,7 +684,7 @@
         "id": "agents.needs",
         "title": "Next agent session that needs you",
         "hidden": true,
-        "description": "Find the next session that needs you, in the order of `needsRank` in agents.sessions (oldest `needsYouSince` first; asides, graph steps and graph runs included, hidden rows not), after the one in the part with the keys (else the plugin's stored selection) and wrapping around, and reply {session} (for a graph run {page}); it selects and focuses nothing, the Mac opens the target as a click on its row. Refuses with \"nothing needs you\" when none needs you. Only the user can run it; ⌃⌘J, ⇧⌃⌘J and the sidebar's gn, gN run it.",
+        "description": "Find the next session that needs you, in the order of `needsRank` in agents.sessions (oldest `needsYouSince` first; asides, graph steps and graph runs included, hidden rows not), after the one on screen (else the plugin's stored selection) and wrapping around, and reply {session} (for a graph run {page}); it selects and focuses nothing, the Mac shows the target on Agents, or in the chat beside the nvim when the Neovim screen is in front and the session is of its worktree (a session with an open ask page always goes to Agents). Refuses with \"nothing needs you\" when none needs you. Only the user can run it; ⌃⌘J, ⇧⌃⌘J and the sidebar's gn, gN run it.",
         "args": {
           "properties": {
             "by": {"type": "integer", "description": "1 the next session that needs you, -1 the previous one."}
@@ -710,7 +710,7 @@
         "id": "agents.discard",
         "title": "Discard unused agent session",
         "hidden": true,
-        "description": "Delete the session only when it was never used: no prompt was ever sent to it, no turn runs or waits, and it is not an aside, a child, a fork, a handoff, an import, a graph step or a cron or trigger session, and has no child sessions. Otherwise it does nothing. The Mac runs it for each session that a closed tab held and no other tab holds. Only the user can run it; an agent session is refused. Returns {deleted}.",
+        "description": "Delete the session only when it was never used: no prompt was ever sent to it, no turn runs or waits, and it is not an aside, a child, a fork, a handoff, an import, a graph step or a cron or trigger session, and has no child sessions. Otherwise it does nothing. The Mac runs it first when the user closes a session (⌥⌘⌫), then agents.close when it deleted nothing. Only the user can run it; an agent session is refused. Returns {deleted}.",
         "args": {
           "properties": {
             "session": {"type": "string", "description": "Session id."}

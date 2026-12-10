@@ -14,7 +14,7 @@ func TestCmdJRoutesFromTerminal(t *testing.T) {
 		return w != nil && w.Responder == "TerminalSurfaceView"
 	})
 
-	assert.Equal(t, []string{"menu Scratch Pad over terminal"}, in.key("cmd+j"))
+	assert.Equal(t, []string{"menu Session and Its nvim over terminal"}, in.key("cmd+j"))
 }
 
 func TestSessionKeysWorkWithBacklogPicked(t *testing.T) {

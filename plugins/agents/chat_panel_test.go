@@ -52,6 +52,22 @@ func TestSuggestChatOrder(t *testing.T) {
 	}
 }
 
+func TestColumnPicksTheNewestSessionOfItsWorktree(t *testing.T) {
+	t.Parallel()
+	at := func(minute int) time.Time { return time.Unix(int64(60*minute), 0) }
+	recs := []record{
+		{ID: "agt_old", Worktree: "/r", UpdatedAt: at(1)},
+		{ID: "agt_home", UpdatedAt: at(2)},
+		{ID: "agt_gate", Worktree: "/r", SystemPrompt: "review", UpdatedAt: at(3)},
+		{ID: "agt_aside", Worktree: "/r", Aside: &asideInfo{}, UpdatedAt: at(4)},
+		{ID: "agt_side", Worktree: "/r/side", UpdatedAt: at(5)},
+	}
+
+	rec, ok := columnPick(recs, chatContext{Slot: codeSlot, Root: "/r", Home: "/r", Scratch: true}, chatEntry{Session: "agt_side"})
+
+	assert.Equal(t, []any{"agt_home", true}, []any{rec.ID, ok})
+}
+
 func TestPickerViewRows(t *testing.T) {
 	t.Parallel()
 	now := time.Now()
@@ -176,7 +192,7 @@ func TestPanelContextDetailKeepsAWayBackWithoutChips(t *testing.T) {
 
 func TestScratchColumnHeaderHasStopWhileRunning(t *testing.T) {
 	t.Parallel()
-	rec := record{ID: "agt_1", Worktree: "/r", Agent: agentClaude, AgentSessionID: "s1", Status: statusRunning, HandoffFrom: "agt_0"}
+	rec := record{ID: "agt_1", Title: "Fix login", Worktree: "/r", Agent: agentClaude, AgentSessionID: "s1", Status: statusRunning, HandoffFrom: "agt_0"}
 	sc := screen{
 		View:         transcriptView{Session: rec, Entries: []*entry{{Kind: entryUser, ID: "u1", Text: "hi"}}},
 		Composer:     "agt_1/composer/0",
@@ -186,23 +202,38 @@ func TestScratchColumnHeaderHasStopWhileRunning(t *testing.T) {
 		Review:       &reviewProgress{ID: "rv_1"},
 		Attachments:  []pendingAttachment{{ID: "a1", attachment: attachment{Kind: "file", Path: "/r/main.go"}}},
 	}
+	menu := []sdui.HeaderSession{{ID: "agt_1", Label: "Fix login", Icon: "play.circle"}}
 
-	tree := codeView([]record{rec}, sc, codePanel{Back: backButton()})
+	tree := codeView([]record{rec}, sc, codePanel{Sessions: menu})
 
 	require.NoError(t, internalsdui.Validate(tree))
+	head := nodesOf(tree, "header")[0]
+	assert.Equal(t, []any{"Fix login", true, statusRunning, menu, actChatPick, actChatNew}, []any{head.Props["title"], head.Props["compact"], head.Props["status"], head.Props["sessions"], head.Props["sessionsAction"], head.Props["sessionsNew"]})
 	var ids []string
-	for _, b := range nodesOf(barOf(t, tree), "button") {
+	for _, b := range nodesOf(head, "button") {
 		ids = append(ids, b.ID)
 	}
 	assert.Equal(t, []string{"agt_1/stop", "agt_1/" + contextNode + "/toggle", chatHideNode}, ids)
 	assert.NotContains(t, buttonsOf(tree, actStop)[0].Props, "iconOnly")
-	assert.NotContains(t, nodesOf(barOf(t, tree), "button")[2].Props, "hint")
+	assert.Equal(t, true, nodesOf(head, "button")[2].Props["corner"])
 	assert.NotContains(t, nodesOf(tree, "composer")[0].Props, "context")
 
 	rec.Status = statusIdle
 	sc.View.Session = rec
 	tree = codeView([]record{rec}, sc, codePanel{})
 	assert.Empty(t, buttonsOf(tree, actStop))
+}
+
+func TestAsideHeaderFitsTheNameTag(t *testing.T) {
+	t.Parallel()
+	rec := record{ID: "agt_1", Status: statusWaiting, Aside: &asideInfo{}}
+
+	tree := asideHeader(screen{View: transcriptView{Session: rec}})
+
+	require.NoError(t, internalsdui.Validate(tree))
+	assert.Equal(t, true, tree.Props["compact"])
+	assert.True(t, tree.Props["badges"].([]sdui.HeaderBadge)[0].Waits)
+	assert.Equal(t, true, buttonsOf(tree, actSendBackOpen)[0].Props["rest"])
 }
 
 func TestPanelHideClickIsIgnored(t *testing.T) {

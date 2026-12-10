@@ -130,7 +130,14 @@ func renderChat(ctx context.Context, h *pluginsdk.Host, workspace string) error 
 	return err
 }
 
-func uiEvent(_ context.Context, h *pluginsdk.Host, ev pluginsdk.UIEvent) (any, error) {
+func uiEvent(ctx context.Context, h *pluginsdk.Host, ev pluginsdk.UIEvent) (any, error) {
+	if ev.Action == "focus" {
+		var section string
+		if err := json.Unmarshal(ev.Value, &section); err != nil {
+			return nil, err
+		}
+		return nil, h.Focus(ctx, ev.WorkspaceID, section, section+".main")
+	}
 	if ev.Action == "open" && ev.NodeID == "panel" {
 		return map[string]any{"slot": ev.Slot, "opens": chatOpens.Add(1)}, nil
 	}

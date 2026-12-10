@@ -169,11 +169,11 @@ final class TreeKeysTests: XCTestCase {
         XCTAssertEqual(keys.flags(control: true, command: true, option: false, shift: false), [.land, .cancel])
     }
 
-    func testCommandAloneHintsTabsAndOptionCommandTheDock() {
-        XCTAssertEqual(KeyHint.held(control: false, command: true, option: false, shift: false), .tabs)
-        XCTAssertEqual(KeyHint.held(control: false, command: true, option: true, shift: false), .dock)
-        XCTAssertNil(KeyHint.held(control: true, command: true, option: false, shift: false))
-        XCTAssertNil(KeyHint.held(control: false, command: true, option: false, shift: true))
+    func testCommandAloneHintsTheDock() {
+        XCTAssertTrue(KeyHint.dock(control: false, command: true, option: false, shift: false))
+        XCTAssertFalse(KeyHint.dock(control: false, command: true, option: true, shift: false))
+        XCTAssertFalse(KeyHint.dock(control: true, command: true, option: false, shift: false))
+        XCTAssertFalse(KeyHint.dock(control: false, command: true, option: false, shift: true))
     }
 
     func testControlTabIsLastSessionOnlyAlone() {

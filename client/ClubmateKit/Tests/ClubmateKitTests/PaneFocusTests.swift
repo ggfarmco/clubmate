@@ -16,22 +16,6 @@ final class PaneFocusTests: XCTestCase {
         XCTAssertEqual(slots, ["agents.sidebar.field", "agents.aside", "agents.main.transcript"])
     }
 
-    func testSlotMapsToItsPlace() {
-        var container = ContainerRules.split(Container(), .right).0
-        let left = container.active.parts[0].id
-        let right = container.active.parts[1].id
-        container = ContainerRules.fill(container, activity: "wiki:page/x", in: left).0
-        container = ContainerRules.focus(container, part: right).0
-
-        XCTAssertEqual(Place(slot: "part.\(left)", in: container), .part(left))
-        XCTAssertEqual(Place(slot: "wiki.view/page/x", in: container), .part(left))
-        XCTAssertEqual(Place(slot: "agents.sidebar.field", in: container), .sidebar)
-        XCTAssertEqual(Place(slot: "agents.aside", in: container), .part(right))
-        XCTAssertNil(Place(slot: "docs.popup", in: container))
-        XCTAssertNil(Place(slot: "part.gone", in: container))
-        XCTAssertNil(Place(slot: "wiki.view/page/other", in: container))
-    }
-
     func testOnlyTheFocusedPaneClearsIt() {
         let focus = PaneFocus()
         focus.report(.tree(field: true), from: "sidebar", focused: true)

@@ -46,14 +46,14 @@ boards_for() {
     client/Clubmate/Windows/SwitcherGrid.swift) echo x-Switcher ;;
     client/Clubmate/Windows/InboxView.swift) echo x-Inbox-popover ;;
     client/Clubmate/App/Settings*) echo Mac-Settings-Remote ;;
-    client/Clubmate/Windows/Workspace/*|client/Clubmate/Windows/Dock.swift|client/ClubmateKit/Sources/ClubmateKit/Container*|client/ClubmateKit/Sources/ClubmateKit/EmptyPartModel.swift|client/ClubmateKit/Sources/ClubmateKit/Shell*|client/ClubmateKit/Sources/ClubmateKit/Dock*) echo WC-List-1280 WC-Main-1280 WC-Pad-1280 WC-Nvim-1280 WC-Narrow-800 ;;
+    client/Clubmate/Windows/Workspace/*|client/Clubmate/Windows/Dock.swift|client/ClubmateKit/Sources/ClubmateKit/Screen*|client/ClubmateKit/Sources/ClubmateKit/Shell*|client/ClubmateKit/Sources/ClubmateKit/Dock*) echo NT-Agents-1280 NT-Neovim-1280 NT-Hidden-1280 NT-Terminals-1280 NT-Narrow-800 ;;
     client/Clubmate/*|client/ClubmateKit/*) echo MAC ;;
     plugins/backlog/view*.go) echo Backlog-1280 Backlog-640 ;;
     plugins/cron/view*.go) echo Cron-1280 ;;
     plugins/triggers/view*.go) echo Triggers-640 x-Triggers-1280 ;;
     plugins/agents/graphs/view*.go) echo Graphs-1280 Graphs-640 ;;
     plugins/processes/view*.go) echo Processes-1280 Processes-640 ;;
-    plugins/editor-nvim/view*.go|plugins/editor-nvim/sidebar.go) echo WC-Main-1280 WC-Nvim-1280 ;;
+    plugins/editor-nvim/view*.go|plugins/editor-nvim/sidebar.go) echo NT-Neovim-1280 ;;
     plugins/remote/view*.go) echo Mac-Settings-Remote x-Title-Dot-1280 ;;
     plugins/*/view*.go) echo MAC ;;
   esac

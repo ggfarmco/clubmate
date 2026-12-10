@@ -42,6 +42,23 @@ func TestActivitiesPublishedOnChange(t *testing.T) {
 	})
 }
 
+func TestActivityMarksASessionThatWaitsOnAnAskPage(t *testing.T) {
+	t.Parallel()
+	f, workspace, session := startAsk(t)
+	asks := func(want bool) func([]contract.Activity) bool {
+		return func(l []contract.Activity) bool {
+			a, ok := testutil.FindActivity(l, "agents:session/"+session)
+			return ok && a.Ask == want
+		}
+	}
+	f.h.WaitActivities(t, workspace, "agents", wait, asks(false))
+
+	_, err := f.askDoc(t, workspace, session, askSource)
+	require.NoError(t, err)
+
+	f.h.WaitActivities(t, workspace, "agents", wait, asks(true))
+}
+
 func TestGraphAndGatePagesFollowChanges(t *testing.T) {
 	t.Parallel()
 	f := start(t, map[string]any{})

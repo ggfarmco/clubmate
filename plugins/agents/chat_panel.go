@@ -58,6 +58,7 @@ const (
 	backKey         = "cmd+["
 	newKey          = "n"
 	noOpenTitle     = "No open sessions in %s"
+	noOpenInBranch  = "No open session in %s"
 	closedStay      = "Closed sessions stay in Agents"
 	pickerTitle     = "Chat"
 	pickerSub       = "· pick a session"
@@ -99,7 +100,14 @@ type chatContext struct {
 	Slot    string
 	Key     string
 	Root    string
+	Home    string
 	Scratch bool
+}
+
+type openValue struct {
+	Root    string `json:"root"`
+	Session string `json:"session"`
+	Focus   bool   `json:"focus"`
 }
 
 type chatEntry struct {
@@ -136,6 +144,7 @@ type contextChip struct {
 type chatPicker struct {
 	Wiki      bool
 	Workspace string
+	Branch    string
 	Root      string
 	Recs      []record
 	Children  map[string]string
@@ -163,7 +172,7 @@ func chatContextOf(slot string, workspace pluginsdk.Workspace, shown contract.UI
 		return chatContext{Slot: slot, Key: wikiChatContext, Root: home}, nil
 	}
 	if shown.ScratchRoot != "" {
-		return chatContext{Slot: codeSlot, Key: codeChatPrefix + shown.ScratchRoot, Root: shown.ScratchRoot, Scratch: true}, nil
+		return chatContext{Slot: codeSlot, Key: codeChatPrefix + shown.ScratchRoot, Root: shown.ScratchRoot, Home: home, Scratch: true}, nil
 	}
 	if err != nil {
 		return chatContext{}, err
@@ -185,6 +194,52 @@ func openRecord(recs []record, sid string) (record, bool) {
 		return record{}, false
 	}
 	return recs[i], true
+}
+
+func (cc chatContext) holds(rec record) bool {
+	return !cc.Scratch || sameTree(cmp.Or(rec.Worktree, cc.Home), cc.Root)
+}
+
+func (cc chatContext) sessions(recs []record) []record {
+	out := slices.DeleteFunc(slices.Clone(recs), func(r record) bool { return r.closed() || r.isAside() || !cc.holds(r) })
+	slices.SortStableFunc(out, func(x, y record) int { return y.UpdatedAt.Compare(x.UpdatedAt) })
+	return out
+}
+
+func successorOf(recs []record, sid string) string {
+	for range continuedHops {
+		i := slices.IndexFunc(recs, func(r record) bool { return r.ID == sid })
+		if i < 0 || !recs[i].closed() || recs[i].HandoffTo == "" {
+			break
+		}
+		sid = recs[i].HandoffTo
+	}
+	return sid
+}
+
+func columnPick(recs []record, cc chatContext, st chatEntry) (record, bool) {
+	if st.Picking {
+		return record{}, false
+	}
+	if st.Session != "" {
+		if rec, ok := openRecord(recs, successorOf(recs, st.Session)); !ok || cc.holds(rec) {
+			return rec, ok
+		}
+	}
+	sid, _ := suggestChat(cc.sessions(recs), cc, chatEntry{}, nil)
+	return openRecord(recs, sid)
+}
+
+func columnMenu(recs []record, cc chatContext, shown string, children map[string]string) []sdui.HeaderSession {
+	var out []sdui.HeaderSession
+	for _, rec := range cc.sessions(recs) {
+		if serviceSession(rec) && rec.ID != shown {
+			continue
+		}
+		it := chatPicker{Children: children}.item(rec, "")
+		out = append(out, sdui.HeaderSession{ID: rec.ID, Label: it.Label, Icon: it.Icon, Tone: it.Tone})
+	}
+	return out
 }
 
 func suggestChat(recs []record, cc chatContext, st chatEntry, rev *reviewRef) (string, string) {
@@ -219,7 +274,11 @@ func pickerView(pk chatPicker) sdui.Node {
 	if len(open) == 0 {
 		add := newButton(sdui.VariantPrimary)
 		text := strings.TrimSuffix(pk.NewNote, ".") + "."
-		empty := sdui.EmptyState("A new session "+lowerFirst(text), sdui.EmptyProps{Title: fmt.Sprintf(noOpenTitle, pk.Workspace), Icon: "bubble.left.and.bubble.right", Note: closedStay, NoteSection: sectionID, Action: &add})
+		props := sdui.EmptyProps{Title: fmt.Sprintf(noOpenTitle, pk.Workspace), Icon: "bubble.left.and.bubble.right", Note: closedStay, NoteSection: sectionID, Action: &add}
+		if pk.Branch != "" {
+			props.Title, props.Note, props.NoteSection = fmt.Sprintf(noOpenInBranch, pk.Branch), "", ""
+		}
+		empty := sdui.EmptyState("A new session "+lowerFirst(text), props)
 		return sdui.WithHints(sdui.WithAction(sdui.Keys(chatPickerNode, []string{newKey}, sdui.VStack(pickerHeader(pk.Wiki), empty)), actChatNew), emptyHints)
 	}
 	slices.SortStableFunc(open, func(x, y record) int { return y.UpdatedAt.Compare(x.UpdatedAt) })
@@ -229,7 +288,7 @@ func pickerView(pk chatPicker) sdui.Node {
 		open = slices.Delete(open, i, i+1)
 	}
 	if len(open) > 0 {
-		items = append(items, sdui.Item{ID: openInRow, Label: fmt.Sprintf(openInLabel, pk.Workspace), Detail: strconv.Itoa(len(open)), Section: true})
+		items = append(items, sdui.Item{ID: openInRow, Label: fmt.Sprintf(openInLabel, cmp.Or(pk.Branch, pk.Workspace)), Detail: strconv.Itoa(len(open)), Section: true})
 		for _, rec := range open {
 			items = append(items, pk.item(rec, pk.worktreeOf(rec)))
 		}
@@ -368,22 +427,22 @@ func (a *app) legacyChat(ctx context.Context, workspaceID string) (map[string]ch
 }
 
 func (a *app) setChatState(ctx context.Context, workspaceID, key string, change func(*chatEntry)) error {
-	chat, err := a.chatStates(ctx, workspaceID)
-	if err != nil {
+	if _, err := a.chatStates(ctx, workspaceID); err != nil {
 		return err
 	}
-	if chat == nil {
-		chat = map[string]chatEntry{}
-	}
-	e := chat[key]
-	change(&e)
-	if chat[key] == e {
-		return nil
-	}
-	chat[key] = e
 	p := a.workspaceState(workspaceID)
 	a.uiMu.Lock()
-	p.chat = maps.Clone(chat)
+	e := p.chat[key]
+	change(&e)
+	if p.chat[key] == e {
+		a.uiMu.Unlock()
+		return nil
+	}
+	if p.chat == nil {
+		p.chat = map[string]chatEntry{}
+	}
+	p.chat[key] = e
+	chat := maps.Clone(p.chat)
 	a.uiMu.Unlock()
 	return a.host.StorageSet(ctx, chatKey+workspaceID, chat)
 }
@@ -410,14 +469,47 @@ func (a *app) bindChat(ctx context.Context, workspaceID, slot, sid string) error
 	return a.setChatState(ctx, workspaceID, cc.Key, func(e *chatEntry) { e.Session, e.Picking = sid, false })
 }
 
+func openArgs(ev pluginsdk.UIEvent) openValue {
+	var v openValue
+	if ev.Action != actChatOpen || json.Unmarshal(ev.Value, &v) != nil {
+		return openValue{}
+	}
+	return v
+}
+
+func (a *app) chatEventContext(ctx context.Context, ev pluginsdk.UIEvent) (chatContext, error) {
+	workspace, err := a.host.GetWorkspace(ctx, ev.WorkspaceID)
+	if err != nil {
+		return chatContext{}, err
+	}
+	shown := a.shownScreen(ev.WorkspaceID)
+	shown.ScratchRoot = cmp.Or(openArgs(ev).Root, shown.ScratchRoot)
+	return chatContextOf(ev.Slot, workspace, shown)
+}
+
+func (a *app) openColumn(ctx context.Context, ev pluginsdk.UIEvent, cc chatContext) error {
+	sid := openArgs(ev).Session
+	if sid == "" {
+		return nil
+	}
+	s, err := a.lookup(ev.WorkspaceID, sid)
+	if err != nil {
+		return err
+	}
+	if !cc.holds(s.snapshot()) {
+		return fmt.Errorf("%w: %s", errOtherWorktree, sid)
+	}
+	return a.setChatState(ctx, ev.WorkspaceID, cc.Key, func(e *chatEntry) { e.Session, e.Picking = sid, false })
+}
+
 func (a *app) chatAct(ctx context.Context, ev pluginsdk.UIEvent) error {
-	cc, err := a.chatContextFor(ctx, ev.WorkspaceID, ev.Slot)
+	cc, err := a.chatEventContext(ctx, ev)
 	if err != nil {
 		return err
 	}
 	switch ev.Action {
 	case actChatOpen:
-		return nil
+		return a.openColumn(ctx, ev, cc)
 	case actChatBack:
 		return a.setChatState(ctx, ev.WorkspaceID, cc.Key, func(e *chatEntry) { e.Picking = true })
 	case actChatPick:
@@ -453,7 +545,7 @@ func (a *app) chatAct(ctx context.Context, ev pluginsdk.UIEvent) error {
 }
 
 func (a *app) chatFocus(ctx context.Context, ev pluginsdk.UIEvent) error {
-	cc, err := a.chatContextFor(ctx, ev.WorkspaceID, ev.Slot)
+	cc, err := a.chatEventContext(ctx, ev)
 	if err != nil {
 		return err
 	}
@@ -461,10 +553,15 @@ func (a *app) chatFocus(ctx context.Context, ev pluginsdk.UIEvent) error {
 	if err != nil {
 		return err
 	}
-	if st.Picking || a.session(st.Session) == nil {
+	sid := st.Session
+	if cc.Scratch {
+		rec, _ := columnPick(a.list(ev.WorkspaceID), cc, st)
+		sid = rec.ID
+	}
+	if st.Picking || a.session(sid) == nil {
 		return a.host.Focus(ctx, ev.WorkspaceID, cc.section(), cc.Slot)
 	}
-	return a.host.FocusNode(ctx, ev.WorkspaceID, cc.section(), cc.Slot, st.Session+"/composer")
+	return a.host.FocusNode(ctx, ev.WorkspaceID, cc.section(), cc.Slot, sid+"/composer")
 }
 
 func isChatAction(ev pluginsdk.UIEvent) bool {
@@ -478,13 +575,6 @@ func isChatAction(ev pluginsdk.UIEvent) bool {
 		return ev.NodeID == panelNode
 	}
 	return false
-}
-
-func openFocuses(ev pluginsdk.UIEvent) bool {
-	var v struct {
-		Focus bool `json:"focus"`
-	}
-	return json.Unmarshal(ev.Value, &v) == nil && v.Focus
 }
 
 func (a *app) setCurrentReview(c currentReview) bool {
@@ -636,22 +726,24 @@ func (a *app) renderChat(ctx context.Context, p *workspaceUI, workspace pluginsd
 	if err != nil {
 		return "", err
 	}
-	recs := all
-	a.uiMu.Lock()
-	selected := p.selected
-	a.uiMu.Unlock()
-	if rec, ok := openRecord(recs, selected); ok && cc.Scratch && !st.Picking && sameTree(rec.Worktree, cc.Root) {
-		if s := a.session(rec.ID); s != nil {
-			if err := a.setChatState(ctx, workspace.ID, cc.Key, func(e *chatEntry) { e.Session = rec.ID }); err != nil {
-				return "", err
-			}
-			return rec.ID, a.push(ctx, p, workspace.ID, slot, a.panelChat(ctx, workspace, cc, recs, s, children, shown))
-		}
+	rec, ok := openRecord(all, st.Session)
+	ok = ok && !st.Picking
+	if cc.Scratch {
+		rec, ok = columnPick(all, cc, st)
 	}
-	if rec, ok := openRecord(recs, st.Session); ok && !st.Picking {
-		if s := a.session(rec.ID); s != nil {
-			return rec.ID, a.push(ctx, p, workspace.ID, slot, a.panelChat(ctx, workspace, cc, recs, s, children, shown))
+	if s := a.session(rec.ID); ok && s != nil {
+		if err := a.setChatState(ctx, workspace.ID, cc.Key, func(e *chatEntry) {
+			if *e == st {
+				e.Session = rec.ID
+			}
+		}); err != nil {
+			return "", err
 		}
+		return rec.ID, a.push(ctx, p, workspace.ID, slot, a.panelChat(ctx, workspace, cc, all, s, children, shown))
+	}
+	recs := all
+	if cc.Scratch {
+		recs = cc.sessions(all)
 	}
 	rev := a.panelReview(workspace.ID, cc)
 	page := a.panelPage(workspace.ID, cc)
@@ -660,6 +752,9 @@ func (a *app) renderChat(ctx context.Context, p *workspaceUI, workspace pluginsd
 	pk := chatPicker{
 		Wiki: cc.wiki(), Workspace: workspace.Name, Root: cc.Root, Recs: recs, Children: children,
 		Suggested: sid, Reason: reason, NewLabel: newSessionLabel, NewNote: newSessionNote(branch, a.panelFile(workspace.ID, cc), rev, page), Now: time.Now(),
+	}
+	if cc.Scratch {
+		pk.Branch = cmp.Or(branch, filepath.Base(cc.Root))
 	}
 	if rev != nil {
 		pk.NewLabel = newReviewLabel
@@ -681,6 +776,9 @@ func (a *app) panelChat(ctx context.Context, workspace pluginsdk.Workspace, cc c
 		Back:     backButton(),
 		Worktree: chatPicker{Root: cc.Root}.worktreeOf(rec),
 		Chips:    a.shownChips(workspace.ID, cc, rec, branch),
+	}
+	if !cc.wiki() {
+		panel.Sessions = columnMenu(recs, cc, rec.ID, children)
 	}
 	if sameTree(rec.Worktree, cc.Root) {
 		panel.File = a.panelFile(workspace.ID, cc)

@@ -49,6 +49,10 @@ public enum ChatColumn {
     public static let minWidth: Double = 320
     public static let defaultWidth: Double = 392
 
+    public static func hiddenAtFirst(_ section: String) -> Bool {
+        section != CodeSection.id
+    }
+
     public static func slot(for section: String) -> String {
         section + suffix
     }

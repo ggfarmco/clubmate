@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -16,8 +17,9 @@ import (
 )
 
 const (
-	nvimGlyph = "chevron.left.forwardslash.chevron.right"
-	nvimWord  = "nvim"
+	nvimGlyph    = "chevron.left.forwardslash.chevron.right"
+	nvimWord     = "nvim"
+	agentsPlugin = "agents"
 )
 
 type worktreeRoot struct {
@@ -108,7 +110,83 @@ func (a *app) publishActivities(ctx context.Context, h *pluginsdk.Host, workspac
 	if err := pluginsdk.PublishActivities(ctx, h, workspaceID, h.PluginID(), list); err != nil {
 		logError("activities", err)
 	}
-	a.renderSidebar(ctx, h, workspaceID, list)
+	a.renderSidebar(ctx, h, workspaceID, list, dottedRoots(a.waitingRoots(ctx, h, workspaceID), w))
+}
+
+func waitingIn(p contract.Activities) map[string]bool {
+	out := map[string]bool{}
+	for _, act := range p.List {
+		if act.Kind != contract.ActivitySession || act.State != contract.StateNeedsYou {
+			continue
+		}
+		root := act.Root
+		if root != "" {
+			root = gitrepo.Canonical(root)
+		}
+		out[root] = true
+	}
+	return out
+}
+
+func (a *app) keepWaiting(p contract.Activities) bool {
+	roots := waitingIn(p)
+	a.needsMu.Lock()
+	defer a.needsMu.Unlock()
+	if old, ok := a.needs[p.Workspace]; ok && maps.Equal(old, roots) {
+		return false
+	}
+	if a.needs == nil {
+		a.needs = map[string]map[string]bool{}
+	}
+	a.needs[p.Workspace] = roots
+	return true
+}
+
+func (a *app) keptWaiting(workspaceID string) (map[string]bool, bool) {
+	a.needsMu.Lock()
+	defer a.needsMu.Unlock()
+	roots, ok := a.needs[workspaceID]
+	return roots, ok
+}
+
+func (a *app) waitingRoots(ctx context.Context, h *pluginsdk.Host, workspaceID string) map[string]bool {
+	if roots, ok := a.keptWaiting(workspaceID); ok {
+		return roots
+	}
+	var lists []contract.Activities
+	if err := h.Call(ctx, "activities.list", map[string]string{"workspace": workspaceID}, &lists); err != nil {
+		logError("activities", err)
+		return nil
+	}
+	found := contract.Activities{Workspace: workspaceID}
+	if i := slices.IndexFunc(lists, func(l contract.Activities) bool { return l.Plugin == agentsPlugin }); i >= 0 {
+		found = lists[i]
+	}
+	if _, ok := a.keptWaiting(workspaceID); !ok {
+		a.keepWaiting(found)
+	}
+	roots, _ := a.keptWaiting(workspaceID)
+	return roots
+}
+
+func (a *app) forgetWaiting(workspaceID string) {
+	a.needsMu.Lock()
+	defer a.needsMu.Unlock()
+	delete(a.needs, workspaceID)
+}
+
+func dottedRoots(waiting map[string]bool, w pluginsdk.Workspace) map[string]bool {
+	if !waiting[""] || len(w.Folders) == 0 {
+		return waiting
+	}
+	paths := w.Paths()
+	i := slices.IndexFunc(paths, func(p string) bool {
+		_, ok := gitrepo.RepoRoot(p)
+		return ok
+	})
+	out := maps.Clone(waiting)
+	out[gitrepo.Canonical(paths[max(i, 0)])] = true
+	return out
 }
 
 func (a *app) keepRoots(workspaceID string, roots []worktreeRoot) {

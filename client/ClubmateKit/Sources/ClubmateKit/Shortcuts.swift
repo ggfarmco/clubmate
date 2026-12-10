@@ -46,37 +46,28 @@ public struct ShortcutGroup: Identifiable, Equatable, Sendable {
 }
 
 public enum AppShortcuts {
-    public static let new = Shortcut("app.new", ["cmd+n"], "New session in the worktree of the part with the keys; while the keys are in another plugin's tree, that plugin's new item")
+    public static let new = Shortcut("app.new", ["cmd+n"], "New session on Agents, in the worktree on screen; while the keys are in another plugin's sidebar, that plugin's new item")
     public static let newHomeTerminal = Shortcut("app.new-home-terminal", ["cmd+shift+n"], "New Home Terminal")
     public static let openHome = Shortcut("app.open-home", ["cmd+shift+h"], "Open Home")
     public static let openFolder = Shortcut("app.open-folder", ["cmd+o"], "Open Folder…")
     public static let openDoc = Shortcut("app.open-doc", ["cmd+shift+d"], "Open Doc…")
     public static let switchPopupFocus = Shortcut("app.switch-popup-focus", ["cmd+shift+j"], "Switch Popup Focus", when: "A popup is open")
-    public static let scratch = Shortcut("app.scratch", ["cmd+j"], "Show and hide the scratch pad over the tab in front")
-    public static let terminal = Shortcut("app.terminal", ["cmd+opt+t"], "The terminal of the worktree of the part with the keys, as a split down; again hides that part")
-    public static let secondTerminal = Shortcut("app.second-terminal", ["cmd+opt+shift+t"], "One more terminal on the worktree of the part with the keys")
-    public static let paneLeft = Shortcut("app.pane-left", ["cmd+opt+left"], "Part on the left; at the left edge, the sidebar")
-    public static let paneRight = Shortcut("app.pane-right", ["cmd+opt+right"], "Part on the right")
-    public static let partUp = Shortcut("app.part-up", ["cmd+opt+shift+up"], "Part above")
-    public static let partDown = Shortcut("app.part-down", ["cmd+opt+shift+down"], "Part below")
-    public static let newTab = Shortcut("app.new-tab", ["cmd+t"], "New, empty tab")
-    public static let closeTab = Shortcut("app.close-tab", ["cmd+shift+w"], "Close the tab in front; on the only tab it leaves one empty tab")
-    public static let goToTab = Shortcut("app.go-to-tab", ["⌘1…⌘9"], "Go to tab N; ⌘9 the last tab")
-    public static let previousTab = Shortcut("app.previous-tab", ["cmd+shift+["], "Previous tab")
-    public static let nextTab = Shortcut("app.next-tab", ["cmd+shift+]"], "Next tab")
-    public static let splitRight = Shortcut("app.split-right", ["cmd+opt+\\"], "Split the part with the keys: a new, empty part at the right")
-    public static let splitDown = Shortcut("app.split-down", ["cmd+opt+shift+\\"], "Split the part with the keys: a new, empty part below")
-    public static let zoom = Shortcut("app.zoom", ["cmd+opt+return"], "Zoom the part with the keys, and back")
+    public static let scratch = Shortcut("app.scratch", ["cmd+j"], "Session and its nvim: from a session to the nvim of its worktree, from an nvim to the session of its chat")
+    public static let terminal = Shortcut("app.terminal", ["cmd+opt+t"], "The terminal of the worktree on screen; on Terminals, back to the screen before")
+    public static let secondTerminal = Shortcut("app.second-terminal", ["cmd+opt+shift+t"], "One more terminal in the worktree on screen")
+    public static let paneLeft = Shortcut("app.pane-left", ["cmd+opt+left"], "Pane on the left: sidebar, main area, chat or aside")
+    public static let paneRight = Shortcut("app.pane-right", ["cmd+opt+right"], "Pane on the right")
     public static let keys = Shortcut("app.keys", ["cmd+/"], "Show or hide the keys of the pane with the keys")
-    public static let closeSession = Shortcut("app.close-session", ["cmd+opt+delete"], "End the thing in the part with the keys: Close Session, Quit nvim, Close Terminal")
-    public static let close = Shortcut("app.close", ["cmd+w"], "Close Part: take the part with the keys away, its thing keeps running; the last part leaves an empty tab; also closes a popup or a window")
+    public static let closeSession = Shortcut("app.close-session", ["cmd+opt+delete"], "End what has the keys: Close Session, Quit nvim, Close Terminal")
+    public static let close = Shortcut("app.close", ["cmd+w"], "Hide the chat or the aside with the keys, close the terminal with the keys; also closes a popup")
+    public static let closeWindow = Shortcut("app.close-window", ["cmd+shift+w"], "Close the window")
     public static let palette = Shortcut("app.palette", ["cmd+k"], "Command Palette")
     public static let toggleSidebar = Shortcut("app.toggle-sidebar", ["ctrl+cmd+s"], "Toggle Sidebar")
-    public static let toggleChat = Shortcut("app.toggle-chat", ["cmd+b"], "Toggle Chat", when: "A Wiki page part")
+    public static let toggleChat = Shortcut("app.toggle-chat", ["cmd+b"], "Toggle Chat", when: "Neovim, Wiki")
     public static let fontIncrease = Shortcut("app.font-increase", ["cmd+=", "⌘+"], "Increase font size where focus is")
     public static let fontDecrease = Shortcut("app.font-decrease", ["cmd+-"], "Decrease font size where focus is")
     public static let fontReset = Shortcut("app.font-reset", ["cmd+0"], "Reset font size where focus is")
-    public static let dockSlot = Shortcut("app.dock-slot", ["⌥⌘1…⌥⌘9"], "Nth plugin in the dock, More counted; the keys go to its tree, a drawer while the sidebar is hidden")
+    public static let dockSlot = Shortcut("app.dock-slot", ["⌘1…⌘9"], "Nth plugin in the dock, More counted; its screen comes back as you left it")
     public static let nextWorkspace = Shortcut("app.next-workspace", ["ctrl+cmd+right"], "Next workspace")
     public static let previousWorkspace = Shortcut("app.previous-workspace", ["ctrl+cmd+left"], "Previous workspace")
     public static let nextSession = Shortcut("app.next-session", ["ctrl+cmd+down"], "Next agent session")
@@ -94,10 +85,6 @@ public enum AppShortcuts {
     public static let showLog = Shortcut("app.show-log", ["cmd+l"], "Show the core log", when: "Core slow to start or didn't start")
 
     public static func dockSlot(_ index: Int) -> String {
-        "cmd+opt+\(index)"
-    }
-
-    public static func goToTab(_ index: Int) -> String {
         "cmd+\(index)"
     }
 
@@ -107,8 +94,8 @@ public enum AppShortcuts {
 
     public static let groups: [ShortcutGroup] = [
         ShortcutGroup(id: "app", title: "App and windows", shortcuts: [
-            new, newHomeTerminal, openFolder, openHome, openDoc, close, closeSession, palette, toggleChat, toggleSidebar,
-            fontIncrease, fontDecrease, fontReset, dockSlot, newTab, closeTab, goToTab, previousTab, nextTab, splitRight, splitDown, zoom, scratch, terminal, secondTerminal, paneLeft, paneRight, partUp, partDown, keys, nextWorkspace, previousWorkspace, nextSession, previousSession, jumpSession, lastSession, nextNeeds, previousNeeds, openItems, workspaceSwitcher, notifications, keepAwake, retry, showLog,
+            new, newHomeTerminal, openFolder, openHome, openDoc, close, closeWindow, closeSession, palette, toggleChat, toggleSidebar,
+            fontIncrease, fontDecrease, fontReset, dockSlot, scratch, terminal, secondTerminal, paneLeft, paneRight, keys, nextWorkspace, previousWorkspace, nextSession, previousSession, jumpSession, lastSession, nextNeeds, previousNeeds, openItems, workspaceSwitcher, notifications, keepAwake, retry, showLog,
             Shortcut("voice.talk", ["opt+space"], "Voice: hold to talk, release to send", when: "While voice is on"),
             Shortcut("voice.confirm", ["return", "esc"], "Voice confirmation: yes, no", when: "Voice panel"),
             Shortcut("voice.cancel", ["esc"], "Cancel the utterance before it is sent", when: "Voice panel, Sending"),
@@ -156,7 +143,7 @@ public enum AppShortcuts {
         ShortcutGroup(id: "composer", title: "Agent composer", shortcuts: [
             Shortcut("composer.send", ["cmd+return"], "Send the prompt, or steer the running turn", when: "Prompt focused"),
             Shortcut("composer.step-out", ["esc", "ctrl+["], "Step out to the transcript; the turn keeps running", when: "Agents, prompt focused"),
-            Shortcut("composer.stop", ["esc"], "Stop the running turn", when: "Code or Wiki chat panel, prompt focused"),
+            Shortcut("composer.stop", ["esc"], "Stop the running turn", when: "Neovim or Wiki chat, prompt focused"),
             Shortcut("composer.attach", ["@"], "Attach a file", when: "At the start of a word"),
             Shortcut("composer.commands", ["/"], "List the agent's commands", when: "At the start of the prompt"),
             Shortcut("composer.list", ["up", "down", "ctrl+k", "ctrl+j"], "Move in the command list", when: "Command list"),
@@ -204,7 +191,7 @@ public enum AppShortcuts {
             Shortcut("vscode.keys", ["cmd+w", "cmd+n", "cmd+o", "cmd+p", "cmd+shift+p"], "Go to VS Code: close, new, open, quick open, palette", when: "VS Code focused"),
             Shortcut("vscode.palette", ["cmd+k"], "Stays the Command Palette", when: "VS Code focused"),
             Shortcut("vscode.chat", ["cmd+b"], "Stays Toggle Chat, which does nothing in VS Code", when: "VS Code focused"),
-            Shortcut("vscode.scratch", ["cmd+j"], "Stays the scratch pad key", when: "VS Code focused"),
+            Shortcut("vscode.scratch", ["cmd+j"], "Stays Session and its nvim", when: "VS Code focused"),
         ]),
     ]
 }

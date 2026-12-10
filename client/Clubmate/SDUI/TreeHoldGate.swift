@@ -98,25 +98,13 @@ struct PointerInside: NSViewRepresentable {
 
     final class TrackingView: NSView {
         var changed: (Bool) -> Void = { _ in }
-        private var area: NSTrackingArea?
 
-        override func updateTrackingAreas() {
-            super.updateTrackingAreas()
-            track()
+        override init(frame: NSRect) {
+            super.init(frame: frame)
+            addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self, userInfo: nil))
         }
 
-        override func setFrameSize(_ size: NSSize) {
-            super.setFrameSize(size)
-            track()
-        }
-
-        private func track() {
-            if let area, area.rect == bounds { return }
-            if let area { removeTrackingArea(area) }
-            let fresh = NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeAlways], owner: self, userInfo: nil)
-            addTrackingArea(fresh)
-            area = fresh
-        }
+        required init?(coder: NSCoder) { nil }
 
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
 

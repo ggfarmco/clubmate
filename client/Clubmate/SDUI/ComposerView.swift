@@ -117,8 +117,13 @@ struct ComposerNodeView: View {
     }
 
     private func claim() {
-        guard let focusSlot, router?.take(focusSlot, node: node.id) == true, !disabled else { return }
+        guard let focusSlot, shows(focusSlot), router?.take(focusSlot, node: node.id) == true, !disabled else { return }
         DispatchQueue.main.async { focused = true }
+    }
+
+    private func shows(_ slot: String) -> Bool {
+        guard slot.hasPrefix(AgentsSection.sessionViewPrefix) else { return true }
+        return slot.dropFirst(AgentsSection.sessionViewPrefix.count) == ComposerFocus.session(of: node.id) ?? ""
     }
 
     private var editor: some View {

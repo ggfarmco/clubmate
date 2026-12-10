@@ -48,15 +48,13 @@ func TestAgentsMenuKeys(t *testing.T) {
 		assert.Equal(t, []string{"menu New"}, in.key("cmd+n"))
 		in.focusIn(in.added(before).ID)
 	})
-	t.Run("cmd+n opens a new tab and closing it deletes the session while it has no prompt", func(t *testing.T) {
+	t.Run("opt+cmd+delete deletes a session that has no prompt", func(t *testing.T) {
 		in := app.at(t)
-		tabs := len(in.snapshot().main().tabs())
 		before := in.sessions()
 		in.key("cmd+n")
 		added := in.added(before).ID
 		in.focusIn(added)
-		in.eventually("the session has a tab of its own", func() bool { return len(in.snapshot().main().tabs()) == tabs+1 })
-		assert.Equal(t, []string{"menu Close Tab"}, in.key("cmd+shift+w"))
+		in.key("cmd+opt+delete")
 		in.eventually("the unused session is deleted", func() bool {
 			return !slices.ContainsFunc(in.sessions(), func(s session) bool { return s.ID == added })
 		})
@@ -113,13 +111,11 @@ func TestAgentsMenuKeys(t *testing.T) {
 		in.focusPlugin("agents", "agents.sidebar")
 		in.focusIn(added)
 	})
-	t.Run("the sidebar + opens the session in a new tab too", func(t *testing.T) {
+	t.Run("the sidebar + shows the new session too", func(t *testing.T) {
 		in := app.at(t)
-		tabs := len(in.snapshot().main().tabs())
 		before := in.sessions()
 		in.pointer("click", "new")
 		in.focusIn(in.added(before).ID)
-		in.eventually("the session has a tab of its own", func() bool { return len(in.snapshot().main().tabs()) == tabs+1 })
 	})
 }
 
@@ -146,9 +142,8 @@ func TestCloseSessionAsksWhileTheTurnRuns(t *testing.T) {
 	in.eventually("the close alert is the key window", func() bool { return in.alert() != nil })
 	assert.Equal(t, []string{"alert"}, in.key("esc"))
 	in.eventually("esc keeps the session", func() bool { return in.alert() == nil })
-	assert.Equal(t, []string{"menu Close Part"}, in.key("cmd+w"))
-	in.eventually("cmd+w hides the session's part only", func() bool { return in.snapshot().main().has("part.empty") })
-	testutil.Never(t, func() bool { return statusOf() != "running" }, testutil.Timeout(time.Second))
+	assert.Equal(t, []string{"menu Close Pane"}, in.key("cmd+w"))
+	testutil.Never(t, func() bool { return statusOf() != "running" || !in.shows("agents:session/"+id) }, testutil.Timeout(time.Second))
 
 	in.cm("ui", "menu", "sessions#"+id, "Close Session", "--context")
 	in.eventually("the row menu's close alert is the key window", func() bool { return in.alert() != nil })
@@ -159,7 +154,6 @@ func TestCloseSessionAsksWhileTheTurnRuns(t *testing.T) {
 	require.NoError(t, os.WriteFile(release, nil, 0o600))
 	in.eventually("the turn ends", status("done"))
 	in.pointer("click", "sessions#"+id)
-	in.eventually("the row shows the session again", func() bool { return in.snapshot().main().has(id + "/composer/0") })
 	in.pointer("click", id+"/composer/0")
 	in.focusIn(id)
 	in.key("cmd+opt+delete")
@@ -222,6 +216,8 @@ func TestReturnOnASessionRowOpensItAndNeverUnfoldsIt(t *testing.T) {
 	kid := "sessions#" + child
 
 	in.pointer("click", "sessions#"+parent)
+	in.focusIn(parent)
+	in.stepOut("opt+cmd+left")
 	in.mode("TREE")
 	in.key("return")
 	in.focusIn(parent)
@@ -231,8 +227,7 @@ func TestReturnOnASessionRowOpensItAndNeverUnfoldsIt(t *testing.T) {
 	in.mode("TREE")
 	in.key("l")
 	in.eventually("the child row shows under its parent", func() bool { return in.snapshot().main().has(kid) })
-	in.pointer("click", kid)
-	in.mode("TREE")
+	in.key("j")
 	in.key("return")
 	in.focusIn(child)
 }

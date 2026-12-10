@@ -197,25 +197,6 @@ final class WorkspaceSession {
         popupFocusRequest += 1
     }
 
-    func container(_ rule: (Container) -> (Container, ContainerNote?)) {
-        guard let store else { return }
-        flash(store.change(rule(store.container)))
-    }
-
-    func goToTab(_ key: Int) {
-        guard let store, let index = ContainerRules.tabIndex(key: key, count: store.container.tabs.count) else { return }
-        container { ContainerRules.goToTab($0, index) }
-    }
-
-    func closeTab() {
-        guard let store else { return }
-        flash(store.closeTab(store.container.front))
-    }
-
-    func togglePad() {
-        container(ContainerRules.togglePad)
-    }
-
     func pickDock(_ index: Int, plugins: [String]) {
         guard let store, ready else {
             if plugins.indices.contains(index - 1) { selectSection(plugins[index - 1]) }
@@ -224,54 +205,36 @@ final class WorkspaceSession {
         store.pickDock(index)
     }
 
-    func closeKey() -> Bool {
-        guard let store, case .part = store.place else { return false }
-        flash(store.closePart())
-        return true
-    }
-
-    func walk(_ direction: Direction) {
-        store?.walk(direction)
+    func closeKey() {
+        guard let store else { return }
+        switch store.place {
+        case .sidebar: break
+        case .column: if store.asideShown { store.hideAside() } else { store.hideChat() }
+        case .main:
+            if let id = store.keysTerminal { closeTerminal(TerminalsSection.close(id)) }
+        }
     }
 
     func toggleTerminal() {
         guard let store else { return }
-        let root = store.keysRoot
-        let held = store.terminals.filter { $0.root == root }.map { ActivityID.terminal($0.id) }
-        let (next, move) = ContainerRules.terminalTarget(store.container, root: root, terminals: held, new: false)
-        switch move {
-        case .refused(let note):
-            flash(note)
-        case .hidden, .shown:
-            store.change((next, nil))
-        case .fill(let part):
-            guard let root else { return }
-            Task {
-                guard let target = TerminalInstances.target(root: root, shown: nil, in: store.terminals.filter { !store.shown(terminal: $0.id) }) else {
-                    store.change((next, nil))
-                    return await startTerminal(root, store, in: part)
-                }
-                if target.exited { await restartTerminal(target.id) }
-                store.change(ContainerRules.fill(next, activity: ActivityID.terminal(target.id), in: part))
-            }
+        switch ScreenRules.terminal(store.screens, root: store.keysRoot, terminals: store.terminals) {
+        case .back(let plugin): store.pick(plugin)
+        case .refused(let note): flash(note)
+        case .start(let root): Task { await startTerminal(root, store) }
+        case .show(let terminal):
+            store.showTerminal(terminal.id)
+            if terminal.exited { Task { await restartTerminal(terminal.id) } }
         }
     }
 
     func newWorktreeTerminal() {
         guard let store else { return }
-        let (next, move) = ContainerRules.terminalTarget(store.container, root: store.keysRoot, terminals: [], new: true)
-        switch move {
-        case .refused(let note): flash(note)
-        case .fill(let part):
-            guard let root = store.keysRoot else { return }
-            store.change((next, nil))
-            Task { await startTerminal(root, store, in: part) }
-        case .hidden, .shown: store.change((next, nil))
-        }
+        guard let root = store.keysRoot else { return flash(.noWorktree) }
+        Task { await startTerminal(root, store) }
     }
 
-    private func startTerminal(_ root: String, _ store: WorkspaceUIStore, in part: PartID? = nil) async {
-        if let failure = await store.newTerminal(.object(["root": .string(root)]), in: part) { banner.show(failure.message) }
+    private func startTerminal(_ root: String, _ store: WorkspaceUIStore) async {
+        if let failure = await store.newTerminal(.object(["root": .string(root)])) { banner.show(failure.message) }
     }
 
     func restartTerminal(_ id: String) async {
@@ -298,14 +261,7 @@ final class WorkspaceSession {
         }
     }
 
-    func closeKeysTerminal() -> Bool {
-        guard let id = store?.keysTerminal else { return false }
-        closeTerminal(TerminalsSection.close(id))
-        return true
-    }
-
-    func flash(_ note: ContainerNote?) {
-        guard let note else { return }
+    private func flash(_ note: ScreenNote) {
         panes.flash(note.text)
     }
 
@@ -341,8 +297,9 @@ final class WorkspaceSession {
         if let launchSection { store.show(section: launchSection) }
         self.store = store
         panes.onSlot = { [weak store] slot in store?.rememberFocus(slot) }
+        deck.takesKeys = { [weak store] slot in store?.givesKeys(to: slot) ?? true }
+        deck.focusSerial = { [weak store] in store?.focusRequest?.serial ?? 0 }
         store.onNote = { [weak panes] text in panes?.flash(text) }
-        store.onEnd = { [weak self] part in self?.endPart(part) }
         if let waitingTerminal {
             self.waitingTerminal = nil
             Task { _ = await store.newTerminal(waitingTerminal) }
@@ -404,34 +361,73 @@ final class WorkspaceSession {
         }
     }
 
-    func closeTerminal(_ close: CommandInvocation, ending: (String, PartID)? = nil) {
-        closeAsking(close, busy: TerminalsSection.busyCommand, message: TerminalsSection.busyMessage, ending: ending)
+    func closeTerminal(_ close: CommandInvocation) {
+        closeAsking(close, busy: TerminalsSection.busyCommand, message: TerminalsSection.busyMessage)
     }
 
-    func closeAgent(_ close: CommandInvocation, ending: (String, PartID)? = nil) {
-        closeAsking(close, busy: AgentsSection.busyCommand, message: AgentsSection.busyMessage, ending: ending)
-    }
-
-    func endPart(_ part: PartID? = nil) {
+    func closeAgent(_ session: String, then: (@MainActor () -> Void)? = nil) {
         guard let store else { return }
-        if let part { store.change(ContainerRules.focus(store.container, part: part)) }
-        guard let keys = store.container.active.keysPart else { return }
-        guard let activity = keys.activity else { return flash(store.closePart()) }
-        switch ActivityID.kind(of: activity) {
-        case .terminal:
-            guard let id = ActivityID.terminalID(of: activity) else { return }
-            closeTerminal(TerminalsSection.close(id), ending: (activity, keys.id))
-        case .session:
-            guard let id = ActivityID.sessionID(of: activity) else { return }
-            closeAgent(CommandInvocation(id: AgentsSection.closeCommand, args: .object(["session": .string(id)])), ending: (activity, keys.id))
-        case .nvim:
-            quitNvim(activity, part: keys.id)
-        case .page:
-            flash(store.closePart())
+        let args: JSONValue = .object(["session": .string(session)])
+        Task {
+            if case .success(let reply) = await store.run(CommandInvocation(id: AgentsSection.discardCommand, args: args)), reply["deleted"]?.boolValue == true {
+                then?()
+                return
+            }
+            closeAsking(CommandInvocation(id: AgentsSection.closeCommand, args: args), busy: AgentsSection.busyCommand, message: AgentsSection.busyMessage, then: then)
         }
     }
 
-    func quitNvim(_ activity: String, part: PartID? = nil) {
+    enum Ending: Equatable {
+        case session(String)
+        case column(String, slot: String)
+        case nvim(String)
+        case terminal(String)
+        case page(CommandInvocation)
+
+        var title: String {
+            switch self {
+            case .session, .column: "Close Session"
+            case .nvim: "Quit nvim"
+            case .terminal: "Close Terminal"
+            case .page: "Close Page"
+            }
+        }
+    }
+
+    func ending(commands: [Command]) -> Ending? {
+        guard let store else { return nil }
+        switch store.place {
+        case .sidebar:
+            return nil
+        case .column:
+            guard let slot = store.columnSlot, let session = AgentsSection.shownSession(store.slot(slot)?.tree) else { return nil }
+            return .column(session, slot: slot)
+        case .main:
+            guard let activity = store.activity else { return nil }
+            switch ActivityID.kind(of: activity) {
+            case .session: return ActivityID.sessionID(of: activity).map(Ending.session)
+            case .nvim: return .nvim(activity)
+            case .terminal: return ActivityID.terminalID(of: activity).map(Ending.terminal)
+            case .page: return CommandInvocation.close(section: ActivityID.plugin(of: activity), main: store.mainTree, commands: commands).map(Ending.page)
+            }
+        }
+    }
+
+    func end(_ ending: Ending) {
+        switch ending {
+        case .session(let id): closeAgent(id)
+        case .column(let id, let slot):
+            closeAgent(id) { [store, workspaceID] in
+                guard let store, ChatColumn.section(ofSlot: slot) != nil else { return }
+                Task { _ = await store.send(UIEvent(workspaceId: workspaceID, slot: slot, nodeId: "panel", action: "chatBack")) }
+            }
+        case .nvim(let activity): quitNvim(activity)
+        case .terminal(let id): closeTerminal(TerminalsSection.close(id))
+        case .page(let close): run(close)
+        }
+    }
+
+    func quitNvim(_ activity: String) {
         guard let store, let root = store.activities[activity]?.root ?? ActivityID.nvimRoot(of: activity) else { return }
         let banner = banner
         Task {
@@ -442,20 +438,15 @@ final class WorkspaceSession {
                 default: .cancel
                 }
             }
-            switch outcome {
-            case .quit: store.change(ContainerRules.ended(store.container, activity, in: part))
-            case .failed(let message): banner.show(message)
-            case .declined: break
-            }
+            if case .failed(let message) = outcome { banner.show(message) }
         }
     }
 
-    private func closeAsking(_ close: CommandInvocation, busy: String, message: @escaping (JSONValue) -> String?, ending: (String, PartID)? = nil) {
+    private func closeAsking(_ close: CommandInvocation, busy: String, message: @escaping (JSONValue) -> String?, then: (@MainActor () -> Void)? = nil) {
         Task {
-            guard await allowed(close.args, busy: busy, message: message, action: "Close") else { return }
-            guard let ending, let store else { return run(close) }
+            guard await allowed(close.args, busy: busy, message: message, action: "Close"), let store else { return }
             if case .failure(let error) = await store.run(close) { return banner.show(error.message) }
-            store.change(ContainerRules.ended(store.container, ending.0, in: ending.1))
+            then?()
         }
     }
 

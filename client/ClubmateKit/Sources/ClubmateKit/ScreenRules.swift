@@ -1,0 +1,122 @@
+import Foundation
+
+import ClubmateProtocol
+
+public enum CodeMove: Equatable, Sendable {
+    case nvim(root: String)
+    case session(String)
+    case agents
+}
+
+public enum TerminalMove: Equatable, Sendable {
+    case show(TerminalInstance)
+    case start(root: String)
+    case back(String)
+    case refused(ScreenNote)
+}
+
+public enum ColumnFit: Equatable, Sendable {
+    case beside(Double)
+    case sheet(Double)
+    case alone
+}
+
+public enum ScreenRules {
+    public static let nvimMinWidth: Double = 600
+
+    public static func pick(_ screens: Screens, plugin: String, hasTree: Bool = true, treeHidden: Bool = false) -> Screens {
+        var next = fronting(screens, plugin, hasTree: hasTree)
+        if next.place == .sidebar, treeHidden || !hasTree { next.place = .main }
+        return next
+    }
+
+    public static func show(_ screens: Screens, activity: String, hasTree: Bool = true, at place: Place = .main) -> Screens {
+        let plugin = ActivityID.plugin(of: activity)
+        var next = fronting(screens, plugin, hasTree: hasTree)
+        next.shown[plugin] = activity
+        next.place = place
+        return next
+    }
+
+    public static func focus(_ screens: Screens, _ place: Place) -> Screens {
+        var next = screens
+        next.place = place
+        return next
+    }
+
+    public static func code(_ screens: Screens, root: String?, chat: String?) -> Result<CodeMove, ScreenNote> {
+        if screens.front == CodeSection.id { return .success(chat.map(CodeMove.session) ?? .agents) }
+        if let root { return .success(.nvim(root: root)) }
+        if screens.front == AgentsSection.id { return .failure(.noWorktree) }
+        return screens.nvimRoot.map { .success(.nvim(root: $0)) } ?? .failure(.noNvim)
+    }
+
+    public static func terminal(_ screens: Screens, root: String?, terminals: [TerminalInstance]) -> TerminalMove {
+        if screens.front == TerminalsSection.id { return .back(screens.back ?? AgentsSection.id) }
+        guard let root else { return .refused(.noWorktree) }
+        let shown = screens.shown[TerminalsSection.id].flatMap(ActivityID.terminalID(of:))
+        return TerminalInstances.target(root: root, shown: shown, in: terminals).map(TerminalMove.show) ?? .start(root: root)
+    }
+
+    public static func needs(_ screens: Screens, session: String, root: String?) -> Screens {
+        guard screens.front == CodeSection.id, let root, let nvim = screens.nvimRoot, same(root, nvim) else {
+            return show(screens, activity: ActivityID.session(session))
+        }
+        return focus(screens, .column)
+    }
+
+    public static func gone(_ screens: Screens, _ activity: String) -> Screens {
+        let plugin = ActivityID.plugin(of: activity)
+        guard screens.shown[plugin] == activity else { return screens }
+        var next = screens
+        next.shown[plugin] = nil
+        if plugin != AgentsSection.id { next.places[plugin] = nil }
+        return next
+    }
+
+    public static func successor(_ screens: Screens, old: String, new: String) -> Screens {
+        guard screens.shown[AgentsSection.id] == ActivityID.session(old) else { return screens }
+        var next = screens
+        next.shown[AgentsSection.id] = ActivityID.session(new)
+        return next
+    }
+
+    public static func views(of screens: Screens, chat: String? = nil) -> (front: [String], behind: [String], keys: String?) {
+        let beside = screens.front == CodeSection.id ? chat.map(ActivityID.session) : nil
+        let front = [screens.activity, beside].compactMap(\.self)
+        let behind = screens.shown.sorted { $0.key < $1.key }.map(\.value).filter { !front.contains($0) }
+        return (front, behind, screens.place == .column ? beside ?? screens.activity : screens.activity)
+    }
+
+    public static func step(_ place: Place, by delta: Int, sidebar: Bool, column: Bool, side: SidebarSide = .left) -> Place? {
+        let panes: [Place] = column ? [.main, .column] : [.main]
+        let order = sidebar ? (side == .left ? [.sidebar] + panes : panes + [.sidebar]) : panes
+        guard let index = order.firstIndex(of: place), order.indices.contains(index + delta) else { return nil }
+        return order[index + delta]
+    }
+
+    public static func chatFits(_ plugin: String, width: Double, gap: Double) -> Bool {
+        plugin != CodeSection.id || width - gap - ChatColumn.defaultWidth >= nvimMinWidth
+    }
+
+    public static func column(_ slot: String, width: Double, gap: Double, aside: Double? = nil, chat: Double? = nil) -> ColumnFit {
+        if slot == AgentsSection.asideSlot {
+            let room = width - gap - ChatColumn.minWidth
+            return room < ChatColumn.minWidth ? .alone : .beside(min(max(aside ?? ChatColumn.defaultWidth, ChatColumn.minWidth), room))
+        }
+        guard slot == ChatColumn.slot(for: CodeSection.id) else { return .beside(ChatColumn.width(saved: chat, limit: (width - gap) / 2)) }
+        return chatFits(CodeSection.id, width: width, gap: gap) ? .beside(ChatColumn.defaultWidth) : .sheet(min(ChatColumn.defaultWidth, width))
+    }
+
+    public static func same(_ a: String, _ b: String) -> Bool {
+        URL(fileURLWithPath: a).standardized.path == URL(fileURLWithPath: b).standardized.path
+    }
+
+    private static func fronting(_ screens: Screens, _ plugin: String, hasTree: Bool) -> Screens {
+        var next = screens
+        if plugin != screens.front, !screens.front.isEmpty { next.back = screens.front }
+        next.front = plugin
+        if hasTree { next.tree = plugin }
+        return next
+    }
+}
