@@ -34,8 +34,11 @@ func TestLightsCentreOnTheSidebarHeaderWithALargeInterfaceFont(t *testing.T) {
 	})
 	in.focusPlugin("agents", "agents.sidebar")
 	in.snapshotAt("800x800")
-	in.eventually("a narrow window hides the sidebar", func() bool { return in.snapshot().main().has("statusbar.sidebar") })
-	in.pointer("click", "statusbar.sidebar")
+	in.eventually("a narrow window hides the sidebar and the corner shows the show button", func() bool {
+		in.pointer("hover", "screen.main", "--at", "20,20")
+		return in.snapshot().main().has("corner.sidebar")
+	})
+	in.pointer("click", "corner.sidebar")
 	in.eventually("in the open drawer the window buttons centre on its header", func() bool {
 		w := in.snapshot().main()
 		h, close := w.node("sidebar.header"), w.node("window.close")

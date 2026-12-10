@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>B · Sidebar hidden, the corner stays</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="/_blob/3d36f734c0887a0781913f50da2e0683">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&amp;family=IBM+Plex+Sans:wght@400;500;600&amp;display=swap">
+<style>
+
+body{margin:0}
+.doc .fr{margin:0;display:flex;flex-direction:column;gap:10px;flex:none}
+.doc .frc{display:flex;align-items:center;gap:10px;min-height:26px;flex-wrap:wrap}
+.doc .lbl{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:14px;line-height:20px;color:#1B1D1C;font-weight:600}
+.doc .k{display:inline-flex;align-items:center;height:22px;padding:0 7px;border-radius:4px;border:1px solid #B9B6AA;background:#FFFFFF;font-family:'JetBrains Mono',ui-monospace,monospace;font-size:13px;line-height:18px;color:#1B1D1C;white-space:nowrap}
+.doc .press{display:inline-flex;align-items:center;gap:6px;font-family:'JetBrains Mono',ui-monospace,monospace;font-size:12.5px;line-height:18px;padding:2px 8px;border-radius:4px;background:#D9E2F2;color:#23457C;white-space:nowrap}
+.doc .keys{display:inline-flex;align-items:center;gap:6px;font-family:'JetBrains Mono',ui-monospace,monospace;font-size:12.5px;line-height:18px;padding:2px 8px;border-radius:4px;background:#D9EAD9;color:#1D5A2B;white-space:nowrap}
+.doc .prop{display:inline-block;font-family:'JetBrains Mono',ui-monospace,monospace;font-size:12px;line-height:18px;padding:1px 7px;border-radius:4px;background:#F3E0C3;color:#71440B;white-space:nowrap}
+.doc .note{font-size:15px;line-height:22px;color:#2C302D;margin:0;padding-left:18px;display:flex;flex-direction:column;gap:4px}
+.doc .note li{margin:0}
+.doc .pitch{font-size:22px;line-height:30px;color:#1B1D1C;font-weight:500;max-width:2400px}
+.doc .ip{background:#FFFFFF;border:1px solid #DAD8CF;border-radius:12px;padding:16px 20px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.doc .ip h3{font-size:17px;line-height:24px}
+.doc .ip p,.doc .ip li{font-size:15px;line-height:22px;color:#2C302D}
+.doc .ip ul{display:flex;flex-direction:column;gap:4px;margin:0;padding-left:18px}
+.doc .ip li{margin:0}
+.doc .mk{display:inline-block;font-family:'JetBrains Mono',ui-monospace,monospace;font-size:12px;line-height:18px;padding:0 6px;border-radius:4px;white-space:nowrap}
+.doc .mk.new{background:#D9E2F2;color:#23457C}
+.doc .mk.chg{background:#F3E0C3;color:#71440B}
+.doc .mk.gone{background:#E4E2D9;color:#3A3D3B;text-decoration:line-through}
+.doc .mk.same{background:#D9EAD9;color:#1D5A2B}
+.doc .desk{padding:20px;border-radius:14px;background:linear-gradient(135deg,#5B5F5C 0 28%,#B9B6AA 28% 52%,#3A3D3B 52% 78%,#DAD8CF 78%)}
+.doc .wframe{border-radius:12px;overflow:hidden;box-shadow:0 0 0 1px rgba(27,29,28,.55),0 18px 40px rgba(0,0,0,.28);flex:none;position:relative}
+.cm.win3{position:relative;overflow:hidden}
+.cm .pa{position:absolute}
+.cm .gc2{display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden;background:var(--bg);border-radius:10px;box-shadow:0 0 0 1px var(--bd),inset 0 1px 0 var(--bd),0 4px 4px var(--scrim)}
+.cm.th-matelight .gc2{box-shadow:0 0 0 1px var(--bd),0 4px 12px var(--scrim)}
+.cm .gc2.foc{box-shadow:0 0 0 1.5px var(--ac),inset 0 1px 0 var(--bd),0 4px 4px var(--scrim)}
+.cm.th-matelight .gc2.foc{box-shadow:0 0 0 1.5px var(--ac),0 4px 12px var(--scrim)}
+.cm .sb3{position:absolute;left:8px;top:8px;width:256px;display:flex;flex-direction:column;background:var(--bg);border-radius:10px;box-shadow:0 0 0 1px var(--bd),inset 0 1px 0 var(--bd),0 4px 4px var(--scrim);overflow:hidden;z-index:1}
+.cm .sb3.kf{box-shadow:0 0 0 1.5px var(--ac),0 4px 4px var(--scrim)}
+.cm .sb3.drawer{z-index:6;box-shadow:0 0 0 1px var(--bd2),var(--sh)}
+.cm .shd2{display:flex;align-items:center;gap:4px;height:38px;padding:0 6px 0 12px;flex:none}
+.cm .shd2 .lights{margin-right:10px}
+.cm .srch2{display:flex;align-items:center;gap:2px;padding:0 6px 8px 8px;flex:none}
+.cm .tbtn{width:24px;height:24px;display:inline-flex;align-items:center;justify-content:center;gap:3px;border-radius:6px;color:var(--t2);flex:none}
+.cm .shd2 .tbtn:first-of-type{width:auto;padding:0 4px}
+.cm .tree2{display:flex;flex-direction:column;padding:0 4px;flex:none}
+.cm .tree2 .row{height:22px}
+.cm .dkd2{display:flex;flex-direction:column;padding:4px;border-top:1px solid var(--bd);flex:none}
+.cm .dkd2 .row{height:22px}
+.cm .nyb{margin:0 6px 8px;border:1px solid var(--wa-bd);border-radius:8px;display:flex;flex-direction:column;overflow:hidden;flex:none}
+.cm .nyb .nyp{background:var(--wa-bg);padding:0 2px 2px;display:flex;flex-direction:column}
+.cm .nyb .sec{height:22px;padding-top:4px}
+.cm .nyb .row.two{height:38px;padding-top:2px}
+.cm .band3{position:absolute;left:0;bottom:0;height:32px;display:flex;align-items:center}
+.cm .dk5{display:flex;align-items:center;gap:2px;width:272px;padding:0 8px 0 10px;height:32px;flex:none}
+.cm .dk5 .ri{width:26px;height:28px}
+.cm .dk5 .ri .bdg{box-shadow:none;top:4px;right:3px}
+.cm .dk5 .ri.on::before{left:5px;right:5px;top:auto;bottom:-2px;height:2px;width:auto}
+.cm .wsb{display:inline-flex;align-items:center;gap:4px;height:28px;padding:0 6px;border-radius:6px;font-weight:600;flex:none}
+.cm .gsb3{flex:1;display:flex;align-items:center;gap:14px;height:32px;padding:0 14px;font-size:12px;line-height:20px;color:var(--t2);white-space:nowrap;overflow:hidden;min-width:0}
+.cm .sbi{display:inline-flex;align-items:center;gap:5px;height:20px;color:inherit;flex:none}
+.cm .tbar3{position:absolute;left:0;top:0;right:0;height:36px;display:flex;align-items:center;gap:6px;padding:0 10px 0 14px}
+.cm .tbar3 .lights{margin-right:10px}
+.cm .tbt{flex:1;text-align:center;color:var(--t2);font-weight:600;padding-right:110px}
+.cm .trx{flex:1;min-height:0;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;gap:10px}
+.cm .trx p{margin:0}
+.cm .ub{align-self:flex-end;max-width:86%;padding:6px 12px;background:var(--s1);border-radius:8px}
+.cm .nvw{display:flex;flex-direction:column;flex:1;min-height:0;background:var(--bg)}
+.cm .ncode{flex:1;min-height:0;overflow:hidden;padding-top:4px}
+.cm .cl3{display:grid;grid-template-columns:16px 30px minmax(0,1fr);white-space:pre;font-size:12px;line-height:19px}
+.cm .cl3>span:first-child{text-align:center}
+.cm .cl3>span:nth-child(2){text-align:right;padding-right:10px;color:var(--t4)}
+.cm .cl3>span:nth-child(3){overflow:hidden}
+.cm .cl3.cur{background:var(--hov)}
+.cm .cl3.cur>span:nth-child(2){color:var(--fg);font-weight:600}
+.cm .nst{display:flex;align-items:center;height:22px;font-size:12px;background:var(--s1);white-space:nowrap;flex:none;overflow:hidden}
+.cm .nmo{background:var(--ac);color:var(--on-ac);padding:0 10px;font-weight:600;line-height:22px}
+.cm .npo{background:var(--ac);color:var(--on-ac);padding:0 12px;font-weight:600;line-height:22px}
+.cm .ph3{flex:1;display:flex;flex-direction:column;gap:8px;align-items:center;justify-content:center;text-align:center;padding:12px;min-height:0}
+.cm .term2{display:flex;flex-direction:column;padding:10px 14px;white-space:pre;font-size:12px;line-height:19px;overflow:hidden;flex:1}
+.cm .ntg{position:absolute;z-index:4;display:flex;align-items:center;gap:5px;height:22px;padding:0 7px;border-radius:11px;background:color-mix(in srgb,var(--s3) 94%,transparent);box-shadow:0 0 0 1px var(--bd2),0 2px 6px var(--scrim);color:var(--t2);white-space:nowrap}
+.cm.th-matelight .ntg{background:var(--bg);box-shadow:0 0 0 1px var(--bd2),0 2px 8px var(--scrim)}
+.cm .ntg.wa{background:color-mix(in srgb,var(--wa) 15%,var(--s3));box-shadow:0 0 0 1px var(--wa-bd),0 2px 6px var(--scrim)}
+.cm .ntg.ky{box-shadow:0 0 0 1px var(--ac-bd),0 2px 6px var(--scrim);color:var(--fg)}
+.cm.th-matelight .ntg.ky{box-shadow:0 0 0 1px var(--ac-bd),0 2px 8px var(--scrim)}
+.cm .ntg.open{height:28px;border-radius:14px;padding:0 3px 0 8px;gap:6px;color:var(--fg)}
+.cm .ntg .hb{height:22px}
+.cm .ntg .rg{gap:3px}
+.cm .gm{position:relative;display:inline-flex;flex:none;color:inherit}
+.cm .gm>i{position:absolute;top:-3px;right:-3px;width:7px;height:7px;border-radius:4px;box-shadow:0 0 0 1.5px var(--s3)}
+.cm .mm{display:inline-flex;align-items:center;justify-content:center;width:14px;height:14px;border-radius:4px;border:1.2px solid currentColor;font-size:9px;line-height:1;font-weight:700;flex:none}
+.cm .hb{width:24px;height:24px;display:inline-flex;align-items:center;justify-content:center;border-radius:5px;color:var(--t2);flex:none}
+.cm .hb.dis{color:var(--t4)}
+.cm .hb.on{background:var(--prs);color:var(--fg)}
+.cm .ctl{display:flex;flex:none}
+.cm .rg{display:inline-flex;align-items:center;gap:4px;color:var(--t2);font-size:11px;line-height:16px;flex:none}
+.cm .sep{width:1px;height:16px;background:var(--bd);flex:none;margin:0 2px}
+.cm .stop{display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 6px;border-radius:5px;color:var(--t2);flex:none;font-size:12px}
+.cm .wt{display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 8px;border-radius:10px;background:var(--hov);color:var(--t2);white-space:nowrap;flex:0 1 auto;min-width:0;font-weight:400}
+.cm .tip{position:absolute;z-index:9;display:inline-flex;align-items:center;gap:8px;height:24px;padding:0 8px;border-radius:6px;background:var(--s3);box-shadow:var(--sh);color:var(--fg);white-space:nowrap}
+.cm .ptr{position:absolute;z-index:10;width:14px;height:20px}
+.cm .menu{position:absolute;z-index:9;display:flex;flex-direction:column;padding:4px;min-width:230px;background:var(--s3);border-radius:8px;box-shadow:var(--sh)}
+.cm .menu .mi{display:flex;align-items:center;gap:8px;height:24px;padding:0 10px;border-radius:5px;color:var(--fg);white-space:nowrap;text-align:left;width:100%}
+.cm .menu .mi.on{background:var(--ac);color:var(--on-ac)}
+.cm .menu .mi.on .kbd{color:var(--on-ac);border-color:color-mix(in srgb,var(--on-ac) 40%,transparent)}
+.cm .menu .mi .kbd{margin-left:auto}
+.cm .menu .hr{margin:4px 6px}
+.cm .scrim2{position:absolute;inset:0;background:var(--scrim);z-index:5}
+.cm .zone{position:absolute;z-index:6;border:1.5px dashed var(--ac-bd);border-radius:10px;display:flex;align-items:center;justify-content:center;color:var(--ac-i);background:color-mix(in srgb,var(--ac) 6%,transparent)}
+.cm .zone.on{border-style:solid;border-color:var(--ac);background:var(--ac-bg);color:var(--fg)}
+.cm .ghost2{position:absolute;z-index:9;display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 10px;border-radius:6px;background:var(--s3);box-shadow:var(--sh);color:var(--fg);white-space:nowrap;opacity:.95}
+.cm.smp{padding:12px;border-radius:12px;background:var(--s2);position:relative}
+.cm.smp .gc2{position:relative}
+.cm .toast{position:absolute;z-index:8;display:flex;align-items:center;gap:8px;height:30px;padding:0 10px;border-radius:8px;background:var(--s3);box-shadow:var(--sh);white-space:nowrap}
+
+.cm .snote{color:var(--fg);background:var(--prs);border-radius:5px;padding:0 8px;height:22px}
+.cm .askp{flex:1;display:flex;flex-direction:column;gap:14px;padding:44px 24px 20px;min-height:0;overflow:hidden;max-width:990px}
+.cm .q{display:flex;flex-direction:column;gap:6px;padding:12px;border:1px solid var(--bd);border-radius:8px;background:var(--s1)}
+.cm .opt2{display:flex;align-items:center;gap:10px;height:30px;padding:0 10px;border-radius:6px;color:var(--fg);text-align:left}
+.cm .opt2.on{background:var(--sel)}
+.cm .rdo{width:14px;height:14px;border-radius:7px;border:1.5px solid var(--bd2);flex:none;display:inline-block;position:relative}
+.cm .rdo.on{border-color:var(--ac)}
+.cm .rdo.on::after{content:'';position:absolute;left:2.5px;top:2.5px;width:6px;height:6px;border-radius:3px;background:var(--ac)}
+.cm .lpg{flex:1;display:flex;flex-direction:column;gap:2px;padding:40px 10px 10px;min-height:0;overflow:hidden}
+.cm .lpg .row{height:24px}
+.cm .sheet2{position:absolute;z-index:8;display:flex;flex-direction:column;gap:10px;padding:16px 18px;width:440px;background:var(--s3);border-radius:0 0 10px 10px;box-shadow:var(--sh);white-space:normal}
+.cm .menu.st{position:relative}
+.cm .pop2{position:absolute;z-index:9;display:flex;flex-direction:column;padding:4px;width:300px;background:var(--s3);border-radius:8px;box-shadow:var(--sh)}
+.cm .pop2 .row.two{height:38px;padding-top:2px}
+.doc .bk{display:flex;flex-direction:column;gap:14px;flex:none}
+.doc .grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px 40px;flex:none}
+.doc .grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px 40px;flex:none}
+.doc table.t td,.doc table.t th{padding:8px 10px}
+.doc table.t td{font-size:14.5px;line-height:21px}
+.doc .rule1{font-size:20px;line-height:29px;font-weight:500;color:#1B1D1C;max-width:2600px}
+
+.cm .zone .dlab{background:var(--bg);border:1px solid var(--ac-bd);border-radius:8px;padding:2px 10px;color:var(--fg);font-size:12px;white-space:nowrap}
+
+.cm .band4{position:absolute;left:0;bottom:0;height:28px;display:flex;align-items:center}
+.cm .band4 .dk5{height:28px}
+.cm .band4 .dk5 .ri{height:26px}
+.cm .band4 .gsb3{height:28px}
+.cm .corner{position:absolute;z-index:7;left:8px;top:8px;display:flex;align-items:center;gap:4px;height:28px;padding:0 4px 0 10px;border-radius:14px;background:color-mix(in srgb,var(--s3) 94%,transparent);box-shadow:0 0 0 1px var(--bd2),0 2px 6px var(--scrim)}
+.cm .corner .lights{margin-right:6px}
+.cm .dpane{flex:1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);min-height:0}
+.cm .dpane>div{display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden}
+.cm .dpane>div+div{border-left:1px solid var(--bd)}
+.cm .dh{display:flex;align-items:center;height:22px;padding:0 10px;background:var(--s1);color:var(--t2);font-size:12px;flex:none;white-space:nowrap;overflow:hidden}
+.cm .cl3.add{background:color-mix(in srgb,var(--ok) 13%,transparent)}
+.cm .cl3.del{background:color-mix(in srgb,var(--er) 13%,transparent)}
+.cm .cl3.pad{background:repeating-linear-gradient(135deg,transparent 0 4px,var(--hov) 4px 6px)}
+.cm .nvr .d.wa{color:var(--wa-i)}
+.cm .wdot{width:7px;height:7px;border-radius:4px;background:var(--wa);flex:none}
+.doc .cm code{background:var(--hov);color:inherit;font-family:inherit;font-size:12px;padding:0 4px;border-radius:3px}
+.doc .cm .props>.k{display:flex;align-items:center;height:24px;padding:0;border:0;background:none;color:var(--t3);font-family:inherit;font-size:12px;border-radius:0}
+
+.cm .tpk{display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 4px 0 2px;border-radius:5px;color:var(--fg);min-width:0}
+.cm .tpk.on{background:var(--prs)}
+
+
+.cm .shd3{display:flex;align-items:center;height:38px;padding:0 6px 0 12px;flex:none}
+.cm .shd3 .lights{margin-right:8px}
+.cm .shd3 .ttl{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-left:6px;padding-right:8px}
+.cm .shd3.rt .ttl{margin-left:0}
+.cm .shd3 .tbtn{width:auto;padding:0 4px}
+.cm .shd3.rt .sbb{margin-left:4px}
+.cm .sbb{width:24px;height:24px;display:inline-flex;align-items:center;justify-content:center;border-radius:6px;color:var(--t2);flex:none}
+.cm .sbb.hov{background:var(--hov);color:var(--fg)}
+.cm .ctag{position:absolute;z-index:7;left:10px;top:13px;display:flex;align-items:center;height:28px;padding:0 4px 0 10px;border-radius:14px;background:color-mix(in srgb,var(--s3) 94%,transparent);box-shadow:0 0 0 1px var(--bd2),0 2px 6px var(--scrim)}
+.cm.th-matelight .ctag{background:var(--bg);box-shadow:0 0 0 1px var(--bd2),0 2px 8px var(--scrim)}
+.cm .ctag .lights{margin-right:8px}
+.cm .ctag.bare{background:none;box-shadow:none}
+.cm .hzone{position:absolute;z-index:6;left:0;top:0;width:120px;height:48px;border:1px dashed var(--ac);background:color-mix(in srgb,var(--ac) 7%,transparent)}
+.doc .zoom{position:relative;flex:none;overflow:visible}
+.doc .zoom .zin{position:absolute;left:0;transform-origin:0 0;overflow:hidden}
+.doc .zoom .gx{position:absolute;width:0;border-left:1px dashed #23457C;box-shadow:1px 0 0 rgba(244,243,238,.6);z-index:3}
+.doc .zoom .gy{position:absolute;height:0;border-top:1px dashed #23457C;box-shadow:0 1px 0 rgba(244,243,238,.6);z-index:3}
+.doc .zoom .ml{position:absolute;z-index:4;font-family:'JetBrains Mono',ui-monospace,monospace;font-size:13px;line-height:18px;color:#23457C;white-space:nowrap;background:#F4F3EE;padding:0 4px;border-radius:3px}
+.doc .zoom .ml.dk{background:#23457C;color:#FFFFFF}
+.doc .zoom .bx{position:absolute;z-index:3;border:1.5px solid #D9E2F2;border-radius:2px;box-shadow:0 0 0 1px #23457C}
+.doc .zoom .bx.d{border-style:dashed;border-color:#F3E0C3;box-shadow:none}
+.doc .zcap{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:13px;line-height:18px;color:#5B5F5C}
+.doc .ztl{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:14px;line-height:20px;font-weight:600;color:#1B1D1C}
+.doc .ozl{opacity:.6}
+.doc table.t th{padding:8px 10px}
+.doc .rold{color:#5B5F5C;text-decoration:line-through;text-decoration-color:#B9B6AA}
+.doc .pick{background:#1B1D1C;color:#F4F3EE;border-radius:12px;padding:20px 24px;display:flex;flex-direction:column;gap:8px}
+.doc .pick h2{color:#F4F3EE}
+.doc .pick p{font-size:18px;line-height:27px}
+</style>
+</helmet>
+<div class="doc" style="width: 2792px; height: 1680px; box-sizing: border-box; padding: 56px; display: flex; flex-direction: column; gap: 32px; overflow: hidden"><header style="display: flex; flex-direction: column; gap: 10px; flex: none"><span class="eyebrow">Clubmate · sidebar button · round 1 · 3 of 5 · 1280 pt Mate dark</span><h1>B · Sidebar hidden: the corner stays</h1><p class="pitch">Second direction. While the sidebar is hidden, a 38 pt strip stays at the top: lights and button at rest, on the same pixels, over no content. Shown state as in A.</p></header><div style="display: flex; gap: 40px; align-items: flex-start; flex: none"><figure class="fr" style="width: 1320px"><figcaption class="frc"><span class="lbl">1 · Agents, hidden</span><span class="press">pressed · ⌃⌘S</span><span class="keys">keys · main area</span><span class="prop">strip 38 pt</span></figcaption><div class="desk"><div class="wframe" style="width: 1280px; height: 800px"><div class="cm gl2 th-mate win3" style="width: 1280px; height: 800px"><div class="band4" style="width: 1280px"><footer class="gsb3"><button class="sbi" style="color: var(--wa-i)" aria-label="1 session needs you: show the list"><svg class="i " viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M8 4.8v3.8M8 11.1v.1"/></svg>1 need you</button><span class="sbi t2"><svg class="i t2" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="m5.5 8.2 1.8 1.8 3.3-3.6"/></svg>Review feat/login-lockout</span><span style="flex: 1"></span><button class="sbi" aria-label="Notifications, 2 unread"><svg class="i " viewBox="0 0 16 16" aria-hidden="true"><path d="M4 11V7a4 4 0 0 1 8 0v4l1.5 1.5h-11Z"/><path d="M6.5 14a1.5 1.5 0 0 0 3 0"/></svg><span class="count n">2</span></button><span class="sbi" aria-label="Awake"><svg class="i " viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v5"/><path d="M4.6 4.2a5 5 0 1 0 6.8 0"/></svg></span><span>⌘/ keys</span><span>⌘K</span></footer></div><div class="gc2 pa foc " style="left: 8px; top: 46px; width: 1264px; height: 718px;"><div class="ntg ky" style="right: 6px; top: 6px" role="group" aria-label="Review feat/login-lockout"><span class="gm"><span class="mm" role="img" aria-label="Claude model mark">C</span><i style="background: var(--t3)"></i></span><span class="rg"><svg class="i" viewBox="0 0 16 16" role="img" aria-label="Context 38 %"><circle cx="8" cy="8" r="5.5" style="stroke: var(--bd2)"/><circle cx="8" cy="8" r="5.5" style="stroke: var(--t2)" stroke-dasharray="13.1 40" transform="rotate(-90 8 8)"/></svg><span>38%</span></span></div><div class="trx" style="padding: 10px 20px"><p>The login handler in auth/login.go checks the password with bcrypt and returns ErrPassword on a miss. Nothing counts the misses, so a script can try passwords without limit.</p><p>A lockout needs three things: a counter per user name, a time window, and a check before the password check. I would keep the counter in memory first.</p><div class="ub">Go ahead, five tries and 15 minutes</div><p class="mut">› 4 actions: read 3 files, 1 command</p><p>Users, Service and the handler tests are in auth/. The tests build a Service with a fake Users store, so the limiter can be added the same way.</p><div class="ub">Add a lockout after five wrong passwords</div><p class="mut">› 6 actions: read 4 files, edited 2, 1 command</p><p>I added a <b>Limiter</b> in auth/limiter.go with Fail, Reset and Locked. Login asks it first and returns ErrLocked for 15 minutes after the fifth wrong password.</p><p><span class="mut">·</span> auth/limiter.go: new, 41 lines</p><p><span class="mut">·</span> auth/login.go: 9 lines changed</p><p>go test ./auth/... passes, 12 tests.</p><div class="ub">Push it as feat/login-lockout</div><p class="mut">› 2 commands</p><p>Pushed feat/login-lockout with one commit: “auth: lock an account after five wrong passwords”.</p><div class="ub">Does the limiter survive a restart?</div><p>No. The counters live in a map in memory, so a restart clears every lockout. Keeping them in Postgres would need a table and a cleanup job; I left that out of this branch.</p><div class="ub">Fine for now. Ask a reviewer agent to look at it</div><p class="mut">› started “Review feat/login-lockout”</p><div class="ub">Review feat/login-lockout</div><p class="mut">› 3 actions: read 2 files, 1 command</p><p>The lockout works, with two findings:</p><p><span class="mut">1.</span> <b>auth/login.go:31</b> resets the counter before the password check, so a wrong password never locks the account.</p><p><span class="mut">2.</span> <b>auth/limiter.go:18</b> keeps the counters in memory, so a restart clears a lockout.</p><p>The tests pass, but none of them makes five wrong attempts in a row. I can add that test and move the reset after the check.</p></div><div style="padding: 0 12px 12px; flex: none"><div class="card" style="display: flex; flex-direction: column"><div class="faint" style="padding: 8px 12px 0; min-height: 40px">Message Claude…</div><div style="display: flex; align-items: center; gap: 4px; padding: 4px 6px 6px 6px"><span class="cap mut" style="padding-left: 4px">Claude</span><span class="faint cap">|</span><span class="cap t2">Auto · Ask when done</span><button class="btn ico sm gh" aria-label="Attach file"><svg class="i " viewBox="0 0 16 16" aria-hidden="true"><path d="m13 7.5-5.3 5.3a3.2 3.2 0 0 1-4.5-4.5l5.6-5.6a2.1 2.1 0 0 1 3 3L6.2 11.3a1 1 0 0 1-1.5-1.5L9.8 4.7"/></svg></button><span style="flex: 1"></span><button class="btn sm pri dis" disabled><svg class="i " viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8 14 2.5 10 14 8 9Z"/></svg>Send</button></div></div></div></div><div class="ctag bare"><div class="lights" aria-hidden="true"><i style="background: #FF5F57"></i><i style="background: #FEBC2E"></i><i style="background: #28C840"></i></div><button class="sbb" aria-label="Show the sidebar ⌃⌘S"><svg class="i " viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="11" rx="2"/><path d="M6 2.5v11"/></svg></button></div></div></div></div><ul class="note"><li>The main area starts at y 46, where the sidebar header ends.</li><li>Lights and button always in sight; nothing under them.</li></ul></figure><figure class="fr" style="width: 1320px"><figcaption class="frc"><span class="lbl">2 · Neovim, hidden</span><span class="press">pressed · ⌃⌘S</span><span class="keys">keys · nvim</span><span class="prop">strip 38 pt</span></figcaption><div class="desk"><div class="wframe" style="width: 1280px; height: 800px"><div class="cm gl2 th-mate win3" style="width: 1280px; height: 800px"><div class="band4" style="width: 1280px"><footer class="gsb3"><button class="sbi" style="color: var(--wa-i)" aria-label="1 session needs you: show the list"><svg class="i " viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M8 4.8v3.8M8 11.1v.1"/></svg>1 need you</button><span class="sbi t2"><svg class="i " viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 4 2 8l3.5 4M10.5 4 14 8l-3.5 4"/></svg>feat/login-lockout</span><span style="flex: 1"></span><button class="sbi" aria-label="Notifications, 2 unread"><svg class="i " viewBox="0 0 16 16" aria-hidden="true"><path d="M4 11V7a4 4 0 0 1 8 0v4l1.5 1.5h-11Z"/><path d="M6.5 14a1.5 1.5 0 0 0 3 0"/></svg><span class="count n">2</span></button><span class="sbi" aria-label="Awake"><svg class="i " viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v5"/><path d="M4.6 4.2a5 5 0 1 0 6.8 0"/></svg></span><span>⌘/ keys</span><span>⌘K</span></footer></div><div class="gc2 pa foc " style="left: 8px; top: 46px; width: 864px; height: 718px;"><section class="nvw" aria-label="Neovim"><div class="ncode"><div class="cl3 cur"><span class="er-i"></span><span>1</span><span><span class="ac-i">package</span> auth</span></div><div class="cl3 "><span class="er-i"></span><span>2</span><span></span></div><div class="cl3 "><span class="er-i"></span><span>3</span><span><span class="ac-i">import</span> (</span></div><div class="cl3 "><span class="er-i"></span><span>4</span><span>    <span class="wa-i">"context"</span></span></div><div class="cl3 "><span class="er-i"></span><span>5</span><span>    <span class="wa-i">"errors"</span></span></div><div class="cl3 "><span class="er-i"></span><span>6</span><span>)</span></div><div class="cl3 "><span class="er-i"></span><span>7</span><span></span></div><div class="cl3 "><span class="er-i"></span><span>8</span><span><span class="ac-i">var</span> ErrLocked = errors.<span class="ok-i">New</span>(<span class="wa-i">"account locked"</span>)</span></div><div class="cl3 "><span class="er-i"></span><span>9</span><span></span></div><div class="cl3 "><span class="er-i"></span><span>10</span><span><span class="ac-i">type</span> Service <span class="ac-i">struct</span> {</span></div><div class="cl3 "><span class="er-i">E</span><span>11</span><span>    users   Users       <span class="er-i">■ undefined: Users</span></span></div><div class="cl3 "><span class="er-i">E</span><span>12</span><span>    limiter *Limiter    <span class="er-i">■ undefined: Limiter</span></span></div><div class="cl3 "><span class="er-i"></span><span>13</span><span>}</span></div><div class="cl3 "><span class="er-i"></span><span>14</span><span></span></div><div class="cl3 "><span class="er-i">E</span><span>15</span><span><span class="ac-i">func</span> (s *Service) <span class="ok-i">Login</span>(name, pass <span class="ac-i">string</span>) (User, <span class="ac-i">error</span>) {</span></div><div class="cl3 "><span class="er-i"></span><span>16</span><span>    user, err := s.users.<span class="ok-i">Find</span>(name)</span></div><div class="cl3 "><span class="er-i"></span><span>17</span><span>    <span class="ac-i">if</span> err != <span class="ac-i">nil</span> {</span></div><div class="cl3 "><span class="er-i">E</span><span>18</span><span>        <span class="ac-i">return</span> User{}, err   <span class="er-i">■ undefined: User</span></span></div><div class="cl3 "><span class="er-i"></span><span>19</span><span>    }</span></div><div class="cl3 "><span class="er-i"></span><span>20</span><span>    <span class="ac-i">if</span> s.limiter.<span class="ok-i">Locked</span>(name) {</span></div><div class="cl3 "><span class="er-i"></span><span>21</span><span>        <span class="ac-i">return</span> User{}, ErrLocked</span></div><div class="cl3 "><span class="er-i"></span><span>22</span><span>    }</span></div><div class="cl3 "><span class="er-i"></span><span>23</span><span>    s.limiter.<span class="ok-i">Reset</span>(name)</span></div><div class="cl3 "><span class="er-i"></span><span>24</span><span>    <span class="ac-i">if</span> !user.<span class="ok-i">Check</span>(pass) {</span></div><div class="cl3 "><span class="er-i"></span><span>25</span><span>        s.limiter.<span class="ok-i">Fail</span>(name)</span></div><div class="cl3 "><span class="er-i">E</span><span>26</span><span>        <span class="ac-i">return</span> User{}, ErrPassword</span></div><div class="cl3 "><span class="er-i"></span><span>27</span><span>    }</span></div><div class="cl3 "><span class="er-i"></span><span>28</span><span>    <span class="ac-i">return</span> user, <span class="ac-i">nil</span></span></div><div class="cl3 "><span class="er-i"></span><span>29</span><span>}</span></div><div class="cl3"><span></span><span class="faint">~</span><span></span></div><div class="cl3"><span></span><span class="faint">~</span><span></span></div><div class="cl3"><span></span><span class="faint">~</span><span></span></div><div class="cl3"><span></span><span class="faint">~</span><span></span></div><div class="cl3"><span></span><span class="faint">~</span><span></span></div><div class="cl3"><span></span><span class="faint">~</span><span></span></div><div class="cl3"><span></span><span class="faint">~</span><span></span></div><div class="cl3"><span></span><span class="faint">~</span><span></span></div><div class="cl3"><span></span><span class="faint">~</span><span></span></div></div><div class="nst"><span class="nmo">NORMAL</span><span class="t2" style="padding: 0 10px; display: flex; align-items: center; gap: 5px"><svg class="i s12" viewBox="0 0 16 16" aria-hidden="true"><circle cx="4.5" cy="3.5" r="1.5"/><circle cx="4.5" cy="12.5" r="1.5"/><circle cx="11.5" cy="5" r="1.5"/><path d="M4.5 5v6M11.5 6.5c0 3-4 2.5-7 4.5"/></svg>feat/login-lockout</span><span class="er-i" style="padding: 0 8px">⊗ 7</span><span class="mut ell" style="padding: 0 10px">auth/login.go</span><span style="flex: 1"></span><span class="mut" style="padding: 0 10px">go</span><span class="mut" style="padding: 0 10px">Top</span><span class="npo">1:1</span></div></section></div><div class="gc2 pa " style="left: 880px; top: 46px; width: 392px; height: 718px;"><div class="ntg" style="right: 6px; top: 6px" role="group" aria-label="Review feat/login-lockout"><span class="gm"><span class="mm" role="img" aria-label="Claude model mark">C</span><i style="background: var(--t3)"></i></span><span class="rg"><svg class="i" viewBox="0 0 16 16" role="img" aria-label="Context 38 %"><circle cx="8" cy="8" r="5.5" style="stroke: var(--bd2)"/><circle cx="8" cy="8" r="5.5" style="stroke: var(--t2)" stroke-dasharray="13.1 40" transform="rotate(-90 8 8)"/></svg></span></div><div class="trx" style="padding: 10px 14px"><div class="ub">Review feat/login-lockout</div><p class="mut">› 3 actions: read 2 files, 1 command</p><p>The lockout works, with two findings:</p><p><span class="mut">1.</span> <b>auth/login.go:31</b> resets the counter before the password check, so a wrong password never locks the account.</p><p><span class="mut">2.</span> <b>auth/limiter.go:18</b> keeps the counters in memory, so a restart clears a lockout.</p><p>The tests pass, but none of them makes five wrong attempts in a row. I can add that test and move the reset after the check.</p></div><div style="padding: 0 12px 12px; flex: none"><div class="card" style="display: flex; flex-direction: column"><div style="display: flex; gap: 6px; padding: 8px 10px 0"><span class="badge" style="background: var(--s2); border: 1px solid var(--bd); height: 20px; color: var(--fg)"><svg class="i " viewBox="0 0 16 16" aria-hidden="true"><path d="M4 1.5h5l3 3v10H4Z"/><path d="M9 1.5v3h3"/></svg>login.go<svg class="i s12 mut" viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 4.5 7 7M11.5 4.5l-7 7"/></svg></span></div><div class="faint" style="padding: 8px 12px 0; min-height: 40px">Message Claude…</div><div style="display: flex; align-items: center; gap: 4px; padding: 4px 6px 6px 6px"><span class="cap mut" style="padding-left: 4px">Claude</span><span class="faint cap">|</span><span class="cap t2">Auto · Ask when done</span><button class="btn ico sm gh" aria-label="Attach file"><svg class="i " viewBox="0 0 16 16" aria-hidden="true"><path d="m13 7.5-5.3 5.3a3.2 3.2 0 0 1-4.5-4.5l5.6-5.6a2.1 2.1 0 0 1 3 3L6.2 11.3a1 1 0 0 1-1.5-1.5L9.8 4.7"/></svg></button><span style="flex: 1"></span><button class="btn sm pri dis" disabled><svg class="i " viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8 14 2.5 10 14 8 9Z"/></svg>Send</button></div></div></div></div><div class="ctag bare"><div class="lights" aria-hidden="true"><i style="background: #FF5F57"></i><i style="background: #FEBC2E"></i><i style="background: #28C840"></i></div><button class="sbb" aria-label="Show the sidebar ⌃⌘S"><svg class="i " viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="11" rx="2"/><path d="M6 2.5v11"/></svg></button></div></div></div></div><ul class="note"><li>nvim and chat start at y 46.</li><li>The strip holds nothing else and drags the window.</li></ul></figure></div><div style="display: flex; gap: 40px; align-items: flex-start; flex: none"><section class="ip" style="width: 1320px"><h3>The corner, 4× <span class="prop">Neovim</span></h3><div class="zoom" style="width: 1318px; height: 338px"><div class="zin" style="left: 0px; top: 40px; width: 272px; height: 72px; transform: scale(4); border-radius: 2px; box-shadow: 0 0 0 1px #B9B6AA"><div class="cm gl2 th-mate" style="position: relative; width: 272px; height: 72px; overflow: hidden"><div class="gc2 pa foc" style="left: 8px; top: 46px; width: 400px; height: 120px"><section class="nvw" aria-label="Neovim"><div class="ncode"><div class="cl3 cur"><span class="er-i"></span><span>1</span><span><span class="ac-i">package</span> auth</span></div><div class="cl3"><span class="er-i"></span><span>2</span><span></span></div><div class="cl3"><span class="er-i"></span><span>3</span><span><span class="ac-i">import</span> (</span></div><div class="cl3"><span class="er-i"></span><span>4</span><span>    <span class="wa-i">"context"</span></span></div></div></section></div><div class="ctag bare"><div class="lights" aria-hidden="true"><i style="background: #FF5F57"></i><i style="background: #FEBC2E"></i><i style="background: #28C840"></i></div><button class="sbb" aria-label="Show the sidebar ⌃⌘S"><svg class="i " viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="11" rx="2"/><path d="M6 2.5v11"/></svg></button></div></div></div><div class="gx" style="left: 80px; top: 32px; height: 304px"></div><div class="gx" style="left: 288px; top: 32px; height: 304px"></div><div class="gx" style="left: 320px; top: 32px; height: 304px"></div><div class="gx" style="left: 416px; top: 32px; height: 304px"></div><div class="gy" style="left: 0px; top: 224px; width: 1104px"></div><div class="gy" style="left: 0px; top: 148px; width: 1104px"></div><span class="ml" style="left: 84px; top: 0px">x 20</span><span class="ml" style="left: 324px; top: 0px">x 80</span><span class="ml" style="left: 420px; top: 0px">x 104</span><span class="ml" style="left: 1096px; top: 139px">y 27 · centre</span><span class="ml" style="left: 1096px; top: 215px">y 46 · main area starts</span></div></section><section class="ip" style="width: 1320px"><h3>What B costs</h3><ul><li>38 pt of height whenever the sidebar is hidden: at 800 pt the nvim shows 36 lines instead of 38; the transcript is 38 pt shorter.</li><li>It brings back the top row that NTF-4 took out, for two controls. A strip with nothing else in it looks empty on a wide window.</li><li>It covers nothing, at rest or on hover, and needs no hover zone: the button is found the way Finder, Mail and Notes show it.</li><li>Same pixels as A (x 80–104, y 15–39), so the switch moves nothing. Under 1000 pt and in full screen the strip stands where A shows the tag.</li></ul></section></div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":2792,"height":1680}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
