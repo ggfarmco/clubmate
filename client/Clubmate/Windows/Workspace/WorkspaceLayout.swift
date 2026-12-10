@@ -25,7 +25,8 @@ struct WorkspaceLayout: View {
         let sidebar = store.sidebarSlot
         let drawer = store.sidebarDrawer
         let gap = PaneGlass.gap
-        let corner = !sidebarLeads && !fullScreen && !(store.drawerOpen && sidebar != nil && side == .left)
+        let open = store.drawerOpen && sidebar != nil
+        let corner = !sidebarLeads && !(open && side == .left) && (!fullScreen || showSidebar != nil)
         VStack(spacing: 0) {
             panes(sidebar: drawer ? nil : sidebar, side: side)
                 .padding(gap)
@@ -67,16 +68,16 @@ struct WorkspaceLayout: View {
             BottomBand(store: store, sidebarWidth: sidebarWidth, gap: gap, voice: voice, showSidebar: showSidebar)
         }
         .overlay(alignment: .topLeading) {
-            if corner { CornerLights(shown: $lightsShown, showSidebar: showSidebar) }
+            if corner { CornerLights(shown: $lightsShown, lights: !fullScreen, showSidebar: showSidebar) }
         }
         .environment(\.paneGap, gap)
         .background(lightsAlign(inDrawer: drawer && sidebar != nil && side == .left, corner: corner, gap: gap))
         .overlay(alignment: side == .left ? .leading : .trailing) {
             if drawer, let sidebar {
                 VStack(spacing: 0) {
-                    SidebarPane(store: store, slot: sidebar, side: side, lights: side == .left && !fullScreen) { [store] event in
+                    SidebarPane(store: store, slot: sidebar, side: side, lights: side == .left && !fullScreen, sent: { [store] event in
                         if SidebarDrawer.closes(event) { store.closeDrawer() }
-                    }
+                    }, hide: { [store] in Motion.disclose { store.toggleSidebar() } })
                     DockBand(store: store, width: sidebarWidth)
                         .overlay(alignment: .top) { theme.border.frame(height: 1) }
                         .background(theme.surface1, ignoresSafeAreaEdges: [])
@@ -153,10 +154,7 @@ struct WorkspaceLayout: View {
     }
 
     private func lightsAlign(inDrawer: Bool, corner: Bool, gap: CGFloat) -> LightsAlign {
-        if corner {
-            let place = CornerLights.align(gap: gap)
-            return LightsAlign(center: place.center, lead: place.lead, hidden: !lightsShown)
-        }
+        if corner { return LightsAlign(center: gap + theme.header / 2, lead: gap, hidden: !lightsShown) }
         if inDrawer { return LightsAlign(center: theme.header / 2, lead: 0) }
         return LightsAlign(center: gap + theme.header / 2, lead: gap)
     }
@@ -206,7 +204,7 @@ private struct BottomBand: View {
             StatusBar(
                 voice: voice, connection: connection, usage: app.usage.usage, awake: app.awake,
                 whichKey: panes?.whichKey, note: panes?.note, mode: panes?.mode,
-                showSidebar: showSidebar, name: showSidebar == nil ? nil : name,
+                name: showSidebar == nil ? nil : name,
                 bell: store.sidebarSlot == nil,
                 needs: needsShown ? StatusLine.needs(sidebar: store.slot(AgentsSection.sidebarSlot)?.tree) : [],
                 needsCount: needsShown ? needYou : 0,

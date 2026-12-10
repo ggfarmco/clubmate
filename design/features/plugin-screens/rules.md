@@ -50,7 +50,7 @@ Before this, on 10 Dec, the user picked direction A of round 1 (ask-1). The seco
 | NTF-3 frame 4 | A short Backlog sidebar and page | Today's views |
 | NTF-5 keys, ⌃⌘J row | "On any screen: Agents at that session" | With the exception of decision 8 |
 | NTF-5 close, chat column | After ⌥⌘⌫ the column shows the newest open session of the worktree | The session list of the worktree (decision 14) |
-| NTF-4 status line | No "⌃⌘S sessions" | Right: the show-sidebar button replaces that text |
+| NTF-4 status line | No "⌃⌘S sessions" | No show-sidebar button: it is in the corner tag (`design/features/sidebar-button/rules.md`, 10 Dec 2026) |
 
 ## The screens
 
@@ -123,8 +123,8 @@ After `:qa` or Quit nvim the row is under Not started and the main area shows "n
 
 ## Sidebar hidden, and narrow windows
 
-- **No top row.** The traffic lights hide with the sidebar. They show with the show-sidebar button in a glass tag while the pointer is in the top-left 80 × 40 pt.
-- **Status line, left:** the show-sidebar button, "N need you", then the name of what is on screen: the session on Agents, the worktree on Neovim. The window drags by the status line, as today.
+- **No top row.** The traffic lights hide with the sidebar. They show with the show-sidebar button in a glass tag while the pointer is in the top-left 120 × 48 pt, each on the pixel it has in the sidebar header (`design/features/sidebar-button/rules.md`, 10 Dec 2026).
+- **Status line, left:** "N need you", then the name of what is on screen: the session on Agents, the worktree on Neovim. The window drags by the status line, as today.
 - **A plugin key keeps the sidebar hidden** and opens no drawer.
 - **Chat column:** beside the nvim while the nvim keeps 600 pt: from a 1280 pt window with the sidebar shown, from 1016 pt with it hidden. Narrower, ⌘B slides it over the nvim from the right, and the nvim keeps its size.
 - **Under 1000 pt** the sidebar is a drawer (⌃⌘S). ⌃⌘S, ⎋ in its tree or a row pick closes it. A dock click in it switches the screen and leaves the drawer open with the new tree.

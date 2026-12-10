@@ -23,7 +23,6 @@ struct StatusBar<Slot: View>: View {
     var whichKey: String?
     var note: String?
     var mode: String?
-    var showSidebar: (() -> Void)?
     var name: StatusName?
     var bell = false
     var needs: [NeedsRow] = []
@@ -49,9 +48,6 @@ struct StatusBar<Slot: View>: View {
 
     var body: some View {
         HStack(spacing: Self.spacing) {
-            if let showSidebar {
-                ShowSidebarButton(id: "statusbar.sidebar", tight: true, action: showSidebar)
-            }
             left
                 .layoutPriority(2)
             Spacer(minLength: 0)

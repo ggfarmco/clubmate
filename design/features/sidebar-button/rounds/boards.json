@@ -1,0 +1,27 @@
+{
+ "title": "Sidebar button · B · corner stays",
+ "fit": 1432,
+ "css": [
+  "page.css"
+ ],
+ "intro": [
+  "Claude Design, 10 Dec 2026. Mac only. Canvas https://claude.ai/artifact/PdGL1f8s3E2x55YiDhjpkn, page r1. The user's ruling: the button sits right after the traffic lights and stays on the same place with the sidebar shown and hidden; it leaves the status line.",
+  "B keeps A's header with the sidebar shown; only the hidden state differs."
+ ],
+ "boards": [
+  {
+   "file": "R1-1-A-Shown.dc.html",
+   "w": 1432,
+   "h": 0,
+   "title": "A · Sidebar shown: the button after the lights",
+   "caption": "Agents and Neovim: lights · button · title … bell. Button at x 80–104, title at x 110; a long title cuts after 12 characters (16 today)."
+  },
+  {
+   "file": "R1-3-B-Corner-stays.dc.html",
+   "w": 1432,
+   "h": 0,
+   "title": "B · Sidebar hidden: the corner stays",
+   "caption": "A 38 pt top strip keeps lights and button in sight at rest, over no content. Costs 2 nvim lines at 800 pt and brings back a top row."
+  }
+ ]
+}

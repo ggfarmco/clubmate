@@ -33,22 +33,33 @@ func TestHiddenSidebarShowsLightsInTheCorner(t *testing.T) {
 	in := start(t, "macui-chrome-hide", "")
 	in.focusPlugin("agents", "agents.sidebar")
 
-	in.pointer("click", "sidebar.hide")
-	in.eventually("the sidebar hides, no window button shows and the status line has the show button", func() bool {
+	var hide, close rect
+	in.eventually("the hide button follows the window buttons in the sidebar header", func() bool {
 		w := in.snapshot().main()
-		return !w.has("sidebar.header") && !w.has("corner.lights") && w.has("statusbar.sidebar")
+		h, c, z := w.node("sidebar.hide"), w.node("window.close"), w.node("window.zoom")
+		if h == nil || c == nil || z == nil {
+			return false
+		}
+		hide, close = h.Frame, c.Frame
+		return h.Frame.X == z.Frame.X+z.Frame.Width+8
+	})
+	in.pointer("click", "sidebar.hide")
+	in.eventually("the sidebar hides, no window button shows and the status line has no sidebar button", func() bool {
+		w := in.snapshot().main()
+		return !w.has("sidebar.header") && !w.has("corner.lights") && !w.has("statusbar.sidebar")
 	})
 	in.look("chrome-hidden-1280", "1280x800")
-	in.eventually("the pointer in the corner shows the window buttons", func() bool {
+	in.eventually("the pointer in the corner shows the window buttons and the show button on the pixel of the hide button", func() bool {
 		in.pointer("hover", "screen.main", "--at", "20,20")
 		w := in.snapshot().main()
-		return w.has("corner.lights") && lightsOn(w, "corner.lights", 9)
+		show, c := w.node("corner.sidebar"), w.node("window.close")
+		return w.has("corner.lights") && show != nil && c != nil && show.Frame == hide && c.Frame == close
 	})
 	in.look("chrome-corner-1280", "1280x800")
 	in.pointer("click", "corner.sidebar")
 	in.eventually("the button brings the sidebar back", func() bool {
 		w := in.snapshot().main()
-		return w.has("sidebar.hide") && !w.has("corner.lights") && !w.has("statusbar.sidebar")
+		return w.has("sidebar.hide") && !w.has("corner.lights")
 	})
 }
 

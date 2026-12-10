@@ -13,6 +13,9 @@ struct SidebarHeader: View {
 
     var body: some View {
         HStack(spacing: theme.spacing.m) {
+            if side == .left, let hide {
+                SidebarButton(id: "sidebar.hide", shown: true, action: hide)
+            }
             Text(title)
                 .font(theme.strong)
                 .foregroundStyle(theme.foreground)
@@ -22,25 +25,20 @@ struct SidebarHeader: View {
                 .layoutPriority(1)
             Spacer(minLength: 0)
             BellButton(id: "sidebar.bell")
-            if let hide {
-                Button(action: hide) {
-                    Image(systemName: side == .left ? "sidebar.left" : "sidebar.right")
-                        .font(theme.uiSmall)
-                        .foregroundStyle(theme.muted)
-                        .frame(width: 24, height: 24)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .help("Hide sidebar (\(ShortcutOverrides.shared.label(AppShortcuts.toggleSidebar) ?? "⌃⌘S"))")
-                .accessibilityLabel("Hide sidebar")
-                .testNode("sidebar.hide", role: "button", label: "Hide sidebar")
+            if side == .right, let hide {
+                SidebarButton(id: "sidebar.hide", shown: true, action: hide)
             }
         }
-        .padding(.leading, lights ? WindowLights.inset : theme.gutter)
+        .padding(.leading, leading)
         .padding(.trailing, theme.spacing.m)
         .frame(height: theme.header)
         .background(WindowDragArea())
         .testNode("sidebar.header", role: "header", label: title)
+    }
+
+    private var leading: CGFloat {
+        guard side == .left, hide != nil else { return lights ? WindowLights.inset : theme.gutter }
+        return lights ? WindowLights.button : theme.spacing.s
     }
 }
 
@@ -98,6 +96,7 @@ struct BellButton: View {
 
 enum WindowLights {
     static let inset: CGFloat = 78
+    static let button: CGFloat = 77
 }
 
 struct WindowDragArea: NSViewRepresentable {
