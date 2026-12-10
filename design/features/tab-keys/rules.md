@@ -1,5 +1,7 @@
 # Tab keys · rules
 
+> **Replaced by `design/features/plugin-screens/rules.md` (10 Dec 2026; not built yet):** ⌘1…⌘9 pick plugins again and switch the whole screen; ⌥⌘1…⌥⌘9 and ⇧⌘[ ⇧⌘] are free; a plugin key opens no drawer while the sidebar is hidden. One hidden flag per window stays. Until the build lands, the app works as this file says.
+
 Ruled by the user on 7 Dec 2026 (ask doc "⌘1…9 для табов", round 1 of `design/tab-keys-brief/`): direction A · Window sidebar. The ask: «Хоткеи надо теперь передать cmd+1/2/3… теперь логичнее сделать для табов», and what the sidebar does when it is hidden and the user picks another plugin or comes back to a tab.
 
 Boards: `boards.html` (TK1-1 Compare, TK1-2 A flows, TK1-5 Key hints, TK1-6 Rules). Rejected directions: `rounds/TK1-3-B-Flows.dc.html` (sidebar per tab), `rounds/TK1-4-C-Flows.dc.html` (no plugin keys).

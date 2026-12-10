@@ -1,0 +1,10 @@
+.doc{height:auto!important}
+.doc[style*="6872px"]{width:1432px!important}
+.doc[style*="6872px"]>div{flex-wrap:wrap;width:1320px!important}
+.doc[style*="6872px"]>div>section.ip{width:650px!important}
+.doc .cm code{background:var(--hov);color:inherit}
+.doc .cm .props .k{display:flex;height:24px;padding:0;border:0;border-radius:0;background:none;color:var(--t3);font:inherit}
+.doc .cm .props .v.ell{display:block;line-height:24px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.doc[style*="2600px"]{width:1432px!important}
+.doc[style*="2600px"] th[style*="260px"],.doc[style*="2600px"] th[style*="300px"]{width:170px!important}
+.doc[style*="2600px"] th[style*="330px"]{width:230px!important}
