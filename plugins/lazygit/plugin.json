@@ -21,7 +21,7 @@
       {
         "id": "lazygit.restart",
         "title": "Restart lazygit",
-        "description": "Restart every running lazygit of the workspace (one per worktree), and start the shown root's one (the scratch screen's worktree, else home) when it is not running."
+        "description": "Restart every running lazygit of the workspace (one per worktree), and start the shown root's one (the worktree of the nvim or session with the keys, else of the last nvim, else home) when it is not running."
       },
       {
         "id": "lazygit.stop-root",
