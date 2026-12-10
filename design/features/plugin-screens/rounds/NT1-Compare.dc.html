@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>NT1 Compare</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="/_blob/117ec2bcb49af1dbe8e907e8fb6221c4">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&amp;family=IBM+Plex+Sans:wght@400;500;600&amp;display=swap">
+<style>
+
+body{margin:0}
+.doc .fr{margin:0;display:flex;flex-direction:column;gap:10px;flex:none}
+.doc .frc{display:flex;align-items:center;gap:10px;min-height:26px;flex-wrap:wrap}
+.doc .lbl{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:14px;line-height:20px;color:#1B1D1C;font-weight:600}
+.doc .k{display:inline-flex;align-items:center;height:22px;padding:0 7px;border-radius:4px;border:1px solid #B9B6AA;background:#FFFFFF;font-family:'JetBrains Mono',ui-monospace,monospace;font-size:13px;line-height:18px;color:#1B1D1C;white-space:nowrap}
+.doc .press{display:inline-flex;align-items:center;gap:6px;font-family:'JetBrains Mono',ui-monospace,monospace;font-size:12.5px;line-height:18px;padding:2px 8px;border-radius:4px;background:#D9E2F2;color:#23457C;white-space:nowrap}
+.doc .keys{display:inline-flex;align-items:center;gap:6px;font-family:'JetBrains Mono',ui-monospace,monospace;font-size:12.5px;line-height:18px;padding:2px 8px;border-radius:4px;background:#D9EAD9;color:#1D5A2B;white-space:nowrap}
+.doc .prop{display:inline-block;font-family:'JetBrains Mono',ui-monospace,monospace;font-size:12px;line-height:18px;padding:1px 7px;border-radius:4px;background:#F3E0C3;color:#71440B;white-space:nowrap}
+.doc .note{font-size:15px;line-height:22px;color:#2C302D;margin:0;padding-left:18px;display:flex;flex-direction:column;gap:4px}
+.doc .note li{margin:0}
+.doc .pitch{font-size:22px;line-height:30px;color:#1B1D1C;font-weight:500;max-width:2400px}
+.doc .ip{background:#FFFFFF;border:1px solid #DAD8CF;border-radius:12px;padding:16px 20px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.doc .ip h3{font-size:17px;line-height:24px}
+.doc .ip p,.doc .ip li{font-size:15px;line-height:22px;color:#2C302D}
+.doc .ip ul{display:flex;flex-direction:column;gap:4px;margin:0;padding-left:18px}
+.doc .ip li{margin:0}
+.doc .mk{display:inline-block;font-family:'JetBrains Mono',ui-monospace,monospace;font-size:12px;line-height:18px;padding:0 6px;border-radius:4px;white-space:nowrap}
+.doc .mk.new{background:#D9E2F2;color:#23457C}
+.doc .mk.chg{background:#F3E0C3;color:#71440B}
+.doc .mk.gone{background:#E4E2D9;color:#3A3D3B;text-decoration:line-through}
+.doc .mk.same{background:#D9EAD9;color:#1D5A2B}
+.doc .desk{padding:20px;border-radius:14px;background:linear-gradient(135deg,#5B5F5C 0 28%,#B9B6AA 28% 52%,#3A3D3B 52% 78%,#DAD8CF 78%)}
+.doc .wframe{border-radius:12px;overflow:hidden;box-shadow:0 0 0 1px rgba(27,29,28,.55),0 18px 40px rgba(0,0,0,.28);flex:none;position:relative}
+.cm.win3{position:relative;overflow:hidden}
+.cm .pa{position:absolute}
+.cm .gc2{display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden;background:var(--bg);border-radius:10px;box-shadow:0 0 0 1px var(--bd),inset 0 1px 0 var(--bd),0 4px 4px var(--scrim)}
+.cm.th-matelight .gc2{box-shadow:0 0 0 1px var(--bd),0 4px 12px var(--scrim)}
+.cm .gc2.foc{box-shadow:0 0 0 1.5px var(--ac),inset 0 1px 0 var(--bd),0 4px 4px var(--scrim)}
+.cm.th-matelight .gc2.foc{box-shadow:0 0 0 1.5px var(--ac),0 4px 12px var(--scrim)}
+.cm .sb3{position:absolute;left:8px;top:8px;width:256px;display:flex;flex-direction:column;background:var(--bg);border-radius:10px;box-shadow:0 0 0 1px var(--bd),inset 0 1px 0 var(--bd),0 4px 4px var(--scrim);overflow:hidden;z-index:1}
+.cm .sb3.kf{box-shadow:0 0 0 1.5px var(--ac),0 4px 4px var(--scrim)}
+.cm .sb3.drawer{z-index:6;box-shadow:0 0 0 1px var(--bd2),var(--sh)}
+.cm .shd2{display:flex;align-items:center;gap:4px;height:38px;padding:0 6px 0 12px;flex:none}
+.cm .shd2 .lights{margin-right:10px}
+.cm .srch2{display:flex;align-items:center;gap:2px;padding:0 6px 8px 8px;flex:none}
+.cm .tbtn{width:24px;height:24px;display:inline-flex;align-items:center;justify-content:center;gap:3px;border-radius:6px;color:var(--t2);flex:none}
+.cm .shd2 .tbtn:first-of-type{width:auto;padding:0 4px}
+.cm .tree2{display:flex;flex-direction:column;padding:0 4px;flex:none}
+.cm .tree2 .row{height:22px}
+.cm .dkd2{display:flex;flex-direction:column;padding:4px;border-top:1px solid var(--bd);flex:none}
+.cm .dkd2 .row{height:22px}
+.cm .nyb{margin:0 6px 8px;border:1px solid var(--wa-bd);border-radius:8px;display:flex;flex-direction:column;overflow:hidden;flex:none}
+.cm .nyb .nyp{background:var(--wa-bg);padding:0 2px 2px;display:flex;flex-direction:column}
+.cm .nyb .sec{height:22px;padding-top:4px}
+.cm .nyb .row.two{height:38px;padding-top:2px}
+.cm .band3{position:absolute;left:0;bottom:0;height:32px;display:flex;align-items:center}
+.cm .dk5{display:flex;align-items:center;gap:2px;width:272px;padding:0 8px 0 10px;height:32px;flex:none}
+.cm .dk5 .ri{width:26px;height:28px}
+.cm .dk5 .ri .bdg{box-shadow:none;top:4px;right:3px}
+.cm .dk5 .ri.on::before{left:5px;right:5px;top:auto;bottom:-2px;height:2px;width:auto}
+.cm .wsb{display:inline-flex;align-items:center;gap:4px;height:28px;padding:0 6px;border-radius:6px;font-weight:600;flex:none}
+.cm .gsb3{flex:1;display:flex;align-items:center;gap:14px;height:32px;padding:0 14px;font-size:12px;line-height:20px;color:var(--t2);white-space:nowrap;overflow:hidden;min-width:0}
+.cm .sbi{display:inline-flex;align-items:center;gap:5px;height:20px;color:inherit;flex:none}
+.cm .tbar3{position:absolute;left:0;top:0;right:0;height:36px;display:flex;align-items:center;gap:6px;padding:0 10px 0 14px}
+.cm .tbar3 .lights{margin-right:10px}
+.cm .tbt{flex:1;text-align:center;color:var(--t2);font-weight:600;padding-right:110px}
+.cm .trx{flex:1;min-height:0;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;gap:10px}
+.cm .trx p{margin:0}
+.cm .ub{align-self:flex-end;max-width:86%;padding:6px 12px;background:var(--s1);border-radius:8px}
+.cm .nvw{display:flex;flex-direction:column;flex:1;min-height:0;background:var(--bg)}
+.cm .ncode{flex:1;min-height:0;overflow:hidden;padding-top:4px}
+.cm .cl3{display:grid;grid-template-columns:16px 30px minmax(0,1fr);white-space:pre;font-size:12px;line-height:19px}
+.cm .cl3>span:first-child{text-align:center}
+.cm .cl3>span:nth-child(2){text-align:right;padding-right:10px;color:var(--t4)}
+.cm .cl3>span:nth-child(3){overflow:hidden}
+.cm .cl3.cur{background:var(--hov)}
+.cm .cl3.cur>span:nth-child(2){color:var(--fg);font-weight:600}
+.cm .nst{display:flex;align-items:center;height:22px;font-size:12px;background:var(--s1);white-space:nowrap;flex:none;overflow:hidden}
+.cm .nmo{background:var(--ac);color:var(--on-ac);padding:0 10px;font-weight:600;line-height:22px}
+.cm .npo{background:var(--ac);color:var(--on-ac);padding:0 12px;font-weight:600;line-height:22px}
+.cm .ph3{flex:1;display:flex;flex-direction:column;gap:8px;align-items:center;justify-content:center;text-align:center;padding:12px;min-height:0}
+.cm .term2{display:flex;flex-direction:column;padding:10px 14px;white-space:pre;font-size:12px;line-height:19px;overflow:hidden;flex:1}
+.cm .ntg{position:absolute;z-index:4;display:flex;align-items:center;gap:5px;height:22px;padding:0 7px;border-radius:11px;background:color-mix(in srgb,var(--s3) 94%,transparent);box-shadow:0 0 0 1px var(--bd2),0 2px 6px var(--scrim);color:var(--t2);white-space:nowrap}
+.cm.th-matelight .ntg{background:var(--bg);box-shadow:0 0 0 1px var(--bd2),0 2px 8px var(--scrim)}
+.cm .ntg.wa{background:color-mix(in srgb,var(--wa) 15%,var(--s3));box-shadow:0 0 0 1px var(--wa-bd),0 2px 6px var(--scrim)}
+.cm .ntg.ky{box-shadow:0 0 0 1px var(--ac-bd),0 2px 6px var(--scrim);color:var(--fg)}
+.cm.th-matelight .ntg.ky{box-shadow:0 0 0 1px var(--ac-bd),0 2px 8px var(--scrim)}
+.cm .ntg.open{height:28px;border-radius:14px;padding:0 3px 0 8px;gap:6px;color:var(--fg)}
+.cm .ntg .hb{height:22px}
+.cm .ntg .rg{gap:3px}
+.cm .gm{position:relative;display:inline-flex;flex:none;color:inherit}
+.cm .gm>i{position:absolute;top:-3px;right:-3px;width:7px;height:7px;border-radius:4px;box-shadow:0 0 0 1.5px var(--s3)}
+.cm .mm{display:inline-flex;align-items:center;justify-content:center;width:14px;height:14px;border-radius:4px;border:1.2px solid currentColor;font-size:9px;line-height:1;font-weight:700;flex:none}
+.cm .hb{width:24px;height:24px;display:inline-flex;align-items:center;justify-content:center;border-radius:5px;color:var(--t2);flex:none}
+.cm .hb.dis{color:var(--t4)}
+.cm .hb.on{background:var(--prs);color:var(--fg)}
+.cm .ctl{display:flex;flex:none}
+.cm .rg{display:inline-flex;align-items:center;gap:4px;color:var(--t2);font-size:11px;line-height:16px;flex:none}
+.cm .sep{width:1px;height:16px;background:var(--bd);flex:none;margin:0 2px}
+.cm .stop{display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 6px;border-radius:5px;color:var(--t2);flex:none;font-size:12px}
+.cm .wt{display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 8px;border-radius:10px;background:var(--hov);color:var(--t2);white-space:nowrap;flex:0 1 auto;min-width:0;font-weight:400}
+.cm .tip{position:absolute;z-index:9;display:inline-flex;align-items:center;gap:8px;height:24px;padding:0 8px;border-radius:6px;background:var(--s3);box-shadow:var(--sh);color:var(--fg);white-space:nowrap}
+.cm .ptr{position:absolute;z-index:10;width:14px;height:20px}
+.cm .menu{position:absolute;z-index:9;display:flex;flex-direction:column;padding:4px;min-width:230px;background:var(--s3);border-radius:8px;box-shadow:var(--sh)}
+.cm .menu .mi{display:flex;align-items:center;gap:8px;height:24px;padding:0 10px;border-radius:5px;color:var(--fg);white-space:nowrap;text-align:left;width:100%}
+.cm .menu .mi.on{background:var(--ac);color:var(--on-ac)}
+.cm .menu .mi.on .kbd{color:var(--on-ac);border-color:color-mix(in srgb,var(--on-ac) 40%,transparent)}
+.cm .menu .mi .kbd{margin-left:auto}
+.cm .menu .hr{margin:4px 6px}
+.cm .scrim2{position:absolute;inset:0;background:var(--scrim);z-index:5}
+.cm .zone{position:absolute;z-index:6;border:1.5px dashed var(--ac-bd);border-radius:10px;display:flex;align-items:center;justify-content:center;color:var(--ac-i);background:color-mix(in srgb,var(--ac) 6%,transparent)}
+.cm .zone.on{border-style:solid;border-color:var(--ac);background:var(--ac-bg);color:var(--fg)}
+.cm .ghost2{position:absolute;z-index:9;display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 10px;border-radius:6px;background:var(--s3);box-shadow:var(--sh);color:var(--fg);white-space:nowrap;opacity:.95}
+.cm.smp{padding:12px;border-radius:12px;background:var(--s2);position:relative}
+.cm.smp .gc2{position:relative}
+.cm .toast{position:absolute;z-index:8;display:flex;align-items:center;gap:8px;height:30px;padding:0 10px;border-radius:8px;background:var(--s3);box-shadow:var(--sh);white-space:nowrap}
+
+</style>
+</helmet>
+<div class="doc" style="width: 2600px; height: 2500px; box-sizing: border-box; padding: 56px; display: flex; flex-direction: column; gap: 32px; overflow: hidden">
+<header style="display: flex; flex-direction: column; gap: 10px; flex: none"><span class="eyebrow">Round NT1 · no tabs · compare</span><h1>Compare: A, B, C on Q1–Q7</h1><p class="pitch">Three small models for “several nvim + agent pairs, no tabs”. Marks: proposal = beyond the brief; keys marked same, changed, new, gone against today’s build.</p></header><section class="ip" style="flex: none"><h3>My pick: A, with one change to watch</h3><ul><li>A answers the first goal directly, keeps the layout small and fixed (R8), and the only new idea is “the screen sticks while you pick sessions”.</li><li>B is the safe fallback if the user misses today’s half-and-half look; it costs nvim width (496 against 600, or 864 with the sidebar hidden).</li><li>C is the only way to see two pairs at once. Keep it in reserve as a later “Open the nvim in a new window” command, not as the model.</li><li>To watch in A: whether the user wants the sidebar on the nvim screen. The board keeps it as left (one state); the 6 Dec build hid it.</li></ul></section><div style="display: flex; flex-direction: column; gap: 12px; flex: none"><h2>Questions</h2><table style="table-layout: fixed"><thead><tr><th style="width: 330px"></th><th>A · Two screens, one ⌘J <span class="mk same">my pick</span></th><th>B · The nvim is the split</th><th>C · Each nvim gets a Mac window</th></tr></thead><tbody><tr><td class="mono" style="font-weight: 600">Q1 · Is the model right?</td><td>Yes. It does what the 5 Dec goal says, one pair at a time, with one mode to learn (⌘J). Pairs stick while you walk sessions.</td><td>Yes, and closest to today’s look. No second screen; the split follows the session. nvim is half wide.</td><td>Yes, and it alone shows two pairs at once. It costs window juggling and goes against the small fixed layout.</td></tr><tr><td class="mono" style="font-weight: 600">Q2 · Headers</td><td>None. One name tag per place, top-right; open on hover. Lights in the sidebar header, or a 36 pt strip when hidden.</td><td>As A, for two places: session and split.</td><td>As A in the main window. nvim windows have a Mac title bar (28–36 pt) with the worktree name.</td></tr><tr><td class="mono" style="font-weight: 600">Q3 · Which screen, worktree, way back</td><td>Layout + nvim tag at rest with the worktree. Back: ⌘J or the column tag.</td><td>Nothing to tell: session left, nvim right. ⌘J moves the keys only.</td><td>Window title “nvim · worktree”. Back: ⌘J brings the main window.</td></tr><tr><td class="mono" style="font-weight: 600">Q4 · Between pairs · sidebar on the nvim screen</td><td>Row click, ⌃⌘↑ ⌃⌘↓, nvim list row: all keep the nvim screen and show that pair. Sidebar stays as you left it.</td><td>Row click, ⌃⌘↑ ⌃⌘↓: main takes the session, the split follows with its nvim. nvim list row: puts that nvim in the split.</td><td>From an nvim window: ⌃⌘S drawer or ⌃⌘↑ ⌃⌘↓; another worktree brings its window. No sidebar in nvim windows.</td></tr><tr><td class="mono" style="font-weight: 600">Q5 · The split, terminals</td><td>One split, right, 440 pt: terminal, aside, second session, page; never an nvim. Gets in by ⌥⌘T, ⌘\, ⌥⌘↩, row menu, drag.</td><td>One split, right, 50 %: nvim or one of the same four. A terminal takes the nvim’s place.</td><td>As A in the main window. In nvim windows the column takes a terminal, as A.</td></tr><tr><td class="mono" style="font-weight: 600">Q6 · Keys</td><td>See the key table. ⌘1…⌘9 back to plugins; ⌘J flips screens.</td><td>As A; ⌘J moves keys and opens the split.</td><td>As A; ⌘J raises windows; ⇧⌘W closes an nvim window.</td></tr><tr><td class="mono" style="font-weight: 600">Q7 · Under 1000 pt</td><td>Sidebar drawer; one place at a time; split and chat column are sheets from the right.</td><td>Sidebar drawer; the split is a sheet from the right.</td><td>Each window alone; chat column as a sheet.</td></tr><tr><td class="mono" style="font-weight: 600">What it takes away from today</td><td>Two pairs side by side (the grid). An nvim beside an unrelated session. Per-tab scratch pads. The tab bar as a list of open things.</td><td>The grid. nvim + terminal in sight together. The wide transcript while the nvim shows.</td><td>The grid inside one window. One window that holds all. A fixed layout.</td></tr></tbody></table></div><div style="display: flex; flex-direction: column; gap: 12px; flex: none"><h2>Keys</h2><table style="table-layout: fixed"><thead><tr><th style="width: 260px">Key</th><th style="width: 300px">Today (with tabs)</th><th>A</th><th>B</th><th>C</th></tr></thead><tbody><tr><td class="mono" style="font-weight: 600">⌘1…⌘9</td><td>tabs 1–9</td><td><span class="mk chg">changed</span> plugins (back)</td><td><span class="mk chg">changed</span> plugins (back)</td><td><span class="mk chg">changed</span> plugins (back)</td></tr><tr><td class="mono" style="font-weight: 600">⌥⌘1…⌥⌘9</td><td>plugins</td><td><span class="mk gone">gone</span> free</td><td><span class="mk gone">gone</span> free</td><td><span class="mk gone">gone</span> free</td></tr><tr><td class="mono" style="font-weight: 600">⌘J</td><td>shows / hides the scratch pad of the tab in front</td><td><span class="mk chg">changed</span> session screen ⇄ nvim screen (the 6 Dec meaning, back)</td><td><span class="mk chg">changed</span> keys session ⇄ nvim; opens the split</td><td><span class="mk chg">changed</span> main window ⇄ nvim window</td></tr><tr><td class="mono" style="font-weight: 600">⌘T</td><td>new tab</td><td><span class="mk gone">gone</span> —</td><td><span class="mk gone">gone</span> —</td><td><span class="mk gone">gone</span> —</td></tr><tr><td class="mono" style="font-weight: 600">⇧⌘W</td><td>close tab</td><td><span class="mk chg">changed</span> close the window (Mac)</td><td><span class="mk chg">changed</span> close the window (Mac)</td><td><span class="mk chg">changed</span> close the window (Mac)</td></tr><tr><td class="mono" style="font-weight: 600">⇧⌘[ ⇧⌘]</td><td>previous / next tab</td><td><span class="mk gone">gone</span> —</td><td><span class="mk gone">gone</span> —</td><td><span class="mk gone">gone</span> — (⌘` is the Mac’s)</td></tr><tr><td class="mono" style="font-weight: 600">⌥⌘\</td><td>split right</td><td><span class="mk chg">changed</span> show / hide the split</td><td><span class="mk chg">changed</span> show / hide the split</td><td><span class="mk chg">changed</span> show / hide the split</td></tr><tr><td class="mono" style="font-weight: 600">⌥⇧⌘\</td><td>split down</td><td><span class="mk gone">gone</span> —</td><td><span class="mk gone">gone</span> —</td><td><span class="mk gone">gone</span> —</td></tr><tr><td class="mono" style="font-weight: 600">⌥⌘↩</td><td>zoom a part</td><td><span class="mk chg">changed</span> open the row in the split</td><td><span class="mk chg">changed</span> open the row in the split</td><td><span class="mk chg">changed</span> open the row in the split</td></tr><tr><td class="mono" style="font-weight: 600">⌥⇧⌘↑ ⌥⇧⌘↓</td><td>part above / below</td><td><span class="mk gone">gone</span> —</td><td><span class="mk gone">gone</span> —</td><td><span class="mk gone">gone</span> —</td></tr><tr><td class="mono" style="font-weight: 600">⌘W</td><td>close the place; it runs on</td><td><span class="mk same">same</span> same; on the nvim screen: back to the session</td><td><span class="mk same">same</span> same</td><td><span class="mk same">same</span> same; in an nvim window: closes it</td></tr><tr><td class="mono" style="font-weight: 600">⌥⌘⌫</td><td>end the thing</td><td><span class="mk same">same</span> same; Quit nvim asks on unsaved</td><td><span class="mk same">same</span> same</td><td><span class="mk same">same</span> same</td></tr><tr><td class="mono" style="font-weight: 600">⌃⌘↑ ⌃⌘↓</td><td>previous / next session; keys to its prompt</td><td><span class="mk chg">changed</span> keeps the screen; on the nvim screen the keys stay in the nvim</td><td><span class="mk chg">changed</span> the split follows; keys stay where they were</td><td><span class="mk chg">changed</span> may bring a window; keys stay in the nvim</td></tr><tr><td class="mono" style="font-weight: 600">click on a session row</td><td>shows it; keys to its prompt</td><td><span class="mk chg">changed</span> as ⌃⌘↑ ⌃⌘↓</td><td><span class="mk chg">changed</span> as ⌃⌘↑ ⌃⌘↓</td><td><span class="mk chg">changed</span> as ⌃⌘↑ ⌃⌘↓</td></tr><tr><td class="mono" style="font-weight: 600">⌃⌘1…⌃⌘9, ⌃⌘J</td><td>session N, next that needs you</td><td><span class="mk same">same</span> same; keep the screen</td><td><span class="mk same">same</span> same</td><td><span class="mk same">same</span> same</td></tr><tr><td class="mono" style="font-weight: 600">⌃⇥</td><td>last session; only with the keys in an Agents pane, not from nvim</td><td><span class="mk same">same</span> same: from a session or the chat column, not from nvim</td><td><span class="mk same">same</span> same: not from the nvim in the split</td><td><span class="mk same">same</span> same: not from nvim</td></tr><tr><td class="mono" style="font-weight: 600">⌥⌘T, ⌥⇧⌘T</td><td>terminal as a new part; ⌥⌘T in the terminal hides it</td><td><span class="mk chg">changed</span> into the split, or in place of the chat; ⌥⌘T in it hides it and the chat comes back</td><td><span class="mk chg">changed</span> into the split; ⌥⌘T in it hides it</td><td><span class="mk chg">changed</span> as A, per window</td></tr><tr><td class="mono" style="font-weight: 600">⌥⌘← ⌥⌘→</td><td>part left / right</td><td><span class="mk same">same</span> place left / right; under 1000 ⌥⌘→ shows the sheet, ⌥⌘← hides it</td><td><span class="mk same">same</span> same</td><td><span class="mk same">same</span> same, inside a window</td></tr><tr><td class="mono" style="font-weight: 600">⌘\, ⇧⌘\</td><td>aside</td><td><span class="mk same">same</span> aside goes into the split</td><td><span class="mk same">same</span> same</td><td><span class="mk same">same</span> same</td></tr><tr><td class="mono" style="font-weight: 600">⌃⌘S</td><td>sidebar</td><td><span class="mk same">same</span> same; one state for both screens</td><td><span class="mk same">same</span> same</td><td><span class="mk chg">changed</span> in nvim windows: a drawer</td></tr><tr><td class="mono" style="font-weight: 600">right-click a session row</td><td>menu: Hand Off to New Session, notification choices, Close Session, Archive Task… (when it applies), Delete Session ⌘⌫</td><td><span class="mk chg">changed</span> new on top: Open, Open in the split ⌥⌘↩, its nvim ⌘J</td><td><span class="mk chg">changed</span> same as A</td><td><span class="mk chg">changed</span> same as A</td></tr></tbody></table><p class="muted" style="font-size: 14px">Not reused: ⌘N ⇧⌘N ⌘O ⇧⌘O ⌘K ⌃⌘N ⌃⌘W ⌃⌘← ⌃⌘→ ⌥⌘↑ ⌥⌘↓ ⌘I ⌘. ⌘[ ⌘] ⌘D ⌘R gf ⌘B ⌘/ ⇧⌘I ⇧⌘D ⇧⌘J ⇧⌘M ⌥O ⌥⌘A ⌘L ⌘F ⌘G ⌘P ⌘S ⌘Y, and the macOS keys ⌥⌘D ⌘M ⌘H ⌃⌘F. No direction adds a key.</p></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":2600,"height":2500}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

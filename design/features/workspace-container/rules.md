@@ -1,5 +1,7 @@
 # Workspace container — rules (Claude Design rounds 1–3 and final set, 6 Dec 2026)
 
+> **Replaced by `design/features/plugin-screens/rules.md` (10 Dec 2026; not built yet):** the tabs, parts, splits, zoom and the scratch pad go. § nvim sidebar, one nvim per worktree and the activity states stay. Until the build lands, the app works as this file says.
+
 > **Replaced in part by `design/features/tab-model/rules.md` (8 Dec 2026), which wins where the two differ:** § Three ways to fill a part rules 1 and 2 (the empty list leaves out what the desk holds; a click uses the order a–h), the session target in § Focus rules, § Open in nvim at 4 parts and decision 26 (refused, nothing is replaced), the § Views line on one activity in a tab and its pad (not allowed), the § Scratch pad bar look and decisions 2 and 5 (the pocket in the tab chip, no capsule, no dim tabs), and the meaning of ⌥⌘⌫ (ends every kind, "Quit nvim" too).
 
 > **Replaced in part by `design/features/compact-tab-header/rules.md` (8 Dec 2026), which wins where the two differ:** the part header row goes (§ Parts: header buttons, narrow header, decision 6); the front tab capsule is the header of the part with the keys and every other part shows a resting name tag; a part drag and the part menu start from a glyph tile or a name tag (§ Move a part).

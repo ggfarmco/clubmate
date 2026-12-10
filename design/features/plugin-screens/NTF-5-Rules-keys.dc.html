@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>NTF-5 · Rules and keys</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="/_blob/117ec2bcb49af1dbe8e907e8fb6221c4">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&amp;family=IBM+Plex+Sans:wght@400;500;600&amp;display=swap">
+<style>
+
+body{margin:0}
+.doc .fr{margin:0;display:flex;flex-direction:column;gap:10px;flex:none}
+.doc .frc{display:flex;align-items:center;gap:10px;min-height:26px;flex-wrap:wrap}
+.doc .lbl{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:14px;line-height:20px;color:#1B1D1C;font-weight:600}
+.doc .k{display:inline-flex;align-items:center;height:22px;padding:0 7px;border-radius:4px;border:1px solid #B9B6AA;background:#FFFFFF;font-family:'JetBrains Mono',ui-monospace,monospace;font-size:13px;line-height:18px;color:#1B1D1C;white-space:nowrap}
+.doc .press{display:inline-flex;align-items:center;gap:6px;font-family:'JetBrains Mono',ui-monospace,monospace;font-size:12.5px;line-height:18px;padding:2px 8px;border-radius:4px;background:#D9E2F2;color:#23457C;white-space:nowrap}
+.doc .keys{display:inline-flex;align-items:center;gap:6px;font-family:'JetBrains Mono',ui-monospace,monospace;font-size:12.5px;line-height:18px;padding:2px 8px;border-radius:4px;background:#D9EAD9;color:#1D5A2B;white-space:nowrap}
+.doc .prop{display:inline-block;font-family:'JetBrains Mono',ui-monospace,monospace;font-size:12px;line-height:18px;padding:1px 7px;border-radius:4px;background:#F3E0C3;color:#71440B;white-space:nowrap}
+.doc .note{font-size:15px;line-height:22px;color:#2C302D;margin:0;padding-left:18px;display:flex;flex-direction:column;gap:4px}
+.doc .note li{margin:0}
+.doc .pitch{font-size:22px;line-height:30px;color:#1B1D1C;font-weight:500;max-width:2400px}
+.doc .ip{background:#FFFFFF;border:1px solid #DAD8CF;border-radius:12px;padding:16px 20px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.doc .ip h3{font-size:17px;line-height:24px}
+.doc .ip p,.doc .ip li{font-size:15px;line-height:22px;color:#2C302D}
+.doc .ip ul{display:flex;flex-direction:column;gap:4px;margin:0;padding-left:18px}
+.doc .ip li{margin:0}
+.doc .mk{display:inline-block;font-family:'JetBrains Mono',ui-monospace,monospace;font-size:12px;line-height:18px;padding:0 6px;border-radius:4px;white-space:nowrap}
+.doc .mk.new{background:#D9E2F2;color:#23457C}
+.doc .mk.chg{background:#F3E0C3;color:#71440B}
+.doc .mk.gone{background:#E4E2D9;color:#3A3D3B;text-decoration:line-through}
+.doc .mk.same{background:#D9EAD9;color:#1D5A2B}
+.doc .desk{padding:20px;border-radius:14px;background:linear-gradient(135deg,#5B5F5C 0 28%,#B9B6AA 28% 52%,#3A3D3B 52% 78%,#DAD8CF 78%)}
+.doc .wframe{border-radius:12px;overflow:hidden;box-shadow:0 0 0 1px rgba(27,29,28,.55),0 18px 40px rgba(0,0,0,.28);flex:none;position:relative}
+.cm.win3{position:relative;overflow:hidden}
+.cm .pa{position:absolute}
+.cm .gc2{display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden;background:var(--bg);border-radius:10px;box-shadow:0 0 0 1px var(--bd),inset 0 1px 0 var(--bd),0 4px 4px var(--scrim)}
+.cm.th-matelight .gc2{box-shadow:0 0 0 1px var(--bd),0 4px 12px var(--scrim)}
+.cm .gc2.foc{box-shadow:0 0 0 1.5px var(--ac),inset 0 1px 0 var(--bd),0 4px 4px var(--scrim)}
+.cm.th-matelight .gc2.foc{box-shadow:0 0 0 1.5px var(--ac),0 4px 12px var(--scrim)}
+.cm .sb3{position:absolute;left:8px;top:8px;width:256px;display:flex;flex-direction:column;background:var(--bg);border-radius:10px;box-shadow:0 0 0 1px var(--bd),inset 0 1px 0 var(--bd),0 4px 4px var(--scrim);overflow:hidden;z-index:1}
+.cm .sb3.kf{box-shadow:0 0 0 1.5px var(--ac),0 4px 4px var(--scrim)}
+.cm .sb3.drawer{z-index:6;box-shadow:0 0 0 1px var(--bd2),var(--sh)}
+.cm .shd2{display:flex;align-items:center;gap:4px;height:38px;padding:0 6px 0 12px;flex:none}
+.cm .shd2 .lights{margin-right:10px}
+.cm .srch2{display:flex;align-items:center;gap:2px;padding:0 6px 8px 8px;flex:none}
+.cm .tbtn{width:24px;height:24px;display:inline-flex;align-items:center;justify-content:center;gap:3px;border-radius:6px;color:var(--t2);flex:none}
+.cm .shd2 .tbtn:first-of-type{width:auto;padding:0 4px}
+.cm .tree2{display:flex;flex-direction:column;padding:0 4px;flex:none}
+.cm .tree2 .row{height:22px}
+.cm .dkd2{display:flex;flex-direction:column;padding:4px;border-top:1px solid var(--bd);flex:none}
+.cm .dkd2 .row{height:22px}
+.cm .nyb{margin:0 6px 8px;border:1px solid var(--wa-bd);border-radius:8px;display:flex;flex-direction:column;overflow:hidden;flex:none}
+.cm .nyb .nyp{background:var(--wa-bg);padding:0 2px 2px;display:flex;flex-direction:column}
+.cm .nyb .sec{height:22px;padding-top:4px}
+.cm .nyb .row.two{height:38px;padding-top:2px}
+.cm .band3{position:absolute;left:0;bottom:0;height:32px;display:flex;align-items:center}
+.cm .dk5{display:flex;align-items:center;gap:2px;width:272px;padding:0 8px 0 10px;height:32px;flex:none}
+.cm .dk5 .ri{width:26px;height:28px}
+.cm .dk5 .ri .bdg{box-shadow:none;top:4px;right:3px}
+.cm .dk5 .ri.on::before{left:5px;right:5px;top:auto;bottom:-2px;height:2px;width:auto}
+.cm .wsb{display:inline-flex;align-items:center;gap:4px;height:28px;padding:0 6px;border-radius:6px;font-weight:600;flex:none}
+.cm .gsb3{flex:1;display:flex;align-items:center;gap:14px;height:32px;padding:0 14px;font-size:12px;line-height:20px;color:var(--t2);white-space:nowrap;overflow:hidden;min-width:0}
+.cm .sbi{display:inline-flex;align-items:center;gap:5px;height:20px;color:inherit;flex:none}
+.cm .tbar3{position:absolute;left:0;top:0;right:0;height:36px;display:flex;align-items:center;gap:6px;padding:0 10px 0 14px}
+.cm .tbar3 .lights{margin-right:10px}
+.cm .tbt{flex:1;text-align:center;color:var(--t2);font-weight:600;padding-right:110px}
+.cm .trx{flex:1;min-height:0;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;gap:10px}
+.cm .trx p{margin:0}
+.cm .ub{align-self:flex-end;max-width:86%;padding:6px 12px;background:var(--s1);border-radius:8px}
+.cm .nvw{display:flex;flex-direction:column;flex:1;min-height:0;background:var(--bg)}
+.cm .ncode{flex:1;min-height:0;overflow:hidden;padding-top:4px}
+.cm .cl3{display:grid;grid-template-columns:16px 30px minmax(0,1fr);white-space:pre;font-size:12px;line-height:19px}
+.cm .cl3>span:first-child{text-align:center}
+.cm .cl3>span:nth-child(2){text-align:right;padding-right:10px;color:var(--t4)}
+.cm .cl3>span:nth-child(3){overflow:hidden}
+.cm .cl3.cur{background:var(--hov)}
+.cm .cl3.cur>span:nth-child(2){color:var(--fg);font-weight:600}
+.cm .nst{display:flex;align-items:center;height:22px;font-size:12px;background:var(--s1);white-space:nowrap;flex:none;overflow:hidden}
+.cm .nmo{background:var(--ac);color:var(--on-ac);padding:0 10px;font-weight:600;line-height:22px}
+.cm .npo{background:var(--ac);color:var(--on-ac);padding:0 12px;font-weight:600;line-height:22px}
+.cm .ph3{flex:1;display:flex;flex-direction:column;gap:8px;align-items:center;justify-content:center;text-align:center;padding:12px;min-height:0}
+.cm .term2{display:flex;flex-direction:column;padding:10px 14px;white-space:pre;font-size:12px;line-height:19px;overflow:hidden;flex:1}
+.cm .ntg{position:absolute;z-index:4;display:flex;align-items:center;gap:5px;height:22px;padding:0 7px;border-radius:11px;background:color-mix(in srgb,var(--s3) 94%,transparent);box-shadow:0 0 0 1px var(--bd2),0 2px 6px var(--scrim);color:var(--t2);white-space:nowrap}
+.cm.th-matelight .ntg{background:var(--bg);box-shadow:0 0 0 1px var(--bd2),0 2px 8px var(--scrim)}
+.cm .ntg.wa{background:color-mix(in srgb,var(--wa) 15%,var(--s3));box-shadow:0 0 0 1px var(--wa-bd),0 2px 6px var(--scrim)}
+.cm .ntg.ky{box-shadow:0 0 0 1px var(--ac-bd),0 2px 6px var(--scrim);color:var(--fg)}
+.cm.th-matelight .ntg.ky{box-shadow:0 0 0 1px var(--ac-bd),0 2px 8px var(--scrim)}
+.cm .ntg.open{height:28px;border-radius:14px;padding:0 3px 0 8px;gap:6px;color:var(--fg)}
+.cm .ntg .hb{height:22px}
+.cm .ntg .rg{gap:3px}
+.cm .gm{position:relative;display:inline-flex;flex:none;color:inherit}
+.cm .gm>i{position:absolute;top:-3px;right:-3px;width:7px;height:7px;border-radius:4px;box-shadow:0 0 0 1.5px var(--s3)}
+.cm .mm{display:inline-flex;align-items:center;justify-content:center;width:14px;height:14px;border-radius:4px;border:1.2px solid currentColor;font-size:9px;line-height:1;font-weight:700;flex:none}
+.cm .hb{width:24px;height:24px;display:inline-flex;align-items:center;justify-content:center;border-radius:5px;color:var(--t2);flex:none}
+.cm .hb.dis{color:var(--t4)}
+.cm .hb.on{background:var(--prs);color:var(--fg)}
+.cm .ctl{display:flex;flex:none}
+.cm .rg{display:inline-flex;align-items:center;gap:4px;color:var(--t2);font-size:11px;line-height:16px;flex:none}
+.cm .sep{width:1px;height:16px;background:var(--bd);flex:none;margin:0 2px}
+.cm .stop{display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 6px;border-radius:5px;color:var(--t2);flex:none;font-size:12px}
+.cm .wt{display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 8px;border-radius:10px;background:var(--hov);color:var(--t2);white-space:nowrap;flex:0 1 auto;min-width:0;font-weight:400}
+.cm .tip{position:absolute;z-index:9;display:inline-flex;align-items:center;gap:8px;height:24px;padding:0 8px;border-radius:6px;background:var(--s3);box-shadow:var(--sh);color:var(--fg);white-space:nowrap}
+.cm .ptr{position:absolute;z-index:10;width:14px;height:20px}
+.cm .menu{position:absolute;z-index:9;display:flex;flex-direction:column;padding:4px;min-width:230px;background:var(--s3);border-radius:8px;box-shadow:var(--sh)}
+.cm .menu .mi{display:flex;align-items:center;gap:8px;height:24px;padding:0 10px;border-radius:5px;color:var(--fg);white-space:nowrap;text-align:left;width:100%}
+.cm .menu .mi.on{background:var(--ac);color:var(--on-ac)}
+.cm .menu .mi.on .kbd{color:var(--on-ac);border-color:color-mix(in srgb,var(--on-ac) 40%,transparent)}
+.cm .menu .mi .kbd{margin-left:auto}
+.cm .menu .hr{margin:4px 6px}
+.cm .scrim2{position:absolute;inset:0;background:var(--scrim);z-index:5}
+.cm .zone{position:absolute;z-index:6;border:1.5px dashed var(--ac-bd);border-radius:10px;display:flex;align-items:center;justify-content:center;color:var(--ac-i);background:color-mix(in srgb,var(--ac) 6%,transparent)}
+.cm .zone.on{border-style:solid;border-color:var(--ac);background:var(--ac-bg);color:var(--fg)}
+.cm .ghost2{position:absolute;z-index:9;display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 10px;border-radius:6px;background:var(--s3);box-shadow:var(--sh);color:var(--fg);white-space:nowrap;opacity:.95}
+.cm.smp{padding:12px;border-radius:12px;background:var(--s2);position:relative}
+.cm.smp .gc2{position:relative}
+.cm .toast{position:absolute;z-index:8;display:flex;align-items:center;gap:8px;height:30px;padding:0 10px;border-radius:8px;background:var(--s3);box-shadow:var(--sh);white-space:nowrap}
+
+.cm .snote{color:var(--fg);background:var(--prs);border-radius:5px;padding:0 8px;height:22px}
+.cm .askp{flex:1;display:flex;flex-direction:column;gap:14px;padding:44px 24px 20px;min-height:0;overflow:hidden;max-width:990px}
+.cm .q{display:flex;flex-direction:column;gap:6px;padding:12px;border:1px solid var(--bd);border-radius:8px;background:var(--s1)}
+.cm .opt2{display:flex;align-items:center;gap:10px;height:30px;padding:0 10px;border-radius:6px;color:var(--fg);text-align:left}
+.cm .opt2.on{background:var(--sel)}
+.cm .rdo{width:14px;height:14px;border-radius:7px;border:1.5px solid var(--bd2);flex:none;display:inline-block;position:relative}
+.cm .rdo.on{border-color:var(--ac)}
+.cm .rdo.on::after{content:'';position:absolute;left:2.5px;top:2.5px;width:6px;height:6px;border-radius:3px;background:var(--ac)}
+.cm .lpg{flex:1;display:flex;flex-direction:column;gap:2px;padding:40px 10px 10px;min-height:0;overflow:hidden}
+.cm .lpg .row{height:24px}
+.cm .sheet2{position:absolute;z-index:8;display:flex;flex-direction:column;gap:10px;padding:16px 18px;width:440px;background:var(--s3);border-radius:0 0 10px 10px;box-shadow:var(--sh);white-space:normal}
+.cm .menu.st{position:relative}
+.cm .pop2{position:absolute;z-index:9;display:flex;flex-direction:column;padding:4px;width:300px;background:var(--s3);border-radius:8px;box-shadow:var(--sh)}
+.cm .pop2 .row.two{height:38px;padding-top:2px}
+.doc .bk{display:flex;flex-direction:column;gap:14px;flex:none}
+.doc .grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px 40px;flex:none}
+.doc .grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px 40px;flex:none}
+.doc table.t td,.doc table.t th{padding:8px 10px}
+.doc table.t td{font-size:14.5px;line-height:21px}
+.doc .rule1{font-size:20px;line-height:29px;font-weight:500;color:#1B1D1C;max-width:2600px}
+
+.cm .zone .dlab{background:var(--bg);border:1px solid var(--ac-bd);border-radius:8px;padding:2px 10px;color:var(--fg);font-size:12px;white-space:nowrap}
+
+.cm .band4{position:absolute;left:0;bottom:0;height:28px;display:flex;align-items:center}
+.cm .band4 .dk5{height:28px}
+.cm .band4 .dk5 .ri{height:26px}
+.cm .band4 .gsb3{height:28px}
+.cm .corner{position:absolute;z-index:7;left:8px;top:8px;display:flex;align-items:center;gap:4px;height:28px;padding:0 4px 0 10px;border-radius:14px;background:color-mix(in srgb,var(--s3) 94%,transparent);box-shadow:0 0 0 1px var(--bd2),0 2px 6px var(--scrim)}
+.cm .corner .lights{margin-right:6px}
+.cm .dpane{flex:1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);min-height:0}
+.cm .dpane>div{display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden}
+.cm .dpane>div+div{border-left:1px solid var(--bd)}
+.cm .dh{display:flex;align-items:center;height:22px;padding:0 10px;background:var(--s1);color:var(--t2);font-size:12px;flex:none;white-space:nowrap;overflow:hidden}
+.cm .cl3.add{background:color-mix(in srgb,var(--ok) 13%,transparent)}
+.cm .cl3.del{background:color-mix(in srgb,var(--er) 13%,transparent)}
+.cm .cl3.pad{background:repeating-linear-gradient(135deg,transparent 0 4px,var(--hov) 4px 6px)}
+.cm .nvr .d.wa{color:var(--wa-i)}
+.cm .wdot{width:7px;height:7px;border-radius:4px;background:var(--wa);flex:none}
+.doc .cm code{background:var(--hov);color:inherit;font-family:inherit;font-size:12px;padding:0 4px;border-radius:3px}
+.doc .cm .props>.k{display:flex;align-items:center;height:24px;padding:0;border:0;background:none;color:var(--t3);font-family:inherit;font-size:12px;border-radius:0}
+
+.cm .tpk{display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 4px 0 2px;border-radius:5px;color:var(--fg);min-width:0}
+.cm .tpk.on{background:var(--prs)}
+
+</style>
+</helmet>
+<div class="doc" style="width: 2792px; height: 3700px; box-sizing: border-box; padding: 56px; display: flex; flex-direction: column; gap: 32px; overflow: hidden">
+<header style="display: flex; flex-direction: column; gap: 10px; flex: none"><span class="eyebrow">Clubmate · no tabs · final · 5 of 5</span><h1>NTF-5 · Rules and keys</h1><p class="pitch"></p></header><div class="bk"><h2>The model</h2><p class="rule1">One plugin is one screen: ⌘1…⌘9 or the dock switch the whole screen, its sidebar and its main area; each screen comes back as it was left; a thing opens on its own plugin’s screen; ⌘J goes between a session and the nvim of its worktree with that session’s chat beside it; only the user’s own click or key moves the screen, the pick or the keys.</p></div><div class="bk"><h2>What the user does, which screen, where the keys go</h2><table class="t" style="table-layout: fixed"><thead><tr><th style="width: 760px">The user does</th><th>Screen in front after it</th><th style="width: 640px">The keys go to</th></tr></thead><tbody><tr><td class="mono" style="font-weight: 600">Click or ↩ on a session row</td><td>Agents</td><td>that session’s prompt</td></tr><tr><td class="mono" style="font-weight: 600">Click or ↩ on an nvim row (Not started: it starts at once)</td><td>Neovim</td><td>the nvim</td></tr><tr><td class="mono" style="font-weight: 600">⌘1…⌘9, a dock click</td><td>that plugin, as it was left</td><td>where they were on that screen last (sidebar hidden: its main area)</td></tr><tr><td class="mono" style="font-weight: 600">⌘J on Agents</td><td>Neovim: the nvim of the session’s worktree (starts it if needed), that session’s chat</td><td>the nvim</td></tr><tr><td class="mono" style="font-weight: 600">⌘J on Agents at a run, a gate or a closed session</td><td>nothing moves; the status line says “No worktree for this page”</td><td>unchanged</td></tr><tr><td class="mono" style="font-weight: 600">⌘J on Neovim</td><td>Agents, with the session of the chat column</td><td>its prompt</td></tr><tr><td class="mono" style="font-weight: 600">⌘J on Terminals</td><td>Neovim: the nvim of the terminal’s worktree <span class="prop">proposal</span></td><td>the nvim</td></tr><tr><td class="mono" style="font-weight: 600">⌘J elsewhere (Backlog, Wiki, Cron…)</td><td>Neovim: the nvim used last; none: the status line says “No nvim yet”</td><td>the nvim</td></tr><tr><td class="mono" style="font-weight: 600">⌃⌘J ⌃⇧⌘J, a “Needs you” row, “N need you”, a notification</td><td>Agents, at that session</td><td>its prompt</td></tr><tr><td class="mono" style="font-weight: 600">… when it is of the worktree on the Neovim screen</td><td>Neovim: the session in the chat column <span class="prop">proposal</span></td><td>its prompt</td></tr><tr><td class="mono" style="font-weight: 600">⌃⌘↑ ⌃⌘↓, ⌃⌘1…⌃⌘9</td><td>Agents</td><td>that session’s prompt</td></tr><tr><td class="mono" style="font-weight: 600">An offer card (click)</td><td>the plugin of what it offers</td><td>there</td></tr><tr><td class="mono" style="font-weight: 600">gf, a file link, ⌘D, ⌘R</td><td>Neovim: that session’s worktree, the file, the full diff or the review</td><td>the nvim</td></tr><tr><td class="mono" style="font-weight: 600">⌥⌘T</td><td>Terminals: the terminal of the current worktree (starts one); again: back</td><td>the terminal; back: where they were</td></tr><tr><td class="mono" style="font-weight: 600">⌘N</td><td>Agents: a new session; with another plugin’s tree holding the keys, that plugin’s New (Backlog: the New task field)</td><td>its prompt; or that field</td></tr><tr><td class="mono" style="font-weight: 600">N in the chat column’s picker (keys in the picker)</td><td>Neovim: a new session of the column’s worktree, shown in the column</td><td>its prompt</td></tr><tr><td class="mono" style="font-weight: 600">⌘B on Neovim</td><td>shows or hides the chat column</td><td>shown: the chat; hidden: the nvim</td></tr><tr><td class="mono" style="font-weight: 600">An agent, a cron job, the phone</td><td>nothing changes</td><td>unchanged</td></tr></tbody></table></div><div class="bk"><h2>Close and hide, per kind</h2><table class="t" style="table-layout: fixed"><thead><tr><th style="width: 560px">Thing with the keys</th><th>⌘W</th><th>⌥⌘⌫</th></tr></thead><tbody><tr><td class="mono" style="font-weight: 600">chat column (Neovim)</td><td>hides it, the nvim takes the width (⌘B too)</td><td>Close Session; the column shows the worktree’s newest open session, or the bare list</td></tr><tr><td class="mono" style="font-weight: 600">aside (Agents)</td><td>hides it; ⌘] shows it again</td><td>closes it, asks when something is unsent; × in its tag does the same</td></tr><tr><td class="mono" style="font-weight: 600">Tour, context (Agents)</td><td>hides it</td><td>—</td></tr><tr><td class="mono" style="font-weight: 600">session (Agents)</td><td>nothing</td><td>Close Session</td></tr><tr><td class="mono" style="font-weight: 600">nvim</td><td>nothing</td><td>Quit nvim, asks on unsaved buffers; :qa: Not started and ↩ Start; a crash: “exited” and ↩ Restart</td></tr><tr><td class="mono" style="font-weight: 600">terminal</td><td>closes it; asks while a process runs</td><td>Close Terminal</td></tr><tr><td class="mono" style="font-weight: 600">a page (Backlog, Wiki…)</td><td>nothing</td><td>as ⌘W: nothing</td></tr></tbody></table></div><div class="bk"><h2>Keys against today</h2><table class="t" style="table-layout: fixed"><thead><tr><th style="width: 420px">Key</th><th style="width: 640px">Today (tabs)</th><th>Final</th><th style="width: 140px"></th></tr></thead><tbody><tr><td class="mono" style="font-weight: 600">⌘1…⌘9</td><td>tabs 1–9</td><td>plugins in dock order: ⌘1 Agents, ⌘2 Neovim, ⌘3 Terminals, ⌘4 Backlog</td><td><span class="mk chg">changed</span></td></tr><tr><td class="mono" style="font-weight: 600">⌥⌘1…⌥⌘9</td><td>plugins</td><td>free</td><td><span class="mk gone">gone</span></td></tr><tr><td class="mono" style="font-weight: 600">⌘J</td><td>shows / hides the scratch pad of the tab in front</td><td>Agents ⇄ Neovim (see the table)</td><td><span class="mk chg">changed</span></td></tr><tr><td class="mono" style="font-weight: 600">⌘T</td><td>new tab</td><td>free</td><td><span class="mk gone">gone</span></td></tr><tr><td class="mono" style="font-weight: 600">⇧⌘W</td><td>close tab</td><td>close the window</td><td><span class="mk chg">changed</span></td></tr><tr><td class="mono" style="font-weight: 600">⇧⌘[ ⇧⌘]</td><td>previous / next tab</td><td>free</td><td><span class="mk gone">gone</span></td></tr><tr><td class="mono" style="font-weight: 600">⌥⌘\ ⌥⇧⌘\</td><td>split right / down</td><td>free</td><td><span class="mk gone">gone</span></td></tr><tr><td class="mono" style="font-weight: 600">⌥⌘↩</td><td>zoom a part</td><td>free</td><td><span class="mk gone">gone</span></td></tr><tr><td class="mono" style="font-weight: 600">⌥⇧⌘↑ ⌥⇧⌘↓</td><td>part above / below</td><td>free</td><td><span class="mk gone">gone</span></td></tr><tr><td class="mono" style="font-weight: 600">⌥⌘T</td><td>worktree terminal as a new part</td><td>Terminals at the worktree’s terminal; again: back</td><td><span class="mk chg">changed</span></td></tr><tr><td class="mono" style="font-weight: 600">⌥⇧⌘T</td><td>one more terminal as a new part</td><td>one more terminal, on Terminals</td><td><span class="mk chg">changed</span></td></tr><tr><td class="mono" style="font-weight: 600">⌘B</td><td>Wiki chat</td><td>also shows / hides the chat column on Neovim</td><td><span class="mk chg">changed</span></td></tr><tr><td class="mono" style="font-weight: 600">⌘W</td><td>close the place; it runs on</td><td>per kind (table above)</td><td><span class="mk chg">changed</span></td></tr><tr><td class="mono" style="font-weight: 600">⌥⌘⌫</td><td>end the thing with the keys</td><td>same</td><td><span class="mk same">same</span></td></tr><tr><td class="mono" style="font-weight: 600">⌃⌘↑ ⌃⌘↓, ⌃⌘1…⌃⌘9</td><td>pick a session in the tab</td><td>on any screen: Agents at that session</td><td><span class="mk chg">changed</span></td></tr><tr><td class="mono" style="font-weight: 600">⌃⌘J ⌃⇧⌘J</td><td>next / previous that needs you</td><td>on any screen: Agents at that session</td><td><span class="mk chg">changed</span></td></tr><tr><td class="mono" style="font-weight: 600">gf, ⌘D, ⌘R</td><td>open in nvim, in the tab</td><td>the Neovim screen, at that worktree</td><td><span class="mk chg">changed</span></td></tr><tr><td class="mono" style="font-weight: 600">⌥⌘← ⌥⌘→</td><td>part left / right</td><td>sidebar, main area, chat column or aside</td><td><span class="mk same">same</span></td></tr><tr><td class="mono" style="font-weight: 600">⌘N</td><td>new session in a tab</td><td>a new session on Agents, from any screen; with another plugin’s tree holding the keys, that plugin’s New</td><td><span class="mk chg">changed</span></td></tr><tr><td class="mono" style="font-weight: 600">⌃⌘S, ⌃⇥, ⌘\, ⇧⌘\, ⌘[ ⌘], ⇧⌘↩, ⇧⌘K, ⌘I, ⌘.</td><td>—</td><td>same as today</td><td><span class="mk same">same</span></td></tr><tr><td class="mono" style="font-weight: 600">⎋</td><td>in the drawer’s tree: closes the drawer</td><td>same; it hides nothing else (not the chat, not the aside)</td><td><span class="mk same">same</span></td></tr></tbody></table><p class="muted" style="font-size: 14px">The other keys in use keep their meaning. No key is added.</p></div><div class="bk"><h2>More rules</h2><ul class="note"><li><b>Chat beside the nvim</b> while the nvim keeps 600 pt: from 1280 pt with the sidebar shown, 1016 pt hidden; narrower, a sheet over the nvim (⌘B). <span class="prop">proposal</span></li><li><b>VS Code and lazygit</b> (no sidebar of their own): at the left the list of worktrees, as the nvim list; off by default, no dock slot; turned on, a slot after the others and the next ⌘ number. ⌘K opens them either way. <span class="prop">proposal</span></li><li><b>A screen opened for the first time:</b> nothing is picked; the main area shows the plugin’s empty state (one sentence, one action) and the keys go to its tree, cursor on the first row. <span class="prop">proposal</span></li><li><b>⌥⌘T on Terminals</b> goes back to the screen in front before Terminals, however the user came (⌥⌘T or ⌘3). <span class="prop">proposal</span></li><li><b>A dock click in the drawer:</b> the screen behind switches and the drawer stays open with the new plugin’s tree; ⎋, ⌃⌘S or a pick closes it. <span class="prop">proposal</span></li></ul></div><div class="bk"><h2>Restart and first start</h2><ul class="note"><li><b>Restart:</b> the screen in front, each screen’s picked row and the chat column come back; only the nvim on screen starts again. The others wait under Not started.</li><li><b>First start after the update, with saved tabs:</b> Agents with the last session, or Neovim when an nvim had the keys. Nothing is closed; no dialog.</li></ul></div><div class="bk"><h2>Numbers</h2><table class="t" style="table-layout: fixed; max-width: 1600px"><thead><tr><th>What</th><th style="width: 560px">Value</th></tr></thead><tbody><tr><td>Window frame drawn</td><td class="mono">1280 × 800; 800 × 700 under 1000</td></tr><tr><td>Margin and gap</td><td class="mono">8 pt</td></tr><tr><td>Sidebar</td><td class="mono">256 pt</td></tr><tr><td>Sidebar header (traffic lights)</td><td class="mono">38 pt</td></tr><tr><td>Bottom band: dock + status line</td><td class="mono">28 pt</td></tr><tr><td>Chat column, aside</td><td class="mono">392 pt</td></tr><tr><td>Chat beside the nvim from (sidebar shown · hidden) <span class="prop">proposal</span></td><td class="mono">1280 pt · 1016 pt</td></tr><tr><td>nvim with the chat · without (sidebar shown)</td><td class="mono">600 pt · 1000 pt</td></tr><tr><td>Two-pane diff needs</td><td class="mono">900 pt</td></tr><tr><td>Window width for one place at a time</td><td class="mono">under 1000 pt</td></tr><tr><td>Name tag at rest · open</td><td class="mono">22 pt · 28 pt, 6 pt from the corner</td></tr><tr><td>Tag opens after</td><td class="mono">150 ms hover</td></tr><tr><td>Corner for the hidden lights <span class="prop">proposal</span></td><td class="mono">80 × 40 pt</td></tr><tr><td>Tree row · “Needs you” row</td><td class="mono">22 pt · 38 pt</td></tr></tbody></table></div><div class="bk"><h2>What the user loses against today’s tabs</h2><ul class="note"><li>Two things side by side in one screen: a session beside another session, an nvim beside a terminal, any grid.</li><li>An nvim beside a session of another worktree; the chat column only holds sessions of the nvim’s worktree.</li><li>The tab bar as one row of everything open; the per-tab scratch pad.</li><li>Seeing the session tree while in an nvim: the list there is the nvims (the amber row dot and “N need you” stand in).</li><li>⌘1…⌘9 to a tab; ⌘T, ⇧⌘[ ⇧⌘], the split and zoom keys.</li></ul></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":2792,"height":3700}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

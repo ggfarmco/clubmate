@@ -1,5 +1,7 @@
 # Chat panel — decided 22 Nov 2026
 
+> **Changed for Neovim by `design/features/plugin-screens/rules.md` (10 Dec 2026; not built yet):** the chat column beside the nvim comes back with a name tag in place of the header bar, only the sessions of that worktree, and a sheet over the nvim in place of the stack. Wiki and the iPad stay as written here.
+
 Picker **A** "One list", header **H1**, Wiki **W1**, key **K1**, iPad **P1 + P2** (Claude Design round 1, canvas "Clubmate · Chat panel", https://claude.ai/artifact/HCLWvvj99fj6sm88VeJnyG, page r1). The user picked A and K1; H1, W1 and P1 + P2 are the designer's recommendation, which the user did not change. Spec: `clubmate-notes/superpowers/specs/2026-11-22-chat-panel-design.md`. Brief and the A/B/C page: `design/chat-panel-brief/` (`prompt.md`, `round-1.json`, `round-1.html`).
 
 Boards (`.dc.html` here, the four R1 and five R2 boards in `boards.html`; the iPad board needs `r1.css` + `r2.css`, copies of Device UX's): `R1-Code-1280-Review` (Code 1280, Mate dark, review current, picker A), `R1-Wiki-1280-Chat` (Wiki 1280, Mate dark, after the pick: H1, page chip, W1), `R1-640-iPad` (Code and Wiki 640 Mate light, iPad P1/P2), `R1-Rules-Handoff` (rules, 20 handoff items). `rounds/R1-Picker-Directions` (A/B/C side by side, row anatomy, the empty state) and `rounds/R1-Header-Wiki-Keys` (H1–H3, W1–W3, K1–K3) hold the picks next to the rejected options; read A, H1, W1 and K1 from them.
