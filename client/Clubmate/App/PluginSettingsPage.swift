@@ -261,7 +261,7 @@ private struct PluginSettingsHeader: View {
             SymbolIcon(name: icon, size: 16)
                 .foregroundStyle(plugin.isEnabled ? theme.foreground : theme.muted)
         } trailing: {
-            if plugin.isEnabled {
+            if plugin.isEnabled, let badge {
                 BadgeLabel(text: badge.text, tone: badge.tone)
                     .help(plugin.stateLabel)
             }
@@ -281,9 +281,9 @@ private struct PluginSettingsHeader: View {
         }
     }
 
-    private var badge: (text: String, tone: Color?) {
+    private var badge: (text: String, tone: Color?)? {
         switch plugin.state {
-        case "running": ("running", nil)
+        case "running": nil
         case "failed": ("failed", theme.dangerInk)
         case "backoff": (plugin.stateLabel, theme.warningInk)
         default: (plugin.stateLabel, nil)
