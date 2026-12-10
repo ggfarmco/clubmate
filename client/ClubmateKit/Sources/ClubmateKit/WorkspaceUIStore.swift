@@ -680,6 +680,15 @@ public final class WorkspaceUIStore {
         focus(slot: slot)
     }
 
+    public func showRow(_ row: String, in section: String) {
+        let slot = "\(section).sidebar"
+        func holds(_ items: [SDUITreeItem]) -> Bool { items.contains { $0.id == row || holds($0.shownChildren) } }
+        let shown = holds(self.slot(slot)?.tree.firstNode(type: "tree")?.treeItems() ?? [])
+        selectedSection = section
+        revealSidebar(section)
+        focus(slot: slot, node: shown ? row : nil)
+    }
+
     public func rememberFocus(_ slot: String) {
         if let focused = Place(slot: slot, in: container) ?? viewPlace(of: slot) {
             wantedSlot = nil

@@ -147,6 +147,7 @@ type sidebarPlus struct {
 
 	inboxMore map[string]bool
 	tools     *rowTools
+	label     func(worktree, branch string) string
 }
 
 type olderSide struct {
@@ -237,6 +238,10 @@ type notifyChoice struct {
 }
 
 func sidebarView(rows []sessionRow, selected string, collapsed map[string]bool, now time.Time, home string, worktreeOrder map[string]string, search sidebarSearch, closedExtra int, plus sidebarPlus, inbox []inboxEntry) sdui.Node {
+	label := plus.label
+	if label == nil {
+		label = spaceFolders{}.label
+	}
 	newButton := sdui.WithHint(sdui.WithIconOnly(sdui.WithVariant(sdui.WithOpens(sdui.WithAction(sdui.Button("new", "New", "plus"), actNew), sdui.OpensSession), sdui.VariantGhost)), "cmd+n")
 	picker := plus.picker
 	if picker.Type == "" {
@@ -322,7 +327,7 @@ func sidebarView(rows []sessionRow, selected string, collapsed map[string]bool, 
 		wt := row.Rec.Worktree
 		b, ok := buckets[wt]
 		if !ok {
-			b = &bucket{label: cmp.Or(row.Branch, filepath.Base(wt)), detached: row.Detached}
+			b = &bucket{label: label(wt, row.Branch), detached: row.Detached}
 			buckets[wt] = b
 			order = append(order, wt)
 		}

@@ -8,6 +8,7 @@ public enum DockModel {
     public static let compactSwitcher: Double = 40
     public static let fewestSlots = 2
     public static let switcherFixed: Double = 37
+    public static let folders: Double = 28
     public static let nameCells = 10
     public static let cellWidth: Double = 6.6
 

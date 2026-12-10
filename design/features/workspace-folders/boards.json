@@ -1,0 +1,19 @@
+{
+  "title": "Workspace folders · ruling D, the glyph alone",
+  "fit": 1200,
+  "intro": ["Claude Design rounds 1 and 2, 9 and 10 Dec 2026. The user picked a small folder icon beside the workspace name; a click opens the list. Rules: rules.md beside this page."],
+  "boards": [
+    {
+      "file": "R2-D-Dock-icon.dc.html",
+      "w": 1360,
+      "title": "D · A folder icon beside the workspace name",
+      "caption": "The icon (A, the glyph alone), the list with 1, 4 and 10 folders and the folder menu."
+    },
+    {
+      "file": "R2-Room-States.dc.html",
+      "w": 1360,
+      "title": "Room and states",
+      "caption": "The dock at three sidebar widths, the marks on the icon, the hidden sidebar and the drawer. The column \"glyph\" is the ruling."
+    }
+  ]
+}

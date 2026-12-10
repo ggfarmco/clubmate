@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	internalsdui "clubmate/internal/sdui"
+	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/agents/acp"
 )
@@ -233,7 +234,7 @@ func BenchmarkRenderLargeWorkspace(b *testing.B) {
 	})
 	b.Run("sessions", func(b *testing.B) {
 		frame(b, func() error {
-			a.graphState(b.Context(), "w", a.listInfos(b.Context(), "w", repo, nil), nil)
+			a.graphState(b.Context(), "w", a.listInfos(b.Context(), "w", pluginsdk.Workspace{}, repo, nil), nil)
 			return nil
 		})
 	})

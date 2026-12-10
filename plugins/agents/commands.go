@@ -555,7 +555,7 @@ func (a *app) configCommand(ctx context.Context, cmd pluginsdk.CommandRun, args 
 }
 
 func (a *app) sessionsCommand(ctx context.Context, cmd pluginsdk.CommandRun, args sessionsArgs) (any, error) {
-	home, err := a.home(ctx, cmd.WorkspaceID)
+	w, home, err := a.workspaceHome(ctx, cmd.WorkspaceID)
 	if err != nil && !errors.Is(err, errNoFolder) && args.Since != nil {
 		return nil, fmt.Errorf("sessions: workspace home: %w", err)
 	}
@@ -563,7 +563,7 @@ func (a *app) sessionsCommand(ctx context.Context, cmd pluginsdk.CommandRun, arg
 	if args.Since != nil {
 		runs = a.graphs.Runs(cmd.WorkspaceID)
 	}
-	infos := a.listInfos(ctx, cmd.WorkspaceID, home, runs)
+	infos := a.listInfos(ctx, cmd.WorkspaceID, w, home, runs)
 	if args.Since == nil {
 		return onlySession(visibleInfos(cmd, infos), args.Session), nil
 	}
@@ -578,12 +578,13 @@ func (a *app) sessionsCommand(ctx context.Context, cmd pluginsdk.CommandRun, arg
 	return page, nil
 }
 
-func (a *app) listInfos(ctx context.Context, workspaceID, home string, runs []graphs.RunSnapshot) []sessionInfo {
+func (a *app) listInfos(ctx context.Context, workspaceID string, w pluginsdk.Workspace, home string, runs []graphs.RunSnapshot) []sessionInfo {
 	infos := a.infos(workspaceID)
 	setOrder(infos, home)
 	setListRows(infos, a.runNeeds.byRun(workspaceID))
+	folders := a.spaceFolders(ctx, w)
 	setGroupLabels(infos, func(worktree string) string {
-		return branchLabel(a.branches.name(ctx, workspaceID, worktree))
+		return folders.label(worktree, branchLabel(a.branches.name(ctx, workspaceID, worktree)))
 	})
 	a.setOlderIn(infos, workspaceID, runs)
 	a.setOverlaps(workspaceID, infos)

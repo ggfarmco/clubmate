@@ -158,6 +158,17 @@ Pickers are the fuzzy lists: the branch picker, opened by Switch branch… in th
 | ↩ | Show the session |
 | Esc | Close |
 
+## Folder list (the folder icon in the dock)
+
+Opens with a click on the icon, with "Folders of ‹workspace›" in ⌘K, or with a click on the new-folder note in the status line.
+
+| Keys | Action |
+|---|---|
+| j k, ↑ ↓ | Move the cursor |
+| ↩ | Show the folder's first group in Agents; a folder with no session opens its menu; the last row adds a folder |
+| m | The folder's menu |
+| Esc | Close |
+
 ## Empty part (its list has the keys)
 
 | Keys | Action |

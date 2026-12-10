@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>R2 · D against C</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="/_blob/fc21f5b1f920c3e2216edad919b9817b">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&amp;family=IBM+Plex+Sans:wght@400;500;600&amp;family=Inter:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0}
+a{color:inherit}a:hover{color:inherit}
+.doc .frame{border-radius:10px;overflow:hidden;box-shadow:0 0 0 1px #1B1D1C,0 12px 28px rgba(0,0,0,.12);flex:none;align-self:flex-start}
+.doc .k{display:inline-flex;align-items:center;height:20px;padding:0 6px;border-radius:4px;border:1px solid #B9B6AA;background:#FFFFFF;font-family:'JetBrains Mono',monospace;font-size:12px;line-height:18px;color:#1B1D1C;white-space:nowrap}
+.doc .note{font-size:14px;line-height:21px;color:#3A3D3B}
+.doc ul.note{display:flex;flex-direction:column;gap:6px}
+.doc ul.note li{margin:0}
+.doc .lbl{font-family:'JetBrains Mono',monospace;font-size:13px;line-height:20px;color:#1B1D1C;font-weight:600}
+.doc figure{margin:0;display:flex;flex-direction:column;gap:12px;min-width:0}
+.doc .desk{padding:28px;border-radius:14px;background:linear-gradient(135deg,#5B5F5C 0 28%,#B9B6AA 28% 52%,#3A3D3B 52% 78%,#DAD8CF 78%)}
+.doc .wframe{border-radius:14px;overflow:hidden;box-shadow:0 0 0 1px rgba(27,29,28,.55),0 18px 40px rgba(0,0,0,.28);flex:none}
+.doc .tag,.doc .prop{display:inline-block;font-family:'JetBrains Mono',monospace;font-size:12px;line-height:18px;padding:0 7px;border-radius:4px;white-space:nowrap}
+.doc .prop{background:#F3E0C3;color:#71440B}
+.doc .pick{background:#D9EAD9;color:#1D5A2B}
+.doc th{font-size:12px}
+.doc .qa{display:grid;grid-template-columns:200px minmax(0,1fr);column-gap:16px;row-gap:10px;font-size:14px;line-height:21px;color:#2C302D}
+.doc .qa>b{font-weight:600;color:#1B1D1C}
+.cm .cap,.cm .sec{font-size:12px;line-height:16px}
+.cm .kbd{font-size:12px;height:18px}
+.cm .count{font-size:12px;height:18px;min-width:18px;padding:0 5px;border-radius:9px}
+.cm .badge{font-size:12px}
+.cm.w2{position:relative;overflow:hidden;background:color-mix(in srgb,#000 18%,var(--bg))}
+.cm.w2.th-matelight{background:color-mix(in srgb,var(--fg) 6%,var(--bg))}
+.cm .sbc{position:absolute;left:8px;top:8px;width:256px;bottom:44px;background:var(--s1);border:1px solid var(--bd);border-radius:10px;display:flex;flex-direction:column;overflow:hidden}
+.cm .shd{display:flex;align-items:center;gap:6px;height:38px;padding:0 6px 0 12px;flex:none}
+.cm .srow{display:flex;align-items:center;gap:2px;padding:0 6px 6px 8px;flex:none}
+.cm .tree{display:flex;flex-direction:column;padding:2px 4px;flex:1;min-height:0;overflow:hidden}
+.cm .dkd2{display:flex;flex-direction:column;padding:4px;border-top:1px solid var(--bd);flex:none}
+.cm .unf{display:flex;flex-direction:column;margin:0 0 2px 13px;padding-left:2px;border-left:1px solid var(--bd2)}
+.cm .band{position:absolute;left:0;right:0;bottom:0;height:44px;display:flex;align-items:center;padding:0 8px}
+.cm .dockl{display:flex;align-items:center;width:256px;flex:none;gap:0}
+.cm .wsb2{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 4px;border-radius:6px;font-weight:600;color:var(--fg);white-space:nowrap}
+.cm .ri2{width:26px;height:28px;display:inline-flex;align-items:center;justify-content:center;color:var(--t2);position:relative;border-radius:6px;flex:none}
+.cm .ri2.on{color:var(--fg)}
+.cm .ri2.on::after{content:'';position:absolute;left:3px;right:3px;bottom:-7px;height:2px;background:var(--ac);border-radius:2px}
+.cm .stl{flex:1;display:flex;align-items:center;gap:8px;min-width:0;color:var(--t2);white-space:nowrap;padding-left:16px;overflow:hidden}
+.cm .lnk{color:var(--fg);text-decoration:underline;text-decoration-color:var(--bd2);text-underline-offset:3px}
+.cm .tabbar{position:absolute;left:272px;right:8px;top:8px;height:30px;background:var(--s2);border-radius:10px;display:flex;align-items:center;gap:6px;padding:0 10px 0 4px;white-space:nowrap}
+.cm .tbi{width:22px;height:22px;border-radius:6px;display:inline-flex;align-items:center;justify-content:center;flex:none}
+.cm .tbi.on{box-shadow:0 0 0 1px var(--ac-bd)}
+.cm .mainc{position:absolute;left:272px;right:8px;top:46px;bottom:44px;border:1px solid var(--bd);border-radius:10px;background:var(--bg);overflow:hidden;display:flex;flex-direction:column}
+.cm .ub{align-self:flex-end;max-width:86%;background:var(--s1);border-radius:8px}
+.cm .menu{position:absolute;padding:4px;display:flex;flex-direction:column;z-index:7}
+.cm .menu .row{height:24px;padding:0 10px;gap:8px;flex:none}
+.cm .menu .row.dis{color:var(--t4)}
+.cm .mh{padding:2px 10px;font-size:12px;line-height:18px;color:var(--t3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cm .mh b{color:var(--fg);font-weight:600}
+.cm .tip{position:absolute;z-index:8;display:flex;flex-direction:column;padding:5px 9px;border-radius:6px;background:var(--s3);box-shadow:var(--sh);font-size:12px;line-height:18px;white-space:nowrap}
+.cm .ov{position:absolute;z-index:6;background:color-mix(in srgb,var(--fg) 9%,var(--bg));border-radius:14px;box-shadow:var(--sh)}
+.cm .tile{height:120px;border:1px solid var(--bd);border-radius:8px;background:var(--s1);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;color:var(--t2)}
+.cm .tile.on{border:2px solid var(--ac)}
+.cm .tcap{display:flex;align-items:center;gap:6px;height:26px;white-space:nowrap;min-width:0;overflow:hidden}
+.cm .rdot{display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--er);color:#fff;font-size:12px;font-weight:600}
+.cm .fp{display:flex;flex-direction:column;min-width:0}
+.cm .fp .row.foc,.cm .tree .row.foc,.cm .dkd2 .row.foc{box-shadow:inset 0 0 0 1.5px var(--ac)}
+.cm .drw{position:absolute;left:0;top:0;bottom:0;width:256px;background:var(--s1);border-right:1px solid var(--bd);display:flex;flex-direction:column;z-index:5;box-shadow:var(--sh)}
+.cm .drw .dockl{padding:0 0 0 8px;height:44px;border-top:1px solid var(--bd);width:auto}
+.doc table{border-collapse:collapse;width:100%}
+.doc td{font-size:14px;line-height:20px}
+.doc td.h{font-weight:600;color:#1B1D1C;width:200px}
+.cm .badge.wa{background:var(--wa-bg);color:var(--wa-i)}
+.cm .scr{position:relative;overflow:hidden}
+.cm .scr .thumb{position:absolute;right:1px;width:3px;border-radius:2px;background:var(--bd2)}
+.doc tr.pk td{background:#EEF5EC}
+</style>
+<style>
+.cm.w2.ft .band{height:28px;padding:0 8px}
+.cm.w2.ft .sbc,.cm.w2.ft .mainc{bottom:34px}
+.cm .dk{display:flex;align-items:center;height:28px;flex:none;overflow:hidden}
+.cm .dkn{display:inline-flex;align-items:center;height:24px;padding:0 5px 0 4px;border-radius:6px;color:var(--fg);font-weight:600;flex:none}
+.cm .dkn.hov,.cm .dki.hov,.cm .dks.hov{background:var(--hov)}
+.cm .dknm{font-size:12px;letter-spacing:-0.6px;white-space:nowrap;overflow:hidden;display:inline-block}
+.cm .dkc{margin-left:4px;min-width:16px;width:16px;height:16px;padding:0;font-size:12px;border-radius:8px}
+.cm .dkn>svg{margin-left:5px}
+.cm .dki{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:4px;height:22px;min-width:22px;margin:0 3px;padding:0 3px;border:1px solid var(--bd2);border-radius:6px;color:var(--t2);flex:none;font-size:12px}
+.cm .dki.open{background:var(--prs);color:var(--fg)}
+.cm .dki .mk{position:absolute;top:-1px;right:-3px;width:7px;height:7px;border-radius:4px;box-shadow:0 0 0 1.5px var(--wbg)}
+.cm .dki .mk.new{background:var(--wbg);border:1.5px solid var(--t2)}
+.cm .dki .mk.miss{background:var(--wa)}
+.cm .dks{width:26px;height:28px;display:inline-flex;align-items:center;justify-content:center;color:var(--t2);position:relative;flex:none;border-radius:6px}
+.cm .dks+.dks{margin-left:2px}
+.cm .dks.on{color:var(--fg)}
+.cm .dks.on::after{content:'';position:absolute;left:4px;right:4px;bottom:0;height:2px;border-radius:2px;background:var(--ac)}
+.cm.w2,.cm .wb{--wbg:color-mix(in srgb,#000 18%,var(--bg))}
+.cm.th-matelight.w2,.cm.th-matelight .wb{--wbg:color-mix(in srgb,var(--fg) 6%,var(--bg))}
+.cm .wb{background:var(--wbg)}
+.cm .fpop{position:absolute;z-index:7;width:320px;padding:4px;display:flex;flex-direction:column}
+.cm .drw .drk{height:29px;display:flex;align-items:center;padding:0 8px;border-top:1px solid var(--bd);flex:none;--wbg:var(--s1)}
+.cm .rgt{display:flex;align-items:center;gap:14px;color:var(--t2);flex:none;padding-right:6px}
+.doc .cell{display:flex;flex-direction:column;gap:6px;min-width:0}
+.doc .cap2{font-size:12px;line-height:16px;color:#5B5F5C;font-family:'JetBrains Mono',monospace}
+</style>
+</helmet>
+<div class="doc" style="width: 1360px; height: 1262px; box-sizing: border-box; padding: 40px 40px 48px; display: flex; flex-direction: column; gap: 28px; overflow: hidden">
+<h1 style="font-size: 32px; line-height: 38px; flex: none">D against C, the phone, and the pick now</h1><div style="display: flex; flex-direction: column; gap: 10px"><h2>D against C</h2><table><thead><tr><th style="width: 260px"></th><th style="background: #D9EAD9">D · folder icon in the dock ★</th><th>C · Folders docked row</th></tr></thead><tbody><tr><td class="h">Visible at rest · 4 folders</td><td style="background: #EEF5EC">A 22 pt folder icon in the dock</td><td><code>Folders 4 +</code>, a docked row</td></tr><tr><td class="h">Rows added to the sidebar · 1 / 4 / 10</td><td style="background: #EEF5EC">0 / 0 / 0</td><td>0 / +1 / +1</td></tr><tr><td class="h">Room taken from the dock</td><td style="background: #EEF5EC">One plugin slot into More at 256 and 320 with the capsule; at 200 the name is cut instead (store…)</td><td>None</td></tr><tr><td class="h">1 folder</td><td style="background: #EEF5EC">The icon stays: the only visible home of the folder menu and Add a folder…</td><td>No row; ⌘K only</td></tr><tr><td class="h">New folders</td><td style="background: #EEF5EC">Hollow mark on the icon; the status line note with Seen as today</td><td><code>Folders · 2 new</code> on the row; the status line note with Seen</td></tr><tr><td class="h">Missing folder</td><td style="background: #EEF5EC">Amber dot on the icon (wins)</td><td>Amber badge on the row</td></tr><tr><td class="h">Steps to a folder’s menu · pointer</td><td style="background: #EEF5EC">2: click the icon, right click the row</td><td>2 the first time, then 1 while the list stays open</td></tr><tr><td class="h">Steps to a folder’s menu · keys</td><td style="background: #EEF5EC">⌘K “folders” ↩, j, m; or ⌘K the folder’s name</td><td>j k down to Folders, l, j, m; or ⌘K the name</td></tr><tr><td class="h">List on screen while you work</td><td style="background: #EEF5EC">No, a popover</td><td>Yes, unfolded, taking room from the tree</td></tr><tr><td class="h">Sidebar hidden</td><td style="background: #EEF5EC">Gone with the dock; ⌘K or the “2 new folders” note</td><td>Gone with the sidebar; ⌘K</td></tr><tr><td class="h">Drawer under 1000 pt</td><td style="background: #EEF5EC">In the drawer’s dock, 2 or 3 slots left</td><td>A row in the drawer</td></tr><tr><td class="h">Phone and iPad</td><td style="background: #EEF5EC">C’s Folders row (no dock there)</td><td>Folders row in the bottom group</td></tr><tr><td class="h">Cost</td><td style="background: #EEF5EC">A plugin slot; a small target; the list closes when you act</td><td>A fixed sidebar row; tree room while open</td></tr></tbody></table></div><div class="panel" style="padding: 20px 28px; display: flex; flex-direction: column; gap: 10px"><h2>iPhone and iPad</h2><ul class="note"><li>No dock there, so no icon: the Agents list keeps the label <code>shop · main</code> and gets C’s Folders row in the bottom group, next to Service, Land gates and Graphs.</li><li>The row shows the count at the right and the state as its second line (“2 new”, or “1 missing” in amber), and opens the same list: every folder, its count, the states, acme’s repos one step in.</li><li>A tap on a folder gives its two-row menu, New session in… and Remove from storefront…; new still clears only with Seen.</li></ul></div><div class="panel" style="padding: 24px 28px; display: flex; flex-direction: column; gap: 12px"><h2>My pick now: D, the glyph alone <span class="tag pick">changed from C</span></h2><ul class="note"><li><b>It is the smallest thing that answers the question.</b> One 22 pt icon, no sidebar row, no status line item; the list is one click away and never on screen at rest.</li><li><b>The glyph alone keeps the dock fixed:</b> it always costs 28 pt, so adding folders never pushes a slot into More, and the count is in the list header anyway.</li><li><b>It shows with one folder,</b> so the folder menu and Add a folder… always have a visible place, which C and the old footer item did not give.</li><li><b>What I give up:</b> a list that stays open while you work, and one plugin slot at 256 with the capsule. With the sidebar hidden, ⌘K is the way in.</li><li><b>C stays on the phone and iPad,</b> where there is no dock.</li></ul></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1360,"height":1262}}'>
+class Component extends DCLogic { renderVals() { return {}; } }
+</script>
+</body>
+</html>

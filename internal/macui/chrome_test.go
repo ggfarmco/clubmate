@@ -152,8 +152,8 @@ func TestNeedYouOnlyWhenSidebarHidden(t *testing.T) {
 		a, b := p.node("needs.list#mirror:"+first), p.node("needs.list#mirror:"+second)
 		return a != nil && b != nil && a.Frame.Y < b.Frame.Y
 	})
-	in.pointer("click", "needs.list#mirror:"+first)
-	in.eventually("a click shows that session in the main pane over the Neovim page", func() bool {
+	in.key("j", "k", "return")
+	in.eventually("j k and ↩ show that session in the main pane over the Neovim page", func() bool {
 		return in.snapshot().main().hasPrefix(first + "/")
 	})
 }

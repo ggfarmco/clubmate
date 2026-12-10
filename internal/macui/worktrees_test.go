@@ -132,6 +132,60 @@ func TestNewFolderNote(t *testing.T) {
 	})
 }
 
+func TestFolderListOpensFromTheDock(t *testing.T) {
+	in := start(t, "macui-wt-folder-list", "")
+	ext := in.newRepo("ext")
+	in.focusPlugin("agents", "agents.sidebar")
+	session := in.idleSession("Hello")
+	in.cm("command", "run", "agents.afk", "session="+session, "on=true")
+	in.connect(session, ext)
+	home, row, item := filepath.Base(in.repo), "sessions#wt:"+ext, "folders.list#wt:"+ext
+	list := func(what string, check func(w *window) bool) {
+		t.Helper()
+		in.eventually(what, func() bool {
+			w := in.snapshot().kind("popover")
+			return w != nil && w.has("folders.title") && check(w)
+		})
+	}
+	labelled := func(want string) func(w *window) bool {
+		return func(w *window) bool { return w.has(item) && w.node(item).Label == want }
+	}
+	closed := func(what string) {
+		t.Helper()
+		in.eventually(what, func() bool { return in.snapshot().kind("popover") == nil })
+	}
+
+	in.pointer("click", "statusbar.folders.show")
+	list("the note opens the list with the new folder", labelled("ext · new"))
+	in.key("esc")
+	closed("⎋ closes the list")
+	in.pointer("click", "statusbar.folders.seen")
+	in.cm("command", "run", "agents.new", "prompt=Hello", "worktree="+ext)
+	in.eventually("the groups name their folder", func() bool {
+		w := in.snapshot().main()
+		return w.has(row) && w.node(row).Label == "ext · main" && w.node("sessions#wt:"+in.repo).Label == home+" · main"
+	})
+
+	in.focusPlugin("backlog", "backlog.sidebar")
+	in.pointer("click", "dock.folders")
+	list("Seen cleared new and the session is counted", labelled("ext · 1"))
+	in.key("j", "return")
+	in.eventually("↩ puts the tree cursor on the folder's group in Agents", func() bool {
+		e := in.snapshot().main().node(row)
+		return in.selected("dock#agents") && e != nil && slices.Contains(strings.Fields(e.Role), "focused")
+	})
+
+	in.key("ctrl+cmd+s")
+	in.eventually("the dock goes with the sidebar", func() bool { return !in.snapshot().main().has("dock.folders") })
+	require.NoError(t, os.Rename(ext, ext+"-moved"))
+	in.key("cmd+k")
+	in.eventually("the palette has the keys", func() bool { return in.snapshot().key().Responder == "NSTextView" })
+	in.key(append(strings.Split("folders", ""), "return")...)
+	list("⌘K opens the list without the dock, and a folder gone from the disk is missing", labelled("ext · missing · 1"))
+	_, _ = in.run("--json", "ui", "menu", item, "Remove from "+home+"…", "--context")
+	in.eventually("the folder's menu opens the Remove folder sheet", func() bool { return in.sheet() != nil })
+}
+
 func (in *instance) tryAs(caller string, args ...string) (string, error) {
 	cmd := exec.Command(in.cli, args...)
 	cmd.Env = append(cleanEnv(), "CLUBMATE_STATE_DIR="+in.dir+"/state", "CLUBMATE_RUNTIME_DIR="+in.dir+"/run", "CLUBMATE_WORKSPACE_ID="+in.workspace, "CLUBMATE_AGENT_SESSION="+caller)

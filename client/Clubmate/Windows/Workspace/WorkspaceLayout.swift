@@ -86,7 +86,7 @@ struct WorkspaceLayout: View {
         .animation(Motion.disclosure, value: store.drawerOpen)
         .environment(\.voice, voice)
         .onChange(of: store.drawerOpen) { _, open in
-            if open, let sidebar = store.sidebarSlot { router?.request(sidebar) }
+            if open, let sidebar = store.sidebarSlot, router?.pending?.slot != sidebar { router?.request(sidebar) }
         }
         .modifier(AgentsKeysSink(focus: agentsFocus))
         .overlay(alignment: .bottomTrailing) {
@@ -212,6 +212,7 @@ private struct BottomBand: View {
                 needs: needsShown ? StatusLine.needs(sidebar: store.slot(AgentsSection.sidebarSlot)?.tree) : [],
                 needsCount: needsShown ? needYou : 0,
                 newFolders: app.newFolders(store.workspaceID).map { URL(fileURLWithPath: $0.path).lastPathComponent },
+                showFolders: { [panes] in panes?.foldersShown = true },
                 seenFolders: { [app, store] in app.markFoldersSeen(store.workspaceID) },
                 pairPhone: pairPhone,
                 slotShown: store.slot(statusSlot).map { $0.tree.type != "stack" || !$0.tree.children.isEmpty } ?? false
@@ -237,6 +238,10 @@ private struct BottomBand: View {
             }
         }
         .frame(height: DockModel.height)
+        .background(alignment: side == .left ? .topLeading : .topTrailing) {
+            Color.clear.frame(width: DockModel.folders, height: 1)
+                .folderList(FolderList(store.slot(AgentsSection.foldersSlot)?.tree), store: store, here: store.sidebarDrawer && store.sidebarSlot == nil)
+        }
         .background(store.narrow ? theme.surface1 : .clear, ignoresSafeAreaEdges: [])
         .overlay(alignment: .top) {
             theme.border.frame(height: 1).opacity(store.narrow ? 1 : 0)
@@ -289,6 +294,7 @@ private struct DockBand: View {
             attention: Set(store.sectionNeeds.keys).union(needYou > 0 ? [AgentNotifier.section] : []),
             width: width,
             workspace: dockWorkspace,
+            folders: FolderList(store.slot(AgentsSection.foldersSlot)?.tree).map { FolderButton(list: $0, store: store) },
             pick: { [app, store] id in
                 guard let index = store.dockPlugins.firstIndex(where: { $0.id == id }) else { return }
                 app.sessions.existing(store.workspaceID)?.pickDock(index + 1, plugins: store.dockPlugins.map(\.id))

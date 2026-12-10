@@ -438,6 +438,11 @@ func (a *app) renderList(ctx context.Context, p *workspaceUI, workspaceID string
 	plus.older = side
 	tools := a.rowTools(workspace)
 	plus.tools = &tools
+	folders := a.spaceFolders(ctx, workspace)
+	plus.label = folders.label
+	if err := a.push(ctx, p, workspaceID, foldersSlot, foldersView(workspace, folders, folders.uses(rows, groups), tools)); err != nil {
+		return err
+	}
 	if plus.inboxMore, err = a.inboxMore(ctx, workspaceID); err != nil {
 		return err
 	}
@@ -553,7 +558,7 @@ func (a *app) asideOnScreen(workspaceID string) bool {
 }
 
 func (a *app) slots() []string {
-	slots := []string{sidebarSlot, mainSlot, asideSlot, sheetSlot, gatesSidebarSlot, gatesMainSlot}
+	slots := []string{sidebarSlot, mainSlot, asideSlot, sheetSlot, foldersSlot, gatesSidebarSlot, gatesMainSlot}
 	if a.codePanel {
 		slots = append(slots, codeSlot)
 	}
@@ -573,7 +578,7 @@ func (a *app) shownSlots(workspaceID string) []string {
 	shown := func(id string) bool {
 		return section == "" || section == id || slices.Contains(watched, id) || screen.ShowsPage(id)
 	}
-	slots := []string{sidebarSlot, sheetSlot}
+	slots := []string{sidebarSlot, sheetSlot, foldersSlot}
 	if screen.HasViews() {
 		for _, local := range screen.ViewLocals(sectionID) {
 			slots = append(slots, viewSlot(local))

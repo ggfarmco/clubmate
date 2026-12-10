@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"clubmate/internal/rpc"
 	"clubmate/internal/testutil"
 	"clubmate/pkg/sdui"
 )
@@ -278,6 +279,10 @@ func TestBackOnAnAskPageInAViewFocusesItsSession(t *testing.T) {
 	}
 	f.restartPlugin(t, workspace)
 	f.h.WaitSlot(t, workspace, "agents.view/page/"+page, shows(page))
+	c, err = rpc.Dial(t.Context(), f.h.Dirs.CoreSocket())
+	require.NoError(t, err)
+	defer c.Close()
+	require.NoError(t, c.Call(t.Context(), "ui.subscribe", map[string]string{"workspaceId": workspace}, nil))
 
 	f.h.Event(t, workspace, "agents.view/page/"+page, "back", "back", nil)
 

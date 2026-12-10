@@ -239,6 +239,9 @@ func (a *app) act(ctx context.Context, ev pluginsdk.UIEvent) error {
 	if isFolderAction(ev.Action) {
 		return a.folderAct(ctx, ev)
 	}
+	if ev.Slot == foldersSlot && ev.Action == actFoldersCheck {
+		return nil
+	}
 	switch ev.Action {
 	case actAsk:
 		return a.askAct(ctx, ev)

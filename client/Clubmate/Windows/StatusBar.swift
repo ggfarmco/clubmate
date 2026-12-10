@@ -22,6 +22,7 @@ struct StatusBar<Slot: View>: View {
     var needs: [NeedsRow] = []
     var needsCount = 0
     var newFolders: [String] = []
+    var showFolders: () -> Void = {}
     var seenFolders: () -> Void = {}
     var pairPhone: (() -> Void)?
     var slotShown = false
@@ -112,9 +113,14 @@ struct StatusBar<Slot: View>: View {
     @ViewBuilder private var folders: some View {
         if let text = StatusLine.newFolders(newFolders) {
             HStack(spacing: theme.spacing.m) {
-                Text(text)
-                    .foregroundStyle(theme.foreground)
-                    .truncationMode(.tail)
+                Button(action: showFolders) {
+                    Text(text)
+                        .foregroundStyle(theme.foreground)
+                        .truncationMode(.tail)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .testNode("statusbar.folders.show", role: "button", label: "Show folders")
                 StatusAction(title: "Seen", key: nil, action: seenFolders)
                     .testNode("statusbar.folders.seen", role: "button", label: "Seen")
             }
@@ -314,6 +320,7 @@ private struct NeedsList: View {
         .environment(\.sduiParent, "needs.list")
         .testNode("needs.list", role: "list")
         .keyMonitor(active: true, handle: handle)
+        .background(PopoverKeyWindow())
     }
 
     private func handle(_ event: NSEvent) -> Bool {
