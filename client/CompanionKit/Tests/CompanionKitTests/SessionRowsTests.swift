@@ -26,4 +26,13 @@ final class SessionRowsTests: XCTestCase {
         ]).first { $0.group == .needsInput }?.sessions
         XCTAssertEqual(needs?.map(\.id), ["b", "a"])
     }
+
+    func testAGateRowNeedsYouOnlyWhenThePluginSaysSo() {
+        let parent = AgentSession.grouped([
+            AgentSession(id: "p", status: .done, needsYou: false),
+            AgentSession(id: "gt_a", parentSession: "p", status: .waiting, needsYou: true, kind: GateEntry.kind),
+            AgentSession(id: "gt_b", parentSession: "p", status: .waiting, needsYou: false, kind: GateEntry.kind),
+        ]).flatMap(\.sessions).first { $0.id == "p" }
+        XCTAssertEqual(parent?.waitingDescendants, 1)
+    }
 }

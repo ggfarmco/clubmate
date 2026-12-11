@@ -108,3 +108,35 @@ func TestListRunsBoundedGit(t *testing.T) {
 	}
 	assert.LessOrEqual(t, calls(), 10)
 }
+
+func TestAListedPageWhoseSourceIsBackToItsBlobIsNotStaleWhileAnotherPageOnItIs(t *testing.T) {
+	t.Setenv("CLUBMATE_WIKI_DIR", tempDir(t))
+	repo := filepath.Join(tempDir(t), "app")
+	writeFile(t, filepath.Join(repo, "a.go"), "package a\n")
+	git(t, repo, "init", "-q", "-b", "main")
+	git(t, repo, "add", ".")
+	gitAt(t, repo, writtenAt.Add(-time.Hour), "commit", "-q", "-m", "init")
+	proj, err := wikiroot.Ensure(t.Context(), repo)
+	require.NoError(t, err)
+	now := writtenAt
+	s := Open(proj, func() time.Time { return now })
+	write := func(page string) {
+		_, err := s.Write(t.Context(), WriteReq{Page: page, Content: "# P\n", Summary: "x", By: "Agent", Worktree: repo, Sources: []string{"a.go"}})
+		require.NoError(t, err)
+	}
+	write("old.md")
+	writeFile(t, filepath.Join(repo, "a.go"), "package a\n\nfunc A() {}\n")
+	gitAt(t, repo, writtenAt.Add(time.Hour), "commit", "-q", "-am", "change")
+	now = writtenAt.Add(2 * time.Hour)
+	write("new.md")
+	writeFile(t, filepath.Join(repo, "a.go"), "package a\n")
+	gitAt(t, repo, writtenAt.Add(3*time.Hour), "commit", "-q", "-am", "revert")
+
+	pages, err := s.List(t.Context(), false)
+	require.NoError(t, err)
+	got := map[string]bool{}
+	for _, p := range pages {
+		got[p.Path] = p.Stale
+	}
+	assert.Equal(t, map[string]bool{"old.md": false, "new.md": true}, got)
+}

@@ -310,7 +310,7 @@ struct SessionListView: View {
                             .fontWeight(.semibold)
                             .contentShape(.rect.inset(by: -12))
                     }
-                    Text("\(section.kind == .open ? section.nodes.reduce(0) { $0 + $1.openInTree } : section.nodes.count)")
+                    Text("\(section.kind == .open ? store.sessions.listedOpen : section.nodes.count)")
                     if let worktree = section.worktree, context.connection.supports(AgentsStore.placesCommand) {
                         Button("New session in \(title)", systemImage: "plus") { AgentsPlugin.startNew(context, in: worktree) }
                             .labelStyle(.iconOnly)
@@ -593,11 +593,11 @@ struct SessionRow: View {
                     }
                     HStack(alignment: .top, spacing: 8) {
                         if depth > 0, let repo = session.repo {
-                            RepoName(name: repo, font: .body.weight(session.glyph.needsYou ? .semibold : .regular))
+                            RepoName(name: repo, font: .body.weight(session.needsYou ? .semibold : .regular))
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         } else {
                             Text(session.displayTitle)
-                                .font(.body.weight(session.glyph.needsYou ? .semibold : .regular))
+                                .font(.body.weight(session.needsYou ? .semibold : .regular))
                                 .foregroundStyle(session.isClosed ? Color.captionInk : .primary)
                                 .lineLimit(2)
                                 .frame(maxWidth: .infinity, alignment: .leading)

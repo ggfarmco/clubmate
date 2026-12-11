@@ -23,10 +23,6 @@ public enum SessionGlyph: Sendable, Equatable {
     case slotWait
     case trust
     case landing
-
-    public var needsYou: Bool {
-        self == .connect || self == .permission || self == .question || self == .step || self == .cap || self == .gate
-    }
 }
 
 public struct SessionStateLine: Sendable, Equatable {
@@ -101,7 +97,7 @@ extension AgentSession {
     }
 
     public func glyph(waitingChildren: Int) -> SessionGlyph {
-        waitingChildren > 0 && !glyph.needsYou ? .childWaiting : glyph
+        waitingChildren > 0 && !needsYou ? .childWaiting : glyph
     }
 
     public func askHoldLine(now: Date) -> SessionStateLine? {
@@ -118,7 +114,7 @@ extension AgentSession {
 
     public func listLine(now: Date, mirror: Bool, words: Bool = true, place: String? = nil, waitingChildren: Int = 0, waitingAsides: Int = 0) -> SessionStateLine? {
         if let hold = askHoldLine(now: now) { return hold }
-        if !words || mirror || isAside || glyph.needsYou && !pointsToNeedsYou {
+        if !words || mirror || isAside || needsYou && !pointsToNeedsYou {
             var line = stateLine(now: now, waitingChildren: waitingChildren, waitingAsides: waitingAsides)
             line.age = words ? (mirror ? place : nil) : place ?? line.age
             return line
@@ -228,15 +224,15 @@ extension SessionLanding {
 
 extension SessionNode {
     public var waitingDescendants: Int {
-        children.reduce(0) { $0 + ($1.session.glyph.needsYou ? 1 : 0) + $1.waitingDescendants }
+        children.reduce(0) { $0 + ($1.session.needsYou ? 1 : 0) + $1.waitingDescendants }
     }
 
     public var waitingAsides: Int {
-        children.reduce(0) { $0 + ($1.session.isAside && $1.session.glyph.needsYou ? 1 : 0) + $1.waitingAsides }
+        children.reduce(0) { $0 + ($1.session.isAside && $1.session.needsYou ? 1 : 0) + $1.waitingAsides }
     }
 
     public var needsYouInTree: Bool {
-        session.glyph.needsYou || waitingDescendants > 0
+        session.needsYou || waitingDescendants > 0
     }
 
     public func rows(expanded: Set<String>, folded: Set<String> = []) -> [SessionRowItem] {
@@ -283,35 +279,6 @@ public struct SessionRowItem: Sendable, Equatable, Identifiable {
         if repo != nil || total == 0 { return nil }
         if expanded { return total }
         return hidden > 0 ? hidden : nil
-    }
-}
-
-public struct WorkspaceActivity: Sendable, Equatable {
-    public let waiting: Int
-    public let running: Int
-    public let closed: Int
-
-    public init(_ sessions: [AgentSession]) {
-        let trees = Dictionary(AgentSession.grouped(sessions).map { ($0.group, $0.sessions.count) }, uniquingKeysWith: +)
-        waiting = sessions.filter { $0.glyph.needsYou }.count
-        running = trees[.running] ?? 0
-        closed = trees[.closed] ?? 0
-    }
-
-    public var waitingText: String? {
-        waiting > 0 ? "\(waiting) waiting" : nil
-    }
-
-    public var restText: String? {
-        let parts = [running > 0 ? "\(running) running" : nil, closed > 0 ? "\(closed) closed" : nil].compactMap { $0 }
-        if parts.isEmpty { return waiting > 0 ? nil : "No sessions" }
-        return parts.joined(separator: " · ")
-    }
-
-    public func offlineText(asOf: Date?) -> String {
-        let state = waitingText ?? "nothing waiting"
-        guard let asOf else { return state }
-        return "as of \(ComputerConnection.clock(asOf)) · \(state)"
     }
 }
 
@@ -373,7 +340,7 @@ public struct NeedsYouItem: Sendable, Equatable, Identifiable {
     public static func collect(_ sources: [(computer: String, mac: MacTag?, workspace: Workspace, sessions: [AgentSession])], offline: Set<String> = []) -> [NeedsYouItem] {
         var items: [NeedsYouItem] = []
         for source in sources {
-            for session in source.sessions where session.glyph.needsYou {
+            for session in source.sessions where session.needsYou {
                 let lander = session.rowUnder.flatMap { id in source.sessions.first { $0.id == id }?.displayTitle }
                 items.append(NeedsYouItem(computer: source.computer, mac: source.mac, workspace: source.workspace, session: session, offline: offline.contains(source.computer), lander: lander))
             }
