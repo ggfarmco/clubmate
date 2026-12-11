@@ -53,7 +53,10 @@ def main():
         cover[t] = {(f, b) for f, b, _ in blocks(prof)} if os.path.exists(prof) else set()
     rows = []
     for t, c in cover.items():
-        if status[t] != "PASS" or not c:
+        if status[t] != "PASS":
+            continue
+        if not c:
+            rows.append({"test": t, "seconds": cost[t], "blocks": 0, "unique_blocks": None, "subsumed_by": [], "note": "no in-process coverage: it drives a plugin process or another package"})
             continue
         supers = [u for u, d in cover.items() if u != t and status[u] == "PASS" and c <= d and (len(d) > len(c) or u < t)]
         others = set().union(*(d for u, d in cover.items() if u != t and status[u] == "PASS"))
@@ -64,7 +67,7 @@ def main():
             "unique_blocks": len(c - others),
             "subsumed_by": sorted(supers, key=lambda u: cost[u])[:3],
         })
-    rows.sort(key=lambda r: (r["unique_blocks"], -r["seconds"]))
+    rows.sort(key=lambda r: (r["unique_blocks"] is not None, r["unique_blocks"] or 0, -r["seconds"]))
     json.dump({"pkg": args.pkg, "tests": len(cover), "not_passing": {t: s for t, s in status.items() if s != "PASS"}, "rows": rows}, sys.stdout, indent=1)
 
 

@@ -14,7 +14,7 @@ The audit only reports. It deletes nothing. Deletion is a later change that the 
 | Tool | What it gives |
 |---|---|
 | `python3 -I .claude/skills/test-prune/failures.py --root .` | Each test that failed in a Claude Code session log of this repo, and why, from what happened between the fail and the next pass in the same session. `--json` adds each case (session, time, edited files). `--since 2026-11-01` limits the runs. About 15 s for all logs. |
-| `python3 -I .claude/skills/test-prune/subsumed.py ./plugins/<pkg>` | Per top-level Go test: its covered blocks, the blocks no other test covers (`unique_blocks`), its seconds, and the cheapest tests whose coverage holds all of its own (`subsumed_by`). `--coverpkg ./...` counts blocks in other packages too. About 15 s for 30 tests. |
+| `python3 -I .claude/skills/test-prune/subsumed.py ./plugins/<pkg>` | Per top-level Go test: its covered blocks, the blocks no other test covers (`unique_blocks`), its seconds, and the cheapest tests whose coverage holds all of its own (`subsumed_by`). A test that drives a plugin process through the harness has no in-process coverage: its row has `unique_blocks` null and a note. `--coverpkg ./...` counts blocks in other packages too. About 15 s for 30 tests. |
 | `go test -json -count=1 ./<pkg> \| jq -r 'select(.Action=="pass" and .Test and (.Test\|contains("/")\|not)) \| "\(.Elapsed)\t\(.Test)"' \| sort -rn` | The cost of each test. |
 | Backlog tasks tagged `epic/flaky`, and `research/2026-11-14-ci-flakes.md` in clubmate-notes | CI flakes. |
 
@@ -34,7 +34,7 @@ The audit only reports. It deletes nothing. Deletion is a later change that the 
 1. **Cost.** Count the tests and time them. Start with the packages that cost most.
 2. **History.** Run `failures.py` once for the repo. A test with `caught` cases stays unless a cheaper test now covers the same break.
 3. **Coverage.** Run `subsumed.py` for the package. A test with `unique_blocks` 0 and a `subsumed_by` list is a candidate, nothing more.
-4. **Value.** Read each candidate and each slow test against the rules below.
+4. **Value.** Read every test of the package against the rules below, not only the coverage candidates: coverage orders the reading, it does not choose what to read. A view or wording test often has many unique blocks.
 5. **Mutation.** For each candidate that guards behaviour, break the code it guards in one serious way (drop a condition, skip a call, return early), run the package, then restore the file and check `git diff` is empty. If only the candidate goes red, it is the only guard of that break: keep it when the rules say the failure matters. If a cheaper test also goes red, the candidate is redundant. Do mutations in your own worktree, never in a checkout another session uses.
 6. **Report.** One table per package: test, verdict (keep, cut, merge into, speed up), reason, evidence (failure kinds, unique blocks, seconds, mutation and which tests went red). Show it with `docs_present`.
 
@@ -57,6 +57,9 @@ The audit only reports. It deletes nothing. Deletion is a later change that the 
 - A feature combined with another feature when each is tested.
 - An assertion at a second layer that a cheaper layer already makes (a macui or XCTest case that re-checks what a Go plugin test checks).
 - A test that only ever failed as `test-followed`.
+- In a view test (an SDUI tree from `mainView`, `sidebarView` and the like): labels, icons, tones, variants, button order, tooltips, the shape of a drawn flow. Keep one test per view that runs `isdui.Validate` and `shortcuttest.RequireDeclared`, and the assertions of a rule the plugin decides (grouping, counts).
+
+Speed up: a harness test (`testutil.NewPluginHarness`) that only checks argument validation or one refusal moves to an in-process test; keep one harness journey per plugin that runs the real flow end to end.
 
 Merge before you cut: when two tests share a slow setup, one test that walks the whole flow costs less than both.
 
@@ -69,6 +72,7 @@ Merge before you cut: when two tests share a slow setup, one test that walks the
 | Belief | Fact |
 |---|---|
 | "Its coverage is a subset of another test, so it is redundant." | `TestParallelTriggerRunsOverlap` (`plugins/triggers`) has 0 unique blocks, but when `fire.go` ignores `Parallel` only it fails (a hang). Do the mutation. |
+| "The coverage candidates are the list." | On `plugins/triggers` the 8 lowest-coverage tests gave 3 cuts; reading all 33 gave 11 cuts, 5 trims and 5 merges or moves, mostly view and wording tests with many unique blocks. |
 | "It never failed, so it is useless." | Most guards never fire. Judge the failure it names. |
 | "It is the only test that catches this mutation, so keep it." | `TestNoTriggersShowGhostFlow` is the only guard of the empty-page ghost flag, but that is a look, not a failure a user suffers. The rules decide. |
 | "It is flaky, so delete it." | Flakiness is a bug in the test or the product (`docs/testing.md`). Cut it only when it has no value by the rules. |
