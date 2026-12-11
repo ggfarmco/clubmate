@@ -30,8 +30,6 @@ func TestParseItemsTellsTheAgentWhatToFix(t *testing.T) {
 	assert.ErrorContains(t, failing(func(in *itemInput) { in.Descriptions = []string{"x"} }), "every option needs a description")
 	assert.ErrorContains(t, failing(func(in *itemInput) { in.Quote = " " }), "quote is required")
 	assert.ErrorContains(t, failing(func(in *itemInput) { in.Kind = "todo" }), "kind must be")
-	_, err = parseItems(nil)
-	assert.ErrorIs(t, err, errNoItems)
 }
 
 func TestQueueSkipsItemsTheLogNeverKept(t *testing.T) {

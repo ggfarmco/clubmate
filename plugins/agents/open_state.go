@@ -32,9 +32,10 @@ type openItemsPayload struct {
 }
 
 type openChange struct {
-	Resolved []openResolution `json:"resolved,omitempty"`
-	Told     []string         `json:"told,omitempty"`
-	Later    bool             `json:"later,omitempty"`
+	Resolved  []openResolution `json:"resolved,omitempty"`
+	Withdrawn []string         `json:"withdrawn,omitempty"`
+	Told      []string         `json:"told,omitempty"`
+	Later     bool             `json:"later,omitempty"`
 }
 
 type openResolution struct {
@@ -54,28 +55,7 @@ type openPicks struct {
 	offers    []openPick
 }
 
-func (s *session) fitOpen(items []openItem) ([]openItem, []openItem) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.loadLocked()
-	counts := map[string]int{}
-	for _, it := range s.openItemsLocked() {
-		counts[it.Kind]++
-	}
-	limits := map[string]int{itemDecision: maxOpenDecisions, itemOffer: maxOpenOffers}
-	var kept, extra []openItem
-	for _, it := range items {
-		if counts[it.Kind] < limits[it.Kind] {
-			counts[it.Kind]++
-			kept = append(kept, it)
-			continue
-		}
-		extra = append(extra, it)
-	}
-	return kept, extra
-}
-
-func (s *session) postOpen(items []openItem, overflow []int, state string) []string {
+func (s *session) postOpen(items []openItem, state string) []string {
 	s.mu.Lock()
 	s.loadLocked()
 	ids := make([]string, 0, len(items))
@@ -84,10 +64,37 @@ func (s *session) postOpen(items []openItem, overflow []int, state string) []str
 		posted[i].ID, posted[i].State = itemIDPrefix+strconv.Itoa(s.nextItem+i+1), state
 		ids = append(ids, posted[i].ID)
 	}
-	s.recordLocked(s.actor(), kindOpenItems, openItemsPayload{Items: posted, Overflow: overflow})
+	s.recordLocked(s.actor(), kindOpenItems, openItemsPayload{Items: posted})
 	s.mu.Unlock()
 	s.changed(changeStatus, true)
 	return ids
+}
+
+func (s *session) withdrawOpen(ids []string) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	s.mu.Lock()
+	s.loadLocked()
+	for _, id := range ids {
+		if it, ok := s.itemLocked(id); !ok || it.State != itemOpen {
+			s.mu.Unlock()
+			return fmt.Errorf("%w: %s", errNotOpen, id)
+		}
+	}
+	s.recordLocked(s.actor(), kindOpenChanged, openChange{Withdrawn: slices.Clone(ids)})
+	s.mu.Unlock()
+	s.changed(changeStatus, true)
+	return nil
+}
+
+func (s *session) openRefs() []openRef {
+	items := s.openList()
+	out := make([]openRef, 0, len(items))
+	for _, it := range items {
+		out = append(out, it.ref())
+	}
+	return out
 }
 
 func (s *session) dropUnheard(items []openItem) ([]openItem, []string) {
@@ -276,6 +283,9 @@ func (s *session) applyOpenChanged(e envelope) {
 	for _, id := range p.Told {
 		s.editItem(id, func(it *openItem) { it.told = true })
 	}
+	for _, id := range p.Withdrawn {
+		s.dropItem(id)
+	}
 	if p.Later {
 		for _, en := range s.opens {
 			if slices.ContainsFunc(en.Items, func(it openItem) bool { return it.State == itemOpen }) {
@@ -297,6 +307,16 @@ func (s *session) editItem(id string, edit func(*openItem)) {
 		edit(&en.Items[i])
 		s.touch(en)
 		return
+	}
+}
+
+func (s *session) dropItem(id string) {
+	for _, en := range s.opens {
+		if i := slices.IndexFunc(en.Items, func(it openItem) bool { return it.ID == id }); i >= 0 {
+			en.Items = slices.Delete(slices.Clone(en.Items), i, i+1)
+			s.touch(en)
+			return
+		}
 	}
 }
 
