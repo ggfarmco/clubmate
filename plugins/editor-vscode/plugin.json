@@ -15,10 +15,10 @@
         "title": "Open file",
         "hidden": true,
         "agent": true,
-        "description": "Open a file in the workspace's VS Code, starting the VS Code server if needed, optionally at a line and column; this reloads the workbench. It switches no worktree: the file opens in the root VS Code shows (the worktree of the nvim or session with the keys, else of the last nvim, else home). Called by an agent it opens and moves nothing: your transcript gets an offer card, the user's key on it shows VS Code with the file, and the reply is {offered: true}; call it when you want the user to look at a place, then go on.",
+        "description": "Open a file in the workspace's VS Code, starting the VS Code server if needed, optionally at a line and column; this reloads the workbench. It switches no worktree: the file opens in the root VS Code shows (the worktree of the nvim on the Neovim screen, else home: a workspace folder that exists, else $HOME). Called by an agent it opens and moves nothing: your transcript gets an offer card, the user's key on it shows VS Code with the file, and the reply is {offered: true}; call it when you want the user to look at a place, then go on.",
         "args": {
           "properties": {
-            "path": {"type": "string", "description": "File to open; absolute, or relative to the current root (the worktree of the nvim or session with the keys, else of the last nvim, else home). Called by an agent, a relative path resolves against the agent's worktree, else home."},
+            "path": {"type": "string", "description": "File to open; absolute, or relative to the current root (the worktree of the nvim on the Neovim screen, else home: a workspace folder that exists, else $HOME). Called by an agent, a relative path resolves against the agent's worktree, else home."},
             "line": {"type": "integer", "description": "1-based line to put the cursor on; 0 or absent keeps the default position."},
             "col": {"type": "integer", "description": "1-based column on that line; 0 or absent puts the cursor at the line start. Ignored without line."},
             "focus": {"type": "boolean", "description": "Also show the VS Code section and focus VS Code. Only when the user calls this; ignored for an agent, which only offers."}
@@ -31,7 +31,7 @@
         "provides": ["editor.code-root"],
         "title": "Folder Code shows",
         "hidden": true,
-        "description": "The workspace folder Code shows, and with folder makes that folder's own checkout home, which Code shows while no nvim or session has the keys and there is no last nvim. Returns {folder, root}; folder is empty when the root is no folder's.",
+        "description": "The workspace folder of the shown root, and with folder makes that folder's own checkout home, which VS Code shows while the Neovim screen shows no nvim. Returns {folder, root}; folder is empty when the root is no folder's.",
         "args": {
           "properties": {
             "folder": {"type": "string", "description": "A folder of the workspace, as its path. Empty reads without moving."}
@@ -42,7 +42,7 @@
         "id": "editor-vscode.terminal",
         "title": "Open terminal here",
         "agent": true,
-        "description": "Open a new terminal in the root VS Code shows (the worktree of the nvim or session with the keys, else of the last nvim, else home: the first workspace folder that exists). Called by an agent the terminal starts off screen, your transcript gets an offer card whose key shows it, and the reply is {session, offered: true}."
+        "description": "Open a new terminal in the root VS Code shows (the worktree of the nvim on the Neovim screen, else home: a workspace folder that exists, else $HOME). Called by an agent the terminal starts off screen, your transcript gets an offer card whose key shows it, and the reply is {session, offered: true}."
       },
       {
         "id": "editor-vscode.restart",

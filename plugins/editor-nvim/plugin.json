@@ -19,7 +19,7 @@
         "description": "Open a file in the workspace's Neovim, starting it if needed, optionally at a line and column. There is one Neovim per worktree: an absolute path inside a git worktree of a workspace folder opens in that worktree's Neovim; the folder's worktree is never switched. Called by an agent it opens and moves nothing: your transcript gets an offer card, the user's key on it opens the file in that worktree's Neovim, and the reply is {offered: true}; call it when you want the user to look at a place, then go on.",
         "args": {
           "properties": {
-            "path": {"type": "string", "description": "File to open; absolute, or relative to Neovim's working directory (the worktree of the nvim or session with the keys, else of the last nvim, else the first workspace folder that exists, else home). Called by an agent, a relative path resolves against the agent's worktree first."},
+            "path": {"type": "string", "description": "File to open; absolute, or relative to Neovim's working directory (the worktree of the nvim on the Neovim screen, else home: a workspace folder that exists, else $HOME). Called by an agent, a relative path resolves against the agent's worktree first."},
             "line": {"type": "integer", "description": "1-based line to put the cursor on; 0 or absent keeps the default position."},
             "col": {"type": "integer", "description": "1-based byte column on that line, clamped to the line length; 0 or absent puts the cursor at the line start. Ignored without line."},
             "focus": {"type": "boolean", "description": "Also show that worktree's Neovim and focus it. Only when the user calls this; ignored for an agent, which only offers."}
@@ -43,7 +43,7 @@
         "description": "Start the Neovim of root, or connect to it when it already runs, and return its {root, session, state}. Neovim never starts just because the workspace opens or a worktree is shown, and one that exits stays exited until this, restart or an opened file starts it.",
         "args": {
           "properties": {
-            "root": {"type": "string", "description": "Absolute directory inside a folder or a worktree of the workspace; empty means the shown root (the worktree of the nvim or session with the keys, else of the last nvim, else home)."}
+            "root": {"type": "string", "description": "Absolute directory inside a folder or a worktree of the workspace; empty means the shown root (the worktree of the nvim on the Neovim screen, else home: a workspace folder that exists, else $HOME)."}
           }
         }
       },
@@ -52,7 +52,7 @@
         "provides": ["editor.code-root"],
         "title": "Folder Code shows",
         "hidden": true,
-        "description": "The workspace folder Code shows, and with folder makes that folder's own checkout the one Code shows while no nvim or session has the keys and there is no last nvim. Returns {folder, root}; folder is empty when the root is no folder's.",
+        "description": "The workspace folder of the shown root, and with folder makes that folder's own checkout home, which Neovim shows while the Neovim screen shows no nvim. Returns {folder, root}; folder is empty when the root is no folder's.",
         "args": {
           "properties": {
             "folder": {"type": "string", "description": "A folder of the workspace, as its path. Empty reads without moving."}
@@ -106,7 +106,7 @@
         "title": "Show review",
         "hidden": true,
         "agent": false,
-        "description": "Make the open review with this id the selected one, make its tab current in the Neovim it lives in and show the Code section with Neovim focused. Fails for an id that is not open in the workspace.",
+        "description": "Make the open review with this id the selected one, make its tab current in the Neovim it lives in and show the Neovim screen with Neovim focused. Fails for an id that is not open in the workspace.",
         "args": {
           "properties": {
             "id": {"type": "string", "description": "Review id (rv_ and 8 hex digits) from the editor-nvim.review bus topic."}
@@ -119,7 +119,7 @@
         "title": "Open Diffview",
         "hidden": true,
         "agent": false,
-        "description": "Open a review of the working tree of the git worktree containing cwd (uncommitted and untracked files included) against rev, or against base's merge-base with HEAD, in that worktree's Neovim, and show it in the Code section. The folder's worktree is never switched. With turn the left side reads Before turn <turn>; session becomes the review's opener. Reuses an open review of the same worktree and rev or base. When the diffview host API is missing, Neovim's error shows as the open failed badge and the command fails.",
+        "description": "Open a review of the working tree of the git worktree containing cwd (uncommitted and untracked files included) against rev, or against base's merge-base with HEAD, in that worktree's Neovim, and show it on the Neovim screen. The folder's worktree is never switched. With turn the left side reads Before turn <turn>; session becomes the review's opener. Reuses an open review of the same worktree and rev or base. When the diffview host API is missing, Neovim's error shows as the open failed badge and the command fails.",
         "args": {
           "properties": {
             "cwd": {"type": "string", "description": "Absolute path of the worktree root."},
@@ -136,7 +136,7 @@
         "title": "Current selection",
         "hidden": true,
         "agent": false,
-        "description": "The current or last visual selection of the Neovim of the shown root (the worktree of the nvim or session with the keys, else of the last nvim, else home): {path, startLine, endLine, text}. Fails with no selection when there is none or Neovim is not running."
+        "description": "The current or last visual selection of the Neovim of the shown root (the worktree of the nvim on the Neovim screen, else home: a workspace folder that exists, else $HOME): {path, startLine, endLine, text}. Fails with no selection when there is none or Neovim is not running."
       },
       {
         "id": "editor-nvim.checktime",
@@ -238,7 +238,7 @@
         "id": "editor-nvim.terminal",
         "title": "Open terminal here",
         "agent": true,
-        "description": "Open a new terminal in the directory of the file open in Neovim, or in the shown root (the worktree of the nvim or session with the keys, else of the last nvim, else home). Called by an agent the terminal starts off screen, your transcript gets an offer card whose key shows it, and the reply is {session, offered: true}."
+        "description": "Open a new terminal in the directory of the file open in Neovim, or in the shown root (the worktree of the nvim on the Neovim screen, else home: a workspace folder that exists, else $HOME). Called by an agent the terminal starts off screen, your transcript gets an offer card whose key shows it, and the reply is {session, offered: true}."
       },
       {
         "id": "editor-nvim.import-config",
@@ -251,7 +251,7 @@
         "title": "Restart Neovim",
         "agent": true,
         "destructive": true,
-        "description": "Restart every running Neovim of the workspace (one per worktree), and start the shown root's one (the worktree of the nvim or session with the keys, else of the last nvim, else home) when it is not running. Fails while file buffers in any of them have unsaved changes, or while a running Neovim does not answer (unsaved buffers: unknown), unless force is true.",
+        "description": "Restart every running Neovim of the workspace (one per worktree), and start the shown root's one (the worktree of the nvim on the Neovim screen, else home: a workspace folder that exists, else $HOME) when it is not running. Fails while file buffers in any of them have unsaved changes, or while a running Neovim does not answer (unsaved buffers: unknown), unless force is true.",
         "args": {
           "properties": {
             "force": {"type": "boolean", "description": "Restart even with unsaved buffers, discarding their changes."}
