@@ -35,6 +35,7 @@ type queuedPrompt struct {
 	Relayed     bool         `json:"relayed,omitempty"`
 	AfterTool   bool         `json:"afterTool,omitempty"`
 	Steering    bool         `json:"steering,omitempty"`
+	Now         bool         `json:"now,omitempty"`
 	WaitTold    bool         `json:"-"`
 	AskHold     string       `json:"askHold,omitempty"`
 	Lead        string       `json:"lead,omitempty"`

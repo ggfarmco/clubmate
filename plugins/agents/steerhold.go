@@ -52,7 +52,7 @@ type steerState struct {
 }
 
 func (a *app) holdSteer(s *session, args promptArgs) bool {
-	if args.From == "" {
+	if args.From == "" && !args.User {
 		return false
 	}
 	s.mu.Lock()
@@ -70,6 +70,21 @@ func (a *app) holdSteer(s *session, args promptArgs) bool {
 		a.wakeWaiters()
 	}
 	return hold
+}
+
+func (a *app) sendNow(s *session, id string) {
+	s.mu.Lock()
+	i := slices.IndexFunc(s.queue, func(q queuedPrompt) bool { return q.ID == id && !q.Steering })
+	if i < 0 || !s.running {
+		s.mu.Unlock()
+		return
+	}
+	q := s.queue[i]
+	q.Now = true
+	s.queue = slices.Insert(slices.Delete(s.queue, i, i+1), 0, q)
+	s.clearAfterToolLocked()
+	s.mu.Unlock()
+	a.cancel(s, true, stopper{})
 }
 
 func (s *session) heldForWait() bool {

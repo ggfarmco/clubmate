@@ -478,7 +478,7 @@ func (a *app) playTurn(s *session, turn, epoch int, args promptArgs) (int, int, 
 		if handover {
 			s.cycle, s.started = true, time.Now()
 		}
-	case !cancelled && len(s.queue) > 0 && !s.steeringLocked():
+	case len(s.queue) > 0 && (!cancelled || s.queue[0].Now) && !s.steeringLocked():
 		s.recordLocked(s.actor(), kindTurnEnd, turnEndPayload{StopReason: res.StopReason})
 		next, _ = s.dequeueLocked()
 		nextTurn, nextEpoch = s.beginTurnLocked()
