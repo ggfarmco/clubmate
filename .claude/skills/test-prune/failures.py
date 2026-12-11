@@ -10,6 +10,9 @@ import sys
 TEST_CMD = re.compile(r"\bgo test\b|\bmake (test|mac-ui-test|companion-ui-test|document-test|store-contract)\b|gotestsum|xcodebuild\b.*\btest\b|swift test")
 GO_FAIL = re.compile(r"--- FAIL: (Test\w+)")
 GO_PASS = re.compile(r"--- PASS: (Test\w+)")
+GO_TIME = re.compile(r"--- PASS: (Test\w+) \(([\d.]+)s\)")
+XC_TIME = re.compile(r"Test Case '-\[\S+ (test\w+)\]' passed \(([\d.]+) seconds\)")
+MASS = 10
 XC = re.compile(r"Test Case '-\[\S+ (test\w+)\]' (passed|failed)")
 OK_PKG = re.compile(r"^ok\s+(\S+)", re.M)
 EDIT_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
@@ -134,9 +137,12 @@ def main():
     ap.add_argument("--logs", default=os.path.expanduser("~/.claude/projects"))
     ap.add_argument("--since", default="")
     ap.add_argument("--json", action="store_true")
+    ap.add_argument("--times", action="store_true")
     args = ap.parse_args()
-    root = os.path.abspath(args.root)
+    common = subprocess.run(["git", "-C", args.root, "rev-parse", "--path-format=absolute", "--git-common-dir"], capture_output=True, text=True).stdout.strip()
+    root = os.path.dirname(common) if common else os.path.abspath(args.root)
     repo_name = os.path.basename(root)
+    times = collections.defaultdict(list)
     where = repo_tests(root)
     paths = [p for p in glob.glob(os.path.join(args.logs, "*" + repo_name + "*", "*.jsonl"))]
     rows = collections.defaultdict(lambda: collections.Counter())
@@ -156,25 +162,34 @@ def main():
             if args.since and (ts or "") < args.since:
                 continue
             failed, passed, ok = parse_run(cmd, text)
+            for name, sec in GO_TIME.findall(text) + XC_TIME.findall(text):
+                times[name].append(float(sec))
             for name in list(open_fails):
                 if passes(name, where.get(name), cmd, failed, passed, ok):
-                    before, between, start = open_fails.pop(name)
-                    kind = classify(where.get(name), before, between)
+                    before, between, start, mass = open_fails.pop(name)
+                    kind = "mass" if mass else classify(where.get(name), before, between)
                     rows[name][kind] += 1
                     cases[name].append({"session": session, "at": start, "kind": kind, "edited": sorted(set(between))[:8]})
             for name in failed:
                 if name not in open_fails:
-                    open_fails[name] = (list(edits_so_far), [], ts)
-        for name, (_, _, start) in open_fails.items():
+                    open_fails[name] = (list(edits_so_far), [], ts, len(failed) > MASS)
+        for name, (_, _, start, _) in open_fails.items():
             rows[name]["unresolved"] += 1
             cases[name].append({"session": session, "at": start, "kind": "unresolved", "edited": []})
-    if args.json:
-        json.dump({n: {"file": where.get(n), "counts": dict(c), "cases": cases[n]} for n, c in rows.items()}, sys.stdout, indent=1)
+    median = lambda xs: sorted(xs)[len(xs) // 2] if xs else ""
+    if args.times:
+        print("test\tfile\tmedian_s\truns")
+        for name in sorted(times, key=lambda n: -median(times[n])):
+            if name in where:
+                print(f"{name}\t{where[name]}\t{median(times[name])}\t{len(times[name])}")
         return
-    kinds = ["caught", "flaky", "stale-build", "expected", "test-followed", "mixed", "unresolved"]
-    print("test\tfile\t" + "\t".join(kinds))
+    if args.json:
+        json.dump({n: {"file": where.get(n), "counts": dict(c), "median_s": median(times[n]), "cases": cases[n]} for n, c in rows.items()}, sys.stdout, indent=1)
+        return
+    kinds = ["caught", "flaky", "stale-build", "expected", "test-followed", "mixed", "mass", "unresolved"]
+    print("test\tfile\t" + "\t".join(kinds) + "\tmedian_s")
     for name, c in sorted(rows.items(), key=lambda kv: (-kv[1]["caught"], -sum(kv[1].values()))):
-        print(name + "\t" + (where.get(name) or "(gone)") + "\t" + "\t".join(str(c[k]) for k in kinds))
+        print(name + "\t" + (where.get(name) or "(gone)") + "\t" + "\t".join(str(c[k]) for k in kinds) + "\t" + str(median(times[name])))
 
 
 if __name__ == "__main__":
