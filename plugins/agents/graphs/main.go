@@ -53,6 +53,7 @@ type app struct {
 	drafts       map[string]draft
 	starting     map[string]string
 	launching    map[string]*Run
+	resuming     map[string]bool
 	expanded     map[string]map[string]bool
 	nodeSel      map[string]string
 	lastSeq      atomic.Int64
@@ -129,6 +130,7 @@ func newApp() *app {
 		drafts:    map[string]draft{},
 		starting:  map[string]string{},
 		launching: map[string]*Run{},
+		resuming:  map[string]bool{},
 		expanded:  map[string]map[string]bool{},
 		subs:      map[string]string{},
 		ready:     make(chan struct{}),
@@ -358,6 +360,8 @@ func (a *app) uiEvent(ctx context.Context, _ *pluginsdk.Host, ev pluginsdk.UIEve
 		return nil, a.choose(ctx, ev.WorkspaceID, id)
 	case actStop:
 		cmd.ID = "agents.graph-stop"
+	case actResume:
+		cmd.ID = "agents.graph-resume"
 	case actRemove:
 		cmd.ID = "agents.graph-delete"
 	default:
@@ -616,7 +620,9 @@ func (a *app) countTurn(ctx context.Context, p agentsapi.Turn, source string) {
 				continue
 			}
 			if i := r.closeMove(n.ID, p.Turn, a.now()); i >= 0 {
-				r.Moves[i].Reply = clip(p.Reply, replyKeep)
+				m := &r.Moves[i]
+				m.Reply, m.Asks, m.Failed = clip(p.Reply, replyKeep), p.Asks, p.Status != "done"
+				m.Unsent = !r.Gate && !m.Failed && len(m.Fired) == 0 && m.End == ""
 				ended = append(ended, closed{r.ID, i, *n})
 				a.touch(r.Workspace)
 				logError(a.store.Save(ctx, r))
@@ -669,7 +675,7 @@ func (a *app) countTurn(ctx context.Context, p agentsapi.Turn, source string) {
 		a.finish(ctx, r)
 	}
 	for _, d := range owed {
-		a.deliver(ctx, d)
+		logError(a.deliver(ctx, d))
 	}
 	a.flush(ctx)
 }
@@ -680,12 +686,20 @@ func (a *app) reportOutcome(ctx context.Context, runID, nodeID string, p outcome
 	}
 	a.mu.Lock()
 	r := a.runs[runID]
-	if r == nil || r.Workspace != p.Workspace || r.Status != statusRunning || r.Spec == nil {
+	if r == nil || r.Workspace != p.Workspace || r.Spec == nil {
 		a.mu.Unlock()
 		return
 	}
 	n, spec := r.node(nodeID), r.Spec.node(nodeID)
 	if n == nil || spec == nil || spec.step() || p.By == "" || n.Session != p.By {
+		a.mu.Unlock()
+		return
+	}
+	if r.Status != statusRunning {
+		if i := r.oldestOpen(nodeID); i >= 0 && !r.Gate {
+			r.Moves[i].Said = p.Outcome
+			logError(a.store.Save(ctx, r))
+		}
 		a.mu.Unlock()
 		return
 	}
@@ -704,7 +718,7 @@ func (a *app) reportOutcome(ctx context.Context, runID, nodeID string, p outcome
 		a.finish(ctx, ended)
 	}
 	for _, d := range owed {
-		a.deliver(ctx, d)
+		logError(a.deliver(ctx, d))
 	}
 	a.flush(ctx)
 }
@@ -749,34 +763,20 @@ func (a *app) followHandoffs(ctx context.Context, workspace string) {
 		logError(err)
 		return
 	}
-	next := map[string]string{}
-	for _, s := range sessions {
-		if s.HandoffFrom != "" {
-			next[s.HandoffFrom] = s.ID
-		}
-	}
+	next := handoffsOf(sessions)
 	a.mu.Lock()
 	var moved []*Run
 	for _, r := range a.runs {
 		if r.Workspace != workspace || r.Status != statusRunning || r.Spec == nil {
 			continue
 		}
-		changed := false
-		for i := range r.Nodes {
-			n := &r.Nodes[i]
-			was := n.Session
-			for range len(next) {
-				to, ok := next[n.Session]
-				if !ok {
-					break
-				}
-				n.Session, n.HandedOff, changed = to, true, true
-			}
-			if n.Session != was && r.oldestOpen(n.ID) < 0 {
-				r.startMove(n.ID, a.now())
+		changed := r.followHandoffs(next)
+		for _, id := range changed {
+			if r.oldestOpen(id) < 0 {
+				r.startMove(id, a.now())
 			}
 		}
-		if changed {
+		if len(changed) > 0 {
 			a.touch(workspace)
 			logError(a.store.Save(ctx, r))
 			moved = append(moved, cloneRun(r))

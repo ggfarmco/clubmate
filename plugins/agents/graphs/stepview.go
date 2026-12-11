@@ -29,7 +29,7 @@ const (
 	tailLines     = 12
 )
 
-var userOnly = []string{actApprove, actContinue, actTrust, actTrustConfirm}
+var userOnly = []string{actApprove, actContinue, actResume, actTrust, actTrustConfirm}
 
 type runExtras struct {
 	pending     map[string]*pendingInfo

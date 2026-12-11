@@ -2104,6 +2104,19 @@
         }
       },
       {
+        "id": "agents.graph-resume",
+        "title": "Continue a stopped graph run from where it failed",
+        "hidden": true,
+        "remote": true,
+        "description": "Continue the same stopped run from the step or turn that failed or was cut by the stop; finished steps and nodes do not run again. Closed node sessions are reopened. Refused for a running or finished run, a land gate run, a spent turn or step budget, a removed worktree or changed or untrusted steps. Returns the run. Not for agents.",
+        "args": {
+          "properties": {
+            "id": {"type": "string", "description": "Run id (gr_…) to continue."}
+          },
+          "required": ["id"]
+        }
+      },
+      {
         "id": "agents.graph-delete",
         "aliases": ["graphs.delete"],
         "title": "Remove agent graph run",

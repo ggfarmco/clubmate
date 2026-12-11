@@ -26,6 +26,9 @@ type Move struct {
 	Held      bool      `json:"held,omitempty"`
 	Ended     time.Time `json:"ended,omitzero"`
 	Reply     string    `json:"reply,omitempty"`
+	Unsent    bool      `json:"unsent,omitempty"`
+	Asks      bool      `json:"asks,omitempty"`
+	Said      string    `json:"said,omitempty"`
 	Summary   string    `json:"summary,omitempty"`
 }
 

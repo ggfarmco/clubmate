@@ -117,6 +117,18 @@ struct RunDetailView: View {
                     Button("Refresh", systemImage: "arrow.clockwise") {
                         Task { await store.loadRun(runID) }
                     }
+                    if run?.canResume == true, context.connection.supports(GraphCommand.resume) {
+                        Button("Continue run", systemImage: "play") {
+                            Task {
+                                do {
+                                    try await store.resumeRun(runID)
+                                } catch {
+                                    failure = (error as? RemoteError)?.message ?? error.localizedDescription
+                                }
+                            }
+                        }
+                        .disabled(context.connection.blocked != nil)
+                    }
                     if run?.running == true {
                         Button("Stop Run…", systemImage: "stop.circle", role: .destructive) { confirmingStop = true }
                             .disabled(context.connection.blocked != nil)
