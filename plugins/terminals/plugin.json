@@ -18,7 +18,7 @@
             "cwd": {"type": "string", "description": "Working directory; root when absent, else the first workspace folder (or home)."},
             "root": {"type": "string", "description": "Worktree to open the terminal in, as its absolute path; the working directory when cwd is absent."},
             "command": {"type": "array", "items": {"type": "string"}, "description": "Argument list to run instead of the login shell. User only; refused from an agent."},
-            "title": {"type": "string", "description": "Tab title; \"Terminal N\" when absent."},
+            "title": {"type": "string", "description": "The terminal's name in the Terminals list and on the offer card; \"Terminal N\" when absent."},
             "quiet": {"type": "boolean", "agentHidden": true, "description": "Start it without selecting or focusing it; a plugin passes it for an agent with no session."}
           }
         }

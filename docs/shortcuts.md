@@ -128,7 +128,7 @@ A plugin button with a `shortcut` prints it (`⌘R`) and presses on it while the
 | ↩ | Edit the task title (title focused); while editing ↩ saves it, Esc cancels | backlog |
 | @ | In the empty Attachments field: pick a file to attach | backlog |
 | ⌘I | Show the session's context, or back to the transcript; in the chat panel (no header button there) the key cap at the end of the composer's chip row while it has chips, or the dashed "Transcript ⌘I" chip while the detail shows and there are no chips; with no chips and no detail there is no control and ⌘I does nothing (user ruling 2 Dec 2026), while the panel shows a Claude session and no text field outside the panel has focus | agents, `SDUI/ComposerView.swift` |
-| ⌘R | Open the session's review in the Code section (while it opened or received an open review; the header's Open review, printed also on that review's card in the transcript) | agents |
+| ⌘R | Open the session's review on the Neovim screen (while it opened or received an open review; the header's Open review, printed also on that review's card in the transcript) | agents |
 | ⇧K | Kill the selected process and its children (confirmed) | processes |
 | ⇧⌘R | Reveal the selected process's executable in Finder | processes |
 
@@ -536,7 +536,7 @@ Defined by the `keys` scope in `plugins/agents/open_view.go`, handled in `plugin
 
 Listed in the iPad menu bar under Session. Defined in `client/Companion/Plugins/Agents/SessionKeys.swift`, key mapping in CompanionKit `PermissionRequest.keyed`, the run card's in `RunRequestCard` (`client/Companion/Plugins/Agents/RunDetailView.swift`); the pane ladder, the ⌥⌘ arrow targets, the ⌃H ⌃J ⌃K ⌃L map (`controlKeys`) and the hint count in CompanionKit `PaneLadder.swift`; ⌘., the ⌥⌘ arrows and ⌃H ⌃J ⌃K ⌃L in `SessionCommands` (`SessionKeys.swift`); Esc, ⌃[, ⌃H, ⌃J, ⌃K and ⌃L in the composer in `ComposerTextView.swift`; the transcript focus, its Esc, ⌃[, i, a, Space and the hint in `client/Companion/Plugins/Agents/SessionDetailView.swift`; the list's focus bar in `AgentsPlugin.swift` (`SessionListView`); the voice keys in `client/Companion/App/VoicePanel.swift`; reading mode's Esc in `client/Companion/App/ReadingModeModifier.swift`; ⇧⌘F (`TabSearchCommands`) and the per-tab field (`TabSearch`) in `client/Companion/App/TabSearch.swift`; the Backlog search field's ↩ in `client/Companion/Plugins/Backlog/BacklogPlugin.swift` (`TaskListView`); ⌃⌘S, ⌃⌘F, the iPad Esc and ⌃[ (`AppNavigation.stepOut`), ⌘[, ⌘1–⌘4, ⇧⌘I, ⌘N and the session keys (⌃⌘↓ ⌃⌘↑ ⌃⌘1…⌃⌘9 ⌃⌘J ⌃⇧⌘J ⌃⇥, with CompanionKit `SessionJumps`) in `client/Companion/App/AppKeys.swift` (View, Go and File menus).
 
-## Review (Code section, a review tab current in Neovim)
+## Review (Neovim screen, a review tab current in Neovim)
 
 The review's file panel is the diffview fork's, inside nvim; its keys are in the nvim table below. The app adds:
 
