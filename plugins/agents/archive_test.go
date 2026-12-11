@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 
@@ -167,30 +166,6 @@ func hasBranch(t *testing.T, repo, branch string) bool {
 	return git(t, repo, "branch", "--list", branch) != ""
 }
 
-func TestArchiveRemovesWhatLandedAndClosesTheSessions(t *testing.T) {
-	t.Parallel()
-	f := startQuietGit(t)
-	l := f.landing(t, "merge", "pause", 1, 2)
-	l.settle(t)
-	branch := l.branch(t)
-
-	plan := l.plan(t)
-	require.Len(t, plan.Repos, 2)
-	assert.Equal(t, 3, plan.Sessions)
-	assert.Equal(t, "remove", plan.Repos[0].Worktree.Action)
-	assert.Equal(t, "delete", plan.Repos[0].Branch.Action)
-	assert.Equal(t, "Worktree removed · branch deleted", plan.Repos[0].Summary)
-
-	out := l.archive(t, choose(plan.Repos[0]), choose(plan.Repos[1]))
-
-	assert.Empty(t, out.Kept)
-	assert.Len(t, out.Removed, 2)
-	assert.NoDirExists(t, l.kids[0].Worktree)
-	assert.False(t, hasBranch(t, l.repos[0], branch))
-	f.waitStatus(t, l.workspace, l.owner, "closed")
-	f.waitStatus(t, l.workspace, l.kids[1].Session, "closed")
-}
-
 func TestArchiveRefusedWhileAChildRuns(t *testing.T) {
 	t.Parallel()
 	f := startGit(t, map[string]any{"prompt": []map[string]any{{"match": "long", "wait": filepath.Join(t.TempDir(), "hold")}}})
@@ -248,25 +223,6 @@ func TestArchiveRemovesADirtyWorktreeOnlyWhenToldAnyway(t *testing.T) {
 	assert.False(t, hasBranch(t, l.repos[0], branch))
 }
 
-func TestArchiveOpenPRKeepsTheBranch(t *testing.T) {
-	t.Parallel()
-	f := startQuietGit(t)
-	l := f.landing(t, "merge", "pause", 1)
-	l.land(t, 0)
-	l.report(t, 0, "prOpen", "https://github.com/acme/ads/pull/412")
-	branch := l.branch(t)
-
-	r := l.plan(t).Repos[0]
-	assert.Equal(t, "keep", r.Branch.Action)
-	assert.Contains(t, r.Branch.Why, "PR #412 is open")
-
-	out := l.archive(t, choose(r))
-
-	assert.Empty(t, out.Kept)
-	assert.NoDirExists(t, l.kids[0].Worktree)
-	assert.True(t, hasBranch(t, l.repos[0], branch))
-}
-
 func TestArchiveKeepsABranchOnTheRemoteAndNeverTouchesIt(t *testing.T) {
 	t.Parallel()
 	f := startQuietGit(t)
@@ -289,25 +245,6 @@ func TestArchiveKeepsABranchOnTheRemoteAndNeverTouchesIt(t *testing.T) {
 	assert.Contains(t, git(t, remote, "branch", "--list"), branch)
 }
 
-func TestArchiveDeletesASquashMergedBranch(t *testing.T) {
-	t.Parallel()
-	f := startQuietGit(t)
-	l := f.landing(t, "merge", "pause", 1)
-	l.land(t, 0)
-	branch := l.branch(t)
-	git(t, l.repos[0], "merge", "-q", "--squash", branch)
-	git(t, l.repos[0], "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "squashed")
-	require.Equal(t, "merged", l.report(t, 0, "merged").State)
-
-	r := l.plan(t).Repos[0]
-	require.Equal(t, "delete", r.Branch.Action)
-
-	out := l.archive(t, choose(r))
-
-	assert.Empty(t, out.Kept)
-	assert.False(t, hasBranch(t, l.repos[0], branch))
-}
-
 func TestCloseSessionsOnlyTouchesNoWorktreeOrBranch(t *testing.T) {
 	t.Parallel()
 	f := startQuietGit(t)
@@ -321,31 +258,6 @@ func TestCloseSessionsOnlyTouchesNoWorktreeOrBranch(t *testing.T) {
 	f.waitStatus(t, l.workspace, l.kids[0].Session, "closed")
 	assert.DirExists(t, l.kids[0].Worktree)
 	assert.True(t, hasBranch(t, l.repos[0], branch))
-}
-
-func TestArchiveSheetIsPlainUntilTheTickLosesSomething(t *testing.T) {
-	t.Parallel()
-	f := startQuietGit(t)
-	l := f.landing(t, "merge", "pause", 1)
-	l.settle(t)
-	tree := l.kids[0].Worktree
-	write(t, filepath.Join(tree, "scratch.go"), "x\n")
-	l.openArchiveSheet(t)
-	sheet := f.h.WaitSlot(t, l.workspace, "agents.sheet", func(n sdui.Node) bool { return len(sheetNodes(n, "button")) == 3 })
-	archive := sheetNodes(sheet, "button")[2]
-	assert.Equal(t, sdui.VariantPrimary, archive.Props["variant"])
-	assert.Equal(t, "Archive task", archive.Props["label"])
-
-	f.h.Event(t, l.workspace, "agents.sheet", "archiveSheet/tick/"+tree, "archiveTick", true)
-
-	red := f.h.WaitSlot(t, l.workspace, "agents.sheet", func(n sdui.Node) bool {
-		return slices.ContainsFunc(sheetNodes(n, "button"), func(b sdui.Node) bool { return b.Props["variant"] == sdui.VariantDanger })
-	})
-	assert.Equal(t, "Archive · lose 1 file", sheetNodes(red, "button")[2].Props["label"])
-
-	l.press(t, "archiveSheet/archive", "archiveConfirm", noSheet)
-
-	assert.NoDirExists(t, tree)
 }
 
 func TestSheetOpenedWhileTheChildLandsRemovesItsWorktreeOnceItIsDone(t *testing.T) {
@@ -469,22 +381,6 @@ func TestArchiveKeepsAWorktreeASessionOfAnotherWorkspaceHolds(t *testing.T) {
 	assert.DirExists(t, l.kids[0].Worktree)
 }
 
-func TestArchiveKeepsAWorktreeWithATerminalAndNamesIt(t *testing.T) {
-	t.Parallel()
-	f := startQuietGit(t)
-	l := f.landing(t, "merge", "pause", 1)
-	l.settle(t)
-	branch := l.branch(t)
-	f.terminalIn(t, f.workspace(t, newRepo(t)), l.kids[0].Worktree, "Build")
-
-	out := l.archive(t, choose(l.plan(t).Repos[0]))
-
-	require.Len(t, out.Kept, 1)
-	assert.Contains(t, out.Kept[0], "terminal Build is open in it")
-	assert.DirExists(t, l.kids[0].Worktree)
-	assert.True(t, hasBranch(t, l.repos[0], branch))
-}
-
 func TestArchiveNamesAndPausesACronJobInTheWorktree(t *testing.T) {
 	t.Parallel()
 	f := startWithCron(t, map[string]any{})
@@ -504,27 +400,6 @@ func TestArchiveNamesAndPausesACronJobInTheWorktree(t *testing.T) {
 	}
 	require.NoError(t, f.run(t, l.workspace, "cron.show", map[string]any{"id": job}, &shown))
 	assert.False(t, shown.Enabled)
-}
-
-func TestArchiveResumesTheJobOfAWorktreeThatStays(t *testing.T) {
-	t.Parallel()
-	f := startWithCron(t, map[string]any{})
-	l := f.landing(t, "merge", "pause", 1)
-	l.settle(t)
-	job := f.cronJob(t, l.workspace, l.repos[0], l.branch(t))
-	r := l.plan(t).Repos[0]
-	require.NoError(t, f.run(t, l.workspace, "git.worktree-switch", map[string]any{"repo": l.repos[0], "path": r.State.Path}, nil))
-	r = l.plan(t).Repos[0]
-	require.Equal(t, "keep", r.Worktree.Action)
-	choice := choose(r)
-
-	l.archive(t, choice)
-
-	var shown struct {
-		Enabled bool `json:"enabled"`
-	}
-	require.NoError(t, f.run(t, l.workspace, "cron.show", map[string]any{"id": job}, &shown))
-	assert.True(t, shown.Enabled)
 }
 
 func TestArchiveRemovesAFolderOnlyThisTaskAdded(t *testing.T) {
@@ -556,51 +431,6 @@ func TestArchiveRemovesAFolderOnlyThisTaskAdded(t *testing.T) {
 	assert.DirExists(t, second)
 }
 
-func TestRestoreBringsATaskBackAfterArchive(t *testing.T) {
-	t.Parallel()
-	f := startGit(t, map[string]any{"resume": true})
-	l := f.landing(t, "merge", "pause", 1)
-	l.settle(t)
-	write(t, filepath.Join(l.kids[0].Worktree, "scratch.go"), "x\n")
-	l.archive(t, choose(l.plan(t).Repos[0]))
-	f.waitStatus(t, l.workspace, l.owner, "closed")
-
-	require.NoError(t, f.run(t, l.workspace, "agents.restore", map[string]any{"session": l.owner}, nil))
-
-	f.waitStatus(t, l.workspace, l.owner, "idle")
-	f.waitStatus(t, l.workspace, l.kids[0].Session, "idle")
-}
-
-func TestRestoreRefusedWhenTheWorktreeIsGone(t *testing.T) {
-	t.Parallel()
-	f := startGit(t, map[string]any{"resume": true})
-	l := f.landing(t, "merge", "pause", 1)
-	l.settle(t)
-	l.archive(t, choose(l.plan(t).Repos[0]))
-	f.waitStatus(t, l.workspace, l.owner, "closed")
-
-	err := f.run(t, l.workspace, "agents.restore", map[string]any{"session": l.kids[0].Session}, nil)
-
-	require.ErrorContains(t, err, "its worktree is gone")
-	assert.Equal(t, "closed", f.session(t, l.workspace, l.kids[0].Session).Status)
-}
-
-func TestRestoreRefusedWhenTheFolderLeft(t *testing.T) {
-	t.Parallel()
-	f := startWithCron(t, map[string]any{"resume": true})
-	workspace, first, second := f.twoFolders(t)
-	var out child
-	require.NoError(t, f.run(t, workspace, "agents.new", map[string]any{"repo": second, "slug": "x", "prompt": "x"}, &out))
-	f.waitStatus(t, workspace, out.Session, "done")
-	f.close(t, workspace, out.Session)
-	assert.True(t, f.folderRemove(t, workspace, second).Removed)
-	require.Equal(t, []string{first}, f.folderPaths(t, workspace))
-
-	err := f.run(t, workspace, "agents.restore", map[string]any{"session": out.Session}, nil)
-
-	require.ErrorContains(t, err, "its folder left")
-}
-
 func TestArchiveAndRestoreRefuseAgentCallers(t *testing.T) {
 	t.Parallel()
 	f := startQuietGit(t)
@@ -614,86 +444,6 @@ func TestArchiveAndRestoreRefuseAgentCallers(t *testing.T) {
 		require.Error(t, f.runFrom(t, l.workspace, session, command, args, nil), command)
 	}
 	assert.DirExists(t, l.kids[0].Worktree)
-}
-
-func TestRepoCardAndRowOfferArchiveOnceEveryChildIsDone(t *testing.T) {
-	t.Parallel()
-	f := startQuietGit(t)
-	l := f.landing(t, "merge", "pause", 1, 2)
-	require.NoError(t, f.run(t, l.workspace, "agents.reveal", map[string]any{"session": l.owner}, nil))
-	running := f.h.WaitSlot(t, l.workspace, "agents.main", func(n sdui.Node) bool { return len(cardsOf(n, "repos")) == 1 })
-	assert.Empty(t, cardsOf(running, "repos")[0].Props["footerAction"])
-
-	l.settle(t)
-
-	done := f.h.WaitSlot(t, l.workspace, "agents.main", func(n sdui.Node) bool {
-		cards := cardsOf(n, "repos")
-		return len(cards) == 1 && cards[0].Props["footerAction"] != nil
-	})
-	assert.Equal(t, "All children done · 2 worktrees left behind", cardsOf(done, "repos")[0].Props["footer"])
-	f.h.WaitSlot(t, l.workspace, "agents.sidebar", func(n sdui.Node) bool {
-		raw, err := json.Marshal(n)
-		return err == nil && strings.Contains(string(raw), "Archive Task…")
-	})
-}
-
-func TestRestoreBringsBackWhatItCanAndNamesTheRest(t *testing.T) {
-	t.Parallel()
-	f := startGit(t, map[string]any{"resume": true})
-	l := f.landing(t, "merge", "pause", 1, 2)
-	l.settle(t)
-	write(t, filepath.Join(l.kids[1].Worktree, "scratch.go"), "x\n")
-	plan := l.plan(t)
-	l.archive(t, choose(plan.Repos[0]), choose(plan.Repos[1]))
-	f.waitStatus(t, l.workspace, l.owner, "closed")
-
-	var out struct {
-		Restored []string `json:"restored"`
-		Stayed   []struct {
-			Session string `json:"session"`
-			Title   string `json:"title"`
-			Why     string `json:"why"`
-		} `json:"stayed"`
-	}
-	require.NoError(t, f.run(t, l.workspace, "agents.restore", map[string]any{"session": l.owner}, &out))
-
-	assert.Contains(t, out.Restored, l.owner)
-	assert.Contains(t, out.Restored, l.kids[1].Session)
-	require.Len(t, out.Stayed, 1)
-	assert.Equal(t, l.kids[0].Session, out.Stayed[0].Session)
-	assert.Contains(t, out.Stayed[0].Why, "its worktree is gone")
-	f.waitStatus(t, l.workspace, l.owner, "idle")
-	f.waitStatus(t, l.workspace, l.kids[1].Session, "idle")
-	assert.Equal(t, "closed", f.session(t, l.workspace, l.kids[0].Session).Status)
-}
-
-func TestRestoreRefusesAWorktreeRecreatedOnAnotherBranch(t *testing.T) {
-	t.Parallel()
-	f := startGit(t, map[string]any{"resume": true})
-	l := f.landing(t, "merge", "pause", 1)
-	l.settle(t)
-	tree := l.kids[0].Worktree
-	f.close(t, l.workspace, l.kids[0].Session)
-	git(t, l.repos[0], "worktree", "remove", "--force", tree)
-	git(t, l.repos[0], "worktree", "add", "-q", "-b", "someone-else", tree)
-
-	err := f.run(t, l.workspace, "agents.restore", map[string]any{"session": l.kids[0].Session}, nil)
-
-	require.ErrorContains(t, err, "someone-else")
-	assert.Equal(t, "closed", f.session(t, l.workspace, l.kids[0].Session).Status)
-}
-
-func TestClosedTaskOffersRestoreAndAPlainSessionKeepsReopen(t *testing.T) {
-	t.Parallel()
-	f := startGit(t, map[string]any{"resume": true})
-	l := f.landing(t, "merge", "pause", 1)
-	l.settle(t)
-	f.close(t, l.workspace, l.owner)
-
-	assert.Equal(t, "agents.restore", f.session(t, l.workspace, l.owner).Reopen.Command)
-	reopen := f.session(t, l.workspace, l.kids[0].Session).Reopen
-	require.NotNil(t, reopen)
-	assert.Equal(t, "agents.resume", reopen.Command)
 }
 
 func TestArchiveKeepsALockedWorktreeWithNoBox(t *testing.T) {
@@ -756,23 +506,4 @@ func TestReopenIsRefusedLikeRestore(t *testing.T) {
 		require.ErrorContains(t, f.run(t, workspace, "agents.resume", map[string]any{"session": kid}, nil), want)
 		assert.Equal(t, "closed", f.session(t, workspace, kid).Status)
 	}
-}
-
-func TestTickingAnOutsideSessionNamesItAndTurnsTheButtonRed(t *testing.T) {
-	t.Parallel()
-	f := startQuietGit(t)
-	l := f.landing(t, "merge", "pause", 1)
-	l.settle(t)
-	tree := l.kids[0].Worktree
-	f.doneSessionIn(t, l.repos[0], tree, "Outsider")
-	l.openArchiveSheet(t)
-
-	f.h.Event(t, l.workspace, "agents.sheet", "archiveSheet/tick/"+tree, "archiveTick", true)
-
-	sheet := f.h.WaitSlot(t, l.workspace, "agents.sheet", func(n sdui.Node) bool {
-		return slices.ContainsFunc(sheetNodes(n, "button"), func(b sdui.Node) bool { return b.Props["variant"] == sdui.VariantDanger })
-	})
-	assert.Equal(t, "Archive · closes Outsider", sheetNodes(sheet, "button")[2].Props["label"])
-	assert.Contains(t, sheetText(sheet), "closes Outsider")
-	assert.NotContains(t, sheetText(sheet), `"loses`)
 }

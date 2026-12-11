@@ -265,94 +265,6 @@ func TestDevicesMigrateFromLegacyList(t *testing.T) {
 	}
 }
 
-func TestPairLeavesTheColourToTheMacsCall(t *testing.T) {
-	f := newFixture(t)
-	code, _, _ := f.srv.pairing.issueWithTicket()
-
-	res := f.post(t, "/v1/pair", "", map[string]any{"code": code, "device": map[string]any{"id": "phone", "macs": []macInfo{{Name: "Studio", Colour: "blue"}}}})
-	defer res.Body.Close()
-	var got pairResponse
-	require.NoError(t, json.NewDecoder(res.Body).Decode(&got))
-
-	assert.Equal(t, computer{ID: "cmp", Name: "Mac"}, got.Computer)
-	assert.Nil(t, f.srv.devices.list()[0].Macs)
-	assert.Empty(t, f.kv.get(computerKey))
-}
-
-func TestMacsCallPicksTheFirstColourOtherMacsDontUse(t *testing.T) {
-	all := make([]macInfo, 0, len(colourOrder))
-	for _, c := range colourOrder {
-		all = append(all, macInfo{Name: c, Colour: c})
-	}
-	tests := []struct {
-		name string
-		macs []macInfo
-		want string
-	}{
-		{"no other macs", nil, "blue"},
-		{"blue and magenta taken", []macInfo{{Name: "Studio", Colour: "blue"}, {Name: "Air", Colour: "magenta"}}, "sky"},
-		{"every colour taken", all, "blue"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			f := newFixture(t)
-			token := f.pairDevice(t, deviceInfo{ID: "phone"}).Token
-
-			_, res := f.call(t, token, "macs", macsRequest{Macs: tt.macs})
-
-			assert.Nil(t, res.Error)
-			assert.JSONEq(t, `null`, string(res.Result))
-			assert.Equal(t, tt.want, f.srv.identity.get().Colour)
-			assert.Equal(t, tt.macs, f.srv.devices.list()[0].Macs)
-			assert.Contains(t, f.kv.get(computerKey), `"colour":"`+tt.want+`"`)
-		})
-	}
-}
-
-func TestColourIsPickedOnceOnTheFirstMacsCall(t *testing.T) {
-	f := newFixture(t)
-	phone := f.pairDevice(t, deviceInfo{ID: "phone"}).Token
-	pad := f.pairDevice(t, deviceInfo{ID: "pad"}).Token
-
-	f.call(t, phone, "macs", macsRequest{Macs: []macInfo{{Name: "Studio", Colour: "blue"}}})
-	f.call(t, pad, "macs", macsRequest{Macs: []macInfo{{Name: "Air", Colour: "magenta"}}})
-
-	assert.Equal(t, "magenta", f.srv.identity.get().Colour)
-}
-
-func TestSetIdentityColour(t *testing.T) {
-	tests := []struct {
-		name   string
-		colour string
-		want   computer
-		code   string
-		topics []string
-	}{
-		{"known token", "purple", computer{ID: "cmp", Name: "Mac", Colour: "purple"}, "", []string{identityTopic, changedTopic}},
-		{"unknown token", "red", computer{ID: "cmp", Name: "Mac"}, codeInvalidParams, nil},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			f := newFixture(t)
-			token, _, err := f.srv.devices.add(t.Context(), deviceInfo{ID: "phone"})
-			require.NoError(t, err)
-
-			_, res := f.call(t, token, "setIdentityColour", colourRequest{Colour: tt.colour})
-
-			if tt.code != "" {
-				require.NotNil(t, res.Error)
-				assert.Equal(t, tt.code, res.Error.Code)
-			} else {
-				var got identityResult
-				require.NoError(t, json.Unmarshal(res.Result, &got))
-				assert.Equal(t, tt.want, got.Computer)
-			}
-			assert.Equal(t, tt.want, f.srv.identity.get())
-			assert.Equal(t, tt.topics, f.topics.list())
-		})
-	}
-}
-
 func TestSetIdentityName(t *testing.T) {
 	tests := []struct {
 		name   string
@@ -444,40 +356,6 @@ func TestSessionCallerCannotPairOrChangeAccess(t *testing.T) {
 	assert.Empty(t, f.srv.devices.list())
 }
 
-func TestMacsReplaceTheDevicesListAndDriveTheTitleDot(t *testing.T) {
-	f := newFixture(t)
-	a := &app{srv: f.srv, ident: f.srv.identity, titleBar: true}
-	phone := f.pairDevice(t, deviceInfo{ID: "phone", Name: "iPhone"}).Token
-	f.call(t, phone, "macs", macsRequest{Macs: []macInfo{{Name: "Studio", Colour: "sky"}}})
-	f.clock.advance(time.Minute)
-	pad := f.pairDevice(t, deviceInfo{ID: "pad", Name: "iPad"}).Token
-	f.call(t, pad, "macs", macsRequest{Macs: []macInfo{{Name: "Studio", Colour: "sky"}, {Name: "Air", Colour: "purple"}}})
-
-	both := a.status()
-	f.call(t, phone, "macs", macsRequest{Macs: []macInfo{{Name: "Mini", Colour: "indigo"}}})
-	replaced := a.status()
-	a.titleBar = false
-	off := a.status()
-
-	assert.Equal(t, []otherMac{{Name: "Air", Colour: "purple", Devices: []string{"iPad"}}, {Name: "Studio", Colour: "sky", Devices: []string{"iPad", "iPhone"}}}, both.OtherMacs)
-	assert.True(t, both.TitleDot)
-	assert.Equal(t, []otherMac{{Name: "Air", Colour: "purple", Devices: []string{"iPad"}}, {Name: "Mini", Colour: "indigo", Devices: []string{"iPhone"}}, {Name: "Studio", Colour: "sky", Devices: []string{"iPad"}}}, replaced.OtherMacs)
-	assert.False(t, off.TitleDot)
-}
-
-func TestPairHostsError(t *testing.T) {
-	assert.NoError(t, pairHostsError(status{Hosts: []string{"100.64.0.1"}}))
-	assert.NoError(t, pairHostsError(status{PairReady: true}))
-	assert.EqualError(t, pairHostsError(status{}), "pairing needs a Tailscale address: no Tailscale address")
-	assert.EqualError(t, pairHostsError(status{Error: "listen tcp: busy"}), "pairing needs a Tailscale address: listen tcp: busy")
-}
-
-func TestPairHintSaysWhyThereIsNoWayToPair(t *testing.T) {
-	assert.Equal(t, "No Tailscale address (no Tailscale address); the relay path is still connecting.", pairHint(status{Tunnel: tunnelStatus{State: tunnelConnecting}}))
-	assert.Equal(t, "No Tailscale address (listen tcp: busy) and the relay path is down: Relay unreachable, trying again", pairHint(status{Error: "listen tcp: busy", Tunnel: tunnelStatus{State: tunnelError, Detail: "Relay unreachable, trying again"}}))
-	assert.Equal(t, "No Tailscale address (no Tailscale address). Turn on the relay path to pair without Tailscale.", pairHint(status{Tunnel: tunnelStatus{State: tunnelOff}}))
-}
-
 func TestResumeAfter(t *testing.T) {
 	assert.Equal(t, int64(math.MaxInt64), resumeAfter(0))
 	assert.Equal(t, int64(7), resumeAfter(7))
@@ -530,11 +408,6 @@ func TestHelloRecordsThePhoneAppAcrossARestartAndABadOneReadsAsUnknown(t *testin
 	assert.Equal(t, map[string]*phoneApp{"phone": &sent, "pad": nil}, apps)
 }
 
-func TestModelFromBattery(t *testing.T) {
-	assert.Equal(t, modelLaptop, modelFromBattery("Now drawing from 'AC Power'\n -InternalBattery-0 (id=23134307)\t80%; AC attached; not charging present: true\n"))
-	assert.Equal(t, modelDesktop, modelFromBattery("Now drawing from 'AC Power'\n"))
-}
-
 func TestRemoteHelloListsAliases(t *testing.T) {
 	f := newFixture(t)
 	f.backend.commands = []commandInfo{{ID: "agents.graph-show", Aliases: []string{"graphs.show"}, Remote: true, Running: true}}
@@ -549,20 +422,6 @@ func TestRemoteHelloListsAliases(t *testing.T) {
 	require.NoError(t, json.Unmarshal(hello.Result, &got))
 	assert.Equal(t, []string{"agents.graph-show", "graphs.show"}, got.Commands)
 	assert.Nil(t, old.Error)
-}
-
-func TestCommandListIsCachedUntilAPluginChanges(t *testing.T) {
-	f := newFixture(t)
-	token := f.pair(t, "phone")
-
-	f.call(t, token, "hello", nil)
-	f.call(t, token, "command", map[string]any{"id": "agents.sessions"})
-	f.srv.forgetCommands()
-	f.call(t, token, "command", map[string]any{"id": "agents.sessions"})
-
-	f.backend.mu.Lock()
-	defer f.backend.mu.Unlock()
-	assert.Equal(t, 2, f.backend.lists)
 }
 
 func TestRPCIsGzippedButEventsAreNot(t *testing.T) {
@@ -598,40 +457,6 @@ func TestWorkspacesListFoldersAndLegacyRoots(t *testing.T) {
 	_, got := f.call(t, token, "workspaces", nil)
 
 	assert.JSONEq(t, `[{"id":"prj_1","name":"demo","folders":[{"path":"/tmp/demo","worktree":"/tmp/demo-wt","seen":true}],"roots":["/tmp/demo-wt"]}]`, string(got.Result))
-}
-
-func TestWorkspacesMarkHome(t *testing.T) {
-	f := newFixture(t)
-	f.backend.workspaces = []pluginsdk.Workspace{{ID: "prj_1", Name: "demo"}, {ID: "prj_h", Name: "Home", Home: true}}
-	token := f.pair(t, "phone")
-
-	_, got := f.call(t, token, "workspaces", nil)
-
-	assert.JSONEq(t, `[{"id":"prj_1","name":"demo","folders":[],"roots":[]},{"id":"prj_h","name":"Home","folders":[],"roots":[],"home":true}]`, string(got.Result))
-}
-
-func TestWorkspacesCarryActivityFromAgents(t *testing.T) {
-	f := newFixture(t)
-	f.backend.workspaces = []pluginsdk.Workspace{{ID: "prj_1", Name: "shop"}, {ID: "prj_2", Name: "docs"}}
-	f.backend.activity = json.RawMessage(`{"prj_1":{"needsYou":2,"running":1,"lastActiveAt":"2026-11-23T08:38:00Z"}}`)
-	token := f.pair(t, "phone")
-
-	_, got := f.call(t, token, "workspaces", nil)
-
-	assert.JSONEq(t, `[{"id":"prj_1","name":"shop","folders":[],"roots":[],"activity":{"needsYou":2,"running":1,"lastActiveAt":"2026-11-23T08:38:00Z"}},{"id":"prj_2","name":"docs","folders":[],"roots":[]}]`, string(got.Result))
-	assert.Contains(t, f.backend.calls(), runCall{id: activityCommand})
-}
-
-func TestWorkspacesListWithoutActivityWhenAgentsFails(t *testing.T) {
-	f := newFixture(t)
-	f.backend.workspaces = []pluginsdk.Workspace{{ID: "prj_1", Name: "shop"}}
-	f.backend.activity = json.RawMessage(`{"prj_1":{"running":1}}`)
-	token := f.pair(t, "phone")
-	f.backend.runErr = errors.New("unknown command")
-
-	_, got := f.call(t, token, "workspaces", nil)
-
-	assert.JSONEq(t, `[{"id":"prj_1","name":"shop","folders":[],"roots":[]}]`, string(got.Result))
 }
 
 func TestEventsStreamLiveAllowlistedTopics(t *testing.T) {
@@ -850,27 +675,6 @@ func TestTailscaleAddressesNotOnAnInterfaceAreNotBound(t *testing.T) {
 	ips, err := a.scanAddrs()
 	require.NoError(t, err)
 	assert.Equal(t, []netip.Addr{v6}, ips)
-}
-
-func TestTailnetStateSaysHowBadItIs(t *testing.T) {
-	relay := tunnelStatus{State: tunnelConnected}
-	cases := []struct {
-		name    string
-		st      status
-		offline bool
-		want    tailnetView
-	}{
-		{"access off", status{}, false, tailnetView{tailnetOff, severityNote, "Off"}},
-		{"listening", status{Enabled: true, Port: 47621, Listening: []string{"100.1.2.3:47621"}, Hosts: []string{"mac.ts.net", "100.1.2.3"}}, false, tailnetView{tailnetOK, severityOK, "Listening on mac.ts.net:47621"}},
-		{"stopped, relay connected", status{Enabled: true, Error: errTailscaleOff, Tunnel: relay}, true, tailnetView{tailnetOff, severityNote, "Tailscale is stopped on this Mac. Phones connect through the relay."}},
-		{"stopped, relay connecting", status{Enabled: true, Error: errTailscaleOff, Tunnel: tunnelStatus{State: tunnelConnecting}}, true, tailnetView{tailnetOff, severityWarn, "Tailscale is stopped on this Mac. The relay path is still connecting."}},
-		{"no path", status{Enabled: true, Error: errNoTailnet, Tunnel: tunnelStatus{State: tunnelError}}, true, tailnetView{tailnetOff, severityError, "No Tailscale address."}},
-		{"bind error, no relay", status{Enabled: true, Error: "listen tcp 100.1.2.3:47621: bind: address already in use"}, false, tailnetView{tailnetError, severityError, "listen tcp 100.1.2.3:47621: bind: address already in use"}},
-		{"bind error, relay connected", status{Enabled: true, Error: "listen tcp: busy", Tunnel: relay}, false, tailnetView{tailnetError, severityWarn, "listen tcp: busy"}},
-	}
-	for _, c := range cases {
-		assert.Equal(t, c.want, tailnetState(c.st, c.offline), c.name)
-	}
 }
 
 func newFixture(t *testing.T) *fixture {

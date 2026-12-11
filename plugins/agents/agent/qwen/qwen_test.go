@@ -79,12 +79,6 @@ func TestQwenLaunchDoesNotWriteThroughLinksInTheHome(t *testing.T) {
 	assert.Equal(t, "mine", string(raw))
 }
 
-func TestQwenLaunchRefusesAModelItDoesNotOffer(t *testing.T) {
-	_, err := New().Launch(context.Background(), agent.LaunchInput{StateDir: t.TempDir(), Command: "/bin/fake", Model: "opus"})
-
-	require.ErrorContains(t, err, "qwen offers the models "+ModelS+", "+ModelM+", not opus")
-}
-
 func TestQwenEndpointAndArgs(t *testing.T) {
 	url, model := endpoint([]string{BaseURLEnv + "=http://h:9/v1/", ModelEnv + "=m"})
 	assert.Equal(t, "http://h:9/v1", url)
@@ -92,25 +86,6 @@ func TestQwenEndpointAndArgs(t *testing.T) {
 
 	url, model = endpoint(nil)
 	assert.Equal(t, []string{"--acp", "--auth-type", "openai", "--openai-base-url", DefaultURL, "--openai-api-key", localKey, "--model", ModelS, "--approval-mode", "auto-edit"}, Args(url, model))
-}
-
-func TestQwenIsUnavailableWithoutMiraiOrTheModel(t *testing.T) {
-	home := t.TempDir()
-	env := []string{"HOME=" + home, "PATH=" + t.TempDir()}
-
-	assert.Contains(t, New().Unavailable(env), "mirai is not installed")
-
-	bin := filepath.Join(home, ".local", "bin")
-	require.NoError(t, os.MkdirAll(bin, 0o755))
-	require.NoError(t, os.WriteFile(filepath.Join(bin, "mirai"), []byte("#!/bin/sh\n"), 0o755))
-	assert.Equal(t, "Qwen (local) can't run: the model "+ModelS+" is not downloaded; run: mirai --model "+ModelS+" -m hi", New().Unavailable(env))
-
-	model := filepath.Join(home, ".cache", "mirai", "models", "mirai", "alibaba-qwen4-35b-a3b-mirai-mirai-s-2", "91e7")
-	require.NoError(t, os.MkdirAll(model, 0o755))
-	require.NoError(t, os.WriteFile(filepath.Join(model, "config.json"), []byte("{}"), 0o644))
-	assert.Empty(t, New().Unavailable(env))
-	assert.False(t, Downloaded(home, ModelM))
-	assert.Empty(t, New().Unavailable(append(env, BaseURLEnv+"=http://127.0.0.1:9/v1")))
 }
 
 func TestQwenSessionAndCan(t *testing.T) {

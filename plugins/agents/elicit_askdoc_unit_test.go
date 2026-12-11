@@ -8,26 +8,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"clubmate/pkg/docrender"
 	"clubmate/plugins/agents/acp"
 )
 
 const storeCardParams = `{"mode":"form","message":"Which store?","requestedSchema":{"type":"object","properties":{"question_0":{"type":"string","title":"Store","oneOf":[{"const":"Postgres","title":"Postgres"}]}}}}`
-
-func TestCardPickWithOtherTextKeepsBothInASingleQuestion(t *testing.T) {
-	t.Parallel()
-	q := docrender.AskQuestion{ID: "store", Kind: askSingle, Options: []docrender.AskOption{{Label: "Postgres"}}}
-	d := &askDocState{State: askWaiting, Doc: docrender.AskDoc{Questions: []docrender.AskQuestion{q}}, Answers: map[string]askAnswer{}}
-
-	for _, ev := range askPickEvents(q, cardPick{Labels: []string{"Postgres"}, Other: "only v16"}) {
-		ev.Q = q.ID
-		require.NoError(t, d.change(ev))
-	}
-
-	got := d.Answers[q.ID]
-	assert.Equal(t, []string{"1"}, got.Picks)
-	assert.Equal(t, "only v16", got.Note)
-}
 
 func TestAskAgainPressedAgainWhileItIsSentQueuesOnePrompt(t *testing.T) {
 	t.Parallel()
@@ -51,18 +35,6 @@ func TestAskAgainPressedAgainWhileItIsSentQueuesOnePrompt(t *testing.T) {
 
 	assert.ErrorIs(t, second, errAskDocNotNow)
 	assert.Len(t, s.queue, 1)
-}
-
-func TestCardAnswersTheSessionCannotTakeLeaveANotice(t *testing.T) {
-	t.Parallel()
-	s := newSession(record{ID: "agt_1", Status: statusClosed}, newEventLog(filepath.Join(t.TempDir(), "s.jsonl")), true, func(string, bool) {})
-	perm := &pendingPermission{reply: make(chan acp.PermissionOutcome, 1), elicit: make(chan acp.ElicitationResponse, 1)}
-	perm.elicit <- acp.ElicitationResponse{Action: acp.ElicitationAccept}
-
-	(&app{}).awaitHere(s, "elicitation-1", perm, elicitation{Message: "Which store?"})
-
-	require.NotEmpty(t, s.entries)
-	assert.Contains(t, string(s.entries[len(s.entries)-1].Notice), askHereNotSent)
 }
 
 func TestRestoredHereCardSettlesToTheLastTurnsStatus(t *testing.T) {

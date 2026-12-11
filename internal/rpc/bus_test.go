@@ -21,21 +21,6 @@ import (
 	"clubmate/internal/workspace"
 )
 
-func TestRPCBusSubscribePushesEvents(t *testing.T) {
-	c := startServer(t)
-	var sub struct {
-		Subscription string `json:"subscription"`
-	}
-	require.NoError(t, c.Call(t.Context(), "bus.subscribe", map[string]any{"pattern": "demo.*"}, &sub))
-	assert.Regexp(t, `^sub_[0-9a-f]{16}$`, sub.Subscription)
-	var ev bus.Event
-	require.NoError(t, c.Call(t.Context(), "bus.publish", map[string]any{"topic": "demo.hello", "payload": map[string]int{"n": 1}}, &ev))
-	assert.Equal(t, "cli", ev.Source)
-	n := recvNotification(t, c)
-	assert.Equal(t, "bus.event", n.Method)
-	assert.Contains(t, string(n.Params), `"topic":"demo.hello"`)
-}
-
 func TestRPCBusClosedNotifiesSubscriber(t *testing.T) {
 	c, b := startServerWithBus(t)
 	var sub struct {

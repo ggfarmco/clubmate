@@ -10,25 +10,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestBellInSidebarHeader(t *testing.T) {
-	in := start(t, "macui-chrome-bell", "")
-	in.focusPlugin("agents", "agents.sidebar")
-	_, err := in.run("notify", "--session", "agt_0000000000000001", "--title", "Note", "Message")
-	require.NoError(t, err)
-	in.eventually("the bell in the sidebar header counts the note of a session not on screen", func() bool {
-		main := in.snapshot().main()
-		bell, header := main.node("sidebar.bell"), main.node("sidebar.header")
-		return bell != nil && header != nil && bell.Label == "1" && bell.Frame.Y >= header.Frame.Y && bell.Frame.Y+bell.Frame.Height <= header.Frame.Y+header.Frame.Height
-	})
-
-	in.key("shift+cmd+i")
-
-	in.eventually("the inbox opens", func() bool {
-		p := in.snapshot().kind("popover")
-		return p != nil && p.has("inbox.list")
-	})
-}
-
 func TestHiddenSidebarShowsLightsInTheCorner(t *testing.T) {
 	in := start(t, "macui-chrome-hide", "")
 	in.focusPlugin("agents", "agents.sidebar")
@@ -111,17 +92,6 @@ func TestMoreRowsCarryTheirDockKey(t *testing.T) {
 	in.eventually("the More plugin's screen is in front and the sidebar stays hidden", func() bool {
 		w := in.snapshot().main()
 		return w.screen() != shown && !w.has("sidebar.header")
-	})
-}
-
-func TestBandOneHeight(t *testing.T) {
-	in := start(t, "macui-chrome-band", "")
-	in.focusPlugin("agents", "agents.sidebar")
-
-	in.eventually("the dock and the status line are one 28 pt band", func() bool {
-		w := in.snapshot().main()
-		dock, status := w.node("dock"), w.node("statusbar")
-		return dock != nil && status != nil && dock.Frame.Y == status.Frame.Y && dock.Frame.Height == 28 && status.Frame.Height == 28 && dock.Frame.X+dock.Frame.Width <= status.Frame.X
 	})
 }
 

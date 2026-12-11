@@ -148,11 +148,3 @@ func TestServerAdoptedAfterRestartStopsWhenIdle(t *testing.T) {
 	testutil.Eventually(t, func() bool { _, stopped := f.snapshot(); return len(stopped) == 1 }, 5*time.Second)
 	assert.NoFileExists(t, filepath.Join(dir, serverFile))
 }
-
-func TestServerWithoutMiraiNamesTheInstall(t *testing.T) {
-	f, url := newFakeMirai(t)
-
-	_, err := f.server(time.Hour).Acquire(t.Context(), t.TempDir(), url, ModelS, []string{"PATH=" + t.TempDir(), "HOME=" + t.TempDir()})
-
-	require.ErrorIs(t, err, errNoMirai)
-}

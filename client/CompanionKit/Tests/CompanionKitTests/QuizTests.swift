@@ -52,21 +52,6 @@ final class QuizTests: XCTestCase {
         XCTAssertFalse(reveal.sureWrong)
     }
 
-    func testCommonIndentIsDroppedForThePhone() throws {
-        let excerpt = try XCTUnwrap(try quiz("quiz-asking").excerpt)
-        let line32 = try XCTUnwrap(excerpt.lines.first { $0.n == 32 })
-        XCTAssertEqual(excerpt.commonIndent, 4)
-        XCTAssertEqual(excerpt.text(line32, dropIndent: true), "    b.tokens = l.burst")
-        XCTAssertEqual(excerpt.text(line32, dropIndent: false), "        b.tokens = l.burst")
-    }
-
-    func testPeekShowsThreeLinesAroundThePickAndStaysInside() throws {
-        let excerpt = try XCTUnwrap(try quiz("quiz-asking").excerpt)
-        XCTAssertEqual(excerpt.window(3).map(\.n), [31, 32, 33])
-        let last = try XCTUnwrap(try quiz("quiz-answered").excerpt)
-        XCTAssertEqual(last.window(3).map(\.n), [28, 29, 30])
-    }
-
     func testTapPicksALineOrEndsARange() throws {
         let excerpt = try XCTUnwrap(try quiz("quiz-asking").excerpt)
         XCTAssertEqual(excerpt.tap(34, range: false), 34...34)

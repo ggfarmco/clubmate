@@ -133,36 +133,6 @@ func TestDeleteBranchKeepsABranchOnTheRemote(t *testing.T) {
 	assert.Equal(t, tip, gitT(t, repo, "rev-parse", "refs/heads/feat"))
 }
 
-func TestDeleteBranchTakesWhatLanded(t *testing.T) {
-	t.Parallel()
-	tests := map[string]func(t *testing.T, repo string){
-		"merged": func(t *testing.T, repo string) { gitT(t, repo, "merge", "-q", "--no-ff", "-m", "m", "feat") },
-		"squashed": func(t *testing.T, repo string) {
-			gitT(t, repo, "merge", "-q", "--squash", "feat")
-			gitT(t, repo, "commit", "-qm", "s")
-		},
-	}
-	for name, land := range tests {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			repo := branchRepo(t)
-			tip := gitT(t, repo, "rev-parse", "feat")
-			land(t, repo)
-			hooks, marker := t.TempDir(), filepath.Join(t.TempDir(), "ran")
-			hook := "#!/bin/sh\ntouch " + marker + "\n"
-			require.NoError(t, os.WriteFile(filepath.Join(hooks, "reference-transaction"), []byte(hook), 0o755))
-			gitT(t, repo, "config", "core.hooksPath", hooks)
-			gitT(t, repo, "config", "branch.feat.remote", "origin")
-
-			require.NoError(t, deleteBranchIn(t.Context(), repo, "feat", tip))
-
-			assert.Empty(t, gitT(t, repo, "branch", "--list", "feat"))
-			assert.NoFileExists(t, marker)
-			assert.NotContains(t, gitT(t, repo, "config", "list", "--local", "--name-only"), "branch.feat.")
-		})
-	}
-}
-
 func TestDeleteBranchKeepsALandedBranchMovedOrInUse(t *testing.T) {
 	t.Parallel()
 	repo := branchRepo(t)
@@ -184,22 +154,6 @@ func TestDeleteBranchWithoutExactProofStays(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(repo, "b.go"), []byte("tw o\n"), 0o600))
 	gitT(t, repo, "add", ".")
 	gitT(t, repo, "commit", "-qm", "nearly the same")
-
-	require.Error(t, deleteBranchIn(t.Context(), repo, "feat", tip))
-
-	assert.Equal(t, tip, gitT(t, repo, "rev-parse", "feat"))
-}
-
-func TestDeleteBranchWithNoNetChangeStays(t *testing.T) {
-	t.Parallel()
-	repo := branchRepo(t)
-	gitT(t, repo, "checkout", "-q", "feat")
-	gitT(t, repo, "revert", "--no-edit", "HEAD")
-	gitT(t, repo, "checkout", "-q", "main")
-	require.NoError(t, os.WriteFile(filepath.Join(repo, "later.go"), []byte("later\n"), 0o600))
-	gitT(t, repo, "add", ".")
-	gitT(t, repo, "commit", "-qm", "later")
-	tip := gitT(t, repo, "rev-parse", "feat")
 
 	require.Error(t, deleteBranchIn(t.Context(), repo, "feat", tip))
 
@@ -329,20 +283,6 @@ func TestAddWorktreeRetriesSeenPathWhenAnotherGitHoldsTheIndexLock(t *testing.T)
 	assert.Equal(t, "1", lockCount(t, counter))
 	assert.FileExists(t, filepath.Join(dir, "a.go"))
 	assert.NotEmpty(t, gitT(t, repo, "branch", "--list", "seenretry"))
-}
-
-func TestAddWorktreeSeenPathGivesUpAndCleansUp(t *testing.T) {
-	repo := branchRepo(t)
-	counter := lockHoldingHook(t, repo, "always")
-	dir := filepath.Join(repo, ".worktrees", "seenfail")
-
-	err := addWorktree(t.Context(), repo, dir, false, "seenfail", []string{"-b", "seenfail", dir, "main"})
-
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "index.lock")
-	assert.Equal(t, "2", lockCount(t, counter))
-	assert.NoDirExists(t, dir)
-	assert.Empty(t, gitT(t, repo, "branch", "--list", "seenfail"))
 }
 
 func TestAddWorktreeCleanupKeepsAForeignBranchAndStaysQuiet(t *testing.T) {

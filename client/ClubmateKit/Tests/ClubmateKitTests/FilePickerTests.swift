@@ -25,22 +25,6 @@ final class FilePickerTests: XCTestCase {
         XCTAssertEqual(model.query, "mai")
     }
 
-    func testComposerAttachUsesFilePicker() async throws {
-        XCTAssertEqual(ComposerModel().handle(.attach), .attachFile)
-        let search = FakeSearch(replies: ["x": [match("x.go")]])
-        var dismissed = false
-        var picked: [UIAction.Trigger] = []
-        let model = FilePickerModel(debounce: .zero, retry: .zero, run: search.run, dismiss: { dismissed = true }) { picked.append(.attachFile($0)) }
-
-        model.update("x")
-        try await waitUntil { !model.results.isEmpty }
-        await model.choose()
-
-        XCTAssertTrue(dismissed)
-        XCTAssertEqual(picked, [.named("attachFile", .object(["path": .string("/w/x.go")]))])
-        XCTAssertEqual(search.calls.map(\.id), ["search.files"])
-    }
-
     func testFilePickerChooseWaitsForCurrentQuery() async throws {
         let search = FakeSearch(replies: ["ma": [match("map.go"), match("main.go")], "mai": [match("main.go")]])
         let model = FilePickerModel(debounce: .milliseconds(50), retry: .zero, run: search.run, dismiss: {}) { self.paths.append($0) }

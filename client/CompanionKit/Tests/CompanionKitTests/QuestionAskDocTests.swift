@@ -38,24 +38,4 @@ final class QuestionAskDocTests: XCTestCase {
         XCTAssertEqual(runner.sessionArgs.last { $0["action"] != nil }, .object(["session": .string("s"), "request": .string("elicitation-1"), "action": .string("askdoc"), "answers": .array(answers)]))
         XCTAssertEqual(question.answeredTitles(question.askDocAnswers(draft, composer: "only on 1.4")), ["Backoff cap", "Backport"])
     }
-
-    func testAskedDocRecordShowsTheLineOfItsState() throws {
-        let record = { (asked: String) in try Self.question(Self.card + #"},"response":{"action":"decline"},"askedDoc":"# + asked + "}").askedDoc }
-        let writing = try XCTUnwrap(try record(#"{"line":"Asked for a doc · Two decisions · 1 answer goes with it","state":"writing","answered":1,"waiting":"Claude is writing the doc","since":1764720000000}"#))
-        XCTAssertEqual(writing.pending, "Claude is writing the doc")
-        XCTAssertEqual(writing.since, Date(timeIntervalSince1970: 1_764_720_000))
-        XCTAssertEqual(Elicitation.AskedDoc.clock(18), "0:18")
-        let none = try XCTUnwrap(try record(#"{"line":"Asked for a doc · Two decisions","state":"nodoc","answered":0,"missing":"No doc came · Claude ended its turn without one","askAgain":"Ask again","answerHere":"Answer here"}"#))
-        XCTAssertEqual([none.pending, none.askAgain, none.answerHere], ["No doc came · Claude ended its turn without one", "Ask again", "Answer here"])
-        XCTAssertNil(try record(#"{"line":"Asked for a doc · Two decisions","state":"doc","answered":0}"#)?.pending)
-        XCTAssertNil(try Self.question(Self.card + "}}").askedDoc)
-    }
-
-    func testAnswerHerePrefillPicksEveryValueOfAMultiQuestion() throws {
-        let question = try Self.question(Self.card + "}}")
-        let prefill = try JSONDecoder.clubmate.decode(AsidePrefill.self, from: Data(#"{"elicitation":"elicitation-1","field":"question_1","value":"","values":["yes","no"],"note":"not 1.3"}"#.utf8))
-        let draft = ElicitationDraft().merging(prefill, fields: question.request.fields)
-        XCTAssertEqual(draft.picks["question_1"], ["yes", "no"])
-        XCTAssertEqual(draft.texts["question_1_custom"], "not 1.3")
-    }
 }

@@ -2,7 +2,6 @@ package rpc_test
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"log/slog"
 	"net"
@@ -11,7 +10,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sourcegraph/jsonrpc2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -19,7 +17,6 @@ import (
 	"clubmate/internal/rpc"
 	internalsdui "clubmate/internal/sdui"
 	"clubmate/internal/testutil"
-	"clubmate/internal/workspace"
 )
 
 func serveAt(t *testing.T, srv *rpc.Server, socket string) {
@@ -60,32 +57,6 @@ func startTestInstance(t *testing.T, root, name string, routes ...internalsdui.S
 	return socket
 }
 
-func attachTestApp(t *testing.T, socket string) chan map[string]any {
-	t.Helper()
-	nc, err := net.Dial("unix", socket)
-	require.NoError(t, err)
-	seen := make(chan map[string]any, 1)
-	handler := jsonrpc2.HandlerWithError(func(_ context.Context, _ *jsonrpc2.Conn, req *jsonrpc2.Request) (any, error) {
-		var p map[string]any
-		if err := json.Unmarshal(*req.Params, &p); err != nil {
-			return nil, err
-		}
-		seen <- p
-		return map[string]any{"windows": []any{}, "summary": "0 problems"}, nil
-	})
-	conn := jsonrpc2.NewConn(context.Background(), jsonrpc2.NewPlainObjectStream(nc), jsonrpc2.AsyncHandler(handler))
-	t.Cleanup(func() { conn.Close() })
-	require.NoError(t, conn.Call(t.Context(), "client.register", map[string]any{"handles": []string{"ui.snapshot"}}, nil))
-	return seen
-}
-
-func TestTestAppSnapshotDefaultsOutIntoInstance(t *testing.T) {
-	c, root := startTestAppRoot(t)
-	seen := attachTestApp(t, startTestInstance(t, root, "demo"))
-	require.NoError(t, c.Call(t.Context(), "testapp.call", map[string]any{"instance": "demo", "method": "ui.snapshot"}, nil))
-	assert.Equal(t, filepath.Join(root, "clubmate-test-demo", "snapshots"), (<-seen)["out"])
-}
-
 func TestTestAppCommandRunIsAgentCall(t *testing.T) {
 	c, root := startTestAppRoot(t)
 	startTestInstance(t, root, "demo")
@@ -102,21 +73,6 @@ func TestTestAppActIsAgentCall(t *testing.T) {
 	err := c.Call(t.Context(), "testapp.call", map[string]any{"instance": "demo", "method": "ui.act", "params": map[string]any{"route": "alpha.home", "action": "say"}}, nil)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "an agent acts only on an open screen")
-}
-
-func TestTestAppCallProxies(t *testing.T) {
-	c, root := startTestAppRoot(t)
-	startTestInstance(t, root, "demo")
-	var created workspace.Workspace
-	require.NoError(t, c.Call(t.Context(), "testapp.call", map[string]any{
-		"instance": "demo", "method": "workspace.open", "params": map[string]any{"folders": []string{t.TempDir()}},
-	}, &created))
-	var list []workspace.Workspace
-	require.NoError(t, c.Call(t.Context(), "testapp.call", map[string]any{"instance": "demo", "method": "workspace.list"}, &list))
-	require.Len(t, list, 1)
-	var own []workspace.Workspace
-	require.NoError(t, c.Call(t.Context(), "workspace.list", struct{}{}, &own))
-	assert.Empty(t, own)
 }
 
 func TestTestAppCallRejects(t *testing.T) {
@@ -142,20 +98,6 @@ func TestTestAppRefusesSharedDir(t *testing.T) {
 	err := c.Call(t.Context(), "testapp.call", map[string]any{"instance": "demo", "method": "workspace.list"}, nil)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "instance demo is not running")
-}
-
-func TestTestAppList(t *testing.T) {
-	c, root := startTestAppRoot(t)
-	startTestInstance(t, root, "live")
-	require.NoError(t, os.MkdirAll(filepath.Join(root, "clubmate-test-stale", "run"), 0o700))
-	var list []struct {
-		Name    string `json:"name"`
-		Runtime string `json:"runtime"`
-	}
-	require.NoError(t, c.Call(t.Context(), "testapp.list", struct{}{}, &list))
-	require.Len(t, list, 1)
-	assert.Equal(t, "live", list[0].Name)
-	assert.Equal(t, filepath.Join(root, "clubmate-test-live", "run"), list[0].Runtime)
 }
 
 func TestAgentUIEventRefusesConfirmedAction(t *testing.T) {

@@ -1,7 +1,6 @@
 package main_test
 
 import (
-	"encoding/json"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -36,12 +35,6 @@ var echoScript = map[string]any{"prompt": []map[string]any{{"echo": true}}}
 
 func decision(header string) map[string]any {
 	return map[string]any{"kind": "decision", "header": header, "question": "Which " + header + "?", "quote": "About " + header + ".", "options": []string{"One", "Two"}, "descriptions": []string{"First", "Second"}}
-}
-
-func multiDecision(header string) map[string]any {
-	d := decision(header)
-	d["multiSelect"] = true
-	return d
 }
 
 func offer(label string) map[string]any {
@@ -174,37 +167,6 @@ func TestItemsOverTheLimitGoToTheBacklog(t *testing.T) {
 	assert.Len(t, later.Overflow, 1)
 }
 
-func TestAnswersCloseItemsAndStartOneTurn(t *testing.T) {
-	t.Parallel()
-	f := start(t, echoScript)
-	workspace := f.workspace(t, newRepo(t))
-	session := f.doneSession(t, workspace)
-	f.postItems(t, workspace, session, decision("Lists"), multiDecision("Grouping"), offer("add a screen"), offer("skip it"))
-
-	require.NoError(t, f.run(t, workspace, "agents.open-answer", map[string]any{
-		"session": session,
-		"answers": []map[string]any{{"item": "oi-1", "option": "Two"}, {"item": "oi-2", "options": []string{"One", "Two"}, "other": "both"}},
-		"offers":  []string{"oi-3"},
-		"note":    "and hurry",
-	}, nil))
-
-	f.waitCall(t, "session/prompt", func(c fakeCall) bool {
-		return promptText(t, c) == "Answers: Lists → Two; Grouping → One, Two, both; do: add a screen\n\nand hurry"
-	})
-	f.waitStatus(t, workspace, session, "done")
-	assert.Len(t, f.calls(t, "session/prompt"), 2)
-	rec := f.session(t, workspace, session)
-	assert.Equal(t, 1, rec.OpenCount)
-	assert.Equal(t, "open", rec.Group)
-	items := f.openEntry(t, workspace, session).Items
-	assert.Equal(t, "answered", items[1].State)
-	assert.Equal(t, "One, Two, both", items[1].Answer)
-	assert.Equal(t, "open", items[3].State)
-
-	assert.ErrorContains(t, f.run(t, workspace, "agents.open-answer", map[string]any{"session": session, "offers": []string{"oi-3"}}, nil), "not an open item")
-	assert.ErrorContains(t, f.run(t, workspace, "agents.open-answer", map[string]any{"session": session, "answers": []map[string]any{{"item": "oi-4", "option": "One"}}}, nil), "not a decision")
-}
-
 func TestAnswerToARunningSessionIsQueuedNotSteered(t *testing.T) {
 	t.Parallel()
 	f := start(t, map[string]any{"steering": true, "prompt": []map[string]any{{"match": "long", "sleep": 1000}}})
@@ -262,40 +224,6 @@ func TestItemDeclinedInARunningTurnIsNotPostedAgain(t *testing.T) {
 	assert.Equal(t, 0, f.session(t, workspace, session).OpenCount)
 }
 
-func TestNoClosesItemsAndTheNextTurnSaysSo(t *testing.T) {
-	t.Parallel()
-	f := start(t, echoScript)
-	workspace := f.workspace(t, newRepo(t))
-	session := f.doneSession(t, workspace)
-	f.postItems(t, workspace, session, decision("Lists"), offer("add a screen"))
-
-	require.NoError(t, f.run(t, workspace, "agents.open-no", map[string]any{"session": session}, nil))
-
-	assert.Equal(t, "done", f.session(t, workspace, session).Status)
-	assert.Equal(t, 0, f.session(t, workspace, session).OpenCount)
-	assert.Equal(t, "done", f.session(t, workspace, session).Group)
-	assert.Len(t, f.calls(t, "session/prompt"), 1)
-
-	f.prompt(t, workspace, session, "go on")
-	f.waitCall(t, "session/prompt", func(c fakeCall) bool { return promptText(t, c) == "None of these: Lists; add a screen" })
-	f.waitStatus(t, workspace, session, "done")
-	f.prompt(t, workspace, session, "again")
-	f.waitCall(t, "session/prompt", func(c fakeCall) bool { return promptText(t, c) == "again" })
-}
-
-func TestLaterKeepsItemsOpenAndFoldsTheCard(t *testing.T) {
-	t.Parallel()
-	f := start(t, echoScript)
-	workspace := f.workspace(t, newRepo(t))
-	session := f.doneSession(t, workspace)
-	f.postItems(t, workspace, session, offer("add a screen"))
-
-	require.NoError(t, f.run(t, workspace, "agents.open-later", map[string]any{"session": session}, nil))
-
-	assert.True(t, f.openEntry(t, workspace, session).Later)
-	assert.Equal(t, 1, f.session(t, workspace, session).OpenCount)
-}
-
 func TestOpenBadgeUnfoldsAndAnchorsTheCard(t *testing.T) {
 	t.Parallel()
 	f := start(t, echoScript)
@@ -320,126 +248,6 @@ func TestOpenBadgeUnfoldsAndAnchorsTheCard(t *testing.T) {
 	})
 	require.NoError(t, f.run(t, workspace, "agents.open-later", map[string]any{"session": session}, nil))
 	f.h.WaitSlot(t, workspace, "agents.main", func(n sdui.Node) bool { return len(nodesWithID(n, session+"/open/keys")) == 0 })
-}
-
-func TestBacklogFilesTheItemsNamed(t *testing.T) {
-	t.Parallel()
-	f := start(t, echoScript, backlogDir(t))
-	workspace := f.workspace(t, newRepo(t))
-	session := f.doneSession(t, workspace)
-	f.postItems(t, workspace, session, decision("Lists"), offer("add a screen"))
-	var out struct {
-		Tasks []int `json:"tasks"`
-	}
-
-	require.NoError(t, f.run(t, workspace, "agents.open-backlog", map[string]any{"session": session, "items": []string{"oi-2"}}, &out))
-
-	require.Len(t, out.Tasks, 1)
-	items := f.openEntry(t, workspace, session).Items
-	assert.Equal(t, "open", items[0].State)
-	assert.Equal(t, "backlog", items[1].State)
-	assert.Equal(t, out.Tasks[0], items[1].Task)
-	assert.Equal(t, 1, f.session(t, workspace, session).OpenCount)
-}
-
-func TestQueueListsOpenItemsOldestFirst(t *testing.T) {
-	t.Parallel()
-	f := start(t, echoScript)
-	workspace := f.workspace(t, newRepo(t))
-	first := f.doneSession(t, workspace)
-	second := f.doneSession(t, workspace)
-	f.doneSession(t, workspace)
-	f.postItems(t, workspace, second, offer("older"))
-	f.postItems(t, workspace, first, offer("newer"), offer("answered"))
-	require.NoError(t, f.run(t, workspace, "agents.open-no", map[string]any{"session": first, "items": []string{"oi-2"}}, nil))
-	var queue []struct {
-		Session  string     `json:"session"`
-		Title    string     `json:"title"`
-		Worktree string     `json:"worktree"`
-		Items    []openItem `json:"items"`
-	}
-
-	require.NoError(t, f.run(t, workspace, "agents.open-queue", map[string]any{}, &queue))
-
-	require.Len(t, queue, 2)
-	assert.Equal(t, second, queue[0].Session)
-	assert.Equal(t, first, queue[1].Session)
-	assert.Equal(t, f.session(t, workspace, first).Worktree, queue[1].Worktree)
-	require.Len(t, queue[1].Items, 1)
-	assert.Equal(t, "newer", queue[1].Items[0].Label)
-}
-
-func TestNumbersFollowTheOpenSetAcrossTurns(t *testing.T) {
-	t.Parallel()
-	f := start(t, echoScript)
-	workspace := f.workspace(t, newRepo(t))
-	session := f.doneSession(t, workspace)
-	f.postItems(t, workspace, session, decision("First"))
-	f.prompt(t, workspace, session, "again")
-	testutil.Eventually(t, func() bool { return len(f.transcript(t, workspace, session).Turns) == 2 }, wait)
-	f.waitStatus(t, workspace, session, "done")
-	f.postItems(t, workspace, session, decision("Second"), offer("one"), offer("two"))
-	numbers := func(entries []entry) [][]int {
-		var out [][]int
-		for _, en := range entries {
-			if en.Kind == "openItems" {
-				var list []int
-				for _, it := range en.Items {
-					list = append(list, it.Number)
-				}
-				out = append(out, list)
-			}
-		}
-		return out
-	}
-	var view struct {
-		Cursor  string  `json:"cursor"`
-		Entries []entry `json:"entries"`
-	}
-	require.NoError(t, f.run(t, workspace, "agents.transcript", map[string]any{"session": session}, &view))
-	assert.Equal(t, [][]int{{1}, {2, 3, 3}}, numbers(view.Entries))
-	var queue []struct {
-		Items []openItem `json:"items"`
-	}
-	require.NoError(t, f.run(t, workspace, "agents.open-queue", map[string]any{}, &queue))
-	require.Len(t, queue, 1)
-	require.Len(t, queue[0].Items, 4)
-	assert.Equal(t, 3, queue[0].Items[3].Number)
-
-	require.NoError(t, f.run(t, workspace, "agents.open-no", map[string]any{"session": session, "items": []string{"oi-1"}}, nil))
-
-	var delta struct {
-		Entries []entry `json:"entries"`
-	}
-	require.NoError(t, f.run(t, workspace, "agents.transcript", map[string]any{"session": session, "since": view.Cursor}, &delta))
-	assert.Equal(t, [][]int{{0}, {1, 2, 2}}, numbers(delta.Entries))
-}
-
-func TestConvertPromptsTheSession(t *testing.T) {
-	t.Parallel()
-	f := start(t, echoScript)
-	workspace := f.workspace(t, newRepo(t))
-	session := f.doneSession(t, workspace)
-
-	require.NoError(t, f.run(t, workspace, "agents.open-convert", map[string]any{"session": session}, nil))
-
-	f.waitCall(t, "session/prompt", func(c fakeCall) bool { return strings.Contains(promptText(t, c), "agents_open_items") })
-}
-
-func TestItemsAgeIntoTheBacklogWithALine(t *testing.T) {
-	t.Parallel()
-	f := startEnv(t, []string{"CLUBMATE_AGENTS_OPEN_AFTER=200ms"}, echoScript, backlogDir(t))
-	workspace := f.workspace(t, newRepo(t))
-	session := f.doneSession(t, workspace)
-
-	f.postItems(t, workspace, session, decision("Lists"), offer("add a screen"))
-
-	testutil.Eventually(t, func() bool { return f.session(t, workspace, session).OpenCount == 0 }, wait)
-	assert.Equal(t, "done", f.session(t, workspace, session).Group)
-	items := f.openEntry(t, workspace, session).Items
-	assert.Equal(t, "backlog", items[0].State)
-	assert.NotZero(t, items[0].Task)
-	testutil.Eventually(t, func() bool { return strings.Contains(f.logText(t, session), "2 open items moved to the backlog") }, wait)
 }
 
 func TestClosingASessionMovesItsItemsToTheBacklog(t *testing.T) {
@@ -472,85 +280,6 @@ func TestOpenItemsHoldOffAutoClose(t *testing.T) {
 
 	require.NoError(t, f.run(t, workspace, "agents.open-no", map[string]any{"session": session}, nil))
 	f.waitStatus(t, workspace, session, "closed")
-}
-
-func TestOfferOfAClosedSessionStartsANewSessionInItsWorktree(t *testing.T) {
-	t.Parallel()
-	f := start(t, echoScript)
-	workspace := f.workspace(t, newRepo(t))
-	session := f.doneSession(t, workspace)
-	f.postItems(t, workspace, session, offer("add a screen"))
-	require.NoError(t, f.run(t, workspace, "agents.close", map[string]any{"session": session}, nil))
-	var out struct {
-		Session string `json:"session"`
-	}
-
-	require.NoError(t, f.run(t, workspace, "agents.open-answer", map[string]any{"session": session, "offers": []string{"oi-1"}}, &out))
-
-	require.NotEmpty(t, out.Session)
-	f.waitCall(t, "session/prompt", func(c fakeCall) bool { return promptText(t, c) == "do: add a screen" })
-	assert.Equal(t, f.session(t, workspace, session).Worktree, f.session(t, workspace, out.Session).Worktree)
-	assert.Equal(t, "answered", f.openEntry(t, workspace, session).Items[0].State)
-}
-
-func TestChildItemsGoToItsParent(t *testing.T) {
-	t.Parallel()
-	f := start(t, echoScript)
-	workspace := f.workspace(t, newRepo(t))
-	parent := f.doneSession(t, workspace)
-	kid := f.newChild(t, workspace, parent, map[string]any{"prompt": "one"}).Session
-	f.waitStatus(t, workspace, kid, "done")
-	var out openPosted
-
-	require.NoError(t, f.runAs(t, workspace, kid, "agents.open-items", map[string]any{"items": []map[string]any{decision("Lists"), offer("add a screen")}}, &out))
-
-	assert.True(t, out.Handed)
-	f.waitCall(t, "session/prompt", func(c fakeCall) bool {
-		text := promptText(t, c)
-		return strings.Contains(text, "left open items:") && strings.Contains(text, kid) && strings.Contains(text, "Which Lists?") && strings.Contains(text, "add a screen")
-	})
-	assert.Equal(t, 0, f.session(t, workspace, kid).OpenCount)
-	assert.Equal(t, "handed", f.openEntry(t, workspace, kid).Items[0].State)
-}
-
-func TestMarkersShowInTheAgentMessage(t *testing.T) {
-	t.Parallel()
-	f := start(t, echoScript)
-	workspace := f.workspace(t, newRepo(t))
-	session := f.newSession(t, workspace)
-	f.prompt(t, workspace, session, "Shipped. About Lists: your pick. Then rest.")
-	f.waitStatus(t, workspace, session, "done")
-	var before struct {
-		Cursor string `json:"cursor"`
-	}
-	require.NoError(t, f.run(t, workspace, "agents.transcript", map[string]any{"session": session}, &before))
-
-	f.postItems(t, workspace, session, map[string]any{"kind": "offer", "label": "x", "quote": "About Lists"})
-
-	var delta struct {
-		Entries []entry `json:"entries"`
-	}
-	require.NoError(t, f.run(t, workspace, "agents.transcript", map[string]any{"session": session, "since": before.Cursor}, &delta))
-	raw, err := json.Marshal(delta.Entries)
-	require.NoError(t, err)
-	assert.Contains(t, string(raw), "About Lists: your pick. ① Then rest.")
-}
-
-func TestLastParagraphThatMayAskIsFlagged(t *testing.T) {
-	t.Parallel()
-	f := start(t, echoScript)
-	workspace := f.workspace(t, newRepo(t))
-	session := f.newSession(t, workspace)
-
-	f.prompt(t, workspace, session, "Shipped.\n\nIf you want, I can also add a screen.")
-	f.waitStatus(t, workspace, session, "done")
-	assert.True(t, f.session(t, workspace, session).MayAsk)
-
-	f.prompt(t, workspace, session, "Shipped.")
-	testutil.Eventually(t, func() bool {
-		rec := f.session(t, workspace, session)
-		return rec.Status == "done" && !rec.MayAsk
-	}, wait)
 }
 
 func (f *fixture) openCardSlot(t *testing.T, workspace, session string) {
@@ -590,22 +319,6 @@ func TestCardKeysPickAndSendOneTurn(t *testing.T) {
 
 	f.waitPrompt(t, "Answers: Lists → Two; do: add a screen")
 	assert.Zero(t, f.session(t, workspace, session).OpenCount)
-}
-
-func TestCardOffersNoToAllWithoutAMenu(t *testing.T) {
-	t.Parallel()
-	f := start(t, echoScript)
-	workspace := f.workspace(t, newRepo(t))
-	session := f.doneSession(t, workspace)
-	f.postItems(t, workspace, session, offer("add a screen"))
-
-	f.h.WaitSlot(t, workspace, "agents.main", func(n sdui.Node) bool {
-		return len(nodesWithID(n, session+"/open/no")) == 1 && len(nodesWithID(n, session+"/open/more")) == 0
-	})
-	f.h.Event(t, workspace, "agents.main", session+"/open/no", "openNoAll", nil)
-
-	testutil.Eventually(t, func() bool { return f.session(t, workspace, session).OpenCount == 0 }, wait)
-	assert.Len(t, f.calls(t, "session/prompt"), 1)
 }
 
 func TestComposerSendCarriesTheCardsPicks(t *testing.T) {

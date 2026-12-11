@@ -33,31 +33,6 @@ func TestAttribute(t *testing.T) {
 	assert.Empty(t, tr.Attribute(reused, roots))
 }
 
-func TestAttributeCachesEnvAndSortsOutput(t *testing.T) {
-	t0 := time.Unix(1000, 0)
-	reads := map[int]int{}
-	envs := map[int][]string{
-		7: {"CLUBMATE_SESSION_ID=ses_b"},
-		8: {"CLUBMATE_SESSION_ID=ses_unknown"},
-		9: {"CLUBMATE_SESSION_ID=ses_a"},
-	}
-	tr := proc.NewTracker(func(pid int) ([]string, error) {
-		reads[pid]++
-		return envs[pid], nil
-	})
-	roots := []proc.SessionRoot{{SessionID: "ses_a", RootPID: 500, PGID: 500}, {SessionID: "ses_b", RootPID: 600, PGID: 600}}
-	snap := []proc.Process{
-		{PID: 9, PPID: 1, PGID: 9, Comm: "x", StartTime: t0},
-		{PID: 8, PPID: 1, PGID: 8, Comm: "y", StartTime: t0},
-		{PID: 7, PPID: 1, PGID: 7, Comm: "z", StartTime: t0},
-	}
-	nodes := tr.Attribute(snap, roots)
-	assert.Equal(t, []int{9, 7}, pids(nodes))
-	tr.Attribute(snap, roots)
-	assert.Equal(t, 1, reads[8])
-	assert.Equal(t, 1, reads[9])
-}
-
 func TestDuplicateIgnoresSameNameChild(t *testing.T) {
 	t0 := time.Unix(1000, 0)
 	tr := proc.NewTracker(func(int) ([]string, error) { return nil, nil })

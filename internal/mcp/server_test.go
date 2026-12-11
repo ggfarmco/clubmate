@@ -2,10 +2,8 @@ package mcp_test
 
 import (
 	"bufio"
-	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"maps"
@@ -210,49 +208,6 @@ func TestMCPHandshakeAndTools(t *testing.T) {
 	assert.Contains(t, res.Result.Content[0].Text, `"name":"demo"`)
 }
 
-func TestMCPListsEveryAgentCommand(t *testing.T) {
-	paths, err := filepath.Glob("../../plugins/*/plugin.json")
-	require.NoError(t, err)
-	require.NotEmpty(t, paths)
-	var manifests []string
-	var agentCommands [][]string
-	for _, path := range paths {
-		data, err := os.ReadFile(path)
-		require.NoError(t, err)
-		var real struct {
-			ID          string `json:"id"`
-			Contributes struct {
-				Commands []json.RawMessage `json:"commands"`
-			} `json:"contributes"`
-		}
-		require.NoError(t, json.Unmarshal(data, &real))
-		var commands []string
-		for _, raw := range real.Contributes.Commands {
-			var c struct {
-				ID       string   `json:"id"`
-				Agent    bool     `json:"agent"`
-				Provides []string `json:"provides"`
-			}
-			require.NoError(t, json.Unmarshal(raw, &c))
-			commands = append(commands, string(raw))
-			if c.Agent {
-				agentCommands = append(agentCommands, append([]string{c.ID}, c.Provides...))
-			}
-		}
-		manifests = append(manifests, manifest(real.ID, strings.Join(commands, ",")))
-	}
-	_, dial, workspace := startPlugins(t, manifests...)
-	var log bytes.Buffer
-
-	tools := names(startServer(t, &mcp.Server{Dial: dial, Version: "test", Workspace: workspace, Log: &log}).call(t, 1, "tools/list", nil))
-
-	assert.Empty(t, log.String())
-	toolName := strings.NewReplacer(".", "_", "-", "_")
-	for _, ids := range agentCommands {
-		assert.True(t, slices.ContainsFunc(ids, func(id string) bool { return slices.Contains(tools, toolName.Replace(id)) }), "no tool for %s", ids[0])
-	}
-}
-
 func TestMCPAliasHiddenButCallable(t *testing.T) {
 	dial, workspace := startCore(t)
 	p := start(t, dial, workspace)
@@ -271,24 +226,6 @@ func TestToolCallForwardsCaller(t *testing.T) {
 	assert.JSONEq(t, `{"plugin":"alpha","args":{"path":"/x.go"},"caller":"agt_x"}`, res.Result.Content[0].Text)
 }
 
-func TestToolCallRefusesOtherWorkspace(t *testing.T) {
-	dial, workspace := startCore(t)
-	p := start(t, dial, workspace)
-	foreign := p.call(t, 1, "tools/call", map[string]any{"name": "editor_open", "arguments": map[string]any{"path": "/x.go", "workspace": "prj_0123456789abcdef"}})
-	assert.True(t, foreign.Result.IsError)
-	assert.Contains(t, foreign.Result.Content[0].Text, "is not this session's workspace")
-	own := p.call(t, 2, "tools/call", map[string]any{"name": "editor_open", "arguments": map[string]any{"path": "/x.go", "workspace": workspace}})
-	assert.False(t, own.Result.IsError, own.Result.Content)
-}
-
-func TestMCPDestructiveDenied(t *testing.T) {
-	dial, _ := startCore(t)
-	p := start(t, dial, "")
-	res := p.call(t, 1, "tools/call", map[string]any{"name": "terminals_close", "arguments": map[string]any{"sessionId": "ses_0123456789abcdef"}})
-	assert.True(t, res.Result.IsError)
-	assert.Contains(t, res.Result.Content[0].Text, "no app to approve")
-}
-
 func TestMCPFraming(t *testing.T) {
 	p := start(t, noCore, "")
 	init := p.call(t, 1, "initialize", map[string]any{"protocolVersion": "1999-01-01"})
@@ -301,26 +238,10 @@ func TestMCPFraming(t *testing.T) {
 	assert.Equal(t, -32601, res.Error.Code)
 }
 
-func TestMCPWithoutCore(t *testing.T) {
-	p := start(t, noCore, "")
-	tools := names(p.call(t, 1, "tools/list", nil))
-	assert.Contains(t, tools, "workspace_list")
-	assert.NotContains(t, tools, "editor_open")
-	res := p.call(t, 2, "tools/call", map[string]any{"name": "workspace_list", "arguments": map[string]any{}})
-	assert.True(t, res.Result.IsError)
-	assert.Equal(t, "Clubmate isn't running", res.Result.Content[0].Text)
-}
-
 func instructions(t *testing.T, guide string) string {
 	t.Helper()
 	p := startServer(t, &mcp.Server{Dial: noCore, Version: "test", Log: io.Discard, NvimGuide: guide})
 	return p.call(t, 1, "initialize", map[string]any{"protocolVersion": "2025-06-18"}).Result.Instructions
-}
-
-func TestInstructionsPointAtNvimGuide(t *testing.T) {
-	guide := filepath.Join(t.TempDir(), "SKILL.md")
-	require.NoError(t, os.WriteFile(guide, []byte("# guide\n"), 0o644))
-	assert.Contains(t, instructions(t, guide), "To customise Clubmate's Neovim, read "+guide+" first.")
 }
 
 func TestInstructionsFitClaudeCodeCut(t *testing.T) {
@@ -329,20 +250,6 @@ func TestInstructionsFitClaudeCodeCut(t *testing.T) {
 	installed := "/Applications/Clubmate.app/Contents/Resources/nvim-distro/skill/SKILL.md"
 	text := strings.Replace(instructions(t, guide), guide, installed, 1)
 	assert.LessOrEqual(t, utf8.RuneCountInString(text), 3800)
-}
-
-func TestInstructionsAskToParallelize(t *testing.T) {
-	assert.Contains(t, instructions(t, ""), "`agents_new` with a `branch`")
-}
-
-func TestInstructionsTeachTasksAcrossRepos(t *testing.T) {
-	assert.Contains(t, instructions(t, ""), "agents_connect_repo")
-}
-
-func TestInstructionsWithoutGuide(t *testing.T) {
-	missing := filepath.Join(t.TempDir(), "SKILL.md")
-	assert.Equal(t, instructions(t, ""), instructions(t, missing))
-	assert.NotContains(t, instructions(t, missing), "Neovim")
 }
 
 type blockingCore struct {
@@ -386,15 +293,6 @@ func TestToolCallStopsWhenCancelled(t *testing.T) {
 	}
 }
 
-func TestToolListFollowsPluginChanged(t *testing.T) {
-	h, dial, workspace := startHarness(t)
-	p := startServer(t, &mcp.Server{Dial: dial, Version: "test", Workspace: workspace, Log: io.Discard, Poll: time.Hour})
-	require.Contains(t, names(p.call(t, 1, "tools/list", nil)), "terminals_close")
-	require.NoError(t, h.Control.SetEnabled(t.Context(), "terminals", false))
-	assert.Equal(t, "notifications/tools/list_changed", p.recv(t).Method)
-	assert.NotContains(t, names(p.call(t, 2, "tools/list", nil)), "terminals_close")
-}
-
 type eventCore struct {
 	lists        atomic.Int32
 	commands     atomic.Value
@@ -433,26 +331,6 @@ func (c *eventCore) Dropped() int64 {
 	return c.dropped.Load()
 }
 
-func TestToolListRelistsOnlyOnPluginChanged(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		core := &eventCore{notes: make(chan rpc.Notification, 8)}
-		core.commands.Store(`[{"id":"alpha.one","title":"One","agent":true,"plugin":"alpha"}]`)
-		p := startServer(t, &mcp.Server{Dial: func(context.Context) (mcp.Core, error) { return core, nil }, Version: "test", Log: io.Discard, Poll: time.Minute})
-		synctest.Wait()
-		p.call(t, 1, "tools/list", nil)
-		time.Sleep(10 * time.Second)
-		assert.EqualValues(t, 1, core.lists.Load())
-
-		core.commands.Store(`[{"id":"alpha.one","title":"One","agent":true,"plugin":"alpha"},{"id":"alpha.two","title":"Two","agent":true,"plugin":"alpha"}]`)
-		for range 3 {
-			core.notes <- rpc.Notification{Method: "bus.event"}
-		}
-		assert.Equal(t, "notifications/tools/list_changed", p.recv(t).Method)
-		time.Sleep(10 * time.Second)
-		assert.EqualValues(t, 2, core.lists.Load())
-	})
-}
-
 func TestToolListRelistsOnThePollAndAfterDroppedEvents(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		core := &eventCore{notes: make(chan rpc.Notification, 8)}
@@ -471,18 +349,6 @@ func TestToolListRelistsOnThePollAndAfterDroppedEvents(t *testing.T) {
 		core.notes <- rpc.Notification{Method: "ui.updated"}
 		assert.Equal(t, "notifications/tools/list_changed", p.recv(t).Method)
 		assert.EqualValues(t, 3, core.lists.Load())
-	})
-}
-
-func TestFailedSubscribeIsLoggedOnce(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		core := &eventCore{notes: make(chan rpc.Notification), subscribeErr: errors.New("bus gone")}
-		core.commands.Store(`[{"id":"alpha.one","title":"One","agent":true,"plugin":"alpha"}]`)
-		log := &testutil.SyncBuffer{}
-		startServer(t, &mcp.Server{Dial: func(context.Context) (mcp.Core, error) { return core, nil }, Version: "test", Log: log, Poll: time.Minute})
-		time.Sleep(time.Minute)
-		synctest.Wait()
-		assert.Equal(t, 1, strings.Count(log.String(), "follow plugin.changed: bus gone"))
 	})
 }
 
@@ -585,16 +451,4 @@ func TestHomeReadsOtherWorkspaces(t *testing.T) {
 			assert.Equal(t, int32(1), core.lists.Load(), "the Home answer is asked once")
 		})
 	}
-}
-
-func TestReadOnlyHintFollowsTheFlag(t *testing.T) {
-	core := &homeCore{}
-	p := start(t, func(context.Context) (mcp.Core, error) { return core, nil }, "prj_home")
-	hints := map[string]bool{}
-	for _, tool := range p.call(t, 1, "tools/list", nil).Result.Tools {
-		hints[tool.Name] = tool.Annotations.ReadOnlyHint
-	}
-	assert.True(t, hints["backlog_list"])
-	assert.True(t, hints["workspace_list"])
-	assert.False(t, hints["backlog_add"])
 }

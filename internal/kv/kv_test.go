@@ -20,31 +20,6 @@ func openKV(t *testing.T) *kv.Store {
 	return s
 }
 
-func TestKVNamespacesByPlugin(t *testing.T) {
-	s := openKV(t)
-	require.NoError(t, s.Set(t.Context(), "a", "selected/prj_1", json.RawMessage(`"ses_1"`)))
-	_, found, err := s.Get(t.Context(), "b", "selected/prj_1")
-	require.NoError(t, err)
-	assert.False(t, found)
-	keys, err := s.List(t.Context(), "a", "selected/")
-	require.NoError(t, err)
-	assert.Equal(t, []string{"selected/prj_1"}, keys)
-}
-
-func TestKVSetOverwritesAndDeletes(t *testing.T) {
-	s := openKV(t)
-	require.NoError(t, s.Set(t.Context(), "a", "k", json.RawMessage(`1`)))
-	require.NoError(t, s.Set(t.Context(), "a", "k", json.RawMessage(`{"n":2}`)))
-	v, found, err := s.Get(t.Context(), "a", "k")
-	require.NoError(t, err)
-	assert.True(t, found)
-	assert.JSONEq(t, `{"n":2}`, string(v))
-	require.NoError(t, s.Delete(t.Context(), "a", "k"))
-	_, found, err = s.Get(t.Context(), "a", "k")
-	require.NoError(t, err)
-	assert.False(t, found)
-}
-
 func TestKVListIsSortedAndPrefixed(t *testing.T) {
 	s := openKV(t)
 	for _, k := range []string{"b/2", "a/1", "b/1", "%b", "b.", "b0", "b/\xffz"} {

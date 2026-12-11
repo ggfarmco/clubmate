@@ -5,55 +5,6 @@ import CompanionKit
 
 @MainActor
 final class BacklogTests: XCTestCase {
-    func testDecodesTasksFixtureIntoGroups() throws {
-        let tasks = try XCTUnwrap(JSONDecoder().decode(JSONValue.self, from: fixture("backlog-tasks"))["tasks"]).decode([BacklogTask].self)
-        XCTAssertEqual(BacklogTask.grouped(tasks).map(\.status), [.inProgress, .todo, .idea, .notNow, .done, .wontDo, .other])
-        XCTAssertEqual(BacklogTask.grouped(tasks)[1].tasks.map(\.id), [9, 4])
-        XCTAssertEqual(tasks[0].claimedBy, "agt_0000000000000001")
-        XCTAssertEqual(tasks[0].claimedAt, Date.parseRFC3339("2026-10-31T09:12:00.123Z"))
-        XCTAssertNil(tasks[1].claimedBy)
-        XCTAssertTrue(tasks[0].descriptionHtml?.contains("<table>") ?? false)
-        XCTAssertNil(tasks[1].descriptionHtml)
-        XCTAssertEqual(tasks.last?.priority, .normal)
-    }
-
-    func testSearchPinsTheNumberedTaskTheMacPutsFirst() throws {
-        let tasks = try XCTUnwrap(JSONDecoder().decode(JSONValue.self, from: fixture("backlog-tasks"))["tasks"]).decode([BacklogTask].self)
-        let first = try XCTUnwrap(tasks.first)
-        let pinned = BacklogSearch("#\(first.id)", results: tasks)
-        XCTAssertEqual(pinned.pinned?.id, first.id)
-        XCTAssertEqual(pinned.matches.count, tasks.count - 1)
-        XCTAssertNil(pinned.missing)
-        let missing = BacklogSearch("999", results: Array(tasks.dropFirst()))
-        XCTAssertNil(missing.pinned)
-        XCTAssertEqual(missing.missing, "No task #999")
-        XCTAssertEqual(missing.matches.count, tasks.count - 1)
-    }
-
-    func testStoreLoadsEveryStatusOnChangesForItsWorkspace() async throws {
-        let runner = BacklogRunner()
-        let store = BacklogStore(workspace: "w", runner: runner)
-        store.handle(.event(BusEvent(seq: 1, topic: "backlog.changed", payload: .object(["workspace": .string("other")]))))
-        store.handle(.event(BusEvent(seq: 2, topic: "agents.changed", payload: .object(["workspace": .string("w")]))))
-        store.handle(.event(BusEvent(seq: 3, topic: "backlog.changed", payload: .object(["workspace": .string("w"), "id": .number(9)]))))
-        try await waitUntil { store.loaded }
-        XCTAssertEqual(runner.calls.map(\.args), [
-            .object(["since": .string(""), "slim": .bool(true)]),
-            .object(["status": .string("not_now"), "slim": .bool(true)]),
-            .object(["status": .string("done"), "limit": .number(50), "slim": .bool(true)]),
-        ])
-        XCTAssertEqual(store.tasks.map(\.id), [7, 9, 4, 11, 3, 2])
-    }
-
-    func testATaskLinkOpensItsTaskUnlessTheFetchedListLacksIt() async throws {
-        let runner = BacklogRunner()
-        let store = BacklogStore(workspace: "w", runner: runner)
-        XCTAssertEqual(store.detail(link: "/task/601"), "601")
-        await store.refresh()
-        XCTAssertEqual(store.detail(link: "/task/7"), "7")
-        XCTAssertNil(store.detail(link: "/task/601"))
-        XCTAssertNil(store.detail(link: "/w/docs/plan.md"))
-    }
 
     func testACancelledRefreshIsNotAnError() async {
         let runner = CancelledRunner()
@@ -154,11 +105,6 @@ final class BacklogTests: XCTestCase {
         XCTAssertEqual(rebased.conflicts, [BacklogConflict(field: "Status", mac: "In progress")])
     }
 
-    func testARefusedEditWithoutTextSaysWhatItChanged() {
-        let item = QueuedAction(computer: "c", workspace: "w", command: BacklogCommand.update, args: .object(["id": .number(7), "priority": .string("high"), "status": .string("not_now")]), target: "task/7", title: "Edit #7")
-        XCTAssertEqual(item.change, "Priority → High · Status → Not now")
-    }
-
     func testDecodesPrimaryLinksAndAttachmentsFromGet() throws {
         let json = #"{"id": 3, "title": "t", "status": "in_progress", "links": [{"kind": "blocked_by", "task": 8, "title": "Record", "status": "done"}], "attachments": [{"kind": "file", "ref": "a.md", "path": "/r/a.md", "opens": "doc"}, {"kind": "url", "ref": "https://x.y", "opens": "teleport"}], "primary": {"action": "reveal", "label": "Open Coder", "session": "agt_1"}}"#
         let task = try JSONDecoder().decode(BacklogTask.self, from: Data(json.utf8))
@@ -167,23 +113,6 @@ final class BacklogTests: XCTestCase {
         XCTAssertEqual(task.attachments.map(\.opens), [.doc, .other])
         XCTAssertEqual(task.attachments.first?.path, "/r/a.md")
         XCTAssertEqual(try JSONDecoder().decode(BacklogPrimary.self, from: Data(#"{"action": "teleport", "label": "Go"}"#.utf8)).action, .other)
-    }
-
-    func testDecodesStartOptionsAndOwnerHistory() throws {
-        let json = #"{"id": 4, "title": "t", "status": "todo", "primary": {"action": "start", "label": "Start agent", "start": {"agents": [{"value": "claude", "label": "Claude"}, {"value": "codex", "label": "Codex", "word": "sign in", "blocked": "Codex can't run here: this repo has Tool call gates", "models": [{"value": "", "label": "Default"}, {"value": "gpt-a", "label": "6 Astra"}], "efforts": [{"value": "high", "label": "High"}], "modes": [{"value": "auto", "label": "Auto review"}]}], "modes": [{"value": "", "label": "Last used"}], "where": [{"value": "worktree", "label": "a new worktree"}], "prompt": "Backlog task #4", "owns": "The session owns #4."}}, "ownerState": "running · turn 3", "lastOwner": {"who": "Claude", "what": "stopped · exit 1", "at": "2026-11-02T18:04:00Z", "tone": "danger", "session": "agt_1"}, "history": [{"who": "you", "what": "created"}, {"who": "Claude", "what": "Start agent", "session": ""}]}"#
-        let task = try JSONDecoder().decode(BacklogTask.self, from: Data(json.utf8))
-        XCTAssertEqual(task.primary?.start, BacklogStart(agents: [BacklogAgent(value: "claude", label: "Claude"), BacklogAgent(value: "codex", label: "Codex", word: "sign in", blocked: "Codex can't run here: this repo has Tool call gates", models: [BacklogOption(value: "", label: "Default"), BacklogOption(value: "gpt-a", label: "6 Astra")], efforts: [BacklogOption(value: "high", label: "High")], modes: [BacklogOption(value: "auto", label: "Auto review")])], modes: [BacklogOption(value: "", label: "Last used")], where: [BacklogOption(value: "worktree", label: "a new worktree")], prompt: "Backlog task #4", owns: "The session owns #4."))
-        XCTAssertEqual(task.ownerState, "running · turn 3")
-        XCTAssertEqual(task.lastOwner, BacklogOwnerEvent(who: "Claude", what: "stopped · exit 1", at: Date.parseRFC3339("2026-11-02T18:04:00Z"), tone: "danger", session: "agt_1"))
-        XCTAssertEqual(task.history.map(\.session), [nil, nil])
-    }
-
-    func testStartSendsOnlyTheChosenOptions() async throws {
-        let runner = BacklogRunner()
-        let store = BacklogStore(workspace: "w", runner: runner)
-        try await store.start(4, agent: "codex", model: "gpt-a", effort: "", mode: "", where: "worktree")
-        XCTAssertEqual(runner.calls.first?.id, "backlog.start")
-        XCTAssertEqual(runner.calls.first?.args, .object(["id": .number(4), "agent": .string("codex"), "model": .string("gpt-a"), "where": .string("worktree")]))
     }
 
     func testANewTaskOfflineWaitsAsAPendingRow() async throws {

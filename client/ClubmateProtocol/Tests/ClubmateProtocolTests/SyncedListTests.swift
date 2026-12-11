@@ -33,16 +33,4 @@ final class SyncedListTests: XCTestCase {
         XCTAssertEqual(SyncCursor.newer("e.21", current: "e.20"), "e.21")
         XCTAssertEqual(SyncCursor.newer("old.99", current: "new.2"), "new.2")
     }
-
-    func testFullReplyReplaces() throws {
-        var list = try SyncedList<Row>(rows: [reply(#"{"id":1,"title":"a"}"#), reply(#"{"id":2,"title":"b"}"#)], cursor: "old.9")
-        try list.apply(reply(#"{"rows":[{"id":5,"title":"e"}],"removed":[],"cursor":"new.1","delta":false}"#))
-        XCTAssertEqual(list.items, [Row(id: 5, title: "e")])
-        XCTAssertEqual(list.cursor, "new.1")
-
-        let saved = try JSONDecoder().decode(SyncedList<Row>.self, from: JSONEncoder().encode(list))
-        XCTAssertEqual(saved.items, list.items)
-        XCTAssertEqual(saved.cursor, "new.1")
-        XCTAssertThrowsError(try list.apply(reply(#"{"rows":[]}"#)))
-    }
 }

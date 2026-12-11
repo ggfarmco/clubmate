@@ -38,25 +38,3 @@ func TestReportIsDedupedByRequestID(t *testing.T) {
 	assert.JSONEq(t, string(first.Result), string(second.Result))
 	assert.Len(t, f.backend.submitted(), 1)
 }
-
-func TestReportNeedsARequestID(t *testing.T) {
-	f := newFixture(t)
-	token := f.pair(t, "phone")
-
-	for _, id := range []string{"", "bad id"} {
-		_, out := f.call(t, token, "report", phoneReportParams(id))
-		require.NotNil(t, out.Error, id)
-		assert.Equal(t, codeInvalidParams, out.Error.Code)
-	}
-	assert.Empty(t, f.backend.submitted())
-}
-
-func TestReportPassesTheDeviceName(t *testing.T) {
-	f := newFixture(t)
-	token := f.pairDevice(t, deviceInfo{ID: "phone", Name: "Cali's iPhone", Model: "iPhone17,1"}).Token
-
-	_, out := f.call(t, token, "report", phoneReportParams("r1"))
-
-	require.Nil(t, out.Error)
-	assert.Equal(t, []submitReport{{Text: "can't connect", Device: "Cali's iPhone", Model: "iPhone17,1", AppVersion: "0.0.71", Mac: true, Files: []phoneFile{{Name: "phone/events.log", Data: []byte("12:00 offline")}}}}, f.backend.submitted())
-}

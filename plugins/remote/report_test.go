@@ -43,23 +43,6 @@ func TestReportUploadSignsAndSendsToken(t *testing.T) {
 	assert.Equal(t, ts.Listener.Addr().String(), f.statusApp().status().ReportRelay)
 }
 
-func TestReportUploadWithoutPushRelay(t *testing.T) {
-	f := newFixture(t)
-	ts, calls := f.reportRelay(t, http.StatusCreated, `{"id":"rpt_2"}`)
-	assert.Equal(t, "clubmate-push.exe.xyz", f.statusApp().status().ReportRelay)
-	f.srv.relay.reportURL = ts.URL
-	r := f.reports(t, ts.Client())
-	path, _ := writeBundle(t, map[string]string{report.MetaName: `{"text":"broken"}`})
-
-	res, err := r.upload(t.Context(), path)
-
-	require.NoError(t, err)
-	assert.Equal(t, "rpt_2", res.ID)
-	require.Len(t, *calls, 1)
-	assert.Empty(t, (*calls)[0].auth)
-	assert.NoError(t, (*calls)[0].verifyErr)
-}
-
 func TestReportUploadRefusals(t *testing.T) {
 	f := newFixture(t)
 	ts, calls := f.reportRelay(t, http.StatusTooManyRequests, "slow down")

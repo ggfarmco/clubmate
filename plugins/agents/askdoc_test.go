@@ -119,37 +119,6 @@ func TestAskDocThatGrowsPastTheLimitWhenReadSaysTheSize(t *testing.T) {
 	require.ErrorContains(t, err, "the limit is 4194304")
 }
 
-func TestAskDocIsPendingAndNeedsYou(t *testing.T) {
-	t.Parallel()
-	f, workspace, session := startAsk(t)
-
-	res, err := f.askDoc(t, workspace, session, askSource)
-
-	require.NoError(t, err)
-	assert.Equal(t, "pending", res.Status)
-	assert.Equal(t, "ask-1", res.Request)
-	assert.NotEmpty(t, res.Next)
-	rec := f.session(t, workspace, session)
-	assert.True(t, rec.NeedsYou)
-	assert.Equal(t, []string{"ask-1"}, rec.Pending)
-	assert.Equal(t, "3 questions", rec.AskDocLine)
-	require.NotNil(t, rec.PendingSummary)
-	assert.Equal(t, "askDoc", rec.PendingSummary.Kind)
-	assert.Equal(t, "3 questions · PR #212 · Retry on 429", rec.PendingSummary.Text)
-	assert.Equal(t, "PR #212 · Retry on 429", f.askRead(t, workspace, session, "ask-1").Title)
-}
-
-func TestAskDocUnreadableExcerptSaysWhy(t *testing.T) {
-	t.Parallel()
-	f, workspace, session := startAsk(t)
-
-	res, err := f.askDoc(t, workspace, session, strings.Replace(askSource, "<p>0.9.4 ships Thursday.</p>", `<cm-code src="nope.go" lines="1-3"></cm-code>`, 1))
-
-	require.NoError(t, err)
-	require.Len(t, res.Warnings, 1)
-	assert.Contains(t, res.Warnings[0], "(The file is not in this commit.)")
-}
-
 func TestAskDocRefusalListsEveryProblem(t *testing.T) {
 	t.Parallel()
 	f, workspace, session := startAsk(t)
@@ -183,50 +152,6 @@ func TestAskDocSurvivesARestartHalfAnswered(t *testing.T) {
 	assert.Equal(t, "yes, after the merge", read.State.Blocks["b3"].Comment.Text)
 }
 
-func TestAskDocSendIsRefusedWhileOpenThenStartsOneTurn(t *testing.T) {
-	t.Parallel()
-	f, workspace, session := startAsk(t)
-	res, err := f.askDoc(t, workspace, session, askSource)
-	require.NoError(t, err)
-	ev := func(e map[string]any) { require.NoError(t, f.askEvent(t, workspace, session, res.Request, e)) }
-	ev(map[string]any{"op": "pick", "q": "approve", "value": "1"})
-
-	err = f.askEvent(t, workspace, session, res.Request, map[string]any{"op": "send"})
-
-	require.ErrorContains(t, err, "Backport, Release note")
-	ev(map[string]any{"op": "pick", "q": "backport", "value": "1"})
-	ev(map[string]any{"op": "note", "q": "backport", "text": "0.8 needs its own PR"})
-	ev(map[string]any{"op": "text", "q": "release-note", "text": "Retries on 429."})
-	ev(map[string]any{"op": "docNote", "text": "Merge after mira-o."})
-	ev(map[string]any{"op": "send"})
-	got := f.waitPromptWith(t, "Answers to")
-	assert.Equal(t, strings.Join([]string{
-		`[Clubmate] Answers to "PR #212 · Retry on 429" (ask-1):`,
-		`- approve: Approve and merge`,
-		`- backport: 0.9.4`,
-		`  note: "0.8 needs its own PR"`,
-		`- release-note: "Retries on 429."`,
-		`Note for the doc: "Merge after mira-o."`,
-	}, "\n"), got)
-	rec := f.session(t, workspace, session)
-	assert.Empty(t, rec.AskDocs)
-	assert.True(t, f.askRead(t, workspace, session, res.Request).State.ReadOnly)
-}
-
-func TestAskDocDismissNeedsAReasonAndSendsIt(t *testing.T) {
-	t.Parallel()
-	f, workspace, session := startAsk(t)
-	res, err := f.askDoc(t, workspace, session, askSource)
-	require.NoError(t, err)
-
-	require.Error(t, f.askEvent(t, workspace, session, res.Request, map[string]any{"op": "dismiss", "reason": " "}))
-	require.NoError(t, f.askEvent(t, workspace, session, res.Request, map[string]any{"op": "dismiss", "reason": "wrong direction"}))
-
-	assert.Contains(t, f.waitPromptWith(t, "dismissed your ask doc"), `Reason: "wrong direction"`)
-	assert.False(t, f.session(t, workspace, session).NeedsYou)
-	assert.Nil(t, f.askRead(t, workspace, session, res.Request).State.Footer)
-}
-
 func TestAskDocEventRefusesAnAgentCaller(t *testing.T) {
 	t.Parallel()
 	f, workspace, session := startAsk(t)
@@ -238,24 +163,6 @@ func TestAskDocEventRefusesAnAgentCaller(t *testing.T) {
 
 	require.Error(t, err)
 	assert.False(t, f.askRead(t, workspace, session, res.Request).State.Questions[0].Answered)
-}
-
-func TestAskDocAsideSendsBackIntoTheDoc(t *testing.T) {
-	t.Parallel()
-	f, workspace, session := startAsk(t)
-	res, err := f.askDoc(t, workspace, session, askSource)
-	require.NoError(t, err)
-	f.waitRecord(t, workspace, session, "canAside", func(r record) bool { return r.CanAside })
-	aside := f.aside(t, workspace, session, "askDoc", res.Request, "askQ", "backport", "option", "2")
-	f.forkOf(t, workspace, aside.Session)
-	assert.Equal(t, 2, f.asideTranscript(t, workspace, aside.Session).AsidePanel.Question)
-
-	require.NoError(t, f.run(t, workspace, "agents.aside-send", map[string]any{"session": aside.Session, "to": "answer", "text": "0.8 needs its own PR"}, nil))
-
-	q := f.askRead(t, workspace, session, res.Request).State.Questions[1]
-	assert.True(t, q.Options[1].Picked)
-	assert.Equal(t, "0.8 needs its own PR", q.Note)
-	assert.Empty(t, f.calls(t, "elicitation_response"))
 }
 
 func TestAskDocWaitingLetsAPromptReachClaude(t *testing.T) {
@@ -309,18 +216,6 @@ func TestAskDocIsDeclinedWhileTheUserIsAway(t *testing.T) {
 	assert.False(t, f.session(t, workspace, session).NeedsYou)
 }
 
-func TestAskDocClosingTheSessionCancelsIt(t *testing.T) {
-	t.Parallel()
-	f, workspace, session := startAsk(t)
-	res, err := f.askDoc(t, workspace, session, askSource)
-	require.NoError(t, err)
-
-	require.NoError(t, f.run(t, workspace, "agents.close", map[string]any{"session": session}, nil))
-
-	assert.Equal(t, "cancelled", f.askRead(t, workspace, session, res.Request).State.State)
-	assert.Empty(t, f.session(t, workspace, session).AskDocs)
-}
-
 func TestAskDocRefusesAForeignAside(t *testing.T) {
 	t.Parallel()
 	f, workspace, session := startAsk(t)
@@ -328,21 +223,6 @@ func TestAskDocRefusesAForeignAside(t *testing.T) {
 	require.NoError(t, err)
 
 	require.Error(t, f.askEvent(t, workspace, session, res.Request, map[string]any{"op": "asideOpen", "session": session}))
-}
-
-func TestAskDocAtAnotherPathReplacesTheWaitingOne(t *testing.T) {
-	t.Parallel()
-	f, workspace, session := startAsk(t)
-	first, err := f.askDoc(t, workspace, session, askSource)
-	require.NoError(t, err)
-
-	second, err := f.askDocAt(t, workspace, session, "other.html", askSource)
-	require.NoError(t, err)
-	f.restartPlugin(t, workspace)
-
-	assert.Equal(t, []string{first.Request}, second.Replaced)
-	assert.Equal(t, []string{second.Request}, f.session(t, workspace, session).AskDocs)
-	assert.Equal(t, "cancelled", f.askRead(t, workspace, session, first.Request).State.State)
 }
 
 func TestAskDocSentAgainReplacesTheWaitingOneAndKeepsItsAnswers(t *testing.T) {

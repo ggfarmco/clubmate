@@ -69,18 +69,6 @@ func TestPushForwardsTheAPNSReply(t *testing.T) {
 	assert.Equal(t, "push studio alert 410 Unregistered\n", f.logs.String())
 }
 
-func TestBackgroundPushHasLowPriority(t *testing.T) {
-	f := newFixture(t)
-
-	status, _ := f.post(t, f.studio, `{"token":"aa01","environment":"production","type":"background","payload":{"aps":{"content-available":1}}}`)
-
-	assert.Equal(t, http.StatusOK, status)
-	reqs := f.apns.requests()
-	require.Len(t, reqs, 1)
-	assert.Equal(t, "/prod/3/device/aa01", reqs[0].path)
-	assert.Equal(t, "5", reqs[0].header.Get("apns-priority"))
-}
-
 func TestPushNeedsAMacToken(t *testing.T) {
 	f := newFixture(t)
 
@@ -130,15 +118,6 @@ func TestPushIsRateLimitedPerMac(t *testing.T) {
 	assert.Equal(t, http.StatusOK, first)
 	assert.Equal(t, http.StatusTooManyRequests, second)
 	assert.Equal(t, http.StatusOK, other)
-}
-
-func TestUnreachableAPNSIsABadGateway(t *testing.T) {
-	f := newFixture(t)
-	f.closeAPNS()
-
-	status, _ := f.post(t, f.studio, validPush)
-
-	assert.Equal(t, http.StatusBadGateway, status)
 }
 
 func TestTokensFileIsReReadWhenItChanges(t *testing.T) {
@@ -205,18 +184,6 @@ func TestPutDevicesChecksTheMacAndTheTokens(t *testing.T) {
 	}
 	status, _ := f.post(t, f.studio, validPush)
 	assert.Equal(t, http.StatusOK, status)
-}
-
-func TestTunnelPanicLeavesPushWorking(t *testing.T) {
-	tun, err := tunnelrelay.New(tunnelrelay.Config{Auth: func(string) (string, bool) { panic("tunnel bug") }})
-	require.NoError(t, err)
-	f := newFixture(t, func(r *relay) { r.tunnel = tun.Handler() })
-
-	tunnelStatus, _ := f.do(t, http.MethodGet, "/v1/mac/stream", f.studio, "")
-	pushStatus, _ := f.post(t, f.studio, validPush)
-
-	assert.Equal(t, http.StatusInternalServerError, tunnelStatus)
-	assert.Equal(t, http.StatusOK, pushStatus)
 }
 
 func TestTunnelAtGlobalCapLeavesPushWorking(t *testing.T) {

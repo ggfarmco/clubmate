@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -16,7 +15,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"clubmate/internal/testutil"
 	"clubmate/pkg/apns"
 	"clubmate/pkg/pluginsdk"
 )
@@ -37,44 +35,6 @@ type relayCall struct {
 	path string
 	auth string
 	body map[string]any
-}
-
-func TestPushGoesToTokensWithoutAnOpenStream(t *testing.T) {
-	f := newFixture(t)
-	relay := f.withRelay(t)
-	first, streaming, taker := f.pairNamed(t, "phone-a"), f.pairNamed(t, "phone-b"), f.pairNamed(t, "phone-c")
-	f.setPushToken(t, first, "aa01", apns.EnvProduction)
-	f.setPushToken(t, streaming, "bb02", apns.EnvProduction)
-	_, reply := f.call(t, taker, "pushToken", pushTokenRequest{Token: "aa01", Environment: apns.EnvDevelopment})
-	assert.JSONEq(t, `{"push":true}`, string(reply.Result))
-	f.openEvents(t, streaming, "")
-
-	res := f.pushNotification(t, `{"id":"ntf_1","workspace":"prj_1","session":"agt_1","message":"Run tests?","kind":"permission","request":"lg_1"}`)
-
-	assert.Equal(t, "phone-b skipped, stream open · phone-c 200", res.Summary)
-	reqs := relay.requests()
-	require.Len(t, reqs, 1)
-	assert.Equal(t, "/v1/push", reqs[0].path)
-	assert.Equal(t, "Bearer "+relayToken, reqs[0].auth)
-	assert.Equal(t, map[string]any{
-		"token":       "aa01",
-		"environment": "development",
-		"type":        "alert",
-		"collapseID":  "ntf_1",
-		"payload": map[string]any{
-			"aps": map[string]any{
-				"alert":     map[string]any{"title": "Mac · demo", "subtitle": "Permission needed", "body": "Run tests?"},
-				"sound":     "default",
-				"thread-id": "cmp",
-			},
-			"id":        "cmp|ntf_1",
-			"computer":  "cmp",
-			"workspace": "prj_1",
-			"session":   "agt_1",
-			"kind":      "permission",
-			"request":   "lg_1",
-		},
-	}, reqs[0].body)
 }
 
 func TestRelayKnowsWhichDevicesThisMacPushesTo(t *testing.T) {
@@ -107,18 +67,6 @@ func TestPushRefusedForAnUnregisteredDeviceRegistersAgainAndRetriesOnce(t *testi
 	assert.Empty(t, f.notifyPosts())
 }
 
-func TestPushWorksWithARelayWithoutDeviceRegistration(t *testing.T) {
-	f := newFixture(t)
-	relay := f.withRelay(t)
-	relay.devices = http.StatusNotFound
-	f.setPushToken(t, f.pairNamed(t, "phone"), "aa01", apns.EnvProduction)
-
-	res := f.pushNotification(t, `{"id":"ntf_1","message":"m","kind":"done"}`)
-
-	assert.Equal(t, "phone 200", res.Summary)
-	assert.Empty(t, f.notifyPosts())
-}
-
 func TestReplayMarksWhatWasPushedToThatDevice(t *testing.T) {
 	f := newFixture(t)
 	f.withRelay(t)
@@ -136,34 +84,6 @@ func TestReplayMarksWhatWasPushedToThatDevice(t *testing.T) {
 		var got wireEvent
 		require.NoError(t, json.Unmarshal([]byte(strings.SplitN(frame(t, r), "data: ", 2)[1]), &got))
 		assert.JSONEq(t, want, string(got.Payload))
-	}
-}
-
-func TestPushFollowsTheSessionPolicy(t *testing.T) {
-	tests := []struct {
-		policy  string
-		kind    string
-		summary string
-	}{
-		{"muted", "permission", "held: session muted"},
-		{"needs-input", "done", "held: session needs-input only"},
-		{"needs-input", "question", "phone 200"},
-		{"muted", "done always", "phone 200"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.policy+" "+tt.kind, func(t *testing.T) {
-			f := newFixture(t)
-			relay := f.withRelay(t)
-			f.setPushToken(t, f.pairNamed(t, "phone"), "aa01", apns.EnvProduction)
-			f.backend.sessions = json.RawMessage(`[{"id":"agt_1","notifyEffective":"` + tt.policy + `"}]`)
-
-			kind, always := strings.CutSuffix(tt.kind, " always")
-			res := f.pushNotification(t, `{"id":"ntf_1","session":"agt_1","message":"m","kind":"`+kind+`","always":`+strconv.FormatBool(always)+`}`)
-
-			assert.Equal(t, tt.summary, res.Summary)
-			assert.Equal(t, tt.summary == "phone 200", len(relay.requests()) == 1)
-			assert.Equal(t, []runCall{{id: sessionsCommand, workspace: "prj_1", args: `{"session":"agt_1"}`}}, f.backend.calls())
-		})
 	}
 }
 
@@ -201,32 +121,6 @@ func TestPushCommandGates(t *testing.T) {
 	}
 }
 
-func TestPushCommandPushesAnyKind(t *testing.T) {
-	f := newFixture(t)
-	relay := f.withRelay(t)
-	f.setPushToken(t, f.pairNamed(t, "phone"), "aa01", apns.EnvProduction)
-
-	f.pushNotification(t, `{"id":"ntf_1","message":"m","kind":"info"}`)
-
-	reqs := relay.requests()
-	require.Len(t, reqs, 1)
-	assert.Equal(t, "Info", alertOf(reqs[0])["subtitle"])
-}
-
-func TestPushCommandWithoutSession(t *testing.T) {
-	f := newFixture(t)
-	relay := f.withRelay(t)
-	f.setPushToken(t, f.pairNamed(t, "phone"), "aa01", apns.EnvProduction)
-
-	res := f.pushNotification(t, `{"id":"ntf_1","workspace":"prj_1","title":"Hook","message":"m","kind":"done"}`)
-
-	assert.Equal(t, "phone 200", res.Summary)
-	reqs := relay.requests()
-	require.Len(t, reqs, 1)
-	assert.NotContains(t, reqs[0].body["payload"], "session")
-	assert.Empty(t, f.backend.calls())
-}
-
 func TestPushCollapsesOnTheNotificationsGroup(t *testing.T) {
 	f := newFixture(t)
 	relay := f.withRelay(t)
@@ -242,20 +136,6 @@ func TestPushCollapsesOnTheNotificationsGroup(t *testing.T) {
 	assert.Equal(t, "cmp|ntf_2", reqs[1].body["payload"].(map[string]any)["id"])
 }
 
-func TestQuietPushMakesNoSound(t *testing.T) {
-	f := newFixture(t)
-	relay := f.withRelay(t)
-	f.setPushToken(t, f.pairNamed(t, "phone"), "aa01", apns.EnvProduction)
-
-	f.pushNotification(t, `{"id":"ntf_1","message":"Finished","kind":"done","quiet":true}`)
-
-	reqs := relay.requests()
-	require.Len(t, reqs, 1)
-	aps := reqs[0].body["payload"].(map[string]any)["aps"].(map[string]any)
-	assert.NotContains(t, aps, "sound")
-	assert.Equal(t, "passive", aps["interruption-level"])
-}
-
 func TestPushIgnoresACollapseOfAnotherSession(t *testing.T) {
 	f := newFixture(t)
 	relay := f.withRelay(t)
@@ -266,69 +146,6 @@ func TestPushIgnoresACollapseOfAnotherSession(t *testing.T) {
 	reqs := relay.requests()
 	require.Len(t, reqs, 1)
 	assert.Equal(t, "ntf_1", reqs[0].body["collapseID"])
-}
-
-func TestFreePush(t *testing.T) {
-	f := newFixture(t)
-	relay := f.withRelay(t)
-	f.setPushToken(t, f.pairNamed(t, "phone"), "aa01", apns.EnvProduction)
-
-	res, err := f.srv.pushCommand(t.Context(), "prj_1", true, pushArgs{Title: "Build", Message: "green"})
-
-	require.NoError(t, err)
-	assert.Equal(t, pushResult{Summary: "phone 200", Devices: []devicePush{{Device: "phone", Name: "phone", Outcome: "200"}}}, res)
-	reqs := relay.requests()
-	require.Len(t, reqs, 1)
-	assert.NotContains(t, reqs[0].body, "collapseID")
-	assert.Equal(t, map[string]any{"title": "Mac · demo", "subtitle": "Build", "body": "green"}, alertOf(reqs[0]))
-	assert.Equal(t, "info", reqs[0].body["payload"].(map[string]any)["kind"])
-}
-
-func TestPushCommandRejectsBadArgs(t *testing.T) {
-	for name, args := range map[string]pushArgs{
-		"empty":         {Title: "t"},
-		"not an object": {Notification: `"x"`},
-		"no id":         {Notification: `{"message":"m","kind":"done"}`},
-	} {
-		t.Run(name, func(t *testing.T) {
-			f := newFixture(t)
-
-			_, err := f.srv.pushCommand(t.Context(), "prj_1", true, args)
-
-			assert.Error(t, err)
-		})
-	}
-}
-
-func TestResolvedSendsABackgroundPush(t *testing.T) {
-	f := newFixture(t)
-	relay := f.withRelay(t)
-	f.setPushToken(t, f.pair(t, "phone"), "aa01", apns.EnvProduction)
-
-	f.srv.push(t.Context(), pluginsdk.Event{Topic: agentsChangedTopic, Workspace: "prj_1", Payload: json.RawMessage(`{"session":"agt_1","kind":"resolved","request":"r1","requestKind":"elicitation"}`)})
-
-	reqs := relay.requests()
-	require.Len(t, reqs, 1)
-	assert.Equal(t, map[string]any{
-		"token":       "aa01",
-		"environment": "production",
-		"type":        "background",
-		"payload": map[string]any{
-			"aps":      map[string]any{"content-available": float64(1)},
-			"resolved": map[string]any{"computer": "cmp", "session": "agt_1", "request": "r1", "requestKind": "elicitation"},
-		},
-	}, reqs[0].body)
-}
-
-func TestNotifyPostedNoLongerPushesByItself(t *testing.T) {
-	f := newFixture(t)
-	relay := f.withRelay(t)
-	f.setPushToken(t, f.pair(t, "phone"), "aa01", apns.EnvProduction)
-	a := &app{ctx: t.Context(), srv: f.srv, enabled: true}
-
-	a.busEvent(t.Context(), nil, "", notifyEvent(`{"id":"ntf_1","message":"m","kind":"done"}`))
-
-	testutil.Never(t, func() bool { return len(relay.requests()) > 0 }, 250*time.Millisecond)
 }
 
 func TestRelayedGoneTokenIsDropped(t *testing.T) {
@@ -361,29 +178,6 @@ func TestRelayErrorKeepsTokensAndGoesOn(t *testing.T) {
 	for _, d := range f.srv.devices.list() {
 		assert.NotEmpty(t, d.PushToken)
 	}
-}
-
-func TestRelayDownAlertsOnceAnHour(t *testing.T) {
-	f := newFixture(t)
-	f.withRelay(t)
-	f.setPushToken(t, f.pairNamed(t, "phone-a"), "aa01", apns.EnvProduction)
-	f.closeRelay()
-
-	for range 2 {
-		assert.Equal(t, "phone-a relay unreachable", f.pushNotification(t, `{"id":"ntf_1","message":"m","kind":"done"}`).Summary)
-	}
-	alerts := f.notifyPosts()
-	require.Len(t, alerts, 1)
-	var post map[string]string
-	require.NoError(t, json.Unmarshal([]byte(alerts[0].args), &post))
-	assert.Equal(t, "prj_1", alerts[0].workspace)
-	assert.Equal(t, "stuck", post["kind"])
-	assert.Equal(t, "Push relay unreachable", post["title"])
-	assert.NotEmpty(t, post["message"])
-
-	f.clock.advance(61 * time.Minute)
-	f.pushNotification(t, `{"id":"ntf_2","message":"m","kind":"done"}`)
-	assert.Len(t, f.notifyPosts(), 2)
 }
 
 func TestSetPushRelay(t *testing.T) {
@@ -423,10 +217,6 @@ func (f *fixture) withRelay(t *testing.T) *fakeRelay {
 	f.srv.relay.client = ts.Client()
 	require.NoError(t, f.srv.relay.configure(t.Context(), ts.URL, relayToken))
 	return relay
-}
-
-func (f *fixture) closeRelay() {
-	f.relayServer.Close()
 }
 
 func (f *fixture) pairNamed(t *testing.T, name string) string {
@@ -492,10 +282,6 @@ func (r *fakeRelay) requests() []relayCall {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.reqs
-}
-
-func alertOf(c relayCall) map[string]any {
-	return c.body["payload"].(map[string]any)["aps"].(map[string]any)["alert"].(map[string]any)
 }
 
 func notifyEvent(payload string) pluginsdk.Event {

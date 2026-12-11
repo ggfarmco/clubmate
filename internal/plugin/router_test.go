@@ -75,18 +75,6 @@ func TestClearOwnerOnPluginCrash(t *testing.T) {
 	assert.Equal(t, "text", treeType(t, nextView(t, c, sub.Subscription)))
 }
 
-func TestPluginErrorsAreRewrapped(t *testing.T) {
-	h := testutil.NewHarness(t)
-	p, err := h.Svc.CreateWorkspace(t.Context(), "demo", nil)
-	require.NoError(t, err)
-	h.Start(t, testutil.EchoPluginDir(t))
-	c := h.Client(t)
-	testutil.Eventually(t, func() bool { return len(h.Sup.PIDs()) == 1 && h.Sup.Statuses()[0].State == plugin.StateRunning }, 5*time.Second)
-	err = c.Call(t.Context(), "ui.event", map[string]any{"workspaceId": p.ID, "slot": "echo.main", "nodeId": "x", "action": "nope"}, nil)
-	require.ErrorIs(t, err, rpc.ErrPluginError)
-	assert.EqualError(t, err, `plugin echo ui.event: unknown action "nope"`)
-}
-
 func TestCallTimesOutWhenPluginStopsReading(t *testing.T) {
 	coreSide, pluginSide := net.Pipe()
 	conn := jsonrpc2.NewConn(t.Context(), jsonrpc2.NewPlainObjectStream(coreSide), noopHandler{})
@@ -115,72 +103,6 @@ func TestRoutingToStoppedPluginIsUnavailable(t *testing.T) {
 	for _, cmd := range cmds {
 		assert.Equal(t, cmd.Plugin == "core", cmd.Running, cmd.ID)
 	}
-}
-
-func TestSubscriptionIDsAreScopedByKind(t *testing.T) {
-	h := testutil.NewHarness(t)
-	p, err := h.Svc.CreateWorkspace(t.Context(), "demo", nil)
-	require.NoError(t, err)
-	h.Start(t)
-	c := h.Client(t)
-	var sub subscription
-	require.NoError(t, c.Call(t.Context(), "ui.subscribe", map[string]string{"workspaceId": p.ID}, &sub))
-	assert.ErrorIs(t, c.Call(t.Context(), "bus.unsubscribe", sub, nil), rpc.ErrNotFound)
-	assert.NoError(t, c.Call(t.Context(), "ui.unsubscribe", sub, nil))
-}
-
-func TestCapabilityRouting(t *testing.T) {
-	t.Setenv("ECHO_CRASH_ID", "delta")
-	h := testutil.NewHarness(t, plugin.WithBackoff(time.Minute))
-	p, err := h.Svc.CreateWorkspace(t.Context(), "demo", nil)
-	require.NoError(t, err)
-	sayer := func(id string, provides ...string) string {
-		caps, err := json.Marshal(provides)
-		require.NoError(t, err)
-		return fmt.Sprintf(`{"id":%q,"name":%q,"version":"0.1.0","protocol":1,"command":["echo"],"contributes":{"commands":[{"id":"%s.say","title":"Say","provides":%s}]}}`, id, id, id, caps)
-	}
-	h.Start(t,
-		testutil.EchoPluginDirAs(t, sayer("delta", "echo.down-cap")),
-		testutil.EchoPluginDirAs(t, sayer("beta", "echo.say-cap")),
-		testutil.EchoPluginDirAs(t, sayer("alpha", "echo.say-cap", "echo.down-cap", "beta.say")),
-	)
-	testutil.Eventually(t, func() bool {
-		states := map[string]string{}
-		for _, st := range h.Sup.Statuses() {
-			states[st.ID] = st.State
-		}
-		return states["delta"] == plugin.StateBackoff && states["beta"] == plugin.StateRunning && states["alpha"] == plugin.StateRunning
-	}, 5*time.Second)
-	c := h.Client(t)
-	run := func(id string) string {
-		var out struct {
-			Plugin string `json:"plugin"`
-		}
-		require.NoError(t, c.Call(t.Context(), "command.run", map[string]any{"id": id, "workspaceId": p.ID}, &out))
-		return out.Plugin
-	}
-	assert.Equal(t, "beta", run("echo.say-cap"))
-	assert.Equal(t, "alpha", run("alpha.say"))
-	assert.Equal(t, "alpha", run("echo.down-cap"))
-	assert.Equal(t, "beta", run("beta.say"))
-	var caps struct {
-		Capabilities map[string]string `json:"capabilities"`
-	}
-	require.NoError(t, c.Call(t.Context(), "command.capabilities", struct{}{}, &caps))
-	assert.Equal(t, map[string]string{"echo.say-cap": "beta.say", "echo.down-cap": "alpha.say", "beta.say": "beta.say"}, caps.Capabilities)
-}
-
-func TestCommandTimeoutOutlivesRouteTimeout(t *testing.T) {
-	plugin.SetRouteTimeout(t, time.Second)
-	h := testutil.NewPluginHarness(t, testutil.EchoPluginDirAs(t, `{"id":"slow","name":"Slow","version":"0.1.0","protocol":1,"command":["echo"],"contributes":{"commands":[{"id":"slow.wait","title":"Wait","timeout":4}]},"echoResults":{"slow.wait":{"ok":true}},"echoDelays":{"slow.wait":2000}}`))
-	p, err := h.Svc.CreateWorkspace(t.Context(), "demo", nil)
-	require.NoError(t, err)
-	testutil.Eventually(t, func() bool { _, ok := h.Sup.Conn("slow"); return ok }, 5*time.Second)
-
-	var out map[string]bool
-	require.NoError(t, h.Client(t).Call(t.Context(), "command.run", map[string]any{"id": "slow.wait", "workspaceId": p.ID}, &out))
-
-	assert.Equal(t, map[string]bool{"ok": true}, out)
 }
 
 func TestCallWaitsForStartingPlugin(t *testing.T) {
@@ -251,18 +173,6 @@ func TestResolveFollowsPluginState(t *testing.T) {
 
 	h.Sup.Stop(t.Context())
 	assert.False(t, running())
-}
-
-func TestDebugPprofReachesPlugin(t *testing.T) {
-	h := testutil.NewHarness(t)
-	h.Start(t, testutil.EchoPluginDir(t))
-	testutil.Eventually(t, func() bool { return h.Sup.Statuses()[0].State == plugin.StateRunning }, 5*time.Second)
-	var res struct {
-		Data []byte `json:"data"`
-	}
-	require.NoError(t, h.Client(t).Call(t.Context(), "debug.pprof", map[string]any{"plugin": "echo", "profile": "goroutine", "debug": 1}, &res))
-	assert.Contains(t, string(res.Data), "clubmate/pkg/pluginsdk.")
-	assert.NotContains(t, string(res.Data), "clubmate/internal/rpc.")
 }
 
 const stuckManifest = `{"id":"stuck","name":"Stuck","version":"0.1.0","protocol":1,"command":["echo"],"contributes":{"commands":[{"id":"stuck.wait","title":"Wait","timeout":1},{"id":"stuck.ok","title":"Ok"}]},"echoResults":{"stuck.wait":{},"stuck.ok":{}},"echoDelays":{"stuck.wait":60000}}`

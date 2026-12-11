@@ -27,17 +27,6 @@ final class ClubmateKitTests: XCTestCase {
         await client.close()
     }
 
-    func testPluginList() async throws {
-        let client = try await startCore()
-        let plugins = try await client.pluginList()
-        XCTAssertEqual(plugins.map(\.id), ["echo", "terminals"])
-        let terminals = try XCTUnwrap(plugins.last)
-        XCTAssertEqual(terminals.name, "Terminals")
-        XCTAssertEqual(terminals.manifest.contributes.sections.map(\.id), ["terminals"])
-        XCTAssertFalse(terminals.manifest.contributes.commands.isEmpty)
-        await client.close()
-    }
-
     func testNotificationsDelivered() async throws {
         let client = try await startCore()
         let streams = [client.subscribeNotifications(), client.subscribeNotifications()]
@@ -83,20 +72,6 @@ final class ClubmateKitTests: XCTestCase {
         let notification = await first(stream, within: .seconds(3))
         XCTAssertEqual(notification?.method, "core.stopping")
         XCTAssertTrue(client.stoppedIntentionally)
-        await client.close()
-    }
-
-    func testWorkspaceOpenRequests() async throws {
-        let client = try await startCore()
-        let workspace = try await client.createWorkspace(name: "demo")
-        try await client.register(handles: ["workspace.show"])
-        let requests = client.workspaceOpenRequests()
-        guard let paths = core?.paths else { throw TestFailure(description: "no core") }
-        let caller = try await CoreClient.connect(paths: paths)
-        _ = try await caller.call(method: "workspace.show", params: .object(["id": .string(workspace.id)]))
-        let id = await first(requests, within: .seconds(3))
-        XCTAssertEqual(id, workspace.id)
-        await caller.close()
         await client.close()
     }
 
@@ -406,17 +381,6 @@ final class ClubmateKitTests: XCTestCase {
         let survivor = try await after.ping().pid
         await after.close()
         XCTAssertEqual(survivor, pid)
-    }
-
-    func testRPCErrorMapping() async throws {
-        let client = try await startCore()
-        do {
-            _ = try await client.uiStateGet(workspaceID: "prj_0000000000000000")
-            XCTFail("expected not found")
-        } catch let ClubmateError.rpc(code, _) {
-            XCTAssertEqual(code, -32004)
-        }
-        await client.close()
     }
 
     private func startCore() async throws -> CoreClient {

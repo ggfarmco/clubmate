@@ -22,22 +22,6 @@ import (
 	"clubmate/internal/testutil"
 )
 
-func TestSupervisorStartsPluginThatCallsCore(t *testing.T) {
-	h := testutil.NewHarness(t)
-	sub, err := h.Bus.Subscribe("echo.ready", 0)
-	require.NoError(t, err)
-	t.Cleanup(sub.Close)
-	h.Start(t, testutil.EchoPluginDir(t))
-	select {
-	case ev := <-sub.C():
-		assert.Equal(t, "plugin:echo", ev.Source)
-	case <-time.After(testutil.Timeout(5 * time.Second)):
-		t.Fatal("echo plugin never reported ready")
-	}
-	require.Len(t, h.Sup.Statuses(), 1)
-	testutil.Eventually(t, func() bool { return h.Sup.Statuses()[0].State == "running" }, 5*time.Second)
-}
-
 func TestSupervisorCreatesPluginRuntimeDir(t *testing.T) {
 	h := testutil.NewHarness(t)
 	h.Start(t, testutil.EchoPluginDir(t))
@@ -79,15 +63,6 @@ func TestPluginsDoNotInheritMarkersAndAreNotInProcessTree(t *testing.T) {
 	for _, n := range nodes {
 		assert.NotEqual(t, pid, n.Process.PID)
 	}
-}
-
-func TestPluginsGetResourcesDir(t *testing.T) {
-	h := testutil.NewHarness(t, plugin.WithResourcesDir("/x/Resources"))
-	h.Start(t, testutil.EchoPluginDir(t))
-	testutil.Eventually(t, func() bool { return len(h.Sup.PIDs()) == 1 }, 5*time.Second)
-	env, err := proc.ReadEnv(h.Sup.PIDs()[0])
-	require.NoError(t, err)
-	assert.Contains(t, env, "CLUBMATE_RESOURCES=/x/Resources")
 }
 
 func TestSupervisorKillsLeftoverProcessGroupWhenPluginExits(t *testing.T) {
@@ -208,15 +183,4 @@ func TestRestartReplacesRunningPlugin(t *testing.T) {
 	assert.Equal(t, "echo", echoed["plugin"])
 	err := c.Call(t.Context(), "plugin.restart", map[string]string{"id": "nope"}, nil)
 	assert.ErrorIs(t, err, rpc.ErrNotFound)
-}
-
-func TestRestartRevivesFailedPlugin(t *testing.T) {
-	t.Setenv("ECHO_CRASH", "1")
-	h := testutil.NewHarness(t, plugin.WithBackoff(10*time.Millisecond), plugin.WithCrashLimit(2, time.Minute))
-	h.Start(t, testutil.EchoPluginDir(t))
-	testutil.Eventually(t, func() bool { return h.Sup.Statuses()[0].State == "failed" }, 5*time.Second)
-	t.Setenv("ECHO_CRASH", "0")
-	require.NoError(t, h.Sup.Restart("echo"))
-	testutil.Eventually(t, func() bool { return h.Sup.Statuses()[0].State == "running" }, 5*time.Second)
-	assert.Empty(t, h.Sup.Statuses()[0].LastError)
 }

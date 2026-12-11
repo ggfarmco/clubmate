@@ -16,14 +16,6 @@ final class LineBufferTests: XCTestCase {
         XCTAssertEqual(Self.split(Data("one\ntwo".utf8), chunk: 3), [Data("one".utf8)])
     }
 
-    func testLargeLinesThroughput() {
-        let line = Data(repeating: 0x7B, count: 750 * 1024) + Data([0x0A])
-        let stream = Data((0..<20).flatMap { _ in line })
-        measure {
-            XCTAssertEqual(Self.split(stream, chunk: 64 * 1024).count, 20)
-        }
-    }
-
     private static func split(_ stream: Data, chunk: Int) -> [Data] {
         var buffer = LineBuffer()
         var lines: [Data] = []

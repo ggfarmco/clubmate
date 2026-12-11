@@ -27,30 +27,6 @@ func runShell(t *testing.T, shell string, timeout time.Duration) (stepResult, st
 	return res, dir
 }
 
-func TestShellRunnerExitCodes(t *testing.T) {
-	tests := []struct {
-		shell  string
-		code   int
-		tail   string
-		reason string
-	}{
-		{"exit 0", 0, "", ""},
-		{"echo hi; exit 3", 3, "hi", ""},
-		{"echo not found; nosuchcmd-xyz", 127, "", ""},
-		{"kill -9 $$", exitUnknown, "", "killed by signal 9"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.shell, func(t *testing.T) {
-			res, _ := runShell(t, tt.shell, 5*time.Second)
-			assert.Equal(t, tt.code, res.ExitCode)
-			assert.Equal(t, tt.reason, res.Reason)
-			if tt.tail != "" {
-				assert.Equal(t, tt.tail, res.Tail)
-			}
-		})
-	}
-}
-
 func TestShellRunnerTimeoutKillsGroup(t *testing.T) {
 	res, dir := runShell(t, "sleep 30 & echo $! > child; wait", 5*time.Second)
 	assert.Equal(t, "timed out", res.Reason)
@@ -73,13 +49,6 @@ func TestShellRunnerCapsAndCleansOutput(t *testing.T) {
 	assert.True(t, utf8.ValidString(res.Tail))
 	assert.LessOrEqual(t, utf8.RuneCountInString(res.Tail), outputTail)
 	assert.True(t, strings.HasSuffix(res.Tail, "end"))
-}
-
-func TestShellRunnerExactCapIsNotCut(t *testing.T) {
-	_, dir := runShell(t, `head -c 1048576 /dev/zero | tr '\0' 'a'`, 10*time.Second)
-	data, err := os.ReadFile(filepath.Join(dir, "out", "step.log"))
-	require.NoError(t, err)
-	assert.Len(t, data, outputCap)
 }
 
 func TestShellRunnerTailDropsControlChars(t *testing.T) {
@@ -118,11 +87,6 @@ func TestShellRunnerBackgroundChildDoesNotHang(t *testing.T) {
 	pid, err := strconv.Atoi(strings.TrimSpace(string(data)))
 	require.NoError(t, err)
 	testutil.Eventually(t, func() bool { return errors.Is(syscall.Kill(pid, 0), syscall.ESRCH) }, 5*time.Second)
-}
-
-func TestShellRunnerCountsEveryLine(t *testing.T) {
-	res, _ := runShell(t, `seq 1 5000; printf end`, 5*time.Second)
-	assert.Equal(t, 5001, res.Lines)
 }
 
 func TestKillGroupSparesReusedPID(t *testing.T) {

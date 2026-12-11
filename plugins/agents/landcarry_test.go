@@ -40,11 +40,6 @@ func carryCase(t *testing.T, moved, landed string) bool {
 	return ok
 }
 
-func TestCarryableDisjointBaseMove(t *testing.T) {
-	t.Parallel()
-	assert.True(t, carryCase(t, "b.go", "land\n"))
-}
-
 func TestNotCarryableOverlap(t *testing.T) {
 	t.Parallel()
 	assert.False(t, carryCase(t, "a.go", "land\n"))

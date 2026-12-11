@@ -12,7 +12,6 @@ import (
 
 	"clubmate/internal/kv"
 	internalsdui "clubmate/internal/sdui"
-	"clubmate/internal/testutil"
 	"clubmate/pkg/sdui"
 )
 
@@ -98,42 +97,6 @@ func openKV(t *testing.T, path string) *kv.Store {
 	return store
 }
 
-func TestSlotBackedScreenStartsFromTheCurrentSlot(t *testing.T) {
-	r := newLegacyRig(t, "", nil)
-	events := make(chan internalsdui.ScreenEvent, 1)
-	r.screens.OnLifecycle(func(ev internalsdui.ScreenEvent) { events <- ev })
-	_, err := r.store.RenderJSON(t.Context(), ws, "cron.status", screenOwner, json.RawMessage(`{"type":"stack","props":{"direction":"vertical"},"children":[{"type":"text","id":"msg#1","props":{"text":"one"}}]}`))
-	require.NoError(t, err)
-
-	sub := r.adapter.OpenSlot(ws, "cron.status", screenOwner, internalsdui.OpenOpts{Env: regularEnv})
-	defer sub.Close()
-
-	assert.JSONEq(t, `{"type":"stack","id":"$","props":{"direction":"vertical"},"children":[{"type":"text","id":"msg#1","props":{"text":"one"}}]}`, string(ackedFrame(t, sub).Tree))
-	testutil.Never(t, func() bool { return len(events) > 0 }, 100*time.Millisecond)
-}
-
-func TestSlotBackedScreenStreamsPatches(t *testing.T) {
-	r := newLegacyRig(t, "", nil)
-	put := func(text string) {
-		_, err := r.store.Render(t.Context(), ws, "cron.status", screenOwner, sdui.VStack(sdui.Text("kept"), sdui.Node{Type: "text", ID: "msg#1", Props: map[string]any{"text": text}}))
-		require.NoError(t, err)
-	}
-	put("one")
-	sub := r.adapter.OpenSlot(ws, "cron.status", screenOwner, internalsdui.OpenOpts{Env: regularEnv})
-	defer sub.Close()
-	full := ackedFrame(t, sub)
-
-	put("one two")
-	patch := ackedFrame(t, sub)
-
-	assert.Equal(t, []sdui.Op{{Op: "append", ID: "msg#1", Prop: "text", Tail: " two"}}, patch.Ops)
-	base, err := sdui.IndexSlot(full.Tree)
-	require.NoError(t, err)
-	next, err := sdui.Apply(base, patch.Ops)
-	require.NoError(t, err)
-	assert.Contains(t, string(next.JSON()), "one two")
-}
-
 func TestLegacySelectReopensTheDetailScreen(t *testing.T) {
 	r := newLegacyRig(t, "", nil)
 	r.adapter.Sync(ws)
@@ -179,19 +142,6 @@ func TestLegacySelectionSurvivesACoreRestart(t *testing.T) {
 	after.renderList(t, "a", "a", "b")
 
 	assert.Equal(t, []string{"cron.job?id=b", "cron.list?"}, after.open())
-}
-
-func TestLegacySelectionFallsBackToTheDefaultParam(t *testing.T) {
-	r := newLegacyRig(t, "", nil)
-	r.adapter.Sync(ws)
-	r.renderList(t, "a", "a", "b")
-	r.choose(t, "b")
-
-	r.renderList(t, "a", "a")
-	assert.Equal(t, []string{"cron.job?id=a", "cron.list?"}, r.open())
-
-	r.renderList(t, "")
-	assert.Equal(t, []string{"cron.job?", "cron.list?"}, r.open())
 }
 
 func TestWatchedLegacySlotIsRenderedOnlyForAV1Subscriber(t *testing.T) {

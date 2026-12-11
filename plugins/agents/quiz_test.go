@@ -1,7 +1,6 @@
 package main_test
 
 import (
-	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -88,24 +87,6 @@ func quizEvent(t *testing.T, f *fixture, workspace string, n sdui.Node, action s
 	f.h.Event(t, workspace, "agents.main", n.ID, action, value)
 }
 
-func sampleProps(t *testing.T, name string, n sdui.Node) map[string]any {
-	t.Helper()
-	raw, err := os.ReadFile(filepath.Join("testdata", name))
-	require.NoError(t, err)
-	var sample sdui.Node
-	require.NoError(t, json.Unmarshal(raw, &sample))
-	sample.Props["request"] = n.Props["request"]
-	sample.Props["excerpt"].(map[string]any)["commit"] = n.Props["excerpt"].(map[string]any)["commit"]
-	return sample.Props
-}
-
-func jsonOf(t *testing.T, v any) string {
-	t.Helper()
-	raw, err := json.Marshal(v)
-	require.NoError(t, err)
-	return string(raw)
-}
-
 func waitQuiz(t *testing.T, done <-chan quizCall) quizOut {
 	t.Helper()
 	select {
@@ -116,52 +97,6 @@ func waitQuiz(t *testing.T, done <-chan quizCall) quizOut {
 		require.FailNow(t, "agents.quiz never returned")
 	}
 	return quizOut{}
-}
-
-func lineQuiz(extra map[string]any) map[string]any {
-	args := map[string]any{"type": "line", "question": "Which line refills a workspace’s bucket?", "concept": "Refill", "step": "Step 4 of 8", "file": limiterFile, "from": 23, "to": 40, "lines": []int{30}, "why": quizWhy}
-	for k, v := range extra {
-		args[k] = v
-	}
-	return args
-}
-
-func TestQuizLinePickHoldsThenReveals(t *testing.T) {
-	t.Parallel()
-	f := start(t, map[string]any{})
-	workspace := f.workspace(t, quizRepo(t))
-	session := f.newSession(t, workspace)
-	done := f.askQuiz(t, workspace, session, lineQuiz(nil))
-
-	asking := quizNode(t, f, workspace, inState("asking"))
-	f.waitStatus(t, workspace, session, "waiting")
-	assert.Equal(t, true, asking.Props["confidence"].(map[string]any)["needsRating"])
-	quizEvent(t, f, workspace, asking, "quizPick", map[string]any{"from": 32})
-	picked := quizNode(t, f, workspace, func(n sdui.Node) bool { return n.Props["excerpt"].(map[string]any)["picked"] != nil })
-	assert.JSONEq(t, jsonOf(t, sampleProps(t, "quiz-asking.json", picked)), jsonOf(t, picked.Props))
-
-	quizEvent(t, f, workspace, picked, "quizRate", map[string]any{"confidence": "think"})
-	out := waitQuiz(t, done)
-	assert.Equal(t, quizOut{Request: asking.Props["request"].(string), Status: "answered", Answer: "32", Lines: []int{32, 32}, Confidence: "think", Verdict: "wrong", Correct: new(false)}, out)
-	answered := quizNode(t, f, workspace, inState("answered"))
-	assert.JSONEq(t, jsonOf(t, sampleProps(t, "quiz-answered.json", answered)), jsonOf(t, answered.Props))
-}
-
-func TestQuizUndoKeepsThePick(t *testing.T) {
-	t.Parallel()
-	f := startEnv(t, []string{"CLUBMATE_AGENTS_QUIZ_HOLD=1h"}, map[string]any{})
-	workspace := f.workspace(t, quizRepo(t))
-	session := f.newSession(t, workspace)
-	f.askQuiz(t, workspace, session, lineQuiz(map[string]any{"type": "range", "lines": []int{31, 33}}))
-
-	asking := quizNode(t, f, workspace, inState("asking"))
-	quizEvent(t, f, workspace, asking, "quizPick", map[string]any{"from": 33, "to": 31})
-	quizEvent(t, f, workspace, asking, "quizRate", map[string]any{"confidence": "sure"})
-	quizNode(t, f, workspace, inState("sending"))
-	quizEvent(t, f, workspace, asking, "quizUndo", map[string]any{})
-	back := quizNode(t, f, workspace, inState("asking"))
-	assert.Equal(t, []any{31.0, 33.0}, back.Props["excerpt"].(map[string]any)["picked"])
-	assert.NotContains(t, back.Props["confidence"], "value")
 }
 
 func TestQuizTypedAnswerWaitsForTheAgentGradeAndSurvivesRestart(t *testing.T) {

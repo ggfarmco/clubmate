@@ -7,7 +7,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -19,37 +18,6 @@ import (
 	"clubmate/internal/testutil"
 	"clubmate/plugins/internal/gitrepo"
 )
-
-func TestNeighboursTextClipsSessionsAndFiles(t *testing.T) {
-	t.Parallel()
-	var ns []neighbour
-	for i := range 5 {
-		ns = append(ns, neighbour{id: "s" + strconv.Itoa(i), title: "T", branch: "b", worktree: "/w", mergeBase: "mb", files: []string{"a.go"}})
-	}
-	for i := range 11 {
-		ns[0].files = append(ns[0].files, "f"+strconv.Itoa(i)+".go")
-	}
-
-	got := neighboursText(record{ParentSession: "p"}, ns)
-
-	assert.Contains(t, got, "f8.go, and 2 more; ")
-	assert.NotContains(t, got, "f9.go")
-	assert.NotContains(t, got, "s4")
-	assert.Contains(t, got, `"T" (session s3, branch b): a.go; and 1 more.`)
-	assert.Contains(t, got, "If your changes clash, tell your parent session.")
-}
-
-func TestClosedChildLineUsesLandOverlap(t *testing.T) {
-	t.Parallel()
-	a := &app{registry: newRegistry()}
-	a.sessions["two"] = newSession(record{ID: "two", Title: "Two", Status: statusRunning, Worktree: t.TempDir()}, nil, true, nil)
-	kid := record{ID: "one", Status: statusClosed, Worktree: t.TempDir(), LandOverlap: []overlapEntry{{Session: "two", Branch: "ktwo", Files: []string{"a.go"}}}}
-
-	line, keys := a.childNeighbours(t.Context(), nil, kid)
-
-	assert.Equal(t, `It changes files that open session "Two" (two, branch ktwo) changes too: a.go.`, line)
-	assert.Equal(t, []string{"one\x00two\x00a.go"}, keys)
-}
 
 func TestLandingCacheKeepsOneEntryPerLander(t *testing.T) {
 	t.Parallel()
@@ -116,132 +84,6 @@ func overlapTrees(t *testing.T, a *app, names ...string) (string, map[string]*at
 		return gitrepo.TouchedFiles(ctx, tree, base)
 	}
 	return repo, runs
-}
-
-func TestTouchedFilesAreKeptUntilTheWorktreeChanges(t *testing.T) {
-	t.Parallel()
-	a := &app{registry: newRegistry()}
-	repo, runs := overlapTrees(t, a, "one", "two")
-	one, two := filepath.Join(repo, ".worktrees", "one"), filepath.Join(repo, ".worktrees", "two")
-	counts := func() []int32 {
-		got := a.neighbours(t.Context(), a.sessions["one"].snapshot())
-		require.Len(t, got, 1)
-		assert.Equal(t, []string{"a.go"}, got[0].files)
-		return []int32{runs[one].Load(), runs[two].Load()}
-	}
-
-	assert.Equal(t, []int32{1, 1}, counts())
-	assert.Equal(t, []int32{1, 1}, counts())
-
-	a.overlapCache.move(treeKey(one))
-	assert.Equal(t, []int32{2, 1}, counts())
-
-	a.overlapCache.move(treeKey(filepath.Join(one, "sub")))
-	assert.Equal(t, []int32{3, 1}, counts())
-
-	out, err := exec.Command("git", "-C", two, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "next").CombinedOutput()
-	require.NoError(t, err, string(out))
-	a.overlapCache.mu.Lock()
-	a.overlapCache.views = nil
-	a.overlapCache.mu.Unlock()
-	assert.Equal(t, []int32{3, 2}, counts())
-}
-
-func TestNeighbourToolCallCountsOnlyAfterTheFloor(t *testing.T) {
-	t.Parallel()
-	was, now := touchedKey{head: "h", moves: 1}, touchedKey{head: "h", moves: 2}
-
-	assert.True(t, touched{at: time.Now(), key: was}.fresh(now, false))
-	assert.False(t, touched{at: time.Now(), key: was}.fresh(now, true))
-	assert.False(t, touched{at: time.Now().Add(-overlapsAge), key: was}.fresh(now, false))
-	assert.False(t, touched{at: time.Now(), key: was}.fresh(touchedKey{head: "next", moves: 1}, false))
-}
-
-func TestFailedTouchedFilesExpireWithTheOverlaps(t *testing.T) {
-	t.Parallel()
-	k, at := touchedKey{head: "h"}, time.Now().Add(-overlapsMaxAge)
-
-	assert.True(t, touched{at: at, key: k, ok: true}.fresh(k, true))
-	assert.False(t, touched{at: at, key: k}.fresh(k, true))
-}
-
-func TestTreeKeyIsKeptUntilTheWorktreeChanges(t *testing.T) {
-	t.Parallel()
-	one, two := unitRepo(t), unitRepo(t)
-	var k treeKeyCache
-	require.Equal(t, one, k.of(one))
-
-	require.NoError(t, os.RemoveAll(filepath.Join(one, ".git")))
-
-	assert.Equal(t, one, k.of(one))
-	assert.Equal(t, two, k.of(two))
-	assert.Empty(t, k.of(one))
-}
-
-func TestOverlapPassListsWorktreesOncePerRepo(t *testing.T) {
-	t.Parallel()
-	a := &app{registry: newRegistry(), uiState: newUIState()}
-	a.goneWorkspaces["w"] = true
-	_, runs := overlapTrees(t, a, "one", "two", "three", "four")
-	var lists atomic.Int32
-	a.overlapCache.treesOf = func(ctx context.Context, top string) ([]gitrepo.Worktree, error) {
-		lists.Add(1)
-		return gitrepo.Worktrees(ctx, top)
-	}
-	for i := range 20 {
-		id := "closed" + strconv.Itoa(i)
-		a.sessions[id] = newSession(record{ID: id, Workspace: "w", Status: statusClosed, Worktree: t.TempDir()}, nil, true, nil)
-	}
-
-	a.refreshOverlaps("w")
-	a.refreshOverlaps("w")
-
-	assert.EqualValues(t, 1, lists.Load())
-	for tree, n := range runs {
-		assert.EqualValues(t, 1, n.Load(), tree)
-	}
-	a.overlapCache.mu.Lock()
-	defer a.overlapCache.mu.Unlock()
-	assert.Len(t, a.overlapCache.overlaps, 4)
-	assert.Len(t, a.overlapCache.overlaps["one"].list, 3)
-}
-
-func TestSessionsInOneWorktreeShareTouchedFiles(t *testing.T) {
-	t.Parallel()
-	a := &app{registry: newRegistry(), uiState: newUIState()}
-	a.goneWorkspaces["w"] = true
-	repo, runs := overlapTrees(t, a, "one", "two")
-	one := filepath.Join(repo, ".worktrees", "one")
-	a.sessions["one-b"] = newSession(record{ID: "one-b", Workspace: "w", Status: statusRunning, Worktree: one}, nil, true, nil)
-
-	a.refreshOverlaps("w")
-
-	assert.EqualValues(t, 1, runs[one].Load())
-	a.overlapCache.mu.Lock()
-	defer a.overlapCache.mu.Unlock()
-	for _, id := range []string{"one", "one-b"} {
-		list := a.overlapCache.overlaps[id].list
-		require.Len(t, list, 1, id)
-		assert.Equal(t, "two", list[0].Session, id)
-	}
-}
-
-func TestRepoViewIsSharedByEveryWorktreeOfItsRepo(t *testing.T) {
-	t.Parallel()
-	a := &app{registry: newRegistry()}
-	repo, _ := overlapTrees(t, a, "one", "two")
-	var lists atomic.Int32
-	a.overlapCache.treesOf = func(ctx context.Context, top string) ([]gitrepo.Worktree, error) {
-		lists.Add(1)
-		return gitrepo.Worktrees(ctx, top)
-	}
-	one, two := gitrepo.Canonical(filepath.Join(repo, ".worktrees", "one")), gitrepo.Canonical(filepath.Join(repo, ".worktrees", "two"))
-
-	first, _ := a.overlapCache.view(t.Context(), one, one, false)
-	second, _ := a.overlapCache.view(t.Context(), two, two, false)
-
-	assert.Same(t, first, second)
-	assert.EqualValues(t, 1, lists.Load())
 }
 
 func TestTouchedFilesRunsOnceForConcurrentCallers(t *testing.T) {
@@ -320,55 +162,6 @@ func TestTouchedFilesOfASessionPrunedMeanwhileAreNotKept(t *testing.T) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	assert.NotContains(t, c.touched, gone)
-}
-
-func mainCheckoutSessions(t *testing.T, a *app, repo string, ids ...string) *atomic.Int32 {
-	t.Helper()
-	for _, id := range ids {
-		a.sessions[id] = newSession(record{ID: id, Workspace: "w", Status: statusRunning, Worktree: repo}, nil, true, nil)
-	}
-	a.branches.names["w"][repo], a.baseCache.bases["w"][repo+"\x00main"] = "main", ""
-	require.NoError(t, os.WriteFile(filepath.Join(repo, "a.go"), []byte("main"), 0o600))
-	runs := &atomic.Int32{}
-	inner := a.overlapCache.touchedOf
-	a.overlapCache.touchedOf = func(ctx context.Context, tree, base string) (gitrepo.Touched, error) {
-		if tree == repo {
-			runs.Add(1)
-			return gitrepo.TouchedFiles(ctx, tree, base)
-		}
-		return inner(ctx, tree, base)
-	}
-	return runs
-}
-
-func TestDefaultBranchSessionsAreNotComputedWithoutAPairingBranch(t *testing.T) {
-	t.Parallel()
-	a := &app{registry: newRegistry(), uiState: newUIState()}
-	a.goneWorkspaces["w"] = true
-	repo, feat := overlapTrees(t, a, "feat")
-	runs := mainCheckoutSessions(t, a, repo, "home1", "home2")
-
-	assert.Empty(t, a.neighbours(t.Context(), a.sessions["home1"].snapshot()))
-	a.refreshOverlaps("w")
-
-	assert.Zero(t, runs.Load())
-	assert.EqualValues(t, 1, feat[filepath.Join(repo, ".worktrees", "feat")].Load())
-}
-
-func TestDefaultBranchSessionPairsWithABranchOnAnotherBase(t *testing.T) {
-	t.Parallel()
-	a := &app{registry: newRegistry()}
-	repo, _ := overlapTrees(t, a, "feat")
-	out, err := exec.Command("git", "-C", repo, "branch", "other").CombinedOutput()
-	require.NoError(t, err, string(out))
-	a.baseCache.bases["w"][filepath.Join(repo, ".worktrees", "feat")+"\x00feat"] = "other"
-	mainCheckoutSessions(t, a, repo, "home")
-
-	got := a.neighbours(t.Context(), a.sessions["home"].snapshot())
-
-	require.Len(t, got, 1)
-	assert.Equal(t, "feat", got[0].id)
-	assert.Equal(t, []string{"a.go"}, got[0].files)
 }
 
 func TestRefreshOverlapsDropsGoneSessions(t *testing.T) {

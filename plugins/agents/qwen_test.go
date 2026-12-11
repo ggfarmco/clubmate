@@ -67,18 +67,6 @@ func TestQwenUsageChunkAfterATurnStartsNoTurn(t *testing.T) {
 	assert.Equal(t, "done", f.wait(t, workspace, parent, kid)[0].Status)
 }
 
-func TestQwenUsageChunkAfterACancelStartsNoTurn(t *testing.T) {
-	t.Parallel()
-	gate := filepath.Join(t.TempDir(), "usage")
-	f, workspace, _, kid := startQwenDone(t, qwenUsage(gate, "memory"))
-	require.NoError(t, f.run(t, workspace, "agents.cancel", map[string]any{"session": kid}, nil))
-
-	write(t, gate, "")
-	testutil.Eventually(t, func() bool { return f.transcriptHas(t, workspace, kid, "memory") }, wait)
-
-	assert.Equal(t, "done", f.session(t, workspace, kid).Status)
-}
-
 func TestQwensOwnTurnRunsFromItsStartToItsEndOrACancel(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()

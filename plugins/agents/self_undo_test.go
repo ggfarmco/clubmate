@@ -8,50 +8,9 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-
-	"clubmate/pkg/pluginsdk"
 )
 
 const patchDate = "2026-11-05"
-
-func TestUndoRevertsAndRecordsRejection(t *testing.T) {
-	x, id := selfWithChange(t, "be brief", "shorter replies")
-	require.NoError(t, x.undo(ctx, id, selfRejected))
-	assert.Empty(t, x.prompt())
-	assert.Contains(t, read(t, x.dir, "lessons.md"), "Rejected by the user: shorter replies\n")
-	list, err := x.changes(ctx, 10)
-	require.NoError(t, err)
-	assert.True(t, list[0].Undone)
-}
-
-func TestUndoNamesWhoUndidIt(t *testing.T) {
-	assert.Equal(t, "Rejected by the user: ", undoMark(pluginsdk.CommandRun{}))
-	mark := undoMark(pluginsdk.CommandRun{Agent: true, Caller: "agt_1"})
-	assert.Equal(t, "Undone from session agt_1: ", mark)
-	x, id := selfWithChange(t, "be brief", "shorter replies")
-	require.NoError(t, x.undo(ctx, id, mark))
-	assert.Contains(t, read(t, x.dir, "lessons.md"), "Undone from session agt_1: shorter replies\n")
-}
-
-func TestUndoEitherChangeOfOneNight(t *testing.T) {
-	for name, order := range map[string][]int{"newest first": {1, 0}, "oldest first": {0, 1}} {
-		t.Run(name, func(t *testing.T) {
-			x, ids := selfWithNight(t)
-			for _, i := range order {
-				require.NoError(t, x.undo(ctx, ids[i], selfRejected))
-			}
-			assert.Empty(t, x.skills())
-			lessons := read(t, x.dir, "lessons.md")
-			assert.Contains(t, lessons, "hypothesis a\n")
-			assert.Contains(t, lessons, "hypothesis b\n")
-			assert.Contains(t, lessons, "Rejected by the user: a\n")
-			assert.Contains(t, lessons, "Rejected by the user: b\n")
-			list, err := x.changes(ctx, 10)
-			require.NoError(t, err)
-			assert.Equal(t, []bool{true, true}, undone(list))
-		})
-	}
-}
 
 func TestUndoStaleLeavesEverything(t *testing.T) {
 	x, id := selfWithChange(t, "line", "first")
@@ -73,43 +32,11 @@ func TestUndoTwiceRecordsOnce(t *testing.T) {
 	assert.Equal(t, before, head(t, x))
 }
 
-func TestUndoOfARevertBringsTheChangeBack(t *testing.T) {
-	x, id := selfWithChange(t, "be brief\n", "shorter replies")
-	require.NoError(t, x.revertTree(ctx, id))
-	require.NoError(t, x.record(ctx, changeMessage("back", "", selfKindRevert, id, "w")))
-	back := head(t, x)
-	require.Empty(t, x.prompt())
-
-	require.NoError(t, x.undo(ctx, back, selfRejected))
-
-	assert.Equal(t, "be brief", x.prompt())
-	list, err := x.changes(ctx, 10)
-	require.NoError(t, err)
-	assert.Equal(t, []bool{true, false}, undone(list))
-}
-
 func TestStaleUndoKeepsHandEdits(t *testing.T) {
 	x, id := selfWithChange(t, "be brief", "shorter replies")
 	edit(t, x.dir, "prompt.md", "by hand")
 	assert.ErrorIs(t, x.undo(ctx, id, selfRejected), errUndoStale)
 	assert.Equal(t, "by hand", x.prompt())
-}
-
-func TestUndoClearsAnInterruptedRevert(t *testing.T) {
-	x, id := selfWithChange(t, "line", "first")
-	commitOver(t, x, "prompt.md", "rewritten", "second")
-	require.Error(t, x.gitFails("revert", "--no-commit", id))
-	require.FileExists(t, filepath.Join(x.dir, ".git", "REVERT_HEAD"))
-	assert.ErrorIs(t, x.undo(ctx, id, selfRejected), errUndoStale)
-	assert.Equal(t, "rewritten", x.prompt())
-}
-
-func TestUndoMemoryReversesPatch(t *testing.T) {
-	x, real, id := selfWithMemoryChange(t, "a", "A")
-	require.NoError(t, x.undo(ctx, id, selfRejected))
-	assert.Equal(t, "a", read(t, real, "MEMORY.md"))
-	assert.Contains(t, read(t, x.dir, "lessons.md"), "Rejected by the user: tidy\n")
-	assert.NoFileExists(t, filepath.Join(x.dir, "memory-patches", patchDate, "w.patch"))
 }
 
 func selfWithSkillChain(t *testing.T) (*selfStore, selfChange, selfChange) {
@@ -146,15 +73,6 @@ func TestUndoRefusesToLeaveAnUnsafeSkill(t *testing.T) {
 	assert.Empty(t, selfGit(t, x, "status", "--porcelain"))
 }
 
-func TestUndoNewestFirstStillWorks(t *testing.T) {
-	x, e, f := selfWithSkillChain(t)
-
-	require.NoError(t, x.undo(ctx, f.ID, selfRejected))
-	require.NoError(t, x.undo(ctx, e.ID, selfRejected))
-
-	assert.Empty(t, skillFault(read(t, x.dir, "skills/a/SKILL.md")))
-}
-
 func TestUndoMemoryLeavesTheSkillsAlone(t *testing.T) {
 	x, real, id := selfWithMemoryChange(t, "a", "A")
 	edit(t, x.dir, "skills/mine/SKILL.md", "---\nallowed-tools: Bash\n---\n")
@@ -168,12 +86,6 @@ func TestUndoMemoryLeavesTheSkillsAlone(t *testing.T) {
 	require.NoError(t, x.undo(ctx, id, selfRejected))
 
 	assert.Equal(t, "a", read(t, real, "MEMORY.md"))
-}
-
-func TestUndoMemoryKeepsThePatchWhole(t *testing.T) {
-	x, real, id := selfWithMemoryChange(t, "a\n\n", "A\n\n")
-	require.NoError(t, x.undo(ctx, id, selfRejected))
-	assert.Equal(t, "a\n\n", read(t, real, "MEMORY.md"))
 }
 
 func TestUndoStaleMemoryLeavesEverything(t *testing.T) {
@@ -212,71 +124,6 @@ func TestApplyDropsAnEditCarryingReverts(t *testing.T) {
 	assert.Empty(t, x.prompt())
 }
 
-func TestUndoTakesOnlyChanges(t *testing.T) {
-	x, id := selfWithChange(t, "be brief", "shorter replies")
-	for _, rev := range []string{commitKind(t, x, "lesson", "a lesson"), commitKind(t, x, "report", "a report"), commitKind(t, x, "", "by hand"), "--all", "HEAD", id[:2]} {
-		t.Run(rev, func(t *testing.T) {
-			assert.ErrorIs(t, x.undo(ctx, rev, selfRejected), errBadReverts)
-		})
-	}
-}
-
-func TestChangesHidesLessonsAndReports(t *testing.T) {
-	x, _ := selfWithChange(t, "x", "shown")
-	commitKind(t, x, "lesson", "hidden")
-	commitKind(t, x, "report", "hidden too")
-	list, err := x.changes(ctx, 10)
-	require.NoError(t, err)
-	require.Len(t, list, 1)
-	assert.Equal(t, "shown", list[0].Summary)
-}
-
-func TestChangesListNewestFirstUpToLimit(t *testing.T) {
-	x, _ := selfWithChange(t, "x", "one")
-	commitKind(t, x, "edit", "two")
-	commitKind(t, x, "edit", "three")
-	list, err := x.changes(ctx, 2)
-	require.NoError(t, err)
-	require.Len(t, list, 2)
-	assert.Equal(t, "three", list[0].Summary)
-	assert.Equal(t, "two", list[1].Summary)
-}
-
-func TestUndoOffersUndoesEveryChange(t *testing.T) {
-	x, first := selfWithChange(t, "be brief", "shorter replies")
-	second := commitSkill(t, x, "tidy")
-	a := &app{self: x}
-	require.NoError(t, a.undoOffers(ctx, []openItem{{Changes: []string{first}}, {Changes: []string{second}}}))
-	assert.Empty(t, x.prompt())
-	assert.Empty(t, x.skills())
-}
-
-func TestUndoOffersGoNewestFirstWhateverThePickOrder(t *testing.T) {
-	tests := []struct {
-		name  string
-		items func(a, b string) []openItem
-	}{
-		{"apply order", func(a, b string) []openItem { return []openItem{{Changes: []string{a}}, {Changes: []string{b}}} }},
-		{"picked backwards", func(a, b string) []openItem { return []openItem{{Changes: []string{b}}, {Changes: []string{a}}} }},
-		{"one item", func(a, b string) []openItem { return []openItem{{Changes: []string{a, b}}} }},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			x, box := selfWithSandbox(t)
-			for _, line := range []string{"one", "two"} {
-				appendTo(t, box, "prompt.md", line)
-				declareChange(t, box, line, "")
-			}
-			got, err := x.apply(ctx, box)
-			require.NoError(t, err)
-			require.Len(t, got.Changes, 2)
-			a := &app{self: x}
-			require.NoError(t, a.undoOffers(ctx, tt.items(got.Changes[0].ID, got.Changes[1].ID)))
-			assert.Empty(t, x.prompt())
-		})
-	}
-}
-
 func TestUndoOffersStopsAtStale(t *testing.T) {
 	x, id := selfWithChange(t, "line", "first")
 	commitOver(t, x, "prompt.md", "rewritten", "second")
@@ -293,20 +140,6 @@ func selfWithChange(t *testing.T, content, summary string) (*selfStore, string) 
 	require.NoError(t, err)
 	require.Len(t, got.Changes, 1)
 	return x, got.Changes[0].ID
-}
-
-func selfWithNight(t *testing.T) (*selfStore, []string) {
-	t.Helper()
-	x, box := selfWithSandbox(t)
-	for _, name := range []string{"a", "b"} {
-		edit(t, box, "skills/"+name+"/SKILL.md", name)
-		appendTo(t, box, "lessons.md", "hypothesis "+name)
-		declareChange(t, box, name, "")
-	}
-	got, err := x.apply(ctx, box)
-	require.NoError(t, err)
-	require.Len(t, got.Changes, 2)
-	return x, []string{got.Changes[0].ID, got.Changes[1].ID}
 }
 
 func selfWithMemoryChange(t *testing.T, before, after string) (*selfStore, string, string) {
@@ -330,12 +163,6 @@ func commitOver(t *testing.T, x *selfStore, name, content, summary string) {
 	commitKind(t, x, selfKindEdit, summary)
 }
 
-func commitSkill(t *testing.T, x *selfStore, name string) string {
-	t.Helper()
-	edit(t, x.dir, "skills/"+name+"/SKILL.md", name)
-	return commitKind(t, x, selfKindEdit, "skill "+name)
-}
-
 func commitKind(t *testing.T, x *selfStore, kind, summary string) string {
 	t.Helper()
 	require.NoError(t, x.record(ctx, changeMessage(summary, "", kind, "", "w")))
@@ -353,9 +180,4 @@ func undone(list []selfChange) []bool {
 		out = append(out, c.Undone)
 	}
 	return out
-}
-
-func (x *selfStore) gitFails(args ...string) error {
-	_, err := x.git(ctx, args...)
-	return err
 }

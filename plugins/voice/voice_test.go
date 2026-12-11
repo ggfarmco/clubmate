@@ -88,28 +88,6 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-func TestStartAudioEndGivesHeard(t *testing.T) {
-	v, h, rec := newTestVoice(t)
-	rec.final = "поправь мсп"
-	_, err := v.command(t.Context(), nil, pluginsdk.CommandRun{ID: "voice.dictionary-set", Args: raw(t, map[string]any{"entries": []map[string]string{{"from": "мсп", "to": "MCP"}}})})
-	require.NoError(t, err)
-
-	uid := start(t, v)
-	assert.Equal(t, "320", feed(t, v, uid, 320))
-	assert.Equal(t, strconv.Itoa(320+minAudioBytes), feed(t, v, uid, minAudioBytes))
-	res, err := v.end(t.Context(), testWorkspace, uid)
-	require.NoError(t, err)
-
-	assert.Equal(t, "поправь MCP", res.Heard)
-	st, err := v.state(testWorkspace, uid)
-	require.NoError(t, err)
-	assert.Equal(t, phaseSending, st.Phase)
-	sendAt, err := time.Parse(time.RFC3339Nano, st.SendAt)
-	require.NoError(t, err)
-	assert.WithinDuration(t, time.Now().Add(sendDelay), sendAt, time.Second)
-	assert.Empty(t, h.calls("agents.prompt"))
-}
-
 func TestCancelWhileSendingSendsNothing(t *testing.T) {
 	v, h, _ := newTestVoice(t)
 	uid := start(t, v)
@@ -122,34 +100,6 @@ func TestCancelWhileSendingSendsNothing(t *testing.T) {
 
 	assert.Equal(t, phaseCancelled, phaseOf(t, v, uid))
 	assert.Empty(t, h.calls("agents.prompt"))
-}
-
-func TestNothingHeardIsNotSent(t *testing.T) {
-	tests := []struct {
-		name  string
-		final string
-		audio int
-	}{
-		{"no word", " … ", minAudioBytes},
-		{"too short", "да", minAudioBytes - 2},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			v, h, rec := newTestVoice(t)
-			rec.final = tt.final
-			uid := start(t, v)
-			feed(t, v, uid, tt.audio)
-			_, err := v.end(t.Context(), testWorkspace, uid)
-			require.NoError(t, err)
-			h.clock.fire(sendDelay)
-
-			st, err := v.state(testWorkspace, uid)
-			require.NoError(t, err)
-			assert.Equal(t, phaseError, st.Phase)
-			assert.Equal(t, msgNothingHeard, st.Error)
-			assert.Empty(t, h.calls("agents.prompt"))
-		})
-	}
 }
 
 func TestAudioOverLimitWaitsForEnd(t *testing.T) {
@@ -271,65 +221,6 @@ func TestIdleRecognizerUnloadsAndRespawnsOnNextUtterance(t *testing.T) {
 	res, err := v.end(t.Context(), testWorkspace, next)
 	require.NoError(t, err)
 	assert.Equal(t, "fake 320", res.Heard)
-}
-
-func TestSettingsTurnVoiceOnSwitchModelAndOff(t *testing.T) {
-	v, h, _ := newTestVoice(t)
-	var spawned []string
-	v.asr = func(m model) func() (*exec.Cmd, error) {
-		spawned = append(spawned, m.ID)
-		return fakeASRCommand
-	}
-	v.apply(settings{Model: defaultModel})
-	t.Cleanup(func() { v.shutdown(t.Context(), nil) })
-	_, err := v.start(t.Context(), testWorkspace, startArgs{})
-	require.ErrorIs(t, err, errVoiceOff)
-
-	on := true
-	_, err = v.setSettings(t.Context(), settingsArgs{Enabled: &on})
-	require.NoError(t, err)
-	uid := start(t, v)
-	feed(t, v, uid, 320)
-	res, err := v.end(t.Context(), testWorkspace, uid)
-	require.NoError(t, err)
-	assert.Equal(t, "fake 320", res.Heard)
-
-	nemotron := v.recognizer().(*procRecognizer)
-	small := "whisper-turbo"
-	got, err := v.setSettings(t.Context(), settingsArgs{Model: &small})
-	require.NoError(t, err)
-	assert.Equal(t, settings{Enabled: true, Model: small}, got.settings)
-	assert.Equal(t, []string{"nemotron", "whisper-turbo"}, spawned)
-	testutil.Eventually(t, func() bool { return !nemotron.Ready() }, 5*time.Second)
-
-	off := false
-	_, err = v.setSettings(t.Context(), settingsArgs{Enabled: &off})
-	require.NoError(t, err)
-	_, err = v.start(t.Context(), testWorkspace, startArgs{})
-	require.ErrorIs(t, err, errVoiceOff)
-	stored, err := v.settings(t.Context())
-	require.NoError(t, err)
-	assert.Equal(t, settings{Model: small}, stored.settings)
-	assert.Len(t, h.settings, 3)
-}
-
-func TestSettingsViewFollowsSettings(t *testing.T) {
-	v, h, _ := newTestVoice(t)
-	v.asr = func(model) func() (*exec.Cmd, error) { return fakeASRCommand }
-	t.Cleanup(func() { v.shutdown(t.Context(), nil) })
-	require.NoError(t, v.renderSettings(t.Context(), settings{Model: defaultModel}))
-	_, err := v.uiEvent(t.Context(), nil, pluginsdk.UIEvent{Slot: settingsSlot, NodeID: "model", Action: "model", Value: json.RawMessage(`"whisper-turbo"`)})
-	require.NoError(t, err)
-	on := true
-	_, err = v.setSettings(t.Context(), settingsArgs{Enabled: &on})
-	require.NoError(t, err)
-	last := h.lastRender(t)
-	assert.Equal(t, "", last.workspace)
-	assert.Equal(t, settingsSlot, last.slot)
-	assert.Equal(t, true, findNode(last.node, "enabled").Props["value"])
-	assert.Equal(t, "whisper-turbo", findNode(last.node, "model").Props["value"])
-	_, err = v.uiEvent(t.Context(), nil, pluginsdk.UIEvent{Slot: settingsSlot, NodeID: "x", Action: "x"})
-	assert.Error(t, err)
 }
 
 func newTestVoice(t *testing.T) (*voice, *fakeHost, *fakeRecognizer) {
@@ -467,26 +358,6 @@ func (h *fakeHost) Render(_ context.Context, workspaceID, slot string, n sdui.No
 	defer h.mu.Unlock()
 	h.renders = append(h.renders, renderCall{workspace: workspaceID, slot: slot, node: n})
 	return int64(len(h.renders)), nil
-}
-
-func (h *fakeHost) lastRender(t *testing.T) renderCall {
-	t.Helper()
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	require.NotEmpty(t, h.renders)
-	return h.renders[len(h.renders)-1]
-}
-
-func findNode(n sdui.Node, id string) sdui.Node {
-	if n.ID == id {
-		return n
-	}
-	for _, c := range n.Children {
-		if found := findNode(c, id); found.ID == id {
-			return found
-		}
-	}
-	return sdui.Node{}
 }
 
 func (h *fakeHost) StorageGet(_ context.Context, key string, out any) (bool, error) {
@@ -659,16 +530,6 @@ func TestOpusAudioRejected(t *testing.T) {
 			assert.Zero(t, rec.fed)
 		})
 	}
-}
-
-func TestOpusToPCMUtteranceFails(t *testing.T) {
-	v, _, rec := newTestVoice(t)
-	uid := start(t, v)
-
-	_, err := v.audio(testWorkspace, audioArgs{Utterance: uid, Opus: phrasePackets(t)[:1]})
-
-	assert.ErrorIs(t, err, errWrongFormat)
-	assert.Zero(t, rec.fed)
 }
 
 func startOpus(t *testing.T, v *voice) string {

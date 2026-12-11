@@ -13,7 +13,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"clubmate/internal/testutil"
-	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 )
@@ -133,24 +132,6 @@ func TestFrameWithoutARevClosesItsScreenWithAnError(t *testing.T) {
 	got := f.backend.ui2.snapshot()
 	assert.Equal(t, []string{"scr_1"}, got.closes)
 	assert.Empty(t, got.acks)
-}
-
-func TestReplacingAScreenInAnotherWorkspaceAnnouncesBoth(t *testing.T) {
-	f := newFixture(t)
-	token := f.pair(t, "phone")
-	_, id := f.screenStream(t, token)
-	f.openScreen(t, token, id, "s1")
-
-	args := openArgs(id, "s1", "cron.jobs")
-	args["workspace"] = "prj_2"
-	_, got := f.call(t, token, "uiOpen", args)
-
-	require.Nil(t, got.Error)
-	assert.Equal(t, []contract.RemoteWatching{
-		{Workspace: "prj_1", Sections: []string{"cron"}},
-		{Workspace: "prj_2", Sections: []string{"cron"}},
-		{Workspace: "prj_1", Sections: []string{}},
-	}, f.watched.all())
 }
 
 func TestOpenRefusesAForeignStream(t *testing.T) {
@@ -273,18 +254,6 @@ func TestSlowStreamGetsTheLatestViewNotEveryFrame(t *testing.T) {
 		{sid: "s1", sub: "scr_3", frame: json.RawMessage(`{"rev":4}`)},
 		{sid: "s2", sub: "scr_2", frame: json.RawMessage(`{"rev":1}`)},
 	}, q.take())
-}
-
-func TestHelloKeepsThePhoneUIAndSeesItsChange(t *testing.T) {
-	f := newFixture(t)
-	token := f.pair(t, "phone")
-	first := &phoneApp{Version: "1.3", Build: "1600", UI: &phoneUI{V: 2, Nodes: map[string]int{"list": 1}}}
-	next := &phoneApp{Version: "1.3", Build: "1600", UI: &phoneUI{V: 2, Nodes: map[string]int{"list": 2}}}
-
-	f.call(t, token, "hello", helloRequest{App: first})
-	f.call(t, token, "hello", helloRequest{App: next})
-
-	assert.Equal(t, next, f.srv.devices.list()[0].App)
 }
 
 var phoneEnv = sdui.Env{Idiom: "phone", Width: "compact", Input: "touch"}

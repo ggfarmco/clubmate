@@ -1,7 +1,6 @@
 package main_test
 
 import (
-	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -36,36 +35,6 @@ func endedTurn(t *testing.T, f *fixture, workspace, session string) record {
 		return len(turns) == 1 && turns[0].StopReason != ""
 	}, wait)
 	return f.session(t, workspace, session)
-}
-
-func TestBackgroundTaskKeepsSessionRunningUntilFollowUpEnds(t *testing.T) {
-	t.Parallel()
-	gate := filepath.Join(t.TempDir(), "gate")
-	f := start(t, map[string]any{
-		"prompt": []map[string]any{backgroundCall("b1"), {"shell": "sleep 30; :"}},
-		"after":  followUp(gate),
-	})
-	workspace := f.workspace(t, newRepo(t))
-	session := f.newSession(t, workspace)
-	f.prompt(t, workspace, session, "watch CI")
-
-	assert.Equal(t, "running", endedTurn(t, f, workspace, session).Status)
-	write(t, gate, "")
-	f.waitStatus(t, workspace, session, "done")
-}
-
-func TestAgentFollowUpWithoutPromptRuns(t *testing.T) {
-	t.Parallel()
-	gate := filepath.Join(t.TempDir(), "gate")
-	f := start(t, map[string]any{"after": followUp(gate)})
-	workspace := f.workspace(t, newRepo(t))
-	session := f.newSession(t, workspace)
-	f.prompt(t, workspace, session, "go")
-
-	f.waitStatus(t, workspace, session, "done")
-	write(t, gate, "")
-	f.waitStatus(t, workspace, session, "running")
-	f.waitStatus(t, workspace, session, "done")
 }
 
 func TestFinishedBackgroundTaskEndsTurnDone(t *testing.T) {

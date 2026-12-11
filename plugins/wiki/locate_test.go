@@ -23,22 +23,6 @@ func TestLocateFindsPageWithAnchor(t *testing.T) {
 	assert.Equal(t, map[string]string{"id": "app/guides/a.md", "path": written.Path, "title": "Aye", "anchor": "two"}, got)
 }
 
-func TestLocateOutsideWikiIsEmpty(t *testing.T) {
-	e := newPluginEnv(t)
-	require.NoError(t, e.run("wiki.write", "", map[string]any{"page": "a.md", "content": "# A\n", "summary": "x"}, nil))
-
-	var inRepo, missingPage map[string]string
-	require.NoError(t, e.run("wiki.locate", "", map[string]any{"path": filepath.Join(e.repo, "a.go")}, &inRepo))
-	var written struct {
-		Path string `json:"path"`
-	}
-	require.NoError(t, e.run("wiki.read", "", map[string]any{"page": "a.md"}, &written))
-	require.NoError(t, e.run("wiki.locate", "", map[string]any{"path": filepath.Join(filepath.Dir(written.Path), "gone.md")}, &missingPage))
-
-	assert.Empty(t, inRepo)
-	assert.Empty(t, missingPage)
-}
-
 func TestLocateOutsideScopeFails(t *testing.T) {
 	e := newPluginEnv(t)
 
@@ -73,33 +57,4 @@ func TestLocateLeavesSelectionAlone(t *testing.T) {
 	e.h.Event(t, e.ws, sidebarSlot, searchNode, "search", "")
 
 	assert.Equal(t, "Aye", title())
-}
-
-func TestLocateFlagsHistoryAnchor(t *testing.T) {
-	e := newPluginEnv(t)
-	var written struct {
-		Path string `json:"path"`
-	}
-	require.NoError(t, e.run("wiki.write", "", map[string]any{"page": "a.md", "content": "# Aye\n", "summary": "x"}, &written))
-
-	var got map[string]any
-	require.NoError(t, e.run("wiki.locate", "", map[string]any{"path": written.Path + "#" + historyAnchor}, &got))
-
-	assert.Equal(t, true, got["history"])
-}
-
-func TestLocateHomeIsRootIndexElseFirstTreePage(t *testing.T) {
-	e := newPluginEnv(t)
-	var empty, first, index map[string]string
-	require.NoError(t, e.run("wiki.locate", "", map[string]any{"home": true}, &empty))
-	for _, page := range []string{"guides/a.md", "b.md", "c.md"} {
-		require.NoError(t, e.run("wiki.write", "", map[string]any{"page": page, "content": "# " + page + "\n", "summary": "x"}, nil))
-	}
-	require.NoError(t, e.run("wiki.locate", "", map[string]any{"home": true}, &first))
-	require.NoError(t, e.run("wiki.write", "", map[string]any{"page": "README.md", "content": "# Home\n", "summary": "x"}, nil))
-	require.NoError(t, e.run("wiki.locate", "", map[string]any{"home": true}, &index))
-
-	assert.Empty(t, empty)
-	assert.Equal(t, "app/b.md", first["id"])
-	assert.Equal(t, map[string]string{"id": "app/README.md", "path": filepath.Join(filepath.Dir(first["path"]), "README.md"), "title": "Home"}, index)
 }

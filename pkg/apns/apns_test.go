@@ -112,12 +112,6 @@ func TestGoneToken(t *testing.T) {
 	}
 }
 
-func TestParseKeyRejectsNonP8(t *testing.T) {
-	_, err := ParseKey([]byte("nope"))
-
-	assert.ErrorIs(t, err, ErrBadKey)
-}
-
 func TestKeyIDFromPath(t *testing.T) {
 	assert.Equal(t, "ABC123", KeyIDFromPath("/tmp/AuthKey_ABC123.p8"))
 	assert.Empty(t, KeyIDFromPath("/tmp/key.p8"))

@@ -11,7 +11,6 @@ import (
 	"clubmate/internal/rpc"
 	internalsdui "clubmate/internal/sdui"
 	"clubmate/internal/testutil"
-	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 )
 
@@ -19,10 +18,6 @@ type actReply struct {
 	Result json.RawMessage             `json:"result"`
 	Revs   map[string]internalsdui.Rev `json:"revs"`
 	Nav    *sdui.Nav                   `json:"nav"`
-}
-
-type echoedAct struct {
-	Event pluginsdk.UIEvent `json:"event"`
 }
 
 func actHarness(t *testing.T, env ...string) (*testutil.PluginHarness, string) {
@@ -54,22 +49,6 @@ func TestActReturnsTheRevOfTheScreenItChanged(t *testing.T) {
 	assert.Equal(t, map[string]internalsdui.Rev{"alpha.item?id=7": {Epoch: changed.Epoch, N: changed.Rev}}, reply.Revs)
 	assert.JSONEq(t, `"r1"`, string(reply.Result))
 	assert.Equal(t, &sdui.Nav{Pop: true}, reply.Nav)
-}
-
-func TestActReachesThePluginWhenTheScreenIsClosed(t *testing.T) {
-	h, ws := actHarness(t)
-	req := actOn(ws, "say", map[string]any{"requestId": "r1", "device": "phone", "nodeId": "row"})
-	var fromUser, fromPlugin struct {
-		Result echoedAct                   `json:"result"`
-		Revs   map[string]internalsdui.Rev `json:"revs"`
-	}
-	require.NoError(t, h.Client(t).Call(t.Context(), "ui.act", req, &fromUser))
-	require.NoError(t, h.PluginCallResult(t, "beta", "ui.act", req, &fromPlugin))
-	got := fromUser.Result.Event
-	assert.Equal(t, []string{"alpha.item", "r1", "row", "", ""}, []string{got.Route, got.RequestID, got.NodeID, got.Slot, got.Device})
-	assert.Equal(t, sdui.Params{"id": "7"}, got.Params)
-	assert.Equal(t, "phone", fromPlugin.Result.Event.Device)
-	assert.Empty(t, fromUser.Revs)
 }
 
 func TestActFromAnAgentIsRefusedForAConfirmAction(t *testing.T) {

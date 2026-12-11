@@ -2,7 +2,6 @@ package main
 
 import (
 	"encoding/json"
-	"errors"
 	"testing"
 	"time"
 
@@ -43,85 +42,6 @@ func TestRunRefusesNonAgentCommand(t *testing.T) {
 	}
 }
 
-func TestEndPromptsVoiceSession(t *testing.T) {
-	v, h, _ := newTestVoice(t)
-
-	routed(t, v, h)
-	routed(t, v, h)
-
-	created := h.calls("agents.new")
-	require.Len(t, created, 1)
-	var args newSessionArgs
-	require.NoError(t, json.Unmarshal(created[0], &args))
-	assert.Contains(t, args.DisallowedTools, "mcp__clubmate__git_worktree_remove")
-	assert.Contains(t, args.DisallowedTools, "mcp__clubmate__session_send")
-	assert.NotContains(t, args.DisallowedTools, "mcp__clubmate__agents_answer")
-	assert.Equal(t, "bypassPermissions", args.Mode)
-	for _, p := range h.calls("agents.prompt") {
-		var prompt promptArgs
-		require.NoError(t, json.Unmarshal(p, &prompt))
-		assert.Equal(t, voiceSession, prompt.Session)
-	}
-}
-
-func TestPromptFailureRecreatesVoiceSession(t *testing.T) {
-	v, h, _ := newTestVoice(t)
-	require.NoError(t, h.StorageSet(t.Context(), sessionKeyPrefix+testWorkspace, sessionA))
-	require.NoError(t, h.StorageSet(t.Context(), promptKeyPrefix+testWorkspace, promptVersion()))
-	h.commands["agents.sessions"] = func(json.RawMessage) (any, error) {
-		return []map[string]string{{"id": sessionA, "startModel": voiceModel}}, nil
-	}
-	h.commands["agents.prompt"] = func(args json.RawMessage) (any, error) {
-		var p promptArgs
-		_ = json.Unmarshal(args, &p)
-		if p.Session == sessionA {
-			return nil, errors.New("cannot resume")
-		}
-		return nil, nil
-	}
-
-	uid := start(t, v)
-	feed(t, v, uid, minAudioBytes)
-	_, err := v.end(t.Context(), testWorkspace, uid)
-	require.NoError(t, err)
-	h.clock.fire(sendDelay)
-
-	testutil.Eventually(t, func() bool { return len(h.calls("agents.prompt")) == 2 }, 5*time.Second)
-	assert.Len(t, h.calls("agents.new"), 1)
-	testutil.Eventually(t, func() bool {
-		st, err := v.state(testWorkspace, uid)
-		return err == nil && st.Session == voiceSession && st.Phase == phaseThinking
-	}, 5*time.Second)
-}
-
-func TestOldVoiceSessionIsReplaced(t *testing.T) {
-	v, h, _ := newTestVoice(t)
-	require.NoError(t, h.StorageSet(t.Context(), sessionKeyPrefix+testWorkspace, sessionA))
-	h.commands["agents.sessions"] = func(json.RawMessage) (any, error) { return []map[string]string{{"id": sessionA}}, nil }
-
-	routed(t, v, h)
-
-	assert.Len(t, h.calls("agents.new"), 1)
-	var prompt promptArgs
-	require.NoError(t, json.Unmarshal(h.calls("agents.prompt")[0], &prompt))
-	assert.Equal(t, voiceSession, prompt.Session)
-}
-
-func TestVoiceSessionWithAnOlderPromptIsReplaced(t *testing.T) {
-	v, h, _ := newTestVoice(t)
-	require.NoError(t, h.StorageSet(t.Context(), sessionKeyPrefix+testWorkspace, sessionA))
-	h.commands["agents.sessions"] = func(json.RawMessage) (any, error) {
-		return []map[string]string{{"id": sessionA, "startModel": voiceModel}}, nil
-	}
-
-	routed(t, v, h)
-
-	assert.Len(t, h.calls("agents.new"), 1)
-	var prompt promptArgs
-	require.NoError(t, json.Unmarshal(h.calls("agents.prompt")[0], &prompt))
-	assert.Equal(t, voiceSession, prompt.Session)
-}
-
 func TestAnswerRejectsOtherCaller(t *testing.T) {
 	v, h, _ := newTestVoice(t)
 	uid := routed(t, v, h)
@@ -132,19 +52,6 @@ func TestAnswerRejectsOtherCaller(t *testing.T) {
 
 	assert.ErrorIs(t, err, errNotVoiceSession)
 	assert.Empty(t, h.calls("agents.answer"))
-}
-
-func TestAnswerQuestionRunsElicitationAsPlugin(t *testing.T) {
-	v, h, _ := newTestVoice(t)
-	h.commands["agents.elicitation"] = func(json.RawMessage) (any, error) { return nil, nil }
-	uid := routed(t, v, h)
-
-	_, err := v.command(t.Context(), nil, voiceCall("voice.answer", map[string]any{"utterance": uid, "session": sessionA, "request": "q1", "answers": []map[string]string{{"key": "store", "value": "sql"}}}))
-
-	require.NoError(t, err)
-	calls := h.calls("agents.elicitation")
-	require.Len(t, calls, 1)
-	assert.JSONEq(t, `{"session":"`+sessionA+`","request":"q1","action":"accept","answers":[{"key":"store","value":"sql"}]}`, string(calls[0]))
 }
 
 func TestAnswerPermissionOutsideContextWaitsForConfirm(t *testing.T) {

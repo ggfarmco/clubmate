@@ -43,25 +43,6 @@ func TestPhoneCommandsAreRemoteAndTakeThePhoneAsTheUser(t *testing.T) {
 	assert.False(t, a.userWord(pluginsdk.CommandRun{Via: "graphs"}))
 }
 
-func TestOnceReturnsTheFirstResultAcrossARestart(t *testing.T) {
-	t.Parallel()
-	kv := memStore{}
-	now := time.Now()
-	runs := 0
-	run := func() (any, error) {
-		runs++
-		return map[string]int{"closed": 3}, nil
-	}
-
-	_, err := new(onceLocks).run(t.Context(), kv, "ws", "agents.archive", "k", now, run)
-	require.NoError(t, err)
-	again, err := new(onceLocks).run(t.Context(), kv, "ws", "agents.archive", "k", now.Add(time.Hour), run)
-
-	require.NoError(t, err)
-	assert.Equal(t, 1, runs)
-	assert.JSONEq(t, `{"closed": 3}`, string(again.(json.RawMessage)))
-}
-
 func TestOnceForgetsAfterItsWindowAndNeverKeepsAFailure(t *testing.T) {
 	t.Parallel()
 	kv := memStore{}

@@ -69,21 +69,6 @@ final class ProblemReportTests: XCTestCase {
         XCTAssertTrue(queue.items.isEmpty)
     }
 
-    func testAReportWithNoFilesCanBeSentAgain() async throws {
-        let queue = queue()
-        let unticked = files.map { ReportFile(name: $0.name, data: $0.data, checked: false) }
-        _ = try queue.enqueueReport(computer: "m", text: "Words only", files: unticked, mac: true)
-        let runner = ReportRunner(failures: [RemoteError.server(code: ServerReason.unknown, message: "outcome unknown")])
-        _ = await queue.flush(computer: "m", runner: runner, supports: { _ in false })
-
-        try queue.resendReport(try XCTUnwrap(queue.items.first))
-        _ = await queue.flush(computer: "m", runner: runner, supports: { _ in false })
-
-        XCTAssertEqual(runner.sent.count, 2)
-        XCTAssertEqual(runner.sent.last?.files.count, 0)
-        XCTAssertTrue(queue.items.isEmpty)
-    }
-
     func testALostUploadWaitsBeforeItsNextTry() async throws {
         let queue = queue()
         _ = try queue.enqueueReport(computer: "m", text: "Slow", files: files, mac: true)

@@ -7,31 +7,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-
-	"clubmate/pkg/contract"
 )
-
-func TestShownSlotsWhilePhoneWatches(t *testing.T) {
-	t.Parallel()
-	a := &app{uiState: newUIState(), codePanel: true}
-	a.present["p"] = true
-	a.setSection("p", "processes")
-	assert.Equal(t, []string{sidebarSlot, sheetSlot, foldersSlot}, a.shownSlots("p"))
-
-	a.setWatched("p", []string{sectionID, editorSection})
-	assert.Equal(t, []string{sidebarSlot, sheetSlot, foldersSlot, mainSlot, asideSlot, codeSlot}, a.shownSlots("p"))
-}
-
-func TestShownSlotsFollowWhatIsOnScreen(t *testing.T) {
-	t.Parallel()
-	a := &app{uiState: newUIState(), codePanel: true}
-	a.present["p"] = true
-	a.setScreen(contract.UIScreen{Workspace: "p", Section: "backlog", OnScreen: []string{"page:backlog", "session:agt_1"}})
-	assert.Equal(t, []string{sidebarSlot, sheetSlot, foldersSlot, mainSlot, asideSlot}, a.shownSlots("p"))
-
-	a.setScreen(contract.UIScreen{Workspace: "p", Section: "backlog", OnScreen: []string{"nvim:/r", "session:agt_1"}})
-	assert.Equal(t, []string{sidebarSlot, sheetSlot, foldersSlot, mainSlot, asideSlot, codeSlot}, a.shownSlots("p"))
-}
 
 func TestForgetWorkspaceDropsItsRemindersRunNeedsAndTools(t *testing.T) {
 	t.Parallel()

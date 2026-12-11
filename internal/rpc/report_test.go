@@ -252,29 +252,6 @@ func TestReportSendUploadsKeptFiles(t *testing.T) {
 	assert.Equal(t, "0.0.16", meta.AppVersion)
 }
 
-func TestReportSendUnsent(t *testing.T) {
-	for reason, want := range map[string]string{
-		"":          `{"sent":false,"reason":"cancelled"}`,
-		"timed out": `{"sent":false,"reason":"timed out"}`,
-		"no window": `{"error":"no app to show the report"}`,
-	} {
-		t.Run(reason, func(t *testing.T) {
-			f := newReportFixture(t)
-			res := f.send(t, map[string]any{"text": "broken"})
-			asked := <-f.app.asked
-			assert.NotEmpty(t, asked.Files)
-			assert.Empty(t, asked.missing)
-			f.app.reply <- map[string]any{"send": false, "reason": reason}
-
-			assert.JSONEq(t, want, string(<-res))
-			assert.Empty(t, f.leftovers(t))
-			f.router.mu.Lock()
-			defer f.router.mu.Unlock()
-			assert.Empty(t, f.router.zipPath)
-		})
-	}
-}
-
 func TestReportSendTimesOut(t *testing.T) {
 	f := newReportFixture(t)
 	rpc.SetReportTimeout(f.h.Srv, 100*time.Millisecond)

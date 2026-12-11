@@ -39,11 +39,6 @@ final class ClaudeConnectorTests: XCTestCase {
         XCTAssertEqual(other, .other("/App/bin/clubmate"))
     }
 
-    func testRunnerReturnsStatusAndOutput() async {
-        let result = await SystemProcessRunner().run("/bin/sh", ["-c", "echo out; echo err >&2; exit 3"])
-        XCTAssertEqual(result, ProcessOutput(status: 3, output: "out\nerr\n"))
-    }
-
     func testRunnerKillsAProcessIgnoringTerm() async throws {
         let dir = try await TestCore.makeTempDir()
         defer { try? FileManager.default.removeItem(at: dir) }

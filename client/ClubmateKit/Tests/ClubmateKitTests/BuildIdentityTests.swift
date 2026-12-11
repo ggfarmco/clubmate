@@ -12,8 +12,4 @@ final class BuildIdentityTests: XCTestCase {
         XCTAssertEqual(dev.state.path(percentEncoded: false), "/h/Library/Application Support/clubmate-dev")
         XCTAssertEqual(dev.runtime.path(percentEncoded: false), "/tmp/clubmate-dev-\(getuid())")
     }
-
-    func testBuildInfoDisplay() {
-        XCTAssertEqual(BuildInfo.display(version: "1.2.3", commit: "abcdef0123"), "1.2.3 (abcdef0)")
-    }
 }

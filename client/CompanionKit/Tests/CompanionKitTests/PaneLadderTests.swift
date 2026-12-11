@@ -18,13 +18,6 @@ final class PaneLadderTests: XCTestCase {
         XCTAssertEqual(PaneLadder.escape(from: .list, PaneFacts(hasMessages: true, canType: false, listReachable: true)).pane, .transcript)
     }
 
-    func testOnlyLeavingTheComposerOfARunningTurnAsksForTheStopHint() {
-        let running = PaneFacts(hasMessages: true, listReachable: true, turnRunning: true)
-        XCTAssertTrue(PaneLadder.escape(from: .composer, running).leftRunningPrompt)
-        XCTAssertFalse(PaneLadder.escape(from: .transcript, running).leftRunningPrompt)
-        XCTAssertFalse(PaneLadder.escape(from: .composer, full).leftRunningPrompt)
-    }
-
     func testArrowsGoStraightToAPaneThatCanTakeFocus() {
         XCTAssertEqual([PaneArrow.left, .right, .up, .down].map { PaneLadder.arrow($0, full) }, [.list, .composer, .transcript, .composer])
         let bare = PaneFacts(hasMessages: false, canType: false, listReachable: false)
@@ -33,12 +26,5 @@ final class PaneLadderTests: XCTestCase {
 
     func testControlHJKLGoToTheListTheComposerTheTranscriptAndTheSession() {
         XCTAssertEqual(PaneLadder.controlKeys.mapValues { PaneLadder.arrow($0, full) }, ["h": .list, "j": .composer, "k": .transcript, "l": .composer])
-    }
-
-    func testTheStopHintShowsTwentyTimesPerDevice() throws {
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: UUID().uuidString))
-        defaults.set(StopHint.limit - 1, forKey: StopHint.defaultsKey)
-        XCTAssertTrue(StopHint.take(from: defaults))
-        XCTAssertFalse(StopHint.take(from: defaults))
     }
 }

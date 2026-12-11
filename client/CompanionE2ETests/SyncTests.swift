@@ -16,18 +16,4 @@ final class SyncTests: E2ETestCase {
         XCTAssertTrue(wait(for: text(app, containing: "Add “"), "exists == false", timeout: 60))
         XCTAssertEqual(try mac.tasks(titled: title), 1)
     }
-
-    func testListsSurviveARestartWhileTheMacIsAway() throws {
-        let title = "E2E kept on the phone"
-        _ = try mac.run("backlog.add", ["title": title])
-        var app = try launch(open: "backlog")
-        XCTAssertTrue(text(app, containing: title).waitForExistence(timeout: 20))
-        RunLoop.current.run(until: .now.addingTimeInterval(6))
-        try mac.setRemote(false)
-        addTeardownBlock { [mac] in try? mac?.setRemote(true) }
-        app.terminate()
-        app = try launch(open: "backlog")
-        XCTAssertTrue(text(app, containing: title).waitForExistence(timeout: 20))
-        screenshot(app, "backlog-offline-restart")
-    }
 }

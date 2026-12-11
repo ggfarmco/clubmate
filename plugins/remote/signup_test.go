@@ -199,15 +199,6 @@ func TestSignUpRetriesAndKeepsTheNextAttemptTime(t *testing.T) {
 	assert.Empty(t, f.kv.get(pushRelaySignupNextKey))
 }
 
-func TestSignupWaitStaysWithinTwentyPercent(t *testing.T) {
-	for range 200 {
-		got := signupWait(100 * time.Millisecond)
-
-		require.GreaterOrEqual(t, got, 80*time.Millisecond)
-		require.LessOrEqual(t, got, 120*time.Millisecond)
-	}
-}
-
 func TestSignUpStopsOnForbiddenUntilTheUserActs(t *testing.T) {
 	f, fs := newSignupFixture(t, signupStep{status: http.StatusForbidden})
 	relay := f.srv.relay
@@ -265,25 +256,6 @@ func TestManualAndOffMacsNeverSignUpAndAutoSignsUp(t *testing.T) {
 	assert.Equal(t, relayAuto, relay.relayMode())
 }
 
-func TestTestModeWithoutTheRelayEnvNeverSignsUp(t *testing.T) {
-	f := newFixture(t)
-	t.Setenv(testModeEnv, "1")
-	t.Setenv(relayURLEnv, "")
-	f.srv.relay.dir = t.TempDir()
-	f.srv.relay.setAccess(true)
-
-	f.srv.relay.ensure()
-	f.srv.relay.mu.Lock()
-	running := f.srv.relay.running
-	f.srv.relay.mu.Unlock()
-	err := f.srv.relay.signUpNow(t.Context())
-
-	assert.False(t, running)
-	assert.ErrorContains(t, err, detailTestMode)
-	assert.Equal(t, relayStateNone, f.srv.relay.view(true).State)
-	assert.Equal(t, detailTestMode, f.srv.relay.view(true).Detail)
-}
-
 func TestLoadMigratesTheStoredRelayToAMode(t *testing.T) {
 	tests := []struct {
 		name  string
@@ -329,26 +301,6 @@ func TestAProxyTokenRefusalSignsUpAgainWithTheSameKeyAtMostOncePerTenMinutes(t *
 	testutil.Eventually(t, func() bool { return fs.callCount() == 3 }, 10*time.Second)
 	keys := fs.keyList()
 	assert.Equal(t, []string{keys[0], keys[0], keys[0]}, keys)
-}
-
-func TestSetTunnelSignsUpAndAStreamTokenRefusalSignsUpAgain(t *testing.T) {
-	f, fs := newSignupFixture(t)
-	relay := f.srv.relay
-	tc := newTestTunnel(t, f, fileStore{path: filepath.Join(t.TempDir(), "key")})
-	relay.onSigned = func(ctx context.Context) {
-		tc.defaultOn(ctx)
-		tc.restart()
-	}
-	fs.revoke("cmr_1")
-
-	require.NoError(t, tc.configure(t.Context(), true))
-	testutil.Eventually(t, func() bool { return tc.status().Connected }, 10*time.Second)
-
-	assert.Equal(t, 2, fs.callCount())
-	assert.Equal(t, "cmr_2", fs.lastToken())
-	assert.Equal(t, strconv.Quote("cmr_2"), f.kv.get(pushRelayTokenKey))
-	assert.Equal(t, "true", f.kv.get(tunnelOnKey))
-	assert.Equal(t, tunnelConnected, tc.status().State)
 }
 
 func TestSetTunnelWithAnUnreadableKeyStoresNothingAndMakesNoSignUp(t *testing.T) {

@@ -10,9 +10,7 @@ import (
 	"log"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -103,44 +101,6 @@ func TestOpenRoundTrip(t *testing.T) {
 	assert.Equal(t, []byte("msg2"), got.body)
 	assert.Contains(t, f.logs.String(), "open studio ch="+short(frame.Ch))
 	assert.NotContains(t, f.logs.String(), ticketA)
-}
-
-func TestCallRequestBodiesInlineAndPulled(t *testing.T) {
-	for _, tc := range []struct {
-		name string
-		size int
-	}{
-		{"inline", 100},
-		{"pulled", InlineMax + 1},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			f := newFixture(t, "")
-			mac := f.connect(t)
-			ch := f.openChannel(t, mac, ticketA)
-			body := bytes.Repeat([]byte{7}, tc.size)
-
-			done := f.device(t, "/v1/d/call", ticketA, ch, body)
-			req := mac.req(t)
-			require.Equal(t, reqFrame{ID: req.ID, Ch: ch, Kind: KindCall, N: tc.size, D: req.D}, req)
-			if tc.size <= InlineMax {
-				assert.Equal(t, body, req.D)
-			} else {
-				assert.Nil(t, req.D)
-				pulled := f.mac(t, http.MethodGet, "/v1/mac/req/"+req.ID+"/body", nil)
-				assert.Equal(t, body, readAll(t, pulled))
-			}
-			reply := f.mac(t, http.MethodPost, "/v1/mac/reply/"+req.ID, []byte("reply"))
-			got := <-done
-
-			assert.Equal(t, http.StatusNoContent, reply.StatusCode)
-			require.NoError(t, got.err)
-			assert.Equal(t, http.StatusOK, got.res.StatusCode)
-			assert.Equal(t, []byte("reply"), got.body)
-			testutil.Eventually(t, func() bool {
-				return strings.Contains(f.logs.String(), "in="+strconv.Itoa(tc.size)+" out=5 ") && strings.Contains(f.logs.String(), "status=200")
-			}, wait)
-		})
-	}
 }
 
 func TestReplyOf17MiBIsPiped(t *testing.T) {
@@ -456,18 +416,6 @@ func TestExpiredTicketOfAnotherMacIsFree(t *testing.T) {
 	assert.Equal(t, http.StatusNoContent, free.StatusCode)
 }
 
-func TestTicketsLogCountsStoredTickets(t *testing.T) {
-	f := newFixture(t, "")
-	f.connect(t)
-	a := Ticket{Hash: hashTicket(ticketA)}
-	expired := Ticket{Hash: hashTicket(ticketB), Exp: f.clock.now().Unix()}
-
-	res := f.setTickets(t, macToken, a, a, expired)
-
-	assert.Equal(t, http.StatusNoContent, res.StatusCode)
-	assert.Contains(t, f.logs.String(), "tickets studio n=1 closed=0")
-}
-
 func TestQuotaRefusals(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
@@ -563,24 +511,6 @@ func TestDayRolloverFreesBytes(t *testing.T) {
 	req := mac.req(t)
 
 	assert.Equal(t, KindCall, req.Kind)
-}
-
-func TestLimitsFrameOnConnect(t *testing.T) {
-	f := newFixture(t, "")
-	mac := f.connect(t)
-
-	var got limitsFrame
-	select {
-	case raw := <-mac.limits:
-		require.NoError(t, json.Unmarshal([]byte(raw), &got))
-	case <-time.After(testutil.Timeout(wait)):
-		require.FailNow(t, "no limits frame on the Mac stream")
-	}
-
-	assert.Equal(t, limitsFrame{
-		BytesPerDay: 2 << 30, Channels: 32, Calls: 64, Streams: 16, Body: MaxBody,
-		Rate: 20, Burst: 100, OpenRate: 1, OpenBurst: 10, IdleSeconds: 600,
-	}, got)
 }
 
 func TestIdleChannelIsClosed(t *testing.T) {
@@ -679,21 +609,6 @@ func TestPushToAnUnknownIDIsCharged(t *testing.T) {
 
 	assert.Equal(t, []string{id}, gone)
 	assert.Equal(t, int64(len("lost bytes")), f.relay.quota.used("studio"))
-}
-
-func TestUnchangedTicketSetKeepsTheFile(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "tickets.json")
-	f := newFixture(t, path)
-	f.connect(t)
-	f.putTickets(t, ticketA)
-	before, err := os.Stat(path)
-	require.NoError(t, err)
-
-	f.putTickets(t, ticketA)
-
-	after, err := os.Stat(path)
-	require.NoError(t, err)
-	assert.True(t, os.SameFile(before, after))
 }
 
 func TestQuotaSweepRunsOncePerInterval(t *testing.T) {

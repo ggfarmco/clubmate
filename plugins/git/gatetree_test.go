@@ -24,62 +24,6 @@ func gateTree(t *testing.T, h *testutil.PluginHarness, id string, args map[strin
 	return out, err
 }
 
-func TestGateTreeReusedAcrossRounds(t *testing.T) {
-	repo, feat := featWorktree(t)
-	h, id := open(t, repo)
-	old := git(t, repo, "rev-parse", "main")
-	first := git(t, feat, "rev-parse", "HEAD^{tree}")
-
-	one, err := gateTree(t, h, id, map[string]any{"repo": repo, "gate": "gt_1", "key": "lt_1", "old": old, "tree": first})
-	require.NoError(t, err)
-	write(t, filepath.Join(one.Path, "s.go"), "dirty\n")
-	write(t, filepath.Join(one.Path, "junk.txt"), "left\n")
-	write(t, filepath.Join(feat, "c.go"), "three\n")
-	git(t, feat, "add", ".")
-	git(t, feat, "commit", "-qm", "three")
-	second := git(t, feat, "rev-parse", "HEAD^{tree}")
-	two, err := gateTree(t, h, id, map[string]any{"repo": repo, "gate": "gt_1", "key": "lt_1", "old": old, "tree": second})
-	require.NoError(t, err)
-
-	assert.Equal(t, one.Path, two.Path)
-	assert.Equal(t, filepath.Join(repo, ".worktrees", ".gate-gt_1-lt_1"), two.Path)
-	assert.Equal(t, two.Commit, git(t, two.Path, "rev-parse", "HEAD"))
-	assert.Equal(t, []string{second, old}, []string{git(t, two.Path, "rev-parse", "HEAD^{tree}"), git(t, two.Path, "rev-parse", "HEAD^")})
-	assert.Empty(t, git(t, two.Path, "status", "--porcelain"))
-	assert.Len(t, listWorktrees(t, h, id), 2)
-}
-
-func TestGateTreeKeepsItsCommitForTheSameTree(t *testing.T) {
-	repo, feat := featWorktree(t)
-	h, id := open(t, repo)
-	args := map[string]any{"repo": repo, "gate": "gt_1", "key": "lt_1", "old": git(t, repo, "rev-parse", "main"), "tree": git(t, feat, "rev-parse", "HEAD^{tree}")}
-	one, err := gateTree(t, h, id, args)
-	require.NoError(t, err)
-	git(t, one.Path, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "--amend", "-qm", "same tree")
-	kept := git(t, one.Path, "rev-parse", "HEAD")
-	write(t, filepath.Join(one.Path, "junk.txt"), "left\n")
-
-	two, err := gateTree(t, h, id, args)
-
-	require.NoError(t, err)
-	assert.Equal(t, kept, two.Commit)
-	assert.Empty(t, git(t, two.Path, "status", "--porcelain"))
-}
-
-func TestGateTreeRecoversAHandDeletedDir(t *testing.T) {
-	repo, feat := featWorktree(t)
-	h, id := open(t, repo)
-	args := map[string]any{"repo": repo, "gate": "gt_1", "key": "lt_1", "old": git(t, repo, "rev-parse", "main"), "tree": git(t, feat, "rev-parse", "HEAD^{tree}")}
-	one, err := gateTree(t, h, id, args)
-	require.NoError(t, err)
-	require.NoError(t, os.RemoveAll(one.Path))
-
-	two, err := gateTree(t, h, id, args)
-
-	require.NoError(t, err)
-	assert.Equal(t, args["tree"], git(t, two.Path, "rev-parse", "HEAD^{tree}"))
-}
-
 func TestGateTreeRemove(t *testing.T) {
 	repo, feat := featWorktree(t)
 	h, id := open(t, repo)

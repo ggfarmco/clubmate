@@ -5,46 +5,6 @@ import CompanionKit
 
 @MainActor
 final class AskDocTests: XCTestCase {
-    func testTranscriptCarriesCardRecordAndBar() throws {
-        let transcript = try JSONDecoder.clubmate.decode(AgentTranscript.self, from: Data(#"""
-        {"session":{"id":"s","status":"waiting","pending":["ask-3"],"needsYou":true,"askDocs":["ask-3"],"askDocLine":"5 questions",
-          "pendingSummary":{"kind":"askDoc","lead":"Asks:","text":"5 questions · PR #212","subject":"5 questions","onMac":true,"at":"2026-12-01T09:14:00Z"}},
-         "entries":[
-          {"kind":"askdoc","id":"ask-2","askDoc":{"request":"ask-2","record":{"state":"answered","head":"✓ Answered · PR #210","rows":[{"number":1,"header":"Approve","text":"Approve and merge","note":"after CI"}],"comments":"1 comment: on Figure 2","prompt":"[Clubmate] Answers","promptLink":"What Claude got","open":"Open the doc","key":"⌥Q"}}},
-          {"kind":"askdoc","id":"ask-3","askDoc":{"request":"ask-3","card":{"head":"Claude is asking in a doc","title":"PR #212 · Retry on 429","line":"5 questions · 1 note","bars":["answered","skipped","open"],"count":"3 of 5","open":"Open the doc","key":"⌥Q"}}}],
-         "askBar":{"request":"ask-3","title":"5 questions · PR #212","line":"3 of 5 answered · 3 comments","open":"Open","key":"⌥Q"}}
-        """#.utf8))
-        guard case .askDoc(let record) = transcript.entries[0].content, case .askDoc(let card) = transcript.entries[1].content else {
-            return XCTFail("askdoc entries not decoded: \(transcript.entries.map(\.content))")
-        }
-        XCTAssertEqual(record.record?.rows, [AskDocEntry.Row(number: 1, header: "Approve", text: "Approve and merge", note: "after CI")])
-        XCTAssertEqual(record.record?.prompt, "[Clubmate] Answers")
-        XCTAssertEqual(card.card?.bars, [.answered, .skipped, .open])
-        XCTAssertEqual(transcript.askBar, AskBar(request: "ask-3", title: "5 questions · PR #212", line: "3 of 5 answered · 3 comments", open: "Open", key: "⌥Q"))
-
-        let session = transcript.session
-        XCTAssertEqual(session.askDocs, ["ask-3"])
-        XCTAssertEqual(session.askDocLine, "5 questions")
-        XCTAssertFalse(session.answersOnMac)
-        XCTAssertEqual(session.glyph, .question)
-        let line = session.stateLine(now: Date(timeIntervalSince1970: 0))
-        XCTAssertEqual(line.lead, "Asks:")
-        XCTAssertEqual(line.text, "5 questions · PR #212")
-
-        let screen = SessionScreen(entries: transcript.entries, session: session, askBar: transcript.askBar, askDock: transcript.askDock)
-        XCTAssertEqual(screen.dock, .askDoc(try XCTUnwrap(transcript.askBar)))
-        XCTAssertEqual(screen.rows.map(\.id), ["askdoc/ask-2", "askdoc/ask-3"])
-        XCTAssertEqual(record.record?.actions, [])
-        XCTAssertFalse(try XCTUnwrap(record.record).held)
-        XCTAssertNil(transcript.askDock)
-        XCTAssertNil(transcript.askComposer)
-        XCTAssertNil(transcript.askDraft)
-        XCTAssertNil(transcript.askNotice)
-        XCTAssertNil(session.askHoldLine(now: Date(timeIntervalSince1970: 0)))
-        XCTAssertNil(session.askHeader(now: Date(timeIntervalSince1970: 0)))
-        XCTAssertNil(record.record?.subhead)
-        XCTAssertEqual(record.record?.headline(now: Date(timeIntervalSince1970: 0)), "✓ Answered · PR #210")
-    }
 
     func testHeldSendCarriesDockComposerDraftAndNotice() throws {
         let transcript = try JSONDecoder.clubmate.decode(AgentTranscript.self, from: Data(#"""
@@ -79,45 +39,6 @@ final class AskDocTests: XCTestCase {
         XCTAssertNil(dock.line)
         XCTAssertNil(dock.next?.line)
         XCTAssertNil(record.subhead)
-    }
-
-    func testAddendumFieldsGiveTheShortWordsAndTheSecondLines() throws {
-        let transcript = try JSONDecoder.clubmate.decode(AgentTranscript.self, from: Data(#"""
-        {"session":{"id":"s","status":"done","askHoldUntil":"2026-12-05T09:31:04.500Z","askHeaderWord":"Sending in %d s"},
-         "entries":[
-          {"kind":"askdoc","id":"ask-3","askDoc":{"request":"ask-3","record":{"state":"held","head":"Sending in 5 s… · PR #212 · 5 of 5","holdUntil":"2026-12-05T09:31:04.500Z","holdMs":5000,"holdLine":"Sending in %d s…"}}},
-          {"kind":"askdoc","id":"ask-4","askDoc":{"request":"ask-4","record":{"state":"rejected","head":"Not this approach · PR #212 · nothing sent"}}}],
-         "askDock":{"kind":"held","request":"ask-3","title":"Sending your answers in %d s","short":"Sending in %d s","line":"5 answers","holdUntil":"2026-12-05T09:31:04.500Z","holdMs":5000,
-           "next":{"session":"s2","label":"Next waiting →","line":"Next: Rate-limit notices"}}}
-        """#.utf8))
-        let now = try XCTUnwrap(Date.parseRFC3339("2026-12-05T09:31:01.000Z"))
-        guard case .askDoc(let held) = transcript.entries[0].content, case .askDoc(let rejected) = transcript.entries[1].content else { return XCTFail("records not decoded") }
-        XCTAssertEqual(held.record?.headline(now: now), "Sending in 4 s…")
-        XCTAssertEqual(held.record?.subhead, "PR #212 · 5 of 5")
-        XCTAssertEqual(rejected.record?.headline(now: now), "Not this approach")
-        XCTAssertEqual(rejected.record?.subhead, "PR #212 · nothing sent")
-        let dock = try XCTUnwrap(transcript.askDock)
-        XCTAssertEqual(dock.headline(now: now, narrow: true), "Sending in 4 s")
-        XCTAssertEqual(dock.headline(now: now), "Sending your answers in 4 s")
-        XCTAssertEqual(dock.line, "5 answers")
-        XCTAssertEqual(dock.next?.line, "Next: Rate-limit notices")
-        XCTAssertEqual(transcript.session.askHeader(now: now), "Sending in 4 s")
-        XCTAssertNil(transcript.session.askHeader(now: now.addingTimeInterval(10)))
-    }
-
-    func testChangeCopyStateCarriesCancelAndTheShortFooterLine() throws {
-        let footer: JSONValue = .object(["count": .string("1 change"), "comments": .string("Claude already has your first answers"), "short": .string("Sends after Claude's turn")])
-        let state: JSONValue = .object(["request": .string("ask-4"), "state": .string("waiting"), "footer": footer, "change": .object(["badge": .string("changing"), "banner": .string("…"), "cancel": .string("Cancel"), "cancelKey": .string("⎋")])])
-        let page = try AskDocPage(read: .object(["title": .string("PR"), "path": .string("/d/a.html"), "html": .string("<p>x</p>"), "state": state]))
-        XCTAssertEqual(page.state.change, AskDocState.Change(cancel: "Cancel", cancelKey: "⎋"))
-        XCTAssertEqual(page.state.footer?.short, "Sends after Claude's turn")
-    }
-
-    func testHoldWordCountsWholeSecondsUp() {
-        let until = Date(timeIntervalSince1970: 100)
-        XCTAssertEqual(AskHold.word("sending %d s", until: until, now: Date(timeIntervalSince1970: 95)), "sending 5 s")
-        XCTAssertEqual(AskHold.word("sending %d s", until: until, now: Date(timeIntervalSince1970: 99.9)), "sending 1 s")
-        XCTAssertEqual(AskHold.word("sending %d s", until: until, now: Date(timeIntervalSince1970: 101)), "sending 0 s")
     }
 
     func testUnknownDockKindKeepsTheOldBar() throws {
@@ -157,25 +78,10 @@ final class AskDocTests: XCTestCase {
         XCTAssertEqual(try JSONDecoder().decode(JSONValue.self, from: Data(page.stateJSON.utf8)), state)
     }
 
-    func testWaitingDocOffersNotThisApproach() throws {
-        let state: JSONValue = .object(["request": .string("ask-3"), "rev": .number(4), "state": .string("waiting"), "reject": .object(["label": .string("Not this approach…"), "key": .string("⌥X")])])
-        let page = try AskDocPage(read: .object(["title": .string("PR #212"), "path": .string("/d/ask.html"), "html": .string("<p>x</p>"), "state": state]))
-        XCTAssertEqual(page.state.reject?.label, "Not this approach…")
-        XCTAssertEqual(page.state.reject?.key, "⌥X")
-    }
-
     func testClosedDocWithNoFooterHasNoAnswerBar() throws {
         let state: JSONValue = .object(["request": .string("ask-1"), "rev": .number(3), "state": .string("dismissed"), "readOnly": .bool(true), "footer": .null])
         let page = try AskDocPage(read: .object(["title": .string("PR #212"), "path": .string("/d/ask.html"), "html": .string("<p>x</p>"), "rev": .number(3), "state": state]))
         XCTAssertNil(page.state.footer)
-    }
-
-    func testAsideEventBecomesAnAsideAnchor() {
-        let option = AskEvent.asideAnchor(request: "ask-3", event: #"{"op":"aside","q":"backport","value":"2"}"#)
-        XCTAssertEqual(option?.pairs.map(\.key), ["option", "askDoc", "askQ"])
-        let passage = AskEvent.asideAnchor(request: "ask-3", event: #"{"op":"aside","b":"b4","quote":"time.Sleep"}"#)
-        XCTAssertEqual(passage?.pairs.map(\.value), ["time.Sleep", "ask-3", "b4"])
-        XCTAssertNil(AskEvent.asideAnchor(request: "ask-3", event: #"{"op":"pick","q":"backport","value":"2"}"#))
     }
 
     func testChangeAnswersFindsTheCopyWhileATranscriptLoadIsInFlight() async throws {

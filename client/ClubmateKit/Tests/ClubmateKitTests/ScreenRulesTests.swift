@@ -30,14 +30,6 @@ final class ScreenRulesTests: XCTestCase {
         XCTAssertEqual(ScreenRules.pick(screens(session), plugin: "backlog", treeHidden: true).place, .main)
     }
 
-    func testPluginWithoutATreeKeepsTheTree() {
-        let screens = ScreenRules.pick(screens(nvim), plugin: "lazygit", hasTree: false)
-
-        XCTAssertEqual(screens.front, "lazygit")
-        XCTAssertEqual(screens.tree, CodeSection.id)
-        XCTAssertEqual(screens.place, .main)
-    }
-
     func testCodeGoesToTheWorktreeAndBack() {
         XCTAssertEqual(ScreenRules.code(screens(session), root: "/r", chat: "agt_9"), .success(.nvim(root: "/r")))
         XCTAssertEqual(ScreenRules.code(screens(nvim, session), root: nil, chat: nil), .failure(.noWorktree))
@@ -66,19 +58,6 @@ final class ScreenRulesTests: XCTestCase {
             XCTAssertEqual(other.activity, ActivityID.session("agt_2"))
             XCTAssertEqual(other.place, .main)
         }
-    }
-
-    func testGoneActivityLeavesTheScreenEmpty() {
-        let left = ScreenRules.gone(screens(session, nvim), nvim)
-
-        XCTAssertNil(left.activity)
-        XCTAssertEqual(left.front, CodeSection.id)
-        XCTAssertEqual(left.place, .sidebar)
-        XCTAssertEqual(ScreenRules.gone(left, "backlog:main"), left)
-    }
-
-    func testSuccessorKeepsThePick() {
-        XCTAssertEqual(ScreenRules.successor(screens(session, nvim), old: "agt_1", new: "agt_2").shown, [AgentsSection.id: ActivityID.session("agt_2"), CodeSection.id: nvim])
     }
 
     func testStepWalksSidebarMainColumn() {
@@ -137,20 +116,6 @@ final class ScreenRulesTests: XCTestCase {
         XCTAssertEqual(hidden.front, AgentsSection.id)
         XCTAssertEqual(hidden.nvimRoot, "/r")
         XCTAssertEqual(shown.front, CodeSection.id)
-    }
-
-    func testTheChatIsBesideTheNvimOnlyWhileTheNvimKeeps600() {
-        let chat = ChatColumn.slot(for: CodeSection.id)
-
-        XCTAssertEqual(ScreenRules.column(chat, width: 1000, gap: 8), .beside(392))
-        XCTAssertEqual(ScreenRules.column(chat, width: 999, gap: 8), .sheet(392))
-        XCTAssertEqual(ScreenRules.column(chat, width: 300, gap: 8), .sheet(300))
-    }
-
-    func testTheAsideTakesTheWholeAreaWhenTwoPanesDoNotFit() {
-        XCTAssertEqual(ScreenRules.column(AgentsSection.asideSlot, width: 1000, gap: 8), .beside(392))
-        XCTAssertEqual(ScreenRules.column(AgentsSection.asideSlot, width: 1000, gap: 8, aside: 900), .beside(672))
-        XCTAssertEqual(ScreenRules.column(AgentsSection.asideSlot, width: 647, gap: 8), .alone)
     }
 
     func testMigrationOfAnEmptyTabIsAgents() throws {

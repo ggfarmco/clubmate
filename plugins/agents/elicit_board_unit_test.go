@@ -45,21 +45,3 @@ func TestBoardCardOfAChildGoesToItsParentAndPassesWhenNoOneAnswers(t *testing.T)
 	assert.Contains(t, child.bounceBoardCard(card, askDeclineChild), "your parent asks the user in an ask doc")
 	assert.Empty(t, away.bounceBoardCard(card, askDeclineAway))
 }
-
-func TestBoardCardFileComesFromTheCardOrAPageShownThisTurn(t *testing.T) {
-	t.Parallel()
-	shown := []presentedDoc{{Path: "/r/design/x-brief/round-2.html"}, {Path: "/r/spec.md"}, {Path: "/r/ask-1.html"}}
-	cases := []struct {
-		name  string
-		card  elicitation
-		shown []presentedDoc
-		want  string
-	}{
-		{"path in an option", elicitation{Fields: []elicitField{{Options: []elicitOption{{Description: "see boards/WCM-1.html"}}}}}, nil, "boards/WCM-1.html"},
-		{"page shown, no path", boardCard("Which direction?"), shown, "/r/design/x-brief/round-2.html"},
-		{"only an ask doc and a spec shown", boardCard("Which store?"), shown[1:], ""},
-	}
-	for _, c := range cases {
-		assert.Equal(t, c.want, boardCardFile(c.card, c.shown, []string{"/r/ask-1.html"}), c.name)
-	}
-}

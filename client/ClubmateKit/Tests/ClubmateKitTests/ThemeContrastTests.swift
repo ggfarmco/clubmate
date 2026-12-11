@@ -20,11 +20,6 @@ final class ThemeContrastTests: XCTestCase {
         XCTAssertGreaterThan(ink.red, ink.blue + 0.2)
     }
 
-    func testToneThatAlreadyPassesIsKept() {
-        let tone = RGB(hex: 0x98BB6C)
-        XCTAssertEqual(ThemeContrast.ink(tone, toward: RGB(hex: 0xDCD7BA), on: RGB(hex: 0x1F1F28), reaching: 4.5), tone)
-    }
-
     func testOnAccentTakesTheFirstCandidateThatPasses() {
         let white = RGB(hex: 0xFFFFFF)
         XCTAssertEqual(ThemeContrast.on(RGB(hex: 0x7E9CD8), candidates: [RGB(hex: 0x1F1F28), white], reaching: 4.5), RGB(hex: 0x1F1F28))

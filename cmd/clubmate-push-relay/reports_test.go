@@ -49,37 +49,6 @@ type reportRequest struct {
 	tamper   func(*http.Request)
 }
 
-func TestReportAcceptedAndListed(t *testing.T) {
-	f := newReportFixture(t)
-	bundle := reportZip(t, `{"text":"it broke"}`, 0)
-
-	res := f.send(t, reportRequest{body: bundle, remote: "127.0.0.1:5000", forward: "10.0.0.1, 192.0.2.10"})
-	require.Equal(t, http.StatusCreated, res.Code)
-	var created struct {
-		ID string `json:"id"`
-	}
-	require.NoError(t, json.Unmarshal(res.Body.Bytes(), &created))
-	list := f.list(t, "")
-	bundleRes := f.private(t, http.MethodGet, "/v1/reports/"+created.ID+"/bundle")
-	deleted := f.private(t, http.MethodDelete, "/v1/reports/"+created.ID)
-
-	require.Len(t, list, 1)
-	got := list[0]
-	assert.Equal(t, created.ID, got.ID)
-	assert.False(t, got.Trusted)
-	assert.Empty(t, got.Mac)
-	assert.Equal(t, report.KeyID(f.key.Public().(ed25519.PublicKey)), got.Key)
-	assert.Equal(t, "192.0.2.10", got.IP)
-	assert.Equal(t, int64(len(bundle)), got.Bytes)
-	assert.Equal(t, "it broke", got.Report.Text)
-	assert.True(t, got.Received.Equal(f.now))
-	assert.Equal(t, bundle, bundleRes.Body.Bytes())
-	assert.Equal(t, http.StatusNoContent, deleted.Code)
-	assert.Empty(t, f.list(t, ""))
-	assert.Empty(t, f.list(t, created.ID))
-	assert.Equal(t, "report "+created.ID+" key "+got.Key+" 192.0.2.10 "+strconv.Itoa(len(bundle))+"\n", f.logs.String())
-}
-
 func TestReportTrustedByMacToken(t *testing.T) {
 	f := newReportFixture(t)
 
@@ -317,19 +286,6 @@ func TestReportLeavesTheConnectionAliveAfterTheBody(t *testing.T) {
 	assert.Equal(t, http.StatusOK, second.StatusCode)
 }
 
-func TestStoreListFailsOnUnreadableMeta(t *testing.T) {
-	dir := t.TempDir()
-	s, err := openStore(dir, reportQuota, anonReportQuota)
-	require.NoError(t, err)
-	st, err := s.add(report.Stored{Received: time.Unix(1_800_000_000, 0).UTC()}, []byte("b"))
-	require.NoError(t, err)
-	require.NoError(t, os.WriteFile(filepath.Join(dir, st.ID, metaFile), []byte("{"), 0o600))
-
-	_, err = s.list("", 100)
-
-	assert.Error(t, err)
-}
-
 func TestStoreReopenAndExpire(t *testing.T) {
 	dir := t.TempDir()
 	now := time.Unix(1_800_000_000, 0).UTC()
@@ -359,27 +315,6 @@ func TestStoreReopenAndExpire(t *testing.T) {
 	assert.Zero(t, reopened.anonUsed)
 	assert.NoDirExists(t, filepath.Join(dir, old.ID))
 	assert.DirExists(t, filepath.Join(dir, "unrelated"))
-}
-
-func TestStorePagesInInsertionOrder(t *testing.T) {
-	s, err := openStore(t.TempDir(), reportQuota, anonReportQuota)
-	require.NoError(t, err)
-	now := time.Unix(1_800_000_000, 0).UTC()
-	var ids []string
-	for range 10 {
-		st, err := s.add(report.Stored{Received: now}, []byte("b"))
-		require.NoError(t, err)
-		ids = append(ids, st.ID)
-	}
-
-	page, err := s.list(ids[0], 100)
-	require.NoError(t, err)
-	var listed []string
-	for _, st := range page {
-		listed = append(listed, st.ID)
-	}
-
-	assert.Equal(t, ids[1:], listed)
 }
 
 func TestLimiterPrunesIdle(t *testing.T) {

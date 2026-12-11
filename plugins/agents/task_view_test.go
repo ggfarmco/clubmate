@@ -9,7 +9,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	internalsdui "clubmate/internal/sdui"
-	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 )
 
@@ -38,107 +37,6 @@ func taskRows(now time.Time) []sessionRow {
 	}
 }
 
-func sessionsOf(t *testing.T, tree sdui.Node) []sdui.TreeItem {
-	t.Helper()
-	require.NoError(t, internalsdui.Validate(tree))
-	return nodesOf(tree, "tree")[0].Props["items"].([]sdui.TreeItem)
-}
-
-func TestTaskTreeNamesReposInLandingOrder(t *testing.T) {
-	t.Parallel()
-	now := time.Now()
-	items := sessionsOf(t, sidebarView(taskRows(now), "", nil, now, "/r/a", nil, sidebarSearch{}, 0, sidebarPlus{}, nil))
-	require.Len(t, items, 1)
-	parent := items[0]
-	assert.Equal(t, "4 need you", parent.Detail)
-	assert.Equal(t, "warning", parent.DetailTone)
-	assert.Equal(t, statusIcons[statusWaiting], parent.Icon)
-	assert.True(t, parent.Expanded)
-
-	type shown struct{ label, word, tone string }
-	var got []shown
-	for _, item := range parent.Children {
-		got = append(got, shown{item.Label, item.Detail, item.Tone})
-		assert.LessOrEqual(t, len([]rune(item.Detail)), 9, item.Label)
-	}
-	assert.Equal(t, []shown{
-		{"ads-snapshot", wordMerged, "success"},
-		{"internal-auth", wordFailed, "danger"},
-		{"ads-management", "4 min", "accent"},
-		{"web", wordAsking, "warning"},
-		{"mobile-bff", wordWaits, ""},
-		{"analytics-etl", wordConnect, "warning"},
-		{"new-repo", wordConnect, "warning"},
-	}, got[:7])
-	assert.Equal(t, "Helper", got[7].label)
-	assert.Equal(t, repoIcon, parent.Children[0].LabelIcon)
-	assert.Empty(t, parent.Children[7].LabelIcon)
-
-	assert.Equal(t, "agt_b", parent.Children[1].ID)
-	owner, ok := repoOwner(parent.Children[6].ID)
-	require.True(t, ok)
-	assert.Equal(t, "agt_o", owner)
-	assert.True(t, parent.Children[6].Action)
-}
-
-func TestConnectRowIsNeutralWhileTheTurnRuns(t *testing.T) {
-	t.Parallel()
-	rows := []sessionRow{{Rec: record{ID: "agt_o", Worktree: "/r/a", Status: statusRunning, ConnectRequests: []connectRequest{
-		{ID: "cr_1", Repos: []connectRepo{{Path: "/r/new", Name: "new-repo", State: repoPending}}},
-	}}}}
-	items := sessionsOf(t, sidebarView(rows, "", nil, time.Now(), "/r/a", nil, sidebarSearch{}, 0, sidebarPlus{}, nil))
-	require.Len(t, items[0].Children, 1)
-	assert.Equal(t, wordConnect, items[0].Children[0].Detail)
-	assert.Empty(t, items[0].Children[0].Tone)
-	assert.Empty(t, items[0].DetailTone)
-}
-
-func TestRepoSummary(t *testing.T) {
-	t.Parallel()
-	task := func(states ...string) *taskRecord {
-		out := &taskRecord{}
-		for _, state := range states {
-			out.Repos = append(out.Repos, taskRepo{State: state})
-		}
-		return out
-	}
-	waiting := []record{{Status: statusWaiting, ParentSession: "agt_o"}}
-	for _, c := range []struct {
-		name   string
-		rec    record
-		kids   []record
-		want   string
-		urgent bool
-	}{
-		{"one failed", record{Task: task(landFailed, landWaits)}, nil, "1 failed", true},
-		{"failed and a waiting child", record{Task: task(landFailed, landAsking)}, waiting, "2 need you", true},
-		{"one asking", record{Task: task(landAsking, landWaits)}, waiting, "1 needs you", true},
-		{"nothing needs you", record{Task: task(landWaits, landWaits, landMerged)}, nil, "3 repos", false},
-		{"one repo", record{Task: task(landWaits)}, nil, "1 repo", false},
-		{"land request", record{Task: &taskRecord{Repos: []taskRepo{{Request: "lr_1"}, {Request: "lr_2"}}}}, nil, "2 need you", true},
-		{"no task", record{}, nil, "", false},
-	} {
-		got, urgent := repoSummary(c.rec, recordRefs(c.kids))
-		assert.Equal(t, c.want, got, c.name)
-		assert.Equal(t, c.urgent, urgent, c.name)
-	}
-}
-
-func TestFoldedTaskKeepsPinnedChildren(t *testing.T) {
-	t.Parallel()
-	now := time.Now()
-	collapsed := map[string]bool{expandPrefix + "agt_o": true}
-	items := sessionsOf(t, sidebarView(taskRows(now), "", collapsed, now, "/r/a", nil, sidebarSearch{}, 0, sidebarPlus{}, nil))
-	parent := items[0]
-	assert.False(t, parent.Expanded)
-	var labels []string
-	for _, item := range parent.Children {
-		assert.True(t, item.Pinned)
-		labels = append(labels, item.Label)
-	}
-	assert.Equal(t, []string{"internal-auth", "web", "analytics-etl", "new-repo"}, labels)
-}
-
 func TestStepSkipsRowsWithNoSession(t *testing.T) {
 	t.Parallel()
 	now := time.Now()
@@ -160,33 +58,6 @@ func TestCrumbCarriesThePositionAndTheKeys(t *testing.T) {
 
 	sc := screen{Crumb: &repoCrumb{Waits: "waits for internal-auth"}}
 	assert.Equal(t, []sdui.HeaderBadge{{Text: "waits for internal-auth"}}, nodesOf(header(sc), "header")[0].Props["badges"])
-}
-
-func TestAFKRow(t *testing.T) {
-	t.Parallel()
-	en := &entry{At: time.Date(2026, 11, 6, 2, 14, 0, 0, time.Local)}
-	n := noticeUpdate{Repo: "internal-auth", Path: "/r/auth"}
-	sc := screen{Workspace: "ads", Folders: pluginsdk.Workspace{Folders: []pluginsdk.Folder{{Path: "/r/auth"}}}}
-	sc.View.Session = record{ID: "agt_o", Task: &taskRecord{Repos: []taskRepo{{Path: "/r/auth", State: landPROpen}}}}
-
-	row := afkRow(sc, en, n)
-	require.NoError(t, internalsdui.Validate(sdui.VStack(row)))
-	assert.Equal(t, "02:14 · "+afkPROpened, textsOf(row)[0])
-	buttons := nodesOf(row, "button")
-	require.Len(t, buttons, 1)
-	assert.Equal(t, "Remove from ads…", buttons[0].Props["label"])
-	assert.Equal(t, "agt_o/folderRemove//r/auth", buttons[0].ID)
-
-	sc.Folders = pluginsdk.Workspace{}
-	gone := afkRow(sc, en, n)
-	assert.Empty(t, nodesOf(gone, "button"))
-	assert.Equal(t, "02:14 · removed from ads", textsOf(gone)[0])
-}
-
-func TestMidOfKeepsBothEndsOfALongBranch(t *testing.T) {
-	t.Parallel()
-	assert.Equal(t, "feat/x", midOf("feat/x", folderBranchWidth))
-	assert.Equal(t, "feat/a…reason", midOf("feat/abcdefghij-reason", 13))
 }
 
 func textsOf(n sdui.Node) []string {

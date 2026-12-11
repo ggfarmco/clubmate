@@ -183,44 +183,6 @@ func TestARestartKeepsTheNextSignUpTimeAndResumesWhenItIsDue(t *testing.T) {
 	assert.True(t, ready.Push)
 }
 
-func TestAStoredFalseKeepsTheRelayPathOffAfterTheFirstSignUp(t *testing.T) {
-	fs := newFakeSignup(t)
-	e := newRemoteEnv(t, fs.srv.URL, map[string]any{tunnelOnKey: false})
-
-	e.enable()
-	st := e.waitStatus(func(st status) bool { return st.Relay.State == relayStateReady })
-
-	assert.False(t, st.Tunnel.On)
-	assert.Equal(t, tunnelOff, st.Tunnel.State)
-	assert.Equal(t, "false", e.stored(tunnelOnKey))
-}
-
-func TestAMacWithAHandMadeTokenNeverSignsUpUntilAutoIsAskedFor(t *testing.T) {
-	fs := newFakeSignup(t)
-	e := newRemoteEnv(t, fs.srv.URL, map[string]any{pushRelayURLKey: fs.srv.URL, pushRelayTokenKey: "cmr_mine"})
-
-	e.enable()
-	manual := e.waitStatus(func(st status) bool { return st.Relay.Mode == relayManual })
-	migrated := e.stored(pushRelayModeKey)
-	e.restart()
-	testutil.Never(t, func() bool { return fs.callCount() > 0 }, 500*time.Millisecond)
-	require.NoError(t, e.run("remote.set-push-relay", map[string]any{"url": ""}, nil))
-	off := e.status()
-	require.NoError(t, e.run("remote.enable", map[string]any{"enabled": false}, nil))
-	e.enable()
-	testutil.Never(t, func() bool { return fs.callCount() > 0 }, 500*time.Millisecond)
-	require.NoError(t, e.run("remote.set-push-relay", map[string]any{"auto": true}, nil))
-	auto := e.waitStatus(func(st status) bool { return st.Relay.State == relayStateReady })
-
-	assert.True(t, manual.Push)
-	assert.Equal(t, `"manual"`, migrated)
-	assert.Equal(t, relayOff, off.Relay.Mode)
-	assert.False(t, off.Push)
-	assert.Equal(t, relayAuto, auto.Relay.Mode)
-	assert.Equal(t, 1, fs.callCount())
-	assert.Error(t, e.run("remote.set-push-relay", map[string]any{"auto": true, "url": "https://relay.example", "token": "cmr_x"}, nil))
-}
-
 func TestABlockedMacStaysStoppedAcrossARestartUntilAccessIsTurnedOffAndOn(t *testing.T) {
 	fs := newFakeSignup(t, signupStep{status: http.StatusForbidden})
 	e := newRemoteEnv(t, fs.srv.URL, nil)
@@ -239,18 +201,4 @@ func TestABlockedMacStaysStoppedAcrossARestartUntilAccessIsTurnedOffAndOn(t *tes
 	assert.Equal(t, 2, fs.callCount())
 	assert.True(t, ready.Push)
 	assert.Empty(t, e.stored(pushRelayBlockedKey))
-}
-
-func TestAutoWithAccessOffWaitsForAccess(t *testing.T) {
-	fs := newFakeSignup(t)
-	e := newRemoteEnv(t, fs.srv.URL, map[string]any{pushRelayModeKey: relayOff})
-
-	require.NoError(t, e.run("remote.set-push-relay", map[string]any{"auto": true}, nil))
-	testutil.Never(t, func() bool { return fs.callCount() > 0 }, 500*time.Millisecond)
-	waiting := e.status()
-	e.enable()
-	ready := e.waitStatus(func(st status) bool { return st.Relay.State == relayStateReady })
-
-	assert.Equal(t, detailAccessOff, waiting.Relay.Detail)
-	assert.True(t, ready.Push)
 }

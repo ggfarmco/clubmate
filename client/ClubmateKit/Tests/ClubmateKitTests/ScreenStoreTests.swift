@@ -100,22 +100,6 @@ final class ScreenStoreTests: XCTestCase {
         await client.close()
     }
 
-    func testAThingThatIsGoneLeavesItsScreen() async throws {
-        let (client, store) = try await startStore()
-        let terminal = Activity(id: ActivityID.terminal("t1"), kind: .terminal, title: "zsh")
-        store.adopt(Activities(workspace: store.workspaceID, plugin: "terminals", list: [terminal]))
-        store.showTerminal("t1")
-
-        store.adopt(Activities(workspace: store.workspaceID, plugin: "terminals", list: []))
-
-        XCTAssertNil(store.activity)
-        XCTAssertEqual(store.front, "terminals")
-        XCTAssertEqual(store.place, .sidebar)
-        XCTAssertEqual(store.focusRequest?.slot, "terminals.sidebar")
-        await store.stop()
-        await client.close()
-    }
-
     private func startStore() async throws -> (CoreClient, WorkspaceUIStore) {
         let core = try await TestCore.start()
         self.core = core

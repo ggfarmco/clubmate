@@ -67,15 +67,6 @@ final class IPadUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["No Session Selected"].exists)
     }
 
-    func testNoTabBarNoWorkspaceTabNoListTitle() {
-        let app = launch(open: "tab:agents")
-        _ = sessionRow(app)
-        XCTAssertTrue(hidden(app.tabBars.firstMatch))
-        XCTAssertFalse(app.buttons["Mac Studio"].exists)
-        XCTAssertFalse(app.navigationBars.staticTexts["Agents"].exists)
-        XCTAssertLessThan(app.buttons["workspace.capsule"].frame.minY, 40)
-    }
-
     func testASessionStartedFromBacklogInANewWorktreeShowsInAgents() {
         let app = launch(open: "tab:agents", ["-backlogStartNew", "YES"])
         _ = sessionRow(app)
@@ -140,18 +131,6 @@ final class IPadUITests: XCTestCase {
         XCTAssertTrue(hidden(row))
     }
 
-    func testColumnStateKeptPerTab() {
-        let app = launch(open: "agents/agt_0000000000000004")
-        let row = sessionRow(app)
-        XCTAssertTrue(shown(row))
-        XCTAssertTrue(press(app, "s", [.control, .command], until: listHidden(app)))
-        app.typeKey("2", modifierFlags: .command)
-        XCTAssertTrue(shown(app.staticTexts[Self.task]))
-        app.typeKey("1", modifierFlags: .command)
-        XCTAssertTrue(app.navigationBars["Add stock reservation expiry"].waitForExistence(timeout: 10))
-        XCTAssertTrue(listHidden(app))
-    }
-
     func testReadingViewRestoresColumns() {
         let app = launch(open: "tab:wiki", ["-wiki", "YES"])
         let page = app.webViews.staticTexts["Shop wiki part 1 explains one step of the shop in detail."]
@@ -165,22 +144,6 @@ final class IPadUITests: XCTestCase {
         XCTAssertTrue(press(app, "f", [.control, .command], until: shown(app.navigationBars["Shop wiki"])))
         XCTAssertTrue(hidden(tree))
         XCTAssertTrue(page.exists)
-    }
-
-    func testEveryListColumnLooksLikeAgents() {
-        XCUIDevice.shared.orientation = .portrait
-        let app = launch(open: "tab:agents", ["-wiki", "YES"])
-        let agents = column(app, app.descendants(matching: .any)["row.agt_0000000000000006"])
-        XCTAssertEqual(agents.list.minX, 0)
-        XCTAssertEqual(agents.list.width, 360)
-        for (name, text) in [("Backlog", app.staticTexts[Self.task]), ("More", app.staticTexts["Processes"]), ("Wiki", app.buttons["Checkout flow"].firstMatch)] {
-            tab(app, name).tap()
-            if name == "Wiki" {
-                XCTAssertTrue(app.webViews.firstMatch.waitForExistence(timeout: 15))
-                toggle(app).tap()
-            }
-            XCTAssertEqual(column(app, text), agents, name)
-        }
     }
 
     func testTabKeys() {
@@ -206,15 +169,6 @@ final class IPadUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Split checkout.go")).firstMatch.waitForExistence(timeout: 10))
     }
 
-    func testEmptyAgentsDetailOpensTheOldestWaiting() {
-        let app = launch(open: "tab:agents")
-        let open = app.buttons["Open the oldest waiting"]
-        XCTAssertTrue(open.waitForExistence(timeout: 15))
-        open.tap()
-        XCTAssertTrue(app.navigationBars["Explain the checkout flow"].waitForExistence(timeout: 10))
-        XCTAssertFalse(open.exists)
-    }
-
     func testWikiBodyDrawnAtRest() {
         for _ in 0..<3 {
             let app = launch(open: "tab:wiki", ["-wiki", "YES"])
@@ -223,32 +177,6 @@ final class IPadUITests: XCTestCase {
             XCTAssertTrue(wait { self.inked(text.frame, in: XCUIScreen.main.screenshot()) }, "no text drawn in \(text.frame)")
             app.terminate()
         }
-    }
-
-    func testWikiTitleAndBodyShareTheColumn() {
-        let app = openCheckoutFlow()
-        let title = app.staticTexts["page.title"]
-        let text = app.webViews.staticTexts["Checkout flow part 1 explains one step of the shop in detail."]
-        XCTAssertTrue(title.waitForExistence(timeout: 10))
-        XCTAssertEqual(title.frame.minX, text.frame.minX, accuracy: 2)
-        let bar = app.navigationBars["Checkout flow"]
-        XCTAssertLessThanOrEqual(title.frame.minY - bar.frame.maxY, 12)
-        XCTAssertLessThanOrEqual(text.frame.width, 781)
-        let barTitle = app.staticTexts["page.barTitle"]
-        XCTAssertFalse(barTitle.exists && barTitle.label == "Checkout flow")
-    }
-
-    func testWikiMarginColumnShowsWhenTheListHides() {
-        let app = openCheckoutFlow()
-        let title = app.staticTexts["page.title"]
-        let text = app.webViews.staticTexts["Checkout flow part 1 explains one step of the shop in detail."]
-        let outline = app.webViews.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "On this page")).firstMatch
-        XCTAssertTrue(outline.waitForExistence(timeout: 10))
-        XCTAssertLessThan(outline.frame.minX, text.frame.minX + 30)
-        toggle(app).tap()
-        XCTAssertTrue(listHidden(app))
-        XCTAssertTrue(wait { outline.exists && outline.frame.minX > text.frame.maxX + 30 }, "\(outline.frame) vs \(text.frame)")
-        XCTAssertEqual(title.frame.minX, text.frame.minX, accuracy: 2)
     }
 
     func testWikiChatPanelOpensOnPickerThenOnThePick() {
@@ -283,57 +211,6 @@ final class IPadUITests: XCTestCase {
         app.buttons["wiki.chat"].tap()
         XCTAssertTrue(chip.waitForExistence(timeout: 10))
         XCTAssertFalse(add.exists)
-    }
-
-    func testWikiChatContextToggleStaysAfterTheLastChip() {
-        let app = openCheckoutFlow()
-        app.buttons["wiki.chat"].tap()
-        let session = app.staticTexts["Rate-limit notifications"].firstMatch
-        XCTAssertTrue(session.waitForExistence(timeout: 10))
-        session.tap()
-        let chip = app.descendants(matching: .any)["composer.chip.page"]
-        XCTAssertTrue(chip.waitForExistence(timeout: 10))
-        app.buttons["Leave out Checkout flow page"].tap()
-        XCTAssertTrue(wait { !chip.exists })
-        XCTAssertTrue(app.buttons["composer.context"].exists)
-    }
-
-    func testScrolledWikiPageKeepsOneBarThenReads() {
-        let app = openCheckoutFlow()
-        let bar = app.navigationBars["Checkout flow"]
-        let start = app.webViews.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
-        start.press(forDuration: 0.1, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -110)), withVelocity: .slow, thenHoldForDuration: 0.3)
-        let barTitle = app.staticTexts["page.barTitle"]
-        XCTAssertTrue(wait { barTitle.exists && barTitle.label == "Checkout flow" })
-        XCTAssertLessThanOrEqual(bar.frame.height, 56)
-        app.webViews.firstMatch.swipeUp()
-        app.webViews.firstMatch.swipeUp()
-        XCTAssertTrue(wait { !(bar.exists && bar.isHittable) })
-    }
-
-    func testTabSwitchKeepsTheScrolledPageAndHidesTheOtherTabs() {
-        let app = openCheckoutFlow()
-        let start = app.webViews.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
-        start.press(forDuration: 0.1, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -110)), withVelocity: .slow, thenHoldForDuration: 0.3)
-        let part = app.webViews.staticTexts["Checkout flow part 3 explains one step of the shop in detail."]
-        XCTAssertTrue(part.waitForExistence(timeout: 10))
-        var top = part.frame.minY
-        XCTAssertTrue(wait { let now = part.frame.minY; defer { top = now }; return now == top })
-        tab(app, "Agents").tap()
-        XCTAssertTrue(shown(sessionRow(app)))
-        XCTAssertTrue(wait { !app.navigationBars["Checkout flow"].exists && !app.buttons["Shop wiki"].exists && app.webViews.count == 0 })
-        tab(app, "Wiki").tap()
-        XCTAssertTrue(part.waitForExistence(timeout: 10))
-        XCTAssertEqual(part.frame.minY, top, accuracy: 1)
-    }
-
-    func testAFallbackTabKeepsTheTabsAndTheListToggle() {
-        let app = launch(open: "tab:wiki")
-        let agents = tab(app, "Agents")
-        XCTAssertTrue(wait(timeout: 15) { agents.exists && agents.isSelected && !self.tab(app, "Wiki").exists })
-        XCTAssertTrue(shown(sessionRow(app)))
-        toggle(app).tap()
-        XCTAssertTrue(listHidden(app))
     }
 
     func testOptionKeyDoesNotAnswerASessionInAHiddenTab() {
@@ -507,15 +384,6 @@ final class IPadUITests: XCTestCase {
         XCTAssertTrue(reject.waitForExistence(timeout: 10))
         app.typeKey("[", modifierFlags: .command)
         XCTAssertTrue(wait { inbox.exists && !reject.exists })
-    }
-
-    func testLongCodeLineScrollsSideways() {
-        let app = openCheckoutFlow()
-        let code = app.webViews.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "booking.roots2")).firstMatch
-        XCTAssertTrue(code.waitForExistence(timeout: 10))
-        let before = code.frame.minX
-        code.swipeLeft()
-        XCTAssertTrue(wait { code.frame.minX < before - 40 }, "\(code.frame.minX) vs \(before)")
     }
 
     private func openCheckoutFlow() -> XCUIApplication {

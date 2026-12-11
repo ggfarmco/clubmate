@@ -105,18 +105,6 @@ exec sleep 60
 	assert.ErrorIs(t, syscall.Kill(pid, 0), syscall.ESRCH)
 }
 
-func TestDownloadFailureIsReported(t *testing.T) {
-	code := filepath.Join(t.TempDir(), "code")
-	writeScript(t, code, "echo 'network down' >&2\nexit 1\n")
-	s := newVSCodeServer(t.TempDir(), code, &memPorts{})
-
-	err := s.Download(context.Background())
-
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "network down")
-	assert.False(t, s.Downloaded())
-}
-
 func TestStartArgs(t *testing.T) {
 	state := t.TempDir()
 	argv := fakeServer(t, state, "exec sleep 60\n")

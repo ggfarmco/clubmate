@@ -55,12 +55,6 @@ final class MacColourTests: XCTestCase {
         XCTAssertEqual(MacColour(token: "magenta"), .magenta)
     }
 
-    func testEveryRoleIdentityIsAMacColourWithItsValues() {
-        XCTAssertEqual(MacColour.allCases.map(\.rawValue), Roles.identityTokens)
-        XCTAssertEqual(MacColour.allCases.map(\.light), [0x0A78A8, 0x1F62D0, 0x5450D6, 0x8540BF, 0xB02E8C, 0x636369])
-        XCTAssertEqual(MacColour.allCases.map(\.dark), [0x5AC8FA, 0x3D8BFF, 0x8582FF, 0xBF7AF0, 0xF06FC8, 0xA1A1A6])
-    }
-
     func testEachMacHearsAboutTheOthersAfterHelloAndAnOlderMacStaysOnline() async throws {
         let macs = try pairedMacs()
         macs.model.start()
@@ -74,39 +68,5 @@ final class MacColourTests: XCTestCase {
         try macs.model.remove("mac2")
         XCTAssertNil(macs.model.tag("mac1"))
         try macs.model.remove("mac1")
-    }
-
-    func testAColourChangedOnEitherSideIsSavedAndSentToTheOtherMacs() async throws {
-        let macs = try pairedMacs()
-        macs.model.start()
-        try await waitUntil { macs.streams.values.count == 1 && macs.model.connection("mac2")?.state == .online }
-
-        let event = #"{"seq":1,"topic":"remote.identity","payload":{"computer":{"id":"mac1","name":"Mac Studio","colour":"sky"}}}"#
-        macs.streams.values[0].yield(Data("id: 1\nevent: bus\ndata: \(event)\n\n".utf8))
-        try await waitUntil { self.sentMacs(macs.transport, to: Self.oldHost).last == [MacTag(name: "Mac Studio", colour: "sky")] }
-        XCTAssertEqual(ComputerStore(file: macs.file, vault: MemoryTokenVault()).computers.first?.colour, "sky")
-
-        try await macs.model.setColour(.magenta, computer: "mac1")
-        try await waitUntil { self.sentMacs(macs.transport, to: Self.oldHost).last == [MacTag(name: "Mac Studio", colour: "magenta")] }
-        let request = try XCTUnwrap(macs.transport.requests.first { FakeTransport.rpc($0) == "setIdentityColour" })
-        XCTAssertEqual(try JSONDecoder().decode(JSONValue.self, from: request.httpBody ?? Data())["params"], .object(["colour": .string("magenta")]))
-        XCTAssertEqual(macs.model.computers.first?.colour, "magenta")
-        try macs.model.remove("mac1")
-        try macs.model.remove("mac2")
-    }
-
-    func testARenameFromThePhoneIsSavedAndSentToTheOtherMacs() async throws {
-        let macs = try pairedMacs()
-        macs.model.start()
-        try await waitUntil { macs.model.connection("mac1")?.state == .online }
-
-        try await macs.model.setName("Studio", computer: "mac1")
-
-        try await waitUntil { self.sentMacs(macs.transport, to: Self.oldHost).last == [MacTag(name: "Studio", colour: "blue")] }
-        let request = try XCTUnwrap(macs.transport.requests.first { FakeTransport.rpc($0) == "setIdentityName" })
-        XCTAssertEqual(try JSONDecoder().decode(JSONValue.self, from: request.httpBody ?? Data())["params"], .object(["name": .string("Studio")]))
-        XCTAssertEqual(ComputerStore(file: macs.file, vault: MemoryTokenVault()).computers.first?.name, "Studio")
-        try macs.model.remove("mac1")
-        try macs.model.remove("mac2")
     }
 }

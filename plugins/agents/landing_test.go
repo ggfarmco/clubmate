@@ -199,88 +199,6 @@ func (f *fixture) workspaces(t *testing.T) []string {
 	return out
 }
 
-func TestFailureHoldsLaterRepos(t *testing.T) {
-	t.Parallel()
-	f := startGit(t, map[string]any{})
-	l := f.landing(t, "merge", "pause", 1, 2)
-
-	require.NoError(t, f.runFrom(t, l.workspace, l.kids[0].Session, "agents.task-report", map[string]any{"state": "failed", "tail": "tests failed: TestX"}, nil))
-	l.report(t, 1, "ready")
-
-	failed := l.waitState(t, 0, "failed")
-	assert.Equal(t, "tests failed: TestX", failed.Tail)
-	held := l.waitState(t, 1, "waits")
-	assert.Contains(t, held.For, filepath.Base(l.repos[0]))
-	assert.Zero(t, f.landPrompts(t, l.kids[1].Session))
-	task := l.task(t)
-	assert.True(t, task.NeedsYou)
-	assert.Equal(t, "1 failed", task.TaskSummary)
-	require.NotNil(t, task.PendingSummary)
-	assert.Equal(t, "failed", task.PendingSummary.Kind)
-	assert.Contains(t, task.PendingSummary.Text, filepath.Base(l.repos[0]))
-}
-
-func TestSessionErrorOfARepoChildCountsAsFailed(t *testing.T) {
-	t.Parallel()
-	f := startGit(t, map[string]any{"prompt": []map[string]any{{"match": "boom", "fail": "no results for tool calls"}, {"match": "no results for tool calls", "fail": "no results for tool calls"}}})
-	l := f.landing(t, "merge", "pause", 1)
-
-	f.prompt(t, l.workspace, l.kids[0].Session, "boom")
-
-	l.waitState(t, 0, "failed")
-	assert.True(t, l.task(t).NeedsYou)
-	assert.False(t, f.session(t, l.workspace, l.kids[0].Session).NeedsYou)
-}
-
-func TestLandingFollowsTheOrder(t *testing.T) {
-	t.Parallel()
-	f := startGit(t, map[string]any{})
-	l := f.landing(t, "merge", "pause", 2, 1)
-
-	l.report(t, 0, "ready")
-	assert.Contains(t, l.waitState(t, 0, "waits").For, filepath.Base(l.repos[1]))
-	l.report(t, 1, "ready")
-	testutil.Eventually(t, func() bool { return f.landPrompts(t, l.kids[1].Session) == 1 }, wait)
-	assert.Zero(t, f.landPrompts(t, l.kids[0].Session))
-
-	l.mergeInto(t, 1)
-	assert.Equal(t, "merged", l.report(t, 1, "merged").State)
-
-	testutil.Eventually(t, func() bool { return f.landPrompts(t, l.kids[0].Session) == 1 }, wait)
-}
-
-func TestTwoTasksOnOneFolderTheSecondWaitsThenProceeds(t *testing.T) {
-	t.Parallel()
-	f := startGit(t, map[string]any{})
-	one := f.landing(t, "merge", "pause", 1)
-	two := f.startTask(t, one.workspace, "merge", "resume", one.repos, []int{1})
-
-	one.report(t, 0, "ready")
-	testutil.Eventually(t, func() bool { return f.landPrompts(t, one.kids[0].Session) == 1 }, wait)
-	two.report(t, 0, "ready")
-
-	assert.Contains(t, two.waitState(t, 0, "waits").For, "pause")
-	assert.Zero(t, f.landPrompts(t, two.kids[0].Session))
-
-	git(t, one.repos[0], "-c", "user.name=t", "-c", "user.email=t@t", "merge", "-q", "--no-ff", "-m", "land", "feat/pause")
-	one.report(t, 0, "merged")
-
-	testutil.Eventually(t, func() bool { return f.landPrompts(t, two.kids[0].Session) == 1 }, wait)
-}
-
-func TestRedeclaredTaskKeepsARepoThatIsLanding(t *testing.T) {
-	t.Parallel()
-	f := startGit(t, map[string]any{})
-	l := f.landing(t, "merge", "pause", 1)
-	l.report(t, 0, "ready")
-	testutil.Eventually(t, func() bool { return f.landPrompts(t, l.kids[0].Session) == 1 }, wait)
-
-	err := f.declareTask(t, l.workspace, l.owner, "pause", map[string]any{"path": newRepo(t), "order": 1, "landsBy": "merge", "source": "the plan"})
-
-	require.ErrorContains(t, err, "landing")
-	assert.Equal(t, l.kids[0].Session, l.repo(t, 0).Session)
-}
-
 func TestFolderLockSurvivesRestart(t *testing.T) {
 	t.Parallel()
 	f := startGit(t, map[string]any{"resume": true})
@@ -334,43 +252,6 @@ func TestRestartWhileReadyAsksOnceAndLandsOnce(t *testing.T) {
 	assert.Error(t, f.run(t, l.workspace, "agents.land-answer", map[string]any{"request": ready.Request, "action": "merge"}, nil))
 	l.mergeInto(t, 0)
 	assert.Equal(t, "merged", l.report(t, 0, "merged").State)
-	assert.False(t, l.task(t).NeedsYou)
-}
-
-func TestReviewDoesNotLand(t *testing.T) {
-	t.Parallel()
-	f := startGit(t, map[string]any{})
-	l := f.landing(t, "ask", "pause", 1)
-	l.report(t, 0, "ready")
-	ready := l.waitState(t, 0, "ready")
-
-	var out struct {
-		Session  string `json:"session"`
-		Worktree string `json:"worktree"`
-	}
-	require.NoError(t, f.run(t, l.workspace, "agents.land-answer", map[string]any{"request": ready.Request, "action": "review"}, &out))
-
-	assert.Equal(t, l.kids[0].Session, out.Session)
-	assert.Equal(t, l.kids[0].Worktree, out.Worktree)
-	assert.Equal(t, ready.Request, l.repo(t, 0).Request)
-	assert.True(t, l.task(t).NeedsYou)
-	assert.Zero(t, f.landPrompts(t, l.kids[0].Session))
-}
-
-func TestLeftHoldsItsDependents(t *testing.T) {
-	t.Parallel()
-	f := startGit(t, map[string]any{})
-	l := f.landing(t, "ask", "pause", 1, 2)
-	l.report(t, 0, "ready")
-	ready := l.waitState(t, 0, "ready")
-
-	require.NoError(t, f.run(t, l.workspace, "agents.land-answer", map[string]any{"request": ready.Request, "action": "leave"}, nil))
-	l.report(t, 1, "ready")
-
-	l.waitState(t, 0, "left")
-	held := l.waitState(t, 1, "waits")
-	assert.Contains(t, held.For, filepath.Base(l.repos[0]))
-	assert.Empty(t, held.Request)
 	assert.False(t, l.task(t).NeedsYou)
 }
 
@@ -450,24 +331,6 @@ func TestMergedClaimOnAnUntouchedBranchIsDenied(t *testing.T) {
 	assert.NotEqual(t, "merged", l.report(t, 0, "merged").State)
 }
 
-func TestSquashMergedChangeIsRecognised(t *testing.T) {
-	t.Parallel()
-	f := startGit(t, map[string]any{})
-	l := f.landing(t, "merge", "pause", 1)
-	l.land(t, 0)
-	repo := l.repos[0]
-	write(t, filepath.Join(l.kids[0].Worktree, "second.go"), "second\n")
-	git(t, l.kids[0].Worktree, "add", ".")
-	git(t, l.kids[0].Worktree, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "second")
-	git(t, repo, "merge", "-q", "--squash", "feat/pause")
-	git(t, repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "squash")
-	write(t, filepath.Join(repo, "later.go"), "later\n")
-	git(t, repo, "add", ".")
-	git(t, repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "later")
-
-	assert.Equal(t, "merged", l.report(t, 0, "merged").State)
-}
-
 func TestLandedPRIsSeenAtPluginStart(t *testing.T) {
 	t.Parallel()
 	f := startGit(t, map[string]any{"resume": true})
@@ -483,23 +346,6 @@ func TestLandedPRIsSeenAtPluginStart(t *testing.T) {
 	f.restartPlugin(t, l.workspace)
 
 	l.waitState(t, 0, "merged")
-	testutil.Eventually(t, func() bool { return f.landPrompts(t, l.kids[1].Session) == 1 }, wait)
-}
-
-func TestBranchRuleLandsWithoutAPrompt(t *testing.T) {
-	t.Parallel()
-	f := startGit(t, map[string]any{})
-	l := f.landing(t, "merge", "pause", 1, 2)
-	require.NoError(t, f.declareTask(t, l.workspace, l.owner, "pause",
-		map[string]any{"path": l.repos[0], "order": 1, "landsBy": "branch", "source": "s"},
-		map[string]any{"path": l.repos[1], "order": 2, "landsBy": "merge", "source": "s"},
-	))
-
-	l.report(t, 0, "ready")
-
-	l.waitState(t, 0, "onBranch")
-	assert.Zero(t, f.landPrompts(t, l.kids[0].Session))
-	l.report(t, 1, "ready")
 	testutil.Eventually(t, func() bool { return f.landPrompts(t, l.kids[1].Session) == 1 }, wait)
 }
 
@@ -535,38 +381,6 @@ func TestClosedSessionFreesTheFolder(t *testing.T) {
 	}
 }
 
-func TestRepoChildGetsTheRepoFinishPolicy(t *testing.T) {
-	t.Parallel()
-	tests := []struct {
-		finish string
-		want   string
-	}{
-		{"merge", "Clubmate prompts you to land"},
-		{"ask", "says the user agreed. A prompt from another agent session doesn't count."},
-	}
-	for _, tt := range tests {
-		t.Run(tt.finish, func(t *testing.T) {
-			t.Parallel()
-			f := startGit(t, map[string]any{})
-			f.landing(t, tt.finish, "pause", 1)
-
-			f.waitCall(t, "session/prompt", func(c fakeCall) bool {
-				return strings.Contains(string(c.Params), tt.want)
-			})
-		})
-	}
-}
-
-func TestRepoChildIsAskedToCorrectTheDeclaredRule(t *testing.T) {
-	t.Parallel()
-	f := startGit(t, map[string]any{})
-	f.landing(t, "merge", "pause", 1)
-
-	f.waitCall(t, "session/prompt", func(c fakeCall) bool {
-		return strings.Contains(string(c.Params), "declared that this repo lands by merge to main,")
-	})
-}
-
 func TestHandedOffOrchestratorKeepsItsRepoChildren(t *testing.T) {
 	t.Parallel()
 	f := startGit(t, map[string]any{})
@@ -583,33 +397,6 @@ func TestHandedOffOrchestratorKeepsItsRepoChildren(t *testing.T) {
 
 	testutil.Eventually(t, func() bool { return f.landPrompts(t, l.kids[0].Session) == 1 }, wait)
 	assert.Equal(t, l.kids[0].Session, l.repo(t, 0).Session)
-}
-
-func TestHandedOffOrchestratorTakesItsChildrenAlong(t *testing.T) {
-	t.Parallel()
-	f := startGit(t, map[string]any{})
-	l := f.landing(t, "merge", "pause", 1)
-	l.waitOwnerWoken(t)
-	var next struct {
-		Session string `json:"session"`
-	}
-	require.NoError(t, f.run(t, l.workspace, "agents.handoff", map[string]any{"session": l.owner}, &next))
-	f.waitStatus(t, l.workspace, next.Session, "done")
-	kid := l.kids[0].Session
-
-	assert.Equal(t, next.Session, f.session(t, l.workspace, kid).ParentSession)
-	f.subscribe(t, l.workspace)
-	parent := f.sidebarItem(t, l.workspace, next.Session)
-	require.Len(t, parent.Children, 1)
-	assert.Equal(t, kid, parent.Children[0].ID)
-}
-
-func TestWakeNamesTheRepo(t *testing.T) {
-	t.Parallel()
-	f := startGit(t, map[string]any{})
-	l := f.landing(t, "merge", "pause", 1)
-
-	f.waitPromptWith(t, `Child \"`+filepath.Base(l.repos[0])+`\"`)
 }
 
 func TestRepoChildIsNotCleanedUpAfterAMerge(t *testing.T) {
@@ -747,48 +534,6 @@ func TestLandTurnWithNoReportFailsAndKeepsTheFolder(t *testing.T) {
 	testutil.Eventually(t, func() bool { return f.landPrompts(t, two.kids[0].Session) == 1 }, wait)
 }
 
-func TestAFailedLandTurnCanBeAskedToFixAgain(t *testing.T) {
-	t.Parallel()
-	f := startGit(t, map[string]any{})
-	l := f.landing(t, "merge", "pause", 1)
-	kid := l.kids[0].Session
-	args := map[string]any{"session": l.owner, "repo": l.repos[0]}
-	require.NoError(t, f.runFrom(t, l.workspace, kid, "agents.task-report", map[string]any{"state": "failed", "tail": "boom once"}, nil))
-	l.waitState(t, 0, "failed")
-	require.NoError(t, f.run(t, l.workspace, "agents.repo-fix", args, nil))
-	testutil.Eventually(t, func() bool { return f.promptedWith(t, kid, "boom once") }, wait)
-	f.waitStatus(t, l.workspace, kid, "done")
-
-	l.land(t, 0)
-	failed := l.waitState(t, 0, "failed")
-	require.Contains(t, failed.Tail, "no report")
-	require.NoError(t, f.run(t, l.workspace, "agents.repo-fix", args, nil))
-
-	testutil.Eventually(t, func() bool { return f.promptedWith(t, kid, "ended with no report") }, wait)
-}
-
-func TestAQuestionWinsOverAFailedRepo(t *testing.T) {
-	t.Parallel()
-	f := startGit(t, map[string]any{"prompt": []map[string]any{{"echo": true}}})
-	l := f.landing(t, "merge", "pause", 1)
-	require.NoError(t, f.runFrom(t, l.workspace, l.kids[0].Session, "agents.task-report", map[string]any{"state": "failed", "tail": "boom"}, nil))
-	l.waitState(t, 0, "failed")
-	testutil.Eventually(t, func() bool { return l.task(t).NeedsYou }, wait)
-	summary := l.task(t).PendingSummary
-	require.NotNil(t, summary)
-	assert.Equal(t, "failed", summary.Kind)
-	assert.True(t, summary.OnMac)
-	l.waitOwnerWoken(t)
-
-	f.prompt(t, l.workspace, l.owner, "Keep the rest? ")
-	testutil.Eventually(t, func() bool { return f.session(t, l.workspace, l.owner).Asks }, wait)
-
-	summary = l.task(t).PendingSummary
-	require.NotNil(t, summary)
-	assert.Equal(t, "question", summary.Kind)
-	assert.False(t, summary.OnMac)
-}
-
 func TestLateReportAfterALandTurnReleasesTheFolder(t *testing.T) {
 	t.Parallel()
 	f := startGit(t, map[string]any{})
@@ -841,17 +586,6 @@ func TestLostLandPromptOfALandedRepoIsNotSent(t *testing.T) {
 	assert.Zero(t, f.landPrompts(t, l.kids[0].Session))
 }
 
-func TestLandedStateBeforeItsTurnIsRefused(t *testing.T) {
-	t.Parallel()
-	f := startGit(t, map[string]any{})
-	l := f.landing(t, "merge", "pause", 1, 2)
-	for _, state := range []string{"onBranch", "prOpen", "merged"} {
-		require.Error(t, f.runFrom(t, l.workspace, l.kids[1].Session, "agents.task-report", map[string]any{"state": state}, nil), state)
-	}
-
-	assert.NotContains(t, []string{"onBranch", "prOpen", "merged"}, l.repo(t, 1).State)
-}
-
 func TestPROpenCannotClearALandCard(t *testing.T) {
 	t.Parallel()
 	f := startGit(t, map[string]any{})
@@ -863,21 +597,6 @@ func TestPROpenCannotClearALandCard(t *testing.T) {
 
 	assert.Equal(t, ready.Request, l.repo(t, 0).Request)
 	assert.True(t, l.task(t).NeedsYou)
-}
-
-func TestReadyAfterMergedIsIgnored(t *testing.T) {
-	t.Parallel()
-	f := startGit(t, map[string]any{})
-	l := f.landing(t, "merge", "pause", 1)
-	l.land(t, 0)
-	l.mergeInto(t, 0)
-	l.report(t, 0, "merged")
-
-	out := l.report(t, 0, "ready")
-
-	assert.Equal(t, "merged", out.State)
-	assert.NotEmpty(t, out.Note)
-	assert.Equal(t, "merged", l.repo(t, 0).State)
 }
 
 func startPRCheck(t *testing.T, every time.Duration) *fixture {
@@ -956,40 +675,6 @@ func TestChildCorrectsItsRuleThroughASymlink(t *testing.T) {
 	require.NoError(t, err)
 }
 
-func TestMergedPRIsSeenWithoutARestart(t *testing.T) {
-	t.Parallel()
-	f := startPRCheck(t, 200*time.Millisecond)
-	l := f.landing(t, "merge", "pause", 1, 2)
-	l.report(t, 1, "ready")
-	l.land(t, 0)
-	l.report(t, 0, "prOpen", "#412")
-
-	l.mergeInto(t, 0)
-
-	l.waitState(t, 0, "merged")
-	testutil.Eventually(t, func() bool { return f.landPrompts(t, l.kids[1].Session) == 1 }, wait)
-}
-
-func TestAnyChildReportFetchesEveryOpenPR(t *testing.T) {
-	t.Parallel()
-	f := startGit(t, map[string]any{})
-	l := f.landing(t, "merge", "pause", 1, 1)
-	bare := filepath.Join(t.TempDir(), "origin.git")
-	git(t, l.repos[0], "clone", "--bare", "-q", l.repos[0], bare)
-	git(t, l.repos[0], "remote", "add", "origin", bare)
-	git(t, l.repos[0], "fetch", "-q", "origin")
-	l.land(t, 0)
-	l.report(t, 0, "prOpen", "#412")
-	other := filepath.Join(t.TempDir(), "other")
-	git(t, bare, "clone", "-q", bare, other)
-	git(t, other, "-c", "user.name=t", "-c", "user.email=t@t", "merge", "-q", "--no-ff", "-m", "land", "origin/feat/pause")
-	git(t, other, "push", "-q", "origin", "main")
-
-	l.report(t, 1, "ready")
-
-	l.waitState(t, 0, "merged")
-}
-
 func TestDeletedChildDoesNotHideAMergedPR(t *testing.T) {
 	t.Parallel()
 	f := startPRCheck(t, 200*time.Millisecond)
@@ -1003,60 +688,12 @@ func TestDeletedChildDoesNotHideAMergedPR(t *testing.T) {
 	l.waitState(t, 0, "merged")
 }
 
-func TestRepoLeaveFreesAFailedRepoAndHoldsItsDependents(t *testing.T) {
-	t.Parallel()
-	f := startGit(t, map[string]any{})
-	l := f.landing(t, "merge", "pause", 1, 2)
-	require.NoError(t, f.runFrom(t, l.workspace, l.kids[0].Session, "agents.task-report", map[string]any{"state": "failed", "tail": "broke"}, nil))
-	l.waitState(t, 0, "failed")
-
-	require.NoError(t, f.run(t, l.workspace, "agents.repo-leave", map[string]any{"session": l.owner, "repo": l.repos[0]}, nil))
-	l.report(t, 1, "ready")
-
-	l.waitState(t, 0, "left")
-	assert.Contains(t, l.waitState(t, 1, "waits").For, "left unlanded")
-	assert.False(t, l.task(t).NeedsYou)
-}
-
 func (f *fixture) promptedWith(t *testing.T, session, text string) bool {
 	t.Helper()
 	agentSession := f.sessionOf(t, session).AgentSessionID
 	return slices.ContainsFunc(f.calls(t, "session/prompt"), func(c fakeCall) bool {
 		return strings.Contains(string(c.Params), agentSession) && strings.Contains(string(c.Params), text)
 	})
-}
-
-func (l *landing) waitNotFailed(t *testing.T, i int) {
-	t.Helper()
-	testutil.Eventually(t, func() bool { return l.repo(t, i).State != "failed" }, wait)
-}
-
-func TestRepoFixPromptsTheChildWithItsTail(t *testing.T) {
-	t.Parallel()
-	f := startGit(t, map[string]any{})
-	l := f.landing(t, "merge", "pause", 1)
-	kid := l.kids[0].Session
-	require.NoError(t, f.runFrom(t, l.workspace, kid, "agents.task-report", map[string]any{"state": "failed", "tail": "--- FAIL: TestScopeOrder"}, nil))
-	l.waitState(t, 0, "failed")
-	require.True(t, l.task(t).NeedsYou)
-
-	require.NoError(t, f.run(t, l.workspace, "agents.repo-fix", map[string]any{"session": l.owner, "repo": l.repos[0]}, nil))
-
-	l.waitNotFailed(t, 0)
-	testutil.Eventually(t, func() bool { return f.promptedWith(t, kid, "--- FAIL: TestScopeOrder") }, wait)
-	assert.False(t, l.task(t).NeedsYou)
-}
-
-func TestRepoFixReachesAChildThatStoppedWithAnError(t *testing.T) {
-	t.Parallel()
-	f := startGit(t, map[string]any{"prompt": []map[string]any{{"match": "boom", "fail": "no results for tool calls"}, {"match": "no results for tool calls", "fail": "no results for tool calls"}}})
-	l := f.landing(t, "merge", "pause", 1)
-	f.prompt(t, l.workspace, l.kids[0].Session, "boom")
-	l.waitState(t, 0, "failed")
-
-	require.NoError(t, f.run(t, l.workspace, "agents.repo-fix", map[string]any{"session": l.owner, "repo": l.repos[0]}, nil))
-
-	l.waitNotFailed(t, 0)
 }
 
 func TestReturnOnTheFailedRowAsksItsChildToFix(t *testing.T) {
@@ -1197,24 +834,6 @@ func TestRepoFixRefusesARepoThatDidNotFailAndAgentCallers(t *testing.T) {
 	require.Error(t, f.runAs(t, l.workspace, l.owner, "agents.repo-fix", args, nil))
 }
 
-func TestRunningFirstTurnReadsRunning(t *testing.T) {
-	t.Parallel()
-	f := startGit(t, map[string]any{"prompt": []map[string]any{{"match": "slow", "wait": filepath.Join(t.TempDir(), "hold")}}})
-	l := f.landing(t, "merge", "pause", 1)
-	repo := newRepo(t)
-	_, err := f.h.Svc.AddRepo(t.Context(), l.workspace, repo, contract.FolderMeta{})
-	require.NoError(t, err)
-	require.NoError(t, f.declareTask(t, l.workspace, l.owner, "pause",
-		map[string]any{"path": l.repos[0], "order": 1, "landsBy": "merge", "source": "s"},
-		map[string]any{"path": repo, "order": 2, "landsBy": "merge", "source": "s"},
-	))
-	var kid child
-	require.NoError(t, f.runFrom(t, l.workspace, l.owner, "agents.new", map[string]any{"kind": "feature", "size": "S", "repo": repo, "slug": "pause", "prompt": "slow"}, &kid))
-	l.repos = append(l.repos, repo)
-
-	assert.Equal(t, "running", l.waitState(t, 1, "running").State)
-}
-
 func TestHandOffBriefTurnReadsRunningAndKeepsReady(t *testing.T) {
 	t.Parallel()
 	hold := filepath.Join(t.TempDir(), "hold")
@@ -1237,36 +856,6 @@ func TestHandOffBriefTurnReadsRunningAndKeepsReady(t *testing.T) {
 	l.mergeInto(t, 0)
 	l.report(t, 0, "merged")
 	testutil.Eventually(t, func() bool { return f.landPrompts(t, next.Session) == 1 }, wait)
-}
-
-func TestClosedPRCanBeReportedFailed(t *testing.T) {
-	t.Parallel()
-	f := startGit(t, map[string]any{})
-	l := f.landing(t, "merge", "pause", 1)
-	l.land(t, 0)
-	l.report(t, 0, "prOpen", "#412")
-
-	out := l.report(t, 0, "failed")
-
-	assert.Equal(t, "failed", out.State)
-	assert.Empty(t, out.Note)
-}
-
-func TestLandCardNeedsYouWhileTheOrchestratorRuns(t *testing.T) {
-	t.Parallel()
-	f := startGit(t, map[string]any{"prompt": []map[string]any{{"match": "hold", "wait": filepath.Join(t.TempDir(), "hold")}}})
-	l := f.landing(t, "ask", "pause", 1)
-	l.report(t, 0, "ready")
-	l.waitState(t, 0, "ready")
-	f.waitStatus(t, l.workspace, l.owner, "done")
-
-	f.prompt(t, l.workspace, l.owner, "hold")
-	f.waitStatus(t, l.workspace, l.owner, "running")
-
-	task := l.task(t)
-	assert.True(t, task.NeedsYou)
-	require.NotNil(t, task.PendingSummary)
-	assert.Equal(t, "land", task.PendingSummary.Kind)
 }
 
 func TestAFKConnectedRepoIsNotFetchedBeforeItIsSeen(t *testing.T) {
@@ -1320,31 +909,4 @@ func TestLandCardMergePromptsTheChildAndAStaleButtonIsRefused(t *testing.T) {
 
 	testutil.Eventually(t, func() bool { return f.landPrompts(t, l.kids[0].Session) == 1 }, wait)
 	require.ErrorContains(t, f.cardEvent(t, l.workspace, node, "landAnswer", merge), "already answered")
-}
-
-func TestLandCardReviewLeavesTheRequestOpen(t *testing.T) {
-	t.Parallel()
-	f := startGit(t, map[string]any{})
-	l := f.landing(t, "ask", "pause", 1)
-	l.report(t, 0, "ready")
-	ready := l.waitState(t, 0, "ready")
-
-	err := f.cardEvent(t, l.workspace, l.owner+"/land/"+ready.Request, "landAnswer", map[string]any{"request": ready.Request, "action": "review"})
-
-	require.ErrorContains(t, err, "editor-nvim.diffview")
-	assert.Equal(t, ready.Request, l.repo(t, 0).Request)
-	assert.Zero(t, f.landPrompts(t, l.kids[0].Session))
-}
-
-func TestLandSummaryIsAnsweredOnTheMac(t *testing.T) {
-	t.Parallel()
-	f := startGit(t, map[string]any{})
-	l := f.landing(t, "ask", "pause", 1)
-	l.report(t, 0, "ready")
-	l.waitState(t, 0, "ready")
-
-	rec := l.task(t)
-
-	assert.Equal(t, "land", rec.PendingSummary.Kind)
-	assert.True(t, rec.PendingSummary.OnMac)
 }

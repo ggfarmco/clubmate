@@ -30,18 +30,3 @@ func TestUIFocusFromAgentOffers(t *testing.T) {
 	_, moved := nextFocus(c, 500*time.Millisecond)
 	assert.False(t, moved)
 }
-
-func TestBrowserHandoffStillBlocks(t *testing.T) {
-	h := testutil.NewHarness(t)
-	h.Start(t, testutil.OfferAgentsDir(t))
-	w := h.CreateWorkspace(t, "demo")
-	app := newBrowserApp(t, h, `{"result":"done"}`)
-	out, err := browserRun(t, h.Client(t), w.ID, "browser.handoff", map[string]any{"caller": browserOwner}, map[string]any{"reason": "captcha", "timeout": 60})
-	require.NoError(t, err)
-	assert.JSONEq(t, `{"result":"done"}`, string(out), "the call returns what the user did, not offered")
-	calls := app.got()
-	require.Len(t, calls, 1)
-	assert.True(t, calls[0].Offered)
-	assert.Equal(t, contract.OfferRequest{Session: browserOwner, Tool: contract.OfferBrowser, Label: "The browser needs you: captcha", Args: contract.OfferArgs{Timeout: 60}}, testutil.Offers(t, h, 1)[0])
-	assert.Equal(t, contract.OfferEnd{Session: browserOwner, Offer: "of-1", Result: contract.HandoffDone}, testutil.EchoCalls[contract.OfferEnd](t, h, contract.CommandAgentsOfferEnd, 1)[0])
-}

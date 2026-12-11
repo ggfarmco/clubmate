@@ -2,7 +2,7 @@
 set -uo pipefail
 
 usage() {
-  echo "usage: $0 <simulator name> <device type> [test class or test, e.g. CompanionE2ETests/PushTests | --hold]" >&2
+  echo "usage: $0 <simulator name> <device type> [test class or test, e.g. CompanionE2ETests/SessionTests | --hold]" >&2
   echo "  --hold starts the core, the helper and the simulator, prints how to reach them and waits" >&2
   exit 2
 }

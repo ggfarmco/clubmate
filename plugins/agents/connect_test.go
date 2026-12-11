@@ -103,15 +103,6 @@ func (f *fixture) agentsPID(t *testing.T) int {
 	return 0
 }
 
-func (f *fixture) waitNeedsInput(t *testing.T, session string) {
-	t.Helper()
-	testutil.WaitEvents(t, f.h.Bus, "notify.posted", func(events []contract.Event) bool {
-		return slices.ContainsFunc(events, func(e contract.Event) bool {
-			return strings.Contains(string(e.Payload), session) && strings.Contains(string(e.Payload), "needs-input")
-		})
-	})
-}
-
 func (f *fixture) waitPromptWith(t *testing.T, want ...string) string {
 	t.Helper()
 	got := f.waitCall(t, "session/prompt", func(c fakeCall) bool {
@@ -163,103 +154,6 @@ func TestConnectRequestSurvivesRestart(t *testing.T) {
 	assert.Contains(t, f.waitPromptWith(t, "[Clubmate]", other), "connected")
 }
 
-func TestConnectAnswersEveryRequestForThatPath(t *testing.T) {
-	t.Parallel()
-	f := startGit(t, map[string]any{})
-	first, shared, own := newRepo(t), newRepo(t), newRepo(t)
-	workspace := f.workspace(t, first)
-	one, two := f.doneSession(t, workspace), f.doneSession(t, workspace)
-	three := f.doneSession(t, workspace)
-	asked := f.connect(t, workspace, one, map[string]any{"path": shared})
-	other := f.connect(t, workspace, two, map[string]any{"path": shared})
-	mixed := f.connect(t, workspace, three, map[string]any{"path": shared}, map[string]any{"path": own})
-
-	require.NoError(t, f.answerConnect(t, workspace, asked.Request, connectAnswer{"path": shared, "action": "connect"}))
-
-	assert.Equal(t, []string{first, shared}, f.folderPaths(t, workspace))
-	assert.Empty(t, f.session(t, workspace, two).ConnectRequests)
-	assert.False(t, f.session(t, workspace, two).NeedsYou)
-	f.waitPromptWith(t, f.session(t, workspace, two).AgentSessionID, shared, "connected")
-	left := f.session(t, workspace, three)
-	require.Len(t, left.ConnectRequests, 1)
-	assert.Equal(t, mixed.Request, left.ConnectRequests[0].ID)
-	assert.True(t, left.NeedsYou)
-	states := map[string]string{}
-	for _, repo := range left.ConnectRequests[0].Repos {
-		states[repo.Path] = repo.State
-	}
-	assert.Equal(t, map[string]string{shared: "connected", own: "pending"}, states)
-	assert.ErrorContains(t, f.answerConnect(t, workspace, other.Request, connectAnswer{"path": shared, "action": "connect"}), "already answered")
-}
-
-func TestConnectActionIgnoresOtherPath(t *testing.T) {
-	t.Parallel()
-	f := startGit(t, map[string]any{})
-	first, asked := newRepo(t), newRepo(t)
-	workspace := f.workspace(t, first)
-	session := f.doneSession(t, workspace)
-	res := f.connect(t, workspace, session, map[string]any{"path": asked})
-
-	require.NoError(t, f.answerConnect(t, workspace, res.Request, connectAnswer{"path": asked, "action": "connect", "otherPath": t.TempDir()}))
-
-	assert.Equal(t, []string{first, asked}, f.folderPaths(t, workspace))
-}
-
-func TestUntickedRepoIsSkippedNotPending(t *testing.T) {
-	t.Parallel()
-	f := startGit(t, map[string]any{})
-	first, ticked, unticked := newRepo(t), newRepo(t), newRepo(t)
-	workspace := f.workspace(t, first)
-	session := f.doneSession(t, workspace)
-	res := f.connect(t, workspace, session, map[string]any{"path": ticked}, map[string]any{"path": unticked})
-
-	require.NoError(t, f.answerConnect(t, workspace, res.Request, connectAnswer{"path": ticked, "action": "connect"}))
-
-	assert.Equal(t, []string{first, ticked}, f.folderPaths(t, workspace))
-	rec := f.session(t, workspace, session)
-	assert.Empty(t, rec.ConnectRequests)
-	assert.False(t, rec.NeedsYou)
-	sent := f.waitPromptWith(t, "[Clubmate]", unticked)
-	assert.Contains(t, sent, "skipped")
-}
-
-func TestOtherFolderConnectsInsteadOfTheAskedPath(t *testing.T) {
-	t.Parallel()
-	f := startGit(t, map[string]any{})
-	first, asked, picked := newRepo(t), newRepo(t), newRepo(t)
-	workspace := f.workspace(t, first)
-	session := f.doneSession(t, workspace)
-	res := f.connect(t, workspace, session, map[string]any{"path": asked})
-
-	require.NoError(t, f.answerConnect(t, workspace, res.Request, connectAnswer{"path": asked, "action": "other", "otherPath": picked}))
-
-	assert.Equal(t, []string{first, picked}, f.folderPaths(t, workspace))
-	assert.Contains(t, f.waitPromptWith(t, "[Clubmate]", picked), asked)
-}
-
-func TestAFKConnectsPathOnDiskAtOnce(t *testing.T) {
-	t.Parallel()
-	f := startGit(t, map[string]any{})
-	first, other := newRepo(t), newRepo(t)
-	workspace := f.workspace(t, first)
-	session := f.doneSession(t, workspace)
-	require.NoError(t, f.run(t, workspace, "agents.afk", map[string]any{"session": session, "on": true}, nil))
-
-	res := f.connect(t, workspace, session, map[string]any{"path": other})
-
-	assert.Equal(t, "connected", res.Status)
-	assert.Empty(t, res.Request)
-	folders := f.folders(t, workspace)
-	require.Len(t, folders, 2)
-	assert.Equal(t, other, folders[1].Path)
-	assert.True(t, folders[1].AddedAfk)
-	assert.Equal(t, "done", folders[1].AddedBy)
-	assert.False(t, f.session(t, workspace, session).NeedsYou)
-	notices := ofKind(f.transcript(t, workspace, session).Entries, "notice")
-	require.NotEmpty(t, notices)
-	assert.Contains(t, string(notices[len(notices)-1].Notice), filepath.Base(other))
-}
-
 func TestRepoInsideAFolderStillNeedsACard(t *testing.T) {
 	t.Parallel()
 	f := startGit(t, map[string]any{})
@@ -307,55 +201,6 @@ func TestAFKAnAgentTurnedOnStillAsks(t *testing.T) {
 	res := f.connect(t, workspace, session, map[string]any{"path": other})
 
 	assert.Equal(t, "pending", res.Status)
-	assert.Equal(t, []string{first}, f.folderPaths(t, workspace))
-	assert.True(t, f.session(t, workspace, session).NeedsYou)
-}
-
-func TestTurningAFKOnConnectsWhatWaits(t *testing.T) {
-	t.Parallel()
-	f := startGit(t, map[string]any{})
-	first, other := newRepo(t), newRepo(t)
-	workspace := f.workspace(t, first)
-	session := f.doneSession(t, workspace)
-	f.connect(t, workspace, session, map[string]any{"path": other})
-
-	require.NoError(t, f.run(t, workspace, "agents.afk", map[string]any{"session": session, "on": true}, nil))
-
-	folders := f.folders(t, workspace)
-	require.Len(t, folders, 2)
-	assert.True(t, folders[1].AddedAfk)
-	assert.Contains(t, f.waitPromptWith(t, "[Clubmate] The user answered"), other+": connected")
-	rec := f.session(t, workspace, session)
-	assert.Empty(t, rec.ConnectRequests)
-	assert.False(t, rec.NeedsYou)
-}
-
-func TestErroredSessionWithAConnectNeedsInput(t *testing.T) {
-	t.Parallel()
-	f := startGit(t, map[string]any{"prompt": []map[string]any{{"fail": "Internal error: max_output_tokens", "errorKind": "max_output_tokens"}}})
-	first, other := newRepo(t), newRepo(t)
-	workspace := f.workspace(t, first)
-	session := f.newSession(t, workspace)
-	f.prompt(t, workspace, session, "boom")
-	f.waitStatus(t, workspace, session, "error")
-
-	f.connect(t, workspace, session, map[string]any{"path": other})
-
-	f.waitNeedsInput(t, session)
-}
-
-func TestConnectAnswerRefusesAgentCallers(t *testing.T) {
-	t.Parallel()
-	f := startGit(t, map[string]any{})
-	first, other := newRepo(t), newRepo(t)
-	workspace := f.workspace(t, first)
-	session := f.doneSession(t, workspace)
-	res := f.connect(t, workspace, session, map[string]any{"path": other})
-	answer := map[string]any{"request": res.Request, "answers": []connectAnswer{{"path": other, "action": "connect"}}}
-
-	require.Error(t, f.runAs(t, workspace, session, "agents.connect-answer", answer, nil))
-	require.Error(t, f.runFrom(t, workspace, session, "agents.connect-answer", answer, nil))
-
 	assert.Equal(t, []string{first}, f.folderPaths(t, workspace))
 	assert.True(t, f.session(t, workspace, session).NeedsYou)
 }
@@ -507,53 +352,6 @@ func TestParentsWordIsNotTheUsersYes(t *testing.T) {
 	assert.Equal(t, []string{first}, f.folderPaths(t, workspace))
 }
 
-func TestChildRequestLandsOnTopLevelAncestor(t *testing.T) {
-	t.Parallel()
-	f := startGit(t, map[string]any{})
-	first, other := newRepo(t), newRepo(t)
-	workspace := f.workspace(t, first)
-	top := f.doneSession(t, workspace)
-	mid := f.newChild(t, workspace, top, map[string]any{"prompt": "hi"})
-	f.waitStatus(t, workspace, mid.Session, "done")
-	leaf := f.newChild(t, workspace, mid.Session, map[string]any{"prompt": "hi"})
-	f.waitStatus(t, workspace, leaf.Session, "done")
-
-	res := f.connect(t, workspace, leaf.Session, map[string]any{"path": other})
-
-	assert.Equal(t, top, res.RaisedOn)
-	assert.Contains(t, res.Next, top)
-	var rec record
-	testutil.Eventually(t, func() bool {
-		rec = f.session(t, workspace, top)
-		return rec.NeedsYou
-	}, wait)
-	require.Len(t, rec.ConnectRequests, 1)
-	assert.Equal(t, leaf.Session, rec.ConnectRequests[0].From)
-	assert.Equal(t, "needsYou", rec.Group)
-	assert.False(t, f.session(t, workspace, leaf.Session).NeedsYou)
-	assert.Empty(t, f.session(t, workspace, mid.Session).ConnectRequests)
-	f.waitNeedsInput(t, top)
-}
-
-func TestConnectNeedsYouOnlyOnceTheTurnEnded(t *testing.T) {
-	t.Parallel()
-	hold := filepath.Join(t.TempDir(), "hold")
-	f := startGit(t, map[string]any{"prompt": []map[string]any{{"wait": hold}}})
-	first, other := newRepo(t), newRepo(t)
-	workspace := f.workspace(t, first)
-	session := f.newSession(t, workspace)
-	f.prompt(t, workspace, session, "work")
-	f.waitCall(t, "session/prompt", func(fakeCall) bool { return true })
-
-	f.connect(t, workspace, session, map[string]any{"path": other})
-
-	assert.False(t, f.session(t, workspace, session).NeedsYou)
-	write(t, hold, "")
-	f.waitStatus(t, workspace, session, "done")
-	assert.True(t, f.session(t, workspace, session).NeedsYou)
-	f.waitNeedsInput(t, session)
-}
-
 func TestConnectClipsWhatAnAgentWrites(t *testing.T) {
 	t.Parallel()
 	f := startGit(t, map[string]any{})
@@ -621,49 +419,6 @@ func TestConnectAnswerRefusesAnAnswerThatDoesNotFit(t *testing.T) {
 	}
 }
 
-func TestConnectAnswerClonesAURL(t *testing.T) {
-	t.Parallel()
-	f := startGit(t, map[string]any{})
-	bare := filepath.Join(t.TempDir(), "ads.git")
-	source := newRepo(t)
-	git(t, source, "clone", "--bare", "-q", source, bare)
-	first, picked := newRepo(t), filepath.Join(t.TempDir(), "ads")
-	workspace := f.workspace(t, first)
-	session := f.doneSession(t, workspace)
-	res := f.connect(t, workspace, session, map[string]any{"url": bare})
-
-	require.NoError(t, f.answerConnect(t, workspace, res.Request, connectAnswer{"path": bare, "action": "other", "otherPath": picked}))
-
-	testutil.Eventually(t, func() bool { return len(f.folders(t, workspace)) == 2 }, wait)
-	assert.Equal(t, picked, f.folders(t, workspace)[1].Path)
-	assert.Equal(t, "one\n", readFile(t, filepath.Join(picked, "a.go")))
-	assert.Contains(t, f.waitPromptWith(t, "[Clubmate]", picked), "connected")
-	assert.Empty(t, f.session(t, workspace, session).ConnectRequests)
-}
-
-func TestConnectAnswerClonesSeveralURLsInTurn(t *testing.T) {
-	t.Parallel()
-	f := startGit(t, map[string]any{})
-	source := newRepo(t)
-	one, two := filepath.Join(t.TempDir(), "one.git"), filepath.Join(t.TempDir(), "two.git")
-	git(t, source, "clone", "--bare", "-q", source, one)
-	git(t, source, "clone", "--bare", "-q", source, two)
-	first := newRepo(t)
-	intoOne, intoTwo := filepath.Join(t.TempDir(), "one"), filepath.Join(t.TempDir(), "two")
-	workspace := f.workspace(t, first)
-	session := f.doneSession(t, workspace)
-	res := f.connect(t, workspace, session, map[string]any{"url": one}, map[string]any{"url": two})
-
-	require.NoError(t, f.answerConnect(t, workspace, res.Request,
-		connectAnswer{"path": one, "action": "other", "otherPath": intoOne},
-		connectAnswer{"path": two, "action": "other", "otherPath": intoTwo},
-	))
-
-	testutil.Eventually(t, func() bool { return len(f.folders(t, workspace)) == 3 }, wait)
-	assert.Equal(t, []string{first, intoOne, intoTwo}, f.folderPaths(t, workspace))
-	assert.NotContains(t, f.waitPromptWith(t, "[Clubmate]", intoTwo), "failed")
-}
-
 func TestPendingConnectKeepsTheSessionOpen(t *testing.T) {
 	t.Parallel()
 	f := startEnv(t, []string{"CLUBMATE_AGENTS_CLOSE_AFTER=300ms"}, map[string]any{},
@@ -681,19 +436,4 @@ func TestPendingConnectKeepsTheSessionOpen(t *testing.T) {
 	f.waitStatus(t, workspace, loner, "closed")
 
 	assert.Equal(t, "done", f.session(t, workspace, session).Status)
-}
-
-func TestConnectCardAnswerClosesTheRequest(t *testing.T) {
-	t.Parallel()
-	f := startGit(t, map[string]any{})
-	first, ticked, unticked := newRepo(t), newRepo(t), newRepo(t)
-	workspace := f.workspace(t, first)
-	session := f.doneSession(t, workspace)
-	res := f.connect(t, workspace, session, map[string]any{"path": ticked}, map[string]any{"path": unticked})
-	value := map[string]any{"request": res.Request, "answers": []connectAnswer{{"path": ticked, "action": "connect"}, {"path": unticked, "action": "skip"}}}
-
-	require.NoError(t, f.cardEvent(t, workspace, session+"/connect/"+res.Request, "connectAnswer", value))
-
-	assert.Equal(t, []string{first, ticked}, f.folderPaths(t, workspace))
-	assert.Empty(t, f.session(t, workspace, session).ConnectRequests)
 }

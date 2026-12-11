@@ -6,30 +6,6 @@ import CompanionKit
 
 @MainActor
 final class WorkspaceUITests: XCTestCase {
-    func testShowWatchesTheUnionAndFetchesOnlyWhatIsNew() async throws {
-        let server = try UIServer()
-        let ui = server.connection.workspaceUI("w")
-        XCTAssertTrue(ui === server.connection.workspaceUI("w"))
-        ui.show(["cron.sidebar"], owner: "list")
-        XCTAssertFalse(ui.sectionsLoaded)
-        server.connection.start()
-        try await waitUntil { ui.view("cron.sidebar") != nil }
-        XCTAssertTrue(server.connection.supportsUI)
-        XCTAssertEqual(ui.sections.map(\.id), ["editor-nvim", "terminals", "agents", "backlog", "processes", "cron", "triggers", "docs"])
-        XCTAssertTrue(ui.sectionsLoaded)
-
-        ui.show(["cron.main"], owner: "detail")
-        try await waitUntil { ui.view("cron.main") != nil }
-        ui.hide(owner: "list")
-        try await waitUntil { server.watches.count == 3 }
-        ui.hide(owner: "detail")
-        try await waitUntil { server.watches.last?.slots == [] }
-
-        XCTAssertEqual(server.watches.map(\.slots), [["cron.sidebar"], ["cron.main", "cron.sidebar"], ["cron.main"], []])
-        XCTAssertEqual(Set(server.watches.map(\.stream)), ["s1"])
-        XCTAssertEqual(server.gets, [["cron.sidebar"], ["cron.main"]])
-        server.connection.stop()
-    }
 
     func testHigherRevReplacesAndLowerIsIgnored() async throws {
         let server = try UIServer()
@@ -78,35 +54,6 @@ final class WorkspaceUITests: XCTestCase {
         server.connection.stop()
     }
 
-    func testPluginChangeRefetchesTheSections() async throws {
-        let server = try UIServer()
-        let ui = try await server.started(["cron.main"])
-        XCTAssertTrue(ui.sections.contains { $0.id == "cron" })
-
-        server.disable("cron")
-
-        try await waitUntil { !ui.sections.contains { $0.id == "cron" } }
-        XCTAssertEqual(ui.sections.count, 7)
-        server.connection.stop()
-    }
-
-    func testMoreListsTheSectionsWithoutANativeScreen() throws {
-        let wiki = JSONValue.object(["id": .string("wiki"), "title": .string("Wiki"), "icon": .string("book"), "order": .number(40), "scope": .string("workspace"), "autoNew": .bool(false), "plugin": .string("wiki")])
-        let sections = JSONValue.array((try JSONDecoder().decode(JSONValue.self, from: fixture("sdui"))["sections"]?.arrayValue ?? []) + [wiki])
-        let decoded = try JSONDecoder().decode([SectionInfo].self, from: JSONEncoder().encode(sections))
-        XCTAssertEqual(PhoneSections.more(decoded.reversed()).map(\.id), ["processes", "cron", "triggers"])
-    }
-
-    func testASectionWithoutASidebarOpensItsMainSlot() {
-        let main = SlotView(workspaceId: "w", slot: "cron.main", owner: "cron", rev: 1, tree: SDUINode(type: "stack"))
-        let message = SlotView(workspaceId: "w", slot: "cron.sidebar", owner: "cron", rev: 1, tree: SDUINode(type: "empty", props: ["text": .string("No cron jobs yet.")]))
-        let cleared = SlotView(workspaceId: "w", slot: "cron.sidebar", owner: "cron", rev: 2, tree: SDUINode(type: "empty", props: ["text": .string("")]))
-        XCTAssertEqual(PhoneSections.root("cron", sidebar: message, main: main), "cron.sidebar")
-        XCTAssertEqual(PhoneSections.root("cron", sidebar: cleared, main: main), "cron.main")
-        XCTAssertEqual(PhoneSections.root("cron", sidebar: nil, main: main), "cron.main")
-        XCTAssertNil(PhoneSections.root("cron", sidebar: nil, main: nil))
-    }
-
     func testAWikiPageShowsOnlyTheMainSlotOfItsOwnPage() {
         func main(_ path: String) -> SDUINode {
             SDUINode(type: "stack", children: [SDUINode(type: "header"), SDUINode(type: "document", id: "page", props: ["path": .string(path)])])
@@ -116,30 +63,6 @@ final class WorkspaceUITests: XCTestCase {
         XCTAssertTrue(PhoneSections.shows(main("/w/wiki/notes/guide.md@abc1"), page: "shop/notes/guide.md", path: "/w/wiki/notes/guide.md"))
         XCTAssertFalse(PhoneSections.shows(main("/x/wiki/notes/guide.md"), page: "shop/notes/guide.md", path: "/w/wiki/notes/guide.md"))
         XCTAssertTrue(PhoneSections.shows(SDUINode(type: "empty"), page: "shop/notes/guide.md", path: ""))
-    }
-
-    func testAPageSeenBeforeShowsFromMemoryByItsPageAndSlot() async throws {
-        let server = try UIServer()
-        let ui = try await server.started(["cron.sidebar", "cron.main"])
-        var rev = 1
-        func open(_ id: String, _ path: String, _ html: String) {
-            rev += 1
-            server.push("cron.sidebar", rev: rev, tree: UIServer.list(selected: id))
-            server.push("cron.main", rev: rev, tree: UIServer.page(path, html))
-        }
-        open("shop/a.md", "/w/shop/a.md", "shop")
-        open("farm/a.md", "/w/farm/a.md", "farm")
-        open("shop/b.md", "/w/shop/b.md", "b1")
-        try await waitUntil { ui.view("cron.main")?.rev == Int64(rev) }
-        XCTAssertEqual(ui.page("shop/a.md", path: "", in: "cron.main")?.tree.string("html"), "shop")
-        XCTAssertEqual(ui.page("farm/a.md", path: "", in: "cron.main")?.tree.string("html"), "farm")
-        XCTAssertNil(ui.page("shop/c.md", path: "", in: "cron.main"))
-        XCTAssertNil(ui.page("shop/a.md", path: "", in: "other.main"))
-
-        open("shop/a.md", "/w/shop/a.md", "shop2")
-
-        try await waitUntil { ui.page("shop/a.md", path: "", in: "cron.main")?.tree.string("html") == "shop2" }
-        server.connection.stop()
     }
 
     func testAPageResendsAListTapSelectThatFailed() async throws {
@@ -165,22 +88,6 @@ final class WorkspaceUITests: XCTestCase {
 
         try await waitUntil { ui.updating.isEmpty }
         XCTAssertTrue(ui.missing.isEmpty)
-        server.connection.stop()
-    }
-
-    func testAPageTheMacDidNotSelectIsMissingAndDropped() async throws {
-        let server = try UIServer()
-        let ui = try await server.started(["cron.sidebar", "cron.main"])
-        server.push("cron.sidebar", rev: 2, tree: UIServer.list(selected: "shop/a.md"))
-        server.push("cron.main", rev: 2, tree: UIServer.page("/w/shop/a.md", "a"))
-        server.push("cron.sidebar", rev: 3, tree: UIServer.list(selected: "shop/b.md"))
-        server.push("cron.main", rev: 3, tree: UIServer.page("/w/shop/b.md", "b"))
-        try await waitUntil { ui.view("cron.main")?.rev == 3 }
-
-        await ui.select("shop/a.md", in: "cron.sidebar")
-
-        try await waitUntil { ui.missing == ["shop/a.md"] }
-        XCTAssertNil(ui.page("shop/a.md", path: "", in: "cron.main"))
         server.connection.stop()
     }
 

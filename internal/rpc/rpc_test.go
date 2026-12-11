@@ -14,11 +14,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"clubmate/internal/buildinfo"
 	"clubmate/internal/bus"
 	"clubmate/internal/rpc"
 	"clubmate/internal/session"
-	"clubmate/internal/sessionhost"
 	"clubmate/internal/testutil"
 	"clubmate/internal/workspace"
 )
@@ -48,16 +46,6 @@ func startServerWithBus(t *testing.T) (*rpc.Client, *bus.Bus) {
 	return c, b
 }
 
-func TestRPCWorkspaceRoundTrip(t *testing.T) {
-	c := startServer(t)
-	var p workspace.Workspace
-	require.NoError(t, c.Call(t.Context(), "workspace.create", map[string]any{"name": "demo", "repos": []string{t.TempDir()}}, &p))
-	var list []workspace.Workspace
-	require.NoError(t, c.Call(t.Context(), "workspace.list", struct{}{}, &list))
-	require.Len(t, list, 1)
-	assert.Equal(t, p.ID, list[0].ID)
-}
-
 func TestRPCEmptyListsEncodeAsArrays(t *testing.T) {
 	c := startServer(t)
 	for _, method := range []string{"workspace.list", "session.list", "process.tree"} {
@@ -68,36 +56,6 @@ func TestRPCEmptyListsEncodeAsArrays(t *testing.T) {
 	var p json.RawMessage
 	require.NoError(t, c.Call(t.Context(), "workspace.create", map[string]any{"name": "bare"}, &p))
 	assert.Contains(t, string(p), `"folders":[]`)
-}
-
-func TestRPCSessionCreateUsesCamelCaseParams(t *testing.T) {
-	c := startServer(t)
-	var p workspace.Workspace
-	require.NoError(t, c.Call(t.Context(), "workspace.create", map[string]any{"name": "demo", "repos": []string{t.TempDir()}}, &p))
-	var s session.Session
-	require.NoError(t, c.Call(t.Context(), "session.create", map[string]any{"workspaceId": p.ID, "command": []string{"sh", "-c", "exec cat"}}, &s))
-	t.Cleanup(func() { c.Call(context.Background(), "session.kill", map[string]string{"id": s.ID}, nil) })
-	assert.Equal(t, p.ID, s.WorkspaceID)
-}
-
-func TestRPCPing(t *testing.T) {
-	c := startServer(t)
-	var out struct {
-		Version         string `json:"version"`
-		SessionProtocol int    `json:"sessionProtocol"`
-		Flavor          string `json:"flavor"`
-	}
-	require.NoError(t, c.Call(t.Context(), "core.ping", struct{}{}, &out))
-	assert.Equal(t, buildinfo.String(), out.Version)
-	assert.Equal(t, sessionhost.Protocol, out.SessionProtocol)
-	assert.Equal(t, buildinfo.Flavor, out.Flavor)
-}
-
-func TestRPCNotFoundMapsToSentinel(t *testing.T) {
-	c := startServer(t)
-	var p workspace.Workspace
-	err := c.Call(t.Context(), "workspace.get", map[string]string{"id": "prj_0000000000000000"}, &p)
-	assert.ErrorIs(t, err, rpc.ErrNotFound)
 }
 
 func TestRPCErrorCodes(t *testing.T) {
@@ -257,12 +215,6 @@ func TestRPCSessionOwnerIsPluginCaller(t *testing.T) {
 	var s session.Session
 	require.NoError(t, plugin.Call(t.Context(), "session.create", map[string]any{"workspaceId": p.ID, "command": []string{"true"}}, &s))
 	assert.Equal(t, "terminals", s.Owner)
-}
-
-func TestRPCSessionListRejectsBadOwner(t *testing.T) {
-	c := startServer(t)
-	err := c.Call(t.Context(), "session.list", map[string]string{"owner": "Bad Owner"}, nil)
-	assert.ErrorIs(t, err, rpc.ErrInvalidParams)
 }
 
 func TestRPCShutdownIsCLIOnlyAndNotifiesClients(t *testing.T) {

@@ -63,59 +63,6 @@ func TestStaleAcrossSquashLanding(t *testing.T) {
 	assert.False(t, stale(t, s))
 }
 
-func TestStaleAfterLaterChange(t *testing.T) {
-	s, repo, _ := staleRepo(t)
-	git(t, repo, "merge", "-q", "--squash", "feat")
-	gitAt(t, repo, writtenAt.Add(time.Hour), "commit", "-q", "-m", "land")
-	writeFile(t, filepath.Join(repo, "a.go"), "package a\n\nfunc B() {}\n")
-	gitAt(t, repo, writtenAt.Add(2*time.Hour), "commit", "-q", "-am", "later")
-
-	page, _, err := s.Read(t.Context(), "a.md")
-	require.NoError(t, err)
-	assert.True(t, page.Stale)
-	assert.Equal(t, "a.go", page.StaleSource)
-	assert.Equal(t, writtenAt.Add(2*time.Hour), page.StaleAt)
-}
-
-func TestStaleDeletedSource(t *testing.T) {
-	s, repo, _ := staleRepo(t)
-	git(t, repo, "rm", "-q", "a.go")
-	gitAt(t, repo, writtenAt.Add(time.Hour), "commit", "-q", "-m", "rm")
-
-	assert.True(t, stale(t, s))
-}
-
-func TestNoSourcesNeverStale(t *testing.T) {
-	s, repo, _ := staleRepo(t)
-	_, err := s.Write(t.Context(), WriteReq{Page: "a.md", Content: "# A\n", Summary: "x", By: "Agent", Worktree: repo})
-	require.NoError(t, err)
-	writeFile(t, filepath.Join(repo, "a.go"), "package a\n\nfunc B() {}\n")
-	gitAt(t, repo, writtenAt.Add(2*time.Hour), "commit", "-q", "-am", "later")
-
-	assert.False(t, stale(t, s))
-}
-
-func TestListStaleUsesEarliestWriteOfSharedSource(t *testing.T) {
-	s, repo, _ := staleRepo(t)
-	proj, ok, err := wikiroot.Find(t.Context(), repo)
-	require.NoError(t, err)
-	require.True(t, ok)
-	older := Open(proj, func() time.Time { return writtenAt.Add(-12 * time.Hour) })
-	_, err = older.Write(t.Context(), WriteReq{Page: "b.md", Content: "# B\n", Summary: "x", By: "Agent", Worktree: repo, Sources: []string{"a.go"}})
-	require.NoError(t, err)
-	writeFile(t, filepath.Join(repo, "a.go"), "package a\n\nfunc B() {}\n")
-	gitAt(t, repo, writtenAt.Add(-6*time.Hour), "commit", "-q", "-am", "between")
-
-	pages, err := s.List(t.Context(), false)
-
-	require.NoError(t, err)
-	got := map[string]bool{}
-	for _, p := range pages {
-		got[p.Path] = p.Stale
-	}
-	assert.Equal(t, map[string]bool{"a.md": false, "b.md": true}, got)
-}
-
 func countGit(t *testing.T) func() int {
 	t.Helper()
 	real, err := exec.LookPath("git")

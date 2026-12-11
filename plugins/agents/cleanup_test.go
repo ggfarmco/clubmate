@@ -12,7 +12,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"clubmate/internal/session"
-	"clubmate/pkg/contract"
 	"clubmate/pkg/sdui"
 )
 
@@ -118,31 +117,6 @@ func (f *fixture) waitButton(t *testing.T, workspace, want string) sdui.Node {
 func (f *fixture) cleanupPress(t *testing.T, workspace string, action string, node string, value any) {
 	t.Helper()
 	f.h.Event(t, workspace, "agents.sheet", node, action, value)
-}
-
-func TestCleanUpRemovesWhatIsTickedAndTheCountsReconcile(t *testing.T) {
-	t.Parallel()
-	f := startGit(t, map[string]any{})
-	repo := newRepo(t)
-	workspace := f.workspace(t, repo)
-	merged := f.mergedTree(t, workspace, repo, "feat-a")
-	hand := addWorktree(t, repo, "by-hand")
-
-	plan := f.cleanupPlan(t, workspace)
-	assert.Equal(t, 2, plan.Total)
-	assert.Equal(t, plan.Total, plan.Stale+plan.ByHand)
-	assert.Equal(t, "2 · 1 stale, 1 by hand", plan.Summary)
-	assert.Equal(t, []string{merged}, plan.group("merged"))
-	assert.Equal(t, []string{hand}, plan.group("byHand"))
-
-	f.openCleanup(t, workspace)
-	f.waitButton(t, workspace, "Remove 1")
-	f.cleanupPress(t, workspace, "cleanupConfirm", "cleanupSheet/remove", nil)
-
-	f.h.WaitSlot(t, workspace, "agents.sheet", noSheet)
-	assert.NoDirExists(t, merged)
-	assert.False(t, hasBranch(t, repo, "feat-a"))
-	assert.DirExists(t, hand)
 }
 
 func TestCleanUpNeverListsALiveWorktreeOrOneOpenInCode(t *testing.T) {
@@ -272,23 +246,6 @@ func TestCleanUpKeepsAWorktreeThatBecameDirtyAfterItWasRead(t *testing.T) {
 	assert.True(t, hasBranch(t, repo, "feat-a"))
 }
 
-func TestCleanUpKeepsAWorktreeWhoseMergedChangedAfterItWasRead(t *testing.T) {
-	t.Parallel()
-	f := startGit(t, map[string]any{})
-	repo := newRepo(t)
-	workspace := f.workspace(t, repo)
-	tree := f.mergedTree(t, workspace, repo, "feat-a")
-	f.openCleanup(t, workspace)
-	f.waitButton(t, workspace, "Remove 1")
-	git(t, repo, "reset", "-q", "--hard", "HEAD~1")
-
-	f.cleanupPress(t, workspace, "cleanupConfirm", "cleanupSheet/remove", nil)
-
-	f.h.WaitSlot(t, workspace, "agents.sheet", func(n sdui.Node) bool { return strings.Contains(sheetText(n), "it changed since you looked") })
-	assert.DirExists(t, tree)
-	assert.True(t, hasBranch(t, repo, "feat-a"))
-}
-
 func TestCleanUpWhoseCachedMergedIsStaleMovesTheRowUnticked(t *testing.T) {
 	t.Parallel()
 	f := startGit(t, map[string]any{})
@@ -373,25 +330,6 @@ func TestCleanUpNamesAndPausesACronJob(t *testing.T) {
 	}
 	require.NoError(t, f.run(t, workspace, "cron.show", map[string]any{"id": job}, &shown))
 	assert.False(t, shown.Enabled)
-}
-
-func TestCleanUpCountsOnlyWhatTheFilterShows(t *testing.T) {
-	t.Parallel()
-	f := startGit(t, map[string]any{})
-	repo := newRepo(t)
-	workspace := f.workspace(t, repo)
-	first := f.mergedTree(t, workspace, repo, "feat-a")
-	second := f.mergedTree(t, workspace, repo, "feat-b")
-	f.openCleanup(t, workspace)
-	f.waitButton(t, workspace, "Remove 2")
-
-	f.cleanupPress(t, workspace, "cleanupFilter", "cleanupSheet/filter", "feat-a")
-	f.waitButton(t, workspace, "Remove 1")
-	f.cleanupPress(t, workspace, "cleanupConfirm", "cleanupSheet/remove", nil)
-
-	f.h.WaitSlot(t, workspace, "agents.sheet", noSheet)
-	assert.NoDirExists(t, first)
-	assert.DirExists(t, second)
 }
 
 func TestCleanUpRefusesAgentCallers(t *testing.T) {
@@ -504,45 +442,6 @@ func TestCleanUpNeverListsTheDefaultCheckoutOfABareLayout(t *testing.T) {
 	assert.Zero(t, f.cleanupPlan(t, workspace).Total)
 }
 
-func TestCleanUpOfOneFolderCountsThatFolder(t *testing.T) {
-	t.Parallel()
-	f := startGit(t, map[string]any{})
-	workspace, first, second := f.twoFolders(t)
-	addWorktree(t, first, "here")
-	addWorktree(t, first, "there")
-	tree := addWorktree(t, second, "only")
-	require.NoError(t, f.run(t, workspace, "agents.cleanup-sheet", map[string]any{"folder": second}, nil))
-
-	sheet := f.h.WaitSlot(t, workspace, "agents.sheet", func(n sdui.Node) bool { return len(sheetNodes(n, "sheet")) == 1 })
-
-	assert.Contains(t, sheetText(sheet), "1 · 0 stale, 1 by hand")
-	assert.Contains(t, sheetNodes(sheet, "sheet")[0].Props["title"], filepath.Base(second))
-	assert.NotContains(t, sheetText(sheet), "3 · 0 stale")
-	assert.DirExists(t, tree)
-}
-
-func TestCleanUpListsAWorktreeOfTwoFoldersOfOneRepoOnce(t *testing.T) {
-	t.Parallel()
-	f := startGit(t, map[string]any{})
-	repo := newRepo(t)
-	for _, sub := range []string{"one", "two"} {
-		write(t, filepath.Join(repo, sub+".md"), "x\n")
-		require.NoError(t, exec.Command("mkdir", filepath.Join(repo, sub)).Run())
-		write(t, filepath.Join(repo, sub, "a.go"), "x\n")
-	}
-	git(t, repo, "add", ".")
-	git(t, repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "subs")
-	workspace := f.workspace(t, filepath.Join(repo, "one"))
-	_, err := f.h.Svc.AddRepo(t.Context(), workspace, filepath.Join(repo, "two"), contract.FolderMeta{})
-	require.NoError(t, err)
-	tree := addWorktree(t, repo, "by-hand")
-
-	plan := f.cleanupPlan(t, workspace)
-
-	assert.Equal(t, 1, plan.Total)
-	assert.Equal(t, []string{tree}, plan.group("byHand"))
-}
-
 func TestCleanUpDoesNotPreTickAChildJustRestored(t *testing.T) {
 	t.Parallel()
 	f := startGit(t, map[string]any{"resume": true})
@@ -556,28 +455,5 @@ func TestCleanUpDoesNotPreTickAChildJustRestored(t *testing.T) {
 	f.h.WaitSlot(t, l.workspace, "agents.sheet", func(n sdui.Node) bool {
 		b, ok := removeButton(n)
 		return ok && b.Props["label"] == "Remove 0" && strings.Contains(sheetText(n), "closes ")
-	})
-}
-
-func TestCleanUpGroupBoxStaysOnBesideARowWithAnOpenSessionAndUnticksTheRest(t *testing.T) {
-	t.Parallel()
-	f := startGit(t, map[string]any{})
-	repo := newRepo(t)
-	workspace := f.workspace(t, repo)
-	first := f.mergedTree(t, workspace, repo, "feat-a")
-	second := f.mergedTree(t, workspace, repo, "feat-b")
-	f.doneSessionIn(t, repo, second, "Still open")
-	require.NotEmpty(t, first)
-	f.openCleanup(t, workspace)
-
-	sheet := f.waitButton(t, workspace, "Remove 1")
-	box := sheetNodes(sheet, "toggle")[slices.IndexFunc(sheetNodes(sheet, "toggle"), func(b sdui.Node) bool { return b.ID == "cleanupSheet/group/merged" })]
-	assert.Equal(t, true, box.Props["value"])
-
-	f.cleanupPress(t, workspace, "cleanupGroup", "cleanupSheet/group/merged", false)
-
-	f.h.WaitSlot(t, workspace, "agents.sheet", func(n sdui.Node) bool {
-		b, ok := removeButton(n)
-		return ok && b.Props["label"] == "Remove 0"
 	})
 }

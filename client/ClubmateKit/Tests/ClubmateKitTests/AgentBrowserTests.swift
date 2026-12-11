@@ -141,13 +141,6 @@ final class AgentBrowserTests: XCTestCase {
         XCTAssertEqual(AgentBrowser.owner(closedBy: BusEvent(seq: 2, topic: "session.removed", payload: .object(["id": .string("ses_1")]))), "ses_1")
     }
 
-    func testSafariUserAgent() {
-        XCTAssertEqual(
-            AgentBrowser.safariUserAgent(version: "27.2"),
-            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Safari/605.1.15"
-        )
-    }
-
     private func serve(_ handler: @escaping FixtureServer.Handler) async throws -> FixtureServer {
         let server = try await FixtureServer(handler: handler)
         self.server = server

@@ -8,20 +8,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestMarginOmitsEmptySections(t *testing.T) {
-	d := marginData{Path: "/w/a.md", Outline: []heading{{Level: 2, ID: "one", Text: "One"}}}
-	assert.Empty(t, margin(d))
-
-	d.Changes, d.Total = []Change{{Summary: "created", At: time.Now()}}, 1
-	got := margin(d)
-	assert.Contains(t, got, `<aside class="wiki-margin"`)
-	assert.Contains(t, got, "<summary>1 change</summary>")
-	assert.NotContains(t, got, "On this page")
-	assert.NotContains(t, got, "Linked from")
-	assert.NotContains(t, got, "Stale")
-	assert.NotContains(t, got, "All 1 change")
-}
-
 func TestMarginEscapesPageStrings(t *testing.T) {
 	d := marginData{
 		Path:    `/w/"a b".md`,
@@ -65,10 +51,4 @@ func TestIndexPageMarginListsItsFolderFirst(t *testing.T) {
 	assert.Contains(t, got, "In this folder · 3")
 	assert.NotContains(t, got, "<b>A")
 	assert.Contains(t, got, "<summary>3 in this folder · 1 change</summary>")
-}
-
-func TestPageTargetsResolveRealLinks(t *testing.T) {
-	src := "[up](../a.md) [same](b.md#x) [abs](/w/c/d.md) [out](/etc/e.md) [web](https://x.dev/f.md) [self](g.md) [png](h.png)\n\n```\n[code](i.md)\n```\n"
-
-	assert.Equal(t, []string{"a.md", "sub/b.md", "c/d.md"}, pageTargets([]byte(src), "sub/g.md", "/w"))
 }

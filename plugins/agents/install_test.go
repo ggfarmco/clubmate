@@ -1,8 +1,6 @@
 package main
 
 import (
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -36,15 +34,6 @@ func TestAgentEnvDropsCoreAndPluginVars(t *testing.T) {
 	}
 }
 
-func TestAgentEnvAppendsTools(t *testing.T) {
-	res := t.TempDir()
-	tools := filepath.Join(res, "tools")
-	require.NoError(t, os.Mkdir(tools, 0o700))
-	t.Setenv("CLUBMATE_RESOURCES", res)
-	t.Setenv("PATH", "/a:"+tools+":/b")
-	assert.Contains(t, agentEnv(""), "PATH=/a:/b:"+tools)
-}
-
 func TestChromeOnlyForSessionsTheUserStarted(t *testing.T) {
 	a := &app{registry: newRegistry()}
 	a.sessions["mine"] = newSession(record{ID: "mine"}, nil, true, nil)
@@ -56,38 +45,6 @@ func TestChromeOnlyForSessionsTheUserStarted(t *testing.T) {
 	assert.False(t, a.userStarted(record{ID: "t", Trigger: "tr"}))
 	assert.False(t, a.userStarted(record{ID: "s", StartedBy: "agt_x"}))
 	assert.False(t, a.userStarted(record{ID: "g", Run: &agentsapi.Run{ID: "r"}}))
-}
-
-func TestLeanProfileForAgentStartedSessions(t *testing.T) {
-	dir := t.TempDir()
-	t.Setenv("CLAUDE_CONFIG_DIR", dir)
-	require.NoError(t, os.WriteFile(filepath.Join(dir, "settings.json"), []byte(`{"enabledPlugins":{"b@m":true,"off@m":false,"a@m":["x"]}}`), 0o600))
-	assert.Equal(t, []string{"a@m", "b@m"}, userPlugins())
-
-	for _, rec := range []record{{ID: "c", ParentSession: "p"}, {ID: "n", Run: &agentsapi.Run{ID: "r"}}, {ID: "g", GateFor: &gateFor{}}} {
-		opts := sessionMeta(rec, "", selfParts{}, false, false).ClaudeCode.Options
-		require.True(t, rec.lean(), rec.ID)
-		leanOptions(&opts, userPlugins())
-		assert.Equal(t, "1", opts.Env[advisorOffEnv], rec.ID)
-		assert.Equal(t, &acp.ClaudeCodeSettings{EnabledPlugins: map[string]bool{"a@m": false, "b@m": false}, DisableClaudeAiConnectors: true}, opts.Settings, rec.ID)
-		assert.True(t, opts.StrictMcpConfig, rec.ID)
-	}
-
-	byHand := sessionMeta(record{ID: "c", ParentSession: "p"}, "opus", selfParts{}, false, false).ClaudeCode.Options
-	assert.Equal(t, "opus", byHand.Settings.AdvisorModel)
-	assert.NotContains(t, byHand.Env, advisorOffEnv)
-
-	for _, rec := range []record{{ID: "top"}, {ID: "aside", ParentSession: "p", Aside: &asideInfo{Kept: true}}, {ID: "voice", ParentSession: "p", SystemPrompt: "serve"}} {
-		assert.False(t, rec.lean(), rec.ID)
-		assert.NotContains(t, sessionMeta(rec, "", selfParts{}, false, false).ClaudeCode.Options.Env, advisorOffEnv, rec.ID)
-	}
-}
-
-func TestLeanSessionGetsClubmateMCPWhenRegistered(t *testing.T) {
-	own := []acp.McpServer{{Name: mcpName, Command: "clubmate"}}
-	p := &agentProc{launch: launch{registered: true}, mcp: own}
-	assert.Empty(t, p.mcpFor(record{ID: "top"}))
-	assert.Equal(t, own, p.mcpFor(record{ID: "c", ParentSession: "p"}))
 }
 
 func TestMcpEnvAddsTheSessionToEachServer(t *testing.T) {

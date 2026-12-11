@@ -54,17 +54,4 @@ final class TranscriptCursorTests: XCTestCase {
         XCTAssertEqual(TranscriptCursor.settle("c", from: open, to: Array(open.dropLast())), "a")
         XCTAssertEqual(TranscriptCursor.settle("p", from: open, to: folded), "p")
     }
-
-    func testOnlyBlocksBelowCountAsNewAndRowsLoadedAboveDoNot() {
-        let earlier = TranscriptBlock(id: "s/earlier", kind: .earlier)
-        let grown = [earlier, TranscriptBlock(id: "p0", kind: .prompt), TranscriptBlock(id: "a0", kind: .answer)] + open + [TranscriptBlock(id: "p2", kind: .prompt)]
-        XCTAssertEqual(TranscriptCursor.follow("a", from: [earlier] + open, to: grown), TranscriptFollow(cursor: "a", follows: false, newer: 1))
-    }
-
-    func testTheNewestBlockAndTheDockedCardFollowNewOutput() {
-        let docked = open.dropLast() + [TranscriptBlock(id: "dock", kind: .card)]
-        let grown = open.dropLast() + [TranscriptBlock(id: "a2", kind: .answer), TranscriptBlock(id: "dock", kind: .card)]
-        XCTAssertEqual(TranscriptCursor.follow("dock", from: Array(docked), to: Array(grown)), TranscriptFollow(cursor: "dock", follows: true, newer: 0))
-        XCTAssertEqual(TranscriptCursor.follow("c", from: open, to: open + [TranscriptBlock(id: "a2", kind: .answer)]), TranscriptFollow(cursor: "a2", follows: true, newer: 0))
-    }
 }

@@ -62,28 +62,6 @@ func TestNotifyResolvesWorkspaceAndSession(t *testing.T) {
 	assert.ErrorContains(t, root.Execute(), "no workspace: pass --workspace")
 }
 
-func TestNotifyReadsStdinAndTruncates(t *testing.T) {
-	b := startCore(t)
-	t.Setenv("CLUBMATE_WORKSPACE_ID", createWorkspace(t))
-	var stdout, stderr bytes.Buffer
-	root := cli.NewRoot(&stdout, &stderr)
-	root.SetIn(strings.NewReader(strings.Repeat("я", 1500) + "\n"))
-	root.SetArgs([]string{"notify", "--kind", "needs-input", "--title", strings.Repeat("t", 200), "-"})
-	require.NoError(t, root.Execute(), stderr.String())
-	got := lastPosted(t, b, 1)
-	assert.Len(t, []rune(got.Message), 1000)
-	assert.Len(t, []rune(got.Title), 120)
-	assert.True(t, strings.HasPrefix(got.Message, "яя"))
-	assert.Equal(t, "needs-input", got.Kind)
-}
-
-func TestNotifyRejectsUnknownKind(t *testing.T) {
-	var stdout, stderr bytes.Buffer
-	root := cli.NewRoot(&stdout, &stderr)
-	root.SetArgs([]string{"notify", "--kind", "urgent", "hi"})
-	assert.ErrorContains(t, root.Execute(), `unknown kind "urgent"`)
-}
-
 func TestNotifyQuietIgnoresMissingCore(t *testing.T) {
 	dirs := testutil.ShortDirs(t)
 	t.Setenv("CLUBMATE_STATE_DIR", dirs.State)

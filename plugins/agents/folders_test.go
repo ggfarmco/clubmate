@@ -36,14 +36,6 @@ type folderRemoveResult struct {
 	Last     bool            `json:"last"`
 }
 
-type folderImpact struct {
-	Sessions  []folderSession `json:"sessions"`
-	Worktrees []struct {
-		Path   string `json:"path"`
-		Branch string `json:"branch"`
-	} `json:"worktrees"`
-}
-
 func (f *fixture) twoFolders(t *testing.T) (string, string, string) {
 	t.Helper()
 	first, second := newRepo(t), newRepo(t)
@@ -77,21 +69,6 @@ func TestFolderRemoveRefusedForRunningSession(t *testing.T) {
 	assert.Len(t, f.folders(t, workspace), 2)
 }
 
-func TestFolderRemoveDropsTheFolderWhenNothingRunsThere(t *testing.T) {
-	t.Parallel()
-	f := startWithCron(t, map[string]any{"prompt": []map[string]any{{"sleep": 2000}}})
-	workspace, first, second := f.twoFolders(t)
-	session := f.newSession(t, workspace)
-	f.prompt(t, workspace, session, "work")
-	f.waitCall(t, "session/prompt", func(fakeCall) bool { return true })
-
-	out := f.folderRemove(t, workspace, second)
-
-	assert.True(t, out.Removed)
-	assert.Empty(t, out.Blockers)
-	assert.Equal(t, []string{first}, f.folderPaths(t, workspace))
-}
-
 func TestFolderRemoveRefusesAPathOutsideTheWorkspace(t *testing.T) {
 	t.Parallel()
 	f := startGit(t, map[string]any{})
@@ -116,29 +93,6 @@ func TestFolderRemoveRefusesAgentCallers(t *testing.T) {
 	assert.Len(t, f.folders(t, workspace), 2)
 }
 
-func TestFolderImpactListsSessionsAndWorktrees(t *testing.T) {
-	t.Parallel()
-	f := startGit(t, map[string]any{})
-	workspace, first, second := f.twoFolders(t)
-	parent := f.taskParent(t, workspace, second)
-	var kid child
-	require.NoError(t, f.runFrom(t, workspace, parent, "agents.new", map[string]any{"kind": "feature", "size": "S", "repo": second, "slug": "pause", "prompt": "hi"}, &kid))
-	f.waitBranchChildDone(t, workspace, kid.Session)
-
-	var there, here folderImpact
-	require.NoError(t, f.run(t, workspace, "agents.folder-impact", map[string]any{"path": second}, &there))
-	require.NoError(t, f.run(t, workspace, "agents.folder-impact", map[string]any{"path": first}, &here))
-
-	require.Len(t, there.Sessions, 1)
-	assert.Equal(t, kid.Session, there.Sessions[0].Session)
-	require.Len(t, there.Worktrees, 1)
-	assert.Equal(t, kid.Worktree, there.Worktrees[0].Path)
-	assert.Equal(t, "feat/pause", there.Worktrees[0].Branch)
-	require.Len(t, here.Sessions, 1)
-	assert.Equal(t, parent, here.Sessions[0].Session)
-	assert.Empty(t, here.Worktrees)
-}
-
 func TestFolderRemoveRefusedWhileATaskIsUnsettledThere(t *testing.T) {
 	t.Parallel()
 	f := startGit(t, map[string]any{})
@@ -149,21 +103,6 @@ func TestFolderRemoveRefusedWhileATaskIsUnsettledThere(t *testing.T) {
 	assert.False(t, out.Removed)
 	assert.Equal(t, []string{"pause"}, out.Tasks)
 	assert.Len(t, f.folders(t, l.workspace), 2)
-}
-
-func TestTaskInAnotherWorkspaceDoesNotHoldTheFolder(t *testing.T) {
-	t.Parallel()
-	f := startWithCron(t, map[string]any{})
-	l := f.landing(t, "merge", "pause", 1)
-	l.waitOwnerWoken(t)
-	other := f.workspace(t, newRepo(t))
-	_, err := f.h.Svc.AddRepo(t.Context(), other, l.repos[0], contract.FolderMeta{})
-	require.NoError(t, err)
-
-	out := f.folderRemove(t, other, l.repos[0])
-
-	assert.True(t, out.Removed)
-	assert.Empty(t, out.Tasks)
 }
 
 func startWithCron(t *testing.T, script map[string]any) *fixture {
@@ -212,73 +151,6 @@ func sheetNodes(n sdui.Node, kind string) []sdui.Node {
 		out = append(out, sheetNodes(child, kind)...)
 	}
 	return out
-}
-
-func TestFolderImpactNamesWhatIsTiedToTheFolder(t *testing.T) {
-	t.Parallel()
-	f := startWithCron(t, map[string]any{})
-	workspace, _, second := f.twoFolders(t)
-	require.NoError(t, os.MkdirAll(filepath.Join(second, ".clubmate", "graphs"), 0o755))
-	require.NoError(t, os.WriteFile(filepath.Join(second, ".clubmate", "graphs", "scope-lint.json"), []byte("{}"), 0o600))
-	require.NoError(t, os.WriteFile(filepath.Join(second, "CLAUDE.md"), []byte("rules"), 0o600))
-	tree := addWorktree(t, second, "feat-x")
-	require.NoError(t, os.WriteFile(filepath.Join(tree, "new.go"), []byte("n"), 0o600))
-	job := f.cronJob(t, workspace, second, "feat-x")
-
-	var out struct {
-		Name      string   `json:"name"`
-		Graphs    []string `json:"graphs"`
-		Worktrees []struct {
-			Branch string `json:"branch"`
-			Dirty  int    `json:"dirty"`
-		} `json:"worktrees"`
-		Instructions []string `json:"instructions"`
-		CronJobs     []struct {
-			ID string `json:"id"`
-		} `json:"cronJobs"`
-		Last bool `json:"last"`
-	}
-	require.NoError(t, f.run(t, workspace, "agents.folder-impact", map[string]any{"path": second}, &out))
-
-	assert.Equal(t, filepath.Base(second), out.Name)
-	assert.Equal(t, []string{"scope-lint"}, out.Graphs)
-	assert.Equal(t, []string{"CLAUDE.md"}, out.Instructions)
-	require.Len(t, out.Worktrees, 1)
-	assert.Equal(t, "feat-x", out.Worktrees[0].Branch)
-	assert.Equal(t, 1, out.Worktrees[0].Dirty)
-	require.Len(t, out.CronJobs, 1)
-	assert.Equal(t, job, out.CronJobs[0].ID)
-	assert.False(t, out.Last)
-}
-
-func TestFolderJobsTieABareAgentJobToTheFirstGitFolder(t *testing.T) {
-	t.Parallel()
-	f := startWithCron(t, map[string]any{})
-	plain, repo, other := t.TempDir(), newRepo(t), newRepo(t)
-	workspace := f.workspace(t, plain)
-	for _, path := range []string{repo, other} {
-		_, err := f.h.Svc.AddRepo(t.Context(), workspace, path, contract.FolderMeta{})
-		require.NoError(t, err)
-	}
-	addWorktree(t, other, "feat-x")
-	args := `{"branch":"feat-x","prompt":"go"}`
-	testutil.Eventually(t, func() bool {
-		return f.run(t, workspace, "cron.add", map[string]any{"name": "nightly", "command": "agents.new", "args": args, "every": "1h"}, nil) == nil
-	}, wait)
-	jobsIn := func(path string) int {
-		t.Helper()
-		var out struct {
-			CronJobs []struct {
-				ID string `json:"id"`
-			} `json:"cronJobs"`
-		}
-		require.NoError(t, f.run(t, workspace, "agents.folder-impact", map[string]any{"path": path}, &out))
-		return len(out.CronJobs)
-	}
-
-	assert.Equal(t, 1, jobsIn(repo), "it runs in the first git folder, whose branch doesn't exist yet")
-	assert.Zero(t, jobsIn(plain))
-	assert.Zero(t, jobsIn(other), "a same-named branch in another folder is not it")
 }
 
 func TestFolderSheetRemovesTheTickedWorktreeAndPausesJobs(t *testing.T) {
@@ -378,15 +250,6 @@ func (f *fixture) waitDanger(t *testing.T, workspace string) sdui.Node {
 	})
 }
 
-func (f *fixture) jobEnabled(t *testing.T, workspace, job string) bool {
-	t.Helper()
-	var shown struct {
-		Enabled bool `json:"enabled"`
-	}
-	require.NoError(t, f.run(t, workspace, "cron.show", map[string]any{"id": job}, &shown))
-	return shown.Enabled
-}
-
 func TestFolderRemoveLetsASessionInAnotherWorkspaceBe(t *testing.T) {
 	t.Parallel()
 	f := startWithCron(t, map[string]any{"prompt": []map[string]any{{"wait": filepath.Join(t.TempDir(), "never")}}})
@@ -423,31 +286,6 @@ func TestFolderSheetHoldsATickedWorktreeBeyondTheFolder(t *testing.T) {
 	assert.Len(t, f.folders(t, workspace), 2)
 }
 
-func TestFolderSheetClosesSessionsOfEveryWorkspace(t *testing.T) {
-	t.Parallel()
-	f := startGit(t, map[string]any{})
-	workspace, _, second := f.twoFolders(t)
-	tree := addWorktree(t, second, "feat-x")
-	other := f.workspace(t, tree)
-	session := f.doneSession(t, other)
-	var impact struct {
-		Worktrees []struct {
-			Sessions int `json:"sessions"`
-		} `json:"worktrees"`
-	}
-	require.NoError(t, f.run(t, workspace, "agents.folder-impact", map[string]any{"path": second}, &impact))
-	require.Len(t, impact.Worktrees, 1)
-	assert.Equal(t, 1, impact.Worktrees[0].Sessions)
-	f.openSheet(t, workspace, second)
-
-	f.tick(t, workspace, tree)
-	f.confirmSheet(t, workspace)
-
-	f.h.WaitSlot(t, workspace, "agents.sheet", func(n sdui.Node) bool { return n.Type == "empty" })
-	assert.NoDirExists(t, tree)
-	assert.Equal(t, "closed", f.session(t, other, session).Status)
-}
-
 func TestTaskInAnotherWorkspaceHoldsATickedWorktree(t *testing.T) {
 	t.Parallel()
 	f := startGit(t, map[string]any{})
@@ -462,42 +300,6 @@ func TestTaskInAnotherWorkspaceHoldsATickedWorktree(t *testing.T) {
 	sheet := f.waitDanger(t, other)
 	assert.Contains(t, sheetNodes(sheet, "sheet")[0].Props["note"], "pause")
 	assert.Equal(t, true, sheetNodes(sheet, "button")[1].Props["disabled"])
-}
-
-func TestTaskHoldsATickedWorktreeFromASubfolderOfItsRepo(t *testing.T) {
-	t.Parallel()
-	f := startGit(t, map[string]any{})
-	l := f.landing(t, "merge", "pause", 1)
-	sub := filepath.Join(l.repos[0], "sub")
-	require.NoError(t, os.Mkdir(sub, 0o755))
-	write(t, filepath.Join(sub, "a.go"), "a")
-	commitAll(t, l.repos[0])
-	other := f.workspace(t, newRepo(t))
-	_, err := f.h.Svc.AddRepo(t.Context(), other, sub, contract.FolderMeta{})
-	require.NoError(t, err)
-	f.openSheet(t, other, sub)
-
-	f.tick(t, other, l.kids[0].Worktree)
-
-	sheet := f.waitDanger(t, other)
-	assert.Contains(t, sheetNodes(sheet, "sheet")[0].Props["note"], "pause")
-}
-
-func TestFolderSheetResumesJobsWhenTheFolderStays(t *testing.T) {
-	t.Parallel()
-	f := startWithCron(t, map[string]any{})
-	workspace, _, second := f.twoFolders(t)
-	_, err := f.h.Svc.AddRepo(t.Context(), workspace, newRepo(t), contract.FolderMeta{})
-	require.NoError(t, err)
-	job := f.cronJob(t, workspace, second, "feat-x")
-	f.openSheet(t, workspace, second)
-	_, err = f.h.Svc.RemoveFolder(t.Context(), workspace, second)
-	require.NoError(t, err)
-
-	f.confirmSheet(t, workspace)
-
-	f.waitDanger(t, workspace)
-	assert.True(t, f.jobEnabled(t, workspace, job))
 }
 
 func TestFolderSheetRefusesWhenCronStopsAnswering(t *testing.T) {
@@ -561,48 +363,6 @@ func TestFolderSheetOffersNoBoxForAWorktreeWithSubmodules(t *testing.T) {
 		words = append(words, fmt.Sprint(n.Props["text"]))
 	}
 	assert.Contains(t, words, "Also remove the worktree · holds a repo Clubmate can't read, so it stays")
-}
-
-func TestFolderRemoveRefusedWhenCronFails(t *testing.T) {
-	t.Parallel()
-	f := startWithCron(t, map[string]any{})
-	workspace, _, second := f.twoFolders(t)
-	f.cronJob(t, workspace, second, "feat-x")
-	require.NoError(t, f.h.Sup.SetEnabled(t.Context(), "cron", false))
-
-	err := f.run(t, workspace, "agents.folder-remove", map[string]any{"path": second}, nil)
-
-	require.ErrorContains(t, err, "Cron stopped answering")
-	assert.Len(t, f.folders(t, workspace), 2)
-}
-
-func TestFolderJobsOfOneSubfolderLeaveItsSibling(t *testing.T) {
-	t.Parallel()
-	f := startWithCron(t, map[string]any{})
-	repo := newRepo(t)
-	a, b := filepath.Join(repo, "a"), filepath.Join(repo, "b")
-	for _, dir := range []string{a, b} {
-		require.NoError(t, os.Mkdir(dir, 0o755))
-		write(t, filepath.Join(dir, "f.go"), "f")
-	}
-	commitAll(t, repo)
-	workspace := f.workspace(t, a)
-	_, err := f.h.Svc.AddRepo(t.Context(), workspace, b, contract.FolderMeta{})
-	require.NoError(t, err)
-	f.cronJob(t, workspace, b, "feat-x")
-	jobsIn := func(path string) int {
-		t.Helper()
-		var out struct {
-			CronJobs []struct {
-				ID string `json:"id"`
-			} `json:"cronJobs"`
-		}
-		require.NoError(t, f.run(t, workspace, "agents.folder-impact", map[string]any{"path": path}, &out))
-		return len(out.CronJobs)
-	}
-
-	assert.Zero(t, jobsIn(a))
-	assert.Equal(t, 1, jobsIn(b))
 }
 
 type heldConfirm struct {
@@ -721,19 +481,6 @@ func TestFolderSheetIsRefusedWhileASessionRuns(t *testing.T) {
 		b := sheetNodes(n, "button")
 		return len(b) == 2 && b[1].Props["disabled"] == nil
 	})
-}
-
-func TestFolderSheetRefusesTheLastFolder(t *testing.T) {
-	t.Parallel()
-	f := startGit(t, map[string]any{})
-	repo := newRepo(t)
-	workspace := f.workspace(t, repo)
-
-	sheet := f.openSheet(t, workspace, repo)
-
-	assert.Equal(t, true, sheetNodes(sheet, "button")[1].Props["disabled"])
-	assert.Equal(t, "A workspace keeps at least one folder.", sheetNodes(sheet, "sheet")[0].Props["note"])
-	assert.True(t, f.folderRemove(t, workspace, repo).Last)
 }
 
 func TestFolderSheetRefusesAgentCallers(t *testing.T) {

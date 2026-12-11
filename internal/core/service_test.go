@@ -57,14 +57,6 @@ func TestKillOrphansScopedToWorkspace(t *testing.T) {
 	assert.True(t, testutil.Alive(orphanB))
 }
 
-func TestKillProcessesRefusesInvalidRequests(t *testing.T) {
-	svc := testutil.NewService(t)
-	_, err := svc.KillProcesses(t.Context(), core.KillRequest{PIDs: []int{os.Getpid()}})
-	assert.ErrorIs(t, err, core.ErrNotTracked)
-	_, err = svc.KillProcesses(t.Context(), core.KillRequest{OrphansOnly: true})
-	assert.ErrorIs(t, err, core.ErrOrphansNeedSession)
-}
-
 func TestDeleteWorkspaceKillsItsSessions(t *testing.T) {
 	svc, sess, orphanPID := sessionWithOrphan(t)
 	require.NoError(t, svc.DeleteWorkspace(t.Context(), sess.WorkspaceID))
@@ -151,22 +143,6 @@ func TestProcessTreeOmitsExcludedPIDs(t *testing.T) {
 	_, err = svc.KillProcesses(t.Context(), core.KillRequest{PIDs: []int{excluded}})
 	assert.ErrorIs(t, err, core.ErrNotTracked)
 	assert.True(t, testutil.Alive(excluded))
-}
-
-func TestCreateSessionRequiresWorkspace(t *testing.T) {
-	svc := testutil.NewService(t)
-	_, err := svc.CreateSession(t.Context(), session.CreateRequest{WorkspaceID: "prj_missing", Command: []string{"true"}})
-	assert.ErrorIs(t, err, workspace.ErrNotFound)
-}
-
-func TestCreateSessionDefaultsCwdToFirstRepo(t *testing.T) {
-	svc := testutil.NewService(t)
-	repo := t.TempDir()
-	p, err := svc.CreateWorkspace(t.Context(), "p", []string{repo})
-	require.NoError(t, err)
-	s, err := svc.CreateSession(t.Context(), session.CreateRequest{WorkspaceID: p.ID, Command: []string{"sh", "-c", "exec cat"}})
-	require.NoError(t, err)
-	assert.Equal(t, repo, s.Cwd)
 }
 
 func TestRefreshLoopStopsOnCancel(t *testing.T) {

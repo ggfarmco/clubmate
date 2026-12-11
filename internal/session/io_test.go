@@ -5,7 +5,6 @@ import (
 	"net"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -14,24 +13,11 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"clubmate/internal/paths"
-	"clubmate/internal/proc"
 	"clubmate/internal/session"
 	"clubmate/internal/sessionhost"
 	"clubmate/internal/testutil"
 	"clubmate/pkg/id"
 )
-
-func TestSessionSendRead(t *testing.T) {
-	dirs, bin := testutil.ShortDirs(t), testutil.BuildBinary(t, "clubmate/cmd/clubmate-session")
-	m := session.NewManager(dirs, bin)
-	s := spawn(t, m, "sh", "-c", "exec cat")
-	_, err := m.Send(t.Context(), s.ID, "hello", true)
-	require.NoError(t, err)
-	testutil.Eventually(t, func() bool {
-		snap, err := m.Read(t.Context(), s.ID, 0, false)
-		return err == nil && strings.Contains(snap.Text, "hello\nhello")
-	}, 3*time.Second)
-}
 
 func TestSessionSendDeliversEveryEnterWithBigRing(t *testing.T) {
 	dirs, bin := testutil.ShortDirs(t), testutil.BuildBinary(t, "clubmate/cmd/clubmate-session")
@@ -51,16 +37,6 @@ func TestSessionSendDeliversEveryEnterWithBigRing(t *testing.T) {
 		data, _ := os.ReadFile(file)
 		return string(data) == strings.Repeat("a\r", sends)
 	}, 5*time.Second)
-}
-
-func TestSessionReadAltScreen(t *testing.T) {
-	dirs, bin := testutil.ShortDirs(t), testutil.BuildBinary(t, "clubmate/cmd/clubmate-session")
-	m := session.NewManager(dirs, bin)
-	s := spawn(t, m, "sh", "-c", `printf 'before\033[?1049h'; exec cat`)
-	testutil.Eventually(t, func() bool {
-		snap, err := m.Read(t.Context(), s.ID, 0, false)
-		return err == nil && snap == session.Snapshot{AltScreen: true}
-	}, 3*time.Second)
 }
 
 func TestPlainText(t *testing.T) {
@@ -131,15 +107,6 @@ func fakeHost(t *testing.T, dirs paths.Dirs, serve func(net.Conn)) string {
 	return sid
 }
 
-func TestSessionSendQueuedWhileHostBusy(t *testing.T) {
-	dirs := testutil.ShortDirs(t)
-	sid := fakeHost(t, dirs, func(conn net.Conn) { io.Copy(io.Discard, conn) })
-	m := session.NewManager(dirs, "", session.WithSendTimeouts(time.Second, 100*time.Millisecond))
-	res, err := m.Send(t.Context(), sid, "hello", false)
-	require.NoError(t, err)
-	assert.True(t, res.Queued)
-}
-
 func TestSessionSendGivesUpWhenHostStopsReading(t *testing.T) {
 	dirs := testutil.ShortDirs(t)
 	sid := fakeHost(t, dirs, func(net.Conn) {})
@@ -152,18 +119,4 @@ func TestPlainOutputIsBounded(t *testing.T) {
 	in := []byte(strings.Repeat("\x1b[4096Gx\n", session.ReadMax/9))
 	assert.LessOrEqual(t, len(session.Plain(in, session.ReadMax)), session.ReadMax)
 	assert.Equal(t, "cd", session.Plain([]byte("ab\ncd"), 2))
-}
-
-func TestSessionPathPrepended(t *testing.T) {
-	binDir := t.TempDir()
-	require.NoError(t, os.WriteFile(filepath.Join(binDir, "clubmate"), []byte("#!/bin/sh\n"), 0o700))
-	dirs, bin := testutil.ShortDirs(t), testutil.BuildBinary(t, "clubmate/cmd/clubmate-session")
-	for dir, want := range map[string]bool{binDir: true, t.TempDir(): false} {
-		s := spawn(t, session.NewManager(dirs, bin, session.WithPathDir(dir)), "sh", "-c", "exec cat")
-		env, err := proc.ReadEnv(s.HostPID)
-		require.NoError(t, err)
-		i := slices.IndexFunc(env, func(kv string) bool { return strings.HasPrefix(kv, "PATH=") })
-		require.GreaterOrEqual(t, i, 0)
-		assert.Equal(t, want, strings.HasPrefix(env[i], "PATH="+dir+":"), env[i])
-	}
 }

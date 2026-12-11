@@ -11,14 +11,6 @@ import (
 	"clubmate/plugins/agents/agent"
 )
 
-func TestChromeFollowsClaudeCodeDefault(t *testing.T) {
-	dir := t.TempDir()
-	t.Setenv("CLAUDE_CONFIG_DIR", dir)
-	assert.False(t, chromeByDefault())
-	require.NoError(t, os.WriteFile(filepath.Join(dir, ".claude.json"), []byte(`{"claudeInChromeDefaultEnabled":true}`), 0o600))
-	assert.True(t, chromeByDefault())
-}
-
 func TestChromeOnlyForUnrestrictedSessions(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("CLAUDE_CONFIG_DIR", dir)

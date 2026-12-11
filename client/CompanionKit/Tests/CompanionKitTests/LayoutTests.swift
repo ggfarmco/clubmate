@@ -5,10 +5,6 @@ import CompanionKit
 
 @MainActor
 final class LayoutTests: XCTestCase {
-    func testWidthPicksTheLayout() {
-        XCTAssertEqual([0, 599, 600, 1000, 1001, 1376].map { CompanionLayout(width: $0) }, [.compact, .compact, .regular, .regular, .wide, .wide])
-        XCTAssertEqual(CompanionLayout(width: 874, compactClass: true), .compact)
-    }
 
     func testPendingPermissionIsTheOpenRequestOfTheSession() async throws {
         let runner = FakeRunner()

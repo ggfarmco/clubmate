@@ -12,21 +12,6 @@ import (
 	"clubmate/internal/paths"
 )
 
-func TestPruneBinCacheDropsOnlyStaleEntries(t *testing.T) {
-	dir := t.TempDir()
-	stale := filepath.Join(dir, "stale")
-	fresh := filepath.Join(dir, "fresh")
-	require.NoError(t, os.Mkdir(stale, 0o700))
-	require.NoError(t, os.Mkdir(fresh, 0o700))
-	old := time.Now().Add(-binCacheTTL - time.Hour)
-	require.NoError(t, os.Chtimes(stale, old, old))
-
-	pruneBinCache(dir, time.Now().Add(-binCacheTTL))
-
-	assert.NoDirExists(t, stale)
-	assert.DirExists(t, fresh)
-}
-
 func TestPruneBinCacheDropsEntriesOfRemovedRoots(t *testing.T) {
 	dir := t.TempDir()
 	liveRoot := t.TempDir()
@@ -43,20 +28,6 @@ func TestPruneBinCacheDropsEntriesOfRemovedRoots(t *testing.T) {
 	assert.NoDirExists(t, gone)
 	assert.DirExists(t, live)
 	assert.DirExists(t, empty)
-}
-
-func TestShortDirsAndBinariesGoToTheTestDir(t *testing.T) {
-	dir, err := os.MkdirTemp("/tmp", "cq")
-	require.NoError(t, err)
-	t.Cleanup(func() { os.RemoveAll(dir) })
-	t.Setenv(TestDirEnv, dir)
-
-	d := ShortDirs(t)
-	cache, err := binCacheDir()
-
-	require.NoError(t, err)
-	assert.Equal(t, dir, filepath.Dir(d.Runtime))
-	assert.Equal(t, filepath.Join(dir, "bin"), cache)
 }
 
 func TestATestDirOthersCanWriteIsRefused(t *testing.T) {

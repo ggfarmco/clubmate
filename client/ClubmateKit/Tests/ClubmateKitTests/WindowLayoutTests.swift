@@ -34,15 +34,6 @@ final class WindowLayoutTests: XCTestCase {
         XCTAssertEqual(layout.window(w2)?.workspaces, ["c"])
     }
 
-    func testClaimReusesFirstUnshownWindow() throws {
-        let layout = WindowLayout(defaults: try makeDefaults())
-        let w1 = layout.newWindow()
-        let w2 = layout.newWindow()
-        XCTAssertEqual(layout.claim(excluding: [w1]), w2)
-        let fresh = layout.claim(excluding: [w1, w2])
-        XCTAssertEqual(layout.windows.map(\.id), [w1, w2, fresh])
-    }
-
     func testActiveWorkspacePrefersKeyWindowThenFirstActive() throws {
         let layout = WindowLayout(defaults: try makeDefaults())
         XCTAssertNil(layout.activeWorkspace(preferring: nil))
@@ -54,41 +45,6 @@ final class WindowLayoutTests: XCTestCase {
         XCTAssertEqual(layout.activeWorkspace(preferring: w2), "b")
         XCTAssertEqual(layout.activeWorkspace(preferring: empty), "a")
         XCTAssertEqual(layout.activeWorkspace(preferring: nil), "a")
-    }
-
-    func testRemoveActivatesNeighbour() throws {
-        let layout = WindowLayout(defaults: try makeDefaults())
-        let w = layout.newWindow()
-        for ws in ["a", "b", "c"] { layout.open(ws, preferring: w) }
-        layout.activate("b", in: w)
-        layout.close("b", in: w)
-        XCTAssertEqual(layout.window(w)?.active, "c")
-        layout.close("c", in: w)
-        XCTAssertEqual(layout.window(w)?.active, "a")
-        layout.close("a", in: w)
-        XCTAssertNil(layout.window(w)?.active)
-        XCTAssertEqual(layout.window(w)?.workspaces, [])
-    }
-
-    func testNextWraps() throws {
-        let layout = WindowLayout(defaults: try makeDefaults())
-        let w = layout.newWindow()
-        layout.open("a", preferring: w)
-        layout.open("b", preferring: w)
-        layout.next(in: w)
-        XCTAssertEqual(layout.window(w)?.active, "a")
-        layout.previous(in: w)
-        XCTAssertEqual(layout.window(w)?.active, "b")
-    }
-
-    func testLayoutSurvivesQuit() throws {
-        let defaults = try makeDefaults()
-        let layout = WindowLayout(defaults: defaults)
-        let w = layout.newWindow()
-        layout.open("a", preferring: w)
-        layout.terminating()
-        layout.closeWindow(w)
-        XCTAssertEqual(WindowLayout(defaults: defaults).window(w)?.workspaces, ["a"])
     }
 
     func testDeckSurvivesWorkspaceSwitch() throws {

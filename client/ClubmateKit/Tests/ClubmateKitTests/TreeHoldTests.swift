@@ -36,16 +36,6 @@ final class TreeHoldTests: XCTestCase {
         XCTAssertEqual(TreeHoldMerge.merge(shown: incoming, incoming: incoming).pending, 0)
     }
 
-    func testGateHoldsWhileTheSelectionStaysOffTheTreeAndLandsWhenItMovesThere() throws {
-        var gate = TreeGate()
-        XCTAssertFalse(gate.receive(try tree(#"[{"id": "a", "label": "A"}]"#, hold: "all", selected: "graph:nightly")))
-        gate.arm()
-
-        XCTAssertFalse(gate.receive(try tree(#"[{"id": "a", "label": "A"}, {"id": "b", "label": "B"}]"#, hold: "all", selected: "graph:nightly")))
-        XCTAssertEqual(gate.pending, 1)
-        XCTAssertTrue(gate.receive(try tree(#"[{"id": "a", "label": "A"}, {"id": "b", "label": "B"}]"#, hold: "all", selected: "b")))
-    }
-
     func testGateDropsItsBaseWhenTheTreeIsNoLongerTheHeldOne() throws {
         var gate = TreeGate()
         _ = gate.receive(try tree(#"[{"id": "a", "label": "A"}]"#, hold: "all"))

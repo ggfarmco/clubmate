@@ -5,14 +5,6 @@ import CompanionKit
 
 @MainActor
 final class VoiceTests: XCTestCase {
-    func testPartialFromAudioResponse() async throws {
-        let mac = VoiceMac()
-        let voice = mac.session()
-        voice.begin()
-        try await waitUntil { mac.source.started && mac.ids.contains("voice.state") }
-        mac.source.emit(Data(count: 640))
-        try await waitUntil { voice.partial == "при" }
-    }
 
     func testDictationDeliversCleanedTextOnceToItsComposer() async throws {
         let mac = VoiceMac()

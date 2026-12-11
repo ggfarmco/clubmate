@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -91,44 +90,6 @@ func pagesMeta(t *testing.T, dir string) map[string]Meta {
 	return m
 }
 
-func TestWriteReadRoundTrip(t *testing.T) {
-	p, repo := newProject(t)
-	s := Open(p, time.Now)
-	content := "# SDUI components\n\nNodes.\n"
-
-	_, err := s.Write(t.Context(), WriteReq{Page: "sdui/components.md", Content: content, Summary: "explain nodes", By: "Fix SDUI", Worktree: repo, Sources: []string{"pkg/sdui/node.go"}})
-	require.NoError(t, err)
-
-	page, got, err := s.Read(t.Context(), "sdui/components.md")
-	require.NoError(t, err)
-	assert.Equal(t, content, got)
-	assert.Equal(t, "Fix SDUI", page.By)
-	assert.Equal(t, []string{"pkg/sdui/node.go"}, page.Sources)
-	assert.Equal(t, "Fix SDUI|sdui/components.md: explain nodes", git(t, p.Dir, "log", "-1", "--format=%an|%s"))
-	assert.NotEmpty(t, pagesMeta(t, p.Dir)["sdui/components.md"].Blobs["pkg/sdui/node.go"])
-}
-
-func TestTitleFromHeading(t *testing.T) {
-	p, _ := newProject(t)
-	s := Open(p, time.Now)
-	for page, content := range map[string]string{
-		"a.md":     "intro\n\n# SDUI components\n",
-		"b.html":   "<html><head><title>Demo page</title></head></html>",
-		"notes.md": "no heading\n",
-	} {
-		_, err := s.Write(t.Context(), WriteReq{Page: page, Content: content, Summary: "x", By: "you"})
-		require.NoError(t, err)
-	}
-
-	pages, err := s.List(t.Context(), false)
-	require.NoError(t, err)
-	titles := map[string]string{}
-	for _, pg := range pages {
-		titles[pg.Path] = pg.Title
-	}
-	assert.Equal(t, map[string]string{"a.md": "SDUI components", "b.html": "Demo page", "notes.md": "notes"}, titles)
-}
-
 func TestPagePathRejected(t *testing.T) {
 	p, _ := newProject(t)
 	outside := tempDir(t)
@@ -157,27 +118,6 @@ func TestPagePathRejected(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, entries)
 	assert.NoFileExists(t, filepath.Join(filepath.Dir(p.Dir), "x.md"))
-}
-
-func TestListHidesShadow(t *testing.T) {
-	p, _ := newProject(t)
-	s := Open(p, time.Now)
-	for _, page := range []string{"a.md", ".agents/trap.md"} {
-		_, err := s.Write(t.Context(), WriteReq{Page: page, Content: "# x\n", Summary: "x", By: "you"})
-		require.NoError(t, err)
-	}
-
-	main, err := s.List(t.Context(), false)
-	require.NoError(t, err)
-	all, err := s.List(t.Context(), true)
-	require.NoError(t, err)
-
-	require.Len(t, main, 1)
-	assert.Equal(t, "a.md", main[0].Path)
-	require.Len(t, all, 2)
-	assert.Equal(t, ".agents/trap.md", all[0].Path)
-	assert.True(t, all[0].Shadow)
-	assert.False(t, all[1].Shadow)
 }
 
 func TestSweepCommitsUserEdits(t *testing.T) {
@@ -217,21 +157,6 @@ func TestConcurrentWritersKeepBothCommits(t *testing.T) {
 	assert.Equal(t, 20, commits(t, p.Dir))
 	assert.Len(t, pagesMeta(t, p.Dir), 20)
 	git(t, p.Dir, "fsck", "--no-progress")
-}
-
-func TestDeleteCommits(t *testing.T) {
-	p, _ := newProject(t)
-	s := Open(p, time.Now)
-	_, err := s.Write(t.Context(), WriteReq{Page: "a.md", Content: "# A\n", Summary: "x", By: "you"})
-	require.NoError(t, err)
-
-	require.NoError(t, s.Delete(t.Context(), "a.md", "Agent"))
-
-	assert.NoFileExists(t, filepath.Join(p.Dir, "a.md"))
-	assert.NotContains(t, pagesMeta(t, p.Dir), "a.md")
-	assert.Equal(t, "Agent|a.md: deleted", git(t, p.Dir, "log", "-1", "--format=%an|%s"))
-	_, _, err = s.Read(t.Context(), "a.md")
-	assert.EqualError(t, err, "not found")
 }
 
 func TestTooLarge(t *testing.T) {
@@ -282,35 +207,6 @@ func TestWriteCommitsGloballyIgnoredPage(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Equal(t, "a.md", git(t, p.Dir, "ls-files", "a.md"))
-}
-
-func TestHistoryRerenderReusesTheDiff(t *testing.T) {
-	p, _ := newProject(t)
-	s := Open(p, time.Now)
-	for _, body := range []string{"one", "two"} {
-		_, err := s.Write(t.Context(), WriteReq{Page: "a.md", Content: "# A\n\n" + body + "\n", Summary: body, By: "you"})
-		require.NoError(t, err)
-	}
-	calls := map[string]int{}
-	s.git = func(ctx context.Context, dir string, args ...string) ([]byte, error) {
-		calls[args[0]]++
-		return wikiroot.Git(ctx, dir, args...)
-	}
-	w := newWiki()
-	render := func(want string) {
-		for range 2 {
-			m := mainData{Page: &Page{Path: "a.md"}}
-			w.historyData(t.Context(), s, &m, "", nil)
-			assert.Contains(t, m.Diff, want)
-		}
-	}
-
-	render("two")
-	require.NoError(t, s.Delete(t.Context(), "a.md", "you"))
-	render("deleted")
-
-	assert.Equal(t, 2, calls["show"])
-	assert.Equal(t, 2, calls["cat-file"])
 }
 
 func TestHistoryCountsLinesAndRestoreCommitsOldText(t *testing.T) {

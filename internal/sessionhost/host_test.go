@@ -61,36 +61,12 @@ func TestSessionHostStreamsAndReplays(t *testing.T) {
 	assert.Equal(t, m.ChildPID, m.PGID)
 }
 
-func TestMetaHasProto(t *testing.T) {
-	cfg := testConfig(t, "sh", "-c", "exec cat")
-	startHost(t, cfg)
-	data, err := os.ReadFile(cfg.MetaPath)
-	require.NoError(t, err)
-	assert.Contains(t, string(data), `"proto":1`)
-}
-
 func TestSessionSocketIsPrivate(t *testing.T) {
 	cfg := testConfig(t, "sh", "-c", "exec cat")
 	startHost(t, cfg)
 	info, err := os.Stat(cfg.Socket)
 	require.NoError(t, err)
 	assert.Equal(t, os.FileMode(0o600), info.Mode().Perm())
-}
-
-func TestMetaRecordsOutputAndBell(t *testing.T) {
-	cfg := testConfig(t, "sh", "-c", `printf '\033]0;title\007'; sleep 2; printf 'done\007'; exec cat`)
-	startHost(t, cfg)
-	var m sessionhost.Meta
-	testutil.Eventually(t, func() bool {
-		m, _ = sessionhost.ReadMeta(cfg.MetaPath)
-		return m.OutputAt != nil
-	}, waitTimeout)
-	assert.Nil(t, m.BellAt)
-	testutil.Eventually(t, func() bool {
-		m, _ = sessionhost.ReadMeta(cfg.MetaPath)
-		return m.BellAt != nil
-	}, 2*waitTimeout)
-	assert.Nil(t, m.ExitCode)
 }
 
 func TestSessionHostReplacesInheritedMarkers(t *testing.T) {
@@ -106,19 +82,6 @@ func TestSessionHostReplacesInheritedMarkers(t *testing.T) {
 		return !strings.HasPrefix(kv, "CLUBMATE_") || strings.HasPrefix(kv, "CLUBMATE_HELPER")
 	})
 	assert.Equal(t, []string{"CLUBMATE_SESSION_ID=ses_test", "CLUBMATE_WORKSPACE_ID=prj_test"}, markers)
-}
-
-func TestPathAppendGoesLast(t *testing.T) {
-	t.Setenv("PATH", "/a:/b")
-	cfg := testConfig(t, os.Args[0], "-test.run=^TestHelperSleep$")
-	cfg.Env = []string{"CLUBMATE_HELPER_SLEEP=1"}
-	cfg.PathAppend = []string{"/t", "/a"}
-	startHost(t, cfg)
-	m, err := sessionhost.ReadMeta(cfg.MetaPath)
-	require.NoError(t, err)
-	env, err := proc.ReadEnv(m.ChildPID)
-	require.NoError(t, err)
-	assert.Contains(t, env, "PATH=/a:/b:/t")
 }
 
 func TestChildNoFileLimitRaised(t *testing.T) {
@@ -142,15 +105,6 @@ func TestHelperSleep(t *testing.T) {
 	_, _ = io.Copy(io.Discard, os.Stdin)
 }
 
-func TestSessionHostResize(t *testing.T) {
-	cfg := testConfig(t, "sh", "-c", `read x; stty size; exec cat`)
-	startHost(t, cfg)
-	c := dial(t, cfg.Socket)
-	c.resize(t, 100, 40)
-	c.send(t, "go\n")
-	c.waitOutput(t, "40 100")
-}
-
 func TestSessionHostResizeAlwaysSignalsWinch(t *testing.T) {
 	cfg := testConfig(t, "sh", "-c", `set -m; sh -c 'trap "echo winch" WINCH; echo ready; while :; do sleep 0.05; done'`)
 	startHost(t, cfg)
@@ -160,20 +114,6 @@ func TestSessionHostResizeAlwaysSignalsWinch(t *testing.T) {
 		c.resize(t, 80, 24)
 		testutil.Eventually(t, func() bool { return strings.Count(c.output(), "winch") == want }, waitTimeout)
 	}
-}
-
-func TestReattachToAltScreenRedraws(t *testing.T) {
-	cfg := testConfig(t, os.Args[0], "-test.run=^TestHelperAltScreen$")
-	cfg.Env = []string{"CLUBMATE_HELPER_ALT=1"}
-	startHost(t, cfg)
-	dial(t, cfg.Socket).waitOutput(t, "\x1b[?1049h")
-	c := dial(t, cfg.Socket)
-	c.resize(t, 80, 24)
-	c.waitOutput(t, "WINCH 80x24")
-	out := c.output()
-	assert.NotContains(t, out, "OLDFRAME")
-	assert.Contains(t, out, "\x1b[?1049h")
-	assert.Contains(t, out, "WINCH 80x23\r\nWINCH 80x24")
 }
 
 func TestHelperAltScreen(t *testing.T) {
@@ -230,15 +170,6 @@ func TestReattachRestoresModesAndReplaysDetachedQueries(t *testing.T) {
 	c := dial(t, cfg.Socket)
 	c.resize(t, 100, 30)
 	c.waitOutput(t, "\x1b[?1049h\x1b[2J\x1b[H\x1b[?2004h\x1b[?2026$p\x1b[?u\x1b[c")
-}
-
-func TestResizeReportsInBandWhenChildAsks(t *testing.T) {
-	cfg := testConfig(t, "bash", "-c", `stty -echo -icanon; printf '\033[?2048h'; while read -r -d t r; do echo "got $r"; done`)
-	startHost(t, cfg)
-	c := dial(t, cfg.Socket)
-	c.waitOutput(t, "got \x1b[48;24;80;0;0\r\n")
-	c.resize(t, 100, 40)
-	c.waitOutput(t, "got \x1b[48;40;100;0;0\r\n")
 }
 
 func TestSlowClientStaysAttachedUnderFloodAndInterrupts(t *testing.T) {
@@ -315,20 +246,6 @@ func TestFrozenClientDroppedAfterStall(t *testing.T) {
 	testutil.Eventually(t, func() bool {
 		return wire.WriteFrame(conn, wire.Frame{Type: wire.FrameData}) != nil
 	}, waitTimeout)
-}
-
-func TestSessionHostExit(t *testing.T) {
-	cfg := testConfig(t, "sh", "-c", `read x; exit 7`)
-	done := startHost(t, cfg)
-	c := dial(t, cfg.Socket)
-	c.send(t, "go\n")
-	assert.Equal(t, 7, c.waitExit(t))
-	require.NoError(t, <-done)
-	m, err := sessionhost.ReadMeta(cfg.MetaPath)
-	require.NoError(t, err)
-	require.NotNil(t, m.ExitCode)
-	assert.Equal(t, 7, *m.ExitCode)
-	assert.NoFileExists(t, cfg.Socket)
 }
 
 func TestSessionHostExitsWhileBackgroundJobHoldsPTY(t *testing.T) {

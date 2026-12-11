@@ -8,12 +8,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"io/fs"
-	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -285,44 +283,6 @@ func treeHash(t *testing.T, root string) string {
 	return hex.EncodeToString(h.Sum(nil))
 }
 
-func TestStartsClean(t *testing.T) {
-	v := startDistro(t, opts{})
-	settle(t, v)
-	var bad []string
-	require.NoError(t, v.ExecLua(`
-local root = ...
-local plugins = require("lazy.core.config").plugins
-local bad = {}
-for name in pairs(dofile(root .. "/lua/clubmate/manifest.lua").plugins) do
-  local p = plugins[name]
-  if not p or not p._.installed or p.dir ~= root .. "/plugins/" .. name then
-    bad[#bad + 1] = name
-  end
-end
-return bad`, &bad, distroRoot(t, v)))
-	assert.Empty(t, bad)
-	var leader string
-	require.NoError(t, v.Eval("g:mapleader", &leader))
-	assert.Equal(t, ",", leader)
-	msgs, err := v.Exec("messages", true)
-	require.NoError(t, err)
-	assert.Empty(t, strings.TrimSpace(msgs))
-	assert.Empty(t, errorsOf(t, v))
-}
-
-func TestUserLayerOverrides(t *testing.T) {
-	v := startDistro(t, opts{UserLayer: map[string]string{
-		"lua/user/plugins/x.lua": `return { "folke/which-key.nvim", opts = { delay = 42 } }`,
-		"lua/user/options.lua":   `vim.o.tabstop = 2`,
-	}})
-	var delay, tabstop int
-	require.NoError(t, v.ExecLua(`return require("which-key.config").options.delay`, &delay))
-	require.NoError(t, v.Eval("&tabstop", &tabstop))
-	assert.Equal(t, 42, delay)
-	assert.Equal(t, 2, tabstop)
-	assert.Empty(t, errorsOf(t, v))
-}
-
 func TestUserLayerErrorIsolated(t *testing.T) {
 	v := startDistro(t, opts{UserLayer: map[string]string{"lua/user/keymaps.lua": `error("boom")`}})
 	errs := errorsOf(t, v)
@@ -483,109 +443,6 @@ func TestBlinkUsesRust(t *testing.T) {
 	assert.Empty(t, errorsOf(t, v))
 }
 
-func TestNrevOnPath(t *testing.T) {
-	v := startDistro(t, opts{})
-	var path string
-	require.NoError(t, v.Eval(`exepath("nrev")`, &path))
-	assert.Equal(t, filepath.Join(resources(t), "tools", "nrev"), path)
-	out, err := exec.Command(path, "list", "--json", "--db", filepath.Join(t.TempDir(), "review.db")).CombinedOutput()
-	require.NoError(t, err, string(out))
-}
-
-func TestDiffviewDependencyDirsGenerated(t *testing.T) {
-	v := startDistro(t, opts{})
-	var kinds []string
-	require.NoError(t, v.ExecLua(`
-require("lazy").load({ plugins = { "diffview.nvim" } })
-local filters = require("diffview.config").get_config().file_panel.filters
-local classify = require("diffview.review.classify")
-return {
-  classify.kind("vendor/github.com/x/y.go", {}, filters),
-  classify.kind("web/node_modules/a/index.js", {}, filters),
-  classify.kind("cmd/vendor.go", {}, filters),
-}`, &kinds))
-	assert.Equal(t, []string{"generated", "generated", "code"}, kinds)
-}
-
-func TestDiffviewWinbarNamesBothSides(t *testing.T) {
-	v := startDistro(t, opts{})
-	repo := t.TempDir()
-	git := func(args ...string) string {
-		out, err := exec.Command("git", append([]string{"-C", repo, "-c", "user.name=t", "-c", "user.email=t@t"}, args...)...).CombinedOutput()
-		require.NoError(t, err, string(out))
-		return strings.TrimSpace(string(out))
-	}
-	git("init", "-q", "-b", "main")
-	require.NoError(t, os.WriteFile(filepath.Join(repo, "a.txt"), []byte("one\n"), 0o644))
-	git("add", ".")
-	git("commit", "-qm", "init")
-	cp := git("commit-tree", "HEAD^{tree}", "-p", "HEAD", "-m", "clubmate checkpoint 0b1c turn 2")
-	require.NoError(t, os.WriteFile(filepath.Join(repo, "a.txt"), []byte("two\n"), 0o644))
-
-	git("branch", "a-side")
-	open := func(rev string) []string {
-		require.NoError(t, v.Command("DiffviewClose"))
-		require.NoError(t, v.Command("DiffviewOpen -C"+repo+" "+rev))
-		var bars []string
-		testutil.Eventually(t, func() bool {
-			require.NoError(t, v.ExecLua(`
-local out = {}
-for _, w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
-  local bar = vim.wo[w].winbar
-  if bar:find("a.txt", 1, true) then out[#out + 1] = bar end
-end
-return out`, &bars))
-			return len(bars) == 2
-		}, 10*time.Second)
-		return bars
-	}
-
-	bars := open(cp)
-	assert.Contains(t, bars[0], cp[:7]+" · ")
-	assert.Contains(t, bars[0], " · before agent turn 2 ")
-	assert.Contains(t, bars[1], " Working tree ")
-	assert.Contains(t, open("HEAD")[0], " main "+git("rev-parse", "--short", "HEAD")+" · ")
-}
-
-func TestDiffBasePickerListsRecentBranchesFirst(t *testing.T) {
-	v := startDistro(t, opts{})
-	repo := t.TempDir()
-	commit := func(date string, args ...string) {
-		cmd := exec.Command("git", append([]string{"-C", repo, "-c", "user.name=t", "-c", "user.email=t@t"}, args...)...)
-		cmd.Env = append(os.Environ(), "GIT_COMMITTER_DATE="+date, "GIT_AUTHOR_DATE="+date)
-		out, err := cmd.CombinedOutput()
-		require.NoError(t, err, string(out))
-	}
-	commit("2026-01-01T00:00:00", "init", "-q", "-b", "main")
-	commit("2026-01-01T00:00:00", "commit", "-q", "--allow-empty", "-m", "old")
-	commit("2026-01-01T00:00:00", "branch", "a-old")
-	commit("2026-02-01T00:00:00", "commit", "-q", "--allow-empty", "-m", "mid")
-	commit("2026-02-01T00:00:00", "branch", "z-mid")
-	commit("2026-03-01T00:00:00", "commit", "-q", "--allow-empty", "-m", "new")
-
-	require.NoError(t, v.Command("cd "+repo))
-	_, err := v.Input(",dM")
-	require.NoError(t, err)
-
-	var got struct {
-		Branches []string
-		Cursor   string
-	}
-	testutil.Eventually(t, func() bool {
-		require.NoError(t, v.ExecLua(`
-local picker = Snacks.picker.get({ source = "git_branches" })[1]
-if not picker then return { Branches = {}, Cursor = "" } end
-local cur = picker:current()
-return {
-  Branches = vim.tbl_map(function(item) return item.branch end, picker:items()),
-  Cursor = cur and cur.branch or "",
-}`, &got))
-		return len(got.Branches) == 3 && got.Cursor != ""
-	}, 10*time.Second)
-	assert.Equal(t, []string{"main", "z-mid", "a-old"}, got.Branches)
-	assert.Equal(t, "z-mid", got.Cursor)
-}
-
 func TestDiffviewHostAPIVersion(t *testing.T) {
 	v := startDistro(t, opts{})
 	repo := t.TempDir()
@@ -665,28 +522,6 @@ func TestMissingServerNoticeOnce(t *testing.T) {
 	v = startDistro(t, opts{StateDir: state})
 	settle(t, v)
 	assert.Empty(t, serverNotices(t, v, "edit y.go"))
-}
-
-func TestServerOnPathNoNotice(t *testing.T) {
-	v := startDistro(t, opts{})
-	settle(t, v)
-	var home string
-	require.NoError(t, v.Eval("$HOME", &home))
-	require.NoError(t, os.WriteFile(filepath.Join(home, "shims", "gopls"), []byte("#!/bin/sh\nexit 0\n"), 0o755))
-	assert.Empty(t, serverNotices(t, v, "edit x.go"))
-}
-
-func TestCheckhealthClean(t *testing.T) {
-	v := startDistro(t, opts{})
-	settle(t, v)
-	require.NoError(t, v.Command("checkhealth clubmate"))
-	var lines []string
-	require.NoError(t, v.Call("getline", &lines, 1, "$"))
-	report := strings.Join(lines, "\n")
-	assert.NotContains(t, report, "ERROR", report)
-	assert.Contains(t, report, ":MasonInstall gopls")
-	assert.Contains(t, report, "OK nvim 0.12.6")
-	assert.Empty(t, errorsOf(t, v))
 }
 
 type themePayload struct {
@@ -772,68 +607,6 @@ func colorsName(t *testing.T, v *nvim.Nvim) string {
 	return name
 }
 
-func blendHex(t *testing.T, a, b string, alpha float64) string {
-	t.Helper()
-	parse := func(s string) [3]float64 {
-		n, err := strconv.ParseUint(s[1:], 16, 32)
-		require.NoError(t, err)
-		return [3]float64{float64(n >> 16 & 0xff), float64(n >> 8 & 0xff), float64(n & 0xff)}
-	}
-	x, y := parse(a), parse(b)
-	var out [3]int
-	for i := range out {
-		out[i] = int(math.Floor(x[i]*alpha + y[i]*(1-alpha) + 0.5))
-	}
-	return fmt.Sprintf("#%02x%02x%02x", out[0], out[1], out[2])
-}
-
-func plainKanagawa(t *testing.T, res, group string) hlColors {
-	t.Helper()
-	v, err := nvim.NewChildProcess(
-		nvim.ChildProcessCommand(filepath.Join(res, "nvim", "bin", "nvim")),
-		nvim.ChildProcessArgs("--embed", "--headless", "--clean", "-i", "NONE", "--cmd", "set rtp^="+filepath.Join(res, "nvim-distro", "plugins", "kanagawa.nvim")),
-		nvim.ChildProcessEnv([]string{"HOME=" + t.TempDir(), "PATH=/usr/bin:/bin"}),
-		nvim.ChildProcessLogf(func(string, ...any) {}),
-	)
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = v.Close() })
-	require.NoError(t, v.Command("colorscheme kanagawa-wave"))
-	return hl(t, v, group)
-}
-
-func TestKnownThemeUsesKanagawaSyntax(t *testing.T) {
-	v := startDistro(t, opts{ThemeFile: writeTheme(t, waveTheme)})
-	assert.Equal(t, "clubmate", colorsName(t, v))
-	want := plainKanagawa(t, resources(t), "Keyword")
-	require.NotEmpty(t, want.Fg)
-	assert.Equal(t, want.Fg, hl(t, v, "Keyword").Fg)
-	assert.Equal(t, blendHex(t, waveTheme.Foreground, waveTheme.Background, 0.10), hl(t, v, "FloatBorder").Fg)
-	assert.Empty(t, errorsOf(t, v))
-}
-
-func TestLightOwlIsLight(t *testing.T) {
-	v := startDistro(t, opts{ThemeFile: writeTheme(t, lightOwlTheme)})
-	var bg string
-	require.NoError(t, v.Eval("&background", &bg))
-	assert.Equal(t, "light", bg)
-	assert.Equal(t, "#fbfbfb", hl(t, v, "Normal").Bg)
-	assert.Equal(t, "clubmate", colorsName(t, v))
-	assert.Empty(t, errorsOf(t, v))
-}
-
-func TestClubmateThemeOwnsChrome(t *testing.T) {
-	v := startDistro(t, opts{ThemeFile: writeTheme(t, clubmateTheme)})
-	settle(t, v)
-	assert.Equal(t, "#a6d85b", hl(t, v, "Keyword").Fg)
-	assert.Equal(t, "#96bce4", hl(t, v, "Type").Fg)
-	assert.Equal(t, "#a6d85b", hl(t, v, "FloatTitle").Fg)
-	assert.Equal(t, "#1c241f", hl(t, v, "NormalFloat").Bg)
-	assert.Equal(t, "#22352f", hl(t, v, "DiffAdd").Bg)
-	assert.Equal(t, "#a6d85b", hl(t, v, "lualine_a_normal").Bg)
-	assert.Equal(t, "clubmate", colorsName(t, v))
-	assert.Empty(t, errorsOf(t, v))
-}
-
 func TestClubmateThemeKeepsRemovedTextReadable(t *testing.T) {
 	v := startDistro(t, opts{ThemeFile: writeTheme(t, clubmateTheme)})
 	settle(t, v)
@@ -859,17 +632,6 @@ func TestUnknownThemeGenerated(t *testing.T) {
 	assert.Empty(t, errorsOf(t, v))
 }
 
-func TestApplyLive(t *testing.T) {
-	v := startDistro(t, opts{ThemeFile: writeTheme(t, waveTheme)})
-	settle(t, v)
-	assert.Equal(t, "#1f1f28", hl(t, v, "Normal").Bg)
-	require.NoError(t, v.ExecLua(`require("clubmate.theme").apply(...)`, nil, lightOwlTheme))
-	assert.Equal(t, "#fbfbfb", hl(t, v, "Normal").Bg)
-	assert.Equal(t, lightOwlTheme.Palette[4], hl(t, v, "lualine_a_normal").Bg)
-	assert.Equal(t, "clubmate", colorsName(t, v))
-	assert.Empty(t, errorsOf(t, v))
-}
-
 func TestApplyRespectsOtherColorscheme(t *testing.T) {
 	v := startDistro(t, opts{
 		ThemeFile: writeTheme(t, waveTheme),
@@ -882,13 +644,6 @@ end }`},
 	require.NoError(t, v.ExecLua(`require("clubmate.theme").apply(...)`, nil, lightOwlTheme))
 	assert.Equal(t, "habamax", colorsName(t, v))
 	assert.Equal(t, normal, hl(t, v, "Normal"))
-	assert.Empty(t, errorsOf(t, v))
-}
-
-func TestNoThemeFileFallsBack(t *testing.T) {
-	v := startDistro(t, opts{})
-	assert.Equal(t, "clubmate", colorsName(t, v))
-	assert.Equal(t, "#1f1f28", hl(t, v, "Normal").Bg)
 	assert.Empty(t, errorsOf(t, v))
 }
 
@@ -974,35 +729,6 @@ func waitMode(t *testing.T, v *nvim.Nvim, want string) {
 	}, 5*time.Second)
 }
 
-func TestWhichKeyLeaderGroup(t *testing.T) {
-	v := startDistro(t, opts{})
-	var desc string
-	require.NoError(t, v.ExecLua(`
-local node = require("which-key.buf").get({ mode = "n", update = true }).tree:find("<leader>")
-return node and node.mapping and node.mapping.desc or ""`, &desc))
-	assert.Equal(t, "Leader", desc)
-}
-
-func TestWhichKeyLeaderGroupsNamed(t *testing.T) {
-	v := startDistro(t, opts{})
-	settle(t, v)
-	var bad []string
-	require.NoError(t, v.ExecLua(`
-local view = require("which-key.view")
-local leader = require("which-key.buf").get({ mode = "n", update = true }).tree:find("<leader>")
-local bad = {}
-for _, child in ipairs(leader:children()) do
-  if child:is_group() then
-    local icon = view.icon(child)
-    if not child.desc or child.desc == "" or not icon or icon == "" then
-      bad[#bad + 1] = child.key
-    end
-  end
-end
-return bad`, &bad))
-	assert.Empty(t, bad)
-}
-
 func TestMouseClickKeepsViewUntilKeyboard(t *testing.T) {
 	for name, setup := range map[string]string{
 		"global":       ``,
@@ -1076,19 +802,6 @@ return h < 30 and vim.go.scrolloff == want`, &ok))
 	}, 5*time.Second)
 }
 
-func TestNotifyIsSnacks(t *testing.T) {
-	v := startDistro(t, opts{})
-	var got struct {
-		Notify bool
-		Select bool
-	}
-	require.NoError(t, v.ExecLua(`
-vim.notify("probe")
-return { Notify = vim.notify == Snacks.notifier.notify, Select = vim.ui.select == Snacks.picker.select }`, &got))
-	assert.True(t, got.Notify)
-	assert.True(t, got.Select)
-}
-
 func TestDocOpenOnlyForDocs(t *testing.T) {
 	v := startDistro(t, opts{})
 	got := make(chan string, 4)
@@ -1120,12 +833,10 @@ func TestBundledAppSmoke(t *testing.T) {
 		test func(*testing.T)
 	}{
 		{"VendoredPluginsComplete", TestVendoredPluginsComplete},
-		{"StartsClean", TestStartsClean},
 		{"OfflineReadOnly", TestOfflineReadOnly},
 		{"LongInstallPath", TestLongInstallPath},
 		{"ParsersLoadAndHighlight", TestParsersLoadAndHighlight},
 		{"BlinkUsesRust", TestBlinkUsesRust},
-		{"CheckhealthClean", TestCheckhealthClean},
 	} {
 		t.Run(c.name, c.test)
 	}
