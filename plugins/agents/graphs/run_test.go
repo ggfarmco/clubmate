@@ -708,8 +708,8 @@ func TestListWithoutProjectGraphsOrRuns(t *testing.T) {
 		Runs   json.RawMessage `json:"runs"`
 	}
 	require.NoError(t, json.Unmarshal(raw, &res))
-	require.Len(t, res.Graphs, 5)
-	assert.Equal(t, []any{"pr-walkthrough", true}, []any{res.Graphs[3].Name, res.Graphs[3].Builtin})
+	require.Len(t, res.Graphs, 6)
+	assert.Equal(t, []any{"pr-walkthrough", true}, []any{res.Graphs[4].Name, res.Graphs[4].Builtin})
 	assert.JSONEq(t, `[]`, string(res.Runs))
 }
 
