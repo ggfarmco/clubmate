@@ -412,6 +412,21 @@ func TestQueueIntoRemovedBranchDrains(t *testing.T) {
 	}, wait)
 }
 
+func TestIndexEntryLeavesTheQueueWhenNothingIsStaged(t *testing.T) {
+	t.Parallel()
+	q := startQueue(t, true, "CLUBMATE_AGENTS_QUEUE_LOOP=50ms")
+	var s child
+	require.NoError(t, q.f.run(t, q.workspace, "agents.new", map[string]any{"title": "S", "prompt": "work"}, &s))
+	q.f.waitStatus(t, q.workspace, s.Session, "done")
+	q.stage(t, "s.go")
+	require.ErrorContains(t, q.f.runAs(t, q.workspace, s.Session, "git.land", map[string]any{"path": q.repo, "mode": "index", "message": "feat: s"}, nil), "review pending")
+	require.Equal(t, []string{s.Session}, q.order(t))
+
+	git(t, q.repo, "rm", "-q", "--cached", "s.go")
+
+	testutil.Eventually(t, func() bool { return q.queue(t).ID == "" }, wait)
+}
+
 func TestLandingIntoAnotherBranchLeavesTheFirstQueue(t *testing.T) {
 	t.Parallel()
 	q := startQueue(t, true)

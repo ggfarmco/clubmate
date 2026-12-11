@@ -639,6 +639,10 @@ func (q *landQueue) refresh(ctx context.Context) {
 	}
 	for i := 0; i < len(q.Entries); {
 		e := &q.Entries[i]
+		if e.Mode == queueModeIndex && nothingStaged(ctx, cmp.Or(e.Worktree, q.Target), q.Tip) {
+			q.Entries = slices.Delete(q.Entries, i, i+1)
+			continue
+		}
 		if e.Mode != queueModeBranch {
 			i++
 			continue
@@ -666,6 +670,11 @@ func (q *landQueue) refresh(ctx context.Context) {
 		e.Clean = err == nil
 		i++
 	}
+}
+
+func nothingStaged(ctx context.Context, worktree, tip string) bool {
+	_, err := gitrepo.Run(ctx, worktree, "diff", "--cached", "--quiet", tip, "--")
+	return err == nil
 }
 
 func refMissing(ctx context.Context, err error) bool {
