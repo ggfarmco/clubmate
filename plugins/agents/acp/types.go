@@ -252,6 +252,8 @@ type ClaudeCodeOptions struct {
 	Tools           []string            `json:"tools,omitempty"`
 	MaxTurns        int                 `json:"maxTurns,omitempty"`
 	ExtraArgs       map[string]*string  `json:"extraArgs,omitempty"`
+
+	AskWhenAutoModeCannotCheck *bool `json:"askWhenAutoModeCannotCheck,omitempty"`
 }
 
 type ClaudeCodePlugin struct {

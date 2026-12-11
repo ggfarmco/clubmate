@@ -22,7 +22,7 @@ import (
 const (
 	ID            = "claude"
 	Package       = "@agentclientprotocol/claude-agent-acp"
-	Version       = "0.116.0"
+	Version       = "0.117.0"
 	Bin           = "claude-agent-acp"
 	Dir           = "claude-acp"
 	APIKeyEnv     = "ANTHROPIC_API_KEY"
@@ -131,6 +131,9 @@ func (Agent) Session(in agent.SessionInput) agent.SessionParams {
 	env := map[string]string{}
 	maps.Copy(env, in.Env)
 	opts := acp.ClaudeCodeOptions{Env: env, DisallowedTools: in.DisallowedTools}
+	if in.Delegated {
+		opts.AskWhenAutoModeCannotCheck = new(bool)
+	}
 	if in.Chrome && !in.Restricted && chromeByDefault() {
 		opts.ExtraArgs = map[string]*string{chromeFlag: nil}
 	}

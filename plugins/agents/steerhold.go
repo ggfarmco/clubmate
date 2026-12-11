@@ -46,6 +46,7 @@ type steerState struct {
 	steerer   *steerWatch
 	heldTexts []heldText
 	steerWake chan struct{}
+	injected  int
 	toolsFree func()
 	steerCut  func(steerCut)
 }
@@ -129,6 +130,15 @@ func (s *session) steerAnsweredLocked() {
 
 func (s *session) steeringLocked() bool {
 	return slices.ContainsFunc(s.queue, func(q queuedPrompt) bool { return q.Steering })
+}
+
+func (s *session) injectedSteers() int {
+	if s == nil {
+		return 0
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.injected
 }
 
 func (s *session) watchSteer(sender steerSender) *steerWatch {

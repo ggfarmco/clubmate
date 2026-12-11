@@ -81,6 +81,7 @@ type SessionInput struct {
 	Restricted      bool
 	DisallowedTools []string
 	Night           *Night
+	Delegated       bool
 }
 
 type SessionParams struct {

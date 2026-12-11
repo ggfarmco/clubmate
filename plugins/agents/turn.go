@@ -276,8 +276,10 @@ func (a *app) steer(s *session, p *agentProc, rec record, args promptArgs) bool 
 	s.mu.Lock()
 	s.supersedeLocked()
 	s.recordLocked(promptActor(args.From), kindPrompt, promptPayload{PromptRequest: acp.PromptRequest{SessionID: rec.AgentSessionID, Prompt: blocks}, From: args.From, FromTitle: fromTitle, Steered: true, Voice: args.Voice, Review: args.Review})
+	s.injected++
 	s.mu.Unlock()
 	s.changed(changeUpdate, true)
+	a.wakeWaiters()
 	return true
 }
 
