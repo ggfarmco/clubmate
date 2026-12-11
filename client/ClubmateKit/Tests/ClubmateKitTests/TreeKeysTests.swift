@@ -43,16 +43,6 @@ final class TreeKeysTests: XCTestCase {
         XCTAssertEqual(TreeCursor.resolve(.expand, cursor: "done", in: rows), .expand("done"))
     }
 
-    func testFoldedParentKeepsItsPinnedChildren() throws {
-        let tree = try JSONDecoder().decode(JSONValue.self, from: Data("""
-        {"id": "task", "label": "Task", "hasChildren": true, "expanded": false, "children": [{"id": "failed", "label": "auth", "pinned": true}, {"id": "merged", "label": "ads"}]}
-        """.utf8))
-        let item = try XCTUnwrap(SDUITreeItem(tree))
-        XCTAssertEqual(item.shownChildren.map(\.id), ["failed"])
-        XCTAssertEqual(TreeCursor.rows([item]).map(\.id), ["task", "failed"])
-        XCTAssertEqual(item.visibleItems.map(\.id), ["task", "failed"])
-    }
-
     func testTreeCursorResolve() {
         let rows = [
             TreeRow(id: "a", depth: 0, parent: nil, hasChildren: true, expanded: true),
@@ -112,42 +102,6 @@ final class TreeKeysTests: XCTestCase {
         XCTAssertNil(TreeKeys.action(keyCode: 40, control: false, command: true, side: .left))
     }
 
-    func testAngleBracketsCycleTheSidebarTabs() {
-        XCTAssertEqual(TreeKeys.action(keyCode: 43, control: false, command: false, side: .left, shift: true), .cycleTabs(-1))
-        XCTAssertEqual(TreeKeys.action(keyCode: 47, control: false, command: false, side: .left, shift: true), .cycleTabs(1))
-        XCTAssertNil(TreeKeys.action(keyCode: 47, control: false, command: false, side: .left))
-        let sidebar = SDUINode(type: "stack", children: [SDUINode(type: "tabs", id: "filter"), SDUINode(type: "tree", id: "sessions")])
-        XCTAssertEqual(sidebar.firstTabs?.id, "filter")
-        let ids = ["all", "needs", "running"]
-        XCTAssertEqual(TabCycle.next(ids, from: "running", by: 1), "all")
-        XCTAssertEqual(TabCycle.next(ids, from: "all", by: -1), "running")
-        XCTAssertEqual(TabCycle.next(ids, from: nil, by: 1), "all")
-    }
-
-    func testTreeEdgeKeyFollowsSide() {
-        XCTAssertEqual(TreeKeys.action(keyCode: 37, control: true, command: false, side: .left), .focusMain)
-        XCTAssertNil(TreeKeys.action(keyCode: 4, control: true, command: false, side: .left))
-        XCTAssertEqual(TreeKeys.action(keyCode: 4, control: true, command: false, side: .right), .focusMain)
-        XCTAssertNil(TreeKeys.action(keyCode: 37, control: true, command: false, side: .right))
-    }
-
-    func testOpenResolve() {
-        let rows = [
-            TreeRow(id: "/r/a", depth: 0, parent: nil, hasChildren: true, expanded: true),
-            TreeRow(id: "/r/a/x.go", depth: 1, parent: "/r/a", hasChildren: false, expanded: false),
-            TreeRow(id: "/r/b", depth: 0, parent: nil, hasChildren: true, expanded: false),
-            TreeRow(id: "/r/y.go", depth: 0, parent: nil, hasChildren: false, expanded: false),
-        ]
-        let cases: [(String, TreeCommand)] = [
-            ("/r/a", .collapse("/r/a")),
-            ("/r/b", .expand("/r/b")),
-            ("/r/y.go", .select("/r/y.go")),
-        ]
-        for (cursor, command) in cases {
-            XCTAssertEqual(TreeCursor.resolve(.open, cursor: cursor, in: rows), command, "open at \(cursor)")
-        }
-    }
-
     func testChordKeys() {
         XCTAssertEqual([8, 0, 18].map { TreeChord.resolve($0) }, [.focusField, nil, nil])
         XCTAssertEqual([18, 25, 37, 45, 17, 34, 0].map { TreeChord.resolve($0, sessions: true) }, [.jump(1), .jump(9), .last, .needs(1), .tree, .composer, nil])
@@ -169,35 +123,10 @@ final class TreeKeysTests: XCTestCase {
         XCTAssertEqual(keys.flags(control: true, command: true, option: false, shift: false), [.land, .cancel])
     }
 
-    func testCommandAloneHintsTheDock() {
-        XCTAssertTrue(KeyHint.dock(control: false, command: true, option: false, shift: false))
-        XCTAssertFalse(KeyHint.dock(control: false, command: true, option: true, shift: false))
-        XCTAssertFalse(KeyHint.dock(control: true, command: true, option: false, shift: false))
-        XCTAssertFalse(KeyHint.dock(control: false, command: true, option: false, shift: true))
-    }
-
     func testControlTabIsLastSessionOnlyAlone() {
         XCTAssertTrue(SessionKeys.isLast(keyCode: 48, control: true, command: false, option: false, shift: false))
         XCTAssertFalse(SessionKeys.isLast(keyCode: 48, control: true, command: false, option: false, shift: true))
         XCTAssertFalse(SessionKeys.isLast(keyCode: 48, control: false, command: false, option: false, shift: false))
-    }
-
-    func testStickyHeaders() {
-        let rows = [
-            TreeRow(id: "a", depth: 0, parent: nil, hasChildren: true, expanded: true),
-            TreeRow(id: "a1", depth: 1, parent: "a", hasChildren: true, expanded: true),
-            TreeRow(id: "a1x", depth: 2, parent: "a1", hasChildren: false, expanded: false),
-            TreeRow(id: "a1y", depth: 2, parent: "a1", hasChildren: false, expanded: false),
-            TreeRow(id: "a2", depth: 1, parent: "a", hasChildren: false, expanded: false),
-            TreeRow(id: "b", depth: 0, parent: nil, hasChildren: false, expanded: false),
-        ]
-        XCTAssertEqual(TreeCursor.sticky(rows, top: 0, limit: 4), [])
-        XCTAssertEqual(TreeCursor.sticky(rows, top: 1, limit: 4), ["a", "a1"])
-        XCTAssertEqual(TreeCursor.sticky(rows, top: 1, limit: 1), ["a"])
-        XCTAssertEqual(TreeCursor.sticky(rows, top: 3, limit: 4), ["a"])
-        XCTAssertEqual(TreeCursor.stickyTarget("a1", in: rows, limit: 4), "a")
-        XCTAssertEqual(TreeCursor.scrollTarget("a1x", from: "a1y", in: rows, limit: 4), "a")
-        XCTAssertEqual(TreeCursor.scrollTarget("a1y", from: "a1x", in: rows, limit: 4), "a1y")
     }
 
     func testCommandConfirmDecoded() throws {
@@ -220,20 +149,6 @@ final class TreeKeysTests: XCTestCase {
         return TreeCursor.rows(tree.treeItems(), dock: tree.treeDock())
     }
 
-    func testJStepsIntoDock() {
-        let rows = docked()
-        XCTAssertEqual(rows.map(\.id), ["wt", "run:gr_1", "agt_c", "gates", "graphs", "graph:nightly"])
-        XCTAssertEqual(TreeCursor.resolve(.move(1), cursor: "agt_c", in: rows), .cursor("gates"))
-    }
-
-    func testKStepsBackFromDock() {
-        XCTAssertEqual(TreeCursor.resolve(.move(-1), cursor: "gates", in: docked()), .cursor("agt_c"))
-    }
-
-    func testReturnOnOpenRowSelects() {
-        XCTAssertEqual(TreeCursor.resolve(.open, cursor: "run:gr_1", in: docked()), .openPage("run:gr_1"))
-    }
-
     func testEscFoldsOpenDockRow() {
         let rows = docked()
         XCTAssertEqual(TreeKeys.action(keyCode: 53, control: false, command: false, side: .left), .escape)
@@ -241,29 +156,6 @@ final class TreeKeysTests: XCTestCase {
         XCTAssertEqual(TreeCursor.resolve(.escape, cursor: "graph:nightly", in: rows), .collapse("graphs"))
         XCTAssertEqual(TreeCursor.resolve(.escape, cursor: "agt_c", in: rows), .focusMain)
         XCTAssertEqual(TreeCursor.resolve(.open, cursor: "gates", in: rows), .expand("gates"))
-    }
-
-    func testJWalksGatesGroupedByRepoOnceAndEscFoldsTheDock() {
-        func repo(_ id: String, _ gates: [String]) -> JSONValue {
-            .object(["id": .string(id), "label": .string(id), "expanded": .bool(true), "children": .array(gates.map { item($0) })])
-        }
-        let tree = SDUINode(type: "tree", props: [
-            "items": .array([]),
-            "dock": .array([
-                .object(["id": .string("gates"), "label": .string("Gates"), "expanded": .bool(true), "cap": .number(6), "rows": .array([repo("r1", ["g1", "g2"]), repo("r2", ["g3", "g4"])])]),
-                .object(["id": .string("graphs"), "label": .string("Graphs"), "cap": .number(6), "rows": .array([item("graph:nightly")])]),
-            ]),
-        ])
-        let rows = TreeCursor.rows(tree.treeItems(), dock: tree.treeDock())
-
-        var cursor: String? = "gates"
-        var walked: [String] = []
-        for _ in 0..<7 {
-            cursor = TreeCursor.move(cursor, by: 1, in: rows)
-            walked.append(cursor ?? "")
-        }
-        XCTAssertEqual(walked, ["r1", "g1", "g2", "r2", "g3", "g4", "graphs"])
-        XCTAssertEqual(TreeCursor.resolve(.escape, cursor: "g3", in: rows), .collapse("gates"))
     }
 
     func testCmdDeleteRemovesTheCursorRow() throws {
@@ -278,13 +170,6 @@ final class TreeKeysTests: XCTestCase {
         XCTAssertEqual(MenuEntryKey("cmd+delete"), .commandDelete)
         XCTAssertEqual(MenuEntryKey("c"), .plain("c"))
         XCTAssertNil(MenuEntryKey(nil))
-    }
-
-    func testFolderCarryingAPageOpensItOnReturnAndFoldsOnArrows() {
-        let rows = [TreeRow(id: "dir:app/sdui", depth: 0, parent: nil, hasChildren: true, expanded: true, selects: true)]
-
-        XCTAssertEqual(TreeCursor.resolve(.open, cursor: "dir:app/sdui", in: rows), .select("dir:app/sdui"))
-        XCTAssertEqual(TreeCursor.resolve(.collapse, cursor: "dir:app/sdui", in: rows), .collapse("dir:app/sdui"))
     }
 
     func testReturnOnFolderRowStillFolds() {

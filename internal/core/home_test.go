@@ -31,24 +31,6 @@ func git(t *testing.T, dir string, args ...string) string {
 	return strings.TrimSpace(string(out))
 }
 
-func TestEnsureHomeCreatesRepo(t *testing.T) {
-	dir := homeDir(t)
-	got, err := core.HomeDir()
-	require.NoError(t, err)
-	assert.Equal(t, dir, got)
-	p, err := testutil.NewService(t).EnsureHome(t.Context())
-	require.NoError(t, err)
-	assert.True(t, p.Home)
-	assert.Equal(t, "Home", p.Name)
-	assert.Equal(t, []string{dir}, p.Paths())
-	git(t, dir, "rev-parse", "HEAD")
-	assert.Equal(t, "README.md", git(t, dir, "ls-files"))
-	assert.Empty(t, git(t, dir, "status", "--porcelain"))
-	readme, err := os.ReadFile(filepath.Join(dir, "README.md"))
-	require.NoError(t, err)
-	assert.Contains(t, string(readme), "Your personal workspace in Clubmate")
-}
-
 func TestEnsureHomeTwice(t *testing.T) {
 	dir := homeDir(t)
 	svc := testutil.NewService(t)

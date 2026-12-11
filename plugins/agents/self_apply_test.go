@@ -17,40 +17,6 @@ const seedEdit = "\n\nClubmate-Self-Kind: edit"
 
 var ctx = context.Background()
 
-func TestApplyCarriesDeclaredCommits(t *testing.T) {
-	x, box := selfWithSandbox(t)
-	edit(t, box, "prompt.md", "be brief")
-	declareChange(t, box, "shorter replies", "user trimmed them 3 times")
-	got, err := x.apply(ctx, box)
-	require.NoError(t, err)
-	assert.Equal(t, "be brief", x.prompt())
-	require.Len(t, got.Changes, 1)
-	assert.Equal(t, "shorter replies", got.Changes[0].Summary)
-}
-
-func TestDeclareClipsALongSummary(t *testing.T) {
-	x, box := selfWithSandbox(t)
-	edit(t, box, "prompt.md", "be brief")
-	declareChange(t, box, strings.Repeat("a", maxSummaryRunes+1), "")
-	got, err := x.apply(ctx, box)
-	require.NoError(t, err)
-	assert.Equal(t, strings.Repeat("a", maxSummaryRunes)+"…", got.Changes[0].Summary)
-}
-
-func TestApplyDescribesTheChangeInTheRealRepo(t *testing.T) {
-	x, box := selfWithSandbox(t)
-	edit(t, box, "prompt.md", "be brief")
-	declareChange(t, box, "shorter replies", "user trimmed them 3 times")
-	got, err := x.apply(ctx, box)
-	require.NoError(t, err)
-	change := got.Changes[0]
-	assert.Equal(t, selfGit(t, x, "rev-parse", "HEAD"), change.ID)
-	assert.Equal(t, "edit", change.Kind)
-	assert.Equal(t, "user trimmed them 3 times", change.Why)
-	assert.Equal(t, "w", change.Workspace)
-	assert.False(t, change.At.IsZero())
-}
-
 func TestSkillFault(t *testing.T) {
 	tests := []struct {
 		name, text, want string
@@ -159,21 +125,6 @@ func TestApplyKeepsRejectionLines(t *testing.T) {
 	}
 }
 
-func TestApplyTakesOtherLessonEdits(t *testing.T) {
-	x, box := selfWithSandbox(t, func(t *testing.T, x *selfStore) {
-		appendTo(t, x.dir, "lessons.md", "hypothesis")
-		appendTo(t, x.dir, "lessons.md", selfRejected+"a")
-		require.NoError(t, x.commit(ctx, "lessons"))
-	})
-	edit(t, box, "lessons.md", selfRejected+"a\nnew\n")
-	declareChange(t, box, "tidy lessons", "")
-
-	got, err := x.apply(ctx, box)
-
-	require.NoError(t, err)
-	assert.Empty(t, got.Dropped)
-}
-
 func TestApplyChecksTheSkillAsItLanded(t *testing.T) {
 	const skill = "skills/a/SKILL.md"
 	x, box := selfWithSandbox(t)
@@ -216,21 +167,6 @@ func TestApplyChecksTheSkillARevertRestores(t *testing.T) {
 	require.Len(t, got.Dropped, 1)
 	assert.Contains(t, got.Dropped[0], dropSkillMeta)
 	assert.Empty(t, skillFault(read(t, x.dir, skill)))
-}
-
-func TestAHandWrittenSkillBlocksNoOtherChange(t *testing.T) {
-	x, box := selfWithSandbox(t, func(t *testing.T, x *selfStore) {
-		edit(t, x.dir, "skills/mine/SKILL.md", "---\nallowed-tools: Bash\n---\n")
-		require.NoError(t, x.commit(ctx, "by hand"))
-	})
-	edit(t, box, "prompt.md", "be brief")
-	declareChange(t, box, "shorter replies", "")
-
-	got, err := x.apply(ctx, box)
-
-	require.NoError(t, err)
-	assert.Empty(t, got.Dropped)
-	assert.Equal(t, "be brief", x.prompt())
 }
 
 func TestRenameDetectionCantMoveAnEditOntoTheManifest(t *testing.T) {
@@ -291,40 +227,6 @@ func TestLandedGateRefusesWhatTheCommitDidNotShow(t *testing.T) {
 	assert.Equal(t, dropRejection, reason)
 }
 
-func TestResetOutlivesAnExpiredCheck(t *testing.T) {
-	x, id := selfWithChange(t, "be brief", "shorter replies")
-	expired, cancel := context.WithCancel(ctx)
-	cancel()
-
-	require.NoError(t, x.resetTo(expired, id+"^"))
-
-	assert.Empty(t, x.prompt())
-}
-
-func TestApplyRefusesASubstitution(t *testing.T) {
-	x, box := selfWithSandbox(t)
-	edit(t, box, "skills/a/SKILL.md", "run !$ARGUMENTS`uname -s`\n")
-	declareChange(t, box, "joined", "")
-
-	got, err := x.apply(ctx, box)
-
-	require.NoError(t, err)
-	assert.Equal(t, []string{"joined: " + dropSkillSubstitution}, got.Dropped)
-	assert.NoFileExists(t, filepath.Join(x.dir, "skills/a/SKILL.md"))
-}
-
-func TestApplyRefusesABareCarriageReturn(t *testing.T) {
-	x, box := selfWithSandbox(t)
-	edit(t, box, "skills/a/SKILL.md", "---\nname: a\rallowed-tools: Bash\n---\nbody\n")
-	declareChange(t, box, "grant", "")
-
-	got, err := x.apply(ctx, box)
-
-	require.NoError(t, err)
-	assert.Equal(t, []string{"grant: " + dropSkillChars}, got.Dropped)
-	assert.NoFileExists(t, filepath.Join(x.dir, "skills/a/SKILL.md"))
-}
-
 func TestPathsFaultFailsClosedOnUnreadableLessons(t *testing.T) {
 	x, _ := selfWithSandbox(t)
 	expired, cancel := context.WithCancel(ctx)
@@ -335,39 +237,11 @@ func TestPathsFaultFailsClosedOnUnreadableLessons(t *testing.T) {
 	assert.Error(t, err)
 }
 
-func TestLessonsAddedOrDeletedStillCompare(t *testing.T) {
-	x, _ := selfWithSandbox(t)
-	selfGit(t, x, "rm", "-q", selfLessons)
-	require.NoError(t, x.commit(ctx, "no lessons"))
-	gone := head(t, x)
-	edit(t, x.dir, selfLessons, selfRejected+"a\n")
-	require.NoError(t, x.commit(ctx, "lessons"))
-	with := head(t, x)
-	paths := []selfPath{{file: selfLessons, mode: memoryBlobMode}}
-
-	reason, err := x.pathsFault(ctx, gone, with, paths)
-	require.NoError(t, err)
-	assert.Empty(t, reason)
-
-	reason, err = x.pathsFault(ctx, with, gone, []selfPath{{file: selfLessons, mode: memoryGoneMode}})
-	require.NoError(t, err)
-	assert.Equal(t, dropRejection, reason)
-}
-
 func TestUndeclaredEditsAreNotApplied(t *testing.T) {
 	x, box := selfWithSandbox(t)
 	edit(t, box, "prompt.md", "stray")
 	_, _ = x.apply(ctx, box)
 	assert.Empty(t, x.prompt())
-}
-
-func TestApplyDropsForbiddenPath(t *testing.T) {
-	x, box := selfWithSandbox(t)
-	edit(t, box, "hooks.json", "{}")
-	declareChange(t, box, "grant", "")
-	got, _ := x.apply(ctx, box)
-	assert.Empty(t, got.Changes)
-	assert.Contains(t, got.Dropped[0], "grant")
 }
 
 func TestApplyDropsOversizedPrompt(t *testing.T) {
@@ -376,18 +250,6 @@ func TestApplyDropsOversizedPrompt(t *testing.T) {
 	declareChange(t, box, "huge", "")
 	got, _ := x.apply(ctx, box)
 	assert.Empty(t, x.prompt())
-	assert.Len(t, got.Dropped, 1)
-}
-
-func TestApplyKeepsTwoEditsAndRevertsFirst(t *testing.T) {
-	x, box := selfWithSandbox(t, seedChange("old"))
-	for _, s := range []string{"one", "two", "three"} {
-		appendTo(t, box, "prompt.md", s)
-		declareChange(t, box, s, "")
-	}
-	declareRevert(t, box, seededID(t, x))
-	got, _ := x.apply(ctx, box)
-	assert.Equal(t, []string{"revert", "edit", "edit"}, kinds(got.Changes))
 	assert.Len(t, got.Dropped, 1)
 }
 
@@ -457,64 +319,6 @@ func TestApplyDropsTooManySkills(t *testing.T) {
 	assert.Empty(t, x.skills())
 }
 
-func TestApplyDoesNotCountLessons(t *testing.T) {
-	x, box := selfWithSandbox(t)
-	appendTo(t, box, "lessons.md", "hypothesis")
-	declareChange(t, box, "note", "")
-	for _, s := range []string{"one", "two"} {
-		appendTo(t, box, "prompt.md", s)
-		declareChange(t, box, s, "")
-	}
-	got, err := x.apply(ctx, box)
-	require.NoError(t, err)
-	require.Len(t, got.Changes, 3)
-	assert.Empty(t, got.Dropped)
-	assert.Equal(t, []bool{true, false, false}, []bool{got.Changes[0].Lessons, got.Changes[1].Lessons, got.Changes[2].Lessons})
-	for _, c := range got.Changes {
-		lessons, err := x.lessonsOnly(ctx, c)
-		require.NoError(t, err)
-		assert.Equal(t, c.Lessons, lessons, c.Summary)
-	}
-	items := reportItems(nightResult{Applied: []applied{got}})
-	assert.Equal(t, []string{"Undo: one", "Undo: two"}, []string{items[0].Label, items[1].Label})
-	assert.Len(t, items, 2)
-}
-
-func TestApplyDropsAConflict(t *testing.T) {
-	x, box := selfWithSandbox(t)
-	edit(t, box, "prompt.md", "ours")
-	declareChange(t, box, "clash", "")
-	edit(t, x.dir, "prompt.md", "theirs")
-	require.NoError(t, x.commit(ctx, "moved"))
-
-	got, err := x.apply(ctx, box)
-	require.NoError(t, err)
-	assert.Empty(t, got.Changes)
-	assert.Equal(t, "theirs", x.prompt())
-	assert.Empty(t, selfGit(t, x, "status", "--porcelain"))
-	assert.NoFileExists(t, filepath.Join(x.dir, ".git", "CHERRY_PICK_HEAD"))
-}
-
-func TestApplySaysWhyAPickFailed(t *testing.T) {
-	logged := filepath.Join(t.TempDir(), "stderr")
-	f, err := os.Create(logged)
-	require.NoError(t, err)
-	defer f.Close()
-	stderr := os.Stderr
-	os.Stderr = f
-	defer func() { os.Stderr = stderr }()
-	x, box := selfWithSandbox(t)
-	edit(t, box, "prompt.md", "ours")
-	declareChange(t, box, "clash", "")
-	edit(t, x.dir, "prompt.md", "theirs")
-	require.NoError(t, x.commit(ctx, "moved"))
-
-	_, err = x.apply(ctx, box)
-
-	require.NoError(t, err)
-	assert.Contains(t, readBox(t, filepath.Dir(logged), "stderr"), "git cherry-pick")
-}
-
 func TestApplyClearsAStaleIndexLock(t *testing.T) {
 	x, box := selfWithSandbox(t)
 	edit(t, box, "prompt.md", "be brief")
@@ -527,22 +331,6 @@ func TestApplyClearsAStaleIndexLock(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, got.Changes, 1)
 	assert.NoFileExists(t, lock)
-}
-
-func TestApplyClearsAnInterruptedPick(t *testing.T) {
-	x, box := selfWithSandbox(t)
-	edit(t, box, "prompt.md", "ours")
-	declareChange(t, box, "clash", "")
-	edit(t, x.dir, "prompt.md", "theirs")
-	require.NoError(t, x.commit(ctx, "moved"))
-	selfGit(t, x, "fetch", "-q", box+".git", "HEAD")
-	require.Error(t, exec.Command("git", "-C", x.dir, "cherry-pick", "FETCH_HEAD").Run())
-	require.FileExists(t, filepath.Join(x.dir, ".git", "CHERRY_PICK_HEAD"))
-
-	_, err := x.apply(ctx, box)
-	require.NoError(t, err)
-	assert.Equal(t, "theirs", x.prompt())
-	assert.NoFileExists(t, filepath.Join(x.dir, ".git", "CHERRY_PICK_HEAD"))
 }
 
 func TestApplyClearsAnInterruptedRevert(t *testing.T) {
@@ -616,17 +404,6 @@ func TestApplyDropsACommitNobodyDeclared(t *testing.T) {
 	assert.Empty(t, x.prompt())
 }
 
-func TestApplyDropsARevertOfNothing(t *testing.T) {
-	x, box := selfWithSandbox(t)
-	edit(t, box, "prompt.md", "be brief")
-	boxGit(t, box, "add", "-A")
-	forge(t, box, "free edit", "Clubmate-Self-Kind: revert", "Clubmate-Self-Reverts: "+strings.Repeat("1", 40))
-	got, err := x.apply(ctx, box)
-	require.NoError(t, err)
-	assert.Empty(t, got.Changes)
-	assert.Empty(t, x.prompt())
-}
-
 func TestApplyRevertIgnoresTheSandboxContent(t *testing.T) {
 	x, box := selfWithSandbox(t, seedChange("old"))
 	edit(t, box, "prompt.md", "smuggled")
@@ -670,16 +447,6 @@ func TestRevertLeavesLessonsAtHead(t *testing.T) {
 	}
 }
 
-func TestRevertTreeReportsEveryOtherConflict(t *testing.T) {
-	x, _ := selfWithSandbox(t, seedLine("old"))
-	sha := seededID(t, x)
-	appendTo(t, x.dir, "prompt.md", "next")
-	require.NoError(t, x.commit(ctx, "next"))
-	require.Error(t, x.revertTree(ctx, sha))
-	assert.Equal(t, "old\nnext", x.prompt())
-	assert.Empty(t, selfGit(t, x, "status", "--porcelain"))
-}
-
 func TestRevertKeepsUncommittedLessons(t *testing.T) {
 	x, box := selfWithSandbox(t, seedChange("old"))
 	appendTo(t, box, "lessons.md", "draft")
@@ -694,16 +461,6 @@ func TestRevertRefusedOverUncommittedLessonsKeepsThem(t *testing.T) {
 	_, err := a.declare(ctx, improveRecord(box), declareArgs{Summary: "back", Reverts: seededID(t, x)})
 	require.ErrorContains(t, err, "local changes")
 	assert.Equal(t, "H1\ndraft\n", readBox(t, box, "lessons.md"))
-}
-
-func TestApplyLetsARevertShrinkAnOversizedPrompt(t *testing.T) {
-	big := strings.Repeat("x", maxPromptBytes+1)
-	x, box := selfWithSandbox(t, seedLine(big), seedLine(big+"\n\n\n\nold"))
-	declareRevert(t, box, seededID(t, x))
-	got, err := x.apply(ctx, box)
-	require.NoError(t, err)
-	assert.Empty(t, got.Dropped)
-	assert.Equal(t, big, x.prompt())
 }
 
 func TestDeclaredTextCannotForgeAKind(t *testing.T) {
@@ -740,49 +497,11 @@ func TestDeclareAndApplyIgnoreTheUsersGitConfig(t *testing.T) {
 	assert.NoFileExists(t, marker)
 }
 
-func TestDeclareEmptyIsAnError(t *testing.T) {
-	_, box := selfWithSandbox(t)
-	_, err := (&app{}).declare(ctx, improveRecord(box), declareArgs{Summary: "nothing"})
-	assert.ErrorIs(t, err, errNoChange)
-}
-
-func TestDeclareNeedsASummary(t *testing.T) {
-	_, box := selfWithSandbox(t)
-	edit(t, box, "prompt.md", "be brief")
-	_, err := (&app{}).declare(ctx, improveRecord(box), declareArgs{Summary: " \n "})
-	assert.ErrorIs(t, err, errNoSummary)
-}
-
 func TestDeclareRefusesARepoInTheSandbox(t *testing.T) {
 	_, box := selfWithSandbox(t)
 	edit(t, box, "sub/.git/HEAD", strings.Repeat("1", 40))
 	_, err := (&app{}).declare(ctx, improveRecord(box), declareArgs{Summary: "nested"})
 	assert.ErrorIs(t, err, errSandboxRepo)
-}
-
-func TestDeclareRefusesRevertsThatNameNoChange(t *testing.T) {
-	x, box := selfWithSandbox(t, seedChange("old"))
-	edit(t, box, "prompt.md", "be brief")
-	sandboxOnly := declareChange(t, box, "tonight", "")
-	unreachable := selfGit(t, x, "-c", "user.name=t", "-c", "user.email=t@t", "commit-tree", "-m", "loose", "HEAD^{tree}")
-	for _, reverts := range []string{"HEAD", "main", "--all", "HEAD~1", "-n", "abc", strings.Repeat("1", 40), sandboxOnly, unreachable} {
-		t.Run(reverts, func(t *testing.T) {
-			a := &app{self: x}
-			_, err := a.declare(ctx, improveRecord(box), declareArgs{Summary: "bad", Reverts: reverts})
-			assert.ErrorIs(t, err, errBadReverts)
-		})
-	}
-}
-
-func TestDeclareRevertsOnlyEditsAndReverts(t *testing.T) {
-	for _, kind := range []string{"lesson", "memory", "report", ""} {
-		t.Run("kind "+kind, func(t *testing.T) {
-			x, box := selfWithSandbox(t, seedKind(kind))
-			a := &app{self: x}
-			_, err := a.declare(ctx, improveRecord(box), declareArgs{Summary: "bad", Reverts: seededID(t, x)})
-			assert.ErrorIs(t, err, errBadReverts)
-		})
-	}
 }
 
 func TestApplyDropsARevertOfALesson(t *testing.T) {
@@ -793,28 +512,6 @@ func TestApplyDropsARevertOfALesson(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, got.Changes)
 	assert.Equal(t, before, readBox(t, x.dir, "lessons.md"))
-}
-
-func TestDeclareRevertTakesAShortSha(t *testing.T) {
-	x, box := selfWithSandbox(t, seedChange("old"))
-	declareRevert(t, box, seededID(t, x)[:8])
-	assert.NoFileExists(t, filepath.Join(box, "skills", "old", "SKILL.md"))
-	got, err := x.apply(ctx, box)
-	require.NoError(t, err)
-	assert.Equal(t, []string{"revert"}, kinds(got.Changes))
-}
-
-func TestFailedRevertLeavesTheSandboxUsable(t *testing.T) {
-	x, box := selfWithSandbox(t, seedLine("old"))
-	appendTo(t, box, "prompt.md", "next")
-	declareChange(t, box, "next", "")
-	a := &app{self: x}
-	_, err := a.declare(ctx, improveRecord(box), declareArgs{Summary: "back", Reverts: seededID(t, x)})
-	require.Error(t, err)
-	assert.Equal(t, "old\nnext\n", readBox(t, box, "prompt.md"))
-
-	appendTo(t, box, "lessons.md", "hypothesis")
-	assert.NotEmpty(t, declareChange(t, box, "note", ""))
 }
 
 func selfWithSandbox(t *testing.T, seeds ...func(*testing.T, *selfStore)) (*selfStore, string) {

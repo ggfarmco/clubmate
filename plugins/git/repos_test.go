@@ -13,8 +13,6 @@ import (
 	"clubmate/pkg/contract"
 )
 
-const graphsManifest = `{"id":"agents","name":"Agents","version":"0.1.0","protocol":1,"command":["echo"],"contributes":{"commands":[{"id":"agents.graph-trusted","title":"Trusted Graphs","hidden":true}]},"echoResults":{"agents.graph-trusted":{"graphs":["ship"]}}}`
-
 type repoFacts struct {
 	Name          string      `json:"name"`
 	Path          string      `json:"path"`
@@ -70,41 +68,6 @@ func pushCommit(t *testing.T, bare string) string {
 	return git(t, other, "rev-parse", "HEAD")
 }
 
-func TestNewWorktreeSlugStartsFromFetchedDefault(t *testing.T) {
-	bare := bareOrigin(t)
-	repo := cloneOf(t, bare)
-	git(t, repo, "switch", "-q", "-c", "unrelated")
-	git(t, repo, "commit", "-q", "--allow-empty", "-m", "user's work")
-	tip := pushCommit(t, bare)
-	h, id := open(t, repo)
-
-	res := awaitOp(t, h, id, "git.worktree-new", map[string]any{"branch": "feat/pay", "slug": "pay", "base": "default", "switch": false})
-
-	dir := filepath.Join(repo, ".worktrees", "pay")
-	assert.Equal(t, opResult{Done: true, Path: dir}, res)
-	assert.Equal(t, tip, git(t, dir, "rev-parse", "HEAD"))
-	assert.Equal(t, "feat/pay", git(t, dir, "symbolic-ref", "--short", "HEAD"))
-	assert.Contains(t, listWorktrees(t, h, id), worktreeEntry{Repo: repo, Path: dir, Branch: "feat/pay", Head: git(t, dir, "rev-parse", "--short", "HEAD")})
-	assert.Empty(t, awaitOp(t, h, id, "git.worktree-remove", map[string]string{"path": dir}).Error)
-	assert.NoDirExists(t, dir)
-}
-
-func TestNewWorktreeFailedFetchFallsBackToLocalDefault(t *testing.T) {
-	repo := cloneOf(t, bareOrigin(t))
-	git(t, repo, "commit", "-q", "--allow-empty", "-m", "local only")
-	tip := git(t, repo, "rev-parse", "main")
-	git(t, repo, "switch", "-q", "-c", "unrelated")
-	git(t, repo, "commit", "-q", "--allow-empty", "-m", "user's work")
-	git(t, repo, "remote", "set-url", "origin", filepath.Join(t.TempDir(), "gone"))
-	h, id := open(t, repo)
-
-	res := awaitOp(t, h, id, "git.worktree-new", map[string]any{"branch": "feat/pay", "base": "default", "switch": false})
-
-	assert.Empty(t, res.Error)
-	assert.Contains(t, res.Note, "main")
-	assert.Equal(t, tip, git(t, res.Path, "rev-parse", "HEAD"))
-}
-
 func TestNewWorktreeWithoutARemoteStartsFromLocalDefaultQuietly(t *testing.T) {
 	repo := committedRepo(t)
 	tip := git(t, repo, "rev-parse", "HEAD")
@@ -156,25 +119,6 @@ func factsOf(t *testing.T, h *testutil.PluginHarness, id, path string) repoFacts
 	return facts
 }
 
-func TestCloneFromLocalBareRepo(t *testing.T) {
-	bare := bareOrigin(t)
-	into := filepath.Join(t.TempDir(), "code", "app")
-	h, id := open(t, committedRepo(t))
-
-	res := awaitOp(t, h, id, "git.clone", map[string]string{"url": bare, "into": into})
-
-	assert.Equal(t, opResult{Done: true, Path: into}, res)
-	assert.Equal(t, git(t, bare, "rev-parse", "main"), git(t, into, "rev-parse", "HEAD"))
-}
-
-func TestCloneFailureIsTheOperationsError(t *testing.T) {
-	h, id := open(t, committedRepo(t))
-
-	res := awaitOp(t, h, id, "git.clone", map[string]string{"url": filepath.Join(t.TempDir(), "gone"), "into": filepath.Join(t.TempDir(), "app")})
-
-	assert.Contains(t, res.Error, "does not exist")
-}
-
 func TestCloneRefusesBadTarget(t *testing.T) {
 	bare := bareOrigin(t)
 	full := t.TempDir()
@@ -198,103 +142,6 @@ func TestCloneRefusesBadTarget(t *testing.T) {
 	assert.FileExists(t, filepath.Join(full, "kept"))
 }
 
-func TestRepoFactsCountsUncommittedChanges(t *testing.T) {
-	repo := committedRepo(t)
-	write(t, filepath.Join(repo, "a.go"), "two\n")
-	write(t, filepath.Join(repo, "new.go"), "one\n")
-	h, id := open(t, committedRepo(t))
-
-	facts := factsOf(t, h, id, repo)
-
-	assert.False(t, facts.Clean)
-	assert.Equal(t, 2, facts.Dirty)
-}
-
-func TestRepoFactsReadLocalRefsOutsideTheWorkspace(t *testing.T) {
-	bare := bareOrigin(t)
-	repo := cloneOf(t, bare)
-	git(t, repo, "commit", "-q", "--allow-empty", "-m", "local")
-	pushCommit(t, bare)
-	pushCommit(t, bare)
-	git(t, repo, "fetch", "-q", "origin")
-	h, id := open(t, committedRepo(t))
-
-	facts := factsOf(t, h, id, repo)
-
-	assert.WithinDuration(t, time.Now(), facts.LastCommit, time.Minute)
-	facts.LastCommit = time.Time{}
-	assert.Equal(t, repoFacts{
-		Name:          filepath.Base(repo),
-		Path:          repo,
-		Remote:        bare,
-		Branch:        "main",
-		Clean:         true,
-		Behind:        2,
-		Ahead:         1,
-		DefaultBranch: "main",
-		Brings:        repoBrings{Graphs: []string{}, Hooks: []string{}, Instructions: []string{}, Skills: []string{}},
-		Trusted:       repoTrusted{Hooks: true, Graphs: []string{}},
-	}, facts)
-}
-
-func TestRepoFactsComparesBranchWithoutUpstreamToDefault(t *testing.T) {
-	bare := bareOrigin(t)
-	repo := cloneOf(t, bare)
-	git(t, repo, "switch", "-q", "-c", "unpushed")
-	pushCommit(t, bare)
-	git(t, repo, "fetch", "-q", "origin")
-	h, id := open(t, committedRepo(t))
-
-	assert.Equal(t, 1, factsOf(t, h, id, repo).Behind)
-}
-
-func TestRepoFactsWithoutRemote(t *testing.T) {
-	repo := committedRepo(t)
-	h, id := open(t, repo)
-
-	facts := factsOf(t, h, id, repo)
-
-	assert.Empty(t, facts.Remote)
-	assert.False(t, facts.Fetched)
-	assert.True(t, facts.Clean)
-	assert.Equal(t, "main", facts.DefaultBranch)
-}
-
-func TestRepoFactsNamesTheRepoFromAWorktree(t *testing.T) {
-	repo := committedRepo(t)
-	dir := filepath.Join(repo, ".worktrees", "pay")
-	git(t, repo, "worktree", "add", "-q", "-b", "feat/pay", dir)
-	h, id := open(t, repo)
-
-	facts := factsOf(t, h, id, dir)
-
-	assert.Equal(t, filepath.Base(repo), facts.Name)
-	assert.Equal(t, dir, facts.Path)
-	assert.Equal(t, "feat/pay", facts.Branch)
-}
-
-func TestRepoFactsBrings(t *testing.T) {
-	repo := committedRepo(t)
-	for path, content := range map[string]string{
-		".clubmate/graphs/ship.json":       "{}\n",
-		".clubmate/graphs/Not A Name.json": "{}\n",
-		".clubmate/setup.sh":               "true\n",
-		".clubmate/worktree-include":       ".env\n",
-		"CLAUDE.md":                        "rules\n",
-		".claude/skills/land/SKILL.md":     "skill\n",
-		".claude/skills/empty/notes.md":    "not a skill\n",
-	} {
-		require.NoError(t, os.MkdirAll(filepath.Dir(filepath.Join(repo, path)), 0o755))
-		write(t, filepath.Join(repo, path), content)
-	}
-	h, id := open(t, committedRepo(t), testutil.EchoPluginDirAs(t, graphsManifest))
-
-	facts := factsOf(t, h, id, repo)
-
-	assert.Equal(t, repoBrings{Graphs: []string{"ship"}, Hooks: []string{"setup.sh"}, Instructions: []string{"CLAUDE.md"}, Skills: []string{"land"}}, facts.Brings)
-	assert.Equal(t, repoTrusted{Graphs: []string{"ship"}}, facts.Trusted)
-}
-
 func TestRepoFactsHookTrustFollowsTheFolder(t *testing.T) {
 	repo := hookRepo(t, map[string]string{"setup.sh": "true\n"})
 	h, id := open(t, repo)
@@ -306,14 +153,6 @@ func TestRepoFactsHookTrustFollowsTheFolder(t *testing.T) {
 
 	write(t, filepath.Join(repo, ".clubmate", "helper.sh"), "true\n")
 	assert.False(t, factsOf(t, h, id, repo).Trusted.Hooks)
-}
-
-func TestRepoFactsRefusesWhatIsNotARepo(t *testing.T) {
-	h, id := open(t, committedRepo(t))
-	for _, path := range []string{t.TempDir(), "relative", filepath.Join(t.TempDir(), "gone")} {
-		err := runCommand(t, h, id, "git.repo-facts", map[string]string{"path": path}, nil)
-		assert.ErrorContains(t, err, "invalid_params")
-	}
 }
 
 func TestRepoFactsRunNothingFromTheRepo(t *testing.T) {

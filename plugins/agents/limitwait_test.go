@@ -1,7 +1,6 @@
 package main_test
 
 import (
-	"slices"
 	"testing"
 	"time"
 
@@ -9,7 +8,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"clubmate/internal/testutil"
-	"clubmate/plugins/internal/agentsapi"
 )
 
 const limitContinue = "Your usage limit has reset"
@@ -135,37 +133,4 @@ func TestContinuedChildWakesItsParent(t *testing.T) {
 	f.waitStatus(t, workspace, kid, "waiting")
 	testutil.Eventually(t, func() bool { return len(f.promptsTo(t, parentID, "[Clubmate] Child")) > 0 }, wait)
 	assert.Contains(t, f.promptsTo(t, parentID, "[Clubmate] Child")[0], "waiting")
-}
-
-func TestErrorTurnEventTellsWhetherThePluginContinuesTheSession(t *testing.T) {
-	t.Parallel()
-	tests := []struct {
-		name  string
-		step  map[string]any
-		child bool
-		want  bool
-	}{
-		{"limit with a reset time", map[string]any{"match": "build it", "fail": limitError()}, false, true},
-		{"network error retried in orchestration", map[string]any{"match": "build it", "fail": noResponse, "errorKind": "server_error"}, true, true},
-		{"network error nobody retries", map[string]any{"match": "build it", "fail": noResponse, "errorKind": "server_error"}, false, false},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			f := startEnv(t, []string{"CLUBMATE_AGENTS_LIMIT_MARGIN=-3h", "CLUBMATE_AGENTS_NET_RETRY_AFTER=10ms"}, map[string]any{"prompt": []map[string]any{tt.step, {"echo": true}}})
-			workspace := f.workspace(t, newRepo(t))
-			session := f.newSession(t, workspace)
-			if tt.child {
-				session = f.newChild(t, workspace, session, map[string]any{"title": "Kid", "prompt": "build it"}).Session
-			} else {
-				f.prompt(t, workspace, session, "build it")
-			}
-
-			turns := f.waitTurns(t, session, func(turns []agentsapi.Turn) bool {
-				return slices.ContainsFunc(turns, func(turn agentsapi.Turn) bool { return turn.Status == "error" })
-			})
-			i := slices.IndexFunc(turns, func(turn agentsapi.Turn) bool { return turn.Status == "error" })
-			assert.Equal(t, tt.want, turns[i].Continues)
-		})
-	}
 }

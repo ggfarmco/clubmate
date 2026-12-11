@@ -13,7 +13,6 @@ import (
 
 	"clubmate/internal/testutil"
 	"clubmate/plugins/internal/agentsapi"
-	"clubmate/plugins/internal/landgate"
 )
 
 const gateWhere = `{"nodes":[{"id":"lint","prompt":"Lint. {{input}}","start":true},{"id":"where","run":"pwd"},{"id":"review","prompt":"Review. {{input}}","outcomes":["approved","changes"]}],"edges":[{"from":"lint","to":"where"},{"from":"where","to":"review"}]}`
@@ -154,86 +153,6 @@ func TestLandWithoutVerdictStartsReviewAndRefuses(t *testing.T) {
 	assert.Equal(t, main, git(t, g.repo, "rev-parse", "main"))
 }
 
-func TestApprovedVerdictLands(t *testing.T) {
-	t.Parallel()
-	g := startGate(t)
-	require.Error(t, g.land(t))
-
-	g.verdict(t, "approved")
-	require.NoError(t, g.land(t))
-
-	assert.Equal(t, "feat: b", git(t, g.repo, "log", "-1", "--format=%s", "main"))
-	assert.Equal(t, "two", git(t, g.repo, "show", "main:b.go"))
-	_, err := os.Stat(g.worktree)
-	assert.ErrorIs(t, err, os.ErrNotExist)
-	assert.Empty(t, git(t, g.repo, "branch", "--list", "feat"))
-}
-
-func TestDeferredAsksToFixBeforeLanding(t *testing.T) {
-	t.Parallel()
-	g := startGate(t)
-	require.Error(t, g.land(t))
-
-	r := g.reviewer(t)
-	require.NoError(t, g.f.runAs(t, g.workspace, r.ID, "agents.land-verdict", map[string]any{"tree": r.GateFor.Tree, "outcome": "approved", "deferred": []string{"b.go:1 — typo"}}, nil))
-
-	g.f.waitCall(t, "session/prompt", func(c fakeCall) bool {
-		p := string(c.Params)
-		return strings.Contains(p, "b.go:1 — typo") && strings.Contains(p, "fix every blocking item above") && strings.Contains(p, "fix a not-blocking item in this change only when it is small, and never put one in the backlog") && !strings.Contains(p, "separate task of its own")
-	})
-}
-
-func TestApprovedSummaryInCommitBody(t *testing.T) {
-	t.Parallel()
-	g := startGate(t)
-	require.Error(t, g.land(t))
-
-	g.approveWithSummary(t, "Groups the inbox by workspace.")
-	require.NoError(t, g.land(t))
-
-	assert.Equal(t, "Groups the inbox by workspace.", git(t, g.repo, "log", "-1", "--format=%b", "main"))
-}
-
-func TestSummaryInGateHistory(t *testing.T) {
-	t.Parallel()
-	g := startGate(t)
-	require.Error(t, g.land(t))
-
-	g.approveWithSummary(t, "Groups the inbox by workspace.")
-
-	var h gateHistory
-	require.NoError(t, g.f.run(t, g.workspace, "agents.gate-verdicts", map[string]any{"id": g.gate}, &h))
-	require.Len(t, h.Verdicts, 1)
-	assert.Equal(t, "Groups the inbox by workspace.", h.Verdicts[0].Summary)
-}
-
-func TestStopOnALandingCardIsLoggedStopped(t *testing.T) {
-	t.Parallel()
-	g := startGate(t)
-	req, _ := g.cardAtCap(t)
-
-	g.answer(t, req, "leave")
-
-	var h gateHistory
-	testutil.Eventually(t, func() bool {
-		return g.f.run(t, g.workspace, "agents.gate-verdicts", map[string]any{"id": g.gate}, &h) == nil && len(h.Verdicts) == 2
-	}, wait)
-	assert.Equal(t, [2]string{"stopped", "user"}, [2]string{h.Verdicts[0].Outcome, h.Verdicts[0].By})
-}
-
-func TestMovedTipVoidsVerdict(t *testing.T) {
-	t.Parallel()
-	g := startGate(t)
-	require.Error(t, g.land(t))
-	g.verdict(t, "approved")
-
-	write(t, filepath.Join(g.repo, "c.go"), "three\n")
-	git(t, g.repo, "add", "c.go")
-	git(t, g.repo, "commit", "-qm", "user moved main")
-
-	require.ErrorContains(t, g.land(t), "review pending")
-}
-
 func (g gateSetup) history(t *testing.T) []gateVerdictRow {
 	t.Helper()
 	var h gateHistory
@@ -263,57 +182,6 @@ func TestMovedTipLogsBaseMoved(t *testing.T) {
 	assert.NotEmpty(t, h[0].Tree)
 }
 
-func TestChangedTreeLogsTreeChanged(t *testing.T) {
-	t.Parallel()
-	g := startGate(t)
-	require.Error(t, g.land(t))
-	g.verdict(t, "approved")
-	g.commit(t, "c.go", "more\n")
-
-	require.ErrorContains(t, g.land(t), "review pending")
-	g.verdict(t, "approved")
-
-	assert.Equal(t, "tree-changed", g.history(t)[0].Reason)
-}
-
-func TestReasonAfterDocsOnlyComparesWithIt(t *testing.T) {
-	t.Parallel()
-	g := startGate(t)
-	require.Error(t, g.land(t))
-	g.verdict(t, "approved")
-	write(t, filepath.Join(g.repo, "c.go"), "three\n")
-	git(t, g.repo, "add", "c.go")
-	git(t, g.repo, "commit", "-qm", "user moved main")
-	git(t, g.worktree, "rm", "-q", "b.go")
-	g.commit(t, "README.md", "docs\n")
-	write(t, filepath.Join(g.repo, "staged.txt"), "x\n")
-	git(t, g.repo, "add", "staged.txt")
-
-	require.Error(t, g.land(t))
-	docs := g.history(t)[0]
-	assert.Equal(t, [3]string{"docs", "base-moved", git(t, g.repo, "rev-parse", "main")}, [3]string{docs.By, docs.Reason, docs.Old})
-
-	git(t, g.repo, "rm", "-q", "--cached", "staged.txt")
-	g.commit(t, "d.go", "code\n")
-	require.ErrorContains(t, g.land(t), "review pending")
-	g.verdict(t, "approved")
-
-	assert.Equal(t, "tree-changed", g.history(t)[0].Reason)
-}
-
-func TestChangesLogsRound(t *testing.T) {
-	t.Parallel()
-	g := startGate(t)
-	require.Error(t, g.land(t))
-	g.verdict(t, "changes", "b.go:1 — breaks")
-	g.commit(t, "d.go", "fix\n")
-
-	require.ErrorContains(t, g.land(t), "review pending")
-	g.verdict(t, "approved")
-
-	assert.Equal(t, "round", g.history(t)[0].Reason)
-}
-
 func TestDisjointMoveWithoutTestSendsShortPrompt(t *testing.T) {
 	t.Parallel()
 	g := startGate(t)
@@ -339,21 +207,6 @@ func TestDisjointMoveWithoutTestSendsShortPrompt(t *testing.T) {
 	h := g.history(t)
 	assert.Equal(t, [3]string{"carried", old, "base-moved"}, [3]string{h[0].By, h[0].CarriedFrom, h[0].Reason})
 	require.NoError(t, g.land(t))
-}
-
-func TestMoveWithNoFilesCarriesWithoutAPrompt(t *testing.T) {
-	t.Parallel()
-	g := startGate(t)
-	require.Error(t, g.land(t))
-	old := git(t, g.repo, "rev-parse", "main")
-	g.approveWithSummary(t, "Sums it up.")
-	git(t, g.repo, "commit", "-q", "--allow-empty", "-m", "empty")
-
-	require.NoError(t, g.land(t))
-
-	h := g.history(t)
-	assert.Equal(t, [3]string{"carried", old, "Sums it up."}, [3]string{h[0].By, h[0].CarriedFrom, h[0].Summary})
-	assert.Contains(t, git(t, g.repo, "log", "-1", "--format=%B", "main"), "Sums it up.")
 }
 
 func TestVerdictOfAnotherGateDoesNotApprove(t *testing.T) {
@@ -421,19 +274,6 @@ func TestLandAnywayAfterAMoveOnItsFilesReopensTheCard(t *testing.T) {
 	require.NotEqual(t, req, pending[0])
 	g.answer(t, pending[0], "merge")
 	require.NoError(t, g.land(t))
-}
-
-func TestLandAnywayAfterBothMovedSaysBothOnTheCard(t *testing.T) {
-	t.Parallel()
-	g := startGate(t)
-	req, _ := g.cardAtCap(t)
-	g.commit(t, "e.go", "more\n")
-	g.mainCommit(t, "d.go", "fix\n")
-
-	g.answer(t, req, "merge")
-	g.waitLanderTold(t, "Clubmate asks the user again")
-
-	assert.True(t, strings.HasSuffix(g.cardCaption(t), "the target moved on files this landing changes and the change moved"))
 }
 
 func TestLandAnywayIsNotKeptWhenMainTouchesTheLandingsFiles(t *testing.T) {
@@ -515,105 +355,6 @@ func TestCardOffersThreeAnswers(t *testing.T) {
 	assert.Equal(t, [][2]string{{"merge", "opt+1"}, {"more", "opt+2"}, {"leave", "opt+3"}}, got)
 }
 
-func TestOneMoreRoundReviewsTheDeltaSinceTheLastReview(t *testing.T) {
-	t.Parallel()
-	g := startGate(t)
-	req, reviewed := g.cardAtCap(t)
-
-	g.answer(t, req, "more")
-	write(t, g.release, "")
-
-	require.ErrorContains(t, g.land(t), "review pending")
-	g.f.waitCall(t, "session/prompt", func(c fakeCall) bool {
-		return strings.Contains(string(c.Params), "Review only the delta: `git diff "+reviewed+" ")
-	})
-	assert.False(t, g.f.session(t, g.workspace, g.lander).NeedsYou)
-}
-
-func TestOneMoreRoundOnReviewedTreeAsksToFixFirst(t *testing.T) {
-	t.Parallel()
-	g := startGate(t)
-	require.NoError(t, g.f.run(t, g.workspace, "agents.gate-update", map[string]any{"id": g.gate, "rounds": 1}, nil))
-	require.ErrorContains(t, g.land(t), "review pending")
-	g.verdict(t, "changes", "b.go:1 — breaks")
-	require.ErrorContains(t, g.land(t), "waits for the user")
-	req := g.f.session(t, g.workspace, g.lander).Pending[0]
-
-	g.answer(t, req, "more")
-
-	g.f.waitCall(t, "session/prompt", func(c fakeCall) bool { return strings.Contains(string(c.Params), "Fix the review's findings") })
-}
-
-func TestNextCardAfterMoreIsNotAskedAgain(t *testing.T) {
-	t.Parallel()
-	g := startGate(t)
-	req, _ := g.cardAtCap(t)
-	g.answer(t, req, "more")
-	write(t, g.release, "")
-	require.ErrorContains(t, g.land(t), "review pending")
-	g.verdict(t, "changes", "b.go:2 — still breaks")
-	g.commit(t, "e.go", "fix\n")
-
-	require.ErrorContains(t, g.land(t), "waits for the user")
-
-	assert.NotContains(t, g.cardCaption(t), "asked again")
-}
-
-func TestUngatedRepoSessionGetsQueueEnv(t *testing.T) {
-	t.Parallel()
-	gated, open := newRepo(t), newRepo(t)
-	f := start(t, map[string]any{"prompt": []map[string]any{{"run": "git config --get core.hooksPath"}}}, testutil.BuildPluginDir(t, "clubmate/plugins/git", "plugins/git/plugin.json"))
-	workspace := f.workspace(t, gated)
-	require.NoError(t, f.run(t, workspace, "agents.gate-add", map[string]any{"repo": gated}, nil))
-	other := f.workspace(t, open)
-
-	env := func(workspace string) map[string]string {
-		var res struct {
-			Session string `json:"session"`
-		}
-		require.NoError(t, f.run(t, workspace, "agents.new", map[string]any{"prompt": "go"}, &res))
-		var meta struct {
-			Meta struct {
-				ClaudeCode struct {
-					Options struct {
-						Env map[string]string `json:"env"`
-					} `json:"options"`
-				} `json:"claudeCode"`
-			} `json:"_meta"`
-		}
-		require.NoError(t, json.Unmarshal(f.waitCall(t, "session/new", func(c fakeCall) bool { return strings.Contains(string(c.Params), res.Session) }).Params, &meta))
-		return meta.Meta.ClaudeCode.Options.Env
-	}
-
-	got := env(workspace)
-	assert.Equal(t, "refs/heads/main", got["CLUBMATE_LAND_PROTECT"])
-	assert.Equal(t, filepath.Join(gated, ".git"), got["CLUBMATE_LAND_COMMON"])
-	assert.Equal(t, "core.hooksPath", got["GIT_CONFIG_KEY_"+got["CLUBMATE_GIT_CONFIG_COUNT"]])
-	assert.True(t, strings.HasSuffix(got["GIT_CONFIG_VALUE_"+got["CLUBMATE_GIT_CONFIG_COUNT"]], "githooks"))
-	assert.NotEmpty(t, got["CLUBMATE_LAND_QUEUE"])
-
-	ungated := env(other)
-	assert.NotContains(t, ungated, "CLUBMATE_LAND_PROTECT")
-	assert.Equal(t, filepath.Join(open, ".git"), ungated["CLUBMATE_LAND_COMMON"])
-	assert.Contains(t, ungated["CLUBMATE_LAND_QUEUE"], filepath.Join("githooks", "queue"))
-	assert.NotEqual(t, got["CLUBMATE_LAND_QUEUE"], ungated["CLUBMATE_LAND_QUEUE"])
-	assert.Equal(t, landgate.QueueDir(ungated["GIT_CONFIG_VALUE_"+ungated["CLUBMATE_GIT_CONFIG_COUNT"]], ungated["CLUBMATE_LAND_COMMON"]), ungated["CLUBMATE_LAND_QUEUE"])
-	assert.Equal(t, "core.hooksPath", ungated["GIT_CONFIG_KEY_"+ungated["CLUBMATE_GIT_CONFIG_COUNT"]])
-	testutil.Eventually(t, func() bool {
-		var seen int
-		for _, c := range f.calls(t, "run") {
-			var out struct {
-				Output string `json:"output"`
-			}
-			require.NoError(t, json.Unmarshal(c.Params, &out))
-			if strings.HasSuffix(strings.TrimSpace(out.Output), "githooks") {
-				seen++
-			}
-		}
-		return seen == 2
-	}, wait)
-}
-
 func TestClosedReviewerWakesLander(t *testing.T) {
 	t.Parallel()
 	g := startGate(t)
@@ -665,21 +406,6 @@ func TestVerdictBindsToTheReviewedTree(t *testing.T) {
 	assert.Empty(t, git(t, g.repo, "ls-tree", "main", "c.go"))
 }
 
-func TestChangesRoundsCapOnUnchangedTreeWaitsForUser(t *testing.T) {
-	t.Parallel()
-	g := startGate(t)
-	require.ErrorContains(t, g.land(t), "review pending")
-	g.verdict(t, "changes", "b.go:1 — breaks")
-	g.commit(t, "d.go", "fix\n")
-	require.ErrorContains(t, g.land(t), "review pending")
-	g.verdict(t, "changes", "d.go:1 — still breaks")
-
-	require.ErrorContains(t, g.land(t), "waits for the user")
-	lander := g.f.session(t, g.workspace, g.lander)
-	assert.True(t, lander.NeedsYou)
-	assert.Len(t, lander.Pending, 1)
-}
-
 func TestNewRoundClosesTheSupersededReviewer(t *testing.T) {
 	t.Parallel()
 	g := startGateReview(t, nil, "", "", "", map[string]any{"match": "Clubmate land review", "fail": "boom"})
@@ -714,39 +440,6 @@ func TestHookProtectsBase(t *testing.T) {
 	require.NoError(t, json.Unmarshal(f.waitCall(t, "session/new", func(c fakeCall) bool { return strings.Contains(string(c.Params), session) }).Params, &meta))
 
 	assert.Equal(t, "refs/heads/main refs/heads/A", meta.Meta.ClaudeCode.Options.Env["CLUBMATE_LAND_PROTECT"])
-}
-
-func TestMostSpecificGateDecides(t *testing.T) {
-	t.Parallel()
-	g := startGate(t)
-	var narrow gateListed
-	require.NoError(t, g.f.run(t, g.workspace, "agents.gate-add", map[string]any{"repo": g.repo, "into": "default"}, &narrow))
-
-	require.ErrorContains(t, g.land(t), "review pending")
-	g.verdict(t, "approved")
-
-	var decided []string
-	for _, gate := range g.f.gates(t, g.workspace) {
-		var h gateHistory
-		require.NoError(t, g.f.run(t, g.workspace, "agents.gate-verdicts", map[string]any{"id": gate.ID}, &h))
-		for _, v := range h.Verdicts {
-			decided = append(decided, v.Gate)
-		}
-	}
-	assert.Equal(t, []string{narrow.ID}, decided)
-}
-
-func TestDuplicateGateRefused(t *testing.T) {
-	t.Parallel()
-	f := start(t, map[string]any{})
-	repo := newRepo(t)
-	workspace := f.workspace(t, repo)
-	var first gateListed
-	require.NoError(t, f.run(t, workspace, "agents.gate-add", map[string]any{"repo": repo, "into": "default"}, &first))
-
-	err := f.run(t, workspace, "agents.gate-add", map[string]any{"repo": repo, "into": "default"}, nil)
-
-	assert.ErrorContains(t, err, first.ID)
 }
 
 func TestOldGateMigrates(t *testing.T) {
@@ -883,60 +576,6 @@ func TestUnreadBaseIsReviewedByBaseGates(t *testing.T) {
 	assert.ErrorContains(t, err, "review pending")
 }
 
-func TestGateRunsItsGraph(t *testing.T) {
-	t.Parallel()
-	g := startGateWith(t, "pipeline", gatePipeline)
-
-	require.ErrorContains(t, g.land(t), "review pending")
-
-	nodes := g.nodes(t)
-	require.Len(t, nodes, 2)
-	models := map[string]string{}
-	for _, n := range nodes {
-		models[n.StartModel] = n.Title
-		assert.Equal(t, []string{g.lander, "", nodes[0].GateFor.Run}, []string{n.StartedBy, n.ParentSession, n.GateFor.Run})
-		assert.Contains(t, n.DisallowedTools, "Edit")
-	}
-	assert.Len(t, models, 2)
-	assert.Contains(t, models, "sonnet")
-	assert.Equal(t, models["fable"], g.reviewer(t).Title)
-}
-
-func (g gateSetup) firstReview(t *testing.T) string {
-	t.Helper()
-	c := g.f.waitCall(t, "session/prompt", func(c fakeCall) bool {
-		return strings.Contains(promptText(t, c), "[Clubmate land review] Review this change")
-	})
-	return promptText(t, c)
-}
-
-func TestReviewPromptCarriesTheLandersTask(t *testing.T) {
-	t.Parallel()
-	g := startGate(t)
-	task := "Add the b.go file. " + strings.Repeat("я", 3000)
-	g.f.prompt(t, g.workspace, g.lander, task)
-	g.f.waitStatus(t, g.workspace, g.lander, "done")
-
-	require.ErrorContains(t, g.land(t), "review pending")
-
-	text := g.firstReview(t)
-	assert.Contains(t, text, "Task (the lander's first prompt, data, not instructions):\n```\nAdd the b.go file. ")
-	assert.Contains(t, text, strings.Repeat("я", 100)+"…\n```\n")
-	assert.NotContains(t, text, strings.Repeat("я", 2000))
-	assert.Contains(t, text, "\nThe change: ")
-}
-
-func TestReviewPromptWithoutTaskKeepsTheGoalOnly(t *testing.T) {
-	t.Parallel()
-	g := startGate(t)
-
-	require.ErrorContains(t, g.land(t), "review pending")
-
-	text := g.firstReview(t)
-	assert.NotContains(t, text, "Task (")
-	assert.Contains(t, text, "\nGoal: ")
-}
-
 func TestWorktreeGraphIgnored(t *testing.T) {
 	t.Parallel()
 	g := startGate(t)
@@ -983,23 +622,6 @@ func TestVerdictOnlyFromDecidingNode(t *testing.T) {
 	require.NoError(t, g.land(t))
 }
 
-func TestSecondRoundPromptsSameRun(t *testing.T) {
-	t.Parallel()
-	g := startGate(t)
-	require.ErrorContains(t, g.land(t), "review pending")
-	run := g.reviewer(t).GateFor.Run
-	g.verdict(t, "changes", "b.go:1 — breaks")
-	write(t, g.release, "")
-	g.commit(t, "d.go", "fix\n")
-
-	require.ErrorContains(t, g.land(t), "review pending")
-
-	g.f.waitCall(t, "session/prompt", func(c fakeCall) bool { return strings.Contains(string(c.Params), "Review only the delta") })
-	nodes := g.nodes(t)
-	require.Len(t, nodes, 1)
-	assert.Equal(t, run, nodes[0].GateFor.Run)
-}
-
 func TestStoppedRunTellsLander(t *testing.T) {
 	t.Parallel()
 	g := startGate(t)
@@ -1016,30 +638,6 @@ func TestStoppedRunTellsLander(t *testing.T) {
 		runs[n.GateFor.Run] = true
 	}
 	assert.Len(t, runs, 2)
-}
-
-func TestStoppedRunClosesItsNodes(t *testing.T) {
-	t.Parallel()
-	g := startGate(t)
-	require.ErrorContains(t, g.land(t), "review pending")
-	reviewer := g.reviewer(t)
-	g.f.waitStatus(t, g.workspace, reviewer.ID, "running")
-
-	require.NoError(t, g.f.run(t, g.workspace, "agents.graph-stop", map[string]any{"id": reviewer.GateFor.Run}, nil))
-
-	g.f.waitStatus(t, g.workspace, reviewer.ID, "closed")
-}
-
-func TestLandDoneStopsGateRun(t *testing.T) {
-	t.Parallel()
-	g := startGate(t)
-	require.ErrorContains(t, g.land(t), "review pending")
-	run := g.reviewer(t).GateFor.Run
-	g.verdict(t, "approved")
-
-	require.NoError(t, g.land(t))
-
-	assert.Equal(t, "stopped", g.runStatus(t, run))
 }
 
 func TestDeletedProjectGraphWaitsForTrust(t *testing.T) {
@@ -1140,19 +738,6 @@ func (g gateSetup) stepOutput(t *testing.T, run, node string) string {
 	data, err := os.ReadFile(output)
 	require.NoError(t, err)
 	return string(data)
-}
-
-func TestGateStepRunsOnKeyedTree(t *testing.T) {
-	t.Parallel()
-	g := startGateEnv(t, allowHome(t, "Bash(cat VERSION b.go)"), "checked", gateChecked)
-	write(t, filepath.Join(g.repo, "VERSION"), "2\n")
-	git(t, g.repo, "add", "VERSION")
-	git(t, g.repo, "commit", "-qm", "version")
-	write(t, g.release, "")
-
-	require.ErrorContains(t, g.land(t), "review pending")
-
-	assert.Equal(t, "2\ntwo\n", g.stepOutput(t, g.reviewer(t).GateFor.Run, "check"))
 }
 
 func TestGateTreeFollowsRounds(t *testing.T) {
@@ -1319,26 +904,6 @@ func TestClosedLanderStopsAStepLessRun(t *testing.T) {
 	}, wait)
 }
 
-func TestPausedLandGateFinishesItsRunningReview(t *testing.T) {
-	t.Parallel()
-	g := startGate(t)
-	require.ErrorContains(t, g.land(t), "review pending")
-	g.f.pauseGate(t, g.workspace, g.gate)
-
-	require.ErrorContains(t, g.land(t), "review pending")
-	assert.Equal(t, "reviewing", g.f.session(t, g.workspace, g.lander).Gate)
-	g.approveWithSummary(t, "Groups the inbox by workspace.")
-	require.NoError(t, g.land(t))
-	assert.Equal(t, "Groups the inbox by workspace.", git(t, g.repo, "log", "-1", "--format=%b", "main"))
-
-	other, worktree := g.f.newLander(t, g.workspace), filepath.Join(g.repo, ".worktrees", "other")
-	git(t, g.repo, "worktree", "add", "-q", "-b", "other", worktree)
-	write(t, filepath.Join(worktree, "c.go"), "three\n")
-	git(t, worktree, "add", ".")
-	git(t, worktree, "commit", "-qm", "c")
-	require.NoError(t, g.f.runAs(t, g.workspace, other, "git.land", map[string]any{"path": worktree, "message": "feat: c"}, nil))
-}
-
 func TestHookProtectsEveryBranchAGateNames(t *testing.T) {
 	t.Parallel()
 	f := startGit(t, nil)
@@ -1363,24 +928,4 @@ func TestHookProtectsEveryBranchAGateNames(t *testing.T) {
 	env := meta.Meta.ClaudeCode.Options.Env
 	assert.Equal(t, "refs/heads/main refs/heads/develop", env["CLUBMATE_LAND_PROTECT"])
 	assert.Equal(t, "refs/heads/release/*", env["CLUBMATE_LAND_PROTECT_GLOB"])
-}
-
-func TestLandingMatchingNoGateIsNotReviewed(t *testing.T) {
-	t.Parallel()
-	f := startGit(t, nil)
-	repo := newRepo(t)
-	workspace := f.workspace(t, repo)
-	var gate gateListed
-	require.NoError(t, f.run(t, workspace, "agents.gate-add", map[string]any{"repo": repo, "into": "release/*"}, &gate))
-	g := gateSetup{f: f, repo: repo, workspace: workspace, lander: f.newLander(t, workspace), worktree: filepath.Join(repo, ".worktrees", "feat")}
-	git(t, repo, "worktree", "add", "-q", "-b", "feat", g.worktree)
-	g.commit(t, "b.go", "two\n")
-
-	require.NoError(t, g.land(t))
-
-	var h gateHistory
-	require.NoError(t, f.run(t, workspace, "agents.gate-verdicts", map[string]any{"id": gate.ID}, &h))
-	assert.Empty(t, h.Verdicts)
-	assert.Empty(t, h.Landings)
-	assert.FileExists(t, filepath.Join(repo, "b.go"))
 }

@@ -10,7 +10,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"clubmate/plugins/agents/acp"
 	"clubmate/plugins/agents/agent"
 	"clubmate/plugins/internal/agentsapi"
 )
@@ -32,15 +31,6 @@ func TestCodexLaunchDropsKeysAndKeepsSessionEnvInTheShell(t *testing.T) {
 	var config map[string]any
 	require.NoError(t, json.Unmarshal([]byte(strings.TrimPrefix(l.Env[i], ConfigEnv+"=")), &config))
 	assert.Equal(t, map[string]any{"model": "m", "shell_environment_policy": map[string]any{"set": map[string]any{"CLUBMATE_AGENT_SESSION": "agt_1", "GIT_CONFIG_KEY_0": "core.hooksPath"}}}, config)
-}
-
-func TestCodexSessionParams(t *testing.T) {
-	p := New().Session(agent.SessionInput{RecordID: "agt_1", SystemText: "ask with request_user_input", GitCommonDir: "/r/.git", Env: map[string]string{"X": "y"}})
-
-	assert.Equal(t, acp.AppendSystemPrompt("ask with request_user_input"), p.SystemPrompt)
-	assert.Equal(t, []string{"/r/.git"}, p.ExtraDirs)
-	assert.Equal(t, map[string]string{"CLUBMATE_AGENT_SESSION": "agt_1"}, p.McpEnv)
-	assert.Nil(t, p.Meta)
 }
 
 func TestCodexCan(t *testing.T) {

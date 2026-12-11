@@ -3,7 +3,6 @@ package main_test
 import (
 	"cmp"
 	"encoding/json"
-	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
@@ -183,22 +182,6 @@ func TestSlotSilentWaiterLeavesAndItsSlotsAreFreed(t *testing.T) {
 	}, wait)
 }
 
-func TestSlotDeniedAfterMaxWait(t *testing.T) {
-	t.Parallel()
-	dir := t.TempDir()
-	env, _ := slotEnv(t, "CLUBMATE_AGENTS_SLOT_MAXWAIT=1s")
-	f := startEnv(t, env, slotScript(dir))
-	workspace := f.workspace(t, newRepo(t))
-	f.setSlots(t, workspace, true, testKind(1))
-	one := f.runningSlotSession(t, workspace, "tagone", "Holder")
-	two := f.runningSlotSession(t, workspace, "tagtwo", "Two")
-	require.Equal(t, "granted", f.acquire(t, workspace, one, "tagone-call", "make test", "").State)
-
-	first := f.acquire(t, workspace, two, "tagtwo-call", "make test", "")
-	got := f.acquireUntil(t, workspace, two, "tagtwo-call", "make test", first.Request, "denied")
-	assert.Equal(t, `[Clubmate slots] no test slot in 1s: 1 of 1 in use by "Holder". Run it again later, or end your turn and tell the user.`, got.Text)
-}
-
 func TestSlotBackgroundCallHoldsUntilTaskEnds(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -338,27 +321,6 @@ func TestSlotsOffGrantsWaiters(t *testing.T) {
 	assert.Equal(t, "granted", got.State)
 }
 
-func TestSlotSimCountsBootedAgentSims(t *testing.T) {
-	t.Parallel()
-	dir := t.TempDir()
-	env, host := slotEnv(t)
-	sims, err := json.Marshal(map[string]any{"cpu": 10, "memFreeGB": 32, "sims": []map[string]string{{"name": "cm-a", "udid": "A"}, {"name": "cm-b", "udid": "B"}, {"name": "iPhone 17", "udid": "C"}}})
-	require.NoError(t, err)
-	require.NoError(t, os.WriteFile(host, sims, 0o600))
-	f := startEnv(t, env, slotScript(dir))
-	workspace := f.workspace(t, newRepo(t))
-	f.setSlots(t, workspace, true, simKind(2))
-	one := f.runningSlotSession(t, workspace, "tagone", "One")
-
-	assert.Equal(t, slotAnswer{State: "wait", Kind: "sim", Place: 1, Of: 1, Why: "2 of 2 in use"}, withoutRequest(f.acquire(t, workspace, one, "tagone-call", "scripts/sim.sh up cm-c", "")))
-	assert.Equal(t, "granted", f.acquire(t, workspace, one, "tagone-call2", "scripts/sim.sh up cm-a", "").State)
-}
-
-func withoutRequest(a slotAnswer) slotAnswer {
-	a.Request = ""
-	return a
-}
-
 func (f *fixture) runCaller(t *testing.T, workspace, caller, command string, args, out any) error {
 	t.Helper()
 	return f.h.Client(t).Call(t.Context(), "command.run", map[string]any{"id": command, "workspaceId": workspace, "caller": caller, "args": args}, out)
@@ -389,110 +351,6 @@ func TestSlotSettingsRefuseBadInputAndAgentWrites(t *testing.T) {
 	assert.True(t, cfg.Enabled)
 	require.Len(t, cfg.Kinds, 1)
 	assert.Equal(t, 2, cfg.Kinds[0].Max)
-}
-
-func TestSessionShowsSlotWait(t *testing.T) {
-	t.Parallel()
-	dir := t.TempDir()
-	env, _ := slotEnv(t, "CLUBMATE_AGENTS_SLOT_SILENT=1m")
-	f := startEnv(t, env, slotScript(dir))
-	workspace := f.workspace(t, newRepo(t))
-	f.setSlots(t, workspace, true, testKind(1))
-	one := f.runningSlotSession(t, workspace, "tagone", "One")
-	two := f.runningSlotSession(t, workspace, "tagtwo", "Two")
-	require.Equal(t, "granted", f.acquire(t, workspace, one, "tagone-call", "make test", "").State)
-	require.Equal(t, "wait", f.acquire(t, workspace, two, "tagtwo-call", "make test", "").State)
-
-	type row struct {
-		ID       string          `json:"id"`
-		NeedsYou bool            `json:"needsYou"`
-		SlotWait json.RawMessage `json:"slotWait"`
-		SlotHold json.RawMessage `json:"slotHold"`
-		Landing  struct {
-			Words     string   `json:"words"`
-			Line      string   `json:"line"`
-			Segments  []string `json:"segments"`
-			Glyph     string   `json:"glyph"`
-			GlyphTone string   `json:"glyphTone"`
-			Since     string   `json:"since"`
-		} `json:"landing"`
-	}
-	var got row
-	testutil.Eventually(t, func() bool {
-		var list []row
-		require.NoError(t, f.run(t, workspace, "agents.sessions", map[string]any{}, &list))
-		for _, r := range list {
-			if r.ID == two {
-				got = r
-			}
-		}
-		return got.Landing.Words != ""
-	}, wait)
-	var wait map[string]any
-	require.NoError(t, json.Unmarshal(got.SlotWait, &wait))
-	assert.NotEmpty(t, wait["since"])
-	delete(wait, "since")
-	assert.Equal(t, map[string]any{"kind": "test", "place": 1.0, "of": 1.0, "why": "1 of 1 in use", "words": "waits for test slot"}, wait)
-	assert.Equal(t, []string{"test slot", "hourglass", ""}, []string{got.Landing.Words, got.Landing.Glyph, got.Landing.GlyphTone})
-	assert.Equal(t, "Waits for test slot · next in line · 1 of 1 in use", got.Landing.Line)
-	assert.Equal(t, []string{"Waits for test slot", "next in line", "1 of 1 in use"}, got.Landing.Segments)
-	assert.NotEmpty(t, got.Landing.Since)
-	assert.False(t, got.NeedsYou)
-	assert.Empty(t, got.SlotHold)
-}
-
-func TestTranscriptCardCarriesTheSlotWaitUntilGranted(t *testing.T) {
-	t.Parallel()
-	dir := t.TempDir()
-	env, _ := slotEnv(t, "CLUBMATE_AGENTS_SLOT_SILENT=1m")
-	f := startEnv(t, env, slotScript(dir))
-	workspace := f.workspace(t, newRepo(t))
-	f.setSlots(t, workspace, true, testKind(1))
-	one := f.runningSlotSession(t, workspace, "tagone", "One")
-	two := f.runningSlotSession(t, workspace, "tagtwo", "Two")
-	require.Equal(t, "granted", f.acquire(t, workspace, one, "tagone-call", "make test", "").State)
-	waiting := f.acquire(t, workspace, two, "tagtwo-call", "make test", "")
-	require.Equal(t, "wait", waiting.State)
-
-	type view struct {
-		Cursor  string `json:"cursor"`
-		Entries []struct {
-			ID   string          `json:"id"`
-			Gate json.RawMessage `json:"gate"`
-		} `json:"entries"`
-	}
-	card := func(v view) (json.RawMessage, bool) {
-		for _, en := range v.Entries {
-			if en.ID == "tagtwo-call" {
-				return en.Gate, true
-			}
-		}
-		return nil, false
-	}
-	var first view
-	testutil.Eventually(t, func() bool {
-		require.NoError(t, f.run(t, workspace, "agents.transcript", map[string]any{"session": two}, &first))
-		raw, _ := card(first)
-		return len(raw) > 0
-	}, wait)
-	raw, _ := card(first)
-	var block struct {
-		State, Word, Icon, Line, Wait string
-		Held                          struct{ Title, Rest, Session string }
-	}
-	require.NoError(t, json.Unmarshal(raw, &block))
-	assert.Equal(t, []string{"slot", "waits for test slot", "hourglass", "Waits for test slot · next in line"}, []string{block.State, block.Word, block.Icon, block.Line})
-	assert.Regexp(t, `^Next in line · waited .+ of 8$`, block.Wait)
-	assert.Equal(t, []string{"One", one}, []string{block.Held.Title, block.Held.Session})
-	assert.Regexp(t, `^make test · `, block.Held.Rest)
-
-	write(t, filepath.Join(dir, "tagone"), "")
-	f.acquireUntil(t, workspace, two, "tagtwo-call", "make test", waiting.Request, "granted")
-	var delta view
-	require.NoError(t, f.run(t, workspace, "agents.transcript", map[string]any{"session": two, "since": first.Cursor}, &delta))
-	raw, sent := card(delta)
-	assert.True(t, sent)
-	assert.Empty(t, raw)
 }
 
 func TestSlotWaiterOfAnEarlierAgentIsNotGrantedAfterRestart(t *testing.T) {

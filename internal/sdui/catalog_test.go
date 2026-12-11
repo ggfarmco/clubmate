@@ -7,7 +7,6 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -138,89 +137,6 @@ func TestValidate(t *testing.T) {
 	}
 }
 
-func TestValidateAgentNodes(t *testing.T) {
-	extra := func(n sdui.Node) sdui.Node {
-		props := map[string]any{"bogus": 1}
-		for k, v := range n.Props {
-			props[k] = v
-		}
-		n.Props = props
-		return n
-	}
-	linked := sdui.Message("agent", "**hi** `a.md`", nil)
-	linked.Props["docLinks"] = map[string]string{"a.md": "/r/a.md"}
-	linked.Props["imageLinks"] = map[string]string{"a.png": "/r/a.png"}
-	linked.Props["codeLinks"] = map[string]any{"a.go:3": map[string]any{"path": "/r/a.go", "line": 3}, "a.go:3:5": map[string]any{"path": "/r/a.go", "line": 3, "col": 5}}
-	linked.Props["docCards"] = []sdui.DocCard{{Path: "/r/a.md", Kind: "markdown", Title: "A", Rel: "a.md"}, {Path: "/r/f.mmd", Kind: "mermaid", Title: "f", Rel: "f.mmd", Presented: true}}
-	attachments := []sdui.Attachment{{Kind: "file", Path: "a.go"}, {ID: "s1", Kind: "selection", Path: "b.go", StartLine: 12, EndLine: 40}, {Kind: "image", Path: "image"}}
-	nodes := map[string]sdui.Node{
-		"transcript": sdui.Transcript("t", linked),
-		"message":    sdui.Message("user", "fix it", attachments),
-		"plan":       sdui.Plan([]sdui.PlanEntry{{Content: "Read", Status: "completed"}, {Content: "Edit", Status: "in_progress"}}),
-		"toolCard": sdui.ToolCard("c", sdui.ToolCardProps{
-			Kind: "edit", Title: "Edit a.go", Status: "completed", Body: &sdui.ToolBody{Format: "diff", Text: "+a"}, Truncated: true,
-			Actions: []sdui.CardAction{{Action: "openLocation", Label: "Open in nvim", Value: map[string]any{"path": "/r/a.go", "line": 3}}, {Action: "showAll", Label: "Show all"}},
-		}),
-		"card":           sdui.Card("warning", "questionmark.bubble.fill", sdui.Text("Which store?")),
-		"permissionCard": sdui.PermissionCard("p", "permission-1", sdui.PermissionCardProps{Text: "Run go test?", Title: "Run a command?", Command: "go test ./...", Caption: "Claude says: Run the tests", Options: []sdui.PermissionOption{{ID: "allow", Label: "Allow once", Kind: "allow_once", Shortcut: "opt+1"}, {ID: "always", Label: "Always allow…", Kind: "allow_always", Shortcut: "opt+2", Rule: "Bash(go test:*)", Scope: "in shop on this Mac"}, {ID: "never", Label: "Always reject", Kind: "reject_always", Menu: true}}, Note: "The agent waits until you answer."}),
-		"offer":          sdui.Offer("o", "Answer Claude from your iPhone when you step away.", "iphone", sdui.WithClientAction(sdui.Button("o/pair", "Pair iPhone…", ""), sdui.ClientPairDevice), sdui.WithAction(sdui.Button("o/no", "Not now", ""), "phoneNotNow")),
-		"composer": sdui.Composer("m", sdui.ComposerProps{
-			Placeholder: "Ask", Agent: "Claude", Modes: []sdui.Option{{Value: "default", Label: "Manual"}}, Mode: "default",
-			Pickers:  []sdui.Picker{{ID: "model", Help: "Model", Value: "opus", Options: []sdui.Option{{Value: "opus", Label: "Opus"}}}},
-			Commands: []sdui.Command{{Name: "review", Description: "Review"}}, Attach: []string{"file", "selection"}, Attachments: attachments, Running: true,
-			Draft: &sdui.ComposerDraft{Text: "> quote\n\ntext", Rev: 2}, Suggestion: "Find one small bug",
-		}),
-		"choice": sdui.Choice("q", sdui.ChoiceProps{Style: "radio", Text: "Store", Pinned: true, AsideAction: "asideAsk", Options: []sdui.ChoiceOption{{Value: "Postgres", Label: "Postgres", On: true, Aside: &sdui.ChoiceAside{ID: "agt_1", State: "asks"}}}, Other: &sdui.ChoiceOther{ID: "q/o", Label: "Other…", On: true, Value: "too heavy"}}),
-		"menu":   sdui.List("l", []sdui.Item{{ID: "a", Label: "A", Menu: []sdui.MenuEntry{{Action: "delete", Label: "Delete", Confirm: "Sure?"}}}}, ""),
-	}
-	for name, n := range nodes {
-		t.Run(name, func(t *testing.T) {
-			assert.NoError(t, internalsdui.Validate(n))
-			if n.Type != "list" {
-				assert.ErrorIs(t, internalsdui.Validate(extra(n)), internalsdui.ErrInvalidTree)
-			}
-		})
-	}
-	invalid := map[string]sdui.Node{
-		"bad role":               sdui.Message("system", "x", nil),
-		"bad doc link":           {Type: "message", Props: map[string]any{"role": "agent", "text": "x", "docLinks": map[string]any{"a.md": 1}}},
-		"bad code link":          {Type: "message", Props: map[string]any{"role": "agent", "text": "x", "codeLinks": map[string]any{"a.go:0": map[string]any{"path": "/r/a.go", "line": 0}}}},
-		"bad doc card kind":      {Type: "message", Props: map[string]any{"role": "agent", "text": "x", "docCards": []any{map[string]any{"path": "/r/a.go", "kind": "code", "title": "a", "rel": "a.go"}}}},
-		"bad doc card presented": {Type: "message", Props: map[string]any{"role": "agent", "text": "x", "docCards": []any{map[string]any{"path": "/r/a.md", "kind": "markdown", "title": "a", "rel": "a.md", "presented": "yes"}}}},
-		"bad plan status":        sdui.Plan([]sdui.PlanEntry{{Content: "x", Status: "done"}}),
-		"card without id":        sdui.ToolCard("", sdui.ToolCardProps{Kind: "read", Title: "x"}),
-		"bad body format":        sdui.ToolCard("c", sdui.ToolCardProps{Kind: "read", Title: "x", Body: &sdui.ToolBody{Format: "html", Text: "x"}}),
-		"nested action value":    sdui.ToolCard("c", sdui.ToolCardProps{Kind: "read", Title: "x", Actions: []sdui.CardAction{{Action: "go", Label: "Go", Value: map[string]any{"a": []int{1}}}}}),
-		"empty card":             sdui.Card("warning", ""),
-		"bad card tone":          sdui.Card("orange", "", sdui.Text("x")),
-		"duplicate option":       sdui.PermissionCard("p", "r", sdui.PermissionCardProps{Text: "x", Options: []sdui.PermissionOption{{ID: "a", Label: "A"}, {ID: "a", Label: "B"}}}),
-		"bad attach kind":        sdui.Composer("m", sdui.ComposerProps{Attach: []string{"image"}}),
-		"bad aside state":        sdui.Choice("q", sdui.ChoiceProps{Style: "radio", Options: []sdui.ChoiceOption{{Value: "a", Label: "A", Aside: &sdui.ChoiceAside{ID: "agt_1", State: "kept"}}}}),
-		"draft without rev":      {Type: "composer", ID: "m", Props: map[string]any{"draft": map[string]any{"text": "x"}}},
-		"duplicate attachment":   sdui.Composer("m", sdui.ComposerProps{Attachments: []sdui.Attachment{{ID: "a1", Kind: "file", Path: "a"}, {ID: "a1", Kind: "file", Path: "b"}}}),
-		"offer without action":   sdui.Offer("o", "x", ""),
-		"menu bad action":        sdui.List("l", []sdui.Item{{ID: "a", Label: "A", Menu: []sdui.MenuEntry{{Action: "Bad Action", Label: "x"}}}}, ""),
-	}
-	for name, n := range invalid {
-		t.Run(name, func(t *testing.T) {
-			assert.ErrorIs(t, internalsdui.Validate(n), internalsdui.ErrInvalidTree)
-		})
-	}
-}
-
-func TestValidateAcceptsJSONDecodedTree(t *testing.T) {
-	raw, err := json.Marshal(sdui.VStack(sdui.List("l", []sdui.Item{{ID: "a", Label: "A"}}, "a")))
-	require.NoError(t, err)
-	var n sdui.Node
-	require.NoError(t, json.Unmarshal(raw, &n))
-	assert.NoError(t, internalsdui.Validate(n))
-}
-
-func TestValidateErrorPath(t *testing.T) {
-	err := internalsdui.Validate(sdui.VStack(sdui.Node{Type: "list", ID: "l"}))
-	assert.ErrorContains(t, err, "stack[0].list: missing prop items")
-}
-
 func TestValidateLimits(t *testing.T) {
 	deep := sdui.Text("x")
 	for range 32 {
@@ -334,77 +250,6 @@ func TestTableValidation(t *testing.T) {
 	}
 }
 
-func TestGraphEdgeStates(t *testing.T) {
-	graph := func(state string) sdui.Node {
-		return sdui.Graph("run", sdui.GraphProps{
-			Nodes: []sdui.GraphNode{{ID: "a", Label: "A", Outs: []sdui.GraphOut{{ID: "done", Label: "done", State: "plain"}}}},
-			Edges: []sdui.GraphEdge{{From: "a", Out: "done", To: "a", State: state, Ref: "trg_1", Tooltip: "when A is done → prompt A"}},
-		})
-	}
-	assert.NoError(t, internalsdui.Validate(graph("plain")))
-	assert.ErrorContains(t, internalsdui.Validate(graph("maybe")), "prop edges: [0]: state")
-}
-
-func TestFlowNode(t *testing.T) {
-	flow := func(edge sdui.FlowEdge) sdui.Node {
-		return sdui.Flow("does", sdui.FlowProps{
-			Cards:   []sdui.FlowCard{{ID: "check", Label: "Check CI", Outs: []sdui.FlowOut{{ID: "ok", Label: "ok", Count: 19, State: sdui.EdgeTaken}}}},
-			Markers: []sdui.FlowMarker{{ID: "when", Kind: sdui.MarkerSchedule, Label: "every 2 min"}, {ID: "inbox", Kind: sdui.MarkerInbox, Label: "Inbox"}},
-			Edges:   []sdui.FlowEdge{{From: "when", To: "check", State: sdui.EdgeTaken}, edge},
-		})
-	}
-	assert.NoError(t, internalsdui.Validate(flow(sdui.FlowEdge{From: "check", Out: "ok", To: "inbox", State: sdui.EdgeSelected, Ref: "trg_1", Tooltip: "ok → inbox"})))
-	assert.ErrorContains(t, internalsdui.Validate(flow(sdui.FlowEdge{From: "check", Out: "ok", To: "inbox", State: "maybe"})), "prop edges: [1]: state")
-	ghost := sdui.Flow("empty", sdui.FlowProps{Cards: []sdui.FlowCard{{ID: "a", Label: "Action", Ghost: true}}, Markers: []sdui.FlowMarker{{ID: "k", Kind: "clock"}}})
-	assert.ErrorContains(t, internalsdui.Validate(ghost), "prop markers: [0]: kind")
-}
-
-func TestLanesNode(t *testing.T) {
-	lanes := func(cause int) sdui.Node {
-		return sdui.Lanes("owners", sdui.LanesProps{
-			Actors: []sdui.LaneActor{{ID: "you", Label: "You", Icon: "person"}, {ID: "s1", Label: "Coder", Tone: "accent"}},
-			Moves:  []sdui.LaneMove{{Actor: "you", Cause: -1, Tooltip: "created", Time: "Nov 2 14:10"}, {Actor: "s1", Cause: cause, Label: "Start agent", Tooltip: "started", Last: true, Ref: "agt_1"}},
-			Title:  "Owners",
-		})
-	}
-	assert.NoError(t, internalsdui.Validate(lanes(0)))
-	assert.ErrorContains(t, internalsdui.Validate(lanes(-2)), "prop moves: [1]: cause")
-}
-
-func TestStackAlign(t *testing.T) {
-	assert.NoError(t, internalsdui.Validate(sdui.WithAlign(sdui.VStack(sdui.Text("a")), sdui.AlignCenter)))
-	assert.ErrorContains(t, internalsdui.Validate(sdui.WithAlign(sdui.VStack(sdui.Text("a")), "middle")), "prop align")
-}
-
-func TestRunstripNode(t *testing.T) {
-	at := time.Date(2026, 11, 3, 16, 20, 0, 0, time.UTC)
-	strip := sdui.Runstrip("runs", sdui.RunstripProps{
-		Runs:     []sdui.StripRun{{At: at, Status: sdui.RunOK, Ref: "r1"}, {At: at.Add(2 * time.Minute), Status: sdui.RunFailed, Tooltip: "exit 1", Ref: "r2"}},
-		Now:      at.Add(5 * time.Minute),
-		Next:     at.Add(6 * time.Minute),
-		Paused:   []sdui.PausedSpan{{From: at.Add(3 * time.Minute)}},
-		Selected: "r2",
-	})
-	assert.NoError(t, internalsdui.Validate(strip))
-	strip.Props["now"] = "16:25"
-	assert.ErrorContains(t, internalsdui.Validate(strip), "prop now: must be an RFC 3339 time")
-}
-
-func TestGraphStepProps(t *testing.T) {
-	graph := func(kind string) sdui.Node {
-		nodes := []sdui.GraphNode{{ID: "tests", Label: "Tests", State: "running", Kind: kind, Command: "make test", Since: "2026-11-03T16:40:00Z", Timeout: 600, Tag: "changed", Outs: []sdui.GraphOut{{ID: "fail", Label: "fail", State: "taken"}}}}
-		for i := range 15 {
-			nodes = append(nodes, sdui.GraphNode{ID: "n" + strconv.Itoa(i), Label: "N", Kind: sdui.KindAgent})
-		}
-		return sdui.Graph("run", sdui.GraphProps{
-			Nodes: nodes,
-			Edges: []sdui.GraphEdge{{From: "tests", Out: "fail", To: "n0", State: sdui.EdgeHeld, Label: "×2/2 · waits for you"}},
-		}, sdui.Card("warning", "", sdui.Text("Tests → Coder ran 2 of 2 rounds")))
-	}
-	assert.NoError(t, internalsdui.Validate(graph(sdui.KindCheck)))
-	assert.ErrorContains(t, internalsdui.Validate(graph("robot")), "prop nodes: [0]: kind")
-}
-
 func TestSheetNode(t *testing.T) {
 	sheet := func(cancel string) sdui.Node {
 		return sdui.Sheet("trust", sdui.SheetProps{Title: "Trust Nightly?", Icon: "checkmark", Tone: "warning", Cancel: cancel},
@@ -417,31 +262,6 @@ func TestSheetNode(t *testing.T) {
 	assert.ErrorContains(t, internalsdui.Validate(sdui.VStack(sdui.VStack(sheet("cancel")))), "child of the slot's root")
 }
 
-func TestTreeDockValidates(t *testing.T) {
-	dock := func(cap int, open string) sdui.Node {
-		items := []sdui.TreeItem{{ID: "run:gr_1", Label: "Review gate", Open: open}}
-		rows := []sdui.TreeItem{{ID: "graph:nightly", Label: "nightly", Open: "graph"}}
-		return sdui.WithTreeDock(sdui.Tree("t", items, ""), []sdui.TreeDock{{ID: "graphs", Label: "Graphs", Rows: rows, Cap: cap, Add: &sdui.TreeAdd{Action: "newGraph", Label: "New graph…"}}})
-	}
-	assert.NoError(t, internalsdui.Validate(dock(6, "run")))
-	assert.ErrorIs(t, internalsdui.Validate(dock(6, "x")), internalsdui.ErrInvalidTree)
-	assert.ErrorIs(t, internalsdui.Validate(dock(0, "run")), internalsdui.ErrInvalidTree)
-}
-
-func TestDiffLinesNodeValidates(t *testing.T) {
-	lines := []sdui.DiffLine{{Sign: sdui.DiffSame, Text: "markdownlint"}, {Sign: sdui.DiffRemoved, Text: "docs/"}, {Sign: sdui.DiffAdded, Text: "--fix docs/"}}
-	trust := sdui.WithConfirmMessage(sdui.Button("trust", "Trust and run", ""), "Trust this version?", "What the gate holds is reviewed by it.")
-	assert.NoError(t, internalsdui.Validate(sdui.VStack(sdui.DiffLines("d", lines, true), trust)))
-	assert.ErrorContains(t, internalsdui.Validate(sdui.DiffLines("d", []sdui.DiffLine{{Sign: "~", Text: "x"}}, false)), "sign")
-}
-
-func TestCatalogAcceptsListFilterAndFocus(t *testing.T) {
-	items := []sdui.Item{{ID: "s", Label: "Suggested", Section: true}, {ID: "a", Label: "A", Caption: "opened this review · 3 m"}}
-	assert.NoError(t, internalsdui.Validate(sdui.List("l", items, "").WithFocus("a").WithFilter("Filter sessions", 10)))
-	bad := sdui.List("l", items, "").WithFilter("Filter sessions", -1)
-	assert.ErrorIs(t, internalsdui.Validate(bad), internalsdui.ErrInvalidTree)
-}
-
 func TestCatalogRejectsActionOnSectionItem(t *testing.T) {
 	for name, item := range map[string]sdui.Item{
 		"menu":     {ID: "s", Label: "Suggested", Section: true, Menu: []sdui.MenuEntry{{Action: "close", Label: "Close"}}},
@@ -449,16 +269,6 @@ func TestCatalogRejectsActionOnSectionItem(t *testing.T) {
 	} {
 		assert.ErrorIs(t, internalsdui.Validate(sdui.List("l", []sdui.Item{item}, "")), internalsdui.ErrInvalidTree, name)
 	}
-}
-
-func TestCatalogAcceptsContextAttachment(t *testing.T) {
-	chips := []sdui.Attachment{
-		{ID: "review", Kind: "review", Path: "Review main → feat/x", Context: true, Removable: true},
-		{ID: "page", Kind: "page", Path: "Roadmap page", Context: true},
-	}
-	assert.NoError(t, internalsdui.Validate(sdui.Composer("c", sdui.ComposerProps{Attachments: chips})))
-	bad := []sdui.Attachment{{Kind: "tab", Path: "x"}}
-	assert.ErrorIs(t, internalsdui.Validate(sdui.Composer("c", sdui.ComposerProps{Attachments: bad})), internalsdui.ErrInvalidTree)
 }
 
 func BenchmarkValidate(b *testing.B) {

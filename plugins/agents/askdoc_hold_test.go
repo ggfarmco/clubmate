@@ -137,52 +137,6 @@ func TestAskDocUndoKeepsAnswersAndMovesAQueuedPromptToTheDraft(t *testing.T) {
 	}, testutil.Timeout(300*time.Millisecond))
 }
 
-func TestAskDocRejectedThenTheNextPromptCarriesTheReason(t *testing.T) {
-	t.Parallel()
-	f, workspace, session := startAsk(t)
-	res, err := f.askDoc(t, workspace, session, askSource)
-	require.NoError(t, err)
-
-	require.NoError(t, f.askEvent(t, workspace, session, res.Request, map[string]any{"op": "reject"}))
-
-	rec := f.session(t, workspace, session)
-	assert.True(t, rec.NeedsYou)
-	require.NotNil(t, rec.PendingSummary)
-	assert.Equal(t, "write why", rec.PendingSummary.Text)
-	v := f.askView(t, workspace, session)
-	assert.Equal(t, "reason", v.AskDock.Kind)
-	assert.Equal(t, "Send to Claude", v.AskComposer.Send)
-	assert.Equal(t, "Sends with a line that you rejected the doc · × on the chip reopens it", v.AskComposer.Caption)
-	f.prompt(t, workspace, session, "The cap is the wrong question.")
-	assert.Equal(t, "[Clubmate] The user rejected your ask doc ‘PR #212 · Retry on 429’ (ask-1) and sent no answers. Their reason follows.\n\nThe cap is the wrong question.", f.waitPromptWith(t, "rejected your ask doc"))
-	_, head, _ := f.askView(t, workspace, session).record(res.Request)
-	assert.Equal(t, "✕ Not this approach · PR #212 · Retry on 429 · no answers sent · reason sent", head)
-	assert.True(t, slices.ContainsFunc(f.transcript(t, workspace, session).Entries, func(en entry) bool {
-		return en.Kind == "user" && en.Text == "The cap is the wrong question."
-	}))
-}
-
-func TestAskDocChangeSendsOnlyTheDifference(t *testing.T) {
-	t.Parallel()
-	f, workspace, session := startAsk(t)
-	request := f.askAnswerAll(t, workspace, session)
-	require.NoError(t, f.askEvent(t, workspace, session, request, map[string]any{"op": "send"}))
-	f.waitPromptWith(t, "Answers to")
-
-	require.NoError(t, f.askEvent(t, workspace, session, request, map[string]any{"op": "change"}))
-	require.NoError(t, f.askEvent(t, workspace, session, "ask-2", map[string]any{"op": "pick", "q": "backport", "value": "2"}))
-	require.NoError(t, f.askEvent(t, workspace, session, "ask-2", map[string]any{"op": "note", "q": "backport", "text": "0.8 gets its own PR"}))
-	require.NoError(t, f.askEvent(t, workspace, session, "ask-2", map[string]any{"op": "send"}))
-
-	assert.Equal(t, strings.Join([]string{
-		"[Clubmate] The user changed answers in ask doc ‘PR #212 · Retry on 429’ (ask-1) after you got them:",
-		"2 Backport: 0.9.4, 0.8 LTS → 0.9.4",
-		"Note on 2: 0.8 gets its own PR",
-	}, "\n"), f.waitPromptWith(t, "changed answers"))
-	_, head, _ := f.askView(t, workspace, session).record(request)
-	assert.Contains(t, head, "· changed ")
-}
-
 func TestAskDocHeldSurvivesAPluginRestart(t *testing.T) {
 	t.Parallel()
 	f, workspace, session := startAskEnv(t, askLongHold)

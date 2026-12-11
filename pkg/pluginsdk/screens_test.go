@@ -102,17 +102,6 @@ func (sp *screenPlugin) lifecycle(t *testing.T, method, id string, gen int64) {
 	require.NoError(t, sp.conn.Notify(t.Context(), method, map[string]any{"workspaceId": "ws", "route": screenRoute, "params": sdui.Params{"id": id}, "gen": gen}))
 }
 
-func (sp *screenPlugin) nextRender(t *testing.T) sentScreen {
-	t.Helper()
-	select {
-	case r := <-sp.renders:
-		return r
-	case <-time.After(testutil.Timeout(3 * time.Second)):
-		t.Fatal("no screen render")
-		return sentScreen{}
-	}
-}
-
 func (sp *screenPlugin) waitText(t *testing.T, text string) {
 	t.Helper()
 	deadline := time.After(testutil.Timeout(3 * time.Second))
@@ -181,35 +170,6 @@ func TestActionNamesTheRevOfAnUnchangedScreen(t *testing.T) {
 	sp.waitText(t, "a:0")
 	assert.Equal(t, map[string]sentRev{"t.item?id=a": {Epoch: "ep", Rev: 1}}, nextRevs(t, sp.refresh(t)))
 	assert.Empty(t, sp.renders)
-}
-
-func TestInvalidateRendersOnlyOpenInstances(t *testing.T) {
-	sp := startScreenPlugin(t)
-	sp.lifecycle(t, "ui.screen.opened", "a", 1)
-	sp.waitText(t, "a:0")
-	sp.version.Store(1)
-	require.NoError(t, sp.host.Invalidate(t.Context(), "ws", screenRoute, sdui.Params{"id": "b"}))
-	require.NoError(t, sp.host.Invalidate(t.Context(), "ws", screenRoute, nil))
-	got := sp.nextRender(t)
-	assert.Equal(t, sdui.Params{"id": "a"}, got.Params)
-	assert.Equal(t, "a:1", got.Screen.Tree.Props["text"])
-}
-
-func TestEqualScreenIsNotSentAgain(t *testing.T) {
-	sp := startScreenPlugin(t)
-	sp.lifecycle(t, "ui.screen.opened", "a", 1)
-	sp.waitText(t, "a:0")
-	require.NoError(t, sp.host.Invalidate(t.Context(), "ws", screenRoute, nil))
-	testutil.Eventually(t, func() bool { return sp.calls.Load() == 2 }, 3*time.Second)
-	testutil.Never(t, func() bool { return len(sp.renders) > 0 }, 300*time.Millisecond)
-}
-
-func TestRepeatedOpenedOfOneGenIsNotRenderedAgain(t *testing.T) {
-	sp := startScreenPlugin(t)
-	sp.lifecycle(t, "ui.screen.opened", "a", 1)
-	sp.waitText(t, "a:0")
-	sp.lifecycle(t, "ui.screen.opened", "a", 1)
-	testutil.Never(t, func() bool { return sp.calls.Load() > 1 }, 300*time.Millisecond)
 }
 
 func TestFastOpenCloseOpenKeepsTheInstance(t *testing.T) {

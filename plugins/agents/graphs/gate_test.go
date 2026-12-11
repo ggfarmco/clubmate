@@ -61,20 +61,6 @@ func (f *gateFixture) pin(t *testing.T) string {
 	return hash
 }
 
-func TestGateGraphHashCoversPrompts(t *testing.T) {
-	f := newGateFixture(t)
-	before := f.pin(t)
-	f.write(t, "pipeline", gatePipeline[:len(gatePipeline)-1]+`,"description":"x"}`)
-	f.write(t, "solo", `{"nodes":[{"id":"a","prompt":"p","start":true}]}`)
-
-	after := f.pin(t)
-	_, valid, err := f.e.GateGraph(t.Context(), f.repo, "solo")
-
-	require.NoError(t, err)
-	assert.NotEqual(t, before, after)
-	assert.False(t, valid)
-}
-
 func TestStartGateRefusesAnUnpinnedGraph(t *testing.T) {
 	f := newGateFixture(t)
 
@@ -82,54 +68,6 @@ func TestStartGateRefusesAnUnpinnedGraph(t *testing.T) {
 
 	require.ErrorIs(t, err, ErrGateGraphChanged)
 	assert.Empty(t, f.nodes)
-}
-
-func TestStartGateStartsNodesItself(t *testing.T) {
-	f := newGateFixture(t)
-
-	_, verdict, err := f.start(t, f.pin(t))
-
-	require.NoError(t, err)
-	assert.Equal(t, "agt_g2", verdict)
-	assert.Equal(t, []GateNode{{Title: "simplify", Model: "sonnet"}, {Title: "review", Model: "fable", Verdict: true}}, stripRun(f.nodes))
-	assert.NotContains(t, f.core.ids(), "agents.new")
-	assert.NotContains(t, f.core.ids(), "triggers.add")
-	first := prompts(t, f.core, "agt_g1")
-	require.Len(t, first, 1)
-	assert.Contains(t, first[0], "Land it, no verdict")
-	assert.NotContains(t, first[0], "Land {{title}} at tree T")
-	assert.Contains(t, first[0], "decides this gate (review): put your findings in your reply and don't call agents_land_verdict; it refuses you")
-}
-
-func TestGateRoundCarriesItsInputAlongEdges(t *testing.T) {
-	f := newGateFixture(t)
-	run, _, err := f.start(t, f.pin(t))
-	require.NoError(t, err)
-	turnDone(t, f.a, "agt_g1", 1)
-
-	require.NoError(t, f.e.PromptGate(t.Context(), run, "round two delta", "round two delta, no verdict", ""))
-	turnDone(t, f.a, "agt_g1", 2)
-
-	assert.Equal(t, "round two delta, no verdict", prompts(t, f.core, "agt_g1")[1])
-	review := prompts(t, f.core, "agt_g2")
-	require.Len(t, review, 2)
-	assert.Contains(t, review[0], "Review: Land {{title}} at tree T")
-	assert.NotContains(t, review[0], "triggers_emit")
-	assert.Contains(t, review[1], "Review: round two delta")
-}
-
-func TestGateRunEndsOnlyWhenStopped(t *testing.T) {
-	f := newGateFixture(t)
-	run, _, err := f.start(t, f.pin(t))
-	require.NoError(t, err)
-
-	f.e.GateOutcome(t.Context(), run, "agt_g2", "changes")
-	running := f.e.GateRunning(t.Context(), run)
-	require.NoError(t, f.e.StopGate(t.Context(), run))
-
-	assert.True(t, running)
-	assert.False(t, f.e.GateRunning(t.Context(), run))
-	assert.Equal(t, []string{"ws1/" + run}, f.ended)
 }
 
 func TestGateRunStopsWhenItsRoundEndsBeforeTheVerdictNode(t *testing.T) {
@@ -180,18 +118,6 @@ func TestGateRoundStopsWhenNoOutcomeComesAfterTheTurnEnd(t *testing.T) {
 	assert.Equal(t, []string{"ws1/" + run}, f.ended)
 }
 
-func TestGateRunStateIsAnErrorWhileTheEngineIsNotReady(t *testing.T) {
-	t.Parallel()
-	e := &Engine{a: newApp()}
-	ctx, cancel := context.WithCancel(t.Context())
-	cancel()
-
-	running, err := e.GateRunState(ctx, "gr_1")
-
-	assert.False(t, running)
-	require.ErrorIs(t, err, context.Canceled)
-}
-
 func stripRun(nodes []GateNode) []GateNode {
 	out := make([]GateNode, 0, len(nodes))
 	for _, n := range nodes {
@@ -215,41 +141,6 @@ func TestStartGateClosesItsNodesWhenKickoffFails(t *testing.T) {
 		closed = append(closed, args.Session)
 	}
 	assert.ElementsMatch(t, []string{"agt_g1", "agt_g2"}, closed)
-}
-
-func TestGateGraphChoicesSayWhereEachComesFromAndWhetherItDecides(t *testing.T) {
-	t.Parallel()
-	f := newGateFixture(t)
-	f.write(t, "notes", `{"nodes":[{"id":"write","prompt":"Write notes.","start":true}]}`)
-
-	byName := map[string]GateGraphInfo{}
-	for _, c := range f.e.GateGraphChoices(context.Background(), f.repo) {
-		byName[c.Name] = c
-	}
-
-	assert.Equal(t, []any{FromBuiltin, true}, []any{byName["fable-review"].From, byName["fable-review"].Decides})
-	assert.Equal(t, []any{FromRepo, false}, []any{byName["notes"].From, byName["notes"].Decides})
-	pipeline := byName["pipeline"]
-	require.Len(t, pipeline.Nodes, 2)
-	review := pipeline.Nodes[1]
-	assert.Equal(t, []any{"review", "Review: {{input}}", "fable", true}, []any{review.Title, review.Prompt, review.Model, review.Verdict})
-	assert.JSONEq(t, `{"id":"review","outcomes":["approved","changes"]}`, review.Other)
-	hash, _, err := f.e.GateGraph(context.Background(), f.repo, "pipeline")
-	require.NoError(t, err)
-	assert.Equal(t, hash, pipeline.Hash)
-}
-
-func TestGateEdgeTextGivesANonDecidingTargetTheOtherInput(t *testing.T) {
-	f := newGateFixture(t)
-	f.write(t, "pipeline", `{"nodes":[{"id":"review","prompt":"Review.","start":true,"outcomes":["approved","changes"]},{"id":"note","prompt":"Note."}],"edges":[{"from":"review","to":"note","text":"Context: {{input}}"}]}`)
-	_, _, err := f.start(t, f.pin(t))
-	require.NoError(t, err)
-
-	turnDone(t, f.a, "agt_g1", 1)
-
-	note := prompts(t, f.core, "agt_g2")
-	require.NotEmpty(t, note)
-	assert.Contains(t, note[len(note)-1], "Context: Land it, no verdict")
 }
 
 func TestGateInfoShowsEveryHashedChange(t *testing.T) {

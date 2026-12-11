@@ -62,24 +62,6 @@ func wikiDir(t *testing.T) string {
 	return root
 }
 
-func TestEnsureSameRepoAllWorktrees(t *testing.T) {
-	wikiDir(t)
-	repo := newRepo(t, filepath.Join(tempDir(t), "clubmate"), "")
-	wt := filepath.Join(tempDir(t), "wt")
-	git(t, repo, "worktree", "add", "-q", "-b", "feat", wt)
-
-	a, err := wikiroot.Ensure(t.Context(), repo)
-	require.NoError(t, err)
-	b, err := wikiroot.Ensure(t.Context(), wt)
-	require.NoError(t, err)
-
-	assert.Equal(t, a.Dir, b.Dir)
-	assert.Equal(t, "clubmate", a.Name)
-	assert.Equal(t, repo, b.Checkout)
-	assert.DirExists(t, filepath.Join(a.Dir, ".git"))
-	assert.FileExists(t, filepath.Join(a.Dir, ".wiki.json"))
-}
-
 func TestFindByOriginAfterMove(t *testing.T) {
 	wikiDir(t)
 	base := tempDir(t)
@@ -121,26 +103,4 @@ func TestFindNonGitFolder(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, ok)
 	assert.Equal(t, p.Dir, found.Dir)
-}
-
-func TestFindMissing(t *testing.T) {
-	root := wikiDir(t)
-	repo := newRepo(t, filepath.Join(tempDir(t), "x"), "")
-
-	_, ok, err := wikiroot.Find(t.Context(), repo)
-	require.NoError(t, err)
-	assert.False(t, ok)
-	entries, err := os.ReadDir(root)
-	require.NoError(t, err)
-	assert.Empty(t, entries)
-}
-
-func TestRootOverride(t *testing.T) {
-	t.Setenv("CLUBMATE_WIKI_DIR", "/w/x")
-	assert.Equal(t, "/w/x", wikiroot.Root())
-
-	home := tempDir(t)
-	t.Setenv("CLUBMATE_WIKI_DIR", "")
-	t.Setenv("HOME", home)
-	assert.Equal(t, filepath.Join(home, ".clubmate", "wiki"), wikiroot.Root())
 }

@@ -2,17 +2,14 @@ package main
 
 import (
 	"encoding/json"
-	"slices"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	internalsdui "clubmate/internal/sdui"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
-	"clubmate/plugins/internal/shortcuttest"
 )
 
 func sendTestReview(t *testing.T) (*app, *fakeHost, *review) {
@@ -55,47 +52,6 @@ func sheetNode(t *testing.T, h *fakeHost) sdui.Node {
 	n := h.view("ws")
 	require.Equal(t, []any{"form", true}, []any{n.Type, n.Props["sheet"]}, "no send sheet")
 	return n
-}
-
-func TestSendSheetDefaultsToOpener(t *testing.T) {
-	a, h, r := sendTestReview(t)
-	sendFromNvim(t, a, h)
-	require.NoError(t, internalsdui.Validate(h.view("ws")))
-	shortcuttest.RequireDeclared(t, h.view("ws"))
-	sheet := sheetNode(t, h)
-	to, ok := findNode(sheet, sendToNode)
-	require.True(t, ok)
-	assert.Equal(t, "agt_open", to.Props["value"])
-	var values []string
-	for _, o := range to.Props["options"].([]sdui.Option) {
-		values = append(values, o.Value)
-	}
-	assert.Equal(t, []string{"agt_open", "agt_new", newRecipient}, values)
-	assert.Contains(t, texts(sheet), sendToOpener)
-	assert.Equal(t, len(r.openComments()), len(slices.DeleteFunc(slices.Clone(sheet.Children), func(n sdui.Node) bool { return n.Type != "divider" })))
-	assert.Equal(t, reviewMeta{Subtitle: "Claude · Opener", Base: "main", Changes: "repo · working tree", Recipient: "Opener"}, r.nv.(*fakeReviewer).lastMeta())
-
-	r.Opener = "agt_gone"
-	uiEvent(t, a, h, sheet.ID+"/cancel", "cancel", nil)
-	assert.Equal(t, "empty", h.view("ws").Type)
-	sendFromNvim(t, a, h)
-	to, _ = findNode(sheetNode(t, h), sendToNode)
-	assert.Equal(t, "agt_new", to.Props["value"])
-	assert.NotContains(t, texts(sheetNode(t, h)), sendToOpener)
-	assert.Contains(t, texts(sheetNode(t, h)), sendToOther)
-
-	h.sessions = nil
-	sendFromNvim(t, a, h)
-	to, _ = findNode(sheetNode(t, h), sendToNode)
-	assert.Equal(t, newRecipient, to.Props["value"])
-}
-
-func TestSendNeedsOpenComments(t *testing.T) {
-	a, h, r := sendTestReview(t)
-	r.nv.(*fakeReviewer).comments[0].Status = "resolved"
-	a.syncReviews(t.Context(), h, "ws")
-	sendFromNvim(t, a, h)
-	assert.Equal(t, "empty", h.view("ws").Type)
 }
 
 func TestSendSkipsResolved(t *testing.T) {

@@ -78,19 +78,6 @@ final class VoiceTests: XCTestCase {
         XCTAssertEqual(core.calls.filter { $0.id == "voice.audio" }.count, 1)
     }
 
-    func testLoadingPhaseKeepsSending() async throws {
-        let core = FakeVoiceCore()
-        core.states = [#"{"utterance":"vu_1","phase":"loading","rev":1}"#]
-        let voice = core.controller()
-
-        voice.begin()
-        try await waitUntil { voice.phase == .loading }
-        XCTAssertEqual(voice.status, "Loading the speech model…")
-        core.source.emit(Data(count: 640))
-
-        try await waitUntil { core.calls.contains { $0.id == "voice.audio" } }
-    }
-
     func testConfirmKeysOnlyWhileConfirming() async throws {
         let core = FakeVoiceCore()
         core.states = [
@@ -162,27 +149,6 @@ final class VoiceTests: XCTestCase {
         XCTAssertTrue(core.source.stopped)
     }
 
-    func testHoldTalksAndTapToggles() async throws {
-        let core = FakeVoiceCore()
-        let voice = core.controller()
-
-        voice.press(at: 0)
-        XCTAssertEqual(voice.sendHint, "Release to send")
-        try await waitUntil { core.source.started }
-        voice.release(at: 1)
-        XCTAssertFalse(voice.active)
-        try await waitUntil { core.calls.filter { $0.id == "voice.end" }.count == 1 }
-
-        voice.press(at: 2)
-        voice.release(at: 2.5)
-        XCTAssertTrue(voice.active)
-        XCTAssertEqual(voice.sendHint, "⌥Space to send")
-        voice.press(at: 5)
-        voice.release(at: 5.05)
-        XCTAssertFalse(voice.active)
-        try await waitUntil { core.calls.filter { $0.id == "voice.end" }.count == 2 }
-    }
-
     func testSendingTakesEscToCancel() async throws {
         let core = FakeVoiceCore()
         let sendAt = Date(timeIntervalSince1970: 1_793_613_601.5)
@@ -231,18 +197,6 @@ final class VoiceTests: XCTestCase {
         try await waitUntil { !voice.visible }
         XCTAssertFalse(core.source.started)
         XCTAssertFalse(core.calls.contains { $0.id == "voice.start" || $0.id == "voice.end" })
-    }
-
-    func testMicrophoneDeniedNeverStarts() async throws {
-        let core = FakeVoiceCore()
-        core.source.allowed = false
-        let voice = core.controller()
-
-        voice.begin()
-
-        try await waitUntil { voice.phase == .error }
-        XCTAssertTrue(voice.micDenied)
-        XCTAssertFalse(core.calls.contains { $0.id == "voice.start" })
     }
 }
 

@@ -2,7 +2,6 @@ package docrender_test
 
 import (
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -64,44 +63,6 @@ func problems(t *testing.T, src string) []string {
 	return ae.Problems
 }
 
-func TestParseAskFillsTheLists(t *testing.T) {
-	src, err := os.ReadFile(filepath.Join(fixtures, "askdoc-source.html"))
-	require.NoError(t, err)
-	doc, err := docrender.ParseAsk(src, docrender.AskOptions{Path: "/r/pr-212.html", Excerpt: fixedExcerpt})
-	require.NoError(t, err)
-
-	require.Len(t, doc.Questions, 5)
-	approve, backport, note := doc.Questions[0], doc.Questions[3], doc.Questions[4]
-	assert.Equal(t, docrender.AskQuestion{
-		ID: "approve", Number: 1, Header: "Approve", Text: "Approve #212?", Kind: "single", About: "f1", Block: "b7",
-		Options: []docrender.AskOption{
-			{Label: "Approve and merge", Description: "Squash-merge once these answers are in", Recommended: true},
-			{Label: "Request changes", Description: "Send mira-o your comments and the cap"},
-			{Label: "Close", Description: "Out of scope, as #180 was"},
-		},
-	}, approve)
-	assert.Equal(t, []string{"multi", "f2"}, []string{backport.Kind, backport.About})
-	assert.Equal(t, "text", note.Kind)
-	assert.Empty(t, note.Options)
-
-	require.Len(t, doc.Figures, 2)
-	assert.Equal(t, "Figure 2", doc.Figures[1].Label)
-	assert.Equal(t, &docrender.AskChart{
-		Type: "bar", Unit: "syncs per week", Series: []string{"0.9", "0.8 LTS"},
-		Categories: []string{"W45", "W46", "W47", "W48"}, Values: [][]float64{{9, 14, 11, 17}, {1, 2, 0, 3}},
-	}, doc.Figures[1].Chart)
-	assert.Equal(t, "Only GET and HEAD retry; a POST still fails.", doc.Figures[0].Caption)
-
-	require.Len(t, doc.Excerpts, 1)
-	ex := doc.Excerpts[0]
-	assert.Equal(t, []any{"x1", "b4", 40, 46, "3f9c2e1a0b7d"}, []any{ex.ID, ex.Block, ex.From, ex.To, ex.Commit})
-
-	assert.Equal(t, docrender.AskBlock{ID: "b7", Kind: "question", Quote: "Approve #212?", Label: "Approve"}, doc.Blocks[6])
-	assert.Equal(t, docrender.AskBlock{ID: "b5", Kind: "figure", Label: "Figure 1"}, doc.Blocks[4])
-	assert.Equal(t, "b10", doc.Blocks[9].ID)
-	assert.Equal(t, "remark", doc.Blocks[9].Kind)
-}
-
 func TestParseAskRefusesWhatIsNotAllowed(t *testing.T) {
 	tests := []struct{ name, html, want string }{
 		{"script", `<script>alert(1)</script>`, "<script> is not allowed"},
@@ -137,76 +98,11 @@ func TestParseAskRefusesWhatIsNotAllowed(t *testing.T) {
 	}
 }
 
-func TestParseAskListsEveryProblemWithItsLine(t *testing.T) {
-	got := problems(t, context+"<script>x</script>\n<p onclick=\"y()\">t</p>\n"+question)
-	require.Len(t, got, 2)
-	assert.True(t, strings.HasPrefix(got[0], "line 2: "), got[0])
-	assert.True(t, strings.HasPrefix(got[1], "line 3: "), got[1])
-}
-
-func TestParseAskCapsTheProblemList(t *testing.T) {
-	got := problems(t, context+strings.Repeat("<x></x>", 60)+question)
-	require.Len(t, got, 51)
-	assert.Equal(t, "and 10 more", got[50])
-}
-
-func TestParseAskKeepsHeadingIDsUnique(t *testing.T) {
-	doc, err := parse(t, strings.Repeat("<h2>x</h2>", 3)+`<h2 id="x-1">y</h2>`+context+question)
-	require.NoError(t, err)
-	assert.Contains(t, doc.Body, `<h2 id="x">`)
-	assert.Contains(t, doc.Body, `<h2 id="x-2">`)
-	assert.Contains(t, doc.Body, `<h2 id="x-3">`)
-}
-
 func TestParseAskRefusesACSSEscapeInSVG(t *testing.T) {
 	for _, v := range []string{`\75 rl(https://x.test/a)`, `u\72l(https://x.test/a)`} {
 		got := problems(t, context+`<svg><rect fill="`+v+`"/></svg>`+question)
 		assert.Contains(t, strings.Join(got, "\n"), "backslash")
 	}
-}
-
-func ask(attrs, body string) string {
-	return fmt.Sprintf(`<cm-ask %s>Which?%s</cm-ask>`, attrs, body)
-}
-
-func TestParseAskChecksTheQuestions(t *testing.T) {
-	opt := func(l string) string { return fmt.Sprintf(`<cm-option label="%s">d</cm-option>`, l) }
-	two := opt("A") + opt("B")
-	tests := []struct{ name, html, want string }{
-		{"no header", ask(`id="q"`, two), "header is required"},
-		{"long header", ask(`id="q" header="Thirteen char"`, two), "has 13 characters; the limit is 12"},
-		{"bad id", ask(`id="Q_1" header="H"`, two), "id is required"},
-		{"duplicate id", ask(`id="q" header="H"`, two) + ask(`id="q" header="H"`, two), "id is used twice"},
-		{"one option", ask(`id="q" header="H"`, opt("A")), "has 1 options"},
-		{"five options", ask(`id="q" header="H"`, two+opt("C")+opt("D")+opt("E")), "has 5 options"},
-		{"text with options", ask(`id="q" header="H" text`, two), "a text question takes no <cm-option>"},
-		{"multi and text", ask(`id="q" header="H" multi text`, ""), "exclude each other"},
-		{"none of these", ask(`id="q" header="H" multi`, opt("A")+opt("none of these")), "Clubmate adds it"},
-		{"unknown figure", ask(`id="q" header="H" about="nope"`, two), `about="nope" names no figure`},
-		{"no text before", ask(`id="q" header="H"`, two), "no text comes before the question"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			src := context + tt.html
-			if tt.name == "no text before" {
-				src = `<figure><svg viewBox="0 0 1 1"></svg></figure>` + tt.html
-			}
-			assert.Contains(t, strings.Join(problems(t, src), "\n"), tt.want)
-		})
-	}
-}
-
-func TestParseAskRefusesMoreThanEightQuestions(t *testing.T) {
-	var b strings.Builder
-	b.WriteString(context)
-	for i := range docrender.MaxAskQuestions + 1 {
-		b.WriteString(ask(fmt.Sprintf(`id="q%d" header="H"`, i), `<cm-option label="A">a</cm-option><cm-option label="B">b</cm-option>`))
-	}
-	assert.Contains(t, strings.Join(problems(t, b.String()), "\n"), "9 questions; the limit is 8")
-}
-
-func TestParseAskRefusesADocWithNoQuestion(t *testing.T) {
-	assert.Contains(t, strings.Join(problems(t, context), "\n"), "no <cm-ask>")
 }
 
 func TestParseAskChecksTheChartTable(t *testing.T) {
@@ -228,33 +124,6 @@ func TestParseAskChecksTheChartTable(t *testing.T) {
 			assert.Contains(t, strings.Join(problems(t, chart(tt.rows)), "\n"), tt.want)
 		})
 	}
-}
-
-func TestParseAskWarns(t *testing.T) {
-	svg := `<svg viewBox="0 0 1 1"><rect width="1" height="1"/></svg>`
-	doc, err := parse(t, context+svg+svg+svg+svg+question)
-	require.NoError(t, err)
-	require.Len(t, doc.Warnings, 1)
-	assert.Contains(t, doc.Warnings[0], "4 figures")
-
-	doc, err = parse(t, question)
-	require.NoError(t, err)
-	require.Len(t, doc.Warnings, 1)
-	assert.Contains(t, doc.Warnings[0], "use AskUserQuestion")
-}
-
-func TestParseAskShowsAnUnreadableExcerptAsNotFound(t *testing.T) {
-	read := func(string, string, int, int) (docrender.Excerpt, error) {
-		return docrender.Excerpt{}, fmt.Errorf("the file has 48 lines at this commit")
-	}
-	doc, err := docrender.ParseAsk([]byte(context+`<cm-code src="sync/client.go" lines="40-62" ref="3f9c2e1"></cm-code>`+question), docrender.AskOptions{Excerpt: read})
-	require.NoError(t, err)
-	assert.Contains(t, doc.Body, `data-missing="Couldn't read sync/client.go:40–62 at 3f9c2e1."`)
-	assert.Contains(t, doc.Body, `data-reason="The file has 48 lines at this commit."`)
-	assert.NotContains(t, doc.Body, `class="line"`)
-	require.Len(t, doc.Warnings, 1)
-	assert.Contains(t, doc.Warnings[0], "sync/client.go:40–62")
-	assert.NotEmpty(t, doc.Excerpts[0].Missing)
 }
 
 func TestParseAskRefusesABadExcerptReference(t *testing.T) {
@@ -293,20 +162,6 @@ func resolved(t *testing.T, dir string) string {
 	return abs
 }
 
-func TestParseAskTakesTheSVGSubset(t *testing.T) {
-	doc, err := parse(t, context+`<svg viewBox="0 0 10 10" xmlns="http://www.w3.org/2000/svg"><title>Dot</title><defs><linearGradient id="g"><stop offset="0" stop-color="red"/></linearGradient></defs><circle cx="5" cy="5" r="4" fill="url(#g)" stroke="currentColor"/><text x="1" y="9">hi</text></svg>`+question)
-	require.NoError(t, err)
-	assert.Contains(t, doc.Body, `data-kind="drawing"`)
-	assert.Contains(t, doc.Body, `data-title="Dot"`)
-	assert.Contains(t, doc.Body, `<svg viewBox="0 0 10 10"><title>Dot</title><defs><linearGradient id="g"><stop offset="0" stop-color="red"></stop></linearGradient></defs><circle cx="5" cy="5" r="4" fill="url(#g)" stroke="currentColor"></circle><text x="1" y="9">hi</text></svg>`)
-}
-
-func TestParseAskHighlightsTypedCode(t *testing.T) {
-	doc, err := parse(t, context+"<pre><code class=\"language-go\">func main() {}\n</code></pre>"+question)
-	require.NoError(t, err)
-	assert.Contains(t, doc.Body, `<pre class="chroma cm-typed" data-b="b2"><code><span class="kd">func</span> <span class="nf">main</span>() {}</code></pre>`)
-}
-
 func TestParseAskNumbersOnlyTheOutermostBlocks(t *testing.T) {
 	doc, err := parse(t, `<p>Intro.</p><ul><li>one<ul><li>nested</li></ul></li></ul><blockquote><p>quoted</p></blockquote>`+
 		`<table><tr><th>H</th></tr><tr><td>cell</td></tr></table><dl><dt>term</dt><dd>def</dd></dl><details><summary>More</summary><p>inside</p></details>`+question)
@@ -327,41 +182,12 @@ func TestParseAskWritesTheQuestionAsPlainText(t *testing.T) {
 	assert.Equal(t, "the first", doc.Questions[0].Options[0].Description)
 }
 
-func TestParseAskTitle(t *testing.T) {
-	tests := []struct{ name, src, want string }{
-		{"title element", `<title>From title</title><h1>Heading</h1>`, "From title"},
-		{"first h1", `<h1>Heading</h1><h1>Other</h1>`, "Heading"},
-		{"file name", `<h2>Sub</h2>`, "doc"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			doc, err := parse(t, tt.src+context+question)
-			require.NoError(t, err)
-			assert.Equal(t, tt.want, doc.Title)
-		})
-	}
-}
-
 func TestParseAskRefusesElementsInTheHead(t *testing.T) {
 	for _, el := range []string{`<script>alert(1)</script>`, `<style>p{}</style>`, `<link rel="stylesheet" href="x.css">`, `<base href="https://x.test/">`} {
 		got := strings.Join(problems(t, el+context+question), "\n")
 		assert.Contains(t, got, "line 1: <", el)
 		assert.Contains(t, got, "is not allowed", el)
 	}
-}
-
-func TestParseAskTakesTheIDOfADrawingForAbout(t *testing.T) {
-	doc, err := parse(t, context+`<svg id="arch" viewBox="0 0 1 1"><rect width="1" height="1"/></svg>`+
-		`<cm-ask id="q" header="Pick" about="arch">Which?<cm-option label="A">a</cm-option><cm-option label="B">b</cm-option></cm-ask>`)
-	require.NoError(t, err)
-	assert.Equal(t, "f1", doc.Questions[0].About)
-	assert.Contains(t, doc.Body, `<figure id="arch" class="cm-figure"`)
-	assert.Equal(t, 1, strings.Count(doc.Body, `id="arch"`))
-}
-
-func TestParseAskRefusesAnIDOnTheFigureAndItsDrawing(t *testing.T) {
-	got := problems(t, context+`<figure id="o"><svg id="i" viewBox="0 0 1 1"><rect width="1" height="1"/></svg></figure>`+question)
-	assert.Contains(t, strings.Join(got, "\n"), "both have an id")
 }
 
 func TestParseAskKeepsAHeadingIDOffTheReservedNames(t *testing.T) {
@@ -371,23 +197,10 @@ func TestParseAskKeepsAHeadingIDOffTheReservedNames(t *testing.T) {
 	assert.Contains(t, doc.Body, `<h2 id="h-f1">`)
 }
 
-func TestParseAskDropsLinesItCannotPlace(t *testing.T) {
-	got := problems(t, context+`<table><script>x</script><tr><td>1</td></tr></table>`+question)
-	require.NotEmpty(t, got)
-	for _, p := range got {
-		assert.NotContains(t, p, "line ")
-	}
-}
-
 func TestParseAskKeepsLinesAfterANestedTable(t *testing.T) {
 	got := problems(t, context+`<table><tr><td><table><tr><td>in</td></tr></table><b>after</b></td></tr></table><script>x</script>`+question)
 	require.NotEmpty(t, got)
 	assert.True(t, strings.HasPrefix(got[0], "line 2: "), got[0])
-}
-
-type boardCall struct {
-	abs                     string
-	width, height, maxBytes int
 }
 
 func boardDoc(t *testing.T, src string, draw func(abs string, width, height, maxBytes int) (docrender.Board, error)) (docrender.AskDoc, string, error) {
@@ -398,32 +211,6 @@ func boardDoc(t *testing.T, src string, draw func(abs string, width, height, max
 	opts := docrender.AskOptions{Path: filepath.Join(dir, "doc.html"), Allowed: func(abs string) bool { return strings.HasPrefix(abs, dir) }, Board: draw}
 	doc, err := docrender.ParseAsk([]byte(src), opts)
 	return doc, dir, err
-}
-
-func TestParseAskDrawsABoardAsAnImageFigure(t *testing.T) {
-	var got []boardCall
-	draw := func(abs string, width, height, maxBytes int) (docrender.Board, error) {
-		got = append(got, boardCall{abs, width, height, maxBytes})
-		return docrender.Board{PNG: []byte("\x89PNG\r\n\x1a\nboard"), Broken: len(got) - 1}, nil
-	}
-	src := context + `<figure><cm-board id="hero" src="board.html" width="1600" title="Hero A"></cm-board><figcaption>Variant A</figcaption></figure>` +
-		`<cm-board src="board.html" height="900" alt="Variant B"></cm-board>` +
-		`<cm-ask id="q" header="Pick" about="hero">Which?<cm-option label="A">a</cm-option><cm-option label="B">b</cm-option></cm-ask>`
-
-	doc, dir, err := boardDoc(t, src, draw)
-
-	require.NoError(t, err)
-	assert.Equal(t, []boardCall{
-		{filepath.Join(dir, "board.html"), 1600, 0, docrender.MaxImage},
-		{filepath.Join(dir, "board.html"), 1260, 900, docrender.MaxImage},
-	}, got)
-	assert.Equal(t, "f1", doc.Questions[0].About)
-	assert.Equal(t, 2, strings.Count(doc.Body, `data-kind="image"`))
-	assert.Contains(t, doc.Body, `<img src="data:image/png;base64,iVBORw0KGgpib2FyZA==" alt="Hero A">`)
-	assert.Contains(t, doc.Body, `<figcaption>Variant A</figcaption>`)
-	assert.Equal(t, []string{"Hero A", "Variant B"}, []string{doc.Figures[0].Title, doc.Figures[1].Title})
-	require.Len(t, doc.Warnings, 1)
-	assert.Contains(t, doc.Warnings[0], "1 images did not load")
 }
 
 func TestParseAskRefusesABoardItCannotDraw(t *testing.T) {

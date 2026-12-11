@@ -87,29 +87,6 @@ func TestLanded(t *testing.T) {
 	}
 }
 
-func TestLandedInOriginDefault(t *testing.T) {
-	t.Parallel()
-	origin := landedRepo(t)
-	clone := filepath.Join(t.TempDir(), "clone")
-	gitIn(t, origin, "clone", "-q", origin, clone)
-	gitIn(t, clone, "config", "user.name", "t")
-	gitIn(t, clone, "config", "user.email", "t@t")
-	gitIn(t, clone, "checkout", "-q", "-b", "task")
-	tip := commitAt(t, clone, "b.txt", "two\n")
-	gitIn(t, clone, "push", "-q", "origin", "task")
-	gitIn(t, origin, "merge", "-q", "--squash", "task")
-	gitIn(t, origin, "commit", "-qm", "squash")
-	landed, err := gitrepo.Landed(context.Background(), clone, tip)
-	require.NoError(t, err)
-	assert.False(t, landed)
-
-	gitIn(t, clone, "fetch", "-q", "origin")
-
-	landed, err = gitrepo.Landed(context.Background(), clone, tip)
-	require.NoError(t, err)
-	assert.True(t, landed)
-}
-
 func TestCheckAddsNoObjects(t *testing.T) {
 	t.Parallel()
 	repo := landedRepo(t)

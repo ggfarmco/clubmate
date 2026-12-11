@@ -5,10 +5,7 @@ import (
 	"encoding/json"
 	"maps"
 	"net"
-	"os"
-	"path/filepath"
 	"slices"
-	"strings"
 	"testing"
 	"time"
 
@@ -19,33 +16,8 @@ import (
 	"clubmate/internal/session"
 	"clubmate/internal/testutil"
 	"clubmate/internal/wire"
-	"clubmate/pkg/contract"
 	"clubmate/pkg/sdui"
 )
-
-func TestTerminalsLifecycle(t *testing.T) {
-	h := newHarness(t)
-	repo, err := filepath.EvalSymlinks(t.TempDir())
-	require.NoError(t, err)
-	p, err := h.Svc.CreateWorkspace(t.Context(), "demo", []string{repo, t.TempDir()})
-	require.NoError(t, err)
-	sidebar := h.WaitSlot(t, p.ID, "terminals.sidebar", func(n sdui.Node) bool { return contains(n, "empty") })
-	assert.Equal(t, "stack", sidebar.Type)
-	require.NoError(t, h.Client(t).Call(t.Context(), "command.run", map[string]any{"id": "terminals.new", "workspaceId": p.ID}, nil))
-	main := h.WaitSlot(t, p.ID, "terminals.main", func(n sdui.Node) bool { return n.Type == "surface" })
-	sid := main.Props["sessionId"].(string)
-	s := h.GetSession(t, sid)
-	assert.Equal(t, "terminals", s.Owner)
-	assert.Equal(t, "Terminal 1", s.Title)
-	assert.Equal(t, repo, s.Cwd)
-	h.Event(t, p.ID, "terminals.main", "close", "close", nil)
-	h.WaitSlot(t, p.ID, "terminals.main", func(n sdui.Node) bool { return n.Type == "empty" })
-	h.WaitSessionGone(t, sid)
-	other := p.Folders[1].Path
-	require.NoError(t, h.Client(t).Call(t.Context(), "command.run", map[string]any{"id": "terminals.new", "workspaceId": p.ID, "args": map[string]string{"cwd": other}}, nil))
-	main = h.WaitSlot(t, p.ID, "terminals.main", func(n sdui.Node) bool { return n.Type == "surface" })
-	assert.Equal(t, other, h.GetSession(t, main.Props["sessionId"].(string)).Cwd)
-}
 
 func TestTerminalUIEventRefusesAnAgent(t *testing.T) {
 	h := newHarness(t)
@@ -61,29 +33,6 @@ func TestTerminalUIEventRefusesAnAgent(t *testing.T) {
 		_, err := h.Svc.GetSession(t.Context(), sid)
 		return err != nil
 	}, testutil.Timeout(300*time.Millisecond))
-}
-
-func TestTerminalPathHasTools(t *testing.T) {
-	dir := t.TempDir()
-	tools := filepath.Join(dir, "tools")
-	out := filepath.Join(dir, "path")
-	sh := filepath.Join(dir, "sh")
-	require.NoError(t, os.Mkdir(tools, 0o700))
-	require.NoError(t, os.WriteFile(sh, []byte("#!/bin/sh\nprintf '%s' \"$PATH\" > "+out+"\nexec sleep 30\n"), 0o700))
-	t.Setenv("CLUBMATE_RESOURCES", dir)
-	t.Setenv("SHELL", sh)
-	h := testutil.NewHarness(t)
-	h.Start(t, testutil.BuildPluginDir(t, "clubmate/plugins/terminals", "plugins/terminals/plugin.json"))
-	p := h.CreateWorkspace(t, "demo")
-	h.WaitSlot(t, p.ID, "terminals.sidebar", func(n sdui.Node) bool { return contains(n, "empty") })
-	require.NoError(t, h.Client(t).Call(t.Context(), "command.run", map[string]any{"id": "terminals.new", "workspaceId": p.ID}, nil))
-	var path []byte
-	testutil.Eventually(t, func() bool {
-		var err error
-		path, err = os.ReadFile(out)
-		return err == nil && len(path) > 0
-	}, 5*time.Second)
-	assert.True(t, strings.HasSuffix(string(path), ":"+tools), string(path))
 }
 
 func TestTerminalExitPublished(t *testing.T) {
@@ -105,29 +54,6 @@ func TestTerminalExitPublished(t *testing.T) {
 	h.WaitSessionGone(t, first.Session)
 }
 
-func TestTerminalBelongsToWorktreeOfCwd(t *testing.T) {
-	h := newHarness(t)
-	folder, err := filepath.EvalSymlinks(t.TempDir())
-	require.NoError(t, err)
-	tree := filepath.Join(folder, "trees", "side")
-	require.NoError(t, os.MkdirAll(filepath.Join(tree, "pkg"), 0o700))
-	require.NoError(t, os.WriteFile(filepath.Join(tree, ".git"), []byte("gitdir: x\n"), 0o600))
-	require.NoError(t, os.Mkdir(filepath.Join(folder, "plain"), 0o700))
-	p, err := h.Svc.CreateWorkspace(t.Context(), "demo", []string{folder})
-	require.NoError(t, err)
-
-	inTree := newTerminal(t, h, p.ID, map[string]any{"cwd": filepath.Join(tree, "pkg")})
-	inFolder := newTerminal(t, h, p.ID, map[string]any{"cwd": filepath.Join(folder, "plain")})
-	byRoot := newTerminal(t, h, p.ID, map[string]any{"root": tree})
-
-	roots := map[string]string{}
-	for _, in := range instances(t, h, p.ID) {
-		roots[in.ID] = in.Root
-	}
-	assert.Equal(t, map[string]string{inTree.ID: tree, inFolder.ID: folder, byRoot.ID: tree}, roots)
-	assert.Equal(t, tree, h.GetSession(t, byRoot.Session).Cwd)
-}
-
 func TestTerminalRootSurvivesRestart(t *testing.T) {
 	h := newHarness(t)
 	p := h.CreateWorkspace(t, "demo")
@@ -147,44 +73,6 @@ func TestTerminalRootSurvivesRestart(t *testing.T) {
 	require.Len(t, after, 1)
 	assert.Equal(t, "dev server", after[0].Title)
 	assert.Equal(t, before, after)
-}
-
-func TestTerminalLastUsedFollowsScreen(t *testing.T) {
-	h := newHarness(t)
-	p := h.CreateWorkspace(t, "demo")
-	first := newTerminal(t, h, p.ID, nil)
-	second := newTerminal(t, h, p.ID, nil)
-	item := "terminal:" + first.ID
-
-	require.NoError(t, h.Client(t).Call(t.Context(), "ui.screen.set", map[string]any{"workspaceId": p.ID, "onScreen": []string{item}, "keys": item}, nil))
-
-	published(t, h, p.ID, func(list []terminal) bool {
-		used := map[string]int64{}
-		for _, in := range list {
-			used[in.ID] = in.LastUsed
-		}
-		return used[first.ID] > used[second.ID]
-	})
-}
-
-func TestTerminalUsedFromViews(t *testing.T) {
-	h := newHarness(t)
-	p := h.CreateWorkspace(t, "demo")
-	first := newTerminal(t, h, p.ID, nil)
-	second := newTerminal(t, h, p.ID, nil)
-	third := newTerminal(t, h, p.ID, nil)
-
-	require.NoError(t, h.Client(t).Call(t.Context(), "ui.screen.set", map[string]any{
-		"workspaceId": p.ID, "views": []string{"terminals:" + first.ID}, "viewsBehind": []string{"terminals:" + second.ID}, "viewsKeys": "terminals:" + first.ID,
-	}, nil))
-
-	published(t, h, p.ID, func(list []terminal) bool {
-		used := map[string]int64{}
-		for _, in := range list {
-			used[in.ID] = in.LastUsed
-		}
-		return used[first.ID] > used[second.ID] && used[second.ID] > used[third.ID]
-	})
 }
 
 type created struct {
@@ -277,35 +165,6 @@ func TestNewTerminalFocusesMainSlot(t *testing.T) {
 	}
 }
 
-func TestTerminalBusy(t *testing.T) {
-	h := newHarness(t)
-	p := h.CreateWorkspace(t, "demo")
-	h.WaitSlot(t, p.ID, "terminals.sidebar", func(n sdui.Node) bool { return contains(n, "empty") })
-	c := h.Client(t)
-	require.NoError(t, c.Call(t.Context(), "command.run", map[string]any{"id": "terminals.new", "workspaceId": p.ID}, nil))
-	sid := h.WaitSlot(t, p.ID, "terminals.main", func(n sdui.Node) bool { return n.Type == "surface" }).Props["sessionId"].(string)
-	t.Cleanup(func() {
-		_ = c.Call(context.Background(), "command.run", map[string]any{"id": "terminals.close", "workspaceId": p.ID, "args": map[string]string{"sessionId": sid}}, nil)
-		h.WaitSessionGone(t, sid)
-	})
-	busy := func(want bool, process string) func() bool {
-		return func() bool {
-			var got struct {
-				Busy    bool   `json:"busy"`
-				Process string `json:"process"`
-			}
-			err := c.Call(t.Context(), "command.run", map[string]any{"id": "terminals.busy", "workspaceId": p.ID, "args": map[string]string{"sessionId": sid}}, &got)
-			return err == nil && got.Busy == want && got.Process == process
-		}
-	}
-	testutil.Eventually(t, busy(false, ""), 5*time.Second)
-	conn, err := net.Dial("unix", h.Dirs.SessionSocket(sid))
-	require.NoError(t, err)
-	defer conn.Close()
-	require.NoError(t, wire.WriteFrame(conn, wire.Frame{Type: wire.FrameData, Payload: []byte("sleep 100\n")}))
-	testutil.Eventually(t, busy(true, "sleep"), 5*time.Second)
-}
-
 func TestBellBadgeClearsOnSelect(t *testing.T) {
 	h := newHarness(t)
 	p := h.CreateWorkspace(t, "demo")
@@ -381,24 +240,4 @@ func TestNewTerminalRunsCommandWithTitle(t *testing.T) {
 		maps.Copy(params, from)
 		require.ErrorContains(t, h.Client(t).Call(t.Context(), "command.run", params, nil), "user-only")
 	}
-}
-
-func TestTerminalActivitiesFollowInstances(t *testing.T) {
-	h := newHarness(t)
-	p := h.CreateWorkspace(t, "demo")
-	require.NoError(t, h.Svc.CheckTransitions(t.Context()))
-	first := newTerminal(t, h, p.ID, nil)
-	id := "terminals:" + first.ID
-	h.WaitActivities(t, p.ID, "terminals", 5*time.Second, func(l []contract.Activity) bool {
-		a, ok := testutil.FindActivity(l, id)
-		return ok && a.Kind == contract.ActivityTerminal && a.State == contract.StateRunning && a.Word == "terminal"
-	})
-	h.WaitRowActivity(t, p.ID, "terminals.sidebar", id)
-
-	exitShell(t, h, first.Session)
-
-	h.WaitActivities(t, p.ID, "terminals", 5*time.Second, func(l []contract.Activity) bool {
-		a, _ := testutil.FindActivity(l, id)
-		return a.State == contract.StateExited
-	})
 }

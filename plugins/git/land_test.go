@@ -81,22 +81,6 @@ func baseKey(t *testing.T, repo, branch string) string {
 	return "worktree-base/" + real + "/" + branch
 }
 
-func TestLandDefaultsIntoBase(t *testing.T) {
-	repo, _, b := baseWorktrees(t)
-	main := git(t, repo, "rev-parse", "main")
-	h, id := open(t, repo)
-	recordBase(t, h, repo, "B", "A")
-	git(t, b, "config", "branch.B.clubmate-base", "main")
-
-	var res landed
-	require.NoError(t, runCommand(t, h, id, "git.land", map[string]string{"path": b, "message": "feat: b"}, &res))
-
-	assert.Equal(t, "A", res.Into)
-	assert.Equal(t, res.Commit, git(t, repo, "rev-parse", "A"))
-	assert.Equal(t, main, git(t, repo, "rev-parse", "main"))
-	assert.Empty(t, storedBase(t, h, repo, "B"))
-}
-
 func TestLandRefusesIntoInAnotherCase(t *testing.T) {
 	repo, feat := featWorktree(t)
 	h, id := open(t, repo)
@@ -178,26 +162,6 @@ func TestLandFallsBackWhenBaseDeleted(t *testing.T) {
 	assert.Equal(t, "main", res.Into)
 	assert.Equal(t, res.Commit, git(t, repo, "rev-parse", "main"))
 	assert.Contains(t, res.Note, "Base A is gone, landed into main.")
-}
-
-func TestNothingToLandSaysNothingOfAGoneBase(t *testing.T) {
-	repo := committedRepo(t)
-	dir, err := filepath.EvalSymlinks(t.TempDir())
-	require.NoError(t, err)
-	a, b := filepath.Join(dir, "A"), filepath.Join(dir, "B")
-	git(t, repo, "worktree", "add", "-q", "-b", "A", a)
-	git(t, repo, "worktree", "add", "-q", "-b", "B", b, "A")
-	git(t, repo, "worktree", "remove", a)
-	git(t, repo, "branch", "-D", "A")
-	h, id := open(t, repo)
-	recordBase(t, h, repo, "B", "A")
-
-	var res landed
-	require.NoError(t, runCommand(t, h, id, "git.land", map[string]string{"path": b, "message": "feat: b"}, &res))
-
-	assert.Equal(t, "main", res.Into)
-	assert.Empty(t, res.Commit)
-	assert.Equal(t, "B adds nothing to main; nothing landed", res.Note)
 }
 
 func TestConfigBaseImportedOnce(t *testing.T) {

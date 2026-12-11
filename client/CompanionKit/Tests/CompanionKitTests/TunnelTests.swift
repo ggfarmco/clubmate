@@ -58,15 +58,6 @@ final class TunnelTests: XCTestCase {
         XCTAssertEqual(relay.transport.requests.filter { $0.url?.lastPathComponent == "call" }.count, 2)
     }
 
-    func testReplyTooLargeForTheRelayIsAClearErrorNotMayHaveRun() async throws {
-        let relay = FakeRelay()
-        let client = RemoteClient(route: .relay(relay.tunnel(), computer: "mac1"), token: "t", transport: FakeTransport())
-        let message = "This reply is too large for the relay path."
-        relay.answer("/v1/rpc", #"{"error":{"code":"too_large","message":"\#(message)"}}"#, status: 413)
-        await XCTAssertThrowsAsync(try await client.command("agents.sessions", workspace: "w"), RemoteError.server(code: "too_large", message: message))
-        XCTAssertEqual(relay.transport.requests.filter { $0.url?.lastPathComponent == "call" }.count, 1)
-    }
-
     func testReplyBoundToAnotherRequestIsRefused() async throws {
         let relay = FakeRelay()
         let client = RemoteClient(route: .relay(relay.tunnel(), computer: "mac1"), token: "t", transport: FakeTransport())

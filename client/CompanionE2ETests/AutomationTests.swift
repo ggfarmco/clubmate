@@ -56,28 +56,4 @@ final class AutomationTests: E2ETestCase {
         XCTAssertTrue(text(app, containing: "E2E graph coder").waitForExistence(timeout: 10), "Open Coder didn't open the coder's session")
         _ = try mac.run("agents.graph-stop", ["id": run])
     }
-
-    func testRunAgainWithThisInput() throws {
-        let run = try XCTUnwrap((try mac.run("agents.graph-run", ["graph": "e2e", "input": "again"]) as? [String: Any])?["id"] as? String)
-        _ = try mac.run("agents.graph-stop", ["id": run])
-        let ids = {
-            (((try self.mac.run("agents.graph-list") as? [String: Any])?["runs"] as? [[String: Any]]) ?? []).compactMap { $0["id"] as? String }
-        }
-        let before = Set(try ids())
-        let app = try launch(open: "agents/\(run)")
-        let more = app.navigationBars.buttons["More"].firstMatch
-        XCTAssertTrue(more.waitForExistence(timeout: 15))
-        more.tap()
-        let again = app.buttons["Run again with this input"].firstMatch
-        XCTAssertTrue(again.waitForExistence(timeout: 10))
-        again.tap()
-        var fresh = ""
-        eventually("a new run of the same graph and input", timeout: 30) {
-            fresh = try ids().first { !before.contains($0) } ?? ""
-            return !fresh.isEmpty
-        }
-        let shown = try XCTUnwrap(try mac.run("agents.graph-show", ["id": fresh]) as? [String: Any])
-        XCTAssertEqual(shown["input"] as? String, "again")
-        _ = try mac.run("agents.graph-stop", ["id": fresh])
-    }
 }

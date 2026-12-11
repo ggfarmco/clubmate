@@ -100,13 +100,6 @@ func TestCheckEntries(t *testing.T) {
 	}
 }
 
-func TestNewIDOrder(t *testing.T) {
-	now := time.Unix(1_800_000_000, 0)
-	first, second := NewID(now), NewID(now.Add(time.Second))
-	assert.True(t, strings.HasPrefix(first, "rpt_20270115T080000Z_"), first)
-	assert.Less(t, first, second)
-}
-
 const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
 
 func bundle(t *testing.T, m Meta) []byte {

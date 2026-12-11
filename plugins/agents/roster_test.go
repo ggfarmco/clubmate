@@ -4,8 +4,6 @@ import (
 	"strconv"
 	"testing"
 	"time"
-
-	"github.com/stretchr/testify/assert"
 )
 
 func rosterApp(closed int) *app {
@@ -17,31 +15,6 @@ func rosterApp(closed int) *app {
 	}
 	a.sessions["live"] = newSession(record{ID: "live", Workspace: "w", Status: statusRunning, CreatedAt: at.Add(-time.Second)}, nil, true, nil)
 	return a
-}
-
-func TestListReadsOnlyChangedSessions(t *testing.T) {
-	t.Parallel()
-	a := rosterApp(3)
-	titles := func() []string {
-		var out []string
-		for _, info := range a.infos("w") {
-			out = append(out, info.Title)
-		}
-		return out
-	}
-
-	titles()
-	assert.Equal(t, []string{"", "old0", "old1", "old2"}, titles())
-	assert.Equal(t, 4, a.roster.taken)
-
-	s := a.sessions["live"]
-	s.mu.Lock()
-	s.rec.Title = "now"
-	s.mu.Unlock()
-	delete(a.sessions, "old1")
-
-	assert.Equal(t, []string{"now", "old0", "old2"}, titles())
-	assert.Equal(t, 5, a.roster.taken)
 }
 
 func BenchmarkListWithClosedSessions(b *testing.B) {
@@ -58,20 +31,4 @@ func BenchmarkListWithClosedSessions(b *testing.B) {
 			}
 		})
 	}
-}
-
-func TestIdleSweepsLeaveUntouchedSessionsUnread(t *testing.T) {
-	t.Parallel()
-	a := rosterApp(3)
-	for _, s := range a.sessions {
-		s.loaded = false
-	}
-	a.list("w")
-	taken := a.roster.taken
-
-	a.suspendIdle(time.Hour)
-	a.unloadIdle(time.Hour)
-	a.list("w")
-
-	assert.Equal(t, taken, a.roster.taken)
 }

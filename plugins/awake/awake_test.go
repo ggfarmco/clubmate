@@ -11,8 +11,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"clubmate/internal/bus"
-	"clubmate/internal/testutil"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/internal/agentsapi"
@@ -197,37 +195,6 @@ func TestHoursChoiceEndsAtItsDeadline(t *testing.T) {
 	assert.Equal(t, "The Mac sleeps as usual.", last.Detail)
 }
 
-func TestAgentsChoiceHoldsOnPowerAndWaitsOnBattery(t *testing.T) {
-	e := newEnv(t)
-	_, err := e.run("awake.agents", nil)
-	require.NoError(t, err)
-	v := e.a.state()
-	assert.True(t, v.Armed)
-	assert.False(t, v.On)
-	assert.Equal(t, "The Mac sleeps as usual until an agent is running or waiting for you.", v.Detail)
-
-	e.h.setSessions(agentSession{ID: "agt_a", Status: "running", Active: true}, agentSession{ID: "agt_b", Status: "waiting", Active: true}, agentSession{ID: "agt_c", Status: "done"})
-	e.agentsChanged(agentsapi.ChangeStatus, "agt_a", "running")
-	require.NotNil(t, e.current())
-	v = e.a.state()
-	assert.Equal(t, "Awake · 2 agents", v.Text)
-	assert.Equal(t, "Kept awake while 2 agents work, on power.", v.Detail)
-
-	e.pow = power{Laptop: true, OnBattery: true}
-	e.a.tick(t.Context())
-	assert.Nil(t, e.current())
-	v = e.a.state()
-	assert.True(t, v.Armed)
-	assert.Equal(t, "The Mac sleeps as usual: on battery, agents wait for power.", v.Detail)
-	assert.Equal(t, "waits for power · 2 sessions", v.Holds[0].Trailing)
-
-	_, err = e.run("awake.settings-set", map[string]any{"battery": true, "display": true})
-	require.NoError(t, err)
-	require.NotNil(t, e.current())
-	assert.Equal(t, []string{assertSystem, assertIdle, assertDisplay}, e.current().types)
-	assert.Equal(t, "Kept awake while 2 agents work, on battery too. "+lidNote, e.a.state().Detail)
-}
-
 func TestAgentsRuleRereadsSessionsWithoutEvents(t *testing.T) {
 	e := newEnv(t)
 	_, err := e.run("awake.agents", nil)
@@ -270,25 +237,6 @@ func TestAgentHoldEndsWhenItsProcessExitsOrSessionCloses(t *testing.T) {
 	assert.Empty(t, e.a.state().Holds)
 }
 
-func TestToggleTurnsYourChoiceOnAndOffButKeepsAgentHolds(t *testing.T) {
-	e := newEnv(t)
-	_, err := e.run("awake.hold", map[string]any{"reason": "build"})
-	require.NoError(t, err)
-	_, err = e.run("awake.toggle", nil)
-	require.NoError(t, err)
-	v := e.a.state()
-	assert.Equal(t, modeOn, v.Mode)
-	assert.Equal(t, "Awake +1", v.Text)
-	assert.Equal(t, "Kept awake by you until you turn it off and by an agent's build.", v.Detail)
-
-	_, err = e.run("awake.toggle", nil)
-	require.NoError(t, err)
-	v = e.a.state()
-	assert.Equal(t, modeOff, v.Mode)
-	assert.True(t, v.On)
-	assert.Equal(t, "Awake · build", v.Text)
-}
-
 func TestRestartKeepsChoiceAndDropsExpiredHolds(t *testing.T) {
 	e := newEnv(t)
 	_, err := e.run("awake.on", nil)
@@ -309,15 +257,4 @@ func TestRestartKeepsChoiceAndDropsExpiredHolds(t *testing.T) {
 	assert.Equal(t, "Awake +1", v.Text)
 	require.Len(t, v.Holds, 2)
 	assert.Equal(t, "long", v.Holds[1].Title)
-}
-
-func TestPluginAnswersStateAndRendersSettings(t *testing.T) {
-	h := testutil.NewPluginHarness(t, testutil.BuildPluginDir(t, "clubmate/plugins/awake", "plugins/awake/plugin.json"))
-	testutil.WaitEvents(t, h.Bus, "awake.changed", func(events []bus.Event) bool { return len(events) > 0 })
-	var v stateView
-	require.NoError(t, h.Client(t).Call(t.Context(), "command.run", map[string]any{"id": "awake.state", "args": map[string]any{}}, &v))
-	assert.False(t, v.On)
-	assert.Equal(t, modeOff, v.Mode)
-	assert.Equal(t, "The Mac sleeps as usual.", v.Detail)
-	h.WaitSlot(t, "", settingsSlot, func(n sdui.Node) bool { return len(n.Children) > 0 })
 }

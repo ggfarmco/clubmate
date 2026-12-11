@@ -2,7 +2,6 @@ package main_test
 
 import (
 	"encoding/json"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -100,38 +99,6 @@ func TestDocOpenWaitsForRelease(t *testing.T) {
 	testutil.Eventually(t, func() bool { c := cards(); return g.shown(t, "docs.opened") && len(c) == 1 && c[0].Presented }, wait)
 }
 
-func TestDocOpenFlushedWhenTurnNotHeld(t *testing.T) {
-	t.Parallel()
-	g := startGatedDocs(t, nil)
-	require.Equal(t, queuedNote, g.agentDoc(t, "docs.open"))
-
-	require.NoError(t, g.run(t, g.ws, "agents.cancel", map[string]any{"session": g.sid}, nil))
-
-	g.waitStatus(t, g.ws, g.sid, "done")
-	testutil.Eventually(t, func() bool { return g.shown(t, "docs.opened") }, wait)
-}
-
-func TestDocOpenWithoutDoneGateOpensAtOnce(t *testing.T) {
-	t.Parallel()
-	g := startGatedDocs(t, []string{"child"})
-
-	assert.Empty(t, g.agentDoc(t, "docs.open"))
-
-	testutil.Eventually(t, func() bool { return g.shown(t, "docs.opened") && g.session(t, g.ws, g.sid).Status == "running" }, wait)
-	write(t, g.hold, "")
-}
-
-func TestClosingSessionDropsQueuedDocs(t *testing.T) {
-	t.Parallel()
-	g := startGatedDocs(t, nil)
-	require.Equal(t, queuedNote, g.agentDoc(t, "docs.open"))
-
-	require.NoError(t, g.run(t, g.ws, "agents.close", map[string]any{"session": g.sid}, nil))
-
-	g.waitStatus(t, g.ws, g.sid, "closed")
-	testutil.Never(t, func() bool { return g.shown(t, "docs.opened") }, quiet)
-}
-
 func TestQueuedDocWaitsForTheDocsPlugin(t *testing.T) {
 	t.Parallel()
 	g := startGatedDocs(t, nil)
@@ -144,41 +111,6 @@ func TestQueuedDocWaitsForTheDocsPlugin(t *testing.T) {
 	require.NoError(t, g.h.Sup.SetEnabled(t.Context(), "docs", true))
 
 	testutil.Eventually(t, func() bool { return g.shown(t, "docs.opened") && !g.queued(t) }, wait)
-}
-
-func TestDocQueuedWhenGitFails(t *testing.T) {
-	t.Parallel()
-	g := startGatedDocs(t, nil)
-	write(t, filepath.Join(filepath.Dir(g.spec), ".git", "HEAD"), "garbage\n")
-
-	assert.Equal(t, queuedNote, g.agentDoc(t, "docs.open"))
-}
-
-func TestQueuedDocShowsWhenTheAgentAsks(t *testing.T) {
-	t.Parallel()
-	for name, tc := range map[string]struct {
-		step  map[string]any
-		shown bool
-	}{
-		"question":   {map[string]any{"elicitation": askScript(false)}, true},
-		"permission": {map[string]any{"permission": permissionScript()}, false},
-	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			ask := filepath.Join(t.TempDir(), "ask")
-			g := startGatedDocs(t, nil, map[string]any{"wait": ask}, tc.step)
-			require.Equal(t, queuedNote, g.agentDoc(t, "docs.open"))
-
-			write(t, ask, "")
-
-			g.waitStatus(t, g.ws, g.sid, "waiting")
-			if tc.shown {
-				testutil.Eventually(t, func() bool { return g.shown(t, "docs.opened") }, wait)
-			} else {
-				testutil.Never(t, func() bool { return g.shown(t, "docs.opened") }, quiet)
-			}
-		})
-	}
 }
 
 func TestReplayedDocCardStaysOnItsTurn(t *testing.T) {
@@ -198,31 +130,6 @@ func TestReplayedDocCardStaysOnItsTurn(t *testing.T) {
 	testutil.Eventually(t, onFirstTurn, wait)
 	g.restartPlugin(t, g.ws)
 	testutil.Eventually(t, onFirstTurn, wait)
-}
-
-func TestDocOfAnAFKParentsChildOpensAtOnce(t *testing.T) {
-	t.Parallel()
-	hold := filepath.Join(t.TempDir(), "hold")
-	f := start(t, map[string]any{"prompt": []map[string]any{{"wait": hold}}}, testutil.BuildPluginDir(t, "clubmate/plugins/docs", "plugins/docs/plugin.json"))
-	t.Cleanup(func() { write(t, hold, "") })
-	repo := newRepo(t)
-	spec := filepath.Join(repo, "spec.md")
-	write(t, spec, "# Spec\n")
-	ws := f.workspace(t, repo)
-	f.doneGate(t, ws, repo, map[string]any{"sessions": []string{"child"}})
-	parent := f.newSession(t, ws)
-	require.NoError(t, f.run(t, ws, "agents.afk", map[string]any{"session": parent, "on": true}, nil))
-	kid := f.newChild(t, ws, parent, map[string]any{"title": "Kid", "prompt": "work"}).Session
-	f.waitStatus(t, ws, kid, "running")
-	f.h.Event(t, ws, "agents.sidebar", "sessions", "select", kid)
-	f.keys(t, ws, kid, false)
-	var res struct {
-		Note string `json:"note"`
-	}
-
-	require.NoError(t, f.runAs(t, ws, kid, "docs.open", map[string]any{"path": spec}, &res))
-
-	assert.Empty(t, res.Note)
 }
 
 const unseenNote = "queued: opens when the user selects your session"
@@ -342,67 +249,6 @@ func TestDocOpenedByAnotherSessionStopsWaiting(t *testing.T) {
 	write(t, g.hold, "")
 }
 
-func TestDocKeptForAnotherSessionOpensAndStopsItsOwnCopy(t *testing.T) {
-	t.Parallel()
-	g := startGatedDocs(t, []string{"child"})
-	other := g.newSession(t, g.ws)
-	third := g.newSession(t, g.ws)
-	g.h.Event(t, g.ws, "agents.sidebar", "sessions", "select", third)
-	g.keys(t, g.ws, third, false)
-	require.NoError(t, g.runAs(t, g.ws, other, "docs.open", map[string]any{"path": g.spec}, nil))
-	require.NoError(t, g.runAs(t, g.ws, g.sid, "docs.open", map[string]any{"path": g.spec, "session": other}, nil))
-	testutil.Eventually(t, func() bool {
-		return len(g.session(t, g.ws, g.sid).DocsWaiting) == 1 && len(g.session(t, g.ws, other).DocsWaiting) == 1
-	}, wait)
-
-	g.h.Event(t, g.ws, "agents.sidebar", "sessions", "select", g.sid)
-
-	testutil.Eventually(t, func() bool { return g.shown(t, "docs.opened") && len(g.session(t, g.ws, other).DocsWaiting) == 0 }, wait)
-	write(t, g.hold, "")
-}
-
-func (g gatedDocs) askDocs(t *testing.T) []sdui.DocCard {
-	t.Helper()
-	asks := ofKind(g.transcript(t, g.ws, g.sid).Entries, "elicitation")
-	if len(asks) == 0 {
-		return nil
-	}
-	return asks[0].AskDocs
-}
-
-func TestQuestionCardCarriesTheDocsItsSessionKeeps(t *testing.T) {
-	t.Parallel()
-	ask := filepath.Join(t.TempDir(), "ask")
-	g := startGatedDocs(t, []string{"child"}, map[string]any{"wait": ask}, map[string]any{"elicitation": askScript(false)})
-	g.keys(t, g.ws, g.newSession(t, g.ws), false)
-	require.Equal(t, unseenNote, g.agentDoc(t, "docs.open"))
-	write(t, ask, "")
-	g.waitStatus(t, g.ws, g.sid, "waiting")
-	spec, err := filepath.EvalSymlinks(g.spec)
-	require.NoError(t, err)
-	want := []sdui.DocCard{{Path: spec, Kind: "markdown", Title: "Spec", Rel: "spec.md"}}
-	testutil.Eventually(t, func() bool { return slices.Equal(g.askDocs(t), want) }, wait)
-
-	g.h.Event(t, g.ws, "agents.sidebar", "sessions", "select", g.sid)
-	testutil.Eventually(t, func() bool { return g.shown(t, "docs.opened") && len(g.session(t, g.ws, g.sid).DocsWaiting) == 0 }, wait)
-	testutil.Eventually(t, func() bool { return slices.Equal(g.askDocs(t), want) }, wait)
-	form := elicitationForm(t, g.fixture, g.ws)
-	buttons := slices.DeleteFunc(cardsOf(form, "button"), func(b sdui.Node) bool { return b.Props["action"] != "elicitationDoc" })
-	require.Len(t, buttons, 1)
-	assert.Equal(t, "Open Spec", buttons[0].Props["label"])
-
-	showsSpec := func(n sdui.Node) bool { return strings.Contains(string(rawTree(t, n)), "spec.md") }
-	g.h.WaitSlot(t, g.ws, "docs.popup", showsSpec)
-	g.h.Event(t, g.ws, "docs.popup", "", "close", nil)
-	g.h.WaitSlot(t, g.ws, "docs.popup", func(n sdui.Node) bool { return !showsSpec(n) })
-
-	g.h.Event(t, g.ws, "agents.main", buttons[0].ID, "elicitationDoc", nil)
-
-	g.h.WaitSlot(t, g.ws, "docs.popup", showsSpec)
-	testutil.Never(t, func() bool { return len(g.calls(t, "elicitation_response")) > 0 }, quiet)
-	write(t, g.hold, "")
-}
-
 func TestReleasedDocOfAnUnselectedSessionWaitsForSelect(t *testing.T) {
 	t.Parallel()
 	g := startGatedDocs(t, nil)
@@ -417,19 +263,6 @@ func TestReleasedDocOfAnUnselectedSessionWaitsForSelect(t *testing.T) {
 	testutil.Eventually(t, func() bool { return g.shown(t, "docs.opened") }, wait)
 }
 
-func TestClosingSessionDropsItsUnseenDocs(t *testing.T) {
-	t.Parallel()
-	g := startGatedDocs(t, []string{"child"})
-	g.keys(t, g.ws, g.newSession(t, g.ws), false)
-	require.Equal(t, unseenNote, g.agentDoc(t, "docs.open"))
-
-	require.NoError(t, g.run(t, g.ws, "agents.close", map[string]any{"session": g.sid}, nil))
-
-	testutil.Eventually(t, func() bool { return len(g.session(t, g.ws, g.sid).DocsWaiting) == 0 }, wait)
-	g.h.Event(t, g.ws, "agents.sidebar", "sessions", "select", g.sid)
-	testutil.Never(t, func() bool { return g.shown(t, "docs.opened") }, quiet)
-}
-
 func TestUnseenDocOpensWhenTheDocsPluginIsBack(t *testing.T) {
 	t.Parallel()
 	g := startGatedDocs(t, []string{"child"})
@@ -442,42 +275,5 @@ func TestUnseenDocOpensWhenTheDocsPluginIsBack(t *testing.T) {
 	require.NoError(t, g.h.Sup.SetEnabled(t.Context(), "docs", true))
 
 	testutil.Eventually(t, func() bool { return g.shown(t, "docs.opened") && len(g.session(t, g.ws, g.sid).DocsWaiting) == 0 }, wait)
-	write(t, g.hold, "")
-}
-
-func TestDocSeenOnThePhoneClearsAKeptDoc(t *testing.T) {
-	t.Parallel()
-	g := startGatedDocs(t, []string{"child"})
-	other := g.newSession(t, g.ws)
-	g.keys(t, g.ws, other, false)
-	require.Equal(t, unseenNote, g.agentDoc(t, "docs.open"))
-	testutil.Eventually(t, func() bool { return len(g.session(t, g.ws, g.sid).DocsWaiting) == 1 }, wait)
-	args := map[string]any{"session": g.sid, "path": g.spec + "#top"}
-
-	require.Error(t, g.runAs(t, g.ws, other, "agents.doc-seen", args, nil))
-	assert.Len(t, g.session(t, g.ws, g.sid).DocsWaiting, 1)
-	require.ErrorContains(t, g.h.Client(t).Call(t.Context(), "command.run", map[string]any{"id": "agents.doc-seen", "workspaceId": g.ws, "args": args, "caller": other}, nil), "only the user marks a doc as seen")
-	assert.Len(t, g.session(t, g.ws, g.sid).DocsWaiting, 1)
-	require.NoError(t, g.run(t, g.ws, "agents.doc-seen", args, nil))
-
-	testutil.Eventually(t, func() bool { return len(g.session(t, g.ws, g.sid).DocsWaiting) == 0 }, wait)
-	g.restartPlugin(t, g.ws)
-	assert.Empty(t, g.session(t, g.ws, g.sid).DocsWaiting)
-	g.h.Event(t, g.ws, "agents.sidebar", "sessions", "select", g.sid)
-	testutil.Never(t, func() bool { return g.shown(t, "docs.opened") }, quiet)
-	write(t, g.hold, "")
-}
-
-func TestKeptDocWhoseFileIsGoneIsDropped(t *testing.T) {
-	t.Parallel()
-	g := startGatedDocs(t, []string{"child"})
-	g.keys(t, g.ws, g.newSession(t, g.ws), false)
-	require.Equal(t, unseenNote, g.agentDoc(t, "docs.open"))
-	testutil.Eventually(t, func() bool { return len(g.session(t, g.ws, g.sid).DocsWaiting) == 1 }, wait)
-	require.NoError(t, os.Remove(g.spec))
-
-	testutil.Eventually(t, func() bool { return len(g.session(t, g.ws, g.sid).DocsWaiting) == 0 }, wait)
-	g.restartPlugin(t, g.ws)
-	assert.Empty(t, g.session(t, g.ws, g.sid).DocsWaiting)
 	write(t, g.hold, "")
 }

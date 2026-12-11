@@ -103,20 +103,6 @@ func TestTunnelChecksTheDeviceTokenInside(t *testing.T) {
 	assert.Equal(t, codeUnauthorized, body.Error.Code)
 }
 
-func TestTunnelRefusesAPhoneWithAnotherMacKey(t *testing.T) {
-	logs := captureLogs(t)
-	f, tr := newTunnelFixture(t)
-	tc := newTestTunnel(t, f, fileStore{path: filepath.Join(t.TempDir(), "key")})
-	require.NoError(t, tc.configure(t.Context(), true))
-	waitConnected(t, tc)
-	other, err := tunnel.NewStatic()
-	require.NoError(t, err)
-
-	tr.openRefused(t, logs, other.Public(), testTicket, "err=handshake")
-
-	assert.Zero(t, tc.status().Channels)
-}
-
 func TestTunnelKeyAndStateSurviveAPluginRestart(t *testing.T) {
 	f, tr := newTunnelFixture(t)
 	keys := fileStore{path: filepath.Join(t.TempDir(), "key")}
@@ -440,27 +426,6 @@ func TestAReplyOverTheRelayLimitIsASealedError(t *testing.T) {
 		require.NoError(t, json.Unmarshal(got.body, &e))
 		assert.Equal(t, codeTooLarge, e.Error.Code)
 	}
-}
-
-func TestSetTunnelSignsUpWithNoPushRelayAndStopsWhenItIsRemoved(t *testing.T) {
-	t.Setenv(testModeEnv, "1")
-	f, tr := newTunnelFixture(t)
-	tc := newTestTunnel(t, f, fileStore{path: filepath.Join(t.TempDir(), "key")})
-	require.NoError(t, f.srv.relay.configure(t.Context(), "", ""))
-	f.srv.relay.setAccess(true)
-	err := tc.configure(t.Context(), true)
-	require.ErrorIs(t, err, errSignupFailed)
-	assert.ErrorContains(t, err, detailTestMode)
-	assert.Empty(t, f.kv.get(tunnelOnKey))
-	require.NoError(t, f.srv.relay.configure(t.Context(), tr.ts.URL, testMacToken))
-	require.NoError(t, tc.configure(t.Context(), true))
-	testutil.Eventually(t, func() bool { return tc.status().Connected }, 10*time.Second)
-
-	require.NoError(t, f.srv.relay.configure(t.Context(), "", ""))
-	tc.restart()
-
-	assert.Equal(t, tunnelStatus{On: true, Error: errTunnelNoRelay.Error(), State: tunnelError, Detail: errTunnelNoRelay.Error()}, tc.status())
-	assert.Equal(t, "true", f.kv.get(tunnelOnKey))
 }
 
 func TestTunnelStopsWhileCompanionAccessIsOff(t *testing.T) {
@@ -1042,13 +1007,6 @@ func TestRotationAnswersBothKeysForSevenDays(t *testing.T) {
 	openPhone(t, tr, newPub)
 	assert.NoFileExists(t, keys.path+oldSuffix)
 	assert.Empty(t, f.kv.get(oldUntilKey))
-}
-
-func TestRotateNeedsTheTunnelOn(t *testing.T) {
-	f, _ := newTunnelFixture(t)
-	tc := newTestTunnel(t, f, fileStore{path: filepath.Join(t.TempDir(), "key")})
-
-	assert.ErrorIs(t, tc.rotate(t.Context()), errTunnelOff)
 }
 
 func TestTunnelStopsWhenAnotherClubmateTakesTheStream(t *testing.T) {

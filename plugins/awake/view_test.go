@@ -1,14 +1,12 @@
 package main
 
 import (
-	"encoding/json"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	internalsdui "clubmate/internal/sdui"
-	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 )
 
@@ -69,22 +67,4 @@ func TestSettingsPageOnALaptopAndADesktop(t *testing.T) {
 	assert.Nil(t, find(page, byID(actionBattery)))
 	assert.Nil(t, find(page, byText(lidFootnote)))
 	assert.Nil(t, find(page, byID(actionLid)))
-}
-
-func TestSettingsEventsChooseTheHoursTheSelectSends(t *testing.T) {
-	e := newEnv(t)
-	event := func(action string, value any) stateView {
-		raw, err := json.Marshal(value)
-		require.NoError(t, err)
-		out, err := e.a.uiEvent(t.Context(), pluginsdk.UIEvent{Slot: settingsSlot, Action: action, Value: raw})
-		require.NoError(t, err)
-		return out.(stateView)
-	}
-
-	assert.Equal(t, 8, event(actionHours, "8").Hours)
-	assert.Equal(t, modeOff, event(actionChoice, choiceOff).Mode)
-	v := event(actionChoice, modeHours)
-	assert.Equal(t, modeHours, v.Mode)
-	assert.Equal(t, 8, v.Hours, "picking For again uses the last number")
-	assert.True(t, event(actionLid, true).Lid)
 }

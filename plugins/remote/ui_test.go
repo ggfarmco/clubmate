@@ -14,14 +14,6 @@ import (
 	"clubmate/pkg/pluginsdk"
 )
 
-func TestStreamIDFirstFrame(t *testing.T) {
-	f := newFixture(t)
-	_, r := f.openEvents(t, f.pair(t, "phone"), "")
-
-	assert.Equal(t, ": connected", frame(t, r))
-	assert.Regexp(t, `^event: stream\ndata: \{"id":"[A-Z2-7]{26}"\}$`, frame(t, r))
-}
-
 func TestWatchFiltersSlots(t *testing.T) {
 	f := newFixture(t)
 	token := f.pair(t, "phone")
@@ -33,39 +25,6 @@ func TestWatchFiltersSlots(t *testing.T) {
 
 	assert.Equal(t, `event: ui`+"\n"+`data: {"workspace":"prj_1","slot":"cron.main","rev":2,"tree":{"type":"empty"}}`, frame(t, r))
 	assert.Contains(t, frame(t, r), `"slot":"docs.popup"`)
-}
-
-func TestPresenceOnlyForNonPopupSlots(t *testing.T) {
-	f := newFixture(t)
-	token := f.pair(t, "phone")
-	_, r := f.openEvents(t, token, "")
-	frame(t, r)
-	id := streamID(t, r)
-
-	f.watch(t, token, id, "prj_1", popupPattern)
-	f.watch(t, token, id, "prj_1", "cron.main", popupPattern)
-	subs, unsubs := f.backend.uiCalls()
-
-	assert.Equal(t, []pluginsdk.UISubscribe{{WorkspaceID: "prj_1"}, {WorkspaceID: "prj_1", Presence: true}}, subs)
-	assert.Equal(t, []string{"uisub_1"}, unsubs)
-}
-
-func TestWatchingSections(t *testing.T) {
-	f := newFixture(t)
-	token := f.pair(t, "phone")
-	res, r := f.openEvents(t, token, "")
-	frame(t, r)
-	id := streamID(t, r)
-
-	f.watch(t, token, id, "prj_1", "cron.main", "agents.main", "agents.sidebar", popupPattern)
-	f.watch(t, token, id, "prj_1", "agents.sidebar", "cron.main")
-	res.Body.Close()
-
-	testutil.Eventually(t, func() bool { return len(f.watched.all()) == 2 }, time.Second)
-	assert.Equal(t, []contract.RemoteWatching{
-		{Workspace: "prj_1", Sections: []string{"agents", "cron"}},
-		{Workspace: "prj_1", Sections: []string{}},
-	}, f.watched.all())
 }
 
 func TestClearWatchingOnStart(t *testing.T) {

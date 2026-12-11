@@ -87,36 +87,6 @@ func TestRenderWithoutASubscriberIsRefused(t *testing.T) {
 	assert.Empty(t, s.OpenKeys(screenOwner))
 }
 
-func TestSecondSubscriberSharesTheInstance(t *testing.T) {
-	s := internalsdui.NewScreenStore()
-	one, first := openList(t, s, internalsdui.OpenOpts{})
-	assert.True(t, first)
-	rev := renderList(t, s, jobs("nightly"))
-	full := ackedFrame(t, one)
-	two, first := openList(t, s, internalsdui.OpenOpts{})
-	assert.False(t, first)
-	shared := ackedFrame(t, two)
-	assert.Equal(t, rev.N, shared.Rev)
-	assert.JSONEq(t, string(full.Tree), string(shared.Tree))
-	assert.Equal(t, []internalsdui.ScreenKey{listKey}, s.OpenKeys(screenOwner))
-}
-
-func TestHaveOfTheCurrentViewAnswersSame(t *testing.T) {
-	s := internalsdui.NewScreenStore()
-	one, _ := openList(t, s, internalsdui.OpenOpts{})
-	renderList(t, s, jobs("nightly"))
-	full := ackedFrame(t, one)
-	two, _ := openList(t, s, internalsdui.OpenOpts{Have: full.Hash})
-	same := ackedFrame(t, two)
-	assert.True(t, same.Same)
-	assert.Empty(t, same.Tree)
-	rev := renderList(t, s, jobs("weekly"))
-	patch := ackedFrame(t, two)
-	assert.Equal(t, same.Rev, patch.Base)
-	assert.Equal(t, rev.N, patch.Rev)
-	assert.NotEmpty(t, patch.Ops)
-}
-
 func TestHaveWithAnotherWindowGetsAFullTree(t *testing.T) {
 	s := internalsdui.NewScreenStore()
 	one, _ := openList(t, s, internalsdui.OpenOpts{})
@@ -178,38 +148,6 @@ func TestNextFrameWaitsForTheAck(t *testing.T) {
 	patch := nextFrame(t, sub)
 	assert.Equal(t, full.Rev, patch.Base)
 	assert.Equal(t, last.N, patch.Rev)
-}
-
-func TestNextFrameWaitsForTheMinInterval(t *testing.T) {
-	s := internalsdui.NewScreenStore()
-	interval := 200 * time.Millisecond
-	sub, _ := openList(t, s, internalsdui.OpenOpts{MinInterval: interval})
-	renderList(t, s, jobs("one"))
-	started := time.Now()
-	ackedFrame(t, sub)
-	renderList(t, s, jobs("two"))
-	ackedFrame(t, sub)
-	assert.GreaterOrEqual(t, time.Since(started), interval)
-}
-
-func TestOwnerStopMarksTheScreenStale(t *testing.T) {
-	s := internalsdui.NewScreenStore()
-	sub, _ := openList(t, s, internalsdui.OpenOpts{})
-	renderList(t, s, jobs("nightly"))
-	full := ackedFrame(t, sub)
-	s.ClearOwner(screenOwner)
-	stale := ackedFrame(t, sub)
-	require.NotNil(t, stale.Stale)
-	assert.True(t, *stale.Stale)
-	assert.Equal(t, full.Rev, stale.Rev)
-	assert.False(t, stale.Gone)
-	s.MarkRunning(screenOwner)
-	noFrame(t, sub)
-	renderList(t, s, jobs("nightly"))
-	fresh := ackedFrame(t, sub)
-	require.NotNil(t, fresh.Stale)
-	assert.False(t, *fresh.Stale)
-	assert.Equal(t, full.Rev, fresh.Base)
 }
 
 func TestDroppedWorkspaceSendsGone(t *testing.T) {

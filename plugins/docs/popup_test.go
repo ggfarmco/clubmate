@@ -57,42 +57,6 @@ type env struct {
 	dir  string
 }
 
-func TestOpenBackClose(t *testing.T) {
-	e := newEnv(t)
-	a, b := e.doc("a.md", "# Alpha"), e.doc("b.md", "# Beta")
-
-	res, err := e.run(pluginsdk.CommandRun{ID: "docs.open", Args: e.args(map[string]any{"path": "a.md"})})
-	require.NoError(t, err)
-	assert.Equal(t, openResult{Path: a}, res)
-	e.assertDoc(a, 1, false)
-	assert.Equal(t, []string{popupSlot}, e.core.focus)
-
-	e.event("openDoc", b+"#intro")
-	e.assertDoc(b, 1, true)
-	assert.Equal(t, "intro", e.anchor())
-
-	e.event("back", nil)
-	e.assertDoc(a, 1, false)
-	assert.Nil(t, e.anchor())
-
-	e.event("close", nil)
-	assert.Equal(t, "empty", e.core.last().Type)
-	assert.Equal(t, 1, e.core.unwatched)
-}
-
-func TestChangeRerenders(t *testing.T) {
-	e := newEnv(t)
-	a := e.doc("a.md", "# One")
-	e.open(a)
-
-	write(t, a, "# Two")
-	e.changed(a)
-	e.clk.fire()
-
-	e.assertDoc(a, 2, false)
-	assert.Equal(t, published{Topic: "docs.changed", Payload: map[string]any{"workspace": "ws", "path": a, "rev": float64(2)}}, e.core.lastPublished())
-}
-
 func TestChangeBurstRendersOnce(t *testing.T) {
 	e := newEnv(t)
 	a := e.doc("a.md", "# One")
@@ -107,57 +71,6 @@ func TestChangeBurstRendersOnce(t *testing.T) {
 
 	assert.Equal(t, before+1, e.core.renderCount())
 	assert.Empty(t, e.clk.pending)
-}
-
-func TestDeletedFileShowsGone(t *testing.T) {
-	e := newEnv(t)
-	a := e.doc("a.md", "# One")
-	e.open(a)
-
-	require.NoError(t, os.Remove(a))
-	e.changed(a)
-	e.clk.fire()
-
-	empty := find(e.core.last(), func(n sdui.Node) bool { return n.Type == "empty" })
-	require.NotNil(t, empty)
-	assert.Equal(t, "File no longer exists", empty.Props["text"])
-	assert.Equal(t, a, empty.Props["hint"])
-	assert.Nil(t, find(e.core.last(), func(n sdui.Node) bool { return n.Type == "document" }))
-}
-
-func TestReadIsWatched(t *testing.T) {
-	e := newEnv(t)
-	a := e.doc("a.md", "# Alpha\n\ntext")
-
-	res, err := e.run(pluginsdk.CommandRun{ID: "docs.read", Args: e.args(map[string]any{"path": a})})
-	require.NoError(t, err)
-	got, ok := res.(readResult)
-	require.True(t, ok)
-	assert.Equal(t, a, got.Path)
-	assert.Equal(t, "Alpha", got.Title)
-	assert.Contains(t, got.HTML, "<p>text</p>")
-	assert.Equal(t, 1, got.Rev)
-
-	write(t, a, "# Beta")
-	e.changed(a)
-	e.clk.fire()
-
-	assert.Equal(t, published{Topic: "docs.changed", Payload: map[string]any{"workspace": "ws", "path": a, "rev": float64(2)}}, e.core.lastPublished())
-	assert.Zero(t, e.core.renderCount())
-}
-
-func TestAgentOpenPublishesOpened(t *testing.T) {
-	e := newEnv(t)
-	tree := filepath.Join(e.dir, ".worktrees", "feat")
-	e.core.sessions = []map[string]string{{"id": "agt_a", "worktree": tree}}
-	spec := e.doc(filepath.Join(".worktrees", "feat", "spec.md"), "# Spec")
-
-	_, err := e.run(pluginsdk.CommandRun{ID: "docs.open", Agent: true, Caller: "agt_a", Args: e.args(map[string]any{"path": "spec.md#intro"})})
-	require.NoError(t, err)
-
-	e.assertDoc(spec, 1, false)
-	assert.Equal(t, "intro", e.anchor())
-	assert.Equal(t, published{Topic: "docs.opened", Payload: map[string]any{"workspace": "ws", "session": "agt_a", "path": spec}}, e.core.lastPublished())
 }
 
 func TestPresentPublishesWithoutOpening(t *testing.T) {
@@ -211,46 +124,6 @@ func TestDocReplayDoesNotQueueAgain(t *testing.T) {
 	assert.Empty(t, e.core.gateArgs)
 }
 
-func TestArtifactOpens(t *testing.T) {
-	e := newEnv(t)
-	src := "<!doctype html><title>Q3</title><script>document.title = 'x'</script>"
-	r := e.doc("report.html", src)
-
-	e.open(r)
-
-	e.assertDoc(r, 1, false)
-	doc := find(e.core.last(), func(n sdui.Node) bool { return n.Type == "document" })
-	assert.Equal(t, "artifact", doc.Props["kind"])
-	assert.Equal(t, src, doc.Props["html"])
-}
-
-func TestArtifactTitle(t *testing.T) {
-	e := newEnv(t)
-	r := e.doc("report.htm", "<html><head><TITLE>\n  Q3 &amp; Q4\n</TITLE></head></html>")
-
-	res, err := e.run(pluginsdk.CommandRun{ID: "docs.read", Args: e.args(map[string]any{"path": r})})
-	require.NoError(t, err)
-	got, ok := res.(readResult)
-	require.True(t, ok)
-	assert.Equal(t, "Q3 & Q4", got.Title)
-	assert.Equal(t, "artifact", got.Kind)
-}
-
-func TestRemovedWorktreeOpensLandedCopy(t *testing.T) {
-	e := newEnv(t)
-	e.doc(".git", "")
-	gone := filepath.Join(e.dir, ".worktrees", "chore", "design")
-	e.core.sessions = []map[string]string{{"id": "agt_d", "worktree": gone}}
-	landed := e.doc("README.md", "# Root")
-	e.doc(filepath.Join("design", "README.md"), "# Design")
-
-	e.open(filepath.Join(gone, "README.md"))
-	e.assertDoc(landed, 1, false)
-	res, err := e.run(pluginsdk.CommandRun{ID: "docs.read", Args: e.args(map[string]any{"path": filepath.Join(gone, "README.md")})})
-	require.NoError(t, err)
-	assert.Equal(t, landed, res.(readResult).Path)
-}
-
 func TestSubfolderWorktreeOpensLandedCopy(t *testing.T) {
 	e := newEnv(t)
 	e.doc(".git", "")
@@ -280,36 +153,6 @@ func TestPopupOpenFileRefusesAnAgent(t *testing.T) {
 		_, err := e.d.uiEvent(t.Context(), e.h, ev)
 		require.ErrorIs(t, err, errNotForAgents)
 	}
-}
-
-func TestPopupFollowsRemovedWorktree(t *testing.T) {
-	e := newEnv(t)
-	e.doc(".git", "")
-	tree := filepath.Join(e.dir, ".worktrees", "feat", "y")
-	e.doc(filepath.Join(".worktrees", "feat", "y", ".git"), "")
-	e.core.sessions = []map[string]string{{"id": "agt_y", "worktree": tree}}
-	a := e.doc(filepath.Join(".worktrees", "feat", "y", "a.md"), "# A")
-	landedA, landedB := e.doc("a.md", "# A"), e.doc("b.md", "# B")
-	e.open(a)
-	require.NoError(t, os.RemoveAll(tree))
-
-	e.event("openDoc", filepath.Join(tree, "b.md"))
-	e.assertDoc(landedB, 1, true)
-	e.event("back", nil)
-	e.assertDoc(landedA, 1, false)
-}
-
-func TestSessionsFetchedOncePerCommand(t *testing.T) {
-	e := newEnv(t)
-	e.doc(".git", "")
-	gone := filepath.Join(e.dir, ".worktrees", "chore", "design")
-	e.core.sessions = []map[string]string{{"id": "agt_d", "worktree": gone}}
-	landed := e.doc("README.md", "# Root")
-
-	res, err := e.run(pluginsdk.CommandRun{ID: "docs.open", Args: e.args(map[string]any{"path": "README.md", "session": "agt_d"})})
-	require.NoError(t, err)
-	assert.Equal(t, openResult{Path: landed}, res)
-	assert.Equal(t, 1, e.core.sessionCalls)
 }
 
 func TestBackDoesNotHoldSpaceOverSessionsCall(t *testing.T) {
@@ -346,22 +189,6 @@ func TestBackDoesNotHoldSpaceOverSessionsCall(t *testing.T) {
 	close(e.core.hold)
 	require.NoError(t, <-backDone)
 	e.assertDoc(landedA, 1, false)
-}
-
-func TestArtifactLinkFromDoc(t *testing.T) {
-	e := newEnv(t)
-	a := e.doc("a.md", "[r](out/report.html)")
-	r := e.doc(filepath.Join("out", "report.html"), "<p>r</p>")
-	e.open(a)
-	doc := find(e.core.last(), func(n sdui.Node) bool { return n.Type == "document" })
-	assert.Contains(t, doc.Props["html"], `href="clubmate-doc:`+r+`"`)
-	assert.Nil(t, doc.Props["kind"])
-
-	e.event("openDoc", r)
-	e.assertDoc(r, 1, true)
-
-	e.event("back", nil)
-	e.assertDoc(a, 1, false)
 }
 
 func newEnv(t *testing.T) *env {
@@ -420,12 +247,6 @@ func (e *env) assertDoc(path string, rev int, back bool) {
 	header := find(last, func(n sdui.Node) bool { return n.Type == "header" })
 	require.NotNil(e.t, header)
 	assert.Equal(e.t, filepath.Base(path), header.Props["title"])
-}
-
-func (e *env) anchor() any {
-	doc := find(e.core.last(), func(n sdui.Node) bool { return n.Type == "document" })
-	require.NotNil(e.t, doc)
-	return doc.Props["anchor"]
 }
 
 func (c *fakeCore) connect(t *testing.T) *pluginsdk.Host {

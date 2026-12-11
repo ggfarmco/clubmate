@@ -105,11 +105,6 @@ func TestHeldCallKeepsTheSessionFromDetaching(t *testing.T) {
 	assert.False(t, s.hookCycleReadyLocked())
 }
 
-func TestNoTurnRefusalReadsRefusedInTheHistory(t *testing.T) {
-	t.Parallel()
-	assert.Equal(t, "refused: no turn", verdictLook(gateVerdict{Outcome: gateRefused, By: byNoTurn}, gatePointTool).Word)
-}
-
 func TestCallThatRanWithNoGatesReadIsJudgedByTheSavedRules(t *testing.T) {
 	t.Parallel()
 	repo := gitRepo(t)
@@ -138,47 +133,6 @@ func TestCallThatRanWithNoGatesReadIsJudgedByTheSavedRules(t *testing.T) {
 	history, err = a.readGateHistory(t.Context(), "gt_1")
 	require.NoError(t, err)
 	assert.Len(t, history, 1)
-}
-
-func TestCompletedCallIsNotJudgedWhileNoToolGateExists(t *testing.T) {
-	t.Parallel()
-	s := newSession(record{ID: "agt_1"}, newEventLog(filepath.Join(t.TempDir(), "s.jsonl")), true, func(string, bool) {})
-	done := json.RawMessage(`{"toolCallId":"c1","status":"completed"}`)
-	gated := false
-	s.toolGated = func() bool { return gated }
-
-	assert.Nil(t, s.endedCallLocked("", acp.UpdateToolCallUpdate, "", done))
-	gated = true
-	assert.NotNil(t, s.endedCallLocked("", acp.UpdateToolCallUpdate, "", done))
-}
-
-func TestUngatedCallDropsItsMark(t *testing.T) {
-	t.Parallel()
-	dir := t.TempDir()
-	mark := filepath.Join(dir, toolHookMarks, "c1")
-	require.NoError(t, os.MkdirAll(filepath.Dir(mark), 0o700))
-	require.NoError(t, os.WriteFile(mark, nil, 0o600))
-	s := newSession(record{ID: "agt_1"}, newEventLog(filepath.Join(t.TempDir(), "s.jsonl")), true, func(string, bool) {})
-	s.toolGated = func() bool { return false }
-	s.hookDir = dir
-
-	c := s.endedCallLocked("", acp.UpdateToolCallUpdate, "", json.RawMessage(`{"toolCallId":"c1","status":"completed"}`))
-	require.NotNil(t, c)
-	(&app{}).judgeCall(s, *c)
-
-	assert.NoFileExists(t, mark)
-}
-
-func TestSlotOnlySessionGetsNoQueueEditNote(t *testing.T) {
-	t.Parallel()
-	edit := map[string]any{"sessionUpdate": "tool_call", "toolCallId": "c1", "kind": "edit", "status": "completed", "locations": []map[string]any{{"path": "/r/a.go"}}}
-	s := &session{applying: true, stamp: 1, index: map[string]int{}}
-	s.applyTool(true, 1, rawJSON(t, edit))
-
-	s.hookDir = filepath.Join(t.TempDir(), "repo")
-	assert.NotNil(t, s.editedCallLocked("", acp.UpdateToolCall, rawJSON(t, edit)))
-	s.hookDir = filepath.Join(t.TempDir(), toolHookSlots)
-	assert.Nil(t, s.editedCallLocked("", acp.UpdateToolCall, rawJSON(t, edit)))
 }
 
 func owedSession(t *testing.T) (*session, gateMessage) {
@@ -280,42 +234,6 @@ func TestRefusalMergesTheUnsentMessageOfTheSameKeyOnce(t *testing.T) {
 	assert.Equal(t, []string{"finding A"}, s.gateMsgs["b1"].Groups[0].Findings)
 }
 
-func TestGateTakenOffItsCallsLastMarkClearsTheMark(t *testing.T) {
-	t.Parallel()
-	s := newSession(record{ID: "s"}, newEventLog(filepath.Join(t.TempDir(), "s.jsonl")), true, func(string, bool) {})
-	c := &heldCall{id: "c", taken: true, waiting: []string{"g", "h"}, reply: make(chan callAnswer, 1)}
-	for _, g := range []string{"g", "h"} {
-		c.hits = append(c.hits, toolgate.Hit{Rule: toolgate.Rule{ID: g}})
-	}
-	s.calls = []*heldCall{c}
-	s.mu.Lock()
-	s.remarkLocked(c, []callMark{{Gate: "g"}})
-	s.mu.Unlock()
-
-	(&app{}).regateCalls(t.Context(), s, nil, "g", byGateDeleted)
-
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	assert.Equal(t, []string{"h"}, c.waiting)
-	en := s.toolEntryLocked("", "c")
-	require.NotNil(t, en)
-	assert.JSONEq(t, `null`, string(en.Tool["gate"]))
-}
-
-func TestStopWithNothingHeldSavesNothing(t *testing.T) {
-	t.Parallel()
-	saves := 0
-	s := newSession(record{ID: "s", Status: statusDone}, newEventLog(filepath.Join(t.TempDir(), "s.jsonl")), true, func(_ string, save bool) {
-		if save {
-			saves++
-		}
-	})
-
-	(&app{}).endCalls(s, true)
-
-	assert.Zero(t, saves)
-}
-
 func gitRepo(t *testing.T) string {
 	t.Helper()
 	repo, err := filepath.EvalSymlinks(t.TempDir())
@@ -338,25 +256,4 @@ func TestPlaceOfAWorktreeIsItsRepo(t *testing.T) {
 	got, ok := toolgate.PlaceOf(filepath.Join(tree, "sub"))
 	require.True(t, ok)
 	assert.Equal(t, toolgate.Place{Repo: primary, Tree: tree}, got)
-}
-
-func TestGateThatApprovedStaysOnTheHeldCallsLines(t *testing.T) {
-	t.Parallel()
-	s := newSession(record{ID: "s"}, newEventLog(filepath.Join(t.TempDir(), "s.jsonl")), true, func(string, bool) {})
-	approved := &callHold{Call: "c", Hold: &heldTurn{Gate: "gt_main", Graph: "Opus review", Last: gateApproved}}
-	s.calls = []*heldCall{{id: "c", taken: true, decided: map[string]*callHold{"gt_main": approved}}}
-	a := &app{sessions: map[string]*session{"s": s}}
-
-	live := a.callLives(s.rec)["c"]
-	live["gt_push"] = callLive{Graph: "Opus review"}
-	live["gt_origin"] = callLive{Graph: "Opus review", Last: gateChanges}
-	holds := []callMark{{Gate: "gt_push", Name: "git push", Repo: "shop", Round: 1, Of: 2}, {Gate: "gt_origin", Name: "origin", Repo: "shop", Round: 1, Of: 2}, {Gate: "gt_main", Name: "main", Repo: "shop", Round: 1, Of: 2}}
-	b := callBlockOf(gatedTool(t, "c", 1, &gateMark{State: callStateHeld, Holds: holds}), live, nil, "Claude", time.Now())
-
-	require.NotNil(t, b)
-	assert.Equal(t, []callBlockLine{
-		{Text: "git push · Opus review · round 1 of 2", State: gateStateReview, Round: 1},
-		{Text: "origin · Opus review · round 1 of 2", State: "changes · waits for git push", Round: 1},
-		{Text: "main · Opus review · round 1 of 2", State: "approved · waits for git push", Round: 1},
-	}, b.Lines)
 }

@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
@@ -13,8 +12,6 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-
-	"clubmate/internal/testutil"
 )
 
 func TestToolHookDirSkipsGateNodesAndNightsAndFailsClosed(t *testing.T) {
@@ -44,16 +41,6 @@ func TestToolHookReachesSessionsWithASystemPrompt(t *testing.T) {
 	require.NotNil(t, meta.ClaudeCode.Options.Settings.DisableAllHooks)
 	assert.False(t, *meta.ClaudeCode.Options.Settings.DisableAllHooks)
 	assert.Equal(t, map[string]bool{"clubmate-gates@inline": true}, meta.ClaudeCode.Options.Settings.EnabledPlugins)
-}
-
-func TestToolHookKeepsALeanSessionsUserPluginsOff(t *testing.T) {
-	t.Parallel()
-	meta := sessionMeta(record{ID: "agt_1"}, "", selfParts{PluginDir: "/self"}, false, false)
-	leanOptions(&meta.ClaudeCode.Options, []string{"user@m"})
-
-	withToolHook(meta, "/hook")
-
-	assert.Equal(t, map[string]bool{"user@m": false, "clubmate-gates@inline": true}, meta.ClaudeCode.Options.Settings.EnabledPlugins)
 }
 
 func TestToolHookCommandQuotesPaths(t *testing.T) {
@@ -95,23 +82,6 @@ func TestToolHookSweepDropsOldMarksAndUnusedDirs(t *testing.T) {
 	assert.FileExists(t, filepath.Join(marks, "toolu_new"))
 	assert.NoDirExists(t, gone)
 	assert.DirExists(t, a.askAllDir())
-}
-
-func TestUnknownGatesLeaveRepoRulesAsTheyAre(t *testing.T) {
-	t.Parallel()
-	a := &app{stateDir: t.TempDir()}
-	gates := []gateConfig{{ID: "gt_1", Repo: "/gated", Point: gatePointTool, Tool: "Bash", How: "command", Text: "git push"}}
-	require.NoError(t, a.writeToolHooks(gates))
-	rules := filepath.Join(toolHookPath(a.toolHooksRoot(), "/gated"), toolHookRules)
-	before, err := os.ReadFile(rules)
-	require.NoError(t, err)
-
-	require.NoError(t, a.writeToolHooksLocked(nil, false))
-
-	after, err := os.ReadFile(rules)
-	require.NoError(t, err)
-	assert.Equal(t, string(before), string(after))
-	assert.FileExists(t, filepath.Join(a.askAllDir(), toolHookRules))
 }
 
 func TestResumePromptFencesAndCapsTheOutput(t *testing.T) {
@@ -197,46 +167,6 @@ func TestToldOnlyWhenTheMessageIsDelivered(t *testing.T) {
 	assert.NoFileExists(t, filepath.Join(dir, toolHookTold, "toolu_1"))
 }
 
-func TestLongGateMessageGoesToAFile(t *testing.T) {
-	t.Parallel()
-	dir := t.TempDir()
-	m := gateMessage{Groups: []gateFindings{{Head: "head", Findings: []string{strings.Repeat("é", 6000)}}}, Tail: "The next git push goes through the gate again, as round 2.", Call: "toolu_1"}
-
-	require.Equal(t, dir, writeFindings(dir, m))
-
-	raw, err := os.ReadFile(filepath.Join(dir, toolHookFindings, "toolu_1"))
-	require.NoError(t, err)
-	assert.LessOrEqual(t, len(raw), gateTextMax)
-	assert.True(t, utf8.Valid(raw))
-	assert.Contains(t, string(raw), filepath.Join(dir, toolHookMessages, "toolu_1"))
-	assert.True(t, strings.HasSuffix(string(raw), m.Tail))
-	full, err := os.ReadFile(filepath.Join(dir, toolHookMessages, "toolu_1"))
-	require.NoError(t, err)
-	assert.Equal(t, m.text(), string(full))
-}
-
-func TestLongGateMessageIsCutOnceThroughTheHook(t *testing.T) {
-	t.Parallel()
-	dir := t.TempDir()
-	m := gateMessage{Groups: []gateFindings{{Head: "head", Findings: []string{strings.Repeat("x", 12000)}}}, Tail: "The next git push goes through the gate again, as round 2.", Call: "toolu_1"}
-	require.Equal(t, dir, writeFindings(dir, m))
-	cmd := exec.CommandContext(t.Context(), testutil.BuildBinary(t, "clubmate/plugins/agents/toolhook"), "batch", dir)
-	cmd.Stdin = strings.NewReader(`{"tool_calls":[{"tool_use_id":"toolu_1"}]}`)
-
-	out, err := cmd.Output()
-
-	require.NoError(t, err)
-	var got struct {
-		Hook struct {
-			Context string `json:"additionalContext"`
-		} `json:"hookSpecificOutput"`
-	}
-	require.NoError(t, json.Unmarshal(out, &got))
-	assert.True(t, strings.HasSuffix(got.Hook.Context, m.Tail))
-	assert.Contains(t, got.Hook.Context, filepath.Join(dir, toolHookMessages, "toolu_1"))
-	assert.NotContains(t, got.Hook.Context, "batch-toolu_1")
-}
-
 func TestAutoHandoffWaitsWhileACallIsHeld(t *testing.T) {
 	t.Parallel()
 	rec := record{ID: "agt_1", Worktree: t.TempDir()}
@@ -246,38 +176,4 @@ func TestAutoHandoffWaitsWhileACallIsHeld(t *testing.T) {
 	rec.Calls = []*callHold{{Hold: &heldTurn{Gate: "gt_1"}}}
 
 	assert.True(t, a.handoffBlocked(rec, 0, false))
-}
-
-func TestSlotEntryInEveryHookDirWhileOn(t *testing.T) {
-	t.Parallel()
-	a := &app{stateDir: t.TempDir()}
-	a.sessions = map[string]*session{}
-	cfg := defaultSlotConfig(18)
-	cfg.MaxWait = seconds(5 * time.Minute)
-	a.resources.cfg, a.resources.wake = cfg, make(chan struct{})
-	gates := []gateConfig{{ID: "gt_1", Repo: "/gated", Point: gatePointTool, Tool: "Bash", How: "command", Text: "git push"}}
-	pre := func(dir string) []hookMatcher {
-		raw, err := os.ReadFile(filepath.Join(dir, toolHookHooks))
-		require.NoError(t, err)
-		var hooks hooksFile
-		require.NoError(t, json.Unmarshal(raw, &hooks))
-		return hooks.Hooks[toolHookEvent]
-	}
-	gated := toolHookPath(a.toolHooksRoot(), "/gated")
-
-	require.NoError(t, a.writeToolHooks(gates))
-	got := pre(gated)
-	require.Len(t, got, 2)
-	assert.Equal(t, toolHookMatcher, got[0].Matcher)
-	assert.Equal(t, hookMatcher{Matcher: "Bash", Hooks: []hookCommand{{Type: "command", Command: shellQuote(slotCLIBinary()) + " slot hook || true", Timeout: 360}}}, got[1])
-	assert.Len(t, pre(a.askAllDir()), 2)
-	assert.Equal(t, []hookMatcher{got[1]}, pre(a.slotOnlyDir()))
-	assert.NoFileExists(t, filepath.Join(a.slotOnlyDir(), toolHookRules))
-	assert.Equal(t, a.slotOnlyDir(), a.sessionHookDir(t.Context(), record{Night: "tidy"}))
-
-	a.resources.cfg.Enabled = false
-	require.NoError(t, a.writeToolHooks(gates))
-	assert.Len(t, pre(gated), 1)
-	assert.Empty(t, pre(a.slotOnlyDir()))
-	assert.Empty(t, a.sessionHookDir(t.Context(), record{Night: "tidy"}))
 }

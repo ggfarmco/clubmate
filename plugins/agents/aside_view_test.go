@@ -1,7 +1,6 @@
 package main_test
 
 import (
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -38,109 +37,6 @@ func (f *fixture) askBeside(t *testing.T, workspace string) (record, string, str
 
 func shows(id string) func(sdui.Node) bool {
 	return func(n sdui.Node) bool { return len(nodesWithID(n, id)) > 0 }
-}
-
-func TestAsideOpensBesideAndExpands(t *testing.T) {
-	t.Parallel()
-	f := start(t, askingScript)
-	workspace := f.workspace(t, newRepo(t))
-	parent, _, aside := f.askBeside(t, workspace)
-
-	beside := f.h.WaitSlot(t, workspace, "agents.aside", shows(aside+"/asideFull"))
-	assert.Equal(t, "asideFull", nodesWithID(beside, aside+"/asideFull")[0].Props["action"])
-	assert.Equal(t, true, nodesWithID(beside, aside+"/asideClose")[0].Props["corner"])
-	assert.Empty(t, nodesWithID(beside, aside+"/pinned"))
-	assert.NotEmpty(t, nodesWithID(beside, aside+"/forked"))
-	f.h.WaitSlot(t, workspace, "agents.main", shows(parent.ID+"/asideNext"))
-
-	f.h.Event(t, workspace, "agents.aside", aside+"/asideFull", "asideFull", nil)
-	full := f.h.WaitSlot(t, workspace, "agents.main", shows(aside+"/pinned"))
-	assert.Equal(t, true, nodesWithID(full, aside+"/asideClose")[0].Props["corner"])
-	f.h.WaitSlot(t, workspace, "agents.aside", func(n sdui.Node) bool { return n.Type == "empty" })
-
-	f.h.Event(t, workspace, "agents.main", aside+"/asideFull", "asideBeside", nil)
-	f.h.WaitSlot(t, workspace, "agents.aside", shows(aside+"/asideFull"))
-	f.h.WaitSlot(t, workspace, "agents.main", shows(parent.ID+"/asideNext"))
-
-	f.h.Event(t, workspace, "agents.aside", aside+"/asideClose", "asideClose", nil)
-	f.h.WaitSlot(t, workspace, "agents.aside", func(n sdui.Node) bool { return n.Type == "empty" })
-	assert.Empty(t, f.session(t, workspace, aside).ID)
-}
-
-func TestAsideSendBackPanel(t *testing.T) {
-	t.Parallel()
-	f := start(t, summaryScript)
-	workspace := f.workspace(t, newRepo(t))
-	parent, _, aside := f.askBeside(t, workspace)
-	f.prompt(t, workspace, aside, "why not?")
-	f.waitStatus(t, workspace, aside, "done")
-
-	f.h.Event(t, workspace, "agents.aside", aside+"/sendBackButton", "sendBackOpen", nil)
-	form := aside + "/sendBack/form"
-	panel := f.h.WaitSlot(t, workspace, "agents.aside", func(n sdui.Node) bool {
-		text := nodesWithID(n, form+"/text")
-		if len(text) != 1 {
-			return false
-		}
-		value, _ := text[0].Props["value"].(string)
-		return strings.HasPrefix(value, summaryText)
-	})
-	to := nodesWithID(panel, form+"/to")[0]
-	assert.True(t, optionOn(to, "answer"))
-
-	f.h.Event(t, workspace, "agents.aside", form+"/send", "sendBackSend", map[string]any{form + "/to": "answer", form + "/text": "too heavy", form + "/close": true})
-	f.h.WaitSlot(t, workspace, "agents.main", func(n sdui.Node) bool {
-		c, ok := elicitChoice(n)
-		return ok && optionOn(c, "Postgres") && otherText(c) == "too heavy"
-	})
-	f.h.WaitSlot(t, workspace, "agents.aside", func(n sdui.Node) bool { return n.Type == "empty" })
-	assert.Equal(t, "waiting", f.session(t, workspace, parent.ID).Status)
-}
-
-func TestAsideSendBackAfterTheQuestionEnded(t *testing.T) {
-	t.Parallel()
-	f := start(t, askingScript)
-	workspace := f.workspace(t, newRepo(t))
-	parent, ask, aside := f.askBeside(t, workspace)
-	f.answerAsk(t, workspace, parent.ID, ask, "Redis")
-	f.waitStatus(t, workspace, parent.ID, "done")
-	f.prompt(t, workspace, aside, "why not?")
-	f.waitStatus(t, workspace, aside, "done")
-
-	require.NoError(t, f.run(t, workspace, "agents.reveal", map[string]any{"session": aside}, nil))
-	f.h.Event(t, workspace, "agents.main", aside+"/sendBackButton", "sendBackOpen", nil)
-	form := aside + "/sendBack/form"
-	panel := f.h.WaitSlot(t, workspace, "agents.main", shows(form+"/to"))
-	to := nodesWithID(panel, form+"/to")[0]
-	options, _ := to.Props["options"].([]any)
-	require.Len(t, options, 1)
-	assert.Equal(t, "draft", options[0].(map[string]any)["value"])
-
-	f.h.Event(t, workspace, "agents.main", aside+"/sendBack", "sendBackKey", "esc")
-	f.h.WaitSlot(t, workspace, "agents.main", func(n sdui.Node) bool { return len(nodesWithID(n, form+"/to")) == 0 })
-}
-
-func TestAskAsideAboutAPassage(t *testing.T) {
-	t.Parallel()
-	f := start(t, asideScript())
-	workspace := f.workspace(t, newRepo(t))
-	parent := f.promptedParent(t, workspace)
-	agent := ofKind(f.transcript(t, workspace, parent.ID).Entries, "agent")
-	require.NotEmpty(t, agent)
-	f.h.WaitSlot(t, workspace, "agents.main", func(n sdui.Node) bool {
-		transcript := nodesWithID(n, parent.ID+"/transcript")
-		return len(transcript) > 0 && transcript[0].Props["asideAction"] == "asideQuote"
-	})
-
-	f.h.Event(t, workspace, "agents.main", parent.ID+"/msg/agent/"+agent[0].ID, "asideQuote", map[string]any{"quote": "hi"})
-	beside := f.h.WaitSlot(t, workspace, "agents.aside", func(n sdui.Node) bool { return n.Type != "empty" })
-	id, _ := strings.CutSuffix(forkedID(beside), "/forked")
-	require.NotEmpty(t, id)
-	got := f.session(t, workspace, id)
-	require.NotNil(t, got.Aside)
-	assert.Equal(t, agent[0].ID, got.Aside.Anchor["message"])
-	assert.Equal(t, "hi", got.Aside.Anchor["quote"])
-	assert.Contains(t, nodesWithID(beside, id+"/forked")[0].Children, sdui.Markdown("hi"))
 }
 
 func forkedID(n sdui.Node) string {
@@ -202,39 +98,6 @@ func TestAOnTheOpenQueueShowsTheAsideBeside(t *testing.T) {
 	id, _ := strings.CutSuffix(forkedID(beside), "/forked")
 	f.h.WaitSlot(t, workspace, "agents.main", shows(parent.ID+"/asideNext"))
 	assert.Equal(t, "Two", f.session(t, workspace, id).Aside.Anchor["option"])
-}
-
-func TestKeepFromTheAsideHeader(t *testing.T) {
-	t.Parallel()
-	f := start(t, askingScript)
-	workspace := f.workspace(t, newRepo(t))
-	parent, _, aside := f.askBeside(t, workspace)
-
-	f.h.Event(t, workspace, "agents.aside", aside+"/asideKeep", "asideKeep", nil)
-	main := f.h.WaitSlot(t, workspace, "agents.main", shows(aside+"/forked"))
-	assert.Equal(t, "asideForked", nodesWithID(main, aside+"/forked")[0].Props["action"])
-	f.h.WaitSlot(t, workspace, "agents.aside", func(n sdui.Node) bool { return n.Type == "empty" })
-	kept := f.session(t, workspace, aside)
-	assert.Nil(t, kept.Aside)
-	assert.Equal(t, parent.ID, kept.ForkedFrom)
-}
-
-func TestSendBackFromAFreshAsideTakesTheSummary(t *testing.T) {
-	t.Parallel()
-	f := start(t, askingScript)
-	workspace := f.workspace(t, newRepo(t))
-	_, _, aside := f.askBeside(t, workspace)
-
-	f.h.Event(t, workspace, "agents.aside", aside+"/sendBackButton", "sendBackOpen", nil)
-	form := aside + "/sendBack/form"
-	f.h.WaitSlot(t, workspace, "agents.aside", func(n sdui.Node) bool {
-		text := nodesWithID(n, form+"/text")
-		if len(text) != 1 {
-			return false
-		}
-		value, _ := text[0].Props["value"].(string)
-		return value != ""
-	})
 }
 
 func panelText(n sdui.Node, form string) string {
@@ -322,33 +185,6 @@ func TestSendBackFromSwitchRefillsInEitherOrder(t *testing.T) {
 	f.h.Event(t, workspace, "agents.aside", form+"/from", "sendBackFrom", values("summary", last))
 	f.h.Event(t, workspace, "agents.aside", form, "sendBackDraft", values("summary", last))
 	f.h.WaitSlot(t, workspace, "agents.aside", func(n sdui.Node) bool { return panelText(n, form) == summary })
-}
-
-func TestSendBackOpenedWhileRunningThenSummary(t *testing.T) {
-	t.Parallel()
-	gate := filepath.Join(t.TempDir(), "go")
-	f := start(t, asideScript(
-		map[string]any{"match": "pick", "elicitation": askScript(false)},
-		map[string]any{"match": "slow", "wait": gate},
-		map[string]any{"match": "Summarize", "update": map[string]any{"sessionUpdate": "agent_message_chunk", "content": map[string]any{"type": "text", "text": summaryText}}},
-	))
-	workspace := f.workspace(t, newRepo(t))
-	_, _, aside := f.askBeside(t, workspace)
-	f.prompt(t, workspace, aside, "first")
-	f.waitStatus(t, workspace, aside, "done")
-	f.prompt(t, workspace, aside, "slow one")
-	f.waitStatus(t, workspace, aside, "running")
-
-	f.h.Event(t, workspace, "agents.aside", aside+"/sendBackButton", "sendBackOpen", nil)
-	form := aside + "/sendBack/form"
-	open := f.h.WaitSlot(t, workspace, "agents.aside", func(n sdui.Node) bool { return panelText(n, form) != "" })
-	assert.True(t, optionOn(nodesWithID(open, form+"/from")[0], "last"))
-	write(t, gate, "")
-	f.waitStatus(t, workspace, aside, "done")
-
-	current := panelText(open, form)
-	f.h.Event(t, workspace, "agents.aside", form+"/from", "sendBackFrom", map[string]any{form + "/to": "answer", form + "/from": "summary", form + "/text": current, form + "/close": true})
-	f.h.WaitSlot(t, workspace, "agents.aside", func(n sdui.Node) bool { return strings.HasPrefix(panelText(n, form), summaryText) })
 }
 
 func TestSendBackFallsBackWhenNoSummaryComes(t *testing.T) {

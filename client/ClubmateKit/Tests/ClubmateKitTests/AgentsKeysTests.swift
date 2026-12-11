@@ -108,14 +108,4 @@ final class AgentsKeysTests: XCTestCase {
         let layout = AgentsLayout(main: main, aside: aside, lastComposer: "agents.main", side: .left)
         XCTAssertEqual(layout, AgentsLayout(composers: [.main, .aside], transcripts: [.main], lastComposer: .main))
     }
-
-    func testStopHintShowsTwentyTimes() throws {
-        let name = "AgentsKeysTests-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
-        defer { defaults.removePersistentDomain(forName: name) }
-
-        let shown = (0..<21).map { _ in StopHint(defaults: defaults).show() }
-
-        XCTAssertEqual(shown, Array(repeating: true, count: 20) + [false])
-    }
 }

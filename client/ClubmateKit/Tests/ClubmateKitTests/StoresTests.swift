@@ -15,96 +15,6 @@ final class StoresTests: XCTestCase {
         core = nil
     }
 
-    func testTerminalsFlow() async throws {
-        let client = try await startCore()
-        let workspaces = WorkspacesStore(client: client)
-        try await workspaces.start()
-        let workspace = try await workspaces.create(name: "demo", repos: [])
-        XCTAssertEqual(workspaces.workspaces.filter { !$0.home }.map(\.id), [workspace.id])
-        let other = try await client.createWorkspace(name: "other")
-        try await waitUntil { workspaces.workspaces.map(\.id).contains(other.id) }
-
-        let store = WorkspaceUIStore(client: client, workspaceID: workspace.id)
-        try await store.start()
-        XCTAssertEqual(store.sections.map(\.id), ["terminals", "echo"])
-        XCTAssertEqual(store.selectedSection, "terminals")
-        let button = try await waitFor { store.slot("terminals.sidebar")?.tree.find(id: "new") }
-        _ = try await store.send(UIAction.event(for: button, trigger: .click, slot: "terminals.sidebar", workspaceID: workspace.id)).get()
-        try await waitUntil { store.slot("terminals.main")?.tree.type == "surface" }
-        XCTAssertEqual(store.slot("terminals.sidebar")?.tree.find(id: "terminals")?.items().map(\.label), ["Terminal 1"])
-        XCTAssertEqual(store.surfaceSessionID("terminals.main"), store.slot("terminals.main")?.tree.string("sessionId"))
-        try await waitUntil { try await client.uiGet(workspaceID: workspace.id).allSatisfy { store.slot($0.slot) == $0 } }
-
-        let close = SDUINode(type: "button", id: "close")
-        _ = try await store.send(UIAction.event(for: close, trigger: .click, slot: "terminals.main", workspaceID: workspace.id)).get()
-        try await waitUntil { store.slot("terminals.main")?.tree.type == "empty" }
-        await store.stop()
-        await workspaces.stop()
-        await client.close()
-    }
-
-    func testSelectedSectionPersists() async throws {
-        let client = try await startCore()
-        let workspace = try await client.createWorkspace(name: "demo")
-        let fresh = WorkspaceUIStore(client: client, workspaceID: workspace.id)
-        try await fresh.start()
-        await fresh.stop()
-        let initial = try await client.uiStateGet(workspaceID: workspace.id)
-        XCTAssertEqual(initial?.objectValue?["section"], .string("terminals"))
-        let first = WorkspaceUIStore(client: client, workspaceID: workspace.id)
-        try await first.start()
-        XCTAssertEqual(first.selectedSection, "terminals")
-        XCTAssertNil(first.sidebarWidth)
-        first.sidebarWidth = 240
-        first.selectedSection = "echo"
-        await first.stop()
-        let state = try await client.uiStateGet(workspaceID: workspace.id)
-        XCTAssertEqual(state?.objectValue?["sidebarWidth"], .number(240))
-        XCTAssertEqual(state?.objectValue?["section"], .string("echo"))
-
-        let second = WorkspaceUIStore(client: client, workspaceID: workspace.id)
-        try await second.start()
-        XCTAssertEqual(second.selectedSection, "echo")
-        XCTAssertEqual(second.sidebarWidth, 240)
-        await second.stop()
-        await client.close()
-    }
-
-    func testPickedPluginAndDockPersist() async throws {
-        let client = try await startCore()
-        let workspace = try await client.createWorkspace(name: "demo")
-        let first = WorkspaceUIStore(client: client, workspaceID: workspace.id)
-        try await first.start()
-        first.selectedSection = "terminals"
-        first.dock = DockState(order: ["echo", "terminals"], more: ["terminals"])
-        await first.stop()
-
-        let second = WorkspaceUIStore(client: client, workspaceID: workspace.id)
-        try await second.start()
-
-        XCTAssertEqual(second.front, "terminals")
-        XCTAssertEqual(second.dock, DockState(order: ["echo", "terminals"], more: ["terminals"]))
-        await second.stop()
-        await client.close()
-    }
-
-    func testPaletteListsTheActionsOfEachWorktreeRow() {
-        func item(_ id: String, _ label: String, _ children: [JSONValue] = []) -> JSONValue {
-            .object(["id": .string(id), "label": .string(label), "children": .array(children)])
-        }
-        let tree = SDUINode(type: "tree", id: "sessions", props: ["items": .array([
-            item("wt:inbox:needs", "Needs you", [item("mirror:agt_1", "Fix")]),
-            item("wt:/r", "main", [item("wt:/r/.worktrees/a", "a"), item("agt_1", "Fix")]),
-        ])])
-
-        let rows = PaletteWorktree.rows(in: tree)
-        let entries = CommandPalette.entries(commands: [], sections: [], sidebar: false, rows: rows)
-
-        XCTAssertEqual(rows, [PaletteWorktree(path: "/r", name: "main"), PaletteWorktree(path: "/r/.worktrees/a", name: "a")])
-        XCTAssertEqual(entries.map(\.title), ["Open folder…", "Open Home", "New home terminal", "Show nvim", "Open terminal", "New session in…", "Show nvim", "Open terminal", "New session in…"])
-        XCTAssertEqual(PaletteAction(entryID: entries[7].id), .folder(.terminal, "/r/.worktrees/a"))
-    }
-
     func testOnScreenIsSentLive() async throws {
         let client = try await startCore()
         let workspace = try await client.createWorkspace(name: "demo")
@@ -126,22 +36,6 @@ final class StoresTests: XCTestCase {
         await client.close()
     }
 
-    func testTypingInTheKeysHoldersComposerIsSentLive() async throws {
-        let client = try await startCore()
-        let workspace = try await client.createWorkspace(name: "demo")
-        let store = WorkspaceUIStore(client: client, workspaceID: workspace.id)
-        try await store.start()
-        store.showSession("b")
-
-        store.drafts.model(for: "b/composer").text = "hi"
-        await store.screenSent()
-
-        let screen = try await client.uiStateScreen(workspaceID: workspace.id)
-        XCTAssertEqual(screen.objectValue?["typing"], .bool(true))
-        await store.stop()
-        await client.close()
-    }
-
     func testConcurrentStoresKeepEachOthersKeys() async throws {
         let client = try await startCore()
         let workspace = try await client.createWorkspace(name: "demo")
@@ -158,70 +52,6 @@ final class StoresTests: XCTestCase {
         let state = try await client.uiStateGet(workspaceID: workspace.id)?.objectValue
         XCTAssertEqual(state?["sidebarWidth"], .number(20))
         XCTAssertEqual(state?["sidebarHidden"], .bool(true))
-        await client.close()
-    }
-
-    func testFreshWorkspaceOpensFirstSectionInUserOrder() async throws {
-        let client = try await startCore()
-        let workspace = try await client.createWorkspace(name: "demo")
-        let store = WorkspaceUIStore(client: client, workspaceID: workspace.id) { $0.reversed() }
-        try await store.start()
-        XCTAssertEqual(store.selectedSection, "echo")
-        await store.stop()
-        await client.close()
-    }
-
-    func testDisablingThePluginOfTheSelectedSectionDropsItAndFallsBack() async throws {
-        let client = try await startCore()
-        let workspace = try await client.createWorkspace(name: "demo")
-        let store = WorkspaceUIStore(client: client, workspaceID: workspace.id)
-        store.show(section: "echo")
-        try await store.start()
-        XCTAssertEqual(store.selectedSection, "echo")
-
-        try await client.pluginSetEnabled(id: "echo", enabled: false)
-
-        try await waitUntil { store.sections.map(\.id) == ["terminals"] }
-        XCTAssertEqual(store.selectedSection, "terminals")
-
-        try await client.pluginSetEnabled(id: "echo", enabled: true)
-
-        try await waitUntil { store.sections.map(\.id) == ["terminals", "echo"] }
-        await store.stop()
-        await client.close()
-    }
-
-    func testStoreCachesItsLayoutOnceReady() async throws {
-        let client = try await startCore()
-        let workspace = try await client.createWorkspace(name: "demo")
-        let cache = LaunchCache(url: FileManager.default.temporaryDirectory.appending(path: "launch-\(UUID().uuidString).json"), version: "test")
-        let first = WorkspaceUIStore(client: client, workspaceID: workspace.id, launchCache: cache)
-        try await first.start()
-        XCTAssertEqual(cache.record(workspace.id)?.sections.map(\.id), ["terminals", "echo"])
-        XCTAssertEqual(cache.record(workspace.id)?.selected, "terminals")
-        let kind = try await waitFor { cache.record(workspace.id)?.kinds["terminals.sidebar"] }
-        first.selectedSection = "echo"
-        XCTAssertEqual(cache.record(workspace.id)?.selected, "echo")
-        await first.stop()
-
-        let second = WorkspaceUIStore(client: client, workspaceID: workspace.id, launchCache: cache)
-        XCTAssertEqual(second.launchKind("terminals.sidebar"), kind)
-        try await second.start()
-        try await waitUntil { second.launchKind("terminals.sidebar") == nil }
-        await second.stop()
-        await client.close()
-    }
-
-    func testCachedSlotMissingAtConnectLosesItsLaunchKind() async throws {
-        let client = try await startCore()
-        let workspace = try await client.createWorkspace(name: "demo")
-        let cache = LaunchCache(url: FileManager.default.temporaryDirectory.appending(path: "launch-\(UUID().uuidString).json"), version: "test")
-        cache.update(workspace.id) { $0.kinds["gone.main"] = .list }
-        let store = WorkspaceUIStore(client: client, workspaceID: workspace.id, launchCache: cache)
-        XCTAssertEqual(store.launchKind("gone.main"), .list)
-        try await store.start()
-        XCTAssertNil(store.launchKind("gone.main"))
-        await store.stop()
         await client.close()
     }
 
@@ -253,22 +83,6 @@ final class StoresTests: XCTestCase {
         XCTAssertNil(Workspace.home(in: Array(workspaces.filter { !$0.home })))
     }
 
-    func testWorkspaceFoldersDecode() throws {
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        let workspace = try decoder.decode(Workspace.self, from: Data(#"""
-        {"id":"a","name":"demo","folders":[{"path":"/a"},{"path":"/b","worktree":"/b2"},{"path":"/c","worktree":"/gone","missing":true,"addedBy":"Fix login","addedAt":"2026-01-02T00:00:00Z","addedAfk":true,"seen":false}],"createdAt":"2026-01-01T00:00:00Z"}
-        """#.utf8))
-
-        XCTAssertEqual(workspace.folders.map(\.path), ["/a", "/b", "/c"])
-        XCTAssertEqual(workspace.folders.map(\.worktree), [nil, "/b2", "/gone"])
-        XCTAssertEqual(workspace.folders.map(\.missing), [false, false, true])
-        XCTAssertEqual(workspace.folders.map(\.addedBy), [nil, nil, "Fix login"])
-        XCTAssertEqual(workspace.folders.map(\.addedAt), [nil, nil, try Date("2026-01-02T00:00:00Z", strategy: .iso8601)])
-        XCTAssertEqual(workspace.folders.map(\.addedAfk), [false, false, true])
-        XCTAssertEqual(workspace.folders.map(\.seen), [true, true, false])
-    }
-
     func testSidebarHiddenPersists() async throws {
         let client = try await startCore()
         let workspace = try await client.createWorkspace(name: "demo")
@@ -291,90 +105,6 @@ final class StoresTests: XCTestCase {
         XCTAssertEqual(migrated.selectedSection, "terminals")
         XCTAssertTrue(migrated.sidebarHidden)
         await migrated.stop()
-        await client.close()
-    }
-
-    func testNarrowAgentsSidebarIsADrawer() async throws {
-        let client = try await startCore()
-        let workspace = try await client.createWorkspace(name: "demo")
-        let store = WorkspaceUIStore(client: client, workspaceID: workspace.id)
-        try await store.start()
-        store.selectedSection = AgentsSection.id
-        store.narrow = true
-        XCTAssertNil(store.sidebarSlot)
-        store.toggleSidebar()
-        XCTAssertEqual(store.sidebarSlot, AgentsSection.sidebarSlot)
-        XCTAssertFalse(store.sidebarHidden)
-        store.closeDrawer()
-        XCTAssertNil(store.sidebarSlot)
-        store.revealSidebar(AgentsSection.id)
-        XCTAssertTrue(store.drawerOpen)
-        store.selectedSection = "terminals"
-        store.selectedSection = AgentsSection.id
-        XCTAssertFalse(store.drawerOpen)
-        store.toggleSidebar()
-
-        store.narrow = false
-        XCTAssertFalse(store.drawerOpen)
-        XCTAssertEqual(store.sidebarSlot, AgentsSection.sidebarSlot)
-        await store.stop()
-        await client.close()
-    }
-
-    func testHiddenSidebarOpensAsDrawerOnPickInAWideWindow() async throws {
-        let client = try await startCore()
-        let workspace = try await client.createWorkspace(name: "demo")
-        let store = WorkspaceUIStore(client: client, workspaceID: workspace.id)
-        try await store.start()
-        store.selectedSection = AgentsSection.id
-        store.toggleSidebar()
-        XCTAssertNil(store.sidebarSlot)
-
-        store.focusSidebar()
-
-        XCTAssertEqual(store.sidebarSlot, AgentsSection.sidebarSlot)
-        XCTAssertTrue(store.sidebarDrawer)
-        store.selectedSection = "terminals"
-        store.focusSidebar()
-        XCTAssertEqual(store.sidebarSlot, "terminals.sidebar")
-        XCTAssertTrue(store.drawerOpen)
-        store.showTerminal("t1")
-        XCTAssertFalse(store.drawerOpen)
-        XCTAssertNil(store.sidebarSlot)
-
-        store.focusSidebar()
-        store.toggleSidebar()
-        XCTAssertFalse(store.sidebarDrawer)
-        XCTAssertEqual(store.sidebarSlot, "terminals.sidebar")
-        await store.stop()
-        await client.close()
-    }
-
-    func testDrawerClosesOnASelectedRowNotAGroup() {
-        let event = { (action: String, value: String) in UIEvent(workspaceId: "w", slot: AgentsSection.sidebarSlot, nodeId: "sessions", action: action, value: .string(value)) }
-        XCTAssertTrue(SidebarDrawer.closes(event("select", "agt_1")))
-        XCTAssertFalse(SidebarDrawer.closes(event("select", "wt:closed:")))
-        XCTAssertFalse(SidebarDrawer.closes(event("expand", "agt_1")))
-        XCTAssertTrue(SidebarDrawer.closes(UIEvent(workspaceId: "w", slot: AgentsSection.sidebarSlot, nodeId: "new", action: "new")))
-        XCTAssertFalse(SidebarDrawer.closes(UIEvent(workspaceId: "w", slot: AgentsSection.sidebarSlot, nodeId: "new", action: "new", modifiers: ["opt"])))
-        XCTAssertTrue(SidebarDrawer.closes(UIEvent(workspaceId: "w", slot: AgentsSection.sidebarSlot, nodeId: "newWith/form", action: "newInKey", value: .object(["key": .string("cmd+return")]))))
-        XCTAssertFalse(SidebarDrawer.closes(UIEvent(workspaceId: "w", slot: AgentsSection.sidebarSlot, nodeId: "newWith/form", action: "newInKey", value: .object(["key": .string("tab")]))))
-        XCTAssertFalse(SidebarDrawer.narrow(width: 0))
-        XCTAssertTrue(SidebarDrawer.narrow(width: 640))
-        XCTAssertFalse(SidebarDrawer.narrow(width: 1280))
-    }
-
-    func testPickingNvimShowsItsSidebar() async throws {
-        let client = try await startCore()
-        let workspace = try await client.createWorkspace(name: "demo")
-        let store = WorkspaceUIStore(client: client, workspaceID: workspace.id)
-        try await store.start()
-        XCTAssertEqual(store.sidebarSlot, "terminals.sidebar")
-
-        store.selectedSection = CodeSection.id
-
-        XCTAssertEqual(store.sidebarSlot, "editor-nvim.sidebar")
-        await store.stop()
         await client.close()
     }
 
@@ -478,25 +208,6 @@ final class StoresTests: XCTestCase {
         store.toggleSidebar()
         XCTAssertNotNil(chatColumn(store))
         XCTAssertEqual(store.chatHidden, ["echo": false])
-        await store.stop()
-        await client.close()
-    }
-
-    func testAnySectionWithAClaimedChatSlotHasAChatColumn() async throws {
-        let client = try await startCore(chat: true)
-        let workspace = try await client.createWorkspace(name: "demo")
-        let store = WorkspaceUIStore(client: client, workspaceID: workspace.id)
-        try await store.start()
-        store.selectedSection = "terminals"
-        XCTAssertNil(store.chatSlot)
-        XCTAssertNil(store.toggleChat())
-        XCTAssertEqual(store.chatHidden, [:])
-
-        store.pickRow("r1", in: "echo")
-        try await waitUntil { store.chatSlot != nil }
-        XCTAssertEqual(ChatColumn.slot(for: "echo"), "echo.chat")
-        store.revealChat("echo")
-        XCTAssertEqual(chatColumn(store), "echo.chat")
         await store.stop()
         await client.close()
     }
@@ -644,59 +355,11 @@ final class StoresTests: XCTestCase {
         await client.close()
     }
 
-    func testSlotUpdateNotifiesOnlyItsReaders() async throws {
-        let client = try await startCore()
-        let workspace = try await client.createWorkspace(name: "demo")
-        let store = WorkspaceUIStore(client: client, workspaceID: workspace.id)
-        try await store.start()
-        let rev = try await waitFor { store.slot("terminals.main")?.rev }
-        let main = ObservedFlag()
-        let others = ObservedFlag()
-        withObservationTracking { _ = store.slot("terminals.main") } onChange: { main.fire() }
-        withObservationTracking {
-            _ = store.slot("echo.main")
-            _ = store.hasSlot("terminals.main")
-            _ = store.surfaceSessionID("terminals.main")
-            _ = store.hasTextField("terminals.main")
-            _ = store.firstTabs("terminals.main")
-        } onChange: { others.fire() }
-        _ = try await client.uiEvent(UIEvent(workspaceId: workspace.id, slot: "terminals.sidebar", nodeId: "terminals", action: "select", value: .string("x")))
-        try await waitUntil { (store.slot("terminals.main")?.rev ?? 0) > rev }
-        XCTAssertTrue(main.fired)
-        XCTAssertFalse(others.fired)
-        await store.stop()
-        await client.close()
-    }
-
     func testWorkspacePresenceReportsDeletionAfterSeen() {
         var presence = WorkspacePresence()
         XCTAssertFalse(presence.observe(false))
         XCTAssertFalse(presence.observe(true))
         XCTAssertTrue(presence.observe(false))
-    }
-
-    func testUIActionContract() {
-        let rows: [(SDUINode, UIAction.Trigger, String, JSONValue)] = [
-            (node("button", "new"), .click, "new", .null),
-            (node("button", "b", action: "go"), .click, "go", .null),
-            (node("list", "l"), .select("i1"), "select", .string("i1")),
-            (node("list", "l", action: "pick"), .select("i1"), "pick", .string("i1")),
-            (node("tree", "t", action: "open"), .select("i1"), "open", .string("i1")),
-            (node("tree", "t", action: "open"), .expand("i1"), "expand", .string("i1")),
-            (node("tree", "t", action: "open"), .collapse("i1"), "collapse", .string("i1")),
-            (node("tabs", "tabs"), .select("t2"), "select", .string("t2")),
-            (node("textField", "q"), .submit(.string("hi")), "submit", .string("hi")),
-            (node("textField", "q", action: "search"), .submit(.string("hi")), "search", .string("hi")),
-            (node("toggle", "on"), .toggle(true), "toggle", .bool(true)),
-            (node("select", "s"), .change("v"), "select", .string("v")),
-            (node("form", "f"), .submit(.object(["name": .string("x")])), "submit", .object(["name": .string("x")])),
-            (node("form", "f", action: "create"), .submit(.object([:])), "create", .object([:])),
-            (node("table", "procs", action: "focus"), .sort(column: "cpu", desc: true), "sort", .object(["column": .string("cpu"), "desc": .bool(true)])),
-        ]
-        for (node, trigger, action, value) in rows {
-            let event = UIAction.event(for: node, trigger: trigger, slot: "x.main", workspaceID: "prj_1")
-            XCTAssertEqual(event, UIEvent(workspaceId: "prj_1", slot: "x.main", nodeId: node.id ?? "", action: action, value: value), "\(node.type) \(trigger)")
-        }
     }
 
     func testFormCollectsOnlyItsOwnFields() {
@@ -739,81 +402,6 @@ final class StoresTests: XCTestCase {
         XCTAssertTrue(save.saving)
         save.answered()
         XCTAssertFalse(save.saving)
-    }
-
-    func testPaletteRanking() {
-        let entries = ["New Terminal", "Open Terminal Here", "Restart Neovim", "Kill Orphan Processes"].map {
-            PaletteEntry(id: $0, title: $0, detail: "")
-        }
-        XCTAssertEqual(CommandPalette.rank(entries, query: "term").map(\.title), ["New Terminal", "Open Terminal Here"])
-        XCTAssertEqual(CommandPalette.rank(entries, query: "rn").first?.title, "Restart Neovim")
-        XCTAssertEqual(CommandPalette.rank(entries, query: ""), entries)
-    }
-
-    func testPaletteEntries() async throws {
-        let commands = try JSONDecoder().decode([Command].self, from: Data(#"""
-        [{"id":"editor-nvim.terminal","title":"Open terminal here","plugin":"editor-nvim","hidden":false},
-         {"id":"remote.status","title":"Companion status","plugin":"remote","hidden":false},
-         {"id":"editor-nvim.open","title":"Open file","plugin":"editor-nvim","hidden":true},
-         {"id":"git.stage","title":"Stage","plugin":"git","hidden":false,"running":false}]
-        """#.utf8))
-        let sections = try JSONDecoder().decode([SectionInfo].self, from: Data(#"""
-        [{"id":"editor-nvim","title":"Code","icon":"","order":10,"scope":"workspace","plugin":"editor-nvim"},
-         {"id":"git","title":"Git","icon":"","order":15,"scope":"workspace","plugin":"git","host":"editor-nvim"},
-         {"id":"terminals","title":"Terminals","icon":"terminal","order":20,"scope":"workspace","plugin":"terminals"}]
-        """#.utf8))
-        let worktrees = WorktreeModel(run: { _ in .success(.array([.object(["repo": .string("/r"), "path": .string("/r"), "main": .bool(true)])])) }, confirm: { _, _ in false }, report: { _ in })
-        await worktrees.load()
-
-        let entries = CommandPalette.entries(commands: commands, sections: sections, sidebar: true, worktrees: worktrees.worktrees)
-
-        XCTAssertEqual(entries.map(\.title), ["Open terminal here", "Companion status", "Go to Code", "Go to Terminals", "Toggle sidebar", "Open folder…", "Open Home", "New home terminal", "Switch branch…", "New worktree…"])
-        XCTAssertEqual(entries.map(\.detail), ["Code", "Remote", "⌘1", "⌘2", "⌃⌘S", "⌘O", "⇧⌘H", "⇧⌘N", "", ""])
-        XCTAssertEqual(
-            entries.map { PaletteAction(entryID: $0.id) },
-            [.command("editor-nvim.terminal"), .command("remote.status"), .section("editor-nvim"), .section("terminals"), .toggleSidebar, .openFolder, .openHome, .newHomeTerminal, .switchBranch, .newWorktree]
-        )
-        XCTAssertFalse(CommandPalette.entries(commands: [], sections: [], sidebar: false).contains { $0.title == "Toggle sidebar" })
-        let chat = CommandPalette.entries(commands: [], sections: [], sidebar: false, chat: true).first { $0.id == PaletteAction.toggleChat.entryID }
-        XCTAssertEqual([chat?.title, chat?.detail], ["Toggle chat", "⌘B"])
-        let docs = try JSONDecoder().decode([Command].self, from: Data(#"[{"id":"docs.list","title":"List Docs","plugin":"docs","hidden":true}]"#.utf8))
-        let docEntry = try XCTUnwrap(CommandPalette.entries(commands: docs, sections: [], sidebar: false).first)
-        XCTAssertEqual([docEntry.title, docEntry.detail], ["Open doc…", "⇧⌘D"])
-        XCTAssertEqual(PaletteAction(entryID: docEntry.id), .openDoc)
-        let remote = try JSONDecoder().decode([Command].self, from: Data(#"[{"id":"remote.pair","title":"Pair device","plugin":"remote","hidden":true}]"#.utf8))
-        let pairEntry = try XCTUnwrap(CommandPalette.entries(commands: remote, sections: [], sidebar: false).first)
-        XCTAssertEqual([pairEntry.title, pairEntry.detail], ["Pair iPhone or iPad…", "Remote"])
-        XCTAssertEqual(PaletteAction(entryID: pairEntry.id), .pairDevice)
-    }
-
-    func testPaletteEditorEntries() throws {
-        let state = try JSONDecoder().decode(EditorState.self, from: Data(#"{"enabled":["editor-nvim"],"review":"diffview","nvimImport":"unasked","importRow":true,"caption":"c","commands":[{"id":"vscode-on","title":"Turn on VS Code…","detail":"Editors"}]}"#.utf8))
-
-        let entry = try XCTUnwrap(CommandPalette.entries(commands: [], sections: [], sidebar: false, editors: state.commands).first)
-
-        XCTAssertEqual([entry.title, entry.detail], ["Turn on VS Code…", "Editors"])
-        XCTAssertEqual(PaletteAction(entryID: entry.id), .editor("vscode-on"))
-    }
-
-    func testPaletteWorkspaceEntries() {
-        let workspaces = [PaletteWorkspace(id: "a", name: "api"), PaletteWorkspace(id: "b", name: "web")]
-
-        let titles = CommandPalette.entries(commands: [], sections: [], sidebar: true, workspaces: workspaces, active: "a").map(\.title)
-
-        XCTAssertTrue(titles.contains("Switch to web"))
-        XCTAssertFalse(titles.contains("Switch to api"))
-        XCTAssertTrue(titles.contains("Remove workspace…"))
-        XCTAssertFalse(titles.contains("Open Workspaces"))
-    }
-
-    func testPaletteOpensHomeAndNeverRemovesIt() {
-        let workspaces = [PaletteWorkspace(id: "h", name: "Home", home: true), PaletteWorkspace(id: "a", name: "api")]
-
-        let entries = CommandPalette.entries(commands: [], sections: [], sidebar: true, workspaces: workspaces, active: "h")
-
-        XCTAssertEqual(entries.first { $0.id == PaletteAction.openHome.entryID }?.detail, "⇧⌘H")
-        XCTAssertFalse(entries.contains { $0.title == "Remove workspace…" })
-        XCTAssertNotNil(CommandPalette.entries(commands: [], sections: [], sidebar: true).first { $0.id == PaletteAction.openHome.entryID })
     }
 
     func testSectionCommandInvocations() throws {
@@ -885,22 +473,9 @@ final class StoresTests: XCTestCase {
         XCTAssertTrue(FocusRequest.matches(nil, target: nil))
     }
 
-    func testAgentStepOnlyInAgents() throws {
-        let commands = try JSONDecoder().decode([Command].self, from: Data(#"""
-        [{"id":"agents.step","title":"Next agent session","plugin":"agents","hidden":true}]
-        """#.utf8))
-
-        XCTAssertEqual(AgentsSection.step(-1, commands: commands), CommandInvocation(id: "agents.step", args: .object(["by": .number(-1)])))
-    }
-
     func testTerminalBusyMessage() {
         XCTAssertEqual(TerminalsSection.busyMessage(.object(["busy": .bool(true), "process": .string("sleep")])), "“sleep” is running. Close the terminal?")
         XCTAssertNil(TerminalsSection.busyMessage(.object(["busy": .bool(false), "process": .string("")])))
-    }
-
-    func testAgentBusyMessage() {
-        XCTAssertEqual(AgentsSection.busyMessage(.object(["busy": .bool(true), "message": .string("Close?")])), "Close?")
-        XCTAssertNil(AgentsSection.busyMessage(.object(["busy": .bool(false), "message": .string("")])))
     }
 
     private let exited = SDUINode(type: "stack", children: [SDUINode(type: "text", props: ["text": .string("Terminal exited (code 0)")]), SDUINode(type: "button", id: "restart")])

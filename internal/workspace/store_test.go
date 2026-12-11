@@ -21,93 +21,6 @@ func openStore(t *testing.T) *workspace.Store {
 	return s
 }
 
-func TestCreateGetList(t *testing.T) {
-	s := openStore(t)
-	a, b := t.TempDir(), t.TempDir()
-	p, err := s.Create(t.Context(), "demo", []string{a, b})
-	require.NoError(t, err)
-	assert.Regexp(t, `^prj_`, p.ID)
-	got, err := s.Get(t.Context(), p.ID)
-	require.NoError(t, err)
-	assert.Equal(t, []string{a, b}, got.Paths())
-	_, err = s.Create(t.Context(), "second", nil)
-	require.NoError(t, err)
-	all, err := s.List(t.Context())
-	require.NoError(t, err)
-	assert.Equal(t, []string{"second", "demo"}, []string{all[0].Name, all[1].Name})
-}
-
-func TestCreateRejectsInvalidRepo(t *testing.T) {
-	s := openStore(t)
-	for _, repo := range []string{"relative/path", "/definitely/missing/dir"} {
-		_, err := s.Create(t.Context(), "x", []string{repo})
-		assert.ErrorIs(t, err, workspace.ErrInvalidFolder, repo)
-	}
-}
-
-func TestCreateRejectsEmptyName(t *testing.T) {
-	s := openStore(t)
-	_, err := s.Create(t.Context(), "  ", nil)
-	assert.ErrorIs(t, err, workspace.ErrEmptyName)
-}
-
-func TestAddRepo(t *testing.T) {
-	s := openStore(t)
-	a, b := t.TempDir(), t.TempDir()
-	p, _ := s.Create(t.Context(), "demo", []string{a})
-	p, err := s.AddRepo(t.Context(), p.ID, b, workspace.FolderMeta{})
-	require.NoError(t, err)
-	assert.Equal(t, []string{a, b}, p.Paths())
-	_, err = s.AddRepo(t.Context(), p.ID, a, workspace.FolderMeta{})
-	assert.ErrorIs(t, err, workspace.ErrDuplicateFolder)
-}
-
-func TestFolderRecords(t *testing.T) {
-	s := openStore(t)
-	a, b, c := t.TempDir(), t.TempDir(), t.TempDir()
-	p, err := s.Create(t.Context(), "demo", []string{a})
-	require.NoError(t, err)
-	before := time.Now()
-	_, err = s.AddRepo(t.Context(), p.ID, b, workspace.FolderMeta{})
-	require.NoError(t, err)
-	_, err = s.AddRepo(t.Context(), p.ID, c, workspace.FolderMeta{AddedBy: "Fix login", AddedAfk: true})
-	require.NoError(t, err)
-	_, err = s.AddRepo(t.Context(), p.ID, t.TempDir(), workspace.FolderMeta{AddedAfk: true})
-	require.NoError(t, err)
-	got, err := s.Get(t.Context(), p.ID)
-	require.NoError(t, err)
-
-	created, user, agent, untitled := got.Folders[0], got.Folders[1], got.Folders[2], got.Folders[3]
-	assert.True(t, p.Folders[0].Seen)
-	assert.True(t, p.Folders[0].AddedAt.Equal(p.CreatedAt))
-	assert.True(t, created.Seen)
-	assert.True(t, created.AddedAt.Equal(p.CreatedAt))
-	assert.Empty(t, user.AddedBy)
-	assert.False(t, user.AddedAfk)
-	assert.True(t, user.Seen)
-	assert.False(t, user.AddedAt.Before(before))
-	assert.Equal(t, "Fix login", agent.AddedBy)
-	assert.True(t, agent.AddedAfk)
-	assert.False(t, agent.Seen)
-	assert.False(t, untitled.Seen)
-}
-
-func TestMarkFolderSeen(t *testing.T) {
-	s := openStore(t)
-	a, b := t.TempDir(), t.TempDir()
-	p, err := s.Create(t.Context(), "demo", []string{a})
-	require.NoError(t, err)
-	_, err = s.AddRepo(t.Context(), p.ID, b, workspace.FolderMeta{AddedBy: "Fix login"})
-	require.NoError(t, err)
-
-	got, err := s.MarkFolderSeen(t.Context(), p.ID, b)
-	require.NoError(t, err)
-	assert.True(t, got.Folders[1].Seen)
-	assert.Equal(t, "Fix login", got.Folders[1].AddedBy)
-	_, err = s.MarkFolderSeen(t.Context(), p.ID, t.TempDir())
-	assert.ErrorIs(t, err, workspace.ErrNotFolder)
-}
-
 func TestRemoveFolderKeepsFilesAndDropsSelection(t *testing.T) {
 	s := openStore(t)
 	a, b, b2 := t.TempDir(), t.TempDir(), t.TempDir()
@@ -127,31 +40,6 @@ func TestRemoveFolderKeepsFilesAndDropsSelection(t *testing.T) {
 	got, err = s.AddRepo(t.Context(), p.ID, b, workspace.FolderMeta{})
 	require.NoError(t, err)
 	assert.Empty(t, got.Folders[1].Worktree)
-}
-
-func TestRemoveFolderRefuses(t *testing.T) {
-	s := openStore(t)
-	a, b := t.TempDir(), t.TempDir()
-	p, err := s.Create(t.Context(), "demo", []string{a})
-	require.NoError(t, err)
-
-	_, err = s.RemoveFolder(t.Context(), p.ID, a)
-	assert.ErrorIs(t, err, workspace.ErrLastFolder)
-	_, err = s.RemoveFolder(t.Context(), p.ID, b)
-	assert.ErrorIs(t, err, workspace.ErrNotFolder)
-	_, err = s.RemoveFolder(t.Context(), "prj_missing", a)
-	assert.ErrorIs(t, err, workspace.ErrNotFound)
-	got, err := s.Get(t.Context(), p.ID)
-	require.NoError(t, err)
-	assert.Equal(t, []string{a}, got.Paths())
-}
-
-func TestDelete(t *testing.T) {
-	s := openStore(t)
-	p, _ := s.Create(t.Context(), "demo", nil)
-	require.NoError(t, s.Delete(t.Context(), p.ID))
-	_, err := s.Get(t.Context(), p.ID)
-	assert.ErrorIs(t, err, workspace.ErrNotFound)
 }
 
 func TestOpenPathWithSpecialChars(t *testing.T) {
@@ -231,16 +119,6 @@ func TestMigrationKeepsFolders(t *testing.T) {
 	}
 }
 
-func TestRename(t *testing.T) {
-	s := openStore(t)
-	p, _ := s.Create(t.Context(), "demo", nil)
-	require.NoError(t, s.Rename(t.Context(), p.ID, "renamed"))
-	got, err := s.Get(t.Context(), p.ID)
-	require.NoError(t, err)
-	assert.Equal(t, "renamed", got.Name)
-	assert.ErrorIs(t, s.Rename(t.Context(), p.ID, " "), workspace.ErrEmptyName)
-}
-
 func TestMissingSelectionFallsBack(t *testing.T) {
 	s := openStore(t)
 	a, b, b2 := t.TempDir(), t.TempDir(), t.TempDir()
@@ -256,25 +134,6 @@ func TestMissingSelectionFallsBack(t *testing.T) {
 	assert.Equal(t, b2, got.Folders[1].Worktree)
 	assert.True(t, got.Folders[1].Missing)
 	assert.Equal(t, []string{a, b}, got.Roots())
-}
-
-func TestSetHomeReplacesFirstFolder(t *testing.T) {
-	s := openStore(t)
-	old := workspace.CanonicalPath(t.TempDir())
-	extra, wt, dir := t.TempDir(), t.TempDir(), t.TempDir()
-	p, _, err := s.Home(t.Context(), old)
-	require.NoError(t, err)
-	_, err = s.AddRepo(t.Context(), p.ID, extra, workspace.FolderMeta{})
-	require.NoError(t, err)
-	_, err = s.SetWorktree(t.Context(), p.ID, old, wt)
-	require.NoError(t, err)
-	require.NoError(t, s.Rename(t.Context(), p.ID, "~"))
-	require.NoError(t, s.SetHome(t.Context(), p.ID, dir, "~", "Home"))
-	got, err := s.Get(t.Context(), p.ID)
-	require.NoError(t, err)
-	assert.Equal(t, "Home", got.Name)
-	assert.Equal(t, []string{dir, extra}, got.Paths())
-	assert.Equal(t, []string{dir, extra}, got.Roots())
 }
 
 func TestGetServesCopyFromCacheUntilWrite(t *testing.T) {

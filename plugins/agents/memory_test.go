@@ -28,26 +28,6 @@ func TestClaudeProjectDir(t *testing.T) {
 	}
 }
 
-func TestReverseRestores(t *testing.T) {
-	real, patch, dirs := memoryEdit(t, map[string]string{"MEMORY.md": "a"}, func(dir string) {
-		write(t, filepath.Join(dir, "MEMORY.md"), "A")
-	})
-	require.NoError(t, reverseMemory(t.Context(), patch, dirs))
-	assert.Equal(t, "a", read(t, real, "MEMORY.md"))
-}
-
-func TestReverseUndoesAddsDeletesAndBinaryEdits(t *testing.T) {
-	real, patch, dirs := memoryEdit(t, map[string]string{"bin.md": "a\x00b", "old.md": "b"}, func(dir string) {
-		write(t, filepath.Join(dir, "bin.md"), "c\x00d")
-		require.NoError(t, os.Remove(filepath.Join(dir, "old.md")))
-		write(t, filepath.Join(dir, "new.md"), "n")
-	})
-	require.NoError(t, reverseMemory(t.Context(), patch, dirs))
-	assert.Equal(t, "a\x00b", read(t, real, "bin.md"))
-	assert.Equal(t, "b", read(t, real, "old.md"))
-	assert.NoFileExists(t, filepath.Join(real, "new.md"))
-}
-
 func TestReverseChangesNothingWhenThePatchNoLongerFits(t *testing.T) {
 	real, patch, dirs := memoryEdit(t, map[string]string{"MEMORY.md": "a", "n.md": "b"}, func(dir string) {
 		write(t, filepath.Join(dir, "MEMORY.md"), "A")

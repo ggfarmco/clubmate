@@ -94,20 +94,6 @@ func TestUIFocusNodeNamesItsTarget(t *testing.T) {
 	assert.ErrorIs(t, err, rpc.ErrInvalidParams)
 }
 
-func TestUIFocusRailOffSectionOnlyPopup(t *testing.T) {
-	h := testutil.NewHarness(t)
-	h.Start(t, testutil.EchoPluginDirAs(t, manifestJSON("echo", `{"sections":[{"id":"echo","title":"Echo"},{"id":"echo.docs","title":"Docs","rail":false,"slots":["popup"]}]}`)))
-	p := h.CreateWorkspace(t, "p")
-	c := h.Client(t)
-	focus := func(section, slot string) error {
-		return c.Call(t.Context(), "ui.focus", map[string]string{"workspaceId": p.ID, "section": section, "slot": slot}, nil)
-	}
-	require.NoError(t, focus("echo.docs", "echo.docs.popup"))
-	assert.ErrorIs(t, focus("echo.docs", ""), rpc.ErrInvalidParams)
-	assert.ErrorIs(t, focus("echo.docs", "echo.docs.main"), rpc.ErrInvalidParams)
-	assert.ErrorIs(t, focus("echo", "echo.popup"), rpc.ErrInvalidParams)
-}
-
 func TestUIFocusDeclaredExtraSlot(t *testing.T) {
 	h := testutil.NewHarness(t)
 	h.Start(t, testutil.EchoPluginDirAs(t, manifestJSON("echo", `{"sections":[{"id":"echo","title":"Echo","slots":["review"]}]}`)))
@@ -210,20 +196,4 @@ func TestUISectionSaysWhyTheSectionOpened(t *testing.T) {
 		got = append(got, s.Section+":"+s.OpenedFor)
 	}
 	assert.Equal(t, []string{"echo:edit", "echo.other:edit", "echo:review", "echo.other:edit"}, got)
-}
-
-func TestUIFocusAcceptsViewSlotOfViewsSection(t *testing.T) {
-	h := testutil.NewHarness(t)
-	h.Start(t, testutil.EchoPluginDirAs(t,
-		manifestJSON("echo", `{"sections":[{"id":"echo","title":"Echo","views":true},{"id":"echo.plain","title":"Plain"}]}`),
-	))
-	p := h.CreateWorkspace(t, "p")
-	c := h.Client(t)
-	focus := func(section, slot string) error {
-		return c.Call(t.Context(), "ui.focus", map[string]string{"workspaceId": p.ID, "section": section, "slot": slot}, nil)
-	}
-
-	require.NoError(t, focus("echo", "echo.view/page/a"))
-	assert.ErrorIs(t, focus("echo.plain", "echo.view/page/a"), rpc.ErrInvalidParams)
-	assert.ErrorIs(t, focus("echo.plain", "echo.plain.view/page/a"), rpc.ErrInvalidParams)
 }

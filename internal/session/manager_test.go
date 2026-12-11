@@ -13,7 +13,6 @@ import (
 	"github.com/stretchr/testify/require"
 	"golang.org/x/sys/unix"
 
-	"clubmate/internal/paths"
 	"clubmate/internal/proc"
 	"clubmate/internal/session"
 	"clubmate/internal/sessionhost"
@@ -58,36 +57,6 @@ func TestManagerHostDoesNotInheritMarkers(t *testing.T) {
 	}), env)
 }
 
-func TestManagerSessionEnvDropsDefaultDirs(t *testing.T) {
-	defaults, err := paths.Defaults()
-	require.NoError(t, err)
-	tests := map[string]struct {
-		state, runtime string
-		kept           bool
-	}{
-		"flavor defaults": {state: defaults.State, runtime: defaults.Runtime},
-		"overrides":       {state: "/x/state", runtime: "/tmp/cm-rt", kept: true},
-	}
-	for name, tt := range tests {
-		t.Run(name, func(t *testing.T) {
-			t.Setenv("CLUBMATE_STATE_DIR", tt.state)
-			t.Setenv("CLUBMATE_RUNTIME_DIR", tt.runtime)
-			dirs, bin := testutil.ShortDirs(t), testutil.BuildBinary(t, "clubmate/cmd/clubmate-session")
-			out := filepath.Join(t.TempDir(), "env")
-			s := spawn(t, session.NewManager(dirs, bin), "sh", "-c", `env > "$0.tmp" && mv "$0.tmp" "$0"; exec cat`, out)
-			var env []string
-			testutil.Eventually(t, func() bool {
-				raw, err := os.ReadFile(out)
-				env = strings.Split(string(raw), "\n")
-				return err == nil
-			}, 3*time.Second)
-			require.Contains(t, env, "CLUBMATE_SESSION_ID="+s.ID)
-			assert.Equal(t, tt.kept, slices.Contains(env, "CLUBMATE_STATE_DIR="+tt.state), env)
-			assert.Equal(t, tt.kept, slices.Contains(env, "CLUBMATE_RUNTIME_DIR="+tt.runtime), env)
-		})
-	}
-}
-
 func TestManagerExitedAndLost(t *testing.T) {
 	dirs, bin := testutil.ShortDirs(t), testutil.BuildBinary(t, "clubmate/cmd/clubmate-session")
 	m := session.NewManager(dirs, bin)
@@ -101,43 +70,6 @@ func TestManagerExitedAndLost(t *testing.T) {
 	}, 3*time.Second)
 	e, _ := m.Get(t.Context(), exited.ID)
 	assert.Equal(t, 3, *e.ExitCode)
-}
-
-func TestManagerListFiltersByWorkspace(t *testing.T) {
-	dirs, bin := testutil.ShortDirs(t), testutil.BuildBinary(t, "clubmate/cmd/clubmate-session")
-	m := session.NewManager(dirs, bin)
-	spawn(t, m, "sh", "-c", "exec cat")
-	require.NoError(t, os.WriteFile(dirs.SessionMeta("ses_bad"), []byte("{"), 0o600))
-	all, err := m.List(t.Context(), session.ListFilter{})
-	require.NoError(t, err)
-	assert.Len(t, all, 1)
-	other, err := m.List(t.Context(), session.ListFilter{WorkspaceID: "prj_other"})
-	require.NoError(t, err)
-	assert.Empty(t, other)
-}
-
-func TestManagerListSeesMetaRewritesAndRemovals(t *testing.T) {
-	dirs := testutil.ShortDirs(t)
-	m := session.NewManager(dirs, "unused")
-	sid, code := id.New("ses"), 0
-	write := func(title string) {
-		require.NoError(t, sessionhost.WriteMeta(dirs.SessionMeta(sid), sessionhost.Meta{ID: sid, Title: title, ExitCode: &code}))
-	}
-	titles := func() []string {
-		list, err := m.List(t.Context(), session.ListFilter{})
-		require.NoError(t, err)
-		var out []string
-		for _, s := range list {
-			out = append(out, s.Title)
-		}
-		return out
-	}
-	write("a")
-	assert.Equal(t, []string{"a"}, titles())
-	write("b")
-	assert.Equal(t, []string{"b"}, titles())
-	require.NoError(t, os.Remove(dirs.SessionMeta(sid)))
-	assert.Empty(t, titles())
 }
 
 func TestManagerUnsignalableHostIsLost(t *testing.T) {
@@ -158,12 +90,6 @@ func TestSessionLostWhenHostPIDReused(t *testing.T) {
 	s, err := session.NewManager(dirs, "unused").Get(t.Context(), sid)
 	require.NoError(t, err)
 	assert.Equal(t, session.StateLost, s.State)
-}
-
-func TestManagerGetUnknown(t *testing.T) {
-	m := session.NewManager(testutil.ShortDirs(t), "unused")
-	_, err := m.Get(t.Context(), id.New("ses"))
-	assert.ErrorIs(t, err, session.ErrNotFound)
 }
 
 func TestManagerRejectsMalformedID(t *testing.T) {

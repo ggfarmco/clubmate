@@ -8,7 +8,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"clubmate/internal/testutil"
 	"clubmate/internal/testutil/storecontract"
 	"clubmate/pkg/contract"
 	"clubmate/pkg/sdui"
@@ -126,68 +125,4 @@ func TestOfferInAnotherWorkspaceIsRefusedWithTheReason(t *testing.T) {
 	err := f.run(t, other, contract.CommandAgentsOffer, contract.OfferRequest{Session: session, Tool: contract.OfferOpen, Label: "Open a.go"}, nil)
 
 	require.ErrorContains(t, err, "an agent never moves the Mac")
-}
-
-func TestOfferOfAClosedTerminalLosesItsMark(t *testing.T) {
-	t.Parallel()
-	f := start(t, map[string]any{})
-	workspace := f.workspace(t, newRepo(t))
-	require.NoError(t, f.h.Client(t).Call(t.Context(), "ui.subscribe", map[string]string{"workspaceId": workspace}, nil))
-	session := f.newSession(t, workspace)
-	f.offer(t, workspace, contract.OfferRequest{Session: session, Tool: contract.OfferTerminal, Label: "Show the terminal", Args: contract.OfferArgs{Terminal: "ses_0123456789abcdef"}})
-	f.waitMark(t, workspace, session, true)
-
-	_, err := f.h.Bus.Publish(t.Context(), "terminals.instances", "terminals", json.RawMessage(`{"workspace":"`+workspace+`","instances":[]}`))
-	require.NoError(t, err)
-
-	f.waitMark(t, workspace, session, false)
-	assert.Equal(t, "The terminal was closed.", f.offered(t, workspace, session)[0].Reason)
-}
-
-func TestOfferOfAGoneWorktreeLosesItsMark(t *testing.T) {
-	t.Parallel()
-	repo := newRepo(t)
-	feat := addWorktree(t, repo, "feat")
-	f := start(t, map[string]any{})
-	workspace := f.workspace(t, repo)
-	require.NoError(t, f.h.Client(t).Call(t.Context(), "ui.subscribe", map[string]string{"workspaceId": workspace}, nil))
-	session := f.newSession(t, workspace)
-	f.offer(t, workspace, contract.OfferRequest{Session: session, Tool: contract.OfferWorktreeSwitch, Label: "Open the scratch screen of feat", Args: contract.OfferArgs{Root: feat}})
-	f.waitMark(t, workspace, session, true)
-
-	git(t, repo, "worktree", "remove", "--force", feat)
-	require.NoError(t, f.run(t, workspace, "agents.select", map[string]any{"session": session}, nil))
-
-	f.waitMark(t, workspace, session, false)
-	offers := f.offered(t, workspace, session)
-	require.Len(t, offers, 1)
-	assert.Equal(t, [2]string{"gone", "The worktree was removed."}, [2]string{offers[0].State, offers[0].Reason})
-}
-
-func TestBrowserHandoffOfferNeedsYouUntilItEnds(t *testing.T) {
-	t.Parallel()
-	f := start(t, map[string]any{})
-	workspace := f.workspace(t, newRepo(t))
-	session := f.newSession(t, workspace)
-	id := f.offer(t, workspace, contract.OfferRequest{Session: session, Tool: contract.OfferBrowser, Label: "The browser needs you: captcha", Args: contract.OfferArgs{Timeout: 300}})
-	waits := func(want bool) {
-		testutil.Eventually(t, func() bool {
-			var list []struct {
-				ID       string `json:"id"`
-				NeedsYou bool   `json:"needsYou"`
-			}
-			require.NoError(t, f.run(t, workspace, "agents.sessions", map[string]any{}, &list))
-			for _, s := range list {
-				if s.ID == session {
-					return s.NeedsYou == want
-				}
-			}
-			return false
-		}, wait)
-	}
-	waits(true)
-
-	require.NoError(t, f.run(t, workspace, contract.CommandAgentsOfferEnd, contract.OfferEnd{Session: session, Offer: id, Result: contract.HandoffDone}, nil))
-
-	waits(false)
 }

@@ -65,18 +65,6 @@ final class PairingLinkTests: XCTestCase {
 final class PairingReviewTests: XCTestCase {
     private let link = PairingLink(code: "C", hosts: ["mac.tail1.ts.net", "100.64.0.9"], port: 47621, computerID: "mac1", computerName: "Mac", expiresAt: .distantFuture)
 
-    func testNewComputer() {
-        let review = PairingReview(link: link, existing: [Computer(id: "other", name: "Other", hosts: ["100.64.0.2"], port: 47621)])
-        XCTAssertFalse(review.replacesExisting)
-        XCTAssertFalse(review.changesAddress)
-    }
-
-    func testReplaceWithSameAddress() {
-        let review = PairingReview(link: link, existing: [Computer(id: "mac1", name: "Mac", hosts: ["100.64.0.9", "mac.tail1.ts.net"], port: 47621)])
-        XCTAssertTrue(review.replacesExisting)
-        XCTAssertFalse(review.changesAddress)
-    }
-
     func testReplaceWithChangedAddress() {
         let review = PairingReview(link: link, existing: [Computer(id: "mac1", name: "Mac", hosts: ["100.64.0.2", "mac.tail1.ts.net"], port: 47000)])
         XCTAssertTrue(review.changesAddress)

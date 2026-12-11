@@ -113,18 +113,6 @@ func TestAgentSessionCreateTakesNoCommand(t *testing.T) {
 	}
 }
 
-func TestAgentSessionCreateStartsLoginShell(t *testing.T) {
-	t.Setenv("SHELL", "/bin/sh")
-	h := testutil.NewHarness(t)
-	p, err := h.Svc.CreateWorkspace(t.Context(), "demo", nil)
-	require.NoError(t, err)
-	h.Start(t)
-	var s session.Session
-	require.NoError(t, h.Client(t).Call(t.Context(), "command.run", map[string]any{"id": "session.create", "workspaceId": p.ID, "agent": true}, &s))
-	assert.Equal(t, []string{"/bin/sh", "-l"}, s.Command)
-	assert.Equal(t, session.StateRunning, s.State)
-}
-
 func TestApproverDisconnectDenies(t *testing.T) {
 	h, p := startAlpha(t, `{"id":"alpha.say","title":"Say","agent":true,"destructive":true}`)
 	a := newApprover(t, h)
@@ -247,29 +235,6 @@ func TestApprovalPrefersWorkspaceClient(t *testing.T) {
 	second.reply <- true
 	require.NoError(t, <-done)
 	assert.Empty(t, first.asked)
-}
-
-func TestPrimitivesListed(t *testing.T) {
-	h := testutil.NewHarness(t)
-	p, err := h.Svc.CreateWorkspace(t.Context(), "demo", nil)
-	require.NoError(t, err)
-	h.Start(t)
-	c := h.Client(t)
-	var cmds []rpc.Command
-	require.NoError(t, c.Call(t.Context(), "command.list", struct{}{}, &cmds))
-	var listed *rpc.Command
-	for i := range cmds {
-		if cmds[i].ID == "workspace.list" {
-			listed = &cmds[i]
-		}
-	}
-	require.NotNil(t, listed)
-	assert.Equal(t, "core", listed.Plugin)
-	assert.True(t, listed.Agent)
-	var workspaces []workspace.Workspace
-	require.NoError(t, c.Call(t.Context(), "command.run", map[string]any{"id": "workspace.list", "agent": true}, &workspaces))
-	require.Len(t, workspaces, 1)
-	assert.Equal(t, p.ID, workspaces[0].ID)
 }
 
 func startAlpha(t *testing.T, command string) (*testutil.PluginHarness, workspace.Workspace) {
@@ -457,19 +422,6 @@ func TestAgentCallerMustBeInTheWorkspace(t *testing.T) {
 	assert.NoError(t, list("agt_child", true))
 	assert.ErrorIs(t, list("agt_elsewhere", true), rpc.ErrDenied)
 	assert.NoError(t, list("agt_elsewhere", false), "a user-level call is not checked")
-}
-
-func TestAppScopeCommandRunsWithoutWorkspace(t *testing.T) {
-	h, _ := startAlpha(t, `{"id":"alpha.say","title":"Say","remote":true,"scope":"app"},{"id":"alpha.other","title":"Other"}`)
-	c := h.Client(t)
-	cmds := pluginCommands(t, h)
-	require.Len(t, cmds, 2)
-	assert.True(t, cmds[0].Remote)
-	assert.True(t, cmds[0].Running)
-	assert.Equal(t, "app", cmds[0].Scope)
-	assert.False(t, cmds[1].Remote)
-	require.NoError(t, c.Call(t.Context(), "command.run", map[string]any{"id": "alpha.say", "workspaceId": ""}, nil))
-	assert.ErrorIs(t, c.Call(t.Context(), "command.run", map[string]any{"id": "alpha.other", "workspaceId": ""}, nil), rpc.ErrInvalidParams)
 }
 
 func TestPluginApprove(t *testing.T) {

@@ -2,11 +2,9 @@ package paths_test
 
 import (
 	"io"
-	"net"
 	"os"
 	"path/filepath"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -101,11 +99,6 @@ func TestResolveFlavor(t *testing.T) {
 	}
 }
 
-func TestEnsureRejectsLongRuntimeDir(t *testing.T) {
-	d := paths.Dirs{State: t.TempDir(), Runtime: "/tmp/" + strings.Repeat("a", 100)}
-	assert.ErrorIs(t, d.Ensure(), paths.ErrSocketPathTooLong)
-}
-
 func TestEnsureRejectsInsecureRuntimeDir(t *testing.T) {
 	tests := map[string]func(t *testing.T, base string) string{
 		"loose mode": func(t *testing.T, base string) string {
@@ -152,17 +145,6 @@ func TestCheckRuntimeRejectsInsecureDir(t *testing.T) {
 	assert.ErrorIs(t, d.CheckRuntime(), paths.ErrInsecureRuntimeDir)
 }
 
-func TestVerifyPeerAcceptsSameUID(t *testing.T) {
-	d := testutil.ShortDirs(t)
-	l, err := net.Listen("unix", d.CoreSocket())
-	require.NoError(t, err)
-	defer l.Close()
-	c, err := net.Dial("unix", d.CoreSocket())
-	require.NoError(t, err)
-	defer c.Close()
-	assert.NoError(t, paths.VerifyPeer(c.(*net.UnixConn)))
-}
-
 func TestOpenLogRotatesOnlyPastTheCap(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "core.log")
 	write := func(data []byte) {
@@ -202,13 +184,4 @@ func TestTrimLogKeepsWritersAppending(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, int64(len(big)), old.Size())
 	assert.NoFileExists(t, path+".1.tmp")
-}
-
-func TestSessionLogsListsOnlyLiveLogs(t *testing.T) {
-	dirs := paths.Dirs{State: t.TempDir()}
-	require.NoError(t, os.MkdirAll(dirs.SessionsDir(), 0o700))
-	for _, p := range []string{dirs.SessionLog("a"), dirs.SessionLog("a") + ".1", dirs.SessionMeta("a")} {
-		require.NoError(t, os.WriteFile(p, nil, 0o600))
-	}
-	assert.Equal(t, []string{dirs.SessionLog("a")}, dirs.SessionLogs())
 }

@@ -14,7 +14,6 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
-	"unicode/utf8"
 
 	"github.com/sourcegraph/jsonrpc2"
 	"github.com/stretchr/testify/assert"
@@ -25,7 +24,6 @@ import (
 	"clubmate/internal/rpc"
 	"clubmate/internal/session"
 	"clubmate/internal/testutil"
-	"clubmate/pkg/contract"
 )
 
 const (
@@ -108,15 +106,6 @@ func commandArgs(t *testing.T, h *testutil.PluginHarness, command string, n int)
 	return out
 }
 
-type worktreeEntry struct {
-	Repo    string `json:"repo"`
-	Path    string `json:"path"`
-	Branch  string `json:"branch"`
-	Head    string `json:"head"`
-	Main    bool   `json:"main"`
-	Current bool   `json:"current"`
-}
-
 type opResult struct {
 	Done   bool   `json:"done"`
 	Error  string `json:"error"`
@@ -155,13 +144,6 @@ func committedRepo(t *testing.T) string {
 func runCommand(t *testing.T, h *testutil.PluginHarness, id, command string, args, out any) error {
 	t.Helper()
 	return h.Client(t).Call(t.Context(), "command.run", map[string]any{"id": command, "workspaceId": id, "args": args}, out)
-}
-
-func listWorktrees(t *testing.T, h *testutil.PluginHarness, id string) []worktreeEntry {
-	t.Helper()
-	var list []worktreeEntry
-	require.NoError(t, runCommand(t, h, id, "git.worktrees", nil, &list))
-	return list
 }
 
 func firstRoot(t *testing.T, h *testutil.PluginHarness, id string) string {
@@ -225,100 +207,6 @@ func outcomeOf(t *testing.T, h *testutil.PluginHarness, op string) outcomeEntry 
 	return got[slices.IndexFunc(got, byOp)]
 }
 
-func TestWorktreeList(t *testing.T) {
-	repo := committedRepo(t)
-	feat := filepath.Join(repo, ".worktrees", "feat")
-	git(t, repo, "worktree", "add", "-q", "-b", "feat", feat)
-	t.Setenv("GIT_COMMITTER_DATE", time.Now().Add(time.Hour).Format(time.RFC3339))
-	git(t, feat, "commit", "-q", "--allow-empty", "-m", "feat")
-	detached := filepath.Join(repo, ".worktrees", "detached")
-	git(t, repo, "worktree", "add", "-q", "--detach", detached)
-	h, id := open(t, repo)
-
-	head := git(t, repo, "rev-parse", "--short", "HEAD")
-	featHead := git(t, feat, "rev-parse", "--short", "HEAD")
-	assert.Equal(t, []worktreeEntry{
-		{Repo: repo, Path: repo, Branch: "main", Head: head, Main: true, Current: true},
-		{Repo: repo, Path: feat, Branch: "feat", Head: featHead},
-		{Repo: repo, Path: detached, Head: head},
-	}, listWorktrees(t, h, id))
-}
-
-func TestNewWorktree(t *testing.T) {
-	repo := committedRepo(t)
-	git(t, repo, "branch", "old")
-	old := git(t, repo, "rev-parse", "old")
-	write(t, filepath.Join(repo, "a.go"), "two\n")
-	git(t, repo, "commit", "-qam", "two")
-	h, id := open(t, repo)
-	create := func(branch string) opResult {
-		return awaitOp(t, h, id, "git.worktree-new", map[string]string{"branch": branch})
-	}
-	refused := func(branch string) error {
-		_, err := startOp(t, h, id, "git.worktree-new", map[string]string{"branch": branch})
-		return err
-	}
-
-	xy := filepath.Join(repo, ".worktrees", "x", "y")
-	assert.Equal(t, opResult{Done: true, Path: xy}, create("x/y"))
-	assert.Equal(t, "x/y", git(t, xy, "symbolic-ref", "--short", "HEAD"))
-	assert.Equal(t, xy, firstRoot(t, h, id))
-	assert.ErrorContains(t, refused("x/y"), "already exists")
-	assert.ErrorContains(t, refused("a..b"), "not a valid branch name")
-
-	write(t, filepath.Join(xy, "a.go"), "three\n")
-	git(t, xy, "commit", "-qam", "three")
-	assert.Empty(t, create("z").Error)
-	assert.Equal(t, git(t, repo, "rev-parse", "HEAD"), git(t, repo, "rev-parse", "z"))
-
-	assert.Empty(t, create("old").Error)
-	assert.Equal(t, old, git(t, filepath.Join(repo, ".worktrees", "old"), "rev-parse", "HEAD"))
-	exclude, err := os.ReadFile(filepath.Join(repo, ".git", "info", "exclude"))
-	require.NoError(t, err)
-	assert.Equal(t, 1, strings.Count(string(exclude), ".worktrees/\n"))
-}
-
-func TestNewWorktreeWithoutSwitch(t *testing.T) {
-	repo := committedRepo(t)
-	h, id := open(t, repo)
-
-	res := awaitOp(t, h, id, "git.worktree-new", map[string]any{"branch": "child", "switch": false})
-	child := filepath.Join(repo, ".worktrees", "child")
-	assert.Equal(t, opResult{Done: true, Path: child}, res)
-	assert.Equal(t, repo, firstRoot(t, h, id))
-
-	var started struct {
-		ID string `json:"id"`
-	}
-	require.NoError(t, h.Client(t).Call(t.Context(), "command.run", map[string]any{"id": "git.worktree-new", "workspaceId": id, "agent": true, "args": map[string]any{"branch": "agent", "switch": false}}, &started))
-	assert.Empty(t, waitOp(t, h, id, started.ID).Error)
-	assert.Len(t, outcomes(t, h, 1), 1)
-	testutil.Never(t, func() bool { return len(outcomes(t, h, 0)) > 1 }, 250*time.Millisecond)
-}
-
-func TestNewWorktreeFromOtherWorktree(t *testing.T) {
-	repo := committedRepo(t)
-	other := filepath.Join(repo, ".worktrees", "other")
-	git(t, repo, "worktree", "add", "-q", "-b", "other", other)
-	write(t, filepath.Join(other, "a.go"), "other\n")
-	git(t, other, "commit", "-qam", "other")
-	h, id := open(t, repo)
-
-	res := awaitOp(t, h, id, "git.worktree-new", map[string]any{"branch": "child", "from": other})
-	assert.Empty(t, res.Error)
-	assert.Equal(t, git(t, other, "rev-parse", "HEAD"), git(t, repo, "rev-parse", "child"))
-	assert.Equal(t, "other", storedBase(t, h, repo, "child"))
-	assert.Equal(t, "other", git(t, repo, "config", "--default=", "--get", "branch.child.clubmate-base"))
-	recordBase(t, h, repo, "fresh", "other")
-	git(t, repo, "config", "branch.fresh.clubmate-base", "other")
-	assert.Empty(t, awaitOp(t, h, id, "git.worktree-new", map[string]any{"branch": "fresh", "from": repo}).Error)
-	assert.Empty(t, storedBase(t, h, repo, "fresh"))
-	assert.Empty(t, git(t, repo, "config", "--default=", "--get", "branch.fresh.clubmate-base"))
-
-	_, err := startOp(t, h, id, "git.worktree-new", map[string]any{"branch": "bad", "from": t.TempDir()})
-	assert.ErrorContains(t, err, "not a worktree")
-}
-
 func TestNewWorktreeRefusesSymlink(t *testing.T) {
 	repo := committedRepo(t)
 	outside, err := filepath.EvalSymlinks(t.TempDir())
@@ -332,32 +220,6 @@ func TestNewWorktreeRefusesSymlink(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, entries)
 	assert.Equal(t, repo, firstRoot(t, h, id))
-}
-
-func TestSwitchMapsSubdir(t *testing.T) {
-	repo := newRepo(t)
-	require.NoError(t, os.Mkdir(filepath.Join(repo, "sub"), 0o700))
-	write(t, filepath.Join(repo, "sub", "b.go"), "b\n")
-	git(t, repo, "add", ".")
-	git(t, repo, "commit", "-qm", "init")
-	wt := filepath.Join(repo, ".worktrees", "feat")
-	git(t, repo, "worktree", "add", "-q", "-b", "feat", wt)
-	folder := filepath.Join(repo, "sub")
-	h, id := open(t, folder)
-	switchTo := func(path string) error {
-		return runCommand(t, h, id, "git.worktree-switch", map[string]string{"path": path}, nil)
-	}
-
-	require.NoError(t, switchTo(wt))
-	assert.Equal(t, filepath.Join(wt, "sub"), firstRoot(t, h, id))
-	list := listWorktrees(t, h, id)
-	require.Len(t, list, 2)
-	assert.Equal(t, wt, list[0].Path)
-	assert.True(t, list[0].Current)
-	assert.False(t, list[1].Current)
-	assert.ErrorContains(t, switchTo(filepath.Join(wt, "sub")), "not a worktree of "+folder)
-	require.NoError(t, switchTo(repo))
-	assert.Equal(t, folder, firstRoot(t, h, id))
 }
 
 func TestRemoveWorktreeRefusals(t *testing.T) {
@@ -480,20 +342,6 @@ func TestPlainWorktreeRemoveKeepsSecretsAndOrphansUntilTheAppAsks(t *testing.T) 
 	assert.NoDirExists(t, copied)
 }
 
-func TestWorktreeRemoveReachesAFolderThatLeftTheWorkspace(t *testing.T) {
-	first, second := committedRepo(t), committedRepo(t)
-	tree := branchTree(t, second, "pay", 0, false)
-	h, id := open(t, first)
-	_, err := h.Svc.AddRepo(t.Context(), id, second, contract.FolderMeta{})
-	require.NoError(t, err)
-	_, err = h.Svc.RemoveFolder(t.Context(), id, second)
-	require.NoError(t, err)
-	args := map[string]any{"repo": second, "path": tree, "left": true}
-
-	assert.Empty(t, agentsRemove(t, h, id, args).Error)
-	assert.NoDirExists(t, tree)
-}
-
 func TestLeftAloneIsRefusedToEveryoneButAgents(t *testing.T) {
 	repo := committedRepo(t)
 	tree := branchTree(t, repo, "pay", 0, false)
@@ -521,63 +369,6 @@ func TestWorktreeRemoveKeepsAWorktreeWithSubmodules(t *testing.T) {
 
 	assert.Equal(t, "it holds submodules or repos Clubmate can't read", res.Error)
 	assert.FileExists(t, filepath.Join(dir, "lib", "untracked.go"))
-}
-
-func TestWorktreeRemoveDoesNotCountWhatTeardownWrites(t *testing.T) {
-	repo := hookRepo(t, map[string]string{"teardown.sh": "echo a > junk.go\necho b > junk.log\n"})
-	write(t, filepath.Join(repo, ".gitignore"), "*.log\n")
-	git(t, repo, "add", ".")
-	git(t, repo, "commit", "-qm", "ignore")
-	tree := branchTree(t, repo, "pay", 0, false)
-	h, id := open(t, repo, testutil.EchoPluginDirAs(t, stopEditorManifest, agentsManifest))
-	testutil.Eventually(t, func() bool {
-		return !slices.ContainsFunc(h.Sup.Statuses(), func(s plugin.Status) bool { return s.State != "running" })
-	}, readyWait)
-	newApprover(t, h).answer.Store(true)
-
-	res := agentsRemove(t, h, id, map[string]any{"repo": repo, "path": tree, "left": true})
-
-	assert.Empty(t, res.Error)
-	assert.NoDirExists(t, tree)
-}
-
-func TestRemoveWorktree(t *testing.T) {
-	if _, err := exec.LookPath("nvim"); err != nil {
-		t.Skip("nvim not in PATH")
-	}
-	for _, key := range []string{"XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME"} {
-		t.Setenv(key, t.TempDir())
-	}
-	repo := committedRepo(t)
-	feat := filepath.Join(repo, ".worktrees", "feat")
-	git(t, repo, "worktree", "add", "-q", "-b", "feat", feat)
-	h, id := open(t, repo, testutil.BuildPluginDir(t, "clubmate/plugins/editor-nvim", "plugins/editor-nvim/plugin.json"), testutil.EchoPluginDirAs(t, agentsManifest))
-	require.NoError(t, runCommand(t, h, id, "git.worktree-switch", map[string]string{"path": feat}, nil))
-	var nvim struct {
-		Session string `json:"session"`
-	}
-	require.NoError(t, runCommand(t, h, id, "editor-nvim.start", map[string]string{"root": feat}, &nvim))
-	featNvim := nvim.Session
-
-	git(t, repo, "worktree", "lock", feat)
-	require.ErrorContains(t, runCommand(t, h, id, "git.worktree-remove", map[string]string{"path": feat}, nil), "locked")
-	assert.Equal(t, feat, h.GetSession(t, featNvim).Cwd)
-	assert.Equal(t, feat, firstRoot(t, h, id))
-	git(t, repo, "worktree", "unlock", feat)
-
-	assert.Equal(t, opResult{Done: true}, awaitOp(t, h, id, "git.worktree-remove", map[string]string{"path": feat}))
-	assert.NoDirExists(t, feat)
-	testutil.WaitEvents(t, h.Bus, "echo.command", func(events []bus.Event) bool {
-		return slices.ContainsFunc(events, func(e bus.Event) bool {
-			return strings.Contains(string(e.Payload), `"agents.stop-root"`) && strings.Contains(string(e.Payload), `"path":"`+feat+`"`)
-		})
-	})
-	assert.Equal(t, repo, firstRoot(t, h, id))
-	git(t, repo, "rev-parse", "--verify", "-q", "feat")
-	testutil.Eventually(t, func() bool {
-		s, err := h.Svc.GetSession(t.Context(), featNvim)
-		return err != nil || s.State != "running"
-	}, 5*time.Second)
 }
 
 func TestRemovedWorktreeFallsBack(t *testing.T) {
@@ -642,24 +433,6 @@ func TestSwitchRefusedWhileBusy(t *testing.T) {
 	assert.Empty(t, waitOp(t, h, id, op).Error)
 }
 
-func TestHomeWorkspaceListsWorktrees(t *testing.T) {
-	h := testutil.NewPluginHarness(t, testutil.BuildPluginDir(t, "clubmate/plugins/git", "plugins/git/plugin.json"))
-	p, err := h.Svc.HomeWorkspace(t.Context())
-	require.NoError(t, err)
-	require.Len(t, p.Folders, 1)
-	waitReady(t, h)
-
-	list := listWorktrees(t, h, p.ID)
-	require.Len(t, list, 1)
-	assert.Equal(t, p.Folders[0].Path, list[0].Path)
-}
-
-type branchEntry struct {
-	Repo   string `json:"repo"`
-	Name   string `json:"name"`
-	Remote bool   `json:"remote"`
-}
-
 func commitAt(t *testing.T, repo, file, date string) {
 	t.Helper()
 	t.Setenv("GIT_COMMITTER_DATE", date)
@@ -680,62 +453,6 @@ func clonedRepo(t *testing.T) string {
 	git(t, clone, "config", "user.name", "t")
 	git(t, clone, "config", "user.email", "t@t")
 	return clone
-}
-
-func TestBranchListSkipsWorktreesLocalFirstNewestFirst(t *testing.T) {
-	repo := clonedRepo(t)
-	for _, b := range []struct{ name, date string }{{"old", "2020-01-01T00:00:00Z"}, {"new", "2024-01-01T00:00:00Z"}} {
-		git(t, repo, "checkout", "-qb", b.name, "main")
-		commitAt(t, repo, b.name+".go", b.date)
-	}
-	git(t, repo, "checkout", "-q", "main")
-	git(t, repo, "worktree", "add", "-q", "-b", "wt", filepath.Join(repo, ".worktrees", "wt"))
-	h, id := open(t, repo)
-
-	var list []branchEntry
-	require.NoError(t, runCommand(t, h, id, "git.branches", nil, &list))
-	assert.Equal(t, []branchEntry{{Repo: repo, Name: "new"}, {Repo: repo, Name: "old"}, {Repo: repo, Name: "origin/remote-only", Remote: true}}, list)
-}
-
-func TestBranchSwitch(t *testing.T) {
-	repo := clonedRepo(t)
-	git(t, repo, "checkout", "-qb", "feat")
-	write(t, filepath.Join(repo, "a.go"), "two\n")
-	git(t, repo, "commit", "-qam", "feat")
-	git(t, repo, "checkout", "-q", "main")
-	wt := filepath.Join(repo, ".worktrees", "wt")
-	git(t, repo, "worktree", "add", "-q", "-b", "wt", wt)
-	h, id := open(t, repo, switchEditor(t, ""))
-
-	require.Empty(t, awaitOp(t, h, id, "git.branch-switch", map[string]string{"branch": "feat"}).Error)
-	assert.Equal(t, "feat", git(t, repo, "branch", "--show-current"))
-	assert.JSONEq(t, fmt.Sprintf(`{"root":%q}`, repo), string(commandArgs(t, h, "editor-nvim.checktime", 1)[0]))
-
-	write(t, filepath.Join(repo, "a.go"), "dirty\n")
-	assert.Contains(t, awaitOp(t, h, id, "git.branch-switch", map[string]string{"branch": "main"}).Error, "would be overwritten by checkout")
-	assert.Equal(t, "feat", git(t, repo, "branch", "--show-current"))
-	git(t, repo, "checkout", "--", "a.go")
-
-	require.Empty(t, awaitOp(t, h, id, "git.branch-switch", map[string]string{"branch": "origin/remote-only"}).Error)
-	assert.Equal(t, "remote-only", git(t, repo, "branch", "--show-current"))
-	assert.Equal(t, "origin/remote-only", git(t, repo, "rev-parse", "--abbrev-ref", "@{upstream}"))
-
-	git(t, repo, "checkout", "-q", "--detach")
-	git(t, repo, "commit", "-q", "--allow-empty", "-m", "lost")
-	op, err := startOp(t, h, id, "git.branch-switch", map[string]string{"branch": "origin/remote-only"})
-	require.NoError(t, err)
-	res := waitOp(t, h, id, op)
-	require.Empty(t, res.Error)
-	assert.Equal(t, "remote-only", git(t, repo, "branch", "--show-current"))
-	assert.Contains(t, res.Notice, "you are leaving 1 commit behind")
-	assert.Equal(t, res.Notice, outcomeOf(t, h, op).Message)
-
-	require.Empty(t, awaitOp(t, h, id, "git.branch-switch", map[string]string{"branch": "wt"}).Error)
-	assert.Equal(t, wt, firstRoot(t, h, id))
-	assert.Equal(t, "remote-only", git(t, repo, "branch", "--show-current"))
-
-	_, err = startOp(t, h, id, "git.branch-switch", map[string]string{"branch": "-x"})
-	assert.ErrorContains(t, err, "not a valid branch name")
 }
 
 func TestBranchSwitchRefusesAnAgentSessionCaller(t *testing.T) {
@@ -818,66 +535,6 @@ func hookRepo(t *testing.T, files map[string]string) string {
 	return repo
 }
 
-func TestWorktreeSetupHook(t *testing.T) {
-	repo := hookRepo(t, map[string]string{
-		"setup.sh":         "cat .env > setup-ran # \u202enur\r\n",
-		"worktree-include": "# secrets\n.env\nconf/local.env\nmissing\nlink\nout/secret\n../escape\n",
-		"a\n──── fake":     "──── .clubmate/setup.sh\n",
-	})
-	write(t, filepath.Join(repo, ".env"), "SECRET=1\n")
-	require.NoError(t, os.MkdirAll(filepath.Join(repo, "conf"), 0o755))
-	write(t, filepath.Join(repo, "conf", "local.env"), "LOCAL=1\n")
-	require.NoError(t, os.Symlink(filepath.Join(repo, ".env"), filepath.Join(repo, "link")))
-	outside := t.TempDir()
-	write(t, filepath.Join(outside, "secret"), "OUT=1\n")
-	require.NoError(t, os.Symlink(outside, filepath.Join(repo, "out")))
-	h, id := open(t, repo)
-	a := newApprover(t, h)
-	create := func(branch string) (opResult, string) {
-		res := awaitOp(t, h, id, "git.worktree-new", map[string]any{"branch": branch, "switch": false})
-		return res, filepath.Join(repo, ".worktrees", branch)
-	}
-
-	long := "denied-" + strings.Repeat("x", 150)
-	res, denied := create(long)
-	assert.Empty(t, res.Error)
-	assert.Contains(t, res.Notice, "Skipped .clubmate/setup.sh: denied by user")
-	assert.Contains(t, res.Notice, `"../escape" is not a path inside the repo`)
-	assert.Contains(t, res.Notice, "link: not a regular file")
-	assert.Contains(t, res.Notice, "out/secret: not a regular file in the repo")
-	assert.NoFileExists(t, filepath.Join(denied, "out", "secret"))
-	assert.NoFileExists(t, filepath.Join(denied, "setup-ran"))
-	assert.FileExists(t, filepath.Join(denied, "conf", "local.env"))
-	assert.NoFileExists(t, filepath.Join(denied, "link"))
-	asked := a.last.Load()
-	forged := `\u{2500}\u{2500}\u{2500}\u{2500}`
-	body := "──── .clubmate/setup.sh\ncat .env > setup-ran # \\u{202e}nur\\u{d}\n" +
-		"\n──── .clubmate/a\\u{a}" + forged + " fake\n" + forged + " .clubmate/setup.sh\n" +
-		"\n──── .clubmate/worktree-include\n# secrets\n.env\nconf/local.env\nmissing\nlink\nout/secret\n../escape\n"
-	assert.Equal(t, confirmRequest{Title: "Run .clubmate/setup.sh", Args: asked.Args, Body: body, Plugin: true}, *asked)
-	assert.Equal(t, "all of .clubmate/ (3 entries, shown below)", asked.Args["trusts"])
-	assert.True(t, strings.HasPrefix(asked.Args["worktree"], "…"))
-	assert.True(t, strings.HasSuffix(asked.Args["worktree"], "/.worktrees/"+long))
-	assert.Equal(t, 200, utf8.RuneCountInString(asked.Args["worktree"]))
-
-	a.answer.Store(true)
-	for _, branch := range []string{"trusted", "again"} {
-		res, dir := create(branch)
-		assert.Empty(t, res.Error)
-		data, err := os.ReadFile(filepath.Join(dir, "setup-ran"))
-		require.NoError(t, err)
-		assert.Equal(t, "SECRET=1\n", string(data))
-	}
-	assert.EqualValues(t, 2, a.asked.Load())
-
-	write(t, filepath.Join(repo, ".clubmate", "helper.sh"), "true\n")
-	git(t, repo, "add", ".")
-	git(t, repo, "commit", "-qm", "helper")
-	res, _ = create("helper")
-	assert.Empty(t, res.Error)
-	assert.EqualValues(t, 3, a.asked.Load())
-}
-
 func TestWorktreeHooksTooLargeAreSkippedUnasked(t *testing.T) {
 	repo := hookRepo(t, map[string]string{"setup.sh": "touch setup-ran\n", "blob": strings.Repeat("x", 64<<10)})
 	h, id := open(t, repo)
@@ -898,21 +555,6 @@ func TestWorktreeSetupFailureRemovesWorktree(t *testing.T) {
 	assert.Contains(t, res.Error, ".clubmate/setup.sh failed: exit status 3: boom")
 	assert.NoDirExists(t, filepath.Join(repo, ".worktrees", "feat"))
 	git(t, repo, "rev-parse", "--verify", "-q", "feat")
-}
-
-func TestWorktreeTeardownFailureStillRemoves(t *testing.T) {
-	repo := hookRepo(t, map[string]string{"teardown.sh": "echo bye; exit 1\n"})
-	feat := filepath.Join(repo, ".worktrees", "feat")
-	git(t, repo, "worktree", "add", "-q", "-b", "feat", feat)
-	h, id := open(t, repo, testutil.EchoPluginDirAs(t, stopEditorManifest, agentsManifest))
-	testutil.Eventually(t, func() bool {
-		return !slices.ContainsFunc(h.Sup.Statuses(), func(s plugin.Status) bool { return s.State != "running" })
-	}, readyWait)
-	newApprover(t, h).answer.Store(true)
-
-	res := awaitOp(t, h, id, "git.worktree-remove", map[string]string{"path": feat})
-	assert.Equal(t, opResult{Done: true, Notice: ".clubmate/teardown.sh failed: exit status 1: bye"}, res)
-	assert.NoDirExists(t, feat)
 }
 
 func TestWorktreeRemoveRefusalStopsBeforeVacating(t *testing.T) {

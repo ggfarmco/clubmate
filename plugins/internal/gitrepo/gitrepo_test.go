@@ -45,38 +45,6 @@ func newRepo(t *testing.T) string {
 	return dir
 }
 
-func TestDirsWorktree(t *testing.T) {
-	main := newRepo(t)
-	write(t, filepath.Join(main, "a"), "a")
-	git(t, main, "add", ".")
-	git(t, main, "commit", "-q", "-m", "init")
-	base, err := filepath.EvalSymlinks(t.TempDir())
-	require.NoError(t, err)
-	wt := filepath.Join(base, "wt")
-	git(t, main, "worktree", "add", "-q", "-b", "feat", wt)
-
-	gitDir, commonDir, err := gitrepo.Dirs(t.Context(), wt)
-	require.NoError(t, err)
-	assert.Equal(t, filepath.Join(main, ".git"), commonDir)
-	assert.Equal(t, filepath.Join(main, ".git", "worktrees"), filepath.Dir(gitDir))
-}
-
-func TestBranch(t *testing.T) {
-	repo := newRepo(t)
-	write(t, filepath.Join(repo, "a"), "a")
-	git(t, repo, "add", ".")
-	git(t, repo, "commit", "-q", "-m", "init")
-
-	b, err := gitrepo.Branch(t.Context(), repo)
-	require.NoError(t, err)
-	assert.Equal(t, "main", b)
-
-	git(t, repo, "checkout", "-q", "--detach")
-	b, err = gitrepo.Branch(t.Context(), repo)
-	require.NoError(t, err)
-	assert.Regexp(t, `^\(detached [0-9a-f]+\)$`, b)
-}
-
 func TestMutateReturnsDespiteOrphanHoldingOutput(t *testing.T) {
 	repo := newRepo(t)
 	write(t, filepath.Join(repo, ".git", "hooks", "post-commit"), "#!/bin/sh\nsleep 8 &\n")
@@ -126,37 +94,6 @@ func TestRunLimited(t *testing.T) {
 	assert.Contains(t, string(ee.Stderr), "missing")
 }
 
-func commitFile(t *testing.T, repo, name, content string) {
-	t.Helper()
-	write(t, filepath.Join(repo, name), content)
-	git(t, repo, "add", ".")
-	git(t, repo, "commit", "-q", "-m", name)
-}
-
-func TestDefaultBase(t *testing.T) {
-	master := t.TempDir()
-	git(t, master, "init", "-q", "-b", "master")
-	commitFile(t, master, "a", "a")
-	base, err := gitrepo.DefaultBase(t.Context(), master)
-	require.NoError(t, err)
-	assert.Equal(t, "master", base)
-
-	origin := t.TempDir()
-	git(t, origin, "init", "-q", "-b", "develop")
-	commitFile(t, origin, "a", "a")
-	clone := filepath.Join(t.TempDir(), "clone")
-	git(t, filepath.Dir(clone), "clone", "-q", origin, clone)
-	base, err = gitrepo.DefaultBase(t.Context(), clone)
-	require.NoError(t, err)
-	assert.Equal(t, "origin/develop", base)
-
-	trunk := t.TempDir()
-	git(t, trunk, "init", "-q", "-b", "trunk")
-	commitFile(t, trunk, "a", "a")
-	_, err = gitrepo.DefaultBase(t.Context(), trunk)
-	assert.ErrorIs(t, err, gitrepo.ErrNoDefaultBase)
-}
-
 func TestValidBranchName(t *testing.T) {
 	for _, name := range []string{"main", "feature/x", "origin/team/DUE-970", "v1.2"} {
 		assert.True(t, gitrepo.ValidBranchName(name), name)
@@ -198,18 +135,6 @@ func TestSnapshotRefusesSharedScratchParent(t *testing.T) {
 
 	_, _, err := gitrepo.Snapshot(t.Context(), newRepo(t))
 	assert.Error(t, err)
-}
-
-func TestDefaultBranchDropsTheRemote(t *testing.T) {
-	origin := newRepo(t)
-	git(t, origin, "commit", "-q", "--allow-empty", "-m", "init")
-	clone := filepath.Join(t.TempDir(), "clone")
-	git(t, origin, "clone", "-q", origin, clone)
-
-	name, err := gitrepo.DefaultBranch(t.Context(), clone)
-
-	require.NoError(t, err)
-	assert.Equal(t, "main", name)
 }
 
 func TestCloneDisablesTerminalPrompts(t *testing.T) {

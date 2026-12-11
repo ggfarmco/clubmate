@@ -25,15 +25,6 @@ func postKinds(t *testing.T, events []bus.Event, session string) []string {
 	return out
 }
 
-func (f *fixture) neverPosts(t *testing.T, session string, more int, d time.Duration) {
-	t.Helper()
-	testutil.Never(t, func() bool {
-		events, err := f.h.Bus.Read(t.Context(), "notify.posted", 0, 100)
-		require.NoError(t, err)
-		return len(postKinds(t, events, session)) > more
-	}, d)
-}
-
 func (f *fixture) waitPosts(t *testing.T, session string) []string {
 	t.Helper()
 	var got []string
@@ -42,27 +33,6 @@ func (f *fixture) waitPosts(t *testing.T, session string) []string {
 		return len(got) > 0
 	})
 	return got
-}
-
-func TestChildPermissionAsksParentThenUserOnce(t *testing.T) {
-	t.Parallel()
-	f := startEnv(t, []string{"CLUBMATE_AGENTS_PERMISSION_HOLD=" + testutil.Timeout(5*time.Second).String()}, map[string]any{"prompt": []map[string]any{{"match": "run it", "permission": permissionScript()}}})
-	workspace := f.workspace(t, newRepo(t))
-	parent := f.newSession(t, workspace)
-	parentID := f.agentID(t, workspace, parent)
-	kid := f.newChild(t, workspace, parent, map[string]any{"title": "Kid", "prompt": "run it"}).Session
-
-	asking := f.waitStatus(t, workspace, kid, "waiting")
-	assert.True(t, asking.AsksParent)
-	assert.False(t, asking.NeedsYou)
-	assert.NotEqual(t, "waiting", f.session(t, workspace, parent).ChildStatus)
-	testutil.Eventually(t, func() bool { return len(f.promptsTo(t, parentID, "[Clubmate] Child")) > 0 }, wait)
-	assert.Equal(t, `[Clubmate] Child "Kid" (`+kid+") is waiting.", f.promptsTo(t, parentID, "[Clubmate] Child")[0])
-	f.neverPosts(t, kid, 0, 500*time.Millisecond)
-
-	f.waitRecord(t, workspace, kid, "needs you", func(r record) bool { return r.NeedsYou && !r.AsksParent })
-	assert.Equal(t, []string{"permission"}, f.waitPosts(t, kid))
-	f.neverPosts(t, kid, 1, quiet)
 }
 
 func TestChildPermissionReachesUserWhenItsParentCloses(t *testing.T) {

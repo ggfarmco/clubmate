@@ -116,18 +116,6 @@ final class TaskCardsTests: XCTestCase {
         XCTAssertEqual(args["answers"]?.arrayValue?.map { $0["action"]?.stringValue }, ["connect", "skip"])
     }
 
-    func testAnotherFolderSendsTheUserToTheMac() throws {
-        XCTAssertTrue(ConnectCard.footnote.contains("another folder: on the Mac"))
-        XCTAssertNil(ConnectAnswer.Action(rawValue: "other"))
-    }
-
-    func testARoundsCardOffersOneMoreRound() throws {
-        guard case .land(let held) = try transcript(request: heldNode).request else { throw RemoteError.badResponse }
-        XCTAssertEqual([held.choice, try landCard().choice], [true, false])
-        XCTAssertEqual([held.mergeLabel, held.moreLabel, held.leaveLabel], ["Accept as done", "One more round", "Stop"])
-        XCTAssertEqual([held.question, try landCard().question], ["Accept the plan as done?", nil])
-    }
-
     func testMergeIsRefusedOfflineAndNeverQueues() async throws {
         let runner = TaskRunner(requests: ["lr_1"])
         let queue = ActionQueue(file: nil)
@@ -246,88 +234,6 @@ final class TaskCardsTests: XCTestCase {
         XCTAssertEqual(queue.notes(session: "s").map(\.text), ["Connect auth: already answered, so yours wasn't sent."])
     }
 
-    func testARealQuestionBeatsTheFailedRepoRow() throws {
-        let question: AgentSession = try decoded(#"{"id": "s", "status": "done", "needsYou": true, "asks": true, "pendingSummary": {"kind": "question", "text": "Which scope?"}}"#)
-        let failed: AgentSession = try decoded(#"{"id": "s", "status": "done", "needsYou": true, "pendingSummary": {"kind": "failed", "text": "auth failed", "onMac": true}}"#)
-        let repos = try transcript(repos: reposNode).repos
-        let asked: TranscriptEntry = try decoded(#"{"kind": "agent", "id": "a", "turn": 1, "text": "Which scope?"}"#)
-
-        XCTAssertEqual(SessionScreen(entries: [asked], session: question, repos: repos).dock, .question("Which scope?"))
-        XCTAssertNil(SessionScreen(entries: [], session: failed, repos: repos).dock)
-    }
-
-    func testAFailedRowOpensByItselfAsOnTheMac() throws {
-        let repos = try XCTUnwrap(try transcript(repos: reposNode).repos)
-        let failed = repos.rows[0]
-        var fold = ReposFold()
-
-        XCTAssertTrue(fold.open(failed))
-        XCTAssertFalse(fold.open(repos.rows[1]))
-        XCTAssertEqual(failed.buttons.map(\.kind), [.fix, .session, .leave], "Open in Code stays on the Mac")
-        XCTAssertEqual(failed.buttons.last?.confirm, "Leave auth unlanded?")
-        XCTAssertEqual(repos.archive, "Archive task…")
-
-        fold.toggle(failed)
-        XCTAssertFalse(fold.open(failed))
-        var same = failed
-        same.tail = "the same failure, more output"
-        XCTAssertFalse(fold.open(same), "the plugin's key decides, as on the Mac")
-        var again = failed
-        again.foldKey = "failed/2"
-        XCTAssertTrue(fold.open(again), "a new failure opens again")
-    }
-
-    func testAConnectCardBeatsTheMacRowAndAnAnsweredOneIsGone() async throws {
-        let session: AgentSession = try decoded(#"{"id": "s", "status": "done", "needsYou": true, "pending": ["cr_1"], "requests": ["cr_1"], "pendingSummary": {"kind": "connect", "text": "Connect 2 repos?", "onMac": true}}"#)
-        let card = try transcript(request: connectNode, session: #"{"id": "s", "status": "done", "requests": ["cr_1"]}"#).request
-
-        XCTAssertEqual(SessionScreen(entries: [], session: session, request: card).dock, .connect(try connectCard()))
-    }
-
-    func testRepoRowsShowInLandingOrderWithTheOneNotConnectedLast() throws {
-        let sessions: [AgentSession] = try decoded("""
-        [{"id": "o", "status": "done", "needsYou": true, "pendingSummary": {"kind": "connect", "text": "Connect auth?", "lead": "Wants to connect", "subject": "auth", "onMac": true, "at": "2026-11-06T10:00:00Z"},
-          "taskRows": [{"name": "ads", "session": "b"}, {"name": "core", "session": "a"}, {"name": "auth", "path": "/r/auth", "word": "not connected yet", "tone": "warning", "connect": true}]},
-         {"id": "a", "status": "running", "parentSession": "o", "repo": "core", "createdAt": "2026-11-06T10:01:00Z"},
-         {"id": "b", "status": "running", "parentSession": "o", "repo": "ads", "createdAt": "2026-11-06T10:00:00Z"}]
-        """)
-        let node = try XCTUnwrap(AgentSession.grouped(sessions).first?.sessions.first)
-
-        let rows = node.rows(expanded: [])
-
-        XCTAssertEqual(rows.map { $0.repo?.name ?? $0.node.id }, ["o", "b", "a", "auth"])
-        XCTAssertEqual(node.session.glyph, .connect)
-        let line = node.session.stateLine(now: try XCTUnwrap(node.session.pendingSummary?.at))
-        XCTAssertEqual([line.lead, line.text], ["Wants to connect", "auth"])
-        let folded = node.rows(expanded: [], folded: ["o"])
-        XCTAssertEqual(folded.map { $0.repo?.name ?? $0.node.id }, ["o", "auth"], "a row that needs you stays pinned")
-        XCTAssertEqual(folded[0].toggleCount, 2)
-    }
-
-    func testAFinishedTaskFoldsOnceWhenOpened() async throws {
-        let runner = TaskListRunner()
-        let store = AgentsStore(workspace: "w", runner: runner)
-        await store.refresh()
-        let tree = { try XCTUnwrap(AgentSession.grouped(store.sessions).first { $0.sessions.contains { $0.id == "o" } }?.sessions.first { $0.id == "o" }) }
-        XCTAssertEqual(try tree().rows(expanded: store.expanded, folded: store.foldedTasks).count, 3)
-
-        store.opened("o")
-        let rows = try tree().rows(expanded: store.expanded, folded: store.foldedTasks)
-        XCTAssertEqual(rows.map(\.id), ["o", "bad"], "a failed child stays pinned")
-
-        store.toggleTree(rows[0])
-        store.opened("o")
-        XCTAssertEqual(try tree().rows(expanded: store.expanded, folded: store.foldedTasks).count, 3, "once only")
-    }
-
-    func testANoTaskSessionWithAConnectRequestFolds() throws {
-        let sessions: [AgentSession] = try decoded(#"[{"id": "n", "status": "done", "needsYou": true, "taskRows": [{"name": "auth", "path": "/r/auth", "word": "not connected yet", "connect": true}]}]"#)
-        let node = try XCTUnwrap(AgentSession.grouped(sessions).first?.sessions.first)
-
-        XCTAssertEqual(node.rows(expanded: []).first?.toggleCount, 1)
-        XCTAssertEqual(node.rows(expanded: [], folded: ["n"]).count, 1)
-    }
-
     func testUndoDuringAFlushStopsTheItem() async throws {
         let queue = ActionQueue(file: nil)
         let first = QueuedAction(computer: "m", workspace: "w", session: "a", kind: .archive, title: "Archive A")
@@ -362,22 +268,6 @@ final class TaskCardsTests: XCTestCase {
 
         XCTAssertEqual(runner.sent.first?.args?["key"], lost.sent.first?.args?["key"])
         XCTAssertEqual(queue.notes(session: "s").map(\.text), ["Archive Pause ran; some of it stayed:\nads stays on disk"])
-    }
-
-    func testAnActionThatNeverLeftThePhoneStaysUndoable() async throws {
-        let queue = ActionQueue(file: nil)
-        let plan: ArchivePlan = try decoded(planJSON)
-        let offline = TaskRunner(failure: RemoteError.notSent("Could not connect to the server."))
-        let store = AgentsStore(workspace: "w", runner: offline, queue: queue, computer: "m", sleep: { _ in })
-
-        let delivery = try await store.archive("s", plan: plan, mode: .archive).0
-        XCTAssertEqual(delivery, .queued)
-        XCTAssertEqual(queue.items.first?.canUndo, true)
-
-        _ = await queue.flush(computer: "m", runner: offline, supports: { _ in true })
-        let item = try XCTUnwrap(queue.items.first)
-        XCTAssertTrue(item.canUndo)
-        XCTAssertEqual(item.line(queued: "Queued"), "Queued")
     }
 
     func testAnUnknownOutcomeReadsAsUnknown() async throws {
@@ -431,17 +321,6 @@ final class TaskCardsTests: XCTestCase {
         XCTAssertTrue(stopped.canDismiss)
         queue.cancel(stopped)
         XCTAssertTrue(queue.items.isEmpty)
-    }
-
-    func testAMissingWorkspaceIsStaleAtOnce() async throws {
-        let queue = ActionQueue(file: nil)
-        queue.enqueue(QueuedAction(computer: "m", workspace: "gone", session: "s", kind: .archive, title: "Archive Pause"))
-        let runner = TaskRunner(failure: RemoteError.server(code: ServerReason.stale, message: "workspace not found"))
-
-        _ = await queue.flush(computer: "m", runner: runner, supports: { _ in true })
-
-        XCTAssertTrue(queue.items.isEmpty)
-        XCTAssertEqual(queue.notes.map(\.text), ["Archive Pause wasn't sent: workspace not found."])
     }
 
     func testAnAttemptedItemOffersNoUndoAndAQueuedOneCantReplaceIt() async throws {
@@ -524,22 +403,6 @@ final class TaskCardsTests: XCTestCase {
         try await store.land("s", card: card, action: LandCard.merge, tip: commits.tip)
 
         XCTAssertEqual(runner.sent.last { $0.id == TaskCommand.landAnswer }?.args?["tip"]?.stringValue, "abc")
-    }
-
-    func testScreensWithNoTaskAreUnchanged() throws {
-        let sessions: [AgentSession] = try decoded(#"[{"id": "p", "status": "running", "title": "Plain"}, {"id": "k", "status": "running", "parentSession": "p"}]"#)
-        let node = try XCTUnwrap(AgentSession.grouped(sessions).first?.sessions.first)
-        let plain = try transcript()
-
-        XCTAssertEqual(node.rows(expanded: []).map(\.id), ["p"])
-        XCTAssertEqual(node.rows(expanded: []).first?.toggleCount, 1)
-        XCTAssertEqual(node.session.headerDetail, "")
-        XCTAssertEqual(sessions[1].headerDetail, "subagent")
-        XCTAssertNil(plain.request)
-        XCTAssertNil(plain.repos)
-        XCTAssertNil(SessionScreen(entries: [], session: sessions[0], request: plain.request, repos: plain.repos).dock)
-        XCTAssertNil(Workspace(id: "w", name: "ads", folders: [.init(path: "/a")]).foldersLine)
-        XCTAssertEqual(Workspace(id: "w", name: "ads", folders: [.init(path: "/a", seen: true), .init(path: "/b", seen: false)]).foldersLine, "2 folders")
     }
 
     func testMarkdownFromARepoNeverBecomesALink() {

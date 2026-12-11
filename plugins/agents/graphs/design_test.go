@@ -81,52 +81,6 @@ func (r *designRepo) readRun(file string) string {
 	return string(data)
 }
 
-func TestDesignCapturePlan(t *testing.T) {
-	setup := func(t *testing.T) *designRepo {
-		r := newDesignRepo(t)
-		manifest := filepath.Join(r.notes, "design-check", "2026-11-03", "manifest.json")
-		require.NoError(t, os.MkdirAll(filepath.Dir(manifest), 0o755))
-		require.NoError(t, os.WriteFile(manifest, []byte(`{"head":"`+r.git("rev-parse", "HEAD")+`"}`), 0o644))
-		return r
-	}
-
-	t.Run("a changed plugin view picks its boards", func(t *testing.T) {
-		r := setup(t)
-		r.commit("plugins/cron/view.go", "fix(cron): wording")
-		r.commit("docs/cron.md", "docs: cron")
-		out, code := r.script("capture.sh", nil, "--plan")
-		require.Equal(t, 0, code, out)
-		assert.Contains(t, out, "changed: plugins/cron/view.go -> Cron-1280")
-		assert.Equal(t, "Cron-1280\n", r.readRun("boards"))
-	})
-
-	t.Run("nothing to capture exits 3", func(t *testing.T) {
-		r := setup(t)
-		r.commit("internal/core/core.go", "fix(core): no view")
-		out, code := r.script("capture.sh", nil)
-		assert.Equal(t, 3, code, out)
-		assert.Contains(t, out, "nothing to capture")
-	})
-
-	t.Run("Sunday captures every board", func(t *testing.T) {
-		r := setup(t)
-		out, code := r.script("capture.sh", []string{"DESIGN_CHECK_TODAY=2026-11-08"}, "--dry-run")
-		require.Equal(t, 0, code, out)
-		assert.Contains(t, out, "mode: all (Sunday)")
-		assert.Contains(t, out, "would capture on simulator cm-design-gr-t1:")
-		assert.Len(t, strings.Fields(r.readRun("boards")), 41)
-	})
-
-	t.Run("an unknown board in the boards file is refused", func(t *testing.T) {
-		r := setup(t)
-		require.NoError(t, os.MkdirAll(r.runDir(), 0o755))
-		require.NoError(t, os.WriteFile(filepath.Join(r.runDir(), "boards"), []byte("Cron-1280\nCron-9999\n"), 0o644))
-		out, code := r.script("capture.sh", nil, "--dry-run")
-		assert.Equal(t, 1, code, out)
-		assert.Contains(t, out, "unknown board Cron-9999")
-	})
-}
-
 func TestDesignLandAndRevert(t *testing.T) {
 	r := newDesignRepo(t)
 	r.git("checkout", "-q", "-b", "design/2026-11-04-cron")

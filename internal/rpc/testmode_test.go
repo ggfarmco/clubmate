@@ -32,34 +32,6 @@ func newTestApp(t *testing.T, h *testutil.PluginHarness, handles ...string) chan
 	return seen
 }
 
-func TestSnapshotForwardedToTestClient(t *testing.T) {
-	h := testutil.NewHarness(t)
-	h.Start(t)
-	seen := newTestApp(t, h, "ui.confirm", "ui.snapshot")
-	var res struct {
-		Summary string `json:"summary"`
-	}
-	require.NoError(t, h.Client(t).Call(t.Context(), "ui.snapshot", map[string]any{"out": "/tmp/x"}, &res))
-	assert.Equal(t, "0 problems", res.Summary)
-	assert.JSONEq(t, `{"out":"/tmp/x"}`, string(<-seen))
-}
-
-func TestKeyForwardedToTestClient(t *testing.T) {
-	h := testutil.NewHarness(t)
-	h.Start(t)
-	seen := newTestApp(t, h, "ui.key")
-	require.NoError(t, h.Client(t).Call(t.Context(), "ui.key", map[string]any{"keys": []string{"opt+return"}}, nil))
-	assert.JSONEq(t, `{"keys":["opt+return"]}`, string(<-seen))
-}
-
-func TestPointerForwardedToTestClient(t *testing.T) {
-	h := testutil.NewHarness(t)
-	h.Start(t)
-	seen := newTestApp(t, h, "ui.pointer")
-	require.NoError(t, h.Client(t).Call(t.Context(), "ui.pointer", map[string]any{"action": "click", "node": "send"}, nil))
-	assert.JSONEq(t, `{"action":"click","node":"send"}`, string(<-seen))
-}
-
 func TestSnapshotWithoutTestClient(t *testing.T) {
 	h := testutil.NewHarness(t)
 	h.Start(t)

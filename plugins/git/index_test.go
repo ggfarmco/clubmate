@@ -15,7 +15,6 @@ import (
 
 	"clubmate/internal/session"
 	"clubmate/internal/testutil"
-	"clubmate/pkg/contract"
 )
 
 type indexEntry struct {
@@ -91,65 +90,6 @@ func dropRemoteBranch(t *testing.T, repo, name string) {
 	git(t, repo, "fetch", "-q", "--prune")
 }
 
-func TestWorktreeIndexKeepsWhatWorktreesReports(t *testing.T) {
-	repo := committedRepo(t)
-	h, id := open(t, repo)
-	awaitOp(t, h, id, "git.worktree-new", map[string]any{"branch": "pay", "switch": false})
-
-	index := worktreeIndex(t, h, id)
-
-	list := listWorktrees(t, h, id)
-	require.Len(t, index, len(list))
-	for _, want := range list {
-		got := index[filepath.Base(want.Path)]
-		assert.Equal(t, want, worktreeEntry{Repo: got.Repo, Path: got.Path, Branch: got.Branch, Head: got.Head, Main: got.Main, Current: got.Current})
-	}
-}
-
-func TestWorktreeIndexTellsMergedGoneAndSquashed(t *testing.T) {
-	repo := cloneOf(t, bareOrigin(t))
-	git(t, repo, "branch", "--set-upstream-to=origin/main", "main")
-	branchTree(t, repo, "behind", 0, false)
-	branchTree(t, repo, "behindGone", 0, true)
-	dropRemoteBranch(t, repo, "behindGone")
-	branchTree(t, repo, "merged", 2, false)
-	git(t, repo, "merge", "-q", "--no-ff", "-m", "merge", "merged")
-	git(t, repo, "worktree", "add", "-q", "-b", "inner", filepath.Join(repo, ".worktrees", "inner"), "merged~1")
-	branchTree(t, repo, "fastForward", 1, false)
-	git(t, repo, "merge", "-q", "--ff-only", "fastForward")
-	write(t, filepath.Join(repo, "next.go"), "one\n")
-	git(t, repo, "add", ".")
-	git(t, repo, "commit", "-qm", "next")
-	git(t, repo, "push", "-q", "origin", "main")
-	branchTree(t, repo, "gone", 1, true)
-	dropRemoteBranch(t, repo, "gone")
-	squashed := branchTree(t, repo, "squashed", 2, true)
-	git(t, repo, "merge", "-q", "--squash", "squashed")
-	git(t, repo, "commit", "-qm", "squash")
-	dropRemoteBranch(t, repo, "squashed")
-	branchTree(t, repo, "open", 1, true)
-	branchTree(t, repo, "fresh", 0, false)
-	branchTree(t, repo, "freshGone", 0, true)
-	dropRemoteBranch(t, repo, "freshGone")
-	h, id := open(t, repo)
-
-	testutil.Eventually(t, func() bool { return worktreeIndex(t, h, id)["squashed"].Merged }, readyWait)
-	assert.True(t, worktreeStates(t, h, id, squashed)[0].Merged, "the re-read keeps a settled squash check")
-
-	index := worktreeIndex(t, h, id)
-	assert.False(t, index[filepath.Base(repo)].Merged, "the default branch is not merged into itself")
-	assert.True(t, index["merged"].Merged)
-	assert.False(t, index["merged"].RemoteGone)
-	assert.False(t, index["gone"].Merged, "gone without the change in main is a closed PR")
-	assert.True(t, index["gone"].RemoteGone)
-	assert.True(t, index["squashed"].RemoteGone)
-	assert.False(t, index["open"].Merged)
-	assert.False(t, index["open"].RemoteGone)
-	for _, name := range []string{"fresh", "freshGone", "behind", "behindGone", "inner", "fastForward"} {
-		assert.False(t, index[name].Merged, "%s has no commits proven its own", name)
-	}
-}
-
 func TestSquashVerdictOutlivesAPluginRestart(t *testing.T) {
 	real, err := exec.LookPath("git")
 	require.NoError(t, err)
@@ -211,85 +151,6 @@ func TestWorktreeStateRereadsTipAndMerged(t *testing.T) {
 	assert.Equal(t, strings.TrimSpace(git(t, dir, "rev-parse", "HEAD")), got[0].Tip)
 }
 
-func TestWorktreeIndexRecordsSelection(t *testing.T) {
-	repo := committedRepo(t)
-	h, id := open(t, repo)
-	res := awaitOp(t, h, id, "git.worktree-new", map[string]any{"branch": "pay", "switch": false})
-	require.Empty(t, res.Error)
-	before := time.Now().Add(-2 * time.Second)
-	assert.True(t, worktreeIndex(t, h, id)["pay"].LastOpened.IsZero())
-	assert.True(t, worktreeIndex(t, h, id)["pay"].Created.After(before), "a new worktree says when it was made")
-
-	require.NoError(t, runCommand(t, h, id, "git.worktree-switch", map[string]string{"path": res.Path}, nil))
-
-	assert.True(t, worktreeIndex(t, h, id)["pay"].Current)
-	testutil.Eventually(t, func() bool { return worktreeIndex(t, h, id)["pay"].LastOpened.After(before) }, readyWait)
-	testutil.Eventually(t, func() bool { return worktreeIndex(t, h, id)[filepath.Base(repo)].LastOpened.After(before) }, readyWait)
-}
-
-func TestWorktreeIndexLeavesMadeByEmptyForTheUser(t *testing.T) {
-	repo := committedRepo(t)
-	h, id := open(t, repo)
-
-	res := awaitOp(t, h, id, "git.worktree-new", map[string]any{"branch": "pay", "switch": false})
-
-	require.Empty(t, res.Error)
-	assert.Empty(t, worktreeIndex(t, h, id)["pay"].MadeBy)
-}
-
-func TestWorktreeIndexSurvivesAFolderItCannotRead(t *testing.T) {
-	repo := committedRepo(t)
-	unborn := newRepo(t)
-	h, id := open(t, repo)
-	_, err := h.Svc.AddRepo(t.Context(), id, unborn, contract.FolderMeta{})
-	require.NoError(t, err)
-
-	index := worktreeIndex(t, h, id)
-
-	assert.Contains(t, index, filepath.Base(repo))
-	assert.NotContains(t, index, filepath.Base(unborn))
-}
-
-func TestWorktreeIndexIsFreshOnceAnOperationEnds(t *testing.T) {
-	repo := committedRepo(t)
-	h, id := open(t, repo)
-	assert.Len(t, worktreeIndex(t, h, id), 1)
-
-	res := awaitOp(t, h, id, "git.worktree-new", map[string]any{"branch": "pay", "switch": false})
-	assert.Contains(t, worktreeIndex(t, h, id), "pay")
-
-	require.Empty(t, awaitOp(t, h, id, "git.worktree-remove", map[string]string{"path": res.Path}).Error)
-	assert.NotContains(t, worktreeIndex(t, h, id), "pay")
-}
-
-func TestWorktreeIndexRefreshesOnGitChanged(t *testing.T) {
-	repo := committedRepo(t)
-	h, id := open(t, repo)
-	assert.Len(t, worktreeIndex(t, h, id), 1)
-
-	git(t, repo, "worktree", "add", "-q", "-b", "pay", filepath.Join(repo, ".worktrees", "pay"))
-	git(t, repo, "switch", "-q", "-c", "other")
-
-	testutil.Repeat(t, func() { git(t, repo, "symbolic-ref", "HEAD", "refs/heads/other") }, func() bool { return len(worktreeIndex(t, h, id)) == 2 }, readyWait)
-}
-
-func TestWorktreeIndexServesTheCacheWithoutABatch(t *testing.T) {
-	trace := filepath.Join(t.TempDir(), "trace")
-	t.Setenv("GIT_TRACE", trace)
-	repo := committedRepo(t)
-	h, id := open(t, repo)
-	worktreeIndex(t, h, id)
-	require.NoError(t, os.WriteFile(trace, nil, 0o600))
-
-	worktreeIndex(t, h, id)
-
-	raw, err := os.ReadFile(trace)
-	require.NoError(t, err)
-	assert.Contains(t, string(raw), "rev-parse", "the plugin's git calls reach the trace")
-	assert.NotContains(t, string(raw), "for-each-ref")
-	assert.NotContains(t, string(raw), "worktree list")
-}
-
 func TestOperationDoesNotWaitForTheSquashCheck(t *testing.T) {
 	real, err := exec.LookPath("git")
 	require.NoError(t, err)
@@ -328,37 +189,6 @@ func TestWorktreeStateCountsDirtyAndUnpushed(t *testing.T) {
 	assert.Equal(t, 2, got[1].Unpushed)
 	assert.Equal(t, "/nowhere", got[2].Path)
 	assert.NotEmpty(t, got[2].Error)
-}
-
-func TestWorktreeStateCountsEveryFileInANewFolder(t *testing.T) {
-	repo := committedRepo(t)
-	dir := branchTree(t, repo, "pay", 0, false)
-	require.NoError(t, os.MkdirAll(filepath.Join(dir, "new", "deep"), 0o755))
-	for _, name := range []string{"a", "b", "c"} {
-		write(t, filepath.Join(dir, "new", "deep", name), "one\n")
-	}
-	h, id := open(t, repo)
-
-	assert.Equal(t, 3, worktreeStates(t, h, id, dir)[0].Dirty)
-}
-
-func TestWorktreeStateCountsIgnoredFilesApart(t *testing.T) {
-	repo := committedRepo(t)
-	write(t, filepath.Join(repo, ".gitignore"), "*.log\nbuild/\n")
-	git(t, repo, "add", ".")
-	git(t, repo, "commit", "-qm", "ignore")
-	dir := branchTree(t, repo, "pay", 0, false)
-	require.NoError(t, os.MkdirAll(filepath.Join(dir, "build"), 0o755))
-	write(t, filepath.Join(dir, "a.log"), "one\n")
-	write(t, filepath.Join(dir, "build", "b"), "one\n")
-	write(t, filepath.Join(dir, "build", "c"), "one\n")
-	write(t, filepath.Join(dir, "d.go"), "one\n")
-	h, id := open(t, repo)
-
-	got := worktreeStates(t, h, id, dir)[0]
-
-	assert.Equal(t, 1, got.Dirty)
-	assert.Equal(t, 3, got.Ignored)
 }
 
 func TestWorktreeStateNamesSecretsOutsideIgnoredFolders(t *testing.T) {
@@ -433,17 +263,6 @@ func TestWorktreeStateIgnoresARepoHidingUntrackedFiles(t *testing.T) {
 	assert.Equal(t, 1, worktreeStates(t, h, id, repo)[0].Dirty)
 }
 
-func TestWorktreeStateWithNoRemoteCountsOnlyTheBranch(t *testing.T) {
-	repo := committedRepo(t)
-	dir := branchTree(t, repo, "pay", 1, false)
-	h, id := open(t, repo)
-
-	got := worktreeStates(t, h, id, repo, dir)
-
-	assert.Zero(t, got[0].Unpushed)
-	assert.Equal(t, 1, got[1].Unpushed)
-}
-
 func TestWorktreeIndexAndStateRunNothingTheRepoNames(t *testing.T) {
 	repo := cloneOf(t, bareOrigin(t))
 	marker := filepath.Join(t.TempDir(), "ran")
@@ -496,47 +315,6 @@ func TestBranchDeleteIsTheAgentsPluginsAlone(t *testing.T) {
 	err := runCommand(t, h, id, "git.branch-delete", map[string]any{"repo": repo, "branch": "feat", "tip": "x"}, nil)
 
 	require.ErrorContains(t, err, "only the app deletes a branch")
-}
-
-func TestWorktreeStateSaysWhatIsOnTheRemote(t *testing.T) {
-	repo := cloneOf(t, bareOrigin(t))
-	pushed := branchTree(t, repo, "pushed", 1, true)
-	local := branchTree(t, repo, "local", 1, false)
-	h, id := open(t, repo)
-
-	got := worktreeStates(t, h, id, pushed, local)
-
-	assert.True(t, got[0].Remote)
-	assert.False(t, got[1].Remote)
-}
-
-func TestWorktreeStateProvesALandingOnlyWhenAsked(t *testing.T) {
-	repo := cloneOf(t, bareOrigin(t))
-	tree := branchTree(t, repo, "feat", 1, false)
-	git(t, repo, "merge", "-q", "--squash", "feat")
-	git(t, repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "squashed")
-	h, id := open(t, repo)
-
-	assert.False(t, worktreeStates(t, h, id, tree)[0].Landed)
-
-	var proved []stateEntry
-	require.NoError(t, runCommand(t, h, id, "git.worktree-state", map[string]any{"paths": []string{tree}, "proof": true}, &proved))
-	assert.True(t, proved[0].Landed)
-}
-
-func TestWorktreeUnpushedNamesTipsOnNoRemote(t *testing.T) {
-	repo := cloneOf(t, bareOrigin(t))
-	pushed := branchTree(t, repo, "pushed", 1, true)
-	local := branchTree(t, repo, "local", 1, false)
-	fresh := branchTree(t, repo, "fresh", 0, false)
-	h, id := open(t, repo)
-
-	var got []string
-	require.NoError(t, runCommand(t, h, id, "git.worktree-unpushed", nil, &got))
-
-	assert.Equal(t, []string{local}, got)
-	assert.NotContains(t, got, pushed)
-	assert.NotContains(t, got, fresh)
 }
 
 func TestLockedWorktreeReadsLockedAndIsNotRemoved(t *testing.T) {

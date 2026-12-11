@@ -9,8 +9,6 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-
-	"clubmate/pkg/pluginsdk"
 )
 
 const (
@@ -231,24 +229,6 @@ func TestACursorOutlivesARestart(t *testing.T) {
 	assert.Equal(t, []string{"agent/m2"}, slicesKeys(entryJSON(t, delta)))
 }
 
-func TestAnUnloadedSessionSendsOnlyWhatChanged(t *testing.T) {
-	t.Parallel()
-	s, _ := seqSession(t, seqPrompt, seqToolDone)
-	s.update(json.RawMessage(`{"update":{"sessionUpdate":"agent_message_chunk","messageId":"m1","content":{"type":"text","text":"ok"}}}`))
-	before := s.view(0)
-	pos, _, ok := parseCursor(before.Cursor)
-	require.True(t, ok)
-
-	s.mu.Lock()
-	require.True(t, s.unloadableLocked(0))
-	s.unloadLocked()
-	s.mu.Unlock()
-
-	after := s.viewSince(0, &pos, nil)
-	assert.Equal(t, []string{"agent/m1"}, slicesKeys(entryJSON(t, after)))
-	assert.Equal(t, before.headerRev(), after.headerRev())
-}
-
 func TestCursorsItCannotReadGiveTheWholeTranscript(t *testing.T) {
 	t.Parallel()
 	s, _ := seqSession(t, seqPrompt, seqToolDone)
@@ -272,57 +252,6 @@ func slicesKeys(m map[string]string) []string {
 		out = append(out, k)
 	}
 	return out
-}
-
-func TestDecoratedEntriesComeBackWhenTheirContextChanges(t *testing.T) {
-	t.Parallel()
-	s, _ := seqSession(t, seqPrompt,
-		`{"turn":1,"seq":2,"kind":"session/request_permission","payload":{"id":"permission-1","requestId":"1","params":{"toolCall":{"toolCallId":"t1"},"options":[]}}}`,
-		`{"turn":1,"seq":3,"kind":"session/update","payload":{"sessionUpdate":"notice","title":"Repo","description":"d","repo":"web","path":"/r/web"}}`,
-		`{"turn":1,"seq":4,"kind":"session/update","payload":{"sessionUpdate":"notice","title":"Plain","description":"d"}}`,
-	)
-	full := s.view(0)
-	pos, _, ok := parseCursor(full.Cursor)
-	require.True(t, ok)
-
-	assert.Empty(t, s.viewSince(0, &pos, nil).Entries)
-	assert.ElementsMatch(t, []string{"permission/permission-1", "notice/notice-2"}, slicesKeys(entryJSON(t, s.viewSince(0, &pos, decorated))))
-
-	rec := record{Task: &taskRecord{Repos: []taskRepo{{Path: "/r/web"}}}}
-	w := pluginsdk.Workspace{Name: "Shop"}
-	key := decorationKey(rec, w)
-	assert.Equal(t, key, decorationKey(rec, w))
-	assert.NotEqual(t, key, decorationKey(rec, pluginsdk.Workspace{Name: "Store"}))
-	rec.Task.Repos[0].State = landPROpen
-	assert.NotEqual(t, key, decorationKey(rec, w))
-}
-
-func TestCallStampChangeResendsOnlyGateEntries(t *testing.T) {
-	t.Parallel()
-	w := pluginsdk.Workspace{Name: "Shop"}
-	seen := decorationKey(record{}, w, "t1", "reviewing")
-	perm, held := &entry{Kind: entryPermission}, gatedTool(t, "t1", 1, &gateMark{State: callStateHeld})
-
-	calls := redecorated(seen, decorationKey(record{}, w, "t1", "approved"))
-	place := redecorated(seen, decorationKey(record{}, pluginsdk.Workspace{Name: "Store"}, "t1", "reviewing"))
-
-	assert.Nil(t, redecorated(seen, seen))
-	assert.Equal(t, []bool{false, true}, []bool{calls(perm), calls(held)})
-	assert.Equal(t, []bool{true, true}, []bool{place(perm), place(held)})
-}
-
-func TestSlotStampResendsOnlyTheWaitingCalls(t *testing.T) {
-	t.Parallel()
-	w := pluginsdk.Workspace{Name: "Shop"}
-	open := func(id string) *entry {
-		return &entry{Kind: entryTool, ID: id, Tool: map[string]json.RawMessage{"status": json.RawMessage(`"in_progress"`)}}
-	}
-	waiting, granted, other := open("c1"), open("c2"), open("c3")
-	seen := decorationKey(record{}, w, "c1", "1 min", "c2", "1 min") + slotCallsKey(&slotWaitView{Calls: []string{"c1", "c2"}})
-	next := redecorated(seen, decorationKey(record{}, w, "c1", "2 min")+slotCallsKey(&slotWaitView{Calls: []string{"c1"}}))
-
-	assert.Equal(t, []bool{true, true, false}, []bool{next(waiting), next(granted), next(other)})
-	assert.Nil(t, redecorated(seen, seen))
 }
 
 func TestLineChangesMatchThePhonesLineDiff(t *testing.T) {

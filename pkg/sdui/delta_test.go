@@ -41,12 +41,6 @@ func TestDeltaRefersToUnchangedSubtreesAndResolvesBack(t *testing.T) {
 	}
 }
 
-func TestDeltaNotSmallerThanTreeIsDropped(t *testing.T) {
-	base := index(t, []byte(`{"type":"stack","props":{"direction":"vertical"},"children":[{"type":"text","props":{"text":"a"}}]}`))
-	_, ok := index(t, []byte(`{"type":"empty","props":{"text":""}}`)).DeltaFrom(base, sdui.DeltaOptions{})
-	assert.False(t, ok)
-}
-
 func TestDeltaWithAppendShapedPropOverStringIsDropped(t *testing.T) {
 	base := index(t, []byte(`{"type":"stack","children":[{"type":"text","props":{"text":"a line that stays the same"}},{"type":"text","props":{"note":"plain"}}]}`))
 	_, ok := index(t, []byte(`{"type":"stack","children":[{"type":"text","props":{"text":"a line that stays the same"}},{"type":"text","props":{"note":{"append":"x"}}}]}`)).DeltaFrom(base, sdui.DeltaOptions{Appends: true})

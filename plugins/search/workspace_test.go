@@ -3,7 +3,6 @@ package main_test
 import (
 	"fmt"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -11,7 +10,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"clubmate/internal/bus"
 	"clubmate/internal/testutil"
 )
 
@@ -45,55 +43,6 @@ type sourceError struct {
 type workspaceResult struct {
 	Groups []searchGroup `json:"groups"`
 	Errors []sourceError `json:"errors"`
-}
-
-func TestWorkspaceSearchGroupsInOrder(t *testing.T) {
-	folder := tempDir(t)
-	wiki := tempDir(t)
-	t.Setenv("CLUBMATE_WIKI_DIR", wiki)
-	write(t, wiki, "proj/.wiki.json", fmt.Sprintf(`{"checkout":%q}`, folder))
-	h, id := startWorkspace(t, folder, testutil.EchoPluginDirAs(t, agentsEcho, tasksEcho(1), wikiEcho, docsEcho))
-
-	got := searchWorkspace(t, h, id, map[string]any{"query": "plan"})
-
-	assert.Equal(t, workspaceResult{Groups: []searchGroup{
-		{ID: "sessions", Title: "Sessions", Total: 2, Items: []searchItem{
-			{Kind: "session", ID: "agt_1", Title: "Plan review", Line: "plan-ui · running", Target: "agt_1"},
-			{Kind: "session", ID: "agt_2", Title: "agt_2", Line: "done", Target: "agt_2"},
-		}},
-		{ID: "tasks", Title: "Tasks", Total: 1, Items: []searchItem{{Kind: "task", ID: "1", Title: "Task 1", Line: "#1 · todo", Target: "1"}}},
-		{ID: "wiki", Title: "Wiki pages", Total: 1, Items: []searchItem{{Kind: "wiki", ID: "proj/notes/plan.md", Title: "Plan", Line: "proj", Target: filepath.Join(wiki, "proj", "notes", "plan.md")}}},
-		{ID: "docs", Title: "Docs", Total: 1, Items: []searchItem{{Kind: "doc", ID: "/r/docs/PLAN.md", Title: "PLAN.md", Line: "docs/PLAN.md", Target: "/r/docs/PLAN.md"}}},
-	}}, got)
-}
-
-func TestWorkspaceSearchLimitsAndTotal(t *testing.T) {
-	h, id := startWorkspace(t, tempDir(t), testutil.EchoPluginDirAs(t, tasksEcho(5)))
-
-	got := searchWorkspace(t, h, id, map[string]any{"query": "task"})
-
-	assert.Equal(t, []string{"1", "2", "3"}, taskIDs(t, got))
-	assert.Equal(t, 5, got.Groups[0].Total)
-	assert.Equal(t, []string{"1", "2", "3", "4"}, taskIDs(t, searchWorkspace(t, h, id, map[string]any{"query": "task", "limit": 4})))
-}
-
-func TestWorkspaceSearchOneGroupInFull(t *testing.T) {
-	h, id := startWorkspace(t, tempDir(t), testutil.EchoPluginDirAs(t, tasksEcho(5)))
-
-	got := searchWorkspace(t, h, id, map[string]any{"query": "task", "group": "tasks"})
-
-	assert.Empty(t, got.Errors)
-	assert.Equal(t, []string{"1", "2", "3", "4", "5"}, taskIDs(t, got))
-}
-
-func TestWorkspaceSearchNumberPinsTask(t *testing.T) {
-	h, id := startWorkspace(t, tempDir(t), testutil.BuildPluginDir(t, "clubmate/plugins/backlog", "plugins/backlog/plugin.json"))
-	testutil.WaitEvents(t, h.Bus, "backlog.ready", func(events []bus.Event) bool { return len(events) > 0 })
-	for _, title := range []string{"Follow up on 2", "Search by number"} {
-		require.NoError(t, h.Client(t).Call(t.Context(), "command.run", map[string]any{"id": "backlog.add", "workspaceId": id, "args": map[string]any{"title": title}}, nil))
-	}
-
-	assert.Equal(t, []string{"2", "1"}, taskIDs(t, searchWorkspace(t, h, id, map[string]any{"query": "2"})))
 }
 
 func TestWorkspaceSearchMissingSourceIsSkipped(t *testing.T) {
@@ -149,22 +98,6 @@ func tasksEcho(n int) string {
 		rows[i] = fmt.Sprintf(`{"id":%d,"title":"Task %d","status":"todo"}`, i+1, i+1)
 	}
 	return fmt.Sprintf(backlogEcho, strings.Join(rows, ","))
-}
-
-func taskIDs(t *testing.T, r workspaceResult) []string {
-	t.Helper()
-	for _, g := range r.Groups {
-		if g.ID != "tasks" {
-			continue
-		}
-		ids := make([]string, 0, len(g.Items))
-		for _, it := range g.Items {
-			ids = append(ids, it.ID)
-		}
-		return ids
-	}
-	require.Fail(t, "no tasks group", "%+v", r)
-	return nil
 }
 
 func groupIDs(r workspaceResult) []string {

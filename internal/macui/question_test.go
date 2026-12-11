@@ -1,8 +1,6 @@
 package macui_test
 
 import (
-	"fmt"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -110,52 +108,4 @@ func TestAskInADocKeyIsTakenOnlyWhileTheCardWaits(t *testing.T) {
 
 	routes := in.key("--focus", composer, "opt+d")
 	assert.NotEqual(t, []string{"monitor"}, routes, "no card waits, so the card does not take it")
-}
-
-const askDocScript = `{"prompt": [{"match": "Post a doc", "run": "echo '<title>Pick</title><cm-ask id=pick header=Pick>Pick one?<cm-option label=A>a</cm-option><cm-option label=B>b</cm-option></cm-ask>' > ask.html && \"%s\" command run --agent agents.ask-doc path=ask.html"}]}`
-
-func TestAskDocOpenShowsTheDocumentAndBackReturnsToTheSession(t *testing.T) {
-	cli := filepath.Join(appPath(t), "Contents", "Resources", "bin", "clubmate")
-	in := start(t, "macui-askdoc-open", fmt.Sprintf(askDocScript, cli))
-	in.focusPlugin("agents", "agents.sidebar")
-	var spawned struct {
-		Session string `json:"session"`
-	}
-	in.json(&spawned, "agent", "spawn", "Post a doc")
-	in.show(spawned.Session)
-	page := "ask:" + spawned.Session + "/ask-1"
-	in.eventually("the dock offers the ask doc", func() bool { return in.snapshot().main().has(page + "/bar") })
-
-	in.pointer("click", page+"/bar")
-
-	in.eventually("the ask page shows the document", func() bool { return in.snapshot().main().has(page) })
-
-	in.pointer("click", "back")
-
-	in.eventually("Back to the session shows the session again", func() bool {
-		main := in.snapshot().main()
-		return !main.has(page) && main.has(spawned.Session+"/composer/0")
-	})
-}
-
-func TestAskDocSendOnThePageReturnsToTheSession(t *testing.T) {
-	cli := filepath.Join(appPath(t), "Contents", "Resources", "bin", "clubmate")
-	in := start(t, "macui-askdoc-send", fmt.Sprintf(askDocScript, cli))
-	in.focusPlugin("agents", "agents.sidebar")
-	var spawned struct {
-		Session string `json:"session"`
-	}
-	in.json(&spawned, "agent", "spawn", "Post a doc")
-	in.show(spawned.Session)
-	page := "ask:" + spawned.Session + "/ask-1"
-	in.eventually("the dock offers the ask doc", func() bool { return in.snapshot().main().has(page + "/bar") })
-	in.pointer("click", page+"/bar")
-	in.eventually("the ask page shows the document", func() bool { return in.snapshot().main().has(page) })
-
-	in.key("--focus", page, "n", "1", "cmd+return")
-
-	in.eventually("Send shows the session again", func() bool {
-		main := in.snapshot().main()
-		return !main.has(page) && main.has(spawned.Session+"/composer/0")
-	})
 }

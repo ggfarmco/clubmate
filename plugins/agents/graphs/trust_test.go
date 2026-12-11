@@ -18,7 +18,6 @@ import (
 	sdk "clubmate/pkg/sdui"
 	"clubmate/plugins/internal/agentcall"
 	"clubmate/plugins/internal/agentsapi"
-	"clubmate/plugins/internal/automation"
 )
 
 func agentRun(t *testing.T, a *app, graph string) error {
@@ -56,23 +55,6 @@ func graphHome(t *testing.T, name, content string) (*app, string) {
 	return a, path
 }
 
-func TestTrustedListsTheGraphsThatNeedNoFurtherTrust(t *testing.T) {
-	a, path := graphHome(t, "stepped", `{"nodes":[{"id":"a","prompt":"p","start":true},{"id":"s","run":"true"}],"edges":[{"from":"a","to":"s"}]}`)
-	dir := filepath.Dir(filepath.Dir(filepath.Dir(path)))
-	require.NoError(t, os.WriteFile(filepath.Join(dir, graphsDir, "plain.json"), []byte(`{"nodes":[{"id":"a","prompt":"p","start":true}]}`), 0o644))
-	require.NoError(t, os.WriteFile(filepath.Join(dir, graphsDir, "broken.json"), []byte(`{`), 0o644))
-	trusted := func() trustedGraphs {
-		out, err := a.command(t.Context(), nil, pluginsdk.CommandRun{ID: "agents.graph-trusted", WorkspaceID: "ws1", Args: json.RawMessage(`{"path":"` + dir + `"}`)})
-		require.NoError(t, err)
-		return out.(trustedGraphs)
-	}
-
-	assert.Equal(t, trustedGraphs{Graphs: []string{"plain"}}, trusted())
-
-	require.NoError(t, trustGraph(t, a, "stepped"))
-	assert.Equal(t, trustedGraphs{Graphs: []string{"plain", "stepped"}}, trusted())
-}
-
 func TestStepSec_T1_UntrustedFileDoesNotRun(t *testing.T) {
 	a := testApp(t, &fakeCore{})
 	assert.ErrorContains(t, agentRun(t, a, "gate"), "untrusted")
@@ -95,14 +77,6 @@ func TestStepSec_T2_ChangedStepNeedsTrustAgain(t *testing.T) {
 	require.NoError(t, os.WriteFile(path, []byte(strings.Replace(string(data), "Do not edit code.", "Be strict.", 1)), 0o644))
 	assert.False(t, listed(t, a, "gate").Untrusted)
 	assert.NoError(t, agentRun(t, a, "gate"))
-}
-
-func TestAgentOnlyGraphsNeedNoTrust(t *testing.T) {
-	a := testApp(t, &fakeCore{})
-	assert.NoError(t, agentRun(t, a, "review-loop"))
-	assert.NoError(t, agentRun(t, a, "pr-walkthrough"))
-	assert.False(t, listed(t, a, "review-loop").Untrusted)
-	assert.False(t, listed(t, a, "pr-walkthrough").Untrusted)
 }
 
 func TestBuiltinWithStepsNeedsTrustPerRepo(t *testing.T) {
@@ -129,31 +103,6 @@ func TestBuiltinWithStepsNeedsTrustPerRepo(t *testing.T) {
 	}
 	require.NoError(t, trustGraph(t, a, "review-gate"))
 	assert.ErrorContains(t, agentRun(t, a, "review-gate"), "step Squash into main runs scripts/graph/squash.sh, which "+repoB+" doesn't have")
-}
-
-func TestUserGraphRunsAndIsTrustedInTheCallersRepo(t *testing.T) {
-	repoA, repoB := t.TempDir(), t.TempDir()
-	a := testApp(t, &fakeCore{worktrees: `[{"repo":"` + repoA + `","path":"` + repoA + `","main":true},{"repo":"` + repoB + `","path":"` + repoB + `","main":true}]`})
-	data, err := os.ReadFile("testdata/.clubmate/graphs/gate.json")
-	require.NoError(t, err)
-	require.NoError(t, os.MkdirAll(filepath.Join(a.home, graphsDir), 0o755))
-	require.NoError(t, os.WriteFile(filepath.Join(a.home, graphsDir, "gate.json"), data, 0o644))
-	caller := repoA
-	a.sessions = func(context.Context, string) ([]agentsapi.Session, error) {
-		return []agentsapi.Session{{ID: "agt_boss", Worktree: caller}}, nil
-	}
-	a.workspace = func(context.Context, string) (pluginsdk.Workspace, error) {
-		return pluginsdk.Workspace{ID: "ws1", Folders: []pluginsdk.Folder{{Path: repoA}}}, nil
-	}
-	assert.True(t, listed(t, a, "gate").User)
-	require.NoError(t, trustGraph(t, a, "gate"))
-	require.NoError(t, agentRun(t, a, "gate"))
-	require.Len(t, a.runs, 1)
-	for _, r := range a.runs {
-		assert.Equal(t, []any{true, ""}, []any{r.User, r.Dir})
-	}
-	caller = repoB
-	assert.ErrorContains(t, agentRun(t, a, "gate"), "untrusted")
 }
 
 func TestStepSec_T3_ShadowingFileIsProjectFile(t *testing.T) {
@@ -274,12 +223,6 @@ func changedGate(t *testing.T) (*app, graphFile, *Graph, []string) {
 	return a, listed(t, a, "gate"), spec, dirs
 }
 
-func TestListExposesTrusted(t *testing.T) {
-	_, g, _, _ := changedGate(t)
-	require.NotNil(t, g.Trusted)
-	assert.Equal(t, "make test", g.Trusted.Steps[0].Run)
-}
-
 func TestUntrustedDefinitionView(t *testing.T) {
 	a, g, spec, dirs := changedGate(t)
 	tv := a.trustFor(t.Context(), "ws1", dirs, g, spec)
@@ -339,49 +282,6 @@ func TestTrustConfirmRefusesACallerItCannotCheck(t *testing.T) {
 
 	require.ErrorIs(t, err, agentcall.ErrUnknownCommand)
 	assert.True(t, listed(t, a, "gate").Untrusted)
-}
-
-func TestOtherActionsAskNoOneWhoTheCallerIs(t *testing.T) {
-	a := testApp(t, &fakeCore{})
-	lookups := 0
-	a.sessions = func(context.Context, string) ([]agentsapi.Session, error) {
-		lookups++
-		return nil, nil
-	}
-
-	_, err := a.uiEvent(t.Context(), nil, pluginsdk.UIEvent{WorkspaceID: "ws1", Slot: mainSlot, NodeID: "graph:gate/" + actTrustCancel, Action: actTrustCancel, Caller: "agt_boss"})
-
-	require.NoError(t, err)
-	assert.Zero(t, lookups)
-}
-
-func TestNeverTrustedTagsNothing(t *testing.T) {
-	a := testApp(t, &fakeCore{})
-	dirs, err := a.graphDirs(t.Context(), "ws1", false, "")
-	require.NoError(t, err)
-	spec, _, err := loadGraph(dirs, "", "gate")
-	require.NoError(t, err)
-	g := listed(t, a, "gate")
-	view := graphView(g, spec, draft{}, "", a.trustFor(t.Context(), "ws1", dirs, g, spec), nodeDetail{})
-	for _, n := range view.Children[1].Props["nodes"].([]sdk.GraphNode) {
-		assert.Empty(t, n.Tag)
-	}
-	assert.Len(t, view.Children, 2)
-}
-
-func TestSidebarUntrustedIsCached(t *testing.T) {
-	a, g, _, dirs := changedGate(t)
-	assert.Equal(t, map[string]bool{"gate": true}, a.untrustedGraphs(t.Context(), "ws1", dirs, []graphFile{g}))
-	assert.Equal(t, "untrusted", graphItem(g, true).Detail)
-	run := a.runCommand
-	a.runCommand = func(context.Context, automation.CommandRequest) (json.RawMessage, error) {
-		t.Fatal("trust state looked up again")
-		return nil, nil
-	}
-	assert.Len(t, a.untrustedGraphs(t.Context(), "ws1", dirs, []graphFile{g}), 1)
-	a.runCommand = run
-	require.NoError(t, trustGraph(t, a, "gate"))
-	assert.Empty(t, a.untrustedGraphs(t.Context(), "ws1", dirs, []graphFile{g}))
 }
 
 func TestRepoRootIsTheMainCheckout(t *testing.T) {

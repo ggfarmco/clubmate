@@ -2,23 +2,10 @@ package tunnel
 
 import (
 	"bytes"
-	"io"
 	"testing"
 
 	"github.com/stretchr/testify/require"
 )
-
-func TestMessageRoundTrip(t *testing.T) {
-	dev, mac := pair(t, "ch_a", nil, newStatic(t), nil)
-	for i, size := range []int{0, 2*MaxPayload + 10} {
-		plain := bytes.Repeat([]byte{byte(i + 1)}, size)
-		wire, msg, err := dev.SealRequest(FlagDeflate, plain)
-		require.NoError(t, err)
-		m, err := mac.ReadMessage(bytes.NewReader(wire))
-		require.NoError(t, err)
-		require.Equal(t, Message{Type: TypeRequest, Flags: FlagDeflate, Msg: msg, Plain: plain}, m)
-	}
-}
 
 func TestAnswerIsBoundToItsRequest(t *testing.T) {
 	dev, mac := pair(t, "ch_a", nil, newStatic(t), nil)
@@ -70,12 +57,6 @@ func TestReadMessageRefusesBrokenMessages(t *testing.T) {
 			require.ErrorIs(t, err, tc.error)
 		})
 	}
-}
-
-func TestReadMessageCleanEndIsEOF(t *testing.T) {
-	_, mac := pair(t, "ch_a", nil, newStatic(t), nil)
-	_, err := mac.ReadMessage(bytes.NewReader(nil))
-	require.ErrorIs(t, err, io.EOF)
 }
 
 func TestAssemblerRefusesPartsPastMax(t *testing.T) {

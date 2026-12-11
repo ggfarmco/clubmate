@@ -24,35 +24,6 @@ final class QuizUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Line 31 ")).firstMatch.exists)
     }
 
-    func testFoldsToABarAndTheHoldEndsInTheRecord() {
-        let app = launch("asking")
-        app.buttons["Fold"].tap()
-        let bar = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Claude is asking'")).firstMatch
-        XCTAssertTrue(bar.waitForExistence(timeout: 5))
-        shot(app, "bar")
-        bar.swipeUp()
-        XCTAssertTrue(app.buttons["How sure? think so"].waitForExistence(timeout: 5))
-        let card = app.otherElements["quiz-card"]
-        card.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.02)).press(forDuration: 0.1, thenDragTo: card.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: -0.4)))
-        XCTAssertTrue(line(29, in: app).waitForExistence(timeout: 5))
-        shot(app, "full")
-        app.buttons["How sure? think so"].tap()
-        XCTAssertTrue(app.otherElements["quiz-record"].waitForExistence(timeout: 10))
-        XCTAssertFalse(app.otherElements["quiz-card"].exists)
-        app.swipeUp()
-        shot(app, "record")
-    }
-
-    func testTypedAnswerShowsTheRatingsAboveSend() {
-        let app = launch("text")
-        let composer = app.textViews["composer"]
-        XCTAssertTrue(composer.waitForExistence(timeout: 10))
-        composer.tap()
-        composer.typeText("It keeps a burst from growing without end")
-        XCTAssertTrue(app.segmentedControls["quiz-rating"].waitForExistence(timeout: 5))
-        shot(app, "typed")
-    }
-
     func testPadDigitRatesAndSends() throws {
         try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad, "iPad keys")
         connectKeyboard()

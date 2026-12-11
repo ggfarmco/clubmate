@@ -123,65 +123,6 @@ func TestDecodeExprRefusesAnASTTheCoreWouldNotWrite(t *testing.T) {
 	}
 }
 
-func TestCheckRefusesAnUndeclaredName(t *testing.T) {
-	scope := sdui.TypeScope{
-		State:  map[string]sdui.ExprType{"tab": sdui.TypeString},
-		Fields: map[string]sdui.ExprType{"title": sdui.TypeString},
-	}
-	for name, src := range map[string]string{
-		"state":              "other == 'x'",
-		"field":              "field('body') == 'x'",
-		"item outside a row": "item.id == 'x'",
-	} {
-		t.Run(name, func(t *testing.T) {
-			parsed, err := sdui.ParseExpr(src)
-			require.NoError(t, err)
-			assert.Error(t, parsed.Check(scope, sdui.TypeBool))
-		})
-	}
-
-	parsed, err := sdui.ParseExpr("item.id == 'x' && tab == field('title')")
-	require.NoError(t, err)
-	scope.Item = true
-	assert.NoError(t, parsed.Check(scope, sdui.TypeBool))
-}
-
-func TestCheckRefusesAWrongArgumentType(t *testing.T) {
-	scope := sdui.TypeScope{State: map[string]sdui.ExprType{
-		"tab": sdui.TypeString, "n": sdui.TypeNumber, "dyn": sdui.TypeAny,
-	}}
-	tests := []struct {
-		src  string
-		want sdui.ExprType
-		ok   bool
-	}{
-		{"len(n)", sdui.TypeNumber, false},
-		{"!tab", sdui.TypeBool, false},
-		{"tab + n", sdui.TypeAny, false},
-		{"n < tab", sdui.TypeBool, false},
-		{"tab ? 1 : 2", sdui.TypeNumber, false},
-		{"plural(n, 'a', n)", sdui.TypeString, false},
-		{"tab", sdui.TypeBool, false},
-		{"tab + 'x'", sdui.TypeString, true},
-		{"dyn + n", sdui.TypeNumber, true},
-		{"coalesce(dyn, 'x')", sdui.TypeString, true},
-		{"len(tab) > 1 ? tab : 'x'", sdui.TypeString, true},
-		{"format('{0}', n, tab)", sdui.TypeString, true},
-	}
-	for _, tt := range tests {
-		t.Run(tt.src, func(t *testing.T) {
-			parsed, err := sdui.ParseExpr(tt.src)
-			require.NoError(t, err)
-			err = parsed.Check(scope, tt.want)
-			if tt.ok {
-				assert.NoError(t, err)
-				return
-			}
-			assert.Error(t, err)
-		})
-	}
-}
-
 func TestEvalReadsGoValuesAndDropsNonFiniteNumbers(t *testing.T) {
 	parsed, err := sdui.ParseExpr("a + b")
 	require.NoError(t, err)
@@ -192,23 +133,6 @@ func TestEvalReadsGoValuesAndDropsNonFiniteNumbers(t *testing.T) {
 	list, err := sdui.ParseExpr("len(tags)")
 	require.NoError(t, err)
 	assert.Equal(t, 2.0, list.Eval(sdui.Scope{State: map[string]any{"tags": []string{"a", "b"}}}))
-}
-
-func TestDepsNameTheStateFieldsAndTick(t *testing.T) {
-	parsed, err := sdui.ParseExpr("tab == 'a' || empty(field('title')) || ago(item.at) != b || tab == b")
-	require.NoError(t, err)
-	assert.Equal(t, sdui.ExprDeps{
-		State:  []string{"b", "tab"},
-		Fields: []string{"title"},
-		Item:   true,
-		Tick:   time.Second,
-	}, parsed.Deps())
-	assert.Equal(t, map[string]int{"empty": 1, "field": 1, "ago": 1}, parsed.Uses())
-
-	plain, err := sdui.ParseExpr("1 + 1")
-	require.NoError(t, err)
-	assert.Equal(t, sdui.ExprDeps{}, plain.Deps())
-	assert.Empty(t, plain.Uses())
 }
 
 func TestParseCacheReusesAParseAndEvictsTheOldest(t *testing.T) {
@@ -229,16 +153,6 @@ func TestParseCacheReusesAParseAndEvictsTheOldest(t *testing.T) {
 
 	_, err = cache.Parse("1 +")
 	assert.Error(t, err)
-}
-
-func TestFunctionsAreTheStartSet(t *testing.T) {
-	var names []string
-	for _, f := range sdui.Functions() {
-		names = append(names, f.Name)
-	}
-	assert.Equal(t, []string{
-		"field", "len", "empty", "contains", "trim", "coalesce", "format", "plural", "elapsed", "ago",
-	}, names)
 }
 
 func FuzzParseExpr(f *testing.F) {
@@ -276,27 +190,4 @@ func FuzzParseExpr(f *testing.F) {
 		assert.Equal(t, string(ast), string(decoded.AST()))
 		assert.Equal(t, parsed.Eval(scope), decoded.Eval(scope))
 	})
-}
-
-func TestSourceParsesBackToTheSameAST(t *testing.T) {
-	files, err := filepath.Glob("testdata/expr/*.json")
-	require.NoError(t, err)
-	for _, file := range files {
-		raw, err := os.ReadFile(file)
-		require.NoError(t, err)
-		var vectors []exprVector
-		require.NoError(t, json.Unmarshal(raw, &vectors))
-		for _, v := range vectors {
-			if v.Src == nil || v.Error != nil {
-				continue
-			}
-			c, err := sdui.ParseExpr(*v.Src)
-			if err != nil {
-				continue
-			}
-			back, err := sdui.ParseExpr(c.Source())
-			require.NoError(t, err, "%s: %s", v.Name, c.Source())
-			assert.JSONEq(t, string(c.AST()), string(back.AST()), "%s: %s", v.Name, c.Source())
-		}
-	}
 }

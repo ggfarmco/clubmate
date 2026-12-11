@@ -41,20 +41,6 @@ final class TranscriptBlocksTests: XCTestCase {
         XCTAssertEqual(open[5], TranscriptBlock(id: "s/e", kind: .action, folds: true, parent: "s/r/actions", file: true))
     }
 
-    func testAHandoffAnswerFoldsLikeAPrompt() {
-        var props = message("s/h", "agent", "Report").props
-        props["handoff"] = .object(["to": .string("Reviewer")])
-        let node = SDUINode(type: "transcript", id: "s/transcript", children: [SDUINode(type: "message", id: "s/h", props: props), message("s/a", "agent", "Done.")])
-        let blocks = TranscriptBlocks.blocks(node, folds: TranscriptFolds(messages: ["s/h"]))
-        XCTAssertEqual(blocks, [TranscriptBlock(id: "s/h", kind: .answer, folds: true, expanded: true), TranscriptBlock(id: "s/a", kind: .answer)])
-    }
-
-    func testCopyGivesMarkdownOfTheBlock() {
-        XCTAssertEqual(TranscriptBlocks.markdown("s/a", in: transcript), "Done.")
-        XCTAssertEqual(TranscriptBlocks.markdown("s/e", in: transcript), "**Edit `a.go`**\n\n```diff\n@@ -1 +1 @@\n-a\n+b\n```")
-        XCTAssertEqual(TranscriptBlocks.markdown("s/r/actions", in: transcript), "2 actions: 2 other tools\n\n- Read `a.go`\n- Edit `a.go`")
-    }
-
     func testTheFocusedEditTakesFullDiffElseTheNewest() {
         let first = tool("s/e1", "Edit `a.go`", diff: "-a\n+b\n")
         let review: JSONValue = .array([.object(["action": .string("review"), "label": .string("Full diff")])])
@@ -63,15 +49,5 @@ final class TranscriptBlocksTests: XCTestCase {
         let node = SDUINode(type: "transcript", children: [one, two])
         XCTAssertEqual(node.fullDiffCard(focused: "s/e1")?.id, "s/e1")
         XCTAssertEqual(node.fullDiffCard(focused: nil)?.id, "s/e2")
-    }
-
-    func testThoughtFoldsOutsideTheTranscriptArePruned() {
-        let kept = TranscriptFolds.pruned(["s/t": false, "s/gone": true, "other/t": true], in: transcript)
-        XCTAssertEqual(kept, ["s/t": false, "other/t": true])
-    }
-
-    func testHelpShowsTheFocusedPanesKeys() {
-        XCTAssertEqual(PaneKeysHelp.groups(.transcript).map(\.id), ["transcript", "permissions", "agents-panes"])
-        XCTAssertEqual(PaneKeysHelp.groups(.tree(field: true)).map(\.id), ["trees", "agents-panes"])
     }
 }

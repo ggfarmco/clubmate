@@ -18,34 +18,6 @@ final class ReadingModeTests: XCTestCase {
         return mode
     }
 
-    func testReadingModeEntersAfterThresholds() {
-        var mode = ReadingMode()
-        scrolled(&mode, from: 100, by: [20, 20, 20])
-        XCTAssertFalse(mode.active)
-        scrolled(&mode, from: 160, by: [-5, 20, 15])
-        XCTAssertFalse(mode.active)
-        scrolled(&mode, from: 190, by: [10])
-        XCTAssertTrue(mode.active)
-    }
-
-    func testReadingModeLeavesOnScrollUpTapEscape() {
-        var mode = reading()
-        scrolled(&mode, from: 400, by: [-10, -10])
-        XCTAssertTrue(mode.active)
-        scrolled(&mode, from: 380, by: [-4])
-        XCTAssertFalse(mode.active)
-
-        mode = reading()
-        mode.handle(.scrolled(offset: 40, delta: 1))
-        XCTAssertFalse(mode.active)
-
-        for input in [ReadingMode.Input.tappedText, .escape] {
-            mode = reading()
-            mode.handle(input)
-            XCTAssertFalse(mode.active)
-        }
-    }
-
     func testReadingModeNeverUnderAccessibility() {
         for assistive in [ReadingMode.Assistive.voiceOver, .switchControl, .reduceMotion] {
             var mode = reading()

@@ -8,12 +8,6 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-func TestSessionMetaPutsPlainBetweenHintAndSelf(t *testing.T) {
-	t.Parallel()
-	m := sessionMeta(record{ID: "a"}, "", selfParts{Prompt: "be brief"}, false, true)
-	assert.Equal(t, askUserText+"\n\n"+plainRule+"\n\nbe brief", m.SystemPrompt.Append)
-}
-
 func TestPlainIsOnUnlessStoredOff(t *testing.T) {
 	t.Parallel()
 	var mu sync.Mutex

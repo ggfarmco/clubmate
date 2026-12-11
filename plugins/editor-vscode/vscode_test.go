@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"net/url"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -140,12 +139,6 @@ func (e *vscodeEditor) accepted(t *testing.T) bool {
 	return s.Accepted
 }
 
-func (e *vscodeEditor) publish(t *testing.T, topic, payload string) {
-	t.Helper()
-	_, err := e.h.Bus.Publish(t.Context(), topic, "test", json.RawMessage(payload))
-	require.NoError(t, err)
-}
-
 func serverPID(t *testing.T, state string) int {
 	t.Helper()
 	raw, err := os.ReadFile(filepath.Join(state, "server.pid"))
@@ -153,28 +146,6 @@ func serverPID(t *testing.T, state string) int {
 	pid, err := strconv.Atoi(strings.TrimSpace(string(raw)))
 	require.NoError(t, err)
 	return pid
-}
-
-func addWorktree(t *testing.T, top string) string {
-	t.Helper()
-	gitIn(t, top, "init", "-q")
-	gitIn(t, top, "commit", "-q", "--allow-empty", "-m", "init")
-	gitIn(t, top, "worktree", "add", "-q", filepath.Join(top, ".worktrees", "feat"), "-b", "feat")
-	var trees []string
-	for line := range strings.Lines(gitIn(t, top, "worktree", "list", "--porcelain")) {
-		if tree, ok := strings.CutPrefix(strings.TrimSpace(line), "worktree "); ok {
-			trees = append(trees, tree)
-		}
-	}
-	require.Len(t, trees, 2)
-	return trees[1]
-}
-
-func gitIn(t *testing.T, dir string, args ...string) string {
-	t.Helper()
-	out, err := exec.Command("git", append([]string{"-C", dir, "-c", "user.name=t", "-c", "user.email=t@t"}, args...)...).CombinedOutput()
-	require.NoError(t, err, string(out))
-	return string(out)
 }
 
 func drain(c *rpc.Client) {
@@ -262,38 +233,6 @@ func TestAcceptInSettingsDownloadsWithoutWorkspace(t *testing.T) {
 	assert.FileExists(t, filepath.Join(e.state(), "cli", "serve-web", "c1", "bin", "code-server"))
 }
 
-func TestVSCodeFollowsTheScratchWorktree(t *testing.T) {
-	e := startVSCode(t, setup{accepted: true})
-	wt := addWorktree(t, e.top)
-	e.webview(t, func(q url.Values) bool { return q.Get("folder") == e.top })
-
-	require.NoError(t, e.h.Client(t).Call(t.Context(), "ui.screen.set", map[string]any{"workspaceId": e.workspaceID, "onScreen": []string{"nvim:" + wt}, "scratchRoot": wt}, nil))
-
-	e.webview(t, func(q url.Values) bool { return q.Get("folder") == wt })
-}
-
-func TestVSCodeOpenAddsPayload(t *testing.T) {
-	e := startVSCode(t, setup{accepted: true})
-	e.waitWebview(t)
-	path := filepath.Join(e.top, "a b.go")
-	c := e.h.Client(t)
-	drain(c)
-
-	args := map[string]any{"path": path, "line": 12, "focus": true}
-	require.NoError(t, c.Call(t.Context(), "command.run", map[string]any{"id": "editor-vscode.open", "workspaceId": e.workspaceID, "args": args}, nil))
-
-	opened := func(q url.Values) bool { return strings.Contains(q.Get("payload"), url.PathEscape("a b.go")+":12") }
-	e.webview(t, opened)
-	_, ok := nextFocus(c, 5*time.Second)
-	assert.True(t, ok, "no ui.focus notification")
-	e.publish(t, "ui.opened", `{"workspace":"`+e.workspaceID+`"}`)
-	testutil.Never(t, func() bool {
-		n := e.waitWebview(t)
-		u, err := url.Parse(n.Props["url"].(string))
-		return err != nil || !opened(u.Query())
-	}, time.Second)
-}
-
 func TestAgentOpenOffersAndLeavesVSCodeAlone(t *testing.T) {
 	e := startVSCode(t, setup{accepted: true, agents: true})
 	first := e.waitWebview(t)
@@ -317,18 +256,6 @@ func TestAgentOpenOffersAndLeavesVSCodeAlone(t *testing.T) {
 	assert.Equal(t, first.Props["url"], e.waitWebview(t).Props["url"], "VS Code reloaded")
 }
 
-func TestRetryAfterDownloadFailure(t *testing.T) {
-	e := startVSCode(t, setup{accepted: true, marks: []string{"offline"}})
-	e.h.WaitSlot(t, e.workspaceID, mainSlot, func(n sdui.Node) bool {
-		return hasButton(n, "vscode-retry") && strings.Contains(nodeText(n), "network down")
-	})
-	require.NoError(t, os.Remove(filepath.Join(e.code, "offline")))
-
-	e.event(t, mainSlot, "vscode-retry")
-
-	e.waitWebview(t)
-}
-
 func TestServerExitRestartsOnceThenFails(t *testing.T) {
 	e := startVSCode(t, setup{accepted: true})
 	e.waitWebview(t)
@@ -340,22 +267,6 @@ func TestServerExitRestartsOnceThenFails(t *testing.T) {
 	raw, err := os.ReadFile(starts)
 	require.NoError(t, err)
 	assert.Equal(t, 2, strings.Count(string(raw), "x"))
-}
-
-func TestThemeChangeBumpsRev(t *testing.T) {
-	e := startVSCode(t, setup{accepted: true})
-	before := e.waitWebview(t)
-	rev, _ := before.Props["rev"].(float64)
-
-	e.publish(t, "theme.changed", `{"name":"light","dark":false}`)
-
-	e.h.WaitSlot(t, e.workspaceID, mainSlot, func(n sdui.Node) bool {
-		r, _ := n.Props["rev"].(float64)
-		return n.Type == "webview" && r == rev+1
-	})
-	raw, err := os.ReadFile(filepath.Join(e.state(), "server", "data", "Machine", "settings.json"))
-	require.NoError(t, err)
-	assert.Contains(t, string(raw), "Default Light Modern")
 }
 
 func TestAdoptsEditorNvimServer(t *testing.T) {

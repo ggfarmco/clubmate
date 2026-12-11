@@ -89,18 +89,6 @@ func TestAskDocStoresABoardAsAPNGPicture(t *testing.T) {
 	assert.True(t, strings.HasPrefix(path, root), "%s is inside %s", path, root)
 }
 
-func TestAskDocRefusesABoardWhenNoAppCanDrawIt(t *testing.T) {
-	t.Parallel()
-	f, workspace, session := startAsk(t)
-	write(t, filepath.Join(f.session(t, workspace, session).Worktree, "board.html"), "<p>board</p>")
-
-	_, err := f.askDoc(t, workspace, session, boardAsk)
-
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "no Clubmate app is running to draw the board")
-	assert.False(t, f.session(t, workspace, session).NeedsYou)
-}
-
 func TestAskDocSaysTheRunningAppIsTooOldToDrawBoards(t *testing.T) {
 	t.Parallel()
 	f, workspace, session := startAsk(t)

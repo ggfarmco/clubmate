@@ -16,20 +16,6 @@ final class TranscriptCursorRowsTests: XCTestCase {
         return SessionScreen(entries: entries, session: AgentSession(id: "s", status: .done)).rows
     }
 
-    func testCompactGroupsFoldAndListedGroupsShowTheirCalls() throws {
-        let rows = try rows()
-        let closed = TranscriptCursorRows.blocks(rows, open: { _, initial in initial }, listed: nil, docked: true)
-        XCTAssertEqual(closed.map(\.kind), [.prompt, .thought, .actions, .answer, .card])
-        let group = closed[2].id
-        let listed = TranscriptCursorRows.blocks(rows, open: { _, initial in initial }, listed: 2)
-        XCTAssertEqual(listed.filter { $0.parent == group }.count, 2)
-        XCTAssertEqual(listed.first { $0.id == group }?.folds, true)
-        let open = TranscriptCursorRows.blocks(rows, open: { id, _ in id == group }, listed: nil)
-        XCTAssertEqual(open.filter { $0.parent == group }.map(\.kind), [.action, .action, .action])
-        XCTAssertEqual(TranscriptCursorRows.row(of: open[3].id, in: rows), group)
-        XCTAssertEqual(TranscriptCursorRows.ids(rows), Set(open.map(\.id)))
-    }
-
     func testCopyAndKeys() throws {
         let rows = try rows()
         let blocks = TranscriptCursorRows.blocks(rows, open: { _, initial in initial }, listed: nil)

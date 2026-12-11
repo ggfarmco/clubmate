@@ -1,9 +1,6 @@
 package main
 
 import (
-	"net"
-	"net/http"
-	"net/url"
 	"strconv"
 	"testing"
 
@@ -25,25 +22,6 @@ func TestNotNowKeepsTheCompanionDismissedAcrossARestart(t *testing.T) {
 	assert.Equal(t, companionView{State: companionUnpaired}, fresh.Companion)
 	assert.Error(t, refused)
 	assert.Equal(t, companionDismissed, dismissed.Companion.State)
-	assert.Equal(t, companionDismissed, e.status().Companion.State)
-	assert.Equal(t, strconv.Quote(companionDismissed), e.stored(companionKey))
-}
-
-func TestAPairingEndsTheOfferForGoodEvenAfterTheLastDeviceIsRevoked(t *testing.T) {
-	e := newRemoteEnv(t, noRelay, map[string]any{pushRelayModeKey: relayOff})
-
-	var pr pairResult
-	require.NoError(t, e.run("remote.pair", nil, &pr))
-	link, err := url.Parse(pr.Link)
-	require.NoError(t, err)
-	host := link.Query().Get("h")
-	res := post(t, "http://"+net.JoinHostPort(host, link.Query().Get("p")), "/v1/pair", "", pairRequest{Code: pr.Code, Device: deviceInfo{ID: "phone", Name: "iPhone", Model: "iPhone"}})
-	res.Body.Close()
-	require.Equal(t, http.StatusOK, res.StatusCode)
-	paired := e.status()
-	require.NoError(t, e.run("remote.revoke", map[string]any{"device": "phone"}, nil))
-
-	assert.Equal(t, companionView{State: companionPaired, Via: viaTailscale, Host: host}, paired.Companion)
 	assert.Equal(t, companionDismissed, e.status().Companion.State)
 	assert.Equal(t, strconv.Quote(companionDismissed), e.stored(companionKey))
 }

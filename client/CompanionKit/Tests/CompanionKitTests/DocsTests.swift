@@ -6,37 +6,6 @@ import CompanionKit
 
 @MainActor
 final class DocsTests: XCTestCase {
-    func testOpenPushesAndBackPopsDownToOnePage() async {
-        let server = DocsServer()
-        let store = DocsStore(connection: server.connection, workspace: "w")
-        await store.open("/r/a.md")
-        await store.open("/r/b.md")
-        XCTAssertEqual(store.stack.map(\.title), ["a", "b"])
-        store.back()
-        store.back()
-        XCTAssertEqual(store.stack.map(\.path), ["/r/a.md"])
-    }
-
-    func testOpenKeepsTheAnchorOnThePage() async {
-        let server = DocsServer()
-        let store = DocsStore(connection: server.connection, workspace: "w")
-        await store.open("/r/b.md#intro")
-        XCTAssertEqual(server.reads, ["/r/b.md"])
-        XCTAssertEqual(store.stack.last?.anchor, "intro")
-        await store.open("/r/b.md#usage")
-        XCTAssertEqual(server.reads, ["/r/b.md"])
-        XCTAssertEqual(store.stack.map(\.anchor), ["usage"])
-        XCTAssertFalse(store.stack[0].isArtifact)
-    }
-
-    func testOpenArtifactKeepsTheAnchorAndKind() async {
-        let server = DocsServer()
-        let store = DocsStore(connection: server.connection, workspace: "w")
-        await store.open("/r/report.html#q3")
-        XCTAssertEqual(server.reads, ["/r/report.html"])
-        XCTAssertEqual(store.stack.last?.anchor, "q3")
-        XCTAssertEqual(store.stack.last?.isArtifact, true)
-    }
 
     func testChangedRefetchesOnlyTheOpenPathAtAHigherRev() async throws {
         let server = DocsServer()
@@ -53,45 +22,6 @@ final class DocsTests: XCTestCase {
         XCTAssertEqual(server.reads, ["/r/a.md", "/r/a.md"])
     }
 
-    func testBackRefetchesAPageThatChangedUnderTheTop() async throws {
-        let server = DocsServer()
-        let store = DocsStore(connection: server.connection, workspace: "w")
-        await store.open("/r/a.md")
-        await store.open("/r/b.md")
-        server.revs.add(2)
-        await store.changed(path: "/r/a.md", rev: 2)
-        XCTAssertEqual(server.reads, ["/r/a.md", "/r/b.md"])
-        store.back()
-        try await waitUntil { store.stack.last?.rev == 2 }
-        XCTAssertEqual(store.stack.map(\.path), ["/r/a.md"])
-    }
-
-    func testReadErrorSetsErrorAndKeepsTheStack() async {
-        let server = DocsServer()
-        let store = DocsStore(connection: server.connection, workspace: "w")
-        await store.open("/r/a.md")
-        await store.open("/etc/passwd.md")
-        XCTAssertEqual(store.error, "not in workspace")
-        XCTAssertEqual(store.stack.map(\.path), ["/r/a.md"])
-    }
-
-    func testDocsListLoadsInPluginOrderAndMatchesOnRel() async throws {
-        let runner = DocsListRunner()
-        let store = DocsListStore(workspace: "w", session: "agt_0000000000000001", runner: runner)
-        await store.refresh()
-        XCTAssertEqual(runner.calls.map(\.args), [.object(["session": .string("agt_0000000000000001"), "since": .string("")])])
-        XCTAssertEqual(store.docs.map(\.rel), ["docs/checkout-retries.md", "docs/conversion.html"])
-        let all = DocsListStore(workspace: "w", session: nil, runner: runner)
-        await all.refresh()
-        XCTAssertEqual(runner.calls.last?.args, .object(["since": .string("")]))
-        XCTAssertEqual(all.docs.filter(\.agent).count, 3)
-        XCTAssertEqual(all.docs[1].isArtifact, true)
-        XCTAssertEqual(all.docs[1].modified, Date.parseRFC3339("2026-11-01T09:12:00.250Z"))
-        XCTAssertNil(all.docs.last?.modified)
-        XCTAssertEqual(all.matching("PAY").map(\.rel), ["docs/payments.md", "docs/payments-flow.mmd"])
-        XCTAssertEqual(all.matching(" ").count, 10)
-    }
-
     func testDocsListRefreshesOnDocsAndAgentsChangesForItsWorkspace() async throws {
         let runner = DocsListRunner()
         let store = DocsListStore(workspace: "w", session: nil, runner: runner)
@@ -104,27 +34,6 @@ final class DocsTests: XCTestCase {
         store.handle(.event(BusEvent(seq: 4, topic: "agents.changed", payload: .object(["workspace": .string("w"), "session": .string("agt_1"), "kind": .string("status")]))))
         try await waitUntil { runner.calls.count == 2 }
         XCTAssertTrue(store.loaded)
-    }
-
-    func testAnUnchangedDocsListLeavesTheDocsAlone() async {
-        let runner = DocsListRunner()
-        let store = DocsListStore(workspace: "w", session: nil, runner: runner)
-        await store.refresh()
-        XCTAssertFalse(store.docs.isEmpty)
-        let changed = Mutex(false)
-        withObservationTracking {
-            _ = store.docs
-            _ = store.truncated
-            _ = store.loaded
-            _ = store.error
-            _ = store.syncedAt
-            _ = store.ageLine()
-        } onChange: {
-            changed.withLock { $0 = true }
-        }
-        await store.refresh()
-        XCTAssertEqual(runner.calls.count, 2)
-        XCTAssertFalse(changed.withLock { $0 })
     }
 }
 

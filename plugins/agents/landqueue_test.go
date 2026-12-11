@@ -2,7 +2,6 @@ package main_test
 
 import (
 	"encoding/json"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -114,11 +113,6 @@ func (q queueSetup) landerHeld(t *testing.T, title, file string) queueLander {
 func (q queueSetup) land(t *testing.T, l queueLander) error {
 	t.Helper()
 	return q.f.runAs(t, q.workspace, l.id, "git.land", map[string]any{"path": l.worktree, "message": "feat: " + l.branch}, nil)
-}
-
-func (q queueSetup) landIndex(t *testing.T, session string) error {
-	t.Helper()
-	return q.f.runAs(t, q.workspace, session, "git.land", map[string]any{"path": q.repo, "mode": "index", "message": "feat: staged"}, nil)
 }
 
 func (q queueSetup) queue(t *testing.T) queueView {
@@ -252,32 +246,6 @@ func (q queueSetup) headBlocked(t *testing.T, a queueLander) {
 	assert.Contains(t, entries[1].Why, "a.go")
 }
 
-func TestSecondLanderIsQueuedBehindHead(t *testing.T) {
-	t.Parallel()
-	q := startQueue(t, true)
-	a, b := q.lander(t, "A", "x.go"), q.lander(t, "B", "y.go")
-	require.ErrorContains(t, q.land(t, a), "review pending")
-
-	err := q.land(t, b)
-
-	require.ErrorContains(t, err, `queued: place 2 of 2 into main; ahead: "A" (a). End your turn; Clubmate prompts you when it is your turn.`)
-}
-
-func TestQueueWithoutGateStillOrders(t *testing.T) {
-	t.Parallel()
-	q := startQueue(t, false)
-	a, b := q.lander(t, "A", "x.go"), q.lander(t, "B", "y.go")
-	q.stage(t, "c.go")
-	require.ErrorContains(t, q.land(t, a), "staged changes")
-	require.ErrorContains(t, q.land(t, b), `queued: place 2 of 2 into main; ahead: "A" (a)`)
-	git(t, q.repo, "reset", "-q")
-
-	require.NoError(t, q.land(t, a))
-
-	q.waitTurn(t, b)
-	assert.Equal(t, []string{b.id}, q.order(t))
-}
-
 func TestLanderIsNotifiedDoneOnlyWhenItNoLongerWaitsInTheQueue(t *testing.T) {
 	t.Parallel()
 	q := startQueue(t, false, "CLUBMATE_AGENTS_QUEUE_LOOP=50ms")
@@ -337,51 +305,6 @@ func TestLanderLeavingTheQueueWithoutATurnIsNotifiedDone(t *testing.T) {
 	git(t, b.worktree, "reset", "-q", "--hard", "main")
 
 	q.f.waitNotes(t, func(n []notePost) bool { return dones(n) == 2 })
-}
-
-func TestOrchestratorIsNotNotifiedDoneWhileItsChildWaitsInTheQueue(t *testing.T) {
-	t.Parallel()
-	q := startQueue(t, false, "CLUBMATE_AGENTS_QUEUE_LOOP=50ms")
-	parent := q.f.newSession(t, q.workspace)
-	kid := q.f.newChild(t, q.workspace, parent, map[string]any{"branch": "c", "prompt": "work"})
-	q.f.waitBranchChildDone(t, q.workspace, kid.Session)
-	write(t, filepath.Join(kid.Worktree, "a.go"), "C\n")
-	git(t, kid.Worktree, "add", ".")
-	git(t, kid.Worktree, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "work on a.go")
-	l := queueLander{id: kid.Session, worktree: kid.Worktree, branch: "c"}
-	dones := func(notes []notePost) int {
-		n := 0
-		for _, p := range notes {
-			if p.Session == parent && p.Kind == "done" {
-				n++
-			}
-		}
-		return n
-	}
-	q.f.waitNotes(t, func(n []notePost) bool { return dones(n) == 1 })
-	q.headBlocked(t, l)
-	turns := q.f.session(t, q.workspace, parent).Turns
-	q.f.prompt(t, q.workspace, parent, "go")
-	q.f.waitRecord(t, q.workspace, parent, "turn ended", func(r record) bool { return r.Turns > turns && r.Status == "done" })
-
-	testutil.Never(t, func() bool { return dones(q.f.notes(t)) > 1 }, 500*time.Millisecond)
-	git(t, q.repo, "checkout", "--", "a.go")
-	require.NoError(t, q.land(t, l))
-	q.f.waitNotes(t, func(n []notePost) bool { return dones(n) == 2 })
-}
-
-func TestHeadLandingPromptsNext(t *testing.T) {
-	t.Parallel()
-	q := startQueue(t, true)
-	a, b := q.lander(t, "A", "x.go"), q.lander(t, "B", "y.go")
-	require.ErrorContains(t, q.land(t, a), "review pending")
-	require.ErrorContains(t, q.land(t, b), "queued")
-	q.approve(t, a)
-
-	require.NoError(t, q.land(t, a))
-
-	q.waitTurn(t, b)
-	require.ErrorContains(t, q.land(t, b), "review pending")
 }
 
 func TestClosedHeadLeavesQueue(t *testing.T) {
@@ -489,18 +412,6 @@ func TestQueueIntoRemovedBranchDrains(t *testing.T) {
 	}, wait)
 }
 
-func TestEntryWithNothingToLandLeaves(t *testing.T) {
-	t.Parallel()
-	q := startQueue(t, true, "CLUBMATE_AGENTS_QUEUE_LOOP=50ms")
-	a, b := q.lander(t, "A", "x.go"), q.lander(t, "B", "y.go")
-	require.ErrorContains(t, q.land(t, a), "review pending")
-	require.ErrorContains(t, q.land(t, b), "queued")
-
-	git(t, b.worktree, "reset", "-q", "--hard", "main")
-
-	testutil.Eventually(t, func() bool { return slices.Equal(q.order(t), []string{a.id}) }, wait)
-}
-
 func TestLandingIntoAnotherBranchLeavesTheFirstQueue(t *testing.T) {
 	t.Parallel()
 	q := startQueue(t, true)
@@ -541,39 +452,6 @@ func TestUserLandingMovesHeadAndPrompts(t *testing.T) {
 	assert.Equal(t, []string{a.id}, q.order(t))
 }
 
-func TestSecondIndexEntryRefused(t *testing.T) {
-	t.Parallel()
-	q := startQueue(t, true)
-	x, y := q.f.newSession(t, q.workspace), q.f.newSession(t, q.workspace)
-	q.stage(t, "d.go")
-	require.ErrorContains(t, q.landIndex(t, x), "review pending")
-	q.stage(t, "e.go")
-
-	err := q.landIndex(t, y)
-
-	require.ErrorContains(t, err, "another session's change is staged in "+q.repo+"; wait for it to land, then stage yours")
-	assert.Equal(t, []string{x}, q.order(t))
-}
-
-func TestIndexEntryGoesFirst(t *testing.T) {
-	t.Parallel()
-	q := startQueue(t, true)
-	a := q.lander(t, "A", "x.go")
-	require.ErrorContains(t, q.land(t, a), "review pending")
-	c := q.f.newSession(t, q.workspace)
-	q.stage(t, "d.go")
-
-	require.ErrorContains(t, q.landIndex(t, c), "review pending")
-
-	entries := q.queue(t).Entries
-	require.Len(t, entries, 2)
-	assert.Equal(t, []string{c, a.id}, []string{entries[0].Session, entries[1].Session})
-	assert.Equal(t, []string{"index", "head"}, []string{entries[0].Mode, entries[0].State})
-	assert.Equal(t, 2, entries[1].Place)
-	move := map[string]any{"queue": q.queue(t).ID, "entry": entries[1].ID, "to": 1}
-	require.ErrorContains(t, q.f.run(t, q.workspace, "agents.land-queue-move", move, nil), "stay before branch entries")
-}
-
 func TestQueueSurvivesRestart(t *testing.T) {
 	t.Parallel()
 	q := startQueue(t, false, "CLUBMATE_AGENTS_QUEUE_LOOP=50ms")
@@ -611,20 +489,6 @@ func TestQueueMoveIsUserOnly(t *testing.T) {
 	assert.Equal(t, []string{b.id, a.id}, q.order(t))
 }
 
-func TestMirrorFileTracksQueue(t *testing.T) {
-	t.Parallel()
-	q := startQueue(t, true)
-	a := q.lander(t, "A", "x.go")
-	require.ErrorContains(t, q.land(t, a), "review pending")
-	assert.FileExists(t, q.mark(t))
-	q.approve(t, a)
-
-	require.NoError(t, q.land(t, a))
-
-	_, err := os.Stat(q.mark(t))
-	assert.ErrorIs(t, err, os.ErrNotExist)
-}
-
 func TestDirtyOverlapBlocksHeadAndNamesOwner(t *testing.T) {
 	t.Parallel()
 	q := startQueueWith(t, false, func(repo string) []map[string]any {
@@ -642,93 +506,6 @@ func TestDirtyOverlapBlocksHeadAndNamesOwner(t *testing.T) {
 	agent := q.f.session(t, q.workspace, s.Session).AgentSessionID
 	testutil.Eventually(t, func() bool { return len(q.f.promptsTo(t, agent, "git_land with mode index")) == 1 }, wait)
 	assert.False(t, q.queue(t).NeedsYou)
-}
-
-func TestDirtyFileChangedWhileASessionsCommandRanIsItsEdit(t *testing.T) {
-	t.Parallel()
-	q := startQueueWith(t, false, func(string) []map[string]any {
-		run := map[string]any{"sessionUpdate": "tool_call", "toolCallId": "r1", "title": "python3 edit.py", "kind": "execute", "status": "completed"}
-		return []map[string]any{{"match": "edit by a script", "update": run}, {"match": "edit by a script", "update": replyChunk("edited")}}
-	})
-	var s child
-	require.NoError(t, q.f.run(t, q.workspace, "agents.new", map[string]any{"title": "S", "prompt": "edit by a script"}, &s))
-	q.f.waitStatus(t, q.workspace, s.Session, "done")
-	a := q.lander(t, "A", "a.go")
-	path := filepath.Join(q.repo, "a.go")
-	write(t, path, "dirty\n")
-	at := toolStart(t, q, s.Session, "r1")
-	require.NoError(t, os.Chtimes(path, at, at))
-
-	require.ErrorContains(t, q.land(t, a), "queued: place 2 of 2 into main")
-
-	qv := q.queue(t)
-	assert.Equal(t, s.Session, qv.Entries[0].Session)
-	assert.False(t, qv.NeedsYou)
-	agent := q.f.session(t, q.workspace, s.Session).AgentSessionID
-	testutil.Eventually(t, func() bool { return len(q.f.promptsTo(t, agent, "changed while your command ran")) == 1 }, wait)
-}
-
-func TestHandEditAfterASubagentsCommandEndedIsTheUsers(t *testing.T) {
-	t.Parallel()
-	running := map[string]any{"state": "running"}
-	q := startQueueWith(t, false, func(string) []map[string]any {
-		const m = "explore with a subagent"
-		return []map[string]any{
-			{"match": m, "update": announce("sub-1", "find", "Explore", running)},
-			{"match": m, "update": map[string]any{"sessionUpdate": "session_message", "messageId": "toolu_1", "recipientSessionId": "sub-1", "content": []map[string]any{{"type": "text", "text": "find"}}}},
-			{"match": m, "session": "sub-1", "update": map[string]any{"sessionUpdate": "tool_call", "toolCallId": "c1", "title": "ls", "kind": "execute", "status": "completed"}},
-			{"match": m, "update": announce("sub-1", "find", "Explore", map[string]any{"state": "idle", "stopReason": "end_turn"})},
-			{"match": m, "update": replyChunk("found")},
-		}
-	})
-	var s child
-	require.NoError(t, q.f.run(t, q.workspace, "agents.new", map[string]any{"title": "S", "prompt": "explore with a subagent"}, &s))
-	q.f.waitStatus(t, q.workspace, s.Session, "done")
-	a := q.lander(t, "A", "a.go")
-
-	q.headBlocked(t, a)
-
-	qv := q.queue(t)
-	assert.Empty(t, qv.Entries[0].Session)
-	assert.True(t, qv.NeedsYou)
-}
-
-func replyChunk(text string) map[string]any {
-	return map[string]any{"sessionUpdate": "agent_message_chunk", "content": map[string]any{"type": "text", "text": text}}
-}
-
-func toolStart(t *testing.T, q queueSetup, session, call string) time.Time {
-	t.Helper()
-	var out struct {
-		Entries []struct {
-			Kind string    `json:"kind"`
-			ID   string    `json:"id"`
-			At   time.Time `json:"at"`
-		} `json:"entries"`
-	}
-	require.NoError(t, q.f.run(t, q.workspace, "agents.transcript", map[string]any{"session": session}, &out))
-	for _, en := range out.Entries {
-		if en.Kind == "tool" && en.ID == call {
-			return en.At
-		}
-	}
-	require.FailNow(t, "no tool call "+call)
-	return time.Time{}
-}
-
-func TestHumanDirtyOverlapNeedsYou(t *testing.T) {
-	t.Parallel()
-	q := startQueue(t, false)
-	a := q.lander(t, "A", "a.go")
-
-	q.headBlocked(t, a)
-
-	qv := q.queue(t)
-	assert.Empty(t, qv.Entries[0].Session)
-	assert.True(t, qv.Entries[0].NeedsYou)
-	assert.True(t, qv.NeedsYou)
-	remove := map[string]any{"queue": qv.ID, "entry": qv.Entries[0].ID}
-	require.ErrorContains(t, q.f.run(t, q.workspace, "agents.land-queue-remove", remove, nil), "stays until its files are committed")
 }
 
 func TestDockedBranchOpensItsLanderAndTheUsersEditsOpenTheGate(t *testing.T) {
@@ -773,34 +550,6 @@ func queueDockRows(t *testing.T, n sdui.Node, queue string) []sdui.TreeItem {
 		}
 	}
 	return nil
-}
-
-func TestDisjointDirtyFilesDoNotBlock(t *testing.T) {
-	t.Parallel()
-	q := startQueue(t, false)
-	a := q.lander(t, "A", "a.go")
-	write(t, filepath.Join(q.repo, "c.go"), "dirty\n")
-
-	require.NoError(t, q.land(t, a))
-
-	assert.Equal(t, "A", git(t, q.repo, "show", "main:a.go"))
-}
-
-func TestEntryWaitIsLogged(t *testing.T) {
-	t.Parallel()
-	q := startQueue(t, false)
-	h, b := q.lander(t, "H", "h.go"), q.lander(t, "B", "y.go")
-	q.stage(t, "c.go")
-	require.ErrorContains(t, q.land(t, h), "staged changes")
-	require.ErrorContains(t, q.land(t, b), "queued")
-	git(t, q.repo, "reset", "-q")
-	require.NoError(t, q.land(t, h))
-	q.waitTurn(t, b)
-
-	require.NoError(t, q.land(t, b))
-
-	row := q.f.outcome(t, q.workspace, b.id, func(r outcomeRow) bool { return r.Landing != nil })
-	assert.Positive(t, row.Landing.QueueWait)
 }
 
 func TestSpeculativeVerdictLandsAfterHead(t *testing.T) {
@@ -851,18 +600,6 @@ func TestSpeculationVoidWhenHeadChanges(t *testing.T) {
 	require.NoError(t, q.land(t, b))
 }
 
-func TestSpeculationOffByDefault(t *testing.T) {
-	t.Parallel()
-	q := startQueue(t, true)
-	a, b := q.lander(t, "A", "x.go"), q.lander(t, "B", "y.go")
-	require.ErrorContains(t, q.land(t, a), "review pending")
-
-	require.ErrorContains(t, q.land(t, b), "queued")
-
-	testutil.Never(t, func() bool { return q.reviewedAhead(t, b) }, time.Second)
-	assert.False(t, q.queue(t).Entries[1].ahead())
-}
-
 func TestHeadWithOpenReviewAheadGetsItsVerdict(t *testing.T) {
 	t.Parallel()
 	q := startQueue(t, true)
@@ -880,17 +617,4 @@ func TestHeadWithOpenReviewAheadGetsItsVerdict(t *testing.T) {
 
 	testutil.Eventually(t, func() bool { return q.toldReview(t, b, ": approved") == 1 }, wait)
 	require.NoError(t, q.land(t, b))
-}
-
-func TestChangesAheadAreSentAtOnce(t *testing.T) {
-	t.Parallel()
-	q := startQueue(t, true)
-	q.speculate(t)
-	a, b := q.lander(t, "A", "x.go"), q.lander(t, "B", "y.go")
-	require.ErrorContains(t, q.land(t, a), "review pending")
-	require.ErrorContains(t, q.land(t, b), "queued")
-
-	q.verdictOn(t, b, "", "changes", "y.go:1 — breaks")
-
-	testutil.Eventually(t, func() bool { return q.toldReview(t, b, " asks for changes") == 1 }, wait)
 }

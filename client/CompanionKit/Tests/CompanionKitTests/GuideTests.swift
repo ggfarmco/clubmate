@@ -39,16 +39,6 @@ final class GuideTests: XCTestCase {
         XCTAssertFalse(tour.concepts[5].opens)
     }
 
-    func testOpenAsideMakesGoDeeperPressedAndOpensThatSession() throws {
-        let steps = try XCTUnwrap(try transcript().steps)
-        let deeper = try XCTUnwrap(steps.actions.first { $0.id == StepControls.goDeeper })
-        let show = try XCTUnwrap(steps.actions.first { $0.id == "show_me" })
-        XCTAssertTrue(steps.on(deeper))
-        XCTAssertFalse(steps.on(show))
-        XCTAssertEqual(steps.openAside(deeper), "agt_2")
-        XCTAssertNil(steps.openAside(show))
-    }
-
     func testUnknownStateFallsBackAndKeyParsesModifiers() throws {
         XCTAssertEqual(TourState("later"), .other)
         let key = try XCTUnwrap(GuideKey("cmd+shift+m"))

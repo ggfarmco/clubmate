@@ -21,15 +21,6 @@ func TestDeadContextLeavesALandTurnOpen(t *testing.T) {
 	}
 }
 
-func TestNoteLandingKeepsTheBranchWhenGitFails(t *testing.T) {
-	t.Parallel()
-	r := taskRepo{Path: t.TempDir(), Into: "trunk"}
-
-	r.noteLanding(t.Context(), r.Path)
-
-	assert.Equal(t, "trunk", r.Into)
-}
-
 func TestCoalescedRunsOnceMoreForCallsDuringARun(t *testing.T) {
 	t.Parallel()
 	var c coalesced

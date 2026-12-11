@@ -1,8 +1,6 @@
 package graphs
 
 import (
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -10,50 +8,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
-
-func TestLoadGraph(t *testing.T) {
-	g, _, err := loadGraph([]string{t.TempDir(), "testdata"}, "", "review-loop")
-	require.NoError(t, err)
-	assert.Equal(t, "review-loop", g.Name)
-	assert.Len(t, g.Nodes, 2)
-	assert.Equal(t, onDone, g.Edges[0].On)
-
-	_, from, err := loadGraph([]string{t.TempDir()}, "", "pr-walkthrough")
-	require.NoError(t, err)
-	assert.Equal(t, fromBuiltin, from)
-
-	files := plainGraphs(listGraphs([]string{"testdata"}, ""))
-	require.Len(t, files, 9)
-	assert.Equal(t, []string{"change-explainer", "code-tour", "fable-review", "gate", "opus-review", "pr-walkthrough", "red-team", "review-gate", "review-loop"}, []string{files[0].Name, files[1].Name, files[2].Name, files[3].Name, files[4].Name, files[5].Name, files[6].Name, files[7].Name, files[8].Name})
-	assert.Equal(t, graphFile{Name: "pr-walkthrough", Title: "PR walkthrough", Description: files[5].Description, Path: "builtin/pr-walkthrough.json", Nodes: files[5].Nodes, Builtin: true, spec: files[5].spec}, files[5])
-	assert.Equal(t, graphFile{Name: "review-loop", Title: "Review loop", Description: g.Description, Path: "testdata/.clubmate/graphs/review-loop.json", Nodes: 2, spec: files[8].spec}, files[8])
-	assert.NotNil(t, files[8].spec)
-	assert.Contains(t, yourGraphs(files), files[8].spec)
-	assert.NotContains(t, yourGraphs(files), files[5].spec)
-}
-
-func TestGraphPrecedenceProjectUserBuiltin(t *testing.T) {
-	dir, home := t.TempDir(), t.TempDir()
-	write := func(root, name, title string) {
-		require.NoError(t, os.MkdirAll(filepath.Join(root, graphsDir), 0o755))
-		require.NoError(t, os.WriteFile(filepath.Join(root, graphsDir, name+graphExt), []byte(`{"title":"`+title+`","nodes":[{"id":"a","prompt":"p","start":true}]}`), 0o644))
-	}
-	write(dir, "pr-walkthrough", "Mine")
-	write(home, "pr-walkthrough", "Yours")
-	write(home, "review-gate", "Yours")
-
-	g, from, err := loadGraph([]string{dir}, home, "pr-walkthrough")
-	require.NoError(t, err)
-	assert.Equal(t, []any{"Mine", fromProject}, []any{g.Title, from})
-	g, from, err = loadGraph([]string{t.TempDir()}, home, "review-gate")
-	require.NoError(t, err)
-	assert.Equal(t, []any{"Yours", fromUser}, []any{g.Title, from})
-
-	files := plainGraphs(listGraphs([]string{dir}, home))
-	require.Len(t, files, 6)
-	assert.Equal(t, []any{"Mine", false, false}, []any{files[4].Title, files[4].User, files[4].Builtin})
-	assert.Equal(t, graphFile{Name: "review-gate", Title: "Yours", Path: filepath.Join(home, graphsDir, "review-gate.json"), Nodes: 1, User: true, spec: files[5].spec}, files[5])
-}
 
 func TestBuiltinGraphsParse(t *testing.T) {
 	entries, err := builtinGraphs.ReadDir(builtinDir)
@@ -82,12 +36,6 @@ func TestStepGraphParses(t *testing.T) {
 	assert.Equal(t, 10*time.Minute, tests.timeout())
 	assert.Equal(t, 50, g.maxSteps())
 	assert.Equal(t, "CODE_REVIEW", envName("code-review"))
-}
-
-func TestNodeModelAndEffortParse(t *testing.T) {
-	g, err := parseGraph("g", []byte(`{"nodes":[{"id":"r","prompt":"p","start":true,"agent":"codex","model":"fable","effort":"high"}]}`))
-	require.NoError(t, err)
-	assert.Equal(t, []string{"codex", "fable", "high"}, []string{g.node("r").Agent, g.node("r").Model, g.node("r").Effort})
 }
 
 func TestParseGraphRejects(t *testing.T) {

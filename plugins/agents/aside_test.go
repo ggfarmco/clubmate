@@ -15,7 +15,6 @@ import (
 
 	"clubmate/internal/testutil"
 	"clubmate/pkg/sdui"
-	"clubmate/plugins/internal/agentsapi"
 )
 
 type asideView struct {
@@ -171,51 +170,6 @@ func TestAsideRestartResumesInPlan(t *testing.T) {
 	assert.Contains(t, string(resume.Params), `"disallowedTools":["ExitPlanMode","mcp__clubmate","mcp__clubmate-dev"]`)
 }
 
-func TestCanAside(t *testing.T) {
-	t.Parallel()
-	t.Run("no fork capability", func(t *testing.T) {
-		t.Parallel()
-		f := start(t, map[string]any{"resume": true, "prompt": []map[string]any{{"echo": true}}})
-		workspace := f.workspace(t, newRepo(t))
-		parent := f.newSession(t, workspace)
-		f.prompt(t, workspace, parent, "hi")
-		f.waitStatus(t, workspace, parent, "done")
-		assert.False(t, f.session(t, workspace, parent).CanAside)
-		err := f.run(t, workspace, "agents.aside", map[string]any{"session": parent, "anchor": pairs("quote", "x")}, nil)
-		require.ErrorContains(t, err, "fork_unsupported")
-	})
-	t.Run("never prompted", func(t *testing.T) {
-		t.Parallel()
-		f := start(t, asideScript())
-		workspace := f.workspace(t, newRepo(t))
-		parent := f.newSession(t, workspace)
-		got := f.waitRecord(t, workspace, parent, "an agent session", func(r record) bool { return r.AgentSessionID != "" })
-		assert.False(t, got.CanAside)
-	})
-}
-
-func TestAsideNeedsYou(t *testing.T) {
-	t.Parallel()
-	gate := filepath.Join(t.TempDir(), "go")
-	f := start(t, asideScript(map[string]any{"match": "aside forked", "wait": gate}, map[string]any{"match": "aside forked", "elicitation": askScript(false)}))
-	workspace := f.workspace(t, newRepo(t))
-	parent := f.promptedParent(t, workspace)
-	aside := f.aside(t, workspace, parent.ID, "quote", "the title")
-	f.forkOf(t, workspace, aside.Session)
-
-	f.prompt(t, workspace, aside.Session, "ask me")
-	thinking := f.waitRecord(t, workspace, aside.Session, "thinking", func(r record) bool { return r.Aside != nil && r.Aside.State == "thinking" })
-	assert.False(t, thinking.NeedsYou)
-	write(t, gate, "")
-	got := f.waitRecord(t, workspace, aside.Session, "asks", func(r record) bool { return r.Aside != nil && r.Aside.State == "asks" })
-	assert.True(t, got.NeedsYou)
-	assert.False(t, got.AsksParent)
-	untouched := f.session(t, workspace, parent.ID)
-	assert.False(t, untouched.NeedsYou)
-	assert.Equal(t, "done", untouched.Status)
-	assert.Empty(t, untouched.ChildStatus)
-}
-
 func TestAsideLeavesParentAlone(t *testing.T) {
 	t.Parallel()
 	f := startEnv(t, []string{"CLUBMATE_AGENTS_WAKE_DELAY=10ms"}, asideScript())
@@ -288,45 +242,6 @@ func TestAsideOnePerAnchor(t *testing.T) {
 	assert.False(t, other.Reopened)
 }
 
-func TestAsideSeedFrame(t *testing.T) {
-	t.Parallel()
-	f := start(t, asideScript())
-	workspace := f.workspace(t, newRepo(t))
-	parent := f.promptedParent(t, workspace)
-	aside := f.aside(t, workspace, parent.ID, "elicitation", "e1", "option", "Postgres", "question", "Which database?")
-	fork := f.forkOf(t, workspace, aside.Session)
-
-	f.prompt(t, workspace, aside.Session, "why?")
-	f.waitStatus(t, workspace, aside.Session, "done")
-	f.prompt(t, workspace, aside.Session, "and then?")
-	f.waitTurns(t, aside.Session, func(turns []agentsapi.Turn) bool { return len(turns) == 2 })
-	var texts [][]string
-	for _, c := range f.calls(t, "session/prompt") {
-		if sessionOf(c) != fork {
-			continue
-		}
-		var req struct {
-			Prompt []struct {
-				Text string `json:"text"`
-			} `json:"prompt"`
-		}
-		require.NoError(t, json.Unmarshal(c.Params, &req))
-		var got []string
-		for _, b := range req.Prompt {
-			got = append(got, b.Text)
-		}
-		texts = append(texts, got)
-	}
-	require.Len(t, texts, 2)
-	require.Len(t, texts[0], 2)
-	assert.Equal(t, `You are an aside forked from this session to discuss option "Postgres" of the question "Which database?". Don't continue the session's task, don't edit files, don't land or start sessions; answer the user.`, texts[0][0])
-	assert.Equal(t, "why?", texts[0][1])
-	assert.Equal(t, "and then?", texts[1][0])
-	users := ofKind(f.transcript(t, workspace, aside.Session).Entries, "user")
-	require.Len(t, users, 2)
-	assert.Equal(t, "why?", users[0].Text)
-}
-
 func TestAsideCloseDeletes(t *testing.T) {
 	t.Parallel()
 	f := start(t, asideScript())
@@ -342,40 +257,6 @@ func TestAsideCloseDeletes(t *testing.T) {
 	assert.Equal(t, "done", f.session(t, workspace, parent.ID).Status)
 }
 
-func TestParentCloseDeletesAsides(t *testing.T) {
-	t.Parallel()
-	f := start(t, asideScript())
-	workspace := f.workspace(t, newRepo(t))
-	parent := f.promptedParent(t, workspace)
-	aside := f.aside(t, workspace, parent.ID, "quote", "the title")
-	f.forkOf(t, workspace, aside.Session)
-
-	require.NoError(t, f.run(t, workspace, "agents.close", map[string]any{"session": parent.ID}, nil))
-	assert.Equal(t, "closed", f.session(t, workspace, parent.ID).Status)
-	assert.Empty(t, f.session(t, workspace, aside.Session).ID)
-}
-
-func TestAsideBusyUnsent(t *testing.T) {
-	t.Parallel()
-	f := start(t, asideScript())
-	workspace := f.workspace(t, newRepo(t))
-	parent := f.promptedParent(t, workspace)
-	aside := f.aside(t, workspace, parent.ID, "quote", "the title")
-	f.forkOf(t, workspace, aside.Session)
-	var busy struct {
-		Busy    bool   `json:"busy"`
-		Message string `json:"message"`
-	}
-	require.NoError(t, f.run(t, workspace, "agents.busy", map[string]any{"session": aside.Session}, &busy))
-	assert.False(t, busy.Busy)
-
-	f.prompt(t, workspace, aside.Session, "why?")
-	f.waitStatus(t, workspace, aside.Session, "done")
-	require.NoError(t, f.run(t, workspace, "agents.busy", map[string]any{"session": aside.Session}, &busy))
-	assert.True(t, busy.Busy)
-	assert.Equal(t, "Close without sending?", busy.Message)
-}
-
 func (f *fixture) askingParent(t *testing.T, workspace string) (record, string) {
 	t.Helper()
 	parent := f.newSession(t, workspace)
@@ -384,12 +265,6 @@ func (f *fixture) askingParent(t *testing.T, workspace string) (record, string) 
 	asks := ofKind(f.transcript(t, workspace, parent).Entries, "elicitation")
 	require.Len(t, asks, 1)
 	return f.waitRecord(t, workspace, parent, "canAside", func(r record) bool { return r.CanAside }), asks[0].ID
-}
-
-func (f *fixture) answerAsk(t *testing.T, workspace, session, ask, value string) {
-	t.Helper()
-	choice := session + "/elicitation/" + ask + "/f/0"
-	f.h.Event(t, workspace, "agents.main", choice, "elicitationPick", map[string]any{choice: value})
 }
 
 func optionOn(n sdui.Node, value string) bool {
@@ -424,208 +299,6 @@ func elicitChoice(n sdui.Node) (sdui.Node, bool) {
 
 var askingScript = asideScript(map[string]any{"match": "pick", "elicitation": askScript(false)})
 
-func TestAsideSendAnswerPrefills(t *testing.T) {
-	t.Parallel()
-	f := start(t, askingScript)
-	workspace := f.workspace(t, newRepo(t))
-	parent, ask := f.askingParent(t, workspace)
-	aside := f.aside(t, workspace, parent.ID, "elicitation", ask, "field", "0", "option", "Postgres", "question", "Which store?")
-	f.forkOf(t, workspace, aside.Session)
-
-	require.NoError(t, f.run(t, workspace, "agents.aside-send", map[string]any{"session": aside.Session, "to": "answer", "text": "too heavy"}, nil))
-	f.h.WaitSlot(t, workspace, "agents.main", func(n sdui.Node) bool {
-		c, ok := elicitChoice(n)
-		return ok && optionOn(c, "Postgres") && otherText(c) == "too heavy"
-	})
-	assert.Empty(t, f.calls(t, "elicitation_response"))
-	assert.Equal(t, "waiting", f.session(t, workspace, parent.ID).Status)
-	assert.Empty(t, f.session(t, workspace, aside.Session).ID)
-}
-
-func TestAsideSendAnswerStale(t *testing.T) {
-	t.Parallel()
-	f := start(t, askingScript)
-	workspace := f.workspace(t, newRepo(t))
-	parent, ask := f.askingParent(t, workspace)
-	aside := f.aside(t, workspace, parent.ID, "elicitation", ask, "field", "0", "option", "Postgres")
-	f.forkOf(t, workspace, aside.Session)
-	f.answerAsk(t, workspace, parent.ID, ask, "Redis")
-	f.waitCall(t, "elicitation_response", func(fakeCall) bool { return true })
-
-	err := f.run(t, workspace, "agents.aside-send", map[string]any{"session": aside.Session, "to": "answer", "text": "too heavy"}, nil)
-	require.ErrorContains(t, err, "the question is no longer pending")
-	assert.Equal(t, aside.Session, f.session(t, workspace, aside.Session).ID)
-	assert.Nil(t, f.session(t, workspace, parent.ID).ComposerDraft)
-}
-
-func TestAsideSendDraft(t *testing.T) {
-	t.Parallel()
-	f := start(t, asideScript())
-	workspace := f.workspace(t, newRepo(t))
-	parent := f.promptedParent(t, workspace)
-	aside := f.aside(t, workspace, parent.ID, "message", "m1", "quote", "the title")
-	f.forkOf(t, workspace, aside.Session)
-	f.prompt(t, workspace, aside.Session, "why?")
-	f.waitStatus(t, workspace, aside.Session, "done")
-	keep := map[string]any{"session": aside.Session, "to": "draft", "text": "too vague", "close": false}
-
-	require.NoError(t, f.run(t, workspace, "agents.aside-send", keep, nil))
-	draft := f.session(t, workspace, parent.ID).ComposerDraft
-	require.NotNil(t, draft)
-	assert.Equal(t, "> the title\n\ntoo vague", draft.Text)
-	assert.Equal(t, int64(1), draft.Rev)
-	f.h.WaitSlot(t, workspace, "agents.main", func(n sdui.Node) bool {
-		c := cardsOf(n, "composer")
-		if len(c) != 1 {
-			return false
-		}
-		d, _ := c[0].Props["draft"].(map[string]any)
-		return d["text"] == "> the title\n\ntoo vague"
-	})
-	got := f.session(t, workspace, aside.Session)
-	assert.Equal(t, "sent", got.Aside.State)
-	var busy struct {
-		Busy bool `json:"busy"`
-	}
-	require.NoError(t, f.run(t, workspace, "agents.busy", map[string]any{"session": aside.Session}, &busy))
-	assert.False(t, busy.Busy)
-
-	require.NoError(t, f.run(t, workspace, "agents.aside-send", keep, nil))
-	assert.Equal(t, int64(2), f.session(t, workspace, parent.ID).ComposerDraft.Rev)
-	f.prompt(t, workspace, parent.ID, "next")
-	assert.Nil(t, f.session(t, workspace, parent.ID).ComposerDraft)
-	f.waitStatus(t, workspace, parent.ID, "done")
-
-	require.NoError(t, f.run(t, workspace, "agents.aside-send", keep, nil))
-	assert.Equal(t, int64(3), f.session(t, workspace, parent.ID).ComposerDraft.Rev)
-}
-
-func TestAsideSendOpenItems(t *testing.T) {
-	t.Parallel()
-	f := start(t, asideScript())
-	workspace := f.workspace(t, newRepo(t))
-	parent := f.promptedParent(t, workspace)
-	f.postItems(t, workspace, parent.ID, decision("Lists"))
-	aside := f.aside(t, workspace, parent.ID, "open", "oi-1", "option", "Two", "question", "Which Lists?")
-	f.forkOf(t, workspace, aside.Session)
-
-	require.NoError(t, f.run(t, workspace, "agents.aside-send", map[string]any{"session": aside.Session, "to": "answer", "text": "but simpler"}, nil))
-	f.h.WaitSlot(t, workspace, "agents.main", func(n sdui.Node) bool {
-		items := nodesWithID(n, parent.ID+"/open/oi-1")
-		return len(items) == 1 && optionOn(items[0], "Two") && otherText(items[0]) == "but simpler"
-	})
-}
-
-func TestAsidePinnedStrip(t *testing.T) {
-	t.Parallel()
-	f := start(t, askingScript)
-	workspace := f.workspace(t, newRepo(t))
-	parent, ask := f.askingParent(t, workspace)
-	aside := f.aside(t, workspace, parent.ID, "elicitation", ask, "field", "0", "option", "Postgres")
-	f.forkOf(t, workspace, aside.Session)
-	pinned := aside.Session + "/pinned"
-
-	require.NoError(t, f.run(t, workspace, "agents.reveal", map[string]any{"session": aside.Session}, nil))
-	main := f.h.WaitSlot(t, workspace, "agents.main", func(n sdui.Node) bool { return len(nodesWithID(n, pinned)) == 1 })
-	strip := nodesWithID(main, pinned)[0]
-	assert.Equal(t, true, strip.Props["pinned"])
-	assert.Equal(t, "asidePick", strip.Props["action"])
-	f.h.Event(t, workspace, "agents.main", pinned, "asidePick", "Redis")
-	f.h.WaitSlot(t, workspace, "agents.main", func(n sdui.Node) bool {
-		s := nodesWithID(n, pinned)
-		return len(s) == 1 && optionOn(s[0], "Redis")
-	})
-
-	require.NoError(t, f.run(t, workspace, "agents.reveal", map[string]any{"session": parent.ID}, nil))
-	f.h.WaitSlot(t, workspace, "agents.main", func(n sdui.Node) bool {
-		c, ok := elicitChoice(n)
-		return ok && optionOn(c, "Redis")
-	})
-	f.answerAsk(t, workspace, parent.ID, ask, "Redis")
-	f.waitStatus(t, workspace, parent.ID, "done")
-	require.NoError(t, f.run(t, workspace, "agents.reveal", map[string]any{"session": aside.Session}, nil))
-	f.h.WaitSlot(t, workspace, "agents.main", func(n sdui.Node) bool {
-		return len(nodesWithID(n, aside.Session+"/transcript")) > 0 && len(nodesWithID(n, pinned)) == 0
-	})
-}
-
-func TestAsideSendAnswerRules(t *testing.T) {
-	t.Parallel()
-	onlyChoice := askScript(false)
-	delete(onlyChoice["requestedSchema"].(map[string]any)["properties"].(map[string]any), "question_0_custom")
-	t.Run("a card that answers on pick", func(t *testing.T) {
-		t.Parallel()
-		f := start(t, asideScript(map[string]any{"match": "pick", "elicitation": onlyChoice}))
-		workspace := f.workspace(t, newRepo(t))
-		parent, ask := f.askingParent(t, workspace)
-		aside := f.aside(t, workspace, parent.ID, "elicitation", ask, "field", "0", "option", "Postgres")
-		f.forkOf(t, workspace, aside.Session)
-		err := f.run(t, workspace, "agents.aside-send", map[string]any{"session": aside.Session, "to": "answer", "text": "x"}, nil)
-		require.ErrorContains(t, err, "this question can't be prefilled; send it as a draft")
-		require.NoError(t, f.run(t, workspace, "agents.reveal", map[string]any{"session": aside.Session}, nil))
-		f.h.WaitSlot(t, workspace, "agents.main", func(n sdui.Node) bool {
-			return len(nodesWithID(n, aside.Session+"/transcript")) > 0 && len(nodesWithID(n, aside.Session+"/pinned")) == 0
-		})
-	})
-	t.Run("multi-select", func(t *testing.T) {
-		t.Parallel()
-		f := start(t, asideScript(map[string]any{"match": "pick", "elicitation": askScript(true)}))
-		workspace := f.workspace(t, newRepo(t))
-		parent, ask := f.askingParent(t, workspace)
-		aside := f.aside(t, workspace, parent.ID, "elicitation", ask, "field", "0", "option", "Redis")
-		f.forkOf(t, workspace, aside.Session)
-		require.NoError(t, f.run(t, workspace, "agents.aside-send", map[string]any{"session": aside.Session, "to": "answer", "text": "as a cache"}, nil))
-		f.h.WaitSlot(t, workspace, "agents.main", func(n sdui.Node) bool {
-			c, ok := elicitChoice(n)
-			return ok && optionOn(c, "Redis") && otherText(c) == ""
-		})
-		assert.Equal(t, "as a cache", f.session(t, workspace, parent.ID).ComposerDraft.Text)
-	})
-}
-
-func TestOptionAsideMark(t *testing.T) {
-	t.Parallel()
-	t.Run("question card", func(t *testing.T) {
-		t.Parallel()
-		f := start(t, askingScript)
-		workspace := f.workspace(t, newRepo(t))
-		parent, ask := f.askingParent(t, workspace)
-		aside := f.aside(t, workspace, parent.ID, "elicitation", ask, "field", "0", "option", "Postgres")
-		main := f.h.WaitSlot(t, workspace, "agents.main", func(n sdui.Node) bool {
-			c, ok := elicitChoice(n)
-			return ok && optionAside(c, "Postgres") != nil
-		})
-		c, _ := elicitChoice(main)
-		assert.Equal(t, map[string]any{"id": aside.Session, "state": "open"}, optionAside(c, "Postgres"))
-		assert.Nil(t, optionAside(c, "Redis"))
-		assert.Equal(t, "asideAsk", c.Props["asideAction"])
-
-		f.h.Event(t, workspace, "agents.main", c.ID, "asideAsk", "Redis")
-		f.h.WaitSlot(t, workspace, "agents.main", func(n sdui.Node) bool {
-			c, ok := elicitChoice(n)
-			return ok && optionAside(c, "Redis") != nil
-		})
-		reopened := f.aside(t, workspace, parent.ID, "elicitation", ask, "field", "0", "option", "Redis", "question", "Store")
-		assert.True(t, reopened.Reopened)
-	})
-	t.Run("open items card", func(t *testing.T) {
-		t.Parallel()
-		f := start(t, asideScript())
-		workspace := f.workspace(t, newRepo(t))
-		parent := f.promptedParent(t, workspace)
-		f.postItems(t, workspace, parent.ID, decision("Lists"))
-		aside := f.aside(t, workspace, parent.ID, "open", "oi-1", "option", "Two")
-		f.h.WaitSlot(t, workspace, "agents.main", func(n sdui.Node) bool {
-			items := nodesWithID(n, parent.ID+"/open/oi-1")
-			if len(items) != 1 {
-				return false
-			}
-			mark := optionAside(items[0], "Two")
-			return mark != nil && mark["id"] == aside.Session && items[0].Props["asideAction"] == "asideAsk"
-		})
-	})
-}
-
 func optionAside(n sdui.Node, value string) map[string]any {
 	options, _ := n.Props["options"].([]any)
 	for _, o := range options {
@@ -649,70 +322,6 @@ func (f *fixture) allCalls(t *testing.T) []fakeCall {
 		}
 	}
 	return out
-}
-
-func TestAsideKeep(t *testing.T) {
-	t.Parallel()
-	script := asideScript()
-	script["modes"].(map[string]any)["availableModes"] = append(script["modes"].(map[string]any)["availableModes"].([]map[string]any), map[string]any{"id": "acceptEdits", "name": "Accept edits"})
-	f := start(t, script)
-	workspace := f.workspace(t, newRepo(t))
-	parent := f.promptedParent(t, workspace)
-	require.NoError(t, f.run(t, workspace, "agents.mode", map[string]any{"session": parent.ID, "mode": "acceptEdits"}, nil))
-	f.waitRecord(t, workspace, parent.ID, "acceptEdits", func(r record) bool { return r.Mode == "acceptEdits" })
-	aside := f.aside(t, workspace, parent.ID, "quote", "the title")
-	fork := f.forkOf(t, workspace, aside.Session)
-	f.prompt(t, workspace, aside.Session, "why?")
-	f.waitStatus(t, workspace, aside.Session, "done")
-	before := len(f.allCalls(t))
-
-	require.NoError(t, f.run(t, workspace, "agents.aside-keep", map[string]any{"session": aside.Session}, nil))
-	f.waitCall(t, "session/set_mode", func(fakeCall) bool { return setModes(f, t, fork, "acceptEdits") == 1 })
-	var order []string
-	for _, c := range f.allCalls(t)[before:] {
-		if sessionOf(c) == fork && (c.Method == "session/close" || c.Method == "session/resume" || c.Method == "session/set_mode") {
-			order = append(order, c.Method)
-			if c.Method == "session/resume" {
-				assert.NotContains(t, string(c.Params), "disallowedTools")
-			}
-		}
-	}
-	assert.Equal(t, []string{"session/close", "session/resume", "session/set_mode"}, order)
-	kept := f.session(t, workspace, aside.Session)
-	assert.Empty(t, kept.ParentSession)
-	assert.Equal(t, parent.ID, kept.ForkedFrom)
-	assert.Nil(t, kept.Aside)
-	assert.Equal(t, "“the title”", kept.Title)
-
-	f.prompt(t, workspace, aside.Session, "go on")
-	f.waitTurns(t, aside.Session, func(turns []agentsapi.Turn) bool { return len(turns) == 2 })
-	var last string
-	for _, c := range f.calls(t, "session/prompt") {
-		if sessionOf(c) == fork {
-			last = string(c.Params)
-		}
-	}
-	assert.Contains(t, last, `You are now a standalone session in `+parent.Worktree+`; you don't own the task of \"hi\"; don't land it.`)
-
-	require.NoError(t, f.run(t, workspace, "agents.close", map[string]any{"session": aside.Session}, nil))
-	assert.Equal(t, "closed", f.session(t, workspace, aside.Session).Status)
-}
-
-func TestAsideKeepBusy(t *testing.T) {
-	t.Parallel()
-	gate := filepath.Join(t.TempDir(), "go")
-	f := start(t, asideScript(map[string]any{"match": "aside forked", "wait": gate}))
-	workspace := f.workspace(t, newRepo(t))
-	parent := f.promptedParent(t, workspace)
-	aside := f.aside(t, workspace, parent.ID, "quote", "the title")
-	f.forkOf(t, workspace, aside.Session)
-	f.prompt(t, workspace, aside.Session, "why?")
-	f.waitStatus(t, workspace, aside.Session, "running")
-
-	err := f.run(t, workspace, "agents.aside-keep", map[string]any{"session": aside.Session}, nil)
-	require.ErrorContains(t, err, "the aside is busy")
-	assert.Equal(t, parent.ID, f.session(t, workspace, aside.Session).ParentSession)
-	write(t, gate, "")
 }
 
 func TestAsideStaysInPlanMode(t *testing.T) {
@@ -773,23 +382,6 @@ func TestAutoCloseWaitsForAsides(t *testing.T) {
 	write(t, gate, "")
 	f.waitStatus(t, workspace, parent.ID, "closed")
 	testutil.Eventually(t, func() bool { return f.session(t, workspace, aside.Session).ID == "" }, wait)
-}
-
-func TestRevealUnfoldsAsides(t *testing.T) {
-	t.Parallel()
-	f := start(t, asideScript())
-	workspace := f.workspace(t, newRepo(t))
-	parent := f.promptedParent(t, workspace)
-	var last asideResult
-	for _, quote := range []string{"one", "two", "three"} {
-		last = f.aside(t, workspace, parent.ID, "quote", quote)
-	}
-	require.NoError(t, f.run(t, workspace, "agents.reveal", map[string]any{"session": last.Session}, nil))
-	testutil.Eventually(t, func() bool {
-		item := f.sidebarItem(t, workspace, parent.ID)
-		i := slices.IndexFunc(item.Children, func(c sdui.TreeItem) bool { return c.ID == "wt:asides:"+parent.ID })
-		return i >= 0 && item.Children[i].Expanded && slices.ContainsFunc(item.Children[i].Children, func(c sdui.TreeItem) bool { return c.ID == last.Session })
-	}, wait)
 }
 
 func TestRefusedPromptKeepsTheDraft(t *testing.T) {

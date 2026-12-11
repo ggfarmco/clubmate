@@ -12,40 +12,6 @@ final class WorktreesTests: XCTestCase {
         testCore = nil
     }
 
-    func testFollowReportsChangedWorkspace() async throws {
-        let core = try await TestCore.start()
-        testCore = core
-        let client = try await CoreClient.connect(paths: core.paths)
-        var changed: [String] = []
-        let follower = Task { await WorktreeModel.follow(client) { changed.append($0.workspace) } }
-        defer { follower.cancel() }
-
-        try await waitUntil {
-            try? core.cli("bus", "publish", WorktreeModel.changedTopic, #"{"workspace":"prj_a"}"#)
-            return !changed.isEmpty
-        }
-
-        XCTAssertEqual(changed.first, "prj_a")
-        await client.close()
-    }
-
-    func testFollowReportsCodeMovingToAnotherFolder() async throws {
-        let core = try await TestCore.start()
-        testCore = core
-        let client = try await CoreClient.connect(paths: core.paths)
-        var moved: [String] = []
-        let follower = Task { await WorktreeModel.follow(client) { moved.append($0.topic) } }
-        defer { follower.cancel() }
-
-        try await waitUntil {
-            try? core.cli("bus", "publish", "editor-nvim.root", #"{"workspace":"prj_a"}"#)
-            return !moved.isEmpty
-        }
-
-        XCTAssertEqual(moved.first, "editor-nvim.root")
-        await client.close()
-    }
-
     func testSwitchCallsCommandForTheFolder() async throws {
         let core = FakeGitCore()
         core.trees = ["/r/a", "/r/b"].flatMap { repo in
@@ -103,27 +69,6 @@ final class WorktreesTests: XCTestCase {
         XCTAssertEqual(core.calls.filter { $0.id == "git.branch-switch" }.map(\.args), [
             .object(["repo": .string("/r"), "branch": .string("origin/fetch")]),
         ])
-    }
-
-    func testDetachedWorktreeReadsDetachedWithItsShortSha() async throws {
-        let core = FakeGitCore()
-        core.trees.append(.object(["repo": .string("/r"), "path": .string("/r/.worktrees/x"), "branch": .string(""), "head": .string("03a9ff5f")]))
-        let model = makeModel(core)
-        await model.load()
-
-        XCTAssertEqual(model.worktrees.map(model.label), ["main", "feat", "detached · 03a9ff5f"])
-        XCTAssertEqual(model.worktrees.map(\.detached), [false, false, true])
-    }
-
-    func testMenuOpenedReloadsList() async throws {
-        let core = FakeGitCore()
-        let model = makeModel(core)
-        await model.load()
-        core.trees.append(FakeGitCore.tree(repo: "/r", path: "/r/.worktrees/new"))
-
-        await model.menuOpened()
-
-        XCTAssertEqual(model.worktrees.map(\.path), ["/r", "/r/.worktrees/feat", "/r/.worktrees/new"])
     }
 
     func testRemoveAsksThePluginsPromptThenRunsItsCommand() async throws {

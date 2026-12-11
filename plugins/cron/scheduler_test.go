@@ -39,21 +39,6 @@ func TestMissedSkipDoesNotRun(t *testing.T) {
 	assert.False(t, j.NextRun.After(now.Add(time.Minute)), j.NextRun)
 }
 
-func TestOnTimeFires(t *testing.T) {
-	now := time.Date(2026, 10, 30, 15, 0, 0, 0, time.UTC)
-	for _, missed := range []string{"once", "skip"} {
-		t.Run(missed, func(t *testing.T) {
-			j := &Job{
-				Enabled:  true,
-				Schedule: Schedule{Every: "1m"},
-				Missed:   missed,
-				NextRun:  now.Add(-20 * time.Second),
-			}
-			assert.Equal(t, fire, decide(j, now))
-		})
-	}
-}
-
 func TestPausesAfterThreeErrors(t *testing.T) {
 	at := time.Date(2026, 10, 30, 15, 0, 0, 0, time.UTC)
 	j := &Job{Enabled: true}

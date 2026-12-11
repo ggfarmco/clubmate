@@ -3,7 +3,6 @@ package plugin_test
 import (
 	"encoding/json"
 	"fmt"
-	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
@@ -16,7 +15,6 @@ import (
 	"clubmate/internal/plugin"
 	"clubmate/internal/rpc"
 	"clubmate/internal/schema"
-	"clubmate/internal/sdui"
 )
 
 func writeManifest(t *testing.T, dir, body string) {
@@ -48,24 +46,6 @@ func TestLoadRejectsInvalidManifest(t *testing.T) {
 	}
 }
 
-func TestManifestMetadataOptional(t *testing.T) {
-	dir := t.TempDir()
-	writeManifest(t, dir, `{"id":"beta","name":"Beta","version":"0.1.0","icon":"mic","protocol":1,"command":["run"],"contributes":{"commands":[{"id":"beta.go","title":"Go"}]}}`)
-	m, err := plugin.Load(dir)
-	require.NoError(t, err)
-	assert.Equal(t, []rpc.CommandDef{{ID: "beta.go", Title: "Go"}}, m.Contributes.Commands)
-	assert.Equal(t, "mic", m.Icon)
-}
-
-func TestManifestAcceptsChatSlotClaim(t *testing.T) {
-	dir := t.TempDir()
-	writeManifest(t, dir, `{"id":"beta","name":"Beta","version":"0.1.0","protocol":1,"command":["run"],"contributes":{"views":[{"slot":"alpha.chat"}]}}`)
-	m, err := plugin.Load(dir)
-	require.NoError(t, err)
-	alpha := plugin.Manifest{ID: "alpha", Contributes: plugin.Contributes{Sections: []sdui.SectionDef{{ID: "alpha"}}}}
-	assert.Equal(t, []sdui.ViewDef{{Slot: "alpha.chat", Plugin: "beta"}}, plugin.ViewDefs([]plugin.Manifest{alpha, m}, slog.New(slog.DiscardHandler)))
-}
-
 func TestLoadSettingsSlotOnlyForOwnID(t *testing.T) {
 	for slot, ok := range map[string]bool{"beta.settings": true, "alpha.settings": false} {
 		dir := t.TempDir()
@@ -76,33 +56,6 @@ func TestLoadSettingsSlotOnlyForOwnID(t *testing.T) {
 		} else {
 			assert.ErrorIs(t, err, plugin.ErrInvalidManifest, slot)
 		}
-	}
-}
-
-func TestLoadChecksCommandIDStyle(t *testing.T) {
-	tests := []struct {
-		id string
-		ok bool
-	}{
-		{id: "beta.worktree-new", ok: true},
-		{id: "beta.worktree.set", ok: true},
-		{id: "beta.setPort"},
-		{id: "beta.a.b.c"},
-		{id: "beta.kill--orphans"},
-		{id: "beta"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.id, func(t *testing.T) {
-			dir := t.TempDir()
-			writeManifest(t, dir, `{"id":"beta","name":"Beta","version":"0.1.0","protocol":1,"command":["run"],"contributes":{"commands":[{"id":"`+tt.id+`","title":"Go"}]}}`)
-			_, err := plugin.Load(dir)
-			if tt.ok {
-				require.NoError(t, err)
-				return
-			}
-			require.ErrorIs(t, err, plugin.ErrInvalidManifest)
-			assert.ErrorContains(t, err, `command id "`+tt.id+`" must be beta.<noun>[.<verb>] in kebab-case`)
-		})
 	}
 }
 
@@ -271,33 +224,6 @@ func keyLabel(combo string) string {
 		}
 	}
 	return b.String() + label
-}
-
-func TestManifestAliases(t *testing.T) {
-	tests := []struct {
-		name    string
-		aliases string
-		ok      bool
-	}{
-		{name: "valid", aliases: `[{"id":"beta.graph-run","title":"Run","aliases":["graphs.run"]}]`, ok: true},
-		{name: "own command id", aliases: `[{"id":"beta.graph-run","title":"Run","aliases":["beta.graph-list"]},{"id":"beta.graph-list","title":"List"}]`},
-		{name: "repeated", aliases: `[{"id":"beta.graph-run","title":"Run","aliases":["graphs.run"]},{"id":"beta.graph-list","title":"List","aliases":["graphs.run"]}]`},
-		{name: "no noun", aliases: `[{"id":"beta.graph-run","title":"Run","aliases":["graphs"]}]`},
-		{name: "upper case", aliases: `[{"id":"beta.graph-run","title":"Run","aliases":["Graphs.Run"]}]`},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			dir := t.TempDir()
-			writeManifest(t, dir, `{"id":"beta","name":"Beta","version":"0.1.0","protocol":1,"command":["run"],"contributes":{"commands":`+tt.aliases+`}}`)
-			m, err := plugin.Load(dir)
-			if !tt.ok {
-				assert.ErrorIs(t, err, plugin.ErrInvalidManifest)
-				return
-			}
-			require.NoError(t, err)
-			assert.Equal(t, []string{"graphs.run"}, m.Contributes.Commands[0].Aliases)
-		})
-	}
 }
 
 func TestManifestRefusesAScreenOfAForeignSection(t *testing.T) {

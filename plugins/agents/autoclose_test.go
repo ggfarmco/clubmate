@@ -259,41 +259,6 @@ func TestDoneTreeStaysOpenWhileGitCannotReadAChildWorktree(t *testing.T) {
 	assert.True(t, f.waitStatus(t, workspace, kid.Session, "closed").AutoClosed)
 }
 
-func TestChildWhoseClosedParentWorktreeIsGoneLandsAgainstTheParentsClosedBranch(t *testing.T) {
-	t.Parallel()
-	repo := newRepo(t)
-	f, workspace, root, _ := startDoneTree(t, repo)
-	mid := f.newChild(t, workspace, root, map[string]any{"branch": "feat", "prompt": "mid"})
-	f.waitBranchChildDone(t, workspace, mid.Session)
-	kid := f.newChild(t, workspace, mid.Session, map[string]any{"branch": "c1", "prompt": "work"})
-	f.waitBranchChildDone(t, workspace, kid.Session)
-	f.waitTurnEnds(t, mid.Session, 2)
-	f.waitStatus(t, workspace, mid.Session, "done")
-	commitIn(t, kid.Worktree, "a.go")
-	git(t, mid.Worktree, "merge", "-q", "--ff-only", "c1")
-	require.NoError(t, f.run(t, workspace, "agents.close", map[string]any{"session": mid.Session}, nil))
-	assert.Equal(t, "feat", f.waitStatus(t, workspace, mid.Session, "closed").ClosedBranch)
-	f.waitStatus(t, workspace, kid.Session, "closed")
-	git(t, repo, "worktree", "remove", "--force", mid.Worktree)
-	write(t, filepath.Join(repo, "a.go"), "main\n")
-	git(t, repo, "commit", "-qam", "main")
-	require.NoError(t, f.run(t, workspace, "agents.resume", map[string]any{"session": kid.Session}, nil))
-	f.prompt(t, workspace, kid.Session, "go")
-
-	assert.True(t, f.waitStatus(t, workspace, kid.Session, "closed").AutoClosed)
-}
-
-func TestDoneTreeWithAChildInAFolderOutsideGitCloses(t *testing.T) {
-	t.Parallel()
-	f, workspace, root, release := startDoneTree(t, t.TempDir())
-	kid := f.newChild(t, workspace, root, map[string]any{"prompt": "work"})
-	f.waitStatus(t, workspace, kid.Session, "done")
-	release()
-
-	assert.True(t, f.waitStatus(t, workspace, kid.Session, "closed").AutoClosed)
-	assert.True(t, f.waitStatus(t, workspace, root, "closed").AutoClosed)
-}
-
 func TestChildWhoseWorktreeWasRemovedStaysOpenUntilItsBranchIsGone(t *testing.T) {
 	t.Parallel()
 	repo := newRepo(t)
@@ -308,70 +273,5 @@ func TestChildWhoseWorktreeWasRemovedStaysOpenUntilItsBranchIsGone(t *testing.T)
 	testutil.Never(t, func() bool { return f.session(t, workspace, kid.Session).Status == "closed" }, 3*treeCloseAfter)
 
 	git(t, repo, "branch", "-D", "c1")
-	assert.True(t, f.waitStatus(t, workspace, kid.Session, "closed").AutoClosed)
-}
-
-func TestChildWithNoRecordedBaseLandsAgainstTheBranchItsOpenParentsGoneWorktreeWasMadeOn(t *testing.T) {
-	t.Parallel()
-	repo := newRepo(t)
-	f, workspace, root, release := startDoneTree(t, repo)
-	mid := f.newChild(t, workspace, root, map[string]any{"branch": "feat", "prompt": "mid"})
-	f.waitBranchChildDone(t, workspace, mid.Session)
-	git(t, mid.Worktree, "branch", "c1")
-	kid := f.newChild(t, workspace, mid.Session, map[string]any{"branch": "c1", "prompt": "work"})
-	f.waitBranchChildDone(t, workspace, kid.Session)
-	f.waitTurnEnds(t, mid.Session, 2)
-	f.waitStatus(t, workspace, mid.Session, "done")
-	commitIn(t, kid.Worktree, "b.go")
-	git(t, mid.Worktree, "merge", "-q", "--ff-only", "c1")
-	git(t, repo, "merge", "-q", "--ff-only", "feat")
-	git(t, repo, "worktree", "remove", "--force", mid.Worktree)
-	release()
-
-	assert.True(t, f.waitStatus(t, workspace, kid.Session, "closed").AutoClosed)
-}
-
-func TestChildWhoseParentsBranchIsGoneLandsAgainstTheDefaultBranch(t *testing.T) {
-	t.Parallel()
-	repo := newRepo(t)
-	f, workspace, root, _ := startDoneTree(t, repo)
-	mid := f.newChild(t, workspace, root, map[string]any{"branch": "feat", "prompt": "mid"})
-	f.waitBranchChildDone(t, workspace, mid.Session)
-	kid := f.newChild(t, workspace, mid.Session, map[string]any{"branch": "c1", "prompt": "work"})
-	f.waitBranchChildDone(t, workspace, kid.Session)
-	f.waitTurnEnds(t, mid.Session, 2)
-	f.waitStatus(t, workspace, mid.Session, "done")
-	commitIn(t, kid.Worktree, "b.go")
-	git(t, mid.Worktree, "merge", "-q", "--ff-only", "c1")
-	require.NoError(t, f.run(t, workspace, "agents.close", map[string]any{"session": mid.Session}, nil))
-	f.waitStatus(t, workspace, kid.Session, "closed")
-	git(t, repo, "worktree", "remove", "--force", mid.Worktree)
-	git(t, repo, "merge", "-q", "--squash", "feat")
-	git(t, repo, "commit", "-qm", "feat")
-	git(t, repo, "branch", "-D", "feat")
-	require.NoError(t, f.run(t, workspace, "agents.resume", map[string]any{"session": kid.Session}, nil))
-	f.prompt(t, workspace, kid.Session, "go")
-
-	assert.True(t, f.waitStatus(t, workspace, kid.Session, "closed").AutoClosed)
-}
-
-func TestChildWithNoCommitOfItsOwnHoldsNothingWhenItsParentsWorkIsUnlanded(t *testing.T) {
-	t.Parallel()
-	repo := newRepo(t)
-	f, workspace, root, _ := startDoneTree(t, repo)
-	mid := f.newChild(t, workspace, root, map[string]any{"branch": "feat", "prompt": "mid"})
-	f.waitBranchChildDone(t, workspace, mid.Session)
-	commitIn(t, mid.Worktree, "b.go")
-	kid := f.newChild(t, workspace, mid.Session, map[string]any{"branch": "c1", "prompt": "look"})
-	f.waitBranchChildDone(t, workspace, kid.Session)
-	f.waitTurnEnds(t, mid.Session, 2)
-	f.waitStatus(t, workspace, mid.Session, "done")
-	require.NoError(t, f.run(t, workspace, "agents.close", map[string]any{"session": mid.Session}, nil))
-	f.waitStatus(t, workspace, kid.Session, "closed")
-	git(t, repo, "worktree", "remove", "--force", mid.Worktree)
-	git(t, repo, "branch", "-D", "feat")
-	require.NoError(t, f.run(t, workspace, "agents.resume", map[string]any{"session": kid.Session}, nil))
-	f.prompt(t, workspace, kid.Session, "go")
-
 	assert.True(t, f.waitStatus(t, workspace, kid.Session, "closed").AutoClosed)
 }

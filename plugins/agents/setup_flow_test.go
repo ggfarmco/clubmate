@@ -7,7 +7,6 @@ import (
 	"syscall"
 	"testing"
 
-	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"clubmate/internal/plugin"
@@ -20,32 +19,6 @@ const (
 	gitTitle      = "git is needed for worktrees and checkpoints"
 	firstRunTitle = "Start your first agent"
 )
-
-func TestSetupFieldAndEmptyNodeAgree(t *testing.T) {
-	f := startEnv(t, []string{"CLUBMATE_AGENTS_SETUP=git_missing"}, nil)
-	workspace := f.workspace(t, newRepo(t))
-	f.h.WaitSlot(t, workspace, "agents.main", func(n sdui.Node) bool { return n.Props["title"] == gitTitle })
-	var st struct {
-		State string `json:"state"`
-		Title string `json:"title"`
-		Fix   struct {
-			Label string `json:"label"`
-			Run   string `json:"run"`
-		} `json:"fix"`
-	}
-	require.NoError(t, f.run(t, "", "agents.setup", map[string]any{"check": true}, &st))
-	assert.Equal(t, "git_missing", st.State)
-	assert.Equal(t, gitTitle, st.Title)
-	assert.Equal(t, "Install…", st.Fix.Label)
-	assert.Equal(t, "xcode-select --install", st.Fix.Run)
-	require.Error(t, f.runAs(t, "", "agt_x", "agents.setup-fix", map[string]any{}, nil))
-
-	f.h.Event(t, workspace, "agents.main", "main/new", "new", nil)
-	testutil.Eventually(t, func() bool {
-		var list []map[string]any
-		return f.run(t, workspace, "agents.sessions", map[string]any{}, &list) == nil && len(list) == 1
-	}, restartWait)
-}
 
 func TestSetupFixExitAfterRestartRunsTheCheck(t *testing.T) {
 	dir := t.TempDir()

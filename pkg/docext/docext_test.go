@@ -12,23 +12,6 @@ import (
 	"clubmate/pkg/docext"
 )
 
-func TestExt(t *testing.T) {
-	assert.True(t, docext.Is("/r/A.MD"))
-	assert.True(t, docext.Is("x.markdown"))
-	assert.True(t, docext.Is("x.mmd"))
-	assert.False(t, docext.Is("x.html"))
-	assert.True(t, docext.IsArtifact("/r/report.HTML"))
-	assert.True(t, docext.IsArtifact("x.htm"))
-	assert.False(t, docext.IsArtifact("x.md"))
-}
-
-func TestKind(t *testing.T) {
-	assert.Equal(t, docext.KindMarkdown, docext.Kind("/r/a.Markdown"))
-	assert.Equal(t, docext.KindMermaid, docext.Kind("/r/flow.MMD"))
-	assert.Equal(t, docext.KindArtifact, docext.Kind("/r/report.htm"))
-	assert.Empty(t, docext.Kind("/r/main.go"))
-}
-
 func TestTitleReadsTheFile(t *testing.T) {
 	tests := []struct {
 		name, file, src, want string

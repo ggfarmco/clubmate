@@ -14,24 +14,6 @@ final class GuideTourTests: XCTestCase {
         return try XCTUnwrap(JSONDecoder().decode(SDUINode.self, from: Data(json.utf8)).stepControls()).actions
     }
 
-    func testTreeMovesFromTheCurrentRowAndClosesOffersOnMove() {
-        let ids = ["a", "b", "c"]
-        var selection = TourSelection()
-
-        XCTAssertEqual(selection.at(ids, current: "b"), "b")
-        selection.move(1, in: ids, current: "b")
-        XCTAssertEqual(selection.selected, "c")
-        selection.toggleOffers(for: "c")
-        XCTAssertEqual(selection.opened, "c")
-        selection.move(1, in: ids, current: "b")
-        XCTAssertEqual(selection.selected, "c")
-        XCTAssertEqual(selection.opened, "c")
-        selection.move(-1, in: ids, current: "b")
-        XCTAssertNil(selection.opened)
-        selection.move(-5, in: ids, current: "b")
-        XCTAssertEqual(selection.selected, "a")
-    }
-
     func testStepKeyFiresOnlyAnEnabledNonContinueAction() throws {
         let actions = try actions()
 

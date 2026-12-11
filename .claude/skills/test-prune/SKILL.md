@@ -9,7 +9,7 @@ A test earns its place when it names a failure that a user would suffer and that
 
 The audit only reports. It deletes nothing. Deletion is a later change that the user approves, one commit whose message names the last sha that still holds the removed tests, so a test can come back when a bug gets past the suite (`git grep -n <symbol> <sha> -- '*_test.go'`).
 
-The whole-repo audit of 11 Dec 2026 is in clubmate-notes `research/test-prune/` (one report per part, `triggers.md` is a short model). Read the part you touch before you audit it again.
+The whole-repo audit of 11 Dec 2026 is in clubmate-notes `research/test-prune/` (one report per part, `triggers.md` is a short model). Read the part you touch before you audit it again. The cleanup of 11 Dec removed the tests its strict recount (`<part>-strict.tsv`) marked cut; `46887846c` is the last commit that holds them.
 
 ## Tools
 
@@ -105,7 +105,7 @@ A move adds a test: the old test goes only after the new one turns red on the sa
 | "No test went red, so the candidate is redundant." | The mutation may not build, may be off the path, or the code may be dead. Check the build and the path first. |
 | "The other file keeps a copy of this test." | Readers of two files each cut "because the other keeps it". Check that the cover is kept. |
 | "It never failed, so it is useless." | Most guards never fire. Judge the failure it names. |
-| "It is the only test that catches this mutation, so keep it." | `TestNoTriggersShowGhostFlow` is the only guard of the empty-page ghost flag, but that is a look, not a failure a user suffers. The rules decide. |
+| "It is the only test that catches this mutation, so keep it." | `TestNoTriggersShowGhostFlow` (cut 11 Dec) was the only guard of the empty-page ghost flag, but that is a look, not a failure a user suffers. The rules decide. |
 | "It is flaky, so delete it." | Flakiness is a bug in the test or the product (`docs/testing.md`). Cut it only when it has no value by the rules; else "keep and fix the flake". |
 | "`alone_s` is what the cut saves." | A test run alone pays the plugin build; in the package run it costs 3–10× less. Use `seconds`. |
 | "`grep -c -- '--- FAIL'` over the logs counts failures." | Each record and replay repeats the output. Use `failures.py`. |

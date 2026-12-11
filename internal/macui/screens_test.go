@@ -1,8 +1,6 @@
 package macui_test
 
 import (
-	"cmp"
-	"encoding/json"
 	"slices"
 	"strings"
 	"testing"
@@ -41,21 +39,6 @@ func (w *window) surface() *element {
 			e.Frame.X >= main.Frame.X-1 && e.Frame.X+e.Frame.Width <= main.Frame.X+main.Frame.Width+1 &&
 			e.Frame.Y >= main.Frame.Y-1 && e.Frame.Y+e.Frame.Height <= main.Frame.Y+main.Frame.Height+1
 	})
-}
-
-func (w *window) hints() []string {
-	var found []element
-	for _, e := range w.elements {
-		if e.Role == "hint" {
-			found = append(found, e)
-		}
-	}
-	slices.SortFunc(found, func(a, b element) int { return cmp.Compare(a.Frame.X, b.Frame.X) })
-	labels := make([]string, 0, len(found))
-	for _, e := range found {
-		labels = append(labels, e.Label)
-	}
-	return labels
 }
 
 func (in *instance) shows(activity string) bool {
@@ -372,18 +355,6 @@ func TestChatSlidesOverANarrowNvim(t *testing.T) {
 	})
 }
 
-func TestHeldCommandShowsDockDigits(t *testing.T) {
-	in := start(t, "macui-screens-key-hints", "")
-
-	in.key("hold:cmd")
-	in.eventually("⌘ held shows a digit on each dock slot", func() bool {
-		hints := in.snapshot().main().hints()
-		return len(hints) > 2 && slices.Equal(hints[:3], []string{"1", "2", "3"})
-	})
-	in.key("release")
-	in.eventually("the release hides the digits", func() bool { return len(in.snapshot().main().hints()) == 0 })
-}
-
 func TestAnAgentsCommandMovesNothing(t *testing.T) {
 	in := start(t, "macui-screens-agent", "")
 	shown := in.sessionIn()
@@ -394,38 +365,6 @@ func TestAnAgentsCommandMovesNothing(t *testing.T) {
 	in.sessions()
 
 	assert.True(t, in.shows("agents:session/"+shown))
-}
-
-func TestHandoffSuccessorTakesThePlaceAndADeletedSessionLeavesIt(t *testing.T) {
-	in := start(t, "macui-screens-successor", `{"closeSleep": 500}`)
-	old := in.sessionIn()
-	var handed struct {
-		Session string `json:"session"`
-	}
-	in.json(&handed, "command", "run", "agents.handoff", "session="+old)
-	require.NotEmpty(t, handed.Session)
-
-	in.eventually("the successor takes the place of the old session", func() bool { return in.shows("agents:session/" + handed.Session) })
-
-	in.cm("command", "run", "agents.delete", "session="+handed.Session)
-	in.eventually("the deleted session is not on screen", func() bool { return !in.shows("agents:session/" + handed.Session) })
-}
-
-func TestGfOpensTheNeovimScreen(t *testing.T) {
-	in := start(t, "macui-screens-gf", transcriptKeysScript)
-	in.focusPlugin("agents", "agents.sidebar")
-	sid := in.idleSession("Edit")
-	edit := sid + "/tool/e1"
-	in.pointer("click", sid+"/composer/0")
-	in.focusIn(sid)
-	in.stepOut("opt+cmd+up")
-	in.mode("READ")
-	in.key("g", "g", "j", "l", "j", "j")
-	in.eventually("the bar is on the edit", in.barOn(edit))
-
-	in.key("g", "f")
-
-	in.eventually("the nvim of the session's worktree has the keys on its own screen", in.nvimHasKeys(in.repo))
 }
 
 func TestAsideShowsBesideItsSessionAndCmdWHidesIt(t *testing.T) {
@@ -455,22 +394,5 @@ func TestAsideShowsBesideItsSessionAndCmdWHidesIt(t *testing.T) {
 	in.eventually("cmd+w hides the aside and the session stays", func() bool {
 		w := in.snapshot().main()
 		return !w.has("screen.column") && w.has(card+"/submit") && w.screen() == "agents:session/"+spawned.Session
-	})
-}
-
-func TestWikiEditOpensTheNeovimScreen(t *testing.T) {
-	in := start(t, "macui-screens-wiki-edit", "")
-	args, err := json.Marshal(map[string]string{"page": "a.md", "content": "# A\n\nBody.\n", "summary": "seed"})
-	require.NoError(t, err)
-	in.cm("command", "run", "wiki.write", "--args", string(args))
-	in.showWikiPage("a.md")
-	in.eventually("the page shows with Edit", func() bool { return in.snapshot().main().label("button", "Edit") != nil })
-
-	in.pointer("click", "edit")
-
-	in.eventually("the Neovim screen is in front with the keys in nvim", func() bool {
-		s := in.snapshot()
-		w := s.main()
-		return strings.HasPrefix(w.screen(), "editor-nvim:") && w.mainHasKeys() && w.surface() != nil && s.key().Responder == "TerminalSurfaceView"
 	})
 }

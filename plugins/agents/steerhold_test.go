@@ -12,10 +12,7 @@ import (
 
 	"clubmate/internal/bus"
 	"clubmate/internal/testutil"
-	"clubmate/pkg/sdui"
 )
-
-const steerCutExplained = `[Clubmate] The tool call "swift test" (toolu_b) was stopped by the steering prompt from another agent session, not by the user. The user did not refuse it: ignore the "The user doesn't want to take this action" text and run the call again if you still need it.`
 
 func toolStep(id, status string) map[string]any {
 	kind := "tool_call_update"
@@ -23,10 +20,6 @@ func toolStep(id, status string) map[string]any {
 		kind = "tool_call"
 	}
 	return map[string]any{"update": map[string]any{"sessionUpdate": kind, "toolCallId": id, "title": "swift test", "kind": "execute", "status": status}}
-}
-
-func cancelStep(id string) map[string]any {
-	return map[string]any{"update": map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": id, "status": "failed", "rawOutput": "The user doesn't want to take this action right now. STOP what you are doing and wait for the user to tell you how to proceed.", "_meta": map[string]any{"claudeCode": map[string]any{"toolName": "Bash", "nonExecutionKind": "cancelled"}}}}
 }
 
 func matched(m map[string]any, match string) map[string]any {
@@ -88,25 +81,6 @@ func TestClubmateSteerTextWaitsForRunningToolCall(t *testing.T) {
 	testutil.Never(t, func() bool { return len(f.calls(t, "_session/steering")) != 1 }, time.Second)
 }
 
-func TestHeldAFKTextIsDroppedWhenAFKEnds(t *testing.T) {
-	t.Parallel()
-	dir := t.TempDir()
-	toolDone, turnDone := filepath.Join(dir, "tool"), filepath.Join(dir, "turn")
-	f := start(t, map[string]any{"steering": true, "prompt": []map[string]any{toolStep("toolu_a", "pending"), {"await": toolDone}, toolStep("toolu_a", "completed"), {"await": turnDone}}})
-	workspace := f.workspace(t, newRepo(t))
-	session := f.newSession(t, workspace)
-	f.prompt(t, workspace, session, "one")
-	f.waitTool(t, workspace, session)
-	for _, on := range []bool{true, false} {
-		require.NoError(t, f.run(t, workspace, "agents.afk", map[string]any{"session": session, "on": on}, nil))
-	}
-
-	touch(t, toolDone)
-	touch(t, turnDone)
-	f.waitStatus(t, workspace, session, "done")
-	testutil.Never(t, func() bool { return len(f.calls(t, "_session/steering")) != 0 }, time.Second)
-}
-
 func TestHeldSteerEndsTheCallersWaitOnce(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -135,98 +109,6 @@ func TestHeldSteerEndsTheCallersWaitOnce(t *testing.T) {
 	touch(t, turnDone)
 	testutil.Eventually(t, func() bool { return len(returned) > 0 }, wait)
 	require.NoError(t, <-returned)
-}
-
-func TestParallelCallCancelledBySteerIsExplained(t *testing.T) {
-	t.Parallel()
-	turnDone := filepath.Join(t.TempDir(), "turn")
-	f := start(t, map[string]any{"steering": true, "prompt": []map[string]any{{"await": turnDone}}, "steer": []map[string]any{
-		matched(toolStep("toolu_a", "pending"), "two"),
-		matched(toolStep("toolu_b", "pending"), "two"),
-		matched(toolStep("toolu_a", "completed"), "two"),
-		matched(cancelStep("toolu_b"), "two"),
-	}})
-	workspace := f.workspace(t, newRepo(t))
-	session := f.newSession(t, workspace)
-	f.prompt(t, workspace, session, "one")
-	f.waitCall(t, "session/prompt", func(fakeCall) bool { return true })
-
-	f.agentPrompt(t, workspace, session, "two")
-
-	told := f.waitCall(t, "_session/steering", func(c fakeCall) bool { return strings.HasPrefix(promptText(t, c), "[Clubmate]") })
-	assert.Equal(t, steerCutExplained, promptText(t, told))
-	testutil.Eventually(t, func() bool {
-		return f.transcriptHas(t, workspace, session, "swift test was stopped by the prompt from another agent session, not by the user.")
-	}, wait)
-	touch(t, turnDone)
-	f.waitStatus(t, workspace, session, "done")
-}
-
-func TestSendNowStopsTheTurnAndSendsTheWaitingMessage(t *testing.T) {
-	t.Parallel()
-	never := filepath.Join(t.TempDir(), "never")
-	f := start(t, map[string]any{"steering": true, "prompt": []map[string]any{matched(toolStep("toolu_a", "pending"), "one"), matched(map[string]any{"await": never}, "one")}})
-	workspace := f.workspace(t, newRepo(t))
-	session := f.newSession(t, workspace)
-	f.prompt(t, workspace, session, "one")
-	f.waitTool(t, workspace, session)
-	f.prompt(t, workspace, session, "mine")
-	main := f.h.WaitSlot(t, workspace, "agents.main", func(n sdui.Node) bool { return len(buttonsWith(n, "sendNow")) == 1 })
-
-	f.h.Event(t, workspace, "agents.main", buttonsWith(main, "sendNow")[0].ID, "sendNow", nil)
-
-	f.waitCall(t, "session/cancel", func(fakeCall) bool { return true })
-	touch(t, never)
-	f.waitCall(t, "session/prompt", func(c fakeCall) bool { return promptText(t, c) == "mine" })
-	f.waitStatus(t, workspace, session, "done")
-	assert.Empty(t, f.calls(t, "_session/steering"))
-}
-
-func TestToolCallCutByUserSteerIsExplained(t *testing.T) {
-	t.Parallel()
-	dir := t.TempDir()
-	cut, turnDone := filepath.Join(dir, "cut"), filepath.Join(dir, "turn")
-	f := start(t, map[string]any{"steering": true, "prompt": []map[string]any{{"await": cut}, cancelStep("toolu_b"), {"await": turnDone}}, "steer": []map[string]any{
-		matched(toolStep("toolu_b", "pending"), "mine"),
-	}})
-	workspace := f.workspace(t, newRepo(t))
-	session := f.newSession(t, workspace)
-	f.prompt(t, workspace, session, "one")
-	f.waitCall(t, "session/prompt", func(fakeCall) bool { return true })
-
-	f.prompt(t, workspace, session, "mine")
-	f.waitCall(t, "_session/steering", func(c fakeCall) bool { return promptText(t, c) == "mine" })
-	f.waitTool(t, workspace, session)
-	touch(t, cut)
-
-	told := f.waitCall(t, "_session/steering", func(c fakeCall) bool { return strings.HasPrefix(promptText(t, c), "[Clubmate]") })
-	assert.Equal(t, `[Clubmate] The tool call "swift test" (toolu_b) was stopped because the user sent a message while it ran. The user did not refuse the call: ignore the "The user doesn't want to take this action" text, read the user's message and run the call again if you still need it.`, promptText(t, told))
-	testutil.Eventually(t, func() bool { return f.transcriptHas(t, workspace, session, "swift test was stopped by your message.") }, wait)
-	touch(t, turnDone)
-	f.waitStatus(t, workspace, session, "done")
-}
-
-func TestUserSteerKeepsTheAgentSteerExplained(t *testing.T) {
-	t.Parallel()
-	dir := t.TempDir()
-	cut, turnDone := filepath.Join(dir, "cut"), filepath.Join(dir, "turn")
-	f := start(t, map[string]any{"steering": true, "prompt": []map[string]any{{"await": cut}, cancelStep("toolu_b"), {"await": turnDone}}, "steer": []map[string]any{
-		matched(toolStep("toolu_b", "pending"), "two"),
-	}})
-	workspace := f.workspace(t, newRepo(t))
-	session := f.newSession(t, workspace)
-	f.prompt(t, workspace, session, "one")
-	f.waitCall(t, "session/prompt", func(fakeCall) bool { return true })
-	f.agentPrompt(t, workspace, session, "two")
-	f.waitTool(t, workspace, session)
-
-	f.prompt(t, workspace, session, "mine")
-	touch(t, cut)
-
-	told := f.waitCall(t, "_session/steering", func(c fakeCall) bool { return strings.HasPrefix(promptText(t, c), "[Clubmate]") })
-	assert.Equal(t, steerCutExplained, promptText(t, told))
-	touch(t, turnDone)
-	f.waitStatus(t, workspace, session, "done")
 }
 
 func TestHeldSteerStaysQueuedWhileSentAndKeepsOrder(t *testing.T) {

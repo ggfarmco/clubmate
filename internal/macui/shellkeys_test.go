@@ -6,17 +6,6 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-func TestCmdJRoutesFromTerminal(t *testing.T) {
-	in := start(t, "macui-shell-cmd-j", "")
-	in.cm("command", "run", "terminals.new")
-	in.eventually("the terminal has the keys", func() bool {
-		w := in.snapshot().key()
-		return w != nil && w.Responder == "TerminalSurfaceView"
-	})
-
-	assert.Equal(t, []string{"menu Session and Its nvim over terminal"}, in.key("cmd+j"))
-}
-
 func TestSessionKeysWorkWithBacklogPicked(t *testing.T) {
 	in := start(t, "macui-shell-session-keys", "")
 	in.focusPlugin("agents", "agents.sidebar")

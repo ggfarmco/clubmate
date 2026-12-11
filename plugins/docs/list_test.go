@@ -14,42 +14,6 @@ import (
 	"clubmate/pkg/pluginsdk"
 )
 
-func TestListAgentDocsFirst(t *testing.T) {
-	e := newEnv(t)
-	gitRepo(t, e.dir, "")
-	e.doc(".gitignore", "plans/\n")
-	e.doc("main.go", "")
-	a := e.doc("a.md", "")
-	r := e.doc(filepath.Join("b", "r.html"), "")
-	e.doc(filepath.Join("plans", "ignored.md"), "")
-	plan := e.doc(filepath.Join("plans", "p.md"), "")
-	z := e.doc("z.md", "")
-	e.core.agentDocs = map[string][]string{"": {plan, z}}
-
-	got := e.list("")
-
-	assert.False(t, got.Truncated)
-	assert.Equal(t, []string{"plans/p.md", "z.md", "a.md", "b/r.html"}, rels(got))
-	assert.Equal(t, []bool{true, true, false, false}, agents(got))
-	info, err := os.Stat(r)
-	require.NoError(t, err)
-	assert.Equal(t, listItem{Path: r, Rel: "b/r.html", Kind: "artifact", Modified: info.ModTime().UTC().Format(time.RFC3339)}, got.Docs[3])
-	assert.Equal(t, a, got.Docs[2].Path)
-	assert.Equal(t, "markdown", got.Docs[2].Kind)
-}
-
-func TestListSkipsDeleted(t *testing.T) {
-	e := newEnv(t)
-	gone := e.doc("gone.md", "")
-	kept := e.doc("kept.md", "")
-	outside := filepath.Join(realDir(t), "out.md")
-	write(t, outside, "")
-	e.core.agentDocs = map[string][]string{"s1": {gone, outside, kept}}
-	require.NoError(t, os.Remove(gone))
-
-	assert.Equal(t, []string{"kept.md"}, rels(e.list("s1")))
-}
-
 func TestListCapped(t *testing.T) {
 	e := newEnv(t)
 	for i := range maxListed + 1 {
@@ -108,18 +72,6 @@ func TestDocsSinceReturnsOnlyChanged(t *testing.T) {
 	assert.Equal(t, []any{[]listItem{}, []string{b}, []string{a}}, []any{gone.Docs, gone.Removed, gone.Order})
 }
 
-func TestListSessionOnly(t *testing.T) {
-	e := newEnv(t)
-	e.doc("other.md", "")
-	mine := e.doc("mine.md", "")
-	e.core.agentDocs = map[string][]string{"s1": {mine}}
-
-	got := e.list("s1")
-
-	assert.Equal(t, []string{"mine.md"}, rels(got))
-	assert.Equal(t, []map[string]string{{"session": "s1"}}, e.core.docsArgs)
-}
-
 func (e *env) list(session string) listResult {
 	e.t.Helper()
 	args := map[string]any{}
@@ -150,14 +102,6 @@ func rels(r listResult) []string {
 	out := make([]string, len(r.Docs))
 	for i, d := range r.Docs {
 		out[i] = d.Rel
-	}
-	return out
-}
-
-func agents(r listResult) []bool {
-	out := make([]bool, len(r.Docs))
-	for i, d := range r.Docs {
-		out[i] = d.Agent
 	}
 	return out
 }

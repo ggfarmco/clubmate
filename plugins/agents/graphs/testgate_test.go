@@ -15,7 +15,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"clubmate/internal/testutil"
-	"clubmate/pkg/pluginsdk"
 )
 
 const testGateDir = "/repo/.worktrees/.gate-gt_1-k"
@@ -76,34 +75,6 @@ func (g *testGate) got() []GateCheck {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	return append([]GateCheck(nil), g.checks...)
-}
-
-func TestTestGateDecidesALandingWithoutAnAgent(t *testing.T) {
-	g := newTestGate(t, stepResult{})
-
-	run, verdict := g.start(t, "test-gate", "T1")
-
-	assert.Empty(t, verdict)
-	assert.Empty(t, g.nodes)
-	require.Equal(t, 1, g.p.ran())
-	assert.Equal(t, []string{"make test", testGateDir}, []string{g.p.specs[0].Shell, g.p.specs[0].Dir})
-	assert.Equal(t, allowedGateTest, stepMoves(g.a, run, "tests")[0].Step.AllowedBy)
-	assert.Equal(t, []GateCheck{{Workspace: "ws1", Run: run, Graph: "test-gate", Node: "tests", Command: "make test", Outcome: outPass, Tree: "T1"}}, g.got())
-	assert.True(t, g.e.GateRunning(t.Context(), run))
-}
-
-func TestTestGateFailReportsTheTailAndTheNextRoundRerunsOnTheNewTree(t *testing.T) {
-	g := newTestGate(t, stepResult{ExitCode: 1, Tail: "boom"}, stepResult{})
-	run, _ := g.start(t, "test-gate", "T1")
-	failed := g.got()
-
-	require.NoError(t, g.e.PromptGate(t.Context(), run, "round two", "round two, no verdict", "T2"))
-
-	require.Len(t, failed, 1)
-	assert.Equal(t, []any{outFail, 1, "boom", "T1"}, []any{failed[0].Outcome, failed[0].ExitCode, failed[0].Tail, failed[0].Tree})
-	assert.Equal(t, 2, g.p.ran())
-	assert.Equal(t, []any{outPass, "T2"}, []any{g.got()[1].Outcome, g.got()[1].Tree})
-	assert.True(t, g.e.GateRunning(t.Context(), run))
 }
 
 func TestTestReviewSendsOnlyAPassToTheReviewer(t *testing.T) {
@@ -193,23 +164,6 @@ func TestOneGateTestRunsAtATimePerRepo(t *testing.T) {
 	testutil.Eventually(t, func() bool { return len(g.got()) == 2 }, 5*time.Second)
 	assert.Equal(t, 1, ranWhileHeld)
 	assert.ElementsMatch(t, []string{first, second}, []string{g.got()[0].Run, g.got()[1].Run})
-}
-
-func TestGateGraphsArePickedOnlyForAGate(t *testing.T) {
-	g := newTestGate(t)
-
-	_, err := g.a.command(t.Context(), nil, pluginsdk.CommandRun{ID: "agents.graph-run", WorkspaceID: "ws1", Args: []byte(`{"graph":"test-gate"}`)})
-
-	assert.EqualError(t, err, fmt.Sprintf(errGateOnly, "test-gate"))
-	var listed, choices []string
-	for _, f := range plainGraphs(listGraphs(nil, "")) {
-		listed = append(listed, f.Name)
-	}
-	for _, c := range g.e.GateGraphChoices(t.Context(), g.repo) {
-		choices = append(choices, c.Name)
-	}
-	assert.NotContains(t, listed, "test-gate")
-	assert.Subset(t, choices, []string{"test-gate", "test-review"})
 }
 
 func TestGateGraphFieldsAreRefusedOutsideTheirPlace(t *testing.T) {

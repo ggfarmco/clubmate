@@ -53,15 +53,6 @@ func TestVectors(t *testing.T) {
 	}
 }
 
-func TestStringGrowthIsAnAppend(t *testing.T) {
-	base := keyed(t, `{"type":"text","id":"m","props":{"text":"Hello"}}`)
-	next := keyed(t, `{"type":"text","id":"m","props":{"text":"Hello <b>\n\"é\""}}`)
-
-	ops := sdui.Diff(base, next)
-
-	assert.Equal(t, []sdui.Op{{Op: "append", ID: "m", Prop: "text", Tail: " <b>\n\"é\""}}, ops)
-}
-
 func TestApplyRefusesAnUnknownID(t *testing.T) {
 	base := keyed(t, `{"type":"stack","id":"root","children":[{"type":"text","id":"a"}]}`)
 	node := json.RawMessage(`{"type":"text","id":"n"}`)

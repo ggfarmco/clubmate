@@ -90,24 +90,3 @@ func TestEditOfQueuedFileInTargetWarnsOnce(t *testing.T) {
 	assert.Contains(t, q.f.waitFinding(t, dir, "e3"), "c.go is in the queued landing of \"C\" (c)")
 	testutil.Never(t, func() bool { return queueNoteExists(dir, "e2") }, time.Second)
 }
-
-func TestEditOutsideTargetGetsNoWarning(t *testing.T) {
-	t.Parallel()
-	var target string
-	q := startQueueWith(t, true, func(repo string) []map[string]any {
-		target = filepath.Join(repo, "a.go")
-		return []map[string]any{editStep("own-edit", "e1", "a.go"), editStep("target-edit", "e2", target)}
-	})
-	a := q.lander(t, "A", "a.go")
-	require.ErrorContains(t, q.land(t, a), "review pending")
-	b := q.lander(t, "B", "b.go")
-	dir := q.f.lastAttachDir(t, b.id)
-	require.NotEmpty(t, dir)
-
-	q.f.prompt(t, q.workspace, b.id, "own-edit")
-	q.f.waitStatus(t, q.workspace, b.id, "done")
-	q.f.prompt(t, q.workspace, b.id, "target-edit")
-
-	assert.Equal(t, queueEditWarning, q.f.waitFinding(t, dir, "e2"))
-	testutil.Never(t, func() bool { return queueNoteExists(dir, "e1") }, time.Second)
-}

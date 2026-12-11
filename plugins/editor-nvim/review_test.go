@@ -6,8 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -229,27 +227,6 @@ func openTestReview(t *testing.T, a *app, h *fakeHost, nv *fakeReviewer) *review
 	return r
 }
 
-func TestReviewFollowsNvimEvents(t *testing.T) {
-	a, h := newTestApp(), &fakeHost{}
-	nv := &fakeReviewer{entries: []reviewEntry{{Path: "a.go", Kind: "modified", Category: "code"}, {Path: "b.go", Kind: "modified", Category: "code"}}}
-	openTestReview(t, a, h, nv)
-	assert.Equal(t, 0, h.last().Reviewed)
-	nv.entries[0].Reviewed = true
-	a.applyReviewEvent(t.Context(), h, "ws", "/repo", nvimEvent{Event: "review", Kind: "reviewed", Path: "a.go", Tab: 1})
-	assert.Equal(t, 1, h.last().Reviewed)
-	assert.Equal(t, 2, h.last().Total)
-	a.applyReviewEvent(t.Context(), h, "ws", "/other", nvimEvent{Event: "review", Kind: "reviewed", Path: "a.go", Tab: 1})
-	assert.Len(t, h.payloads, 2)
-	nv.comments = []reviewComment{{ID: 4, Status: "open"}, {ID: 7, Status: "resolved"}}
-	a.applyReviewEvent(t.Context(), h, "ws", "/repo", nvimEvent{Event: "review", Kind: "comments", Tab: 1})
-	assert.Equal(t, []commentState{{ID: 4, Status: "open"}, {ID: 7, Status: "resolved"}}, h.last().Comments)
-	assert.Equal(t, 1, h.last().Open)
-	nv.comments[0].Status = "resolved"
-	assert.True(t, isReviewDB("/repo/.git/review.db-wal"))
-	a.syncReviews(t.Context(), h, "ws")
-	assert.Equal(t, 0, h.last().Open)
-}
-
 func TestReviewCurrentPublishedOnTabEnter(t *testing.T) {
 	a, h := newTestApp(), &fakeHost{}
 	nv := &fakeReviewer{}
@@ -310,56 +287,6 @@ func TestReviewKeepsCommentsWhenNrevFails(t *testing.T) {
 	assert.Equal(t, 1, h.last().Open)
 }
 
-func TestNrevCommentsReadsTheWorktree(t *testing.T) {
-	dir := t.TempDir()
-	nrev := filepath.Join(dir, "nrev")
-	script := `#!/bin/sh
-[ "$PWD" = "` + dir + `" ] || { echo "wrong dir $PWD" >&2; exit 1; }
-echo '[{"id":4,"file":"a.go","side":"right","line_start":3,"line_end":5,"type":"note","text":"Why?","status":"open","line_text":"x := 1","rev":"abc","replies":[{"id":1,"author":"agent","text":"Because.","created_at":"t"}]}]'
-`
-	require.NoError(t, os.WriteFile(nrev, []byte(script), 0o755))
-	list, err := nrevComments(nrev)(dir)
-	require.NoError(t, err)
-	assert.Equal(t, []reviewComment{{ID: 4, File: "a.go", Side: "right", LineStart: 3, LineEnd: 5, Type: "note", Text: "Why?", Status: "open", LineText: "x := 1", Replies: []string{"agent: Because."}}}, list)
-	_, err = nrevComments(nrev)(t.TempDir())
-	assert.ErrorContains(t, err, "wrong dir")
-}
-
-func TestReviewClosedClearsBus(t *testing.T) {
-	a, h := newTestApp(), &fakeHost{}
-	nv := &fakeReviewer{entries: []reviewEntry{{Path: "a.go", Kind: "modified", Category: "code"}}}
-	r := openTestReview(t, a, h, nv)
-	assert.Equal(t, "empty", h.view("ws").Type)
-	shown, _ := a.reviewStatus("ws", "/repo", 1)
-	require.True(t, shown)
-	a.applyReviewEvent(t.Context(), h, "ws", "/repo", nvimEvent{Event: "review", Kind: "closed", Tab: 1})
-	assert.Equal(t, reviewPayload{WorkspaceID: "ws", ID: r.ID, Worktree: "/repo", Base: "main", Total: 1, Closed: true}, h.last())
-	shown, _ = a.reviewStatus("ws", "/repo", 1)
-	assert.False(t, shown)
-}
-
-func TestReviewProgressCountsWhatTheForkShows(t *testing.T) {
-	a, h := newTestApp(), &fakeHost{}
-	nv := &fakeReviewer{
-		entries: []reviewEntry{{Path: "a.go", Category: "code"}, {Path: "a_test.go", Category: "test"}, {Path: "api.pb.go", Category: "generated"}},
-		filters: &reviewFilters{Code: reviewFilter{Shown: true}, Tests: reviewFilter{Shown: true, Count: 1}, Generated: reviewFilter{Count: 1}},
-	}
-	openTestReview(t, a, h, nv)
-	assert.Equal(t, 2, h.last().Total)
-}
-
-func TestReviewLayoutReachesEveryOpenReview(t *testing.T) {
-	a, h := newTestApp(), &fakeHost{}
-	nv := &fakeReviewer{}
-	openTestReview(t, a, h, nv)
-	require.NoError(t, a.reviewUIEvent(t.Context(), h, pluginsdk.UIEvent{WorkspaceID: "ws", Slot: reviewSlot, NodeID: "review", Action: "layout", Value: jsonString("inline")}))
-	assert.Equal(t, []string{"inline"}, nv.layouts)
-	_, err := a.startReview(t.Context(), h, "ws", "/repo", nv, openReviewReq{Key: reviewKey{Worktree: "/repo", Base: "feat"}, BaseRev: "feat"})
-	require.NoError(t, err)
-	assert.Equal(t, []string{"inline", "inline"}, nv.layouts)
-	assert.ErrorIs(t, a.reviewUIEvent(t.Context(), h, pluginsdk.UIEvent{WorkspaceID: "ws", Slot: reviewSlot, NodeID: "review", Action: "layout", Value: jsonString("wide")}), errBadLayout)
-}
-
 func findNode(n sdui.Node, id string) (sdui.Node, bool) {
 	if n.ID == id {
 		return n, true
@@ -370,74 +297,6 @@ func findNode(n sdui.Node, id string) (sdui.Node, bool) {
 		}
 	}
 	return sdui.Node{}, false
-}
-
-func jsonString(s string) json.RawMessage {
-	b, _ := json.Marshal(s)
-	return b
-}
-
-func TestReviewHeadResolution(t *testing.T) {
-	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
-	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
-	repo := reviewRepo(t)
-	git := func(dir string, args ...string) string {
-		out, err := exec.Command("git", append([]string{"-C", dir, "-c", "user.name=t", "-c", "user.email=t@t"}, args...)...).CombinedOutput()
-		require.NoError(t, err, string(out))
-		return strings.TrimSpace(string(out))
-	}
-	feat := filepath.Join(repo, ".worktrees", "feat")
-	git(repo, "worktree", "add", "-q", feat, "-b", "feat")
-	git(repo, "branch", "other")
-	fork := git(repo, "rev-parse", "HEAD")
-	require.NoError(t, os.WriteFile(filepath.Join(feat, "b.go"), []byte("package a\n"), 0o600))
-	git(feat, "add", ".")
-	git(feat, "commit", "-qm", "feat")
-	for _, tc := range []struct {
-		name, from, head, worktree, rev string
-	}{
-		{"no head is the caller's working tree", filepath.Join(feat, "sub"), "", feat, ""},
-		{"head checked out in another worktree", repo, "feat", feat, ""},
-		{"head checked out nowhere is its tip in the caller", feat, "other", feat, "other"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			require.NoError(t, os.MkdirAll(tc.from, 0o700))
-			worktree, rev, err := resolveReviewHead(t.Context(), tc.from, tc.head)
-			require.NoError(t, err)
-			assert.Equal(t, tc.worktree, worktree)
-			assert.Equal(t, tc.rev, rev)
-		})
-	}
-	_, _, err := resolveReviewHead(t.Context(), repo, "nope")
-	assert.ErrorContains(t, err, `unknown head "nope"`)
-	baseRev, left, err := reviewBase(t.Context(), feat, "main", "")
-	require.NoError(t, err)
-	assert.Equal(t, []string{fork, "main"}, []string{baseRev, left})
-	baseRev, left, err = reviewBase(t.Context(), feat, "main", "other")
-	require.NoError(t, err)
-	assert.Equal(t, []string{"main", ""}, []string{baseRev, left})
-}
-
-func TestReviewOpenReusesAndMovesOpener(t *testing.T) {
-	a, h := newTestApp(), &fakeHost{sessions: []agentSession{{ID: "agt_1", Worktree: "/repo", Title: "First", Status: "idle"}, {ID: "agt_2", Worktree: "/repo", Title: "Second", Status: "idle"}}}
-	nv := &fakeReviewer{entries: []reviewEntry{{Path: "a.go", Kind: "modified", Category: "code"}}}
-	req := openReviewReq{Key: reviewKey{Worktree: "/repo", Base: "main"}, BaseRev: "abc1234", Left: "main", Opener: "agt_1", OpenerTitle: "First"}
-	first, err := a.startReview(t.Context(), h, "ws", "/repo", nv, req)
-	require.NoError(t, err)
-	assert.Equal(t, []reviewMeta{{Subtitle: "Claude · First", Base: "main", Changes: "repo · working tree", Recipient: "First"}}, nv.metas)
-	req.Opener, req.OpenerTitle = "agt_2", "Second"
-	second, err := a.startReview(t.Context(), h, "ws", "/repo", nv, req)
-	require.NoError(t, err)
-	assert.Same(t, first, second)
-	assert.Equal(t, []reviewOpenArgs{{
-		Cwd: "/repo", Base: "abc1234", Left: "main",
-		Host: reviewTabHost{ID: first.ID, Worktree: "/repo", Base: "main"},
-	}}, nv.opened)
-	assert.Equal(t, "agt_2", h.last().Opener)
-	assert.Equal(t, reviewMeta{Subtitle: "Claude · Second", Base: "main", Changes: "repo · working tree", Recipient: "Second"}, nv.lastMeta())
-	_, err = a.startReview(t.Context(), h, "ws", "/repo", nv, req)
-	require.NoError(t, err)
-	assert.Len(t, nv.metas, 2)
 }
 
 func TestReviewOpenInAnotherWorkspaceMovesIt(t *testing.T) {
@@ -492,19 +351,6 @@ func TestReviewAdoptClosesTabOwnedByAnotherWorkspace(t *testing.T) {
 	reconnected := &fakeReviewer{tabs: owner.tabs}
 	a.adoptReviews(t.Context(), h, "a", "/repo", reconnected)
 	assert.Empty(t, reconnected.closed)
-}
-
-func TestReviewMetaNamesBaseAndChanges(t *testing.T) {
-	a, h := newTestApp(), &fakeHost{}
-	nv := &fakeReviewer{}
-	_, err := a.startReview(t.Context(), h, "ws", "/repo", nv, openReviewReq{Key: reviewKey{Worktree: "/repo", Base: "main"}, BaseRev: "main"})
-	require.NoError(t, err)
-	assert.Equal(t, reviewMeta{Base: "main", Changes: "repo · working tree", Recipient: newSessionTitle}, nv.lastMeta())
-
-	r := &review{Key: reviewKey{Worktree: "/repo", Base: "97a29b4c0ffee", Head: "feat"}, Branch: "DUE-970", OpenerTitle: "Coder", Info: reviewInfo{Base: "97a29b4c0ffee", Labels: reviewLabels{Left: "Before turn 1", Right: "feat"}}}
-	assert.Equal(t, reviewMeta{Subtitle: "Claude · Coder", Base: "Before turn 1 · 97a29b4", Changes: "feat"}, r.meta())
-	r.Key.Head = ""
-	assert.Equal(t, "DUE-970 · working tree", r.meta().Changes)
 }
 
 func TestReviewRestoresSentAfterReopen(t *testing.T) {

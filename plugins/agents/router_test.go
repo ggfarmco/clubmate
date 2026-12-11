@@ -3,7 +3,6 @@ package main_test
 import (
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
@@ -83,49 +82,4 @@ func TestRouterLabelsATopLevelSessionAndKeepsItAcrossARestart(t *testing.T) {
 	require.NotNil(t, exp)
 	assert.Equal(t, "fix", exp.Kind)
 	assert.Equal(t, "router", exp.KindBy)
-}
-
-func TestRouterLeavesNoKindOnABadReplyAndSkipsAChildWithAKind(t *testing.T) {
-	t.Parallel()
-	f, workspace, log := startRouter(t)
-	parent := f.newSession(t, workspace)
-	bad := []string{f.newPrompted(t, workspace, "maybe"), f.newPrompted(t, workspace, "silent"), f.newPrompted(t, workspace, "boom")}
-	kid := f.newChild(t, workspace, parent, map[string]any{"prompt": "kid task", "kind": "docs"}).Session
-
-	testutil.Eventually(t, func() bool {
-		raw, _ := os.ReadFile(log)
-		return strings.Count(string(raw), "<prompt>") == len(bad)
-	}, wait)
-	testutil.Never(t, func() bool {
-		for _, s := range bad {
-			if f.expOf(t, workspace, s) != nil {
-				return true
-			}
-		}
-		return false
-	}, time.Second)
-
-	raw, err := os.ReadFile(log)
-	require.NoError(t, err)
-	assert.NotContains(t, string(raw), "kid task")
-	assert.Equal(t, "", f.expOf(t, workspace, kid).KindBy)
-}
-
-func TestRouterLabelsTheFirstPromptSentToASessionStartedWithNone(t *testing.T) {
-	t.Parallel()
-	f, workspace, log := startRouter(t)
-	session := f.newSession(t, workspace)
-
-	f.prompt(t, workspace, session, "repair the login")
-	testutil.Eventually(t, func() bool {
-		exp := f.expOf(t, workspace, session)
-		return exp != nil && exp.Kind == "fix" && exp.KindBy == "router"
-	}, wait)
-	f.waitStatus(t, workspace, session, "done")
-	f.prompt(t, workspace, session, "second prompt")
-	f.waitStatus(t, workspace, session, "done")
-
-	raw, err := os.ReadFile(log)
-	require.NoError(t, err)
-	assert.Equal(t, 1, strings.Count(string(raw), "<prompt>"))
 }

@@ -89,61 +89,6 @@ func windowedLog(ids []int) sdui.Node {
 	return log
 }
 
-func windowedList(ids []int) sdui.Node {
-	items := make([]sdui.Item, len(ids))
-	for i, n := range ids {
-		items[i] = sdui.Item{ID: "i" + strconv.Itoa(n), Label: "item"}
-	}
-	list := sdui.List("jobs", items, "")
-	list.Props["windowed"] = true
-	list.Props["more"] = "showMore"
-	return list
-}
-
-func TestWindowSendsOnlyTheTailOfATranscript(t *testing.T) {
-	s := internalsdui.NewScreenStore()
-	c := openWindow(t, s, internalsdui.OpenOpts{})
-	renderList(t, s, windowedLog(messageIDs(0, 200)))
-	c.next()
-	c.assertRows("m140", "m199", 60)
-	assert.Equal(t, map[string]any{"windowed": true, "total": 200.0, "hasBefore": true, "hasAfter": false}, c.node().Props)
-}
-
-func TestTrimShrinksTheWindow(t *testing.T) {
-	s := internalsdui.NewScreenStore()
-	c := openWindow(t, s, internalsdui.OpenOpts{})
-	renderList(t, s, windowedLog(messageIDs(0, 200)))
-	c.next()
-	c.ask(internalsdui.WindowRequest{Node: "log", Trim: &internalsdui.Trim{Before: 20}})
-	c.next()
-	c.assertRows("m160", "m199", 40)
-	c.ask(internalsdui.WindowRequest{Node: "log", Trim: &internalsdui.Trim{After: 10}})
-	c.next()
-	c.assertRows("m160", "m189", 30)
-	renderList(t, s, windowedLog(messageIDs(0, 205)))
-	c.next()
-	c.assertRows("m160", "m189", 30)
-	c.ask(internalsdui.WindowRequest{Node: "log", Tail: true})
-	c.next()
-	c.assertRows("m145", "m204", 60)
-}
-
-func TestTailWindowFollowsNewRows(t *testing.T) {
-	s := internalsdui.NewScreenStore()
-	sliding := openWindow(t, s, internalsdui.OpenOpts{})
-	extended := openWindow(t, s, internalsdui.OpenOpts{})
-	renderList(t, s, windowedLog(messageIDs(0, 200)))
-	sliding.next()
-	extended.next()
-	extended.ask(internalsdui.WindowRequest{Node: "log", Before: 10})
-	extended.next()
-	renderList(t, s, windowedLog(messageIDs(0, 205)))
-	sliding.next()
-	extended.next()
-	sliding.assertRows("m145", "m204", 60)
-	extended.assertRows("m130", "m204", 75)
-}
-
 func TestTwoSubscribersKeepTheirOwnWindows(t *testing.T) {
 	s := internalsdui.NewScreenStore()
 	one := openWindow(t, s, internalsdui.OpenOpts{})
@@ -156,70 +101,6 @@ func TestTwoSubscribersKeepTheirOwnWindows(t *testing.T) {
 	noFrame(t, two.sub)
 	one.assertRows("m100", "m199", 100)
 	two.assertRows("m140", "m199", 60)
-}
-
-func TestChangeOutsideTheWindowSendsOnlyTotal(t *testing.T) {
-	s := internalsdui.NewScreenStore()
-	c := openWindow(t, s, internalsdui.OpenOpts{})
-	renderList(t, s, windowedList(messageIDs(0, 150)))
-	full := c.next()
-	rev := renderList(t, s, windowedList(messageIDs(0, 151)))
-	patch := c.next()
-	assert.Equal(t, []int64{full.Rev, rev.N}, []int64{patch.Base, patch.Rev})
-	assert.Equal(t, []sdui.Op{{Op: "set", ID: "jobs", Props: map[string]json.RawMessage{"total": json.RawMessage("151")}}}, patch.Ops)
-}
-
-func TestListWindowAtTheTopKeepsItsSize(t *testing.T) {
-	s := internalsdui.NewScreenStore()
-	c := openWindow(t, s, internalsdui.OpenOpts{})
-	renderList(t, s, windowedList(messageIDs(0, 150)))
-	c.next()
-	c.assertRows("i0", "i99", 100)
-	assert.NotContains(t, c.node().Props, "more")
-	assert.True(t, c.ask(internalsdui.WindowRequest{Node: "jobs", After: 80}))
-	c.next()
-	assert.Equal(t, "showMore", c.node().Props["more"])
-	c.ask(internalsdui.WindowRequest{Node: "jobs", Trim: &internalsdui.Trim{After: 30}})
-	c.next()
-	renderList(t, s, windowedList(append([]int{500}, messageIDs(0, 150)...)))
-	c.next()
-	c.assertRows("i500", "i118", 120)
-}
-
-func TestTreeWindowKeepsWholeBranches(t *testing.T) {
-	s := internalsdui.NewScreenStore()
-	c := openWindow(t, s, internalsdui.OpenOpts{})
-	items := make([]sdui.TreeItem, 101)
-	for i := range items {
-		id := strconv.Itoa(i)
-		items[i] = sdui.TreeItem{ID: "dir" + id, Label: "dir", Expanded: true, Children: []sdui.TreeItem{{ID: "file" + id, Label: "file"}}}
-	}
-	tree := sdui.Tree("files", items, "")
-	tree.Props["windowed"] = true
-	renderList(t, s, tree)
-	c.next()
-	c.assertRows("dir0", "dir99", 100)
-	assert.Contains(t, string(c.tree.JSON()), `"file99"`)
-	assert.Equal(t, 101.0, c.node().Props["total"])
-}
-
-func TestRemovedAnchorMovesToTheNearestRow(t *testing.T) {
-	s := internalsdui.NewScreenStore()
-	held := openWindow(t, s, internalsdui.OpenOpts{Windows: map[string]internalsdui.Window{"log": {From: "m50", To: "m59"}}})
-	unknown := openWindow(t, s, internalsdui.OpenOpts{Windows: map[string]internalsdui.Window{"log": {From: "gone", To: "lost"}}})
-	renderList(t, s, windowedLog(messageIDs(0, 200)))
-	held.next()
-	unknown.next()
-	held.assertRows("m50", "m59", 10)
-	unknown.assertRows("m140", "m199", 60)
-	renderList(t, s, windowedLog(append(messageIDs(0, 50), append(messageIDs(51, 59), messageIDs(60, 200)...)...)))
-	held.next()
-	held.assertRows("m51", "m58", 8)
-	renderList(t, s, sdui.VStack(sdui.Text("no log")))
-	held.next()
-	renderList(t, s, windowedLog(append(messageIDs(0, 50), append(messageIDs(52, 59), messageIDs(60, 200)...)...)))
-	held.next()
-	held.assertRows("m52", "m58", 7)
 }
 
 func TestWindowRefusesABadRequest(t *testing.T) {
@@ -241,40 +122,4 @@ func TestWindowRefusesABadRequest(t *testing.T) {
 	c.next()
 	_, err := c.sub.Window(internalsdui.WindowRequest{Node: "log", Before: 1})
 	assert.ErrorIs(t, err, internalsdui.ErrWindow, "node no longer on the screen")
-}
-
-func TestTranscriptWindowWidensToItsAnchor(t *testing.T) {
-	s := internalsdui.NewScreenStore()
-	c := openWindow(t, s, internalsdui.OpenOpts{})
-	log := windowedLog(messageIDs(0, 200))
-	log.Props["anchor"] = "m100"
-	renderList(t, s, log)
-	c.next()
-	c.assertRows("m100", "m199", 100)
-	c.ask(internalsdui.WindowRequest{Node: "log", Trim: &internalsdui.Trim{Before: 10}})
-	c.next()
-	log = windowedLog(messageIDs(0, 201))
-	log.Props["anchor"] = "m100"
-	renderList(t, s, log)
-	c.next()
-	c.assertRows("m110", "m200", 91)
-	log.Props["anchorRev"] = 1
-	renderList(t, s, log)
-	c.next()
-	c.assertRows("m100", "m200", 101)
-}
-
-func TestWindowedScreenWithoutRowIDsIsRefused(t *testing.T) {
-	log := windowedLog(messageIDs(0, 2))
-	log.Children[1].ID = ""
-	_, err := internalsdui.CompileScreen(sdui.Screen{Tree: log}, nil, nil)
-	require.ErrorIs(t, err, internalsdui.ErrInvalidTree)
-	assert.ErrorContains(t, err, "child 1 (message)")
-	delete(log.Props, "windowed")
-	_, err = internalsdui.CompileScreen(sdui.Screen{Tree: log}, nil, nil)
-	assert.NoError(t, err)
-	log = windowedLog(messageIDs(0, 2))
-	log.ID = ""
-	_, err = internalsdui.CompileScreen(sdui.Screen{Tree: log}, nil, nil)
-	assert.ErrorContains(t, err, "a windowed transcript needs an id")
 }

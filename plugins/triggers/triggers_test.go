@@ -3,8 +3,6 @@ package main_test
 import (
 	"encoding/json"
 	"maps"
-	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
@@ -12,7 +10,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"clubmate/internal/testutil"
-	"clubmate/pkg/contract"
 	"clubmate/pkg/sdui"
 )
 
@@ -171,98 +168,4 @@ func TestAddIgnoresRunFromOtherCallers(t *testing.T) {
 	}, &added))
 	assert.Empty(t, added.Run)
 	assert.Empty(t, added.RunTitle)
-}
-
-func TestAddRejectsLimitOutOfRange(t *testing.T) {
-	f := newFixture(t)
-	base := map[string]any{"name": "x", "on": "event.ping", "command": "notify.post", "args": `{"message":"hi"}`}
-	var added map[string]any
-	args := maps.Clone(base)
-	args["limit"] = 0
-	require.NoError(t, f.run(t, "triggers.add", args, &added))
-	assert.NotContains(t, added, "limit")
-	for _, limit := range []int{61, -1} {
-		args["limit"] = limit
-		assert.ErrorContains(t, f.run(t, "triggers.add", args, nil), "limit: 1–60 runs a minute")
-	}
-}
-
-func TestAddFromAPluginRecordsIt(t *testing.T) {
-	f := newFixture(t)
-	require.NoError(t, f.h.PluginCall(t, "remote", "command.run", map[string]any{"id": "triggers.add", "workspaceId": f.workspace, "args": map[string]any{
-		"name": "Push to phone", "on": "notify.posted", "command": "notify.post", "args": `{"message":"hi"}`, "owner": "none",
-	}}))
-	var list struct {
-		Triggers []struct {
-			ID        string `json:"id"`
-			Owner     string `json:"owner"`
-			CreatedBy string `json:"createdBy"`
-		} `json:"triggers"`
-	}
-	require.NoError(t, f.run(t, "triggers.list", map[string]any{}, &list))
-	require.Len(t, list.Triggers, 1)
-	added := list.Triggers[0]
-	assert.Equal(t, []string{"plugin:remote", ""}, []string{added.CreatedBy, added.Owner})
-	require.NoError(t, f.h.Client(t).Call(t.Context(), "command.run", map[string]any{
-		"id": "triggers.update", "workspaceId": f.workspace, "agent": true, "caller": "agt_0000000000000001",
-		"args": map[string]any{"id": added.ID, "name": "Push more"},
-	}, nil))
-}
-
-func TestTriggerAgentModelFields(t *testing.T) {
-	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
-	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
-	t.Setenv("CLUBMATE_AGENTS_COMMAND", testutil.BuildBinary(t, "clubmate/plugins/agents/internal/fakeagent"))
-	t.Setenv("FAKEAGENT_LOG", filepath.Join(t.TempDir(), "fake.jsonl"))
-	h := testutil.NewPluginHarness(t,
-		testutil.BuildPluginDir(t, "clubmate/plugins/triggers", "plugins/triggers/plugin.json"),
-		testutil.BuildPluginDir(t, "clubmate/plugins/agents", "plugins/agents/plugin.json"),
-	)
-	f := &fixture{h: h, workspace: h.CreateWorkspace(t, "demo").ID}
-	testutil.Eventually(t, func() bool {
-		return f.run(t, "triggers.list", map[string]any{}, nil) == nil && f.run(t, "agents.sessions", map[string]any{}, nil) == nil
-	}, wait)
-	var added trigger
-	require.NoError(t, f.run(t, "triggers.add", map[string]any{"name": "review", "on": "event.ping", "command": "agents.new", "args": `{"prompt":"Review"}`}, &added))
-	h.WaitSlot(t, f.workspace, "triggers.main", func(n sdui.Node) bool { return len(findNodes(n, added.ID+"/agent")) == 1 })
-
-	h.Event(t, f.workspace, "triggers.main", added.ID+"/agent/m/0", "agentPick", `{"agent":"codex","model":"gpt-6","effort":"high"}`)
-	var shown struct {
-		Args map[string]string `json:"args"`
-	}
-	require.NoError(t, f.run(t, "triggers.show", map[string]any{"id": added.ID}, &shown))
-	assert.Equal(t, map[string]string{"agent": "codex", "model": "gpt-6", "effort": "high", "prompt": "Review"}, shown.Args)
-	h.WaitSlot(t, f.workspace, "triggers.main", func(n sdui.Node) bool {
-		raw, err := json.Marshal(n)
-		return err == nil && strings.Contains(string(raw), "Start an agent · Codex · Gpt-6 · High · new session")
-	})
-}
-
-func findNodes(n sdui.Node, id string) []sdui.Node {
-	var out []sdui.Node
-	if n.ID == id {
-		out = append(out, n)
-	}
-	for _, c := range n.Children {
-		out = append(out, findNodes(c, id)...)
-	}
-	return out
-}
-
-func TestTriggersPublishedAsActivities(t *testing.T) {
-	f := newFixture(t)
-	var added struct {
-		ID string `json:"id"`
-	}
-	require.NoError(t, f.run(t, "triggers.add", map[string]any{"name": "ping", "on": "event.ping", "command": "notify.post", "args": `{"message":"hi"}`}, &added))
-	id := "triggers:trigger/" + added.ID
-	f.h.WaitActivities(t, f.workspace, "triggers", wait, func(l []contract.Activity) bool {
-		a, ok := testutil.FindActivity(l, id)
-		return ok && a.Title == "ping"
-	})
-	f.h.WaitRowActivity(t, f.workspace, "triggers.sidebar", id)
-
-	require.NoError(t, f.run(t, "triggers.delete", map[string]any{"id": added.ID}, nil))
-
-	f.h.WaitActivities(t, f.workspace, "triggers", wait, func(l []contract.Activity) bool { return len(l) == 0 })
 }

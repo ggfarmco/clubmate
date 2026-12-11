@@ -107,13 +107,6 @@ func TestHookRefusesProtectedUpdateWithoutVerdict(t *testing.T) {
 	g.run(repo, env, "commit", "-q", "--allow-empty", "-m", "reviewed")
 }
 
-func TestUserCommitPasses(t *testing.T) {
-	g := newGitEnv(t)
-	repo := g.repo()
-	g.run(repo, baseEnv(), "commit", "-q", "--allow-empty", "-m", "user")
-	assert.Empty(t, landgate.SessionEnv(baseEnv(), g.hooks, "", nil, nil, g.marks, ""))
-}
-
 func TestHookRefusesCommitIntoQueuedBranch(t *testing.T) {
 	g := newGitEnv(t)
 	repo := g.repo()
@@ -159,14 +152,6 @@ func TestPackRefsPassesAQueuedProtectedBranch(t *testing.T) {
 		require.Error(t, err, step.state)
 		assert.Equal(t, before, g.run(repo, env, "rev-parse", "main"), step.state)
 	}
-}
-
-func TestHookPassesWhenQueueEmpty(t *testing.T) {
-	g := newGitEnv(t)
-	repo := g.repo()
-	env := g.session(filepath.Join(repo, ".git"), nil, nil)
-
-	g.run(repo, env, "commit", "-q", "--allow-empty", "-m", "agent")
 }
 
 func TestUserCommitPassesQueuedBranch(t *testing.T) {

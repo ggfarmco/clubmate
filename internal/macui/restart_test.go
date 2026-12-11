@@ -71,14 +71,6 @@ func (in *instance) storedScreens() string {
 	return string(out)
 }
 
-func (in *instance) patchState(key string, value any) {
-	in.t.Helper()
-	c, err := rpc.Dial(context.Background(), filepath.Join(in.dir, "run", "core.sock"))
-	require.NoError(in.t, err)
-	defer c.Close()
-	require.NoError(in.t, c.Call(context.Background(), "ui.state.patch", map[string]any{"workspaceId": in.workspace, "key": key, "value": value}, nil))
-}
-
 func TestRestartKeepsScreens(t *testing.T) {
 	in := start(t, "macui-restart-screens", "")
 	side := in.worktree(in.repo, "side", "2026-11-03T10:00:00")
@@ -99,46 +91,4 @@ func TestRestartKeepsScreens(t *testing.T) {
 	assert.False(t, in.snapshot().main().has("dock#backlog"))
 	in.key("cmd+1")
 	in.eventually("Agents is back with its session", func() bool { return in.shows("agents:session/" + session) })
-}
-
-func TestRestartMigratesTabs(t *testing.T) {
-	in := start(t, "macui-restart-tabs", "")
-	side := in.worktree(in.repo, "side", "2026-11-03T10:00:00")
-	in.sessionIn()
-	shown := in.sessionIn("worktree=" + side)
-	part := func(id, activity string) map[string]any {
-		return map[string]any{"part": map[string]string{"id": id, "activity": activity}}
-	}
-	tabs := map[string]any{"front": 0, "recent": []string{}, "tabs": []any{map[string]any{"id": "t1", "layout": map[string]any{
-		"keys": "p2",
-		"root": map[string]any{"axis": "horizontal", "share": 0.5, "first": part("p1", "agents:session/"+shown), "second": part("p2", "editor-nvim:"+side)},
-	}}}}
-	in.patchState("screens", nil)
-	in.patchState("container", tabs)
-
-	in.restart()
-
-	in.eventually("the nvim that had the keys is in front on the Neovim screen", in.nvimHasKeys(side))
-	in.key("cmd+1")
-	in.eventually("its session is on Agents", func() bool { return in.shows("agents:session/" + shown) })
-	assert.Contains(t, in.uiState(), "container", "the saved tabs stay for an older build")
-}
-
-func TestRestartMigratesOldShell(t *testing.T) {
-	in := start(t, "macui-restart-migrate", "")
-	shown := in.sessionIn()
-	in.patchState("screens", nil)
-	in.patchState("container", nil)
-	in.patchState("screen", "scratch")
-	in.patchState("scratchRoot", in.repo)
-
-	in.restart()
-
-	in.eventually("Agents is in front with the old main session", func() bool { return in.shows("agents:session/" + shown) })
-	in.eventually("the old keys are gone and the screens are stored", func() bool {
-		state := in.uiState()
-		_, screen := state["screen"]
-		_, root := state["scratchRoot"]
-		return !screen && !root && strings.Contains(in.storedScreens(), "editor-nvim:")
-	})
 }

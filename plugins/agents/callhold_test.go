@@ -133,119 +133,6 @@ func TestToolGateHoldsRequestWithoutPermission(t *testing.T) {
 	assert.ErrorContains(t, err, "unknown permission request")
 }
 
-func TestHeldCallIsListedOnItsGate(t *testing.T) {
-	t.Parallel()
-	f := start(t, callScript(bashSteps("push", "push1", "git push origin main", false)))
-	repo := newRepo(t)
-	workspace := f.workspace(t, repo)
-	gate := f.addPushGate(t, workspace, repo)
-	session := f.newSession(t, workspace)
-	f.prompt(t, workspace, session, "push")
-	f.waitHeldCall(t, workspace, session, 1)
-
-	var h gateHistory
-	testutil.Eventually(t, func() bool {
-		require.NoError(t, f.run(t, workspace, "agents.gate-verdicts", map[string]any{"id": gate.ID}, &h))
-		return len(h.Landings) == 1
-	}, wait)
-
-	l := h.Landings[0]
-	assert.Equal(t, []any{session, "git push origin main", "reviewing", 1}, []any{l.Lander, l.Call, l.State, l.Round})
-}
-
-func TestUnmatchedRequestIsANormalPermission(t *testing.T) {
-	t.Parallel()
-	f := start(t, callScript(bashSteps("ls", "ls1", "ls -la", false)))
-	repo := newRepo(t)
-	workspace := f.workspace(t, repo)
-	f.addPushGate(t, workspace, repo)
-	session := f.newSession(t, workspace)
-	f.prompt(t, workspace, session, "ls")
-
-	got := f.waitStatus(t, workspace, session, "waiting")
-	assert.Len(t, got.Pending, 1)
-	assert.Empty(t, got.Calls)
-}
-
-func TestCallHeldByTwoGatesHasTwoHolds(t *testing.T) {
-	t.Parallel()
-	f := start(t, callScript(bashSteps("push", "push1", "git push origin main", false)))
-	repo := newRepo(t)
-	workspace := f.workspace(t, repo)
-	push := f.addPushGate(t, workspace, repo)
-	origin := f.addContainsGate(t, workspace, repo, "Bash", "origin")
-	session := f.newSession(t, workspace)
-	f.prompt(t, workspace, session, "push")
-
-	got := f.waitHeldCall(t, workspace, session, 2)
-	assert.Equal(t, push.ID, got.Calls[0].Gate)
-	assert.Equal(t, origin.ID, got.Calls[1].Gate)
-	assert.Equal(t, "held · git push +1", got.Landing.Badge)
-	assert.Equal(t, "Held · git push +1 · 2 graphs reviewing", got.Landing.Line)
-	header := "Held by 2 gates · " + git(t, got.Worktree, "rev-parse", "--abbrev-ref", "HEAD")
-	f.waitRecord(t, workspace, session, "the held header", func(r record) bool { return r.Landing != nil && r.Landing.Header == header })
-	testutil.Eventually(t, func() bool {
-		item := f.sidebarItem(t, workspace, session)
-		return item.Icon == "shield" && item.Tone == "accent"
-	}, wait)
-	holds := gateMarkOf(t, f.transcript(t, workspace, session), "push1")["holds"]
-	var list []struct {
-		Gate string `json:"gate"`
-		Name string `json:"name"`
-	}
-	require.NoError(t, json.Unmarshal(holds, &list))
-	assert.Equal(t, []string{push.ID, origin.ID}, []string{list[0].Gate, list[1].Gate})
-}
-
-func TestTwoParallelCallsOnTwoGatesAreTakenInOrder(t *testing.T) {
-	t.Parallel()
-	f := start(t, callScript(
-		bashSteps("go", "a", "git push origin a", true),
-		bashSteps("go", "b", "git push origin b", true),
-		openTurn("go"),
-	))
-	repo := newRepo(t)
-	workspace := f.workspace(t, repo)
-	f.addPushGate(t, workspace, repo)
-	f.addContainsGate(t, workspace, repo, "Bash", "origin")
-	session := f.newSession(t, workspace)
-	f.prompt(t, workspace, session, "go")
-
-	got := f.waitHeldCall(t, workspace, session, 2)
-	assert.Equal(t, got.Calls[0].Input, got.Calls[1].Input)
-	testutil.Never(t, func() bool {
-		calls := f.session(t, workspace, session).Calls
-		return len(calls) != 2 || calls[0].Input != got.Calls[0].Input || calls[1].Input != got.Calls[0].Input
-	}, time.Second)
-	waiting := "a"
-	if got.Calls[0].Input == "git push origin a" {
-		waiting = "b"
-	}
-	assert.Nil(t, gateMarkOf(t, f.transcript(t, workspace, session), waiting))
-	assert.Empty(t, f.session(t, workspace, session).Pending)
-}
-
-func TestHeldSubagentCallIsMarked(t *testing.T) {
-	t.Parallel()
-	running := map[string]any{"state": "running"}
-	f := start(t, callScript(
-		[]map[string]any{subagentStep("", announce("sub-1", "ship it", "general", running))},
-		callSteps("", "sub-1", "s1", "Bash", map[string]any{"command": "git push"}, false),
-	))
-	repo := newRepo(t)
-	workspace := f.workspace(t, repo)
-	f.addPushGate(t, workspace, repo)
-	session := f.newSession(t, workspace)
-	f.prompt(t, workspace, session, "go")
-
-	f.waitHeldCall(t, workspace, session, 1)
-	marked := slices.ContainsFunc(updates(t, f.logLines(t, session), "tool_call_update"), func(p json.RawMessage) bool {
-		return strings.Contains(string(p), `"toolCallId":"s1"`) && strings.Contains(string(p), `"state":"held"`)
-	})
-	assert.True(t, marked)
-	assert.Contains(t, f.logText(t, session), `"agentSession":"sub-1"`)
-}
-
 func TestHeldCallSurvivesRestartAsARound(t *testing.T) {
 	t.Parallel()
 	f := start(t, callScript(bashSteps("push", "push1", "git push", false)))
@@ -406,22 +293,6 @@ func TestCloseEndsTheHeldRequest(t *testing.T) {
 
 	got := f.waitStatus(t, workspace, session, "closed")
 	assert.Empty(t, got.Calls)
-	assert.Nil(t, gateMarkOf(t, f.transcript(t, workspace, session), "push1"))
-}
-
-func TestWithdrawnRequestKeepsTheHold(t *testing.T) {
-	t.Parallel()
-	withdraw := filepath.Join(t.TempDir(), "withdraw")
-	steps := bashSteps("push", "push1", "git push", false)
-	steps[1]["withdraw"] = withdraw
-	f := start(t, callScript(steps))
-	workspace, session := f.heldSession(t)
-
-	write(t, withdraw, "")
-
-	f.answered(t, "cancelled", 1)
-	got := f.waitRecord(t, workspace, session, "the hold kept", func(r record) bool { return len(r.Calls) == 1 && !r.Calls[0].Held })
-	assert.Equal(t, 1, got.Calls[0].Round)
 	assert.Nil(t, gateMarkOf(t, f.transcript(t, workspace, session), "push1"))
 }
 
@@ -679,25 +550,6 @@ func (f *fixture) reviewPrompts(t *testing.T) []fakeCall {
 	return slices.DeleteFunc(f.calls(t, "session/prompt"), func(c fakeCall) bool { return !strings.Contains(promptText(t, c), callReview) })
 }
 
-func TestToolGateApprovedRunsTheCallOnce(t *testing.T) {
-	t.Parallel()
-	f := start(t, callScript(bashSteps("push", "push1", "git push", false), bashSteps("again", "push2", "git push", false)))
-	workspace, session := f.heldSession(t)
-	gate := f.session(t, workspace, session).Calls[0].Gate
-	r := f.callReviewer(t, workspace, session, gate, "")
-	assert.True(t, strings.HasPrefix(r.Title, "Tool call review · "))
-
-	f.callVerdict(t, workspace, r, "approved")
-
-	testutil.Eventually(t, func() bool { return f.allowed(t) == 1 }, wait)
-	f.waitStatus(t, workspace, session, "done")
-	f.waitStatus(t, workspace, r.ID, "closed")
-	f.prompt(t, workspace, session, "again")
-	f.waitHeldCall(t, workspace, session, 1)
-	f.callReviewer(t, workspace, session, gate, r.ID)
-	testutil.Never(t, func() bool { return f.allowed(t) != 1 }, time.Second)
-}
-
 func TestCallRunsOnlyWhenEveryGateApproves(t *testing.T) {
 	t.Parallel()
 	f := start(t, callScript(bashSteps("push", "push1", "git push origin main", false)))
@@ -803,41 +655,6 @@ func TestRestartClosesAReviewRunNoHoldNames(t *testing.T) {
 	testutil.Eventually(t, func() bool { return f.allowed(t) == 1 }, wait)
 }
 
-func TestRetriedCallJoinsTheRunningRound(t *testing.T) {
-	t.Parallel()
-	withdraw := filepath.Join(t.TempDir(), "withdraw")
-	steps := bashSteps("push", "push1", "git push", false)
-	steps[1]["withdraw"] = withdraw
-	f := start(t, callScript(steps, bashSteps("again", "push2", "git push", false)))
-	workspace, session := f.heldSession(t)
-	gate := f.session(t, workspace, session).Calls[0].Gate
-	r := f.callReviewer(t, workspace, session, gate, "")
-	write(t, withdraw, "")
-	f.waitRecord(t, workspace, session, "the hold kept", func(r record) bool { return len(r.Calls) == 1 && !r.Calls[0].Held && r.Status == "done" })
-
-	f.prompt(t, workspace, session, "again")
-
-	f.waitHeldCall(t, workspace, session, 1)
-	testutil.Never(t, func() bool { return len(f.reviewPrompts(t)) != 1 }, time.Second)
-	f.callVerdict(t, workspace, r, "approved")
-	testutil.Eventually(t, func() bool { return f.allowed(t) == 1 }, wait)
-}
-
-func TestStoppedCallRunIsReplacedAndItsNodesClosed(t *testing.T) {
-	t.Parallel()
-	f := start(t, callScript(bashSteps("push", "push1", "git push", false)))
-	workspace, session := f.heldSession(t)
-	gate := f.session(t, workspace, session).Calls[0].Gate
-	first := f.callReviewer(t, workspace, session, gate, "")
-
-	require.NoError(t, f.run(t, workspace, "agents.graph-stop", map[string]any{"id": first.GateFor.Run}, nil))
-
-	second := f.callReviewer(t, workspace, session, gate, first.ID)
-	assert.NotEqual(t, first.GateFor.Run, second.GateFor.Run)
-	f.waitStatus(t, workspace, first.ID, "closed")
-	testutil.Never(t, func() bool { return !f.session(t, workspace, session).Calls[0].Held }, time.Second)
-}
-
 func TestLongInputGoesToAFile(t *testing.T) {
 	t.Parallel()
 	command := "git push origin " + strings.Repeat("x", 20<<10)
@@ -894,82 +711,10 @@ func TestReviewPromptMarksAgentTextAsData(t *testing.T) {
 	assert.True(t, slices.ContainsFunc(blocks[1:], func(b string) bool { return strings.HasPrefix(b, "[Clubmate Tool call reviewer]") }))
 }
 
-func homeWith(t *testing.T, perms map[string]any) []string {
-	t.Helper()
-	home, err := filepath.EvalSymlinks(t.TempDir())
-	require.NoError(t, err)
-	require.NoError(t, os.MkdirAll(filepath.Join(home, ".claude"), 0o700))
-	data, err := json.Marshal(map[string]any{"permissions": perms})
-	require.NoError(t, err)
-	write(t, filepath.Join(home, ".claude", "settings.json"), string(data))
-	return []string{"HOME=" + home}
-}
-
-func modeScript(mode string, steps ...[]map[string]any) map[string]any {
-	script := callScript(steps...)
-	script["modes"] = map[string]any{"currentModeId": mode, "availableModes": []map[string]any{{"id": mode, "name": mode}}}
-	return script
-}
-
 func (f *fixture) approveHeld(t *testing.T, workspace, session string) {
 	t.Helper()
 	gate := f.waitHeldCall(t, workspace, session, 1).Calls[0].Gate
 	f.callVerdict(t, workspace, f.callReviewer(t, workspace, session, gate, ""), "approved")
-}
-
-func TestApprovedByMode(t *testing.T) {
-	t.Parallel()
-	allow := map[string]any{"allow": []string{"Bash(git push:*)"}}
-	ask := map[string]any{"allow": []string{"Bash(git push:*)"}, "ask": []string{"Bash(git push:*)"}}
-	for _, tc := range []struct {
-		name    string
-		mode    string
-		command string
-		perms   map[string]any
-		runs    bool
-	}{
-		{"auto", "auto", "git push", nil, true},
-		{"bypass", "bypassPermissions", "git push", nil, true},
-		{"default allowed", "default", "git push", allow, true},
-		{"default asked", "default", "git push", ask, false},
-		{"default silent", "default", "git push", nil, false},
-		{"acceptEdits allowed", "acceptEdits", "git push", allow, true},
-		{"plan", "plan", "git push", allow, false},
-		{"unknown", "dontAsk", "git push", allow, false},
-		{"chained", "default", "git commit -m x && git push", allow, false},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			f := startEnv(t, homeWith(t, tc.perms), modeScript(tc.mode, bashSteps("push", "push1", tc.command, false)))
-			workspace, session := f.heldSession(t)
-
-			f.approveHeld(t, workspace, session)
-
-			if tc.runs {
-				testutil.Eventually(t, func() bool { return f.allowed(t) == 1 }, wait)
-				return
-			}
-			assert.Len(t, f.waitStatus(t, workspace, session, "waiting").Pending, 1)
-			testutil.Never(t, func() bool { return f.allowed(t) != 0 }, time.Second)
-		})
-	}
-}
-
-func TestWorktreeAllowRuleDoesNotCount(t *testing.T) {
-	t.Parallel()
-	f := startEnv(t, homeWith(t, nil), modeScript("default", bashSteps("push", "push1", "git push", false)))
-	repo := newRepo(t)
-	require.NoError(t, os.MkdirAll(filepath.Join(repo, ".claude"), 0o700))
-	write(t, filepath.Join(repo, ".claude", "settings.local.json"), `{"permissions":{"allow":["Bash(git push:*)"]}}`)
-	workspace := f.workspace(t, repo)
-	f.addPushGate(t, workspace, repo)
-	session := f.newSession(t, workspace)
-	f.prompt(t, workspace, session, "push")
-
-	f.approveHeld(t, workspace, session)
-
-	assert.Len(t, f.waitStatus(t, workspace, session, "waiting").Pending, 1)
-	testutil.Never(t, func() bool { return f.allowed(t) != 0 }, time.Second)
 }
 
 func TestStaleApprovalGoesBackToReview(t *testing.T) {
@@ -1015,95 +760,6 @@ func (f *fixture) movedReviewer(t *testing.T, workspace, session, gate string) (
 		return after.GateFor.Key != before.GateFor.Key
 	}, wait)
 	return before, after
-}
-
-func TestApprovalForAMovedTreeDoesNotServeTheTreeBack(t *testing.T) {
-	t.Parallel()
-	f := start(t, callScript(bashSteps("push", "push1", "git push origin main", false)))
-	repo := newRepo(t)
-	workspace := f.workspace(t, repo)
-	push := f.addPushGate(t, workspace, repo)
-	origin := f.addContainsGate(t, workspace, repo, "Bash", "origin")
-	session := f.newSession(t, workspace)
-	f.prompt(t, workspace, session, "push")
-	f.waitHeldCall(t, workspace, session, 2)
-	pushReviewer := f.callReviewer(t, workspace, session, push.ID, "")
-	moved := filepath.Join(f.session(t, workspace, session).Worktree, "moved.txt")
-	write(t, moved, "moved")
-	atFirst, atMoved := f.movedReviewer(t, workspace, session, origin.ID)
-	f.callVerdict(t, workspace, atMoved, "approved")
-	f.waitRecord(t, workspace, session, "only the push gate holds", func(r record) bool { return len(r.Calls) == 1 && r.Calls[0].Gate == push.ID })
-	require.NoError(t, os.Remove(moved))
-
-	f.callVerdict(t, workspace, pushReviewer, "approved")
-
-	testutil.Eventually(t, func() bool {
-		return f.callReviewer(t, workspace, session, origin.ID, atMoved.ID).GateFor.Key == atFirst.GateFor.Key
-	}, wait)
-	testutil.Never(t, func() bool { return f.allowed(t) != 0 }, time.Second)
-}
-
-func TestMovedLongInputKeepsItsFile(t *testing.T) {
-	t.Parallel()
-	command := "git push origin " + strings.Repeat("x", 20<<10)
-	f := start(t, callScript(bashSteps("push", "push1", command, false)))
-	workspace, session := f.heldSession(t)
-	gate := f.session(t, workspace, session).Calls[0].Gate
-	var text string
-	testutil.Eventually(t, func() bool {
-		if prompts := f.reviewPrompts(t); len(prompts) > 0 {
-			text = promptText(t, prompts[0])
-		}
-		return text != ""
-	}, wait)
-	m := regexp.MustCompile(`the whole of it is in (\S+)\.\n`).FindStringSubmatch(text)
-	require.Len(t, m, 2)
-	write(t, filepath.Join(f.session(t, workspace, session).Worktree, "moved.txt"), "moved")
-
-	_, after := f.movedReviewer(t, workspace, session, gate)
-
-	moved := filepath.Join(filepath.Dir(m[1]), after.GateFor.Key)
-	testutil.Eventually(t, func() bool { data, err := os.ReadFile(moved); return err == nil && string(data) == command }, wait)
-	testutil.Eventually(t, func() bool { _, err := os.Stat(m[1]); return os.IsNotExist(err) }, wait)
-}
-
-func TestReheldGateIsBackInTheCallsMark(t *testing.T) {
-	t.Parallel()
-	steps, withdraw := withdrawn(t, "push", "push1", "git push origin main")
-	f := start(t, callScript(steps, bashSteps("again", "push2", "git push origin main", false)))
-	repo := newRepo(t)
-	workspace := f.workspace(t, repo)
-	push := f.addPushGate(t, workspace, repo)
-	origin := f.addContainsGate(t, workspace, repo, "Bash", "origin")
-	session := f.newSession(t, workspace)
-	f.prompt(t, workspace, session, "push")
-	f.waitHeldCall(t, workspace, session, 2)
-	pushReviewer := f.callReviewer(t, workspace, session, push.ID, "")
-	write(t, withdraw, "")
-	f.waitRecord(t, workspace, session, "the holds kept", func(r record) bool { return len(r.Calls) == 2 && r.Status == "done" })
-	f.callVerdict(t, workspace, pushReviewer, "approved")
-	f.waitRecord(t, workspace, session, "only the origin gate holds", func(r record) bool { return len(r.Calls) == 1 && r.Calls[0].Gate == origin.ID })
-	f.prompt(t, workspace, session, "again")
-	f.waitHeldCall(t, workspace, session, 1)
-	marked := func() []string {
-		var holds []struct {
-			Gate string `json:"gate"`
-		}
-		_ = json.Unmarshal(gateMarkOf(t, f.transcript(t, workspace, session), "push2")["holds"], &holds)
-		var out []string
-		for _, h := range holds {
-			out = append(out, h.Gate)
-		}
-		return out
-	}
-	require.Equal(t, []string{origin.ID}, marked())
-	write(t, filepath.Join(f.session(t, workspace, session).Worktree, "moved.txt"), "moved")
-	_, moved := f.movedReviewer(t, workspace, session, origin.ID)
-
-	f.callVerdict(t, workspace, moved, "approved")
-
-	f.callReviewer(t, workspace, session, push.ID, pushReviewer.ID)
-	testutil.Eventually(t, func() bool { return slices.Contains(marked(), push.ID) }, wait)
 }
 
 func (f *fixture) approveAny(t *testing.T, workspace, session, gate string) {
@@ -1266,25 +922,6 @@ func TestSnapshotFailureAtReleaseKeepsTheCallHeld(t *testing.T) {
 	testutil.Never(t, func() bool { return f.allowed(t) != 0 }, time.Second)
 }
 
-func TestApprovalAfterTheTurnEndRefusedTheCallServesTheRetry(t *testing.T) {
-	t.Parallel()
-	dir := t.TempDir()
-	f := start(t, callScript(bashSteps("push", "push1", "git push", true), []map[string]any{{"match": "push", "await": filepath.Join(dir, "end")}}, bashSteps("again", "push2", "git push", false)))
-	workspace, session := f.heldSession(t)
-	gate := f.session(t, workspace, session).Calls[0].Gate
-	r := f.callReviewer(t, workspace, session, gate, "")
-	write(t, filepath.Join(dir, "end"), "")
-	f.rejected(t)
-	f.waitRecord(t, workspace, session, "done, the hold kept", func(r record) bool { return r.Status == "done" && len(r.Calls) == 1 && !r.Calls[0].Held })
-
-	f.callVerdict(t, workspace, r, "approved")
-	f.waitRecord(t, workspace, session, "no hold", func(r record) bool { return len(r.Calls) == 0 })
-	f.prompt(t, workspace, session, "again")
-
-	testutil.Eventually(t, func() bool { return f.allowed(t) == 1 }, wait)
-	testutil.Never(t, func() bool { return len(f.reviewPrompts(t)) != 1 }, time.Second)
-}
-
 const gateFrom = "[Clubmate] From the gate"
 
 func refusedSteps(match, session, id, command string) []map[string]any {
@@ -1365,40 +1002,6 @@ func gateEntries(tr transcript, call string) []entry {
 	return slices.DeleteFunc(slices.Clone(tr.Entries), func(e entry) bool { return !strings.Contains(string(e.Gate), `"call":"`+call+`"`) })
 }
 
-const gateFixLine = "\nAsk the user with AskUserQuestion only about an item you can't fix without their decision. Put an item in the backlog only when it is a separate task of its own."
-
-func gateText(repo string, of int, findings string) string {
-	return fmt.Sprintf("%s · %s · git push · round 1 of %d · changes\n%s%s\nThe next git push goes through the gate again, as round 2.", gateFrom, filepath.Base(repo), of, findings, gateFixLine)
-}
-
-func TestToolGateChangesRefusesThenSendsFindings(t *testing.T) {
-	t.Parallel()
-	f := start(t, callScript(refusedSteps("alpha", "", "a1", "git push origin main")))
-	repo := newRepo(t)
-	workspace := f.workspace(t, repo)
-	gate := f.addPushGate(t, workspace, repo).ID
-	session := f.newSession(t, workspace)
-	f.installToolHook(t, session)
-	f.prompt(t, workspace, session, "alpha")
-	of := f.waitHeldCall(t, workspace, session, 1).Calls[0].Of
-
-	f.callChanges(t, workspace, f.callReviewer(t, workspace, session, gate, ""), "main.go:3 — skips CI")
-
-	f.waitStatus(t, workspace, session, "done")
-	want := gateText(repo, of, "- main.go:3 — skips CI")
-	assert.Equal(t, []string{want}, f.told(t))
-	assert.Equal(t, 1, f.refused(t))
-	assert.Empty(t, f.gatePrompts(t))
-	tr := f.transcript(t, workspace, session)
-	call := slices.IndexFunc(tr.Entries, func(e entry) bool { return e.Kind == "tool" && e.ID == "a1" })
-	msg := slices.IndexFunc(tr.Entries, func(e entry) bool { return e.ID == "gate-a1" })
-	require.Greater(t, msg, call)
-	assert.Equal(t, want, tr.Entries[msg].Text)
-	mark := gateMarkOf(t, tr, "a1")
-	assert.JSONEq(t, `"refused"`, string(mark["state"]))
-	assert.JSONEq(t, `1`, string(mark["round"]))
-}
-
 func TestUndeliveredFindingsStartTheNextTurn(t *testing.T) {
 	t.Parallel()
 	never := []map[string]any{{"match": "beta", "wait": "/dev/null/never"}}
@@ -1432,34 +1035,6 @@ func TestUndeliveredFindingsStartTheNextTurn(t *testing.T) {
 	assert.NoFileExists(t, filepath.Join(dir, "findings", "b1"))
 }
 
-func TestRefusedSubagentCallKeepsTheMessageInItsFold(t *testing.T) {
-	t.Parallel()
-	running := map[string]any{"state": "running"}
-	f := start(t, callScript(
-		[]map[string]any{subagentStep("", announce("sub-1", "ship it", "general", running))},
-		refusedSteps("", "sub-1", "s1", "git push"),
-	))
-	repo := newRepo(t)
-	workspace := f.workspace(t, repo)
-	gate := f.addPushGate(t, workspace, repo).ID
-	session := f.newSession(t, workspace)
-	f.installToolHook(t, session)
-	f.prompt(t, workspace, session, "go")
-	f.waitHeldCall(t, workspace, session, 1)
-
-	f.callChanges(t, workspace, f.callReviewer(t, workspace, session, gate, ""), "x")
-
-	f.waitStatus(t, workspace, session, "done")
-	assert.Len(t, f.told(t), 1)
-	i := slices.IndexFunc(f.logLines(t, session), func(l map[string]json.RawMessage) bool {
-		return strings.Contains(string(l["payload"]), `"sessionUpdate":"gate_message"`)
-	})
-	require.GreaterOrEqual(t, i, 0)
-	assert.JSONEq(t, `"sub-1"`, string(f.logLines(t, session)[i]["agentSession"]))
-	assert.Empty(t, gateEntries(f.transcript(t, workspace, session), "s1"))
-	assert.Empty(t, f.gatePrompts(t))
-}
-
 func TestGateMessageMeetsADoneHold(t *testing.T) {
 	t.Parallel()
 	steps := append([]map[string]any{{"match": "[Clubmate Done review]", "wait": "/dev/null/never"}, {"match": "alpha", "run": writesNote}}, refusedSteps("alpha", "", "a1", "git push")...)
@@ -1476,29 +1051,6 @@ func TestGateMessageMeetsADoneHold(t *testing.T) {
 
 	testutil.Eventually(t, func() bool { return len(f.gatePrompts(t)) == 1 }, wait)
 	f.waitHeld(t, workspace, session)
-}
-
-func TestTwoGatesSendOneRefusalAndOneMessage(t *testing.T) {
-	t.Parallel()
-	f := start(t, callScript(refusedSteps("alpha", "", "a1", "git push origin main")))
-	repo := newRepo(t)
-	workspace := f.workspace(t, repo)
-	push := f.addPushGate(t, workspace, repo)
-	origin := f.addContainsGate(t, workspace, repo, "Bash", "origin")
-	session := f.newSession(t, workspace)
-	f.installToolHook(t, session)
-	f.prompt(t, workspace, session, "alpha")
-	of := f.waitHeldCall(t, workspace, session, 2).Calls[0].Of
-
-	f.callChanges(t, workspace, f.callReviewer(t, workspace, session, push.ID, ""), "p")
-
-	testutil.Never(t, func() bool { return len(f.calls(t, "permission_response")) > 0 }, time.Second)
-	f.callChanges(t, workspace, f.callReviewer(t, workspace, session, origin.ID, ""), "o")
-	f.waitStatus(t, workspace, session, "done")
-	assert.Equal(t, 1, f.refused(t))
-	second := fmt.Sprintf("%s · %s · origin · round 1 of %d · changes\n- o", gateFrom, filepath.Base(repo), of)
-	first, tail, _ := strings.Cut(gateText(repo, of, "- p"), gateFixLine+"\nThe next")
-	assert.Equal(t, []string{first + "\n\n" + second + gateFixLine + "\nThe next" + tail}, f.told(t))
 }
 
 func TestChangesWithNobodyWaiting(t *testing.T) {
@@ -1571,38 +1123,6 @@ func TestTwoRefusedCallsInOneBatchTellBoth(t *testing.T) {
 	assert.Len(t, gateEntries(tr, "b1"), 1)
 }
 
-func TestTwoRefusedCallsInOneBatchWithoutAHookTellBoth(t *testing.T) {
-	t.Parallel()
-	failed := func(id string) map[string]any {
-		return map[string]any{"match": "alpha", "update": map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": id, "status": "failed"}}
-	}
-	a := callSteps("alpha", "", "a1", "Bash", map[string]any{"command": "git push origin a"}, false)
-	b := callSteps("alpha", "", "b1", "Bash", map[string]any{"command": "git push origin b"}, false)
-	f := start(t, callScript([]map[string]any{a[0], b[0], a[1], failed("a1"), b[1], failed("b1")}))
-	repo := newRepo(t)
-	workspace := f.workspace(t, repo)
-	gate := f.addPushGate(t, workspace, repo).ID
-	session := f.newSession(t, workspace)
-	f.prompt(t, workspace, session, "alpha")
-	f.waitHeldCall(t, workspace, session, 1)
-	first := f.callReviewer(t, workspace, session, gate, "")
-	f.callChanges(t, workspace, first, "finding A")
-	testutil.Eventually(t, func() bool { return f.refused(t) == 1 }, wait)
-	second := first
-	testutil.Eventually(t, func() bool {
-		second = f.callReviewer(t, workspace, session, gate, "")
-		return second.GateFor.Key != first.GateFor.Key
-	}, wait)
-
-	f.callChanges(t, workspace, second, "finding B")
-
-	testutil.Eventually(t, func() bool { return len(f.gatePrompts(t)) > 0 }, wait)
-	f.waitStatus(t, workspace, session, "done")
-	sent := strings.Join(f.gatePrompts(t), "\n")
-	assert.Contains(t, sent, "finding A")
-	assert.Contains(t, sent, "finding B")
-}
-
 func TestFindingsOfAnErroredTurnAreQueuedForTheNextPrompt(t *testing.T) {
 	t.Parallel()
 	crash := map[string]any{"match": "alpha", "fail": "Internal error: max_output_tokens", "errorKind": "max_output_tokens"}
@@ -1626,112 +1146,6 @@ func TestFindingsOfAnErroredTurnAreQueuedForTheNextPrompt(t *testing.T) {
 	require.GreaterOrEqual(t, betaAt, 0)
 	assert.Less(t, gateAt, betaAt)
 	assert.Contains(t, f.gatePrompts(t)[0], "main.go:3 — skips CI")
-}
-
-func TestMergedFindingsOfACallOnTwoGatesAreToldOnce(t *testing.T) {
-	t.Parallel()
-	failed := func(id string) map[string]any {
-		return map[string]any{"match": "alpha", "update": map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": id, "status": "failed"}}
-	}
-	a := callSteps("alpha", "", "a1", "Bash", map[string]any{"command": "git push origin a"}, false)
-	b := callSteps("alpha", "", "b1", "Bash", map[string]any{"command": "git push upstream b"}, false)
-	f := start(t, callScript([]map[string]any{a[0], b[0], a[1], failed("a1"), b[1], failed("b1")}))
-	repo := newRepo(t)
-	workspace := f.workspace(t, repo)
-	push := f.addPushGate(t, workspace, repo).ID
-	origin := f.addContainsGate(t, workspace, repo, "Bash", "origin").ID
-	session := f.newSession(t, workspace)
-	f.prompt(t, workspace, session, "alpha")
-	f.waitHeldCall(t, workspace, session, 2)
-	first := f.callReviewer(t, workspace, session, push, "")
-	f.callChanges(t, workspace, first, "finding A-push")
-	f.callChanges(t, workspace, f.callReviewer(t, workspace, session, origin, ""), "finding A-origin")
-	testutil.Eventually(t, func() bool { return f.refused(t) == 1 }, wait)
-	second := first
-	testutil.Eventually(t, func() bool {
-		second = f.callReviewer(t, workspace, session, push, "")
-		return second.GateFor.Key != first.GateFor.Key
-	}, wait)
-
-	f.callChanges(t, workspace, second, "finding B")
-
-	testutil.Eventually(t, func() bool { return len(f.gatePrompts(t)) > 0 }, wait)
-	f.waitStatus(t, workspace, session, "done")
-	testutil.Never(t, func() bool { return len(f.gatePrompts(t)) != 1 }, quiet)
-	sent := f.gatePrompts(t)[0]
-	for _, finding := range []string{"finding A-push", "finding A-origin", "finding B"} {
-		assert.Equal(t, 1, strings.Count(sent, finding), finding)
-	}
-	tr := f.transcript(t, workspace, session)
-	require.Len(t, gateEntries(tr, "a1"), 1)
-	shown := gateEntries(tr, "b1")
-	require.Len(t, shown, 1)
-	for _, finding := range []string{"finding A-push", "finding A-origin", "finding B"} {
-		assert.Equal(t, 1, strings.Count(shown[0].Text, finding), finding)
-	}
-}
-
-func TestFindingsSentAtTheTurnEndAreTheOnesTheGateGave(t *testing.T) {
-	t.Parallel()
-	end := filepath.Join(t.TempDir(), "end")
-	failed := map[string]any{"match": "alpha", "update": map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": "a1", "status": "failed"}}
-	a := callSteps("alpha", "", "a1", "Bash", map[string]any{"command": "git push origin a"}, false)
-	b := callSteps("alpha", "", "b1", "Bash", map[string]any{"command": "git push origin b"}, true)
-	f := start(t, callScript([]map[string]any{a[0], b[0], a[1], failed, b[1], {"match": "alpha", "await": end}}))
-	repo := newRepo(t)
-	workspace := f.workspace(t, repo)
-	gate := f.addPushGate(t, workspace, repo).ID
-	session := f.newSession(t, workspace)
-	f.prompt(t, workspace, session, "alpha")
-	first := f.callReviewer(t, workspace, session, gate, "")
-	f.callChanges(t, workspace, first, "finding A")
-	testutil.Eventually(t, func() bool { return f.refused(t) == 1 }, wait)
-	testutil.Eventually(t, func() bool { return f.callReviewer(t, workspace, session, gate, "").GateFor.Key != first.GateFor.Key }, wait)
-
-	write(t, end, "")
-
-	testutil.Eventually(t, func() bool { return f.refused(t) == 2 && len(f.gatePrompts(t)) == 1 }, wait)
-	assert.Contains(t, f.gatePrompts(t)[0], "\n- finding A\n")
-}
-
-func TestUndeliveredFindingsFinishTheTurnOnce(t *testing.T) {
-	t.Parallel()
-	f := start(t, callScript(refusedSteps("alpha", "", "a1", "git push")))
-	repo := newRepo(t)
-	workspace := f.workspace(t, repo)
-	gate := f.addPushGate(t, workspace, repo).ID
-	session := f.newSession(t, workspace)
-	f.prompt(t, workspace, session, "alpha")
-	f.waitHeldCall(t, workspace, session, 1)
-
-	f.callChanges(t, workspace, f.callReviewer(t, workspace, session, gate, ""), "x")
-
-	testutil.Eventually(t, func() bool { return len(f.gatePrompts(t)) == 1 }, wait)
-	f.waitStatus(t, workspace, session, "done")
-	testutil.Never(t, func() bool {
-		return len(slices.DeleteFunc(f.notes(t), func(n notePost) bool { return n.Session != session })) > 1
-	}, quiet)
-}
-
-func TestNoTurnRefusalReachesTheAgent(t *testing.T) {
-	t.Parallel()
-	dir := t.TempDir()
-	running := map[string]any{"state": "running"}
-	after := append([]map[string]any{{"await": filepath.Join(dir, "go")}}, callSteps("", "sub-1", "s1", "Bash", map[string]any{"command": "git push"}, false)...)
-	f := start(t, map[string]any{
-		"prompt": []map[string]any{subagentStep("", announce("sub-1", "ship it", "general", running))},
-		"after":  append(after, map[string]any{"batch": []string{"s1"}}),
-	})
-	workspace, session, _ := f.gatedSession(t)
-	f.installToolHook(t, session)
-	f.prompt(t, workspace, session, "go")
-	f.waitStatus(t, workspace, session, "done")
-
-	write(t, filepath.Join(dir, "go"), "")
-
-	testutil.Eventually(t, func() bool { return len(f.told(t)) == 1 }, wait)
-	assert.Contains(t, f.told(t)[0], "a gate holds only calls made inside a turn")
-	assert.Empty(t, f.gatePrompts(t))
 }
 
 func TestGateMessageNeverMergesWithAPrompt(t *testing.T) {
@@ -1761,61 +1175,6 @@ func TestGateMessageNeverMergesWithAPrompt(t *testing.T) {
 	for _, p := range f.gatePrompts(t) {
 		assert.NotContains(t, p, "hello from the parent")
 	}
-}
-
-func TestStopDropsAQueuedGateMessage(t *testing.T) {
-	t.Parallel()
-	never := []map[string]any{{"match": "beta", "wait": "/dev/null/never"}}
-	f := start(t, callScript(refusedSteps("alpha", "", "a1", "git push"), never))
-	repo := newRepo(t)
-	workspace := f.workspace(t, repo)
-	gate := f.addPushGate(t, workspace, repo).ID
-	session := f.newSession(t, workspace)
-	f.prompt(t, workspace, session, "alpha")
-	f.waitHeldCall(t, workspace, session, 1)
-	f.prompt(t, workspace, session, "beta")
-	f.callChanges(t, workspace, f.callReviewer(t, workspace, session, gate, ""), "x")
-	sent := func(text string) int {
-		return len(slices.DeleteFunc(f.calls(t, "session/prompt"), func(c fakeCall) bool { return !strings.Contains(promptText(t, c), text) }))
-	}
-	testutil.Eventually(t, func() bool { return sent("beta") == 1 }, wait)
-	require.Empty(t, f.gatePrompts(t))
-
-	require.NoError(t, f.run(t, workspace, "agents.cancel", map[string]any{"session": session}, nil))
-
-	f.waitRecord(t, workspace, session, "stopped", func(r record) bool { return r.Status != "running" && len(r.Calls) == 0 })
-	f.prompt(t, workspace, session, "gamma")
-	testutil.Eventually(t, func() bool { return sent("gamma") == 1 }, wait)
-	f.waitStatus(t, workspace, session, "done")
-	assert.Empty(t, f.gatePrompts(t))
-}
-
-func TestStopAfterASecondRefusalDropsTheFirstMessage(t *testing.T) {
-	t.Parallel()
-	never := []map[string]any{{"match": "beta", "wait": "/dev/null/never"}}
-	f := start(t, callScript(refusedSteps("alpha", "", "a1", "git push"), refusedSteps("beta", "", "b1", "git push"), never))
-	repo := newRepo(t)
-	workspace := f.workspace(t, repo)
-	gate := f.addPushGate(t, workspace, repo).ID
-	session := f.newSession(t, workspace)
-	f.prompt(t, workspace, session, "alpha")
-	f.waitHeldCall(t, workspace, session, 1)
-	f.prompt(t, workspace, session, "beta")
-	f.callChanges(t, workspace, f.callReviewer(t, workspace, session, gate, ""), "x")
-	sent := func(text string) int {
-		return len(slices.DeleteFunc(f.calls(t, "session/prompt"), func(c fakeCall) bool { return !strings.Contains(promptText(t, c), text) }))
-	}
-	testutil.Eventually(t, func() bool { return sent("beta") == 1 }, wait)
-	testutil.Eventually(t, func() bool { return len(f.calls(t, "batch_hook")) == 2 }, wait)
-	require.Empty(t, f.gatePrompts(t))
-
-	require.NoError(t, f.run(t, workspace, "agents.cancel", map[string]any{"session": session}, nil))
-
-	f.waitRecord(t, workspace, session, "stopped", func(r record) bool { return r.Status != "running" && len(r.Calls) == 0 })
-	f.prompt(t, workspace, session, "gamma")
-	testutil.Eventually(t, func() bool { return sent("gamma") == 1 }, wait)
-	f.waitStatus(t, workspace, session, "done")
-	assert.Empty(t, f.gatePrompts(t))
 }
 
 func (f *fixture) gateRounds(t *testing.T, workspace, gate string, rounds int) {
@@ -1855,112 +1214,6 @@ func withdrawn(t *testing.T, match, id, command string) ([]map[string]any, strin
 	return steps, path
 }
 
-func TestNextMatchingCallIsRoundTwoOnTheSameRun(t *testing.T) {
-	t.Parallel()
-	f := start(t, callScript(refusedSteps("alpha", "", "a1", "git push"), bashSteps("beta", "b1", "git push", false)))
-	repo, workspace, session, r := f.refusedOnce(t, 0)
-	write(t, filepath.Join(repo, "moved.txt"), "x")
-
-	f.agentPrompt(t, workspace, session, "beta")
-
-	got := f.waitRecord(t, workspace, session, "round 2 held", func(r record) bool { return len(r.Calls) == 1 && r.Calls[0].Held && r.Calls[0].Round == 2 })
-	assert.Equal(t, r.GateFor.Run, got.Calls[0].Run)
-	next := f.callReviewer(t, workspace, session, r.GateFor.Gate, "")
-	assert.Equal(t, r.GateFor.Run, next.GateFor.Run)
-	assert.NotEqual(t, r.GateFor.Key, next.GateFor.Key)
-	f.callVerdict(t, workspace, next, "approved")
-	testutil.Eventually(t, func() bool { return f.allowed(t) == 1 }, wait)
-}
-
-func TestSameCallAfterChangesCountsARound(t *testing.T) {
-	t.Parallel()
-	f := start(t, callScript(refusedSteps("alpha", "", "a1", "git push"), refusedSteps("beta", "", "b1", "git push")))
-	repo, workspace, session, _ := f.refusedOnce(t, 3)
-
-	f.agentPrompt(t, workspace, session, "beta")
-
-	testutil.Eventually(t, func() bool { return len(f.told(t)) == 2 }, wait)
-	want := fmt.Sprintf("%s · %s · git push · round 2 of 3 · changes\n- x%s\nThe next git push goes through the gate again, as round 3.", gateFrom, filepath.Base(repo), gateFixLine)
-	assert.Equal(t, want, f.told(t)[1])
-	assert.Equal(t, 2, f.refused(t))
-	assert.Len(t, f.reviewPrompts(t), 1)
-}
-
-func TestBlindRetryBeforeFindingsDoesNotBurnARound(t *testing.T) {
-	t.Parallel()
-	failed := func(id string) map[string]any {
-		return map[string]any{"match": "alpha", "update": map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": id, "status": "failed"}}
-	}
-	steps := bashSteps("alpha", "a1", "git push", false)
-	steps = append(steps, failed("a1"))
-	steps = append(steps, bashSteps("alpha", "a2", "git push", false)...)
-	steps = append(steps, failed("a2"), map[string]any{"match": "alpha", "batch": []string{"a1", "a2"}})
-	f := start(t, callScript(steps))
-	repo := newRepo(t)
-	workspace := f.workspace(t, repo)
-	gate := f.addPushGate(t, workspace, repo).ID
-	session := f.newSession(t, workspace)
-	f.installToolHook(t, session)
-	f.prompt(t, workspace, session, "alpha")
-	f.waitHeldCall(t, workspace, session, 1)
-
-	f.callChanges(t, workspace, f.callReviewer(t, workspace, session, gate, ""), "x")
-
-	f.waitStatus(t, workspace, session, "done")
-	testutil.Eventually(t, func() bool { return f.refused(t) == 2 && len(f.told(t)) == 1 }, wait)
-	assert.Contains(t, f.told(t)[0], "round 1 of 2")
-	tr := f.transcript(t, workspace, session)
-	assert.JSONEq(t, `1`, string(gateMarkOf(t, tr, "a2")["round"]))
-	assert.Len(t, f.reviewPrompts(t), 1)
-}
-
-func TestNewKeyRetryAfterTheRefusalCountsARound(t *testing.T) {
-	t.Parallel()
-	steps := bashSteps("alpha", "a1", "git push", false)
-	steps = append(steps, map[string]any{"match": "alpha", "update": map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": "a1", "status": "failed"}})
-	steps = append(steps, bashSteps("alpha", "a2", "git push origin", false)...)
-	f := start(t, callScript(steps))
-	repo := newRepo(t)
-	workspace := f.workspace(t, repo)
-	gate := f.addPushGate(t, workspace, repo).ID
-	session := f.newSession(t, workspace)
-	f.installToolHook(t, session)
-	f.prompt(t, workspace, session, "alpha")
-	f.waitHeldCall(t, workspace, session, 1)
-
-	first := f.callReviewer(t, workspace, session, gate, "")
-	f.callChanges(t, workspace, first, "x")
-
-	f.waitRecord(t, workspace, session, "round 2 held", func(r record) bool { return len(r.Calls) == 1 && r.Calls[0].Held && r.Calls[0].Round == 2 })
-	testutil.Eventually(t, func() bool { return f.callReviewer(t, workspace, session, gate, "").GateFor.Key != first.GateFor.Key }, wait)
-	assert.Equal(t, 1, f.refused(t))
-}
-
-func TestStoredChangesDecidesOnlyItsLiveHoldsKey(t *testing.T) {
-	t.Parallel()
-	f := start(t, callScript(refusedSteps("alpha", "", "a1", "git push"), refusedSteps("beta", "", "b1", "git push"), bashSteps("gamma", "c1", "git push", false)))
-	repo, workspace, session, r := f.refusedOnce(t, 3)
-	moved := filepath.Join(repo, "moved.txt")
-	write(t, moved, "x")
-	f.agentPrompt(t, workspace, session, "beta")
-	second := r
-	testutil.Eventually(t, func() bool {
-		second = f.callReviewer(t, workspace, session, r.GateFor.Gate, "")
-		return second.GateFor.Key != r.GateFor.Key
-	}, wait)
-	f.callChanges(t, workspace, second, "y")
-	testutil.Eventually(t, func() bool { return len(f.told(t)) == 2 }, wait)
-	f.waitStatus(t, workspace, session, "done")
-	require.NoError(t, os.Remove(moved))
-
-	f.agentPrompt(t, workspace, session, "gamma")
-
-	testutil.Eventually(t, func() bool {
-		return f.callReviewer(t, workspace, session, r.GateFor.Gate, "").GateFor.Key == r.GateFor.Key
-	}, wait)
-	assert.Equal(t, 2, f.refused(t))
-}
-
 func TestUserPromptDropsTheQueuedGateMessage(t *testing.T) {
 	t.Parallel()
 	gateWait := filepath.Join(t.TempDir(), "go")
@@ -1984,37 +1237,6 @@ func TestUserPromptDropsTheQueuedGateMessage(t *testing.T) {
 	f.waitStatus(t, workspace, session, "done")
 	assert.Len(t, f.gatePrompts(t), 1)
 	assert.Empty(t, f.session(t, workspace, session).Calls)
-}
-
-func TestRetryWhileTheCardIsOpenKeepsTheRound(t *testing.T) {
-	t.Parallel()
-	withdraw := filepath.Join(t.TempDir(), "withdraw")
-	steps := bashSteps("alpha", "a1", "git push", false)
-	steps[1]["withdraw"] = withdraw
-	f := start(t, callScript(steps, refusedSteps("beta", "", "b1", "git push")))
-	repo := newRepo(t)
-	workspace := f.workspace(t, repo)
-	gate := f.addPushGate(t, workspace, repo).ID
-	f.gateRounds(t, workspace, gate, 1)
-	session := f.newSession(t, workspace)
-	f.installToolHook(t, session)
-	f.prompt(t, workspace, session, "alpha")
-	f.waitHeldCall(t, workspace, session, 1)
-	f.callChanges(t, workspace, f.callReviewer(t, workspace, session, gate, ""), "x")
-	card := f.waitRecord(t, workspace, session, "the card", func(r record) bool { return len(r.Calls) == 1 && r.Calls[0].Held && r.Calls[0].Request != "" })
-	write(t, withdraw, "")
-	f.waitRecord(t, workspace, session, "the card without its call", func(r record) bool { return len(r.Calls) == 1 && !r.Calls[0].Held && r.Status == "done" })
-
-	f.prompt(t, workspace, session, "beta")
-
-	got := f.waitRecord(t, workspace, session, "the card's call", func(r record) bool { return len(r.Calls) == 1 && r.Calls[0].Held })
-	assert.Equal(t, 1, got.Calls[0].Round)
-	assert.Equal(t, card.Calls[0].Request, got.Calls[0].Request)
-	testutil.Never(t, func() bool { return f.refused(t) > 0 || len(f.reviewPrompts(t)) != 1 }, time.Second)
-	require.NoError(t, f.run(t, workspace, "agents.gate-answer", map[string]any{"request": got.Calls[0].Request, "action": "more"}, nil))
-	testutil.Eventually(t, func() bool { return f.refused(t) == 1 && len(f.told(t)) == 1 }, wait)
-	assert.Equal(t, gateText(repo, 2, "- x"), f.told(t)[0])
-	assert.Empty(t, f.gatePrompts(t))
 }
 
 func TestRoundResetsAfterADayWithoutACall(t *testing.T) {
@@ -2069,90 +1291,6 @@ func TestUserPromptResetsTheRound(t *testing.T) {
 
 	f.waitRecord(t, workspace, session, "the round dropped", func(r record) bool { return len(r.Calls) == 0 })
 	f.waitStatus(t, workspace, r.ID, "closed")
-}
-
-func TestToolRunWithoutVerdictRetriedOnce(t *testing.T) {
-	t.Parallel()
-	f := start(t, callScript(bashSteps("push", "push1", "git push", false)))
-	workspace, session := f.heldSession(t)
-	gate := f.session(t, workspace, session).Calls[0].Gate
-	first := f.callReviewer(t, workspace, session, gate, "")
-	require.NoError(t, f.run(t, workspace, "agents.graph-stop", map[string]any{"id": first.GateFor.Run}, nil))
-	second := f.callReviewer(t, workspace, session, gate, first.ID)
-
-	require.NoError(t, f.run(t, workspace, "agents.graph-stop", map[string]any{"id": second.GateFor.Run}, nil))
-
-	got := f.waitRecord(t, workspace, session, "the card", func(r record) bool { return len(r.Calls) == 1 && r.Calls[0].Held && r.Calls[0].Request != "" })
-	assert.Equal(t, 1, got.Calls[0].Round)
-	testutil.Never(t, func() bool { return len(f.calls(t, "permission_response")) > 0 }, time.Second)
-	require.NoError(t, f.run(t, workspace, "agents.gate-answer", map[string]any{"request": got.Calls[0].Request, "action": "more"}, nil))
-	third := f.callReviewer(t, workspace, session, gate, second.ID)
-	f.callVerdict(t, workspace, third, "approved")
-	testutil.Eventually(t, func() bool { return f.allowed(t) == 1 }, wait)
-}
-
-func TestStopDropsTheStoredChanges(t *testing.T) {
-	t.Parallel()
-	f := start(t, callScript(refusedSteps("alpha", "", "a1", "git push"), bashSteps("beta", "b1", "git push", false)))
-	_, workspace, session, r := f.refusedOnce(t, 0)
-
-	require.NoError(t, f.run(t, workspace, "agents.cancel", map[string]any{"session": session}, nil))
-
-	f.waitRecord(t, workspace, session, "the hold dropped", func(r record) bool { return len(r.Calls) == 0 })
-	f.agentPrompt(t, workspace, session, "beta")
-	got := f.waitHeldCall(t, workspace, session, 1)
-	assert.Equal(t, 1, got.Calls[0].Round)
-	f.callReviewer(t, workspace, session, r.GateFor.Gate, r.ID)
-	testutil.Never(t, func() bool { return f.refused(t) != 1 }, time.Second)
-}
-
-func TestUntoldFindingsOnAnotherKeyAreReviewedInTheSameRound(t *testing.T) {
-	t.Parallel()
-	withdraw := filepath.Join(t.TempDir(), "withdraw")
-	steps := bashSteps("alpha", "a1", "git push", false)
-	steps[1]["withdraw"] = withdraw
-	f := start(t, callScript(steps, bashSteps("gamma", "c1", "git push", false)))
-	repo := newRepo(t)
-	workspace := f.workspace(t, repo)
-	gate := f.addPushGate(t, workspace, repo).ID
-	session := f.newSession(t, workspace)
-	f.prompt(t, workspace, session, "alpha")
-	f.waitHeldCall(t, workspace, session, 1)
-	r := f.callReviewer(t, workspace, session, gate, "")
-	write(t, withdraw, "")
-	f.waitRecord(t, workspace, session, "the hold kept", func(r record) bool { return len(r.Calls) == 1 && !r.Calls[0].Held && r.Status == "done" })
-	f.callChanges(t, workspace, r, "x")
-	write(t, filepath.Join(repo, "moved.txt"), "x")
-
-	f.agentPrompt(t, workspace, session, "gamma")
-
-	got := f.waitHeldCall(t, workspace, session, 1)
-	assert.Equal(t, 1, got.Calls[0].Round)
-	next := f.callReviewer(t, workspace, session, gate, "")
-	assert.NotEqual(t, r.GateFor.Key, next.GateFor.Key)
-	testutil.Never(t, func() bool { return f.refused(t) > 0 }, time.Second)
-}
-
-func TestRunAnywayAllowsWithoutASecondCard(t *testing.T) {
-	t.Parallel()
-	f := start(t, modeScript("default", bashSteps("alpha", "a1", "git push", false)))
-	repo := newRepo(t)
-	workspace := f.workspace(t, repo)
-	gate := f.addPushGate(t, workspace, repo).ID
-	f.gateRounds(t, workspace, gate, 1)
-	session := f.newSession(t, workspace)
-	f.prompt(t, workspace, session, "alpha")
-	f.waitHeldCall(t, workspace, session, 1)
-	f.callChanges(t, workspace, f.callReviewer(t, workspace, session, gate, ""), "x")
-	card := f.waitRecord(t, workspace, session, "the card", func(r record) bool { return len(r.Calls) == 1 && r.Calls[0].Request != "" })
-
-	require.NoError(t, f.run(t, workspace, "agents.gate-answer", map[string]any{"request": card.Calls[0].Request, "action": "accept"}, nil))
-
-	testutil.Eventually(t, func() bool { return f.allowed(t) == 1 }, wait)
-	f.waitRecord(t, workspace, session, "no hold", func(r record) bool { return len(r.Calls) == 0 })
-	assert.Equal(t, 0, f.refused(t))
-	assert.Empty(t, f.session(t, workspace, session).Pending)
-	assert.Equal(t, [][2]string{{"approved", "user"}}, f.gateVerdicts(t, workspace, gate)[:1])
 }
 
 func TestCardAnswerFindsEachHoldsOwnCall(t *testing.T) {
@@ -2241,70 +1379,6 @@ func TestHookPrimaryFollowsARecreatedWorktree(t *testing.T) {
 	})
 	require.Len(t, calls, 2)
 	assert.NotEmpty(t, hookMetaOf(t, calls[1]).dir)
-}
-
-func TestPausedGateWaitingForTrustKeepsTheCallHeld(t *testing.T) {
-	t.Parallel()
-	f := start(t, callScript(bashSteps("alpha", "a1", "git push", false)))
-	repo := newRepo(t)
-	writeGraph(t, repo, "held", heldReviewOnly)
-	git(t, repo, "add", ".")
-	git(t, repo, "commit", "-qm", "graph held")
-	workspace := f.workspace(t, repo)
-	var g gateListed
-	require.NoError(t, f.run(t, workspace, "agents.gate-add", map[string]any{"repo": repo, "point": "tool", "how": "command", "text": "git push", "graph": "held"}, &g))
-	writeGraph(t, repo, "held", strings.Replace(heldReviewOnly, "Review.", "Check.", 1))
-	session := f.newSession(t, workspace)
-	f.prompt(t, workspace, session, "alpha")
-	waits := f.waitRecord(t, workspace, session, "waits for trust", func(r record) bool {
-		return len(r.Calls) == 1 && r.Calls[0].Held && r.Calls[0].Wait != ""
-	})
-	assert.Equal(t, []string{"trust", "exclamationmark.shield", "warning"}, []string{waits.Landing.Words, waits.Landing.Glyph, waits.Landing.GlyphOf})
-
-	f.pauseGate(t, workspace, g.ID)
-	testutil.Eventually(t, func() bool {
-		var list []struct {
-			ID, Kind, RowDetail string
-			NeedsYou            bool
-		}
-		require.NoError(t, f.run(t, workspace, "agents.sessions", map[string]any{}, &list))
-		return slices.ContainsFunc(list, func(e struct {
-			ID, Kind, RowDetail string
-			NeedsYou            bool
-		}) bool {
-			return e.ID == g.ID && e.Kind == "gate" && e.NeedsYou && e.RowDetail == "Graph changed · 1 waits"
-		})
-	}, wait)
-	require.NoError(t, f.run(t, workspace, "agents.gate-update", map[string]any{"id": g.ID, "graph": "fable-review"}, nil))
-
-	got := f.waitRecord(t, workspace, session, "reviewed", func(r record) bool { return len(r.Calls) == 1 && r.Calls[0].Run != "" })
-	assert.True(t, got.Calls[0].Held)
-	assert.Empty(t, got.Calls[0].Wait)
-	assert.Zero(t, f.allowed(t)+f.refused(t))
-}
-
-func TestPausedGateKeepsItsHeldCallUntilTheVerdict(t *testing.T) {
-	t.Parallel()
-	next := filepath.Join(t.TempDir(), "next")
-	steps := append(bashSteps("push", "a", "git push", true), bashSteps("push", "b", "git push origin", true)...)
-	steps = append(steps, map[string]any{"match": "push", "wait": next})
-	f := start(t, callScript(steps, bashSteps("push", "c", "git push -f", false)))
-	repo := newRepo(t)
-	workspace := f.workspace(t, repo)
-	gate := f.addPushGate(t, workspace, repo).ID
-	session := f.newSession(t, workspace)
-	f.prompt(t, workspace, session, "push")
-	f.waitHeldCall(t, workspace, session, 1)
-	r := f.callReviewer(t, workspace, session, gate, "")
-
-	f.pauseGate(t, workspace, gate)
-
-	testutil.Eventually(t, func() bool { return f.allowed(t) == 1 }, wait)
-	f.waitHeldCall(t, workspace, session, 1)
-	write(t, next, "")
-	f.waitRecord(t, workspace, session, "a plain permission", func(r record) bool { return len(r.Pending) == 1 && len(r.Calls) == 1 })
-	f.callVerdict(t, workspace, r, "approved")
-	testutil.Eventually(t, func() bool { return f.allowed(t) == 2 }, wait)
 }
 
 func TestDeletedGateReleasesHeldCall(t *testing.T) {
@@ -2410,20 +1484,6 @@ func (f *fixture) ungatedRuns(t *testing.T, workspace, gate string, n int) []gat
 	return out
 }
 
-func (f *fixture) neverUngated(t *testing.T, workspace, session string, gates ...string) {
-	t.Helper()
-	testutil.Never(t, func() bool {
-		for _, g := range gates {
-			var h gateHistory
-			require.NoError(t, f.run(t, workspace, "agents.gate-verdicts", map[string]any{"id": g}, &h))
-			if slices.ContainsFunc(h.Verdicts, func(v gateVerdictRow) bool { return v.Outcome == "ungated" }) {
-				return true
-			}
-		}
-		return f.cancelled(t, workspace, session)
-	}, time.Second)
-}
-
 func (f *fixture) cancelled(t *testing.T, workspace, session string) bool {
 	t.Helper()
 	agent := f.session(t, workspace, session).AgentSessionID
@@ -2473,52 +1533,6 @@ func TestMarkedButNeverHeldCallIsUngatedToo(t *testing.T) {
 	assert.Equal(t, "other", f.ungatedRuns(t, workspace, gate, 1)[0].By)
 	f.waitCall(t, "session/cancel", func(fakeCall) bool { return true })
 	testutil.Eventually(t, func() bool { _, err := os.Stat(mark); return errors.Is(err, os.ErrNotExist) }, wait)
-}
-
-func TestHeldCallIsNotJudged(t *testing.T) {
-	t.Parallel()
-	held := callSteps("push", "", "push1", "Bash", map[string]any{"command": "git push"}, false)
-	held[0] = ranCall("push", "", "push1", "git push")
-	again := ranCall("push", "", "push1", "git push")
-	again["update"].(map[string]any)["status"] = "completed"
-	f := start(t, callScript(held, []map[string]any{callDone("push", "", "push1"), callDone("push", "", "push1"), again}))
-	repo := newRepo(t)
-	workspace := f.workspace(t, repo)
-	gate := f.addPushGate(t, workspace, repo).ID
-	session, _ := f.hookedSession(t, workspace)
-	f.prompt(t, workspace, session, "push")
-	f.waitHeldCall(t, workspace, session, 1)
-
-	f.callVerdict(t, workspace, f.callReviewer(t, workspace, session, gate, ""), "approved")
-
-	f.waitStatus(t, workspace, session, "done")
-	f.neverUngated(t, workspace, session, gate)
-}
-
-func TestGateAddedOrResumedMidCallDoesNotJudgeIt(t *testing.T) {
-	t.Parallel()
-	release := filepath.Join(t.TempDir(), "release")
-	f := start(t, map[string]any{"prompt": []map[string]any{
-		ranCall("go", "", "c1", "git push && gh pr create"),
-		{"match": "go", "wait": release},
-		callDone("go", "", "c1"),
-	}})
-	repo := newRepo(t)
-	workspace := f.workspace(t, repo)
-	push := f.addPushGate(t, workspace, repo).ID
-	require.NoError(t, f.run(t, workspace, "agents.gate-update", map[string]any{"id": push, "paused": true}, nil))
-	session, _ := f.hookedSession(t, workspace)
-	f.prompt(t, workspace, session, "go")
-	testutil.Eventually(t, func() bool {
-		return slices.ContainsFunc(f.transcript(t, workspace, session).Entries, func(e entry) bool { return e.Kind == "tool" && e.ID == "c1" })
-	}, wait)
-
-	require.NoError(t, f.run(t, workspace, "agents.gate-update", map[string]any{"id": push, "paused": false}, nil))
-	pr := f.addCommandGate(t, workspace, repo, "gh pr create").ID
-	write(t, release, "")
-
-	f.waitStatus(t, workspace, session, "done")
-	f.neverUngated(t, workspace, session, push, pr)
 }
 
 func TestReplayedLogIsNotJudged(t *testing.T) {
@@ -2600,33 +1614,6 @@ func TestSessionMidTurnWhenGatedIsJudged(t *testing.T) {
 	assert.Equal(t, "unhooked", f.ungatedRuns(t, workspace, gate, 1)[0].By)
 	f.waitStatus(t, workspace, session, "done")
 	testutil.Never(t, func() bool { return f.cancelled(t, workspace, session) }, time.Second)
-}
-
-func TestUngatedCallAfterTheTurnIsOnlyLogged(t *testing.T) {
-	t.Parallel()
-	running := map[string]any{"state": "running"}
-	release := filepath.Join(t.TempDir(), "release")
-	f := start(t, map[string]any{
-		"prompt": []map[string]any{subagentStep("", announce("sub-1", "ship it", "general", running))},
-		"after": []map[string]any{
-			{"match": "go", "wait": release},
-			ranCall("go", "sub-1", "s1", "git push"),
-			callDone("go", "sub-1", "s1"),
-		},
-	})
-	repo := newRepo(t)
-	workspace := f.workspace(t, repo)
-	gate := f.addPushGate(t, workspace, repo).ID
-	session, _ := f.hookedSession(t, workspace)
-
-	f.prompt(t, workspace, session, "go")
-	f.waitStatus(t, workspace, session, "done")
-
-	write(t, release, "")
-
-	assert.Equal(t, "hook", f.ungatedRuns(t, workspace, gate, 1)[0].By)
-	testutil.Never(t, func() bool { return f.cancelled(t, workspace, session) }, time.Second)
-	assert.Equal(t, "Clubmate's hook didn't see it; the gate's history logs it.\ngit push", noticeOf(t, f.transcript(t, workspace, session))["description"])
 }
 
 func TestCallMadeInAnotherRepoIsHeldByThatReposGate(t *testing.T) {

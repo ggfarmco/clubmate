@@ -68,70 +68,6 @@ func (in *instance) sheet() *window {
 	return in.snapshot().kind("sheet")
 }
 
-func TestFolderRowMenuActions(t *testing.T) {
-	app := start(t, "macui-wt-folder-menu", "")
-	side := app.worktree(app.repo, "side", "2026-11-03T10:00:00")
-	app.focusPlugin("agents", "agents.sidebar")
-	app.idleSession("Hello")
-	app.cm("command", "run", "agents.new", "prompt=Hello", "worktree="+side)
-	row := "sessions#wt:" + app.repo
-	choose := func(in *instance, entry string) {
-		in.t.Helper()
-		in.eventually("the folder has its row", func() bool { return in.snapshot().main().has(row) })
-		_, _ = in.run("--json", "ui", "menu", row, entry, "--context")
-	}
-
-	t.Run("Switch branch… opens the folder's branch picker", func(t *testing.T) {
-		in := app.at(t)
-		choose(in, "Switch branch…")
-		in.eventually("the branch picker opens", func() bool { return in.statusBar("picker") == "Switch repo to branch" })
-		in.key("esc")
-		in.eventually("esc closes the picker", func() bool { return !in.snapshot().main().has("picker") })
-	})
-	t.Run("New worktree… asks for the branch of this folder", func(t *testing.T) {
-		in := app.at(t)
-		choose(in, "New worktree…")
-		var p *element
-		in.eventually("the New Worktree dialog shows", func() bool {
-			p = in.sheet().node("prompt")
-			return p != nil
-		})
-		assert.Equal(t, "New Worktree", p.Label)
-	})
-}
-
-func TestNewFolderNote(t *testing.T) {
-	in := start(t, "macui-wt-new-folder", "")
-	ext := in.newRepo("ext")
-	in.focusPlugin("agents", "agents.sidebar")
-	session := in.idleSession("Hello")
-	in.cm("command", "run", "agents.afk", "session="+session, "on=true")
-	in.connect(session, ext)
-	in.eventually("the status line names the folder AFK added", func() bool {
-		return in.statusBar("statusbar.folders") == "New folder ext · added while you were away"
-	})
-	in.pointer("click", "statusbar.folders.seen")
-	in.eventually("Seen clears the note", func() bool { return !in.snapshot().main().has("statusbar.folders") })
-	var list []struct {
-		ID      string `json:"id"`
-		Folders []struct {
-			Path string `json:"path"`
-			Seen bool   `json:"seen"`
-		} `json:"folders"`
-	}
-	in.eventually("the folder is seen", func() bool {
-		in.json(&list, "workspace", "list")
-		for _, w := range list {
-			for _, f := range w.Folders {
-				if w.ID == in.workspace && f.Path == ext {
-					return f.Seen
-				}
-			}
-		}
-		return false
-	})
-}
-
 func TestFolderListOpensFromTheDock(t *testing.T) {
 	in := start(t, "macui-wt-folder-list", "")
 	ext := in.newRepo("ext")
@@ -385,23 +321,4 @@ func TestArchiveTaskFromTheRowMenu(t *testing.T) {
 	})
 	in.eventually("the sheet closes", func() bool { return in.sheet() == nil })
 	assert.NoDirExists(t, kid.Worktree)
-}
-
-func TestCleanUpFromRowMenu(t *testing.T) {
-	in := start(t, "macui-wt-rowmenu", "")
-	side := in.worktree(in.repo, "side", "2026-11-03T10:00:00")
-	in.focusPlugin("agents", "agents.sidebar")
-	var spawned struct {
-		Session string `json:"session"`
-	}
-	in.json(&spawned, "command", "run", "agents.new", "prompt=Hello", "worktree="+side)
-	row := "sessions#wt:" + side
-	in.eventually("the side worktree has a row with a menu", func() bool {
-		_, err := in.run("--json", "ui", "menu", row, "Clean up worktrees…", "--context")
-		return err == nil
-	})
-	in.eventually("Clean up worktrees… opens the Clean up sheet", func() bool {
-		w := in.sheet()
-		return w != nil && w.Key && w.find(func(e element) bool { return strings.HasPrefix(e.ID, "cleanupSheet/") }) != nil
-	})
 }

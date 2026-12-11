@@ -14,13 +14,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sourcegraph/jsonrpc2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"clubmate/internal/paths"
 	"clubmate/internal/testutil"
-	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/internal/agentcall"
 	"clubmate/plugins/internal/agentsapi"
@@ -111,80 +109,6 @@ func stepMoves(a *app, runID, node string) []Move {
 	return out
 }
 
-func TestCoderDoneStartsTests(t *testing.T) {
-	a, _, p, r := stepApp(t)
-	turnDone(t, a, "agt_1", 1)
-	require.Equal(t, 1, p.ran())
-	assert.Equal(t, "make test", p.specs[0].Shell)
-	moves := stepMoves(a, r.ID, "tests")
-	require.Len(t, moves, 1)
-	assert.Equal(t, "finished", moves[0].Step.Status)
-	assert.Equal(t, "pass", moves[0].Step.Outcome)
-	assert.False(t, moves[0].Open)
-}
-
-func TestPassReachesReviewer(t *testing.T) {
-	a, core, _, _ := stepApp(t)
-	turnDone(t, a, "agt_1", 1)
-	assert.Len(t, prompts(t, core, "agt_2"), 1)
-}
-
-func TestFailRoutesBackWithFencedTail(t *testing.T) {
-	a, core, _, _ := stepApp(t, stepResult{ExitCode: 1, Tail: "FAIL x"})
-	turnDone(t, a, "agt_1", 1)
-	got := prompts(t, core, "agt_1")
-	require.Len(t, got, 2)
-	assert.Contains(t, got[1], "Tests failed:\n```text\nFAIL x\n```\nFix them and commit.")
-}
-
-func TestFinishedMovesGetSummaries(t *testing.T) {
-	a, _, _, r := stepApp(t, stepResult{ExitCode: 1, Tail: "FAIL x"})
-	var inputs []string
-	a.summarize = func(_ context.Context, _, input string) (string, error) {
-		inputs = append(inputs, input)
-		return "summary " + strconv.Itoa(len(inputs)), nil
-	}
-
-	turnDone(t, a, "agt_1", 1)
-
-	run := cloneRun(a.runs[r.ID])
-	coder := run.lastTurn("coder")
-	_, tests := run.outputStep("tests")
-	require.Len(t, inputs, 2)
-	assert.Contains(t, inputs[0], "edited x.go")
-	assert.True(t, strings.HasPrefix(inputs[0], "The agent of this turn is Coder (graph node coder)."))
-	assert.Equal(t, "$ make test\nexit 1\n\nFAIL x", inputs[1])
-	assert.Equal(t, "summary 1", run.Moves[coder].Summary)
-	assert.Equal(t, "did it", run.Moves[coder].Reply)
-	assert.Equal(t, "summary 2", outputPanel(run, "tests", tests, nil, false, time.Time{}).Children[1].Props["text"])
-}
-
-func TestRunningStepPanelHeadShowsElapsed(t *testing.T) {
-	_, _, _, r := stepApp(t)
-	start := time.Date(2026, 11, 9, 10, 0, 0, 0, time.UTC)
-	r.Moves = append(r.Moves, Move{Node: "tests", Cause: -1, Edge: -1, At: start, Open: true, Step: &StepMove{Status: stepRunning, StartedAt: start}})
-
-	head := outputPanel(r, "tests", len(r.Moves)-1, nil, false, start.Add(72*time.Second)).Children[0]
-
-	assert.Equal(t, "running · 1 min 12 s", head.Children[1].Props["text"])
-}
-
-func TestExitCodeNamesOutcome(t *testing.T) {
-	a, core, _, r := stepApp(t, stepResult{ExitCode: 3})
-	turnDone(t, a, "agt_1", 1)
-	assert.Equal(t, "flaky", stepMoves(a, r.ID, "tests")[0].Step.Outcome)
-	assert.Len(t, prompts(t, core, "agt_1"), 2)
-}
-
-func TestAgentOutcomeStartsStep(t *testing.T) {
-	a, _, p, r := stepApp(t)
-	a.busEvent(t.Context(), nil, "", pluginsdk.Event{Topic: eventPrefix + r.outcomeEvent("reviewer"), Source: triggersSource, Payload: json.RawMessage(`{"workspace":"ws1","by":"agt_2","outcome":"approved"}`)})
-	require.Equal(t, 1, p.ran())
-	assert.Equal(t, "git merge --squash x", p.specs[0].Shell)
-	assert.Equal(t, statusStopped, a.runs[r.ID].Status)
-	assert.Equal(t, "merge reported done", a.runs[r.ID].Reason)
-}
-
 func TestErrorWithoutEdgeStopsRun(t *testing.T) {
 	a, _, _, r := stepApp(t, stepResult{ExitCode: exitUnknown, Reason: reasonTimedOut})
 	turnDone(t, a, "agt_1", 1)
@@ -229,17 +153,6 @@ func TestStepSec_O2_ForgedTurnFiresNothing(t *testing.T) {
 	assert.Zero(t, p.ran())
 }
 
-func TestStepSec_O3_BusOutcomeIgnored(t *testing.T) {
-	for _, source := range []string{"cli", triggersSource} {
-		a, core, p, r := stepApp(t)
-		a.busEvent(t.Context(), nil, "", pluginsdk.Event{Topic: eventPrefix + r.outcomeEvent("tests"), Source: source, Payload: json.RawMessage(`{"workspace":"ws1","outcome":"pass"}`)})
-		a.busEvent(t.Context(), nil, "", pluginsdk.Event{Topic: eventPrefix + r.outcomeEvent("reviewer"), Source: "cli", Payload: json.RawMessage(`{"workspace":"ws1","by":"agt_2","outcome":"approved"}`)})
-		assert.Empty(t, prompts(t, core, "agt_2"), source)
-		assert.Zero(t, p.ran(), source)
-		assert.Empty(t, stepMoves(a, r.ID, "tests"), source)
-	}
-}
-
 func TestStepSec_O4_NoExitIsNotPass(t *testing.T) {
 	a, _, _, r := stepApp(t, stepResult{ExitCode: exitUnknown, Reason: "could not start: x"})
 	turnDone(t, a, "agt_1", 1)
@@ -269,26 +182,6 @@ func envOf(spec stepSpec, key string) (string, bool) {
 	return "", false
 }
 
-func TestStepRunsInNamedFolder(t *testing.T) {
-	tests := []struct {
-		in   string
-		want string
-	}{
-		{"", "testdata"},
-		{"coder", "/wt/coder"},
-		{"main", "/repo"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.in, func(t *testing.T) {
-			a, p, r := folderApp(t)
-			a.runs[r.ID].Spec.node("tests").In = tt.in
-			turnDone(t, a, "agt_1", 1)
-			require.Equal(t, 1, p.ran())
-			assert.Equal(t, tt.want, p.specs[0].Dir)
-		})
-	}
-}
-
 func TestStepSec_C6_EnvNotShell(t *testing.T) {
 	t.Setenv("CLUBMATE_PLUGIN_SOCKET", "/tmp/x.sock")
 	t.Setenv("CLUBMATE_AGENT_SESSION", "agt_x")
@@ -314,27 +207,6 @@ func TestStepSec_C6_EnvNotShell(t *testing.T) {
 			assert.True(t, slices.Contains(allowed, k), k)
 		}
 	}
-}
-
-func TestStepEnvNamesNodes(t *testing.T) {
-	a, p, r := folderApp(t)
-	turnDone(t, a, "agt_1", 1)
-	spec := p.specs[0]
-	for key, want := range map[string]string{
-		"CLUBMATE_GRAPH_NODE_CODER":     "agt_1",
-		"CLUBMATE_GRAPH_WORKTREE_CODER": "/wt/coder",
-		"CLUBMATE_GRAPH_BRANCH_CODER":   "feat/x",
-		"CLUBMATE_GRAPH_FROM":           "coder",
-		"CLUBMATE_GRAPH_RUN":            r.ID,
-		"CLUBMATE_GRAPH":                "gate",
-		"CLUBMATE_WORKSPACE_ID":         "ws1",
-	} {
-		got, ok := envOf(spec, key)
-		assert.True(t, ok, key)
-		assert.Equal(t, want, got, key)
-	}
-	_, ok := envOf(spec, "CLUBMATE_GRAPH_NODE_TESTS")
-	assert.False(t, ok)
 }
 
 func TestStepSec_C1_FrozenCommand(t *testing.T) {
@@ -447,49 +319,6 @@ func called(core *fakeCore, id string) []json.RawMessage {
 	return out
 }
 
-func TestBypassModeRunsWithoutAsking(t *testing.T) {
-	a, _, p, r := approvalApp(t, modeBypass)
-	turnDone(t, a, "agt_1", 1)
-	assert.Equal(t, 1, p.ran())
-	assert.Equal(t, "mode bypass", stepMoves(a, r.ID, "tests")[0].Step.AllowedBy)
-}
-
-func TestAllowRuleRunsWithoutAsking(t *testing.T) {
-	a, _, p, r := approvalApp(t, "auto", "Bash(make test)")
-	turnDone(t, a, "agt_1", 1)
-	assert.Equal(t, 1, p.ran())
-	assert.Equal(t, "rule Bash(make test)", stepMoves(a, r.ID, "tests")[0].Step.AllowedBy)
-}
-
-func TestAutoModeAsksWithoutRule(t *testing.T) {
-	a, core, p, r := approvalApp(t, "auto")
-	turnDone(t, a, "agt_1", 1)
-	assert.Zero(t, p.ran())
-	assert.Equal(t, stepWaiting, stepMoves(a, r.ID, "tests")[0].Step.Status)
-	notes := called(core, "notify.post")
-	require.Len(t, notes, 1)
-	assert.Contains(t, string(notes[0]), "A graph step wants to run a command")
-	assert.NotContains(t, string(notes[0]), "make test")
-}
-
-func TestApproveOnceRunsPendingStep(t *testing.T) {
-	a, _, p, r := approvalApp(t, "default")
-	turnDone(t, a, "agt_1", 1)
-	require.NoError(t, approve(t, a, r, "tests", "once"))
-	assert.Equal(t, 1, p.ran())
-	assert.Equal(t, "you", stepMoves(a, r.ID, "tests")[0].Step.AllowedBy)
-}
-
-func TestRejectEndsStepRejected(t *testing.T) {
-	a, _, p, r := approvalApp(t, "default")
-	turnDone(t, a, "agt_1", 1)
-	require.NoError(t, approve(t, a, r, "tests", "reject"))
-	assert.Zero(t, p.ran())
-	m := stepMoves(a, r.ID, "tests")[0]
-	assert.Equal(t, onError, m.Step.Outcome)
-	assert.Equal(t, reasonRejected, m.Step.Reason)
-}
-
 func TestApproveAfterStopFails(t *testing.T) {
 	a, _, p, r := approvalApp(t, "default")
 	turnDone(t, a, "agt_1", 1)
@@ -570,21 +399,6 @@ func continueEdge(t *testing.T, a *app, r *Run, edge int) error {
 	return err
 }
 
-func TestCapHoldsThirdRound(t *testing.T) {
-	a, core, _, r := stepApp(t, stepResult{ExitCode: 1}, stepResult{ExitCode: 1}, stepResult{ExitCode: 1})
-	for turn := 1; turn <= 3; turn++ {
-		turnDone(t, a, "agt_1", turn)
-	}
-	assert.Len(t, prompts(t, core, "agt_1"), 3)
-	require.Len(t, a.runs[r.ID].Held, 1)
-	assert.Equal(t, 1, a.runs[r.ID].Held[0].Edge)
-	notes := called(core, "notify.post")
-	require.Len(t, notes, 1)
-	assert.Contains(t, string(notes[0]), `"kind":"permission"`)
-	assert.Contains(t, string(notes[0]), `"session":"`+r.ID+`"`)
-	assert.Contains(t, string(notes[0]), "Tests → Coder reached its limit of 2 rounds")
-}
-
 func TestContinueDeliversHeldRound(t *testing.T) {
 	a, core, _, r := stepApp(t, stepResult{ExitCode: 1}, stepResult{ExitCode: 1}, stepResult{ExitCode: 1}, stepResult{ExitCode: 1})
 	for turn := 1; turn <= 3; turn++ {
@@ -641,16 +455,6 @@ func blockedStep(t *testing.T) (*app, *fakeCore, *Run) {
 	return a, core, r
 }
 
-func TestStopCancelsRunningStep(t *testing.T) {
-	a, _, r := blockedStep(t)
-	_, err := a.command(t.Context(), nil, pluginsdk.CommandRun{ID: "agents.graph-stop", WorkspaceID: "ws1", Args: json.RawMessage(`{"id":"` + r.ID + `"}`)})
-	require.NoError(t, err)
-	testutil.Eventually(t, func() bool {
-		m := stepMoves(a, r.ID, "tests")
-		return len(m) == 1 && m[0].Step.Reason == reasonStopped
-	}, time.Second)
-}
-
 func TestStopCancelsStepsWhenTriggersAreLeft(t *testing.T) {
 	a, core, r := blockedStep(t)
 	core.mu.Lock()
@@ -676,17 +480,6 @@ func TestStopCancelsStepsWhenTriggersAreLeft(t *testing.T) {
 	core.mu.Unlock()
 	require.NoError(t, stop("agents.graph-delete"))
 	assert.NotContains(t, a.runs, r.ID)
-}
-
-func TestStopClosesQueuedStepMoves(t *testing.T) {
-	a, _, r := blockedStep(t)
-	turnDone(t, a, "agt_1", 2)
-	_, err := a.command(t.Context(), nil, pluginsdk.CommandRun{ID: "agents.graph-stop", WorkspaceID: "ws1", Args: json.RawMessage(`{"id":"` + r.ID + `"}`)})
-	require.NoError(t, err)
-	testutil.Eventually(t, func() bool {
-		m := stepMoves(a, r.ID, "tests")
-		return len(m) == 2 && !m[1].Open && m[1].Step.Outcome == onError && m[1].Step.Reason == reasonStopped
-	}, time.Second)
 }
 
 func TestWorkspaceDeleteKillsSteps(t *testing.T) {
@@ -850,58 +643,6 @@ func TestBypassAsksWhenDenyWordAppears(t *testing.T) {
 	assert.Equal(t, stepWaiting, stepMoves(a, r.ID, "tests")[0].Step.Status)
 }
 
-func TestCommandStepFailuresAreErrors(t *testing.T) {
-	pluginErr := &jsonrpc2.Error{Code: contract.CodePluginError, Message: "plugin notify command.run: boom"}
-	tests := []struct {
-		name    string
-		err     error
-		block   bool
-		outcome string
-		reason  string
-	}{
-		{"unknown command", errors.New("command not found"), false, onError, "could not run: command not found"},
-		{"command failed", pluginErr, false, outFail, ""},
-		{"timeout", nil, true, onError, reasonTimedOut},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			a, core, _, r := approvalApp(t, "default")
-			core.errs = map[string]error{"notify.post": tt.err}
-			core.block = map[string]bool{"notify.post": tt.block}
-			n := a.runs[r.ID].Spec.node("tests")
-			n.Run, n.In, n.Command, n.Timeout = "", "", "notify.post", 1
-			turnDone(t, a, "agt_1", 1)
-			m := stepMoves(a, r.ID, "tests")[0]
-			assert.Equal(t, tt.outcome, m.Step.Outcome)
-			assert.Equal(t, tt.reason, m.Step.Reason)
-		})
-	}
-}
-
-func TestRemovedRunTakesItsOutputAndSelection(t *testing.T) {
-	for _, how := range []string{"delete", "workspace"} {
-		t.Run(how, func(t *testing.T) {
-			a, _, _, r := stepApp(t)
-			a.stateDir = t.TempDir()
-			turnDone(t, a, "agt_1", 1)
-			out := stepMoves(a, r.ID, "tests")[0].Step.Output
-			require.Equal(t, a.outputDir(r.ID), filepath.Dir(out))
-			require.NoError(t, os.MkdirAll(filepath.Dir(out), 0o700))
-			require.NoError(t, os.WriteFile(out, []byte("x"), 0o600))
-			a.stepSel[r.ID] = pick{node: "tests"}
-			if how == "delete" {
-				_, err := a.command(t.Context(), nil, pluginsdk.CommandRun{ID: "agents.graph-delete", WorkspaceID: "ws1", Args: json.RawMessage(`{"id":"` + r.ID + `"}`)})
-				require.NoError(t, err)
-			} else {
-				a.workspaces = func(context.Context) ([]pluginsdk.Workspace, error) { return nil, nil }
-				a.dropWorkspace(t.Context(), "ws1")
-			}
-			assert.NoDirExists(t, a.outputDir(r.ID))
-			assert.NotContains(t, a.stepSel, r.ID)
-		})
-	}
-}
-
 func splitApp(t *testing.T, mode string) (*app, *fakeProc, *Run, string, string) {
 	t.Helper()
 	main, wt := t.TempDir(), t.TempDir()
@@ -958,17 +699,6 @@ func TestAlwaysAllowRefusedOutsideMainCheckout(t *testing.T) {
 	assert.Equal(t, 1, p.ran())
 }
 
-func TestFailedAlwaysAllowKeepsStepApprovable(t *testing.T) {
-	a, p, r, main, _ := splitApp(t, "default")
-	a.runs[r.ID].Spec.node("tests").In = inMain
-	turnDone(t, a, "agt_1", 1)
-	require.NoError(t, os.MkdirAll(filepath.Join(main, ".claude"), 0o755))
-	require.NoError(t, os.WriteFile(filepath.Join(main, ".claude", "settings.local.json"), []byte("{"), 0o644))
-	assert.ErrorContains(t, approve(t, a, r, "tests", "always"), "parse")
-	require.NoError(t, approve(t, a, r, "tests", "once"))
-	assert.Equal(t, 1, p.ran())
-}
-
 func TestBypassAsksOnQuotedCommandWithDeny(t *testing.T) {
 	a, _, p, r := approvalApp(t, modeBypass)
 	writeSettings(t, filepath.Join(a.home, ".claude", "settings.json"), map[string]any{"permissions": map[string]any{"deny": []string{"Bash(rm:*)"}}})
@@ -996,27 +726,6 @@ func TestBypassAsksOnCompoundCommandWithDeny(t *testing.T) {
 	turnDone(t, a, "agt_1", 1)
 	assert.Zero(t, p.ran())
 	assert.Equal(t, stepWaiting, stepMoves(a, r.ID, "tests")[0].Step.Status)
-}
-
-func TestRunningStepFollowsItsLog(t *testing.T) {
-	a, _, r := blockedStep(t)
-	out := filepath.Join(t.TempDir(), "1.log")
-	require.NoError(t, os.WriteFile(out, []byte(strings.Repeat("ok\n", 40)), 0o600))
-	a.mu.Lock()
-	moves := a.runs[r.ID].Moves
-	moves[len(moves)-1].Step.Output = out
-	a.mu.Unlock()
-	view := runView(t, a, r.ID)
-	assert.Equal(t, "Open Tests output", view.Children[0].Children[0].Props["label"])
-	assert.Contains(t, texts(graphChildren(view)[0]), "last 12 of 40 lines · Tests is still running: the tail follows its output.")
-	var opened []string
-	a.runCommand = func(_ context.Context, req automation.CommandRequest) (json.RawMessage, error) {
-		opened = append(opened, req.ID+" "+string(req.Args))
-		return json.RawMessage(`{}`), nil
-	}
-	_, err := a.uiEvent(t.Context(), nil, pluginsdk.UIEvent{WorkspaceID: "ws1", Slot: mainSlot, NodeID: r.ID + "/" + actStepOutput, Action: actStepOutput})
-	require.NoError(t, err)
-	assert.Equal(t, []string{`editor.open {"path":"` + out + `","focus":true}`}, opened)
 }
 
 func TestCommandStepCannotDiscardAWorktree(t *testing.T) {

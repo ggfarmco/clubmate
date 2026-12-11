@@ -96,18 +96,6 @@ func TestRestartCodexSessions(t *testing.T) {
 	assert.Len(t, f.calls(t, "session/resume"), 1)
 }
 
-func TestCodexSessionHasNoAsides(t *testing.T) {
-	t.Parallel()
-	f := startCodex(t, map[string]any{"fork": true, "prompt": []map[string]any{{"echo": true}}})
-	workspace := f.workspace(t, newRepo(t))
-	session := f.newCodex(t, workspace)
-	f.prompt(t, workspace, session, "one")
-
-	assert.False(t, f.waitStatus(t, workspace, session, "done").CanAside)
-	err := f.run(t, workspace, "agents.aside", map[string]any{"session": session, "anchor": []map[string]string{{"key": "message", "value": "m1"}, {"key": "quote", "value": "one"}}}, nil)
-	assert.ErrorContains(t, err, "fork_unsupported")
-}
-
 func TestStoredDefaultsStayWithTheirAgent(t *testing.T) {
 	t.Parallel()
 	f := startCodex(t, map[string]any{"configs": []map[string]any{

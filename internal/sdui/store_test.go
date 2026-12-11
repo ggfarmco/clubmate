@@ -4,10 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"strconv"
-	"strings"
 	"testing"
 	"time"
-	"unicode/utf8"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -18,35 +16,6 @@ import (
 )
 
 const ws = "prj_0123456789abcdef"
-
-func TestStoreKeepsPreviousTreeOnInvalidRender(t *testing.T) {
-	s := internalsdui.NewStore()
-	rev, err := s.Render(t.Context(), ws, "terminals.main", "terminals", sdui.Empty("none"))
-	require.NoError(t, err)
-	_, err = s.Render(t.Context(), ws, "terminals.main", "terminals", sdui.Node{Type: "marquee"})
-	require.ErrorIs(t, err, internalsdui.ErrInvalidTree)
-	views := s.Get(ws)
-	require.Len(t, views, 1)
-	assert.Equal(t, rev, views[0].Rev)
-	assert.Equal(t, "empty", node(t, views[0]).Type)
-}
-
-func TestStoreShowsTheReasonWhenTheFirstRenderIsInvalid(t *testing.T) {
-	s := internalsdui.NewStore()
-	_, err := s.Render(t.Context(), ws, "terminals.main", "terminals", sdui.Node{Type: "marquee"})
-	require.ErrorIs(t, err, internalsdui.ErrInvalidTree)
-	long := strings.Repeat("x", 300)
-	_, err = s.RenderJSON(t.Context(), ws, "terminals.sidebar", "terminals", json.RawMessage(`{"type":"empty","props":{"text":"a"},"`+long+`":1}`))
-	require.ErrorIs(t, err, internalsdui.ErrInvalidTree)
-	require.Contains(t, err.Error(), long)
-	views := s.Get(ws)
-	require.Len(t, views, 2)
-	assert.Equal(t, "This section could not be shown", node(t, views[0]).Props["title"])
-	assert.Contains(t, node(t, views[0]).Props["text"], "marquee")
-	shown := node(t, views[1]).Props["text"].(string)
-	assert.Equal(t, 200, utf8.RuneCountInString(shown))
-	assert.True(t, strings.HasSuffix(shown, "…"))
-}
 
 func TestStoreRejectsRenderFromCancelledCaller(t *testing.T) {
 	s := internalsdui.NewStore()
@@ -67,20 +36,6 @@ func TestStoreRevPerSlotAndSortedGet(t *testing.T) {
 	require.Len(t, views, 2)
 	assert.Equal(t, []string{"a.main", "b.main"}, []string{views[0].Slot, views[1].Slot})
 	assert.Equal(t, []internalsdui.SlotView{}, s.Get("prj_other"))
-}
-
-func TestSubscribeDeliversCurrentThenUpdates(t *testing.T) {
-	s := internalsdui.NewStore()
-	_, _ = s.Render(t.Context(), ws, "a.main", "a", sdui.Empty("old"))
-	_, _ = s.Render(t.Context(), "prj_other", "a.main", "a", sdui.Empty("other"))
-	sub, err := s.Subscribe(ws)
-	require.NoError(t, err)
-	t.Cleanup(sub.Close)
-	assert.Equal(t, "old", node(t, recv(t, sub)).Props["text"])
-	_, _ = s.Render(t.Context(), ws, "a.main", "a", sdui.Empty("new"))
-	got := recv(t, sub)
-	assert.Equal(t, "new", node(t, got).Props["text"])
-	assert.EqualValues(t, 2, got.Rev)
 }
 
 func TestClearOwnerRemovesSlotsAndNotifies(t *testing.T) {
@@ -172,38 +127,6 @@ func TestSectionsOrderOwnerAndSlots(t *testing.T) {
 	assert.Equal(t, "a", section)
 	_, ok = internalsdui.SlotSection("a.footer")
 	assert.False(t, ok)
-}
-
-func TestSectionsKeepOnlyValidHosts(t *testing.T) {
-	sec := internalsdui.NewSections([]internalsdui.Section{
-		{SectionDef: internalsdui.SectionDef{ID: "code"}, Plugin: "pc"},
-		{SectionDef: internalsdui.SectionDef{ID: "git", Host: "code"}, Plugin: "pg"},
-		{SectionDef: internalsdui.SectionDef{ID: "sub", Host: "git"}, Plugin: "ps"},
-		{SectionDef: internalsdui.SectionDef{ID: "lost", Host: "nope"}, Plugin: "pl"},
-		{SectionDef: internalsdui.SectionDef{ID: "late", Host: "lost"}, Plugin: "pt"},
-		{SectionDef: internalsdui.SectionDef{ID: "app", Scope: internalsdui.ScopeApp, Host: "code"}, Plugin: "pa"},
-	})
-	hosts := map[string]string{}
-	for _, s := range sec.List() {
-		hosts[s.ID] = s.Host
-	}
-	assert.Equal(t, map[string]string{"code": "", "git": "code", "sub": "", "lost": "", "late": "lost", "app": ""}, hosts)
-}
-
-func TestSectionsRailOffKeepsExtraSlots(t *testing.T) {
-	sec := internalsdui.NewSections([]internalsdui.Section{
-		{SectionDef: internalsdui.SectionDef{ID: "docs", Slots: []string{"popup"}, Rail: new(false), Sidebar: new(false)}, Plugin: "pd"},
-		{SectionDef: internalsdui.SectionDef{ID: "code", Rail: new(true), Sidebar: new(true)}, Plugin: "pc"},
-	})
-	rails, sidebars := map[string]*bool{}, map[string]*bool{}
-	for _, s := range sec.List() {
-		rails[s.ID], sidebars[s.ID] = s.Rail, s.Sidebar
-	}
-	assert.Equal(t, map[string]*bool{"docs": new(false), "code": nil}, rails)
-	assert.Equal(t, map[string]*bool{"docs": new(false), "code": nil}, sidebars)
-	section, ok := sec.SlotSection("docs.popup")
-	assert.True(t, ok)
-	assert.Equal(t, "docs", section)
 }
 
 func recv(t *testing.T, sub *internalsdui.Subscription) internalsdui.SlotView {

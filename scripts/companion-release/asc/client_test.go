@@ -26,23 +26,6 @@ func testClient(t *testing.T, handler http.HandlerFunc) *client {
 	return &client{base: srv.URL, host: srv.Listener.Addr().String(), http: srv.Client(), tokens: &tokenSource{keyID: "k", issuer: "i", key: key}}
 }
 
-func TestAllFollowsNextLinksAndKeepsOrder(t *testing.T) {
-	var srv string
-	c := testClient(t, func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Query().Get("page") == "2" {
-			fmt.Fprint(w, `{"data":[{"id":"3"}],"included":[{"id":"i2"}]}`)
-			return
-		}
-		fmt.Fprintf(w, `{"data":[{"id":"1"},{"id":"2"}],"included":[{"id":"i1"}],"links":{"next":%q}}`, srv+"/v1/items?page=2")
-	})
-	srv = c.base
-
-	items, included, err := c.all(context.Background(), "/v1/items")
-	require.NoError(t, err)
-	require.Equal(t, []string{"1", "2", "3"}, ids(items))
-	require.Equal(t, []string{"i1", "i2"}, ids(included))
-}
-
 func TestRequestRefusesPathThatCouldChangeTheHost(t *testing.T) {
 	var hits atomic.Int32
 	c := testClient(t, func(http.ResponseWriter, *http.Request) { hits.Add(1) })
@@ -71,12 +54,4 @@ func TestUploadRefusesOperationOutsideTheFile(t *testing.T) {
 	err := p.upload(context.Background(), "set1", shot{name: "a.png", path: path, size: 4})
 	require.ErrorContains(t, err, "outside the 4 byte file")
 	require.Zero(t, puts.Load())
-}
-
-func ids(rs []resource) []string {
-	out := make([]string, 0, len(rs))
-	for _, r := range rs {
-		out = append(out, r.ID)
-	}
-	return out
 }

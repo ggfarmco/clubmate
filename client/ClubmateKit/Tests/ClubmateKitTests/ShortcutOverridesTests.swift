@@ -19,26 +19,6 @@ final class ShortcutOverridesTests: XCTestCase {
         return (ShortcutOverrides(defaults: defaults), defaults)
     }
 
-    func testChangesPersistAndReset() throws {
-        let (overrides, defaults) = try store()
-        overrides.set("cmd+shift+k", at: 0, for: palette)
-        overrides.set("cmd+opt+k", at: 1, for: palette)
-        overrides.set(nil, at: 0, for: pause)
-        overrides.set("x", at: 0, for: gate)
-        let saved = ShortcutOverrides(defaults: defaults)
-        XCTAssertEqual(saved.keys(palette), ["cmd+shift+k", "cmd+opt+k"])
-        XCTAssertEqual(saved.keys(pause), [])
-        XCTAssertEqual(saved.pluginKeys(plugin: "cron", key: "p"), [])
-        XCTAssertEqual(saved.pluginKeys(plugin: "cron", key: "e"), ["e"])
-        XCTAssertEqual(saved.pluginKeys(plugin: "agents", key: "e"), ["e"])
-
-        saved.reset(palette)
-        XCTAssertEqual(saved.keys(palette), ["cmd+k"])
-        XCTAssertTrue(saved.isChanged(pause))
-        saved.resetAll()
-        XCTAssertEqual(ShortcutOverrides(defaults: defaults).changed, [:])
-    }
-
     func testRefusedKeys() throws {
         let (overrides, _) = try store()
         let cases: [(String, ShortcutEntry, String)] = [

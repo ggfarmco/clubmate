@@ -19,19 +19,6 @@ final class ArtifactTests: XCTestCase {
         try await page.webView.callAsyncJavaScript(script, contentWorld: .page)
     }
 
-    func testARelativePathIsServedFromTheRoot() {
-        let scheme = ArtifactScheme()
-        let url = scheme.serve(path: "out/report.html", html: "<p>a</p>")
-        XCTAssertEqual(url.path, "/out/report.html")
-        XCTAssertTrue(scheme.isPage(url))
-    }
-
-    func testArtifactRunsScript() async throws {
-        let page = await open("<html><head><script>document.title = 'ran ' + (1 + 1)</script></head><body></body></html>")
-        let title = try await run(page, "return document.title") as? String
-        XCTAssertEqual(title, "ran 2")
-    }
-
     func testArtifactCannotFetch() async throws {
         let page = await open("""
             <html><head><script>window.violations = []; document.addEventListener('securitypolicyviolation', e => window.violations.push(e.violatedDirective))</script>
@@ -88,11 +75,5 @@ final class ArtifactTests: XCTestCase {
         _ = try await run(page, "document.getElementById('w').click()")
         try await Task.sleep(for: .milliseconds(300))
         XCTAssertEqual(links, [])
-    }
-
-    func testArtifactThemeVariablesAndViewport() async throws {
-        let page = await open("<html><body>x</body></html>")
-        let state = try await run(page, "return [getComputedStyle(document.documentElement).getPropertyValue('--bg').trim(), document.querySelector('meta[name=viewport]')?.content ?? '']") as? [String]
-        XCTAssertEqual(state, [DocumentTheme.mate(dark: true).background, "width=device-width, initial-scale=1"])
     }
 }

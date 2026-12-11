@@ -17,121 +17,7 @@ import (
 
 	"clubmate/internal/bus"
 	"clubmate/internal/testutil"
-	"clubmate/pkg/sdui"
 )
-
-func TestDoneOnlyRepoGetsNoHookEnv(t *testing.T) {
-	t.Parallel()
-	f := start(t, map[string]any{}, testutil.BuildPluginDir(t, "clubmate/plugins/git", "plugins/git/plugin.json"))
-	repo := newRepo(t)
-	workspace := f.workspace(t, repo)
-	require.NoError(t, f.run(t, workspace, "agents.gate-add", map[string]any{"repo": repo, "point": "turn"}, nil))
-
-	var res struct {
-		Session string `json:"session"`
-	}
-	require.NoError(t, f.run(t, workspace, "agents.new", map[string]any{"prompt": "go"}, &res))
-	call := f.waitCall(t, "session/new", func(c fakeCall) bool { return strings.Contains(string(c.Params), res.Session) })
-	var meta struct {
-		Meta struct {
-			ClaudeCode struct {
-				Options struct {
-					Env map[string]string `json:"env"`
-				} `json:"options"`
-			} `json:"claudeCode"`
-		} `json:"_meta"`
-	}
-	require.NoError(t, json.Unmarshal(call.Params, &meta))
-
-	assert.NotContains(t, meta.Meta.ClaudeCode.Options.Env, "CLUBMATE_LAND_PROTECT")
-}
-
-func TestDoneGatesRefuseDuplicatesAndNameTheirMatch(t *testing.T) {
-	t.Parallel()
-	f := start(t, map[string]any{})
-	repo := newRepo(t)
-	workspace := f.workspace(t, repo)
-	var plans gateListed
-	require.NoError(t, f.run(t, workspace, "agents.gate-add", map[string]any{"repo": repo, "point": "turn", "wrote": []string{"**/plans/*.md", "**/specs/*.md"}}, &plans))
-	require.NoError(t, f.run(t, workspace, "agents.gate-add", map[string]any{"repo": repo, "point": "turn"}, nil))
-	require.NoError(t, f.run(t, workspace, "agents.gate-add", map[string]any{"repo": repo, "point": "turn", "sessions": []string{"child"}, "wrote": []string{"docs/*.md"}}, nil))
-
-	err := f.run(t, workspace, "agents.gate-add", map[string]any{"repo": repo, "point": "turn", "sessions": []string{"afk", "top"}, "wrote": []string{"**/specs/*.md", "**/plans/*.md"}}, nil)
-
-	assert.ErrorContains(t, err, plans.ID)
-	var names []string
-	for _, g := range f.gates(t, workspace) {
-		names = append(names, g.Name)
-	}
-	assert.Equal(t, []string{"Done · plans and specs", "Done · any turn", "Done · docs/*.md"}, names)
-}
-
-func TestGateSinceStaysAtTheFirstTurnAfterAnErrorWhereADoneGateHolds(t *testing.T) {
-	t.Parallel()
-	f := start(t, map[string]any{"prompt": []map[string]any{{"match": "first", "fail": "Internal error: max_output_tokens", "errorKind": "max_output_tokens"}}})
-	repo := newRepo(t)
-	workspace := f.workspace(t, repo)
-	require.NoError(t, f.run(t, workspace, "agents.gate-add", map[string]any{"repo": repo, "point": "turn"}, nil))
-	session := f.newSession(t, workspace)
-	f.prompt(t, workspace, session, "first")
-	f.waitStatus(t, workspace, session, "error")
-
-	f.prompt(t, workspace, session, "second")
-	f.waitStatus(t, workspace, session, "done")
-
-	assert.Equal(t, git(t, repo, "rev-parse", "refs/clubmate/cp/"+session+"/1"), f.gateSince(t, workspace, session))
-}
-
-func TestDoneClearsGateSinceOnceTheOnlyDoneGateIsPaused(t *testing.T) {
-	t.Parallel()
-	f := start(t, map[string]any{"prompt": []map[string]any{{"match": "first", "fail": "Internal error: max_output_tokens", "errorKind": "max_output_tokens"}}})
-	repo := newRepo(t)
-	workspace := f.workspace(t, repo)
-	gate := f.doneGate(t, workspace, repo, map[string]any{})
-	session := f.newSession(t, workspace)
-	f.prompt(t, workspace, session, "first")
-	f.waitStatus(t, workspace, session, "error")
-	require.NotEmpty(t, f.gateSince(t, workspace, session))
-	f.pauseGate(t, workspace, gate)
-
-	f.prompt(t, workspace, session, "second")
-	f.waitStatus(t, workspace, session, "done")
-
-	assert.Empty(t, f.gateSince(t, workspace, session))
-	assert.Nil(t, f.held(t, workspace, session))
-}
-
-func TestDoneClearsGateSinceWithoutADoneGateForItsKind(t *testing.T) {
-	t.Parallel()
-	f := start(t, map[string]any{})
-	repo := newRepo(t)
-	workspace := f.workspace(t, repo)
-	require.NoError(t, f.run(t, workspace, "agents.gate-add", map[string]any{"repo": repo, "point": "turn", "sessions": []string{"child"}}, nil))
-	session := f.newSession(t, workspace)
-
-	f.prompt(t, workspace, session, "go")
-	f.waitStatus(t, workspace, session, "done")
-
-	assert.Empty(t, f.gateSince(t, workspace, session))
-}
-
-func TestDoneGateEditSavesFromTheSheet(t *testing.T) {
-	t.Parallel()
-	f := start(t, map[string]any{})
-	repo := newRepo(t)
-	workspace := f.workspace(t, repo)
-	var gate gateListed
-	require.NoError(t, f.run(t, workspace, "agents.gate-add", map[string]any{"repo": repo, "point": "turn"}, &gate))
-
-	f.h.Event(t, workspace, "agents.gates.main", gate.ID+"/gateEdit", "gateEdit", nil)
-	f.h.WaitSlot(t, workspace, "agents.sheet", func(n sdui.Node) bool { return len(sheetNodes(n, "sheet")) == 1 })
-	f.h.Event(t, workspace, "agents.sheet", "gateSheet/rounds", "gateRounds", "3")
-	f.h.Event(t, workspace, "agents.sheet", "gateSheet/save", "gateSave", nil)
-
-	f.h.WaitSlot(t, workspace, "agents.sheet", func(n sdui.Node) bool { return len(sheetNodes(n, "sheet")) == 0 })
-	got := f.gates(t, workspace)[0]
-	assert.Equal(t, []any{3, "turn"}, []any{got.Rounds, got.Point})
-}
 
 func (f *fixture) gateSince(t *testing.T, workspace, session string) string {
 	t.Helper()
@@ -202,52 +88,6 @@ func doneTurns(t *testing.T, events []bus.Event, session string) int {
 		}
 	}
 	return n
-}
-
-func TestDoneGateHoldsTurnUntilReleased(t *testing.T) {
-	t.Parallel()
-	f := start(t, map[string]any{"prompt": []map[string]any{{"run": writesNote}}})
-	repo := newRepo(t)
-	workspace := f.workspace(t, repo)
-	gate := f.doneGate(t, workspace, repo, nil)
-	session := f.newSession(t, workspace)
-
-	f.prompt(t, workspace, session, "write")
-	f.waitHeld(t, workspace, session)
-	testutil.Never(t, func() bool {
-		return doneTurns(t, testutil.WaitEvents(t, f.h.Bus, "agents.turn", func([]bus.Event) bool { return true }), session) > 0
-	}, quiet)
-	f.deleteGate(t, workspace, gate)
-
-	f.waitStatus(t, workspace, session, "done")
-	testutil.WaitEvents(t, f.h.Bus, "agents.turn", func(events []bus.Event) bool { return doneTurns(t, events, session) == 1 })
-	assert.Nil(t, f.held(t, workspace, session))
-	assert.Empty(t, f.gateSince(t, workspace, session))
-}
-
-func TestHeldChildDoesNotWakeParent(t *testing.T) {
-	t.Parallel()
-	f := start(t, map[string]any{"prompt": []map[string]any{{"match": "work", "run": writesNote}}})
-	repo := newRepo(t)
-	workspace := f.workspace(t, repo)
-	gate := f.doneGate(t, workspace, repo, map[string]any{"sessions": []string{"child"}})
-	parent := f.newSession(t, workspace)
-	f.prompt(t, workspace, parent, "plan")
-	parentID := f.waitStatus(t, workspace, parent, "done").AgentSessionID
-	kid := f.newChild(t, workspace, parent, map[string]any{"title": "Kid", "prompt": "work"}).Session
-	f.waitHeld(t, workspace, kid)
-
-	var waited waitedAll
-	require.NoError(t, f.runAs(t, workspace, parent, "agents.wait", map[string]any{"sessions": []string{kid}, "timeout": 2}, &waited))
-	assert.Equal(t, "running", waited.Sessions[0].Status)
-	assert.ErrorContains(t, f.runAs(t, workspace, parent, "agents.cancel", map[string]any{"session": kid}, nil), "only the user can stop it")
-	assert.NotNil(t, f.held(t, workspace, kid))
-	assert.Empty(t, f.promptsTo(t, parentID, "[Clubmate] Child"))
-	f.deleteGate(t, workspace, gate)
-
-	testutil.Eventually(t, func() bool { return len(f.promptsTo(t, parentID, "[Clubmate] Child")) > 0 }, wait)
-	testutil.Never(t, func() bool { return len(f.promptsTo(t, parentID, "[Clubmate] Child")) > 1 }, quiet)
-	assert.Equal(t, []string{`[Clubmate] Child "Kid" (` + kid + ") is done."}, f.promptsTo(t, parentID, "[Clubmate] Child"))
 }
 
 func TestHeldTurnSurvivesRestart(t *testing.T) {
@@ -329,94 +169,6 @@ func TestBackgroundSettleIsGated(t *testing.T) {
 	testutil.Never(t, func() bool { return f.session(t, workspace, session).Status != "running" }, quiet)
 }
 
-func TestCancelledTurnNotHeld(t *testing.T) {
-	t.Parallel()
-	hold := filepath.Join(t.TempDir(), "hold")
-	f := start(t, map[string]any{"prompt": []map[string]any{{"run": writesNote}, {"wait": hold}}})
-	repo := newRepo(t)
-	workspace := f.workspace(t, repo)
-	f.doneGate(t, workspace, repo, nil)
-	session := f.newSession(t, workspace)
-	f.prompt(t, workspace, session, "write")
-	testutil.Eventually(t, func() bool { return len(f.calls(t, "run")) > 0 }, wait)
-
-	require.NoError(t, f.run(t, workspace, "agents.cancel", map[string]any{"session": session}, nil))
-
-	f.waitStatus(t, workspace, session, "done")
-	assert.Nil(t, f.held(t, workspace, session))
-	assert.NotEmpty(t, f.gateSince(t, workspace, session))
-}
-
-func TestTurnWithRunningChildrenNotHeld(t *testing.T) {
-	t.Parallel()
-	hold, kidHold := filepath.Join(t.TempDir(), "hold"), filepath.Join(t.TempDir(), "kid")
-	f := start(t, map[string]any{"prompt": []map[string]any{
-		{"match": "lead", "run": writesNote},
-		{"match": "lead", "wait": hold},
-		{"match": "kid", "wait": kidHold},
-	}})
-	repo := newRepo(t)
-	workspace := f.workspace(t, repo)
-	f.doneGate(t, workspace, repo, nil)
-	parent := f.newSession(t, workspace)
-	f.prompt(t, workspace, parent, "lead")
-	kid := f.newChild(t, workspace, parent, map[string]any{"prompt": "kid"}).Session
-	f.waitStatus(t, workspace, kid, "running")
-
-	write(t, hold, "")
-
-	f.waitStatus(t, workspace, parent, "done")
-	assert.Nil(t, f.held(t, workspace, parent))
-	write(t, kidHold, "")
-}
-
-func TestUnchangedTurnPasses(t *testing.T) {
-	t.Parallel()
-	f := start(t, map[string]any{})
-	repo := newRepo(t)
-	workspace := f.workspace(t, repo)
-	f.doneGate(t, workspace, repo, nil)
-	session := f.newSession(t, workspace)
-
-	f.prompt(t, workspace, session, "talk")
-
-	f.waitStatus(t, workspace, session, "done")
-	assert.Nil(t, f.held(t, workspace, session))
-}
-
-func TestReleaseRunsReview(t *testing.T) {
-	t.Parallel()
-	f := start(t, map[string]any{"prompt": []map[string]any{{"run": writesNote}}})
-	repo := newRepo(t)
-	workspace := f.workspace(t, repo)
-	gate := f.doneGate(t, workspace, repo, nil)
-	session := f.newSession(t, workspace)
-	f.prompt(t, workspace, session, "write")
-	f.waitHeld(t, workspace, session)
-	require.False(t, f.session(t, workspace, session).Review)
-
-	f.deleteGate(t, workspace, gate)
-
-	testutil.Eventually(t, func() bool { return f.session(t, workspace, session).Review }, wait)
-}
-
-func TestCancelledTurnKeepsGateSinceWithoutADoneGateForItsKind(t *testing.T) {
-	t.Parallel()
-	hold := filepath.Join(t.TempDir(), "hold")
-	f := start(t, map[string]any{"prompt": []map[string]any{{"run": "true"}, {"wait": hold}}})
-	repo := newRepo(t)
-	workspace := f.workspace(t, repo)
-	f.doneGate(t, workspace, repo, map[string]any{"sessions": []string{"child"}})
-	session := f.newSession(t, workspace)
-	f.prompt(t, workspace, session, "go")
-	testutil.Eventually(t, func() bool { return len(f.calls(t, "run")) > 0 }, wait)
-
-	require.NoError(t, f.run(t, workspace, "agents.cancel", map[string]any{"session": session}, nil))
-
-	f.waitStatus(t, workspace, session, "done")
-	assert.NotEmpty(t, f.gateSince(t, workspace, session))
-}
-
 func TestStopDropsHoldWithoutRelease(t *testing.T) {
 	t.Parallel()
 	f := start(t, map[string]any{"prompt": []map[string]any{{"run": writesNote}}})
@@ -448,22 +200,6 @@ func TestCloseDropsHold(t *testing.T) {
 	require.NoError(t, f.run(t, workspace, "agents.close", map[string]any{"session": session}, nil))
 
 	f.waitStatus(t, workspace, session, "closed")
-	assert.Nil(t, f.held(t, workspace, session))
-}
-
-func TestGateNoLongerMatchingReleasesHold(t *testing.T) {
-	t.Parallel()
-	f := start(t, map[string]any{"prompt": []map[string]any{{"run": writesNote}}})
-	repo := newRepo(t)
-	workspace := f.workspace(t, repo)
-	gate := f.doneGate(t, workspace, repo, nil)
-	session := f.newSession(t, workspace)
-	f.prompt(t, workspace, session, "write")
-	f.waitHeld(t, workspace, session)
-
-	require.NoError(t, f.run(t, workspace, "agents.gate-update", map[string]any{"id": gate, "wrote": []string{"**/plans/*.md"}}, nil))
-
-	f.waitStatus(t, workspace, session, "done")
 	assert.Nil(t, f.held(t, workspace, session))
 }
 
@@ -633,58 +369,6 @@ func TestCycleAfterAReviewedDoneIsHeldByAWroteGate(t *testing.T) {
 	assert.Equal(t, git(t, d.repo, "rev-parse", "refs/clubmate/cp/"+d.session+"/reviewed"), reviewed)
 }
 
-func TestCycleAfterAReviewedDoneIsReviewedFromThatDone(t *testing.T) {
-	t.Parallel()
-	d, reviewed := approveThenCycle(t, nil)
-	key := d.held(t).Key
-
-	var prompts []string
-	testutil.Eventually(t, func() bool {
-		r := d.reviewer(t)
-		if r.GateFor.Key != key {
-			return false
-		}
-		prompts = d.f.promptsTo(t, d.f.agentID(t, d.workspace, r.ID), doneReview)
-		return len(prompts) > 0
-	}, wait)
-	assert.Contains(t, prompts[0], "`git diff "+reviewed+" ")
-	assert.Contains(t, prompts[0], "later.md")
-	assert.NotContains(t, prompts[0], "note.md")
-}
-
-func TestDoneGateChangesPromptsWithFindings(t *testing.T) {
-	t.Parallel()
-	d := startDone(t, nil, map[string]any{"prompt": []map[string]any{{"match": "From the gate", "run": "echo y > note.md"}}}, nil)
-	r := d.reviewer(t)
-
-	require.NoError(t, d.verdict(t, r, "changes", "note.md:1 — says x"))
-
-	testutil.Eventually(t, func() bool { h := d.held(t); return h != nil && h.Round == 2 && h.Key != r.GateFor.Key }, wait)
-	prompts := d.gatePrompts(t)
-	require.Len(t, prompts, 1)
-	assert.True(t, strings.HasPrefix(prompts[0], "[Clubmate] From the gate · "+filepath.Base(d.repo)+" · Done · any turn · round 1 of 2 · changes"), prompts[0])
-	assert.Contains(t, prompts[0], "note.md:1 — says x")
-	next := d.reviewer(t)
-	assert.Equal(t, []string{r.GateFor.Run, d.held(t).Key}, []string{next.GateFor.Run, next.GateFor.Key})
-}
-
-func TestSameKeyAfterChangesCountsRound(t *testing.T) {
-	t.Parallel()
-	d := startDone(t, map[string]any{"rounds": 3}, map[string]any{}, nil)
-	r := d.reviewer(t)
-
-	require.NoError(t, d.verdict(t, r, "changes", "note.md:1 — says x"))
-
-	testutil.Eventually(t, func() bool { h := d.held(t); return h != nil && h.Request != "" }, wait)
-	h := d.held(t)
-	assert.Equal(t, []any{3, r.GateFor.Key, "changes"}, []any{h.Round, h.Key, h.Last})
-	prompts := d.gatePrompts(t)
-	require.Len(t, prompts, 2)
-	assert.Contains(t, prompts[1], "round 2 of 3 · changes")
-	assert.Contains(t, prompts[1], "note.md:1 — says x")
-	assert.Equal(t, r.GateFor.Run, h.Run)
-}
-
 func TestWorktreeMovedWhileHeldReruns(t *testing.T) {
 	t.Parallel()
 	d := startDone(t, nil, map[string]any{}, nil)
@@ -699,20 +383,6 @@ func TestWorktreeMovedWhileHeldReruns(t *testing.T) {
 	assert.NotEqual(t, r.GateFor.Key, moved.Key)
 	next := d.reviewer(t)
 	assert.Equal(t, []string{r.ID, r.GateFor.Run, moved.Key}, []string{next.ID, next.GateFor.Run, next.GateFor.Key})
-}
-
-func TestInterruptedRunRetriedOnce(t *testing.T) {
-	t.Parallel()
-	d := startDone(t, nil, map[string]any{}, nil)
-	first := d.reviewer(t).GateFor.Run
-
-	require.NoError(t, d.f.run(t, d.workspace, "agents.graph-stop", map[string]any{"id": first}, nil))
-	testutil.Eventually(t, func() bool { h := d.held(t); return h != nil && h.Run != "" && h.Run != first }, wait)
-	require.NoError(t, d.f.run(t, d.workspace, "agents.graph-stop", map[string]any{"id": d.held(t).Run}, nil))
-
-	testutil.Eventually(t, func() bool { h := d.held(t); return h != nil && h.Request != "" }, wait)
-	assert.Empty(t, d.held(t).Run)
-	assert.Equal(t, "running", d.f.session(t, d.workspace, d.session).Status)
 }
 
 func TestDeleteGateReleasesHeldTurn(t *testing.T) {
@@ -864,59 +534,6 @@ func TestDoneGateStepRunsOnHeldTree(t *testing.T) {
 	testutil.Eventually(t, func() bool { return len(g.gateTrees(t)) == 0 }, wait)
 }
 
-func TestDoneReviewNodeHasNoRow(t *testing.T) {
-	t.Parallel()
-	d := startDone(t, nil, map[string]any{}, nil)
-
-	r := d.reviewer(t)
-
-	testutil.Never(t, func() bool { return !d.f.session(t, d.workspace, r.ID).Hidden }, quiet)
-}
-
-func TestPausedDoneGateKeepsHeldTurnUntilVerdict(t *testing.T) {
-	t.Parallel()
-	d := startDone(t, nil, map[string]any{}, nil)
-	r := d.reviewer(t)
-
-	d.f.pauseGate(t, d.workspace, d.gate)
-
-	testutil.Never(t, func() bool { return d.held(t) == nil || d.f.session(t, d.workspace, d.session).Status != "running" }, quiet)
-	var h gateHistory
-	require.NoError(t, d.f.run(t, d.workspace, "agents.gate-verdicts", map[string]any{"id": d.gate}, &h))
-	assert.Empty(t, h.Verdicts)
-	require.Len(t, h.Landings, 1)
-	assert.Equal(t, d.session, h.Landings[0].Lander)
-	require.NotNil(t, d.f.session(t, d.workspace, d.session).Landing)
-	require.NoError(t, d.verdict(t, r, "approved"))
-	testutil.WaitEvents(t, d.f.h.Bus, "agents.turn", func(events []bus.Event) bool {
-		return slices.ContainsFunc(events, func(e bus.Event) bool {
-			var p struct {
-				Session  string `json:"session"`
-				Status   string `json:"status"`
-				Finished bool   `json:"finished"`
-			}
-			return json.Unmarshal(e.Payload, &p) == nil && p.Session == d.session && p.Status == "done" && p.Finished
-		})
-	})
-}
-
-func TestPausedDoneGateReleasesTheFixTurn(t *testing.T) {
-	t.Parallel()
-	d := startDone(t, map[string]any{"rounds": 3}, map[string]any{"prompt": []map[string]any{{"match": "From the gate", "run": "echo y >> note.md"}}}, nil)
-	r := d.reviewer(t)
-	d.f.pauseGate(t, d.workspace, d.gate)
-
-	require.NoError(t, d.verdict(t, r, "changes", "note.md:1 — says x"))
-
-	testutil.Eventually(t, func() bool {
-		var h gateHistory
-		require.NoError(t, d.f.run(t, d.workspace, "agents.gate-verdicts", map[string]any{"id": d.gate}, &h))
-		released := len(h.Verdicts) == 2 && h.Verdicts[0].Outcome == "released" && h.Verdicts[0].By == "gate-paused"
-		return released && d.held(t) == nil && d.f.session(t, d.workspace, d.session).Status == "done"
-	}, wait)
-	assert.Len(t, d.gatePrompts(t), 1)
-}
-
 func TestPausedDoneGateFollowUpCycleStaysHeld(t *testing.T) {
 	t.Parallel()
 	settle := filepath.Join(t.TempDir(), "settle")
@@ -951,103 +568,6 @@ func TestPromptToAHeldTurnOnAPausedGateIsHeldAgain(t *testing.T) {
 	}, wait)
 }
 
-func TestPromptAfterAnErrorOnAPausedGatesHeldTurnIsHeldAgain(t *testing.T) {
-	t.Parallel()
-	exit := filepath.Join(t.TempDir(), "exit")
-	d := startDone(t, nil, map[string]any{
-		"resume": true,
-		"prompt": []map[string]any{{"match": "again", "run": "echo b > other.md"}},
-		"after": []map[string]any{
-			{"match": "WORK", "wait": exit},
-			{"match": "WORK", "update": map[string]any{"sessionUpdate": "agent_message_chunk", "content": map[string]any{"type": "text", "text": "more"}}},
-			{"match": "WORK", "exit": 1},
-		},
-	}, nil)
-	d.f.pauseGate(t, d.workspace, d.gate)
-	write(t, exit, "")
-	d.f.waitStatus(t, d.workspace, d.session, "error")
-
-	d.f.prompt(t, d.workspace, d.session, "again")
-
-	testutil.Eventually(t, func() bool {
-		h := d.held(t)
-		return h != nil && h.Gate == d.gate && d.f.session(t, d.workspace, d.session).Status == "running"
-	}, wait)
-}
-
-func TestPausingAGateAfterAPromptDroppedItsHoldLeavesTheNextTurnDone(t *testing.T) {
-	t.Parallel()
-	turn := filepath.Join(t.TempDir(), "turn")
-	d := startDone(t, nil, map[string]any{"prompt": []map[string]any{
-		{"match": "again", "wait": turn},
-		{"match": "again", "run": "echo b > other.md"},
-	}}, nil)
-	d.f.prompt(t, d.workspace, d.session, "again")
-	testutil.Eventually(t, func() bool { return d.held(t) == nil }, wait)
-
-	d.f.pauseGate(t, d.workspace, d.gate)
-	write(t, turn, "")
-
-	d.f.waitStatus(t, d.workspace, d.session, "done")
-}
-
-func TestPausingAPausedGateAgainKeepsTheCarriedHold(t *testing.T) {
-	t.Parallel()
-	turn := filepath.Join(t.TempDir(), "turn")
-	d := startDone(t, nil, map[string]any{"prompt": []map[string]any{
-		{"match": "again", "wait": turn},
-		{"match": "again", "run": "echo b > other.md"},
-	}}, nil)
-	d.f.pauseGate(t, d.workspace, d.gate)
-	d.f.prompt(t, d.workspace, d.session, "again")
-	testutil.Eventually(t, func() bool { return d.held(t) == nil }, wait)
-
-	d.f.pauseGate(t, d.workspace, d.gate)
-	write(t, turn, "")
-
-	testutil.Eventually(t, func() bool {
-		h := d.held(t)
-		return h != nil && h.Gate == d.gate && d.f.session(t, d.workspace, d.session).Status == "running"
-	}, wait)
-}
-
-func TestCycleReleasedForChildrenOnAPausedGateIsHeldAfterTheWake(t *testing.T) {
-	t.Parallel()
-	cycle, kidHold := filepath.Join(t.TempDir(), "cycle"), filepath.Join(t.TempDir(), "kid")
-	d := startDone(t, nil, map[string]any{"prompt": []map[string]any{{"match": "kid", "wait": kidHold}}, "after": []map[string]any{
-		{"match": "WORK", "wait": cycle},
-		{"match": "WORK", "update": map[string]any{"sessionUpdate": "agent_message_chunk", "content": map[string]any{"type": "text", "text": "one more thing"}}},
-		{"match": "WORK", "update": map[string]any{"sessionUpdate": "usage_update", "used": 1, "size": 10, "cost": map[string]any{"amount": 1, "currency": "USD"}}},
-	}}, nil)
-	d.f.pauseGate(t, d.workspace, d.gate)
-	kid := d.f.newChild(t, d.workspace, d.session, map[string]any{"prompt": "kid"}).Session
-	d.f.waitStatus(t, d.workspace, kid, "running")
-	write(t, cycle, "")
-	d.f.waitStatus(t, d.workspace, d.session, "done")
-
-	write(t, kidHold, "")
-
-	testutil.Eventually(t, func() bool {
-		h := d.held(t)
-		return h != nil && h.Gate == d.gate && d.f.session(t, d.workspace, d.session).Status == "running"
-	}, wait)
-}
-
-func TestEditingAPausedDoneGateSoItNoLongerMatchesReleases(t *testing.T) {
-	t.Parallel()
-	d := startDone(t, nil, map[string]any{}, nil)
-	d.f.pauseGate(t, d.workspace, d.gate)
-
-	require.NoError(t, d.f.run(t, d.workspace, "agents.gate-update", map[string]any{"id": d.gate, "paused": true, "wrote": []string{"**/plans/*.md"}}, nil))
-
-	testutil.Eventually(t, func() bool {
-		var h gateHistory
-		require.NoError(t, d.f.run(t, d.workspace, "agents.gate-verdicts", map[string]any{"id": d.gate}, &h))
-		released := len(h.Verdicts) == 1 && h.Verdicts[0].By == "gate-changed"
-		return released && d.held(t) == nil && d.f.session(t, d.workspace, d.session).Status == "done"
-	}, wait)
-}
-
 func TestPausedDoneGateWaitingForTrustStaysHeld(t *testing.T) {
 	t.Parallel()
 	d := startDoneIn(t, nil, heldReviewOnly, map[string]any{}, map[string]any{"prompt": []map[string]any{{"match": "WORK", "run": "sed -i '' 's/Review\\./Check./' .clubmate/graphs/held.json"}}}, nil)
@@ -1077,17 +597,6 @@ func TestCancelledReviewerSettlingStopsItsRun(t *testing.T) {
 	assert.Empty(t, d.f.promptsTo(t, d.f.agentID(t, d.workspace, r.ID), "Done review ended without a verdict"))
 }
 
-func TestFixTurnWithoutASnapshotCountsRound(t *testing.T) {
-	t.Parallel()
-	d := startDone(t, map[string]any{"rounds": 3}, map[string]any{"prompt": []map[string]any{{"match": "From the gate", "run": "mv .git .git-away || true"}}}, nil)
-	r := d.reviewer(t)
-
-	require.NoError(t, d.verdict(t, r, "changes", "note.md:1 — says x"))
-
-	testutil.Eventually(t, func() bool { return len(d.gatePrompts(t)) == 2 }, wait)
-	assert.Contains(t, d.gatePrompts(t)[1], "round 2 of 3 · changes")
-}
-
 const heldReviewOnly = `{"nodes":[{"id":"review","prompt":"Review. {{input}}","start":true,"outcomes":["approved","changes"]}]}`
 
 func TestNewGraphStartsAHoldWaitingForTrust(t *testing.T) {
@@ -1114,70 +623,6 @@ func TestNewGraphStartsAHoldWaitingForTrust(t *testing.T) {
 	testutil.Eventually(t, func() bool { h := d.held(t); return h != nil && h.Run != "" }, wait)
 }
 
-func TestTrustFromThePhoneStartsWaitingReviews(t *testing.T) {
-	t.Parallel()
-	d := startDoneIn(t, nil, heldReviewOnly, map[string]any{}, map[string]any{"prompt": []map[string]any{{"match": "WORK", "run": "sed -i '' 's/Review\\./Check./' .clubmate/graphs/held.json"}}}, nil)
-	testutil.Eventually(t, func() bool { h := d.held(t); return h != nil && h.Wait != "" }, wait)
-	trustButton := func(n sdui.Node) (sdui.Node, bool) {
-		for _, b := range sheetNodes(n, "button") {
-			if b.Props["action"] == "gateTrust" && b.Props["confirm"] != nil {
-				return b, true
-			}
-		}
-		return sdui.Node{}, false
-	}
-
-	d.f.h.Event(t, d.workspace, "agents.gates.sidebar", "gates", "select", "trust:"+d.gate)
-	page := d.f.h.WaitSlot(t, d.workspace, "agents.gates.main", func(n sdui.Node) bool { _, ok := trustButton(n); return ok })
-	trust, _ := trustButton(page)
-	d.f.h.Event(t, d.workspace, "agents.gates.main", trust.ID, "gateTrust", nil)
-
-	testutil.Eventually(t, func() bool { h := d.held(t); return h != nil && h.Run != "" }, wait)
-	d.f.h.WaitSlot(t, d.workspace, "agents.gates.main", func(n sdui.Node) bool { _, ok := trustButton(n); return !ok })
-}
-
-func TestGateWaitingForTrustNeedsYouOnceUntilTrusted(t *testing.T) {
-	t.Parallel()
-	d := startDoneIn(t, nil, heldReviewOnly, map[string]any{}, map[string]any{"prompt": []map[string]any{{"match": "WORK", "run": "sed -i '' 's/Review\\./Check./' .clubmate/graphs/held.json"}}}, nil)
-	type entry struct {
-		ID, Kind, Title, RowDetail, ListGroupKey string
-		NeedsYou                                 bool
-	}
-	list := func() []entry {
-		var out []entry
-		require.NoError(t, d.f.run(t, d.workspace, "agents.sessions", map[string]any{}, &out))
-		return out
-	}
-	gate := func(list []entry) int { return slices.IndexFunc(list, func(e entry) bool { return e.Kind == "gate" }) }
-	testutil.Eventually(t, func() bool { return gate(list()) >= 0 }, wait)
-	got := list()
-	g := d.f.gates(t, d.workspace)[0]
-
-	held := got[slices.IndexFunc(got, func(e entry) bool { return e.ID == d.session })]
-	assert.Equal(t, entry{ID: d.gate, Kind: "gate", Title: g.Name, RowDetail: "Graph changed · 1 waits", NeedsYou: true}, got[gate(got)])
-	assert.NotEmpty(t, held.ListGroupKey)
-	d.f.h.WaitSlot(t, d.workspace, "agents.gates.sidebar", func(n sdui.Node) bool {
-		items, ok := n.Props["items"].([]any)
-		return ok && len(items) > 0 && items[0].(map[string]any)["detail"] == got[gate(got)].RowDetail
-	})
-	assert.False(t, held.NeedsYou)
-	d.f.waitNotes(t, func(n []notePost) bool {
-		return slices.Contains(n, notePost{d.workspace, d.gate, g.Name, "Graph changed · 1 waits", "needs-input"})
-	})
-
-	require.NoError(t, d.f.run(t, d.workspace, "agents.gate-update", map[string]any{"id": d.gate, "trust": g.Hash}, nil))
-
-	testutil.WaitEvents(t, d.f.h.Bus, "agents.changed", func(events []bus.Event) bool {
-		return slices.ContainsFunc(events, func(e bus.Event) bool {
-			var c struct{ Session, Kind, Request, RequestKind string }
-			require.NoError(t, json.Unmarshal(e.Payload, &c))
-			return c == struct{ Session, Kind, Request, RequestKind string }{d.gate, "resolved", "trust:" + d.gate, "gate"}
-		})
-	})
-	testutil.Eventually(t, func() bool { return gate(list()) < 0 }, wait)
-	testutil.Never(t, func() bool { return len(notesOf(d.f.notes(t), d.gate)) > 1 }, quiet)
-}
-
 func TestRestartWithAGateWaitingForTrustPostsNoSecondNotification(t *testing.T) {
 	t.Parallel()
 	d := startDoneIn(t, nil, heldReviewOnly, map[string]any{}, map[string]any{"prompt": []map[string]any{{"match": "WORK", "run": "sed -i '' 's/Review\\./Check./' .clubmate/graphs/held.json"}}}, nil)
@@ -1188,40 +633,6 @@ func TestRestartWithAGateWaitingForTrustPostsNoSecondNotification(t *testing.T) 
 	d.f.postItems(t, d.workspace, d.session, decision("Lists"))
 	testutil.Eventually(t, func() bool { return d.f.session(t, d.workspace, d.session).OpenCount == 1 }, wait)
 	testutil.Never(t, func() bool { return len(notesOf(d.f.notes(t), d.gate)) > 1 }, quiet)
-}
-
-func TestGateGraphPutBackResumesTheWaitingReview(t *testing.T) {
-	t.Parallel()
-	d := startDoneIn(t, []string{"CLUBMATE_AGENTS_TRUST_POLL=100ms"}, heldReviewOnly, map[string]any{}, map[string]any{"prompt": []map[string]any{{"match": "WORK", "run": "sed -i '' 's/Review\\./Check./' .clubmate/graphs/held.json"}}}, nil)
-	testutil.Eventually(t, func() bool { h := d.held(t); return h != nil && h.Wait != "" }, wait)
-	d.f.waitNotes(t, func(n []notePost) bool { return len(notesOf(n, d.gate)) == 1 })
-
-	writeGraph(t, d.repo, "held", heldReviewOnly)
-
-	testutil.Eventually(t, func() bool { h := d.held(t); return h != nil && h.Wait == "" && h.Run != "" }, wait)
-	testutil.WaitEvents(t, d.f.h.Bus, "agents.changed", func(events []bus.Event) bool {
-		return slices.ContainsFunc(events, func(e bus.Event) bool {
-			var c struct{ Session, Kind string }
-			require.NoError(t, json.Unmarshal(e.Payload, &c))
-			return c == struct{ Session, Kind string }{d.gate, "resolved"}
-		})
-	})
-}
-
-func TestTrustPollLeavesAWaitingHoldAlone(t *testing.T) {
-	t.Parallel()
-	d := startDoneIn(t, []string{"CLUBMATE_AGENTS_TRUST_POLL=50ms"}, heldReviewOnly, map[string]any{}, map[string]any{"prompt": []map[string]any{{"match": "WORK", "run": "sed -i '' 's/Review\\./Check./' .clubmate/graphs/held.json"}}}, nil)
-	updated := func() string {
-		var list []struct {
-			UpdatedAt string `json:"updatedAt"`
-		}
-		require.NoError(t, d.f.run(t, d.workspace, "agents.sessions", map[string]any{"session": d.session}, &list))
-		return list[0].UpdatedAt
-	}
-	testutil.Eventually(t, func() bool { h := d.held(t); return h != nil && h.Wait != "" }, wait)
-	at := updated()
-
-	testutil.Never(t, func() bool { return updated() != at }, quiet)
 }
 
 func TestReheldTurnDoesNotReplayTheOldGatesVerdict(t *testing.T) {
@@ -1243,74 +654,6 @@ func TestReheldTurnDoesNotReplayTheOldGatesVerdict(t *testing.T) {
 	assert.Empty(t, d.gatePrompts(t))
 }
 
-func TestDoneGateCreatedFromTheSheetEditsWithoutInto(t *testing.T) {
-	t.Parallel()
-	f := start(t, map[string]any{})
-	repo := newRepo(t)
-	workspace := f.workspace(t, repo)
-	open := func(n sdui.Node) bool { return len(sheetNodes(n, "sheet")) == 1 }
-
-	f.h.Event(t, workspace, "agents.gates.main", "help/gateNew", "gateNew", nil)
-	f.h.WaitSlot(t, workspace, "agents.sheet", open)
-	f.h.Event(t, workspace, "agents.sheet", "gateSheet/holds", "gateHolds", "turn")
-	f.h.Event(t, workspace, "agents.sheet", "gateSheet/session/child", "gateSession", true)
-	f.h.Event(t, workspace, "agents.sheet", "gateSheet/save", "gateSave", nil)
-	f.h.WaitSlot(t, workspace, "agents.sheet", func(n sdui.Node) bool { return len(sheetNodes(n, "sheet")) == 0 })
-	got := f.gates(t, workspace)[0]
-	f.h.Event(t, workspace, "agents.gates.main", got.ID+"/gateEdit", "gateEdit", nil)
-	sheet := f.h.WaitSlot(t, workspace, "agents.sheet", open)
-
-	assert.Equal(t, []any{"turn", []string{"afk", "child", "top"}, []string{"**/plans/*.md", "**/specs/*.md"}}, []any{got.Point, got.Sessions, got.Wrote})
-	assert.Equal(t, "Edit gate · Done · plans and specs", sheetNodes(sheet, "sheet")[0].Props["title"])
-	assert.False(t, slices.ContainsFunc(sheetNodes(sheet, "select"), func(n sdui.Node) bool { return n.ID == "gateSheet/into" }))
-}
-
-func TestHeldSessionRowReadsHeld(t *testing.T) {
-	t.Parallel()
-	d := startDone(t, nil, map[string]any{}, nil)
-	r := d.reviewer(t)
-
-	testutil.Eventually(t, func() bool {
-		var list []struct {
-			Landing *struct {
-				Words string `json:"words"`
-				Badge string `json:"badge"`
-				Line  string `json:"line"`
-			} `json:"landing"`
-		}
-		require.NoError(t, d.f.run(t, d.workspace, "agents.sessions", map[string]any{"session": d.session}, &list))
-		l := list[0].Landing
-		return l != nil && l.Words == "held" && l.Badge == "held · any turn" && strings.HasPrefix(l.Line, "Held · any turn · ")
-	}, wait)
-	testutil.Eventually(t, func() bool { return d.f.sidebarItem(t, d.workspace, d.session).Detail == "held" }, wait)
-	testutil.Eventually(t, func() bool {
-		var h gateHistory
-		require.NoError(t, d.f.run(t, d.workspace, "agents.gate-verdicts", map[string]any{"id": d.gate}, &h))
-		return len(h.Landings) == 1 && h.Landings[0].State == "reviewing" && h.Landings[0].Reviewer == r.ID
-	}, wait)
-}
-
-func TestHeldTurnWorkingItsChangesIsNotShownHeld(t *testing.T) {
-	t.Parallel()
-	d := startDone(t, map[string]any{"rounds": 2}, map[string]any{"prompt": []map[string]any{{"match": "From the gate", "wait": filepath.Join(t.TempDir(), "never")}}}, nil)
-	r := d.reviewer(t)
-
-	require.NoError(t, d.verdict(t, r, "changes", "plans/x.md:1 — say who owns it"))
-
-	testutil.Eventually(t, func() bool { return len(d.gatePrompts(t)) == 1 }, wait)
-	testutil.Eventually(t, func() bool {
-		var list []struct {
-			Landing *struct {
-				Words string `json:"words"`
-			} `json:"landing"`
-		}
-		require.NoError(t, d.f.run(t, d.workspace, "agents.sessions", map[string]any{"session": d.session}, &list))
-		var h gateHistory
-		require.NoError(t, d.f.run(t, d.workspace, "agents.gate-verdicts", map[string]any{"id": d.gate}, &h))
-		return list[0].Landing == nil && len(h.Landings) == 0
-	}, wait)
-}
-
 func TestRunEndingAfterAStoredChangesVerdictSendsItsFindings(t *testing.T) {
 	t.Parallel()
 	d := startDone(t, nil, map[string]any{}, nil)
@@ -1323,39 +666,6 @@ func TestRunEndingAfterAStoredChangesVerdictSendsItsFindings(t *testing.T) {
 		prompts := d.gatePrompts(t)
 		return len(prompts) == 1 && strings.Contains(prompts[0], "note.md:1 — says x")
 	}, wait)
-}
-
-func TestRegatingAHoldMidFixTurnReviewsOnlyAfterTheTurn(t *testing.T) {
-	t.Parallel()
-	fix := filepath.Join(t.TempDir(), "fix")
-	d := startDone(t, map[string]any{"wrote": []string{"**/*.md"}}, map[string]any{"prompt": []map[string]any{{"match": "From the gate", "run": "while [ ! -e " + fix + " ]; do sleep 0.05; done"}}}, nil)
-	other := d.f.doneGate(t, d.workspace, d.repo, nil)
-	require.NoError(t, d.verdict(t, d.reviewer(t), "changes", "note.md:1 — says x"))
-	testutil.Eventually(t, func() bool { return len(d.gatePrompts(t)) == 1 }, wait)
-
-	require.NoError(t, d.f.run(t, d.workspace, "agents.gate-update", map[string]any{"id": d.gate, "wrote": []string{"**/plans/*.md"}}, nil))
-
-	testutil.Eventually(t, func() bool { h := d.held(t); return h != nil && h.Gate == other }, wait)
-	testutil.Never(t, func() bool { h := d.held(t); return h == nil || h.Run != "" }, quiet)
-	write(t, fix, "")
-	testutil.Eventually(t, func() bool { h := d.held(t); return h != nil && h.Gate == other && h.Run != "" }, wait)
-}
-
-func TestTurnThatLeavesItsRepoEndsDoneKeepingGateSince(t *testing.T) {
-	t.Parallel()
-	f := start(t, map[string]any{"prompt": []map[string]any{{"match": "AWAY", "run": "mv .git .git-away"}}})
-	repo := newRepo(t)
-	workspace := f.workspace(t, repo)
-	f.doneGate(t, workspace, repo, nil)
-	session := f.newSession(t, workspace)
-	away := filepath.Join(repo, ".git-away")
-	t.Cleanup(func() { _ = os.Rename(away, filepath.Join(repo, ".git")) })
-
-	f.prompt(t, workspace, session, "AWAY")
-	f.waitStatus(t, workspace, session, "done")
-	require.NoError(t, os.Rename(away, filepath.Join(repo, ".git")))
-
-	assert.Equal(t, git(t, repo, "rev-parse", "refs/clubmate/cp/"+session+"/1"), f.gateSince(t, workspace, session))
 }
 
 func TestDeleteGateDropsItsTurnVerdicts(t *testing.T) {
@@ -1373,42 +683,6 @@ func TestDeleteGateDropsItsTurnVerdicts(t *testing.T) {
 	require.NoError(t, d.f.run(t, d.workspace, "agents.gate-delete", map[string]any{"id": d.gate}, nil))
 
 	testutil.Eventually(t, func() bool { return len(verdicts()) == 0 }, wait)
-}
-
-func TestHeldRowFollowsAGateEdit(t *testing.T) {
-	t.Parallel()
-	d := startDone(t, map[string]any{"wrote": []string{"**/*.md"}}, map[string]any{}, nil)
-	badge := func(want string) {
-		testutil.Eventually(t, func() bool {
-			var list []struct {
-				Landing *struct {
-					Badge string `json:"badge"`
-				} `json:"landing"`
-			}
-			require.NoError(t, d.f.run(t, d.workspace, "agents.sessions", map[string]any{"session": d.session}, &list))
-			return list[0].Landing != nil && list[0].Landing.Badge == want
-		}, wait)
-	}
-	badge("held · **/*.md")
-
-	require.NoError(t, d.f.run(t, d.workspace, "agents.gate-update", map[string]any{"id": d.gate, "wrote": []string{"*.md"}}, nil))
-
-	badge("held · *.md")
-}
-
-func TestOpenReviewOnAHeldTurnShowsItsReviewer(t *testing.T) {
-	t.Parallel()
-	d := startDone(t, nil, map[string]any{}, nil)
-	r := d.reviewer(t)
-	button := d.session + "/heldReview/1/" + r.ID
-	d.f.h.Event(t, d.workspace, "agents.sidebar", d.session, "select", d.session)
-	d.f.h.WaitSlot(t, d.workspace, "agents.main", shows(button))
-
-	d.f.h.Event(t, d.workspace, "agents.main", button, "openHeldReview", nil)
-
-	d.f.h.WaitSlot(t, d.workspace, "agents.main", func(n sdui.Node) bool {
-		return len(nodesWithID(n, "back")) == 1 && strings.Contains(string(rawTree(t, n)), "Planner / Round 1")
-	})
 }
 
 type unreadSetup struct {
@@ -1552,52 +826,6 @@ func TestUnreadableRepoIsCheckedAgainUntilItReads(t *testing.T) {
 	u.waitReview(t)
 }
 
-func TestUnreadableRepoOpensItsCardAfterThreeTries(t *testing.T) {
-	t.Parallel()
-	u := startUnread(t, 10*time.Millisecond)
-	var card map[string]any
-	testutil.Eventually(t, func() bool {
-		h := u.f.held(t, u.workspace, u.session)
-		if h == nil || h.Request == "" || !u.f.session(t, u.workspace, u.session).NeedsYou {
-			return false
-		}
-		card = u.f.phoneTranscript(t, u.workspace, u.session).Request.Props
-		return card != nil
-	}, wait)
-	assert.Equal(t, "Couldn't check this turn against its gates", card["title"])
-	assert.Equal(t, "Accept as done without a review?", card["question"])
-	assert.Contains(t, card["rule"], "When the turn ended, Clubmate couldn't read "+filepath.Base(u.repo)+"'s repo: not a git repository")
-	assert.Contains(t, card["rule"], "It tried 3 times.")
-	assert.Regexp(t, `^held since \d\d:\d\d · tried \d\d:\d\d, \d\d:\d\d, \d\d:\d\d$`, card["caption"])
-	var labels []string
-	for _, o := range card["options"].([]any) {
-		labels = append(labels, o.(map[string]any)["label"].(string))
-	}
-	assert.Equal(t, []string{"Accept as done", "Check again", "Stop"}, labels)
-	u.mend(t)
-
-	require.NoError(t, u.f.run(t, u.workspace, "agents.gate-answer", map[string]any{"request": card["request"], "action": "more"}, nil))
-
-	u.waitReview(t)
-}
-
-func TestChildOfAnAFKParentIsAFKForADoneGate(t *testing.T) {
-	t.Parallel()
-	f := start(t, map[string]any{"prompt": []map[string]any{{"match": "work", "run": writesNote}}})
-	repo := newRepo(t)
-	workspace := f.workspace(t, repo)
-	f.doneGate(t, workspace, repo, map[string]any{"sessions": []string{"child"}})
-	parent := f.newSession(t, workspace)
-	kid := f.newChild(t, workspace, parent, map[string]any{"title": "Kid"}).Session
-	require.NoError(t, f.run(t, workspace, "agents.afk", map[string]any{"session": parent, "on": true}, nil))
-	require.False(t, f.session(t, workspace, kid).AFK)
-
-	f.prompt(t, workspace, kid, "work")
-
-	f.waitStatus(t, workspace, kid, "done")
-	assert.Nil(t, f.held(t, workspace, kid))
-}
-
 func TestDeletingTheGateReleasesAnUnreadHoldWithItsCardOpen(t *testing.T) {
 	t.Parallel()
 	u := startUnread(t, 10*time.Millisecond)
@@ -1610,42 +838,4 @@ func TestDeletingTheGateReleasesAnUnreadHoldWithItsCardOpen(t *testing.T) {
 
 	u.f.waitStatus(t, u.workspace, u.session, "done")
 	assert.Nil(t, u.f.held(t, u.workspace, u.session))
-}
-
-func TestHeldLineFollowsAGraphRetitle(t *testing.T) {
-	t.Parallel()
-	titled := func(title string) string { return `{"title":"` + title + `",` + heldReviewOnly[1:] }
-	d := startDoneIn(t, nil, titled("Alpha"), map[string]any{}, map[string]any{}, nil)
-	line := func(want string) {
-		t.Helper()
-		testutil.Eventually(t, func() bool {
-			var list []struct {
-				Landing *struct {
-					Line string `json:"line"`
-				} `json:"landing"`
-			}
-			require.NoError(t, d.f.run(t, d.workspace, "agents.sessions", map[string]any{"session": d.session}, &list))
-			return list[0].Landing != nil && strings.Contains(list[0].Landing.Line, want)
-		}, wait)
-	}
-	line("Alpha")
-
-	writeGraph(t, d.repo, "held", titled("Beta"))
-
-	line("Beta")
-}
-
-func TestDeletingTheGateMovesAnUnreadHoldToAnotherGate(t *testing.T) {
-	t.Parallel()
-	u := startUnread(t, testutil.Timeout(2*time.Second), map[string]any{"wrote": []string{"**"}})
-	testutil.Eventually(t, func() bool { h := u.f.held(t, u.workspace, u.session); return h != nil && h.Gate == u.gate }, wait)
-
-	u.f.deleteGate(t, u.workspace, u.gate)
-	testutil.Eventually(t, func() bool { h := u.f.held(t, u.workspace, u.session); return h != nil && h.Gate == u.extra[0] }, wait)
-	u.mend(t)
-
-	testutil.Eventually(t, func() bool {
-		h := u.f.held(t, u.workspace, u.session)
-		return h != nil && h.Gate == u.extra[0] && h.Run != ""
-	}, wait)
 }

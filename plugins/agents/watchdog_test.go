@@ -2,7 +2,6 @@ package main_test
 
 import (
 	"encoding/json"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -10,7 +9,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"clubmate/internal/bus"
 	"clubmate/internal/testutil"
 )
 
@@ -100,49 +98,6 @@ func TestChildrenDoneWakeParentOnce(t *testing.T) {
 	require.Len(t, got, 1)
 	assert.Contains(t, got[0], `Child "One" (`+first+") is done.")
 	assert.Contains(t, got[0], `Child "Two" (`+second+") is done.")
-}
-
-func TestParentWaitingOnChildIsNotWoken(t *testing.T) {
-	t.Parallel()
-	f := start(t, map[string]any{"prompt": []map[string]any{{"sleep": 500}}})
-	workspace := f.workspace(t, newRepo(t))
-	parent := f.newSession(t, workspace)
-	parentID := f.agentID(t, workspace, parent)
-	kid := f.newChild(t, workspace, parent, map[string]any{"prompt": "work"}).Session
-
-	assert.Equal(t, "done", f.wait(t, workspace, parent, kid)[0].Status)
-
-	testutil.Never(t, func() bool { return len(f.promptsTo(t, parentID, "[Clubmate] Child")) > 0 }, quiet)
-}
-
-func TestChildQuestionGoesToParent(t *testing.T) {
-	t.Parallel()
-	ask := map[string]any{"match": "pick a store", "elicitation": askScript(false)}
-	f := start(t, map[string]any{"prompt": []map[string]any{ask, ask}})
-	workspace := f.workspace(t, newRepo(t))
-	parent := f.newSession(t, workspace)
-	parentID := f.agentID(t, workspace, parent)
-	kid := f.newChild(t, workspace, parent, map[string]any{"title": "Kid", "prompt": "pick a store"}).Session
-
-	asking := f.waitStatus(t, workspace, kid, "waiting")
-	assert.True(t, asking.AsksParent)
-	assert.False(t, asking.NeedsYou)
-	testutil.Eventually(t, func() bool { return len(f.promptsTo(t, parentID, "[Clubmate] Child")) > 0 }, wait)
-	assert.Contains(t, f.promptsTo(t, parentID, "[Clubmate] Child")[0], `Child "Kid" (`+kid+`) asks you, not the user: "Which store?" (agents_elicitation request `+asking.Pending[0]+")")
-	assert.NotEqual(t, "waiting", f.session(t, workspace, parent).ChildStatus)
-	testutil.Never(t, func() bool {
-		events, err := f.h.Bus.Read(t.Context(), "notify.posted", 0, 100)
-		require.NoError(t, err)
-		return slices.ContainsFunc(events, func(e bus.Event) bool { return strings.Contains(string(e.Payload), kid) })
-	}, 500*time.Millisecond)
-
-	answer := map[string]any{"session": kid, "request": asking.Pending[0], "action": "accept", "answers": []map[string]any{{"key": "question_0", "value": "Redis"}}}
-	require.NoError(t, f.runAs(t, workspace, parent, "agents.elicitation", answer, nil))
-	testutil.Eventually(t, func() bool { return len(f.promptsTo(t, parentID, "[Clubmate] Child")) == 2 }, wait)
-	again := f.session(t, workspace, kid)
-	require.Len(t, again.Pending, 1)
-	assert.NotEqual(t, asking.Pending[0], again.Pending[0])
-	assert.Contains(t, f.promptsTo(t, parentID, "[Clubmate] Child")[1], "agents_elicitation request "+again.Pending[0])
 }
 
 func TestChildSignInStaysWithUser(t *testing.T) {

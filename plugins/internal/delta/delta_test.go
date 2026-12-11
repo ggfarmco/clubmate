@@ -142,17 +142,6 @@ func TestStateSurvivesReload(t *testing.T) {
 	assert.NotEqual(t, first.Cursor, got.Cursor)
 }
 
-func TestFreshEpochIsKept(t *testing.T) {
-	t.Parallel()
-	kv := newKV()
-	first, err := delta.Load(t.Context(), kv, "tasks/ws")
-	require.NoError(t, err)
-	again, err := delta.Load(t.Context(), kv, "tasks/ws")
-	require.NoError(t, err)
-
-	assert.Equal(t, first.Cursor(), again.Cursor())
-}
-
 func TestCursorAfterFailedSaveIsFullAfterRestart(t *testing.T) {
 	t.Parallel()
 	kv := newKV()

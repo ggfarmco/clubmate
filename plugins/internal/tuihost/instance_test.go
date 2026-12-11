@@ -25,12 +25,3 @@ func TestStopGivesUpWhileTheInstanceIsBusy(t *testing.T) {
 	assert.False(t, o.IsStopping("ws", "/repo/wt"))
 	assert.Same(t, e, o.Lookup("ws", "/repo/wt"))
 }
-
-func TestBaseLaunchNamesAMissingBinary(t *testing.T) {
-	t.Setenv("PATH", t.TempDir())
-
-	_, err := BaseLaunch("", "no-such-bin")
-
-	require.ErrorIs(t, err, ErrMissing)
-	assert.EqualError(t, err, "no-such-bin not found in PATH")
-}

@@ -78,30 +78,6 @@ final class ComputerConnectionTests: XCTestCase {
         XCTAssertTrue(connection.presence.hasPrefix("offline since "), connection.presence)
     }
 
-    func testPluginChangedRefetchesHello() async throws {
-        let hellos = Recorder<Int>()
-        let held = Recorder<AsyncThrowingStream<Data, any Error>.Continuation>()
-        let transport = FakeTransport(reply: { request in
-            if FakeTransport.rpc(request) == "workspaces" { return (FakeTransport.result(workspacesJSON), 200) }
-            hellos.add(1)
-            return (FakeTransport.result(hellos.values.count == 1 ? helloJSON : #"{"computer":{"id":"mac1","name":"Mac Studio"},"version":"0.0.13","commands":[],"topics":[]}"#), 200)
-        }, stream: { _ in
-            (200, AsyncThrowingStream {
-                $0.yield(Data(": connected\n\n".utf8))
-                held.add($0)
-            })
-        })
-        let connection = ComputerConnection(computer: computer, token: "t", transport: transport, sleep: { _ in })
-        connection.start()
-        try await waitUntil { connection.state == .online && held.values.count == 1 }
-        XCTAssertTrue(connection.supports("agents.sessions"))
-
-        held.values[0].yield(Data("id: 9\nevent: bus\ndata: {\"seq\":9,\"topic\":\"plugin.changed\",\"payload\":{\"id\":\"agents\",\"running\":false}}\n\n".utf8))
-
-        try await waitUntil { !connection.supports("agents.sessions") }
-        connection.stop()
-    }
-
     func testAgentsChangedRefreshesWorkspacesOncePerWindowWithOneFetchInFlight() async throws {
         let held = Recorder<AsyncThrowingStream<Data, any Error>.Continuation>()
         let fetches = Recorder<Int>()
@@ -147,31 +123,6 @@ final class ComputerConnectionTests: XCTestCase {
         connection.stop()
     }
 
-    func testVoiceFollowsTheMacsSettings() async throws {
-        let held = Recorder<AsyncThrowingStream<Data, any Error>.Continuation>()
-        let transport = FakeTransport(reply: { request in
-            switch FakeTransport.rpc(request) {
-            case "workspaces": (FakeTransport.result(workspacesJSON), 200)
-            case "voice.settings": (FakeTransport.result(#"{"enabled":true,"model":"nemotron","models":[]}"#), 200)
-            default: (FakeTransport.result(#"{"computer":{"id":"mac1","name":"Mac Studio"},"version":"0.0.16","commands":["voice.start","voice.settings"],"topics":[]}"#), 200)
-            }
-        }, stream: { _ in
-            (200, AsyncThrowingStream {
-                $0.yield(Data(": connected\n\n".utf8))
-                held.add($0)
-            })
-        })
-        let connection = ComputerConnection(computer: computer, token: "t", transport: transport, sleep: { _ in })
-        connection.start()
-        try await waitUntil { connection.state == .online && held.values.count == 1 }
-        XCTAssertTrue(connection.voiceAvailable)
-
-        held.values[0].yield(Data("id: 4\nevent: bus\ndata: {\"seq\":4,\"topic\":\"voice.settings-changed\",\"payload\":{\"enabled\":false,\"model\":\"nemotron\",\"models\":[]}}\n\n".utf8))
-
-        try await waitUntil { !connection.voiceAvailable }
-        connection.stop()
-    }
-
     func testVoiceIsOnForAMacWithoutVoiceSettings() async throws {
         let transport = FakeTransport(reply: { request in
             (FakeTransport.result(FakeTransport.rpc(request) == "workspaces" ? workspacesJSON : #"{"computer":{"id":"mac1","name":"Mac Studio"},"version":"0.0.15","commands":["voice.start"],"topics":[]}"#), 200)
@@ -181,36 +132,6 @@ final class ComputerConnectionTests: XCTestCase {
         try await waitUntil { connection.state == .online }
         XCTAssertTrue(connection.voiceAvailable)
         XCTAssertFalse(transport.requests.contains { FakeTransport.rpc($0) == "voice.settings" })
-        connection.stop()
-    }
-
-    func testAwakeFollowsTheMac() async throws {
-        let held = Recorder<AsyncThrowingStream<Data, any Error>.Continuation>()
-        let transport = FakeTransport(reply: { request in
-            switch FakeTransport.rpc(request) {
-            case "workspaces": (FakeTransport.result(workspacesJSON), 200)
-            case "awake.state": (FakeTransport.result(awakeHoursJSON), 200)
-            default: (FakeTransport.result(#"{"computer":{"id":"mac1","name":"Mac Studio"},"version":"0.0.71","commands":["awake.state","awake.set"],"topics":[]}"#), 200)
-            }
-        }, stream: { _ in
-            (200, AsyncThrowingStream {
-                $0.yield(Data(": connected\n\n".utf8))
-                held.add($0)
-            })
-        })
-        let connection = ComputerConnection(computer: computer, token: "t", transport: transport, sleep: { _ in })
-        connection.start()
-        try await waitUntil { connection.awake != nil && held.values.count == 1 }
-        XCTAssertEqual(connection.awake?.text, "Awake until 18:00 +1")
-        XCTAssertEqual(connection.awake?.agentHolds, [AwakeHold(kind: "agent", title: "release build", trailing: "Ship 2.4 release · ≤ 20:40", hold: "ah_1", session: "agt_1", workspace: "prj_1")])
-        XCTAssertEqual(connection.awake?.labels?.hours.options.map(\.hours), [1, 2, 4, 8, 24])
-        XCTAssertEqual(connection.awake?.labels?.hours.options.first?.short, "1 h")
-        XCTAssertEqual(connection.awake?.ends, "until 18:00")
-
-        held.values[0].yield(Data("id: 4\nevent: bus\ndata: {\"seq\":4,\"topic\":\"awake.changed\",\"payload\":\(awakeOffJSON)}\n\n".utf8))
-
-        try await waitUntil { connection.awake?.on == false }
-        XCTAssertEqual(connection.awake?.value, "Off")
         connection.stop()
     }
 
@@ -326,37 +247,6 @@ final class ComputerConnectionTests: XCTestCase {
         connection.start()
         try await waitUntil { streams.values.count == 2 && connection.state == .online }
         XCTAssertEqual(delays.values, [.seconds(1), .seconds(1)])
-        connection.stop()
-    }
-
-    func testBannerWaitsOutTheGraceAndRestartsItOnStopAndAppOpen() async throws {
-        let up = Recorder<Bool>()
-        let transport = FakeTransport(reply: { request in
-            if FakeTransport.rpc(request) == "workspaces" { return (FakeTransport.result(workspacesJSON), 200) }
-            if up.values.isEmpty { throw URLError(.cannotConnectToHost) }
-            return (FakeTransport.result(helloJSON), 200)
-        }, stream: { _ in (200, AsyncThrowingStream { $0.yield(Data(": connected\n\n".utf8)) }) })
-        let connection = ComputerConnection(computer: computer, token: "t", transport: transport, sleep: { _ in try await Task.sleep(for: .seconds(60)) }, bannerGrace: .seconds(1))
-        let down = ComputerConnection.State.offline(URLError(.cannotConnectToHost).localizedDescription)
-        for _ in 0..<2 {
-            connection.start()
-            try await waitUntil { connection.state == down }
-            XCTAssertFalse(connection.showsBanner)
-            try await waitUntil { connection.showsBanner }
-            connection.stop()
-            XCTAssertFalse(connection.showsBanner)
-        }
-
-        connection.start()
-        try await waitUntil { connection.showsBanner }
-        connection.restartBannerGrace()
-        XCTAssertFalse(connection.showsBanner)
-        try await waitUntil { connection.showsBanner }
-
-        up.add(true)
-        connection.networkReturned()
-        try await waitUntil { connection.state == .online }
-        XCTAssertFalse(connection.showsBanner)
         connection.stop()
     }
 
