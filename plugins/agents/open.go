@@ -28,11 +28,9 @@ const (
 	itemBacklog  = "backlog"
 	itemHanded   = "handed"
 
-	maxOpenDecisions = 3
-	maxOpenOffers    = 4
-	maxHeaderRunes   = 12
-	minOptions       = 2
-	maxOptions       = 4
+	maxHeaderRunes = 12
+	minOptions     = 2
+	maxOptions     = 4
 
 	handedFormat = "[Clubmate] Child %q (%s) left open items:\n%s\nThey never reach the user. Answer the child with agents_prompt, or carry them into your own agents_open_items."
 	convertText  = "[Clubmate] Your last message may have left a decision or an offer in prose. Post what is still open with agents_open_items, each with the sentence it quotes from that message."
@@ -41,7 +39,7 @@ const (
 var (
 	errOpenOwn      = errors.New("an agent posts open items for its own session only")
 	errNoAgentOwner = errors.New("open items need an agent session of Clubmate")
-	errNoItems      = errors.New("items is empty")
+	errNoItems      = errors.New("items and withdraw are both empty")
 	errNotOpen      = errors.New("not an open item of this session")
 	errNotDecision  = errors.New("not a decision of this session")
 	errNotOffer     = errors.New("not an offer of this session")
@@ -77,8 +75,9 @@ type openOption struct {
 }
 
 type openItemsArgs struct {
-	Session string      `json:"session"`
-	Items   []itemInput `json:"items"`
+	Session  string      `json:"session"`
+	Items    []itemInput `json:"items"`
+	Withdraw []string    `json:"withdraw"`
 }
 
 type itemInput struct {
@@ -94,9 +93,15 @@ type itemInput struct {
 }
 
 type openItemsResult struct {
-	Items    []string `json:"items,omitempty"`
-	Overflow []int    `json:"overflow,omitempty"`
-	Handed   bool     `json:"handed,omitempty"`
+	Items  []string  `json:"items,omitempty"`
+	Open   []openRef `json:"open"`
+	Handed bool      `json:"handed,omitempty"`
+}
+
+type openRef struct {
+	ID   string `json:"id"`
+	Kind string `json:"kind"`
+	Text string `json:"text"`
 }
 
 type openAnswerArgs struct {
@@ -144,6 +149,9 @@ func (a *app) openItemsCommand(ctx context.Context, cmd pluginsdk.CommandRun, ar
 	if err != nil {
 		return nil, err
 	}
+	if len(args.Items) == 0 && len(args.Withdraw) == 0 {
+		return nil, errNoItems
+	}
 	items, err := parseItems(args.Items)
 	if err != nil {
 		return nil, err
@@ -154,27 +162,21 @@ func (a *app) openItemsCommand(ctx context.Context, cmd pluginsdk.CommandRun, ar
 	if rec.closed() {
 		return nil, errClosed
 	}
-	if parent := a.openParent(rec); parent != "" {
+	if err := s.withdrawOpen(args.Withdraw); err != nil {
+		return nil, err
+	}
+	if parent := a.openParent(rec); parent != "" && len(items) > 0 {
 		if a.prompt(rec.Workspace, promptArgs{Session: parent, Text: handedText(rec, items)}) == nil {
-			return openItemsResult{Items: s.postOpen(items, nil, itemHanded), Handed: true}, nil
+			return openItemsResult{Items: s.postOpen(items, itemHanded), Open: s.openRefs(), Handed: true}, nil
 		}
 	}
 	items, unheard := s.dropUnheard(items)
-	if len(items) == 0 {
-		return openItemsResult{Items: unheard}, nil
+	ids := unheard
+	if len(items) > 0 {
+		ids = append(ids, s.postOpen(items, itemOpen)...)
 	}
-	kept, extra := s.fitOpen(items)
-	overflow := make([]int, 0, len(extra))
-	for _, item := range extra {
-		id, err := a.fileItem(ctx, rec, item)
-		if err != nil {
-			return nil, fmt.Errorf("file open item %q in the backlog: %w", item.title(), err)
-		}
-		overflow = append(overflow, id)
-	}
-	ids := s.postOpen(kept, overflow, itemOpen)
 	a.notes.persist(ctx, s)
-	return openItemsResult{Items: append(unheard, ids...), Overflow: overflow}, nil
+	return openItemsResult{Items: ids, Open: s.openRefs()}, nil
 }
 
 func (a *app) openAnswerCommand(ctx context.Context, cmd pluginsdk.CommandRun, args openAnswerArgs) (any, error) {
@@ -353,9 +355,6 @@ func (a *app) answerClosed(ctx context.Context, s *session, picks openPicks, not
 }
 
 func parseItems(inputs []itemInput) ([]openItem, error) {
-	if len(inputs) == 0 {
-		return nil, errNoItems
-	}
 	items := make([]openItem, 0, len(inputs))
 	for i, in := range inputs {
 		item, err := in.item()
@@ -431,6 +430,13 @@ func (it openItem) handedLine() string {
 
 func (it openItem) sameAs(other openItem) bool {
 	return it.Kind == other.Kind && strings.EqualFold(it.Label, other.Label) && strings.EqualFold(it.Question, other.Question)
+}
+
+func (it openItem) ref() openRef {
+	if it.Kind == itemOffer {
+		return openRef{ID: it.ID, Kind: it.Kind, Text: it.Label}
+	}
+	return openRef{ID: it.ID, Kind: it.Kind, Text: it.Header + ": " + it.Question}
 }
 
 func (it openItem) title() string {

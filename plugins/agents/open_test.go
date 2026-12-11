@@ -26,9 +26,12 @@ type openItem struct {
 }
 
 type openPosted struct {
-	Items    []string `json:"items"`
-	Overflow []int    `json:"overflow"`
-	Handed   bool     `json:"handed"`
+	Items []string `json:"items"`
+	Open  []struct {
+		ID   string `json:"id"`
+		Text string `json:"text"`
+	} `json:"open"`
+	Handed bool `json:"handed"`
 }
 
 var echoScript = map[string]any{"prompt": []map[string]any{{"echo": true}}}
@@ -145,26 +148,31 @@ func TestOnlyTheUserAnswersOpenItems(t *testing.T) {
 	assert.Equal(t, 2, f.session(t, workspace, session).OpenCount)
 }
 
-func TestItemsOverTheLimitGoToTheBacklog(t *testing.T) {
+func TestAgentWithdrawsStaleItemsAndTheCardHasNoLimit(t *testing.T) {
 	t.Parallel()
-	f := start(t, echoScript, backlogDir(t))
+	f := start(t, map[string]any{"resume": true, "prompt": []map[string]any{{"echo": true}}})
 	workspace := f.workspace(t, newRepo(t))
 	session := f.doneSession(t, workspace)
+	f.postItems(t, workspace, session, decision("a"), decision("b"), decision("c"), decision("d"), offer("e"), offer("f"), offer("g"), offer("h"), offer("i"))
+	require.Equal(t, 9, f.session(t, workspace, session).OpenCount)
 
-	posted := f.postItems(t, workspace, session, decision("a"), decision("b"), decision("c"), decision("d"), offer("e"), offer("f"), offer("g"), offer("h"), offer("i"))
+	var swapped openPosted
+	require.NoError(t, f.run(t, workspace, "agents.open-items", map[string]any{"session": session, "withdraw": []string{"oi-1", "oi-5"}, "items": []map[string]any{decision("j")}}, &swapped))
 
-	assert.Len(t, posted.Items, 7)
-	require.Len(t, posted.Overflow, 2)
-	assert.Equal(t, 7, f.session(t, workspace, session).OpenCount)
-	assert.Equal(t, posted.Overflow, f.openEntry(t, workspace, session).Overflow)
-	text := f.taskText(t, workspace, posted.Overflow[0])
-	assert.Contains(t, text, "todo\nWhich d?")
-	assert.Contains(t, text, "About d.")
-	assert.Contains(t, text, session)
+	assert.Equal(t, []string{"oi-10"}, swapped.Items)
+	require.Len(t, swapped.Open, 8)
+	assert.Equal(t, "oi-2", swapped.Open[0].ID)
+	assert.Equal(t, "j: Which j?", swapped.Open[7].Text)
+	assert.ErrorContains(t, f.run(t, workspace, "agents.open-items", map[string]any{"session": session, "withdraw": []string{"oi-1"}}, nil), "not an open item of this session: oi-1")
 
-	later := f.postItems(t, workspace, session, offer("j"))
-	assert.Empty(t, later.Items)
-	assert.Len(t, later.Overflow, 1)
+	f.restartPlugin(t, workspace)
+
+	restored := f.waitRecord(t, workspace, session, "listed after the restart", func(r record) bool { return r.ID != "" })
+	assert.Equal(t, 8, restored.OpenCount)
+	items := f.openEntry(t, workspace, session).Items
+	require.Len(t, items, 8)
+	assert.Equal(t, openItem{ID: "oi-2", Kind: "decision", State: "open", Number: 1, Question: "Which b?"}, items[0])
+	assert.Equal(t, "oi-6", items[3].ID)
 }
 
 func TestAnswerToARunningSessionIsQueuedNotSteered(t *testing.T) {

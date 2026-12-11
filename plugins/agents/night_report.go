@@ -129,7 +129,7 @@ func (a *app) reportNight(ctx context.Context, date, workspace string, host *ses
 		host.notice(nightTitle, date)
 		host.recordReport(text)
 		if items := reportItems(res); len(items) > 0 {
-			host.postOpen(items, nil, itemOpen)
+			host.postOpen(items, itemOpen)
 		}
 		note.Session = host.snapshot().ID
 	}
