@@ -9,71 +9,103 @@ A test earns its place when it names a failure that a user would suffer and that
 
 The audit only reports. It deletes nothing. Deletion is a later change that the user approves, one commit whose message names the last sha that still holds the removed tests, so a test can come back when a bug gets past the suite (`git grep -n <symbol> <sha> -- '*_test.go'`).
 
+The whole-repo audit of 11 Dec 2026 is in clubmate-notes `research/test-prune/` (one report per part, `triggers.md` is a short model). Read the part you touch before you audit it again.
+
 ## Tools
 
 | Tool | What it gives |
 |---|---|
-| `python3 -I .claude/skills/test-prune/failures.py --root .` | Each test that failed in a Claude Code session log of this repo, and why, from what happened between the fail and the next pass in the same session. `--json` adds each case (session, time, edited files). `--since 2026-11-01` limits the runs. About 15 s for all logs. |
-| `python3 -I .claude/skills/test-prune/subsumed.py ./plugins/<pkg>` | Per top-level Go test: its covered blocks, the blocks no other test covers (`unique_blocks`), its seconds, and the cheapest tests whose coverage holds all of its own (`subsumed_by`). A test that drives a plugin process through the harness has no in-process coverage: its row has `unique_blocks` null and a note. `--coverpkg ./...` counts blocks in other packages too. About 15 s for 30 tests. |
-| `go test -json -count=1 ./<pkg> \| jq -r 'select(.Action=="pass" and .Test and (.Test\|contains("/")\|not)) \| "\(.Elapsed)\t\(.Test)"' \| sort -rn` | The cost of each test. |
+| `python3 -I .claude/skills/test-prune/failures.py --root .` | Each test that failed in a Claude Code session log of this repo, and why, from what happened between the fail and the next pass in the same session; `median_s` is its median pass time in the logs. `--json` adds each case (session, time, edited files). `--times` lists the median pass time of every test seen in the logs: the only cost source for macui and the Swift UI tests when you may not run them. `--since 2026-11-01` limits the runs. Works from a worktree. About 15 s. |
+| `python3 -I .claude/skills/test-prune/subsumed.py ./plugins/<pkg>` | Per top-level Go test: covered blocks, blocks no other test covers (`unique_blocks`), `seconds` in one package run (`alone_s`: run alone, which pays the plugin build each time), and the cheapest tests whose coverage holds all of its own (`subsumed_by`). `--coverpkg ./...` counts blocks in other packages too; use it for base packages (`paths`, `rpc`) and when the logic lives in a shared package (`plugins/internal/tuihost`). |
+| `go test -json -count=1 ./<pkg>` | Cost per test. Read `-v` output when a test seems missing. |
 | Backlog tasks tagged `epic/flaky`, and `research/2026-11-14-ci-flakes.md` in clubmate-notes | CI flakes. |
+| `git log -S 'func TestX(' --format='%h %s'` | The commit that added a test: a `fix:` commit names the bug it guards. |
 
 `failures.py` kinds:
 
 | Kind | Between the fail and the next pass | What it says about the test |
 |---|---|---|
 | `caught` | only code edited, not the test | It caught a regression. Strong reason to keep. |
-| `flaky` | nothing edited | It fails without a cause. Fix it, or cut it if it has no other value. |
+| `flaky` | nothing edited | It failed without a visible cause. A harness test under load, a regenerated golden or an input changed in another worktree also look like this: read the cases with `--json` before you count it. |
 | `stale-build` | only `make app` or a build | Not the test's fault. |
+| `mass` | more than 10 tests failed in the same run | A build or setup break. Says nothing about the test. |
 | `expected` | the test file was edited before the fail | Test-first or an unfinished change. Says nothing. |
-| `test-followed` | only the test edited | The behaviour changed on purpose. A test that only does this is a cost. |
-| `mixed`, `unresolved` | both, a shell edit, or no pass in that session | Read the cases with `--json` before you count them. |
+| `test-followed` | only the test edited | The behaviour changed on purpose. |
+| `mixed`, `unresolved` | both, a shell edit, or no pass in that session | Weak. Read the cases before you use them. |
 
 ## Steps, for each package
 
-1. **Cost.** Count the tests and time them. Start with the packages that cost most.
+1. **Cost.** Count the tests and time them in one package run. Start with the packages that cost most. A package with more than about 150 tests is split by files between readers; one session does all the mutations.
 2. **History.** Run `failures.py` once for the repo. A test with `caught` cases stays unless a cheaper test now covers the same break.
-3. **Coverage.** Run `subsumed.py` for the package. A test with `unique_blocks` 0 and a `subsumed_by` list is a candidate, nothing more.
-4. **Value.** Read every test of the package against the rules below, not only the coverage candidates: coverage orders the reading, it does not choose what to read. A view or wording test often has many unique blocks.
-5. **Mutation.** For each candidate that guards behaviour, break the code it guards in one serious way (drop a condition, skip a call, return early), run the package, then restore the file and check `git diff` is empty. If only the candidate goes red, it is the only guard of that break: keep it when the rules say the failure matters. If a cheaper test also goes red, the candidate is redundant. Do mutations in your own worktree, never in a checkout another session uses.
-6. **Report.** One table per package: test, verdict (keep, cut, merge into, speed up), reason, evidence (failure kinds, unique blocks, seconds, mutation and which tests went red). Show it with `docs_present`.
+3. **Coverage.** Run `subsumed.py` for the package. A test with `unique_blocks` 0 and a `subsumed_by` list is a candidate, nothing more. A harness test has no in-process coverage (`unique_blocks` null). A harness test is any test that ends in `testutil.NewHarness` or `NewPluginHarness`, also through a `start*` helper, or that runs a binary from `testutil.BuildBinary`. In a package where most tests are harness tests, coverage gives nothing: read and mutate.
+4. **Value.** Read every test of the package against the rules below, not only the coverage candidates: coverage orders the reading, it does not choose what to read. A view or wording test often has many unique blocks. Check that the name says what the test asserts.
+5. **Mutation.** Every cut or merge for redundancy needs one: a reader's "a cheaper test covers it" was wrong in about one claim of five. Break the code the candidate guards in one serious way (drop a condition, skip a call, return early), then:
+   - Make sure it builds (`go vet ./<pkg>`): a mutation that leaves a name unused does not compile, and `go test -json` then shows no test, which reads like "nothing went red". Keep each name used (`_ = held`).
+   - Check that the line is on the candidate's path (a `panic("here")` on it turns the candidate red).
+   - Run the candidate and the tests that claim to cover it, alone, with `-run '^(TestA|TestB)$' -timeout 60s`. A hang counts as red and names its test only when the run is small.
+   - Restore the file at once and check that `git diff` is empty. Mutate only in your own worktree.
+
+   | Result | Meaning |
+   |---|---|
+   | only the candidate goes red | It is the only guard of that break: keep it when the rules say the failure matters. A merge keeps its asserts. |
+   | a cheaper kept test also goes red | The candidate is redundant for this break. Check that the cheaper test is kept in its own report. |
+   | nothing goes red | The candidate does not guard that code, or the code is dead or redundant. Find out which, and report a gap or dead code: a gap with a user-visible failure goes to the backlog. |
+
+6. **Report.** One table per package: test, verdict, reason, evidence (failure kinds, unique blocks, seconds, mutation and which tests went red). Verdicts: keep, keep and fix the flake, keep and speed up, cut, trim (say what goes), merge → <test>, move in-process (name the package it goes to). The totals line counts each verdict. Show the report with `docs_present`.
+
+A move adds a test: the old test goes only after the new one turns red on the same mutation. A cut that leaves the only `isdui.Validate` or `shortcuttest.RequireDeclared` call of a view moves that call to a kept test first.
 
 ## Keep: the failure matters
 
-- Lost or replayed work: plugin state that survives a plugin and a core restart (`CLAUDE.md` requires one such test).
-- Compatibility with a phone on an App Store build (`make store-contract`, `docs/remote.md` § Compatibility with store builds) and with files or peers an older build wrote.
-- A user-only check that refuses a call from an agent session, and any other crossed security boundary.
-- A field that the Go plugin decides for the clients (`needsYou`, counts, grouping): the rule lives in one place and the test with it.
+- Lost or replayed work: plugin state that survives a plugin and a core restart (`CLAUDE.md` requires one such test). This wins over a `test-followed` history.
+- Compatibility with peers that ship apart: a phone on an App Store build (`make store-contract`, `docs/remote.md` § Compatibility with store builds), the relay, a session host that outlives an app update, files an older build wrote. A decode test counts only when Go writes or checks its fixture, or the fixture is a stored older shape. Event-stream frames to the phone stay until fixtures cover them.
+- A user-only check that refuses a call from an agent session, and any other crossed security boundary. A refusal that depends on the caller route (cm, a plugin relay, `via: remote`) stays in the harness, because only the core sets the caller.
+- A security table where each row is a different bypass (URL guards, parsers of agent or network input, archive checks, abuse limits and slow readers on a public endpoint): keep every row.
+- A field that the Go plugin decides for the clients (`needsYou`, counts, grouping): the rule lives in one place and the test with it. Where a client still re-derives such a rule, its client test stays until the product sends the field: file that fix, and cut the test with it.
 - Races, hangs, leaks and process ownership: a test of overlap, cancel or restart often covers no unique line, yet it is the only guard of that behaviour.
-- Input, focus or a key that reaches the wrong place.
+- Input, focus, selection or a key that reaches the wrong place, also when only an SDUI prop carries it (`selected`, `anchor`, focus).
+- A default that changes behaviour or costs money (the working folder of a new session, a review that is off by default), not one that only changes a look.
+- Text that agents act on (gate findings, policy blocks, the handoff brief): keep that it reaches the session and `Contains` of the fact that matters; cut exact sentences.
 - The lint and guard tests: `tools/testlint`, `tools/colourlint`, `TestAllowListOnlyShrinks`, `TestInstructionsFitClaudeCodeCut`.
 - A shipped bug with a cause that is not obvious.
 
 ## Cut: the failure does not matter or another test shows it
 
-- Wording, labels, defaults, layout numbers, icons and empty-state looks.
-- That a command calls a fake; one case for each field, flag or option where one case proves the path.
-- Encode and decode by the same build.
+- Wording, labels, icons, tones, layout numbers and empty-state looks; also log lines, admin stats and advice text that nobody acts on.
+- In a view test (an SDUI tree from `mainView`, `sidebarView` and the like): button order, variants, tooltips, the shape of a drawn flow. Keep one test per view with `isdui.Validate` and `shortcuttest.RequireDeclared`, and the assertions of a rule the plugin decides. A golden tree (`TestLegacySlotsEqualThePreScreenTrees`, StoreContract) already holds every label.
+- That a command calls a fake; one case for each field, flag or option where one case proves the path; one catalog row per node enum where one row per check function proves the check.
+- Encode and decode by the same build, unless a peer on another version reads the bytes.
 - A feature combined with another feature when each is tested.
-- An assertion at a second layer that a cheaper layer already makes (a macui or XCTest case that re-checks what a Go plugin test checks).
-- A test that only ever failed as `test-followed`.
-- In a view test (an SDUI tree from `mainView`, `sidebarView` and the like): labels, icons, tones, variants, button order, tooltips, the shape of a drawn flow. Keep one test per view that runs `isdui.Validate` and `shortcuttest.RequireDeclared`, and the assertions of a rule the plugin decides (grouping, counts).
+- An assertion at a second layer that a cheaper layer already makes: a macui or XCUITest case that re-checks a Go plugin test or a ClubmateKit or CompanionKit test, a CLI or MCP test that re-checks an rpc refusal. Before you cut, check that the cheaper layer really has the test; if not, the verdict is "move in-process".
+- A test of a view or command that only test mode has (`testapp.twoSurfaces`, `ui present approval-paths`).
+- A test whose whole history is `test-followed` over several cases, when no keep rule applies.
 
-Speed up: a harness test (`testutil.NewPluginHarness`) that only checks argument validation or one refusal moves to an in-process test; keep one harness journey per plugin that runs the real flow end to end.
+`in.look(...)` in macui does nothing unless `MACUI_LOOK` is set: it is no assertion. `TestHelper*` functions and `TestMain` are not tests: leave them out of the counts. Benchmarks cost nothing in CI: cut only those of removed features.
 
-Merge before you cut: when two tests share a slow setup, one test that walks the whole flow costs less than both.
+## Speed up and merge
+
+- In a harness-heavy package, merges save more than cuts. One harness journey per area (create, remove, land …) with many asserts replaces several tests that share a slow setup. Do not mix restart steps and plain steps without a reason. In macui, tests with the same start (same seed, same first steps) join; `agent tell` gives a fresh card when the first test uses it up.
+- A harness test that only checks argument validation, one refusal that does not depend on the caller route, or a library through a plugin (search → `fileindex`) moves in-process, into the package where the logic lives.
+- A table test whose rows each start a harness moves in-process and keeps one harness row.
+- A test that waits out a product constant (a timeout in whole seconds, `persistEvery`, a frame interval, the notify rate limit) gets a seam: a package var or a Config field the test sets. An analyzer test runs one `analysistest.Run` for all its patterns.
 
 ## Swift and macui
 
-`subsumed.py` is for Go only. For `internal/macui` use `failures.py` and `go test -json` times; each macui test starts the app, so a step that starts where another test ends joins that test. For the Swift targets use `failures.py` (XCTest lines) and the durations in the `.xcresult`, then the same rules and mutations.
+- `subsumed.py` is for Go only. Cost: `failures.py --times`, `swift test` output for the SwiftPM packages, and `xcrun xcresulttool get test-results tests --path <nightly xcresult>` for the iPhone UI run.
+- About 60 ClubmateKit tests start a real core: keep one TestCore journey per store and run the rest on a fake client.
+- XCUITest: a look goes to the design check, not to a UI test. A UI test that repeats a CompanionKit unit test is cut unless it checks what only the real app shows (scroll position, focus, a stack across a relaunch). A test that every runner skips (iPad) is a gap to report, not a cost.
+- The sleep rules of `docs/testing.md` and `make lint-tests` cover Go only; report fixed sleeps in Swift tests and single reads after an action in macui.
 
 ## Mistakes
 
 | Belief | Fact |
 |---|---|
 | "Its coverage is a subset of another test, so it is redundant." | `TestParallelTriggerRunsOverlap` (`plugins/triggers`) has 0 unique blocks, but when `fire.go` ignores `Parallel` only it fails (a hang). Do the mutation. |
-| "The coverage candidates are the list." | On `plugins/triggers` the 8 lowest-coverage tests gave 3 cuts; reading all 33 gave 11 cuts, 5 trims and 5 merges or moves, mostly view and wording tests with many unique blocks. |
+| "The coverage candidates are the list." | On `plugins/triggers` the 8 lowest-coverage tests gave 3 cuts; reading all 33 gave 11 cuts, 5 trims and 5 merges or moves. |
+| "No test went red, so the candidate is redundant." | The mutation may not build, may be off the path, or the code may be dead. Check the build and the path first. |
+| "The other file keeps a copy of this test." | Readers of two files each cut "because the other keeps it". Check that the cover is kept. |
 | "It never failed, so it is useless." | Most guards never fire. Judge the failure it names. |
 | "It is the only test that catches this mutation, so keep it." | `TestNoTriggersShowGhostFlow` is the only guard of the empty-page ghost flag, but that is a look, not a failure a user suffers. The rules decide. |
-| "It is flaky, so delete it." | Flakiness is a bug in the test or the product (`docs/testing.md`). Cut it only when it has no value by the rules. |
+| "It is flaky, so delete it." | Flakiness is a bug in the test or the product (`docs/testing.md`). Cut it only when it has no value by the rules; else "keep and fix the flake". |
+| "`alone_s` is what the cut saves." | A test run alone pays the plugin build; in the package run it costs 3–10× less. Use `seconds`. |
 | "`grep -c -- '--- FAIL'` over the logs counts failures." | Each record and replay repeats the output. Use `failures.py`. |

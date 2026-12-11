@@ -43,6 +43,8 @@ def main():
         sys.exit(r.stderr)
     pkg_dir = run(["go", "list", "-f", "{{.Dir}}", args.pkg]).stdout.strip()
     cover, cost, status = {}, {}, {}
+    whole = run([binary, "-test.count=1", "-test.timeout=" + args.timeout, "-test.v"], cwd=pkg_dir).stdout
+    shared = {t: float(x) for t, x in re.findall(r"^--- PASS: (Test\w+) \(([\d.]+)s\)", whole, re.M)}
     for t in top_tests(binary, pkg_dir):
         prof = os.path.join(work, t + ".out")
         r = run([binary, "-test.run", "^" + t + "$", "-test.count=1", "-test.timeout=" + args.timeout,
@@ -56,13 +58,14 @@ def main():
         if status[t] != "PASS":
             continue
         if not c:
-            rows.append({"test": t, "seconds": cost[t], "blocks": 0, "unique_blocks": None, "subsumed_by": [], "note": "no in-process coverage: it drives a plugin process or another package"})
+            rows.append({"test": t, "seconds": shared.get(t, cost[t]), "alone_s": cost[t], "blocks": 0, "unique_blocks": None, "subsumed_by": [], "note": "no in-process coverage: it drives a plugin process or another package"})
             continue
         supers = [u for u, d in cover.items() if u != t and status[u] == "PASS" and c <= d and (len(d) > len(c) or u < t)]
         others = set().union(*(d for u, d in cover.items() if u != t and status[u] == "PASS"))
         rows.append({
             "test": t,
-            "seconds": cost[t],
+            "seconds": shared.get(t, cost[t]),
+            "alone_s": cost[t],
             "blocks": len(c),
             "unique_blocks": len(c - others),
             "subsumed_by": sorted(supers, key=lambda u: cost[u])[:3],
