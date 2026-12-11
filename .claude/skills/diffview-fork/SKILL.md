@@ -1,6 +1,6 @@
 ---
 name: diffview-fork
-description: Use when a task touches diffview in Clubmate's nvim — the fork 0xnorimori/diffview.nvim (sibling checkout ../diffview.nvim), the review panel in the Code section, nrev review comments, the host API require("diffview.clubmate") that plugins/editor-nvim drives, ,dv ,dm ,dM keys, or bumping the diffview pin in scripts/nvim-distro.lock — or when asked what diffview can do.
+description: Use when a task touches diffview in Clubmate's nvim — the fork 0xnorimori/diffview.nvim (sibling checkout ../diffview.nvim), the review panel on the Neovim screen, nrev review comments, the host API require("diffview.clubmate") that plugins/editor-nvim drives, ,dv ,dm ,dM keys, or bumping the diffview pin in scripts/nvim-distro.lock — or when asked what diffview can do.
 ---
 
 # diffview fork
