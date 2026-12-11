@@ -239,7 +239,7 @@ public final class CompanionModel {
 
     public func waitingCount(computer: String, workspace: String, excluding session: String? = nil) -> Int {
         guard let store = agentsStore(computer: computer, workspace: workspace), store.fetched else { return 0 }
-        return WorkspaceActivity(store.sessions.filter { $0.id != session }).waiting
+        return store.sessions.count { $0.id != session && $0.needsYou }
     }
 
     public func backlog(computer: String, workspace: String, settled: Bool = true) -> BacklogStore? {
