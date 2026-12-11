@@ -1,8 +1,17 @@
 import AppKit
 import SwiftUI
 
+struct FullScreenSidebar {
+    let shown: Bool
+    let toggle: () -> Void
+}
+
 struct FullScreenLights: NSViewRepresentable {
     let tint: Color
+    var sidebar: FullScreenSidebar?
+
+    @Environment(AppModel.self) private var app
+    @Environment(\.theme) private var theme
 
     func makeNSView(context: Context) -> FullScreenLightsView {
         FullScreenLightsView()
@@ -10,6 +19,9 @@ struct FullScreenLights: NSViewRepresentable {
 
     func updateNSView(_ view: FullScreenLightsView, context: Context) {
         view.tint = NSColor(tint).withAlphaComponent(PaneGlass.tint)
+        view.button = sidebar.map { sidebar in
+            AnyView(SidebarButton(id: "fullscreen.sidebar", shown: sidebar.shown, action: sidebar.toggle).environment(app).environment(\.theme, theme))
+        }
     }
 }
 
@@ -18,11 +30,26 @@ final class FullScreenLightsView: NSView {
         didSet { capsule?.tintColor = tint }
     }
 
+    var button: AnyView? {
+        didSet {
+            if let button {
+                if let host = buttonHost { host.rootView = button } else { buttonHost = NSHostingView(rootView: button) }
+            } else {
+                buttonHost?.removeFromSuperview()
+                buttonHost = nil
+            }
+            if updates != nil { sync() }
+        }
+    }
+
     private var capsule: NSGlassEffectView?
+    private var buttonHost: NSHostingView<AnyView>?
     private var updates: NSObjectProtocol?
 
     private static let height: CGFloat = 30
     private static let padding: CGFloat = 9
+    private static let buttonGap: CGFloat = 8
+    private static let buttonTrail: CGFloat = 4
 
     isolated deinit {
         if let updates { NotificationCenter.default.removeObserver(updates) }
@@ -69,6 +96,7 @@ final class FullScreenLightsView: NSView {
             updates = nil
             capsule?.removeFromSuperview()
             capsule = nil
+            buttonHost?.removeFromSuperview()
         }
     }
 
@@ -87,10 +115,24 @@ final class FullScreenLightsView: NSView {
             view = current.superview
         }
         let lights = close.frame.union(zoom.frame)
-        let frame = NSRect(x: lights.minX - Self.padding, y: lights.midY - Self.height / 2, width: lights.width + 2 * Self.padding, height: Self.height)
+        let frames = Self.frames(lights: lights, button: buttonHost.map { _ in SidebarButton.size })
         let glass = capsule ?? makeCapsule()
         if glass.superview !== bar { bar.addSubview(glass, positioned: .below, relativeTo: close) }
-        if glass.frame != frame { glass.frame = frame }
+        if glass.frame != frames.capsule { glass.frame = frames.capsule }
+        if let buttonHost, let frame = frames.button {
+            if buttonHost.superview !== bar { bar.addSubview(buttonHost, positioned: .above, relativeTo: glass) }
+            if buttonHost.frame != frame { buttonHost.frame = frame }
+        }
+    }
+
+    static func frames(lights: NSRect, button: CGFloat?) -> (capsule: NSRect, button: NSRect?) {
+        let minX = lights.minX - padding
+        let y = lights.midY - height / 2
+        guard let button else {
+            return (NSRect(x: minX, y: y, width: lights.maxX + padding - minX, height: height), nil)
+        }
+        let frame = NSRect(x: lights.maxX + buttonGap, y: lights.midY - button / 2, width: button, height: button)
+        return (NSRect(x: minX, y: y, width: frame.maxX + buttonTrail - minX, height: height), frame)
     }
 
     private func makeCapsule() -> NSGlassEffectView {
