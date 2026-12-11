@@ -16,7 +16,7 @@ struct WorkspaceWindow: View {
         WindowMinimum(size: CGSize(width: 800, height: 500)) { content }
             .environment(\.paneCovered, windowID != nil && windows.switcherWindow == windowID)
             .background { GlassGround(tint: theme.background).ignoresSafeArea() }
-            .background(FullScreenLights(tint: theme.background))
+            .background(FullScreenLights(tint: theme.background, sidebar: fullScreen ? fullScreenSidebar : nil))
             .navigationTitle(title)
             .toolbar(removing: .title)
             .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
@@ -57,6 +57,11 @@ struct WorkspaceWindow: View {
 
     var active: String? {
         windowID.flatMap { windows.window($0)?.active }
+    }
+
+    var fullScreenSidebar: FullScreenSidebar? {
+        guard let active, let store = app.sessions.existing(active)?.store, store.togglesSidebar else { return nil }
+        return FullScreenSidebar(shown: store.sidebarSlot != nil) { Motion.disclose { store.toggleSidebar() } }
     }
 
     var title: String {
