@@ -74,6 +74,7 @@ func (a *app) wait(ctx context.Context, workspaceID, caller string, args waitArg
 	}
 	self := a.session(caller)
 	defer a.watchWait(caller, args.Sessions)()
+	steers := self.injectedSteers()
 	timer := time.NewTimer(waitTimeout(args.Timeout))
 	defer timer.Stop()
 	expired := false
@@ -92,7 +93,8 @@ func (a *app) wait(ctx context.Context, workspaceID, caller string, args waitArg
 			a.saveNow(ctx, self)
 		}
 		held := self.heldForWait()
-		if expired || moved(first, out) || msg != nil || held {
+		steered := self.injectedSteers() != steers
+		if expired || moved(first, out) || msg != nil || held || steered {
 			a.observed(caller, out)
 			return waitOutput{Sessions: out, Message: msg}, nil
 		}

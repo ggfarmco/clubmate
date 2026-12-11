@@ -3841,6 +3841,30 @@ func TestWaitReturnsQueuedUserMessage(t *testing.T) {
 	assert.False(t, slices.ContainsFunc(f.calls(t, "session/prompt"), func(c fakeCall) bool { return promptText(t, c) == "stop" }))
 }
 
+func TestWaitEndsWhenAMessageIsSteeredIntoTheWaiter(t *testing.T) {
+	t.Parallel()
+	f := start(t, map[string]any{"steering": true, "prompt": []map[string]any{{"match": "slow", "sleep": 4000}}})
+	workspace := f.workspace(t, newRepo(t))
+	parent := f.newSession(t, workspace)
+	f.prompt(t, workspace, parent, "slow")
+	f.waitCall(t, "session/prompt", func(fakeCall) bool { return true })
+	kid := f.newChild(t, workspace, parent, map[string]any{"prompt": "slow"}).Session
+	go func() {
+		time.Sleep(300 * time.Millisecond)
+		assert.NoError(t, f.run(t, workspace, "agents.prompt", map[string]any{"session": parent, "text": "stop"}, nil))
+	}()
+
+	got := f.waitAll(t, workspace, parent, kid)
+
+	assert.Equal(t, "running", got.Sessions[0].Status)
+	assert.Nil(t, got.Message)
+	f.waitCall(t, "_session/steering", func(c fakeCall) bool { return promptText(t, c) == "stop" })
+	news := f.calls(t, "session/new")
+	require.Len(t, news, 2)
+	assert.NotContains(t, string(news[0].Params), "askWhenAutoModeCannotCheck")
+	assert.Contains(t, string(news[1].Params), `"askWhenAutoModeCannotCheck":false`)
+}
+
 func TestWaitImmediateWhenIdle(t *testing.T) {
 	t.Parallel()
 	f := start(t, nil)
