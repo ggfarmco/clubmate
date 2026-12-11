@@ -17,6 +17,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"clubmate/internal/testutil"
+	"clubmate/pkg/sdui"
 )
 
 func callOptions(always bool) []map[string]string {
@@ -471,8 +472,10 @@ func TestMessageDuringAHoldWaits(t *testing.T) {
 
 	f.prompt(t, workspace, session, "also this")
 
-	f.waitCall(t, "_session/steering", func(c fakeCall) bool { return promptText(t, c) == "also this" })
-	testutil.Never(t, func() bool { return !f.session(t, workspace, session).Calls[0].Held }, time.Second)
+	f.h.WaitSlot(t, workspace, "agents.main", func(n sdui.Node) bool { return len(buttonsWith(n, "sendNow")) == 1 })
+	testutil.Never(t, func() bool {
+		return !f.session(t, workspace, session).Calls[0].Held || len(f.calls(t, "_session/steering")) != 0
+	}, time.Second)
 	assert.Len(t, f.promptsTo(t, f.agentID(t, workspace, session), ""), 1)
 }
 

@@ -68,6 +68,7 @@ const (
 	actSignInCancel    = "signInCancel"
 	actUnqueue         = "unqueue"
 	actSendQueued      = "sendQueued"
+	actSendNow         = "sendNow"
 	actStarter         = "starter"
 	actStopSubagent    = "stopSubagent"
 
@@ -768,6 +769,13 @@ func (a *app) sessionAct(ctx context.Context, ev pluginsdk.UIEvent, s *session, 
 		return nil
 	case actSendQueued:
 		return a.submit(s, nil)
+	case actSendNow:
+		id, ok := strings.CutPrefix(node, queuePrefix+"now/")
+		if !ok {
+			return fmt.Errorf("%w: send now on %q", errUnknownAction, ev.NodeID)
+		}
+		a.sendNow(s, id)
+		return nil
 	case actStarter:
 		return a.start(ev.WorkspaceID, s, node)
 	}

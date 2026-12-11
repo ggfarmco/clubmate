@@ -2741,9 +2741,10 @@ func TestInternalErrorAfterRetryFailsTurn(t *testing.T) {
 func TestToolCallsOpenAtSteerDoNotFailTurn(t *testing.T) {
 	t.Parallel()
 	f := start(t, map[string]any{"steering": true, "prompt": []map[string]any{
-		{"update": map[string]any{"sessionUpdate": "tool_call", "toolCallId": "srvtoolu_a", "title": "advisor", "kind": "other", "status": "pending"}},
 		{"sleep": 1500},
 		{"fail": "Internal error: Claude ended the turn without returning results for tool calls: srvtoolu_a", "errorKind": "incomplete_tool_call"},
+	}, "steer": []map[string]any{
+		matched(map[string]any{"update": map[string]any{"sessionUpdate": "tool_call", "toolCallId": "srvtoolu_a", "title": "advisor", "kind": "other", "status": "pending"}}, "two"),
 	}})
 	workspace := f.workspace(t, newRepo(t))
 	session := f.newSession(t, workspace)

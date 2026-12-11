@@ -537,16 +537,24 @@ func queueView(sc screen) sdui.Node {
 	case !turnActive(rec):
 		head = []sdui.Node{sdui.MutedText(heldNote), sdui.WithAction(sdui.Button(sid+"/"+queuePrefix+"send", "Send queued", "paperplane"), actSendQueued)}
 	}
-	rows := []sdui.Node{sdui.HStack(head...)}
+	var rows []sdui.Node
+	if !turnActive(rec) || slices.ContainsFunc(sc.Queue, func(q queuedPrompt) bool { return !q.AfterTool || q.Steering }) {
+		rows = []sdui.Node{sdui.HStack(head...)}
+	}
 	for _, q := range sc.Queue {
 		text := strings.TrimSpace(q.Text)
 		if n := len(q.Attachments); n > 0 {
 			text = strings.Join(nonEmpty(text, strconv.Itoa(n)+" attached"), " · ")
 		}
+		var now []sdui.Node
 		if q.AfterTool && !q.Steering {
 			text = afterToolNote + " · " + text
+			if q.From == "" && !q.Relayed && turnActive(rec) {
+				now = []sdui.Node{sdui.WithAction(sdui.Button(sid+"/"+queuePrefix+"now/"+q.ID, askSendNowWord, "paperplane"), actSendNow)}
+			}
 		}
-		rows = append(rows, sdui.HStack(sdui.MutedText(text), sdui.WithAction(sdui.Button(sid+"/"+queuePrefix+q.ID, "Remove", "xmark"), actUnqueue)))
+		row := append([]sdui.Node{sdui.MutedText(text)}, now...)
+		rows = append(rows, sdui.HStack(append(row, sdui.WithAction(sdui.Button(sid+"/"+queuePrefix+q.ID, "Remove", "xmark"), actUnqueue))...))
 	}
 	return sdui.VStack(rows...)
 }
