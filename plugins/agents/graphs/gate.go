@@ -386,7 +386,7 @@ func (e *Engine) GateOutcome(ctx context.Context, run, session, outcome string) 
 	logError(a.store.Save(ctx, r))
 	a.mu.Unlock()
 	for _, d := range owed {
-		a.deliver(ctx, d)
+		logError(a.deliver(ctx, d))
 	}
 	a.flush(ctx)
 }

@@ -218,6 +218,10 @@ func (x *runner) start(ctx context.Context, g *Graph) error {
 			x.started(i, out.Session)
 		}
 	}
+	return x.connect(ctx, g)
+}
+
+func (x *runner) connect(ctx context.Context, g *Graph) error {
 	for i, e := range g.Edges {
 		if x.run.Edges[i].Owned {
 			continue
@@ -243,10 +247,7 @@ func (x *runner) kickoff(ctx context.Context, g *Graph) error {
 		if !n.Start || n.step() {
 			continue
 		}
-		text := x.brief(&n)
-		if x.run.Input != "" && !x.run.Gate && !strings.Contains(n.Prompt, "{{input}}") {
-			text += "\n\nTask:\n" + x.run.Input
-		}
+		text := x.kickoffText(&n)
 		if x.live != nil && !x.live() {
 			return errRunStopped
 		}
@@ -255,6 +256,14 @@ func (x *runner) kickoff(ctx context.Context, g *Graph) error {
 		}
 	}
 	return nil
+}
+
+func (x *runner) kickoffText(n *Node) string {
+	text := x.brief(n)
+	if x.run.Input != "" && !x.run.Gate && !strings.Contains(n.Prompt, "{{input}}") {
+		text += "\n\nTask:\n" + x.run.Input
+	}
+	return text
 }
 
 func (x *runner) repoint(ctx context.Context) []error {

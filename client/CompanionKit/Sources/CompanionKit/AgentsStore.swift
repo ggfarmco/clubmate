@@ -706,6 +706,11 @@ public final class AgentsStore {
         await refreshRun(id)
     }
 
+    public func resumeRun(_ id: String) async throws {
+        try await submit(GraphCommand.resume, ["id": .string(id)], target: "run/" + id, title: "Continue the run")
+        await refreshRun(id)
+    }
+
     public func rerun(_ id: String) async throws -> String {
         guard let runner else { throw RemoteError.badResponse }
         let reply = try await runner.command(GraphCommand.rerun, workspace: workspace, args: .object(["id": .string(id)]), requestId: UUID().uuidString)

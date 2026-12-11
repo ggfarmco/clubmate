@@ -38,7 +38,8 @@ type runRow struct {
 
 type shownRun struct {
 	*Run
-	Nodes []shownNode `json:"nodes"`
+	Nodes     []shownNode `json:"nodes"`
+	CanResume bool        `json:"canResume,omitempty"`
 }
 
 type shownNode struct {
@@ -86,6 +87,8 @@ func (a *app) command(ctx context.Context, _ *pluginsdk.Host, cmd pluginsdk.Comm
 		return a.trustedIn(ctx, cmd)
 	case "agents.graph-rerun":
 		return a.rerun(ctx, cmd)
+	case "agents.graph-resume":
+		return a.resumeRun(ctx, cmd)
 	}
 	return nil, fmt.Errorf("%w: %q", agentcall.ErrUnknownCommand, cmd.ID)
 }
@@ -261,8 +264,8 @@ func (a *app) show(ctx context.Context, cmd pluginsdk.CommandRun) (shownRun, err
 	}
 	sessions := a.sessionMap(ctx, cmd.WorkspaceID)
 	spec := r.Spec
+	out := shownRun{Run: r, CanResume: resumable(r)}
 	r.Spec = nil
-	out := shownRun{Run: r}
 	a.mu.Lock()
 	pending := maps.Clone(a.pending)
 	a.mu.Unlock()

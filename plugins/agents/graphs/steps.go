@@ -155,12 +155,12 @@ func (r *Run) nextQueued(node string) int {
 	return next
 }
 
-func (a *app) deliver(ctx context.Context, d delivery) {
+func (a *app) deliver(ctx context.Context, d delivery) error {
 	a.mu.Lock()
 	r := a.runs[d.run]
 	if r == nil || r.Status != statusRunning || r.Spec == nil {
 		a.mu.Unlock()
-		return
+		return nil
 	}
 	e := r.Spec.Edges[d.edge]
 	if limit := e.MaxFires + r.Extra[d.edge]; e.MaxFires > 0 && r.edgeCounts()[d.edge] > limit {
@@ -173,18 +173,18 @@ func (a *app) deliver(ctx context.Context, d delivery) {
 		a.mu.Unlock()
 		a.notify(ctx, workspace, d.run, title, msg)
 		a.flush(ctx)
-		return
+		return nil
 	}
 	if r.Spec.node(e.To).step() {
 		a.mu.Unlock()
 		a.startStep(ctx, d.run, e.To, d.move)
-		return
+		return nil
 	}
 	x := &runner{call: a.runCommand, run: cloneRun(r)}
 	text := x.ownedText(r.Spec, e, d.cause)
 	session := r.node(e.To).Session
 	a.mu.Unlock()
-	logError(x.do(ctx, "agents.prompt", promptArgs{Session: session, Text: text}, nil))
+	return x.do(ctx, "agents.prompt", promptArgs{Session: session, Text: text}, nil)
 }
 
 func (a *app) startStep(ctx context.Context, runID, node string, move int) {
@@ -341,7 +341,7 @@ func (a *app) continueEdge(ctx context.Context, cmd pluginsdk.CommandRun) error 
 	a.touch(r.Workspace)
 	logError(a.store.Save(ctx, r))
 	a.mu.Unlock()
-	a.deliver(ctx, delivery{run: args.ID, edge: h.Edge, move: h.Move, cause: h.Cause})
+	logError(a.deliver(ctx, delivery{run: args.ID, edge: h.Edge, move: h.Move, cause: h.Cause}))
 	return nil
 }
 
@@ -560,7 +560,7 @@ func (a *app) recoverSteps(ctx context.Context) func(context.Context) {
 			a.finish(ctx, r)
 		}
 		for _, d := range owed {
-			a.deliver(ctx, d)
+			logError(a.deliver(ctx, d))
 		}
 		for run, move := range failed {
 			a.recheckError(ctx, run, move)
@@ -666,6 +666,7 @@ func (a *app) stepDone(ctx context.Context, runID, node string, move int, res st
 	store := outcome == outPass && res.Note == "" && st.Tree != ""
 	pass := cloneRun(r)
 	r.Moves[move].Open = false
+	r.Moves[move].Unsent = r.Status != statusRunning && outcome != onError && !r.Gate
 	var owed []delivery
 	var stopped *Run
 	next := -1
@@ -714,7 +715,7 @@ func (a *app) stepDone(ctx context.Context, runID, node string, move int, res st
 		a.finish(ctx, stopped)
 	}
 	for _, d := range owed {
-		a.deliver(ctx, d)
+		logError(a.deliver(ctx, d))
 	}
 	if next >= 0 {
 		a.startStep(ctx, runID, node, next)

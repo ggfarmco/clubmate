@@ -29,6 +29,7 @@ const (
 	graphIcon   = "point.3.connected.trianglepath.dotted"
 	actOpen     = "open"
 	actStop     = "stop"
+	actResume   = "resume"
 	actRemove   = "remove"
 	timeLayout  = "2006-01-02T15:04:05Z"
 	whenLayout  = "Jan 2 15:04"
@@ -279,6 +280,11 @@ func runHeader(r *Run, sessions map[string]agentsapi.Session, need *runNeed) sdu
 	}
 	var actions []sdui.Node
 	switch n, status := attentionNode(r, sessions); {
+	case resumable(r):
+		actions = append(actions, automation.ActionNode(r.ID, automation.DetailAction{Action: actResume, Label: "Continue run", Icon: "play.fill", Variant: sdui.VariantPrimary, Shortcut: "cmd+return"}))
+		if n != nil {
+			actions = append(actions, automation.ActionNode(r.ID, automation.DetailAction{Action: actOpen, Label: "Open " + n.Role, Icon: "sparkles", Variant: sdui.VariantSecondary}))
+		}
 	case need != nil && need.Kind == needCap:
 		actions = append(actions, automation.ActionNode(r.ID, automation.DetailAction{Action: actContinue, Label: "Continue", Icon: "play.fill", Variant: sdui.VariantPrimary, Shortcut: "cmd+return"}))
 	case need != nil:
