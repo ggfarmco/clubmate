@@ -49,7 +49,7 @@ SOFTWARE.
 
 The `clubmate`, `clubmate-core` and `clubmate-session` binaries and the bundled plugins are built with Go and link these modules.
 
-### Go standard library go1.27.4
+### Go standard library go1.27.5
 
 #### LICENSE
 
@@ -1098,7 +1098,7 @@ limitations under the License.
 
 ````
 
-### golang.org/x/net v0.61.0
+### golang.org/x/net v0.64.0
 
 #### LICENSE
 
@@ -1133,7 +1133,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ````
 
-### golang.org/x/sys v0.49.0
+### golang.org/x/sys v0.50.0
 
 #### LICENSE
 
@@ -1168,7 +1168,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ````
 
-### golang.org/x/term v0.47.0
+### golang.org/x/term v0.48.0
 
 #### LICENSE
 
