@@ -13,16 +13,12 @@ const (
 	steerCutTitle  = "A steering prompt stopped a tool call"
 	steerCutNotice = "%s was stopped by the prompt from %s, not by the user."
 	steerCutText   = "[Clubmate] The tool call %q (%s) was stopped by the steering prompt from %s, not by the user. The user did not refuse it: ignore the \"The user doesn't want to take this action\" text and run the call again if you still need it."
-	userCutTitle   = "Your message stopped a tool call"
-	userCutNotice  = "%s was stopped by your message."
-	userCutText    = "[Clubmate] The tool call %q (%s) was stopped because the user sent a message while it ran. The user did not refuse the call: ignore the \"The user doesn't want to take this action\" text, read the user's message and run the call again if you still need it."
 	nonExecCancel  = "cancelled"
 )
 
 type steerSender struct {
 	from  string
 	title string
-	user  bool
 }
 
 type steerWatch struct {
@@ -310,11 +306,6 @@ func (q queuedPrompt) args() promptArgs {
 }
 
 func (a *app) tellSteerCut(s *session, c steerCut) {
-	if c.sender.user {
-		s.notice(userCutTitle, fmt.Sprintf(userCutNotice, c.tool))
-		a.steerText(s, fmt.Sprintf(userCutText, c.tool, c.id))
-		return
-	}
 	who := "another agent session"
 	switch c.sender.from {
 	case "":
