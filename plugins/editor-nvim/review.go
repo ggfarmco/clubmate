@@ -23,7 +23,6 @@ const (
 	reviewIDBytes = 4
 	layoutInline  = "inline"
 	layoutSplit   = "split"
-	categoryCode  = "code"
 	categoryTest  = "test"
 	categoryGen   = "generated"
 	reviewDB      = "review.db"

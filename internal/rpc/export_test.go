@@ -18,10 +18,6 @@ func CheckBrowserURL(ctx context.Context, r func(context.Context, string) ([]net
 	return checkBrowserURL(ctx, r, raw)
 }
 
-func SetFSOverflow(s *Server, n int) {
-	s.fsOverflow = n
-}
-
 func ExpectSection(ctx context.Context, s *Server, workspaceID, section, reason string) (uint64, error) {
 	return s.expectSection(ctx, workspaceID, section, reason)
 }

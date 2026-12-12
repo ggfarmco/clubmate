@@ -35,7 +35,6 @@ const (
 	indent       = 12
 	stripHeight  = 16
 	cellRunes    = 512
-	stripRunes   = 64
 	groupRunes   = 40
 	killKey      = "shift+k"
 	revealKey    = "cmd+shift+r"

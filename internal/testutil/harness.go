@@ -11,7 +11,6 @@ import (
 	"net"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -208,15 +207,6 @@ func (h *PluginHarness) WaitActivities(t *testing.T, workspaceID, plugin string,
 	}, timeout)
 	require.True(t, reached, "activities of %s never matched: %+v", plugin, got)
 	return got
-}
-
-func (h *PluginHarness) WaitRowActivity(t *testing.T, workspaceID, slot, activity string) {
-	t.Helper()
-	want := `"activity":` + strconv.Quote(activity)
-	h.WaitSlot(t, workspaceID, slot, func(n sdui.Node) bool {
-		raw, err := json.Marshal(n)
-		return err == nil && strings.Contains(string(raw), want)
-	})
 }
 
 func FindActivity(list []contract.Activity, id string) (contract.Activity, bool) {

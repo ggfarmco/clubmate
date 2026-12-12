@@ -17,7 +17,6 @@ const (
 	Liveness      = 2*PingEvery + 5*time.Second
 	InlineMax     = 64 << 10
 	MaxBody       = 17 << 20
-	MaxInFlight   = 90
 	BackoffFirst  = time.Second
 	BackoffMax    = 30 * time.Second
 	BackoffJitter = 0.2
