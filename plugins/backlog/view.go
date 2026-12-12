@@ -40,7 +40,6 @@ const (
 	actSearch     = "search"
 	pinGroup      = groupPrefix + "pinned"
 	missingRow    = "missing"
-	noTasks       = "No tasks yet — add one on the left"
 	formLines     = 8
 	noteLines     = 4
 	minLaneMoves  = 2

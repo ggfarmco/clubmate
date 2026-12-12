@@ -23,7 +23,6 @@ const (
 	sendToNode      = sendSheetID + "/to"
 	sendNoteNode    = sendSheetID + "/note"
 	newRecipient    = "new"
-	exportTimeout   = 2 * time.Second
 	statusClosed    = "closed"
 	recipientAgent  = "Claude"
 	newSessionTitle = "a new session"

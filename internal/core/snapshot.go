@@ -39,10 +39,6 @@ func WithProcessList(fn func() ([]proc.Process, error)) Option {
 	return func(s *Service) { s.cache.list = fn }
 }
 
-func WithArgsReader(fn func(pid int) []string) Option {
-	return func(s *Service) { s.cache.readArgs = fn }
-}
-
 func (s *Service) ProcessArgs(p proc.Process) []string {
 	c := &s.cache
 	key := argsKey{pid: p.PID, start: p.StartTime.UnixNano(), comm: p.Comm}
