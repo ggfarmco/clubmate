@@ -33,7 +33,6 @@ const (
 	actAddReposCancel  = "addReposCancel"
 	actAddReposConfirm = "addReposConfirm"
 
-	reposAction      = "Add repos from %s…"
 	reposTitle       = "Add repos from %s"
 	reposLead        = "%s isn't a git repo, but these repos are inside it. The ticked ones are added as folders after it; it stays first."
 	reposPlaceholder = "Filter %s"

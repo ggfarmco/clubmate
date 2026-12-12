@@ -31,7 +31,6 @@ const (
 	ByDocs     = "docs"
 	ByUser     = "user"
 	ByCarried  = "carried"
-	ByNoGate   = "nogate"
 )
 
 var (

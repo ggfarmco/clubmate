@@ -25,7 +25,6 @@ const (
 	kindOfferState = "offer/state"
 	offerIDPrefix  = "of-"
 	offerNode      = "/offer/"
-	actOfferTake   = "offerTake"
 
 	offerOffered = "offered"
 	offerTaken   = "taken"
