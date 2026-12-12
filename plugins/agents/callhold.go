@@ -36,7 +36,6 @@ const (
 	optionAllow      = "allow_once"
 	callNoOptLog     = "answer a held call: the request offers no %s option, answered cancelled"
 	callTakeLog      = "take a held call"
-	callUnmarkLog    = "clear a held call's mark"
 	callLineMax      = 200
 	callShownMax     = 16 << 10
 	toolInputDir     = "tool-input"

@@ -22,9 +22,8 @@ const (
 	ChangeUsage    = "usage"
 	ChangeLinks    = "links"
 
-	RequestPermission  = "permission"
-	RequestElicitation = "elicitation"
-	RequestGate        = "gate"
+	RequestPermission = "permission"
+	RequestGate       = "gate"
 
 	StatusClosed = "closed"
 )

@@ -35,7 +35,6 @@ const (
 	asideCloseNode  = "asideClose"
 	asideNextNode   = "asideNext"
 	asideForkedNode = "forked"
-	asideFromNode   = "asideFrom"
 
 	readOnlyBadge     = "read-only"
 	asidePlaceholder  = "Ask aside…"

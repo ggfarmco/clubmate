@@ -68,7 +68,6 @@ const (
 	GitWorktreeRemove    = "git.worktree-remove"
 	GitWorktreeSessions  = "git.worktree-sessions"
 	GitWorktreeState     = "git.worktree-state"
-	GitWorktreeSwitch    = "git.worktree-switch"
 	GitWorktreeUnpushed  = "git.worktree-unpushed"
 	GitWorktrees         = "git.worktrees"
 	RemoteDismissOffer   = "remote.dismiss-offer"

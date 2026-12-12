@@ -40,7 +40,6 @@ const (
 	UpdateCompactionChunk   = "compaction_summary_chunk"
 	UpdateSubagent          = "subagent_update"
 	UpdateSessionMessage    = "session_message"
-	UpdateSessionMsgChunk   = "session_message_chunk"
 
 	SubagentRunning        = "running"
 	SubagentRequiresAction = "requires_action"

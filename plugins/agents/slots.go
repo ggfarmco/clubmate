@@ -77,7 +77,6 @@ const (
 	slotNotRun       = "not run · no %s slot in %s"
 	slotWaitGlyph    = "hourglass"
 	slotWordRunes    = 9
-	slotHeldBy       = "Held by "
 	slotWaited       = "waited %s of %d"
 	errSlotIDLong    = "An Id has at most 9 characters: a–z, 0–9 or -. Rename it to 9 characters or fewer."
 	slotNobody       = "nobody"

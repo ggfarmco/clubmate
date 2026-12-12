@@ -44,7 +44,6 @@ const (
 	slotsUnlimitedAgent = "%s sessions are not limited"
 	slotsWaitHint       = "A command that gets no slot in this time is not run; the agent is told why."
 	slotsAddLabel       = "Add kind"
-	slotsOffLine        = "off"
 	slotPattNote        = "One regular expression per line, matched against the whole Bash command."
 	slotNow             = "Now"
 	slotHolding         = "Holding"
