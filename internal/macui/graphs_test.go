@@ -15,7 +15,10 @@ func TestGraphHoverAndTrustSheetKeys(t *testing.T) {
 	in := start(t, "macui-graphs", "")
 	in.focusPlugin("agents", "agents.sidebar")
 	in.cm("command", "run", "agents.graph-start")
-	in.eventually("the built-in untrusted Review gate is listed in the dock", func() bool { return in.snapshot().main().has("sessions#graph:review-gate") })
+	in.eventually("the built-in graphs are listed in the dock", func() bool {
+		w := in.snapshot().main()
+		return w.has("sessions#graph:pr-walkthrough") && w.has("sessions#graph-help")
+	})
 	hovered := func(id string) func() bool {
 		return func() bool {
 			e := in.snapshot().main().node(id)
@@ -28,6 +31,13 @@ func TestGraphHoverAndTrustSheetKeys(t *testing.T) {
 	in.eventually("the tint follows the pointer", hovered("sessions#graph-help"))
 	assert.False(t, hovered("sessions#graph:pr-walkthrough")())
 
+	in.eventually("a wheel over the dock brings the untrusted Review gate on screen", func() bool {
+		if in.snapshot().main().has("sessions#graph:review-gate") {
+			return true
+		}
+		in.pointer("scroll", "sessions#graph:pr-walkthrough", "--dy=40")
+		return false
+	})
 	in.pointer("click", "sessions#graph:review-gate")
 	in.eventually("the graph is selected", func() bool { return in.snapshot().main().has("graph:review-gate/trust") })
 
