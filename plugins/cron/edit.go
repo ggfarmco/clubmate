@@ -82,7 +82,7 @@ func editView(j *Job, d draft, cat agentpick.Catalog) sdui.Node {
 	if d.job == j.ID && d.err != "" {
 		rows = append(rows, sdui.HStack(sdui.MutedText(""), sdui.WithTone(sdui.Text(d.err), "danger")))
 	}
-	form := sdui.WithAction(sdui.Form(j.ID+"/"+actSave, append([]sdui.Node{header}, automation.Properties(rows...))...), actSave)
+	form := sdui.WithAction(sdui.Form(j.ID+"/"+actSave, append([]sdui.Node{header}, rows...)...), actSave)
 	return sdui.Scroll(form)
 }
 

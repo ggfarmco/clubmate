@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	isdui "clubmate/internal/sdui"
+	"clubmate/pkg/sdui"
 	"clubmate/plugins/internal/agentpick"
 	"clubmate/plugins/internal/automation"
 	"clubmate/plugins/internal/shortcuttest"
@@ -26,6 +27,30 @@ func TestEditArgsKeepTheAgentArgsAndSendOnlyChanges(t *testing.T) {
 	args, err := editArgs(j, values)
 	require.NoError(t, err)
 	assert.Equal(t, jobArgs{ID: "cj_a", Name: "Nightly", Missed: missedOnce, Args: `{"agent":"claude","prompt":"Audit again"}`}, args)
+}
+
+func TestEditFormFieldsAreCollectedByTheOuterForm(t *testing.T) {
+	j := &Job{ID: "cj_a", Name: "Nightly", Command: agentNewCommand, Missed: missedOnce,
+		Args:     json.RawMessage(`{"agent":"claude","prompt":"Audit"}`),
+		Schedule: Schedule{Cron: "0 3 * * *", Timezone: "UTC"}}
+	form := editView(j, draft{}, agentpick.Catalog{}).Children[0]
+	require.Equal(t, "form", form.Type)
+
+	var ids []string
+	var visit func(children []sdui.Node)
+	visit = func(children []sdui.Node) {
+		for _, c := range children {
+			if c.Type == "form" {
+				continue
+			}
+			if c.Type == "textField" || c.Type == "select" {
+				ids = append(ids, c.ID)
+			}
+			visit(c.Children)
+		}
+	}
+	visit(form.Children)
+	assert.ElementsMatch(t, []string{fieldName, fieldWhen, fieldZone, fieldPrompt, fieldBranch, fieldMissed}, ids)
 }
 
 func TestViewShortcutsDeclared(t *testing.T) {
