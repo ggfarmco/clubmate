@@ -769,7 +769,7 @@ func (a *app) answerCallCard(ctx context.Context, s *session, request, action st
 	switch action {
 	case heldActionStop:
 		a.closeLandCards(ctx, s)
-		a.cancel(s, true, stopper{})
+		a.cancel(s, true, userStop(stopViaCallCard))
 		return nil
 	case heldActionAccept:
 		return a.runAnyway(ctx, s, request)
@@ -2348,5 +2348,5 @@ func (a *app) savedRules(primary string, at time.Time) []toolgate.Rule {
 }
 
 func (a *app) stopTurn(s *session, epoch int, cycle bool) bool {
-	return a.cancelIf(s, false, stoppedByClubmate, func() bool { return s.epoch == epoch && (cycle && s.cycle || !cycle && s.running) })
+	return a.cancelIf(s, false, stoppedByClubmate(stopViaToolGate), func() bool { return s.epoch == epoch && (cycle && s.cycle || !cycle && s.running) })
 }
