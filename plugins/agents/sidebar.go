@@ -840,7 +840,7 @@ func runItems(rows []sessionRow, scope string, kids map[string][]sessionRow, col
 		}
 		folded, ok := collapsed[expandPrefix+runPrefix+e.run.ID]
 		run := sdui.TreeItem{ID: runPrefix + e.run.ID, Label: cmp.Or(e.run.Title, graphRun), Icon: graphIcon, HasChildren: true, Open: openRun}
-		run.Expanded = !(ok && folded) || anyNeeds(e.rows, oldest)
+		run.Expanded = ok && !folded || anyNeeds(e.rows, oldest)
 		if run.Expanded {
 			run.Children = nodes
 		}
