@@ -82,7 +82,7 @@ func TestRunInTwoScopesKeepsIDsUnique(t *testing.T) {
 		{Rec: record{ID: "agt_r", Worktree: "/r/a", Run: run, Title: "Reviewer", Status: statusIdle, CreatedAt: now, UpdatedAt: now}, RunRow: rr},
 		{Rec: record{ID: "agt_t", Worktree: "/r/a", Run: run, Title: "Tester", Status: statusClosed, CreatedAt: now, UpdatedAt: now}, RunRow: rr},
 	}
-	tree := sidebarView(rows, "run:gr_1", map[string]bool{closedKey: false}, now, "/r/a", nil, sidebarSearch{}, 0, plusDock(), nil)
+	tree := sidebarView(rows, "run:gr_1", map[string]bool{closedKey: false, expandPrefix + runPrefix + "gr_1": false}, now, "/r/a", nil, sidebarSearch{}, 0, plusDock(), nil)
 	require.NoError(t, internalsdui.Validate(tree))
 	items := nodesOf(tree, "tree")[0].Props["items"].([]sdui.TreeItem)
 	assert.NotNil(t, findItem(items, "run:gr_1"))

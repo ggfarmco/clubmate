@@ -2516,9 +2516,10 @@ func TestStartedByCronOrGraphNotSelected(t *testing.T) {
 	for _, tc := range []struct {
 		plugin string
 		args   map[string]any
+		row    string
 	}{
-		{"cron", map[string]any{"cronJob": "cj_1"}},
-		{"agents", map[string]any{"title": "Loop · Coder", "run": "gr_1", "runTitle": "Loop"}},
+		{"cron", map[string]any{"cronJob": "cj_1"}, ""},
+		{"agents", map[string]any{"title": "Loop · Coder", "run": "gr_1", "runTitle": "Loop"}, "run:gr_1"},
 	} {
 		t.Run(tc.plugin, func(t *testing.T) {
 			t.Parallel()
@@ -2531,7 +2532,10 @@ func TestStartedByCronOrGraphNotSelected(t *testing.T) {
 
 			ids := listedIDs(t, f, workspace)
 			require.Len(t, ids, 2)
-			started := ids[slices.IndexFunc(ids, func(id string) bool { return id != first })]
+			row := ids[slices.IndexFunc(ids, func(id string) bool { return id != first })]
+			if tc.row != "" {
+				row = tc.row
+			}
 			f.h.WaitSlot(t, workspace, "agents.sidebar", func(n sdui.Node) bool {
 				trees := cardsOf(n, "tree")
 				if len(trees) == 0 {
@@ -2539,7 +2543,7 @@ func TestStartedByCronOrGraphNotSelected(t *testing.T) {
 				}
 				raw, err := json.Marshal(trees[0].Props["items"])
 				require.NoError(t, err)
-				return strings.Contains(string(raw), started) && trees[0].Props["selected"] == first
+				return strings.Contains(string(raw), row) && trees[0].Props["selected"] == first
 			})
 		})
 	}

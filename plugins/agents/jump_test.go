@@ -98,3 +98,13 @@ func TestRunRowsAreNumberedOnlyAtTheTop(t *testing.T) {
 	assert.False(t, top.NeedsYou)
 	assert.False(t, under.Numbered)
 }
+
+func TestRunRowStartsFolded(t *testing.T) {
+	t.Parallel()
+	run := &agentsapi.Run{ID: "gr_1", Title: "Pair"}
+	rows := []sessionRow{{Rec: record{ID: "s1", Worktree: "/w", Status: statusDone, Run: run, CreatedAt: time.Now()}}}
+	key := expandPrefix + runPrefix + "gr_1"
+
+	assert.False(t, findItem(treeItems(t, rows, map[string]bool{}), runPrefix+"gr_1").Expanded)
+	assert.True(t, findItem(treeItems(t, rows, map[string]bool{key: false}), runPrefix+"gr_1").Expanded)
+}
