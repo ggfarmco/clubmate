@@ -217,7 +217,7 @@ func (a *app) finishArchive(workspaceID string, sheet *archiveSheet, choices []a
 }
 
 func canArchive(row sessionRow) bool {
-	rec := row.Rec
+	rec := *row.Rec
 	return ownsTask(rec) && rec.Task.archivable() && !rec.closed() && !turnActive(rec) && row.Children == ""
 }
 

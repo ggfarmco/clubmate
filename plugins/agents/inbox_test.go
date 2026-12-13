@@ -40,7 +40,7 @@ func TestSidebarNeedsYouIgnoresFold(t *testing.T) {
 	rows := make([]sessionRow, 0, len(recs))
 	for i, rec := range recs {
 		infos = append(infos, inboxInfo(rec, 10+i))
-		rows = append(rows, sessionRow{Rec: infos[i].record})
+		rows = append(rows, sessionRow{Rec: &infos[i].record})
 	}
 	setGroups(infos)
 	var memo inboxMemo

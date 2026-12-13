@@ -52,8 +52,8 @@ func TestRemoveBySelectionAlwaysConfirms(t *testing.T) {
 	run := &agentsapi.Run{ID: "gr_1", Title: "Review gate"}
 	ended := &agentsapi.RunRow{ID: "gr_1", State: runEnded, Detail: "approved", Home: homeGroup}
 	rows := []sessionRow{
-		{Rec: record{ID: "agt_c", Worktree: "/r/a", Run: run, Title: "Coder", Status: statusDone, CreatedAt: now, UpdatedAt: now}, RunRow: ended},
-		{Rec: record{ID: "agt_x", Worktree: "/r/a", Title: "Solo", Status: statusDone, UpdatedAt: now}},
+		{Rec: &record{ID: "agt_c", Worktree: "/r/a", Run: run, Title: "Coder", Status: statusDone, CreatedAt: now, UpdatedAt: now}, RunRow: ended},
+		{Rec: &record{ID: "agt_x", Worktree: "/r/a", Title: "Solo", Status: statusDone, UpdatedAt: now}},
 	}
 	plus := plusDock()
 	plus.gates = append(plus.gates, sdui.TreeItem{ID: gatePrefix + "lg_1", Label: "shop", Menu: gateRemoveMenu("Landing into main", "/src/shop")})
@@ -78,9 +78,9 @@ func TestRunInTwoScopesKeepsIDsUnique(t *testing.T) {
 	run := &agentsapi.Run{ID: "gr_1", Title: "Review gate"}
 	rr := &agentsapi.RunRow{ID: "gr_1", State: runRunning, Detail: "turn 2", Home: homeGroup}
 	rows := []sessionRow{
-		{Rec: record{ID: "agt_c", Worktree: "/r/wt", Run: run, Title: "Coder", Status: statusIdle, CreatedAt: now, UpdatedAt: now}, RunRow: rr},
-		{Rec: record{ID: "agt_r", Worktree: "/r/a", Run: run, Title: "Reviewer", Status: statusIdle, CreatedAt: now, UpdatedAt: now}, RunRow: rr},
-		{Rec: record{ID: "agt_t", Worktree: "/r/a", Run: run, Title: "Tester", Status: statusClosed, CreatedAt: now, UpdatedAt: now}, RunRow: rr},
+		{Rec: &record{ID: "agt_c", Worktree: "/r/wt", Run: run, Title: "Coder", Status: statusIdle, CreatedAt: now, UpdatedAt: now}, RunRow: rr},
+		{Rec: &record{ID: "agt_r", Worktree: "/r/a", Run: run, Title: "Reviewer", Status: statusIdle, CreatedAt: now, UpdatedAt: now}, RunRow: rr},
+		{Rec: &record{ID: "agt_t", Worktree: "/r/a", Run: run, Title: "Tester", Status: statusClosed, CreatedAt: now, UpdatedAt: now}, RunRow: rr},
 	}
 	tree := sidebarView(rows, "run:gr_1", map[string]bool{closedKey: false, expandPrefix + runPrefix + "gr_1": false}, now, "/r/a", nil, sidebarSearch{}, 0, plusDock(), nil)
 	require.NoError(t, internalsdui.Validate(tree))
@@ -95,8 +95,8 @@ func TestDuplicateItemIDKeepsTreeValidAndOpensTheSession(t *testing.T) {
 	t.Parallel()
 	now := time.Now()
 	rows := []sessionRow{
-		{Rec: record{ID: "own", Worktree: "/r", Title: "T own", Status: statusIdle, UpdatedAt: now}},
-		{Rec: record{ID: "own", Worktree: "/r/b", Title: "T own", Status: statusIdle, UpdatedAt: now}},
+		{Rec: &record{ID: "own", Worktree: "/r", Title: "T own", Status: statusIdle, UpdatedAt: now}},
+		{Rec: &record{ID: "own", Worktree: "/r/b", Title: "T own", Status: statusIdle, UpdatedAt: now}},
 	}
 	tree := sidebarView(rows, "own", nil, now, "/r", nil, sidebarSearch{}, 0, sidebarPlus{}, nil)
 	require.NoError(t, internalsdui.Validate(tree))

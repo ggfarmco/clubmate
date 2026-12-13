@@ -181,7 +181,7 @@ func lookOf(e repoEntry, kid *sessionRow, now time.Time) repoLook {
 	case landFailed:
 		return repoLook{word: wordFailed, icon: statusIcons[statusError], tone: statusTones[statusError]}
 	case landAsking:
-		if kid != nil && !needsYou(kid.Rec) {
+		if kid != nil && !needsYou(*kid.Rec) {
 			return repoLook{word: wordAsking, icon: statusIcons[statusAsksParent], tone: statusTones[statusAsksParent]}
 		}
 		return asking
@@ -214,7 +214,7 @@ func repoOwner(id string) (string, bool) {
 }
 
 func taskParent(item sdui.TreeItem, row sessionRow, entries []repoEntry, children []sessionRow, kids map[string][]sessionRow, collapsed map[string]bool, now time.Time, path map[string]bool, oldest map[string]time.Time) sdui.TreeItem {
-	rec := row.Rec
+	rec := *row.Rec
 	folded, ok := collapsed[expandPrefix+rec.ID]
 	item.HasChildren = true
 	item.Expanded = ok && !folded || !ok && !rec.closed()
@@ -227,7 +227,7 @@ func taskParent(item sdui.TreeItem, row sessionRow, entries []repoEntry, childre
 	}
 	recs := make([]*record, 0, len(children))
 	for i := range children {
-		recs = append(recs, &children[i].Rec)
+		recs = append(recs, children[i].Rec)
 	}
 	summary, urgent := repoSummary(rec, recs)
 	if summary != "" {

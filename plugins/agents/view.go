@@ -345,7 +345,7 @@ func header(sc screen) sdui.Node {
 	sid := rec.ID
 	display := displayStatus(rec, sc.Children)
 	row := sc.Row
-	row.Rec, row.Children, row.Review = rec, sc.Children, sc.Review
+	row.Rec, row.Children, row.Review = &rec, sc.Children, sc.Review
 	activity := rowActivity(row, sc.Now)
 	if needsYou(rec) || rec.Status == statusError || reviewRow(row) || askHolding(rec) {
 		activity = ""

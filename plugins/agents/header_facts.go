@@ -37,7 +37,7 @@ func headerDetails(sc screen) []sdui.HeaderDetail {
 	}
 	rec := sc.View.Session
 	row := sc.Row
-	row.Rec, row.Children, row.Review = rec, sc.Children, sc.Review
+	row.Rec, row.Children, row.Review = &rec, sc.Children, sc.Review
 	add(detailActivity, activityFact(relativeActivity(row, sc.Now), rec.CreatedAt, sc.Now))
 	add(detailBranch, branchFact(sc.Branch, rec.Worktree, sc.Linked))
 	add(detailLanding, sc.QueueLine)
@@ -50,7 +50,7 @@ func headerDetails(sc screen) []sdui.HeaderDetail {
 }
 
 func relativeActivity(row sessionRow, now time.Time) string {
-	if displayStatus(row.Rec, row.Children) == statusRunning {
+	if displayStatus(*row.Rec, row.Children) == statusRunning {
 		return activity(row, now)
 	}
 	if row.Rec.UpdatedAt.IsZero() {

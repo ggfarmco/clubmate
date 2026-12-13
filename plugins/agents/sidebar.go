@@ -111,7 +111,7 @@ var (
 )
 
 type sessionRow struct {
-	Rec        record
+	Rec        *record
 	Ungated    *ungatedView
 	Activity   string
 	Started    time.Time
@@ -679,7 +679,7 @@ func (t *treeTally) walk(row sessionRow) time.Time {
 	t.seen[row.Rec.ID] = true
 	t.open += row.Rec.OpenCount
 	var at time.Time
-	if needsYou(row.Rec) {
+	if needsYou(*row.Rec) {
 		at = cmp.Or(row.Since, row.Rec.UpdatedAt)
 	}
 	for _, n := range []*runNeed{row.RunNeed, row.GateAsk} {
@@ -741,7 +741,7 @@ func nestedItem(row sessionRow, kids map[string][]sessionRow, collapsed map[stri
 		item = reviewItem(item, *row.Nest)
 	}
 	if row.Rec.isAside() {
-		return asideItem(item, row.Rec)
+		return asideItem(item, *row.Rec)
 	}
 	if entries := row.Rec.repoEntries(); len(entries) > 0 {
 		item = taskParent(item, row, entries, children, kids, collapsed, now, path, oldest)
@@ -776,7 +776,7 @@ func gateAskItem(row sessionRow) (sdui.TreeItem, bool) {
 
 func asideItems(parent string, rows []sessionRow, kids map[string][]sessionRow, collapsed map[string]bool, now time.Time, path map[string]bool, oldest map[string]time.Time) []sdui.TreeItem {
 	rows = slices.Clone(rows)
-	slices.SortStableFunc(rows, func(x, y sessionRow) int { return startedFirst(x.Rec, y.Rec) })
+	slices.SortStableFunc(rows, func(x, y sessionRow) int { return startedFirst(*x.Rec, *y.Rec) })
 	items := make([]sdui.TreeItem, 0, len(rows))
 	for _, row := range rows {
 		items = append(items, nestedItem(row, kids, collapsed, now, path, oldest))
@@ -831,11 +831,11 @@ func runItems(rows []sessionRow, scope string, kids map[string][]sessionRow, col
 			items = append(items, nestedItem(e.row, kids, collapsed, now, path, oldest))
 			continue
 		}
-		slices.SortStableFunc(e.rows, func(x, y sessionRow) int { return startedFirst(x.Rec, y.Rec) })
+		slices.SortStableFunc(e.rows, func(x, y sessionRow) int { return startedFirst(*x.Rec, *y.Rec) })
 		nodes := make([]sdui.TreeItem, 0, len(e.rows))
 		for _, row := range e.rows {
 			item := nestedItem(row, kids, collapsed, now, path, oldest)
-			item.Label = nodeLabel(row.Rec)
+			item.Label = nodeLabel(*row.Rec)
 			nodes = append(nodes, item)
 		}
 		folded, ok := collapsed[expandPrefix+runPrefix+e.run.ID]
@@ -874,8 +874,8 @@ func runActivity(rows []sessionRow, now time.Time) string {
 	var running bool
 	var latest time.Time
 	for _, row := range rows {
-		if needsYou(row.Rec) {
-			return nodeLabel(row.Rec) + " needs you"
+		if needsYou(*row.Rec) {
+			return nodeLabel(*row.Rec) + " needs you"
 		}
 		running = running || row.Rec.Status == statusRunning || row.Children != ""
 		if row.Rec.UpdatedAt.After(latest) {
@@ -908,7 +908,7 @@ func descendantCount(id string, kids map[string][]sessionRow, seen map[string]bo
 }
 
 func sessionItem(row sessionRow, descendants int, now time.Time) sdui.TreeItem {
-	rec := row.Rec
+	rec := *row.Rec
 	confirm := deleteConfirm
 	if descendants > 0 {
 		confirm = fmt.Sprintf(deleteTree, descendants)
@@ -987,7 +987,7 @@ type rowWords struct {
 }
 
 func tickingRowWords(row sessionRow, now time.Time) rowWords {
-	rec := row.Rec
+	rec := *row.Rec
 	if !askHolding(rec) || rec.Status == statusError {
 		return rowWordsOf(row)
 	}
@@ -996,7 +996,7 @@ func tickingRowWords(row sessionRow, now time.Time) rowWords {
 }
 
 func rowWordsOf(row sessionRow) rowWords {
-	rec := row.Rec
+	rec := *row.Rec
 	switch {
 	case rec.closed():
 		return rowWords{}
@@ -1050,7 +1050,7 @@ func rowHelp(row sessionRow) string {
 
 func rowGateChip(row sessionRow) (string, string) {
 	l := row.Landing
-	if l == nil || l.Asking && l.Ask == "" || needsYou(row.Rec) || row.Rec.Status == statusError {
+	if l == nil || l.Asking && l.Ask == "" || needsYou(*row.Rec) || row.Rec.Status == statusError {
 		return "", ""
 	}
 	return l.Words, l.Tone
@@ -1060,7 +1060,7 @@ func reviewRow(row sessionRow) bool {
 	if row.Review == nil {
 		return false
 	}
-	switch displayStatus(row.Rec, row.Children) {
+	switch displayStatus(*row.Rec, row.Children) {
 	case statusDone, statusIdle, statusReview:
 		return true
 	}
@@ -1105,7 +1105,7 @@ func needsYou(rec record) bool {
 }
 
 func activity(row sessionRow, now time.Time) string {
-	rec := row.Rec
+	rec := *row.Rec
 	display := displayStatus(rec, row.Children)
 	label := cmp.Or(statusLabels[display], rec.Status)
 	if !rec.AskHoldUntil.IsZero() && !rec.closed() {

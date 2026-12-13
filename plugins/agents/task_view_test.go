@@ -24,16 +24,16 @@ func taskRows(now time.Time) []sessionRow {
 	owner := record{ID: "agt_o", Worktree: "/r/a", Title: "Campaign pause reason", Status: statusDone, Task: task, ConnectRequests: []connectRequest{
 		{ID: "cr_1", Repos: []connectRepo{{Path: "/r/etl", Name: "analytics-etl", State: repoPending}, {Path: "/r/new", Name: "new-repo", State: repoPending}}},
 	}}
-	kid := func(id, repo, status string) record {
-		return record{ID: id, Worktree: repo, Title: "Long task title of " + id, Status: status, ParentSession: "agt_o", RepoPath: repo}
+	kid := func(id, repo, status string) *record {
+		return &record{ID: id, Worktree: repo, Title: "Long task title of " + id, Status: status, ParentSession: "agt_o", RepoPath: repo}
 	}
 	return []sessionRow{
-		{Rec: owner},
+		{Rec: &owner},
 		{Rec: kid("agt_d", "/r/web", statusWaiting)},
 		{Rec: kid("agt_c", "/r/ads", statusRunning), Started: now.Add(-4 * time.Minute)},
 		{Rec: kid("agt_b", "/r/auth", statusError)},
 		{Rec: kid("agt_a", "/r/snapshot", statusDone)},
-		{Rec: record{ID: "agt_x", Worktree: "/r/a", Title: "Helper", Status: statusDone, ParentSession: "agt_o"}},
+		{Rec: &record{ID: "agt_x", Worktree: "/r/a", Title: "Helper", Status: statusDone, ParentSession: "agt_o"}},
 	}
 }
 

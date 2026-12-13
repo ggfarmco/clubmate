@@ -19,10 +19,10 @@ func TestAsideNotRestricted(t *testing.T) {
 func asideRows(n int) []sessionRow {
 	at := time.Date(2026, 11, 16, 12, 0, 0, 0, time.UTC)
 	parent := record{ID: "p", Worktree: "/w", Title: "Parent", Status: statusDone, CreatedAt: at}
-	rows := []sessionRow{{Rec: parent}, {Rec: record{ID: "c", Worktree: "/w", Title: "Child", Status: statusDone, ParentSession: "p", CreatedAt: at.Add(time.Minute)}}}
+	rows := []sessionRow{{Rec: &parent}, {Rec: &record{ID: "c", Worktree: "/w", Title: "Child", Status: statusDone, ParentSession: "p", CreatedAt: at.Add(time.Minute)}}}
 	for i := range n {
 		an := asideAnchor{Option: "Option " + strconv.Itoa(i)}
-		rows = append(rows, sessionRow{Rec: record{ID: "a" + strconv.Itoa(i), Worktree: "/w", Title: asideLabel(an), Status: statusIdle, ParentSession: "p", Aside: &asideInfo{Anchor: an}, CreatedAt: at.Add(time.Duration(2+i) * time.Minute)}})
+		rows = append(rows, sessionRow{Rec: &record{ID: "a" + strconv.Itoa(i), Worktree: "/w", Title: asideLabel(an), Status: statusIdle, ParentSession: "p", Aside: &asideInfo{Anchor: an}, CreatedAt: at.Add(time.Duration(2+i) * time.Minute)}})
 	}
 	return rows
 }

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
@@ -166,11 +167,44 @@ type sectionRef struct {
 	ID string `json:"id"`
 }
 
+func stampStderr() func() {
+	r, w, err := os.Pipe()
+	if err != nil {
+		return func() {}
+	}
+	out := os.Stderr
+	os.Stderr = w
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		in := bufio.NewReader(r)
+		for {
+			line, err := in.ReadString('\n')
+			if line != "" {
+				fmt.Fprint(out, time.Now().Format("2006-01-02T15:04:05.000Z07:00 "), line)
+				if !strings.HasSuffix(line, "\n") {
+					fmt.Fprintln(out)
+				}
+			}
+			if err != nil {
+				return
+			}
+		}
+	}()
+	return func() {
+		os.Stderr = out
+		w.Close()
+		<-done
+	}
+}
+
 func main() {
+	flush := stampStderr()
 	a := &app{loaded: make(chan struct{}), quit: make(chan struct{}), openWake: make(chan struct{}, 1), watchdog: newWatchdog(), reviews: newReviewBoard(), registry: newRegistry(), uiState: newUIState(), classify: classify}
 	signal.Notify(make(chan os.Signal, 1), syscall.SIGTERM)
 	err := pluginsdk.Run(pluginsdk.Plugin{Init: a.init, UIEvent: a.uiEvent, Command: a.command, BusEvent: a.busEvent, BusClosed: a.busClosed, Shutdown: a.shutdown})
 	a.stopAll()
+	flush()
 	if err != nil {
 		os.Exit(1)
 	}
@@ -640,7 +674,8 @@ func (a *app) infosOf(workspaceID string, recs []record) []sessionInfo {
 	nest := reviewNests(recs)
 	tree := a.spendTree()
 	owners := a.queueOwners(workspaceID, recs)
-	out := make([]sessionInfo, 0, len(recs))
+	needs := a.needRows(workspaceID, recs)
+	out := make([]sessionInfo, 0, len(recs)+len(needs))
 	for _, rec := range recs {
 		rec.HubPrior, rec.HubMissed = nil, nil
 		rec.DocIndex, rec.NeighboursTold, rec.HubSeen, rec.QueueTold, rec.LandOverlap, rec.Prompts, rec.PromptArms, rec.Routed = nil, nil, nil, nil, nil, nil, nil, false
@@ -744,7 +779,7 @@ func (a *app) infosOf(workspaceID string, recs []record) []sessionInfo {
 		}
 		out = append(out, info)
 	}
-	out = append(out, a.needRows(workspaceID, recs)...)
+	out = append(out, needs...)
 	setGroups(out)
 	a.inbox.apply(workspaceID, out)
 	return out
