@@ -17,37 +17,52 @@ unacquired() {
   SHIP_GH="$GH" "$(dirname "$0")/unacquired.sh" "$1"
 }
 
+ci_rows() {
+  local event
+  for event in push workflow_dispatch; do
+    "$GH" run list --workflow ci.yml --event "$event" --limit 50 --json databaseId,headSha,status,conclusion -q "map(select(.headSha == \"$SHA\"))[] | \"\\(.databaseId) \\(.status) \\(.conclusion)\""
+  done
+}
+
 start=$SECONDS
 reruns=0
 while :; do
-  run="$("$GH" run list --workflow ci.yml --event push --limit 50 --json databaseId,headSha,status,conclusion -q "map(select(.headSha == \"$SHA\"))[0] | select(.) | \"\\(.databaseId) \\(.status) \\(.conclusion)\"")"
+  rows="$(ci_rows | sort -rn)"
   elapsed=$((SECONDS - start))
-  if [[ -z "$run" ]]; then
+  passed="" open="" newest=""
+  while read -r id status conclusion; do
+    [[ -n "$id" ]] || continue
+    [[ -n "$newest" ]] || newest="$id $conclusion"
+    if [[ "$status" != completed ]]; then
+      open=1
+    elif [[ "$conclusion" == success && -z "$passed" ]]; then
+      passed="$id"
+    fi
+  done <<<"$rows"
+  if [[ -n "$passed" ]]; then
+    echo "ci run $passed passed"
+    exit 0
+  fi
+  if [[ -z "$newest" ]]; then
     if ((elapsed >= APPEAR_SECONDS)); then
-      echo "error: no ci run on main for $SHA after ${APPEAR_SECONDS}s" >&2
+      echo "error: no ci run for $SHA after ${APPEAR_SECONDS}s" >&2
       exit 1
     fi
-  else
-    read -r id status conclusion <<<"$run"
-    if [[ "$status" == completed ]]; then
-      if [[ "$conclusion" == success ]]; then
-        echo "ci run $id passed"
-        exit 0
-      fi
-      if ((reruns < RERUNS)) && unacquired "$id"; then
-        reruns=$((reruns + 1))
-        echo "ci run $id for $SHA ended $conclusion only because no runner took some jobs; rerunning them ($reruns of $RERUNS)"
-        "$GH" run rerun "$id" --failed || echo "rerun of ci run $id refused; another rerun may have started it"
-        start=$SECONDS
-        sleep "$INTERVAL"
-        continue
-      fi
-      echo "error: ci run $id for $SHA ended $conclusion" >&2
-      exit 1
+  elif [[ -z "$open" ]]; then
+    read -r id conclusion <<<"$newest"
+    if ((reruns < RERUNS)) && unacquired "$id"; then
+      reruns=$((reruns + 1))
+      echo "ci run $id for $SHA ended $conclusion only because no runner took some jobs; rerunning them ($reruns of $RERUNS)"
+      "$GH" run rerun "$id" --failed || echo "rerun of ci run $id refused; another rerun may have started it"
+      start=$SECONDS
+      sleep "$INTERVAL"
+      continue
     fi
+    echo "error: ci run $id for $SHA ended $conclusion" >&2
+    exit 1
   fi
   if ((elapsed >= TOTAL_SECONDS)); then
-    echo "error: ci run for $SHA still ${status:-missing} after ${TOTAL_SECONDS}s" >&2
+    echo "error: ci run for $SHA still $([[ -n "$open" ]] && echo running || echo missing) after ${TOTAL_SECONDS}s" >&2
     exit 1
   fi
   sleep "$INTERVAL"
