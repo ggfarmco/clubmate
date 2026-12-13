@@ -176,8 +176,12 @@ func (a *app) uiEvent(ctx context.Context, h *pluginsdk.Host, ev pluginsdk.UIEve
 		return a.jumpEvent(ctx, ev)
 	}
 	err := a.act(ctx, ev)
-	if rerr := a.render(ctx, ev.WorkspaceID); err == nil {
-		err = rerr
+	if a.focusDue(ev) {
+		if rerr := a.render(ctx, ev.WorkspaceID); err == nil {
+			err = rerr
+		}
+	} else {
+		a.kick(ev.WorkspaceID)
 	}
 	switch {
 	case err != nil:
@@ -206,6 +210,16 @@ func (a *app) uiEvent(ctx context.Context, h *pluginsdk.Host, ev pluginsdk.UIEve
 		return agentcall.Open(sid, 0), err
 	}
 	return nil, nil
+}
+
+func (a *app) focusDue(ev pluginsdk.UIEvent) bool {
+	if isChatAction(ev) && (ev.Action != actChatOpen || openArgs(ev).Focus) {
+		return true
+	}
+	p := a.workspaceState(ev.WorkspaceID)
+	a.uiMu.Lock()
+	defer a.uiMu.Unlock()
+	return p.focusNode.node != "" || p.focusAfter != ""
 }
 
 func (a *app) act(ctx context.Context, ev pluginsdk.UIEvent) error {

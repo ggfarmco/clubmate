@@ -100,7 +100,8 @@ func setListRows(infos []sessionInfo, needs map[string]runNeed) {
 	nest := nestsOf(recs)
 	rows := make([]sessionRow, 0, len(recs))
 	index := make(map[string]int, len(infos))
-	for i, info := range infos {
+	for i := range infos {
+		info := &infos[i]
 		index[info.ID] = i
 		if strings.HasPrefix(info.InboxKey, inboxNeeds) && info.Kind != kindGate && askHeaderWord(info.record) != askHeaderWhy {
 			infos[i].RowWord, infos[i].RowLine = asksWord, asksWord
@@ -108,7 +109,7 @@ func setListRows(infos []sessionInfo, needs map[string]runNeed) {
 		if info.Kind != "" {
 			continue
 		}
-		row := sessionRow{Rec: info.record, Children: info.ChildStatus, Landing: info.Landing, Ungated: info.Ungated, Owner: info.QueueOwner, AgentWords: info.AgentWords}
+		row := sessionRow{Rec: &infos[i].record, Children: info.ChildStatus, Landing: info.Landing, Ungated: info.Ungated, Owner: info.QueueOwner, AgentWords: info.AgentWords}
 		row.attachNeeds(needs, nest)
 		rows = append(rows, row)
 		for _, doc := range info.OpenOnSelect {
@@ -125,8 +126,8 @@ func setListRows(infos []sessionInfo, needs map[string]runNeed) {
 	for id := range numberedSet(roots) {
 		infos[index[id]].Numbered = true
 	}
-	for i, info := range infos {
-		if info.Kind == kindRun && info.RowUnder == "" {
+	for i := range infos {
+		if infos[i].Kind == kindRun && infos[i].RowUnder == "" {
 			infos[i].Numbered = true
 		}
 	}
@@ -200,7 +201,7 @@ func newestPick(recs []record) string {
 }
 
 func (row *sessionRow) attachNeeds(needs map[string]runNeed, nest map[string]reviewerNest) {
-	if n, ok := needs[runID(row.Rec)]; ok {
+	if n, ok := needs[runID(*row.Rec)]; ok {
 		row.RunNeed = &n
 	}
 	if l := row.Landing; l != nil && l.Run != "" {

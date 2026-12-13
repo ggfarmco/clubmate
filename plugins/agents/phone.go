@@ -100,14 +100,14 @@ func taskRowsOf(rec record, kids []*record) []taskRow {
 	for _, e := range entries {
 		var kid *sessionRow
 		if i := slices.IndexFunc(kids, func(k *record) bool { return k.ID == e.repo.Session }); i >= 0 && e.repo.Session != "" {
-			kid = &sessionRow{Rec: *kids[i]}
+			kid = &sessionRow{Rec: kids[i]}
 		}
 		look := lookOf(e, kid, time.Time{})
 		row := taskRow{Name: e.repo.Name, Path: e.repo.Path, Session: e.repo.Session, Word: look.word, Tone: look.tone, Connect: e.connect}
 		switch {
 		case e.connect:
 			row.Word = taskRowConnect
-		case kid != nil && turnActive(kid.Rec):
+		case kid != nil && turnActive(*kid.Rec):
 			row.Word, row.Tone = "", ""
 		}
 		out = append(out, row)

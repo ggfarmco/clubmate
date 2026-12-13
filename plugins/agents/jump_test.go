@@ -38,7 +38,7 @@ func TestNumbersGoToShownTopLevelRowsOnly(t *testing.T) {
 		{ID: "r", Worktree: "/w", Status: statusRunning},
 	} {
 		rec.CreatedAt = at.Add(time.Duration(i+1) * time.Minute)
-		rows = append(rows, sessionRow{Rec: rec})
+		rows = append(rows, sessionRow{Rec: &rec})
 	}
 	want := map[string]int{"p": 1, runPrefix + "gr_1": 2, "r": 3}
 
@@ -76,9 +76,9 @@ func TestARunInTwoWorktreesGetsOneNumber(t *testing.T) {
 	at := time.Date(2026, 11, 25, 12, 0, 0, 0, time.UTC)
 	run := &agentsapi.Run{ID: "gr_1", Title: "Pair"}
 	rows := []sessionRow{
-		{Rec: record{ID: "s1", Worktree: "/w", Status: statusDone, Run: run, CreatedAt: at}},
-		{Rec: record{ID: "s2", Worktree: "/r/b", Status: statusDone, Run: run, CreatedAt: at.Add(time.Minute)}},
-		{Rec: record{ID: "q", Worktree: "/r/b", Status: statusDone, CreatedAt: at.Add(2 * time.Minute)}},
+		{Rec: &record{ID: "s1", Worktree: "/w", Status: statusDone, Run: run, CreatedAt: at}},
+		{Rec: &record{ID: "s2", Worktree: "/r/b", Status: statusDone, Run: run, CreatedAt: at.Add(time.Minute)}},
+		{Rec: &record{ID: "q", Worktree: "/r/b", Status: statusDone, CreatedAt: at.Add(2 * time.Minute)}},
 	}
 
 	assert.Equal(t, map[string]int{runPrefix + "gr_1": 1, "q": 2}, numbersOf(treeItems(t, rows, map[string]bool{})))

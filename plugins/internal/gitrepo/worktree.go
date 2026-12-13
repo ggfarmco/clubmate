@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync/atomic"
 )
 
 const GateTreePrefix = ".gate-"
@@ -181,12 +182,19 @@ func Home() HomeDir {
 		return HomeDir{}
 	}
 	home = filepath.Clean(home)
+	if c := homeCache.Load(); c != nil && c.path == home {
+		return *c
+	}
 	real, err := filepath.EvalSymlinks(home)
 	if err != nil {
 		real = home
 	}
-	return HomeDir{path: home, real: real}
+	h := HomeDir{path: home, real: real}
+	homeCache.Store(&h)
+	return h
 }
+
+var homeCache atomic.Pointer[HomeDir]
 
 func (h HomeDir) Is(dir string) bool {
 	dir = filepath.Clean(dir)

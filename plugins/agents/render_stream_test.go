@@ -3,9 +3,11 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -29,9 +31,14 @@ func (l *renderLog) of(slot string) []string {
 
 func renderApp(t testing.TB) (*app, *renderLog, string) {
 	t.Helper()
+	return renderAppWith(t, nil)
+}
+
+func renderAppWith(t testing.TB, hook func(slot string) error) (*app, *renderLog, string) {
+	t.Helper()
 	repo, log := t.TempDir(), &renderLog{slots: map[string][]string{}}
 	coreSide, pluginSide := net.Pipe()
-	core := jsonrpc2.NewConn(t.Context(), jsonrpc2.NewPlainObjectStream(coreSide), jsonrpc2.HandlerWithError(func(_ context.Context, _ *jsonrpc2.Conn, req *jsonrpc2.Request) (any, error) {
+	handler := jsonrpc2.Handler(jsonrpc2.HandlerWithError(func(_ context.Context, _ *jsonrpc2.Conn, req *jsonrpc2.Request) (any, error) {
 		switch req.Method {
 		case "workspace.get":
 			log.mu.Lock()
@@ -43,12 +50,21 @@ func renderApp(t testing.TB) (*app, *renderLog, string) {
 			if err := json.Unmarshal(*req.Params, &p); err != nil {
 				return nil, err
 			}
+			if hook != nil {
+				if err := hook(p.Slot); err != nil {
+					return nil, err
+				}
+			}
 			log.mu.Lock()
 			defer log.mu.Unlock()
 			log.slots[p.Slot] = append(log.slots[p.Slot], string(*req.Params))
 		}
 		return nil, nil
 	}))
+	if hook != nil {
+		handler = jsonrpc2.AsyncHandler(handler)
+	}
+	core := jsonrpc2.NewConn(t.Context(), jsonrpc2.NewPlainObjectStream(coreSide), handler)
 	t.Cleanup(func() { _ = core.Close() })
 	ready := make(chan *pluginsdk.Host, 1)
 	ctx := t.Context()
@@ -123,4 +139,56 @@ func TestStreamedTextOfASessionNotOnScreenRedrawsAtMostOnceASecond(t *testing.T)
 	}
 
 	assert.LessOrEqual(t, len(log.of("workspace.get"))-reads, reads*(int(frames*renderEvery/time.Second)+1))
+}
+
+func TestRenderThatTimedOutIsDrawnAgainAfterTheSettleWithoutAnotherEvent(t *testing.T) {
+	t.Parallel()
+	open := make(chan struct{})
+	a, log, _ := renderAppWith(t, func(string) error {
+		select {
+		case <-open:
+			return nil
+		case <-t.Context().Done():
+			return t.Context().Err()
+		}
+	})
+	clock := &fakeClock{now: time.Unix(0, 0)}
+	a.clock = clock
+	a.renderFor = 20 * time.Millisecond
+	a.present["w"] = true
+
+	a.kick("w")
+	clock.advance(renderEvery)
+	assert.Empty(t, log.of(sidebarSlot))
+	close(open)
+	a.renderFor = 0
+
+	clock.advance(listEvery)
+	clock.advance(renderEvery)
+
+	assert.NotEmpty(t, log.of(sidebarSlot))
+}
+
+func TestRefusedSlotDoesNotStopTheNextOnesAndIsNotRetried(t *testing.T) {
+	t.Parallel()
+	var refused atomic.Bool
+	a, log, _ := renderAppWith(t, func(slot string) error {
+		if slot == foldersSlot && refused.CompareAndSwap(false, true) {
+			return errors.New("invalid sdui tree")
+		}
+		return nil
+	})
+	clock := &fakeClock{now: time.Unix(0, 0)}
+	a.clock = clock
+	a.present["w"] = true
+
+	a.kick("w")
+	clock.advance(renderEvery)
+	sidebars, mains := len(log.of(sidebarSlot)), len(log.of(mainSlot))
+	clock.advance(listEvery)
+	clock.advance(renderEvery)
+
+	assert.Equal(t, 1, sidebars)
+	assert.Equal(t, 1, mains)
+	assert.Len(t, log.of(sidebarSlot), sidebars)
 }

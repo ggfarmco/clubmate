@@ -46,6 +46,7 @@ const (
 )
 
 type uiState struct {
+	renderFor      time.Duration
 	uiMu           sync.Mutex
 	clock          clock
 	ui             map[string]*workspaceUI
@@ -282,10 +283,33 @@ func (a *app) renderAll(ctx context.Context) {
 }
 
 func (a *app) renderLogged(workspaceID string) {
-	ctx, cancel := context.WithTimeout(context.Background(), renderTimeout)
-	defer cancel()
-	if err := a.render(ctx, workspaceID); err != nil {
-		fmt.Fprintln(os.Stderr, "agents: render:", err)
+	a.renderFailed(a.workspaceState(workspaceID), a.render(context.Background(), workspaceID))
+}
+
+func (a *app) renderBudget() time.Duration {
+	return cmp.Or(a.renderFor, renderTimeout)
+}
+
+func joinErrs(errs []error) error {
+	var out []error
+	seen := map[string]bool{}
+	for _, err := range errs {
+		if err != nil && !seen[err.Error()] {
+			seen[err.Error()] = true
+			out = append(out, err)
+		}
+	}
+	return errors.Join(out...)
+}
+
+func (a *app) renderFailed(p *workspaceUI, err error) {
+	if err == nil {
+		return
+	}
+	fmt.Fprintln(os.Stderr, "agents: render:", err)
+	if errors.Is(err, context.DeadlineExceeded) {
+		p.listDue.Store(true)
+		p.settle.arm()
 	}
 }
 
@@ -305,21 +329,13 @@ type listFrame struct {
 
 func (a *app) renderDue(workspaceID string, p *workspaceUI) {
 	if p.viewsDue.Swap(false) {
-		ctx, cancel := context.WithTimeout(context.Background(), renderTimeout)
-		if err := a.renderNewViews(ctx, workspaceID, p); err != nil {
-			fmt.Fprintln(os.Stderr, "agents: render:", err)
-		}
-		cancel()
+		a.renderFailed(p, a.renderNewViews(context.Background(), workspaceID, p))
 	}
 	if p.listDue.Swap(false) {
-		a.renderLogged(workspaceID)
+		a.renderFailed(p, a.render(context.Background(), workspaceID))
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), renderTimeout)
-	defer cancel()
-	if err := a.renderStream(ctx, workspaceID, p); err != nil {
-		fmt.Fprintln(os.Stderr, "agents: render:", err)
-	}
+	a.renderFailed(p, a.renderStream(context.Background(), workspaceID, p))
 }
 
 func (a *app) renderStream(ctx context.Context, workspaceID string, p *workspaceUI) error {
@@ -329,6 +345,8 @@ func (a *app) renderStream(ctx context.Context, workspaceID string, p *workspace
 	}
 	p.render.Lock()
 	defer p.render.Unlock()
+	ctx, cancel := context.WithTimeout(ctx, a.renderBudget())
+	defer cancel()
 	a.uiMu.Lock()
 	selected, queue := p.selected, p.queue
 	a.uiMu.Unlock()
@@ -350,6 +368,8 @@ func (a *app) renderSlots(ctx context.Context, workspaceID string, slots []strin
 	p := a.workspaceState(workspaceID)
 	p.render.Lock()
 	defer p.render.Unlock()
+	ctx, cancel := context.WithTimeout(ctx, a.renderBudget())
+	defer cancel()
 	return a.renderList(ctx, p, workspaceID, slots)
 }
 
@@ -419,10 +439,9 @@ func (a *app) renderList(ctx context.Context, p *workspaceUI, workspaceID string
 	if err := a.restoreCollapsed(ctx, workspaceID); err != nil {
 		return err
 	}
+	var errs []error
 	if slices.Contains(slots, sheetSlot) {
-		if err := a.push(ctx, p, workspaceID, sheetSlot, a.sheetTree(workspaceID, p)); err != nil {
-			return err
-		}
+		errs = append(errs, a.push(ctx, p, workspaceID, sheetSlot, a.sheetTree(workspaceID, p)))
 	}
 	a.uiMu.Lock()
 	collapsed := maps.Clone(p.collapsed)
@@ -440,19 +459,19 @@ func (a *app) renderList(ctx context.Context, p *workspaceUI, workspaceID string
 	plus.tools = &tools
 	folders := a.spaceFolders(ctx, workspace)
 	plus.label = folders.label
-	if err := a.push(ctx, p, workspaceID, foldersSlot, foldersView(workspace, folders, folders.uses(rows, groups), tools)); err != nil {
-		return err
-	}
+	errs = append(errs, a.push(ctx, p, workspaceID, foldersSlot, foldersView(workspace, folders, folders.uses(rows, groups), tools)))
 	if plus.inboxMore, err = a.inboxMore(ctx, workspaceID); err != nil {
-		return err
+		return joinErrs(append(errs, err))
 	}
 	plus.picker = a.pickerButton(ctx, workspaceID)
-	if err := a.push(ctx, p, workspaceID, sidebarSlot, sidebarView(rows, askOwner(treeSel), collapsed, time.Now(), home, groups, search, closedExtra, plus, inboxOf(infos))); err != nil {
-		return err
+	errs = append(errs, a.push(ctx, p, workspaceID, sidebarSlot, sidebarView(rows, askOwner(treeSel), collapsed, time.Now(), home, groups, search, closedExtra, plus, inboxOf(infos))))
+	if ctx.Err() != nil {
+		return joinErrs(errs)
 	}
 	f := &listFrame{selected: selected, queue: queue, all: all, children: children, rows: rows, infos: infos}
 	logError("render gates", a.renderGates(ctx, p, workspace, slots))
-	if err := a.renderPanes(ctx, p, workspace, slots, f); err != nil {
+	errs = append(errs, a.renderPanes(ctx, p, workspace, slots, f))
+	if err := joinErrs(errs); err != nil {
 		return err
 	}
 	p.frame = f
@@ -464,6 +483,7 @@ func (a *app) renderPanes(ctx context.Context, p *workspaceUI, workspace plugins
 	ui := a.shownScreen(workspaceID)
 	rendered := map[string]*renderedView{}
 	onScreen := map[string]bool{}
+	var errs []error
 	defer func() {
 		if err != nil {
 			onScreen = nil
@@ -477,7 +497,7 @@ func (a *app) renderPanes(ctx context.Context, p *workspaceUI, workspace plugins
 			continue
 		}
 		if err := a.renderView(ctx, p, workspace, f, slot, rendered, onScreen); err != nil {
-			return err
+			errs = append(errs, err)
 		}
 	}
 	if slices.Contains(slots, mainSlot) {
@@ -500,9 +520,7 @@ func (a *app) renderPanes(ctx context.Context, p *workspaceUI, workspace plugins
 			rendered[selected] = &renderedView{screen: &sc, node: main}
 			onScreen[selected] = true
 		}
-		if err := a.push(ctx, p, workspaceID, mainSlot, main); err != nil {
-			return err
-		}
+		errs = append(errs, a.push(ctx, p, workspaceID, mainSlot, main))
 	}
 	if slices.Contains(slots, asideSlot) {
 		subject, subjectQueue := selected, queue
@@ -522,23 +540,22 @@ func (a *app) renderPanes(ctx context.Context, p *workspaceUI, workspace plugins
 				aside = sdui.WithAction(sdui.TourMap(view.screen.View.Session.ID+"/"+tourNode, *view.screen.Guide.tour), actTourOffer)
 			}
 		}
-		if err := a.push(ctx, p, workspaceID, asideSlot, aside); err != nil {
-			return err
-		}
+		errs = append(errs, a.push(ctx, p, workspaceID, asideSlot, aside))
 	}
 	a.dropViews(ctx, p, workspaceID, ui)
 	for _, slot := range []string{wikiChatSlot, codeSlot} {
 		if slices.Contains(slots, slot) {
 			sid, err := a.renderChat(ctx, p, workspace, f.all, f.children, rendered[selected].screenOf(), slot)
 			if err != nil {
-				return err
+				errs = append(errs, err)
+				continue
 			}
 			if sid != "" {
 				onScreen[sid] = true
 			}
 		}
 	}
-	return nil
+	return joinErrs(errs)
 }
 
 func (a *app) sessionScreen(ctx context.Context, workspace pluginsdk.Workspace, f *listFrame, s *session) screen {
@@ -739,7 +756,7 @@ func (a *app) sessionRow(ctx context.Context, rec record, children string) sessi
 	if rec.Night == "" {
 		branch = a.branches.name(ctx, rec.Workspace, rec.Worktree)
 	}
-	row := sessionRow{Rec: rec, Notify: a.effectiveNotify(rec), Children: children, Branch: branchLabel(branch), Detached: detachedBranch(branch), Review: a.reviews.progress(rec.ID), Landing: a.landing(rec), Ungated: a.ungated(rec), AgentWords: rowAgentWords(rec)}
+	row := sessionRow{Rec: &rec, Notify: a.effectiveNotify(rec), Children: children, Branch: branchLabel(branch), Detached: detachedBranch(branch), Review: a.reviews.progress(rec.ID), Landing: a.landing(rec), Ungated: a.ungated(rec), AgentWords: rowAgentWords(rec)}
 	if s := a.session(rec.ID); s != nil {
 		row.Asking = s.asking()
 		row.Started = s.turnStart()
