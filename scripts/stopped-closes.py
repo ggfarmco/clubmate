@@ -37,7 +37,8 @@ def scan(path):
             if kind == "session/prompt":
                 st.update(prompt=prompt_text(p), prompt_at=e.get("ts"), stop=None, end=None, close=None, reply={}, last_msg=None)
             elif kind == "session/cancel":
-                st["stop"] = {"at": e.get("ts"), "by": p.get("stoppedBy") or e.get("actor"), "byTitle": p.get("stoppedByTitle", "")}
+                via = " ".join(x for x in (p.get("stoppedVia"), p.get("stoppedNode"), p.get("stoppedDevice")) if x)
+                st["stop"] = {"at": e.get("ts"), "by": p.get("stoppedBy") or e.get("actor"), "byTitle": p.get("stoppedByTitle", ""), "via": via}
             elif kind == "turn_end":
                 st["end"] = p.get("stopReason") or ("error" if p.get("error") else "")
             elif kind == "session/close":
@@ -70,6 +71,7 @@ def candidates(since, idle):
             "session": os.path.basename(path)[:-len(".jsonl")],
             "stoppedAt": st["stop"]["at"],
             "stoppedBy": st["stop"]["by"] + (f" ({st['stop']['byTitle']})" if st["stop"]["byTitle"] else ""),
+            "stoppedVia": st["stop"]["via"],
             "closedAt": close["at"],
             "lastPrompt": st["prompt"][:300],
             "lastReply": st["reply"].get(st["last_msg"], "").strip()[-300:],

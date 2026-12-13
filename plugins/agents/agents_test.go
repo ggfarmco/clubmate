@@ -794,6 +794,36 @@ func TestCancelAnswersPendingPermission(t *testing.T) {
 	assert.Equal(t, "cancelled", tr.Turns[0].StopReason)
 }
 
+func TestStopLogsWhereItCameFrom(t *testing.T) {
+	t.Parallel()
+	f := start(t, map[string]any{"prompt": []map[string]any{{"permission": permissionScript()}}})
+	workspace := f.workspace(t, newRepo(t))
+	session := f.newSession(t, workspace)
+	stops := func() []string {
+		var out []string
+		for _, line := range f.logLines(t, session) {
+			if string(line["kind"]) == `"session/cancel"` {
+				out = append(out, string(line["payload"]))
+			}
+		}
+		return out
+	}
+
+	f.prompt(t, workspace, session, "go")
+	f.waitStatus(t, workspace, session, "waiting")
+	require.NoError(t, f.eventFrom(t, map[string]any{}, workspace, session+"/stop", "stop", nil))
+	f.waitStatus(t, workspace, session, "done")
+	f.prompt(t, workspace, session, "go")
+	f.waitStatus(t, workspace, session, "waiting")
+	require.NoError(t, f.run(t, workspace, "agents.cancel", map[string]any{"session": session}, nil))
+	f.waitStatus(t, workspace, session, "done")
+
+	got := stops()
+	require.Len(t, got, 2)
+	assert.JSONEq(t, `{"sessionId":"`+f.session(t, workspace, session).AgentSessionID+`","stoppedVia":"ui","stoppedNode":"`+session+`/stop"}`, got[0])
+	assert.JSONEq(t, `{"sessionId":"`+f.session(t, workspace, session).AgentSessionID+`","stoppedVia":"command"}`, got[1])
+}
+
 func TestCancelForEndedTurnIsStale(t *testing.T) {
 	t.Parallel()
 	f := start(t, map[string]any{"prompt": []map[string]any{{"permission": permissionScript(), "match": "ask"}}})

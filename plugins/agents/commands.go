@@ -810,13 +810,17 @@ func (a *app) cancelCommand(_ context.Context, cmd pluginsdk.CommandRun, args ca
 }
 
 func (a *app) stopperOf(cmd pluginsdk.CommandRun) stopper {
+	via := stopViaCommand
+	if cmd.Via != "" {
+		via += "/" + cmd.Via
+	}
 	switch {
 	case a.userWord(cmd):
-		return stopper{}
+		return userStop(via)
 	case cmd.Via == "" && a.bySession(cmd):
-		return stopper{StoppedBy: stoppedByAgent, StoppedByTitle: a.senderTitle(cmd.Caller)}
+		return stopper{StoppedBy: stoppedByAgent, StoppedByTitle: a.senderTitle(cmd.Caller), StoppedVia: via}
 	}
-	return stoppedByClubmate
+	return stoppedByClubmate(via)
 }
 
 func (a *app) stopSubagentCommand(_ context.Context, cmd pluginsdk.CommandRun, args subagentArgs) (any, error) {

@@ -80,7 +80,7 @@ func (a *app) sendNow(s *session, id string) {
 	s.queue = slices.Insert(slices.Delete(s.queue, i, i+1), 0, q)
 	s.clearAfterToolLocked()
 	s.mu.Unlock()
-	a.cancel(s, true, stopper{})
+	a.cancel(s, true, userStop(stopViaSendNow))
 }
 
 func (s *session) heldForWait() bool {

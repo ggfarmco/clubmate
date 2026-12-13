@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"clubmate/pkg/docext"
+	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/agents/acp"
 )
@@ -241,11 +242,35 @@ type turnInfo struct {
 
 const stoppedByAgent = "agent"
 
-var stoppedByClubmate = stopper{StoppedBy: actorClubmate}
+const (
+	stopViaUI         = "ui"
+	stopViaCommand    = "command"
+	stopViaSendNow    = "sendNow"
+	stopViaCallCard   = "callCard"
+	stopViaHeldCard   = "heldCard"
+	stopViaToolGate   = "toolGate"
+	stopViaNightLimit = "nightLimit"
+	stopViaNightEnded = "nightEnded"
+)
 
 type stopper struct {
 	StoppedBy      string `json:"stoppedBy,omitempty"`
 	StoppedByTitle string `json:"stoppedByTitle,omitempty"`
+	StoppedVia     string `json:"stoppedVia,omitempty"`
+	StoppedNode    string `json:"stoppedNode,omitempty"`
+	StoppedDevice  string `json:"stoppedDevice,omitempty"`
+}
+
+func stoppedByClubmate(via string) stopper {
+	return stopper{StoppedBy: actorClubmate, StoppedVia: via}
+}
+
+func userStop(via string) stopper {
+	return stopper{StoppedVia: via}
+}
+
+func uiStop(ev pluginsdk.UIEvent) stopper {
+	return stopper{StoppedVia: stopViaUI, StoppedNode: ev.NodeID, StoppedDevice: ev.Device}
 }
 
 type cancelPayload struct {
