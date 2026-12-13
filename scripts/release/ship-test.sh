@@ -18,7 +18,7 @@ echo "$*" >>"$STATE/gh.log"
 sub="$1 $2"
 id="${3:-}"
 shift 2
-q="" wf="" branch="" status="" json=""
+q="" wf="" branch="" status="" json="" event=""
 while (($#)); do
   case "$1" in
     -q) q="$2"; shift 2 ;;
@@ -26,6 +26,7 @@ while (($#)); do
     --workflow) wf="$2"; shift 2 ;;
     --branch) branch="$2"; shift 2 ;;
     --commit) echo "gh run list --commit lags behind finished runs" >&2; exit 97 ;;
+    --event) event="$2"; shift 2 ;;
     --status) status="$2"; shift 2 ;;
     *) shift ;;
   esac
@@ -35,16 +36,16 @@ case "$sub" in
   "run list")
     if [[ "$wf" == ci.yml && "$status" == success ]]; then
       runs="[{\"databaseId\":40,\"headSha\":\"$GREEN\"}]"
-    elif [[ "$wf" == ci.yml && "$branch" == main ]]; then
-      runs="${LIVE:-[]}"
     elif [[ "$wf" == ci.yml ]]; then
-      runs="[{\"databaseId\":60,\"headSha\":\"other\",\"status\":\"in_progress\"},{\"databaseId\":50,\"headSha\":\"$SHA\",\"status\":\"completed\",\"conclusion\":\"success\"},{\"databaseId\":40,\"headSha\":\"$GREEN\"}]"
+      runs="${CI_RUNS:-[]}"
+      [[ -e "$STATE/rerun" ]] && runs="${CI_RUNS_RERUN:-$runs}"
+      runs="$(jq -c --arg ev "$event" '[.[] | select((.event // "push") == $ev)]' <<<"${runs//SHA/$SHA}")"
     elif [[ "$wf" == release.yml && "$branch" == "v$VERSION" ]]; then
-      runs="[{\"databaseId\":300,\"headSha\":\"other\"},{\"databaseId\":100,\"headSha\":\"$SHIPPED\"}]"
+      runs="[{\"databaseId\":300,\"headSha\":\"other\"},{\"databaseId\":100,\"headSha\":\"$SHA\"}]"
       if tagged; then
         n=$(($(cat "$STATE/polls" 2>/dev/null || echo 0) + 1))
         echo "$n" >"$STATE/polls"
-        ((n > 2)) && runs="[{\"databaseId\":300,\"headSha\":\"other\"},{\"databaseId\":200,\"headSha\":\"$SHIPPED\"},{\"databaseId\":100,\"headSha\":\"$SHIPPED\"}]"
+        ((n > 2)) && runs="[{\"databaseId\":300,\"headSha\":\"other\"},{\"databaseId\":200,\"headSha\":\"$SHA\"},{\"databaseId\":100,\"headSha\":\"$SHA\"}]"
       fi
     else
       echo "unexpected run list: wf=$wf branch=$branch" >&2
@@ -56,17 +57,6 @@ case "$sub" in
     if [[ "$json" == jobs ]]; then
       run="${JOBS:-}"
       [[ -n "$run" ]] || run='{"jobs":[]}'
-    elif [[ "$id" == 50 ]]; then
-      n=$(($(cat "$STATE/views" 2>/dev/null || echo 0) + 1))
-      echo "$n" >"$STATE/views"
-      if ((n <= 2)); then
-        tagged && touch "$STATE/tagged-while-queued"
-        run='{"status":"queued","conclusion":""}'
-      elif [[ -e "$STATE/rerun" ]]; then
-        run='{"status":"in_progress","conclusion":""}'
-      else
-        run="$CI_LATER"
-      fi
     else
       run='{"status":"completed","conclusion":"success"}'
     fi
@@ -75,6 +65,12 @@ case "$sub" in
   "api repos/ggfarmco/clubmate/actions/runs/40/jobs") jq -r "$q" <<<'{"jobs":[{"id":7}]}' ;;
   "api repos/ggfarmco/clubmate/check-runs/7/annotations") jq -r "$q" <<<'[{"title":"Flaky test","message":"TestRace"}]' ;;
   "run rerun") touch "$STATE/rerun" ;;
+  "run cancel") touch "$STATE/cancelled-$id" ;;
+  "workflow run")
+    [[ -e "$STATE/dispatch-fails" ]] && exit 1
+    touch "$STATE/dispatched"
+    tagged && touch "$STATE/dispatched-after-tag"
+    ;;
   "run watch")
     [[ "$id" == 200 ]] || exit 1
     touch "$STATE/published"
@@ -89,7 +85,7 @@ EOF
 chmod +x "$TMP/gh"
 
 ship_setup() {
-  local name="$1" ci_later="$2" claude="$3"
+  local name="$1" ci_runs="$2" claude="$3"
   STATE="$TMP/$name"
   ORIGIN="$STATE/origin.git"
   WORK="$STATE/repo"
@@ -97,7 +93,7 @@ ship_setup() {
   git init -q --bare "$ORIGIN"
   git init -q -b main "$WORK"
   mkdir -p "$WORK/scripts/release"
-  cp "$ROOT/scripts/release/ship.sh" "$ROOT/scripts/release/green-sha.sh" "$ROOT/scripts/release/flaky-backlog.sh" "$ROOT/scripts/release/user-notes.sh" "$ROOT/scripts/release/notes.sh" "$ROOT/scripts/release/unacquired.sh" "$WORK/scripts/release/"
+  cp "$ROOT/scripts/release/ship.sh" "$ROOT/scripts/release/user-notes.sh" "$ROOT/scripts/release/notes.sh" "$ROOT/scripts/release/unacquired.sh" "$WORK/scripts/release/"
   git -C "$WORK" add .
   git -C "$WORK" commit -q -m green
   GREEN="$(git -C "$WORK" rev-parse HEAD)"
@@ -109,9 +105,8 @@ ship_setup() {
   fake_clubmate
   printf '#!/bin/bash\ncat >/dev/null\n%s\n' "$claude" >"$STATE/claude"
   chmod +x "$STATE/claude"
-  SHIPPED="$SHA"
-  [[ "$ci_later" == *cancelled* ]] && SHIPPED="$GREEN"
-  export STATE ORIGIN VERSION GREEN SHA SHIPPED CI_LATER="$ci_later"
+  CI_RUNS="${ci_runs//SHA/$SHA}"
+  export STATE ORIGIN VERSION GREEN SHA CI_RUNS
 }
 
 ship_run() {
@@ -121,12 +116,6 @@ ship_run() {
   return "$status"
 }
 
-next_commit() {
-  git -C "$WORK" commit -q --allow-empty -m "$1"
-  git -C "$WORK" push -q origin main
-  git -C "$WORK" rev-parse HEAD
-}
-
 ship() {
   ship_setup "$@"
   ship_run || fail "ship.sh exited $?"
@@ -134,8 +123,6 @@ ship() {
 }
 
 shipped() {
-  (($(cat "$STATE/views" 2>/dev/null || echo 0) >= 3)) || fail "ship.sh did not wait for queued ci run 50 to start"
-  [[ -e "$STATE/tagged-while-queued" ]] && fail "ship.sh pushed the tag while ci run 50 was queued"
   grep -qx "release run 200" "$STATE/out" || fail "ship.sh did not pick the new release run 200"
   grep -q "^run watch 100 " "$STATE/gh.log" && fail "ship.sh watched the stale release run 100"
   grep -q -- "--kind done .*v$VERSION published (release run 200)" "$STATE/notify.log" || fail "no done notification for run 200"
@@ -165,65 +152,53 @@ fail() {
 
 tag_sha() { git --git-dir "$ORIGIN" rev-parse -q --verify "refs/tags/v$VERSION^{commit}"; }
 
-ship started '{"status":"in_progress","conclusion":""}' "printf '### New\\n- Voice in the composer.\\n'"
+ci_run() { printf '[{"databaseId":50,"headSha":"SHA","status":"%s","conclusion":"%s"}]' "$1" "$2"; }
+ci_dispatched() { printf '{"databaseId":51,"event":"workflow_dispatch","headSha":"SHA","status":"%s","conclusion":"%s"}' "$1" "$2"; }
+
+ship started "$(ci_run in_progress "")" "printf '### New\\n- Voice in the composer.\\n'"
 [[ "$(tag_sha)" == "$SHA" ]] || fail "tag v$VERSION is not on $SHA"
 [[ "$("$WORK/scripts/release/notes.sh" "v$VERSION")" == $'### New\n- Voice in the composer.' ]] || fail "notes.sh did not print the user notes from the tag: $("$WORK/scripts/release/notes.sh" "v$VERSION")"
-echo "ok: ship.sh puts the user notes in the tag and notes.sh prints them"
-echo "ok: ship.sh tags only after the ci run started and watches the new release run"
+[[ -e "$STATE/dispatched" ]] && fail "ship.sh dispatched a ci run although the push run is running"
+echo "ok: ship.sh puts the user notes in the tag, notes.sh prints them, and a running push run needs no dispatch"
 
-ship_setup replaced '{"status":"completed","conclusion":"cancelled"}' "exit 1"
-NEXT="$(next_commit next)"
-export GREEN="$NEXT" SHIPPED="$NEXT"
-ship_run || fail "ship.sh exited $?"
-shipped
-[[ "$(tag_sha)" == "$NEXT" ]] || fail "tag v$VERSION is not on the green commit $NEXT"
-[[ "$("$WORK/scripts/release/notes.sh" "v$VERSION")" == $'- next\n- pending\n- green' ]] || fail "notes.sh did not fall back to the commit list: $("$WORK/scripts/release/notes.sh" "v$VERSION")"
+ship started-queued "$(ci_run queued "")" "exit 1"
+[[ -e "$STATE/dispatched" ]] && fail "ship.sh dispatched a ci run although the push run is queued"
+[[ "$("$WORK/scripts/release/notes.sh" "v$VERSION")" == $'- pending\n- green' ]] || fail "notes.sh did not fall back to the commit list: $("$WORK/scripts/release/notes.sh" "v$VERSION")"
 echo "ok: a failed notes call still tags, and notes.sh lists the commits"
-for want in "backlog.add" "epic/flaky" "[ci run 40](https://github.com/ggfarmco/clubmate/actions/runs/40)" '`TestRace`'; do
-  grep -qF -- "$want" "$STATE/notify.log" || fail "the flaky tests of the green commit's ci run 40 were not filed: no $want"
+
+for case in "pending:$(ci_run pending "")" "replaced:$(ci_run completed cancelled)" "none:[]"; do
+  name="${case%%:*}"
+  ship "dispatch-$name" "${case#*:}" "exit 1"
+  [[ "$(tag_sha)" == "$SHA" ]] || fail "tag v$VERSION is not on $SHA ($name)"
+  [[ -e "$STATE/dispatched-after-tag" ]] || fail "ship.sh did not dispatch a ci run after pushing the tag ($name)"
+  grep -qx "workflow run ci.yml -R ggfarmco/clubmate --ref v$VERSION" "$STATE/gh.log" || fail "ship.sh dispatched ci.yml on the wrong ref ($name)"
 done
-echo "ok: ship.sh ships the newest green commit that holds its own when its ci run was replaced"
+echo "ok: ship.sh dispatches a ci run on the tag when the push run is pending, replaced or missing"
 
-ship_setup stranded '{"status":"completed","conclusion":"cancelled"}' "exit 1"
-ship_run && fail "ship.sh succeeded although no ci run holds $SHA"
-tag_sha >/dev/null && fail "ship.sh tagged $(tag_sha), which does not hold $SHA"
-grep -qF "no ci run on main holds $SHA" "$STATE/out" || fail "ship.sh did not say that no ci run holds $SHA"
-echo "ok: ship.sh never ships an older commit than its own"
-
-ship_setup running '{"status":"completed","conclusion":"cancelled"}' "exit 1"
-NEXT="$(next_commit next)"
-LATER="$(next_commit later)"
-export SHIPPED="$NEXT" LIVE="[{\"databaseId\":90,\"headSha\":\"$LATER\",\"status\":\"queued\"},{\"databaseId\":80,\"headSha\":\"$NEXT\",\"status\":\"in_progress\"},{\"databaseId\":45,\"headSha\":\"$GREEN\",\"status\":\"in_progress\"}]"
-ship_run || fail "ship.sh failed although a ci run that holds its commit was running"
-unset LIVE
-shipped
-[[ "$(tag_sha)" == "$NEXT" ]] || fail "tag v$VERSION is not on $NEXT, the commit whose ci run was running"
-grep -qF "shipping $NEXT, whose ci run 80 is running" "$STATE/out" || fail "ship.sh did not ship the running commit that holds its own"
-echo "ok: ship.sh ships the running commit that holds its own, not an older running one"
-
-ship_setup follow '{"status":"completed","conclusion":"cancelled"}' "exit 1"
-NEXT="$(next_commit next)"
-export SHIPPED="$NEXT" LIVE="[{\"databaseId\":80,\"headSha\":\"$NEXT\",\"status\":\"queued\"},{\"databaseId\":45,\"headSha\":\"$GREEN\",\"status\":\"in_progress\"}]"
-ship_run || fail "ship.sh failed although a queued ci run holds its commit"
-unset LIVE
-shipped
-[[ "$(tag_sha)" == "$NEXT" ]] || fail "tag v$VERSION is not on $NEXT, whose queued ci run replaced its own"
-grep -qF "waiting for ci run 80 of $NEXT" "$STATE/out" || fail "ship.sh did not wait for the queued ci run that holds its commit"
-echo "ok: ship.sh waits for the queued ci run that holds its commit"
+ship_setup dispatchfail "[]" "exit 1"
+touch "$STATE/dispatch-fails"
+ship_run && fail "ship.sh succeeded although the ci dispatch failed"
+tag_sha >/dev/null && fail "ship.sh left the tag v$VERSION on origin after the ci dispatch failed"
+git -C "$WORK" rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null && fail "ship.sh left the local tag v$VERSION after the ci dispatch failed"
+[[ -e "$STATE/cancelled-200" || -e "$STATE/cancelled-100" ]] || fail "ship.sh did not cancel the release run after the ci dispatch failed"
+grep -q -- "--kind stuck .*starting a ci run on v$VERSION failed" "$STATE/notify.log" || fail "no stuck notification after the ci dispatch failed"
+echo "ok: a failed ci dispatch cancels the release run and deletes the tag"
 
 export JOBS='{"jobs":[{"conclusion":"success","steps":[{}]},{"conclusion":"cancelled","steps":[]}]}'
-ship unacquired '{"status":"completed","conclusion":"failure"}' "exit 1"
+CI_RUNS_RERUN="$(ci_run in_progress "")"
+export CI_RUNS_RERUN
+ship unacquired "$(ci_run completed failure)" "exit 1"
 [[ "$(tag_sha)" == "$SHA" ]] || fail "tag v$VERSION is not on $SHA after rerunning the jobs no runner took"
 grep -qx "run rerun 50 -R ggfarmco/clubmate --failed" "$STATE/gh.log" || fail "ship.sh did not rerun the jobs no runner took"
 export JOBS='{"jobs":[{"conclusion":"failure","steps":[{}]}]}'
-ship_setup red '{"status":"completed","conclusion":"failure"}' "exit 1"
+ship_setup red "$(ci_run completed failure)" "exit 1"
 ship_run && fail "ship.sh succeeded although a job of ci run 50 failed"
 unset JOBS
 tag_sha >/dev/null && fail "ship.sh tagged a commit whose ci run has a failed job"
 grep -q "^run rerun" "$STATE/gh.log" && fail "ship.sh reran a ci run with a failed job"
 echo "ok: ship.sh reruns a ci run that no runner took before it tags, never one with a failed job"
 
-ship_setup pushfail '{"status":"in_progress","conclusion":""}' "exit 1"
+ship_setup pushfail "$(ci_run in_progress "")" "exit 1"
 printf '#!/bin/sh\nif [ -e "%s/reject" ]; then rm "%s/reject"; exit 1; fi\n' "$STATE" "$STATE" >"$ORIGIN/hooks/pre-receive"
 chmod +x "$ORIGIN/hooks/pre-receive"
 touch "$STATE/reject"
@@ -233,8 +208,18 @@ ship_run || fail "ship.sh did not tag again after a refused push"
 [[ "$(tag_sha)" == "$SHA" ]] || fail "tag v$VERSION is not on $SHA after the retry"
 echo "ok: a refused tag push deletes the local tag and the next run tags"
 
-[[ "$(SHIP_GH="$TMP/gh" WAIT_CI_INTERVAL=0 WAIT_CI_TOTAL_SECONDS=0 "$ROOT/scripts/release/wait-ci.sh" "$SHA")" == "ci run 50 passed" ]] || fail "wait-ci.sh did not find ci run 50 of $SHA by its headSha"
-echo "ok: wait-ci.sh finds the ci run by its headSha"
+wait_ci() { SHIP_GH="$TMP/gh" WAIT_CI_INTERVAL=0 WAIT_CI_TOTAL_SECONDS=0 WAIT_CI_APPEAR_SECONDS=0 "$ROOT/scripts/release/wait-ci.sh" "$SHA"; }
+CI_RUNS="$(ci_run completed success)"
+export CI_RUNS
+[[ "$(wait_ci)" == "ci run 50 passed" ]] || fail "wait-ci.sh did not find ci run 50 of $SHA by its headSha"
+export CI_RUNS=
+printf -v CI_RUNS '[{"databaseId":50,"headSha":"SHA","status":"completed","conclusion":"cancelled"},%s]' "$(ci_dispatched completed success)"
+[[ "$(wait_ci)" == "ci run 51 passed" ]] || fail "wait-ci.sh did not pass on the dispatched ci run next to a cancelled push run"
+export CI_RUNS=
+printf -v CI_RUNS '[{"databaseId":50,"headSha":"SHA","status":"completed","conclusion":"cancelled"},%s]' "$(ci_dispatched in_progress "")"
+wait_ci 2>/dev/null && fail "wait-ci.sh passed while the dispatched ci run was still running"
+grep -q "^run rerun" "$STATE/gh.log" && fail "wait-ci.sh reran a cancelled run while the dispatched one was running"
+echo "ok: wait-ci.sh passes on the one green run among a cancelled and a dispatched run and waits for a running one"
 
 cat >"$TMP/gh-rerun" <<'GH'
 #!/usr/bin/env bash
