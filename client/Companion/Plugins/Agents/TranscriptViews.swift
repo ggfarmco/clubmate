@@ -1403,11 +1403,14 @@ struct AnsweredRow: View {
 
 struct DockCard<Content: View>: View {
     var neutral = false
+    var top: CGFloat = 16
     @ViewBuilder let content: Content
 
     var body: some View {
         content
-            .padding(neutral ? 0 : 16)
+            .padding(.horizontal, neutral ? 0 : 16)
+            .padding(.bottom, neutral ? 0 : 16)
+            .padding(.top, neutral ? 0 : top)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background {
                 RoundedRectangle(cornerRadius: 20)
@@ -1982,6 +1985,7 @@ struct ElicitationCard: View {
     let agentName: String
     let blocked: String?
     @Binding var draft: ElicitationDraft
+    @Binding var folded: Bool
     var focused: FocusState<String?>.Binding
     var composer = ""
     var askInDoc: (@MainActor () async throws -> Void)?
@@ -1992,6 +1996,7 @@ struct ElicitationCard: View {
     @State private var failure: String?
     @State private var bodyHeight: CGFloat = 0
     @State private var armedPage: Int?
+    @State private var armToken = 0
     @Environment(\.openURL) private var openURL
     @Environment(\.openDoc) private var openDoc
     @Environment(\.asideEntry) private var asideEntry
@@ -1999,10 +2004,40 @@ struct ElicitationCard: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     var body: some View {
-        DockCard {
+        Group {
+            if folded {
+                bar
+            } else {
+                card
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("elicitation-card")
+        .onAppear { rearm() }
+        .onChange(of: folded) {
+            if folded { focused.wrappedValue = nil }
+            rearm()
+        }
+    }
+
+    private var card: some View {
+        DockCard(top: 6) {
             VStack(alignment: .leading, spacing: 12) {
                 if !(verticalSizeClass == .compact && focused.wrappedValue != nil) {
-                    header
+                    VStack(spacing: 6) {
+                        Capsule()
+                            .fill(Color.faint)
+                            .frame(width: 36, height: 5)
+                            .frame(maxWidth: .infinity)
+                            .accessibilityHidden(true)
+                        header
+                    }
+                    .contentShape(.rect)
+                    .gesture(DragGesture(minimumDistance: 12).onEnded { value in
+                        if value.translation.height > 24 || value.predictedEndTranslation.height > 120 { setFolded(true) }
+                    })
+                    .accessibilityElement(children: .contain)
+                    .accessibilityIdentifier("question-grab")
                 }
                 ScrollViewReader { proxy in
                     ScrollView {
@@ -2044,11 +2079,88 @@ struct ElicitationCard: View {
                 }
             }
         }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("elicitation-card")
-        .task {
+    }
+
+    private var bar: some View {
+        let summary = question.foldSummary(draft, agentName: agentName)
+        return Button {
+            setFolded(false)
+        } label: {
+            HStack(spacing: 12) {
+                DockBadge(symbol: question.isURL ? "person.badge.key.fill" : "questionmark.bubble.fill")
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(summary.title)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Color.warningInk)
+                    Text(Markdown.inline(summary.detail))
+                        .font(.caption)
+                        .foregroundStyle(Color.captionInk)
+                }
+                .lineLimit(1)
+                Spacer(minLength: 0)
+                foldChevron("chevron.up")
+            }
+            .padding(.leading, 14)
+            .padding(.trailing, 6)
+            .frame(minHeight: 56)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background {
+                RoundedRectangle(cornerRadius: 20)
+                    .fill(Color.surface1)
+                    .overlay(RoundedRectangle(cornerRadius: 20).fill(Color.warning.opacity(0.10)))
+            }
+            .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(Color.warning.opacity(0.55), lineWidth: 1))
+            .contentShape(.rect(cornerRadius: 20))
+        }
+        .buttonStyle(.plain)
+        .keyboardShortcut("q", modifiers: .option)
+        .simultaneousGesture(DragGesture(minimumDistance: 12).onEnded { value in
+            if value.translation.height < -24 { setFolded(false) }
+        })
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(summary.title)
+        .accessibilityValue(summary.detail)
+        .accessibilityHint("Shows the question")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityIdentifier("question-bar")
+    }
+
+    private func foldChevron(_ symbol: String) -> some View {
+        Image(systemName: symbol)
+            .font(.footnote.weight(.bold))
+            .foregroundStyle(Color.captionInk)
+            .frame(width: 30, height: 30)
+            .background(Color.surface2, in: .circle)
+            .frame(width: 32, height: 44)
+            .contentShape(.rect)
+    }
+
+    private var foldButton: some View {
+        Button {
+            setFolded(true)
+        } label: {
+            foldChevron("chevron.down")
+        }
+        .buttonStyle(.plain)
+        .keyboardShortcut("q", modifiers: .option)
+        .fixedSize()
+        .layoutPriority(2)
+        .accessibilityLabel("Fold")
+        .accessibilityHint("Folds the question to one line so you can read the chat")
+        .accessibilityIdentifier("question-fold")
+    }
+
+    private func setFolded(_ fold: Bool) {
+        withAnimation(.snappy) { folded = fold }
+    }
+
+    private func rearm() {
+        armToken += 1
+        let token = armToken
+        armedPage = nil
+        Task {
             try? await Task.sleep(for: .milliseconds(600))
-            armedPage = page
+            if armToken == token { armedPage = page }
         }
     }
 
@@ -2061,21 +2173,24 @@ struct ElicitationCard: View {
     }
 
     private func headerRow(count: Bool, wraps: Bool) -> some View {
-        HStack(spacing: 12) {
-            DockBadge(symbol: question.isURL ? "person.badge.key.fill" : "questionmark.bubble.fill")
-            Text(question.isURL ? "\(agentName) needs you to sign in" : "\(agentName) is asking")
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Color.warningInk)
-                .fixedSize(horizontal: !wraps, vertical: true)
-            if paged || askDoc != nil {
-                Spacer(minLength: 0)
+        HStack(spacing: 8) {
+            HStack(spacing: 10) {
+                DockBadge(symbol: question.isURL ? "person.badge.key.fill" : "questionmark.bubble.fill")
+                Text(question.isURL ? "\(agentName) needs you to sign in" : "\(agentName) is asking")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Color.warningInk)
+                    .fixedSize(horizontal: !wraps, vertical: true)
             }
+            .contentShape(.rect)
+            .onTapGesture { setFolded(true) }
+            Spacer(minLength: 0)
             if paged {
                 stepper(count: count)
             }
             if let askDoc {
                 askDocButton(askDoc)
             }
+            foldButton
         }
     }
 
@@ -2339,10 +2454,7 @@ struct ElicitationCard: View {
     private func turn(to target: Int) {
         focused.wrappedValue = nil
         draft.page = target
-        Task {
-            try? await Task.sleep(for: .milliseconds(600))
-            armedPage = target
-        }
+        rearm()
     }
 
     private func submit(_ action: String, _ answers: [Elicitation.Answer]) {

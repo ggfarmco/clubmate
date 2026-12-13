@@ -348,6 +348,38 @@ final class CompanionUITests: XCTestCase {
         XCTAssertTrue(wait(for: card.buttons["Next"], "isEnabled == true"))
     }
 
+    func testQuestionCardFoldsToOneLineAndStaysFoldedAfterLeavingTheSession() {
+        let app = launch(open: "agents/agt_0000000000000004", ["-questionFixture", "YES"])
+        let card = app.otherElements["elicitation-card"]
+        let thirty = option("30 minutes", in: card)
+        XCTAssertTrue(thirty.waitForExistence(timeout: 10))
+        XCTAssertTrue(wait(for: thirty, "isEnabled == true"))
+        thirty.tap()
+        add(screenshot(app, "question-full"))
+        card.buttons["question-fold"].tap()
+        let bar = app.buttons["question-bar"]
+        XCTAssertTrue(bar.waitForExistence(timeout: 5))
+        add(screenshot(app, "question-bar"))
+        XCTAssertEqual(bar.label, "Claude is asking · 1 of 2")
+        XCTAssertFalse(thirty.exists)
+        XCTAssertLessThan(bar.frame.height, 80)
+        app.navigationBars.buttons.firstMatch.tap()
+        let row = app.staticTexts["Add stock reservation expiry"].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        row.tap()
+        XCTAssertTrue(bar.waitForExistence(timeout: 5))
+        let start = bar.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5))
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -120)))
+        XCTAssertTrue(thirty.waitForExistence(timeout: 5))
+        XCTAssertTrue(thirty.isSelected)
+        let grab = card.descendants(matching: .any)["question-grab"]
+        let top = grab.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.3))
+        top.press(forDuration: 0.05, thenDragTo: top.withOffset(CGVector(dx: 0, dy: 120)))
+        XCTAssertTrue(bar.waitForExistence(timeout: 5))
+        bar.tap()
+        XCTAssertTrue(thirty.waitForExistence(timeout: 5))
+    }
+
     func testReopenedSessionStillRefreshesItsTranscript() {
         let app = launch(open: "agents/agt_0000000000000004", ["-questionFixture", "YES", "-questionSingle", "YES"])
         let card = app.otherElements["elicitation-card"]

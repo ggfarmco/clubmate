@@ -482,7 +482,7 @@ struct SessionDetailView: View {
                                 }
                                 .id(request.id)
                             case .elicitation(let question):
-                                ElicitationCard(question: question, agentName: session.agentName, blocked: blocked, draft: Binding(get: { store.elicitationDraft(sessionID, request: question.id) }, set: { store.setElicitationDraft($0, session: sessionID, request: question.id) }), focused: $cardField, composer: draft, askInDoc: {
+                                ElicitationCard(question: question, agentName: session.agentName, blocked: blocked, draft: Binding(get: { store.elicitationDraft(sessionID, request: question.id) }, set: { store.setElicitationDraft($0, session: sessionID, request: question.id) }), folded: questionFold(question), focused: $cardField, composer: draft, askInDoc: {
                                     try await store.askInDoc(sessionID, question: question, composer: draft)
                                     draft = ""
                                 }) { action, answers in
@@ -1124,6 +1124,11 @@ struct SessionDetailView: View {
         store.dismissOpenedDoc(sessionID)
         let (file, anchor) = DocsStore.split(path)
         navigation.openLink(file, anchor: anchor, from: navigation.origin())
+    }
+
+    private func questionFold(_ question: Elicitation) -> Binding<Bool> {
+        let key = QuestionFolds.key(session: sessionID, elicitation: question.id)
+        return Binding(get: { QuestionFolds.device.isFolded(key) }, set: { QuestionFolds.device.set($0, for: key) })
     }
 
     private func folded(_ card: OpenCard) -> Bool {
@@ -2262,4 +2267,8 @@ struct AskComposerChip: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("askdoc.chip")
     }
+}
+
+extension QuestionFolds {
+    static let device = QuestionFolds(defaults: UserDefaults.standard.string(forKey: "fixtures") == nil ? .standard : nil)
 }
