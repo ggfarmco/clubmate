@@ -71,9 +71,16 @@ func (f *fakeCore) run(ctx context.Context, req automation.CommandRequest) (json
 	return json.RawMessage(`{}`), nil
 }
 
+func (f *fakeCore) snapshot() []automation.CommandRequest {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.calls)
+}
+
 func (f *fakeCore) ids() []string {
-	ids := make([]string, 0, len(f.calls))
-	for _, c := range f.calls {
+	calls := f.snapshot()
+	ids := make([]string, 0, len(calls))
+	for _, c := range calls {
 		ids = append(ids, c.ID)
 	}
 	return ids
