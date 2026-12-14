@@ -140,6 +140,18 @@ func TestTrustDiffShowsAStepOrderChange(t *testing.T) {
 	assert.Equal(t, `Order changed: Review\_1 · b · **Review\_1 · a**`, order(same, swapped))
 }
 
+func TestTrustDiffNamesTheSettingsOfAnAddedNodeInWords(t *testing.T) {
+	t.Parallel()
+	pinned := graphs.GateGraphInfo{Nodes: []graphs.GateNodeInfo{{ID: "a", Title: "A"}}}
+	current := graphs.GateGraphInfo{Nodes: []graphs.GateNodeInfo{pinned.Nodes[0],
+		{ID: "b", Title: "B", Step: true, Command: "make check", Other: `{"id":"b","role":"B","in":"a","timeout":600,"exits":{"10":"slow","3":"flaky"},"branch":"fix/{{run}}","afk":true}`},
+	}}
+
+	lines := cardLines(sdui.VStack(gateGraphDiff("gt_1", &pinned, &current).Nodes...))
+
+	assert.Equal(t, []string{"B · step · added", "+ step · make check", "+ AFK · runs in a's worktree · timeout 10m · exit 3 is flaky · exit 10 is slow · branch fix/{{run}}"}, lines)
+}
+
 func TestTrustDiffCountsARemovedStep(t *testing.T) {
 	t.Parallel()
 	pinned := graphs.GateGraphInfo{Nodes: []graphs.GateNodeInfo{{ID: "a", Title: "A"}, {ID: "b", Title: "B"}}}

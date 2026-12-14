@@ -2,8 +2,11 @@ package main
 
 import (
 	"cmp"
+	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
+	"strconv"
 	"strings"
 
 	"clubmate/pkg/sdui"
@@ -226,10 +229,54 @@ func nodeText(n graphs.GateNodeInfo) string {
 }
 
 func nodeWords(n graphs.GateNodeInfo) string {
-	if n.Prompt == "" {
-		return nodeDoes(n)
+	lines := []string{nodeDoes(n)}
+	if s := nodeSettings(n); s != "" {
+		lines = append(lines, s)
 	}
-	return nodeDoes(n) + "\n" + n.Prompt
+	if n.Prompt != "" {
+		lines = append(lines, n.Prompt)
+	}
+	return strings.Join(lines, "\n")
+}
+
+func nodeSettings(n graphs.GateNodeInfo) string {
+	var node graphs.Node
+	if json.Unmarshal([]byte(n.Other), &node) != nil {
+		return ""
+	}
+	var parts []string
+	if node.Afk {
+		parts = append(parts, "AFK")
+	}
+	switch node.In {
+	case "":
+	case "main":
+		parts = append(parts, "runs in the main checkout")
+	default:
+		parts = append(parts, "runs in "+node.In+"'s worktree")
+	}
+	if node.Timeout > 0 {
+		parts = append(parts, "timeout "+timeoutWords(node.Timeout))
+	}
+	for _, code := range slices.SortedFunc(maps.Keys(node.Exits), func(a, b string) int { return cmp.Compare(exitCode(a), exitCode(b)) }) {
+		parts = append(parts, "exit "+code+" is "+node.Exits[code])
+	}
+	if node.Branch != "" {
+		parts = append(parts, "branch "+node.Branch)
+	}
+	return strings.Join(parts, " · ")
+}
+
+func timeoutWords(s int) string {
+	if s%60 == 0 {
+		return strconv.Itoa(s/60) + "m"
+	}
+	return strconv.Itoa(s) + "s"
+}
+
+func exitCode(s string) int {
+	n, _ := strconv.Atoi(s)
+	return n
 }
 
 func diffSplit(text string) []string {

@@ -56,6 +56,22 @@ final class AgentBrowserTests: XCTestCase {
         XCTAssertNil(AgentBrowser.workspace(deletedBy: BusEvent(seq: 2, topic: "session.removed", payload: .object(["workspace": .string("w1")]))))
     }
 
+    func testOldSharedStoreIsRemovedOnce() async throws {
+        let base = UUID()
+        do {
+            let cookie = HTTPCookie(properties: [.domain: "example.com", .path: "/", .name: "s", .value: "1", .expires: Date.now.addingTimeInterval(3600)])!
+            await WKWebsiteDataStore(forIdentifier: base).httpCookieStore.setCookie(cookie)
+        }
+        let made = await WKWebsiteDataStore.allDataStoreIdentifiers.contains(base)
+        XCTAssertTrue(made)
+        let first = try await AgentBrowser.removeSharedStore(base: base)
+        XCTAssertTrue(first)
+        let left = await WKWebsiteDataStore.allDataStoreIdentifiers.contains(base)
+        XCTAssertFalse(left)
+        let second = try await AgentBrowser.removeSharedStore(base: base)
+        XCTAssertFalse(second)
+    }
+
     func testDataStoreIDIsStablePerWorkspace() {
         let base = UUID(uuidString: "67AF17A3-1824-46B4-B244-FB138FC9C4A7")!
         let a = AgentBrowser.dataStoreID(base: base, workspace: "ws_a")

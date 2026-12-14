@@ -117,6 +117,10 @@ func TestReportRefusals(t *testing.T) {
 			f.writeBans(t, "ip 198.51.100.7\n")
 			return f.send(t, reportRequest{remote: "198.51.100.7:4000"}).Code
 		}, http.StatusForbidden},
+		{"banned ipv6 address bans its /64", func(t *testing.T, f *reportFixture) int {
+			f.writeBans(t, "ip 2001:db8:0:7::1\n")
+			return f.send(t, reportRequest{remote: "[2001:db8:0:7:ffff::2]:4000"}).Code
+		}, http.StatusForbidden},
 		{"banned ip range", func(t *testing.T, f *reportFixture) int {
 			f.writeBans(t, "ip 2001:db8::/48\n")
 			return f.send(t, reportRequest{remote: "[2001:db8:0:5::1]:4000"}).Code
