@@ -17,6 +17,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -43,6 +44,8 @@ type testRelay struct {
 	tickets string
 	cur     atomic.Pointer[tunnelrelay.Relay]
 	push    *fakeRelay
+	limits  tunnelrelay.Limits
+	puts    atomic.Int32
 }
 
 type phoneStream struct {
@@ -517,6 +520,9 @@ func newTestRelay(t *testing.T) *testRelay {
 	tr.writeTickets(t, testTicket)
 	tr.cur.Store(tr.newRelay(t))
 	tr.ts = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPut && r.URL.Path == macTicketsPath {
+			tr.puts.Add(1)
+		}
 		if strings.HasPrefix(r.URL.Path, "/v1/mac/") || strings.HasPrefix(r.URL.Path, "/v1/d/") {
 			tr.cur.Load().Handler().ServeHTTP(w, r)
 			return
@@ -535,6 +541,7 @@ func (tr *testRelay) newRelay(t *testing.T) *tunnelrelay.Relay {
 	r, err := tunnelrelay.New(tunnelrelay.Config{
 		Auth:        func(b string) (string, bool) { return "studio", b == testMacToken },
 		TicketsPath: tr.tickets,
+		Limits:      tr.limits,
 	})
 	require.NoError(t, err)
 	return r
@@ -954,6 +961,52 @@ func TestRevokeDropsTheDeviceTicketAtTheRelay(t *testing.T) {
 
 	testutil.Eventually(t, func() bool { return ticketStatus(tr, pub, paired.RelayTicket)() == http.StatusUnauthorized }, 10*time.Second)
 	testutil.Eventually(t, func() bool { return tc.status().Channels == 0 }, 10*time.Second)
+}
+
+func (tr *testRelay) storedTickets(t *testing.T) []string {
+	t.Helper()
+	raw, err := os.ReadFile(tr.tickets)
+	require.NoError(t, err)
+	var all map[string][]tunnelrelay.Ticket
+	require.NoError(t, json.Unmarshal(raw, &all))
+	var hashes []string
+	for _, tk := range all["studio"] {
+		hashes = append(hashes, tk.Hash)
+	}
+	return hashes
+}
+
+func TestARefusedTicketSetReachesTheRelayAfterRetryAfter(t *testing.T) {
+	f, tr := newTunnelFixture(t)
+	tr.limits = tunnelrelay.Limits{TicketsBurst: 1, TicketsRate: 1}
+	tr.restart(t)
+	tc := newTestTunnel(t, f, fileStore{path: filepath.Join(t.TempDir(), "key")})
+	require.NoError(t, tc.configure(t.Context(), true))
+	waitConnected(t, tc)
+	code, offer, _ := f.srv.pairing.issueWithTicket()
+
+	res := f.post(t, "/v1/pair", "", pairRequest{Code: code, Device: deviceInfo{ID: "phone", Name: "iPhone", Model: "iPhone"}})
+	defer res.Body.Close()
+	var paired pairResponse
+	require.NoError(t, json.NewDecoder(res.Body).Decode(&paired))
+
+	testutil.Eventually(t, func() bool {
+		stored := tr.storedTickets(t)
+		return !slices.Contains(stored, hashToken(offer)) && slices.Contains(stored, hashToken(paired.RelayTicket))
+	}, 10*time.Second)
+}
+
+func TestAnUnchangedTicketSetIsNotSentAgain(t *testing.T) {
+	f, tr := newTunnelFixture(t)
+	tc := newTestTunnel(t, f, fileStore{path: filepath.Join(t.TempDir(), "key")})
+	require.NoError(t, tc.configure(t.Context(), true))
+	waitConnected(t, tc)
+	sent := tr.puts.Load()
+
+	require.NoError(t, tc.syncTickets(t.Context()))
+	require.NoError(t, tc.syncTickets(t.Context()))
+
+	assert.Equal(t, sent, tr.puts.Load())
 }
 
 func TestTicketsSurviveARestartAndReachTheRelayOnConnect(t *testing.T) {
