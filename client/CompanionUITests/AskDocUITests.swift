@@ -53,6 +53,19 @@ final class AskDocUITests: XCTestCase {
         XCTAssertTrue(open.exists)
     }
 
+    func testSendBackFromADocAsideOffersTheDocsTargets() {
+        let app = launch(Self.doc + "/agt_aside1")
+        let sendBack = app.buttons["aside.sendBack"]
+        XCTAssertTrue(sendBack.waitForExistence(timeout: 30))
+        sendBack.tap()
+        let docNote = app.buttons["Draft in the doc's note"]
+        XCTAssertTrue(docNote.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Answer question 4"].isSelected)
+        docNote.tap()
+        XCTAssertTrue(app.staticTexts["Saved in the doc at once; Claude gets it with your answers."].exists)
+        XCTAssertFalse(app.staticTexts["Picks"].exists)
+    }
+
     private func wait(_ condition: @escaping () -> Bool) -> Bool {
         XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in condition() }, object: nil)], timeout: 5) == .completed
     }

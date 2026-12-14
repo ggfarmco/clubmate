@@ -23,6 +23,7 @@
       "version": 1,
       "props": [
         "action",
+        "altShortcut",
         "clientAction",
         "confirm",
         "confirmMessage",

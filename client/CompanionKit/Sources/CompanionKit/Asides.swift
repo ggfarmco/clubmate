@@ -14,6 +14,10 @@ public enum AsideCommand {
 public enum AsideTarget: String, Sendable, CaseIterable, Identifiable {
     case answer
     case draft
+    case note
+    case comment
+    case reply
+    case docNote
 
     public var id: String { rawValue }
 }
@@ -134,8 +138,10 @@ public struct AsidePanel: Decodable, Sendable, Equatable {
     public var description = ""
     public var answer = false
     public var multi = false
+    public var targets: [AsideTargetOption] = []
+    public var sendLine = ""
 
-    public init(question: Int = 0, option: Int = 0, header: String = "", text: String = "", label: String = "", description: String = "", answer: Bool = false, multi: Bool = false) {
+    public init(question: Int = 0, option: Int = 0, header: String = "", text: String = "", label: String = "", description: String = "", answer: Bool = false, multi: Bool = false, targets: [AsideTargetOption] = [], sendLine: String = "") {
         self.question = question
         self.option = option
         self.header = header
@@ -144,10 +150,12 @@ public struct AsidePanel: Decodable, Sendable, Equatable {
         self.description = description
         self.answer = answer
         self.multi = multi
+        self.targets = targets
+        self.sendLine = sendLine
     }
 
     enum CodingKeys: String, CodingKey {
-        case question, option, header, text, label, description, answer, multi
+        case question, option, header, text, label, description, answer, multi, targets, sendLine
     }
 
     public init(from decoder: any Decoder) throws {
@@ -160,12 +168,40 @@ public struct AsidePanel: Decodable, Sendable, Equatable {
         description = try c.decodeIfPresent(String.self, forKey: .description) ?? ""
         answer = try c.decodeIfPresent(Bool.self, forKey: .answer) ?? false
         multi = try c.decodeIfPresent(Bool.self, forKey: .multi) ?? false
+        targets = (try? c.decodeIfPresent([AsideTargetOption].self, forKey: .targets)) ?? []
+        sendLine = try c.decodeIfPresent(String.self, forKey: .sendLine) ?? ""
     }
 
     public var isOption: Bool { option > 0 }
 
     public var place: String {
         isOption ? "question \(question) · option \(option)" : "a passage"
+    }
+}
+
+public struct AsideTargetOption: Decodable, Sendable, Equatable, Identifiable {
+    public let value: AsideTarget
+    public let label: String
+
+    public var id: String { value.rawValue }
+
+    public init(value: AsideTarget, label: String) {
+        self.value = value
+        self.label = label
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case value, label
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let raw = try c.decode(String.self, forKey: .value)
+        guard let value = AsideTarget(rawValue: raw) else {
+            throw DecodingError.dataCorruptedError(forKey: .value, in: c, debugDescription: "unknown aside target \(raw)")
+        }
+        self.value = value
+        label = try c.decode(String.self, forKey: .label)
     }
 }
 

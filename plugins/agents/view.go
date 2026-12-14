@@ -208,13 +208,14 @@ func mainView(sc screen) sdui.Node {
 		}
 		return sdui.VStack(children...)
 	}
-	if card, ok := dockedPermission(sc); ok {
+	card, docked := dockedPermission(sc)
+	if docked {
 		children = append(children, card)
 	}
 	if d := sc.View.AskDock; d != nil {
 		children = append(children, askDockNode(sid, *d, sc.Now))
 	} else if b := sc.View.AskBar; b != nil {
-		children = append(children, askBarNode(sid, *b))
+		children = append(children, askBarNode(sid, *b, !docked))
 	}
 	if len(sc.Queue) > 0 {
 		children = append(children, queueView(sc))

@@ -557,11 +557,11 @@
         "title": "Send aside back",
         "hidden": true,
         "remote": true,
-        "description": "Send text from an aside to its parent: to=answer prefills the parent's pending question (the anchored option, the text as its note), to=draft sets the parent's composer draft (the quote and the text). Nothing goes to the agent. The aside is closed (deleted) unless close is false.",
+        "description": "Send text from an aside to its parent: to=answer prefills the parent's pending question (the anchored option, the text as its note), to=draft sets the parent's composer draft (the quote and the text); an aside of an ask doc also takes the targets its asidePanel.targets lists (note, comment, reply, docNote), which save the text in the doc. Nothing goes to the agent. The aside is closed (deleted) unless close is false.",
         "args": {
           "properties": {
             "session": {"type": "string", "description": "The aside's session id."},
-            "to": {"type": "string", "enum": ["answer", "draft"], "description": "Where the text goes."},
+            "to": {"type": "string", "enum": ["answer", "draft", "note", "comment", "reply", "docNote"], "description": "Where the text goes."},
             "text": {"type": "string", "description": "The text to send back."},
             "close": {"type": "boolean", "description": "Close the aside after sending; default true."}
           },

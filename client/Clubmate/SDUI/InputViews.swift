@@ -213,7 +213,9 @@ struct ButtonPress {
     var client: ClientAction?
     var picker: SDUIPopover?
 
-    var combos: [KeyCombo] { ShortcutOverrides.shared.combos(node.string("shortcut"), slot: dispatch.slot) }
+    var combos: [KeyCombo] {
+        ShortcutOverrides.shared.combos(node.string("shortcut"), slot: dispatch.slot) + ShortcutOverrides.shared.combos(node.string("altShortcut"), slot: dispatch.slot)
+    }
     var combo: KeyCombo? { combos.first }
     var loading: String? { node.string("loading").flatMap { $0.isEmpty ? nil : $0 } }
     var unanswered: Bool { form?.unanswered == true && (node.string("action") == nil || node.bool("withForm") == true) }

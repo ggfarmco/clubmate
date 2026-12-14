@@ -1493,6 +1493,7 @@ actor FixtureServer {
     private func withAsides(_ transcript: inout [String: JSONValue], record: [String: JSONValue]) {
         let id = record["id"]?.stringValue ?? ""
         if let parent = record["parentSession"]?.stringValue, let anchor = record["aside"]?["anchor"] {
+            if anchor["askDoc"] != nil, transcript["asidePanel"] != nil { return }
             var panel: [String: JSONValue] = ["text": anchor["quote"] ?? anchor["question"] ?? .null]
             if let (field, index, pending) = elicitationField(parent, anchor), let option = anchor["option"]?.stringValue {
                 let options = field["options"]?.arrayValue ?? []
