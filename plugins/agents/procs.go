@@ -16,7 +16,15 @@ import (
 	"clubmate/plugins/internal/agentsapi"
 )
 
-const registerAttempts = 4
+const (
+	registerAttempts = 4
+	procExitedTopic  = "agents.proc.exited"
+)
+
+type procExitEvent struct {
+	Agent string `json:"agent"`
+	PID   int    `json:"pid"`
+}
 
 var (
 	errShutdown = errors.New("the agents plugin is shutting down")
@@ -162,10 +170,22 @@ func (a *app) procExited(p *agentProc, reason string) {
 			s.mu.Unlock()
 			continue
 		}
-		running := s.running
+		sent := s.runsOnLocked(p)
+		running := s.running && sent
+		attaching := s.running && !sent
 		s.proc = nil
 		asked := s.processPermsLocked()
 		if !s.busyLocked() && len(asked) == 0 {
+			s.mu.Unlock()
+			s.changed(changeUpdate, false)
+			continue
+		}
+		if attaching {
+			s.dropBackgroundLocked()
+			for _, id := range asked {
+				s.cancelPermissionLocked(id)
+			}
+			s.endCallsLocked(false)
 			s.mu.Unlock()
 			s.changed(changeUpdate, false)
 			continue
@@ -194,7 +214,16 @@ func (a *app) procExited(p *agentProc, reason string) {
 			a.notifyEnd(s, ended)
 		}
 	}
+	p.settle()
 	a.unregisterProc(p)
+	a.publishProcExited(p)
+}
+
+func (a *app) publishProcExited(p *agentProc) {
+	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+	defer cancel()
+	_, err := a.host.Publish(ctx, procExitedTopic, procExitEvent{Agent: p.agent, PID: p.pgid})
+	logError("publish "+procExitedTopic, err)
 }
 
 func (a *app) unregisterProc(p *agentProc) {

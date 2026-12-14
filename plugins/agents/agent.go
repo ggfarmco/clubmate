@@ -68,9 +68,12 @@ type agentProc struct {
 
 	attaching int
 
-	quiet    atomic.Bool
-	stopOnce sync.Once
-	exited   chan struct{}
+	quiet      atomic.Bool
+	stopOnce   sync.Once
+	settleOnce sync.Once
+	gone       chan struct{}
+	exited     chan struct{}
+	settled    chan struct{}
 
 	elicited  map[string]bool
 	withdrawn []string
@@ -106,7 +109,7 @@ func startProc(l launch, agent, root string, onExit func(p *agentProc, reason st
 		return nil, fmt.Errorf("start %s: %w", l.argv[0], err)
 	}
 	closeAll(stdinR, stdoutW, stderrW)
-	p := &agentProc{agent: agent, root: root, cmd: cmd, pgid: cmd.Process.Pid, stdin: stdinW, launch: l, mcp: l.mcp, onExit: onExit, onUsage: onUsage, sessions: map[string]*session{}, children: map[string]*session{}, orphans: map[string][]json.RawMessage{}, exited: make(chan struct{})}
+	p := &agentProc{agent: agent, root: root, cmd: cmd, pgid: cmd.Process.Pid, stdin: stdinW, launch: l, mcp: l.mcp, onExit: onExit, onUsage: onUsage, sessions: map[string]*session{}, children: map[string]*session{}, orphans: map[string][]json.RawMessage{}, gone: make(chan struct{}), exited: make(chan struct{}), settled: make(chan struct{})}
 	stderrDone := make(chan struct{})
 	go func() {
 		defer close(stderrDone)
@@ -129,6 +132,7 @@ func startProc(l launch, agent, root string, onExit func(p *agentProc, reason st
 
 func (p *agentProc) wait(stdout, stderr *os.File, stderrDone chan struct{}) {
 	err := p.cmd.Wait()
+	close(p.gone)
 	_ = syscall.Kill(-p.pgid, syscall.SIGKILL)
 	select {
 	case <-stderrDone:
@@ -150,6 +154,11 @@ func (p *agentProc) wait(stdout, stderr *os.File, stderrDone chan struct{}) {
 	if p.onExit != nil {
 		p.onExit(p, reason)
 	}
+	p.settle()
+}
+
+func (p *agentProc) settle() {
+	p.settleOnce.Do(func() { close(p.settled) })
 }
 
 func (p *agentProc) initialize(ctx context.Context) error {
@@ -413,7 +422,7 @@ func (p *agentProc) attached() []*session {
 
 func (p *agentProc) alive() bool {
 	select {
-	case <-p.exited:
+	case <-p.gone:
 		return false
 	default:
 		return true

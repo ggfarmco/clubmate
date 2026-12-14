@@ -61,7 +61,9 @@ func (a *app) fail(s *session, text string) {
 	ended := s.turnLocked()
 	s.mu.Unlock()
 	a.logRefusals(s)
-	s.turned(ended)
+	if running {
+		s.turned(ended)
+	}
 	s.changed(changeStatus, true)
 	if running {
 		a.notifyEnd(s, ended)
@@ -112,11 +114,8 @@ func (a *app) attachAgent(s *session) (*agentProc, error) {
 	}
 	s.attachMu.Lock()
 	defer s.attachMu.Unlock()
-	s.mu.Lock()
-	s.loadLocked()
-	p, rec, prompted := s.proc, s.rec, s.prompted
-	s.mu.Unlock()
-	if p != nil && p.alive() {
+	p, rec, prompted := a.readyProc(s)
+	if p != nil {
 		return p, nil
 	}
 	if rec.closed() {
@@ -197,6 +196,25 @@ func (a *app) attachAgent(s *session) (*agentProc, error) {
 	configs, failed := a.applyConfigs(ctx, s, res.ConfigOptions, withStart(starts, value))
 	reportStart(s, configs, starts, failed)
 	return p, nil
+}
+
+func (a *app) readyProc(s *session) (*agentProc, record, bool) {
+	for {
+		s.mu.Lock()
+		s.loadLocked()
+		p, rec, prompted := s.proc, s.rec, s.prompted
+		if p == nil || p.alive() {
+			s.mu.Unlock()
+			return p, rec, prompted
+		}
+		s.mu.Unlock()
+		<-p.settled
+		s.mu.Lock()
+		if s.proc == p {
+			s.proc = nil
+		}
+		s.mu.Unlock()
+	}
 }
 
 func (a *app) worktreeReady(s *session) *setup {

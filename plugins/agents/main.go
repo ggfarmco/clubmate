@@ -51,6 +51,7 @@ type app struct {
 	stateDir     string
 	catalog      *catalog
 	sendHold     time.Duration
+	attachHold   time.Duration
 	takeHold     time.Duration
 	closeGate    string
 	roundAfter   time.Duration
@@ -233,6 +234,7 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 		}
 	}
 	a.sendHold = envDelay(sendHoldEnv, 0)
+	a.attachHold = envDelay(attachHoldEnv, 0)
 	a.rechecks = recheckDelays(envDelay(recheckEnv, 0))
 	a.trustPoll = envDelay(trustPollEnv, trustPollDefault)
 	a.takeHold = envDelay(takeHoldEnv, 0)

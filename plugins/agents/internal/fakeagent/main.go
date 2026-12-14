@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"time"
 
 	"clubmate/pkg/contract"
@@ -42,6 +43,8 @@ type script struct {
 	Profile               string                    `json:"profile"`
 	AuthWait              string                    `json:"authWait"`
 	Rollouts              string                    `json:"rollouts"`
+	HoldStderr            int                       `json:"holdStderr"`
+	ResumeDelay           int                       `json:"resumeDelay"`
 }
 
 type step struct {
@@ -141,6 +144,9 @@ func main() {
 	if a.script.Profile == profileCodex {
 		a.record("env", ownEnv())
 	}
+	if a.script.HoldStderr > 0 {
+		holdStderr(a.script.HoldStderr)
+	}
 	fmt.Fprintln(os.Stdout, "fakeagent: not a JSON line")
 	a.conn = acp.NewConn(os.Stdin, os.Stdout, a, nil)
 	a.conn.Start()
@@ -148,6 +154,17 @@ func main() {
 	if a.script.Linger {
 		time.Sleep(time.Minute)
 	}
+}
+
+func holdStderr(seconds int) {
+	cmd := exec.Command("sleep", strconv.Itoa(seconds))
+	cmd.Stderr = os.Stderr
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	if err := cmd.Start(); err != nil {
+		fmt.Fprintln(os.Stderr, "fakeagent:", err)
+		return
+	}
+	go cmd.Wait()
 }
 
 func (a *agent) record(method string, params any) {
@@ -246,6 +263,7 @@ func (a *agent) Request(ctx context.Context, id, method string, params json.RawM
 				return nil, &acp.Error{Code: acp.CodeInternal, Message: "no rollout found for thread id " + req.SessionID}
 			}
 		}
+		time.Sleep(time.Duration(a.script.ResumeDelay) * time.Millisecond)
 		a.remember(req.SessionID, resume.Cwd, resume.Meta)
 		go a.announce(req.SessionID)
 		return acp.ResumeSessionResponse{Modes: a.script.Modes, ConfigOptions: a.script.Configs}, nil
