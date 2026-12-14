@@ -94,7 +94,7 @@ func (h *PluginHarness) Start(t *testing.T, searchPath ...string) {
 	control, err := plugin.NewControl(context.Background(), h.KV, manifests)
 	require.NoError(t, err)
 	h.Control = control
-	router := plugin.NewRouter(h.Sup)
+	router := plugin.NewRouter(h.Sup, plugin.WithTimeScale(Timeout))
 	require.NoError(t, control.Attach(h.Sup, router))
 	h.Srv.SetPluginControl(control)
 	h.Routes = internalsdui.NewRoutes(plugin.ScreenDefs(manifests))

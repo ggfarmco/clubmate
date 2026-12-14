@@ -1068,7 +1068,7 @@ func TestUnpromptedSessionStartsFreshAfterRestart(t *testing.T) {
 
 func TestFailedAttachKeepsPrompt(t *testing.T) {
 	t.Parallel()
-	f := start(t, map[string]any{"prompt": []map[string]any{{"match": "one", "sleep": 120000}}})
+	f := start(t, map[string]any{"prompt": []map[string]any{{"match": "one", "wait": holdFile(t)}}})
 	workspace := f.workspace(t, newRepo(t))
 	session := f.newSession(t, workspace)
 	f.prompt(t, workspace, session, "one")
@@ -1198,7 +1198,7 @@ func TestAFKMode(t *testing.T) {
 func TestDeleteDuringTurn(t *testing.T) {
 	t.Parallel()
 	repo := newRepo(t)
-	f := start(t, map[string]any{"prompt": []map[string]any{{"sleep": 1500}}})
+	f := start(t, map[string]any{"prompt": []map[string]any{{"wait": holdFile(t)}}})
 	workspace := f.workspace(t, repo)
 	session, keeper := f.newSession(t, workspace), f.newSession(t, workspace)
 	testutil.Eventually(t, func() bool { return f.session(t, workspace, keeper).AgentSessionID != "" }, wait)
@@ -1688,9 +1688,28 @@ func buttonsWith(n sdui.Node, action string) []sdui.Node {
 	return slices.DeleteFunc(cardsOf(n, "button"), func(b sdui.Node) bool { return b.Props["action"] != action })
 }
 
+func holdFile(t *testing.T) string {
+	t.Helper()
+	return filepath.Join(t.TempDir(), "hold")
+}
+
 func startQueued(t *testing.T, queued ...string) (*fixture, string, string) {
 	t.Helper()
 	f := start(t, map[string]any{"prompt": []map[string]any{{"sleep": 1500}}})
+	workspace, session := queueBehind(t, f, queued)
+	return f, workspace, session
+}
+
+func startHeldQueue(t *testing.T, queued ...string) (*fixture, string, string, string) {
+	t.Helper()
+	gate := holdFile(t)
+	f := start(t, map[string]any{"prompt": []map[string]any{{"wait": gate}}})
+	workspace, session := queueBehind(t, f, queued)
+	return f, workspace, session, gate
+}
+
+func queueBehind(t *testing.T, f *fixture, queued []string) (string, string) {
+	t.Helper()
 	workspace := f.workspace(t, newRepo(t))
 	session := f.newSession(t, workspace)
 	f.prompt(t, workspace, session, "one")
@@ -1698,14 +1717,15 @@ func startQueued(t *testing.T, queued ...string) (*fixture, string, string) {
 	for _, text := range queued {
 		f.prompt(t, workspace, session, text)
 	}
-	return f, workspace, session
+	return workspace, session
 }
 
 func TestQueuedPromptsSentAsNextTurn(t *testing.T) {
 	t.Parallel()
-	f, workspace, session := startQueued(t, "two", "three")
+	f, workspace, session, gate := startHeldQueue(t, "two", "three")
 
 	f.h.WaitSlot(t, workspace, "agents.main", func(n sdui.Node) bool { return len(buttonsWith(n, "unqueue")) == 2 })
+	write(t, gate, "")
 	f.waitCall(t, "session/prompt", func(c fakeCall) bool { return promptText(t, c) == "two\n\nthree" })
 	f.waitStatus(t, workspace, session, "done")
 	assert.Len(t, f.calls(t, "session/prompt"), 2)
@@ -1730,8 +1750,9 @@ func TestInternalErrorRetriesTurnOnce(t *testing.T) {
 
 func TestToolCallsOpenAtSteerDoNotFailTurn(t *testing.T) {
 	t.Parallel()
+	gate := holdFile(t)
 	f := start(t, map[string]any{"steering": true, "prompt": []map[string]any{
-		{"sleep": 1500},
+		{"wait": gate},
 		{"fail": "Internal error: Claude ended the turn without returning results for tool calls: srvtoolu_a", "errorKind": "incomplete_tool_call"},
 	}, "steer": []map[string]any{
 		matched(map[string]any{"update": map[string]any{"sessionUpdate": "tool_call", "toolCallId": "srvtoolu_a", "title": "advisor", "kind": "other", "status": "pending"}}, "two"),
@@ -1748,13 +1769,14 @@ func TestToolCallsOpenAtSteerDoNotFailTurn(t *testing.T) {
 	f.prompt(t, workspace, session, "two")
 
 	f.waitCall(t, "_session/steering", func(c fakeCall) bool { return promptText(t, c) == "two" })
+	write(t, gate, "")
 	f.waitStatus(t, workspace, session, "done")
 	assert.Len(t, f.calls(t, "session/prompt"), 1)
 }
 
 func TestCancelKeepsQueue(t *testing.T) {
 	t.Parallel()
-	f, workspace, session := startQueued(t, "two")
+	f, workspace, session, _ := startHeldQueue(t, "two")
 
 	require.NoError(t, f.run(t, workspace, "agents.cancel", map[string]any{"session": session}, nil))
 
@@ -1768,10 +1790,11 @@ func TestCancelKeepsQueue(t *testing.T) {
 
 func TestUnqueueDropsPrompt(t *testing.T) {
 	t.Parallel()
-	f, workspace, _ := startQueued(t, "two", "three")
+	f, workspace, _, gate := startHeldQueue(t, "two", "three")
 	main := f.h.WaitSlot(t, workspace, "agents.main", func(n sdui.Node) bool { return len(buttonsWith(n, "unqueue")) == 2 })
 
 	f.h.Event(t, workspace, "agents.main", buttonsWith(main, "unqueue")[0].ID, "unqueue", nil)
+	write(t, gate, "")
 
 	f.waitCall(t, "session/prompt", func(c fakeCall) bool { return promptText(t, c) == "three" })
 }
@@ -1787,7 +1810,8 @@ func userTexts(t *testing.T, f *fixture, workspace, session string) []string {
 
 func TestSteerPromptRequiredQueues(t *testing.T) {
 	t.Parallel()
-	f := start(t, map[string]any{"steering": true, "idle": true, "prompt": []map[string]any{{"sleep": 1500}}})
+	gate := holdFile(t)
+	f := start(t, map[string]any{"steering": true, "idle": true, "prompt": []map[string]any{{"wait": gate}}})
 	workspace := f.workspace(t, newRepo(t))
 	session := f.newSession(t, workspace)
 	f.prompt(t, workspace, session, "one")
@@ -1796,6 +1820,7 @@ func TestSteerPromptRequiredQueues(t *testing.T) {
 	f.prompt(t, workspace, session, "two")
 
 	f.waitCall(t, "_session/steering", func(c fakeCall) bool { return promptText(t, c) == "two" })
+	write(t, gate, "")
 	f.waitCall(t, "session/prompt", func(c fakeCall) bool { return promptText(t, c) == "two" })
 	f.waitStatus(t, workspace, session, "done")
 	assert.Equal(t, []string{"one", "two"}, userTexts(t, f, workspace, session))
@@ -1904,7 +1929,7 @@ func TestChildLimit(t *testing.T) {
 
 func TestDeleteParentDeletesChildren(t *testing.T) {
 	t.Parallel()
-	f := start(t, map[string]any{"prompt": []map[string]any{{"sleep": 5000}}})
+	f := start(t, map[string]any{"prompt": []map[string]any{{"wait": holdFile(t)}}})
 	workspace := f.workspace(t, newRepo(t))
 	parent := f.newSession(t, workspace)
 	kid := f.newChild(t, workspace, parent, map[string]any{"prompt": "work"}).Session
@@ -2230,7 +2255,8 @@ func TestStopRootKeepsTheExceptedSession(t *testing.T) {
 
 func TestQueuedPromptIsDroppedWhenTheWorktreeWasRemoved(t *testing.T) {
 	t.Parallel()
-	f := start(t, map[string]any{"prompt": []map[string]any{{"sleep": 1500}}}, testutil.BuildPluginDir(t, "clubmate/plugins/git", "plugins/git/plugin.json"))
+	gate := holdFile(t)
+	f := start(t, map[string]any{"prompt": []map[string]any{{"wait": gate}}}, testutil.BuildPluginDir(t, "clubmate/plugins/git", "plugins/git/plugin.json"))
 	repo := newRepo(t)
 	git(t, repo, "checkout", "-qb", "feat")
 	workspace := f.workspace(t, repo)
@@ -2239,6 +2265,7 @@ func TestQueuedPromptIsDroppedWhenTheWorktreeWasRemoved(t *testing.T) {
 	f.waitCall(t, "session/prompt", func(c fakeCall) bool { return strings.Contains(promptText(t, c), "plan") })
 	f.prompt(t, workspace, kid.Session, "queued")
 	git(t, repo, "worktree", "remove", "--force", kid.Worktree)
+	write(t, gate, "")
 
 	var waited struct {
 		Sessions []struct {
@@ -2336,7 +2363,7 @@ func (f *fixture) wait(t *testing.T, workspace, caller string, sessions ...strin
 
 func TestWaitReturnsOnFirstDone(t *testing.T) {
 	t.Parallel()
-	f := start(t, map[string]any{"prompt": []map[string]any{{"sleep": 500}, {"match": "slow", "sleep": 3000}}})
+	f := start(t, map[string]any{"prompt": []map[string]any{{"match": "slow", "wait": holdFile(t)}}})
 	workspace := f.workspace(t, newRepo(t))
 	parent := f.newSession(t, workspace)
 	quick := f.newChild(t, workspace, parent, map[string]any{"prompt": "quick"}).Session
@@ -2361,7 +2388,8 @@ func TestWaitReturnsOnNextTurn(t *testing.T) {
 
 func TestWaitReturnsQueuedUserMessage(t *testing.T) {
 	t.Parallel()
-	f := start(t, map[string]any{"prompt": []map[string]any{{"match": "slow", "sleep": 4000}}})
+	gate := holdFile(t)
+	f := start(t, map[string]any{"prompt": []map[string]any{{"match": "slow", "wait": gate}}})
 	workspace := f.workspace(t, newRepo(t))
 	parent := f.newSession(t, workspace)
 	f.prompt(t, workspace, parent, "slow")
@@ -2377,6 +2405,7 @@ func TestWaitReturnsQueuedUserMessage(t *testing.T) {
 	assert.Equal(t, "running", got.Sessions[0].Status)
 	require.NotNil(t, got.Message)
 	assert.Equal(t, "stop", got.Message.Text)
+	write(t, gate, "")
 	f.waitStatus(t, workspace, parent, "done")
 	assert.Contains(t, entryTexts(ofKind(f.transcript(t, workspace, parent).Entries, "user")), "stop")
 	assert.False(t, slices.ContainsFunc(f.calls(t, "session/prompt"), func(c fakeCall) bool { return promptText(t, c) == "stop" }))
@@ -2384,7 +2413,7 @@ func TestWaitReturnsQueuedUserMessage(t *testing.T) {
 
 func TestWaitEndsWhenAMessageIsSteeredIntoTheWaiter(t *testing.T) {
 	t.Parallel()
-	f := start(t, map[string]any{"steering": true, "prompt": []map[string]any{{"match": "slow", "sleep": 4000}}})
+	f := start(t, map[string]any{"steering": true, "prompt": []map[string]any{{"match": "slow", "wait": holdFile(t)}}})
 	workspace := f.workspace(t, newRepo(t))
 	parent := f.newSession(t, workspace)
 	f.prompt(t, workspace, parent, "slow")

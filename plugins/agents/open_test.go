@@ -177,7 +177,8 @@ func TestAgentWithdrawsStaleItemsAndTheCardHasNoLimit(t *testing.T) {
 
 func TestAnswerToARunningSessionIsQueuedNotSteered(t *testing.T) {
 	t.Parallel()
-	f := start(t, map[string]any{"steering": true, "prompt": []map[string]any{{"match": "long", "sleep": 1000}}})
+	gate := holdFile(t)
+	f := start(t, map[string]any{"steering": true, "prompt": []map[string]any{{"match": "long", "wait": gate}}})
 	workspace := f.workspace(t, newRepo(t))
 	session := f.doneSession(t, workspace)
 	f.postItems(t, workspace, session, offer("add a screen"))
@@ -185,6 +186,7 @@ func TestAnswerToARunningSessionIsQueuedNotSteered(t *testing.T) {
 	f.waitStatus(t, workspace, session, "running")
 
 	require.NoError(t, f.run(t, workspace, "agents.open-answer", map[string]any{"session": session, "offers": []string{"oi-1"}}, nil))
+	write(t, gate, "")
 
 	f.waitCall(t, "session/prompt", func(c fakeCall) bool { return promptText(t, c) == "Answers: do: add a screen" })
 	assert.Empty(t, f.calls(t, "_session/steering"))

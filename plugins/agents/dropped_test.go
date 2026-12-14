@@ -13,7 +13,8 @@ import (
 
 func TestClosingASessionTellsTheAgentItsMessageWasNotDelivered(t *testing.T) {
 	t.Parallel()
-	f := start(t, map[string]any{"steering": true, "idle": true, "prompt": []map[string]any{{"match": "long", "sleep": 3000}, {"match": "hold", "sleep": 8000}}})
+	senderEnd := holdFile(t)
+	f := start(t, map[string]any{"steering": true, "idle": true, "prompt": []map[string]any{{"match": "long", "wait": senderEnd}, {"match": "hold", "wait": holdFile(t)}}})
 	workspace := f.workspace(t, newRepo(t))
 	sender, target := f.newSession(t, workspace), f.newSession(t, workspace)
 	f.prompt(t, workspace, target, "hold")
@@ -25,6 +26,7 @@ func TestClosingASessionTellsTheAgentItsMessageWasNotDelivered(t *testing.T) {
 	f.prompt(t, workspace, target, "from the user")
 
 	require.NoError(t, f.run(t, workspace, "agents.close", map[string]any{"session": target}, nil))
+	write(t, senderEnd, "")
 
 	f.waitCall(t, "session/prompt", func(c fakeCall) bool { return promptText(t, c) != "long" && promptText(t, c) != "hold" })
 	want := `[Clubmate] Your message to "hold" (` + target + `) was not delivered: the session closed before it read it. It starts: "please rebase"`
@@ -36,11 +38,13 @@ func TestClosingASessionTellsTheAgentItsMessageWasNotDelivered(t *testing.T) {
 
 func TestClosingATreeDoesNotWakeAChildThatClosesWithIt(t *testing.T) {
 	t.Parallel()
-	f := start(t, map[string]any{"prompt": []map[string]any{{"match": "hold", "sleep": 8000}}})
+	gate := holdFile(t)
+	f := start(t, map[string]any{"prompt": []map[string]any{{"match": "hold", "wait": gate}}})
 	workspace := f.workspace(t, newRepo(t))
 	parent := f.newSession(t, workspace)
 	f.prompt(t, workspace, parent, "hold")
 	kid := f.newChild(t, workspace, parent, map[string]any{"prompt": "plan"})
+	write(t, gate, "")
 	turns := f.waitStatus(t, workspace, kid.Session, "done").Turns
 	require.NoError(t, f.runAs(t, workspace, kid.Session, "agents.prompt", map[string]any{"session": parent, "text": "ready"}, nil))
 
@@ -52,7 +56,8 @@ func TestClosingATreeDoesNotWakeAChildThatClosesWithIt(t *testing.T) {
 
 func TestARemovedWorktreeTellsTheAgentItsMessageWasNotDelivered(t *testing.T) {
 	t.Parallel()
-	f := start(t, map[string]any{"prompt": []map[string]any{{"match": "plan", "sleep": 1500}}}, testutil.BuildPluginDir(t, "clubmate/plugins/git", "plugins/git/plugin.json"))
+	gate := holdFile(t)
+	f := start(t, map[string]any{"prompt": []map[string]any{{"match": "plan", "wait": gate}}}, testutil.BuildPluginDir(t, "clubmate/plugins/git", "plugins/git/plugin.json"))
 	repo := newRepo(t)
 	git(t, repo, "checkout", "-qb", "feat")
 	workspace := f.workspace(t, repo)
@@ -62,6 +67,7 @@ func TestARemovedWorktreeTellsTheAgentItsMessageWasNotDelivered(t *testing.T) {
 	require.NoError(t, f.runAs(t, workspace, parent, "agents.prompt", map[string]any{"session": kid.Session, "text": "also the docs"}, nil))
 
 	git(t, repo, "worktree", "remove", "--force", kid.Worktree)
+	write(t, gate, "")
 
 	f.waitPromptWith(t, "its worktree was removed before it read it", "also the docs")
 }

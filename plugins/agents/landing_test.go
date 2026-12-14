@@ -216,12 +216,14 @@ func TestFolderLockSurvivesRestart(t *testing.T) {
 
 func TestRestartWhileALandPromptIsOutLandsOnce(t *testing.T) {
 	t.Parallel()
-	f := startGit(t, map[string]any{"resume": true, "prompt": []map[string]any{{"match": landMarker, "sleep": 1500}}})
+	gate := holdFile(t)
+	f := startGit(t, map[string]any{"resume": true, "prompt": []map[string]any{{"match": landMarker, "wait": gate}}})
 	l := f.landing(t, "merge", "pause", 1)
 	l.report(t, 0, "ready")
 	testutil.Eventually(t, func() bool { return f.landPrompts(t, l.kids[0].Session) == 1 }, wait)
 
 	f.restartPlugin(t, l.workspace)
+	write(t, gate, "")
 	f.waitStatus(t, l.workspace, l.kids[0].Session, "done")
 
 	assert.Equal(t, 1, f.landPrompts(t, l.kids[0].Session))

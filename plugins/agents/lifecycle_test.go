@@ -54,7 +54,8 @@ func TestAgentExitKeepsIdleSessionState(t *testing.T) {
 
 func TestOldTurnEndLeavesNewTurnRunning(t *testing.T) {
 	t.Parallel()
-	f := start(t, map[string]any{"resume": true, "prompt": []map[string]any{{"match": "slow", "sleep": 3000}, {"match": "late", "sleep": 5000}}})
+	oldEnd, lateHold := holdFile(t), holdFile(t)
+	f := start(t, map[string]any{"resume": true, "prompt": []map[string]any{{"match": "slow", "await": oldEnd}, {"match": "late", "wait": lateHold}}})
 	workspace := f.workspace(t, newRepo(t))
 	keeper, session := f.newSession(t, workspace), f.newSession(t, workspace)
 	f.prompt(t, workspace, keeper, "hi")
@@ -66,14 +67,17 @@ func TestOldTurnEndLeavesNewTurnRunning(t *testing.T) {
 	require.NoError(t, f.run(t, workspace, "agents.resume", map[string]any{"session": session}, nil))
 	f.waitStatus(t, workspace, session, "idle")
 	f.prompt(t, workspace, session, "late")
+	f.waitCall(t, "session/prompt", func(c fakeCall) bool { return promptText(t, c) == "late" })
+	write(t, oldEnd, "")
 	testutil.Eventually(t, func() bool { return len(f.calls(t, "prompt_end")) >= 2 }, wait)
 	testutil.Never(t, func() bool { return f.session(t, workspace, session).Status != "running" }, 500*time.Millisecond)
+	write(t, lateHold, "")
 	f.waitStatus(t, workspace, session, "done")
 }
 
 func TestQueuedPromptSurvivesRestart(t *testing.T) {
 	t.Parallel()
-	f := start(t, longTurn)
+	f := start(t, longTurn(t))
 	workspace := f.workspace(t, newRepo(t))
 	session := f.newSession(t, workspace)
 	f.prompt(t, workspace, session, "long")
@@ -97,7 +101,7 @@ func TestQueuedPromptSurvivesRestart(t *testing.T) {
 
 func TestQueuedImageSurvivesRestart(t *testing.T) {
 	t.Parallel()
-	f := start(t, map[string]any{"resume": true, "image": true, "prompt": []map[string]any{{"match": "long", "sleep": 5000}}})
+	f := start(t, map[string]any{"resume": true, "image": true, "prompt": []map[string]any{{"match": "long", "wait": holdFile(t)}}})
 	workspace := f.workspace(t, newRepo(t))
 	session := f.newSession(t, workspace)
 	f.prompt(t, workspace, session, "long")
@@ -144,7 +148,8 @@ func entryTexts(entries []entry) []string {
 
 func TestDequeuedPromptIsNotSentAgainAfterRestart(t *testing.T) {
 	t.Parallel()
-	f := startEnv(t, []string{"CLUBMATE_AGENTS_SAVE_HOLD=2s"}, map[string]any{"resume": true, "prompt": []map[string]any{{"match": "long", "sleep": 5000}, {"match": "follow up", "sleep": 5000}}})
+	longEnd := holdFile(t)
+	f := startEnv(t, []string{"CLUBMATE_AGENTS_SAVE_HOLD=2s"}, map[string]any{"resume": true, "prompt": []map[string]any{{"match": "long", "wait": longEnd}, {"match": "follow up", "wait": holdFile(t)}}})
 	workspace := f.workspace(t, newRepo(t))
 	session := f.newSession(t, workspace)
 	f.prompt(t, workspace, session, "long")
@@ -156,6 +161,7 @@ func TestDequeuedPromptIsNotSentAgainAfterRestart(t *testing.T) {
 		require.NoError(t, err)
 		return strings.Contains(string(raw), "follow up")
 	}, wait)
+	write(t, longEnd, "")
 	f.waitCall(t, "session/prompt", func(c fakeCall) bool { return promptText(t, c) == "follow up" })
 
 	f.restartPlugin(t, workspace)
@@ -166,7 +172,8 @@ func TestDequeuedPromptIsNotSentAgainAfterRestart(t *testing.T) {
 
 func TestStopSavesEndedTurn(t *testing.T) {
 	t.Parallel()
-	f := startEnv(t, []string{"CLUBMATE_AGENTS_SAVE_HOLD=2s"}, map[string]any{"resume": true, "prompt": []map[string]any{{"match": "long", "sleep": 4000}}})
+	gate := holdFile(t)
+	f := startEnv(t, []string{"CLUBMATE_AGENTS_SAVE_HOLD=2s"}, map[string]any{"resume": true, "prompt": []map[string]any{{"match": "long", "wait": gate}}})
 	workspace := f.workspace(t, newRepo(t))
 	session := f.newSession(t, workspace)
 	f.prompt(t, workspace, session, "long")
@@ -179,6 +186,7 @@ func TestStopSavesEndedTurn(t *testing.T) {
 		return got.Status
 	}
 	testutil.Eventually(t, func() bool { return stored() == "running" }, wait)
+	write(t, gate, "")
 	f.waitStatus(t, workspace, session, "done")
 
 	require.NoError(t, f.h.Sup.SetEnabled(t.Context(), "agents", false))
@@ -227,7 +235,7 @@ func TestPromptCutByRestartBeforeSendIsSentOnce(t *testing.T) {
 
 func TestLongQueuedTextSurvivesRestart(t *testing.T) {
 	t.Parallel()
-	f := start(t, longTurn)
+	f := start(t, longTurn(t))
 	workspace := f.workspace(t, newRepo(t))
 	session := f.newSession(t, workspace)
 	f.prompt(t, workspace, session, "long")

@@ -23,7 +23,6 @@ func followUp(gate string) []map[string]any {
 	return []map[string]any{
 		{"wait": gate},
 		{"update": map[string]any{"sessionUpdate": "agent_message_chunk", "content": map[string]any{"type": "text", "text": "CI is green"}}},
-		{"sleep": 1500},
 		{"update": map[string]any{"sessionUpdate": "usage_update", "used": 1, "size": 10, "cost": map[string]any{"amount": 1, "currency": "USD"}}},
 	}
 }
@@ -61,12 +60,13 @@ func TestCancelStopsWaitingForBackgroundTask(t *testing.T) {
 
 func TestCancelWithTurnStopsTheSelfWokenCycleNotTheWait(t *testing.T) {
 	t.Parallel()
+	cycle := holdFile(t)
 	f := start(t, map[string]any{
 		"prompt": []map[string]any{backgroundCall("b1"), {"shell": "sleep 30; :"}},
 		"after": []map[string]any{
-			{"sleep": 4000},
+			{"wait": cycle},
 			{"update": map[string]any{"sessionUpdate": "agent_message_chunk", "content": map[string]any{"type": "text", "text": "CI is green"}}},
-			{"sleep": 30000},
+			{"wait": holdFile(t)},
 		},
 	})
 	workspace := f.workspace(t, newRepo(t))
@@ -77,6 +77,7 @@ func TestCancelWithTurnStopsTheSelfWokenCycleNotTheWait(t *testing.T) {
 	var remote *rpc.RemoteError
 	require.ErrorAs(t, f.run(t, workspace, "agents.cancel", map[string]any{"session": session, "turn": 1}, nil), &remote)
 	assert.Equal(t, contract.ReasonStale, contract.ReasonIn(&remote.Data), remote.Message)
+	write(t, cycle, "")
 	testutil.Eventually(t, func() bool { return len(ofKind(f.transcript(t, workspace, session).Entries, "agent")) == 1 }, wait)
 
 	require.NoError(t, f.run(t, workspace, "agents.cancel", map[string]any{"session": session, "turn": 1}, nil))

@@ -17,7 +17,10 @@ const (
 	quiet      = 2 * time.Second
 )
 
-var longTurn = map[string]any{"resume": true, "prompt": []map[string]any{{"match": "long", "sleep": 5000}}}
+func longTurn(t *testing.T) map[string]any {
+	t.Helper()
+	return map[string]any{"resume": true, "prompt": []map[string]any{{"match": "long", "wait": holdFile(t)}}}
+}
 
 func (f *fixture) promptsTo(t *testing.T, agentSession, substr string) []string {
 	t.Helper()
@@ -46,7 +49,7 @@ func (f *fixture) agentID(t *testing.T, workspace, session string) string {
 
 func TestTurnCutOffByRestartContinues(t *testing.T) {
 	t.Parallel()
-	f := start(t, longTurn)
+	f := start(t, longTurn(t))
 	workspace := f.workspace(t, newRepo(t))
 	session := f.newSession(t, workspace)
 	f.prompt(t, workspace, session, "long")
@@ -62,7 +65,7 @@ func TestTurnCutOffByRestartContinues(t *testing.T) {
 
 func TestChildDoneWakesSuspendedParent(t *testing.T) {
 	t.Parallel()
-	f := startSuspending(t, map[string]any{"resume": true, "prompt": []map[string]any{{"match": "work", "sleep": 500}}})
+	f := startSuspending(t, map[string]any{"resume": true})
 	workspace := f.workspace(t, newRepo(t))
 	parent := f.newSession(t, workspace)
 	f.prompt(t, workspace, parent, "plan")
@@ -79,7 +82,8 @@ func TestChildDoneWakesSuspendedParent(t *testing.T) {
 
 func TestChildrenDoneWakeParentOnce(t *testing.T) {
 	t.Parallel()
-	f := start(t, map[string]any{"prompt": []map[string]any{{"match": "plan", "sleep": 2000}}})
+	gate := holdFile(t)
+	f := start(t, map[string]any{"prompt": []map[string]any{{"match": "plan", "wait": gate}}})
 	workspace := f.workspace(t, newRepo(t))
 	var lead struct {
 		Session string `json:"session"`
@@ -91,6 +95,7 @@ func TestChildrenDoneWakeParentOnce(t *testing.T) {
 	second := f.newChild(t, workspace, parent, map[string]any{"title": "Two", "prompt": "work"}).Session
 	f.waitStatus(t, workspace, first, "done")
 	f.waitStatus(t, workspace, second, "done")
+	write(t, gate, "")
 
 	testutil.Eventually(t, func() bool { return len(f.promptsTo(t, parentID, "[Clubmate] Child")) > 0 }, wait)
 	testutil.Never(t, func() bool { return len(f.promptsTo(t, parentID, "[Clubmate] Child")) > 1 }, quiet)

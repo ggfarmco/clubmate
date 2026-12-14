@@ -179,7 +179,7 @@ func TestHeldSteerWaitsWhileAnotherCallRunsBesideTheWait(t *testing.T) {
 
 func TestHeldSteerSurvivesRestart(t *testing.T) {
 	t.Parallel()
-	f := start(t, map[string]any{"resume": true, "steering": true, "prompt": []map[string]any{matched(toolStep("toolu_a", "pending"), "long"), {"match": "long", "sleep": 5000}}})
+	f := start(t, map[string]any{"resume": true, "steering": true, "prompt": []map[string]any{matched(toolStep("toolu_a", "pending"), "long"), {"match": "long", "wait": holdFile(t)}}})
 	workspace := f.workspace(t, newRepo(t))
 	session := f.newSession(t, workspace)
 	f.prompt(t, workspace, session, "long")

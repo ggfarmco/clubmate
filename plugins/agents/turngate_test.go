@@ -343,7 +343,6 @@ func laterCycle(release string) map[string]any {
 	return map[string]any{"after": []map[string]any{
 		{"match": "WORK", "run": "while [ ! -e " + release + " ]; do sleep 0.05; done; echo later > later.md"},
 		{"match": "WORK", "update": map[string]any{"sessionUpdate": "agent_message_chunk", "content": map[string]any{"type": "text", "text": "CI is green"}}},
-		{"match": "WORK", "sleep": 1500},
 		{"match": "WORK", "update": map[string]any{"sessionUpdate": "usage_update", "used": 1, "size": 10, "cost": map[string]any{"amount": 1, "currency": "USD"}}},
 	}}
 }
