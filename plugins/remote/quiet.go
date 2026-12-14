@@ -20,6 +20,8 @@ const (
 	outcomeAtMac  = " quiet, at the Mac"
 	escalateEvery = 10 * time.Second
 	escalateMax   = 10 * time.Minute
+	nudgeAfter    = 10 * time.Minute
+	holdMaxAge    = 24 * time.Hour
 	requestGate   = "gate"
 )
 
@@ -53,6 +55,7 @@ type quietEntry struct {
 	At           time.Time     `json:"at"`
 	Tries        int           `json:"tries,omitempty"`
 	Next         time.Time     `json:"next,omitzero"`
+	Nudged       bool          `json:"nudged,omitempty"`
 }
 
 type sessionRow struct {
@@ -135,11 +138,14 @@ func (l *quietLog) load(ctx context.Context) {
 	l.loaded = true
 }
 
-func (l *quietLog) hold(ctx context.Context, n notifyPayload) {
-	if n.ID == "" || !slices.Contains(needsInputKinds, n.Kind) || !slices.ContainsFunc(checkedPrefixes, func(p string) bool { return strings.HasPrefix(n.Session, p) }) {
-		return
+func keeps(n notifyPayload) bool {
+	return n.ID != "" && slices.Contains(needsInputKinds, n.Kind) && slices.ContainsFunc(checkedPrefixes, func(p string) bool { return strings.HasPrefix(n.Session, p) })
+}
+
+func (l *quietLog) hold(ctx context.Context, n notifyPayload, nudged bool) {
+	if keeps(n) {
+		l.save(ctx, quietEntry{Notification: n, At: l.now(), Nudged: nudged})
 	}
-	l.save(ctx, quietEntry{Notification: n, At: l.now()})
 }
 
 func (l *quietLog) save(ctx context.Context, e quietEntry) {
@@ -149,14 +155,18 @@ func (l *quietLog) save(ctx context.Context, e quietEntry) {
 }
 
 func (l *quietLog) failed(ctx context.Context, e quietEntry) {
+	e.Tries++
+	e.Next = l.now().Add(min(escalateEvery<<e.Tries, escalateMax))
+	l.update(ctx, e)
+}
+
+func (l *quietLog) update(ctx context.Context, e quietEntry) {
 	l.entries.Lock()
 	defer l.entries.Unlock()
 	var cur quietEntry
 	if found, err := l.kv.StorageGet(ctx, quietPrefix+e.Notification.ID, &cur); err != nil || !found {
 		return
 	}
-	e.Tries++
-	e.Next = l.now().Add(min(escalateEvery<<e.Tries, escalateMax))
 	l.save(ctx, e)
 }
 
@@ -172,7 +182,7 @@ func (l *quietLog) pending(ctx context.Context) []quietEntry {
 		if found, err := l.kv.StorageGet(ctx, k, &e); err != nil || !found {
 			continue
 		}
-		if l.now().Sub(e.At) > pushMaxAge {
+		if l.now().Sub(e.At) > holdMaxAge {
 			l.drop(ctx, strings.TrimPrefix(k, quietPrefix))
 			continue
 		}
@@ -201,6 +211,15 @@ func (l *quietLog) resolved(ctx context.Context, c agentsChanged) {
 		}
 		l.drop(ctx, n.ID)
 	}
+}
+
+func (s *server) present() bool {
+	return s.presentNow(true)
+}
+
+func (s *server) presentNow(grace bool) bool {
+	now := s.now()
+	return s.presence.atMac() || s.hub.inUse(now, grace) || grace && now.Sub(s.startedAt) < streamGrace
 }
 
 func (s *server) quietHere(ctx context.Context, n notifyPayload) bool {
@@ -250,9 +269,10 @@ func markPayload(ev pluginsdk.Event, keys ...string) pluginsdk.Event {
 
 func (s *server) escalate(ctx context.Context, enabled bool) {
 	list := s.quiet.pending(ctx)
-	if len(list) == 0 || s.presence.atMac() {
+	if len(list) == 0 {
 		return
 	}
+	present := s.present()
 	newest := map[string]quietEntry{}
 	for _, e := range list {
 		k := e.Notification.collapseID()
@@ -267,11 +287,25 @@ func (s *server) escalate(ctx context.Context, enabled bool) {
 	}
 	for _, e := range newest {
 		n := e.Notification
-		if e.Next.After(s.now()) {
+		if e.Next.After(s.now()) || present && (e.Nudged || s.now().Sub(e.At) < nudgeAfter) {
 			continue
 		}
-		if s.held(ctx, n.Workspace, enabled, n) != "" || !s.needsYou(ctx, n) {
+		ageless := n
+		ageless.TS = ""
+		if s.held(ctx, n.Workspace, enabled, ageless) != "" || !s.needsYou(ctx, n) {
 			s.quiet.drop(ctx, n.ID)
+			continue
+		}
+		if present {
+			devices, err := s.sendAlert(ctx, n.Workspace, n, true, false)
+			if err == nil && slices.ContainsFunc(devices, func(d devicePush) bool {
+				return strings.HasPrefix(d.Outcome, strconv.Itoa(http.StatusOK)) || d.Outcome == outcomeStreamOpen
+			}) {
+				e.Nudged = true
+				s.quiet.update(ctx, e)
+			} else {
+				s.quiet.failed(ctx, e)
+			}
 			continue
 		}
 		devices, err := s.sendAlert(ctx, n.Workspace, n, false, true)

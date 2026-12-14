@@ -227,7 +227,7 @@ func TestANewStreamClosesTheDeviceStreamOnTheOtherPath(t *testing.T) {
 	assert.True(t, logs.has("reason=switched"))
 }
 
-func TestPushSkipsARelayStreamUntilTheRelayDropsIt(t *testing.T) {
+func TestPushHoldsWhileARelayStreamIsOpenUntilTheRelayDropsIt(t *testing.T) {
 	f, tr := newTunnelFixture(t)
 	tc := newTestTunnel(t, f, fileStore{path: filepath.Join(t.TempDir(), "key")})
 	require.NoError(t, tc.configure(t.Context(), true))
@@ -241,9 +241,10 @@ func TestPushSkipsARelayStreamUntilTheRelayDropsIt(t *testing.T) {
 	skipped := f.pushNotification(t, payload)
 	st.cancel()
 	testutil.Eventually(t, func() bool { return !f.srv.hub.connected("phone") }, 10*time.Second)
+	f.clock.advance(streamGrace)
 	pushed := f.pushNotification(t, payload)
 
-	assert.Equal(t, "iPhone skipped, stream open", skipped.Summary)
+	assert.Equal(t, summaryHere, skipped.Summary)
 	assert.Equal(t, "iPhone 200", pushed.Summary)
 	assert.Len(t, tr.push.requests(), 1)
 }

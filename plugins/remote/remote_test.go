@@ -696,6 +696,7 @@ func newFixture(t *testing.T) *fixture {
 		ping:     time.Hour,
 		now:      f.clock.Now,
 	}
+	f.srv.hub.now = f.clock.Now
 	f.srv.relay.bind(t.Context())
 	f.ts = httptest.NewServer(f.srv.handler())
 	t.Cleanup(func() {

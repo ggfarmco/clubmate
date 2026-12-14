@@ -54,12 +54,14 @@ type resetFrame struct {
 
 type hub struct {
 	changed func()
+	now     func() time.Time
 
 	mu      sync.Mutex
 	streams map[*stream]struct{}
 	spaces  map[string]*space
 	subs    map[string]screenSlot
 	orphans orphanFrames
+	closed  map[string]time.Time
 }
 
 type stream struct {
@@ -87,7 +89,7 @@ type wireEvent struct {
 }
 
 func newHub(changed func()) *hub {
-	return &hub{changed: changed, streams: map[*stream]struct{}{}, spaces: map[string]*space{}, subs: map[string]screenSlot{}}
+	return &hub{changed: changed, now: time.Now, closed: map[string]time.Time{}, streams: map[*stream]struct{}{}, spaces: map[string]*space{}, subs: map[string]screenSlot{}}
 }
 
 func (h *hub) open(device, path string, probe bool, valid func() bool) (*stream, bool) {
@@ -117,6 +119,9 @@ func (h *hub) close(st *stream) ([]string, []phoneScreen) {
 	st.stop()
 	h.mu.Lock()
 	delete(h.streams, st)
+	if !st.probe {
+		h.closed[st.device] = h.now()
+	}
 	watched := slices.Sorted(maps.Keys(st.watch))
 	clear(st.watch)
 	screens := h.dropScreensLocked(st)
@@ -195,6 +200,22 @@ func (h *hub) path(device string) string {
 		path = st.path
 	}
 	return path
+}
+
+func (h *hub) inUse(now time.Time, grace bool) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for st := range h.streams {
+		if !st.probe {
+			return true
+		}
+	}
+	for _, at := range h.closed {
+		if grace && now.Sub(at) < streamGrace {
+			return true
+		}
+	}
+	return false
 }
 
 func (h *hub) connectedLocked(device string) bool {

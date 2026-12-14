@@ -61,6 +61,7 @@ type server struct {
 	pushed    pushLog
 	presence  presence
 	quiet     *quietLog
+	startedAt time.Time
 
 	relayAlert relayAlert
 	pushBudget time.Duration

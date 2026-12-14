@@ -42,6 +42,7 @@ const (
 	summaryStale        = "held: older than 1h"
 	summaryMuted        = "held: session muted"
 	summaryNeedsInput   = "held: session needs-input only"
+	summaryHere         = "held: you are here"
 	summaryNoToken      = "no device with a token"
 	outcomeStreamOpen   = "skipped, stream open"
 	outcomeUnreachable  = "relay unreachable"
@@ -253,9 +254,16 @@ func (s *server) pushCommand(ctx context.Context, workspace string, enabled bool
 	if held := s.held(ctx, workspace, enabled, n); held != "" {
 		return pushResult{Summary: held}, nil
 	}
+	switch {
+	case keeps(n) && s.present():
+		s.quiet.hold(ctx, n, false)
+		return pushResult{Summary: summaryHere}, nil
+	case n.ID != "" && !slices.Contains(needsInputKinds, n.Kind) && s.presentNow(false):
+		return pushResult{Summary: summaryHere}, nil
+	}
 	here := s.quietHere(ctx, n)
 	if here {
-		s.quiet.hold(ctx, n)
+		s.quiet.hold(ctx, n, true)
 	}
 	devices, err := s.sendAlert(ctx, workspace, n, here, false)
 	if err != nil {
