@@ -40,3 +40,13 @@ func TestOpenTaskKeepsTheSessionFromClosing(t *testing.T) {
 		})
 	}
 }
+
+func TestAWorktreeWhoseMergedOrLandedChangedIsNotTheOneSeen(t *testing.T) {
+	t.Parallel()
+	seen := folderWorktree{Path: "/w", Branch: "feat", Read: true, Tip: "abc", Merged: true, Landed: true}
+	unmerged, unlanded := seen, seen
+	unmerged.Merged, unlanded.Landed = false, false
+
+	assert.False(t, unmerged.same(seen))
+	assert.False(t, unlanded.same(seen))
+}

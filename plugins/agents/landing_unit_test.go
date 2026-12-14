@@ -2,10 +2,13 @@ package main
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"sync/atomic"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestDeadContextLeavesALandTurnOpen(t *testing.T) {
@@ -50,4 +53,30 @@ func TestCoalescedRunsOnceMoreForCallsDuringARun(t *testing.T) {
 
 	assert.Equal(t, int32(2), runs.Load())
 	assert.Zero(t, overlap.Load())
+}
+
+func TestLandCheckReadsTheTipOfTheChildWorktreeAgain(t *testing.T) {
+	t.Parallel()
+	repo := unitRepo(t)
+	base := carryGit(t, repo, "rev-parse", "HEAD")
+	tree := filepath.Join(repo, ".worktrees", "kid")
+	carryGit(t, repo, "worktree", "add", "-q", "-b", "kid", tree)
+	ready := kidCommit(t, tree, "a.go")
+	carryGit(t, repo, "merge", "-q", "--no-ff", "-m", "land", "kid")
+	late := kidCommit(t, tree, "b.go")
+	r := taskRepo{Path: repo, Tip: ready, Base: base}
+
+	landed, err := r.landCheck(t.Context(), &record{Worktree: tree})
+
+	require.NoError(t, err)
+	assert.False(t, landed)
+	assert.Equal(t, late, r.Tip)
+}
+
+func kidCommit(t *testing.T, tree, file string) string {
+	t.Helper()
+	require.NoError(t, os.WriteFile(filepath.Join(tree, file), []byte(file+"\n"), 0o600))
+	carryGit(t, tree, "add", ".")
+	carryGit(t, tree, "commit", "-qm", file)
+	return carryGit(t, tree, "rev-parse", "HEAD")
 }
