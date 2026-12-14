@@ -1,10 +1,13 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"encoding/json/jsontext"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -57,13 +60,6 @@ type uiWatchRequest struct {
 
 type sectionScope struct {
 	Scope string `json:"scope"`
-}
-
-type uiFrame struct {
-	Workspace string          `json:"workspace"`
-	Slot      string          `json:"slot"`
-	Rev       int64           `json:"rev"`
-	Tree      json.RawMessage `json:"tree"`
 }
 
 type streamFrame struct {
@@ -428,16 +424,31 @@ func watches(patterns []string, slot string) bool {
 	return false
 }
 
-func uiSSEFrame(view pluginsdk.SlotView) string {
-	tree := view.Tree
-	if len(tree) == 0 {
-		tree = json.RawMessage("null")
+func uiSSEFrame(view pluginsdk.SlotView) []byte {
+	b := make([]byte, 0, len(view.Tree)+len(view.WorkspaceID)+len(view.Slot)+64)
+	b = append(b, "event: ui\ndata: {\"workspace\":"...)
+	b, _ = jsontext.AppendQuote(b, view.WorkspaceID)
+	b = append(b, `,"slot":`...)
+	b, _ = jsontext.AppendQuote(b, view.Slot)
+	b = append(b, `,"rev":`...)
+	b = strconv.AppendInt(b, view.Rev, 10)
+	b = append(b, `,"tree":`...)
+	b, ok := appendCompact(b, view.Tree)
+	if !ok {
+		return nil
 	}
-	data, err := json.Marshal(uiFrame{Workspace: view.WorkspaceID, Slot: view.Slot, Rev: view.Rev, Tree: tree})
-	if err != nil {
-		return ""
+	return append(b, "}\n\n"...)
+}
+
+func appendCompact(b []byte, raw json.RawMessage) ([]byte, bool) {
+	if len(raw) == 0 {
+		return append(b, "null"...), true
 	}
-	return "event: ui\ndata: " + string(data) + "\n\n"
+	buf := bytes.NewBuffer(b)
+	if json.Compact(buf, raw) != nil {
+		return b, false
+	}
+	return buf.Bytes(), true
 }
 
 func streamSSEFrame(id string) string {
