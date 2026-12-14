@@ -9,10 +9,10 @@ import (
 	"strconv"
 	"strings"
 
+	"clubmate/pkg/cmdid"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/internal/automation"
-	"clubmate/plugins/internal/cmdid"
 )
 
 const (

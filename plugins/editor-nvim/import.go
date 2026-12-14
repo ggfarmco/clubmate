@@ -9,9 +9,9 @@ import (
 	"path/filepath"
 	"strings"
 
+	"clubmate/pkg/cmdid"
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
-	"clubmate/plugins/internal/cmdid"
 )
 
 const (

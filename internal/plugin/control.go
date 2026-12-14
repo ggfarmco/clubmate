@@ -9,18 +9,18 @@ import (
 
 	"clubmate/internal/kv"
 	"clubmate/internal/rpc"
+	"clubmate/pkg/cmdid"
 )
 
 const (
-	prefsNamespace   = "core"
-	enabledPrefix    = "plugin.enabled."
-	defaultPrefix    = "capability.default."
-	editorMigrated   = "migrated.editor-vscode"
-	editorCapability = "editor.open"
-	nvimPlugin       = "editor-nvim"
-	vscodePlugin     = "editor-vscode"
-	settingsKey      = "settings"
-	vscodePortKey    = "vscode.port"
+	prefsNamespace = "core"
+	enabledPrefix  = "plugin.enabled."
+	defaultPrefix  = "capability.default."
+	editorMigrated = "migrated.editor-vscode"
+	nvimPlugin     = "editor-nvim"
+	vscodePlugin   = "editor-vscode"
+	settingsKey    = "settings"
+	vscodePortKey  = "vscode.port"
 )
 
 type Control struct {
@@ -128,7 +128,7 @@ func (c *Control) migrateEditor(ctx context.Context) error {
 		if err := c.set(ctx, prefsNamespace, enabledPrefix+vscodePlugin, true); err != nil {
 			return err
 		}
-		if err := c.set(ctx, prefsNamespace, defaultPrefix+editorCapability, vscodePlugin); err != nil {
+		if err := c.set(ctx, prefsNamespace, defaultPrefix+cmdid.EditorOpen, vscodePlugin); err != nil {
 			return err
 		}
 	}

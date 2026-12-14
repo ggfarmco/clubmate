@@ -6,7 +6,7 @@ import (
 	"strings"
 	"sync"
 
-	"clubmate/plugins/internal/cmdid"
+	"clubmate/pkg/cmdid"
 )
 
 const worktreeBaseCmd = cmdid.GitWorktreeBase

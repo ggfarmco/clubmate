@@ -12,12 +12,12 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"clubmate/pkg/cmdid"
 	"clubmate/pkg/contract"
 	"clubmate/pkg/id"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/internal/agentsapi"
-	"clubmate/plugins/internal/cmdid"
 )
 
 const (

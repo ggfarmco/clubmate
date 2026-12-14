@@ -12,6 +12,7 @@ import (
 	"syscall"
 	"time"
 
+	"clubmate/pkg/cmdid"
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
@@ -179,7 +180,7 @@ func command(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.CommandRun) (
 	var lookup struct {
 		Session string `json:"session"`
 	}
-	if cmd.ID == "agents.sessions" && json.Unmarshal(cmd.Args, &lookup) == nil && lookup.Session != "" {
+	if cmd.ID == cmdid.AgentsSessions && json.Unmarshal(cmd.Args, &lookup) == nil && lookup.Session != "" {
 		return []map[string]string{{"id": lookup.Session}}, nil
 	}
 	out := map[string]any{"plugin": h.PluginID(), "args": cmd.Args}

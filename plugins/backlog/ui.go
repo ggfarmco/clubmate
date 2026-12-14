@@ -13,13 +13,13 @@ import (
 	"strings"
 	"sync"
 
+	"clubmate/pkg/cmdid"
 	"clubmate/pkg/contract"
 	"clubmate/pkg/docrender"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/internal/agentcall"
 	"clubmate/plugins/internal/agentpick"
-	"clubmate/plugins/internal/cmdid"
 )
 
 const (

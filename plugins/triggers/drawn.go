@@ -9,10 +9,10 @@ import (
 	"strings"
 	"time"
 
+	"clubmate/pkg/cmdid"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/automation"
-	"clubmate/plugins/internal/cmdid"
 )
 
 const (

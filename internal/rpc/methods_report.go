@@ -21,6 +21,7 @@ import (
 	"clubmate/internal/buildinfo"
 	"clubmate/internal/diagnostics"
 	"clubmate/internal/workspace"
+	"clubmate/pkg/cmdid"
 	"clubmate/pkg/report"
 )
 
@@ -40,10 +41,6 @@ const (
 	reportMaxFiles       = 50
 	reportDirPrefix      = "report-"
 	notifyReportGone     = "ui.report.cancelled"
-
-	cmdAgentsTranscript = "agents.transcript"
-	cmdRemoteStatus     = "remote.status"
-	cmdReportUpload     = "remote.report-upload"
 )
 
 var errNoReportApp = deniedError("no app to show the report")
@@ -227,7 +224,7 @@ func (s *Server) uploadReport(ctx context.Context, zipPath string, now time.Time
 	if fi.Size() > report.MaxBundle {
 		return "", fmt.Errorf("report is over %d MiB", report.MaxBundle>>20)
 	}
-	raw, err := s.runPluginCommandWithin(ctx, cmdReportUpload, "", map[string]string{"path": zipPath}, reportUploadSeconds)
+	raw, err := s.runPluginCommandWithin(ctx, cmdid.RemoteReportUpload, "", map[string]string{"path": zipPath}, reportUploadSeconds)
 	if err != nil {
 		return "", err
 	}
@@ -235,7 +232,7 @@ func (s *Server) uploadReport(ctx context.Context, zipPath string, now time.Time
 		ID string `json:"id"`
 	}
 	if err := json.Unmarshal(raw, &up); err != nil {
-		return "", fmt.Errorf("%s: %w", cmdReportUpload, err)
+		return "", fmt.Errorf("%s: %w", cmdid.RemoteReportUpload, err)
 	}
 	return up.ID, nil
 }
@@ -286,7 +283,7 @@ func (s *Server) runPluginCommandWithin(ctx context.Context, id, workspaceID str
 }
 
 func (s *Server) reportRelayHost(ctx context.Context) (string, error) {
-	raw, err := s.runPluginCommand(ctx, cmdRemoteStatus, "", struct{}{})
+	raw, err := s.runPluginCommand(ctx, cmdid.RemoteStatus, "", struct{}{})
 	if err != nil {
 		return "", err
 	}
@@ -294,7 +291,7 @@ func (s *Server) reportRelayHost(ctx context.Context) (string, error) {
 		ReportRelay string `json:"reportRelay"`
 	}
 	if err := json.Unmarshal(raw, &st); err != nil {
-		return "", fmt.Errorf("%s: %w", cmdRemoteStatus, err)
+		return "", fmt.Errorf("%s: %w", cmdid.RemoteStatus, err)
 	}
 	if u, err := url.Parse(st.ReportRelay); err == nil && u.Host != "" {
 		return u.Host, nil
@@ -306,7 +303,7 @@ func (s *Server) reportTranscript(ctx context.Context, workspaceID, sessionID st
 	if sessionID == "" {
 		return nil, ""
 	}
-	last, err := s.runPluginCommand(ctx, cmdAgentsTranscript, workspaceID, map[string]any{"session": sessionID, "last": true, "compact": true})
+	last, err := s.runPluginCommand(ctx, cmdid.AgentsTranscript, workspaceID, map[string]any{"session": sessionID, "last": true, "compact": true})
 	if err != nil {
 		return nil, ""
 	}
@@ -317,7 +314,7 @@ func (s *Server) reportTranscript(ctx context.Context, workspaceID, sessionID st
 	candidates := [][]byte{last}
 	if n := len(head.Turns); n > 0 {
 		from := max(head.Turns[n-1].Turn-reportTurns+1, 0)
-		if full, err := s.runPluginCommand(ctx, cmdAgentsTranscript, workspaceID, map[string]any{"session": sessionID, "fromTurn": from, "compact": true}); err == nil {
+		if full, err := s.runPluginCommand(ctx, cmdid.AgentsTranscript, workspaceID, map[string]any{"session": sessionID, "fromTurn": from, "compact": true}); err == nil {
 			candidates = [][]byte{full, last}
 		}
 	}

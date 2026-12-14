@@ -10,6 +10,7 @@ import (
 	"sync"
 
 	"clubmate/internal/workspace"
+	"clubmate/pkg/cmdid"
 )
 
 const (
@@ -142,7 +143,7 @@ func (s *Server) callersKnown() (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	_, ok := u.router.Resolve(cmdAgentsSessions)
+	_, ok := u.router.Resolve(cmdid.AgentsSessions)
 	return ok, nil
 }
 
@@ -152,7 +153,7 @@ func (s *Server) callerListed(ctx context.Context, caller, workspaceID string) (
 	}
 	ctx, cancel := context.WithTimeout(ctx, callerLookup)
 	defer cancel()
-	raw, err := s.runPluginCommand(ctx, cmdAgentsSessions, workspaceID, map[string]string{"session": caller})
+	raw, err := s.runPluginCommand(ctx, cmdid.AgentsSessions, workspaceID, map[string]string{"session": caller})
 	if err != nil {
 		return false, fmt.Errorf("cannot check the calling session %s: %w", caller, err)
 	}

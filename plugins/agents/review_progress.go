@@ -10,8 +10,8 @@ import (
 	"slices"
 	"sync"
 
+	"clubmate/pkg/cmdid"
 	"clubmate/pkg/sdui"
-	"clubmate/plugins/internal/cmdid"
 )
 
 const (

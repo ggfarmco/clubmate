@@ -4,8 +4,8 @@ import (
 	"context"
 	"time"
 
+	"clubmate/pkg/cmdid"
 	"clubmate/plugins/internal/automation"
-	"clubmate/plugins/internal/cmdid"
 )
 
 const (

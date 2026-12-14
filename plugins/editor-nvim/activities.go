@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
@@ -19,6 +20,36 @@ const (
 	nvimWord     = "nvim"
 	agentsPlugin = "agents"
 )
+
+type coalescer struct {
+	mu    sync.Mutex
+	dirty map[string]bool
+}
+
+func (c *coalescer) run(key string, fn func()) {
+	c.mu.Lock()
+	if _, busy := c.dirty[key]; busy {
+		c.dirty[key] = true
+		c.mu.Unlock()
+		return
+	}
+	if c.dirty == nil {
+		c.dirty = map[string]bool{}
+	}
+	c.dirty[key] = false
+	c.mu.Unlock()
+	for {
+		fn()
+		c.mu.Lock()
+		if !c.dirty[key] {
+			delete(c.dirty, key)
+			c.mu.Unlock()
+			return
+		}
+		c.dirty[key] = false
+		c.mu.Unlock()
+	}
+}
 
 type worktreeRoot struct {
 	root  string
@@ -92,8 +123,10 @@ func nvimActivities(plugin string, roots []worktreeRoot, instances []tuihost.Inf
 
 func (a *app) publishActivities(ctx context.Context, h *pluginsdk.Host, workspaceID string) {
 	ctx = context.WithoutCancel(ctx)
-	a.activityMu.Lock()
-	defer a.activityMu.Unlock()
+	a.activities.run(workspaceID, func() { a.publishActivitiesNow(ctx, h, workspaceID) })
+}
+
+func (a *app) publishActivitiesNow(ctx context.Context, h *pluginsdk.Host, workspaceID string) {
 	if a.host.IsDeleted(workspaceID) {
 		return
 	}

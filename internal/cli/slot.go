@@ -13,11 +13,10 @@ import (
 	"github.com/spf13/cobra"
 
 	"clubmate/internal/proc"
+	"clubmate/pkg/cmdid"
 )
 
 const (
-	slotAcquireID = "agents.slot-acquire"
-	slotsID       = "agents.slots"
 	slotCallWait  = 40 * time.Second
 	slotHookInMax = 1 << 20
 	slotWait      = "wait"
@@ -77,7 +76,7 @@ func (a *app) slotCmd() *cobra.Command {
 func (a *app) slotAcquire(ctx context.Context, args map[string]any, out *slotAnswer) error {
 	ctx, cancel := context.WithTimeout(ctx, slotCallWait)
 	defer cancel()
-	params := commandParams(slotAcquireID, "")
+	params := commandParams(cmdid.AgentsSlotAcquire, "")
 	params["args"] = args
 	return a.call(ctx, "command.run", params, out)
 }
@@ -162,7 +161,7 @@ type slotsStatus struct {
 
 func (a *app) slotStatus(ctx context.Context) error {
 	var res slotsStatus
-	if err := a.call(ctx, "command.run", commandParams(slotsID, ""), &res); err != nil {
+	if err := a.call(ctx, "command.run", commandParams(cmdid.AgentsSlots, ""), &res); err != nil {
 		return err
 	}
 	return a.render(res, func(w io.Writer) {

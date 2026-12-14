@@ -17,12 +17,12 @@ import (
 	"github.com/sourcegraph/jsonrpc2"
 
 	"clubmate/internal/paths"
+	"clubmate/pkg/cmdid"
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/internal/agentcall"
 	"clubmate/plugins/internal/automation"
 	"clubmate/plugins/internal/bashcmd"
-	"clubmate/plugins/internal/cmdid"
 	"clubmate/plugins/internal/gitrepo"
 )
 

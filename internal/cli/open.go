@@ -10,10 +10,9 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"clubmate/pkg/cmdid"
 	"clubmate/pkg/contract"
 )
-
-const openCapability = "editor.open"
 
 func (a *app) openCmd() *cobra.Command {
 	var workspaceID string
@@ -40,7 +39,7 @@ func (a *app) openCmd() *cobra.Command {
 			if line > 0 {
 				values["line"] = line
 			}
-			params := commandParams(openCapability, workspaceID)
+			params := commandParams(cmdid.EditorOpen, workspaceID)
 			params["args"] = values
 			return a.callAndPrint(cmd.Context(), "command.run", params)
 		},

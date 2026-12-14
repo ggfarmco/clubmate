@@ -36,7 +36,7 @@ type app struct {
 	heads    *editorroot.Heads
 	branchMu sync.Mutex
 
-	activityMu sync.Mutex
+	activities coalescer
 	needsMu    sync.Mutex
 	needs      map[string]map[string]bool
 

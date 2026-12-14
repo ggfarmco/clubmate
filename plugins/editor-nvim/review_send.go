@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
+	"clubmate/pkg/cmdid"
 	"clubmate/pkg/sdui"
-	"clubmate/plugins/internal/cmdid"
 	"clubmate/plugins/internal/plural"
 )
 
