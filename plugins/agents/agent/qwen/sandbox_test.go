@@ -213,6 +213,92 @@ func TestSandboxLetsTheClubmateMCPServerReachTheCore(t *testing.T) {
 	testutil.Eventually(t, reached.Load, 20*time.Second)
 }
 
+func TestSandboxLetsAChildReachOnlyTheCoreSocket(t *testing.T) {
+	if _, err := os.Stat(SandboxExec); err != nil {
+		t.Skip("no sandbox-exec")
+	}
+	repo := t.TempDir()
+	gitRun(t, repo, "init", "-q", "-b", "main")
+	gitRun(t, repo, "commit", "-q", "--allow-empty", "-m", "base")
+	dirs := testutil.ShortDirs(t)
+	listen := func(path string) {
+		l, err := net.Listen("unix", path)
+		require.NoError(t, err)
+		t.Cleanup(func() { l.Close() })
+		go func() {
+			for {
+				c, err := l.Accept()
+				if err != nil {
+					return
+				}
+				c.Close()
+			}
+		}()
+	}
+	session := dirs.SessionSocket("x")
+	listen(dirs.CoreSocket())
+	listen(session)
+	home := t.TempDir()
+	box, err := sandboxFor(t.Context(), repo, t.TempDir(), filepath.Join(home, "q"), DefaultURL, dirs.Runtime, []string{"HOME=" + home, "TMPDIR=" + t.TempDir()})
+	require.NoError(t, err)
+	profile, err := writeFile(t.TempDir(), profileFile, []byte(Profile))
+	require.NoError(t, err)
+	run := func(script string) error {
+		argv := box.Wrap(profile, []string{"/bin/sh", "-c", script})
+		return exec.Command(argv[0], argv[1:]...).Run()
+	}
+
+	require.NoError(t, run("/usr/bin/nc -U "+dirs.CoreSocket()+" </dev/null"))
+	assert.Error(t, run("/usr/bin/nc -U "+session+" </dev/null"))
+}
+
+func TestSandboxKeepsTheGoCacheTestFolderAndTmpInPlace(t *testing.T) {
+	if _, err := os.Stat(SandboxExec); err != nil {
+		t.Skip("no sandbox-exec")
+	}
+	repo := t.TempDir()
+	gitRun(t, repo, "init", "-q", "-b", "main")
+	gitRun(t, repo, "commit", "-q", "--allow-empty", "-m", "base")
+	cache, tmp := t.TempDir(), t.TempDir()
+	testDir, err := os.MkdirTemp("/tmp", "cq")
+	require.NoError(t, err)
+	t.Cleanup(func() { os.RemoveAll(testDir) })
+	box, err := sandboxFor(t.Context(), repo, t.TempDir(), t.TempDir(), DefaultURL, t.TempDir(), []string{"HOME=" + t.TempDir(), "TMPDIR=" + tmp, GoCacheEnv + "=" + cache, TestDirEnv + "=" + testDir})
+	require.NoError(t, err)
+	profile, err := writeFile(t.TempDir(), profileFile, []byte(Profile))
+	require.NoError(t, err)
+	run := func(script string) error {
+		argv := box.Wrap(profile, []string{"/bin/sh", "-c", script})
+		return exec.Command(argv[0], argv[1:]...).Run()
+	}
+
+	for _, d := range []string{box.GoCache, box.TestDir, box.Tmp} {
+		require.NoError(t, run("touch "+filepath.Join(d, "f")+" && rm "+filepath.Join(d, "f")))
+		assert.Error(t, run("rmdir "+d))
+	}
+	assert.DirExists(t, cache)
+	assert.DirExists(t, testDir)
+	assert.DirExists(t, tmp)
+}
+
+func TestSandboxRefusesAGoCacheOrTestFolderThatIsALink(t *testing.T) {
+	repo := t.TempDir()
+	gitRun(t, repo, "init", "-q", "-b", "main")
+	gitRun(t, repo, "commit", "-q", "--allow-empty", "-m", "base")
+	if _, err := os.Stat(SandboxExec); err != nil {
+		t.Skip("no sandbox-exec")
+	}
+	target := t.TempDir()
+	link := filepath.Join(t.TempDir(), "link")
+	require.NoError(t, os.Symlink(target, link))
+	home := t.TempDir()
+
+	for _, env := range []string{GoCacheEnv, TestDirEnv} {
+		_, err := sandboxFor(t.Context(), repo, t.TempDir(), t.TempDir(), DefaultURL, t.TempDir(), []string{"HOME=" + home, env + "=" + link})
+		assert.Error(t, err, env)
+	}
+}
+
 func TestHooksPathTakesTheLastEntryAsGitDoes(t *testing.T) {
 	env := []string{"GIT_CONFIG_COUNT=3", "GIT_CONFIG_KEY_0=core.hooksPath", "GIT_CONFIG_VALUE_0=/a", "GIT_CONFIG_KEY_1=user.name", "GIT_CONFIG_VALUE_1=x", "GIT_CONFIG_KEY_2=core.hooksPath", "GIT_CONFIG_VALUE_2=/b"}
 
