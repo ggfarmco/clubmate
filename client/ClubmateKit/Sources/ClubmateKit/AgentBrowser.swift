@@ -130,6 +130,13 @@ public final class AgentBrowser {
         return UUID(uuid: (bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7], bytes[8], bytes[9], bytes[10], bytes[11], bytes[12], bytes[13], bytes[14], bytes[15]))
     }
 
+    @MainActor
+    public static func removeSharedStore(base: UUID) async throws -> Bool {
+        guard await WKWebsiteDataStore.allDataStoreIdentifiers.contains(base) else { return false }
+        try await WKWebsiteDataStore.remove(forIdentifier: base)
+        return true
+    }
+
     public static func safariUserAgent(version: String) -> String {
         "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/\(version) Safari/605.1.15"
     }

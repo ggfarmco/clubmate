@@ -121,5 +121,8 @@ func parseBanIP(s string) (netip.Prefix, error) {
 		return netip.Prefix{}, err
 	}
 	addr = addr.Unmap()
+	if addr.Is6() {
+		return netip.PrefixFrom(addr, 64).Masked(), nil
+	}
 	return netip.PrefixFrom(addr, addr.BitLen()), nil
 }

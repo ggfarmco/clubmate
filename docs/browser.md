@@ -94,6 +94,8 @@ Each workspace has its own persistent `WKWebsiteDataStore`, separate from Safari
 
 A call without a workspace (a core older than the app) fails with `the core sent no workspace; restart Clubmate` instead of using a shared store.
 
+Before each workspace had its own store, all agents used one store whose identifier is the base identifier itself. At launch the app deletes that old store once if it is still on disk (`AgentBrowser.removeSharedStore`), with the sign-ins agents made in it; nothing reads it any more.
+
 **Existing sign-ins.** Before per-workspace stores, every agent used one store whose identifier is the base identifier. That store is not used any more and nothing was copied out of it: each workspace starts signed out, and sites the agents signed into before need a new `browser_handoff` in each workspace that uses them. The old store stays on disk until it is deleted; to drop the sign-ins in it, quit Clubmate and run
 
 ```sh

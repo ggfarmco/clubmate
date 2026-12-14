@@ -162,7 +162,7 @@ The 2 min cap applies to trusted Macs too: a full 25 MiB report needs about 213 
 
 Success is `201 {"id": "rpt_…"}`; nothing else about stored reports ever goes back to a sender. Every report logs one line, `report <id> <mac name | key <8 hex>> <ip> <bytes>`, never the content.
 
-The client IP is the last `X-Forwarded-For` hop when the connection comes from a loopback or private address (the exe.dev proxy), otherwise the connection's own address, so a client that talks to the relay directly can't pick its IP with a header. For the IP limit and the one-upload-per-IP rule, an IPv6 address counts as its /64; an IP ban matches its exact address or CIDR range. Trusted Macs skip the IP limit and the one-upload-per-IP rule: they authenticate with their token, are limited per Mac name (30 an hour) and have their own 2 upload slots.
+The client IP is the last `X-Forwarded-For` hop when the connection comes from a loopback or private address (the exe.dev proxy), otherwise the connection's own address, so a client that talks to the relay directly can't pick its IP with a header. For the IP limit and the one-upload-per-IP rule, an IPv6 address counts as its /64; an IP ban matches its exact IPv4 address, the /64 of an IPv6 address, or a CIDR range. Trusted Macs skip the IP limit and the one-upload-per-IP rule: they authenticate with their token, are limited per Mac name (30 an hour) and have their own 2 upload slots.
 
 Limits are token buckets; a bucket idle for 24 h is dropped. Each limiter and the seen-signature set hold at most 100 000 entries. When a limiter is full, a new key or IP drops the buckets that have refilled to their burst (at most once a minute) and gets `429` only if none had; a new signature past 100 000 gets `429` until old ones expire (10 min).
 
@@ -192,7 +192,7 @@ The bans file is re-read when its modification time or size changes. One ban per
 
 ```
 key cecc1507         # hex prefix of the public key (the 8-hex `key` in the listing) or the full key
-ip 203.0.113.5       # exact client address
+ip 203.0.113.5       # exact client address (an IPv6 address bans its /64)
 ip 2001:db8::/48     # a CIDR range
 ```
 

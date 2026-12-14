@@ -134,6 +134,7 @@ final class AppModel {
         _ = notifications
         _ = spelling
         voiceHotkeys.install()
+        Task { try? await AgentBrowser.removeSharedStore(base: BrowserWindowHost.dataStoreID(flavor: ClubmatePaths.resolve().flavor)) }
         AppDelegate.willQuit = { [weak self] in self?.terminating() }
         NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.terminating() }
