@@ -11,6 +11,7 @@ mkdirSync(work, { recursive: true });
 const config = JSON.parse(readFileSync(configPath, 'utf8'));
 const chrome = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const shim = readFileSync(join(here, 'shim.js'), 'utf8');
+const voidEnds = /<\/(?:area|base|br|col|embed|hr|img|input|link|meta|source|track|wbr)>/gi;
 
 const rendered = config.boards.map((b) => {
   const src = readFileSync(join(boardsDir, b.file), 'utf8');
@@ -19,7 +20,7 @@ const rendered = config.boards.map((b) => {
   writeFileSync(pagePath, page);
   const run = spawnSync(chrome, ['--headless=new', '--disable-gpu', '--user-data-dir=' + join(work, 'chrome'), '--virtual-time-budget=2000', '--dump-dom', 'file://' + pagePath], { maxBuffer: 64 << 20 });
   const dom = run.stdout.toString();
-  const board = /<div id="board">([\s\S]*?)<\/div><script>/.exec(dom)?.[1];
+  const board = /<div id="board">([\s\S]*?)<\/div><script>/.exec(dom)?.[1]?.replace(voidEnds, '');
   if (!board) throw new Error(`Chrome rendered no board for ${b.file} (exit ${run.status}):\n${run.stderr}`);
   const styles = /<style id="styles">([\s\S]*?)<\/style>/.exec(dom)[1];
   return { ...b, styles, board };
