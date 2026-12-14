@@ -10,37 +10,9 @@ struct ClubmateApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @State private var app = AppModel()
 
-    private let gallery = CommandLine.arguments.contains("--sdui-gallery")
-
-    #if DEBUG
-    private let devicesPreview = DevicesPreview.state
-
-    private func preview(_ state: String) -> some View {
-        DevicesPreviewView(state: state)
-    }
-    #else
-    private let devicesPreview: String? = nil
-
-    private func preview(_ state: String) -> some View {
-        EmptyView()
-    }
-    #endif
-
     var body: some Scene {
         WindowGroup("Workspace", for: String.self) { $windowID in
-            Group {
-                if gallery {
-                    GalleryView().eventBanner()
-                } else if let state = devicesPreview {
-                    preview(state)
-                } else {
-                    WorkspaceWindow(windowID: $windowID)
-                }
-            }
-            .environment(app)
-            .environment(app.windows)
-            .environment(app.actions)
-            .modifier(SettingsTheme(settings: app.settings))
+            AppWindowRoot(app: app, windowID: $windowID)
         }
         .defaultSize(width: 1100, height: 700)
         .windowStyle(.hiddenTitleBar)
@@ -72,6 +44,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         if TestMode.current { TestHarness.shared.start() }
         InputLatency.start()
+        WindowFrameCleanup.start()
         closeKey.start()
         MenuExtraKeys.install()
     }
@@ -403,5 +376,16 @@ private struct WorkspaceCommands: Commands {
 extension WorkspaceUIStore {
     var mainTree: SDUINode? {
         activity.flatMap(viewSlot(of:)).flatMap { slot($0)?.tree }
+    }
+}
+
+enum WindowFrameCleanup {
+    static let groupType = WindowGroup<PresentedWindowContent<String, AppWindowRoot>>.self
+
+    static func start() {
+        let prefix = WindowFrameDefaults.currentPrefix(groupType: groupType)
+        Task.detached(priority: .utility) {
+            WindowFrameDefaults.removeStale(currentPrefix: prefix)
+        }
     }
 }
