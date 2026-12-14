@@ -56,6 +56,17 @@ CI runs on a 3-core macOS runner under `-race`, about 3× slower than a dev Mac.
 A booted simulator holds 1–2 GB of memory until it is shut down, and a plain `xcodebuild test -destination` leaves it booted.
 
 - Use a simulator of your own named `cm-<task>`: `udid=$(scripts/sim.sh up cm-<task> [device type])` creates it when it is missing, boots it and prints its udid. When the task is done, `scripts/sim.sh down cm-<task>` shuts it down and deletes it.
-- `scripts/sim.sh reap` shuts down every booted `cm-*` simulator that is idle: no host process names its udid or name, and it was not booted and got no app install in the last 120 minutes (`SIM_IDLE_MIN`). `sim.sh up`, `make companion-ui-test`, `scripts/companion-e2e/run.sh` and `scripts/design/capture-phone.sh` run it before they boot a simulator, so a simulator a finished task left booted is shut down at the next boot.
+- `scripts/sim.sh reap` shuts down every booted `cm-*` simulator that is idle: no user app runs in it, no host process outside the simulator names its udid or name, and it was not booted and got no app install in the last 120 minutes (`SIM_IDLE_MIN`, a number of minutes; any other value is refused). `sim.sh up`, `make companion-ui-test`, `scripts/companion-e2e/run.sh` and `scripts/design/capture-phone.sh` run it before they boot a simulator, so a simulator a finished task left booted is shut down at the next boot.
 - `make companion-ui-test` and the e2e and capture scripts shut their simulator down on exit; the next reap shuts down one that a killed run left booted.
 - An agent's `sim.sh up`, `simctl boot` and `make companion-ui-test` wait for a `sim` resource slot (default 2, counted from the booted `cm-*` simulators, with a 4 GB free memory floor); `make test`, `go test` and `xcodebuild … test` wait for a `test` slot (docs/agents.md § Resource slots). A denied boot names the booted `cm-*` simulators: shut one down that you don't use.
+
+## Disk cleanup
+
+The "Disk cleanup" cron job runs the `disk-cleanup` graph (`.clubmate/graphs/disk-cleanup.json`) every 4 hours. Its step runs `scripts/disk-cleanup.sh` in the main checkout; `--dry-run` prints what it would remove. It removes only what is old and that no process holds:
+
+- shut-down `cm-*` simulators not booted for 24 hours (after `sim.sh reap`; a booted one is never deleted) and unavailable ones;
+- `$TMPDIR/go-build*`, `/private/tmp/go-build*` and `$TMPDIR/Test*` dirs (the `t.TempDir` dirs of a test binary that was killed) with no change for 24 hours and no process working in them;
+- `$TMPDIR/instruments*.ktrace` files older than 1 hour, only while no `xctrace` runs (`scripts/companion-perf/nav.sh profile` also removes the ones its own recording left);
+- `build/` of a worktree with no change for 48 hours, scratchpads under `/private/tmp/claude-<uid>` older than 3 days, DerivedData older than 7 days, the uv and Homebrew caches, and the Go build cache only under 80 GB free.
+
+Free space under 40 GB after the run (exit 3) or a failed run posts a notification. `scripts/disk-cleanup-test.sh` (in `make test`) runs the script against a fake home and `$TMPDIR`.
