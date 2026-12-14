@@ -12,6 +12,7 @@ type processRegisterParams struct {
 	WorkspaceID string `json:"workspaceId"`
 	PID         int    `json:"pid"`
 	Label       string `json:"label"`
+	Agent       bool   `json:"agent,omitempty"`
 }
 
 type processUnregisterParams struct {

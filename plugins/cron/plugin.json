@@ -48,6 +48,7 @@
       },
       {
         "id": "cron.list",
+        "readOnly": true,
         "title": "List cron jobs",
         "hidden": true,
         "agent": true,
@@ -69,6 +70,7 @@
       },
       {
         "id": "cron.show",
+        "readOnly": true,
         "title": "Show cron job",
         "hidden": true,
         "agent": true,
@@ -147,7 +149,7 @@
         "title": "Delete cron job",
         "hidden": true,
         "agent": true,
-        "description": "Delete a cron job. An agent may delete only jobs owned or created by itself or its child sessions, or ones a plugin added (createdBy plugin:<id>). Non-destructive.",
+        "description": "Delete a cron job. An agent may delete only jobs owned or created by itself or its child sessions, or ones a plugin added (createdBy plugin:<id>). It deletes without asking the user (no approval).",
         "args": {
           "properties": {
             "id": {"type": "string", "description": "Job id (cj_…)."}

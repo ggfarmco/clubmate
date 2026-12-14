@@ -158,6 +158,7 @@
       },
       {
         "id": "agents.hub-read",
+        "readOnly": true,
         "title": "Read the hub",
         "hidden": true,
         "agent": true,
@@ -172,6 +173,7 @@
       },
       {
         "id": "agents.hub-members",
+        "readOnly": true,
         "title": "Hub members",
         "hidden": true,
         "agent": true,
@@ -261,6 +263,7 @@
       },
       {
         "id": "agents.models",
+        "readOnly": true,
         "title": "Agent models",
         "hidden": true,
         "remote": true,
@@ -460,6 +463,7 @@
       },
       {
         "id": "agents.trace",
+        "readOnly": true,
         "title": "Agent trace",
         "hidden": true,
         "remote": true,
@@ -1281,6 +1285,7 @@
       },
       {
         "id": "agents.gate-verdicts",
+        "readOnly": true,
         "title": "List a land gate's verdicts",
         "hidden": true,
         "agent": true,
@@ -1448,6 +1453,7 @@
         "id": "agents.slot-acquire",
         "title": "Wait for a resource slot",
         "hidden": true,
+        "hook": true,
         "scope": "app",
         "timeout": 40,
         "description": "Only the slot hook (clubmate slot hook, a PreToolUse hook on Bash in every agent session while Resource limits are on): asks for the resource slots that command needs before the Bash call starts; the caller is the session ($CLUBMATE_AGENT_SESSION). The plugin matches command against each kind's patterns (Settings › Agents › Resource limits); a command that matches more kinds takes them in kind-id order. Returns within 20 s {state, request?, kind?, place?, of?, why?, text?}: none (no kind matches, or slots are off), granted (go on; the slot is freed when the ACP tool call with that id ends, or for a background call when its background task ends), wait (call again with the same request to keep the place in line; why says what it waits for: count, CPU, memory or the settle pause) or denied (no slot in the max wait; text is the reason for the agent). A waiter that does not call again for 45 s leaves the line; a request made under an earlier agent of the session (before a restart) is never granted: its next call is denied and it leaves the line. Docs: docs/agents.md § Resource slots.",
@@ -1504,10 +1510,11 @@
       },
       {
         "id": "agents.outcomes",
+        "readOnly": true,
         "title": "List child outcomes",
         "hidden": true,
         "agent": true,
-        "description": "Children of agent sessions and the builders of landings, oldest first, from live sessions and the outcomes journal (kept 90 days): kind, size, arm, model, turns, cost and landing of each. An agent sees only its own workspace. Each field: clubmate command describe agents.outcomes",
+        "description": "Children of agent sessions and the builders of landings, oldest first, from live sessions and the outcomes journal (kept 90 days): kind, size, arm, model, turns, cost and landing of each. An agent sees one workspace: its own, or from Home one it names (a read-only tool). Each field: clubmate command describe agents.outcomes",
         "details": "Children of agent sessions and the builders of landings, oldest first, from live sessions and the outcomes journal (kept 90 days): {outcomes: [{session, title, parent, root, handoffFrom?, toolCalls, kind, kindBy?, size, arm, armBy (from agents.new kind, size and model; for a session started without them, an [exp kind=… size=… arm=…] first line of the starting prompt; a top-level Claude session the user starts with no kind gets kind from a background Haiku label of its first prompt shortly after it starts, with kindBy router: one of the kinds or question, never changes the prompt, and stays empty when the label fails or is unsure), model, effort, prompts?: {clubmate, repo?, user?} (the Clubmate build and 12-hex hashes of the repo's and the user's instruction files when the session started), createdAt, lastTurnEnd, wallSeconds, turns, cost, landing?: {squash, into, source, lander, builder, fixers, gate, rounds, changes, deferred, repairs, repairWeight, verdicts, reviewers, queueWait?, at}, reviewersCost, fixersCost, costToLanding}], trees: [{root, title, sessions, children, cost, landings, mainLandings, costPerMainLanding, toolCalls}], arms: [{kind, size, arm, n, landed, medianCostToLanding, meanCostToLanding, changesShare, matured, repairedShare, meanRepairWeight, meanDeferred, medianWallSeconds}], promptArms: [{experiment, variant, n, landed, medianCostToLanding, changesShare, matured, repairedShare}], promptTrees: [{experiment, variant, trees, mainLandings, medianCostPerMainLanding}], repairsPending?}. A row has promptArms?: {experiment: variant} (agents.prompt-arms), the session's own prompt variants (a unit tree variant is the same in the whole tree, a unit session one is the session's own). deferred counts the reviewers' deferred findings on the landing; repairs lists the fix or revert commits on the target branch, at most 72 hours after the landing, that changed lines the landing wrote (git blame; .md, .json, *_test.go and *Tests.swift files left out); repairWeight sums 1/k over them, k being the journal landings one fix blames; repairsPending is true while Clubmate is still blaming new fix commits in the background, so repairs may grow on the next call. Cost is the session's running usage cost in USD; costToLanding = cost + reviewersCost + fixersCost of its latest landing, plus the cost of the sessions before it in its handoff chain (handoffFrom), which are no fixers. arms sums up the listed sessions with armBy auto per kind × size × arm (a missing kind or size is unknown, and so is a kind with kindBy router): n sessions, landed with a landing, the median and mean costToLanding of the landed ones, changesShare the changes verdicts among all verdicts of their landings, matured the landed ones at least 72 hours old, repairedShare the matured ones with at least one repair, meanRepairWeight their mean repairWeight, meanDeferred their deferred findings per landing, and the median wallSeconds of those with a turn end; a handoff chain counts as one session (its first row, with the chain's cost and its latest landing; an earlier landing of the chain does not count). promptArms sums up the listed sessions per prompt experiment × variant the same way. promptTrees sums up the trees per prompt experiment × variant for experiments with unit tree (a tree has its root's promptArms): trees, their mainLandings and the median costPerMainLanding of those with a main landing. trees sums up each tree of sessions (a root with a child or a landing by a session of its tree, limited by since and onlyWorkspace; a landing whose builder and lander are both not listed, such as a night session's for an agent caller or one with no known session, is in no tree): sessions, children (without the root and without handoffs, which stay in the tree of the session they continue), cost (all sessions of the tree plus the land-gate reviewers of its landings, each once), toolCalls (0 for a session journaled before it was recorded), landings, mainLandings (into the repo's default branch), costPerMainLanding (cost / mainLandings, 0 with none) and promptArms? (its root's).\n\nArgs:\n- onlyWorkspace: Only sessions of this workspace id; default every workspace. From an agent session this arg has no effect: the list is always the caller's own workspace, without night sessions other than the caller. The old name workspace is refused.",
         "args": {
           "properties": {
@@ -1914,6 +1921,7 @@
       },
       {
         "id": "agents.blame",
+        "readOnly": true,
         "title": "Agent blame",
         "hidden": true,
         "remote": true,
@@ -2123,7 +2131,7 @@
         "title": "Remove agent graph run",
         "hidden": true,
         "agent": true,
-        "description": "Stop a graph run like agents.graph-stop and remove it from the list; a run whose triggers can't be deleted stays listed and the call fails. The sessions stay open. An agent may remove only runs started by itself or its child sessions. Non-destructive.",
+        "description": "Stop a graph run like agents.graph-stop and remove it from the list; a run whose triggers can't be deleted stays listed and the call fails. The sessions stay open. An agent may remove only runs started by itself or its child sessions. It deletes without asking the user (no approval).",
         "args": {
           "properties": {
             "id": {"type": "string", "description": "Run id (gr_…)."}

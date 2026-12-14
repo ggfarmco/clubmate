@@ -13,6 +13,30 @@ type agentCallKey struct{}
 
 type originKey struct{}
 
+type sessionConnKey struct{}
+
+var sessionMethods = map[string]bool{
+	"core.ping":            true,
+	"command.run":          true,
+	"command.list":         true,
+	"command.capabilities": true,
+	"plugin.list":          true,
+	"workspace.list":       true,
+	"workspace.get":        true,
+	"workspace.home":       true,
+	"workspace.show":       true,
+	"bus.subscribe":        true,
+	"bus.unsubscribe":      true,
+	"bus.head":             true,
+	"notify.post":          true,
+	"ui.sections":          true,
+	"ui.screens":           true,
+	"ui.presence":          true,
+	"process.roots":        true,
+	"activities.list":      true,
+	"editor.state":         true,
+}
+
 type origin struct {
 	caller   string
 	terminal string
@@ -54,4 +78,13 @@ func withOrigin(ctx context.Context, caller, terminal string) context.Context {
 func originFrom(ctx context.Context) origin {
 	o, _ := ctx.Value(originKey{}).(origin)
 	return o
+}
+
+func withSessionConn(ctx context.Context) context.Context {
+	return context.WithValue(ctx, sessionConnKey{}, true)
+}
+
+func fromSessionConn(ctx context.Context) bool {
+	session, _ := ctx.Value(sessionConnKey{}).(bool)
+	return session
 }

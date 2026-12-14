@@ -9,6 +9,7 @@
     "commands": [
       {
         "id": "git.worktrees",
+        "readOnly": true,
         "title": "List worktrees",
         "hidden": true,
         "agent": true,

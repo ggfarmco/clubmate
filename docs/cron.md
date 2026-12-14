@@ -13,7 +13,7 @@ The `cron` plugin calls an agent-visible command on a schedule: a job is "call c
 | `command`, `args` | The command to call and its arguments. The command must be agent-visible and neither a `cron.*` one nor a `triggers.*` one other than `triggers.emit`; `args` (JSON text holding an object) are checked against its schema when the job is added or updated, so a typo fails at once, not at 9:00. |
 | `enabled` | `false` while paused. |
 | `owner` | The agent session the job belongs to, if any (see [Owner](#owner)). |
-| `createdBy` | The agent session that added it; `plugin:<id>` when a plugin added it; empty when added by the user or the CLI. |
+| `createdBy` | The agent session that added it; `unknown` when an agent without an agent session added it (`cm --agent`, Claude in a plain terminal), so the sessions it starts with `agents.new` count as that agent's ([agents](agents.md)); `plugin:<id>` when a plugin added it; empty when added by the user or the CLI. |
 | `missed` | `once` or `skip` (see [Missed runs](#missed-runs)). |
 | `nextRun` | When it fires next. |
 | `failures`, `lastError` | Errors in a row and the last error message. |

@@ -212,3 +212,26 @@ func TestRootLifecycle(t *testing.T) {
 	assert.Equal(t, []bool{true}, ended(61))
 	require.ErrorIs(t, register(61), core.ErrOwnerClosed)
 }
+
+func TestAgentProcessCoversItsTreeItsGroupAndAGonePeer(t *testing.T) {
+	svc, _, workspaceID := rootService(t)
+	agent := startBystander(t)
+	plain := startBystander(t)
+	_, err := svc.RegisterProcess(t.Context(), core.RootOwner{Plugin: "agents", PID: os.Getpid()}, core.RegisterRequest{WorkspaceID: workspaceID, PID: plain, Label: "graph step"})
+	require.NoError(t, err)
+
+	_, err = svc.RegisterProcess(t.Context(), core.RootOwner{Plugin: "agents", PID: os.Getpid()}, core.RegisterRequest{WorkspaceID: workspaceID, PID: agent, Label: "Claude · repo", Agent: true})
+	require.NoError(t, err)
+	member := exec.Command("sleep", "300")
+	member.SysProcAttr = &syscall.SysProcAttr{Setpgid: true, Pgid: agent}
+	require.NoError(t, member.Start())
+	t.Cleanup(func() { _ = member.Process.Kill(); _ = member.Wait() })
+	gone := exec.Command("true")
+	require.NoError(t, gone.Run())
+
+	assert.True(t, svc.FromAgentProcess(agent))
+	assert.True(t, svc.FromAgentProcess(member.Process.Pid))
+	assert.True(t, svc.FromAgentProcess(gone.Process.Pid))
+	assert.False(t, svc.FromAgentProcess(plain))
+	assert.False(t, svc.FromAgentProcess(os.Getpid()))
+}

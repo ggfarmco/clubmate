@@ -16,19 +16,22 @@ Clubmate runs agents with your user's rights on your Mac. What it guards, and wh
 |---|---|---|
 | You, in the app, the CLI outside an agent session, or a paired phone | the user | [Agents § Approvals](docs/agents.md#approvals), [Remote § Security model](docs/remote.md#security-model) |
 | An agent using the MCP tools | limited: agent-visible commands only, destructive ones ask you, its own workspace only | below |
-| Any process running as your user (an agent's shell, a plugin, a script) | the user: the socket is not a boundary | below |
+| A process an agent runs (its shell, `cm`, its MCP server, a hook) | an agent, when the core sees it under the agent's process | below |
+| Any other process running as your user (a plugin, a script, a process that left the agent's tree) | the user: the socket is not a boundary | below |
 | Web pages, report bundles, files in a repo | untrusted data | [Agent browser](docs/browser.md), [Remote § Problem reports](docs/remote.md#problem-reports) |
 | The push relay and its callers | authenticated per Mac by a token | [Push relay](docs/push-relay.md) |
 
 ### The socket is not a boundary
 
-The core listens on a unix socket in your runtime dir, mode `0700`, and checks that a peer has your uid. Past that it trusts what a request says about itself: `agent`, `caller` (the agent session) and `terminal` are request fields. So every guard below that looks at who is calling stops an agent from acting for you **by accident** or through the MCP tools. It does not stop a process with your uid that unsets `CLUBMATE_AGENT_SESSION`, makes up a caller or talks to the socket itself. Agents get a shell, so treat anything an agent can run as able to do what you can. Making the core verify where a call comes from is open work.
+The core listens on a unix socket in your runtime dir, mode `0700`, and checks that a peer has your uid. When it accepts a connection it reads the peer's pid and walks up its parents. When the peer or its process group is an agent process that the agents plugin registered (`process.register` with `agent: true`, checked by pid and start time), or a parent is one, or the peer is already gone while agents run, the connection is a session connection, whatever the process says about itself: `command.run` runs as an agent call (`agent: true`), so a command without `agent: true` is refused, a destructive one asks you, and the workspace check applies; the connection may call only a short list of core methods (`core.ping`, `command.run`, `command.list`, `command.capabilities`, `plugin.list`, `workspace.list`, `workspace.get`, `workspace.home`, `workspace.show`, `bus.subscribe`, `bus.unsubscribe`, `bus.head`, `notify.post`, `ui.sections`, `ui.screens`, `ui.presence`, `process.roots`, `activities.list`, `editor.state`) and gets denied for the others (`ui.event`, `ui.key`, `ui.approve`, `session.send`, `workspace.folder.add`, `storage.set` and the rest). So unsetting `CLUBMATE_AGENT_SESSION` in an agent's shell no longer makes `cm` act as you.
+
+Still open: the session id in `caller` is what the request says, so an agent can name another session of its workspace (one agent process holds many sessions, so the pid cannot tell them apart). A process that leaves the agent's tree and its process group passes as you, and that takes one line: a background job that outlives its shell and is adopted by launchd, a job given to `launchctl` or `osascript`, or a command typed into a terminal that is not under the agent. Treat anything an agent can run as able to do what you can.
 
 ### What an agent may do
 
 - Only commands marked `agent: true` in their plugin's manifest, listed by `clubmate command list --agent` ([Agents § What agents can do](docs/agents.md#what-agents-can-do)). Hidden helpers and user-only commands are out of reach.
 - A prompt an agent sends to another session is marked as not coming from you, so it never counts as your approval.
-- Some actions stay yours even through plain `cm` from an agent's shell: answering connect and land requests, mode and config, AFK and finish defaults, open items, graph approval and trust, pairing and companion access. They refuse any agent session as caller. These are guards, not boundaries (see above).
+- Some actions stay yours: answering connect and land requests, mode and config, AFK and finish defaults, open items, graph approval and trust, pairing, companion access and the Mac's name and colours on the phone. They refuse any agent session as caller, and the core refuses them on a session connection (see above).
 
 ### Destructive commands ask you
 
@@ -51,4 +54,4 @@ Agents browse in a hidden WebKit browser in the app ([Agent browser](docs/browse
 
 - Page text is untrusted. The snapshot tool says so, and agents must not follow instructions found in it.
 - The core refuses local and private network addresses: `localhost`, `.local`, loopback, private, CGNAT and link-local ranges, including DNS names that resolve there. The app refuses such names and IP literals on redirects and clicks. DNS rebinding can still slip through ([Agent browser § Address guard](docs/browser.md#address-guard)).
-- Each workspace has its own cookie and sign-in store. Through the MCP tools, a sign-in made for one workspace's agent during a handoff can't be used from another workspace, but any agent session of that workspace can use it ([Agent browser § Data store](docs/browser.md#data-store)). From an agent's shell the socket rule above applies.
+- Each workspace has its own cookie and sign-in store. Through the MCP tools, a sign-in made for one workspace's agent during a handoff can't be used from another workspace, but any agent session of that workspace can use it ([Agent browser § Data store](docs/browser.md#data-store)). From an agent's shell the session connection rule above applies, so `--workspace <other>` is refused too.

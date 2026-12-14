@@ -16,6 +16,7 @@
     "commands": [
       {
         "id": "awake.state",
+        "readOnly": true,
         "title": "Keep awake state",
         "hidden": true,
         "remote": true,
