@@ -1098,7 +1098,7 @@ Limits:
 
 Clubmate keeps the data to judge a child by **cost to landing**: the builder's cost, plus the cost of the land-gate reviewers of its landing, plus its fixers.
 
-The outcomes journal is append-only JSON lines in the agents plugin's state dir, `outcomes/<YYYY-MM>.jsonl`; a month's file is deleted 90 days after the month ends. It holds:
+The outcomes journal is append-only JSON lines in the agents plugin's state dir, `outcomes/<YYYY-MM>.jsonl`; a month's file is deleted 90 days after the month ends. The directory is mode 0700 and the files 0600; at plugin start the plugin sets both on what an older build made. A session's facts are written once per change, also when two calls race. It holds:
 - `verdict`: every land-gate verdict, as the gate's history has it (the gate's own history keeps only its last 100).
 - `landing`: every `git_land` by an agent: `lander` (the caller), `builder` (the lander when it lands with mode index or works in the landed worktree itself, with no fixers; otherwise, of the sessions on the landed worktree, asides and gate nodes aside, the newest whose parent is not also there), `fixers` (the other such sessions on that worktree and the builder's own children), `squash`, `into`, `source` and each one's cost at that moment.
 - `session`: a session's facts whenever it is closed or deleted, by the user or by Clubmate, written again only when they changed (the last entry wins), so they outlive its log (deleted after 30 days): title, parent, `kind`, `kindBy`, `size`, `arm` and `armBy` (see below), model and effort (the session's current config value, so an inherited model shows too), `prompts` (see below), created, last turn end, turns and cost.

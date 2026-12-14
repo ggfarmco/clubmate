@@ -19,8 +19,6 @@ var Identity = []string{
 	"GIT_COMMITTER_EMAIL=clubmate@localhost",
 }
 
-var errUnsafeScratch = errors.New("scratch dir is not a private directory")
-
 type Ref struct {
 	Name    string
 	Commit  string
@@ -106,19 +104,23 @@ func output(ctx context.Context, repo string, env []string, args ...string) (str
 
 func scratchDir() (string, error) {
 	parent := filepath.Join(os.TempDir(), "clubmate-cp")
-	if err := os.MkdirAll(parent, 0o700); err != nil {
-		return "", err
-	}
-	info, err := os.Lstat(parent)
-	if err != nil {
-		return "", err
-	}
-	st, ok := info.Sys().(*syscall.Stat_t)
-	if !info.IsDir() || !ok || int(st.Uid) != os.Getuid() || info.Mode().Perm()&0o077 != 0 {
-		return "", fmt.Errorf("%w: %s", errUnsafeScratch, parent)
+	if !privateDir(parent) {
+		return os.MkdirTemp("", "clubmate-cp-")
 	}
 	pruneScratch(parent)
 	return os.MkdirTemp(parent, strconv.Itoa(os.Getpid())+"-")
+}
+
+func privateDir(path string) bool {
+	if err := os.MkdirAll(path, 0o700); err != nil {
+		return false
+	}
+	info, err := os.Lstat(path)
+	if err != nil {
+		return false
+	}
+	st, ok := info.Sys().(*syscall.Stat_t)
+	return info.IsDir() && ok && int(st.Uid) == os.Getuid() && info.Mode().Perm()&0o077 == 0
 }
 
 func pruneScratch(parent string) {

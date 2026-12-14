@@ -222,7 +222,7 @@ func (s *Server) uploadReport(ctx context.Context, zipPath string, now time.Time
 		return "", err
 	}
 	if fi.Size() > report.MaxBundle {
-		return "", fmt.Errorf("report is over %d MiB", report.MaxBundle>>20)
+		return "", invalidParams(fmt.Sprintf("report is over %d MiB", report.MaxBundle>>20))
 	}
 	raw, err := s.runPluginCommandWithin(ctx, cmdid.RemoteReportUpload, "", map[string]string{"path": zipPath}, reportUploadSeconds)
 	if err != nil {

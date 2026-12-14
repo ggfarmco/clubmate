@@ -1,6 +1,7 @@
 package rpc_test
 
 import (
+	"crypto/rand"
 	"fmt"
 	"maps"
 	"os"
@@ -69,6 +70,7 @@ func TestReportSubmitRefusesBadFileNames(t *testing.T) {
 		"twice":     phoneReport(false, "phone/a.log", "phone/a.log"),
 		"too many":  phoneReport(false, many...),
 		"no text":   {"text": "  ", "files": []any{}},
+		"long app":  func() map[string]any { p := phoneReport(false, "phone/a.log"); p["appVersion"] = strings.Repeat("9", 129); return p }(),
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := f.submit(t, params)
@@ -115,4 +117,19 @@ func TestReportSubmitWithoutMacPartHasOnlyPhoneFiles(t *testing.T) {
 	files, meta := f.uploaded(t)
 	assert.Equal(t, []string{"README.txt", "phone/events.log", "report.json"}, slices.Sorted(maps.Keys(files)))
 	assert.Equal(t, []string{"phone/events.log"}, meta.Files)
+}
+
+func TestReportSubmitRefusesABundleOverTheLimitAsInvalidParams(t *testing.T) {
+	f := newReportFixture(t)
+	noise := make([]byte, report.MaxBundle-64)
+	_, err := rand.Read(noise)
+	require.NoError(t, err)
+	params := phoneReport(false, "phone/big.bin")
+	params["files"] = []map[string]any{{"name": "phone/big.bin", "data": noise}}
+
+	_, err = f.submit(t, params)
+
+	assert.ErrorIs(t, err, rpc.ErrInvalidParams)
+	assert.ErrorContains(t, err, "report is over 25 MiB")
+	assert.Empty(t, f.leftovers(t))
 }

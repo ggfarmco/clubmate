@@ -199,6 +199,24 @@ func (a *app) appendOutcome(e outcomeEntry) error {
 	}
 	a.outcomesMu.Lock()
 	defer a.outcomesMu.Unlock()
+	return a.appendLocked(e, line)
+}
+
+func (a *app) secureOutcomes() {
+	dir := a.outcomesDir()
+	if err := os.Chmod(dir, 0o700); err != nil {
+		if !errors.Is(err, os.ErrNotExist) {
+			logError("secure outcomes", err)
+		}
+		return
+	}
+	names, _ := filepath.Glob(filepath.Join(dir, "*.jsonl"))
+	for _, name := range names {
+		logError("secure outcomes", os.Chmod(name, 0o600))
+	}
+}
+
+func (a *app) appendLocked(e outcomeEntry, line []byte) error {
 	dir := a.outcomesDir()
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
@@ -288,22 +306,27 @@ func (a *app) journalFacts(o sessionOutcome) {
 		return
 	}
 	sum := sha256.Sum256(key)
-	a.outcomesMu.Lock()
-	same := a.journaled[o.Session] == sum
-	a.outcomesMu.Unlock()
-	if same {
+	if a.stateDir == "" {
 		return
 	}
-	if err := a.appendOutcome(outcomeEntry{Type: outcomeSession, At: time.Now().UTC(), Workspace: o.Workspace, Session: &o}); err != nil {
+	entry := outcomeEntry{Type: outcomeSession, At: time.Now().UTC(), Workspace: o.Workspace, Session: &o}
+	line, err := json.Marshal(entry)
+	if err != nil {
+		return
+	}
+	a.outcomesMu.Lock()
+	defer a.outcomesMu.Unlock()
+	if a.journaled[o.Session] == sum {
+		return
+	}
+	if err := a.appendLocked(entry, line); err != nil {
 		logError("journal session", err)
 		return
 	}
-	a.outcomesMu.Lock()
 	if a.journaled == nil {
 		a.journaled = map[string][sha256.Size]byte{}
 	}
 	a.journaled[o.Session] = sum
-	a.outcomesMu.Unlock()
 }
 
 func (a *app) forgetJournaled(id string) {

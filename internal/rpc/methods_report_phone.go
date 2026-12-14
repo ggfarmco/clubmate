@@ -19,6 +19,7 @@ const (
 	reportSubmitPlugin = "remote"
 	reportSource       = "phone"
 	phoneMaxFiles      = 20
+	phoneMaxAppVersion = 128
 )
 
 var (
@@ -87,6 +88,9 @@ func checkPhoneReport(p reportSubmitParams) error {
 	}
 	if strings.TrimSpace(p.Text) == "" {
 		return invalidParams("text is required")
+	}
+	if len(p.AppVersion) > phoneMaxAppVersion {
+		return invalidParams(fmt.Sprintf("appVersion: at most %d characters", phoneMaxAppVersion))
 	}
 	if len(p.Files) > phoneMaxFiles {
 		return invalidParams(fmt.Sprintf("files: at most %d files", phoneMaxFiles))
