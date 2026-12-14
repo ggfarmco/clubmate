@@ -501,7 +501,7 @@ struct TreeNode: View {
                         ItemLabel(item: row.item.item, detailTone: row.item.detailTone, muted: row.item.muted, faint: row.item.faint, opens: context.mainSlot != nil && !row.item.hasChildren && !row.item.action)
                     }
                     .buttonStyle(.plain)
-                    if page { trailingDisclosure(row.item) }
+                    if page && row.item.foldable { trailingDisclosure(row.item) }
                 }
                 .itemMenu(row.item.item.menu) { context.choose($0, item: row.item.target, in: node, confirm: &choice) }
             }
@@ -534,6 +534,8 @@ struct TreeNode: View {
             }
         case .fold(let expand):
             context.run { await $0.fire(node, expand ? .expand(item.id) : .collapse(item.id)) }
+        case .none:
+            break
         }
     }
 
@@ -554,7 +556,7 @@ struct TreeNode: View {
 
     @ViewBuilder
     private func disclosure(_ item: SDUITreeItem, gutter: Bool) -> some View {
-        if !item.hasChildren {
+        if !item.foldable {
             if gutter { Color.clear.frame(width: 32, height: 1) }
         } else {
             Button {

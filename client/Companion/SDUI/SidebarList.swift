@@ -181,15 +181,17 @@ struct SidebarList: View {
                         SidebarTreeRow(item: item, depth: row.depth, trailing: .none)
                     }
                     .buttonStyle(.borderless)
-                    Button {
-                        context.run { await $0.fire(tree, item.expanded ? .collapse(item.id) : .expand(item.id)) }
-                    } label: {
-                        FoldChevron(expanded: item.expanded)
-                            .frame(width: 32, height: 44)
-                            .contentShape(.rect)
+                    if item.foldable {
+                        Button {
+                            context.run { await $0.fire(tree, item.expanded ? .collapse(item.id) : .expand(item.id)) }
+                        } label: {
+                            FoldChevron(expanded: item.expanded)
+                                .frame(width: 32, height: 44)
+                                .contentShape(.rect)
+                        }
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel(item.expanded ? "Collapse \(item.item.label)" : "Expand \(item.item.label)")
                     }
-                    .buttonStyle(.borderless)
-                    .accessibilityLabel(item.expanded ? "Collapse \(item.item.label)" : "Expand \(item.item.label)")
                 }
             } else {
                 Button {
@@ -200,7 +202,7 @@ struct SidebarList: View {
                         tap(item, tree: tree)
                     }
                 } label: {
-                    SidebarTreeRow(item: item, depth: row.depth, trailing: folder ? .fold(item.expanded) : .chevron)
+                    SidebarTreeRow(item: item, depth: row.depth, trailing: folder ? (item.fixed ? .none : .fold(item.expanded)) : .chevron)
                 }
                 .foregroundStyle(.primary)
             }
@@ -223,6 +225,8 @@ struct SidebarList: View {
             }
         case .fold(let expand):
             context.run { await $0.fire(tree, expand ? .expand(item.id) : .collapse(item.id)) }
+        case .none:
+            break
         }
     }
 }

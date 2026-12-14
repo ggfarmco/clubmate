@@ -175,6 +175,16 @@ final class TreeKeysTests: XCTestCase {
     func testReturnOnFolderRowStillFolds() {
         XCTAssertEqual(TreeCursor.resolve(.open, cursor: "wt", in: docked()), .collapse("wt"))
     }
+
+    func testAFixedGroupDoesNotFoldByKey() {
+        let rows = [
+            TreeRow(id: "g", depth: 0, parent: nil, hasChildren: true, expanded: true, fixed: true),
+            TreeRow(id: "g1", depth: 1, parent: "g", hasChildren: false, expanded: false),
+        ]
+        XCTAssertNil(TreeCursor.resolve(.open, cursor: "g", in: rows))
+        XCTAssertNil(TreeCursor.resolve(.collapse, cursor: "g", in: rows))
+        XCTAssertEqual(TreeCursor.resolve(.expand, cursor: "g", in: rows), .cursor("g1"))
+    }
 }
 
 private func item(_ id: String, expanded: Bool = false, children: [JSONValue] = []) -> JSONValue {

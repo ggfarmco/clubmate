@@ -133,6 +133,7 @@ public struct SDUITreeItem: Sendable, Equatable, Identifiable {
     public let open: String?
     public let mirrorOf: String?
     public let keepFolded: Bool
+    public let fixed: Bool
     public let help: String?
     public let number: Int?
     public let place: String?
@@ -152,10 +153,13 @@ public struct SDUITreeItem: Sendable, Equatable, Identifiable {
 
     public var opensPage: Bool { mirrorOf != nil || open != nil }
 
+    public var foldable: Bool { hasChildren && !fixed }
+
     public var tap: SDUITreeTap {
         guard hasChildren else { return .select(target) }
-        if opensPage { return .open(target, unfold: !expanded && !keepFolded) }
-        return action ? .fold(expand: !expanded) : .select(target)
+        if opensPage { return .open(target, unfold: !expanded && !keepFolded && !fixed) }
+        guard action else { return .select(target) }
+        return fixed ? .none : .fold(expand: !expanded)
     }
 
     public var shownChildren: [SDUITreeItem] {
@@ -185,6 +189,7 @@ public struct SDUITreeItem: Sendable, Equatable, Identifiable {
         open = fields["open"]?.stringValue
         mirrorOf = fields["mirrorOf"]?.stringValue
         keepFolded = fields["keepFolded"]?.boolValue ?? false
+        fixed = fields["fixed"]?.boolValue ?? false
         help = fields["help"]?.stringValue
         number = fields["number"]?.numberValue.map(Int.init)
         place = fields["place"]?.stringValue
@@ -1193,4 +1198,5 @@ public enum SDUITreeTap: Equatable, Sendable {
     case select(String)
     case open(String, unfold: Bool)
     case fold(expand: Bool)
+    case none
 }
