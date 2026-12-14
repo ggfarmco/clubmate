@@ -24,6 +24,7 @@ const (
 
 	RequestPermission = "permission"
 	RequestGate       = "gate"
+	RequestEnd        = "end"
 
 	StatusClosed = "closed"
 )

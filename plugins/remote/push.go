@@ -126,6 +126,7 @@ type notifyPayload struct {
 	Kind      string `json:"kind"`
 	Quiet     bool   `json:"quiet"`
 	Always    bool   `json:"always"`
+	ViaAgent  bool   `json:"agent,omitempty"`
 	Request   string `json:"request"`
 	TS        string `json:"ts"`
 }

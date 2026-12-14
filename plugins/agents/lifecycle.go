@@ -222,6 +222,7 @@ func (a *app) deleteSession(ctx context.Context, s *session, remote bool) error 
 	recordsRev.Add(1)
 	a.forgetJournaled(rec.ID)
 	a.baseCache.forget(rec.ID)
+	a.notes.superseded(rec.ID)
 	a.notes.mark(s, changeDeleted, true)
 	a.forgetSession(ctx, rec.Workspace, rec.ID)
 	a.kick(rec.Workspace)

@@ -42,6 +42,8 @@ const (
 	shutdownFlush    = 1500 * time.Millisecond
 	shutdownFlushEnv = "CLUBMATE_AGENTS_SHUTDOWN_FLUSH"
 
+	postedKey = "notify/posted-ends"
+
 	doneOpenFormat   = "Done · %d open"
 	listedOpenFormat = "%s · %d open"
 )
@@ -53,24 +55,25 @@ var (
 )
 
 type notifier struct {
-	host  *pluginsdk.Host
-	kv    sessionStore
-	dir   string
-	mu    sync.Mutex
-	order []change
-	seen  map[change]bool
-	saves map[*session]bool
-	outs  []turnOut
-	retry *time.Timer
-	asks  []change
-	cards []cardPost
-	pubs  []agentsapi.Changed
-	ends  []ending
-	endq  endQueue
-	timer *time.Timer
-	wake  chan struct{}
-	hold  time.Duration
-	back  time.Duration
+	host   *pluginsdk.Host
+	kv     sessionStore
+	dir    string
+	mu     sync.Mutex
+	order  []change
+	seen   map[change]bool
+	saves  map[*session]bool
+	outs   []turnOut
+	retry  *time.Timer
+	asks   []change
+	cards  []cardPost
+	pubs   []agentsapi.Changed
+	ends   []ending
+	endq   endQueue
+	posted map[string]string
+	timer  *time.Timer
+	wake   chan struct{}
+	hold   time.Duration
+	back   time.Duration
 
 	flushes   chan chan struct{}
 	hurry     chan struct{}
@@ -208,6 +211,16 @@ func (n *notifier) superseded(session string) {
 	n.ended(ending{session: session})
 }
 
+func (n *notifier) postedEnds(ctx context.Context) map[string]string {
+	if n.posted == nil {
+		n.posted = map[string]string{}
+		if _, err := n.kv.StorageGet(ctx, postedKey, &n.posted); err != nil {
+			fmt.Fprintln(os.Stderr, "agents: load posted ends:", err)
+		}
+	}
+	return n.posted
+}
+
 func (n *notifier) poke() {
 	select {
 	case n.wake <- struct{}{}:
@@ -267,6 +280,22 @@ func (n *notifier) batch() {
 		}
 	}
 	n.sendTurns(outs)
+	now := time.Now()
+	save := false
+	for _, e := range ends {
+		if e.kind != "" {
+			n.endq.add(e, now)
+			continue
+		}
+		n.endq.drop(e.session)
+		if ws, ok := n.postedEnds(ctx)[e.session]; ok {
+			delete(n.posted, e.session)
+			save = true
+			if _, err := n.host.Publish(ctx, agentsapi.TopicChanged, agentsapi.Changed{Workspace: ws, Session: e.session, Kind: changeResolved, RequestKind: agentsapi.RequestEnd}); err != nil {
+				fmt.Fprintln(os.Stderr, "agents: publish:", err)
+			}
+		}
+	}
 	for _, c := range asks {
 		n.notify(ctx, c)
 	}
@@ -280,17 +309,18 @@ func (n *notifier) batch() {
 			fmt.Fprintln(os.Stderr, "agents: publish:", err)
 		}
 	}
-	now := time.Now()
-	for _, e := range ends {
-		if e.kind == "" {
-			n.endq.drop(e.session)
-		} else {
-			n.endq.add(e, now)
-		}
-	}
 	posts, wait := n.endq.take(now)
 	for _, p := range posts {
 		n.post(ctx, p)
+		if p.Session != "" {
+			n.postedEnds(ctx)[p.Session] = p.WorkspaceID
+			save = true
+		}
+	}
+	if save {
+		if err := n.kv.StorageSet(ctx, postedKey, n.posted); err != nil {
+			fmt.Fprintln(os.Stderr, "agents: save posted ends:", err)
+		}
 	}
 	if n.timer != nil {
 		n.timer.Stop()

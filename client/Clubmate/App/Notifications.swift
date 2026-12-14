@@ -107,6 +107,9 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
             if fields["requestKind"]?.stringValue == "gate", let session = fields["session"]?.stringValue {
                 withdraw(hub.handleGateAnswered(workspace: event.workspace, session: session, request: fields["request"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }))
             }
+            if fields["requestKind"]?.stringValue == "end", let session = fields["session"]?.stringValue {
+                withdraw(hub.handleTurnEnded(workspace: event.workspace, session: session))
+            }
             await checkAgents(event.workspace, session: fields["session"]?.stringValue)
         case "deleted":
             if let session = fields["session"]?.stringValue { agentDeleted(event.workspace, session) }
@@ -182,7 +185,7 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
     private func agentDeleted(_ workspace: String, _ session: String) {
         hub.waiting.remove(workspace: workspace, session: session)
         try? lists[workspace]?.replace([], for: session)
-        withdraw(hub.handleResolved(workspace: workspace, session: session, sessions: []))
+        withdraw(hub.handleResolved(workspace: workspace, session: session, sessions: []) + hub.handleTurnEnded(workspace: workspace, session: session))
     }
 
     private func withdraw(_ ids: [String]) {

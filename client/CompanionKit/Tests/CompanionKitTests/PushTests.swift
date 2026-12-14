@@ -30,11 +30,12 @@ final class PushTests: XCTestCase {
         XCTAssertNil(DeliveredNotice.resolved(["aps": ["content-available": 1]], from: delivered))
     }
 
-    func testGateResolveWithdrawsOnlyItsCard() {
+    func testGateResolveWithdrawsOnlyItsCardAndATurnEndLeavesCards() {
         let delivered = ["lg_1", "lg_2"].map { DeliveredNotice(identifier: "mac1|" + $0, userInfo: ["computer": "mac1", "session": "s1", "kind": "needs-input", "request": $0]) }
             + [DeliveredNotice(identifier: "mac1|asks", userInfo: ["computer": "mac1", "session": "s1", "kind": "needs-input"])]
         XCTAssertEqual(DeliveredNotice.resolved(["resolved": ["computer": "mac1", "session": "s1", "requestKind": "gate", "request": "lg_1"]], from: delivered), ["mac1|lg_1"])
         XCTAssertEqual(DeliveredNotice.resolved(["resolved": ["computer": "mac1", "session": "s1", "requestKind": "gate"]], from: delivered), ["mac1|lg_1", "mac1|lg_2", "mac1|asks"])
+        XCTAssertEqual(DeliveredNotice.resolved(["resolved": ["computer": "mac1", "session": "s1", "requestKind": "end"]], from: delivered), ["mac1|asks"])
     }
 
     func testTokenGoesToEveryMacAfterHelloAndWhenItChangesAndAnOlderMacStaysOnlineAndIsClearedOnRemove() async throws {
