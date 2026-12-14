@@ -600,7 +600,7 @@ func askOutlineRowOf(d *askDocState, b docrender.AskBlock) (askOutlineRow, bool)
 		return askOutlineRow{Kind: askOutlineExcerpt, Text: askExcerptName(d.Doc.Excerpts[i]), Target: b.ID}, true
 	}
 	switch b.Kind {
-	case "heading":
+	case askBlockHeading:
 		return askOutlineRow{Kind: askOutlineHeading, Text: cmp.Or(b.Label, b.Quote), Target: b.ID}, true
 	case askBlockRemark:
 		return askOutlineRow{Kind: askOutlineRemark, Text: "note: " + clipRunes(cmp.Or(b.Label, b.Quote), askQuoteRunes), Target: b.ID}, true

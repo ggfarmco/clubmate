@@ -197,6 +197,19 @@ func TestParseAskKeepsAHeadingIDOffTheReservedNames(t *testing.T) {
 	assert.Contains(t, doc.Body, `<h2 id="h-f1">`)
 }
 
+func TestParseAskGivesEachTopHeadingABlockNamedByItsID(t *testing.T) {
+	doc, err := parse(t, `<h1>Retry</h1><h2 id="why">Why it fails</h2><details><summary>More</summary><h3>Inside</h3></details><h2>Q</h2>`+context+question)
+	require.NoError(t, err)
+	var headings []docrender.AskBlock
+	for _, b := range doc.Blocks {
+		if b.Kind == "heading" {
+			headings = append(headings, b)
+		}
+	}
+	assert.Equal(t, []docrender.AskBlock{{ID: "retry", Kind: "heading", Quote: "Retry"}, {ID: "why", Kind: "heading", Quote: "Why it fails"}, {ID: "q-1", Kind: "heading", Quote: "Q"}}, headings)
+	assert.Equal(t, "b1:details", doc.Blocks[2].ID+":"+doc.Blocks[2].Kind)
+}
+
 func TestParseAskKeepsLinesAfterANestedTable(t *testing.T) {
 	got := problems(t, context+`<table><tr><td><table><tr><td>in</td></tr></table><b>after</b></td></tr></table><script>x</script>`+question)
 	require.NotEmpty(t, got)

@@ -240,16 +240,18 @@ func (p *askParser) heading(n *html.Node) string {
 	if n.Data == "h1" && p.h1 == "" {
 		p.h1 = text
 	}
-	hasID := false
+	id := ""
 	for _, a := range kept {
-		hasID = hasID || a.Key == "id"
+		if a.Key == "id" {
+			id = a.Val
+		}
 	}
-	if !hasID {
+	if id == "" {
 		base := slug(text)
 		if reservedIDRe.MatchString(base) {
 			base = "h-" + base
 		}
-		id := base
+		id = base
 		if p.slugs[id] {
 			i := max(p.slugNext[base], 1)
 			for p.slugs[base+"-"+strconv.Itoa(i)] {
@@ -260,6 +262,9 @@ func (p *askParser) heading(n *html.Node) string {
 		}
 		p.slugs[id] = true
 		kept = append([]html.Attribute{{Key: "id", Val: id}}, kept...)
+	}
+	if p.nest == 0 {
+		p.doc.Blocks = append(p.doc.Blocks, AskBlock{ID: id, Kind: "heading", Quote: truncate(text, maxQuote)})
 	}
 	p.nest++
 	defer func() { p.nest-- }()

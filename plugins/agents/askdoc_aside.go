@@ -80,7 +80,7 @@ func (a *app) askResolveAnchor(s *session, an asideAnchor) (asideAnchor, error) 
 			return an, fmt.Errorf("%w: %s", errAskOption, an.Option)
 		}
 	case an.Block != "":
-		if _, ok := d.block(an.Block); !ok {
+		if b, ok := d.block(an.Block); !ok || b.Kind == askBlockHeading {
 			return an, fmt.Errorf("%w: %s", errAskBlock, an.Block)
 		}
 		label, _ := askBlockLabel(d, an.Block)

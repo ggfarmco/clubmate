@@ -58,6 +58,7 @@ const (
 	askRequestPrefix = "ask-"
 	askCommentPrefix = "c"
 	askBlockRemark   = "remark"
+	askBlockHeading  = "heading"
 )
 
 var (
@@ -350,7 +351,7 @@ func (d *askDocState) pick(a *askAnswer, q docrender.AskQuestion, value string) 
 
 func (d *askDocState) changeComment(ev askEvent) error {
 	b, ok := d.block(ev.B)
-	if !ok || slices.ContainsFunc(d.Doc.Questions, func(q docrender.AskQuestion) bool { return q.Block == b.ID }) {
+	if !ok || b.Kind == askBlockHeading || slices.ContainsFunc(d.Doc.Questions, func(q docrender.AskQuestion) bool { return q.Block == b.ID }) {
 		return fmt.Errorf("%w: %s", errAskBlock, ev.B)
 	}
 	i := slices.IndexFunc(d.Comments, func(c askComment) bool { return c.Block == ev.B })
