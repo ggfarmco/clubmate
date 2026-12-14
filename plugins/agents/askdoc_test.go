@@ -255,3 +255,26 @@ func TestAskDocSentAgainReplacesTheWaitingOneAndKeepsItsAnswers(t *testing.T) {
 	}
 	assert.Equal(t, []string{"b4: yes, after the merge"}, comments)
 }
+
+func TestHandoffMovesTheWaitingAskDocWithItsAnswers(t *testing.T) {
+	t.Parallel()
+	f, workspace, session := startAsk(t)
+	first, err := f.askDoc(t, workspace, session, askSource)
+	require.NoError(t, err)
+	require.NoError(t, f.askEvent(t, workspace, session, first.Request, map[string]any{"op": "pick", "q": "approve", "value": "1"}))
+	require.NoError(t, f.askEvent(t, workspace, session, first.Request, map[string]any{"op": "comment", "b": "b3", "text": "yes, after the merge"}))
+
+	next := f.handoff(t, workspace, session)
+	f.waitCall(t, "session/prompt", func(c fakeCall) bool {
+		return strings.Contains(string(c.Params), "moved here with the answers given so far")
+	})
+	f.restartPlugin(t, workspace)
+
+	assert.Equal(t, "cancelled", f.askRead(t, workspace, session, first.Request).State.State)
+	moved := f.session(t, workspace, next).AskDocs
+	require.Len(t, moved, 1)
+	read := f.askRead(t, workspace, next, moved[0])
+	assert.Equal(t, "waiting", read.State.State)
+	assert.True(t, read.State.Questions[0].Options[0].Picked)
+	assert.Equal(t, "yes, after the merge", read.State.Blocks["b3"].Comment.Text)
+}

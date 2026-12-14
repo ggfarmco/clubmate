@@ -64,9 +64,14 @@ func (a *app) handoff(ctx context.Context, s *session, args handoffArgs, from st
 	if first.Text == "" {
 		first.Text = handoffBrief(s.view(0), args.Note, a.chainTask(s))
 	}
+	asked := s.askDocsWaiting()
 	chain := cmp.Or(a.chainOf(old), old.ID)
 	a.beginHandoff(old.ID)
 	a.closeSession(ctx, s, false)
+	moved := s.askDocsToMove(asked)
+	if len(moved) > 0 {
+		first.Text += "\n\n" + askMovedText(moved)
+	}
 	a.connectMu.Lock()
 	defer a.connectMu.Unlock()
 	next, err := a.launch(record{
@@ -114,6 +119,7 @@ func (a *app) handoff(ctx context.Context, s *session, args handoffArgs, from st
 	s.rec.Task = nil
 	s.mu.Unlock()
 	s.changed(changeUpdate, true)
+	next.takeAskDocs(moved)
 	if old.Task != nil {
 		a.saveNow(ctx, next)
 		a.saveNow(ctx, s)

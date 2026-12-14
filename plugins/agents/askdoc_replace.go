@@ -2,12 +2,16 @@ package main
 
 import (
 	"cmp"
+	"fmt"
 	"maps"
 	"slices"
 	"strconv"
+	"strings"
 
 	"clubmate/pkg/docrender"
 )
+
+const askMovedFormat = "[Clubmate handoff] Your ask doc %s moved here with the answers given so far and still waits for the user; the answers come to you as a prompt."
 
 type askCarry struct {
 	From     []string             `json:"from"`
@@ -134,4 +138,53 @@ func (s *session) handOverLocked(d *askDocState) string {
 		}
 	}
 	return into.Request
+}
+
+func (s *session) askDocsWaiting() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.loadLocked()
+	var out []string
+	for _, d := range s.waitingLocked() {
+		if d.ChangeOf == "" {
+			out = append(out, d.Request)
+		}
+	}
+	return out
+}
+
+func (s *session) askDocsToMove(requests []string) []askDocPayload {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []askDocPayload
+	for _, r := range requests {
+		if _, d := s.askDocFor(r); d != nil && d.State == askCancelled {
+			c := carryAsk([]*askDocState{d}, d.Doc)
+			c.From = nil
+			out = append(out, askDocPayload{Title: d.Title, Path: d.Path, Doc: d.Doc, Carry: c})
+		}
+	}
+	return out
+}
+
+func (s *session) takeAskDocs(docs []askDocPayload) {
+	if len(docs) == 0 {
+		return
+	}
+	s.mu.Lock()
+	s.loadLocked()
+	for _, p := range docs {
+		p.Request = askRequestPrefix + strconv.Itoa(len(s.askDocs)+1)
+		s.recordLocked(s.actor(), kindAskDoc, p)
+	}
+	s.mu.Unlock()
+	s.changed(changeStatus, true)
+}
+
+func askMovedText(docs []askDocPayload) string {
+	titles := make([]string, 0, len(docs))
+	for _, p := range docs {
+		titles = append(titles, strconv.Quote(p.Title))
+	}
+	return fmt.Sprintf(askMovedFormat, strings.Join(titles, ", "))
 }

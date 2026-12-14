@@ -172,7 +172,7 @@ func (p *askParser) run(root *html.Node) (AskDoc, error) {
 func (p *askParser) collectIDs(root *html.Node) {
 	var walk func(*html.Node)
 	walk = func(n *html.Node) {
-		if n.Type == html.ElementNode && n.Data != "cm-ask" {
+		if n.Type == html.ElementNode {
 			if v, ok := attrOf(n, "id"); ok {
 				p.slugs[v] = true
 			}
