@@ -143,6 +143,7 @@ type record struct {
 	QueueAsks       []queueAsk       `json:"queueAsks,omitempty"`
 	AfkConnected    []string         `json:"afkConnected,omitempty"`
 	Queue           []queuedPrompt   `json:"queue,omitempty"`
+	TurnsOwed       []agentsapi.Turn `json:"turnsOwed,omitempty"`
 	QueueSpilled    bool             `json:"queueSpilled,omitempty"`
 	NeighboursTold  []string         `json:"neighboursTold,omitempty"`
 	HubSeen         map[string]int64 `json:"hubSeen,omitempty"`

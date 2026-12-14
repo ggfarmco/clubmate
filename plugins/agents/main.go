@@ -284,7 +284,13 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 		cleared := rec.clearCalls()
 		queue, spilled := rec.Queue, rec.QueueSpilled
 		rec.Queue, rec.QueueSpilled = nil, false
+		owed := rec.TurnsOwed
+		rec.TurnsOwed = nil
 		s := a.addSession(rec, false, nil)
+		for _, t := range owed {
+			s.owe(t)
+			a.notes.turnOwed(s, t)
+		}
 		s.unmarkCalls(cleared)
 		unsent := false
 		if !rec.closed() {
@@ -539,7 +545,7 @@ func (a *app) addSession(rec record, loaded bool, ready *setup) *session {
 	s.wantTasks = func() { a.wantTasks(rec.Workspace, s) }
 	s.turned = func(t agentsapi.Turn) {
 		t.Finished = a.finished(t)
-		a.notes.turn(t)
+		a.notes.turn(s, t)
 	}
 	s.idled = func() { a.settleBackground(s) }
 	s.costed = func() {

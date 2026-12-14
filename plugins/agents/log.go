@@ -18,6 +18,7 @@ import (
 const (
 	coalesceDelay = 2 * time.Second
 	coalesceLimit = 64 << 10
+	behindLimit   = 8 << 20
 	sessionsDir   = "sessions"
 	logExt        = ".jsonl"
 
@@ -74,6 +75,14 @@ type eventLog struct {
 	timer   *time.Timer
 	last    *envelope
 	removed bool
+
+	behind      [][]byte
+	behindSize  int
+	behindDrops int
+	behindErr   error
+	behindSaid  bool
+	torn        bool
+	writeFault  func() error
 }
 
 func logPath(stateDir, session string) string {
@@ -152,6 +161,7 @@ func (l *eventLog) flush() {
 }
 
 func (l *eventLog) flushLocked() {
+	l.drainLocked()
 	l.flushChunkLocked()
 	if last := l.last; last != nil {
 		l.last = nil
@@ -192,24 +202,74 @@ func (l *eventLog) appendLocked(e envelope) {
 		fmt.Fprintln(os.Stderr, "agents: encode log entry:", err)
 		return
 	}
+	l.behind = append(l.behind, append(line, '\n'))
+	l.behindSize += len(line) + 1
+	for l.behindSize > behindLimit && len(l.behind) > 1 {
+		l.behindSize -= len(l.behind[0])
+		l.behind = l.behind[1:]
+		l.behindDrops++
+	}
+	l.drainLocked()
+}
+
+func (l *eventLog) drainLocked() {
+	for len(l.behind) > 0 {
+		if err := l.putLocked(l.behind[0]); err != nil {
+			if l.behindErr == nil {
+				fmt.Fprintln(os.Stderr, "agents: write log:", err)
+			}
+			l.behindErr = err
+			return
+		}
+		l.behindSize -= len(l.behind[0])
+		l.behind = l.behind[1:]
+	}
+	l.behind, l.behindSize = nil, 0
+	if l.behindErr != nil {
+		fmt.Fprintln(os.Stderr, "agents: write log recovered; dropped lines:", l.behindDrops)
+		l.behindErr, l.behindDrops = nil, 0
+	}
+}
+
+func (l *eventLog) putLocked(line []byte) error {
 	if l.file == nil {
 		if err := os.MkdirAll(filepath.Dir(l.path), 0o700); err != nil {
-			fmt.Fprintln(os.Stderr, "agents: log dir:", err)
-			return
+			return err
 		}
 		f, err := os.OpenFile(l.path, os.O_CREATE|os.O_RDWR|os.O_APPEND, 0o600)
 		if err != nil {
-			fmt.Fprintln(os.Stderr, "agents: open log:", err)
-			return
+			return err
 		}
 		l.file = f
-		if torn(f) {
-			line = append([]byte{'\n'}, line...)
+		l.torn = torn(f)
+	}
+	if l.writeFault != nil {
+		if err := l.writeFault(); err != nil {
+			return err
 		}
 	}
-	if _, err := l.file.Write(append(line, '\n')); err != nil {
-		fmt.Fprintln(os.Stderr, "agents: write log:", err)
+	if l.torn {
+		line = append([]byte{'\n'}, line...)
 	}
+	n, err := l.file.Write(line)
+	if err != nil {
+		l.torn = l.torn || n > 0
+		return err
+	}
+	l.torn = false
+	return nil
+}
+
+func (l *eventLog) lagFirst() error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.behindSaid {
+		return nil
+	}
+	if l.behindErr != nil {
+		l.behindSaid = true
+	}
+	return l.behindErr
 }
 
 func torn(f *os.File) bool {

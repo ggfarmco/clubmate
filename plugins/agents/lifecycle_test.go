@@ -292,3 +292,24 @@ func TestDiscardDeletesOnlyUnusedSessions(t *testing.T) {
 	assert.True(t, reply.Deleted)
 	assert.Empty(t, f.session(t, workspace, unused).ID)
 }
+
+func TestTurnOwedAtRestartIsPublishedAndClearedFromTheRecord(t *testing.T) {
+	t.Parallel()
+	f := start(t, map[string]any{"prompt": []map[string]any{{"echo": true}}})
+	workspace := f.workspace(t, newRepo(t))
+	session := f.newSession(t, workspace)
+	f.prompt(t, workspace, session, "hi")
+	f.waitStatus(t, workspace, session, "done")
+	owed := agentsapi.Turn{Workspace: workspace, Session: session, Turn: 9, Status: "done", Reply: "owed before the crash"}
+
+	f.editStoredRecord(t, workspace, session, func(rec map[string]any) { rec["turnsOwed"] = []agentsapi.Turn{owed} })
+
+	f.waitTurns(t, session, func(turns []agentsapi.Turn) bool { return len(turns) > 0 && turns[len(turns)-1].Reply == owed.Reply })
+	testutil.Eventually(t, func() bool {
+		raw, found, err := f.h.KV.Get(t.Context(), "agents", "session/"+workspace+"/"+session)
+		var rec struct {
+			Owed json.RawMessage `json:"turnsOwed"`
+		}
+		return err == nil && found && json.Unmarshal(raw, &rec) == nil && !strings.Contains(string(rec.Owed), "owed before")
+	}, wait)
+}

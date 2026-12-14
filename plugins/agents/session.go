@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -34,6 +35,7 @@ type session struct {
 	deleted      bool
 	changed      func(kind string, save bool)
 	turned       func(agentsapi.Turn)
+	turnsOwed    []agentsapi.Turn
 	moved        func()
 	idled        func()
 	costed       func()
@@ -73,6 +75,12 @@ type setup struct {
 	args worktreeNewArgs
 }
 
+const (
+	turnsOwedMax   = 16
+	logBehindTitle = "The session log is behind"
+	logBehindText  = "Clubmate could not write this session's log (%v). New events are kept and written when the disk accepts writes; if the plugin stops before that, they are lost on reload."
+)
+
 func newSession(rec record, log *eventLog, loaded bool, changed func(kind string, save bool)) *session {
 	recordsRev.Add(1)
 	return &session{
@@ -83,6 +91,23 @@ func newSession(rec record, log *eventLog, loaded bool, changed func(kind string
 		transcriptState: transcriptState{index: map[string]int{}},
 		runState:        runState{perms: map[string]*pendingPermission{}},
 	}
+}
+
+func (s *session) owe(t agentsapi.Turn) {
+	s.mu.Lock()
+	s.turnsOwed = append(s.turnsOwed, t)
+	if over := len(s.turnsOwed) - turnsOwedMax; over > 0 {
+		s.turnsOwed = slices.Clone(s.turnsOwed[over:])
+	}
+	s.mu.Unlock()
+}
+
+func (s *session) paid(t agentsapi.Turn) {
+	s.mu.Lock()
+	if i := slices.Index(s.turnsOwed, t); i >= 0 {
+		s.turnsOwed = slices.Delete(s.turnsOwed, i, i+1)
+	}
+	s.mu.Unlock()
 }
 
 func (s *session) snapshot() record {
@@ -162,6 +187,9 @@ func (s *session) recordTurnLocked(turn int, actor, kind string, payload any) {
 	e.Seq = s.log.write(e)
 	s.apply(e)
 	s.askTasksLocked()
+	if err := s.log.lagFirst(); err != nil {
+		s.recordTurnLocked(turn, actorClubmate, kindUpdate, noticeUpdate{SessionUpdate: acp.UpdateNotice, Title: logBehindTitle, Description: fmt.Sprintf(logBehindText, err)})
+	}
 }
 
 func (s *session) envelope(actor, kind string, payload json.RawMessage) envelope {
