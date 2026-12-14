@@ -68,6 +68,7 @@ func (a *app) open(ctx context.Context, h *pluginsdk.Host, id string) {
 	}
 	logError("watch "+id, a.rewatch(ctx, h, id, s))
 	a.schedule(h, id, s, 0)
+	go a.sweepKept(context.WithoutCancel(ctx), h, id, false)
 	if a.firstOpen(id) {
 		go a.sweepStartTrees(h, id)
 	}

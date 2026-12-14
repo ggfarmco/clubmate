@@ -510,7 +510,8 @@ func (p *landPlan) cleanup(ctx context.Context, a *app, h *pluginsdk.Host, works
 	}
 	use, err := worktreeUsers(ctx, h, workspaceID, p.own.Path)
 	if err == nil && len(use.editors) > 0 {
-		res.Note = strings.TrimSpace(res.Note + " Kept the worktree and branch: it is open in the editor; leave it, the user removes it from the app.")
+		p.markKept(ctx, h, workspaceID)
+		res.Note = strings.TrimSpace(res.Note + " Kept the worktree and branch: it is open in the editor; Clubmate removes it once the editor lets it go or you leave the workspace, or you remove it from the app.")
 		return res
 	}
 	if err != nil || len(use.terminals) > 0 {

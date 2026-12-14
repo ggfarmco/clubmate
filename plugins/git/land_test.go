@@ -2,10 +2,12 @@ package main_test
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -309,10 +311,42 @@ func TestLandKeepsAWorktreeOpenInTheEditor(t *testing.T) {
 
 	assert.Equal(t, res.Commit, git(t, repo, "rev-parse", "main"))
 	assert.False(t, res.Removed)
-	assert.Equal(t, "Kept the worktree and branch: it is open in the editor; leave it, the user removes it from the app.", res.Note)
+	assert.Equal(t, "Kept the worktree and branch: it is open in the editor; Clubmate removes it once the editor lets it go or you leave the workspace, or you remove it from the app.", res.Note)
 	assert.DirExists(t, feat)
 	assert.Equal(t, "two", git(t, repo, "log", "-1", "--format=%s", "feat"))
 	testutil.Never(t, func() bool { return len(commandArgs(t, h, "editor-nvim.stop-root", 0)) > 0 }, 250*time.Millisecond)
+}
+
+func TestKeptWorktreeIsRemovedOnceItsEditorLetsGoAcrossARestart(t *testing.T) {
+	repo, feat := featWorktree(t)
+	other := filepath.Join(filepath.Dir(feat), "other")
+	git(t, repo, "worktree", "add", "-q", "-b", "other", other)
+	agents := strings.Replace(agentsManifest, `"echoResults":{`, `"echoResults":{"agents.land-check":{},`, 1)
+	agents = strings.Replace(agents, `"hidden":true,"handles":["git.worktree.vacating"]}`, `"hidden":true,"handles":["git.worktree.vacating"]},{"id":"agents.land-check","title":"Land Check","hidden":true}`, 1)
+	h, id := open(t, repo, testutil.EchoPluginDirAs(t, stopEditorManifest, agents))
+	testutil.Eventually(t, func() bool {
+		return !slices.ContainsFunc(h.Sup.Statuses(), func(s plugin.Status) bool { return s.State != "running" })
+	}, readyWait)
+	editor, err := h.Svc.CreateSession(t.Context(), session.CreateRequest{WorkspaceID: id, Title: "nvim", Owner: "editor-nvim", Command: []string{"sh", "-c", "exec cat"}, Cwd: feat})
+	require.NoError(t, err)
+	var res landed
+	require.NoError(t, runCommand(t, h, id, "git.land", map[string]string{"path": feat, "message": "feat: b"}, &res))
+	require.False(t, res.Removed)
+	before := h.Sup.PIDs()
+	require.NoError(t, h.Sup.Restart("git"))
+	testutil.Eventually(t, func() bool {
+		after := h.Sup.PIDs()
+		return len(after) == len(before) && !slices.Equal(after, before) && runCommand(t, h, id, "git.worktree-index", nil, nil) == nil
+	}, readyWait)
+
+	require.NoError(t, h.Svc.KillSession(t.Context(), editor.ID))
+
+	testutil.Eventually(t, func() bool {
+		_, err := os.Stat(feat)
+		return errors.Is(err, os.ErrNotExist) && git(t, repo, "branch", "--list", "feat") == ""
+	}, readyWait)
+	assert.DirExists(t, other)
+	assert.NotEmpty(t, git(t, repo, "branch", "--list", "other"))
 }
 
 func TestLandVacatesAgentSessionsOfTheRemovedWorktree(t *testing.T) {
