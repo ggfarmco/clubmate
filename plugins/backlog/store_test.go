@@ -67,24 +67,37 @@ func (k *countingKV) StorageDeletePrefix(_ context.Context, prefix string) error
 	return nil
 }
 
-func TestSnapshotReadsStorageOnceUntilAWrite(t *testing.T) {
+func TestTheTaskListIsReadFromStorageOnceAndFollowsWrites(t *testing.T) {
 	kv := &countingKV{data: map[string][]byte{}}
 	s := &store{h: kv}
-	_, _, err := s.add(t.Context(), "ws", Task{Title: "a"})
+	a, _, err := s.add(t.Context(), "ws", Task{Title: "a"})
 	require.NoError(t, err)
-	for range 2 {
-		_, err := s.snapshot(t.Context(), "ws")
-		require.NoError(t, err)
-	}
-	assert.Equal(t, 1, kv.lists)
-	_, _, err = s.mutate(t.Context(), "ws", 1, "", func(t *Task) error {
-		t.Title = "b"
+	_, err = s.snapshot(t.Context(), "ws")
+	require.NoError(t, err)
+	b, _, err := s.add(t.Context(), "ws", Task{Title: "b", Links: []Link{{Kind: linkBlocks, Task: a.ID}}})
+	require.NoError(t, err)
+	_, _, err = s.mutate(t.Context(), "ws", a.ID, "", func(t *Task) error {
+		t.Title = "a2"
 		return nil
 	})
 	require.NoError(t, err)
-	tasks, err := s.snapshot(t.Context(), "ws")
+	tasks, err := s.list(t.Context(), "ws")
 	require.NoError(t, err)
-	assert.Equal(t, []any{2, "b"}, []any{kv.lists, tasks[0].Title})
+	assert.Equal(t, []any{"a2", []Link{{Kind: linkBlockedBy, Task: b.ID}}, "b"}, []any{tasks[0].Title, tasks[0].Links, tasks[1].Title})
+	require.NoError(t, s.remove(t.Context(), "ws", b.ID))
+	tasks, err = s.list(t.Context(), "ws")
+	require.NoError(t, err)
+	assert.Equal(t, []any{1, 1, 0}, []any{kv.lists, len(tasks), len(tasks[0].Links)})
+
+	kv.fail = func(op, key string) bool { return op == "set" && strings.HasPrefix(key, "task/") }
+	_, _, err = s.mutate(t.Context(), "ws", a.ID, "", func(t *Task) error {
+		t.Title = "lost"
+		return nil
+	})
+	require.Error(t, err)
+	tasks, err = s.list(t.Context(), "ws")
+	require.NoError(t, err)
+	assert.Equal(t, []any{2, "a2"}, []any{kv.lists, tasks[0].Title})
 }
 
 func TestSinceReadsStorageOnceUntilAWrite(t *testing.T) {
@@ -107,7 +120,7 @@ func TestSinceReadsStorageOnceUntilAWrite(t *testing.T) {
 	got, err := s.since(t.Context(), "ws", first.Cursor)
 	require.NoError(t, err)
 	require.Len(t, got.Tasks, 1)
-	assert.Equal(t, []any{2, "b"}, []any{kv.lists, got.Tasks[0].Title})
+	assert.Equal(t, []any{1, "b"}, []any{kv.lists, got.Tasks[0].Title})
 }
 
 func TestListSinceKeepsCachedOwners(t *testing.T) {
