@@ -177,3 +177,22 @@ func TestAutoHandoffWaitsWhileACallIsHeld(t *testing.T) {
 
 	assert.True(t, a.handoffBlocked(rec, 0, false))
 }
+
+func TestStopRootDropsTheCachedPrimaryOfTheRemovedWorktreeOnly(t *testing.T) {
+	t.Parallel()
+	removed, kept := unitRepo(t), unitRepo(t)
+	a := &app{}
+	for _, tree := range []string{removed, kept} {
+		_, err := a.hookPrimary(t.Context(), tree)
+		require.NoError(t, err)
+	}
+	_, cached := a.hookPrimaries.Load(removed)
+	require.True(t, cached)
+
+	require.NoError(t, a.stopRoot(t.Context(), removed, ""))
+
+	_, cached = a.hookPrimaries.Load(removed)
+	assert.False(t, cached)
+	_, cached = a.hookPrimaries.Load(kept)
+	assert.True(t, cached)
+}

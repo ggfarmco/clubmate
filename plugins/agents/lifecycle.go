@@ -307,6 +307,7 @@ func (a *app) stopRoot(ctx context.Context, root, except string) error {
 		case <-ctx.Done():
 		}
 	}
+	a.dropHookPrimaries(root)
 	refsCtx, refsCancel := context.WithTimeout(context.WithoutCancel(ctx), refsTimeout)
 	defer refsCancel()
 	var errs []error

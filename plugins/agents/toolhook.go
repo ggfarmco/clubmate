@@ -340,6 +340,15 @@ func (a *app) hookPrimary(ctx context.Context, worktree string) (string, error) 
 	return primary, err
 }
 
+func (a *app) dropHookPrimaries(root string) {
+	a.hookPrimaries.Range(func(k, _ any) bool {
+		if gitrepo.Within(gitrepo.Canonical(k.(string)), root) {
+			a.hookPrimaries.Delete(k)
+		}
+		return true
+	})
+}
+
 func gitMarker(worktree string) os.FileInfo {
 	top, ok := gitrepo.RepoRoot(worktree)
 	if !ok {
