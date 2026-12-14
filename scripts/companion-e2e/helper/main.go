@@ -308,13 +308,13 @@ func (h *helper) commit(w http.ResponseWriter, r *http.Request) {
 		Dir  string `json:"dir"`
 		File string `json:"file"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.File == "" || strings.ContainsAny(req.File, "/") {
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.File == "" || strings.ContainsAny(req.File, "/") || strings.HasPrefix(req.File, "-") {
 		http.Error(w, "bad commit request", http.StatusBadRequest)
 		return
 	}
 	err := os.WriteFile(filepath.Join(req.Dir, req.File), []byte("change\n"), 0o600)
 	if err == nil {
-		err = git(r.Context(), req.Dir, "add", req.File)
+		err = git(r.Context(), req.Dir, "add", "--", req.File)
 	}
 	if err == nil {
 		err = git(r.Context(), req.Dir, "commit", "-q", "-m", "change "+req.File)
