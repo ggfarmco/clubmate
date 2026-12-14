@@ -1,8 +1,10 @@
 package rpc
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -11,6 +13,8 @@ import (
 	"time"
 
 	"clubmate/internal/diagnostics"
+	"clubmate/internal/notify"
+	"clubmate/pkg/id"
 	"clubmate/pkg/report"
 )
 
@@ -24,11 +28,13 @@ const (
 
 var (
 	errReportSubmitCaller = deniedError("report.submit is only for the remote plugin")
+	errReportInFlight     = invalidParams("a report from this phone is still being sent")
 	phoneFileName         = regexp.MustCompile(`^phone/[a-z0-9_-][a-z0-9._-]{0,63}$`)
 )
 
 type reportSubmitParams struct {
 	Text       string      `json:"text"`
+	DeviceID   string      `json:"deviceId"`
 	Device     string      `json:"device"`
 	Model      string      `json:"model"`
 	AppVersion string      `json:"appVersion"`
@@ -55,6 +61,11 @@ func (s *Server) reportSubmit(ctx context.Context, p reportSubmitParams) (report
 	if s.dirs == nil {
 		return reportSubmitResult{}, errNoDiagnostics
 	}
+	release, err := s.holdPhoneReport(p)
+	if err != nil {
+		return reportSubmitResult{}, err
+	}
+	defer release()
 	now := time.Now()
 	var entries []diagnostics.Entry
 	if p.Mac {
@@ -67,7 +78,7 @@ func (s *Server) reportSubmit(ctx context.Context, p reportSubmitParams) (report
 	for _, f := range p.Files {
 		entries = append(entries, diagnostics.Entry{Name: f.Name, Data: f.Data})
 	}
-	entries, err := withMeta(entries, report.Meta{Text: p.Text, AppVersion: p.AppVersion, Source: reportSource, Device: p.Device, Model: p.Model}, now)
+	entries, err = withMeta(entries, report.Meta{Text: p.Text, AppVersion: p.AppVersion, Source: reportSource, Device: p.Device, Model: p.Model}, now)
 	if err != nil {
 		return reportSubmitResult{}, err
 	}
@@ -75,11 +86,57 @@ func (s *Server) reportSubmit(ctx context.Context, p reportSubmitParams) (report
 		return reportSubmitResult{}, err
 	}
 	zipPath := filepath.Join(s.dirs.DiagnosticsDir(), reportDirPrefix+now.Format(reportTimeLayout)+"-"+rand.Text()+".zip")
-	id, err := s.uploadReport(ctx, zipPath, now, entries)
+	reportID, err := s.uploadReport(ctx, zipPath, now, entries)
 	if err != nil {
 		return reportSubmitResult{}, err
 	}
-	return reportSubmitResult{ID: id}, nil
+	s.notifyPhoneReport(ctx, p)
+	return reportSubmitResult{ID: reportID}, nil
+}
+
+func (s *Server) holdPhoneReport(p reportSubmitParams) (func(), error) {
+	key := cmp.Or(p.DeviceID, p.Device)
+	s.phoneReportsMu.Lock()
+	defer s.phoneReportsMu.Unlock()
+	if s.phoneReports[key] {
+		return nil, errReportInFlight
+	}
+	if s.phoneReports == nil {
+		s.phoneReports = map[string]bool{}
+	}
+	s.phoneReports[key] = true
+	return func() {
+		s.phoneReportsMu.Lock()
+		defer s.phoneReportsMu.Unlock()
+		delete(s.phoneReports, key)
+	}, nil
+}
+
+func (s *Server) notifyPhoneReport(ctx context.Context, p reportSubmitParams) {
+	if s.bus == nil {
+		return
+	}
+	home, err := s.svc.HomeWorkspace(ctx)
+	if err != nil {
+		return
+	}
+	device := cmp.Or(strings.TrimSpace(p.Device), "A phone")
+	message := device + " sent a problem report"
+	if p.Mac {
+		message += " with this Mac's logs"
+	}
+	raw, err := json.Marshal(notifyPayload{
+		ID:        id.New(notifyPrefix),
+		Workspace: home.ID,
+		Message:   notify.Clip(message, notify.MaxMessage),
+		Kind:      notify.DefaultKind,
+		Quiet:     true,
+		TS:        time.Now().UTC().Format(notifyTimeLayout),
+	})
+	if err != nil {
+		return
+	}
+	_, _ = s.bus.Publish(ctx, notify.Topic, CallerFrom(ctx).String(), raw)
 }
 
 func checkPhoneReport(p reportSubmitParams) error {

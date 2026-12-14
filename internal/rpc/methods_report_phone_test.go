@@ -2,6 +2,7 @@ package rpc_test
 
 import (
 	"crypto/rand"
+	"encoding/json"
 	"fmt"
 	"maps"
 	"os"
@@ -13,7 +14,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"clubmate/internal/bus"
 	"clubmate/internal/rpc"
+	"clubmate/internal/testutil"
 	"clubmate/pkg/report"
 )
 
@@ -22,7 +25,7 @@ func phoneReport(mac bool, names ...string) map[string]any {
 	for _, name := range names {
 		files = append(files, map[string]any{"name": name, "data": []byte("data of " + name)})
 	}
-	return map[string]any{"text": "can't connect", "device": "Alex's iPhone", "model": "iPhone17,1", "appVersion": "0.0.71", "mac": mac, "files": files}
+	return map[string]any{"text": "can't connect", "deviceId": "dev_1", "device": "Alex's iPhone", "model": "iPhone17,1", "appVersion": "0.0.71", "mac": mac, "files": files}
 }
 
 func (f *reportFixture) submit(t *testing.T, params map[string]any) (map[string]string, error) {
@@ -70,7 +73,11 @@ func TestReportSubmitRefusesBadFileNames(t *testing.T) {
 		"twice":     phoneReport(false, "phone/a.log", "phone/a.log"),
 		"too many":  phoneReport(false, many...),
 		"no text":   {"text": "  ", "files": []any{}},
-		"long app":  func() map[string]any { p := phoneReport(false, "phone/a.log"); p["appVersion"] = strings.Repeat("9", 129); return p }(),
+		"long app": func() map[string]any {
+			p := phoneReport(false, "phone/a.log")
+			p["appVersion"] = strings.Repeat("9", 129)
+			return p
+		}(),
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := f.submit(t, params)
@@ -132,4 +139,38 @@ func TestReportSubmitRefusesABundleOverTheLimitAsInvalidParams(t *testing.T) {
 	assert.ErrorIs(t, err, rpc.ErrInvalidParams)
 	assert.ErrorContains(t, err, "report is over 25 MiB")
 	assert.Empty(t, f.leftovers(t))
+}
+
+func TestReportSubmitRefusesASecondReportFromThePhoneWhileOneRuns(t *testing.T) {
+	f := newReportFixture(t)
+	f.router.started, f.router.gate = make(chan struct{}, 4), make(chan struct{})
+	first := make(chan error, 1)
+	go func() {
+		_, err := f.submit(t, phoneReport(false, "phone/a.log"))
+		first <- err
+	}()
+	<-f.router.started
+
+	_, err := f.submit(t, phoneReport(false, "phone/b.log"))
+	assert.ErrorIs(t, err, rpc.ErrInvalidParams)
+	assert.ErrorContains(t, err, "still being sent")
+
+	close(f.router.gate)
+	require.NoError(t, <-first)
+	_, err = f.submit(t, phoneReport(false, "phone/c.log"))
+	assert.NoError(t, err)
+}
+
+func TestReportSubmitPostsAnInfoNoticeOnTheMac(t *testing.T) {
+	f := newReportFixture(t)
+	home, err := f.h.Svc.HomeWorkspace(t.Context())
+	require.NoError(t, err)
+
+	_, err = f.submit(t, phoneReport(true, "phone/events.log"))
+	require.NoError(t, err)
+
+	events := testutil.WaitEvents(t, f.h.Bus, "notify.posted", func(e []bus.Event) bool { return len(e) > 0 })
+	var got map[string]any
+	require.NoError(t, json.Unmarshal(events[0].Payload, &got))
+	assert.Equal(t, [3]any{"info", home.ID, "Alex's iPhone sent a problem report with this Mac's logs"}, [3]any{got["kind"], got["workspace"], got["message"]})
 }

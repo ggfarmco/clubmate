@@ -33,6 +33,7 @@ const (
 	reportTranscriptName = "transcript.json"
 	reportFilesDir       = "files"
 	reportOutside        = "outside the workspace"
+	reportSecret         = "looks like a secret (keys or credentials): check it only if the report needs it"
 	reportReasonCancel   = "cancelled"
 	reportReasonTimeout  = "timed out"
 	reportReasonNoWindow = "no window"
@@ -334,7 +335,7 @@ func (b *reportBundle) write(name string, data []byte) error {
 	if err := os.WriteFile(dst, data, 0o600); err != nil {
 		return err
 	}
-	b.add(reportFile{Name: name, Bytes: int64(len(data)), Path: dst, Checked: true}, dst)
+	b.add(reportFile{Name: name, Bytes: int64(len(data)), Path: dst, Checked: name != reportTranscriptName}, dst)
 	return nil
 }
 
@@ -387,8 +388,11 @@ func (b *reportBundle) attach(src string, roots []string) error {
 		return invalidParams(fmt.Sprintf("files: %s takes the attached files over %d MiB", src, report.MaxBundle>>20))
 	}
 	f := reportFile{Name: name, Bytes: n, Path: dst, Checked: true, Source: resolved}
-	if !insideAny(resolved, roots) {
+	switch {
+	case !insideAny(resolved, roots):
 		f.Checked, f.Warning = false, reportOutside
+	case secretFileName(filepath.Base(resolved)):
+		f.Checked, f.Warning = false, reportSecret
 	}
 	b.add(f, dst)
 	return nil
@@ -496,6 +500,26 @@ func openNoFollow(p string) (*os.File, error) {
 		return nil, &os.PathError{Op: "open", Path: p, Err: err}
 	}
 	return os.NewFile(uintptr(fd), p), nil
+}
+
+func secretFileName(name string) bool {
+	name = strings.ToLower(name)
+	switch name {
+	case ".netrc", ".npmrc", ".pgpass", ".git-credentials", "credentials", "credentials.json", "secrets.json", "secrets.yml", "secrets.yaml", "service-account.json", "kubeconfig":
+		return true
+	}
+	if name == ".env" || strings.HasPrefix(name, ".env.") || strings.HasSuffix(name, ".env") {
+		return !strings.HasSuffix(name, ".example") && !strings.HasSuffix(name, ".sample") && !strings.HasSuffix(name, ".template")
+	}
+	if strings.HasPrefix(name, "id_") {
+		return !strings.HasSuffix(name, ".pub")
+	}
+	for _, ext := range []string{".pem", ".key", ".p12", ".pfx", ".p8", ".keystore", ".jks", ".ppk", ".gpg"} {
+		if strings.HasSuffix(name, ext) {
+			return true
+		}
+	}
+	return false
 }
 
 func insideAny(p string, roots []string) bool {

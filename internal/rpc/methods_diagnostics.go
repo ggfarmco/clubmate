@@ -100,11 +100,11 @@ func (s *Server) diagnosticsEntries(ctx context.Context, p diagnosticsParams, no
 		entries = append(entries, e)
 		return nil
 	}
-	workspaces, err := s.diagnosticsWorkspaces(ctx)
+	workspaces, err := s.diagnosticsWorkspaces(ctx, p.WorkspaceID)
 	if err != nil {
 		return nil, err
 	}
-	sessions, err := s.diagnosticsSessions(ctx)
+	sessions, err := s.diagnosticsSessions(ctx, p.WorkspaceID)
 	if err != nil {
 		return nil, err
 	}
@@ -159,20 +159,23 @@ func jsonEntry(name string, v any) (diagnostics.Entry, error) {
 	return diagnostics.Entry{Name: name, Data: append(data, '\n')}, nil
 }
 
-func (s *Server) diagnosticsWorkspaces(ctx context.Context) ([]diagnosticsWorkspace, error) {
+func (s *Server) diagnosticsWorkspaces(ctx context.Context, only string) ([]diagnosticsWorkspace, error) {
 	list, err := s.svc.ListWorkspaces(ctx)
 	if err != nil {
 		return nil, err
 	}
 	out := make([]diagnosticsWorkspace, 0, len(list))
 	for _, p := range list {
+		if only != "" && p.ID != only {
+			continue
+		}
 		out = append(out, diagnosticsWorkspace{ID: p.ID, Name: p.Name, Folders: nonNil(p.Folders)})
 	}
 	return out, nil
 }
 
-func (s *Server) diagnosticsSessions(ctx context.Context) ([]diagnosticsSession, error) {
-	list, err := s.svc.ListSessions(ctx, session.ListFilter{})
+func (s *Server) diagnosticsSessions(ctx context.Context, only string) ([]diagnosticsSession, error) {
+	list, err := s.svc.ListSessions(ctx, session.ListFilter{WorkspaceID: only})
 	if err != nil {
 		return nil, err
 	}
