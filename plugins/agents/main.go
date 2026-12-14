@@ -221,6 +221,7 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 	if a.stateDir == "" {
 		return errNoStateDir
 	}
+	a.secureOutcomes()
 	a.notes = newNotifier(h, a.stateDir)
 	a.catalog = newCatalog(a.stateDir)
 	for _, id := range agent.IDs() {

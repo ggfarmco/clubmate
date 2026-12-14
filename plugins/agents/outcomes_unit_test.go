@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -121,4 +123,42 @@ func TestOutcomesRefusesTheOldWorkspaceArg(t *testing.T) {
 	_, err := (&app{}).outcomesCommand(t.Context(), pluginsdk.CommandRun{}, args)
 
 	assert.ErrorIs(t, err, errOutcomesWorkspaceArg)
+}
+
+func TestOutcomeJournalOfAnOlderBuildBecomesPrivateAtStart(t *testing.T) {
+	t.Parallel()
+	a := &app{stateDir: t.TempDir()}
+	file := filepath.Join(a.outcomesDir(), "2026-11.jsonl")
+	require.NoError(t, os.MkdirAll(a.outcomesDir(), 0o755))
+	require.NoError(t, os.Chmod(a.outcomesDir(), 0o755))
+	require.NoError(t, os.WriteFile(file, nil, 0o644))
+	require.NoError(t, os.Chmod(file, 0o644))
+
+	a.secureOutcomes()
+
+	dir, err := os.Stat(a.outcomesDir())
+	require.NoError(t, err)
+	info, err := os.Stat(file)
+	require.NoError(t, err)
+	assert.Equal(t, []os.FileMode{0o700, 0o600}, []os.FileMode{dir.Mode().Perm(), info.Mode().Perm()})
+}
+
+func TestOutcomeConcurrentJournalOfOneSessionWritesOneLine(t *testing.T) {
+	t.Parallel()
+	a := &app{stateDir: t.TempDir()}
+	s := newSession(record{ID: "s", Workspace: "w"}, newEventLog(filepath.Join(t.TempDir(), "s.jsonl")), true, func(string, bool) {})
+	var started atomic.Int32
+	var wg sync.WaitGroup
+	a.outcomesMu.Lock()
+	for range 64 {
+		wg.Go(func() {
+			started.Add(1)
+			a.journalSession(s)
+		})
+	}
+	testutil.Eventually(t, func() bool { return started.Load() == 64 }, 5*time.Second)
+	a.outcomesMu.Unlock()
+	wg.Wait()
+
+	assert.Len(t, a.readOutcomes(), 1)
 }

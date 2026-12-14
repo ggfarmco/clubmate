@@ -74,6 +74,7 @@ type fakeBackend struct {
 	runEntered  chan struct{}
 	runRelease  chan struct{}
 	reports     []submitReport
+	reportErr   error
 	commands    []commandInfo
 	ui2         fakeUI2
 }

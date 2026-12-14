@@ -16,11 +16,11 @@ Result: `{sent: true, id}`, or `{sent: false, reason: "cancelled" | "timed out"}
 
 The Companion's Report a Problem screen sends a report through the Mac it is about, by the phone's outbox (RPC `report`, see [Remote § Wire contract](remote.md#wire-contract-v1)). The `remote` plugin hands it to the core method `report.submit`, which refuses every other caller ("report.submit is only for the remote plugin"). There is no sheet on the Mac: the user checked the files on the phone.
 
-Params: `text` (required, up to 20 KiB), `device` and `model` (the paired device's, from its token), `appVersion` (the phone app's), `mac` (add the Mac's part), `files` (up to 20 `{name, data}`, `data` base64).
+Params: `text` (required, up to 20 KiB), `device` and `model` (the paired device's, from its token), `appVersion` (the phone app's, up to 128 characters), `mac` (add the Mac's part), `files` (up to 20 `{name, data}`, `data` base64).
 
 1. Every name must be `phone/` and up to 64 of `a-z 0-9 . _ -`, not starting with `.` (so no `..`, `.git` or sub-folders), and listed once. A bad name, more than 20 files or a blank text is refused before anything is written.
 2. With `mac: true` the core adds only `info.json`, `logs/core.log`, `logs/plugins/*.log` and `plugins.json`. Never `sessions.json`, `workspaces.json`, UI state or `settings.json`.
-3. It writes `report.json` with `source: "phone"`, `device` and `model`, zips the files under `<state>/diagnostics/report-….zip`, checks the 25 MiB limit and uploads with `remote.report-upload`. The zip is removed on every outcome.
+3. It writes `report.json` with `source: "phone"`, `device` and `model`, zips the files under `<state>/diagnostics/report-….zip`, checks the 25 MiB limit (over it: `invalid_params`) and uploads with `remote.report-upload`. The zip is removed on every outcome.
 
 Result: `{id}`, the relay's report id. On the relay the report is trusted with the Mac's name like any report from that Mac; `remote.reports-fetch` shows the `phone/…` files next to the Mac's logs. The Mac shows no notification for it; the `remote` plugin's `remote.log` records it.
 

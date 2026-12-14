@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 )
@@ -38,13 +39,19 @@ type phoneReportResult struct {
 	ID string `json:"id"`
 }
 
+var relayClientError = regexp.MustCompile(`report relay: (4\d\d) `)
+
 func finalReportError(message string) bool {
 	for _, status := range []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusRequestEntityTooLarge} {
 		if strings.Contains(message, reportRefusals[status].Error()) {
 			return true
 		}
 	}
-	return strings.Contains(message, errReportTooBig.Error())
+	if strings.Contains(message, errReportTooBig.Error()) {
+		return true
+	}
+	m := relayClientError.FindStringSubmatch(message)
+	return m != nil && m[1] != strconv.Itoa(http.StatusRequestTimeout) && m[1] != strconv.Itoa(http.StatusTooManyRequests)
 }
 
 func (s *server) report(ctx context.Context, d device, p phoneReportRequest) (json.RawMessage, error) {
@@ -60,8 +67,11 @@ func (s *server) report(ctx context.Context, d device, p phoneReportRequest) (js
 		if err != nil {
 			api := toAPIError(err)
 			logEvent("report", "device", logID(d.ID), "bytes", strconv.Itoa(size), "err", api.Code)
-			if outcomeUnknown(err) || api.Code == codeInvalidParams || finalReportError(api.Message) {
+			if outcomeUnknown(err) || api.Code == codeInvalidParams {
 				return nil, err
+			}
+			if finalReportError(api.Message) {
+				return nil, &apiError{Code: codeRefused, Message: api.Message}
 			}
 			return nil, &apiError{Code: codeFailed, Message: api.Message}
 		}

@@ -126,15 +126,23 @@ func TestSnapshotPrunesScratchOfDeadProcesses(t *testing.T) {
 	assert.Len(t, entries, 1)
 }
 
-func TestSnapshotRefusesSharedScratchParent(t *testing.T) {
+func TestSnapshotUsesPrivateScratchWhenSharedParentIsUnsafe(t *testing.T) {
 	tmp := t.TempDir()
 	t.Setenv("TMPDIR", tmp)
 	shared := filepath.Join(tmp, "clubmate-cp")
 	require.NoError(t, os.Mkdir(shared, 0o777))
 	require.NoError(t, os.Chmod(shared, 0o777))
 
-	_, _, err := gitrepo.Snapshot(t.Context(), newRepo(t))
-	assert.Error(t, err)
+	repo := newRepo(t)
+	write(t, filepath.Join(repo, "a"), "a")
+
+	tree, _, err := gitrepo.Snapshot(t.Context(), repo)
+
+	require.NoError(t, err)
+	assert.NotEmpty(t, tree)
+	entries, err := os.ReadDir(shared)
+	require.NoError(t, err)
+	assert.Empty(t, entries)
 }
 
 func TestCloneDisablesTerminalPrompts(t *testing.T) {
