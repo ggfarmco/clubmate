@@ -308,7 +308,7 @@ func (b *backlog) act(ctx context.Context, ev pluginsdk.UIEvent) error {
 			return err
 		}
 		b.mu.Lock()
-		w.selected = res.(taskReply).ID
+		w.selectTask(res.(taskReply).ID)
 		w.formRev++
 		b.mu.Unlock()
 		if ev.Slot != sidebarSlot {
@@ -436,7 +436,7 @@ func (b *backlog) act(ctx context.Context, ev pluginsdk.UIEvent) error {
 		b.mu.Lock()
 		defer b.mu.Unlock()
 		if pin != 0 && query != w.query {
-			w.selected = pin
+			w.selectTask(pin)
 		}
 		w.query = query
 		return nil
@@ -564,10 +564,7 @@ func (b *backlog) act(ctx context.Context, ev pluginsdk.UIEvent) error {
 	switch ev.Action {
 	case "select":
 		b.mu.Lock()
-		w.selected = id
-		if w.closing != id {
-			w.closing = 0
-		}
+		w.selectTask(id)
 		b.mu.Unlock()
 		return nil
 	case actCloseOpen:
@@ -651,7 +648,7 @@ func (b *backlog) taskAction(ctx context.Context, workspaceID string, w *workspa
 		}
 		b.mu.Lock()
 		if w.selected == id {
-			w.selected = 0
+			w.selectTask(0)
 		}
 		b.mu.Unlock()
 		b.changed(ctx, workspaceID, id, kindDeleted)
@@ -775,7 +772,7 @@ func (b *backlog) refAction(ctx context.Context, workspaceID string, w *workspac
 			return err
 		}
 		b.mu.Lock()
-		w.selected = n
+		w.selectTask(n)
 		b.mu.Unlock()
 		return nil
 	case action == "select":
@@ -827,7 +824,7 @@ func (b *backlog) reveal(ctx context.Context, workspaceID string, id int) error 
 	}
 	w := b.workspace(workspaceID)
 	b.mu.Lock()
-	w.selected = id
+	w.selectTask(id)
 	if w.tagFilter != "" && !slices.Contains(t.Tags, w.tagFilter) {
 		w.tagFilter = ""
 	}
@@ -838,4 +835,11 @@ func (b *backlog) reveal(ctx context.Context, workspaceID string, id int) error 
 	b.mu.Unlock()
 	b.render(ctx, workspaceID)
 	return b.h.Focus(ctx, workspaceID, sectionID, sidebarSlot)
+}
+
+func (w *workspaceUI) selectTask(id int) {
+	if w.closing != id {
+		w.closing = 0
+	}
+	w.selected = id
 }

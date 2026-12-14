@@ -59,7 +59,7 @@ func (b *backlog) fromView(w *workspaceUI, ev pluginsdk.UIEvent) pluginsdk.UIEve
 	if n, ok := strings.CutPrefix(local, taskLocal); ok {
 		if id, err := strconv.Atoi(n); err == nil {
 			b.mu.Lock()
-			w.selected = id
+			w.selectTask(id)
 			b.mu.Unlock()
 			ev.Slot = mainSlot
 		}
