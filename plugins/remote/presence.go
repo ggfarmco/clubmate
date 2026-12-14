@@ -52,7 +52,8 @@ const (
 	awayAfterEnv     = "CLUBMATE_REMOTE_AWAY_AFTER"
 	presenceEnv      = "CLUBMATE_REMOTE_PRESENCE"
 	presenceHere     = "here"
-	defaultAwayAfter = 3 * time.Minute
+	defaultAwayAfter = 5 * time.Minute
+	streamGrace      = 60 * time.Second
 )
 
 type presence interface {

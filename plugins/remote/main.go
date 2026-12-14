@@ -249,6 +249,9 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 		ping:      pingInterval,
 		now:       time.Now,
 	}
+	if os.Getenv(testModeEnv) != "1" {
+		a.srv.startedAt = time.Now()
+	}
 	if err := a.srv.clearWatching(ctx); err != nil {
 		logf("clear watching: %v", err)
 	}
