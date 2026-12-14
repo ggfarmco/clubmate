@@ -23,6 +23,9 @@ public final class AgentBrowser {
     private let screenshots: URL
     private let navigationTimeout: Duration
     private let allowsLocal: Bool
+    private let removeDataStore: @MainActor (String) async -> Void
+    private var localRules: WKContentRuleList?
+    private var keyWorkspaces: [String: String] = [:]
     private var stores: [String: WKWebsiteDataStore] = [:]
     private var tabs: [String: BrowserTab] = [:]
     private var chains: [String: (id: Int, task: Task<Void, Never>)] = [:]
@@ -31,13 +34,14 @@ public final class AgentBrowser {
     private var activeHandoff: HandoffTicket?
     private var handoffQueue: [HandoffTicket] = []
 
-    public init(host: BrowserHost, dataStore: @escaping @MainActor (String) -> WKWebsiteDataStore, userAgent: String, screenshots: URL, navigationTimeout: Duration = .seconds(30), allowsLocal: Bool = false) {
+    public init(host: BrowserHost, dataStore: @escaping @MainActor (String) -> WKWebsiteDataStore, userAgent: String, screenshots: URL, navigationTimeout: Duration = .seconds(30), allowsLocal: Bool = false, removeDataStore: @escaping @MainActor (String) async -> Void = { _ in }) {
         self.host = host
         self.dataStore = dataStore
         self.userAgent = userAgent
         self.screenshots = screenshots
         self.navigationTimeout = navigationTimeout
         self.allowsLocal = allowsLocal
+        self.removeDataStore = removeDataStore
     }
 
     public func handle(_ call: BrowserCall) async throws -> JSONValue {
@@ -45,6 +49,7 @@ public final class AgentBrowser {
         let step = try Step(call)
         guard let workspace = call.workspace, !workspace.isEmpty else { throw BrowserError(message: "the core sent no workspace; restart Clubmate") }
         let key = call.key
+        keyWorkspaces[key] = workspace
         nextID += 1
         let id = nextID
         let pending = Call(key: key)
@@ -79,16 +84,31 @@ public final class AgentBrowser {
 
     public func close(owner: String) {
         let prefix = owner + "/"
-        for (key, tab) in tabs where key.hasPrefix(prefix) {
+        close { $0.hasPrefix(prefix) }
+    }
+
+    public func remove(workspace: String) async {
+        close { self.keyWorkspaces[$0] == workspace }
+        keyWorkspaces = keyWorkspaces.filter { $0.value != workspace }
+        stores[workspace] = nil
+        await removeDataStore(workspace)
+    }
+
+    private func close(where matches: (String) -> Bool) {
+        for (key, tab) in tabs where matches(key) {
             tabs[key] = nil
             tab.webView.stopLoading()
             host.detach(tab.webView)
         }
-        chains = chains.filter { !$0.key.hasPrefix(prefix) }
-        for call in calls.values where call.key.hasPrefix(prefix) {
+        chains = chains.filter { !matches($0.key) }
+        for call in calls.values where matches(call.key) {
             call.resolve(.failure(BrowserError(message: "tab closed")))
         }
-        dropHandoffs { $0.call.key.hasPrefix(prefix) }
+        dropHandoffs { matches($0.call.key) }
+    }
+
+    public static func workspace(deletedBy event: BusEvent) -> String? {
+        event.topic == Topic.workspaceDeleted ? event.payload["workspace"]?.stringValue : nil
     }
 
     public static func owner(closedBy event: BusEvent) -> String? {
@@ -115,7 +135,7 @@ public final class AgentBrowser {
     }
 
     private func perform(_ step: Step, key: String, workspace: String, call: Call, deadline: ContinuousClock.Instant) async throws -> JSONValue {
-        let tab = tab(for: key, workspace: workspace)
+        let tab = try await tab(for: key, workspace: workspace)
         switch step {
         case .open(let url):
             return try JSONValue.encoding(await tab.open(url))
@@ -199,14 +219,22 @@ public final class AgentBrowser {
         if let active = activeHandoff, matches(active) { endHandoff(active, done: false) }
     }
 
-    private func tab(for key: String, workspace: String) -> BrowserTab {
+    private func tab(for key: String, workspace: String) async throws -> BrowserTab {
         if let tab = tabs[key] { return tab }
         let configuration = WKWebViewConfiguration()
+        if !allowsLocal { configuration.userContentController.add(try await rules()) }
         configuration.websiteDataStore = store(for: workspace)
         let tab = BrowserTab(configuration: configuration, userAgent: userAgent, navigationTimeout: navigationTimeout, allowsLocal: allowsLocal)
         tabs[key] = tab
         host.attach(tab.webView)
         return tab
+    }
+
+    private func rules() async throws -> WKContentRuleList {
+        if let localRules { return localRules }
+        let rules = try await BrowserLocalRules.compile()
+        localRules = rules
+        return rules
     }
 
     private func store(for workspace: String) -> WKWebsiteDataStore {

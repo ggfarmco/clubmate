@@ -104,13 +104,20 @@ final class AppModel {
         let browser = AgentBrowser(
             host: browserHost,
             dataStore: { workspace in
-                WKWebsiteDataStore(forIdentifier: AgentBrowser.dataStoreID(base: BrowserWindowHost.dataStoreID(flavor: ClubmatePaths.resolve().flavor), workspace: workspace))
+                WKWebsiteDataStore(forIdentifier: Self.browserStoreID(workspace))
             },
             userAgent: BrowserWindowHost.userAgent(),
-            screenshots: FileManager.default.temporaryDirectory.appending(path: "clubmate-browser")
+            screenshots: FileManager.default.temporaryDirectory.appending(path: "clubmate-browser"),
+            removeDataStore: { workspace in
+                try? await WKWebsiteDataStore.remove(forIdentifier: Self.browserStoreID(workspace))
+            }
         )
         agentBrowser = browser
         return browser
+    }
+
+    private static func browserStoreID(_ workspace: String) -> UUID {
+        AgentBrowser.dataStoreID(base: BrowserWindowHost.dataStoreID(flavor: ClubmatePaths.resolve().flavor), workspace: workspace)
     }
 
     var phase: ConnectionSupervisor.Phase { supervisor.phase }
@@ -457,11 +464,12 @@ final class AppModel {
             }
         }
         browserClosing.forEach { $0.cancel() }
-        browserClosing = [Topic.agentsChanged, Topic.sessionRemoved].map { topic in
+        browserClosing = [Topic.agentsChanged, Topic.sessionRemoved, Topic.workspaceDeleted].map { topic in
             Task { [weak self] in
                 guard let events = try? await client.busEvents(pattern: topic) else { return }
                 for await event in events {
                     if let owner = AgentBrowser.owner(closedBy: event) { self?.agentBrowser?.close(owner: owner) }
+                    if let workspace = AgentBrowser.workspace(deletedBy: event) { await self?.agentBrowser?.remove(workspace: workspace) }
                 }
             }
         }

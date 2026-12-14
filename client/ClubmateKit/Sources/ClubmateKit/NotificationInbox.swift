@@ -125,13 +125,22 @@ public struct NotificationInbox: Sendable, Equatable, Codable {
     }
 
     public static func load(from url: URL) -> NotificationInbox {
+        try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
         guard let data = try? Data(contentsOf: url), let inbox = try? JSONDecoder().decode(NotificationInbox.self, from: data) else { return NotificationInbox() }
         return inbox
     }
 
     public func save(to url: URL) throws {
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try JSONEncoder().encode(self).write(to: url, options: .atomic)
+        let temporary = url.deletingLastPathComponent().appending(path: ".\(url.lastPathComponent).\(UUID().uuidString)")
+        guard FileManager.default.createFile(atPath: temporary.path, contents: try JSONEncoder().encode(self), attributes: [.posixPermissions: 0o600]) else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+        guard rename(temporary.path, url.path) == 0 else {
+            let code = errno
+            try? FileManager.default.removeItem(at: temporary)
+            throw POSIXError(POSIXErrorCode(rawValue: code) ?? .EIO)
+        }
     }
 
     public static func resumePoint(lastSeq: Int64, read: Result<JSONValue, any Error>) -> Int64 {

@@ -20,6 +20,18 @@ final class NotificationInboxTests: XCTestCase {
         XCTAssertEqual(inbox.entries.last?.id, "n5")
     }
 
+    func testFileIsPrivateWhenWrittenAndWhenAlreadyExisting() throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appending(path: "notifications.json")
+        func mode() throws -> Int { try XCTUnwrap(FileManager.default.attributesOfItem(atPath: url.path)[.posixPermissions] as? Int) }
+        try NotificationInbox().save(to: url)
+        XCTAssertEqual(try mode(), 0o600)
+        try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: url.path)
+        _ = NotificationInbox.load(from: url)
+        XCTAssertEqual(try mode(), 0o600)
+    }
+
     func testRestoresAfterRestartAndReplaysMissedQuietly() throws {
         let url = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString).appending(path: "notifications.json")
         defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
