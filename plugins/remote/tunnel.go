@@ -27,6 +27,8 @@ const (
 	macTicketsPath = "/v1/mac/tickets"
 	maxSSELine     = 1 << 20
 	sweepEvery     = time.Minute
+	ticketRetryMax = 30 * time.Second
+	ticketRetryMin = time.Second
 	eventPrefix    = "event: "
 	dataPrefix     = "data: "
 	frameOpen      = "open"
@@ -79,11 +81,29 @@ type tunnelClient struct {
 	old       *tunnel.Static
 	oldUntil  time.Time
 	dirty     bool
+	sent      sentTickets
+	refusals  int
+	retry     *time.Timer
 	url       string
 	connected bool
 	err       string
 	replaced  bool
 	stream    string
+}
+
+type sentTickets struct {
+	stream string
+	body   string
+}
+
+type relayRefused struct {
+	status int
+	msg    string
+	retry  time.Duration
+}
+
+func (e *relayRefused) Error() string {
+	return fmt.Sprintf("relay: %d %s", e.status, e.msg)
 }
 
 type macConn struct {
@@ -349,18 +369,56 @@ func (c *tunnelClient) syncTickets(ctx context.Context, keep ...string) error {
 	if !run || base == "" || c.tickets == nil {
 		return nil
 	}
-	err := c.putTickets(ctx, macConn{base: base, token: token, stream: stream}, c.tickets(keep...))
-	c.mu.Lock()
-	c.dirty = err != nil && !errors.Is(err, errReplaced)
-	c.mu.Unlock()
-	return err
-}
-
-func (c *tunnelClient) putTickets(ctx context.Context, mc macConn, set []tunnelrelay.Ticket) error {
-	body, err := json.Marshal(map[string][]tunnelrelay.Ticket{"tickets": set})
+	body, err := json.Marshal(map[string][]tunnelrelay.Ticket{"tickets": c.tickets(keep...)})
 	if err != nil {
 		return err
 	}
+	c.mu.Lock()
+	same := c.sent == sentTickets{stream: stream, body: string(body)}
+	c.mu.Unlock()
+	if same {
+		return nil
+	}
+	err = c.putTickets(ctx, macConn{base: base, token: token, stream: stream}, body)
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.dirty = err != nil && !errors.Is(err, errReplaced)
+	if err == nil && c.stream == stream {
+		c.sent = sentTickets{stream: stream, body: string(body)}
+		c.refusals = 0
+		c.stopRetryLocked()
+	}
+	if refused, ok := errors.AsType[*relayRefused](err); ok && refused.status == http.StatusTooManyRequests {
+		c.retryLocked(refused.retry)
+	}
+	return err
+}
+
+func (c *tunnelClient) retryLocked(after time.Duration) {
+	c.refusals++
+	backoff := ticketRetryMin << min(c.refusals-1, 5)
+	wait := min(max(after, backoff), ticketRetryMax)
+	c.stopRetryLocked()
+	var t *time.Timer
+	t = time.AfterFunc(wait, func() {
+		c.mu.Lock()
+		current := c.retry == t
+		c.mu.Unlock()
+		if current {
+			c.retryTickets(c.ctx)
+		}
+	})
+	c.retry = t
+}
+
+func (c *tunnelClient) stopRetryLocked() {
+	if c.retry != nil {
+		c.retry.Stop()
+		c.retry = nil
+	}
+}
+
+func (c *tunnelClient) putTickets(ctx context.Context, mc macConn, body []byte) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPut, mc.base+macTicketsPath, bytes.NewReader(body))
 	if err != nil {
 		return err
@@ -382,7 +440,7 @@ func (c *tunnelClient) putTickets(ctx context.Context, mc macConn, set []tunnelr
 	if res.StatusCode == http.StatusConflict && msg == tunnelrelay.NotCurrentStream {
 		return fmt.Errorf("%w: %s", errReplaced, msg)
 	}
-	return fmt.Errorf("relay: %d %s", res.StatusCode, msg)
+	return &relayRefused{status: res.StatusCode, msg: msg, retry: retryAfter(res.Header)}
 }
 
 func (mc macConn) auth(req *http.Request) {
@@ -437,6 +495,10 @@ func (c *tunnelClient) stop() {
 }
 
 func (c *tunnelClient) stopLocked() {
+	c.mu.Lock()
+	c.stopRetryLocked()
+	c.refusals = 0
+	c.mu.Unlock()
 	if c.cancel == nil {
 		return
 	}
@@ -596,17 +658,24 @@ func (c *tunnelClient) connect(run context.Context, mc macConn) error {
 		if c.stream == mc.stream {
 			c.stream = ""
 		}
+		c.sent = sentTickets{}
 		c.mu.Unlock()
 	}()
 	if c.tickets != nil {
 		sctx, scancel := context.WithTimeout(ctx, relaySyncTimeout)
-		serr := c.putTickets(sctx, mc, c.tickets())
+		body, serr := json.Marshal(map[string][]tunnelrelay.Ticket{"tickets": c.tickets()})
+		if serr == nil {
+			serr = c.putTickets(sctx, mc, body)
+		}
 		scancel()
 		if serr != nil {
 			return fmt.Errorf("tickets: %w", serr)
 		}
 		c.mu.Lock()
 		c.dirty = false
+		c.sent = sentTickets{stream: mc.stream, body: string(body)}
+		c.refusals = 0
+		c.stopRetryLocked()
 		c.mu.Unlock()
 	}
 	logEvent("tunnel stream open")
