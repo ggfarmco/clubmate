@@ -22,11 +22,11 @@ import (
 	"github.com/yuin/goldmark/ast"
 	"github.com/yuin/goldmark/text"
 
+	"clubmate/pkg/cmdid"
 	"clubmate/pkg/contract"
 	"clubmate/pkg/docext"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
-	"clubmate/plugins/internal/cmdid"
 	"clubmate/plugins/internal/gitrepo"
 )
 

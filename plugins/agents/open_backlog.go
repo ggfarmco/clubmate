@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"clubmate/plugins/internal/cmdid"
+	"clubmate/pkg/cmdid"
 )
 
 const (

@@ -17,9 +17,9 @@ import (
 	"sync"
 	"time"
 
+	"clubmate/pkg/cmdid"
 	"clubmate/pkg/docrender"
 	"clubmate/pkg/pluginsdk"
-	"clubmate/plugins/internal/cmdid"
 	"clubmate/plugins/internal/gitrepo"
 )
 

@@ -11,10 +11,10 @@ import (
 	"time"
 	"unicode"
 
+	"clubmate/pkg/cmdid"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/internal/agentpick"
 	"clubmate/plugins/internal/agentsapi"
-	"clubmate/plugins/internal/cmdid"
 )
 
 const (

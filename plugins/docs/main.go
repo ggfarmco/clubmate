@@ -10,10 +10,10 @@ import (
 	"path/filepath"
 	"sync"
 
+	"clubmate/pkg/cmdid"
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/internal/agentcall"
-	"clubmate/plugins/internal/cmdid"
 	"clubmate/plugins/internal/delta"
 	"clubmate/plugins/internal/fileindex"
 )

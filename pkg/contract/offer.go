@@ -1,10 +1,14 @@
 package contract
 
-import "encoding/json"
+import (
+	"encoding/json"
+
+	"clubmate/pkg/cmdid"
+)
 
 const (
-	CommandAgentsOffer    = "agents.offer"
-	CommandAgentsOfferEnd = "agents.offer-end"
+	CommandAgentsOffer    = cmdid.AgentsOffer
+	CommandAgentsOfferEnd = cmdid.AgentsOfferEnd
 
 	OfferOpen           = "editor_open"
 	OfferQuickfix       = "editor_quickfix"

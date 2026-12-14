@@ -15,6 +15,7 @@ import (
 	"github.com/sourcegraph/jsonrpc2"
 
 	"clubmate/internal/schema"
+	"clubmate/pkg/cmdid"
 )
 
 const (
@@ -27,7 +28,6 @@ const (
 
 	callUIConfirm     = "ui.confirm"
 	notifyConfirmGone = "ui.confirm.cancelled"
-	cmdAgentsSessions = "agents.sessions"
 )
 
 var (
@@ -196,7 +196,7 @@ func (s *Server) callerSession(ctx context.Context, workspaceID, caller string) 
 	out := &confirmSession{ID: caller}
 	ctx, cancel := context.WithTimeout(ctx, callerLookup)
 	defer cancel()
-	raw, err := s.runPluginCommand(ctx, cmdAgentsSessions, workspaceID, map[string]string{"session": caller})
+	raw, err := s.runPluginCommand(ctx, cmdid.AgentsSessions, workspaceID, map[string]string{"session": caller})
 	var list []struct {
 		ID    string `json:"id"`
 		Title string `json:"title"`

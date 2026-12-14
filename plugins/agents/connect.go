@@ -15,10 +15,10 @@ import (
 	"strings"
 	"time"
 
+	"clubmate/pkg/cmdid"
 	"clubmate/pkg/id"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/agents/acp"
-	"clubmate/plugins/internal/cmdid"
 	"clubmate/plugins/internal/gitrepo"
 	"clubmate/plugins/internal/parallel"
 )

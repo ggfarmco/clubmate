@@ -9,8 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 
+	"clubmate/pkg/cmdid"
 	"clubmate/pkg/docext"
-	"clubmate/plugins/internal/cmdid"
 )
 
 var errNotInRoot = errors.New("attachment is not a file inside the workspace folder")

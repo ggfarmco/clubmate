@@ -10,8 +10,8 @@ import (
 	"sync"
 	"time"
 
+	"clubmate/pkg/cmdid"
 	"clubmate/pkg/docrender"
-	"clubmate/plugins/internal/cmdid"
 )
 
 const (

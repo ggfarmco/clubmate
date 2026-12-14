@@ -16,11 +16,11 @@ import (
 	"syscall"
 	"time"
 
+	"clubmate/pkg/cmdid"
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/agents/agent/claude"
 	"clubmate/plugins/agents/agent/npm"
-	"clubmate/plugins/internal/cmdid"
 )
 
 const (

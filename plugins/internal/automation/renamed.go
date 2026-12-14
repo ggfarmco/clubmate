@@ -1,6 +1,6 @@
 package automation
 
-import "clubmate/plugins/internal/cmdid"
+import "clubmate/pkg/cmdid"
 
 var Renamed = map[string]string{
 	"graphs.new":      cmdid.AgentsGraphNew,

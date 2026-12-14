@@ -10,8 +10,8 @@ import (
 
 	"github.com/sourcegraph/jsonrpc2"
 
+	"clubmate/pkg/cmdid"
 	"clubmate/pkg/pluginsdk"
-	"clubmate/plugins/internal/cmdid"
 	"clubmate/plugins/internal/gitrepo"
 	"clubmate/plugins/internal/wikiroot"
 )

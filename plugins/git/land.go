@@ -14,8 +14,8 @@ import (
 	"sync"
 	"unicode/utf8"
 
+	"clubmate/pkg/cmdid"
 	"clubmate/pkg/pluginsdk"
-	"clubmate/plugins/internal/cmdid"
 	"clubmate/plugins/internal/gitrepo"
 )
 

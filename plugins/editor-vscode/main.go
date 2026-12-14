@@ -10,9 +10,9 @@ import (
 	"strings"
 	"sync"
 
+	"clubmate/pkg/cmdid"
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
-	"clubmate/plugins/internal/cmdid"
 	"clubmate/plugins/internal/editorroot"
 )
 

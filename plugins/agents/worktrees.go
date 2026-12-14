@@ -7,7 +7,7 @@ import (
 	"slices"
 	"time"
 
-	"clubmate/plugins/internal/cmdid"
+	"clubmate/pkg/cmdid"
 	"clubmate/plugins/internal/editorroot"
 	"clubmate/plugins/internal/gitrepo"
 )

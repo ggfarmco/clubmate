@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"clubmate/plugins/internal/cmdid"
+	"clubmate/pkg/cmdid"
 	"clubmate/plugins/internal/gitrepo"
 )
 

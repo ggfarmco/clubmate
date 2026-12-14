@@ -6,11 +6,11 @@ import (
 	"strconv"
 	"strings"
 
+	"clubmate/pkg/cmdid"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/internal/agentcall"
 	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/automation"
-	"clubmate/plugins/internal/cmdid"
 )
 
 const (

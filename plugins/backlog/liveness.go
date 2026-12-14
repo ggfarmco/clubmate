@@ -5,9 +5,9 @@ import (
 	"strings"
 	"sync"
 
+	"clubmate/pkg/cmdid"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/internal/agentsapi"
-	"clubmate/plugins/internal/cmdid"
 )
 
 type agentSession struct {

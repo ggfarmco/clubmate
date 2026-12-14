@@ -15,8 +15,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"clubmate/pkg/cmdid"
 	"clubmate/plugins/agents/acp"
-	"clubmate/plugins/internal/cmdid"
 	"clubmate/plugins/internal/landgate"
 )
 

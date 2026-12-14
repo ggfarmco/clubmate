@@ -7,8 +7,8 @@ import (
 	"slices"
 	"time"
 
+	"clubmate/pkg/cmdid"
 	"clubmate/plugins/internal/automation"
-	"clubmate/plugins/internal/cmdid"
 )
 
 const remindersCommand = cmdid.AgentsReminders

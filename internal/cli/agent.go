@@ -9,6 +9,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"clubmate/pkg/cmdid"
 	"clubmate/pkg/contract"
 )
 
@@ -55,7 +56,7 @@ func (a *app) agentSpawnCmd(run agentRun) *cobra.Command {
 			if size != "" {
 				args["size"] = size
 			}
-			return run(cmd, "agents.new", args)
+			return run(cmd, cmdid.AgentsNew, args)
 		},
 	}
 	cmd.Flags().StringVar(&branch, "branch", "", "branch for a new worktree .worktrees/<branch>; default the caller's worktree")
@@ -71,7 +72,7 @@ func (a *app) agentTellCmd(run agentRun) *cobra.Command {
 		Short: "Send a session a prompt, steered into or queued after a running turn (agents.prompt)",
 		Args:  cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, positional []string) error {
-			return run(cmd, "agents.prompt", map[string]any{"session": positional[0], "text": positional[1]})
+			return run(cmd, cmdid.AgentsPrompt, map[string]any{"session": positional[0], "text": positional[1]})
 		},
 	}
 }
@@ -87,7 +88,7 @@ func (a *app) agentWaitCmd(run agentRun) *cobra.Command {
 			if timeout > 0 {
 				args["timeout"] = timeout
 			}
-			return run(cmd, "agents.wait", args)
+			return run(cmd, cmdid.AgentsWait, args)
 		},
 	}
 	cmd.Flags().IntVar(&timeout, "timeout", 0, "seconds to wait at most (default 120, max 300)")
@@ -105,7 +106,7 @@ func (a *app) agentOutputCmd(run agentRun) *cobra.Command {
 			if fromTurn > 0 {
 				args["fromTurn"] = fromTurn
 			}
-			return run(cmd, "agents.transcript", args)
+			return run(cmd, cmdid.AgentsTranscript, args)
 		},
 	}
 	cmd.Flags().IntVar(&fromTurn, "from-turn", 0, "first turn to include (default all)")
@@ -118,7 +119,7 @@ func (a *app) agentSessionsCmd(run agentRun) *cobra.Command {
 		Short: "List the workspace's agent sessions (agents.sessions)",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return run(cmd, "agents.sessions", map[string]any{})
+			return run(cmd, cmdid.AgentsSessions, map[string]any{})
 		},
 	}
 }
@@ -129,7 +130,7 @@ func (a *app) agentCancelCmd(run agentRun) *cobra.Command {
 		Short: "Stop a session's running turn (agents.cancel)",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, positional []string) error {
-			return run(cmd, "agents.cancel", map[string]any{"session": positional[0]})
+			return run(cmd, cmdid.AgentsCancel, map[string]any{"session": positional[0]})
 		},
 	}
 }
@@ -148,7 +149,7 @@ func (a *app) agentBlameCmd(run agentRun) *cobra.Command {
 			args := map[string]any{"cwd": cwd}
 			if _, err := os.Stat(positional[0]); err != nil {
 				args["commit"] = positional[0]
-				return run(cmd, "agents.blame", args)
+				return run(cmd, cmdid.AgentsBlame, args)
 			}
 			args["path"] = filepath.Join(cwd, positional[0])
 			if filepath.IsAbs(positional[0]) {
@@ -161,7 +162,7 @@ func (a *app) agentBlameCmd(run agentRun) *cobra.Command {
 				}
 				args["startLine"], args["endLine"] = start, end
 			}
-			return run(cmd, "agents.blame", args)
+			return run(cmd, cmdid.AgentsBlame, args)
 		},
 	}
 	cmd.Flags().StringVarP(&lines, "lines", "L", "", "line range <start>[,<end>], 1-based")
@@ -182,7 +183,7 @@ func (a *app) agentTraceCmd(run agentRun) *cobra.Command {
 			if len(positional) == 1 {
 				args["rev"] = positional[0]
 			}
-			return run(cmd, "agents.trace", args)
+			return run(cmd, cmdid.AgentsTrace, args)
 		},
 	}
 }
@@ -200,7 +201,7 @@ func (a *app) agentExportCmd(run agentRun) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return run(cmd, "agents.export", map[string]any{"session": positional[0], "dir": dir})
+			return run(cmd, cmdid.AgentsExport, map[string]any{"session": positional[0], "dir": dir})
 		},
 	}
 }
@@ -223,7 +224,7 @@ func (a *app) agentImportCmd(run agentRun) *cobra.Command {
 			if note != "" {
 				args["note"] = note
 			}
-			return run(cmd, "agents.import", args)
+			return run(cmd, cmdid.AgentsImport, args)
 		},
 	}
 	cmd.Flags().StringVar(&branch, "branch", "", "branch for a new worktree .worktrees/<branch>; default the caller's worktree")
