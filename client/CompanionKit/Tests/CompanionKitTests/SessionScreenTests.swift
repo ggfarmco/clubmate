@@ -11,7 +11,7 @@ final class SessionScreenTests: XCTestCase {
         XCTAssertEqual(session.state, .waitingForYou)
         XCTAssertEqual(session.headerDetail, "shop")
         XCTAssertEqual(screen.rows.map(\.id), ["user/prompt-1", "thought/thought-1", "agent/agent-2", "plan/plan-1", "tool/read1", "tool/sub-1", "compaction/compact1"])
-        guard case .agent(_, _, let blocks, _, _, _, _, _) = screen.rows[2], case .tools(_, let tools) = screen.rows[4],
+        guard case .agent(_, _, let blocks, _, _, _, _, _, _) = screen.rows[2], case .tools(_, let tools) = screen.rows[4],
               case .tools(_, let subagent) = screen.rows[5],
               case .permission(let request, 0) = screen.dock
         else { return XCTFail("unexpected screen \(screen)") }

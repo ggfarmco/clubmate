@@ -592,6 +592,7 @@
     "message": {
       "version": 1,
       "props": [
+        "at",
         "attachments",
         "codeLinks",
         "docCards",

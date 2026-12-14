@@ -44,9 +44,11 @@ private struct AgentRow: View {
     let row: TranscriptRow
 
     var body: some View {
-        if case .agent(let id, let text, let blocks, let docLinks, let docCards, let images, let imageLinks, let taskLinks) = row {
-            AgentMessage(cards: docCards, entry: id, images: images) { MarkdownView(blocks: blocks, docLinks: docLinks, imageLinks: imageLinks, taskLinks: taskLinks) }
-                .messageAsideMenu(id, text: text)
+        if case .agent(let id, let text, let blocks, let docLinks, let docCards, let images, let imageLinks, let taskLinks, let at) = row {
+            SentTimeStamp(at: at, key: id, edge: .leading) {
+                AgentMessage(cards: docCards, entry: id, images: images) { MarkdownView(blocks: blocks, docLinks: docLinks, imageLinks: imageLinks, taskLinks: taskLinks) }
+            }
+            .messageAsideMenu(id, text: text)
         }
     }
 }
@@ -96,13 +98,17 @@ struct EntryView: View {
     var body: some View {
         switch entry.content {
         case .user(let text, let fromAgent, let images, let files):
-            UserBubble(text: text, fromAgent: fromAgent, images: images, files: files, key: entry.id)
+            SentTimeStamp(at: entry.at, key: entry.id, edge: .trailing) {
+                UserBubble(text: text, fromAgent: fromAgent, images: images, files: files, key: entry.id)
+            }
         case .voice(let prompt):
             VoicePromptRow(prompt: prompt, key: entry.id)
         case .gateMessage(let message):
             GateMessageBubble(message: message)
         case .agent(let text):
-            AgentMessage(cards: entry.docCards, entry: entry.id, images: entry.images) { MarkdownView(text: text, docLinks: entry.docLinks, imageLinks: entry.imageLinks, taskLinks: entry.taskLinks) }
+            SentTimeStamp(at: entry.at, key: entry.id, edge: .leading) {
+                AgentMessage(cards: entry.docCards, entry: entry.id, images: entry.images) { MarkdownView(text: text, docLinks: entry.docLinks, imageLinks: entry.imageLinks, taskLinks: entry.taskLinks) }
+            }
         case .thought(let text):
             ThoughtView(key: entry.id, text: text, title: "Thought", open: entry.open)
         case .tool(let tool):

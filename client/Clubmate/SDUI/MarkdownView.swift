@@ -360,6 +360,25 @@ private extension NSAttributedString.Key {
 
 final class ProseTextView: NSTextView {
     var askAside: ((String?) -> Void)?
+    var onClick: (() -> Void)?
+    private var pendingClick: DispatchWorkItem?
+
+    override func mouseDown(with event: NSEvent) {
+        pendingClick?.cancel()
+        pendingClick = nil
+        let selected = selectedRange().length > 0
+        super.mouseDown(with: event)
+        guard let onClick, event.clickCount == 1, !selected, selectedRange().length == 0, !onLink(event) else { return }
+        let click = DispatchWorkItem { onClick() }
+        pendingClick = click
+        DispatchQueue.main.asyncAfter(deadline: .now() + NSEvent.doubleClickInterval, execute: click)
+    }
+
+    private func onLink(_ event: NSEvent) -> Bool {
+        let index = characterIndexForInsertion(at: convert(event.locationInWindow, from: nil))
+        guard let storage = textStorage, index < storage.length else { return false }
+        return storage.attribute(.link, at: index, effectiveRange: nil) != nil
+    }
 
     var selectedQuote: String? {
         let range = selectedRange()
@@ -474,6 +493,7 @@ private struct ProseText: NSViewRepresentable {
 
     func updateNSView(_ view: ProseTextView, context: Context) {
         view.askAside = context.environment.askAside
+        view.onClick = context.environment.proseClick
         context.coordinator.openDoc = openDoc
         context.coordinator.openImage = openImage
         context.coordinator.openCode = openCode

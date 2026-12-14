@@ -363,6 +363,12 @@ func heldNodes(sc screen, en *entry) []sdui.Node {
 	return out
 }
 
+func sentAt(n sdui.Node, en *entry) {
+	if !en.At.IsZero() {
+		n.Props["at"] = en.At.UTC().Format(time.RFC3339)
+	}
+}
+
 func sendingNode(sc screen) (sdui.Node, bool) {
 	en := sc.Sending
 	if en == nil || slices.ContainsFunc(sc.View.Entries, func(e *entry) bool { return e.Kind == en.Kind && e.ID == en.ID }) {
@@ -572,6 +578,7 @@ func buildEntryNode(sc screen, en *entry, sha string) (sdui.Node, bool) {
 		if en.Gate != nil {
 			n.Props["gate"] = gateMessageProp(*en.Gate)
 		}
+		sentAt(n, en)
 		n.ID = sid + "/msg/" + en.Kind + "/" + en.ID
 		return n, true
 	case entryAgent, entryThought:
@@ -602,6 +609,9 @@ func buildEntryNode(sc screen, en *entry, sha string) (sdui.Node, bool) {
 		}
 		if en.Kind == entryAgent && len(en.TaskLinks) > 0 {
 			n.Props["taskLinks"] = en.TaskLinks
+		}
+		if en.Kind == entryAgent {
+			sentAt(n, en)
 		}
 		n.ID = sid + "/msg/" + en.Kind + "/" + en.ID
 		return n, true

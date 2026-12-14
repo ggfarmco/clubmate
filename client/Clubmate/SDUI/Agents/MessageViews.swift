@@ -23,7 +23,7 @@ struct MessageNodeView: View, Equatable {
                 } else if let gate = node.gateMessage {
                     GateMessageView(message: gate)
                 } else {
-                    userMessage(text)
+                    stamped(.trailing) { userMessage(text) }
                 }
             }
             .opacity(sending ? 0.6 : 1)
@@ -35,8 +35,24 @@ struct MessageNodeView: View, Equatable {
             if let to = node.handoffTo, let id = node.id {
                 HandoffView(id: id, title: Handoff.title(to: to, text: text)) { agent(text) }
             } else {
-                agent(text)
+                stamped(.leading) { agent(text) }
             }
+        }
+    }
+
+    @ViewBuilder private func stamped(_ edge: HorizontalAlignment, @ViewBuilder _ content: () -> some View) -> some View {
+        if let id = node.id, let at = node.sentAt {
+            VStack(alignment: edge, spacing: theme.spacing.s) {
+                if MessageExpansion.shared.times.contains(id) {
+                    SentTime(id: id, at: at)
+                        .onTapGesture { MessageExpansion.shared.toggleTime(id) }
+                }
+                content()
+                    .frame(maxWidth: .infinity, alignment: Alignment(horizontal: edge, vertical: .center))
+            }
+            .environment(\.proseClick, { MessageExpansion.shared.toggleTime(id) })
+        } else {
+            content()
         }
     }
 
@@ -89,6 +105,24 @@ struct MessageNodeView: View, Equatable {
 
     private var sending: Bool {
         node.bool("sending") == true
+    }
+}
+
+private struct SentTime: View {
+    let id: String
+    let at: Date
+
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        let label = MessageTime.label(at, now: .now)
+        Text(label)
+            .testNode(id + "/time", role: "text", label: label)
+            .font(theme.uiSmall)
+            .foregroundStyle(theme.muted)
+            .lineLimit(1)
+            .help(at.formatted(date: .complete, time: .standard))
+            .transition(.opacity)
     }
 }
 
@@ -230,11 +264,18 @@ private struct HandoffView<Content: View>: View {
     static let shared = MessageExpansion()
 
     private(set) var expanded: Set<String> = []
+    private(set) var times: Set<String> = []
     private(set) var thoughts: [String: Bool] = [:]
 
     func toggle(_ id: String) {
         Motion.disclose {
             if expanded.remove(id) == nil { expanded.insert(id) }
+        }
+    }
+
+    func toggleTime(_ id: String) {
+        Motion.disclose {
+            if times.remove(id) == nil { times.insert(id) }
         }
     }
 
