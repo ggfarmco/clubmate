@@ -6,6 +6,7 @@ import (
 	"net"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -95,4 +96,75 @@ func TestTrustWithdrawalComesAfterThePostItRacesWith(t *testing.T) {
 		return len(calls) == 2
 	}, 10*time.Second)
 	assert.Equal(t, []string{"notify.post", "bus.publish"}, calls)
+}
+
+func gatesHost(t *testing.T, reads *atomic.Int32, stored func() string, block func()) *app {
+	t.Helper()
+	h := scriptedHost(t, func(method, key string) any {
+		if method != "storage.get" || key != gatesKey {
+			return nil
+		}
+		reads.Add(1)
+		id := stored()
+		if block != nil {
+			block()
+		}
+		return map[string]any{"found": true, "value": []map[string]any{{"id": id, "repo": "/r", "point": "land", "into": "any", "graph": "g"}}}
+	})
+	return &app{host: h, stateDir: t.TempDir(), registry: newRegistry()}
+}
+
+func TestGatesAreReadFromStorageOnceUntilTheyAreSaved(t *testing.T) {
+	t.Parallel()
+	var reads atomic.Int32
+	var current atomic.Value
+	current.Store("gt_1")
+	a := gatesHost(t, &reads, func() string { return current.Load().(string) }, nil)
+
+	for range 3 {
+		gates, err := a.gates(t.Context())
+		require.NoError(t, err)
+		require.Len(t, gates, 1)
+		assert.Equal(t, "gt_1", gates[0].ID)
+	}
+	assert.EqualValues(t, 1, reads.Load())
+
+	current.Store("gt_2")
+	require.NoError(t, a.saveGates(t.Context(), []gateConfig{{ID: "gt_2", Repo: "/r", Point: gatePointLand, Into: "any", Graph: "g"}}))
+	gates, err := a.gates(t.Context())
+	require.NoError(t, err)
+	assert.Equal(t, "gt_2", gates[0].ID)
+	assert.EqualValues(t, 2, reads.Load())
+
+	gates[0].ID = "mutated"
+	again, err := a.gates(t.Context())
+	require.NoError(t, err)
+	assert.Equal(t, "gt_2", again[0].ID)
+	assert.EqualValues(t, 2, reads.Load())
+}
+
+func TestGatesReadThatRacesASaveIsNotCached(t *testing.T) {
+	t.Parallel()
+	var reads atomic.Int32
+	inRead, release := make(chan struct{}), make(chan struct{})
+	a := gatesHost(t, &reads, func() string { return "gt_old" }, func() {
+		if reads.Load() == 1 {
+			close(inRead)
+			<-release
+		}
+	})
+	done := make(chan []gateConfig)
+	go func() {
+		gates, _ := a.gates(t.Context())
+		done <- gates
+	}()
+	<-inRead
+
+	a.dropGatesCache()
+	close(release)
+	<-done
+	_, err := a.gates(t.Context())
+
+	require.NoError(t, err)
+	assert.EqualValues(t, 2, reads.Load())
 }

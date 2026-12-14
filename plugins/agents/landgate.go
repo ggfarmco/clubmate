@@ -310,6 +310,12 @@ func (a *app) verdictsDir() string {
 }
 
 func (a *app) gates(ctx context.Context) ([]gateConfig, error) {
+	a.gatesCacheMu.Lock()
+	cached, token := a.gatesCache, a.gatesCacheGen
+	a.gatesCacheMu.Unlock()
+	if cached != nil {
+		return slices.Clone(*cached), nil
+	}
 	var out []gateConfig
 	gen := a.gatesGen.Load()
 	if _, err := a.host.StorageGet(ctx, gatesKey, &out); err != nil {
@@ -321,7 +327,20 @@ func (a *app) gates(ctx context.Context) ([]gateConfig, error) {
 	live := liveOf(out)
 	a.liveGates.CompareAndSwap(nil, &live)
 	a.keepReadGates(out, gen)
+	a.gatesCacheMu.Lock()
+	if a.gatesCacheGen == token {
+		kept := slices.Clone(out)
+		a.gatesCache = &kept
+	}
+	a.gatesCacheMu.Unlock()
 	return out, nil
+}
+
+func (a *app) dropGatesCache() {
+	a.gatesCacheMu.Lock()
+	a.gatesCache = nil
+	a.gatesCacheGen++
+	a.gatesCacheMu.Unlock()
 }
 
 func (a *app) saveGates(ctx context.Context, gates []gateConfig) error {
@@ -329,7 +348,9 @@ func (a *app) saveGates(ctx context.Context, gates []gateConfig) error {
 	if stamped, ok := sinceStamped(old, gates, time.Now().UTC()); ok {
 		gates = stamped
 	}
-	if err := a.host.StorageSet(ctx, gatesKey, gates); err != nil {
+	err := a.host.StorageSet(ctx, gatesKey, gates)
+	a.dropGatesCache()
+	if err != nil {
 		return err
 	}
 	logError("write the tool hooks", a.writeToolHooks(gates))

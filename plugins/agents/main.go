@@ -131,6 +131,9 @@ type app struct {
 	lastGatesSaved atomic.Bool
 	lastGatesMu    sync.Mutex
 	gatesGen       atomic.Uint64
+	gatesCacheMu   sync.Mutex
+	gatesCache     *[]gateConfig
+	gatesCacheGen  uint64
 	agentsGen      atomic.Uint64
 	agentsCache    agentsCache
 	rechecks       []time.Duration
