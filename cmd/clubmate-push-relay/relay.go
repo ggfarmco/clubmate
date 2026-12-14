@@ -177,6 +177,14 @@ func (l *limiter) allow(key string) bool {
 	return true
 }
 
+func (l *limiter) refund(key string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if b, ok := l.buckets[key]; ok {
+		b.tokens = min(l.burst, b.tokens+1)
+	}
+}
+
 func (l *limiter) ready(key string) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()

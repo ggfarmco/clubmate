@@ -128,6 +128,29 @@ func TestLidBelongsToOneHolderAtATime(t *testing.T) {
 	assert.Equal(t, "1\n0\n1\n", readFlag(t, path))
 }
 
+func TestLockHandsOverAcrossTheOldAndTheNewPath(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "flag")
+	legacy, shared := filepath.Join(dir, "tmp-a.lock"), filepath.Join(dir, "shared.lock")
+	holder := func(lock, old string) *clamshell {
+		c := fileShell(path)
+		c.guardIn = nopCloser{}
+		c.lockPath, c.oldLock = lock, old
+		return c
+	}
+	oldRelease := holder(legacy, "")
+	release := holder(shared, legacy)
+	dev := holder(shared, filepath.Join(dir, "tmp-b.lock"))
+
+	require.NoError(t, oldRelease.Hold())
+	require.ErrorIs(t, release.Hold(), errLidBusy, "the new plugin waits for an old one on the old path")
+	require.NoError(t, oldRelease.Free())
+	require.NoError(t, release.Hold())
+	require.NoError(t, oldRelease.free(0), "an old guard sees the new plugin's lock on the old path")
+	require.ErrorIs(t, dev.Hold(), errLidBusy, "a Clubmate with another temp dir sees the same lock")
+	assert.Equal(t, "1\n0\n1\n", readFlag(t, path))
+}
+
 func TestGuardWaitsForADyingHolderToLetGo(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "flag")
 	dying, err := tryLock(path + ".lock")

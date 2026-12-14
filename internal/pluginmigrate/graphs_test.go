@@ -65,3 +65,24 @@ func TestGraphsMigrationIdempotent(t *testing.T) {
 	assert.Equal(t, before, after)
 	assert.FileExists(t, filepath.Join(dirs.PluginState("agents"), "graphs", "output", "gr_1", "3.log"))
 }
+
+func TestMergeKeepsAnOldEntryThatTheNewPlaceAlreadyHas(t *testing.T) {
+	store, dirs, _ := setup(t)
+	to := filepath.Join(dirs.PluginState("agents"), "graphs")
+	require.NoError(t, os.MkdirAll(filepath.Join(to, "output"), 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(to, "trust.json"), []byte("new"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(dirs.PluginState("graphs"), "trust.json"), []byte("old"), 0o600))
+
+	require.NoError(t, pluginmigrate.Graphs(t.Context(), store, dirs))
+
+	kept, err := os.ReadFile(filepath.Join(to, "trust.json"))
+	require.NoError(t, err)
+	assert.Equal(t, "new", string(kept))
+	lost, err := os.ReadFile(filepath.Join(to, "trust.json.graphs-old"))
+	require.NoError(t, err)
+	assert.Equal(t, "old", string(lost))
+	assert.FileExists(t, filepath.Join(to, "output", "gr_1", "3.log"))
+	_, found, err := store.Get(t.Context(), "agents", "graph/run/w/gr_1")
+	require.NoError(t, err)
+	assert.True(t, found)
+}

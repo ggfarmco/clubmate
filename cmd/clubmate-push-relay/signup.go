@@ -20,7 +20,7 @@ const (
 	newKeysBucket  = "new"
 	newKeysPerHour = 50.0
 	newKeysBurst   = 300
-	maxSignupWait  = 24 * time.Hour
+	maxLimiterWait = 24 * time.Hour
 )
 
 var (
@@ -129,6 +129,7 @@ func (r *relay) postMac(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	name := macName(pub)
+	tookSlot := false
 	token, fresh, pruned, err := r.tokens.signup(pub, now, func(fresh bool, self int) error {
 		if !fresh {
 			return r.devices.ensure(name)
@@ -139,8 +140,12 @@ func (r *relay) postMac(w http.ResponseWriter, req *http.Request) {
 		if !r.signup.newKeys.allow(newKeysBucket) {
 			return &signupRefusal{status: http.StatusTooManyRequests, err: errTooManySignup, retry: r.signup.newKeys.wait(newKeysBucket)}
 		}
+		tookSlot = true
 		return r.devices.set(name, nil)
 	})
+	if err != nil && token == "" && tookSlot {
+		r.signup.newKeys.refund(newKeysBucket)
+	}
 	r.dropBindings(pruned)
 	if ref, ok := errors.AsType[*signupRefusal](err); ok {
 		refuse(ref.status, ref.err, ref.retry)
@@ -197,7 +202,7 @@ func (l *limiter) wait(key string) time.Duration {
 		return 0
 	}
 	if l.rate <= 0 {
-		return maxSignupWait
+		return maxLimiterWait
 	}
-	return min(maxSignupWait, time.Duration((1-b.tokens)/l.rate*float64(time.Second)))
+	return min(maxLimiterWait, time.Duration((1-b.tokens)/l.rate*float64(time.Second)))
 }
