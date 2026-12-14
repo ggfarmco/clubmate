@@ -84,7 +84,7 @@ func turnDone(t *testing.T, a *app, session string, turn int) {
 func prompts(t *testing.T, core *fakeCore, session string) []string {
 	t.Helper()
 	var out []string
-	for _, c := range core.calls {
+	for _, c := range core.snapshot() {
 		if c.ID != "agents.prompt" {
 			continue
 		}
@@ -311,7 +311,7 @@ func approve(t *testing.T, a *app, r *Run, node, decision string) error {
 
 func called(core *fakeCore, id string) []json.RawMessage {
 	var out []json.RawMessage
-	for _, c := range core.calls {
+	for _, c := range core.snapshot() {
 		if c.ID == id {
 			out = append(out, c.Args)
 		}
@@ -381,7 +381,7 @@ func TestCommandStepRunsAsCaller(t *testing.T) {
 	a.runs[r.ID].Spec.node("tests").Args = json.RawMessage(`{"message":"{{run}}"}`)
 	turnDone(t, a, "agt_1", 1)
 	var got []automation.CommandRequest
-	for _, c := range core.calls {
+	for _, c := range core.snapshot() {
 		if c.ID == "notify.post" {
 			got = append(got, c)
 		}
@@ -563,7 +563,7 @@ func TestStepSec_C7_CommandStepIsAnAgentCall(t *testing.T) {
 	a.runs[r.ID].Spec.node("tests").Args = json.RawMessage(`{"graph":"gate"}`)
 	turnDone(t, a, r.node("coder").Session, 1)
 	var got []automation.CommandRequest
-	for _, c := range core.calls {
+	for _, c := range core.snapshot() {
 		if c.ID == "agents.graph-trust" {
 			got = append(got, c)
 		}
