@@ -24,6 +24,12 @@ public struct ToolActionsSummary: Sendable, Equatable {
     private static let order: [ToolKind] = [.read, .search, .fetch, .execute, .edit, .delete, .move, .think, .agent, .switchMode, .other]
 
     public init(_ cards: [SDUINode]) {
+        running = cards.last { $0.toolStatus.isOpen }.map { ToolLineTitle($0).text }
+        if let summary = cards.first?.props["groupSummary"], summary["count"]?.numberValue == Double(cards.count), let text = summary["text"]?.stringValue {
+            self.text = text
+            failed = summary["failed"]?.numberValue.map { Int($0) } ?? 0
+            return
+        }
         var counts: [ToolKind: Int] = [:]
         for card in cards {
             counts[card.toolKind, default: 0] += 1
@@ -32,7 +38,6 @@ public struct ToolActionsSummary: Sendable, Equatable {
             .sorted { $0.value != $1.value ? $0.value > $1.value : Self.rank($0.key) < Self.rank($1.key) }
             .map { Self.phrase($0.key, $0.value) }
         text = "\(Self.plural(cards.count, "action", "actions")): " + parts.joined(separator: ", ")
-        running = cards.last { $0.toolStatus.isOpen }.map { ToolLineTitle($0).text }
         failed = cards.filter { $0.toolStatus == .failed && $0.toolStatusWord == nil }.count
     }
 
@@ -167,7 +172,7 @@ extension SDUINode {
             if run.count == 1 {
                 items.append(.action(run[0]))
             } else if let first = run.first {
-                let id = first.id + "/actions"
+                let id = first.node.string("group") ?? first.id + "/actions"
                 let open = tools?.isExpanded(group: run.map(\.id)) == true
                 items.append(.actions(id: id, cards: run, open: open))
                 if open { items += run.indices.map { .member(run[$0], group: id, last: $0 == run.count - 1) } }
@@ -175,17 +180,21 @@ extension SDUINode {
             run = []
         }
         for child in identifiedChildren {
-            if child.node.type == "toolCard", child.node.bool("standalone") == true {
+            guard child.node.type == "toolCard" else {
+                flush()
+                items.append(.node(child))
+                continue
+            }
+            if let group = child.node.string("group") {
+                if run.first?.node.string("group") != group { flush() }
+                run.append(child)
+            } else if child.node.bool("standalone") == true {
                 flush()
                 items.append(.action(child))
-                continue
-            }
-            if child.node.type == "toolCard" {
+            } else {
+                if run.first?.node.string("group") != nil { flush() }
                 run.append(child)
-                continue
             }
-            flush()
-            items.append(.node(child))
         }
         flush()
         return items

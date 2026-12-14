@@ -158,6 +158,28 @@ func TestDeltaSinceACursorCoversEveryChangedEntry(t *testing.T) {
 			want: []string{"tool/sub1"},
 		},
 		{
+			name: "a call that becomes a subagent moves the next call out of its group",
+			lines: []string{seqPrompt,
+				`{"turn":1,"seq":2,"kind":"session/update","payload":{"sessionUpdate":"tool_call","toolCallId":"t1","kind":"read","title":"Read","status":"completed"}}`,
+				`{"turn":1,"seq":3,"kind":"session/update","payload":{"sessionUpdate":"tool_call","toolCallId":"t2","kind":"other","title":"Task","status":"completed"}}`,
+				`{"turn":1,"seq":4,"kind":"session/update","payload":{"sessionUpdate":"tool_call","toolCallId":"t3","kind":"read","title":"Read","status":"completed"}}`,
+			},
+			change: func(t *testing.T, s *session, _ string) (*session, func(transcriptView) cursor) {
+				s.update(json.RawMessage(`{"update":{"sessionUpdate":"tool_call_update","toolCallId":"t2","kind":"agent"}}`))
+				return s, nil
+			},
+			want: []string{"tool/t2", "tool/t3"},
+		},
+		{
+			name:  "a group moved before a restart is sent after it",
+			lines: []string{seqPrompt, seqToolOpen, `{"turn":1,"seq":3,"kind":"session/update","payload":{"sessionUpdate":"tool_call","toolCallId":"t2","kind":"read","title":"Read","status":"completed"}}`, `{"turn":1,"seq":4,"kind":"session/update","payload":{"sessionUpdate":"agent_message_chunk","messageId":"m1","content":{"type":"text","text":"ok"}}}`},
+			change: func(t *testing.T, s *session, path string) (*session, func(transcriptView) cursor) {
+				s.update(json.RawMessage(`{"update":{"sessionUpdate":"tool_call_update","toolCallId":"t1","kind":"agent","status":"completed"}}`))
+				return restarted(t, s, path), func(v transcriptView) cursor { return foreign(t, v) }
+			},
+			want: []string{"tool/t1", "tool/t2"},
+		},
+		{
 			name:  "task titles arriving after a restart reach a cached copy",
 			lines: []string{seqPrompt, `{"turn":1,"seq":2,"kind":"session/update","payload":{"sessionUpdate":"agent_message_chunk","messageId":"m1","content":{"type":"text","text":"Filed #12."}}}`, `{"turn":1,"seq":3,"kind":"turn_end","payload":{}}`},
 			prepare: func(s *session) {

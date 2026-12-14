@@ -742,6 +742,11 @@ func (a *app) transcriptCommand(ctx context.Context, cmd pluginsdk.CommandRun, a
 	if cmd.Agent || args.Compact {
 		dropImageData(v.Entries)
 	}
+	if cmd.Agent {
+		for _, en := range v.Entries {
+			en.ToolGroup = ""
+		}
+	}
 	if args.Compact {
 		compactTools(v.Entries)
 		v.Commands = nil

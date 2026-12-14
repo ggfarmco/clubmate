@@ -50,7 +50,11 @@ struct TranscriptNode: View {
             run = []
         }
         for child in node.identifiedChildren {
-            if Self.folds(child.node) {
+            if child.node.type == "toolCard", let group = child.node.string("group") {
+                if run.first?.node.string("group") != group { close() }
+                run.append(child)
+            } else if Self.folds(child.node) {
+                if run.first?.node.string("group") != nil { close() }
                 run.append(child)
             } else {
                 close()

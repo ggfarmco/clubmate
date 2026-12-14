@@ -201,7 +201,8 @@ type entry struct {
 	Overflow []int      `json:"overflow,omitempty"`
 	Later    bool       `json:"later,omitempty"`
 
-	Summary *toolSummary `json:"toolSummary,omitempty"`
+	Summary   *toolSummary `json:"toolSummary,omitempty"`
+	ToolGroup string       `json:"toolGroup,omitempty"`
 
 	asked    *cardAsk
 	node     *nodeCache
@@ -213,6 +214,7 @@ type entry struct {
 	marked   string
 	numbers  []int
 	taskIDs  []int
+	group    string
 }
 
 type voicePrompt struct {
@@ -345,6 +347,7 @@ func (s *session) viewSince(fromTurn int, since *cursor, always func(*entry) boo
 	numbers := openNumbers(s.opens)
 	opened := openThoughts(s.entries, s.runningTurnLocked())
 	handoffs := s.handoffsLocked()
+	groups := s.toolGroupsLocked()
 	for _, en := range s.entries {
 		if since == nil && en.Turn < fromTurn {
 			continue
@@ -373,6 +376,9 @@ func (s *session) viewSince(fromTurn int, since *cursor, always func(*entry) boo
 		if m := s.askedMarkLocked(en); !sameAsked(m, en.AskedDoc) {
 			en.AskedDoc, en.node, derived = m, nil, true
 		}
+		if g := groups[en]; g != en.group {
+			en.group, derived = g, true
+		}
 		if en.node == nil {
 			en.node = new(nodeCache)
 		}
@@ -380,6 +386,7 @@ func (s *session) viewSince(fromTurn int, since *cursor, always func(*entry) boo
 		c.sub = nil
 		c.Text = cmp.Or(en.marked, en.Text)
 		c.Items = withNumbers(en.Items, en.numbers)
+		c.ToolGroup = en.group
 		if en.sub != nil {
 			c.HeldCalls = heldInside(en.sub)
 		}
@@ -424,6 +431,7 @@ func (s *session) stampDerivableLocked() {
 			en.seq = high
 		}
 	}
+	s.stampGroupsLocked()
 }
 
 func derivable(en *entry, opened map[int]bool) bool {
