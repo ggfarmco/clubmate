@@ -5,9 +5,12 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"clubmate/internal/testutil"
 )
 
 func TestBacklogStartPopoverAndDrop(t *testing.T) {
@@ -82,6 +85,21 @@ func TestBacklogNewTaskFromPlusAndCmdN(t *testing.T) {
 	in.eventually("e edits the description", func() bool { return in.snapshot().main().has("description") })
 	in.key("cmd+n")
 	in.eventually("cmd+n opens the field again", func() bool { return keyFocus() == "title" })
+}
+
+func TestBacklogNewTaskTextStaysInBacklogWhenTheSectionSwitches(t *testing.T) {
+	in := start(t, "macui-bswitch", "")
+	in.focusPlugin("backlog", "backlog.sidebar")
+	in.pointer("click", "newTask")
+	in.eventually("+ opens the New task field with the cursor in it", func() bool {
+		w := in.snapshot().key()
+		return w != nil && w.Focus == "title"
+	})
+	in.key("t", "w", "o")
+
+	in.focusPlugin("wiki", "wiki.sidebar")
+
+	testutil.Never(t, func() bool { return in.snapshot().main().node("banner") != nil }, testutil.Timeout(2*time.Second))
 }
 
 func TestBacklogWheelOverDescriptionScrollsTheTask(t *testing.T) {

@@ -95,6 +95,7 @@ struct SidebarPane: View {
             VStack(spacing: 0) {
                 SidebarHeader(title: title, lights: lights, side: side, hide: hide)
                 SlotPane(store: store, slot: slot, hold: hold, sent: sent)
+                    .id(slot)
                     .environment(\.sidebarSlot, slot)
                     .environment(\.sidebarRowPicked, SidebarRowPick(store: store, plugin: plugin))
                     .environment(\.sidebarTerminals, app.sessions.existing(store.workspaceID).map { SidebarTerminals(store: store, session: $0) })
