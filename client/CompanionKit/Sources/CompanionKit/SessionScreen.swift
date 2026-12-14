@@ -117,6 +117,11 @@ public struct ToolGroup: Sendable, Equatable {
         calls.count == 1 ? calls[0].displayTitle : "\(calls.count) actions"
     }
 
+    func joins(_ call: ToolCall) -> Bool {
+        if let group = call.group { return calls.last?.group == group }
+        return call.kind != .agent && !calls.contains { $0.kind == .agent }
+    }
+
     public var detail: String {
         calls.map { $0.displayTitle.prefix(1).lowercased() + $0.displayTitle.dropFirst() }.joined(separator: " · ")
     }
@@ -225,7 +230,7 @@ public struct SessionScreen: Sendable, Equatable {
                 rows.append(.held(id: entry.id, call))
                 rows += (under[entry.entryID] ?? []).map(TranscriptRow.entry)
             case .tool(let call):
-                if call.kind != .agent, case .tools(let id, let group) = rows.last, !group.calls.contains(where: { $0.kind == .agent }) {
+                if case .tools(let id, let group) = rows.last, group.joins(call) {
                     rows[rows.count - 1] = .tools(id: id, ToolGroup(calls: group.calls + [call]))
                 } else {
                     rows.append(.tools(id: entry.id, ToolGroup(calls: [call])))

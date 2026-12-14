@@ -1140,6 +1140,8 @@
       "props": [
         "actions",
         "body",
+        "group",
+        "groupSummary",
         "kind",
         "slotHeld",
         "slotWait",

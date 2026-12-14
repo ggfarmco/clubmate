@@ -186,6 +186,7 @@ func transcript(sc screen) sdui.Node {
 		}
 	}
 	slices.Reverse(nodes)
+	nodes = groupToolCards(nodes)
 	hidden := 0
 	for _, r := range rows {
 		if r.at < from {

@@ -162,7 +162,8 @@
         "title": "Read cart.go",
         "toolCallId": "read1"
       },
-      "at": "2026-10-30T09:41:00Z"
+      "at": "2026-10-30T09:41:00Z",
+      "toolGroup": "read1"
     },
     {
       "kind": "tool",
@@ -188,7 +189,8 @@
         "title": "Edit `/Users/me/src/shop/cart.go`",
         "toolCallId": "edit1"
       },
-      "at": "2026-10-30T09:41:00Z"
+      "at": "2026-10-30T09:41:00Z",
+      "toolGroup": "read1"
     },
     {
       "kind": "tool",
@@ -208,7 +210,8 @@
         "toolCallId": "write1"
       },
       "at": "2026-10-30T09:41:00Z",
-      "doc": "/Users/me/src/shop/docs/checkout-retries.md"
+      "doc": "/Users/me/src/shop/docs/checkout-retries.md",
+      "toolGroup": "read1"
     },
     {
       "kind": "tool",
@@ -234,7 +237,8 @@
         "toolCallId": "sub-1"
       },
       "stoppable": true,
-      "at": "2026-10-30T09:41:00Z"
+      "at": "2026-10-30T09:41:00Z",
+      "toolGroup": "sub-1"
     },
     {
       "kind": "compaction",

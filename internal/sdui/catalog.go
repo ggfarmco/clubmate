@@ -332,6 +332,7 @@ var (
 			props: map[string]propCheck{
 				"kind": oneOf(toolKinds), "title": isString, "status": oneOf(toolStatuses), "body": toolBodyCheck,
 				"truncated": isBool, "standalone": isBool, "statusWord": isString, "statusIcon": isString, "statusLine": isString, "slotWait": isString,
+				"group": isString, "groupSummary": objectCheck([]string{"count", "text"}, map[string]propCheck{"count": countNumber, "text": isString, "failed": countNumber}),
 				"slotHeld": objectCheck([]string{"title"}, map[string]propCheck{"title": isString, "session": isString, "rest": isString}), "actions": listOf(cardActionCheck),
 			},
 			children:    noChildren,

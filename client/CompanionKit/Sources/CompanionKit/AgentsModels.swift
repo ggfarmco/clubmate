@@ -488,7 +488,7 @@ public struct TranscriptEntry: Decodable, Sendable, Equatable, Identifiable {
     let raw: JSONValue
 
     enum CodingKeys: String, CodingKey {
-        case kind, id, turn, at, answeredAt, text, content, tool, plan, toolCall, options, outcome, notice, afk, from, compaction, elicitation, response, completed, stoppable, doc, hidden, docLinks, docCards, images, imageLinks, taskLinks, open, handoff, card, voice, items, overflow, later, toolSummary, gate, heldCalls, gateMessage, quiz, step, questionDocs, askDoc, askedDoc, offer
+        case kind, id, turn, at, answeredAt, text, content, tool, plan, toolCall, options, outcome, notice, afk, from, compaction, elicitation, response, completed, stoppable, doc, hidden, docLinks, docCards, images, imageLinks, taskLinks, open, handoff, card, voice, items, overflow, later, toolSummary, gate, heldCalls, gateMessage, quiz, step, questionDocs, askDoc, askedDoc, offer, toolGroup
     }
 
     static let outgoingPrefix = "outgoing/"
@@ -571,7 +571,7 @@ public struct TranscriptEntry: Decodable, Sendable, Equatable, Identifiable {
         case .thought:
             content = .thought(text)
         case .tool:
-            content = .tool(ToolCall(id: entryID, fields: (try? c.decodeIfPresent(JSONValue.self, forKey: .tool)) ?? .null, stoppable: (try? c.decodeIfPresent(Bool.self, forKey: .stoppable)) ?? false, at: at, doc: try? c.decodeIfPresent(String.self, forKey: .doc), hidden: (try? c.decodeIfPresent(Bool.self, forKey: .hidden)) ?? false, summary: try? c.decodeIfPresent(ToolSummary.self, forKey: .toolSummary), gate: try? c.decodeIfPresent(CallBlock.self, forKey: .gate), held: ((try? c.decodeIfPresent([TranscriptEntry].self, forKey: .heldCalls)) ?? []).compactMap(\.toolCall)))
+            content = .tool(ToolCall(id: entryID, fields: (try? c.decodeIfPresent(JSONValue.self, forKey: .tool)) ?? .null, stoppable: (try? c.decodeIfPresent(Bool.self, forKey: .stoppable)) ?? false, at: at, doc: try? c.decodeIfPresent(String.self, forKey: .doc), hidden: (try? c.decodeIfPresent(Bool.self, forKey: .hidden)) ?? false, summary: try? c.decodeIfPresent(ToolSummary.self, forKey: .toolSummary), gate: try? c.decodeIfPresent(CallBlock.self, forKey: .gate), held: ((try? c.decodeIfPresent([TranscriptEntry].self, forKey: .heldCalls)) ?? []).compactMap(\.toolCall), group: try? c.decodeIfPresent(String.self, forKey: .toolGroup)))
         case .plan:
             let plan = (try? c.decodeIfPresent(JSONValue.self, forKey: .plan)) ?? .null
             content = .plan((plan["entries"]?.arrayValue ?? []).map(PlanItem.init))
@@ -674,9 +674,11 @@ public struct ToolCall: Sendable, Equatable {
     public let summary: ToolSummary?
     public let gate: CallBlock?
     public let held: [ToolCall]
+    public let group: String?
 
-    public init(id: String, fields: JSONValue, stoppable: Bool = false, at: Date? = nil, doc: String? = nil, hidden: Bool = false, summary: ToolSummary? = nil, gate: CallBlock? = nil, held: [ToolCall] = []) {
+    public init(id: String, fields: JSONValue, stoppable: Bool = false, at: Date? = nil, doc: String? = nil, hidden: Bool = false, summary: ToolSummary? = nil, gate: CallBlock? = nil, held: [ToolCall] = [], group: String? = nil) {
         self.id = id
+        self.group = group
         self.gate = gate
         self.held = held
         self.stoppable = stoppable

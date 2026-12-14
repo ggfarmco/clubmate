@@ -70,3 +70,17 @@ final class SessionScreenTests: XCTestCase {
         XCTAssertEqual(request.subject, "a\nb\nc\nd\ne")
     }
 }
+
+final class ToolGroupTests: XCTestCase {
+    func testThePluginsToolGroupWinsOverTheLocalRule() throws {
+        let json = #"""
+        [{"kind":"tool","id":"t1","turn":1,"tool":{"kind":"read","title":"Read a.go","status":"completed"},"toolGroup":"t1"},
+         {"kind":"tool","id":"t2","turn":1,"tool":{"kind":"read","title":"Read b.go","status":"completed"},"toolGroup":"t2"},
+         {"kind":"tool","id":"t3","turn":1,"tool":{"kind":"agent","title":"Explore","status":"completed"},"toolGroup":"t2"}]
+        """#
+        let entries = try JSONDecoder.clubmate.decode([TranscriptEntry].self, from: Data(json.utf8))
+        let rows = SessionScreen(entries: entries, session: nil).rows
+
+        XCTAssertEqual(rows.map { if case .tools(let id, let group) = $0 { "\(id) \(group.calls.map(\.id))" } else { "" } }, [#"tool/t1 ["t1"]"#, #"tool/t2 ["t2", "t3"]"#])
+    }
+}
