@@ -27,6 +27,7 @@ const (
 
 var (
 	checkedPrefixes = []string{agentSessionPrefix, "gt_", "gr_"}
+	unseenKinds     = []string{"done", stuckKind}
 	resolvedKinds   = map[string][]string{
 		requestPermission: {"permission"},
 		"elicitation":     {"question", "needs-input"},
@@ -139,11 +140,19 @@ func (l *quietLog) load(ctx context.Context) {
 }
 
 func keeps(n notifyPayload) bool {
-	return n.ID != "" && slices.Contains(needsInputKinds, n.Kind) && slices.ContainsFunc(checkedPrefixes, func(p string) bool { return strings.HasPrefix(n.Session, p) })
+	return checked(n) && slices.Contains(needsInputKinds, n.Kind)
+}
+
+func keepsUnseen(n notifyPayload) bool {
+	return checked(n) && slices.Contains(unseenKinds, n.Kind)
+}
+
+func checked(n notifyPayload) bool {
+	return n.ID != "" && slices.ContainsFunc(checkedPrefixes, func(p string) bool { return strings.HasPrefix(n.Session, p) })
 }
 
 func (l *quietLog) hold(ctx context.Context, n notifyPayload, nudged bool) {
-	if keeps(n) {
+	if keeps(n) || keepsUnseen(n) {
 		l.save(ctx, quietEntry{Notification: n, At: l.now(), Nudged: nudged})
 	}
 }
@@ -287,6 +296,10 @@ func (s *server) escalate(ctx context.Context, enabled bool) {
 	}
 	for _, e := range newest {
 		n := e.Notification
+		if keepsUnseen(n) {
+			s.releaseUnseen(ctx, enabled, present, e)
+			continue
+		}
 		if e.Next.After(s.now()) || present && (e.Nudged || s.now().Sub(e.At) < nudgeAfter) {
 			continue
 		}
@@ -314,6 +327,23 @@ func (s *server) escalate(ctx context.Context, enabled bool) {
 		} else {
 			s.quiet.failed(ctx, e)
 		}
+	}
+}
+
+func (s *server) releaseUnseen(ctx context.Context, enabled, present bool, e quietEntry) {
+	n := e.Notification
+	if present || e.Next.After(s.now()) {
+		return
+	}
+	if s.presence.inputSince(e.At) || s.hub.openedSince(e.At) || s.now().Sub(e.At) > pushMaxAge || s.held(ctx, n.Workspace, enabled, n) != "" {
+		s.quiet.drop(ctx, n.ID)
+		return
+	}
+	devices, err := s.sendAlert(ctx, n.Workspace, n, false, false)
+	if err == nil && slices.ContainsFunc(devices, func(d devicePush) bool { return d.Outcome == strconv.Itoa(http.StatusOK) }) {
+		s.quiet.drop(ctx, n.ID)
+	} else {
+		s.quiet.failed(ctx, e)
 	}
 }
 

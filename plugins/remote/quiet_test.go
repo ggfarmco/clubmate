@@ -191,3 +191,56 @@ func TestHeldQuestionNudgesQuietAtTenMinutesAndRingsOnceAway(t *testing.T) {
 	assert.Equal(t, alertSound, apsOf(t, relay.requests()[1])["sound"])
 	assert.Empty(t, f.srv.quiet.pending(t.Context()))
 }
+
+type testPresence struct {
+	here  bool
+	input time.Time
+}
+
+func (p *testPresence) atMac() bool {
+	return p.here
+}
+
+func (p *testPresence) inputSince(t time.Time) bool {
+	return p.input.After(t)
+}
+
+func TestUnseenDoneGoesWithSoundOnceAwayAndSeenOnesAreDropped(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		seen   func(f *fixture, p *testPresence)
+		pushes int
+	}{
+		{"unseen", func(*fixture, *testPresence) {}, 1},
+		{"touched the Mac after it", func(f *fixture, p *testPresence) { p.input = f.clock.Now() }, 0},
+		{"opened the Companion after it", func(f *fixture, _ *testPresence) {
+			st, _ := f.srv.hub.open("ipad", "tailnet", false, func() bool { return true })
+			f.srv.hub.close(st)
+		}, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFixture(t)
+			relay := f.withRelay(t)
+			f.setPushToken(t, f.pairNamed(t, "phone"), "aa01", apns.EnvProduction)
+			p := &testPresence{here: true, input: f.clock.Now()}
+			f.srv.presence = p
+			f.clock.advance(time.Second)
+			res := f.pushNotification(t, `{"id":"ntf_1","session":"agt_1","message":"m","kind":"done"}`)
+			assert.Equal(t, summaryHere, res.Summary)
+
+			f.clock.advance(time.Minute)
+			tc.seen(f, p)
+			f.srv.escalate(t.Context(), true)
+			assert.Empty(t, relay.requests(), "nothing while you are here")
+			p.here = false
+			f.clock.advance(streamGrace)
+			f.srv.escalate(t.Context(), true)
+
+			require.Len(t, relay.requests(), tc.pushes)
+			if tc.pushes > 0 {
+				assert.Equal(t, alertSound, apsOf(t, relay.requests()[0])["sound"])
+			}
+			assert.Empty(t, f.srv.quiet.pending(t.Context()))
+		})
+	}
+}
