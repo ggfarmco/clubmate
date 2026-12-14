@@ -286,6 +286,23 @@ final class CompanionUITests: XCTestCase {
         }
     }
 
+    func testTapOnAMessageShowsWhenItWasSentAndASecondTapHidesIt() {
+        let app = launch(open: "agents/agt_0000000000000001")
+        let texts = app.staticTexts.matching(NSPredicate(format: "label == %@", "Refactor the cart total into its own function"))
+        XCTAssertTrue(app.textViews["composer"].waitForExistence(timeout: 10))
+        XCTAssertTrue(texts.firstMatch.waitForExistence(timeout: 10))
+        let prompt = texts.allElementsBoundByIndex.last
+        let time = app.staticTexts["sentTime"]
+        XCTAssertFalse(time.exists)
+        for _ in 0..<2 {
+            prompt?.tap()
+            XCTAssertTrue(time.waitForExistence(timeout: 5))
+            XCTAssertLessThan(time.frame.maxY, prompt?.frame.maxY ?? 0)
+            prompt?.tap()
+            XCTAssertTrue(wait(for: time, "exists == false"))
+        }
+    }
+
     func testOpeningASessionFromTheListLeavesOnlyTheComposerMic() {
         let app = launch(open: "agents")
         let row = app.staticTexts["Explain the checkout flow"]

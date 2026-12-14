@@ -379,6 +379,7 @@ enum AsideKey {
 extension EnvironmentValues {
     @Entry var asideQuote: AsideQuote?
     @Entry var askAside: ((String?) -> Void)?
+    @Entry var proseClick: (() -> Void)?
 }
 
 enum CopyKey {

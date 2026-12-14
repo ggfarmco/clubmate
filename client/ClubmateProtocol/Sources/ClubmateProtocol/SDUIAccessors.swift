@@ -999,6 +999,10 @@ extension SDUINode {
         DocCard.list(props["docCards"])
     }
 
+    public var sentAt: Date? {
+        MessageTime.parse(string("at"))
+    }
+
     public var images: [ImageRef] {
         ImageRef.list(props["images"])
     }

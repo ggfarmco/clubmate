@@ -148,14 +148,16 @@ struct MessageNode: View {
                 if let gate {
                     GateMessageBubble(message: gate)
                 } else {
-                    UserBubble(text: text, fromAgent: node.string("from")?.isEmpty == false, images: [], files: attachments, key: node.id)
+                    SentTimeStamp(at: node.sentAt, key: node.id, edge: .trailing) {
+                        UserBubble(text: text, fromAgent: node.string("from")?.isEmpty == false, images: [], files: attachments, key: node.id)
+                    }
                 }
             case .thought: ThoughtView(key: node.id, text: text, title: thought, open: node.bool("open") == true)
             case .agent:
                 if let to = node.props["handoff"]?.objectValue.map({ $0["to"]?.stringValue ?? "" }), let id = node.id {
                     HandoffRow(key: id, title: Handoff.title(to: to, text: text)) { agent(text) }
                 } else {
-                    agent(text)
+                    SentTimeStamp(at: node.sentAt, key: node.id, edge: .leading) { agent(text) }
                 }
             }
         }

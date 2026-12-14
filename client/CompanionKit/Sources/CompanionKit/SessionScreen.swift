@@ -149,7 +149,7 @@ public struct ToolGroup: Sendable, Equatable {
 
 public enum TranscriptRow: Sendable, Equatable, Identifiable {
     case entry(TranscriptEntry)
-    case agent(id: String, text: String, blocks: [MarkdownBlock], docLinks: [String: String], docCards: [DocCard], images: [ImageRef], imageLinks: [String: String], taskLinks: [String: String])
+    case agent(id: String, text: String, blocks: [MarkdownBlock], docLinks: [String: String], docCards: [DocCard], images: [ImageRef], imageLinks: [String: String], taskLinks: [String: String], at: Date?)
     case tools(id: String, ToolGroup)
     case held(id: String, ToolCall)
     case thought(id: String, text: String, title: String, open: Bool)
@@ -161,7 +161,7 @@ public enum TranscriptRow: Sendable, Equatable, Identifiable {
     public var id: String {
         switch self {
         case .entry(let entry): entry.id
-        case .agent(let id, _, _, _, _, _, _, _), .tools(let id, _), .held(let id, _), .thought(let id, _, _, _), .openClosed(let id, _), .handoff(let id, _, _): id
+        case .agent(let id, _, _, _, _, _, _, _, _), .tools(let id, _), .held(let id, _), .thought(let id, _, _, _), .openClosed(let id, _), .handoff(let id, _, _): id
         case .answered(let request): "permission/" + request.id
         case .asked(let question): "elicitation/" + question.id
         }
@@ -218,7 +218,7 @@ public struct SessionScreen: Sendable, Equatable {
                     blocks.removeLast()
                 }
                 if !blocks.isEmpty || !entry.images.isEmpty {
-                    let agent = TranscriptRow.agent(id: entry.id, text: text, blocks: blocks, docLinks: entry.docLinks, docCards: entry.docCards, images: entry.images, imageLinks: entry.imageLinks, taskLinks: entry.taskLinks)
+                    let agent = TranscriptRow.agent(id: entry.id, text: text, blocks: blocks, docLinks: entry.docLinks, docCards: entry.docCards, images: entry.images, imageLinks: entry.imageLinks, taskLinks: entry.taskLinks, at: entry.at)
                     rows.append(entry.handoff.map { .handoff(id: entry.id, title: Handoff.title(to: $0, text: text), agent: agent) } ?? agent)
                 }
             case .thought(let text):
