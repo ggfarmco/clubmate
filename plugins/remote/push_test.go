@@ -25,6 +25,7 @@ type fakeRelay struct {
 	reply   string
 	devices int
 	refuse  int
+	hang    chan struct{}
 
 	mu         sync.Mutex
 	reqs       []relayCall
@@ -180,6 +181,22 @@ func TestRelayErrorKeepsTokensAndGoesOn(t *testing.T) {
 	}
 }
 
+func TestHangingRelayAnswersWithinTheBudgetAsAnOkRun(t *testing.T) {
+	f := newFixture(t)
+	relay := f.withRelay(t)
+	relay.hang = make(chan struct{})
+	t.Cleanup(func() { close(relay.hang) })
+	f.srv.pushBudget = 50 * time.Millisecond
+	f.setPushToken(t, f.pairNamed(t, "phone-a"), "aa01", apns.EnvProduction)
+	f.setPushToken(t, f.pairNamed(t, "phone-b"), "bb02", apns.EnvProduction)
+
+	res := f.pushNotification(t, `{"id":"ntf_1","message":"m","kind":"done"}`)
+
+	assert.Equal(t, "phone-a relay unreachable · phone-b relay unreachable", res.Summary)
+	require.Len(t, f.notifyPosts(), 1)
+	assert.Contains(t, f.notifyPosts()[0].args, relayAlertTitle)
+}
+
 func TestSetPushRelay(t *testing.T) {
 	f := newFixture(t)
 	f.kv.data["apnsKey"] = []byte(`"old"`)
@@ -261,6 +278,13 @@ func (r *fakeRelay) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	refuse := r.refuse > 0
 	r.refuse = max(0, r.refuse-1)
 	r.mu.Unlock()
+	if r.hang != nil {
+		select {
+		case <-r.hang:
+		case <-req.Context().Done():
+		}
+		return
+	}
 	if refuse {
 		http.Error(w, "device token not registered for this Mac", http.StatusForbidden)
 		return

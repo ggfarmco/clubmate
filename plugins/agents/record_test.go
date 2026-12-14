@@ -113,3 +113,23 @@ func (m memStore) StorageDelete(_ context.Context, key string) error {
 	delete(m, key)
 	return nil
 }
+
+func TestSilentDoneOnlyForLandReviewsAndCronOrTriggerRunsWithNoOpenItems(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name string
+		rec  record
+		kind string
+		want bool
+	}{
+		{"user session", record{}, notifyDone, false},
+		{"land review", record{GateFor: &gateFor{}}, notifyDone, true},
+		{"cron run", record{CronJob: "cj"}, notifyDone, true},
+		{"trigger run", record{Trigger: "tr"}, notifyDone, true},
+		{"cron run with open items", record{CronJob: "cj", OpenCount: 2}, notifyDone, false},
+		{"cron run stuck", record{CronJob: "cj"}, notifyStuck, false},
+		{"land review asks", record{GateFor: &gateFor{}}, notifyAsks, false},
+	} {
+		assert.Equal(t, tc.want, tc.rec.silentDone(tc.kind), tc.name)
+	}
+}

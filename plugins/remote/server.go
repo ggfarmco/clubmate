@@ -63,6 +63,7 @@ type server struct {
 	quiet     *quietLog
 
 	relayAlert relayAlert
+	pushBudget time.Duration
 
 	uiMu     sync.Mutex
 	sections map[string][]string

@@ -326,10 +326,14 @@ func (a *app) notifyEnd(s *session, t agentsapi.Turn) {
 	if _, reminded := a.reminders.at(rec.Workspace, rec.ID); reminded && kind != notifyStuck {
 		return
 	}
-	if rec.ParentSession != "" && !rec.isAside() || rec.isAside() && kind != notifyAsks || rec.restricted() || rec.Run != nil && kind != notifyAsks || kind == notifyDone && a.activeBelow(rec.Workspace, rec.ID) {
+	if rec.ParentSession != "" && !rec.isAside() || rec.isAside() && kind != notifyAsks || rec.restricted() || rec.Run != nil && kind != notifyAsks || rec.silentDone(kind) || kind == notifyDone && a.activeBelow(rec.Workspace, rec.ID) {
 		return
 	}
 	a.notes.ended(ending{workspace: rec.Workspace, session: rec.ID, title: rec.Title, kind: kind, policy: a.effectiveNotify(rec), open: rec.OpenCount, quiet: kind == notifyDone && (rec.OpenCount > 0 || s.askedInTurn())})
+}
+
+func (r record) silentDone(kind string) bool {
+	return kind == notifyDone && (r.GateFor != nil || (r.CronJob != "" || r.Trigger != "") && r.OpenCount == 0)
 }
 
 func (e ending) allowed() bool {

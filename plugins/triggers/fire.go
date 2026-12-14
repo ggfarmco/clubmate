@@ -233,8 +233,9 @@ func (a *app) settle(ctx context.Context, id string, r Run, refire bool) error {
 	a.mu.Unlock()
 	a.registry.Flush(ctx)
 	switch {
-	case paused:
+	case paused && current.Enabled:
 		a.notify(ctx, updated)
+	case paused:
 	case updated.Run == "":
 		a.registry.NotifyRun(ctx, triggerNoun, updated.Action(), r)
 	}
