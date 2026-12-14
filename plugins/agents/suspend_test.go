@@ -29,6 +29,7 @@ func suspendedSession(t *testing.T, script map[string]any) (*fixture, string, st
 	f.waitStatus(t, workspace, session, "done")
 	pid := lastStart(t, f)
 	testutil.Eventually(t, func() bool { return errors.Is(syscall.Kill(-pid, 0), syscall.ESRCH) }, wait)
+	testutil.Eventually(t, func() bool { return f.session(t, workspace, session).Suspended }, wait)
 	return f, workspace, session
 }
 

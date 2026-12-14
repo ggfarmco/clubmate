@@ -54,7 +54,7 @@ func (f *fixture) folderRemove(t *testing.T, workspace, path string) folderRemov
 
 func TestFolderRemoveRefusedForRunningSession(t *testing.T) {
 	t.Parallel()
-	f := startGit(t, map[string]any{"prompt": []map[string]any{{"sleep": 2000}}})
+	f := startGit(t, map[string]any{"prompt": []map[string]any{{"wait": filepath.Join(t.TempDir(), "hold")}}})
 	workspace, first, _ := f.twoFolders(t)
 	session := f.newSession(t, workspace)
 	f.prompt(t, workspace, session, "work")
@@ -463,7 +463,8 @@ func TestFolderSheetStopsWhenTheCostChanged(t *testing.T) {
 
 func TestFolderSheetIsRefusedWhileASessionRuns(t *testing.T) {
 	t.Parallel()
-	f := startGit(t, map[string]any{"prompt": []map[string]any{{"sleep": 1500}}})
+	gate := filepath.Join(t.TempDir(), "go")
+	f := startGit(t, map[string]any{"prompt": []map[string]any{{"wait": gate}}})
 	workspace, first, _ := f.twoFolders(t)
 	session := f.newSession(t, workspace)
 	f.prompt(t, workspace, session, "work")
@@ -476,6 +477,7 @@ func TestFolderSheetIsRefusedWhileASessionRuns(t *testing.T) {
 	assert.Equal(t, "Refused: 1 session works there.", sheetNodes(sheet, "sheet")[0].Props["note"])
 	f.h.Event(t, workspace, "agents.sheet", "folderSheet/remove", "folderConfirm", nil)
 	assert.Len(t, f.folders(t, workspace), 2)
+	write(t, gate, "")
 
 	f.h.WaitSlot(t, workspace, "agents.sheet", func(n sdui.Node) bool {
 		b := sheetNodes(n, "button")
