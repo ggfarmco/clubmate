@@ -49,6 +49,7 @@ var (
 	errStartOption    = errors.New("invalid_params")
 	errCloseViaClose  = errors.New("status wont_do is set by backlog.close with a reason")
 	errNoReason       = errors.New("reason must not be empty")
+	errCloseDone      = errors.New("move it back with backlog_update status first")
 )
 
 type actor struct {
@@ -725,6 +726,9 @@ func (b *backlog) closeCmd(ctx context.Context, cmd pluginsdk.CommandRun, args c
 	t, cursor, err := b.store.mutate(ctx, cmd.WorkspaceID, args.ID, args.Seen, func(t *Task) error {
 		if t.Status == statusWontDo {
 			return errUnchanged
+		}
+		if t.Status == statusDone {
+			return fmt.Errorf("task #%d is done: %w", t.ID, errCloseDone)
 		}
 		if t.Status == statusInProgress && !b.mayFinish(ctx, cmd.WorkspaceID, who, t) && !b.live.stale(ctx, cmd.WorkspaceID, t.ClaimedBy) {
 			return fmt.Errorf("task #%d is in progress by %s: %w", t.ID, t.ClaimedBy, errNotHolder)

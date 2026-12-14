@@ -236,6 +236,23 @@ func TestReasonClosesOnlyTheTaskItsFormIsDrawnFor(t *testing.T) {
 	testutil.Never(t, func() bool { return len(e.listIDs(map[string]any{"status": "wont_do"})) > 0 }, 300*time.Millisecond)
 }
 
+func TestReasonFieldClosesWhenTheSelectionMovesAway(t *testing.T) {
+	e := newEnv(t)
+	require.NoError(t, e.h.Client(t).Call(t.Context(), "ui.subscribe", map[string]string{"workspaceId": e.p}, nil))
+	s, x := e.add("S", nil), e.add("X", nil)
+	e.h.Event(t, e.p, "backlog.sidebar", "tasks", "closeOpen", strconv.Itoa(s.ID))
+	e.slotHas("backlog.main", `"id":"reasonText"`)
+
+	e.must(e.user("backlog.reveal", map[string]any{"id": x.ID}))
+	e.must(e.user("backlog.reveal", map[string]any{"id": s.ID}))
+
+	e.h.WaitSlot(t, e.p, "backlog.main", func(n sdui.Node) bool {
+		_, shown := nodeByID(n, "task-"+strconv.Itoa(s.ID))
+		_, form := nodeByID(n, "reasonText")
+		return shown && !form
+	})
+}
+
 func TestClosingAClosedTaskChangesNothing(t *testing.T) {
 	e := newEnv(t)
 	tk := e.add("work", nil)
@@ -244,6 +261,10 @@ func TestClosingAClosedTaskChangesNothing(t *testing.T) {
 	again := e.must(e.user("backlog.close", map[string]any{"id": tk.ID, "reason": "second"}))
 
 	assert.Equal(t, "Won't do: first", again.Note)
+	shipped := e.add("shipped", nil)
+	e.must(e.user("backlog.done", map[string]any{"id": shipped.ID}))
+	_, err := e.user("backlog.close", map[string]any{"id": shipped.ID, "reason": "late"})
+	assert.ErrorContains(t, err, "is done")
 	closedEvents := func(events []bus.Event) int {
 		n := 0
 		for _, ev := range events {
