@@ -101,7 +101,7 @@ func TestResetEmptiesPromptAndSkillsOnly(t *testing.T) {
 
 func selfGit(t *testing.T, x *selfStore, args ...string) string {
 	t.Helper()
-	out, err := exec.Command("git", append([]string{"-C", x.dir}, args...)...).CombinedOutput()
+	out, err := testutil.Spawn("git", append([]string{"-C", x.dir}, args...)...)
 	require.NoError(t, err, string(out))
 	return strings.TrimSpace(string(out))
 }
