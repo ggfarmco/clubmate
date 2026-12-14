@@ -23,7 +23,7 @@ func inboxAt(s int) time.Time { return inboxT0.Add(time.Duration(s) * time.Secon
 
 func inboxInfo(rec record, since int) sessionInfo {
 	rec.CreatedAt, rec.UpdatedAt = inboxT0, inboxAt(100)
-	info := sessionInfo{record: rec, NeedsYou: needsYou(rec)}
+	info := sessionInfo{record: &rec, NeedsYou: needsYou(rec)}
 	if info.NeedsYou {
 		at := inboxAt(since)
 		info.NeedsYouSince = &at
@@ -40,7 +40,7 @@ func TestSidebarNeedsYouIgnoresFold(t *testing.T) {
 	rows := make([]sessionRow, 0, len(recs))
 	for i, rec := range recs {
 		infos = append(infos, inboxInfo(rec, 10+i))
-		rows = append(rows, sessionRow{Rec: &infos[i].record})
+		rows = append(rows, sessionRow{Rec: infos[i].record})
 	}
 	setGroups(infos)
 	var memo inboxMemo

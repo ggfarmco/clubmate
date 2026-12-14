@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"clubmate/plugins/agents/agent"
@@ -116,7 +117,8 @@ type graphFile struct {
 	Trusted     *trustedSteps `json:"trusted,omitempty"`
 	Error       string        `json:"error,omitempty"`
 
-	spec *Graph
+	spec  *Graph
+	steps string
 }
 
 type origin int
@@ -178,6 +180,88 @@ func graphDir(dirs []string, name string) string {
 }
 
 func listGraphs(dirs []string, home string) []graphFile {
+	return listGraphsCached(dirs, home, nil)
+}
+
+type graphCache struct {
+	mu      sync.Mutex
+	entries map[string]cachedGraph
+	gates   map[string]gateGraph
+}
+
+const maxCachedGates = 256
+
+type gateGraph struct {
+	hash    string
+	decides bool
+}
+
+func (c *graphCache) gateGraph(key string) (gateGraph, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	g, ok := c.gates[key]
+	return g, ok
+}
+
+func (c *graphCache) keepGateGraph(key string, g gateGraph) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.gates == nil || len(c.gates) >= maxCachedGates {
+		c.gates = map[string]gateGraph{}
+	}
+	c.gates[key] = g
+}
+
+type cachedGraph struct {
+	size int64
+	mod  int64
+	file graphFile
+}
+
+func (c *graphCache) describe(f graphFile) graphFile {
+	if c == nil {
+		return f
+	}
+	var size, mod int64
+	if !f.Builtin {
+		info, err := os.Stat(f.Path)
+		if err != nil {
+			data, err := os.ReadFile(f.Path)
+			return describeGraph(f, data, err)
+		}
+		size, mod = info.Size(), info.ModTime().UnixNano()
+	}
+	c.mu.Lock()
+	hit, ok := c.entries[f.Path]
+	c.mu.Unlock()
+	if ok && hit.size == size && hit.mod == mod && hit.file.Builtin == f.Builtin {
+		out := hit.file
+		out.Name, out.User = f.Name, f.User
+		return out
+	}
+	var (
+		data []byte
+		err  error
+	)
+	if f.Builtin {
+		data, err = builtinGraphs.ReadFile(f.Path)
+	} else {
+		data, err = os.ReadFile(f.Path)
+	}
+	out := describeGraph(f, data, err)
+	if out.spec != nil {
+		out.steps = stepsHash(out.spec)
+	}
+	c.mu.Lock()
+	if c.entries == nil {
+		c.entries = map[string]cachedGraph{}
+	}
+	c.entries[f.Path] = cachedGraph{size: size, mod: mod, file: out}
+	c.mu.Unlock()
+	return out
+}
+
+func listGraphsCached(dirs []string, home string, cache *graphCache) []graphFile {
 	seen := map[string]bool{}
 	var files []graphFile
 	for i, dir := range append(slices.Clip(dirs), home) {
@@ -194,8 +278,13 @@ func listGraphs(dirs []string, home string) []graphFile {
 				continue
 			}
 			seen[name] = true
+			f := graphFile{Name: name, Path: path, User: i == len(dirs)}
+			if cache != nil {
+				files = append(files, cache.describe(f))
+				continue
+			}
 			data, err := os.ReadFile(path)
-			files = append(files, describeGraph(graphFile{Name: name, Path: path, User: i == len(dirs)}, data, err))
+			files = append(files, describeGraph(f, data, err))
 		}
 	}
 	entries, _ := builtinGraphs.ReadDir(builtinDir)
@@ -205,8 +294,13 @@ func listGraphs(dirs []string, home string) []graphFile {
 			continue
 		}
 		path := builtinPath(name)
+		f := graphFile{Name: name, Path: path, Builtin: true}
+		if cache != nil {
+			files = append(files, cache.describe(f))
+			continue
+		}
 		data, err := builtinGraphs.ReadFile(path)
-		files = append(files, describeGraph(graphFile{Name: name, Path: path, Builtin: true}, data, err))
+		files = append(files, describeGraph(f, data, err))
 	}
 	slices.SortFunc(files, func(x, y graphFile) int { return strings.Compare(x.Name, y.Name) })
 	return files

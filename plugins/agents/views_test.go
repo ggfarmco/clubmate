@@ -115,3 +115,18 @@ func TestSelectedAndPreviousSessionSurviveARestartAfterFastSwitches(t *testing.T
 	require.NoError(t, f.run(t, workspace, "agents.last", map[string]any{}, &got))
 	assert.Equal(t, two, got.Session)
 }
+
+func TestNewSessionDrawsItsViewForTheComposerFocus(t *testing.T) {
+	t.Parallel()
+	f := start(t, nil)
+	workspace := f.workspace(t, newRepo(t))
+	c := f.h.Client(t)
+	require.NoError(t, c.Call(t.Context(), "ui.subscribe", map[string]string{"workspaceId": workspace}, nil))
+	first := f.newSession(t, workspace)
+	f.views(t, workspace, "session/"+first, "session/"+first)
+
+	second := f.newSession(t, workspace)
+
+	f.h.WaitSlot(t, workspace, "agents.view/session/"+second, func(n sdui.Node) bool { return n.Type != "" })
+	waitFocus(t, c, "agents", "agents.view/session/"+second, second+"/composer")
+}

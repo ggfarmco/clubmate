@@ -456,9 +456,16 @@ func (a *app) newCommand(ctx context.Context, cmd pluginsdk.CommandRun, args new
 		a.kick(cmd.WorkspaceID)
 		return res, nil
 	}
-	if err := a.render(ctx, cmd.WorkspaceID); err != nil {
+	if !a.shownScreen(cmd.WorkspaceID).HasViews() {
+		if err := a.render(ctx, cmd.WorkspaceID); err != nil {
+			return nil, err
+		}
+		return res, a.focusComposer(ctx, cmd.WorkspaceID, res.Session)
+	}
+	if err := a.renderSessionView(ctx, cmd.WorkspaceID, res.Session); err != nil {
 		return nil, err
 	}
+	a.kick(cmd.WorkspaceID)
 	return res, a.focusComposer(ctx, cmd.WorkspaceID, res.Session)
 }
 

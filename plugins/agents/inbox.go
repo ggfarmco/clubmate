@@ -55,7 +55,7 @@ type inboxSeen struct {
 }
 
 func inboxParent(info sessionInfo) string {
-	return cmp.Or(info.NestUnder, info.RowUnder, statusParent(info.record))
+	return cmp.Or(info.NestUnder, info.RowUnder, statusParent(*info.record))
 }
 
 func inboxEntries(infos []sessionInfo) []inboxEntry {
@@ -104,7 +104,7 @@ func inboxEntries(infos []sessionInfo) []inboxEntry {
 			continue
 		}
 		entry.ID, entry.Run, entry.Gate = info.ID, info.Kind == kindRun, info.Kind == kindGate
-		entry.Own = askHeaderWord(info.record) == askHeaderWhy
+		entry.Own = askHeaderWord(*info.record) == askHeaderWhy
 		switch {
 		case entry.Gate:
 			entry.Label, entry.Words, entry.Point = info.Title, info.RowDetail, info.gatePoint

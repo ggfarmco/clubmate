@@ -67,7 +67,7 @@ func (a *app) withTaskContent(v *transcriptView, w pluginsdk.Workspace) {
 }
 
 func (i *sessionInfo) withTask(kids []*record) {
-	rec := i.record
+	rec := *i.record
 	i.Requests = rec.openRequests()
 	i.TaskRows = taskRowsOf(rec, kids)
 	if rec.Task == nil {

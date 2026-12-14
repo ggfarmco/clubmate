@@ -107,7 +107,7 @@ func runInfo(workspace string, n runNeed) sessionInfo {
 		summary.Kind, summary.Text, summary.Tool, summary.Role = entryPermission, n.Command, toolExecute, n.Role
 	}
 	return sessionInfo{
-		record:          record{ID: n.Run, Workspace: workspace, Title: n.Title, Status: statusWaiting, Run: &agentsapi.Run{ID: n.Run, Title: n.Title, Number: n.Number}, CreatedAt: since, UpdatedAt: since},
+		record:          &record{ID: n.Run, Workspace: workspace, Title: n.Title, Status: statusWaiting, Run: &agentsapi.Run{ID: n.Run, Title: n.Title, Number: n.Number}, CreatedAt: since, UpdatedAt: since},
 		Kind:            kindRun,
 		Pending:         []string{n.Request},
 		PendingSummary:  summary,

@@ -51,7 +51,11 @@ func (a *app) routePermissions(s *session) bool {
 	rec := s.snapshot()
 	if a.asksParent(s, rec) {
 		if s.untoldPermission() {
-			time.AfterFunc(time.Until(rec.PermAskedAt.Add(a.permHold)), func() { a.permissionsDue(s) })
+			var asked time.Time
+			if rec.PermAskedAt != nil {
+				asked = *rec.PermAskedAt
+			}
+			time.AfterFunc(time.Until(asked.Add(a.permHold)), func() { a.permissionsDue(s) })
 		}
 		return false
 	}

@@ -62,7 +62,7 @@ func setOlder(infos []sessionInfo, cutoff time.Time, liveRuns map[string]bool) {
 	recs := make([]*record, 0, len(infos))
 	for i := range infos {
 		if infos[i].Kind == "" {
-			recs = append(recs, &infos[i].record)
+			recs = append(recs, infos[i].record)
 		}
 	}
 	units := olderUnits(recs, cutoff, liveRuns)
@@ -107,7 +107,7 @@ func olderCount(cmd pluginsdk.CommandRun, infos []sessionInfo) int {
 	n := 0
 	for i := range infos {
 		info := &infos[i]
-		if info.Older && info.ID == info.olderRoot && !info.Hidden && !hiddenFrom(cmd, info.record) {
+		if info.Older && info.ID == info.olderRoot && !info.Hidden && !hiddenFrom(cmd, *info.record) {
 			n++
 		}
 	}

@@ -78,7 +78,7 @@ type record struct {
 	ClosedStatus    string         `json:"closedStatus,omitempty"`
 	Review          bool           `json:"review,omitempty"`
 	AsksParent      bool           `json:"asksParent,omitempty"`
-	PermAskedAt     time.Time      `json:"permAskedAt,omitzero"`
+	PermAskedAt     *time.Time     `json:"permAskedAt,omitempty"`
 	Reminding       bool           `json:"reminding,omitempty"`
 	MayAsk          bool           `json:"mayAsk,omitempty"`
 	Offers          []offerRef     `json:"offerRefs,omitempty"`
@@ -154,7 +154,7 @@ type record struct {
 }
 
 type sessionInfo struct {
-	record
+	*record
 	AgentLabel      string             `json:"agentLabel,omitempty"`
 	AgentWords      string             `json:"agentWords,omitempty"`
 	Can             agentsapi.Can      `json:"can,omitzero"`

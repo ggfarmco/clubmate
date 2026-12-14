@@ -135,10 +135,38 @@ func (a *app) renderNewViews(ctx context.Context, workspaceID string, p *workspa
 	return nil
 }
 
+const pushedViewGrace = 30 * time.Second
+
+func (a *app) renderSessionView(ctx context.Context, workspaceID, sid string) error {
+	p := a.workspaceState(workspaceID)
+	p.render.Lock()
+	defer p.render.Unlock()
+	ctx, cancel := context.WithTimeout(ctx, a.renderBudget())
+	defer cancel()
+	workspace, err := a.host.GetWorkspace(ctx, workspaceID)
+	if err != nil {
+		return err
+	}
+	f := &listFrame{children: map[string]string{}}
+	slot := sessionViewSlot(sid)
+	if p.pushed == nil {
+		p.pushed = map[string]time.Time{}
+	}
+	p.pushed[slot] = time.Now()
+	return a.renderView(ctx, p, workspace, f, slot, map[string]*renderedView{}, map[string]bool{})
+}
+
 func (a *app) dropViews(ctx context.Context, p *workspaceUI, workspaceID string, ui contract.UIScreen) {
 	keep := map[string]bool{}
 	for _, local := range append(ui.ViewLocals(sectionID), ui.ViewLocalsBehind(sectionID)...) {
 		keep[viewSlot(local)] = true
+	}
+	for slot, at := range p.pushed {
+		if keep[slot] || time.Since(at) > pushedViewGrace {
+			delete(p.pushed, slot)
+			continue
+		}
+		keep[slot] = true
 	}
 	var gone []string
 	for slot := range p.sent {

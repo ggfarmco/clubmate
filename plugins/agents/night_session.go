@@ -93,7 +93,7 @@ func hiddenFrom(cmd pluginsdk.CommandRun, rec record) bool {
 }
 
 func visibleInfos(cmd pluginsdk.CommandRun, infos []sessionInfo) []sessionInfo {
-	return slices.DeleteFunc(infos, func(info sessionInfo) bool { return hiddenFrom(cmd, info.record) })
+	return slices.DeleteFunc(infos, func(info sessionInfo) bool { return hiddenFrom(cmd, *info.record) })
 }
 
 func (a *app) lookupFor(cmd pluginsdk.CommandRun, id string) (*session, error) {

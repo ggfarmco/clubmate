@@ -182,7 +182,7 @@ func trustWords(waits int) string {
 func trustInfo(workspace string, n trustNeed) sessionInfo {
 	since := n.Since
 	return sessionInfo{
-		record:          record{ID: n.Gate, Workspace: workspace, Title: cmp.Or(n.Name, n.Gate), Status: statusWaiting, CreatedAt: since, UpdatedAt: since},
+		record:          &record{ID: n.Gate, Workspace: workspace, Title: cmp.Or(n.Name, n.Gate), Status: statusWaiting, CreatedAt: since, UpdatedAt: since},
 		Kind:            kindGate,
 		RowDetail:       trustWords(n.Waits),
 		NeedsYou:        true,

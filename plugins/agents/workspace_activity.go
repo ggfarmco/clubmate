@@ -33,8 +33,8 @@ func (a *app) activityCommand(context.Context, pluginsdk.CommandRun) (any, error
 func (a *app) activityInfos(workspaceID string, recs []record) []sessionInfo {
 	nest := reviewNests(recs)
 	out := make([]sessionInfo, 0, len(recs))
-	for _, rec := range recs {
-		out = append(out, baseInfo(rec, nest))
+	for i := range recs {
+		out = append(out, baseInfo(&recs[i], nest))
 	}
 	out = append(out, a.runRows(workspaceID, recs, nil)...)
 	for _, n := range trustNeedsOf(recs) {

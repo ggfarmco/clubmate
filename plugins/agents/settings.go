@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"slices"
+	"sync"
 
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
@@ -295,7 +296,14 @@ func (a *app) setFinish(s *session, value string) error {
 func (a *app) sessionDefaults(ctx context.Context, owner string) (string, bool) {
 	ctx, cancel := context.WithTimeout(ctx, callTimeout)
 	defer cancel()
-	return a.finishDefault(ctx), owner == "" && a.afkDefault(ctx)
+	var afk bool
+	var wg sync.WaitGroup
+	if owner == "" {
+		wg.Go(func() { afk = a.afkDefault(ctx) })
+	}
+	finish := a.finishDefault(ctx)
+	wg.Wait()
+	return finish, afk
 }
 
 func (a *app) afkDefault(ctx context.Context) bool {

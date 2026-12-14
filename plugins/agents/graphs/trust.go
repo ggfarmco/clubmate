@@ -274,15 +274,20 @@ func (a *app) untrustedGraphs(ctx context.Context, workspace string, dirs []stri
 		if g.Error != "" {
 			continue
 		}
-		spec, _, err := loadGraph(dirs, a.home, g.Name)
-		if err != nil {
+		spec := g.spec
+		if spec == nil {
 			continue
 		}
-		key := workspace + "\n" + g.Name + "\n" + stepsHash(spec)
+		hash := g.steps
+		if hash == "" {
+			hash = stepsHash(spec)
+		}
+		key := workspace + "\n" + g.Name + "\n" + hash
 		a.mu.Lock()
 		untrusted, ok := a.untrusted[key]
 		a.mu.Unlock()
 		if !ok {
+			var err error
 			if untrusted, _, err = a.trustState(ctx, rootOf(ctx, trustDir(dirs, g.Name)), spec); err != nil {
 				logError(err)
 				continue

@@ -38,8 +38,9 @@ func (s *session) requestPermission(ctx context.Context, proc *agentProc, reques
 	delete(s.userOnly, request)
 	id := entryPermission + "-" + strconv.Itoa(s.nextID+1)
 	s.perms[id] = perm
-	if s.rec.PermAskedAt.IsZero() {
-		s.rec.PermAskedAt = perm.at
+	if s.rec.PermAskedAt == nil {
+		at := perm.at
+		s.rec.PermAskedAt = &at
 	}
 	s.recordLocked(s.actor(), kindPermission, permissionPayload{ID: id, RequestID: request, Params: params})
 	s.settleLocked()
@@ -145,7 +146,10 @@ func (s *session) permAskedLocked() {
 			oldest = perm.at
 		}
 	}
-	s.rec.PermAskedAt = oldest
+	s.rec.PermAskedAt = nil
+	if !oldest.IsZero() {
+		s.rec.PermAskedAt = &oldest
+	}
 }
 
 func (s *session) untoldPermission() bool {
@@ -182,7 +186,7 @@ func (s *session) onlyQuestions() bool {
 func (s *session) parentCanAnswer(hold time.Duration) bool {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	return s.parentCanAnswerLocked(time.Since(s.rec.PermAskedAt) < hold)
+	return s.parentCanAnswerLocked(s.rec.PermAskedAt != nil && time.Since(*s.rec.PermAskedAt) < hold)
 }
 
 func (s *session) parentCanAnswerLocked(permissions bool) bool {
