@@ -19,6 +19,7 @@ type app struct {
 	lands      landLocks
 	bases      baseImport
 	gateTreeMu sync.Mutex
+	sweepMu    sync.Mutex
 	swept      map[string]bool
 	sweptWS    map[string]bool
 }
@@ -37,7 +38,7 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 	if err != nil {
 		return err
 	}
-	for _, pattern := range []string{"ui.*", "workspace.*"} {
+	for _, pattern := range []string{"ui.*", "workspace.*", "session.*"} {
 		if _, err := h.Subscribe(ctx, pattern, ready.Seq); err != nil {
 			return err
 		}
@@ -60,7 +61,10 @@ func (a *app) busEvent(ctx context.Context, h *pluginsdk.Host, _ string, ev plug
 			a.open(ctx, h, p.Workspace)
 		} else {
 			a.idle(ctx, h, p.Workspace)
+			go a.sweepKept(context.WithoutCancel(ctx), h, p.Workspace, true)
 		}
+	case contract.TopicSessionExited, contract.TopicSessionKilled, contract.TopicSessionRemoved:
+		go a.sweepKept(context.WithoutCancel(ctx), h, "", false)
 	case contract.TopicWorkspaceCreated, contract.TopicWorkspaceUpdated:
 		var p contract.WorkspaceChanged
 		if !decodeEvent(ev, &p) {
