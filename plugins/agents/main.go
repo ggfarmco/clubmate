@@ -535,6 +535,9 @@ func (a *app) addSession(rec record, loaded bool, ready *setup) *session {
 				go a.landingChanged()
 			}
 		}
+		if snap := s.snapshot(); kind == changeStatus && snap.Status == statusClosed && !snap.AutoClosed {
+			a.notes.superseded(rec.ID)
+		}
 		a.notes.mark(s, kind, save)
 		a.kick(rec.Workspace)
 	})

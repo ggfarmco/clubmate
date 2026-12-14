@@ -51,6 +51,20 @@ final class NotificationInboxTests: XCTestCase {
         XCTAssertEqual(restored.bellCount, 1)
     }
 
+    func testTurnEndedHandlesOnlyThatSessionsOwnTurnEnds() {
+        var hub = NotificationHub()
+        let away = HubFocus(appActive: false, workspace: nil)
+        func end(_ id: String, _ session: String, _ kind: NotificationKind, request: String? = nil) -> HubNotification {
+            HubNotification(id: id, workspace: "w", session: session, message: id, kind: kind, date: now, request: request)
+        }
+        for note in [end("done", "agt_a", .done), end("stuck", "agt_a", .stuck), end("asks", "agt_a", .needsInput), end("card", "agt_a", .needsInput, request: "c1"), end("info", "agt_a", .info), end("other", "agt_b", .done), HubNotification(id: "agent", workspace: "w", session: "agt_a", message: "agent", kind: .done, viaAgent: true, date: now)] {
+            hub.receive(note, focus: away, now: now)
+        }
+
+        XCTAssertEqual(Set(hub.handleTurnEnded(workspace: "w", session: "agt_a")), ["done", "stuck", "asks"])
+        XCTAssertEqual(hub.inbox.unhandled, ["card", "info", "other", "agent"])
+    }
+
     func testWriterKeepsTheNewestGeneration() {
         let url = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString).appending(path: "notifications.json")
         defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }

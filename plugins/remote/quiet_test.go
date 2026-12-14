@@ -1,7 +1,9 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -206,17 +208,23 @@ func (p *testPresence) inputSince(t time.Time) bool {
 }
 
 func TestUnseenDoneGoesWithSoundOnceAwayAndSeenOnesAreDropped(t *testing.T) {
+	wentOn := func(f *fixture, _ *testPresence) {
+		f.srv.quiet.resolved(context.Background(), agentsChanged{Session: "agt_1", Kind: changeResolved, RequestKind: requestEnd})
+	}
 	for _, tc := range []struct {
 		name   string
+		agent  bool
 		seen   func(f *fixture, p *testPresence)
 		pushes int
 	}{
-		{"unseen", func(*fixture, *testPresence) {}, 1},
-		{"touched the Mac after it", func(f *fixture, p *testPresence) { p.input = f.clock.Now() }, 0},
-		{"opened the Companion after it", func(f *fixture, _ *testPresence) {
+		{"unseen", false, func(*fixture, *testPresence) {}, 1},
+		{"touched the Mac after it", false, func(f *fixture, p *testPresence) { p.input = f.clock.Now() }, 0},
+		{"opened the Companion after it", false, func(f *fixture, _ *testPresence) {
 			st, _ := f.srv.hub.open("ipad", "tailnet", false, func() bool { return true })
 			f.srv.hub.close(st)
 		}, 0},
+		{"the session went on", false, wentOn, 0},
+		{"an agent's own post after the session went on", true, wentOn, 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newFixture(t)
@@ -225,7 +233,7 @@ func TestUnseenDoneGoesWithSoundOnceAwayAndSeenOnesAreDropped(t *testing.T) {
 			p := &testPresence{here: true, input: f.clock.Now()}
 			f.srv.presence = p
 			f.clock.advance(time.Second)
-			res := f.pushNotification(t, `{"id":"ntf_1","session":"agt_1","message":"m","kind":"done"}`)
+			res := f.pushNotification(t, fmt.Sprintf(`{"id":"ntf_1","session":"agt_1","message":"m","kind":"done","agent":%t}`, tc.agent))
 			assert.Equal(t, summaryHere, res.Summary)
 
 			f.clock.advance(time.Minute)

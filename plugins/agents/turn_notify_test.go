@@ -33,3 +33,39 @@ func (f *fixture) waitNotes(t *testing.T, cond func([]notePost) bool) []notePost
 	})
 	return out
 }
+
+func (f *fixture) endsResolved(t *testing.T, session string, n int) {
+	t.Helper()
+	testutil.WaitEvents(t, f.h.Bus, "agents.changed", func(events []bus.Event) bool {
+		got := 0
+		for _, e := range events {
+			var c struct{ Session, Kind, RequestKind string }
+			require.NoError(t, json.Unmarshal(e.Payload, &c))
+			if c.Session == session && c.Kind == "resolved" && c.RequestKind == "end" {
+				got++
+			}
+		}
+		return got == n
+	})
+}
+
+func TestPostedTurnEndIsResolvedByTheNextTurnAcrossARestartAndByClose(t *testing.T) {
+	t.Parallel()
+	f := start(t, map[string]any{"resume": true})
+	workspace := f.workspace(t, newRepo(t))
+	session := f.newSession(t, workspace)
+	ends := func(n int) {
+		f.waitNotes(t, func(notes []notePost) bool { return len(notesOf(notes, session)) == n })
+	}
+	f.prompt(t, workspace, session, "one")
+	f.waitStatus(t, workspace, session, "done")
+	ends(1)
+	f.restartPlugin(t, workspace)
+
+	f.prompt(t, workspace, session, "two")
+	f.endsResolved(t, session, 1)
+	f.waitStatus(t, workspace, session, "done")
+	ends(2)
+	f.close(t, workspace, session)
+	f.endsResolved(t, session, 2)
+}

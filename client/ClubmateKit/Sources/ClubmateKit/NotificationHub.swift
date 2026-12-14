@@ -196,6 +196,11 @@ public struct NotificationHub: Sendable {
         inbox.handle { $0.note.source == .bus && $0.note.kind == .needsInput && $0.note.workspace == workspace && $0.note.session == session && (request == nil || $0.note.request == request) }
     }
 
+    @discardableResult
+    public mutating func handleTurnEnded(workspace: String, session: String) -> [String] {
+        inbox.handle { $0.note.source == .bus && $0.note.request == nil && !$0.note.viaAgent && [.done, .stuck, .needsInput].contains($0.note.kind) && $0.note.workspace == workspace && $0.note.session == session }
+    }
+
     public mutating func keep(_ workspaces: Set<String>) {
         inbox.keep(workspaces)
     }

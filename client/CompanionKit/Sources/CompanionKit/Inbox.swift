@@ -97,8 +97,8 @@ public struct Inbox: Sendable, Equatable {
         unread.removeAll()
     }
 
-    public mutating func resolve(computer: String, session: String, kind: NotificationKind, request: String? = nil) -> [String] {
-        let resolved = items.filter { $0.computerID == computer && $0.session == session && $0.kind == kind && (request == nil || $0.request == request) }.map(\.id)
+    public mutating func resolve(computer: String, session: String, kind: NotificationKind, request: String? = nil, plain: Bool = false) -> [String] {
+        let resolved = items.filter { $0.computerID == computer && $0.session == session && $0.kind == kind && (request == nil || $0.request == request) && (!plain || $0.request == nil && !$0.viaAgent && !$0.always) }.map(\.id)
         unread.subtract(resolved)
         return resolved
     }

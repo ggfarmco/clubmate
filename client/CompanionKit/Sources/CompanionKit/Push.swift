@@ -51,7 +51,12 @@ public struct DeliveredNotice: Sendable, Equatable {
               let session = resolved["session"] as? String else { return nil }
         let kinds = Set(NotificationKind.resolved(by: resolved["requestKind"] as? String).map(\.rawValue))
         let request = cardRequest(resolved["requestKind"] as? String, resolved["request"] as? String)
-        return delivered.filter { $0.computer == computer && $0.session == session && $0.kind.map(kinds.contains) == true && (request == nil || $0.request == request) }.map(\.identifier)
+        let plain = turnEnd(resolved["requestKind"] as? String)
+        return delivered.filter { $0.computer == computer && $0.session == session && $0.kind.map(kinds.contains) == true && (request == nil || $0.request == request) && (!plain || $0.request == nil) }.map(\.identifier)
+    }
+
+    public static func turnEnd(_ requestKind: String?) -> Bool {
+        requestKind == "end"
     }
 
     public static func cardRequest(_ requestKind: String?, _ request: String?) -> String? {
@@ -65,6 +70,7 @@ extension NotificationKind {
         switch requestKind {
         case "elicitation": [.question, .needsInput]
         case "gate": [.needsInput]
+        case "end": [.done, .stuck, .needsInput]
         default: [.permission]
         }
     }

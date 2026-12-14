@@ -23,6 +23,7 @@ const (
 	nudgeAfter    = 10 * time.Minute
 	holdMaxAge    = 24 * time.Hour
 	requestGate   = "gate"
+	requestEnd    = "end"
 )
 
 var (
@@ -32,6 +33,7 @@ var (
 		requestPermission: {"permission"},
 		"elicitation":     {"question", "needs-input"},
 		requestGate:       {"needs-input"},
+		requestEnd:        {"done", stuckKind, "needs-input"},
 	}
 )
 
@@ -215,7 +217,7 @@ func (l *quietLog) resolved(ctx context.Context, c agentsChanged) {
 		if n.Session != c.Session || !slices.Contains(kinds, n.Kind) {
 			continue
 		}
-		if c.RequestKind == requestGate && c.Request != "" && n.Request != "" && n.Request != c.Request {
+		if c.RequestKind == requestGate && c.Request != "" && n.Request != "" && n.Request != c.Request || c.RequestKind == requestEnd && (n.Request != "" || n.Always || n.ViaAgent) {
 			continue
 		}
 		l.drop(ctx, n.ID)

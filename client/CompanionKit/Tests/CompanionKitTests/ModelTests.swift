@@ -31,6 +31,16 @@ final class ModelTests: XCTestCase {
         XCTAssertEqual(inbox.unread.count, 200)
     }
 
+    func testTurnEndResolveLeavesGateCardsAndAgentPostsUnread() {
+        var inbox = Inbox()
+        let date = Date(timeIntervalSince1970: 1_000)
+        inbox.add(InboxItem(notificationID: "asks", computerID: "m", workspace: "w", session: "s1", message: "", kind: .needsInput, date: date))
+        inbox.add(InboxItem(notificationID: "card", computerID: "m", workspace: "w", session: "s1", message: "", kind: .needsInput, request: "lg_1", date: date))
+        inbox.add(InboxItem(notificationID: "agent", computerID: "m", workspace: "w", session: "s1", message: "", kind: .needsInput, viaAgent: true, date: date))
+        XCTAssertEqual(inbox.resolve(computer: "m", session: "s1", kind: .needsInput, plain: true), ["m|asks"])
+        XCTAssertEqual(inbox.unread, ["m|card", "m|agent"])
+    }
+
     func testInboxCommandIsThePendingPermissionsCommand() throws {
         let transcript = try JSONDecoder.clubmate.decode(AgentTranscript.self, from: fixture("agents-transcript"))
         XCTAssertEqual(InboxItem.pendingCommand(transcript.entries), "go test ./...")
