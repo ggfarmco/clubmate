@@ -204,6 +204,10 @@ func (h *Host) RegisterAgentProcess(ctx context.Context, workspaceID string, pid
 	return out, err
 }
 
+func (h *Host) SetAgentProcessSessions(ctx context.Context, pid int, sessions []string) error {
+	return h.Call(ctx, "process.sessions", processSessionsParams{PID: pid, Sessions: sessions}, nil)
+}
+
 func (h *Host) UnregisterProcess(ctx context.Context, pid int) error {
 	return h.Call(ctx, "process.unregister", pidParams{PID: pid}, nil)
 }
@@ -487,6 +491,11 @@ type registerProcessParams struct {
 	PID         int    `json:"pid"`
 	Label       string `json:"label"`
 	Agent       bool   `json:"agent,omitempty"`
+}
+
+type processSessionsParams struct {
+	PID      int      `json:"pid"`
+	Sessions []string `json:"sessions"`
 }
 
 type pidParams struct {

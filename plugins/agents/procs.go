@@ -18,6 +18,8 @@ import (
 
 const (
 	registerAttempts = 4
+	hostsAttempts    = 5
+	hostsRetryDelay  = 100 * time.Millisecond
 	procExitedTopic  = "agents.proc.exited"
 )
 
@@ -107,6 +109,7 @@ func (a *app) startProc(ctx context.Context, rec record) (*agentProc, error) {
 		return nil, err
 	}
 	p.sessionEnv = env
+	p.onHosts = a.syncHosts
 	a.groups.add(p.pgid)
 	go a.registerProc(ctx, p, workspace)
 	a.mu.Lock()
@@ -142,11 +145,38 @@ func (a *app) registerProc(ctx context.Context, p *agentProc, workspace string) 
 		callCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), callTimeout)
 		_, err := a.host.RegisterAgentProcess(callCtx, workspace, p.pgid, label)
 		cancel()
-		if err == nil || !p.alive() {
+		if err == nil {
+			a.syncHosts(p)
+			return
+		}
+		if !p.alive() {
 			return
 		}
 		fmt.Fprintf(os.Stderr, "agents: register agent process %d (attempt %d of %d), its shell counts as the user until it is registered: %v\n", p.pgid, attempt, registerAttempts, err)
 		if attempt == registerAttempts {
+			return
+		}
+		select {
+		case <-p.exited:
+			return
+		case <-time.After(delay):
+		}
+	}
+}
+
+func (a *app) syncHosts(p *agentProc) {
+	p.hostMu.Lock()
+	defer p.hostMu.Unlock()
+	for attempt, delay := 1, hostsRetryDelay; ; attempt, delay = attempt+1, delay*2 {
+		ids := p.hostedIDs()
+		callCtx, cancel := context.WithTimeout(context.Background(), callTimeout)
+		err := a.host.SetAgentProcessSessions(callCtx, p.pgid, ids)
+		cancel()
+		if err == nil || !p.alive() {
+			return
+		}
+		fmt.Fprintf(os.Stderr, "agents: tell the core which sessions agent process %d runs (attempt %d of %d), their tools are refused until it knows: %v\n", p.pgid, attempt, hostsAttempts, err)
+		if attempt == hostsAttempts {
 			return
 		}
 		select {

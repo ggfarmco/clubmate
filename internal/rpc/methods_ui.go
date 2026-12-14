@@ -418,6 +418,8 @@ func (s *Server) commandRun(ctx context.Context, p commandRunParams) (json.RawMe
 		switch {
 		case !strings.HasPrefix(p.Caller, agentSessionPrefix):
 			return nil, fmt.Errorf("%w: a call from an agent session must name its session in caller ($CLUBMATE_AGENT_SESSION)", ErrDenied)
+		case !s.svc.RootsHost(sessionConnRoots(ctx), p.Caller):
+			return nil, fmt.Errorf("%w: this call does not come from under the agent process of session %s; a call from an agent session may name only the session that runs that process", ErrDenied, p.Caller)
 		case c.Agent:
 			p.Agent = true
 		case !c.Hook:

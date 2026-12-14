@@ -80,11 +80,20 @@ func originFrom(ctx context.Context) origin {
 	return o
 }
 
-func withSessionConn(ctx context.Context) context.Context {
-	return context.WithValue(ctx, sessionConnKey{}, true)
+type sessionConn struct {
+	roots []string
+}
+
+func withSessionConn(ctx context.Context, roots []string) context.Context {
+	return context.WithValue(ctx, sessionConnKey{}, sessionConn{roots: roots})
 }
 
 func fromSessionConn(ctx context.Context) bool {
-	session, _ := ctx.Value(sessionConnKey{}).(bool)
-	return session
+	_, ok := ctx.Value(sessionConnKey{}).(sessionConn)
+	return ok
+}
+
+func sessionConnRoots(ctx context.Context) []string {
+	c, _ := ctx.Value(sessionConnKey{}).(sessionConn)
+	return c.roots
 }
