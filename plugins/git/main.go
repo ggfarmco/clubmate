@@ -17,6 +17,7 @@ type app struct {
 	ops        opTable
 	meta       metaStore
 	lands      landLocks
+	landChecks landChecks
 	bases      baseImport
 	gateTreeMu sync.Mutex
 	sweepMu    sync.Mutex

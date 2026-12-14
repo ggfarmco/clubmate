@@ -260,6 +260,24 @@ func TestLandRefusesATreeTheCommitHookChanged(t *testing.T) {
 	assert.Equal(t, "feat: b", git(t, repo, "log", "-1", "--format=%s", "main"))
 }
 
+func TestLandRefusesATreeThatFailsTheRepoCheck(t *testing.T) {
+	repo, feat := featWorktree(t)
+	require.NoError(t, os.Mkdir(filepath.Join(repo, ".clubmate"), 0o755))
+	write(t, filepath.Join(repo, ".clubmate", "land-check.sh"), "test ! -f b.go || { echo 'b.go: undefined: x'; exit 1; }\n")
+	git(t, repo, "add", ".clubmate")
+	git(t, repo, "commit", "-qm", "check")
+	old := git(t, repo, "rev-parse", "main")
+	h, id := open(t, repo)
+
+	err := runCommand(t, h, id, "git.land", map[string]string{"path": feat, "message": "feat: b"}, nil)
+
+	require.ErrorContains(t, err, "the merged tree does not compile")
+	require.ErrorContains(t, err, old[:12])
+	require.ErrorContains(t, err, "b.go: undefined: x")
+	assert.Equal(t, old, git(t, repo, "rev-parse", "main"))
+	assert.NoFileExists(t, filepath.Join(repo, "b.go"))
+}
+
 func TestLandKeepsASourceBranchThatMovedMeanwhile(t *testing.T) {
 	repo, feat := featWorktree(t)
 	preCommit(t, repo, "unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE\ngit -C '"+feat+"' commit -q --no-verify --allow-empty -m later")

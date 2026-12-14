@@ -134,11 +134,16 @@ func (p *landPlan) lockKey() string {
 func lockedPlan(ctx context.Context, a *app, c call) (*landPlan, func(), error) {
 	p, err := planLand(ctx, a, c)
 	for err == nil {
+		if err = a.checkLandTree(ctx, p); err != nil {
+			break
+		}
 		key := p.lockKey()
 		lock := a.lands.of(key)
 		lock.Lock()
 		if p, err = planLand(ctx, a, c); err == nil && p.lockKey() == key {
-			return p, lock.Unlock, nil
+			if err = a.checkLandTree(ctx, p); err == nil {
+				return p, lock.Unlock, nil
+			}
 		}
 		lock.Unlock()
 	}
