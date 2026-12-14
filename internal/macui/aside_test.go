@@ -320,3 +320,33 @@ func TestAsideFromTheLastAnswerAndAnOpenItem(t *testing.T) {
 	in.keyIn(parent, "cmd+return")
 	in.eventually("the parent sends the quote and the summary", func() bool { return in.userMessage(parent, "> [From another agent session") })
 }
+
+func TestWideAsideStaysInsideTheWindowAndKeepsTheSidebar(t *testing.T) {
+	in := start(t, "macui-aside-edge", asideScript)
+	in.focusPlugin("agents", "agents.sidebar")
+	parent := in.doneWithOpenItems("Tell me about lists")
+	in.eventually("the open items card shows", func() bool { return in.snapshot().main().has(parent + "/open/card") })
+	before := in.sessions()
+	in.keyIn(parent, "cmd+\\")
+	aside := in.added(before).ID
+	in.eventually("the aside opens beside", func() bool { return in.snapshot().main().has(aside + "/sendBackButton") })
+
+	in.snapshotAt("1280x800")
+	in.pointer("drag", "agents.aside/resize", "agents.sidebar/resize")
+	in.eventually("the aside is wider than half the window", func() bool {
+		stack := in.snapshot().main().node("agents.aside/stack")
+		return stack != nil && stack.Frame.Width > 640
+	})
+
+	win := in.snapshot().main()
+	column := win.node("screen.column")
+	require.NotNil(t, column)
+	assert.LessOrEqual(t, column.Frame.X+column.Frame.Width, 1280.0-8, "the aside ends inside the window")
+	divider := win.node("agents.sidebar/resize")
+	require.NotNil(t, divider)
+	assert.GreaterOrEqual(t, divider.Frame.X, 200.0, "the sidebar keeps its minimum width")
+	main, card := win.node("screen.main"), win.node(parent+"/open/card")
+	require.NotNil(t, main)
+	require.NotNil(t, card)
+	assert.LessOrEqual(t, card.Frame.X+card.Frame.Width, main.Frame.X+main.Frame.Width, "the open items card stays inside the main pane")
+}
