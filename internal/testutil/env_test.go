@@ -33,7 +33,10 @@ func TestSessionEnvHelper(t *testing.T) {
 	if os.Getenv(sessionEnvHelper) == "" {
 		return
 	}
-	hooks, err := exec.CommandContext(t.Context(), "git", "config", "--get", "core.hooksPath").Output()
+	git := exec.CommandContext(t.Context(), "git", "config", "--get", "core.hooksPath")
+	git.Dir = t.TempDir()
+	git.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_NOSYSTEM=1")
+	hooks, err := git.Output()
 	if err != nil {
 		hooks = []byte("none")
 	}

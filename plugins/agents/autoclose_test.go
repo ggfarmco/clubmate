@@ -18,20 +18,22 @@ import (
 func TestDoneTreeClosesItselfUnlessItAsksOrOwnsJobs(t *testing.T) {
 	t.Parallel()
 	const after = 300 * time.Millisecond
-	f := startEnv(t, []string{"CLUBMATE_AGENTS_CLOSE_AFTER=" + after.String()}, map[string]any{"resume": true, "prompt": []map[string]any{{"echo": true}}},
+	hold := filepath.Join(t.TempDir(), "close")
+	f := startEnv(t, []string{"CLUBMATE_AGENTS_CLOSE_AFTER=" + after.String(), "CLUBMATE_AGENTS_CLOSE_GATE=" + hold}, map[string]any{"resume": true, "prompt": []map[string]any{{"echo": true}}},
 		testutil.BuildPluginDir(t, "clubmate/plugins/cron", "plugins/cron/plugin.json"),
 		testutil.BuildPluginDir(t, "clubmate/plugins/triggers", "plugins/triggers/plugin.json"))
 	workspace := f.workspace(t, newRepo(t))
+	scheduled := f.newSession(t, workspace)
+	require.NoError(t, f.runAs(t, workspace, scheduled, "cron.add", map[string]any{"name": "ci", "command": "agents.prompt", "args": `{"session":"` + scheduled + `","text":"Check CI"}`, "in": "10h"}, nil))
 	root := f.newSession(t, workspace)
 	kid := f.newChild(t, workspace, root, map[string]any{"prompt": "one"}).Session
 	askingKid := f.newChild(t, workspace, root, map[string]any{"prompt": "Which one?"}).Session
 	testutil.Eventually(t, func() bool { return f.session(t, workspace, askingKid).Asks }, wait)
 	asking := f.newSession(t, workspace)
-	scheduled := f.newSession(t, workspace)
-	require.NoError(t, f.runAs(t, workspace, scheduled, "cron.add", map[string]any{"name": "ci", "command": "agents.prompt", "args": `{"session":"` + scheduled + `","text":"Check CI"}`, "in": "10h"}, nil))
 	f.prompt(t, workspace, root, "done")
 	f.prompt(t, workspace, asking, "Ship it?")
 	f.prompt(t, workspace, scheduled, "done")
+	write(t, hold, "")
 
 	closed := f.waitStatus(t, workspace, root, "closed")
 	assert.True(t, closed.AutoClosed)
