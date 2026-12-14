@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"maps"
 	"os"
-	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -245,7 +245,7 @@ type fakeCall struct {
 	Params json.RawMessage `json:"params"`
 }
 
-var harnesses = make(chan struct{}, 6)
+var harnesses = make(chan struct{}, min(12, max(6, runtime.GOMAXPROCS(0)*2/3)))
 
 type fixture struct {
 	h       *testutil.PluginHarness
@@ -272,7 +272,7 @@ func TestMain(m *testing.M) {
 
 func git(t *testing.T, repo string, args ...string) string {
 	t.Helper()
-	out, err := exec.Command("git", append([]string{"-C", repo}, args...)...).CombinedOutput()
+	out, err := testutil.Spawn("git", append([]string{"-C", repo}, args...)...)
 	require.NoError(t, err, string(out))
 	return strings.TrimSpace(string(out))
 }

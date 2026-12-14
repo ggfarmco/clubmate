@@ -206,7 +206,11 @@ func TestToolHooksAreWrittenAtPluginStart(t *testing.T) {
 	workspace := f.workspace(t, repo)
 	f.addPushGate(t, workspace, repo)
 	dir := f.sessionHook(t, "session/new", f.newSession(t, workspace)).dir
-	require.NoError(t, os.RemoveAll(dir))
+	testutil.Eventually(t, func() bool {
+		data, err := os.ReadFile(filepath.Join(dir, "rules.json"))
+		return err == nil && strings.Contains(string(data), "git push")
+	}, wait)
+	testutil.Eventually(t, func() bool { return os.RemoveAll(dir) == nil }, wait)
 
 	f.restartPlugin(t, workspace)
 
