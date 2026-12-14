@@ -363,14 +363,22 @@ func TestStepSec_F2_ApproveNotAgentVisible(t *testing.T) {
 }
 
 func TestUserCommandsRefuseASessionCaller(t *testing.T) {
+	callers := map[string]pluginsdk.CommandRun{
+		"session":          {Caller: "agt_1"},
+		"agent no session": {Agent: true},
+	}
 	for _, id := range []string{"agents.graph-approve", "agents.graph-continue", "agents.graph-trust"} {
-		t.Run(id, func(t *testing.T) {
-			a, _, _, r := approvalApp(t, "default")
+		for name, cmd := range callers {
+			t.Run(id+"/"+name, func(t *testing.T) {
+				a, _, _, r := approvalApp(t, "default")
+				cmd.ID, cmd.WorkspaceID = id, "ws1"
+				cmd.Args = json.RawMessage(`{"id":"` + r.ID + `","node":"tests","decision":"always","edge":0,"graph":"gate"}`)
 
-			_, err := a.command(t.Context(), nil, pluginsdk.CommandRun{ID: id, WorkspaceID: "ws1", Caller: "agt_1", Args: json.RawMessage(`{"id":"` + r.ID + `","node":"tests","decision":"always","edge":0,"graph":"gate"}`)})
+				_, err := a.command(t.Context(), nil, cmd)
 
-			require.ErrorIs(t, err, agentcall.ErrUnknownCommand)
-		})
+				require.ErrorIs(t, err, agentcall.ErrUnknownCommand)
+			})
+		}
 	}
 }
 
