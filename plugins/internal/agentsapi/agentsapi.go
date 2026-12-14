@@ -109,6 +109,9 @@ type RunRow struct {
 	Group    string   `json:"group"`
 	Status   string   `json:"status"`
 	Numbered bool     `json:"numbered,omitempty"`
+
+	ListGroupKey   string `json:"listGroupKey,omitempty"`
+	ListGroupLabel string `json:"listGroupLabel,omitempty"`
 }
 
 type DockRow struct {

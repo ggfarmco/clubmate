@@ -36,6 +36,8 @@ const (
 	closedLeft   = "Show %d more · %d left"
 	serviceIcon  = "gearshape.2"
 	runPrefix    = "run:"
+	runsGroupKey = "runs:"
+	runsTitle    = "Runs"
 	graphIcon    = "point.3.connected.trianglepath.dotted"
 	graphRun     = "Graph run"
 
@@ -303,7 +305,7 @@ func sidebarView(rows []sessionRow, selected string, collapsed map[string]bool, 
 		open     []sessionRow
 	}
 	var order []string
-	var closed, older []sessionRow
+	var closed, older, runRoots []sessionRow
 	var resets []int64
 	paused := map[int64][]sessionRow{}
 	buckets := map[string]*bucket{}
@@ -323,6 +325,9 @@ func sidebarView(rows []sessionRow, selected string, collapsed map[string]bool, 
 			}
 			paused[row.Until] = append(paused[row.Until], row)
 			continue
+		case row.RunRow != nil && row.RunRow.ListGroupKey == runsListGroup:
+			runRoots = append(runRoots, row)
+			continue
 		}
 		wt := row.Rec.Worktree
 		b, ok := buckets[wt]
@@ -339,7 +344,7 @@ func sidebarView(rows []sessionRow, selected string, collapsed map[string]bool, 
 	for _, wt := range order {
 		b := buckets[wt]
 		children := runItems(b.open, wt, kids, collapsed, now, map[string]bool{}, oldest)
-		if len(order) == 1 && wt == home && len(mirrors) == 0 {
+		if len(order) == 1 && wt == home && len(mirrors) == 0 && len(runRoots) == 0 {
 			groups = children
 			break
 		}
@@ -352,6 +357,14 @@ func sidebarView(rows []sessionRow, selected string, collapsed map[string]bool, 
 		if plus.tools != nil {
 			group.Marks, group.Menu = plus.tools.marks(wt), plus.tools.menu(wt)
 		}
+		groups = append(groups, group)
+	}
+	if len(runRoots) > 0 {
+		children := runItems(runRoots, runsGroupKey, kids, collapsed, now, map[string]bool{}, oldest)
+		needs := anyNeeds(runRoots, oldest)
+		group := groupItem(runsGroupKey, runsTitle, graphIcon, children, !collapsed[runsGroupKey] || needs)
+		group.Fixed = needs
+		group.Detail = strconv.Itoa(len(children))
 		groups = append(groups, group)
 	}
 	groups = append(append(mirrors, pausedGroups(resets, paused, kids, collapsed, now, oldest)...), groups...)

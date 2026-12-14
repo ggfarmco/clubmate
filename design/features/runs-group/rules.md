@@ -1,0 +1,16 @@
+# Runs group — rules
+
+User ruling, 14 Dec 2026 (ask doc on round 1, `design/runs-group-brief/`): direction A, no cron clock mark.
+
+- Graph runs leave the worktree groups. A run whose top-level node sessions are open is listed in one group, **Runs**, below the worktree groups and above Closed and Older.
+- Header: "Runs", the graph glyph, the count of runs on the right. Same row as a worktree header.
+- Fold: open by default; folds by hand and stays folded; held open while a node of a run needs you (the rule of every group, `docs/agents.md` § Needs you).
+- One list, by the start of each run's earliest node. Running, asking and ended runs are not split; glyph and row word tell them apart, so no row moves when a run ends.
+- A run that asks keeps its copy in Needs you; its home row stays in Runs with "↑ asks". The copy names the first node's worktree.
+- Run rows keep their fold (folded; open while a node needs you) and their ⌃⌘ number. Numbers come after the sessions, so a new run moves no session's number.
+- Ended runs: as before (Closed when all sessions are closed; gone 7 days after stop or by Remove run…).
+- While Runs shows, the home group has its header, also when it is the only worktree.
+- iPhone and iPad: Runs is one more section after the worktree sections, headed "Runs" and its count, with no +.
+- Not done by ruling: the clock mark after cron run titles and the "Scheduled" fold (direction D). Add later only if cron runs still feel noisy.
+
+Boards: `R1-A-Tree-group.dc.html` (Mac), `R1-E-Companion.dc.html` (iPhone, iPad). The folded-header "asks you" state on board A frame 6 is not taken: a group that holds a run needing you stays open.

@@ -1,0 +1,40 @@
+{
+ "title": "Runs group · round 1",
+ "fit": 1200,
+ "intro": [
+  "Round 1, Claude Design, 14 Dec 2026. Graph runs leave the worktree groups and get their own place in the Agents sidebar (Mac) and the Agents list (iPhone, iPad). Today cron runs (Nightly, Disk cleanup) sit between your own sessions.",
+  "Every new rule on a board is marked as a proposal. Brief: design/runs-group-brief/prompt.md."
+ ],
+ "boards": [
+  {
+   "file": "R1-A-Tree-group.dc.html",
+   "w": 2016,
+   "title": "A · Runs group under the worktrees (designer pick)",
+   "caption": "Runs is one more group in the tree, under the worktrees and above Closed and Older: the same rows, fold and ⌃⌘ numbers (runs after your sessions). One list; running and ended told apart by glyph and word. Open by default; folded by hand, the header shows amber \"asks you\"."
+  },
+  {
+   "file": "R1-B-Docked-row.dc.html",
+   "w": 1720,
+   "title": "B · Runs as a docked row",
+   "caption": "Runs is a docked row between Land gates and Graphs: folded out of the way, one amber \"asks you\" badge, opens upward. Costs: runs lose ⌃⌘ numbers; new rule that ended runs go to Closed at once; an unfolded run is tall for a docked row."
+  },
+  {
+   "file": "R1-C-In-Graphs.dc.html",
+   "w": 1720,
+   "title": "C · Runs inside the Graphs docked row",
+   "caption": "No new group: the Graphs row reads \"Graphs · 2 running\" and unfolds to a Runs part above the definitions. Costs: the count means definitions while the state means runs; even taller than B."
+  },
+  {
+   "file": "R1-D-By-origin.dc.html",
+   "w": 2000,
+   "title": "D · Runs under the worktrees, \"Scheduled\" folded",
+   "caption": "As A, plus split by origin: your runs in view, cron and trigger runs fold into one \"Scheduled\" line that opens by itself only while one needs you. Needs a new plugin field (origin + job name). Frame 5: the lighter option, a clock mark after cron titles, works in A as is."
+  },
+  {
+   "file": "R1-E-Companion.dc.html",
+   "w": 2120,
+   "title": "E · Companion iPhone + iPad (for A; B, C, D small)",
+   "caption": "On the iPhone and the iPad Runs is one more section with its count, between the worktrees and the folded rows (Closed, Service); same grouping, fold and counts as the Mac."
+  }
+ ]
+}

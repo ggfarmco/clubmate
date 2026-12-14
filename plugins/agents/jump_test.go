@@ -31,6 +31,7 @@ func TestNumbersGoToShownTopLevelRowsOnly(t *testing.T) {
 	rows := asideRows(1)
 	at := rows[len(rows)-1].Rec.CreatedAt
 	run := &agentsapi.Run{ID: "gr_1", Title: "Pair"}
+	listed := &agentsapi.RunRow{ID: "gr_1", Home: homeGroup, ListGroupKey: runsListGroup}
 	for i, rec := range []record{
 		{ID: "s1", Worktree: "/w", Status: statusDone, Run: run},
 		{ID: "s2", Worktree: "/w", Status: statusDone, Run: run},
@@ -38,9 +39,13 @@ func TestNumbersGoToShownTopLevelRowsOnly(t *testing.T) {
 		{ID: "r", Worktree: "/w", Status: statusRunning},
 	} {
 		rec.CreatedAt = at.Add(time.Duration(i+1) * time.Minute)
-		rows = append(rows, sessionRow{Rec: &rec})
+		row := sessionRow{Rec: &rec}
+		if rec.Run != nil {
+			row.RunRow = listed
+		}
+		rows = append(rows, row)
 	}
-	want := map[string]int{"p": 1, runPrefix + "gr_1": 2, "r": 3}
+	want := map[string]int{"p": 1, "r": 2, runPrefix + "gr_1": 3}
 
 	assert.Equal(t, want, numbersOf(treeItems(t, rows, map[string]bool{"/r/b": true})))
 	assert.Equal(t, want, numbersOf(treeItems(t, rows, map[string]bool{"/r/b": true, expandPrefix + "p": false})))
@@ -75,13 +80,14 @@ func TestARunInTwoWorktreesGetsOneNumber(t *testing.T) {
 	t.Parallel()
 	at := time.Date(2026, 11, 25, 12, 0, 0, 0, time.UTC)
 	run := &agentsapi.Run{ID: "gr_1", Title: "Pair"}
+	listed := &agentsapi.RunRow{ID: "gr_1", Home: homeGroup, ListGroupKey: runsListGroup}
 	rows := []sessionRow{
-		{Rec: &record{ID: "s1", Worktree: "/w", Status: statusDone, Run: run, CreatedAt: at}},
-		{Rec: &record{ID: "s2", Worktree: "/r/b", Status: statusDone, Run: run, CreatedAt: at.Add(time.Minute)}},
+		{Rec: &record{ID: "s1", Worktree: "/w", Status: statusDone, Run: run, CreatedAt: at}, RunRow: listed},
+		{Rec: &record{ID: "s2", Worktree: "/r/b", Status: statusDone, Run: run, CreatedAt: at.Add(time.Minute)}, RunRow: listed},
 		{Rec: &record{ID: "q", Worktree: "/r/b", Status: statusDone, CreatedAt: at.Add(2 * time.Minute)}},
 	}
 
-	assert.Equal(t, map[string]int{runPrefix + "gr_1": 1, "q": 2}, numbersOf(treeItems(t, rows, map[string]bool{})))
+	assert.Equal(t, map[string]int{"q": 1, runPrefix + "gr_1": 2}, numbersOf(treeItems(t, rows, map[string]bool{})))
 }
 
 func TestRunRowsAreNumberedOnlyAtTheTop(t *testing.T) {
@@ -90,6 +96,7 @@ func TestRunRowsAreNumberedOnlyAtTheTop(t *testing.T) {
 		"lander": {record: &record{ID: "lander"}},
 		"s1":     {record: &record{ID: "s1", Status: statusRunning}},
 		"r1":     {record: &record{ID: "r1", Status: statusRunning}, NestUnder: "lander"},
+		"g1":     {record: &record{ID: "g1", Status: statusRunning, GateFor: &gateFor{}}},
 	}
 	top := runRow(graphs.RunSnapshot{ID: "gr_1", Status: graphRunning, Nodes: []graphs.SnapshotNode{{Session: "s1"}}}, infos)
 	under := runRow(graphs.RunSnapshot{ID: "gr_2", Status: graphRunning, Nodes: []graphs.SnapshotNode{{Session: "r1"}}}, infos)
@@ -97,6 +104,9 @@ func TestRunRowsAreNumberedOnlyAtTheTop(t *testing.T) {
 	assert.True(t, top.Numbered)
 	assert.False(t, top.NeedsYou)
 	assert.False(t, under.Numbered)
+	assert.Equal(t, []string{runsListGroup, runsTitle}, []string{top.ListGroupKey, top.ListGroupLabel})
+	assert.Empty(t, under.ListGroupKey)
+	assert.Empty(t, runRow(graphs.RunSnapshot{ID: "gr_3", Status: graphRunning, Nodes: []graphs.SnapshotNode{{Session: "g1"}}}, infos).ListGroupKey)
 }
 
 func TestRunRowStartsFolded(t *testing.T) {
