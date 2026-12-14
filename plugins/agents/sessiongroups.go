@@ -87,7 +87,7 @@ func setGroups(infos []sessionInfo) {
 }
 
 func groupParent(info sessionInfo) string {
-	parent := statusParent(info.record)
+	parent := statusParent(*info.record)
 	if info.Kind == kindRun {
 		parent = cmp.Or(parent, info.RowUnder)
 	}

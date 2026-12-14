@@ -42,7 +42,7 @@ func (a *app) handoffInfo(info *sessionInfo, rec record) {
 	if info.HandoffFrom != "" && a.session(info.HandoffFrom) == nil {
 		info.HandoffFrom = ""
 	}
-	info.HandoffChain = a.handoffChain(info.record)
+	info.HandoffChain = a.handoffChain(*info.record)
 }
 
 func (a *app) chainOf(rec record) string {

@@ -56,7 +56,7 @@ func setOrder(infos []sessionInfo, home string) {
 		}
 	}
 	for i := range infos {
-		infos[i].ListKey = listKey(infos[i].record)
+		infos[i].ListKey = listKey(*infos[i].record)
 		switch first, ok := firstNode[infos[i].ID]; {
 		case infos[i].Kind == "":
 			infos[i].ListGroupKey = groups[infos[i].Worktree]
@@ -89,7 +89,7 @@ func sessionRecords(infos []sessionInfo) []*record {
 	out := make([]*record, 0, len(infos))
 	for i := range infos {
 		if infos[i].Kind == "" {
-			out = append(out, &infos[i].record)
+			out = append(out, infos[i].record)
 		}
 	}
 	return out
@@ -103,13 +103,13 @@ func setListRows(infos []sessionInfo, needs map[string]runNeed) {
 	for i := range infos {
 		info := &infos[i]
 		index[info.ID] = i
-		if strings.HasPrefix(info.InboxKey, inboxNeeds) && info.Kind != kindGate && askHeaderWord(info.record) != askHeaderWhy {
+		if strings.HasPrefix(info.InboxKey, inboxNeeds) && info.Kind != kindGate && askHeaderWord(*info.record) != askHeaderWhy {
 			infos[i].RowWord, infos[i].RowLine = asksWord, asksWord
 		}
 		if info.Kind != "" {
 			continue
 		}
-		row := sessionRow{Rec: &infos[i].record, Children: info.ChildStatus, Landing: info.Landing, Ungated: info.Ungated, Owner: info.QueueOwner, AgentWords: info.AgentWords}
+		row := sessionRow{Rec: infos[i].record, Children: info.ChildStatus, Landing: info.Landing, Ungated: info.Ungated, Owner: info.QueueOwner, AgentWords: info.AgentWords}
 		row.attachNeeds(needs, nest)
 		rows = append(rows, row)
 		for _, doc := range info.OpenOnSelect {

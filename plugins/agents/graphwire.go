@@ -60,7 +60,7 @@ func (a *app) graphSessions(_ context.Context, workspace string) ([]agentsapi.Se
 		out = append(out, graphSession(&recs[i]))
 	}
 	for _, info := range a.needRows(workspace, recs) {
-		out = append(out, graphSession(&info.record))
+		out = append(out, graphSession(info.record))
 	}
 	return out, nil
 }
@@ -120,7 +120,7 @@ func (a *app) graphState(ctx context.Context, workspace string, infos []sessionI
 	defs := a.graphs.Definitions(ctx, workspace)
 	recs := make([]*record, 0, len(infos))
 	for i := range infos {
-		recs = append(recs, &infos[i].record)
+		recs = append(recs, infos[i].record)
 	}
 	queues := a.queueTrees(workspace, recs)
 	return graphState{runs: runRows(runs, stepInfos(runs, infos)), dock: dockRows(service, gateCounts(rows, queues, asking), defs), defs: defs, gates: rows, queues: queues, now: time.Now()}

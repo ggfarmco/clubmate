@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"clubmate/pkg/cmdid"
@@ -136,20 +137,26 @@ func (a *app) newSession(ctx context.Context, h *pluginsdk.Host, workspaceID, fr
 		origin = plan.Repo
 	}
 	rec.Prompts = promptsAt(instructionsDir(root, origin))
+	if prec.ID == "" {
+		rec.StartedBy = cmp.Or(args.startedBy, a.agentStarter(from, args))
+	}
+	var wg sync.WaitGroup
+	var gateErr error
 	if rec.GateFor == nil && rec.Run == nil && !rec.restricted() {
 		var kind string
 		if exp != nil {
 			kind = exp.Kind
 		}
-		rec.PromptArms = a.newPromptArms(ctx, sid, kind, prec.PromptArms, rec.ParentSession != "")
+		wg.Go(func() {
+			rec.PromptArms = a.newPromptArms(ctx, sid, kind, prec.PromptArms, rec.ParentSession != "")
+		})
 	}
-	if err := a.toolGatesAllow(ctx, ag, root); err != nil {
-		return newResult{}, err
+	wg.Go(func() { gateErr = a.toolGatesAllow(ctx, ag, root) })
+	wg.Go(func() { rec.Finish, rec.AFK = a.sessionDefaults(ctx, cmp.Or(rec.ParentSession, rec.StartedBy)) })
+	wg.Wait()
+	if gateErr != nil {
+		return newResult{}, gateErr
 	}
-	if prec.ID == "" {
-		rec.StartedBy = cmp.Or(args.startedBy, a.agentStarter(from, args))
-	}
-	rec.Finish, rec.AFK = a.sessionDefaults(ctx, cmp.Or(rec.ParentSession, rec.StartedBy))
 	rec.Finish = cmp.Or(args.Finish, rec.Finish)
 	if a.contextLimit() > 0 {
 		rec.Handoff = defaultHandoff(rec)

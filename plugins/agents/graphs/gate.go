@@ -74,11 +74,20 @@ type GateStep struct {
 }
 
 func (e *Engine) GateGraph(_ context.Context, repo, name string) (string, bool, error) {
+	key := e.GateGraphStamp(repo, name)
+	if key == "" {
+		key = "builtin\x00" + name
+	}
+	if hit, ok := e.a.files.gateGraph(key); ok {
+		return hit.hash, hit.decides, nil
+	}
 	g, _, err := loadGraph(gateDirs(repo), e.a.home, name)
 	if err != nil {
 		return "", false, err
 	}
-	return graphHash(g), g.decides(), nil
+	hit := gateGraph{hash: graphHash(g), decides: g.decides()}
+	e.a.files.keepGateGraph(key, hit)
+	return hit.hash, hit.decides, nil
 }
 
 func (e *Engine) LandOnly(_ context.Context, repo, name string) bool {

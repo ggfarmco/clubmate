@@ -53,12 +53,12 @@ func TestNeedsGoOldestFirstAndWrap(t *testing.T) {
 		return &at
 	}
 	infos := []sessionInfo{
-		{record: record{ID: "agt_new"}, NeedsYou: true, NeedsYouSince: since(3)},
-		{record: record{ID: "agt_calm"}},
-		{record: record{ID: "agt_late"}, NeedsYou: true},
-		{record: record{ID: "agt_hidden"}, NeedsYou: true, NeedsYouSince: since(0), Hidden: true},
-		{record: record{ID: "gr_1"}, Kind: kindRun, NeedsYou: true, NeedsYouSince: since(2)},
-		{record: record{ID: "agt_old"}, NeedsYou: true, NeedsYouSince: since(1)},
+		{record: &record{ID: "agt_new"}, NeedsYou: true, NeedsYouSince: since(3)},
+		{record: &record{ID: "agt_calm"}},
+		{record: &record{ID: "agt_late"}, NeedsYou: true},
+		{record: &record{ID: "agt_hidden"}, NeedsYou: true, NeedsYouSince: since(0), Hidden: true},
+		{record: &record{ID: "gr_1"}, Kind: kindRun, NeedsYou: true, NeedsYouSince: since(2)},
+		{record: &record{ID: "agt_old"}, NeedsYou: true, NeedsYouSince: since(1)},
 	}
 	ids := needsIDs(infos)
 	setNeedsRanks(infos)
@@ -87,9 +87,9 @@ func TestARunInTwoWorktreesGetsOneNumber(t *testing.T) {
 func TestRunRowsAreNumberedOnlyAtTheTop(t *testing.T) {
 	t.Parallel()
 	infos := map[string]sessionInfo{
-		"lander": {record: record{ID: "lander"}},
-		"s1":     {record: record{ID: "s1", Status: statusRunning}},
-		"r1":     {record: record{ID: "r1", Status: statusRunning}, NestUnder: "lander"},
+		"lander": {record: &record{ID: "lander"}},
+		"s1":     {record: &record{ID: "s1", Status: statusRunning}},
+		"r1":     {record: &record{ID: "r1", Status: statusRunning}, NestUnder: "lander"},
 	}
 	top := runRow(graphs.RunSnapshot{ID: "gr_1", Status: graphRunning, Nodes: []graphs.SnapshotNode{{Session: "s1"}}}, infos)
 	under := runRow(graphs.RunSnapshot{ID: "gr_2", Status: graphRunning, Nodes: []graphs.SnapshotNode{{Session: "r1"}}}, infos)

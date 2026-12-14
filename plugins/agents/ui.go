@@ -84,6 +84,7 @@ type editorFile struct {
 type workspaceUI struct {
 	render      sync.Mutex
 	sent        map[string][]byte
+	pushed      map[string]time.Time
 	throttle    *throttle
 	activities  *throttle
 	tick        *ticker

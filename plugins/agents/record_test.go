@@ -19,17 +19,18 @@ func TestRecordJSONContract(t *testing.T) {
 	const want = `{"id":"agt_1","workspace":"ws","worktree":"/r","agent":"claude","agentSessionId":"acp-1",` +
 		`"parentSession":"agt_p","advisor":"opus","fork":"abc","handoffFrom":"agt_f","handoffTo":"agt_t",` +
 		`"importedFrom":"agt_i","title":"T","titleSet":true,"status":"closed","mode":"plan","finish":"merge",` +
-		`"afk":true,"createdAt":"2026-10-31T12:00:00Z","updatedAt":"2026-10-31T12:00:00Z",` +
+		`"afk":true,"permAskedAt":"2026-10-31T11:00:00Z","createdAt":"2026-10-31T12:00:00Z","updatedAt":"2026-10-31T12:00:00Z",` +
 		`"asks":true,"notify":"muted","error":"boom"}`
 	var rec record
 	require.NoError(t, json.Unmarshal([]byte(want), &rec))
 	assert.Equal(t, "agt_p", rec.ParentSession)
 	assert.Equal(t, "agt_i", rec.ImportedFrom)
+	require.NotNil(t, rec.PermAskedAt)
 	raw, err := json.Marshal(rec)
 	require.NoError(t, err)
 	assert.Equal(t, want, string(raw))
 
-	info, err := json.Marshal(sessionInfo{record: record{ID: "agt_2", lineage: lineage{ParentSession: "agt_p"}}, NotifyEffective: notifyAll})
+	info, err := json.Marshal(sessionInfo{record: &record{ID: "agt_2", lineage: lineage{ParentSession: "agt_p"}}, NotifyEffective: notifyAll})
 	require.NoError(t, err)
 	assert.Equal(t, `{"id":"agt_2","workspace":"","worktree":"","agent":"","agentSessionId":"","parentSession":"agt_p","title":"","status":"","mode":"",`+
 		`"createdAt":"0001-01-01T00:00:00Z","updatedAt":"0001-01-01T00:00:00Z","asks":false,"notifyEffective":"all","needsYou":false}`, string(info))
@@ -37,7 +38,7 @@ func TestRecordJSONContract(t *testing.T) {
 
 func TestSessionInfoDecodesAsAPISession(t *testing.T) {
 	t.Parallel()
-	info := sessionInfo{record: record{
+	info := sessionInfo{record: &record{
 		ID:        "agt_1",
 		Workspace: "ws",
 		Worktree:  "/r",

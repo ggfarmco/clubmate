@@ -684,11 +684,13 @@ func (a *app) infosOf(workspaceID string, recs []record) []sessionInfo {
 	owners := a.queueOwners(workspaceID, recs)
 	needs := a.needRows(workspaceID, recs)
 	out := make([]sessionInfo, 0, len(recs)+len(needs))
-	for _, rec := range recs {
-		rec.HubPrior, rec.HubMissed = nil, nil
-		rec.DocIndex, rec.NeighboursTold, rec.HubSeen, rec.QueueTold, rec.LandOverlap, rec.Prompts, rec.PromptArms, rec.Routed = nil, nil, nil, nil, nil, nil, nil, false
-		rec.PermAskedAt = time.Time{}
-		info := baseInfo(rec, nest)
+	for i := range recs {
+		shared := &recs[i]
+		shared.HubPrior, shared.HubMissed = nil, nil
+		shared.DocIndex, shared.NeighboursTold, shared.HubSeen, shared.QueueTold, shared.LandOverlap, shared.Prompts, shared.PromptArms, shared.Routed = nil, nil, nil, nil, nil, nil, nil, false
+		shared.PermAskedAt = nil
+		rec := *shared
+		info := baseInfo(shared, nest)
 		info.AgentLabel, info.Can = agentLabel(rec.Agent), agent.Can(agentOf(rec))
 		info.AgentWords = rowAgentWords(rec)
 		info.NotifyEffective, info.ChildStatus = a.effectiveNotify(rec), children[rec.ID]
@@ -710,17 +712,17 @@ func (a *app) infosOf(workspaceID string, recs []record) []sessionInfo {
 		if share := a.usage.sessionShare(tree.of(rec.ID)); len(share) > 0 {
 			info.LimitShare, info.ShareLabel, info.ShareWords, info.ShareDetail = share, shareLabel(share), shareWords(share), shareDetail(share)
 		}
-		info.Gate = a.gateState(info.record)
-		info.Landing = a.landing(info.record)
+		info.Gate = a.gateState(*info.record)
+		info.Landing = a.landing(*info.record)
 		info.LandQueue = a.queuePlaceOf(rec.ID)
 		info.QueueOwner = owners[rec.ID]
 		info.SlotWait, info.SlotHold = a.slotView(rec.ID)
 		info.SlotWaits = a.slotWaits(rec.ID, info.SlotWait)
-		info.Ungated = a.ungated(info.record)
-		info.TurnHeld = a.turnHeld(info.record)
+		info.Ungated = a.ungated(*info.record)
+		info.TurnHeld = a.turnHeld(*info.record)
 		info.CallHeld = info.record.callHeld()
-		info.Calls = a.callViews(info.record)
-		info.HeldRound = a.heldRound(info.record)
+		info.Calls = a.callViews(*info.record)
+		info.HeldRound = a.heldRound(*info.record)
 		info.Aside = asideViewOf(rec)
 		info.CanAside = a.canAside(rec)
 		info.Suggestion = a.suggestionFor(rec)
@@ -748,7 +750,7 @@ func (a *app) infosOf(workspaceID string, recs []record) []sessionInfo {
 		if !rec.AskHoldUntil.IsZero() {
 			info.AskHoldWord = askHoldWord
 		}
-		info.AskHeaderWord = askHeaderWord(info.record)
+		info.AskHeaderWord = askHeaderWord(*info.record)
 		if rec.askDocWaits() {
 			info.Pending = append(info.Pending, rec.AskDocs...)
 			if s := a.session(rec.ID); s != nil && info.PendingSummary == nil {
@@ -807,8 +809,8 @@ func (a *app) needRows(workspaceID string, recs []record) []sessionInfo {
 	return out
 }
 
-func baseInfo(rec record, nest map[string]reviewerNest) sessionInfo {
-	info := sessionInfo{record: rec, NeedsYou: needsYou(rec), Service: rec.restricted()}
+func baseInfo(rec *record, nest map[string]reviewerNest) sessionInfo {
+	info := sessionInfo{record: rec, NeedsYou: needsYou(*rec), Service: rec.restricted()}
 	if n, ok := nest[rec.ID]; ok {
 		info.applyNest(n)
 	}

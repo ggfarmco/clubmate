@@ -90,6 +90,7 @@ type app struct {
 	register     func(ctx context.Context, workspace string, pid int, label string)
 	unregister   func(ctx context.Context, pid int)
 	home         string
+	files        graphCache
 	managedPath  string
 	publish      func(ctx context.Context, topic string, payload any) error
 	selectTrig   func(ctx context.Context, workspace, trigger string) error

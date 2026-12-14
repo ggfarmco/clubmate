@@ -71,7 +71,7 @@ func (e *Engine) Definitions(ctx context.Context, workspace string) []Definition
 	a := e.a
 	dirs, err := a.graphDirs(ctx, workspace, false, "")
 	logError(err)
-	files := plainGraphs(listGraphs(dirs, a.home))
+	files := plainGraphs(listGraphsCached(dirs, a.home, &a.files))
 	untrusted := a.untrustedGraphs(ctx, workspace, dirs, files)
 	out := make([]Definition, 0, len(files))
 	for _, f := range files {
@@ -80,9 +80,7 @@ func (e *Engine) Definitions(ctx context.Context, workspace string) []Definition
 		}
 		d := Definition{Name: f.Name, Title: f.Title, Nodes: f.Nodes, Builtin: f.Builtin, Untrusted: untrusted[f.Name]}
 		if d.Untrusted {
-			if spec, _, err := loadGraph(dirs, a.home, f.Name); err == nil {
-				d.WaitsTrust = a.waitsTrust(workspace, f.Name, stepsHash(spec))
-			}
+			d.WaitsTrust = a.waitsTrust(workspace, f.Name, f.steps)
 		}
 		out = append(out, d)
 	}
