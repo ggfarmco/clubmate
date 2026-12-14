@@ -47,6 +47,8 @@ var errNotYours = errors.New("this run was not started by this agent session or 
 
 type app struct {
 	mu           sync.Mutex
+	saveMu       sync.Mutex
+	unsaved      map[string]unsavedRun
 	runs         map[string]*Run
 	dirty        map[string]bool
 	flushing     bool
@@ -128,6 +130,7 @@ func newApp() *app {
 	a := &app{
 		runs:      map[string]*Run{},
 		dirty:     map[string]bool{},
+		unsaved:   map[string]unsavedRun{},
 		drafts:    map[string]draft{},
 		starting:  map[string]string{},
 		launching: map[string]*Run{},
@@ -192,8 +195,9 @@ func (a *app) startEngine(ctx context.Context, after int64) error {
 	for _, r := range runs {
 		a.runs[r.ID] = r
 	}
-	a.numberRuns(ctx)
+	a.numberRuns()
 	a.mu.Unlock()
+	a.persistLogged(ctx)
 	a.lastSeq.Store(after)
 	for _, pattern := range []string{agentsTopics, workspaceTopics, outcomeTopics} {
 		if err := a.subscribe(ctx, pattern, after); err != nil {
@@ -626,7 +630,7 @@ func (a *app) countTurn(ctx context.Context, p agentsapi.Turn, source string) {
 				m.Unsent = !r.Gate && !m.Failed && len(m.Fired) == 0 && m.End == ""
 				ended = append(ended, closed{r.ID, i, *n})
 				a.touch(r.Workspace)
-				logError(a.store.Save(ctx, r))
+				a.save(r)
 			}
 			continue
 		}
@@ -660,9 +664,10 @@ func (a *app) countTurn(ctx context.Context, p agentsapi.Turn, source string) {
 			a.stop(r, reasonGateDeadEnd, a.now())
 			spent = append(spent, cloneRun(r))
 		}
-		logError(a.store.Save(ctx, r))
+		a.save(r)
 	}
 	a.mu.Unlock()
+	a.persistLogged(ctx)
 	for _, id := range due {
 		a.later(a.outcomeWait, func() { a.recheckDeadEnd(context.Background(), id) })
 	}
@@ -699,9 +704,10 @@ func (a *app) reportOutcome(ctx context.Context, runID, nodeID string, p outcome
 	if r.Status != statusRunning {
 		if i := r.oldestOpen(nodeID); i >= 0 && !r.Gate {
 			r.Moves[i].Said = p.Outcome
-			logError(a.store.Save(ctx, r))
+			a.save(r)
 		}
 		a.mu.Unlock()
+		a.persistLogged(ctx)
 		return
 	}
 	before := len(r.Moves)
@@ -713,8 +719,9 @@ func (a *app) reportOutcome(ctx context.Context, runID, nodeID string, p outcome
 		ended = cloneRun(r)
 	}
 	a.touch(r.Workspace)
-	logError(a.store.Save(ctx, r))
+	a.save(r)
 	a.mu.Unlock()
+	a.persistLogged(ctx)
 	if ended != nil {
 		a.finish(ctx, ended)
 	}
@@ -735,7 +742,7 @@ func (a *app) sessionChanged(ctx context.Context, p agentsapi.Changed) {
 			involved = true
 			if r.Status == statusRunning && p.Kind == agentsapi.ChangeStatus && p.Status == statusRunning && !n.Began.After(r.lastEnded(n.ID)) {
 				n.Began = a.now()
-				logError(a.store.Save(ctx, r))
+				a.save(r)
 			}
 		}
 		if r.Status == statusRunning && r.Caller == p.Session {
@@ -746,6 +753,7 @@ func (a *app) sessionChanged(ctx context.Context, p agentsapi.Changed) {
 		a.touch(p.Workspace)
 	}
 	a.mu.Unlock()
+	a.persistLogged(ctx)
 	if callers {
 		a.checkCaller(ctx, p)
 	}
@@ -779,11 +787,12 @@ func (a *app) followHandoffs(ctx context.Context, workspace string) {
 		}
 		if len(changed) > 0 {
 			a.touch(workspace)
-			logError(a.store.Save(ctx, r))
+			a.save(r)
 			moved = append(moved, cloneRun(r))
 		}
 	}
 	a.mu.Unlock()
+	a.persistLogged(ctx)
 	for _, r := range moved {
 		x := &runner{call: a.runCommand, run: r}
 		logError(errors.Join(x.repoint(ctx)...))
@@ -817,11 +826,12 @@ func (a *app) checkCaller(ctx context.Context, p agentsapi.Changed) {
 	for _, r := range a.runs {
 		if r.Workspace == p.Workspace && r.Status == statusRunning && r.Caller == p.Session {
 			a.stop(r, reasonCaller, a.now())
-			logError(a.store.Save(ctx, r))
+			a.save(r)
 			stopped = append(stopped, r.ID)
 		}
 	}
 	a.mu.Unlock()
+	a.persistLogged(ctx)
 	for _, id := range stopped {
 		a.cancelSteps(ctx, id)
 	}
@@ -842,13 +852,14 @@ func (a *app) dropWorkspace(ctx context.Context, workspace string) {
 		if r.Workspace == workspace {
 			delete(a.runs, id)
 			delete(a.stepSel, id)
-			logError(a.store.Remove(ctx, r))
+			a.unstore(r)
 			dropped = append(dropped, id)
 			a.removeOutput(id)
 		}
 	}
 	delete(a.dirty, workspace)
 	a.mu.Unlock()
+	a.persistLogged(ctx)
 	for _, id := range dropped {
 		a.cancelSteps(ctx, id)
 	}

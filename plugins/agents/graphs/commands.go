@@ -243,8 +243,9 @@ func (a *app) startIn(ctx context.Context, cmd pluginsdk.CommandRun, caller stri
 		a.mu.Lock()
 		a.stop(r, fmt.Sprintf(reasonKickoff, err), a.now())
 		a.touch(r.Workspace)
-		logError(a.store.Save(ctx, r))
+		a.save(r)
 		a.mu.Unlock()
+		a.persistLogged(ctx)
 		logError(errors.Join(x.unwind(context.WithoutCancel(ctx))...))
 		return nil, err
 	}
@@ -329,14 +330,14 @@ func (a *app) stopRun(ctx context.Context, cmd pluginsdk.CommandRun, forget bool
 		defer a.mu.Unlock()
 		return a.stopLaunching(r.ID, forget)
 	}
-	var saveErr error
 	if live.Status == statusRunning {
 		a.stop(live, reasonStopped, a.now())
 		a.touch(r.Workspace)
-		saveErr = a.store.Save(ctx, live)
+		a.save(live)
 	}
 	stopped := cloneRun(live)
 	a.mu.Unlock()
+	saveErr := a.persist(ctx)
 	a.cancelSteps(context.WithoutCancel(ctx), r.ID)
 	x := &runner{call: a.runCommand, run: stopped}
 	if err := errors.Join(x.unwind(ctx)...); err != nil {
@@ -349,16 +350,18 @@ func (a *app) stopRun(ctx context.Context, cmd pluginsdk.CommandRun, forget bool
 		return publicRun(stopped), nil
 	}
 	a.mu.Lock()
-	defer a.mu.Unlock()
 	live, ok = a.runs[r.ID]
 	if !ok {
+		a.mu.Unlock()
 		return nil, nil
 	}
 	delete(a.runs, r.ID)
 	delete(a.stepSel, r.ID)
 	a.touch(r.Workspace)
 	a.removeOutput(r.ID)
-	return nil, a.store.Remove(ctx, live)
+	a.unstore(live)
+	a.mu.Unlock()
+	return nil, a.persist(ctx)
 }
 
 func (a *app) launch(r *Run) {
@@ -382,8 +385,7 @@ func (a *app) stoppedLaunching(id string) func() bool {
 	return func() bool {
 		a.mu.Lock()
 		defer a.mu.Unlock()
-		l, ok := a.launching[id]
-		return ok && l.Status == statusStopped
+		return a.stoppedWhileLaunching(id)
 	}
 }
 
@@ -417,19 +419,34 @@ func (a *app) launched(id string) {
 
 func (a *app) put(ctx context.Context, r *Run) error {
 	a.mu.Lock()
-	defer a.mu.Unlock()
-	if l, ok := a.launching[r.ID]; ok && l.Status == statusStopped {
+	if a.stoppedWhileLaunching(r.ID) {
+		a.mu.Unlock()
 		return fmt.Errorf(errStoppedStarting, r.ID)
 	}
 	if r.Number == 0 {
 		r.Number = a.nextNumber(r)
 	}
-	if err := a.store.Save(ctx, r); err != nil {
+	a.mu.Unlock()
+	a.saveMu.Lock()
+	defer a.saveMu.Unlock()
+	if err := a.store.Save(ctx, cloneRun(r)); err != nil {
 		return err
+	}
+	a.mu.Lock()
+	if a.stoppedWhileLaunching(r.ID) {
+		a.mu.Unlock()
+		logError(a.store.Remove(ctx, r))
+		return fmt.Errorf(errStoppedStarting, r.ID)
 	}
 	a.runs[r.ID] = r
 	a.touch(r.Workspace)
+	a.mu.Unlock()
 	return nil
+}
+
+func (a *app) stoppedWhileLaunching(id string) bool {
+	l, ok := a.launching[id]
+	return ok && l.Status == statusStopped
 }
 
 func (a *app) nextNumber(r *Run) int {
@@ -442,13 +459,13 @@ func (a *app) nextNumber(r *Run) int {
 	return n + 1
 }
 
-func (a *app) numberRuns(ctx context.Context) {
+func (a *app) numberRuns() {
 	runs := slices.Collect(maps.Values(a.runs))
 	slices.SortFunc(runs, func(x, y *Run) int { return cmp.Or(x.StartedAt.Compare(y.StartedAt), cmp.Compare(x.ID, y.ID)) })
 	for _, r := range runs {
 		if r.Number == 0 {
 			r.Number = a.nextNumber(r)
-			logError(a.store.Save(ctx, r))
+			a.save(r)
 		}
 	}
 }

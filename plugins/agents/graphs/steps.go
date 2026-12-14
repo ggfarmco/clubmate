@@ -169,8 +169,9 @@ func (a *app) deliver(ctx context.Context, d delivery) error {
 		msg := fmt.Sprintf("%s → %s reached its limit of %d rounds", r.node(e.From).Role, r.node(e.To).Role, limit)
 		title, workspace := cmp.Or(r.Title, r.Graph), r.Workspace
 		a.touch(workspace)
-		logError(a.store.Save(ctx, r))
+		a.save(r)
 		a.mu.Unlock()
+		a.persistLogged(ctx)
 		a.notify(ctx, workspace, d.run, title, msg)
 		a.flush(ctx)
 		return nil
@@ -198,8 +199,9 @@ func (a *app) startStep(ctx context.Context, runID, node string, move int) {
 		a.stop(r, fmt.Sprintf(reasonSteps, r.MaxSteps), a.now())
 		stopped := cloneRun(r)
 		a.touch(r.Workspace)
-		logError(a.store.Save(ctx, r))
+		a.save(r)
 		a.mu.Unlock()
+		a.persistLogged(ctx)
 		a.finish(ctx, stopped)
 		a.flush(ctx)
 		return
@@ -212,8 +214,9 @@ func (a *app) startStep(ctx context.Context, runID, node string, move int) {
 	}
 	snapshot := cloneRun(r)
 	a.touch(r.Workspace)
-	logError(a.store.Save(ctx, r))
+	a.save(r)
 	a.mu.Unlock()
+	a.persistLogged(ctx)
 	a.flush(ctx)
 	if at, ok := a.cachedPass(ctx, snapshot, n); ok {
 		a.stepDone(ctx, runID, node, move, stepResult{Note: fmt.Sprintf(noteCached, at.UTC().Format(time.RFC3339))})
@@ -272,13 +275,14 @@ func (a *app) approval(ctx context.Context, r *Run, n *Node, spec stepSpec) (str
 }
 
 func (a *app) setAllowed(ctx context.Context, runID string, move int, allowedBy string, spec stepSpec) {
+	defer a.persistLogged(ctx)
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if r := a.runs[runID]; r != nil && r.Status == statusRunning && r.Moves[move].Step != nil {
 		st := r.Moves[move].Step
 		st.Status, st.AllowedBy, st.Dir, st.Output, st.StartedAt = stepRunning, allowedBy, spec.Dir, spec.OutPath, a.now()
 		a.touch(r.Workspace)
-		logError(a.store.Save(ctx, r))
+		a.save(r)
 	}
 }
 
@@ -294,8 +298,9 @@ func (a *app) waitApproval(ctx context.Context, runID, node string, move int, sp
 	a.pending[runID+"/"+node] = pendingStep{move: move, spec: spec}
 	title, workspace := cmp.Or(r.Title, r.Graph), r.Workspace
 	a.touch(workspace)
-	logError(a.store.Save(ctx, r))
+	a.save(r)
 	a.mu.Unlock()
+	a.persistLogged(ctx)
 	a.notify(ctx, workspace, runID, title, waitMessage)
 	a.flush(ctx)
 }
@@ -339,8 +344,9 @@ func (a *app) continueEdge(ctx context.Context, cmd pluginsdk.CommandRun) error 
 	}
 	r.Extra[h.Edge]++
 	a.touch(r.Workspace)
-	logError(a.store.Save(ctx, r))
+	a.save(r)
 	a.mu.Unlock()
+	a.persistLogged(ctx)
 	logError(a.deliver(ctx, delivery{run: args.ID, edge: h.Edge, move: h.Move, cause: h.Cause}))
 	return nil
 }
@@ -486,9 +492,10 @@ func (a *app) cancelSteps(ctx context.Context, runID string) {
 	}
 	if r := a.runs[runID]; r != nil && r.Status != statusRunning && r.closeQueued(reasonStopped, a.now(), true) {
 		a.touch(r.Workspace)
-		logError(a.store.Save(ctx, r))
+		a.save(r)
 	}
 	a.mu.Unlock()
+	a.persistLogged(ctx)
 	for _, c := range cancels {
 		c()
 	}
@@ -546,10 +553,11 @@ func (a *app) recoverSteps(ctx context.Context) func(context.Context) {
 			}
 		}
 		if len(lost) > 0 || closed {
-			logError(a.store.Save(ctx, r))
+			a.save(r)
 		}
 	}
 	a.mu.Unlock()
+	a.persistLogged(ctx)
 	var wg sync.WaitGroup
 	for _, l := range leftovers {
 		wg.Go(func() { killGroup(l, a.grace) })
@@ -590,6 +598,7 @@ func (a *app) stepStarted(ctx context.Context, runID string, move, pid int) {
 	if err != nil {
 		return
 	}
+	defer a.persistLogged(ctx)
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	r := a.runs[runID]
@@ -597,7 +606,7 @@ func (a *app) stepStarted(ctx context.Context, runID string, move, pid int) {
 		return
 	}
 	r.Moves[move].Step.PID, r.Moves[move].Step.ProcStart = pid, start
-	logError(a.store.Save(ctx, r))
+	a.save(r)
 }
 
 func (a *app) registerProcess(ctx context.Context, workspace string, pid int, label string) {
@@ -698,8 +707,9 @@ func (a *app) stepDone(ctx context.Context, runID, node string, move int, res st
 	failed := outcome != onDone && outcome != outPass
 	summary := stepInput(st.Command, st.ExitCode, st.Output, st.Tail)
 	a.touch(r.Workspace)
-	logError(a.store.Save(ctx, r))
+	a.save(r)
 	a.mu.Unlock()
+	a.persistLogged(ctx)
 	if store {
 		a.storePass(ctx, pass, n, st.Tree)
 	}
@@ -799,8 +809,9 @@ func (a *app) stepNote(ctx context.Context, runID string, move int, note string)
 	}
 	r.Moves[move].Step.Note = note
 	a.touch(r.Workspace)
-	logError(a.store.Save(ctx, r))
+	a.save(r)
 	a.mu.Unlock()
+	a.persistLogged(ctx)
 	a.flush(ctx)
 }
 

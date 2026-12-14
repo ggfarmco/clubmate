@@ -366,8 +366,9 @@ func (a *app) continueRun(ctx context.Context, connected *Run) error {
 	}
 	x.run = cloneRun(r)
 	a.touch(r.Workspace)
-	err = a.store.Save(ctx, r)
+	a.save(r)
 	a.mu.Unlock()
+	err = a.persist(ctx)
 	for _, p := range prompts {
 		err = errors.Join(err, x.do(ctx, "agents.prompt", promptArgs{Session: p.session, Text: p.text}, nil))
 	}
@@ -380,9 +381,10 @@ func (a *app) continueRun(ctx context.Context, connected *Run) error {
 	a.mu.Lock()
 	a.stop(r, fmt.Sprintf(reasonResume, err), a.now())
 	a.touch(r.Workspace)
-	logError(a.store.Save(ctx, r))
+	a.save(r)
 	stopped := cloneRun(r)
 	a.mu.Unlock()
+	a.persistLogged(ctx)
 	a.finish(ctx, stopped)
 	a.flush(ctx)
 	return err

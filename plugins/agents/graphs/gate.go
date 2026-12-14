@@ -212,8 +212,9 @@ func (e *Engine) StartGate(ctx context.Context, gr GateRun) (string, string, err
 			a.stop(r, fmt.Sprintf(reasonKickoff, err), a.now())
 		}
 		a.touch(r.Workspace)
-		logError(a.store.Save(ctx, r))
+		a.save(r)
 		a.mu.Unlock()
+		a.persistLogged(ctx)
 		x.abandon(ctx)
 		return "", "", err
 	}
@@ -281,9 +282,10 @@ func (e *Engine) PromptGate(ctx context.Context, run, verdictText, otherText, tr
 	}
 	steps := r.startSteps(r.GateRound)
 	a.touch(r.Workspace)
-	logError(a.store.Save(ctx, r))
+	a.save(r)
 	x := &runner{call: a.runCommand, run: cloneRun(r)}
 	a.mu.Unlock()
+	a.persistLogged(ctx)
 	for _, p := range starts {
 		if err := x.do(ctx, "agents.prompt", p, nil); err != nil {
 			return err
@@ -337,9 +339,10 @@ func (e *Engine) StopGate(ctx context.Context, run string) error {
 	}
 	a.stop(r, reasonStopped, a.now())
 	a.touch(r.Workspace)
-	err := a.store.Save(ctx, r)
+	a.save(r)
 	stopped := cloneRun(r)
 	a.mu.Unlock()
+	err := a.persist(ctx)
 	a.finish(context.WithoutCancel(ctx), stopped)
 	a.flush(ctx)
 	return err
@@ -392,8 +395,9 @@ func (e *Engine) GateOutcome(ctx context.Context, run, session, outcome string) 
 	r.outcome(n.ID, outcome, a.now(), a.outcomeWait)
 	owed := r.owedSince(before, ownedCause{Outcome: outcome})
 	a.touch(r.Workspace)
-	logError(a.store.Save(ctx, r))
+	a.save(r)
 	a.mu.Unlock()
+	a.persistLogged(ctx)
 	for _, d := range owed {
 		logError(a.deliver(ctx, d))
 	}
@@ -437,9 +441,10 @@ func (a *app) recheckDeadEnd(ctx context.Context, run string) {
 	}
 	a.stop(r, reasonGateDeadEnd, a.now())
 	a.touch(r.Workspace)
-	logError(a.store.Save(ctx, r))
+	a.save(r)
 	stopped := cloneRun(r)
 	a.mu.Unlock()
+	a.persistLogged(ctx)
 	a.finish(ctx, stopped)
 	a.flush(ctx)
 }
@@ -527,9 +532,10 @@ func (a *app) recheckError(ctx context.Context, run string, move int) {
 	if !r.errorEnded(move) {
 		if move >= 0 && move < len(r.Moves) && r.Moves[move].Recheck {
 			r.Moves[move].Recheck = false
-			logError(a.store.Save(ctx, r))
+			a.save(r)
 		}
 		a.mu.Unlock()
+		a.persistLogged(ctx)
 		return
 	}
 	if wait := r.outcomeDue(a.now(), a.outcomeWait); wait > 0 {
@@ -539,9 +545,10 @@ func (a *app) recheckError(ctx context.Context, run string, move int) {
 	}
 	a.stop(r, failureReason(r.Moves[move].Node, r.Moves[move].Reply), a.now())
 	a.touch(r.Workspace)
-	logError(a.store.Save(ctx, r))
+	a.save(r)
 	stopped := cloneRun(r)
 	a.mu.Unlock()
+	a.persistLogged(ctx)
 	a.finish(ctx, stopped)
 	a.flush(ctx)
 }

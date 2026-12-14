@@ -60,10 +60,11 @@ func (a *app) queueSummary(runID string, move int, system string, input func(ctx
 		}
 		if err == nil && text != "" {
 			r.Moves[move].Summary = text
-			logError(a.store.Save(ctx, r))
+			a.save(r)
 		}
 		a.touch(r.Workspace)
 		a.mu.Unlock()
+		a.persistLogged(ctx)
 		a.flush(context.Background())
 	})
 }
