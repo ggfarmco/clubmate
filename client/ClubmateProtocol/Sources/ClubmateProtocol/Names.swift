@@ -5,6 +5,7 @@ public enum Topic {
     public static let docsChanged = "docs.changed"
     public static let docsOpened = "docs.opened"
     public static let sessionRemoved = "session.removed"
+    public static let workspaceDeleted = "workspace.deleted"
     public static let pluginChanged = "plugin.changed"
 }
 

@@ -66,6 +66,9 @@ public final class BrowserTab: NSObject {
     }
 
     public func screenshot(to directory: URL) async throws -> URL {
+        if let url = webView.url, !loadable(url) {
+            throw BrowserError(message: "the page left the allowed addresses: \(url.host(percentEncoded: false) ?? url.absoluteString)")
+        }
         let png: Data = try await bounded { finish in
             webView.takeSnapshot(with: nil) { image, _ in
                 guard let cgImage = image?.cgImage(forProposedRect: nil, context: nil, hints: nil),
@@ -166,12 +169,25 @@ public final class BrowserTab: NSObject {
         if host.hasSuffix(".") { host.removeLast() }
         if host == "localhost" || host.hasSuffix(".localhost") || host == "local" || host.hasSuffix(".local") { return true }
         if let v4 = IPv4Address(host) { return localIPv4(v4) }
-        if let v6 = IPv6Address(host) {
-            if let v4 = v6.asIPv4 { return localIPv4(v4) }
-            let b = [UInt8](v6.rawValue)
-            return b.dropLast().allSatisfy { $0 == 0 } && b[15] <= 1 || b[0] & 0xfe == 0xfc || b[0] == 0xfe && b[1] & 0xc0 == 0x80 || b[0] == 0xff
-        }
+        if let v6 = IPv6Address(host) { return localIPv6(v6) }
         return false
+    }
+
+    private static func localIPv6(_ address: IPv6Address) -> Bool {
+        if let v4 = address.asIPv4 { return localIPv4(v4) }
+        let b = [UInt8](address.rawValue)
+        if b[0] & 0xfe == 0xfc || b[0] == 0xfe && b[1] & 0xc0 == 0x80 || b[0] == 0xff { return true }
+        if b[0..<12].allSatisfy({ $0 == 0 }) { return localIPv4(embedded(b, at: 12)) }
+        if b[0..<4] == [0x00, 0x64, 0xff, 0x9b] {
+            if b[4..<12].allSatisfy({ $0 == 0 }) { return localIPv4(embedded(b, at: 12)) }
+            if b[4] == 0, b[5] == 1 { return true }
+        }
+        if b[0] == 0x20, b[1] == 0x02 { return localIPv4(embedded(b, at: 2)) }
+        return false
+    }
+
+    private static func embedded(_ bytes: [UInt8], at index: Int) -> IPv4Address {
+        IPv4Address(Data(bytes[index..<index + 4]))!
     }
 
     private static func localIPv4(_ address: IPv4Address) -> Bool {
@@ -180,7 +196,13 @@ public final class BrowserTab: NSObject {
             || b[0] == 100 && b[1] & 0xc0 == 64
             || b[0] == 169 && b[1] == 254
             || b[0] == 172 && b[1] & 0xf0 == 16
-            || b[0] == 192 && b[1] == 168
+            || b[0] == 192 && (b[1] == 168 || b[1] == 0 && b[2] == 0)
+            || b[0] == 198 && b[1] & 0xfe == 18
+    }
+
+    private func subframeAllowed(_ url: URL?) -> Bool {
+        guard let url, ["http", "https"].contains(url.scheme?.lowercased()) else { return true }
+        return allowsLocal || !Self.localHost(url)
     }
 
     private func finished(_ navigation: WKNavigation?) {
@@ -197,7 +219,7 @@ extension BrowserTab: WKNavigationDelegate {
     }
 
     public func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction) async -> WKNavigationActionPolicy {
-        if navigationAction.targetFrame?.isMainFrame == false { return .allow }
+        if navigationAction.targetFrame?.isMainFrame == false { return subframeAllowed(navigationAction.request.url) ? .allow : .cancel }
         return loadable(navigationAction.request.url) ? .allow : .cancel
     }
 

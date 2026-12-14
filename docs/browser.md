@@ -62,9 +62,13 @@ The core checks every browser call before it reaches the app (`internal/rpc/brow
 What is checked:
 
 - `browser_open`: the url before loading, and the url the tab ends on after redirects;
-- every other call: the url the tab was left on by the last call, before the call runs, and the url it ends on when the reply carries one (all but `browser_screenshot` and `browser_handoff`). A tab left on a refused page refuses every call but `browser_open` of another url. A page that navigates itself by script after a call returned is caught only by the next call that reports a url, so a `browser_screenshot` right after can still show it.
+- every other call: the url the tab was left on by the last call, before the call runs, and the url it ends on when the reply carries one (all but `browser_screenshot` and `browser_handoff`). A tab left on a refused page refuses every call but `browser_open` of another url. A page that navigates itself by script after a call returned is caught only by the next call that reports a url. The core can't see it for `browser_screenshot`, whose reply has only a path, so the app checks the tab's current url itself and refuses the screenshot (`the page left the allowed addresses: <host>`) when it is local.
 
-The app also refuses main-frame navigations (redirects, clicks, links that open a new window) to these names and IP literals before the request is sent (`BrowserTab.localHost`). It does not resolve DNS names.
+The app also enforces the same list on the page itself, so a public page can't reach the user's network through the browser (it does not resolve DNS names):
+
+- **Main frame** (redirects, clicks, links that open a new window): refused before the request is sent (`BrowserTab.localHost`). For IPv6 forms that carry an IPv4 address (`::a.b.c.d`, `::ffff:a.b.c.d`, NAT64 `64:ff9b::/96`, 6to4 `2002::/16`) the embedded IPv4 address goes through the IPv4 check; `64:ff9b:1::/48`, `198.18.0.0/15` and `192.0.0.0/24` are refused whole.
+- **Subframes**: an `http` or `https` navigation of an iframe to such an address is cancelled. `about:`, `data:` and `blob:` frames are not affected.
+- **Subresources** (images, scripts, stylesheets, `fetch` and XHR, also `no-cors` with cookies, frames, media, WebSockets): one `WKContentRuleList` (`BrowserLocalRules`) is compiled once and added to every tab. It blocks `localhost`, `*.localhost`, `local`, `*.local`, dotted IPv4 literals in loopback, `0.0.0.0/8`, RFC 1918, link-local, CGNAT, `198.18.0.0/15`, `192.0.0.0/24` and `224.0.0.0/4` and above, and the IPv6 literals `::…` (loopback, unspecified, mapped, compatible), `fc00::/7`, `fe80::/10`, `ff00::/8`, NAT64 and 6to4, for `http`, `https`, `ws` and `wss`, with or without `user@`. WebKit writes short and hex IPv4 forms (`127.1`, `0x7f.0.0.1`) as dotted decimal before the rules see them. A rule list that does not compile fails the call, so a tab is never created without it.
 
 The guard does not stop DNS rebinding: a name that resolves to a public address when the core checks it and to a local one when WebKit loads it gets through. The core re-checks the name on every call, which narrows the window but doesn't close it.
 
@@ -96,6 +100,8 @@ A call without a workspace (a core older than the app) fails with `the core sent
 rm -rf ~/Library/WebKit/com.clubmate.app/WebsiteDataStore/67af17a3-1824-46b4-b244-fb138fc9c4a7
 ```
 
-To sign out of everything the agents signed into, quit Clubmate and delete the whole `WebsiteDataStore` folder above. The store of a removed workspace is not deleted with it. From code, `WKWebsiteDataStore.remove(forIdentifier:)` deletes one store while no web view uses it.
+To sign out of everything the agents signed into, quit Clubmate and delete the whole `WebsiteDataStore` folder above.
+
+**Removed workspaces.** On `workspace.deleted` the app closes that workspace's tabs (pending calls fail with `tab closed`), then deletes its store with `WKWebsiteDataStore.remove(forIdentifier:)` (`AgentBrowser.remove(workspace:)`). The delete is best effort: if WebKit still holds the store, it stays on disk until you delete the folder above. A store of a workspace removed before this change, or while the app was not running, stays on disk too.
 
 The user agent is Safari's for the installed Safari version (from `/Applications/Safari.app`), else for the macOS version.

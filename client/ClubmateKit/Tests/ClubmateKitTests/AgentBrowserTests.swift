@@ -40,6 +40,22 @@ final class AgentBrowserTests: XCTestCase {
         }
     }
 
+    func testDeletedWorkspaceClosesItsTabsAndRemovesItsStore() async throws {
+        let server = try await serve { _, _ in FixtureResponse(body: "<title>p</title>") }
+        let host = FakeHost()
+        var removed: [String] = []
+        let browser = makeBrowser(host) { removed.append($0) }
+        _ = try await browser.handle(open("agt_1", server.url("/a")))
+        _ = try await browser.handle(open("agt_2", server.url("/a"), workspace: "w2"))
+        await browser.remove(workspace: "w1")
+        XCTAssertEqual(removed, ["w1"])
+        XCTAssertEqual(host.detached.count, 1)
+        XCTAssertTrue(host.detached.first === host.attached.first)
+        let event = BusEvent(seq: 1, topic: "workspace.deleted", payload: .object(["workspace": .string("w1")]))
+        XCTAssertEqual(AgentBrowser.workspace(deletedBy: event), "w1")
+        XCTAssertNil(AgentBrowser.workspace(deletedBy: BusEvent(seq: 2, topic: "session.removed", payload: .object(["workspace": .string("w1")]))))
+    }
+
     func testDataStoreIDIsStablePerWorkspace() {
         let base = UUID(uuidString: "67AF17A3-1824-46B4-B244-FB138FC9C4A7")!
         let a = AgentBrowser.dataStoreID(base: base, workspace: "ws_a")
@@ -147,7 +163,7 @@ final class AgentBrowserTests: XCTestCase {
         return server
     }
 
-    private func makeBrowser(_ host: FakeHost) -> AgentBrowser {
+    private func makeBrowser(_ host: FakeHost, removeDataStore: @escaping @MainActor (String) -> Void = { _ in }) -> AgentBrowser {
         hosts.append(host)
         return AgentBrowser(
             host: host,
@@ -155,7 +171,8 @@ final class AgentBrowserTests: XCTestCase {
             userAgent: "ClubmateTests",
             screenshots: FileManager.default.temporaryDirectory.appending(path: "AgentBrowserTests"),
             navigationTimeout: .seconds(10),
-            allowsLocal: true
+            allowsLocal: true,
+            removeDataStore: removeDataStore
         )
     }
 

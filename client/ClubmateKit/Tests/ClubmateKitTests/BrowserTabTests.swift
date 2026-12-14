@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import WebKit
 import XCTest
 
@@ -26,6 +27,68 @@ final class BrowserTabTests: XCTestCase {
         }
         for url in ["https://example.com/", "https://93.184.215.14/", "https://[2606:2800:220:1::]/", "https://172.32.0.1/"] {
             XCTAssertFalse(BrowserTab.localHost(URL(string: url)!), url)
+        }
+    }
+
+    func testLocalHostFollowsEmbeddedIPv4Forms() {
+        let local = ["http://[::127.0.0.1]/", "http://[::10.0.0.1]/", "http://[64:ff9b::127.0.0.1]/", "http://[64:ff9b::192.168.1.1]/",
+                     "http://[64:ff9b:1::1]/", "http://[2002:7f00:1::]/", "http://[2002:c0a8:101::1]/", "http://[::ffff:10.1.2.3]/",
+                     "http://198.18.0.1/", "http://198.19.255.254/", "http://192.0.0.1/"]
+        for url in local {
+            XCTAssertTrue(BrowserTab.localHost(URL(string: url)!), url)
+        }
+        for url in ["http://[::8.8.8.8]/", "http://[64:ff9b::8.8.8.8]/", "http://[2002:0808:0808::]/", "http://198.20.0.1/", "http://192.0.2.1/", "http://192.0.1.1/"] {
+            XCTAssertFalse(BrowserTab.localHost(URL(string: url)!), url)
+        }
+    }
+
+    func testSubframesAndSubresourcesCannotReachLocalAddresses() async throws {
+        let hits = Mutex(0)
+        let server = try await FixtureServer { _, _ in
+            hits.withLock { $0 += 1 }
+            return FixtureResponse(body: "<title>local</title>")
+        }
+        self.server = server
+        let page = """
+            <iframe src="\(server.url("/frame"))"></iframe>
+            <img src="\(server.url("/image.png"))">
+            <script>fetch("\(server.url("/fetch"))", {mode: "no-cors", credentials: "include"})</script>
+            """
+        let socket = "<script>new WebSocket(\"\(server.url("/socket").absoluteString.replacingOccurrences(of: "http://", with: "ws://"))\")</script>"
+        func reached(_ page: String, base: String, blocking: Bool) async throws -> Bool {
+            let tab = makeTab(allowsLocal: !blocking, rules: blocking ? try await BrowserLocalRules.compile() : nil)
+            hits.withLock { $0 = 0 }
+            tab.webView.loadHTMLString(page, baseURL: URL(string: base)!)
+            let deadline = ContinuousClock.now + .seconds(2)
+            while hits.withLock({ $0 }) == 0, ContinuousClock.now < deadline {
+                try await Task.sleep(for: .milliseconds(20))
+            }
+            return hits.withLock { $0 } > 0
+        }
+        for (page, base) in [(page, "https://example.com"), (socket, "http://example.com")] {
+            let control = try await reached(page, base: base, blocking: false)
+            XCTAssertTrue(control, "the fixture page does not reach the listener without the guard: \(page)")
+            let blocked = try await reached(page, base: base, blocking: true)
+            XCTAssertFalse(blocked, page)
+        }
+    }
+
+    func testScreenshotRefusesPageThatMovedToLocalAddress() async throws {
+        let server = try await serve(["/p": FixtureResponse(body: "<title>P</title>")])
+        let tab = makeTab(allowsLocal: false)
+        tab.webView.loadHTMLString("<p>moved</p>", baseURL: server.url("/p"))
+        let deadline = ContinuousClock.now + .seconds(10)
+        while tab.webView.url == nil, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        XCTAssertNotNil(tab.webView.url)
+        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        do {
+            _ = try await tab.screenshot(to: directory)
+            XCTFail("screenshot of a local page succeeded")
+        } catch let error as BrowserError {
+            XCTAssertTrue(error.message.contains("allowed addresses"), error.message)
         }
     }
 
@@ -146,9 +209,10 @@ final class BrowserTabTests: XCTestCase {
         return server
     }
 
-    private func makeTab(timeout: Duration = .seconds(10), allowsLocal: Bool = true) -> BrowserTab {
+    private func makeTab(timeout: Duration = .seconds(10), allowsLocal: Bool = true, rules: WKContentRuleList? = nil) -> BrowserTab {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
+        if let rules { configuration.userContentController.add(rules) }
         return BrowserTab(configuration: configuration, userAgent: "ClubmateTests", navigationTimeout: timeout, allowsLocal: allowsLocal)
     }
 
