@@ -302,14 +302,14 @@ func TestAttachInFlightPicksUpTheGate(t *testing.T) {
 
 func TestBackgroundCommandLeavesSessionsVisiblyUngatedUntilItEnds(t *testing.T) {
 	t.Parallel()
-	release := filepath.Join(t.TempDir(), "release")
+	release, cycleEnd := filepath.Join(t.TempDir(), "release"), holdFile(t)
 	f := startEnv(t, []string{"CLUBMATE_AGENTS_HOOK_POLL=100ms"}, map[string]any{
 		"resume": true,
 		"prompt": []map[string]any{{"match": "watch", "update": map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": "bg", "_meta": map[string]any{"claudeCode": map[string]any{"toolResponse": map[string]any{"backgroundTaskId": "b1"}}}}}},
 		"after": []map[string]any{
 			{"match": "watch", "run": "while [ ! -e " + release + " ]; do sleep 0.05; done"},
 			{"match": "watch", "update": map[string]any{"sessionUpdate": "agent_message_chunk", "content": map[string]any{"type": "text", "text": "tests green"}}},
-			{"match": "watch", "sleep": 1500},
+			{"match": "watch", "wait": cycleEnd},
 			{"match": "watch", "update": map[string]any{"sessionUpdate": "usage_update", "used": 1, "size": 10, "cost": map[string]any{"amount": 1, "currency": "USD"}}},
 		},
 	})
@@ -337,6 +337,7 @@ func TestBackgroundCommandLeavesSessionsVisiblyUngatedUntilItEnds(t *testing.T) 
 	write(t, release, "")
 
 	f.hookedPrompt(t, workspace, owner, "[Clubmate] Your background command finished")
+	write(t, cycleEnd, "")
 	f.waitRecord(t, workspace, owner, "no longer ungated", func(r record) bool { return r.Landing == nil && r.Ungated == nil })
 	f.waitRecord(t, workspace, sibling, "re-attached", func(r record) bool { return r.Suspended && r.Landing == nil && r.Ungated == nil && r.Status == "done" })
 	testutil.Never(t, func() bool {
@@ -361,13 +362,13 @@ func bgSteps(match, id, command, task, output string) []map[string]any {
 	}
 }
 
-func followSteps(match, release, text string, sleep int) []map[string]any {
+func followSteps(match, release, text, hold string) []map[string]any {
 	steps := []map[string]any{
 		{"match": match, "run": "while [ ! -e " + release + " ]; do sleep 0.05; done"},
 		{"match": match, "update": map[string]any{"sessionUpdate": "agent_message_chunk", "content": map[string]any{"type": "text", "text": text}}},
 	}
-	if sleep > 0 {
-		steps = append(steps, map[string]any{"match": match, "sleep": sleep})
+	if hold != "" {
+		steps = append(steps, map[string]any{"match": match, "wait": hold})
 	}
 	return append(steps, map[string]any{"match": match, "update": map[string]any{"sessionUpdate": "usage_update", "used": 1, "size": 10, "cost": map[string]any{"amount": 1, "currency": "USD"}}})
 }
@@ -395,12 +396,12 @@ func busyWorktree(t *testing.T, stop bool) (*fixture, string, string, int) {
 	dir := t.TempDir()
 	release, output := filepath.Join(dir, "release"), filepath.Join(dir, "b1.output")
 	write(t, output, "ok 1\ntests green\n")
-	sleep := 0
+	hold := ""
 	if stop {
-		sleep = 4000
+		hold = holdFile(t)
 	}
 	prompt := append(bgSteps("WATCH", "bg", "make test", "b1", output), map[string]any{"match": "SERVE", "shell": "while :; do sleep 0.1; done"})
-	f := startEnv(t, []string{"CLUBMATE_AGENTS_HOOK_POLL=100ms"}, map[string]any{"resume": true, "prompt": prompt, "after": followSteps("WATCH", release, "tests green, pushing", sleep)})
+	f := startEnv(t, []string{"CLUBMATE_AGENTS_HOOK_POLL=100ms"}, map[string]any{"resume": true, "prompt": prompt, "after": followSteps("WATCH", release, "tests green, pushing", hold)})
 	repo := newRepo(t)
 	workspace := f.workspace(t, repo)
 	server := f.newSession(t, workspace)
@@ -450,10 +451,11 @@ func TestPromptListsOnlyCommandsNotFollowedUp(t *testing.T) {
 	outA, outB := filepath.Join(dir, "a1.output"), filepath.Join(dir, "b1.output")
 	write(t, outA, "alpha output\n")
 	write(t, outB, "bravo output\n")
+	bravoEnd := holdFile(t)
 	f := startEnv(t, []string{"CLUBMATE_AGENTS_HOOK_POLL=100ms"}, map[string]any{
 		"resume": true,
 		"prompt": append(bgSteps("ALPHA", "bgA", "make test-a", "a1", outA), bgSteps("BRAVO", "bgB", "make test-b", "b1", outB)...),
-		"after":  append(followSteps("ALPHA", relA, "alpha handled", 0), append([]map[string]any{{"match": "BRAVO", "sleep": 1}}, followSteps("BRAVO", relB, "bravo handled", 1500)...)...),
+		"after":  append(followSteps("ALPHA", relA, "alpha handled", ""), append([]map[string]any{{"match": "BRAVO", "sleep": 1}}, followSteps("BRAVO", relB, "bravo handled", bravoEnd)...)...),
 	})
 	repo := newRepo(t)
 	workspace := f.workspace(t, repo)
@@ -471,6 +473,7 @@ func TestPromptListsOnlyCommandsNotFollowedUp(t *testing.T) {
 	write(t, relB, "")
 
 	testutil.Eventually(t, func() bool { return len(f.finishedPrompts(t)) == 1 }, wait)
+	write(t, bravoEnd, "")
 	got := f.finishedPrompts(t)[0]
 	assert.Contains(t, got, "make test-b")
 	assert.NotContains(t, got, "make test-a")
@@ -480,15 +483,16 @@ func TestSecondOfTwoOverlappingCommandsGetsItsOwnPrompt(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	relA, relB := filepath.Join(dir, "alpha-release"), filepath.Join(dir, "bravo-release")
+	bravoEnd := holdFile(t)
 	waitA, waitB := "while [ ! -e "+relA+" ]; do sleep 0.05; done", "while [ ! -e "+relB+" ]; do sleep 0.05; done"
 	outA, outB := filepath.Join(dir, "a1.output"), filepath.Join(dir, "b1.output")
 	write(t, outA, "alpha output\n")
 	write(t, outB, "bravo output\n")
 	prompt := append(bgSteps("WATCH", "bgA", waitA, "a1", outA), bgSteps("WATCH", "bgB", waitB, "b1", outB)...)
 	prompt = append(prompt, map[string]any{"match": "WATCH", "shell": waitB})
-	after := append(followSteps("WATCH", relA, "alpha handled", 0),
+	after := append(followSteps("WATCH", relA, "alpha handled", ""),
 		map[string]any{"match": "WATCH", "run": waitB},
-		map[string]any{"match": "WATCH", "sleep": 1500},
+		map[string]any{"match": "WATCH", "wait": bravoEnd},
 		map[string]any{"match": "WATCH", "update": map[string]any{"sessionUpdate": "agent_message_chunk", "content": map[string]any{"type": "text", "text": "bravo handled"}}},
 		map[string]any{"match": "WATCH", "update": map[string]any{"sessionUpdate": "usage_update", "used": 1, "size": 10, "cost": map[string]any{"amount": 1, "currency": "USD"}}},
 	)
@@ -506,6 +510,7 @@ func TestSecondOfTwoOverlappingCommandsGetsItsOwnPrompt(t *testing.T) {
 	write(t, relB, "")
 
 	testutil.Eventually(t, func() bool { return len(f.finishedPrompts(t)) == 1 }, wait)
+	write(t, bravoEnd, "")
 	got := f.finishedPrompts(t)[0]
 	assert.Contains(t, got, "bravo-release")
 	assert.NotContains(t, got, "alpha-release")

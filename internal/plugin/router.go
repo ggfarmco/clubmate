@@ -34,6 +34,14 @@ type Router struct {
 	tableMu  sync.Mutex
 	table    *routeTable
 	defaults map[string]string
+
+	scale func(time.Duration) time.Duration
+}
+
+type RouterOption func(*Router)
+
+func WithTimeScale(fn func(time.Duration) time.Duration) RouterOption {
+	return func(r *Router) { r.scale = fn }
 }
 
 type routeTable struct {
@@ -44,8 +52,12 @@ type routeTable struct {
 	capabilities map[string]rpc.Command
 }
 
-func NewRouter(sup *Supervisor) *Router {
-	return &Router{sup: sup, warned: map[string]bool{}, defaults: map[string]string{}}
+func NewRouter(sup *Supervisor, opts ...RouterOption) *Router {
+	r := &Router{sup: sup, warned: map[string]bool{}, defaults: map[string]string{}, scale: func(d time.Duration) time.Duration { return d }}
+	for _, opt := range opts {
+		opt(r)
+	}
+	return r
 }
 
 func (r *Router) SetDefault(capability, pluginID string) {
@@ -73,7 +85,7 @@ func (r *Router) Providers(capability string) rpc.CapabilityProviders {
 }
 
 func (r *Router) UIEvent(ctx context.Context, pluginID string, ev json.RawMessage) (json.RawMessage, error) {
-	return r.route(ctx, pluginID, "ui.event", ev, routeTimeout)
+	return r.route(ctx, pluginID, "ui.event", ev, r.scale(routeTimeout))
 }
 
 func (r *Router) ScreenOpened(ctx context.Context, pluginID string, ev rpc.ScreenLifecycle) error {
@@ -100,7 +112,7 @@ func (r *Router) Available(pluginID string) bool {
 }
 
 func (r *Router) Command(ctx context.Context, c rpc.Command, run json.RawMessage) (json.RawMessage, error) {
-	timeout := routeTimeout
+	timeout := r.scale(routeTimeout)
 	if c.Timeout > 0 {
 		timeout = time.Duration(c.Timeout) * time.Second
 	}
