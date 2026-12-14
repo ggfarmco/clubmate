@@ -1,0 +1,22 @@
+{
+ "title": "A · Runs group under the worktrees (designer pick)",
+ "fit": 1200,
+ "intro": [
+  "Round 1, Claude Design, 14 Dec 2026. Graph runs leave the worktree groups and get their own place in the Agents sidebar (Mac) and the Agents list (iPhone, iPad). Today cron runs (Nightly, Disk cleanup) sit between your own sessions.",
+  "Every new rule on a board is marked as a proposal. Brief: design/runs-group-brief/prompt.md."
+ ],
+ "boards": [
+  {
+   "file": "R1-A-Tree-group.dc.html",
+   "w": 2016,
+   "title": "A · Runs group under the worktrees (designer pick)",
+   "caption": "Runs is one more group in the tree, under the worktrees and above Closed and Older: the same rows, fold and ⌃⌘ numbers (runs after your sessions). One list; running and ended told apart by glyph and word. Open by default; folded by hand, the header shows amber \"asks you\"."
+  },
+  {
+   "file": "R1-E-Companion.dc.html",
+   "w": 2120,
+   "title": "E · Companion iPhone + iPad (for A; B, C, D small)",
+   "caption": "On the iPhone and the iPad Runs is one more section with its count, between the worktrees and the folded rows (Closed, Service); same grouping, fold and counts as the Mac."
+  }
+ ]
+}

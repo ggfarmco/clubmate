@@ -1,0 +1,16 @@
+{
+ "title": "C · Runs inside the Graphs docked row",
+ "fit": 1200,
+ "intro": [
+  "Round 1, Claude Design, 14 Dec 2026. Graph runs leave the worktree groups and get their own place in the Agents sidebar (Mac) and the Agents list (iPhone, iPad). Today cron runs (Nightly, Disk cleanup) sit between your own sessions.",
+  "Every new rule on a board is marked as a proposal. Brief: design/runs-group-brief/prompt.md."
+ ],
+ "boards": [
+  {
+   "file": "R1-C-In-Graphs.dc.html",
+   "w": 1720,
+   "title": "C · Runs inside the Graphs docked row",
+   "caption": "No new group: the Graphs row reads \"Graphs · 2 running\" and unfolds to a Runs part above the definitions. Costs: the count means definitions while the state means runs; even taller than B."
+  }
+ ]
+}

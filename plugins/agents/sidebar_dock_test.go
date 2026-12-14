@@ -123,3 +123,31 @@ func TestOpenQueueKeepsMainEventsOffAPage(t *testing.T) {
 	_, ok = a.shownPage("ws")
 	assert.False(t, ok)
 }
+
+func TestRunsGroupFollowsTheWorktreesAndUnfoldsWhileANodeNeedsYou(t *testing.T) {
+	t.Parallel()
+	now := time.Now()
+	run := &agentsapi.Run{ID: "gr_1", Title: "Nightly"}
+	rr := &agentsapi.RunRow{ID: "gr_1", State: runRunning, Detail: "turn 2", Home: homeGroup, ListGroupKey: runsListGroup}
+	rows := []sessionRow{
+		{Rec: &record{ID: "agt_n", Worktree: "/r/a", Run: run, Title: "Tidy", Status: statusRunning, CreatedAt: now, UpdatedAt: now}, RunRow: rr},
+		{Rec: &record{ID: "agt_x", Worktree: "/r/a", Title: "Mine", Status: statusDone, CreatedAt: now.Add(time.Second), UpdatedAt: now}},
+	}
+	items := func(collapsed map[string]bool) []sdui.TreeItem {
+		tree := sidebarView(rows, "", collapsed, now, "/r/a", nil, sidebarSearch{}, 0, sidebarPlus{}, nil)
+		require.NoError(t, internalsdui.Validate(tree))
+		return nodesOf(tree, "tree")[0].Props["items"].([]sdui.TreeItem)
+	}
+	open := items(map[string]bool{})
+	require.Len(t, open, 2)
+	assert.Equal(t, []string{groupPrefix + "/r/a", groupPrefix + runsGroupKey}, []string{open[0].ID, open[1].ID})
+	assert.Equal(t, []string{"agt_x"}, shownSessions(open[0].Children))
+	assert.Equal(t, runsTitle, open[1].Label)
+	assert.Equal(t, "1", open[1].Detail)
+	assert.NotNil(t, findItem(open[1].Children, runPrefix+"gr_1"))
+
+	folded := map[string]bool{runsGroupKey: true}
+	assert.False(t, items(folded)[1].Expanded)
+	rows[0].Rec.Status = statusWaiting
+	assert.True(t, items(folded)[1].Expanded)
+}

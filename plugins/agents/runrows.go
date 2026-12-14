@@ -11,16 +11,17 @@ import (
 )
 
 const (
-	runRunning   = "running"
-	runAsks      = "asks"
-	runEnded     = "ended"
-	runStopped   = "stopped"
-	runFailed    = "failed"
-	runEmptied   = "emptied"
-	homeGroup    = "group"
-	homeClosed   = "closed"
-	graphRunning = "running"
-	startFailed  = "start failed:"
+	runRunning    = "running"
+	runAsks       = "asks"
+	runEnded      = "ended"
+	runStopped    = "stopped"
+	runFailed     = "failed"
+	runEmptied    = "emptied"
+	homeGroup     = "group"
+	homeClosed    = "closed"
+	graphRunning  = "running"
+	runsListGroup = "2"
+	startFailed   = "start failed:"
 )
 
 var reportedEnd = regexp.MustCompile(`^.+ reported (.+)$`)
@@ -89,7 +90,12 @@ func runRow(r graphs.RunSnapshot, infos map[string]sessionInfo) agentsapi.RunRow
 		row.Home = homeClosed
 	}
 	row.Group, row.Status = runGroup(row)
-	row.Numbered = len(row.Sessions) == 0 || slices.ContainsFunc(row.Sessions, func(id string) bool { return stepAtTop(infos[id], infos) })
+	atTop := slices.ContainsFunc(row.Sessions, func(id string) bool { return stepAtTop(infos[id], infos) })
+	row.Numbered = len(row.Sessions) == 0 || atTop
+	gated := slices.ContainsFunc(row.Sessions, func(id string) bool { return infos[id].GateFor != nil })
+	if atTop && !gated && row.Home == homeGroup {
+		row.ListGroupKey, row.ListGroupLabel = runsListGroup, runsTitle
+	}
 	return row
 }
 

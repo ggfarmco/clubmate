@@ -8,6 +8,7 @@ public struct ListSection: Sendable, Equatable, Identifiable {
         case open
         case paused(Date?)
         case worktree(String)
+        case runs
         case closed
         case older
         case service
@@ -34,6 +35,7 @@ public struct ListSection: Sendable, Equatable, Identifiable {
         case .open: "inbox-open"
         case .paused(let until): "paused-\(until.map { Int($0.timeIntervalSince1970) } ?? 0)"
         case .worktree(let key): "wt:" + key
+        case .runs: "runs"
         case .closed: "closed"
         case .older: Self.olderID
         case .service: "service"
@@ -121,11 +123,13 @@ public enum AgentsTree {
         for until in paused.keys.sorted(by: { ($0 ?? .distantFuture) < ($1 ?? .distantFuture) }) {
             out.append(ListSection(kind: .paused(until), title: "Paused", nodes: (paused[until] ?? []).sorted(by: SessionNode.listedFirst)))
         }
+        let runs = (groups.removeValue(forKey: runsGroup) ?? []).sorted(by: SessionNode.listedFirst)
         let worktrees = groups.map { key, nodes in (key: key, nodes: nodes.sorted(by: SessionNode.listedFirst)) }.sorted { $0.key < $1.key }
         for (key, nodes) in worktrees {
-            let lone = worktrees.count == 1 && key == homeGroup && !out.contains(where: \.mirrors)
+            let lone = worktrees.count == 1 && key == homeGroup && runs.isEmpty && !out.contains(where: \.mirrors)
             out.append(ListSection(kind: .worktree(key), title: lone ? nil : nodes[0].groupLabel, nodes: nodes))
         }
+        if !runs.isEmpty { out.append(ListSection(kind: .runs, title: runs[0].session.listGroupLabel ?? runsTitle, nodes: runs)) }
         if !closed.isEmpty { out.append(ListSection(kind: .closed, title: SessionGroup.closed.title, nodes: closed.sorted(by: SessionNode.newerFirst))) }
         if olderCount > 0 {
             let listed = Set(sessions.map(\.id))
@@ -143,6 +147,8 @@ public enum AgentsTree {
     }
 
     static let homeGroup = "0"
+    static let runsGroup = "2"
+    static let runsTitle = "Runs"
     public static let olderTitle = "Older"
     public static let olderPage = 30
 }
@@ -171,7 +177,8 @@ extension SessionNode {
     }
 
     var place: String? {
-        session.listGroupLabel ?? children.lazy.compactMap(\.groupLabelIfSent).first
+        if session.isRun, let label = children.lazy.compactMap(\.groupLabelIfSent).first { return label }
+        return session.listGroupLabel ?? children.lazy.compactMap(\.groupLabelIfSent).first
     }
 
     var rowKey: String {

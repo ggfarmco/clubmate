@@ -237,6 +237,8 @@ public struct AgentRunRow: Codable, Sendable, Equatable, Identifiable {
     public let group: String?
     public let status: String?
     public let numbered: Bool?
+    public let listGroupKey: String?
+    public let listGroupLabel: String?
 }
 
 public struct AgentDockRow: Codable, Sendable, Equatable, Identifiable {
@@ -271,10 +273,14 @@ public enum RunRows {
         var out: [AgentSession] = []
         var workspace = ""
         var entries: [String: AgentSession] = [:]
+        let grouped = Dictionary(runs.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         for row in rows {
             guard case .object(var fields) = row else { continue }
             if fields["kind"]?.stringValue == "run" {
-                if let id = fields["id"]?.stringValue, let entry = try? row.decode(AgentSession.self) { entries[id] = entry }
+                if let id = fields["id"]?.stringValue {
+                    grouped[id].map { listGroup($0, into: &fields) }
+                    if let entry = try? JSONValue.object(fields).decode(AgentSession.self) { entries[id] = entry }
+                }
                 continue
             }
             workspace = fields["workspace"]?.stringValue ?? workspace
@@ -313,6 +319,13 @@ public enum RunRows {
         if let worktree = run.worktree { fields["worktree"] = .string(worktree) }
         if let request = run.request { fields["pending"] = .array([.string(request)]) }
         if run.numbered == true { fields["numbered"] = .bool(true) }
+        listGroup(run, into: &fields)
         return try JSONValue.object(fields).decode(AgentSession.self)
+    }
+
+    private static func listGroup(_ run: AgentRunRow, into fields: inout [String: JSONValue]) {
+        guard let key = run.listGroupKey else { return }
+        fields["listGroupKey"] = .string(key)
+        if let label = run.listGroupLabel { fields["listGroupLabel"] = .string(label) }
     }
 }

@@ -1,0 +1,16 @@
+{
+ "title": "B · Runs as a docked row",
+ "fit": 1200,
+ "intro": [
+  "Round 1, Claude Design, 14 Dec 2026. Graph runs leave the worktree groups and get their own place in the Agents sidebar (Mac) and the Agents list (iPhone, iPad). Today cron runs (Nightly, Disk cleanup) sit between your own sessions.",
+  "Every new rule on a board is marked as a proposal. Brief: design/runs-group-brief/prompt.md."
+ ],
+ "boards": [
+  {
+   "file": "R1-B-Docked-row.dc.html",
+   "w": 1720,
+   "title": "B · Runs as a docked row",
+   "caption": "Runs is a docked row between Land gates and Graphs: folded out of the way, one amber \"asks you\" badge, opens upward. Costs: runs lose ⌃⌘ numbers; new rule that ended runs go to Closed at once; an unfolded run is tall for a docked row."
+  }
+ ]
+}

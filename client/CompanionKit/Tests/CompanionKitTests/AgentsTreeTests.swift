@@ -30,6 +30,29 @@ final class AgentsTreeTests: XCTestCase {
         XCTAssertFalse(AgentsTree.supported(try sessions(#"[{"id":"a","status":"done","group":"done"}]"#)))
     }
 
+    func testRunsGetTheirOwnSectionAfterTheWorktreesAndTheirCopyNamesTheWorktree() throws {
+        let rows = try JSONDecoder.clubmate.decode([JSONValue].self, from: Data(#"""
+        [
+          {"id":"m1","worktree":"/r/m","status":"done","group":"done","listKey":"t1 m1","listGroupKey":"0","listGroupLabel":"main"},
+          {"id":"gr_1","kind":"run","worktree":"/r/b","status":"waiting","group":"needsYou","needsYou":true,"listKey":"t0 n1","listGroupKey":"1t0 /r/b","listGroupLabel":"chore","inboxKey":"0 t0 gr_1"},
+          {"id":"n1","worktree":"/r/b","run":{"id":"gr_1"},"status":"running","group":"running","listKey":"t0 n1","listGroupKey":"1t0 /r/b","listGroupLabel":"chore"},
+          {"id":"n2","worktree":"/r/b","run":{"id":"gr_2"},"status":"running","group":"running","listKey":"t2 n2","listGroupKey":"1t0 /r/b","listGroupLabel":"chore"}
+        ]
+        """#.utf8))
+        let runs = try JSONDecoder.clubmate.decode([AgentRunRow].self, from: Data(#"""
+        [
+          {"id":"gr_1","graph":"g","title":"Nightly","state":"asks","detail":"asks you","needsYou":true,"sessions":["n1"],"home":"group","group":"needsYou","status":"waiting","listGroupKey":"2","listGroupLabel":"Runs"},
+          {"id":"gr_2","graph":"g","title":"Tidy","state":"running","detail":"turn 1","sessions":["n2"],"home":"group","group":"running","status":"running","listGroupKey":"2","listGroupLabel":"Runs"}
+        ]
+        """#.utf8))
+        let sections = AgentsTree.sections(RunRows.sessions(rows, runs: runs))
+        XCTAssertEqual(sections.map(\.kind), [.needsYou, .worktree("0"), .runs])
+        XCTAssertEqual(sections.map(\.title), ["Needs you", "main", "Runs"])
+        XCTAssertEqual(sections[2].nodes.map(\.id), ["gr_1", "gr_2"])
+        XCTAssertNil(sections[2].worktree)
+        XCTAssertEqual(sections[0].rows(expanded: [], folded: [], unfolded: []).map(\.place), ["chore"])
+    }
+
     private static let before = #"""
     [
       {"id":"m1","status":"done","group":"done","listKey":"t1 m1","listGroupKey":"0"},
