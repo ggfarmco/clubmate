@@ -199,6 +199,14 @@ func webURL(s string) bool {
 	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != ""
 }
 
+func (t Task) clone() Task {
+	t.Tags = slices.Clone(t.Tags)
+	t.Links = slices.Clone(t.Links)
+	t.Attachments = slices.Clone(t.Attachments)
+	t.Owners = slices.Clone(t.Owners)
+	return t
+}
+
 func (t *Task) move(m OwnerMove) {
 	if m.At.IsZero() {
 		m.At = time.Now().UTC()

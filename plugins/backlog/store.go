@@ -69,10 +69,17 @@ func (s *store) lock(workspaceID string) func() {
 	return m.Unlock
 }
 
-func (s *store) write(workspaceID string) func() {
-	unlock := s.lock(workspaceID)
-	s.cached.Delete(workspaceID)
-	return unlock
+func (s *store) recache(workspaceID string, err error, edit func([]Task) []Task) {
+	old, ok := s.cached.Load(workspaceID)
+	switch {
+	case !ok:
+	case err != nil:
+		s.cached.Delete(workspaceID)
+	default:
+		tasks := edit(slices.Clone(old.([]Task)))
+		sortTasks(tasks)
+		s.cached.Store(workspaceID, tasks)
+	}
 }
 
 func (s *store) load(ctx context.Context, workspaceID string, id int) (Task, error) {
@@ -113,8 +120,8 @@ func (s *store) reserve(ctx context.Context, workspaceID string, id int, seen st
 }
 
 func (s *store) list(ctx context.Context, workspaceID string) ([]Task, error) {
-	defer s.lock(workspaceID)()
-	return s.listLocked(ctx, workspaceID)
+	tasks, err := s.snapshot(ctx, workspaceID)
+	return slices.Clone(tasks), err
 }
 
 func (s *store) snapshot(ctx context.Context, workspaceID string) ([]Task, error) {
@@ -155,7 +162,7 @@ func (s *store) listLocked(ctx context.Context, workspaceID string) ([]Task, err
 }
 
 func (s *store) add(ctx context.Context, workspaceID string, t Task) (Task, string, error) {
-	defer s.write(workspaceID)()
+	defer s.lock(workspaceID)()
 	tr := s.tracker(ctx, workspaceID)
 	var seq int
 	if _, err := s.h.StorageGet(ctx, seqKey(workspaceID), &seq); err != nil {
@@ -181,7 +188,7 @@ func (s *store) add(ctx context.Context, workspaceID string, t Task) (Task, stri
 }
 
 func (s *store) mutate(ctx context.Context, workspaceID string, id int, seen string, fn func(*Task) error) (Task, string, error) {
-	defer s.write(workspaceID)()
+	defer s.lock(workspaceID)()
 	tr := s.tracker(ctx, workspaceID)
 	if err := s.fresh(ctx, workspaceID, id, seen); err != nil {
 		return Task{}, "", err
@@ -209,7 +216,7 @@ func (s *store) mutate(ctx context.Context, workspaceID string, id int, seen str
 }
 
 func (s *store) remove(ctx context.Context, workspaceID string, id int) error {
-	defer s.write(workspaceID)()
+	defer s.lock(workspaceID)()
 	tr := s.tracker(ctx, workspaceID)
 	t, err := s.load(ctx, workspaceID, id)
 	if err != nil {
@@ -219,7 +226,11 @@ func (s *store) remove(ctx context.Context, workspaceID string, id int) error {
 	if err != nil {
 		return err
 	}
-	if err := s.h.StorageDelete(ctx, taskKey(workspaceID, id)); err != nil {
+	err = s.h.StorageDelete(ctx, taskKey(workspaceID, id))
+	s.recache(workspaceID, err, func(tasks []Task) []Task {
+		return slices.DeleteFunc(tasks, func(t Task) bool { return t.ID == id })
+	})
+	if err != nil {
 		return err
 	}
 	tr.Drop(strconv.Itoa(id))
@@ -294,7 +305,19 @@ func (s *store) commit(ctx context.Context, workspaceID string, tr *delta.Tracke
 	for _, t := range tasks {
 		errs = append(errs, s.h.StorageSet(ctx, taskKey(workspaceID, t.ID), t))
 	}
-	return errors.Join(errs...)
+	err := errors.Join(errs...)
+	s.recache(workspaceID, err, func(cached []Task) []Task {
+		for _, t := range tasks {
+			t = t.clone()
+			if i := slices.IndexFunc(cached, func(c Task) bool { return c.ID == t.ID }); i >= 0 {
+				cached[i] = t
+			} else {
+				cached = append(cached, t)
+			}
+		}
+		return cached
+	})
+	return err
 }
 
 func (s *store) checkLinks(ctx context.Context, workspaceID string, id int, links []Link) error {
@@ -338,7 +361,8 @@ func (s *store) linkedChanges(ctx context.Context, workspaceID string, id int, o
 }
 
 func (s *store) dropWorkspace(ctx context.Context, workspaceID string) error {
-	defer s.write(workspaceID)()
+	defer s.lock(workspaceID)()
 	s.trackers.Delete(workspaceID)
+	s.cached.Delete(workspaceID)
 	return errors.Join(s.h.StorageDeletePrefix(ctx, taskPrefix(workspaceID)), s.h.StorageDelete(ctx, seqKey(workspaceID)), delta.Delete(ctx, s.h, trackerName(workspaceID)))
 }
