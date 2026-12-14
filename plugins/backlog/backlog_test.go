@@ -298,6 +298,48 @@ func TestStaleClaimIsTakenOver(t *testing.T) {
 	assert.ErrorContains(t, err, "in progress by agt_live")
 }
 
+func TestTasksAndClaimsSurviveAPluginRestart(t *testing.T) {
+	e := newEnv(t, testutil.EchoPluginDirAs(t, agentsManifest))
+	claimed := e.add("claimed", map[string]any{"tags": []string{"voice"}})
+	e.must(e.agent("agt_live", "backlog.claim", map[string]any{"id": claimed.ID}))
+	done := e.add("done", map[string]any{"links": []map[string]any{{"kind": "blocked_by", "task": claimed.ID}}})
+	e.must(e.user("backlog.done", map[string]any{"id": done.ID, "note": "merged in abc123"}))
+	kept := func(tk task) []any {
+		return []any{tk.Title, tk.Status, tk.Tags, tk.Links, tk.ClaimedBy, tk.ClaimedFrom, tk.Note}
+	}
+	before := map[int][]any{}
+	for _, id := range []int{claimed.ID, done.ID} {
+		before[id] = kept(e.must(e.user("backlog.get", map[string]any{"id": id})))
+	}
+	pid := backlogPID(e)
+	require.NotZero(t, pid)
+
+	require.NoError(t, e.h.Sup.Restart("backlog"))
+
+	testutil.Eventually(t, func() bool {
+		now := backlogPID(e)
+		if now == 0 || now == pid {
+			return false
+		}
+		_, err := e.user("backlog.get", map[string]any{"id": claimed.ID})
+		return err == nil
+	}, 15*time.Second)
+	for id, want := range before {
+		assert.Equal(t, want, kept(e.must(e.user("backlog.get", map[string]any{"id": id}))))
+	}
+	_, err := e.agent("agt_parent", "backlog.claim", map[string]any{"id": claimed.ID})
+	assert.ErrorContains(t, err, "in progress by agt_live")
+}
+
+func backlogPID(e env) int {
+	for _, st := range e.h.Sup.Statuses() {
+		if st.ID == "backlog" {
+			return st.PID
+		}
+	}
+	return 0
+}
+
 func TestAncestorReleasesChildClaim(t *testing.T) {
 	e := newEnv(t, testutil.EchoPluginDirAs(t, agentsManifest))
 	tk := e.add("child work", nil)

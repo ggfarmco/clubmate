@@ -364,7 +364,7 @@ func TestAnAgentsCommandMovesNothing(t *testing.T) {
 	in.cm("command", "run", "agents.step", "by=1")
 	in.sessions()
 
-	assert.True(t, in.shows("agents:session/"+shown))
+	testutil.Never(t, func() bool { return !in.shows("agents:session/" + shown) }, testutil.Timeout(time.Second))
 }
 
 func TestAsideShowsBesideItsSessionAndCmdWHidesIt(t *testing.T) {

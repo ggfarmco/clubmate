@@ -54,28 +54,6 @@ func TestAnswerRejectsOtherCaller(t *testing.T) {
 	assert.Empty(t, h.calls("agents.answer"))
 }
 
-func TestAnswerPermissionOutsideContextWaitsForConfirm(t *testing.T) {
-	v, h, _ := newTestVoice(t)
-	h.commands["agents.transcript"] = func(json.RawMessage) (any, error) {
-		return map[string]any{"entries": []map[string]any{{
-			"kind": "permission", "id": "p1", "toolCall": map[string]string{"title": "Run ls"},
-			"options": []map[string]string{{"optionId": "once", "name": "Allow", "kind": "allow_once"}},
-		}}}, nil
-	}
-	h.commands["agents.permission"] = func(json.RawMessage) (any, error) { return nil, nil }
-	uid := routed(t, v, h)
-	errs := make(chan error, 1)
-	go func() {
-		_, err := v.command(t.Context(), nil, voiceCall("voice.answer", map[string]any{"utterance": uid, "session": sessionA, "request": "p1", "option": "once"}))
-		errs <- err
-	}()
-
-	testutil.Eventually(t, func() bool { return phaseOf(t, v, uid) == phaseConfirm }, 5*time.Second)
-	assert.Empty(t, h.calls("agents.permission"))
-	require.NoError(t, v.cancel(testWorkspace, uid))
-	assert.ErrorIs(t, <-errs, errUtteranceOver)
-}
-
 func TestAnswerAfterCancelIsRefusedAndStopsTheTurn(t *testing.T) {
 	v, h, _ := newTestVoice(t)
 	h.commands["agents.cancel"] = func(json.RawMessage) (any, error) { return nil, nil }
@@ -93,8 +71,26 @@ func TestAnswerAfterCancelIsRefusedAndStopsTheTurn(t *testing.T) {
 }
 
 func TestInContextAllowSkipsConfirmOnlyWhenHeardAsksToAllow(t *testing.T) {
-	for heard, direct := range map[string]bool{"Разреши это": true, "allow it": true, "не разрешай": false, "нельзя разрешать": false, "disallow it": false, "don’t allow": false, "запусти тесты": false} {
-		t.Run(heard, func(t *testing.T) {
+	inContext := &SessionInfo{ID: sessionA, Permission: &Permission{Request: "p1"}}
+	tests := []struct {
+		name    string
+		heard   string
+		session *SessionInfo
+		direct  bool
+	}{
+		{"Разреши это", "Разреши это", inContext, true},
+		{"allow it", "allow it", inContext, true},
+		{"не разрешай", "не разрешай", inContext, false},
+		{"нельзя разрешать", "нельзя разрешать", inContext, false},
+		{"disallow it", "disallow it", inContext, false},
+		{"don’t allow", "don’t allow", inContext, false},
+		{"запусти тесты", "запусти тесты", inContext, false},
+		{"no session in context", "allow it", nil, false},
+		{"another session in context", "allow it", &SessionInfo{ID: sessionB, Permission: &Permission{Request: "p1"}}, false},
+		{"another request in context", "allow it", &SessionInfo{ID: sessionA, Permission: &Permission{Request: "p2"}}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
 			v, h, _ := newTestVoice(t)
 			h.commands["agents.transcript"] = func(json.RawMessage) (any, error) {
 				return map[string]any{"entries": []map[string]any{{
@@ -106,8 +102,8 @@ func TestInContextAllowSkipsConfirmOnlyWhenHeardAsksToAllow(t *testing.T) {
 			uid := routed(t, v, h)
 			v.mu.Lock()
 			u := v.utterances[uid]
-			u.state.Heard = heard
-			u.where.Session = &SessionInfo{ID: sessionA, Permission: &Permission{Request: "p1"}}
+			u.state.Heard = tt.heard
+			u.where.Session = tt.session
 			v.mu.Unlock()
 			errs := make(chan error, 1)
 			go func() {
@@ -115,7 +111,7 @@ func TestInContextAllowSkipsConfirmOnlyWhenHeardAsksToAllow(t *testing.T) {
 				errs <- err
 			}()
 
-			if direct {
+			if tt.direct {
 				require.NoError(t, <-errs)
 				assert.Len(t, h.calls("agents.permission"), 1)
 				return

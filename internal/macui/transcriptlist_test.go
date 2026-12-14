@@ -126,9 +126,13 @@ func TestALateSessionViewShowsTheSpinnerAndAShownOneComesBackAtOnce(t *testing.T
 
 	in.pointer("click", "sessions#"+first)
 
-	w := in.snapshot().main()
-	require.True(t, w.has(first+"/composer/0"), "the view shown before did not come back from the client's cache")
-	require.False(t, w.has("agents.view/session/"+first+".loading"), "a view shown before came back with a spinner")
+	spinner := false
+	in.eventually("the view shown before comes back", func() bool {
+		w := in.snapshot().main()
+		spinner = spinner || w.has("agents.view/session/"+first+".loading")
+		return w.has(first + "/composer/0")
+	})
+	require.False(t, spinner, "a view shown before came back with a spinner")
 }
 
 func manyCallsScript(t *testing.T) string {

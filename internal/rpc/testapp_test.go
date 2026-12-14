@@ -2,6 +2,7 @@ package rpc_test
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"log/slog"
 	"net"
@@ -49,9 +50,14 @@ func startTestAppRoot(t *testing.T) (*rpc.Client, string) {
 
 func startTestInstance(t *testing.T, root, name string, routes ...internalsdui.ScreenRoute) string {
 	t.Helper()
+	return startTestInstanceUI(t, root, name, internalsdui.NewStore(), internalsdui.NewSections(nil), routes...)
+}
+
+func startTestInstanceUI(t *testing.T, root, name string, store *internalsdui.Store, sections *internalsdui.Sections, routes ...internalsdui.ScreenRoute) string {
+	t.Helper()
 	srv, _ := testutil.NewRPCServer(t)
 	sup := plugin.NewSupervisor(srv, testutil.ShortDirs(t), slog.New(slog.DiscardHandler))
-	srv.SetUI(internalsdui.NewStore(), internalsdui.NewSections(nil), internalsdui.NewRoutes(routes), internalsdui.NewScreenStore(), plugin.NewRouter(sup))
+	srv.SetUI(store, sections, internalsdui.NewRoutes(routes), internalsdui.NewScreenStore(), plugin.NewRouter(sup))
 	socket := filepath.Join(root, "clubmate-test-"+name, "run", "core.sock")
 	serveAt(t, srv, socket)
 	return socket
@@ -73,6 +79,20 @@ func TestTestAppActIsAgentCall(t *testing.T) {
 	err := c.Call(t.Context(), "testapp.call", map[string]any{"instance": "demo", "method": "ui.act", "params": map[string]any{"route": "alpha.home", "action": "say"}}, nil)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "an agent acts only on an open screen")
+}
+
+func TestTestAppUIEventIsAgentCall(t *testing.T) {
+	c, root := startTestAppRoot(t)
+	store := internalsdui.NewStore()
+	sections := internalsdui.NewSections([]internalsdui.Section{{SectionDef: internalsdui.SectionDef{ID: "alpha", Scope: internalsdui.ScopeApp, Slots: []string{"popup"}}, Plugin: "alpha"}})
+	_, err := store.RenderJSON(t.Context(), "", "alpha.popup", "alpha", json.RawMessage(`{"type":"button","id":"kill","props":{"label":"Kill","confirm":"Kill it?"}}`))
+	require.NoError(t, err)
+	startTestInstanceUI(t, root, "demo", store, sections)
+
+	err = c.Call(t.Context(), "testapp.call", map[string]any{"instance": "demo", "method": "ui.event", "params": map[string]any{"slot": "alpha.popup", "nodeId": "kill", "action": "kill"}}, nil)
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), `action "kill" needs the user's confirmation`)
 }
 
 func TestTestAppCallRejects(t *testing.T) {
