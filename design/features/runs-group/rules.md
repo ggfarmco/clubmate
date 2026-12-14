@@ -14,3 +14,5 @@ User ruling, 14 Dec 2026 (ask doc on round 1, `design/runs-group-brief/`): direc
 - Not done by ruling: the clock mark after cron run titles and the "Scheduled" fold (direction D). Add later only if cron runs still feel noisy.
 
 Boards: `R1-A-Tree-group.dc.html` (Mac), `R1-E-Companion.dc.html` (iPhone, iPad). The folded-header "asks you" state on board A frame 6 is not taken: a group that holds a run needing you stays open.
+
+The phone rules of every row win over board E (user ruling, 14 Dec 2026, after the visual check): a run's Needs you copy ends "· ‹worktree›" in place of an age, and a run row with folded nodes shows their count and a chevron that unfolds them, as every phone row with children does (`.claude/skills/clubmate-ui/references/companion.md` § Agents list).
