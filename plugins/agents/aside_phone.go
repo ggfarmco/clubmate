@@ -26,14 +26,16 @@ type optionAsideView struct {
 }
 
 type asidePanel struct {
-	Question    int    `json:"question,omitempty"`
-	Option      int    `json:"option,omitempty"`
-	Header      string `json:"header,omitempty"`
-	Text        string `json:"text,omitempty"`
-	Label       string `json:"label,omitempty"`
-	Description string `json:"description,omitempty"`
-	Answer      bool   `json:"answer,omitempty"`
-	Multi       bool   `json:"multi,omitempty"`
+	Question    int         `json:"question,omitempty"`
+	Option      int         `json:"option,omitempty"`
+	Header      string      `json:"header,omitempty"`
+	Text        string      `json:"text,omitempty"`
+	Label       string      `json:"label,omitempty"`
+	Description string      `json:"description,omitempty"`
+	Answer      bool        `json:"answer,omitempty"`
+	Multi       bool        `json:"multi,omitempty"`
+	Targets     []askTarget `json:"targets,omitempty"`
+	SendLine    string      `json:"sendLine,omitempty"`
 }
 
 func (a *app) withAsideContent(v *transcriptView, s *session) {

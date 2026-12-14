@@ -278,3 +278,20 @@ func TestHandoffMovesTheWaitingAskDocWithItsAnswers(t *testing.T) {
 	assert.True(t, read.State.Questions[0].Options[0].Picked)
 	assert.Equal(t, "yes, after the merge", read.State.Blocks["b3"].Comment.Text)
 }
+
+func TestAskDocAsideOnAQuestionSendsBackItsNoteFromThePhone(t *testing.T) {
+	t.Parallel()
+	f, workspace, session := startAsk(t)
+	res, err := f.askDoc(t, workspace, session, askSource)
+	require.NoError(t, err)
+	aside := f.aside(t, workspace, session, "askDoc", res.Request, "askQ", "backport")
+	f.forkOf(t, workspace, aside.Session)
+
+	panel := f.asideTranscript(t, workspace, aside.Session).AsidePanel
+	require.NotNil(t, panel)
+	assert.Equal(t, []phoneTarget{{Value: "note", Label: "Note on question 2's answer"}, {Value: "docNote", Label: "Draft in the doc's note"}}, panel.Targets)
+	assert.Equal(t, "Saved in the doc at once; Claude gets it with your answers.", panel.SendLine)
+
+	require.NoError(t, f.run(t, workspace, "agents.aside-send", map[string]any{"session": aside.Session, "to": "note", "text": "LTS only if cheap", "close": false}, nil))
+	assert.Equal(t, "LTS only if cheap", f.askRead(t, workspace, session, res.Request).State.Questions[1].Note)
+}

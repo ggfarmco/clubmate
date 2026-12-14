@@ -32,6 +32,12 @@ type phonePanel struct {
 	Question, Option                 int
 	Header, Text, Label, Description string
 	Answer, Multi                    bool
+	Targets                          []phoneTarget
+	SendLine                         string
+}
+
+type phoneTarget struct {
+	Value, Label string
 }
 
 type asideTranscript struct {

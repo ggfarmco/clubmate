@@ -214,7 +214,7 @@ enum AskDocFixture {
                 entry("user", "au1", "Does 0.8 have the same sync client?"),
                 entry("agent", "aa1", "0.8 has the older sync client: no RetryPolicy, and do() is inlined in Pull(). A backport is a new PR of about 40 lines, not a cherry-pick of #212."),
             ]),
-            "asidePanel": .object(["question": .number(4), "option": .number(2), "header": .string("Backport"), "text": .string("Which lines get #212?"), "label": .string("0.8 LTS"), "description": .string("For users who stay on 0.8"), "answer": .bool(true), "multi": .bool(true)]),
+            "asidePanel": .object(["question": .number(4), "option": .number(2), "header": .string("Backport"), "text": .string("Which lines get #212?"), "label": .string("0.8 LTS"), "description": .string("For users who stay on 0.8"), "answer": .bool(true), "multi": .bool(true), "targets": .array([.object(["value": .string("answer"), "label": .string("Answer question 4")]), .object(["value": .string("docNote"), "label": .string("Draft in the doc's note")])]), "sendLine": .string("Saved in the doc at once; Claude gets it with your answers.")]),
         ]
         return [session: transcript, aside: asideTranscript]
     }

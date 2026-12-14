@@ -1396,6 +1396,10 @@ func WithShortcut(n Node, combo string) Node {
 	return withProp(n, "shortcut", combo)
 }
 
+func WithAltShortcut(n Node, combo string) Node {
+	return withProp(n, "altShortcut", combo)
+}
+
 func WithYieldsToText(n Node) Node {
 	return withProp(n, "yieldsToText", true)
 }

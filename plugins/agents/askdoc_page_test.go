@@ -44,6 +44,7 @@ func TestAskDocComposerSendWithOpenQuestionsMovesToTheFirstOpenOne(t *testing.T)
 	page := askPageOf(session, res.Request)
 	f.h.Event(t, workspace, "agents.sidebar", session, "select", session)
 	main := f.h.WaitSlot(t, workspace, "agents.main", shows(page+"/dock"))
+	assert.Equal(t, "opt+q", nodesWithID(main, page+"/bar")[0].Props["shortcut"])
 
 	f.h.Event(t, workspace, "agents.main", cardsOf(main, "composer")[0].ID, "send", map[string]any{"text": ""})
 
@@ -59,6 +60,22 @@ func TestAskDocComposerSendWithOpenQuestionsMovesToTheFirstOpenOne(t *testing.T)
 	assert.Equal(t, "b2", doc.Props["anchor"])
 	assert.Greater(t, doc.Props["anchorRev"], float64(time.Now().Add(-time.Hour).UnixMilli()))
 	assert.Equal(t, "waiting", f.askRead(t, workspace, session, res.Request).State.State)
+}
+
+func TestAskDocBarLeavesOptionQToADockedQuestionCard(t *testing.T) {
+	t.Parallel()
+	f := start(t, askingScript, testutil.BuildPluginDir(t, "clubmate/plugins/docs", "plugins/docs/plugin.json"))
+	workspace := f.workspace(t, newRepo(t))
+	parent, _ := f.askingParent(t, workspace)
+	res, err := f.askDoc(t, workspace, parent.ID, askSource)
+	require.NoError(t, err)
+	page := askPageOf(parent.ID, res.Request)
+
+	f.h.Event(t, workspace, "agents.sidebar", parent.ID, "select", parent.ID)
+	main := f.h.WaitSlot(t, workspace, "agents.main", shows(page+"/dock"))
+
+	require.NotEmpty(t, cardsOf(main, "choice"))
+	assert.Nil(t, nodesWithID(main, page+"/bar")[0].Props["shortcut"])
 }
 
 func TestAskDocPageFileLinkOpensOnlyInsideTheWorktree(t *testing.T) {
@@ -95,9 +112,12 @@ func TestAskDocPageComesBackWhenTheUserReturnsToItsSessionUnlessLeftByBack(t *te
 	selectSession(other)
 	f.h.WaitSlot(t, workspace, "agents.main", away)
 	selectSession(session)
-	f.h.WaitSlot(t, workspace, "agents.main", shows(page))
+	main := f.h.WaitSlot(t, workspace, "agents.main", shows(page))
+	back := nodesWithID(main, "back")
+	require.Len(t, back, 1)
+	assert.Equal(t, "opt+q", back[0].Props["altShortcut"])
 
-	f.h.Event(t, workspace, "agents.main", "askTranscript", "back", nil)
+	f.h.Event(t, workspace, "agents.main", "back", "back", nil)
 	f.h.WaitSlot(t, workspace, "agents.main", shows(page+"/dock"))
 	selectSession(other)
 	f.h.WaitSlot(t, workspace, "agents.main", away)
@@ -111,7 +131,7 @@ func TestAskDocPageComesBackWhenTheUserReturnsToItsSessionUnlessLeftByBack(t *te
 	f.h.WaitSlot(t, workspace, "agents.main", away)
 	f.restartPlugin(t, workspace)
 	selectSession(session)
-	main := f.h.WaitSlot(t, workspace, "agents.main", shows(page))
+	main = f.h.WaitSlot(t, workspace, "agents.main", shows(page))
 	assert.Contains(t, nodesWithID(main, page)[0].Props["ask"], `"picked":true`)
 }
 

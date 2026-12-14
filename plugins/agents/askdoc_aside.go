@@ -35,8 +35,8 @@ const (
 var errAskAnchor = errors.New("the ask doc has no such question, option or block")
 
 type askTarget struct {
-	Value string
-	Label string
+	Value string `json:"value"`
+	Label string `json:"label"`
 }
 
 func (a *app) askStartAside(ctx context.Context, s *session, request string, ev askEvent) error {
@@ -195,6 +195,9 @@ func (a *app) askAsidePanel(parent *session, an asideAnchor, p *asidePanel) {
 		return
 	}
 	p.Text = cmp.Or(an.Quote, an.Label)
+	if first, ok := a.askFirstTarget(parent, an); ok {
+		p.Targets, p.SendLine = askTargets(first), askSendBackSaved
+	}
 	q, ok := d.question(an.AskQ)
 	if !ok {
 		return
@@ -206,9 +209,14 @@ func (a *app) askAsidePanel(parent *session, an asideAnchor, p *asidePanel) {
 	p.Answer = d.waits()
 }
 
+func askTargets(first askTarget) []askTarget {
+	return []askTarget{first, {Value: sendDocNote, Label: askSendBackDraft}}
+}
+
 func askSendBackOptions(first *askTarget, d sendBackDraft) []sdui.ChoiceOption {
-	return []sdui.ChoiceOption{
-		{Value: first.Value, Label: first.Label, On: d.to == first.Value},
-		{Value: sendDocNote, Label: askSendBackDraft, On: d.to == sendDocNote},
+	var options []sdui.ChoiceOption
+	for _, t := range askTargets(*first) {
+		options = append(options, sdui.ChoiceOption{Value: t.Value, Label: t.Label, On: d.to == t.Value})
 	}
+	return options
 }

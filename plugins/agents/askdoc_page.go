@@ -32,32 +32,29 @@ const (
 	askOpenRecord = "record"
 	askPromptNode = "prompt"
 
-	askBackLabel      = "Back to the session"
-	askSendWord       = "Send answers"
-	askCrumbLeaf      = "Ask doc"
-	askTranscriptNode = "askTranscript"
-	askTranscriptWord = "Transcript"
-	askTranscriptIcon = "text.bubble"
-	askTranscriptKey  = "opt+q"
-	askBackKey        = "cmd+["
-	askDocIcon        = "doc.text"
-	askAskingIcon     = "questionmark.bubble"
-	askPromptIcon     = "text.quote"
-	askAnsweredIcon   = "checkmark.circle"
-	askClosedIcon     = "xmark.circle"
-	askNoteIcon       = "note.text"
-	askIconGap        = 6
-	askCommentIcon    = "text.bubble"
-	askNoteWord       = "note: "
-	askDocNoteWord    = "Note for the doc: "
-	askUndoIcon       = "arrow.uturn.backward"
-	askChangeIcon     = "pencil"
-	askUndoCombo      = "cmd+z"
-	askNextCombo      = "opt+n"
-	askCloseWord      = "Close"
-	askWasFormat      = "~~%s~~"
-	askArrow          = "→"
-	askNextArrow      = "→ "
+	askBackLabel    = "Back to the session"
+	askSendWord     = "Send answers"
+	askCrumbLeaf    = "Ask doc"
+	askToggleKey    = "opt+q"
+	askBackKey      = "cmd+["
+	askDocIcon      = "doc.text"
+	askAskingIcon   = "questionmark.bubble"
+	askPromptIcon   = "text.quote"
+	askAnsweredIcon = "checkmark.circle"
+	askClosedIcon   = "xmark.circle"
+	askNoteIcon     = "note.text"
+	askIconGap      = 6
+	askCommentIcon  = "text.bubble"
+	askNoteWord     = "note: "
+	askDocNoteWord  = "Note for the doc: "
+	askUndoIcon     = "arrow.uturn.backward"
+	askChangeIcon   = "pencil"
+	askUndoCombo    = "cmd+z"
+	askNextCombo    = "opt+n"
+	askCloseWord    = "Close"
+	askWasFormat    = "~~%s~~"
+	askArrow        = "→"
+	askNextArrow    = "→ "
 )
 
 func askOwner(selected string) string {
@@ -130,11 +127,10 @@ func (a *app) askPage(ctx context.Context, workspace, id string, infos []session
 	}
 	leaf := strings.Join(append([]string{askCrumbLeaf}, askWhich(d, askMany(s.askAll()))...), " · ")
 	crumb := strings.Join([]string{"Agents", cmp.Or(firstLine(s.snapshot().Title), "New session"), leaf}, " / ")
-	back := sdui.WithShortcut(sdui.WithAction(sdui.Button(backNode, askBackLabel, "chevron.left"), actBack), askBackKey)
-	transcript := sdui.WithShortcut(sdui.WithIconOnly(sdui.WithVariant(sdui.WithAction(sdui.Button(askTranscriptNode, askTranscriptWord, askTranscriptIcon), actBack), sdui.VariantGhost)), askTranscriptKey)
+	back := sdui.WithAltShortcut(sdui.WithShortcut(sdui.WithAction(sdui.Button(backNode, askBackLabel, "chevron.left"), actBack), askBackKey), askToggleKey)
 	focus := a.askFocusOf(workspace, id)
 	doc := sdui.Document(id, sdui.DocumentProps{HTML: d.Doc.Body, Path: cmp.Or(d.Path, id), Size: sdui.SizeFill, Kind: sdui.DocumentAsk, Ask: string(raw), Action: actAsk, Anchor: focus.block, AnchorRev: focus.rev})
-	return sdui.VStack(sdui.HStack(back, sdui.MutedText(crumb), sdui.Spacer(), transcript), doc)
+	return sdui.VStack(sdui.HStack(back, sdui.MutedText(crumb), sdui.Spacer()), doc)
 }
 
 func (a *app) askPageEvent(ctx context.Context, ev pluginsdk.UIEvent) (any, error) {
@@ -327,8 +323,11 @@ func askCardNode(sid, request string, c askCardView) sdui.Node {
 	return n
 }
 
-func askBarNode(sid string, b askBarView) sdui.Node {
-	open := sdui.WithShortcut(sdui.WithVariant(sdui.WithAction(sdui.Button(askOpenNode(sid, b.Request, askOpenBar), b.Open, askDocIcon), actAskOpen), sdui.VariantSecondary), askTranscriptKey)
+func askBarNode(sid string, b askBarView, keyed bool) sdui.Node {
+	open := sdui.WithVariant(sdui.WithAction(sdui.Button(askOpenNode(sid, b.Request, askOpenBar), b.Open, askDocIcon), actAskOpen), sdui.VariantSecondary)
+	if keyed {
+		open = sdui.WithShortcut(open, askToggleKey)
+	}
 	n := sdui.Card(askToneWarning, askAskingIcon, sdui.WithTwoRows(sdui.HStack(sdui.StrongText(b.Title), sdui.HStack(sdui.Spacer(), sdui.MutedText(b.Line), open))))
 	n.ID = askOpenNode(sid, b.Request, "dock")
 	return n

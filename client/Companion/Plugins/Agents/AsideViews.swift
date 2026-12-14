@@ -342,29 +342,43 @@ struct SendBackSheet: View {
     private var panel: AsidePanel? { store.transcripts[aside]?.asidePanel }
     private var messages: [TranscriptEntry] { store.transcripts[aside]?.agentMessages ?? [] }
     private var answers: Bool { store.asideAnswers(aside) }
+    private var targets: [AsideTargetOption] { panel?.targets ?? [] }
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    if answers {
+                    if !targets.isEmpty {
+                        VStack(spacing: 8) {
+                            ForEach(targets) { target in
+                                Button {
+                                    to = target.value
+                                } label: {
+                                    ChoiceRow(title: target.label, symbol: ChoiceRow.symbol(multi: false, selected: to == target.value), selected: to == target.value)
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel(target.label)
+                                .accessibilityAddTraits(to == target.value ? .isSelected : [])
+                            }
+                        }
+                    } else if answers {
                         Picker("To", selection: $to) {
                             Text("Answer question \(max(panel?.question ?? 1, 1))").tag(AsideTarget.answer)
                             Text("Draft in its composer").tag(AsideTarget.draft)
                         }
                         .pickerStyle(.segmented)
-                        if to == .answer, let label = panel?.label.nilIfEmpty {
-                            HStack(spacing: 8) {
-                                Text("Picks").foregroundStyle(Color.captionInk)
-                                Label(label, systemImage: "checkmark")
-                                    .font(.footnote.weight(.semibold))
-                                    .padding(.horizontal, 10)
-                                    .frame(height: 26)
-                                    .overlay(Capsule().strokeBorder(Color.accentColor, lineWidth: 1.5))
-                                Text(panel?.multi == true ? "; the note goes to its composer" : "and adds a note").foregroundStyle(Color.captionInk)
-                            }
-                            .font(.footnote)
+                    }
+                    if to == .answer, answers || !targets.isEmpty, let label = panel?.label.nilIfEmpty {
+                        HStack(spacing: 8) {
+                            Text("Picks").foregroundStyle(Color.captionInk)
+                            Label(label, systemImage: "checkmark")
+                                .font(.footnote.weight(.semibold))
+                                .padding(.horizontal, 10)
+                                .frame(height: 26)
+                                .overlay(Capsule().strokeBorder(Color.accentColor, lineWidth: 1.5))
+                            Text(panel?.multi == true && targets.isEmpty ? "; the note goes to its composer" : "and adds a note").foregroundStyle(Color.captionInk)
                         }
+                        .font(.footnote)
                     }
                     Picker("From", selection: $from) {
                         ForEach(Source.allCases) { Text($0.rawValue).tag($0) }
@@ -417,7 +431,7 @@ struct SendBackSheet: View {
                         .disabled(blocked != nil || sending || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                         .opacity(blocked != nil || sending || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? 0.5 : 1)
                         .accessibilityIdentifier("sendBack.send")
-                    Text(blocked ?? (to == .answer ? "The card still waits for your Next / Send" : "It waits in its composer for you to send"))
+                    Text(blocked ?? panel?.sendLine.nilIfEmpty ?? (to == .answer ? "The card still waits for your Next / Send" : "It waits in its composer for you to send"))
                         .font(.footnote)
                         .foregroundStyle(Color.captionInk)
                 }
@@ -448,7 +462,13 @@ struct SendBackSheet: View {
                 if unedited { text = fallback ?? "" }
             }
         }
-        .onAppear { if !answers { to = .draft } }
+        .onAppear {
+            if let first = targets.first {
+                if !targets.contains(where: { $0.value == to }) { to = first.value }
+            } else if !answers {
+                to = .draft
+            }
+        }
     }
 
     private var quotes: some View {

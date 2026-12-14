@@ -440,7 +440,7 @@ The page is the shared document web view (`client/ClubmateDocument/Sources/Clubm
 | Keys | Action | Where defined |
 |---|---|---|
 | ⌘[ | Back to the session's transcript (the page's Back to the session; also when an aside is beside the page, whose header then has no ⌘[ of its own) | `plugins/agents/askdoc_page.go` |
-| ⌥Q | On the page: back to the transcript. In the transcript while a doc waits: open the doc (Open on the bar docked above the composer) | same |
+| ⌥Q | On the page: back to the transcript (the second key of the page's Back, button prop `altShortcut`). In the transcript while a doc waits: open the doc (Open on the bar docked above the composer); while a permission, question or quiz card is docked above that bar, the bar has no ⌥Q, so the card keeps it | same |
 | ↩, ⌘↩ | In the composer while a doc waits and the composer is empty: Send answers (the composer's Continue); with open questions it opens the page at the first open question with "↑ N left" and sends nothing. With text, ↩ and ⌘↩ send it to Claude as a prompt; the doc keeps waiting | `plugins/agents/actions.go`, `askdoc_page.go` |
 | ⌘Z | In the session while the answers are held for 5 s after Send: Undo (the bar above the composer); the doc opens again with every pick, comment and note. While a text field holds text, ⌘Z edits the text and the Undo button still undoes the send | `plugins/agents/askdoc_page.go` (`askDockNode`, button prop `yieldsToText`) |
 | ⌥N | In the session while the held or sent bar shows Next waiting: open that session | same |
@@ -531,7 +531,7 @@ Defined by the `keys` scope in `plugins/agents/open_view.go`, handled in `plugin
 | ⌃⌘J, ⌃⇧⌘J | Next, previous session that needs you, in the plugin's `needsRank` order, oldest first (Go menu) |
 | ⌃⇥ | The last session opened in this window, and back; a closed one drops out (Go menu) |
 | ⌘N | The current tab's create action: New Session on Agents, New Task on Backlog; nothing on Wiki and More (File menu) |
-| ⌥Q | A session with a waiting ask doc: open the doc (the Open button of the bar above the composer, `AskDocViews.swift`) |
+| ⌥Q | A session with a waiting ask doc: open the doc (the Open button of the bar above the composer, `AskDocViews.swift`); a docked card hides the bar, so a question card's ⌥Q never meets it |
 | ⌥Q | A session with a question card: fold the card to one line and back (`ElicitationCard` in `TranscriptViews.swift`) |
 | ⌥Q | On an ask doc page: back to the session (`AskDocViews.swift`); the page's own keys are in § Ask doc page |
 
