@@ -21,18 +21,20 @@ import (
 )
 
 const (
-	checktimeCmd = cmdid.EditorNvimChecktime
-	embedLimit   = 1 << 20
-	imageOmitted = "[An image was attached, but this agent does not accept images.]"
-	retryDelay   = 3 * time.Second
-	sendHoldEnv  = "CLUBMATE_AGENTS_SEND_HOLD"
-	takeHoldEnv  = "CLUBMATE_AGENTS_TAKE_HOLD"
-	retryNotice  = "The turn failed; retrying once"
-	notSentGone  = "Not sent: the worktree was removed"
-	goneNotice   = "The worktree was removed"
-	retryFormat  = "[Clubmate] Your previous reply ended with an error (%s). Continue the task from where you stopped."
-	fromFormat   = "[From Clubmate agent session \"%s\" (%s), not from the user]\n\n"
-	fromUnknown  = "[From another agent session, not from the user]\n\n"
+	checktimeCmd  = cmdid.EditorNvimChecktime
+	embedLimit    = 1 << 20
+	imageOmitted  = "[An image was attached, but this agent does not accept images.]"
+	retryDelay    = 3 * time.Second
+	bindAttempts  = 3
+	sendHoldEnv   = "CLUBMATE_AGENTS_SEND_HOLD"
+	attachHoldEnv = "CLUBMATE_AGENTS_ATTACH_HOLD"
+	takeHoldEnv   = "CLUBMATE_AGENTS_TAKE_HOLD"
+	retryNotice   = "The turn failed; retrying once"
+	notSentGone   = "Not sent: the worktree was removed"
+	goneNotice    = "The worktree was removed"
+	retryFormat   = "[Clubmate] Your previous reply ended with an error (%s). Continue the task from where you stopped."
+	fromFormat    = "[From Clubmate agent session \"%s\" (%s), not from the user]\n\n"
+	fromUnknown   = "[From another agent session, not from the user]\n\n"
 
 	refusedFormat = "[Clubmate] The parent refused this call. That does not end the task: go on another way, and end with the report.\nRefused call: %s"
 )
@@ -292,11 +294,22 @@ func (a *app) runTurn(s *session, turn, epoch int, args promptArgs) {
 	}
 }
 
-func (a *app) playTurn(s *session, turn, epoch int, args promptArgs) (int, int, promptArgs) {
-	p, err := a.attach(s)
-	if err == nil && (a.hookTurn(s) || a.envTurn(s)) {
-		p, err = a.attach(s)
+func (a *app) attachTurn(s *session, epoch int) (*agentProc, error) {
+	for range bindAttempts {
+		p, err := a.attach(s)
+		if err == nil && (a.hookTurn(s) || a.envTurn(s)) {
+			p, err = a.attach(s)
+		}
+		if err != nil || s.bindTurn(epoch, p) {
+			return p, err
+		}
 	}
+	return nil, fmt.Errorf("%w before the prompt was sent", errAgentExited)
+}
+
+func (a *app) playTurn(s *session, turn, epoch int, args promptArgs) (int, int, promptArgs) {
+	time.Sleep(a.attachHold)
+	p, err := a.attachTurn(s, epoch)
 	if errors.Is(err, errWorktreeRemoved) {
 		a.dropGoneTurn(s, epoch)
 		return 0, 0, promptArgs{}
@@ -675,6 +688,23 @@ func (a *app) checktime(rec record) {
 	if err := a.host.RunCommand(ctx, checktimeCmd, rec.Workspace, map[string]string{"root": rec.Worktree}, nil); err != nil {
 		fmt.Fprintln(os.Stderr, "agents: checktime:", err)
 	}
+}
+
+func (s *session) runsOnLocked(p *agentProc) bool {
+	return s.bound.proc == p && s.bound.epoch == s.epoch
+}
+
+func (s *session) bindTurn(epoch int, p *agentProc) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.epoch != epoch {
+		return true
+	}
+	if !p.alive() {
+		return false
+	}
+	s.bound = boundTurn{proc: p, epoch: epoch}
+	return true
 }
 
 func (s *session) cutTurnLocked() {

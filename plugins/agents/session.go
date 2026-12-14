@@ -17,9 +17,15 @@ import (
 	"clubmate/plugins/internal/agentsapi"
 )
 
+type boundTurn struct {
+	proc  *agentProc
+	epoch int
+}
+
 type session struct {
 	mu           recLock
 	attachMu     sync.Mutex
+	bound        boundTurn
 	openMu       sync.Mutex
 	saveMu       sync.Mutex
 	rec          record
