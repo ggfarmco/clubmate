@@ -20,6 +20,7 @@ import (
 	"clubmate/internal/plugin"
 	"clubmate/internal/rpc"
 	internalsdui "clubmate/internal/sdui"
+	"clubmate/internal/session"
 	"clubmate/internal/testutil"
 	"clubmate/internal/workspace"
 	"clubmate/pkg/report"
@@ -64,6 +65,8 @@ type reportRouter struct {
 	timeout  int
 	zipPath  string
 	zip      []byte
+	started  chan struct{}
+	gate     chan struct{}
 }
 
 type reportFixture struct {
@@ -157,6 +160,10 @@ func (r *reportRouter) Command(ctx context.Context, c rpc.Command, run json.RawM
 	if err := json.Unmarshal(run, &p); err != nil {
 		return nil, err
 	}
+	if c.ID == "remote.report-upload" && r.gate != nil {
+		r.started <- struct{}{}
+		<-r.gate
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	switch c.ID {
@@ -218,7 +225,7 @@ func TestReportSendUploadsKeptFiles(t *testing.T) {
 	assert.Equal(t, [7]any{f.ws.ID, "demo", "relay.example", "Fix graphs", int64(600000), int64(report.MaxBundle), int64(report.MaxText)}, [7]any{asked.WorkspaceID, asked.WorkspaceName, asked.RelayHost, asked.SessionTitle, asked.TimeoutMs, asked.MaxBytes, asked.MaxText})
 	var kept []string
 	for _, file := range asked.Files {
-		assert.True(t, file.Checked, file.Name)
+		assert.Equal(t, file.Name != "transcript.json", file.Checked, file.Name)
 		if file.Name != "logs/core.log" {
 			kept = append(kept, file.Name)
 		}
@@ -303,6 +310,60 @@ func TestReportFileOutsideWorkspace(t *testing.T) {
 	assert.Equal(t, [3]any{false, "outside the workspace", int64(6)}, [3]any{secret.Checked, secret.Warning, secret.Bytes})
 	inside := asked.file(t, "files/notes.txt")
 	assert.Equal(t, [2]any{true, ""}, [2]any{inside.Checked, inside.Warning})
+}
+
+func TestReportSecretLookingFilesStartUncheckedWithAWarning(t *testing.T) {
+	f := newReportFixture(t)
+	var paths []string
+	for name, data := range map[string]string{".env": "TOKEN=1", "deploy.pem": "key", "id_ed25519": "key", "id_ed25519.pub": "pub", ".env.example": "TOKEN=", "notes.txt": "notes"} {
+		path := filepath.Join(f.folder, name)
+		require.NoError(t, os.WriteFile(path, []byte(data), 0o600))
+		paths = append(paths, path)
+	}
+
+	res := f.send(t, map[string]any{"text": "broken", "files": paths})
+	asked := <-f.app.asked
+	f.app.reply <- map[string]any{"send": false}
+	<-res
+
+	for _, name := range []string{"files/.env", "files/deploy.pem", "files/id_ed25519"} {
+		file := asked.file(t, name)
+		assert.False(t, file.Checked, name)
+		assert.Contains(t, file.Warning, "looks like a secret", name)
+	}
+	for _, name := range []string{"files/id_ed25519.pub", "files/.env.example", "files/notes.txt"} {
+		file := asked.file(t, name)
+		assert.True(t, file.Checked, name)
+		assert.Empty(t, file.Warning, name)
+	}
+}
+
+func TestReportKeepsOnlyTheReportedWorkspace(t *testing.T) {
+	f := newReportFixture(t)
+	otherFolder := t.TempDir()
+	other, err := f.h.Svc.CreateWorkspace(t.Context(), "other-ws", []string{otherFolder})
+	require.NoError(t, err)
+	c := f.h.Client(t)
+	var s session.Session
+	require.NoError(t, c.Call(t.Context(), "session.create", map[string]any{"workspaceId": other.ID, "title": "other-session", "command": []string{"sh", "-c", "exec cat"}}, &s))
+	t.Cleanup(func() { c.Call(context.Background(), "session.kill", map[string]string{"id": s.ID}, nil) })
+
+	res := f.send(t, map[string]any{"text": "broken"})
+	asked := <-f.app.asked
+	read := func(name string) string {
+		data, err := os.ReadFile(asked.file(t, name).Path)
+		require.NoError(t, err)
+		return string(data)
+	}
+	workspaces, sessions := read("workspaces.json"), read("sessions.json")
+	f.app.reply <- map[string]any{"send": false}
+	<-res
+
+	assert.Contains(t, workspaces, f.ws.ID)
+	for _, leaked := range []string{other.ID, "other-ws", otherFolder, "other-session"} {
+		assert.NotContains(t, workspaces, leaked)
+		assert.NotContains(t, sessions, leaked)
+	}
 }
 
 func TestReportDoesNotBlockConfirm(t *testing.T) {

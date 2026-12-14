@@ -28,6 +28,7 @@ type phoneFile struct {
 
 type submitReport struct {
 	Text       string      `json:"text"`
+	DeviceID   string      `json:"deviceId"`
 	Device     string      `json:"device"`
 	Model      string      `json:"model"`
 	AppVersion string      `json:"appVersion"`
@@ -63,7 +64,7 @@ func (s *server) report(ctx context.Context, d device, p phoneReportRequest) (js
 		for _, f := range p.Files {
 			size += len(f.Data)
 		}
-		id, err := s.backend.SubmitReport(ctx, submitReport{Text: p.Text, Device: d.Name, Model: d.Model, AppVersion: p.AppVersion, Mac: p.Mac, Files: p.Files})
+		id, err := s.backend.SubmitReport(ctx, submitReport{Text: p.Text, DeviceID: d.ID, Device: d.Name, Model: d.Model, AppVersion: p.AppVersion, Mac: p.Mac, Files: p.Files})
 		if err != nil {
 			api := toAPIError(err)
 			logEvent("report", "device", logID(d.ID), "bytes", strconv.Itoa(size), "err", api.Code)

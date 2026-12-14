@@ -60,6 +60,8 @@ type Server struct {
 	clients           map[*jsonrpc2.Conn]*client
 	clientSeq         uint64
 	notifyLimit       *notify.Limiter
+	phoneReportsMu    sync.Mutex
+	phoneReports      map[string]bool
 	pluginNotifyLimit *notify.Limiter
 	callers           callerWorkspaces
 	testAppRoot       string
