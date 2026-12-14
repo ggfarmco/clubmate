@@ -34,6 +34,11 @@ func TestAllowed(t *testing.T) {
 	}
 }
 
+func TestAgentWithoutSessionIsRecordedAsUnknown(t *testing.T) {
+	assert.Equal(t, UnknownAgent, CallerOf(pluginsdk.CommandRun{Agent: true}))
+	assert.Empty(t, CallerOf(pluginsdk.CommandRun{Agent: true, Via: "graphs"}))
+}
+
 func TestExecuteNamesOriginOfNewSessions(t *testing.T) {
 	var got []string
 	x := Executor{Origin: OriginCronJob, RunCommand: func(_ context.Context, req CommandRequest) (json.RawMessage, error) {

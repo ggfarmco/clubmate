@@ -245,7 +245,6 @@ func (s *server) pushCommand(ctx context.Context, workspace string, enabled bool
 		if err := json.Unmarshal([]byte(a.Notification), &n); err != nil || n.ID == "" {
 			return pushResult{}, errBadNotification
 		}
-		workspace = cmp.Or(n.Workspace, workspace)
 	case a.Message != "":
 		n = notifyPayload{Title: a.Title, Message: a.Message, Session: a.Session, Kind: freePushKind}
 	default:

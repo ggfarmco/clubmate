@@ -85,7 +85,7 @@ One handoff is shown at a time; others wait in order, each within its own timeou
 
 ## Data store
 
-Each workspace has its own persistent `WKWebsiteDataStore`, separate from Safari and from the other workspaces, so a sign-in made during one workspace's handoff can't be used by an agent of another workspace through the MCP tools. A plain `cm command run browser.open --workspace <other>` from an agent's shell still names any workspace: the socket is not a boundary (see `SECURITY.md`). Its identifier is derived from the build's base identifier and the workspace id (`AgentBrowser.dataStoreID`: SHA-256 of `<base uuid>/<workspace id>`, first 16 bytes, as a version 5 UUID):
+Each workspace has its own persistent `WKWebsiteDataStore`, separate from Safari and from the other workspaces, so a sign-in made during one workspace's handoff can't be used by an agent of another workspace through the MCP tools. A plain `cm command run browser.open --workspace <other>` from an agent's shell comes on a session connection, so the core treats it as that agent's call and refuses another workspace ([SDUI protocol § Session connections](sdui-protocol.md#session-connections), `SECURITY.md`). Its identifier is derived from the build's base identifier and the workspace id (`AgentBrowser.dataStoreID`: SHA-256 of `<base uuid>/<workspace id>`, first 16 bytes, as a version 5 UUID):
 
 | Build | Base identifier | Stores |
 |---|---|---|

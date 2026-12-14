@@ -142,7 +142,7 @@ func (a *app) add(ctx context.Context, cmd pluginsdk.CommandRun) (*Trigger, erro
 		RunTitle:  args.RunTitle,
 	}
 	if cmd.Agent && args.Owner != automation.OwnerNone {
-		t.Owner = caller
+		t.Owner = cmd.Caller
 	}
 	if err := args.apply(t); err != nil {
 		return nil, err

@@ -128,7 +128,7 @@ func (a *app) add(ctx context.Context, cmd pluginsdk.CommandRun) (*Job, error) {
 		NextRun:   next,
 	}
 	if cmd.Agent && args.Owner != automation.OwnerNone {
-		j.Owner = caller
+		j.Owner = cmd.Caller
 	}
 	j.Missed = cmp.Or(args.Missed, defaultMissed(j))
 	a.mu.Lock()

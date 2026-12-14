@@ -67,6 +67,7 @@
       },
       {
         "id": "editor-vscode.import-extensions",
+        "destructive": true,
         "title": "Import extensions from VS Code",
         "hidden": true,
         "agent": true,

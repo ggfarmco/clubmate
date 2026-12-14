@@ -47,18 +47,21 @@ var (
 	errBadPort        = errors.New("port must be between 1 and 65535")
 
 	userOnly = map[string]bool{
-		"remote.enable":           true,
-		"remote.set-port":         true,
-		"remote.pair":             true,
-		"remote.cancel-pair":      true,
-		"remote.revoke":           true,
-		"remote.set-push-relay":   true,
-		"remote.report-upload":    true,
-		"remote.set-report-inbox": true,
-		"remote.set-tunnel":       true,
-		"remote.tunnel-rotate":    true,
-		"remote.dismiss-offer":    true,
-		"remote.offer":            true,
+		"remote.enable":               true,
+		"remote.set-port":             true,
+		"remote.pair":                 true,
+		"remote.cancel-pair":          true,
+		"remote.revoke":               true,
+		"remote.set-push-relay":       true,
+		"remote.report-upload":        true,
+		"remote.set-report-inbox":     true,
+		"remote.set-tunnel":           true,
+		"remote.tunnel-rotate":        true,
+		"remote.dismiss-offer":        true,
+		"remote.offer":                true,
+		"remote.set-name":             true,
+		"remote.set-colour":           true,
+		"remote.set-title-bar-colour": true,
 	}
 )
 

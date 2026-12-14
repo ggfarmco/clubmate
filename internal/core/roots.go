@@ -9,6 +9,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"golang.org/x/sys/unix"
+
 	"clubmate/internal/proc"
 	"clubmate/pkg/contract"
 	"clubmate/pkg/id"
@@ -18,6 +20,7 @@ const (
 	RootIDPrefix  = "prc"
 	maxLabelRunes = 200
 	exitedSuffix  = " (exited)"
+	maxAncestry   = 64
 )
 
 var (
@@ -35,6 +38,7 @@ type RegisterRequest struct {
 	WorkspaceID string `json:"workspaceId"`
 	PID         int    `json:"pid"`
 	Label       string `json:"label"`
+	Agent       bool   `json:"agent,omitempty"`
 }
 
 type ProcessRoot = contract.ProcessRoot
@@ -44,6 +48,7 @@ type rootRecord struct {
 	ownerPID   int
 	start      time.Time
 	registered time.Time
+	agent      bool
 	dead       bool
 	orphaned   bool
 	reaped     bool
@@ -88,7 +93,44 @@ func (s *Service) RegisterProcess(ctx context.Context, owner RootOwner, r Regist
 	}
 	rec := s.roots[i]
 	rec.WorkspaceID, rec.Label, rec.Ended, rec.registered = r.WorkspaceID, label, false, time.Now()
+	rec.agent = rec.agent || r.Agent
 	return rec.view(), nil
+}
+
+func (s *Service) FromAgentProcess(pid int) bool {
+	s.rootsMu.Lock()
+	agents := make(map[int]time.Time)
+	for _, r := range s.roots {
+		if r.agent && !r.dead {
+			agents[r.PID] = r.start
+		}
+	}
+	s.rootsMu.Unlock()
+	if len(agents) == 0 {
+		return false
+	}
+	isAgent := func(pid int) bool {
+		start, ok := agents[pid]
+		if !ok {
+			return false
+		}
+		got, err := s.startTime(pid)
+		return err == nil && got.Equal(start)
+	}
+	if pgid, err := unix.Getpgid(pid); err == nil && isAgent(pgid) {
+		return true
+	}
+	for hops := 0; pid > 1 && hops < maxAncestry; hops++ {
+		if isAgent(pid) {
+			return true
+		}
+		parent, err := proc.ParentPID(pid)
+		if err != nil {
+			return hops == 0
+		}
+		pid = parent
+	}
+	return false
 }
 
 func (s *Service) UnregisterProcess(owner RootOwner, pid int) {

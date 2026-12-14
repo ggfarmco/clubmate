@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -59,6 +60,7 @@ type CommandDef struct {
 	Scope       string         `json:"scope,omitempty"`
 	Destructive bool           `json:"destructive"`
 	ReadOnly    bool           `json:"readOnly"`
+	Hook        bool           `json:"hook,omitempty"`
 	Provides    []string       `json:"provides,omitempty"`
 	Handles     []string       `json:"handles,omitempty"`
 	Aliases     []string       `json:"aliases,omitempty"`
@@ -410,6 +412,16 @@ func (s *Server) commandRun(ctx context.Context, p commandRunParams) (json.RawMe
 		var ok bool
 		if c, ok = u.router.Resolve(p.ID); !ok {
 			return nil, fmt.Errorf("%w: %q", errUnknownCommand, p.ID)
+		}
+	}
+	if fromSessionConn(ctx) {
+		switch {
+		case !strings.HasPrefix(p.Caller, agentSessionPrefix):
+			return nil, fmt.Errorf("%w: a call from an agent session must name its session in caller ($CLUBMATE_AGENT_SESSION)", ErrDenied)
+		case c.Agent:
+			p.Agent = true
+		case !c.Hook:
+			return nil, fmt.Errorf("%w: only the user may run %q; this call comes from an agent session", ErrDenied, p.ID)
 		}
 	}
 	if p.Agent && !c.Agent {

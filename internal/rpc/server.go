@@ -166,7 +166,11 @@ func (s *Server) Serve(ctx context.Context, l net.Listener) error {
 		}
 		backoff = 0
 		wg.Go(func() {
-			_, done := s.open(ctx, jsonrpc2.NewPlainObjectStream(boundedConn{Conn: nc, timeout: s.writeTimeout}), Caller{})
+			connCtx := ctx
+			if pid := peerPID(nc); pid > 0 && s.svc.FromAgentProcess(pid) {
+				connCtx = withSessionConn(ctx)
+			}
+			_, done := s.open(connCtx, jsonrpc2.NewPlainObjectStream(boundedConn{Conn: nc, timeout: s.writeTimeout}), Caller{})
 			<-done
 		})
 	}
@@ -274,6 +278,12 @@ func (s *Server) handler() jsonrpc2.Handler {
 		fn, ok := s.methods[req.Method]
 		if !ok {
 			return nil, &jsonrpc2.Error{Code: codeMethodNotFound, Message: "method not found: " + req.Method}
+		}
+		if fromSessionConn(ctx) {
+			if !sessionMethods[req.Method] {
+				return nil, toRPCError(fmt.Errorf("%w: only the user may call %s; this connection comes from an agent session, use the matching Clubmate tool", ErrDenied, req.Method))
+			}
+			ctx = withAgentCall(ctx)
 		}
 		result, err := fn(withConn(ctx, conn), req.Params)
 		if err != nil {

@@ -21,6 +21,7 @@ const (
 	JobByField          = "jobBy"
 	OwnerNone           = "none"
 	PluginCreatorPrefix = "plugin:"
+	UnknownAgent        = "unknown"
 	nobody              = "nobody — failures go to the inbox"
 )
 
@@ -172,6 +173,8 @@ func Allowed(cmd pluginsdk.CommandRun, act Action, parents map[string]string) bo
 
 func CallerOf(cmd pluginsdk.CommandRun) string {
 	switch {
+	case cmd.Agent && cmd.Caller == "" && cmd.Via == "":
+		return UnknownAgent
 	case cmd.Agent:
 		return cmd.Caller
 	case cmd.Via != "":

@@ -198,6 +198,12 @@ func (h *Host) RegisterProcess(ctx context.Context, workspaceID string, pid int,
 	return out, err
 }
 
+func (h *Host) RegisterAgentProcess(ctx context.Context, workspaceID string, pid int, label string) (ProcessRoot, error) {
+	var out ProcessRoot
+	err := h.Call(ctx, "process.register", registerProcessParams{WorkspaceID: workspaceID, PID: pid, Label: label, Agent: true}, &out)
+	return out, err
+}
+
 func (h *Host) UnregisterProcess(ctx context.Context, pid int) error {
 	return h.Call(ctx, "process.unregister", pidParams{PID: pid}, nil)
 }
@@ -480,6 +486,7 @@ type registerProcessParams struct {
 	WorkspaceID string `json:"workspaceId"`
 	PID         int    `json:"pid"`
 	Label       string `json:"label"`
+	Agent       bool   `json:"agent,omitempty"`
 }
 
 type pidParams struct {

@@ -44,6 +44,7 @@
       },
       {
         "id": "triggers.list",
+        "readOnly": true,
         "title": "List triggers",
         "hidden": true,
         "agent": true,
@@ -51,6 +52,7 @@
       },
       {
         "id": "triggers.show",
+        "readOnly": true,
         "title": "Show trigger",
         "hidden": true,
         "agent": true,
@@ -113,7 +115,7 @@
         "title": "Delete trigger",
         "hidden": true,
         "agent": true,
-        "description": "Delete a trigger. An agent may delete only triggers owned or created by itself or its child sessions, or ones a plugin added (createdBy plugin:<id>). Non-destructive.",
+        "description": "Delete a trigger. An agent may delete only triggers owned or created by itself or its child sessions, or ones a plugin added (createdBy plugin:<id>). It deletes without asking the user (no approval).",
         "args": {
           "properties": {
             "id": {"type": "string", "description": "Trigger id (tr_…)."}

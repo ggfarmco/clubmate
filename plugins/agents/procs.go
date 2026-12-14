@@ -8,12 +8,15 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"time"
 
 	"clubmate/internal/proc"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/agents/agent"
 	"clubmate/plugins/internal/agentsapi"
 )
+
+const registerAttempts = 4
 
 var (
 	errShutdown = errors.New("the agents plugin is shutting down")
@@ -126,11 +129,23 @@ func (a *app) startProc(ctx context.Context, rec record) (*agentProc, error) {
 }
 
 func (a *app) registerProc(ctx context.Context, p *agentProc, workspace string) {
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), callTimeout)
-	defer cancel()
 	label := agentLabel(p.agent) + " · " + filepath.Base(p.root)
-	if _, err := a.host.RegisterProcess(ctx, workspace, p.pgid, label); err != nil && p.alive() {
-		fmt.Fprintln(os.Stderr, "agents: register agent process:", err)
+	for attempt, delay := 1, time.Second; ; attempt, delay = attempt+1, delay*2 {
+		callCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), callTimeout)
+		_, err := a.host.RegisterAgentProcess(callCtx, workspace, p.pgid, label)
+		cancel()
+		if err == nil || !p.alive() {
+			return
+		}
+		fmt.Fprintf(os.Stderr, "agents: register agent process %d (attempt %d of %d), its shell counts as the user until it is registered: %v\n", p.pgid, attempt, registerAttempts, err)
+		if attempt == registerAttempts {
+			return
+		}
+		select {
+		case <-p.exited:
+			return
+		case <-time.After(delay):
+		}
 	}
 }
 
