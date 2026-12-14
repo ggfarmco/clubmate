@@ -4,7 +4,9 @@ import (
 	"bytes"
 	_ "embed"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
@@ -126,6 +128,13 @@ func Write(dir string, v Verdict) error {
 		return err
 	}
 	return os.Rename(tmp, path)
+}
+
+func Remove(dir string, v Verdict) error {
+	if err := os.Remove(filepath.Join(dir, key(v.Old, v.Tree))); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	return nil
 }
 
 func key(old, tree string) string {

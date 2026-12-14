@@ -403,6 +403,7 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 	go a.suspendIdleLoop(envDelay(suspendAfterEnv, suspendAfter))
 	go a.closeDoneLoop()
 	go a.deleteOldLoop(envDelay(deleteAfterEnv, deleteAfter))
+	go a.pruneVerdictsLoop(envDelay(verdictKeepEnv, verdictKeep))
 	go a.prCheckLoop(envDelay(prCheckEnv, prCheckEvery))
 	go a.landQueueLoop(envDelay(queueLoopEnv, queueLoopEvery))
 	go a.ageOpenLoop(envDelay(openAfterEnv, openAfter))
