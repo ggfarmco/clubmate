@@ -62,6 +62,7 @@ type hub struct {
 	subs    map[string]screenSlot
 	orphans orphanFrames
 	closed  map[string]time.Time
+	opened  time.Time
 }
 
 type stream struct {
@@ -108,6 +109,9 @@ func (h *hub) open(device, path string, probe bool, valid func() bool) (*stream,
 		}
 	}
 	h.streams[st] = struct{}{}
+	if !probe {
+		h.opened = h.now()
+	}
 	h.mu.Unlock()
 	if first {
 		h.changed()
@@ -216,6 +220,12 @@ func (h *hub) inUse(now time.Time, grace bool) bool {
 		}
 	}
 	return false
+}
+
+func (h *hub) openedSince(t time.Time) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.opened.After(t)
 }
 
 func (h *hub) connectedLocked(device string) bool {

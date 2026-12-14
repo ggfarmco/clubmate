@@ -259,10 +259,13 @@ func (s *server) pushCommand(ctx context.Context, workspace string, enabled bool
 		s.quiet.hold(ctx, n, false)
 		return pushResult{Summary: summaryHere}, nil
 	case n.ID != "" && !slices.Contains(needsInputKinds, n.Kind) && s.presentNow(false):
+		if !s.hub.inUse(s.now(), false) {
+			s.quiet.hold(ctx, n, false)
+		}
 		return pushResult{Summary: summaryHere}, nil
 	}
 	here := s.quietHere(ctx, n)
-	if here {
+	if here && keeps(n) {
 		s.quiet.hold(ctx, n, true)
 	}
 	devices, err := s.sendAlert(ctx, workspace, n, here, false)
