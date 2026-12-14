@@ -35,6 +35,20 @@ logstream() {
   echo $!
 }
 
+ktraces() {
+  ls -1 "${TMPDIR:-/tmp}"/instruments*.ktrace 2>/dev/null
+}
+
+drop_ktraces() {
+  local f
+  while read -r f; do
+    [[ -n "$f" ]] || continue
+    grep -qxF "$f" <<<"$1" && continue
+    lsof "$f" >/dev/null 2>&1 && continue
+    rm -f "$f"
+  done < <(ktraces)
+}
+
 xctest() {
   local tag=$1 lat=$2 jit=$3; shift 3
   local only=()
@@ -87,6 +101,7 @@ case "${1:-}" in
       [[ -n "$pid" ]] && break
       sleep 0.1
     done
+    kt="$(ktraces)"
     xcrun xctrace record --template "Time Profiler" --device "$udid" --attach "$pid" --time-limit "${secs}s" --output "$OUT/$tag.trace" > "$OUT/$tag.xctrace.log" 2>&1 &
     xp=$!
     (sleep $((secs + 60)); kill -INT "$xp" 2>/dev/null; sleep 30; kill -9 "$xp" 2>/dev/null) &
@@ -98,6 +113,7 @@ case "${1:-}" in
     metrics "$tag"
     xcrun xctrace export --input "$OUT/$tag.trace" --toc > "$OUT/$tag.toc.xml"
     xcrun xctrace export --input "$OUT/$tag.trace" --xpath '/trace-toc/run[@number="1"]/data/table[@schema="time-profile"]' > "$OUT/$tag.tp.xml"
+    drop_ktraces "$kt"
     kinds=$(grep -oE 'step [a-z]+ begin' "$OUT/$tag.reqlog" | awk '{print $2}' | sort -u | paste -sd, -)
     (cd "$OUT" && python3 "$HERE/table.py" "$tag:$kinds")
     ;;

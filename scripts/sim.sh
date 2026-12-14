@@ -3,15 +3,35 @@ set -uo pipefail
 
 IDLE="${SIM_IDLE_MIN:-120}"
 SIMS="$HOME/Library/Developer/CoreSimulator/Devices"
+[[ "$IDLE" =~ ^[0-9]+$ ]] || { echo "SIM_IDLE_MIN must be a number of minutes, got '$IDLE'" >&2; exit 2; }
 
 usage() {
   cat >&2 <<EOF
 usage: $0 up <cm-name> [device type]   shut down idle cm-* simulators, create <cm-name> if missing, boot it, print its udid
        $0 down <cm-name>               shut down and delete <cm-name>
-       $0 reap [--dry-run]             shut down every booted cm-* simulator that is idle:
+       $0 reap [--dry-run]             shut down every booted cm-* simulator that is idle: no user app runs in it,
                                        no host process names it and no boot or app install in the last $IDLE min (SIM_IDLE_MIN)
 EOF
   exit 2
+}
+
+host_procs() {
+  ps -axww -o pid=,ppid=,command= | awk '
+    {
+      pid = $1; parent[pid] = $2; exe[pid] = $3
+      cmd = $0; sub(/^ *[0-9]+ +[0-9]+ /, "", cmd); line[pid] = cmd
+    }
+    END {
+      for (p in line) {
+        q = p
+        for (i = 0; i < 64 && q > 1; i++) {
+          name = exe[q]; sub(/.*\//, "", name)
+          if (name == "launchd_sim" || exe[q] ~ /\/CoreSimulator\//) break
+          q = parent[q]
+        }
+        if (i == 64 || q <= 1) print line[p]
+      }
+    }'
 }
 
 udid_of() {
@@ -24,13 +44,14 @@ check_name() {
 
 reap() {
   local dry="$1" procs line udid name dir
-  procs="$(ps -axww -o command= | grep -v '/CoreSimulator/')"
+  procs="$(host_procs)"
   while read -r line; do
     udid="$(grep -oE '[0-9A-F-]{36}' <<<"$line")"
     name="$(sed -E 's/^ *//; s/ \([0-9A-F-]{36}\).*//' <<<"$line")"
     dir="$SIMS/$udid"
     [[ -n "$udid" && -d "$dir" ]] || continue
     grep -qF -e "$udid" -e "$name" <<<"$procs" && continue
+    xcrun simctl spawn "$udid" launchctl list 2>/dev/null | grep -q 'UIKitApplication:' && continue
     [[ -n "$(find "$dir/device.plist" -mmin "-$IDLE" 2>/dev/null)" ]] && continue
     [[ -n "$(find "$dir/data/Containers/Bundle/Application" -maxdepth 1 -mmin "-$IDLE" -print -quit 2>/dev/null)" ]] && continue
     if [[ "$dry" == 1 ]]; then
