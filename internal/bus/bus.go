@@ -117,7 +117,7 @@ func (b *Bus) Publish(ctx context.Context, topic, source string, payload json.Ra
 	if !ValidTopic(topic) {
 		return Event{}, ErrInvalidTopic
 	}
-	payload, err := normalizePayload(payload)
+	payload, workspace, err := normalizePayload(payload)
 	if err != nil {
 		return Event{}, err
 	}
@@ -135,7 +135,7 @@ func (b *Bus) Publish(ctx context.Context, topic, source string, payload json.Ra
 	if err != nil {
 		return Event{}, fmt.Errorf("event seq: %w", err)
 	}
-	e := Event{Seq: seq, Topic: topic, Source: source, Time: time.Unix(0, now).UTC(), Workspace: workspaceOf(payload), Payload: payload}
+	e := Event{Seq: seq, Topic: topic, Source: source, Time: time.Unix(0, now).UTC(), Workspace: workspace, Payload: payload}
 	b.last = seq
 	b.fanoutLocked(e)
 	return e, nil
@@ -238,32 +238,34 @@ func readQuery(pattern string, after, upto int64, limit int) (string, []any) {
 	return `SELECT * FROM (` + strings.Join(parts, ` UNION ALL `) + `)` + ` ORDER BY seq LIMIT ?`, append(args, limit)
 }
 
-func normalizePayload(payload json.RawMessage) (json.RawMessage, error) {
+func normalizePayload(payload json.RawMessage) (json.RawMessage, string, error) {
 	trimmed := bytes.TrimSpace(payload)
 	if len(trimmed) == 0 || string(trimmed) == "null" {
-		return json.RawMessage("null"), nil
+		return json.RawMessage("null"), "", nil
 	}
-	var obj map[string]json.RawMessage
-	if err := json.Unmarshal(trimmed, &obj); err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrInvalidPayload, err)
+	if trimmed[0] != '{' {
+		return nil, "", fmt.Errorf("%w: not an object", ErrInvalidPayload)
 	}
 	var buf bytes.Buffer
+	buf.Grow(len(trimmed))
 	if err := json.Compact(&buf, trimmed); err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrInvalidPayload, err)
+		return nil, "", fmt.Errorf("%w: %w", ErrInvalidPayload, err)
 	}
 	if buf.Len() > maxPayload {
-		return nil, ErrPayloadTooLarge
+		return nil, "", ErrPayloadTooLarge
 	}
-	return json.RawMessage(buf.Bytes()), nil
+	compact := json.RawMessage(buf.Bytes())
+	return compact, workspaceOf(compact), nil
 }
 
 func workspaceOf(payload json.RawMessage) string {
 	var p struct {
-		Workspace any `json:"workspace"`
+		Workspace json.RawMessage `json:"workspace"`
 	}
-	if json.Unmarshal(payload, &p) != nil {
+	if json.Unmarshal(payload, &p) != nil || len(p.Workspace) == 0 || p.Workspace[0] != '"' {
 		return ""
 	}
-	ws, _ := p.Workspace.(string)
+	var ws string
+	_ = json.Unmarshal(p.Workspace, &ws)
 	return ws
 }

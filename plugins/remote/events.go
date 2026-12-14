@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/json"
+	"encoding/json/jsontext"
 	"errors"
 	"io"
 	"maps"
@@ -250,7 +251,7 @@ func (s *server) events(w http.ResponseWriter, r *http.Request, d device) {
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.WriteHeader(http.StatusOK)
-	if !s.send(rc, w, ": connected\n\n") || !s.send(rc, w, streamSSEFrame(st.id)) {
+	if !send(rc, w, ": connected\n\n") || !send(rc, w, streamSSEFrame(st.id)) {
 		return
 	}
 	var seen int64
@@ -264,7 +265,7 @@ func (s *server) events(w http.ResponseWriter, r *http.Request, d device) {
 			return
 		case stale:
 			logEvent("stream reset", "device", logID(d.ID), "head", strconv.FormatInt(head, 10))
-			if !s.send(rc, w, resetSSEFrame(head)) {
+			if !send(rc, w, resetSSEFrame(head)) {
 				return
 			}
 			seen = head
@@ -292,13 +293,13 @@ func (s *server) events(w http.ResponseWriter, r *http.Request, d device) {
 			if ev.Seq <= seen {
 				continue
 			}
-			if !s.send(rc, w, sseFrame(ev)) {
+			if !send(rc, w, sseFrame(ev)) {
 				return
 			}
 			seen = ev.Seq
 		case <-st.ui.ready:
 			for _, view := range st.ui.take() {
-				if !s.send(rc, w, uiSSEFrame(view)) {
+				if !send(rc, w, uiSSEFrame(view)) {
 					return
 				}
 			}
@@ -307,12 +308,12 @@ func (s *server) events(w http.ResponseWriter, r *http.Request, d device) {
 				data, ok := ui2SSEFrame(f)
 				rev, hasRev := frameRev(f.frame)
 				if !ok || !hasRev {
-					if data, found := s.dropBrokenScreen(r.Context(), st, f); found && !s.send(rc, w, data) {
+					if data, found := s.dropBrokenScreen(r.Context(), st, f); found && !send(rc, w, data) {
 						return
 					}
 					continue
 				}
-				if !s.send(rc, w, data) {
+				if !send(rc, w, data) {
 					return
 				}
 				s.ackFrame(r.Context(), f, rev)
@@ -322,7 +323,7 @@ func (s *server) events(w http.ResponseWriter, r *http.Request, d device) {
 				reason = closeRevoked
 				return
 			}
-			if !s.send(rc, w, ": ping\n\n") {
+			if !send(rc, w, ": ping\n\n") {
 				return
 			}
 		}
@@ -336,7 +337,7 @@ func (s *server) catchUp(ctx context.Context, rc *http.ResponseController, w io.
 			if ev.Seq <= seen {
 				continue
 			}
-			if !s.send(rc, w, sseFrame(ev)) {
+			if !send(rc, w, sseFrame(ev)) {
 				return seen, errStreamClosed
 			}
 			seen = ev.Seq
@@ -358,7 +359,7 @@ func (s *server) backfill(ctx context.Context, rc *http.ResponseController, w io
 			if !slices.Contains(forwardedTopics, ev.Topic) {
 				continue
 			}
-			if !s.send(rc, w, sseFrame(s.replayed(ctx, device, ev))) {
+			if !send(rc, w, sseFrame(s.replayed(ctx, device, ev))) {
 				return after, errStreamClosed
 			}
 		}
@@ -387,12 +388,16 @@ func resetSSEFrame(head int64) string {
 	return "event: reset\ndata: " + string(data) + "\n\n"
 }
 
-func (s *server) send(rc *http.ResponseController, w io.Writer, frame string) bool {
+func send[F string | []byte](rc *http.ResponseController, w io.Writer, frame F) bool {
 	_ = rc.SetWriteDeadline(time.Now().Add(sseWriteTimeout))
-	if _, err := io.WriteString(w, frame); err != nil {
-		return false
+	var err error
+	switch f := any(frame).(type) {
+	case string:
+		_, err = io.WriteString(w, f)
+	case []byte:
+		_, err = w.Write(f)
 	}
-	return rc.Flush() == nil
+	return err == nil && rc.Flush() == nil
 }
 
 func streamPath(r *http.Request) string {
@@ -417,12 +422,22 @@ func resumePoint(r *http.Request) (int64, bool, error) {
 	return after, true, nil
 }
 
-func sseFrame(ev pluginsdk.Event) string {
-	payload := ev.Payload
-	if len(payload) == 0 {
-		payload = json.RawMessage("null")
+func sseFrame(ev pluginsdk.Event) []byte {
+	b := make([]byte, 0, len(ev.Payload)+len(ev.Topic)+len(ev.Workspace)+96)
+	b = append(b, "id: "...)
+	b = strconv.AppendInt(b, ev.Seq, 10)
+	b = append(b, "\nevent: bus\ndata: {\"seq\":"...)
+	b = strconv.AppendInt(b, ev.Seq, 10)
+	b = append(b, `,"topic":`...)
+	b, _ = jsontext.AppendQuote(b, ev.Topic)
+	b = append(b, `,"workspace":`...)
+	b, _ = jsontext.AppendQuote(b, ev.Workspace)
+	b = append(b, `,"payload":`...)
+	b, ok := appendCompact(b, ev.Payload)
+	if !ok {
+		b = append(b[:0], "id: "...)
+		b = strconv.AppendInt(b, ev.Seq, 10)
+		return append(b, "\nevent: bus\ndata: \n\n"...)
 	}
-	data, _ := json.Marshal(wireEvent{Seq: ev.Seq, Topic: ev.Topic, Workspace: ev.Workspace, Payload: payload})
-	seq := strconv.FormatInt(ev.Seq, 10)
-	return "id: " + seq + "\nevent: bus\ndata: " + string(data) + "\n\n"
+	return append(b, "}\n\n"...)
 }

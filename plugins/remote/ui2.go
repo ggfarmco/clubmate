@@ -585,17 +585,17 @@ func frameRev(frame json.RawMessage) (int64, bool) {
 	return 0, false
 }
 
-func ui2SSEFrame(f screenFrame) (string, bool) {
+func ui2SSEFrame(f screenFrame) ([]byte, bool) {
 	body := bytes.TrimSpace(f.frame)
 	if bytes.ContainsAny(body, "\r\n") {
 		var buf bytes.Buffer
 		if json.Compact(&buf, body) != nil {
-			return "", false
+			return nil, false
 		}
 		body = buf.Bytes()
 	}
 	if len(body) < 2 || body[0] != '{' || body[len(body)-1] != '}' {
-		return "", false
+		return nil, false
 	}
 	inner := bytes.TrimSpace(body[1 : len(body)-1])
 	b := make([]byte, 0, len(inner)+len(f.sid)+32)
@@ -606,5 +606,5 @@ func ui2SSEFrame(f screenFrame) (string, bool) {
 		b = append(b, inner...)
 	}
 	b = append(b, "}\n\n"...)
-	return string(b), true
+	return b, true
 }
