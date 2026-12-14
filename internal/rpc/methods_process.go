@@ -2,6 +2,7 @@ package rpc
 
 import (
 	"context"
+	"strings"
 
 	"clubmate/internal/core"
 	"clubmate/internal/session"
@@ -17,6 +18,11 @@ type processRegisterParams struct {
 
 type processUnregisterParams struct {
 	PID int `json:"pid"`
+}
+
+type processSessionsParams struct {
+	PID      int      `json:"pid"`
+	Sessions []string `json:"sessions"`
 }
 
 type processRootsParams struct {
@@ -42,6 +48,18 @@ func (s *Server) processMethods() map[string]handlerFunc {
 			}
 			s.svc.UnregisterProcess(owner, p.PID)
 			return empty{}, nil
+		}),
+		"process.sessions": method(func(ctx context.Context, p processSessionsParams) (empty, error) {
+			owner, err := pluginOwner(ctx, "process.sessions")
+			if err != nil {
+				return empty{}, err
+			}
+			for _, id := range p.Sessions {
+				if !strings.HasPrefix(id, agentSessionPrefix) {
+					return empty{}, invalidParams("sessions: want agent session ids (agt_…)")
+				}
+			}
+			return empty{}, s.svc.SetRootSessions(owner, p.PID, p.Sessions)
 		}),
 		"process.roots": method(func(ctx context.Context, p processRootsParams) ([]core.ProcessRoot, error) {
 			if err := optionalID(workspacePrefix, p.WorkspaceID); err != nil {

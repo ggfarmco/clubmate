@@ -60,7 +60,9 @@ type agentProc struct {
 	sessionEnv map[string]string
 	onExit     func(p *agentProc, reason string)
 	onUsage    func(agentSession, session string, update json.RawMessage)
+	onHosts    func(p *agentProc)
 
+	hostMu   sync.Mutex
 	mu       sync.Mutex
 	sessions map[string]*session
 	children map[string]*session
@@ -352,6 +354,39 @@ func (p *agentProc) Request(ctx context.Context, id, method string, params json.
 }
 
 func (p *agentProc) register(agentSessionID string, s *session) bool {
+	ok := p.registerSession(agentSessionID, s)
+	if ok {
+		p.hostsChanged()
+	}
+	return ok
+}
+
+func (p *agentProc) unregister(agentSessionID string) int {
+	n := p.unregisterSession(agentSessionID)
+	p.hostsChanged()
+	return n
+}
+
+func (p *agentProc) hostsChanged() {
+	if p.onHosts != nil {
+		p.onHosts(p)
+	}
+}
+
+func (p *agentProc) hostedIDs() []string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	out := make([]string, 0, len(p.sessions))
+	for _, s := range p.sessions {
+		s.mu.Lock()
+		out = append(out, s.rec.ID)
+		s.mu.Unlock()
+	}
+	slices.Sort(out)
+	return out
+}
+
+func (p *agentProc) registerSession(agentSessionID string, s *session) bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	pending := p.orphans[agentSessionID]
@@ -378,7 +413,7 @@ func (p *agentProc) register(agentSessionID string, s *session) bool {
 	return true
 }
 
-func (p *agentProc) unregister(agentSessionID string) int {
+func (p *agentProc) unregisterSession(agentSessionID string) int {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if s := p.sessions[agentSessionID]; s != nil {

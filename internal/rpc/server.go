@@ -169,8 +169,10 @@ func (s *Server) Serve(ctx context.Context, l net.Listener) error {
 		backoff = 0
 		wg.Go(func() {
 			connCtx := ctx
-			if pid := peerPID(nc); pid > 0 && s.svc.FromAgentProcess(pid) {
-				connCtx = withSessionConn(ctx)
+			if pid := peerPID(nc); pid > 0 {
+				if roots, ok := s.svc.FromAgentProcess(pid); ok {
+					connCtx = withSessionConn(ctx, roots)
+				}
 			}
 			_, done := s.open(connCtx, jsonrpc2.NewPlainObjectStream(boundedConn{Conn: nc, timeout: s.writeTimeout}), Caller{})
 			<-done

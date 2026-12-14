@@ -49,6 +49,7 @@ type rootRecord struct {
 	start      time.Time
 	registered time.Time
 	agent      bool
+	sessions   []string
 	dead       bool
 	orphaned   bool
 	reaped     bool
@@ -97,40 +98,64 @@ func (s *Service) RegisterProcess(ctx context.Context, owner RootOwner, r Regist
 	return rec.view(), nil
 }
 
-func (s *Service) FromAgentProcess(pid int) bool {
+func (s *Service) FromAgentProcess(pid int) ([]string, bool) {
+	type agentRoot struct {
+		id    string
+		start time.Time
+	}
 	s.rootsMu.Lock()
-	agents := make(map[int]time.Time)
+	agents := make(map[int]agentRoot)
 	for _, r := range s.roots {
 		if r.agent && !r.dead {
-			agents[r.PID] = r.start
+			agents[r.PID] = agentRoot{id: r.ID, start: r.start}
 		}
 	}
 	s.rootsMu.Unlock()
 	if len(agents) == 0 {
-		return false
+		return nil, false
 	}
-	isAgent := func(pid int) bool {
-		start, ok := agents[pid]
-		if !ok {
-			return false
+	var found []string
+	note := func(pid int) {
+		root, ok := agents[pid]
+		if !ok || slices.Contains(found, root.id) {
+			return
 		}
-		got, err := s.startTime(pid)
-		return err == nil && got.Equal(start)
+		if got, err := s.startTime(pid); err == nil && got.Equal(root.start) {
+			found = append(found, root.id)
+		}
 	}
-	if pgid, err := unix.Getpgid(pid); err == nil && isAgent(pgid) {
-		return true
+	if pgid, err := unix.Getpgid(pid); err == nil {
+		note(pgid)
 	}
 	for hops := 0; pid > 1 && hops < maxAncestry; hops++ {
-		if isAgent(pid) {
-			return true
-		}
+		note(pid)
 		parent, err := proc.ParentPID(pid)
 		if err != nil {
-			return hops == 0
+			return found, hops == 0 || len(found) > 0
 		}
 		pid = parent
 	}
-	return false
+	return found, len(found) > 0
+}
+
+func (s *Service) SetRootSessions(owner RootOwner, pid int, sessions []string) error {
+	s.rootsMu.Lock()
+	defer s.rootsMu.Unlock()
+	for _, r := range s.roots {
+		if r.agent && !r.Ended && r.ownerPID == owner.PID && r.Owner == owner.Plugin && r.PID == pid {
+			r.sessions = slices.Clone(sessions)
+			return nil
+		}
+	}
+	return fmt.Errorf("pid %d: %w", pid, ErrNotOwned)
+}
+
+func (s *Service) RootsHost(roots []string, session string) bool {
+	s.rootsMu.Lock()
+	defer s.rootsMu.Unlock()
+	return slices.ContainsFunc(s.roots, func(r *rootRecord) bool {
+		return !r.Ended && !r.dead && slices.Contains(roots, r.ID) && slices.Contains(r.sessions, session)
+	})
 }
 
 func (s *Service) UnregisterProcess(owner RootOwner, pid int) {
