@@ -146,6 +146,32 @@ func TestSignupRefusals(t *testing.T) {
 	}
 }
 
+func TestSignupAgainAfterExpiryIsANewMacWithNoDevices(t *testing.T) {
+	f := newSignupFixture(t)
+	_, first := f.signup(t, f.key)
+	require.Equal(t, http.StatusNoContent, f.call(t, http.MethodPut, "/v1/devices", first.Token, `{"tokens":["aa01"]}`).Code)
+	f.now = f.now.Add(unusedTTL + idleTTL)
+
+	res, again := f.signup(t, f.key)
+
+	require.Equal(t, http.StatusCreated, res.Code)
+	assert.Equal(t, http.StatusForbidden, f.push(t, again.Token, "aa01"))
+}
+
+func TestSignupGivesTheNewKeySlotBackWhenTheDeviceFileFails(t *testing.T) {
+	f := newSignupFixture(t)
+	f.relay.signup.newKeys = newLimiter(newKeysPerHour/3600, 1, f.relay.now)
+	good := f.relay.devices.path
+	f.relay.devices.path = filepath.Join(t.TempDir(), "missing", "devices.json")
+
+	res, _ := f.signup(t, f.key)
+	f.relay.devices.path = good
+	retry, _ := f.signup(t, f.key)
+
+	assert.Equal(t, http.StatusInternalServerError, res.Code)
+	assert.Equal(t, http.StatusCreated, retry.Code)
+}
+
 func TestSignupBannedKeyLosesItsToken(t *testing.T) {
 	f := newSignupFixture(t)
 	_, reply := f.signup(t, f.key)

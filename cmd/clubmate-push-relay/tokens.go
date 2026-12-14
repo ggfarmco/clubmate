@@ -177,6 +177,7 @@ func (t *tokens) sweep(now time.Time) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	loadErr := t.load(true)
 	t.mu.Lock()
 	for name, u := range pending {
 		if t.used[name] <= u {
@@ -184,7 +185,7 @@ func (t *tokens) sweep(now time.Time) ([]string, error) {
 		}
 	}
 	t.mu.Unlock()
-	return pruned, t.load(true)
+	return pruned, loadErr
 }
 
 func (e tokenEntry) live(now time.Time, used int64) bool {
@@ -253,7 +254,7 @@ func (t *tokens) signup(pub ed25519.PublicKey, now time.Time, admit func(fresh b
 				if !bytes.Equal(e.key, pub) {
 					return errNameTaken
 				}
-				fresh = false
+				fresh = !e.live(now, pending[e.name])
 				continue
 			}
 			if len(e.key) > 0 && e.live(now, pending[e.name]) {

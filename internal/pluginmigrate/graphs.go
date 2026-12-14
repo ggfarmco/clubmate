@@ -7,8 +7,10 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"log/slog"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"clubmate/internal/kv"
@@ -25,8 +27,9 @@ const (
 func Graphs(ctx context.Context, store *kv.Store, dirs paths.Dirs) error {
 	from := dirs.PluginState(retiredPlugin)
 	to := filepath.Join(dirs.PluginState(targetPlugin), "graphs")
-	if err := moveDir(from, to); err != nil {
-		return fmt.Errorf("move graphs state: %w", err)
+	moveErr := moveDir(from, to)
+	if moveErr != nil {
+		moveErr = fmt.Errorf("move graphs state: %w", moveErr)
 	}
 	oldOut, err := jsonPrefix(filepath.Join(from, "output") + string(filepath.Separator))
 	if err != nil {
@@ -43,9 +46,9 @@ func Graphs(ctx context.Context, store *kv.Store, dirs paths.Dirs) error {
 		return bytes.ReplaceAll(v, oldOut, newOut)
 	}
 	if _, err := store.MovePlugin(ctx, retiredPlugin, targetPlugin, keyPrefix, rewrite); err != nil {
-		return fmt.Errorf("move graphs storage: %w", err)
+		return errors.Join(moveErr, fmt.Errorf("move graphs storage: %w", err))
 	}
-	return nil
+	return moveErr
 }
 
 func jsonPrefix(path string) ([]byte, error) {
@@ -97,7 +100,28 @@ func merge(from, to string) error {
 			if err := merge(src, dst); err != nil {
 				return err
 			}
+			continue
 		}
+		kept, err := keepAside(src, dst)
+		if err != nil {
+			return err
+		}
+		slog.Warn("graphs migration: entry exists in both places, old one kept", "from", src, "kept", kept)
 	}
 	return nil
+}
+
+func keepAside(src, dst string) (string, error) {
+	for i := 0; ; i++ {
+		name := dst + ".graphs-old"
+		if i > 0 {
+			name += "." + strconv.Itoa(i)
+		}
+		if _, err := os.Lstat(name); err == nil {
+			continue
+		} else if !errors.Is(err, fs.ErrNotExist) {
+			return "", err
+		}
+		return name, os.Rename(src, name)
+	}
 }

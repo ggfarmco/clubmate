@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"os/user"
 	"path/filepath"
 	"strconv"
 	"sync"
@@ -34,13 +35,76 @@ type clamshell struct {
 	mu       sync.Mutex
 	write    func(disable bool) error
 	lockPath string
-	lock     *os.File
+	oldLock  string
+	lock     *lockSet
 	guardIn  io.WriteCloser
 	grace    time.Duration
 }
 
 func newClamshell() *clamshell {
-	return &clamshell{write: setClamshellIOKit, lockPath: filepath.Join(os.TempDir(), lockName), grace: guardGrace}
+	return &clamshell{
+		write:    setClamshellIOKit,
+		lockPath: lockPath(),
+		oldLock:  filepath.Join(os.TempDir(), lockName),
+		grace:    guardGrace,
+	}
+}
+
+func lockPath() string {
+	dir, err := os.UserCacheDir()
+	if err != nil {
+		u, uerr := user.Current()
+		if uerr != nil || u.HomeDir == "" {
+			return filepath.Join(os.TempDir(), lockName)
+		}
+		dir = filepath.Join(u.HomeDir, "Library", "Caches")
+	}
+	dir = filepath.Join(dir, "clubmate")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return filepath.Join(os.TempDir(), lockName)
+	}
+	return filepath.Join(dir, lockName)
+}
+
+type lockSet struct{ files []*os.File }
+
+func (l *lockSet) Close() error {
+	var err error
+	for _, f := range l.files {
+		err = errors.Join(err, f.Close())
+	}
+	return err
+}
+
+func (c *clamshell) paths() []string {
+	if c.oldLock == "" || c.oldLock == c.lockPath {
+		return []string{c.lockPath}
+	}
+	return []string{c.lockPath, c.oldLock}
+}
+
+func (c *clamshell) tryLockAll() (*lockSet, error) {
+	set := &lockSet{}
+	for _, p := range c.paths() {
+		f, err := tryLock(p)
+		if err != nil {
+			set.Close()
+			return nil, err
+		}
+		set.files = append(set.files, f)
+	}
+	return set, nil
+}
+
+func (c *clamshell) lockAllWithin(wait time.Duration) (*lockSet, error) {
+	deadline := time.Now().Add(wait)
+	for {
+		set, err := c.tryLockAll()
+		if !errors.Is(err, errLidBusy) || !time.Now().Before(deadline) {
+			return set, err
+		}
+		time.Sleep(lockRetry)
+	}
 }
 
 func (c *clamshell) Hold() error {
@@ -50,11 +114,11 @@ func (c *clamshell) Hold() error {
 		return fmt.Errorf("start lid guard: %w", err)
 	}
 	if c.lock == nil {
-		f, err := tryLock(c.lockPath)
+		set, err := c.tryLockAll()
 		if err != nil {
 			return err
 		}
-		c.lock = f
+		c.lock = set
 	}
 	return c.write(true)
 }
@@ -67,14 +131,14 @@ func (c *clamshell) free(wait time.Duration) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.lock == nil {
-		f, err := lockWithin(c.lockPath, wait)
+		set, err := c.lockAllWithin(wait)
 		if errors.Is(err, errLidBusy) {
 			return nil
 		}
 		if err != nil {
 			return err
 		}
-		c.lock = f
+		c.lock = set
 	}
 	err := c.write(false)
 	c.lock.Close()
@@ -126,27 +190,16 @@ func tryLock(path string) (*os.File, error) {
 	return f, nil
 }
 
-func lockWithin(path string, wait time.Duration) (*os.File, error) {
-	deadline := time.Now().Add(wait)
-	for {
-		f, err := tryLock(path)
-		if !errors.Is(err, errLidBusy) || !time.Now().Before(deadline) {
-			return f, err
-		}
-		time.Sleep(lockRetry)
-	}
-}
-
 func (c *clamshell) handOver() error {
 	for end := time.Now().Add(c.grace); time.Now().Before(end); time.Sleep(handOverPoll) {
-		f, err := tryLock(c.lockPath)
+		set, err := c.tryLockAll()
 		if errors.Is(err, errLidBusy) {
 			return nil
 		}
 		if err != nil {
 			return err
 		}
-		f.Close()
+		set.Close()
 	}
 	return c.free(guardLockWait)
 }
