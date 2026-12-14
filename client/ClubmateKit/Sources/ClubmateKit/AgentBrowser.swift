@@ -132,6 +132,7 @@ public final class AgentBrowser {
 
     @MainActor
     public static func removeSharedStore(base: UUID) async throws -> Bool {
+        _ = WKWebsiteDataStore.default()
         guard await WKWebsiteDataStore.allDataStoreIdentifiers.contains(base) else { return false }
         try await WKWebsiteDataStore.remove(forIdentifier: base)
         return true
