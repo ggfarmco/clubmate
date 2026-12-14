@@ -56,4 +56,24 @@ final class AutomationTests: E2ETestCase {
         XCTAssertTrue(text(app, containing: "E2E graph coder").waitForExistence(timeout: 10), "Open Coder didn't open the coder's session")
         _ = try mac.run("agents.graph-stop", ["id": run])
     }
+
+    func testTheCronEditFormSavesWhatWasTyped() throws {
+        let job = try addJob("E2E cron edit", "agents.prompt", ["session": "agt_0000000000000000", "text": "nobody is there"])
+        let app = try launch(open: "more/cron/\(job)")
+        let edit = app.buttons.matching(NSPredicate(format: "label == %@", "Edit")).firstMatch
+        XCTAssertTrue(edit.waitForExistence(timeout: 15))
+        sleep(2)
+        edit.tap()
+        let name = app.textFields.matching(NSPredicate(format: "value == %@", "E2E cron edit")).firstMatch
+        XCTAssertTrue(name.waitForExistence(timeout: 15))
+        screenshot(app, "cron-edit")
+        name.tap()
+        name.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: "E2E cron edit".count) + "E2E cron renamed")
+        let save = app.buttons.matching(NSPredicate(format: "label == %@", "Save")).firstMatch
+        XCTAssertTrue(save.waitForExistence(timeout: 10))
+        save.tap()
+        eventually("the job to take the typed name") {
+            ((try mac.run("cron.show", ["id": job], agent: true) as? [String: Any])?["name"] as? String) == "E2E cron renamed"
+        }
+    }
 }
