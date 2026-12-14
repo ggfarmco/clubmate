@@ -91,6 +91,7 @@ type TreeItem struct {
 	Open        string        `json:"open,omitempty"`
 	MirrorOf    string        `json:"mirrorOf,omitempty"`
 	KeepFolded  bool          `json:"keepFolded,omitempty"`
+	Fixed       bool          `json:"fixed,omitempty"`
 	Help        string        `json:"help,omitempty"`
 	Number      int           `json:"number,omitempty"`
 	Mark        *TreeMark     `json:"mark,omitempty"`

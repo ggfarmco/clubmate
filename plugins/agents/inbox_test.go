@@ -51,8 +51,12 @@ func TestSidebarNeedsYouIgnoresFold(t *testing.T) {
 	needs := items[0]
 	require.Equal(t, groupPrefix+inboxNeedsKey, needs.ID)
 	assert.True(t, needs.Expanded)
+	assert.True(t, needs.Fixed)
 	require.Len(t, needs.Children, 1)
 	assert.Equal(t, "agt_w", needs.Children[0].MirrorOf)
+	require.Len(t, items, 2)
+	assert.Equal(t, groupPrefix+orderHome, items[1].ID)
+	assert.True(t, items[1].Fixed)
 }
 
 func TestCollapseOfNeedsYouIsNotStored(t *testing.T) {

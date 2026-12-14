@@ -558,10 +558,10 @@ struct TreeNodeView: View {
         itemRow(row, columns: columns, selected: row.item.target == selected, soft: row.id != primary, cursor: focused && row.id == cursor) {
             cursor = row.id
             focused = true
-            if case .fold(let expand) = row.item.tap {
-                dispatch(node, expand ? .expand(row.id) : .collapse(row.id))
-            } else {
-                select(row.id)
+            switch row.item.tap {
+            case .fold(let expand): dispatch(node, expand ? .expand(row.id) : .collapse(row.id))
+            case .none: break
+            default: select(row.id)
             }
         }
         .id(row.id)
@@ -608,6 +608,7 @@ struct TreeNodeView: View {
             SectionLabel(item: row.item, spaced: !row.first, cursor: cursor) {
                 self.cursor = row.id
                 focused = true
+                guard !row.item.fixed else { return }
                 dispatch(node, row.item.expanded ? .collapse(row.id) : .expand(row.id))
             }
         } else {
@@ -615,7 +616,7 @@ struct TreeNodeView: View {
             ItemRow(item: row.item.item, selected: selected, active: focused && !soft, cursor: cursor, muted: row.item.muted, faint: row.item.faint, tone: row.item.tone, detailTone: row.item.detailTone, detailFaint: row.item.detailFaint, detailHidden: digit != nil, depth: row.depth, badges: row.item.badges, changes: row.item.changes, labelIcon: row.item.labelIcon, mark: row.item.mark, trail: row.item.trail, help: row.item.help, offer: row.item.offer, marks: row.item.marks, thin: row.item.thin, markTap: { mark in
                 dispatch(node, .named(mark.action, .string(row.id)))
             }, menuAnchor: cursor ? menuAnchor : nil, reserveIcon: columns.icon, keyCap: digit, wordEms: TreeWords.ems, action: action) {
-                Disclosure(hasChildren: row.item.hasChildren, expanded: row.item.expanded, reserve: columns.chevron) { expanded in
+                Disclosure(hasChildren: row.item.foldable, expanded: row.item.expanded, reserve: columns.chevron) { expanded in
                     dispatch(node, expanded ? .collapse(row.id) : .expand(row.id))
                 }
             }

@@ -343,7 +343,9 @@ func sidebarView(rows []sessionRow, selected string, collapsed map[string]bool, 
 			groups = children
 			break
 		}
-		group := groupItem(wt, b.label, "arrow.triangle.branch", children, !collapsed[wt] || anyNeeds(b.open, oldest))
+		needs := anyNeeds(b.open, oldest)
+		group := groupItem(wt, b.label, "arrow.triangle.branch", children, !collapsed[wt] || needs)
+		group.Fixed = needs
 		group.Truncate = "middle"
 		group.Faint = b.detached
 		group.Detail = strconv.Itoa(len(b.open))
@@ -756,7 +758,8 @@ func nestedItem(row sessionRow, kids map[string][]sessionRow, collapsed map[stri
 	}
 	item.HasChildren = true
 	folded, ok := collapsed[expandPrefix+row.Rec.ID]
-	item.Expanded = ok && !folded || asks || anyNeeds(children, oldest) || anyNeeds(asides, oldest)
+	item.Fixed = asks || anyNeeds(children, oldest) || anyNeeds(asides, oldest)
+	item.Expanded = ok && !folded || item.Fixed
 	if item.Expanded {
 		item.Children = append(runItems(children, row.Rec.ID, kids, collapsed, now, path, oldest), asideItems(row.Rec.ID, asides, kids, collapsed, now, path, oldest)...)
 		if asks {
@@ -786,8 +789,10 @@ func asideItems(parent string, rows []sessionRow, kids map[string][]sessionRow, 
 	}
 	key := asidesKey + parent
 	folded, ok := collapsed[key]
-	group := groupItem(key, fmt.Sprintf(asidesLabel, len(items)), asideIcon, items, ok && !folded || anyNeeds(rows, oldest))
-	if anyNeeds(rows, oldest) {
+	needs := anyNeeds(rows, oldest)
+	group := groupItem(key, fmt.Sprintf(asidesLabel, len(items)), asideIcon, items, ok && !folded || needs)
+	group.Fixed = needs
+	if needs {
 		group.DetailTone = statusTones[statusWaiting]
 	}
 	return []sdui.TreeItem{group}
@@ -840,7 +845,8 @@ func runItems(rows []sessionRow, scope string, kids map[string][]sessionRow, col
 		}
 		folded, ok := collapsed[expandPrefix+runPrefix+e.run.ID]
 		run := sdui.TreeItem{ID: runPrefix + e.run.ID, Label: cmp.Or(e.run.Title, graphRun), Icon: graphIcon, HasChildren: true, Open: openRun}
-		run.Expanded = ok && !folded || anyNeeds(e.rows, oldest)
+		run.Fixed = anyNeeds(e.rows, oldest)
+		run.Expanded = ok && !folded || run.Fixed
 		if run.Expanded {
 			run.Children = nodes
 		}

@@ -223,6 +223,7 @@ func inboxGroups(entries []inboxEntry, roots []sessionRow, kids map[string][]ses
 	}
 	group := groupItem(inboxNeedsKey, inboxNeedsWord, "", capInbox(inboxNeedsKey, needs, more), true)
 	group.Detail = strconv.Itoa(len(needs))
+	group.Fixed = true
 	group.Block = &sdui.TreeBlock{Tone: toneWarning, Fill: true}
 	group.DetailTone = toneWarning
 	return []sdui.TreeItem{group}
