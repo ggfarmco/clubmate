@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"strconv"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -102,6 +103,33 @@ func TestParallelTriggerRunsOverlap(t *testing.T) {
 	require.Len(t, h, 2)
 	assert.Equal(t, []string{automation.StatusOK, automation.StatusOK}, []string{h[0].Status, h[1].Status})
 	assert.Empty(t, a.inFlight)
+}
+
+func TestParallelFailuresPostOnePauseAndNoFailureAfterIt(t *testing.T) {
+	const runs = 5
+	started, release := make(chan struct{}, runs), make(chan struct{})
+	a, paused := testApp(t, func(context.Context, automation.CommandRequest) (json.RawMessage, error) {
+		started <- struct{}{}
+		<-release
+		return nil, errors.New("deadline exceeded")
+	})
+	var failed atomic.Int32
+	a.registry.Notify = func(context.Context, automation.NotifyRequest) error {
+		failed.Add(1)
+		return nil
+	}
+	a.triggers["tr_1"].Parallel = true
+	for i := range runs {
+		a.dispatch(t.Context(), ping(int64(i)))
+	}
+	for range runs {
+		<-started
+	}
+	close(release)
+	a.runs.Wait()
+	assert.False(t, a.triggers["tr_1"].Enabled)
+	assert.Len(t, *paused, 1)
+	assert.Equal(t, int32(automation.MaxFailures-1), failed.Load())
 }
 
 func TestBusySkipRefiresWhenTargetTurnEnds(t *testing.T) {

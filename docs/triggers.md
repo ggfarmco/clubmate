@@ -87,7 +87,7 @@ A trigger's command can publish the very event it listens to (`notify.post` on `
 - A trigger never runs twice at once unless it is `parallel` (see `previous run still running` above).
 - A trigger that starts `limit` runs (10 unless set, at most 60) within 1 minute is paused at the next matching event, with the error `fired 10 times in 1m0s; paused to stop a loop` (its own `limit` in place of 10), and a `stuck` notification is posted to the workspace. A trigger that has to keep up with bursts, such as one per notification, sets a higher `limit` and `parallel`.
 
-Three errors in a row also pause it, keep the last error and post a `stuck` notification. `triggers.resume` clears the count.
+Three errors in a row also pause it, keep the last error and post a `stuck` notification. The notification goes out once, when the trigger turns off: the runs of a `parallel` trigger still in flight that fail after it was paused post nothing, neither paused nor failed. `triggers.resume` clears the count.
 
 A trigger without an owner, other than a graph's (the graph run reports its own steps), posts each failed run to the inbox (kind `stuck`, `Trigger failed: <error>`, titled with its name); ok runs only stay in its history. The failure that pauses it posts only the paused notification.
 

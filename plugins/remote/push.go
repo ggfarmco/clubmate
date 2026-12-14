@@ -30,6 +30,7 @@ const (
 	notifyPostCommand  = "notify.post"
 	pushMaxAge         = time.Hour
 	relayAlertEvery    = time.Hour
+	pushBudget         = 10 * time.Second
 	freePushKind       = "info"
 	alertSound         = "default"
 	passiveLevel       = "passive"
@@ -290,7 +291,9 @@ func (s *server) sendAlert(ctx context.Context, workspace string, n notifyPayloa
 	if err != nil {
 		return nil, err
 	}
-	devices := s.pushAll(ctx, relayPush{pushType: apns.TypeAlert, collapseID: truncate(n.collapseID(), apns.MaxCollapseID), notification: n.ID, payload: body, anyStream: anyStream})
+	sendCtx, cancel := context.WithTimeout(ctx, cmp.Or(s.pushBudget, pushBudget))
+	devices := s.pushAll(sendCtx, relayPush{pushType: apns.TypeAlert, collapseID: truncate(n.collapseID(), apns.MaxCollapseID), notification: n.ID, payload: body, anyStream: anyStream})
+	cancel()
 	if i := slices.IndexFunc(devices, func(d devicePush) bool { return d.err != nil }); i >= 0 {
 		s.alertRelayDown(ctx, workspace, devices[i].err)
 	}
