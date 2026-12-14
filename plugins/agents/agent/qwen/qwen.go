@@ -166,6 +166,9 @@ func (Agent) Launch(ctx context.Context, in agent.LaunchInput) (agent.Launch, er
 	if err := os.MkdirAll(cache, 0o755); err != nil {
 		return agent.Launch{}, err
 	}
+	if err := checkOwnDir(cache); err != nil {
+		return agent.Launch{}, err
+	}
 	testDir := filepath.Join("/tmp", testDirName+"-"+strconv.Itoa(os.Getuid()))
 	if err := os.MkdirAll(testDir, 0o700); err != nil {
 		return agent.Launch{}, err

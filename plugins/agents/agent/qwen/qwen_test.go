@@ -79,6 +79,16 @@ func TestQwenLaunchDoesNotWriteThroughLinksInTheHome(t *testing.T) {
 	assert.Equal(t, "mine", string(raw))
 }
 
+func TestQwenLaunchRefusesAGoCacheThatIsALink(t *testing.T) {
+	dir := t.TempDir()
+	require.NoError(t, os.MkdirAll(filepath.Join(dir, Dir), 0o755))
+	require.NoError(t, os.Symlink(t.TempDir(), filepath.Join(dir, Dir, goCacheDir)))
+
+	_, err := New().Launch(context.Background(), agent.LaunchInput{StateDir: dir, Command: "/bin/fake"})
+
+	assert.Error(t, err)
+}
+
 func TestQwenEndpointAndArgs(t *testing.T) {
 	url, model := endpoint([]string{BaseURLEnv + "=http://h:9/v1/", ModelEnv + "=m"})
 	assert.Equal(t, "http://h:9/v1", url)

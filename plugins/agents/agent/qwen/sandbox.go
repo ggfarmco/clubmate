@@ -13,7 +13,10 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
+
+	"clubmate/internal/paths"
 )
 
 const (
@@ -53,6 +56,9 @@ const Profile = `(version 1)
     (literal (param "WORKTREE"))
     (literal (param "GIT_DIR"))
     (literal (param "QWEN_HOME"))
+    (literal (param "GO_CACHE"))
+    (literal (param "TEST_DIR"))
+    (literal (param "TMP"))
     (subpath (param "GIT_MODULES"))
     (subpath (param "GIT_WORKTREES"))
     (subpath (param "NESTED_WORKTREES"))
@@ -72,7 +78,7 @@ const Profile = `(version 1)
 (deny network-outbound)
 (allow network-outbound
     (remote ip "localhost:*")
-    (remote unix-socket (subpath (param "RUNTIME")))
+    (remote unix-socket (literal (string-append (param "RUNTIME") "/core.sock")))
     (remote unix-socket (subpath (param "TEST_DIR"))))
 (deny process-exec
     (literal "/usr/bin/open")
@@ -227,6 +233,16 @@ func sandboxFor(ctx context.Context, root, qwenDir, qwenHome, modelURL, runtime 
 	if err := checkLocal(modelURL); err != nil {
 		return Sandbox{}, err
 	}
+	if cache := envValue(env, GoCacheEnv); cache != "" {
+		if err := checkOwnDir(cache); err != nil {
+			return Sandbox{}, err
+		}
+	}
+	if testDir := envValue(env, TestDirEnv); testDir != "" {
+		if err := paths.CheckPrivate(testDir); err != nil {
+			return Sandbox{}, err
+		}
+	}
 	home := envValue(env, "HOME")
 	b := Sandbox{
 		Worktree: real(root),
@@ -286,6 +302,18 @@ func portOf(raw string) (string, error) {
 		return "", fmt.Errorf("%s has no port", raw)
 	}
 	return u.Port(), nil
+}
+
+func checkOwnDir(dir string) error {
+	fi, err := os.Lstat(dir)
+	if err != nil {
+		return err
+	}
+	st, ok := fi.Sys().(*syscall.Stat_t)
+	if !ok || !fi.IsDir() || int(st.Uid) != os.Getuid() {
+		return fmt.Errorf("%s is not a folder of the user", dir)
+	}
+	return nil
 }
 
 func real(path string) string {
