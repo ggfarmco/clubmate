@@ -37,6 +37,8 @@ const (
 	endHold          = 5 * time.Second
 	endHoldEnv       = "CLUBMATE_AGENTS_END_HOLD"
 	saveHoldEnv      = "CLUBMATE_AGENTS_SAVE_HOLD"
+	turnRetryBase    = time.Second
+	turnRetryMax     = 30 * time.Second
 	shutdownFlush    = 1500 * time.Millisecond
 	shutdownFlushEnv = "CLUBMATE_AGENTS_SHUTDOWN_FLUSH"
 
@@ -58,7 +60,8 @@ type notifier struct {
 	order []change
 	seen  map[change]bool
 	saves map[*session]bool
-	turns []agentsapi.Turn
+	outs  []turnOut
+	retry *time.Timer
 	asks  []change
 	cards []cardPost
 	pubs  []agentsapi.Changed
@@ -67,10 +70,18 @@ type notifier struct {
 	timer *time.Timer
 	wake  chan struct{}
 	hold  time.Duration
+	back  time.Duration
 
 	flushes   chan chan struct{}
 	hurry     chan struct{}
 	hurryOnce sync.Once
+}
+
+type turnOut struct {
+	s     *session
+	t     agentsapi.Turn
+	tries int
+	due   time.Time
 }
 
 type cardPost struct {
@@ -115,7 +126,7 @@ type change struct {
 }
 
 func newNotifier(h *pluginsdk.Host, stateDir string) *notifier {
-	n := &notifier{host: h, kv: h, dir: stateDir, seen: map[change]bool{}, saves: map[*session]bool{}, endq: newEndQueue(envDelay(endHoldEnv, endHold)), wake: make(chan struct{}, 1), hold: envDelay(saveHoldEnv, 0), flushes: make(chan chan struct{}), hurry: make(chan struct{})}
+	n := &notifier{host: h, kv: h, dir: stateDir, seen: map[change]bool{}, saves: map[*session]bool{}, endq: newEndQueue(envDelay(endHoldEnv, endHold)), wake: make(chan struct{}, 1), hold: envDelay(saveHoldEnv, 0), back: turnRetryBase, flushes: make(chan chan struct{}), hurry: make(chan struct{})}
 	go n.run()
 	return n
 }
@@ -170,9 +181,18 @@ func (n *notifier) withdrawn(c agentsapi.Changed) {
 	n.poke()
 }
 
-func (n *notifier) turn(p agentsapi.Turn) {
+func (n *notifier) turn(s *session, p agentsapi.Turn) {
+	s.owe(p)
 	n.mu.Lock()
-	n.turns = append(n.turns, p)
+	n.outs = append(n.outs, turnOut{s: s, t: p})
+	n.saves[s] = true
+	n.mu.Unlock()
+	n.poke()
+}
+
+func (n *notifier) turnOwed(s *session, p agentsapi.Turn) {
+	n.mu.Lock()
+	n.outs = append(n.outs, turnOut{s: s, t: p})
 	n.mu.Unlock()
 	n.poke()
 }
@@ -225,8 +245,8 @@ func (n *notifier) flush(ctx context.Context) error {
 
 func (n *notifier) batch() {
 	n.mu.Lock()
-	order, saves, turns, asks, cards, pubs, ends := n.order, n.saves, n.turns, n.asks, n.cards, n.pubs, n.ends
-	n.order, n.seen, n.saves, n.turns, n.asks, n.cards, n.pubs, n.ends = nil, map[change]bool{}, map[*session]bool{}, nil, nil, nil, nil, nil
+	order, saves, outs, asks, cards, pubs, ends := n.order, n.saves, n.outs, n.asks, n.cards, n.pubs, n.ends
+	n.order, n.seen, n.saves, n.outs, n.asks, n.cards, n.pubs, n.ends = nil, map[change]bool{}, map[*session]bool{}, nil, nil, nil, nil, nil
 	n.mu.Unlock()
 	if len(saves) > 0 && n.hold > 0 {
 		t := time.NewTimer(n.hold)
@@ -246,11 +266,7 @@ func (n *notifier) batch() {
 			fmt.Fprintln(os.Stderr, "agents: publish:", err)
 		}
 	}
-	for _, p := range turns {
-		if _, err := n.host.Publish(ctx, agentsapi.TopicTurn, p); err != nil {
-			fmt.Fprintln(os.Stderr, "agents: publish:", err)
-		}
-	}
+	n.sendTurns(outs)
 	for _, c := range asks {
 		n.notify(ctx, c)
 	}
@@ -283,6 +299,54 @@ func (n *notifier) batch() {
 		n.timer = time.AfterFunc(wait, n.poke)
 	}
 	cancel()
+}
+
+func (n *notifier) sendTurns(outs []turnOut) {
+	var held []turnOut
+	blocked := map[string]bool{}
+	now := time.Now()
+	for _, o := range outs {
+		if blocked[o.t.Session] || now.Before(o.due) {
+			blocked[o.t.Session] = true
+			held = append(held, o)
+			continue
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+		_, err := n.host.Publish(ctx, agentsapi.TopicTurn, o.t)
+		cancel()
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "agents: publish turn:", err)
+			o.tries++
+			o.due = time.Now().Add(min(n.back<<min(o.tries-1, 8), turnRetryMax))
+			blocked[o.t.Session] = true
+			held = append(held, o)
+			continue
+		}
+		o.s.paid(o.t)
+		n.mark(o.s, changeUpdate, true)
+	}
+	if len(held) == 0 {
+		return
+	}
+	n.mu.Lock()
+	n.outs = append(held, n.outs...)
+	if n.retry != nil {
+		n.retry.Stop()
+	}
+	if next := nextDue(held); !next.IsZero() {
+		n.retry = time.AfterFunc(max(time.Until(next), 0), n.poke)
+	}
+	n.mu.Unlock()
+}
+
+func nextDue(held []turnOut) time.Time {
+	var next time.Time
+	for _, o := range held {
+		if !o.due.IsZero() && (next.IsZero() || o.due.Before(next)) {
+			next = o.due
+		}
+	}
+	return next
 }
 
 func (n *notifier) notify(ctx context.Context, c change) {
@@ -450,6 +514,7 @@ func (n *notifier) persist(ctx context.Context, s *session) {
 	s.mu.Lock()
 	rec, deleted := s.rec, s.deleted
 	rec.Queue = s.storedQueueLocked()
+	rec.TurnsOwed = slices.Clone(s.turnsOwed)
 	s.mu.Unlock()
 	if deleted {
 		if err := n.kv.StorageDelete(ctx, sessionStorageKey(rec)); err != nil {

@@ -1065,6 +1065,12 @@ clubmate agent import agt_123.clubmate-session --branch more   # agents.import; 
 
 A reviewer is a child in your own worktree: `clubmate agent spawn "Review git diff main..HEAD read-only: report bugs, change nothing" --kind review --size S` (or `agents_new` without `branch` over MCP), `wait` for it, `tell` it one round of follow-ups, then fix what it found yourself.
 
+## Durable turn events and log
+
+`agents.turn` is delivered at least once. A turn end (and a wait for a permission or an answer) first adds its event to the session's stored record (`turnsOwed`, at most 16, oldest dropped) and saves the record, then the plugin publishes it with its own 10 s timeout, apart from the saves and the other posts of the batch. A failed publish is retried with a backoff of 1 s doubling to 30 s, and a session's events stay in order: a later event of that session waits for the earlier one. After a successful publish the event leaves `turnsOwed` and the record is saved again. When the plugin starts, every event still in `turnsOwed` is published again, so a plugin that died between the save and the publish does not lose it. A crash between the publish and the second save sends the same event twice (same `turn`, `status` and `reply`): a trigger on `agents.turn` fires twice, and the graph engine treats the second `done` or `error` as a new user move of that node (it fires its edges again). The gap between the status change and the event's entry in the record has no I/O and is not covered.
+
+A line the plugin cannot write to the session log (a full disk) is kept in memory, at most 8 MiB per session (the oldest lines go first), and written before the next line, in order, when the disk accepts writes again; a log that is flushed or closed tries once more. The first failure in a session adds the notice "The session log is behind" to its transcript. Events that are still in memory when the plugin stops are lost on the next load.
+
 ## History and attribution
 
 A turn is the unit of history. Before each prompt Clubmate pins a checkpoint of the worktree at `refs/clubmate/cp/<session>/<turn>` (its parent is `HEAD` at turn start), and when the turn ends another one at `refs/clubmate/cp/<session>/<turn>.end`; both carry a `Clubmate-Worktree: <path>` trailer. When the turn ends, the commits it added to the current branch get a git note in `refs/notes/clubmate`:
