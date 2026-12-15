@@ -35,7 +35,7 @@ struct VoiceShape: View {
         }
         .frame(width: width, height: height)
         .accessibilityElement()
-        .accessibilityLabel("Голос: \(face.word)")
+        .accessibilityLabel("Voice: \(face.word)")
         .onChange(of: face) { born = Date() }
     }
 

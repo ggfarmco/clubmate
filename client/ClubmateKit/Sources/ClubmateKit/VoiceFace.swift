@@ -43,18 +43,18 @@ public enum VoiceFace: String, CaseIterable, Sendable {
 
     public var word: String {
         switch self {
-        case .off: "Выкл"
-        case .loading: "Загрузка"
-        case .asleep: "Сплю"
-        case .listening: "Слушаю"
-        case .hearing: "Слышу"
-        case .undo: "Отправлю"
-        case .sending: "Отправляю"
-        case .working: "Работает"
-        case .speaking: "Говорю"
-        case .interrupted: "Перебили?"
-        case .paused: "Пауза"
-        case .error: "Ошибка"
+        case .off: "Off"
+        case .loading: "Loading"
+        case .asleep: "Asleep"
+        case .listening: "Listening"
+        case .hearing: "Hearing"
+        case .undo: "Sending soon"
+        case .sending: "Sending"
+        case .working: "Working"
+        case .speaking: "Speaking"
+        case .interrupted: "Interrupted?"
+        case .paused: "Paused"
+        case .error: "Error"
         }
     }
 
@@ -77,5 +77,5 @@ public struct VoiceLogEntry: Equatable, Identifiable, Sendable {
 }
 
 public enum VoiceFirstRun {
-    public static let words = "Микрофон открыт, пока голос не спит, но с Mac уходит только речь."
+    public static let words = "The microphone is open while voice is awake, but only speech leaves the Mac."
 }
