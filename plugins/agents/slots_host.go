@@ -3,10 +3,12 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"os/exec"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"clubmate/internal/proc"
@@ -17,10 +19,12 @@ const (
 	cpuWindow     = 10 * time.Second
 	simsCacheFor  = 5 * time.Second
 	simsIdleFor   = 30 * time.Second
-	simsTimeout   = 10 * time.Second
+	simsWaitDelay = time.Second
 	agentSimStart = "cm-"
 	gigabyte      = 1 << 30
 )
+
+var simsTimeout = 10 * time.Second
 
 type simDevice struct {
 	Name string `json:"name"`
@@ -43,6 +47,8 @@ type machineLoad struct {
 	samples []tickSample
 	sims    []simDevice
 	simsAt  time.Time
+
+	refreshing bool
 }
 
 func newHostLoad() hostLoad {
@@ -95,22 +101,27 @@ func (m *machineLoad) BootedSims() []simDevice {
 
 func (m *machineLoad) refreshSims(now time.Time, maxAge time.Duration) {
 	m.mu.Lock()
-	fresh := now.Sub(m.simsAt) < maxAge
-	m.mu.Unlock()
-	if fresh {
+	if m.refreshing || now.Sub(m.simsAt) < maxAge {
+		m.mu.Unlock()
 		return
 	}
+	m.refreshing = true
+	m.mu.Unlock()
 	sims := bootedSims()
 	m.mu.Lock()
-	m.sims, m.simsAt = sims, now
+	m.sims, m.simsAt, m.refreshing = sims, now, false
 	m.mu.Unlock()
 }
 
 func bootedSims() []simDevice {
 	ctx, cancel := context.WithTimeout(context.Background(), simsTimeout)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, "xcrun", "simctl", "list", "devices", "booted", "-j").Output()
-	if err != nil {
+	cmd := exec.CommandContext(ctx, "xcrun", "simctl", "list", "devices", "booted", "-j")
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	cmd.WaitDelay = simsWaitDelay
+	out, err := cmd.Output()
+	if err != nil && !errors.Is(err, exec.ErrWaitDelay) {
 		return nil
 	}
 	var list struct {
