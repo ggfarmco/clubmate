@@ -46,6 +46,7 @@ type voice struct {
 	spkOnce    sync.Once
 	spk        speaker
 	summarizer func() cleaner
+	progressor func() cleaner
 	trnOnce    sync.Once
 	trn        turnEngine
 	turnLogDir string
@@ -63,7 +64,7 @@ func main() {
 }
 
 func newVoice() *voice {
-	return &voice{keys: newKeyStore(), scribeURL: cmp.Or(os.Getenv(scribeURLEnv), scribeURL), asr: asrCommand, cleaner: startCleaner, rec: offRecognizer{}, now: time.Now, after: afterFunc, utterances: map[string]*utterance{}, conv: &convState{turns: make(chan agentsapi.Turn, 64)}, summarizer: startSummarizer}
+	return &voice{keys: newKeyStore(), scribeURL: cmp.Or(os.Getenv(scribeURLEnv), scribeURL), asr: asrCommand, cleaner: startCleaner, rec: offRecognizer{}, now: time.Now, after: afterFunc, utterances: map[string]*utterance{}, conv: &convState{turns: make(chan agentsapi.Turn, 64), progress: make(chan agentsapi.Progress, 64)}, summarizer: startSummarizer, progressor: startProgressor}
 }
 
 func (v *voice) init(ctx context.Context, h *pluginsdk.Host) error {
@@ -78,13 +79,19 @@ func (v *voice) init(ctx context.Context, h *pluginsdk.Host) error {
 	if err != nil {
 		return err
 	}
-	_, err = h.Subscribe(ctx, agentsapi.TopicTurn, ready.Seq)
+	if _, err = h.Subscribe(ctx, agentsapi.TopicTurn, ready.Seq); err != nil {
+		return err
+	}
+	_, err = h.Subscribe(ctx, agentsapi.TopicProgress, ready.Seq)
 	return err
 }
 
 func (v *voice) busEvent(_ context.Context, _ *pluginsdk.Host, _ string, ev pluginsdk.Event) {
-	if ev.Topic == agentsapi.TopicTurn {
+	switch ev.Topic {
+	case agentsapi.TopicTurn:
 		v.conversationEvent(ev.Payload)
+	case agentsapi.TopicProgress:
+		v.progressEvent(ev.Payload)
 	}
 }
 
@@ -159,6 +166,18 @@ func (v *voice) command(ctx context.Context, _ *pluginsdk.Host, cmd pluginsdk.Co
 			return nil, err
 		}
 		return v.setActive(args, cmd.Agent)
+	case "voice.conversation-route":
+		var args routeArgs
+		if err := decode(cmd.Args, &args); err != nil {
+			return nil, err
+		}
+		return v.setRoute(args, cmd.Agent)
+	case "voice.conversation-mic":
+		var args micArgs
+		if err := decode(cmd.Args, &args); err != nil {
+			return nil, err
+		}
+		return v.setMicBusy(args, cmd.Agent)
 	case "voice.speech":
 		var args speechArgs
 		if err := decode(cmd.Args, &args); err != nil {

@@ -108,6 +108,13 @@ public enum ScreenRules {
         return chatFits(CodeSection.id, width: width, gap: gap) ? .beside(ChatColumn.defaultWidth) : .sheet(min(ChatColumn.defaultWidth, width))
     }
 
+    public static let voiceColumnWidth: Double = 400
+    public static let voiceMainMinWidth: Double = 480
+
+    public static func voiceColumnFits(_ plugin: String, width: Double, gap: Double) -> Bool {
+        width - gap - voiceColumnWidth >= (plugin == CodeSection.id ? nvimMinWidth : voiceMainMinWidth)
+    }
+
     public static func same(_ a: String, _ b: String) -> Bool {
         URL(fileURLWithPath: a).standardized.path == URL(fileURLWithPath: b).standardized.path
     }

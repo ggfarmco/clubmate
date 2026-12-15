@@ -9,20 +9,26 @@ struct ScreenView: View {
     @Environment(\.paneGap) private var gap
     @Environment(\.theme) private var theme
     @Environment(\.sduiClientAction) private var outer
+    @Environment(\.voice) private var voice
+    @Environment(\.openSettings) private var openSettings
+    @Environment(AppModel.self) private var app
 
     static let space = "screen"
 
     var body: some View {
         GeometryReader { geo in
             let width = geo.size.width
-            let column = store.columnSlot
-            let fit = column.map { ScreenRules.column($0, width: Double(width), gap: Double(gap), aside: store.asideWidth, chat: store.chatWidth) }
+            let voiceColumn = voiceShown(width)
+            let column = voiceColumn ? nil : store.columnSlot
+            let fit = voiceColumn ? ColumnFit.beside(ScreenRules.voiceColumnWidth) : column.map { ScreenRules.column($0, width: Double(width), gap: Double(gap), aside: store.asideWidth, chat: store.chatWidth) }
             ZStack(alignment: .trailing) {
                 HStack(spacing: 0) {
                     if fit != .alone {
                         MainPane(store: store, width: main(width, fit))
                     }
-                    if let column, let fit, !sheet(fit) {
+                    if voiceColumn, let voice, let conversation = voice.conversation {
+                        VoiceColumnPane(voice: voice, conversation: conversation, need: need(conversation), openNeed: { [store] row in store.showNeedsRow(row.id) }, openSettings: showVoiceSettings)
+                    } else if let column, let fit, !sheet(fit) {
                         ColumnPane(store: store, slot: column, fit: fit, width: width)
                             .id(column)
                     }
@@ -40,6 +46,7 @@ struct ScreenView: View {
             .animation(Motion.disclosure, value: store.sheetOpen)
             .coordinateSpace(.named(Self.space))
             .onChange(of: fits(width), initial: true) { [store] _, fits in store.columnFits = fits }
+            .onChange(of: voiceColumn, initial: true) { [store] _, shown in store.voiceColumnShown = shown }
         }
         .environment(\.sduiClientAction, ClientAction(key: "screen/\(store.workspaceID)/\(outer?.key ?? "")") { [store, outer] action in
             switch action {
@@ -49,6 +56,19 @@ struct ScreenView: View {
             }
             return true
         })
+    }
+
+    private func voiceShown(_ width: CGFloat) -> Bool {
+        voice?.ownsConversation == true && ScreenRules.voiceColumnFits(store.front, width: Double(width), gap: Double(gap))
+    }
+
+    private func need(_ conversation: VoiceConversation) -> NeedsRow? {
+        StatusLine.needs(sidebar: store.slot(AgentsSection.sidebarSlot)?.tree).first { RowSplit.session($0.id) != conversation.session }
+    }
+
+    private func showVoiceSettings() {
+        app.settingsRequest = .plugin("voice")
+        openSettings()
     }
 
     private func fits(_ width: CGFloat) -> Bool {
@@ -135,6 +155,27 @@ private struct MainPane: View {
             .environment(\.composerFocusSlot, slot)
             .background(PaneMarker(slot: slot))
             .modifier(MainFocus(store: store, slot: slot))
+    }
+}
+
+private struct VoiceColumnPane: View {
+    let voice: VoiceController
+    let conversation: VoiceConversation
+    let need: NeedsRow?
+    let openNeed: (NeedsRow) -> Void
+    let openSettings: () -> Void
+
+    @Environment(\.paneGap) private var gap
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Color.clear.frame(width: gap)
+            VoiceColumn(voice: voice, conversation: conversation, need: need, openNeed: openNeed, openSettings: openSettings)
+                .frame(width: CGFloat(ScreenRules.voiceColumnWidth))
+                .frame(maxHeight: .infinity)
+                .modifier(PaneEdge(keyed: false))
+                .testNode("screen.voice", role: "pane", label: conversation.title ?? "voice")
+        }
     }
 }
 

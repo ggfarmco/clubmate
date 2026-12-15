@@ -9,10 +9,12 @@ struct VoicePanel: View {
     static let privacySettings = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone")!
 
     let voice: VoiceController
+    var inColumn = false
     let openSession: (String) -> Void
 
     static func showsConversation(_ conversation: VoiceConversation, error: String?) -> Bool {
-        ![.waiting, .asleep].contains(conversation.phase) || !(conversation.error ?? "").isEmpty || !(error ?? "").isEmpty
+        ![.waiting, .asleep].contains(conversation.phase) || (conversation.phase == .waiting && conversation.working) || conversation.confirmsCancel
+            || !(conversation.error ?? "").isEmpty || !(error ?? "").isEmpty
     }
 
     static func width(row: CGFloat) -> CGFloat {
@@ -24,7 +26,7 @@ struct VoicePanel: View {
 
     var body: some View {
         if voice.ownsConversation, let conversation = voice.conversation, !voice.visible {
-            if Self.showsConversation(conversation, error: voice.error) {
+            if !inColumn, Self.showsConversation(conversation, error: voice.error) {
                 ConversationPanel(voice: voice, conversation: conversation, openSession: openSession)
             }
         } else if voice.visible, let phase = voice.phase {
@@ -193,7 +195,7 @@ private struct ConversationPanel: View {
 
     private var hint: String? {
         switch conversation.phase {
-        case .speaking: "⌥Space or Esc to skip"
+        case .speaking: conversation.barge ? "⌥Space or Esc to skip" : "⌥Space to interrupt"
         case .waiting, .asleep: "⌥Space to talk"
         default: nil
         }
@@ -203,6 +205,11 @@ private struct ConversationPanel: View {
         VStack(alignment: .leading, spacing: theme.spacing.m) {
             header
             content
+            if conversation.confirmsCancel {
+                Text("Stop the agent? Say «да» / yes")
+                    .foregroundStyle(theme.text2)
+                    .lineLimit(1)
+            }
             ForEach(errors, id: \.self) { error in
                 Text(error)
                     .foregroundStyle(theme.dangerInk)
@@ -294,6 +301,10 @@ private struct ConversationPanel: View {
             if voice.active { sendKeys }
         case .sending:
             heard(voice.heard, empty: "Sending…")
+        case .waiting where conversation.working:
+            Text("Agent is working")
+                .foregroundStyle(theme.muted)
+                .lineLimit(1)
         case .waiting, .off, .asleep:
             Text("Waiting for \(title)")
                 .foregroundStyle(theme.muted)

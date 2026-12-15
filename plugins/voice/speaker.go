@@ -106,6 +106,12 @@ func (b *speechBuf) signal() {
 	b.wake = make(chan struct{})
 }
 
+func (b *speechBuf) size() int {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return len(b.pcm)
+}
+
 func (b *speechBuf) result() (bool, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()

@@ -1006,6 +1006,7 @@ struct ItemRow<Leading: View>: View {
                     .font(.system(size: 8, weight: .semibold))
                     .foregroundStyle(theme.muted)
             }
+            VoiceRowMark(rowID: item.id)
             if let offer {
                 OfferRowMark(row: item.id, help: offer)
             }

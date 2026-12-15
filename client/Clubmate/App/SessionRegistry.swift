@@ -10,13 +10,15 @@ final class SessionRegistry {
     private let launchCache: LaunchCache
     private let workspace: @MainActor (String) -> Workspace?
     private let takeOverBrowser: @MainActor (String) -> Bool
+    private let voiceSounds: @MainActor () -> Bool
     private var sessions: [String: WorkspaceSession] = [:]
 
-    init(supervisor: ConnectionSupervisor, settings: AppSettings, launchCache: LaunchCache, takeOverBrowser: @escaping @MainActor (String) -> Bool = { _ in false }, workspace: @escaping @MainActor (String) -> Workspace?) {
+    init(supervisor: ConnectionSupervisor, settings: AppSettings, launchCache: LaunchCache, takeOverBrowser: @escaping @MainActor (String) -> Bool = { _ in false }, voiceSounds: @escaping @MainActor () -> Bool = { true }, workspace: @escaping @MainActor (String) -> Workspace?) {
         self.supervisor = supervisor
         self.settings = settings
         self.launchCache = launchCache
         self.takeOverBrowser = takeOverBrowser
+        self.voiceSounds = voiceSounds
         self.workspace = workspace
     }
 
@@ -51,7 +53,7 @@ final class SessionRegistry {
     }
 
     private func open(_ workspaceID: String) {
-        let session = WorkspaceSession(workspaceID: workspaceID, launchRecord: launchCache.record(workspaceID)) { [workspace] in workspace(workspaceID) }
+        let session = WorkspaceSession(workspaceID: workspaceID, launchRecord: launchCache.record(workspaceID), voiceSounds: voiceSounds) { [workspace] in workspace(workspaceID) }
         sessions[workspaceID] = session
         if let client = supervisor.client { adopt(session, client) }
     }

@@ -12,10 +12,24 @@ final class VoicePlayer: VoiceAudioSink {
     private var generation = 0
     private var leftover: UInt8?
     private var running = false
+    private var lastPosition = 0
+    private var fade: Task<Void, Never>?
+
+    static let fadeTime = Duration.milliseconds(40)
+    static let fadeSteps = 8
+
+    var positionMs: Int {
+        if running, let now = node.lastRenderTime, let time = node.playerTime(forNodeTime: now), time.sampleRate > 0 {
+            lastPosition = max(0, Int(Double(time.sampleTime) / time.sampleRate * 1000))
+        }
+        return lastPosition
+    }
 
     func start(rate: Int) {
         stop()
         leftover = nil
+        lastPosition = 0
+        node.volume = 1
         guard let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: Double(rate), channels: 1, interleaved: false) else { return }
         if self.format != format {
             if self.format != nil { engine.disconnectNodeOutput(node) } else { engine.attach(node) }
@@ -50,12 +64,42 @@ final class VoicePlayer: VoiceAudioSink {
         }
     }
 
+    func hold() {
+        guard running else { return }
+        _ = positionMs
+        ramp(to: 0) { [weak self] in self?.node.pause() }
+    }
+
+    func resume() {
+        guard running else { return }
+        node.volume = 0
+        node.play()
+        ramp(to: 1) {}
+    }
+
     func stop() {
         generation += 1
+        fade?.cancel()
+        fade = nil
         guard running else { return }
         running = false
         node.stop()
         engine.stop()
+    }
+
+    private func ramp(to target: Float, then done: @escaping @MainActor () -> Void) {
+        fade?.cancel()
+        let start = node.volume
+        let step = Self.fadeTime / Self.fadeSteps
+        fade = Task { [weak self] in
+            for index in 1...Self.fadeSteps {
+                try? await Task.sleep(for: step)
+                guard !Task.isCancelled, let self else { return }
+                self.node.volume = start + (target - start) * Float(index) / Float(Self.fadeSteps)
+            }
+            guard !Task.isCancelled else { return }
+            done()
+        }
     }
 
     private func buffer(_ pcm: Data) -> AVAudioPCMBuffer? {
@@ -76,13 +120,25 @@ final class VoicePlayer: VoiceAudioSink {
     }
 }
 
+@MainActor
 enum VoiceSounds {
-    static func play(_ sound: VoiceSound) {
-        let name = switch sound {
-        case .sent: "Tink"
-        case .replyReady: "Glass"
-        case .asleep: "Bottle"
+    private static var cache: [VoiceSound: NSSound] = [:]
+
+    static func file(_ sound: VoiceSound) -> String {
+        switch sound {
+        case .sent: "voice-sent"
+        case .replyReady: "voice-ready"
+        case .asleep: "voice-asleep"
+        case .error: "voice-error"
         }
-        NSSound(named: NSSound.Name(name))?.play()
+    }
+
+    static func play(_ sound: VoiceSound) {
+        if cache[sound] == nil, let url = Bundle.main.url(forResource: file(sound), withExtension: "wav") {
+            cache[sound] = NSSound(contentsOf: url, byReference: true)
+        }
+        guard let ready = cache[sound] else { return }
+        ready.stop()
+        ready.play()
     }
 }

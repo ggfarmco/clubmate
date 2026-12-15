@@ -9,10 +9,11 @@ import (
 const (
 	IDPrefix = "agt"
 
-	TopicTurn    = "agents.turn"
-	TopicChanged = "agents.changed"
-	TopicReady   = "agents.ready"
-	TopicUsage   = "agents.usage"
+	TopicTurn     = "agents.turn"
+	TopicChanged  = "agents.changed"
+	TopicReady    = "agents.ready"
+	TopicUsage    = "agents.usage"
+	TopicProgress = "agents.progress"
 
 	ChangeCreated  = "created"
 	ChangeStatus   = "status"
@@ -143,6 +144,14 @@ type Turn struct {
 	Stopped   bool   `json:"stopped,omitempty"`
 	CronJob   string `json:"cronJob,omitempty"`
 	Trigger   string `json:"trigger,omitempty"`
+}
+
+type Progress struct {
+	Workspace string `json:"workspace"`
+	Session   string `json:"session"`
+	Turn      int    `json:"turn"`
+	Text      string `json:"text,omitempty"`
+	Tool      string `json:"tool,omitempty"`
 }
 
 type Changed struct {

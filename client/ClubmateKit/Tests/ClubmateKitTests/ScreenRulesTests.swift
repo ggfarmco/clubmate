@@ -141,4 +141,11 @@ final class ScreenRulesTests: XCTestCase {
         XCTAssertEqual(screens.shown, [AgentsSection.id: session, TerminalsSection.id: terminal, CodeSection.id: nvim])
         XCTAssertEqual(deleted, ["screen", "split", "scratchRoot", "scratch//r"])
     }
+
+    func testVoiceColumnNeedsRoomForTheMainPaneElseTheFloatingPanelStays() {
+        XCTAssertTrue(ScreenRules.voiceColumnFits(AgentsSection.id, width: 900, gap: 8))
+        XCTAssertFalse(ScreenRules.voiceColumnFits(AgentsSection.id, width: 800, gap: 8))
+        XCTAssertFalse(ScreenRules.voiceColumnFits(CodeSection.id, width: 1000, gap: 8))
+        XCTAssertTrue(ScreenRules.voiceColumnFits(CodeSection.id, width: 1010, gap: 8))
+    }
 }

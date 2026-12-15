@@ -65,25 +65,35 @@ struct VoiceButton: View {
 
     private var help: String {
         if voice.active { return voice.dictating ? "Stop dictating (⌥Space)" : "Stop listening (⌥Space)" }
-        if voice.asleep { return "Voice mode for \(modeTitle) is asleep: the mic closed after 2 min with no speech. Click or ⌥Space to wake it; × or ⌥⇧Space turns it off" }
-        if voice.conversing { return "Voice mode is on for \(modeTitle): click or ⌥Space to skip the speech, open the mic or send; × or ⌥⇧Space turns it off" }
+        if voice.asleep {
+            let why = voice.conversation?.asleepWhy == "call" ? "another app uses the microphone" : "the mic closed after 2 min with no speech"
+            return "Voice mode for \(modeTitle) is asleep: \(why). Click or ⌥Space to wake it; × or ⌥⇧Space turns it off"
+        }
+        if voice.conversing { return "Voice mode is on for \(modeTitle): click or ⌥Space to skip the speech, open the mic or send; × or ⌥⇧Space turns it off\n\(VoiceFirstRun.words)" }
         return "Talk to Clubmate: click, or hold ⌥Space; in a message field it dictates; ⌥⇧Space turns voice mode on for the agent session in view"
     }
 
+    @ViewBuilder
     private var icon: some View {
-        Image(systemName: voice.active ? "mic.fill" : voice.asleep ? "waveform.slash" : voice.conversing ? "waveform" : "mic")
-            .font(theme.uiSmall)
-            .foregroundStyle(voice.active || (voice.conversing && !voice.asleep) ? theme.accentInk : theme.muted)
-            .frame(width: 16, height: 16)
-            .background {
-                if voice.active {
-                    Circle()
-                        .stroke(theme.accent, lineWidth: 1.5)
-                        .opacity(0.3 + 0.7 * voice.level)
-                        .scaleEffect(1 + 0.3 * voice.level)
-                        .animation(.easeOut(duration: 0.2), value: voice.level)
+        if voice.conversing, !voice.active || voice.inConversation {
+            VoiceShape(face: voice.face, unit: 3, levels: voice.levels) { voice.undoRemaining(at: $0) }
+                .fixedSize()
+                .frame(minWidth: 24)
+        } else {
+            Image(systemName: voice.active ? "mic.fill" : "mic")
+                .font(theme.uiSmall)
+                .foregroundStyle(voice.active ? theme.accentInk : theme.muted)
+                .frame(width: 16, height: 16)
+                .background {
+                    if voice.active {
+                        Circle()
+                            .stroke(theme.accent, lineWidth: 1.5)
+                            .opacity(0.3 + 0.7 * voice.level)
+                            .scaleEffect(1 + 0.3 * voice.level)
+                            .animation(.easeOut(duration: 0.2), value: voice.level)
+                    }
                 }
-            }
+        }
     }
 }
 

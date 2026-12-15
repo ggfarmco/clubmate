@@ -126,6 +126,7 @@ type segment struct {
 	bytes   int
 	partial string
 	text    string
+	drop    bool
 	err     error
 	done    chan struct{}
 }
@@ -167,6 +168,9 @@ func (v *voice) newGate(ctx context.Context, lang, hint string, card bool) *turn
 
 func (v *voice) gateAudio(u *utterance, pcm []byte) (audioResult, error) {
 	g, uid := u.gate, u.state.Utterance
+	if v.halfDuplex() {
+		return audioResult{Partial: u.state.Partial}, nil
+	}
 	flags, err := v.turns().Voice(uid, pcm)
 	ready := err == nil
 	if !ready {
@@ -245,6 +249,13 @@ func (v *voice) gateAudio(u *utterance, pcm []byte) (audioResult, error) {
 		})
 	}
 	if start != nil {
+		v.convUpdate(func(st *ConversationState) bool {
+			if st.Utterance != uid || st.Phase != convWaiting {
+				return false
+			}
+			st.Phase = convListening
+			return true
+		})
 		if err := v.recognizer().Start(start.id, g.lang, g.hint); err != nil {
 			v.fail(u, err)
 			return audioResult{}, err
@@ -259,6 +270,9 @@ func (v *voice) gateAudio(u *utterance, pcm []byte) (audioResult, error) {
 		v.mu.Lock()
 		cur.partial = partial
 		v.mu.Unlock()
+	}
+	if frames := strings.Count(flags, "1"); frames > 0 {
+		v.bargeStep(u, frames)
 	}
 	return v.gateDecide(u, ready)
 }
@@ -347,8 +361,11 @@ func (v *voice) joinSegments(ctx context.Context, segs []*segment) (string, erro
 			return "", ctx.Err()
 		}
 		v.mu.Lock()
-		text, err := s.text, s.err
+		text, err, drop := s.text, s.err, s.drop
 		v.mu.Unlock()
+		if drop {
+			continue
+		}
 		if err != nil && !errors.Is(err, errCancelled) {
 			return "", err
 		}
@@ -497,8 +514,13 @@ func (v *voice) closeGate(u *utterance) {
 }
 
 func (v *voice) sleep(u *utterance) {
+	working := v.conversation().Working
 	v.mu.Lock()
 	idle := !u.gate.talked && u.accepting()
+	if idle && working {
+		u.silence = v.after(turnSleepAfter, func() { v.sleep(u) })
+		idle = false
+	}
 	v.mu.Unlock()
 	if !idle {
 		return
@@ -506,10 +528,10 @@ func (v *voice) sleep(u *utterance) {
 	uid := u.state.Utterance
 	_ = v.cancel(u.workspace, uid)
 	v.convUpdate(func(st *ConversationState) bool {
-		if st.Phase != convWaiting || st.Utterance != "" || st.Workspace != u.workspace {
+		if st.Phase != convWaiting && st.Phase != convListening || st.Utterance != "" || st.Workspace != u.workspace {
 			return false
 		}
-		st.Phase = convAsleep
+		st.Phase, st.AsleepWhy = convAsleep, asleepSilence
 		return true
 	})
 }
@@ -524,6 +546,9 @@ func (v *voice) convTalking(uid string) bool {
 func (g *turnGate) text() string {
 	var parts []string
 	for _, s := range g.segs {
+		if s.drop {
+			continue
+		}
 		t := s.partial
 		select {
 		case <-s.done:

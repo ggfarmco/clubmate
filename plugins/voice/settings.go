@@ -21,6 +21,7 @@ const (
 	maxKeytermBytes = 50
 	scribeModelID   = "scribe"
 	engineScribe    = "scribe"
+	micNote         = "Микрофон открыт, пока голос не спит, но с Mac уходит только речь."
 	keySet          = "set"
 	keyNone         = "none"
 )
@@ -53,6 +54,9 @@ type settings struct {
 	Model         string `json:"model"`
 	EndOfPhrase   string `json:"endOfPhrase,omitempty"`
 	KeepTurnAudio bool   `json:"keepTurnAudio,omitempty"`
+	WorkSpeech    string `json:"workSpeech,omitempty"`
+	HeadphonesMic string `json:"micWithHeadphones,omitempty"`
+	Sounds        *bool  `json:"sounds,omitempty"`
 }
 
 type settingsResult struct {
@@ -67,6 +71,9 @@ type settingsArgs struct {
 	ScribeKey     *string `json:"scribeKey"`
 	EndOfPhrase   *string `json:"endOfPhrase"`
 	KeepTurnAudio *bool   `json:"keepTurnAudio"`
+	WorkSpeech    *string `json:"workSpeech"`
+	HeadphonesMic *string `json:"micWithHeadphones"`
+	Sounds        *bool   `json:"sounds"`
 }
 
 type appliedSettings struct {
@@ -151,10 +158,26 @@ func (v *voice) setSettings(ctx context.Context, args settingsArgs, agent bool) 
 	if args.KeepTurnAudio != nil {
 		s.KeepTurnAudio = *args.KeepTurnAudio
 	}
+	if args.WorkSpeech != nil {
+		if *args.WorkSpeech != workSpeechSays && *args.WorkSpeech != workSpeechSounds {
+			return settingsResult{}, fmt.Errorf("unknown workSpeech %q, want says or sounds", *args.WorkSpeech)
+		}
+		s.WorkSpeech = *args.WorkSpeech
+	}
+	if args.HeadphonesMic != nil {
+		if *args.HeadphonesMic != inputMac && *args.HeadphonesMic != inputHeadphones {
+			return settingsResult{}, fmt.Errorf("unknown micWithHeadphones %q, want mac or headphones", *args.HeadphonesMic)
+		}
+		s.HeadphonesMic = *args.HeadphonesMic
+	}
+	if args.Sounds != nil {
+		s.Sounds = args.Sounds
+	}
 	if err := v.h.StorageSet(ctx, settingsKey, s); err != nil {
 		return settingsResult{}, err
 	}
 	v.apply(s, key)
+	v.conversationSettingsChanged(s)
 	if !s.Enabled {
 		v.conversationOff()
 	}
@@ -179,6 +202,10 @@ func (v *voice) renderSettings(ctx context.Context, s settings, key string) erro
 		sdui.SettingRow("Model", "", sdui.WithAction(sdui.Select("model", options, s.Model), "model")),
 		sdui.SettingRow("End of phrase", "Automatic: the agent answers after a pause when the phrase sounds finished. ⌥Space only: the phrase goes only when you press ⌥Space.", sdui.WithAction(sdui.Select("endOfPhrase", []sdui.Option{{Value: endOfPhraseAuto, Label: "Automatic"}, {Value: endOfPhraseKey, Label: "⌥Space only"}}, s.EndOfPhrase), "endOfPhrase")),
 		sdui.SettingRow("Keep turn recordings", "Keeps the audio of each voice-mode turn next to the turn log, to tune the end of phrase. Nothing leaves this Mac.", sdui.WithAction(sdui.Toggle("keepTurnAudio", s.KeepTurnAudio), "keepTurnAudio")),
+		sdui.SettingRow("While the agent works", "Says what it does: a short spoken line about what the agent is about to do. Sounds only: just the sent sound and the end of the turn.", sdui.WithAction(sdui.Select("workSpeech", []sdui.Option{{Value: workSpeechSays, Label: "Says what it does"}, {Value: workSpeechSounds, Label: "Sounds only"}}, s.WorkSpeech), "workSpeech")),
+		sdui.SettingRow("Microphone with headphones", "The Mac's microphone keeps Bluetooth headphones at full sound quality. With the headphones' microphone the quality drops while you talk.", sdui.WithAction(sdui.Select("micWithHeadphones", []sdui.Option{{Value: inputMac, Label: "Mac's microphone"}, {Value: inputHeadphones, Label: "Headphones' microphone"}}, s.HeadphonesMic), "micWithHeadphones")),
+		sdui.SettingRow("Voice mode sounds", "Soft sounds: prompt sent, reply ready, asleep, error. Never played over speech.", sdui.WithAction(sdui.Toggle("sounds", *s.Sounds), "sounds")),
+		sdui.VStack(sdui.Text("Microphone"), sdui.MutedText(micNote)),
 		sdui.SettingRow("ElevenLabs key", "Audio and your dictionary's words are sent to ElevenLabs while Scribe is the model. A key limited to Speech to Text is enough.", sdui.WithAction(sdui.WithSecure(sdui.TextField("scribeKey", "", placeholder)), "scribeKey")),
 	))
 	return err
@@ -211,6 +238,24 @@ func (v *voice) uiEvent(ctx context.Context, _ *pluginsdk.Host, ev pluginsdk.UIE
 			return nil, fmt.Errorf("keepTurnAudio: %w", err)
 		}
 		args.KeepTurnAudio = &on
+	case ev.Slot == settingsSlot && ev.Action == "workSpeech":
+		var mode string
+		if err := json.Unmarshal(ev.Value, &mode); err != nil {
+			return nil, fmt.Errorf("workSpeech: %w", err)
+		}
+		args.WorkSpeech = &mode
+	case ev.Slot == settingsSlot && ev.Action == "micWithHeadphones":
+		var mode string
+		if err := json.Unmarshal(ev.Value, &mode); err != nil {
+			return nil, fmt.Errorf("micWithHeadphones: %w", err)
+		}
+		args.HeadphonesMic = &mode
+	case ev.Slot == settingsSlot && ev.Action == "sounds":
+		var on bool
+		if err := json.Unmarshal(ev.Value, &on); err != nil {
+			return nil, fmt.Errorf("sounds: %w", err)
+		}
+		args.Sounds = &on
 	case ev.Slot == settingsSlot && ev.Action == "scribeKey":
 		var key string
 		if err := json.Unmarshal(ev.Value, &key); err != nil {
@@ -223,17 +268,31 @@ func (v *voice) uiEvent(ctx context.Context, _ *pluginsdk.Host, ev pluginsdk.UIE
 	return v.setSettings(ctx, args, ev.Agent)
 }
 
-func (v *voice) loadSettings(ctx context.Context) (settings, string, error) {
-	s := settings{Model: defaultModel}
-	if _, err := v.h.StorageGet(ctx, settingsKey, &s); err != nil {
-		return settings{Model: defaultModel}, "", err
-	}
+func (s settings) withDefaults() settings {
 	if _, ok := findModel(s.Model); !ok {
 		s.Model = defaultModel
 	}
 	if s.EndOfPhrase != endOfPhraseKey {
 		s.EndOfPhrase = endOfPhraseAuto
 	}
+	if s.WorkSpeech != workSpeechSounds {
+		s.WorkSpeech = workSpeechSays
+	}
+	if s.HeadphonesMic != inputHeadphones {
+		s.HeadphonesMic = inputMac
+	}
+	if s.Sounds == nil {
+		s.Sounds = new(true)
+	}
+	return s
+}
+
+func (v *voice) loadSettings(ctx context.Context) (settings, string, error) {
+	var s settings
+	if _, err := v.h.StorageGet(ctx, settingsKey, &s); err != nil {
+		return settings{}.withDefaults(), "", err
+	}
+	s = s.withDefaults()
 	key, err := v.keys.load(ctx)
 	if errors.Is(err, errNoKey) {
 		err = nil

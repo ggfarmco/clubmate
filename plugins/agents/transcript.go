@@ -16,6 +16,7 @@ import (
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/internal/agentsapi"
 )
 
 const (
@@ -604,7 +605,14 @@ func (s *session) update(params json.RawMessage) {
 		}
 	}
 	meta := title != s.rec.Title || mode != s.rec.Mode
+	var prog *agentsapi.Progress
+	if e.AgentSession == "" && head.SessionUpdate == acp.UpdateToolCall {
+		prog = s.progressLocked()
+	}
 	s.mu.Unlock()
+	if prog != nil && s.onProgress != nil {
+		go s.onProgress(*prog)
+	}
 	if ended {
 		s.payRefusals()
 	}
@@ -640,6 +648,22 @@ func (s *session) update(params json.RawMessage) {
 	if s.moved != nil && isToolUpdate(head.SessionUpdate) {
 		s.moved()
 	}
+}
+
+func (s *session) progressLocked() *agentsapi.Progress {
+	n := len(s.entries)
+	if n == 0 || s.entries[n-1].Kind != entryTool || s.rec.closed() {
+		return nil
+	}
+	p := &agentsapi.Progress{Workspace: s.rec.Workspace, Session: s.rec.ID, Turn: s.turn}
+	_ = json.Unmarshal(s.entries[n-1].Tool["kind"], &p.Tool)
+	if n >= 2 {
+		if prev := s.entries[n-2]; prev.Kind == entryAgent && prev.Turn == s.turn && prev.ID != s.progressAt {
+			s.progressAt = prev.ID
+			p.Text = strings.TrimSpace(prev.Text)
+		}
+	}
+	return p
 }
 
 func (s *session) notice(title, description string) {

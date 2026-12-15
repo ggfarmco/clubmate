@@ -213,7 +213,7 @@ final class VoiceTests: XCTestCase {
         try await waitUntil { core.calls.contains { $0.id == "voice.spoken" } }
         XCTAssertEqual(core.sink.played, [Data([1, 2, 3, 4])])
         XCTAssertEqual(core.calls.filter { $0.id == "voice.speech" }.map { $0.args["offset"] }, [.number(0), .number(4)])
-        XCTAssertEqual(core.calls.first { $0.id == "voice.spoken" }?.args, .object(["speech": .string("sp_1")]))
+        XCTAssertEqual(core.calls.first { $0.id == "voice.spoken" }?.args, .object(["speech": .string("sp_1"), "positionMs": .number(0)]))
     }
 
     func testOffDuringPlaybackStopsSinkAndSendsNothing() async throws {
@@ -317,20 +317,146 @@ final class VoiceTests: XCTestCase {
         XCTAssertFalse(voice.active)
     }
 
-    func testSentPlaysWhenThePromptGoesOut() async throws {
+    func testSentRisePlaysTinkButNotOnFirstRead() async throws {
         let core = FakeVoiceCore()
-        core.conversation = #"{"workspace":"ws","session":"agt_x","phase":"listening","utterance":"vu_1","chime":0,"rev":1}"#
+        core.conversation = #"{"workspace":"ws","session":"agt_x","phase":"waiting","mic":false,"sent":3,"chime":0,"rev":1}"#
         let voice = core.controller()
         await voice.loadConversation()
-        try await waitUntil { core.source.started }
-
-        core.conversation = #"{"workspace":"ws","session":"agt_x","phase":"sending","utterance":"vu_1","chime":0,"rev":2}"#
-        await voice.loadConversation()
         XCTAssertEqual(core.sounds, [])
-        core.conversation = #"{"workspace":"ws","session":"agt_x","phase":"waiting","chime":0,"rev":3}"#
+
+        core.conversation = #"{"workspace":"ws","session":"agt_x","phase":"waiting","mic":false,"sent":4,"chime":0,"rev":2}"#
         await voice.loadConversation()
 
         XCTAssertEqual(core.sounds, [.sent])
+    }
+
+    func testMicOpensInWaitingAndReopensAfterCancelOnlyWhenTheUtteranceIsGone() async throws {
+        let core = FakeVoiceCore()
+        core.conversation = #"{"workspace":"ws","session":"agt_x","phase":"listening","mic":true,"chime":0,"rev":1}"#
+        let voice = core.controller()
+        await voice.loadConversation()
+        try await waitUntil { core.source.started && voice.active }
+        XCTAssertEqual(core.calls.first { $0.id == "voice.start" }?.args["mode"], .string("conversation"))
+
+        voice.cancel()
+        try await waitUntil { core.calls.contains { $0.id == "voice.cancel" } }
+        core.conversation = #"{"workspace":"ws","session":"agt_x","phase":"listening","mic":true,"utterance":"vu_1","chime":0,"rev":2}"#
+        await voice.loadConversation()
+        XCTAssertFalse(voice.active)
+        XCTAssertEqual(core.calls.filter { $0.id == "voice.start" }.count, 1)
+
+        core.conversation = #"{"workspace":"ws","session":"agt_x","phase":"waiting","mic":true,"chime":0,"rev":3}"#
+        await voice.loadConversation()
+
+        try await waitUntil { core.calls.filter { $0.id == "voice.start" }.count == 2 }
+    }
+
+    func testHoldPausesAndReportsPositionThenResumesAndANewSpeechDropsIt() async throws {
+        let core = FakeVoiceCore()
+        core.holdSpeech = true
+        core.sink.positionMs = 1250
+        let speaking = #"{"workspace":"ws","session":"agt_x","phase":"speaking","barge":true,"speech":{"id":"sp_1","text":"Готово"},"chime":0,"rev":1}"#
+        core.conversation = speaking
+        let voice = core.controller()
+        await voice.loadConversation()
+        try await waitUntil { core.speechHeld }
+
+        core.conversation = #"{"workspace":"ws","session":"agt_x","phase":"speaking","barge":true,"hold":true,"speech":{"id":"sp_1","text":"Готово"},"chime":0,"rev":2}"#
+        await voice.loadConversation()
+        await voice.loadConversation()
+        try await waitUntil { core.calls.contains { $0.id == "voice.spoken" } }
+        XCTAssertEqual(core.sink.events, ["hold"])
+        XCTAssertEqual(core.calls.filter { $0.id == "voice.spoken" }.map(\.args), [.object(["speech": .string("sp_1"), "positionMs": .number(1250), "held": .bool(true)])])
+
+        core.conversation = speaking
+        await voice.loadConversation()
+        XCTAssertEqual(core.sink.events, ["hold", "resume"])
+
+        core.conversation = #"{"workspace":"ws","session":"agt_x","phase":"speaking","barge":true,"hold":true,"speech":{"id":"sp_1","text":"Готово"},"chime":0,"rev":4}"#
+        await voice.loadConversation()
+        core.conversation = #"{"workspace":"ws","session":"agt_x","phase":"listening","barge":true,"chime":0,"rev":5}"#
+        await voice.loadConversation()
+        core.releaseSpeech()
+
+        try await waitUntil { core.speechReleased }
+        XCTAssertTrue(core.sink.stopped)
+        XCTAssertEqual(core.calls.filter { $0.id == "voice.spoken" }.count, 2)
+    }
+
+    func testRouteReportedOnFirstReadOnChangeAndAfterARestart() async throws {
+        let core = FakeVoiceCore()
+        core.conversation = #"{"workspace":"ws","session":"agt_x","phase":"waiting","mic":false,"chime":0,"rev":1}"#
+        let voice = core.controller()
+        await voice.loadConversation()
+        await voice.loadConversation()
+
+        core.devices.wearing = true
+        core.devices.change()
+        core.devices.change()
+
+        core.conversation = #"{"workspace":"ws","session":"agt_x","phase":"waiting","mic":false,"route":"headphones","chime":0,"rev":2}"#
+        await voice.loadConversation()
+        core.conversation = #"{"workspace":"ws","session":"agt_x","phase":"waiting","mic":false,"chime":0,"rev":3}"#
+        await voice.loadConversation()
+        await voice.loadConversation(connect: true)
+
+        try await waitUntil { core.calls.filter { $0.id == "voice.conversation-route" }.count == 4 }
+        XCTAssertEqual(core.calls.filter { $0.id == "voice.conversation-route" }.map { $0.args["headphones"] }, [.bool(false), .bool(true), .bool(true), .bool(true)])
+        XCTAssertEqual(core.calls.filter { $0.id == "voice.conversation-mic" }.count, 3)
+    }
+
+    func testEscDropsThePhraseAndOpensTheMicAgainAtOnce() async throws {
+        let core = FakeVoiceCore()
+        core.conversation = #"{"workspace":"ws","session":"agt_x","phase":"listening","mic":true,"chime":0,"rev":1}"#
+        let voice = core.controller()
+        await voice.loadConversation()
+        try await waitUntil { core.source.started && voice.active }
+
+        XCTAssertTrue(voice.escape())
+
+        try await waitUntil { core.calls.filter { $0.id == "voice.start" }.count == 2 }
+        XCTAssertEqual(core.calls.filter { $0.id == "voice.cancel" }.count, 1)
+        let order = core.calls.map(\.id).filter { $0 == "voice.start" || $0 == "voice.cancel" }
+        XCTAssertEqual(order, ["voice.start", "voice.cancel", "voice.start"])
+    }
+
+    func testSoundsFollowTheSettingAndNeverPlayOverSpeech() async throws {
+        let core = FakeVoiceCore()
+        core.conversation = #"{"workspace":"ws","session":"agt_x","phase":"waiting","mic":false,"sent":1,"chime":0,"rev":1}"#
+        let voice = core.controller()
+        await voice.loadConversation()
+
+        core.conversation = #"{"workspace":"ws","session":"agt_x","phase":"waiting","mic":false,"sent":2,"chime":1,"error":"speech engine failed","rev":2}"#
+        await voice.loadConversation()
+        XCTAssertEqual(core.sounds, [.replyReady, .sent, .error])
+
+        core.soundsOn = false
+        core.conversation = #"{"workspace":"ws","session":"agt_x","phase":"waiting","mic":false,"sent":3,"chime":2,"error":"speech engine failed","rev":3}"#
+        await voice.loadConversation()
+        XCTAssertEqual(core.sounds, [.replyReady, .sent, .error])
+
+        core.soundsOn = true
+        core.conversation = #"{"workspace":"ws","session":"agt_x","phase":"speaking","speech":{"id":"sp_1","text":"готово"},"mic":false,"sent":4,"chime":3,"error":"speech engine failed","rev":4}"#
+        await voice.loadConversation()
+        XCTAssertEqual(core.sounds, [.replyReady, .sent, .error])
+    }
+
+    func testLogKeepsBothSidesAndTheFirstRunCardGoesWithTheFirstPhrase() async throws {
+        let core = FakeVoiceCore()
+        core.conversation = #"{"workspace":"ws","session":"agt_x","phase":"waiting","mic":false,"sent":0,"firstRun":true,"chime":0,"rev":1}"#
+        core.states = [#"{"utterance":"vu_1","mode":"conversation","phase":"sending","heard":"закоммить","sendAt":"2026-12-15T10:00:01.500Z","rev":2}"#]
+        let voice = core.controller()
+        await voice.loadConversation()
+        XCTAssertTrue(voice.firstRunCard)
+
+        voice.begin(mode: VoiceConversation.mode)
+        try await waitUntil { voice.state?.heard == "закоммить" }
+        core.conversation = #"{"workspace":"ws","session":"agt_x","phase":"speaking","speech":{"id":"sp_1","text":"Готово."},"mic":false,"sent":1,"firstRun":true,"chime":0,"rev":2}"#
+        await voice.loadConversation()
+
+        XCTAssertEqual(voice.log.map(\.text), ["закоммить", "Готово."])
+        XCTAssertEqual(voice.log.map(\.side), [.user, .claude])
+        XCTAssertFalse(voice.firstRunCard)
     }
 
     func testAsleepStopsCaptureAndOptionSpaceWakesIt() async throws {
@@ -357,6 +483,8 @@ final class VoiceTests: XCTestCase {
 private final class FakeVoiceSink: VoiceAudioSink {
     var played: [Data] = []
     var stopped = false
+    var positionMs = 0
+    var events: [String] = []
 
     func start(rate: Int) {}
 
@@ -368,8 +496,38 @@ private final class FakeVoiceSink: VoiceAudioSink {
         onEnd()
     }
 
+    func hold() {
+        events.append("hold")
+    }
+
+    func resume() {
+        events.append("resume")
+    }
+
     func stop() {
         stopped = true
+    }
+}
+
+@MainActor
+private final class FakeVoiceDevices: VoiceDevices {
+    var wearing = false
+    private var onChange: (@MainActor () -> Void)?
+
+    func headphones() -> Bool { wearing }
+
+    func micBusy() -> Bool { false }
+
+    func watch(onChange: @escaping @MainActor () -> Void) {
+        self.onChange = onChange
+    }
+
+    func unwatch() {
+        onChange = nil
+    }
+
+    func change() {
+        onChange?()
     }
 }
 
@@ -384,6 +542,8 @@ private final class FakeVoiceSource: VoiceAudioSource {
     private var permissionGate: CheckedContinuation<Void, Never>?
 
     var permissionPrompts: Bool { holdPermission }
+
+    func select(_ input: VoiceInput) {}
 
     func permission() async -> Bool {
         asked = true
@@ -416,7 +576,9 @@ private final class FakeVoiceSource: VoiceAudioSource {
 private final class FakeVoiceCore {
     let source = FakeVoiceSource()
     let sink = FakeVoiceSink()
+    let devices = FakeVoiceDevices()
     var sounds: [VoiceSound] = []
+    var soundsOn = true
     var conversation = #"{"phase":"off","chime":0,"rev":0}"#
     var speech: [String] = [#"{"pcm":"","next":0,"done":true}"#]
     var busyStarts = 0
@@ -435,11 +597,13 @@ private final class FakeVoiceCore {
 
     func controller() -> VoiceController {
         VoiceController(
-            run: { [unowned self] invocation in await self.run(invocation) },
+            run: { invocation in await self.run(invocation) },
             source: source,
             workspace: "ws",
             sink: sink,
+            devices: devices,
             sound: { [unowned self] in self.sounds.append($0) },
+            soundsOn: { [unowned self] in self.soundsOn },
             uptime: { [unowned self] in self.now },
             focusedComposer: { [unowned self] in self.composer },
             insert: { [unowned self] in self.inserted.append(($0, $1)) },

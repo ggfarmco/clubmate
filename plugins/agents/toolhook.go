@@ -20,6 +20,7 @@ import (
 	"clubmate/internal/proc"
 	"clubmate/plugins/agents/acp"
 	"clubmate/plugins/agents/agent"
+	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/gitrepo"
 	"clubmate/plugins/internal/toolgate"
 )
@@ -91,6 +92,8 @@ type hookState struct {
 	held       map[string][]string
 	ran        func(endedCall)
 	slotted    func(slotCall)
+	onProgress func(agentsapi.Progress)
+	progressAt string
 	queueEdit  func(editedCall)
 	queuedLand func() bool
 	warnMu     sync.Mutex
