@@ -31,7 +31,6 @@ const (
 var afkValues = map[string]bool{afkOn: true, "true": true, afkOff: false, "false": false}
 
 var (
-	errNotLive      = errors.New("the session's agent is not running")
 	errUnknownMode  = errors.New("unknown mode")
 	errUnknownValue = errors.New("unknown config value")
 )
@@ -48,6 +47,7 @@ func (a *app) setMode(ctx context.Context, workspaceID string, args modeArgs) er
 		return errAsideMode
 	}
 	s.mu.Lock()
+	s.loadLocked()
 	known := slices.ContainsFunc(s.modes, func(m acp.SessionMode) bool { return m.ID == args.Mode })
 	worktree, agentID := s.rec.Worktree, s.rec.Agent
 	s.mu.Unlock()
@@ -100,6 +100,7 @@ func (a *app) setConfig(ctx context.Context, workspaceID string, args configArgs
 		return nil
 	}
 	s.mu.Lock()
+	s.loadLocked()
 	i := slices.IndexFunc(s.configs, func(o acp.SessionConfigOption) bool { return o.ID == args.ID && pickable(o) })
 	var option acp.SessionConfigOption
 	if i >= 0 {

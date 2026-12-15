@@ -102,13 +102,10 @@ func (a *app) closeAgentSession(p *agentProc, agentID string) {
 
 func (a *app) liveProc(s *session) (*agentProc, string, error) {
 	s.mu.Lock()
-	p, agentID, suspended := s.proc, s.rec.AgentSessionID, s.rec.Suspended
+	p, agentID := s.proc, s.rec.AgentSessionID
 	s.mu.Unlock()
 	if p != nil {
 		return p, agentID, nil
-	}
-	if !suspended {
-		return nil, "", errNotLive
 	}
 	p, err := a.attach(s)
 	if err != nil {

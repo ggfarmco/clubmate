@@ -3,6 +3,7 @@ package main_test
 import (
 	"encoding/json"
 	"errors"
+	"slices"
 	"syscall"
 	"testing"
 	"time"
@@ -138,4 +139,30 @@ func TestIdleSessionKeepsAgent(t *testing.T) {
 			}, 4*suspendAfter)
 		})
 	}
+}
+
+func TestModelPickAfterRestartStartsTheAgent(t *testing.T) {
+	t.Parallel()
+	f := start(t, map[string]any{
+		"configs": []map[string]any{
+			{"id": "model", "name": "Model", "category": "model", "type": "select", "currentValue": "default", "options": []map[string]string{{"value": "default", "name": "Default"}, {"value": "sonnet", "name": "Sonnet"}}},
+		},
+	})
+	workspace := f.workspace(t, newRepo(t))
+	session := f.newSession(t, workspace)
+	testutil.Eventually(t, func() bool {
+		var view struct {
+			Pickers []map[string]any `json:"pickers"`
+		}
+		require.NoError(t, f.run(t, workspace, "agents.transcript", map[string]any{"session": session}, &view))
+		return slices.ContainsFunc(view.Pickers, func(p map[string]any) bool { return p["id"] == "model" })
+	}, wait)
+	f.restartPlugin(t, workspace)
+
+	require.NoError(t, f.run(t, workspace, "agents.config", map[string]any{"session": session, "id": "model", "value": "sonnet"}, nil))
+
+	got := f.session(t, workspace, session)
+	f.waitCall(t, "session/set_config_option", func(c fakeCall) bool {
+		return string(c.Params) == `{"sessionId":"`+got.AgentSessionID+`","configId":"model","value":"sonnet"}`
+	})
 }
