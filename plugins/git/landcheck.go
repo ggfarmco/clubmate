@@ -20,15 +20,16 @@ import (
 )
 
 const (
-	landCheckScript  = ".clubmate/land-check.sh"
-	landCheckTimeout = 3 * time.Minute
-	landCheckBytes   = 4 << 10
-	landCheckLines   = 20
-	landCheckKept    = 64
-	envLandOld       = "CLUBMATE_LAND_OLD"
-	envLandInto      = "CLUBMATE_LAND_INTO"
-	envLandTree      = "CLUBMATE_LAND_TREE"
+	landCheckScript = ".clubmate/land-check.sh"
+	landCheckBytes  = 4 << 10
+	landCheckLines  = 20
+	landCheckKept   = 64
+	envLandOld      = "CLUBMATE_LAND_OLD"
+	envLandInto     = "CLUBMATE_LAND_INTO"
+	envLandTree     = "CLUBMATE_LAND_TREE"
 )
+
+var landCheckTimeout = 3 * time.Minute
 
 type landChecks struct {
 	mu   sync.Mutex
@@ -59,11 +60,13 @@ func (a *app) checkLandTree(ctx context.Context, p *landPlan) error {
 	if failure, ok := a.landChecks.get(key); ok {
 		return p.checkRefusal(failure)
 	}
-	failure, err := p.runCheck(ctx, script)
+	failure, timedOut, err := p.runCheck(ctx, script)
 	if err != nil {
 		return err
 	}
-	a.landChecks.put(key, failure)
+	if !timedOut {
+		a.landChecks.put(key, failure)
+	}
 	return p.checkRefusal(failure)
 }
 
@@ -114,19 +117,19 @@ func (p *landPlan) checkScript(ctx context.Context) ([]byte, error) {
 	return data, nil
 }
 
-func (p *landPlan) runCheck(ctx context.Context, script []byte) (string, error) {
+func (p *landPlan) runCheck(ctx context.Context, script []byte) (string, bool, error) {
 	root, err := os.MkdirTemp("", "clubmate-land-check-*")
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
 	defer os.RemoveAll(root)
 	src := filepath.Join(root, "tree")
 	env := []string{"GIT_INDEX_FILE=" + filepath.Join(root, "index")}
 	if out, err := gitrepo.RunEnv(ctx, p.target.Path, env, "read-tree", p.tree); err != nil {
-		return "", gitError(out, err)
+		return "", false, gitError(out, err)
 	}
 	if out, err := gitrepo.RunEnv(ctx, p.target.Path, env, "checkout-index", "-a", "--prefix="+src+string(filepath.Separator)); err != nil {
-		return "", gitError(out, err)
+		return "", false, gitError(out, err)
 	}
 	ctx, cancel := context.WithTimeout(ctx, landCheckTimeout)
 	defer cancel()
@@ -140,14 +143,14 @@ func (p *landPlan) runCheck(ctx context.Context, script []byte) (string, error) 
 	cmd.WaitDelay = hookWaitDelay
 	err = cmd.Run()
 	if err == nil || errors.Is(err, exec.ErrWaitDelay) {
-		return "", nil
+		return "", false, nil
 	}
 	if parent := ctx.Err(); errors.Is(parent, context.DeadlineExceeded) {
-		return fmt.Sprintf("timed out after %s\n%s", landCheckTimeout, firstLines(out.buf.String())), nil
+		return fmt.Sprintf("timed out after %s\n%s", landCheckTimeout, firstLines(out.buf.String())), true, nil
 	} else if parent != nil {
-		return "", parent
+		return "", false, parent
 	}
-	return cmp.Or(firstLines(out.buf.String()), err.Error()), nil
+	return cmp.Or(firstLines(out.buf.String()), err.Error()), false, nil
 }
 
 func firstLines(text string) string {
