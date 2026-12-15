@@ -140,6 +140,7 @@ type Turn struct {
 	Finished  bool   `json:"finished"`
 	Reply     string `json:"reply"`
 	Continues bool   `json:"continues,omitempty"`
+	Stopped   bool   `json:"stopped,omitempty"`
 	CronJob   string `json:"cronJob,omitempty"`
 	Trigger   string `json:"trigger,omitempty"`
 }

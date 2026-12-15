@@ -11,6 +11,10 @@ struct VoicePanel: View {
     let voice: VoiceController
     let openSession: (String) -> Void
 
+    static func showsConversation(_ conversation: VoiceConversation, error: String?) -> Bool {
+        ![.waiting, .asleep].contains(conversation.phase) || !(conversation.error ?? "").isEmpty || !(error ?? "").isEmpty
+    }
+
     static func width(row: CGFloat) -> CGFloat {
         min(max(minWidth, row * 0.6), max(row - 32, 0))
     }
@@ -19,7 +23,11 @@ struct VoicePanel: View {
     @State private var keyFocus = false
 
     var body: some View {
-        if voice.visible, let phase = voice.phase {
+        if voice.ownsConversation, let conversation = voice.conversation, !voice.visible {
+            if Self.showsConversation(conversation, error: voice.error) {
+                ConversationPanel(voice: voice, conversation: conversation, openSession: openSession)
+            }
+        } else if voice.visible, let phase = voice.phase {
             VStack(alignment: .leading, spacing: theme.spacing.m) {
                 header(phase)
                 heard(phase)
@@ -168,6 +176,155 @@ struct VoicePanel: View {
     }
 }
 
+private struct ConversationPanel: View {
+    let voice: VoiceController
+    let conversation: VoiceConversation
+    let openSession: (String) -> Void
+
+    @Environment(\.theme) private var theme
+
+    private var title: String {
+        conversation.title.flatMap { $0.isEmpty ? nil : $0 } ?? "the agent"
+    }
+
+    private var listening: Bool {
+        voice.conversationListening
+    }
+
+    private var hint: String? {
+        switch conversation.phase {
+        case .speaking: "⌥Space or Esc to skip"
+        case .waiting, .asleep: "⌥Space to talk"
+        default: nil
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: theme.spacing.m) {
+            header
+            content
+            ForEach(errors, id: \.self) { error in
+                Text(error)
+                    .foregroundStyle(theme.dangerInk)
+                    .lineLimit(2)
+                    .textSelection(.enabled)
+                    .help(error)
+            }
+        }
+        .font(theme.ui)
+        .padding(theme.spacing.xl)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(theme.surface3)
+        .clipShape(RoundedRectangle(cornerRadius: theme.radius.xl))
+        .overlay(RoundedRectangle(cornerRadius: theme.radius.xl).stroke(theme.borderStrong, lineWidth: 1))
+        .shadow(color: .black.opacity(0.35), radius: 16, y: 6)
+        .accessibilityIdentifier("voice.conversation")
+    }
+
+    private var errors: [String] {
+        Array(Set([conversation.error, voice.error].compactMap { $0 }.filter { !$0.isEmpty })).sorted()
+    }
+
+    private var header: some View {
+        HStack(spacing: theme.spacing.m) {
+            Image(systemName: listening ? "mic.fill" : "waveform")
+                .foregroundStyle(theme.accentInk)
+            Text("Voice mode ·")
+                .foregroundStyle(theme.muted)
+                .lineLimit(1)
+                .fixedSize()
+            Button {
+                if let session = conversation.session { openSession(session) }
+            } label: {
+                Text(title)
+                    .foregroundStyle(theme.text2)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            }
+            .buttonStyle(.plain)
+            .layoutPriority(1)
+            .help("Show \(title) in Agents")
+            if listening {
+                LevelMeter(levels: voice.levels)
+            }
+            Spacer(minLength: theme.spacing.m)
+            if let hint {
+                Text(hint)
+                    .foregroundStyle(theme.muted)
+                    .lineLimit(1)
+                    .fixedSize()
+            }
+            Button {
+                Task { _ = await voice.setConversation(session: nil, on: false) }
+            } label: {
+                Image(systemName: "xmark")
+                    .foregroundStyle(theme.muted)
+                    .frame(width: 16, height: 16)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help("Turn voice mode off (⌥⇧Space)")
+            .accessibilityLabel("Turn voice mode off")
+        }
+        .font(theme.uiSmall)
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        switch conversation.phase {
+        case .loading:
+            Text("Loading the voice…")
+                .foregroundStyle(theme.muted)
+        case .speaking:
+            if let text = conversation.speech?.text, !text.isEmpty {
+                Text(text)
+                    .foregroundStyle(theme.foreground)
+                    .lineLimit(5)
+                    .help(text)
+            } else {
+                Text("Speaking…")
+                    .foregroundStyle(theme.muted)
+            }
+        case .listening:
+            heard(voice.partial.isEmpty ? voice.heard : voice.partial, empty: voice.active ? "Speak…" : "Opening the mic…")
+            if voice.active { sendKeys }
+        case .sending where conversation.undoWindow:
+            heard(voice.heard, empty: "Sending…")
+            UndoCountdown(voice: voice)
+            if voice.active { sendKeys }
+        case .sending:
+            heard(voice.heard, empty: "Sending…")
+        case .waiting, .off, .asleep:
+            Text("Waiting for \(title)")
+                .foregroundStyle(theme.muted)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .help("Waiting for \(title)")
+        }
+    }
+
+    private var sendKeys: some View {
+        Text("⌥Space sends now · Esc cancels")
+            .font(theme.uiSmall)
+            .foregroundStyle(theme.muted)
+            .lineLimit(1)
+    }
+
+    @ViewBuilder
+    private func heard(_ text: String, empty: String) -> some View {
+        if text.isEmpty {
+            Text(empty)
+                .foregroundStyle(theme.faint)
+        } else {
+            Text(text)
+                .foregroundStyle(theme.foreground)
+                .lineLimit(4)
+                .truncationMode(.head)
+                .help(text)
+        }
+    }
+}
+
 private struct SendCountdown: View {
     let voice: VoiceController
 
@@ -179,6 +336,25 @@ private struct SendCountdown: View {
                 Capsule()
                     .fill(theme.accent)
                     .frame(width: geometry.size.width * voice.sendRemaining(at: context.date))
+            }
+        }
+        .frame(height: 3)
+        .background(Capsule().fill(theme.border))
+        .accessibilityHidden(true)
+    }
+}
+
+private struct UndoCountdown: View {
+    let voice: VoiceController
+
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        TimelineView(.animation) { context in
+            GeometryReader { geometry in
+                Capsule()
+                    .fill(theme.accent)
+                    .frame(width: geometry.size.width * voice.undoRemaining(at: context.date))
             }
         }
         .frame(height: 3)

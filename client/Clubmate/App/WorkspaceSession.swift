@@ -49,6 +49,10 @@ final class WorkspaceSession {
     @ObservationIgnored private(set) lazy var voice = VoiceController(
         run: storeRun,
         source: VoiceCapture(),
+        workspace: workspaceID,
+        sink: VoicePlayer(),
+        sound: VoiceSounds.play,
+        appActive: { NSApplication.shared.isActive },
         focusedComposer: { [weak self] in self?.store?.drafts.focused },
         insert: { [weak self] composer, text in self?.store?.drafts.dictate(composer, text) },
         pointer: { [weak self] in VoicePointer(section: self?.store?.selectedSection ?? "") }
@@ -392,6 +396,13 @@ final class WorkspaceSession {
             case .page: "Close Page"
             }
         }
+    }
+
+    var agentSessionInView: String? {
+        guard let store else { return nil }
+        if store.place == .column, let slot = store.columnSlot, let session = AgentsSection.shownSession(store.slot(slot)?.tree) { return session }
+        if let activity = store.activity, ActivityID.kind(of: activity) == .session, let session = ActivityID.sessionID(of: activity) { return session }
+        return AgentsSection.shownSession(store.slot(AgentsSection.mainSlot)?.tree)
     }
 
     func ending(commands: [Command]) -> Ending? {

@@ -518,6 +518,7 @@ func (a *app) playTurn(s *session, turn, epoch int, args promptArgs) (int, int, 
 		}
 	}
 	closed, ended := s.rec.closed(), s.turnLocked()
+	ended.Stopped = cancelled
 	s.mu.Unlock()
 	limit := a.planLimitWait(s, err, closed || cancelled)
 	ended.Continues = a.continuesAfter(s, err, closed || cancelled, limit)
@@ -668,6 +669,7 @@ func (a *app) abandon(s *session, epoch int) bool {
 			stopped, _ = s.finishLocked(donePlan{stop: true})
 		}
 		ended := s.turnLocked()
+		ended.Stopped = true
 		s.mu.Unlock()
 		if !stopped {
 			s.turned(ended)

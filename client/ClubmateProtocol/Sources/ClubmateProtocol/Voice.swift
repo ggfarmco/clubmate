@@ -128,3 +128,73 @@ public enum VoiceAudio {
         return min(1, max(0, (20 * log10(rms) + 50) / 50))
     }
 }
+
+public struct VoiceConversation: Decodable, Sendable, Equatable {
+    public static let mode = "conversation"
+
+    public enum Phase: String, FallbackEnum {
+        case off, loading, waiting, speaking, listening, sending, asleep
+
+        public static let fallback = Self.waiting
+    }
+
+    public enum End: String, FallbackEnum {
+        case key, auto, limit, other
+
+        public static let fallback = Self.other
+    }
+
+    public struct Speech: Decodable, Sendable, Equatable {
+        public let id: String
+        public let text: String
+    }
+
+    public let session: String?
+    public let workspace: String?
+    public let title: String?
+    public let phase: Phase
+    public let speech: Speech?
+    public let utterance: String?
+    public let error: String?
+    public let chime: Int
+    public let rev: Int
+    public let paused: Bool
+    public let sendAt: String?
+    public let turn: Int
+    public let end: End?
+
+    public var on: Bool { phase != .off }
+
+    public var undoWindow: Bool { phase == .sending && sendAt != nil }
+
+    public var sendDate: Date? {
+        guard let sendAt else { return nil }
+        return (try? Date(sendAt, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true)))
+            ?? (try? Date(sendAt, strategy: .iso8601))
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case session, workspace, title, phase, speech, utterance, error, chime, rev, paused, sendAt, turn, end
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        session = try container.decodeIfPresent(String.self, forKey: .session)
+        workspace = try container.decodeIfPresent(String.self, forKey: .workspace)
+        title = try container.decodeIfPresent(String.self, forKey: .title)
+        phase = try container.decodeIfPresent(Phase.self, forKey: .phase) ?? .off
+        speech = try container.decodeIfPresent(Speech.self, forKey: .speech)
+        utterance = try container.decodeIfPresent(String.self, forKey: .utterance)
+        error = try container.decodeIfPresent(String.self, forKey: .error)
+        chime = try container.decodeIfPresent(Int.self, forKey: .chime) ?? 0
+        rev = try container.decodeIfPresent(Int.self, forKey: .rev) ?? 0
+        paused = try container.decodeIfPresent(Bool.self, forKey: .paused) ?? false
+        sendAt = try container.decodeIfPresent(String.self, forKey: .sendAt)
+        turn = try container.decodeIfPresent(Int.self, forKey: .turn) ?? 0
+        end = try container.decodeIfPresent(End.self, forKey: .end)
+    }
+}
+
+public enum VoiceSpeechAudio {
+    public static let sampleRate = 24_000
+}

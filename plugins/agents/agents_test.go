@@ -1788,6 +1788,19 @@ func TestCancelKeepsQueue(t *testing.T) {
 	f.waitCall(t, "session/prompt", func(c fakeCall) bool { return promptText(t, c) == "two" })
 }
 
+func TestStoppedTurnSaysStopped(t *testing.T) {
+	t.Parallel()
+	f, workspace, session, gate := startHeldQueue(t)
+
+	require.NoError(t, f.run(t, workspace, "agents.cancel", map[string]any{"session": session}, nil))
+	f.waitTurns(t, session, func(turns []agentsapi.Turn) bool { return len(turns) == 1 && turns[0].Stopped })
+	write(t, gate, "")
+	f.prompt(t, workspace, session, "two")
+
+	turns := f.waitTurns(t, session, func(turns []agentsapi.Turn) bool { return len(turns) == 2 })
+	assert.False(t, turns[1].Stopped)
+}
+
 func TestUnqueueDropsPrompt(t *testing.T) {
 	t.Parallel()
 	f, workspace, _, gate := startHeldQueue(t, "two", "three")

@@ -12,6 +12,7 @@ import (
 
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
+	"clubmate/plugins/internal/agentsapi"
 )
 
 const changedTopic = "voice.changed"
@@ -41,6 +42,13 @@ type voice struct {
 	mu         sync.Mutex
 	sessionMu  sync.Mutex
 	utterances map[string]*utterance
+	conv       *convState
+	spkOnce    sync.Once
+	spk        speaker
+	summarizer func() cleaner
+	trnOnce    sync.Once
+	trn        turnEngine
+	turnLogDir string
 }
 
 type changedEvent struct {
@@ -51,11 +59,11 @@ type changedEvent struct {
 
 func main() {
 	v := newVoice()
-	pluginsdk.Main(pluginsdk.Plugin{Init: v.init, Command: v.command, UIEvent: v.uiEvent, Shutdown: v.shutdown})
+	pluginsdk.Main(pluginsdk.Plugin{Init: v.init, Command: v.command, UIEvent: v.uiEvent, BusEvent: v.busEvent, Shutdown: v.shutdown})
 }
 
 func newVoice() *voice {
-	return &voice{keys: newKeyStore(), scribeURL: cmp.Or(os.Getenv(scribeURLEnv), scribeURL), asr: asrCommand, cleaner: startCleaner, rec: offRecognizer{}, now: time.Now, after: afterFunc, utterances: map[string]*utterance{}}
+	return &voice{keys: newKeyStore(), scribeURL: cmp.Or(os.Getenv(scribeURLEnv), scribeURL), asr: asrCommand, cleaner: startCleaner, rec: offRecognizer{}, now: time.Now, after: afterFunc, utterances: map[string]*utterance{}, conv: &convState{turns: make(chan agentsapi.Turn, 64)}, summarizer: startSummarizer}
 }
 
 func (v *voice) init(ctx context.Context, h *pluginsdk.Host) error {
@@ -65,14 +73,36 @@ func (v *voice) init(ctx context.Context, h *pluginsdk.Host) error {
 	logError("load settings", err)
 	v.apply(s, key)
 	logError("render settings", v.renderSettings(ctx, s, key))
-	_, err = h.Publish(ctx, h.PluginID()+".ready", nil)
+	v.conversationInit(ctx)
+	ready, err := h.Publish(ctx, h.PluginID()+".ready", nil)
+	if err != nil {
+		return err
+	}
+	_, err = h.Subscribe(ctx, agentsapi.TopicTurn, ready.Seq)
 	return err
+}
+
+func (v *voice) busEvent(_ context.Context, _ *pluginsdk.Host, _ string, ev pluginsdk.Event) {
+	if ev.Topic == agentsapi.TopicTurn {
+		v.conversationEvent(ev.Payload)
+	}
+}
+
+func (v *voice) voiceSpeaker() speaker {
+	v.spkOnce.Do(func() {
+		if v.spk == nil {
+			v.spk = newProcSpeaker(ttsCommand, v.speakerChanged)
+		}
+	})
+	return v.spk
 }
 
 func (v *voice) shutdown(context.Context, *pluginsdk.Host) {
 	if p, ok := v.recognizer().(stoppable); ok {
 		p.stop()
 	}
+	v.voiceSpeaker().stop()
+	v.turns().stop()
 }
 
 func (v *voice) command(ctx context.Context, _ *pluginsdk.Host, cmd pluginsdk.CommandRun) (any, error) {
@@ -115,6 +145,33 @@ func (v *voice) command(ctx context.Context, _ *pluginsdk.Host, cmd pluginsdk.Co
 		return nil, v.confirmed(cmd.WorkspaceID, args)
 	case "voice.plan", "voice.answer", "voice.run", "voice.done":
 		return v.agentCommand(ctx, cmd)
+	case "voice.conversation":
+		return v.conversation(), nil
+	case "voice.conversation-set":
+		var args conversationSetArgs
+		if err := decode(cmd.Args, &args); err != nil {
+			return nil, err
+		}
+		return v.setConversation(ctx, args, cmd.Agent)
+	case "voice.conversation-active":
+		var args activeArgs
+		if err := decode(cmd.Args, &args); err != nil {
+			return nil, err
+		}
+		return v.setActive(args, cmd.Agent)
+	case "voice.speech":
+		var args speechArgs
+		if err := decode(cmd.Args, &args); err != nil {
+			return nil, err
+		}
+		return v.speechAudio(ctx, args)
+	case "voice.spoken":
+		var args spokenArgs
+		if err := decode(cmd.Args, &args); err != nil {
+			return nil, err
+		}
+		v.spoken(args)
+		return nil, nil
 	case "voice.dictionary":
 		return v.dictionary(ctx)
 	case "voice.settings":
