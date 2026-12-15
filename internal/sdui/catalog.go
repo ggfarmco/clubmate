@@ -256,7 +256,7 @@ var (
 			interactive: true,
 		},
 		"textField": {
-			props:       map[string]propCheck{"value": isString, "placeholder": isString, "lines": linesNumber, "error": isString, "action": actionCheck, "live": isBool, "drop": isBool, "mono": isBool},
+			props:       map[string]propCheck{"value": isString, "placeholder": isString, "lines": linesNumber, "error": isString, "action": actionCheck, "live": isBool, "drop": isBool, "mono": isBool, "secure": isBool},
 			children:    noChildren,
 			interactive: true,
 		},

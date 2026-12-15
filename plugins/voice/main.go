@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -30,7 +31,9 @@ type voice struct {
 	cleaner    func(dictionary) cleaner
 	recMu      sync.Mutex
 	rec        recognizer
-	applied    *settings
+	applied    *appliedSettings
+	keys       keyStore
+	scribeURL  string
 	settingsMu sync.Mutex
 	ctx        context.Context
 	now        func() time.Time
@@ -52,22 +55,22 @@ func main() {
 }
 
 func newVoice() *voice {
-	return &voice{asr: asrCommand, cleaner: startCleaner, rec: offRecognizer{}, now: time.Now, after: afterFunc, utterances: map[string]*utterance{}}
+	return &voice{keys: newKeyStore(), scribeURL: cmp.Or(os.Getenv(scribeURLEnv), scribeURL), asr: asrCommand, cleaner: startCleaner, rec: offRecognizer{}, now: time.Now, after: afterFunc, utterances: map[string]*utterance{}}
 }
 
 func (v *voice) init(ctx context.Context, h *pluginsdk.Host) error {
 	v.h = h
 	v.ctx = ctx
-	s, err := v.loadSettings(ctx)
+	s, key, err := v.loadSettings(ctx)
 	logError("load settings", err)
-	v.apply(s)
-	logError("render settings", v.renderSettings(ctx, s))
+	v.apply(s, key)
+	logError("render settings", v.renderSettings(ctx, s, key))
 	_, err = h.Publish(ctx, h.PluginID()+".ready", nil)
 	return err
 }
 
 func (v *voice) shutdown(context.Context, *pluginsdk.Host) {
-	if p, ok := v.recognizer().(*procRecognizer); ok {
+	if p, ok := v.recognizer().(stoppable); ok {
 		p.stop()
 	}
 }
@@ -121,7 +124,7 @@ func (v *voice) command(ctx context.Context, _ *pluginsdk.Host, cmd pluginsdk.Co
 		if err := decode(cmd.Args, &args); err != nil {
 			return nil, err
 		}
-		return v.setSettings(ctx, args)
+		return v.setSettings(ctx, args, cmd.Agent)
 	case "voice.dictionary-set":
 		var args dictionary
 		if err := decode(cmd.Args, &args); err != nil {
