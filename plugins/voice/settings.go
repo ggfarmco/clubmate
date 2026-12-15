@@ -6,24 +6,35 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
+	"slices"
+	"strings"
 
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 )
 
 const (
-	settingsKey   = "settings"
-	settingsSlot  = "voice.settings"
-	settingsTopic = "voice.settings-changed"
-	defaultModel  = "nemotron"
+	settingsKey     = "settings"
+	settingsSlot    = "voice.settings"
+	settingsTopic   = "voice.settings-changed"
+	defaultModel    = "nemotron"
+	maxKeytermBytes = 50
+	scribeModelID   = "scribe"
+	engineScribe    = "scribe"
+	keySet          = "set"
+	keyNone         = "none"
 )
 
 var (
-	errVoiceOff = errors.New("voice is off; turn it on in Settings → Voice")
+	errVoiceOff    = errors.New("voice is off; turn it on in Settings → Voice")
+	errScribeNoKey = errors.New("ElevenLabs Scribe needs a key; add it in Settings → Voice")
+	errKeyUserOnly = errors.New("only the user sets the ElevenLabs key")
 
 	models = []model{
 		{ID: "nemotron", Title: "Nemotron 0.6B", Detail: "Shows text while you speak · about 0.35 GB of memory", engine: "transcribe", repo: "handy-computer/nemotron-3.5-asr-streaming-0.6b-gguf/nemotron-3.5-asr-streaming-0.6b-Q8_0.gguf", revision: "53ce288f69326b415aeef030cfcb02a08a8096dd", sha256: "b94545b313b3223fda7b2857a52681da813935c2127643d1e9ff0c23d988089c"},
 		{ID: "whisper-turbo", Title: "Whisper large-v3 turbo", Detail: "Most accurate, text comes once a second · about 0.75 GB of memory", engine: "transcribe", repo: "handy-computer/whisper-large-v3-turbo-gguf/whisper-large-v3-turbo-Q8_0.gguf", revision: "18ada752005f5fddef499256f9a458d0b37a203a", sha256: "257aa7ec9121c22c167d5e2c49e3e76b4ba0e6e27ebc13074eba0a80f8190220"},
+		{ID: "qwen3-asr", Title: "Qwen3-ASR 1.7B", Detail: "Local, accurate with English terms inside Russian · 2.2 GB download", engine: "transcribe", repo: "handy-computer/Qwen3-ASR-1.7B-gguf/Qwen3-ASR-1.7B-Q8_0.gguf", revision: "0e0a596e3959c3f3f2ab7d443a5b6f0f4a4bba6f", sha256: "9a0d81792dfea2d5f278b8a63deb3ea6e02139ce42c2301f32ea19c4f77526b7"},
+		{ID: scribeModelID, Title: "ElevenLabs Scribe", Detail: "Cloud · best with Russian and English in one phrase · audio leaves this Mac", engine: engineScribe},
 	}
 )
 
@@ -44,12 +55,23 @@ type settings struct {
 
 type settingsResult struct {
 	settings
-	Models []model `json:"models"`
+	Models    []model `json:"models"`
+	ScribeKey string  `json:"scribeKey"`
 }
 
 type settingsArgs struct {
-	Enabled *bool   `json:"enabled"`
-	Model   *string `json:"model"`
+	Enabled   *bool   `json:"enabled"`
+	Model     *string `json:"model"`
+	ScribeKey *string `json:"scribeKey"`
+}
+
+type appliedSettings struct {
+	settings
+	key string
+}
+
+type stoppable interface {
+	stop()
 }
 
 type offRecognizer struct{}
@@ -67,20 +89,48 @@ func (offRecognizer) Cancel(string) {}
 func (offRecognizer) Ready() bool { return false }
 
 func (v *voice) settings(ctx context.Context) (settingsResult, error) {
-	s, err := v.loadSettings(ctx)
-	return settingsResult{settings: s, Models: models}, err
+	s, key, err := v.loadSettings(ctx)
+	return result(s, key), err
 }
 
-func (v *voice) setSettings(ctx context.Context, args settingsArgs) (settingsResult, error) {
+func result(s settings, key string) settingsResult {
+	state := keyNone
+	if key != "" {
+		state = keySet
+	}
+	return settingsResult{settings: s, Models: models, ScribeKey: state}
+}
+
+func (v *voice) setSettings(ctx context.Context, args settingsArgs, agent bool) (settingsResult, error) {
+	if args.ScribeKey != nil && agent {
+		return settingsResult{}, errKeyUserOnly
+	}
 	v.settingsMu.Lock()
 	defer v.settingsMu.Unlock()
-	s, err := v.loadSettings(ctx)
+	s, key, err := v.loadSettings(ctx)
 	if err != nil {
 		return settingsResult{}, err
+	}
+	if args.ScribeKey != nil {
+		key = strings.TrimSpace(*args.ScribeKey)
+		if key == "" {
+			err = v.keys.remove(ctx)
+		} else {
+			err = v.keys.save(ctx, key)
+		}
+		if err != nil {
+			return settingsResult{}, err
+		}
+		if key == "" && s.Model == scribeModelID {
+			s.Model = defaultModel
+		}
 	}
 	if args.Model != nil {
 		if _, ok := findModel(*args.Model); !ok {
 			return settingsResult{}, fmt.Errorf("unknown voice model %q", *args.Model)
+		}
+		if *args.Model == scribeModelID && key == "" {
+			return settingsResult{}, errScribeNoKey
 		}
 		s.Model = *args.Model
 	}
@@ -90,15 +140,19 @@ func (v *voice) setSettings(ctx context.Context, args settingsArgs) (settingsRes
 	if err := v.h.StorageSet(ctx, settingsKey, s); err != nil {
 		return settingsResult{}, err
 	}
-	v.apply(s)
-	logError("render settings", v.renderSettings(ctx, s))
-	res := settingsResult{settings: s, Models: models}
+	v.apply(s, key)
+	logError("render settings", v.renderSettings(ctx, s, key))
+	res := result(s, key)
 	_, err = v.h.Publish(ctx, settingsTopic, res)
 	logError("publish "+settingsTopic, err)
 	return res, nil
 }
 
-func (v *voice) renderSettings(ctx context.Context, s settings) error {
+func (v *voice) renderSettings(ctx context.Context, s settings, key string) error {
+	placeholder := "Paste a key with Speech to Text access"
+	if key != "" {
+		placeholder = "Key stored · type a new one to replace it"
+	}
 	options := make([]sdui.Option, 0, len(models))
 	for _, m := range models {
 		options = append(options, sdui.Option{Value: m.ID, Label: m.Title + " · " + m.Detail})
@@ -106,6 +160,7 @@ func (v *voice) renderSettings(ctx context.Context, s settings) error {
 	_, err := v.h.Render(ctx, "", settingsSlot, sdui.VStack(
 		sdui.SettingRow("Voice input", "Hold ⌥Space or click the mic in the status bar to talk. Off stops the recognizer and frees its memory.", sdui.WithAction(sdui.Toggle("enabled", s.Enabled), "enabled")),
 		sdui.SettingRow("Model", "", sdui.WithAction(sdui.Select("model", options, s.Model), "model")),
+		sdui.SettingRow("ElevenLabs key", "Audio and your dictionary's words are sent to ElevenLabs while Scribe is the model. A key limited to Speech to Text is enough.", sdui.WithAction(sdui.WithSecure(sdui.TextField("scribeKey", "", placeholder)), "scribeKey")),
 	))
 	return err
 }
@@ -125,45 +180,79 @@ func (v *voice) uiEvent(ctx context.Context, _ *pluginsdk.Host, ev pluginsdk.UIE
 			return nil, fmt.Errorf("model: %w", err)
 		}
 		args.Model = &id
+	case ev.Slot == settingsSlot && ev.Action == "scribeKey":
+		var key string
+		if err := json.Unmarshal(ev.Value, &key); err != nil {
+			return nil, fmt.Errorf("scribeKey: %w", err)
+		}
+		args.ScribeKey = &key
 	default:
 		return nil, fmt.Errorf("unknown action %q", ev.Action)
 	}
-	return v.setSettings(ctx, args)
+	return v.setSettings(ctx, args, ev.Agent)
 }
 
-func (v *voice) loadSettings(ctx context.Context) (settings, error) {
+func (v *voice) loadSettings(ctx context.Context) (settings, string, error) {
 	s := settings{Model: defaultModel}
 	if _, err := v.h.StorageGet(ctx, settingsKey, &s); err != nil {
-		return settings{Model: defaultModel}, err
+		return settings{Model: defaultModel}, "", err
 	}
 	if _, ok := findModel(s.Model); !ok {
 		s.Model = defaultModel
 	}
-	return s, nil
+	key, err := v.keys.load(ctx)
+	if errors.Is(err, errNoKey) {
+		err = nil
+	}
+	if key == "" && s.Model == scribeModelID {
+		s.Model = defaultModel
+	}
+	return s, key, err
 }
 
-func (v *voice) apply(s settings) {
+func (v *voice) apply(s settings, key string) {
+	want := appliedSettings{settings: s, key: key}
+	if s.Model != scribeModelID {
+		want.key = ""
+	}
 	v.recMu.Lock()
-	if v.applied != nil && *v.applied == s {
+	if v.applied != nil && *v.applied == want {
 		v.recMu.Unlock()
 		return
 	}
 	prev := v.rec
-	var next *procRecognizer
+	var local *procRecognizer
 	v.rec = offRecognizer{}
 	if s.Enabled {
 		m, _ := findModel(s.Model)
-		next = newProcRecognizer(v.asr(m), v.lost)
-		v.rec = next
+		if m.engine == engineScribe {
+			v.rec = newScribeRecognizer(v.scribeURL, key, v.keyterms)
+		} else {
+			local = newProcRecognizer(v.asr(m), v.lost)
+			v.rec = local
+		}
 	}
-	v.applied = &s
+	v.applied = &want
 	v.recMu.Unlock()
-	if p, ok := prev.(*procRecognizer); ok {
+	if p, ok := prev.(stoppable); ok {
 		p.stop()
 	}
-	if next != nil {
-		logError("start recognizer", next.warm())
+	if local != nil {
+		logError("start recognizer", local.warm())
 	}
+}
+
+func (v *voice) keyterms() []string {
+	d := v.loadDictionary(v.ctx)
+	terms := make([]string, 0, len(d.Entries)+len(fixedHints))
+	for _, e := range d.Entries {
+		terms = append(terms, e.To)
+	}
+	terms = append(terms, fixedHints...)
+	slices.Sort(terms)
+	return slices.DeleteFunc(slices.Compact(terms), func(t string) bool {
+		return t == "" || len(t) > maxKeytermBytes || strings.ContainsAny(t, `<>{}[]\`)
+	})
 }
 
 func (v *voice) recognizer() recognizer {

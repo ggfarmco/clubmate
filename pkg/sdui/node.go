@@ -1594,6 +1594,10 @@ func WithDrop(n Node) Node {
 	return withProp(n, "drop", true)
 }
 
+func WithSecure(textField Node) Node {
+	return withProp(textField, "secure", true)
+}
+
 func WithAnchor(n Node, id string) Node {
 	return withProp(n, "anchor", id)
 }

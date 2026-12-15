@@ -1,0 +1,129 @@
+package main
+
+import (
+	"encoding/json"
+	"net/url"
+	"os/exec"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"clubmate/pkg/pluginsdk"
+)
+
+const testKey = "sk_test_secret_value"
+
+func setKey(t *testing.T, v *voice, key string) settingsResult {
+	t.Helper()
+	res, err := v.setSettings(t.Context(), settingsArgs{ScribeKey: &key}, false)
+	require.NoError(t, err)
+	return res
+}
+
+func pickScribe(t *testing.T, v *voice) {
+	t.Helper()
+	on, id := true, scribeModelID
+	_, err := v.setSettings(t.Context(), settingsArgs{Enabled: &on, Model: &id}, false)
+	require.NoError(t, err)
+}
+
+func TestScribeNeedsAKey(t *testing.T) {
+	v, _, _ := newTestVoice(t)
+	id := scribeModelID
+
+	_, err := v.setSettings(t.Context(), settingsArgs{Model: &id}, false)
+
+	require.ErrorIs(t, err, errScribeNoKey)
+}
+
+func TestScribeKeyIsNeverReturnedOrRendered(t *testing.T) {
+	v, h, _ := newTestVoice(t)
+
+	res := setKey(t, v, " "+testKey+" ")
+
+	assert.Equal(t, keySet, res.ScribeKey)
+	stored, err := v.keys.load(t.Context())
+	require.NoError(t, err)
+	assert.Equal(t, testKey, stored)
+	seen, err := json.Marshal([]any{res, h.settings, h.renders, h.storage})
+	require.NoError(t, err)
+	assert.NotContains(t, string(seen), testKey)
+}
+
+func TestAgentCannotSetTheScribeKey(t *testing.T) {
+	v, _, _ := newTestVoice(t)
+	key := testKey
+	raw, _ := json.Marshal(key)
+
+	_, cmdErr := v.setSettings(t.Context(), settingsArgs{ScribeKey: &key}, true)
+	_, uiErr := v.uiEvent(t.Context(), nil, pluginsdk.UIEvent{Slot: settingsSlot, Action: "scribeKey", Value: raw, Agent: true})
+
+	require.ErrorIs(t, cmdErr, errKeyUserOnly)
+	require.ErrorIs(t, uiErr, errKeyUserOnly)
+	_, err := v.keys.load(t.Context())
+	require.ErrorIs(t, err, errNoKey)
+}
+
+func TestRemovingTheKeyFallsBackToNemotron(t *testing.T) {
+	v, _, _ := newTestVoice(t)
+	setKey(t, v, testKey)
+	pickScribe(t, v)
+
+	res := setKey(t, v, "")
+
+	assert.Equal(t, defaultModel, res.Model)
+	assert.Equal(t, keyNone, res.ScribeKey)
+	assert.IsType(t, &procRecognizer{}, v.recognizer())
+}
+
+func TestScribeUtteranceEndToEndAndANewKeyRestartsIt(t *testing.T) {
+	keys := make(chan string, 2)
+	v, _, _ := newTestVoice(t)
+	v.asr = func(model) func() (*exec.Cmd, error) { return fakeASRCommand }
+	v.scribeURL = scribeServer(t, func(_ url.Values, key string, c scribeConn) {
+		keys <- key
+		for !c.read().Commit {
+		}
+		c.send("committed_transcript", "открой worktree")
+	})
+	setKey(t, v, testKey)
+	pickScribe(t, v)
+
+	uid := start(t, v)
+	feed(t, v, uid, 6400*4)
+	res, err := v.end(t.Context(), testWorkspace, uid)
+
+	require.NoError(t, err)
+	assert.Equal(t, "открой worktree", res.Heard)
+	assert.Equal(t, testKey, <-keys)
+
+	setKey(t, v, "sk_other")
+	start(t, v)
+
+	assert.Equal(t, "sk_other", <-keys)
+}
+
+func TestScribeKeyAndModelSurviveAPluginRestart(t *testing.T) {
+	v, h, _ := newTestVoice(t)
+	setKey(t, v, testKey)
+	pickScribe(t, v)
+
+	again, _, _ := newTestVoice(t)
+	again.h, again.keys = h, v.keys
+	res, err := again.settings(t.Context())
+
+	require.NoError(t, err)
+	assert.Equal(t, scribeModelID, res.Model)
+	assert.Equal(t, keySet, res.ScribeKey)
+}
+
+func TestKeytermsHoldDictionaryTargetsAndFixedHintsOnly(t *testing.T) {
+	v, _, _ := newTestVoice(t)
+
+	terms := v.keyterms()
+
+	assert.Contains(t, terms, "worktree")
+	assert.Contains(t, terms, "Clubmate")
+	assert.NotContains(t, terms, "")
+}

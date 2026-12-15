@@ -1100,6 +1100,7 @@
         "live",
         "mono",
         "placeholder",
+        "secure",
         "value"
       ],
       "children": {

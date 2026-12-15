@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"sync"
@@ -242,6 +243,7 @@ func newTestVoice(t *testing.T) (*voice, *fakeHost, *fakeRecognizer) {
 	h.clock = &fakeClock{}
 	v := newVoice()
 	v.h, v.rec, v.ctx, v.after = h, rec, t.Context(), h.clock.after
+	v.keys = fileKeyStore{path: filepath.Join(t.TempDir(), keyFileName)}
 	v.cleaner = func(dictionary) cleaner { return &fakeCleaner{err: claudecli.ErrMissing} }
 	return v, h, rec
 }

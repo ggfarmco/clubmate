@@ -481,6 +481,8 @@ struct TextFieldNodeView: View {
 
     private var drops: Bool { node.bool("drop") == true }
 
+    private var secure: Bool { node.bool("secure") == true }
+
     private var searches: Bool { sidebarSlot != nil && node.id == sidebarField && live }
 
     private var lines: Int? {
@@ -541,6 +543,8 @@ struct TextFieldNodeView: View {
                     .foregroundStyle(theme.muted)
                 TextField("", text: binding, prompt: prompt)
             }
+        } else if secure {
+            SecureField("", text: binding, prompt: prompt)
         } else if let lines {
             TextField("", text: binding, prompt: prompt, axis: .vertical).lineLimit(2...lines)
         } else if searches {
@@ -586,7 +590,11 @@ struct TextFieldNodeView: View {
 
     private func submit() {
         pending?.cancel()
-        guard let form, node.string("action") == nil else { return dispatch(node, .submit(.string(text))) }
+        guard let form, node.string("action") == nil else {
+            dispatch(node, .submit(.string(text)))
+            if secure { sync(nil) }
+            return
+        }
         form.submit()
     }
 
