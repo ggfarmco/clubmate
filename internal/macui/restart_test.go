@@ -22,11 +22,24 @@ func (in *instance) stopNvims() {
 	for _, n := range nvims {
 		in.cm("session", "kill", n.Session)
 	}
-	in.cm("plugin", "restart", "editor-nvim")
-	in.eventually("the plugin starts with no nvim", func() bool {
+	noneRuns := func() bool {
 		out, err := in.run("--json", "command", "run", "editor-nvim.instances")
-		return err == nil && strings.TrimSpace(string(out)) == "[]"
-	})
+		var list []struct {
+			State string `json:"state"`
+		}
+		if err != nil || json.Unmarshal(out, &list) != nil {
+			return false
+		}
+		for _, n := range list {
+			if n.State != "exited" {
+				return false
+			}
+		}
+		return true
+	}
+	in.eventually("no nvim is running", noneRuns)
+	in.cm("plugin", "restart", "editor-nvim")
+	in.eventually("the plugin starts with no running nvim", noneRuns)
 }
 
 func (in *instance) restart() {
