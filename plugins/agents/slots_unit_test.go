@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -10,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"clubmate/internal/proc"
+	"clubmate/internal/testutil"
 )
 
 type fakeLoad struct {
@@ -23,6 +25,43 @@ func (f fakeLoad) CPU() float64 { return f.cpu }
 func (f fakeLoad) MemFreeGB() float64 { return f.mem }
 
 func (f fakeLoad) BootedSims() []simDevice { return f.sims }
+
+func TestHungSimctlIsKilledWithItsChildAndOneRefreshRuns(t *testing.T) {
+	dir := t.TempDir()
+	starts := filepath.Join(dir, "starts")
+	script := "#!/bin/sh\necho x >> " + starts + "\nsleep 300 &\nexec sleep 300\n"
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "xcrun"), []byte(script), 0o755))
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	old := simsTimeout
+	simsTimeout = time.Second
+	t.Cleanup(func() { simsTimeout = old })
+
+	m := &machineLoad{}
+	done := make(chan struct{})
+	go func() {
+		m.refreshSims(time.Now(), 0)
+		close(done)
+	}()
+	testutil.Eventually(t, func() bool {
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		return m.refreshing
+	}, 5*time.Second)
+	m.refreshSims(time.Now(), 0)
+	testutil.Eventually(t, func() bool {
+		select {
+		case <-done:
+			return true
+		default:
+			return false
+		}
+	}, 10*time.Second)
+
+	raw, err := os.ReadFile(starts)
+	require.NoError(t, err)
+	assert.Equal(t, "x\n", string(raw))
+	assert.Nil(t, m.BootedSims())
+}
 
 func TestStepHolderLivesWithItsProcess(t *testing.T) {
 	a := &app{}
