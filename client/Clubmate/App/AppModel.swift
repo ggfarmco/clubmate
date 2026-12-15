@@ -31,6 +31,7 @@ final class AppModel {
     @ObservationIgnored private var setupChanges: Task<Void, Never>?
     @ObservationIgnored private var remoteChanges: Task<Void, Never>?
     @ObservationIgnored private var voiceChanges: Task<Void, Never>?
+    @ObservationIgnored private var voiceConversationChanges: Task<Void, Never>?
     @ObservationIgnored private var voiceSettingsChanges: Task<Void, Never>?
     private var launchWorkspace = launchWorkspaceID(CommandLine.arguments)
     @ObservationIgnored private var presence: [String: WorkspacePresence] = [:]
@@ -53,10 +54,23 @@ final class AppModel {
 
     @ObservationIgnored private lazy var focus: NotificationFocus = NotificationFocus(windows: windows, sessions: sessions)
 
-    @ObservationIgnored private lazy var voiceHotkeys = VoiceHotkeys { [weak self] in
-        guard let self, voiceSettings.isOn else { return nil }
-        return windows.activeWorkspace.flatMap { self.sessions.existing($0)?.voice }
-    }
+    @ObservationIgnored private lazy var voiceHotkeys = VoiceHotkeys(
+        target: { [weak self] in
+            guard let self, voiceSettings.isOn else { return nil }
+            let active = windows.activeWorkspace.flatMap { self.sessions.existing($0)?.voice }
+            if let owner = conversationVoice, active?.composerFocused != true, active?.active != true { return owner }
+            return active
+        },
+        conversation: { [weak self] in
+            guard let self, voiceSettings.isOn else { return nil }
+            return conversationVoice
+        },
+        toggle: { [weak self] in
+            guard let self, voiceSettings.isOn else { return false }
+            toggleVoiceMode()
+            return true
+        }
+    )
 
     @ObservationIgnored private(set) lazy var actions: WorkspaceActions = WorkspaceActions(supervisor: supervisor, windows: windows, sessions: sessions) { [weak self] id in
         self?.workspace(id)
@@ -141,9 +155,13 @@ final class AppModel {
         }
         NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
+                self?.conversationVoice?.appActivity(true)
                 guard let setup = self?.setup else { return }
                 Task { await setup.load(check: true) }
             }
+        }
+        NotificationCenter.default.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.conversationVoice?.appActivity(false) }
         }
     }
 
@@ -213,6 +231,18 @@ final class AppModel {
     var startFailure: String? {
         if case .failed(let message) = phase { return message }
         return nil
+    }
+
+    private var conversationVoice: VoiceController? {
+        sessions.all.lazy.map(\.voice).first { $0.ownsConversation }
+    }
+
+    func toggleVoiceMode() {
+        guard let workspace = windows.activeWorkspace, let session = sessions.existing(workspace) else { return }
+        let viewed = session.agentSessionInView
+        Task {
+            if let error = await session.voice.toggleConversation(session: viewed) { session.banner.show(error) }
+        }
     }
 
     func revealSession(_ session: String, in workspace: String) {
@@ -444,8 +474,15 @@ final class AppModel {
         voiceChanges = Task { [weak self] in
             guard let events = try? await client.busEvents(pattern: VoiceController.changedTopic) else { return }
             for await event in events {
-                let workspace = event.payload["workspace"]?.stringValue ?? event.workspace
-                self?.sessions.existing(workspace)?.voice.busEvent(event)
+                self?.sessions.all.forEach { $0.voice.busEvent(event) }
+            }
+        }
+        voiceConversationChanges?.cancel()
+        voiceConversationChanges = Task { [weak self] in
+            guard let events = try? await client.busEvents(pattern: VoiceController.conversationTopic) else { return }
+            for session in self?.sessions.all ?? [] { await session.voice.loadConversation() }
+            for await event in events {
+                self?.sessions.all.forEach { $0.voice.conversationEvent(event) }
             }
         }
         editorChanges?.cancel()

@@ -73,6 +73,8 @@ type fakeRecognizer struct {
 	sizes     map[string]int
 	hints     []string
 	final     string
+	finals    []string
+	partial   string
 	fed       int
 	cancelled []string
 }
@@ -80,6 +82,14 @@ type fakeRecognizer struct {
 func TestMain(m *testing.M) {
 	if os.Getenv(fakeASREnv) == "1" {
 		fakeASR()
+		return
+	}
+	if os.Getenv(fakeTTSEnv) == "1" {
+		fakeTTS()
+		return
+	}
+	if os.Getenv(fakeTurnEnv) == "1" {
+		fakeTurnProc()
 		return
 	}
 	if reply, ok := os.LookupEnv(fakeClaudeEnv); ok {
@@ -424,12 +434,20 @@ func (r *fakeRecognizer) Feed(id string, pcm []byte) (string, error) {
 	defer r.mu.Unlock()
 	r.fed++
 	r.sizes[id] += len(pcm)
+	if r.partial != "" {
+		return r.partial, nil
+	}
 	return strconv.Itoa(r.sizes[id]), nil
 }
 
 func (r *fakeRecognizer) Finish(context.Context, string) (string, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if len(r.finals) > 0 {
+		text := r.finals[0]
+		r.finals = r.finals[1:]
+		return text, nil
+	}
 	return r.final, nil
 }
 

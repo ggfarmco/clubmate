@@ -49,8 +49,10 @@ type model struct {
 }
 
 type settings struct {
-	Enabled bool   `json:"enabled"`
-	Model   string `json:"model"`
+	Enabled       bool   `json:"enabled"`
+	Model         string `json:"model"`
+	EndOfPhrase   string `json:"endOfPhrase,omitempty"`
+	KeepTurnAudio bool   `json:"keepTurnAudio,omitempty"`
 }
 
 type settingsResult struct {
@@ -60,14 +62,17 @@ type settingsResult struct {
 }
 
 type settingsArgs struct {
-	Enabled   *bool   `json:"enabled"`
-	Model     *string `json:"model"`
-	ScribeKey *string `json:"scribeKey"`
+	Enabled       *bool   `json:"enabled"`
+	Model         *string `json:"model"`
+	ScribeKey     *string `json:"scribeKey"`
+	EndOfPhrase   *string `json:"endOfPhrase"`
+	KeepTurnAudio *bool   `json:"keepTurnAudio"`
 }
 
 type appliedSettings struct {
-	settings
-	key string
+	enabled bool
+	model   string
+	key     string
 }
 
 type stoppable interface {
@@ -137,10 +142,22 @@ func (v *voice) setSettings(ctx context.Context, args settingsArgs, agent bool) 
 	if args.Enabled != nil {
 		s.Enabled = *args.Enabled
 	}
+	if args.EndOfPhrase != nil {
+		if *args.EndOfPhrase != endOfPhraseAuto && *args.EndOfPhrase != endOfPhraseKey {
+			return settingsResult{}, fmt.Errorf("unknown endOfPhrase %q, want auto or key", *args.EndOfPhrase)
+		}
+		s.EndOfPhrase = *args.EndOfPhrase
+	}
+	if args.KeepTurnAudio != nil {
+		s.KeepTurnAudio = *args.KeepTurnAudio
+	}
 	if err := v.h.StorageSet(ctx, settingsKey, s); err != nil {
 		return settingsResult{}, err
 	}
 	v.apply(s, key)
+	if !s.Enabled {
+		v.conversationOff()
+	}
 	logError("render settings", v.renderSettings(ctx, s, key))
 	res := result(s, key)
 	_, err = v.h.Publish(ctx, settingsTopic, res)
@@ -160,6 +177,8 @@ func (v *voice) renderSettings(ctx context.Context, s settings, key string) erro
 	_, err := v.h.Render(ctx, "", settingsSlot, sdui.VStack(
 		sdui.SettingRow("Voice input", "Hold ⌥Space or click the mic in the status bar to talk. Off stops the recognizer and frees its memory.", sdui.WithAction(sdui.Toggle("enabled", s.Enabled), "enabled")),
 		sdui.SettingRow("Model", "", sdui.WithAction(sdui.Select("model", options, s.Model), "model")),
+		sdui.SettingRow("End of phrase", "Automatic: the agent answers after a pause when the phrase sounds finished. ⌥Space only: the phrase goes only when you press ⌥Space.", sdui.WithAction(sdui.Select("endOfPhrase", []sdui.Option{{Value: endOfPhraseAuto, Label: "Automatic"}, {Value: endOfPhraseKey, Label: "⌥Space only"}}, s.EndOfPhrase), "endOfPhrase")),
+		sdui.SettingRow("Keep turn recordings", "Keeps the audio of each voice-mode turn next to the turn log, to tune the end of phrase. Nothing leaves this Mac.", sdui.WithAction(sdui.Toggle("keepTurnAudio", s.KeepTurnAudio), "keepTurnAudio")),
 		sdui.SettingRow("ElevenLabs key", "Audio and your dictionary's words are sent to ElevenLabs while Scribe is the model. A key limited to Speech to Text is enough.", sdui.WithAction(sdui.WithSecure(sdui.TextField("scribeKey", "", placeholder)), "scribeKey")),
 	))
 	return err
@@ -180,6 +199,18 @@ func (v *voice) uiEvent(ctx context.Context, _ *pluginsdk.Host, ev pluginsdk.UIE
 			return nil, fmt.Errorf("model: %w", err)
 		}
 		args.Model = &id
+	case ev.Slot == settingsSlot && ev.Action == "endOfPhrase":
+		var mode string
+		if err := json.Unmarshal(ev.Value, &mode); err != nil {
+			return nil, fmt.Errorf("endOfPhrase: %w", err)
+		}
+		args.EndOfPhrase = &mode
+	case ev.Slot == settingsSlot && ev.Action == "keepTurnAudio":
+		var on bool
+		if err := json.Unmarshal(ev.Value, &on); err != nil {
+			return nil, fmt.Errorf("keepTurnAudio: %w", err)
+		}
+		args.KeepTurnAudio = &on
 	case ev.Slot == settingsSlot && ev.Action == "scribeKey":
 		var key string
 		if err := json.Unmarshal(ev.Value, &key); err != nil {
@@ -200,6 +231,9 @@ func (v *voice) loadSettings(ctx context.Context) (settings, string, error) {
 	if _, ok := findModel(s.Model); !ok {
 		s.Model = defaultModel
 	}
+	if s.EndOfPhrase != endOfPhraseKey {
+		s.EndOfPhrase = endOfPhraseAuto
+	}
 	key, err := v.keys.load(ctx)
 	if errors.Is(err, errNoKey) {
 		err = nil
@@ -211,7 +245,7 @@ func (v *voice) loadSettings(ctx context.Context) (settings, string, error) {
 }
 
 func (v *voice) apply(s settings, key string) {
-	want := appliedSettings{settings: s, key: key}
+	want := appliedSettings{enabled: s.Enabled, model: s.Model, key: key}
 	if s.Model != scribeModelID {
 		want.key = ""
 	}

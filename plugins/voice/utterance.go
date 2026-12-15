@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"slices"
 	"strings"
@@ -103,8 +104,9 @@ type utteranceArgs struct {
 }
 
 type startResult struct {
-	Utterance string `json:"utterance"`
-	Format    string `json:"format"`
+	Utterance string `json:"utterance,omitempty"`
+	Format    string `json:"format,omitempty"`
+	Busy      bool   `json:"busy,omitempty"`
 }
 
 type audioResult struct {
@@ -130,6 +132,8 @@ type utterance struct {
 	confirm    chan bool
 	confirms   int
 	turn       stopper
+	silence    stopper
+	gate       *turnGate
 	feed       sync.Mutex
 }
 
@@ -140,7 +144,10 @@ func (v *voice) start(ctx context.Context, workspace string, args startArgs) (st
 	}
 	mode := cmp.Or(args.Mode, modeAssistant)
 	if !slices.Contains(modes, mode) {
-		return startResult{}, fmt.Errorf("unknown mode %q, want assistant or dictation", mode)
+		return startResult{}, fmt.Errorf("unknown mode %q, want assistant, dictation or conversation", mode)
+	}
+	if mode == modeConversation {
+		return v.startConversation(ctx, workspace, args, lang)
 	}
 	where := Context{Device: args.Pointer.Device, Section: args.Pointer.Section}
 	if mode == modeAssistant {
@@ -194,6 +201,9 @@ func (v *voice) audio(workspace string, args audioArgs) (audioResult, error) {
 		return audioResult{}, errUnknownUtterance
 	}
 	room := maxAudioBytes - u.audioBytes
+	if u.gate != nil {
+		room = math.MaxInt
+	}
 	v.mu.Unlock()
 	pcm, wire, err := u.decode(args, room)
 	if errors.Is(err, errWrongFormat) {
@@ -208,6 +218,9 @@ func (v *voice) audio(workspace string, args audioArgs) (audioResult, error) {
 	u.wireBytes += wire
 	u.peak = max(u.peak, peakLevel(pcm))
 	v.mu.Unlock()
+	if u.gate != nil {
+		return v.gateAudio(u, pcm)
+	}
 	partial, err := v.recognizer().Feed(u.state.Utterance, pcm)
 	if err != nil {
 		v.fail(u, err)
@@ -279,7 +292,8 @@ func (v *voice) state(workspace, uid string) (State, error) {
 	return u.state, nil
 }
 
-func (v *voice) lost(uid string) {
+func (v *voice) lost(id string) {
+	uid, _, _ := strings.Cut(id, segmentSep)
 	v.mu.Lock()
 	u := v.utterances[uid]
 	v.mu.Unlock()
@@ -289,6 +303,9 @@ func (v *voice) lost(uid string) {
 }
 
 func (v *voice) finish(ctx context.Context, u *utterance) (string, error) {
+	if u.gate != nil {
+		return v.finishTurn(ctx, u)
+	}
 	u.feed.Lock()
 	v.mu.Lock()
 	if !u.accepting() {
@@ -385,14 +402,22 @@ func (v *voice) update(u *utterance, change func(*State)) bool {
 	if ended {
 		u.ended = v.now()
 		close(u.done)
-		if u.turn != nil {
-			u.turn.Stop()
+		for _, t := range []stopper{u.turn, u.silence} {
+			if t != nil {
+				t.Stop()
+			}
 		}
 	}
 	rev := u.state.Rev
 	v.mu.Unlock()
 	if ended && u.clean != nil {
 		u.clean.Close()
+	}
+	if ended && u.gate != nil {
+		v.closeGate(u)
+	}
+	if ended && u.state.Mode == modeConversation {
+		v.convDetach(u.state.Utterance)
 	}
 	v.publish(u.workspace, u.state.Utterance, rev)
 	return true

@@ -13,14 +13,14 @@
         "title": "Start voice input",
         "hidden": true,
         "remote": true,
-        "description": "Start an utterance: args {pointer: {device: \"mac\"|\"phone\", section, selection: {session?, task?, file?, line?}}, lang?: \"ru\"|\"auto\", mode?: \"assistant\"|\"dictation\", format?: \"pcm\"|\"opus\"} (default ru, assistant, pcm). dictation goes to no session: voice.end tidies the text with Claude Haiku and the utterance ends done with it as text. Returns {utterance, format}: format is what voice.audio takes for this utterance, opus when asked for, else pcm. Phase is loading while the recognizer loads its model (audio is kept), else listening. Fails with \"voice needs uv (https://docs.astral.sh/uv/)\" when uv is not installed."
+        "description": "Start an utterance: args {pointer: {device: \"mac\"|\"phone\", section, selection: {session?, task?, file?, line?}}, lang?: \"ru\"|\"auto\", mode?: \"assistant\"|\"dictation\"|\"conversation\", format?: \"pcm\"|\"opus\"} (default ru, assistant, pcm). dictation goes to no session: voice.end tidies the text with Claude Haiku and the utterance ends done with it as text. conversation is the answer in voice mode: only while voice mode is on in this workspace (else \"voice mode is not on in this workspace\"); it cancels no other utterance and returns {busy: true} while one is open on any device; fails with \"voice mode is paused while Clubmate is not the active app\" while paused; the client streams the microphone for the whole open turn; a local turn detector keeps silence away from the recognizer, ends the turn by itself after a pause when it sounds finished (or only on voice.end when endOfPhrase is key), holds a 1.5 s undo window (sendAt in voice.conversation; speech in it goes on with the same turn), cuts a turn at 5 min, and after 2 min with no speech cancels the utterance and puts the mode asleep; voice.start wakes it. The tidied text goes to the voice mode's session. Returns {utterance, format}: format is what voice.audio takes for this utterance, opus when asked for, else pcm. Phase is loading while the recognizer loads its model (audio is kept; for conversation, while the turn detector loads, and that audio is not used), else listening. Fails with \"voice needs uv (https://docs.astral.sh/uv/)\" when uv is not installed."
       },
       {
         "id": "voice.audio",
         "title": "Send voice audio",
         "hidden": true,
         "remote": true,
-        "description": "Feed audio to an utterance: pcm (16 kHz mono PCM s16le, base64, 320 ms chunks recommended, at most 64 KiB raw per call) or, when voice.start replied format opus, opus (16 kHz mono Opus packets, each 1-1275 bytes, at most 512 packets and 64 KiB per call; a packet that does not decode ends the utterance in error). The field must match the utterance's format. Returns the partial text heard so far. After 60 s of audio (decoded PCM) the rest is dropped; the utterance still waits for voice.end. Fails with unknown utterance once it ended or was cancelled.",
+        "description": "Feed audio to an utterance: pcm (16 kHz mono PCM s16le, base64, 320 ms chunks recommended, at most 64 KiB raw per call) or, when voice.start replied format opus, opus (16 kHz mono Opus packets, each 1-1275 bytes, at most 512 packets and 64 KiB per call; a packet that does not decode ends the utterance in error). The field must match the utterance's format. Returns the partial text heard so far. After 60 s of audio (decoded PCM) the rest is dropped; the utterance still waits for voice.end. A conversation utterance has no 60 s cut: it takes audio for the whole open turn, also in the undo window. Fails with unknown utterance once it ended or was cancelled.",
         "args": {
           "properties": {
             "utterance": {"type": "string", "description": "Utterance id (vu_…)."},
@@ -41,7 +41,7 @@
         "hidden": true,
         "remote": true,
         "timeout": 60,
-        "description": "Stop listening and return the final text with the user dictionary applied; the assistant then routes it in the background (follow voice.changed and voice.state).",
+        "description": "Stop listening and return the final text with the user dictionary applied; the assistant then routes it in the background (follow voice.changed and voice.state). A conversation utterance is sent at once (end key), also from the undo window.",
         "args": {
           "properties": {
             "utterance": {"type": "string", "description": "Utterance id (vu_…)."}
@@ -171,6 +171,69 @@
         }
       },
       {
+        "id": "voice.conversation",
+        "title": "Voice mode state",
+        "hidden": true,
+        "scope": "app",
+        "description": "The voice mode (one per Mac): {session?, workspace?, title?, phase, speech?: {id, text}, utterance?, error?, chime, paused?, sendAt?, turn?, end?, rev}. phase is off, loading (the speech engine starts), waiting (the session works), speaking, listening, sending or asleep (no speech for 2 min; the microphone is closed until voice.start). sendAt (RFC 3339, ms) is set only in the 1.5 s undo window of sending; turn goes up for each new user turn; end is why the last user turn ended: key, auto or limit. utterance is the open conversation utterance; error is a line to show (the speech engine failed); chime goes up each time a turn ended that gets no speech; paused is true while Clubmate is not the active app (no speech, no microphone). Changes publish voice.conversation-changed {workspace, rev}."
+      },
+      {
+        "id": "voice.conversation-set",
+        "title": "Turn voice mode on or off",
+        "hidden": true,
+        "scope": "app",
+        "description": "Only the user: turn the voice mode on for one agent session, move it to another session, or turn it off (on: false). While it is on, each turn end of that session that waits for the user is spoken and then the microphone opens. Returns the voice.conversation state. Fails with \"only the user turns voice mode on\" for an agent caller and \"voice is off; turn it on in Settings → Voice\" while voice input is off.",
+        "args": {
+          "properties": {
+            "workspace": {"type": "string", "description": "The session's workspace."},
+            "session": {"type": "string", "description": "Agent session id (agt_…)."},
+            "on": {"type": "boolean", "description": "true turns it on for the session, false turns it off."}
+          },
+          "required": ["on"]
+        }
+      },
+      {
+        "id": "voice.conversation-active",
+        "title": "Voice mode app activity",
+        "hidden": true,
+        "scope": "app",
+        "description": "Only the user's Mac client: tell the voice mode whether Clubmate is the active app. While it is not (paused: true) nothing is spoken and no microphone opens: a speech that plays is stopped and a listening utterance is cancelled; on resume the last turn end that came, or the stopped speech, is spoken from the start, or the phase goes back to listening. Returns the voice.conversation state; an agent caller gets \"only the user turns voice mode on\".",
+        "args": {
+          "properties": {
+            "active": {"type": "boolean", "description": "Clubmate is the active app."}
+          },
+          "required": ["active"]
+        }
+      },
+      {
+        "id": "voice.speech",
+        "title": "Voice mode audio",
+        "hidden": true,
+        "scope": "app",
+        "description": "The audio of a voice mode speech: args {speech, offset}; returns {pcm (base64 s16le, 24 kHz mono, at most 64 KiB), next, done}. Waits up to 2 s for new audio. offset and next are byte offsets. Fails with \"unknown speech\".",
+        "args": {
+          "properties": {
+            "speech": {"type": "string", "description": "Speech id (vs_…)."},
+            "offset": {"type": "integer", "description": "Byte offset to read from."}
+          },
+          "required": ["speech"]
+        }
+      },
+      {
+        "id": "voice.spoken",
+        "title": "Voice mode speech played",
+        "hidden": true,
+        "scope": "app",
+        "description": "The client played the speech to its end, or the user stopped it (stopped: true). The phase goes listening (waiting when the turn does not wait for the user and it was not stopped). Any other speech id changes nothing.",
+        "args": {
+          "properties": {
+            "speech": {"type": "string", "description": "Speech id (vs_…)."},
+            "stopped": {"type": "boolean", "description": "The user stopped the speech."}
+          },
+          "required": ["speech"]
+        }
+      },
+      {
         "id": "voice.dictionary",
         "title": "Voice dictionary",
         "hidden": true,
@@ -209,11 +272,13 @@
         "hidden": true,
         "remote": true,
         "scope": "app",
-        "description": "Whether voice input is on and which recognizer model it uses: {enabled, model, models: [{id, title, detail}], scribeKey}. scribeKey is \"set\" or \"none\": whether an ElevenLabs key is stored for the cloud model scribe; the key itself is never returned. Off by default; while off no recognizer runs and voice.start fails with \"voice is off\". Changes publish voice.settings-changed with the same shape.",
+        "description": "Whether voice input is on and which recognizer model it uses: {enabled, model, endOfPhrase, keepTurnAudio?, models: [{id, title, detail}], scribeKey}. endOfPhrase is auto (the voice mode ends a phrase after a pause) or key (only ⌥Space); keepTurnAudio keeps each voice-mode turn's audio on this Mac. scribeKey is \"set\" or \"none\": whether an ElevenLabs key is stored for the cloud model scribe; the key itself is never returned. Off by default; while off no recognizer runs and voice.start fails with \"voice is off\". Changes publish voice.settings-changed with the same shape.",
         "result": {
           "properties": {
             "enabled": {"type": "boolean", "description": "Voice input is on."},
             "model": {"type": "string", "description": "Id of the chosen model."},
+            "endOfPhrase": {"type": "string", "description": "auto or key: how a phrase in voice mode ends."},
+            "keepTurnAudio": {"type": "boolean", "description": "Each voice-mode turn's audio is kept on this Mac next to the turn log."},
             "models": {
               "type": "array",
               "description": "Models to choose from.",
@@ -234,11 +299,13 @@
         "title": "Set voice settings",
         "hidden": true,
         "scope": "app",
-        "description": "Turn voice input on or off, choose its model and store the ElevenLabs key; returns the settings as stored. Turning it off stops the recognizer and frees its memory; a new model or key restarts it. The model scribe (ElevenLabs Scribe, cloud) is refused while no key is stored: \"ElevenLabs Scribe needs a key; add it in Settings → Voice\".",
+        "description": "Turn voice input on or off, choose its model, store the ElevenLabs key and set the voice mode's end of phrase and turn recordings; returns the settings as stored. Turning it off stops the recognizer and frees its memory; a new model or key restarts it. The model scribe (ElevenLabs Scribe, cloud) is refused while no key is stored: \"ElevenLabs Scribe needs a key; add it in Settings → Voice\".",
         "args": {
           "properties": {
             "enabled": {"type": "boolean", "description": "Turn voice input on or off."},
             "model": {"type": "string", "description": "Model id from voice.settings: nemotron, whisper-turbo, qwen3-asr or scribe."},
+            "endOfPhrase": {"type": "string", "description": "auto (default): voice mode ends a phrase after a pause when it sounds finished; key: only ⌥Space ends it."},
+            "keepTurnAudio": {"type": "boolean", "description": "Keep each voice-mode turn's audio as a WAV on this Mac next to the turn log (off by default)."},
             "scribeKey": {"type": "string", "agentHidden": true, "description": "Only the user: the ElevenLabs key for the model scribe, stored in the Keychain; an empty string removes it, and the model goes back to nemotron when it was scribe. An agent caller gets \"only the user sets the ElevenLabs key\"."}
           }
         }

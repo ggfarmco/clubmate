@@ -46,7 +46,7 @@ build:
 	cp plugins/voice/plugin.json bin/plugins/voice/
 	$(GO_BUILD) -o bin/plugins/awake/awake ./plugins/awake
 	cp plugins/awake/plugin.json bin/plugins/awake/
-	rsync -a --exclude '__pycache__' --exclude '.pytest_cache' --exclude 'test_*' plugins/voice/asr bin/plugins/voice/
+	rsync -a --exclude '__pycache__' --exclude '.pytest_cache' --exclude 'test_*' plugins/voice/asr plugins/voice/tts plugins/voice/turn bin/plugins/voice/
 
 run-core: build
 	bin/clubmate-core

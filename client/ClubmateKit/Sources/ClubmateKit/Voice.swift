@@ -15,9 +15,11 @@ public final class VoiceController {
     public typealias Run = @MainActor (CommandInvocation) async -> Result<JSONValue, ClubmateError>
 
     public static let changedTopic = "voice.changed"
+    public static let conversationTopic = "voice.conversation-changed"
     public static let micDeniedMessage = "Microphone access is off — System Settings → Privacy → Microphone"
     public static let tapLimit: TimeInterval = 0.6
     public static let sendGrace: TimeInterval = 1
+    public static let undoGrace: TimeInterval = 1.5
     public static let confirmArmDelay: TimeInterval = 0.6
     static let meterBars = 16
 
@@ -29,6 +31,8 @@ public final class VoiceController {
     public private(set) var holding = false
     public private(set) var target: String?
     public private(set) var levels: [Double] = Array(repeating: 0, count: VoiceController.meterBars)
+    public private(set) var conversation: VoiceConversation?
+    public let workspace: String
     private var failure: String?
     private var confirming = false
 
@@ -48,10 +52,24 @@ public final class VoiceController {
     @ObservationIgnored private var capturing = false
     @ObservationIgnored private var pressedAt: TimeInterval?
     @ObservationIgnored private var swallowRelease = false
+    @ObservationIgnored private let sink: VoiceAudioSink?
+    @ObservationIgnored private let sound: @MainActor (VoiceSound) -> Void
+    @ObservationIgnored private let appActive: @MainActor () -> Bool
+    @ObservationIgnored private var playback: VoicePlayback?
+    @ObservationIgnored private var playedSpeech: String?
+    @ObservationIgnored private var conversationLoad = 0
+    @ObservationIgnored private var mode: String?
+    @ObservationIgnored private var busy = false
+    @ObservationIgnored private var heldListening = false
+    @ObservationIgnored private var cancelledTurn = false
 
     public init(
         run: @escaping Run,
         source: VoiceAudioSource,
+        workspace: String = "",
+        sink: VoiceAudioSink? = nil,
+        sound: @escaping @MainActor (VoiceSound) -> Void = { _ in },
+        appActive: @escaping @MainActor () -> Bool = { true },
         uptime: @escaping @MainActor () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
         focusedComposer: @escaping @MainActor () -> String? = { nil },
         insert: @escaping @MainActor (String, String) -> Void = { _, _ in },
@@ -59,6 +77,10 @@ public final class VoiceController {
     ) {
         self.run = run
         self.source = source
+        self.workspace = workspace
+        self.sink = sink
+        self.sound = sound
+        self.appActive = appActive
         self.uptime = uptime
         self.focusedComposer = focusedComposer
         self.insert = insert
@@ -67,6 +89,26 @@ public final class VoiceController {
 
     public var dictating: Bool {
         target != nil
+    }
+
+    public var conversing: Bool {
+        conversation?.on == true
+    }
+
+    public var ownsConversation: Bool {
+        conversing && conversation?.workspace == workspace
+    }
+
+    public var inConversation: Bool {
+        mode == VoiceConversation.mode
+    }
+
+    var confirmPending: Bool {
+        inConversation && state?.phase == .confirm
+    }
+
+    public var composerFocused: Bool {
+        focusedComposer() != nil
     }
 
     public var title: String {
@@ -96,7 +138,20 @@ public final class VoiceController {
     }
 
     public var acceptsCancelKey: Bool {
-        state?.phase == .sending && failure == nil
+        !inConversation && state?.phase == .sending && failure == nil
+    }
+
+    public var asleep: Bool {
+        conversing && conversation?.phase == .asleep
+    }
+
+    public var conversationListening: Bool {
+        active && inConversation && (conversation?.phase == .listening || conversation?.undoWindow == true)
+    }
+
+    public func undoRemaining(at now: Date) -> Double {
+        guard conversation?.undoWindow == true, let sendDate = conversation?.sendDate else { return 0 }
+        return min(max(sendDate.timeIntervalSince(now) / Self.undoGrace, 0), 1)
     }
 
     public var closeCancels: Bool {
@@ -143,10 +198,18 @@ public final class VoiceController {
             finish()
             return
         }
+        let composer = composer ?? focusedComposer()
+        if composer == nil, ownsConversation {
+            swallowRelease = true
+            pressedAt = nil
+            holding = false
+            if !confirmPending { conversationKey() }
+            return
+        }
         swallowRelease = false
         pressedAt = time
         holding = true
-        begin(into: composer ?? focusedComposer())
+        begin(into: composer)
     }
 
     public func release(at time: TimeInterval) {
@@ -159,7 +222,7 @@ public final class VoiceController {
         finish()
     }
 
-    public func begin(into composer: String? = nil) {
+    public func begin(into composer: String? = nil, mode: String? = nil) {
         guard !active else { return }
         if acceptsCancelKey, let pending = utterance {
             enqueue { _ = await self.run(CommandInvocation(id: "voice.cancel", args: .object(["utterance": .string(pending)]))) }
@@ -177,10 +240,13 @@ public final class VoiceController {
         failed = false
         accepting = true
         active = true
-        visible = true
+        let mode = mode ?? (composer == nil ? nil : Dictation.mode)
+        self.mode = mode
+        busy = false
+        cancelledTurn = false
+        visible = mode != VoiceConversation.mode
         let pointer = pointer()
         let generation = generation
-        let mode = composer == nil ? nil : Dictation.mode
         enqueue { await self.start(pointer, mode, generation) }
     }
 
@@ -193,6 +259,7 @@ public final class VoiceController {
 
     public func finish() {
         guard active else { return }
+        if inConversation { heldListening = true }
         active = false
         let generation = generation
         enqueue {
@@ -202,6 +269,10 @@ public final class VoiceController {
     }
 
     public func cancel() {
+        if inConversation {
+            heldListening = true
+            cancelledTurn = true
+        }
         let id = utterance
         let pending = active || !(state?.phase.finished ?? true)
         generation += 1
@@ -252,6 +323,10 @@ public final class VoiceController {
     }
 
     public func busEvent(_ event: BusEvent) {
+        if event.topic == Self.changedTopic, busy, !active, ownsConversation, conversation?.phase == .listening {
+            busy = false
+            listen()
+        }
         guard event.topic == Self.changedTopic, let id = utterance, !failed,
               event.payload["utterance"]?.stringValue == id,
               Int(event.payload["rev"]?.numberValue ?? 0) > state?.rev ?? -1 else { return }
@@ -292,6 +367,14 @@ public final class VoiceController {
         let args: JSONValue = .object(fields)
         switch await run(CommandInvocation(id: "voice.start", args: args)) {
         case .success(let value):
+            if value["busy"]?.boolValue == true {
+                guard generation == self.generation else { return }
+                busy = true
+                active = false
+                accepting = false
+                await stopCapture()
+                return
+            }
             guard let id = value["utterance"]?.stringValue else { return await fail("voice.start returned no utterance") }
             utterance = id
             if generation == self.generation { await refresh(id) }
@@ -307,6 +390,11 @@ public final class VoiceController {
             if let text = value["partial"]?.stringValue, generation == self.generation { partial = text }
         case .failure(let error):
             accepting = false
+            if inConversation, error.commandText.contains("unknown utterance") {
+                active = false
+                await stopCapture()
+                return
+            }
             await refresh(id)
             if state?.phase.capturing ?? true { await fail(error.commandText) }
         }
@@ -338,7 +426,7 @@ public final class VoiceController {
             insert(target, text)
             visible = false
         }
-        if active, !next.phase.capturing {
+        if active, !next.phase.capturing, !(inConversation && next.phase == .sending) {
             active = false
             accepting = false
             await stopCapture()
@@ -346,6 +434,7 @@ public final class VoiceController {
     }
 
     private func fail(_ message: String) async {
+        if inConversation { heldListening = true }
         failed = true
         accepting = false
         active = false
@@ -357,5 +446,149 @@ public final class VoiceController {
         guard capturing else { return }
         capturing = false
         await source.stop()
+    }
+
+    public func conversationEvent(_ event: BusEvent) {
+        guard event.topic == Self.conversationTopic else { return }
+        Task { await loadConversation() }
+    }
+
+    public func loadConversation() async {
+        conversationLoad += 1
+        let load = conversationLoad
+        guard case .success(let value) = await run(CommandInvocation(id: "voice.conversation", args: .object([:]))),
+              load == conversationLoad, let next = try? value.decode(VoiceConversation.self) else { return }
+        apply(next)
+    }
+
+    public func toggleConversation(session: String?) async -> String? {
+        if conversing, session == nil || conversation?.session == session {
+            return await setConversation(session: conversation?.session, on: false)
+        }
+        guard let session else { return "Open an agent session to talk to it by voice" }
+        return await setConversation(session: session, on: true)
+    }
+
+    public func setConversation(session: String?, on: Bool) async -> String? {
+        var args: [String: JSONValue] = ["workspace": .string(workspace), "on": .bool(on)]
+        if let session { args["session"] = .string(session) }
+        conversationLoad += 1
+        let load = conversationLoad
+        switch await run(CommandInvocation(id: "voice.conversation-set", args: .object(args))) {
+        case .success(let value):
+            if load == conversationLoad, let next = try? value.decode(VoiceConversation.self) { apply(next) }
+            return nil
+        case .failure(let error):
+            return error.commandText
+        }
+    }
+
+    public func appActivity(_ active: Bool) {
+        guard ownsConversation else { return }
+        Task { await sendActivity(active) }
+    }
+
+    private func sendActivity(_ active: Bool) async {
+        conversationLoad += 1
+        let load = conversationLoad
+        guard case .success(let value) = await run(CommandInvocation(id: "voice.conversation-active", args: .object(["active": .bool(active)]))),
+              load == conversationLoad, let next = try? value.decode(VoiceConversation.self) else { return }
+        apply(next)
+    }
+
+    public func escape() -> Bool {
+        guard ownsConversation, !confirmPending, conversation?.paused != true else { return false }
+        switch conversation?.phase {
+        case .speaking:
+            stopSpeech()
+            return true
+        case .listening where active && inConversation:
+            cancel()
+            return true
+        case .sending where active && inConversation && conversation?.undoWindow == true:
+            cancel()
+            return true
+        default:
+            return false
+        }
+    }
+
+    public func stopSpeech() {
+        guard ownsConversation, conversation?.phase == .speaking, let speech = conversation?.speech?.id else { return }
+        playedSpeech = speech
+        playback?.stop()
+        playback = nil
+        Task { _ = await run(CommandInvocation(id: "voice.spoken", args: .object(["speech": .string(speech), "stopped": .bool(true)]))) }
+    }
+
+    private func conversationKey() {
+        guard conversation?.paused != true else { return }
+        switch conversation?.phase {
+        case .speaking:
+            stopSpeech()
+        case .waiting, .listening, .asleep:
+            heldListening = false
+            busy = false
+            begin(mode: VoiceConversation.mode)
+        default:
+            break
+        }
+    }
+
+    private func apply(_ next: VoiceConversation) {
+        let previous = conversation
+        conversation = next
+        let owner = next.on && next.workspace == workspace
+        if next.phase != .listening {
+            heldListening = false
+            busy = false
+        }
+        if let playback, !(owner && !next.paused && next.phase == .speaking && next.speech?.id == playback.speech) {
+            playback.stop()
+            self.playback = nil
+        }
+        guard owner else {
+            if inConversation, active { endConversationCapture() }
+            return
+        }
+        if !(previous?.on == true && previous?.workspace == workspace) {
+            let active = appActive()
+            Task { await sendActivity(active) }
+        }
+        if next.paused {
+            playedSpeech = nil
+            busy = false
+            if inConversation, active { endConversationCapture() }
+            return
+        }
+        if let previous, previous.on, next.chime > previous.chime { sound(.replyReady) }
+        if previous?.phase == .sending, next.phase == .waiting, !cancelledTurn { sound(.sent) }
+        if let previous, previous.on, previous.phase != .asleep, next.phase == .asleep { sound(.asleep) }
+        switch next.phase {
+        case .speaking:
+            guard let speech = next.speech?.id, speech != playedSpeech, let sink else { return }
+            playedSpeech = speech
+            let playback = VoicePlayback(speech: speech, run: run, sink: sink)
+            self.playback = playback
+            playback.begin()
+        case .listening:
+            listen()
+        case .sending where next.undoWindow:
+            break
+        default:
+            if inConversation, active { endConversationCapture() }
+        }
+    }
+
+    private func listen() {
+        guard !heldListening, !busy, !active, !confirmPending, conversation?.paused != true else { return }
+        begin(mode: VoiceConversation.mode)
+    }
+
+    private func endConversationCapture() {
+        active = false
+        accepting = false
+        holding = false
+        enqueue { await self.stopCapture() }
     }
 }

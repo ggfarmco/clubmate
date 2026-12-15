@@ -30,7 +30,7 @@ const (
 var (
 	errCleanRejected = errors.New("cleaned text rejected")
 
-	modes = []string{modeAssistant, modeDictation}
+	modes = []string{modeAssistant, modeDictation, modeConversation}
 
 	//go:embed dictation.md
 	dictationPrompt string
@@ -42,6 +42,7 @@ type cleaner interface {
 }
 
 type claudeCleaner struct {
+	tag   string
 	cmd   *exec.Cmd
 	stdin io.WriteCloser
 	out   io.Reader
@@ -119,7 +120,7 @@ func (c *claudeCleaner) Clean(ctx context.Context, text string) (string, error) 
 	if c.err != nil {
 		return "", c.err
 	}
-	line, err := json.Marshal(streamUserMessage{Type: "user", Message: streamMessage{Role: "user", Content: "<dictation>" + text + "</dictation>"}})
+	line, err := json.Marshal(streamUserMessage{Type: "user", Message: streamMessage{Role: "user", Content: "<" + cmp.Or(c.tag, "dictation") + ">" + text + "</" + cmp.Or(c.tag, "dictation") + ">"}})
 	if err != nil {
 		return "", err
 	}

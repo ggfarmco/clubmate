@@ -104,10 +104,24 @@ func TestScribeUtteranceEndToEndAndANewKeyRestartsIt(t *testing.T) {
 	assert.Equal(t, "sk_other", <-keys)
 }
 
-func TestScribeKeyAndModelSurviveAPluginRestart(t *testing.T) {
+func TestEndOfPhraseChangeKeepsTheRecognizer(t *testing.T) {
+	v, _, _ := newTestVoice(t)
+	setKey(t, v, testKey)
+	pickScribe(t, v)
+	before := v.rec
+
+	_, err := v.setSettings(t.Context(), settingsArgs{EndOfPhrase: new(endOfPhraseKey), KeepTurnAudio: new(true)}, false)
+
+	require.NoError(t, err)
+	assert.Same(t, before, v.rec)
+}
+
+func TestVoiceSettingsSurviveAPluginRestart(t *testing.T) {
 	v, h, _ := newTestVoice(t)
 	setKey(t, v, testKey)
 	pickScribe(t, v)
+	_, err := v.setSettings(t.Context(), settingsArgs{EndOfPhrase: new(endOfPhraseKey), KeepTurnAudio: new(true)}, false)
+	require.NoError(t, err)
 
 	again, _, _ := newTestVoice(t)
 	again.h, again.keys = h, v.keys
@@ -116,6 +130,8 @@ func TestScribeKeyAndModelSurviveAPluginRestart(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, scribeModelID, res.Model)
 	assert.Equal(t, keySet, res.ScribeKey)
+	assert.Equal(t, endOfPhraseKey, res.EndOfPhrase)
+	assert.True(t, res.KeepTurnAudio)
 }
 
 func TestKeytermsHoldDictionaryTargetsAndFixedHintsOnly(t *testing.T) {

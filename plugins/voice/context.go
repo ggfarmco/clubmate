@@ -130,6 +130,7 @@ type transcriptEntry struct {
 		Message string          `json:"message"`
 		Fields  []QuestionField `json:"fields"`
 	} `json:"elicitation"`
+	Text       string          `json:"text"`
 	Response   json.RawMessage `json:"response"`
 	Completed  bool            `json:"completed"`
 	AnsweredAt *time.Time      `json:"answeredAt"`

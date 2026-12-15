@@ -24,6 +24,10 @@ final class SessionRegistry {
         sessions[workspaceID]
     }
 
+    var all: [WorkspaceSession] {
+        Array(sessions.values)
+    }
+
     var stores: [WorkspaceUIStore] {
         sessions.values.compactMap(\.store)
     }
@@ -56,5 +60,6 @@ final class SessionRegistry {
         guard let store = session.adopt(client, settings, launchCache) else { return }
         store.takeOverBrowser = takeOverBrowser
         supervisor.attach(store)
+        Task { await session.voice.loadConversation() }
     }
 }

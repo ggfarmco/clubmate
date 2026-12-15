@@ -20,28 +20,70 @@ struct VoiceButton: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
-        Button {} label: {
-            Image(systemName: voice.active ? "mic.fill" : "mic")
-                .font(theme.uiSmall)
-                .foregroundStyle(voice.active ? theme.accentInk : theme.muted)
-                .frame(width: 16, height: 16)
-                .background {
-                    if voice.active {
-                        Circle()
-                            .stroke(theme.accent, lineWidth: 1.5)
-                            .opacity(0.3 + 0.7 * voice.level)
-                            .scaleEffect(1 + 0.3 * voice.level)
-                            .animation(.easeOut(duration: 0.2), value: voice.level)
+        HStack(spacing: theme.spacing.s) {
+            Button {} label: {
+                HStack(spacing: theme.spacing.s) {
+                    icon
+                    if voice.conversing {
+                        Text(modeTitle)
+                            .font(theme.uiSmall)
+                            .foregroundStyle(voice.asleep ? theme.muted : theme.accentInk)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                            .frame(maxWidth: 160, alignment: .leading)
                     }
                 }
                 .contentShape(Rectangle())
+            }
+            .buttonStyle(VoicePressStyle(
+                press: { voice.press(at: ProcessInfo.processInfo.systemUptime) },
+                release: { voice.release(at: ProcessInfo.processInfo.systemUptime) }
+            ))
+            .help(help)
+            .accessibilityLabel(voice.active ? (voice.dictating ? "Stop dictating" : "Stop listening") : voice.asleep ? "Voice mode asleep: \(modeTitle)" : voice.conversing ? "Voice mode: \(modeTitle)" : "Talk to Clubmate")
+            if voice.conversing {
+                Button {
+                    Task { _ = await voice.setConversation(session: nil, on: false) }
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(theme.uiSmall)
+                        .foregroundStyle(theme.muted)
+                        .frame(width: 14, height: 14)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("Turn voice mode off (⌥⇧Space)")
+                .accessibilityLabel("Turn voice mode off")
+                .testNode("statusbar.voice-mode-off", role: "button", label: "Turn voice mode off")
+            }
         }
-        .buttonStyle(VoicePressStyle(
-            press: { voice.press(at: ProcessInfo.processInfo.systemUptime) },
-            release: { voice.release(at: ProcessInfo.processInfo.systemUptime) }
-        ))
-        .help(voice.active ? (voice.dictating ? "Stop dictating (⌥Space)" : "Stop listening (⌥Space)") : "Talk to Clubmate: click, or hold ⌥Space; in a message field it dictates")
-        .accessibilityLabel(voice.active ? (voice.dictating ? "Stop dictating" : "Stop listening") : "Talk to Clubmate")
+    }
+
+    private var modeTitle: String {
+        voice.conversation?.title.flatMap { $0.isEmpty ? nil : $0 } ?? "Voice mode"
+    }
+
+    private var help: String {
+        if voice.active { return voice.dictating ? "Stop dictating (⌥Space)" : "Stop listening (⌥Space)" }
+        if voice.asleep { return "Voice mode for \(modeTitle) is asleep: the mic closed after 2 min with no speech. Click or ⌥Space to wake it; × or ⌥⇧Space turns it off" }
+        if voice.conversing { return "Voice mode is on for \(modeTitle): click or ⌥Space to skip the speech, open the mic or send; × or ⌥⇧Space turns it off" }
+        return "Talk to Clubmate: click, or hold ⌥Space; in a message field it dictates; ⌥⇧Space turns voice mode on for the agent session in view"
+    }
+
+    private var icon: some View {
+        Image(systemName: voice.active ? "mic.fill" : voice.asleep ? "waveform.slash" : voice.conversing ? "waveform" : "mic")
+            .font(theme.uiSmall)
+            .foregroundStyle(voice.active || (voice.conversing && !voice.asleep) ? theme.accentInk : theme.muted)
+            .frame(width: 16, height: 16)
+            .background {
+                if voice.active {
+                    Circle()
+                        .stroke(theme.accent, lineWidth: 1.5)
+                        .opacity(0.3 + 0.7 * voice.level)
+                        .scaleEffect(1 + 0.3 * voice.level)
+                        .animation(.easeOut(duration: 0.2), value: voice.level)
+                }
+            }
     }
 }
 
@@ -60,13 +102,23 @@ struct VoicePressStyle: ButtonStyle {
 @MainActor
 final class VoiceHotkeys {
     static let spaceKeyCode: UInt16 = 49
+    static let escapeKeyCode: UInt16 = 53
 
     private let target: @MainActor () -> VoiceController?
+    private let conversation: @MainActor () -> VoiceController?
+    private let toggle: @MainActor () -> Bool
     private var monitor: Any?
     private var held: VoiceController?
+    private var toggleHeld = false
 
-    init(target: @escaping @MainActor () -> VoiceController?) {
+    init(
+        target: @escaping @MainActor () -> VoiceController?,
+        conversation: @escaping @MainActor () -> VoiceController? = { nil },
+        toggle: @escaping @MainActor () -> Bool = { false }
+    ) {
         self.target = target
+        self.conversation = conversation
+        self.toggle = toggle
     }
 
     func install() {
@@ -78,17 +130,30 @@ final class VoiceHotkeys {
     }
 
     func handle(_ event: NSEvent) -> Bool {
+        let modifiers = event.modifierFlags.intersection([.command, .control, .option, .shift])
+        if event.keyCode == Self.escapeKeyCode {
+            guard event.type == .keyDown, modifiers.isEmpty, let voice = conversation() else { return false }
+            return voice.escape()
+        }
         guard event.keyCode == Self.spaceKeyCode else { return false }
         if event.type == .keyUp {
+            if toggleHeld {
+                toggleHeld = false
+                return true
+            }
             guard let voice = held else { return false }
             held = nil
             voice.release(at: event.timestamp)
             return true
         }
-        if held != nil { return true }
-        guard event.type == .keyDown, !event.isARepeat,
-              event.modifierFlags.intersection([.command, .control, .option, .shift]) == .option,
-              let voice = target() else { return false }
+        if held != nil || toggleHeld { return true }
+        guard event.type == .keyDown, !event.isARepeat else { return false }
+        if modifiers == [.option, .shift] {
+            guard toggle() else { return false }
+            toggleHeld = true
+            return true
+        }
+        guard modifiers == .option, let voice = target() else { return false }
         held = voice
         voice.press(at: event.timestamp)
         return true

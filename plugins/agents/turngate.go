@@ -649,6 +649,7 @@ func (a *app) finishTurn(s *session) {
 	prior := s.rec.Held
 	held, stale := s.finishLocked(plan)
 	ended := s.turnLocked()
+	ended.Stopped = cancelled
 	s.mu.Unlock()
 	if stale {
 		a.finishTurn(s)
