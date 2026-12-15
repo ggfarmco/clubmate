@@ -22,6 +22,7 @@ type fakeSpeaker struct {
 	failed    error
 	texts     []string
 	cancelled []string
+	size      int
 }
 
 func (s *fakeSpeaker) warm() error {
@@ -49,7 +50,7 @@ func (s *fakeSpeaker) Speak(_, text string) *speechBuf {
 	s.texts = append(s.texts, text)
 	s.mu.Unlock()
 	b := newSpeechBuf()
-	b.add(make([]byte, 480))
+	b.add(make([]byte, max(s.size, 480)))
 	b.finish(nil)
 	return b
 }
@@ -97,6 +98,7 @@ func (f *convFixture) attach(t *testing.T, v *voice) *voice {
 	v.trn = f.trn
 	v.turnLogDir = f.logDir
 	v.summarizer = func() cleaner { return &fakeCleaner{text: "Готово."} }
+	v.progressor = func() cleaner { return &fakeCleaner{text: "Понял, сейчас посмотрю."} }
 	v.conversationInit(t.Context())
 	return v
 }
@@ -292,5 +294,5 @@ func TestPendingPermissionGoesThroughTheAssistant(t *testing.T) {
 
 	testutil.Eventually(t, func() bool { return len(f.prompts(t)) == 1 }, 5*time.Second)
 	assert.Equal(t, voiceSession, f.prompts(t)[0].Session)
-	assert.Equal(t, convWaiting, f.phase())
+	assert.Equal(t, convListening, f.phase())
 }

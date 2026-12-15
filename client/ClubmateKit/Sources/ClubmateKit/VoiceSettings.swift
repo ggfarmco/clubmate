@@ -24,6 +24,7 @@ public final class VoiceSettingsModel {
 
     public private(set) var enabled: Bool?
     public private(set) var model: String?
+    public private(set) var sounds = true
     public private(set) var models: [VoiceModelOption] = []
     public private(set) var error: String?
 
@@ -69,6 +70,7 @@ public final class VoiceSettingsModel {
         }
         self.enabled = enabled
         model = fields["model"]?.stringValue
+        sounds = fields["sounds"]?.boolValue ?? true
         models = (fields["models"]?.arrayValue ?? []).compactMap { item in
             guard let item = item.objectValue, let id = item["id"]?.stringValue else { return nil }
             return VoiceModelOption(id: id, title: item["title"]?.stringValue ?? id, detail: item["detail"]?.stringValue ?? "")

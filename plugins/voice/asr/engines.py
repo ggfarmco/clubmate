@@ -1,3 +1,5 @@
+import os
+
 DEPS = {
     "transcribe": ["transcribe-cpp==0.4.1", "huggingface-hub==2.4.0"],
 }
@@ -27,6 +29,17 @@ class Engine:
         raise NotImplementedError
 
 
+def scripted():
+    path = os.environ.get("CLUBMATE_VOICE_FAKE_TEXT_FILE")
+    if not path:
+        return ""
+    try:
+        with open(path, encoding="utf-8") as f:
+            return f.read().strip()
+    except OSError:
+        return ""
+
+
 class FakeEngine(Engine):
     def __init__(self):
         self.sizes = {}
@@ -36,10 +49,11 @@ class FakeEngine(Engine):
 
     def feed(self, id, pcm):
         self.sizes[id] += len(pcm)
-        return str(self.sizes[id])
+        return scripted() or str(self.sizes[id])
 
     def finish(self, id):
-        return f"fake {self.sizes.pop(id)}"
+        size = self.sizes.pop(id)
+        return scripted() or f"fake {size}"
 
     def cancel(self, id):
         self.sizes.pop(id, None)

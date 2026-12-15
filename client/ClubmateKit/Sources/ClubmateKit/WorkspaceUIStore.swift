@@ -552,7 +552,10 @@ public final class WorkspaceUIStore {
         chatSlot != nil && (columnFits ? !isChatHidden(front) : sheetOpen)
     }
 
+    public var voiceColumnShown = false
+
     public var columnSlot: String? {
+        if voiceColumnShown { return nil }
         if asideShown { return AgentsSection.asideSlot }
         return chatShown ? chatSlot : nil
     }

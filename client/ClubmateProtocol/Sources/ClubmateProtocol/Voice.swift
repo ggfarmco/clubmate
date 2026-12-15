@@ -162,8 +162,24 @@ public struct VoiceConversation: Decodable, Sendable, Equatable {
     public let sendAt: String?
     public let turn: Int
     public let end: End?
+    public let mic: Bool?
+    public let hold: Bool
+    public let working: Bool
+    public let barge: Bool
+    public let sent: Int
+    public let asleepWhy: String?
+    public let confirm: String?
+    public let input: String
+    public let route: String?
+    public let firstRun: Bool
 
     public var on: Bool { phase != .off }
+
+    public var listens: Bool { mic ?? (phase == .listening) }
+
+    public var keepsMic: Bool { mic ?? (phase == .listening || undoWindow) }
+
+    public var confirmsCancel: Bool { confirm == "cancel" }
 
     public var undoWindow: Bool { phase == .sending && sendAt != nil }
 
@@ -175,6 +191,7 @@ public struct VoiceConversation: Decodable, Sendable, Equatable {
 
     enum CodingKeys: String, CodingKey {
         case session, workspace, title, phase, speech, utterance, error, chime, rev, paused, sendAt, turn, end
+        case mic, hold, working, barge, sent, asleepWhy, confirm, input, route, firstRun
     }
 
     public init(from decoder: any Decoder) throws {
@@ -192,6 +209,16 @@ public struct VoiceConversation: Decodable, Sendable, Equatable {
         sendAt = try container.decodeIfPresent(String.self, forKey: .sendAt)
         turn = try container.decodeIfPresent(Int.self, forKey: .turn) ?? 0
         end = try container.decodeIfPresent(End.self, forKey: .end)
+        mic = try container.decodeIfPresent(Bool.self, forKey: .mic)
+        hold = try container.decodeIfPresent(Bool.self, forKey: .hold) ?? false
+        working = try container.decodeIfPresent(Bool.self, forKey: .working) ?? false
+        barge = try container.decodeIfPresent(Bool.self, forKey: .barge) ?? false
+        sent = try container.decodeIfPresent(Int.self, forKey: .sent) ?? 0
+        asleepWhy = try container.decodeIfPresent(String.self, forKey: .asleepWhy)
+        confirm = try container.decodeIfPresent(String.self, forKey: .confirm)
+        input = try container.decodeIfPresent(String.self, forKey: .input).flatMap { $0.isEmpty ? nil : $0 } ?? "mac"
+        route = try container.decodeIfPresent(String.self, forKey: .route)
+        firstRun = try container.decodeIfPresent(Bool.self, forKey: .firstRun) ?? false
     }
 }
 

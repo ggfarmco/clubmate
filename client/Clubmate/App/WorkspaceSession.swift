@@ -40,6 +40,7 @@ final class WorkspaceSession {
     let launchRecord: LaunchRecord?
     private(set) var launchSection: String?
     @ObservationIgnored private let lookup: @MainActor () -> Workspace?
+    @ObservationIgnored private let voiceSounds: @MainActor () -> Bool
     @ObservationIgnored private(set) lazy var worktrees = WorktreeModel(
         run: storeRun,
         confirm: { message, detail in await Confirmation.ask(message, detail: detail, action: "Remove", destructive: true) },
@@ -51,7 +52,9 @@ final class WorkspaceSession {
         source: VoiceCapture(),
         workspace: workspaceID,
         sink: VoicePlayer(),
+        devices: VoiceDeviceWatcher(),
         sound: VoiceSounds.play,
+        soundsOn: { [weak self] in self?.voiceSounds() ?? true },
         appActive: { NSApplication.shared.isActive },
         focusedComposer: { [weak self] in self?.store?.drafts.focused },
         insert: { [weak self] composer, text in self?.store?.drafts.dictate(composer, text) },
@@ -60,8 +63,9 @@ final class WorkspaceSession {
 
     static let revealCommand = "agents.reveal"
 
-    init(workspaceID: String, launchRecord: LaunchRecord? = nil, workspace: @escaping @MainActor () -> Workspace?) {
+    init(workspaceID: String, launchRecord: LaunchRecord? = nil, voiceSounds: @escaping @MainActor () -> Bool = { true }, workspace: @escaping @MainActor () -> Workspace?) {
         self.workspaceID = workspaceID
+        self.voiceSounds = voiceSounds
         self.launchRecord = launchRecord
         lookup = workspace
     }

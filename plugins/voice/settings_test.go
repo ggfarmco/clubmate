@@ -143,3 +143,14 @@ func TestKeytermsHoldDictionaryTargetsAndFixedHintsOnly(t *testing.T) {
 	assert.Contains(t, terms, "Clubmate")
 	assert.NotContains(t, terms, "")
 }
+
+func TestSettingsThatDoNotDecodeRenderTheDefaults(t *testing.T) {
+	v, h, _ := newTestVoice(t)
+	h.storage[settingsKey] = json.RawMessage(`"broken"`)
+
+	s, key, err := v.loadSettings(t.Context())
+
+	require.Error(t, err)
+	assert.Equal(t, settings{}.withDefaults(), s)
+	assert.NotPanics(t, func() { _ = v.renderSettings(t.Context(), s, key) })
+}

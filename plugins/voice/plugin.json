@@ -175,7 +175,7 @@
         "title": "Voice mode state",
         "hidden": true,
         "scope": "app",
-        "description": "The voice mode (one per Mac): {session?, workspace?, title?, phase, speech?: {id, text}, utterance?, error?, chime, paused?, sendAt?, turn?, end?, rev}. phase is off, loading (the speech engine starts), waiting (the session works), speaking, listening, sending or asleep (no speech for 2 min; the microphone is closed until voice.start). sendAt (RFC 3339, ms) is set only in the 1.5 s undo window of sending; turn goes up for each new user turn; end is why the last user turn ended: key, auto or limit. utterance is the open conversation utterance; error is a line to show (the speech engine failed); chime goes up each time a turn ended that gets no speech; paused is true while Clubmate is not the active app (no speech, no microphone). Changes publish voice.conversation-changed {workspace, rev}."
+        "description": "The voice mode (one per Mac): {session?, workspace?, title?, phase, speech?: {id, text}, utterance?, error?, chime, paused?, sendAt?, turn?, end?, mic, hold?, working?, barge?, sent?, asleepWhy?, confirm?, input?, route?, firstRun?, rev}. phase is off, loading (the speech engine starts), waiting (the session works), speaking, listening, sending or asleep (2 min with no speech while the agent waits for the user, or another app records from the microphone; the microphone is closed until voice.start). mic is true when the client streams the microphone into a conversation utterance (it is open the whole time the mode is on, also while the agent works; while the agent speaks only when barge is true); hold is true while a speech is paused by a possible interruption (the client pauses with a 40 ms fade and resumes when it goes false); working is true while the agent runs a turn; barge is true when voice barge-in is on (headphones, or the headphones' microphone picked in Settings); sent goes up each time a prompt went out; asleepWhy is silence or call; confirm is cancel while the voice mode waits for a spoken yes to stop the agent; input is mac or headphones (which microphone the client records from); route is headphones, speaker or empty (the output route the client reported); firstRun is true while the mode runs after the first turn-on on this Mac (the Mac shows the open-microphone card once). sendAt (RFC 3339, ms) is set only in the 1.5 s undo window of sending; turn goes up for each new user turn; end is why the last user turn ended: key, auto or limit. utterance is the open conversation utterance; error is a line to show (the speech engine failed); chime goes up each time a turn ended that gets no speech; paused is true while Clubmate is not the active app (no speech, no microphone). Changes publish voice.conversation-changed {workspace, rev}."
       },
       {
         "id": "voice.conversation-set",
@@ -224,13 +224,41 @@
         "title": "Voice mode speech played",
         "hidden": true,
         "scope": "app",
-        "description": "The client played the speech to its end, or the user stopped it (stopped: true). The phase goes listening (waiting when the turn does not wait for the user and it was not stopped). Any other speech id changes nothing.",
+        "description": "The client played the speech to its end, or the user stopped it (stopped: true). The phase goes listening (waiting when the agent still works and it was not stopped). positionMs is the playout position of the speech; the plugin keeps it to tell the agent which sentences the user heard after an interruption. held: true only reports the position of a speech paused by hold and changes no phase. Any other speech id changes nothing.",
         "args": {
           "properties": {
             "speech": {"type": "string", "description": "Speech id (vs_…)."},
-            "stopped": {"type": "boolean", "description": "The user stopped the speech."}
+            "stopped": {"type": "boolean", "description": "The user stopped the speech."},
+            "positionMs": {"type": "integer", "description": "Playout position of the speech in milliseconds."},
+            "held": {"type": "boolean", "description": "Only report the position of a paused speech."}
           },
           "required": ["speech"]
+        }
+      },
+      {
+        "id": "voice.conversation-route",
+        "title": "Voice mode output route",
+        "hidden": true,
+        "scope": "app",
+        "description": "Only the user's Mac client: tell the voice mode whether the default output device is headphones (wired or Bluetooth). With headphones, or with the headphones' microphone picked in Settings, the user can interrupt the agent's speech by voice (barge: true); with speakers the microphone stays closed while the agent speaks. Returns the voice.conversation state; an agent caller gets \"only the user turns voice mode on\".",
+        "args": {
+          "properties": {
+            "headphones": {"type": "boolean", "description": "The default output is headphones."}
+          },
+          "required": ["headphones"]
+        }
+      },
+      {
+        "id": "voice.conversation-mic",
+        "title": "Voice mode microphone in use",
+        "hidden": true,
+        "scope": "app",
+        "description": "Only the user's Mac client: tell the voice mode that another app records from the microphone (busy: true). The mode goes to phase asleep (asleepWhy call) and its speech and utterance are stopped; ⌥Space or the status-bar mic wakes it. busy: false changes nothing. Returns the voice.conversation state; an agent caller gets \"only the user turns voice mode on\".",
+        "args": {
+          "properties": {
+            "busy": {"type": "boolean", "description": "Another app records from the microphone."}
+          },
+          "required": ["busy"]
         }
       },
       {
@@ -272,13 +300,16 @@
         "hidden": true,
         "remote": true,
         "scope": "app",
-        "description": "Whether voice input is on and which recognizer model it uses: {enabled, model, endOfPhrase, keepTurnAudio?, models: [{id, title, detail}], scribeKey}. endOfPhrase is auto (the voice mode ends a phrase after a pause) or key (only ⌥Space); keepTurnAudio keeps each voice-mode turn's audio on this Mac. scribeKey is \"set\" or \"none\": whether an ElevenLabs key is stored for the cloud model scribe; the key itself is never returned. Off by default; while off no recognizer runs and voice.start fails with \"voice is off\". Changes publish voice.settings-changed with the same shape.",
+        "description": "Whether voice input is on and which recognizer model it uses: {enabled, model, endOfPhrase, keepTurnAudio?, workSpeech, micWithHeadphones, sounds, models: [{id, title, detail}], scribeKey}. sounds (default true) turns the voice mode sounds on or off. workSpeech is says (the voice mode speaks what the agent is about to do while it works) or sounds (sounds only); micWithHeadphones is mac (the Mac's microphone, Bluetooth headphones keep full sound quality) or headphones. endOfPhrase is auto (the voice mode ends a phrase after a pause) or key (only ⌥Space); keepTurnAudio keeps each voice-mode turn's audio on this Mac. scribeKey is \"set\" or \"none\": whether an ElevenLabs key is stored for the cloud model scribe; the key itself is never returned. Off by default; while off no recognizer runs and voice.start fails with \"voice is off\". Changes publish voice.settings-changed with the same shape.",
         "result": {
           "properties": {
             "enabled": {"type": "boolean", "description": "Voice input is on."},
             "model": {"type": "string", "description": "Id of the chosen model."},
             "endOfPhrase": {"type": "string", "description": "auto or key: how a phrase in voice mode ends."},
             "keepTurnAudio": {"type": "boolean", "description": "Each voice-mode turn's audio is kept on this Mac next to the turn log."},
+            "workSpeech": {"type": "string", "description": "says or sounds: whether the voice mode speaks progress while the agent works."},
+            "micWithHeadphones": {"type": "string", "description": "mac or headphones: which microphone the voice mode uses with headphones."},
+            "sounds": {"type": "boolean", "description": "The voice mode's soft sounds are on."},
             "models": {
               "type": "array",
               "description": "Models to choose from.",
@@ -306,6 +337,9 @@
             "model": {"type": "string", "description": "Model id from voice.settings: nemotron, whisper-turbo, qwen3-asr or scribe."},
             "endOfPhrase": {"type": "string", "description": "auto (default): voice mode ends a phrase after a pause when it sounds finished; key: only ⌥Space ends it."},
             "keepTurnAudio": {"type": "boolean", "description": "Keep each voice-mode turn's audio as a WAV on this Mac next to the turn log (off by default)."},
+            "workSpeech": {"type": "string", "description": "says (default): the voice mode speaks what the agent is about to do while it works; sounds: sounds only."},
+            "micWithHeadphones": {"type": "string", "description": "mac (default): the Mac's microphone, Bluetooth headphones keep full sound quality; headphones: the headphones' microphone, which also turns on voice barge-in with speakers."},
+            "sounds": {"type": "boolean", "description": "Turn the voice mode's sounds on (default) or off."},
             "scribeKey": {"type": "string", "agentHidden": true, "description": "Only the user: the ElevenLabs key for the model scribe, stored in the Keychain; an empty string removes it, and the model goes back to nemotron when it was scribe. An agent caller gets \"only the user sets the ElevenLabs key\"."}
           }
         }

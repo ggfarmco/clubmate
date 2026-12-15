@@ -589,6 +589,13 @@ func (a *app) addSession(rec record, loaded bool, ready *setup) *session {
 	}
 	s.ran = func(c endedCall) { a.judgeCall(s, c) }
 	s.slotted = func(c slotCall) { a.slotCallEnded(rec.ID, c) }
+	s.onProgress = func(p agentsapi.Progress) {
+		ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+		defer cancel()
+		if _, err := a.host.Publish(ctx, agentsapi.TopicProgress, p); err != nil {
+			fmt.Fprintln(os.Stderr, "agents: publish progress:", err)
+		}
+	}
 	s.queueEdit = func(c editedCall) { a.warnEdit(s, c) }
 	s.toolsFree = func() { a.sendAfterTool(s) }
 	s.steerCut = func(c steerCut) { a.tellSteerCut(s, c) }

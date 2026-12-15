@@ -638,6 +638,36 @@ func TestAgentTitleIgnoresSenderTitle(t *testing.T) {
 	assert.Equal(t, "hi", f.waitStatus(t, workspace, out.Session, "done").Title)
 }
 
+func TestProgressEventCarriesTextBeforeEachToolCall(t *testing.T) {
+	t.Parallel()
+	repo := newRepo(t)
+	chunk := func(text string) map[string]any {
+		return map[string]any{"update": map[string]any{"sessionUpdate": "agent_message_chunk", "content": map[string]any{"type": "text", "text": text}}}
+	}
+	call := func(id, kind string) map[string]any {
+		return map[string]any{"update": map[string]any{"sessionUpdate": "tool_call", "toolCallId": id, "title": "Read secret/path.go", "kind": kind, "status": "in_progress"}}
+	}
+	f := start(t, map[string]any{"prompt": []map[string]any{chunk("Let me look"), call("p1", "read"), call("p2", "search"), chunk("Done")}})
+	workspace := f.workspace(t, repo)
+	session := f.newSession(t, workspace)
+	require.NoError(t, f.run(t, workspace, "agents.prompt", map[string]any{"session": session, "text": "hi"}, nil))
+	var got []agentsapi.Progress
+	testutil.WaitEvents(t, f.h.Bus, agentsapi.TopicProgress, func(events []bus.Event) bool {
+		got = got[:0]
+		for _, e := range events {
+			var p agentsapi.Progress
+			require.NoError(t, json.Unmarshal(e.Payload, &p))
+			got = append(got, p)
+		}
+		return len(got) >= 2
+	})
+	slices.SortFunc(got, func(a, b agentsapi.Progress) int { return strings.Compare(a.Tool, b.Tool) })
+	assert.Equal(t, []agentsapi.Progress{
+		{Workspace: workspace, Session: session, Turn: 1, Tool: "read", Text: "Let me look"},
+		{Workspace: workspace, Session: session, Turn: 1, Tool: "search"},
+	}, got)
+}
+
 func TestPromptStreamsAndLogs(t *testing.T) {
 	t.Parallel()
 	repo := newRepo(t)

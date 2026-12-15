@@ -4,14 +4,31 @@ import Foundation
 public protocol VoiceAudioSink: AnyObject {
     func start(rate: Int)
     func play(_ pcm: Data)
+    var positionMs: Int { get }
     func finish(onEnd: @escaping @MainActor () -> Void)
+    func hold()
+    func resume()
     func stop()
+}
+
+public enum VoiceInput: String, Sendable {
+    case mac
+    case headphones
+}
+
+@MainActor
+public protocol VoiceDevices: AnyObject {
+    func headphones() -> Bool
+    func micBusy() -> Bool
+    func watch(onChange: @escaping @MainActor () -> Void)
+    func unwatch()
 }
 
 public enum VoiceSound: Sendable, Equatable {
     case sent
     case replyReady
     case asleep
+    case error
 }
 
 @MainActor
@@ -23,6 +40,7 @@ final class VoicePlayback {
     private let sink: VoiceAudioSink
     private var task: Task<Void, Never>?
     private var cancelled = false
+    private(set) var held = false
 
     init(speech: String, run: @escaping Run, sink: VoiceAudioSink) {
         self.speech = speech
@@ -33,6 +51,20 @@ final class VoicePlayback {
     func begin() {
         sink.start(rate: VoiceSpeechAudio.sampleRate)
         task = Task { await pull() }
+    }
+
+    var positionMs: Int { sink.positionMs }
+
+    func hold() {
+        guard !cancelled, !held else { return }
+        held = true
+        sink.hold()
+    }
+
+    func resume() {
+        guard !cancelled, held else { return }
+        held = false
+        sink.resume()
     }
 
     func stop() {
@@ -49,8 +81,9 @@ final class VoicePlayback {
             let result = await run(CommandInvocation(id: "voice.speech", args: args))
             guard !cancelled else { return }
             guard case .success(let value) = result else {
+                let position = sink.positionMs
                 sink.stop()
-                await spoken()
+                await spoken(position)
                 return
             }
             if let pcm = value["pcm"]?.stringValue.flatMap({ Data(base64Encoded: $0) }), !pcm.isEmpty { sink.play(pcm) }
@@ -62,13 +95,14 @@ final class VoicePlayback {
         guard !cancelled else { return }
         sink.finish { [weak self] in
             guard let self, !self.cancelled else { return }
-            Task { await self.spoken() }
+            let position = self.sink.positionMs
+            Task { await self.spoken(position) }
         }
     }
 
-    private func spoken() async {
+    private func spoken(_ position: Int) async {
         guard !cancelled else { return }
         cancelled = true
-        _ = await run(CommandInvocation(id: "voice.spoken", args: .object(["speech": .string(speech)])))
+        _ = await run(CommandInvocation(id: "voice.spoken", args: .object(["speech": .string(speech), "positionMs": .number(Double(position))])))
     }
 }

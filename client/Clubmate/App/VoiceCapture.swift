@@ -25,6 +25,7 @@ final class VoiceCapture: VoiceAudioSource {
     private var streamer: Task<Void, Never>?
     private var onChunk: (@MainActor (Data) -> Void)?
     private var configChange: NSObjectProtocol?
+    private var input: VoiceInput = .headphones
 
     private var file: String? {
         ProcessInfo.processInfo.environment["CLUBMATE_VOICE_FILE"].flatMap { $0.isEmpty ? nil : $0 }
@@ -41,6 +42,10 @@ final class VoiceCapture: VoiceAudioSource {
         case .notDetermined: return await AVCaptureDevice.requestAccess(for: .audio)
         default: return false
         }
+    }
+
+    func select(_ input: VoiceInput) {
+        self.input = input
     }
 
     func start(onChunk: @escaping @MainActor (Data) -> Void, onEnd: @escaping @MainActor () -> Void) throws {
@@ -61,6 +66,9 @@ final class VoiceCapture: VoiceAudioSource {
         }
         let engine = AVAudioEngine()
         let input = engine.inputNode
+        if self.input == .mac, var device = VoiceRoute.builtInInput(), let unit = input.audioUnit {
+            AudioUnitSetProperty(unit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0, &device, UInt32(MemoryLayout<AudioObjectID>.size))
+        }
         let format = input.outputFormat(forBus: 0)
         guard format.sampleRate > 0, format.channelCount > 0, let converter = PCMConverter(from: format, chunk: Self.chunkBytes) else { throw Failure.noInput }
         input.installTap(onBus: 0, bufferSize: 4096, format: format, block: Self.tap(converter, onChunk))

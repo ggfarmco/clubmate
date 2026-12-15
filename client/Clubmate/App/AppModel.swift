@@ -37,7 +37,7 @@ final class AppModel {
     @ObservationIgnored private var presence: [String: WorkspacePresence] = [:]
     @ObservationIgnored private var publishedTheme: (client: ObjectIdentifier, event: ThemeEvent)?
 
-    @ObservationIgnored private(set) lazy var sessions: SessionRegistry = SessionRegistry(supervisor: supervisor, settings: settings, launchCache: launchCache, takeOverBrowser: { [weak self] owner in self?.takeOverBrowser(owner) ?? false }) { [weak self] id in
+    @ObservationIgnored private(set) lazy var sessions: SessionRegistry = SessionRegistry(supervisor: supervisor, settings: settings, launchCache: launchCache, takeOverBrowser: { [weak self] owner in self?.takeOverBrowser(owner) ?? false }, voiceSounds: { [weak self] in self?.voiceSettings.sounds ?? true }) { [weak self] id in
         self?.workspace(id)
     }
 
@@ -480,7 +480,7 @@ final class AppModel {
         voiceConversationChanges?.cancel()
         voiceConversationChanges = Task { [weak self] in
             guard let events = try? await client.busEvents(pattern: VoiceController.conversationTopic) else { return }
-            for session in self?.sessions.all ?? [] { await session.voice.loadConversation() }
+            for session in self?.sessions.all ?? [] { await session.voice.loadConversation(connect: true) }
             for await event in events {
                 self?.sessions.all.forEach { $0.voice.conversationEvent(event) }
             }

@@ -1,5 +1,6 @@
 import base64
 import json
+import os
 import pathlib
 import subprocess
 import sys
@@ -11,9 +12,10 @@ SERVER = pathlib.Path(__file__).with_name("server.py")
 
 
 @pytest.fixture
-def server():
+def server(tmp_path):
     proc = subprocess.Popen(
         [sys.executable, str(SERVER), "--engine", "fake"],
+        env={**os.environ, "CLUBMATE_VOICE_FAKE_TEXT_FILE": str(tmp_path / "text")},
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         text=True,
@@ -76,3 +78,13 @@ def test_audio_for_unknown_id_is_error(server):
     send(server, op="start", id="a", lang="ru", hint="")
     send(server, op="audio", id="a", pcm=pcm(10))
     assert read(server) == {"ev": "partial", "id": "a", "text": "10"}
+
+
+def test_scripted_text_replaces_the_fake_words(server, tmp_path):
+    read(server)
+    (tmp_path / "text").write_text("останови агента\n", encoding="utf-8")
+    send(server, op="start", id="a", lang="ru", hint="")
+    send(server, op="audio", id="a", pcm=pcm(320))
+    assert read(server)["text"] == "останови агента"
+    send(server, op="end", id="a")
+    assert read(server)["text"] == "останови агента"
