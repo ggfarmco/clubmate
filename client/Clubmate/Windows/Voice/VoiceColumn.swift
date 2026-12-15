@@ -12,7 +12,7 @@ struct VoiceColumn: View {
     @Environment(\.theme) private var theme
 
     private var title: String {
-        conversation.title.flatMap { $0.isEmpty ? nil : $0 } ?? "агент"
+        conversation.title.flatMap { $0.isEmpty ? nil : $0 } ?? "agent"
     }
 
     var body: some View {
@@ -39,7 +39,7 @@ struct VoiceColumn: View {
 
     private var header: some View {
         HStack(spacing: theme.spacing.m) {
-            Text("Голос")
+            Text("Voice")
                 .foregroundStyle(theme.muted)
                 .fixedSize()
             Text("·")
@@ -61,7 +61,7 @@ struct VoiceColumn: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .help("Выключить голос (⌥⇧Space)")
+            .help("Turn voice off (⌥⇧Space)")
             .accessibilityLabel("Turn voice mode off")
         }
         .font(theme.uiSmall)
@@ -112,7 +112,7 @@ private struct VoiceLog: View {
             }
         case .claude:
             VStack(alignment: .leading, spacing: theme.spacing.xs) {
-                Text("Claude · вслух")
+                Text("Claude · spoken")
                     .font(theme.uiSmall)
                     .foregroundStyle(theme.muted)
                 Text(entry.text)
@@ -167,25 +167,25 @@ private struct VoiceStage: View {
     @ViewBuilder
     private func live(_ face: VoiceFace) -> some View {
         if conversation.confirmsCancel {
-            line("Остановить агента? Скажите «да» / yes", ink: theme.text2)
+            line("Stop the agent? Say «да» / yes", ink: theme.text2)
         } else {
             switch face {
-            case .off: line("Голос выключен", ink: theme.muted)
-            case .loading: line("Запускаю модели речи", ink: theme.muted)
-            case .asleep: line(conversation.asleepWhy == "call" ? "Другое приложение слушает · микрофон закрыт" : "2 мин без речи · микрофон закрыт", ink: theme.muted)
-            case .listening: line("Говорите", ink: theme.text2)
+            case .off: line("Voice is off", ink: theme.muted)
+            case .loading: line("Starting the speech models", ink: theme.muted)
+            case .asleep: line(conversation.asleepWhy == "call" ? "Another app is listening · microphone closed" : "2 min without speech · microphone closed", ink: theme.muted)
+            case .listening: line("Speak", ink: theme.text2)
             case .hearing:
-                line("Слышу вас", ink: theme.text2)
+                line("Hearing you", ink: theme.text2)
                 line(voice.partial.isEmpty ? voice.heard : voice.partial, ink: theme.foreground, lines: 4)
             case .undo: UndoLine(voice: voice)
             case .sending:
-                line("Отправляю в сессию", ink: theme.text2)
+                line("Sending to the session", ink: theme.text2)
                 if !voice.heard.isEmpty { line(voice.heard, ink: theme.foreground, lines: 3) }
-            case .working: line(voice.log.last { $0.side == .claude }?.text ?? "Агент работает", ink: theme.text2, lines: 3)
-            case .speaking: line(conversation.barge ? "Перебейте голосом" : "Читаю вслух", ink: theme.text2)
-            case .interrupted: line("Речь на паузе · решаю", ink: theme.text2)
-            case .paused: line("Clubmate не активен · микрофон закрыт", ink: theme.muted)
-            case .error: line(conversation.error ?? voice.failure ?? "Что-то пошло не так", ink: theme.dangerInk, lines: 3)
+            case .working: line(voice.log.last { $0.side == .claude }?.text ?? "The agent is working", ink: theme.text2, lines: 3)
+            case .speaking: line(conversation.barge ? "Interrupt by voice" : "Reading aloud", ink: theme.text2)
+            case .interrupted: line("Speech paused · deciding", ink: theme.text2)
+            case .paused: line("Clubmate is not active · microphone closed", ink: theme.muted)
+            case .error: line(conversation.error ?? voice.failure ?? "Something went wrong", ink: theme.dangerInk, lines: 3)
             }
         }
     }
@@ -230,16 +230,16 @@ private struct VoiceStage: View {
     }
 
     static func keys(_ face: VoiceFace, confirming: Bool, barge: Bool = true) -> [KeyHint] {
-        if confirming { return [KeyHint(key: nil, text: "«да» остановит, молчание отменит")] }
+        if confirming { return [KeyHint(key: nil, text: "«да» / yes stops it, silence cancels")] }
         switch face {
-        case .asleep: return [KeyHint(key: "⌥Space", text: "разбудить"), KeyHint(key: nil, text: "или микрофон в строке состояния")]
-        case .listening: return [KeyHint(key: "⌥⇧Space", text: "выключить голос")]
-        case .hearing: return [KeyHint(key: "⌥Space", text: "отправить сразу"), KeyHint(key: "Esc", text: "сбросить")]
-        case .undo: return [KeyHint(key: "⌥Space", text: "сразу"), KeyHint(key: "Esc", text: "убрать"), KeyHint(key: nil, text: "говорите — допишу")]
-        case .working: return [KeyHint(key: nil, text: "Говорите — добавлю к задаче"), KeyHint(key: nil, text: "«стоп»"), KeyHint(key: nil, text: "«останови агента»")]
-        case .speaking: return barge ? [KeyHint(key: "⌥Space", text: "стоп")] : [KeyHint(key: "⌥Space", text: "перебить"), KeyHint(key: nil, text: "голосом — в наушниках")]
-        case .paused: return [KeyHint(key: nil, text: "Вернитесь в Clubmate — продолжу")]
-        case .interrupted: return [KeyHint(key: nil, text: "Кашель или «ага» — продолжу")]
+        case .asleep: return [KeyHint(key: "⌥Space", text: "wake"), KeyHint(key: nil, text: "or the microphone in the status bar")]
+        case .listening: return [KeyHint(key: "⌥⇧Space", text: "turn voice off")]
+        case .hearing: return [KeyHint(key: "⌥Space", text: "send now"), KeyHint(key: "Esc", text: "drop")]
+        case .undo: return [KeyHint(key: "⌥Space", text: "send now"), KeyHint(key: "Esc", text: "drop"), KeyHint(key: nil, text: "keep talking to add")]
+        case .working: return [KeyHint(key: nil, text: "Speak to add"), KeyHint(key: nil, text: "«стоп» / stop"), KeyHint(key: nil, text: "«отмена» / cancel")]
+        case .speaking: return barge ? [KeyHint(key: "⌥Space", text: "stop")] : [KeyHint(key: "⌥Space", text: "interrupt"), KeyHint(key: nil, text: "by voice with headphones")]
+        case .paused: return [KeyHint(key: nil, text: "Come back to Clubmate to continue")]
+        case .interrupted: return [KeyHint(key: nil, text: "A cough or «ага»: speech continues")]
         case .off, .loading, .sending, .error: return []
         }
     }
@@ -254,7 +254,7 @@ private struct UndoLine: View {
         VStack(alignment: .leading, spacing: theme.spacing.xs) {
             TimelineView(.animation(minimumInterval: 0.1)) { context in
                 let left = voice.undoRemaining(at: context.date) * VoiceController.undoGrace
-                Text("Отправлю через \(String(format: "%.1f", left).replacingOccurrences(of: ".", with: ",")) с")
+                Text("Sending in \(String(format: "%.1f", left)) s")
                     .font(theme.ui)
                     .foregroundStyle(theme.text2)
                     .monospacedDigit()
@@ -311,7 +311,7 @@ private struct NeedLine: View {
     var body: some View {
         Button(action: open) {
             HStack(spacing: theme.spacing.m) {
-                Text("Ждёт вас")
+                Text("Needs you")
                     .font(theme.uiSmall)
                     .foregroundStyle(theme.warningInk)
                     .fixedSize()
@@ -336,7 +336,7 @@ private struct NeedLine: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help("Открыть в основной панели; голос остаётся здесь")
+        .help("Open in the main pane; voice stays here")
     }
 }
 
@@ -353,7 +353,7 @@ private struct FirstRunCard: View {
                 .foregroundStyle(theme.foreground)
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: theme.spacing.m) {
-                CardButton(label: "Понятно", tone: .primary, action: dismiss)
+                CardButton(label: "Got it", tone: .primary, action: dismiss)
                 CardButton(label: "Settings → Voice", tone: .ghost, action: openSettings)
             }
         }

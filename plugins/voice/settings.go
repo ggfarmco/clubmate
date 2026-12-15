@@ -21,7 +21,7 @@ const (
 	maxKeytermBytes = 50
 	scribeModelID   = "scribe"
 	engineScribe    = "scribe"
-	micNote         = "Микрофон открыт, пока голос не спит, но с Mac уходит только речь."
+	micNote         = "The microphone is open while voice is awake, but only speech leaves the Mac."
 	keySet          = "set"
 	keyNone         = "none"
 )
