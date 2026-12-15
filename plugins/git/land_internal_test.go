@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"clubmate/internal/testutil"
 	"clubmate/plugins/internal/gitrepo"
 )
 
@@ -61,6 +62,29 @@ func hookedPlan(t *testing.T, name, script string) (*landPlan, string) {
 	require.NoError(t, err)
 	p.tree = tree
 	return p, repo
+}
+
+func TestLandCheckRunsAgainAfterATimeout(t *testing.T) {
+	repo := branchRepo(t)
+	marker := filepath.Join(t.TempDir(), "ran")
+	require.NoError(t, os.Mkdir(filepath.Join(repo, ".clubmate"), 0o755))
+	script := "m='" + marker + "'\n[ -f \"$m\" ] || { : > \"$m\"; sleep 60; }\n"
+	require.NoError(t, os.WriteFile(filepath.Join(repo, landCheckScript), []byte(script), 0o600))
+	gitT(t, repo, "add", ".clubmate")
+	gitT(t, repo, "commit", "-qm", "check")
+	p := &landPlan{target: gitrepo.Worktree{Path: repo}, into: "main", source: "feat", old: gitT(t, repo, "rev-parse", "main"), head: gitT(t, repo, "rev-parse", "feat")}
+	tree, err := mergeTree(t.Context(), repo, p.old, p.head, p.into)
+	require.NoError(t, err)
+	p.tree = tree
+	prev := landCheckTimeout
+	landCheckTimeout = testutil.Timeout(time.Second)
+	t.Cleanup(func() { landCheckTimeout = prev })
+	a := &app{}
+
+	err = a.checkLandTree(t.Context(), p)
+
+	require.ErrorContains(t, err, "timed out after")
+	require.NoError(t, a.checkLandTree(t.Context(), p))
 }
 
 func TestLandRetriesWithoutTheSummaryWhenTheCommitMsgHookRefuses(t *testing.T) {
