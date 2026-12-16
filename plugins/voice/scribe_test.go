@@ -81,7 +81,7 @@ func TestScribeStreamsPartialsAndFinal(t *testing.T) {
 		}
 		c.send("committed_transcript", "Открой pull request.")
 	})
-	r := newScribeRecognizer(u, "k1", func() []string { return []string{"worktree", "PR"} })
+	r := newScribeRecognizer(u, "scribe_v2_realtime", "k1", func() []string { return []string{"worktree", "PR"} })
 
 	require.NoError(t, r.Start("u1", "ru", "hint from context"))
 	_, err := r.Feed("u1", []byte{1, 2, 3, 4})
@@ -115,7 +115,7 @@ func TestScribeJoinsAutoCommits(t *testing.T) {
 		}
 		c.send("committed_transcript", "вторая часть")
 	})
-	r := newScribeRecognizer(u, "k", nil)
+	r := newScribeRecognizer(u, "scribe_v2_realtime", "k", nil)
 	require.NoError(t, r.Start("u1", "auto", ""))
 	var partial string
 	var err error
@@ -137,7 +137,7 @@ func TestScribeAutoLangSendsNoLanguage(t *testing.T) {
 		seen <- q
 		c.read()
 	})
-	r := newScribeRecognizer(u, "k", nil)
+	r := newScribeRecognizer(u, "scribe_v2_realtime", "k", nil)
 	require.NoError(t, r.Start("u1", "auto", ""))
 	q := <-seen
 	r.Cancel("u1")
@@ -156,7 +156,7 @@ func TestScribeMapsAuthAndQuotaErrors(t *testing.T) {
 			_ = c.conn.Write(context.Background(), websocket.MessageText, raw)
 			_, _, _ = c.conn.Read(context.Background())
 		})
-		r := newScribeRecognizer(u, "k", nil)
+		r := newScribeRecognizer(u, "scribe_v2_realtime", "k", nil)
 		require.NoError(t, r.Start("u1", "ru", ""))
 
 		_, err := r.Finish(t.Context(), "u1")
@@ -170,7 +170,7 @@ func TestScribeFinishFailsWhenTheServerGoesAway(t *testing.T) {
 		c.read()
 		_ = c.conn.CloseNow()
 	})
-	r := newScribeRecognizer(u, "k", nil)
+	r := newScribeRecognizer(u, "scribe_v2_realtime", "k", nil)
 	require.NoError(t, r.Start("u1", "ru", ""))
 	_, err := r.Feed("u1", []byte{1, 2})
 	require.NoError(t, err)
@@ -181,7 +181,7 @@ func TestScribeFinishFailsWhenTheServerGoesAway(t *testing.T) {
 }
 
 func TestScribeStartFailsWhenNothingListens(t *testing.T) {
-	r := newScribeRecognizer("ws://127.0.0.1:1", "k", nil)
+	r := newScribeRecognizer("ws://127.0.0.1:1", "scribe_v2_realtime", "k", nil)
 
 	err := r.Start("u1", "ru", "")
 

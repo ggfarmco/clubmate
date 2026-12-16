@@ -126,6 +126,25 @@ func TestScribeUtteranceEndToEndAndANewKeyRestartsIt(t *testing.T) {
 	assert.Equal(t, "sk_other", <-keys)
 }
 
+func TestScribeIsV3LiveAndScribeV2IsV2Realtime(t *testing.T) {
+	models := make(chan string, 2)
+	v, _, _ := newTestVoice(t)
+	v.scribeURL = scribeServer(t, func(q url.Values, _ string, _ scribeConn) {
+		models <- q.Get("model_id")
+	})
+	setKey(t, v, testKey)
+	pickScribe(t, v)
+	start(t, v)
+	assert.Equal(t, "scribe_v3_live", <-models)
+
+	id := scribeV2ModelID
+	_, err := v.setSettings(t.Context(), settingsArgs{Model: &id}, false)
+	require.NoError(t, err)
+	start(t, v)
+
+	assert.Equal(t, "scribe_v2_realtime", <-models)
+}
+
 func TestEndOfPhraseChangeKeepsTheRecognizer(t *testing.T) {
 	v, _, _ := newTestVoice(t)
 	setKey(t, v, testKey)
