@@ -197,12 +197,18 @@ func (s *scribeStream) read(ctx context.Context) {
 	for {
 		_, raw, err := s.conn.Read(ctx)
 		if err != nil {
+			if ctx.Err() == nil {
+				logf("scribe read: %v", err)
+			}
 			s.fail(unreachable(err))
 			return
 		}
 		var m scribeMessage
 		if json.Unmarshal(raw, &m) != nil {
 			continue
+		}
+		if !scribeQuiet[m.Type] {
+			logf("scribe %s: %s", m.Type, cmp.Or(m.Error, m.Message))
 		}
 		switch {
 		case m.Type == "partial_transcript":
@@ -218,6 +224,9 @@ func (s *scribeStream) read(ctx context.Context) {
 		case m.Type == "quota_exceeded":
 			s.fail(errScribeQuota)
 			return
+		case m.Type == "commit_throttled":
+			s.fail(fmt.Errorf("ElevenLabs throttled the commit (too many commits in a short time): %s", m.Error))
+			return
 		case m.Type == "insufficient_audio_activity":
 			s.update(func() { s.committed = append(s.committed, "") })
 		case m.Type == "error" || strings.HasSuffix(m.Type, "_error") || scribeFatal[m.Type]:
@@ -226,6 +235,8 @@ func (s *scribeStream) read(ctx context.Context) {
 		}
 	}
 }
+
+var scribeQuiet = map[string]bool{"session_started": true, "partial_transcript": true, "committed_transcript": true}
 
 var scribeFatal = map[string]bool{"rate_limited": true, "queue_overflow": true, "resource_exhausted": true, "session_time_limit_exceeded": true, "invalid_request": true, "chunk_size_exceeded": true, "unaccepted_terms": true}
 
