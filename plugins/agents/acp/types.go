@@ -15,6 +15,7 @@ const (
 	MethodSessionFork       = "session/fork"
 	MethodSessionPrompt     = "session/prompt"
 	MethodSessionCancel     = "session/cancel"
+	MethodSessionRewind     = "session/rewind"
 	MethodSessionClose      = "session/close"
 	MethodSessionDelete     = "session/delete"
 	MethodSessionSetMode    = "session/set_mode"
@@ -40,6 +41,8 @@ const (
 	UpdateCompactionChunk   = "compaction_summary_chunk"
 	UpdateSubagent          = "subagent_update"
 	UpdateSessionMessage    = "session_message"
+	UpdateCursor            = "cursor_update"
+	UpdateSessionRewound    = "session_rewound"
 
 	SubagentRunning        = "running"
 	SubagentRequiresAction = "requires_action"
@@ -128,6 +131,8 @@ type ClientSessionCapabilities struct {
 	Notices       *Capability                `json:"notices,omitempty"`
 	Compaction    *Capability                `json:"compaction,omitempty"`
 	ConfigOptions *ConfigOptionsCapabilities `json:"configOptions,omitempty"`
+	Cursors       *Capability                `json:"cursors,omitempty"`
+	Rewind        *Capability                `json:"rewind,omitempty"`
 }
 
 type ConfigOptionsCapabilities struct {
@@ -420,6 +425,24 @@ type UpdateHeader struct {
 type ContentChunk struct {
 	Content   ContentBlock `json:"content"`
 	MessageID string       `json:"messageId,omitempty"`
+}
+
+type CursorUpdate struct {
+	CursorID     string              `json:"cursorId"`
+	Capabilities *CursorCapabilities `json:"capabilities"`
+}
+
+type CursorCapabilities struct {
+	Rewind *Capability `json:"rewind,omitempty"`
+}
+
+type SessionRewound struct {
+	CursorID string `json:"cursorId"`
+}
+
+type RewindRequest struct {
+	SessionID string `json:"sessionId"`
+	CursorID  string `json:"cursorId"`
 }
 
 type SubagentUpdate struct {

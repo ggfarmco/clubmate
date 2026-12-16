@@ -578,6 +578,9 @@ func buildEntryNode(sc screen, en *entry, sha string) (sdui.Node, bool) {
 		if en.Gate != nil {
 			n.Props["gate"] = gateMessageProp(*en.Gate)
 		}
+		if en.cursor != "" {
+			n.Props["rewind"] = en.Turn
+		}
 		sentAt(n, en)
 		n.ID = sid + "/msg/" + en.Kind + "/" + en.ID
 		return n, true

@@ -57,6 +57,7 @@ type transcriptState struct {
 	turn       int
 	nextID     int
 	stamp      int64
+	rewoundAt  int64
 	applying   bool
 	edited     bool
 	prompted   bool
@@ -205,6 +206,8 @@ type entry struct {
 	Summary   *toolSummary `json:"toolSummary,omitempty"`
 	ToolGroup string       `json:"toolGroup,omitempty"`
 
+	Rewind bool `json:"rewind,omitempty"`
+
 	asked    *cardAsk
 	node     *nodeCache
 	sub      *subagent
@@ -216,6 +219,7 @@ type entry struct {
 	numbers  []int
 	taskIDs  []int
 	group    string
+	cursor   string
 }
 
 type voicePrompt struct {
@@ -341,7 +345,7 @@ func (s *session) viewSince(fromTurn int, since *cursor, always func(*entry) boo
 	v.Session.DocIndex, v.Session.Prompts, v.Session.PromptArms, v.Session.Routed = nil, nil, nil, false
 	v.Session.PermAskedAt = nil
 	high := s.log.high()
-	if since != nil && since.seq > high {
+	if since != nil && (since.seq > high || since.seq < s.rewoundAt) {
 		since = nil
 	}
 	marked := s.markedLocked()
@@ -388,6 +392,7 @@ func (s *session) viewSince(fromTurn int, since *cursor, always func(*entry) boo
 		c.Text = cmp.Or(en.marked, en.Text)
 		c.Items = withNumbers(en.Items, en.numbers)
 		c.ToolGroup = en.group
+		c.Rewind = en.cursor != ""
 		if en.sub != nil {
 			c.HeldCalls = heldInside(en.sub)
 		}
@@ -989,6 +994,10 @@ func (s *session) applyUpdate(turn int, payload json.RawMessage) {
 		s.applyUsage(payload)
 	case acp.UpdateCompaction, acp.UpdateCompactionChunk:
 		s.applyCompaction(head.SessionUpdate, turn, payload)
+	case acp.UpdateCursor:
+		s.applyCursor(turn, payload)
+	case acp.UpdateSessionRewound:
+		s.applyRewound(payload)
 	}
 }
 
