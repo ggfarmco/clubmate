@@ -217,6 +217,30 @@ func TestReturnToTheAppKeepsTheWorkingPhase(t *testing.T) {
 	assert.Equal(t, convWaiting, f.phase())
 }
 
+func TestMicrophoneOpensAgainAfterAReturnToTheApp(t *testing.T) {
+	for name, leave := range map[string]func(f *convFixture){
+		"agent works":  func(f *convFixture) { f.works(t, 1, "") },
+		"agent speaks": func(f *convFixture) { f.turn(t, 1, statusDone) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newConv(t, nil)
+			f.route(t, true)
+			f.on(t)
+			leave(f)
+			f.listen(t)
+
+			_, err := f.v.setActive(activeArgs{Active: false}, false)
+			require.NoError(t, err)
+			_, err = f.v.setActive(activeArgs{Active: true}, false)
+			require.NoError(t, err)
+
+			res, err := f.v.start(t.Context(), testWorkspace, startArgs{Mode: modeConversation})
+			require.NoError(t, err)
+			assert.False(t, res.Busy)
+		})
+	}
+}
+
 func TestModelDownloadShowsItsProgressUntilReady(t *testing.T) {
 	f := newConv(t, nil)
 	f.sp.loading = &loadProgress{Got: 1, Total: 4, Left: 30}

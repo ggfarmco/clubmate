@@ -208,6 +208,7 @@ func (v *voice) bargeStep(u *utterance, frames int) {
 	confirm := b.speechDur >= need || wordCount(partial) >= bargeConfirmWords || stop
 	c.mu.Unlock()
 	if onset {
+		logf("voice heard over speech %s route=%s echo=%t", b.speech, st.Route, st.Echo)
 		v.convUpdate(func(st *ConversationState) bool {
 			if st.Speech == nil || st.Speech.ID != b.speech || st.Hold {
 				return false
@@ -255,6 +256,7 @@ func (v *voice) bargeConfirm(b *bargeState) {
 		}
 	}
 	c.mu.Unlock()
+	logf("speech %s interrupted by voice", sp.id)
 	v.voiceSpeaker().Cancel(sp.id)
 	v.convUpdate(func(st *ConversationState) bool {
 		if st.Speech == nil || st.Speech.ID != sp.id {
@@ -275,7 +277,9 @@ func (v *voice) bargeResume(id string) {
 	}
 	c.barge = nil
 	uid := c.state.Utterance
+	heard := b.speechDur
 	c.mu.Unlock()
+	logf("speech %s goes on: only %d ms of voice", id, heard.Milliseconds())
 	v.dropSegments(uid)
 	v.convUpdate(func(st *ConversationState) bool {
 		if st.Speech == nil || st.Speech.ID != id || !st.Hold {

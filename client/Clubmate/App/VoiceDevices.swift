@@ -106,7 +106,7 @@ final class VoiceDeviceWatcher: VoiceDevices {
 
     func microphones() -> [VoiceMicrophone] {
         let standard = AVCaptureDevice.default(for: .audio)?.uniqueID
-        return AVCaptureDevice.DiscoverySession(deviceTypes: [.microphone], mediaType: .audio, position: .unspecified).devices.map { device in
+        return AVCaptureDevice.DiscoverySession(deviceTypes: [.microphone], mediaType: .audio, position: .unspecified).devices.filter { !$0.uniqueID.hasPrefix("CADefaultDeviceAggregate") }.map { device in
             let transport = UInt32(bitPattern: device.transportType)
             let headset = transport == kAudioDeviceTransportTypeBluetooth || transport == kAudioDeviceTransportTypeBluetoothLE
             return VoiceMicrophone(id: device.uniqueID, name: device.localizedName, headset: headset, isDefault: device.uniqueID == standard)

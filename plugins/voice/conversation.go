@@ -816,13 +816,18 @@ func (v *voice) setActive(args activeArgs, agent bool) (ConversationState, error
 		}
 		return v.conversation(), nil
 	}
-	sp, uid, ws := c.current(), "", c.rec.Workspace
+	sp, uid, ws := c.current(), c.state.Utterance, c.rec.Workspace
 	stopSpeech := c.state.Phase == convSpeaking && sp != nil
 	if stopSpeech {
 		c.pending = &pendingSpeech{text: sp.text, mic: sp.mic}
 	}
-	if c.state.Phase == convListening {
-		c.listen, uid = true, c.state.Utterance
+	c.listen = c.state.Phase == convListening
+	if c.state.Phase == convSending {
+		uid = ""
+	}
+	if uid != "" && c.barge != nil {
+		stopTimer(c.barge.timer)
+		c.barge = nil
 	}
 	c.mu.Unlock()
 	if stopSpeech {
@@ -831,7 +836,10 @@ func (v *voice) setActive(args activeArgs, agent bool) (ConversationState, error
 	v.convUpdate(func(st *ConversationState) bool {
 		st.Paused = true
 		if st.Phase == convSpeaking || st.Phase == convListening {
-			st.Phase, st.Speech, st.Utterance = convWaiting, nil, ""
+			st.Phase, st.Speech = convWaiting, nil
+		}
+		if st.Phase != convSending {
+			st.Utterance = ""
 		}
 		return true
 	})
