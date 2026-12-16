@@ -237,7 +237,7 @@ func (v *voice) conversationOff() {
 		return
 	}
 	sp, uid, ws, sum, psum := c.current(), c.state.Utterance, c.rec.Workspace, c.sum, c.psum
-	c.rec, c.sum, c.psum = conversation{}, nil, nil
+	c.rec, c.sum, c.psum, c.positions = conversation{}, nil, nil, nil
 	c.state = ConversationState{Phase: convOff, Chime: c.state.Chime, Paused: c.state.Paused, Rev: c.state.Rev, Route: c.state.Route, Input: c.state.Input}
 	c.state.derive()
 	c.pending, c.listen = nil, false
@@ -347,7 +347,7 @@ func (v *voice) onTurn(ctx context.Context, t agentsapi.Turn) {
 	if t.Turn == rec.LastTurn && rec.LastKey == key {
 		return
 	}
-	used := text != "" && t.Status == statusDone && sum != nil
+	used := t.Status == statusDone && t.Finished && !t.Stopped && sum != nil
 	c.mu.Lock()
 	if c.rec.Session != rec.Session || c.rec.Workspace != rec.Workspace {
 		c.mu.Unlock()
@@ -743,16 +743,6 @@ func (v *voice) convError(uid string, err error) {
 		return true
 	})
 	v.convDetach(uid)
-}
-
-func (v *voice) convSending(uid string) {
-	v.convUpdate(func(st *ConversationState) bool {
-		if st.Utterance != uid {
-			return false
-		}
-		st.Phase = convSending
-		return true
-	})
 }
 
 func (v *voice) convUpdate(change func(*ConversationState) bool) bool {

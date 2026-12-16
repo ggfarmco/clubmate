@@ -563,7 +563,7 @@ func (g *turnGate) text() string {
 }
 
 func (v *voice) logTurn(u *utterance, d turnDecision, undone bool, text string) {
-	v.writeTurnLog(u, turnLogLine{turnDecision: d, Undone: undone, Text: text})
+	v.writeTurnLog(turnLogLine{turnDecision: d, Undone: undone, Text: text})
 }
 
 func (v *voice) logTurnAudio(u *utterance, d turnDecision, text string, audio []byte) {
@@ -576,10 +576,10 @@ func (v *voice) logTurnAudio(u *utterance, d turnDecision, text string, audio []
 			line.Audio = name
 		}
 	}
-	v.writeTurnLog(u, line)
+	v.writeTurnLog(line)
 }
 
-func (v *voice) writeTurnLog(_ *utterance, line turnLogLine) {
+func (v *voice) writeTurnLog(line turnLogLine) {
 	dir := v.turnDir()
 	if dir == "" {
 		return

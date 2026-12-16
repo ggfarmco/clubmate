@@ -51,6 +51,28 @@ func TestScribeKeyIsNeverReturnedOrRendered(t *testing.T) {
 	assert.NotContains(t, string(seen), testKey)
 }
 
+func TestRefusedSettingsLeaveTheKeyAlone(t *testing.T) {
+	v, _, _ := newTestVoice(t)
+	setKey(t, v, testKey)
+	empty, bogus := "", "bogus"
+
+	_, err := v.setSettings(t.Context(), settingsArgs{ScribeKey: &empty, Model: &bogus}, false)
+
+	require.Error(t, err)
+	stored, err := v.keys.load(t.Context())
+	require.NoError(t, err)
+	assert.Equal(t, testKey, stored)
+}
+
+func TestScribeURLOverrideWorksOnlyInTestMode(t *testing.T) {
+	t.Setenv(scribeURLEnv, "ws://127.0.0.1:1/x")
+	t.Setenv(testModeEnv, "")
+	assert.Equal(t, scribeURL, scribeEndpoint())
+
+	t.Setenv(testModeEnv, "1")
+	assert.Equal(t, "ws://127.0.0.1:1/x", scribeEndpoint())
+}
+
 func TestAgentCannotSetTheScribeKey(t *testing.T) {
 	v, _, _ := newTestVoice(t)
 	key := testKey

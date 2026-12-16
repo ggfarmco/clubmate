@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -16,11 +17,13 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"clubmate/internal/testutil"
+	"clubmate/plugins/internal/agentsapi"
 )
 
 const (
-	turnChunk   = 320 * time.Millisecond
-	fakeTurnEnv = "VOICE_FAKE_TURN"
+	turnChunk         = 320 * time.Millisecond
+	fakeTurnEnv       = "VOICE_FAKE_TURN"
+	fakeTurnSilentEnv = "VOICE_FAKE_TURN_SILENT"
 )
 
 type fakeTurn struct {
@@ -254,6 +257,49 @@ func TestTurnEngineAnswersEachChunk(t *testing.T) {
 	assert.InDelta(t, 0.75, prob, 1e-9)
 }
 
+func TestReleaseAnswersACallInFlight(t *testing.T) {
+	e := newProcTurn(func() (*exec.Cmd, error) {
+		cmd := exec.Command(os.Args[0])
+		cmd.Env = append(os.Environ(), fakeTurnEnv+"=1", fakeTurnSilentEnv+"=1")
+		return cmd, nil
+	})
+	t.Cleanup(e.stop)
+	require.NoError(t, e.warm())
+	testutil.Eventually(t, e.Ready, 10*time.Second)
+	errs := make(chan error, 1)
+	go func() {
+		_, err := e.Turn("vu_1")
+		errs <- err
+	}()
+	testutil.Eventually(t, func() bool {
+		e.mu.Lock()
+		defer e.mu.Unlock()
+		return len(e.pending) == 1
+	}, 5*time.Second)
+
+	e.release()
+
+	assert.ErrorIs(t, <-errs, errTurnStopped)
+}
+
+func TestSummarizerIsReplacedAfterATurnWithNoSpeakableText(t *testing.T) {
+	f := newConv(t, nil)
+	calls := 0
+	f.v.summarizer = func() cleaner {
+		calls++
+		if calls == 1 {
+			return &fakeCleaner{err: errors.New("closed pipe")}
+		}
+		return &fakeCleaner{text: "Готово."}
+	}
+	f.on(t)
+
+	f.v.onTurn(t.Context(), agentsapi.Turn{Workspace: testWorkspace, Session: turnSessionID, Turn: 1, Status: statusDone, Finished: true})
+	f.turn(t, 2, statusDone)
+
+	assert.Equal(t, []string{"Готово."}, f.sp.spoken())
+}
+
 func fakeTurnProc() {
 	out := json.NewEncoder(os.Stdout)
 	_ = out.Encode(map[string]any{"ev": "ready", "engine": "fake"})
@@ -270,6 +316,9 @@ func fakeTurnProc() {
 			flags, _ := f.Voice(req.ID, req.PCM)
 			_ = out.Encode(turnReply{Ev: "vad", ID: req.ID, Seq: req.Seq, Speech: flags})
 		case "turn":
+			if os.Getenv(fakeTurnSilentEnv) == "1" {
+				continue
+			}
 			_ = out.Encode(turnReply{Ev: "turn", ID: req.ID, Seq: req.Seq, Prob: f.prob})
 		}
 	}

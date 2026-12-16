@@ -86,6 +86,10 @@ func (t *procTurn) release() {
 	t.held = false
 	p := t.proc
 	t.proc = nil
+	for seq, ch := range t.pending {
+		close(ch)
+		delete(t.pending, seq)
+	}
 	t.mu.Unlock()
 	p.kill()
 }
@@ -211,14 +215,16 @@ func (t *procTurn) read(p *process, stdout io.Reader, tail *lastLine) {
 		}
 		t.mu.Lock()
 		ch := t.pending[r.Seq]
-		t.mu.Unlock()
-		if ch == nil {
-			if r.Ev == "error" {
-				logError("turn detector", errors.New(r.Message))
+		if ch != nil {
+			select {
+			case ch <- r:
+			default:
 			}
-			continue
 		}
-		ch <- r
+		t.mu.Unlock()
+		if ch == nil && r.Ev == "error" {
+			logError("turn detector", errors.New(r.Message))
+		}
 	}
 	err := cmp.Or(sc.Err(), p.cmd.Wait())
 	logError("turn detector exited", err)

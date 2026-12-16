@@ -123,51 +123,57 @@ func (v *voice) setSettings(ctx context.Context, args settingsArgs, agent bool) 
 	if err != nil {
 		return settingsResult{}, err
 	}
+	newKey := key
 	if args.ScribeKey != nil {
-		key = strings.TrimSpace(*args.ScribeKey)
-		if key == "" {
-			err = v.keys.remove(ctx)
-		} else {
-			err = v.keys.save(ctx, key)
-		}
-		if err != nil {
-			return settingsResult{}, err
-		}
-		if key == "" && s.Model == scribeModelID {
-			s.Model = defaultModel
-		}
+		newKey = strings.TrimSpace(*args.ScribeKey)
 	}
 	if args.Model != nil {
 		if _, ok := findModel(*args.Model); !ok {
 			return settingsResult{}, fmt.Errorf("unknown voice model %q", *args.Model)
 		}
-		if *args.Model == scribeModelID && key == "" {
+		if *args.Model == scribeModelID && newKey == "" {
 			return settingsResult{}, errScribeNoKey
 		}
+	}
+	if args.EndOfPhrase != nil && *args.EndOfPhrase != endOfPhraseAuto && *args.EndOfPhrase != endOfPhraseKey {
+		return settingsResult{}, fmt.Errorf("unknown endOfPhrase %q, want auto or key", *args.EndOfPhrase)
+	}
+	if args.WorkSpeech != nil && *args.WorkSpeech != workSpeechSays && *args.WorkSpeech != workSpeechSounds {
+		return settingsResult{}, fmt.Errorf("unknown workSpeech %q, want says or sounds", *args.WorkSpeech)
+	}
+	if args.HeadphonesMic != nil && *args.HeadphonesMic != inputMac && *args.HeadphonesMic != inputHeadphones {
+		return settingsResult{}, fmt.Errorf("unknown micWithHeadphones %q, want mac or headphones", *args.HeadphonesMic)
+	}
+	if args.ScribeKey != nil {
+		if newKey == "" {
+			err = v.keys.remove(ctx)
+		} else {
+			err = v.keys.save(ctx, newKey)
+		}
+		if err != nil {
+			return settingsResult{}, err
+		}
+		key = newKey
+		if key == "" && s.Model == scribeModelID {
+			s.Model = defaultModel
+		}
+	}
+	if args.Model != nil {
 		s.Model = *args.Model
 	}
 	if args.Enabled != nil {
 		s.Enabled = *args.Enabled
 	}
 	if args.EndOfPhrase != nil {
-		if *args.EndOfPhrase != endOfPhraseAuto && *args.EndOfPhrase != endOfPhraseKey {
-			return settingsResult{}, fmt.Errorf("unknown endOfPhrase %q, want auto or key", *args.EndOfPhrase)
-		}
 		s.EndOfPhrase = *args.EndOfPhrase
 	}
 	if args.KeepTurnAudio != nil {
 		s.KeepTurnAudio = *args.KeepTurnAudio
 	}
 	if args.WorkSpeech != nil {
-		if *args.WorkSpeech != workSpeechSays && *args.WorkSpeech != workSpeechSounds {
-			return settingsResult{}, fmt.Errorf("unknown workSpeech %q, want says or sounds", *args.WorkSpeech)
-		}
 		s.WorkSpeech = *args.WorkSpeech
 	}
 	if args.HeadphonesMic != nil {
-		if *args.HeadphonesMic != inputMac && *args.HeadphonesMic != inputHeadphones {
-			return settingsResult{}, fmt.Errorf("unknown micWithHeadphones %q, want mac or headphones", *args.HeadphonesMic)
-		}
 		s.HeadphonesMic = *args.HeadphonesMic
 	}
 	if args.Sounds != nil {
