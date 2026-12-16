@@ -163,6 +163,7 @@ type convState struct {
 	prog      progressState
 	psum      cleaner
 	barge     *bargeState
+	warm      string
 	interrupt *interruption
 	positions map[string]time.Duration
 	confirmAt stopper

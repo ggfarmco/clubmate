@@ -292,6 +292,7 @@ func (v *voice) gateAudio(u *utterance, pcm []byte, in gateInput) (audioResult, 
 		cur.partial = partial
 		v.mu.Unlock()
 	}
+	v.warmFlush(uid)
 	if frames := strings.Count(flags, "1"); frames > 0 {
 		v.bargeStep(u, frames)
 	}
@@ -589,6 +590,13 @@ func (v *voice) convTalking(uid string) bool {
 	defer v.mu.Unlock()
 	u := v.utterances[uid]
 	return u != nil && u.gate != nil && u.gate.talked
+}
+
+func (g *turnGate) live() string {
+	if g.cur == nil {
+		return ""
+	}
+	return g.cur.partial
 }
 
 func (g *turnGate) text() string {

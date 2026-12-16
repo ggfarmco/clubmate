@@ -177,6 +177,7 @@ func (v *voice) bargeStep(u *utterance, frames int) {
 	uid := u.state.Utterance
 	v.mu.Lock()
 	partial := u.gate.text()
+	stop := isStopWord(partial) || isStopWord(u.gate.live())
 	v.mu.Unlock()
 	c := v.conv
 	c.mu.Lock()
@@ -189,8 +190,10 @@ func (v *voice) bargeStep(u *utterance, frames int) {
 	if echo {
 		need = bargeConfirmEcho
 		cur := c.current()
-		if cur != nil && !cur.began.IsZero() && v.now().Sub(cur.began) < bargeWarmUp && !isStopWord(partial) {
+		if cur != nil && !cur.began.IsZero() && v.now().Sub(cur.began) < bargeWarmUp && !stop {
+			c.warm = uid
 			c.mu.Unlock()
+			v.markDropped(uid)
 			return
 		}
 	}
@@ -207,7 +210,7 @@ func (v *voice) bargeStep(u *utterance, frames int) {
 		return
 	}
 	b.speechDur += time.Duration(frames) * turnFrame
-	confirm := b.speechDur >= need || wordCount(partial) >= bargeConfirmWords || isStopWord(partial)
+	confirm := b.speechDur >= need || wordCount(partial) >= bargeConfirmWords || stop
 	c.mu.Unlock()
 	if onset {
 		v.convUpdate(func(st *ConversationState) bool {
@@ -221,6 +224,23 @@ func (v *voice) bargeStep(u *utterance, frames int) {
 	if confirm {
 		v.bargeConfirm(b)
 	}
+}
+
+func (v *voice) warmFlush(uid string) {
+	c := v.conv
+	c.mu.Lock()
+	if c.warm != uid {
+		c.mu.Unlock()
+		return
+	}
+	cur := c.current()
+	if c.state.Phase == convSpeaking && cur != nil && !cur.began.IsZero() && v.now().Sub(cur.began) < bargeWarmUp {
+		c.mu.Unlock()
+		return
+	}
+	c.warm = ""
+	c.mu.Unlock()
+	v.dropSegments(uid)
 }
 
 func (v *voice) bargeConfirm(b *bargeState) {
@@ -271,18 +291,23 @@ func (v *voice) bargeResume(id string) {
 	})
 }
 
-func (v *voice) dropSegments(uid string) {
+func (v *voice) markDropped(uid string) *utterance {
 	v.mu.Lock()
+	defer v.mu.Unlock()
 	u := v.utterances[uid]
 	if u == nil || u.gate == nil {
-		v.mu.Unlock()
-		return
+		return nil
 	}
 	for _, s := range u.gate.segs {
 		s.drop = true
 	}
-	v.mu.Unlock()
-	v.commitSegment(u)
+	return u
+}
+
+func (v *voice) dropSegments(uid string) {
+	if u := v.markDropped(uid); u != nil {
+		v.commitSegment(u)
+	}
 }
 
 func (v *voice) withInterruption(text string) string {
