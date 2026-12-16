@@ -84,6 +84,8 @@ class TranscribeEngine(Engine):
 
     def run(self, s):
         prompt = tc.WhisperRunOptions(initial_prompt=s.hint) if s.hint else None
+        if prompt and not self.model.accepts(prompt):
+            prompt = None
         return self.session.run(s.audio, language=s.lang, family=prompt).text.strip()
 
 
