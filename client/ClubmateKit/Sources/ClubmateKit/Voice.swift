@@ -8,6 +8,13 @@ public protocol VoiceAudioSource: AnyObject {
     func select(_ input: VoiceInput)
     func start(onChunk: @escaping @MainActor (Data) -> Void, onEnd: @escaping @MainActor () -> Void) throws
     func stop() async
+    var echoActive: Bool { get }
+    func allowEchoCancellation(_ on: Bool)
+}
+
+public extension VoiceAudioSource {
+    var echoActive: Bool { false }
+    func allowEchoCancellation(_ on: Bool) {}
 }
 
 @MainActor
@@ -70,6 +77,8 @@ public final class VoiceController {
     @ObservationIgnored private let devices: VoiceDevices?
     @ObservationIgnored private var watching = false
     @ObservationIgnored private var reportedHeadphones: Bool?
+    @ObservationIgnored private var reportedEcho: Bool?
+    @ObservationIgnored private var cancelEcho = false
     @ObservationIgnored private var reportedMicBusy: Bool?
     @ObservationIgnored private var input: VoiceInput = .mac
     @ObservationIgnored private let soundsOn: @MainActor () -> Bool
@@ -402,9 +411,11 @@ public final class VoiceController {
             return
         }
         source.select(mode == VoiceConversation.mode ? input : .headphones)
+        source.allowEchoCancellation(mode == VoiceConversation.mode && cancelEcho)
         do {
             try source.start(onChunk: { [weak self] pcm in self?.send(pcm) }, onEnd: { [weak self] in self?.finish() })
             capturing = true
+            reportDevices()
         } catch {
             await fail(error.localizedDescription)
             return
@@ -497,6 +508,7 @@ public final class VoiceController {
         guard capturing else { return }
         capturing = false
         await source.stop()
+        reportDevices()
     }
 
     public func conversationEvent(_ event: BusEvent) {
@@ -638,8 +650,9 @@ public final class VoiceController {
             reportDevices(again: true)
         }
         let nextInput = VoiceInput(rawValue: next.input) ?? .mac
-        if nextInput != input {
+        if nextInput != input || next.cancelEcho != cancelEcho {
             input = nextInput
+            cancelEcho = next.cancelEcho
             if inConversation, active { restartCapture() }
         }
         if next.paused {
@@ -698,9 +711,11 @@ public final class VoiceController {
             guard generation == self.generation, self.capturing else { return }
             await self.stopCapture()
             self.source.select(self.input)
+            self.source.allowEchoCancellation(self.cancelEcho)
             do {
                 try self.source.start(onChunk: { [weak self] pcm in self?.send(pcm) }, onEnd: { [weak self] in self?.finish() })
                 self.capturing = true
+                self.reportDevices()
             } catch {
                 await self.fail(error.localizedDescription)
             }
@@ -719,6 +734,7 @@ public final class VoiceController {
         watching = false
         devices?.unwatch()
         reportedHeadphones = nil
+        reportedEcho = nil
         reportedMicBusy = nil
     }
 
@@ -726,12 +742,15 @@ public final class VoiceController {
         guard watching, let devices else { return }
         if again {
             reportedHeadphones = nil
+            reportedEcho = nil
             reportedMicBusy = nil
         }
         let headphones = devices.headphones()
-        if headphones != reportedHeadphones {
+        let echo = source.echoActive
+        if headphones != reportedHeadphones || echo != reportedEcho {
             reportedHeadphones = headphones
-            Task { _ = await run(CommandInvocation(id: "voice.conversation-route", args: .object(["headphones": .bool(headphones)]))) }
+            reportedEcho = echo
+            Task { _ = await run(CommandInvocation(id: "voice.conversation-route", args: .object(["headphones": .bool(headphones), "echo": .bool(echo)]))) }
         }
         let busy = devices.micBusy()
         if busy != reportedMicBusy {

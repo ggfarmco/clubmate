@@ -4,6 +4,12 @@ import Foundation
 import ClubmateKit
 
 @MainActor
+final class VoiceEngine {
+    let engine = AVAudioEngine()
+    var echoCancelled = false
+}
+
+@MainActor
 final class VoiceCapture: VoiceAudioSource {
     enum Failure: LocalizedError {
         case noInput
@@ -26,6 +32,18 @@ final class VoiceCapture: VoiceAudioSource {
     private var onChunk: (@MainActor (Data) -> Void)?
     private var configChange: NSObjectProtocol?
     private var input: VoiceInput = .headphones
+    private var wantsEcho = false
+    private let shared: VoiceEngine
+
+    init(shared: VoiceEngine) {
+        self.shared = shared
+    }
+
+    var echoActive: Bool { shared.echoCancelled }
+
+    func allowEchoCancellation(_ on: Bool) {
+        wantsEcho = on
+    }
 
     private var file: String? {
         ProcessInfo.processInfo.environment["CLUBMATE_VOICE_FILE"].flatMap { $0.isEmpty ? nil : $0 }
@@ -64,6 +82,11 @@ final class VoiceCapture: VoiceAudioSource {
             }
             return
         }
+        if wantsEcho, self.input == .mac, VoiceRoute.echoCancellable(), let converter = startEchoCancelled(onChunk, onEnd) {
+            engine = shared.engine
+            self.converter = converter
+            return
+        }
         let engine = AVAudioEngine()
         let input = engine.inputNode
         if self.input == .mac, var device = VoiceRoute.builtInInput(), let unit = input.audioUnit {
@@ -86,6 +109,31 @@ final class VoiceCapture: VoiceAudioSource {
         self.converter = converter
     }
 
+    private func startEchoCancelled(_ onChunk: @escaping @MainActor (Data) -> Void, _ onEnd: @escaping @MainActor () -> Void) -> PCMConverter? {
+        let engine = shared.engine
+        let input = engine.inputNode
+        do {
+            try input.setVoiceProcessingEnabled(true)
+            input.voiceProcessingOtherAudioDuckingConfiguration = AVAudioVoiceProcessingOtherAudioDuckingConfiguration(enableAdvancedDucking: false, duckingLevel: .min)
+            let format = input.outputFormat(forBus: 0)
+            guard format.sampleRate > 0, format.channelCount > 0, let converter = PCMConverter(from: format, chunk: Self.chunkBytes) else { throw Failure.noInput }
+            input.installTap(onBus: 0, bufferSize: 4096, format: format, block: Self.tap(converter, onChunk))
+            engine.prepare()
+            try engine.start()
+            shared.echoCancelled = true
+            configChange = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { _ in
+                MainActor.assumeIsolated { onEnd() }
+            }
+            return converter
+        } catch {
+            input.removeTap(onBus: 0)
+            engine.stop()
+            try? input.setVoiceProcessingEnabled(false)
+            shared.echoCancelled = false
+            return nil
+        }
+    }
+
     func stop() async {
         streamer?.cancel()
         streamer = nil
@@ -97,6 +145,10 @@ final class VoiceCapture: VoiceAudioSource {
         }
         engine.inputNode.removeTap(onBus: 0)
         engine.stop()
+        if shared.echoCancelled {
+            try? engine.inputNode.setVoiceProcessingEnabled(false)
+            shared.echoCancelled = false
+        }
         self.engine = nil
         await withCheckedContinuation { done in DispatchQueue.main.async { done.resume() } }
         if let rest = converter?.flush(), !rest.isEmpty { onChunk?(rest) }

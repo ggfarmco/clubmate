@@ -57,6 +57,7 @@ type settings struct {
 	WorkSpeech    string `json:"workSpeech,omitempty"`
 	HeadphonesMic string `json:"micWithHeadphones,omitempty"`
 	Sounds        *bool  `json:"sounds,omitempty"`
+	SpeakerBarge  *bool  `json:"speakerBarge,omitempty"`
 }
 
 type settingsResult struct {
@@ -74,6 +75,7 @@ type settingsArgs struct {
 	WorkSpeech    *string `json:"workSpeech"`
 	HeadphonesMic *string `json:"micWithHeadphones"`
 	Sounds        *bool   `json:"sounds"`
+	SpeakerBarge  *bool   `json:"speakerBarge"`
 }
 
 type appliedSettings struct {
@@ -179,6 +181,9 @@ func (v *voice) setSettings(ctx context.Context, args settingsArgs, agent bool) 
 	if args.Sounds != nil {
 		s.Sounds = args.Sounds
 	}
+	if args.SpeakerBarge != nil {
+		s.SpeakerBarge = args.SpeakerBarge
+	}
 	if err := v.h.StorageSet(ctx, settingsKey, s); err != nil {
 		return settingsResult{}, err
 	}
@@ -210,6 +215,7 @@ func (v *voice) renderSettings(ctx context.Context, s settings, key string) erro
 		sdui.SettingRow("Keep turn recordings", "Keeps the audio of each voice-mode turn next to the turn log, to tune the end of phrase. Nothing leaves this Mac.", sdui.WithAction(sdui.Toggle("keepTurnAudio", s.KeepTurnAudio), "keepTurnAudio")),
 		sdui.SettingRow("While the agent works", "Says what it does: a short spoken line about what the agent is about to do. Sounds only: just the sent sound and the end of the turn.", sdui.WithAction(sdui.Select("workSpeech", []sdui.Option{{Value: workSpeechSays, Label: "Says what it does"}, {Value: workSpeechSounds, Label: "Sounds only"}}, s.WorkSpeech), "workSpeech")),
 		sdui.SettingRow("Microphone with headphones", "The Mac's microphone keeps Bluetooth headphones at full sound quality. With the headphones' microphone the quality drops while you talk.", sdui.WithAction(sdui.Select("micWithHeadphones", []sdui.Option{{Value: inputMac, Label: "Mac's microphone"}, {Value: inputHeadphones, Label: "Headphones' microphone"}}, s.HeadphonesMic), "micWithHeadphones")),
+		sdui.SettingRow("Interrupt by voice on speakers", "Turns on the Mac's echo cancellation while the agent speaks through the speakers, so your voice can interrupt it. Turn it off if the agent interrupts itself. ⌥Space always interrupts.", sdui.WithAction(sdui.Toggle("speakerBarge", *s.SpeakerBarge), "speakerBarge")),
 		sdui.SettingRow("Voice mode sounds", "Soft sounds: prompt sent, reply ready, asleep, error. Never played over speech.", sdui.WithAction(sdui.Toggle("sounds", *s.Sounds), "sounds")),
 		sdui.VStack(sdui.Text("Microphone"), sdui.MutedText(micNote)),
 		sdui.SettingRow("ElevenLabs key", "Audio and your dictionary's words are sent to ElevenLabs while Scribe is the model. A key limited to Speech to Text is enough.", sdui.WithAction(sdui.WithSecure(sdui.TextField("scribeKey", "", placeholder)), "scribeKey")),
@@ -262,6 +268,12 @@ func (v *voice) uiEvent(ctx context.Context, _ *pluginsdk.Host, ev pluginsdk.UIE
 			return nil, fmt.Errorf("sounds: %w", err)
 		}
 		args.Sounds = &on
+	case ev.Slot == settingsSlot && ev.Action == "speakerBarge":
+		var on bool
+		if err := json.Unmarshal(ev.Value, &on); err != nil {
+			return nil, fmt.Errorf("speakerBarge: %w", err)
+		}
+		args.SpeakerBarge = &on
 	case ev.Slot == settingsSlot && ev.Action == "scribeKey":
 		var key string
 		if err := json.Unmarshal(ev.Value, &key); err != nil {
@@ -289,6 +301,9 @@ func (s settings) withDefaults() settings {
 	}
 	if s.Sounds == nil {
 		s.Sounds = new(true)
+	}
+	if s.SpeakerBarge == nil {
+		s.SpeakerBarge = new(true)
 	}
 	return s
 }

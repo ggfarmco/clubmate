@@ -6,7 +6,9 @@ import ClubmateKit
 
 @MainActor
 final class VoicePlayer: VoiceAudioSink {
-    private let engine = AVAudioEngine()
+    private let own = AVAudioEngine()
+    private let shared: VoiceEngine
+    private var engine: AVAudioEngine
     private let node = AVAudioPlayerNode()
     private var format: AVAudioFormat?
     private var generation = 0
@@ -14,6 +16,11 @@ final class VoicePlayer: VoiceAudioSink {
     private var running = false
     private var lastPosition = 0
     private var fade: Task<Void, Never>?
+
+    init(shared: VoiceEngine) {
+        self.shared = shared
+        engine = own
+    }
 
     static let fadeTime = Duration.milliseconds(40)
     static let fadeSteps = 8
@@ -31,13 +38,20 @@ final class VoicePlayer: VoiceAudioSink {
         lastPosition = 0
         node.volume = 1
         guard let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: Double(rate), channels: 1, interleaved: false) else { return }
+        let target = shared.echoCancelled ? shared.engine : own
+        if node.engine !== target {
+            node.engine?.detach(node)
+            target.attach(node)
+            self.format = nil
+        }
+        engine = target
         if self.format != format {
-            if self.format != nil { engine.disconnectNodeOutput(node) } else { engine.attach(node) }
+            if self.format != nil { engine.disconnectNodeOutput(node) }
             engine.connect(node, to: engine.mainMixerNode, format: format)
             self.format = format
         }
         do {
-            try engine.start()
+            if !engine.isRunning { try engine.start() }
             node.play()
             running = true
         } catch {
@@ -84,7 +98,7 @@ final class VoicePlayer: VoiceAudioSink {
         guard running else { return }
         running = false
         node.stop()
-        engine.stop()
+        if engine !== shared.engine { engine.stop() }
     }
 
     private func ramp(to target: Float, then done: @escaping @MainActor () -> Void) {

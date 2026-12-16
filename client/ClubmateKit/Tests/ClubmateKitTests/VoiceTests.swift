@@ -405,6 +405,17 @@ final class VoiceTests: XCTestCase {
         XCTAssertEqual(core.calls.filter { $0.id == "voice.conversation-mic" }.count, 3)
     }
 
+    func testEchoCancellationIsAskedForWhenWantedAndReportedOnTheRoute() async throws {
+        let core = FakeVoiceCore()
+        core.conversation = #"{"workspace":"ws","session":"agt_x","phase":"listening","mic":true,"route":"speaker","cancelEcho":true,"chime":0,"rev":1}"#
+        let voice = core.controller()
+        await voice.loadConversation()
+        try await waitUntil { core.source.started && voice.active }
+
+        XCTAssertTrue(core.source.echoAllowed)
+        try await waitUntil { core.calls.filter { $0.id == "voice.conversation-route" }.last?.args["echo"] == .bool(true) }
+    }
+
     func testEscDropsThePhraseAndOpensTheMicAgainAtOnce() async throws {
         let core = FakeVoiceCore()
         core.conversation = #"{"workspace":"ws","session":"agt_x","phase":"listening","mic":true,"chime":0,"rev":1}"#
@@ -569,9 +580,16 @@ private final class FakeVoiceSource: VoiceAudioSource {
     private var onChunk: (@MainActor (Data) -> Void)?
     private var permissionGate: CheckedContinuation<Void, Never>?
 
+    var echoAllowed = false
+    private(set) var echoActive = false
+
     var permissionPrompts: Bool { holdPermission }
 
     func select(_ input: VoiceInput) {}
+
+    func allowEchoCancellation(_ on: Bool) {
+        echoAllowed = on
+    }
 
     func permission() async -> Bool {
         asked = true
@@ -587,11 +605,13 @@ private final class FakeVoiceSource: VoiceAudioSource {
 
     func start(onChunk: @escaping @MainActor (Data) -> Void, onEnd: @escaping @MainActor () -> Void) throws {
         started = true
+        echoActive = echoAllowed
         self.onChunk = onChunk
     }
 
     func stop() async {
         stopped = true
+        echoActive = false
         onChunk = nil
     }
 

@@ -10,6 +10,8 @@ import (
 
 const (
 	bargeConfirmSpeech = 500 * time.Millisecond
+	bargeConfirmEcho   = 400 * time.Millisecond
+	bargeWarmUp        = time.Second
 	bargeConfirmWords  = 2
 	bargeResumeAfter   = 2 * time.Second
 	cancelAnswerWait   = 5 * time.Second
@@ -31,8 +33,16 @@ var (
 	notHeardText = ` They did not hear: "%s".`
 )
 
-func bargeIn(owner, route, input string) bool {
-	return owner == ownerPhone || route == routeHeadphones || input == inputHeadphones
+func bargeIn(st ConversationState) bool {
+	return st.Owner == ownerPhone || st.Route == routeHeadphones || st.Input == inputHeadphones || st.Route == routeSpeaker && st.Echo && st.SpeakerBarge
+}
+
+func cancelEcho(st ConversationState) bool {
+	return st.Owner != ownerPhone && st.Route == routeSpeaker && st.Input == inputMac && st.SpeakerBarge
+}
+
+func onEchoRoute(st ConversationState) bool {
+	return st.Owner != ownerPhone && st.Route == routeSpeaker && st.Input != inputHeadphones
 }
 
 func micOpen(st ConversationState) bool {

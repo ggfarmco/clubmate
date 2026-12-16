@@ -182,6 +182,7 @@ public struct VoiceConversation: Decodable, Sendable, Equatable {
     public let owner: Owner
     public let ownerDevice: String?
     public let muted: Bool
+    public let cancelEcho: Bool
 
     public var on: Bool { phase != .off }
 
@@ -203,7 +204,7 @@ public struct VoiceConversation: Decodable, Sendable, Equatable {
 
     enum CodingKeys: String, CodingKey {
         case session, workspace, title, phase, speech, utterance, error, chime, rev, paused, sendAt, turn, end
-        case mic, hold, working, barge, sent, asleepWhy, confirm, input, route, firstRun, owner, ownerDevice, muted
+        case mic, hold, working, barge, sent, asleepWhy, confirm, input, route, firstRun, owner, ownerDevice, muted, cancelEcho
     }
 
     public init(from decoder: any Decoder) throws {
@@ -234,6 +235,7 @@ public struct VoiceConversation: Decodable, Sendable, Equatable {
         owner = try container.decodeIfPresent(Owner.self, forKey: .owner) ?? .mac
         ownerDevice = try container.decodeIfPresent(String.self, forKey: .ownerDevice)
         muted = try container.decodeIfPresent(Bool.self, forKey: .muted) ?? false
+        cancelEcho = try container.decodeIfPresent(Bool.self, forKey: .cancelEcho) ?? false
     }
 }
 

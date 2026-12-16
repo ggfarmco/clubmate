@@ -33,6 +33,7 @@ type interruption struct {
 type routeArgs struct {
 	Headphones bool `json:"headphones"`
 	phone      bool
+	Echo       bool `json:"echo"`
 }
 
 type micArgs struct {
@@ -49,10 +50,10 @@ func (v *voice) headphonesInput(ctx context.Context) string {
 
 func (v *voice) conversationSettingsChanged(s settings) {
 	v.convUpdate(func(st *ConversationState) bool {
-		if st.Input == s.HeadphonesMic {
+		if st.Input == s.HeadphonesMic && st.SpeakerBarge == *s.SpeakerBarge {
 			return false
 		}
-		st.Input = s.HeadphonesMic
+		st.Input, st.SpeakerBarge = s.HeadphonesMic, *s.SpeakerBarge
 		return true
 	})
 }
@@ -72,10 +73,11 @@ func (v *voice) setRoute(args routeArgs, agent bool) (ConversationState, error) 
 		route = routeHeadphones
 	}
 	v.convUpdate(func(st *ConversationState) bool {
-		if st.Route == route {
+		echo := args.Echo && route == routeSpeaker
+		if st.Route == route && st.Echo == echo {
 			return false
 		}
-		st.Route = route
+		st.Route, st.Echo = route, echo
 		return true
 	})
 	return v.conversation(), nil
@@ -183,6 +185,15 @@ func (v *voice) bargeStep(u *utterance, frames int) {
 		c.mu.Unlock()
 		return
 	}
+	need, echo := bargeConfirmSpeech, onEchoRoute(st)
+	if echo {
+		need = bargeConfirmEcho
+		cur := c.current()
+		if cur != nil && !cur.began.IsZero() && v.now().Sub(cur.began) < bargeWarmUp && !isStopWord(partial) {
+			c.mu.Unlock()
+			return
+		}
+	}
 	b := c.barge
 	onset := b == nil
 	if onset {
@@ -196,7 +207,7 @@ func (v *voice) bargeStep(u *utterance, frames int) {
 		return
 	}
 	b.speechDur += time.Duration(frames) * turnFrame
-	confirm := b.speechDur >= bargeConfirmSpeech || wordCount(partial) >= bargeConfirmWords || isStopWord(partial)
+	confirm := b.speechDur >= need || wordCount(partial) >= bargeConfirmWords || isStopWord(partial)
 	c.mu.Unlock()
 	if onset {
 		v.convUpdate(func(st *ConversationState) bool {
