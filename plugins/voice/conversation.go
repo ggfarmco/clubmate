@@ -73,16 +73,19 @@ type ConversationState struct {
 	End       string     `json:"end,omitempty"`
 	Rev       int        `json:"rev"`
 
-	Mic       bool   `json:"mic"`
-	Hold      bool   `json:"hold,omitempty"`
-	Working   bool   `json:"working,omitempty"`
-	Barge     bool   `json:"barge,omitempty"`
-	Sent      int    `json:"sent,omitempty"`
-	AsleepWhy string `json:"asleepWhy,omitempty"`
-	Confirm   string `json:"confirm,omitempty"`
-	Input     string `json:"input,omitempty"`
-	Route     string `json:"route,omitempty"`
-	FirstRun  bool   `json:"firstRun,omitempty"`
+	Mic          bool   `json:"mic"`
+	Hold         bool   `json:"hold,omitempty"`
+	Working      bool   `json:"working,omitempty"`
+	Barge        bool   `json:"barge,omitempty"`
+	Sent         int    `json:"sent,omitempty"`
+	AsleepWhy    string `json:"asleepWhy,omitempty"`
+	Confirm      string `json:"confirm,omitempty"`
+	Input        string `json:"input,omitempty"`
+	Route        string `json:"route,omitempty"`
+	Echo         bool   `json:"echo,omitempty"`
+	CancelEcho   bool   `json:"cancelEcho,omitempty"`
+	SpeakerBarge bool   `json:"speakerBarge,omitempty"`
+	FirstRun     bool   `json:"firstRun,omitempty"`
 
 	Owner       string `json:"owner,omitempty"`
 	OwnerDevice string `json:"ownerDevice,omitempty"`
@@ -141,6 +144,8 @@ type speech struct {
 	text string
 	mic  bool
 	buf  *speechBuf
+
+	began time.Time
 }
 
 type convState struct {
@@ -238,7 +243,7 @@ func (v *voice) setConversation(ctx context.Context, args conversationSetArgs, a
 	if args.phone {
 		c.rec.Device = args.Device
 	}
-	c.state = ConversationState{Session: args.Session, Workspace: args.Workspace, Phase: convLoading, Chime: c.state.Chime, Paused: c.macPaused && !args.phone, Rev: c.state.Rev, Route: c.state.Route, Input: s.HeadphonesMic, Owner: c.rec.Owner, OwnerDevice: c.rec.ownerDevice()}
+	c.state = ConversationState{Session: args.Session, Workspace: args.Workspace, Phase: convLoading, Chime: c.state.Chime, Paused: c.macPaused && !args.phone, Rev: c.state.Rev, Route: c.state.Route, Echo: c.state.Echo, SpeakerBarge: *s.SpeakerBarge, Input: s.HeadphonesMic, Owner: c.rec.Owner, OwnerDevice: c.rec.ownerDevice()}
 	c.state.FirstRun = v.firstRun(ctx)
 	c.state.derive()
 	c.pending, c.listen = nil, false
@@ -266,7 +271,7 @@ func (v *voice) conversationOff() {
 	}
 	sp, uid, ws, sum, psum := c.current(), c.state.Utterance, c.rec.Workspace, c.sum, c.psum
 	c.rec, c.sum, c.psum, c.positions = conversation{}, nil, nil, nil
-	c.state = ConversationState{Phase: convOff, Chime: c.state.Chime, Paused: c.macPaused, Rev: c.state.Rev, Route: c.state.Route, Input: c.state.Input}
+	c.state = ConversationState{Phase: convOff, Chime: c.state.Chime, Paused: c.macPaused, Rev: c.state.Rev, Route: c.state.Route, Echo: c.state.Echo, SpeakerBarge: c.state.SpeakerBarge, Input: c.state.Input}
 	c.state.derive()
 	c.pending, c.listen = nil, false
 	stopTimer(c.prog.quiet)
@@ -502,6 +507,13 @@ func (v *voice) speechAudio(ctx context.Context, args speechArgs) (speechResult,
 		return speechResult{}, errUnknownSpeech
 	}
 	pcm, next, done := s.buf.read(ctx, args.Offset, maxChunkBytes, speechWait)
+	if len(pcm) > 0 && args.Offset == 0 {
+		c.mu.Lock()
+		if s.began.IsZero() {
+			s.began = v.now()
+		}
+		c.mu.Unlock()
+	}
 	if done {
 		if _, err := s.buf.result(); err != nil && !errors.Is(err, errCancelled) {
 			v.convUpdate(func(st *ConversationState) bool {
@@ -628,7 +640,8 @@ func (c *convState) macPausedFor(owner string) bool {
 }
 
 func (st *ConversationState) derive() {
-	st.Barge = bargeIn(st.Owner, st.Route, st.Input)
+	st.Barge = bargeIn(*st)
+	st.CancelEcho = cancelEcho(*st)
 	st.Mic = micOpen(*st)
 }
 

@@ -395,3 +395,77 @@ func TestSoundsAreOnUntilTheUserTurnsThemOff(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, *res.Sounds)
 }
+
+func TestSpeakerBargeNeedsReportedEchoCancellationAndTheSetting(t *testing.T) {
+	f := newConv(t, nil)
+	_, err := f.v.setRoute(routeArgs{Echo: true}, false)
+	require.NoError(t, err)
+	f.on(t)
+	f.turn(t, 1, statusDone)
+
+	st := f.v.conversation()
+	assert.True(t, st.CancelEcho)
+	assert.True(t, st.Barge)
+	assert.True(t, st.Mic)
+
+	_, err = f.v.setRoute(routeArgs{}, false)
+	require.NoError(t, err)
+	assert.False(t, f.v.conversation().Barge)
+
+	_, err = f.v.setRoute(routeArgs{Echo: true}, false)
+	require.NoError(t, err)
+	off := false
+	_, err = f.v.setSettings(t.Context(), settingsArgs{SpeakerBarge: &off}, false)
+	require.NoError(t, err)
+	st = f.v.conversation()
+	assert.False(t, st.CancelEcho)
+	assert.False(t, st.Barge)
+
+	_, err = f.v.setRoute(routeArgs{Headphones: true, Echo: true}, false)
+	require.NoError(t, err)
+	st = f.v.conversation()
+	assert.False(t, st.Echo)
+	assert.True(t, st.Barge)
+}
+
+func TestSpeakerVoiceOnsetIsIgnoredWhileTheCancellerWarmsUp(t *testing.T) {
+	f := newConv(t, nil)
+	offset := f.clock(t)
+	_, err := f.v.setRoute(routeArgs{Echo: true}, false)
+	require.NoError(t, err)
+	f.on(t)
+	f.turn(t, 1, statusDone)
+	id := f.v.conversation().Speech.ID
+	_, err = f.v.speechAudio(t.Context(), speechArgs{Speech: id})
+	require.NoError(t, err)
+	uid := f.listen(t)
+
+	f.say(t, uid, 2*turnChunk)
+	assert.Equal(t, convSpeaking, f.phase())
+	assert.False(t, f.v.conversation().Hold)
+	assert.NotContains(t, f.sp.cancelled, id)
+
+	offset.Store(int64(bargeWarmUp))
+	f.say(t, uid, 2*turnChunk)
+	assert.Equal(t, convListening, f.phase())
+	assert.Contains(t, f.sp.cancelled, id)
+}
+
+func TestSpeakerStopWordInterruptsDuringWarmUp(t *testing.T) {
+	f := newConv(t, nil)
+	f.clock(t)
+	_, err := f.v.setRoute(routeArgs{Echo: true}, false)
+	require.NoError(t, err)
+	f.on(t)
+	f.turn(t, 1, statusDone)
+	id := f.v.conversation().Speech.ID
+	_, err = f.v.speechAudio(t.Context(), speechArgs{Speech: id})
+	require.NoError(t, err)
+	uid := f.listen(t)
+
+	f.rec.partial = "стоп"
+	f.say(t, uid, turnChunk)
+
+	assert.Equal(t, convListening, f.phase())
+	assert.Contains(t, f.sp.cancelled, id)
+}

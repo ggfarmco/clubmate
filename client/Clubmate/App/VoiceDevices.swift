@@ -19,6 +19,18 @@ enum VoiceRoute {
         return device
     }
 
+    static func defaultInput() -> AudioObjectID? {
+        var device = AudioObjectID(kAudioObjectUnknown)
+        guard read(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyDefaultInputDevice, kAudioObjectPropertyScopeGlobal, &device), device != kAudioObjectUnknown else { return nil }
+        return device
+    }
+
+    static func echoCancellable() -> Bool {
+        guard let output = defaultOutput(), let input = defaultInput(), input == builtInInput() else { return false }
+        var transport: UInt32 = 0
+        return read(output, kAudioDevicePropertyTransportType, kAudioObjectPropertyScopeGlobal, &transport) && transport == kAudioDeviceTransportTypeBuiltIn && !headphones()
+    }
+
     static func builtInInput() -> AudioObjectID? {
         var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDevices, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
         var size: UInt32 = 0

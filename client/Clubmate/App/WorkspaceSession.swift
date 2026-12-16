@@ -47,11 +47,12 @@ final class WorkspaceSession {
         report: { [weak self] message in self?.banner.show(message) }
     )
 
+    @ObservationIgnored private let voiceEngine = VoiceEngine()
     @ObservationIgnored private(set) lazy var voice = VoiceController(
         run: storeRun,
-        source: VoiceCapture(),
+        source: VoiceCapture(shared: voiceEngine),
         workspace: workspaceID,
-        sink: VoicePlayer(),
+        sink: VoicePlayer(shared: voiceEngine),
         devices: VoiceDeviceWatcher(),
         sound: VoiceSounds.play,
         soundsOn: { [weak self] in self?.voiceSounds() ?? true },
