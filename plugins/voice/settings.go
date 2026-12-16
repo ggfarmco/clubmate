@@ -20,6 +20,7 @@ const (
 	defaultModel    = "nemotron"
 	maxKeytermBytes = 50
 	scribeModelID   = "scribe"
+	scribeV2ModelID = "scribe-v2"
 	engineScribe    = "scribe"
 	micNote         = "The microphone is open while voice is awake, but only speech leaves the Mac."
 	keySet          = "set"
@@ -35,7 +36,8 @@ var (
 		{ID: "nemotron", Title: "Nemotron 0.6B", Detail: "Shows text while you speak · about 0.35 GB of memory", engine: "transcribe", repo: "handy-computer/nemotron-3.5-asr-streaming-0.6b-gguf/nemotron-3.5-asr-streaming-0.6b-Q8_0.gguf", revision: "53ce288f69326b415aeef030cfcb02a08a8096dd", sha256: "b94545b313b3223fda7b2857a52681da813935c2127643d1e9ff0c23d988089c"},
 		{ID: "whisper-turbo", Title: "Whisper large-v3 turbo", Detail: "Most accurate, text comes once a second · about 0.75 GB of memory", engine: "transcribe", repo: "handy-computer/whisper-large-v3-turbo-gguf/whisper-large-v3-turbo-Q8_0.gguf", revision: "18ada752005f5fddef499256f9a458d0b37a203a", sha256: "257aa7ec9121c22c167d5e2c49e3e76b4ba0e6e27ebc13074eba0a80f8190220"},
 		{ID: "qwen3-asr", Title: "Qwen3-ASR 1.7B", Detail: "Local, accurate with English terms inside Russian · 2.2 GB download", engine: "transcribe", repo: "handy-computer/Qwen3-ASR-1.7B-gguf/Qwen3-ASR-1.7B-Q8_0.gguf", revision: "0e0a596e3959c3f3f2ab7d443a5b6f0f4a4bba6f", sha256: "9a0d81792dfea2d5f278b8a63deb3ea6e02139ce42c2301f32ea19c4f77526b7"},
-		{ID: scribeModelID, Title: "ElevenLabs Scribe", Detail: "Cloud · best with Russian and English in one phrase · audio leaves this Mac", engine: engineScribe},
+		{ID: scribeModelID, Title: "ElevenLabs Scribe v3", Detail: "Cloud · best with Russian and English in one phrase · audio leaves this Mac", engine: engineScribe, repo: "scribe_v3_live"},
+		{ID: scribeV2ModelID, Title: "ElevenLabs Scribe v2", Detail: "Cloud · the older Scribe, if v3 misbehaves · audio leaves this Mac", engine: engineScribe, repo: "scribe_v2_realtime"},
 	}
 )
 
@@ -133,7 +135,7 @@ func (v *voice) setSettings(ctx context.Context, args settingsArgs, agent bool) 
 		if _, ok := findModel(*args.Model); !ok {
 			return settingsResult{}, fmt.Errorf("unknown voice model %q", *args.Model)
 		}
-		if *args.Model == scribeModelID && newKey == "" {
+		if usesScribe(*args.Model) && newKey == "" {
 			return settingsResult{}, errScribeNoKey
 		}
 	}
@@ -156,7 +158,7 @@ func (v *voice) setSettings(ctx context.Context, args settingsArgs, agent bool) 
 			return settingsResult{}, err
 		}
 		key = newKey
-		if key == "" && s.Model == scribeModelID {
+		if key == "" && usesScribe(s.Model) {
 			s.Model = defaultModel
 		}
 	}
@@ -320,7 +322,7 @@ func (v *voice) loadSettings(ctx context.Context) (settings, string, error) {
 	if errors.Is(err, errNoKey) {
 		err = nil
 	}
-	if key == "" && s.Model == scribeModelID {
+	if key == "" && usesScribe(s.Model) {
 		s.Model = defaultModel
 	}
 	return s, key, err
@@ -328,7 +330,7 @@ func (v *voice) loadSettings(ctx context.Context) (settings, string, error) {
 
 func (v *voice) apply(s settings, key string) {
 	want := appliedSettings{enabled: s.Enabled, model: s.Model, key: key}
-	if s.Model != scribeModelID {
+	if !usesScribe(s.Model) {
 		want.key = ""
 	}
 	v.recMu.Lock()
@@ -342,7 +344,7 @@ func (v *voice) apply(s settings, key string) {
 	if s.Enabled {
 		m, _ := findModel(s.Model)
 		if m.engine == engineScribe {
-			v.rec = newScribeRecognizer(v.scribeURL, key, v.keyterms)
+			v.rec = newScribeRecognizer(v.scribeURL, m.repo, key, v.keyterms)
 		} else {
 			local = newProcRecognizer(v.asr(m), v.lost)
 			v.rec = local
@@ -384,6 +386,11 @@ func findModel(id string) (model, bool) {
 		}
 	}
 	return model{}, false
+}
+
+func usesScribe(id string) bool {
+	m, _ := findModel(id)
+	return m.engine == engineScribe
 }
 
 func asrCommand(m model) func() (*exec.Cmd, error) {

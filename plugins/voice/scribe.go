@@ -20,7 +20,6 @@ import (
 const (
 	scribeURL        = "wss://api.elevenlabs.io/v1/speech-to-text/realtime"
 	scribeURLEnv     = "CLUBMATE_VOICE_SCRIBE_URL"
-	scribeModel      = "scribe_v2_realtime"
 	scribeTimeout    = 10 * time.Second
 	scribeReadLimit  = 1 << 20
 	maxKeyterms      = 100
@@ -34,6 +33,7 @@ var (
 
 type scribeRecognizer struct {
 	url      string
+	model    string
 	key      string
 	keyterms func() []string
 	mu       sync.Mutex
@@ -64,14 +64,14 @@ type scribeMessage struct {
 	Message string `json:"message"`
 }
 
-func newScribeRecognizer(endpoint, key string, keyterms func() []string) *scribeRecognizer {
-	return &scribeRecognizer{url: endpoint, key: key, keyterms: keyterms, streams: map[string]*scribeStream{}}
+func newScribeRecognizer(endpoint, model, key string, keyterms func() []string) *scribeRecognizer {
+	return &scribeRecognizer{url: endpoint, model: model, key: key, keyterms: keyterms, streams: map[string]*scribeStream{}}
 }
 
 func (r *scribeRecognizer) Ready() bool { return true }
 
 func (r *scribeRecognizer) Start(id, lang, _ string) error {
-	q := url.Values{"model_id": {scribeModel}, "audio_format": {"pcm_16000"}, "commit_strategy": {"manual"}}
+	q := url.Values{"model_id": {r.model}, "audio_format": {"pcm_16000"}, "commit_strategy": {"manual"}}
 	if lang != "" && lang != "auto" {
 		q.Set("language_code", lang)
 	}

@@ -311,7 +311,7 @@
         "hidden": true,
         "remote": true,
         "scope": "app",
-        "description": "Whether voice input is on and which recognizer model it uses: {enabled, model, endOfPhrase, keepTurnAudio?, workSpeech, micWithHeadphones, sounds, speakerBarge, models: [{id, title, detail}], scribeKey}. speakerBarge (default true) lets the user interrupt the agent by voice on the Mac's speakers while echo cancellation runs. sounds (default true) turns the voice mode sounds on or off. workSpeech is says (the voice mode speaks what the agent is about to do while it works) or sounds (sounds only); micWithHeadphones is mac (the Mac's microphone, Bluetooth headphones keep full sound quality) or headphones. endOfPhrase is auto (the voice mode ends a phrase after a pause) or key (only ⌥Space); keepTurnAudio keeps each voice-mode turn's audio on this Mac. scribeKey is \"set\" or \"none\": whether an ElevenLabs key is stored for the cloud model scribe; the key itself is never returned. Off by default; while off no recognizer runs and voice.start fails with \"voice is off\". Changes publish voice.settings-changed with the same shape.",
+        "description": "Whether voice input is on and which recognizer model it uses: {enabled, model, endOfPhrase, keepTurnAudio?, workSpeech, micWithHeadphones, sounds, speakerBarge, models: [{id, title, detail}], scribeKey}. speakerBarge (default true) lets the user interrupt the agent by voice on the Mac's speakers while echo cancellation runs. sounds (default true) turns the voice mode sounds on or off. workSpeech is says (the voice mode speaks what the agent is about to do while it works) or sounds (sounds only); micWithHeadphones is mac (the Mac's microphone, Bluetooth headphones keep full sound quality) or headphones. endOfPhrase is auto (the voice mode ends a phrase after a pause) or key (only ⌥Space); keepTurnAudio keeps each voice-mode turn's audio on this Mac. scribeKey is \"set\" or \"none\": whether an ElevenLabs key is stored for the cloud models scribe and scribe-v2; the key itself is never returned. Off by default; while off no recognizer runs and voice.start fails with \"voice is off\". Changes publish voice.settings-changed with the same shape.",
         "result": {
           "properties": {
             "enabled": {"type": "boolean", "description": "Voice input is on."},
@@ -342,18 +342,18 @@
         "title": "Set voice settings",
         "hidden": true,
         "scope": "app",
-        "description": "Turn voice input on or off, choose its model, store the ElevenLabs key and set the voice mode's end of phrase, turn recordings, speech while the agent works (workSpeech), microphone with headphones, sounds and speakerBarge; returns the settings as stored. Turning it off stops the recognizer, frees its memory and turns the voice mode off; an unknown model, endOfPhrase, workSpeech or micWithHeadphones value is refused; a new model or key restarts it. The model scribe (ElevenLabs Scribe, cloud) is refused while no key is stored: \"ElevenLabs Scribe needs a key; add it in Settings → Voice\".",
+        "description": "Turn voice input on or off, choose its model, store the ElevenLabs key and set the voice mode's end of phrase, turn recordings, speech while the agent works (workSpeech), microphone with headphones, sounds and speakerBarge; returns the settings as stored. Turning it off stops the recognizer, frees its memory and turns the voice mode off; an unknown model, endOfPhrase, workSpeech or micWithHeadphones value is refused; a new model or key restarts it. The models scribe (ElevenLabs Scribe v3 Live, cloud) and scribe-v2 (ElevenLabs Scribe v2 Realtime, cloud) are refused while no key is stored: \"ElevenLabs Scribe needs a key; add it in Settings → Voice\".",
         "args": {
           "properties": {
             "enabled": {"type": "boolean", "description": "Turn voice input on or off."},
-            "model": {"type": "string", "description": "Model id from voice.settings: nemotron, whisper-turbo, qwen3-asr or scribe."},
+            "model": {"type": "string", "description": "Model id from voice.settings: nemotron, whisper-turbo, qwen3-asr, scribe (Scribe v3 Live) or scribe-v2 (Scribe v2 Realtime)."},
             "endOfPhrase": {"type": "string", "description": "auto (default): voice mode ends a phrase after a pause when it sounds finished; key: only ⌥Space ends it."},
             "keepTurnAudio": {"type": "boolean", "description": "Keep each voice-mode turn's audio as a WAV on this Mac next to the turn log (off by default)."},
             "workSpeech": {"type": "string", "description": "says (default): the voice mode speaks what the agent is about to do while it works; sounds: sounds only."},
             "micWithHeadphones": {"type": "string", "description": "mac (default): the Mac's microphone, Bluetooth headphones keep full sound quality; headphones: the headphones' microphone, which also turns on voice barge-in with speakers."},
             "sounds": {"type": "boolean", "description": "Turn the voice mode's sounds on (default) or off."},
             "speakerBarge": {"type": "boolean", "description": "Interrupt by voice on speakers (default true): the Mac runs echo cancellation while the agent speaks through the speakers."},
-            "scribeKey": {"type": "string", "agentHidden": true, "description": "Only the user: the ElevenLabs key for the model scribe, stored in the Keychain; an empty string removes it, and the model goes back to nemotron when it was scribe. An agent caller gets \"only the user sets the ElevenLabs key\"."}
+            "scribeKey": {"type": "string", "agentHidden": true, "description": "Only the user: the ElevenLabs key for the models scribe and scribe-v2, stored in the Keychain; an empty string removes it, and the model goes back to nemotron when it was scribe or scribe-v2. An agent caller gets \"only the user sets the ElevenLabs key\"."}
           }
         }
       }
