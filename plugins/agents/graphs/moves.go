@@ -32,26 +32,32 @@ type Move struct {
 	Summary   string    `json:"summary,omitempty"`
 }
 
+type FirstFail struct {
+	ExitCode int    `json:"exitCode"`
+	Tail     string `json:"tail,omitempty"`
+}
+
 type StepMove struct {
-	Status     string    `json:"status"`
-	Outcome    string    `json:"outcome,omitempty"`
-	Reason     string    `json:"reason,omitempty"`
-	ExitCode   *int      `json:"exitCode,omitempty"`
-	AllowedBy  string    `json:"allowedBy,omitempty"`
-	Dir        string    `json:"dir,omitempty"`
-	Command    string    `json:"command,omitempty"`
-	Tail       string    `json:"tail,omitempty"`
-	Lines      int       `json:"lines,omitempty"`
-	Output     string    `json:"output,omitempty"`
-	WaitingAt  time.Time `json:"waitingAt,omitzero"`
-	StartedAt  time.Time `json:"startedAt,omitzero"`
-	EndedAt    time.Time `json:"endedAt,omitzero"`
-	Duration   int64     `json:"durationMs,omitempty"`
-	CheckFiles []string  `json:"checkFilesChanged,omitempty"`
-	PID        int       `json:"pid,omitempty"`
-	ProcStart  time.Time `json:"procStart,omitzero"`
-	Note       string    `json:"note,omitempty"`
-	Tree       string    `json:"tree,omitempty"`
+	Status     string     `json:"status"`
+	Outcome    string     `json:"outcome,omitempty"`
+	Reason     string     `json:"reason,omitempty"`
+	ExitCode   *int       `json:"exitCode,omitempty"`
+	AllowedBy  string     `json:"allowedBy,omitempty"`
+	Dir        string     `json:"dir,omitempty"`
+	Command    string     `json:"command,omitempty"`
+	Tail       string     `json:"tail,omitempty"`
+	Lines      int        `json:"lines,omitempty"`
+	Output     string     `json:"output,omitempty"`
+	WaitingAt  time.Time  `json:"waitingAt,omitzero"`
+	StartedAt  time.Time  `json:"startedAt,omitzero"`
+	EndedAt    time.Time  `json:"endedAt,omitzero"`
+	Duration   int64      `json:"durationMs,omitempty"`
+	CheckFiles []string   `json:"checkFilesChanged,omitempty"`
+	PID        int        `json:"pid,omitempty"`
+	ProcStart  time.Time  `json:"procStart,omitzero"`
+	Note       string     `json:"note,omitempty"`
+	Tree       string     `json:"tree,omitempty"`
+	FirstFail  *FirstFail `json:"firstFail,omitempty"`
 }
 
 func (r *Run) startMove(node string, now time.Time) {

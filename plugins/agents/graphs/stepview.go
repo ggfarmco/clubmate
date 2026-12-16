@@ -237,6 +237,12 @@ func outputPanel(r *Run, node string, move int, live *liveOutput, summarizing bo
 	if st.Note != "" {
 		meta = append(meta, st.Note)
 	}
+	if st.FirstFail != nil && st.Outcome == outPass {
+		meta = append(meta, fmt.Sprintf(noteFlaky, st.FirstFail.ExitCode))
+	}
+	if st.FirstFail != nil && st.Outcome == outFail {
+		meta = append(meta, noteFailedTwice)
+	}
 	head := sdui.HStack(sdui.Text(role), sdui.MutedText(strings.Join(meta, " · ")))
 	full := automation.ActionNode(r.ID, automation.DetailAction{Action: actFullOutput, Label: "Full output", Icon: "doc.text", Variant: sdui.VariantSecondary})
 	if st.Output == "" {

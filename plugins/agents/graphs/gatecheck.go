@@ -83,6 +83,34 @@ func (e *Engine) DropGateChecks(ctx context.Context, gate string) error {
 	return a.kvSet(ctx, gateCheckPrefix+gate, gateChecks{})
 }
 
+func retryable(r *Run, n *Node, res stepResult) bool {
+	if !r.Gate || !strings.Contains(n.Run, gateTestRun) || !slices.Contains(n.Decide, outFail) {
+		return false
+	}
+	outcome, _ := stepOutcome(r.Spec, n, res)
+	return outcome == outFail
+}
+
+func (a *app) freshGate(ctx context.Context, r *Run) bool {
+	if a.resetGate == nil {
+		return false
+	}
+	err := a.resetGate(ctx, r.Workspace, r.ID, r.GateTree)
+	logError(err)
+	return err == nil
+}
+
+func secondRun(first, second stepResult) stepResult {
+	out := second
+	if second.Reason != "" && second.Reason != reasonStopped {
+		out = first
+	} else {
+		out.FirstFail = &FirstFail{ExitCode: first.ExitCode, Tail: first.Tail}
+	}
+	out.Duration = first.Duration + second.Duration
+	return out
+}
+
 func (a *app) testLock(ctx context.Context, r *Run, n *Node, spec stepSpec, note func(string)) (func(int), func(), bool) {
 	none := func(int) {}
 	if !r.Gate || !strings.Contains(n.Run, gateTestRun) {

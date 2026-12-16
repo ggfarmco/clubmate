@@ -60,6 +60,7 @@ type Verdict struct {
 	Findings []string  `json:"findings,omitempty"`
 	Deferred []string  `json:"deferred,omitempty"`
 	Summary  string    `json:"summary,omitempty"`
+	Flaky    string    `json:"flaky,omitempty"`
 	At       time.Time `json:"at"`
 }
 

@@ -91,6 +91,8 @@ const (
 	gateWaitingTrust   = "%d waiting for trust"
 	gateSummaryRow     = "summary"
 	gateSummaryWord    = "Summary · "
+	gateFlakyRowText   = "Flaky · failed once, then passed on the same tree"
+	gateFlakyRow       = "flaky"
 	gateNoCalls        = "No calls held yet. The next call this gate holds waits for %s."
 	gateUngatedAgent   = "%s sessions: tool calls are not gated"
 	gateNoCallsShort   = "no calls yet"
@@ -725,6 +727,11 @@ func gateTableRows(sc gateScreen) ([]sdui.TableRow, string) {
 			}
 			rows = append(rows, sdui.TableRow{ID: id, Depth: 1, Muted: true, Cells: cells})
 		}
+		if v.Flaky != "" {
+			id := gateRowID(v.At, gateFlakyRow)
+			ids[id] = true
+			rows = append(rows, sdui.TableRow{ID: id, Depth: 1, Muted: true, Cells: []sdui.Cell{{}, {}, {Text: gateFlakyRowText}, {}}})
+		}
 	}
 	picked := sc.Picked
 	if !ids[picked] {
@@ -784,7 +791,7 @@ func findingsCard(sc gateScreen, picked string) (sdui.Node, bool) {
 	}
 	v := sc.History[i]
 	open := v.Reviewer != "" && sc.Sessions[v.Reviewer]
-	if len(v.Findings) == 0 && len(v.Deferred) == 0 && v.Summary == "" && !open {
+	if len(v.Findings) == 0 && len(v.Deferred) == 0 && v.Summary == "" && v.Flaky == "" && !open {
 		return sdui.Node{}, false
 	}
 	look := verdictLook(v, sc.Row.Point)
@@ -805,6 +812,9 @@ func findingsCard(sc gateScreen, picked string) (sdui.Node, bool) {
 	}
 	if len(v.Deferred) > 0 {
 		lines = append(lines, sdui.MutedText("Deferred: "+strings.Join(v.Deferred, " · ")))
+	}
+	if v.Flaky != "" {
+		lines = append(lines, findingLines(v.Flaky)...)
 	}
 	if v.Summary != "" {
 		lines = append(lines, sdui.MutedText(gateSummaryWord+v.Summary))
