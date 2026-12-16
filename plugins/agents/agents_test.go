@@ -218,6 +218,7 @@ type entry struct {
 	DocCards  []sdui.DocCard             `json:"docCards"`
 	AskDocs   []sdui.DocCard             `json:"questionDocs"`
 	Items     []openItem                 `json:"items"`
+	Line      string                     `json:"line"`
 	Overflow  []int                      `json:"overflow"`
 	Later     bool                       `json:"later"`
 	Gate      json.RawMessage            `json:"gateMessage"`

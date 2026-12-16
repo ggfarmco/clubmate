@@ -530,7 +530,7 @@ func (a *app) answerCommand(_ context.Context, cmd pluginsdk.CommandRun, args an
 	if a.bySession(cmd) && !a.descendantOf(args.Session, cmd.Caller) {
 		return nil, errNotDescendant
 	}
-	return nil, a.prompt(cmd.WorkspaceID, promptArgs{Session: args.Session, Text: args.Text})
+	return nil, a.prompt(cmd.WorkspaceID, promptArgs{Session: args.Session, Text: args.Text, User: a.userWord(cmd)})
 }
 
 func (a *app) permissionCommand(_ context.Context, cmd pluginsdk.CommandRun, args permissionArgs) (any, error) {

@@ -44,8 +44,9 @@ const (
 	askedHere    = "here"
 	askedClosed  = "closed"
 
-	askBounceText  = "[Clubmate] You sent a question card again, but the user wants an ask doc. Call agents_ask_doc now with the same questions."
-	askHereNotSent = "Your card answers did not reach the agent"
+	askBounceText   = "[Clubmate] You sent a question card again, but the user wants an ask doc. Call agents_ask_doc now with the same questions."
+	askDocSteerText = "[Clubmate] The user wants these questions as an ask doc (agents_ask_doc), not a card. Ask them again there, with the evidence (diff, numbers, reasons per option). Give each answered question the id shown for it."
+	askHereNotSent  = "Your card answers did not reach the agent"
 )
 
 var (
@@ -190,15 +191,14 @@ func (p cardPick) text() string {
 }
 
 func askDocSteer(picks []cardPick) string {
-	text := "[Clubmate] The user wants these questions as an ask doc (agents_ask_doc), not a card. Ask them again there, with the evidence (diff, numbers, reasons per option). Give each answered question the id shown for it."
 	if len(picks) == 0 {
-		return text
+		return askDocSteerText
 	}
 	lines := make([]string, 0, len(picks))
 	for _, p := range picks {
 		lines = append(lines, fmt.Sprintf("id %s (%s) = %s", docIDOf(p.Key), cmp.Or(p.Title, p.Key), p.text()))
 	}
-	return text + " Already answered on the card, they are pre-filled in the doc: " + strings.Join(lines, "; ") + "."
+	return askDocSteerText + " Already answered on the card, they are pre-filled in the doc: " + strings.Join(lines, "; ") + "."
 }
 
 func hereAnswerPrompt(el elicitation, content map[string]any) string {

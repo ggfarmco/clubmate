@@ -488,7 +488,7 @@ public struct TranscriptEntry: Decodable, Sendable, Equatable, Identifiable {
     let raw: JSONValue
 
     enum CodingKeys: String, CodingKey {
-        case kind, id, turn, at, answeredAt, text, content, tool, plan, toolCall, options, outcome, notice, afk, from, compaction, elicitation, response, completed, stoppable, doc, hidden, docLinks, docCards, images, imageLinks, taskLinks, open, handoff, card, voice, items, overflow, later, toolSummary, gate, heldCalls, gateMessage, quiz, step, questionDocs, askDoc, askedDoc, offer, toolGroup
+        case kind, id, turn, at, answeredAt, text, content, tool, plan, toolCall, options, outcome, notice, afk, from, compaction, elicitation, response, completed, stoppable, doc, hidden, docLinks, docCards, images, imageLinks, taskLinks, open, handoff, card, voice, items, overflow, later, line, toolSummary, gate, heldCalls, gateMessage, quiz, step, questionDocs, askDoc, askedDoc, offer, toolGroup
     }
 
     static let outgoingPrefix = "outgoing/"
@@ -605,7 +605,8 @@ public struct TranscriptEntry: Decodable, Sendable, Equatable, Identifiable {
             content = .openItems(OpenItems(
                 items: (try? c.decodeIfPresent([OpenItem].self, forKey: .items)) ?? [],
                 overflow: (try? c.decodeIfPresent([Int].self, forKey: .overflow)) ?? [],
-                later: (try? c.decodeIfPresent(Bool.self, forKey: .later)) ?? false
+                later: (try? c.decodeIfPresent(Bool.self, forKey: .later)) ?? false,
+                line: (try? c.decodeIfPresent(String.self, forKey: .line)) ?? ""
             ))
         case .offer:
             let offer = try? c.decodeIfPresent(JSONValue.self, forKey: .offer)

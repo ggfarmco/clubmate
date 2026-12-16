@@ -203,6 +203,7 @@ type entry struct {
 	Items    []openItem `json:"items,omitempty"`
 	Overflow []int      `json:"overflow,omitempty"`
 	Later    bool       `json:"later,omitempty"`
+	Line     string     `json:"line,omitempty"`
 
 	Summary   *toolSummary `json:"toolSummary,omitempty"`
 	ToolGroup string       `json:"toolGroup,omitempty"`
@@ -893,6 +894,9 @@ func (s *session) applyPrompt(e envelope) {
 	}
 	s.turnInfo(e.Turn)
 	s.prompted = true
+	if e.Actor == actorUser && !req.Relayed && userWrote(req.From, req.text()) {
+		s.hearOpen()
+	}
 	id := promptEntryID(e.Turn)
 	switch {
 	case req.Gate != nil && req.Gate.Call != "":
@@ -920,6 +924,14 @@ func (s *session) applyPrompt(e envelope) {
 	if s.rec.Title == "" {
 		s.rec.Title = titleOf(en.Text)
 	}
+}
+
+func (p promptPayload) text() string {
+	i := slices.IndexFunc(p.Prompt, func(b acp.ContentBlock) bool { return b.Type == "text" })
+	if i < 0 {
+		return ""
+	}
+	return p.Prompt[i].Text
 }
 
 func promptEntryID(turn int) string {

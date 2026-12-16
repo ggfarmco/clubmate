@@ -32,15 +32,19 @@ const (
 	minOptions     = 2
 	maxOptions     = 4
 
-	handedFormat = "[Clubmate] Child %q (%s) left open items:\n%s\nThey never reach the user. Answer the child with agents_prompt, or carry them into your own agents_open_items."
-	convertText  = "[Clubmate] Your last message may have left a decision or an offer in prose. Post what is still open with agents_open_items, each with the sentence it quotes from that message."
+	handedFormat   = "[Clubmate] Child %q (%s) left open items:\n%s\nThey never reach the user. Answer the child with agents_prompt, or carry them into your own agents_open_items."
+	openNoteFormat = "[Clubmate open items] On the user's card: %s. If this message answers one, close it with agents_open_items answered [{id, answer}]; don't ask the user to press the card."
+	convertText    = "[Clubmate] Your last message may have left a decision or an offer in prose. Post what is still open with agents_open_items, each with the sentence it quotes from that message."
 )
 
 var (
 	errOpenOwn      = errors.New("an agent posts open items for its own session only")
 	errNoAgentOwner = errors.New("open items need an agent session of Clubmate")
-	errNoItems      = errors.New("items and withdraw are both empty")
+	errNoItems      = errors.New("items, answered and withdraw are all empty")
 	errNotOpen      = errors.New("not an open item of this session")
+	errNoMessage    = errors.New("no message from the user reached this session after the item was posted, so there is no answer to record: leave it open, or withdraw it when it is out of date")
+	errNoAnswerText = errors.New("answered needs the user's answer in a few words")
+	errClosedTwice  = errors.New("named more than once in answered and withdraw")
 	errNotDecision  = errors.New("not a decision of this session")
 	errNotOffer     = errors.New("not an offer of this session")
 	errNoAnswer     = errors.New("pick an option or pass other")
@@ -61,12 +65,14 @@ type openItem struct {
 	MultiSelect bool         `json:"multiSelect,omitempty"`
 	State       string       `json:"state"`
 	Answer      string       `json:"answer,omitempty"`
+	FromMessage bool         `json:"fromMessage,omitempty"`
 	Task        int          `json:"task,omitempty"`
 	Number      int          `json:"number,omitempty"`
 	At          time.Time    `json:"at,omitzero"`
 	Changes     []string     `json:"changes,omitempty"`
 
-	told bool
+	told  bool
+	heard bool
 }
 
 type openOption struct {
@@ -75,9 +81,15 @@ type openOption struct {
 }
 
 type openItemsArgs struct {
-	Session  string      `json:"session"`
-	Items    []itemInput `json:"items"`
-	Withdraw []string    `json:"withdraw"`
+	Session  string         `json:"session"`
+	Items    []itemInput    `json:"items"`
+	Answered []answeredItem `json:"answered"`
+	Withdraw []string       `json:"withdraw"`
+}
+
+type answeredItem struct {
+	ID     string `json:"id"`
+	Answer string `json:"answer"`
 }
 
 type itemInput struct {
@@ -149,7 +161,7 @@ func (a *app) openItemsCommand(ctx context.Context, cmd pluginsdk.CommandRun, ar
 	if err != nil {
 		return nil, err
 	}
-	if len(args.Items) == 0 && len(args.Withdraw) == 0 {
+	if len(args.Items) == 0 && len(args.Answered) == 0 && len(args.Withdraw) == 0 {
 		return nil, errNoItems
 	}
 	items, err := parseItems(args.Items)
@@ -162,7 +174,7 @@ func (a *app) openItemsCommand(ctx context.Context, cmd pluginsdk.CommandRun, ar
 	if rec.closed() {
 		return nil, errClosed
 	}
-	if err := s.withdrawOpen(args.Withdraw); err != nil {
+	if err := s.closeOpen(args.Answered, args.Withdraw); err != nil {
 		return nil, err
 	}
 	if parent := a.openParent(rec); parent != "" && len(items) > 0 {

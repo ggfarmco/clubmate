@@ -19,6 +19,8 @@ const (
 	nonePrefix    = "None of these: "
 	answersPrefix = "Answers: "
 	doPrefix      = "do: "
+
+	openNoteRunes = 80
 )
 
 type openState struct {
@@ -39,10 +41,11 @@ type openChange struct {
 }
 
 type openResolution struct {
-	Item   string `json:"item"`
-	State  string `json:"state"`
-	Answer string `json:"answer,omitempty"`
-	Task   int    `json:"task,omitempty"`
+	Item        string `json:"item"`
+	State       string `json:"state"`
+	Answer      string `json:"answer,omitempty"`
+	FromMessage bool   `json:"fromMessage,omitempty"`
+	Task        int    `json:"task,omitempty"`
 }
 
 type openPick struct {
@@ -70,22 +73,85 @@ func (s *session) postOpen(items []openItem, state string) []string {
 	return ids
 }
 
-func (s *session) withdrawOpen(ids []string) error {
-	if len(ids) == 0 {
+func (s *session) closeOpen(answered []answeredItem, withdrawn []string) error {
+	if len(answered) == 0 && len(withdrawn) == 0 {
 		return nil
 	}
 	s.mu.Lock()
 	s.loadLocked()
-	for _, id := range ids {
-		if it, ok := s.itemLocked(id); !ok || it.State != itemOpen {
-			s.mu.Unlock()
-			return fmt.Errorf("%w: %s", errNotOpen, id)
-		}
+	change, err := s.closingLocked(answered, withdrawn)
+	if err != nil {
+		s.mu.Unlock()
+		return err
 	}
-	s.recordLocked(s.actor(), kindOpenChanged, openChange{Withdrawn: slices.Clone(ids)})
+	s.recordLocked(s.actor(), kindOpenChanged, change)
 	s.mu.Unlock()
 	s.changed(changeStatus, true)
 	return nil
+}
+
+func (s *session) closingLocked(answered []answeredItem, withdrawn []string) (openChange, error) {
+	change := openChange{Withdrawn: slices.Clone(withdrawn)}
+	named := map[string]bool{}
+	for _, id := range withdrawn {
+		if it, ok := s.itemLocked(id); !ok || it.State != itemOpen {
+			return openChange{}, fmt.Errorf("%w: %s", errNotOpen, id)
+		}
+		named[id] = true
+	}
+	for _, ans := range answered {
+		it, ok := s.itemLocked(ans.ID)
+		text := strings.TrimSpace(ans.Answer)
+		switch {
+		case !ok || it.State != itemOpen:
+			return openChange{}, fmt.Errorf("%w: %s", errNotOpen, ans.ID)
+		case named[ans.ID]:
+			return openChange{}, fmt.Errorf("%s: %w", ans.ID, errClosedTwice)
+		case text == "":
+			return openChange{}, fmt.Errorf("%s: %w", ans.ID, errNoAnswerText)
+		case !it.heard:
+			return openChange{}, fmt.Errorf("%s: %w", ans.ID, errNoMessage)
+		}
+		named[ans.ID] = true
+		change.Resolved = append(change.Resolved, openResolution{Item: ans.ID, State: itemAnswered, Answer: text, FromMessage: true})
+	}
+	return change, nil
+}
+
+func (s *session) openNote(args promptArgs) string {
+	if !args.User || !userWrote(args.From, args.Text) {
+		return ""
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.openNoteLocked(args.Answered)
+}
+
+func (s *session) openNoteLocked(answered []string) string {
+	s.loadLocked()
+	var lines []string
+	for _, it := range s.openItemsLocked() {
+		if !slices.Contains(answered, it.ID) {
+			lines = append(lines, it.ID+" "+strconv.Quote(clipRunes(oneLine(it.ref().Text), openNoteRunes)))
+		}
+	}
+	if len(lines) == 0 {
+		return ""
+	}
+	return fmt.Sprintf(openNoteFormat, strings.Join(lines, "; "))
+}
+
+func userWrote(from, text string) bool {
+	return from == "" && text != convertText && !strings.HasPrefix(text, askDocSteerText)
+}
+
+func (s *session) hearOpen() {
+	for _, en := range s.opens {
+		en.Items = slices.Clone(en.Items)
+		for i := range en.Items {
+			en.Items[i].heard = true
+		}
+	}
 }
 
 func (s *session) openRefs() []openRef {
@@ -266,6 +332,7 @@ func (s *session) applyOpenItems(e envelope) {
 		items = append(items, it)
 	}
 	en.Items, en.Overflow, en.Later = items, append(slices.Clone(en.Overflow), p.Overflow...), false
+	s.lineOpen(en)
 	s.nextItem += len(p.Items)
 	s.countOpen()
 }
@@ -277,7 +344,7 @@ func (s *session) applyOpenChanged(e envelope) {
 	}
 	for _, r := range p.Resolved {
 		s.editItem(r.Item, func(it *openItem) {
-			it.State, it.Answer, it.Task = r.State, r.Answer, r.Task
+			it.State, it.Answer, it.FromMessage, it.Task = r.State, r.Answer, r.FromMessage, r.Task
 		})
 	}
 	for _, id := range p.Told {
@@ -305,8 +372,16 @@ func (s *session) editItem(id string, edit func(*openItem)) {
 		}
 		en.Items = slices.Clone(en.Items)
 		edit(&en.Items[i])
+		s.lineOpen(en)
 		s.touch(en)
 		return
+	}
+}
+
+func (s *session) lineOpen(en *entry) {
+	en.Line = ""
+	if !hasOpen(en) {
+		en.Line = resolvedLine(en.Items, agentLabel(s.rec.Agent))
 	}
 }
 
@@ -314,6 +389,7 @@ func (s *session) dropItem(id string) {
 	for _, en := range s.opens {
 		if i := slices.IndexFunc(en.Items, func(it openItem) bool { return it.ID == id }); i >= 0 {
 			en.Items = slices.Delete(slices.Clone(en.Items), i, i+1)
+			s.lineOpen(en)
 			s.touch(en)
 			return
 		}

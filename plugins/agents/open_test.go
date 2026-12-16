@@ -65,6 +65,11 @@ func (f *fixture) postItems(t *testing.T, workspace, session string, items ...ma
 	return out
 }
 
+func (f *fixture) waitDoneTurns(t *testing.T, session string, turns int) {
+	t.Helper()
+	testutil.Eventually(t, func() bool { return f.doneTurns(t, session) == turns }, wait)
+}
+
 func (f *fixture) openEntry(t *testing.T, workspace, session string) entry {
 	t.Helper()
 	for _, en := range f.transcript(t, workspace, session).Entries {
@@ -173,6 +178,71 @@ func TestAgentWithdrawsStaleItemsAndTheCardHasNoLimit(t *testing.T) {
 	require.Len(t, items, 8)
 	assert.Equal(t, openItem{ID: "oi-2", Kind: "decision", State: "open", Number: 1, Question: "Which b?"}, items[0])
 	assert.Equal(t, "oi-6", items[3].ID)
+}
+
+func TestAgentClosesItemsTheUserAnsweredInAMessage(t *testing.T) {
+	t.Parallel()
+	f := start(t, map[string]any{"resume": true, "prompt": []map[string]any{{"echo": true}}})
+	workspace := f.workspace(t, newRepo(t))
+	session := f.doneSession(t, workspace)
+	f.postItems(t, workspace, session, decision("Lists"), offer("add a screen"), offer("old"))
+	answered := func(id, answer string) map[string]any {
+		return map[string]any{"answered": []map[string]any{{"id": id, "answer": answer}}}
+	}
+
+	f.agentPrompt(t, workspace, session, "the user said yes")
+	f.waitDoneTurns(t, session, 2)
+	require.ErrorContains(t, f.runAs(t, workspace, session, "agents.open-items", answered("oi-1", "Two"), nil), "no message from the user")
+
+	f.prompt(t, workspace, session, "the second, and do it")
+	f.waitDoneTurns(t, session, 3)
+	require.ErrorContains(t, f.runAs(t, workspace, session, "agents.open-items", answered("oi-9", "Two"), nil), "not an open item of this session: oi-9")
+	both := answered("oi-1", "Two")
+	both["withdraw"], both["items"] = []string{"oi-3"}, []map[string]any{offer("more")}
+	var out openPosted
+	require.NoError(t, f.runAs(t, workspace, session, "agents.open-items", both, &out))
+	assert.Equal(t, []string{"oi-4"}, out.Items)
+	require.Len(t, out.Open, 2)
+	require.ErrorContains(t, f.runAs(t, workspace, session, "agents.open-items", answered("oi-4", "yes"), nil), "no message from the user")
+
+	f.restartPlugin(t, workspace)
+	f.waitRecord(t, workspace, session, "listed after the restart", func(r record) bool { return r.ID != "" })
+	require.NoError(t, f.runAs(t, workspace, session, "agents.open-items", answered("oi-2", "do it"), nil))
+
+	en := f.openEntry(t, workspace, session)
+	assert.Equal(t, "Claude closed from your message: Lists → Two; add a screen → do it", en.Line)
+	assert.Equal(t, openItem{ID: "oi-1", Kind: "decision", State: "answered", Answer: "Two", Question: "Which Lists?"}, en.Items[0])
+	assert.Equal(t, 1, f.session(t, workspace, session).OpenCount)
+	assert.Len(t, f.calls(t, "session/prompt"), 3)
+}
+
+func TestOnlyTheUsersMessageTellsTheAgentItsOpenItems(t *testing.T) {
+	t.Parallel()
+	gate := holdFile(t)
+	f := start(t, map[string]any{"steering": true, "prompt": []map[string]any{{"match": "long", "wait": gate}}})
+	workspace := f.workspace(t, newRepo(t))
+	session := f.doneSession(t, workspace)
+	f.postItems(t, workspace, session, decision("Lists"), offer("add a screen"))
+	const ids = `oi-1 \"Lists: Which Lists?\"; oi-2 \"add a screen\"`
+
+	f.agentPrompt(t, workspace, session, "from an agent")
+	f.waitDoneTurns(t, session, 2)
+	f.prompt(t, workspace, session, "long")
+	f.waitStatus(t, workspace, session, "running")
+	f.waitPrompt(t, "long")
+	f.prompt(t, workspace, session, "steered")
+	f.waitCall(t, "_session/steering", func(c fakeCall) bool {
+		return strings.Contains(string(c.Params), ids) && strings.Contains(string(c.Params), "steered")
+	})
+	write(t, gate, "")
+	f.waitStatus(t, workspace, session, "done")
+
+	for _, c := range f.calls(t, "session/prompt") {
+		assert.Equal(t, promptText(t, c) == "long", strings.Contains(string(c.Params), ids), promptText(t, c))
+	}
+	for _, en := range f.transcript(t, workspace, session).Entries {
+		assert.NotContains(t, en.Text, "[Clubmate open items]")
+	}
 }
 
 func TestAnswerToARunningSessionIsQueuedNotSteered(t *testing.T) {

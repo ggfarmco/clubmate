@@ -77,8 +77,9 @@ public struct OpenItems: Sendable, Equatable {
     public let items: [OpenItem]
     public let overflow: [Int]
     public let later: Bool
+    public let line: String
 
-    public init(items: [OpenItem], overflow: [Int], later: Bool) {
+    public init(items: [OpenItem], overflow: [Int], later: Bool, line: String = "") {
         self.items = items.enumerated().map { index, item in
             var item = item
             if item.number == 0 { item.number = index + 1 }
@@ -86,6 +87,7 @@ public struct OpenItems: Sendable, Equatable {
         }
         self.overflow = overflow
         self.later = later
+        self.line = line
     }
 
     public var open: [OpenItem] {
@@ -93,6 +95,7 @@ public struct OpenItems: Sendable, Equatable {
     }
 
     public var summary: String {
+        guard line.isEmpty else { return line }
         let count = { (state: OpenItem.State) in self.items.count { $0.state == state } }
         let filed = items.compactMap(\.task) + overflow
         let parts = [
