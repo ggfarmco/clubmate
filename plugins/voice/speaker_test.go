@@ -14,7 +14,10 @@ import (
 	"clubmate/internal/testutil"
 )
 
-const fakeTTSEnv = "VOICE_FAKE_TTS"
+const (
+	fakeTTSEnv        = "VOICE_FAKE_TTS"
+	fakeTTSLoadingEnv = "VOICE_FAKE_TTS_LOADING"
+)
 
 func TestSpeakerStreamsAndEnds(t *testing.T) {
 	s := newTestSpeaker(t, fakeTTSCommand)
@@ -40,6 +43,19 @@ func TestSpeakerRespawnsAfterItDies(t *testing.T) {
 
 	testutil.Eventually(t, s.Ready, 10*time.Second)
 	assert.Len(t, readAll(t, s.Speak("sp_2", "ab")), 200)
+}
+
+func TestSpeakerReportsTheModelDownload(t *testing.T) {
+	s := newTestSpeaker(t, func() (*exec.Cmd, error) {
+		cmd, err := fakeTTSCommand()
+		cmd.Env = append(cmd.Env, fakeTTSLoadingEnv+"=1")
+		return cmd, err
+	})
+	require.NoError(t, s.warm())
+
+	testutil.Eventually(t, func() bool { return s.Loading() != nil }, 10*time.Second)
+	assert.Equal(t, &loadProgress{Got: 10, Total: 40, Left: 3}, s.Loading())
+	assert.False(t, s.Ready())
 }
 
 func TestSpeakerWithoutUVFails(t *testing.T) {
@@ -82,8 +98,14 @@ func fakeTTSCommand() (*exec.Cmd, error) {
 
 func fakeTTS() {
 	out := json.NewEncoder(os.Stdout)
-	_ = out.Encode(map[string]any{"ev": "ready", "engine": "fake", "rate": speechRate})
 	sc := bufio.NewScanner(os.Stdin)
+	if os.Getenv(fakeTTSLoadingEnv) != "" {
+		_ = out.Encode(map[string]any{"ev": "loading", "got": 10, "total": 40, "left": 3})
+		for sc.Scan() {
+		}
+		return
+	}
+	_ = out.Encode(map[string]any{"ev": "ready", "engine": "fake", "rate": speechRate})
 	for sc.Scan() {
 		var msg speakRequest
 		if json.Unmarshal(sc.Bytes(), &msg) != nil || msg.Op != "speak" {

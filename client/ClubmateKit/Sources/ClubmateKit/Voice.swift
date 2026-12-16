@@ -9,11 +9,13 @@ public protocol VoiceAudioSource: AnyObject {
     func start(onChunk: @escaping @MainActor (Data) -> Void, onEnd: @escaping @MainActor () -> Void) throws
     func stop() async
     var echoActive: Bool { get }
+    var echoReady: Bool { get }
     func allowEchoCancellation(_ on: Bool)
 }
 
 public extension VoiceAudioSource {
     var echoActive: Bool { false }
+    var echoReady: Bool { false }
     func allowEchoCancellation(_ on: Bool) {}
 }
 
@@ -577,6 +579,12 @@ public final class VoiceController {
         }
     }
 
+    public func allowSpeakerBarge() {
+        Task {
+            if case .failure(let error) = await run(CommandInvocation(id: "voice.settings-set", args: .object(["speakerBarge": .bool(true)]))) { failure = error.commandText }
+        }
+    }
+
     public func stopSpeech() {
         guard ownsConversation, conversation?.phase == .speaking, let speech = conversation?.speech?.id else { return }
         playedSpeech = speech
@@ -653,7 +661,7 @@ public final class VoiceController {
         if nextInput != input || next.cancelEcho != cancelEcho {
             input = nextInput
             cancelEcho = next.cancelEcho
-            if inConversation, active { restartCapture() }
+            if inConversation, active { restartCapture() } else { reportDevices() }
         }
         if next.paused {
             playedSpeech = nil
@@ -680,7 +688,12 @@ public final class VoiceController {
             playedSpeech = speech
             let playback = VoicePlayback(speech: speech, run: run, sink: sink)
             self.playback = playback
-            playback.begin()
+            if next.listens, cancelEcho, !active {
+                listen()
+                enqueue { if self.playback === playback { playback.begin() } }
+            } else {
+                playback.begin()
+            }
         }
         if let playback {
             if next.hold, heldSpeech != playback.speech {
@@ -746,7 +759,7 @@ public final class VoiceController {
             reportedMicBusy = nil
         }
         let headphones = devices.headphones()
-        let echo = source.echoActive
+        let echo = capturing ? source.echoActive : cancelEcho && source.echoReady && playback == nil
         if headphones != reportedHeadphones || echo != reportedEcho {
             reportedHeadphones = headphones
             reportedEcho = echo

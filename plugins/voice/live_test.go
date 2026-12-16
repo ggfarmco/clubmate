@@ -104,7 +104,10 @@ func TestCancelWordAsksAndOnlyASpokenYesStopsTheAgent(t *testing.T) {
 	f.say(t, uid, time.Second)
 	f.finish(t, uid)
 
-	testutil.Eventually(t, func() bool { return f.v.conversation().Confirm == confirmCancel }, 5*time.Second)
+	testutil.Eventually(t, func() bool {
+		st := f.v.conversation()
+		return st.Confirm == confirmCancel && st.Speech != nil
+	}, 5*time.Second)
 	assert.Equal(t, []string{"Остановить агента?"}, f.sp.spoken())
 	assert.Empty(t, f.prompts(t))
 	assert.Empty(t, f.h.calls("agents.cancel"))
@@ -128,7 +131,10 @@ func TestSilenceAfterTheCancelQuestionDropsTheRequest(t *testing.T) {
 	uid := f.listen(t)
 	f.say(t, uid, time.Second)
 	f.finish(t, uid)
-	testutil.Eventually(t, func() bool { return f.v.conversation().Confirm == confirmCancel }, 5*time.Second)
+	testutil.Eventually(t, func() bool {
+		st := f.v.conversation()
+		return st.Confirm == confirmCancel && st.Speech != nil
+	}, 5*time.Second)
 	f.v.spoken(spokenArgs{Speech: f.playAll(t)})
 
 	f.h.clock.fire(cancelAnswerWait)

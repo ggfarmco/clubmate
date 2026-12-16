@@ -32,6 +32,7 @@ type speaker interface {
 	release()
 	Ready() bool
 	Failed() error
+	Loading() *loadProgress
 	Speak(id, text string) *speechBuf
 	Cancel(id string)
 	stop()
@@ -50,6 +51,13 @@ type speakerEvent struct {
 	ID      string `json:"id"`
 	PCM     []byte `json:"pcm"`
 	Message string `json:"message"`
+	loadProgress
+}
+
+type loadProgress struct {
+	Got   int64 `json:"got"`
+	Total int64 `json:"total"`
+	Left  int   `json:"left,omitempty"`
 }
 
 type speakRequest struct {
@@ -67,6 +75,7 @@ type procSpeaker struct {
 	streams map[string]*speechBuf
 	held    bool
 	failed  error
+	loading *loadProgress
 	unload  *time.Timer
 	closed  bool
 }
@@ -207,6 +216,12 @@ func (s *procSpeaker) Failed() error {
 	return s.failed
 }
 
+func (s *procSpeaker) Loading() *loadProgress {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.loading
+}
+
 func (s *procSpeaker) Speak(id, text string) *speechBuf {
 	s.mu.Lock()
 	p, err := s.ensure()
@@ -305,7 +320,17 @@ func (s *procSpeaker) read(p *process, stdout io.Reader, tail *lastLine) {
 }
 
 func (s *procSpeaker) handle(p *process, ev speakerEvent) {
-	if ev.Ev == "ready" {
+	switch ev.Ev {
+	case "loading":
+		s.mu.Lock()
+		s.loading = new(ev.loadProgress)
+		s.mu.Unlock()
+		s.notify()
+		return
+	case "ready":
+		s.mu.Lock()
+		s.loading = nil
+		s.mu.Unlock()
 		p.loaded.Store(true)
 		p.flush()
 		s.notify()
@@ -339,7 +364,7 @@ func (s *procSpeaker) died(p *process, err error, last string) {
 		s.mu.Unlock()
 		return
 	}
-	s.proc = nil
+	s.proc, s.loading = nil, nil
 	streams := s.streams
 	s.streams = map[string]*speechBuf{}
 	loaded := p.loaded.Load()

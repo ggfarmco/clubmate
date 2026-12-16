@@ -213,6 +213,7 @@ type entry struct {
 	Subagent  string                     `json:"subagent"`
 	Stoppable bool                       `json:"stoppable"`
 	Voice     json.RawMessage            `json:"voice"`
+	Spoken    bool                       `json:"spoken"`
 	Review    json.RawMessage            `json:"review"`
 	DocCards  []sdui.DocCard             `json:"docCards"`
 	AskDocs   []sdui.DocCard             `json:"questionDocs"`
@@ -2233,6 +2234,30 @@ func TestVoicePromptMarkedInTranscript(t *testing.T) {
 	require.Len(t, users, 2)
 	assert.JSONEq(t, `{"heard":"открой бэклог","utterance":"vu_1"}`, string(users[0].Voice))
 	assert.Empty(t, users[1].Voice)
+}
+
+func TestSpokenPromptIsMarkedAndTellsTheAgent(t *testing.T) {
+	t.Parallel()
+	f := start(t, nil)
+	workspace := f.workspace(t, newRepo(t))
+	session := f.newSession(t, workspace)
+	params := map[string]any{"id": "agents.prompt", "workspaceId": workspace, "args": map[string]any{"session": session, "text": "почини тест"}}
+
+	require.NoError(t, f.h.PluginCall(t, "voice", "command.run", params))
+	f.waitStatus(t, workspace, session, "done")
+	require.NoError(t, f.run(t, workspace, "agents.reveal", map[string]any{"session": session}, nil))
+	f.prompt(t, workspace, session, "ещё раз")
+	testutil.Eventually(t, func() bool { return len(f.calls(t, "session/prompt")) == 2 }, wait)
+	f.restartPlugin(t, workspace)
+
+	users := ofKind(f.transcript(t, workspace, session).Entries, "user")
+	require.Len(t, users, 2)
+	assert.Equal(t, "почини тест", users[0].Text)
+	assert.True(t, users[0].Spoken)
+	assert.False(t, users[1].Spoken)
+	calls := f.calls(t, "session/prompt")
+	assert.Contains(t, string(calls[0].Params), "[Clubmate voice]")
+	assert.NotContains(t, string(calls[1].Params), "[Clubmate voice]")
 }
 
 func listedIDs(t *testing.T, f *fixture, workspace string) []string {

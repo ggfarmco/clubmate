@@ -572,6 +572,9 @@ func buildEntryNode(sc screen, en *entry, sha string) (sdui.Node, bool) {
 			n = sdui.Message("user", en.Text, nil)
 			n.Props["heard"] = en.Voice.Heard
 		}
+		if en.Spoken {
+			n.Props["spoken"] = true
+		}
 		if en.From != "" {
 			n.Props["from"] = cmp.Or(sc.FromTitles[en.From], fromAnother)
 		}

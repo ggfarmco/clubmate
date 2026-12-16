@@ -1,15 +1,20 @@
 import math
+import pathlib
+import re
 import struct
+
+import download
 
 DEPS = {
     "qwen": ["mlx-audio==0.6.11"],
 }
 
-MODEL = "mlx-community/Qwen3-TTS-12Hz-1.7B-VoiceDesign-8bit"
-REVISION = "f90d617701d9f7f4ca499291e0b57f2b3c2fd2ee"
+MODEL = "mlx-community/Qwen3-TTS-12Hz-1.7B-Base-8bit"
+REVISION = "e7dd0585652209fa0d7783659aad4e8a324de11c"
 RATE = 24000
 SEED = 7
-VOICE = "Спокойный мужской голос, около тридцати пяти лет, чистая русская речь без акцента, ровный деловой тон, средний темп."
+VOICE = pathlib.Path(__file__).with_name("voice.wav")
+CYRILLIC = re.compile("[а-яё]", re.IGNORECASE)
 WARMUP = "Готово."
 
 
@@ -25,13 +30,12 @@ class FakeEngine:
 
 
 class QwenEngine:
-    def __init__(self, model, revision):
+    def __init__(self, model, revision, progress):
         import mlx.core as mx
-        from huggingface_hub import snapshot_download
         from mlx_audio.tts.utils import load_model
 
         self.mx = mx
-        self.model = load_model(snapshot_download(model, revision=revision))
+        self.model = load_model(download.fetch(model, revision, progress))
         for _ in self.speak(WARMUP):
             pass
 
@@ -39,14 +43,18 @@ class QwenEngine:
         import numpy as np
 
         self.mx.random.seed(SEED)
-        for result in self.model.generate_voice_design(
-            text=text, instruct=VOICE, language="Russian", stream=True, streaming_interval=0.32
+        for result in self.model.generate(
+            text=text,
+            ref_audio=str(VOICE),
+            lang_code="Russian" if CYRILLIC.search(text) else "English",
+            stream=True,
+            streaming_interval=0.32,
         ):
             audio = np.clip(np.array(result.audio, dtype=np.float32), -1.0, 1.0)
             yield (audio * 32767).astype("<i2").tobytes()
 
 
-def load(name, model, revision):
+def load(name, model, revision, progress):
     if name == "qwen":
-        return QwenEngine(model or MODEL, revision or REVISION)
+        return QwenEngine(model or MODEL, revision or REVISION, progress)
     return FakeEngine()

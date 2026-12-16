@@ -183,8 +183,26 @@ public struct VoiceConversation: Decodable, Sendable, Equatable {
     public let ownerDevice: String?
     public let muted: Bool
     public let cancelEcho: Bool
+    public let speakerBarge: Bool
+    public let loading: Loading?
+
+    public struct Loading: Codable, Equatable, Sendable {
+        public let got: Int64
+        public let total: Int64
+        public let left: Int?
+
+        public var fraction: Double { total > 0 ? min(1, Double(got) / Double(total)) : 0 }
+
+        public var line: String {
+            let size = String(format: "%.1f of %.1f GB", Double(got) / 1e9, Double(total) / 1e9)
+            guard let left, left > 0 else { return size }
+            return left < 60 ? "\(size) · under a minute left" : "\(size) · about \((left + 59) / 60) min left"
+        }
+    }
 
     public var on: Bool { phase != .off }
+
+    public var speakerBargeOff: Bool { owner == .mac && route == "speaker" && input == "mac" && !speakerBarge }
 
     public var onPhone: Bool { on && owner == .phone }
 
@@ -204,7 +222,7 @@ public struct VoiceConversation: Decodable, Sendable, Equatable {
 
     enum CodingKeys: String, CodingKey {
         case session, workspace, title, phase, speech, utterance, error, chime, rev, paused, sendAt, turn, end
-        case mic, hold, working, barge, sent, asleepWhy, confirm, input, route, firstRun, owner, ownerDevice, muted, cancelEcho
+        case mic, hold, working, barge, sent, asleepWhy, confirm, input, route, firstRun, owner, ownerDevice, muted, cancelEcho, speakerBarge, loading
     }
 
     public init(from decoder: any Decoder) throws {
@@ -236,6 +254,8 @@ public struct VoiceConversation: Decodable, Sendable, Equatable {
         ownerDevice = try container.decodeIfPresent(String.self, forKey: .ownerDevice)
         muted = try container.decodeIfPresent(Bool.self, forKey: .muted) ?? false
         cancelEcho = try container.decodeIfPresent(Bool.self, forKey: .cancelEcho) ?? false
+        speakerBarge = try container.decodeIfPresent(Bool.self, forKey: .speakerBarge) ?? false
+        loading = try container.decodeIfPresent(Loading.self, forKey: .loading)
     }
 }
 

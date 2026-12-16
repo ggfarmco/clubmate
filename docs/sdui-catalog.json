@@ -608,6 +608,7 @@
         "role",
         "seconds",
         "sending",
+        "spoken",
         "taskLinks",
         "text"
       ],

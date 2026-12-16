@@ -144,6 +144,7 @@ struct EntryView: View {
 struct UserBubble: View {
     let text: String
     let fromAgent: Bool
+    var spoken = false
     let images: [Data]
     var files: [String] = []
     var key: String?
@@ -161,6 +162,11 @@ struct UserBubble: View {
         VStack(alignment: .trailing, spacing: 4) {
             if fromAgent {
                 Label("From another agent", systemImage: "sparkles")
+                    .font(.caption)
+                    .foregroundStyle(Color.captionInk)
+            }
+            if spoken {
+                Label("by voice", systemImage: "mic")
                     .font(.caption)
                     .foregroundStyle(Color.captionInk)
             }

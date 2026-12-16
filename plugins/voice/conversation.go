@@ -86,7 +86,10 @@ type ConversationState struct {
 	Echo         bool   `json:"echo,omitempty"`
 	CancelEcho   bool   `json:"cancelEcho,omitempty"`
 	SpeakerBarge bool   `json:"speakerBarge,omitempty"`
-	FirstRun     bool   `json:"firstRun,omitempty"`
+
+	Loading *loadProgress `json:"loading,omitempty"`
+
+	FirstRun bool `json:"firstRun,omitempty"`
 
 	Owner       string `json:"owner,omitempty"`
 	OwnerDevice string `json:"ownerDevice,omitempty"`
@@ -165,6 +168,7 @@ type convState struct {
 	barge     *bargeState
 	warm      string
 	interrupt *interruption
+	asked     bool
 	positions map[string]time.Duration
 	confirmAt stopper
 	confirmID string
@@ -261,7 +265,7 @@ func (v *voice) setConversation(ctx context.Context, args conversationSetArgs, a
 	c.pending, c.listen = nil, false
 	c.sum = v.summarizer()
 	c.psum = v.progressor()
-	c.prog, c.barge, c.interrupt, c.confirmID = progressState{}, nil, nil, ""
+	c.prog, c.barge, c.interrupt, c.confirmID, c.asked = progressState{}, nil, nil, "", false
 	rec := c.rec
 	c.mu.Unlock()
 	logf("mode on session=%s workspace=%s", rec.Session, rec.Workspace)
@@ -292,7 +296,7 @@ func (v *voice) conversationOff() {
 	if c.barge != nil {
 		stopTimer(c.barge.timer)
 	}
-	c.prog, c.barge, c.interrupt, c.confirmID = progressState{}, nil, nil, ""
+	c.prog, c.barge, c.interrupt, c.confirmID, c.asked = progressState{}, nil, nil, "", false
 	c.mu.Unlock()
 	logf("mode off workspace=%s", ws)
 	if sp != nil {
@@ -344,11 +348,16 @@ func (v *voice) enginesChanged() {
 	spFailed, trnFailed := sp.Failed(), trn.Failed()
 	ready := (sp.Ready() || spFailed != nil) && (trn.Ready() || trnFailed != nil)
 	failed := cmp.Or(spFailed, trnFailed)
+	loading := sp.Loading()
 	v.convUpdate(func(st *ConversationState) bool {
-		if st.Phase != convLoading || !ready {
+		if st.Phase != convLoading {
 			return false
 		}
-		st.Phase = convWaiting
+		if !ready {
+			st.Loading = loading
+			return loading != nil
+		}
+		st.Phase, st.Loading = convWaiting, nil
 		if failed != nil {
 			st.Error = failed.Error()
 		}
@@ -792,7 +801,7 @@ func (v *voice) setActive(args activeArgs, agent bool) (ConversationState, error
 		c.mu.Unlock()
 		v.convUpdate(func(st *ConversationState) bool {
 			st.Paused = false
-			if listen && pending == nil && st.Phase == convWaiting {
+			if listen && pending == nil && st.Phase == convWaiting && !st.Working {
 				st.Phase = convListening
 			}
 			return true
@@ -871,6 +880,9 @@ func (v *voice) converse(u *utterance, heard string) {
 		v.convError(u.state.Utterance, err)
 		return
 	}
+	c.mu.Lock()
+	c.asked = true
+	c.mu.Unlock()
 	v.convUpdate(func(st *ConversationState) bool {
 		st.Working = true
 		st.Sent++

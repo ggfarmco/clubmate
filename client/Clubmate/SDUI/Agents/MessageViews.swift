@@ -96,6 +96,13 @@ struct MessageNodeView: View, Equatable {
                         .font(theme.uiSmall)
                         .foregroundStyle(theme.muted)
                 }
+                if node.bool("spoken") == true {
+                    Label("by voice", systemImage: "mic")
+                        .labelStyle(.titleAndIcon)
+                        .font(theme.uiSmall)
+                        .foregroundStyle(theme.muted)
+                        .help("You said this in voice mode")
+                }
                 UserMessageText(id: node.id, text: text)
                 AttachmentLabels(attachments: node.attachments())
             }

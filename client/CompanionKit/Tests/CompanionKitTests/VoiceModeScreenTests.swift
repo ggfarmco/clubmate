@@ -16,6 +16,7 @@ final class VoiceModeScreenTests: XCTestCase {
             (#"{"phase":"loading"}"#, .on, false, "", .loading, nil),
             (#"{"phase":"listening","mic":true}"#, .on, false, "", .listening, nil),
             (#"{"phase":"listening","mic":true}"#, .on, false, "закоммить", .hearing, nil),
+            (#"{"phase":"listening","mic":true,"working":true}"#, .on, false, "", .working, nil),
             (#"{"phase":"sending","mic":true,"sendAt":"2026-12-16T10:00:01.500Z"}"#, .on, false, "", .undo, nil),
             (#"{"phase":"sending"}"#, .on, false, "", .sending, nil),
             (#"{"phase":"waiting","working":true,"mic":true}"#, .on, false, "", .working, nil),
