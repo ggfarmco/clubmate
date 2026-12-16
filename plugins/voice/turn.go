@@ -22,7 +22,8 @@ const (
 	turnPause        = 200 * time.Millisecond
 	turnWaitCard     = 700 * time.Millisecond
 	turnWaitComplete = time.Second
-	turnWaitOpen     = 4 * time.Second
+	turnWaitOpen     = 2500 * time.Millisecond
+	turnWaitThink    = 4 * time.Second
 	turnWaitMax      = 8 * time.Second
 	turnThinkAloud   = 20 * time.Second
 	turnCompleteProb = 0.5
@@ -80,7 +81,7 @@ func (autoTurnEnd) wait(s turnSignal) (time.Duration, bool) {
 	case complete:
 		return turnWaitComplete, veto
 	case veto && s.prob < turnCompleteProb, s.talk > turnThinkAloud:
-		return turnWaitMax, veto
+		return turnWaitThink, veto
 	}
 	return turnWaitOpen, veto
 }

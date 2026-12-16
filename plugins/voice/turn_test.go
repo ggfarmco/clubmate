@@ -123,7 +123,7 @@ func TestEndOfTurnWaitsByTheTable(t *testing.T) {
 		{name: "connective at the end", prob: 0.9, partial: "закоммить и", wait: turnWaitOpen},
 		{name: "one word", prob: 0.9, partial: "закоммить", wait: turnWaitOpen},
 		{name: "short answer", prob: 0.9, partial: "да", wait: turnWaitComplete},
-		{name: "both open", prob: 0.1, partial: "сделай так чтобы", wait: turnWaitMax},
+		{name: "both open", prob: 0.1, partial: "сделай так чтобы", wait: turnWaitThink},
 		{name: "key only", prob: 0.9, partial: "закоммить изменения", key: true, wait: 4 * turnWaitMax},
 	}
 	for _, tc := range cases {

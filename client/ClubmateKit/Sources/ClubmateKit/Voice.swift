@@ -85,6 +85,7 @@ public final class VoiceController {
     @ObservationIgnored private var microphone = ""
     @ObservationIgnored private var reportedMicrophones: [VoiceMicrophone]?
     @ObservationIgnored private var microphonesUnsent = false
+    @ObservationIgnored private var activityReport: Task<Void, Never>?
     @ObservationIgnored private let soundsOn: @MainActor () -> Bool
     @ObservationIgnored private var phrase = ""
     @ObservationIgnored private var logged: String?
@@ -572,7 +573,15 @@ public final class VoiceController {
 
     public func appActivity(_ active: Bool) {
         guard ownsConversation else { return }
-        Task { await sendActivity(active) }
+        reportActivity(active)
+    }
+
+    private func reportActivity(_ active: Bool) {
+        let previous = activityReport
+        activityReport = Task {
+            await previous?.value
+            await sendActivity(active)
+        }
     }
 
     private func sendActivity(_ active: Bool) async {
@@ -678,7 +687,7 @@ public final class VoiceController {
         }
         if !(previous?.on == true && previous?.workspace == workspace && previous?.owner == .mac) {
             let active = appActive()
-            Task { await sendActivity(active) }
+            reportActivity(active)
             watchDevices()
         } else if (next.route ?? "").isEmpty, !(previous?.route ?? "").isEmpty {
             reportDevices(again: true)
