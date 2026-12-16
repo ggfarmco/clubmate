@@ -52,6 +52,8 @@ const (
 	queueHints     = "j/k item · 1–4 pick · x tick · o other · L later · B backlog · ⌫ no · ⌘↩ send all answered · ↩ open session"
 	noneOpen       = "Nothing open"
 	withAnswers    = " — your answers go with it"
+
+	closedFromMessage = "%s closed from your message: %s"
 )
 
 var (
@@ -68,6 +70,7 @@ type openCardData struct {
 	Entry    string
 	Turn     int
 	Night    bool
+	Agent    string
 	Asides   optionAsides
 }
 
@@ -88,7 +91,7 @@ func (s *session) openCard() openCardData {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.loadLocked()
-	data := openCardData{Numbers: map[string]int{}, Night: s.rec.Night != ""}
+	data := openCardData{Numbers: map[string]int{}, Night: s.rec.Night != "", Agent: agentLabel(s.rec.Agent)}
 	numbers := openNumbers(s.opens)
 	for _, en := range s.opens {
 		held := numbers[en]
@@ -123,8 +126,7 @@ func openEntryNode(sc screen, en *entry) (sdui.Node, bool) {
 	case hasOpen(en):
 		return sdui.Node{}, false
 	}
-	line := resolvedLine(en.Items)
-	return sdui.MutedText(line), line != ""
+	return sdui.MutedText(en.Line), en.Line != ""
 }
 
 func openBadge(count int) sdui.HeaderBadge {
@@ -184,7 +186,7 @@ func openCard(sid string, count int, data openCardData, d openDraft) sdui.Node {
 	cursor := d.current(data.Items)
 	head := sdui.WithGap(sdui.HStack(openGlyph(), openStrong(openTitle), openCountNode(count), sdui.WithShort(sdui.MutedText(openSplit(data.Items)+" · "+openNote), openSplit(data.Items))), openGap)
 	rows := append([]sdui.Node{head}, openRows(sid, data, d, cursor)...)
-	if line := resolvedLine(data.Resolved); line != "" {
+	if line := resolvedLine(data.Resolved, data.Agent); line != "" {
 		rows = append(rows, sdui.MutedText(line))
 	}
 	if line := overflowLine(data.Overflow); line != "" {
@@ -281,12 +283,14 @@ func overflowLine(tasks []int) string {
 	return fmt.Sprintf("+%d more went to the backlog: %s", len(tasks), taskRefs(tasks))
 }
 
-func resolvedLine(items []openItem) string {
-	var answers, no []string
+func resolvedLine(items []openItem, agent string) string {
+	var answers, told, no []string
 	var offers []string
 	var tasks []int
 	for _, it := range items {
 		switch {
+		case it.State == itemAnswered && it.FromMessage:
+			told = append(told, it.title()+answerArrow+it.Answer)
 		case it.State == itemAnswered && it.Kind == itemOffer:
 			offers = append(offers, it.Label)
 		case it.State == itemAnswered:
@@ -301,6 +305,9 @@ func resolvedLine(items []openItem) string {
 		answers = append(answers, doPrefix+strings.Join(offers, ", "))
 	}
 	parts := nonEmpty(strings.Join(answers, "; "))
+	if len(told) > 0 {
+		parts = append(parts, fmt.Sprintf(closedFromMessage, agent, strings.Join(told, "; ")))
+	}
 	if len(no) > 0 {
 		parts = append(parts, "no: "+strings.Join(no, ", "))
 	}

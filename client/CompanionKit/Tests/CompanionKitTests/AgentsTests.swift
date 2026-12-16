@@ -515,6 +515,16 @@ final class ElicitationDraftTests: XCTestCase {
         return items
     }
 
+    func testClosedItemsShowTheMacsLineAndCountsFromAnOlderMac() throws {
+        let closed = { (line: String) in
+            let json = #"{"kind":"openItems","id":"open-1","turn":3,\#(line)"items":[{"id":"oi-1","kind":"offer","label":"Add a screen","quote":"Q","state":"answered","answer":"do both","fromMessage":true}]}"#
+            guard case .openItems(let items) = try JSONDecoder.clubmate.decode(TranscriptEntry.self, from: Data(json.utf8)).content else { throw RemoteError.badResponse }
+            return items.summary
+        }
+        XCTAssertEqual(try closed(#""line":"Claude closed from your message: Add a screen → do both","#), "Claude closed from your message: Add a screen → do both")
+        XCTAssertEqual(try closed(""), "1 answered")
+    }
+
     func testUndoKeepsTheItemsOpenAndAMessageClosesThemFirst() async throws {
         let runner = ScriptedRunner(replies: [#"{"session":{"id":"s","status":"done"},"entries":[]}"#])
         let store = AgentsStore(workspace: "w", runner: runner, sleep: { _ in try await Task.sleep(for: .seconds(60)) })

@@ -261,6 +261,9 @@ func (a *app) steer(s *session, p *agentProc, rec record, args promptArgs) bool 
 	if args.From != "" {
 		req.Prompt[0].Text = fromPrefix(args.From, fromTitle) + req.Prompt[0].Text
 	}
+	if note := s.openNote(args); note != "" {
+		req.Prompt = slices.Insert(req.Prompt, 0, acp.ContentBlock{Type: "text", Text: note})
+	}
 	req.Prompt = sendable(append(req.Prompt, voiceBlocks(args)...))
 	var w *steerWatch
 	if args.From != "" || !args.User {
@@ -280,7 +283,7 @@ func (a *app) steer(s *session, p *agentProc, rec record, args promptArgs) bool 
 	}
 	s.mu.Lock()
 	s.supersedeLocked()
-	s.recordLocked(promptActor(args.From), kindPrompt, promptPayload{PromptRequest: acp.PromptRequest{SessionID: rec.AgentSessionID, Prompt: blocks}, From: args.From, FromTitle: fromTitle, Steered: true, Voice: args.Voice, Review: args.Review})
+	s.recordLocked(promptActor(args.From), kindPrompt, promptPayload{PromptRequest: acp.PromptRequest{SessionID: rec.AgentSessionID, Prompt: blocks}, From: args.From, FromTitle: fromTitle, Steered: true, Voice: args.Voice, Review: args.Review, Relayed: !args.User})
 	s.injected++
 	s.mu.Unlock()
 	s.changed(changeUpdate, true)
@@ -360,6 +363,9 @@ func (a *app) playTurn(s *session, turn, epoch int, args promptArgs) (int, int, 
 	asksTitle := slices.ContainsFunc(policies, func(b acp.ContentBlock) bool { return b.Text == titleText })
 	req.Prompt = append(slices.Clip(req.Prompt), policies...)
 	req.Prompt = append(req.Prompt, askWaitsBlocks(s)...)
+	if note := s.openNote(args); note != "" {
+		req.Prompt = append(req.Prompt, acp.ContentBlock{Type: "text", Text: note})
+	}
 	req.Prompt = append(req.Prompt, voiceBlocks(args)...)
 	cancel()
 	if args.Lead == "" && s.isCommand(args.Text) {

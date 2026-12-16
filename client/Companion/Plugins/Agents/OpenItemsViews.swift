@@ -53,7 +53,6 @@ struct OpenClosedRow: View {
         Label(items.summary, systemImage: "checkmark")
             .font(.footnote)
             .foregroundStyle(Color.captionInk)
-            .lineLimit(1)
             .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

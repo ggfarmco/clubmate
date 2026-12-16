@@ -60,3 +60,18 @@ func TestFocusAfterGoesToItsSessionWhenAnotherIsSelected(t *testing.T) {
 	assert.Equal(t, focusComposer, focus)
 	assert.Equal(t, "agt_new", sid)
 }
+
+func TestOnlyAMessageOfTheUserTakenByWaitAnswersAnItem(t *testing.T) {
+	t.Parallel()
+	s := newSession(record{ID: "s", Workspace: "w"}, newEventLog(filepath.Join(t.TempDir(), "s.jsonl")), false, func(string, bool) {})
+	s.postOpen([]openItem{{Kind: itemOffer, Label: "add a screen"}}, itemOpen)
+	answered := []answeredItem{{ID: "oi-1", Answer: "yes"}}
+
+	s.enqueueLocked(promptArgs{Text: "child is done"})
+	assert.Equal(t, "child is done", s.takeUserPrompts().Text)
+	require.ErrorIs(t, s.closeOpen(answered, nil), errNoMessage)
+
+	s.enqueueLocked(promptArgs{Text: "do it", User: true})
+	assert.Contains(t, s.takeUserPrompts().Text, `oi-1 "add a screen"`)
+	assert.NoError(t, s.closeOpen(answered, nil))
+}
