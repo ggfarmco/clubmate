@@ -166,7 +166,9 @@ private struct VoiceStage: View {
 
     @ViewBuilder
     private func live(_ face: VoiceFace) -> some View {
-        if conversation.confirmsCancel {
+        if voice.active, voice.dictating {
+            line("Dictating into the message field · the agent does not hear it", ink: theme.text2)
+        } else if conversation.confirmsCancel {
             line("Stop the agent? Say «да» / yes", ink: theme.text2)
         } else {
             switch face {

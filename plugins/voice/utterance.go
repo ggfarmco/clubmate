@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"os"
 	"slices"
 	"strings"
 	"sync"
@@ -382,7 +381,7 @@ func (v *voice) send(u *utterance) {
 func (v *voice) logUtterance(u *utterance, heard string, final time.Duration) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	fmt.Fprintf(os.Stderr, "voice: utterance %s device=%s format=%s audio=%dB/%.1fs wire=%dB peak=%.2f heard=%d final=%dms\n",
+	logf("utterance %s device=%s format=%s audio=%dB/%.1fs wire=%dB peak=%.2f heard=%d final=%dms",
 		u.state.Utterance, u.where.Device, u.format(), u.audioBytes, float64(u.audioBytes)/bytesPerSecond, u.wireBytes, float64(u.peak)/32768, len([]rune(heard)), final.Milliseconds())
 }
 

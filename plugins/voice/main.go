@@ -15,7 +15,10 @@ import (
 	"clubmate/plugins/internal/agentsapi"
 )
 
-const changedTopic = "voice.changed"
+const (
+	changedTopic = "voice.changed"
+	logTime      = "2006-01-02T15:04:05.000Z07:00"
+)
 
 type host interface {
 	Call(ctx context.Context, method string, params, result any) error
@@ -49,6 +52,7 @@ type voice struct {
 	progressor func() cleaner
 	trnOnce    sync.Once
 	trn        turnEngine
+	convLife   sync.Mutex
 	turnLogDir string
 }
 
@@ -105,7 +109,7 @@ func (v *voice) busEvent(_ context.Context, _ *pluginsdk.Host, _ string, ev plug
 func (v *voice) voiceSpeaker() speaker {
 	v.spkOnce.Do(func() {
 		if v.spk == nil {
-			v.spk = newProcSpeaker(ttsCommand, v.speakerChanged)
+			v.spk = newProcSpeaker(ttsCommand, v.enginesChanged)
 		}
 	})
 	return v.spk
@@ -241,6 +245,10 @@ func decode(raw json.RawMessage, v any) error {
 
 func logError(what string, err error) {
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "voice: %s: %v\n", what, err)
+		logf("%s: %v", what, err)
 	}
+}
+
+func logf(format string, args ...any) {
+	fmt.Fprintf(os.Stderr, "%s voice: "+format+"\n", append([]any{time.Now().Format(logTime)}, args...)...)
 }

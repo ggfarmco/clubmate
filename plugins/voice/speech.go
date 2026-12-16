@@ -4,7 +4,6 @@ import (
 	"context"
 	_ "embed"
 	"fmt"
-	"os"
 	"regexp"
 	"slices"
 	"strings"
@@ -130,7 +129,7 @@ func (v *voice) doneText(ctx context.Context, workspace string, t agentsapi.Turn
 	if err == nil && strings.IndexFunc(text, isWordRune) < 0 {
 		err = errCleanRejected
 	}
-	fmt.Fprintf(os.Stderr, "voice: speech text for %s turn %d summary=%dms fallback=%v\n", t.Session, t.Turn, v.now().Sub(began).Milliseconds(), err)
+	logf("speech text for %s turn %d summary=%dms fallback=%v", t.Session, t.Turn, v.now().Sub(began).Milliseconds(), err)
 	if err != nil {
 		return fallbackText(reply)
 	}

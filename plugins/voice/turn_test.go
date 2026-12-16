@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -27,14 +28,15 @@ const (
 )
 
 type fakeTurn struct {
-	mu     sync.Mutex
-	prob   float64
-	closed []string
+	mu      sync.Mutex
+	prob    float64
+	closed  []string
+	loading atomic.Bool
 }
 
 func (f *fakeTurn) warm() error   { return nil }
 func (f *fakeTurn) release()      {}
-func (f *fakeTurn) Ready() bool   { return true }
+func (f *fakeTurn) Ready() bool   { return !f.loading.Load() }
 func (f *fakeTurn) Failed() error { return nil }
 func (f *fakeTurn) stop()         {}
 
@@ -241,7 +243,7 @@ func TestTurnEngineAnswersEachChunk(t *testing.T) {
 		cmd := exec.Command(os.Args[0])
 		cmd.Env = append(os.Environ(), fakeTurnEnv+"=1")
 		return cmd, nil
-	})
+	}, func() {})
 	t.Cleanup(e.stop)
 	_, err := e.Voice("vu_1", make([]byte, turnFrameBytes))
 	assert.ErrorIs(t, err, errTurnNotReady)
@@ -262,7 +264,7 @@ func TestReleaseAnswersACallInFlight(t *testing.T) {
 		cmd := exec.Command(os.Args[0])
 		cmd.Env = append(os.Environ(), fakeTurnEnv+"=1", fakeTurnSilentEnv+"=1")
 		return cmd, nil
-	})
+	}, func() {})
 	t.Cleanup(e.stop)
 	require.NoError(t, e.warm())
 	testutil.Eventually(t, e.Ready, 10*time.Second)
@@ -280,6 +282,40 @@ func TestReleaseAnswersACallInFlight(t *testing.T) {
 	e.release()
 
 	assert.ErrorIs(t, <-errs, errTurnStopped)
+}
+
+func TestModeStartsAgainATurnDetectorThatALateOffKilled(t *testing.T) {
+	f := newConv(t, nil)
+	e := newProcTurn(func() (*exec.Cmd, error) {
+		cmd := exec.Command(os.Args[0])
+		cmd.Env = append(os.Environ(), fakeTurnEnv+"=1")
+		return cmd, nil
+	}, f.v.enginesChanged)
+	t.Cleanup(e.stop)
+	f.v.trn = e
+	f.on(t)
+	testutil.Eventually(t, e.Ready, 10*time.Second)
+
+	e.release()
+	uid := f.listen(t)
+	testutil.Repeat(t, func() { f.say(t, uid, turnChunk) }, func() bool {
+		f.rec.mu.Lock()
+		defer f.rec.mu.Unlock()
+		return len(f.rec.sizes) > 0
+	}, 10*time.Second)
+}
+
+func TestModeIsLoadingUntilTheTurnDetectorIsReady(t *testing.T) {
+	f := newConv(t, nil)
+	f.trn.loading.Store(true)
+	f.on(t)
+	f.listen(t)
+	assert.Equal(t, convLoading, f.phase())
+
+	f.trn.loading.Store(false)
+	f.v.enginesChanged()
+
+	assert.Equal(t, convWaiting, f.phase())
 }
 
 func TestSummarizerIsReplacedAfterATurnWithNoSpeakableText(t *testing.T) {
