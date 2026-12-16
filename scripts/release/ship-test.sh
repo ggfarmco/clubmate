@@ -7,6 +7,7 @@ TMP="$(mktemp -d "$ROOT/build/ship-test.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 
 VERSION=9.9.9
+unset GH_TOKEN SHIP_GH_ACCOUNT
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.invalid
 export GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.invalid
@@ -17,6 +18,7 @@ set -uo pipefail
 echo "$*" >>"$STATE/gh.log"
 sub="$1 $2"
 id="${3:-}"
+account="${4:-}"
 shift 2
 q="" wf="" branch="" status="" json="" event=""
 while (($#)); do
@@ -64,7 +66,8 @@ case "$sub" in
     ;;
   "api repos/ggfarmco/clubmate/actions/runs/40/jobs") jq -r "$q" <<<'{"jobs":[{"id":7}]}' ;;
   "api repos/ggfarmco/clubmate/check-runs/7/annotations") jq -r "$q" <<<'[{"title":"Flaky test","message":"TestRace"}]' ;;
-  "run rerun") touch "$STATE/rerun" ;;
+  "auth token") [[ "$id" == --user && "$account" == 0xnorimori ]] && echo ship-token ;;
+  "run rerun") [[ "${GH_TOKEN:-}" == ship-token ]] && touch "$STATE/rerun" ;;
   "run cancel") touch "$STATE/cancelled-$id" ;;
   "workflow run")
     [[ -e "$STATE/dispatch-fails" ]] && exit 1

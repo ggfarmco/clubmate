@@ -13,6 +13,7 @@ REPO=ggfarmco/clubmate
 CM="${SHIP_CLUBMATE:-/Applications/Clubmate.app/Contents/Resources/bin/clubmate}"
 GH="${SHIP_GH:-gh}"
 POLL="${SHIP_POLL_SECONDS:-10}"
+ACCOUNT="${SHIP_GH_ACCOUNT:-0xnorimori}"
 export PATH="/opt/homebrew/bin:$PATH"
 cd "$(dirname "$0")/../.." || exit 1
 
@@ -95,6 +96,14 @@ drop_tag() {
 }
 
 echo "=== $(date) ship v$VERSION on $SHA"
+if [[ -z "${GH_TOKEN:-}" ]]; then
+  if GH_TOKEN="$("$GH" auth token --user "$ACCOUNT" 2>/dev/null)" && [[ -n "$GH_TOKEN" ]]; then
+    export GH_TOKEN
+  else
+    unset GH_TOKEN
+    echo "gh has no account $ACCOUNT; using its active account, which may have no right to rerun, start or cancel runs"
+  fi
+fi
 check_ci
 [[ -n "$CI_RUN" ]] && echo "ci run $CI_RUN"
 
@@ -102,7 +111,7 @@ git fetch -q --tags origin
 git rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null && stuck "tag v$VERSION already exists; not tagging"
 BEFORE="$(newest_run "$SHA" --workflow release.yml --branch "v$VERSION")" || stuck "listing release runs for v$VERSION failed; no tag pushed"
 NOTES="$(mktemp)"
-if scripts/release/user-notes.sh "$SHA" >"$NOTES"; then
+if env -u GH_TOKEN scripts/release/user-notes.sh "$SHA" >"$NOTES"; then
   git tag -a --cleanup=verbatim -F "$NOTES" "v$VERSION" "$SHA" || stuck "tagging failed"
 else
   echo "no user release notes; the release lists the commits"
