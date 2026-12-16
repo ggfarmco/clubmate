@@ -264,19 +264,29 @@ func TestSpeakersGetNoVoiceBargeIn(t *testing.T) {
 	assert.False(t, f.v.conversation().Hold)
 }
 
-func TestHeadphonesMicrophoneSettingTurnsBargeInOnForSpeakers(t *testing.T) {
+func TestPickedHeadsetMicrophoneTurnsBargeInOnForSpeakersAndSurvivesUnplugging(t *testing.T) {
 	f := newConv(t, nil)
 	f.route(t, false)
 	f.on(t)
+	mac := microphone{ID: "mac", Name: "MacBook Pro Microphone", Default: true}
+	pods := microphone{ID: "pods", Name: "AirPods", Headset: true}
+	require.NoError(t, f.v.setMicrophones(t.Context(), microphonesArgs{Devices: []microphone{mac, pods}}, false))
 	assert.False(t, f.v.conversation().Barge)
-	headphones := inputHeadphones
 
-	_, err := f.v.setSettings(t.Context(), settingsArgs{HeadphonesMic: &headphones}, false)
+	_, err := f.v.setSettings(t.Context(), settingsArgs{Microphone: &pods.ID}, false)
 	require.NoError(t, err)
-
 	st := f.v.conversation()
 	assert.True(t, st.Barge)
-	assert.Equal(t, inputHeadphones, st.Input)
+	assert.Equal(t, "pods", st.Microphone)
+
+	require.NoError(t, f.v.setMicrophones(t.Context(), microphonesArgs{Devices: []microphone{mac}}, false))
+	f.v = f.attach(t, newVoice())
+	st = f.v.conversation()
+	assert.False(t, st.Barge)
+	assert.Equal(t, "pods", st.Microphone)
+	s, err := f.v.settings(t.Context())
+	require.NoError(t, err)
+	assert.Equal(t, "AirPods · not connected, system default is used", microphoneOptions([]microphone{mac}, s.settings)[2].Label)
 }
 
 func TestPromptAfterAnInterruptionNamesWhatTheUserHeard(t *testing.T) {
@@ -344,8 +354,8 @@ func TestRouteAndMicrophoneReportsAreUserOnly(t *testing.T) {
 
 func TestRestartKeepsTheLiveSettingsAndTheMode(t *testing.T) {
 	f := newConv(t, nil)
-	sounds, headphones := workSpeechSounds, inputHeadphones
-	_, err := f.v.setSettings(t.Context(), settingsArgs{WorkSpeech: &sounds, HeadphonesMic: &headphones}, false)
+	sounds := workSpeechSounds
+	_, err := f.v.setSettings(t.Context(), settingsArgs{WorkSpeech: &sounds}, false)
 	require.NoError(t, err)
 	f.on(t)
 
@@ -356,8 +366,6 @@ func TestRestartKeepsTheLiveSettingsAndTheMode(t *testing.T) {
 	assert.Equal(t, workSpeechSounds, s.WorkSpeech)
 	st := f.v.conversation()
 	assert.Equal(t, convWaiting, st.Phase)
-	assert.Equal(t, inputHeadphones, st.Input)
-	assert.True(t, st.Barge)
 }
 
 func TestEscapeDropsThePhraseAndTheMicrophoneStaysOpen(t *testing.T) {

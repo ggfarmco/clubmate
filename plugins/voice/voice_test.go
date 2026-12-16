@@ -255,6 +255,7 @@ func newTestVoice(t *testing.T) (*voice, *fakeHost, *fakeRecognizer) {
 	v.h, v.rec, v.ctx, v.after = h, rec, t.Context(), h.clock.after
 	v.keys = fileKeyStore{path: filepath.Join(t.TempDir(), keyFileName)}
 	v.cleaner = func(dictionary) cleaner { return &fakeCleaner{err: claudecli.ErrMissing} }
+	v.elevenURL = "http://127.0.0.1:1"
 	return v, h, rec
 }
 

@@ -5,7 +5,7 @@ import Observation
 public protocol VoiceAudioSource: AnyObject {
     var permissionPrompts: Bool { get }
     func permission() async -> Bool
-    func select(_ input: VoiceInput)
+    func select(_ microphone: String)
     func start(onChunk: @escaping @MainActor (Data) -> Void, onEnd: @escaping @MainActor () -> Void) throws
     func stop() async
     var echoActive: Bool { get }
@@ -82,7 +82,9 @@ public final class VoiceController {
     @ObservationIgnored private var reportedEcho: Bool?
     @ObservationIgnored private var cancelEcho = false
     @ObservationIgnored private var reportedMicBusy: Bool?
-    @ObservationIgnored private var input: VoiceInput = .mac
+    @ObservationIgnored private var microphone = ""
+    @ObservationIgnored private var reportedMicrophones: [VoiceMicrophone]?
+    @ObservationIgnored private var microphonesUnsent = false
     @ObservationIgnored private let soundsOn: @MainActor () -> Bool
     @ObservationIgnored private var phrase = ""
     @ObservationIgnored private var logged: String?
@@ -412,7 +414,7 @@ public final class VoiceController {
             visible = false
             return
         }
-        source.select(mode == VoiceConversation.mode ? input : .headphones)
+        source.select(microphone)
         source.allowEchoCancellation(mode == VoiceConversation.mode && cancelEcho)
         do {
             try source.start(onChunk: { [weak self] pcm in self?.send(pcm) }, onEnd: { [weak self] in self?.finish() })
@@ -525,6 +527,25 @@ public final class VoiceController {
               load == conversationLoad, let next = try? value.decode(VoiceConversation.self) else { return }
         apply(next)
         if connect { reportDevices(again: true) }
+        if connect || microphonesUnsent || reportedMicrophones == nil { reportMicrophones(again: true) }
+    }
+
+    private func reportMicrophones(again: Bool = false) {
+        guard let devices else { return }
+        if reportedMicrophones == nil {
+            devices.watchMicrophones { [weak self] in self?.reportMicrophones() }
+        }
+        let list = devices.microphones()
+        let before = reportedMicrophones
+        guard again || list != before, let value = try? JSONValue.encoding(list) else { return }
+        reportedMicrophones = list
+        microphonesUnsent = false
+        Task {
+            if case .failure = await run(CommandInvocation(id: "voice.microphones", args: .object(["devices": value]))) { microphonesUnsent = true }
+        }
+        guard before != nil, !microphone.isEmpty else { return }
+        let connected = { (list: [VoiceMicrophone]?) in list?.contains { $0.id == self.microphone } == true }
+        if connected(before) != connected(list), inConversation, active { restartCapture() }
     }
 
     public func toggleConversation(session: String?) async -> String? {
@@ -634,6 +655,11 @@ public final class VoiceController {
             logged = nil
         }
         if !next.on { firstRunDismissed = false }
+        let microphoneChanged = next.microphone != microphone
+        if microphoneChanged {
+            microphone = next.microphone
+            source.select(microphone)
+        }
         let owner = next.on && next.workspace == workspace && next.owner == .mac
         if !next.listens || next.phase != previous?.phase {
             heldListening = false
@@ -657,9 +683,7 @@ public final class VoiceController {
         } else if (next.route ?? "").isEmpty, !(previous?.route ?? "").isEmpty {
             reportDevices(again: true)
         }
-        let nextInput = VoiceInput(rawValue: next.input) ?? .mac
-        if nextInput != input || next.cancelEcho != cancelEcho {
-            input = nextInput
+        if microphoneChanged || next.cancelEcho != cancelEcho {
             cancelEcho = next.cancelEcho
             if inConversation, active { restartCapture() } else { reportDevices() }
         }
@@ -723,7 +747,7 @@ public final class VoiceController {
         enqueue {
             guard generation == self.generation, self.capturing else { return }
             await self.stopCapture()
-            self.source.select(self.input)
+            self.source.select(self.microphone)
             self.source.allowEchoCancellation(self.cancelEcho)
             do {
                 try self.source.start(onChunk: { [weak self] pcm in self?.send(pcm) }, onEnd: { [weak self] in self?.finish() })

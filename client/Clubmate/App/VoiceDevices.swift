@@ -25,8 +25,20 @@ enum VoiceRoute {
         return device
     }
 
-    static func echoCancellable() -> Bool {
-        guard let output = defaultOutput(), let input = defaultInput(), input == builtInInput() else { return false }
+    static func input(uid: String) -> AudioObjectID? {
+        guard !uid.isEmpty else { return nil }
+        var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyTranslateUIDToDevice, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+        var name = uid as CFString
+        var device = AudioObjectID(kAudioObjectUnknown)
+        var size = UInt32(MemoryLayout<AudioObjectID>.size)
+        let status = withUnsafeMutablePointer(to: &name) {
+            AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, UInt32(MemoryLayout<CFString>.size), $0, &size, &device)
+        }
+        return status == noErr && device != kAudioObjectUnknown ? device : nil
+    }
+
+    static func echoCancellable(microphone: String) -> Bool {
+        guard let output = defaultOutput(), let input = defaultInput(), input == builtInInput(), (self.input(uid: microphone) ?? input) == input else { return false }
         var transport: UInt32 = 0
         return read(output, kAudioDevicePropertyTransportType, kAudioObjectPropertyScopeGlobal, &transport) && transport == kAudioDeviceTransportTypeBuiltIn && !headphones()
     }
@@ -78,7 +90,9 @@ final class VoiceDeviceWatcher: VoiceDevices {
     private var outputListener: AudioObjectPropertyListenerBlock?
     private var sourceListener: (AudioObjectID, AudioObjectPropertyListenerBlock)?
     private var micObservation: NSKeyValueObservation?
+    private var listObservers: [NSObjectProtocol] = []
 
+    private static var inputAddress = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultInputDevice, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
     private static var outputAddress = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultOutputDevice, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
     private static var sourceAddress = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyDataSource, mScope: kAudioObjectPropertyScopeOutput, mElement: kAudioObjectPropertyElementMain)
 
@@ -88,6 +102,25 @@ final class VoiceDeviceWatcher: VoiceDevices {
 
     func micBusy() -> Bool {
         AVCaptureDevice.default(for: .audio)?.isInUseByAnotherApplication ?? false
+    }
+
+    func microphones() -> [VoiceMicrophone] {
+        let standard = AVCaptureDevice.default(for: .audio)?.uniqueID
+        return AVCaptureDevice.DiscoverySession(deviceTypes: [.microphone], mediaType: .audio, position: .unspecified).devices.map { device in
+            let transport = UInt32(bitPattern: device.transportType)
+            let headset = transport == kAudioDeviceTransportTypeBluetooth || transport == kAudioDeviceTransportTypeBluetoothLE
+            return VoiceMicrophone(id: device.uniqueID, name: device.localizedName, headset: headset, isDefault: device.uniqueID == standard)
+        }
+    }
+
+    func watchMicrophones(onChange: @escaping @MainActor () -> Void) {
+        guard listObservers.isEmpty else { return }
+        listObservers = [AVCaptureDevice.wasConnectedNotification, AVCaptureDevice.wasDisconnectedNotification].map { name in
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { _ in MainActor.assumeIsolated { onChange() } }
+        }
+        AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &Self.inputAddress, .main) { _, _ in
+            MainActor.assumeIsolated { onChange() }
+        }
     }
 
     func watch(onChange: @escaping @MainActor () -> Void) {

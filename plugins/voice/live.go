@@ -42,18 +42,13 @@ type micArgs struct {
 	phone bool
 }
 
-func (v *voice) headphonesInput(ctx context.Context) string {
-	s, _, err := v.loadSettings(ctx)
-	logError("load settings", err)
-	return s.HeadphonesMic
-}
-
 func (v *voice) conversationSettingsChanged(s settings) {
+	input := microphoneInput(v.loadMicrophones(v.ctx), s.Microphone)
 	v.convUpdate(func(st *ConversationState) bool {
-		if st.Input == s.HeadphonesMic && st.SpeakerBarge == *s.SpeakerBarge {
+		if st.Input == input && st.Microphone == s.Microphone && st.SpeakerBarge == *s.SpeakerBarge {
 			return false
 		}
-		st.Input, st.SpeakerBarge = s.HeadphonesMic, *s.SpeakerBarge
+		st.Input, st.Microphone, st.SpeakerBarge = input, s.Microphone, *s.SpeakerBarge
 		return true
 	})
 }
