@@ -185,6 +185,8 @@ private struct VoiceStage: View {
             case .speaking: line(conversation.barge ? "Interrupt by voice" : "Reading aloud", ink: theme.text2)
             case .interrupted: line("Speech paused · deciding", ink: theme.text2)
             case .paused: line("Clubmate is not active · microphone closed", ink: theme.muted)
+            case .muted: line("Muted · microphone closed", ink: theme.muted)
+            case .onPhone: line("Voice is on your phone · this Mac neither listens nor speaks", ink: theme.muted)
             case .error: line(conversation.error ?? voice.failure ?? "Something went wrong", ink: theme.dangerInk, lines: 3)
             }
         }
@@ -240,7 +242,8 @@ private struct VoiceStage: View {
         case .speaking: return barge ? [KeyHint(key: "⌥Space", text: "stop")] : [KeyHint(key: "⌥Space", text: "interrupt"), KeyHint(key: nil, text: "by voice with headphones")]
         case .paused: return [KeyHint(key: nil, text: "Come back to Clubmate to continue")]
         case .interrupted: return [KeyHint(key: nil, text: "A cough or «ага»: speech continues")]
-        case .off, .loading, .sending, .error: return []
+        case .onPhone: return [KeyHint(key: "⌥⇧Space", text: "take it back to this Mac")]
+        case .off, .loading, .sending, .muted, .error: return []
         }
     }
 }

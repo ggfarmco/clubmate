@@ -1,0 +1,43 @@
+[
+  {
+    "phase": "off",
+    "chime": 0,
+    "rev": 1,
+    "mic": false
+  },
+  {
+    "session": "agt_00000000000000f0",
+    "workspace": "ws_1",
+    "title": "Fix tests",
+    "phase": "listening",
+    "chime": 0,
+    "turn": 2,
+    "rev": 9,
+    "mic": true,
+    "barge": true,
+    "owner": "phone",
+    "ownerDevice": "dev_phone"
+  },
+  {
+    "session": "agt_00000000000000f0",
+    "workspace": "ws_1",
+    "phase": "waiting",
+    "chime": 0,
+    "rev": 10,
+    "mic": false,
+    "working": true,
+    "owner": "phone",
+    "ownerDevice": "dev_phone",
+    "muted": true
+  },
+  {
+    "session": "agt_00000000000000f0",
+    "workspace": "ws_1",
+    "phase": "asleep",
+    "chime": 0,
+    "rev": 11,
+    "mic": false,
+    "asleepWhy": "call",
+    "owner": "mac"
+  }
+]

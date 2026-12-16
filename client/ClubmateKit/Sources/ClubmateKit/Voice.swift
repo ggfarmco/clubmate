@@ -114,7 +114,7 @@ public final class VoiceController {
     }
 
     public var ownsConversation: Bool {
-        conversing && conversation?.workspace == workspace
+        conversing && conversation?.workspace == workspace && conversation?.owner != .phone
     }
 
     public var inConversation: Bool {
@@ -514,7 +514,7 @@ public final class VoiceController {
     }
 
     public func toggleConversation(session: String?) async -> String? {
-        if conversing, session == nil || conversation?.session == session {
+        if conversing, conversation?.owner != .phone, session == nil || conversation?.session == session {
             return await setConversation(session: conversation?.session, on: false)
         }
         guard let session else { return "Open an agent session to talk to it by voice" }
@@ -614,7 +614,7 @@ public final class VoiceController {
             logged = nil
         }
         if !next.on { firstRunDismissed = false }
-        let owner = next.on && next.workspace == workspace
+        let owner = next.on && next.workspace == workspace && next.owner == .mac
         if !next.listens || next.phase != previous?.phase {
             heldListening = false
             startFailed = false
@@ -630,7 +630,7 @@ public final class VoiceController {
             if inConversation, active { endConversationCapture() }
             return
         }
-        if !(previous?.on == true && previous?.workspace == workspace) {
+        if !(previous?.on == true && previous?.workspace == workspace && previous?.owner == .mac) {
             let active = appActive()
             Task { await sendActivity(active) }
             watchDevices()

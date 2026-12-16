@@ -31,12 +31,12 @@ var (
 	notHeardText = ` They did not hear: "%s".`
 )
 
-func bargeIn(route, input string) bool {
-	return route == routeHeadphones || input == inputHeadphones
+func bargeIn(owner, route, input string) bool {
+	return owner == ownerPhone || route == routeHeadphones || input == inputHeadphones
 }
 
 func micOpen(st ConversationState) bool {
-	if st.Paused {
+	if st.Paused || st.Muted {
 		return false
 	}
 	switch st.Phase {

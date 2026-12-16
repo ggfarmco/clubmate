@@ -34,7 +34,7 @@ The app keeps on your phone: the paired Macs and their access tokens (tokens in 
 ## Permissions
 
 - **Camera:** only to scan the pairing QR code. No image leaves the phone.
-- **Microphone:** only while you hold or tap the microphone. The audio goes to your Mac.
+- **Microphone:** only while you hold or tap the microphone, or while you keep the voice mode on. In voice mode the phone listens for speech itself and sends only speech (from a third of a second before you speak) to your Mac; silence never leaves the phone. The audio goes to your Mac.
 - **Local network:** to reach your Macs over Tailscale.
 - **Notifications:** to tell you when an agent needs you.
 

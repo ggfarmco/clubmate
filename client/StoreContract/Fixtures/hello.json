@@ -24,6 +24,7 @@
       "plugin.changed",
       "remote.identity",
       "voice.changed",
+      "voice.conversation-changed",
       "voice.settings-changed"
     ],
     "ui": true,

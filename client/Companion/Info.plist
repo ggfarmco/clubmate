@@ -46,12 +46,15 @@
 	</dict>
 	<key>NSCameraUsageDescription</key>
 	<string>Scan the pairing QR code that Clubmate shows on your Mac.</string>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Speak to your agents: your voice goes to your Mac, where Clubmate turns it into text and acts on it.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>CLM Companion connects to your Macs over your Tailscale network to control their agents.</string>
 	<key>UIBackgroundModes</key>
 	<array>
+		<string>audio</string>
 		<string>fetch</string>
 		<string>remote-notification</string>
 	</array>

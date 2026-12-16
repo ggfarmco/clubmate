@@ -89,7 +89,7 @@ final class RemoteClientTests: XCTestCase {
         _ = try await client.hello()
         let body = try JSONDecoder().decode(JSONValue.self, from: XCTUnwrap(transport.requests.first?.httpBody))
         XCTAssertEqual(body["params"]?["app"], .object([
-            "version": .string(PhoneApp.current.version), "build": .string(PhoneApp.current.build), "features": .array([.string("enumFallback")]),
+            "version": .string(PhoneApp.current.version), "build": .string(PhoneApp.current.build), "features": .array([.string("enumFallback"), .string("voiceMode")]),
         ]))
     }
 

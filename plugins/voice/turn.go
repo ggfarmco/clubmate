@@ -166,20 +166,34 @@ func (v *voice) newGate(ctx context.Context, lang, hint string, card bool) *turn
 	return g
 }
 
-func (v *voice) gateAudio(u *utterance, pcm []byte) (audioResult, error) {
+type gateInput struct {
+	client  bool
+	speech  bool
+	silence time.Duration
+}
+
+func (v *voice) gateAudio(u *utterance, pcm []byte, in gateInput) (audioResult, error) {
 	g, uid := u.gate, u.state.Utterance
 	if v.halfDuplex() {
 		return audioResult{Partial: u.state.Partial}, nil
 	}
-	flags, err := v.turns().Voice(uid, pcm)
+	var flags string
+	var err error
+	if in.client {
+		flags, err = v.clientFlags(u, pcm, in)
+	} else {
+		flags, err = v.turns().Voice(uid, pcm)
+	}
 	ready := err == nil
 	if !ready {
 		if !errors.Is(err, errTurnNotReady) {
 			logError("turn detector", err)
 		}
-		flags = ""
-		if v.turns().Failed() != nil || !errors.Is(err, errTurnNotReady) {
-			flags = allSpeech(pcm)
+		if !in.client {
+			flags = ""
+			if v.turns().Failed() != nil || !errors.Is(err, errTurnNotReady) {
+				flags = allSpeech(pcm)
+			}
 		}
 	}
 	last := strings.LastIndexByte(flags, '1')
@@ -194,6 +208,10 @@ func (v *voice) gateAudio(u *utterance, pcm []byte) (audioResult, error) {
 		g.asked = false
 	} else {
 		g.silent += time.Duration(len(flags)) * turnFrame
+	}
+	if in.client && len(pcm) == 0 {
+		g.pos += in.silence
+		g.silent += in.silence
 	}
 	var start *segment
 	reopened, undone, undoneText := false, turnDecision{}, ""
@@ -275,6 +293,33 @@ func (v *voice) gateAudio(u *utterance, pcm []byte) (audioResult, error) {
 		v.bargeStep(u, frames)
 	}
 	return v.gateDecide(u, ready)
+}
+
+func (v *voice) clientFlags(u *utterance, pcm []byte, in gateInput) (string, error) {
+	uid := u.state.Utterance
+	var err error
+	if len(pcm) > 0 {
+		_, err = v.turns().Voice(uid, pcm)
+	}
+	if len(pcm) == 0 && in.silence > 0 {
+		v.mu.Lock()
+		talked := u.gate.talked
+		v.mu.Unlock()
+		if talked {
+			zeros := make([]byte, int(min(in.silence, turnWaitMax)*bytesPerSecond/time.Second))
+			for len(zeros) > 0 && err == nil {
+				n := min(len(zeros), maxChunkBytes)
+				_, err = v.turns().Voice(uid, zeros[:n])
+				zeros = zeros[n:]
+			}
+		}
+	}
+	frames := (len(pcm) + turnFrameBytes - 1) / turnFrameBytes
+	mark := "0"
+	if in.speech {
+		mark = "1"
+	}
+	return strings.Repeat(mark, frames), err
 }
 
 func (v *voice) gateDecide(u *utterance, ready bool) (audioResult, error) {

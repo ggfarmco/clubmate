@@ -24,6 +24,13 @@ func TestStoreContractFixtures(t *testing.T) {
 		{Utterance: "utt_4", Mode: "assistant", Phase: phaseCancelled, Rev: 2},
 	}
 	storecontract.Check(t, "./plugins/voice", "voice-states.json", storecontract.Marshal(t, states))
+	conversations := []ConversationState{
+		{Phase: convOff, Rev: 1},
+		{Session: session, Workspace: "ws_1", Title: "Fix tests", Phase: convListening, Mic: true, Barge: true, Owner: ownerPhone, OwnerDevice: "dev_phone", Turn: 2, Rev: 9},
+		{Session: session, Workspace: "ws_1", Phase: convWaiting, Working: true, Muted: true, Owner: ownerPhone, OwnerDevice: "dev_phone", Rev: 10},
+		{Session: session, Workspace: "ws_1", Phase: convAsleep, AsleepWhy: asleepCall, Owner: ownerMac, Rev: 11},
+	}
+	storecontract.Check(t, "./plugins/voice", "voice-conversations.json", storecontract.Marshal(t, conversations))
 	storecontract.Check(t, "./plugins/voice", "enums-voice-phase.json", storecontract.Marshal(t, phases))
 }
 

@@ -227,6 +227,11 @@ actor FixtureServer {
     private var voiceMode = "assistant"
     private var voiceRev = 0
     private var voiceChunks = 0
+    private var voiceModeOn = false
+    private var voiceModeDevice = ""
+    private var voiceModeSession = ""
+    private var voiceModeRev = 1
+    private var voiceModeLoop: Task<Void, Never>?
     private var runAnswers: [String: String] = [:]
     private var prefills: [String: [JSONValue]] = [:]
     private var asideSeq = 0
@@ -617,8 +622,8 @@ actor FixtureServer {
         let params = request["params"] ?? .null
         switch request["method"]?.stringValue {
         case "hello":
-            let commands = ["agents.sessions", "agents.transcript", "agents.prompt", "agents.cancel", "agents.stop-subagent", AgentCommand.docSeen, "agents.permission", "agents.elicitation", QuizCommand.answer, GuideCommand.stepAct, GuideCommand.tourOffer, "agents.new", "agents.close", "agents.reviewed", "agents.resume", "agents.handoff", "agents.mode", "agents.config", "agents.notify", "agents.search", AgentCommand.sessionsOlder, "backlog.list", "backlog.get", "backlog.add", "backlog.update", "backlog.claim", "backlog.release", "backlog.done", "backlog.close", "backlog.start", "backlog.takeback", "docs.read", "docs.list", "agents.image", AgentCommand.toolCall, "voice.start", "voice.audio", "voice.end", "voice.cancel", "voice.state", "voice.confirm", "voice.settings", "awake.state", "awake.set", "awake.settings-set", "agents.usage", "agents.graph-show", "agents.graph-approve", "agents.graph-continue", "agents.graph-stop", OpenCommand.answer, OpenCommand.later, OpenCommand.backlog, OpenCommand.no, OpenCommand.queue, OpenCommand.convert, TaskCommand.connectAnswer, TaskCommand.landAnswer, TaskCommand.landCommits, TaskCommand.repoFix, TaskCommand.repoLeave, TaskCommand.archivePlan, TaskCommand.archive, TaskCommand.folderRemove, AsideCommand.ask, AsideCommand.summary, AsideCommand.send, AsideCommand.pick, AsideCommand.keep, AsideCommand.busy, AskDocCommand.read, AskDocCommand.event].map(JSONValue.string) + (WikiFixture.on ? [.string("wiki.locate")] : []) + (agentModels == .null ? [] : [.string("agents.models"), .string(AgentsStore.placesCommand)])
-            return (200, Self.json(["result": .object(["computer": computer, "version": .string("0.0.13"), "commands": .array(commands), "topics": .array([.string("agents.changed"), .string("backlog.changed"), .string("docs.changed"), .string("docs.opened"), .string("notify.posted"), .string("voice.changed"), .string("voice.settings-changed"), .string("awake.changed"), .string("agents.usage")]), "ui": .bool(!FixtureFlags.bool(forKey: "noUIBridge")), "reports": .bool(true), "rename": .bool(true)])]))
+            let commands = ["agents.sessions", "agents.transcript", "agents.prompt", "agents.cancel", "agents.stop-subagent", AgentCommand.docSeen, "agents.permission", "agents.elicitation", QuizCommand.answer, GuideCommand.stepAct, GuideCommand.tourOffer, "agents.new", "agents.close", "agents.reviewed", "agents.resume", "agents.handoff", "agents.mode", "agents.config", "agents.notify", "agents.search", AgentCommand.sessionsOlder, "backlog.list", "backlog.get", "backlog.add", "backlog.update", "backlog.claim", "backlog.release", "backlog.done", "backlog.close", "backlog.start", "backlog.takeback", "docs.read", "docs.list", "agents.image", AgentCommand.toolCall, "voice.start", "voice.audio", "voice.end", "voice.cancel", "voice.state", "voice.confirm", "voice.settings", "awake.state", "awake.set", "awake.settings-set", "agents.usage", "agents.graph-show", "agents.graph-approve", "agents.graph-continue", "agents.graph-stop", OpenCommand.answer, OpenCommand.later, OpenCommand.backlog, OpenCommand.no, OpenCommand.queue, OpenCommand.convert, TaskCommand.connectAnswer, TaskCommand.landAnswer, TaskCommand.landCommits, TaskCommand.repoFix, TaskCommand.repoLeave, TaskCommand.archivePlan, TaskCommand.archive, TaskCommand.folderRemove, AsideCommand.ask, AsideCommand.summary, AsideCommand.send, AsideCommand.pick, AsideCommand.keep, AsideCommand.busy, AskDocCommand.read, AskDocCommand.event].map(JSONValue.string) + (WikiFixture.on ? [.string("wiki.locate")] : []) + (agentModels == .null ? [] : [.string("agents.models"), .string(AgentsStore.placesCommand)]) + (Self.voiceModeFace == nil ? [] : VoiceModeFixture.commands.map(JSONValue.string))
+            return (200, Self.json(["result": .object(["computer": computer, "version": .string("0.0.13"), "commands": .array(commands), "topics": .array([.string("voice.conversation-changed"), .string("agents.changed"), .string("backlog.changed"), .string("docs.changed"), .string("docs.opened"), .string("notify.posted"), .string("voice.changed"), .string("voice.settings-changed"), .string("awake.changed"), .string("agents.usage")]), "ui": .bool(!FixtureFlags.bool(forKey: "noUIBridge")), "reports": .bool(true), "rename": .bool(true)])]))
         case "report":
             return (200, Self.json(["result": .object(["id": .string("r-fixture")])]))
         case "uiSections":
@@ -1036,7 +1041,16 @@ actor FixtureServer {
             return .object(["utterance": .string(Self.utterance)])
         case "voice.audio":
             voiceChunks += 1
-            return .object(["partial": .string(voicePartial)])
+            return .object(["partial": .string(Self.voiceModeFace == nil ? voicePartial : VoiceModeFixture.partial)])
+        case "voice.conversation-set":
+            voiceModeSet(args)
+            return voiceModeState()
+        case "voice.conversation":
+            return voiceModeState()
+        case "voice.conversation-mic", "voice.conversation-route", "voice.spoken":
+            return .object([:])
+        case "voice.speech":
+            return .object(["pcm": .string(""), "next": .number(0), "done": .bool(true)])
         case "voice.end":
             if FixtureFlags.string(forKey: "voicePhase") == nil, voiceMode == Dictation.mode {
                 setVoice("thinking")
@@ -1077,6 +1091,31 @@ actor FixtureServer {
     }
 
     private static let utterance = "vu_fixture"
+    private static let voiceModeFace = FixtureFlags.string(forKey: "voiceModePhase")
+
+    private func voiceModeSet(_ args: JSONValue) {
+        voiceModeOn = args["on"] == .bool(true)
+        guard voiceModeOn else {
+            voiceModeLoop?.cancel()
+            return
+        }
+        voiceModeDevice = args["device"]?.stringValue ?? ""
+        voiceModeSession = args["session"]?.stringValue ?? ""
+        voiceModeLoop?.cancel()
+        guard Self.voiceModeFace == "undo" else { return }
+        voiceModeLoop = Task {
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(1.4))
+                self.voiceModeRev += 1
+                self.publish("voice.conversation-changed", ["workspace": .string(self.workspace)])
+            }
+        }
+    }
+
+    private func voiceModeState() -> JSONValue {
+        guard voiceModeOn, let face = Self.voiceModeFace else { return .object(["phase": .string("off"), "rev": .number(Double(voiceModeRev))]) }
+        return .object(VoiceModeFixture.state(face: face, session: voiceModeSession, workspace: workspace, device: voiceModeDevice, rev: voiceModeRev, sendAt: Self.stamp(ago: -1.5)))
+    }
 
     private var voicePartial: String {
         let words = (voice["partial"]?.stringValue ?? "").split(separator: " ")

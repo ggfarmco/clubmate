@@ -12,7 +12,7 @@ let package = Package(
     ],
     targets: [
         .systemLibrary(name: "CZlib", path: "Sources/CZlib"),
-        .target(name: "CompanionKit", dependencies: ["ClubmateProtocol", "CZlib"], resources: [.copy("Resources/dict-v1.bin")]),
+        .target(name: "CompanionKit", dependencies: ["ClubmateProtocol", "CZlib"], resources: [.copy("Resources/dict-v1.bin"), .copy("Resources/silero-vad-v6.mlmodelc")]),
         .testTarget(name: "CompanionKitTests", dependencies: ["CompanionKit"], resources: [.copy("Fixtures")]),
     ]
 )

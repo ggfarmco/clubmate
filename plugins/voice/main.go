@@ -126,6 +126,7 @@ func (v *voice) command(ctx context.Context, _ *pluginsdk.Host, cmd pluginsdk.Co
 		if err := decode(cmd.Args, &args); err != nil {
 			return nil, err
 		}
+		args.phone = cmd.Via == viaRemote
 		return v.start(ctx, cmd.WorkspaceID, args)
 	case "voice.audio":
 		var args audioArgs
@@ -166,6 +167,7 @@ func (v *voice) command(ctx context.Context, _ *pluginsdk.Host, cmd pluginsdk.Co
 		if err := decode(cmd.Args, &args); err != nil {
 			return nil, err
 		}
+		args.phone = cmd.Via == viaRemote
 		return v.setConversation(ctx, args, cmd.Agent)
 	case "voice.conversation-active":
 		var args activeArgs
@@ -178,26 +180,29 @@ func (v *voice) command(ctx context.Context, _ *pluginsdk.Host, cmd pluginsdk.Co
 		if err := decode(cmd.Args, &args); err != nil {
 			return nil, err
 		}
+		args.phone = cmd.Via == viaRemote
 		return v.setRoute(args, cmd.Agent)
 	case "voice.conversation-mic":
 		var args micArgs
 		if err := decode(cmd.Args, &args); err != nil {
 			return nil, err
 		}
+		args.phone = cmd.Via == viaRemote
 		return v.setMicBusy(args, cmd.Agent)
 	case "voice.speech":
 		var args speechArgs
 		if err := decode(cmd.Args, &args); err != nil {
 			return nil, err
 		}
+		args.phone = cmd.Via == viaRemote
 		return v.speechAudio(ctx, args)
 	case "voice.spoken":
 		var args spokenArgs
 		if err := decode(cmd.Args, &args); err != nil {
 			return nil, err
 		}
-		v.spoken(args)
-		return nil, nil
+		args.phone = cmd.Via == viaRemote
+		return nil, v.spoken(args)
 	case "voice.dictionary":
 		return v.dictionary(ctx)
 	case "voice.settings":
