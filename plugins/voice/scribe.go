@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -220,22 +221,13 @@ func (s *scribeStream) read(ctx context.Context) {
 		case m.Type == "insufficient_audio_activity":
 			s.update(func() { s.committed = append(s.committed, "") })
 		case m.Type == "error" || strings.HasSuffix(m.Type, "_error") || scribeFatal[m.Type]:
-			s.fail(fmt.Errorf("ElevenLabs: %s", cmpText(m.Error, m.Message, m.Type)))
+			s.fail(fmt.Errorf("ElevenLabs: %s", cmp.Or(m.Error, m.Message, m.Type)))
 			return
 		}
 	}
 }
 
 var scribeFatal = map[string]bool{"rate_limited": true, "queue_overflow": true, "resource_exhausted": true, "session_time_limit_exceeded": true, "invalid_request": true, "chunk_size_exceeded": true, "unaccepted_terms": true}
-
-func cmpText(texts ...string) string {
-	for _, t := range texts {
-		if t != "" {
-			return t
-		}
-	}
-	return ""
-}
 
 func (s *scribeStream) update(change func()) {
 	s.mu.Lock()

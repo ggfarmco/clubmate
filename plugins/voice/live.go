@@ -19,7 +19,7 @@ const (
 
 type bargeState struct {
 	speech    string
-	speechMs  time.Duration
+	speechDur time.Duration
 	confirmed bool
 	timer     stopper
 }
@@ -137,8 +137,8 @@ func (v *voice) bargeStep(u *utterance, frames int) {
 		c.mu.Unlock()
 		return
 	}
-	b.speechMs += time.Duration(frames) * turnFrame
-	confirm := b.speechMs >= bargeConfirmSpeech || wordCount(partial) >= bargeConfirmWords || isStopWord(partial)
+	b.speechDur += time.Duration(frames) * turnFrame
+	confirm := b.speechDur >= bargeConfirmSpeech || wordCount(partial) >= bargeConfirmWords || isStopWord(partial)
 	c.mu.Unlock()
 	if onset {
 		v.convUpdate(func(st *ConversationState) bool {
@@ -224,6 +224,7 @@ func (v *voice) withInterruption(text string) string {
 	var pos time.Duration
 	if in != nil {
 		pos = c.positions[in.speech]
+		delete(c.positions, in.speech)
 	}
 	c.mu.Unlock()
 	if in == nil {

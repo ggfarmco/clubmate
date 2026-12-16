@@ -31,12 +31,11 @@ var (
 )
 
 type progressState struct {
-	turn     int
-	spoken   bool
-	last     time.Time
-	tool     string
-	quiet    stopper
-	lastText string
+	turn   int
+	spoken bool
+	last   time.Time
+	tool   string
+	quiet  stopper
 }
 
 func startProgressor() cleaner {

@@ -63,8 +63,15 @@ func main() {
 	pluginsdk.Main(pluginsdk.Plugin{Init: v.init, Command: v.command, UIEvent: v.uiEvent, BusEvent: v.busEvent, Shutdown: v.shutdown})
 }
 
+func scribeEndpoint() string {
+	if os.Getenv(testModeEnv) == "1" {
+		return cmp.Or(os.Getenv(scribeURLEnv), scribeURL)
+	}
+	return scribeURL
+}
+
 func newVoice() *voice {
-	return &voice{keys: newKeyStore(), scribeURL: cmp.Or(os.Getenv(scribeURLEnv), scribeURL), asr: asrCommand, cleaner: startCleaner, rec: offRecognizer{}, now: time.Now, after: afterFunc, utterances: map[string]*utterance{}, conv: &convState{turns: make(chan agentsapi.Turn, 64), progress: make(chan agentsapi.Progress, 64)}, summarizer: startSummarizer, progressor: startProgressor}
+	return &voice{keys: newKeyStore(), scribeURL: scribeEndpoint(), asr: asrCommand, cleaner: startCleaner, rec: offRecognizer{}, now: time.Now, after: afterFunc, utterances: map[string]*utterance{}, conv: &convState{turns: make(chan agentsapi.Turn, 64), progress: make(chan agentsapi.Progress, 64)}, summarizer: startSummarizer, progressor: startProgressor}
 }
 
 func (v *voice) init(ctx context.Context, h *pluginsdk.Host) error {
