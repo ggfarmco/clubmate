@@ -119,6 +119,8 @@ type audioResult struct {
 	Partial string `json:"partial"`
 }
 
+const micLogAfter = 3
+
 type endResult struct {
 	Heard string `json:"heard"`
 }
@@ -132,6 +134,7 @@ type utterance struct {
 	audioBytes int
 	wireBytes  int
 	peak       int
+	micLogged  bool
 	closing    bool
 	ended      time.Time
 	done       chan struct{}
@@ -233,6 +236,10 @@ func (v *voice) audio(workspace string, args audioArgs) (audioResult, error) {
 	u.audioBytes += len(pcm)
 	u.wireBytes += wire
 	u.peak = max(u.peak, peakLevel(pcm))
+	if u.gate != nil && !u.micLogged && u.audioBytes >= micLogAfter*bytesPerSecond {
+		u.micLogged = true
+		logf("microphone %s device=%s audio=%ds peak=%.4f", u.state.Utterance, u.where.Device, micLogAfter, float64(u.peak)/32768)
+	}
 	v.mu.Unlock()
 	if u.gate != nil {
 		return v.gateAudio(u, pcm, gateInput{client: u.clientGate, speech: args.Speech, silence: time.Duration(max(0, args.SilenceMs)) * time.Millisecond})

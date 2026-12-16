@@ -7,6 +7,7 @@ import ClubmateKit
 final class VoiceEngine {
     let engine = AVAudioEngine()
     var echoCancelled = false
+    static var echoStopped: ContinuousClock.Instant?
 }
 
 @MainActor
@@ -25,12 +26,15 @@ final class VoiceCapture: VoiceAudioSource {
 
     static let chunkBytes = 10_240
     static let chunkInterval = Duration.milliseconds(320)
+    static let deviceRestarts = 3
+    static let silentReopens = 5
 
     private var engine: AVAudioEngine?
     private var converter: PCMConverter?
     private var streamer: Task<Void, Never>?
     private var onChunk: (@MainActor (Data) -> Void)?
     private var configChange: NSObjectProtocol?
+    private var watchdog: Task<Void, Never>?
     private var input: VoiceInput = .headphones
     private var wantsEcho = false
     private let shared: VoiceEngine
@@ -87,9 +91,59 @@ final class VoiceCapture: VoiceAudioSource {
             self.converter = converter
             return
         }
-        let engine = AVAudioEngine()
+        try open(onChunk, onEnd, reopens: Self.silentReopens)
+    }
+
+    private func open(_ onChunk: @escaping @MainActor (Data) -> Void, _ onEnd: @escaping @MainActor () -> Void, reopens: Int) throws {
+        let builtIn = input == .mac ? VoiceRoute.builtInInput() : nil
+        let standard = VoiceRoute.defaultInput()
+        var picked = builtIn == standard ? nil : builtIn
+        var engine = AVAudioEngine()
+        do {
+            converter = try record(engine, from: picked, onChunk)
+        } catch {
+            guard picked == nil, let device = builtIn ?? standard else { throw error }
+            picked = device
+            engine = AVAudioEngine()
+            converter = try record(engine, from: device, onChunk)
+        }
+        self.engine = engine
+        var restarts = Self.deviceRestarts
+        configChange = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { [weak self, engine] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.engine === engine else { return }
+                guard restarts > 0, picked != nil || self.converter?.received != true else { return onEnd() }
+                restarts -= 1
+                engine.inputNode.removeTap(onBus: 0)
+                engine.stop()
+                if let rest = self.converter?.flush(), !rest.isEmpty { onChunk(rest) }
+                do {
+                    self.converter = try self.record(engine, from: nil, onChunk)
+                } catch {
+                    onEnd()
+                }
+            }
+        }
+        guard let limit = VoiceSilentStart.limit(sinceEcho: VoiceEngine.echoStopped.map { .now - $0 }, builtIn: (picked ?? standard) == VoiceRoute.builtInInput()) else { return }
+        watchdog = Task { [weak self] in
+            try? await Task.sleep(for: limit)
+            guard !Task.isCancelled, let self, self.engine === engine, self.converter?.received != true else { return }
+            guard reopens > 0 else { return onEnd() }
+            if let configChange = self.configChange { NotificationCenter.default.removeObserver(configChange) }
+            self.configChange = nil
+            engine.inputNode.removeTap(onBus: 0)
+            engine.stop()
+            do {
+                try self.open(onChunk, onEnd, reopens: reopens - 1)
+            } catch {
+                onEnd()
+            }
+        }
+    }
+
+    private func record(_ engine: AVAudioEngine, from device: AudioObjectID?, _ onChunk: @escaping @MainActor (Data) -> Void) throws -> PCMConverter {
         let input = engine.inputNode
-        if self.input == .mac, var device = VoiceRoute.builtInInput(), let unit = input.audioUnit {
+        if var device, let unit = input.audioUnit {
             AudioUnitSetProperty(unit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0, &device, UInt32(MemoryLayout<AudioObjectID>.size))
         }
         let format = input.outputFormat(forBus: 0)
@@ -102,11 +156,7 @@ final class VoiceCapture: VoiceAudioSource {
             input.removeTap(onBus: 0)
             throw error
         }
-        configChange = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { _ in
-            MainActor.assumeIsolated { onEnd() }
-        }
-        self.engine = engine
-        self.converter = converter
+        return converter
     }
 
     private func startEchoCancelled(_ onChunk: @escaping @MainActor (Data) -> Void, _ onEnd: @escaping @MainActor () -> Void) -> PCMConverter? {
@@ -118,6 +168,7 @@ final class VoiceCapture: VoiceAudioSource {
             let format = input.outputFormat(forBus: 0)
             guard format.sampleRate > 0, format.channelCount > 0, let converter = PCMConverter(from: format, chunk: Self.chunkBytes) else { throw Failure.noInput }
             input.installTap(onBus: 0, bufferSize: 4096, format: format, block: Self.tap(converter, onChunk))
+            _ = engine.mainMixerNode
             engine.prepare()
             try engine.start()
             shared.echoCancelled = true
@@ -130,6 +181,7 @@ final class VoiceCapture: VoiceAudioSource {
             engine.stop()
             try? input.setVoiceProcessingEnabled(false)
             shared.echoCancelled = false
+            VoiceEngine.echoStopped = .now
             return nil
         }
     }
@@ -137,6 +189,8 @@ final class VoiceCapture: VoiceAudioSource {
     func stop() async {
         streamer?.cancel()
         streamer = nil
+        watchdog?.cancel()
+        watchdog = nil
         if let configChange { NotificationCenter.default.removeObserver(configChange) }
         configChange = nil
         guard let engine else {
@@ -148,6 +202,7 @@ final class VoiceCapture: VoiceAudioSource {
         if shared.echoCancelled {
             try? engine.inputNode.setVoiceProcessingEnabled(false)
             shared.echoCancelled = false
+            VoiceEngine.echoStopped = .now
         }
         self.engine = nil
         await withCheckedContinuation { done in DispatchQueue.main.async { done.resume() } }
@@ -162,57 +217,5 @@ final class VoiceCapture: VoiceAudioSource {
                 DispatchQueue.main.async { MainActor.assumeIsolated { onChunk(chunk) } }
             }
         }
-    }
-}
-
-private final class PCMConverter: @unchecked Sendable {
-    private let converter: AVAudioConverter
-    private let output: AVAudioFormat
-    private let ratio: Double
-    private let chunk: Int
-    private let lock = NSLock()
-    private var pending = Data()
-
-    init?(from input: AVAudioFormat, chunk: Int) {
-        guard let output = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: 16_000, channels: 1, interleaved: true),
-              let converter = AVAudioConverter(from: input, to: output) else { return nil }
-        self.converter = converter
-        self.output = output
-        self.chunk = chunk
-        ratio = output.sampleRate / input.sampleRate
-    }
-
-    func convert(_ buffer: AVAudioPCMBuffer) -> [Data] {
-        lock.lock()
-        defer { lock.unlock() }
-        let capacity = AVAudioFrameCount((Double(buffer.frameLength) * ratio).rounded(.up)) + 64
-        guard let out = AVAudioPCMBuffer(pcmFormat: output, frameCapacity: capacity) else { return [] }
-        var fed = false
-        var error: NSError?
-        converter.convert(to: out, error: &error) { _, status in
-            if fed {
-                status.pointee = .noDataNow
-                return nil
-            }
-            fed = true
-            status.pointee = .haveData
-            return buffer
-        }
-        guard error == nil, let samples = out.int16ChannelData else { return [] }
-        pending.append(Data(bytes: samples[0], count: Int(out.frameLength) * MemoryLayout<Int16>.size))
-        var chunks: [Data] = []
-        while pending.count >= chunk {
-            chunks.append(Data(pending.prefix(chunk)))
-            pending.removeFirst(chunk)
-        }
-        return chunks
-    }
-
-    func flush() -> Data {
-        lock.lock()
-        defer { lock.unlock() }
-        let rest = pending
-        pending = Data()
-        return rest
     }
 }
