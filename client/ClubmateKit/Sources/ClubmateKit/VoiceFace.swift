@@ -3,19 +3,23 @@ import Foundation
 import ClubmateProtocol
 
 public enum VoiceFace: String, CaseIterable, Sendable {
-    case off, loading, asleep, listening, hearing, undo, sending, working, speaking, interrupted, paused, error
+    case off, loading, asleep, listening, hearing, undo, sending, working, speaking, interrupted, paused, muted, onPhone, error
 
     public enum Tone: Sendable {
         case mine, voice, between, closed, broken
     }
 
-    public init(_ conversation: VoiceConversation?, hearing: Bool = false, failure: String? = nil) {
+    public init(_ conversation: VoiceConversation?, hearing: Bool = false, failure: String? = nil, viewer: VoiceConversation.Owner = .mac) {
         guard let conversation, conversation.on else {
             self = .off
             return
         }
-        if !(conversation.error ?? "").isEmpty || !(failure ?? "").isEmpty {
+        if conversation.owner == .phone, viewer == .mac {
+            self = .onPhone
+        } else if !(conversation.error ?? "").isEmpty || !(failure ?? "").isEmpty {
             self = .error
+        } else if conversation.muted {
+            self = .muted
         } else if conversation.paused {
             self = .paused
         } else {
@@ -36,7 +40,7 @@ public enum VoiceFace: String, CaseIterable, Sendable {
         case .listening, .hearing, .undo: .mine
         case .speaking, .interrupted: .voice
         case .loading, .sending, .working: .between
-        case .off, .asleep, .paused: .closed
+        case .off, .asleep, .paused, .muted, .onPhone: .closed
         case .error: .broken
         }
     }
@@ -54,6 +58,8 @@ public enum VoiceFace: String, CaseIterable, Sendable {
         case .speaking: "Speaking"
         case .interrupted: "Interrupted?"
         case .paused: "Paused"
+        case .muted: "Muted"
+        case .onPhone: "On the phone"
         case .error: "Error"
         }
     }
@@ -61,7 +67,7 @@ public enum VoiceFace: String, CaseIterable, Sendable {
     public var micOpen: Bool {
         switch self {
         case .listening, .hearing, .undo, .sending, .working, .speaking, .interrupted: true
-        case .off, .loading, .asleep, .paused, .error: false
+        case .off, .loading, .asleep, .paused, .muted, .onPhone, .error: false
         }
     }
 }

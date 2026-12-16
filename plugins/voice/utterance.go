@@ -28,6 +28,8 @@ const (
 	phaseCancelled = "cancelled"
 
 	utterancePrefix = "vu"
+	gateClient      = "client"
+	viaRemote       = "remote"
 	bytesPerSecond  = 16000 * 2
 	maxAudioBytes   = 60 * bytesPerSecond
 	minAudioBytes   = bytesPerSecond / 2
@@ -91,12 +93,17 @@ type startArgs struct {
 	Lang    string  `json:"lang"`
 	Mode    string  `json:"mode"`
 	Format  string  `json:"format"`
+	Gate    string  `json:"gate"`
+	phone   bool
 }
 
 type audioArgs struct {
 	Utterance string   `json:"utterance"`
 	PCM       []byte   `json:"pcm"`
 	Opus      [][]byte `json:"opus"`
+	Seq       int      `json:"seq"`
+	Speech    bool     `json:"speech"`
+	SilenceMs int      `json:"silenceMs"`
 }
 
 type utteranceArgs struct {
@@ -134,6 +141,8 @@ type utterance struct {
 	turn       stopper
 	silence    stopper
 	gate       *turnGate
+	clientGate bool
+	lastSeq    int
 	feed       sync.Mutex
 }
 
@@ -200,6 +209,14 @@ func (v *voice) audio(workspace string, args audioArgs) (audioResult, error) {
 		v.mu.Unlock()
 		return audioResult{}, errUnknownUtterance
 	}
+	if args.Seq > 0 {
+		if args.Seq <= u.lastSeq {
+			partial := u.state.Partial
+			v.mu.Unlock()
+			return audioResult{Partial: partial}, nil
+		}
+		u.lastSeq = args.Seq
+	}
 	room := maxAudioBytes - u.audioBytes
 	if u.gate != nil {
 		room = math.MaxInt
@@ -219,7 +236,7 @@ func (v *voice) audio(workspace string, args audioArgs) (audioResult, error) {
 	u.peak = max(u.peak, peakLevel(pcm))
 	v.mu.Unlock()
 	if u.gate != nil {
-		return v.gateAudio(u, pcm)
+		return v.gateAudio(u, pcm, gateInput{client: u.clientGate, speech: args.Speech, silence: time.Duration(max(0, args.SilenceMs)) * time.Millisecond})
 	}
 	partial, err := v.recognizer().Feed(u.state.Utterance, pcm)
 	if err != nil {

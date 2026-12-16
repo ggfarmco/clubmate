@@ -111,6 +111,7 @@ public enum VoiceAudio {
     public static let sampleRate = 16_000
     public static let pcmFormat = "pcm"
     public static let opusFormat = "opus"
+    public static let clientGate = "client"
     public static let opusBitRate = 24_000
     public static let opusFrameSamples = 320
 
@@ -144,6 +145,12 @@ public struct VoiceConversation: Decodable, Sendable, Equatable {
         public static let fallback = Self.other
     }
 
+    public enum Owner: String, FallbackEnum {
+        case mac, phone
+
+        public static let fallback = Self.mac
+    }
+
     public struct Speech: Decodable, Sendable, Equatable {
         public let id: String
         public let text: String
@@ -172,8 +179,13 @@ public struct VoiceConversation: Decodable, Sendable, Equatable {
     public let input: String
     public let route: String?
     public let firstRun: Bool
+    public let owner: Owner
+    public let ownerDevice: String?
+    public let muted: Bool
 
     public var on: Bool { phase != .off }
+
+    public var onPhone: Bool { on && owner == .phone }
 
     public var listens: Bool { mic ?? (phase == .listening) }
 
@@ -191,7 +203,7 @@ public struct VoiceConversation: Decodable, Sendable, Equatable {
 
     enum CodingKeys: String, CodingKey {
         case session, workspace, title, phase, speech, utterance, error, chime, rev, paused, sendAt, turn, end
-        case mic, hold, working, barge, sent, asleepWhy, confirm, input, route, firstRun
+        case mic, hold, working, barge, sent, asleepWhy, confirm, input, route, firstRun, owner, ownerDevice, muted
     }
 
     public init(from decoder: any Decoder) throws {
@@ -219,6 +231,9 @@ public struct VoiceConversation: Decodable, Sendable, Equatable {
         input = try container.decodeIfPresent(String.self, forKey: .input).flatMap { $0.isEmpty ? nil : $0 } ?? "mac"
         route = try container.decodeIfPresent(String.self, forKey: .route)
         firstRun = try container.decodeIfPresent(Bool.self, forKey: .firstRun) ?? false
+        owner = try container.decodeIfPresent(Owner.self, forKey: .owner) ?? .mac
+        ownerDevice = try container.decodeIfPresent(String.self, forKey: .ownerDevice)
+        muted = try container.decodeIfPresent(Bool.self, forKey: .muted) ?? false
     }
 }
 

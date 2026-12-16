@@ -11,6 +11,7 @@ final class LocalNotifier: NSObject, UNUserNotificationCenterDelegate {
     private weak var model: CompanionModel?
     private var pending: (computer: String, workspace: String, session: String?)?
     var leaving: (() -> Void)?
+    var keepsConnection: (() -> Bool)?
 
     override init() {
         super.init()
@@ -66,8 +67,20 @@ final class LocalNotifier: NSObject, UNUserNotificationCenterDelegate {
 
     func expire() {
         guard background != .invalid else { return }
-        model?.disconnectAll()
+        if keepsConnection?() != true { model?.disconnectAll() }
         endBackground()
+    }
+
+    func voiceModeNotice(_ notice: VoiceModeNotice) {
+        switch notice {
+        case .linkLost:
+            let content = UNMutableNotificationContent()
+            content.title = "Voice mode ended"
+            content.body = "The link to your Mac dropped and the microphone is closed. Tap to continue."
+            content.interruptionLevel = .timeSensitive
+            content.sound = .default
+            center.add(UNNotificationRequest(identifier: "voice.linkLost", content: content, trigger: nil))
+        }
     }
 
     func endBackground() {

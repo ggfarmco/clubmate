@@ -11,7 +11,7 @@ final class VoiceFaceTests: XCTestCase {
         return VoiceFace(conversation, hearing: hearing, failure: failure)
     }
 
-    func testEachFieldCombinationNamesOneOfTheTwelveFaces() throws {
+    func testEachFieldCombinationNamesOneFace() throws {
         let cases: [(String, Bool, String?, VoiceFace)] = [
             (#"{"phase":"off"}"#, false, nil, .off),
             (#"{"phase":"loading"}"#, false, nil, .loading),
@@ -25,6 +25,8 @@ final class VoiceFaceTests: XCTestCase {
             (#"{"phase":"speaking","speech":{"id":"s","text":"x"}}"#, false, nil, .speaking),
             (#"{"phase":"speaking","hold":true,"barge":true,"speech":{"id":"s","text":"x"}}"#, false, nil, .interrupted),
             (#"{"phase":"listening","paused":true}"#, false, nil, .paused),
+            (#"{"phase":"listening","mic":false,"muted":true,"owner":"phone"}"#, false, nil, .onPhone),
+            (#"{"phase":"listening","muted":true}"#, false, nil, .muted),
             (#"{"phase":"listening","error":"speech engine failed"}"#, false, nil, .error),
             (#"{"phase":"listening"}"#, false, "Microphone access is off", .error),
         ]

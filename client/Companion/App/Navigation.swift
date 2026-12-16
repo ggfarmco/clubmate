@@ -41,6 +41,7 @@ final class AppNavigation {
             if persists { stacks.save(to: defaults) }
         }
     }
+    var voiceCall = false
     private(set) var workspaceKey: WorkspaceKey?
     private(set) var shownTab: CompanionTab = .agents
     private let paths = Dictionary(uniqueKeysWithValues: CompanionTab.allCases.map { ($0, TabPath()) })

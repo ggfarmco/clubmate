@@ -10,6 +10,7 @@ struct SessionDetailView: View {
     var role: SessionRole = .plain
     @Environment(AppNavigation.self) private var navigation
     @Environment(VoiceSession.self) private var voice
+    @Environment(VoiceMode.self) private var voiceMode
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.ownerTab) private var ownerTab
@@ -634,6 +635,13 @@ struct SessionDetailView: View {
                         }
                 }
             }
+            if voiceHere, !PadLayout.on(horizontalSizeClass) {
+                ToolbarItem(placement: .primaryAction) {
+                    Button("Voice on", systemImage: "mic.fill") { navigation.voiceCall = true }
+                        .tint(Color.successInk)
+                        .accessibilityIdentifier("voice.on")
+                }
+            }
             ToolbarItem(placement: .primaryAction) {
                 Menu("More", systemImage: "ellipsis") {
                     if let chain = session?.handoffChain, !chain.isEmpty {
@@ -745,6 +753,12 @@ struct SessionDetailView: View {
             Button("OK") { failure = nil }
         } message: {
             Text(failure ?? "")
+        }
+        .safeAreaInset(edge: .trailing, spacing: 0) {
+            if voiceHere, PadLayout.on(horizontalSizeClass) { voiceModeView(column: true) }
+        }
+        .fullScreenCover(isPresented: Binding(get: { navigation.voiceCall && voiceHere && !PadLayout.on(horizontalSizeClass) }, set: { navigation.voiceCall = $0 })) {
+            voiceModeView(column: false)
         }
         .sensoryFeedback(.impact(weight: .medium), trigger: sent)
         .sessionKeys(scope: sessionID, enabled: context.connection.state == .online || opensNext, pending: store.pendingPermission(sessionID), answer: { request, option in
@@ -1532,6 +1546,21 @@ struct SessionDetailView: View {
         }
     }
 
+    private var voiceHere: Bool {
+        (voiceMode.running || voiceMode.status == .linkLost) && (voiceMode.conversation?.session ?? sessionID) == sessionID
+    }
+
+    private func voiceModeView(column: Bool) -> some View {
+        VoiceModeView(
+            title: store.session(sessionID)?.displayTitle ?? "Session",
+            computer: context.connection.computer.name,
+            request: store.pendingPermission(sessionID),
+            column: column,
+            answer: { request, option in perform { try await answer(request: request.id, option: option.optionId) } },
+            minimise: { navigation.voiceCall = false }
+        )
+    }
+
     private func answer(request: String, option: String) async throws {
         do {
             try await store.answer(sessionID, request: request, option: option)
@@ -1987,6 +2016,7 @@ struct ComposerView: View {
                     }
                     HStack(alignment: .bottom, spacing: 10) {
                         ComposerMic(into: dictation)
+                        if let id = session?.id { VoiceModeEntry(session: id) }
                         Menu {
                             Button("Photos or Videos", systemImage: "photo.on.rectangle") { choosingPhotos = true }
                             Button("Files", systemImage: "folder") { choosingFiles = true }

@@ -459,6 +459,34 @@ final class VoiceTests: XCTestCase {
         XCTAssertFalse(voice.firstRunCard)
     }
 
+    func testAPhoneOwnedModeStopsTheMacCapture() async throws {
+        let core = FakeVoiceCore()
+        core.conversation = #"{"workspace":"ws","session":"agt_x","phase":"listening","utterance":"vu_1","chime":0,"rev":1}"#
+        let voice = core.controller()
+        await voice.loadConversation()
+        try await waitUntil { core.source.started }
+
+        core.conversation = #"{"workspace":"ws","session":"agt_x","phase":"listening","mic":true,"owner":"phone","ownerDevice":"dev","chime":0,"rev":2}"#
+        await voice.loadConversation()
+
+        try await waitUntil { core.source.stopped }
+        XCTAssertFalse(voice.ownsConversation)
+        XCTAssertEqual(voice.face, .onPhone)
+    }
+
+    func testTakingTheModeBackFromThePhoneReportsActivityAgain() async throws {
+        let core = FakeVoiceCore()
+        core.conversation = #"{"workspace":"ws","session":"agt_x","phase":"listening","mic":true,"owner":"phone","ownerDevice":"dev","chime":0,"rev":1}"#
+        let voice = core.controller()
+        await voice.loadConversation()
+        XCTAssertFalse(core.calls.contains { $0.id == "voice.conversation-active" })
+
+        core.conversation = #"{"workspace":"ws","session":"agt_x","phase":"listening","mic":true,"owner":"mac","chime":0,"rev":2}"#
+        await voice.loadConversation()
+
+        try await waitUntil { core.calls.contains { $0.id == "voice.conversation-active" } }
+    }
+
     func testAsleepStopsCaptureAndOptionSpaceWakesIt() async throws {
         let core = FakeVoiceCore()
         core.conversation = #"{"workspace":"ws","session":"agt_x","phase":"listening","utterance":"vu_1","chime":0,"rev":1}"#

@@ -62,6 +62,12 @@ Matches `client/Companion/PrivacyInfo.xcprivacy` and [privacy.md](privacy.md).
 - France: décret 2007-663 may ask for an ANSSI declaration one month before supply of cryptology for confidentiality; Apple does not ask for it in the first row. The user decided (30 Nov 2026): release in France, no declaration. No BIS report is sent either.
 - Confidence (research, 30 Nov 2026, not legal advice): Apple key `false` about 80 % (a wrong reading leads to a document request from App Review, not a penalty); US classification about 85 %.
 
+## Review notes: voice mode (guidelines 2.5.4 and 2.5.14)
+
+- **2.5.4 (background audio):** `UIBackgroundModes` has `audio`. The app uses it only while the user has turned voice mode on for an agent session: the audio session (`.playAndRecord`, `.voiceChat`) stays active so the agent's spoken answers play and the microphone stays open with the screen locked. The app starts no audio on its own; with voice mode off the audio session is released and the app does not run in the background for audio.
+- **2.5.14 (recording):** the user starts voice mode with a visible button in a session (the waveform button next to the composer microphone) and the system microphone indicator shows while it runs. While it runs the app shows a full-screen call (iPad: a column) with Mute and End, and a Live Activity on the lock screen and in the Dynamic Island with the same two controls. Voice detection runs on the phone; only audio from 0.35 s before speech until the end of the phrase leaves the phone, and it goes to the user's own Mac. Silence never leaves the phone. Nothing is stored on the phone. The first time, the screen says "The microphone is open while voice is awake, but only speech leaves the phone."
+- **Test path for the reviewer:** pair with the demo Mac or use demo mode; the voice button needs a paired Mac with voice on, so the review notes name the demo account and say that voice mode needs a Mac.
+
 ## Screenshots
 
 Required: one iPhone set and one iPad 13-inch set (the app supports iPad). On Apple's [screenshot specifications](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications) page (checked 30 Nov 2026) the required iPhone class is "Dynamic Island, medium" (1179 × 2556 or 1206 × 2622 portrait) and the required iPad class is 13-inch (2064 × 2752 or 2048 × 2732); larger iPhone sizes are optional. Recheck the page before you export.

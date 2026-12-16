@@ -71,7 +71,7 @@ enum DebugLaunch {
         return defaults.string(forKey: "fixtures").map { FixtureTransport(directory: URL(filePath: $0), offlineAfter: offline) }
     }
 
-    static func apply(model: CompanionModel, navigation: AppNavigation, pairing: PairingFlow, voice: VoiceSession, notifier: LocalNotifier) async {
+    static func apply(model: CompanionModel, navigation: AppNavigation, pairing: PairingFlow, voice: VoiceSession, mode: VoiceMode, notifier: LocalNotifier) async {
         let defaults = UserDefaults.standard
         if defaults.string(forKey: "orientation") == "landscape" {
             for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
@@ -101,6 +101,17 @@ enum DebugLaunch {
             }
             try? await Task.sleep(for: .seconds(defaults.double(forKey: "voiceDelay")))
             voice.begin(into: defaults.bool(forKey: "voiceDictation") ? navigation.path.last.flatMap { AppNavigation.tag($0.destination) } : nil)
+        }
+        if defaults.bool(forKey: "voiceModeOpen"), let computer = model.computers.first, let id = defaults.string(forKey: "voiceModeSession") {
+            for _ in 0..<50 where model.connection(computer.id)?.state != .online {
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+            try? await Task.sleep(for: .seconds(2))
+            if let target = navigation.voiceTarget(model) {
+                navigation.voiceCall = true
+                await mode.start(computer: target.computer, workspace: target.workspace, session: id)
+                if defaults.bool(forKey: "voiceModeMinimised") { navigation.voiceCall = false }
+            }
         }
         if let target = defaults.string(forKey: "notify"), let computer = model.computers.first {
             let parts = target.split(separator: "/", maxSplits: 1).map(String.init)

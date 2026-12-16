@@ -32,10 +32,13 @@ type interruption struct {
 
 type routeArgs struct {
 	Headphones bool `json:"headphones"`
+	phone      bool
 }
 
 type micArgs struct {
-	Busy bool `json:"busy"`
+	Busy  bool  `json:"busy"`
+	Muted *bool `json:"muted"`
+	phone bool
 }
 
 func (v *voice) headphonesInput(ctx context.Context) string {
@@ -58,6 +61,12 @@ func (v *voice) setRoute(args routeArgs, agent bool) (ConversationState, error) 
 	if agent {
 		return ConversationState{}, errConvUserOnly
 	}
+	v.conv.mu.Lock()
+	side := v.conv.sideOK(args.phone)
+	v.conv.mu.Unlock()
+	if !side {
+		return ConversationState{}, errConvOwner
+	}
 	route := routeSpeaker
 	if args.Headphones {
 		route = routeHeadphones
@@ -76,10 +85,19 @@ func (v *voice) setMicBusy(args micArgs, agent bool) (ConversationState, error) 
 	if agent {
 		return ConversationState{}, errConvUserOnly
 	}
+	c := v.conv
+	c.mu.Lock()
+	side := c.sideOK(args.phone)
+	c.mu.Unlock()
+	if !side {
+		return ConversationState{}, errConvOwner
+	}
+	if args.Muted != nil {
+		return v.setMuted(*args.Muted), nil
+	}
 	if !args.Busy {
 		return v.conversation(), nil
 	}
-	c := v.conv
 	c.mu.Lock()
 	on, ws, uid, sp := c.rec.Session != "", c.rec.Workspace, c.state.Utterance, c.current()
 	if c.barge != nil {
@@ -104,6 +122,46 @@ func (v *voice) setMicBusy(args micArgs, agent bool) (ConversationState, error) 
 		logError("cancel the conversation utterance", ignoreUnknown(v.cancel(ws, uid)))
 	}
 	return v.conversation(), nil
+}
+
+func (v *voice) setMuted(muted bool) ConversationState {
+	c := v.conv
+	c.mu.Lock()
+	if c.rec.Session == "" {
+		c.mu.Unlock()
+		return v.conversation()
+	}
+	asleep := c.state.Phase == convAsleep
+	if c.state.Muted == muted && (muted || !asleep) {
+		st := c.state
+		c.mu.Unlock()
+		return st
+	}
+	ws, uid := c.rec.Workspace, c.state.Utterance
+	c.rec.Muted = muted
+	rec := c.rec
+	if muted && c.barge != nil {
+		stopTimer(c.barge.timer)
+		c.barge = nil
+	}
+	c.mu.Unlock()
+	logError("store conversation", v.h.StorageSet(v.ctx, conversationKey, rec))
+	v.convUpdate(func(st *ConversationState) bool {
+		st.Muted = muted
+		if muted {
+			st.Hold, st.SendAt = false, ""
+		} else if st.Phase == convAsleep {
+			st.Phase, st.AsleepWhy = convListening, ""
+			if st.Working {
+				st.Phase = convWaiting
+			}
+		}
+		return true
+	})
+	if muted && uid != "" {
+		logError("cancel the conversation utterance", ignoreUnknown(v.cancel(ws, uid)))
+	}
+	return v.conversation()
 }
 
 func (v *voice) halfDuplex() bool {

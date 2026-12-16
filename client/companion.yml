@@ -30,6 +30,9 @@ targets:
       - path: Companion
         excludes:
           - "Info.plist"
+      - path: VoiceActivityShared
+      - path: Clubmate/Sounds
+        buildPhase: resources
       - path: Clubmate/SDUI/GalleryFixture.json
         buildPhase: resources
       - path: CompanionKit/Tests/CompanionKitTests/Fixtures
@@ -56,10 +59,28 @@ targets:
     dependencies:
       - package: CompanionKit
       - package: ClubmateDocument
+      - target: CompanionLiveActivity
     scheme:
       testTargets:
         - CompanionTests
         - CompanionUITests
+
+  CompanionLiveActivity:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: CompanionLiveActivity
+        excludes:
+          - "Info.plist"
+      - path: VoiceActivityShared
+    settings:
+      base:
+        PRODUCT_NAME: CompanionLiveActivity
+        PRODUCT_BUNDLE_IDENTIFIER: com.clubmate.companion.liveactivity
+        INFOPLIST_FILE: CompanionLiveActivity/Info.plist
+        MARKETING_VERSION: "0.0.0-dev"
+        CURRENT_PROJECT_VERSION: "1"
+        SKIP_INSTALL: YES
 
   CompanionTests:
     type: bundle.unit-test

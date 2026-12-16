@@ -42,7 +42,7 @@ public struct ComputerInfo: Codable, Sendable, Equatable {
 }
 
 public struct PhoneApp: Sendable, Equatable {
-    public static let features = ["enumFallback"]
+    public static let features = ["enumFallback", "voiceMode"]
     public static let current = PhoneApp(
         version: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "",
         build: Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? ""

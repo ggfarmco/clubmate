@@ -902,7 +902,7 @@ public struct PermissionOption: Decodable, Sendable, Equatable, Identifiable {
 
     public var id: String { optionId }
 
-    static func ordered(_ options: [PermissionOption]) -> [PermissionOption] {
+    public static func ordered(_ options: [PermissionOption]) -> [PermissionOption] {
         let rank: [PermissionKind] = [.allowOnce, .allowAlways, .rejectOnce, .rejectAlways]
         return options.enumerated().sorted { a, b in
             let ra = rank.firstIndex(of: a.element.kind) ?? rank.count, rb = rank.firstIndex(of: b.element.kind) ?? rank.count

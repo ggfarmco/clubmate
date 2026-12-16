@@ -120,7 +120,7 @@ struct VoiceShape: View {
         case .interrupted:
             let frozen: [CGFloat] = [0.35, 0.7, 0.5, 0.8, 0.4]
             return all.map { Piece(index: $0, height: frozen[$0], hollow: true) }
-        case .paused:
+        case .paused, .muted, .onPhone:
             return [Piece(index: 1, height: tall), Piece(index: 3, height: tall)]
         case .error:
             return all.map { $0 == 2 ? Piece(index: $0, height: tall, alert: true) : Piece(index: $0, height: dash, opacity: 0.6, alert: true) }

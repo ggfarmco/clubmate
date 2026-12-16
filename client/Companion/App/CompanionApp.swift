@@ -17,6 +17,7 @@ struct CompanionApp: App {
     @State private var pairing = PairingFlow()
     @State private var notifier: LocalNotifier
     @State private var voice: VoiceSession
+    @State private var mode: VoiceMode
     @State private var demo: DemoMode
     @Environment(\.scenePhase) private var scenePhase
 
@@ -41,10 +42,26 @@ struct CompanionApp: App {
         let navigation = AppNavigation()
         navigation.model = model
         let notifier = LocalNotifier()
-        let voice = VoiceSession(runner: { model.connection($0) }, source: VoiceCapture(), target: { navigation.voiceTarget(model) })
-        model.received = { [weak voice] computer, signal in voice?.handle(signal, from: computer) }
+        let io = VoiceAudioIO()
+        let voice = VoiceSession(runner: { model.connection($0) }, source: VoiceCapture(io: io), target: { navigation.voiceTarget(model) })
+        let sounds = VoiceSounds()
+        #if DEBUG
+        let mode = UserDefaults.standard.string(forKey: "voiceModePhase") != nil
+            ? VoiceMode(runner: { model.connection($0) }, capture: FakeVoiceCapture(), sink: FakeVoiceSink(), device: device.id, gate: { VoiceGate(model: FakeVoiceActivity()) }, sleep: UserDefaults.standard.bool(forKey: "voiceModeFastLoss") ? { @Sendable _ in } : { @Sendable in try await Task.sleep(for: $0) })
+            : VoiceMode(runner: { model.connection($0) }, capture: VoiceCapture(io: io), sink: VoicePlayer(io: io), device: device.id, notify: { [weak notifier] in notifier?.voiceModeNotice($0) }, sound: { sounds.play($0) })
+        #else
+        let mode = VoiceMode(runner: { model.connection($0) }, capture: VoiceCapture(io: io), sink: VoicePlayer(io: io), device: device.id, notify: { [weak notifier] in notifier?.voiceModeNotice($0) }, sound: { sounds.play($0) })
+        #endif
+        VoiceActivityBridge.toggleMute = { [weak mode] in if let mode { mode.setMuted(!mode.muted) } }
+        VoiceActivityBridge.end = { [weak mode] in Task { await mode?.stop() } }
+        notifier.keepsConnection = { mode.running }
+        model.received = { [weak voice, weak mode] computer, signal in
+            voice?.handle(signal, from: computer)
+            mode?.handle(signal, from: computer)
+        }
         _model = State(initialValue: model)
         _voice = State(initialValue: voice)
+        _mode = State(initialValue: mode)
         _navigation = State(initialValue: navigation)
         _notifier = State(initialValue: notifier)
         #if DEBUG
@@ -58,7 +75,7 @@ struct CompanionApp: App {
                 notifier.attach(model: model, navigation: navigation)
                 let work = Task { @MainActor in
                     await model.catchUp()
-                    if UIApplication.shared.applicationState == .background { model.disconnectAll() }
+                    if UIApplication.shared.applicationState == .background, !mode.running { model.disconnectAll() }
                     task.setTaskCompleted(success: !Task.isCancelled)
                 }
                 task.expirationHandler = { work.cancel() }
@@ -102,8 +119,10 @@ struct CompanionApp: App {
                 model.reconnectAll()
             case .background:
                 model.enteredBackground()
-                voice.background(hold: BackgroundHold.begin)
-                demo.session?.voice.background(hold: BackgroundHold.begin)
+                if !mode.running {
+                    voice.background(hold: BackgroundHold.begin)
+                    demo.session?.voice.background(hold: BackgroundHold.begin)
+                }
                 notifier.enteredBackground()
                 Self.scheduleRefresh(model)
             default:
@@ -122,6 +141,7 @@ struct CompanionApp: App {
                     .environment(navigation)
                     .environment(pairing)
                     .environment(voice)
+                    .environment(mode)
             }
         }
         .environment(demo)
@@ -140,8 +160,21 @@ struct CompanionApp: App {
             notifier.leaving = { if demo.session != nil { demo.exit() } }
             model.start()
             #if DEBUG
-            await DebugLaunch.apply(model: model, navigation: navigation, pairing: pairing, voice: voice, notifier: notifier)
+            await DebugLaunch.apply(model: model, navigation: navigation, pairing: pairing, voice: voice, mode: mode, notifier: notifier)
             #endif
+        }
+        .task {
+            let linked = Observations { mode.computer.flatMap { model.connection($0) }?.state == .online }
+            for await online in linked {
+                mode.link(online: online)
+            }
+        }
+        .task {
+            let activity = VoiceActivity()
+            let shown = Observations { VoiceActivityKey(running: mode.running, status: mode.status, phase: mode.conversation?.phase.rawValue, muted: mode.muted, partial: mode.partial.isEmpty, hold: mode.conversation?.hold == true, title: mode.conversation?.title ?? "Voice") }
+            for await key in shown {
+                activity.update(mode, title: key.title)
+            }
         }
         .task {
             for await path in NWPathMonitor().dropFirst() where path.status == .satisfied {
