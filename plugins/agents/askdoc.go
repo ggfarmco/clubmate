@@ -27,10 +27,12 @@ const (
 	actAsk    = "ask"
 	askPrefix = "ask:"
 
-	askStatusPending  = "pending"
-	askStatusDeclined = "declined"
+	askStatusPending   = "pending"
+	askStatusDeclined  = "declined"
+	askStatusWithdrawn = "withdrawn"
 
 	askNextText     = "End your turn; Clubmate prompts you with the answers."
+	askWithdrawText = "The doc is closed; no answers come. Go on without them."
 	askDeclineAway  = "The user is away: put your picks in your reply and go on."
 	askDeclineNight = "No one answers at night: put your picks in your reply and go on."
 	askDeclineChild = "Ask your parent in your final message."
@@ -54,10 +56,11 @@ var (
 )
 
 type askDocArgs struct {
-	Path    string `json:"path"`
-	Title   string `json:"title"`
-	Session string `json:"session"`
-	Request string `json:"request"`
+	Path     string `json:"path"`
+	Title    string `json:"title"`
+	Session  string `json:"session"`
+	Request  string `json:"request"`
+	Withdraw string `json:"withdraw"`
 }
 
 type askDocResult struct {
@@ -160,6 +163,12 @@ func (a *app) askDocCommand(ctx context.Context, cmd pluginsdk.CommandRun, args 
 	s, err := a.lookup(cmd.WorkspaceID, cmd.Caller)
 	if err != nil {
 		return nil, err
+	}
+	if args.Withdraw != "" {
+		if err := s.askWithdraw(args.Withdraw); err != nil {
+			return nil, err
+		}
+		return askDocResult{Request: args.Withdraw, Status: askStatusWithdrawn, Next: askWithdrawText}, nil
 	}
 	rec := s.snapshot()
 	if next := a.askDeclined(rec); next != "" {
@@ -559,6 +568,23 @@ func (a *app) askDismiss(s *session, request, reason string) error {
 	s.mu.Unlock()
 	s.changed(changeStatus, true)
 	return a.askDeliver(s, request, prompt)
+}
+
+func (s *session) askWithdraw(request string) error {
+	s.mu.Lock()
+	s.loadLocked()
+	switch _, d := s.askDocFor(request); {
+	case d == nil:
+		s.mu.Unlock()
+		return errAskNoDoc
+	case !d.waits():
+		s.mu.Unlock()
+		return errAskClosed
+	}
+	s.recordLocked(s.actor(), kindAskClosed, askClosed{Request: request, State: askCancelled, Withdrawn: true})
+	s.mu.Unlock()
+	s.changed(changeStatus, true)
+	return nil
 }
 
 func (a *app) askDeliver(s *session, request, prompt string) error {
