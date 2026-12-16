@@ -147,9 +147,10 @@ func TestScribeAutoLangSendsNoLanguage(t *testing.T) {
 
 func TestScribeMapsAuthAndQuotaErrors(t *testing.T) {
 	for kind, want := range map[string]string{
-		"auth_error":     "ElevenLabs refused the key",
-		"quota_exceeded": "the ElevenLabs quota is used up",
-		"input_error":    "ElevenLabs: bad audio",
+		"auth_error":       "ElevenLabs refused the key",
+		"quota_exceeded":   "the ElevenLabs quota is used up",
+		"input_error":      "ElevenLabs: bad audio",
+		"commit_throttled": "ElevenLabs throttled the commit (too many commits in a short time): bad audio",
 	} {
 		u := scribeServer(t, func(_ url.Values, _ string, c scribeConn) {
 			raw, _ := json.Marshal(map[string]string{"message_type": kind, "error": "bad audio"})
