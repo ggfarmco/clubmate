@@ -64,6 +64,7 @@ type GateCheck struct {
 	ExitCode  int
 	Tail      string
 	Tree      string
+	FirstFail *FirstFail
 }
 
 type GateStep struct {

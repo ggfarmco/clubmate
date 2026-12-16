@@ -50,6 +50,7 @@ type stepResult struct {
 	Duration   time.Duration
 	CheckFiles []string
 	Note       string
+	FirstFail  *FirstFail
 }
 
 type procRunner interface {

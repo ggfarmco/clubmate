@@ -44,7 +44,7 @@ func TestTestGateFailAsksForChangesAndTheNextRoundTestsTheNewTree(t *testing.T) 
 	g.commit(t, "bad.go", "x\n")
 
 	require.ErrorContains(t, g.land(t), "review pending")
-	g.waitLanderTold(t, "tests: if [ -f bad.go ]; then echo boom; exit 1; fi failed (exit 1)")
+	g.waitLanderTold(t, "tests: if [ -f bad.go ]; then echo boom; exit 1; fi failed twice (exit 1)")
 	require.ErrorContains(t, g.land(t), "asked for changes")
 	git(t, g.worktree, "rm", "-q", "bad.go")
 	git(t, g.worktree, "commit", "-qm", "fix")
@@ -77,4 +77,28 @@ func TestTestGateRevertPairOnTheBaseCarriesAcrossARestart(t *testing.T) {
 	ran, err := os.ReadFile(marker)
 	require.NoError(t, err)
 	assert.Equal(t, 1, strings.Count(string(ran), "ran"))
+}
+
+func TestFlakyTestGateApprovesAndKeepsTheFirstOutput(t *testing.T) {
+	t.Parallel()
+	marker := filepath.Join(t.TempDir(), "marker")
+	g := startTestGate(t, "test-gate", "test -f "+marker+" || { touch "+marker+"; echo boom; exit 3; }", 2)
+
+	require.ErrorContains(t, g.land(t), "review pending")
+
+	g.waitLanderTold(t, "failed once (exit 3), then passed")
+	v := g.verdicts(t)
+	require.Len(t, v, 1)
+	assert.Equal(t, "approved", v[0].Outcome)
+	assert.Contains(t, v[0].Flaky, "boom")
+	require.NoError(t, g.land(t))
+}
+
+func TestSecondTestRunDoesNotSeeWhatTheFirstOneWrote(t *testing.T) {
+	t.Parallel()
+	g := startTestGate(t, "test-gate", "grep -q two b.go && test -f golden || { echo two > golden; echo edited >> b.go; echo boom; exit 1; }", 2)
+
+	require.ErrorContains(t, g.land(t), "review pending")
+
+	g.waitLanderTold(t, "failed twice (exit 1)")
 }

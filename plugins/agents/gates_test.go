@@ -61,6 +61,7 @@ type gateVerdictRow struct {
 	Reviewer    string    `json:"reviewer"`
 	Findings    []string  `json:"findings"`
 	Summary     string    `json:"summary"`
+	Flaky       string    `json:"flaky"`
 	Old         string    `json:"old"`
 	OldTree     string    `json:"oldTree"`
 	Tree        string    `json:"tree"`

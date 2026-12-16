@@ -53,6 +53,7 @@ type gateVerdict struct {
 	Findings    []string  `json:"findings,omitempty"`
 	Deferred    []string  `json:"deferred,omitempty"`
 	Summary     string    `json:"summary,omitempty"`
+	Flaky       string    `json:"flaky,omitempty"`
 	Old         string    `json:"old,omitempty"`
 	OldTree     string    `json:"oldTree,omitempty"`
 	Tree        string    `json:"tree,omitempty"`

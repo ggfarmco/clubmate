@@ -2,6 +2,7 @@ package graphs
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -27,6 +28,8 @@ type testGate struct {
 	repo   string
 	mu     sync.Mutex
 	checks []GateCheck
+	resets []string
+	stuck  error
 	nodes  []GateNode
 }
 
@@ -39,6 +42,10 @@ func newTestGate(t *testing.T, results ...stepResult) *testGate {
 		g.mu.Lock()
 		defer g.mu.Unlock()
 		g.checks = append(g.checks, c)
+	}
+	g.a.resetGate = func(_ context.Context, _, _, tree string) error {
+		g.resets = append(g.resets, fmt.Sprintf("%s after %d", tree, g.p.ran()))
+		return g.stuck
 	}
 	g.e = &Engine{a: g.a}
 	return g
@@ -78,7 +85,7 @@ func (g *testGate) got() []GateCheck {
 }
 
 func TestTestReviewSendsOnlyAPassToTheReviewer(t *testing.T) {
-	g := newTestGate(t, stepResult{ExitCode: 1, Tail: "boom"}, stepResult{})
+	g := newTestGate(t, stepResult{ExitCode: 1, Tail: "first"}, stepResult{ExitCode: 2, Tail: "boom"}, stepResult{})
 	run, verdict := g.start(t, "test-review", "T1")
 	failed := g.got()
 	before := prompts(t, g.core, verdict)
@@ -89,6 +96,8 @@ func TestTestReviewSendsOnlyAPassToTheReviewer(t *testing.T) {
 	assert.Equal(t, []GateNode{{Title: "Reviewer", Model: "opus", Verdict: true}}, stripRun(g.nodes))
 	require.Len(t, failed, 1)
 	assert.Equal(t, outFail, failed[0].Outcome)
+	assert.Equal(t, "boom", failed[0].Tail)
+	assert.Equal(t, &FirstFail{ExitCode: 1, Tail: "first"}, failed[0].FirstFail)
 	assert.Empty(t, before)
 	assert.Len(t, g.got(), 1)
 	review := prompts(t, g.core, verdict)
@@ -101,7 +110,7 @@ func TestGatePassIsCachedByTreeAcrossARestartAndAFailIsNot(t *testing.T) {
 	g := newTestGate(t, stepResult{})
 	first, _ := g.start(t, "test-gate", "T1")
 	require.NoError(t, g.e.StopGate(t.Context(), first))
-	r := g.restarted(t, stepResult{ExitCode: 1}, stepResult{ExitCode: 1})
+	r := g.restarted(t, stepResult{ExitCode: 1}, stepResult{ExitCode: 1}, stepResult{ExitCode: 1}, stepResult{ExitCode: 1})
 
 	cached, _ := r.start(t, "test-gate", "T1")
 	failed, _ := r.start(t, "test-gate", "T2")
@@ -111,7 +120,64 @@ func TestGatePassIsCachedByTreeAcrossARestartAndAFailIsNot(t *testing.T) {
 	note := stepMoves(r.a, cached, "tests")[0].Step.Note
 	assert.True(t, strings.HasPrefix(note, "cached: passed on this tree at "), note)
 	assert.Equal(t, outPass, r.got()[0].Outcome)
-	assert.Equal(t, 2, r.p.ran())
+	assert.Equal(t, 4, r.p.ran())
+}
+
+func TestGateTestThatPassesOnItsSecondRunIsAFlakyPassAndIsCached(t *testing.T) {
+	g := newTestGate(t, stepResult{ExitCode: 1, Tail: "boom", Duration: time.Second}, stepResult{Duration: time.Second})
+	run, _ := g.start(t, "test-gate", "T1")
+	require.NoError(t, g.e.StopGate(t.Context(), run))
+
+	g.start(t, "test-gate", "T1")
+
+	checks := g.got()
+	require.Len(t, checks, 2)
+	assert.Equal(t, outPass, checks[0].Outcome)
+	assert.Equal(t, &FirstFail{ExitCode: 1, Tail: "boom"}, checks[0].FirstFail)
+	assert.Nil(t, checks[1].FirstFail)
+	assert.Equal(t, []string{"T1 after 1"}, g.resets)
+	assert.Equal(t, 2, g.p.ran())
+	assert.Equal(t, int64(2000), stepMoves(g.a, run, "tests")[0].Step.Duration)
+}
+
+func TestReviewerIsToldThatTheTestsFailedOnce(t *testing.T) {
+	g := newTestGate(t, stepResult{ExitCode: 1, Tail: "boom"}, stepResult{})
+
+	_, verdict := g.start(t, "test-review", "T1")
+
+	review := prompts(t, g.core, verdict)
+	require.Len(t, review, 1)
+	assert.Contains(t, review[0], "failed once (exit 1) and passed on a second run")
+	assert.Contains(t, review[0], "boom")
+}
+
+func TestGateTestRunsOnceWhenItsWorktreeCannotBeReset(t *testing.T) {
+	g := newTestGate(t, stepResult{ExitCode: 1, Tail: "boom"}, stepResult{})
+	g.stuck = errors.New("no worktree")
+
+	g.start(t, "test-gate", "T1")
+
+	checks := g.got()
+	require.Len(t, checks, 1)
+	assert.Equal(t, []any{outFail, "boom", 1}, []any{checks[0].Outcome, checks[0].Tail, g.p.ran()})
+}
+
+func TestSecondGateRunThatTimesOutKeepsTheFirstFailure(t *testing.T) {
+	g := newTestGate(t, stepResult{ExitCode: 1, Tail: "boom"}, stepResult{ExitCode: exitUnknown, Reason: reasonTimedOut})
+
+	g.start(t, "test-gate", "T1")
+
+	checks := g.got()
+	require.Len(t, checks, 1)
+	assert.Equal(t, []any{outFail, "boom"}, []any{checks[0].Outcome, checks[0].Tail})
+}
+
+func TestGateTestThatTimedOutIsNotRunAgain(t *testing.T) {
+	g := newTestGate(t, stepResult{ExitCode: exitUnknown, Reason: reasonTimedOut}, stepResult{})
+
+	g.start(t, "test-gate", "T1")
+
+	assert.Equal(t, 1, g.p.ran())
 }
 
 func TestGateChecksDropWithTheGateAndWithAPinChange(t *testing.T) {

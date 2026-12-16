@@ -13,6 +13,7 @@ import (
 	internalsdui "clubmate/internal/sdui"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/agents/graphs"
+	"clubmate/plugins/internal/landgate"
 )
 
 func trustScreen(mac bool) gateScreen {
@@ -220,4 +221,27 @@ func TestTrustDiffKeepsEveryChangedLineAndFoldsOnlyUnchangedOnes(t *testing.T) {
 	assert.Equal(t, []any{"gateTrust/gt_1/node:a", true}, []any{block.ID, block.Props["fold"]})
 	assert.Equal(t, []string{"-2", "+two", "-9", "+nine", "+ten more"}, changed)
 	assert.Len(t, block.Props["lines"], 14)
+}
+
+func TestFlakyPassShowsOnItsVerdictRowAndCard(t *testing.T) {
+	t.Parallel()
+	at := time.Date(2026, 12, 16, 10, 0, 0, 0, time.UTC)
+	sc := gateScreen{
+		Row:     gateRow{gateConfig: gateConfig{ID: "gt_1", Repo: "/src/shop", Point: gatePointLand, Graph: "test-gate", Rounds: 2}, Name: "Landing into main", State: gateStateActive},
+		Repo:    gateRepo{Primary: "/src/shop", Branch: "main"},
+		History: []gateVerdict{{Gate: "gt_1", Outcome: gateApproved, By: landgate.ByCheck, Into: "main", Source: "feat", Round: 1, Flaky: "tests: make test failed once (exit 1), then passed" + gateCheckTail + "--- FAIL: TestOrder" + gateCheckFence, At: at}},
+		Mac:     true, Now: at, Loc: time.UTC,
+	}
+	rows, _ := gateTableRows(sc)
+	require.Len(t, rows, 2)
+	sc.Picked = rows[1].ID
+
+	main := gateMain(sc)
+
+	require.NoError(t, internalsdui.Validate(main))
+	assert.Equal(t, "Flaky · failed once, then passed on the same tree", rows[1].Cells[2].Text)
+	card, ok := findingsCard(sc, sc.Picked)
+	require.True(t, ok)
+	assert.Contains(t, cardLines(card), "· tests: make test failed once (exit 1), then passed")
+	assert.Equal(t, "--- FAIL: TestOrder", nodesOf(card, "text")[3].Props["text"])
 }
