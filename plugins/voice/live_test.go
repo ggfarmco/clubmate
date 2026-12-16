@@ -451,6 +451,48 @@ func TestSpeakerVoiceOnsetIsIgnoredWhileTheCancellerWarmsUp(t *testing.T) {
 	assert.Contains(t, f.sp.cancelled, id)
 }
 
+func TestEchoHeardOnlyWhileTheCancellerWarmsUpIsNeverSent(t *testing.T) {
+	f := newConv(t, nil)
+	f.clock(t)
+	_, err := f.v.setRoute(routeArgs{Echo: true}, false)
+	require.NoError(t, err)
+	f.on(t)
+	f.turn(t, 1, statusDone)
+	id := f.v.conversation().Speech.ID
+	_, err = f.v.speechAudio(t.Context(), speechArgs{Speech: id})
+	require.NoError(t, err)
+	uid := f.listen(t)
+	f.rec.final = "delete the branch"
+
+	f.say(t, uid, 2*turnChunk)
+	f.rec.mu.Lock()
+	streams := len(f.rec.sizes)
+	f.rec.mu.Unlock()
+	assert.Equal(t, 1, streams)
+	f.v.spoken(spokenArgs{Speech: id})
+	f.hush(t, uid, 30)
+
+	testutil.Never(t, func() bool { return f.v.conversation().SendAt != "" || len(f.prompts(t)) > 0 }, 300*time.Millisecond)
+}
+
+func TestATurnEndedWhileTheCancellerWarmsUpSendsNothing(t *testing.T) {
+	f := newConv(t, nil)
+	f.clock(t)
+	_, err := f.v.setRoute(routeArgs{Echo: true}, false)
+	require.NoError(t, err)
+	f.on(t)
+	f.turn(t, 1, statusDone)
+	_, err = f.v.speechAudio(t.Context(), speechArgs{Speech: f.v.conversation().Speech.ID})
+	require.NoError(t, err)
+	uid := f.listen(t)
+	f.rec.final = "delete the branch"
+
+	f.say(t, uid, 2*turnChunk)
+	f.finish(t, uid)
+
+	testutil.Never(t, func() bool { return len(f.prompts(t)) > 0 }, 300*time.Millisecond)
+}
+
 func TestSpeakerStopWordInterruptsDuringWarmUp(t *testing.T) {
 	f := newConv(t, nil)
 	f.clock(t)
@@ -463,6 +505,7 @@ func TestSpeakerStopWordInterruptsDuringWarmUp(t *testing.T) {
 	require.NoError(t, err)
 	uid := f.listen(t)
 
+	f.say(t, uid, turnChunk)
 	f.rec.partial = "стоп"
 	f.say(t, uid, turnChunk)
 
