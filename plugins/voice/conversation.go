@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -178,7 +179,7 @@ func (v *voice) conversationInit(ctx context.Context) {
 	c.state = ConversationState{Phase: convOff, Rev: 1, Input: v.headphonesInput(ctx)}
 	if rec.Session != "" {
 		c.rec = rec
-		c.state.Phase, c.state.Session, c.state.Workspace = convWaiting, rec.Session, rec.Workspace
+		c.state.Phase, c.state.Session, c.state.Workspace = convLoading, rec.Session, rec.Workspace
 		c.state.Owner, c.state.OwnerDevice, c.state.Muted = rec.owner(), rec.ownerDevice(), rec.Muted
 		c.sum = v.summarizer()
 		c.psum = v.progressor()
@@ -189,12 +190,20 @@ func (v *voice) conversationInit(ctx context.Context) {
 	go v.turnWorker(ctx)
 	go v.progressWorker(ctx)
 	if on {
-		go func() {
-			v.conversationTitle(ctx)
-			logError("start the turn detector", v.turns().warm())
-			logError("start the speech engine", v.voiceSpeaker().warm())
-		}()
+		go v.resumeConversation(ctx)
 	}
+}
+
+func (v *voice) resumeConversation(ctx context.Context) {
+	v.convLife.Lock()
+	defer v.convLife.Unlock()
+	if v.conversation().Phase == convOff {
+		return
+	}
+	v.conversationTitle(ctx)
+	logError("start the turn detector", v.turns().warm())
+	logError("start the speech engine", v.voiceSpeaker().warm())
+	v.enginesChanged()
 }
 
 func (v *voice) conversation() ConversationState {
@@ -207,6 +216,8 @@ func (v *voice) setConversation(ctx context.Context, args conversationSetArgs, a
 	if agent {
 		return ConversationState{}, errConvUserOnly
 	}
+	v.convLife.Lock()
+	defer v.convLife.Unlock()
 	if !args.On {
 		v.conversationOff()
 		return v.conversation(), nil
@@ -252,13 +263,14 @@ func (v *voice) setConversation(ctx context.Context, args conversationSetArgs, a
 	c.prog, c.barge, c.interrupt, c.confirmID = progressState{}, nil, nil, ""
 	rec := c.rec
 	c.mu.Unlock()
+	logf("mode on session=%s workspace=%s", rec.Session, rec.Workspace)
 	logError("store conversation", v.h.StorageSet(ctx, conversationKey, rec))
 	v.conversationTitle(ctx)
 	logError("start the turn detector", v.turns().warm())
 	if err := sp.warm(); err != nil {
 		logError("start the speech engine", err)
 	}
-	v.speakerChanged()
+	v.enginesChanged()
 	return v.conversation(), nil
 }
 
@@ -281,6 +293,7 @@ func (v *voice) conversationOff() {
 	}
 	c.prog, c.barge, c.interrupt, c.confirmID = progressState{}, nil, nil, ""
 	c.mu.Unlock()
+	logf("mode off workspace=%s", ws)
 	if sp != nil {
 		v.voiceSpeaker().Cancel(sp.id)
 	}
@@ -325,11 +338,13 @@ func (v *voice) conversationTitle(ctx context.Context) {
 	}
 }
 
-func (v *voice) speakerChanged() {
-	sp := v.voiceSpeaker()
-	ready, failed := sp.Ready(), sp.Failed()
+func (v *voice) enginesChanged() {
+	sp, trn := v.voiceSpeaker(), v.turns()
+	spFailed, trnFailed := sp.Failed(), trn.Failed()
+	ready := (sp.Ready() || spFailed != nil) && (trn.Ready() || trnFailed != nil)
+	failed := cmp.Or(spFailed, trnFailed)
 	v.convUpdate(func(st *ConversationState) bool {
-		if st.Phase != convLoading || (!ready && failed == nil) {
+		if st.Phase != convLoading || !ready {
 			return false
 		}
 		st.Phase = convWaiting
@@ -338,6 +353,17 @@ func (v *voice) speakerChanged() {
 		}
 		return true
 	})
+}
+
+func (v *voice) reviveTurns() {
+	if !v.convLife.TryLock() {
+		return
+	}
+	defer v.convLife.Unlock()
+	if v.conversation().Phase == convOff {
+		return
+	}
+	logError("restart the turn detector", v.turns().warm())
 }
 
 func (v *voice) conversationEvent(ev json.RawMessage) {
@@ -692,8 +718,8 @@ func (v *voice) startConversation(ctx context.Context, workspace string, args st
 	}
 	where := Context{Device: args.Pointer.Device, Section: args.Pointer.Section}
 	uid := id.New(utterancePrefix)
-	if v.turns().Failed() != nil {
-		logError("restart the turn detector", v.turns().warm())
+	if !v.turns().Ready() {
+		v.reviveTurns()
 	}
 	u := &utterance{workspace: workspace, where: where, done: make(chan struct{}), clientGate: args.Gate == gateClient, state: State{Utterance: uid, Mode: modeConversation, Phase: phaseLoading, Rev: 1}}
 	if args.Format == formatOpus {
@@ -726,7 +752,7 @@ func (v *voice) startConversation(ctx context.Context, workspace string, args st
 		}
 		st.Utterance, st.SendAt, st.End, st.AsleepWhy = uid, "", "", ""
 		switch {
-		case st.Phase == convSpeaking && st.Barge:
+		case st.Phase == convSpeaking && st.Barge, st.Phase == convLoading:
 		case st.Working:
 			st.Phase = convWaiting
 		default:

@@ -56,6 +56,7 @@ type turnReply struct {
 
 type procTurn struct {
 	command func() (*exec.Cmd, error)
+	notify  func()
 	mu      sync.Mutex
 	proc    *process
 	held    bool
@@ -65,8 +66,8 @@ type procTurn struct {
 	pending map[int]chan turnReply
 }
 
-func newProcTurn(command func() (*exec.Cmd, error)) *procTurn {
-	return &procTurn{command: command, pending: map[int]chan turnReply{}}
+func newProcTurn(command func() (*exec.Cmd, error), notify func()) *procTurn {
+	return &procTurn{command: command, notify: notify, pending: map[int]chan turnReply{}}
 }
 
 func (t *procTurn) warm() error {
@@ -91,6 +92,9 @@ func (t *procTurn) release() {
 		delete(t.pending, seq)
 	}
 	t.mu.Unlock()
+	if p != nil {
+		logf("turn detector released pid=%d", p.cmd.Process.Pid)
+	}
 	p.kill()
 }
 
@@ -193,6 +197,7 @@ func (t *procTurn) ensure() (*process, error) {
 	if err := cmd.Start(); err != nil {
 		return nil, fmt.Errorf("start the turn detector: %w", err)
 	}
+	logf("turn detector started pid=%d", cmd.Process.Pid)
 	p := &process{cmd: cmd, stdin: stdin}
 	t.proc = p
 	go t.read(p, stdout, tail)
@@ -211,6 +216,8 @@ func (t *procTurn) read(p *process, stdout io.Reader, tail *lastLine) {
 		if r.Ev == "ready" {
 			p.loaded.Store(true)
 			p.flush()
+			logf("turn detector ready")
+			t.notify()
 			continue
 		}
 		t.mu.Lock()
@@ -240,7 +247,8 @@ func (t *procTurn) died(p *process, err error, last string) {
 	t.proc = nil
 	loaded := p.loaded.Load()
 	respawn := loaded && t.held && !t.closed
-	if !loaded && !t.closed {
+	failed := !loaded && !t.closed
+	if failed {
 		t.failed = fmt.Errorf("the turn detector did not start: %s", cmp.Or(last, fmt.Sprint(err)))
 	}
 	for seq, ch := range t.pending {
@@ -250,6 +258,9 @@ func (t *procTurn) died(p *process, err error, last string) {
 	t.mu.Unlock()
 	if respawn {
 		logError("respawn the turn detector", t.warm())
+	}
+	if failed {
+		t.notify()
 	}
 }
 

@@ -190,7 +190,9 @@ func (v *voice) setSettings(ctx context.Context, args settingsArgs, agent bool) 
 	v.apply(s, key)
 	v.conversationSettingsChanged(s)
 	if !s.Enabled {
+		v.convLife.Lock()
 		v.conversationOff()
+		v.convLife.Unlock()
 	}
 	logError("render settings", v.renderSettings(ctx, s, key))
 	res := result(s, key)

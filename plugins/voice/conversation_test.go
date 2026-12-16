@@ -100,6 +100,7 @@ func (f *convFixture) attach(t *testing.T, v *voice) *voice {
 	v.summarizer = func() cleaner { return &fakeCleaner{text: "Готово."} }
 	v.progressor = func() cleaner { return &fakeCleaner{text: "Понял, сейчас посмотрю."} }
 	v.conversationInit(t.Context())
+	testutil.Eventually(t, func() bool { return v.conversation().Phase != convLoading }, 5*time.Second)
 	return v
 }
 

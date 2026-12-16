@@ -150,7 +150,7 @@ type turnLogLine struct {
 func (v *voice) turns() turnEngine {
 	v.trnOnce.Do(func() {
 		if v.trn == nil {
-			v.trn = newProcTurn(turnCommand)
+			v.trn = newProcTurn(turnCommand, v.enginesChanged)
 		}
 	})
 	return v.trn
@@ -191,8 +191,11 @@ func (v *voice) gateAudio(u *utterance, pcm []byte, in gateInput) (audioResult, 
 		}
 		if !in.client {
 			flags = ""
-			if v.turns().Failed() != nil || !errors.Is(err, errTurnNotReady) {
+			switch {
+			case v.turns().Failed() != nil || !errors.Is(err, errTurnNotReady):
 				flags = allSpeech(pcm)
+			default:
+				v.reviveTurns()
 			}
 		}
 	}

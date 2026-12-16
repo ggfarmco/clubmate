@@ -9,7 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"os/exec"
 	"slices"
 	"strings"
@@ -83,7 +82,7 @@ func (v *voice) dictate(u *utterance, heard string) {
 	if err != nil {
 		text = heard
 	}
-	fmt.Fprintf(os.Stderr, "voice: dictation %s clean=%dms fallback=%v\n", u.state.Utterance, v.now().Sub(began).Milliseconds(), err)
+	logf("dictation %s clean=%dms fallback=%v", u.state.Utterance, v.now().Sub(began).Milliseconds(), err)
 	v.update(u, func(s *State) {
 		s.Text = text
 		s.Phase = phaseDone
