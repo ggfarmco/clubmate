@@ -166,7 +166,7 @@ func (p *agentProc) settle() {
 func (p *agentProc) initialize(ctx context.Context) error {
 	req := acp.InitializeRequest{
 		ProtocolVersion:    acp.ProtocolVersion,
-		ClientCapabilities: acp.ClientCapabilities{Session: acp.ClientSessionCapabilities{Notices: &acp.Capability{}, Compaction: &acp.Capability{}, ConfigOptions: &acp.ConfigOptionsCapabilities{Boolean: &acp.Capability{}}}, Auth: &acp.AuthCapabilities{Terminal: true}, Subagents: &acp.Capability{}},
+		ClientCapabilities: acp.ClientCapabilities{Session: acp.ClientSessionCapabilities{Notices: &acp.Capability{}, Compaction: &acp.Capability{}, ConfigOptions: &acp.ConfigOptionsCapabilities{Boolean: &acp.Capability{}}, Cursors: &acp.Capability{}, Rewind: &acp.Capability{}}, Auth: &acp.AuthCapabilities{Terminal: true}, Subagents: &acp.Capability{}},
 		ClientInfo:         &acp.Implementation{Name: clientName, Version: clientVersion},
 	}
 	req.ClientCapabilities.Elicitation = &acp.ElicitationCapabilities{Form: &acp.Capability{}, URL: &acp.Capability{}}

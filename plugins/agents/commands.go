@@ -91,6 +91,7 @@ var (
 		"agents.limit-resume":          withArgs((*app).limitResumeCommand),
 		"agents.limit-cancel":          withSession((*app).limitCancelCommand),
 		"agents.reveal":                withArgs((*app).revealCommand),
+		"agents.rewind":                withArgs((*app).rewindCommand),
 		"agents.step":                  withArgs((*app).stepCommand),
 		"agents.select":                withArgs((*app).selectCommand),
 		"agents.jump":                  withArgs((*app).jumpCommand),

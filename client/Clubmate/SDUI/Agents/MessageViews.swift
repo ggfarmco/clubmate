@@ -24,6 +24,9 @@ struct MessageNodeView: View, Equatable {
                     GateMessageView(message: gate)
                 } else {
                     stamped(.trailing) { userMessage(text) }
+                        .modifier(RewindMenu(turn: node.props["rewind"]?.numberValue.map(Int.init)) { turn in
+                            dispatch(node, .named("rewind", .object(["turn": .number(Double(turn))])))
+                        })
                 }
             }
             .opacity(sending ? 0.6 : 1)
@@ -105,6 +108,30 @@ struct MessageNodeView: View, Equatable {
 
     private var sending: Bool {
         node.bool("sending") == true
+    }
+}
+
+private struct RewindMenu: ViewModifier {
+    let turn: Int?
+    let rewind: (Int) -> Void
+
+    @State private var asked = false
+
+    func body(content: Content) -> some View {
+        if let turn {
+            content
+                .contextMenu {
+                    Button("Rewind to Here…", role: .destructive) { asked = true }
+                }
+                .alert("Rewind to this message?", isPresented: $asked) {
+                    Button("Cancel", role: .cancel) {}
+                    Button("Rewind", role: .destructive) { rewind(turn) }
+                } message: {
+                    Text("The agent forgets this message and everything after it. The message goes back into the composer. Files are not changed.")
+                }
+        } else {
+            content
+        }
     }
 }
 

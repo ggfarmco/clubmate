@@ -1,0 +1,139 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+
+	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/agents/acp"
+)
+
+const (
+	actRewind    = "rewind"
+	rewindCursor = "before:"
+)
+
+var (
+	errNoRewindTurn  = errors.New("no prompt with that turn number in this session")
+	errNoRewindPoint = errors.New("this message has no rewind point: only a Claude session on claude-agent-acp 0.118.0 or later can rewind, and not to its first message, a slash command or a message sent before Clubmate restarted the agent")
+	errRewindWorking = errors.New("the agent is working: stop the turn first, then rewind")
+)
+
+type rewindArgs struct {
+	Session string `json:"session"`
+	Turn    int    `json:"turn"`
+}
+
+type rewindReply struct {
+	Session string `json:"session"`
+	Turn    int    `json:"turn"`
+	Text    string `json:"text"`
+}
+
+func (s *session) applyCursor(turn int, payload json.RawMessage) {
+	var u acp.CursorUpdate
+	if json.Unmarshal(payload, &u) != nil || u.CursorID == "" {
+		return
+	}
+	if u.Capabilities == nil || u.Capabilities.Rewind == nil {
+		for _, en := range s.entries {
+			if en.cursor == u.CursorID {
+				en.cursor = ""
+				s.touch(en)
+			}
+		}
+		return
+	}
+	if !strings.HasPrefix(u.CursorID, rewindCursor) {
+		return
+	}
+	var last *entry
+	for _, en := range slices.Backward(s.entries) {
+		if en.Kind == entryUser {
+			last = en
+			break
+		}
+	}
+	if last == nil || last.ID != promptEntryID(turn) || last.cursor != "" || strings.HasPrefix(strings.TrimSpace(last.Text), "/") {
+		return
+	}
+	last.cursor = u.CursorID
+	s.touch(last)
+}
+
+func (s *session) applyRewound(payload json.RawMessage) {
+	var u acp.SessionRewound
+	if json.Unmarshal(payload, &u) != nil || u.CursorID == "" {
+		return
+	}
+	i := slices.IndexFunc(s.entries, func(en *entry) bool { return en.Kind == entryUser && en.cursor == u.CursorID })
+	if i < 0 {
+		return
+	}
+	from := s.entries[i].Turn
+	s.entries = slices.DeleteFunc(s.entries, func(en *entry) bool { return en.Turn >= from })
+	clear(s.index)
+	for i, en := range s.entries {
+		s.index[key(en.Kind, en.ID)] = i
+	}
+	for id, turn := range s.openTools {
+		if turn >= from {
+			delete(s.openTools, id)
+		}
+	}
+	s.turns = slices.DeleteFunc(s.turns, func(t turnInfo) bool { return t.Turn >= from })
+	s.rewoundAt = s.stampLocked()
+}
+
+func (a *app) rewindCommand(ctx context.Context, cmd pluginsdk.CommandRun, args rewindArgs) (any, error) {
+	if a.bySession(cmd) {
+		return nil, errUserAction
+	}
+	s, err := a.lookup(cmd.WorkspaceID, args.Session)
+	if err != nil {
+		return nil, err
+	}
+	return a.rewind(ctx, s, args.Turn)
+}
+
+func (a *app) rewind(ctx context.Context, s *session, turn int) (rewindReply, error) {
+	s.mu.Lock()
+	s.loadLocked()
+	var cursor, text string
+	i, found := s.index[key(entryUser, promptEntryID(turn))]
+	if found {
+		cursor, text = s.entries[i].cursor, s.entries[i].Text
+	}
+	working := s.workingLocked()
+	s.mu.Unlock()
+	switch {
+	case !found:
+		return rewindReply{}, fmt.Errorf("%w: %d", errNoRewindTurn, turn)
+	case cursor == "":
+		return rewindReply{}, errNoRewindPoint
+	case working:
+		return rewindReply{}, errRewindWorking
+	}
+	p, agentID, err := a.liveProc(s)
+	if err != nil {
+		return rewindReply{}, err
+	}
+	if err := p.conn.Call(ctx, acp.MethodSessionRewind, acp.RewindRequest{SessionID: agentID, CursorID: cursor}, nil); err != nil {
+		return rewindReply{}, fmt.Errorf("session/rewind: %w", err)
+	}
+	s.setDraft(text)
+	return rewindReply{Session: s.snapshot().ID, Turn: turn, Text: text}, nil
+}
+
+func (a *app) rewindAct(ctx context.Context, s *session, ev pluginsdk.UIEvent) error {
+	var v reviewValue
+	if err := decode(ev.Value, &v); err != nil {
+		return err
+	}
+	_, err := a.rewind(ctx, s, v.Turn)
+	return err
+}

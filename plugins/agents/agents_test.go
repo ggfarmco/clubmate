@@ -220,6 +220,7 @@ type entry struct {
 	Overflow  []int                      `json:"overflow"`
 	Later     bool                       `json:"later"`
 	Gate      json.RawMessage            `json:"gateMessage"`
+	Rewind    bool                       `json:"rewind"`
 }
 
 type transcript struct {

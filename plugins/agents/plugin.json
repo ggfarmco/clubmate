@@ -641,6 +641,21 @@
         }
       },
       {
+        "id": "agents.rewind",
+        "title": "Rewind agent session",
+        "hidden": true,
+        "remote": true,
+        "description": "Rewind a Claude session to before one of its prompts: the agent forgets that prompt and every later one, the transcript drops those turns, and the prompt's text goes into the composer to edit and send again. Files stay as they are. Only the user or a plugin can run it; an agent session is refused.",
+        "details": "Sends ACP session/rewind (claude-agent-acp 0.118.0 or later) with the rewind point the agent gave for that prompt. Reply: {session, turn, text}, text being the prompt that was dropped. The transcript drops the entries of that turn and of every later turn, on the Mac and the phone, also after a restart; files, commits and checkpoints are not changed, and a background task or subagent of the session ends as cancelled. Refused: a caller that is an agent session; a turn with no prompt; a prompt without a rewind point (another agent, an older adapter, the session's first prompt, a slash command, a prompt sent before Clubmate restarted the agent, the transcript entry has no rewind: true); while the session works (stop the turn first); an error of the agent (for example a point before the newest compaction).",
+        "args": {
+          "properties": {
+            "session": {"type": "string", "description": "Session id."},
+            "turn": {"type": "integer", "description": "The turn (1-based) whose prompt to rewind to; it and every later turn are dropped."}
+          },
+          "required": ["session", "turn"]
+        }
+      },
+      {
         "id": "agents.select",
         "title": "Select agent session",
         "hidden": true,
