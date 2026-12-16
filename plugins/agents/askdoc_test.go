@@ -3,8 +3,10 @@ package main_test
 import (
 	"encoding/json"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -254,6 +256,27 @@ func TestAskDocSentAgainReplacesTheWaitingOneAndKeepsItsAnswers(t *testing.T) {
 		}
 	}
 	assert.Equal(t, []string{"b4: yes, after the merge"}, comments)
+}
+
+func TestAgentWithdrawsItsWaitingAskDocWithNoAnswers(t *testing.T) {
+	t.Parallel()
+	f, workspace, session := startAsk(t)
+	doc, err := f.askDoc(t, workspace, session, askSource)
+	require.NoError(t, err)
+	require.NoError(t, f.askEvent(t, workspace, session, doc.Request, map[string]any{"op": "pick", "q": "approve", "value": "1"}))
+	var out askResult
+	require.NoError(t, f.runFrom(t, workspace, session, "agents.ask-doc", map[string]any{"withdraw": doc.Request}, &out))
+	f.restartPlugin(t, workspace)
+
+	assert.Equal(t, "withdrawn", out.Status)
+	assert.Empty(t, f.session(t, workspace, session).AskDocs)
+	state, head, _ := f.askView(t, workspace, session).record(doc.Request)
+	assert.Equal(t, "cancelled", state)
+	assert.Equal(t, "✕ Withdrawn · PR #212 · Retry on 429 · Claude closed it, no answers sent", head)
+	testutil.Never(t, func() bool {
+		return slices.ContainsFunc(f.calls(t, "session/prompt"), func(c fakeCall) bool { return strings.Contains(string(c.Params), "Retry on 429") })
+	}, 500*time.Millisecond)
+	require.ErrorContains(t, f.runFrom(t, workspace, session, "agents.ask-doc", map[string]any{"withdraw": doc.Request}, nil), "not waiting")
 }
 
 func TestHandoffMovesTheWaitingAskDocWithItsAnswers(t *testing.T) {

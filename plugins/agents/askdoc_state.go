@@ -136,6 +136,7 @@ type askClosed struct {
 	Reason    string    `json:"reason,omitempty"`
 	By        string    `json:"by,omitempty"`
 	Other     bool      `json:"other,omitempty"`
+	Withdrawn bool      `json:"withdrawn,omitempty"`
 	HoldUntil time.Time `json:"holdUntil,omitzero"`
 }
 
@@ -153,6 +154,7 @@ type askDocState struct {
 	Reason    string
 	By        string
 	Other     bool
+	Withdrawn bool
 	HoldUntil time.Time
 	ChangeOf  string
 	Base      string
@@ -426,7 +428,7 @@ func (s *session) applyAskClosed(e envelope) {
 	case askWaiting:
 		d.State, d.Prompt, d.Reason, d.ClosedAt, d.HoldUntil, d.Rejected = askWaiting, "", "", time.Time{}, time.Time{}, false
 	case askCancelled:
-		d.State, d.Prompt, d.Reason, d.By, d.Other, d.ClosedAt, d.HoldUntil = askCancelled, "", "", p.By, p.Other, e.TS, time.Time{}
+		d.State, d.Prompt, d.Reason, d.By, d.Other, d.Withdrawn, d.ClosedAt, d.HoldUntil = askCancelled, "", "", p.By, p.Other, p.Withdrawn, e.TS, time.Time{}
 	case askHeld:
 		d.State, d.Prompt, d.HoldUntil, d.ClosedAt = askHeld, p.Prompt, p.HoldUntil, e.TS
 	case askRejected:

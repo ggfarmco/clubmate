@@ -27,6 +27,8 @@ const (
 	askReplacedLine = "answers moved to the new copy"
 	askOtherHead    = "↻ Replaced"
 	askOtherLine    = "a newer doc took its place"
+	askWithdrawHead = "✕ Withdrawn"
+	askWithdrawLine = "Claude closed it, no answers sent"
 	askHoldLine     = "Sending in %d s…"
 	askHoldWord     = "sending %d s"
 	askUndoWord     = "Undo"
@@ -468,6 +470,8 @@ func askRecordOf(d *askDocState, c askEntryCtx) *askRecordView {
 	default:
 		r.Head = askCancelHead + " · " + d.Title
 		switch {
+		case d.Withdrawn:
+			r.Head = strings.Join([]string{askWithdrawHead, d.Title, askWithdrawLine}, " · ")
 		case d.Other:
 			r.Head = strings.Join([]string{askOtherHead, d.Title, askOtherLine}, " · ")
 		case d.By != "":
