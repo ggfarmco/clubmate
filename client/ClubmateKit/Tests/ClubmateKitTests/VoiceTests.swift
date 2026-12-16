@@ -405,6 +405,37 @@ final class VoiceTests: XCTestCase {
         XCTAssertEqual(core.calls.filter { $0.id == "voice.conversation-mic" }.count, 3)
     }
 
+    func testMicrophonesAreReportedAndThePickedOneIsUsedOnceItConnects() async throws {
+        let core = FakeVoiceCore()
+        core.conversation = #"{"workspace":"ws","session":"agt_x","phase":"listening","mic":true,"microphone":"usb","chime":0,"rev":1}"#
+        let voice = core.controller()
+        await voice.loadConversation(connect: true)
+        try await waitUntil { core.source.started && voice.active }
+        XCTAssertEqual(core.source.microphone, "usb")
+        XCTAssertFalse(core.source.stopped)
+
+        core.devices.plug(VoiceMicrophone(id: "usb", name: "USB", headset: false, isDefault: false))
+
+        try await waitUntil { core.source.stopped }
+        let reports = core.calls.filter { $0.id == "voice.microphones" }.map { $0.args["devices"]?.arrayValue?.count }
+        XCTAssertEqual(reports, [1, 2])
+    }
+
+    func testMicrophonesThatDidNotReachThePluginAreReportedAgain() async throws {
+        let core = FakeVoiceCore()
+        core.failing = ["voice.microphones"]
+        let voice = core.controller()
+        let reports = { core.calls.filter { $0.id == "voice.microphones" }.count }
+        await voice.loadConversation(connect: true)
+        try await waitUntil { reports() == 1 }
+        core.failing = []
+
+        try await waitUntil {
+            await voice.loadConversation()
+            return reports() == 2
+        }
+    }
+
     func testEchoCancellationIsAskedForWhenWantedAndReportedOnTheRoute() async throws {
         let core = FakeVoiceCore()
         core.conversation = #"{"workspace":"ws","session":"agt_x","phase":"listening","mic":true,"route":"speaker","cancelEcho":true,"chime":0,"rev":1}"#
@@ -567,6 +598,20 @@ private final class FakeVoiceDevices: VoiceDevices {
 
     func micBusy() -> Bool { false }
 
+    var list = [VoiceMicrophone(id: "mac", name: "Mac", headset: false, isDefault: true)]
+    private var onList: (@MainActor () -> Void)?
+
+    func microphones() -> [VoiceMicrophone] { list }
+
+    func watchMicrophones(onChange: @escaping @MainActor () -> Void) {
+        onList = onChange
+    }
+
+    func plug(_ microphone: VoiceMicrophone) {
+        list.append(microphone)
+        onList?()
+    }
+
     func watch(onChange: @escaping @MainActor () -> Void) {
         self.onChange = onChange
     }
@@ -596,7 +641,11 @@ private final class FakeVoiceSource: VoiceAudioSource {
 
     var permissionPrompts: Bool { holdPermission }
 
-    func select(_ input: VoiceInput) {}
+    var microphone = ""
+
+    func select(_ microphone: String) {
+        self.microphone = microphone
+    }
 
     func allowEchoCancellation(_ on: Bool) {
         echoAllowed = on

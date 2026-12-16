@@ -35,7 +35,7 @@ final class VoiceCapture: VoiceAudioSource {
     private var onChunk: (@MainActor (Data) -> Void)?
     private var configChange: NSObjectProtocol?
     private var watchdog: Task<Void, Never>?
-    private var input: VoiceInput = .headphones
+    private var microphone = ""
     private var wantsEcho = false
     private var echoFailed = false
     private let shared: VoiceEngine
@@ -46,7 +46,7 @@ final class VoiceCapture: VoiceAudioSource {
 
     var echoActive: Bool { shared.echoCancelled }
 
-    var echoReady: Bool { file == nil && !echoFailed && VoiceRoute.echoCancellable() }
+    var echoReady: Bool { file == nil && !echoFailed && VoiceRoute.echoCancellable(microphone: microphone) }
 
     func allowEchoCancellation(_ on: Bool) {
         wantsEcho = on
@@ -69,8 +69,8 @@ final class VoiceCapture: VoiceAudioSource {
         }
     }
 
-    func select(_ input: VoiceInput) {
-        self.input = input
+    func select(_ microphone: String) {
+        self.microphone = microphone
     }
 
     func start(onChunk: @escaping @MainActor (Data) -> Void, onEnd: @escaping @MainActor () -> Void) throws {
@@ -89,7 +89,7 @@ final class VoiceCapture: VoiceAudioSource {
             }
             return
         }
-        if wantsEcho, self.input == .mac, VoiceRoute.echoCancellable(), let converter = startEchoCancelled(onChunk, onEnd) {
+        if wantsEcho, VoiceRoute.echoCancellable(microphone: microphone), let converter = startEchoCancelled(onChunk, onEnd) {
             engine = shared.engine
             self.converter = converter
             return
@@ -98,14 +98,14 @@ final class VoiceCapture: VoiceAudioSource {
     }
 
     private func open(_ onChunk: @escaping @MainActor (Data) -> Void, _ onEnd: @escaping @MainActor () -> Void, reopens: Int) throws {
-        let builtIn = input == .mac ? VoiceRoute.builtInInput() : nil
+        let wanted = VoiceRoute.input(uid: microphone)
         let standard = VoiceRoute.defaultInput()
-        var picked = builtIn == standard ? nil : builtIn
+        var picked = wanted == standard ? nil : wanted
         var engine = AVAudioEngine()
         do {
             converter = try record(engine, from: picked, onChunk)
         } catch {
-            guard picked == nil, let device = builtIn ?? standard else { throw error }
+            guard picked == nil, let device = wanted ?? standard else { throw error }
             picked = device
             engine = AVAudioEngine()
             converter = try record(engine, from: device, onChunk)

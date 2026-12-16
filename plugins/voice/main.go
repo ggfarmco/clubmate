@@ -38,6 +38,10 @@ type voice struct {
 	applied    *appliedSettings
 	keys       keyStore
 	scribeURL  string
+	elevenURL  string
+	elevenMu   sync.Mutex
+	elevenKey  string
+	elevenList []elevenVoice
 	settingsMu sync.Mutex
 	ctx        context.Context
 	now        func() time.Time
@@ -75,7 +79,7 @@ func scribeEndpoint() string {
 }
 
 func newVoice() *voice {
-	return &voice{keys: newKeyStore(), scribeURL: scribeEndpoint(), asr: asrCommand, cleaner: startCleaner, rec: offRecognizer{}, now: time.Now, after: afterFunc, utterances: map[string]*utterance{}, conv: &convState{turns: make(chan agentsapi.Turn, 64), progress: make(chan agentsapi.Progress, 64)}, summarizer: startSummarizer, progressor: startProgressor}
+	return &voice{keys: newKeyStore(), scribeURL: scribeEndpoint(), elevenURL: elevenEndpoint(), asr: asrCommand, cleaner: startCleaner, rec: offRecognizer{}, now: time.Now, after: afterFunc, utterances: map[string]*utterance{}, conv: &convState{turns: make(chan agentsapi.Turn, 64), progress: make(chan agentsapi.Progress, 64)}, summarizer: startSummarizer, progressor: startProgressor}
 }
 
 func (v *voice) init(ctx context.Context, h *pluginsdk.Host) error {
@@ -109,7 +113,9 @@ func (v *voice) busEvent(_ context.Context, _ *pluginsdk.Host, _ string, ev plug
 func (v *voice) voiceSpeaker() speaker {
 	v.spkOnce.Do(func() {
 		if v.spk == nil {
-			v.spk = newProcSpeaker(ttsCommand, v.enginesChanged)
+			s, key, err := v.loadSettings(v.ctx)
+			logError("load settings", err)
+			v.spk = newVoiceSwitch(newProcSpeaker(ttsCommand, v.enginesChanged), v.elevenURL, s.speech(key))
 		}
 	})
 	return v.spk
@@ -193,6 +199,12 @@ func (v *voice) command(ctx context.Context, _ *pluginsdk.Host, cmd pluginsdk.Co
 		}
 		args.phone = cmd.Via == viaRemote
 		return v.setMicBusy(args, cmd.Agent)
+	case "voice.microphones":
+		var args microphonesArgs
+		if err := decode(cmd.Args, &args); err != nil {
+			return nil, err
+		}
+		return nil, v.setMicrophones(ctx, args, cmd.Agent)
 	case "voice.speech":
 		var args speechArgs
 		if err := decode(cmd.Args, &args); err != nil {

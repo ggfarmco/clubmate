@@ -44,6 +44,7 @@ type speechBuf struct {
 	done bool
 	err  error
 	wake chan struct{}
+	rate *tempo
 }
 
 type speakerEvent struct {
@@ -78,14 +79,15 @@ type procSpeaker struct {
 	loading *loadProgress
 	unload  *time.Timer
 	closed  bool
+	speed   float64
 }
 
-func newSpeechBuf() *speechBuf {
-	return &speechBuf{wake: make(chan struct{})}
+func newSpeechBuf(speed float64) *speechBuf {
+	return &speechBuf{wake: make(chan struct{}), rate: newTempo(speed)}
 }
 
 func failedSpeech(err error) *speechBuf {
-	b := newSpeechBuf()
+	b := newSpeechBuf(1)
 	b.finish(err)
 	return b
 }
@@ -96,6 +98,9 @@ func (b *speechBuf) add(pcm []byte) {
 	if b.done {
 		return
 	}
+	if b.rate != nil {
+		pcm = b.rate.feed(pcm)
+	}
 	b.pcm = append(b.pcm, pcm...)
 	b.signal()
 }
@@ -105,6 +110,9 @@ func (b *speechBuf) finish(err error) {
 	defer b.mu.Unlock()
 	if b.done {
 		return
+	}
+	if b.rate != nil && err == nil {
+		b.pcm = append(b.pcm, b.rate.flush()...)
 	}
 	b.done, b.err = true, err
 	b.signal()
@@ -229,7 +237,7 @@ func (s *procSpeaker) Speak(id, text string) *speechBuf {
 		s.mu.Unlock()
 		return failedSpeech(err)
 	}
-	b := newSpeechBuf()
+	b := newSpeechBuf(s.speed)
 	s.streams[id] = b
 	s.mu.Unlock()
 	if err := p.send(speakRequest{Op: "speak", ID: id, Text: text}); err != nil {
@@ -249,6 +257,12 @@ func (s *procSpeaker) Cancel(id string) {
 	p := s.proc
 	s.mu.Unlock()
 	logError("cancel speech "+id, p.send(idRequest{Op: "cancel", ID: id}))
+}
+
+func (s *procSpeaker) setSpeed(speed float64) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.speed = speed
 }
 
 func (s *procSpeaker) stop() {

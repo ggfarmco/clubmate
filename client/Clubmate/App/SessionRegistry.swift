@@ -62,6 +62,6 @@ final class SessionRegistry {
         guard let store = session.adopt(client, settings, launchCache) else { return }
         store.takeOverBrowser = takeOverBrowser
         supervisor.attach(store)
-        Task { await session.voice.loadConversation() }
+        Task { await session.voice.loadConversation(connect: true) }
     }
 }

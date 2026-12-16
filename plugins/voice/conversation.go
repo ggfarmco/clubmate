@@ -82,6 +82,7 @@ type ConversationState struct {
 	AsleepWhy    string `json:"asleepWhy,omitempty"`
 	Confirm      string `json:"confirm,omitempty"`
 	Input        string `json:"input,omitempty"`
+	Microphone   string `json:"microphone,omitempty"`
 	Route        string `json:"route,omitempty"`
 	Echo         bool   `json:"echo,omitempty"`
 	CancelEcho   bool   `json:"cancelEcho,omitempty"`
@@ -179,9 +180,12 @@ func (v *voice) conversationInit(ctx context.Context) {
 	var rec conversation
 	_, err := v.h.StorageGet(ctx, conversationKey, &rec)
 	logError("load conversation", err)
+	s, _, err := v.loadSettings(ctx)
+	logError("load settings", err)
+	mics := v.loadMicrophones(ctx)
 	c := v.conv
 	c.mu.Lock()
-	c.state = ConversationState{Phase: convOff, Rev: 1, Input: v.headphonesInput(ctx)}
+	c.state = ConversationState{Phase: convOff, Rev: 1, Input: microphoneInput(mics, s.Microphone), Microphone: s.Microphone}
 	if rec.Session != "" {
 		c.rec = rec
 		c.state.Phase, c.state.Session, c.state.Workspace = convLoading, rec.Session, rec.Workspace
@@ -234,6 +238,7 @@ func (v *voice) setConversation(ctx context.Context, args conversationSetArgs, a
 	if err != nil {
 		return ConversationState{}, err
 	}
+	mics := v.loadMicrophones(ctx)
 	if !s.Enabled {
 		return ConversationState{}, errVoiceOff
 	}
@@ -259,7 +264,7 @@ func (v *voice) setConversation(ctx context.Context, args conversationSetArgs, a
 	if args.phone {
 		c.rec.Device = args.Device
 	}
-	c.state = ConversationState{Session: args.Session, Workspace: args.Workspace, Phase: convLoading, Chime: c.state.Chime, Paused: c.macPaused && !args.phone, Rev: c.state.Rev, Route: c.state.Route, Echo: c.state.Echo, SpeakerBarge: *s.SpeakerBarge, Input: s.HeadphonesMic, Owner: c.rec.Owner, OwnerDevice: c.rec.ownerDevice()}
+	c.state = ConversationState{Session: args.Session, Workspace: args.Workspace, Phase: convLoading, Chime: c.state.Chime, Paused: c.macPaused && !args.phone, Rev: c.state.Rev, Route: c.state.Route, Echo: c.state.Echo, SpeakerBarge: *s.SpeakerBarge, Input: microphoneInput(mics, s.Microphone), Microphone: s.Microphone, Owner: c.rec.Owner, OwnerDevice: c.rec.ownerDevice()}
 	c.state.FirstRun = v.firstRun(ctx)
 	c.state.derive()
 	c.pending, c.listen = nil, false
@@ -288,7 +293,7 @@ func (v *voice) conversationOff() {
 	}
 	sp, uid, ws, sum, psum := c.current(), c.state.Utterance, c.rec.Workspace, c.sum, c.psum
 	c.rec, c.sum, c.psum, c.positions = conversation{}, nil, nil, nil
-	c.state = ConversationState{Phase: convOff, Chime: c.state.Chime, Paused: c.macPaused, Rev: c.state.Rev, Route: c.state.Route, Echo: c.state.Echo, SpeakerBarge: c.state.SpeakerBarge, Input: c.state.Input}
+	c.state = ConversationState{Phase: convOff, Chime: c.state.Chime, Paused: c.macPaused, Rev: c.state.Rev, Route: c.state.Route, Echo: c.state.Echo, SpeakerBarge: c.state.SpeakerBarge, Input: c.state.Input, Microphone: c.state.Microphone}
 	c.state.derive()
 	c.pending, c.listen = nil, false
 	stopTimer(c.prog.quiet)

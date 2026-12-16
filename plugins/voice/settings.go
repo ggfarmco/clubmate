@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os/exec"
 	"slices"
+	"strconv"
 	"strings"
 
 	"clubmate/pkg/pluginsdk"
@@ -18,6 +19,7 @@ const (
 	settingsSlot    = "voice.settings"
 	settingsTopic   = "voice.settings-changed"
 	defaultModel    = "nemotron"
+	defaultSpeed    = "1.25"
 	maxKeytermBytes = 50
 	scribeModelID   = "scribe"
 	scribeV2ModelID = "scribe-v2"
@@ -29,8 +31,11 @@ const (
 
 var (
 	errVoiceOff    = errors.New("voice is off; turn it on in Settings → Voice")
+	errVoiceNoKey  = errors.New("an ElevenLabs voice needs a key; add it in Settings → Voice")
 	errScribeNoKey = errors.New("ElevenLabs Scribe needs a key; add it in Settings → Voice")
 	errKeyUserOnly = errors.New("only the user sets the ElevenLabs key")
+
+	speechSpeeds = []string{"1", "1.25", "1.5"}
 
 	models = []model{
 		{ID: "nemotron", Title: "Nemotron 0.6B", Detail: "Shows text while you speak · about 0.35 GB of memory", engine: "transcribe", repo: "handy-computer/nemotron-3.5-asr-streaming-0.6b-gguf/nemotron-3.5-asr-streaming-0.6b-Q8_0.gguf", revision: "53ce288f69326b415aeef030cfcb02a08a8096dd", sha256: "b94545b313b3223fda7b2857a52681da813935c2127643d1e9ff0c23d988089c"},
@@ -52,14 +57,18 @@ type model struct {
 }
 
 type settings struct {
-	Enabled       bool   `json:"enabled"`
-	Model         string `json:"model"`
-	EndOfPhrase   string `json:"endOfPhrase,omitempty"`
-	KeepTurnAudio bool   `json:"keepTurnAudio,omitempty"`
-	WorkSpeech    string `json:"workSpeech,omitempty"`
-	HeadphonesMic string `json:"micWithHeadphones,omitempty"`
-	Sounds        *bool  `json:"sounds,omitempty"`
-	SpeakerBarge  *bool  `json:"speakerBarge,omitempty"`
+	Enabled        bool   `json:"enabled"`
+	Model          string `json:"model"`
+	EndOfPhrase    string `json:"endOfPhrase,omitempty"`
+	KeepTurnAudio  bool   `json:"keepTurnAudio,omitempty"`
+	WorkSpeech     string `json:"workSpeech,omitempty"`
+	Microphone     string `json:"microphone,omitempty"`
+	MicrophoneName string `json:"microphoneName,omitempty"`
+	Voice          string `json:"voice,omitempty"`
+	VoiceName      string `json:"voiceName,omitempty"`
+	SpeechSpeed    string `json:"speechSpeed,omitempty"`
+	Sounds         *bool  `json:"sounds,omitempty"`
+	SpeakerBarge   *bool  `json:"speakerBarge,omitempty"`
 }
 
 type settingsResult struct {
@@ -75,7 +84,9 @@ type settingsArgs struct {
 	EndOfPhrase   *string `json:"endOfPhrase"`
 	KeepTurnAudio *bool   `json:"keepTurnAudio"`
 	WorkSpeech    *string `json:"workSpeech"`
-	HeadphonesMic *string `json:"micWithHeadphones"`
+	Microphone    *string `json:"microphone"`
+	Voice         *string `json:"voice"`
+	SpeechSpeed   *string `json:"speechSpeed"`
 	Sounds        *bool   `json:"sounds"`
 	SpeakerBarge  *bool   `json:"speakerBarge"`
 }
@@ -145,8 +156,20 @@ func (v *voice) setSettings(ctx context.Context, args settingsArgs, agent bool) 
 	if args.WorkSpeech != nil && *args.WorkSpeech != workSpeechSays && *args.WorkSpeech != workSpeechSounds {
 		return settingsResult{}, fmt.Errorf("unknown workSpeech %q, want says or sounds", *args.WorkSpeech)
 	}
-	if args.HeadphonesMic != nil && *args.HeadphonesMic != inputMac && *args.HeadphonesMic != inputHeadphones {
-		return settingsResult{}, fmt.Errorf("unknown micWithHeadphones %q, want mac or headphones", *args.HeadphonesMic)
+	if args.SpeechSpeed != nil && !slices.Contains(speechSpeeds, *args.SpeechSpeed) {
+		return settingsResult{}, fmt.Errorf("unknown speechSpeed %q, want one of %s", *args.SpeechSpeed, strings.Join(speechSpeeds, ", "))
+	}
+	if args.Voice != nil && *args.Voice != "" && newKey == "" {
+		return settingsResult{}, errVoiceNoKey
+	}
+	if args.Microphone != nil {
+		m, ok := pickedMicrophone(v.loadMicrophones(ctx), *args.Microphone)
+		if *args.Microphone != "" && !ok && *args.Microphone != s.Microphone {
+			return settingsResult{}, fmt.Errorf("no microphone %q is connected", *args.Microphone)
+		}
+		if ok || *args.Microphone == "" {
+			s.Microphone, s.MicrophoneName = *args.Microphone, m.Name
+		}
 	}
 	if args.ScribeKey != nil {
 		if newKey == "" {
@@ -160,6 +183,9 @@ func (v *voice) setSettings(ctx context.Context, args settingsArgs, agent bool) 
 		key = newKey
 		if key == "" && usesScribe(s.Model) {
 			s.Model = defaultModel
+		}
+		if key == "" {
+			s.Voice, s.VoiceName = "", ""
 		}
 	}
 	if args.Model != nil {
@@ -177,8 +203,11 @@ func (v *voice) setSettings(ctx context.Context, args settingsArgs, agent bool) 
 	if args.WorkSpeech != nil {
 		s.WorkSpeech = *args.WorkSpeech
 	}
-	if args.HeadphonesMic != nil {
-		s.HeadphonesMic = *args.HeadphonesMic
+	if args.Voice != nil {
+		s.Voice, s.VoiceName = *args.Voice, v.elevenName(*args.Voice)
+	}
+	if args.SpeechSpeed != nil {
+		s.SpeechSpeed = *args.SpeechSpeed
 	}
 	if args.Sounds != nil {
 		s.Sounds = args.Sounds
@@ -190,6 +219,9 @@ func (v *voice) setSettings(ctx context.Context, args settingsArgs, agent bool) 
 		return settingsResult{}, err
 	}
 	v.apply(s, key)
+	if sw, ok := v.voiceSpeaker().(*voiceSwitch); ok {
+		sw.choose(s.speech(key))
+	}
 	v.conversationSettingsChanged(s)
 	if !s.Enabled {
 		v.convLife.Lock()
@@ -204,7 +236,7 @@ func (v *voice) setSettings(ctx context.Context, args settingsArgs, agent bool) 
 }
 
 func (v *voice) renderSettings(ctx context.Context, s settings, key string) error {
-	placeholder := "Paste a key with Speech to Text access"
+	placeholder := "Paste an ElevenLabs key"
 	if key != "" {
 		placeholder = "Key stored · type a new one to replace it"
 	}
@@ -215,16 +247,95 @@ func (v *voice) renderSettings(ctx context.Context, s settings, key string) erro
 	_, err := v.h.Render(ctx, "", settingsSlot, sdui.VStack(
 		sdui.SettingRow("Voice input", "Hold ⌥Space or click the mic in the status bar to talk. Off stops the recognizer and frees its memory.", sdui.WithAction(sdui.Toggle("enabled", s.Enabled), "enabled")),
 		sdui.SettingRow("Model", "", sdui.WithAction(sdui.Select("model", options, s.Model), "model")),
+		sdui.SettingRow("Microphone", "For dictation and the voice mode. The microphone of Bluetooth headphones lowers their sound quality while it is open. A microphone that is not connected is replaced by the system default.", sdui.WithAction(sdui.Select("microphone", microphoneOptions(v.loadMicrophones(ctx), s), s.Microphone), "microphone")),
 		sdui.SettingRow("End of phrase", "Automatic: the agent answers after a pause when the phrase sounds finished. ⌥Space only: the phrase goes only when you press ⌥Space.", sdui.WithAction(sdui.Select("endOfPhrase", []sdui.Option{{Value: endOfPhraseAuto, Label: "Automatic"}, {Value: endOfPhraseKey, Label: "⌥Space only"}}, s.EndOfPhrase), "endOfPhrase")),
 		sdui.SettingRow("Keep turn recordings", "Keeps the audio of each voice-mode turn next to the turn log, to tune the end of phrase. Nothing leaves this Mac.", sdui.WithAction(sdui.Toggle("keepTurnAudio", s.KeepTurnAudio), "keepTurnAudio")),
+		sdui.SettingRow("Agent's voice", "The local voice speaks on this Mac and needs no network. An ElevenLabs voice needs your key below; the text of the spoken answers goes to ElevenLabs.", sdui.WithAction(sdui.Select("voice", v.voiceOptions(s, key), s.Voice), "voice")),
+		sdui.SettingRow("Speech speed", "", sdui.WithAction(sdui.Select("speechSpeed", []sdui.Option{{Value: "1", Label: "1×"}, {Value: "1.25", Label: "1.25×"}, {Value: "1.5", Label: "1.5×"}}, s.SpeechSpeed), "speechSpeed")),
 		sdui.SettingRow("While the agent works", "Says what it does: a short spoken line about what the agent is about to do. Sounds only: just the sent sound and the end of the turn.", sdui.WithAction(sdui.Select("workSpeech", []sdui.Option{{Value: workSpeechSays, Label: "Says what it does"}, {Value: workSpeechSounds, Label: "Sounds only"}}, s.WorkSpeech), "workSpeech")),
-		sdui.SettingRow("Microphone with headphones", "The Mac's microphone keeps Bluetooth headphones at full sound quality. With the headphones' microphone the quality drops while you talk.", sdui.WithAction(sdui.Select("micWithHeadphones", []sdui.Option{{Value: inputMac, Label: "Mac's microphone"}, {Value: inputHeadphones, Label: "Headphones' microphone"}}, s.HeadphonesMic), "micWithHeadphones")),
 		sdui.SettingRow("Interrupt by voice on speakers", "Turns on the Mac's echo cancellation while the agent speaks through the speakers, so your voice can interrupt it. Turn it off if the agent interrupts itself. ⌥Space always interrupts.", sdui.WithAction(sdui.Toggle("speakerBarge", *s.SpeakerBarge), "speakerBarge")),
 		sdui.SettingRow("Voice mode sounds", "Soft sounds: prompt sent, reply ready, asleep, error. Never played over speech.", sdui.WithAction(sdui.Toggle("sounds", *s.Sounds), "sounds")),
-		sdui.VStack(sdui.Text("Microphone"), sdui.MutedText(micNote)),
-		sdui.SettingRow("ElevenLabs key", "Audio and your dictionary's words are sent to ElevenLabs while Scribe is the model. A key limited to Speech to Text is enough.", sdui.WithAction(sdui.WithSecure(sdui.TextField("scribeKey", "", placeholder)), "scribeKey")),
+		sdui.VStack(sdui.Text("Privacy"), sdui.MutedText(micNote)),
+		sdui.SettingRow("ElevenLabs key", "Audio and your dictionary's words are sent to ElevenLabs while Scribe is the model. With an ElevenLabs voice, the text of the spoken answers goes there too. The key needs access to Speech to Text for the model, to Text to Speech and to read voices for the voice.", sdui.WithAction(sdui.WithSecure(sdui.TextField("scribeKey", "", placeholder)), "scribeKey")),
 	))
 	return err
+}
+
+func (s settings) speech(key string) speechChoice {
+	speed, err := strconv.ParseFloat(s.SpeechSpeed, 64)
+	if err != nil {
+		speed = 1
+	}
+	if s.Voice == "" || key == "" {
+		return speechChoice{speed: speed}
+	}
+	return speechChoice{voice: s.Voice, key: key, speed: speed}
+}
+
+func (v *voice) elevenKnown() []elevenVoice {
+	v.elevenMu.Lock()
+	defer v.elevenMu.Unlock()
+	if len(v.elevenList) > 0 {
+		return v.elevenList
+	}
+	return elevenVoices
+}
+
+func (v *voice) elevenName(id string) string {
+	for _, e := range v.elevenKnown() {
+		if e.ID == id {
+			return e.Name
+		}
+	}
+	return id
+}
+
+func (v *voice) voiceOptions(s settings, key string) []sdui.Option {
+	options := []sdui.Option{{Value: "", Label: "Local voice"}}
+	if key == "" {
+		return options
+	}
+	v.refreshVoices(key)
+	known := v.elevenKnown()
+	for _, e := range known {
+		label := "ElevenLabs · " + e.Name
+		if e.Category == elevenProfessional {
+			label += " · paid plan"
+		}
+		options = append(options, sdui.Option{Value: e.ID, Label: label})
+	}
+	if s.Voice != "" && !slices.ContainsFunc(known, func(e elevenVoice) bool { return e.ID == s.Voice }) {
+		options = append(options, sdui.Option{Value: s.Voice, Label: "ElevenLabs · " + s.VoiceName})
+	}
+	return options
+}
+
+func (v *voice) refreshVoices(key string) {
+	v.elevenMu.Lock()
+	defer v.elevenMu.Unlock()
+	if v.elevenKey == key {
+		return
+	}
+	v.elevenKey, v.elevenList = key, nil
+	go func() {
+		list, err := fetchElevenVoices(v.ctx, v.elevenURL, key)
+		if err != nil {
+			logError("list the ElevenLabs voices", err)
+			return
+		}
+		v.settingsMu.Lock()
+		defer v.settingsMu.Unlock()
+		v.elevenMu.Lock()
+		if v.elevenKey == key {
+			v.elevenList = list
+		}
+		v.elevenMu.Unlock()
+		s, now, err := v.loadSettings(v.ctx)
+		if err == nil {
+			err = v.renderSettings(v.ctx, s, now)
+		}
+		logError("render settings", err)
+	}()
 }
 
 func (v *voice) uiEvent(ctx context.Context, _ *pluginsdk.Host, ev pluginsdk.UIEvent) (any, error) {
@@ -260,12 +371,24 @@ func (v *voice) uiEvent(ctx context.Context, _ *pluginsdk.Host, ev pluginsdk.UIE
 			return nil, fmt.Errorf("workSpeech: %w", err)
 		}
 		args.WorkSpeech = &mode
-	case ev.Slot == settingsSlot && ev.Action == "micWithHeadphones":
+	case ev.Slot == settingsSlot && ev.Action == "microphone":
 		var mode string
 		if err := json.Unmarshal(ev.Value, &mode); err != nil {
-			return nil, fmt.Errorf("micWithHeadphones: %w", err)
+			return nil, fmt.Errorf("microphone: %w", err)
 		}
-		args.HeadphonesMic = &mode
+		args.Microphone = &mode
+	case ev.Slot == settingsSlot && ev.Action == "voice":
+		var id string
+		if err := json.Unmarshal(ev.Value, &id); err != nil {
+			return nil, fmt.Errorf("voice: %w", err)
+		}
+		args.Voice = &id
+	case ev.Slot == settingsSlot && ev.Action == "speechSpeed":
+		var speed string
+		if err := json.Unmarshal(ev.Value, &speed); err != nil {
+			return nil, fmt.Errorf("speechSpeed: %w", err)
+		}
+		args.SpeechSpeed = &speed
 	case ev.Slot == settingsSlot && ev.Action == "sounds":
 		var on bool
 		if err := json.Unmarshal(ev.Value, &on); err != nil {
@@ -300,8 +423,8 @@ func (s settings) withDefaults() settings {
 	if s.WorkSpeech != workSpeechSounds {
 		s.WorkSpeech = workSpeechSays
 	}
-	if s.HeadphonesMic != inputHeadphones {
-		s.HeadphonesMic = inputMac
+	if !slices.Contains(speechSpeeds, s.SpeechSpeed) {
+		s.SpeechSpeed = defaultSpeed
 	}
 	if s.Sounds == nil {
 		s.Sounds = new(true)

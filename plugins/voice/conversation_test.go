@@ -56,7 +56,7 @@ func (s *fakeSpeaker) Speak(_, text string) *speechBuf {
 	s.mu.Lock()
 	s.texts = append(s.texts, text)
 	s.mu.Unlock()
-	b := newSpeechBuf()
+	b := newSpeechBuf(1)
 	b.add(make([]byte, max(s.size, 480)))
 	b.finish(nil)
 	return b

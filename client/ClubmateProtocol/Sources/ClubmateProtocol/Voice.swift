@@ -177,6 +177,7 @@ public struct VoiceConversation: Decodable, Sendable, Equatable {
     public let asleepWhy: String?
     public let confirm: String?
     public let input: String
+    public let microphone: String
     public let route: String?
     public let firstRun: Bool
     public let owner: Owner
@@ -222,7 +223,7 @@ public struct VoiceConversation: Decodable, Sendable, Equatable {
 
     enum CodingKeys: String, CodingKey {
         case session, workspace, title, phase, speech, utterance, error, chime, rev, paused, sendAt, turn, end
-        case mic, hold, working, barge, sent, asleepWhy, confirm, input, route, firstRun, owner, ownerDevice, muted, cancelEcho, speakerBarge, loading
+        case mic, hold, working, barge, sent, asleepWhy, confirm, input, microphone, route, firstRun, owner, ownerDevice, muted, cancelEcho, speakerBarge, loading
     }
 
     public init(from decoder: any Decoder) throws {
@@ -248,6 +249,7 @@ public struct VoiceConversation: Decodable, Sendable, Equatable {
         asleepWhy = try container.decodeIfPresent(String.self, forKey: .asleepWhy)
         confirm = try container.decodeIfPresent(String.self, forKey: .confirm)
         input = try container.decodeIfPresent(String.self, forKey: .input).flatMap { $0.isEmpty ? nil : $0 } ?? "mac"
+        microphone = try container.decodeIfPresent(String.self, forKey: .microphone) ?? ""
         route = try container.decodeIfPresent(String.self, forKey: .route)
         firstRun = try container.decodeIfPresent(Bool.self, forKey: .firstRun) ?? false
         owner = try container.decodeIfPresent(Owner.self, forKey: .owner) ?? .mac

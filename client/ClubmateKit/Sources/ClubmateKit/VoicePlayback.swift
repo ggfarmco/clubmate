@@ -11,15 +11,31 @@ public protocol VoiceAudioSink: AnyObject {
     func stop()
 }
 
-public enum VoiceInput: String, Sendable {
-    case mac
-    case headphones
+public struct VoiceMicrophone: Codable, Sendable, Equatable {
+    public let id: String
+    public let name: String
+    public let headset: Bool
+    public let isDefault: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case id, name, headset
+        case isDefault = "default"
+    }
+
+    public init(id: String, name: String, headset: Bool, isDefault: Bool) {
+        self.id = id
+        self.name = name
+        self.headset = headset
+        self.isDefault = isDefault
+    }
 }
 
 @MainActor
 public protocol VoiceDevices: AnyObject {
     func headphones() -> Bool
     func micBusy() -> Bool
+    func microphones() -> [VoiceMicrophone]
+    func watchMicrophones(onChange: @escaping @MainActor () -> Void)
     func watch(onChange: @escaping @MainActor () -> Void)
     func unwatch()
 }
