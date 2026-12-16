@@ -39,7 +39,7 @@ public struct VoiceModeScreen: Equatable, Sendable {
             case .loading, .off: face = .loading
             case .speaking: face = conversation.hold ? .interrupted : .speaking
             case .sending: face = conversation.undoWindow ? .undo : .sending
-            case .listening: face = partial.isEmpty ? .listening : .hearing
+            case .listening: face = partial.isEmpty ? (conversation.working ? .working : .listening) : .hearing
             case .waiting: face = conversation.working ? .working : (partial.isEmpty ? .listening : .hearing)
             }
         } else {
@@ -98,7 +98,7 @@ public struct VoiceModeScreen: Equatable, Sendable {
     static func line(_ face: Face, conversation: VoiceConversation?, partial: String, failure: String?) -> String {
         if conversation?.confirmsCancel == true { return "Stop the agent? Say «да» / yes" }
         switch face {
-        case .loading: return "Starting the speech models"
+        case .loading: return conversation?.loading.map { "Downloading the voice, once · \($0.line)" } ?? "Starting the speech models"
         case .listening: return "Speak"
         case .hearing: return partial
         case .undo: return "Say more to add, or wait to send"

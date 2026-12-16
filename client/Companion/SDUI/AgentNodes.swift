@@ -149,7 +149,7 @@ struct MessageNode: View {
                     GateMessageBubble(message: gate)
                 } else {
                     SentTimeStamp(at: node.sentAt, key: node.id, edge: .trailing) {
-                        UserBubble(text: text, fromAgent: node.string("from")?.isEmpty == false, images: [], files: attachments, key: node.id)
+                        UserBubble(text: text, fromAgent: node.string("from")?.isEmpty == false, spoken: node.bool("spoken") == true, images: [], files: attachments, key: node.id)
                     }
                 }
             case .thought: ThoughtView(key: node.id, text: text, title: thought, open: node.bool("open") == true)

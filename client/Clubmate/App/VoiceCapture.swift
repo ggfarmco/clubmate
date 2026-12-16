@@ -37,6 +37,7 @@ final class VoiceCapture: VoiceAudioSource {
     private var watchdog: Task<Void, Never>?
     private var input: VoiceInput = .headphones
     private var wantsEcho = false
+    private var echoFailed = false
     private let shared: VoiceEngine
 
     init(shared: VoiceEngine) {
@@ -44,6 +45,8 @@ final class VoiceCapture: VoiceAudioSource {
     }
 
     var echoActive: Bool { shared.echoCancelled }
+
+    var echoReady: Bool { file == nil && !echoFailed && VoiceRoute.echoCancellable() }
 
     func allowEchoCancellation(_ on: Bool) {
         wantsEcho = on
@@ -172,6 +175,7 @@ final class VoiceCapture: VoiceAudioSource {
             engine.prepare()
             try engine.start()
             shared.echoCancelled = true
+            echoFailed = false
             configChange = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { _ in
                 MainActor.assumeIsolated { onEnd() }
             }
@@ -182,6 +186,7 @@ final class VoiceCapture: VoiceAudioSource {
             try? input.setVoiceProcessingEnabled(false)
             shared.echoCancelled = false
             VoiceEngine.echoStopped = .now
+            echoFailed = true
             return nil
         }
     }

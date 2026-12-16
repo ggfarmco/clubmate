@@ -148,7 +148,14 @@ private struct VoiceStage: View {
             if face == .undo {
                 UndoBar(voice: voice)
             }
+            if face == .loading, let loading = conversation.loading {
+                LoadBar(fraction: loading.fraction)
+            }
             keys(face)
+            if face == .speaking, conversation.speakerBargeOff {
+                CardButton(label: "Turn on voice interrupt", tone: .ghost, action: voice.allowSpeakerBarge)
+                    .help("Works from the next answer on this Mac's speakers")
+            }
         }
         .animation(nil, value: face)
         .testNode("voice.stage", role: "status", label: face.word)
@@ -173,7 +180,9 @@ private struct VoiceStage: View {
         } else {
             switch face {
             case .off: line("Voice is off", ink: theme.muted)
-            case .loading: line("Starting the speech models", ink: theme.muted)
+            case .loading:
+                line(conversation.loading == nil ? "Starting the speech models" : "Downloading the voice, once", ink: theme.muted)
+                if let loading = conversation.loading { line(loading.line, ink: theme.text2) }
             case .asleep: line(conversation.asleepWhy == "call" ? "Another app is listening · microphone closed" : "2 min without speech · microphone closed", ink: theme.muted)
             case .listening: line("Speak", ink: theme.text2)
             case .hearing:
@@ -184,7 +193,7 @@ private struct VoiceStage: View {
                 line("Sending to the session", ink: theme.text2)
                 if !voice.heard.isEmpty { line(voice.heard, ink: theme.foreground, lines: 3) }
             case .working: line(voice.log.last { $0.side == .claude }?.text ?? "The agent is working", ink: theme.text2, lines: 3)
-            case .speaking: line(conversation.barge ? "Interrupt by voice" : "Reading aloud", ink: theme.text2)
+            case .speaking: line(conversation.barge ? "Interrupt by voice" : conversation.speakerBargeOff ? "Interrupting by voice is off" : "Reading aloud", ink: theme.text2)
             case .interrupted: line("Speech paused · deciding", ink: theme.text2)
             case .paused: line("Clubmate is not active · microphone closed", ink: theme.muted)
             case .muted: line("Muted · microphone closed", ink: theme.muted)
@@ -241,7 +250,7 @@ private struct VoiceStage: View {
         case .hearing: return [KeyHint(key: "⌥Space", text: "send now"), KeyHint(key: "Esc", text: "drop")]
         case .undo: return [KeyHint(key: "⌥Space", text: "send now"), KeyHint(key: "Esc", text: "drop"), KeyHint(key: nil, text: "keep talking to add")]
         case .working: return [KeyHint(key: nil, text: "Speak to add"), KeyHint(key: nil, text: "«стоп» / stop"), KeyHint(key: nil, text: "«отмена» / cancel")]
-        case .speaking: return barge ? [KeyHint(key: "⌥Space", text: "stop")] : [KeyHint(key: "⌥Space", text: "interrupt"), KeyHint(key: nil, text: "by voice with headphones")]
+        case .speaking: return barge ? [KeyHint(key: "⌥Space", text: "stop")] : [KeyHint(key: "⌥Space", text: "interrupt")]
         case .paused: return [KeyHint(key: nil, text: "Come back to Clubmate to continue")]
         case .interrupted: return [KeyHint(key: nil, text: "A cough or «ага»: speech continues")]
         case .onPhone: return [KeyHint(key: "⌥⇧Space", text: "take it back to this Mac")]
@@ -286,6 +295,23 @@ private struct UndoBar: View {
                     .fill(theme.accent)
                     .frame(width: geometry.size.width * voice.undoRemaining(at: context.date))
             }
+        }
+        .frame(height: 3)
+        .background(Capsule().fill(theme.border))
+        .accessibilityHidden(true)
+    }
+}
+
+private struct LoadBar: View {
+    let fraction: Double
+
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        GeometryReader { geometry in
+            Capsule()
+                .fill(theme.accent)
+                .frame(width: geometry.size.width * fraction)
         }
         .frame(height: 3)
         .background(Capsule().fill(theme.border))

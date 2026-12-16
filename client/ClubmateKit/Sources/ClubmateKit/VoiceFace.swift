@@ -29,7 +29,7 @@ public enum VoiceFace: String, CaseIterable, Sendable {
             case .asleep: self = .asleep
             case .speaking: self = conversation.hold ? .interrupted : .speaking
             case .sending: self = conversation.undoWindow ? .undo : .sending
-            case .listening: self = hearing ? .hearing : .listening
+            case .listening: self = hearing ? .hearing : (conversation.working ? .working : .listening)
             case .waiting: self = conversation.working ? .working : (hearing ? .hearing : .listening)
             }
         }

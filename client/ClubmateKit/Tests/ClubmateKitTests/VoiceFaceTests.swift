@@ -22,6 +22,7 @@ final class VoiceFaceTests: XCTestCase {
             (#"{"phase":"sending","mic":true,"sendAt":"2026-12-15T10:00:01.500Z"}"#, false, nil, .undo),
             (#"{"phase":"sending"}"#, false, nil, .sending),
             (#"{"phase":"waiting","working":true,"mic":true}"#, false, nil, .working),
+            (#"{"phase":"listening","working":true,"mic":true}"#, false, nil, .working),
             (#"{"phase":"speaking","speech":{"id":"s","text":"x"}}"#, false, nil, .speaking),
             (#"{"phase":"speaking","hold":true,"barge":true,"speech":{"id":"s","text":"x"}}"#, false, nil, .interrupted),
             (#"{"phase":"listening","paused":true}"#, false, nil, .paused),

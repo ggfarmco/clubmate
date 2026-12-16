@@ -261,7 +261,7 @@ func (a *app) steer(s *session, p *agentProc, rec record, args promptArgs) bool 
 	if args.From != "" {
 		req.Prompt[0].Text = fromPrefix(args.From, fromTitle) + req.Prompt[0].Text
 	}
-	req.Prompt = sendable(req.Prompt)
+	req.Prompt = sendable(append(req.Prompt, voiceBlocks(args)...))
 	var w *steerWatch
 	if args.From != "" || !args.User {
 		w = s.watchSteer(steerSender{from: args.From, title: fromTitle})
@@ -360,6 +360,7 @@ func (a *app) playTurn(s *session, turn, epoch int, args promptArgs) (int, int, 
 	asksTitle := slices.ContainsFunc(policies, func(b acp.ContentBlock) bool { return b.Text == titleText })
 	req.Prompt = append(slices.Clip(req.Prompt), policies...)
 	req.Prompt = append(req.Prompt, askWaitsBlocks(s)...)
+	req.Prompt = append(req.Prompt, voiceBlocks(args)...)
 	cancel()
 	if args.Lead == "" && s.isCommand(args.Text) {
 		req.Prompt = append(slices.Clip(req.Prompt[1:]), req.Prompt[0])
@@ -819,6 +820,13 @@ func promptActor(from string) string {
 		return actorUser
 	}
 	return "agent:" + from
+}
+
+func voiceBlocks(args promptArgs) []acp.ContentBlock {
+	if _, assistant := voiceHeard(args.Voice, args.Text); !args.Voice || assistant {
+		return nil
+	}
+	return []acp.ContentBlock{{Type: "text", Text: voiceText}}
 }
 
 func promptBlocks(args promptArgs, root string, caps acp.PromptCapabilities) []acp.ContentBlock {

@@ -190,6 +190,7 @@ type entry struct {
 	Open       bool                `json:"open,omitempty"`
 	Handoff    *handoffMark        `json:"handoff,omitempty"`
 	Voice      *voicePrompt        `json:"voice,omitempty"`
+	Spoken     bool                `json:"spoken,omitempty"`
 	Review     *reviewSent         `json:"review,omitempty"`
 	Gate       *gateMessage        `json:"gateMessage,omitempty"`
 	Call       *callBlock          `json:"gate,omitempty"`
@@ -937,11 +938,17 @@ func fillPrompt(en *entry, req promptPayload) {
 			en.Text = b.Text
 		}
 	}
-	en.Voice = nil
+	en.Voice, en.Spoken = nil, req.Voice
 	en.Review = req.Review
-	if v := (voicePrompt{}); req.Voice && json.Unmarshal([]byte(en.Text), &v) == nil && v.Heard != "" {
-		en.Voice = &v
+	if v, ok := voiceHeard(req.Voice, en.Text); ok {
+		en.Voice, en.Spoken = &v, false
 	}
+}
+
+func voiceHeard(voice bool, text string) (voicePrompt, bool) {
+	var v voicePrompt
+	ok := voice && json.Unmarshal([]byte(text), &v) == nil && v.Heard != ""
+	return v, ok
 }
 
 func (s *session) applyUpdate(turn int, payload json.RawMessage) {

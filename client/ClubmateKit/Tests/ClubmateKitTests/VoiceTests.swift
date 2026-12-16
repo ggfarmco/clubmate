@@ -416,6 +416,16 @@ final class VoiceTests: XCTestCase {
         try await waitUntil { core.calls.filter { $0.id == "voice.conversation-route" }.last?.args["echo"] == .bool(true) }
     }
 
+    func testEchoCancellationIsReportedBeforeTheMicrophoneOpens() async throws {
+        let core = FakeVoiceCore()
+        core.conversation = #"{"workspace":"ws","session":"agt_x","phase":"speaking","speech":{"id":"sp_0","text":"x"},"paused":true,"route":"speaker","cancelEcho":true,"chime":0,"rev":1}"#
+        let voice = core.controller()
+        await voice.loadConversation()
+
+        try await waitUntil { core.calls.filter { $0.id == "voice.conversation-route" }.last?.args["echo"] == .bool(true) }
+        XCTAssertFalse(core.source.started)
+    }
+
     func testEscDropsThePhraseAndOpensTheMicAgainAtOnce() async throws {
         let core = FakeVoiceCore()
         core.conversation = #"{"workspace":"ws","session":"agt_x","phase":"listening","mic":true,"chime":0,"rev":1}"#
@@ -582,6 +592,7 @@ private final class FakeVoiceSource: VoiceAudioSource {
 
     var echoAllowed = false
     private(set) var echoActive = false
+    var echoReady: Bool { true }
 
     var permissionPrompts: Bool { holdPermission }
 

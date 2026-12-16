@@ -111,7 +111,7 @@ def main():
     if a.engine != "fake" and not os.environ.get(MARKER):
         reexec(a.engine)
     emit = protocol_out()
-    engine = engines.load(a.engine, a.model, a.revision)
+    engine = engines.load(a.engine, a.model, a.revision, lambda **p: emit(ev="loading", **p))
     emit(ev="ready", engine=a.engine, rate=engines.RATE)
     serve(Speaker(engine, emit), emit, sys.stdin.buffer)
 

@@ -23,6 +23,13 @@ type fakeSpeaker struct {
 	texts     []string
 	cancelled []string
 	size      int
+	loading   *loadProgress
+}
+
+func (s *fakeSpeaker) Loading() *loadProgress {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.loading
 }
 
 func (s *fakeSpeaker) warm() error {
@@ -36,7 +43,7 @@ func (s *fakeSpeaker) release() {}
 func (s *fakeSpeaker) Ready() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.failed == nil
+	return s.failed == nil && s.loading == nil
 }
 
 func (s *fakeSpeaker) Failed() error {
@@ -174,6 +181,57 @@ func TestTurnEndSpeaksThenListensThenPrompts(t *testing.T) {
 
 	testutil.Eventually(t, func() bool { return f.phase() == convWaiting }, 5*time.Second)
 	assert.Equal(t, []promptArgs{{Session: turnSessionID, Text: "ответь да"}}, f.prompts(t))
+}
+
+func TestReplyToASpokenPhraseIsSpokenInTheAgentsOwnWords(t *testing.T) {
+	f := newConv(t, nil)
+	f.on(t)
+	ask := func(n int, reply string) {
+		sent := len(f.prompts(t))
+		uid := f.listen(t)
+		f.say(t, uid, time.Second)
+		_, err := f.v.end(t.Context(), testWorkspace, uid)
+		require.NoError(t, err)
+		testutil.Eventually(t, func() bool { return len(f.prompts(t)) == sent+1 && f.v.conversation().Working }, 5*time.Second)
+		f.v.onTurn(t.Context(), agentsapi.Turn{Workspace: testWorkspace, Session: turnSessionID, Turn: n, Status: statusDone, Finished: true, Reply: reply})
+		f.v.spoken(spokenArgs{Speech: f.playAll(t)})
+	}
+
+	ask(1, "Нашёл, дело в **таймере**. Чинить?\n\nФайл `timer.go`.")
+	ask(2, "Правка в `timer.go`.")
+	f.turn(t, 3, statusDone)
+
+	assert.Equal(t, []string{"Нашёл, дело в таймере. Чинить?", "Готово.", "Готово."}, f.sp.spoken())
+}
+
+func TestReturnToTheAppKeepsTheWorkingPhase(t *testing.T) {
+	f := newConv(t, nil)
+	f.on(t)
+	f.v.convUpdate(func(st *ConversationState) bool { st.Working = true; return true })
+
+	_, err := f.v.setActive(activeArgs{Active: false}, false)
+	require.NoError(t, err)
+	_, err = f.v.setActive(activeArgs{Active: true}, false)
+	require.NoError(t, err)
+
+	assert.Equal(t, convWaiting, f.phase())
+}
+
+func TestModelDownloadShowsItsProgressUntilReady(t *testing.T) {
+	f := newConv(t, nil)
+	f.sp.loading = &loadProgress{Got: 1, Total: 4, Left: 30}
+	f.on(t)
+	f.v.enginesChanged()
+	assert.Equal(t, convLoading, f.phase())
+	assert.Equal(t, &loadProgress{Got: 1, Total: 4, Left: 30}, f.v.conversation().Loading)
+
+	f.sp.mu.Lock()
+	f.sp.loading = nil
+	f.sp.mu.Unlock()
+	f.v.enginesChanged()
+
+	assert.Equal(t, convWaiting, f.phase())
+	assert.Nil(t, f.v.conversation().Loading)
 }
 
 func TestRepeatedTurnIsSpokenOnce(t *testing.T) {

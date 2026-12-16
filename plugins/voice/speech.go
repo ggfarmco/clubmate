@@ -19,6 +19,7 @@ import (
 const (
 	summaryTimeout  = 4 * time.Second
 	fallbackRunes   = 300
+	leadRunes       = 450
 	turnReplyLimit  = 4000
 	entryAgentReply = "agent"
 	statusDone      = "done"
@@ -34,6 +35,8 @@ var (
 	mdBullet  = regexp.MustCompile(`(?m)^\s*(?:[-+]|\d+[.)])\s+`)
 	blankLine = regexp.MustCompile(`\n\s*\n`)
 	spaces    = regexp.MustCompile(`\s+`)
+
+	unspeakable = regexp.MustCompile("`|https?://|(?m)^\\s*(?:[-+*#|>]|\\d+[.)])\\s|\\w/\\w+\\.\\w")
 )
 
 type turnSession struct {
@@ -116,6 +119,10 @@ func (v *voice) waitingText(ctx context.Context, workspace string, t agentsapi.T
 
 func (v *voice) doneText(ctx context.Context, workspace string, t agentsapi.Turn, sum cleaner) string {
 	reply := t.Reply
+	if lead := leadText(reply); v.takeAsked() && lead != "" {
+		logf("speech text for %s turn %d from the reply", t.Session, t.Turn)
+		return lead
+	}
 	if sum == nil {
 		return fallbackText(reply)
 	}
@@ -150,6 +157,33 @@ func (v *voice) lastReply(ctx context.Context, workspace, session, reply string)
 	return reply
 }
 
+func (v *voice) takeAsked() bool {
+	c := v.conv
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	asked := c.asked
+	c.asked = false
+	return asked
+}
+
+func leadText(reply string) string {
+	lead := strings.TrimSpace(blankLine.Split(strings.TrimSpace(reply), 2)[0])
+	if unspeakable.MatchString(lead) || strings.IndexFunc(lead, isWordRune) < 0 {
+		return ""
+	}
+	if lead = plainText(lead); len([]rune(lead)) > leadRunes {
+		return ""
+	}
+	return lead
+}
+
+func plainText(text string) string {
+	text = mdLink.ReplaceAllString(text, "$1")
+	text = mdBullet.ReplaceAllString(text, "")
+	text = mdMarks.ReplaceAllString(text, "")
+	return strings.TrimSpace(spaces.ReplaceAllString(text, " "))
+}
+
 func fallbackText(reply string) string {
 	text := mdFence.ReplaceAllString(reply, "")
 	paras := blankLine.Split(strings.TrimSpace(text), -1)
@@ -160,11 +194,7 @@ func fallbackText(reply string) string {
 			break
 		}
 	}
-	last = mdLink.ReplaceAllString(last, "$1")
-	last = mdBullet.ReplaceAllString(last, "")
-	last = mdMarks.ReplaceAllString(last, "")
-	last = strings.TrimSpace(spaces.ReplaceAllString(last, " "))
-	return clip(last, fallbackRunes)
+	return clip(plainText(last), fallbackRunes)
 }
 
 func wordingFor(text string) wording {
