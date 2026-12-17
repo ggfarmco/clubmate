@@ -1,7 +1,10 @@
 import AVFoundation
 import Foundation
+import os
 
 import ClubmateKit
+
+private let captureLog = Logger(subsystem: Diagnostics.logSubsystem, category: "voice-capture")
 
 @MainActor
 final class VoiceEngine {
@@ -100,28 +103,33 @@ final class VoiceCapture: VoiceAudioSource {
     private func open(_ onChunk: @escaping @MainActor (Data) -> Void, _ onEnd: @escaping @MainActor () -> Void, reopens: Int) throws {
         let wanted = VoiceRoute.input(uid: microphone)
         let standard = VoiceRoute.defaultInput()
-        var picked = wanted == standard ? nil : wanted
+        var picked = wanted == standard && wanted == VoiceRoute.builtInInput() ? nil : wanted
         var engine = AVAudioEngine()
         do {
-            converter = try record(engine, from: picked, onChunk)
+            converter = try record(engine, from: picked, why: "open", onChunk)
         } catch {
             guard picked == nil, let device = wanted ?? standard else { throw error }
             picked = device
             engine = AVAudioEngine()
-            converter = try record(engine, from: device, onChunk)
+            converter = try record(engine, from: device, why: "open again", onChunk)
         }
         self.engine = engine
         var restarts = Self.deviceRestarts
         configChange = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { [weak self, engine] _ in
             MainActor.assumeIsolated {
                 guard let self, self.engine === engine else { return }
-                guard restarts > 0, picked != nil || self.converter?.received != true else { return onEnd() }
-                restarts -= 1
+                let target = wanted == nil ? picked : VoiceRoute.input(uid: self.microphone)
+                let onTarget = target != nil && engine.isRunning && Self.device(of: engine) == target
+                switch VoiceDeviceChange.action(chosen: wanted != nil || picked != nil, connected: target != nil, recording: onTarget, heard: self.converter?.received == true, restarts: restarts) {
+                case .keep: return
+                case .end: return onEnd()
+                case .reopen: restarts -= 1
+                }
                 engine.inputNode.removeTap(onBus: 0)
                 engine.stop()
                 if let rest = self.converter?.flush(), !rest.isEmpty { onChunk(rest) }
                 do {
-                    self.converter = try self.record(engine, from: nil, onChunk)
+                    self.converter = try self.record(engine, from: target, why: "device change", onChunk)
                 } catch {
                     onEnd()
                 }
@@ -144,11 +152,23 @@ final class VoiceCapture: VoiceAudioSource {
         }
     }
 
-    private func record(_ engine: AVAudioEngine, from device: AudioObjectID?, _ onChunk: @escaping @MainActor (Data) -> Void) throws -> PCMConverter {
+    private static func device(of engine: AVAudioEngine) -> AudioObjectID? {
+        guard let unit = engine.inputNode.audioUnit else { return nil }
+        var device = AudioObjectID(kAudioObjectUnknown)
+        var size = UInt32(MemoryLayout<AudioObjectID>.size)
+        return AudioUnitGetProperty(unit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0, &device, &size) == noErr ? device : nil
+    }
+
+    private func record(_ engine: AVAudioEngine, from device: AudioObjectID?, why: String, _ onChunk: @escaping @MainActor (Data) -> Void) throws -> PCMConverter {
         let input = engine.inputNode
-        if var device, let unit = input.audioUnit {
-            AudioUnitSetProperty(unit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0, &device, UInt32(MemoryLayout<AudioObjectID>.size))
+        if var device, device != Self.device(of: engine), let unit = input.audioUnit {
+            let status = AudioUnitSetProperty(unit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0, &device, UInt32(MemoryLayout<AudioObjectID>.size))
+            guard status == noErr else {
+                captureLog.error("capture \(why, privacy: .public): the chosen microphone was refused, status \(status)")
+                throw Failure.noInput
+            }
         }
+        captureLog.notice("capture \(why, privacy: .public): \(device == nil ? "system default" : "chosen", privacy: .public) microphone, \(VoiceRoute.transport(device ?? VoiceRoute.defaultInput()), privacy: .public); output \(VoiceRoute.transport(VoiceRoute.defaultOutput()), privacy: .public)")
         let format = input.outputFormat(forBus: 0)
         guard format.sampleRate > 0, format.channelCount > 0, let converter = PCMConverter(from: format, chunk: Self.chunkBytes) else { throw Failure.noInput }
         input.installTap(onBus: 0, bufferSize: 4096, format: format, block: Self.tap(converter, onChunk))

@@ -29,4 +29,13 @@ final class PCMConverterTests: XCTestCase {
         XCTAssertEqual(VoiceSilentStart.limit(sinceEcho: .milliseconds(100), builtIn: true), .milliseconds(300))
         XCTAssertEqual(VoiceSilentStart.limit(sinceEcho: .milliseconds(100), builtIn: false), .seconds(3))
     }
+
+    func testADeviceChangeNeverMovesAChosenMicrophone() {
+        XCTAssertEqual(VoiceDeviceChange.action(chosen: true, connected: true, recording: true, heard: false, restarts: 3), .keep)
+        XCTAssertEqual(VoiceDeviceChange.action(chosen: true, connected: true, recording: false, heard: true, restarts: 3), .reopen)
+        XCTAssertEqual(VoiceDeviceChange.action(chosen: true, connected: false, recording: false, heard: true, restarts: 3), .end)
+        XCTAssertEqual(VoiceDeviceChange.action(chosen: true, connected: true, recording: false, heard: true, restarts: 0), .end)
+        XCTAssertEqual(VoiceDeviceChange.action(chosen: false, connected: false, recording: false, heard: false, restarts: 3), .reopen)
+        XCTAssertEqual(VoiceDeviceChange.action(chosen: false, connected: false, recording: false, heard: true, restarts: 3), .end)
+    }
 }

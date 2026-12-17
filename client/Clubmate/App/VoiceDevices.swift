@@ -43,6 +43,12 @@ enum VoiceRoute {
         return read(output, kAudioDevicePropertyTransportType, kAudioObjectPropertyScopeGlobal, &transport) && transport == kAudioDeviceTransportTypeBuiltIn && !headphones()
     }
 
+    static func transport(_ device: AudioObjectID?) -> String {
+        var transport: UInt32 = 0
+        guard let device, read(device, kAudioDevicePropertyTransportType, kAudioObjectPropertyScopeGlobal, &transport) else { return "none" }
+        return String(decoding: [24, 16, 8, 0].map { UInt8(truncatingIfNeeded: transport >> $0) }, as: UTF8.self)
+    }
+
     static func builtInInput() -> AudioObjectID? {
         var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDevices, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
         var size: UInt32 = 0
