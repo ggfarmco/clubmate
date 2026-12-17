@@ -27,7 +27,7 @@ struct VoiceButton: View {
                     if voice.conversing {
                         Text(modeTitle)
                             .font(theme.uiSmall)
-                            .foregroundStyle(voice.asleep ? theme.muted : theme.accentInk)
+                            .foregroundStyle(voice.asleep || voice.muted ? theme.muted : theme.accentInk)
                             .lineLimit(1)
                             .truncationMode(.tail)
                             .frame(maxWidth: 160, alignment: .leading)
@@ -36,11 +36,14 @@ struct VoiceButton: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(VoicePressStyle(
-                press: { voice.press(at: ProcessInfo.processInfo.systemUptime) },
+                press: {
+                    if voice.muted, !voice.active { return voice.setMuted(false) }
+                    voice.press(at: ProcessInfo.processInfo.systemUptime)
+                },
                 release: { voice.release(at: ProcessInfo.processInfo.systemUptime) }
             ))
             .help(help)
-            .accessibilityLabel(voice.active ? (voice.dictating ? "Stop dictating" : "Stop listening") : voice.asleep ? "Voice mode asleep: \(modeTitle)" : voice.conversing ? "Voice mode: \(modeTitle)" : "Talk to Clubmate")
+            .accessibilityLabel(voice.active ? (voice.dictating ? "Stop dictating" : "Stop listening") : voice.muted ? "Voice mode muted: \(modeTitle)" : voice.asleep ? "Voice mode asleep: \(modeTitle)" : voice.conversing ? "Voice mode: \(modeTitle)" : "Talk to Clubmate")
             if voice.conversing {
                 Button {
                     Task { _ = await voice.setConversation(session: nil, on: false) }
@@ -65,6 +68,7 @@ struct VoiceButton: View {
 
     private var help: String {
         if voice.active { return voice.dictating ? "Stop dictating (⌥Space)" : "Stop listening (⌥Space)" }
+        if voice.muted { return "Voice mode for \(modeTitle) is muted. Click or ⌥⇧M to open the microphone; × or ⌥⇧Space turns it off" }
         if voice.asleep {
             let why = voice.conversation?.asleepWhy == "call" ? "another app uses the microphone" : "the mic closed after 2 min with no speech"
             return "Voice mode for \(modeTitle) is asleep: \(why). Click or ⌥Space to wake it; × or ⌥⇧Space turns it off"
@@ -113,6 +117,7 @@ struct VoicePressStyle: ButtonStyle {
 final class VoiceHotkeys {
     static let spaceKeyCode: UInt16 = 49
     static let escapeKeyCode: UInt16 = 53
+    static let muteKeyCode: UInt16 = 46
 
     private let target: @MainActor () -> VoiceController?
     private let conversation: @MainActor () -> VoiceController?
@@ -144,6 +149,10 @@ final class VoiceHotkeys {
         if event.keyCode == Self.escapeKeyCode {
             guard event.type == .keyDown, modifiers.isEmpty, let voice = conversation() else { return false }
             return voice.escape()
+        }
+        if event.keyCode == Self.muteKeyCode {
+            guard event.type == .keyDown, modifiers == [.option, .shift], let voice = conversation() else { return false }
+            return event.isARepeat || voice.toggleMute()
         }
         guard event.keyCode == Self.spaceKeyCode else { return false }
         if event.type == .keyUp {

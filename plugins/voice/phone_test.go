@@ -145,6 +145,44 @@ func TestMuteClosesTheMicrophoneAndUnmuteWakesAnAsleepMode(t *testing.T) {
 	assert.True(t, st.Mic)
 }
 
+func TestMuteInTheUndoWindowStillSendsThePhrase(t *testing.T) {
+	f := newConv(t, nil)
+	f.rec.partial, f.rec.finals = "закоммить изменения", []string{"Закоммить изменения", "и запушь"}
+	f.on(t)
+	uid := f.listen(t)
+	f.say(t, uid, time.Second)
+	f.hush(t, uid, 4)
+	testutil.Eventually(t, func() bool { return f.v.conversation().SendAt != "" }, 5*time.Second)
+	muted := true
+
+	_, err := f.v.setMicBusy(micArgs{Muted: &muted}, false)
+	require.NoError(t, err)
+	f.say(t, uid, time.Second)
+	f.h.clock.fire(turnUndo)
+
+	testutil.Eventually(t, func() bool { return len(f.prompts(t)) == 1 }, 5*time.Second)
+	assert.Equal(t, "Закоммить изменения", f.prompts(t)[0].Text)
+	assert.False(t, f.v.conversation().Mic)
+}
+
+func TestAMutedModeStillSpeaksTheAnswer(t *testing.T) {
+	f := newConv(t, nil)
+	f.on(t)
+	muted := true
+	_, err := f.v.setMicBusy(micArgs{Muted: &muted}, false)
+	require.NoError(t, err)
+
+	f.turn(t, 2, "done")
+
+	testutil.Eventually(t, func() bool { return f.phase() == convSpeaking }, 5*time.Second)
+	assert.False(t, f.v.conversation().Mic)
+	f.v.spoken(spokenArgs{Speech: f.playAll(t)})
+	st := f.v.conversation()
+	assert.Equal(t, convListening, st.Phase)
+	assert.True(t, st.Muted)
+	assert.False(t, st.Mic)
+}
+
 func TestOwnerAndMutedSurviveARestart(t *testing.T) {
 	f := newConv(t, nil)
 	f.onPhone(t)
