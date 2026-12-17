@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -71,4 +72,27 @@ func TestPickedElevenVoiceSurvivesARestartAndGoesWithTheKey(t *testing.T) {
 	_, err = restarted.setSettings(t.Context(), settingsArgs{ScribeKey: &none}, false)
 	require.NoError(t, err)
 	assert.Nil(t, restarted.voiceSpeaker().(*voiceSwitch).current())
+}
+
+func TestElevenVoiceListIsFetchedAgainAfterAFailedFetch(t *testing.T) {
+	var calls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if calls.Add(1) == 1 {
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		_, _ = w.Write([]byte(`{"voices":[{"voice_id":"v1","name":"Anna","category":"premade"}]}`))
+	}))
+	t.Cleanup(srv.Close)
+	v, _, _ := newTestVoice(t)
+	v.elevenURL = srv.URL
+	key, sounds := "k", true
+	_, err := v.setSettings(t.Context(), settingsArgs{ScribeKey: &key}, false)
+	require.NoError(t, err)
+	testutil.Eventually(t, func() bool { return calls.Load() == 1 }, 5*time.Second)
+
+	testutil.Eventually(t, func() bool {
+		_, err := v.setSettings(t.Context(), settingsArgs{Sounds: &sounds}, false)
+		return err == nil && v.elevenName("v1") == "Anna"
+	}, 5*time.Second)
 }
