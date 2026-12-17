@@ -321,6 +321,11 @@ func (v *voice) refreshVoices(key string) {
 		list, err := fetchElevenVoices(v.ctx, v.elevenURL, key)
 		if err != nil {
 			logError("list the ElevenLabs voices", err)
+			v.elevenMu.Lock()
+			if v.elevenKey == key {
+				v.elevenKey = ""
+			}
+			v.elevenMu.Unlock()
 			return
 		}
 		v.settingsMu.Lock()
