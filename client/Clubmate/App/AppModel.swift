@@ -95,6 +95,7 @@ final class AppModel {
     }
 
     @ObservationIgnored private lazy var spelling = SpellingGuard(settings: settings)
+    @ObservationIgnored private lazy var caretInk = CaretInk()
     @ObservationIgnored private(set) lazy var notifications = Notifications(
         store: ClubmatePaths.resolve().state.appending(path: "notifications.json"),
         run: { [weak self] workspace, invocation in
@@ -412,6 +413,7 @@ final class AppModel {
         _ = withObservationTracking({ GhosttyApp.shared.theme }, onChange: { [weak self] in
             Task { @MainActor in self?.trackTheme() }
         })
+        caretInk.refresh()
         publishTheme()
     }
 

@@ -149,6 +149,7 @@ struct ComposerNodeView: View {
                     TextEditor(text: Bindable(model).text, selection: $selection)
                         .font(theme.ui)
                         .foregroundStyle(theme.foreground)
+                        .tint(theme.accentInk)
                         .scrollContentBackground(.hidden)
                         .autocorrectionDisabled(false)
                         .focused($focused)

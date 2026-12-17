@@ -191,6 +191,7 @@ struct ReportSheet: View {
             TextEditor(text: text)
                 .font(theme.ui)
                 .foregroundStyle(theme.foreground)
+                .tint(theme.accentInk)
                 .scrollContentBackground(.hidden)
                 .focused($focus, equals: field)
                 .padding(.horizontal, theme.spacing.s)
