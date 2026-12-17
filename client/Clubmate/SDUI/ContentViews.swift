@@ -726,7 +726,8 @@ private struct HeaderTitleField: View {
     var body: some View {
         VStack(alignment: .leading, spacing: theme.spacing.xs) {
             if editing {
-                TextField("", text: $text, prompt: Text(Self.placeholder).foregroundStyle(theme.muted))
+                TextField("", text: $text)
+                    .fieldHint(Self.placeholder, shown: text.isEmpty)
                     .textFieldStyle(.plain)
                     .font(theme.heading)
                     .foregroundStyle(theme.foreground)

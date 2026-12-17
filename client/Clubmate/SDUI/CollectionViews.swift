@@ -316,7 +316,8 @@ struct ListNodeView: View {
         HStack(spacing: theme.spacing.m) {
             Image(systemName: "magnifyingglass")
                 .foregroundStyle(theme.muted)
-            TextField("", text: $query, prompt: Text(filter.placeholder).foregroundStyle(theme.muted))
+            TextField("", text: $query)
+                .fieldHint(filter.placeholder, shown: query.isEmpty)
                 .textFieldStyle(.plain)
                 .focused($filterFocused)
                 .onSubmit {

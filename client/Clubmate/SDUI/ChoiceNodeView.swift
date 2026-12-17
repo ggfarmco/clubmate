@@ -184,9 +184,9 @@ struct ChoiceNodeView: View {
     }
 
     private func otherField(_ other: SDUIChoiceOther) -> some View {
-        let prompt = Text(other.placeholder ?? "").foregroundStyle(theme.muted)
-        return TextField("", text: Binding(get: { otherText }, set: { typed($0, in: other) }), prompt: prompt, axis: .vertical)
+        TextField("", text: Binding(get: { otherText }, set: { typed($0, in: other) }), axis: .vertical)
             .lineLimit(1...Self.otherLines)
+            .wrappingFieldHint(other.placeholder ?? "", shown: otherText.isEmpty) { otherFocused = true }
             .focused($otherFocused)
             .textFieldStyle(.plain)
             .font(theme.ui)

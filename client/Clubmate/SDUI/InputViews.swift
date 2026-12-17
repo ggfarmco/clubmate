@@ -536,31 +536,32 @@ struct TextFieldNodeView: View {
 
     @ViewBuilder
     private var field: some View {
-        let prompt = Text(node.string("placeholder") ?? "").foregroundStyle(theme.muted)
         if drops {
             HStack(spacing: theme.spacing.m) {
                 Image(systemName: "paperclip")
                     .foregroundStyle(theme.muted)
-                TextField("", text: binding, prompt: prompt)
+                TextField("", text: binding).fieldHint(hint, shown: text.isEmpty)
             }
         } else if secure {
-            SecureField("", text: binding, prompt: prompt)
+            SecureField("", text: binding).fieldHint(hint, shown: text.isEmpty)
         } else if let lines {
-            TextField("", text: binding, prompt: prompt, axis: .vertical).lineLimit(2...lines)
+            TextField("", text: binding, axis: .vertical).lineLimit(2...lines).wrappingFieldHint(hint, shown: text.isEmpty) { focused = true }
         } else if searches {
             HStack(spacing: theme.spacing.m) {
                 Image(systemName: "magnifyingglass")
                     .font(theme.uiSmall)
                     .foregroundStyle(theme.muted)
-                TextField("", text: binding, prompt: prompt)
+                TextField("", text: binding).fieldHint(hint, shown: text.isEmpty)
                 if !focused, text.isEmpty, (treeHold?.pending ?? 0) == 0 {
                     KeyCapLabel(label: SidebarField.key)
                 }
             }
         } else {
-            TextField("", text: binding, prompt: prompt)
+            TextField("", text: binding).fieldHint(hint, shown: text.isEmpty)
         }
     }
+
+    private var hint: String { node.string("placeholder") ?? "" }
 
     private func sync(_ value: String?) {
         text = node.id.flatMap { form?.draft($0)?.stringValue } ?? value ?? ""
@@ -963,6 +964,57 @@ struct ExitToKeys: ViewModifier {
                 }
         } else {
             content
+        }
+    }
+}
+
+extension View {
+    func fieldHint(_ text: String, shown: Bool) -> some View {
+        accessibilityLabel(text)
+            .overlay(alignment: .leading) {
+                if shown, !text.isEmpty {
+                    FieldHint(text: text)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                }
+            }
+    }
+
+    func wrappingFieldHint(_ text: String, shown: Bool, focus: @escaping () -> Void) -> some View {
+        WrappingHintLayout {
+            accessibilityLabel(text)
+            if shown, !text.isEmpty {
+                FieldHint(text: text)
+                    .lineLimit(nil)
+            }
+        }
+        .contentShape(Rectangle())
+        .onTapGesture(perform: focus)
+    }
+}
+
+private struct FieldHint: View {
+    let text: String
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        Text(text)
+            .foregroundStyle(theme.muted)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+}
+
+private struct WrappingHintLayout: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let field = subviews[0].sizeThatFits(proposal)
+        let hint = subviews.dropFirst().first?.sizeThatFits(ProposedViewSize(width: field.width, height: nil))
+        return CGSize(width: field.width, height: max(field.height, hint?.height ?? 0))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for subview in subviews {
+            subview.place(at: bounds.origin, proposal: ProposedViewSize(width: bounds.width, height: nil))
         }
     }
 }
