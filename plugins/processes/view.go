@@ -150,7 +150,7 @@ func mainView(m viewModel) (sdui.Node, int) {
 		children = append(children, sdui.WithID(sdui.Scroll(table), "table-scroll"))
 	}
 	if strip, ok := actionStrip(shown); ok {
-		children = append(children, strip)
+		children = append(children, sdui.Divider(), strip)
 	}
 	return sdui.WithID(sdui.VStack(children...), "main"), depth
 }
@@ -249,12 +249,13 @@ func actionStrip(m viewModel) (sdui.Node, bool) {
 	if n.SessionID == coreID {
 		kill = sdui.WithDisabled(kill)
 	}
-	return sdui.WithID(sdui.HStack(
+	strip := sdui.HStack(
 		sdui.VStack(titleText(strconv.Itoa(p.PID)+"  "+middle(shortCommand(n), cellRunes)), sdui.MutedText(strings.Join(facts, " · "))),
 		copyCommand,
 		reveal,
 		kill,
-	), "action-strip"), true
+	)
+	return sdui.WithID(sdui.WithInset(strip, sdui.InsetFoot), "action-strip"), true
 }
 
 func tableColumns(depth int) []sdui.Column {
