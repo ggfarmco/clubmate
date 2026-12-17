@@ -152,6 +152,9 @@ private struct VoiceStage: View {
                 LoadBar(fraction: loading.fraction)
             }
             keys(face)
+            if voice.ownsConversation, !voice.asleep || voice.muted {
+                VoiceMuteButton(voice: voice)
+            }
             if face == .speaking, conversation.speakerBargeOff {
                 CardButton(label: "Turn on voice interrupt", tone: .ghost, action: voice.allowSpeakerBarge)
                     .help("Works from the next answer on this Mac's speakers")
@@ -196,7 +199,7 @@ private struct VoiceStage: View {
             case .speaking: line(conversation.barge ? "Interrupt by voice" : conversation.speakerBargeOff ? "Interrupting by voice is off" : "Reading aloud", ink: theme.text2)
             case .interrupted: line("Speech paused · deciding", ink: theme.text2)
             case .paused: line("Clubmate is not active · microphone closed", ink: theme.muted)
-            case .muted: line("Muted · microphone closed", ink: theme.muted)
+            case .muted: line("Microphone closed · answers are still read aloud", ink: theme.muted)
             case .onPhone: line("Voice is on your phone · this Mac neither listens nor speaks", ink: theme.muted)
             case .error: line(conversation.error ?? voice.failure ?? "Something went wrong", ink: theme.dangerInk, lines: 3)
             }
@@ -254,8 +257,21 @@ private struct VoiceStage: View {
         case .paused: return [KeyHint(key: nil, text: "Come back to Clubmate to continue")]
         case .interrupted: return [KeyHint(key: nil, text: "A cough or «ага»: speech continues")]
         case .onPhone: return [KeyHint(key: "⌥⇧Space", text: "take it back to this Mac")]
-        case .off, .loading, .sending, .muted, .error: return []
+        case .muted: return [KeyHint(key: "⌥⇧Space", text: "turn voice off")]
+        case .off, .loading, .sending, .error: return []
         }
+    }
+}
+
+struct VoiceMuteButton: View {
+    let voice: VoiceController
+
+    private var label: String { voice.muted ? "Unmute" : "Mute" }
+
+    var body: some View {
+        CardButton(label: label, icon: voice.muted ? "mic.slash.fill" : "mic.fill", shortcut: "⌥⇧M", tone: voice.muted ? .primary : .plain) { _ = voice.toggleMute() }
+            .help(voice.muted ? "Open the microphone (⌥⇧M)" : "Close the microphone, voice mode stays on (⌥⇧M)")
+            .testNode("voice.mute", role: "button", label: label)
     }
 }
 

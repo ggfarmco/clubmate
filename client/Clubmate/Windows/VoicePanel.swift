@@ -13,7 +13,8 @@ struct VoicePanel: View {
     let openSession: (String) -> Void
 
     static func showsConversation(_ conversation: VoiceConversation, error: String?) -> Bool {
-        ![.waiting, .asleep].contains(conversation.phase) || (conversation.phase == .waiting && conversation.working) || conversation.confirmsCancel
+        let quiet = conversation.muted ? ![.speaking, .sending].contains(conversation.phase) : [.waiting, .asleep].contains(conversation.phase) && !(conversation.phase == .waiting && conversation.working)
+        return !quiet || conversation.confirmsCancel
             || !(conversation.error ?? "").isEmpty || !(error ?? "").isEmpty
     }
 
@@ -261,6 +262,7 @@ private struct ConversationPanel: View {
                     .lineLimit(1)
                     .fixedSize()
             }
+            VoiceMuteButton(voice: voice)
             Button {
                 Task { _ = await voice.setConversation(session: nil, on: false) }
             } label: {

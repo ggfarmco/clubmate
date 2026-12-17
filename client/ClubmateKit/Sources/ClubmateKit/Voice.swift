@@ -85,7 +85,7 @@ public final class VoiceController {
     @ObservationIgnored private var microphone = ""
     @ObservationIgnored private var reportedMicrophones: [VoiceMicrophone]?
     @ObservationIgnored private var microphonesUnsent = false
-    @ObservationIgnored private var activityReport: Task<Void, Never>?
+    @ObservationIgnored private var lastReport: Task<Void, Never>?
     @ObservationIgnored private let soundsOn: @MainActor () -> Bool
     @ObservationIgnored private var phrase = ""
     @ObservationIgnored private var logged: String?
@@ -442,6 +442,13 @@ public final class VoiceController {
             utterance = id
             if generation == self.generation { await refresh(id) }
         case .failure(let error):
+            if inConversation, error.commandText.contains("voice mode is muted") {
+                guard generation == self.generation else { return }
+                active = false
+                accepting = false
+                await stopCapture()
+                return
+            }
             await fail(error.commandText)
         }
     }
@@ -571,25 +578,57 @@ public final class VoiceController {
         }
     }
 
+    public var muted: Bool {
+        ownsConversation && conversation?.muted == true
+    }
+
+    public func toggleMute() -> Bool {
+        guard ownsConversation else { return false }
+        setMuted(!muted)
+        return true
+    }
+
+    public func setMuted(_ muted: Bool) {
+        guard ownsConversation else { return }
+        if muted, inConversation, active {
+            if source.echoActive { stopSpeech() }
+            heldListening = true
+            endConversationCapture()
+        }
+        report("voice.conversation-mic", ["muted": .bool(muted)]) { [weak self] error in
+            if let error { self?.muteFailed(error) }
+        }
+    }
+
+    private func muteFailed(_ error: ClubmateError) {
+        failure = error.commandText
+        heldListening = false
+        Task { await loadConversation() }
+    }
+
     public func appActivity(_ active: Bool) {
         guard ownsConversation else { return }
         reportActivity(active)
     }
 
     private func reportActivity(_ active: Bool) {
-        let previous = activityReport
-        activityReport = Task {
-            await previous?.value
-            await sendActivity(active)
-        }
+        report("voice.conversation-active", ["active": .bool(active)])
     }
 
-    private func sendActivity(_ active: Bool) async {
-        conversationLoad += 1
-        let load = conversationLoad
-        guard case .success(let value) = await run(CommandInvocation(id: "voice.conversation-active", args: .object(["active": .bool(active)]))),
-              load == conversationLoad, let next = try? value.decode(VoiceConversation.self) else { return }
-        apply(next)
+    private func report(_ command: String, _ args: [String: JSONValue], then done: @escaping @MainActor (ClubmateError?) -> Void = { _ in }) {
+        let previous = lastReport
+        lastReport = Task {
+            await previous?.value
+            conversationLoad += 1
+            let load = conversationLoad
+            switch await run(CommandInvocation(id: command, args: .object(args))) {
+            case .success(let value):
+                done(nil)
+                if load == conversationLoad, let next = try? value.decode(VoiceConversation.self) { apply(next) }
+            case .failure(let error):
+                done(error)
+            }
+        }
     }
 
     public func escape() -> Bool {
@@ -632,6 +671,7 @@ public final class VoiceController {
 
     private func conversationKey() {
         guard conversation?.paused != true else { return }
+        if muted, conversation?.phase != .speaking { return setMuted(false) }
         switch conversation?.phase {
         case .speaking:
             stopSpeech()
@@ -720,11 +760,12 @@ public final class VoiceController {
         if next.phase == .speaking, let speech = next.speech?.id, speech != playedSpeech, let sink {
             playedSpeech = speech
             let playback = VoicePlayback(speech: speech, run: run, sink: sink)
-            self.playback = playback
             if next.listens, cancelEcho, !active {
                 listen()
+                self.playback = playback
                 enqueue { if self.playback === playback { playback.begin() } }
             } else {
+                self.playback = playback
                 playback.begin()
             }
         }
@@ -748,6 +789,7 @@ public final class VoiceController {
 
     private func listen() {
         guard !heldListening, !busy, !active, !confirmPending, conversation?.paused != true else { return }
+        if cancelEcho, playback != nil { stopSpeech() }
         begin(mode: VoiceConversation.mode)
     }
 

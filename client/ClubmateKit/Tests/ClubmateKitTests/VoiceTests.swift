@@ -557,6 +557,57 @@ final class VoiceTests: XCTestCase {
         try await waitUntil { core.calls.filter { $0.id == "voice.start" }.count == 2 }
         XCTAssertEqual(core.calls.last { $0.id == "voice.start" }?.args["mode"], .string("conversation"))
     }
+
+    func testMuteClosesTheMicAndOptionSpaceOpensItAgain() async throws {
+        let core = FakeVoiceCore()
+        core.conversation = #"{"workspace":"ws","session":"agt_x","phase":"listening","mic":true,"utterance":"vu_1","chime":0,"rev":1}"#
+        let voice = core.controller()
+        await voice.loadConversation()
+        try await waitUntil { core.source.started && voice.active }
+
+        core.conversation = #"{"workspace":"ws","session":"agt_x","phase":"listening","mic":false,"muted":true,"chime":0,"rev":2}"#
+        XCTAssertTrue(voice.toggleMute())
+        try await waitUntil { core.source.stopped && voice.muted }
+        XCTAssertFalse(voice.active)
+        XCTAssertEqual(core.mutes, [true])
+
+        core.conversation = #"{"workspace":"ws","session":"agt_x","phase":"listening","mic":true,"chime":0,"rev":3}"#
+        voice.press(at: 10)
+
+        try await waitUntil { voice.active }
+        XCTAssertFalse(voice.muted)
+        XCTAssertEqual(core.mutes, [true, false])
+    }
+
+    func testUnmuteDuringASpeechOnTheSpeakersStopsItBeforeTheMicOpens() async throws {
+        let core = FakeVoiceCore()
+        core.holdSpeech = true
+        let speaking = #""workspace":"ws","session":"agt_x","phase":"speaking","route":"speaker","cancelEcho":true,"speech":{"id":"sp_1","text":"Готово"},"chime":0"#
+        core.conversation = "{\(speaking),\"mic\":false,\"muted\":true,\"rev\":1}"
+        let voice = core.controller()
+        await voice.loadConversation()
+        try await waitUntil { core.speechHeld }
+
+        core.conversation = "{\(speaking),\"mic\":true,\"rev\":2}"
+        voice.setMuted(false)
+
+        try await waitUntil { core.source.started }
+        XCTAssertTrue(core.sink.stopped)
+        try await waitUntil { core.calls.last { $0.id == "voice.spoken" }?.args["stopped"] == .bool(true) }
+        core.releaseSpeech()
+    }
+
+    func testAStartThatMeetsAMuteIsNotAFailure() async throws {
+        let core = FakeVoiceCore()
+        core.mutedStart = true
+        core.conversation = #"{"workspace":"ws","session":"agt_x","phase":"listening","mic":true,"chime":0,"rev":1}"#
+        let voice = core.controller()
+
+        await voice.loadConversation()
+
+        try await waitUntil { core.source.started && core.source.stopped && !voice.active }
+        XCTAssertNil(voice.failure)
+    }
 }
 
 @MainActor
@@ -690,6 +741,10 @@ private final class FakeVoiceCore {
     var conversation = #"{"phase":"off","chime":0,"rev":0}"#
     var speech: [String] = [#"{"pcm":"","next":0,"done":true}"#]
     var busyStarts = 0
+    var mutedStart = false
+    var mutes: [Bool] {
+        calls.filter { $0.id == "voice.conversation-mic" }.compactMap { if case .bool(let muted) = $0.args["muted"] { muted } else { nil } }
+    }
     var holdSpeech = false
     var speechHeld = false
     var speechReleased = false
@@ -737,6 +792,7 @@ private final class FakeVoiceCore {
         switch invocation.id {
         case "voice.start":
             if holdStart { await withCheckedContinuation { startGate = $0 } }
+            if mutedStart { return .failure(.rpc(code: 1, message: "plugin voice command.run: voice mode is muted")) }
             if busyStarts > 0 {
                 busyStarts -= 1
                 return .success(.object(["busy": .bool(true)]))
@@ -750,6 +806,8 @@ private final class FakeVoiceCore {
             let raw = states.count > 1 ? states.removeFirst() : states[0]
             return .success(decode(raw))
         case "voice.conversation", "voice.conversation-active":
+            return .success(decode(conversation))
+        case "voice.conversation-mic" where invocation.args["muted"] != nil:
             return .success(decode(conversation))
         case "voice.speech":
             if holdSpeech {

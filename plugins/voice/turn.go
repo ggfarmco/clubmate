@@ -175,7 +175,7 @@ type gateInput struct {
 
 func (v *voice) gateAudio(u *utterance, pcm []byte, in gateInput) (audioResult, error) {
 	g, uid := u.gate, u.state.Utterance
-	if v.halfDuplex() {
+	if v.deaf() {
 		return audioResult{Partial: u.state.Partial}, nil
 	}
 	var flags string

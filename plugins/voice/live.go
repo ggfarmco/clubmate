@@ -135,6 +135,9 @@ func (v *voice) setMuted(muted bool) ConversationState {
 		return st
 	}
 	ws, uid := c.rec.Workspace, c.state.Utterance
+	if c.state.Phase == convSending {
+		uid = ""
+	}
 	c.rec.Muted = muted
 	rec := c.rec
 	if muted && c.barge != nil {
@@ -146,7 +149,7 @@ func (v *voice) setMuted(muted bool) ConversationState {
 	v.convUpdate(func(st *ConversationState) bool {
 		st.Muted = muted
 		if muted {
-			st.Hold, st.SendAt = false, ""
+			st.Hold = false
 		} else if st.Phase == convAsleep {
 			st.Phase, st.AsleepWhy = convListening, ""
 			if st.Working {
@@ -161,11 +164,11 @@ func (v *voice) setMuted(muted bool) ConversationState {
 	return v.conversation()
 }
 
-func (v *voice) halfDuplex() bool {
+func (v *voice) deaf() bool {
 	c := v.conv
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return c.state.Phase == convSpeaking && !c.state.Barge
+	return c.state.Muted || c.state.Phase == convSpeaking && !c.state.Barge
 }
 
 func (v *voice) bargeStep(u *utterance, frames int) {
