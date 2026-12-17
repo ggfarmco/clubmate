@@ -591,7 +591,7 @@ Defaults of the bundled nvim distribution (`nvim-distro/`). Keys in normal mode 
 | Code | ,ci | Toggle inlay hints | `lua/clubmate/keymaps.lua` |
 | Code | ,gt | Jump between a Go file and its `_test.go` | `lua/clubmate/keymaps.lua` |
 | Code | af / if, ac / ic (visual, operator) | Function, class text objects (outer / inner) | `lua/clubmate/plugins/lang.lua` |
-| Code | ⇥ / ⇧⇥, ⌃N / ⌃P, ↩, ⌃E, ⌃Space (insert) | Completion: next / previous, show + next / previous, accept, cancel, show | `lua/clubmate/plugins/editor.lua` |
+| Code | ⇥ / ⇧⇥, ⌃N / ⌃P, ↩, ⌃E, ⌃Space (insert) | Completion: next / previous, show or next / previous, accept, cancel, show | `lua/clubmate/plugins/editor.lua` |
 | Git | ]h / [h | Next, previous hunk | `lua/clubmate/plugins/git.lua` |
 | Git | ,gb / ,gB | Blame line, full blame | `lua/clubmate/plugins/git.lua` |
 | Git | ,gp / ,gr | Preview hunk, reset hunk | `lua/clubmate/plugins/git.lua` |

@@ -2112,7 +2112,7 @@
         "aliases": ["graphs.reveal"],
         "title": "Open agent graph run",
         "hidden": true,
-        "description": "Select the run in the Graphs section and focus its detail; Triggers calls it for Open graph on a trigger a run created.",
+        "description": "Select the run in Agents and focus its page; Triggers calls it for Open graph on a trigger a run created.",
         "args": {
           "properties": {
             "id": {"type": "string", "description": "Run id (gr_…)."}
