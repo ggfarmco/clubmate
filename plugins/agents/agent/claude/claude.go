@@ -22,7 +22,7 @@ import (
 const (
 	ID            = "claude"
 	Package       = "@agentclientprotocol/claude-agent-acp"
-	Version       = "0.118.0"
+	Version       = "0.118.1"
 	Bin           = "claude-agent-acp"
 	Dir           = "claude-acp"
 	APIKeyEnv     = "ANTHROPIC_API_KEY"
