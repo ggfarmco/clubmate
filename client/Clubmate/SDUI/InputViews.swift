@@ -824,12 +824,23 @@ struct SelectNodeView: View {
                 Button(option.label) { choose(option.value) }
             }
         } label: {
-            Text(label)
-                .font(theme.ui)
-                .lineLimit(1)
-                .truncationMode(.tail)
+            HStack(alignment: .firstTextBaseline, spacing: theme.spacing.s) {
+                Text(label)
+                    .font(theme.ui)
+                    .foregroundStyle(theme.foreground)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                Image(systemName: "chevron.down")
+                    .font(.system(size: max(8, theme.uiSize - 3), weight: .semibold))
+                    .foregroundStyle(theme.muted)
+                    .alignmentGuide(.firstTextBaseline) { $0[.firstTextBaseline] + 1 }
+            }
+            .padding(.horizontal, theme.spacing.xs)
+            .contentShape(Rectangle())
         }
-        .menuStyle(.borderlessButton)
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
         .environment(\.colorScheme, theme.isDark ? .dark : .light)
     }
 
