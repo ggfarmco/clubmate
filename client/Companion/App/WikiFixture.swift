@@ -108,11 +108,11 @@ enum WikiFixture {
         }
         let items = JSONValue.array([
             .object(["id": .string("suggested"), "label": .string("Suggested"), "section": .bool(true)]),
-            row("agt_chat_1", "Rate-limit notifications", "last used here · 1h", icon: "play.circle", tone: "accent"),
+            row("agt_chat_1", "Rate-limit notifications", "last used here · 1 h", icon: "play.circle", tone: "accent"),
             .object(["id": .string("open-in"), "label": .string("Open in shop"), "detail": .string("3"), "section": .bool(true)]),
-            row("agt_chat_2", "Wiki: document review flow", "docs/wiki · 12m", icon: "exclamationmark.circle", tone: "warning", badge: "needs you"),
-            row("agt_chat_3", "Fix flaky land gate test", "main · 25m"),
-            row("agt_chat_4", "Port cron to the detail pattern", "docs/design-brief · 2h"),
+            row("agt_chat_2", "Wiki: document review flow", "docs/wiki · 12 min", icon: "exclamationmark.circle", tone: "warning", badge: "needs you"),
+            row("agt_chat_3", "Fix flaky land gate test", "main · 25 min"),
+            row("agt_chat_4", "Port cron to the detail pattern", "docs/design-brief · 2 h"),
         ])
         let list = node("list", "chat/sessions", ["action": .string("chatPick"), "focus": .string("agt_chat_1"), "items": items, "filter": .object(["placeholder": .string("Filter sessions"), "minRows": .number(10)])])
         let add = node("button", "chat/new", ["label": .string("New session"), "icon": .string("plus"), "variant": .string("secondary"), "action": .string("chatNew"), "hint": .string("n"), "keyCap": .bool(true), "fill": .bool(true)])

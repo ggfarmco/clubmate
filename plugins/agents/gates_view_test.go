@@ -150,7 +150,7 @@ func TestTrustDiffNamesTheSettingsOfAnAddedNodeInWords(t *testing.T) {
 
 	lines := cardLines(sdui.VStack(gateGraphDiff("gt_1", &pinned, &current).Nodes...))
 
-	assert.Equal(t, []string{"B · step · added", "+ step · make check", "+ AFK · runs in a's worktree · timeout 10m · exit 3 is flaky · exit 10 is slow · branch fix/{{run}}"}, lines)
+	assert.Equal(t, []string{"B · step · added", "+ step · make check", "+ AFK · runs in a's worktree · timeout 10 min · exit 3 is flaky · exit 10 is slow · branch fix/{{run}}"}, lines)
 }
 
 func TestTrustDiffCountsARemovedStep(t *testing.T) {
@@ -244,4 +244,18 @@ func TestFlakyPassShowsOnItsVerdictRowAndCard(t *testing.T) {
 	require.True(t, ok)
 	assert.Contains(t, cardLines(card), "· tests: make test failed once (exit 1), then passed")
 	assert.Equal(t, "--- FAIL: TestOrder", nodesOf(card, "text")[3].Props["text"])
+}
+
+func TestShortAgeWritesUnitsInWords(t *testing.T) {
+	t.Parallel()
+	at := time.Date(2026, 12, 3, 12, 0, 0, 0, time.Local)
+	for d, want := range map[time.Duration]string{
+		30 * time.Second: "now",
+		4 * time.Minute:  "4 min",
+		3 * time.Hour:    "3 h",
+		48 * time.Hour:   "2 d",
+		gateWeek:         "Dec 3",
+	} {
+		assert.Equal(t, want, shortAge(d, at))
+	}
 }

@@ -362,7 +362,7 @@ func grantable(k slotKind, inUse int, load hostLoad, sinceLast time.Duration) (b
 		return false, fmt.Sprintf(slotWhyMemory, free, k.MemFreeGB)
 	}
 	if settle := time.Duration(k.Settle); sinceLast < settle {
-		return false, fmt.Sprintf(slotWhySettle, sinceLast.Round(time.Second), settle)
+		return false, fmt.Sprintf(slotWhySettle, spanWords(int(sinceLast.Round(time.Second)/time.Second)), spanWords(int(settle/time.Second)))
 	}
 	return true, ""
 }

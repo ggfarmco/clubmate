@@ -43,7 +43,7 @@ func (a *app) retryNetwork(s *session, err error) bool {
 	}
 	w.retryTimers[rec.ID] = time.AfterFunc(delay, func() { a.fireNetRetry(s, f.detail) })
 	w.mu.Unlock()
-	s.notice(fmt.Sprintf(netRetryNotice, f.label(), delay.Round(time.Second)), fmt.Sprintf(netRetryHint, attempt, netRetryMax, f.detail))
+	s.notice(fmt.Sprintf(netRetryNotice, f.label(), spanWords(int(delay.Round(time.Second)/time.Second))), fmt.Sprintf(netRetryHint, attempt, netRetryMax, f.detail))
 	return true
 }
 

@@ -256,7 +256,7 @@ func nodeSettings(n graphs.GateNodeInfo) string {
 		parts = append(parts, "runs in "+node.In+"'s worktree")
 	}
 	if node.Timeout > 0 {
-		parts = append(parts, "timeout "+timeoutWords(node.Timeout))
+		parts = append(parts, "timeout "+spanWords(node.Timeout))
 	}
 	for _, code := range slices.SortedFunc(maps.Keys(node.Exits), func(a, b string) int { return cmp.Compare(exitCode(a), exitCode(b)) }) {
 		parts = append(parts, "exit "+code+" is "+node.Exits[code])
@@ -265,13 +265,6 @@ func nodeSettings(n graphs.GateNodeInfo) string {
 		parts = append(parts, "branch "+node.Branch)
 	}
 	return strings.Join(parts, " · ")
-}
-
-func timeoutWords(s int) string {
-	if s%60 == 0 {
-		return strconv.Itoa(s/60) + "m"
-	}
-	return strconv.Itoa(s) + "s"
 }
 
 func exitCode(s string) int {

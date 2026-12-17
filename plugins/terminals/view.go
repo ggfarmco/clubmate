@@ -99,11 +99,11 @@ func failed(t terminal) bool {
 func elapsed(d time.Duration) string {
 	switch {
 	case d < time.Hour:
-		return fmt.Sprintf("%dm", int(d/time.Minute))
+		return fmt.Sprintf("%d min", int(d/time.Minute))
 	case d < 24*time.Hour:
-		return fmt.Sprintf("%dh", int(d/time.Hour))
+		return fmt.Sprintf("%d h", int(d/time.Hour))
 	}
-	return fmt.Sprintf("%dd", int(d/(24*time.Hour)))
+	return fmt.Sprintf("%d d", int(d/(24*time.Hour)))
 }
 
 func exitedText(t terminal) string {

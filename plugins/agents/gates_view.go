@@ -334,11 +334,11 @@ func shortAge(d time.Duration, at time.Time) string {
 	case d < time.Minute:
 		return "now"
 	case d < time.Hour:
-		return strconv.Itoa(int(d/time.Minute)) + "m"
+		return strconv.Itoa(int(d/time.Minute)) + " min"
 	case d < 24*time.Hour:
-		return strconv.Itoa(int(d/time.Hour)) + "h"
+		return strconv.Itoa(int(d/time.Hour)) + " h"
 	case d < gateWeek:
-		return strconv.Itoa(int(d/(24*time.Hour))) + "d"
+		return strconv.Itoa(int(d/(24*time.Hour))) + " d"
 	}
 	return at.Local().Format("Jan 2")
 }

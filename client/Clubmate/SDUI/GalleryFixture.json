@@ -79,7 +79,7 @@
                 {"id": "repo:/src/shop", "label": "shop", "icon": "folder", "hasChildren": true, "expanded": true, "children": [
                   {"id": "gate:gt_push", "label": "git push", "icon": "terminal", "detail": "paused · 1 held", "detailTone": "accent"},
                   {"id": "gate:gt_deploy", "label": "deploy", "icon": "terminal", "detail": "to trust", "detailTone": "warning"},
-                  {"id": "gate:gt_main", "label": "main", "icon": "arrow.merge", "detail": "approved 2m", "detailTone": "success"}
+                  {"id": "gate:gt_main", "label": "main", "icon": "arrow.merge", "detail": "approved 2 min", "detailTone": "success"}
                 ]}
               ]},
               {"id": "graphs", "label": "Graphs", "icon": "point.3.connected.trianglepath.dotted", "detail": "5", "state": "1 to trust", "attention": true, "add": {"action": "newGraph", "label": "New graph…"}}

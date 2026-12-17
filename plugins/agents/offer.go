@@ -473,7 +473,7 @@ func offerEntryNode(sc screen, en *entry) (sdui.Node, bool) {
 	case state == offerEnded:
 		line := fmt.Sprintf(handoffDoneLine, c.At.Local().Format(clockForm))
 		if c.Result != contract.HandoffDone {
-			line = fmt.Sprintf(handoffMissedLine, handoffSpan(c.args.Timeout))
+			line = fmt.Sprintf(handoffMissedLine, spanWords(c.args.Timeout))
 		}
 		p = sdui.ToolOfferProps{Offer: en.ID, Session: sid, Icon: look.icon, State: offerUsed, Text: line}
 	case browser:
@@ -486,7 +486,7 @@ func offerEntryNode(sc screen, en *entry) (sdui.Node, bool) {
 	return sdui.ToolOffer(sid+offerNode+cmp.Or(en.ID, offerIDPrefix), p), true
 }
 
-func handoffSpan(seconds int) string {
+func spanWords(seconds int) string {
 	if seconds >= 60 && seconds%60 == 0 {
 		return strconv.Itoa(seconds/60) + " min"
 	}
