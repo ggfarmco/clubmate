@@ -265,7 +265,7 @@ public final class VoiceMode {
         if let previous, previous.on, previous.session == next.session {
             let quiet = next.phase != .speaking && !speaking
             if next.sent > previous.sent {
-                if !partial.isEmpty { append(.user, partial) }
+                append(.user, next.said ?? partial)
                 partial = ""
                 firstRunSeen = true
                 if quiet { sound(.sent) }

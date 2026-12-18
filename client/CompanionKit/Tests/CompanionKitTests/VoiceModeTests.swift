@@ -34,6 +34,15 @@ final class VoiceModeTests: XCTestCase {
         XCTAssertEqual(mac.sounds, [.sent, .replyReady])
     }
 
+    func testASentPhraseComesFromTheStateEvenWithNoPartial() async throws {
+        let mac = ModeMac()
+        let mode = try await mac.listening()
+        mac.conversation = #"{"workspace":"w","phase":"waiting","owner":"phone","ownerDevice":"dev1","mic":true,"working":true,"sent":1,"said":"Fix it.","rev":2}"#
+        await mode.refresh()
+        XCTAssertEqual(mode.log.map(\.text), ["Fix it."])
+        XCTAssertEqual(mode.log.map(\.side), [.user])
+    }
+
     func testOnlySpeechGoesUpWithSequenceNumbersAndSilenceCounts() async throws {
         let mac = ModeMac()
         let mode = try await mac.listening()

@@ -79,6 +79,7 @@ type ConversationState struct {
 	Working      bool   `json:"working,omitempty"`
 	Barge        bool   `json:"barge,omitempty"`
 	Sent         int    `json:"sent,omitempty"`
+	Said         string `json:"said,omitempty"`
 	AsleepWhy    string `json:"asleepWhy,omitempty"`
 	Confirm      string `json:"confirm,omitempty"`
 	Input        string `json:"input,omitempty"`
@@ -899,6 +900,7 @@ func (v *voice) converse(u *utterance, heard string) {
 	v.convUpdate(func(st *ConversationState) bool {
 		st.Working = true
 		st.Sent++
+		st.Said = text
 		return true
 	})
 	v.update(u, func(s *State) {
