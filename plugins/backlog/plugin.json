@@ -1504,7 +1504,7 @@
         "title": "Close backlog task as won't do",
         "hidden": true,
         "agent": true,
-        "description": "Close a task that is no longer needed (obsolete, superseded, a duplicate, ruled out) as wont_do, with a reason; the reason is added to the note as \"Won't do: <reason>\". Allowed to the same callers as backlog_done. A task already won't do is left as it is; a done task is refused (move it back with backlog_update status first). Move it back with backlog_update status. An agent gets {id, title, status, priority, tags, claimedBy, cursor}; read the task with backlog.get.",
+        "description": "Close a task that is no longer needed (obsolete, superseded, a duplicate, ruled out) as wont_do, with a reason; the reason is added to the note as \"Won't do: <reason>\". Allowed to the same callers as backlog_done. A task already won't do is left as it is; a done task is refused (move it back with backlog_update status first). Move a won't do task back with backlog_update status or backlog_done. An agent gets {id, title, status, priority, tags, claimedBy, cursor}; read the task with backlog.get.",
         "args": {
           "properties": {
             "seen": {
