@@ -84,7 +84,15 @@ func collectOffline(output string, cause error) (diagnostics.Result, error) {
 	if err != nil {
 		return diagnostics.Result{}, err
 	}
-	entries := append([]diagnostics.Entry{{Name: diagnostics.InfoName, Data: append(raw, '\n')}}, logs...)
+	app, err := diagnostics.AppLogs(dirs, true)
+	if err != nil {
+		return diagnostics.Result{}, err
+	}
+	var crashes []diagnostics.Entry
+	if home, err := os.UserHomeDir(); err == nil {
+		crashes = diagnostics.CrashReports(diagnostics.CrashDirs(home), now)
+	}
+	entries := append(append(append([]diagnostics.Entry{{Name: diagnostics.InfoName, Data: append(raw, '\n')}}, logs...), app...), crashes...)
 	files, err := diagnostics.Save(dst, now, entries, unreachableNote)
 	if err != nil {
 		return diagnostics.Result{}, err

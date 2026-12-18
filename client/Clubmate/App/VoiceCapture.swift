@@ -4,7 +4,7 @@ import os
 
 import ClubmateKit
 
-private let captureLog = Logger(subsystem: Diagnostics.logSubsystem, category: "voice-capture")
+private let captureLog = AppLogger("voice-capture")
 
 @MainActor
 final class VoiceEngine {
@@ -77,6 +77,16 @@ final class VoiceCapture: VoiceAudioSource {
     }
 
     func start(onChunk: @escaping @MainActor (Data) -> Void, onEnd: @escaping @MainActor () -> Void) throws {
+        AppRun.log.voice(true)
+        do {
+            try begin(onChunk: onChunk, onEnd: onEnd)
+        } catch {
+            AppRun.log.voice(false)
+            throw error
+        }
+    }
+
+    private func begin(onChunk: @escaping @MainActor (Data) -> Void, onEnd: @escaping @MainActor () -> Void) throws {
         self.onChunk = onChunk
         if let file {
             guard let data = FileManager.default.contents(atPath: file) else { throw Failure.unreadable(file) }
@@ -164,11 +174,11 @@ final class VoiceCapture: VoiceAudioSource {
         if var device, device != Self.device(of: engine), let unit = input.audioUnit {
             let status = AudioUnitSetProperty(unit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0, &device, UInt32(MemoryLayout<AudioObjectID>.size))
             guard status == noErr else {
-                captureLog.error("capture \(why, privacy: .public): the chosen microphone was refused, status \(status)")
+                captureLog.error("capture \(why): the chosen microphone was refused, status \(status)")
                 throw Failure.noInput
             }
         }
-        captureLog.notice("capture \(why, privacy: .public): \(device == nil ? "system default" : "chosen", privacy: .public) microphone, \(VoiceRoute.transport(device ?? VoiceRoute.defaultInput()), privacy: .public); output \(VoiceRoute.transport(VoiceRoute.defaultOutput()), privacy: .public)")
+        captureLog.notice("capture \(why): \(device == nil ? "system default" : "chosen") microphone, \(VoiceRoute.transport(device ?? VoiceRoute.defaultInput())); output \(VoiceRoute.transport(VoiceRoute.defaultOutput()))")
         let format = input.outputFormat(forBus: 0)
         guard format.sampleRate > 0, format.channelCount > 0, let converter = PCMConverter(from: format, chunk: Self.chunkBytes) else { throw Failure.noInput }
         input.installTap(onBus: 0, bufferSize: 4096, format: format, block: Self.tap(converter, onChunk))
@@ -212,6 +222,7 @@ final class VoiceCapture: VoiceAudioSource {
     }
 
     func stop() async {
+        AppRun.log.voice(false)
         streamer?.cancel()
         streamer = nil
         watchdog?.cancel()

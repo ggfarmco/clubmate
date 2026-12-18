@@ -50,6 +50,8 @@ func TestDiagnosticsBundle(t *testing.T) {
 	}
 	require.NoError(t, os.WriteFile(dirs.CoreLog(), []byte(coreLog.String()), 0o600))
 	require.NoError(t, os.WriteFile(dirs.PluginLog("files"), []byte("plugin says hi\n"), 0o600))
+	require.NoError(t, os.WriteFile(dirs.AppPreviousLog(), []byte("previous run ended without a clean quit\n"), 0o600))
+	require.NoError(t, os.WriteFile(dirs.AppLog(), []byte("this run on disk\n"), 0o600))
 	var p workspace.Workspace
 	require.NoError(t, c.Call(t.Context(), "workspace.create", map[string]any{"name": "demo", "repos": []string{t.TempDir()}}, &p))
 	var s session.Session
@@ -72,7 +74,7 @@ func TestDiagnosticsBundle(t *testing.T) {
 		names = append(names, f.Name)
 		assert.Equal(t, int64(len(files[f.Name])), f.Bytes, f.Name)
 	}
-	assert.ElementsMatch(t, []string{"info.json", "logs/core.log", "logs/plugins/files.log", "plugins.json", "workspaces.json", "sessions.json", "settings.json", "logs/app.log", "README.txt"}, names)
+	assert.ElementsMatch(t, []string{"info.json", "logs/core.log", "logs/plugins/files.log", "plugins.json", "workspaces.json", "sessions.json", "settings.json", "logs/app.log", "logs/app-previous.log", "README.txt"}, names)
 
 	tail := files["logs/core.log"]
 	assert.LessOrEqual(t, len(tail), diagnostics.LogTailMax)
@@ -82,6 +84,8 @@ func TestDiagnosticsBundle(t *testing.T) {
 	assert.Contains(t, files["plugins.json"], `"lastError": "boom"`)
 	assert.Contains(t, files["workspaces.json"], p.ID)
 	assert.Equal(t, `{"a":1}`, files["settings.json"])
+	assert.Equal(t, "transcript appear", files["logs/app.log"])
+	assert.Equal(t, "previous run ended without a clean quit\n", files["logs/app-previous.log"])
 	assert.Contains(t, files["README.txt"], "logs/core.log")
 
 	var info map[string]any
@@ -103,6 +107,7 @@ func TestDiagnosticsBundle(t *testing.T) {
 	var again diagnostics.Result
 	require.NoError(t, c.Call(t.Context(), "diagnostics.collect", map[string]any{}, &again))
 	assert.NotEqual(t, res.Path, again.Path)
+	assert.Equal(t, "this run on disk\n", readZip(t, again.Path)["logs/app.log"])
 
 	err = c.Call(t.Context(), "diagnostics.collect", map[string]any{"extra": map[string][]byte{"env.txt": []byte("x")}}, &res)
 	var remote *rpc.RemoteError

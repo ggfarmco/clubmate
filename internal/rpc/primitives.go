@@ -60,7 +60,7 @@ var primitives = browserPrimitives(map[string]primitive{
 		params: withWorkspace,
 	},
 	"report.send": {
-		cmd: coreCommand("report.send", "Send Problem Report", "Send a problem report about Clubmate itself to its developers. The app opens a sheet with the text, your summary, diagnostics, the session's last 3 turns and the files, where the user edits, unchecks and sends it or cancels; returns {sent, id}, or {sent: false, reason} with reason cancelled or timed out (after 10 minutes). Fails with \"no app to show the report\" when no app can show it.", &schema.Object{
+		cmd: coreCommand("report.send", "Send Problem Report", "Send a problem report about Clubmate itself to its developers. The app opens a sheet with the text, your summary, diagnostics (with recent macOS crash reports and the app log of its previous run, so you need not look for them), the session's last 3 turns and the files, where the user edits, unchecks and sends it or cancels; returns {sent, id}, or {sent: false, reason} with reason cancelled or timed out (after 10 minutes). Fails with \"no app to show the report\" when no app can show it.", &schema.Object{
 			Properties: map[string]schema.Prop{
 				"text":      {Type: "string", Description: "The user's own words about the problem, up to 20 KiB."},
 				"summary":   {Type: "string", Description: "Your account: what was done, what was seen, the error; up to 20 KiB."},

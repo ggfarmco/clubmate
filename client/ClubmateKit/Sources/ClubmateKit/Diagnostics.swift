@@ -31,7 +31,7 @@ public enum Diagnostics {
     }
 
     public static func expectedFiles(screenshot: Bool) -> [String] {
-        ["info.json", "logs/core.log", "logs/plugins/<plugin>.log", appLogName, "plugins.json", "workspaces.json", "sessions.json", "ui/<workspace>.json", settingsName]
+        ["info.json", "logs/core.log", "logs/plugins/<plugin>.log", appLogName, "logs/app-previous.log", "crashes/<macOS crash report>", "plugins.json", "workspaces.json", "sessions.json", "ui/<workspace>.json", settingsName]
             + (screenshot ? [windowName] : [])
             + ["README.txt"]
     }

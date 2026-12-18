@@ -3,7 +3,7 @@ import OSLog
 
 import ClubmateKit
 
-private let latencyLog = Logger(subsystem: Diagnostics.logSubsystem, category: "latency")
+private let latencyLog = AppLogger("latency")
 
 @MainActor
 enum InputLatency {
@@ -48,6 +48,6 @@ enum InputLatency {
         guard sample.worst > InteractionTrace.budget else { return }
         let marks = sample.marks.map { "\($0.name)@\($0.at)" }.joined(separator: " ")
         let stalls = sample.stalls.map { "\($0.ms)@\($0.at)" }.joined(separator: " ")
-        latencyLog.notice("slow \(sample.input, privacy: .public): commit \(sample.commit ?? 0) ms, stalls [\(stalls, privacy: .public)], marks [\(marks, privacy: .public)]")
+        latencyLog.notice("slow \(sample.input): commit \(sample.commit ?? 0) ms, stalls [\(stalls)], marks [\(marks)]")
     }
 }

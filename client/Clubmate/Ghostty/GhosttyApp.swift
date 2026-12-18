@@ -6,7 +6,7 @@ import GhosttyKit
 
 import ClubmateKit
 
-let ghosttyLog = Logger(subsystem: Diagnostics.logSubsystem, category: "ghostty")
+let ghosttyLog = AppLogger("ghostty")
 
 @MainActor
 @Observable
@@ -155,7 +155,7 @@ final class GhosttyApp {
     }
 
     private func fail(_ message: String) {
-        ghosttyLog.error("\(message, privacy: .public)")
+        ghosttyLog.error(message)
         failure = message
     }
 
@@ -171,7 +171,7 @@ final class GhosttyApp {
         ghostty_config_finalize(config)
         for index in 0..<ghostty_config_diagnostics_count(config) {
             if let message = ghostty_config_get_diagnostic(config, index).message {
-                ghosttyLog.warning("config: \(String(cString: message), privacy: .public)")
+                ghosttyLog.warning("config: \(String(cString: message))")
             }
         }
         return config

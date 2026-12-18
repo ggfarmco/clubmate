@@ -161,7 +161,7 @@ final class TerminalSurfaceView: NSView {
             return ghostty_surface_new(app, &config)
         }
         guard let surface else {
-            ghosttyLog.notice("ghostty_surface_new failed for \(self.sessionID, privacy: .public); retrying on resize or wake")
+            ghosttyLog.notice("ghostty_surface_new failed for \(self.sessionID); retrying on resize or wake")
             return releaseCStrings()
         }
         ghostty_surface_set_color_scheme(surface, GhosttyApp.shared.colorScheme)

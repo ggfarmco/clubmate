@@ -260,6 +260,10 @@ func describe(name string) string {
 		return "tail of the core log"
 	case name == AppLogName:
 		return "recent app log"
+	case name == AppPreviousLogName:
+		return "app log of the previous app run, with how it ended"
+	case strings.HasPrefix(name, CrashPrefix):
+		return "macOS crash, hang or resource report that names Clubmate, from the last 24 hours"
 	case strings.HasPrefix(name, "logs/plugins/"):
 		return "tail of a plugin log"
 	case name == "plugins.json":
