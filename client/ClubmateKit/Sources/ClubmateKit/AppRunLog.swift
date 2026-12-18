@@ -16,6 +16,15 @@ public final class AppRunLog: @unchecked Sendable {
         public var heartbeat: Date
         public var alive: Date?
         public var voice: Bool
+
+        public init(pid: Int32, version: String, started: Date, heartbeat: Date, alive: Date?, voice: Bool) {
+            self.pid = pid
+            self.version = version
+            self.started = started
+            self.heartbeat = heartbeat
+            self.alive = alive
+            self.voice = voice
+        }
     }
 
     private let dir: URL
@@ -40,14 +49,15 @@ public final class AppRunLog: @unchecked Sendable {
     var markerURL: URL { dir.appending(path: Self.markerName) }
 
     @discardableResult
-    public func start(pid: Int32, version: String, now: Date = Date()) -> String? {
+    public func start(pid: Int32, version: String, now: Date = Date()) -> Marker? {
         queue.sync {
             let files = FileManager.default
             try? files.createDirectory(at: dir, withIntermediateDirectories: true)
-            var unclean: String?
+            var crashed: Marker?
             if let data = try? Data(contentsOf: markerURL), let old = try? JSONDecoder.iso.decode(Marker.self, from: data), old.pid != pid, !alive(old.pid) {
-                unclean = Self.uncleanLine(old)
+                crashed = old
             }
+            let unclean = crashed.map(Self.uncleanLine)
             if files.fileExists(atPath: logURL.path(percentEncoded: false)) {
                 try? files.removeItem(at: previousURL)
                 try? files.moveItem(at: logURL, to: previousURL)
@@ -73,7 +83,7 @@ public final class AppRunLog: @unchecked Sendable {
             ticker.resume()
             self.ticker = ticker
             if let unclean { append("run", unclean, now) }
-            return unclean
+            return crashed
         }
     }
 
@@ -137,7 +147,7 @@ public final class AppRunLog: @unchecked Sendable {
         try? data.write(to: markerURL, options: .atomic)
     }
 
-    static func uncleanLine(_ old: Marker) -> String {
+    public static func uncleanLine(_ old: Marker) -> String {
         let alive = old.alive.map { "last background heartbeat \(stamp($0)), " } ?? ""
         return "previous run (pid \(old.pid), \(old.version), started \(stamp(old.started))) ended without a clean quit; last main-thread heartbeat \(stamp(old.heartbeat)), \(alive)voice capture \(old.voice ? "on" : "off")"
     }

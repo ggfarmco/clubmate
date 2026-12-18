@@ -12,6 +12,13 @@ Args: `text` (the user's words, required), `summary` (the agent's account), `ses
 
 Result: `{sent: true, id}`, or `{sent: false, reason: "cancelled" | "timed out"}`. The sheet waits 10 minutes. When the calling agent's call goes away first (a cancelled tool call, the MCP server exiting), the core sends `ui.report.cancelled {id}` and the app closes the sheet with a banner that the agent stopped waiting (one still waiting its turn just leaves the queue); nothing is sent. No app, or no window to show it on → `no app to show the report`. No rule, AFK mode or orchestrator skips the sheet.
 
+## After an unclean end of the app
+
+- The app keeps `<state>/app-run.json` while it runs and removes it when it quits cleanly (⌘Q, the Quit menu, an update, logout). When the next launch finds it and its pid is gone (a crash, a force quit, a SIGTERM or a kill), the workspace windows show a quiet bar at the bottom: "Clubmate quit unexpectedly last time, after 13:10, with voice capture on." (the last main-thread heartbeat; the date too when it was not today; the voice part only when capture was on), with **Send report…** and **Dismiss**. It shows once per launch and goes when either is clicked; no key, no sound, no notification, nothing goes to the phone.
+- **Send report…** calls `report.send` for the window's workspace with that sentence as the text, so the usual sheet opens with every file, including `logs/app-previous.log` and the `crashes/` reports; the user edits, unchecks, sends or cancels. An error (no relay, core gone) shows in the window's banner.
+- A test-mode app (`CLUBMATE_TEST_MODE=1`) shows the bar only when launched with `--show-crash-notice`, since test instances are killed all the time.
+- The core logs `app connected pid=N` when a client registers `workspace.show` (the Mac app) and `app disconnected pid=N connectedFor=…` when that connection ends, so `logs/core.log` dates the app's end; the CLI and plugins are not logged.
+
 ## From the phone: `report.submit`
 
 The Companion's Report a Problem screen sends a report through the Mac it is about, by the phone's outbox (RPC `report`, see [Remote § Wire contract](remote.md#wire-contract-v1)). The `remote` plugin hands it to the core method `report.submit`, which refuses every other caller ("report.submit is only for the remote plugin"). There is no sheet on the Mac: the user checked the files on the phone.
