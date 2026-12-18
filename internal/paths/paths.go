@@ -202,6 +202,14 @@ func (d Dirs) CoreLog() string {
 	return filepath.Join(d.State, "core.log")
 }
 
+func (d Dirs) AppLog() string {
+	return filepath.Join(d.State, "app.log")
+}
+
+func (d Dirs) AppPreviousLog() string {
+	return filepath.Join(d.State, "app.previous.log")
+}
+
 func (d Dirs) DiagnosticsDir() string {
 	return filepath.Join(d.State, "diagnostics")
 }

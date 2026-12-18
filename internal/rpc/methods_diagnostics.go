@@ -79,6 +79,13 @@ func (s *Server) collectDiagnostics(ctx context.Context, p diagnosticsParams) (d
 	if err != nil {
 		return diagnostics.Result{}, err
 	}
+	if _, ok := p.Extra[diagnostics.AppLogName]; !ok {
+		current, err := diagnostics.AppLogs(*s.dirs, true)
+		if err != nil {
+			return diagnostics.Result{}, err
+		}
+		entries = append(entries, slices.DeleteFunc(current, func(e diagnostics.Entry) bool { return e.Name != diagnostics.AppLogName })...)
+	}
 	for _, name := range diagnosticsExtras {
 		if data, ok := p.Extra[name]; ok {
 			entries = append(entries, diagnostics.Entry{Name: name, Data: data})
@@ -92,6 +99,7 @@ func (s *Server) diagnosticsEntries(ctx context.Context, p diagnosticsParams, no
 	if err != nil {
 		return nil, err
 	}
+	entries = append(entries, diagnostics.CrashReports(s.crashDirs, now)...)
 	add := func(name string, v any) error {
 		e, err := jsonEntry(name, v)
 		if err != nil {
@@ -140,6 +148,11 @@ func (s *Server) macLogEntries(appVersion string, now time.Time) ([]diagnostics.
 	if err != nil {
 		return nil, err
 	}
+	app, err := diagnostics.AppLogs(*s.dirs, false)
+	if err != nil {
+		return nil, err
+	}
+	logs = append(logs, app...)
 	var plugins any = []struct{}{}
 	if fn := s.pluginList.Load(); fn != nil {
 		plugins = (*fn)()

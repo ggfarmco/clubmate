@@ -40,6 +40,7 @@ type Server struct {
 	bus               *bus.Bus
 	kv                *kv.Store
 	dirs              *paths.Dirs
+	crashDirs         []string
 	started           time.Time
 	methods           map[string]handlerFunc
 	pluginList        atomic.Pointer[func() any]
@@ -94,6 +95,10 @@ func WithKV(store *kv.Store) ServerOption {
 
 func WithDirs(d paths.Dirs) ServerOption {
 	return func(s *Server) { s.dirs = &d }
+}
+
+func WithCrashDirs(dirs []string) ServerOption {
+	return func(s *Server) { s.crashDirs = dirs }
 }
 
 func WithTestAppRoot(dir string) ServerOption {

@@ -19,6 +19,7 @@ import (
 	"clubmate/internal/buildinfo"
 	"clubmate/internal/bus"
 	"clubmate/internal/core"
+	"clubmate/internal/diagnostics"
 	"clubmate/internal/kv"
 	"clubmate/internal/paths"
 	"clubmate/internal/plugin"
@@ -142,7 +143,11 @@ func run(logger *slog.Logger) error {
 	tracker := proc.NewTracker(proc.ReadEnv, os.Getpid())
 	svc := core.NewService(store, session.NewManager(dirs, hostBin, session.WithPathDir(filepath.Dir(exe))), tracker, proc.Snapshot,
 		core.WithBus(eventBus), core.WithLogger(logger), core.WithExcludePIDs(func() []int { return sup.PIDs() }), core.WithSnapshotTTL(snapshotTTL), core.WithProcessList(proc.List))
-	srv := rpc.NewServer(svc, eventBus, rpc.WithKV(pluginKV), rpc.WithLogger(logger), rpc.WithDirs(dirs))
+	var crashDirs []string
+	if home, err := os.UserHomeDir(); err == nil {
+		crashDirs = diagnostics.CrashDirs(home)
+	}
+	srv := rpc.NewServer(svc, eventBus, rpc.WithKV(pluginKV), rpc.WithLogger(logger), rpc.WithDirs(dirs), rpc.WithCrashDirs(crashDirs))
 	if err := srv.MigrateUIState(context.Background()); err != nil {
 		logger.Error("migrate ui state", "err", err)
 	}

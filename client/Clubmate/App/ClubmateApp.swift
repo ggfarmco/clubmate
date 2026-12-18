@@ -42,11 +42,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if TestMode.current, UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)["AppleInterfaceStyle"] as? String == "Dark" {
             NSApp.appearance = NSAppearance(named: .darkAqua)
         }
+        AppRun.start()
         if TestMode.current { TestHarness.shared.start() }
         InputLatency.start()
         WindowFrameCleanup.start()
         closeKey.start()
         MenuExtraKeys.install()
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        AppRun.end()
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {

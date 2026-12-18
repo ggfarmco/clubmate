@@ -135,7 +135,7 @@ func (in *instance) keepLogs() {
 		in.t.Logf("keep logs: %v", err)
 		return
 	}
-	for _, pattern := range []string{"app.log", "state/core.log*", "state/plugins/*.log*", "state/sessions/*.log*"} {
+	for _, pattern := range []string{"app.log", "state/app*.log", "state/core.log*", "state/plugins/*.log*", "state/sessions/*.log*"} {
 		logs, _ := filepath.Glob(filepath.Join(in.dir, pattern))
 		for _, log := range logs {
 			rel, err := filepath.Rel(in.dir, log)

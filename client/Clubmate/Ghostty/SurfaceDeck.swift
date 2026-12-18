@@ -82,7 +82,7 @@ final class SurfaceDeck {
             }
             return
         }
-        ghosttyLog.notice("remounting terminal \(sessionID, privacy: .public): attach ended while the session lives")
+        ghosttyLog.notice("remounting terminal \(sessionID): attach ended while the session lives")
         let hadFocus = views[sessionID].map { $0.window?.firstResponder === $0 } ?? false
         unmount(sessionID)
         mount(sessionID)
@@ -99,7 +99,7 @@ final class SurfaceDeck {
     func closeAll() {
         closed = true
         guard !views.isEmpty else { return }
-        ghosttyLog.notice("freeing \(self.views.count, privacy: .public) surfaces")
+        ghosttyLog.notice("freeing \(self.views.count) surfaces")
         views.keys.forEach(surfaceClosed)
     }
 
