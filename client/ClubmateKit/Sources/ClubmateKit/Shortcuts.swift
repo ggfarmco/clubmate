@@ -98,7 +98,7 @@ public enum AppShortcuts {
             fontIncrease, fontDecrease, fontReset, dockSlot, scratch, terminal, secondTerminal, paneLeft, paneRight, keys, nextWorkspace, previousWorkspace, nextSession, previousSession, jumpSession, lastSession, nextNeeds, previousNeeds, openItems, workspaceSwitcher, notifications, keepAwake, retry, showLog,
             Shortcut("voice.talk", ["opt+space"], "Voice: hold to talk, release to send", when: "While voice is on"),
             Shortcut("voice.conversation", ["opt+shift+space"], "Voice mode: turn on for the agent session in view, or off", when: "While voice is on"),
-            Shortcut("voice.conversation-mute", ["opt+shift+m"], "Voice mode: mute or unmute the microphone", when: "Voice mode on this Mac"),
+            Shortcut("voice.conversation-mute", ["cmd+d", "opt+shift+m"], "Voice mode: mute or unmute the microphone", when: "Voice mode on this Mac"),
             Shortcut("voice.conversation-skip", ["esc"], "Voice mode: stop the speech, or drop the phrase", when: "Voice mode, Speaking or Listening"),
             Shortcut("voice.confirm", ["return", "esc"], "Voice confirmation: yes, no", when: "Voice panel"),
             Shortcut("voice.cancel", ["esc"], "Cancel the utterance before it is sent", when: "Voice panel, Sending"),
@@ -171,7 +171,6 @@ public enum AppShortcuts {
             Shortcut("transcript.keys", ["?"], "Show the keys of the focused pane", when: "Agents, transcript focused"),
             Shortcut("transcript.type", ["i", "a"], "Go to the prompt, the draft kept", when: "Agents, transcript focused"),
             Shortcut("transcript.page", ["space", "shift+space"], "Page down, up", when: "Agents, transcript focused"),
-            Shortcut("transcript.full-diff", ["cmd+d"], "Full diff of the focused edit, else of the newest edit, in nvim"),
             Shortcut("transcript.aside", ["cmd+\\"], "Ask aside about the selection, else the focused answer, else the last answer", when: "Agents"),
         ]),
         ShortcutGroup(id: "tasks", title: "Multi-repo tasks", shortcuts: [

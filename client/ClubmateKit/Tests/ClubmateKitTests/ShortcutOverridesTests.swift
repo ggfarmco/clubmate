@@ -10,7 +10,7 @@ final class ShortcutOverridesTests: XCTestCase {
     private let pause = ShortcutEntry(id: "plugin:cron:p", action: "Pause", defaults: ["p"], place: "cron", scope: .context("cron"))
     private let edit = ShortcutEntry(id: "plugin:cron:e", action: "Edit", defaults: ["e"], place: "cron", scope: .context("cron"))
     private let gate = ShortcutEntry(id: "plugin:agents:e", action: "Edit the gate", defaults: ["e"], place: "agents", scope: .context("agents"))
-    private let fullDiff = ShortcutEntry(id: "transcript.full-diff", action: "Full diff", defaults: ["cmd+d"], place: "agent transcript", scope: .context("transcript"), lock: .standard)
+    private let mute = ShortcutEntry(id: "voice.conversation-mute", action: "Voice mode: mute or unmute the microphone", defaults: ["cmd+d"], place: "voice mode on this Mac", scope: .context("voice"), lock: .standard)
 
     private func store() throws -> (ShortcutOverrides, UserDefaults) {
         let name = "ShortcutOverridesTests-\(UUID().uuidString)"
@@ -25,10 +25,10 @@ final class ShortcutOverridesTests: XCTestCase {
             ("cmd+q", palette, "⌘Q quits Clubmate (macOS). Press another key."),
             ("down", pause, "↓ moves the selection in every pane. Press another key."),
             ("shift+x", palette, "A key that works everywhere needs ⌘ or ⌃. Press another key."),
-            ("cmd+d", palette, "⌘D is Full diff (agent transcript), a fixed key. Press another key."),
+            ("cmd+d", palette, "⌘D is Voice mode: mute or unmute the microphone (voice mode on this Mac), a fixed key. Press another key."),
         ]
         for (key, entry, message) in cases {
-            XCTAssertEqual(overrides.check(key, at: 0, for: entry, in: [entry, fullDiff]), .refused(message), key)
+            XCTAssertEqual(overrides.check(key, at: 0, for: entry, in: [entry, mute]), .refused(message), key)
         }
         XCTAssertEqual(overrides.check("f5", at: 0, for: palette, in: [palette]), .ok)
         XCTAssertEqual(overrides.check("x", at: 0, for: pause, in: [pause]), .ok)
