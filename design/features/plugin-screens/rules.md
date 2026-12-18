@@ -14,7 +14,7 @@ Canvas "Clubmate · No tabs" ((private link), page `final`, version 1796899038-7
 | `../workspace-container/rules.md` | All of the main area: tabs, parts, splits, zoom, moves, views, the scratch pad, suggestions, its keys | § nvim sidebar; one nvim per worktree (decision 20); the activity states that a plugin sends |
 | `../tab-model/rules.md` | All, except the next column | ⌥⌘⌫ ends the thing, with its sheets (Quit nvim: Save All and Quit · Discard · Cancel) |
 | `../compact-tab-header/rules.md` | The tab bar, the capsule, tiles, the tab and part menus, split, zoom and close in a tag, decision 11 | The name tag: its place, look, sizes and times; the narrow order of an open tag without the split items; the plugin decides the ring's warning (decision 4) |
-| `../tab-keys/rules.md` | § Keys, the drawer that a plugin pick opens while the sidebar is hidden, the digits on tabs | Hidden is one flag per window; digits on the dock slots, now with ⌘ held; digits on session rows with ⌃ held |
+| `../tab-keys/rules.md` | § Keys, the drawer that a plugin pick opens while the sidebar is hidden, the digits on tabs, one hidden flag per window (decision 24) | Digits on the dock slots, now with ⌘ held; digits on session rows with ⌃ held |
 | `../chat-panel/rules.md`, for Neovim only | The header bar H1 (a name tag now), the list of all open sessions of the workspace (only this worktree's now), the stack below 1100 pt | The composer, its context chips, N, the stored pick per worktree; all rules for Wiki and the iPad |
 
 ## The user's words
@@ -125,7 +125,7 @@ After `:qa` or Quit nvim the row is under Not started and the main area shows "n
 
 - **No top row.** The traffic lights hide with the sidebar. They show with the show-sidebar button in a glass tag while the pointer is in the top-left 120 × 48 pt, each on the pixel it has in the sidebar header (`design/features/sidebar-button/rules.md`, 10 Dec 2026).
 - **Status line, left:** "N need you", then the name of what is on screen: the session on Agents, the worktree on Neovim. The window drags by the status line, as today.
-- **A plugin key keeps the sidebar hidden** and opens no drawer.
+- **Hidden is per plugin** (the user, 18 Dec 2026): ⌃⌘S hides or shows the sidebar of the plugin in front only, and each screen comes back with its sidebar as it was left there. A plugin key opens no drawer: the picked plugin shows its sidebar as it was left.
 - **Chat column:** beside the nvim while the nvim keeps 600 pt: from a 1280 pt window with the sidebar shown, from 1016 pt with it hidden. Narrower, ⌘B slides it over the nvim from the right, and the nvim keeps its size.
 - **Under 1000 pt** the sidebar is a drawer (⌃⌘S). ⌃⌘S, ⎋ in its tree or a row pick closes it. A dock click in it switches the screen and leaves the drawer open with the new tree.
 - ⎋ hides nothing else.
@@ -191,3 +191,4 @@ The user approved the scheme and the build on 10 Dec 2026 (ask-2).
 | 21 | VS Code and lazygit | Later, as its own task: the worktrees at the left, a dock slot and a ⌘ number when turned on. In this build ⌘K opens them, as today: their page in the main area at the worktree of the nvim on the Neovim screen, else home; the sidebar keeps the tree it had | In this build (the designer's pick) | orchestrator; told to the user in ask-2 |
 | 22 | First visit of a screen; ⌥⌘T after ⌘3; a dock click in the drawer | As above | | designer |
 | 23 | N and ⌘N on Neovim | N in the column's list stays in the column; ⌘N goes to Agents | ⌘N into the column | N: as today; ⌘N: the user, 10 Dec, ask-2 |
+| 24 | The sidebar's hidden state | One per plugin, stored | One per window (tab-keys, 7 Dec, made for tabs) | the user, 18 Dec: «на агентах видеть, в nvim скрыть» |

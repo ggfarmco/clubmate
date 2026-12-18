@@ -89,9 +89,8 @@ func TestMoreRowsCarryTheirDockKey(t *testing.T) {
 	in.key("ctrl+cmd+s")
 	shown := in.snapshot().main().screen()
 	assert.Equal(t, []string{"menu " + rows[0].Title}, in.key(fmt.Sprintf("cmd+%d", slots+1)))
-	in.eventually("the More plugin's screen is in front and the sidebar stays hidden", func() bool {
-		w := in.snapshot().main()
-		return w.screen() != shown && !w.has("sidebar.header")
+	in.eventually("the More plugin's screen is in front", func() bool {
+		return in.snapshot().main().screen() != shown
 	})
 }
 
@@ -135,5 +134,27 @@ func TestNeedYouOnlyWhenSidebarHidden(t *testing.T) {
 	in.key("j", "k", "return")
 	in.eventually("j k and ↩ show that session", func() bool {
 		return in.snapshot().main().hasPrefix(first + "/")
+	})
+}
+
+func TestSidebarHiddenPerPlugin(t *testing.T) {
+	in := start(t, "macui-chrome-sidebar-per-plugin", "")
+	in.focusPlugin("agents", "agents.sidebar")
+	in.key("ctrl+cmd+s")
+	in.eventually("the Agents sidebar hides", func() bool { return !in.snapshot().main().has("sidebar.header") })
+
+	in.cm("command", "run", "ui.focus", "section=editor-nvim", "slot=editor-nvim.main")
+	nvim := ""
+	in.eventually("the Neovim screen keeps its own sidebar shown", func() bool {
+		w := in.snapshot().main()
+		h := w.node("sidebar.header")
+		nvim = w.screen()
+		return h != nil && h.Label != "Agents"
+	})
+
+	in.cm("command", "run", "ui.focus", "section=agents", "slot=agents.main")
+	in.eventually("back on Agents its sidebar is still hidden", func() bool {
+		w := in.snapshot().main()
+		return w.screen() != nvim && !w.has("sidebar.header")
 	})
 }
