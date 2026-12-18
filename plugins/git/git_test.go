@@ -528,6 +528,7 @@ func hookRepo(t *testing.T, files map[string]string) string {
 	repo := committedRepo(t)
 	require.NoError(t, os.MkdirAll(filepath.Join(repo, ".clubmate"), 0o755))
 	for name, content := range files {
+		require.NoError(t, os.MkdirAll(filepath.Dir(filepath.Join(repo, ".clubmate", name)), 0o755))
 		write(t, filepath.Join(repo, ".clubmate", name), content)
 	}
 	git(t, repo, "add", ".")

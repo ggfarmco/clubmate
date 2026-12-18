@@ -11,6 +11,7 @@ import (
 	"clubmate/internal/bus"
 	"clubmate/internal/session"
 	"clubmate/internal/testutil"
+	"clubmate/pkg/contract"
 )
 
 func TestKilledSessionCanBeRemovedImmediately(t *testing.T) {
@@ -56,4 +57,17 @@ func TestFastExitAfterBaselinePublishesOnce(t *testing.T) {
 	exited := testutil.WaitEvents(t, b, "session.exited", func(e []bus.Event) bool { return len(e) > 0 })
 	require.Len(t, exited, 1)
 	assert.JSONEq(t, `{"id":"`+s.ID+`","workspace":"`+p.ID+`","owner":"","state":"exited","exitCode":2}`, string(exited[0].Payload))
+}
+
+func TestAddRepoPublishesFolderAdded(t *testing.T) {
+	svc, b := testutil.NewServiceWithBus(t)
+	p, err := svc.CreateWorkspace(t.Context(), "demo", nil)
+	require.NoError(t, err)
+	repo := t.TempDir()
+	_, err = svc.AddRepo(t.Context(), p.ID, repo, contract.FolderMeta{AddedBy: "agt_1"})
+	require.NoError(t, err)
+	added := testutil.WaitEvents(t, b, contract.TopicFolderAdded, func(e []bus.Event) bool { return len(e) > 0 })
+	require.Len(t, added, 1)
+	assert.Equal(t, "core", added[0].Source)
+	assert.JSONEq(t, `{"workspace":"`+p.ID+`","path":"`+repo+`","addedBy":"agt_1"}`, string(added[0].Payload))
 }

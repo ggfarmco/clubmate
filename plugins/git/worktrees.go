@@ -175,7 +175,7 @@ func movedIn(ctx context.Context, h *pluginsdk.Host, workspaceID, dir string) (m
 	return out, nil
 }
 
-func prepareNew(ctx context.Context, a *app, h *pluginsdk.Host, workspaceID string, args worktreeArgs) (opFunc, error) {
+func prepareNew(ctx context.Context, a *app, h *pluginsdk.Host, workspaceID string, args worktreeArgs, by hookCaller) (opFunc, error) {
 	f, err := gitFolder(ctx, h, workspaceID, args.Repo)
 	if err != nil {
 		return nil, err
@@ -244,6 +244,8 @@ func prepareNew(ctx context.Context, a *app, h *pluginsdk.Host, workspaceID stri
 		if err := copyIncluded(source, dir); err != nil {
 			notes = append(notes, err.Error())
 		}
+		ev := by.event(eventCreated, workspaceID, f.Repo, dir, args.Branch)
+		k.env = ev.env()
 		skipped, err := k.run(ctx, dir, setupScript)
 		if err != nil {
 			return "", removeFailed(ctx, cur.Path, dir, err)
@@ -251,6 +253,14 @@ func prepareNew(ctx context.Context, a *app, h *pluginsdk.Host, workspaceID stri
 		if skipped != "" {
 			notes = append(notes, skipped)
 		}
+		skipped, err = k.runEvent(ctx, dir, dir, ev, treeLocalLimit)
+		if err != nil {
+			return "", removeFailed(ctx, cur.Path, dir, err)
+		}
+		if skipped != "" {
+			notes = append(notes, skipped)
+		}
+		publish(ctx, h, topicCreated, treeEvent{Workspace: workspaceID, Repo: f.Repo, Worktree: dir, Branch: args.Branch})
 		report.notice = strings.Join(notes, "\n")
 		g, err := gitFolder(ctx, h, workspaceID, f.Repo)
 		if err != nil {
@@ -300,7 +310,7 @@ func removePrompt(ctx context.Context, h *pluginsdk.Host, workspaceID string, ar
 	return out, nil
 }
 
-func prepareRemove(ctx context.Context, h *pluginsdk.Host, workspaceID string, args worktreeArgs) (opFunc, error) {
+func prepareRemove(ctx context.Context, h *pluginsdk.Host, workspaceID string, args worktreeArgs, by hookCaller) (opFunc, error) {
 	f, t, err := removable(ctx, h, workspaceID, args)
 	if err != nil {
 		return nil, err
@@ -338,11 +348,21 @@ func prepareRemove(ctx context.Context, h *pluginsdk.Host, workspaceID string, a
 		if err := args.keeps(ctx, f, t); err != nil {
 			return "", err
 		}
+		publish(ctx, h, topicTeardown, treeEvent{Workspace: workspaceID, Repo: f.Repo, Worktree: t.Path, Branch: t.Branch})
+		ev := by.event(eventRemoving, workspaceID, f.Repo, t.Path, t.Branch)
+		k.env = ev.env()
+		var notes []string
 		if skipped, err := k.run(ctx, t.Path, teardownScript); err != nil {
-			report.notice = err.Error()
+			notes = append(notes, err.Error())
 		} else if skipped != "" {
-			report.notice = skipped
+			notes = append(notes, skipped)
 		}
+		if skipped, err := k.runEvent(ctx, t.Path, t.Path, ev, treeLocalLimit); err != nil {
+			notes = append(notes, err.Error())
+		} else if skipped != "" {
+			notes = append(notes, skipped)
+		}
+		report.notice = strings.Join(notes, "\n")
 		remove := []string{"worktree", "remove", t.Path}
 		if args.seesCost() {
 			remove = append(remove, "--force")

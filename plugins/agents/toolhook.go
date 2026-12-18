@@ -18,6 +18,7 @@ import (
 	"unicode/utf8"
 
 	"clubmate/internal/proc"
+	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/agents/acp"
 	"clubmate/plugins/agents/agent"
 	"clubmate/plugins/internal/agentsapi"
@@ -222,25 +223,30 @@ func (a *app) writeToolHooksLocked(gates []gateConfig, known bool) error {
 }
 
 func writeToolHook(dir, bin string, rules []toolgate.Rule, slot *hookCommand) error {
+	groups := toolHookGroups(bin, dir, slot)
 	for _, sub := range []string{toolHookMarks, toolHookFindings, toolHookTold} {
 		if err := os.MkdirAll(filepath.Join(dir, sub), 0o700); err != nil {
 			return err
 		}
 	}
+	return errors.Join(
+		writeJSON(filepath.Join(dir, toolHookManifest), hookManifest{Name: toolHookPlugin, Version: "1"}),
+		writeJSON(filepath.Join(dir, toolHookHooks), hooksFile{Hooks: groups}),
+		writeJSON(filepath.Join(dir, toolHookRules), rules),
+	)
+}
+
+func toolHookGroups(bin, dir string, slot *hookCommand) map[string][]hookMatcher {
 	hook := hookCommand{Type: "command", Command: toolHookCommand(bin, dir), Timeout: toolHookTimeout, OnFailure: toolHookFailure}
 	batch := hookCommand{Type: "command", Command: toolBatchCommand(bin, dir), Timeout: toolHookTimeout}
 	pre := []hookMatcher{{Matcher: toolHookMatcher, Hooks: []hookCommand{hook}}}
 	if slot != nil {
 		pre = append(pre, hookMatcher{Matcher: slotHookMatcher, Hooks: []hookCommand{*slot}})
 	}
-	return errors.Join(
-		writeJSON(filepath.Join(dir, toolHookManifest), hookManifest{Name: toolHookPlugin, Version: "1"}),
-		writeJSON(filepath.Join(dir, toolHookHooks), hooksFile{Hooks: map[string][]hookMatcher{
-			toolHookEvent: pre,
-			toolHookBatch: {{Matcher: toolHookMatcher, Hooks: []hookCommand{batch}}},
-		}}),
-		writeJSON(filepath.Join(dir, toolHookRules), rules),
-	)
+	return map[string][]hookMatcher{
+		toolHookEvent: pre,
+		toolHookBatch: {{Matcher: toolHookMatcher, Hooks: []hookCommand{batch}}},
+	}
 }
 
 func writeSlotHook(dir string, slot *hookCommand) error {
@@ -956,4 +962,37 @@ func stripControl(text string) string {
 		}
 		return -1
 	}, strings.ToValidUTF8(text, ""))
+}
+
+type builtinHook struct {
+	Event   string `json:"event"`
+	Matcher string `json:"matcher"`
+	Command string `json:"command"`
+	Timeout int    `json:"timeout"`
+	What    string `json:"what"`
+}
+
+var builtinHookWhat = map[string][]string{
+	toolHookEvent: {
+		"Asks or blocks a tool call that a Clubmate gate matches",
+		"Holds a Bash command until a resource slot is free",
+	},
+	toolHookBatch: {"Tells the agent what a gate found, and which queued landing changes its files, after a batch of tool calls"},
+}
+
+func (a *app) builtinHooksCommand(_ context.Context, cmd pluginsdk.CommandRun) (any, error) {
+	if cmd.Agent || cmd.Via != hooksPlugin {
+		return nil, fmt.Errorf("%w: %s", errUnknownCmd, cmd.ID)
+	}
+	dir := toolHookPath(a.toolHooksRoot(), "<project>")
+	groups := toolHookGroups(toolHookBinary(), dir, a.slotHookEntry())
+	out := []builtinHook{}
+	for _, event := range []string{toolHookEvent, toolHookBatch} {
+		for i, g := range groups[event] {
+			for _, h := range g.Hooks {
+				out = append(out, builtinHook{Event: event, Matcher: g.Matcher, Command: h.Command, Timeout: h.Timeout, What: builtinHookWhat[event][i]})
+			}
+		}
+	}
+	return out, nil
 }

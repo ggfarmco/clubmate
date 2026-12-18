@@ -2628,7 +2628,7 @@ func TestCronStartedSessionCarriesFlagsAndOrigin(t *testing.T) {
 	assert.True(t, started.AFK)
 	assert.Contains(t, string(f.calls(t, "session/prompt")[0].Params), "[Clubmate AFK mode]")
 	turns := f.waitTurns(t, started.ID, func(turns []agentsapi.Turn) bool { return len(turns) > 0 })
-	assert.Equal(t, agentsapi.Turn{Workspace: workspace, Session: started.ID, Turn: 1, Status: "done", Finished: true, CronJob: job.ID}, turns[0])
+	assert.Equal(t, agentsapi.Turn{Workspace: workspace, Session: started.ID, Worktree: started.Worktree, Turn: 1, Status: "done", Finished: true, CronJob: job.ID}, turns[0])
 }
 
 func serviceDocked(t *testing.T, tree sdui.Node) bool {

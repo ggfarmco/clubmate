@@ -196,6 +196,7 @@ func (s *Service) AddRepo(ctx context.Context, id, path string, meta contract.Fo
 		return workspace.Workspace{}, err
 	}
 	s.publishWorkspace(ctx, contract.TopicWorkspaceUpdated, p)
+	s.publish(ctx, contract.TopicFolderAdded, contract.FolderAdded{Workspace: id, Path: path, AddedBy: meta.AddedBy})
 	return p, nil
 }
 

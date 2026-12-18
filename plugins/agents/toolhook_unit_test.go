@@ -12,6 +12,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"clubmate/pkg/pluginsdk"
 )
 
 func TestToolHookDirSkipsGateNodesAndNightsAndFailsClosed(t *testing.T) {
@@ -195,4 +197,28 @@ func TestStopRootDropsTheCachedPrimaryOfTheRemovedWorktreeOnly(t *testing.T) {
 	assert.False(t, cached)
 	_, cached = a.hookPrimaries.Load(kept)
 	assert.True(t, cached)
+}
+
+func TestBuiltinHooksListsGatesHook(t *testing.T) {
+	t.Parallel()
+	a := &app{stateDir: t.TempDir()}
+
+	got, err := a.builtinHooksCommand(t.Context(), pluginsdk.CommandRun{ID: "agents.builtin-hooks", Via: hooksPlugin})
+	require.NoError(t, err)
+	hooks, ok := got.([]builtinHook)
+	require.True(t, ok)
+	require.NotEmpty(t, hooks)
+	assert.Equal(t, toolHookEvent, hooks[0].Event)
+	assert.Equal(t, toolHookMatcher, hooks[0].Matcher)
+	assert.Equal(t, toolHookTimeout, hooks[0].Timeout)
+	assert.Contains(t, hooks[0].Command, toolHookBin)
+	assert.NotEmpty(t, hooks[0].What)
+	last := hooks[len(hooks)-1]
+	assert.Equal(t, toolHookBatch, last.Event)
+	assert.Contains(t, last.Command, toolHookBatchArg)
+
+	for _, cmd := range []pluginsdk.CommandRun{{ID: "agents.builtin-hooks"}, {ID: "agents.builtin-hooks", Via: hooksPlugin, Agent: true}, {ID: "agents.builtin-hooks", Via: cronPlugin}} {
+		_, err := a.builtinHooksCommand(t.Context(), cmd)
+		assert.ErrorIs(t, err, errUnknownCmd)
+	}
 }

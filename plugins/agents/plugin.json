@@ -818,6 +818,13 @@
         }
       },
       {
+        "id": "agents.builtin-hooks",
+        "title": "Clubmate's own Claude Code hooks",
+        "hidden": true,
+        "description": "The hooks of the clubmate-gates inline plugin that every gated session carries: [{event, matcher, command, timeout, what}] (the tool-call gate, the slot wait and the batch note). Only the hooks plugin may call it.",
+        "args": {"properties": {}}
+      },
+      {
         "id": "agents.reminders",
         "title": "Set sessions' pending reminders",
         "hidden": true,

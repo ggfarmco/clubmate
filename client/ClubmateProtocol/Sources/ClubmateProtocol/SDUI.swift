@@ -51,6 +51,7 @@ public struct SectionInfo: Codable, Sendable, Equatable {
     public let rail: Bool
     public let sidebar: Bool
     public let views: Bool
+    public let phone: Bool?
 
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -66,6 +67,7 @@ public struct SectionInfo: Codable, Sendable, Equatable {
         rail = try container.decodeIfPresent(Bool.self, forKey: .rail) ?? true
         sidebar = try container.decodeIfPresent(Bool.self, forKey: .sidebar) ?? true
         views = try container.decodeIfPresent(Bool.self, forKey: .views) ?? false
+        phone = try container.decodeIfPresent(Bool.self, forKey: .phone)
     }
 }
 

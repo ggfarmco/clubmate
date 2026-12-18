@@ -1,0 +1,14 @@
+{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {"type": "command", "command": "fmt", "async": true, "if": "Bash(git *)"},
+          {"type": "command", "command": "lint"}
+        ]
+      }
+    ]
+  },
+  "z": [1,2]
+}

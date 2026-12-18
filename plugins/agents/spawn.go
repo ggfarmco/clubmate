@@ -289,7 +289,22 @@ func (a *app) createSession(rec record, ready *setup) *session {
 	a.notes.mark(s, changeCreated, true)
 	a.kick(rec.Workspace)
 	go a.attachInBackground(s)
+	if !rec.isAside() {
+		go a.publishStarted(rec)
+	}
 	return s
+}
+
+func (a *app) publishStarted(rec record) {
+	if a.host == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+	defer cancel()
+	ev := agentsapi.SessionStarted{Workspace: rec.Workspace, Session: rec.ID, Worktree: rec.Worktree, ParentSession: rec.ParentSession, ByUser: a.userStarted(rec)}
+	if _, err := a.host.Publish(ctx, agentsapi.TopicSessionStarted, ev); err != nil {
+		fmt.Fprintln(os.Stderr, "agents: publish session started:", err)
+	}
 }
 
 func planWorktree(ctx context.Context, p pluginsdk.Workspace, base, branch string) (worktreeNewArgs, string, error) {

@@ -79,7 +79,7 @@ func (a *app) sweepOne(ctx context.Context, h *pluginsdk.Host, k keptTree, stopE
 		return false, errOpBusy
 	}
 	defer s.release()
-	remove, err := prepareRemove(ctx, h, workspaceID, worktreeArgs{Repo: k.Repo, Path: k.Path})
+	remove, err := prepareRemove(ctx, h, workspaceID, worktreeArgs{Repo: k.Repo, Path: k.Path}, hookCaller{session: k.Caller})
 	if err != nil {
 		return false, err
 	}

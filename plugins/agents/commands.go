@@ -26,6 +26,7 @@ const (
 	cronPlugin    = "cron"
 	editorPlugin  = "editor-nvim"
 	triggerPlugin = "triggers"
+	hooksPlugin   = "hooks"
 	unknownCaller = "unknown"
 )
 
@@ -96,6 +97,7 @@ var (
 		"agents.select":                withArgs((*app).selectCommand),
 		"agents.jump":                  withArgs((*app).jumpCommand),
 		"agents.last":                  (*app).lastCommand,
+		"agents.builtin-hooks":         (*app).builtinHooksCommand,
 		"agents.needs":                 withArgs((*app).needsCommand),
 		"agents.open-toggle":           (*app).openToggleCommand,
 		"agents.reviewed":              withSession((*app).reviewedCommand),
