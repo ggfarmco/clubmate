@@ -84,6 +84,17 @@ type sessionConn struct {
 	roots []string
 }
 
+type peerPIDKey struct{}
+
+func withPeerPID(ctx context.Context, pid int) context.Context {
+	return context.WithValue(ctx, peerPIDKey{}, pid)
+}
+
+func peerPIDFrom(ctx context.Context) int {
+	pid, _ := ctx.Value(peerPIDKey{}).(int)
+	return pid
+}
+
 func withSessionConn(ctx context.Context, roots []string) context.Context {
 	return context.WithValue(ctx, sessionConnKey{}, sessionConn{roots: roots})
 }

@@ -85,6 +85,9 @@ type client struct {
 	handles   map[string]struct{}
 	seq       uint64
 	approving bool
+	app       bool
+	pid       int
+	since     time.Time
 }
 
 type ServerOption func(*Server)
@@ -175,6 +178,7 @@ func (s *Server) Serve(ctx context.Context, l net.Listener) error {
 		wg.Go(func() {
 			connCtx := ctx
 			if pid := peerPID(nc); pid > 0 {
+				connCtx = withPeerPID(connCtx, pid)
 				if roots, ok := s.svc.FromAgentProcess(pid); ok {
 					connCtx = withSessionConn(ctx, roots)
 				}
@@ -223,8 +227,25 @@ func (s *Server) trackClient(conn *jsonrpc2.Conn) {
 
 func (s *Server) untrackClient(conn *jsonrpc2.Conn) {
 	s.clientsMu.Lock()
-	defer s.clientsMu.Unlock()
+	c := s.clients[conn]
 	delete(s.clients, conn)
+	s.clientsMu.Unlock()
+	if c != nil && c.app {
+		s.logger.Info("app disconnected", "pid", c.pid, "connectedFor", time.Since(c.since).Round(time.Second).String())
+	}
+}
+
+func (s *Server) markApp(conn *jsonrpc2.Conn, pid int) {
+	s.clientsMu.Lock()
+	c, ok := s.clients[conn]
+	first := ok && !c.app
+	if first {
+		c.app, c.pid, c.since = true, pid, time.Now()
+	}
+	s.clientsMu.Unlock()
+	if first {
+		s.logger.Info("app connected", "pid", pid)
+	}
 }
 
 func (s *Server) registerClient(conn *jsonrpc2.Conn, handle string) {

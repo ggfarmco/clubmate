@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"regexp"
+	"slices"
 	"time"
 
 	"github.com/sourcegraph/jsonrpc2"
@@ -335,6 +336,9 @@ func (s *Server) clientRegister(ctx context.Context, p registerParams) (empty, e
 	}
 	for _, h := range p.Handles {
 		s.registerClient(connFrom(ctx), h)
+	}
+	if slices.Contains(p.Handles, handleWorkspaceShow) {
+		s.markApp(connFrom(ctx), peerPIDFrom(ctx))
 	}
 	return empty{}, nil
 }

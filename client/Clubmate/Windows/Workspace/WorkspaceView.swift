@@ -50,6 +50,15 @@ struct WorkspaceView: View {
                 }
                 return true
             }
+            .overlay(alignment: .bottom) {
+                if let previous = CrashNotice.shared.previous {
+                    CrashNoticeBar(previous: previous) { [app, session] in
+                        CrashNotice.shared.send(client: app.supervisor.client, workspaceID: session.workspaceID) { session.banner.show($0) }
+                    } dismiss: {
+                        CrashNotice.shared.previous = nil
+                    }
+                }
+            }
             .eventBanner(session.banner)
             .commandPalette(session, entries: paletteEntries, run: perform)
             .testPresenter("palette", palettePresented)

@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import Observation
 import os
 
 import ClubmateKit
@@ -10,7 +11,10 @@ enum AppRun {
 
     @MainActor
     static func start() {
-        log.start(pid: getpid(), version: Bundle.main.clubmateVersion)
+        let crashed = log.start(pid: getpid(), version: Bundle.main.clubmateVersion)
+        if !TestMode.current || CommandLine.arguments.contains(CrashNoticeText.flag) {
+            CrashNotice.shared.previous = crashed
+        }
         NSSetUncaughtExceptionHandler { exception in
             AppRun.log.writeNow("crash", "uncaught exception \(exception.name.rawValue): \(exception.reason ?? "")\n\(exception.callStackSymbols.joined(separator: "\n"))")
         }
@@ -22,6 +26,30 @@ enum AppRun {
         heartbeat?.invalidate()
         heartbeat = nil
         log.end()
+    }
+}
+
+@MainActor
+@Observable
+final class CrashNotice {
+    static let shared = CrashNotice()
+
+    var previous: AppRunLog.Marker?
+
+    func send(client: CoreClient?, workspaceID: String, report: @escaping (String) -> Void) {
+        guard let previous, let client else { return }
+        self.previous = nil
+        let params: JSONValue = .object([
+            "workspaceId": .string(workspaceID),
+            "text": .string(CrashNoticeText.message(previous)),
+        ])
+        Task {
+            do {
+                _ = try await client.call(method: "report.send", params: params, timeout: .seconds(11 * 60))
+            } catch {
+                report((error as? ClubmateError)?.message ?? "\(error)")
+            }
+        }
     }
 }
 
