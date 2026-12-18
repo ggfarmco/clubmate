@@ -1,18 +1,18 @@
 # CLM Companion privacy policy
 
-Last updated: 30 November 2026
+Last updated: 18 December 2026
 
 CLM Companion ("the app") is the iPhone and iPad app of Clubmate, a Mac app. The app shows and controls the Clubmate that runs on your own Mac. This policy tells what data the app sends, where it goes and who can read it.
 
 ## Summary
 
 - The app has no account, no analytics, no advertising and no tracking.
-- Your sessions, tasks, documents, prompts and voice go from the phone to your own Mac only.
+- Your sessions, tasks, documents, prompts and voice go from the phone to your own Mac only. Your Mac sends your voice on only if you set it up to (see Data that goes to your Mac).
 - We (the Clubmate developers) receive data from the app in one case only: a problem report that you write and send yourself.
 
 ## Data that goes to your Mac
 
-The app connects to the Macs that you paired by a QR code. It sends to them what you do in the app: prompts, answers, task edits, files you attach, and the audio when you use the microphone. Your Mac turns speech into text on the Mac. What your Mac then does with it (for example, sends a prompt to the AI agent that you set up there) is done by your Mac and your agent's provider, under their terms.
+The app connects to the Macs that you paired by a QR code. It sends to them what you do in the app: prompts, answers, task edits, files you attach, and the audio when you use the microphone. Your Mac turns speech into text on the Mac, or through ElevenLabs if you picked an ElevenLabs model there with your own ElevenLabs key; then your Mac sends ElevenLabs the audio of each phrase and the words of your voice dictionary. If you picked an ElevenLabs voice there, your Mac sends ElevenLabs the text of the answers that it reads aloud. ElevenLabs handles this data under its own terms and your account with it; nothing goes to ElevenLabs unless you add your key on the Mac. What your Mac then does with it (for example, sends a prompt to the AI agent that you set up there) is done by your Mac and your agent's provider, under their terms.
 
 The app connects to your Mac in one of two ways:
 
