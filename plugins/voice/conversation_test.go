@@ -181,6 +181,7 @@ func TestTurnEndSpeaksThenListensThenPrompts(t *testing.T) {
 
 	testutil.Eventually(t, func() bool { return f.phase() == convWaiting }, 5*time.Second)
 	assert.Equal(t, []promptArgs{{Session: turnSessionID, Text: "ответь да"}}, f.prompts(t))
+	assert.Equal(t, "ответь да", f.v.conversation().Said)
 }
 
 func TestReplyToASpokenPhraseIsSpokenInTheAgentsOwnWords(t *testing.T) {

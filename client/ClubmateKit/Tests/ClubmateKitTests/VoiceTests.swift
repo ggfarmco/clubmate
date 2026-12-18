@@ -511,6 +511,19 @@ final class VoiceTests: XCTestCase {
         XCTAssertFalse(voice.firstRunCard)
     }
 
+    func testASentPhraseReachesTheLogFromTheStateAlsoWhenPaused() async throws {
+        let core = FakeVoiceCore()
+        core.conversation = #"{"workspace":"ws","session":"agt_x","phase":"waiting","mic":false,"sent":1,"working":true,"chime":0,"rev":1}"#
+        let voice = core.controller()
+        await voice.loadConversation()
+
+        core.conversation = #"{"workspace":"ws","session":"agt_x","phase":"waiting","mic":false,"sent":2,"said":"ещё одна фраза","paused":true,"working":true,"chime":0,"rev":2}"#
+        await voice.loadConversation()
+
+        XCTAssertEqual(voice.log.map(\.text), ["ещё одна фраза"])
+        XCTAssertEqual(voice.log.map(\.side), [.user])
+    }
+
     func testAPhoneOwnedModeStopsTheMacCapture() async throws {
         let core = FakeVoiceCore()
         core.conversation = #"{"workspace":"ws","session":"agt_x","phase":"listening","utterance":"vu_1","chime":0,"rev":1}"#

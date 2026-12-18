@@ -736,6 +736,10 @@ public final class VoiceController {
             cancelEcho = next.cancelEcho
             if inConversation, active { restartCapture() } else { reportDevices() }
         }
+        if let previous, previous.on, next.sent > previous.sent {
+            record(.user, next.said ?? phrase)
+            phrase = ""
+        }
         if next.paused {
             playedSpeech = nil
             busy = false
@@ -747,8 +751,6 @@ public final class VoiceController {
             if next.sent > previous.sent {
                 ring(.sent, during: next)
                 firstRunDismissed = true
-                record(.user, phrase)
-                phrase = ""
             }
             if previous.phase != .asleep, next.phase == .asleep { ring(.asleep, during: next) }
             if (previous.error ?? "").isEmpty, !(next.error ?? "").isEmpty { ring(.error, during: next) }
