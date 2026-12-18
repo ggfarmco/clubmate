@@ -68,7 +68,7 @@ struct VoiceButton: View {
 
     private var help: String {
         if voice.active { return voice.dictating ? "Stop dictating (⌥Space)" : "Stop listening (⌥Space)" }
-        if voice.muted { return "Voice mode for \(modeTitle) is muted. Click or ⌥⇧M to open the microphone; × or ⌥⇧Space turns it off" }
+        if voice.muted { return "Voice mode for \(modeTitle) is muted. Click or ⌘D to open the microphone; × or ⌥⇧Space turns it off" }
         if voice.asleep {
             let why = voice.conversation?.asleepWhy == "call" ? "another app uses the microphone" : "the mic closed after 2 min with no speech"
             return "Voice mode for \(modeTitle) is asleep: \(why). Click or ⌥Space to wake it; × or ⌥⇧Space turns it off"
@@ -118,6 +118,7 @@ final class VoiceHotkeys {
     static let spaceKeyCode: UInt16 = 49
     static let escapeKeyCode: UInt16 = 53
     static let muteKeyCode: UInt16 = 46
+    static let meetMuteKeyCode: UInt16 = 2
 
     private let target: @MainActor () -> VoiceController?
     private let conversation: @MainActor () -> VoiceController?
@@ -150,8 +151,8 @@ final class VoiceHotkeys {
             guard event.type == .keyDown, modifiers.isEmpty, let voice = conversation() else { return false }
             return voice.escape()
         }
-        if event.keyCode == Self.muteKeyCode {
-            guard event.type == .keyDown, modifiers == [.option, .shift], let voice = conversation() else { return false }
+        if (event.keyCode == Self.muteKeyCode && modifiers == [.option, .shift]) || (event.keyCode == Self.meetMuteKeyCode && modifiers == .command) {
+            guard event.type == .keyDown, let voice = conversation() else { return false }
             return event.isARepeat || voice.toggleMute()
         }
         guard event.keyCode == Self.spaceKeyCode else { return false }

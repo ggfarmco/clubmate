@@ -61,13 +61,6 @@ struct TranscriptNodeView: View {
         TranscriptBlocks.blocks(node, folds: TranscriptFolding.folds, docked: docked)
     }
 
-    private var fullDiff: SDUINode? {
-        let store = store
-        _ = store.applied
-        if let bar = TranscriptBar.shared.block, let focused = node.transcriptChild(bar), focused.reviewsDiff { return focused }
-        return store.digest.fullDiff.flatMap(node.transcriptChild)
-    }
-
     private var echoes: [TranscriptItem] {
         let echoes = drafts?.echoes.echoes(session: ComposerDrafts.session(of: node.id ?? "")) ?? []
         guard !echoes.isEmpty else { return [] }
@@ -76,7 +69,6 @@ struct TranscriptNodeView: View {
 
     var body: some View {
         let store = store
-        let fullDiff = fullDiff
         let asideQuote = asideQuote
         let reached = reachedFromPrompt
         TranscriptList(host: host, store: store, shared: shared, echoes: echoes, center: node.bool("center") == true)
@@ -96,7 +88,6 @@ struct TranscriptNodeView: View {
                 guard let opened, let last = store.rows.last, last.item.contains(opened) else { return }
                 list?.bottom()
             }
-            .onChange(of: fullDiff?.id, initial: true) { shared.fullDiff = fullDiff?.id }
             .onChange(of: asideQuote, initial: true) { shared.asideQuote = asideQuote }
             .onChange(of: reached, initial: true) { shared.offerFromPrompt = reached }
             .onAppear {
@@ -123,11 +114,6 @@ struct TranscriptNodeView: View {
                 }
                 guard let last = node.lastAgentMessage, let text = last.string("text") else { return false }
                 asideQuote.ask(last, text)
-                return true
-            }
-            .keyMonitor(active: fullDiff != nil) { event in
-                guard let fullDiff, let review = fullDiff.cardActions().first(where: { $0.action == "review" }), FullDiffKey.matches(event) else { return false }
-                dispatch(fullDiff, .named(review.action, review.value))
                 return true
             }
             .focusable(column != nil)
@@ -391,13 +377,3 @@ enum CopyKey {
     }
 }
 
-@MainActor
-enum FullDiffKey {
-    static let label = "⌘D"
-
-    static func matches(_ event: NSEvent) -> Bool {
-        let flags = event.modifierFlags.intersection([.command, .control, .option, .shift])
-        guard flags == .command, event.charactersIgnoringModifiers?.lowercased() == "d" else { return false }
-        return NSApp.mainMenu.map { !MenuKeys.claims($0, event) } ?? true
-    }
-}

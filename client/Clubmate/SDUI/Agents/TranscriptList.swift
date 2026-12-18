@@ -8,7 +8,6 @@ import ClubmateKit
 @Observable
 final class TranscriptRowShared {
     var environment = EnvironmentValues()
-    var fullDiff: String?
     var asideQuote: AsideQuote?
     var offerFromPrompt: String?
     @ObservationIgnored var reveal: TranscriptReveal?
@@ -92,7 +91,6 @@ struct TranscriptRowRoot: View {
             }
             .environment(\.inTranscript, true)
             .environment(\.transcriptReveal, shared.reveal)
-            .environment(\.fullDiffCard, shared.fullDiff)
             .environment(\.asideQuote, shared.asideQuote)
             .environment(\.offerFromPrompt, shared.offerFromPrompt)
             .modifier(TranscriptRowPane(outer: shared.environment))

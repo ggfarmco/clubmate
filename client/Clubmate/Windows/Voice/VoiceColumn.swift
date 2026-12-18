@@ -269,8 +269,8 @@ struct VoiceMuteButton: View {
     private var label: String { voice.muted ? "Unmute" : "Mute" }
 
     var body: some View {
-        CardButton(label: label, icon: voice.muted ? "mic.slash.fill" : "mic.fill", shortcut: "⌥⇧M", tone: voice.muted ? .primary : .plain) { _ = voice.toggleMute() }
-            .help(voice.muted ? "Open the microphone (⌥⇧M)" : "Close the microphone, voice mode stays on (⌥⇧M)")
+        CardButton(label: label, icon: voice.muted ? "mic.slash.fill" : "mic.fill", shortcut: "⌘D", tone: voice.muted ? .primary : .plain) { _ = voice.toggleMute() }
+            .help(voice.muted ? "Open the microphone (⌘D or ⌥⇧M)" : "Close the microphone, voice mode stays on (⌘D or ⌥⇧M)")
             .testNode("voice.mute", role: "button", label: label)
     }
 }

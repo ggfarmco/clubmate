@@ -87,7 +87,6 @@ struct DiffCardBody: View {
     let toolBody: SDUIToolBody
 
     @Environment(\.theme) private var theme
-    @Environment(\.fullDiffCard) private var fullDiffCard
 
     var body: some View {
         let files = toolBody.files
@@ -98,7 +97,7 @@ struct DiffCardBody: View {
                     DiffFileHeading(file: first)
                 }
                 Spacer(minLength: theme.gutter)
-                ToolCardButtons(node: node, actions: actions, shortcuts: node.id != nil && node.id == fullDiffCard ? ["review": FullDiffKey.label] : [:], icons: false)
+                ToolCardButtons(node: node, actions: actions, shortcuts: [:], icons: false)
             }
             .padding(.horizontal, theme.gutter + theme.spacing.s)
             .padding(.vertical, theme.spacing.s)
@@ -203,17 +202,6 @@ private struct DiffLines: View {
         case .removed: theme.toneBg(theme.dangerInk)
         default: .clear
         }
-    }
-}
-
-private struct FullDiffCardKey: EnvironmentKey {
-    static let defaultValue: String? = nil
-}
-
-extension EnvironmentValues {
-    var fullDiffCard: String? {
-        get { self[FullDiffCardKey.self] }
-        set { self[FullDiffCardKey.self] = newValue }
     }
 }
 

@@ -40,14 +40,4 @@ final class TranscriptBlocksTests: XCTestCase {
         XCTAssertEqual(open[2].expanded, false)
         XCTAssertEqual(open[5], TranscriptBlock(id: "s/e", kind: .action, folds: true, parent: "s/r/actions", file: true))
     }
-
-    func testTheFocusedEditTakesFullDiffElseTheNewest() {
-        let first = tool("s/e1", "Edit `a.go`", diff: "-a\n+b\n")
-        let review: JSONValue = .array([.object(["action": .string("review"), "label": .string("Full diff")])])
-        let one = SDUINode(type: first.type, id: first.id, props: first.props.merging(["actions": review]) { $1 })
-        let two = SDUINode(type: first.type, id: "s/e2", props: one.props)
-        let node = SDUINode(type: "transcript", children: [one, two])
-        XCTAssertEqual(node.fullDiffCard(focused: "s/e1")?.id, "s/e1")
-        XCTAssertEqual(node.fullDiffCard(focused: nil)?.id, "s/e2")
-    }
 }

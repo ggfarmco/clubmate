@@ -78,7 +78,6 @@ public struct TranscriptHeight: Sendable, Equatable {
 }
 
 public struct TranscriptDigest: Sendable, Equatable {
-    public var fullDiff: String?
     public var lastAgent: String?
     public var bytes = 0
 }
@@ -261,7 +260,7 @@ public final class TranscriptStore {
     }
 
     nonisolated private static func digest(_ node: SDUINode) -> TranscriptDigest {
-        TranscriptDigest(fullDiff: node.fullDiffCard?.id, lastAgent: node.lastAgentMessage?.id, bytes: node.approximateBytes)
+        TranscriptDigest(lastAgent: node.lastAgentMessage?.id, bytes: node.approximateBytes)
     }
 }
 
