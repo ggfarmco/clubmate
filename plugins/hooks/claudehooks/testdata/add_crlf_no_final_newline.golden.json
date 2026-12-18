@@ -1,0 +1,20 @@
+{
+  "theme": "dark",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "first"
+          },
+          {
+            "type": "command",
+            "command": "second"
+          }
+        ]
+      }
+    ]
+  }
+}

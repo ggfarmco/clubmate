@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"clubmate/internal/bus"
+	"clubmate/pkg/contract"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/internal/agentcall"
 	"clubmate/plugins/internal/agentsapi"
@@ -35,10 +36,15 @@ type eventKind struct {
 var catalog = []eventKind{
 	{"Agents", agentsapi.TopicTurn, "an agent turn finishes", "done · error · asks"},
 	{"", agentsapi.TopicChanged, "an agent session changes", "created · status · deleted"},
+	{"", agentsapi.TopicSessionStarted, "an agent session starts", "byUser"},
 	{"Notifications", "notify.posted", "a notification is posted", "needs-input · question · done · stuck"},
 	{"Your events", emitAny, "an agent or a cron job emits an event", "triggers_emit"},
 	{"Graphs", graphOutcome + "*", "a graph step reports its outcome", "approved · changes · …"},
 	{"Git", "git.changed", "the branch or worktree changes", ""},
+	{"", "git.worktree.created", "a worktree is created", "repo · branch"},
+	{"", "git.worktree.teardown", "a worktree is about to be removed", "repo · branch"},
+	{"", "git.landed", "a branch lands", "repo · branch · into"},
+	{"Projects", contract.TopicFolderAdded, "a project is added to the workspace", "path"},
 	{"Backlog", "backlog.changed", "a backlog task changes", "added · claimed · done · closed"},
 	{"Docs", "docs.presented", "an agent presents a doc", ""},
 	{"Review", "editor-nvim.review", "a review in nvim changes", "comments sent · closed"},

@@ -236,6 +236,43 @@
         }
       },
       {
+        "id": "git.hooks-state",
+        "title": "Hooks state",
+        "hidden": true,
+        "agent": false,
+        "description": "Only the hooks plugin: the repo scripts in a workspace folder's .clubmate/ (read from its home checkout) and their trust. Returns {repo, needsTrust, changed, scripts: [{event, path, legacy, trusted, lastRun?: {at, status ok|failed|timed out|skipped, tail}}]}: setup.sh and teardown.sh have legacy true (events worktree-created and worktree-removing), each .clubmate/hooks/<event>.sh has legacy false; changed lists the scripts that need trust. Reads storage and files only, takes no worktree operation lock. Refused for any other caller.",
+        "args": {
+          "properties": {
+            "repo": {
+              "type": "string",
+              "description": "The workspace folder."
+            }
+          },
+          "required": [
+            "repo"
+          ]
+        }
+      },
+      {
+        "id": "git.hooks-allow",
+        "title": "Allow .clubmate/ scripts",
+        "hidden": true,
+        "agent": false,
+        "timeout": 90,
+        "description": "User only: opens the approval dialog \"Allow .clubmate/ scripts\" with every entry of the folder's .clubmate/ (home checkout) and, when the user allows, trusts every script there (setup.sh, teardown.sh, hooks/<event>.sh) with that exact folder content. Returns {allowed}: false when the user denies. Refuses a call from an agent session and a folder with no scripts.",
+        "args": {
+          "properties": {
+            "repo": {
+              "type": "string",
+              "description": "The workspace folder."
+            }
+          },
+          "required": [
+            "repo"
+          ]
+        }
+      },
+      {
         "id": "git.worktree-base",
         "title": "Worktree base",
         "hidden": true,

@@ -189,6 +189,7 @@ func landCommand(ctx context.Context, a *app, c call) (any, error) {
 		gate.Commit = commit
 		logError("record landing", c.h.RunCommand(ctx, landDoneCmd, c.workspaceID, gate, nil))
 	}
+	publish(ctx, c.h, topicLanded, landedEvent{Workspace: c.workspaceID, Repo: p.folder.Repo, Branch: p.source, Into: p.into, Commit: commit, Session: c.caller})
 	return p.cleanup(ctx, a, c.h, c.workspaceID, landResult{Commit: commit, Into: p.into, Source: p.source, Note: strings.Join(slices.DeleteFunc([]string{strings.TrimSpace(p.note), strings.TrimSpace(note), neighbours}, func(s string) bool { return s == "" }), " ")}), nil
 }
 

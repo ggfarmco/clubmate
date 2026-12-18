@@ -1,0 +1,204 @@
+{
+  "id": "hooks",
+  "name": "Hooks",
+  "version": "0.1.0",
+  "protocol": 1,
+  "command": [
+    "hooks"
+  ],
+  "contributes": {
+    "shortcuts": [
+      {"keys": "cmd+n", "action": "New hook on the picked event"},
+      {"keys": "e", "action": "Edit the hook"},
+      {"keys": "p", "action": "Turn the hook off or on"},
+      {"keys": "cmd+delete", "action": "Delete the hook (confirmed)"},
+      {"keys": "cmd+return", "action": "Save the hook's form; Turn off in the sheet"},
+      {"keys": "cmd+shift+r", "action": "Reveal the hook's file in Finder"}
+    ],
+    "sections": [{"id": "hooks", "title": "Hooks", "icon": "link", "order": 38, "phone": false}],
+    "commands": [
+      {
+        "id": "hooks.new",
+        "title": "New hook",
+        "hidden": true,
+        "description": "Only the user: open the New hook form on the Hooks screen for the picked event. Refused for an agent session."
+      },
+      {
+        "id": "hooks.list",
+        "title": "List hooks",
+        "readOnly": true,
+        "hidden": true,
+        "agent": true,
+        "description": "List every hook the user has, by event: Claude Code hooks from the user, project, local, managed and plugin settings files and Clubmate's own, and Clubmate hooks (repo scripts, scripts of this Mac, actions) on worktree, project, session, turn and landing events. Read-only: only the user changes hooks. Returns {project, projects, events: [{group, id, name, takesMatcher, matcherHint, hooks: [row]}], needsTrust, disabled, errors}. Details: clubmate command describe hooks.list",
+        "details": "List every hook of this workspace by event, so you can tell what runs when a tool is called, a turn ends or a worktree is made. Claude Code events (group claude) come from ~/.claude/settings.json ($CLAUDE_CONFIG_DIR honoured), the picked project's .claude/settings.json and .claude/settings.local.json, the managed settings and enabled Claude Code plugins, and Clubmate's own gate hooks; Clubmate events (group clubmate: worktree-created, worktree-removing, project-added, session-started, turn-ended, branch-landed) list the repo's .clubmate/ scripts, scripts of this Mac and actions. Every event is listed, with an empty hooks array when none is set. Read-only: adding, editing, turning off and deleting hooks is for the user on the Hooks screen, and an agent session is refused.\n\nReturns {project, projects, events, needsTrust, disabled, errors}. project is the folder whose files are read (default: the workspace's first folder); projects are the folders to pick from. events: [{group, id, name, topic? (Clubmate events: the bus topic an action waits on), takesMatcher, matcherHint, hooks: [row]}]. Row {id, source user|project|local|managed|plugin|clubmate|repo|mac|workspace, path, editable, manageable, on, kind command|http|mcp_tool|prompt|agent (Claude Code) or script|copy|action (Clubmate), matcher, text, timeout, sameAs, what?, needsTrust?, legacy?, action?, session?, lastRun?, trigger?}. needsTrust: [{repo, changed: [script paths], mac?}] lists scripts that changed since they were allowed and do not run until the user allows them; mac is true for the scripts of this Mac (changed lists their events). disabled: settings sources with disableAllHooks on. errors: files that did not parse or a plugin that did not answer; the rows that loaded are still returned. Agent hooks never carry lastRun. Non-destructive.",
+        "args": {
+          "properties": {
+            "project": {
+              "type": "string",
+              "description": "A folder of this workspace whose project and local settings and .clubmate/ folder to read. Default: the first folder."
+            }
+          }
+        }
+      },
+      {
+        "id": "hooks.save",
+        "title": "Save hook",
+        "hidden": true,
+        "description": "Only the user: add a hook, or replace one with replace. source user, project or local writes a Claude Code settings file (kinds command and prompt); mac saves a script of this Mac for a Clubmate event and allows it; workspace adds or changes an action as a trigger. Refused for an agent session. Returns {id?, path?}.",
+        "args": {
+          "properties": {
+            "project": {
+              "type": "string",
+              "description": "The folder whose project or local settings file is written; default the first folder of the workspace."
+            },
+            "source": {
+              "type": "string",
+              "enum": [
+                "user",
+                "project",
+                "local",
+                "mac",
+                "workspace"
+              ],
+              "description": "Where the hook lives: a settings file, a script of this Mac (mac) or an action (workspace)."
+            },
+            "event": {
+              "type": "string",
+              "description": "A Claude Code event (PreToolUse …) for a settings file, a Clubmate event id (turn-ended …) for mac and workspace."
+            },
+            "matcher": {
+              "type": "string",
+              "description": "Which tool or case the hook runs for; empty means all. Only for events that take a matcher."
+            },
+            "kind": {
+              "type": "string",
+              "enum": [
+                "command",
+                "prompt"
+              ],
+              "description": "Settings files: a shell command or a prompt."
+            },
+            "text": {
+              "type": "string",
+              "description": "The command, prompt, script or action text."
+            },
+            "timeout": {
+              "type": "integer",
+              "description": "Settings files: seconds before the hook is cut; 0 means Claude Code's default."
+            },
+            "action": {
+              "type": "string",
+              "enum": [
+                "prompt",
+                "new",
+                "notify"
+              ],
+              "description": "workspace: prompt an agent session, start an agent or post a notification."
+            },
+            "session": {
+              "type": "string",
+              "description": "workspace, prompt: the agent session to prompt; default the event's own session where it has one."
+            },
+            "replace": {
+              "type": "string",
+              "description": "The id of the hook this save replaces; empty adds a new one."
+            }
+          },
+          "required": [
+            "source",
+            "event",
+            "text"
+          ]
+        }
+      },
+      {
+        "id": "hooks.delete",
+        "title": "Delete hook",
+        "hidden": true,
+        "description": "Only the user: delete a hook from its settings file, a script of this Mac, an action trigger or a turned-off hook. Repo scripts and read-only hooks cannot be deleted here. Refused for an agent session.",
+        "args": {
+          "properties": {
+            "project": {
+              "type": "string",
+              "description": "The folder the hook's project or local settings belong to; default the first folder."
+            },
+            "id": {
+              "type": "string",
+              "description": "The row's id."
+            }
+          },
+          "required": [
+            "id"
+          ]
+        }
+      },
+      {
+        "id": "hooks.toggle",
+        "title": "Turn hook on or off",
+        "hidden": true,
+        "description": "Only the user: turn a hook off or back on. A settings hook that goes off leaves its file and waits in the plugin's store, exactly as it was, until it is turned on; a script of this Mac skips its runs while off; an action trigger pauses. Returns {id, on}: the id changes when a settings hook goes off. Refused for an agent session.",
+        "args": {
+          "properties": {
+            "project": {
+              "type": "string",
+              "description": "The folder the hook's project or local settings belong to; default the first folder."
+            },
+            "id": {
+              "type": "string",
+              "description": "The row's id."
+            }
+          },
+          "required": [
+            "id"
+          ]
+        }
+      },
+      {
+        "id": "hooks.allow",
+        "title": "Allow scripts",
+        "hidden": true,
+        "timeout": 120,
+        "description": "Only the user: allow the changed scripts. With project: opens the approval dialog for the repo's .clubmate/ folder (git.hooks-allow). With event: opens it for the script of this Mac on that Clubmate event. Returns {allowed}, false when the user denies. Refused for an agent session.",
+        "args": {
+          "properties": {
+            "project": {
+              "type": "string",
+              "description": "The folder whose .clubmate/ scripts to allow."
+            },
+            "event": {
+              "type": "string",
+              "description": "A Clubmate event id (turn-ended …): allow its script of this Mac instead. Not with project."
+            }
+          }
+        }
+      },
+      {
+        "id": "hooks.run-local",
+        "title": "Run this Mac's scripts",
+        "hidden": true,
+        "timeout": 600,
+        "description": "Only the git plugin: run the script of this Mac on a Clubmate event after the repo's script, with the event's CLUBMATE_HOOK_* variables, only when its file is the one saved or allowed on the Hooks screen. Also takes env, an object of CLUBMATE_HOOK_* variables. Returns {ran, failed}: failed holds the end of the output of a script that failed.",
+        "args": {
+          "properties": {
+            "workspace": {
+              "type": "string",
+              "description": "The workspace id."
+            },
+            "event": {
+              "type": "string",
+              "description": "A Clubmate event id."
+            },
+            "dir": {
+              "type": "string",
+              "description": "The folder the script runs in."
+            }
+          },
+          "required": [
+            "event",
+            "dir"
+          ]
+        }
+      }
+    ]
+  }
+}

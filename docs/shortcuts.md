@@ -134,6 +134,12 @@ A plugin button with a `shortcut` prints it (`⌘R`) and presses on it while the
 | ⌘I | Show the session's context, or back to the transcript; in the chat panel (no header button there) the key cap at the end of the composer's chip row while it has chips, or the dashed "Transcript ⌘I" chip while the detail shows and there are no chips; with no chips and no detail there is no control and ⌘I does nothing (user ruling 2 Dec 2026), while the panel shows a Claude session and no text field outside the panel has focus | agents, `SDUI/ComposerView.swift` |
 | ⌘R | Open the session's review on the Neovim screen (while it opened or received an open review; the header's Open review, printed also on that review's card in the transcript) | agents |
 | ⇧K | Kill the selected process and its children (confirmed) | processes |
+| ⌘N | New hook on the picked event (the app menu's ⌘N does the same while the Hooks tree has the keys, `hooks.new`) | hooks |
+| E | Edit the picked hook (a hook of the user, project or local settings, a script of this Mac or an action; nothing on a read-only row or a hook that is off) | hooks |
+| P | Turn the picked hook off or on; a project hook asks first in a sheet | hooks |
+| ⌘⌫ | Delete the picked hook (confirmed); nothing on a read-only row | hooks |
+| ⌘↩ | Save the hook's form; in the Turn off sheet, Turn off | hooks |
+| ⇧⌘R | Reveal the picked hook's file in Finder | hooks |
 | ⇧⌘R | Reveal the selected process's executable in Finder | processes |
 
 ## Lists: palette, file picker, pickers, switcher

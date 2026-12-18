@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"clubmate/plugins/internal/gitrepo"
+	"clubmate/plugins/internal/hookrun"
 )
 
 const (
@@ -136,11 +137,11 @@ func (p *landPlan) runCheck(ctx context.Context, script []byte) (string, bool, e
 	var out headBuffer
 	cmd := exec.CommandContext(ctx, "/bin/bash", "-c", string(script), landCheckScript)
 	cmd.Dir = src
-	cmd.Env = append(hookEnv(os.Environ()), envLandOld+"="+p.old, envLandInto+"="+p.into, envLandTree+"="+p.tree)
+	cmd.Env = append(hookrun.Env(os.Environ(), nil), envLandOld+"="+p.old, envLandInto+"="+p.into, envLandTree+"="+p.tree)
 	cmd.Stdout, cmd.Stderr = &out, &out
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
-	cmd.WaitDelay = hookWaitDelay
+	cmd.WaitDelay = hookrun.WaitDelay
 	err = cmd.Run()
 	if err == nil || errors.Is(err, exec.ErrWaitDelay) {
 		return "", false, nil

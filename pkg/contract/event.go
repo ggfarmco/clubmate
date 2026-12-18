@@ -21,6 +21,7 @@ const (
 	TopicUIScreen         = "ui.screen"
 	TopicUINeeds          = "ui.needs"
 	TopicRemoteWatching   = "remote.watching"
+	TopicFolderAdded      = "workspace.folder.added"
 )
 
 type Event struct {
@@ -39,6 +40,12 @@ type WorkspaceChanged struct {
 
 type WorkspaceDeleted struct {
 	Workspace string `json:"workspace"`
+}
+
+type FolderAdded struct {
+	Workspace string `json:"workspace"`
+	Path      string `json:"path"`
+	AddedBy   string `json:"addedBy,omitempty"`
 }
 
 type SessionCreated struct {

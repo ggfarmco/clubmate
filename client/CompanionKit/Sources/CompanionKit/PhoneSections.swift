@@ -5,7 +5,7 @@ public enum PhoneSections {
 
     public static func more(_ sections: [SectionInfo]) -> [SectionInfo] {
         sections
-            .filter { $0.scope == "workspace" && $0.host == nil && $0.rail && !native.contains($0.id) }
+            .filter { $0.scope == "workspace" && $0.host == nil && $0.rail && $0.phone != false && !native.contains($0.id) }
             .sorted { $0.order < $1.order }
     }
 

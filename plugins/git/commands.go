@@ -14,6 +14,8 @@ import (
 var (
 	errUnknownCommand = errors.New("unknown command")
 	errUserOnly       = errors.New("git.branch-switch is for the user only")
+	errHooksStateVia  = errors.New("git.hooks-state is only for the hooks plugin")
+	errHooksAllowUser = errors.New("git.hooks-allow is for the user only")
 	commandTable      = map[string]commandFunc{
 		"git.worktrees":          worktreesCommand,
 		"git.worktree-switch":    worktreeSwitchCommand,
@@ -34,6 +36,8 @@ var (
 		"git.land":               landCommand,
 		"git.gate-tree":          gateTreeCommand,
 		"git.worktree-base":      worktreeBaseCommand,
+		"git.hooks-state":        hooksStateCommand,
+		"git.hooks-allow":        hooksAllowCommand,
 	}
 )
 
@@ -179,7 +183,7 @@ func worktreeNewCommand(ctx context.Context, a *app, c call) (any, error) {
 	}
 	offered := held && c.caller != ""
 	started, err := a.startOp(ctx, c, func(ctx context.Context, h *pluginsdk.Host, workspaceID string, args worktreeArgs) (opFunc, error) {
-		run, err := prepareNew(ctx, a, h, workspaceID, args)
+		run, err := prepareNew(ctx, a, h, workspaceID, args, c.hookCaller())
 		if err != nil {
 			return nil, err
 		}
@@ -205,7 +209,28 @@ func worktreeRemoveCommand(ctx context.Context, a *app, c call) (any, error) {
 	if !c.args.seesCost() && !c.ui && (c.args.SeenSecrets > 0 || c.args.SeenOrphans > 0) {
 		return nil, errSeenRefused
 	}
-	return a.startOp(ctx, c, prepareRemove)
+	return a.startOp(ctx, c, func(ctx context.Context, h *pluginsdk.Host, workspaceID string, args worktreeArgs) (opFunc, error) {
+		return prepareRemove(ctx, h, workspaceID, args, c.hookCaller())
+	})
+}
+
+func (c call) hookCaller() hookCaller {
+	return hookCaller{userStarted: !c.agent, session: c.caller}
+}
+
+func hooksStateCommand(ctx context.Context, _ *app, c call) (any, error) {
+	if c.via != hooksPlugin || c.agentCall {
+		return nil, errHooksStateVia
+	}
+	return readHooksState(ctx, c.h, c.workspaceID, c.args.Repo)
+}
+
+func hooksAllowCommand(ctx context.Context, _ *app, c call) (any, error) {
+	if c.agent {
+		return nil, errHooksAllowUser
+	}
+	allowed, err := allowHooks(ctx, c.h, c.workspaceID, c.args.Repo)
+	return map[string]bool{"allowed": allowed}, err
 }
 
 func opStatusCommand(ctx context.Context, a *app, c call) (any, error) {

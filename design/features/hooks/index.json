@@ -1,0 +1,15 @@
+{
+ "title": "Hooks screen · final set",
+ "fit": 1432,
+ "intro": [
+  "Claude Design, 18 Dec 2026. Mac only. Canvas (private link), page final. Rules: rules.md.",
+  "User rulings: direction A (Hooks is its own plugin screen); no Last run on agent hooks; no Companion. proposal: the designer's proposal, not in the product today."
+ ],
+ "boards": [
+  {"file": "F-1-Overview.dc.html", "w": 2792, "h": 0, "title": "F-1 · Overview", "caption": "PreToolUse with every agent row state (no Last run); Worktree created with ok, failed, timed out, needs trust, paused, not run yet; row states and the one-word sources table."},
+  {"file": "F-2-Add-and-edit.dc.html", "w": 2792, "h": 0, "title": "F-2 · Add and edit", "caption": "New agent hook with the file change beside the form; edit setup.sh; new Clubmate action; Turn off a project hook (proposal); a prompt hook on Stop at 800 Mate light. Save ⌘↩, Cancel ⎋."},
+  {"file": "F-3-Trust.dc.html", "w": 2792, "h": 0, "title": "F-3 · Trust", "caption": "Needs trust box and event card, the Allow sheet, the screen after Allow; close-ups and the sheet against today's dialog, fact by fact."},
+  {"file": "F-4-Empty.dc.html", "w": 2792, "h": 0, "title": "F-4 · Empty states", "caption": "First open with no hooks of yours, an agent event with no hook, a repo with no .clubmate/, Project added (proposal)."},
+  {"file": "F-5-Rules.dc.html", "w": 1600, "h": 0, "title": "F-5 · Rules", "caption": "Layout and sizes, row columns per kind, states and ink, sources, keys, words, 19 proposals, 2 open questions."}
+ ]
+}

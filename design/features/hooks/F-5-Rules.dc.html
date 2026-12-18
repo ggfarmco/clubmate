@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>F-5 · Rules</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="/_blob/2849d020bc3326c5d229cd153d12b545">
+<link rel="stylesheet" href="/_blob/e1e314e36fa9a4f925d290ec5116a53e">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&amp;family=IBM+Plex+Sans:wght@400;500;600&amp;display=swap">
+<style>
+
+
+body{margin:0}
+.doc .fr{margin:0;display:flex;flex-direction:column;gap:10px;flex:none}
+.doc .frc{display:flex;align-items:center;gap:10px;min-height:26px;flex-wrap:wrap}
+.doc .lbl{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:14px;line-height:20px;color:#1B1D1C;font-weight:600}
+.doc .k{display:inline-flex;align-items:center;height:22px;padding:0 7px;border-radius:4px;border:1px solid #B9B6AA;background:#FFFFFF;font-family:'JetBrains Mono',ui-monospace,monospace;font-size:13px;line-height:18px;color:#1B1D1C;white-space:nowrap}
+.doc .press{display:inline-flex;align-items:center;gap:6px;font-family:'JetBrains Mono',ui-monospace,monospace;font-size:12.5px;line-height:18px;padding:2px 8px;border-radius:4px;background:#D9E2F2;color:#23457C;white-space:nowrap}
+.doc .keys{display:inline-flex;align-items:center;gap:6px;font-family:'JetBrains Mono',ui-monospace,monospace;font-size:12.5px;line-height:18px;padding:2px 8px;border-radius:4px;background:#D9EAD9;color:#1D5A2B;white-space:nowrap}
+.doc .prop{display:inline-block;font-family:'JetBrains Mono',ui-monospace,monospace;font-size:12px;line-height:18px;padding:1px 7px;border-radius:4px;background:#F3E0C3;color:#71440B;white-space:nowrap}
+.doc .note{font-size:15px;line-height:22px;color:#2C302D;margin:0;padding-left:18px;display:flex;flex-direction:column;gap:4px}
+.doc .note li{margin:0}
+.doc .pitch{font-size:22px;line-height:30px;color:#1B1D1C;font-weight:500;max-width:2400px}
+.doc .ip{background:#FFFFFF;border:1px solid #DAD8CF;border-radius:12px;padding:16px 20px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.doc .ip h3{font-size:17px;line-height:24px}
+.doc .ip p,.doc .ip li{font-size:15px;line-height:22px;color:#2C302D}
+.doc .ip ul{display:flex;flex-direction:column;gap:4px;margin:0;padding-left:18px}
+.doc .ip li{margin:0}
+.doc .mk{display:inline-block;font-family:'JetBrains Mono',ui-monospace,monospace;font-size:12px;line-height:18px;padding:0 6px;border-radius:4px;white-space:nowrap}
+.doc .mk.new{background:#D9E2F2;color:#23457C}
+.doc .mk.chg{background:#F3E0C3;color:#71440B}
+.doc .mk.gone{background:#E4E2D9;color:#3A3D3B;text-decoration:line-through}
+.doc .mk.same{background:#D9EAD9;color:#1D5A2B}
+.doc .desk{padding:20px;border-radius:14px;background:linear-gradient(135deg,#5B5F5C 0 28%,#B9B6AA 28% 52%,#3A3D3B 52% 78%,#DAD8CF 78%)}
+.doc .wframe{border-radius:12px;overflow:hidden;box-shadow:0 0 0 1px rgba(27,29,28,.55),0 18px 40px rgba(0,0,0,.28);flex:none;position:relative}
+.cm.win3{position:relative;overflow:hidden}
+.cm .pa{position:absolute}
+.cm .gc2{display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden;background:var(--bg);border-radius:10px;box-shadow:0 0 0 1px var(--bd),inset 0 1px 0 var(--bd),0 4px 4px var(--scrim)}
+.cm.th-matelight .gc2{box-shadow:0 0 0 1px var(--bd),0 4px 12px var(--scrim)}
+.cm .gc2.foc{box-shadow:0 0 0 1.5px var(--ac),inset 0 1px 0 var(--bd),0 4px 4px var(--scrim)}
+.cm.th-matelight .gc2.foc{box-shadow:0 0 0 1.5px var(--ac),0 4px 12px var(--scrim)}
+.cm .sb3{position:absolute;left:8px;top:8px;width:256px;display:flex;flex-direction:column;background:var(--bg);border-radius:10px;box-shadow:0 0 0 1px var(--bd),inset 0 1px 0 var(--bd),0 4px 4px var(--scrim);overflow:hidden;z-index:1}
+.cm .sb3.kf{box-shadow:0 0 0 1.5px var(--ac),0 4px 4px var(--scrim)}
+.cm .sb3.drawer{z-index:6;box-shadow:0 0 0 1px var(--bd2),var(--sh)}
+.cm .shd2{display:flex;align-items:center;gap:4px;height:38px;padding:0 6px 0 12px;flex:none}
+.cm .shd2 .lights{margin-right:10px}
+.cm .srch2{display:flex;align-items:center;gap:2px;padding:0 6px 8px 8px;flex:none}
+.cm .tbtn{width:24px;height:24px;display:inline-flex;align-items:center;justify-content:center;gap:3px;border-radius:6px;color:var(--t2);flex:none}
+.cm .shd2 .tbtn:first-of-type{width:auto;padding:0 4px}
+.cm .tree2{display:flex;flex-direction:column;padding:0 4px;flex:none}
+.cm .tree2 .row{height:22px}
+.cm .dkd2{display:flex;flex-direction:column;padding:4px;border-top:1px solid var(--bd);flex:none}
+.cm .dkd2 .row{height:22px}
+.cm .nyb{margin:0 6px 8px;border:1px solid var(--wa-bd);border-radius:8px;display:flex;flex-direction:column;overflow:hidden;flex:none}
+.cm .nyb .nyp{background:var(--wa-bg);padding:0 2px 2px;display:flex;flex-direction:column}
+.cm .nyb .sec{height:22px;padding-top:4px}
+.cm .nyb .row.two{height:38px;padding-top:2px}
+.cm .band3{position:absolute;left:0;bottom:0;height:32px;display:flex;align-items:center}
+.cm .dk5{display:flex;align-items:center;gap:2px;width:272px;padding:0 8px 0 10px;height:32px;flex:none}
+.cm .dk5 .ri{width:26px;height:28px}
+.cm .dk5 .ri .bdg{box-shadow:none;top:4px;right:3px}
+.cm .dk5 .ri.on::before{left:5px;right:5px;top:auto;bottom:-2px;height:2px;width:auto}
+.cm .wsb{display:inline-flex;align-items:center;gap:4px;height:28px;padding:0 6px;border-radius:6px;font-weight:600;flex:none}
+.cm .gsb3{flex:1;display:flex;align-items:center;gap:14px;height:32px;padding:0 14px;font-size:12px;line-height:20px;color:var(--t2);white-space:nowrap;overflow:hidden;min-width:0}
+.cm .sbi{display:inline-flex;align-items:center;gap:5px;height:20px;color:inherit;flex:none}
+.cm .tbar3{position:absolute;left:0;top:0;right:0;height:36px;display:flex;align-items:center;gap:6px;padding:0 10px 0 14px}
+.cm .tbar3 .lights{margin-right:10px}
+.cm .tbt{flex:1;text-align:center;color:var(--t2);font-weight:600;padding-right:110px}
+.cm .trx{flex:1;min-height:0;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;gap:10px}
+.cm .trx p{margin:0}
+.cm .ub{align-self:flex-end;max-width:86%;padding:6px 12px;background:var(--s1);border-radius:8px}
+.cm .nvw{display:flex;flex-direction:column;flex:1;min-height:0;background:var(--bg)}
+.cm .ncode{flex:1;min-height:0;overflow:hidden;padding-top:4px}
+.cm .cl3{display:grid;grid-template-columns:16px 30px minmax(0,1fr);white-space:pre;font-size:12px;line-height:19px}
+.cm .cl3>span:first-child{text-align:center}
+.cm .cl3>span:nth-child(2){text-align:right;padding-right:10px;color:var(--t4)}
+.cm .cl3>span:nth-child(3){overflow:hidden}
+.cm .cl3.cur{background:var(--hov)}
+.cm .cl3.cur>span:nth-child(2){color:var(--fg);font-weight:600}
+.cm .nst{display:flex;align-items:center;height:22px;font-size:12px;background:var(--s1);white-space:nowrap;flex:none;overflow:hidden}
+.cm .nmo{background:var(--ac);color:var(--on-ac);padding:0 10px;font-weight:600;line-height:22px}
+.cm .npo{background:var(--ac);color:var(--on-ac);padding:0 12px;font-weight:600;line-height:22px}
+.cm .ph3{flex:1;display:flex;flex-direction:column;gap:8px;align-items:center;justify-content:center;text-align:center;padding:12px;min-height:0}
+.cm .term2{display:flex;flex-direction:column;padding:10px 14px;white-space:pre;font-size:12px;line-height:19px;overflow:hidden;flex:1}
+.cm .ntg{position:absolute;z-index:4;display:flex;align-items:center;gap:5px;height:22px;padding:0 7px;border-radius:11px;background:color-mix(in srgb,var(--s3) 94%,transparent);box-shadow:0 0 0 1px var(--bd2),0 2px 6px var(--scrim);color:var(--t2);white-space:nowrap}
+.cm.th-matelight .ntg{background:var(--bg);box-shadow:0 0 0 1px var(--bd2),0 2px 8px var(--scrim)}
+.cm .ntg.wa{background:color-mix(in srgb,var(--wa) 15%,var(--s3));box-shadow:0 0 0 1px var(--wa-bd),0 2px 6px var(--scrim)}
+.cm .ntg.ky{box-shadow:0 0 0 1px var(--ac-bd),0 2px 6px var(--scrim);color:var(--fg)}
+.cm.th-matelight .ntg.ky{box-shadow:0 0 0 1px var(--ac-bd),0 2px 8px var(--scrim)}
+.cm .ntg.open{height:28px;border-radius:14px;padding:0 3px 0 8px;gap:6px;color:var(--fg)}
+.cm .ntg .hb{height:22px}
+.cm .ntg .rg{gap:3px}
+.cm .gm{position:relative;display:inline-flex;flex:none;color:inherit}
+.cm .gm>i{position:absolute;top:-3px;right:-3px;width:7px;height:7px;border-radius:4px;box-shadow:0 0 0 1.5px var(--s3)}
+.cm .mm{display:inline-flex;align-items:center;justify-content:center;width:14px;height:14px;border-radius:4px;border:1.2px solid currentColor;font-size:9px;line-height:1;font-weight:700;flex:none}
+.cm .hb{width:24px;height:24px;display:inline-flex;align-items:center;justify-content:center;border-radius:5px;color:var(--t2);flex:none}
+.cm .hb.dis{color:var(--t4)}
+.cm .hb.on{background:var(--prs);color:var(--fg)}
+.cm .ctl{display:flex;flex:none}
+.cm .rg{display:inline-flex;align-items:center;gap:4px;color:var(--t2);font-size:11px;line-height:16px;flex:none}
+.cm .sep{width:1px;height:16px;background:var(--bd);flex:none;margin:0 2px}
+.cm .stop{display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 6px;border-radius:5px;color:var(--t2);flex:none;font-size:12px}
+.cm .wt{display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 8px;border-radius:10px;background:var(--hov);color:var(--t2);white-space:nowrap;flex:0 1 auto;min-width:0;font-weight:400}
+.cm .tip{position:absolute;z-index:9;display:inline-flex;align-items:center;gap:8px;height:24px;padding:0 8px;border-radius:6px;background:var(--s3);box-shadow:var(--sh);color:var(--fg);white-space:nowrap}
+.cm .ptr{position:absolute;z-index:10;width:14px;height:20px}
+.cm .menu{position:absolute;z-index:9;display:flex;flex-direction:column;padding:4px;min-width:230px;background:var(--s3);border-radius:8px;box-shadow:var(--sh)}
+.cm .menu .mi{display:flex;align-items:center;gap:8px;height:24px;padding:0 10px;border-radius:5px;color:var(--fg);white-space:nowrap;text-align:left;width:100%}
+.cm .menu .mi.on{background:var(--ac);color:var(--on-ac)}
+.cm .menu .mi.on .kbd{color:var(--on-ac);border-color:color-mix(in srgb,var(--on-ac) 40%,transparent)}
+.cm .menu .mi .kbd{margin-left:auto}
+.cm .menu .hr{margin:4px 6px}
+.cm .scrim2{position:absolute;inset:0;background:var(--scrim);z-index:5}
+.cm .zone{position:absolute;z-index:6;border:1.5px dashed var(--ac-bd);border-radius:10px;display:flex;align-items:center;justify-content:center;color:var(--ac-i);background:color-mix(in srgb,var(--ac) 6%,transparent)}
+.cm .zone.on{border-style:solid;border-color:var(--ac);background:var(--ac-bg);color:var(--fg)}
+.cm .ghost2{position:absolute;z-index:9;display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 10px;border-radius:6px;background:var(--s3);box-shadow:var(--sh);color:var(--fg);white-space:nowrap;opacity:.95}
+.cm.smp{padding:12px;border-radius:12px;background:var(--s2);position:relative}
+.cm.smp .gc2{position:relative}
+.cm .toast{position:absolute;z-index:8;display:flex;align-items:center;gap:8px;height:30px;padding:0 10px;border-radius:8px;background:var(--s3);box-shadow:var(--sh);white-space:nowrap}
+
+.cm .snote{color:var(--fg);background:var(--prs);border-radius:5px;padding:0 8px;height:22px}
+.cm .askp{flex:1;display:flex;flex-direction:column;gap:14px;padding:44px 24px 20px;min-height:0;overflow:hidden;max-width:990px}
+.cm .q{display:flex;flex-direction:column;gap:6px;padding:12px;border:1px solid var(--bd);border-radius:8px;background:var(--s1)}
+.cm .opt2{display:flex;align-items:center;gap:10px;height:30px;padding:0 10px;border-radius:6px;color:var(--fg);text-align:left}
+.cm .opt2.on{background:var(--sel)}
+.cm .rdo{width:14px;height:14px;border-radius:7px;border:1.5px solid var(--bd2);flex:none;display:inline-block;position:relative}
+.cm .rdo.on{border-color:var(--ac)}
+.cm .rdo.on::after{content:'';position:absolute;left:2.5px;top:2.5px;width:6px;height:6px;border-radius:3px;background:var(--ac)}
+.cm .lpg{flex:1;display:flex;flex-direction:column;gap:2px;padding:40px 10px 10px;min-height:0;overflow:hidden}
+.cm .lpg .row{height:24px}
+.cm .sheet2{position:absolute;z-index:8;display:flex;flex-direction:column;gap:10px;padding:16px 18px;width:440px;background:var(--s3);border-radius:0 0 10px 10px;box-shadow:var(--sh);white-space:normal}
+.cm .menu.st{position:relative}
+.cm .pop2{position:absolute;z-index:9;display:flex;flex-direction:column;padding:4px;width:300px;background:var(--s3);border-radius:8px;box-shadow:var(--sh)}
+.cm .pop2 .row.two{height:38px;padding-top:2px}
+.doc .bk{display:flex;flex-direction:column;gap:14px;flex:none}
+.doc .grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px 40px;flex:none}
+.doc .grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px 40px;flex:none}
+.doc table.t td,.doc table.t th{padding:8px 10px}
+.doc table.t td{font-size:14.5px;line-height:21px}
+.doc .rule1{font-size:20px;line-height:29px;font-weight:500;color:#1B1D1C;max-width:2600px}
+
+.cm .zone .dlab{background:var(--bg);border:1px solid var(--ac-bd);border-radius:8px;padding:2px 10px;color:var(--fg);font-size:12px;white-space:nowrap}
+
+.cm .band4{position:absolute;left:0;bottom:0;height:28px;display:flex;align-items:center}
+.cm .band4 .dk5{height:28px}
+.cm .band4 .dk5 .ri{height:26px}
+.cm .band4 .gsb3{height:28px}
+.cm .corner{position:absolute;z-index:7;left:8px;top:8px;display:flex;align-items:center;gap:4px;height:28px;padding:0 4px 0 10px;border-radius:14px;background:color-mix(in srgb,var(--s3) 94%,transparent);box-shadow:0 0 0 1px var(--bd2),0 2px 6px var(--scrim)}
+.cm .corner .lights{margin-right:6px}
+.cm .dpane{flex:1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);min-height:0}
+.cm .dpane>div{display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden}
+.cm .dpane>div+div{border-left:1px solid var(--bd)}
+.cm .dh{display:flex;align-items:center;height:22px;padding:0 10px;background:var(--s1);color:var(--t2);font-size:12px;flex:none;white-space:nowrap;overflow:hidden}
+.cm .cl3.add{background:color-mix(in srgb,var(--ok) 13%,transparent)}
+.cm .cl3.del{background:color-mix(in srgb,var(--er) 13%,transparent)}
+.cm .cl3.pad{background:repeating-linear-gradient(135deg,transparent 0 4px,var(--hov) 4px 6px)}
+.cm .nvr .d.wa{color:var(--wa-i)}
+.cm .wdot{width:7px;height:7px;border-radius:4px;background:var(--wa);flex:none}
+.doc .cm code{background:var(--hov);color:inherit;font-family:inherit;font-size:12px;padding:0 4px;border-radius:3px}
+.doc .cm .props>.k{display:flex;align-items:center;height:24px;padding:0;border:0;background:none;color:var(--t3);font-family:inherit;font-size:12px;border-radius:0}
+
+.cm .tpk{display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 4px 0 2px;border-radius:5px;color:var(--fg);min-width:0}
+.cm .tpk.on{background:var(--prs)}
+
+
+
+.cm .hkp{flex:1;display:flex;flex-direction:column;gap:12px;padding:36px 20px 16px;min-height:0;overflow:hidden}
+.cm .hkh{display:flex;align-items:flex-start;gap:12px;flex:none}
+.cm .hkh .tx{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
+.cm .hkr{display:grid;grid-template-columns:34px 100px minmax(0,1fr) 110px 64px;align-items:center;column-gap:10px;height:28px;padding:0 8px;border-radius:5px;position:relative;white-space:nowrap;flex:none}
+.cm .hkr.cb{grid-template-columns:34px 64px minmax(0,1fr) 110px 170px}
+.cm .hkr>*{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.cm .hkr.hd{height:22px;color:var(--t3);font-size:11px;line-height:16px}
+.cm .hkr.sel{background:var(--sel)}
+.cm .hkr.sel::before{content:'';position:absolute;left:0;top:5px;bottom:5px;width:2px;border-radius:2px;background:var(--ac)}
+.cm .hkr.foc{box-shadow:inset 0 0 0 1.5px var(--ac)}
+.cm .hkr.ro{color:var(--t2)}
+.cm .hkr.off>.cmd,.cm .hkr.off>.mt{color:var(--t3)}
+.cm .hkr.dup>.cmd,.cm .hkr.dup>.mt{color:var(--t3)}
+.cm .hkr .fr2{display:inline-flex;align-items:center;gap:5px;color:var(--t3)}
+.cm .hkr .lr{display:inline-flex;align-items:center;gap:6px}
+.cm .hkr .lr .w{color:var(--t3)}
+.cm .hsec{display:flex;align-items:center;gap:6px;height:24px;padding:6px 8px 0;color:var(--t3);font-size:11px;line-height:16px;flex:none}
+.cm .hsec .ln{flex:1;height:1px;background:var(--bd)}
+.cm .tc{display:flex;gap:10px;padding:10px 12px;border-radius:8px;background:var(--wa-bg);border:1px solid var(--wa-bd);flex:none;align-items:flex-start}
+.cm .tc .tx{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}
+.cm .dtl{display:flex;flex-direction:column;gap:8px;padding:10px 12px;border-radius:8px;background:var(--s1);border:1px solid var(--bd);flex:none}
+.cm .dtl .props>.k{height:22px}
+.cm .dtl .props>.v{min-height:22px}
+.cm .fgrid{display:grid;grid-template-columns:96px minmax(0,1fr);column-gap:16px;row-gap:12px;align-items:start}
+.cm .fgrid>.k{color:var(--t2);min-height:24px;display:flex;align-items:center}
+.cm .fgrid>.v{display:flex;flex-direction:column;gap:3px;min-width:0}
+.cm .fgrid .c{display:flex;align-items:center;gap:8px;min-height:24px;min-width:0}
+.doc .cm .fgrid>.k{display:flex;align-items:center;height:auto;min-height:24px;padding:0;border:0;border-radius:0;background:none;color:var(--t2);font-family:inherit;font-size:12px;line-height:20px;white-space:normal}
+.cm .fcap{font-size:11px;line-height:16px;color:var(--t3)}
+.cm .opt3{display:grid;grid-template-columns:14px 64px minmax(0,1fr);column-gap:10px;align-items:center;padding:5px 10px;border-radius:6px;color:var(--fg);text-align:left;width:100%}
+.cm .opt3.on{background:var(--sel)}
+.cm .opt3 .p{color:var(--t2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cm .opt3 .s{grid-column:3;font-size:11px;line-height:16px;color:var(--t3)}
+.cm .cbx{background:var(--bg);border:1px solid var(--bd2);border-radius:5px;padding:4px 0;overflow:hidden}
+.cm .cbx.foc{border-color:var(--ac);box-shadow:0 0 0 3px var(--ac-bg)}
+.cm .fbar{display:flex;align-items:center;gap:8px;flex:none;padding-top:10px;border-top:1px solid var(--bd)}
+.cm .wline{display:flex;align-items:center;gap:6px;min-width:0;font-size:11px;line-height:16px;color:var(--t3)}
+.cm .pv{display:flex;flex-direction:column;gap:6px;min-width:0}
+.cm .pv .dl{grid-template-columns:28px 14px minmax(0,1fr)}
+.cm .chip{display:inline-flex;align-items:center;height:18px;padding:0 6px;border-radius:4px;background:var(--hov);color:var(--t2);font-size:11px;line-height:16px;white-space:nowrap}
+.cm .xprop{display:inline-flex;align-items:center;height:16px;padding:0 6px;border-radius:8px;font-size:10.5px;line-height:14px;background:color-mix(in srgb,#E3A44B 22%,transparent);color:var(--wa-i);white-space:nowrap;flex:none}
+.cm .tog.ro{background:transparent;box-shadow:inset 0 0 0 1px var(--bd)}
+.cm .tog.ro::after{background:var(--t4)}
+.cm .fsrc .row{height:22px}
+.doc .pk{display:inline-block;font-family:'JetBrains Mono',monospace;font-size:12px;line-height:18px;padding:1px 8px;border-radius:4px;background:#1B1D1C;color:#F4F3EE;white-space:nowrap}
+.doc .alt{display:inline-block;font-family:'JetBrains Mono',monospace;font-size:12px;line-height:18px;padding:1px 8px;border-radius:4px;background:#D6D3C8;color:#3A3D3B;white-space:nowrap}
+.doc .ans{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px;flex:none}
+.doc .ans .ip p{font-size:15px;line-height:22px;color:#2C302D}
+
+</style>
+</helmet>
+<div class="doc" style="width: 1600px; height: 4940px; box-sizing: border-box; padding: 56px; display: flex; flex-direction: column; gap: 32px; overflow: hidden"><header style="display: flex; flex-direction: column; gap: 10px; flex: none"><span class="eyebrow">Clubmate · Hooks · final · 5 of 5 · rules for the build</span><h1>F-5 · Rules</h1><p class="lead" style="max-width: 1400px">What a builder needs for the Hooks screen. Sizes in pt at the default interface size (12); colours are roles from cm.css; F-1 to F-4 are the reference.</p></header><section style="display: flex; flex-direction: column; gap: 14px; flex: none"><div style="display: flex; align-items: baseline; gap: 14px"><span class="mono muted">1</span><h2>Layout and sizes</h2></div><table class="t"><thead><tr><th style="width: 260px">Item</th><th>Rule</th></tr></thead><tbody><tr><td>Screen</td><td>Hooks is a plugin screen: sidebar 256 and main area, margin and gap 8, bottom band 28. Drawn at 1280 × 800; under 1000 pt the sidebar is a drawer (NTF-4) and the status line carries “1 needs trust”.</td></tr><tr><td>Dock</td><td>No slot and no ⌘ number by default. Opened from ⌘K “Hooks”, a notification, or “needs trust” in the status line. While in front it shows in the dock after the others, without a number. <span class="mk chg">proposal</span></td></tr><tr><td>Sidebar, top to bottom</td><td>Header 38 (lights, “Hooks”, notifications, hide) · search 32 with / · Project line 30 <span class="mk chg">proposal</span> · Needs trust box, only while something needs trust · Claude Code group · Clubmate group · Sources at the foot <span class="mk chg">proposal</span>.</td></tr><tr><td>Group label</td><td>26 tall: chevron 12, name, “N hooks” in caption faint at the end. ← → fold it.</td></tr><tr><td>Event row</td><td>22 tall, indent 24. Name; count at the end in caption muted; amber dot 7 before the count when a script of the event needs trust. No hook: name faint, no count.</td></tr><tr><td>Needs trust box</td><td>As “Needs you” on Agents: warning border, tone-bg inside, label “Needs trust” and count in warning ink, rows 38 with two lines (folder · scripts and repo).</td></tr><tr><td>Main area</td><td>Name tag at the top right (22, open 28). Content padding 36 top, 20 sides, 16 bottom; blocks 12 apart.</td></tr><tr><td>Event header</td><td>Title 16/22 semibold; caption 11/16 muted under it, two lines at most; New hook ⌘N (small) at the right.</td></tr><tr><td>Detail panel</td><td>Under the list, for the picked row: surface-1, 1 pt border, radius 8, padding 10 12; label column 120; small buttons 8 apart, Delete at the far right.</td></tr><tr><td>Form</td><td>In the main area. Label column 96, gap 16, rows 12 apart, captions 11/16 muted 3 under. At the right the change in the file, 360 wide (300 for Clubmate). Button bar at the bottom over a hairline: where it writes, then Cancel ⎋ and the Save button ⌘↩.</td></tr><tr><td>Sheet</td><td>560–580 wide, hangs from the top of the main area, centred; scrim over the main area only.</td></tr><tr><td>Agent switch</td><td>Later (Codex): the “Claude Code” group label becomes a picker of the agent. <span class="mk chg">proposal</span></td></tr></tbody></table></section><section style="display: flex; flex-direction: column; gap: 14px; flex: none"><div style="display: flex; align-items: baseline; gap: 14px"><span class="mono muted">2</span><h2>The row and its columns, per kind</h2></div><table class="t"><thead><tr><th style="width: 220px">Kind</th><th style="width: 420px">Columns</th><th>Rule</th></tr></thead><tbody><tr><td>Agent hook</td><td>On 34 · Matcher 100 · Runs fill · From 110 · Timeout 64</td><td>Row 28, radius 5, padding 0 8, gap 10. No Last run: Clubmate does not record Claude Code hook runs.</td></tr><tr><td>Clubmate hook</td><td>On 34 · Does 64 · What fill · From 110 · Last run 170</td><td>Same row. Does is copy, script or action.</td></tr><tr><td>Column header</td><td>the same columns</td><td>22 tall, caption muted.</td></tr><tr><td>Group label (agent)</td><td>“Yours · edit here”, “Set elsewhere · read-only”</td><td>Caption muted, 24 tall, a hairline to the end. Yours: user, project, local. Read-only: plugin, managed, Clubmate.</td></tr><tr><td>Order (Clubmate)</td><td>run order</td><td>The copy, then repo scripts, then this Mac scripts <span class="mk chg">proposal</span>, then actions. No group labels.</td></tr><tr><td>Runs / What cell</td><td>command in code style</td><td>A plugin’s or Clubmate’s name before it in text-2; a short note after it in muted (“· same as user, runs once”, “· changed”). Tail-truncates.</td></tr><tr><td>From cell</td><td>one word</td><td>Caption muted; a lock 12 before it on read-only rows.</td></tr></tbody></table></section><section style="display: flex; flex-direction: column; gap: 14px; flex: none"><div style="display: flex; align-items: baseline; gap: 14px"><span class="mono muted">3</span><h2>Every state and its ink</h2></div><table class="t"><thead><tr><th style="width: 240px">State</th><th style="width: 180px">Kind</th><th>Look</th></tr></thead><tbody><tr><td>on</td><td>both</td><td>Switch on: accent, on-accent knob.</td></tr><tr><td>off</td><td>both</td><td>Switch off; matcher and command muted. An off action is a paused trigger: Last run says “paused”.</td></tr><tr><td>read-only</td><td>agent</td><td>Lock 12 faint where the switch is; text in text-2; lock before the From word. E, P and ⌘⌫ do nothing; the status line says “Set by Clubmate” (“Set by plugin lint-kit”, “Set by managed settings”). <span class="mk chg">proposal</span></td></tr><tr><td>same hook in two files</td><td>agent</td><td>Matcher and command muted; “· same as user, runs once” after the command. The detail of the first row says “Also in …”.</td></tr><tr><td>picked</td><td>both</td><td>Accent 20% fill and a 2 pt accent bar; with the keys on it, a 1.5 pt accent ring.</td></tr><tr><td>ok</td><td>Clubmate</td><td>Check icon and “ok” in success ink; the time in muted.</td></tr><tr><td>failed</td><td>Clubmate</td><td>Cross icon and “failed” in danger ink. The detail shows the end of the output.</td></tr><tr><td>timed out</td><td>Clubmate</td><td>Clock icon and “timed out” in warning ink.</td></tr><tr><td>needs trust</td><td>Clubmate script</td><td>Warning mark where the switch is; badge “needs trust” (warning tone-bg, warning ink); amber dot on the event row; the box and the card.</td></tr><tr><td>not run yet</td><td>Clubmate</td><td>“not run yet” in muted.</td></tr><tr><td>no hook</td><td>event</td><td>Sidebar row faint, no count. Main area: the column header, then a dashed block with one sentence and New hook.</td></tr></tbody></table></section><section style="display: flex; flex-direction: column; gap: 14px; flex: none"><div style="display: flex; align-items: baseline; gap: 14px"><span class="mono muted">4</span><h2>Sources</h2></div><table class="t"><thead><tr><th style="width: 160px">Word</th><th style="width: 560px">File or place</th><th style="width: 260px">Here</th><th>Who gets it</th></tr></thead><tbody><tr><td><code>user</code></td><td><code>~/.claude/settings.json</code></td><td>edit</td><td>this Mac, every project</td></tr><tr><td><code>project</code></td><td><code>.claude/settings.json</code></td><td>edit; off edits the file <span class="mk chg">proposal</span></td><td>everyone with the repo (in git)</td></tr><tr><td><code>local</code></td><td><code>.claude/settings.local.json</code></td><td>edit</td><td>this Mac, this project; not in git</td></tr><tr><td><code>managed</code></td><td>managed settings</td><td>read-only, no switch</td><td>set by an admin</td></tr><tr><td><code>plugin</code></td><td>an enabled Claude Code plugin</td><td>read-only, no switch</td><td>where the plugin is on</td></tr><tr><td><code>Clubmate</code></td><td>built in: clubmate-gates (PreToolUse .*, 10 s, a failure blocks the call; PostToolBatch), the slot hook (PreToolUse Bash, max wait + 60 s, while resource limits are on)</td><td>read-only, no switch</td><td>every agent session</td></tr><tr><td><code>repo</code></td><td><code>.clubmate/</code>: worktree-include, setup.sh, teardown.sh</td><td>edit; scripts need trust</td><td>everyone with the repo; each Mac allows it</td></tr><tr><td><code>this Mac</code></td><td>kept by Clubmate on this Mac <span class="mk chg">proposal</span></td><td>edit</td><td>this Mac only</td></tr><tr><td><code>workspace</code></td><td>a trigger of the workspace</td><td>edit</td><td>this workspace</td></tr></tbody></table></section><section style="display: flex; flex-direction: column; gap: 14px; flex: none"><div style="display: flex; align-items: baseline; gap: 14px"><span class="mono muted">5</span><h2>Keys</h2></div><table class="t"><thead><tr><th style="width: 200px">Key</th><th>On Hooks</th><th style="width: 320px">Against today</th></tr></thead><tbody><tr><td>↑ ↓ j k</td><td>move in the sidebar or the list</td><td><span class="mk same">same</span></td></tr><tr><td>← → h l</td><td>fold or unfold a group in the sidebar</td><td><span class="mk same">same</span></td></tr><tr><td>↩</td><td>sidebar: to the event’s list · a row: its detail · a needs-trust row or the box: Allow…</td><td><span class="mk same">same</span></td></tr><tr><td>⎋</td><td>leave the form (Cancel) or the sheet (Deny); in the list: back to the sidebar</td><td><span class="mk same">same</span></td></tr><tr><td>⌥⌘← ⌥⌘→</td><td>sidebar ⇄ main area</td><td><span class="mk same">same</span></td></tr><tr><td>⌘N</td><td>New hook on the picked event</td><td><span class="mk same">same</span> the screen’s New</td></tr><tr><td>E</td><td>edit the hook</td><td><span class="mk same">same</span></td></tr><tr><td>P</td><td>turn the hook off or on; on a project row the sheet shows the change first <span class="mk chg">proposal</span></td><td><span class="mk same">same</span> pause / resume</td></tr><tr><td>⌘⌫</td><td>delete the hook, asks</td><td><span class="mk same">same</span></td></tr><tr><td>⌘↩</td><td>save the form · Allow · Turn off in the sheet</td><td><span class="mk same">same</span></td></tr><tr><td>⇧⌘R</td><td>reveal the hook’s file in Finder</td><td><span class="mk same">same</span></td></tr><tr><td>gf</td><td>open the hook’s file in Neovim</td><td><span class="mk chg">proposal</span></td></tr><tr><td>/</td><td>search hooks: event, matcher, command, file</td><td><span class="mk same">same</span></td></tr><tr><td>m</td><td>row menu: Edit, Turn off, Open in Neovim, Reveal in Finder, Delete</td><td><span class="mk same">same</span></td></tr><tr><td>⌃⌘S</td><td>sidebar shown or hidden (a drawer under 1000 pt)</td><td><span class="mk same">same</span></td></tr><tr><td>⌘K</td><td>“Hooks” opens the screen</td><td><span class="mk same">same</span></td></tr><tr><td>not used</td><td>⌘R (a hook has no run now) · ⌘S (Cron’s form only)</td><td>—</td></tr></tbody></table></section><section style="display: flex; flex-direction: column; gap: 14px; flex: none"><div style="display: flex; align-items: baseline; gap: 14px"><span class="mono muted">6</span><h2>Words</h2></div><table class="t"><thead><tr><th style="width: 240px">Where</th><th>Text</th></tr></thead><tbody><tr><td>Screen</td><td>“Hooks” · groups “Claude Code”, “Clubmate” · “N hooks” · box “Needs trust” · foot “Sources”</td></tr><tr><td>Main groups</td><td>“Yours · edit here” · “Set elsewhere · read-only”</td></tr><tr><td>Column heads</td><td>On, Matcher, Runs, From, Timeout · On, Does, What, From, Last run</td></tr><tr><td>Cells</td><td>copy · script · action · ok · failed · timed out · needs trust · not run yet · paused · “same as user, runs once” (or project, local)</td></tr><tr><td>Buttons</td><td>New hook · Edit · Turn off / Turn on · Open in Neovim · Reveal in Finder · Delete · Allow… · Save to user / project / local / repo <span class="mk chg">proposal</span> · Save · Cancel · Deny · Allow · Turn off</td></tr><tr><td>Form</td><td>Titles “New hook”, “Edit hook”. Labels Event, Matcher, Does, Command, Prompt, Timeout, Save to, Lives in, Script, Gets, Action, Only when, Title.</td></tr><tr><td>Save to captions</td><td>“this Mac, every project” · “in git: your team gets it when this is committed” · “this Mac, this project, not in git”</td></tr><tr><td>Empty</td><td>“No hooks of yours yet. Clubmate’s own are on PreToolUse and PostToolBatch.” · “No hook on UserPromptSubmit.” · “None from plugins, managed settings or Clubmate.” · “shop-web has no .clubmate/ folder.”</td></tr><tr><td>Trust</td><td>Card “.clubmate/ changed in shop-api” · “setup.sh changed since you allowed it. Until you allow it, the next new worktree asks “Run .clubmate/setup.sh?”; Deny or no answer in 60 s skips it.” · Sheet “Allow .clubmate/ in shop-api?” · “Any change in .clubmate/ asks again.” · Status line “1 needs trust”</td></tr><tr><td>Turn off sheet</td><td>“Turn off in .claude/settings.json?” · “Your team loses this hook when you commit the change.” <span class="mk chg">proposal</span></td></tr><tr><td>Errors</td><td>Under the field, danger ink: “Not a valid pattern.” · “Type a command.” · Bar: “.claude/settings.json is not valid JSON. Fix it first: gf opens it.” · “.claude/settings.json changed since you opened this. Reload to see it.” · Delete: “Delete this hook from .claude/settings.json?” <span class="mk chg">proposal</span></td></tr></tbody></table></section><section style="display: flex; flex-direction: column; gap: 14px; flex: none"><div style="display: flex; align-items: baseline; gap: 14px"><span class="mono muted">7</span><h2>Proposals</h2></div><p class="muted" style="max-width: 1200px">Everything here is not in the product today and is marked “proposal” on the boards.</p><table class="t"><thead><tr><th style="width: 60px">#</th><th>Proposal</th></tr></thead><tbody><tr><td>1</td><td>Project line in the sidebar: which project’s files show.</td></tr><tr><td>2</td><td>Sources at the foot: the files with their counts; picking one filters the events.</td></tr><tr><td>3</td><td>Dock: no slot or number; in the dock without a number while in front.</td></tr><tr><td>4</td><td>The Save button names the file: Save to user, project, local, repo.</td></tr><tr><td>5</td><td>Allow ahead from the page; then the dialog does not ask while .clubmate/ stays the same.</td></tr><tr><td>6</td><td>The Allow sheet shows the script text with the changed lines marked.</td></tr><tr><td>7</td><td>Run order after the copy: repo scripts, then this Mac.</td></tr><tr><td>8</td><td>This Mac scripts are kept by Clubmate and run for every repo of the workspace.</td></tr><tr><td>9</td><td>Names of the environment variables a script gets.</td></tr><tr><td>10</td><td>Fields per action: notification · title; prompt an agent · session, prompt; start a session · project, prompt.</td></tr><tr><td>11</td><td>Repo script names for events other than Worktree created and Worktree removing.</td></tr><tr><td>12</td><td>gf on a row: open the hook’s file in Neovim.</td></tr><tr><td>13</td><td>Project added as an event (no hook today).</td></tr><tr><td>14</td><td>Off on a project hook edits .claude/settings.json, with the change shown and “in git”.</td></tr><tr><td>15</td><td>P on user and local rows turns off at once, without a sheet.</td></tr><tr><td>16</td><td>First open: nothing picked, cursor on the first event (as NTF-5).</td></tr><tr><td>17</td><td>At 800 pt the change in the file folds into one line.</td></tr><tr><td>18</td><td>The status-line texts for read-only rows, and the error texts.</td></tr><tr><td>19</td><td>The agent picker on the Claude Code group label, later.</td></tr></tbody></table></section><section style="display: flex; flex-direction: column; gap: 14px; flex: none"><div style="display: flex; align-items: baseline; gap: 14px"><span class="mono muted">8</span><h2>Open</h2></div><table class="t"><thead><tr><th style="width: 60px">#</th><th>Question</th></tr></thead><tbody><tr><td>1</td><td>Where an off hook is kept, so that P can turn it on again with the same lines.</td></tr><tr><td>2</td><td>Whether a script saved on this Mac (Lives in: this Mac) needs an Allow, as a repo script does.</td></tr></tbody></table></section></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1600,"height":4940}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

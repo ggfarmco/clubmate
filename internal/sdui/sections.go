@@ -27,6 +27,7 @@ type SectionDef struct {
 	Rail    *bool    `json:"rail,omitempty"`
 	Sidebar *bool    `json:"sidebar,omitempty"`
 	Views   bool     `json:"views,omitempty"`
+	Phone   *bool    `json:"phone,omitempty"`
 }
 
 type Section struct {
@@ -64,6 +65,9 @@ func NewSections(defs []Section, views ...ViewDef) *Sections {
 		}
 		if d.Sidebar != nil && *d.Sidebar {
 			d.Sidebar = nil
+		}
+		if d.Phone != nil && *d.Phone {
+			d.Phone = nil
 		}
 		s.scopes[d.ID] = d.Scope
 		s.perAct[d.ID] = d.Views

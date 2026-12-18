@@ -1,0 +1,13 @@
+{
+  "a": 1,
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {"type": "command", "command": "bye"}
+        ]
+      }
+    ],
+    "Notification": []
+  }
+}

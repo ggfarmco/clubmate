@@ -9,6 +9,7 @@ import (
 
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/internal/agentsapi"
 )
 
 type app struct {
@@ -23,6 +24,7 @@ type app struct {
 	sweepMu    sync.Mutex
 	swept      map[string]bool
 	sweptWS    map[string]bool
+	events     eventGuard
 }
 
 func main() {
@@ -39,7 +41,7 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 	if err != nil {
 		return err
 	}
-	for _, pattern := range []string{"ui.*", "workspace.*", "session.*"} {
+	for _, pattern := range []string{"ui.*", "workspace.*", "session.*", agentsapi.TopicTurn, agentsapi.TopicSessionStarted, topicLanded} {
 		if _, err := h.Subscribe(ctx, pattern, ready.Seq); err != nil {
 			return err
 		}
@@ -52,6 +54,9 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 }
 
 func (a *app) busEvent(ctx context.Context, h *pluginsdk.Host, _ string, ev pluginsdk.Event) {
+	if a.scriptEvent(ctx, h, ev) {
+		return
+	}
 	switch ev.Topic {
 	case contract.TopicUIOpened, contract.TopicUIIdle:
 		var p contract.UIPresence

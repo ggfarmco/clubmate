@@ -10,17 +10,14 @@ import (
 	"io"
 	"io/fs"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
-	"sync"
-	"syscall"
-	"time"
 	"unicode"
 
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/internal/gitrepo"
+	"clubmate/plugins/internal/hookrun"
 )
 
 const (
@@ -32,17 +29,18 @@ const (
 	separator      = "────"
 	reviewBytes    = 64 << 10
 	approveArgMax  = 200
-	envPrefix      = "CLUBMATE_"
-	outputTail     = 4 << 10
-	hookWaitDelay  = 5 * time.Second
 )
 
-var errTooLarge = fmt.Errorf("%s/ holds more than %d KiB to review", hooksDir, reviewBytes>>10)
+var (
+	errTooLarge   = fmt.Errorf("%s/ holds more than %d KiB to review", hooksDir, reviewBytes>>10)
+	errNeedsTrust = errors.New("needs trust: allow it on the Hooks screen")
+)
 
 type hooks struct {
 	h           *pluginsdk.Host
 	workspaceID string
 	primary     string
+	env         map[string]string
 }
 
 type hookEntry struct {
@@ -51,51 +49,57 @@ type hookEntry struct {
 	content []byte
 }
 
-type tailBuffer struct {
-	mu  sync.Mutex
-	buf []byte
+type outcome struct {
+	ran       bool
+	skipped   string
+	untrusted bool
+	res       hookrun.Result
 }
 
 func (k hooks) run(ctx context.Context, dir, script string) (string, error) {
-	path := filepath.Join(dir, script)
-	info, err := os.Lstat(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return "", nil
-	}
-	if err != nil {
+	out, err := k.execute(ctx, dir, dir, script, true)
+	k.record(ctx, script, out, err)
+	switch {
+	case err != nil:
 		return "", err
-	}
-	if !info.Mode().IsRegular() {
-		return fmt.Sprintf("Skipped %s: not a regular file", script), nil
-	}
-	data, err := readAtMost(path, reviewBytes)
-	if err != nil {
-		return "", err
-	}
-	if len(data) > reviewBytes {
-		return fmt.Sprintf("Skipped %s: %s", script, errTooLarge), nil
-	}
-	if err := k.trust(ctx, dir, script, data); err != nil {
-		return fmt.Sprintf("Skipped %s: %s", script, rpcMessage(err)), nil
-	}
-	var out tailBuffer
-	cmd := exec.CommandContext(ctx, "/bin/bash", "-c", string(data), script)
-	cmd.Dir = dir
-	cmd.Env = hookEnv(os.Environ())
-	cmd.Stdout, cmd.Stderr = &out, &out
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
-	cmd.WaitDelay = hookWaitDelay
-	if err := cmd.Run(); err != nil && !errors.Is(err, exec.ErrWaitDelay) {
-		if tail := out.String(); tail != "" {
-			return "", fmt.Errorf("%s failed: %w: %s", script, err, tail)
-		}
-		return "", fmt.Errorf("%s failed: %w", script, err)
+	case out.skipped != "":
+		return fmt.Sprintf("Skipped %s: %s", script, out.skipped), nil
+	case out.ran && out.res.ExitCode != 0:
+		return "", scriptFailed(script, out.res)
 	}
 	return "", nil
 }
 
-func (k hooks) trust(ctx context.Context, dir, script string, data []byte) error {
+func (k hooks) execute(ctx context.Context, src, cwd, script string, userStarted bool) (outcome, error) {
+	path := filepath.Join(src, script)
+	info, err := os.Lstat(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return outcome{}, nil
+	}
+	if err != nil {
+		return outcome{}, err
+	}
+	if !info.Mode().IsRegular() {
+		return outcome{skipped: "not a regular file"}, nil
+	}
+	data, err := readAtMost(path, reviewBytes)
+	if err != nil {
+		return outcome{}, err
+	}
+	if len(data) > reviewBytes {
+		return outcome{skipped: errTooLarge.Error()}, nil
+	}
+	if err := k.trust(ctx, src, script, data, userStarted); err != nil {
+		return outcome{skipped: rpcMessage(err), untrusted: errors.Is(err, errNeedsTrust)}, nil
+	}
+	res, err := hookrun.Run(ctx, hookrun.Spec{Dir: cwd, Name: script, Data: data, Env: k.env})
+	if err != nil {
+		return outcome{}, fmt.Errorf("%s failed: %w", script, err)
+	}
+	return outcome{ran: true, res: res}, nil
+}
+
+func (k hooks) trust(ctx context.Context, dir, script string, data []byte, userStarted bool) error {
 	key, entries, err := k.trustKey(dir, script, data)
 	if err != nil {
 		return err
@@ -103,6 +107,9 @@ func (k hooks) trust(ctx context.Context, dir, script string, data []byte) error
 	var trusted bool
 	if found, err := k.h.StorageGet(ctx, key, &trusted); err != nil || found && trusted {
 		return err
+	}
+	if !userStarted {
+		return errNeedsTrust
 	}
 	sum := sha256.Sum256(data)
 	args := map[string]string{
@@ -115,7 +122,24 @@ func (k hooks) trust(ctx context.Context, dir, script string, data []byte) error
 	if err := k.h.Approve(ctx, k.workspaceID, "Run "+script, hooksCommand, args, review(script, data, entries)); err != nil {
 		return err
 	}
-	return k.h.StorageSet(ctx, key, true)
+	return k.allowAll(ctx, dir)
+}
+
+func (k hooks) allowAll(ctx context.Context, dir string) error {
+	for _, script := range repoScripts(dir) {
+		data, err := readAtMost(filepath.Join(dir, script), reviewBytes)
+		if err != nil || len(data) > reviewBytes {
+			continue
+		}
+		key, _, err := k.trustKey(dir, script, data)
+		if err != nil {
+			return err
+		}
+		if err := k.h.StorageSet(ctx, key, true); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (k hooks) allTrusted(ctx context.Context, dir string, scripts []string) bool {
@@ -142,9 +166,13 @@ func (k hooks) trustKey(dir, script string, data []byte) (string, []hookEntry, e
 		return "", nil, err
 	}
 	sum := sha256.Sum256(data)
-	repo := sha256.Sum256([]byte(gitrepo.Canonical(k.primary)))
 	bound := sha256.Sum256(slices.Concat([]byte(script), []byte{0}, sum[:], tree))
-	return trustPrefix + hex.EncodeToString(repo[:]) + "/" + hex.EncodeToString(bound[:]), entries, nil
+	return trustPrefix + k.repoHash() + "/" + hex.EncodeToString(bound[:]), entries, nil
+}
+
+func (k hooks) repoHash() string {
+	repo := sha256.Sum256([]byte(gitrepo.Canonical(k.primary)))
+	return hex.EncodeToString(repo[:])
 }
 
 func pathTail(path string) string {
@@ -213,19 +241,29 @@ func readAtMost(path string, n int) ([]byte, error) {
 func review(script string, data []byte, entries []hookEntry) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s %s\n%s", separator, script, displayable(string(data), false))
+	writeEntries(&b, script, entries)
+	return b.String()
+}
+
+func reviewAll(entries []hookEntry) string {
+	var b strings.Builder
+	writeEntries(&b, "", entries)
+	return strings.TrimPrefix(b.String(), "\n")
+}
+
+func writeEntries(b *strings.Builder, script string, entries []hookEntry) {
 	for _, e := range entries {
 		name := displayable(e.rel, true)
 		switch {
 		case e.rel == script:
 		case e.mode&fs.ModeSymlink != 0:
-			fmt.Fprintf(&b, "\n%s %s → %s\n", separator, name, displayable(string(e.content), true))
+			fmt.Fprintf(b, "\n%s %s → %s\n", separator, name, displayable(string(e.content), true))
 		case e.mode.IsRegular():
-			fmt.Fprintf(&b, "\n%s %s\n%s", separator, name, displayable(string(e.content), false))
+			fmt.Fprintf(b, "\n%s %s\n%s", separator, name, displayable(string(e.content), false))
 		default:
-			fmt.Fprintf(&b, "\n%s %s (not a regular file)\n", separator, name)
+			fmt.Fprintf(b, "\n%s %s (not a regular file)\n", separator, name)
 		}
 	}
-	return b.String()
 }
 
 func displayable(text string, name bool) string {
@@ -250,28 +288,13 @@ func ruleLike(r rune) bool {
 	return r > unicode.MaxASCII && (unicode.Is(unicode.Pd, r) || r >= '\u2500' && r <= '\u257F')
 }
 
-func hookEnv(env []string) []string {
-	out := make([]string, 0, len(env))
-	for _, kv := range env {
-		if !strings.HasPrefix(kv, envPrefix) {
-			out = append(out, kv)
-		}
+func scriptFailed(script string, res hookrun.Result) error {
+	cause := fmt.Sprintf("exit status %d", res.ExitCode)
+	if res.TimedOut {
+		cause = "timed out"
 	}
-	return out
-}
-
-func (b *tailBuffer) Write(p []byte) (int, error) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	b.buf = append(b.buf, p...)
-	if extra := len(b.buf) - outputTail; extra > 0 {
-		b.buf = b.buf[extra:]
+	if res.Tail != "" {
+		return fmt.Errorf("%s failed: %s: %s", script, cause, res.Tail)
 	}
-	return len(p), nil
-}
-
-func (b *tailBuffer) String() string {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return strings.TrimSpace(strings.ToValidUTF8(string(b.buf), ""))
+	return fmt.Errorf("%s failed: %s", script, cause)
 }

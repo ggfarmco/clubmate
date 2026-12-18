@@ -15,6 +15,8 @@ const (
 	TopicUsage    = "agents.usage"
 	TopicProgress = "agents.progress"
 
+	TopicSessionStarted = "agents.session.started"
+
 	ChangeCreated  = "created"
 	ChangeStatus   = "status"
 	ChangeDeleted  = "deleted"
@@ -135,6 +137,7 @@ type RunAfter struct {
 type Turn struct {
 	Workspace string `json:"workspace"`
 	Session   string `json:"session"`
+	Worktree  string `json:"worktree,omitempty"`
 	Turn      int    `json:"turn"`
 	Status    string `json:"status"`
 	Asks      bool   `json:"asks"`
@@ -144,6 +147,14 @@ type Turn struct {
 	Stopped   bool   `json:"stopped,omitempty"`
 	CronJob   string `json:"cronJob,omitempty"`
 	Trigger   string `json:"trigger,omitempty"`
+}
+
+type SessionStarted struct {
+	Workspace     string `json:"workspace"`
+	Session       string `json:"session"`
+	Worktree      string `json:"worktree"`
+	ParentSession string `json:"parentSession,omitempty"`
+	ByUser        bool   `json:"byUser"`
 }
 
 type Progress struct {

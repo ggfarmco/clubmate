@@ -1,6 +1,6 @@
 # Git
 
-The git plugin owns worktrees, branches and landings for the workspace's git folders. Worktree hooks (`.clubmate/setup.sh`, `teardown.sh`) are in [worktree hooks](worktree-hooks.md).
+The git plugin owns worktrees, branches and landings for the workspace's git folders. Worktree hooks (`.clubmate/setup.sh`, `teardown.sh`) and event scripts (`.clubmate/hooks/<event>.sh`) are in [worktree hooks](worktree-hooks.md).
 
 ## The home folder is never a repo
 
@@ -25,6 +25,10 @@ Returns `{commit, into, source, removed, note}`.
 ## git.gate-tree
 
 `git.gate-tree {repo, gate, key, old, tree, remove?}` is for the agents plugin only (anyone else, an agent included, gets an error; not an MCP tool). It keeps one landing's worktree for a [land gate](agents.md#gates) at `<main checkout>/.worktrees/.gate-<gate>-<key>` (`key` is the landing's, so two landings through one gate never share a tree), detached at `git commit-tree <tree> -p <old>` (the tree that would land, on the target's commit; when the worktree's commit already has that tree and parent it is kept, not made again), and returns `{path, commit, setup?}`. The first call for a key makes it with `git worktree add --detach`, copies the main checkout's files that its `.clubmate/worktree-include` names (as `git.worktree-new` does) and runs `.clubmate/setup.sh` only when you already trust it (it never asks, so a landing never waits on an approval); when the tree has a `setup.sh` you don't trust it skips it and returns `setup: "untrusted"`. Later calls `git checkout -f --detach` the commit and `git clean -fd`, so tracked edits and untracked files from the last round go and ignored ones (build caches) stay. A worktree dir deleted by hand is pruned from `git worktree list` and made again. Its git commands run without the repo's hooks and filters. `remove` removes the key's worktree with `--force`, or with no `key` every worktree of the gate (the agents plugin's gate delete), and then deletes any `.worktrees/.gate-<gate>-<key>` (or every `.gate-<gate>`, `.gate-<gate>-*`) dir that `git worktree list` no longer shows or whose removal failed; it runs `git worktree prune` only when one of those trees was registered and its dir is gone. When the plugin first opens a workspace it sweeps each repo's `.worktrees` the same way: it deletes `.gate-*` dirs git doesn't list and the un-keyed `.gate-<gate>` trees of older versions, and keeps every keyed tree git lists (a gate run may still use it). The git plugin's worktree commands (`git.worktrees`, `git.worktree-index`, removal, landing) and the Agents folder sheets leave gate worktrees out, so nothing offers to switch to, archive or clean one up.
+
+## git.hooks-state and git.hooks-allow
+
+Both are hidden commands for the Hooks screen, not MCP tools. `git.hooks-state {repo}` answers only the hooks plugin: for the workspace folder `repo` it reads the scripts in the home checkout's `.clubmate/` and returns `{repo, needsTrust, changed, scripts: [{event, path, legacy, trusted, lastRun?: {at, status, tail}}]}` (`legacy` for `setup.sh` and `teardown.sh`; `status` is `ok`, `failed`, `timed out` or `skipped`; `changed` lists the scripts that need trust). It reads storage and files only and takes no worktree operation lock. `git.hooks-allow {repo}` is for the user only (a call from an agent session is refused): it opens the dialog "Allow .clubmate/ scripts" with every entry of `.clubmate/` and, when you allow, trusts every script there with that content; it returns `{allowed}`, false when you deny. See [worktree hooks](worktree-hooks.md#event-scripts).
 
 ## The agent git hook
 

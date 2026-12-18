@@ -20,6 +20,7 @@ client/Clubmate/Resources/terminfo
 /lazygit
 /backlog
 /cron
+/hooks
 /git
 /graphs
 /processes
@@ -44,6 +45,7 @@ __pycache__/
 /plugins/search/search
 /plugins/terminals/terminals
 /plugins/triggers/triggers
+/plugins/hooks/hooks
 /plugins/voice/voice
 /plugins/wiki/wiki
 /wiki
