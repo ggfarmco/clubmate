@@ -66,7 +66,7 @@ Matches `client/Companion/PrivacyInfo.xcprivacy` and [privacy.md](privacy.md).
 
 - **2.5.4 (background audio):** `UIBackgroundModes` has `audio`. The app uses it only while the user has turned voice mode on for an agent session: the audio session (`.playAndRecord`, `.voiceChat`) stays active so the agent's spoken answers play and the microphone stays open with the screen locked. The app starts no audio on its own; with voice mode off the audio session is released and the app does not run in the background for audio.
 - **2.5.14 (recording):** the user starts voice mode with a visible button in a session (the waveform button next to the composer microphone) and the system microphone indicator shows while it runs. While it runs the app shows a full-screen call (iPad: a column) with Mute and End, and a Live Activity on the lock screen and in the Dynamic Island with the same two controls. Voice detection runs on the phone; only audio from 0.35 s before speech until the end of the phrase leaves the phone, and it goes to the user's own Mac. Silence never leaves the phone. Nothing is stored on the phone. The first time, the screen says "The microphone is open while voice is awake, but only speech leaves the phone."
-- **Test path for the reviewer:** pair with the demo Mac or use demo mode; the voice button needs a paired Mac with voice on, so the review notes name the demo account and say that voice mode needs a Mac.
+- **Test path for the reviewer:** demo mode has no voice mode; the voice button needs a paired Mac with voice on. The App Review notes in `store.json` (`review.notes`) carry the text above and say that voice mode needs a paired Mac. What's New of 1.2 does not name voice mode (user ruling 18 Dec 2026).
 
 ## Screenshots
 
