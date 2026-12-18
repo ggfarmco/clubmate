@@ -54,6 +54,7 @@ type voice struct {
 	spk        speaker
 	summarizer func() cleaner
 	progressor func() cleaner
+	acker      func() cleaner
 	trnOnce    sync.Once
 	trn        turnEngine
 	convLife   sync.Mutex
@@ -79,7 +80,7 @@ func scribeEndpoint() string {
 }
 
 func newVoice() *voice {
-	return &voice{keys: newKeyStore(), scribeURL: scribeEndpoint(), elevenURL: elevenEndpoint(), asr: asrCommand, cleaner: startCleaner, rec: offRecognizer{}, now: time.Now, after: afterFunc, utterances: map[string]*utterance{}, conv: &convState{turns: make(chan agentsapi.Turn, 64), progress: make(chan agentsapi.Progress, 64)}, summarizer: startSummarizer, progressor: startProgressor}
+	return &voice{keys: newKeyStore(), scribeURL: scribeEndpoint(), elevenURL: elevenEndpoint(), asr: asrCommand, cleaner: startCleaner, rec: offRecognizer{}, now: time.Now, after: afterFunc, utterances: map[string]*utterance{}, conv: &convState{turns: make(chan agentsapi.Turn, 64), progress: make(chan agentsapi.Progress, 64)}, summarizer: startSummarizer, progressor: startProgressor, acker: startAcker}
 }
 
 func (v *voice) init(ctx context.Context, h *pluginsdk.Host) error {
@@ -199,6 +200,13 @@ func (v *voice) command(ctx context.Context, _ *pluginsdk.Host, cmd pluginsdk.Co
 		}
 		args.phone = cmd.Via == viaRemote
 		return v.setMicBusy(args, cmd.Agent)
+	case "voice.conversation-quiet":
+		var args quietArgs
+		if err := decode(cmd.Args, &args); err != nil {
+			return nil, err
+		}
+		args.phone = cmd.Via == viaRemote
+		return v.setQuietArgs(args, cmd.Agent)
 	case "voice.microphones":
 		var args microphonesArgs
 		if err := decode(cmd.Args, &args); err != nil {

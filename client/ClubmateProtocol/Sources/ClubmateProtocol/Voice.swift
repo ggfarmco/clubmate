@@ -184,6 +184,9 @@ public struct VoiceConversation: Decodable, Sendable, Equatable {
     public let owner: Owner
     public let ownerDevice: String?
     public let muted: Bool
+    public let quiet: Bool
+    public let callQuiet: Bool
+    public let undoMs: Int?
     public let cancelEcho: Bool
     public let speakerBarge: Bool
     public let loading: Loading?
@@ -216,6 +219,10 @@ public struct VoiceConversation: Decodable, Sendable, Equatable {
 
     public var undoWindow: Bool { phase == .sending && sendAt != nil }
 
+    public var undoSeconds: Double {
+        undoMs.flatMap { $0 > 0 ? Double($0) / 1000 : nil } ?? 1.5
+    }
+
     public var sendDate: Date? {
         guard let sendAt else { return nil }
         return (try? Date(sendAt, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true)))
@@ -224,7 +231,7 @@ public struct VoiceConversation: Decodable, Sendable, Equatable {
 
     enum CodingKeys: String, CodingKey {
         case session, workspace, title, phase, speech, utterance, error, chime, rev, paused, sendAt, turn, end
-        case mic, hold, working, barge, sent, said, asleepWhy, confirm, input, microphone, route, firstRun, owner, ownerDevice, muted, cancelEcho, speakerBarge, loading
+        case mic, hold, working, barge, sent, said, asleepWhy, confirm, input, microphone, route, firstRun, owner, ownerDevice, muted, quiet, callQuiet, undoMs, cancelEcho, speakerBarge, loading
     }
 
     public init(from decoder: any Decoder) throws {
@@ -257,6 +264,9 @@ public struct VoiceConversation: Decodable, Sendable, Equatable {
         owner = try container.decodeIfPresent(Owner.self, forKey: .owner) ?? .mac
         ownerDevice = try container.decodeIfPresent(String.self, forKey: .ownerDevice)
         muted = try container.decodeIfPresent(Bool.self, forKey: .muted) ?? false
+        quiet = try container.decodeIfPresent(Bool.self, forKey: .quiet) ?? false
+        callQuiet = try container.decodeIfPresent(Bool.self, forKey: .callQuiet) ?? false
+        undoMs = try container.decodeIfPresent(Int.self, forKey: .undoMs)
         cancelEcho = try container.decodeIfPresent(Bool.self, forKey: .cancelEcho) ?? false
         speakerBarge = try container.decodeIfPresent(Bool.self, forKey: .speakerBarge) ?? false
         loading = try container.decodeIfPresent(Loading.self, forKey: .loading)

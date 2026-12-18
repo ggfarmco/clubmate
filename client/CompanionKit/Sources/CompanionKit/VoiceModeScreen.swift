@@ -99,14 +99,14 @@ public struct VoiceModeScreen: Equatable, Sendable {
         if conversation?.confirmsCancel == true { return "Stop the agent? Say «да» / yes" }
         switch face {
         case .loading: return conversation?.loading.map { "Downloading the voice, once · \($0.line)" } ?? "Starting the speech models"
-        case .listening: return "Speak"
+        case .listening: return conversation?.quiet == true ? "Speak · answers stay in the chat" : "Speak"
         case .hearing: return partial
         case .undo: return "Say more to add, or wait to send"
         case .sending: return "Sending to the session"
         case .working: return "The agent is working"
         case .speaking: return "Interrupt by voice"
         case .interrupted: return "Speech paused · deciding"
-        case .muted: return "Microphone closed"
+        case .muted: return conversation?.quiet == true ? "Microphone closed · answers stay in the chat" : "Microphone closed"
         case .asleep: return "2 min without speech · microphone closed"
         case .call: return "Another app has the audio · microphone closed"
         case .lost: return "Tap to continue"

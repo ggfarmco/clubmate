@@ -231,6 +231,7 @@ actor FixtureServer {
     private var voiceModeDevice = ""
     private var voiceModeSession = ""
     private var voiceModeRev = 1
+    private var voiceModeQuiet = false
     private var voiceModeLoop: Task<Void, Never>?
     private var runAnswers: [String: String] = [:]
     private var prefills: [String: [JSONValue]] = [:]
@@ -1047,6 +1048,9 @@ actor FixtureServer {
             return voiceModeState()
         case "voice.conversation":
             return voiceModeState()
+        case "voice.conversation-quiet":
+            voiceModeQuiet = args["quiet"] == .bool(true)
+            return voiceModeState()
         case "voice.conversation-mic", "voice.conversation-route", "voice.spoken":
             return .object([:])
         case "voice.speech":
@@ -1114,7 +1118,7 @@ actor FixtureServer {
 
     private func voiceModeState() -> JSONValue {
         guard voiceModeOn, let face = Self.voiceModeFace else { return .object(["phase": .string("off"), "rev": .number(Double(voiceModeRev))]) }
-        return .object(VoiceModeFixture.state(face: face, session: voiceModeSession, workspace: workspace, device: voiceModeDevice, rev: voiceModeRev, sendAt: Self.stamp(ago: -1.5)))
+        return .object(VoiceModeFixture.state(face: face, session: voiceModeSession, workspace: workspace, device: voiceModeDevice, rev: voiceModeRev, sendAt: Self.stamp(ago: -1.5), quiet: voiceModeQuiet))
     }
 
     private var voicePartial: String {

@@ -3,11 +3,11 @@ import Foundation
 import CompanionKit
 
 enum VoiceModeFixture {
-    static let commands = ["voice.conversation-set", "voice.conversation", "voice.conversation-mic", "voice.conversation-route", "voice.speech", "voice.spoken"]
+    static let commands = ["voice.conversation-set", "voice.conversation", "voice.conversation-mic", "voice.conversation-quiet", "voice.conversation-route", "voice.speech", "voice.spoken"]
     static let partial = "Run the migration tests again and tell me which one fails"
     static let speech = "I moved the cart total into its own function and the tests pass. One test, migrate users, still fails. Should I look at it?"
 
-    static func state(face: String, session: String, workspace: String, device: String, rev: Int, sendAt: JSONValue) -> [String: JSONValue] {
+    static func state(face: String, session: String, workspace: String, device: String, rev: Int, sendAt: JSONValue, quiet: Bool = false) -> [String: JSONValue] {
         var state: [String: JSONValue] = [
             "session": .string(session),
             "workspace": .string(workspace),
@@ -22,6 +22,7 @@ enum VoiceModeFixture {
             "ownerDevice": .string(device),
             "speech": .object(["id": .string("sp_1"), "text": .string(speech)]),
         ]
+        if quiet { state["quiet"] = .bool(true) }
         switch face {
         case "undo":
             state["phase"] = .string("sending")

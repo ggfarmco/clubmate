@@ -148,8 +148,9 @@ func (v *voice) mayReport(turn int, text bool) bool {
 	st := c.state
 	fresh := c.prog.turn == turn && c.rec.Session != ""
 	paced := text && c.prog.spoken && v.now().Sub(c.prog.last) < progressEvery
+	echo := text && !c.prog.spoken && !c.ackAt.IsZero() && v.now().Sub(c.ackAt) < ackGap
 	c.mu.Unlock()
-	if !fresh || !st.Working || st.Paused || st.Confirm != "" || paced {
+	if !fresh || !st.Working || st.Paused || st.Confirm != "" || paced || echo {
 		return false
 	}
 	if st.Phase != convWaiting && st.Phase != convListening {

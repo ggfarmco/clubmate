@@ -9,24 +9,26 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 )
 
 const (
-	settingsKey     = "settings"
-	settingsSlot    = "voice.settings"
-	settingsTopic   = "voice.settings-changed"
-	defaultModel    = "nemotron"
-	defaultSpeed    = "1.25"
-	maxKeytermBytes = 50
-	scribeModelID   = "scribe"
-	scribeV2ModelID = "scribe-v2"
-	engineScribe    = "scribe"
-	micNote         = "The microphone is open while voice is awake, but only speech leaves the Mac."
-	keySet          = "set"
-	keyNone         = "none"
+	settingsKey      = "settings"
+	settingsSlot     = "voice.settings"
+	settingsTopic    = "voice.settings-changed"
+	defaultModel     = "nemotron"
+	defaultSpeed     = "1.25"
+	defaultSendAfter = "1"
+	maxKeytermBytes  = 50
+	scribeModelID    = "scribe"
+	scribeV2ModelID  = "scribe-v2"
+	engineScribe     = "scribe"
+	micNote          = "The microphone is open while voice is awake, but only speech leaves the Mac."
+	keySet           = "set"
+	keyNone          = "none"
 )
 
 var (
@@ -36,6 +38,7 @@ var (
 	errKeyUserOnly = errors.New("only the user sets the ElevenLabs key")
 
 	speechSpeeds = []string{"1", "1.25", "1.5"}
+	sendAfters   = map[string]time.Duration{"0.5": 500 * time.Millisecond, "1": time.Second, "1.5": 1500 * time.Millisecond}
 
 	models = []model{
 		{ID: "nemotron", Title: "Nemotron 0.6B", Detail: "Shows text while you speak · about 0.35 GB of memory", engine: "transcribe", repo: "handy-computer/nemotron-3.5-asr-streaming-0.6b-gguf/nemotron-3.5-asr-streaming-0.6b-Q8_0.gguf", revision: "53ce288f69326b415aeef030cfcb02a08a8096dd", sha256: "b94545b313b3223fda7b2857a52681da813935c2127643d1e9ff0c23d988089c"},
@@ -69,6 +72,7 @@ type settings struct {
 	SpeechSpeed    string `json:"speechSpeed,omitempty"`
 	Sounds         *bool  `json:"sounds,omitempty"`
 	SpeakerBarge   *bool  `json:"speakerBarge,omitempty"`
+	SendAfter      string `json:"sendAfter,omitempty"`
 }
 
 type settingsResult struct {
@@ -89,6 +93,7 @@ type settingsArgs struct {
 	SpeechSpeed   *string `json:"speechSpeed"`
 	Sounds        *bool   `json:"sounds"`
 	SpeakerBarge  *bool   `json:"speakerBarge"`
+	SendAfter     *string `json:"sendAfter"`
 }
 
 type appliedSettings struct {
@@ -159,6 +164,9 @@ func (v *voice) setSettings(ctx context.Context, args settingsArgs, agent bool) 
 	if args.SpeechSpeed != nil && !slices.Contains(speechSpeeds, *args.SpeechSpeed) {
 		return settingsResult{}, fmt.Errorf("unknown speechSpeed %q, want one of %s", *args.SpeechSpeed, strings.Join(speechSpeeds, ", "))
 	}
+	if _, ok := sendAfters[deref(args.SendAfter)]; args.SendAfter != nil && !ok {
+		return settingsResult{}, fmt.Errorf("unknown sendAfter %q, want 0.5, 1 or 1.5", *args.SendAfter)
+	}
 	if args.Voice != nil && *args.Voice != "" && newKey == "" {
 		return settingsResult{}, errVoiceNoKey
 	}
@@ -215,6 +223,9 @@ func (v *voice) setSettings(ctx context.Context, args settingsArgs, agent bool) 
 	if args.SpeakerBarge != nil {
 		s.SpeakerBarge = args.SpeakerBarge
 	}
+	if args.SendAfter != nil {
+		s.SendAfter = *args.SendAfter
+	}
 	if err := v.h.StorageSet(ctx, settingsKey, s); err != nil {
 		return settingsResult{}, err
 	}
@@ -249,6 +260,7 @@ func (v *voice) renderSettings(ctx context.Context, s settings, key string) erro
 		sdui.SettingRow("Model", "", sdui.WithAction(sdui.Select("model", options, s.Model), "model")),
 		sdui.SettingRow("Microphone", "For dictation and the voice mode. The microphone of Bluetooth headphones lowers their sound quality while it is open. A microphone that is not connected is replaced by the system default.", sdui.WithAction(sdui.Select("microphone", microphoneOptions(v.loadMicrophones(ctx), s), s.Microphone), "microphone")),
 		sdui.SettingRow("End of phrase", "Automatic: the agent answers after a pause when the phrase sounds finished. ⌥Space only: the phrase goes only when you press ⌥Space.", sdui.WithAction(sdui.Select("endOfPhrase", []sdui.Option{{Value: endOfPhraseAuto, Label: "Automatic"}, {Value: endOfPhraseKey, Label: "⌥Space only"}}, s.EndOfPhrase), "endOfPhrase")),
+		sdui.SettingRow("Send after", "How long a finished phrase waits before it goes to the agent. Speak in this time to go on with the phrase; Esc drops it, ⌥Space sends it at once.", sdui.WithAction(sdui.Select("sendAfter", []sdui.Option{{Value: "0.5", Label: "0.5 s"}, {Value: "1", Label: "1 s"}, {Value: "1.5", Label: "1.5 s"}}, s.SendAfter), "sendAfter")),
 		sdui.SettingRow("Keep turn recordings", "Keeps the audio of each voice-mode turn next to the turn log, to tune the end of phrase. Nothing leaves this Mac.", sdui.WithAction(sdui.Toggle("keepTurnAudio", s.KeepTurnAudio), "keepTurnAudio")),
 		sdui.SettingRow("Agent's voice", "The local voice speaks on this Mac and needs no network. An ElevenLabs voice needs your key below; the text of the spoken answers goes to ElevenLabs.", sdui.WithAction(sdui.Select("voice", v.voiceOptions(s, key), s.Voice), "voice")),
 		sdui.SettingRow("Speech speed", "", sdui.WithAction(sdui.Select("speechSpeed", []sdui.Option{{Value: "1", Label: "1×"}, {Value: "1.25", Label: "1.25×"}, {Value: "1.5", Label: "1.5×"}}, s.SpeechSpeed), "speechSpeed")),
@@ -406,6 +418,12 @@ func (v *voice) uiEvent(ctx context.Context, _ *pluginsdk.Host, ev pluginsdk.UIE
 			return nil, fmt.Errorf("speakerBarge: %w", err)
 		}
 		args.SpeakerBarge = &on
+	case ev.Slot == settingsSlot && ev.Action == "sendAfter":
+		var after string
+		if err := json.Unmarshal(ev.Value, &after); err != nil {
+			return nil, fmt.Errorf("sendAfter: %w", err)
+		}
+		args.SendAfter = &after
 	case ev.Slot == settingsSlot && ev.Action == "scribeKey":
 		var key string
 		if err := json.Unmarshal(ev.Value, &key); err != nil {
@@ -437,7 +455,24 @@ func (s settings) withDefaults() settings {
 	if s.SpeakerBarge == nil {
 		s.SpeakerBarge = new(true)
 	}
+	if _, ok := sendAfters[s.SendAfter]; !ok {
+		s.SendAfter = defaultSendAfter
+	}
 	return s
+}
+
+func (s settings) undoWindow() time.Duration {
+	if d, ok := sendAfters[s.SendAfter]; ok {
+		return d
+	}
+	return sendAfters[defaultSendAfter]
+}
+
+func deref(p *string) string {
+	if p == nil {
+		return ""
+	}
+	return *p
 }
 
 func (v *voice) loadSettings(ctx context.Context) (settings, string, error) {

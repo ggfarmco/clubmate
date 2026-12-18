@@ -221,6 +221,27 @@ public final class VoiceMode {
         mute(value)
     }
 
+    public var quiet: Bool {
+        conversation?.quiet == true
+    }
+
+    public var quietAvailable: Bool {
+        computer.flatMap(runner)?.supports(ComputerConnection.voiceQuietCommand) ?? false
+    }
+
+    public func setQuiet(_ value: Bool) {
+        guard status == .on, quietAvailable else { return }
+        enqueue { [weak self] in
+            guard let self else { return }
+            switch await self.call(ComputerConnection.voiceQuietCommand, ["quiet": .bool(value)]) {
+            case .success(let state):
+                if let next = try? state.decode(VoiceConversation.self) { self.apply(next) }
+            case .failure(let error):
+                self.failure = Self.message(error)
+            }
+        }
+    }
+
     public func wake() {
         setMuted(false)
     }

@@ -153,7 +153,10 @@ private struct VoiceStage: View {
             }
             keys(face)
             if voice.ownsConversation, !voice.asleep || voice.muted {
-                VoiceMuteButton(voice: voice)
+                HStack(spacing: theme.spacing.s) {
+                    VoiceMuteButton(voice: voice)
+                    VoiceQuietButton(voice: voice)
+                }
             }
             if face == .speaking, conversation.speakerBargeOff {
                 CardButton(label: "Turn on voice interrupt", tone: .ghost, action: voice.allowSpeakerBarge)
@@ -186,8 +189,8 @@ private struct VoiceStage: View {
             case .loading:
                 line(conversation.loading == nil ? "Starting the speech models" : "Downloading the voice, once", ink: theme.muted)
                 if let loading = conversation.loading { line(loading.line, ink: theme.text2) }
-            case .asleep: line(conversation.asleepWhy == "call" ? "Another app is listening · microphone closed" : "2 min without speech · microphone closed", ink: theme.muted)
-            case .listening: line("Speak", ink: theme.text2)
+            case .asleep: line(conversation.asleepWhy == "call" ? "Another app is listening · microphone closed, nothing is read aloud" : "2 min without speech · microphone closed", ink: theme.muted)
+            case .listening: line(voice.quiet ? "Text only · answers stay in the chat" : voice.callQuiet ? "In a call · answers stay in the chat" : "Speak", ink: theme.text2)
             case .hearing:
                 line("Hearing you", ink: theme.text2)
                 line(voice.partial.isEmpty ? voice.heard : voice.partial, ink: theme.foreground, lines: 4)
@@ -199,7 +202,7 @@ private struct VoiceStage: View {
             case .speaking: line(conversation.barge ? "Interrupt by voice" : conversation.speakerBargeOff ? "Interrupting by voice is off" : "Reading aloud", ink: theme.text2)
             case .interrupted: line("Speech paused · deciding", ink: theme.text2)
             case .paused: line("Clubmate is not active · microphone closed", ink: theme.muted)
-            case .muted: line("Microphone closed · answers are still read aloud", ink: theme.muted)
+            case .muted: line(voice.quiet || voice.callQuiet ? "Microphone closed · text only, answers stay in the chat" : "Microphone closed · answers are still read aloud", ink: theme.muted)
             case .onPhone: line("Voice is on your phone · this Mac neither listens nor speaks", ink: theme.muted)
             case .error: line(conversation.error ?? voice.failure ?? "Something went wrong", ink: theme.dangerInk, lines: 3)
             }
@@ -275,6 +278,18 @@ struct VoiceMuteButton: View {
     }
 }
 
+struct VoiceQuietButton: View {
+    let voice: VoiceController
+
+    private var label: String { voice.quiet ? "Speak" : "Text only" }
+
+    var body: some View {
+        CardButton(label: label, icon: voice.quiet ? "speaker.wave.2.fill" : "speaker.slash.fill", shortcut: "⌥⇧Q", tone: voice.quiet ? .primary : .plain) { _ = voice.toggleQuiet() }
+            .help(voice.quiet ? "Read answers aloud again (⌥⇧Q)" : "Answer in the chat only, nothing is read aloud (⌥⇧Q)")
+            .testNode("voice.quiet", role: "button", label: label)
+    }
+}
+
 private struct UndoLine: View {
     let voice: VoiceController
 
@@ -283,7 +298,7 @@ private struct UndoLine: View {
     var body: some View {
         VStack(alignment: .leading, spacing: theme.spacing.xs) {
             TimelineView(.animation(minimumInterval: 0.1)) { context in
-                let left = voice.undoRemaining(at: context.date) * VoiceController.undoGrace
+                let left = voice.undoRemaining(at: context.date) * voice.undoLength
                 Text("Sending in \(String(format: "%.1f", left)) s")
                     .font(theme.ui)
                     .foregroundStyle(theme.text2)

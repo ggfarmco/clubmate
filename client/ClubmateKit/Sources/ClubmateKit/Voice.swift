@@ -193,9 +193,13 @@ public final class VoiceController {
         active && inConversation && (conversation?.phase == .listening || conversation?.undoWindow == true)
     }
 
+    public var undoLength: TimeInterval {
+        conversation?.undoSeconds ?? Self.undoGrace
+    }
+
     public func undoRemaining(at now: Date) -> Double {
         guard conversation?.undoWindow == true, let sendDate = conversation?.sendDate else { return 0 }
-        return min(max(sendDate.timeIntervalSince(now) / Self.undoGrace, 0), 1)
+        return min(max(sendDate.timeIntervalSince(now) / undoLength, 0), 1)
     }
 
     public var closeCancels: Bool {
@@ -597,6 +601,27 @@ public final class VoiceController {
         }
         report("voice.conversation-mic", ["muted": .bool(muted)]) { [weak self] error in
             if let error { self?.muteFailed(error) }
+        }
+    }
+
+    public var quiet: Bool {
+        ownsConversation && conversation?.quiet == true
+    }
+
+    public var callQuiet: Bool {
+        ownsConversation && conversation?.callQuiet == true && conversation?.quiet != true
+    }
+
+    public func toggleQuiet() -> Bool {
+        guard ownsConversation else { return false }
+        setQuiet(!quiet)
+        return true
+    }
+
+    public func setQuiet(_ quiet: Bool) {
+        guard ownsConversation else { return }
+        report("voice.conversation-quiet", ["quiet": .bool(quiet)]) { [weak self] error in
+            if let error { self?.failure = error.commandText }
         }
     }
 

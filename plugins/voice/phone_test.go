@@ -158,7 +158,7 @@ func TestMuteInTheUndoWindowStillSendsThePhrase(t *testing.T) {
 	_, err := f.v.setMicBusy(micArgs{Muted: &muted}, false)
 	require.NoError(t, err)
 	f.say(t, uid, time.Second)
-	f.h.clock.fire(turnUndo)
+	f.h.clock.fire(sendAfters[defaultSendAfter])
 
 	testutil.Eventually(t, func() bool { return len(f.prompts(t)) == 1 }, 5*time.Second)
 	assert.Equal(t, "Закоммить изменения", f.prompts(t)[0].Text)

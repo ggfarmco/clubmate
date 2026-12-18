@@ -175,7 +175,7 @@ func TestUndoWindowSendsAtSendAtAndSpeechInItJoinsTheTurn(t *testing.T) {
 	testutil.Eventually(t, func() bool { return f.v.conversation().SendAt != "" }, 5*time.Second)
 	assert.Empty(t, f.prompts(t))
 
-	f.h.clock.fire(turnUndo)
+	f.h.clock.fire(sendAfters[defaultSendAfter])
 
 	testutil.Eventually(t, func() bool { return len(f.prompts(t)) == 1 }, 5*time.Second)
 	assert.Equal(t, "Закоммить изменения и запушь", f.prompts(t)[0].Text)
