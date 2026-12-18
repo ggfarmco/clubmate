@@ -71,7 +71,7 @@ func (v *voice) spokenText(ctx context.Context, workspace string, t agentsapi.Tu
 		return "", false
 	case t.Status == statusWaiting:
 		return v.waitingText(ctx, workspace, t), true
-	case t.Status == statusDone && t.Finished:
+	case t.Status == statusDone && (t.Finished || v.spokenPrompt()):
 		return v.doneText(ctx, workspace, t, sum), true
 	}
 	return "", false
@@ -155,6 +155,13 @@ func (v *voice) lastReply(ctx context.Context, workspace, session, reply string)
 		}
 	}
 	return reply
+}
+
+func (v *voice) spokenPrompt() bool {
+	c := v.conv
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.asked
 }
 
 func (v *voice) takeAsked() bool {

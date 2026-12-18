@@ -28,7 +28,6 @@ const (
 	turnThinkAloud   = 20 * time.Second
 	turnCompleteProb = 0.5
 	turnPreRoll      = 350 * time.Millisecond
-	turnUndo         = 1500 * time.Millisecond
 	turnCommitEvery  = 25 * time.Second
 	turnCap          = 5 * time.Minute
 	turnSleepAfter   = 2 * time.Minute
@@ -95,7 +94,7 @@ func vetoed(partial string) bool {
 	if slices.Contains(turnVetoWords, last) {
 		return true
 	}
-	return len(words) < 2 && !slices.Contains(shortAnswers, last) && strings.IndexFunc(last, func(r rune) bool { return !unicode.IsDigit(r) }) >= 0
+	return len(words) < 2 && !slices.Contains(shortAnswers, last) && modeWord(last) == "" && strings.IndexFunc(last, func(r rune) bool { return !unicode.IsDigit(r) }) >= 0
 }
 
 type turnGate struct {
@@ -120,6 +119,8 @@ type turnGate struct {
 	heard    string
 	window   stopper
 	audio    []byte
+	tail     int
+	undo     time.Duration
 }
 
 type segment struct {
@@ -160,7 +161,7 @@ func (v *voice) turns() turnEngine {
 func (v *voice) newGate(ctx context.Context, lang, hint string, card bool) *turnGate {
 	s, _, err := v.loadSettings(ctx)
 	logError("load settings", err)
-	g := &turnGate{lang: lang, hint: hint, card: card, keep: s.KeepTurnAudio, detector: autoTurnEnd{}}
+	g := &turnGate{lang: lang, hint: hint, card: card, keep: s.KeepTurnAudio, detector: autoTurnEnd{}, undo: s.undoWindow()}
 	if s.EndOfPhrase == endOfPhraseKey {
 		g.detector = manualTurnEnd{}
 	}
@@ -226,6 +227,9 @@ func (v *voice) gateAudio(u *utterance, pcm []byte, in gateInput) (audioResult, 
 		g.segs = append(g.segs, start)
 		if g.ending {
 			reopened, undone, undoneText = g.heard != "", g.decision, g.heard
+			if reopened {
+				g.tail = len(g.segs) - 1
+			}
 			g.gen++
 			g.ending, g.heard = false, ""
 			stopTimer(g.window)
@@ -428,6 +432,10 @@ func (v *voice) joinSegments(ctx context.Context, segs []*segment) (string, erro
 
 func (v *voice) collect(u *utterance, gen int, segs []*segment) {
 	heard, err := v.joinSegments(v.ctx, segs)
+	mode, prior := "", ""
+	if err == nil {
+		mode, prior = v.modeCommand(u, heard, segs)
+	}
 	g, uid := u.gate, u.state.Utterance
 	if err != nil {
 		v.mu.Lock()
@@ -444,17 +452,29 @@ func (v *voice) collect(u *utterance, gen int, segs []*segment) {
 		return
 	}
 	if strings.IndexFunc(heard, isWordRune) < 0 {
-		g.ending, g.talked, g.segs = false, false, nil
+		g.ending, g.talked, g.segs, g.tail = false, false, nil, 0
 		g.gen++
 		u.silence = v.after(turnSleepAfter, func() { v.sleep(u) })
 		v.mu.Unlock()
 		return
 	}
+	if mode == modeMute {
+		g.gen++
+		v.mu.Unlock()
+		v.muteByVoice(u)
+		return
+	}
+	if mode != "" && prior != "" {
+		heard = prior
+	}
 	g.heard = heard
 	reason := g.decision.End
-	sendAt := v.now().Add(turnUndo)
-	g.window = v.after(turnUndo, func() { v.sendTurn(u, gen) })
+	sendAt := v.now().Add(g.undo)
+	g.window = v.after(g.undo, func() { v.sendTurn(u, gen) })
 	v.mu.Unlock()
+	if mode != "" && prior != "" {
+		v.setQuiet(mode == modeQuiet)
+	}
 	v.update(u, func(s *State) {
 		s.Heard = heard
 		s.SendAt = sendAt.UTC().Format(sendAtLayout)
@@ -463,7 +483,7 @@ func (v *voice) collect(u *utterance, gen int, segs []*segment) {
 		if st.Utterance != uid {
 			return false
 		}
-		st.Phase, st.SendAt, st.End = convSending, sendAt.UTC().Format(sendAtLayout), reason
+		st.Phase, st.SendAt, st.End, st.UndoMs = convSending, sendAt.UTC().Format(sendAtLayout), reason, int(g.undo.Milliseconds())
 		return true
 	})
 }

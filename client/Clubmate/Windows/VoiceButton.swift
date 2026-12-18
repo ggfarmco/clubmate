@@ -68,6 +68,7 @@ struct VoiceButton: View {
 
     private var help: String {
         if voice.active { return voice.dictating ? "Stop dictating (⌥Space)" : "Stop listening (⌥Space)" }
+        if voice.quiet { return "Voice mode for \(modeTitle) is text only: answers stay in the chat and are not read aloud. ⌥⇧Q turns the speech back on; × or ⌥⇧Space turns voice mode off" }
         if voice.muted { return "Voice mode for \(modeTitle) is muted. Click or ⌘D to open the microphone; × or ⌥⇧Space turns it off" }
         if voice.asleep {
             let why = voice.conversation?.asleepWhy == "call" ? "another app uses the microphone" : "the mic closed after 2 min with no speech"
@@ -119,6 +120,7 @@ final class VoiceHotkeys {
     static let escapeKeyCode: UInt16 = 53
     static let muteKeyCode: UInt16 = 46
     static let meetMuteKeyCode: UInt16 = 2
+    static let quietKeyCode: UInt16 = 12
 
     private let target: @MainActor () -> VoiceController?
     private let conversation: @MainActor () -> VoiceController?
@@ -154,6 +156,10 @@ final class VoiceHotkeys {
         if (event.keyCode == Self.muteKeyCode && modifiers == [.option, .shift]) || (event.keyCode == Self.meetMuteKeyCode && modifiers == .command) {
             guard event.type == .keyDown, let voice = conversation() else { return false }
             return event.isARepeat || voice.toggleMute()
+        }
+        if event.keyCode == Self.quietKeyCode {
+            guard event.type == .keyDown, modifiers == [.option, .shift], let voice = conversation() else { return false }
+            return event.isARepeat || voice.toggleQuiet()
         }
         guard event.keyCode == Self.spaceKeyCode else { return false }
         if event.type == .keyUp {

@@ -592,6 +592,50 @@ final class VoiceTests: XCTestCase {
         XCTAssertEqual(core.mutes, [true, false])
     }
 
+    func testUndoCountdownUsesTheWindowLengthOfTheState() async throws {
+        let sendAt = Date(timeIntervalSince1970: 1_800_000_000)
+        let stamp = sendAt.formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true))
+        let core = FakeVoiceCore()
+        core.conversation = #"{"workspace":"ws","session":"agt_x","phase":"sending","sendAt":"\#(stamp)","undoMs":500,"chime":0,"rev":1}"#
+        let voice = core.controller()
+        await voice.loadConversation()
+        XCTAssertEqual(voice.undoRemaining(at: sendAt.addingTimeInterval(-0.25)), 0.5, accuracy: 0.001)
+
+        core.conversation = #"{"workspace":"ws","session":"agt_x","phase":"sending","sendAt":"\#(stamp)","chime":0,"rev":2}"#
+        await voice.loadConversation()
+        XCTAssertEqual(voice.undoRemaining(at: sendAt.addingTimeInterval(-0.75)), 0.5, accuracy: 0.001)
+    }
+
+    func testToggleQuietSendsTheNewValueAndFollowsTheState() async throws {
+        let core = FakeVoiceCore()
+        core.conversation = #"{"workspace":"ws","session":"agt_x","phase":"listening","mic":true,"utterance":"vu_1","chime":0,"rev":1}"#
+        let voice = core.controller()
+        await voice.loadConversation()
+        XCTAssertFalse(voice.quiet)
+
+        core.conversation = #"{"workspace":"ws","session":"agt_x","phase":"listening","mic":true,"utterance":"vu_1","quiet":true,"chime":0,"rev":2}"#
+        XCTAssertTrue(voice.toggleQuiet())
+        try await waitUntil { voice.quiet }
+        XCTAssertEqual(core.quiets, [true])
+
+        core.conversation = #"{"workspace":"ws","session":"agt_x","phase":"listening","mic":true,"utterance":"vu_1","chime":0,"rev":3}"#
+        XCTAssertTrue(voice.toggleQuiet())
+        try await waitUntil { !voice.quiet }
+        XCTAssertEqual(core.quiets, [true, false])
+    }
+
+    func testCallQuietShowsOnlyWhenTheUserDidNotChooseTextOnly() async throws {
+        let core = FakeVoiceCore()
+        core.conversation = #"{"workspace":"ws","session":"agt_x","phase":"listening","mic":true,"callQuiet":true,"chime":0,"rev":1}"#
+        let voice = core.controller()
+        await voice.loadConversation()
+        XCTAssertTrue(voice.callQuiet)
+
+        core.conversation = #"{"workspace":"ws","session":"agt_x","phase":"listening","mic":true,"callQuiet":true,"quiet":true,"chime":0,"rev":2}"#
+        await voice.loadConversation()
+        XCTAssertFalse(voice.callQuiet)
+    }
+
     func testUnmuteDuringASpeechOnTheSpeakersStopsItBeforeTheMicOpens() async throws {
         let core = FakeVoiceCore()
         core.holdSpeech = true
@@ -758,6 +802,9 @@ private final class FakeVoiceCore {
     var mutes: [Bool] {
         calls.filter { $0.id == "voice.conversation-mic" }.compactMap { if case .bool(let muted) = $0.args["muted"] { muted } else { nil } }
     }
+    var quiets: [Bool] {
+        calls.filter { $0.id == "voice.conversation-quiet" }.compactMap { if case .bool(let quiet) = $0.args["quiet"] { quiet } else { nil } }
+    }
     var holdSpeech = false
     var speechHeld = false
     var speechReleased = false
@@ -820,7 +867,7 @@ private final class FakeVoiceCore {
             return .success(decode(raw))
         case "voice.conversation", "voice.conversation-active":
             return .success(decode(conversation))
-        case "voice.conversation-mic" where invocation.args["muted"] != nil:
+        case "voice.conversation-mic" where invocation.args["muted"] != nil, "voice.conversation-quiet":
             return .success(decode(conversation))
         case "voice.speech":
             if holdSpeech {

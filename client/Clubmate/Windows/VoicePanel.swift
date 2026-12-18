@@ -263,6 +263,7 @@ private struct ConversationPanel: View {
                     .fixedSize()
             }
             VoiceMuteButton(voice: voice)
+            VoiceQuietButton(voice: voice)
             Button {
                 Task { _ = await voice.setConversation(session: nil, on: false) }
             } label: {

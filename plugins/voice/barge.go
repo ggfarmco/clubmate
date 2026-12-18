@@ -28,6 +28,9 @@ var (
 	stopWords    = []string{"стоп", "подожди", "подождите", "stop", "wait"}
 	cancelWords  = []string{"останови агента", "останови", "остановить агента", "отмена", "отмени", "cancel", "stop the agent"}
 	yesWords     = []string{"да", "yes", "конечно", "давай", "yeah"}
+	muteWords    = []string{"выключи микрофон", "выключи микрофон пожалуйста", "микрофон выключи", "замьють", "замьють микрофон", "мьют", "mute", "mute the mic", "mute microphone", "mute the microphone"}
+	quietWords   = []string{"только текстом", "не говори", "без голоса", "text only", "quiet"}
+	speakWords   = []string{"говори", "можно говорить", "speak"}
 	heardSpoken  = "[Clubmate voice] You were speaking to the user and they interrupted you."
 	heardPrefix  = `They heard: "%s".`
 	notHeardText = ` They did not hear: "%s".`
@@ -71,6 +74,24 @@ func isStopWord(text string) bool {
 
 func isCancelWord(text string) bool {
 	return slices.Contains(cancelWords, normalized(text))
+}
+
+const (
+	modeMute  = "mute"
+	modeQuiet = "quiet"
+	modeSpeak = "speak"
+)
+
+func modeWord(text string) string {
+	switch n := normalized(text); {
+	case slices.Contains(muteWords, n):
+		return modeMute
+	case slices.Contains(quietWords, n):
+		return modeQuiet
+	case slices.Contains(speakWords, n):
+		return modeSpeak
+	}
+	return ""
 }
 
 func isYesWord(text string) bool {

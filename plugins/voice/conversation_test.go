@@ -106,6 +106,7 @@ func (f *convFixture) attach(t *testing.T, v *voice) *voice {
 	v.turnLogDir = f.logDir
 	v.summarizer = func() cleaner { return &fakeCleaner{text: "Готово."} }
 	v.progressor = func() cleaner { return &fakeCleaner{text: "Понял, сейчас посмотрю."} }
+	v.acker = func() cleaner { return &fakeCleaner{text: "."} }
 	v.conversationInit(t.Context())
 	testutil.Eventually(t, func() bool { return v.conversation().Phase != convLoading }, 5*time.Second)
 	return v

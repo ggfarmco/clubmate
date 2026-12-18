@@ -63,6 +63,7 @@ public final class ComputerConnection: CommandRunner {
     public static let voiceSettings = "voice.settings"
     public static let voiceSettingsTopic = "voice.settings-changed"
     public static let voiceModeCommand = "voice.conversation-set"
+    public static let voiceQuietCommand = "voice.conversation-quiet"
     public static let awakeState = "awake.state"
     public static let awakeSet = "awake.set"
     public static let awakeTopic = "awake.changed"

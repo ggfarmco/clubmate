@@ -17,6 +17,8 @@ const (
 	askCancelEnglish = "Stop the agent?"
 )
 
+var speakAck = map[bool]string{true: "Хорошо.", false: "OK."}
+
 type bargeState struct {
 	speech    string
 	speechDur time.Duration
@@ -93,6 +95,13 @@ func (v *voice) setMicBusy(args micArgs, agent bool) (ConversationState, error) 
 		return v.setMuted(*args.Muted), nil
 	}
 	if !args.Busy {
+		v.convUpdate(func(st *ConversationState) bool {
+			if !st.CallQuiet {
+				return false
+			}
+			st.CallQuiet = false
+			return true
+		})
 		return v.conversation(), nil
 	}
 	c.mu.Lock()
@@ -109,7 +118,7 @@ func (v *voice) setMicBusy(args micArgs, agent bool) (ConversationState, error) 
 		if st.Phase == convOff || st.Phase == convLoading {
 			return false
 		}
-		st.Phase, st.AsleepWhy, st.Speech, st.Hold, st.SendAt = convAsleep, asleepCall, nil, false, ""
+		st.Phase, st.AsleepWhy, st.Speech, st.Hold, st.SendAt, st.CallQuiet = convAsleep, asleepCall, nil, false, "", true
 		return true
 	})
 	if sp != nil {
@@ -151,6 +160,9 @@ func (v *voice) setMuted(muted bool) ConversationState {
 		if muted {
 			st.Hold = false
 		} else if st.Phase == convAsleep {
+			if st.Owner == ownerPhone {
+				st.CallQuiet = false
+			}
 			st.Phase, st.AsleepWhy = convListening, ""
 			if st.Working {
 				st.Phase = convWaiting
@@ -164,6 +176,92 @@ func (v *voice) setMuted(muted bool) ConversationState {
 	return v.conversation()
 }
 
+type quietArgs struct {
+	Quiet bool `json:"quiet"`
+	phone bool
+}
+
+func (v *voice) setQuietArgs(args quietArgs, agent bool) (ConversationState, error) {
+	if agent {
+		return ConversationState{}, errConvUserOnly
+	}
+	c := v.conv
+	c.mu.Lock()
+	side := c.sideOK(args.phone)
+	c.mu.Unlock()
+	if !side {
+		return ConversationState{}, errConvOwner
+	}
+	return v.setQuiet(args.Quiet), nil
+}
+
+func (v *voice) setQuiet(quiet bool) ConversationState {
+	c := v.conv
+	c.mu.Lock()
+	if c.rec.Session == "" || c.rec.Quiet == quiet {
+		st := c.state
+		c.mu.Unlock()
+		return st
+	}
+	c.rec.Quiet = quiet
+	rec := c.rec
+	var sp *speech
+	if c.state.Phase == convSpeaking {
+		sp = c.current()
+	}
+	if quiet {
+		c.pending = nil
+		if c.barge != nil {
+			stopTimer(c.barge.timer)
+			c.barge = nil
+		}
+	}
+	c.mu.Unlock()
+	logError("store conversation", v.h.StorageSet(v.ctx, conversationKey, rec))
+	v.convUpdate(func(st *ConversationState) bool {
+		st.Quiet = quiet
+		if quiet && st.Phase == convSpeaking {
+			st.Phase, st.Speech, st.Hold = convListening, nil, false
+		}
+		return true
+	})
+	if quiet && sp != nil {
+		v.voiceSpeaker().Cancel(sp.id)
+	}
+	return v.conversation()
+}
+
+func (v *voice) modeCommand(u *utterance, heard string, segs []*segment) (string, string) {
+	if u.state.Mode != modeConversation {
+		return "", ""
+	}
+	if mode := modeWord(heard); mode != "" {
+		return mode, ""
+	}
+	v.mu.Lock()
+	tail := u.gate.tail
+	v.mu.Unlock()
+	if tail <= 0 || tail >= len(segs) {
+		return "", ""
+	}
+	said, err := v.joinSegments(v.ctx, segs[tail:])
+	mode := modeWord(said)
+	if err != nil || mode == "" {
+		return "", ""
+	}
+	prior, err := v.joinSegments(v.ctx, segs[:tail])
+	if err != nil {
+		return "", ""
+	}
+	return mode, prior
+}
+
+func (v *voice) muteByVoice(u *utterance) {
+	logf("voice mute word utterance=%s", u.state.Utterance)
+	v.setMuted(true)
+	logError("cancel the conversation utterance", ignoreUnknown(v.cancel(u.workspace, u.state.Utterance)))
+}
+
 func (v *voice) deaf() bool {
 	c := v.conv
 	c.mu.Lock()
@@ -175,7 +273,7 @@ func (v *voice) bargeStep(u *utterance, frames int) {
 	uid := u.state.Utterance
 	v.mu.Lock()
 	partial := u.gate.text()
-	stop := isStopWord(partial) || isStopWord(u.gate.live())
+	stop := isStopWord(partial) || isStopWord(u.gate.live()) || modeWord(partial) != ""
 	v.mu.Unlock()
 	c := v.conv
 	c.mu.Lock()
@@ -351,6 +449,21 @@ func (v *voice) voiceCommand(ctx context.Context, u *utterance, text string) boo
 	case isCancelWord(text):
 		v.askCancel(text)
 		v.consumed(u)
+		return true
+	}
+	switch modeWord(text) {
+	case modeMute:
+		v.consumed(u)
+		v.setMuted(true)
+		return true
+	case modeQuiet:
+		v.setQuiet(true)
+		v.consumed(u)
+		return true
+	case modeSpeak:
+		v.setQuiet(false)
+		v.consumed(u)
+		v.speak(speakAck[wordingFor(text) == russian], true)
 		return true
 	}
 	return false

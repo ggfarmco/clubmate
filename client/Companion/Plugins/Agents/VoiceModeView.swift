@@ -75,7 +75,7 @@ struct VoiceModeView: View {
         VStack(spacing: 12) {
             VoiceShapeView(face: screen.face, unit: 14) { date in
                 guard let end = mode.conversation?.sendDate else { return 1 }
-                return max(0, min(1, end.timeIntervalSince(date) / 1.5))
+                return max(0, min(1, end.timeIntervalSince(date) / (mode.conversation?.undoSeconds ?? 1.5)))
             }
             Text(screen.word)
                 .font(.title3.weight(.semibold))
@@ -88,7 +88,7 @@ struct VoiceModeView: View {
                 .frame(minHeight: 44, alignment: .top)
             if screen.face == .undo, let end = mode.conversation?.sendDate {
                 TimelineView(.animation(minimumInterval: 0.1)) { context in
-                    ProgressView(value: max(0, min(1, end.timeIntervalSince(context.date) / 1.5)))
+                    ProgressView(value: max(0, min(1, end.timeIntervalSince(context.date) / (mode.conversation?.undoSeconds ?? 1.5))))
                         .progressViewStyle(.linear)
                         .frame(maxWidth: 200)
                 }
@@ -165,6 +165,16 @@ struct VoiceModeView: View {
             }
             .buttonStyle(.glass)
             .accessibilityIdentifier("voice.mute")
+            if mode.quietAvailable {
+                Button {
+                    mode.setQuiet(!mode.quiet)
+                } label: {
+                    Label(mode.quiet ? "Speak" : "Text only", systemImage: mode.quiet ? "speaker.wave.2.fill" : "speaker.slash.fill")
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .buttonStyle(.glass)
+                .accessibilityIdentifier("voice.quiet")
+            }
             Button(role: .destructive) {
                 Task { await mode.stop() }
             } label: {

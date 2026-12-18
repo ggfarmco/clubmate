@@ -113,6 +113,27 @@ final class VoiceModeTests: XCTestCase {
         XCTAssertEqual(mac.audio.count, before)
     }
 
+    func testQuietToggleCallsTheMacAndFollowsTheReturnedState() async throws {
+        let mac = ModeMac()
+        let mode = try await mac.listening()
+        XCTAssertTrue(mode.quietAvailable)
+        XCTAssertFalse(mode.quiet)
+        mac.quietReply = mac.json(phase: "listening", quiet: true)
+        mode.setQuiet(true)
+        try await waitUntil { mode.quiet }
+        XCTAssertEqual(mac.calls.first { $0.id == "voice.conversation-quiet" }?.args?["quiet"], .bool(true))
+    }
+
+    func testAMacWithoutTheQuietCommandShowsNoToggleAndSendsNothing() async throws {
+        let mac = ModeMac()
+        mac.quietSupported = false
+        let mode = try await mac.listening()
+        XCTAssertFalse(mode.quietAvailable)
+        mode.setQuiet(true)
+        try await Task.sleep(for: .milliseconds(20))
+        XCTAssertFalse(mac.ids.contains("voice.conversation-quiet"))
+    }
+
     func testAPhoneCallStopsThePlaybackAndReportsTheMicrophoneBusy() async throws {
         let mac = ModeMac()
         let mode = try await mac.speaking()
@@ -190,6 +211,8 @@ private final class ModeMac: CommandRunner {
     var calls: [(id: String, workspace: String?, args: JSONValue?)] = []
     var conversation = ""
     var failOnce: String?
+    var quietSupported = true
+    var quietReply = ""
     var notices: [VoiceModeNotice] = []
 
     var sounds: [VoiceModeSound] = []
@@ -200,9 +223,13 @@ private final class ModeMac: CommandRunner {
         conversation = json(phase: "listening")
     }
 
-    func json(phase: String, speech: String? = nil, hold: Bool = false, owner: String = "phone") -> String {
+    func supports(_ command: String) -> Bool {
+        quietSupported || command != "voice.conversation-quiet"
+    }
+
+    func json(phase: String, speech: String? = nil, hold: Bool = false, owner: String = "phone", quiet: Bool = false) -> String {
         let speechPart = speech.map { #","speech":{"id":"\#($0)","text":"hi"}"# } ?? ""
-        return #"{"workspace":"w","phase":"\#(phase)","owner":"\#(owner)","ownerDevice":"dev1","mic":true,"hold":\#(hold),"barge":true,"rev":1\#(speechPart)}"#
+        return #"{"workspace":"w","phase":"\#(phase)","owner":"\#(owner)","ownerDevice":"dev1","mic":true,"hold":\#(hold),"barge":true,"quiet":\#(quiet),"rev":1\#(speechPart)}"#
     }
 
     func mode() -> VoiceMode {
@@ -245,6 +272,8 @@ private final class ModeMac: CommandRunner {
         switch id {
         case "voice.conversation":
             return try JSONDecoder().decode(JSONValue.self, from: Data(conversation.utf8))
+        case "voice.conversation-quiet":
+            return try JSONDecoder().decode(JSONValue.self, from: Data(quietReply.utf8))
         case "voice.start":
             return .object(["utterance": .string("vu_1")])
         case "voice.audio":

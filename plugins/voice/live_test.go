@@ -62,7 +62,7 @@ func TestPhraseWhileTheAgentWorksGoesOutAfterTheUndoWindow(t *testing.T) {
 	testutil.Eventually(t, func() bool { return f.v.conversation().SendAt != "" }, 5*time.Second)
 	assert.Empty(t, f.prompts(t))
 
-	f.h.clock.fire(turnUndo)
+	f.h.clock.fire(sendAfters[defaultSendAfter])
 
 	f.heardPrompt(t, "ответь да")
 	testutil.Eventually(t, func() bool { return f.v.conversation().Sent == 1 }, 5*time.Second)
