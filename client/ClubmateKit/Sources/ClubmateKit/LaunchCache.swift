@@ -58,6 +58,7 @@ public struct LaunchRecord: Codable, Equatable, Sendable {
     public var selected: String?
     public var kinds: [String: PaneKind] = [:]
     public var hidden: Bool?
+    public var hiddenSidebars: [String: Bool]?
     public var chatHidden: [String: Bool] = [:]
     public var sidebarWidth: Double?
     public var chatWidth: Double?
@@ -73,7 +74,7 @@ public struct LaunchRecord: Codable, Equatable, Sendable {
     }
 
     public func sidebarShown(_ section: String) -> Bool {
-        SectionSidebar.shows(section, declared: sections.first { $0.id == section }?.sidebar) && hidden != true
+        SectionSidebar.shows(section, declared: sections.first { $0.id == section }?.sidebar) && (hiddenSidebars.map { $0[section] ?? false } ?? hidden) != true
     }
 
     public func chatShown(in section: String) -> Bool {

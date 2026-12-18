@@ -30,6 +30,7 @@ public final class WorkspaceUIStore {
         didSet {
             guard screens != oldValue else { return }
             if screens.front != oldValue.front { sheetOpen = false }
+            if screens.tree != oldValue.tree, !sidebarDrawer { drawerOpen = false }
             sendScreen()
             guard !restoring else { return }
             if screens.tree != oldValue.tree { updateState("section", .string(screens.tree)) }
@@ -67,12 +68,21 @@ public final class WorkspaceUIStore {
             cacheLayout()
         }
     }
-    public var sidebarHidden = false {
+    public var hiddenSidebars: [String: Bool] = [:] {
         didSet {
-            guard !restoring, sidebarHidden != oldValue else { return }
-            updateState("sidebarHidden", .bool(sidebarHidden))
+            guard !restoring, hiddenSidebars != oldValue else { return }
+            updateState("sidebarHidden", .object(hiddenSidebars.mapValues { .bool($0) }))
             cacheLayout()
         }
+    }
+
+    public var sidebarHidden: Bool {
+        get { selectedSection.map(isSidebarHidden) ?? false }
+        set { if let selectedSection { hiddenSidebars[selectedSection] = newValue ? true : nil } }
+    }
+
+    public func isSidebarHidden(_ plugin: String) -> Bool {
+        hiddenSidebars[plugin] ?? false
     }
     public var chatHidden: [String: Bool] = [:] {
         didSet {
@@ -883,7 +893,8 @@ public final class WorkspaceUIStore {
             record.sections = sections.map { LaunchSection(id: $0.id, title: $0.title, icon: $0.icon, sidebar: $0.sidebar) }
             record.selected = selectedSection
             record.kinds = kinds
-            record.hidden = sidebarHidden
+            record.hidden = nil
+            record.hiddenSidebars = hiddenSidebars
             record.chatHidden = chatHidden
             record.sidebarWidth = sidebarWidth
             record.chatWidth = chatWidth
@@ -901,16 +912,16 @@ public final class WorkspaceUIStore {
         if let requestedSection { select(requestedSection) }
         restoredNvim = front == CodeSection.id ? screens.nvimRoot : nil
         sidebarWidth = saved["sidebarWidth"]?.numberValue
-        sidebarHidden = Self.hidden(saved["sidebarHidden"], picked: screens.tree)
+        hiddenSidebars = Self.hiddenSidebars(saved["sidebarHidden"], picked: screens.tree)
         chatHidden = saved["chatHidden"]?.objectValue?.compactMapValues(\.boolValue) ?? [:]
         chatWidth = saved["chatWidth"]?.numberValue
         asideWidth = saved["asideWidth"]?.numberValue
         restoring = false
     }
 
-    static func hidden(_ saved: JSONValue?, picked: String) -> Bool {
-        if let flag = saved?.boolValue { return flag }
-        return saved?.objectValue?[picked]?.boolValue ?? false
+    static func hiddenSidebars(_ saved: JSONValue?, picked: String) -> [String: Bool] {
+        if let flag = saved?.boolValue { return flag ? [picked: true] : [:] }
+        return (saved?.objectValue ?? [:]).compactMapValues { $0.boolValue == true ? true : nil }
     }
 
     public func startedRestored(_ root: String) -> Bool {
@@ -940,7 +951,7 @@ public final class WorkspaceUIStore {
 
     public func pick(_ plugin: String, focus moves: Bool = true, drawer: Bool = false) {
         let hasTree = SectionSidebar.shows(plugin, in: sections)
-        change(ScreenRules.pick(screens, plugin: plugin, hasTree: hasTree, treeHidden: sidebarDrawer && !(drawer && drawerOpen)), focus: moves, drawer: drawer)
+        change(ScreenRules.pick(screens, plugin: plugin, hasTree: hasTree, treeHidden: (narrow || isSidebarHidden(plugin)) && !(drawer && drawerOpen)), focus: moves, drawer: drawer)
     }
 
     public func change(_ next: Screens, focus moves: Bool = true, drawer: Bool = false) {
