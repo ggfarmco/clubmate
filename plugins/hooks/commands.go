@@ -13,6 +13,7 @@ import (
 
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/hooks/claudehooks"
+	"clubmate/plugins/internal/gitrepo"
 )
 
 type saveRow struct {
@@ -78,7 +79,8 @@ func (a *app) editableSource(ctx context.Context, workspace, source, project str
 		case picked == "":
 			return "", errors.New("project: this workspace has no folder")
 		}
-		return claudehooks.ProjectPath(picked, claudehooks.Source(source)), nil
+		path := claudehooks.ProjectPath(picked, claudehooks.Source(source))
+		return path, insideProject(picked, path)
 	}
 	return "", fmt.Errorf("source %q: hooks are saved in user, project or local settings, a script of this Mac (mac) or an action (workspace)", source)
 }
@@ -142,6 +144,13 @@ func (a *app) saveMac(ctx context.Context, workspace string, args saveArgs) (any
 	return saveReply{ID: macIDPrefix + event, Path: path}, nil
 }
 
+func insideProject(project, path string) error {
+	if !gitrepo.Within(gitrepo.Canonical(path), gitrepo.Canonical(project)) {
+		return fmt.Errorf("%s leads outside the project folder: change it by hand", path)
+	}
+	return nil
+}
+
 type located struct {
 	path string
 	hook claudehooks.Hook
@@ -155,6 +164,11 @@ func (a *app) locate(ctx context.Context, workspace, project, id string) (locate
 	res, loadErr := claudehooks.Load(a.paths(picked))
 	for _, h := range res.Hooks {
 		if h.ID == id && manageable(h.Source) {
+			if h.Source == claudehooks.SourceProject || h.Source == claudehooks.SourceLocal {
+				if err := insideProject(picked, h.Path); err != nil {
+					return located{}, err
+				}
+			}
 			return located{path: h.Path, hook: h}, nil
 		}
 	}

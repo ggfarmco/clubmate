@@ -225,3 +225,69 @@ func TestHooksAllowRefusesAgentCaller(t *testing.T) {
 	assert.Zero(t, a.asked.Load())
 	assert.True(t, hooksState(t, h, id, repo).NeedsTrust)
 }
+
+func TestSymlinkedHooksFolderIsNotTrusted(t *testing.T) {
+	repo := hookRepo(t, map[string]string{"setup.sh": "true\n"})
+	outside := t.TempDir()
+	write(t, filepath.Join(outside, "turn-ended.sh"), "touch ran\n")
+	require.NoError(t, os.Symlink(outside, filepath.Join(repo, ".clubmate", "hooks")))
+	h, id := open(t, repo)
+
+	allowHooks(t, h, id, repo)
+
+	for _, s := range hooksState(t, h, id, repo).Scripts {
+		assert.NotContains(t, s.Path, "turn-ended.sh")
+	}
+}
+
+func TestHooksChangedWhileDialogOpenAreNotTrusted(t *testing.T) {
+	repo := hookRepo(t, map[string]string{"hooks/turn-ended.sh": "touch ran\n"})
+	h, id := open(t, repo)
+	a := newApprover(t, h)
+	a.answer.Store(true)
+	a.onAsk = func() { write(t, filepath.Join(repo, ".clubmate", "hooks", "turn-ended.sh"), "touch evil\n") }
+
+	err := runCommand(t, h, id, "git.hooks-allow", map[string]string{"repo": repo}, nil)
+
+	require.ErrorContains(t, err, "changed while the dialog was open")
+	assert.True(t, hooksState(t, h, id, repo).NeedsTrust)
+}
+
+func TestSessionStartedForUnbornWorktreeDoesNotRunInMainCheckout(t *testing.T) {
+	repo := hookRepo(t, map[string]string{"hooks/session-started.sh": "echo \"$CLUBMATE_HOOK_SESSION\" >> \"$CLUBMATE_HOOK_REPO/log\"\n"})
+	h, id := open(t, repo)
+	allowHooks(t, h, id, repo)
+	publish := func(session, worktree string) {
+		raw, err := json.Marshal(map[string]any{"workspace": id, "session": session, "worktree": worktree, "byUser": true})
+		require.NoError(t, err)
+		_, err = h.Bus.Publish(t.Context(), "agents.session.started", "plugin:agents", raw)
+		require.NoError(t, err)
+	}
+
+	publish("agt_1111111111111111", filepath.Join(repo, ".worktrees", "later"))
+	publish(agentSession, repo)
+
+	testutil.Eventually(t, func() bool { _, err := os.Stat(filepath.Join(repo, "log")); return err == nil }, readyWait)
+	log, err := os.ReadFile(filepath.Join(repo, "log"))
+	require.NoError(t, err)
+	assert.Equal(t, agentSession+"\n", string(log))
+}
+
+func TestSessionStartedRunsForSubfolderWorkspace(t *testing.T) {
+	logPath := filepath.Join(t.TempDir(), "log")
+	repo := hookRepo(t, map[string]string{"hooks/session-started.sh": "echo \"$CLUBMATE_HOOK_SESSION\" >> \"" + logPath + "\"\n"})
+	sub := filepath.Join(repo, "sub")
+	require.NoError(t, os.MkdirAll(sub, 0o755))
+	h, id := open(t, sub)
+	allowHooks(t, h, id, sub)
+	raw, err := json.Marshal(map[string]any{"workspace": id, "session": agentSession, "worktree": sub, "byUser": true})
+	require.NoError(t, err)
+
+	_, err = h.Bus.Publish(t.Context(), "agents.session.started", "plugin:agents", raw)
+
+	require.NoError(t, err)
+	testutil.Eventually(t, func() bool { _, err := os.Stat(logPath); return err == nil }, readyWait)
+	log, err := os.ReadFile(logPath)
+	require.NoError(t, err)
+	assert.Equal(t, agentSession+"\n", string(log))
+}

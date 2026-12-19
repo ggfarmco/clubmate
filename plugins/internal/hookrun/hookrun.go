@@ -14,7 +14,9 @@ import (
 const (
 	TailBytes = 4 << 10
 	WaitDelay = 5 * time.Second
-	envPrefix = "CLUBMATE_"
+
+	TreeLocalLimit = 9 * time.Minute
+	envPrefix      = "CLUBMATE_"
 )
 
 type Spec struct {

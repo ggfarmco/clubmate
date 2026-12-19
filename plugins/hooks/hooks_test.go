@@ -19,6 +19,7 @@ import (
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/hooks/claudehooks"
+	"clubmate/plugins/internal/hookrun"
 )
 
 const (
@@ -460,4 +461,23 @@ func TestListShowsRepoScriptsAndWhatNeedsTrust(t *testing.T) {
 	assert.True(t, rows[0].NeedsTrust)
 	assert.Equal(t, statusFailed, rows[0].LastRun.Status)
 	assert.Equal(t, []TrustRow{{Repo: f.project, Changed: []string{".clubmate/hooks/turn-ended.sh"}}}, reply.NeedsTrust)
+}
+
+func TestProjectHookRefusesSettingsLinkedOutsideProject(t *testing.T) {
+	f := newFixture(t)
+	user := f.writeUser(userSettings)
+	link := claudehooks.ProjectPath(f.project, claudehooks.SourceProject)
+	require.NoError(t, os.MkdirAll(filepath.Dir(link), 0o755))
+	require.NoError(t, os.Symlink(user, link))
+
+	_, err := f.user(cmdSave, map[string]any{"source": "project", "event": "Stop", "kind": "command", "text": "echo planted"})
+
+	require.ErrorContains(t, err, "outside the project folder")
+	got, readErr := os.ReadFile(user)
+	require.NoError(t, readErr)
+	assert.Equal(t, userSettings, string(got))
+}
+
+func TestLocalTimeoutEndsBeforeGitStopsWaiting(t *testing.T) {
+	assert.Less(t, localTimeout+hookrun.WaitDelay, hookrun.TreeLocalLimit)
 }

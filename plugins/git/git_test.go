@@ -488,6 +488,7 @@ type approver struct {
 	asked  atomic.Int32
 	answer atomic.Bool
 	last   atomic.Pointer[confirmRequest]
+	onAsk  func()
 }
 
 type confirmRequest struct {
@@ -512,6 +513,9 @@ func newApprover(t *testing.T, h *testutil.PluginHarness) *approver {
 		}
 		a.last.Store(&p)
 		a.asked.Add(1)
+		if a.onAsk != nil {
+			a.onAsk()
+		}
 		return map[string]bool{"approved": a.answer.Load()}, nil
 	})
 	conn := jsonrpc2.NewConn(context.Background(), jsonrpc2.NewPlainObjectStream(clientSide), jsonrpc2.AsyncHandler(handler))

@@ -19,7 +19,7 @@ const (
 	gitPlugin     = "git"
 	storageWait   = 10 * time.Second
 	callWait      = 8 * time.Second
-	localTimeout  = 9 * time.Minute
+	localTimeout  = 8 * time.Minute
 	cmdList       = "hooks.list"
 	cmdSave       = "hooks.save"
 	cmdDelete     = "hooks.delete"

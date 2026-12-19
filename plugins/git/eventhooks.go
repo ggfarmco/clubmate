@@ -15,6 +15,7 @@ import (
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/gitrepo"
+	"clubmate/plugins/internal/hookrun"
 )
 
 const (
@@ -29,7 +30,7 @@ const (
 	hooksPlugin      = "hooks"
 	runsPrefix       = "hookruns/"
 	notifiedPrefix   = "hooknotified/"
-	treeLocalLimit   = 9 * time.Minute
+	treeLocalLimit   = hookrun.TreeLocalLimit
 	asyncLimit       = 10 * time.Minute
 	storageWait      = 10 * time.Second
 	statusOK         = "ok"
@@ -125,11 +126,19 @@ func eventScript(event string) string {
 	return filepath.Join(eventsDir, event+".sh")
 }
 
+func realDir(path string) bool {
+	info, err := os.Lstat(path)
+	return err == nil && info.IsDir()
+}
+
 func eventScripts(dir string) map[string]string {
 	out := map[string]string{}
+	if !realDir(filepath.Join(dir, hooksDir)) || !realDir(filepath.Join(dir, eventsDir)) {
+		return out
+	}
 	for _, id := range eventIDs {
 		script := eventScript(id)
-		if _, err := os.Lstat(filepath.Join(dir, script)); err == nil {
+		if info, err := os.Lstat(filepath.Join(dir, script)); err == nil && info.Mode().IsRegular() {
 			out[id] = script
 		}
 	}
@@ -318,6 +327,9 @@ func (a *app) runScriptEvent(ctx context.Context, h *pluginsdk.Host, e hookEvent
 		logError(e.id+" hook of "+e.path, err)
 		return
 	}
+	if target := gitrepo.Canonical(e.path); e.worktree != "" && tree != nil && target != tree.Real && target != f.Mapped(*tree) {
+		return
+	}
 	home := f.Trees[0].Path
 	e.repo, e.path = f.Repo, home
 	if tree != nil {
@@ -416,7 +428,7 @@ func allowHooks(ctx context.Context, h *pluginsdk.Host, workspaceID, repo string
 	if len(repoScripts(home)) == 0 {
 		return false, fmt.Errorf("%s has no scripts in %s/", f.Repo, hooksDir)
 	}
-	_, entries, err := readTree(filepath.Join(home, hooksDir))
+	reviewed, entries, err := readTree(filepath.Join(home, hooksDir))
 	if err != nil {
 		return false, err
 	}
@@ -431,5 +443,8 @@ func allowHooks(ctx context.Context, h *pluginsdk.Host, workspaceID, repo string
 		}
 		return false, err
 	}
-	return true, k.allowAll(ctx, home)
+	if err := k.allowAll(ctx, home, reviewed); err != nil {
+		return false, err
+	}
+	return true, nil
 }
