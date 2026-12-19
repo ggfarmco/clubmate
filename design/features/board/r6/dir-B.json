@@ -1,0 +1,15 @@
+{
+ "title": "B · Linked where you already look (designer's pick)",
+ "fit": 1400,
+ "intro": [
+  "A session in Agents carries a chip \"#1407 · QA\" and its header names the card, step and board (⌘[ back to the card); the status-line popover and the bell group items by board; \"Review in nvim\" on a card opens its worktree diff and review comments go to the card's thread; board changes and @-mentions reach the card's agents as hub messages."
+ ],
+ "boards": [
+  {
+   "file": "r6-B.dc.html",
+   "w": 5600,
+   "title": "B · Linked where you already look (designer's pick)",
+   "caption": "A session in Agents carries a chip \"#1407 · QA\" and its header names the card, step and board (⌘[ back to the card); the status-line popover and the bell group items by board; \"Review in nvim\" on a card opens its worktree diff and review comments go to the card's thread; board changes and @-mentions reach the card's agents as hub messages."
+  }
+ ]
+}

@@ -1,0 +1,15 @@
+{
+ "title": "C · Part of the automation",
+ "fit": 1400,
+ "intro": [
+  "All of B, plus: the Factory publishes events (card moved, gate waits, card done, board changed) for triggers; a cron job can bring cards (a nightly job files at most 3 bug cards on Bugs); a trigger can push \"gate waits\" to the phone; a graph (Opus review) can fill a step."
+ ],
+ "boards": [
+  {
+   "file": "r6-C.dc.html",
+   "w": 5600,
+   "title": "C · Part of the automation",
+   "caption": "All of B, plus: the Factory publishes events (card moved, gate waits, card done, board changed) for triggers; a cron job can bring cards (a nightly job files at most 3 bug cards on Bugs); a trigger can push \"gate waits\" to the phone; a graph (Opus review) can fill a step."
+  }
+ ]
+}

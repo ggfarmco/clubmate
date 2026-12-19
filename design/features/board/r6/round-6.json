@@ -1,0 +1,28 @@
+{
+ "title": "Factory · round 6: how it fits the app (Claude Design, 19 Dec 2026)",
+ "fit": 1400,
+ "intro": [
+  "The user asked how the Factory fits the shared inbox, Agents, nvim, cron, triggers and graphs. Three directions by how tightly it is linked; each board has a seam map, the status-line popover and the bell, Agents, nvim, Cron/Triggers/Graphs and the phone, and a \"You decide\" box. Prompt: design/board-brief/prompt-r6.md.",
+  "Designer's pick: B. The Factory stays a separate plugin and screen; its signals show where you already work (a card chip on sessions, Review in nvim, one queue, the hub). C's automation seams can come later without changing B; triggers should only notify, never answer a gate; graphs filling a step: not yet."
+ ],
+ "boards": [
+  {
+   "file": "r6-A.dc.html",
+   "w": 5600,
+   "title": "A · Separate, thin seams",
+   "caption": "Only the shared signals cross: one Needs you count and queue (⌃⌘J), the bell as one flat list, the \"Factory cards\" group in Agents. nvim, cron, triggers and graphs show nothing from the Factory."
+  },
+  {
+   "file": "r6-B.dc.html",
+   "w": 5600,
+   "title": "B · Linked where you already look (designer's pick)",
+   "caption": "A session in Agents carries a chip \"#1407 · QA\" and its header names the card, step and board (⌘[ back to the card); the status-line popover and the bell group items by board; \"Review in nvim\" on a card opens its worktree diff and review comments go to the card's thread; board changes and @-mentions reach the card's agents as hub messages."
+  },
+  {
+   "file": "r6-C.dc.html",
+   "w": 5600,
+   "title": "C · Part of the automation",
+   "caption": "All of B, plus: the Factory publishes events (card moved, gate waits, card done, board changed) for triggers; a cron job can bring cards (a nightly job files at most 3 bug cards on Bugs); a trigger can push \"gate waits\" to the phone; a graph (Opus review) can fill a step."
+  }
+ ]
+}

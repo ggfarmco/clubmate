@@ -53,7 +53,7 @@ Opened with ↩. Left: the transcript (the card's session) or the thread; right:
 
 - **Analyst draft (a1, a2).** ⌘N opens "New idea": the text, then Talk it through with the Analyst / Add as a card as it is (⌘↩) / Cancel. The draft stands in Needs you (`Analyst · asks you`, `no fallback`) while the Analyst asks. The transcript is the same transcript view as Agents; the side column (Title, Text, Accept when, Board, Now in, Route) fills as the Analyst writes. "Open in Agents" (O).
 - **Route.** The board's main path, top to bottom: done steps, `here`, ahead; a skipped gate shows `skipped by the Analyst: …` with "Make this gate apply" (Y), or `skipped by hand · you, 12:02`; a step that work came back to shows `↺ 1` (the PM view) or `↺ 1 of 3`.
-- **Timeline.** One list: the thread with the moves in it (`12:02 · you moved it to merge · Security gate skipped by hand`). F shows moves only. @ mentions a role or an agent; a mention wakes it.
+- **Timeline.** One list: the thread with the moves in it (`12:02 · you moved it to merge · Security gate skipped by hand`). F shows moves only. @ mentions a role or an agent; a mention wakes it. A session outside the card may @ too (ask-6): the post is a thread entry `from ‹session›` in the Factory's store (never the hub), the wake counts against the card's round cap, and the woken agent answers in the thread only.
 
 ## Gates
 
@@ -92,11 +92,12 @@ A board is set up by talking to the Board writer (a normal session, "New board�
 
 - **Team page (⇧T):** one row per role with the agent that fills it and its state. ↩ opens the agent's profile, or "Fill with…" on an empty role (an agent, you, or a model). N makes a new agent (form: Tab next field, ⌘↩ make, Esc cancel).
 - **Profile (f1):** `Team / Developer`; name, roles, agent and model, effort, standing instructions, steps it takes, cards at once, its fallbacks, knowledge links (wiki), memory notes with date and source (`retro #1407`). E edit, N add a note, ↩ edit a note, R run a retro now, Esc back to the team.
-- **Retro (f2):** applied at once. New notes are marked `new` with Undo (U) each; the team retro is on top; one notification: `Retro on Test reliability under load changed 3 notes · Developer 2 new · QA 1 new`; a line in the card's timeline.
+- **Retro (f2):** applied at once. New notes are marked `new` with Undo (U) each; the team retro is on top; one notification: `Retro on Test reliability under load changed 3 notes · Developer 2 new · QA 1 new`; a line in the card's timeline. The retro runs as a step session: that line and each note's source (`retro #1407`) open its transcript (ask-6).
+- **Journal (ask-6, v1):** a read-only board page of all threads, moves, verdicts and retros, filtered by agent, card and kind (e.g. back moves only). It reads stored data; it adds no rule and no chat surface. Its key is left to the builder, checked against `docs/shortcuts.md`.
 
 ## In Agents (the same session, not a copy)
 
-Agents lists the card sessions in a group "Factory cards", each card with its sessions under it (`Analyst · Claude Opus`, `QA 2 runs`, `Developer fix/1407`). Agents' own "Needs you" holds only sessions without a card; a card session's question puts its card in the Factory's Needs you. On a card session's page the header shows the card and "Back to the card" (⌘[); in an aside, ask page, run or gate page ⌘[ goes back innermost first. "Without a card" keeps the other sessions as today.
+Changed by the round 6 ruling (ask-6, `integration.md`): no "Factory cards" group (the r5 board `a2 · The same session in Agents` is replaced). A card session stays in its worktree group with a chip on its row (`#1407 · QA step`); its header names the card, the step and the board, with "Back to the card" (⌘[); in an aside, ask page, run or gate page ⌘[ goes back innermost first. Needs you is one list: the Factory hands each card in as an entry; a card whose session asks counts once, the session row reads `↑ asks` under the card. All of this is *local executor only*: a card that runs elsewhere has no row on this Mac and reads `runs on ‹Mac›`. The rest of Clubmate (bell, nvim, cron, triggers, graphs, hub, backlog, wiki, the Journal): `integration.md`.
 
 ## Backlog
 
@@ -124,7 +125,7 @@ Checked against `docs/shortcuts.md` (19 Dec 2026). Plain letters work only while
 | Team | j k role · ↩ open its agent or fill a role · N new agent; form: Tab, ⌘↩ make, Esc cancel |
 | Profile | E edit · N add a note · ↩ edit a note · U undo a new note · R run a retro now · Esc back |
 | Backlog | F send the task to a board |
-| Agents | ⌘[ back to the card (on a card session's page) |
+| Agents | ⌘[ back to the card (on a card session's page; local executor only) |
 | Everywhere | ⌘K › I'm away · ⌃⌘J next that needs you: one queue of sessions and cards, oldest first; a card opens on the Factory · ⌘/ all keys |
 
 Notes for the builder: D E S P W keep Backlog's meanings on a card. ⌥1–⌥3 on a Broken row follow the card-option pattern of Agents' cards. ⇧A is only in the Factory: elsewhere it would type "A". Every key goes into `docs/shortcuts.md` in the commit that binds it (a Factory section, the Backlog F row, the Agents ⌘[ row, the ⌃⌘J row).
@@ -145,7 +146,8 @@ The Factory plugin decides every meaning below once (CLAUDE.md: needs you and gr
 | morning: `away` (from, to), groups waitsForYou, broken, settled, landed, `limitStood` count | the morning list, phone first screen |
 | board check: items with `source` (fromYourWords text, or assumption), `trial` result, live-change impact per card | How this board works |
 | agent: profile fields, memory notes (date, source, `new`), retro result | profile, notification |
-| session `card` (board, card id, title) in `agents.sessions` | Agents "Factory cards" group, "Back to the card" |
+| session `card` (board, card id, title, step) in `agents.sessions`, from the local executor | the chip on the Agents row, the header, "Back to the card" |
+| Needs you entries: a card as an entry with no session, its home plugin | the one list: status line, popover, ⌃⌘J, bell pin, phone, push escalation, the Factory's dock dot |
 
 A store-build phone must keep working: add fields and SDUI nodes, never rename or remove (`docs/remote.md` § Compatibility with store builds).
 
