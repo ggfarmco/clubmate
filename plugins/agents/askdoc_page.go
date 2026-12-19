@@ -15,6 +15,7 @@ import (
 
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
+	"clubmate/plugins/internal/gitrepo"
 )
 
 var errAskLinkOutside = errors.New("the file is outside the session's worktree")
@@ -165,15 +166,10 @@ func (a *app) askPageLink(ctx context.Context, ev pluginsdk.UIEvent) error {
 		return a.openDocLink(ctx, ev.WorkspaceID, sid, path)
 	}
 	wt := s.snapshot().Worktree
-	if !filepath.IsAbs(path) || wt == "" || !inWorktree(path, wt) {
+	if !filepath.IsAbs(path) || wt == "" || !gitrepo.Within(filepath.Clean(path), filepath.Clean(wt)) {
 		return fmt.Errorf("%w: %s", errAskLinkOutside, path)
 	}
 	return a.host.RunCommand(ctx, openCmd, ev.WorkspaceID, pathValue{Path: filepath.Clean(path), Focus: true}, nil)
-}
-
-func inWorktree(path, root string) bool {
-	path, root = filepath.Clean(path), filepath.Clean(root)
-	return path == root || strings.HasPrefix(path, root+string(filepath.Separator))
 }
 
 func (a *app) openAskPage(ctx context.Context, workspace, sid, request, focus string) error {

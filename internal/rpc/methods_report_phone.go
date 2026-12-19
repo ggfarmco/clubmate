@@ -118,6 +118,7 @@ func (s *Server) notifyPhoneReport(ctx context.Context, p reportSubmitParams) {
 	}
 	home, err := s.svc.HomeWorkspace(ctx)
 	if err != nil {
+		s.logger.Error("phone report notification: home workspace", "err", err)
 		return
 	}
 	device := cmp.Or(strings.TrimSpace(p.Device), "A phone")
@@ -134,9 +135,12 @@ func (s *Server) notifyPhoneReport(ctx context.Context, p reportSubmitParams) {
 		TS:        time.Now().UTC().Format(notifyTimeLayout),
 	})
 	if err != nil {
+		s.logger.Error("phone report notification: marshal", "err", err)
 		return
 	}
-	_, _ = s.bus.Publish(ctx, notify.Topic, CallerFrom(ctx).String(), raw)
+	if _, err := s.bus.Publish(ctx, notify.Topic, CallerFrom(ctx).String(), raw); err != nil {
+		s.logger.Error("phone report notification: publish", "err", err)
+	}
 }
 
 func checkPhoneReport(p reportSubmitParams) error {

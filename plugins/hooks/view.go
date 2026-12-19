@@ -718,13 +718,6 @@ func ago(at, now time.Time) string {
 	return strconv.Itoa(int(d/(24*time.Hour))) + " d"
 }
 
-func rowTitle(r Row) string {
-	if r.Kind == kindAction {
-		return actionWords(r)
-	}
-	return cmp.Or(firstLine(r.Text), r.ID)
-}
-
 func setBy(r Row) string {
 	switch claudehooks.Source(r.Source) {
 	case claudehooks.SourceClubmate:

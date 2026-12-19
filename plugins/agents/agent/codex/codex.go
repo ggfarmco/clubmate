@@ -3,6 +3,7 @@ package codex
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"path/filepath"
 	"strings"
 
@@ -78,8 +79,13 @@ func withSessionEnv(env []string, set map[string]string) ([]string, error) {
 	config := map[string]any{}
 	for _, kv := range env {
 		if raw, ok := strings.CutPrefix(kv, ConfigEnv+"="); ok {
-			_ = json.Unmarshal([]byte(raw), &config)
+			if err := json.Unmarshal([]byte(raw), &config); err != nil {
+				return nil, fmt.Errorf("%s: %w", ConfigEnv, err)
+			}
 		}
+	}
+	if config == nil {
+		config = map[string]any{}
 	}
 	policy, _ := config["shell_environment_policy"].(map[string]any)
 	if policy == nil {
