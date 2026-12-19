@@ -180,7 +180,7 @@ struct TabRootChrome<Create: ToolbarContent>: ViewModifier {
                 CapsuleSlot(context: context)
                 InboxSlot(context: context)
                 VoiceSlot(context: context)
-                create
+                create.visibilityPriority(.high)
             }
         if context.navigation.layout == .compact {
             bar.toolbarTitleDisplayMode(.large)

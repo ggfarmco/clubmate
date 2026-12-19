@@ -23,7 +23,10 @@ extension Destination {
     }
 
     var hasOwnMic: Bool {
-        if case .session = self { return true }
-        return floatsMic
+        switch self {
+        case .session: return true
+        case .section(let id, _) where id == AgentsPluginInfo.newSession: return true
+        default: return floatsMic
+        }
     }
 }
