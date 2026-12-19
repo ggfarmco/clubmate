@@ -78,6 +78,7 @@ type app struct {
 	watchdog     watchdog
 	overlapCache overlapCache
 	roster       roster
+	testSlots    testSlots
 	reviews      *reviewBoard
 	self         *selfStore
 	repairs      *repairStore

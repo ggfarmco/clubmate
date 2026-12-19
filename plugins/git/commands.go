@@ -34,6 +34,7 @@ var (
 		"git.worktree-unpushed":  worktreeUnpushedCommand,
 		"git.repos-in":           reposInCommand,
 		"git.land":               landCommand,
+		"git.test":               testCommand,
 		"git.gate-tree":          gateTreeCommand,
 		"git.worktree-base":      worktreeBaseCommand,
 		"git.hooks-state":        hooksStateCommand,

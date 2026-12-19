@@ -153,3 +153,18 @@ func TestRefExistsTellsAMissingRefFromAGitError(t *testing.T) {
 	_, err = refExists(t.Context(), filepath.Join(repo, "nowhere"), "refs/heads/main")
 	assert.Error(t, err)
 }
+
+func TestLandTestRunTimesOutAndSaysSo(t *testing.T) {
+	repo := branchRepo(t)
+	prev := landTestTimeout
+	landTestTimeout = testutil.Timeout(500 * time.Millisecond)
+	t.Cleanup(func() { landTestTimeout = prev })
+	tr := &testRun{a: &app{}, own: gitrepo.Worktree{Path: repo}, script: []byte("echo started; sleep 60\n"), tree: gitT(t, repo, "rev-parse", "HEAD^{tree}"), base: gitT(t, repo, "rev-parse", "HEAD"), mode: landModeBranch}
+
+	failed, timedOut, err := tr.run(t.Context(), func(int) {})
+
+	require.NoError(t, err)
+	require.NotNil(t, failed)
+	assert.True(t, timedOut)
+	assert.ErrorContains(t, tr.failure(failed, timedOut), "timed out after")
+}

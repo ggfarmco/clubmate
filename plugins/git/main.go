@@ -19,6 +19,8 @@ type app struct {
 	meta       metaStore
 	lands      landLocks
 	landChecks landChecks
+	testRuns   landLocks
+	testFlakes testFlakes
 	bases      baseImport
 	gateTreeMu sync.Mutex
 	sweepMu    sync.Mutex

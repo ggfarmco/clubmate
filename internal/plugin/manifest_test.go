@@ -31,7 +31,7 @@ func TestLoadRejectsInvalidManifest(t *testing.T) {
 		"reservedID":               `{"id":"workspace","name":"W","version":"0.1.0","protocol":1,"command":["run"]}`,
 		"invalidArgsSchema":        `{"id":"beta","name":"Beta","version":"0.1.0","protocol":1,"command":["run"],"contributes":{"commands":[{"id":"beta.go","title":"Go","args":{"properties":{"x":{"type":"object"}}}}]}}`,
 		"selfHostedSection":        `{"id":"beta","name":"Beta","version":"0.1.0","protocol":1,"command":["run"],"contributes":{"sections":[{"id":"beta","title":"Beta","host":"beta"}]}}`,
-		"commandTimeoutOutOfRange": `{"id":"beta","name":"Beta","version":"0.1.0","protocol":1,"command":["run"],"contributes":{"commands":[{"id":"beta.go","title":"Go","timeout":601}]}}`,
+		"commandTimeoutOutOfRange": `{"id":"beta","name":"Beta","version":"0.1.0","protocol":1,"command":["run"],"contributes":{"commands":[{"id":"beta.go","title":"Go","timeout":1801}]}}`,
 		"commandOutsideDir":        `{"id":"bad","name":"Bad","version":"0.1.0","protocol":1,"command":["../../bin/sh"]}`,
 		"extraSlotMain":            `{"id":"beta","name":"Beta","version":"0.1.0","protocol":1,"command":["run"],"contributes":{"sections":[{"id":"beta","title":"Beta","slots":["main"]}]}}`,
 		"extraSlotSettings":        `{"id":"beta","name":"Beta","version":"0.1.0","protocol":1,"command":["run"],"contributes":{"sections":[{"id":"beta","title":"Beta","slots":["settings"]}]}}`,

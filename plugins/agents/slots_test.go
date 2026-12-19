@@ -443,3 +443,25 @@ func TestStoredLongKindIDKeepsWorkingAndSettingsRefusesOnlyANewLongID(t *testing
 	require.GreaterOrEqual(t, i, 0)
 	assert.Contains(t, string(views[i].Tree), "Rename it to 9 characters or fewer.")
 }
+
+func TestTestSlotIsHeldForTheGitPluginUntilReleased(t *testing.T) {
+	t.Parallel()
+	env, _ := slotEnv(t)
+	f := startEnv(t, env, slotScript(t.TempDir()))
+	workspace := f.workspace(t, newRepo(t))
+	f.setSlots(t, workspace, true, testKind(1))
+	call := func(args map[string]any, out any) error {
+		return f.h.PluginCallResult(t, "git", "command.run", map[string]any{"id": "agents.test-slot", "workspaceId": workspace, "args": args}, out)
+	}
+
+	require.ErrorContains(t, f.run(t, workspace, "agents.test-slot", map[string]any{"label": "git_test /w"}, nil), "only the git plugin")
+	var held struct {
+		Request string `json:"request"`
+	}
+	require.NoError(t, call(map[string]any{"label": "git_test /w"}, &held))
+	require.NotEmpty(t, held.Request)
+	assert.Equal(t, 1, f.slots(t, workspace).Kinds[0].InUse)
+
+	require.NoError(t, call(map[string]any{"request": held.Request, "release": true}, nil))
+	testutil.Eventually(t, func() bool { return f.slots(t, workspace).Kinds[0].InUse == 0 }, wait)
+}
