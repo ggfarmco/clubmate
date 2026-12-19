@@ -134,10 +134,13 @@ func (v *voice) onProgress(ctx context.Context, p agentsapi.Progress) {
 func (v *voice) takeProgressor() cleaner {
 	c := v.conv
 	c.mu.Lock()
-	defer c.mu.Unlock()
 	sum := c.psum
 	if sum != nil {
-		c.psum = v.progressor()
+		c.psum = nil
+	}
+	c.mu.Unlock()
+	if sum != nil {
+		v.restock(func(c *convState) *cleaner { return &c.psum }, v.progressor)
 	}
 	return sum
 }

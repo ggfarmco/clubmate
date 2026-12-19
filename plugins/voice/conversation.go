@@ -191,15 +191,17 @@ func (v *voice) conversationInit(ctx context.Context) {
 	logError("load settings", err)
 	mics := v.loadMicrophones(ctx)
 	c := v.conv
+	var sum, psum, asum cleaner
+	if rec.Session != "" {
+		sum, psum, asum = v.summarizer(), v.progressor(), v.acker()
+	}
 	c.mu.Lock()
 	c.state = ConversationState{Phase: convOff, Rev: 1, Input: microphoneInput(mics, s.Microphone), Microphone: s.Microphone}
 	if rec.Session != "" {
 		c.rec = rec
 		c.state.Phase, c.state.Session, c.state.Workspace = convLoading, rec.Session, rec.Workspace
 		c.state.Owner, c.state.OwnerDevice, c.state.Muted, c.state.Quiet = rec.owner(), rec.ownerDevice(), rec.Muted, rec.Quiet
-		c.sum = v.summarizer()
-		c.psum = v.progressor()
-		c.asum = v.acker()
+		c.sum, c.psum, c.asum = sum, psum, asum
 	}
 	c.state.derive()
 	on := rec.Session != ""
@@ -267,6 +269,7 @@ func (v *voice) setConversation(ctx context.Context, args conversationSetArgs, a
 	c.mu.Unlock()
 	v.conversationOff()
 	sp := v.voiceSpeaker()
+	sum, psum, asum := v.summarizer(), v.progressor(), v.acker()
 	c.mu.Lock()
 	c.rec = conversation{Workspace: args.Workspace, Session: args.Session, Device: convDeviceMac, Owner: ownerOf(args.phone)}
 	if args.phone {
@@ -276,9 +279,7 @@ func (v *voice) setConversation(ctx context.Context, args conversationSetArgs, a
 	c.state.FirstRun = v.firstRun(ctx)
 	c.state.derive()
 	c.pending, c.listen = nil, false
-	c.sum = v.summarizer()
-	c.psum = v.progressor()
-	c.asum = v.acker()
+	c.sum, c.psum, c.asum = sum, psum, asum
 	c.ackAt = time.Time{}
 	c.prog, c.barge, c.interrupt, c.confirmID, c.asked = progressState{}, nil, nil, "", false
 	rec := c.rec
@@ -292,6 +293,19 @@ func (v *voice) setConversation(ctx context.Context, args conversationSetArgs, a
 	}
 	v.enginesChanged()
 	return v.conversation(), nil
+}
+
+func (v *voice) restock(slot func(*convState) *cleaner, start func() cleaner) {
+	next := start()
+	c := v.conv
+	c.mu.Lock()
+	if p := slot(c); *p == nil && c.rec.Session != "" {
+		*p, next = next, nil
+	}
+	c.mu.Unlock()
+	if next != nil {
+		next.Close()
+	}
 }
 
 func (v *voice) conversationOff() {
@@ -447,7 +461,7 @@ func (v *voice) onTurn(ctx context.Context, t agentsapi.Turn) {
 		return
 	}
 	if used && c.sum == sum {
-		c.sum = v.summarizer()
+		c.sum = nil
 	} else {
 		used = false
 	}
@@ -468,6 +482,7 @@ func (v *voice) onTurn(ctx context.Context, t agentsapi.Turn) {
 	c.mu.Unlock()
 	if used {
 		sum.Close()
+		v.restock(func(c *convState) *cleaner { return &c.sum }, v.summarizer)
 	}
 	logError("store conversation", v.h.StorageSet(ctx, conversationKey, stored))
 	working := t.Status == statusDone && !t.Finished && !t.Stopped

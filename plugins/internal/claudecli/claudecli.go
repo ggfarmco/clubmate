@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 
 	"clubmate/pkg/pluginsdk"
@@ -50,6 +51,9 @@ func Command(ctx context.Context, claude, model, system string, extra ...string)
 	args := append([]string{"-p", "--model", model, "--tools", "", "--setting-sources", "", "--strict-mcp-config", "--no-session-persistence", "--system-prompt", system}, extra...)
 	cmd := exec.CommandContext(ctx, claude, args...)
 	cmd.Dir = workDir()
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	cmd.WaitDelay = waitDelay
 	cmd.Env = slices.DeleteFunc(os.Environ(), func(kv string) bool {
 		return strings.HasPrefix(kv, "CLUBMATE_") || strings.HasPrefix(kv, "CLAUDECODE=")
 	})
@@ -73,7 +77,6 @@ func Ask(ctx context.Context, model, system, input string) (string, error) {
 	cmd.Stdin = strings.NewReader(input)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
-	cmd.WaitDelay = waitDelay
 	out, err := cmd.Output()
 	if err != nil {
 		return "", fmt.Errorf("claude: %w: %s", err, strings.TrimSpace(stderr.String()))
