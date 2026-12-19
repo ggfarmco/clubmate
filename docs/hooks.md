@@ -56,7 +56,7 @@ A script of this Mac is one per workspace and event. It runs for every repo's ev
 
 - Storage: the script file is `local/<workspace>/<event>.sh` in the plugin's state folder, and the key `local/<workspace>/<event>` holds `{script, sha256, savedAt, off?}`. The last run is `runs/<workspace>/<event>`, written only after the run ends.
 - Trust: saving from the screen (`hooks.save`, user-only) records the hash, so it needs no Allow. When the file on disk differs from the recorded hash (edited outside the screen, or gone), the script does not run, the row shows needs trust, its last run reads `skipped`, and one quiet notification goes out for each change. `hooks.allow {event}` shows the file in the Allow dialog and records its hash. No dialog ever opens from `hooks.run-local`.
-- A run is `/bin/bash -c <content>` in `dir`, in its own process group, with a 9-minute deadline and stdin closed; the environment is the core's without `CLUBMATE_*`, plus the `CLUBMATE_HOOK_*` variables git sends. The output tail (4 KiB) is the last run. A failed script returns `failed`, which makes a failed `worktree-created` script remove the new worktree, as a repo script does.
+- A run is `/bin/bash -c <content>` in `dir`, in its own process group, with an 8-minute deadline and stdin closed; the environment is the core's without `CLUBMATE_*`, plus the `CLUBMATE_HOOK_*` variables git sends. The output tail (4 KiB) is the last run. A failed script returns `failed`, which makes a failed `worktree-created` script remove the new worktree, as a repo script does.
 - A second call for the same workspace, event and folder while the first runs is skipped and recorded.
 
 ## Actions

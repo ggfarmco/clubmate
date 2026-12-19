@@ -32,8 +32,9 @@ const (
 )
 
 var (
-	errTooLarge   = fmt.Errorf("%s/ holds more than %d KiB to review", hooksDir, reviewBytes>>10)
-	errNeedsTrust = errors.New("needs trust: allow it on the Hooks screen")
+	errChangedInReview = errors.New(hooksDir + "/ changed while the dialog was open")
+	errTooLarge        = fmt.Errorf("%s/ holds more than %d KiB to review", hooksDir, reviewBytes>>10)
+	errNeedsTrust      = errors.New("needs trust: allow it on the Hooks screen")
 )
 
 type hooks struct {
@@ -100,10 +101,11 @@ func (k hooks) execute(ctx context.Context, src, cwd, script string, userStarted
 }
 
 func (k hooks) trust(ctx context.Context, dir, script string, data []byte, userStarted bool) error {
-	key, entries, err := k.trustKey(dir, script, data)
+	reviewed, entries, err := readTree(filepath.Join(dir, hooksDir))
 	if err != nil {
 		return err
 	}
+	key := k.keyOf(script, data, reviewed)
 	var trusted bool
 	if found, err := k.h.StorageGet(ctx, key, &trusted); err != nil || found && trusted {
 		return err
@@ -122,20 +124,23 @@ func (k hooks) trust(ctx context.Context, dir, script string, data []byte, userS
 	if err := k.h.Approve(ctx, k.workspaceID, "Run "+script, hooksCommand, args, review(script, data, entries)); err != nil {
 		return err
 	}
-	return k.allowAll(ctx, dir)
+	return k.allowAll(ctx, dir, reviewed)
 }
 
-func (k hooks) allowAll(ctx context.Context, dir string) error {
+func (k hooks) allowAll(ctx context.Context, dir string, reviewed []byte) error {
+	tree, _, err := readTree(filepath.Join(dir, hooksDir))
+	if err != nil {
+		return err
+	}
+	if !bytes.Equal(tree, reviewed) {
+		return errChangedInReview
+	}
 	for _, script := range repoScripts(dir) {
 		data, err := readAtMost(filepath.Join(dir, script), reviewBytes)
 		if err != nil || len(data) > reviewBytes {
 			continue
 		}
-		key, _, err := k.trustKey(dir, script, data)
-		if err != nil {
-			return err
-		}
-		if err := k.h.StorageSet(ctx, key, true); err != nil {
+		if err := k.h.StorageSet(ctx, k.keyOf(script, data, tree), true); err != nil {
 			return err
 		}
 	}
@@ -165,9 +170,13 @@ func (k hooks) trustKey(dir, script string, data []byte) (string, []hookEntry, e
 	if err != nil {
 		return "", nil, err
 	}
+	return k.keyOf(script, data, tree), entries, nil
+}
+
+func (k hooks) keyOf(script string, data, tree []byte) string {
 	sum := sha256.Sum256(data)
 	bound := sha256.Sum256(slices.Concat([]byte(script), []byte{0}, sum[:], tree))
-	return trustPrefix + k.repoHash() + "/" + hex.EncodeToString(bound[:]), entries, nil
+	return trustPrefix + k.repoHash() + "/" + hex.EncodeToString(bound[:])
 }
 
 func (k hooks) repoHash() string {
