@@ -63,7 +63,7 @@ func rootOf(folders []string, cwd string) string {
 	cwd = filepath.Clean(cwd)
 	root, _ := gitrepo.RepoRoot(cwd)
 	for _, f := range folders {
-		inside := cwd == f || strings.HasPrefix(cwd, f+string(filepath.Separator))
+		inside := gitrepo.Within(cwd, f)
 		if inside && len(f) > len(root) {
 			root = f
 		}

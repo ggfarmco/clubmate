@@ -17,6 +17,7 @@ import (
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/internal/editorroot"
 	"clubmate/plugins/internal/gitrepo"
+	"clubmate/plugins/internal/plural"
 )
 
 const (
@@ -109,16 +110,9 @@ func (a *app) offerReview(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.
 	a.reviewMu.Unlock()
 	return a.offer(ctx, h, cmd, contract.OfferRequest{
 		Tool: contract.OfferReview, Label: "Open the review of " + cmp.Or(head, branch, filepath.Base(root)),
-		Detail: counted(files, "file") + " · " + counted(comments, "comment"),
+		Detail: plural.N(files, "file") + " · " + plural.N(comments, "comment"),
 		Args:   contract.OfferArgs{Root: root, Review: id},
 	})
-}
-
-func counted(n int, noun string) string {
-	if n != 1 {
-		noun += "s"
-	}
-	return strconv.Itoa(n) + " " + noun
 }
 
 func offerRoot(ctx context.Context, h *pluginsdk.Host, workspaceID, path, fallback string) (string, error) {

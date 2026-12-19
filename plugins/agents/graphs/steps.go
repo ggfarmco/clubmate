@@ -1092,8 +1092,7 @@ func branchOf(trees []worktreeInfo, path string) string {
 }
 
 func inside(path, root string) bool {
-	path, root = filepath.Clean(path), filepath.Clean(root)
-	return path == root || strings.HasPrefix(path, root+string(filepath.Separator))
+	return gitrepo.Within(filepath.Clean(path), filepath.Clean(root))
 }
 
 func (r *Run) lastStep(node string) *StepMove {

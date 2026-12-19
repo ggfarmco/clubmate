@@ -33,6 +33,17 @@ func TestCodexLaunchDropsKeysAndKeepsSessionEnvInTheShell(t *testing.T) {
 	assert.Equal(t, map[string]any{"model": "m", "shell_environment_policy": map[string]any{"set": map[string]any{"CLUBMATE_AGENT_SESSION": "agt_1", "GIT_CONFIG_KEY_0": "core.hooksPath"}}}, config)
 }
 
+func TestWithSessionEnvConfig(t *testing.T) {
+	set := map[string]string{"A": "1"}
+
+	_, err := withSessionEnv([]string{ConfigEnv + "={bad"}, set)
+	require.ErrorContains(t, err, ConfigEnv)
+
+	env, err := withSessionEnv([]string{ConfigEnv + "=null"}, set)
+	require.NoError(t, err)
+	assert.Contains(t, env, ConfigEnv+`={"shell_environment_policy":{"set":{"A":"1"}}}`)
+}
+
 func TestCodexCan(t *testing.T) {
 	assert.Equal(t, agentsapi.Can{Finish: true}, agent.Can(New()))
 }
