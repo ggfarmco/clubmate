@@ -188,3 +188,68 @@ func TestScribeStartFailsWhenNothingListens(t *testing.T) {
 
 	require.ErrorContains(t, err, "ElevenLabs is unreachable")
 }
+
+func TestScribeDictationKeepsStreamingPastOneMinute(t *testing.T) {
+	received := make(chan int, 1)
+	u := scribeServer(t, func(_ url.Values, _ string, c scribeConn) {
+		total, part := 0, 0
+		for {
+			m := c.read()
+			if m.Type == "closed" {
+				received <- total
+				return
+			}
+			audio, _ := base64.StdEncoding.DecodeString(m.Audio)
+			total += len(audio)
+			if m.Commit {
+				part++
+				c.send("committed_transcript", "часть "+string(rune('0'+part)))
+			}
+		}
+	})
+	v, _, _ := newTestVoice(t)
+	v.rec = newScribeRecognizer(u, "scribe_v3_live", "k", nil)
+	uid := start(t, v)
+
+	for range (maxAudioBytes + 10*bytesPerSecond) / maxChunkBytes {
+		feed(t, v, uid, maxChunkBytes)
+	}
+	res, err := v.end(t.Context(), testWorkspace, uid)
+
+	require.NoError(t, err)
+	assert.Equal(t, "часть 1 часть 2 часть 3", res.Heard)
+	assert.Greater(t, <-received, maxAudioBytes)
+}
+
+func TestScribeDropKeepsTheTextOnlyForDictation(t *testing.T) {
+	for _, mode := range []string{modeDictation, modeAssistant} {
+		u := scribeServer(t, func(_ url.Values, _ string, c scribeConn) {
+			c.read()
+			c.send("committed_transcript", "разреши")
+			c.send("partial_transcript", "нет")
+			_ = c.conn.Close(websocket.StatusNormalClosure, "")
+		})
+		v, _, _ := newTestVoice(t)
+		rec := newScribeRecognizer(u, "scribe_v3_live", "k", nil)
+		v.rec = rec
+		res, err := v.start(t.Context(), testWorkspace, startArgs{Pointer: Pointer{Device: "phone", Section: "agents"}, Mode: mode})
+		require.NoError(t, err)
+		feed(t, v, res.Utterance, minAudioBytes)
+		testutil.Eventually(t, func() bool {
+			_, _, err := rec.lookup(res.Utterance).state()
+			return err != nil
+		}, 5*time.Second)
+
+		_, err = v.audio(testWorkspace, audioArgs{Utterance: res.Utterance, PCM: make([]byte, 320)})
+
+		if mode == modeAssistant {
+			require.ErrorIs(t, err, errTextKept)
+			assert.Equal(t, phaseError, phaseOf(t, v, res.Utterance))
+			continue
+		}
+		require.NoError(t, err)
+		end, err := v.end(t.Context(), testWorkspace, res.Utterance)
+		require.NoError(t, err)
+		assert.Equal(t, "разреши нет", end.Heard)
+	}
+}

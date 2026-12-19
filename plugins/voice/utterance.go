@@ -219,7 +219,7 @@ func (v *voice) audio(workspace string, args audioArgs) (audioResult, error) {
 		}
 		u.lastSeq = args.Seq
 	}
-	room := maxAudioBytes - u.audioBytes
+	room := v.maxAudio() - u.audioBytes
 	if u.gate != nil {
 		room = math.MaxInt
 	}
@@ -245,7 +245,7 @@ func (v *voice) audio(workspace string, args audioArgs) (audioResult, error) {
 		return v.gateAudio(u, pcm, gateInput{client: u.clientGate, speech: args.Speech, silence: time.Duration(max(0, args.SilenceMs)) * time.Millisecond})
 	}
 	partial, err := v.recognizer().Feed(u.state.Utterance, pcm)
-	if err != nil {
+	if err != nil && !u.takesKeptText(err) {
 		v.fail(u, err)
 		return audioResult{}, err
 	}
@@ -341,7 +341,7 @@ func (v *voice) finish(ctx context.Context, u *utterance) (string, error) {
 	u.feed.Unlock()
 	began := v.now()
 	text, err := v.recognizer().Finish(ctx, u.state.Utterance)
-	if err != nil {
+	if err != nil && !u.takesKeptText(err) {
 		v.fail(u, err)
 		return "", err
 	}
@@ -500,6 +500,10 @@ func (u *utterance) decode(args audioArgs, room int) ([]byte, int, error) {
 	}
 	pcm, err := u.decoder.decode(args.Opus, room)
 	return pcm, wire, err
+}
+
+func (u *utterance) takesKeptText(err error) bool {
+	return u.state.Mode == modeDictation && errors.Is(err, errTextKept)
 }
 
 func (u *utterance) accepting() bool {

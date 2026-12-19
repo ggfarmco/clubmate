@@ -36,6 +36,17 @@ type recognizer interface {
 	Ready() bool
 }
 
+type audioLimiter interface {
+	maxAudio() int
+}
+
+func (v *voice) maxAudio() int {
+	if l, ok := v.recognizer().(audioLimiter); ok {
+		return l.maxAudio()
+	}
+	return maxAudioBytes
+}
+
 type procRecognizer struct {
 	command func() (*exec.Cmd, error)
 	lost    func(id string)

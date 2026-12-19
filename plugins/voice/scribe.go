@@ -18,17 +18,20 @@ import (
 )
 
 const (
-	scribeURL        = "wss://api.elevenlabs.io/v1/speech-to-text/realtime"
-	scribeURLEnv     = "CLUBMATE_VOICE_SCRIBE_URL"
-	scribeTimeout    = 10 * time.Second
-	scribeReadLimit  = 1 << 20
-	maxKeyterms      = 100
-	scribeChunkBytes = sampleRate
+	scribeURL         = "wss://api.elevenlabs.io/v1/speech-to-text/realtime"
+	scribeURLEnv      = "CLUBMATE_VOICE_SCRIBE_URL"
+	scribeTimeout     = 10 * time.Second
+	scribeReadLimit   = 1 << 20
+	maxKeyterms       = 100
+	scribeChunkBytes  = sampleRate
+	scribeCommitBytes = 25 * bytesPerSecond
+	scribeMaxAudio    = int(turnCap/time.Second) * bytesPerSecond
 )
 
 var (
 	errScribeKey   = errors.New("ElevenLabs refused the key")
 	errScribeQuota = errors.New("the ElevenLabs quota is used up")
+	errTextKept    = errors.New("the text so far is kept")
 )
 
 type scribeRecognizer struct {
@@ -47,6 +50,9 @@ type scribeStream struct {
 	committed []string
 	partial   string
 	err       error
+	kept      bool
+	pending   int
+	commits   int
 	changed   chan struct{}
 }
 
@@ -69,6 +75,8 @@ func newScribeRecognizer(endpoint, model, key string, keyterms func() []string) 
 }
 
 func (r *scribeRecognizer) Ready() bool { return true }
+
+func (r *scribeRecognizer) maxAudio() int { return scribeMaxAudio }
 
 func (r *scribeRecognizer) Start(id, lang, _ string) error {
 	q := url.Values{"model_id": {r.model}, "audio_format": {"pcm_16000"}, "commit_strategy": {"manual"}}
@@ -107,13 +115,19 @@ func (r *scribeRecognizer) Feed(id string, pcm []byte) (string, error) {
 	if s == nil {
 		return "", errRecognizerStopped
 	}
+	if _, _, err := s.state(); err != nil {
+		return s.keep(err)
+	}
 	for chunk := range slices.Chunk(pcm, scribeChunkBytes) {
-		if err := s.send(chunk, false); err != nil {
-			return "", err
+		if err := s.send(chunk, s.due(len(chunk))); err != nil {
+			return s.keep(err)
 		}
 	}
 	text, _, err := s.state()
-	return text, err
+	if err != nil {
+		return s.keep(err)
+	}
+	return text, nil
 }
 
 func (r *scribeRecognizer) Finish(ctx context.Context, id string) (string, error) {
@@ -124,25 +138,29 @@ func (r *scribeRecognizer) Finish(ctx context.Context, id string) (string, error
 	defer s.close()
 	_, before, err := s.state()
 	if err != nil {
-		return "", err
+		return s.keep(err)
 	}
-	if err := s.send(nil, true); err != nil {
-		return "", err
+	want := s.sent()
+	if s.unsent() {
+		if err := s.send(nil, true); err != nil {
+			return s.keep(err)
+		}
+		want = max(s.sent(), before+1)
 	}
 	ctx, cancel := context.WithTimeout(ctx, scribeTimeout)
 	defer cancel()
 	for {
 		_, commits, err := s.state()
 		if err != nil {
-			return "", err
+			return s.keep(err)
 		}
-		if commits > before {
+		if commits >= want {
 			return s.final(), nil
 		}
 		select {
 		case <-s.changed:
 		case <-ctx.Done():
-			return "", unreachable(ctx.Err())
+			return s.keep(unreachable(ctx.Err()))
 		}
 	}
 }
@@ -177,7 +195,51 @@ func (r *scribeRecognizer) take(id string) *scribeStream {
 	return s
 }
 
+func (s *scribeStream) due(n int) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.pending += n
+	if s.pending < scribeCommitBytes {
+		return false
+	}
+	s.pending = 0
+	return true
+}
+
+func (s *scribeStream) unsent() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.pending > 0 || s.commits == 0
+}
+
+func (s *scribeStream) sent() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.commits
+}
+
+func (s *scribeStream) keep(err error) (string, error) {
+	text, _, _ := s.state()
+	if text == "" {
+		return "", err
+	}
+	s.mu.Lock()
+	first := !s.kept
+	s.kept = true
+	s.mu.Unlock()
+	if first {
+		logf("scribe kept %d characters after: %v", len([]rune(text)), err)
+	}
+	return text, fmt.Errorf("%w: %w", err, errTextKept)
+}
+
 func (s *scribeStream) send(pcm []byte, commit bool) error {
+	if commit {
+		s.mu.Lock()
+		s.pending = 0
+		s.commits++
+		s.mu.Unlock()
+	}
 	raw, err := json.Marshal(scribeChunkMessage{Type: "input_audio_chunk", Audio: base64.StdEncoding.EncodeToString(pcm), Commit: commit, Rate: sampleRate})
 	if err != nil {
 		return err
