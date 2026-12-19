@@ -195,7 +195,7 @@ func (a *app) withAskDocContent(v *transcriptView, s *session) {
 	if ui.Notice != nil && now.Sub(ui.At) < askNoticeShown {
 		v.AskNotice = ui.Notice
 	}
-	v.AskDock, v.AskComposer = a.askDockOf(v, docs, ui, now)
+	v.AskDock, v.AskComposer = a.askDockOf(v, s, docs, ui, now)
 	if v.AskDock != nil {
 		return
 	}
@@ -216,7 +216,7 @@ func askLeftSeconds(until, now time.Time) int {
 	return max(0, int((left+time.Second-1)/time.Second))
 }
 
-func (a *app) askDockOf(v *transcriptView, docs []*askDocState, ui askSessionUI, now time.Time) (*askDockView, *askComposerView) {
+func (a *app) askDockOf(v *transcriptView, s *session, docs []*askDocState, ui askSessionUI, now time.Time) (*askDockView, *askComposerView) {
 	rec := v.Session
 	var next *askNextDoc
 	nextOf := func() *askNextDoc {
@@ -245,7 +245,7 @@ func (a *app) askDockOf(v *transcriptView, docs []*askDocState, ui askSessionUI,
 		}
 	}
 	d := askLastAnswered(docs)
-	if d == nil || ui.Seen[d.Request] || askReplied(v.Entries, d.SentTurn) {
+	if d == nil || ui.Seen[d.Request] || s.askReplied(d.SentTurn) {
 		return nil, nil
 	}
 	dock := &askDockView{Kind: askDockKindSent, Request: d.Request, Title: askDockSent, Close: true}
@@ -265,8 +265,10 @@ func askLastAnswered(docs []*askDocState) *askDocState {
 	return last
 }
 
-func askReplied(entries []*entry, turn int) bool {
-	return slices.ContainsFunc(entries, func(en *entry) bool {
+func (s *session) askReplied(turn int) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.ContainsFunc(s.entries, func(en *entry) bool {
 		return en.Turn > turn && en.Kind == entryAgent && strings.TrimSpace(en.Text) != ""
 	})
 }

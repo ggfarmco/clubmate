@@ -137,6 +137,27 @@ func TestAskDocUndoKeepsAnswersAndMovesAQueuedPromptToTheDraft(t *testing.T) {
 	}, testutil.Timeout(300*time.Millisecond))
 }
 
+func TestAskDocSentDockStaysGoneInADeltaAfterTheReply(t *testing.T) {
+	t.Parallel()
+	f, workspace, session := startAskEnv(t, askLongHold)
+	request := f.askAnswerAll(t, workspace, session)
+	require.NoError(t, f.askEvent(t, workspace, session, request, map[string]any{"op": "send"}))
+	require.NoError(t, f.askEvent(t, workspace, session, request, map[string]any{"op": "sendNow"}))
+	f.waitPromptWith(t, "Answers to")
+	f.waitStatus(t, workspace, session, "done")
+
+	var full struct {
+		askHoldView
+		Cursor string `json:"cursor"`
+	}
+	require.NoError(t, f.run(t, workspace, "agents.transcript", map[string]any{"session": session}, &full))
+	require.Nil(t, full.AskDock)
+
+	var delta askHoldView
+	require.NoError(t, f.run(t, workspace, "agents.transcript", map[string]any{"session": session, "since": full.Cursor}, &delta))
+	assert.Nil(t, delta.AskDock)
+}
+
 func TestAskDocHeldSurvivesAPluginRestart(t *testing.T) {
 	t.Parallel()
 	f, workspace, session := startAskEnv(t, askLongHold)
