@@ -1,0 +1,21 @@
+{
+ "title": "B · The team: a lane per agent",
+ "fit": 1400,
+ "intro": [
+  "One lane per agent: what it does now, what it takes next and what it did today; Needs you is the first lane across the top with one action bar for the picked item; the land queue is the last lane; lanes are rows because five agents and Needs you do not fit side by side at 1280; the task detail is a log with a column for who did each step."
+ ],
+ "boards": [
+  {
+   "file": "r2-B.dc.html",
+   "w": 3520,
+   "title": "B · The team: a lane per agent",
+   "caption": "One lane per agent: what it does now, what it takes next and what it did today; Needs you is the first lane across the top with one action bar for the picked item; the land queue is the last lane; lanes are rows because five agents and Needs you do not fit side by side at 1280; the task detail is a log with a column for who did each step."
+  },
+  {
+   "file": "r2-Agent.dc.html",
+   "w": 3520,
+   "title": "Agent profile (goes with any direction)",
+   "caption": "Profiles live in the Agents group of the sidebar: name, agent and model, role and a one-line character; memory notes with dates and where each came from; what it takes (tags, sizes) and what it did today; now: its task or free. Editing: a memory note changes in place (Save ⏎, Forget ⌘⌫), the role is a menu. No picture, avatar or colour of its own."
+  }
+ ]
+}

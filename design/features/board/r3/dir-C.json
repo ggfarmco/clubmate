@@ -1,0 +1,15 @@
+{
+ "title": "C · The Board is where work lives (designer's pick)",
+ "fit": 1400,
+ "intro": [
+  "The Board takes ⌘1 and Agents leaves the dock. Opening a card shows its sessions in place: the main session, its children and the land review, with transcript, ask and composer. Sessions with no card (cron, trigger, graph run, plain chat) are in the Board's sidebar under \"Without a card\"; C starts a chat without a card. Needs you is a band above the columns, so there is no second inbox. No named agents: pulling uses one default (agent, model, effort)."
+ ],
+ "boards": [
+  {
+   "file": "r3-C.dc.html",
+   "w": 3520,
+   "title": "C · The Board is where work lives (designer's pick)",
+   "caption": "The Board takes ⌘1 and Agents leaves the dock. Opening a card shows its sessions in place: the main session, its children and the land review, with transcript, ask and composer. Sessions with no card (cron, trigger, graph run, plain chat) are in the Board's sidebar under \"Without a card\"; C starts a chat without a card. Needs you is a band above the columns, so there is no second inbox. No named agents: pulling uses one default (agent, model, effort)."
+  }
+ ]
+}

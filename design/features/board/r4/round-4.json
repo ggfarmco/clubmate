@@ -1,0 +1,48 @@
+{
+ "title": "Factory · round 4 (Claude Design + Fable critique, 19 Dec 2026)",
+ "fit": 1400,
+ "intro": [
+  "Round 4 from the approved spec clubmate-notes/superpowers/specs/2026-12-19-factory-design.md: three UX approaches to the Factory, each with flows (a) idea → analyst → card, (b) steps with a back edge and the team thread, (c) a gate for you and the same gate settled by the fallback, (d) Needs you after 7 h away, (e) setting up a board by talking, (f) agent profile, memory, retro, (g) the phone. Prompt: design/board-brief/prompt-r4.md.",
+  "Process: first pass → UX critique by Fable (fable-critique-pass1.md) → one improvement pass (prompt-r4-pass2.md). These are the boards after the pass.",
+  "Shared after the pass: the Analyst transcript opens inside the card on the Factory screen (O: Open in Agents); fields fill at the side. Card lines read role + state (\"Developer · queued\", \"Architect · waits for your approval\"). \"Make this gate apply\" (Y) on a card that skipped a gate. One fallback rule per gate: \"decides: you · applies when the card changes the architecture · if you are away or silent 60 min: Fable (model)\". Morning list: Waits for you, Broken (More rounds, Take it by hand, To the Analyst, Won't do), Settled by fallbacks (Give it back G, Mark read M), Landed while you were away (Revert V, after the diff). Board setup by talking: who fills each role, each step/move/gate marked \"from your words\" or \"my assumption\", a trial card before \"Switch it on\", JSON only under Export. Retro applies at once, new notes marked new with Undo, team retro on top. Phone: no key letters, \"What I brought\". Frames shared by all: a Backlog task sent to a board, filling a role, making an agent.",
+  "Designer's pick after the pass: C, because the columns are home (as A) and it adds the rule where you decide (the ruled column with time left) and one place for the process (How this board works); borrow A's rails and In progress grouped by step. Fable's pick (on the first pass): A as home with C's map for setup and check, B's \"ask or revise\" gate and phone chat; the pass moved C to exactly that shape."
+ ],
+ "boards": [
+  {
+   "file": "r4-A1.dc.html",
+   "w": 5600,
+   "title": "A · Board first · flows a–d",
+   "caption": "The Trello-like board is home. Blocked, Waiting for merge and Done are narrow count rails; In progress is grouped by step with a count per group (\"QA 3 · 2 queued\"). A card opens with its route (main path, current step, loop count), the Analyst transcript inside it, and one timeline (thread with moves, F: moves only). Gates are answered on the card: card text and the Architect's summary first, then diff and sketch; Approve (A), Ask or revise… (Q), Send back to… (B); the rule line. Fallback decisions carry a \"decided for you\" mark. A new board is checked as tables."
+  },
+  {
+   "file": "r4-A2.dc.html",
+   "w": 6200,
+   "title": "A · Board first · flows e–g (setup, team, agent, phone)",
+   "caption": "Shared after the pass: the Analyst transcript opens inside the card on the Factory screen (O: Open in Agents); fields fill at the side. Card lines read role + state (\"Developer · queued\", \"Architect · waits for your approval\"). \"Make this gate apply\" (Y) on a card that skipped a gate. One fallback rule per gate: \"decides: you · applies when the card changes the architecture · if you are away or silent 60 min: Fable (model)\". Morning list: Waits for you, Broken (More rounds, Take it by hand, To the Analyst, Won't do), Settled by fallbacks (Give it back G, Mark read M), Landed while you were away (Revert V, after the diff). Board setup by talking: who fills each role, each step/move/gate marked \"from your words\" or \"my assumption\", a trial card before \"Switch it on\", JSON only under Export. Retro applies at once, new notes marked new with Undo, team retro on top. Phone: no key letters, \"What I brought\". Frames shared by all: a Backlog task sent to a board, filling a role, making an agent."
+  },
+  {
+   "file": "r4-B1.dc.html",
+   "w": 5600,
+   "title": "B · Conversation first · flows a–d",
+   "caption": "The main pane is a feed of decisions, moves and questions across boards; each item opens its card's thread, with the card pinned on top (text, route, attachments, verdicts). One inbox: Needs you with the away log under it. Gates and fallback verdicts come as messages and are answered in place with \"ask first\". The board is a compact overview beside the feed, with its team. The Board writer posts the board it wrote; the overview shows that board."
+  },
+  {
+   "file": "r4-B2.dc.html",
+   "w": 6200,
+   "title": "B · Conversation first · flows e–g (setup, team, agent, phone)",
+   "caption": "Shared after the pass: the Analyst transcript opens inside the card on the Factory screen (O: Open in Agents); fields fill at the side. Card lines read role + state (\"Developer · queued\", \"Architect · waits for your approval\"). \"Make this gate apply\" (Y) on a card that skipped a gate. One fallback rule per gate: \"decides: you · applies when the card changes the architecture · if you are away or silent 60 min: Fable (model)\". Morning list: Waits for you, Broken (More rounds, Take it by hand, To the Analyst, Won't do), Settled by fallbacks (Give it back G, Mark read M), Landed while you were away (Revert V, after the diff). Board setup by talking: who fills each role, each step/move/gate marked \"from your words\" or \"my assumption\", a trial card before \"Switch it on\", JSON only under Export. Retro applies at once, new notes marked new with Undo, team retro on top. Phone: no key letters, \"What I brought\". Frames shared by all: a Backlog task sent to a board, filling a role, making an agent."
+  },
+  {
+   "file": "r4-C1.dc.html",
+   "w": 5600,
+   "title": "C · Process first (designer's pick after the pass) · flows a–d",
+   "caption": "The columns are home, with a ruled Needs you column: each item says who decides and when the fallback acts (\"42 min left\"). Each card shows its place in the process as dots. The process map is the page \"How this board works\" (H from the board title): setup and checking happen there, 15 back moves read as groups by the step they return to. A gate opens as its own page: the rule on top, every card at that gate, the picked card with text, sketch, diff and thread. The morning view is a list with rows and actions."
+  },
+  {
+   "file": "r4-C2.dc.html",
+   "w": 7600,
+   "title": "C · Process first (designer's pick after the pass) · flows e–g (setup, team, agent, phone)",
+   "caption": "Shared after the pass: the Analyst transcript opens inside the card on the Factory screen (O: Open in Agents); fields fill at the side. Card lines read role + state (\"Developer · queued\", \"Architect · waits for your approval\"). \"Make this gate apply\" (Y) on a card that skipped a gate. One fallback rule per gate: \"decides: you · applies when the card changes the architecture · if you are away or silent 60 min: Fable (model)\". Morning list: Waits for you, Broken (More rounds, Take it by hand, To the Analyst, Won't do), Settled by fallbacks (Give it back G, Mark read M), Landed while you were away (Revert V, after the diff). Board setup by talking: who fills each role, each step/move/gate marked \"from your words\" or \"my assumption\", a trial card before \"Switch it on\", JSON only under Export. Retro applies at once, new notes marked new with Undo, team retro on top. Phone: no key letters, \"What I brought\". Frames shared by all: a Backlog task sent to a board, filling a role, making an agent."
+  }
+ ]
+}

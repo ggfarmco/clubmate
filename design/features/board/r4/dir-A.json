@@ -1,0 +1,22 @@
+{
+ "title": "A · Board first",
+ "fit": 1400,
+ "intro": [
+  "The Trello-like board is home. Blocked, Waiting for merge and Done are narrow count rails; In progress is grouped by step with a count per group (\"QA 3 · 2 queued\"). A card opens with its route (main path, current step, loop count), the Analyst transcript inside it, and one timeline (thread with moves, F: moves only). Gates are answered on the card: card text and the Architect's summary first, then diff and sketch; Approve (A), Ask or revise… (Q), Send back to… (B); the rule line. Fallback decisions carry a \"decided for you\" mark. A new board is checked as tables.",
+  "Shared after the pass: the Analyst transcript opens inside the card on the Factory screen (O: Open in Agents); fields fill at the side. Card lines read role + state (\"Developer · queued\", \"Architect · waits for your approval\"). \"Make this gate apply\" (Y) on a card that skipped a gate. One fallback rule per gate: \"decides: you · applies when the card changes the architecture · if you are away or silent 60 min: Fable (model)\". Morning list: Waits for you, Broken (More rounds, Take it by hand, To the Analyst, Won't do), Settled by fallbacks (Give it back G, Mark read M), Landed while you were away (Revert V, after the diff). Board setup by talking: who fills each role, each step/move/gate marked \"from your words\" or \"my assumption\", a trial card before \"Switch it on\", JSON only under Export. Retro applies at once, new notes marked new with Undo, team retro on top. Phone: no key letters, \"What I brought\". Frames shared by all: a Backlog task sent to a board, filling a role, making an agent."
+ ],
+ "boards": [
+  {
+   "file": "r4-A1.dc.html",
+   "w": 5600,
+   "title": "A · Board first · flows a–d",
+   "caption": "The Trello-like board is home. Blocked, Waiting for merge and Done are narrow count rails; In progress is grouped by step with a count per group (\"QA 3 · 2 queued\"). A card opens with its route (main path, current step, loop count), the Analyst transcript inside it, and one timeline (thread with moves, F: moves only). Gates are answered on the card: card text and the Architect's summary first, then diff and sketch; Approve (A), Ask or revise… (Q), Send back to… (B); the rule line. Fallback decisions carry a \"decided for you\" mark. A new board is checked as tables."
+  },
+  {
+   "file": "r4-A2.dc.html",
+   "w": 6200,
+   "title": "A · Board first · flows e–g (setup, team, agent, phone)",
+   "caption": "Shared after the pass: the Analyst transcript opens inside the card on the Factory screen (O: Open in Agents); fields fill at the side. Card lines read role + state (\"Developer · queued\", \"Architect · waits for your approval\"). \"Make this gate apply\" (Y) on a card that skipped a gate. One fallback rule per gate: \"decides: you · applies when the card changes the architecture · if you are away or silent 60 min: Fable (model)\". Morning list: Waits for you, Broken (More rounds, Take it by hand, To the Analyst, Won't do), Settled by fallbacks (Give it back G, Mark read M), Landed while you were away (Revert V, after the diff). Board setup by talking: who fills each role, each step/move/gate marked \"from your words\" or \"my assumption\", a trial card before \"Switch it on\", JSON only under Export. Retro applies at once, new notes marked new with Undo, team retro on top. Phone: no key letters, \"What I brought\". Frames shared by all: a Backlog task sent to a board, filling a role, making an agent."
+  }
+ ]
+}

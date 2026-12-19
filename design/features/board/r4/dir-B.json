@@ -1,0 +1,22 @@
+{
+ "title": "B · Conversation first",
+ "fit": 1400,
+ "intro": [
+  "The main pane is a feed of decisions, moves and questions across boards; each item opens its card's thread, with the card pinned on top (text, route, attachments, verdicts). One inbox: Needs you with the away log under it. Gates and fallback verdicts come as messages and are answered in place with \"ask first\". The board is a compact overview beside the feed, with its team. The Board writer posts the board it wrote; the overview shows that board.",
+  "Shared after the pass: the Analyst transcript opens inside the card on the Factory screen (O: Open in Agents); fields fill at the side. Card lines read role + state (\"Developer · queued\", \"Architect · waits for your approval\"). \"Make this gate apply\" (Y) on a card that skipped a gate. One fallback rule per gate: \"decides: you · applies when the card changes the architecture · if you are away or silent 60 min: Fable (model)\". Morning list: Waits for you, Broken (More rounds, Take it by hand, To the Analyst, Won't do), Settled by fallbacks (Give it back G, Mark read M), Landed while you were away (Revert V, after the diff). Board setup by talking: who fills each role, each step/move/gate marked \"from your words\" or \"my assumption\", a trial card before \"Switch it on\", JSON only under Export. Retro applies at once, new notes marked new with Undo, team retro on top. Phone: no key letters, \"What I brought\". Frames shared by all: a Backlog task sent to a board, filling a role, making an agent."
+ ],
+ "boards": [
+  {
+   "file": "r4-B1.dc.html",
+   "w": 5600,
+   "title": "B · Conversation first · flows a–d",
+   "caption": "The main pane is a feed of decisions, moves and questions across boards; each item opens its card's thread, with the card pinned on top (text, route, attachments, verdicts). One inbox: Needs you with the away log under it. Gates and fallback verdicts come as messages and are answered in place with \"ask first\". The board is a compact overview beside the feed, with its team. The Board writer posts the board it wrote; the overview shows that board."
+  },
+  {
+   "file": "r4-B2.dc.html",
+   "w": 6200,
+   "title": "B · Conversation first · flows e–g (setup, team, agent, phone)",
+   "caption": "Shared after the pass: the Analyst transcript opens inside the card on the Factory screen (O: Open in Agents); fields fill at the side. Card lines read role + state (\"Developer · queued\", \"Architect · waits for your approval\"). \"Make this gate apply\" (Y) on a card that skipped a gate. One fallback rule per gate: \"decides: you · applies when the card changes the architecture · if you are away or silent 60 min: Fable (model)\". Morning list: Waits for you, Broken (More rounds, Take it by hand, To the Analyst, Won't do), Settled by fallbacks (Give it back G, Mark read M), Landed while you were away (Revert V, after the diff). Board setup by talking: who fills each role, each step/move/gate marked \"from your words\" or \"my assumption\", a trial card before \"Switch it on\", JSON only under Export. Retro applies at once, new notes marked new with Undo, team retro on top. Phone: no key letters, \"What I brought\". Frames shared by all: a Backlog task sent to a board, filling a role, making an agent."
+  }
+ ]
+}

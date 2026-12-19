@@ -1,0 +1,36 @@
+{
+ "title": "Board · round 2 (Claude Design, 19 Dec 2026)",
+ "fit": 1400,
+ "intro": [
+  "Claude Design, 19 Dec 2026, round 2: the board as the main way to work, after the user's model (tasks go on the board, free agents take them, a Needs you column, agents settle questions while you are away, agents with memory and a role). Brief: design/board-brief/prompt-r2.md.",
+  "All three show the same morning after you were away 01:30–08:40: five items wait for you (a permission, Land into main?, a gate verdict to trust, an agent's question, a failed task) and six decisions were settled by agents. Named agents (Atlas, Piston, Sieve, Moss, Quill), the away-after-N-min rule, pulling, and an agent answering another are proposals.",
+  "Designer's pick: A, because it is the user's model as said and builds on what Backlog has (owners, claim, release, owner history): pulling is a new rule, not a new screen. It would borrow C's away line and settled-decisions log, and B's agent name as the way into its profile. Cost: five columns at 1280 wrap card titles onto two lines.",
+  "Key check (orchestrator): ⌘J (A, B: switch view) is taken by the app menu (session and its nvim); ⌘R (profile: role) is Open review on Agents. Both need other keys."
+ ],
+ "boards": [
+  {
+   "file": "r2-A.dc.html",
+   "w": 3520,
+   "title": "A · Backlog is the board, free agents pull (designer's pick)",
+   "caption": "You put tasks in Todo, free agents take them; a Needs you column on the left holds everything that waits for you; a one-line strip and the sidebar's Agents group show who is busy, who is free and what each takes next; the away rule sits in the sidebar, pulling pauses with ⌘⇧P; decisions settled while you were away stay under Needs you with Undo and in the task's timeline."
+  },
+  {
+   "file": "r2-B.dc.html",
+   "w": 3520,
+   "title": "B · The team: a lane per agent",
+   "caption": "One lane per agent: what it does now, what it takes next and what it did today; Needs you is the first lane across the top with one action bar for the picked item; the land queue is the last lane; lanes are rows because five agents and Needs you do not fit side by side at 1280; the task detail is a log with a column for who did each step."
+  },
+  {
+   "file": "r2-C.dc.html",
+   "w": 3520,
+   "title": "C · Needs you first, pipeline at the side",
+   "caption": "Agents (⌘1) becomes the inbox: Needs you fills the main pane, the board shrinks to a narrow list of tasks by stage at the side; after a time away one line says how long you were gone and what the rule did; every settled decision is a log row you can read, keep or undo."
+  },
+  {
+   "file": "r2-Agent.dc.html",
+   "w": 3520,
+   "title": "Agent profile (goes with any direction)",
+   "caption": "Profiles live in the Agents group of the sidebar: name, agent and model, role and a one-line character; memory notes with dates and where each came from; what it takes (tags, sizes) and what it did today; now: its task or free. Editing: a memory note changes in place (Save ⏎, Forget ⌘⌫), the role is a menu. No picture, avatar or colour of its own."
+  }
+ ]
+}

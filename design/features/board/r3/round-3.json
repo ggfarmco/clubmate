@@ -1,0 +1,31 @@
+{
+ "title": "Board · round 3 (Claude Design, 19 Dec 2026)",
+ "fit": 1400,
+ "intro": [
+  "Claude Design, 19 Dec 2026, round 3: the board is a plugin of its own, a peer of Agents (its own dock slot, screen and sidebar); the directions differ in what it owns. Brief: design/board-brief/prompt-r3.md.",
+  "All three solve the four problems of round 2: one Needs you list fed by the needsYou field the Go plugin sets for every session (cron and trigger included), ⌃⌘J kept; a card that needs you moves there whole with a stage tag, its column shows only +N; a settled decision has the action of its kind: Mark read (M), Give it back to me (B: the work goes on with the agent's answer until you give yours), Revert the commit (V: a new commit through the land queue).",
+  "Data: the morning after you were away 01:30–08:40; 7 items wait (a trigger and a cron job with no card added), 7 were settled; one size-S change landed while you were away, so the away rule \"size S may land while you are away\" is a new proposal. Pulling, away after 20 min, an agent answering another, size-S landing, B's agents and the Board's dock slot are proposals.",
+  "Keys: none uses ⌘J, ⌘R or ⌥⌘A. In the pane: j k h l, ↩, Esc, D E S P W (Backlog's), M B V (settled decisions), ⇧A (away rule), G (B: the bench), C (C: a chat without a card), ⌥1 ⌥2 ⌥3 (answers, as in Agents).",
+  "Designer's pick: C, because it is the user's first point most directly (stop working in separate chat sessions): every session belongs to a card or sits in \"Without a card\", so there is one place to look. It is the biggest change: Agents leaves the dock. B's agent recipe can go onto C's board later without a change to its structure."
+ ],
+ "boards": [
+  {
+   "file": "r3-A.dc.html",
+   "w": 3520,
+   "title": "A · Board only",
+   "caption": "The Board (its own dock slot, ⌘2) owns the cards, their flow from Todo to On main, and the one Needs you list; agents stay sessions in Agents (⌘1), a card names the agent and model that has it, no named agents. A card that needs you leaves its column and stands in Needs you with a stage tag; sessions with no card (cron, trigger) are there too. Agents keeps every session, its Needs you block becomes one line \"7 need you, on the Board\". Fifth frame: what Agents keeps."
+  },
+  {
+   "file": "r3-B.dc.html",
+   "w": 3520,
+   "title": "B · Board and its agents (bench, recipes)",
+   "caption": "The Board owns the cards and the agents that take them. The one Needs you list is the Board's sidebar (the same component as Agents' block). An agent is a recipe, not a seat: agent and model, a standing instruction, what it takes, how many run at once, its own away rule and allow list, and its record of tasks, landings and verdicts; no memory notes (project facts go to the wiki). Agents sit on a bench under the columns, G then ↩ edits one. Agents (⌘1) keeps its sessions as in A. All about board agents is a proposal."
+  },
+  {
+   "file": "r3-C.dc.html",
+   "w": 3520,
+   "title": "C · The Board is where work lives (designer's pick)",
+   "caption": "The Board takes ⌘1 and Agents leaves the dock. Opening a card shows its sessions in place: the main session, its children and the land review, with transcript, ask and composer. Sessions with no card (cron, trigger, graph run, plain chat) are in the Board's sidebar under \"Without a card\"; C starts a chat without a card. Needs you is a band above the columns, so there is no second inbox. No named agents: pulling uses one default (agent, model, effort)."
+  }
+ ]
+}

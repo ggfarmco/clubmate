@@ -1,0 +1,127 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-19T16:37:27Z"
+ },
+ "title": "Clubmate · Board",
+ "launch": {
+  "view": "canvas",
+  "page": "seed"
+ },
+ "pages": [
+  {
+   "id": "seed",
+   "name": "Seed"
+  },
+  {
+   "id": "r1",
+   "name": "r1"
+  }
+ ],
+ "boards": {
+  "Main.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 2480,
+   "h": 1000,
+   "page": "seed",
+   "title": "Reference · another product's board (idea only, do not copy its look)"
+  },
+  "SF-1-Main-Screen.dc.html": {
+   "x": 0,
+   "y": 1200,
+   "w": 4480,
+   "h": 2533,
+   "page": "seed",
+   "title": "Language · SF-1 the main screen (shell final, one plugin = one screen)"
+  },
+  "SF-5-Components.dc.html": {
+   "x": 0,
+   "y": 3860,
+   "w": 3400,
+   "h": 3003,
+   "page": "seed",
+   "title": "Language · SF-5 components, states and tokens"
+  },
+  "Backlog-1280.dc.html": {
+   "x": 3480,
+   "y": 3860,
+   "w": 1280,
+   "h": 800,
+   "page": "seed",
+   "title": "Language · Backlog 1280 (base)"
+  },
+  "Backlog-1280-Mate.dc.html": {
+   "x": 3480,
+   "y": 4780,
+   "w": 1280,
+   "h": 800,
+   "page": "seed",
+   "title": "Language · Backlog 1280 Mate dark (today's Backlog)"
+  },
+  "C-Backlog.dc.html": {
+   "x": 4840,
+   "y": 3860,
+   "w": 393,
+   "h": 852,
+   "page": "seed",
+   "title": "Companion · Backlog on the iPhone"
+  },
+  "C-iPad.dc.html": {
+   "x": 4840,
+   "y": 4840,
+   "w": 1194,
+   "h": 834,
+   "page": "seed",
+   "title": "Companion · iPad layout"
+  },
+  "r1-A.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 3520,
+   "h": 2440,
+   "page": "r1",
+   "title": "A · Board as a view of Backlog (status columns)"
+  },
+  "r1-B.dc.html": {
+   "x": 3600,
+   "y": 0,
+   "w": 3520,
+   "h": 2440,
+   "page": "r1",
+   "title": "B · Board as its own screen (stages of the join)"
+  },
+  "r1-C.dc.html": {
+   "x": 7200,
+   "y": 0,
+   "w": 3520,
+   "h": 2440,
+   "page": "r1",
+   "title": "C · Backlog becomes the flow (no columns, timeline)"
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "SF-1-Main-Screen.dc.html",
+  "SF-5-Components.dc.html",
+  "Backlog-1280.dc.html",
+  "Backlog-1280-Mate.dc.html",
+  "C-Backlog.dc.html",
+  "C-iPad.dc.html",
+  "r1-A.dc.html",
+  "r1-B.dc.html",
+  "r1-C.dc.html"
+ ],
+ "notes": {
+  "r1title": {
+   "x": 0,
+   "y": -340,
+   "text": "Round 1 · Clubmate · Board — three directions",
+   "kind": "title1",
+   "maxW": 10720,
+   "page": "r1"
+  }
+ },
+ "designSystems": []
+}

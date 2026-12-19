@@ -1,0 +1,29 @@
+{
+ "title": "Board · round 1 (Claude Design, 19 Dec 2026)",
+ "fit": 1400,
+ "intro": [
+  "Claude Design, 19 Dec 2026, round 1. Brief: design/board-brief/brief.md and prompt-r1.md. Reference: SeaMonsta CM's board, for the idea only.",
+  "The board joins a backlog task, the agent sessions that work on it and its landing on main. None of the directions uses a colour strip per tag: a tag has no state, so a strip would be decoration next to the amber that means needs you.",
+  "Designer's pick: B, because only stage columns put the land gate and the land queue on screen, its Needs you band reuses the Agents block and the same Go field, and cards appear only where something changes or asks."
+ ],
+ "boards": [
+  {
+   "file": "r1-A.dc.html",
+   "w": 3520,
+   "title": "A · Board as a view of Backlog (status columns)",
+   "caption": "A List | Board switch (⌘J) inside Backlog with today's status columns; flat two-line rows with owner and one state line; the detail is today's Backlog form plus a read-only Work section; the phone keeps the list."
+  },
+  {
+   "file": "r1-B.dc.html",
+   "w": 3520,
+   "title": "B · Board as its own screen: stages of the join (designer's pick)",
+   "caption": "A new screen with a dock slot (⌘5) and five stage columns: Todo, In work, Land gate, Land queue, On main today; cards only where a task changes; the sidebar has the Agents Needs you block, slot use and Today; a task opens as a timeline; the iPad pages through three stages."
+  },
+  {
+   "file": "r1-C.dc.html",
+   "w": 3520,
+   "title": "C · Backlog becomes the flow (no columns, timeline)",
+   "caption": "No columns: Backlog's sidebar groups tasks by stage instead of status, the main pane is the picked task's timeline; Needs you is amber on the row and one card in the timeline; the iPhone shows only Needs you and Running."
+  }
+ ]
+}

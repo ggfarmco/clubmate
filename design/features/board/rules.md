@@ -1,0 +1,157 @@
+# Factory · rules (Claude Design final set, 19 Dec 2026)
+
+Mac (Factory screen, plus one group in Agents), iPhone and iPad (Companion, SDUI). Not built. Spec: `clubmate-notes/superpowers/specs/2026-12-19-factory-design.md` (§ 4.10 holds the user's rulings on the design). This file is what a builder draws from; where it and the spec disagree, the spec's model wins and this file's look wins.
+
+Canvas "Clubmate · Board" ((private link), page `r5 · final`; chat (private link)). Rounds 1–4 and their prompts: `r1/`…`r4/`, `design/board-brief/`. The user's answers to round 4, word for word: `r4/rulings.md`.
+
+## Boards
+
+`r5/dir-final.html` (for `<cm-board>`) builds both: `node scripts/design/boards-page/build.mjs design/features/board/r5 design/system/assets design/features/board/r5/dir-final.json <out.html>`.
+
+| Board | Shows |
+|---|---|
+| `r5/r5-F1` | a1 a raw idea · a2 the Analyst inside the card, and the same session in Agents · a3 the card and its route · b a back edge and the thread · c1 a gate for you, its two sheets · c2 settled by the fallback · c3 given back · c4 moved past a gate by hand · d the morning after, and 02:30 under the usage limit · a Backlog task sent to a board |
+| `r5/r5-F2` | e1–e3 a board set up by talking, checked, trial card, switched on · e4 a live board changed · e5 15 back moves · e6 the team, filling a role, a new agent · f1 a profile · f2 after a retro · g1–g6 the iPhone |
+
+Checks: a UX critique by Fable on round 4 (`r4/fable-critique-pass1.md`), one P0/P1 check by Fable on the final set (`r5/fable-check.md`: no P0, 13 P1, all fixed in the set).
+
+## Words on screen
+
+Factory (the plugin and screen) · board (one process) · column · step (shown as the role's name and its state) · gate · fallback · team · agent (a member of the team) · session (the hands-on tool in Agents) · thread · route. Show "Fable (model)", never a bare model name for a participant. A PM never sees caps, rounds, effort or JSON by default.
+
+## The Factory screen (Mac, its own dock slot)
+
+**Sidebar.** Filter cards (`/`) · New card or idea… (⌘N) · Needs you · all boards (count) · Boards (one row each, with its Needs you count) · New board… (talk it through) · You: "I'm away · starts the fallbacks now". No agents in the sidebar (user ruling: "very strange").
+
+**Board header.** The board name; "How this board works" (⇧H); the team line: "Team" is a link (⇧T), then each role with its state, e.g. `Analyst asks you · Architect waits for your approval · Developer ×2 · QA 1 working, 2 queued · Security working`.
+
+**Columns (home).** From the board's template: Needs you · Backlog · In progress · Blocked · Waiting for merge · Done (Archive is not on screen).
+- Needs you: the ruled column. Each card leads with a time chip, then the role and its state: `42 min → Fable (model)`, `51 min → the Analyst`, `no fallback`; the rest of the rule line may be cut, the chip never.
+- In progress: grouped by step, a count per group: `Developer 2 · 1 queued`, `QA 3 · 2 queued`, an empty step shows `Architect 0`.
+- Blocked, Waiting for merge, Done: narrow rails with a count (`1 Blocked`, `12 Done`); a rail opens when the column cursor moves onto it.
+- A card is one line plus its state line: title, `#id`, `Role · state`, marks.
+
+**Card line states** (the plugin sends the state; the client never derives it):
+
+| State | Text | Tone | Column |
+|---|---|---|---|
+| queued | `Developer · queued` | none | its step's column |
+| working | `QA · working` | none | its step's column |
+| asks you | `Analyst · asks you` | warning | Needs you |
+| waits for your approval | `Architect · waits for your approval` | warning | Needs you |
+| waits for the limit | `QA · waits for the limit · back 04:00` | none | stays on its step; not Broken, not Needs you |
+| blocked | `Blocked · checks failed twice` | danger | Blocked rail; group Broken in the morning list |
+| past the round cap | `QA and Developer went 3 rounds without a fix` | danger | Needs you; group Broken in the morning list |
+
+Marks (after the state, faint, never a tone): `decided for you` (a fallback decided a gate of this card), `skipped by hand`, `draft`.
+
+**Needs you counts** match on every place: the column, the board row, "Needs you · all boards", the status line, the phone.
+
+## A card
+
+Opened with ↩. Left: the transcript (the card's session) or the thread; right: the side column. Tab moves the keys between them. Y and O work only while the side column has the keys (in the transcript `y` stays Allow once).
+
+- **Analyst draft (a1, a2).** ⌘N opens "New idea": the text, then Talk it through with the Analyst / Add as a card as it is (⌘↩) / Cancel. The draft stands in Needs you (`Analyst · asks you`, `no fallback`) while the Analyst asks. The transcript is the same transcript view as Agents; the side column (Title, Text, Accept when, Board, Now in, Route) fills as the Analyst writes. "Open in Agents" (O).
+- **Route.** The board's main path, top to bottom: done steps, `here`, ahead; a skipped gate shows `skipped by the Analyst: …` with "Make this gate apply" (Y), or `skipped by hand · you, 12:02`; a step that work came back to shows `↺ 1` (the PM view) or `↺ 1 of 3`.
+- **Timeline.** One list: the thread with the moves in it (`12:02 · you moved it to merge · Security gate skipped by hand`). F shows moves only. @ mentions a role or an agent; a mention wakes it.
+
+## Gates
+
+**Gate page (c1).** From a Needs you card. The rule on top (`decides: you · applies when the card changes the architecture · if you are away or silent 60 min: Fable (model)`), every card at this gate, then the picked card: text, the Architect's summary, the diff and the sketch, the thread. Actions: Approve (A), Ask or revise… (Q), Send back to… (B).
+- **Ask or revise sheet:** a notes field; Revise (⌘↩: the same step's agent reworks with the notes) or Ask in the thread (⌥↩). The fallback timer stops while a question is open: `42 min left, paused`.
+- **Send back sheet:** pick a step (only the allowed back moves; j k), notes, Send back (⌘↩). Esc closes either sheet.
+
+**Settled by the fallback (c2).** The card carries `decided for you`; the gate row reads `Fable (model) approved at 04:20 · you were away`. Actions: Give it back to me (G), Mark read (M).
+
+**Given back (c3).** The gate opens again for the user: footer `given back · no fallback · waits for you`. The work built on the fallback's verdict goes on; it is redone only if the user then revises or sends back.
+
+**Moved past a gate by hand (c4).** S on a card: "Move to step"; picking a step past a gate warns "This passes a gate. The history will say “skipped by hand”, and the gate on the route stays marked." Agents may not do this (spec § 4.10).
+
+## The morning after (d)
+
+The away line, then four groups and one line:
+1. **Waits for you:** the Needs you cards of all boards, oldest first.
+2. **Broken:** blocked cards and cards past their round cap. Actions: More rounds (⌥1), Take it by hand (⌥2), To the Analyst (⌥3), Won't do (W).
+3. **Settled by fallbacks:** Give it back to me (G), Mark read (M).
+4. **Landed while you were away** (a board whose last gate is none, e.g. `05:10 · final gate: none, checks passed`): Open to revert (the card, its diff, then Revert), Mark read; no one-key revert.
+5. One line: `Stood because of the limit · 2 cards · 01:40–04:00 · went on by themselves`.
+
+Under the usage limit (02:30) the Needs you cards read `fallback waits for the limit · from 04:00`; no fallback decides before the limit comes back.
+
+## How this board works (⇧H, e1–e5)
+
+A board is set up by talking to the Board writer (a normal session, "New board… (talk it through)"). The page shows the board the store holds (JSON is only Export, ⇧E):
+- who fills each role (an agent, you, or a model);
+- every step, move and gate marked `from your words: …` or `my assumption`, assumptions first;
+- T runs a trial card along the route; C asks the Board writer to change it; ⌘↩ switches the board on.
+- 15 back moves read as groups: each step counts the moves that come back into it.
+
+**A change to a live board (e4).** Before switch-on: what changes, assumptions first, and what happens to each card on the board now. After: each card ends its current step under the old rules, its next move uses the new ones; the agent on the card gets a thread message `Board changed: Security step added after QA for every fix; applies from your next move` (the user's note: through the messaging hub); a card whose step was removed goes to Needs you and asks where to go.
+
+## Team, agents, profile (e6, f1, f2)
+
+- **Team page (⇧T):** one row per role with the agent that fills it and its state. ↩ opens the agent's profile, or "Fill with…" on an empty role (an agent, you, or a model). N makes a new agent (form: Tab next field, ⌘↩ make, Esc cancel).
+- **Profile (f1):** `Team / Developer`; name, roles, agent and model, effort, standing instructions, steps it takes, cards at once, its fallbacks, knowledge links (wiki), memory notes with date and source (`retro #1407`). E edit, N add a note, ↩ edit a note, R run a retro now, Esc back to the team.
+- **Retro (f2):** applied at once. New notes are marked `new` with Undo (U) each; the team retro is on top; one notification: `Retro on Test reliability under load changed 3 notes · Developer 2 new · QA 1 new`; a line in the card's timeline.
+
+## In Agents (the same session, not a copy)
+
+Agents lists the card sessions in a group "Factory cards", each card with its sessions under it (`Analyst · Claude Opus`, `QA 2 runs`, `Developer fix/1407`). Agents' own "Needs you" holds only sessions without a card; a card session's question puts its card in the Factory's Needs you. On a card session's page the header shows the card and "Back to the card" (⌘[); in an aside, ask page, run or gate page ⌘[ goes back innermost first. "Without a card" keeps the other sessions as today.
+
+## Backlog
+
+F on a task: send it to a board (pick the board; it enters at the board's first step).
+
+## Phone (iPhone, iPad: the same SDUI screen)
+
+- g1 first screen: Needs you (time chip first), Broken (count), Decided for you · landed (count), the limit line, boards in one line each. No key letters on phone rows.
+- Broken opens its list with the four choices; Decided for you opens a list with Give it back to me, Mark read, See the diff, then revert.
+- A gate: the rule, the summary, Approve, Ask or revise, Send back.
+- New idea by voice: the dictated text goes to the Analyst as a draft card.
+- What I brought: my ideas and where each stands.
+
+## Keys
+
+Checked against `docs/shortcuts.md` (19 Dec 2026). Plain letters work only while a Factory pane has the keys. None of ⌘J, ⌘R, ⌥⌘A is used; ⌘1…⌘9 stay the dock slots. Mac buttons print no key; each pane header shows its four most used keys and `⌘/ all keys` (⌘/ exists: the focused pane's keys).
+
+| Where | Keys |
+|---|---|
+| Board | j k card · h l column (rails open on focus) · ↩ open · Esc back · / filter · ⌘N new card or idea (⌘↩ adds it as it is) · ⇧H how this board works · ⇧T the team · I Needs you across boards · [ ] previous / next board · ⇧A I'm away |
+| Card | D done · E edit · S move to a step (past a gate too) · P priority · W won't do · T thread · F moves only · @ mention · Tab transcript ↔ side column · Y make a skipped gate apply, O open in Agents (side column only) |
+| Gate | A approve · Q ask or revise · B send back to… · sheets: ⌘↩ revise or send back, ⌥↩ ask in the thread, j k pick a step, Esc close |
+| Morning list | G give it back to me · M mark read · Broken: ⌥1 more rounds, ⌥2 take it by hand, ⌥3 to the Analyst, W won't do |
+| How this board works | h l step · j k item · ↩ open a rule · T trial card · C change (asks the Board writer) · ⌘↩ switch it on · ⇧E export |
+| Team | j k role · ↩ open its agent or fill a role · N new agent; form: Tab, ⌘↩ make, Esc cancel |
+| Profile | E edit · N add a note · ↩ edit a note · U undo a new note · R run a retro now · Esc back |
+| Backlog | F send the task to a board |
+| Agents | ⌘[ back to the card (on a card session's page) |
+| Everywhere | ⌘K › I'm away · ⌃⌘J next that needs you: one queue of sessions and cards, oldest first; a card opens on the Factory · ⌘/ all keys |
+
+Notes for the builder: D E S P W keep Backlog's meanings on a card. ⌥1–⌥3 on a Broken row follow the card-option pattern of Agents' cards. ⇧A is only in the Factory: elsewhere it would type "A". Every key goes into `docs/shortcuts.md` in the commit that binds it (a Factory section, the Backlog F row, the Agents ⌘[ row, the ⌃⌘J row).
+
+## Fields the plugin sends (each client renders them; none derives them)
+
+The Factory plugin decides every meaning below once (CLAUDE.md: needs you and grouping are decided in the Go plugin). Names are the builder's; these are the facts each client needs.
+
+| Field | Where it shows |
+|---|---|
+| card `column`, `step` (role), `state` (queued, working, asksYou, waitsForApproval, waitsForLimit, blocked, capReached), `limitBack` (time) | card line, column, In progress group |
+| card `needsYou` | Needs you column and every count; ⌃⌘J queue |
+| card `fallback`: who, `deadline`, `paused`, `waitsForLimit`, or none; `givenBack` | the time chip and the gate footer |
+| card `marks`: decidedForYou, skippedByHand (who, when, gate), draft | card line, route, timeline |
+| card `route`: per step done / here / ahead / skipped (by whom, why) / skippedByHand, `loops` and `cap` | route in the card, dots, phone |
+| card `timeline`: thread posts and moves, each with who, when, why | timeline, F filter |
+| board `columns` with counts, In progress `groups` with counts and queued counts, `team` line (role, filler, state) | board header and columns |
+| morning: `away` (from, to), groups waitsForYou, broken, settled, landed, `limitStood` count | the morning list, phone first screen |
+| board check: items with `source` (fromYourWords text, or assumption), `trial` result, live-change impact per card | How this board works |
+| agent: profile fields, memory notes (date, source, `new`), retro result | profile, notification |
+| session `card` (board, card id, title) in `agents.sessions` | Agents "Factory cards" group, "Back to the card" |
+
+A store-build phone must keep working: add fields and SDUI nodes, never rename or remove (`docs/remote.md` § Compatibility with store builds).
+
+## Left to the builder
+
+- The look of the gate sheets on the iPhone (drawn only on the Mac).
+- The iPad layout: the SDUI screen as the iPhone's, wider; not drawn.
+- A PM view on the Mac comes with multiplayer (spec § 4.10): until then the Mac shows `↺ 1 of 3`.
+- The designer fixed a stylesheet clash (white field labels) in r4 and r5 only; r2 and r3 boards keep it.

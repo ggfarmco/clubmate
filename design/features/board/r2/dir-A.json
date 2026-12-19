@@ -1,0 +1,21 @@
+{
+ "title": "A · Backlog is the board, free agents pull (designer's pick)",
+ "fit": 1400,
+ "intro": [
+  "You put tasks in Todo, free agents take them; a Needs you column on the left holds everything that waits for you; a one-line strip and the sidebar's Agents group show who is busy, who is free and what each takes next; the away rule sits in the sidebar, pulling pauses with ⌘⇧P; decisions settled while you were away stay under Needs you with Undo and in the task's timeline."
+ ],
+ "boards": [
+  {
+   "file": "r2-A.dc.html",
+   "w": 3520,
+   "title": "A · Backlog is the board, free agents pull (designer's pick)",
+   "caption": "You put tasks in Todo, free agents take them; a Needs you column on the left holds everything that waits for you; a one-line strip and the sidebar's Agents group show who is busy, who is free and what each takes next; the away rule sits in the sidebar, pulling pauses with ⌘⇧P; decisions settled while you were away stay under Needs you with Undo and in the task's timeline."
+  },
+  {
+   "file": "r2-Agent.dc.html",
+   "w": 3520,
+   "title": "Agent profile (goes with any direction)",
+   "caption": "Profiles live in the Agents group of the sidebar: name, agent and model, role and a one-line character; memory notes with dates and where each came from; what it takes (tags, sizes) and what it did today; now: its task or free. Editing: a memory note changes in place (Save ⏎, Forget ⌘⌫), the role is a menu. No picture, avatar or colour of its own."
+  }
+ ]
+}

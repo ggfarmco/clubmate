@@ -1,0 +1,19 @@
+# Factory final boards (r5): P0/P1 check
+
+No P0. 13 P1. Checked against the spec § 4.1–4.10, the rulings, `docs/shortcuts.md`, `plugins/agents` (⌘[ uses) and the render of `dir-final.html`.
+
+1. **P1 · a1, d 02:30, g1 · the time left is cut.** The rule line of a Needs you card ends in "…": "you decide · Fable (model) if you are a…". The ruling asks for who decides and the time left. Fix: time first, as its own chip: "42 min → Fable (model)"; the rest can be cut.
+2. **P1 · board legend · H conflicts with h.** `shortcuts.md` writes a plain plugin key as a capital (D, W, E, P), and h l are locked standard keys. "H how this board works" is then the same key as "h column left". Fix: write ⇧H (as ⇧A, ⇧E), or pick a free letter.
+3. **P1 · key list · ⇧A "everywhere".** A key without ⌘ or ⌃ cannot work everywhere: it types "A" in a composer or a terminal. On the gate page it is one Shift from A = approve. Agents also has its own AFK mode and AFK default, so there are two "away" states. Fix: ⇧A only while a Factory pane has the keys, ⌘K elsewhere; say that "I'm away" sets the one AFK default.
+4. **P1 · key list, a2 Agents · ⌃⌘J.** It is a menu key today: next session that needs you, opened on Agents. A gate that waits for you has no such session, and Agents now lists only "sessions without a card". Fix: caption one queue (sessions and cards, oldest first); a card item opens the card on the Factory.
+5. **P1 · e2, e3 against e5 · T on "How this board works".** T is "trial card" in e2 and e3 and "ask the Board writer to change it" in e5, on the same page. Fix: T = trial always, C = change.
+6. **P1 · a2 · Y in the in-card transcript.** With the transcript focused, y is Allow once on a pending permission card (`shortcuts.md` § Permission requests). Fix: Y and O work only while the card's side column has the keys.
+7. **P1 · a2 Agents · ⌘[ for "Back to the card": no conflict** on a session's own page. ⌘[ is taken in an aside (to its parent), on an ask doc page (to the transcript), on run, gate and reviewer pages, and in the chat column (All sessions). Caption: innermost first; not in the chat column.
+8. **P1 · d 02:30 and d morning · fallbacks under the usage limit.** Rows read "42 min left" while the limit holds until 04:00; the morning list has Fable approve at 03:20, inside 01:40–04:00; #1419 stands at Developer at 02:30, before that approval. Fix: at 02:30 the rows read "fallback waits for the limit · from 04:00"; move the verdict after 04:00.
+9. **P1 · c3 · a gate given back keeps its fallback.** The footer still says "if you are away or silent 60 min: Fable (model)", so Fable decides again. Fix: "given back · no fallback · waits for you".
+10. **P1 · c1 · "Ask or revise…" and "Send back to…" have no sheet.** No place for the notes; Ask and Revise are two outcomes behind one button. Fix: one sheet: notes field, [Ask in the thread] [Revise]; the timer stops while a question is open.
+11. **P1 · all Mac frames · "Shared with you · Ana's board"** is multiplayer, a v1 non-goal (§ 2). Fix: remove it, or mark it "later".
+12. **P1 · e6, f1 · no path to Team or a profile.** No key and no drawn link on the board. Fix: the "Team:" line is a link with a key (⇧T); ↩ on a role row opens the profile.
+13. **P1 · g1 · phone rows without a destination.** "Broken" and "Decided for you 3 · landed 1" open nothing that is drawn, so the four choices and "Give it back to me" do not exist on the phone. Fix: one frame for each. Also the Mac legend is cut at 1280 (a1 loses ⇧A and ⌃⌘J, d loses ⌥3 and W) and buttons print no key: show 4 keys and "⌘/ all keys".
+
+Not checked: the iPad; the phone's board, card and thread (not drawn); the Agents "Factory cards" group on the phone; the sheets behind "…" buttons; colours and contrast; `r5-F*.dc.html` alone (they render without their styles, so I used `dir-final.html` at 3×, frames a1, a2 Agents, d, d 02:30, e6, g1–g4 up close, the rest from the text).

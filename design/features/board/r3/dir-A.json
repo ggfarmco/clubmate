@@ -1,0 +1,15 @@
+{
+ "title": "A · Board only",
+ "fit": 1400,
+ "intro": [
+  "The Board (its own dock slot, ⌘2) owns the cards, their flow from Todo to On main, and the one Needs you list; agents stay sessions in Agents (⌘1), a card names the agent and model that has it, no named agents. A card that needs you leaves its column and stands in Needs you with a stage tag; sessions with no card (cron, trigger) are there too. Agents keeps every session, its Needs you block becomes one line \"7 need you, on the Board\". Fifth frame: what Agents keeps."
+ ],
+ "boards": [
+  {
+   "file": "r3-A.dc.html",
+   "w": 3520,
+   "title": "A · Board only",
+   "caption": "The Board (its own dock slot, ⌘2) owns the cards, their flow from Todo to On main, and the one Needs you list; agents stay sessions in Agents (⌘1), a card names the agent and model that has it, no named agents. A card that needs you leaves its column and stands in Needs you with a stage tag; sessions with no card (cron, trigger) are there too. Agents keeps every session, its Needs you block becomes one line \"7 need you, on the Board\". Fifth frame: what Agents keeps."
+  }
+ ]
+}

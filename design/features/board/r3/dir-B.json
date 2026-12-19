@@ -1,0 +1,15 @@
+{
+ "title": "B · Board and its agents (bench, recipes)",
+ "fit": 1400,
+ "intro": [
+  "The Board owns the cards and the agents that take them. The one Needs you list is the Board's sidebar (the same component as Agents' block). An agent is a recipe, not a seat: agent and model, a standing instruction, what it takes, how many run at once, its own away rule and allow list, and its record of tasks, landings and verdicts; no memory notes (project facts go to the wiki). Agents sit on a bench under the columns, G then ↩ edits one. Agents (⌘1) keeps its sessions as in A. All about board agents is a proposal."
+ ],
+ "boards": [
+  {
+   "file": "r3-B.dc.html",
+   "w": 3520,
+   "title": "B · Board and its agents (bench, recipes)",
+   "caption": "The Board owns the cards and the agents that take them. The one Needs you list is the Board's sidebar (the same component as Agents' block). An agent is a recipe, not a seat: agent and model, a standing instruction, what it takes, how many run at once, its own away rule and allow list, and its record of tasks, landings and verdicts; no memory notes (project facts go to the wiki). Agents sit on a bench under the columns, G then ↩ edits one. Agents (⌘1) keeps its sessions as in A. All about board agents is a proposal."
+  }
+ ]
+}

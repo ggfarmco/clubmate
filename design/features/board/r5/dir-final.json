@@ -1,0 +1,22 @@
+{
+ "title": "Factory · final set (r5)",
+ "fit": 1400,
+ "intro": [
+  "Final Factory set: direction C with A's columns, with the user's rulings of ask-5 (spec § 4.10).",
+  "Rulings: analyst transcript inside the card (the same Agents session, listed under its card with a way back); gates Approve, Ask or revise, Send back to…; retro at once with Undo; Broken group; waits for the limit; skipped by hand; a live board change applies from the next move, the card's agent is told in the thread, a card whose step is gone goes to Needs you."
+ ],
+ "boards": [
+  {
+   "file": "r5-F1.dc.html",
+   "w": 6980,
+   "title": "Factory · final · flows a–d",
+   "caption": "Idea → analyst inside the card → card; steps with back edges and the thread; gate for you and settled by the fallback; Needs you, Broken and the limit line the morning after."
+  },
+  {
+   "file": "r5-F2.dc.html",
+   "w": 5600,
+   "title": "Factory · final · flows e–g",
+   "caption": "Setting up a board by talking and checking it; a live board change; team, roles, a new agent, profile and retro; the phone."
+  }
+ ]
+}

@@ -1,0 +1,280 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-19T16:37:27Z"
+ },
+ "title": "Clubmate · Board",
+ "launch": {
+  "view": "canvas",
+  "page": "seed"
+ },
+ "pages": [
+  {
+   "id": "seed",
+   "name": "Seed"
+  },
+  {
+   "id": "r1",
+   "name": "r1"
+  },
+  {
+   "id": "r2",
+   "name": "r2"
+  },
+  {
+   "id": "r3",
+   "name": "r3"
+  },
+  {
+   "id": "r4",
+   "name": "r4"
+  }
+ ],
+ "boards": {
+  "Main.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 2480,
+   "h": 1000,
+   "page": "seed",
+   "title": "Reference · another product's board (idea only, do not copy its look)"
+  },
+  "SF-1-Main-Screen.dc.html": {
+   "x": 0,
+   "y": 1200,
+   "w": 4480,
+   "h": 2533,
+   "page": "seed",
+   "title": "Language · SF-1 the main screen (shell final, one plugin = one screen)"
+  },
+  "SF-5-Components.dc.html": {
+   "x": 0,
+   "y": 3860,
+   "w": 3400,
+   "h": 3003,
+   "page": "seed",
+   "title": "Language · SF-5 components, states and tokens"
+  },
+  "Backlog-1280.dc.html": {
+   "x": 3480,
+   "y": 3860,
+   "w": 1280,
+   "h": 800,
+   "page": "seed",
+   "title": "Language · Backlog 1280 (base)"
+  },
+  "Backlog-1280-Mate.dc.html": {
+   "x": 3480,
+   "y": 4780,
+   "w": 1280,
+   "h": 800,
+   "page": "seed",
+   "title": "Language · Backlog 1280 Mate dark (today's Backlog)"
+  },
+  "C-Backlog.dc.html": {
+   "x": 4840,
+   "y": 3860,
+   "w": 393,
+   "h": 852,
+   "page": "seed",
+   "title": "Companion · Backlog on the iPhone"
+  },
+  "C-iPad.dc.html": {
+   "x": 4840,
+   "y": 4840,
+   "w": 1194,
+   "h": 834,
+   "page": "seed",
+   "title": "Companion · iPad layout"
+  },
+  "r1-A.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 3520,
+   "h": 2440,
+   "page": "r1",
+   "title": "A · Board as a view of Backlog (status columns)"
+  },
+  "r1-B.dc.html": {
+   "x": 3600,
+   "y": 0,
+   "w": 3520,
+   "h": 2440,
+   "page": "r1",
+   "title": "B · Board as its own screen (stages of the join)"
+  },
+  "r1-C.dc.html": {
+   "x": 7200,
+   "y": 0,
+   "w": 3520,
+   "h": 2440,
+   "page": "r1",
+   "title": "C · Backlog becomes the flow (no columns, timeline)"
+  },
+  "r2-A.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 3520,
+   "h": 2440,
+   "page": "r2",
+   "title": "A · Backlog is the board, agents pull"
+  },
+  "r2-B.dc.html": {
+   "x": 3600,
+   "y": 0,
+   "w": 3520,
+   "h": 2440,
+   "page": "r2",
+   "title": "B · The team: a lane per agent"
+  },
+  "r2-C.dc.html": {
+   "x": 7200,
+   "y": 0,
+   "w": 3520,
+   "h": 2440,
+   "page": "r2",
+   "title": "C · Needs you first, pipeline at the side"
+  },
+  "r2-Agent.dc.html": {
+   "x": 10800,
+   "y": 0,
+   "w": 3520,
+   "h": 2200,
+   "page": "r2",
+   "title": "Agent profile"
+  },
+  "r3-A.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 3520,
+   "h": 2480,
+   "page": "r3",
+   "title": "A · Board only (cards, flow, one Needs you)"
+  },
+  "r3-B.dc.html": {
+   "x": 3600,
+   "y": 0,
+   "w": 3520,
+   "h": 2480,
+   "page": "r3",
+   "title": "B · Board and its agents (bench, recipes)"
+  },
+  "r3-C.dc.html": {
+   "x": 7200,
+   "y": 0,
+   "w": 3520,
+   "h": 2480,
+   "page": "r3",
+   "title": "C · The Board is where work lives (sessions inside cards)"
+  },
+  "r4-A1.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 5600,
+   "h": 2440,
+   "page": "r4",
+   "title": "A · Board first · flows a–d"
+  },
+  "r4-A2.dc.html": {
+   "x": 0,
+   "y": 2560,
+   "w": 6200,
+   "h": 2440,
+   "page": "r4",
+   "title": "A · Board first · flows e–g"
+  },
+  "r4-B1.dc.html": {
+   "x": 6280,
+   "y": 0,
+   "w": 5600,
+   "h": 2440,
+   "page": "r4",
+   "title": "B · Conversation first · flows a–d"
+  },
+  "r4-B2.dc.html": {
+   "x": 6280,
+   "y": 2560,
+   "w": 6200,
+   "h": 2440,
+   "page": "r4",
+   "title": "B · Conversation first · flows e–g"
+  },
+  "r4-C1.dc.html": {
+   "x": 12560,
+   "y": 0,
+   "w": 5600,
+   "h": 2440,
+   "page": "r4",
+   "title": "C · Process first · flows a–d"
+  },
+  "r4-C2.dc.html": {
+   "x": 12560,
+   "y": 2560,
+   "w": 7600,
+   "h": 2440,
+   "page": "r4",
+   "title": "C · Process first · flows e–g"
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "SF-1-Main-Screen.dc.html",
+  "SF-5-Components.dc.html",
+  "Backlog-1280.dc.html",
+  "Backlog-1280-Mate.dc.html",
+  "C-Backlog.dc.html",
+  "C-iPad.dc.html",
+  "r1-A.dc.html",
+  "r1-B.dc.html",
+  "r1-C.dc.html",
+  "r2-A.dc.html",
+  "r2-B.dc.html",
+  "r2-C.dc.html",
+  "r2-Agent.dc.html",
+  "r3-A.dc.html",
+  "r3-B.dc.html",
+  "r3-C.dc.html",
+  "r4-A1.dc.html",
+  "r4-A2.dc.html",
+  "r4-B1.dc.html",
+  "r4-B2.dc.html",
+  "r4-C1.dc.html",
+  "r4-C2.dc.html"
+ ],
+ "notes": {
+  "r1title": {
+   "x": 0,
+   "y": -340,
+   "text": "Round 1 · Clubmate · Board — three directions",
+   "kind": "title1",
+   "maxW": 10720,
+   "page": "r1"
+  },
+  "r2title": {
+   "x": 0,
+   "y": -340,
+   "text": "Round 2 · Clubmate · Board as the main way to work",
+   "kind": "title1",
+   "maxW": 14320,
+   "page": "r2"
+  },
+  "r3title": {
+   "x": 0,
+   "y": -340,
+   "text": "Round 3 · Clubmate · Board as a plugin of its own",
+   "kind": "title1",
+   "maxW": 10720,
+   "page": "r3"
+  },
+  "r4title": {
+   "x": 0,
+   "y": -340,
+   "text": "Round 4 · the Factory · three UX approaches",
+   "kind": "title1",
+   "maxW": 20160,
+   "page": "r4"
+  }
+ },
+ "designSystems": []
+}

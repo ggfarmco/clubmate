@@ -1,0 +1,15 @@
+{
+ "title": "B · Board as its own screen: stages of the join (designer's pick)",
+ "fit": 1400,
+ "intro": [
+  "A new screen with a dock slot (⌘5) and five stage columns: Todo, In work, Land gate, Land queue, On main today; cards only where a task changes; the sidebar has the Agents Needs you block, slot use and Today; a task opens as a timeline; the iPad pages through three stages."
+ ],
+ "boards": [
+  {
+   "file": "r1-B.dc.html",
+   "w": 3520,
+   "title": "B · Board as its own screen: stages of the join (designer's pick)",
+   "caption": "A new screen with a dock slot (⌘5) and five stage columns: Todo, In work, Land gate, Land queue, On main today; cards only where a task changes; the sidebar has the Agents Needs you block, slot use and Today; a task opens as a timeline; the iPad pages through three stages."
+  }
+ ]
+}

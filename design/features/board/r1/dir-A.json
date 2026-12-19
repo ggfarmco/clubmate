@@ -1,0 +1,15 @@
+{
+ "title": "A · Board as a view of Backlog (status columns)",
+ "fit": 1400,
+ "intro": [
+  "A List | Board switch (⌘J) inside Backlog with today's status columns; flat two-line rows with owner and one state line; the detail is today's Backlog form plus a read-only Work section; the phone keeps the list."
+ ],
+ "boards": [
+  {
+   "file": "r1-A.dc.html",
+   "w": 3520,
+   "title": "A · Board as a view of Backlog (status columns)",
+   "caption": "A List | Board switch (⌘J) inside Backlog with today's status columns; flat two-line rows with owner and one state line; the detail is today's Backlog form plus a read-only Work section; the phone keeps the list."
+  }
+ ]
+}

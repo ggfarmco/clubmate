@@ -1,0 +1,21 @@
+{
+ "title": "C · Needs you first, pipeline at the side",
+ "fit": 1400,
+ "intro": [
+  "Agents (⌘1) becomes the inbox: Needs you fills the main pane, the board shrinks to a narrow list of tasks by stage at the side; after a time away one line says how long you were gone and what the rule did; every settled decision is a log row you can read, keep or undo."
+ ],
+ "boards": [
+  {
+   "file": "r2-C.dc.html",
+   "w": 3520,
+   "title": "C · Needs you first, pipeline at the side",
+   "caption": "Agents (⌘1) becomes the inbox: Needs you fills the main pane, the board shrinks to a narrow list of tasks by stage at the side; after a time away one line says how long you were gone and what the rule did; every settled decision is a log row you can read, keep or undo."
+  },
+  {
+   "file": "r2-Agent.dc.html",
+   "w": 3520,
+   "title": "Agent profile (goes with any direction)",
+   "caption": "Profiles live in the Agents group of the sidebar: name, agent and model, role and a one-line character; memory notes with dates and where each came from; what it takes (tags, sizes) and what it did today; now: its task or free. Editing: a memory note changes in place (Save ⏎, Forget ⌘⌫), the role is a menu. No picture, avatar or colour of its own."
+  }
+ ]
+}

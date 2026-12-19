@@ -1,0 +1,15 @@
+{
+ "title": "C · Backlog becomes the flow (no columns, timeline)",
+ "fit": 1400,
+ "intro": [
+  "No columns: Backlog's sidebar groups tasks by stage instead of status, the main pane is the picked task's timeline; Needs you is amber on the row and one card in the timeline; the iPhone shows only Needs you and Running."
+ ],
+ "boards": [
+  {
+   "file": "r1-C.dc.html",
+   "w": 3520,
+   "title": "C · Backlog becomes the flow (no columns, timeline)",
+   "caption": "No columns: Backlog's sidebar groups tasks by stage instead of status, the main pane is the picked task's timeline; Needs you is amber on the row and one card in the timeline; the iPhone shows only Needs you and Running."
+  }
+ ]
+}
