@@ -1528,6 +1528,22 @@
         }
       },
       {
+        "id": "agents.test-slot",
+        "title": "Hold a test slot for a land test run",
+        "hidden": true,
+        "scope": "app",
+        "timeout": 1500,
+        "description": "Only the git plugin, for git.test: holds a test resource slot for one run of .clubmate/land-test.sh. With no request it waits in the line of the test kind (no limit but the call's own) and returns {request} once granted; with request and pid it ties the slot to that process, so a dead or reused pid frees it, also across a restart; with request and release true it frees the slot (a request it does not know is ignored). Slots off: granted at once. Docs: docs/agents.md § Resource slots.",
+        "args": {
+          "properties": {
+            "request": {"type": "string", "description": "The request a first call returned; empty on the first call."},
+            "label": {"type": "string", "description": "What holds the slot (shown in the line), on the first call."},
+            "pid": {"type": "integer", "description": "The process that runs under the slot."},
+            "release": {"type": "boolean", "description": "Free the slot."}
+          }
+        }
+      },
+      {
         "id": "agents.slot-config",
         "title": "Resource slot settings",
         "hidden": true,

@@ -21,7 +21,7 @@ const (
 	ProtocolVersion = 1
 	ManifestFile    = "plugin.json"
 
-	maxCommandTimeout = 600
+	maxCommandTimeout = 1800
 )
 
 var (

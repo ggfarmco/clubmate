@@ -102,6 +102,7 @@ type landPlan struct {
 	head   string
 	old    string
 	tree   string
+	src    string
 	note   string
 	keep   bool
 	caller string
@@ -134,13 +135,16 @@ func (p *landPlan) lockKey() string {
 func lockedPlan(ctx context.Context, a *app, c call) (*landPlan, func(), error) {
 	p, err := planLand(ctx, a, c)
 	for err == nil {
+		if err = a.checkLandReceipt(ctx, c, p); err != nil {
+			break
+		}
 		if err = a.checkLandTree(ctx, p); err != nil {
 			break
 		}
-		key := p.lockKey()
+		key, src := p.lockKey(), p.src
 		lock := a.lands.of(key)
 		lock.Lock()
-		if p, err = planLand(ctx, a, c); err == nil && p.lockKey() == key {
+		if p, err = planLand(ctx, a, c); err == nil && p.lockKey() == key && p.src == src {
 			if err = a.checkLandTree(ctx, p); err == nil {
 				return p, lock.Unlock, nil
 			}
@@ -209,31 +213,9 @@ func planLand(ctx context.Context, a *app, c call) (*landPlan, error) {
 	if err != nil {
 		return nil, err
 	}
-	p := &landPlan{folder: f, own: own, into: args.Into, caller: c.caller}
-	if p.into == "" {
-		if p.into, p.note, err = a.defaultInto(ctx, c.h, f, own, mode); err != nil {
-			return nil, err
-		}
-	}
-	if err := exactInto(ctx, own.Path, p.into); err != nil {
-		return nil, err
-	}
-	i := -1
-	for j, t := range f.Trees {
-		if t.Branch == p.into && !t.Bare {
-			i = j
-			break
-		}
-	}
-	if i < 0 {
-		return nil, fmt.Errorf("%w: %s", errNoLandTarget, p.into)
-	}
-	p.target = f.Trees[i]
-	if p.old, err = revParse(ctx, p.target.Path, headsPrefix+p.into); err != nil {
-		return nil, err
-	}
-	oldTree, err := revParse(ctx, p.target.Path, p.old+"^{tree}")
-	if err != nil {
+	p := &landPlan{folder: f, own: own, caller: c.caller}
+	var oldTree string
+	if p.into, p.note, p.target, p.old, oldTree, err = a.landTarget(ctx, c, f, own, mode); err != nil {
 		return nil, err
 	}
 	if mode == landModeIndex {
@@ -246,6 +228,7 @@ func planLand(ctx context.Context, a *app, c call) (*landPlan, error) {
 		if p.tree == oldTree {
 			return nil, errLandNothing
 		}
+		p.src = p.tree
 		return p, nil
 	}
 	switch {
@@ -260,6 +243,9 @@ func planLand(ctx context.Context, a *app, c call) (*landPlan, error) {
 	if p.head, err = revParse(ctx, own.Path, headsPrefix+p.source); err != nil {
 		return nil, err
 	}
+	if p.src, err = revParse(ctx, own.Path, p.head+"^{tree}"); err != nil {
+		return nil, err
+	}
 	if p.tree, err = mergeTree(ctx, p.target.Path, p.old, p.head, p.into); err != nil {
 		return nil, err
 	}
@@ -267,6 +253,29 @@ func planLand(ctx context.Context, a *app, c call) (*landPlan, error) {
 		p.tree = ""
 	}
 	return p, nil
+}
+
+func (a *app) landTarget(ctx context.Context, c call, f *folder, own gitrepo.Worktree, mode string) (into, note string, target gitrepo.Worktree, old, oldTree string, err error) {
+	into = c.args.Into
+	if into == "" {
+		if into, note, err = a.defaultInto(ctx, c.h, f, own, mode); err != nil {
+			return
+		}
+	}
+	if err = exactInto(ctx, own.Path, into); err != nil {
+		return
+	}
+	i := slices.IndexFunc(f.Trees, func(t gitrepo.Worktree) bool { return t.Branch == into && !t.Bare })
+	if i < 0 {
+		err = fmt.Errorf("%w: %s", errNoLandTarget, into)
+		return
+	}
+	target = f.Trees[i]
+	if old, err = revParse(ctx, target.Path, headsPrefix+into); err != nil {
+		return
+	}
+	oldTree, err = revParse(ctx, target.Path, old+"^{tree}")
+	return
 }
 
 func (a *app) defaultInto(ctx context.Context, h *pluginsdk.Host, f *folder, own gitrepo.Worktree, mode string) (string, string, error) {

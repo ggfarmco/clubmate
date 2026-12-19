@@ -1,0 +1,75 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"sync"
+
+	"clubmate/pkg/id"
+	"clubmate/pkg/pluginsdk"
+)
+
+const testSlotKind = "tl"
+
+var errTestSlotUnknown = errors.New("no such test slot request")
+
+type testSlotArgs struct {
+	Request string `json:"request"`
+	Label   string `json:"label"`
+	PID     int    `json:"pid"`
+	Release bool   `json:"release"`
+}
+
+type testSlotReply struct {
+	Request string `json:"request"`
+}
+
+type testSlotHold struct {
+	started func(int)
+	release func()
+}
+
+type testSlots struct {
+	mu   sync.Mutex
+	held map[string]testSlotHold
+}
+
+func (a *app) testSlotCommand(ctx context.Context, cmd pluginsdk.CommandRun, args testSlotArgs) (any, error) {
+	if cmd.Via != gitPlugin {
+		return nil, errGitOnly
+	}
+	t := &a.testSlots
+	switch {
+	case args.Request == "":
+		started, release, err := a.acquireStepSlot(ctx, kindTest, args.Label, func(string) {})
+		if err != nil {
+			return nil, err
+		}
+		request := id.New(testSlotKind)
+		t.mu.Lock()
+		if t.held == nil {
+			t.held = map[string]testSlotHold{}
+		}
+		t.held[request] = testSlotHold{started: started, release: release}
+		t.mu.Unlock()
+		return testSlotReply{Request: request}, nil
+	case args.Release:
+		t.mu.Lock()
+		hold, ok := t.held[args.Request]
+		delete(t.held, args.Request)
+		t.mu.Unlock()
+		if ok {
+			hold.release()
+		}
+		return nil, nil
+	default:
+		t.mu.Lock()
+		hold, ok := t.held[args.Request]
+		t.mu.Unlock()
+		if !ok {
+			return nil, errTestSlotUnknown
+		}
+		hold.started(args.PID)
+		return nil, nil
+	}
+}

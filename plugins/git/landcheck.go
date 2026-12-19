@@ -99,8 +99,11 @@ func shortRev(rev string) string {
 }
 
 func (p *landPlan) checkScript(ctx context.Context) ([]byte, error) {
-	dir := p.target.Path
-	entry, err := run(ctx, dir, "ls-tree", p.old, "--", landCheckScript)
+	return repoScript(ctx, p.target.Path, p.old, landCheckScript)
+}
+
+func repoScript(ctx context.Context, dir, rev, name string) ([]byte, error) {
+	entry, err := run(ctx, dir, "ls-tree", rev, "--", name)
 	if err != nil {
 		return nil, err
 	}
@@ -108,30 +111,41 @@ func (p *landPlan) checkScript(ctx context.Context) ([]byte, error) {
 	if mode != "100644" && mode != "100755" {
 		return nil, nil
 	}
-	data, err := run(ctx, dir, "cat-file", "blob", p.old+":"+landCheckScript)
+	data, err := run(ctx, dir, "cat-file", "blob", rev+":"+name)
 	if err != nil {
 		return nil, err
 	}
 	if len(data) > reviewBytes {
-		return nil, fmt.Errorf("%s holds more than %d KiB", landCheckScript, reviewBytes>>10)
+		return nil, fmt.Errorf("%s holds more than %d KiB", name, reviewBytes>>10)
 	}
 	return data, nil
 }
 
+func exportTree(ctx context.Context, dir, tree string) (string, func(), error) {
+	root, err := os.MkdirTemp("", "clubmate-land-tree-*")
+	if err != nil {
+		return "", nil, err
+	}
+	cleanup := func() { os.RemoveAll(root) }
+	src := filepath.Join(root, "tree")
+	env := []string{"GIT_INDEX_FILE=" + filepath.Join(root, "index")}
+	if out, err := gitrepo.RunEnv(ctx, dir, env, "read-tree", tree); err != nil {
+		cleanup()
+		return "", nil, gitError(out, err)
+	}
+	if out, err := gitrepo.RunEnv(ctx, dir, env, "checkout-index", "-a", "--prefix="+src+string(filepath.Separator)); err != nil {
+		cleanup()
+		return "", nil, gitError(out, err)
+	}
+	return src, cleanup, nil
+}
+
 func (p *landPlan) runCheck(ctx context.Context, script []byte) (string, bool, error) {
-	root, err := os.MkdirTemp("", "clubmate-land-check-*")
+	src, cleanup, err := exportTree(ctx, p.target.Path, p.tree)
 	if err != nil {
 		return "", false, err
 	}
-	defer os.RemoveAll(root)
-	src := filepath.Join(root, "tree")
-	env := []string{"GIT_INDEX_FILE=" + filepath.Join(root, "index")}
-	if out, err := gitrepo.RunEnv(ctx, p.target.Path, env, "read-tree", p.tree); err != nil {
-		return "", false, gitError(out, err)
-	}
-	if out, err := gitrepo.RunEnv(ctx, p.target.Path, env, "checkout-index", "-a", "--prefix="+src+string(filepath.Separator)); err != nil {
-		return "", false, gitError(out, err)
-	}
+	defer cleanup()
 	ctx, cancel := context.WithTimeout(ctx, landCheckTimeout)
 	defer cancel()
 	var out headBuffer
