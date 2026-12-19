@@ -100,3 +100,12 @@ func TestAskStartsNoClaudeInTestMode(t *testing.T) {
 		assert.FileExists(t, ran, name)
 	}
 }
+
+func TestCommandRunsInItsOwnProcessGroupWithAWaitDelay(t *testing.T) {
+	cmd := Command(t.Context(), "claude", Haiku, "system")
+
+	require.NotNil(t, cmd.SysProcAttr)
+	assert.True(t, cmd.SysProcAttr.Setpgid)
+	assert.Positive(t, cmd.WaitDelay)
+	assert.NotNil(t, cmd.Cancel)
+}

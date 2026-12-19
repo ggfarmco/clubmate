@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -217,4 +218,28 @@ func TestCallMakesTheModeTextOnlyUntilItEndsAndLeavesTheUsersTextOnly(t *testing
 	_, err = f.v.setMicBusy(micArgs{Busy: false}, false)
 	require.NoError(t, err)
 	assert.True(t, f.v.conversation().Quiet)
+}
+
+func TestCleanersAreStartedOutsideTheConversationLock(t *testing.T) {
+	f := newConv(t, nil)
+	var made, locked atomic.Int32
+	probe := func() cleaner {
+		made.Add(1)
+		if f.v.conv.mu.TryLock() {
+			f.v.conv.mu.Unlock()
+		} else {
+			locked.Add(1)
+		}
+		return &fakeCleaner{text: "."}
+	}
+	f.v.summarizer, f.v.progressor, f.v.acker = probe, probe, probe
+	f.on(t)
+	require.EqualValues(t, 3, made.Load())
+
+	f.sendPhrase(t, "Посмотри логи")
+	require.NotNil(t, f.v.takeProgressor())
+	f.turn(t, 1, statusDone)
+
+	testutil.Eventually(t, func() bool { return made.Load() == 6 }, 5*time.Second)
+	assert.Zero(t, locked.Load())
 }
