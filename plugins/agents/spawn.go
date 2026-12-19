@@ -290,13 +290,13 @@ func (a *app) createSession(rec record, ready *setup) *session {
 	a.kick(rec.Workspace)
 	go a.attachInBackground(s)
 	if !rec.isAside() {
-		go a.publishStarted(rec)
+		go a.publishStarted(rec, ready)
 	}
 	return s
 }
 
-func (a *app) publishStarted(rec record) {
-	if a.host == nil {
+func (a *app) publishStarted(rec record, ready *setup) {
+	if a.host == nil || ready.wait() != nil {
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
