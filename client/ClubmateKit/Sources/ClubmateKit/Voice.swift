@@ -53,7 +53,7 @@ public final class VoiceController {
     @ObservationIgnored private let source: VoiceAudioSource
     @ObservationIgnored private let pointer: @MainActor () -> VoicePointer
     @ObservationIgnored private let focusedComposer: @MainActor () -> String?
-    @ObservationIgnored private let insert: @MainActor (String, String) -> Void
+    @ObservationIgnored private let insert: @MainActor (String, String, Bool) -> Void
     @ObservationIgnored private var inserted = false
     @ObservationIgnored private let uptime: @MainActor () -> TimeInterval
     @ObservationIgnored private var confirmShownAt: TimeInterval = 0
@@ -102,7 +102,7 @@ public final class VoiceController {
         appActive: @escaping @MainActor () -> Bool = { true },
         uptime: @escaping @MainActor () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
         focusedComposer: @escaping @MainActor () -> String? = { nil },
-        insert: @escaping @MainActor (String, String) -> Void = { _, _ in },
+        insert: @escaping @MainActor (String, String, Bool) -> Void = { _, _, _ in },
         pointer: @escaping @MainActor () -> VoicePointer
     ) {
         self.run = run
@@ -203,7 +203,7 @@ public final class VoiceController {
     }
 
     public var closeCancels: Bool {
-        active || acceptsCancelKey
+        active || acceptsCancelKey || (state?.phase == .thinking && state?.sendsDictation == true)
     }
 
     public func sendRemaining(at now: Date) -> Double {
@@ -213,7 +213,7 @@ public final class VoiceController {
 
     public var sendHint: String? {
         guard active else { return nil }
-        if dictating { return holding ? "Release to insert" : "⌥Space to insert" }
+        if dictating, state?.send != true { return holding ? "Release to insert" : "⌥Space to insert" }
         return holding ? "Release to send" : "⌥Space to send"
     }
 
@@ -224,7 +224,7 @@ public final class VoiceController {
         case .sending: "Sending"
         case .thinking: dictating ? "Cleaning up" : "Thinking"
         case .confirm: "Confirm"
-        case .done: dictating ? "Inserted" : "Done"
+        case .done: dictating ? (state?.send == true ? "Sent" : "Inserted") : "Done"
         case .error: "Didn't work"
         case .cancelled: "Cancelled"
         case .other: "Working"
@@ -498,7 +498,7 @@ public final class VoiceController {
         if inConversation, let heard = next.heard, !heard.isEmpty { phrase = heard }
         if next.phase == .done, !inserted, let target, let text = next.text, !text.isEmpty {
             inserted = true
-            insert(target, text)
+            insert(target, text, next.sendsDictation)
             visible = false
         }
         if active, !next.phase.capturing, !(inConversation && next.phase == .sending) {

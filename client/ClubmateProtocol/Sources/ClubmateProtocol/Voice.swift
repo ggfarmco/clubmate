@@ -94,9 +94,11 @@ public struct VoiceState: Decodable, Sendable, Equatable {
     public let error: String?
     public let confirm: Confirm?
     public let session: String?
+    public let send: Bool?
     public let rev: Int
 
     public var dictation: Bool { mode == Dictation.mode }
+    public var sendsDictation: Bool { dictation && send == true }
 
     public var sendDate: Date? {
         guard let sendAt else { return nil }

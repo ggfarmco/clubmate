@@ -73,6 +73,7 @@ type settings struct {
 	Sounds         *bool  `json:"sounds,omitempty"`
 	SpeakerBarge   *bool  `json:"speakerBarge,omitempty"`
 	SendAfter      string `json:"sendAfter,omitempty"`
+	DictationSend  *bool  `json:"dictationSend,omitempty"`
 }
 
 type settingsResult struct {
@@ -94,6 +95,7 @@ type settingsArgs struct {
 	Sounds        *bool   `json:"sounds"`
 	SpeakerBarge  *bool   `json:"speakerBarge"`
 	SendAfter     *string `json:"sendAfter"`
+	DictationSend *bool   `json:"dictationSend"`
 }
 
 type appliedSettings struct {
@@ -226,6 +228,9 @@ func (v *voice) setSettings(ctx context.Context, args settingsArgs, agent bool) 
 	if args.SendAfter != nil {
 		s.SendAfter = *args.SendAfter
 	}
+	if args.DictationSend != nil {
+		s.DictationSend = args.DictationSend
+	}
 	if err := v.h.StorageSet(ctx, settingsKey, s); err != nil {
 		return settingsResult{}, err
 	}
@@ -259,6 +264,7 @@ func (v *voice) renderSettings(ctx context.Context, s settings, key string) erro
 		sdui.SettingRow("Voice input", "Hold ⌥Space or click the mic in the status bar to talk. Off stops the recognizer and frees its memory.", sdui.WithAction(sdui.Toggle("enabled", s.Enabled), "enabled")),
 		sdui.SettingRow("Model", "", sdui.WithAction(sdui.Select("model", options, s.Model), "model")),
 		sdui.SettingRow("Microphone", "For dictation and the voice mode. The microphone of Bluetooth headphones lowers their sound quality while it is open. A microphone that is not connected is replaced by the system default.", sdui.WithAction(sdui.Select("microphone", microphoneOptions(v.loadMicrophones(ctx), s), s.Microphone), "microphone")),
+		sdui.SettingRow("Send dictation at once", "A dictation into a message field sends the message when you stop talking. Off: the text goes into the field and you send it yourself.", sdui.WithAction(sdui.Toggle("dictationSend", *s.DictationSend), "dictationSend")),
 		sdui.SettingRow("End of phrase", "Automatic: the agent answers after a pause when the phrase sounds finished. ⌥Space only: the phrase goes only when you press ⌥Space.", sdui.WithAction(sdui.Select("endOfPhrase", []sdui.Option{{Value: endOfPhraseAuto, Label: "Automatic"}, {Value: endOfPhraseKey, Label: "⌥Space only"}}, s.EndOfPhrase), "endOfPhrase")),
 		sdui.SettingRow("Send after", "How long a finished phrase waits before it goes to the agent. Speak in this time to go on with the phrase; Esc drops it, ⌥Space sends it at once.", sdui.WithAction(sdui.Select("sendAfter", []sdui.Option{{Value: "0.5", Label: "0.5 s"}, {Value: "1", Label: "1 s"}, {Value: "1.5", Label: "1.5 s"}}, s.SendAfter), "sendAfter")),
 		sdui.SettingRow("Keep turn recordings", "Keeps the audio of each voice-mode turn next to the turn log, to tune the end of phrase. Nothing leaves this Mac.", sdui.WithAction(sdui.Toggle("keepTurnAudio", s.KeepTurnAudio), "keepTurnAudio")),
@@ -424,6 +430,12 @@ func (v *voice) uiEvent(ctx context.Context, _ *pluginsdk.Host, ev pluginsdk.UIE
 			return nil, fmt.Errorf("sendAfter: %w", err)
 		}
 		args.SendAfter = &after
+	case ev.Slot == settingsSlot && ev.Action == "dictationSend":
+		var on bool
+		if err := json.Unmarshal(ev.Value, &on); err != nil {
+			return nil, fmt.Errorf("dictationSend: %w", err)
+		}
+		args.DictationSend = &on
 	case ev.Slot == settingsSlot && ev.Action == "scribeKey":
 		var key string
 		if err := json.Unmarshal(ev.Value, &key); err != nil {
@@ -455,6 +467,9 @@ func (s settings) withDefaults() settings {
 	if s.SpeakerBarge == nil {
 		s.SpeakerBarge = new(true)
 	}
+	if s.DictationSend == nil {
+		s.DictationSend = new(true)
+	}
 	if _, ok := sendAfters[s.SendAfter]; !ok {
 		s.SendAfter = defaultSendAfter
 	}
@@ -473,6 +488,15 @@ func deref(p *string) string {
 		return ""
 	}
 	return *p
+}
+
+func (v *voice) dictationSends(ctx context.Context) bool {
+	var s settings
+	if _, err := v.h.StorageGet(ctx, settingsKey, &s); err != nil {
+		logError("load settings", err)
+		return false
+	}
+	return *s.withDefaults().DictationSend
 }
 
 func (v *voice) loadSettings(ctx context.Context) (settings, string, error) {

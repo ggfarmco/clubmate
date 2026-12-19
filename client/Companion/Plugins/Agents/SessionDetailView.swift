@@ -2094,7 +2094,7 @@ struct ComposerView: View {
             .onAppear {
                 if session == nil { focused = true }
             }
-            .onChange(of: voice.dictated, initial: true) { insertDictation() }
+            .onChange(of: voice.dictated, initial: true) { old, new in insertDictation(shown: old == new) }
             .padding(.horizontal, 12)
             .padding(.bottom, 8)
             .frame(maxWidth: 820)
@@ -2118,11 +2118,13 @@ struct ComposerView: View {
         .accessibilityLabel(ask?.send ?? session?.sendLabel ?? "Send")
     }
 
-    private func insertDictation() {
-        guard let text = voice.take(dictation) else { return }
-        let inserted = Dictation.insert(text, into: draft, at: caret.offset)
+    private func insertDictation(shown: Bool) {
+        guard let dictated = voice.take(dictation) else { return }
+        let inserted = Dictation.insert(dictated.text, into: draft, at: caret.offset)
         caret.requested = inserted.caret
         draft = inserted.text
+        guard dictated.send, !shown, enabled, canSend, !sending, importing == 0, attachedBytes <= ComposerAttachment.maxBytes else { return }
+        submit()
     }
 
     private func submit() {

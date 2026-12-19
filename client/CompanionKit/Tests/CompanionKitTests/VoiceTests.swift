@@ -10,7 +10,7 @@ final class VoiceTests: XCTestCase {
         let mac = VoiceMac()
         mac.states = [
             #"{"utterance":"vu_1","mode":"dictation","phase":"listening","rev":1}"#,
-            #"{"utterance":"vu_1","mode":"dictation","phase":"done","heard":"ну сделай мерж","text":"Сделай merge.","rev":3}"#,
+            #"{"utterance":"vu_1","mode":"dictation","phase":"done","heard":"ну сделай мерж","text":"Сделай merge.","send":true,"rev":3}"#,
         ]
         let voice = mac.session()
         voice.press(at: 0, into: "agt_x")
@@ -23,7 +23,9 @@ final class VoiceTests: XCTestCase {
         try await waitUntil { mac.ids.filter { $0 == "voice.state" }.count >= 3 }
 
         XCTAssertNil(voice.take("agt_other"))
-        XCTAssertEqual(voice.take("agt_x"), "Сделай merge.")
+        let dictated = try XCTUnwrap(voice.take("agt_x"))
+        XCTAssertEqual(dictated.text, "Сделай merge.")
+        XCTAssertTrue(dictated.send)
         XCTAssertNil(voice.take("agt_x"))
         XCTAssertFalse(voice.visible)
     }

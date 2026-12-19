@@ -35,6 +35,9 @@ public struct VoiceDictation: Equatable, Sendable {
     public let utterance: String
     public let composer: String
     public let text: String
+    public let send: Bool
+    let computer: String
+    let workspace: String
 }
 
 public enum VoicePermission: Sendable {
@@ -156,7 +159,7 @@ public final class VoiceSession {
         case .sending: "Sending"
         case .thinking: dictating ? "Cleaning up" : "Thinking"
         case .confirm: "Confirm"
-        case .done: dictating ? "Inserted" : "Done"
+        case .done: dictating ? (state?.send == true ? "Sent" : "Inserted") : "Done"
         case .error: "Didn't work"
         case .cancelled: "Cancelled"
         case .other: "Working"
@@ -164,7 +167,7 @@ public final class VoiceSession {
     }
 
     public var hint: String {
-        if dictating { return holding ? "Release to insert" : "Tap the mic to insert" }
+        if dictating, state?.send != true { return holding ? "Release to insert" : "Tap the mic to insert" }
         return holding ? "Release to send" : "Tap the mic to send"
     }
 
@@ -271,10 +274,12 @@ public final class VoiceSession {
         }
     }
 
-    public func take(_ composer: String) -> String? {
+    public func take(_ composer: String) -> VoiceDictation? {
         guard let dictated, dictated.composer == composer else { return nil }
         self.dictated = nil
-        return dictated.text
+        let here = current()
+        let send = dictated.send && here?.computer == dictated.computer && here?.workspace == dictated.workspace
+        return VoiceDictation(utterance: dictated.utterance, composer: composer, text: dictated.text, send: send, computer: dictated.computer, workspace: dictated.workspace)
     }
 
     public func dismiss() {
@@ -283,7 +288,7 @@ public final class VoiceSession {
     }
 
     public func close() {
-        if active || phase == .sending {
+        if active || phase == .sending || (phase == .thinking && state?.sendsDictation == true) {
             cancel()
         } else if phase == .confirm {
             confirm(false)
@@ -440,7 +445,7 @@ public final class VoiceSession {
         let finishing = state?.phase != .done
         state = next
         if next.phase == .done, finishing, let composer, let text = next.text, !text.isEmpty {
-            dictated = VoiceDictation(utterance: next.utterance, composer: composer, text: text)
+            dictated = VoiceDictation(utterance: next.utterance, composer: composer, text: text, send: next.sendsDictation, computer: target.computer, workspace: target.workspace)
             visible = false
         }
         if active, !next.phase.capturing {

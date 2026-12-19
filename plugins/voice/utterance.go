@@ -77,6 +77,7 @@ type State struct {
 	Error     string   `json:"error,omitempty"`
 	Confirm   *Confirm `json:"confirm,omitempty"`
 	Session   string   `json:"session,omitempty"`
+	Send      bool     `json:"send,omitempty"`
 	Rev       int      `json:"rev"`
 }
 
@@ -184,6 +185,7 @@ func (v *voice) start(ctx context.Context, workspace string, args startArgs) (st
 	}
 	if mode == modeDictation {
 		u.clean = v.cleaner(v.loadDictionary(ctx))
+		u.state.Send = v.dictationSends(ctx)
 	}
 	v.mu.Lock()
 	v.prune()

@@ -40,8 +40,27 @@ final class VoiceTests: XCTestCase {
         voice.busEvent(BusEvent(seq: 1, topic: VoiceController.changedTopic, payload: .object(["utterance": .string("vu_1"), "rev": .number(4)])))
         try await waitUntil { core.calls.filter { $0.id == "voice.state" }.count >= 3 }
 
-        XCTAssertEqual(core.inserted.map { "\($0.0) \($0.1)" }, ["agt_x/composer Сделай merge."])
+        XCTAssertEqual(core.inserted.map { "\($0.0) \($0.1) \($0.2)" }, ["agt_x/composer Сделай merge. false"])
         XCTAssertFalse(voice.visible)
+    }
+
+    func testDictationThatTheMacSendsAsksTheComposerToSend() async throws {
+        let core = FakeVoiceCore()
+        core.composer = "agt_x/composer"
+        core.states = [
+            #"{"utterance":"vu_1","mode":"dictation","phase":"listening","send":true,"rev":1}"#,
+            #"{"utterance":"vu_1","mode":"dictation","phase":"done","text":"Сделай merge.","send":true,"rev":3}"#,
+        ]
+        let voice = core.controller()
+
+        voice.press(at: 0)
+        try await waitUntil { voice.state?.phase == .listening }
+        XCTAssertEqual(voice.sendHint, "Release to send")
+        voice.release(at: 1)
+        try await waitUntil { voice.phase == .done }
+
+        XCTAssertEqual(core.inserted.map { "\($0.0) \($0.1) \($0.2)" }, ["agt_x/composer Сделай merge. true"])
+        XCTAssertEqual(voice.status, "Sent")
     }
 
     func testReleaseBeforeStartStillEnds() async throws {
@@ -815,7 +834,7 @@ private final class FakeVoiceCore {
     var holdStart = false
     var now: TimeInterval = 0
     var composer: String?
-    var inserted: [(String, String)] = []
+    var inserted: [(String, String, Bool)] = []
     private var startGate: CheckedContinuation<Void, Never>?
 
     func controller() -> VoiceController {
@@ -829,7 +848,7 @@ private final class FakeVoiceCore {
             soundsOn: { [unowned self] in self.soundsOn },
             uptime: { [unowned self] in self.now },
             focusedComposer: { [unowned self] in self.composer },
-            insert: { [unowned self] in self.inserted.append(($0, $1)) },
+            insert: { [unowned self] in self.inserted.append(($0, $1, $2)) },
             pointer: { VoicePointer(section: "agents", selection: .init(session: "agt_x")) }
         )
     }

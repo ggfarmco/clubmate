@@ -47,6 +47,11 @@ private struct DraftText: Equatable {
     let text: String
 }
 
+private struct SubmitRequest: Equatable {
+    let id: String?
+    let count: Int
+}
+
 struct ComposerNodeView: View {
     let node: SDUINode
 
@@ -91,6 +96,10 @@ struct ComposerNodeView: View {
             selection = TextSelection(insertionPoint: model.text.endIndex)
         }
         .onChange(of: focused, initial: true) { _, focused in drafts.focus(node.id ?? "", focused) }
+        .onChange(of: SubmitRequest(id: node.id, count: model.submitRequest)) { old, new in
+            guard old.id == new.id, new.count > old.count, !disabled, case .send(let text) = model.handle(.send) else { return }
+            send(text)
+        }
         .onChange(of: DraftText(id: node.id, text: model.text)) { old, new in
             guard old.id == new.id, node.attachKinds().contains("file") else { return }
             let model = model

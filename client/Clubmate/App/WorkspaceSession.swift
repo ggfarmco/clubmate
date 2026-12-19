@@ -58,7 +58,7 @@ final class WorkspaceSession {
         soundsOn: { [weak self] in self?.voiceSounds() ?? true },
         appActive: { NSApplication.shared.isActive },
         focusedComposer: { [weak self] in self?.store?.drafts.focused },
-        insert: { [weak self] composer, text in self?.store?.drafts.dictate(composer, text) },
+        insert: { [weak self] composer, text, send in self?.store?.drafts.dictate(composer, text, send: send) },
         pointer: { [weak self] in VoicePointer(section: self?.store?.selectedSection ?? "") }
     )
 

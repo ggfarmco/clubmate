@@ -54,6 +54,23 @@ func TestCancelledDictationStopsCleaner(t *testing.T) {
 	assert.True(t, closed)
 }
 
+func TestDictationSendsUntilTheUserTurnsItOff(t *testing.T) {
+	v, h, _ := newTestVoice(t)
+	on, err := v.state(testWorkspace, dictate(t, v))
+	require.NoError(t, err)
+	off := false
+	_, err = v.setSettings(t.Context(), settingsArgs{DictationSend: &off}, false)
+	require.NoError(t, err)
+	restarted, _, _ := newTestVoice(t)
+	restarted.h = h
+
+	st, err := restarted.state(testWorkspace, dictate(t, restarted))
+
+	require.NoError(t, err)
+	assert.True(t, on.Send)
+	assert.False(t, st.Send)
+}
+
 func fakeClaude(reply string) {
 	in := bufio.NewScanner(os.Stdin)
 	if !in.Scan() {

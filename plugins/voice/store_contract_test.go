@@ -19,7 +19,7 @@ func TestStoreContractFixtures(t *testing.T) {
 		{Utterance: "utt_1", Mode: "assistant", Phase: phaseThinking, Heard: "open the backlog", Plan: "Open the backlog", Rev: 4},
 		{Utterance: "utt_1", Mode: "assistant", Phase: phaseConfirm, Heard: "close the session", Confirm: &Confirm{ID: 7, Title: "Close the session", Command: "agents.close", Args: json.RawMessage(`{"session":"` + session + `"}`)}, Rev: 5},
 		{Utterance: "utt_1", Mode: "assistant", Phase: phaseDone, Heard: "open the backlog", Result: "Opened the backlog", Session: session, Rev: 6},
-		{Utterance: "utt_2", Mode: "dictation", Phase: phaseDone, Heard: "fix the typo", Text: "Fix the typo.", Session: session, Rev: 3},
+		{Utterance: "utt_2", Mode: "dictation", Phase: phaseDone, Heard: "fix the typo", Text: "Fix the typo.", Session: session, Send: true, Rev: 3},
 		{Utterance: "utt_3", Mode: "assistant", Phase: phaseError, Error: "the recognizer stopped", Rev: 2},
 		{Utterance: "utt_4", Mode: "assistant", Phase: phaseCancelled, Rev: 2},
 	}

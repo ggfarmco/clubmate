@@ -87,6 +87,7 @@ public final class ComposerModel {
     public var caret: Int?
     public private(set) var highlighted = 0
     public private(set) var draftRev = 0
+    public private(set) var submitRequest = 0
     private var dismissed: String?
 
     public init() {}
@@ -156,6 +157,10 @@ public final class ComposerModel {
 
     public func insert(_ dictated: String) {
         (text, caret) = Dictation.insert(dictated, into: text, at: caret)
+    }
+
+    public func requestSubmit() {
+        submitRequest += 1
     }
 
     public func takePastedImages(after old: String, isFile: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }) -> [String] {
@@ -295,8 +300,10 @@ public final class ComposerDrafts {
         forms[id] = nil
     }
 
-    public func dictate(_ id: String, _ text: String) {
-        model(for: id).insert(text)
+    public func dictate(_ id: String, _ text: String, send: Bool = false) {
+        let model = model(for: id)
+        model.insert(text)
+        if send { model.requestSubmit() }
     }
 
     public let echoes = ComposerEchoes()
