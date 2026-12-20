@@ -87,3 +87,21 @@ func TestTeamMakesAnAgentWithAPromptForARole(t *testing.T) {
 	role, _ := roleOf(got, "analyst")
 	assert.Equal(t, Address(addrAgent+":"+agents[0].ID), role.Filler)
 }
+
+func TestFillListsTheRolesAgentsFirstAndModelsByShortName(t *testing.T) {
+	r := RuntimeInfo{Name: runtimeClaude, Usable: true, Models: []string{"default", "opus", "claude-opus-4-7", "fable", "claude-fable-5"}}
+	assert.Equal(t, []string{"default", "opus", "fable"}, pickerModels(r))
+	assert.Equal(t, []string{"gpt-5.5", "gpt-5.5-mini"}, pickerModels(RuntimeInfo{Models: []string{"gpt-5.5", "gpt-5.5-mini"}}))
+
+	e := newScreenEnv(t)
+	b := e.board()
+	e.agent(agentWriteArgs{Name: "Dev", Roles: []string{"Developer"}})
+	e.agent(agentWriteArgs{Name: "Ana", Roles: []string{"Analyst"}})
+	role, _ := roleOf(b, "analyst")
+	labels := []string{}
+	for _, o := range e.a.fillerOptions(testWS, role) {
+		labels = append(labels, o.Label)
+	}
+	require.GreaterOrEqual(t, len(labels), 3)
+	assert.Equal(t, []string{"You", "Ana · agent", "Dev · agent · Developer"}, labels[:3])
+}

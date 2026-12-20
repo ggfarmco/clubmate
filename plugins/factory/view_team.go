@@ -250,7 +250,7 @@ func (a *app) teamForm(ws, id string, b Board, f pageForm) sdui.Node {
 	switch f.Kind {
 	case formFill:
 		role, _ := roleOf(b, f.Step)
-		options := a.fillerOptions(ws)
+		options := a.fillerOptions(ws, role)
 		current := string(role.Filler)
 		if current == "" {
 			current = firstValue(options)
@@ -301,25 +301,54 @@ func firstValue(options []sdui.Option) string {
 	return options[0].Value
 }
 
-func (a *app) fillerOptions(ws string) []sdui.Option {
+func (a *app) fillerOptions(ws string, role Role) []sdui.Option {
 	options := []sdui.Option{{Value: string(userLocal), Label: "You"}}
+	var own, other, idle []sdui.Option
 	for _, ag := range a.store.agents(ws) {
-		options = append(options, sdui.Option{Value: addrAgent + ":" + ag.ID, Label: ag.Name + runtimeSuffix(ag.Runtime)})
+		option := sdui.Option{Value: addrAgent + ":" + ag.ID, Label: ag.Name + " · agent" + runtimeSuffix(ag.Runtime)}
+		switch {
+		case len(ag.Roles) == 0:
+			option.Label += " · no role"
+			idle = append(idle, option)
+		case hasRole(ag, role):
+			own = append(own, option)
+		default:
+			option.Label += " · " + strings.Join(ag.Roles, ", ")
+			other = append(other, option)
+		}
 	}
+	options = append(options, own...)
+	options = append(options, other...)
 	for _, r := range a.cachedRuntimes(ws) {
 		if !r.Usable {
 			continue
 		}
-		models := r.Models
-		if len(models) == 0 && r.Default != "" {
-			models = []string{r.Default}
-		}
-		for _, m := range models {
+		for _, m := range pickerModels(r) {
 			addr := Address(addrModel + ":" + r.Name + "/" + m)
 			options = append(options, sdui.Option{Value: string(addr), Label: a.whoName(ws, addr) + runtimeSuffix(r.Name)})
 		}
 	}
-	return options
+	return append(options, idle...)
+}
+
+func hasRole(ag Agent, role Role) bool {
+	return slices.ContainsFunc(ag.Roles, func(name string) bool {
+		return strings.EqualFold(name, role.ID) || strings.EqualFold(name, role.Title)
+	})
+}
+
+func pickerModels(r RuntimeInfo) []string {
+	models := r.Models
+	if len(models) == 0 && r.Default != "" {
+		models = []string{r.Default}
+	}
+	short := slices.DeleteFunc(slices.Clone(models), func(m string) bool {
+		return strings.ContainsAny(m, "0123456789")
+	})
+	if len(short) == 0 {
+		return slices.Compact(models)
+	}
+	return slices.Compact(short)
 }
 
 func (a *app) runtimeFields(ws, base, runtime, model, effort string) []sdui.Node {
@@ -454,8 +483,8 @@ func (a *app) teamAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref string,
 		a.setForm(ws, id, f)
 	case actionFill:
 		f := a.form(ws, id)
-		options := a.fillerOptions(ws)
 		role, _ := roleOf(b, f.Step)
+		options := a.fillerOptions(ws, role)
 		filler := cmp.Or(fields[id+"/form/filler"], string(role.Filler), firstValue(options))
 		_, err := a.run(ctx, ev, cmdid.FactoryFill, fillArgs{Board: b.ID, Role: f.Step, Filler: Address(filler)})
 		return nil, a.closeAfter(ws, id, err)

@@ -64,8 +64,7 @@ func (a *app) profileView(ws, id, ref string) sdui.Node {
 	back := sdui.WithAction(sdui.Button(id+"/up", up, "chevron.left"), actionUp)
 	edit := sdui.WithAction(sdui.Button(id+"/edit", "Edit", "pencil"), actionEditOpen)
 	note := sdui.WithAction(sdui.Button(id+"/note", "Add a note", "plus"), actionNoteOpen)
-	retro := sdui.WithAction(sdui.Button(id+"/retro", "Run a retro now", "arrow.triangle.2.circlepath"), actionRetro)
-	header := sdui.Header(ag.Name, sdui.HeaderProps{Icon: "person.crop.circle", Meta: "agent · " + runtimeModel(ag)}, back, edit, note, retro)
+	header := sdui.Header(ag.Name, sdui.HeaderProps{Icon: "person.crop.circle", Meta: "agent · " + runtimeModel(ag)}, back, edit, note)
 	body := []sdui.Node{header}
 	if f := a.form(ws, id); f.Kind != "" {
 		body = append(body, a.profileForm(ws, id, ag, f))
