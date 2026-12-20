@@ -18,6 +18,12 @@ import ClubmateKit
         cursors[id] = cursor
     }
 
+    func enter(_ id: String, _ column: String, in board: SDUIBoard) {
+        var cursor = self.cursor(id, in: board)
+        cursor.enter(column, in: board)
+        cursors[id] = cursor
+    }
+
     func point(_ id: String, at card: String, in column: String, board: SDUIBoard) {
         var cursor = self.cursor(id, in: board)
         cursor.point(at: card, in: column)
@@ -35,6 +41,7 @@ struct BoardNodeView: View {
     @Environment(\.openActivity) private var openActivity
     @Environment(\.keysHints) private var keysHints
     @Environment(\.keysHandle) private var keysHandle
+    @Environment(\.keysFocused) private var keysFocused
     @Environment(\.theme) private var theme
 
     private var id: String { node.id ?? "" }
@@ -51,6 +58,7 @@ struct BoardNodeView: View {
                         let here = cursor.column == column.id
                         BoardColumnView(column: column, cursor: here ? cursor.card : nil, here: here, focused: focused, k: k) { card in
                             focused = true
+                            guard let card else { return views.enter(id, column.id, in: board) }
                             views.point(id, at: card.id, in: column.id, board: board)
                             open(card)
                         }
@@ -88,6 +96,9 @@ struct BoardNodeView: View {
         .onChange(of: paneFocused) { _, value in
             if value, focusOwner == nil || focusOwner == node.id { focused = true }
         }
+        .onChange(of: keysFocused, initial: true) { _, value in
+            if value { focused = true }
+        }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Board")
     }
@@ -104,7 +115,7 @@ private struct BoardColumnView: View, Equatable {
     let here: Bool
     let focused: Bool
     let k: CGFloat
-    let pick: (SDUIBoardCard) -> Void
+    let pick: (SDUIBoardCard?) -> Void
 
     @Environment(\.theme) private var theme
 
@@ -123,6 +134,8 @@ private struct BoardColumnView: View, Equatable {
             }
         }
         .background(theme.surface1, in: .rect(cornerRadius: theme.radius.l))
+        .contentShape(.rect(cornerRadius: theme.radius.l))
+        .onTapGesture { pick(nil) }
         .overlay {
             if here {
                 RoundedRectangle(cornerRadius: theme.radius.l).strokeBorder(focused ? theme.accent : theme.border, lineWidth: focused ? theme.focusRing : 1)

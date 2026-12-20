@@ -53,4 +53,11 @@ public struct SDUIBoardCursor: Sendable, Equatable {
         self.column = column
         self.card = card
     }
+
+    public mutating func enter(_ column: String, in board: SDUIBoard) {
+        self = resolved(in: board)
+        guard column != self.column, let next = board.columns.first(where: { $0.id == column }) else { return }
+        self.column = column
+        card = next.displayCards.first?.id
+    }
 }

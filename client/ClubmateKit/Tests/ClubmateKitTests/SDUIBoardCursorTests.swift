@@ -44,6 +44,19 @@ final class SDUIBoardCursorTests: XCTestCase {
         XCTAssertEqual(cursor.column, "empty")
     }
 
+    func testEnteringAColumnTakesItsFirstDrawnCardAndKeepsTheCardOfTheCurrentOne() {
+        var cursor = SDUIBoardCursor(board)
+
+        cursor.enter("needs", in: board)
+        XCTAssertEqual(cursor.card, "b")
+        cursor.enter("prog", in: board)
+        XCTAssertEqual(cursor.column, "prog")
+        XCTAssertEqual(cursor.card, "e")
+        cursor.enter("empty", in: board)
+        XCTAssertEqual(cursor.column, "empty")
+        XCTAssertNil(cursor.card)
+    }
+
     func testACursorOnAGoneCardFallsBackToTheColumnsFirst() {
         var cursor = SDUIBoardCursor(board)
         cursor.move(.right, in: board)
