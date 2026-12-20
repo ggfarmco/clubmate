@@ -206,7 +206,7 @@ func (a *app) startCodeRun(ctx context.Context, ws string, c Card, b Board, key,
 			return "", fmt.Errorf("start the run: %w", err)
 		}
 		if remember {
-			if err := a.rememberRun(ctx, ws, c.ID, pastRun{Run: run, Step: step.ID, Agent: agentAddress(ag.ID)}); err != nil {
+			if err := a.rememberRun(ctx, ws, c.ID, pastRun{Run: run, Step: step.ID, Agent: ag.address()}); err != nil {
 				return "", err
 			}
 		}

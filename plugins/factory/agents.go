@@ -24,6 +24,8 @@ const (
 	maxPagePath    = 300
 	maxModelName   = 100
 	maxEffort      = 20
+
+	modelCardsAtOnce = 3
 )
 
 var (
@@ -59,6 +61,8 @@ type Agent struct {
 	Fallbacks    map[string]Address `json:"fallbacks,omitempty"`
 	Knowledge    []string           `json:"knowledge,omitempty"`
 	Memory       []Note             `json:"memory,omitempty"`
+
+	addr Address
 }
 
 type Note struct {
@@ -304,15 +308,14 @@ func (a *app) runtimeTrial(ctx context.Context, ws string, b Board) []TrialItem 
 		if !ok {
 			continue
 		}
-		for _, ag := range a.store.agents(ws) {
-			if !fills(ag, b, r) {
-				continue
-			}
+		for _, ag := range a.fillers(ws, b, s, r) {
 			if infos == nil {
 				infos = a.exec.Runtimes(ctx, ws, b.Repo)
 			}
 			if why, ok := usable(infos, ag.Runtime); !ok {
 				items = append(items, TrialItem{Step: s.ID, Problem: fmt.Sprintf("%s runs on %s, which cannot run here: %s", ag.Name, ag.Runtime, why)})
+			} else if why, ok := hasModel(infos, ag); !ok {
+				items = append(items, TrialItem{Step: s.ID, Problem: why})
 			}
 		}
 	}
@@ -335,6 +338,53 @@ func fills(ag Agent, b Board, r Role) bool {
 	})
 }
 
+func (ag Agent) address() Address {
+	if ag.addr != "" {
+		return ag.addr
+	}
+	return agentAddress(ag.ID)
+}
+
+func modelFiller(addr Address, r Role) Agent {
+	runtime, model := modelOf(addr)
+	return Agent{Name: modelName(addr), Roles: []string{cmp.Or(r.Title, r.ID)}, Runtime: runtime, Model: model, CardsAtOnce: modelCardsAtOnce, addr: addr}
+}
+
+func modelName(addr Address) string {
+	_, model := modelOf(addr)
+	if model == "" {
+		return "a model"
+	}
+	return strings.ToUpper(model[:1]) + model[1:] + " (model)"
+}
+
+func (a *app) fillers(ws string, b Board, step Step, r Role) []Agent {
+	if kind, _, err := ParseAddress(string(r.Filler)); err == nil && kind == addrModel {
+		return []Agent{modelFiller(r.Filler, r)}
+	}
+	var out []Agent
+	for _, ag := range a.store.agents(ws) {
+		if fills(ag, b, r) && (len(ag.Steps) == 0 || slices.Contains(ag.Steps, step.ID)) {
+			out = append(out, ag)
+		}
+	}
+	return out
+}
+
+func (a *app) fillerOf(ws string, b Board, step Step, addr Address) (Agent, bool) {
+	kind, ref, err := ParseAddress(string(addr))
+	switch {
+	case err != nil:
+		return Agent{}, false
+	case kind == addrModel:
+		r, _ := roleOf(b, step.Role)
+		return modelFiller(addr, r), true
+	case kind == addrAgent:
+		return a.store.agent(ws, ref)
+	}
+	return Agent{}, false
+}
+
 func usable(infos []RuntimeInfo, runtime string) (string, bool) {
 	i := slices.IndexFunc(infos, func(r RuntimeInfo) bool { return r.Name == runtime })
 	switch {
@@ -344,6 +394,14 @@ func usable(infos []RuntimeInfo, runtime string) (string, bool) {
 		return cmp.Or(infos[i].Why, "it is not usable"), false
 	}
 	return "", true
+}
+
+func hasModel(infos []RuntimeInfo, ag Agent) (string, bool) {
+	i := slices.IndexFunc(infos, func(r RuntimeInfo) bool { return r.Name == ag.Runtime })
+	if ag.addr == "" || i < 0 || len(infos[i].Models) == 0 || slices.Contains(infos[i].Models, ag.Model) {
+		return "", true
+	}
+	return fmt.Sprintf("%s: %s has no model %q", ag.Name, ag.Runtime, ag.Model), false
 }
 
 func setFiller(roles []Role, role string, filler Address) bool {

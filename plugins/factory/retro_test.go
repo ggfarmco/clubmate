@@ -56,6 +56,7 @@ func TestDoneRunsOneRetroPerAgentAndOneForTheTeam(t *testing.T) {
 	unlock := e.a.store.lock(testWS)
 	require.NoError(t, e.a.store.setPastLocked(t.Context(), testWS, c.ID, pastRun{Run: "fs_dev", Step: "dev", Agent: agentAddress(dev.ID)}))
 	require.NoError(t, e.a.store.setPastLocked(t.Context(), testWS, c.ID, pastRun{Run: "fs_qa", Step: "qa", Agent: agentAddress(qa.ID)}))
+	require.NoError(t, e.a.store.setPastLocked(t.Context(), testWS, c.ID, pastRun{Run: "fs_an", Step: "analyst", Agent: "model:codex/gpt-5.5"}))
 	unlock()
 
 	require.NoError(t, e.a.startRetros(t.Context(), testWS, c))

@@ -24,6 +24,7 @@ const (
 	whyFailed   = "the step's session failed: "
 	whyRunEnded = "the session ended"
 	whyNoStart  = "the step did not start: "
+	askYourStep = "the %s step is yours: do it, then move the card"
 )
 
 var errNoChange = errors.New("no change")
@@ -176,6 +177,9 @@ func (a *app) take(ctx context.Context, ws string, b Board, c Card) error {
 	if !ok {
 		return nil
 	}
+	if isUserAddress(role.Filler) {
+		return a.handToUser(ctx, ws, c.ID, step)
+	}
 	candidates := a.candidates(ws, b, c, step, role)
 	var limitedRuntime string
 	var back *time.Time
@@ -221,6 +225,23 @@ func (a *app) holdForLimit(ctx context.Context, ws, cardID, step, runtime string
 	return err
 }
 
+func (a *app) handToUser(ctx context.Context, ws, cardID string, step Step) error {
+	_, err := a.store.mutateCard(ctx, ws, cardID, func(c *Card) error {
+		if c.State != stateQueued || c.Step != step.ID || c.Landing != nil {
+			return errNoChange
+		}
+		if _, held := a.store.claim(ws, c.ID); held {
+			return errNoChange
+		}
+		c.State, c.Ask = stateAsksYou, fmt.Sprintf(askYourStep, cmp.Or(step.Title, step.ID))
+		return nil
+	})
+	if errors.Is(err, errNoChange) {
+		return nil
+	}
+	return err
+}
+
 func (a *app) heldForLimit(ws string, cards []Card) []Card {
 	return slices.DeleteFunc(slices.Clone(cards), func(c Card) bool {
 		if c.State != stateWaitsForLimit || c.Draft {
@@ -237,30 +258,25 @@ func (a *app) limitedFor(runtime string) (bool, *time.Time) {
 }
 
 func (a *app) candidates(ws string, b Board, c Card, step Step, role Role) []Agent {
-	var out []Agent
-	for _, ag := range a.store.agents(ws) {
-		if fills(ag, b, role) && (len(ag.Steps) == 0 || slices.Contains(ag.Steps, step.ID)) {
-			out = append(out, ag)
-		}
-	}
+	out := a.fillers(ws, b, step, role)
 	prev, _ := a.store.pastOpen(ws, c.ID, step.ID, "")
 	open := a.store.openClaims(ws)
 	slices.SortStableFunc(out, func(x, y Agent) int {
-		px, py := prev.Agent == agentAddress(x.ID), prev.Agent == agentAddress(y.ID)
+		px, py := prev.Agent == x.address(), prev.Agent == y.address()
 		switch {
 		case px && !py:
 			return -1
 		case py && !px:
 			return 1
 		}
-		return cmp.Compare(open[agentAddress(x.ID)], open[agentAddress(y.ID)])
+		return cmp.Compare(open[x.address()], open[y.address()])
 	})
 	return out
 }
 
 func (a *app) claimCard(ctx context.Context, ws, cardID string, step Step, ag Agent) (claim, bool, error) {
 	var cl claim
-	addr := agentAddress(ag.ID)
+	addr := ag.address()
 	_, err := a.store.mutateCard(ctx, ws, cardID, func(c *Card) error {
 		if c.State != stateQueued && c.State != stateWaitsForLimit || c.Step != step.ID {
 			return errNoChange
@@ -339,8 +355,7 @@ func (a *app) startClaim(ctx context.Context, ws string, cl claim) error {
 	if !ok {
 		return fmt.Errorf("the board has no step %q", cl.Step)
 	}
-	_, ref, _ := ParseAddress(string(cl.Agent))
-	ag, ok := a.store.agent(ws, ref)
+	ag, ok := a.fillerOf(ws, b, step, cl.Agent)
 	if !ok {
 		return errAgentNotFound
 	}

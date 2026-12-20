@@ -343,7 +343,8 @@ func (a *app) deliverOrHold(ctx context.Context, ws string, w heldWake) (bool, e
 func (a *app) wakeFree(ws string, w heldWake) bool {
 	_, ref, _ := ParseAddress(string(w.Agent))
 	ag, known := a.store.agent(ws, ref)
-	if !a.exec.Capacity(cmp.Or(ag.Runtime, defaultRuntime)).Free {
+	runtime, _ := a.runtimeOf(ws, w.Agent)
+	if !a.exec.Capacity(cmp.Or(runtime, defaultRuntime)).Free {
 		return false
 	}
 	if cl, held := a.store.claim(ws, w.Card); held && cl.Run == w.Run {

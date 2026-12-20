@@ -402,3 +402,49 @@ func TestFailedSessionBlocksTheCardWithTheReason(t *testing.T) {
 	_, held := e.a.store.claim(testWS, c.ID)
 	assert.False(t, held)
 }
+
+func (e *pullEnv) fill(b Board, role string, filler Address) {
+	_, err := e.a.store.mutateBoard(e.t.Context(), testWS, b.ID, func(b *Board) error {
+		setFiller(b.Roles, role, filler)
+		return nil
+	})
+	require.NoError(e.t, err)
+}
+
+func TestModelFilledRoleStartsTheStepOnItsModelOnceAcrossARestart(t *testing.T) {
+	e := newPullEnv(t)
+	b := e.board()
+	addr := Address("model:codex/gpt-5.5")
+	e.fill(b, "analyst", addr)
+	c := e.card(b, "analyst", "Think it over", time.Now())
+
+	e.pull()
+
+	s := e.starts(1)[0]
+	assert.Equal(t, []string{runtimeCodex, "gpt-5.5", "analyst"}, []string{s.Runtime, s.Model, s.Step})
+	assert.Contains(t, s.Prompt, "You are Gpt-5.5 (model) (Analyst)")
+	cl := e.started(c.ID)
+	assert.Equal(t, addr, cl.Agent)
+
+	e.restart()
+
+	testutil.Never(t, func() bool { return len(e.fx.Started()) > 1 }, quietTime)
+	now, ok := e.a.store.claim(testWS, c.ID)
+	require.True(t, ok)
+	assert.Equal(t, cl.Run, now.Run)
+	assert.Equal(t, stateWorking, e.cardNow(c.ID).State)
+}
+
+func TestUserFilledStepAsksTheUserInsteadOfWaitingInQueue(t *testing.T) {
+	e := newPullEnv(t)
+	b := e.board()
+	e.fill(b, "qa", userLocal)
+	c := e.card(b, "qa", "Check it by hand", time.Now())
+
+	e.pull()
+
+	now := e.cardNow(c.ID)
+	assert.Equal(t, []string{stateAsksYou, "the QA step is yours: do it, then move the card"}, []string{now.State, now.Ask})
+	assert.Equal(t, columnNeedsYou, cardColumn(now, b))
+	assert.Empty(t, e.fx.Started())
+}

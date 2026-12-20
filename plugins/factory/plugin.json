@@ -737,7 +737,7 @@
         "agent": true,
         "readOnly": true,
         "description": "Check a board's route before it goes live: returns {ok, pending, items: [{step, problem}]}. It checks the pending change when there is one. Call it after factory_board_write.",
-        "details": "Checks the pending board when there is one (pending true), else the board. Items: the board has no steps; no move goes to a step from the first step; no one fills the role of a step (no filler and no agent with the role); a gate (not the final gate) has no decider; a card on a step cannot get to Done; a back move has no cap; an agent that fills the role of a step runs on a runtime that is not usable for the board's repo (the item gives the runtime's reason). ok is true when there are no items. Read-only.",
+        "details": "Checks the pending board when there is one (pending true), else the board. Items: the board has no steps; no move goes to a step from the first step; no one fills the role of a step (no filler and no agent with the role); a gate (not the final gate) has no decider; a card on a step cannot get to Done; a back move has no cap; an agent or a model filler that takes a step runs on a runtime that is not usable for the board's repo (the item gives the runtime's reason); a model filler names a model that its runtime does not list. ok is true when there are no items. Read-only.",
         "args": {
           "properties": {
             "board": {
@@ -1018,7 +1018,7 @@
         "hidden": true,
         "agent": true,
         "description": "Set who fills a role of a board: user:local, agent:<id> or model:<runtime>/<model>. On a live board only the user may; an agent session may on a draft board. Returns the board.",
-        "details": "Sets the role's filler on the board and on its pending change. The filler is user:local, agent:<fa id> (the agent must exist) or model:<runtime>/<model> (the runtime and the model must be listed; model:fable means model:claude/fable). A live board refuses an agent session with \"only the user fills a role of a live board\"; a plugin gets \"only the user and agent sessions change the team\". Refusals: board not found; the board has no such role. A change wakes the pull loop.",
+        "details": "Sets the role's filler on the board and on its pending change. The filler is user:local, agent:<fa id> (the agent must exist) or model:<runtime>/<model> (the runtime and the model must be listed; model:fable means model:claude/fable). A live board refuses an agent session with \"only the user fills a role of a live board\"; a plugin gets \"only the user and agent sessions change the team\". A model filler takes the role's steps itself: a bare session on that runtime and model (no instructions, memory or retro), at most 3 cards at once. A user:local filler takes no step run: a queued card on its step gets asksYou (\"the <step> step is yours: do it, then move the card\") and shows in Needs you. Refusals: board not found; the board has no such role. A change wakes the pull loop.",
         "args": {
           "properties": {
             "board": {

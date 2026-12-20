@@ -433,11 +433,7 @@ func (a *app) whoName(ws string, addr Address) string {
 		}
 		return "an agent"
 	case addrModel:
-		_, model := modelOf(addr)
-		if model == "" {
-			return "a model"
-		}
-		return strings.ToUpper(model[:1]) + model[1:] + " (model)"
+		return modelName(addr)
 	case addrSession:
 		return "an agent session"
 	case addrCron:

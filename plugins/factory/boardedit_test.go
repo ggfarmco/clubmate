@@ -66,7 +66,7 @@ func TestLiveChangeKeepsTheCurrentStepAndAsksForRemovedSteps(t *testing.T) {
 }
 
 func TestTrialFindsAnUnfilledRoleAndAMissingCap(t *testing.T) {
-	a := newTestApp(t)
+	a := newPullEnv(t).a
 	b := a.testBoard(t)
 	roles := slices.Clone(b.Roles)
 	for i := range roles {

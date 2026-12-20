@@ -116,7 +116,7 @@ func ideaCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args ide
 	if args.Talk {
 		step := analystStep(b)
 		role, ok := roleOf(b, step.Role)
-		if !ok || !slices.ContainsFunc(a.store.agents(ws), func(ag Agent) bool { return fills(ag, b, role) }) {
+		if !ok || len(a.fillers(ws, b, step, role)) == 0 {
 			return nil, errNoAnalyst
 		}
 		c.Step, c.Draft = step.ID, true
