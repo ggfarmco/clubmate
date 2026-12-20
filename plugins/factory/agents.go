@@ -1,0 +1,484 @@
+package main
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"maps"
+	"slices"
+	"strings"
+	"time"
+
+	"clubmate/pkg/id"
+	"clubmate/pkg/pluginsdk"
+)
+
+const (
+	maxAgentName   = 80
+	maxRoles       = 10
+	maxRoleName    = 40
+	maxAgentSteps  = 64
+	maxCardsAtOnce = 10
+	maxKnowledge   = 20
+	maxPagePath    = 300
+	maxModelName   = 100
+	maxEffort      = 20
+)
+
+var (
+	errAgentNotFound  = errors.New("agent not found")
+	errAgentName      = fmt.Errorf("invalid_params: name must be 1 to %d characters", maxAgentName)
+	errAgentRoles     = fmt.Errorf("invalid_params: roles must be 1 to %d names of 1 to %d characters", maxRoles, maxRoleName)
+	errAgentSteps     = fmt.Errorf("invalid_params: steps must be at most %d step ids", maxAgentSteps)
+	errCardsAtOnce    = fmt.Errorf("invalid_params: cardsAtOnce must be from 1 to %d", maxCardsAtOnce)
+	errKnowledge      = fmt.Errorf("invalid_params: knowledge must be at most %d wiki page paths of 1 to %d characters, without ..", maxKnowledge, maxPagePath)
+	errModelLong      = fmt.Errorf("invalid_params: model is longer than %d characters", maxModelName)
+	errEffortLong     = fmt.Errorf("invalid_params: effort is longer than %d characters", maxEffort)
+	errPluginTeam     = errors.New("only the user and agent sessions change the team")
+	errFillLiveBoard  = errors.New("only the user fills a role of a live board")
+	errRoleNotFound   = errors.New("the board has no such role")
+	errFillerKind     = errors.New("invalid_params: filler must be user:local, agent:<id> or model:<runtime>/<model>")
+	errInstructionLen = fmt.Errorf("invalid_params: instructions are longer than %d characters", maxText)
+	errFallbacks      = errors.New(`invalid_params: fallbacks must be strings kind=address, each kind once; the kind is question; the address is user:…, agent:<id> or model:<runtime>/<model>, or empty to clear the kind`)
+	errFallbackLive   = errors.New("only the user changes the fallbacks of an agent that fills a role of a live board")
+)
+
+var fallbackKinds = []string{fallbackQuestion}
+
+type Agent struct {
+	ID           string             `json:"id"`
+	Name         string             `json:"name"`
+	Roles        []string           `json:"roles"`
+	Runtime      string             `json:"runtime"`
+	Model        string             `json:"model,omitempty"`
+	Effort       string             `json:"effort,omitempty"`
+	Instructions string             `json:"instructions,omitempty"`
+	Steps        []string           `json:"steps,omitempty"`
+	CardsAtOnce  int                `json:"cardsAtOnce"`
+	Fallbacks    map[string]Address `json:"fallbacks,omitempty"`
+	Knowledge    []string           `json:"knowledge,omitempty"`
+	Memory       []Note             `json:"memory,omitempty"`
+}
+
+type Note struct {
+	ID     string    `json:"id"`
+	Text   string    `json:"text"`
+	Source string    `json:"source,omitempty"`
+	Run    string    `json:"run,omitempty"`
+	At     time.Time `json:"at"`
+	New    bool      `json:"new,omitempty"`
+	Prev   string    `json:"prev,omitempty"`
+
+	PrevSource string `json:"prevSource,omitempty"`
+	PrevRun    string `json:"prevRun,omitempty"`
+}
+
+type agentWriteArgs struct {
+	Agent        string    `json:"agent"`
+	Name         string    `json:"name"`
+	Roles        []string  `json:"roles"`
+	Runtime      *string   `json:"runtime"`
+	Model        *string   `json:"model"`
+	Effort       *string   `json:"effort"`
+	Instructions *string   `json:"instructions"`
+	Steps        *[]string `json:"steps"`
+	CardsAtOnce  *int      `json:"cardsAtOnce"`
+	Knowledge    *[]string `json:"knowledge"`
+	Fallbacks    *[]string `json:"fallbacks"`
+}
+
+type fillArgs struct {
+	Board  string  `json:"board"`
+	Role   string  `json:"role"`
+	Filler Address `json:"filler"`
+}
+
+func agentsCommand(a *app, _ context.Context, cmd pluginsdk.CommandRun) (any, error) {
+	agents := a.store.agents(cmd.WorkspaceID)
+	if agents == nil {
+		agents = []Agent{}
+	}
+	return agents, nil
+}
+
+func agentWriteCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args agentWriteArgs) (any, error) {
+	if !teamCaller(cmd) {
+		return nil, errPluginTeam
+	}
+	ws := cmd.WorkspaceID
+	ag := Agent{CardsAtOnce: 1, Runtime: defaultRuntime}
+	var old Agent
+	if args.Agent != "" {
+		var ok bool
+		if old, ok = a.store.agent(ws, args.Agent); !ok {
+			return nil, errAgentNotFound
+		}
+		ag = old
+	}
+	if err := args.apply(&ag); err != nil {
+		return nil, err
+	}
+	if err := a.checkRuntime(ctx, ws, ag.Runtime, ag.Model); err != nil {
+		return nil, err
+	}
+	if args.Fallbacks != nil {
+		fallbacks, err := a.fallbackMap(ctx, ws, *args.Fallbacks)
+		if err != nil {
+			return nil, err
+		}
+		if !isUser(cmd) && (a.onLiveBoard(ws, old) || a.onLiveBoard(ws, ag)) {
+			return nil, errFallbackLive
+		}
+		ag.Fallbacks = fallbacks
+	}
+	if ag.ID == "" {
+		ag.ID = id.New("fa")
+	}
+	return a.store.putAgent(ctx, ws, ag, args.Agent == "")
+}
+
+func fillCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args fillArgs) (any, error) {
+	if !teamCaller(cmd) {
+		return nil, errPluginTeam
+	}
+	ws := cmd.WorkspaceID
+	b, ok := a.store.board(ws, args.Board)
+	if !ok {
+		return nil, errBoardNotFound
+	}
+	if b.Live && !isUser(cmd) {
+		return nil, errFillLiveBoard
+	}
+	if err := a.checkFiller(ctx, ws, b.Repo, args.Filler); err != nil {
+		return nil, err
+	}
+	b, err := a.store.mutateBoard(ctx, ws, args.Board, func(b *Board) error {
+		if b.Live && !isUser(cmd) {
+			return errFillLiveBoard
+		}
+		if !setFiller(b.Roles, args.Role, args.Filler) {
+			return errRoleNotFound
+		}
+		if b.Pending != nil {
+			setFiller(b.Pending.Roles, args.Role, args.Filler)
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	a.poke(ws)
+	return b, nil
+}
+
+func (args agentWriteArgs) apply(ag *Agent) error {
+	name := strings.TrimSpace(args.Name)
+	if name == "" || len([]rune(name)) > maxAgentName {
+		return errAgentName
+	}
+	roles, err := cleanNames(args.Roles, maxRoles, maxRoleName)
+	if err != nil || len(roles) == 0 {
+		return errAgentRoles
+	}
+	ag.Name, ag.Roles = name, roles
+	if args.Runtime != nil {
+		ag.Runtime = cmp.Or(strings.TrimSpace(*args.Runtime), defaultRuntime)
+	}
+	if args.Model != nil {
+		if len(*args.Model) > maxModelName {
+			return errModelLong
+		}
+		ag.Model = strings.TrimSpace(*args.Model)
+	}
+	if args.Effort != nil {
+		if len(*args.Effort) > maxEffort {
+			return errEffortLong
+		}
+		ag.Effort = strings.TrimSpace(*args.Effort)
+	}
+	if args.Instructions != nil {
+		if len([]rune(*args.Instructions)) > maxText {
+			return errInstructionLen
+		}
+		ag.Instructions = *args.Instructions
+	}
+	if args.Steps != nil {
+		steps, err := cleanNames(*args.Steps, maxAgentSteps, maxRoleName)
+		if err != nil {
+			return errAgentSteps
+		}
+		ag.Steps = steps
+	}
+	if args.CardsAtOnce != nil {
+		if *args.CardsAtOnce < 1 || *args.CardsAtOnce > maxCardsAtOnce {
+			return errCardsAtOnce
+		}
+		ag.CardsAtOnce = *args.CardsAtOnce
+	}
+	if args.Knowledge != nil {
+		pages, err := cleanNames(*args.Knowledge, maxKnowledge, maxPagePath)
+		if err != nil || slices.ContainsFunc(pages, func(p string) bool { return strings.Contains(p, "..") }) {
+			return errKnowledge
+		}
+		ag.Knowledge = pages
+	}
+	return nil
+}
+
+func (a *app) fallbackMap(ctx context.Context, ws string, list []string) (map[string]Address, error) {
+	out := map[string]Address{}
+	for _, item := range list {
+		kind, to, ok := strings.Cut(item, "=")
+		kind, to = strings.TrimSpace(kind), strings.TrimSpace(to)
+		if !ok || !slices.Contains(fallbackKinds, kind) {
+			return nil, errFallbacks
+		}
+		if _, dup := out[kind]; dup {
+			return nil, errFallbacks
+		}
+		if to == "" {
+			out[kind] = ""
+			continue
+		}
+		if err := a.checkFiller(ctx, ws, "", Address(to)); err != nil {
+			return nil, err
+		}
+		out[kind] = Address(to)
+	}
+	for kind, to := range out {
+		if to == "" {
+			delete(out, kind)
+		}
+	}
+	return out, nil
+}
+
+func (a *app) onLiveBoard(ws string, ag Agent) bool {
+	for _, b := range a.store.boards(ws) {
+		if b.Live && slices.ContainsFunc(b.Roles, func(r Role) bool { return fills(ag, b, r) }) {
+			return true
+		}
+	}
+	return false
+}
+
+func (a *app) checkRuntime(ctx context.Context, ws, runtime, model string) error {
+	infos := a.exec.Runtimes(ctx, ws, "")
+	i := slices.IndexFunc(infos, func(r RuntimeInfo) bool { return r.Name == runtime })
+	if i < 0 {
+		names := make([]string, 0, len(infos))
+		for _, r := range infos {
+			names = append(names, r.Name)
+		}
+		return fmt.Errorf("invalid_params: runtime %q is not known here; known: %s", runtime, strings.Join(names, ", "))
+	}
+	if model != "" && len(infos[i].Models) > 0 && !slices.Contains(infos[i].Models, model) {
+		return fmt.Errorf("invalid_params: runtime %s has no model %q; models: %s", runtime, model, strings.Join(infos[i].Models, ", "))
+	}
+	return nil
+}
+
+func (a *app) checkFiller(ctx context.Context, ws, repo string, filler Address) error {
+	kind, ref, err := ParseAddress(string(filler))
+	if err != nil || !fillerKind(filler) {
+		return errFillerKind
+	}
+	switch kind {
+	case addrAgent:
+		if _, ok := a.store.agent(ws, ref); !ok {
+			return errAgentNotFound
+		}
+	case addrModel:
+		runtime, model := modelOf(filler)
+		return a.checkRuntime(ctx, ws, runtime, model)
+	}
+	return nil
+}
+
+func (a *app) runtimeTrial(ctx context.Context, ws string, b Board) []TrialItem {
+	var infos []RuntimeInfo
+	var items []TrialItem
+	for _, s := range b.Steps {
+		r, ok := roleOf(b, s.Role)
+		if !ok {
+			continue
+		}
+		for _, ag := range a.store.agents(ws) {
+			if !fills(ag, b, r) {
+				continue
+			}
+			if infos == nil {
+				infos = a.exec.Runtimes(ctx, ws, b.Repo)
+			}
+			if why, ok := usable(infos, ag.Runtime); !ok {
+				items = append(items, TrialItem{Step: s.ID, Problem: fmt.Sprintf("%s runs on %s, which cannot run here: %s", ag.Name, ag.Runtime, why)})
+			}
+		}
+	}
+	return items
+}
+
+func (a *app) roleFilled(ws string, b Board, r Role) bool {
+	return r.Filler != "" || slices.ContainsFunc(a.store.agents(ws), func(ag Agent) bool { return fills(ag, b, r) })
+}
+
+func fills(ag Agent, b Board, r Role) bool {
+	switch {
+	case r.Filler == Address(addrAgent+":"+ag.ID):
+		return true
+	case r.Filler != "" && !strings.HasPrefix(string(r.Filler), addrAgent+":"):
+		return false
+	}
+	return slices.ContainsFunc(ag.Roles, func(name string) bool {
+		return strings.EqualFold(name, r.ID) || strings.EqualFold(name, r.Title)
+	})
+}
+
+func usable(infos []RuntimeInfo, runtime string) (string, bool) {
+	i := slices.IndexFunc(infos, func(r RuntimeInfo) bool { return r.Name == runtime })
+	switch {
+	case i < 0:
+		return "this Mac does not have it", false
+	case !infos[i].Usable:
+		return cmp.Or(infos[i].Why, "it is not usable"), false
+	}
+	return "", true
+}
+
+func setFiller(roles []Role, role string, filler Address) bool {
+	i := slices.IndexFunc(roles, func(r Role) bool { return r.ID == role })
+	if i < 0 {
+		return false
+	}
+	roles[i].Filler = filler
+	return true
+}
+
+func teamCaller(cmd pluginsdk.CommandRun) bool {
+	switch cmd.Via {
+	case "", viaRemote, viaCore:
+		return true
+	}
+	return false
+}
+
+func cleanNames(in []string, most, longest int) ([]string, error) {
+	if len(in) > most {
+		return nil, errors.New("too many")
+	}
+	out := make([]string, 0, len(in))
+	for _, s := range in {
+		s = strings.TrimSpace(s)
+		if s == "" || len([]rune(s)) > longest {
+			return nil, errors.New("bad name")
+		}
+		if !slices.Contains(out, s) {
+			out = append(out, s)
+		}
+	}
+	return out, nil
+}
+
+func (s *store) agents(ws string) []Agent {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	st := s.state[ws]
+	if st == nil {
+		return nil
+	}
+	out := make([]Agent, 0, len(st.agents))
+	for _, ag := range st.agents {
+		out = append(out, ag.clone())
+	}
+	slices.SortFunc(out, func(x, y Agent) int { return cmp.Or(strings.Compare(x.Name, y.Name), strings.Compare(x.ID, y.ID)) })
+	return out
+}
+
+func (s *store) agent(ws, id string) (Agent, bool) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	st := s.state[ws]
+	if st == nil {
+		return Agent{}, false
+	}
+	ag, ok := st.agents[id]
+	return ag.clone(), ok
+}
+
+func (s *store) putAgent(ctx context.Context, ws string, ag Agent, create bool) (Agent, error) {
+	if err := s.ensure(ctx, ws); err != nil {
+		return Agent{}, err
+	}
+	defer s.lock(ws)()
+	old, ok := s.agent(ws, ag.ID)
+	switch {
+	case ok:
+		ag.Memory = old.Memory
+		if ag.Fallbacks == nil {
+			ag.Fallbacks = old.Fallbacks
+		}
+	case !create:
+		return Agent{}, errAgentNotFound
+	}
+	if err := s.h.StorageSet(ctx, agentKey(ws, ag.ID), ag); err != nil {
+		return Agent{}, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.state[ws].agents[ag.ID] = ag.clone()
+	s.touched(ws, "", "")
+	return ag, nil
+}
+
+func (s *store) loadTeam(ctx context.Context, ws string, st *workspaceState) error {
+	if err := loadEach(ctx, s.h, agentKey(ws, ""), func(ag Agent) { st.agents[ag.ID] = ag }); err != nil {
+		return fmt.Errorf("agents: %w", err)
+	}
+	if err := loadEach(ctx, s.h, claimKey(ws, ""), func(cl claim) { st.claims[cl.Card] = cl }); err != nil {
+		return fmt.Errorf("claims: %w", err)
+	}
+	if err := loadEach(ctx, s.h, retroKey(ws, ""), func(r Retro) { st.retros[r.Run] = r }); err != nil {
+		return fmt.Errorf("retros: %w", err)
+	}
+	keys, err := s.h.StorageList(ctx, pastKey(ws, ""))
+	if err != nil {
+		return fmt.Errorf("past runs: %w", err)
+	}
+	for _, key := range keys {
+		var runs []pastRun
+		if ok, err := s.h.StorageGet(ctx, key, &runs); err != nil || !ok {
+			return fmt.Errorf("read %s: %w", key, err)
+		}
+		st.past[strings.TrimPrefix(key, pastKey(ws, ""))] = runs
+	}
+	return nil
+}
+
+func loadEach[T any](ctx context.Context, h storage, prefix string, keep func(T)) error {
+	keys, err := h.StorageList(ctx, prefix)
+	if err != nil {
+		return err
+	}
+	for _, key := range keys {
+		var v T
+		if ok, err := h.StorageGet(ctx, key, &v); err != nil || !ok {
+			return fmt.Errorf("read %s: %w", key, err)
+		}
+		keep(v)
+	}
+	return nil
+}
+
+func (ag Agent) clone() Agent {
+	ag.Roles = slices.Clone(ag.Roles)
+	ag.Steps = slices.Clone(ag.Steps)
+	ag.Fallbacks = maps.Clone(ag.Fallbacks)
+	ag.Knowledge = slices.Clone(ag.Knowledge)
+	ag.Memory = slices.Clone(ag.Memory)
+	return ag
+}
+
+func agentKey(ws, id string) string {
+	return "agent/" + ws + "/" + id
+}

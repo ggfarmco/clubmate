@@ -21,14 +21,19 @@ struct ScreenView: View {
             let voiceColumn = voiceShown(width)
             let column = voiceColumn ? nil : store.columnSlot
             let fit = voiceColumn ? ColumnFit.beside(ScreenRules.voiceColumnWidth) : column.map { ScreenRules.column($0, width: Double(width), gap: Double(gap), aside: store.asideWidth, chat: store.chatWidth) }
+            let leading = column.map { ScreenRules.edge(of: $0) == .leading } ?? false
             ZStack(alignment: .trailing) {
                 HStack(spacing: 0) {
+                    if leading, let column, let fit, !sheet(fit) {
+                        ColumnPane(store: store, slot: column, fit: fit, width: width, leading: true)
+                            .id(column)
+                    }
                     if fit != .alone {
                         MainPane(store: store, width: main(width, fit))
                     }
                     if voiceColumn, let voice, let conversation = voice.conversation {
                         VoiceColumnPane(voice: voice, conversation: conversation, need: need(conversation), openNeed: { [store] row in store.showNeedsRow(row.id) }, openSettings: showVoiceSettings)
-                    } else if let column, let fit, !sheet(fit) {
+                    } else if !leading, let column, let fit, !sheet(fit) {
                         ColumnPane(store: store, slot: column, fit: fit, width: width)
                             .id(column)
                     }
@@ -153,6 +158,7 @@ private struct MainPane: View {
         SlotPane(store: store, slot: slot)
             .environment(\.sduiHeaderPlace, hoisted ? .hoisted : .inline)
             .environment(\.composerFocusSlot, slot)
+            .environment(\.sduiInsetButtons, ShortcutCatalog.plugin(ofSlot: slot) == "factory")
             .background(PaneMarker(slot: slot))
             .modifier(MainFocus(store: store, slot: slot))
     }
@@ -184,6 +190,7 @@ private struct ColumnPane: View {
     let slot: String
     let fit: ColumnFit
     let width: CGFloat
+    var leading = false
 
     @State private var tagWidth: CGFloat = 0
     @State private var dragStart: CGFloat?
@@ -205,7 +212,7 @@ private struct ColumnPane: View {
         let keyed = store.place == .column
         let header = TagHeader(slot: slot, in: store)
         HStack(spacing: 0) {
-            if side != nil { handle }
+            if side != nil, !leading { handle }
             pane(hoisted: header != nil)
                 .environment(\.headerTrailingInset, header == nil ? 0 : tagWidth + NameTag.inset)
                 .frame(width: side)
@@ -217,6 +224,7 @@ private struct ColumnPane: View {
                     }
                 }
                 .testNode("screen.column", role: keyed ? "pane focused" : "pane", label: slot)
+            if side != nil, leading { handle }
         }
     }
 

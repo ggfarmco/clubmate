@@ -66,6 +66,7 @@ type app struct {
 	groups       *groups
 	codePanel    bool
 	wikiPanel    bool
+	factoryPanel bool
 	editorReview atomic.Pointer[string]
 	usage        usageTracker
 	branches     branchCache
@@ -85,6 +86,7 @@ type app struct {
 
 	sessionRevs    delta.Observed
 	runNeeds       runNeeds
+	cardNeeds      cardNeeds
 	trustNeeds     trustNeeds
 	graphs         *graphs.Engine
 	runSigsMu      sync.Mutex
@@ -269,6 +271,7 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 	a.codePanel = slices.ContainsFunc(sections, func(s sectionRef) bool { return s.ID == editorSection })
 	a.loadEditorReview(ctx)
 	a.wikiPanel = slices.ContainsFunc(sections, func(s sectionRef) bool { return s.ID == wikiSection })
+	a.factoryPanel = slices.ContainsFunc(sections, func(s sectionRef) bool { return s.ID == factorySection })
 	recs, err := loadRecords(ctx, h)
 	if err != nil {
 		return err
@@ -810,6 +813,7 @@ func (a *app) infosOf(workspaceID string, recs []record) []sessionInfo {
 		out = append(out, info)
 	}
 	out = append(out, needs...)
+	underCards(out)
 	setGroups(out)
 	a.inbox.apply(workspaceID, out)
 	return out
@@ -826,7 +830,7 @@ func (a *app) needRows(workspaceID string, recs []record) []sessionInfo {
 		n.Name, n.Point = a.trustGate(n.Gate)
 		out = append(out, trustInfo(workspaceID, n))
 	}
-	return out
+	return append(out, a.cardRows(workspaceID)...)
 }
 
 func baseInfo(rec *record, nest map[string]reviewerNest) sessionInfo {

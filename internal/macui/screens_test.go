@@ -91,7 +91,7 @@ func (in *instance) waiting(args ...string) string {
 func TestDockKeysBringEachScreenBackAsItWas(t *testing.T) {
 	in := start(t, "macui-screens-dock", "")
 	session := in.sessionIn()
-	in.key("cmd+3")
+	in.key("cmd+4")
 	in.eventually("Terminals is in front with nothing started", func() bool {
 		w := in.snapshot().main()
 		return in.selected("dock#terminals") && w.screen() == "empty" && len(in.terminalList()) == 0
@@ -105,7 +105,7 @@ func TestDockKeysBringEachScreenBackAsItWas(t *testing.T) {
 		s := in.snapshot()
 		return in.selected("dock#agents") && s.main().screen() == "agents:session/"+session && focusedSession(s.key()) == session
 	})
-	in.key("cmd+3")
+	in.key("cmd+4")
 	in.eventually("Terminals is back with its terminal and the keys", func() bool {
 		return in.shows("terminals:"+made.ID) && in.terminalHasKeys(made.Session)
 	})
@@ -131,18 +131,18 @@ func TestAScreenGivesTheKeysBackWhereTheyWere(t *testing.T) {
 	}
 	in.pointer("click", session+"/composer/0")
 	in.eventually("the chat has the keys", func() bool { return inChat(in.snapshot()) })
-	in.key("cmd+4", "cmd+2")
+	in.key("cmd+5", "cmd+3")
 	settled("the chat has the keys again", inChat)
 
 	in.key("opt+cmd+left", "opt+cmd+left")
 	in.eventually("the nvim list has the keys", func() bool { return inTree("editor-nvim:" + side)(in.snapshot()) })
-	in.key("cmd+4", "cmd+2")
+	in.key("cmd+5", "cmd+3")
 	settled("the nvim list has the keys again", inTree("editor-nvim:"+side))
 
 	in.key("opt+cmd+t")
 	made := in.terminalAdded(nil)
 	in.eventually("the terminal has the keys", func() bool { return in.terminalHasKeys(made.Session) })
-	in.key("opt+cmd+left", "cmd+4", "cmd+3")
+	in.key("opt+cmd+left", "cmd+5", "cmd+4")
 	settled("the terminal list has the keys again", inTree("terminals:"+made.ID))
 }
 
@@ -221,7 +221,7 @@ func TestReturnStartsAnNvimThatStopped(t *testing.T) {
 		w := in.snapshot().main()
 		return w.screen() == "editor-nvim:"+side && w.has("pane.state/action") && w.surface() == nil
 	})
-	in.key("cmd+1", "cmd+2")
+	in.key("cmd+1", "cmd+3")
 	in.eventually("the idle nvim has the keys", func() bool { return in.snapshot().main().mainHasKeys() })
 
 	in.key("return")

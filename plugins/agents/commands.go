@@ -162,25 +162,28 @@ var (
 		"agents.land-queue-move":   withArgs((*app).landQueueMoveCommand),
 		"agents.land-queue-skip":   withArgs((*app).landQueueSkipCommand),
 		"agents.land-queue-remove": withArgs((*app).landQueueRemoveCommand),
+		"agents.needs-set":         withArgs((*app).needsSetCommand),
 	}
 
-	errUnknownCmd    = errors.New("unknown command")
-	errRelativeRoot  = errors.New("stop-root: path must be absolute")
-	errNotDescendant = errors.New("the session was not started by this agent")
-	errRenameTitle   = fmt.Errorf("invalid_params: title must be 1 to %d characters with no line breaks or other control characters", renameRunes)
-	errHeldByGate    = errors.New("a Done gate holds this session's turn; only the user can stop it")
-	errVoiceOnly     = errors.New("invalid_params: only the voice plugin may set disallowedTools, systemPrompt or mode")
-	errOriginOnly    = errors.New("invalid_params: only the cron plugin may set cronJob and only the triggers plugin may set trigger")
-	errFinishUser    = errors.New("invalid_params: only the user may set finish")
-	errBadReview     = errors.New("invalid_params: send-review needs a worktree and at least one comment")
-	errReviewOnly    = errors.New("invalid_params: only the editor-nvim plugin may send a review")
-	errFirstModeUser = errors.New("invalid_params: only the user may set firstMode")
-	errWorktreeUser  = errors.New("invalid_params: only the user may set worktree")
-	errSessionUser   = errors.New("invalid_params: only the user may set session")
-	errSessionID     = errors.New("invalid_params: session must be a new session id")
-	errKindSize      = errors.New("invalid_params: an agent session starts a session with kind (feature, fix, refactor, docs, test, ui-check, review or spike) and size (S up to 30 tool calls, M 30-90, L more)")
-	errWorktreeRepo  = errors.New("invalid_params: worktree and repo don't go together: worktree picks a worktree of a workspace folder, repo a task repo")
-	errSettingUser   = errors.New("only the user changes this setting")
+	errUnknownCmd     = errors.New("unknown command")
+	errRelativeRoot   = errors.New("stop-root: path must be absolute")
+	errNotDescendant  = errors.New("the session was not started by this agent")
+	errRenameTitle    = fmt.Errorf("invalid_params: title must be 1 to %d characters with no line breaks or other control characters", renameRunes)
+	errHeldByGate     = errors.New("a Done gate holds this session's turn; only the user can stop it")
+	errVoiceOnly      = errors.New("invalid_params: only the voice plugin may set disallowedTools, systemPrompt or mode")
+	errCardLandOrigin = errors.New("invalid_params: only the factory plugin may set cardLand, on a card session")
+	errOriginOnly     = errors.New("invalid_params: only the cron plugin may set cronJob, only the triggers plugin may set trigger and only the factory plugin may set card")
+	errFinishUser     = errors.New("invalid_params: only the user may set finish")
+	errBadReview      = errors.New("invalid_params: send-review needs a worktree and at least one comment")
+	errReviewOnly     = errors.New("invalid_params: only the editor-nvim plugin may send a review")
+	errFirstModeUser  = errors.New("invalid_params: only the user may set firstMode")
+	errWorktreeUser   = errors.New("invalid_params: only the user may set worktree")
+	errSessionUser    = errors.New("invalid_params: only the user may set session")
+	errCardArgs       = errors.New("invalid_params: card needs id and board")
+	errSessionID      = errors.New("invalid_params: session must be a new session id")
+	errKindSize       = errors.New("invalid_params: an agent session starts a session with kind (feature, fix, refactor, docs, test, ui-check, review or spike) and size (S up to 30 tool calls, M 30-90, L more)")
+	errWorktreeRepo   = errors.New("invalid_params: worktree and repo don't go together: worktree picks a worktree of a workspace folder, repo a task repo")
+	errSettingUser    = errors.New("only the user changes this setting")
 )
 
 type commandFunc func(a *app, ctx context.Context, cmd pluginsdk.CommandRun) (any, error)
@@ -245,6 +248,7 @@ type newArgs struct {
 	Background      bool                 `json:"background"`
 	Worktree        string               `json:"worktree"`
 	Session         string               `json:"session"`
+	Card            *agentsapi.Card      `json:"card"`
 	review          *reviewSent
 	via             string
 	root            string
@@ -267,6 +271,7 @@ type promptArgs struct {
 	Session     string       `json:"session"`
 	Text        string       `json:"text"`
 	Attachments []attachment `json:"attachments"`
+	CardLand    bool         `json:"cardLand"`
 	From        string       `json:"-"`
 	Voice       bool         `json:"-"`
 	Review      *reviewSent  `json:"-"`
@@ -426,8 +431,12 @@ func (a *app) newCommand(ctx context.Context, cmd pluginsdk.CommandRun, args new
 	if restricted && (cmd.Agent || cmd.Via != voicePlugin) {
 		return nil, errVoiceOnly
 	}
-	if args.CronJob != "" && cmd.Via != cronPlugin || args.Trigger != "" && cmd.Via != triggerPlugin {
+	fromFactory := cmd.Via == factoryPlugin && !cmd.Agent
+	if args.CronJob != "" && cmd.Via != cronPlugin || args.Trigger != "" && cmd.Via != triggerPlugin || args.Card != nil && !fromFactory {
 		return nil, errOriginOnly
+	}
+	if args.Card != nil && (args.Card.ID == "" || args.Card.Board == "") {
+		return nil, errCardArgs
 	}
 	if args.Finish != "" && !a.userWord(cmd) {
 		return nil, errFinishUser
@@ -435,11 +444,14 @@ func (a *app) newCommand(ctx context.Context, cmd pluginsdk.CommandRun, args new
 	if args.FirstMode != "" && !a.userWord(cmd) && (cmd.Via != backlogPlugin || a.session(cmd.Caller) != nil) {
 		return nil, errFirstModeUser
 	}
-	if args.Worktree != "" && !a.userWord(cmd) {
+	if args.Worktree != "" && !a.userWord(cmd) && !fromFactory {
 		return nil, errWorktreeUser
 	}
-	if args.Session != "" && !a.userWord(cmd) {
+	if args.Session != "" && !a.userWord(cmd) && !fromFactory {
 		return nil, errSessionUser
+	}
+	if again, ok := a.cardRetry(cmd.WorkspaceID, args); ok {
+		return again, nil
 	}
 	if (args.Kind == "" || args.Size == "") && a.agentSessionCall(cmd) {
 		return nil, errKindSize
@@ -450,7 +462,7 @@ func (a *app) newCommand(ctx context.Context, cmd pluginsdk.CommandRun, args new
 	if err != nil {
 		return nil, err
 	}
-	selected := res.parent == "" && args.Run == "" && !restricted && !fromAway(cmd) && !args.Background
+	selected := res.parent == "" && args.Run == "" && args.Card == nil && !restricted && !fromAway(cmd) && !args.Background
 	if selected {
 		if err := a.selectSession(ctx, cmd.WorkspaceID, res.Session); err != nil {
 			return nil, err
@@ -511,13 +523,21 @@ func (a *app) macOn(ctx context.Context, workspaceID, sid string) (bool, error) 
 	return askOwner(selected) == sid, nil
 }
 
-func (a *app) promptCommand(_ context.Context, cmd pluginsdk.CommandRun, args promptArgs) (any, error) {
+func (a *app) promptCommand(ctx context.Context, cmd pluginsdk.CommandRun, args promptArgs) (any, error) {
 	args.From = origin(cmd)
 	args.Voice = !cmd.Agent && cmd.Via == voicePlugin
 	args.User = a.userWord(cmd)
 	s, err := a.lookup(cmd.WorkspaceID, args.Session)
 	if err != nil {
 		return nil, err
+	}
+	if args.CardLand {
+		if !a.factoryCard(cmd, s) {
+			return nil, errCardLandOrigin
+		}
+		if s.setCardLand() {
+			a.saveNow(ctx, s)
+		}
 	}
 	before := s.currentTurn()
 	if err := a.prompt(cmd.WorkspaceID, args); err != nil {

@@ -24,34 +24,49 @@ const (
 	notifyRequestMax  = 128
 )
 
-var notifySessionPattern = regexp.MustCompile(`^[a-z]{2,8}_[0-9a-f]{16}$`)
+var (
+	notifySessionPattern = regexp.MustCompile(`^[a-z]{2,8}_[0-9a-f]{16}$`)
+	notifySectionPattern = regexp.MustCompile(`^[a-z][a-z0-9-]{0,63}$`)
+	notifyPagePattern    = regexp.MustCompile(`^[A-Za-z0-9_.:/-]{1,128}$`)
+)
+
+type notifyOpen struct {
+	Section string `json:"section"`
+	Page    string `json:"page"`
+}
 
 type notifyParams struct {
-	WorkspaceID string `json:"workspaceId"`
-	Session     string `json:"session"`
-	Collapse    string `json:"collapse"`
-	Title       string `json:"title"`
-	Message     string `json:"message"`
-	Kind        string `json:"kind"`
-	Quiet       bool   `json:"quiet"`
-	Always      bool   `json:"always"`
-	Request     string `json:"request"`
+	WorkspaceID string      `json:"workspaceId"`
+	Session     string      `json:"session"`
+	Collapse    string      `json:"collapse"`
+	Title       string      `json:"title"`
+	Message     string      `json:"message"`
+	Kind        string      `json:"kind"`
+	Quiet       bool        `json:"quiet"`
+	Always      bool        `json:"always"`
+	Request     string      `json:"request"`
+	Source      string      `json:"source"`
+	MacMessage  string      `json:"macMessage"`
+	Open        *notifyOpen `json:"open"`
 }
 
 type notifyPayload struct {
-	ID        string `json:"id"`
-	Workspace string `json:"workspace"`
-	Session   string `json:"session,omitempty"`
-	Collapse  string `json:"collapse,omitempty"`
-	Owner     string `json:"owner,omitempty"`
-	Title     string `json:"title,omitempty"`
-	Message   string `json:"message"`
-	Kind      string `json:"kind"`
-	Agent     bool   `json:"agent,omitempty"`
-	Quiet     bool   `json:"quiet,omitempty"`
-	Always    bool   `json:"always,omitempty"`
-	Request   string `json:"request,omitempty"`
-	TS        string `json:"ts"`
+	ID        string      `json:"id"`
+	Workspace string      `json:"workspace"`
+	Session   string      `json:"session,omitempty"`
+	Collapse  string      `json:"collapse,omitempty"`
+	Owner     string      `json:"owner,omitempty"`
+	Title     string      `json:"title,omitempty"`
+	Message   string      `json:"message"`
+	Kind      string      `json:"kind"`
+	Agent     bool        `json:"agent,omitempty"`
+	Quiet     bool        `json:"quiet,omitempty"`
+	Always    bool        `json:"always,omitempty"`
+	Request   string      `json:"request,omitempty"`
+	Source    string      `json:"source,omitempty"`
+	MacText   string      `json:"macMessage,omitempty"`
+	Open      *notifyOpen `json:"open,omitempty"`
+	TS        string      `json:"ts"`
 }
 
 type notifyResult struct {
@@ -116,7 +131,11 @@ func (s *Server) notifyPayload(ctx context.Context, p notifyParams) (notifyPaylo
 	if len(p.Request) > notifyRequestMax {
 		return notifyPayload{}, invalidParams(fmt.Sprintf("request is at most %d bytes", notifyRequestMax))
 	}
-	return notifyPayload{
+	if p.Open != nil && (!notifySectionPattern.MatchString(p.Open.Section) || !notifyPagePattern.MatchString(p.Open.Page)) {
+		return notifyPayload{}, invalidParams("open needs a section id and a page id")
+	}
+	plugin := CallerFrom(ctx).IsPlugin() && !isAgentCall(ctx)
+	payload := notifyPayload{
 		ID:        id.New(notifyPrefix),
 		Workspace: p.WorkspaceID,
 		Session:   p.Session,
@@ -127,10 +146,16 @@ func (s *Server) notifyPayload(ctx context.Context, p notifyParams) (notifyPaylo
 		Kind:      kind,
 		Agent:     isAgentCall(ctx),
 		Quiet:     p.Quiet,
-		Always:    p.Always && CallerFrom(ctx).IsPlugin() && !isAgentCall(ctx),
+		Always:    p.Always && plugin,
 		Request:   p.Request,
 		TS:        time.Now().UTC().Format(notifyTimeLayout),
-	}, nil
+	}
+	if plugin {
+		payload.Source = notify.Clip(p.Source, notify.MaxTitle)
+		payload.MacText = notify.Clip(p.MacMessage, notify.MaxMessage)
+		payload.Open = p.Open
+	}
+	return payload, nil
 }
 
 func (s *Server) notifyOwner(ctx context.Context, workspaceID, sessionID string) (string, error) {

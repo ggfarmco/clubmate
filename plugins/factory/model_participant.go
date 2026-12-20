@@ -1,0 +1,539 @@
+package main
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"strings"
+	"time"
+
+	"clubmate/pkg/id"
+)
+
+const (
+	fallbackQuestion     = "question"
+	defaultFallbackAfter = 60 * time.Minute
+
+	deciderKind     = "review"
+	deciderSize     = "S"
+	deciderDiffWait = 5 * time.Second
+	patchChars      = 8000
+	noDiffYet       = "diff not read yet"
+	markNoAnswer    = "the decider did not answer: "
+
+	whyDeciderEnded = "it ended without a verdict"
+)
+
+var errNoDecider = errors.New("this address cannot decide a request")
+
+type participant struct {
+	Name         string
+	Runtime      string
+	Model        string
+	Effort       string
+	Instructions string
+	Memory       []Note
+}
+
+func (a *app) startDecider(ctx context.Context, ws string, r Request) error {
+	r, err := a.assignRun(ctx, ws, r)
+	if err != nil {
+		return err
+	}
+	c, ok := a.store.card(ws, r.Card)
+	if !ok {
+		return errCardNotFound
+	}
+	b, ok := a.store.board(ws, c.Board)
+	if !ok {
+		return errBoardNotFound
+	}
+	step, ok := stepOf(b, r.Step)
+	if !ok {
+		return fmt.Errorf("the board has no step %q", r.Step)
+	}
+	who, err := a.participantOf(ws, r.To)
+	if err != nil {
+		return err
+	}
+	if err := a.tl.load(ctx, ws, c.ID); err != nil {
+		return err
+	}
+	in := deciderInput{
+		Request: r,
+		Card:    c,
+		Board:   b,
+		Step:    step,
+		Who:     who,
+		Thread:  a.tl.list(ws, c.ID, 0, threadEntries),
+		Patch:   noDiffYet,
+		ForUser: r.To != r.Decider,
+	}
+	if r.Kind == requestGate {
+		in.Stat, in.Patch = a.readDiff(ctx, c.ID)
+	}
+	_, err = a.exec.StartStep(ctx, StepStart{
+		Workspace: ws,
+		Card:      c.ID,
+		Ref:       cardRef(c, b, step),
+		Step:      step.ID,
+		Kind:      deciderKind,
+		Size:      deciderSize,
+		Model:     who.Model,
+		Effort:    who.Effort,
+		Prompt:    deciderPrompt(in),
+		Base:      b.Base,
+		Repo:      b.Repo,
+		Run:       deciderRunOf(r),
+		Runtime:   who.Runtime,
+	})
+	if err != nil {
+		return err
+	}
+	return a.markStarted(ctx, ws, r)
+}
+
+func (a *app) startPending(ctx context.Context, ws string) {
+	for _, r := range a.store.allRequests(ws) {
+		if !a.needsDecider(ws, r) {
+			continue
+		}
+		a.launchAsync(ws, "decider/"+r.ID, func(ctx context.Context) error {
+			return a.startDecider(ctx, ws, r)
+		}, func(err error, _ int) {
+			if a.deciderStartFailed(ws, r) >= maxStartFails {
+				a.toUser(ws, r.Card, r.ID, markNoAnswer+err.Error())
+			}
+		})
+	}
+	for _, rt := range a.store.retroList(ws) {
+		if rt.Started || rt.Done {
+			continue
+		}
+		a.launchAsync(ws, "retro/"+rt.Run, func(ctx context.Context) error {
+			return a.startRetroRun(ctx, ws, rt)
+		}, func(err error, tries int) {
+			if tries >= maxStartFails {
+				a.giveUpRetro(ws, rt.Run)
+			}
+		})
+	}
+}
+
+func (a *app) launchAsync(ws, key string, run func(ctx context.Context) error, fail func(err error, tries int)) {
+	pl := a.pl
+	if pl == nil || pl.bg.Err() != nil {
+		return
+	}
+	pl.mu.Lock()
+	if at, ok := pl.failed[key]; pl.starting[key] || ok && a.now().Sub(at) < pullTick {
+		pl.mu.Unlock()
+		return
+	}
+	pl.starting[key] = true
+	pl.mu.Unlock()
+	pl.wg.Add(1)
+	go func() {
+		defer pl.wg.Done()
+		ctx, cancel := context.WithTimeout(pl.bg, startTimeout)
+		err := run(ctx)
+		cancel()
+		pl.mu.Lock()
+		delete(pl.starting, key)
+		tries := 0
+		if err != nil {
+			pl.failed[key] = a.now()
+			pl.fails[key]++
+			tries = pl.fails[key]
+		} else {
+			delete(pl.failed, key)
+			delete(pl.fails, key)
+		}
+		pl.mu.Unlock()
+		if err != nil && pl.bg.Err() == nil {
+			fmt.Fprintf(os.Stderr, "factory: start %s: %v\n", key, err)
+			fail(err, tries)
+		}
+		a.poke(ws)
+	}()
+}
+
+func (a *app) needsDecider(ws string, r Request) bool {
+	if r.Verdict != nil || r.Started || r.GivenBack && isUserAddress(r.To) || !a.cardOpen(ws, r.Card) {
+		return false
+	}
+	kind, _, err := ParseAddress(string(r.To))
+	if err != nil || kind != addrModel && kind != addrAgent {
+		return false
+	}
+	return !a.limited(ws, r.To)
+}
+
+func (a *app) assignRun(ctx context.Context, ws string, r Request) (Request, error) {
+	var out Request
+	_, _, err := a.store.mutateGate(ctx, ws, r.Card, func(_ *Card, put func(Request) Request) error {
+		cur, ok := a.store.request(ws, r.ID)
+		if !ok || cur.Verdict != nil || isUserAddress(cur.To) {
+			return errNoChange
+		}
+		if deciderRunOf(cur) == "" {
+			setDeciderRun(&cur, id.New("fs"))
+			cur = put(cur)
+		}
+		out = cur
+		return nil
+	})
+	return out, err
+}
+
+func (a *app) markStarted(ctx context.Context, ws string, r Request) error {
+	_, _, err := a.store.mutateGate(ctx, ws, r.Card, func(_ *Card, put func(Request) Request) error {
+		cur, ok := a.store.request(ws, r.ID)
+		if !ok || cur.Started {
+			return errNoChange
+		}
+		cur.Started = true
+		put(cur)
+		return nil
+	})
+	if errors.Is(err, errNoChange) {
+		return nil
+	}
+	return err
+}
+
+func (a *app) deciderStartFailed(ws string, r Request) int {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(a.pl.bg), commandTimeout)
+	defer cancel()
+	var fails int
+	_, _, err := a.store.mutateGate(ctx, ws, r.Card, func(_ *Card, put func(Request) Request) error {
+		cur, ok := a.store.request(ws, r.ID)
+		if !ok || cur.Verdict != nil {
+			return errNoChange
+		}
+		cur.StartFails++
+		fails = cur.StartFails
+		put(cur)
+		return nil
+	})
+	if err != nil && !errors.Is(err, errNoChange) {
+		fmt.Fprintf(os.Stderr, "factory: count the failed start of request %s: %v\n", r.ID, err)
+	}
+	return fails
+}
+
+func (a *app) deciderEnded(ev ExecEvent) {
+	a.deciderStopped(ev, whyDeciderEnded)
+}
+
+func (a *app) deciderFailed(ev ExecEvent) {
+	a.deciderStopped(ev, whyFailed+ev.Text)
+}
+
+func (a *app) deciderStopped(ev ExecEvent, why string) {
+	for _, r := range a.store.requestsOf(ev.Workspace, ev.Card) {
+		if r.Verdict == nil && deciderRunOf(r) == ev.Run && !isUserAddress(r.To) {
+			a.toUser(ev.Workspace, ev.Card, r.ID, markNoAnswer+why)
+		}
+	}
+}
+
+func (a *app) toUser(ws, card, request, why string) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(a.pl.bg), commandTimeout)
+	defer cancel()
+	var by Address
+	var back Request
+	c, _, err := a.store.mutateGate(ctx, ws, card, func(c *Card, put func(Request) Request) error {
+		r, ok := a.store.request(ws, request)
+		if !ok || r.Verdict != nil || isUserAddress(r.To) {
+			return errNoChange
+		}
+		by = r.To
+		r.To, r.Fallback, r.Deadline, r.Paused, r.DeciderRun = userLocal, nil, nil, false, ""
+		if r.Kind == requestGate {
+			r.Run = ""
+		}
+		back = put(r)
+		if r.Kind == requestGate && c.Step == r.Step && c.State == stateWorking {
+			c.State = stateWaitsForApproval
+		}
+		return nil
+	})
+	if err != nil {
+		if !errors.Is(err, errNoChange) {
+			fmt.Fprintf(os.Stderr, "factory: give request %s to the user: %v\n", request, err)
+		}
+		return
+	}
+	if _, err := a.record(ctx, ws, c, []Entry{{Kind: entryMark, By: by, Step: back.Step, Text: why}}); err != nil {
+		fmt.Fprintf(os.Stderr, "factory: give request %s to the user: %v\n", request, err)
+	}
+	if back.Kind == requestGate {
+		a.emitGateWaits(ctx, ws, back)
+	}
+}
+
+func (a *app) answerQuestion(ctx context.Context, ws string, first Request, pick func(Card) (Request, error), verdict func(Request) Verdict, notes string) (gateReply, error) {
+	r, err := pick(Card{})
+	if err != nil {
+		return gateReply{}, err
+	}
+	a.setAnswering(r.ID, true)
+	defer a.setAnswering(r.ID, false)
+	if err := a.exec.Answer(ctx, first.Run, r.ExecRequest, notes); err != nil {
+		return gateReply{}, fmt.Errorf("deliver the answer: %w", err)
+	}
+	reply, err := a.settle(ctx, ws, first.Card, pick, verdict)
+	if err != nil {
+		return gateReply{}, err
+	}
+	if err := a.answered(ctx, ExecEvent{Kind: execAnswered, Workspace: ws, Card: first.Card, Run: first.Run}); err != nil && !errors.Is(err, errNoChange) {
+		return gateReply{}, err
+	}
+	if c, ok := a.store.card(ws, first.Card); ok {
+		reply.Card = a.withColumn(ws, c)
+	}
+	return reply, nil
+}
+
+func (a *app) questionFallback(ws string, c Card, from Address) *Fallback {
+	var gate *Fallback
+	if b, ok := a.store.board(ws, c.Board); ok {
+		if s, ok := stepOf(b, c.Step); ok && s.Gate != nil && s.Gate.Fallback != nil {
+			gate = s.Gate.Fallback
+		}
+	}
+	if _, ref, err := ParseAddress(string(from)); err == nil {
+		if ag, ok := a.store.agent(ws, ref); ok && ag.Fallbacks[fallbackQuestion] != "" {
+			after := defaultFallbackAfter
+			if gate != nil {
+				after = gate.After
+			}
+			return &Fallback{After: after, To: ag.Fallbacks[fallbackQuestion]}
+		}
+	}
+	if gate == nil {
+		return nil
+	}
+	own := *gate
+	return &own
+}
+
+func (a *app) participantOf(ws string, to Address) (participant, error) {
+	kind, ref, err := ParseAddress(string(to))
+	if err != nil {
+		return participant{}, err
+	}
+	switch kind {
+	case addrModel:
+		runtime, model := modelOf(to)
+		return participant{Name: string(to), Runtime: runtime, Model: model}, nil
+	case addrAgent:
+		ag, ok := a.store.agent(ws, ref)
+		if !ok {
+			return participant{}, errAgentNotFound
+		}
+		return participant{
+			Name:         ag.Name,
+			Runtime:      cmp.Or(ag.Runtime, defaultRuntime),
+			Model:        ag.Model,
+			Effort:       ag.Effort,
+			Instructions: ag.Instructions,
+			Memory:       memoryTail(ag.Memory),
+		}, nil
+	}
+	return participant{}, errNoDecider
+}
+
+func (a *app) runtimeOf(ws string, to Address) (string, bool) {
+	who, err := a.participantOf(ws, to)
+	return who.Runtime, err == nil
+}
+
+func (a *app) limited(ws string, to Address) bool {
+	runtime, ok := a.runtimeOf(ws, to)
+	return ok && !a.exec.Capacity(runtime).Free
+}
+
+func (a *app) limitedTargets(ws string) func(Address) bool {
+	held := map[Address]bool{}
+	for _, r := range a.store.allRequests(ws) {
+		if r.Fallback == nil {
+			continue
+		}
+		if _, seen := held[r.Fallback.To]; !seen {
+			held[r.Fallback.To] = a.limited(ws, r.Fallback.To)
+		}
+	}
+	return func(to Address) bool { return held[to] }
+}
+
+func (a *app) readDiff(ctx context.Context, card string) (DiffStat, string) {
+	ctx, cancel := context.WithTimeout(ctx, deciderDiffWait)
+	defer cancel()
+	d, err := a.exec.Diff(ctx, card)
+	if err != nil || d.Patch == "" && d.Files == 0 {
+		return DiffStat{}, noDiffYet
+	}
+	return d, clip(d.Patch, patchChars)
+}
+
+func (a *app) setAnswering(request string, on bool) {
+	if a.pl == nil {
+		return
+	}
+	a.pl.mu.Lock()
+	defer a.pl.mu.Unlock()
+	if on {
+		a.pl.answering[request] = true
+		return
+	}
+	delete(a.pl.answering, request)
+}
+
+func (a *app) isAnswering(request string) bool {
+	if a.pl == nil {
+		return false
+	}
+	a.pl.mu.Lock()
+	defer a.pl.mu.Unlock()
+	return a.pl.answering[request]
+}
+
+func (a *app) otherQuestions(ws, card, run string) bool {
+	for _, r := range a.store.requestsOf(ws, card) {
+		if r.Kind == requestQuestion && r.Verdict == nil && (r.Run != run || a.isAnswering(r.ID)) {
+			return true
+		}
+	}
+	return false
+}
+
+func deciderRunOf(r Request) string {
+	if r.Kind == requestQuestion {
+		return r.DeciderRun
+	}
+	return r.Run
+}
+
+func setDeciderRun(r *Request, run string) {
+	if r.Kind == requestQuestion {
+		r.DeciderRun = run
+		return
+	}
+	r.Run = run
+}
+
+type deciderInput struct {
+	Request Request
+	Card    Card
+	Board   Board
+	Step    Step
+	Who     participant
+	Thread  []Entry
+	Stat    DiffStat
+	Patch   string
+	ForUser bool
+}
+
+func deciderPrompt(in deciderInput) string {
+	var p strings.Builder
+	line := func(format string, args ...any) {
+		fmt.Fprintf(&p, format, args...)
+		p.WriteByte('\n')
+	}
+	c, step := in.Card, in.Step
+	line("%s", promptBlock)
+	line("You are %s. You do not work on the card: you decide one request about it, then you stop.", in.Who.Name)
+	if in.ForUser {
+		line("The user did not answer in time, so you decide for the user.")
+	}
+	line("")
+	if in.Request.Kind == requestQuestion {
+		line("## Question of the agent of step %q", cmp.Or(step.Title, step.ID))
+		line("%s", cmp.Or(c.Ask, "(no text: read the thread)"))
+		line("")
+		line("Answer it as the user would. When your answer is a guess, say so in the answer.")
+	} else {
+		line("## Gate at the end of step %q", cmp.Or(step.Title, step.ID))
+		line("The agent of this step finished its work. Decide if the card may go on.")
+		line("- approve: the card moves on along the board's main route.")
+		line("- revise: the same agent works again with your notes (at most %d rounds from a decider, then the card waits for the user).", reviseCap)
+		if back := backStepIDs(in.Board, step.ID); len(back) > 0 {
+			line("- sendBack: the card goes to one of these steps: %s.", strings.Join(back, ", "))
+		}
+	}
+	line("")
+	line("## Card #%d: %s", c.Number, c.Title)
+	if c.Text != "" {
+		line("%s", c.Text)
+	}
+	if c.AcceptWhen != "" {
+		line("Accept when: %s", c.AcceptWhen)
+	}
+	if len(c.Conditions) > 0 {
+		line("Conditions: %s", strings.Join(c.Conditions, ", "))
+	}
+	if in.Who.Instructions != "" {
+		line("")
+		line("## Your instructions")
+		line("%s", in.Who.Instructions)
+	}
+	if len(in.Who.Memory) > 0 {
+		line("")
+		line("## Your memory")
+		for _, n := range in.Who.Memory {
+			line("- %s", n.Text)
+		}
+	}
+	if in.Request.Kind == requestGate {
+		if summary, ok := lastPost(in.Thread, step.ID); ok {
+			line("")
+			line("## Summary of the step")
+			line("%s", summary)
+		}
+		line("")
+		line("## Changes")
+		if in.Patch == noDiffYet {
+			line("%s", noDiffYet)
+		} else {
+			line("%d files, +%d -%d", in.Stat.Files, in.Stat.Added, in.Stat.Removed)
+			line("%s", in.Patch)
+		}
+	}
+	if tail := threadTail(in.Thread); len(tail) > 0 {
+		line("")
+		line("## Thread (oldest first)")
+		for _, e := range tail {
+			line("- %s", entryLine(e))
+		}
+	}
+	line("")
+	if in.Request.Kind == requestQuestion {
+		line("Finish with factory_verdict {request: %q, verdict: \"answer\", notes: \"<your answer>\"}.", in.Request.ID)
+	} else {
+		line("Finish with factory_verdict {request: %q, verdict: \"approve\" | \"revise\" | \"sendBack\", step: \"<for sendBack>\", notes: \"<your reasoning>\"}. notes are required.", in.Request.ID)
+	}
+	return p.String()
+}
+
+func backStepIDs(b Board, step string) []string {
+	var out []string
+	for _, m := range b.Moves {
+		if m.From == step && m.Back {
+			out = append(out, m.To)
+		}
+	}
+	return out
+}
+
+func lastPost(entries []Entry, step string) (string, bool) {
+	for i := len(entries) - 1; i >= 0; i-- {
+		if e := entries[i]; e.Kind == entryPost && e.Step == step && e.Text != "" {
+			return clip(e.Text, threadChars), true
+		}
+	}
+	return "", false
+}

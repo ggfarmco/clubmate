@@ -38,6 +38,12 @@ public enum PhoneSections {
         view.flatMap { list(in: $0.tree) }.flatMap { $0.string("selected") }
     }
 
+    public static func pageReady(_ page: String, sidebar: SlotView?) -> Bool {
+        guard let sidebar else { return false }
+        guard let list = list(in: sidebar.tree) else { return true }
+        return list.string("selected") == page
+    }
+
     static func document(in node: SDUINode) -> SDUINode? {
         if node.type == "document" { return node }
         return node.children.lazy.compactMap(document(in:)).first

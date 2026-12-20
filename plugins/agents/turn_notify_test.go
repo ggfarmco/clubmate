@@ -11,7 +11,7 @@ import (
 )
 
 type notePost struct {
-	Workspace, Session, Title, Message, Kind string
+	Workspace, Session, Title, Message, Kind, Source, MacMessage, Request string
 }
 
 func (f *fixture) notes(t *testing.T) []notePost {

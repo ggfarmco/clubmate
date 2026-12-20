@@ -16,9 +16,10 @@ public struct InboxItem: Sendable, Equatable, Identifiable, Hashable {
     public let quiet: Bool
     public let always: Bool
     public let request: String?
+    public let open: NotifyOpen?
     public let date: Date
 
-    public init(notificationID: String, computerID: String, workspace: String, session: String? = nil, collapse: String? = nil, title: String = "", message: String, kind: NotificationKind = .info, viaAgent: Bool = false, pushed: Bool = false, quiet: Bool = false, always: Bool = false, request: String? = nil, date: Date) {
+    public init(notificationID: String, computerID: String, workspace: String, session: String? = nil, collapse: String? = nil, title: String = "", message: String, kind: NotificationKind = .info, viaAgent: Bool = false, pushed: Bool = false, quiet: Bool = false, always: Bool = false, request: String? = nil, open: NotifyOpen? = nil, date: Date) {
         self.notificationID = notificationID
         self.computerID = computerID
         self.workspace = workspace
@@ -32,11 +33,17 @@ public struct InboxItem: Sendable, Equatable, Identifiable, Hashable {
         self.quiet = quiet
         self.always = always
         self.request = request
+        self.open = open
         self.date = date
     }
 
     public var id: String {
         computerID + "|" + notificationID
+    }
+
+    public var destination: Destination? {
+        if let open { return .section(id: open.section, item: open.page) }
+        return session.map(Destination.session)
     }
 
     public init?(_ event: BusEvent, computerID: String, received: Date) {
@@ -55,6 +62,7 @@ public struct InboxItem: Sendable, Equatable, Identifiable, Hashable {
             quiet: posted.quiet,
             always: posted.always,
             request: posted.request,
+            open: posted.open,
             date: posted.date ?? received
         )
     }

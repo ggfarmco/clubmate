@@ -132,6 +132,9 @@ extension AgentSession {
     public func stateLine(now: Date, waitingChildren: Int = 0, waitingAsides: Int = 0) -> SessionStateLine {
         let age = { (date: Date) in ShortAge.since(date, now: now) }
         if let hold = askHoldLine(now: now) { return hold }
+        if let cardEntryLine {
+            return SessionStateLine(text: cardEntryLine, tone: .needsYou, age: pendingSummary.map { age($0.at) })
+        }
         if let rowDetail, kind == GateEntry.kind, let cut = rowDetail.range(of: " · ") {
             return SessionStateLine(lead: String(rowDetail[..<cut.lowerBound]), text: "· " + rowDetail[cut.upperBound...])
         }

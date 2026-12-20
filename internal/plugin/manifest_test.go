@@ -242,6 +242,18 @@ func TestManifestRefusesAScreenOfAForeignSection(t *testing.T) {
 	assert.ErrorIs(t, err, plugin.ErrInvalidManifest)
 }
 
+func TestAnyRowNeedsParamAndFrom(t *testing.T) {
+	dir := t.TempDir()
+	load := func(list, job string) error {
+		writeManifest(t, dir, `{"id":"beta","name":"Beta","version":"0.1.0","protocol":1,"command":["run"],"contributes":{"sections":[{"id":"beta","title":"Beta"}],"screens":[{"id":"beta.list","legacy":{`+list+`}},{"id":"beta.job","params":["id"],"legacy":{`+job+`}}]}}`)
+		_, err := plugin.Load(dir)
+		return err
+	}
+	require.NoError(t, load(`"slot":"beta.sidebar"`, `"slot":"beta.main","param":"id","from":"beta.sidebar","anyRow":true`))
+	assert.ErrorIs(t, load(`"slot":"beta.sidebar","anyRow":true`, `"slot":"beta.main","param":"id","from":"beta.sidebar"`), plugin.ErrInvalidManifest)
+	assert.ErrorIs(t, load(`"slot":"beta.sidebar"`, `"slot":"beta.main","anyRow":true`), plugin.ErrInvalidManifest)
+}
+
 func TestManifestRefusesABadLegacyScreen(t *testing.T) {
 	dir := t.TempDir()
 	load := func(screens string) error {

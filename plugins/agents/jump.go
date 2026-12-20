@@ -111,7 +111,7 @@ func numberedRow(items []sdui.TreeItem, n int) string {
 func needsOrder(infos []sessionInfo) []int {
 	var order []int
 	for i, info := range infos {
-		if info.NeedsYou && !info.Hidden && (info.Kind == "" || info.Kind == kindRun) {
+		if info.NeedsYou && !info.Hidden && (info.Kind == "" || info.Kind == kindRun || info.Kind == kindCard) && !info.underCard {
 			order = append(order, i)
 		}
 	}
@@ -163,6 +163,8 @@ func stepNeeds(ids []string, selected string, by int) string {
 type navTarget struct {
 	Session string `json:"session"`
 	Page    string `json:"page,omitempty"`
+	Card    string `json:"card,omitempty"`
+	Board   string `json:"board,omitempty"`
 }
 
 func targetOf(id string) navTarget {
@@ -238,11 +240,27 @@ func (a *app) nextNeeds(workspaceID string, by int) (navTarget, error) {
 	a.uiMu.Lock()
 	selected := p.selected
 	a.uiMu.Unlock()
-	next := stepNeeds(needsIDs(a.infos(workspaceID)), cmp.Or(a.keysSession(workspaceID), selected), by)
+	infos := a.infos(workspaceID)
+	next := stepNeeds(needsIDs(infos), cmp.Or(a.keysSession(workspaceID), a.shownCardEntry(workspaceID, infos), selected), by)
 	if next == "" {
 		return navTarget{}, errNoNeeds
 	}
+	if i := slices.IndexFunc(infos, func(info sessionInfo) bool { return info.Kind == kindCard && info.ID == next }); i >= 0 {
+		return navTarget{Card: infos[i].Card.ID, Board: infos[i].Card.Board}, nil
+	}
 	return targetOf(next), nil
+}
+
+func (a *app) shownCardEntry(workspaceID string, infos []sessionInfo) string {
+	card := cardOnScreen(a.shownScreen(workspaceID))
+	if card == "" {
+		return ""
+	}
+	i := slices.IndexFunc(infos, func(info sessionInfo) bool { return info.Kind == kindCard && info.Card.ID == card })
+	if i < 0 {
+		return ""
+	}
+	return infos[i].ID
 }
 
 func (a *app) last(ctx context.Context, workspaceID string) (navTarget, error) {

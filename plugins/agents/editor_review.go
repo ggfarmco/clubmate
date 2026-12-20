@@ -38,10 +38,14 @@ func (a *app) editorReviewMode() string {
 
 func (a *app) pluginChanged(payload json.RawMessage) {
 	var p struct {
-		ID string `json:"id"`
+		ID      string `json:"id"`
+		Running bool   `json:"running"`
 	}
 	if json.Unmarshal(payload, &p) != nil {
 		return
+	}
+	if !p.Running {
+		go a.dropHomeNeeds(context.Background(), p.ID)
 	}
 	if p.ID == remotePlugin {
 		go a.loadCompanion(context.Background())

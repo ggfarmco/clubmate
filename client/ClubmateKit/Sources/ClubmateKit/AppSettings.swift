@@ -44,13 +44,23 @@ public enum SidebarDrawer {
     }
 }
 
+public enum FactorySection {
+    public static let id = "factory"
+    public static let mainWidth: Double = 320
+}
+
 public enum ChatColumn {
     public static let suffix = ".chat"
     public static let minWidth: Double = 320
     public static let defaultWidth: Double = 392
 
     public static func hiddenAtFirst(_ section: String) -> Bool {
-        section != CodeSection.id
+        section != CodeSection.id && section != FactorySection.id
+    }
+
+    public static func hides(_ section: String, tree: SDUINode?) -> Bool {
+        guard section == FactorySection.id, let tree else { return false }
+        return tree.type == "empty" && tree.string("text")?.isEmpty != false
     }
 
     public static func slot(for section: String) -> String {

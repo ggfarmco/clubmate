@@ -112,7 +112,7 @@ type hubTold struct {
 }
 
 func (r record) hubMember() bool {
-	return !r.closed() && !r.isAside() && r.GateFor == nil && r.Run == nil && !r.restricted()
+	return !r.closed() && !r.isAside() && r.GateFor == nil && r.Run == nil && r.Card == nil && !r.restricted()
 }
 
 func hubRoot(rec record) string {

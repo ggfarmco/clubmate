@@ -19,8 +19,10 @@ public struct HubNotification: Sendable, Equatable, Codable {
     public let source: Source
     public let date: Date?
     public let request: String?
+    public let origin: String?
+    public let open: NotifyOpen?
 
-    public init(id: String, workspace: String, session: String? = nil, owner: String? = nil, title: String = "", message: String, kind: NotificationKind = .info, viaAgent: Bool = false, source: Source = .bus, date: Date? = nil, request: String? = nil) {
+    public init(id: String, workspace: String, session: String? = nil, owner: String? = nil, title: String = "", message: String, kind: NotificationKind = .info, viaAgent: Bool = false, source: Source = .bus, date: Date? = nil, request: String? = nil, origin: String? = nil, open: NotifyOpen? = nil) {
         self.id = id
         self.workspace = workspace
         self.session = session
@@ -32,6 +34,8 @@ public struct HubNotification: Sendable, Equatable, Codable {
         self.source = source
         self.date = date
         self.request = request
+        self.origin = origin
+        self.open = open
     }
 
     public init(_ alert: AgentAlert) {
@@ -46,11 +50,13 @@ public struct HubNotification: Sendable, Equatable, Codable {
             session: posted.session,
             owner: posted.owner,
             title: posted.title,
-            message: posted.message,
+            message: posted.macMessage ?? posted.message,
             kind: posted.kind,
             viaAgent: posted.viaAgent,
             date: posted.date,
-            request: posted.request
+            request: posted.request,
+            origin: posted.origin,
+            open: posted.open
         )
     }
 
@@ -64,7 +70,11 @@ public struct HubNotification: Sendable, Equatable, Codable {
 
     public func source(workspaceName: String?) -> String {
         var parts = [workspaceName ?? workspace]
-        if let session { parts.append(Self.sessionLabel(session: session, owner: owner)) }
+        if let origin {
+            parts.append(origin)
+        } else if let session {
+            parts.append(Self.sessionLabel(session: session, owner: owner))
+        }
         if viaAgent { parts.append("via agent") }
         return parts.joined(separator: " · ")
     }

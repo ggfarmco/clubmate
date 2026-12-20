@@ -34,6 +34,7 @@ var (
 	errDiffviewCwd    = errors.New("diffview: cwd must be absolute")
 	errDiffviewRev    = errors.New("diffview: rev must be a commit sha")
 	errDiffviewBase   = errors.New("diffview: pass a commit sha as rev or a branch as base")
+	errDiffviewCard   = errors.New("diffview: card needs an id and a board")
 	errChecktimeRoot  = errors.New("checktime: root must be absolute")
 	errNoSelection    = errors.New("no selection")
 	shaPattern        = regexp.MustCompile(`^[0-9a-f]{7,40}$`)
@@ -47,11 +48,12 @@ type openArgs struct {
 }
 
 type diffviewArgs struct {
-	Cwd     string `json:"cwd"`
-	Rev     string `json:"rev"`
-	Base    string `json:"base"`
-	Session string `json:"session"`
-	Turn    int    `json:"turn"`
+	Cwd     string      `json:"cwd"`
+	Rev     string      `json:"rev"`
+	Base    string      `json:"base"`
+	Session string      `json:"session"`
+	Turn    int         `json:"turn"`
+	Card    *reviewCard `json:"card"`
 }
 
 type reviewShowArgs struct {
@@ -194,6 +196,12 @@ func (a *app) diffview(ctx context.Context, h *pluginsdk.Host, workspaceID strin
 		req = openReviewReq{Key: reviewKey{Worktree: cwd, Base: args.Base}, BaseRev: rev, Left: left}
 	} else if args.Turn > 0 {
 		req.Left = fmt.Sprintf("Before turn %d", args.Turn)
+	}
+	if args.Card != nil {
+		if err := args.Card.check(); err != nil {
+			return err
+		}
+		req.Card = args.Card
 	}
 	if args.Session != "" {
 		s := a.agentSession(ctx, h, workspaceID, args.Session)

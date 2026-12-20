@@ -1,0 +1,1089 @@
+package main
+
+import (
+	"bytes"
+	"cmp"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+
+	"clubmate/pkg/cmdid"
+	"clubmate/pkg/contract"
+	"clubmate/pkg/sdui"
+	"clubmate/plugins/internal/agentsapi"
+)
+
+const (
+	sessionLookupTimeout = 3 * time.Second
+	execCallTimeout      = 5 * time.Second
+	worktreeWait         = 2 * time.Minute
+	diffTimeout          = 20 * time.Second
+	gitWaitDelay         = 2 * time.Second
+	modelsTTL            = 30 * time.Second
+	patchLines           = 2000
+	patchBytes           = 4 << 20
+
+	execPrefix       = "exec/local/"
+	factoryHome      = "factory"
+	threadBlock      = "[Clubmate factory thread]"
+	landText         = "[Clubmate factory] The final gate passed: run git_test, then git_land into %s."
+	qwenWhy          = "only a child session may run Qwen today"
+	entryElicitation = "elicitation"
+	pendingQuestion  = "question"
+	turnAsk          = "turn"
+	statusError      = "error"
+	acceptAction     = "accept"
+
+	statusRunning   = "running"
+	statusIdle      = "idle"
+	statusDone      = "done"
+	gateReviewing   = "reviewing"
+	landRefusedText = "the session ended its turn without landing"
+	landClosedText  = "the session closed before it landed"
+)
+
+var (
+	errUnknownRun = errors.New("unknown run")
+	errNoBase     = errors.New("the base branch has no worktree")
+	errNoQuestion = errors.New("the session has no such question")
+	errManyFields = errors.New("the question is a form with several fields; answer it on the Mac")
+)
+
+var childOnly = []string{runtimeQwen}
+
+type sessionTitles interface {
+	sessionTitle(ctx context.Context, ws, session string) string
+}
+
+type localHost interface {
+	storage
+	RunCommand(ctx context.Context, id, workspaceID string, args any, out any) error
+}
+
+type gitRunner func(ctx context.Context, dir string, args ...string) ([]byte, error)
+
+type runRecord struct {
+	Workspace string `json:"workspace"`
+	Session   string `json:"session"`
+	Card      string `json:"card"`
+	Runtime   string `json:"runtime,omitempty"`
+	Started   bool   `json:"started,omitempty"`
+	Gone      bool   `json:"gone,omitempty"`
+	Ended     bool   `json:"ended,omitempty"`
+	Landing   bool   `json:"landing,omitempty"`
+	Busy      bool   `json:"busy,omitempty"`
+}
+
+type runState struct {
+	runRecord
+	asking string
+	limit  *time.Time
+	queued string
+}
+
+type cardRecord struct {
+	Workspace string `json:"workspace,omitempty"`
+	Branch    string `json:"branch"`
+	Worktree  string `json:"worktree"`
+	Base      string `json:"base,omitempty"`
+}
+
+type modelsEntry struct {
+	at       time.Time
+	runtimes []RuntimeInfo
+}
+
+type localExecutor struct {
+	h   localHost
+	now func() time.Time
+	git gitRunner
+
+	mu         sync.Mutex
+	runs       map[string]*runState
+	bySession  map[string]string
+	cards      map[string]cardRecord
+	diffs      map[string]DiffStat
+	refreshing map[string]bool
+	again      map[string]bool
+	models     map[string]modelsEntry
+	locks      sync.Map
+
+	modelsMu sync.Mutex
+
+	queueMu sync.Mutex
+	queue   []ExecEvent
+	wake    chan struct{}
+	out     chan ExecEvent
+	stop    chan struct{}
+	ctx     context.Context
+	cancel  context.CancelFunc
+	wg      sync.WaitGroup
+}
+
+var _ Executor = (*localExecutor)(nil)
+
+func newLocalExecutor(h localHost, now func() time.Time) *localExecutor {
+	e := &localExecutor{
+		h:          h,
+		now:        now,
+		git:        runGit,
+		runs:       map[string]*runState{},
+		bySession:  map[string]string{},
+		cards:      map[string]cardRecord{},
+		diffs:      map[string]DiffStat{},
+		refreshing: map[string]bool{},
+		again:      map[string]bool{},
+		models:     map[string]modelsEntry{},
+		wake:       make(chan struct{}, 1),
+		out:        make(chan ExecEvent),
+		stop:       make(chan struct{}),
+	}
+	e.ctx, e.cancel = context.WithCancel(context.Background())
+	e.wg.Add(1)
+	go e.pump()
+	return e
+}
+
+func (e *localExecutor) load(ctx context.Context) error {
+	keys, err := e.h.StorageList(ctx, execPrefix)
+	if err != nil {
+		return err
+	}
+	for _, key := range keys {
+		parts := strings.Split(strings.TrimPrefix(key, execPrefix), "/")
+		switch {
+		case len(parts) == 3 && parts[1] == "run":
+			var rec runRecord
+			if ok, err := e.h.StorageGet(ctx, key, &rec); err != nil || !ok {
+				if err != nil {
+					return err
+				}
+				continue
+			}
+			rec.Workspace = parts[0]
+			e.addRun(parts[2], rec)
+		case len(parts) == 2:
+			var rec cardRecord
+			if ok, err := e.h.StorageGet(ctx, key, &rec); err != nil || !ok {
+				if err != nil {
+					return err
+				}
+				continue
+			}
+			rec.Workspace = parts[0]
+			e.mu.Lock()
+			e.cards[parts[1]] = rec
+			e.mu.Unlock()
+		}
+	}
+	return nil
+}
+
+func (e *localExecutor) close() {
+	e.cancel()
+	close(e.stop)
+	e.wg.Wait()
+}
+
+func (e *localExecutor) Events() <-chan ExecEvent {
+	return e.out
+}
+
+func (e *localExecutor) StartStep(ctx context.Context, s StepStart) (Run, error) {
+	if s.Run == "" || s.Workspace == "" || s.Card == "" && s.Title == "" {
+		return Run{}, errors.New("invalid_params: a step needs a run, a workspace and a card or a title")
+	}
+	runtime := cmp.Or(s.Runtime, runtimeClaude)
+	worktree, err := e.worktreeFor(ctx, s)
+	if err != nil {
+		return Run{}, err
+	}
+	rec := runRecord{Workspace: s.Workspace, Session: sessionOf(s.Run), Card: s.Card, Runtime: runtime}
+	e.addRun(s.Run, rec)
+	if err := e.h.StorageSet(ctx, execRunKey(s.Workspace, s.Run), rec); err != nil {
+		return Run{}, err
+	}
+	ref := s.Ref
+	ref.ID, ref.Step = s.Card, s.Step
+	args := map[string]any{
+		"session":    rec.Session,
+		"prompt":     s.Prompt,
+		"title":      cmp.Or(s.Title, stepTitle(ref)),
+		"agent":      runtime,
+		"background": true,
+	}
+	if s.Card != "" {
+		args["card"] = ref
+	}
+	for k, v := range map[string]string{"model": s.Model, "effort": s.Effort, "kind": s.Kind, "size": s.Size, "worktree": worktree} {
+		if v != "" {
+			args[k] = v
+		}
+	}
+	if err := e.call(ctx, cmdid.AgentsNew, s.Workspace, args, nil); err != nil {
+		return Run{}, fmt.Errorf("start the session: %w", err)
+	}
+	rec = e.update(s.Run, func(st *runState) { st.Started = true })
+	if err := e.h.StorageSet(ctx, execRunKey(s.Workspace, s.Run), rec); err != nil {
+		return Run{}, err
+	}
+	e.emit(ExecEvent{Kind: execStarted, Workspace: s.Workspace, Card: s.Card, Run: s.Run})
+	return Run{ID: s.Run, Where: whereLocal}, nil
+}
+
+func (e *localExecutor) Deliver(ctx context.Context, d Delivery) error {
+	if !d.Wake {
+		return nil
+	}
+	rec, ok := e.recordOf(d.Run)
+	if !ok {
+		return errUnknownRun
+	}
+	return e.call(ctx, cmdid.AgentsPrompt, rec.Workspace, map[string]string{"session": rec.Session, "text": threadBlock + "\n" + d.Text}, nil)
+}
+
+func (e *localExecutor) Answer(ctx context.Context, run, request, text string) error {
+	rec, ok := e.recordOf(run)
+	if !ok {
+		return errUnknownRun
+	}
+	if request == "" {
+		return e.call(ctx, cmdid.AgentsAnswer, rec.Workspace, map[string]string{"session": rec.Session, "text": text}, nil)
+	}
+	key, err := e.elicitationKey(ctx, rec, request)
+	if err != nil {
+		return err
+	}
+	args := map[string]any{
+		"session": rec.Session,
+		"request": request,
+		"action":  acceptAction,
+		"answers": []map[string]string{{"key": key, "value": text}},
+	}
+	return e.call(ctx, cmdid.AgentsElicitation, rec.Workspace, args, nil)
+}
+
+type elicitationEntry struct {
+	Kind        string `json:"kind"`
+	ID          string `json:"id"`
+	Elicitation *struct {
+		Fields []struct {
+			Key      string `json:"key"`
+			Required bool   `json:"required"`
+		} `json:"fields"`
+	} `json:"elicitation"`
+}
+
+func (e *localExecutor) elicitationKey(ctx context.Context, rec runRecord, request string) (string, error) {
+	var reply struct {
+		Entries []elicitationEntry `json:"entries"`
+	}
+	args := map[string]any{"session": rec.Session, "last": true}
+	if err := e.call(ctx, cmdid.AgentsTranscript, rec.Workspace, args, &reply); err != nil {
+		return "", fmt.Errorf("read the question: %w", err)
+	}
+	i := slices.IndexFunc(reply.Entries, func(en elicitationEntry) bool {
+		return en.Kind == entryElicitation && en.ID == request && en.Elicitation != nil
+	})
+	if i < 0 {
+		return "", fmt.Errorf("%w: %s", errNoQuestion, request)
+	}
+	fields := reply.Entries[i].Elicitation.Fields
+	switch {
+	case len(fields) == 1:
+		return fields[0].Key, nil
+	case len(fields) > 1:
+		required := slices.DeleteFunc(slices.Clone(fields), func(f struct {
+			Key      string `json:"key"`
+			Required bool   `json:"required"`
+		}) bool {
+			return !f.Required
+		})
+		if len(required) == 1 {
+			return required[0].Key, nil
+		}
+	}
+	return "", fmt.Errorf("%w: %s", errManyFields, request)
+}
+
+func (e *localExecutor) Land(ctx context.Context, run, into string) error {
+	rec, ok := e.recordOf(run)
+	if !ok {
+		return errUnknownRun
+	}
+	text := fmt.Sprintf(landText, into)
+	if err := e.call(ctx, cmdid.AgentsPrompt, rec.Workspace, map[string]any{"session": rec.Session, "text": text, "cardLand": true}, nil); err != nil {
+		return err
+	}
+	rec = e.update(run, func(st *runState) { st.Landing, st.Busy, st.queued = true, false, "" })
+	return e.h.StorageSet(ctx, execRunKey(rec.Workspace, run), rec)
+}
+
+func (e *localExecutor) TranscriptLink(run string) (Link, bool) {
+	rec, ok := e.recordOf(run)
+	if !ok || !rec.Started || rec.Gone {
+		return Link{}, false
+	}
+	return Link{
+		Session: rec.Session,
+		Mac:     sdui.Action{Do: sdui.DoEvent, Action: actionRevealSession, Value: run},
+		Phone:   sdui.Action{Do: sdui.DoEvent, Action: actionOpenSession, Value: run},
+	}, true
+}
+
+func (e *localExecutor) OpenSession(ctx context.Context, run string, phone bool) (any, error) {
+	rec, ok := e.recordOf(run)
+	if !ok || !rec.Started || rec.Gone {
+		return nil, errUnknownRun
+	}
+	if phone {
+		return map[string]any{"open": map[string]string{"session": rec.Session}}, nil
+	}
+	return nil, e.call(ctx, cmdid.AgentsReveal, rec.Workspace, map[string]string{"session": rec.Session}, nil)
+}
+
+func (e *localExecutor) RunOf(session string) (string, bool) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	run, ok := e.bySession[session]
+	return run, ok
+}
+
+func (e *localExecutor) Worktree(card string) (string, bool) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	rec, ok := e.cards[card]
+	return rec.Worktree, ok && rec.Worktree != ""
+}
+
+func (e *localExecutor) Capacity(runtime string) CapacityState {
+	now := e.now()
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	var until *time.Time
+	for _, st := range e.runs {
+		if st.Runtime != runtime || st.Ended || st.limit == nil || !st.limit.After(now) {
+			continue
+		}
+		if until == nil || st.limit.After(*until) {
+			t := *st.limit
+			until = &t
+		}
+	}
+	return CapacityState{Free: until == nil, LimitUntil: until}
+}
+
+func (e *localExecutor) Diff(_ context.Context, card string) (DiffStat, error) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	stat, ok := e.diffs[card]
+	if !ok {
+		return DiffStat{}, ErrNotReady
+	}
+	return stat, nil
+}
+
+func (e *localExecutor) SetNeeds(ctx context.Context, ws string, needs []Need) error {
+	entries := make([]agentsapi.NeedEntry, 0, len(needs))
+	for _, n := range needs {
+		card := agentsapi.Card(n.Card)
+		entry := agentsapi.NeedEntry{ID: n.ID, Title: n.Title, Label: n.Label, Text: n.Text, Since: n.Since, Card: &card}
+		if rec, ok := e.recordOf(n.Run); ok && !rec.Gone {
+			entry.Session = rec.Session
+		}
+		entries = append(entries, entry)
+	}
+	return e.call(ctx, cmdid.AgentsNeedsSet, ws, map[string]any{"home": factoryHome, "entries": entries}, nil)
+}
+
+type modelsAgent struct {
+	Agent   string `json:"agent"`
+	State   string `json:"state"`
+	Word    string `json:"word"`
+	Blocked string `json:"blocked"`
+	Default string `json:"default"`
+	Models  []struct {
+		Value string `json:"value"`
+	} `json:"models"`
+	Efforts []struct {
+		Value string `json:"value"`
+	} `json:"efforts"`
+}
+
+type modelsReply struct {
+	Agents []modelsAgent `json:"agents"`
+}
+
+func (e *localExecutor) Runtimes(ctx context.Context, ws, repo string) []RuntimeInfo {
+	key := ws + "\x00" + repo
+	if infos, ok := e.cachedModels(key); ok {
+		return infos
+	}
+	if !e.modelsMu.TryLock() {
+		if infos, ok := e.staleModels(key); ok {
+			return infos
+		}
+		e.modelsMu.Lock()
+	}
+	defer e.modelsMu.Unlock()
+	if infos, ok := e.cachedModels(key); ok {
+		return infos
+	}
+	args := map[string]string{}
+	if repo != "" {
+		args["root"] = repo
+	}
+	var reply modelsReply
+	if err := e.call(ctx, cmdid.AgentsModels, ws, args, &reply); err != nil {
+		fmt.Fprintf(os.Stderr, "factory: agent models: %v\n", err)
+		return runtimesOf(modelsReply{})
+	}
+	infos := runtimesOf(reply)
+	e.mu.Lock()
+	e.models[key] = modelsEntry{at: e.now(), runtimes: infos}
+	e.mu.Unlock()
+	return slices.Clone(infos)
+}
+
+type subscriber interface {
+	Subscribe(ctx context.Context, pattern string, after int64) (string, error)
+}
+
+func (e *localExecutor) subscribe(ctx context.Context, s subscriber, after int64) error {
+	for _, topic := range []string{agentsapi.TopicChanged, agentsapi.TopicTurn, agentsapi.TopicLanded, agentsapi.TopicReady} {
+		if _, err := s.Subscribe(ctx, topic, after); err != nil {
+			return err
+		}
+	}
+	e.wg.Add(1)
+	go func() {
+		defer e.wg.Done()
+		e.resync(e.ctx)
+	}()
+	return nil
+}
+
+func (e *localExecutor) busEvent(ctx context.Context, ev contract.Event) {
+	switch ev.Topic {
+	case agentsapi.TopicChanged:
+		var c agentsapi.Changed
+		if json.Unmarshal(ev.Payload, &c) == nil {
+			e.refresh(ctx, c.Session)
+		}
+	case agentsapi.TopicTurn:
+		var t agentsapi.Turn
+		if json.Unmarshal(ev.Payload, &t) == nil {
+			e.refresh(ctx, t.Session)
+			e.failed(ctx, t)
+		}
+	case agentsapi.TopicLanded:
+		var l agentsapi.Landed
+		if json.Unmarshal(ev.Payload, &l) == nil {
+			e.landed(ctx, l)
+		}
+	case agentsapi.TopicReady:
+		e.emit(ExecEvent{Kind: execReady})
+		e.resync(ctx)
+	}
+}
+
+func (e *localExecutor) landed(ctx context.Context, l agentsapi.Landed) {
+	if l.Card == nil {
+		return
+	}
+	run, _ := e.RunOf(l.Session)
+	if run != "" {
+		rec := e.update(run, func(st *runState) { st.Landing, st.Busy, st.queued = false, false, "" })
+		e.saveRun(ctx, run, rec)
+	}
+	e.emit(ExecEvent{Kind: execLanded, Workspace: l.Workspace, Card: l.Card.ID, Run: run, Commit: l.Commit})
+	e.diffLater(l.Card.ID)
+}
+
+func (e *localExecutor) resync(ctx context.Context) {
+	e.mu.Lock()
+	sessions := make([]string, 0, len(e.runs))
+	for _, st := range e.runs {
+		if st.Started && !st.Ended {
+			sessions = append(sessions, st.Session)
+		}
+	}
+	e.mu.Unlock()
+	for _, s := range sessions {
+		e.refresh(ctx, s)
+	}
+}
+
+type sessionRow struct {
+	ID             string                       `json:"id"`
+	Status         string                       `json:"status"`
+	Asks           bool                         `json:"asks"`
+	Question       string                       `json:"question"`
+	Pending        []string                     `json:"pending"`
+	PendingSummary *struct{ Kind, Text string } `json:"pendingSummary"`
+	LimitWait      *agentsapi.LimitWait         `json:"limitWait"`
+	Failure        *struct{ Line string }       `json:"failure"`
+	LandQueue      *struct {
+		State string `json:"state"`
+		Why   string `json:"why"`
+	} `json:"landQueue"`
+	Landing *struct {
+		Verdict string `json:"verdict"`
+		Asking  bool   `json:"asking"`
+	} `json:"landing"`
+}
+
+func (r sessionRow) turnEnded() bool {
+	return r.Status == statusIdle || r.Status == statusDone
+}
+
+func (r sessionRow) gateWaits() bool {
+	return r.Landing != nil && (r.Landing.Verdict == gateReviewing || r.Landing.Asking)
+}
+
+func (e *localExecutor) refresh(ctx context.Context, session string) {
+	run, ok := e.RunOf(session)
+	if !ok {
+		return
+	}
+	lock := e.lock("run:" + run)
+	lock.Lock()
+	defer lock.Unlock()
+	rec, _ := e.recordOf(run)
+	var rows []sessionRow
+	if err := e.callWithin(ctx, sessionLookupTimeout, cmdid.AgentsSessions, rec.Workspace, map[string]string{"session": session}, &rows); err != nil {
+		fmt.Fprintf(os.Stderr, "factory: read session %s: %v\n", session, err)
+		return
+	}
+	i := slices.IndexFunc(rows, func(r sessionRow) bool { return r.ID == session })
+	if i < 0 {
+		if rec.Started && !rec.Gone {
+			e.end(ctx, run, true)
+		}
+		return
+	}
+	row := rows[i]
+	if row.Status == agentsapi.StatusClosed {
+		if !rec.Ended {
+			e.end(ctx, run, false)
+		}
+		return
+	}
+	e.askEvents(run, row)
+	e.limitEvents(run, row)
+	e.landEvents(ctx, run, row)
+}
+
+func (e *localExecutor) failed(ctx context.Context, t agentsapi.Turn) {
+	if t.Status != statusError || t.Continues || t.Stopped {
+		return
+	}
+	run, ok := e.RunOf(t.Session)
+	if !ok {
+		return
+	}
+	rec, _ := e.recordOf(run)
+	if rec.Ended {
+		return
+	}
+	text := "the session failed"
+	var rows []sessionRow
+	if err := e.callWithin(ctx, sessionLookupTimeout, cmdid.AgentsSessions, rec.Workspace, map[string]string{"session": t.Session}, &rows); err == nil {
+		if i := slices.IndexFunc(rows, func(r sessionRow) bool { return r.ID == t.Session }); i >= 0 && rows[i].Failure != nil && rows[i].Failure.Line != "" {
+			text = rows[i].Failure.Line
+		}
+	}
+	e.emit(ExecEvent{Kind: execFailed, Workspace: rec.Workspace, Card: rec.Card, Run: run, Text: text})
+}
+
+func (e *localExecutor) end(ctx context.Context, run string, gone bool) {
+	var landing bool
+	rec := e.update(run, func(st *runState) {
+		landing = st.Landing
+		st.Ended, st.Gone, st.limit, st.asking, st.Landing, st.Busy = true, st.Gone || gone, nil, "", false, false
+	})
+	if err := e.h.StorageSet(ctx, execRunKey(rec.Workspace, run), rec); err != nil {
+		fmt.Fprintf(os.Stderr, "factory: save run %s: %v\n", run, err)
+	}
+	if landing {
+		e.emit(ExecEvent{Kind: execFailed, Workspace: rec.Workspace, Card: rec.Card, Run: run, Text: landClosedText})
+	}
+	e.emit(ExecEvent{Kind: execEnded, Workspace: rec.Workspace, Card: rec.Card, Run: run})
+	e.diffLater(rec.Card)
+}
+
+func (e *localExecutor) askEvents(run string, row sessionRow) {
+	var key, request, text string
+	switch {
+	case row.PendingSummary != nil && row.PendingSummary.Kind == pendingQuestion:
+		request = ""
+		if len(row.Pending) > 0 {
+			request = row.Pending[0]
+		}
+		key, text = cmp.Or(request, turnAsk), row.PendingSummary.Text
+	case row.Asks:
+		key, text = turnAsk, row.Question
+	}
+	var prev string
+	rec := e.update(run, func(st *runState) { prev, st.asking = st.asking, key })
+	switch {
+	case key != "" && key != prev:
+		e.emit(ExecEvent{Kind: execAsks, Workspace: rec.Workspace, Card: rec.Card, Run: run, Request: request, Text: text})
+	case key == "" && prev != "":
+		e.emit(ExecEvent{Kind: execAnswered, Workspace: rec.Workspace, Card: rec.Card, Run: run})
+	}
+}
+
+func (e *localExecutor) saveRun(ctx context.Context, run string, rec runRecord) {
+	if err := e.h.StorageSet(ctx, execRunKey(rec.Workspace, run), rec); err != nil {
+		fmt.Fprintf(os.Stderr, "factory: save run %s: %v\n", run, err)
+	}
+}
+
+func (e *localExecutor) landEvents(ctx context.Context, run string, row sessionRow) {
+	key := ""
+	if row.LandQueue != nil {
+		key = strings.TrimSpace(row.LandQueue.State + " " + row.LandQueue.Why)
+	}
+	var landing, refused, dirty bool
+	var prev string
+	rec := e.update(run, func(st *runState) {
+		landing = st.Landing
+		if !landing {
+			return
+		}
+		prev, st.queued = st.queued, key
+		switch {
+		case row.Status == statusRunning:
+			dirty, st.Busy = !st.Busy, true
+		case row.turnEnded() && st.Busy && key == "" && !row.gateWaits():
+			refused, dirty = true, true
+			st.Landing, st.Busy = false, false
+		}
+	})
+	if dirty {
+		e.saveRun(ctx, run, rec)
+	}
+	switch {
+	case !landing:
+	case refused:
+		e.emit(ExecEvent{Kind: execLandRefused, Workspace: rec.Workspace, Card: rec.Card, Run: run, Text: landRefusedText})
+	case key != "" && key != prev:
+		e.emit(ExecEvent{Kind: execLandWaits, Workspace: rec.Workspace, Card: rec.Card, Run: run, Text: key})
+	}
+}
+
+func (e *localExecutor) limitEvents(run string, row sessionRow) {
+	var until *time.Time
+	if row.LimitWait != nil && row.LimitWait.At.After(e.now()) {
+		at := row.LimitWait.At
+		until = &at
+	}
+	var prev *time.Time
+	rec := e.update(run, func(st *runState) { prev, st.limit = st.limit, until })
+	switch {
+	case until != nil && (prev == nil || !prev.Equal(*until)):
+		e.emit(ExecEvent{Kind: execLimit, Workspace: rec.Workspace, Card: rec.Card, Run: run, Until: until})
+	case until == nil && prev != nil:
+		e.emit(ExecEvent{Kind: execLimitOver, Workspace: rec.Workspace, Card: rec.Card, Run: run})
+	}
+}
+
+type worktreeRow struct {
+	Repo   string `json:"repo"`
+	Path   string `json:"path"`
+	Branch string `json:"branch"`
+}
+
+func (e *localExecutor) worktreeFor(ctx context.Context, s StepStart) (string, error) {
+	if s.Branch == "" {
+		return "", nil
+	}
+	lock := e.lock("card:" + s.Card)
+	lock.Lock()
+	defer lock.Unlock()
+	if path, ok := e.Worktree(s.Card); ok {
+		return path, nil
+	}
+	var rows []worktreeRow
+	if err := e.call(ctx, cmdid.GitWorktrees, s.Workspace, struct{}{}, &rows); err != nil {
+		return "", fmt.Errorf("list worktrees: %w", err)
+	}
+	inRepo := func(branch string) string {
+		for _, r := range rows {
+			if r.Branch == branch && (s.Repo == "" || r.Repo == s.Repo) {
+				return r.Path
+			}
+		}
+		return ""
+	}
+	path := inRepo(s.Branch)
+	if path == "" {
+		from := inRepo(s.Base)
+		if from == "" && s.Base != "" {
+			return "", fmt.Errorf("%w: %s", errNoBase, s.Base)
+		}
+		made, err := e.makeWorktree(ctx, s, from)
+		if err != nil {
+			return "", err
+		}
+		path = made
+	}
+	rec := cardRecord{Workspace: s.Workspace, Branch: s.Branch, Worktree: path, Base: s.Base}
+	if err := e.h.StorageSet(ctx, execCardKey(s.Workspace, s.Card), rec); err != nil {
+		return "", err
+	}
+	e.mu.Lock()
+	e.cards[s.Card] = rec
+	e.mu.Unlock()
+	return path, nil
+}
+
+func (e *localExecutor) makeWorktree(ctx context.Context, s StepStart, from string) (string, error) {
+	args := map[string]any{"branch": s.Branch, "switch": false}
+	if s.Repo != "" {
+		args["repo"] = s.Repo
+	}
+	if from != "" {
+		args["from"] = from
+	}
+	var op struct {
+		ID string `json:"id"`
+	}
+	if err := e.call(ctx, cmdid.GitWorktreeNew, s.Workspace, args, &op); err != nil {
+		return "", fmt.Errorf("make the worktree: %w", err)
+	}
+	ctx, cancel := context.WithTimeout(ctx, worktreeWait)
+	defer cancel()
+	for {
+		var st struct {
+			Done  bool   `json:"done"`
+			Error string `json:"error"`
+			Path  string `json:"path"`
+		}
+		if err := e.call(ctx, cmdid.GitWorktreeOpStatus, s.Workspace, map[string]string{"id": op.ID}, &st); err != nil {
+			return "", fmt.Errorf("make the worktree: %w", err)
+		}
+		switch {
+		case st.Done && st.Error != "":
+			return "", fmt.Errorf("make the worktree: %s", st.Error)
+		case st.Done:
+			return st.Path, nil
+		}
+	}
+}
+
+func (e *localExecutor) diffLater(card string) {
+	e.wg.Add(1)
+	go func() {
+		defer e.wg.Done()
+		e.refreshDiff(card)
+	}()
+}
+
+func (e *localExecutor) refreshDiff(card string) {
+	e.mu.Lock()
+	if e.refreshing[card] {
+		e.again[card] = true
+		e.mu.Unlock()
+		return
+	}
+	e.refreshing[card] = true
+	e.mu.Unlock()
+	for {
+		e.diffOnce(card)
+		e.mu.Lock()
+		again := e.again[card]
+		delete(e.again, card)
+		if !again {
+			delete(e.refreshing, card)
+		}
+		e.mu.Unlock()
+		if !again {
+			return
+		}
+	}
+}
+
+func (e *localExecutor) diffOnce(card string) {
+	e.mu.Lock()
+	rec, ok := e.cards[card]
+	cached := e.diffs[card]
+	e.mu.Unlock()
+	if !ok || rec.Worktree == "" {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), diffTimeout)
+	defer cancel()
+	tip, err := e.git(ctx, rec.Worktree, "rev-parse", "HEAD")
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "factory: tip of card %s: %v\n", card, err)
+		return
+	}
+	stat := DiffStat{Tip: strings.TrimSpace(string(tip))}
+	if stat.Tip == cached.Tip && stat.Tip != "" {
+		return
+	}
+	if rec.Base != "" {
+		numstat, err := e.git(ctx, rec.Worktree, "diff", "--numstat", rec.Base+"...HEAD")
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "factory: diff of card %s: %v\n", card, err)
+			return
+		}
+		stat.Files, stat.Added, stat.Removed = parseNumstat(string(numstat))
+		patch, err := e.git(ctx, rec.Worktree, "diff", rec.Base+"...HEAD")
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "factory: patch of card %s: %v\n", card, err)
+			return
+		}
+		stat.Patch = firstLines(string(patch), patchLines)
+	}
+	e.mu.Lock()
+	e.diffs[card] = stat
+	e.mu.Unlock()
+}
+
+func (e *localExecutor) sessionTitle(ctx context.Context, ws, session string) string {
+	var list []agentsapi.Session
+	if err := e.callWithin(ctx, sessionLookupTimeout, cmdid.AgentsSessions, ws, struct{}{}, &list); err != nil {
+		fmt.Fprintf(os.Stderr, "factory: title of session %s: %v\n", session, err)
+		return ""
+	}
+	for _, s := range list {
+		if s.ID == session {
+			return strings.TrimSpace(s.Title)
+		}
+	}
+	return ""
+}
+
+func (e *localExecutor) call(ctx context.Context, id, ws string, args, out any) error {
+	return e.callWithin(ctx, execCallTimeout, id, ws, args, out)
+}
+
+func (e *localExecutor) callWithin(ctx context.Context, d time.Duration, id, ws string, args, out any) error {
+	ctx, cancel := context.WithTimeout(ctx, d)
+	defer cancel()
+	return e.h.RunCommand(ctx, id, ws, args, out)
+}
+
+func (e *localExecutor) lock(key string) *sync.Mutex {
+	l, _ := e.locks.LoadOrStore(key, &sync.Mutex{})
+	return l.(*sync.Mutex)
+}
+
+func (e *localExecutor) addRun(run string, rec runRecord) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if st, ok := e.runs[run]; ok {
+		st.Runtime = cmp.Or(rec.Runtime, st.Runtime)
+		return
+	}
+	e.runs[run] = &runState{runRecord: rec}
+	e.bySession[rec.Session] = run
+}
+
+func (e *localExecutor) update(run string, fn func(*runState)) runRecord {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	st, ok := e.runs[run]
+	if !ok {
+		return runRecord{}
+	}
+	fn(st)
+	return st.runRecord
+}
+
+func (e *localExecutor) recordOf(run string) (runRecord, bool) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	st, ok := e.runs[run]
+	if !ok {
+		return runRecord{}, false
+	}
+	return st.runRecord, true
+}
+
+func (e *localExecutor) cachedModels(key string) ([]RuntimeInfo, bool) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	m, ok := e.models[key]
+	if !ok || e.now().Sub(m.at) > modelsTTL {
+		return nil, false
+	}
+	return slices.Clone(m.runtimes), true
+}
+
+func (e *localExecutor) staleModels(key string) ([]RuntimeInfo, bool) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	m, ok := e.models[key]
+	return slices.Clone(m.runtimes), ok
+}
+
+func (e *localExecutor) emit(ev ExecEvent) {
+	if ev.At.IsZero() {
+		ev.At = e.now()
+	}
+	e.queueMu.Lock()
+	e.queue = append(e.queue, ev)
+	e.queueMu.Unlock()
+	select {
+	case e.wake <- struct{}{}:
+	default:
+	}
+}
+
+func (e *localExecutor) pump() {
+	defer e.wg.Done()
+	for {
+		ev, ok := e.next()
+		if !ok {
+			return
+		}
+		select {
+		case e.out <- ev:
+		case <-e.stop:
+			return
+		}
+	}
+}
+
+func (e *localExecutor) next() (ExecEvent, bool) {
+	for {
+		e.queueMu.Lock()
+		if len(e.queue) > 0 {
+			ev := e.queue[0]
+			e.queue = e.queue[1:]
+			e.queueMu.Unlock()
+			return ev, true
+		}
+		e.queueMu.Unlock()
+		select {
+		case <-e.wake:
+		case <-e.stop:
+			return ExecEvent{}, false
+		}
+	}
+}
+
+func runtimesOf(reply modelsReply) []RuntimeInfo {
+	names := agentsapi.AgentIDs()
+	for _, a := range reply.Agents {
+		if !slices.Contains(names, a.Agent) {
+			names = append(names, a.Agent)
+		}
+	}
+	infos := make([]RuntimeInfo, 0, len(names))
+	for _, name := range names {
+		info := RuntimeInfo{Name: name, Usable: true}
+		i := slices.IndexFunc(reply.Agents, func(a modelsAgent) bool { return a.Agent == name })
+		if i >= 0 {
+			a := reply.Agents[i]
+			info.Default = a.Default
+			for _, m := range a.Models {
+				info.Models = append(info.Models, m.Value)
+			}
+			for _, ef := range a.Efforts {
+				info.Efforts = append(info.Efforts, ef.Value)
+			}
+			switch {
+			case a.Blocked != "":
+				info.Usable, info.Why = false, a.Blocked
+			case a.State != "" && a.State != "ready":
+				info.Usable, info.Why = false, cmp.Or(a.Word, a.State)
+			}
+		}
+		if slices.Contains(childOnly, name) {
+			info.Usable, info.Why = false, qwenWhy
+		}
+		infos = append(infos, info)
+	}
+	return infos
+}
+
+func sessionOf(run string) string {
+	sum := sha256.Sum256([]byte(run))
+	return agentsapi.IDPrefix + "_" + hex.EncodeToString(sum[:8])
+}
+
+func stepTitle(ref CardRef) string {
+	if ref.Number > 0 {
+		return "#" + strconv.Itoa(ref.Number) + " " + ref.Role
+	}
+	return ref.Role
+}
+
+func execRunKey(ws, run string) string {
+	return execPrefix + ws + "/run/" + run
+}
+
+func execCardKey(ws, card string) string {
+	return execPrefix + ws + "/" + card
+}
+
+func parseNumstat(out string) (files, added, removed int) {
+	for line := range strings.Lines(out) {
+		fields := strings.Split(strings.TrimSpace(line), "\t")
+		if len(fields) < 3 {
+			continue
+		}
+		files++
+		a, _ := strconv.Atoi(fields[0])
+		r, _ := strconv.Atoi(fields[1])
+		added += a
+		removed += r
+	}
+	return files, added, removed
+}
+
+func firstLines(s string, n int) string {
+	idx := 0
+	for range n {
+		i := strings.IndexByte(s[idx:], '\n')
+		if i < 0 {
+			return s
+		}
+		idx += i + 1
+	}
+	return s[:idx]
+}
+
+type cappedBuffer struct {
+	buf bytes.Buffer
+	max int
+}
+
+func (b *cappedBuffer) Write(p []byte) (int, error) {
+	if room := b.max - b.buf.Len(); room > 0 {
+		b.buf.Write(p[:min(room, len(p))])
+	}
+	return len(p), nil
+}
+
+func runGit(ctx context.Context, dir string, args ...string) ([]byte, error) {
+	cmd := exec.CommandContext(ctx, "git", append([]string{"-c", "core.fsmonitor=false", "-C", dir}, args...)...)
+	cmd.Env = append(os.Environ(), "LC_ALL=C", "GIT_OPTIONAL_LOCKS=0")
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	cmd.WaitDelay = gitWaitDelay
+	out := &cappedBuffer{max: patchBytes}
+	var stderr cappedBuffer
+	stderr.max = 4 << 10
+	cmd.Stdout, cmd.Stderr = out, &stderr
+	if err := cmd.Run(); err != nil {
+		return nil, fmt.Errorf("git %s: %w: %s", args[0], err, strings.TrimSpace(stderr.buf.String()))
+	}
+	return out.buf.Bytes(), nil
+}

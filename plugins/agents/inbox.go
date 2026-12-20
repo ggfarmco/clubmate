@@ -36,6 +36,7 @@ type inboxEntry struct {
 	ID     string
 	Run    bool
 	Gate   bool
+	Card   bool
 	Label  string
 	Words  string
 	Point  string
@@ -106,11 +107,13 @@ func inboxEntries(infos []sessionInfo) []inboxEntry {
 		default:
 			continue
 		}
-		entry.ID, entry.Run, entry.Gate = info.ID, info.Kind == kindRun, info.Kind == kindGate
+		entry.ID, entry.Run, entry.Gate, entry.Card = info.ID, info.Kind == kindRun, info.Kind == kindGate, info.Kind == kindCard
 		entry.Own = askHeaderWord(*info.record) == askHeaderWhy
 		switch {
 		case entry.Gate:
 			entry.Label, entry.Words, entry.Point = info.Title, info.RowDetail, info.gatePoint
+		case entry.Card:
+			entry.Label, entry.Words = info.Title, cardWords(info.PendingSummary.Text)
 		case entry.Open:
 		case info.browserWaits():
 			entry.Words = handoffRowWord
@@ -252,6 +255,10 @@ func inboxGroups(entries []inboxEntry, roots []sessionRow, kids map[string][]ses
 			needs = append(needs, gateInboxItem(entry))
 			continue
 		}
+		if entry.Card {
+			needs = append(needs, cardInboxItem(entry))
+			continue
+		}
 		rows := byRun[entry.ID]
 		if row, ok := byID[entry.ID]; ok && !entry.Run {
 			rows = []sessionRow{row}
@@ -360,5 +367,16 @@ func gateInboxItem(entry inboxEntry) sdui.TreeItem {
 		Tone:     toneWarning,
 		Badges:   []sdui.HeaderBadge{{Text: gateToTrust, Tone: toneWarning}},
 		Help:     entry.Words,
+	}
+}
+
+func cardInboxItem(entry inboxEntry) sdui.TreeItem {
+	return sdui.TreeItem{
+		ID:     mirrorPrefix + cardItemPrefix + entry.ID,
+		Label:  entry.Label,
+		Icon:   cardIcon,
+		Tone:   toneWarning,
+		Action: true,
+		Help:   entry.Words,
 	}
 }

@@ -113,6 +113,9 @@ type fakeHost struct {
 	store    map[string][]byte
 	sessions []agentSession
 	sent     []sendReviewArgs
+
+	cardSent       []cardSendArgs
+	sessionQueries int
 }
 
 func (f *fakeHost) RunCommand(_ context.Context, id, _ string, args any, out any) error {
@@ -121,7 +124,11 @@ func (f *fakeHost) RunCommand(_ context.Context, id, _ string, args any, out any
 	var res any
 	switch id {
 	case sessionsCmd:
+		f.sessionQueries++
 		res = f.sessions
+	case cardSendCmd:
+		f.cardSent = append(f.cardSent, args.(cardSendArgs))
+		res = cardSendResult{Moved: true}
 	case sendReviewCmd:
 		a := args.(sendReviewArgs)
 		f.sent = append(f.sent, a)

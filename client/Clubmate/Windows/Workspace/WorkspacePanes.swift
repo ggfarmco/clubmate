@@ -51,6 +51,7 @@ struct SlotPane: View {
         }
         .equatable()
         .environment(\.railKeys, store.dockKeys)
+        .environment(\.openActivity, { [store] in store.show($0) })
         .environment(\.transcriptHost, transcripts)
         .environment(\.transcriptStores, store.transcripts)
         .environment(\.theme, (paneTheme ?? theme.interface(family: app.settings.paneFontFamily(fontKey), fallback: app.settings.paneFallbackFamily(fontKey), size: app.settings.paneFontSize(fontKey))).stepped(PaneFont.typeStep(slot: slot)))

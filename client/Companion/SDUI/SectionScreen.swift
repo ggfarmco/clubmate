@@ -12,7 +12,6 @@ struct SectionScreen: View {
     @Environment(\.tabShown) private var tabShown
     @State private var ui: WorkspaceUI
     @State private var owner = UUID()
-    @State private var visible = false
 
     init(connection: ComputerConnection, workspace: String, section: String, item: String? = nil, tabRoot: Bool = false) {
         self.section = section
@@ -20,6 +19,11 @@ struct SectionScreen: View {
         self.tabRoot = tabRoot
         self.connection = connection
         _ui = State(initialValue: connection.workspaceUI(workspace))
+    }
+
+    private var top: Bool {
+        guard let item else { return false }
+        return navigation.path(ownerTab ?? navigation.tab).last?.destination == .section(id: section, item: item)
     }
 
     private var sidebar: String { "\(section).sidebar" }
@@ -30,8 +34,6 @@ struct SectionScreen: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Color.ground)
             .navigationTitle(unless: tabRoot, title)
-            .onAppear { visible = true }
-            .onDisappear { visible = false }
             .onChange(of: ui.sections) { _, sections in
                 let tab = ownerTab ?? navigation.tab
                 let path = navigation.path(tab)
@@ -39,13 +41,18 @@ struct SectionScreen: View {
             }
             .task(id: ui.view(main) != nil && ui.view(sidebar) != nil && tabShown) { await openItem() }
             .modifier(TabShownWatch(ui: ui, slots: [sidebar, main], owner: owner))
-            .task(id: "\(visible && tabShown)|\(PhoneSections.selected(in: ui.view(sidebar)) ?? "")") { await follow() }
+            .task(id: "\(top && tabShown)|\(PhoneSections.selected(in: ui.view(sidebar)) ?? "")") { await follow() }
     }
 
     @ViewBuilder
     private var content: some View {
-        if item != nil {
-            SectionSlot(ui: ui, slot: main, connection: connection)
+        if let item {
+            if section != FactoryPluginInfo.id || PhoneSections.pageReady(item, sidebar: ui.view(sidebar)) {
+                SectionSlot(ui: ui, slot: main, connection: connection, open: opened)
+            } else {
+                ProgressView()
+                    .accessibilityIdentifier("section.page.loading")
+            }
         } else if tabRoot {
             SectionSlot(ui: ui, slot: sidebar, connection: connection, open: opened, list: true)
                 .overlay {
@@ -54,7 +61,7 @@ struct SectionScreen: View {
                     }
                 }
         } else if let root = PhoneSections.root(section, sidebar: ui.view(sidebar), main: ui.view(main)) {
-            SectionSlot(ui: ui, slot: root, connection: connection, open: root == sidebar ? opened : { _ in })
+            SectionSlot(ui: ui, slot: root, connection: connection, open: opened)
         } else if let failure = ui.failure {
             ContentUnavailableView("Can't Load \(title)", systemImage: "exclamationmark.triangle", description: Text(failure))
         } else {
@@ -63,7 +70,11 @@ struct SectionScreen: View {
     }
 
     private func opened(_ id: String) {
-        guard section == WikiPluginInfo.id else { return navigation.push(.section(id: section, item: id)) }
+        guard section == WikiPluginInfo.id else {
+            let destination = Destination.section(id: section, item: id)
+            guard !navigation.isTop(destination) else { return }
+            return navigation.push(destination)
+        }
         let page = Destination.wikiPage(id: id, path: "", title: ui.view(sidebar).flatMap { Self.label(of: id, in: $0.tree) } ?? id)
         if navigation.layout == .compact {
             navigation.push(page)
@@ -82,7 +93,7 @@ struct SectionScreen: View {
     }
 
     private func follow() async {
-        guard visible, tabShown, let item else { return }
+        guard top, tabShown, let item else { return }
         await ui.select(item, in: sidebar)
     }
 
@@ -142,6 +153,8 @@ struct SectionSlot: View {
                 let result = try await ui.send(slot: slot, nodeId: nodeId, action: action, value: value)
                 if let session = result["open"]?["session"]?.stringValue {
                     navigation.push(.session(session), from: navigation.origin(), in: WorkspaceKey(computer: connection.computer.id, workspace: ui.workspace))
+                } else if let page = result["open"]?["page"]?.stringValue, !page.isEmpty {
+                    open(page)
                 }
             } catch {
                 self.error = (error as? RemoteError)?.message ?? error.localizedDescription

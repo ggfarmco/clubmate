@@ -19,6 +19,49 @@
         "tone": "string"
       }
     },
+    "board": {
+      "version": 1,
+      "props": [
+        "action",
+        "focusColumn",
+        "selected"
+      ],
+      "children": {
+        "min": 0,
+        "max": 16,
+        "only": [
+          "boardColumn"
+        ]
+      },
+      "interactive": true,
+      "bind": {
+        "selected": "string"
+      }
+    },
+    "boardColumn": {
+      "version": 1,
+      "props": [
+        "cards",
+        "count",
+        "groups",
+        "kind",
+        "more",
+        "rail",
+        "title"
+      ],
+      "required": [
+        "count",
+        "kind",
+        "title"
+      ],
+      "children": {
+        "min": 0,
+        "max": 0
+      },
+      "bind": {
+        "title": "string"
+      }
+    },
     "button": {
       "version": 1,
       "props": [
@@ -556,6 +599,7 @@
         "hasBefore",
         "items",
         "more",
+        "pickLocal",
         "query",
         "selected",
         "total",
@@ -1232,6 +1276,7 @@
         "inboxCap",
         "items",
         "more",
+        "pickLocal",
         "selected",
         "total",
         "windowed"

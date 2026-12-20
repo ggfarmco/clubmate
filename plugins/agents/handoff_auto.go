@@ -71,6 +71,7 @@ func (a *app) landDone(ctx context.Context, cmd pluginsdk.CommandRun, args landG
 	if err == nil {
 		a.landTold(ctx, args)
 		a.noteLanded(ctx, args)
+		a.publishLanded(ctx, cmd.WorkspaceID, args)
 	}
 	return res, err
 }

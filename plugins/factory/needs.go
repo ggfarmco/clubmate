@@ -1,0 +1,131 @@
+package main
+
+import (
+	"cmp"
+	"context"
+	"encoding/json"
+	"fmt"
+	"os"
+	"slices"
+	"time"
+)
+
+const (
+	needsTimeout   = 5 * time.Second
+	factorySection = "factory"
+	onTheMac       = "Answer on the Mac · "
+)
+
+func (a *app) sendNeeds(ctx context.Context, ws string) {
+	needs := a.needList(ws)
+	raw, err := json.Marshal(needs)
+	if err != nil {
+		return
+	}
+	pl := a.pl
+	pl.mu.Lock()
+	sent, ok := pl.sent[ws]
+	dot, dotOK := pl.dots[ws]
+	pl.mu.Unlock()
+	if !ok || sent != string(raw) {
+		setCtx, cancel := context.WithTimeout(ctx, needsTimeout)
+		err := a.exec.SetNeeds(setCtx, ws, needs)
+		cancel()
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "factory: send needs of %s: %v\n", ws, err)
+		} else {
+			pl.mu.Lock()
+			pl.sent[ws] = string(raw)
+			pl.mu.Unlock()
+		}
+	}
+	if dotOK && dot == len(needs) {
+		return
+	}
+	dotCtx, cancel := context.WithTimeout(ctx, needsTimeout)
+	defer cancel()
+	if err := a.host.SetNeedsYou(dotCtx, ws, factorySection, len(needs)); err != nil {
+		fmt.Fprintf(os.Stderr, "factory: set the dock dot of %s: %v\n", ws, err)
+		return
+	}
+	pl.mu.Lock()
+	pl.dots[ws] = len(needs)
+	pl.mu.Unlock()
+}
+
+func (a *app) forgetNeeds() {
+	a.pl.mu.Lock()
+	defer a.pl.mu.Unlock()
+	clear(a.pl.sent)
+}
+
+func (a *app) needList(ws string) []Need {
+	needs := []Need{}
+	for _, b := range a.store.boards(ws) {
+		for _, c := range a.store.cards(ws, b.ID) {
+			if n, ok := a.needOf(ws, b, c); ok {
+				needs = append(needs, n)
+			}
+		}
+	}
+	slices.SortStableFunc(needs, func(x, y Need) int {
+		return cmp.Or(x.Since.Compare(y.Since), cmp.Compare(x.Card.Number, y.Card.Number))
+	})
+	return needs
+}
+
+func (a *app) needOf(ws string, b Board, c Card) (Need, bool) {
+	step, _ := stepOf(b, c.Step)
+	stepTitle := cmp.Or(step.Title, c.Step)
+	reqs := a.store.requestsOf(ws, c.ID)
+	since := c.Updated
+	var what, run string
+	switch {
+	case c.State == stateAsksYou:
+		what = cmp.Or(c.Ask, "the "+stepTitle+" step asks you")
+		if q, ok := openQuestion(reqs, ""); ok {
+			run, since = q.Run, q.Created
+		}
+	case c.State == stateWaitsForApproval:
+		what = "the " + stepTitle + " gate waits for your verdict"
+		if r, ok := a.waitingGate(ws, c); ok {
+			since = r.Created
+		}
+	case c.State == stateCapReached:
+		what = "the round cap of " + stepTitle + " is reached: pick the next step"
+	case c.State == stateDone || c.State == stateWontDo:
+		return Need{}, false
+	default:
+		if r, ok := givenBack(reqs); ok {
+			gate, _ := stepOf(b, r.Step)
+			what, since = "the "+cmp.Or(gate.Title, r.Step)+" gate is given back to you", r.Created
+			break
+		}
+		q, ok := openQuestion(reqs, "")
+		if !ok {
+			return Need{}, false
+		}
+		what, since, run = cmp.Or(q.Ask, "a session of this card asks you"), q.Created, q.Run
+	}
+	if _, local := a.exec.TranscriptLink(run); run == "" || !local {
+		what = onTheMac + what
+	}
+	return Need{
+		ID:    c.ID,
+		Title: cardTitle(c),
+		Label: b.Title,
+		Text:  what,
+		Since: since,
+		Run:   run,
+		Card:  cardRef(c, b, step),
+	}, true
+}
+
+func givenBack(reqs []Request) (Request, bool) {
+	for _, r := range slices.Backward(reqs) {
+		if r.Kind == requestGate && r.Verdict == nil && r.GivenBack && isUserAddress(r.To) {
+			return r, true
+		}
+	}
+	return Request{}, false
+}

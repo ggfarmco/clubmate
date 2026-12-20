@@ -18,6 +18,7 @@ import (
 
 const (
 	sendReviewCmd   = cmdid.AgentsSendReview
+	cardSendCmd     = cmdid.FactoryReviewSend
 	sessionsCmd     = cmdid.AgentsSessions
 	sendSheetID     = "review/sendSheet"
 	sendToNode      = sendSheetID + "/to"
@@ -28,6 +29,13 @@ const (
 	newSessionTitle = "a new session"
 	sendToOpener    = "To the session that made these changes:"
 	sendToOther     = "To"
+
+	choiceBack     = "back/"
+	choicePost     = "post"
+	modeSendBack   = "sendBack"
+	modePost       = "post"
+	cardRecipient  = "the card's thread"
+	postChoiceText = "Post to the thread, wake nobody"
 )
 
 var commentGlyphs = map[string][2]string{
@@ -61,6 +69,23 @@ type sendReviewArgs struct {
 
 type sendReviewResult struct {
 	Session string `json:"session"`
+}
+
+type cardComment struct {
+	File string `json:"file"`
+	Line int    `json:"line"`
+	Text string `json:"text"`
+}
+
+type cardSendArgs struct {
+	Card     string        `json:"card"`
+	Mode     string        `json:"mode"`
+	Step     string        `json:"step,omitempty"`
+	Comments []cardComment `json:"comments"`
+}
+
+type cardSendResult struct {
+	Moved bool `json:"moved"`
 }
 
 func (a *app) sendAt(ctx context.Context, h reviewHost, ws, root string, tab int) error {
@@ -122,8 +147,11 @@ func (a *app) offerRecipients(ctx context.Context, h reviewHost, id string) (*se
 		a.reviewMu.Unlock()
 		return nil, errUnknownReview
 	}
-	ws, worktree, opener := r.Workspace, r.Key.Worktree, r.Opener
+	ws, worktree, opener, card := r.Workspace, r.Key.Worktree, r.Opener, r.Card
 	a.reviewMu.Unlock()
+	if card != nil {
+		return cardSheet(card), nil
+	}
 	var list []agentSession
 	if err := h.RunCommand(ctx, sessionsCmd, ws, map[string]string{}, &list); err != nil {
 		logError("review recipients", err)
@@ -131,7 +159,24 @@ func (a *app) offerRecipients(ctx context.Context, h reviewHost, id string) (*se
 	return recipients(list, worktree, opener), nil
 }
 
+func cardSheet(card *reviewCard) *sendSheet {
+	sheet := &sendSheet{Default: choicePost}
+	for _, s := range card.BackSteps {
+		sheet.Options = append(sheet.Options, sdui.Option{Value: choiceBack + s.ID, Label: s.Title})
+	}
+	if len(sheet.Options) > 0 {
+		sheet.Default = sheet.Options[0].Value
+	}
+	sheet.Options = append(sheet.Options, sdui.Option{Value: choicePost, Label: postChoiceText})
+	return sheet
+}
+
 func (a *app) adoptRecipientsLocked(r *review, sheet *sendSheet) {
+	if r.Card != nil {
+		r.DefaultTitle = cardRecipient
+		r.sendMetaLocked()
+		return
+	}
 	r.DefaultTitle = cmp.Or(sheet.Titles[sheet.Default], newSessionTitle)
 	r.sendMetaLocked()
 }
@@ -243,6 +288,47 @@ func (a *app) submitSend(ctx context.Context, h reviewHost, ws string, raw json.
 	return nil
 }
 
+func (a *app) submitCardSend(ctx context.Context, h reviewHost, ws, node string) error {
+	a.reviewMu.Lock()
+	r := a.reviews[a.reviewSel[ws]]
+	if r == nil || r.Workspace != ws || r.Sheet == nil || r.Card == nil {
+		a.reviewMu.Unlock()
+		return errUnknownReview
+	}
+	choice, ok := strings.CutPrefix(node, fmt.Sprintf("%s/%d/", sendSheetID, r.Sheet.Gen))
+	args := cardSendArgs{Card: r.Card.ID, Mode: modePost}
+	switch step, isBack := strings.CutPrefix(choice, choiceBack); {
+	case ok && choice == choicePost:
+	case ok && isBack && slices.ContainsFunc(r.Card.BackSteps, func(s backStep) bool { return s.ID == step }):
+		args.Mode, args.Step = modeSendBack, step
+	default:
+		a.reviewMu.Unlock()
+		return fmt.Errorf("%w: %s", errNotRecipient, choice)
+	}
+	for _, c := range r.openComments() {
+		args.Comments = append(args.Comments, cardComment{File: c.File, Line: c.LineStart, Text: c.Text})
+	}
+	id := r.ID
+	a.reviewMu.Unlock()
+	if len(args.Comments) == 0 {
+		return a.closeSendSheet(ctx, h, ws)
+	}
+	var res cardSendResult
+	if err := h.RunCommand(ctx, cardSendCmd, ws, args, &res); err != nil {
+		return err
+	}
+	a.reviewMu.Lock()
+	defer a.reviewMu.Unlock()
+	if r = a.reviews[id]; r == nil {
+		return nil
+	}
+	r.RecipientTitle, r.Sent, r.Sheet = cardRecipient, len(args.Comments), nil
+	r.sendMetaLocked()
+	a.persistReview(ctx, h, r)
+	a.reviewChangedLocked(ctx, h, r)
+	return nil
+}
+
 func (a *app) closeSendSheet(ctx context.Context, h reviewHost, ws string) error {
 	a.reviewMu.Lock()
 	defer a.reviewMu.Unlock()
@@ -253,7 +339,57 @@ func (a *app) closeSendSheet(ctx context.Context, h reviewHost, ws string) error
 	return nil
 }
 
+func commentRows(open []reviewComment) []sdui.Node {
+	var rows []sdui.Node
+	for _, c := range open {
+		g, ok := commentGlyphs[c.Type]
+		if !ok {
+			g = commentGlyphs[""]
+		}
+		rows = append(rows, sdui.Divider(), sdui.VStack(
+			sdui.HStack(sdui.WithTone(sdui.Text(g[0]), g[1]), sdui.MutedText(fmt.Sprintf("%s · %s:%d", cmp.Or(c.Type, "comment"), c.File, c.LineStart))),
+			sdui.Text(c.Text),
+		))
+	}
+	return rows
+}
+
+func cardSendSheetView(r *review) sdui.Node {
+	s := r.Sheet
+	id := fmt.Sprintf("%s/%d", sendSheetID, s.Gen)
+	open := r.openComments()
+	n := len(open)
+	children := []sdui.Node{
+		sdui.HStack(sdui.WithTone(sdui.Icon("bubble.left"), "accent"), textStyled("Send the review to the card?", "title")),
+	}
+	children = append(children, commentRows(open)...)
+	children = append(children, sdui.Divider())
+	for _, o := range s.Options {
+		label := o.Label
+		if step, ok := strings.CutPrefix(o.Value, choiceBack); ok && step != "" {
+			label = fmt.Sprintf("Send back to %s with %d %s", o.Label, n, plural.Word(n, "comment", "comments"))
+		}
+		btn := sdui.WithAction(sdui.Button(id+"/"+o.Value, label, "bubble.left"), "sendCard")
+		if o.Value == s.Default {
+			btn = sdui.WithShortcut(sdui.WithVariant(btn, sdui.VariantPrimary), "cmd+return")
+		} else {
+			btn = sdui.WithVariant(btn, sdui.VariantSecondary)
+		}
+		children = append(children, btn)
+	}
+	children = append(children,
+		sdui.MutedText("Resolved comments stay as notes and aren't sent. Nothing goes to a session."),
+		sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/cancel", "Cancel", ""), "cancel"), sdui.VariantSecondary),
+	)
+	form := sdui.Form(id, children...)
+	form.Props = map[string]any{"sheet": true}
+	return form
+}
+
 func sendSheetView(r *review) sdui.Node {
+	if r.Card != nil {
+		return cardSendSheetView(r)
+	}
 	s := r.Sheet
 	id := fmt.Sprintf("%s/%d", sendSheetID, s.Gen)
 	open := r.openComments()
@@ -265,16 +401,7 @@ func sendSheetView(r *review) sdui.Node {
 		sdui.HStack(sdui.WithTone(sdui.Icon("bubble.left"), "accent"), textStyled("Send review to "+recipientAgent+"?", "title")),
 		to,
 	}
-	for _, c := range open {
-		g, ok := commentGlyphs[c.Type]
-		if !ok {
-			g = commentGlyphs[""]
-		}
-		children = append(children, sdui.Divider(), sdui.VStack(
-			sdui.HStack(sdui.WithTone(sdui.Text(g[0]), g[1]), sdui.MutedText(fmt.Sprintf("%s · %s:%d", cmp.Or(c.Type, "comment"), c.File, c.LineStart))),
-			sdui.Text(c.Text),
-		))
-	}
+	children = append(children, commentRows(open)...)
 	children = append(children,
 		sdui.TextField(sendNoteNode, "", "Anything else for "+recipientAgent+"? (optional)"),
 		sdui.MutedText("Resolved comments stay as notes and aren't sent. Files "+recipientAgent+" changes again turn ● here."),

@@ -298,7 +298,7 @@ func codeView(recs []record, sc screen, panel codePanel) sdui.Node {
 
 func startable(sc screen) bool {
 	rec := sc.View.Session
-	return sc.Code != nil && len(sc.View.Entries) == 0 && len(sc.Queue) == 0 && !rec.closed() && rec.Status != statusError && !turnActive(rec)
+	return sc.Code != nil && rec.Card == nil && len(sc.View.Entries) == 0 && len(sc.Queue) == 0 && !rec.closed() && rec.Status != statusError && !turnActive(rec)
 }
 
 func newChatTitle(branch string) string {
@@ -375,6 +375,9 @@ func header(sc screen) sdui.Node {
 	}
 	if sc.Review != nil {
 		buttons = append(buttons, openReviewButton(sid))
+	}
+	if rec.Card != nil && sc.Code == nil {
+		buttons = append(buttons, backToCardButton(sid))
 	}
 	if sc.Parent != "" {
 		buttons = append(buttons, sdui.WithAction(sdui.Button(sid+"/parent", "from "+sc.Parent, "arrow.turn.up.left"), actSelectParent))

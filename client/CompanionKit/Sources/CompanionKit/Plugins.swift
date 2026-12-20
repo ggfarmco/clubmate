@@ -55,6 +55,10 @@ public enum InboxPluginInfo {
     public static let id = "inbox"
 }
 
+public enum FactoryPluginInfo {
+    public static let id = "factory"
+}
+
 public enum WikiPluginInfo {
     public static let id = "wiki"
 }

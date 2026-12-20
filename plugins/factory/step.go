@@ -1,0 +1,329 @@
+package main
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"clubmate/pkg/cmdid"
+	"clubmate/pkg/pluginsdk"
+)
+
+const (
+	promptBlock    = "[Clubmate factory]"
+	threadEntries  = 20
+	threadChars    = 6000
+	memoryNotes    = 40
+	memoryChars    = 6000
+	knowledgePage  = 4000
+	knowledgeTotal = 12000
+	wikiTimeout    = 5 * time.Second
+	maxConditions  = 10
+	maxCondition   = 40
+
+	kindCode   = "feature"
+	kindOther  = "spike"
+	sizeCode   = "M"
+	sizeOther  = "S"
+	clippedEnd = " …"
+)
+
+var (
+	errNotStepRun    = errors.New("only the run of the card's current step can end the step")
+	errNextNeeded    = errors.New("invalid_params: next is required")
+	errNotesLong     = fmt.Errorf("invalid_params: notes are longer than %d characters", maxText)
+	errConditionArgs = fmt.Errorf("invalid_params: conditions must be at most %d names of 1 to %d characters", maxConditions, maxCondition)
+)
+
+type hostCalls interface {
+	RunCommand(ctx context.Context, id, workspaceID string, args any, out any) error
+	Call(ctx context.Context, method string, params, result any) error
+	SetNeedsYou(ctx context.Context, workspaceID, section string, count int) error
+}
+
+type stepDoneArgs struct {
+	Card       string   `json:"card"`
+	Next       string   `json:"next"`
+	Notes      string   `json:"notes"`
+	Conditions []string `json:"conditions"`
+}
+
+func (a *app) startStep(ctx context.Context, ws string, c Card, step Step, ag Agent, cl claim) error {
+	b, ok := a.store.board(ws, c.Board)
+	if !ok {
+		return errBoardNotFound
+	}
+	if err := a.tl.load(ctx, ws, c.ID); err != nil {
+		return err
+	}
+	pages := a.readPages(ctx, ws, ag.Knowledge)
+	prompt := stepPrompt(c, b, step, ag, a.tl.list(ws, c.ID, 0, threadEntries), pages)
+	if c.Draft {
+		prompt = draftPrompt(c, prompt)
+	}
+	if cl.Reuse {
+		return a.exec.Deliver(ctx, Delivery{Card: c.ID, Run: cl.Run, Text: prompt, Wake: true})
+	}
+	s := StepStart{
+		Workspace: ws,
+		Card:      c.ID,
+		Ref:       cardRef(c, b, step),
+		Step:      step.ID,
+		Kind:      cmp.Or(step.Kind, kindOther),
+		Size:      sizeOther,
+		Model:     ag.Model,
+		Effort:    ag.Effort,
+		Prompt:    prompt,
+		Base:      b.Base,
+		Repo:      b.Repo,
+		Knowledge: pages,
+		Run:       cl.Run,
+		Runtime:   cmp.Or(ag.Runtime, defaultRuntime),
+	}
+	if step.Code {
+		s.Kind, s.Size, s.Branch = cmp.Or(step.Kind, kindCode), sizeCode, c.Branch
+	}
+	_, err := a.exec.StartStep(ctx, s)
+	return err
+}
+
+func stepDoneCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args stepDoneArgs) (any, error) {
+	if strings.TrimSpace(args.Next) == "" {
+		return nil, errNextNeeded
+	}
+	if len([]rune(args.Notes)) > maxText {
+		return nil, errNotesLong
+	}
+	conditions, err := cleanNames(args.Conditions, maxConditions, maxCondition)
+	if err != nil {
+		return nil, errConditionArgs
+	}
+	ws := cmd.WorkspaceID
+	run, ok := a.runOfCaller(cmd)
+	cl, held := a.store.claim(ws, args.Card)
+	if !ok || !held || cl.Run != run {
+		return nil, errNotStepRun
+	}
+	c, ok := a.store.card(ws, args.Card)
+	if !ok {
+		return nil, errCardNotFound
+	}
+	b, ok := a.store.board(ws, c.Board)
+	if !ok {
+		return nil, errBoardNotFound
+	}
+	if _, ok := allowed(b, c.Step, args.Next); !ok {
+		return nil, ErrNotAllowed
+	}
+	prep := func(c *Card) ([]Entry, error) {
+		cur, ok := a.store.claim(ws, c.ID)
+		if !ok || cur.Run != run || cur.Step != c.Step {
+			return nil, errNotStepRun
+		}
+		for _, cond := range conditions {
+			if !slices.Contains(c.Conditions, cond) {
+				c.Conditions = append(c.Conditions, cond)
+			}
+		}
+		if err := a.store.setPastLocked(ctx, ws, c.ID, pastRun{Run: run, Step: c.Step, Agent: cur.Agent}); err != nil {
+			return nil, err
+		}
+		if err := a.store.dropClaimLocked(ctx, ws, c.ID); err != nil {
+			return nil, err
+		}
+		var entries []Entry
+		if strings.TrimSpace(args.Notes) != "" {
+			entries = append(entries, Entry{Kind: entryPost, By: cur.Agent, Step: c.Step, Text: args.Notes, Run: run})
+		}
+		return entries, nil
+	}
+	done, entries, err := a.advanceWith(ctx, ws, args.Card, args.Next, cl.Agent, "", prep)
+	if err != nil {
+		return nil, err
+	}
+	a.poke(ws)
+	if entries == nil {
+		entries = []Entry{}
+	}
+	return moveReply{Card: a.withColumn(ws, done), Entries: entries}, nil
+}
+
+func stepPrompt(c Card, b Board, step Step, ag Agent, entries []Entry, pages []Page) string {
+	var p strings.Builder
+	line := func(format string, args ...any) {
+		fmt.Fprintf(&p, format, args...)
+		p.WriteByte('\n')
+	}
+	line("%s", promptBlock)
+	line("You are %s (%s) on the board %q. You work the step %q of card #%d.", ag.Name, strings.Join(ag.Roles, ", "), b.Title, cmp.Or(step.Title, step.ID), c.Number)
+	line("")
+	line("## Card #%d: %s", c.Number, c.Title)
+	if c.Text != "" {
+		line("%s", c.Text)
+	}
+	if c.AcceptWhen != "" {
+		line("Accept when: %s", c.AcceptWhen)
+	}
+	if len(c.Conditions) > 0 {
+		line("Conditions: %s", strings.Join(c.Conditions, ", "))
+	}
+	if c.Branch != "" && step.Code {
+		line("Branch: %s", c.Branch)
+	}
+	line("")
+	line("## Next steps you may pick")
+	for _, m := range b.Moves {
+		if m.From != step.ID {
+			continue
+		}
+		next, _ := stepOf(b, m.To)
+		text := fmt.Sprintf("- %s (%s)", m.To, cmp.Or(next.Title, m.To))
+		if m.Back {
+			text += fmt.Sprintf(": back, %d of %d rounds left", max(0, m.Cap-c.Loops[m.From+">"+m.To]), m.Cap)
+		}
+		line("%s", text)
+	}
+	if conds := gateConditions(b); len(conds) > 0 {
+		line("Gates of this board apply only when a card has one of these conditions: %s. Add the ones that are true with conditions.", strings.Join(conds, ", "))
+	}
+	if ag.Instructions != "" {
+		line("")
+		line("## Your instructions")
+		line("%s", ag.Instructions)
+	}
+	if notes := memoryTail(ag.Memory); len(notes) > 0 {
+		line("")
+		line("## Your memory")
+		for _, n := range notes {
+			line("- %s", n.Text)
+		}
+	}
+	for _, page := range pages {
+		line("")
+		line("## Knowledge: %s", page.Path)
+		line("%s", page.Text)
+	}
+	if tail := threadTail(entries); len(tail) > 0 {
+		line("")
+		line("## Thread (oldest first)")
+		for _, e := range tail {
+			line("- %s", entryLine(e))
+		}
+	}
+	line("")
+	line("End your step with factory_step_done {card: %q, next: \"<one of the next steps>\", notes: \"<what you did and why>\"}.", c.ID)
+	return p.String()
+}
+
+func (a *app) readPages(ctx context.Context, ws string, paths []string) []Page {
+	var pages []Page
+	left := knowledgeTotal
+	for _, path := range paths {
+		if left <= 0 {
+			break
+		}
+		var out struct {
+			Content string `json:"content"`
+		}
+		readCtx, cancel := context.WithTimeout(ctx, wikiTimeout)
+		err := a.host.RunCommand(readCtx, cmdid.WikiRead, ws, map[string]string{"page": path}, &out)
+		cancel()
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "factory: read wiki page %s: %v\n", path, err)
+			continue
+		}
+		text := clip(out.Content, min(knowledgePage, left))
+		left -= len([]rune(text))
+		pages = append(pages, Page{Path: path, Text: text})
+	}
+	return pages
+}
+
+func threadTail(entries []Entry) []Entry {
+	tail := entries[max(0, len(entries)-threadEntries):]
+	total := 0
+	for i := len(tail) - 1; i >= 0; i-- {
+		total += len([]rune(entryLine(tail[i])))
+		if total > threadChars {
+			return tail[i+1:]
+		}
+	}
+	return tail
+}
+
+func memoryTail(notes []Note) []Note {
+	sorted := slices.Clone(notes)
+	slices.SortStableFunc(sorted, func(x, y Note) int { return y.At.Compare(x.At) })
+	sorted = sorted[:min(len(sorted), memoryNotes)]
+	total := 0
+	for i, n := range sorted {
+		total += len([]rune(n.Text))
+		if total > memoryChars {
+			return sorted[:i]
+		}
+	}
+	return sorted
+}
+
+func entryLine(e Entry) string {
+	var b strings.Builder
+	b.WriteString(e.At.UTC().Format("Jan 2 15:04") + " " + string(e.By) + " ")
+	switch e.Kind {
+	case entryMove:
+		b.WriteString("moved " + e.From + " → " + e.To)
+	case entryVerdict:
+		b.WriteString("verdict " + e.Text)
+		if e.To != "" {
+			b.WriteString(" → " + e.To)
+		}
+	case entryMark:
+		b.WriteString("mark: " + e.Text)
+	default:
+		b.WriteString(e.Kind + ": " + e.Text)
+	}
+	if e.Why != "" {
+		b.WriteString(" (" + e.Why + ")")
+	}
+	return b.String()
+}
+
+func gateConditions(b Board) []string {
+	var out []string
+	for _, s := range b.Steps {
+		if s.Gate == nil {
+			continue
+		}
+		for _, w := range s.Gate.When {
+			if !slices.Contains(out, w) {
+				out = append(out, w)
+			}
+		}
+	}
+	return out
+}
+
+func cardRef(c Card, b Board, step Step) CardRef {
+	ref := CardRef{Board: b.ID, BoardTitle: b.Title, ID: c.ID, Number: c.Number, Title: c.Title, Step: step.ID, StepTitle: step.Title}
+	if r, ok := roleOf(b, step.Role); ok {
+		ref.Role = r.Title
+	}
+	return ref
+}
+
+func clip(s string, n int) string {
+	r := []rune(s)
+	if len(r) <= n {
+		return s
+	}
+	return string(r[:max(0, n-len([]rune(clippedEnd)))]) + clippedEnd
+}
+
+func cardTitle(c Card) string {
+	return "#" + strconv.Itoa(c.Number) + " " + c.Title
+}

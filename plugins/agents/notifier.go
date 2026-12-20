@@ -120,6 +120,8 @@ type notifyPost struct {
 	Quiet       bool   `json:"quiet,omitempty"`
 	Always      bool   `json:"always,omitempty"`
 	Request     string `json:"request,omitempty"`
+	Source      string `json:"source,omitempty"`
+	MacMessage  string `json:"macMessage,omitempty"`
 }
 
 type change struct {
@@ -415,6 +417,9 @@ func (n *notifier) notify(ctx context.Context, c change) {
 		return
 	}
 	rec := c.session.snapshot()
+	if rec.Card != nil {
+		return
+	}
 	kind, message := notifyPermission, "Wants permission"
 	if verb, ok := permVerbs[summary.Tool]; ok {
 		message = "Wants to " + verb + " " + permObjects[summary.Tool]
@@ -450,7 +455,7 @@ func (a *app) notifyEnd(s *session, t agentsapi.Turn) {
 	if _, reminded := a.reminders.at(rec.Workspace, rec.ID); reminded && kind != notifyStuck {
 		return
 	}
-	if rec.ParentSession != "" && !rec.isAside() || rec.isAside() && kind != notifyAsks || rec.restricted() || rec.Run != nil && kind != notifyAsks || rec.silentDone(kind) || kind == notifyDone && a.activeBelow(rec.Workspace, rec.ID) {
+	if rec.Card != nil || rec.ParentSession != "" && !rec.isAside() || rec.isAside() && kind != notifyAsks || rec.restricted() || rec.Run != nil && kind != notifyAsks || rec.silentDone(kind) || kind == notifyDone && a.activeBelow(rec.Workspace, rec.ID) {
 		return
 	}
 	a.notes.ended(ending{workspace: rec.Workspace, session: rec.ID, title: rec.Title, kind: kind, policy: a.effectiveNotify(rec), open: rec.OpenCount, quiet: kind == notifyDone && (rec.OpenCount > 0 || s.askedInTurn())})

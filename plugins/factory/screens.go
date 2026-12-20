@@ -1,0 +1,727 @@
+package main
+
+import (
+	"cmp"
+	"context"
+	"crypto/sha256"
+	"encoding/json"
+	"fmt"
+	"maps"
+	"net/url"
+	"os"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"clubmate/pkg/contract"
+	"clubmate/pkg/pluginsdk"
+	"clubmate/pkg/sdui"
+)
+
+const (
+	routeHome  = "factory.home"
+	routePage  = "factory.page"
+	pageParam  = "id"
+	viewPrefix = "factory.view/"
+	pageLocal  = "page/"
+
+	pageNeeds   = "needs"
+	pageMorning = "morning"
+	pageMine    = "mine"
+	pageIdea    = "idea"
+	kindBoard   = "board"
+	kindCard    = "card"
+	kindGate    = "gate"
+	kindTeam    = "team"
+	kindAgent   = "agent"
+	kindHowto   = "howto"
+	kindJournal = "journal"
+
+	textGone = "This page is gone"
+
+	keySeparator = " · "
+	keysSuffix   = " · ⌘/ all keys"
+
+	renderTimeout = 5 * time.Second
+	keysNode      = "keys"
+	actionKey     = "key"
+	actionOpen    = "open"
+)
+
+type uiHost interface {
+	Render(ctx context.Context, workspaceID, slot string, n sdui.Node) (int64, error)
+	DropSlot(ctx context.Context, workspaceID, slot string) error
+	Invalidate(ctx context.Context, workspaceID, route string, params sdui.Params) error
+	Focus(ctx context.Context, workspaceID, section, slot string) error
+	FocusNode(ctx context.Context, workspaceID, section, slot, node string) error
+	PublishPages(ctx context.Context, workspaceID string, list []contract.Activity) error
+}
+
+type sdkUI struct {
+	*pluginsdk.Host
+}
+
+func (u sdkUI) PublishPages(ctx context.Context, workspaceID string, list []contract.Activity) error {
+	return pluginsdk.PublishActivities(ctx, u.Host, workspaceID, factorySection, list)
+}
+
+type screenUI struct {
+	mu   sync.Mutex
+	ws   map[string]*pagesUI
+	wake chan struct{}
+}
+
+type pagesUI struct {
+	views  []string
+	behind []string
+	phone  map[string]bool
+	sent   map[string][sha256.Size]byte
+	home   [sha256.Size]byte
+	dirty  scope
+	forms  map[string]pageForm
+	backs  map[string]string
+
+	runtimes []RuntimeInfo
+}
+
+type originKey struct{}
+
+type scope struct {
+	all    bool
+	cards  map[string]bool
+	boards map[string]bool
+}
+
+type pageForm struct {
+	Kind    string
+	Step    string
+	Runtime string
+	Lines   []string
+}
+
+func newScreenUI() *screenUI {
+	return &screenUI{ws: map[string]*pagesUI{}, wake: make(chan struct{}, 1)}
+}
+
+func (u *screenUI) pages(ws string) *pagesUI {
+	p := u.ws[ws]
+	if p == nil {
+		p = &pagesUI{phone: map[string]bool{}, sent: map[string][sha256.Size]byte{}, forms: map[string]pageForm{}, backs: map[string]string{}}
+		u.ws[ws] = p
+	}
+	return p
+}
+
+func pageOf(id string) (kind, ref string) {
+	switch id {
+	case pageNeeds, pageMorning, pageMine, pageIdea:
+		return id, ""
+	}
+	if query, ok := strings.CutPrefix(id, pageMorning+"?"); ok {
+		return pageMorning, "?" + query
+	}
+	kind, ref, ok := strings.Cut(id, ":")
+	if !ok || ref == "" {
+		return "", ""
+	}
+	switch kind {
+	case kindBoard, kindCard, kindTeam, kindAgent, kindHowto, kindJournal:
+		return kind, ref
+	case kindGate:
+		board, step, ok := strings.Cut(ref, ":")
+		if ok && board != "" && step != "" {
+			return kind, ref
+		}
+	}
+	return "", ""
+}
+
+func pageQuery(ref string) (string, url.Values) {
+	base, query, _ := strings.Cut(ref, "?")
+	values, err := url.ParseQuery(query)
+	if err != nil {
+		values = url.Values{}
+	}
+	return base, values
+}
+
+func cardPage(card string) string {
+	return kindCard + ":" + card
+}
+
+func boardPage(board string) string {
+	return kindBoard + ":" + board
+}
+
+func gatePage(board, step, card string) string {
+	id := kindGate + ":" + board + ":" + step
+	if card != "" {
+		id += "?card=" + card
+	}
+	return id
+}
+
+func pageActivity(id string) string {
+	return factorySection + ":" + pageLocal + id
+}
+
+func viewSlot(id string) string {
+	return viewPrefix + pageLocal + id
+}
+
+func pageIDs(activities []string) []string {
+	var out []string
+	for _, local := range contract.LocalIDs(activities, factorySection) {
+		if id, ok := strings.CutPrefix(local, pageLocal); ok && id != "" {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
+func openPage(id string) map[string]any {
+	return map[string]any{"open": map[string]string{"page": id}}
+}
+
+func (a *app) pageTree(ctx context.Context, ws, id string) sdui.Node {
+	kind, ref := pageOf(id)
+	switch kind {
+	case pageNeeds:
+		return a.needsView(ws)
+	case kindBoard:
+		return a.boardView(ws, ref)
+	case kindCard:
+		return a.cardView(ctx, ws, ref)
+	case kindGate:
+		return a.gateView(ctx, ws, ref)
+	case kindJournal:
+		return a.journalView(ws, id, ref)
+	case pageMine:
+		return a.mineView(ws)
+	case pageIdea:
+		return a.ideaView(ws, id)
+	case kindTeam:
+		return a.teamView(ws, id, ref)
+	case kindAgent:
+		return a.profileView(ws, id, ref)
+	case kindHowto:
+		return a.howtoView(ws, id, ref)
+	case pageMorning:
+		return a.morningView(ws, id, ref)
+	}
+	return sdui.Empty(textGone)
+}
+
+func pageKeys(id string, keys []string, hints string, child sdui.Node) sdui.Node {
+	n := sdui.WithPaneFocus(sdui.Keys(id+"/"+keysNode, keys, child))
+	n.Props["action"] = actionKey
+	n.Props["hints"] = hints
+	return n
+}
+
+func (a *app) keyLine(ws, id string) string {
+	if kind, _ := pageOf(id); kind == pageMorning {
+		return a.morningKeyLine(ws, id)
+	}
+	return macKeyLine(id)
+}
+
+func macKeyLine(id string) string {
+	kind, ref := pageOf(id)
+	switch kind {
+	case pageNeeds:
+		return needsKeyHints
+	case kindBoard:
+		return boardKeyLine
+	case kindCard:
+		return cardKeyLine
+	case kindGate:
+		return gateKeyLine
+	case kindJournal:
+		return journalKeyLine
+	case kindTeam:
+		return teamKeyLine
+	case kindAgent:
+		return profileKeyLine
+	case kindHowto:
+		if base, _ := pageQuery(ref); base == boardNew {
+			return newBoardKeyLine
+		}
+		return howtoKeyLine
+	case pageIdea:
+		return ideaKeyLine
+	case pageMine:
+		return mineKeyLine
+	}
+	return ""
+}
+
+func shortKeyLine(line string) string {
+	parts := strings.Split(line, keySeparator)
+	short := parts[:min(2, len(parts))]
+	if i := slices.IndexFunc(parts, func(p string) bool { return strings.HasPrefix(p, "Esc ") }); i >= 0 {
+		short = []string{parts[0], parts[i]}
+	}
+	return strings.Join(short, keySeparator) + keysSuffix
+}
+
+func withKeyLine(n sdui.Node, line string) (sdui.Node, bool) {
+	for i, c := range n.Children {
+		if c.Type == "header" {
+			children := slices.Clone(n.Children)
+			n.Children = slices.Insert(children, i+1, sdui.WithShort(sdui.MutedText(line+keysSuffix), shortKeyLine(line)))
+			return n, true
+		}
+		if child, ok := withKeyLine(c, line); ok {
+			children := slices.Clone(n.Children)
+			children[i] = child
+			n.Children = children
+			return n, true
+		}
+	}
+	return n, false
+}
+
+func (a *app) startScreens() {
+	a.store.changed = a.touch
+	a.tl.changed = func(ws, card string) { a.touch(ws, card, "") }
+	a.pl.wg.Add(1)
+	go a.renderLoop()
+}
+
+func (a *app) touch(ws, card, board string) {
+	u := a.ui
+	if u == nil || ws == "" {
+		return
+	}
+	u.mu.Lock()
+	p := u.pages(ws)
+	switch {
+	case card == "" && board == "":
+		p.dirty.all = true
+	case card != "":
+		p.dirty.cards = addKey(p.dirty.cards, card)
+	}
+	if board != "" {
+		p.dirty.boards = addKey(p.dirty.boards, board)
+	}
+	u.mu.Unlock()
+	select {
+	case u.wake <- struct{}{}:
+	default:
+	}
+}
+
+func addKey(m map[string]bool, key string) map[string]bool {
+	if m == nil {
+		m = map[string]bool{}
+	}
+	m[key] = true
+	return m
+}
+
+func (a *app) renderLoop() {
+	defer a.pl.wg.Done()
+	for {
+		select {
+		case <-a.pl.bg.Done():
+			return
+		case <-a.ui.wake:
+		}
+		a.ui.mu.Lock()
+		var dirty []string
+		for ws, p := range a.ui.ws {
+			if p.dirty.all || len(p.dirty.cards) > 0 || len(p.dirty.boards) > 0 {
+				dirty = append(dirty, ws)
+			}
+		}
+		a.ui.mu.Unlock()
+		slices.Sort(dirty)
+		for _, ws := range dirty {
+			a.flush(a.pl.bg, ws)
+		}
+	}
+}
+
+func (a *app) flush(ctx context.Context, ws string) {
+	if a.uiHost == nil || !a.store.loaded(ws) {
+		return
+	}
+	a.ui.mu.Lock()
+	p := a.ui.pages(ws)
+	sc := p.dirty
+	p.dirty = scope{}
+	shown := append(slices.Clone(p.views), p.behind...)
+	phone := slices.Sorted(maps.Keys(p.phone))
+	a.ui.mu.Unlock()
+	for card := range sc.cards {
+		if c, ok := a.store.card(ws, card); ok {
+			sc.boards = addKey(sc.boards, c.Board)
+		}
+	}
+	for _, id := range shown {
+		if sc.covers(id) {
+			a.renderView(ctx, ws, id)
+		}
+	}
+	for _, id := range phone {
+		if sc.covers(id) {
+			logUI("render page "+id, a.uiHost.Invalidate(ctx, ws, routePage, sdui.Params{pageParam: id}))
+		}
+	}
+	a.renderHome(ctx, ws)
+	a.publishPages(ctx, ws)
+}
+
+func (s scope) covers(id string) bool {
+	if s.all {
+		return true
+	}
+	kind, ref := pageOf(id)
+	base, _ := pageQuery(ref)
+	switch kind {
+	case kindCard:
+		return s.cards[base]
+	case kindBoard, kindTeam, kindHowto, kindJournal:
+		return s.boards[base]
+	case kindGate:
+		board, _, _ := strings.Cut(base, ":")
+		return s.boards[board]
+	case pageNeeds, pageMorning, pageMine, pageIdea, kindAgent:
+		return len(s.cards) > 0 || len(s.boards) > 0
+	}
+	return false
+}
+
+func (a *app) renderView(ctx context.Context, ws, id string) {
+	a.prepare(ctx, ws, id)
+	node := a.pageTree(ctx, ws, id)
+	if line := a.keyLine(ws, id); line != "" {
+		node, _ = withKeyLine(node, line)
+	}
+	raw, err := json.Marshal(node)
+	if err != nil {
+		logUI("encode page "+id, err)
+		return
+	}
+	sum := sha256.Sum256(raw)
+	slot := viewSlot(id)
+	a.ui.mu.Lock()
+	same := a.ui.pages(ws).sent[slot] == sum
+	a.ui.mu.Unlock()
+	if same {
+		return
+	}
+	rctx, cancel := context.WithTimeout(ctx, renderTimeout)
+	defer cancel()
+	if _, err := a.uiHost.Render(rctx, ws, slot, node); err != nil {
+		logUI("render "+slot, err)
+		return
+	}
+	a.ui.mu.Lock()
+	a.ui.pages(ws).sent[slot] = sum
+	a.ui.mu.Unlock()
+}
+
+func (a *app) renderHome(ctx context.Context, ws string) {
+	raw, err := json.Marshal(a.homeTree(ws))
+	if err != nil {
+		return
+	}
+	sum := sha256.Sum256(raw)
+	a.ui.mu.Lock()
+	p := a.ui.pages(ws)
+	same := p.home == sum
+	a.ui.mu.Unlock()
+	if same {
+		return
+	}
+	if err := a.uiHost.Invalidate(ctx, ws, routeHome, nil); err != nil {
+		logUI("render the sidebar", err)
+		return
+	}
+	a.ui.mu.Lock()
+	p.home = sum
+	a.ui.mu.Unlock()
+}
+
+func (a *app) publishPages(ctx context.Context, ws string) {
+	list := []contract.Activity{
+		{ID: pageActivity(pageNeeds), Kind: "page", Title: "Needs you", State: "done"},
+		{ID: pageActivity(pageMorning), Kind: "page", Title: "Morning", State: "done"},
+	}
+	for _, b := range a.store.boards(ws) {
+		list = append(list, contract.Activity{ID: pageActivity(boardPage(b.ID)), Kind: "page", Title: b.Title, State: "done"})
+	}
+	rctx, cancel := context.WithTimeout(ctx, renderTimeout)
+	defer cancel()
+	logUI("publish pages", a.uiHost.PublishPages(rctx, ws, list))
+}
+
+func (a *app) screenEvent(ctx context.Context, payload json.RawMessage) {
+	var s contract.UIScreen
+	if err := json.Unmarshal(payload, &s); err != nil || s.Workspace == "" {
+		return
+	}
+	if err := a.store.ensure(ctx, s.Workspace); err != nil {
+		logUI("load "+s.Workspace, err)
+		return
+	}
+	front, behind := pageIDs(s.Views), pageIDs(s.ViewsBehind)
+	keep := map[string]bool{}
+	for _, id := range append(slices.Clone(front), behind...) {
+		keep[viewSlot(id)] = true
+	}
+	a.ui.mu.Lock()
+	p := a.ui.pages(s.Workspace)
+	p.views, p.behind = front, behind
+	var gone []string
+	for slot := range p.sent {
+		if !keep[slot] {
+			gone = append(gone, slot)
+			delete(p.sent, slot)
+		}
+	}
+	a.ui.mu.Unlock()
+	for _, id := range append(front, behind...) {
+		a.renderView(ctx, s.Workspace, id)
+	}
+	slices.Sort(gone)
+	for _, slot := range gone {
+		logUI("drop "+slot, a.uiHost.DropSlot(ctx, s.Workspace, slot))
+	}
+}
+
+func (a *app) uiBusEvent(ctx context.Context, ev pluginsdk.Event) bool {
+	switch ev.Topic {
+	case contract.TopicUIScreen:
+		a.screenEvent(ctx, ev.Payload)
+	case contract.TopicUIOpened:
+		var p contract.UIPresence
+		if json.Unmarshal(ev.Payload, &p) == nil && p.Workspace != "" {
+			if err := a.store.ensure(ctx, p.Workspace); err == nil {
+				a.touch(p.Workspace, "", "")
+			}
+		}
+	default:
+		return false
+	}
+	return true
+}
+
+func (a *app) homeScreen(ctx context.Context, r pluginsdk.ScreenRequest) (sdui.Screen, error) {
+	if err := a.store.ensure(ctx, r.WorkspaceID); err != nil {
+		return sdui.Screen{}, err
+	}
+	return sdui.Screen{Tree: a.homeTree(r.WorkspaceID), Meta: sdui.ScreenMeta{Title: "Factory", DefaultParam: pageNeeds}}, nil
+}
+
+func (a *app) pageScreen(ctx context.Context, r pluginsdk.ScreenRequest) (sdui.Screen, error) {
+	if err := a.store.ensure(ctx, r.WorkspaceID); err != nil {
+		return sdui.Screen{}, err
+	}
+	id := r.Params[pageParam]
+	a.ui.mu.Lock()
+	a.ui.pages(r.WorkspaceID).phone[id] = true
+	a.ui.mu.Unlock()
+	a.prepare(ctx, r.WorkspaceID, id)
+	return sdui.Screen{Tree: a.pageTree(ctx, r.WorkspaceID, id), Meta: sdui.ScreenMeta{Title: "Factory"}}, nil
+}
+
+func (a *app) pageClosed(_ context.Context, r pluginsdk.ScreenRequest) {
+	a.ui.mu.Lock()
+	defer a.ui.mu.Unlock()
+	delete(a.ui.pages(r.WorkspaceID).phone, r.Params[pageParam])
+}
+
+func eventPage(ev pluginsdk.UIEvent) (id string, mac bool) {
+	if id, ok := strings.CutPrefix(ev.Slot, viewPrefix+pageLocal); ok {
+		return id, true
+	}
+	if ev.Route == routePage {
+		return ev.Params[pageParam], false
+	}
+	return "", false
+}
+
+func (a *app) uiEvent(ctx context.Context, _ *pluginsdk.Host, ev pluginsdk.UIEvent) (any, error) {
+	ws := ev.WorkspaceID
+	if err := a.store.ensure(ctx, ws); err != nil {
+		return nil, err
+	}
+	id, mac := eventPage(ev)
+	out, err := a.act(context.WithValue(ctx, originKey{}, id), ev, id, mac)
+	if id != "" {
+		a.rerender(ctx, ws, id, mac)
+	}
+	return out, err
+}
+
+func (a *app) rerender(ctx context.Context, ws, id string, mac bool) {
+	if a.uiHost == nil {
+		return
+	}
+	if mac {
+		a.renderView(ctx, ws, id)
+		return
+	}
+	logUI("render page "+id, a.uiHost.Invalidate(ctx, ws, routePage, sdui.Params{pageParam: id}))
+}
+
+func (a *app) act(ctx context.Context, ev pluginsdk.UIEvent, id string, mac bool) (any, error) {
+	switch ev.Action {
+	case actionRevealSession, actionOpenSession:
+		return a.openSession(ctx, ev, mac)
+	case actionOpen:
+		target, err := stringValue(ev.Value)
+		if err != nil {
+			return nil, err
+		}
+		return a.show(ctx, ev.WorkspaceID, target, mac)
+	case actionOpenCard:
+		card, err := stringValue(ev.Value)
+		if err != nil {
+			return nil, err
+		}
+		return a.show(ctx, ev.WorkspaceID, a.cardTarget(ev.WorkspaceID, card), mac)
+	}
+	kind, ref := pageOf(id)
+	switch kind {
+	case kindBoard:
+		return a.boardAct(ctx, ev, ref, mac)
+	case kindCard:
+		return a.cardAct(ctx, ev, id, ref, mac)
+	case kindGate:
+		return a.gateAct(ctx, ev, id, ref, mac)
+	case kindJournal:
+		return a.journalAct(ctx, ev, ref, mac)
+	case kindTeam:
+		return a.teamAct(ctx, ev, id, ref, mac)
+	case kindAgent:
+		return a.profileAct(ctx, ev, id, ref, mac)
+	case kindHowto:
+		return a.howtoAct(ctx, ev, id, ref, mac)
+	case pageIdea:
+		return a.ideaAct(ctx, ev, id, mac)
+	case pageMine:
+		return a.mineAct(ctx, ev, mac)
+	case pageNeeds:
+		return a.needsAct(ctx, ev, mac)
+	case pageMorning:
+		return a.morningAct(ctx, ev, id, ref, mac)
+	}
+	return nil, fmt.Errorf("unknown action %q", ev.Action)
+}
+
+func (a *app) openSession(ctx context.Context, ev pluginsdk.UIEvent, mac bool) (any, error) {
+	if ev.Agent || ev.Caller != "" {
+		return nil, errUserOnlyOpen
+	}
+	run, err := stringValue(ev.Value)
+	if err != nil {
+		return nil, err
+	}
+	return a.exec.OpenSession(ctx, run, !mac || ev.Action == actionOpenSession)
+}
+
+func (a *app) show(ctx context.Context, ws, target string, mac bool) (any, error) {
+	if !mac {
+		return openPage(target), nil
+	}
+	if a.uiHost == nil {
+		return nil, nil
+	}
+	a.rememberOrigin(ctx, ws, target)
+	a.renderView(ctx, ws, target)
+	return nil, a.uiHost.Focus(ctx, ws, factorySection, viewSlot(target))
+}
+
+func (a *app) rememberOrigin(ctx context.Context, ws, target string) {
+	from, _ := ctx.Value(originKey{}).(string)
+	if kind, _ := pageOf(from); kind == kindCard || kind == kindGate || kind == "" {
+		return
+	}
+	if key := backKey(target); key != "" {
+		a.ui.mu.Lock()
+		a.ui.pages(ws).backs[key] = from
+		a.ui.mu.Unlock()
+	}
+}
+
+func backKey(target string) string {
+	kind, ref := pageOf(target)
+	if kind != kindCard && kind != kindGate {
+		return ""
+	}
+	base, _ := pageQuery(ref)
+	return kind + ":" + base
+}
+
+func (a *app) cameFrom(ws string, c Card) string {
+	return a.origin(ws, cardPage(c.ID), boardPage(c.Board))
+}
+
+func (a *app) origin(ws, target, fallback string) string {
+	a.ui.mu.Lock()
+	from := a.ui.pages(ws).backs[backKey(target)]
+	a.ui.mu.Unlock()
+	return cmp.Or(from, fallback)
+}
+
+func (a *app) run(ctx context.Context, ev pluginsdk.UIEvent, command string, args any) (any, error) {
+	raw, err := json.Marshal(args)
+	if err != nil {
+		return nil, err
+	}
+	return a.command(ctx, nil, pluginsdk.CommandRun{ID: command, WorkspaceID: ev.WorkspaceID, Args: raw, Agent: ev.Agent, Caller: ev.Caller})
+}
+
+func (a *app) setForm(ws, id string, f pageForm) {
+	a.ui.mu.Lock()
+	defer a.ui.mu.Unlock()
+	if f.Kind == "" {
+		delete(a.ui.pages(ws).forms, id)
+		return
+	}
+	a.ui.pages(ws).forms[id] = f
+}
+
+func (a *app) form(ws, id string) pageForm {
+	if a.ui == nil {
+		return pageForm{}
+	}
+	a.ui.mu.Lock()
+	defer a.ui.mu.Unlock()
+	return a.ui.pages(ws).forms[id]
+}
+
+func stringValue(raw json.RawMessage) (string, error) {
+	var s string
+	if err := json.Unmarshal(raw, &s); err != nil || s == "" {
+		return "", fmt.Errorf("invalid_params: the value must be a string")
+	}
+	return s, nil
+}
+
+func fieldsValue(raw json.RawMessage) map[string]string {
+	var fields map[string]any
+	_ = json.Unmarshal(raw, &fields)
+	out := make(map[string]string, len(fields))
+	for k, v := range fields {
+		switch v := v.(type) {
+		case string:
+			out[k] = v
+		case float64:
+			out[k] = strconv.FormatFloat(v, 'f', -1, 64)
+		}
+	}
+	return out
+}
+
+func logUI(what string, err error) {
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "factory: %s: %v\n", what, err)
+	}
+}

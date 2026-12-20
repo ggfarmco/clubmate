@@ -26,6 +26,7 @@ const (
 	finishAskText          = "[Clubmate finish mode: ask] " + noChangeNote + "When the task is done, call git_land with path your worktree (on the target branch itself, stage your change and call it with mode index); Clubmate asks the user before it commits. In a repo whose own instructions land through a pull request, follow them instead. Don't merge, squash or remove worktrees and branches with plain git."
 	mergeHead              = "commit your work, then call the git_test tool (mcp__clubmate__git_test; load it with ToolSearch if it is deferred) with path your worktree: it runs the project's tests on your committed tree and stores the pass that git_land needs (when it says the repo has no land test, run the project's tests yourself). If they pass, land the task as one commit without asking: call the git_land tool (mcp__clubmate__git_land; load it with ToolSearch if it is deferred) with path your worktree and one conventional commit message; it squashes your branch into "
 	mergeTail              = ", then removes that worktree and force-deletes the branch. On main itself, stage your change and call git_test, then git_land, with mode index instead of committing. If git_land says a review is pending, end your turn: Clubmate prompts you with the verdict; fix the confirmed findings, commit, call git_test again and then git_land. Never merge, squash or remove worktrees and branches with plain git. If tests fail or cannot run, don't land; report why."
+	finishCardText         = "[Clubmate finish mode: card] This session works one step of a Factory card: end the step with factory_step_done. Don't call git_land until a [Clubmate factory] prompt says that the card's final gate passed; then do what that prompt says. Don't merge, squash or remove worktrees and branches with plain git."
 	mergeIntro             = "[Clubmate finish mode: merge] " + noChangeNote + "When the task is done, "
 	finishMergeText        = mergeIntro + mergeHead + "main" + mergeTail
 	finishMergeBaseFormat  = mergeIntro + mergeHead + "%s" + mergeTail
@@ -113,6 +114,8 @@ func (a *app) policies(ctx context.Context, rec record, turn int) ([]acp.Content
 
 func (a *app) finishText(ctx context.Context, rec record) string {
 	switch {
+	case rec.Card != nil:
+		return finishCardText
 	case rec.ParentSession == "" && rec.Finish == finishMerge:
 		if base := a.baseOf(ctx, rec); base != "" {
 			return fmt.Sprintf(finishMergeBaseFormat, base)
@@ -239,6 +242,16 @@ func (a *app) cleanupOnSeen(workspaceID string) {
 			a.cleanupChild(s)
 		}
 	}
+}
+
+func (s *session) setCardLand() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.rec.CardLand {
+		return false
+	}
+	s.rec.CardLand = true
+	return true
 }
 
 func (s *session) setCleanupOnSeen(on bool) bool {

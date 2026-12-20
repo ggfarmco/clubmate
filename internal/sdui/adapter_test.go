@@ -31,10 +31,15 @@ type legacyRig struct {
 
 func newLegacyRig(t *testing.T, mode string, selections *kv.Store) legacyRig {
 	t.Helper()
+	return newLegacyRigOf(t, mode, false, selections)
+}
+
+func newLegacyRigOf(t *testing.T, mode string, anyRow bool, selections *kv.Store) legacyRig {
+	t.Helper()
 	sections := internalsdui.NewSections([]internalsdui.Section{{SectionDef: internalsdui.SectionDef{ID: screenOwner}, Plugin: screenOwner}})
 	routes := internalsdui.NewRoutes([]internalsdui.ScreenRoute{
 		{ScreenDef: internalsdui.ScreenDef{ID: listRoute, Legacy: &internalsdui.LegacyDef{Slot: listSlot, Mode: mode}}, Plugin: screenOwner},
-		{ScreenDef: internalsdui.ScreenDef{ID: jobRoute, Params: []string{"id"}, Legacy: &internalsdui.LegacyDef{Slot: jobSlot, Param: "id", From: listSlot, Mode: mode}}, Plugin: screenOwner},
+		{ScreenDef: internalsdui.ScreenDef{ID: jobRoute, Params: []string{"id"}, Legacy: &internalsdui.LegacyDef{Slot: jobSlot, Param: "id", From: listSlot, Mode: mode, AnyRow: anyRow}}, Plugin: screenOwner},
 	})
 	r := legacyRig{store: internalsdui.NewStore(), screens: internalsdui.NewScreenStore(), routes: routes}
 	r.adapter = internalsdui.NewAdapter(r.store, r.screens, sections, routes, selections, slog.New(slog.DiscardHandler))
@@ -107,10 +112,11 @@ func TestLegacySelectReopensTheDetailScreen(t *testing.T) {
 	r.choose(t, "b")
 
 	assert.Equal(t, []string{"cron.job?id=b", "cron.list?"}, r.open())
-	assert.Contains(t, r.slot(t, listSlot), `"selected":"b"`)
+	assert.Contains(t, r.slot(t, listSlot), `"selected":"a"`)
 	assert.Contains(t, r.slot(t, jobSlot), "job a")
 	r.renderJob(t, "b")
 	assert.Contains(t, r.slot(t, jobSlot), "job b")
+	assert.Contains(t, r.slot(t, listSlot), `"selected":"b"`)
 	ev, err := r.adapter.Event(t.Context(), ws, jobSlot, "run", "run", nil)
 	require.NoError(t, err)
 	assert.Equal(t, internalsdui.LegacyEvent{Route: jobRoute, Params: sdui.Params{"id": "b"}}, ev)

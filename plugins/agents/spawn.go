@@ -92,12 +92,16 @@ func (a *app) newSession(ctx context.Context, h *pluginsdk.Host, workspaceID, fr
 	if args.Run != "" {
 		rec.Run = &agentsapi.Run{ID: args.Run, Title: args.RunTitle, After: args.RunAfter, Next: args.RunNext}
 	}
+	if args.Card != nil {
+		card := *args.Card
+		rec.Card = &card
+	}
 	if args.atSelected && args.Branch == "" {
 		root = a.selectedRoot(ctx, p, workspaceID, root)
 	}
 	root = cmp.Or(args.root, root)
 	var prec record
-	if parent, err := a.lookup(workspaceID, from); err == nil {
+	if parent, err := a.lookup(workspaceID, from); err == nil && rec.Card == nil {
 		if prec = parent.snapshot(); !prec.restricted() {
 			rec.ParentSession, rec.Root, root = prec.ID, cmp.Or(prec.Root, prec.ID), prec.Worktree
 		}

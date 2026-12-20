@@ -415,11 +415,15 @@ func asksHome(inbox []inboxEntry) map[string]bool {
 
 func pointHome(items []sdui.TreeItem, asks map[string]bool) {
 	for i := range items {
-		if asks[items[i].ID] {
+		if asks[items[i].ID] && !foldsNeeds(items[i]) {
 			items[i].Detail, items[i].DetailTone, items[i].DetailFaint, items[i].Tone = asksWord, "", false, ""
 		}
 		pointHome(items[i].Children, asks)
 	}
+}
+
+func foldsNeeds(item sdui.TreeItem) bool {
+	return !item.Expanded && item.DetailTone == statusTones[statusWaiting] && (item.Detail == repoNeedsOne || strings.HasSuffix(item.Detail, " need you"))
 }
 
 func (plus sidebarPlus) emptiedRuns() []sdui.TreeItem {
@@ -994,6 +998,11 @@ func sessionItem(row sessionRow, descendants int, now time.Time) sdui.TreeItem {
 	var badges []sdui.HeaderBadge
 	if rec.OpenCount > 0 && (display == statusDone || display == statusReview) {
 		badges = append(badges, openBadge(rec.OpenCount))
+	}
+	if rec.Card != nil {
+		if chip := cardChip(rec.Card, rec.Title); chip != "" {
+			badges = append(badges, sdui.HeaderBadge{Text: chip, Outline: true})
+		}
 	}
 	var mayAsk string
 	if rec.MayAsk && display == statusDone && rec.OpenCount == 0 {

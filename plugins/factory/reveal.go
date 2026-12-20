@@ -1,0 +1,54 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"regexp"
+	"time"
+
+	"clubmate/pkg/pluginsdk"
+)
+
+const (
+	cardPagePrefix = "card:"
+	viewSlotPrefix = "factory.view/page/"
+	focusTimeout   = 3 * time.Second
+)
+
+var (
+	errUserOnlyReveal = errors.New("only the user can reveal a page")
+	errRevealTarget   = errors.New("invalid_params: give either card or page")
+	errRevealPage     = errors.New("invalid_params: page is not a Factory page id")
+
+	pageIDForm = regexp.MustCompile(`^(needs|morning|mine|idea|(board|card|gate|team|agent|howto|journal):[A-Za-z0-9_.:-]{1,120})$`)
+)
+
+type revealArgs struct {
+	Card string `json:"card"`
+	Page string `json:"page"`
+}
+
+func revealCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args revealArgs) (any, error) {
+	if cmd.Agent || cmd.Caller != "" {
+		return nil, errUserOnlyReveal
+	}
+	page := args.Page
+	switch {
+	case (args.Card == "") == (args.Page == ""):
+		return nil, errRevealTarget
+	case args.Card != "":
+		if _, ok := a.store.card(cmd.WorkspaceID, args.Card); !ok {
+			return nil, errCardNotFound
+		}
+		page = cardPagePrefix + args.Card
+	case !pageIDForm.MatchString(page):
+		return nil, errRevealPage
+	}
+	if a.ui != nil && a.uiHost != nil {
+		a.renderView(ctx, cmd.WorkspaceID, page)
+	}
+	ctx, cancel := context.WithTimeout(ctx, focusTimeout)
+	defer cancel()
+	params := map[string]string{"workspaceId": cmd.WorkspaceID, "section": factorySection, "slot": viewSlotPrefix + page}
+	return nil, a.host.Call(ctx, "ui.focus", params, nil)
+}

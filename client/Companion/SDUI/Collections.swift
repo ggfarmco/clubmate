@@ -525,11 +525,11 @@ struct TreeNode: View {
         switch item.tap {
         case .select(let target):
             if !item.action { selected = target }
-            context.run { await $0.select(node, target) }
+            context.run { await $0.select(node, target, activity: item.item.activity) }
         case .open(let target, let unfold):
             selected = target
             context.run { context in
-                await context.select(node, target)
+                await context.select(node, target, activity: item.item.activity)
                 if unfold { await context.fire(node, .expand(item.id)) }
             }
         case .fold(let expand):

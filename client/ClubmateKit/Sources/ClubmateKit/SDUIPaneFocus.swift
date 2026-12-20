@@ -1,7 +1,7 @@
 import ClubmateProtocol
 
 public extension SDUINode {
-    static let paneFocusTypes: Set<String> = ["table", "graph", "flow", "lanes", "runstrip"]
+    static let paneFocusTypes: Set<String> = ["table", "graph", "flow", "lanes", "runstrip", "board"]
 
     var paneFocusOwner: String? {
         if Self.paneFocusTypes.contains(type) || type == "keys" && bool("pane") == true, let id, !ghostOnly { return id }

@@ -75,6 +75,7 @@ type review struct {
 	Filters        reviewFilters
 	DefaultTitle   string
 	Sheet          *sendSheet
+	Card           *reviewCard
 	metaSent       *reviewMeta
 	seq            int
 	nv             reviewer
@@ -472,6 +473,8 @@ func (a *app) reviewUIEvent(ctx context.Context, h reviewHost, ev pluginsdk.UIEv
 	switch ev.Action {
 	case "sendReview":
 		return a.submitSend(ctx, h, ev.WorkspaceID, ev.Value)
+	case "sendCard":
+		return a.submitCardSend(ctx, h, ev.WorkspaceID, ev.NodeID)
 	case "cancel":
 		return a.closeSendSheet(ctx, h, ev.WorkspaceID)
 	case "layout":

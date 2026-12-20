@@ -14,6 +14,7 @@ const (
 	TopicReady    = "agents.ready"
 	TopicUsage    = "agents.usage"
 	TopicProgress = "agents.progress"
+	TopicLanded   = "agents.landed"
 
 	TopicSessionStarted = "agents.session.started"
 
@@ -57,6 +58,49 @@ type Session struct {
 	Mode          string `json:"mode"`
 	CronJob       string `json:"cronJob,omitempty"`
 	Trigger       string `json:"trigger,omitempty"`
+	Card          *Card  `json:"card,omitempty"`
+
+	LimitWait *LimitWait `json:"limitWait,omitempty"`
+}
+
+type LimitWait struct {
+	At time.Time `json:"at"`
+}
+
+type Card struct {
+	Board      string `json:"board"`
+	BoardTitle string `json:"boardTitle,omitempty"`
+	ID         string `json:"id"`
+	Number     int    `json:"number,omitempty"`
+	Title      string `json:"title,omitempty"`
+	Role       string `json:"role,omitempty"`
+	Step       string `json:"step,omitempty"`
+	StepTitle  string `json:"stepTitle,omitempty"`
+}
+
+type NeedEntry struct {
+	ID      string    `json:"id"`
+	Title   string    `json:"title"`
+	Label   string    `json:"label,omitempty"`
+	Text    string    `json:"text"`
+	Since   time.Time `json:"since"`
+	Session string    `json:"session,omitempty"`
+	Card    *Card     `json:"card,omitempty"`
+}
+
+type NeedsSet struct {
+	Workspace string      `json:"workspace"`
+	Home      string      `json:"home"`
+	Entries   []NeedEntry `json:"entries"`
+}
+
+type Landed struct {
+	Workspace string `json:"workspace"`
+	Session   string `json:"session"`
+	Worktree  string `json:"worktree"`
+	Into      string `json:"into"`
+	Commit    string `json:"commit"`
+	Card      *Card  `json:"card,omitempty"`
 }
 
 type Option struct {

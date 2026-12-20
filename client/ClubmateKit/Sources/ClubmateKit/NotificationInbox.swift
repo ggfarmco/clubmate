@@ -104,8 +104,9 @@ public struct NotificationInbox: Sendable, Equatable, Codable {
     }
 
     public func history(_ kind: NotificationKind?) -> [InboxEntry] {
-        guard let kind else { return entries }
-        return entries.filter { $0.note.kind == kind }
+        let past = entries.filter { $0.handled || $0.note.kind != .needsInput }
+        guard let kind else { return past }
+        return past.filter { $0.note.kind == kind }
     }
 
     public func pinned(waiting: [AgentAlert]) -> [InboxPin] {

@@ -14,6 +14,7 @@
       {"keys": "e", "action": "Edit the task's description, or finish editing it"},
       {"keys": "s", "action": "Open the task's Status menu"},
       {"keys": "p", "action": "Open the task's Priority menu"},
+      {"keys": "f", "action": "Open the task's Board menu: send the task to a Factory board as a card"},
       {"keys": "cmd+delete", "action": "Delete the task (confirmed)"}
     ],
     "sections": [

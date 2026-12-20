@@ -156,7 +156,7 @@ func (a *Adapter) rowChoiceLocked(u *legacyUnit, slot, nodeID, action string, va
 
 func (a *Adapter) selectedLocked(ctx context.Context, u *legacyUnit, from string, detail ScreenRoute, list screenContent) string {
 	chosen := a.choiceLocked(ctx, u, from)
-	if chosen != "" && hasRow(list.tree, detail.ID, chosen) {
+	if chosen != "" && (detail.Legacy.AnyRow || hasRow(list.tree, detail.ID, chosen)) {
 		return chosen
 	}
 	var meta sdui.ScreenMeta

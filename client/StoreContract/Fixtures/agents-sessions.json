@@ -46,7 +46,7 @@
     "active": true,
     "needsYouSince": "2026-10-30T09:41:00Z",
     "numbered": true,
-    "needsRank": 1,
+    "needsRank": 2,
     "listKey": "20261030T094100.000000000Z agt_0000000000000001",
     "listGroupKey": "0",
     "listGroupLabel": "main",
@@ -96,7 +96,7 @@
     "group": "needsYou",
     "needsYouSince": "2026-10-30T09:41:00Z",
     "numbered": true,
-    "needsRank": 2,
+    "needsRank": 3,
     "listKey": "20261030T094100.000000000Z agt_0000000000000002",
     "listGroupKey": "0",
     "listGroupLabel": "main",
@@ -152,5 +152,39 @@
     "listKey": "20261030T094100.000000000Z agt_0000000000000003",
     "listGroupKey": "0",
     "listGroupLabel": "main"
+  },
+  {
+    "id": "fc_00000000000000c1",
+    "workspace": "prj_00000000000000f1",
+    "worktree": "",
+    "agent": "",
+    "agentSessionId": "",
+    "card": {
+      "board": "",
+      "boardTitle": "Product",
+      "id": "fc_00000000000000c1",
+      "title": "#12 Add a login"
+    },
+    "title": "#12 Add a login",
+    "status": "waiting",
+    "mode": "",
+    "createdAt": "2026-10-30T09:41:00Z",
+    "updatedAt": "2026-10-30T09:41:00Z",
+    "asks": false,
+    "kind": "card",
+    "home": "factory",
+    "label": "Product",
+    "pendingSummary": {
+      "kind": "question",
+      "text": "Answer on the Mac · Waits for your approval",
+      "at": "2026-10-30T09:41:00Z"
+    },
+    "notifyEffective": "all",
+    "needsYou": true,
+    "group": "needsYou",
+    "needsYouSince": "2026-10-30T09:41:00Z",
+    "needsRank": 1,
+    "listKey": "20261030T094100.000000000Z fc_00000000000000c1",
+    "inboxKey": "020261030T094100.000000000Z fc_00000000000000c1"
   }
 ]

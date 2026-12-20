@@ -49,14 +49,15 @@ func TestDockPicksPluginTree(t *testing.T) {
 	in.cm("command", "run", "backlog.add", "title=Fix the flaky test", "status=todo")
 	in.focusPlugin("agents", "agents.sidebar")
 
-	assert.Equal(t, []string{"menu Backlog"}, in.key("cmd+4"))
+	assert.Equal(t, []string{"menu Backlog"}, in.key("cmd+5"))
 
-	in.eventually("Backlog is picked in the dock and its tree has the keys", func() bool {
+	in.eventually("Backlog is picked and its tree has the keys", func() bool {
 		w := in.snapshot().main()
+		h := w.node("sidebar.header")
 		focused := w.find(func(e element) bool {
 			return strings.HasPrefix(e.ID, "tasks#") && slices.Contains(strings.Fields(e.Role), "focused")
 		})
-		return in.selected("dock#backlog") && !in.selected("dock#agents") && focused != nil
+		return h != nil && h.Label == "Backlog" && !in.selected("dock#agents") && focused != nil
 	})
 	in.pointer("click", "dock#agents")
 	in.eventually("a click on a slot picks that plugin", func() bool {
@@ -84,7 +85,11 @@ func TestMoreRowsCarryTheirDockKey(t *testing.T) {
 
 	require.NotEmpty(t, rows)
 	for i, row := range rows {
-		assert.Equal(t, fmt.Sprintf("⌘%d", slots+1+i), row.Key, row.Title)
+		want := ""
+		if n := slots + 1 + i; n <= 9 {
+			want = fmt.Sprintf("⌘%d", n)
+		}
+		assert.Equal(t, want, row.Key, row.Title)
 	}
 	in.key("ctrl+cmd+s")
 	shown := in.snapshot().main().screen()

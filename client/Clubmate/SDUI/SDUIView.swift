@@ -271,6 +271,7 @@ extension EnvironmentValues {
     }
 
     @Entry var sidebarRowPicked: SidebarRowPick?
+    @Entry var openActivity: (@MainActor (String) -> Void)?
     @Entry var sidebarTerminals: SidebarTerminals?
     @Entry var headerDragsWindow = false
     @Entry var sduiHeaderPlace = SDUIHeaderPlace.inline
@@ -413,6 +414,7 @@ struct SDUINodeView: View, Equatable {
         case "flow": FlowNodeView(node: node)
         case "lanes": LanesNodeView(node: node)
         case "runstrip": RunstripNodeView(node: node)
+        case "board": BoardNodeView(node: node)
         case "spacer": Spacer(minLength: 0)
         case "divider": DividerNodeView()
         case "diffLines": DiffLinesNodeView(node: node)
@@ -450,7 +452,7 @@ enum SDUIGutter {
         switch node.type {
         case "stack", "split", "scroll", "spacer", "form", "sheet", "card", "keys":
             false
-        case "list", "tree", "table", "header", "crumb", "empty", "graph", "lanes", "runstrip", "composer", "surface", "webview":
+        case "list", "tree", "table", "header", "crumb", "empty", "graph", "lanes", "runstrip", "board", "composer", "surface", "webview":
             false
         case "transcript", "message", "plan", "toolCard", "permissionCard", "offer", "toolOffer", "request.connectRepo", "request.land", "request.quiz", "repos", "guide.step", "guide.steps", "guide.tour", "guide.strip":
             false

@@ -1,0 +1,506 @@
+package main
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"slices"
+	"strings"
+	"time"
+
+	"clubmate/pkg/cmdid"
+	"clubmate/pkg/id"
+	"clubmate/pkg/pluginsdk"
+)
+
+const (
+	analystRole    = "analyst"
+	maxAttachments = 20
+	backlogTimeout = 5 * time.Second
+	writerNew      = "new"
+	writerTitle    = "Board writer · "
+	newBoardTitle  = "new board"
+)
+
+var (
+	attachmentKinds = []string{"spec", "prototype", "image", "doc"}
+
+	errUserOnlyIdea    = errors.New("only the user brings an idea")
+	errIdeaText        = fmt.Errorf("invalid_params: text must be 1 to %d characters", maxText)
+	errNoBoard         = errors.New("there is no board yet: make one first")
+	errNoAnalyst       = errors.New("no agent fills the Analyst role of this board: add one on the team page")
+	errNotAnalyst      = errors.New("only the card's Analyst run writes the card, while it is a draft or on its analyst step")
+	errMoveDraftOnly   = errors.New("invalid_params: board moves only a draft card")
+	errAcceptLong      = fmt.Errorf("invalid_params: acceptWhen is longer than %d characters", maxText)
+	errAttachments     = fmt.Errorf("invalid_params: attachments must be at most %d strings kind|path|title, kind spec, prototype, image or doc, a path of 1 to %d characters without ..", maxAttachments, maxPagePath)
+	errUserOnlyTalk    = errors.New("only the user talks a board through")
+	errUserOnlyBacklog = errors.New("only the user sends a backlog task to a board")
+	errTaskNumber      = errors.New("invalid_params: task must be a backlog task number")
+)
+
+type ideaArgs struct {
+	Text  string `json:"text"`
+	Board string `json:"board"`
+	Talk  bool   `json:"talk"`
+}
+
+type cardWriteArgs struct {
+	Card        string    `json:"card"`
+	Title       *string   `json:"title"`
+	Text        *string   `json:"text"`
+	AcceptWhen  *string   `json:"acceptWhen"`
+	Conditions  *[]string `json:"conditions"`
+	Board       string    `json:"board"`
+	Attachments *[]string `json:"attachments"`
+}
+
+type boardTalkArgs struct {
+	Board string `json:"board"`
+	Text  string `json:"text"`
+}
+
+type boardTalkReply struct {
+	Run     string `json:"run"`
+	Started bool   `json:"started"`
+}
+
+type fromBacklogArgs struct {
+	Task  int    `json:"task"`
+	Board string `json:"board"`
+}
+
+type backlogTask struct {
+	ID          int    `json:"id"`
+	Title       string `json:"title"`
+	Description string `json:"description"`
+	Note        string `json:"note"`
+}
+
+type writerRecord struct {
+	Run   string    `json:"run"`
+	Board string    `json:"board,omitempty"`
+	At    time.Time `json:"at"`
+	Ended bool      `json:"ended,omitempty"`
+}
+
+func ideaCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args ideaArgs) (any, error) {
+	if !isUser(cmd) {
+		return nil, errUserOnlyIdea
+	}
+	text := strings.TrimSpace(args.Text)
+	if text == "" || len([]rune(args.Text)) > maxText {
+		return nil, errIdeaText
+	}
+	ws := cmd.WorkspaceID
+	b, err := a.ideaBoard(ws, args.Board)
+	if err != nil {
+		return nil, err
+	}
+	if len(b.Steps) == 0 {
+		return nil, errNoSteps
+	}
+	c := Card{
+		Board:        b.ID,
+		Title:        clip(strings.TrimSpace(strings.SplitN(text, "\n", 2)[0]), maxTitle),
+		Text:         text,
+		Step:         b.Steps[0].ID,
+		State:        stateQueued,
+		Requester:    userLocal,
+		BroughtBy:    userLocal,
+		BoardVersion: b.Version,
+		Since:        a.now(),
+	}
+	if args.Talk {
+		step := analystStep(b)
+		role, ok := roleOf(b, step.Role)
+		if !ok || !slices.ContainsFunc(a.store.agents(ws), func(ag Agent) bool { return fills(ag, b, role) }) {
+			return nil, errNoAnalyst
+		}
+		c.Step, c.Draft = step.ID, true
+	}
+	c, err = a.store.addCard(ctx, ws, c)
+	if err != nil {
+		return nil, err
+	}
+	if args.Talk {
+		if err := a.take(ctx, ws, b, c); err != nil {
+			return nil, err
+		}
+		c, _ = a.store.card(ws, c.ID)
+	}
+	return a.withColumn(ws, c), nil
+}
+
+func cardWriteCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args cardWriteArgs) (any, error) {
+	title, err := args.title()
+	if err != nil {
+		return nil, err
+	}
+	switch {
+	case args.Text != nil && len([]rune(*args.Text)) > maxText:
+		return nil, errTextLong
+	case args.AcceptWhen != nil && len([]rune(*args.AcceptWhen)) > maxText:
+		return nil, errAcceptLong
+	}
+	var conditions []string
+	if args.Conditions != nil {
+		if conditions, err = cleanNames(*args.Conditions, maxConditions, maxCondition); err != nil {
+			return nil, errConditionArgs
+		}
+	}
+	var attachments []Attachment
+	if args.Attachments != nil {
+		if attachments, err = parseAttachments(*args.Attachments); err != nil {
+			return nil, err
+		}
+	}
+	ws := cmd.WorkspaceID
+	run, ok := a.runOfCaller(cmd)
+	c, found := a.store.card(ws, args.Card)
+	switch {
+	case !found:
+		return nil, errCardNotFound
+	case !ok || !a.analystRun(ws, c, run):
+		return nil, errNotAnalyst
+	}
+	var to Board
+	if args.Board != "" && args.Board != c.Board {
+		if !c.Draft {
+			return nil, errMoveDraftOnly
+		}
+		if to, ok = a.store.board(ws, args.Board); !ok {
+			return nil, errBoardNotFound
+		}
+		if len(to.Steps) == 0 {
+			return nil, errNoSteps
+		}
+	}
+	c, err = a.store.mutateCard(ctx, ws, args.Card, func(c *Card) error {
+		if !a.analystRun(ws, *c, run) {
+			return errNotAnalyst
+		}
+		if args.Title != nil {
+			c.Title = title
+		}
+		if args.Text != nil {
+			c.Text = *args.Text
+		}
+		if args.AcceptWhen != nil {
+			c.AcceptWhen = strings.TrimSpace(*args.AcceptWhen)
+		}
+		if args.Conditions != nil {
+			c.Conditions = conditions
+		}
+		if args.Attachments != nil {
+			c.Attachments = attachments
+		}
+		if to.ID == "" {
+			return nil
+		}
+		step := analystStep(to)
+		c.Board, c.Step, c.BoardVersion = to.ID, step.ID, to.Version
+		cl, _ := a.store.claim(ws, c.ID)
+		cl.Step = step.ID
+		return a.store.setClaimLocked(ctx, ws, cl)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return a.withColumn(ws, c), nil
+}
+
+func boardTalkCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args boardTalkArgs) (any, error) {
+	if !isUser(cmd) {
+		return nil, errUserOnlyTalk
+	}
+	if strings.TrimSpace(args.Text) == "" || len([]rune(args.Text)) > maxText {
+		return nil, errIdeaText
+	}
+	ws := cmd.WorkspaceID
+	var b Board
+	if args.Board != "" {
+		var ok bool
+		if b, ok = a.store.board(ws, args.Board); !ok {
+			return nil, errBoardNotFound
+		}
+	}
+	key := cmp.Or(b.ID, writerNew)
+	rec, ok, err := a.writer(ctx, ws, key)
+	if err != nil {
+		return nil, err
+	}
+	if ok && !rec.Ended {
+		if err := a.exec.Deliver(ctx, Delivery{Run: rec.Run, Text: args.Text, Wake: true}); err != nil {
+			return nil, err
+		}
+		return boardTalkReply{Run: rec.Run}, nil
+	}
+	rec = writerRecord{Run: id.New("fs"), Board: b.ID, At: a.now()}
+	if err := a.store.h.StorageSet(ctx, writerKey(ws, key), rec); err != nil {
+		return nil, err
+	}
+	_, err = a.exec.StartStep(ctx, StepStart{
+		Workspace: ws,
+		Title:     writerTitle + cmp.Or(b.Title, newBoardTitle),
+		Kind:      kindOther,
+		Size:      sizeOther,
+		Prompt:    writerPrompt(b, args.Text),
+		Repo:      b.Repo,
+		Base:      b.Base,
+		Run:       rec.Run,
+		Runtime:   defaultRuntime,
+	})
+	if err != nil {
+		if derr := a.store.h.StorageDelete(ctx, writerKey(ws, key)); derr != nil {
+			fmt.Fprintf(os.Stderr, "factory: drop the Board writer record %s: %v\n", key, derr)
+		}
+		return nil, err
+	}
+	return boardTalkReply{Run: rec.Run, Started: true}, nil
+}
+
+func cardFromBacklogCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args fromBacklogArgs) (any, error) {
+	if !isUser(cmd) && (cmd.Via != viaBacklog || cmd.Caller != "" || cmd.Agent) {
+		return nil, errUserOnlyBacklog
+	}
+	if args.Task <= 0 {
+		return nil, errTaskNumber
+	}
+	ws := cmd.WorkspaceID
+	if _, ok := a.store.board(ws, args.Board); !ok {
+		return nil, errBoardNotFound
+	}
+	var task backlogTask
+	getCtx, cancel := context.WithTimeout(ctx, backlogTimeout)
+	err := a.host.RunCommand(getCtx, cmdid.BacklogGet, ws, map[string]int{"id": args.Task}, &task)
+	cancel()
+	if err != nil {
+		return nil, fmt.Errorf("read backlog task #%d: %w", args.Task, err)
+	}
+	title := clip(strings.TrimSpace(task.Title), maxTitle)
+	if title == "" {
+		return nil, errTitleNeeded
+	}
+	c, err := a.addBacklogCard(ctx, ws, args, title, clip(task.Description, maxText))
+	if err != nil {
+		return nil, err
+	}
+	b, _ := a.store.board(ws, c.Board)
+	note := fmt.Sprintf("Sent to board %s as card #%d.", b.Title, c.Number)
+	if strings.TrimSpace(task.Note) != "" {
+		note = task.Note + "\n" + note
+	}
+	setCtx, cancel := context.WithTimeout(ctx, backlogTimeout)
+	defer cancel()
+	if err := a.host.RunCommand(setCtx, cmdid.BacklogUpdate, ws, map[string]any{"id": args.Task, "note": note}, nil); err != nil {
+		fmt.Fprintf(os.Stderr, "factory: note on backlog task #%d: %v\n", args.Task, err)
+	}
+	return a.withColumn(ws, c), nil
+}
+
+func (a *app) addBacklogCard(ctx context.Context, ws string, args fromBacklogArgs, title, text string) (Card, error) {
+	defer a.store.lock(ws)()
+	b, ok := a.store.board(ws, args.Board)
+	if !ok {
+		return Card{}, errBoardNotFound
+	}
+	if len(b.Steps) == 0 {
+		return Card{}, errNoSteps
+	}
+	for _, c := range a.store.cards(ws, "") {
+		if c.Backlog == args.Task && c.State != stateDone && c.State != stateWontDo {
+			return Card{}, fmt.Errorf("backlog task #%d is already card #%d", args.Task, c.Number)
+		}
+	}
+	return a.store.addCardLocked(ctx, ws, Card{
+		Board:        b.ID,
+		Title:        title,
+		Text:         text,
+		Step:         b.Steps[0].ID,
+		State:        stateQueued,
+		Requester:    userLocal,
+		BroughtBy:    userLocal,
+		From:         fmt.Sprintf("backlog #%d", args.Task),
+		Backlog:      args.Task,
+		BoardVersion: b.Version,
+		Since:        a.now(),
+	})
+}
+
+func (a *app) ideaBoard(ws, board string) (Board, error) {
+	if board != "" {
+		b, ok := a.store.board(ws, board)
+		if !ok {
+			return Board{}, errBoardNotFound
+		}
+		return b, nil
+	}
+	boards := a.store.boards(ws)
+	if len(boards) == 0 {
+		return Board{}, errNoBoard
+	}
+	if i := slices.IndexFunc(boards, func(b Board) bool { return b.Live }); i >= 0 {
+		return boards[i], nil
+	}
+	return boards[0], nil
+}
+
+func (a *app) analystRun(ws string, c Card, run string) bool {
+	cl, held := a.store.claim(ws, c.ID)
+	if !held || cl.Run != run {
+		return false
+	}
+	b, ok := a.store.board(ws, c.Board)
+	return c.Draft || ok && c.Step == analystStep(b).ID
+}
+
+func (a *app) writer(ctx context.Context, ws, key string) (writerRecord, bool, error) {
+	var rec writerRecord
+	ok, err := a.store.h.StorageGet(ctx, writerKey(ws, key), &rec)
+	return rec, ok, err
+}
+
+func (a *app) writerOf(ctx context.Context, cmd pluginsdk.CommandRun) (string, writerRecord, bool) {
+	run, ok := a.runOfCaller(cmd)
+	if !ok {
+		return "", writerRecord{}, false
+	}
+	keys, err := a.store.h.StorageList(ctx, writerKey(cmd.WorkspaceID, ""))
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "factory: list Board writers: %v\n", err)
+		return "", writerRecord{}, false
+	}
+	for _, key := range keys {
+		var rec writerRecord
+		if ok, err := a.store.h.StorageGet(ctx, key, &rec); err == nil && ok && rec.Run == run {
+			return strings.TrimPrefix(key, writerKey(cmd.WorkspaceID, "")), rec, true
+		}
+	}
+	return "", writerRecord{}, false
+}
+
+func (a *app) bindWriter(ctx context.Context, ws string, rec writerRecord, board string) {
+	rec.Board = board
+	if err := a.store.h.StorageSet(ctx, writerKey(ws, board), rec); err != nil {
+		fmt.Fprintf(os.Stderr, "factory: bind the Board writer to %s: %v\n", board, err)
+		return
+	}
+	if err := a.store.h.StorageDelete(ctx, writerKey(ws, writerNew)); err != nil {
+		fmt.Fprintf(os.Stderr, "factory: drop the new-board writer record: %v\n", err)
+	}
+}
+
+func (a *app) writerEnded(ctx context.Context, ws, run string) {
+	keys, err := a.store.h.StorageList(ctx, writerKey(ws, ""))
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "factory: list Board writers: %v\n", err)
+		return
+	}
+	for _, key := range keys {
+		var rec writerRecord
+		if ok, err := a.store.h.StorageGet(ctx, key, &rec); err != nil || !ok || rec.Run != run || rec.Ended {
+			continue
+		}
+		rec.Ended = true
+		if err := a.store.h.StorageSet(ctx, key, rec); err != nil {
+			fmt.Fprintf(os.Stderr, "factory: end the Board writer run %s: %v\n", run, err)
+		}
+	}
+}
+
+func (args cardWriteArgs) title() (string, error) {
+	if args.Title == nil {
+		return "", nil
+	}
+	title := strings.TrimSpace(*args.Title)
+	switch {
+	case title == "":
+		return "", errTitleNeeded
+	case len([]rune(title)) > maxTitle:
+		return "", errTitleLong
+	}
+	return title, nil
+}
+
+func parseAttachments(in []string) ([]Attachment, error) {
+	if len(in) > maxAttachments {
+		return nil, errAttachments
+	}
+	out := make([]Attachment, 0, len(in))
+	for _, s := range in {
+		parts := strings.SplitN(s, "|", 3)
+		for len(parts) < 3 {
+			parts = append(parts, "")
+		}
+		at := Attachment{Kind: strings.TrimSpace(parts[0]), Path: strings.TrimSpace(parts[1]), Title: strings.TrimSpace(parts[2])}
+		switch {
+		case !slices.Contains(attachmentKinds, at.Kind),
+			at.Path == "" || len([]rune(at.Path)) > maxPagePath,
+			slices.Contains(strings.Split(at.Path, "/"), ".."),
+			len([]rune(at.Title)) > maxTitle:
+			return nil, errAttachments
+		}
+		out = append(out, at)
+	}
+	return out, nil
+}
+
+func analystStep(b Board) Step {
+	if s, ok := stepOf(b, analystRole); ok {
+		return s
+	}
+	for _, s := range b.Steps {
+		if r, ok := roleOf(b, s.Role); ok && (strings.EqualFold(r.ID, analystRole) || strings.EqualFold(r.Title, analystRole)) {
+			return s
+		}
+	}
+	if len(b.Steps) == 0 {
+		return Step{}
+	}
+	return b.Steps[0]
+}
+
+func draftPrompt(c Card, prompt string) string {
+	head, rest, _ := strings.Cut(prompt, "\n")
+	var p strings.Builder
+	p.WriteString(head + "\n")
+	fmt.Fprintf(&p, "Card #%d is a draft: the user's new idea. Talk it through with the user in this session. Ask for what is missing, one question at a time, and wait for the answers.\n", c.Number)
+	fmt.Fprintf(&p, "Write the card as you learn it with factory_card_write {card: %q, title, text, acceptWhen, conditions, attachments}. attachments is a list of strings kind|path|title (kind spec, prototype, image or doc; a path in the card's branch or a workspace folder).\n", c.ID)
+	p.WriteString("When the user agrees that the card is ready, end your step with factory_step_done; the card then leaves the draft and goes to the team.\n")
+	p.WriteString(rest)
+	return p.String()
+}
+
+func writerPrompt(b Board, text string) string {
+	var p strings.Builder
+	line := func(format string, args ...any) {
+		fmt.Fprintf(&p, format, args...)
+		p.WriteByte('\n')
+	}
+	line("%s", promptBlock)
+	line("You are the Board writer. You set up a Factory board with the user in this session: ask how their work goes, one question at a time, and write the board as you learn it.")
+	if b.ID == "" {
+		line("There is no board yet. Make it with factory_board_new {template, title}: template %s (steps analyst, architect, dev, qa, security, merge, done, with an architecture gate) or %s (columns only).", templateDevelopment, templateBlank)
+	} else {
+		line("The board is %q (%s), made from the template %s. Read it with factory_board {board: %q}.", b.Title, b.ID, b.Template, b.ID)
+	}
+	line("")
+	line("## Board commands")
+	line("- factory_board_write {board, steps, moves, roles, columns, sources, automationOn, perDay, outsideWakeCap}: each list you give replaces the old one. A step has id, title, role, column, kind, code and its gate (gateDecider, gateWhen, gateAfter, gateTo, gateFinal).")
+	line("- factory_fill {board, role, filler}: user:local, agent:<id> or model:<runtime>/<model>.")
+	line("- factory_agents and factory_agent_write: the team.")
+	line("- factory_trial {board}: what is not ready yet.")
+	line("- factory_import {json, board}: a whole board file at once.")
+	line("")
+	line("Record where each step, move and gate comes from in sources: kind %q with the user's own words, or kind %q when you assumed it. The item is the step id for a step, <from>><to> for a move and gate:<step> for a gate; an item with no source reads as an assumption. The user reads them on How this board works, assumptions first. On a live board your changes wait as pending; only the user switches them on.", sourceWords, sourceAssumption)
+	line("")
+	line("## The user")
+	line("%s", text)
+	return p.String()
+}
+
+func writerKey(ws, key string) string {
+	return "writer/" + ws + "/" + key
+}

@@ -1,0 +1,896 @@
+package main
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"clubmate/pkg/id"
+)
+
+const (
+	pullTick      = 30 * time.Second
+	startTimeout  = 3 * time.Minute
+	maxStartFails = 3
+	maxTries      = 2
+
+	whyNoResult = "the step ended without a step result"
+	whyFailed   = "the step's session failed: "
+	whyRunEnded = "the session ended"
+	whyNoStart  = "the step did not start: "
+)
+
+var errNoChange = errors.New("no change")
+
+type claim struct {
+	Card    string    `json:"card"`
+	Step    string    `json:"step"`
+	Agent   Address   `json:"agent"`
+	Run     string    `json:"run"`
+	At      time.Time `json:"at"`
+	Tries   int       `json:"tries"`
+	Reuse   bool      `json:"reuse,omitempty"`
+	Started bool      `json:"started,omitempty"`
+	Fails   int       `json:"fails,omitempty"`
+}
+
+type pastRun struct {
+	Run   string  `json:"run"`
+	Step  string  `json:"step"`
+	Agent Address `json:"agent"`
+	Ended bool    `json:"ended,omitempty"`
+}
+
+type puller struct {
+	bg     context.Context
+	cancel context.CancelFunc
+	wg     sync.WaitGroup
+	wake   chan struct{}
+
+	mu        sync.Mutex
+	poked     map[string]bool
+	starting  map[string]bool
+	failed    map[string]time.Time
+	sent      map[string]string
+	dots      map[string]int
+	answering map[string]bool
+	fails     map[string]int
+}
+
+func (a *app) startWork() {
+	bg, cancel := context.WithCancel(context.Background())
+	a.ui = newScreenUI()
+	a.pl = &puller{
+		bg:       bg,
+		cancel:   cancel,
+		wake:     make(chan struct{}, 1),
+		poked:    map[string]bool{},
+		starting: map[string]bool{},
+		failed:   map[string]time.Time{},
+		sent:     map[string]string{},
+		dots:     map[string]int{},
+
+		answering: map[string]bool{},
+		fails:     map[string]int{},
+	}
+}
+
+func (a *app) startLoop() {
+	a.startScreens()
+	a.pl.wg.Add(1)
+	go a.loop()
+}
+
+func (a *app) stopWork() {
+	if a.pl == nil {
+		return
+	}
+	a.pl.cancel()
+	a.pl.wg.Wait()
+}
+
+func (a *app) poke(ws string) {
+	if a.pl == nil || ws == "" {
+		return
+	}
+	a.pl.mu.Lock()
+	a.pl.poked[ws] = true
+	a.pl.mu.Unlock()
+	select {
+	case a.pl.wake <- struct{}{}:
+	default:
+	}
+}
+
+func (a *app) pullOnce(ctx context.Context, ws string) error {
+	if err := a.store.ensure(ctx, ws); err != nil {
+		return err
+	}
+	errs := []error{a.requeueOrphans(ctx, ws)}
+	for _, cl := range a.store.claimList(ws) {
+		switch {
+		case a.staleClaim(ws, cl):
+			errs = append(errs, a.dropStale(ctx, ws, cl))
+		case !cl.Started && !a.backingOff(cl.Run):
+			a.launch(ws, cl)
+		}
+	}
+	for _, b := range a.store.boards(ws) {
+		cards := a.store.cards(ws, b.ID)
+		held := a.heldForLimit(ws, cards)
+		for _, c := range append(queued(cards), held...) {
+			if !b.Live && !c.Draft {
+				continue
+			}
+			if err := a.take(ctx, ws, b, c); err != nil {
+				errs = append(errs, fmt.Errorf("card #%d: %w", c.Number, err))
+			}
+		}
+	}
+	return errors.Join(errs...)
+}
+
+func (a *app) requeueOrphans(ctx context.Context, ws string) error {
+	var errs []error
+	for _, c := range a.store.cards(ws, "") {
+		if !a.orphaned(ws, c) {
+			continue
+		}
+		_, err := a.store.mutateCard(ctx, ws, c.ID, func(cur *Card) error {
+			if !a.orphaned(ws, *cur) {
+				return errNoChange
+			}
+			cur.State = stateQueued
+			return nil
+		})
+		if err != nil && !errors.Is(err, errNoChange) {
+			errs = append(errs, fmt.Errorf("requeue card #%d: %w", c.Number, err))
+		}
+	}
+	return errors.Join(errs...)
+}
+
+func (a *app) orphaned(ws string, c Card) bool {
+	if c.State != stateWorking || c.Landing != nil && c.Landing.Asked {
+		return false
+	}
+	if _, held := a.store.claim(ws, c.ID); held {
+		return false
+	}
+	_, gate := a.openGateOf(ws, c)
+	return !gate
+}
+
+func (a *app) take(ctx context.Context, ws string, b Board, c Card) error {
+	step, ok := stepOf(b, c.Step)
+	if !ok {
+		return nil
+	}
+	role, ok := roleOf(b, step.Role)
+	if !ok {
+		return nil
+	}
+	candidates := a.candidates(ws, b, c, step, role)
+	var limitedRuntime string
+	var back *time.Time
+	skipped := 0
+	for _, ag := range candidates {
+		if limited, until := a.limitedFor(ag.Runtime); limited {
+			skipped++
+			if limitedRuntime == "" || until != nil && (back == nil || until.After(*back)) {
+				limitedRuntime, back = ag.Runtime, until
+			}
+			continue
+		}
+		cl, ok, err := a.claimCard(ctx, ws, c.ID, step, ag)
+		if err != nil {
+			return err
+		}
+		if ok {
+			a.launch(ws, cl)
+			return nil
+		}
+	}
+	if skipped > 0 && skipped == len(candidates) {
+		return a.holdForLimit(ctx, ws, c.ID, step.ID, limitedRuntime, back)
+	}
+	return nil
+}
+
+func (a *app) holdForLimit(ctx context.Context, ws, cardID, step, runtime string, back *time.Time) error {
+	_, err := a.store.mutateCard(ctx, ws, cardID, func(c *Card) error {
+		if c.State != stateQueued || c.Step != step {
+			return errNoChange
+		}
+		if _, held := a.store.claim(ws, c.ID); held {
+			return errNoChange
+		}
+		c.State, c.LimitBack = stateWaitsForLimit, back
+		a.store.standStartLocked(ctx, ws, c.ID, cmp.Or(runtime, defaultRuntime), a.now())
+		return nil
+	})
+	if errors.Is(err, errNoChange) {
+		return nil
+	}
+	return err
+}
+
+func (a *app) heldForLimit(ws string, cards []Card) []Card {
+	return slices.DeleteFunc(slices.Clone(cards), func(c Card) bool {
+		if c.State != stateWaitsForLimit || c.Draft {
+			return true
+		}
+		_, held := a.store.claim(ws, c.ID)
+		return held
+	})
+}
+
+func (a *app) limitedFor(runtime string) (bool, *time.Time) {
+	c := a.exec.Capacity(runtime)
+	return !c.Free, c.LimitUntil
+}
+
+func (a *app) candidates(ws string, b Board, c Card, step Step, role Role) []Agent {
+	var out []Agent
+	for _, ag := range a.store.agents(ws) {
+		if fills(ag, b, role) && (len(ag.Steps) == 0 || slices.Contains(ag.Steps, step.ID)) {
+			out = append(out, ag)
+		}
+	}
+	prev, _ := a.store.pastOpen(ws, c.ID, step.ID, "")
+	open := a.store.openClaims(ws)
+	slices.SortStableFunc(out, func(x, y Agent) int {
+		px, py := prev.Agent == agentAddress(x.ID), prev.Agent == agentAddress(y.ID)
+		switch {
+		case px && !py:
+			return -1
+		case py && !px:
+			return 1
+		}
+		return cmp.Compare(open[agentAddress(x.ID)], open[agentAddress(y.ID)])
+	})
+	return out
+}
+
+func (a *app) claimCard(ctx context.Context, ws, cardID string, step Step, ag Agent) (claim, bool, error) {
+	var cl claim
+	addr := agentAddress(ag.ID)
+	_, err := a.store.mutateCard(ctx, ws, cardID, func(c *Card) error {
+		if c.State != stateQueued && c.State != stateWaitsForLimit || c.Step != step.ID {
+			return errNoChange
+		}
+		if _, held := a.store.claim(ws, c.ID); held {
+			return errNoChange
+		}
+		if a.store.openClaims(ws)[addr] >= max(1, ag.CardsAtOnce) {
+			return errNoChange
+		}
+		cl = claim{Card: c.ID, Step: step.ID, Agent: addr, Run: id.New("fs"), At: a.now(), Tries: 1}
+		if past, ok := a.store.pastOpen(ws, c.ID, step.ID, addr); ok {
+			cl.Run, cl.Reuse = past.Run, true
+		}
+		if step.Code && c.Branch == "" {
+			c.Branch = branchName(*c)
+		}
+		c.State, c.Ask, c.Why, c.LimitBack = stateWorking, "", "", nil
+		a.store.standEndLocked(ctx, ws, c.ID, a.now())
+		return a.store.setClaimLocked(ctx, ws, cl)
+	})
+	switch {
+	case errors.Is(err, errNoChange):
+		return claim{}, false, nil
+	case err != nil:
+		if cl.Run != "" {
+			cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), commandTimeout)
+			a.store.dropClaimIf(cleanup, ws, cardID, cl.Run)
+			cancel()
+		}
+		return claim{}, false, err
+	}
+	return cl, true, nil
+}
+
+func (a *app) launch(ws string, cl claim) {
+	pl := a.pl
+	if pl == nil || pl.bg.Err() != nil {
+		return
+	}
+	pl.mu.Lock()
+	if pl.starting[cl.Run] {
+		pl.mu.Unlock()
+		return
+	}
+	if cur, held := a.store.claim(ws, cl.Card); !held || cur.Run != cl.Run || cur.Started {
+		pl.mu.Unlock()
+		return
+	}
+	pl.starting[cl.Run] = true
+	pl.mu.Unlock()
+	pl.wg.Add(1)
+	go func() {
+		defer pl.wg.Done()
+		ctx, cancel := context.WithTimeout(pl.bg, startTimeout)
+		err := a.startClaim(ctx, ws, cl)
+		cancel()
+		a.afterStart(ws, cl, err)
+		pl.mu.Lock()
+		delete(pl.starting, cl.Run)
+		pl.mu.Unlock()
+		a.poke(ws)
+	}()
+}
+
+func (a *app) startClaim(ctx context.Context, ws string, cl claim) error {
+	c, ok := a.store.card(ws, cl.Card)
+	if !ok {
+		return errCardNotFound
+	}
+	b, ok := a.store.board(ws, c.Board)
+	if !ok {
+		return errBoardNotFound
+	}
+	step, ok := stepOf(b, cl.Step)
+	if !ok {
+		return fmt.Errorf("the board has no step %q", cl.Step)
+	}
+	_, ref, _ := ParseAddress(string(cl.Agent))
+	ag, ok := a.store.agent(ws, ref)
+	if !ok {
+		return errAgentNotFound
+	}
+	return a.startStep(ctx, ws, c, step, ag, cl)
+}
+
+func (a *app) afterStart(ws string, cl claim, err error) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(a.pl.bg), commandTimeout)
+	defer cancel()
+	if err == nil {
+		a.store.updateClaim(ctx, ws, cl.Card, cl.Run, func(cl *claim) { cl.Started, cl.Fails = true, 0 })
+		a.pl.mu.Lock()
+		delete(a.pl.failed, cl.Run)
+		a.pl.mu.Unlock()
+		return
+	}
+	fmt.Fprintf(os.Stderr, "factory: start run %s of card %s: %v\n", cl.Run, cl.Card, err)
+	if a.pl.bg.Err() != nil {
+		return
+	}
+	a.pl.mu.Lock()
+	a.pl.failed[cl.Run] = a.now()
+	a.pl.mu.Unlock()
+	var fails int
+	a.store.updateClaim(ctx, ws, cl.Card, cl.Run, func(cl *claim) {
+		cl.Fails++
+		fails = cl.Fails
+	})
+	if fails >= maxStartFails {
+		a.block(ctx, ws, cl.Card, cl.Run, whyNoStart+err.Error())
+	}
+}
+
+func (a *app) backingOff(run string) bool {
+	a.pl.mu.Lock()
+	defer a.pl.mu.Unlock()
+	at, ok := a.pl.failed[run]
+	return ok && a.now().Sub(at) < pullTick
+}
+
+func (a *app) staleClaim(ws string, cl claim) bool {
+	c, ok := a.store.card(ws, cl.Card)
+	if !ok || c.Step != cl.Step {
+		return true
+	}
+	switch c.State {
+	case stateWorking, stateAsksYou, stateWaitsForLimit:
+		return false
+	}
+	return true
+}
+
+func (a *app) dropStale(ctx context.Context, ws string, cl claim) error {
+	_, err := a.store.mutateCard(ctx, ws, cl.Card, func(c *Card) error {
+		cur, ok := a.store.claim(ws, c.ID)
+		if !ok || cur.Run != cl.Run || !a.staleClaim(ws, cur) {
+			return errNoChange
+		}
+		return a.store.dropClaimLocked(ctx, ws, c.ID)
+	})
+	if errors.Is(err, errNoChange) || errors.Is(err, errCardNotFound) {
+		if errors.Is(err, errCardNotFound) {
+			a.store.dropClaimIf(ctx, ws, cl.Card, cl.Run)
+		}
+		return nil
+	}
+	return err
+}
+
+func (a *app) block(ctx context.Context, ws, cardID, run, why string) {
+	var by Address
+	c, _, err := a.store.mutateGate(ctx, ws, cardID, func(c *Card, put func(Request) Request) error {
+		cl, ok := a.store.claim(ws, c.ID)
+		if !ok || cl.Run != run {
+			return errNoChange
+		}
+		by = cl.Agent
+		a.closeQuestions(ws, c.ID, run, put, verdictDropped, why)
+		c.State, c.Why, c.Ask, c.LimitBack = stateBlocked, why, "", nil
+		return a.store.dropClaimLocked(ctx, ws, c.ID)
+	})
+	if err != nil {
+		if !errors.Is(err, errNoChange) {
+			fmt.Fprintf(os.Stderr, "factory: block card %s: %v\n", cardID, err)
+		}
+		return
+	}
+	if _, err := a.record(ctx, ws, c, []Entry{{Kind: entryMark, By: by, Step: c.Step, Text: why, Run: run}}); err != nil {
+		fmt.Fprintf(os.Stderr, "factory: block card %s: %v\n", cardID, err)
+	}
+}
+
+func (a *app) loop() {
+	pl := a.pl
+	defer pl.wg.Done()
+	ctx := pl.bg
+	for _, ws := range a.knownWorkspaces(ctx) {
+		a.pass(ctx, ws)
+	}
+	ticker := time.NewTicker(pullTick)
+	defer ticker.Stop()
+	events := a.exec.Events()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case ev := <-events:
+			a.onEvent(ctx, ev)
+		case <-pl.wake:
+			pl.mu.Lock()
+			poked := slices.Sorted(func(yield func(string) bool) {
+				for ws := range pl.poked {
+					if !yield(ws) {
+						return
+					}
+				}
+			})
+			clear(pl.poked)
+			pl.mu.Unlock()
+			for _, ws := range poked {
+				a.pass(ctx, ws)
+			}
+		case <-ticker.C:
+			for _, ws := range a.store.workspaces() {
+				a.tick(ctx, ws)
+			}
+		}
+	}
+}
+
+func (a *app) tick(ctx context.Context, ws string) {
+	a.settleDue(ctx, ws)
+	a.pass(ctx, ws)
+}
+
+func (a *app) pass(ctx context.Context, ws string) {
+	if err := a.pullOnce(ctx, ws); err != nil {
+		fmt.Fprintf(os.Stderr, "factory: pull %s: %v\n", ws, err)
+	}
+	a.startPending(ctx, ws)
+	a.deliverHeld(ctx, ws)
+	if err := a.landPass(ctx, ws); err != nil {
+		fmt.Fprintf(os.Stderr, "factory: land %s: %v\n", ws, err)
+	}
+	a.sendNeeds(ctx, ws)
+}
+
+func (a *app) onEvent(ctx context.Context, ev ExecEvent) {
+	if ev.Kind == execReady {
+		a.forgetNeeds()
+		for _, ws := range a.store.workspaces() {
+			a.sendNeeds(ctx, ws)
+		}
+		return
+	}
+	if ev.Workspace != "" && ev.Card == "" && ev.Kind == execEnded {
+		a.writerEnded(ctx, ev.Workspace, ev.Run)
+	}
+	if ev.Workspace == "" || ev.Card == "" {
+		return
+	}
+	if err := a.store.ensure(ctx, ev.Workspace); err != nil {
+		fmt.Fprintf(os.Stderr, "factory: event %s: %v\n", ev.Kind, err)
+		return
+	}
+	var err error
+	switch ev.Kind {
+	case execStarted:
+		a.store.updateClaim(ctx, ev.Workspace, ev.Card, ev.Run, func(cl *claim) { cl.Started = true })
+	case execAsks:
+		err = a.asks(ctx, ev)
+	case execAnswered:
+		err = a.answered(ctx, ev)
+	case execLimit, execLimitOver:
+		err = a.limit(ctx, ev)
+	case execLanded:
+		err = a.landed(ctx, ev)
+	case execLandWaits:
+		err = a.landWaits(ctx, ev)
+	case execLandRefused:
+		err = a.landRefused(ctx, ev)
+	case execFailed:
+		if err = a.landFailed(ctx, ev); errors.Is(err, errNoChange) {
+			err = nil
+			a.failed(ctx, ev)
+		}
+	case execEnded:
+		a.ended(ctx, ev)
+	}
+	if err != nil && !errors.Is(err, errNoChange) {
+		fmt.Fprintf(os.Stderr, "factory: event %s of run %s: %v\n", ev.Kind, ev.Run, err)
+	}
+	a.pass(ctx, ev.Workspace)
+}
+
+func (a *app) asks(ctx context.Context, ev ExecEvent) error {
+	_, _, err := a.store.mutateGate(ctx, ev.Workspace, ev.Card, func(c *Card, put func(Request) Request) error {
+		if c.State == stateDone || c.State == stateWontDo {
+			return errNoChange
+		}
+		cl, held := a.store.claim(ev.Workspace, c.ID)
+		own := (c.State == stateWorking || c.State == stateWaitsForLimit || c.State == stateAsksYou) && (!held || cl.Run == ev.Run)
+		q, ok := openQuestion(a.store.requestsOf(ev.Workspace, c.ID), ev.Run)
+		if ok && q.ExecRequest == ev.Request && q.Ask == ev.Text && (!own || c.State == stateAsksYou && c.Ask == ev.Text) {
+			return errNoChange
+		}
+		if !ok {
+			q = Request{Step: c.Step, Kind: requestQuestion, To: userLocal, Decider: userLocal, Created: cmp.Or(ev.At, a.now()), Run: ev.Run}
+			if held && cl.Run == ev.Run {
+				q.From = cl.Agent
+			} else if agent, known := a.cardRun(ev.Workspace, c.ID, ev.Run); known {
+				q.From = agent
+			}
+			if fb := a.questionFallback(ev.Workspace, *c, q.From); fb != nil {
+				deadline := q.Created.Add(fb.After)
+				q.Fallback, q.Deadline = fb, &deadline
+			}
+		}
+		q.ExecRequest, q.Ask = ev.Request, ev.Text
+		put(q)
+		if own {
+			c.State, c.Ask, c.LimitBack = stateAsksYou, ev.Text, nil
+		}
+		return nil
+	})
+	return err
+}
+
+func (a *app) answered(ctx context.Context, ev ExecEvent) error {
+	_, _, err := a.store.mutateGate(ctx, ev.Workspace, ev.Card, func(c *Card, put func(Request) Request) error {
+		closed := a.closeQuestions(ev.Workspace, c.ID, ev.Run, put, verdictAnswer, "")
+		reset := c.State == stateAsksYou && !a.otherQuestions(ev.Workspace, c.ID, ev.Run)
+		if reset {
+			c.State, c.Ask = stateWorking, ""
+		}
+		if !closed && !reset {
+			return errNoChange
+		}
+		return nil
+	})
+	return err
+}
+
+func (a *app) limit(ctx context.Context, ev ExecEvent) error {
+	_, err := a.store.mutateCard(ctx, ev.Workspace, ev.Card, func(c *Card) error {
+		switch {
+		case ev.Kind == execLimit && (c.State == stateWorking || c.State == stateWaitsForLimit):
+			if c.State == stateWaitsForLimit && timesEqual(c.LimitBack, ev.Until) {
+				return errNoChange
+			}
+			c.State, c.LimitBack = stateWaitsForLimit, ev.Until
+			a.store.standStartLocked(ctx, ev.Workspace, c.ID, a.runtimeOfCard(ev.Workspace, *c), cmp.Or(ev.At, a.now()))
+		case ev.Kind == execLimitOver && c.State == stateWaitsForLimit:
+			c.State, c.LimitBack = stateWorking, nil
+			if _, held := a.store.claim(ev.Workspace, c.ID); !held {
+				c.State = stateQueued
+			}
+			a.store.standEndLocked(ctx, ev.Workspace, c.ID, cmp.Or(ev.At, a.now()))
+		default:
+			return errNoChange
+		}
+		return nil
+	})
+	return err
+}
+
+func (a *app) ended(ctx context.Context, ev ExecEvent) {
+	ws := ev.Workspace
+	if err := a.store.endPast(ctx, ws, ev.Card, ev.Run); err != nil {
+		fmt.Fprintf(os.Stderr, "factory: end run %s: %v\n", ev.Run, err)
+	}
+	a.deciderEnded(ev)
+	a.retroEnded(ctx, ev)
+	cl, ok := a.store.claim(ws, ev.Card)
+	if !ok || cl.Run != ev.Run {
+		a.dropQuestions(ctx, ws, ev.Card, ev.Run)
+		return
+	}
+	if cl.Tries >= maxTries {
+		a.block(ctx, ws, ev.Card, ev.Run, whyNoResult)
+		return
+	}
+	var next claim
+	_, _, err := a.store.mutateGate(ctx, ws, ev.Card, func(c *Card, put func(Request) Request) error {
+		cur, ok := a.store.claim(ws, c.ID)
+		if !ok || cur.Run != ev.Run {
+			return errNoChange
+		}
+		a.closeQuestions(ws, c.ID, ev.Run, put, verdictDropped, whyNoResult)
+		next = claim{Card: cur.Card, Step: cur.Step, Agent: cur.Agent, Run: id.New("fs"), At: a.now(), Tries: cur.Tries + 1}
+		c.State, c.Ask, c.LimitBack = stateWorking, "", nil
+		return a.store.setClaimLocked(ctx, ws, next)
+	})
+	if err != nil {
+		if !errors.Is(err, errNoChange) {
+			fmt.Fprintf(os.Stderr, "factory: restart the step of card %s: %v\n", ev.Card, err)
+		}
+		return
+	}
+	a.launch(ws, next)
+}
+
+func (a *app) dropQuestions(ctx context.Context, ws, card, run string) {
+	_, _, err := a.store.mutateGate(ctx, ws, card, func(c *Card, put func(Request) Request) error {
+		if !a.closeQuestions(ws, c.ID, run, put, verdictDropped, whyRunEnded) {
+			return errNoChange
+		}
+		return nil
+	})
+	if err != nil && !errors.Is(err, errNoChange) && !errors.Is(err, errCardNotFound) {
+		fmt.Fprintf(os.Stderr, "factory: drop the questions of run %s: %v\n", run, err)
+	}
+}
+
+func (a *app) failed(ctx context.Context, ev ExecEvent) {
+	ws := ev.Workspace
+	a.deciderFailed(ev)
+	a.retroEnded(ctx, ev)
+	if cl, ok := a.store.claim(ws, ev.Card); ok && cl.Run == ev.Run {
+		a.block(ctx, ws, ev.Card, ev.Run, whyFailed+ev.Text)
+	}
+}
+
+func (a *app) closeQuestions(ws, card, run string, put func(Request) Request, kind, notes string) bool {
+	closed := false
+	for _, r := range a.store.requestsOf(ws, card) {
+		if r.Kind == requestQuestion && r.Verdict == nil && r.Run == run && !a.isAnswering(r.ID) {
+			r.Verdict = &Verdict{Kind: kind, Notes: notes, By: userLocal, At: a.now()}
+			put(r)
+			closed = true
+		}
+	}
+	return closed
+}
+
+func (a *app) knownWorkspaces(ctx context.Context) []string {
+	keys, err := a.store.h.StorageList(ctx, "board/")
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "factory: list boards: %v\n", err)
+	}
+	for _, key := range keys {
+		parts := strings.Split(key, "/")
+		if len(parts) < 3 {
+			continue
+		}
+		if err := a.store.ensure(ctx, parts[1]); err != nil {
+			fmt.Fprintf(os.Stderr, "factory: load %s: %v\n", parts[1], err)
+		}
+	}
+	return a.store.workspaces()
+}
+
+func openQuestion(reqs []Request, run string) (Request, bool) {
+	for _, r := range slices.Backward(reqs) {
+		if r.Kind == requestQuestion && r.Verdict == nil && (run == "" || r.Run == run) {
+			return r, true
+		}
+	}
+	return Request{}, false
+}
+
+func queued(cards []Card) []Card {
+	out := slices.DeleteFunc(cards, func(c Card) bool { return c.State != stateQueued })
+	slices.SortStableFunc(out, func(x, y Card) int {
+		return cmp.Or(cmp.Compare(y.Priority, x.Priority), x.Since.Compare(y.Since), cmp.Compare(x.Number, y.Number))
+	})
+	return out
+}
+
+func branchName(c Card) string {
+	var b strings.Builder
+	dash := false
+	for _, r := range strings.ToLower(c.Title) {
+		switch {
+		case r >= 'a' && r <= 'z' || r >= '0' && r <= '9':
+			b.WriteRune(r)
+			dash = false
+		case !dash && b.Len() > 0:
+			b.WriteByte('-')
+			dash = true
+		}
+		if b.Len() >= 40 {
+			break
+		}
+	}
+	slug := cmp.Or(strings.Trim(b.String(), "-"), "card")
+	return fmt.Sprintf("factory/%d-%s", c.Number, slug)
+}
+
+func agentAddress(id string) Address {
+	return Address(addrAgent + ":" + id)
+}
+
+func (a *app) runtimeOfCard(ws string, c Card) string {
+	if cl, ok := a.store.claim(ws, c.ID); ok {
+		runtime, _ := a.runtimeOf(ws, cl.Agent)
+		return cmp.Or(runtime, defaultRuntime)
+	}
+	return defaultRuntime
+}
+
+func timesEqual(x, y *time.Time) bool {
+	return x == nil && y == nil || x != nil && y != nil && x.Equal(*y)
+}
+
+func (s *store) workspaces() []string {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return slices.Sorted(func(yield func(string) bool) {
+		for ws := range s.state {
+			if !yield(ws) {
+				return
+			}
+		}
+	})
+}
+
+func (s *store) claim(ws, card string) (claim, bool) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	st := s.state[ws]
+	if st == nil {
+		return claim{}, false
+	}
+	cl, ok := st.claims[card]
+	return cl, ok
+}
+
+func (s *store) claimList(ws string) []claim {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	st := s.state[ws]
+	if st == nil {
+		return nil
+	}
+	out := make([]claim, 0, len(st.claims))
+	for _, cl := range st.claims {
+		out = append(out, cl)
+	}
+	slices.SortFunc(out, func(x, y claim) int { return cmp.Or(x.At.Compare(y.At), strings.Compare(x.Card, y.Card)) })
+	return out
+}
+
+func (s *store) openClaims(ws string) map[Address]int {
+	out := map[Address]int{}
+	for _, cl := range s.claimList(ws) {
+		out[cl.Agent]++
+	}
+	return out
+}
+
+func (s *store) setClaimLocked(ctx context.Context, ws string, cl claim) error {
+	if err := s.h.StorageSet(ctx, claimKey(ws, cl.Card), cl); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.state[ws].claims[cl.Card] = cl
+	s.touched(ws, cl.Card, "")
+	return nil
+}
+
+func (s *store) dropClaimLocked(ctx context.Context, ws, card string) error {
+	if err := s.h.StorageDelete(ctx, claimKey(ws, card)); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.state[ws].claims, card)
+	s.touched(ws, card, "")
+	return nil
+}
+
+func (s *store) dropClaimIf(ctx context.Context, ws, card, run string) {
+	defer s.lock(ws)()
+	if cl, ok := s.claim(ws, card); ok && cl.Run == run {
+		if err := s.dropClaimLocked(ctx, ws, card); err != nil {
+			fmt.Fprintf(os.Stderr, "factory: drop claim of card %s: %v\n", card, err)
+		}
+	}
+}
+
+func (s *store) updateClaim(ctx context.Context, ws, card, run string, fn func(*claim)) {
+	defer s.lock(ws)()
+	cl, ok := s.claim(ws, card)
+	if !ok || cl.Run != run {
+		return
+	}
+	before := cl
+	fn(&cl)
+	if cl == before {
+		return
+	}
+	if err := s.setClaimLocked(ctx, ws, cl); err != nil {
+		fmt.Fprintf(os.Stderr, "factory: save claim of card %s: %v\n", card, err)
+	}
+}
+
+func (s *store) pastOpen(ws, card, step string, agent Address) (pastRun, bool) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	st := s.state[ws]
+	if st == nil {
+		return pastRun{}, false
+	}
+	for _, p := range slices.Backward(st.past[card]) {
+		if p.Step == step && !p.Ended && (agent == "" || p.Agent == agent) {
+			return p, true
+		}
+	}
+	return pastRun{}, false
+}
+
+func (s *store) setPastLocked(ctx context.Context, ws, card string, p pastRun) error {
+	s.mu.RLock()
+	runs := slices.DeleteFunc(slices.Clone(s.state[ws].past[card]), func(old pastRun) bool { return old.Run == p.Run || old.Step == p.Step })
+	s.mu.RUnlock()
+	runs = append(runs, p)
+	if err := s.h.StorageSet(ctx, pastKey(ws, card), runs); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.state[ws].past[card] = runs
+	return nil
+}
+
+func (s *store) endPast(ctx context.Context, ws, card, run string) error {
+	defer s.lock(ws)()
+	s.mu.RLock()
+	runs := slices.Clone(s.state[ws].past[card])
+	s.mu.RUnlock()
+	i := slices.IndexFunc(runs, func(p pastRun) bool { return p.Run == run })
+	if i < 0 || runs[i].Ended {
+		return nil
+	}
+	runs[i].Ended = true
+	if err := s.h.StorageSet(ctx, pastKey(ws, card), runs); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.state[ws].past[card] = runs
+	return nil
+}
+
+func claimKey(ws, card string) string {
+	return "claim/" + ws + "/" + card
+}
+
+func pastKey(ws, card string) string {
+	return "runs/" + ws + "/" + card
+}

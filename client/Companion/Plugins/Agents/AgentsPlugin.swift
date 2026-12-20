@@ -434,7 +434,7 @@ struct SessionListView: View {
                 if let repo = item.repo {
                     PendingRepoRow(row: repo)
                 } else {
-                    SessionRow(session: item.node.session, depth: item.depth, waitingChildren: item.node.waitingDescendants, waitingAsides: item.node.waitingAsides, chevron: item.toggleCount == nil, taskRow: item.taskRow, place: row.place, mirror: row.section.hasPrefix(ListSection.inboxPrefix), words: store.treeMode, folded: item.toggleCount != nil && !item.expanded)
+                    SessionRow(session: item.node.session, depth: item.depth, waitingChildren: item.node.waitingDescendants, waitingAsides: item.node.waitingAsides, chevron: item.toggleCount == nil, taskRow: item.taskRow, place: row.place, mirror: row.section.hasPrefix(ListSection.inboxPrefix) && item.depth == 0, words: store.treeMode, folded: item.toggleCount != nil && !item.expanded)
                 }
                 if let count = item.toggleCount {
                     SubagentToggle(count: count, expanded: item.expanded) {
@@ -587,7 +587,7 @@ struct SessionRow: View {
             HStack(alignment: .top, spacing: 12) {
                 SessionGlyphView(glyph: session.glyph(waitingChildren: waitingChildren), size: depth > 0 ? 24 : 28, muted: words && !mirror && session.pointsToNeedsYou, review: session.gateRound != nil)
                 VStack(alignment: .leading, spacing: 2) {
-                    if depth > 0, session.repo == nil, session.gateRound == nil {
+                    if depth > 0, session.repo == nil, session.gateRound == nil, session.card == nil {
                         Text(session.subagentLabel)
                             .font(.subheadline)
                             .foregroundStyle(Color.captionInk)
@@ -607,6 +607,9 @@ struct SessionRow: View {
                             OpenCountChip(text: label)
                                 .frame(height: 22)
                         }
+                    }
+                    if let chip = session.cardChip {
+                        CardChip(text: chip)
                     }
                     if let word = taskRow?.word {
                         Text(word)
@@ -656,6 +659,21 @@ struct FoundSessionRow: View {
             .contentShape(.rect)
             .accessibilityElement(children: .combine)
         }
+    }
+}
+
+struct CardChip: View {
+    let text: String
+
+    var body: some View {
+        Text(text)
+            .font(.caption.weight(.medium))
+            .foregroundStyle(Color.captionInk)
+            .lineLimit(1)
+            .padding(.horizontal, 8)
+            .frame(minHeight: 20)
+            .overlay(Capsule().strokeBorder(Color.faint, lineWidth: 1))
+            .accessibilityIdentifier("card.chip")
     }
 }
 

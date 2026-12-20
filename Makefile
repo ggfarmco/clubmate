@@ -48,6 +48,8 @@ build:
 	cp plugins/voice/plugin.json bin/plugins/voice/
 	$(GO_BUILD) -o bin/plugins/awake/awake ./plugins/awake
 	cp plugins/awake/plugin.json bin/plugins/awake/
+	$(GO_BUILD) -o bin/plugins/factory/factory ./plugins/factory
+	cp plugins/factory/plugin.json bin/plugins/factory/
 	rsync -a --exclude '__pycache__' --exclude '.pytest_cache' --exclude 'test_*' plugins/voice/asr plugins/voice/tts plugins/voice/turn bin/plugins/voice/
 
 run-core: build

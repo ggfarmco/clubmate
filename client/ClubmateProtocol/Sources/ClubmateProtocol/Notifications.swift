@@ -51,6 +51,26 @@ public enum NotificationPolicy: String, FallbackEnum {
     }
 }
 
+public struct NotifyOpen: Sendable, Equatable, Hashable, Codable {
+    public let section: String
+    public let page: String
+
+    public init(section: String, page: String) {
+        self.section = section
+        self.page = page
+    }
+
+    public init?(_ payload: JSONValue?) {
+        guard let section = payload?["section"]?.stringValue, !section.isEmpty,
+              let page = payload?["page"]?.stringValue, !page.isEmpty else { return nil }
+        self.init(section: section, page: page)
+    }
+
+    public var activity: String {
+        section + ":page/" + page
+    }
+}
+
 public struct NotifyPosted: Sendable, Equatable {
     public let id: String
     public let workspace: String?
@@ -65,6 +85,9 @@ public struct NotifyPosted: Sendable, Equatable {
     public let quiet: Bool
     public let always: Bool
     public let request: String?
+    public let origin: String?
+    public let macMessage: String?
+    public let open: NotifyOpen?
     public let date: Date?
 
     public init?(_ payload: JSONValue) {
@@ -83,6 +106,9 @@ public struct NotifyPosted: Sendable, Equatable {
         quiet = payload["quiet"] == .bool(true)
         always = payload["always"] == .bool(true)
         request = nonEmpty("request")
+        origin = nonEmpty("source")
+        macMessage = nonEmpty("macMessage")
+        open = NotifyOpen(payload["open"])
         date = nonEmpty("ts").flatMap(Date.parseRFC3339)
     }
 }

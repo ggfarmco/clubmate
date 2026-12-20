@@ -322,6 +322,7 @@ final class AppNavigation {
 
     func select(_ tag: String?, tab: CompanionTab) {
         guard let tag else { return popToRoot(tab) }
+        if tab == .agents, CardEntry.matches(tag) { return openFactoryPage(CardEntry.page(of: tag)) }
         if tab == .agents, GateEntry.matches(tag) {
             sectionItem = tag
             return setPath([StackEntry(.section(id: GateEntry.section, item: nil))], tab: tab)
@@ -364,6 +365,12 @@ final class AppNavigation {
             listOver = false
         }
         stacks.tab = tab
+    }
+
+    func openFactoryPage(_ page: String) {
+        let id = FactoryPluginInfo.id
+        switchTab(.more)
+        setPath([StackEntry(.section(id: id, item: nil)), StackEntry(.section(id: id, item: page))], tab: .more)
     }
 
     func showIn(_ tab: CompanionTab, _ destination: Destination) {

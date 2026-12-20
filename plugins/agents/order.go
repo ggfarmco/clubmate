@@ -103,7 +103,10 @@ func setListRows(infos []sessionInfo, needs map[string]runNeed) {
 	for i := range infos {
 		info := &infos[i]
 		index[info.ID] = i
-		if strings.HasPrefix(info.InboxKey, inboxNeeds) && info.Kind != kindGate && askHeaderWord(*info.record) != askHeaderWhy {
+		if strings.HasPrefix(info.InboxKey, inboxNeeds) && info.Kind != kindGate && info.Kind != kindCard && askHeaderWord(*info.record) != askHeaderWhy {
+			infos[i].RowWord, infos[i].RowLine = asksWord, asksWord
+		}
+		if info.underCard {
 			infos[i].RowWord, infos[i].RowLine = asksWord, asksWord
 		}
 		if info.Kind != "" {

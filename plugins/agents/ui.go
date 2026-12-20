@@ -25,14 +25,16 @@ import (
 )
 
 const (
-	sidebarSlot    = "agents.sidebar"
-	mainSlot       = "agents.main"
-	successorTopic = "agents.successor"
-	sectionID      = "agents"
-	codeSlot       = "editor-nvim.chat"
-	editorSection  = "editor-nvim"
-	wikiChatSlot   = "wiki.chat"
-	wikiSection    = "wiki"
+	sidebarSlot     = "agents.sidebar"
+	mainSlot        = "agents.main"
+	successorTopic  = "agents.successor"
+	sectionID       = "agents"
+	codeSlot        = "editor-nvim.chat"
+	editorSection   = "editor-nvim"
+	wikiChatSlot    = "wiki.chat"
+	wikiSection     = "wiki"
+	factorySection  = "factory"
+	factoryChatSlot = "factory.chat"
 
 	renderEvery    = 100 * time.Millisecond
 	listEvery      = time.Second
@@ -250,6 +252,7 @@ func (a *app) forgetWorkspace(workspaceID string) {
 	a.runNeeds.mu.Lock()
 	delete(a.runNeeds.byWS, workspaceID)
 	a.runNeeds.mu.Unlock()
+	a.cardNeeds.forget(workspaceID)
 	a.tools.forget(workspaceID)
 	if p != nil {
 		p.throttle.stop()
@@ -544,6 +547,14 @@ func (a *app) renderPanes(ctx context.Context, p *workspaceUI, workspace plugins
 		errs = append(errs, a.push(ctx, p, workspaceID, asideSlot, aside))
 	}
 	a.dropViews(ctx, p, workspaceID, ui)
+	if slices.Contains(slots, factoryChatSlot) {
+		sid, err := a.renderFactoryChat(ctx, p, workspace, f.all, f.children)
+		if err != nil {
+			errs = append(errs, err)
+		} else if sid != "" {
+			onScreen[sid] = true
+		}
+	}
 	for _, slot := range []string{wikiChatSlot, codeSlot} {
 		if slices.Contains(slots, slot) {
 			sid, err := a.renderChat(ctx, p, workspace, f.all, f.children, rendered[selected].screenOf(), slot)
@@ -583,6 +594,9 @@ func (a *app) slots() []string {
 	if a.wikiPanel {
 		slots = append(slots, wikiChatSlot)
 	}
+	if a.factoryPanel {
+		slots = append(slots, factoryChatSlot)
+	}
 	return slots
 }
 
@@ -618,6 +632,9 @@ func (a *app) shownSlots(workspaceID string) []string {
 	}
 	if a.wikiPanel && shown(wikiSection) {
 		slots = append(slots, wikiChatSlot)
+	}
+	if a.factoryPanel && shown(factorySection) {
+		slots = append(slots, factoryChatSlot)
 	}
 	return slots
 }

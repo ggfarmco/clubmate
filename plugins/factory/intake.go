@@ -1,0 +1,196 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"strings"
+	"time"
+
+	"clubmate/pkg/pluginsdk"
+)
+
+const (
+	viaCron     = "cron"
+	viaTriggers = "triggers"
+	viaRemote   = "remote"
+	viaCore     = "core"
+
+	maxTitle = 200
+	maxText  = 20000
+)
+
+var (
+	errOriginOnly       = errors.New("invalid_params: only the cron plugin may set cronJob, only the triggers plugin may set trigger, and only they may set from")
+	errNeedsOrigin      = errors.New("invalid_params: a card from the cron plugin needs cronJob, and a card from the triggers plugin needs trigger")
+	errPluginCard       = errors.New("only the user, an agent session, the cron plugin and the triggers plugin add cards")
+	errAutomationOff    = errors.New("this board does not accept cards from automation")
+	errDraftBoard       = errors.New("this board is a draft: it takes only your own cards until you switch it on")
+	errNoSteps          = errors.New("this board has no steps yet")
+	errTitleNeeded      = errors.New("invalid_params: title is required")
+	errTitleLong        = fmt.Errorf("invalid_params: title is longer than %d characters", maxTitle)
+	errTextLong         = fmt.Errorf("invalid_params: text is longer than %d characters", maxText)
+	errUserOnlyBoardNew = errors.New("only the user can create a board")
+	errUserOnlySetting  = errors.New("only the user can change a board's automation settings")
+)
+
+type cardAddArgs struct {
+	Board   string `json:"board"`
+	Title   string `json:"title"`
+	Text    string `json:"text"`
+	CronJob string `json:"cronJob"`
+	Trigger string `json:"trigger"`
+	From    string `json:"from"`
+}
+
+type automationArgs struct {
+	Board  string `json:"board"`
+	On     *bool  `json:"on"`
+	PerDay *int   `json:"perDay"`
+}
+
+const maxPerDay = 1000
+
+func cardAddCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args cardAddArgs) (any, error) {
+	by, automation, err := origin(cmd, args)
+	if err != nil {
+		return nil, err
+	}
+	title := strings.TrimSpace(args.Title)
+	switch {
+	case title == "":
+		return nil, errTitleNeeded
+	case len([]rune(title)) > maxTitle:
+		return nil, errTitleLong
+	case len([]rune(args.Text)) > maxText:
+		return nil, errTextLong
+	}
+	ws := cmd.WorkspaceID
+	if _, ok := a.store.board(ws, args.Board); !ok {
+		return nil, errBoardNotFound
+	}
+	from := strings.TrimSpace(args.From)
+	if from == "" && cmd.Via == "" && cmd.Caller != "" {
+		from = a.titles.sessionTitle(ctx, ws, cmd.Caller)
+	}
+	defer a.store.lock(ws)()
+	b, ok := a.store.board(ws, args.Board)
+	if !ok {
+		return nil, errBoardNotFound
+	}
+	if len(b.Steps) == 0 {
+		return nil, errNoSteps
+	}
+	day := a.now().Format(time.DateOnly)
+	taken := 0
+	if automation {
+		if taken, err = a.checkAutomation(ctx, ws, b, day); err != nil {
+			return nil, err
+		}
+	}
+	c, err := a.store.addCardLocked(ctx, ws, Card{
+		Board:        b.ID,
+		Title:        title,
+		Text:         args.Text,
+		Step:         b.Steps[0].ID,
+		State:        stateQueued,
+		Requester:    userLocal,
+		BroughtBy:    by,
+		From:         from,
+		BoardVersion: b.Version,
+		Since:        a.now(),
+	})
+	if err != nil {
+		return nil, err
+	}
+	if automation {
+		if err := a.store.setAutoCount(ctx, ws, b.ID, day, taken+1); err != nil {
+			fmt.Fprintf(os.Stderr, "factory: store the automation count of %s: %v\n", b.ID, err)
+		}
+	}
+	return c, nil
+}
+
+func (a *app) checkAutomation(ctx context.Context, ws string, b Board, day string) (int, error) {
+	if !b.Live {
+		return 0, errDraftBoard
+	}
+	if !b.Automation.On {
+		return 0, errAutomationOff
+	}
+	taken, err := a.store.autoCount(ctx, ws, b.ID, day)
+	if err != nil {
+		return 0, err
+	}
+	if taken >= b.Automation.PerDay {
+		return 0, fmt.Errorf("this board took its %d automation cards today", b.Automation.PerDay)
+	}
+	if taken == 0 {
+		a.store.pruneAuto(ctx, ws, b.ID, day)
+	}
+	return taken, nil
+}
+
+func automationCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args automationArgs) (any, error) {
+	if !isUser(cmd) {
+		return nil, errUserOnlySetting
+	}
+	if args.PerDay != nil && (*args.PerDay < 1 || *args.PerDay > maxPerDay) {
+		return nil, fmt.Errorf("invalid_params: perDay must be from 1 to %d", maxPerDay)
+	}
+	ws := cmd.WorkspaceID
+	b, err := a.store.mutateBoard(ctx, ws, args.Board, func(b *Board) error {
+		if args.On != nil {
+			b.Automation.On = *args.On
+		}
+		if args.PerDay != nil {
+			b.Automation.PerDay = *args.PerDay
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	today, err := a.store.autoCount(ctx, ws, b.ID, a.now().Format(time.DateOnly))
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"on": b.Automation.On, "perDay": b.Automation.PerDay, "today": today}, nil
+}
+
+func origin(cmd pluginsdk.CommandRun, args cardAddArgs) (by Address, automation bool, err error) {
+	switch cmd.Via {
+	case viaCron:
+		if args.CronJob == "" || args.Trigger != "" {
+			return "", false, errNeedsOrigin
+		}
+		return Address(addrCron + ":" + args.CronJob), true, nil
+	case viaTriggers:
+		if args.Trigger == "" || args.CronJob != "" {
+			return "", false, errNeedsOrigin
+		}
+		return Address(addrTrigger + ":" + args.Trigger), true, nil
+	case "", viaRemote, viaCore:
+	default:
+		return "", false, errPluginCard
+	}
+	if args.CronJob != "" || args.Trigger != "" || args.From != "" {
+		return "", false, errOriginOnly
+	}
+	switch {
+	case cmd.Caller != "":
+		return Address(addrSession + ":" + cmd.Caller), true, nil
+	case cmd.Agent:
+		return Address(addrSession + ":agent"), true, nil
+	}
+	return userLocal, false, nil
+}
+
+func isUser(cmd pluginsdk.CommandRun) bool {
+	switch cmd.Via {
+	case "", viaRemote, viaCore:
+		return cmd.Caller == "" && !cmd.Agent
+	}
+	return false
+}

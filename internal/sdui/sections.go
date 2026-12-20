@@ -28,6 +28,7 @@ type SectionDef struct {
 	Sidebar *bool    `json:"sidebar,omitempty"`
 	Views   bool     `json:"views,omitempty"`
 	Phone   *bool    `json:"phone,omitempty"`
+	Home    string   `json:"home,omitempty"`
 }
 
 type Section struct {

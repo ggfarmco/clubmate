@@ -16,7 +16,7 @@ type workspaceActivity struct {
 
 func (a *app) activityCommand(context.Context, pluginsdk.CommandRun) (any, error) {
 	byWS := a.listByWorkspace()
-	for _, id := range a.runNeeds.workspaces() {
+	for _, id := range append(a.runNeeds.workspaces(), a.cardNeeds.workspaces()...) {
 		if _, ok := byWS[id]; !ok {
 			byWS[id] = nil
 		}
@@ -40,6 +40,8 @@ func (a *app) activityInfos(workspaceID string, recs []record) []sessionInfo {
 	for _, n := range trustNeedsOf(recs) {
 		out = append(out, trustInfo(workspaceID, n))
 	}
+	out = append(out, a.cardRows(workspaceID)...)
+	underCards(out)
 	setGroups(out)
 	return out
 }
@@ -54,7 +56,7 @@ func activityOf(infos []sessionInfo) workspaceActivity {
 		if info.Service {
 			continue
 		}
-		if info.NeedsYou {
+		if info.NeedsYou && !info.underCard {
 			out.NeedsYou++
 		}
 		if info.Group == groupRunning && !index[groupParent(info)] {

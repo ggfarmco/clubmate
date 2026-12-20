@@ -38,6 +38,9 @@ const (
 	maxFlowMarkers = 8
 	maxLaneActors  = 8
 	maxStripRuns   = 200
+
+	maxBoardColumns = 16
+	maxBoardCards   = 100
 )
 
 var (
@@ -185,6 +188,14 @@ var (
 	stripRun    = objectCheck([]string{"at", "status"}, map[string]propCheck{
 		"at": timeString, "status": oneOf(runStatuses), "tooltip": isString, "ref": nonEmptyString,
 	})
+	boardTones = []string{"neutral", "warning", "danger"}
+	boardDots  = []string{"done", "here", "ahead", "skipped"}
+	boardGroup = objectCheck([]string{"id", "title"}, map[string]propCheck{"id": uniqueItemID, "title": isString, "count": countNumber, "queued": countNumber})
+	boardChip  = objectCheck([]string{"who"}, map[string]propCheck{"who": isString, "deadline": timeString, "paused": isBool, "left": countNumber, "waitsForLimit": timeString})
+	boardCard  = objectCheck([]string{"id", "title", "state"}, map[string]propCheck{
+		"id": uniqueItemID, "number": countNumber, "title": nonEmptyString, "state": isString, "tone": oneOf(boardTones), "fallback": boardChip,
+		"marks": arrayOf(isString), "dots": arrayOf(oneOf(boardDots)), "group": isString, "activity": isString, "note": isString,
+	})
 	pausedSpan = objectCheck([]string{"from"}, map[string]propCheck{"from": timeString, "to": timeString})
 	graphMove  = objectCheck([]string{"node", "cause", "tooltip"}, map[string]propCheck{
 		"node": nonEmptyString, "cause": causeNumber, "label": isString, "tooltip": isString, "out": isString,
@@ -210,13 +221,13 @@ var (
 		},
 		"list": {
 			required:    []string{"items"},
-			props:       withWindow(map[string]propCheck{"items": listOf(itemCheck), "selected": isString, "action": actionCheck, "focus": isString, "filter": listFilterCheck, "query": isString, "create": listCreateCheck}),
+			props:       withWindow(map[string]propCheck{"items": listOf(itemCheck), "selected": isString, "action": actionCheck, "focus": isString, "filter": listFilterCheck, "query": isString, "create": listCreateCheck, "pickLocal": isBool}),
 			children:    noChildren,
 			interactive: true,
 		},
 		"tree": {
 			required:    []string{"items"},
-			props:       withWindow(map[string]propCheck{"items": listOf(treeItemCheck), "selected": isString, "action": actionCheck, "dock": listOf(treeDockCheck), "hold": isString, "inboxCap": countNumber}),
+			props:       withWindow(map[string]propCheck{"items": listOf(treeItemCheck), "selected": isString, "action": actionCheck, "dock": listOf(treeDockCheck), "hold": isString, "inboxCap": countNumber, "pickLocal": isBool}),
 			children:    noChildren,
 			interactive: true,
 		},
@@ -461,6 +472,20 @@ var (
 			},
 			children:    childRule{min: 0, max: 3},
 			interactive: true,
+		},
+		"board": {
+			props:       map[string]propCheck{"selected": isString, "focusColumn": isString, "action": actionCheck},
+			children:    childRule{min: 0, max: maxBoardColumns, only: []string{"boardColumn"}},
+			interactive: true,
+		},
+		"boardColumn": {
+			required: []string{"title", "kind", "count"},
+			props: map[string]propCheck{
+				"title": isString, "kind": nonEmptyString, "count": countNumber, "rail": isBool, "more": countNumber,
+				"groups": listOf(boardGroup), "cards": maxLen(maxBoardCards, listOf(boardCard)),
+			},
+			children: noChildren,
+			check:    boardColumnCheck,
 		},
 		"composer": {
 			props: map[string]propCheck{
@@ -755,6 +780,16 @@ func sheetCheck(c *validator, n sdui.Node) error {
 	cancel, _ := n.Props["cancel"].(string)
 	if !hasButton(n.Children, cancel) {
 		return fmt.Errorf("cancel %q is not the action of a button in the sheet", cancel)
+	}
+	return nil
+}
+
+func boardColumnCheck(c *validator, n sdui.Node) error {
+	if n.ID == "" {
+		return errors.New("a boardColumn needs an id")
+	}
+	if len(c.path) < 2 || c.path[len(c.path)-2].typ != "board" {
+		return errors.New("a boardColumn must be a child of a board")
 	}
 	return nil
 }

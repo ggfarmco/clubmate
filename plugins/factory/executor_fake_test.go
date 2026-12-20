@@ -1,0 +1,162 @@
+package main
+
+import (
+	"context"
+	"sync"
+)
+
+type fakeExecutor struct {
+	mu       sync.Mutex
+	Starts   []StepStart
+	Delivers []Delivery
+	Answers  []fakeAnswer
+	Lands    []string
+	Needs    map[string][]Need
+	NeedSets int
+	StartErr error
+	Caps     map[string]CapacityState
+	Rts      []RuntimeInfo
+	Opens    []string
+	Links    map[string]Link
+	Diffs    map[string]DiffStat
+	Callers  map[string]string
+	events   chan ExecEvent
+}
+
+type fakeAnswer struct {
+	Run, Request, Text string
+}
+
+var _ Executor = (*fakeExecutor)(nil)
+
+func newFakeExecutor() *fakeExecutor {
+	return &fakeExecutor{
+		Needs:   map[string][]Need{},
+		Caps:    map[string]CapacityState{},
+		Links:   map[string]Link{},
+		Diffs:   map[string]DiffStat{},
+		Callers: map[string]string{},
+		events:  make(chan ExecEvent, 256),
+	}
+}
+
+func (f *fakeExecutor) Push(ev ExecEvent) {
+	f.events <- ev
+}
+
+func (f *fakeExecutor) Started() []StepStart {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]StepStart(nil), f.Starts...)
+}
+
+func (f *fakeExecutor) Delivered() []Delivery {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]Delivery(nil), f.Delivers...)
+}
+
+func (f *fakeExecutor) NeedsOf(ws string) ([]Need, int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]Need(nil), f.Needs[ws]...), f.NeedSets
+}
+
+func (f *fakeExecutor) Set(fn func(f *fakeExecutor)) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	fn(f)
+}
+
+func (f *fakeExecutor) StartStep(_ context.Context, s StepStart) (Run, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.Starts = append(f.Starts, s)
+	if f.StartErr != nil {
+		return Run{}, f.StartErr
+	}
+	f.Callers["agt_"+s.Run] = s.Run
+	return Run{ID: s.Run, Where: whereLocal}, nil
+}
+
+func (f *fakeExecutor) Deliver(_ context.Context, d Delivery) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.Delivers = append(f.Delivers, d)
+	return nil
+}
+
+func (f *fakeExecutor) Answer(_ context.Context, run, request, text string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.Answers = append(f.Answers, fakeAnswer{Run: run, Request: request, Text: text})
+	return nil
+}
+
+func (f *fakeExecutor) TranscriptLink(run string) (Link, bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	l, ok := f.Links[run]
+	return l, ok
+}
+
+func (f *fakeExecutor) OpenSession(_ context.Context, run string, _ bool) (any, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.Opens = append(f.Opens, run)
+	return nil, nil
+}
+
+func (f *fakeExecutor) Diff(_ context.Context, card string) (DiffStat, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	d, ok := f.Diffs[card]
+	if !ok {
+		return DiffStat{}, ErrNotReady
+	}
+	return d, nil
+}
+
+func (f *fakeExecutor) Capacity(runtime string) CapacityState {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if c, ok := f.Caps[runtime]; ok {
+		return c
+	}
+	return CapacityState{Free: true}
+}
+
+func (f *fakeExecutor) Runtimes(context.Context, string, string) []RuntimeInfo {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.Rts != nil {
+		return append([]RuntimeInfo(nil), f.Rts...)
+	}
+	return []RuntimeInfo{{Name: runtimeClaude, Usable: true}, {Name: runtimeCodex, Usable: true}}
+}
+
+func (f *fakeExecutor) Land(_ context.Context, run, into string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.Lands = append(f.Lands, run+">"+into)
+	return nil
+}
+
+func (f *fakeExecutor) Events() <-chan ExecEvent {
+	return f.events
+}
+
+func (f *fakeExecutor) RunOf(session string) (string, bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	run, ok := f.Callers[session]
+	return run, ok
+}
+
+func (f *fakeExecutor) SetNeeds(_ context.Context, ws string, needs []Need) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.Needs[ws] = append([]Need(nil), needs...)
+	f.NeedSets++
+	return nil
+}

@@ -1,0 +1,404 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"slices"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"clubmate/internal/testutil"
+	"clubmate/pkg/cmdid"
+)
+
+const (
+	waitFor   = 5 * time.Second
+	quietTime = 300 * time.Millisecond
+)
+
+type hostCall struct {
+	ID   string
+	Args any
+}
+
+type fakeHost struct {
+	mu    sync.Mutex
+	calls []string
+	sent  []hostCall
+	pages map[string]string
+	dots  map[string]int
+	posts []hostPost
+}
+
+type hostPost struct {
+	Method string
+	Params any
+}
+
+func (h *fakeHost) sentTo(id string) []hostCall {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	var out []hostCall
+	for _, c := range h.sent {
+		if c.ID == id {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+func (h *fakeHost) RunCommand(_ context.Context, id, _ string, args any, out any) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.calls = append(h.calls, id)
+	h.sent = append(h.sent, hostCall{ID: id, Args: args})
+	if id != cmdid.WikiRead {
+		return nil
+	}
+	text, ok := h.pages[args.(map[string]string)["page"]]
+	if !ok {
+		return errors.New("not found")
+	}
+	raw, _ := json.Marshal(map[string]string{"content": text})
+	return json.Unmarshal(raw, out)
+}
+
+func (h *fakeHost) Call(_ context.Context, method string, params, _ any) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.posts = append(h.posts, hostPost{Method: method, Params: params})
+	return nil
+}
+
+func (h *fakeHost) posted() []hostPost {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return slices.Clone(h.posts)
+}
+
+func (h *fakeHost) SetNeedsYou(_ context.Context, ws, section string, count int) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.dots[ws+"/"+section] = count
+	return nil
+}
+
+func (h *fakeHost) dot(ws string) (int, bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	n, ok := h.dots[ws+"/"+factorySection]
+	return n, ok
+}
+
+func (h *fakeHost) called() []string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return slices.Clone(h.calls)
+}
+
+type pullEnv struct {
+	t    *testing.T
+	kv   *memKV
+	fx   *fakeExecutor
+	host *fakeHost
+	a    *app
+}
+
+func newPullEnv(t *testing.T) *pullEnv {
+	e := &pullEnv{t: t, kv: newMemKV(), fx: newFakeExecutor(), host: &fakeHost{pages: map[string]string{}, dots: map[string]int{}}}
+	e.a = e.start()
+	return e
+}
+
+func (e *pullEnv) start() *app {
+	a := newTestAppOn(e.t, e.kv, time.Now)
+	a.wire(e.fx, e.host)
+	e.t.Cleanup(a.stopWork)
+	a.startLoop()
+	return a
+}
+
+func (e *pullEnv) restart() {
+	e.a.stopWork()
+	e.a = e.start()
+}
+
+func (e *pullEnv) board() Board {
+	board := developmentBoard()
+	board.Title = "Dev"
+	b, err := e.a.store.addBoard(e.t.Context(), testWS, board)
+	require.NoError(e.t, err)
+	b, err = e.a.store.mutateBoard(e.t.Context(), testWS, b.ID, func(b *Board) error {
+		b.Live, b.Version = true, 1
+		return nil
+	})
+	require.NoError(e.t, err)
+	return b
+}
+
+func (e *pullEnv) agent(args agentWriteArgs) Agent {
+	out, err := agentWriteCommand(e.a, e.t.Context(), agentCmd(args), args)
+	require.NoError(e.t, err)
+	return out.(Agent)
+}
+
+func (e *pullEnv) developer(name string) Agent {
+	return e.agent(agentWriteArgs{Name: name, Roles: []string{"Developer"}})
+}
+
+func (e *pullEnv) card(b Board, step, title string, since time.Time) Card {
+	c, err := e.a.store.addCard(e.t.Context(), testWS, Card{Board: b.ID, Title: title, Step: step, State: stateQueued, Since: since, Requester: userLocal, BroughtBy: userLocal})
+	require.NoError(e.t, err)
+	return c
+}
+
+func (e *pullEnv) pull() {
+	require.NoError(e.t, e.a.pullOnce(e.t.Context(), testWS))
+}
+
+func (e *pullEnv) starts(n int) []StepStart {
+	testutil.Eventually(e.t, func() bool { return len(e.fx.Started()) == n }, waitFor)
+	return e.fx.Started()
+}
+
+func (e *pullEnv) started(card string) claim {
+	var cl claim
+	testutil.Eventually(e.t, func() bool {
+		cl, _ = e.a.store.claim(testWS, card)
+		return cl.Started
+	}, waitFor)
+	return cl
+}
+
+func (e *pullEnv) cardNow(id string) Card {
+	c, ok := e.a.store.card(testWS, id)
+	require.True(e.t, ok)
+	return c
+}
+
+func (e *pullEnv) stepDone(session, card, next string) (any, error) {
+	args := stepDoneArgs{Card: card, Next: next, Notes: "done"}
+	cmd := agentCmd(args)
+	cmd.Caller = session
+	return stepDoneCommand(e.a, e.t.Context(), cmd, args)
+}
+
+func TestFreeAgentTakesTheOldestQueuedCardOfItsStep(t *testing.T) {
+	e := newPullEnv(t)
+	b := e.board()
+	e.developer("Dev")
+	now := time.Now()
+	newer := e.card(b, "dev", "Newer card", now)
+	older := e.card(b, "dev", "Add a login page!", now.Add(-time.Hour))
+	e.card(b, "qa", "Another step", now.Add(-2*time.Hour))
+
+	e.pull()
+
+	s := e.starts(1)[0]
+	cl := e.started(older.ID)
+	assert.Equal(t, StepStart{
+		Workspace: testWS, Card: older.ID, Step: "dev", Kind: "feature", Size: "M", Branch: "factory/2-add-a-login-page",
+		Run: cl.Run, Runtime: runtimeClaude,
+	}, StepStart{
+		Workspace: s.Workspace, Card: s.Card, Step: s.Step, Kind: s.Kind, Size: s.Size, Branch: s.Branch,
+		Run: s.Run, Runtime: s.Runtime,
+	})
+	assert.Regexp(t, `^fs_`, cl.Run)
+	assert.Equal(t, stateWorking, e.cardNow(older.ID).State)
+	assert.Equal(t, "factory/2-add-a-login-page", e.cardNow(older.ID).Branch)
+	assert.Equal(t, stateQueued, e.cardNow(newer.ID).State)
+	testutil.Never(t, func() bool { return len(e.fx.Started()) > 1 }, quietTime)
+}
+
+func TestTwoAgentsNeverTakeOneCardStep(t *testing.T) {
+	e := newPullEnv(t)
+	b := e.board()
+	e.developer("Dev one")
+	e.developer("Dev two")
+	c := e.card(b, "dev", "One card", time.Now())
+
+	var wg sync.WaitGroup
+	for range 20 {
+		wg.Go(func() { assert.NoError(t, e.a.pullOnce(t.Context(), testWS)) })
+	}
+	wg.Wait()
+
+	assert.Equal(t, c.ID, e.starts(1)[0].Card)
+	testutil.Never(t, func() bool { return len(e.fx.Started()) > 1 }, quietTime)
+}
+
+func TestAgentTakesAtMostItsCardsAtOnce(t *testing.T) {
+	e := newPullEnv(t)
+	b := e.board()
+	e.agent(agentWriteArgs{Name: "Dev", Roles: []string{"developer"}, CardsAtOnce: new(2)})
+	now := time.Now()
+	for i := range 3 {
+		e.card(b, "dev", "card", now.Add(time.Duration(i)*time.Minute))
+	}
+
+	e.pull()
+	first := e.starts(2)[0]
+	testutil.Never(t, func() bool { return len(e.fx.Started()) > 2 }, quietTime)
+
+	e.started(first.Card)
+	_, err := e.stepDone("agt_"+first.Run, first.Card, "qa")
+	require.NoError(t, err)
+
+	third := e.starts(3)[2]
+	assert.NotContains(t, []string{first.Card, e.fx.Started()[1].Card}, third.Card)
+	assert.Equal(t, "qa", e.cardNow(first.Card).Step)
+}
+
+func TestClaimSurvivesARestartWithoutASecondSession(t *testing.T) {
+	e := newPullEnv(t)
+	b := e.board()
+	ag := e.developer("Dev")
+	c := e.card(b, "dev", "card", time.Now())
+	e.pull()
+	run := e.starts(1)[0].Run
+	e.started(c.ID)
+
+	e.restart()
+
+	testutil.Never(t, func() bool { return len(e.fx.Started()) > 1 }, quietTime)
+	cl, ok := e.a.store.claim(testWS, c.ID)
+	require.True(t, ok)
+	assert.Equal(t, run, cl.Run)
+	assert.Equal(t, stateWorking, e.cardNow(c.ID).State)
+	agents, err := agentsCommand(e.a, t.Context(), agentCmd(nil))
+	require.NoError(t, err)
+	assert.Equal(t, []Agent{ag}, agents)
+}
+
+func TestStartLostInACrashIsRetriedWithTheSameRun(t *testing.T) {
+	e := newPullEnv(t)
+	b := e.board()
+	e.developer("Dev")
+	c := e.card(b, "dev", "card", time.Now())
+	e.fx.Set(func(f *fakeExecutor) { f.StartErr = errors.New("the Mac went down") })
+	e.pull()
+	run := e.starts(1)[0].Run
+	testutil.Eventually(t, func() bool {
+		cl, _ := e.a.store.claim(testWS, c.ID)
+		return cl.Fails == 1
+	}, waitFor)
+
+	e.fx.Set(func(f *fakeExecutor) { f.StartErr = nil })
+	e.restart()
+
+	assert.Equal(t, run, e.starts(2)[1].Run)
+	assert.Equal(t, run, e.started(c.ID).Run)
+	assert.Equal(t, stateWorking, e.cardNow(c.ID).State)
+}
+
+func TestWorkingCardWithoutAClaimAfterACrashStartsAgain(t *testing.T) {
+	e := newPullEnv(t)
+	b := e.board()
+	e.developer("Dev")
+	c := e.card(b, "dev", "Lost its claim", time.Now())
+	_, err := e.a.store.mutateCard(t.Context(), testWS, c.ID, func(c *Card) error {
+		c.State = stateWorking
+		return nil
+	})
+	require.NoError(t, err)
+
+	e.restart()
+	e.pull()
+
+	e.starts(1)
+	assert.Equal(t, stateWorking, e.cardNow(c.ID).State)
+	assert.Equal(t, "dev", e.started(c.ID).Step)
+}
+
+func TestStepEndedWithoutAResultStartsOnceThenBlocks(t *testing.T) {
+	e := newPullEnv(t)
+	b := e.board()
+	e.developer("Dev")
+	c := e.card(b, "dev", "card", time.Now())
+	e.pull()
+	first := e.starts(1)[0].Run
+	e.started(c.ID)
+
+	e.fx.Push(ExecEvent{Kind: execEnded, Workspace: testWS, Card: c.ID, Run: first})
+	second := e.starts(2)[1].Run
+	assert.NotEqual(t, first, second)
+	assert.Equal(t, 2, e.started(c.ID).Tries)
+
+	e.restart()
+	e.fx.Push(ExecEvent{Kind: execEnded, Workspace: testWS, Card: c.ID, Run: second})
+
+	testutil.Eventually(t, func() bool { return e.cardNow(c.ID).State == stateBlocked }, waitFor)
+	assert.Equal(t, whyNoResult, e.cardNow(c.ID).Why)
+	_, held := e.a.store.claim(testWS, c.ID)
+	assert.False(t, held)
+	require.NoError(t, e.a.tl.load(t.Context(), testWS, c.ID))
+	last := e.a.tl.list(testWS, c.ID, 0, 1)
+	require.Len(t, last, 1)
+	assert.Equal(t, Entry{Kind: entryMark, Step: "dev", Text: whyNoResult, Run: second}, Entry{Kind: last[0].Kind, Step: last[0].Step, Text: last[0].Text, Run: last[0].Run})
+	testutil.Never(t, func() bool { return len(e.fx.Started()) > 2 }, quietTime)
+}
+
+func TestLimitOfOneRuntimeHoldsOnlyItsAgents(t *testing.T) {
+	e := newPullEnv(t)
+	b := e.board()
+	e.developer("Claude dev")
+	e.agent(agentWriteArgs{Name: "Codex QA", Roles: []string{"QA"}, Runtime: new(runtimeCodex)})
+	until := time.Now().Add(time.Hour)
+	e.fx.Set(func(f *fakeExecutor) { f.Caps[runtimeClaude] = CapacityState{LimitUntil: &until} })
+	e.card(b, "dev", "held", time.Now())
+	qa := e.card(b, "qa", "goes on", time.Now())
+
+	e.pull()
+
+	s := e.starts(1)[0]
+	assert.Equal(t, qa.ID, s.Card)
+	assert.Equal(t, runtimeCodex, s.Runtime)
+	testutil.Never(t, func() bool { return len(e.fx.Started()) > 1 }, quietTime)
+}
+
+func TestWorkThatComesBackGoesToTheOpenRunOfTheStep(t *testing.T) {
+	e := newPullEnv(t)
+	b := e.board()
+	e.developer("Dev")
+	e.agent(agentWriteArgs{Name: "QA", Roles: []string{"qa"}})
+	c := e.card(b, "dev", "card", time.Now())
+	e.pull()
+	dev := e.starts(1)[0].Run
+	e.started(c.ID)
+	_, err := e.stepDone("agt_"+dev, c.ID, "qa")
+	require.NoError(t, err)
+	qa := e.starts(2)[1].Run
+	e.started(c.ID)
+
+	_, err = e.stepDone("agt_"+qa, c.ID, "dev")
+	require.NoError(t, err)
+
+	testutil.Eventually(t, func() bool { return len(e.fx.Delivered()) == 1 }, waitFor)
+	d := e.fx.Delivered()[0]
+	assert.Equal(t, Delivery{Card: c.ID, Run: dev, Wake: true}, Delivery{Card: d.Card, Run: d.Run, Wake: d.Wake})
+	assert.Contains(t, d.Text, "[Clubmate factory]")
+	assert.Equal(t, dev, e.started(c.ID).Run)
+	assert.Len(t, e.fx.Started(), 2)
+}
+
+func TestFailedSessionBlocksTheCardWithTheReason(t *testing.T) {
+	e := newPullEnv(t)
+	b := e.board()
+	e.developer("Dev")
+	c := e.card(b, "dev", "Break it", time.Now())
+	e.pull()
+	run := e.starts(1)[0].Run
+	e.started(c.ID)
+
+	e.fx.Push(ExecEvent{Kind: execFailed, Workspace: testWS, Card: c.ID, Run: run, Text: "Claude exited with status 1."})
+
+	testutil.Eventually(t, func() bool { return e.cardNow(c.ID).State == stateBlocked }, waitFor)
+	assert.Equal(t, whyFailed+"Claude exited with status 1.", e.cardNow(c.ID).Why)
+	_, held := e.a.store.claim(testWS, c.ID)
+	assert.False(t, held)
+}

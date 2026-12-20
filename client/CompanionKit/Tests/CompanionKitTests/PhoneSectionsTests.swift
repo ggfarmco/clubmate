@@ -14,3 +14,21 @@ final class PhoneSectionsTests: XCTestCase {
         XCTAssertEqual(PhoneSections.more(sections).map(\.id), ["cron", "triggers"])
     }
 }
+
+final class PushedPageTests: XCTestCase {
+    private func sidebar(_ tree: SDUINode) -> SlotView {
+        SlotView(workspaceId: "w", slot: "factory.sidebar", owner: "factory", rev: 1, tree: tree)
+    }
+
+    private func list(selected: String?) -> SlotView {
+        sidebar(SDUINode(type: "tree", id: "pages", props: selected.map { ["selected": .string($0)] } ?? [:]))
+    }
+
+    func testAPushedPageShowsOnlyWhileTheSidebarSelectsIt() {
+        XCTAssertTrue(PhoneSections.pageReady("card:fc_1", sidebar: list(selected: "card:fc_1")))
+        XCTAssertFalse(PhoneSections.pageReady("card:fc_1", sidebar: list(selected: "board:fb_1")))
+        XCTAssertFalse(PhoneSections.pageReady("card:fc_1", sidebar: list(selected: nil)))
+        XCTAssertFalse(PhoneSections.pageReady("card:fc_1", sidebar: nil))
+        XCTAssertTrue(PhoneSections.pageReady("card:fc_1", sidebar: sidebar(SDUINode(type: "empty"))))
+    }
+}

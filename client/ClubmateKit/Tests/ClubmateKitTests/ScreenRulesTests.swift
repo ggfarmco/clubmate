@@ -148,4 +148,25 @@ final class ScreenRulesTests: XCTestCase {
         XCTAssertFalse(ScreenRules.voiceColumnFits(CodeSection.id, width: 1000, gap: 8))
         XCTAssertTrue(ScreenRules.voiceColumnFits(CodeSection.id, width: 1010, gap: 8))
     }
+
+    func testFactoryColumnIsLeadingAndWide() {
+        let slot = ChatColumn.slot(for: FactorySection.id)
+
+        XCTAssertEqual(ScreenRules.edge(of: slot), .leading)
+        XCTAssertEqual(ScreenRules.column(slot, width: 1200, gap: 8), .beside(1200 - 8 - 320))
+        XCTAssertEqual(ScreenRules.column(slot, width: 640 + 8, gap: 8), .beside(320))
+        XCTAssertEqual(ScreenRules.column(slot, width: 600, gap: 8), .sheet(ChatColumn.defaultWidth))
+        XCTAssertFalse(ScreenRules.chatFits(FactorySection.id, width: 600, gap: 8))
+        XCTAssertEqual(ScreenRules.step(.sidebar, by: 1, sidebar: true, column: true, leading: true), .column)
+        XCTAssertEqual(ScreenRules.step(.column, by: 1, sidebar: true, column: true, leading: true), .main)
+    }
+
+    func testWikiColumnStaysTrailingWithItsOldWidth() {
+        let slot = ChatColumn.slot(for: "wiki")
+
+        XCTAssertEqual(ScreenRules.edge(of: slot), .trailing)
+        XCTAssertEqual(ScreenRules.column(slot, width: 1200, gap: 8), .beside(ChatColumn.defaultWidth))
+        XCTAssertEqual(ScreenRules.column(slot, width: 1200, gap: 8, chat: 900), .beside(596))
+        XCTAssertTrue(ScreenRules.chatFits("wiki", width: 500, gap: 8))
+    }
 }

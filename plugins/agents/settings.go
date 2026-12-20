@@ -369,6 +369,9 @@ func (a *app) setNotify(s *session, policy string) {
 }
 
 func (a *app) effectiveNotify(rec record) string {
+	if rec.Card != nil {
+		return notifyMuted
+	}
 	rank := 0
 	for r := range a.ancestry(rec) {
 		rank = max(rank, slices.Index(notifyPolicies, cmp.Or(r.Notify, notifyAll)))

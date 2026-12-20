@@ -1,0 +1,146 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"clubmate/pkg/sdui"
+)
+
+const (
+	execStarted     = "started"
+	execAsks        = "asks"
+	execAnswered    = "answered"
+	execLimit       = "limit"
+	execLimitOver   = "limitOver"
+	execEnded       = "ended"
+	execLandWaits   = "landWaits"
+	execLanded      = "landed"
+	execLandRefused = "landRefused"
+	execFailed      = "failed"
+	execReady       = "ready"
+
+	runtimeClaude = "claude"
+	runtimeCodex  = "codex"
+	runtimeQwen   = "qwen"
+
+	whereLocal = "local"
+
+	actionRevealSession = "revealSession"
+	actionOpenSession   = "openSession"
+)
+
+var ErrNotReady = errors.New("not ready")
+
+type Executor interface {
+	StartStep(ctx context.Context, s StepStart) (Run, error)
+	Deliver(ctx context.Context, d Delivery) error
+	Answer(ctx context.Context, run, request, text string) error
+	TranscriptLink(run string) (Link, bool)
+	OpenSession(ctx context.Context, run string, phone bool) (any, error)
+	Diff(ctx context.Context, card string) (DiffStat, error)
+	Capacity(runtime string) CapacityState
+	Runtimes(ctx context.Context, ws, repo string) []RuntimeInfo
+	Land(ctx context.Context, run, into string) error
+	Events() <-chan ExecEvent
+	RunOf(session string) (string, bool)
+	SetNeeds(ctx context.Context, ws string, needs []Need) error
+}
+
+type CardRef struct {
+	Board      string `json:"board"`
+	BoardTitle string `json:"boardTitle,omitempty"`
+	ID         string `json:"id"`
+	Number     int    `json:"number,omitempty"`
+	Title      string `json:"title,omitempty"`
+	Role       string `json:"role,omitempty"`
+	Step       string `json:"step,omitempty"`
+	StepTitle  string `json:"stepTitle,omitempty"`
+}
+
+type Page struct {
+	Path string `json:"path"`
+	Text string `json:"text"`
+}
+
+type StepStart struct {
+	Workspace string
+	Card      string
+	Title     string
+	Ref       CardRef
+	Step      string
+	Kind      string
+	Size      string
+	Model     string
+	Effort    string
+	Prompt    string
+	Branch    string
+	Base      string
+	Repo      string
+	Knowledge []Page
+	Run       string
+	Runtime   string
+}
+
+type Delivery struct {
+	Card string
+	Run  string
+	Text string
+	Wake bool
+}
+
+type ExecEvent struct {
+	Kind      string
+	Workspace string
+	Card      string
+	Run       string
+	Request   string
+	Text      string
+	Commit    string
+	At        time.Time
+	Until     *time.Time
+}
+
+type Run struct {
+	ID    string `json:"id"`
+	Where string `json:"where"`
+}
+
+type Link struct {
+	Session string
+	Mac     sdui.Action
+	Phone   sdui.Action
+}
+
+type DiffStat struct {
+	Tip     string `json:"tip"`
+	Files   int    `json:"files"`
+	Added   int    `json:"added"`
+	Removed int    `json:"removed"`
+	Patch   string `json:"patch"`
+}
+
+type CapacityState struct {
+	Free       bool
+	LimitUntil *time.Time
+}
+
+type RuntimeInfo struct {
+	Name    string   `json:"name"`
+	Models  []string `json:"models"`
+	Efforts []string `json:"efforts,omitempty"`
+	Default string   `json:"default"`
+	Usable  bool     `json:"usable"`
+	Why     string   `json:"why,omitempty"`
+}
+
+type Need struct {
+	ID    string
+	Title string
+	Label string
+	Text  string
+	Since time.Time
+	Run   string
+	Card  CardRef
+}

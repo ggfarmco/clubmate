@@ -31,6 +31,15 @@ final class ModelTests: XCTestCase {
         XCTAssertEqual(inbox.unread.count, 200)
     }
 
+    func testInboxRowOpensItsPageBeforeItsSession() {
+        let date = Date(timeIntervalSince1970: 0)
+        let page = InboxItem(notificationID: "away", computerID: "m", workspace: "w", session: "s1", message: "", open: NotifyOpen(section: "factory", page: "morning"), date: date)
+        let plain = InboxItem(notificationID: "done", computerID: "m", workspace: "w", session: "s1", message: "", date: date)
+
+        XCTAssertEqual(page.destination, .section(id: "factory", item: "morning"))
+        XCTAssertEqual(plain.destination, .session("s1"))
+    }
+
     func testTurnEndResolveLeavesGateCardsAndAgentPostsUnread() {
         var inbox = Inbox()
         let date = Date(timeIntervalSince1970: 1_000)

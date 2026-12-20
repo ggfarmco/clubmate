@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -57,6 +58,25 @@ func TestSidebarNeedsYouIgnoresFold(t *testing.T) {
 	require.Len(t, items, 2)
 	assert.Equal(t, groupPrefix+orderHome, items[1].ID)
 	assert.True(t, items[1].Fixed)
+}
+
+func TestNeedsYouGroupCountsEveryEntryWhenTheListIsCut(t *testing.T) {
+	t.Parallel()
+	infos := make([]sessionInfo, 0, inboxCap+2)
+	rows := make([]sessionRow, 0, inboxCap+2)
+	for i := range inboxCap + 2 {
+		infos = append(infos, inboxInfo(record{ID: "agt_w" + strconv.Itoa(i), Worktree: orderHome, Status: statusWaiting}, 10+i))
+		rows = append(rows, sessionRow{Rec: infos[i].record})
+	}
+	setGroups(infos)
+	var memo inboxMemo
+	memo.apply("ws", infos)
+
+	tree := nodesOf(sidebarView(rows, "", nil, inboxAt(90), orderHome, map[string]string{orderHome: homeListGroup}, sidebarSearch{}, 0, sidebarPlus{}, inboxOf(infos)), "tree")[0]
+
+	needs := tree.Props["items"].([]sdui.TreeItem)[0]
+	assert.Len(t, needs.Children, inboxCap+1)
+	assert.Equal(t, strconv.Itoa(inboxCap+2), needs.Detail)
 }
 
 func TestCollapseOfNeedsYouIsNotStored(t *testing.T) {
@@ -153,6 +173,33 @@ func TestFoldedParentHidesItsRowsThatNeedYouAndCountsThem(t *testing.T) {
 	assert.NotContains(t, asking.Detail, "need")
 }
 
+func TestFoldedParentLiftedIntoNeedsYouKeepsItsFoldedCount(t *testing.T) {
+	t.Parallel()
+	recs := []record{
+		{ID: "o", Worktree: orderHome, Title: "Build", Status: statusDone},
+		{ID: "k1", Worktree: orderHome, Title: "T8", Status: statusWaiting, ParentSession: "o"},
+		{ID: "k2", Worktree: orderHome, Title: "Fix", Status: statusWaiting, ParentSession: "o"},
+	}
+	infos := make([]sessionInfo, 0, len(recs))
+	rows := make([]sessionRow, 0, len(recs))
+	for i, rec := range recs {
+		infos = append(infos, inboxInfo(rec, 10*i))
+		rows = append(rows, sessionRow{Rec: infos[i].record})
+	}
+	setGroups(infos)
+	var memo inboxMemo
+	memo.apply("ws", infos)
+	require.Equal(t, groupNeedsYou, infos[0].Group)
+	tree := nodesOf(sidebarView(rows, "", nil, inboxAt(90), orderHome, map[string]string{orderHome: homeListGroup}, sidebarSearch{}, 0, sidebarPlus{}, inboxOf(infos)), "tree")[0]
+	items := tree.Props["items"].([]sdui.TreeItem)
+	home := findItem(items, groupPrefix+orderHome)
+	require.NotNil(t, home)
+	parent := findItem(home.Children, "o")
+	require.NotNil(t, parent)
+	assert.Equal(t, "2 need you", parent.Detail)
+	assert.Equal(t, statusTones[statusWaiting], parent.DetailTone)
+}
+
 func TestLiftedNeedNamesAndOpensTheOldestAskerBelow(t *testing.T) {
 	t.Parallel()
 	recs := []record{
@@ -177,4 +224,49 @@ func TestLiftedNeedNamesAndOpensTheOldestAskerBelow(t *testing.T) {
 	assert.Equal(t, mirrorPrefix+"r", needs.Children[0].ID)
 	assert.Equal(t, "k2", needs.Children[0].MirrorOf)
 	assert.Equal(t, "2 below · Fix: Review asks for changes", needs.Children[0].Caption)
+}
+
+func TestAskerUnderACardEntryIsNotCountedBelowItsParent(t *testing.T) {
+	t.Parallel()
+	recs := []record{
+		{ID: "p", Worktree: orderHome, Title: "Board", Status: statusDone},
+		{ID: "c", Worktree: orderHome, Title: "Build", Status: statusWaiting, ParentSession: "p"},
+	}
+	infos := []sessionInfo{inboxInfo(recs[0], 0), inboxInfo(recs[1], 20)}
+	infos = append(infos, cardInfo("ws", homeNeed{Home: "factory", Entry: needEntry{ID: "fc_1", Title: "Pick", Text: "Which?", Session: "c"}}))
+	underCards(infos)
+	setGroups(infos)
+	var memo inboxMemo
+	memo.apply("ws", infos)
+	assert.Empty(t, infos[0].InboxTarget)
+	assert.Empty(t, infos[0].InboxWords)
+	assert.Empty(t, infos[2].InboxTarget)
+}
+
+func TestParentOfAskerUnderACardEntryIsNotANeedsYouEntry(t *testing.T) {
+	t.Parallel()
+	recs := []record{
+		{ID: "p", Worktree: orderHome, Title: "Board", Status: statusRunning},
+		{ID: "c", Worktree: orderHome, Title: "Build", Status: statusWaiting, ParentSession: "p"},
+	}
+	infos := []sessionInfo{inboxInfo(recs[0], 0), inboxInfo(recs[1], 20)}
+	infos = append(infos, cardInfo("ws", homeNeed{Home: "factory", Entry: needEntry{ID: "fc_1", Title: "Pick", Text: "Which?", Session: "c"}}))
+	underCards(infos)
+	setGroups(infos)
+	var memo inboxMemo
+	memo.apply("ws", infos)
+	assert.Equal(t, groupRunning, infos[0].Group)
+	var ids []string
+	for _, entry := range inboxOf(infos) {
+		ids = append(ids, entry.ID)
+	}
+	assert.Equal(t, []string{"fc_1"}, ids)
+	var count int
+	for _, info := range infos {
+		if strings.HasPrefix(info.InboxKey, inboxNeeds) {
+			count++
+		}
+	}
+	assert.Equal(t, 1, count)
+	assert.Equal(t, 1, activityOf(infos).NeedsYou)
 }

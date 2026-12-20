@@ -153,7 +153,7 @@ struct InboxListView: View {
     private func open(_ item: InboxItem) {
         context.model.inbox.markRead(item)
         let key = WorkspaceKey(computer: item.computerID, workspace: item.workspace)
-        context.navigation.pushFromInbox(item.session.map(Destination.session) ?? InboxPlugin.entry(item), in: key)
+        context.navigation.pushFromInbox(item.destination ?? InboxPlugin.entry(item), in: key)
     }
 }
 

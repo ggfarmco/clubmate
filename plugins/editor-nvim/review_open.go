@@ -55,16 +55,18 @@ type openReviewReq struct {
 	Opener      string
 	OpenerTitle string
 	Quiet       bool
+	Card        *reviewCard
 }
 
 type reviewState struct {
-	Opener         string    `json:"opener,omitempty"`
-	OpenerTitle    string    `json:"openerTitle,omitempty"`
-	Recipient      string    `json:"recipient,omitempty"`
-	RecipientTitle string    `json:"recipientTitle,omitempty"`
-	Sent           int       `json:"sent,omitempty"`
-	Worktree       string    `json:"worktree,omitempty"`
-	At             time.Time `json:"at,omitzero"`
+	Opener         string      `json:"opener,omitempty"`
+	OpenerTitle    string      `json:"openerTitle,omitempty"`
+	Recipient      string      `json:"recipient,omitempty"`
+	RecipientTitle string      `json:"recipientTitle,omitempty"`
+	Sent           int         `json:"sent,omitempty"`
+	Card           *reviewCard `json:"card,omitempty"`
+	Worktree       string      `json:"worktree,omitempty"`
+	At             time.Time   `json:"at,omitzero"`
 }
 
 type reviewStateStore interface {
@@ -337,6 +339,9 @@ func (r *review) setOpener(req openReviewReq) {
 	if req.Opener != "" {
 		r.Opener, r.OpenerTitle = req.Opener, req.OpenerTitle
 	}
+	if req.Card != nil || req.Opener != "" {
+		r.Card = req.Card
+	}
 }
 
 func (a *app) restoreReview(ctx context.Context, h reviewHost, r *review) {
@@ -348,11 +353,11 @@ func (a *app) restoreReview(ctx context.Context, h reviewHost, r *review) {
 	if !ok || !st.At.IsZero() && time.Since(st.At) > reviewStateTTL {
 		return
 	}
-	r.Opener, r.OpenerTitle, r.Recipient, r.RecipientTitle, r.Sent = st.Opener, st.OpenerTitle, st.Recipient, st.RecipientTitle, st.Sent
+	r.Opener, r.OpenerTitle, r.Recipient, r.RecipientTitle, r.Sent, r.Card = st.Opener, st.OpenerTitle, st.Recipient, st.RecipientTitle, st.Sent, st.Card
 }
 
 func (a *app) persistReview(ctx context.Context, h reviewHost, r *review) {
-	st := reviewState{Opener: r.Opener, OpenerTitle: r.OpenerTitle, Recipient: r.Recipient, RecipientTitle: r.RecipientTitle, Sent: r.Sent, Worktree: r.Key.Worktree, At: time.Now()}
+	st := reviewState{Opener: r.Opener, OpenerTitle: r.OpenerTitle, Recipient: r.Recipient, RecipientTitle: r.RecipientTitle, Sent: r.Sent, Card: r.Card, Worktree: r.Key.Worktree, At: time.Now()}
 	if err := h.StorageSet(ctx, reviewStorePrefix+r.ID, st); err != nil {
 		logError("persist review", err)
 	}

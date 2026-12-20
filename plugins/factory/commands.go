@@ -1,0 +1,143 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"strings"
+
+	"clubmate/pkg/pluginsdk"
+)
+
+const (
+	defaultTimelinePage = 50
+	maxTimelinePage     = 200
+)
+
+type boardsRow struct {
+	ID       string `json:"id"`
+	Title    string `json:"title"`
+	Live     bool   `json:"live"`
+	NeedsYou int    `json:"needsYou"`
+}
+
+type boardNewArgs struct {
+	Template string `json:"template"`
+	Title    string `json:"title"`
+	Repo     string `json:"repo"`
+	Base     string `json:"base"`
+}
+
+type boardArgs struct {
+	Board string `json:"board"`
+}
+
+type cardArgs struct {
+	Card   string `json:"card"`
+	Before int    `json:"before"`
+	Limit  int    `json:"limit"`
+}
+
+type cardReply struct {
+	Card     Card      `json:"card"`
+	Timeline []Entry   `json:"timeline"`
+	Total    int       `json:"total"`
+	Requests []Request `json:"requests"`
+}
+
+func boardsCommand(a *app, _ context.Context, cmd pluginsdk.CommandRun) (any, error) {
+	boards := a.store.boards(cmd.WorkspaceID)
+	cards := a.store.cards(cmd.WorkspaceID, "")
+	rows := make([]boardsRow, 0, len(boards))
+	for _, b := range boards {
+		row := boardsRow{ID: b.ID, Title: b.Title, Live: b.Live}
+		for _, c := range cards {
+			if c.Board == b.ID && needsYou(c.State) {
+				row.NeedsYou++
+			}
+		}
+		rows = append(rows, row)
+	}
+	return rows, nil
+}
+
+func boardNewCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args boardNewArgs) (any, error) {
+	ws := cmd.WorkspaceID
+	var writer writerRecord
+	byWriter := false
+	if !isUser(cmd) {
+		var key string
+		key, writer, byWriter = a.writerOf(ctx, cmd)
+		if !byWriter || key != writerNew {
+			return nil, errUserOnlyBoardNew
+		}
+	}
+	b, ok := newBoardFromTemplate(args.Template)
+	if !ok {
+		return nil, fmt.Errorf("invalid_params: template must be %s or %s", templateDevelopment, templateBlank)
+	}
+	b.Title = strings.TrimSpace(args.Title)
+	if b.Title == "" {
+		b.Title = strings.ToUpper(b.Template[:1]) + b.Template[1:]
+	}
+	if len([]rune(b.Title)) > maxTitle {
+		return nil, errTitleLong
+	}
+	b.Repo = strings.TrimSpace(args.Repo)
+	b.Base = strings.TrimSpace(args.Base)
+	b, err := a.store.addBoard(ctx, ws, b)
+	if err != nil {
+		return nil, err
+	}
+	if byWriter {
+		a.bindWriter(ctx, ws, writer, b.ID)
+	}
+	return b, nil
+}
+
+func boardCommand(a *app, _ context.Context, cmd pluginsdk.CommandRun, args boardArgs) (any, error) {
+	b, ok := a.store.board(cmd.WorkspaceID, args.Board)
+	if !ok {
+		return nil, errBoardNotFound
+	}
+	return b, nil
+}
+
+func cardCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args cardArgs) (any, error) {
+	ws := cmd.WorkspaceID
+	c, ok := a.store.card(ws, args.Card)
+	if !ok {
+		return nil, errCardNotFound
+	}
+	if err := a.tl.load(ctx, ws, c.ID); err != nil {
+		return nil, err
+	}
+	limit := args.Limit
+	if limit <= 0 {
+		limit = defaultTimelinePage
+	}
+	entries := a.tl.list(ws, c.ID, args.Before, min(limit, maxTimelinePage))
+	if entries == nil {
+		entries = []Entry{}
+	}
+	requests := a.store.requestsOf(ws, c.ID)
+	if requests == nil {
+		requests = []Request{}
+	}
+	return cardReply{Card: a.withColumn(ws, c), Timeline: entries, Total: a.tl.count(ws, c.ID), Requests: requests}, nil
+}
+
+func cardsCommand(a *app, _ context.Context, cmd pluginsdk.CommandRun, args boardArgs) (any, error) {
+	if args.Board != "" {
+		if _, ok := a.store.board(cmd.WorkspaceID, args.Board); !ok {
+			return nil, errBoardNotFound
+		}
+	}
+	cards := a.store.cards(cmd.WorkspaceID, args.Board)
+	if cards == nil {
+		cards = []Card{}
+	}
+	for i := range cards {
+		cards[i] = a.withColumn(cmd.WorkspaceID, cards[i])
+	}
+	return cards, nil
+}

@@ -1023,6 +1023,8 @@ extension SDUINode {
         props["items"]?.arrayValue?.compactMap(SDUIItem.init) ?? []
     }
 
+    public var pickLocal: Bool { bool("pickLocal") == true }
+
     public func listFilter() -> SDUIListFilter? {
         SDUIListFilter(props["filter"])
     }

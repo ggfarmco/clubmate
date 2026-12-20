@@ -47,6 +47,10 @@ func uiEvent(t *testing.T, a *app, h *fakeHost, node, action string, value any) 
 	require.NoError(t, a.reviewUIEvent(t.Context(), h, pluginsdk.UIEvent{WorkspaceID: "ws", Slot: reviewSlot, NodeID: node, Action: action, Value: raw}))
 }
 
+func uiEventOf(node, action string) pluginsdk.UIEvent {
+	return pluginsdk.UIEvent{WorkspaceID: "ws", Slot: reviewSlot, NodeID: node, Action: action, Value: json.RawMessage(`{}`)}
+}
+
 func sheetNode(t *testing.T, h *fakeHost) sdui.Node {
 	t.Helper()
 	n := h.view("ws")

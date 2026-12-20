@@ -21,8 +21,17 @@ public enum ColumnFit: Equatable, Sendable {
     case alone
 }
 
+public enum ColumnEdge: Equatable, Sendable {
+    case leading
+    case trailing
+}
+
 public enum ScreenRules {
     public static let nvimMinWidth: Double = 600
+
+    public static func edge(of slot: String) -> ColumnEdge {
+        slot == ChatColumn.slot(for: FactorySection.id) ? .leading : .trailing
+    }
 
     public static func pick(_ screens: Screens, plugin: String, hasTree: Bool = true, treeHidden: Bool = false) -> Screens {
         var next = fronting(screens, plugin, hasTree: hasTree)
@@ -88,21 +97,28 @@ public enum ScreenRules {
         return (front, behind, screens.place == .column ? beside ?? screens.activity : screens.activity)
     }
 
-    public static func step(_ place: Place, by delta: Int, sidebar: Bool, column: Bool, side: SidebarSide = .left) -> Place? {
-        let panes: [Place] = column ? [.main, .column] : [.main]
+    public static func step(_ place: Place, by delta: Int, sidebar: Bool, column: Bool, side: SidebarSide = .left, leading: Bool = false) -> Place? {
+        let panes: [Place] = column ? (leading ? [.column, .main] : [.main, .column]) : [.main]
         let order = sidebar ? (side == .left ? [.sidebar] + panes : panes + [.sidebar]) : panes
         guard let index = order.firstIndex(of: place), order.indices.contains(index + delta) else { return nil }
         return order[index + delta]
     }
 
     public static func chatFits(_ plugin: String, width: Double, gap: Double) -> Bool {
-        plugin != CodeSection.id || width - gap - ChatColumn.defaultWidth >= nvimMinWidth
+        switch plugin {
+        case CodeSection.id: width - gap - ChatColumn.defaultWidth >= nvimMinWidth
+        case FactorySection.id: width - gap - FactorySection.mainWidth >= ChatColumn.minWidth
+        default: true
+        }
     }
 
     public static func column(_ slot: String, width: Double, gap: Double, aside: Double? = nil, chat: Double? = nil) -> ColumnFit {
         if slot == AgentsSection.asideSlot {
             let room = width - gap - ChatColumn.minWidth
             return room < ChatColumn.minWidth ? .alone : .beside(min(max(aside ?? ChatColumn.defaultWidth, ChatColumn.minWidth), room))
+        }
+        if slot == ChatColumn.slot(for: FactorySection.id) {
+            return chatFits(FactorySection.id, width: width, gap: gap) ? .beside(width - gap - FactorySection.mainWidth) : .sheet(min(ChatColumn.defaultWidth, width))
         }
         guard slot == ChatColumn.slot(for: CodeSection.id) else { return .beside(ChatColumn.width(saved: chat, limit: (width - gap) / 2)) }
         return chatFits(CodeSection.id, width: width, gap: gap) ? .beside(ChatColumn.defaultWidth) : .sheet(min(ChatColumn.defaultWidth, width))

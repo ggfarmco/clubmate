@@ -194,10 +194,11 @@ struct ButtonNodeView: View {
 
 extension KeyCombo {
     @MainActor
-    func fires(on event: NSEvent, overUndo: Bool = false) -> Bool {
+    func fires(on event: NSEvent, overUndo: Bool = false, overMenu: Bool = false) -> Bool {
         let flags = event.modifierFlags
         guard matches(keyCode: event.keyCode, command: flags.contains(.command), control: flags.contains(.control), option: flags.contains(.option), shift: flags.contains(.shift)) else { return false }
         if bare || movesCaret, event.window?.firstResponder is NSTextView { return false }
+        if overMenu { return true }
         guard let item = NSApp.mainMenu.flatMap({ MenuKeys.item(in: $0, matching: event) }) else { return true }
         return overUndo && item.action == Selector(("undo:"))
     }

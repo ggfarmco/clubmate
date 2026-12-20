@@ -291,6 +291,9 @@ func (m Manifest) validateLegacy() error {
 		if (l.Param == "") != (l.From == "") || (l.Param != "" && !slices.Contains(sc.Params, l.Param)) {
 			return invalid(m.Dir, "screen %q legacy takes a declared param together with from, or neither", sc.ID)
 		}
+		if l.AnyRow && l.From == "" {
+			return invalid(m.Dir, "screen %q legacy anyRow needs param and from", sc.ID)
+		}
 	}
 	detailed := map[string]bool{}
 	for _, sc := range m.Contributes.Screens {

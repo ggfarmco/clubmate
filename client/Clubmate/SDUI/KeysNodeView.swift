@@ -24,6 +24,8 @@ struct KeysNodeView: View {
         SDUIChildren(node: node)
             .environment(\.keysFocused, focused)
             .environment(\.keysRefocus, KeysRefocus { focused = true })
+            .environment(\.keysHints, node.string("hints"))
+            .environment(\.keysHandle, { handle($0) })
             .focusable()
             .focusEffectDisabled()
             .focused($focused)
@@ -39,7 +41,7 @@ struct KeysNodeView: View {
     }
 
     private func handle(_ event: NSEvent) -> Bool {
-        guard let key = combos.first(where: { $0.combo.fires(on: event) }) else { return false }
+        guard let key = combos.first(where: { $0.combo.fires(on: event, overMenu: true) }) else { return false }
         if !event.isARepeat || Self.repeating.contains(key.name) {
             dispatch(node, .submit(.string(key.name)))
         }
@@ -54,4 +56,6 @@ struct KeysRefocus {
 extension EnvironmentValues {
     @Entry var keysFocused = false
     @Entry var keysRefocus: KeysRefocus?
+    @Entry var keysHints: String?
+    @Entry var keysHandle: (@MainActor (NSEvent) -> Bool)?
 }

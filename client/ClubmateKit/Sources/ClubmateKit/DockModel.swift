@@ -12,7 +12,7 @@ public enum DockModel {
     public static let nameCells = 10
     public static let cellWidth: Double = 6.6
 
-    public static let defaultOrder = [AgentsSection.id, "editor-nvim", TerminalsSection.id, "backlog"]
+    public static let defaultOrder = [AgentsSection.id, FactorySection.id, "editor-nvim", TerminalsSection.id, "backlog"]
 
     public static func plugins(_ sections: [SectionInfo]) -> [SectionInfo] {
         let shown = sections.filter(\.sidebar)

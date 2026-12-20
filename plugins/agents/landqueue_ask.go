@@ -39,7 +39,7 @@ type queueAsk struct {
 }
 
 func asksBeforeLand(rec record) bool {
-	return rec.ParentSession == "" && rec.GateFor == nil && rec.Run == nil && rec.Finish != finishMerge
+	return rec.ParentSession == "" && rec.GateFor == nil && rec.Run == nil && (rec.Card == nil || !rec.CardLand) && rec.Finish != finishMerge
 }
 
 func (q *landQueue) own(args landGateArgs) int {

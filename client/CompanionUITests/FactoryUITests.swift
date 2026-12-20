@@ -1,0 +1,76 @@
+import XCTest
+
+@MainActor
+final class FactoryUITests: XCTestCase {
+    private static let fixtures = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        .appending(path: "CompanionKit/Tests/CompanionKitTests/Fixtures").path()
+    private static let pairLink = "clubmate://pair?v=1&c=ABCDEF&h=100.101.1.2&p=47622&id=mac-mock&n=Mac%20Studio&e=4000000000"
+    private static let entry = "fc_00000000000000c1"
+
+    override func setUp() {
+        continueAfterFailure = false
+    }
+
+    func testCardEntryInNeedsYou() {
+        let app = launch("agents", ["-factory", "YES"])
+        let entry = app.descendants(matching: .any)["inbox." + Self.entry]
+        XCTAssertTrue(entry.waitForExistence(timeout: 30))
+        XCTAssertTrue(entry.label.contains("#12 Add a login"))
+        XCTAssertTrue(entry.label.contains("Product · Waits for your approval"))
+        XCTAssertFalse(entry.label.contains("Answer on the Mac"))
+        let asking = app.descendants(matching: .any)["inbox.agt_00000000000000c2"]
+        XCTAssertTrue(asking.exists)
+        XCTAssertTrue(asking.label.contains("↑ asks"))
+        XCTAssertTrue(asking.frame.minY > entry.frame.maxY - 1)
+        let chip = app.descendants(matching: .any)["row.agt_00000000000000c3"]
+        for _ in 0..<12 where !chip.exists {
+            app.swipeUp()
+        }
+        XCTAssertTrue(chip.exists)
+        XCTAssertTrue(chip.label.contains("#12 · Develop step"))
+        for _ in 0..<12 where !entry.isHittable {
+            app.swipeDown()
+        }
+        entry.tap()
+        XCTAssertTrue(app.staticTexts["Card page"].waitForExistence(timeout: 15))
+    }
+
+    func testFactoryPageLinkStays() {
+        let app = launch("push:section/factory", ["-factory", "YES", "-factoryDrift", "YES"])
+        let board = app.staticTexts["Product board"]
+        XCTAssertTrue(board.waitForExistence(timeout: 30))
+        board.tap()
+        let column = app.buttons["sdui.board.column.needsYou"]
+        XCTAssertTrue(column.waitForExistence(timeout: 15))
+        column.tap()
+        let card = app.buttons["sdui.board.card." + Self.entry]
+        XCTAssertTrue(card.waitForExistence(timeout: 10))
+        card.tap()
+        let page = app.staticTexts["Card page"]
+        XCTAssertTrue(page.waitForExistence(timeout: 15))
+        let stray = app.staticTexts["Needs you page"]
+        let end = Date.now.addingTimeInterval(4)
+        while Date.now < end {
+            XCTAssertFalse(stray.exists, "the pushed card shows another page")
+            usleep(50_000)
+        }
+        XCTAssertTrue(page.exists)
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertFalse(page.exists)
+        XCTAssertFalse(stray.exists)
+        XCTAssertTrue(card.waitForExistence(timeout: 3) || column.waitForExistence(timeout: 12))
+        let settle = Date.now.addingTimeInterval(3)
+        while Date.now < settle {
+            XCTAssertFalse(page.exists)
+            XCTAssertFalse(stray.exists)
+            usleep(50_000)
+        }
+    }
+
+    private func launch(_ target: String, _ extra: [String]) -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments = ["-fixtures", Self.fixtures, "-autoConfirmPairing", "YES", "-pair", Self.pairLink, "-open", target] + extra
+        app.launch()
+        return app
+    }
+}

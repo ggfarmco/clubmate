@@ -119,7 +119,7 @@
         "title": "Open Diffview",
         "hidden": true,
         "agent": false,
-        "description": "Open a review of the working tree of the git worktree containing cwd (uncommitted and untracked files included) against rev, or against base's merge-base with HEAD, in that worktree's Neovim, and show it on the Neovim screen. The folder's worktree is never switched. With turn the left side reads Before turn <turn>; session becomes the review's opener. Reuses an open review of the same worktree and rev or base. When the diffview host API is missing, Neovim's error shows as the open failed badge and the command fails.",
+        "description": "Open a review of the working tree of the git worktree containing cwd (uncommitted and untracked files included) against rev, or against base's merge-base with HEAD, in that worktree's Neovim, and show it on the Neovim screen. The folder's worktree is never switched. With turn the left side reads Before turn <turn>; session becomes the review's opener. Reuses an open review of the same worktree and rev or base. The factory plugin also passes card, a JSON object {id, board, backSteps: [{id, title}]} (not declared in args, as a manifest arg cannot be an object; id and board are required): the review is then a card review, and its Send offers Send back to each back step and Post to the thread, calling factory.review-send, and never lists sessions. The card is kept with the review across restarts. When the diffview host API is missing, Neovim's error shows as the open failed badge and the command fails.",
         "args": {
           "properties": {
             "cwd": {"type": "string", "description": "Absolute path of the worktree root."},

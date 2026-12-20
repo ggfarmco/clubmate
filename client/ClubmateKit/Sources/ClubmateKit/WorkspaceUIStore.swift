@@ -243,7 +243,7 @@ public final class WorkspaceUIStore {
         }
     }
 
-    private func adopt(_ sections: [SectionInfo]) {
+    func adopt(_ sections: [SectionInfo]) {
         launchCache?.plugins(Set(sections.map(\.plugin)))
         let scoped = sections.filter { $0.scope == scope }
         let rail = SectionHosting.rail(scoped)
@@ -555,7 +555,8 @@ public final class WorkspaceUIStore {
     public var chatSlot: String? {
         guard front != AgentsSection.id, front != CodeSection.id || screens.nvimRoot != nil else { return nil }
         let slot = ChatColumn.slot(for: front)
-        return hasSlot(slot) ? slot : nil
+        guard hasSlot(slot), !ChatColumn.hides(front, tree: self.slot(slot)?.tree) else { return nil }
+        return slot
     }
 
     public var chatShown: Bool {
@@ -818,7 +819,7 @@ public final class WorkspaceUIStore {
         (error as? ClubmateError)?.message ?? "\(error)"
     }
 
-    private func replace(with views: [SlotView]) {
+    func replace(with views: [SlotView]) {
         let mine = Dictionary(views.filter { $0.workspaceId == workspaceID }.map { ($0.slot, $0) }) { _, last in last }
         for name in cells.keys where mine[name] == nil { drop(name) }
         for (name, view) in mine { store(view, in: name) }
@@ -937,8 +938,13 @@ public final class WorkspaceUIStore {
         case AgentsSection.id:
             let selected = AgentsSection.selected(sidebar: slot(AgentsSection.sidebarSlot)?.tree)
             return selected.flatMap { AgentsSection.isSession($0) ? ActivityID.session($0) : nil } ?? ActivityID.main(front)
-        default: return ActivityID.main(front)
+        default: return home(of: front).map { front + ":" + $0 } ?? ActivityID.main(front)
         }
+    }
+
+    private func home(of section: String) -> String? {
+        guard let info = allSections.first(where: { $0.id == section }), info.views, let home = info.home, !home.isEmpty else { return nil }
+        return home
     }
 
     public var place: Place {
@@ -1089,6 +1095,15 @@ public final class WorkspaceUIStore {
         Task { [weak self] in _ = await self?.send(event) }
     }
 
+    public func showCard(_ card: String) {
+        change(ScreenRules.show(screens, activity: FactorySection.id + ":page/card:" + card))
+    }
+
+    public func showPage(_ open: NotifyOpen) {
+        markUser()
+        change(ScreenRules.show(screens, activity: open.activity))
+    }
+
     public func showNeedsRow(_ row: String) {
         guard let session = RowSplit.session(row) else {
             send(select: row)
@@ -1105,6 +1120,8 @@ public final class WorkspaceUIStore {
         case .success(let reply):
             if let session = reply["session"]?.stringValue, !session.isEmpty {
                 if invocation.id == AgentsSection.needsCommand { showNeed(session) } else { showSession(session) }
+            } else if let card = reply["card"]?.stringValue, !card.isEmpty {
+                showCard(card)
             } else if let page = reply["page"]?.stringValue, !page.isEmpty {
                 change(ScreenRules.show(screens, activity: AgentsSection.id + ":page/" + page))
             }
@@ -1187,7 +1204,7 @@ public final class WorkspaceUIStore {
 
     public func walk(_ delta: Int, side: SidebarSide = .left) {
         let sidebar = SectionSidebar.shows(screens.tree, in: sections)
-        guard let target = ScreenRules.step(place, by: delta, sidebar: sidebar, column: columnSlot != nil, side: side) else { return }
+        guard let target = ScreenRules.step(place, by: delta, sidebar: sidebar, column: columnSlot != nil, side: side, leading: columnSlot.map(ScreenRules.edge(of:)) == .leading) else { return }
         drawerOpen = false
         focus(target)
     }

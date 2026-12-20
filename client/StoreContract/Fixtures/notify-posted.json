@@ -95,5 +95,25 @@
       "request": "lg_1",
       "ts": "2026-10-30T09:41:00Z"
     }
+  },
+  {
+    "seq": 1,
+    "topic": "notify.posted",
+    "source": "plugin:factory",
+    "time": "2026-10-30T09:41:00Z",
+    "workspace": "prj_00000000000000f1",
+    "payload": {
+      "id": "ntf_1",
+      "workspace": "prj_00000000000000f1",
+      "title": "Claude",
+      "message": "Run the tests?",
+      "kind": "info",
+      "request": "lg_1",
+      "open": {
+        "section": "factory",
+        "page": "morning"
+      },
+      "ts": "2026-10-30T09:41:00Z"
+    }
   }
 ]

@@ -8,6 +8,7 @@ public enum FocusedPane: Equatable, Sendable {
     case graph(history: Bool, edges: Bool = false, output: Bool = false, opens: Bool = true)
     case lanes(title: Bool)
     case runstrip(title: Bool)
+    case board
     case composer(running: Bool, queues: Bool, steps: Bool = false)
     case transcript
     case openItems
@@ -28,6 +29,7 @@ public enum FocusedPane: Equatable, Sendable {
         case .graph(let history, let edges, let output, let opens): (opens ? "j/k · ↩ open" : "j/k") + (edges ? " · tab edge" : "") + (output ? " · o output" : "") + (history ? " · h history" : "")
         case .lanes(let title): title ? "←/→ · ↩ open · h fold" : "←/→ · ↩ open"
         case .runstrip(let title): title ? "←/→ run · h fold" : "←/→ run"
+        case .board: "j/k card · h/l column · ↩ open"
         case .composer(let running, let queues, _): queues ? "↩ queue · Esc stop" : running ? "↩ send · Esc stop" : "↩ send"
         case .transcript: FocusedPane.readingKeys
         case .openItems: "1–4 pick · L later · ⌘↩ send"

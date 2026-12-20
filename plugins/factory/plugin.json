@@ -1,0 +1,1522 @@
+{
+  "id": "factory",
+  "name": "Factory",
+  "version": "0.1.0",
+  "icon": "square.grid.3x2",
+  "protocol": 1,
+  "command": [
+    "factory"
+  ],
+  "contributes": {
+    "sections": [
+      {
+        "id": "factory",
+        "title": "Factory",
+        "icon": "square.grid.3x2",
+        "order": 28,
+        "views": true,
+        "home": "page/needs"
+      }
+    ],
+    "screens": [
+      {
+        "id": "factory.home",
+        "presentation": "root",
+        "legacy": {
+          "slot": "factory.sidebar"
+        }
+      },
+      {
+        "id": "factory.page",
+        "params": [
+          "id"
+        ],
+        "parent": "factory.home",
+        "detailOf": "factory.home",
+        "legacy": {
+          "slot": "factory.main",
+          "param": "id",
+          "from": "factory.sidebar",
+          "anyRow": true
+        }
+      }
+    ],
+    "shortcuts": [
+      {
+        "keys": "cmd+n",
+        "action": "New card or idea",
+        "when": "a Factory page has the keys"
+      },
+      {
+        "keys": "[",
+        "action": "Previous board",
+        "when": "a board page has the keys"
+      },
+      {
+        "keys": "]",
+        "action": "Next board",
+        "when": "a board page has the keys"
+      },
+      {
+        "keys": "i",
+        "action": "Needs you across boards",
+        "when": "a board page has the keys"
+      },
+      {
+        "keys": "shift+h",
+        "action": "How this board works",
+        "when": "a board page has the keys"
+      },
+      {
+        "keys": "shift+t",
+        "action": "The board's team",
+        "when": "a board page has the keys"
+      },
+      {
+        "keys": "shift+j",
+        "action": "The board's Journal",
+        "when": "a board page has the keys"
+      },
+      {
+        "keys": "n",
+        "action": "New agent on the team page, a note on a profile",
+        "when": "a team or profile page has the keys"
+      },
+      {
+        "keys": "c",
+        "action": "Ask the Board writer to change the board",
+        "when": "a How this board works page has the keys"
+      },
+      {
+        "keys": "shift+e",
+        "action": "Export the board as a file",
+        "when": "a How this board works page has the keys"
+      },
+      {
+        "keys": "u",
+        "action": "Undo the new retro note under the cursor",
+        "when": "a profile page has the keys"
+      },
+      {
+        "keys": "f",
+        "action": "Show only the moves in the timeline, or all of it again",
+        "when": "a card page has the keys"
+      },
+      {
+        "keys": "t",
+        "action": "Write to the card's thread; on How this board works, run a trial card",
+        "when": "a card page or a How this board works page has the keys"
+      },
+      {
+        "keys": "shift+2",
+        "action": "Mention a role or an agent in the card's thread",
+        "when": "a card page has the keys"
+      },
+      {
+        "keys": "d",
+        "action": "Move the card to done",
+        "when": "a card page has the keys"
+      },
+      {
+        "keys": "e",
+        "action": "Edit the card; on a profile page, edit the agent",
+        "when": "a card or profile page has the keys"
+      },
+      {
+        "keys": "s",
+        "action": "Move the card to a step, also past a gate",
+        "when": "a card page has the keys"
+      },
+      {
+        "keys": "p",
+        "action": "Set the card's priority",
+        "when": "a card page has the keys"
+      },
+      {
+        "keys": "w",
+        "action": "Mark the card won't do; on the morning list, the picked broken card",
+        "when": "a card page or the morning list has the keys"
+      },
+      {
+        "keys": "o",
+        "action": "Open the card's session in Agents",
+        "when": "a card page has the keys"
+      },
+      {
+        "keys": "y",
+        "action": "Make the gate that the Analyst skipped apply to the card",
+        "when": "a card page has the keys"
+      },
+      {
+        "keys": "r",
+        "action": "Open the card's review in Neovim; on a profile page, run a retro now",
+        "when": "a card, gate or profile page has the keys"
+      },
+      {
+        "keys": "a",
+        "action": "Approve the card at the gate",
+        "when": "a gate page has the keys"
+      },
+      {
+        "keys": "q",
+        "action": "Ask or revise the card at the gate",
+        "when": "a gate page has the keys"
+      },
+      {
+        "keys": "b",
+        "action": "Send the card at the gate back to a step",
+        "when": "a gate page has the keys"
+      },
+      {
+        "keys": "cmd+return",
+        "action": "Revise, send back, move or save in the open form of a Factory page",
+        "when": "a form is open on a Factory page"
+      },
+      {
+        "keys": "opt+return",
+        "action": "Ask in the thread",
+        "when": "the Ask or revise form of a gate page is open"
+      },
+      {
+        "keys": "g",
+        "action": "Give the picked gate back to me",
+        "when": "the morning list has the keys"
+      },
+      {
+        "keys": "m",
+        "action": "Mark the picked settled or landed card read",
+        "when": "the morning list has the keys"
+      },
+      {
+        "keys": "opt+1",
+        "action": "More rounds for the picked broken card",
+        "when": "the morning list has the keys"
+      },
+      {
+        "keys": "opt+2",
+        "action": "Take the picked broken card by hand",
+        "when": "the morning list has the keys"
+      },
+      {
+        "keys": "opt+3",
+        "action": "Send the picked broken card to the Analyst",
+        "when": "the morning list has the keys"
+      },
+      {
+        "keys": "shift+a",
+        "action": "I'm away, or back",
+        "when": "a board page, Needs you or the morning list has the keys"
+      }
+    ],
+    "commands": [
+      {
+        "id": "factory.boards",
+        "title": "List boards",
+        "hidden": true,
+        "agent": true,
+        "readOnly": true,
+        "description": "List this workspace's Factory boards: [{id, title, live, needsYou}]. needsYou counts the cards that wait for the user. Call it before factory_card_add to find the board id.",
+        "details": "Lists the boards of this workspace as [{id, title, live, needsYou}], sorted by title. live is false for a draft board. needsYou counts the board's cards in the states asksYou, waitsForApproval and capReached. Read-only."
+      },
+      {
+        "id": "factory.board-new",
+        "title": "New board",
+        "hidden": true,
+        "agent": true,
+        "description": "Make a board from a template. Only the user, and the Board writer run that the user started for a new board.",
+        "details": "Makes a draft board (live false, version 0) from a template: development (7 columns, the steps analyst, architect, dev, qa, security, merge and done, back moves with caps, an architect gate with a 60 minute fallback to model:fable) or blank (the columns only). The Board writer run that the user started without a board may call it too (the Factory knows that run by the session's run, through the executor); that run is then the Board writer of the new board. Any other agent session, a cron job or a trigger gets \"only the user can create a board\". Returns the board.",
+        "args": {
+          "properties": {
+            "template": {
+              "type": "string",
+              "description": "development or blank.",
+              "enum": [
+                "development",
+                "blank"
+              ]
+            },
+            "title": {
+              "type": "string",
+              "description": "Board title; default the template's name."
+            },
+            "repo": {
+              "type": "string",
+              "description": "Repo the code steps work in."
+            },
+            "base": {
+              "type": "string",
+              "description": "Branch the code steps start from and land into."
+            }
+          },
+          "required": [
+            "template"
+          ]
+        }
+      },
+      {
+        "id": "factory.board",
+        "title": "Show a board",
+        "hidden": true,
+        "agent": true,
+        "readOnly": true,
+        "description": "Show one board: columns, steps, moves, gates, roles and the automation setting.",
+        "details": "Returns the whole board: {id, title, template, repo, base, columns, steps (each with role, column, kind, code, gate {decider, when, fallback {after, to}, final}), moves ({from, to, back, cap}), roles, live, version, pending, source, automation {on, perDay}, outsideWakeCap}. An unknown id fails with \"board not found\".",
+        "args": {
+          "properties": {
+            "board": {
+              "type": "string",
+              "description": "Board id, as in fb_… (factory_boards lists them)."
+            }
+          },
+          "required": [
+            "board"
+          ]
+        }
+      },
+      {
+        "id": "factory.card-add",
+        "title": "Add a card",
+        "hidden": true,
+        "agent": true,
+        "description": "Add a card (an idea or task) to a board. It starts at the board's first step, state queued. From an agent session this is automation: the board must be live, must accept it and has a daily cap. Returns the card.",
+        "details": "Adds a card at the board's first step with state queued. The card keeps who brought it: broughtBy is user:local for the user, session:<agent session> for an agent session, cron:<job> or trigger:<id> for those plugins. A call that is not the user's (an agent session, the cron plugin, the triggers plugin) is automation. A draft board refuses it with \"this board is a draft: it takes only your own cards until you switch it on\" (the user's own cards still go in, for a trial). A live board refuses it with \"this board does not accept cards from automation\" when the user turned automation off, and with \"this board took its N automation cards today\" after N cards since local midnight (the default is 20; the user changes both with the board's automation settings). The user's own cards are never counted or refused. title is required (200 characters at most), text is 20000 characters at most. A board with no steps refuses a card. For a card from an agent session, from is that session's title (empty when the lookup fails). cronJob, trigger and from are set only by the cron and triggers plugins. Returns the card {id, number, board, title, text, step, state, requester, broughtBy, from, …}.",
+        "args": {
+          "properties": {
+            "board": {
+              "type": "string",
+              "description": "Board id, as in fb_… (factory_boards lists them)."
+            },
+            "title": {
+              "type": "string",
+              "description": "Card title, one line."
+            },
+            "text": {
+              "type": "string",
+              "description": "What the card asks for."
+            },
+            "cronJob": {
+              "type": "string",
+              "description": "Only the cron plugin: the job that adds the card.",
+              "agentHidden": true
+            },
+            "trigger": {
+              "type": "string",
+              "description": "Only the triggers plugin: the trigger that adds the card.",
+              "agentHidden": true
+            },
+            "from": {
+              "type": "string",
+              "description": "Only the cron and triggers plugins: the title of the source, shown as from ‹source›.",
+              "agentHidden": true
+            }
+          },
+          "required": [
+            "board",
+            "title"
+          ]
+        }
+      },
+      {
+        "id": "factory.automation",
+        "title": "Board automation",
+        "hidden": true,
+        "description": "Let a board accept cards from automation or not, and set its daily cap. Only the user.",
+        "details": "Sets whether the board takes cards from automation (on) and how many it takes a day (perDay, 1 to 1000; local midnight starts a new day). Only the user: anyone else gets \"only the user can change a board's automation settings\". With neither arg it only reports. Returns {on, perDay, today}, where today is the count of automation cards taken today.",
+        "args": {
+          "properties": {
+            "board": {
+              "type": "string",
+              "description": "Board id, as in fb_… (factory_boards lists them)."
+            },
+            "on": {
+              "type": "boolean",
+              "description": "Accept cards from automation."
+            },
+            "perDay": {
+              "type": "integer",
+              "description": "Automation cards a day."
+            }
+          },
+          "required": [
+            "board"
+          ]
+        }
+      },
+      {
+        "id": "factory.card",
+        "title": "Show a card",
+        "hidden": true,
+        "agent": true,
+        "readOnly": true,
+        "description": "Show one card with its timeline (posts, moves, verdicts, marks), oldest first, and its gate requests.",
+        "details": "Returns {card, timeline, total, requests}. timeline holds the last limit entries (default 50, at most 200) before entry number before (default the end), oldest first; total is the count of all entries. An entry is {id, at, by, kind (move|post|verdict|mark|retro), from, to, step, why, text, run, back}. An unknown id fails with \"card not found\". The card has column, the board column it shows in (state first: asksYou, waitsForApproval and capReached show in the Needs you column, blocked in Blocked, wontDo in Archive; else the column of its step). requests are the card's gate and question requests, oldest first: {id, card, step, kind (gate|question), from, to, decider, fallback {after, to}, created, deadline, paused, pausedLeft (nanoseconds), waitsForLimit, limitBack, verdict {kind, to, notes, by, at, byFallback}, givenBack, read, run}; a request with no verdict is open.",
+        "args": {
+          "properties": {
+            "card": {
+              "type": "string",
+              "description": "Card id, as in fc_…."
+            },
+            "before": {
+              "type": "integer",
+              "description": "Entries before this position; default the end."
+            },
+            "limit": {
+              "type": "integer",
+              "description": "How many entries; default 50, at most 200."
+            }
+          },
+          "required": [
+            "card"
+          ]
+        }
+      },
+      {
+        "id": "factory.cards",
+        "title": "List cards",
+        "hidden": true,
+        "agent": true,
+        "readOnly": true,
+        "description": "List the cards of this workspace, or of one board, by number.",
+        "details": "Returns the cards (the fields of factory_card's card) sorted by number, each with its column. With board only that board's cards; an unknown board fails with \"board not found\".",
+        "args": {
+          "properties": {
+            "board": {
+              "type": "string",
+              "description": "Only this board's cards."
+            }
+          }
+        }
+      },
+      {
+        "id": "factory.move",
+        "title": "Move a card",
+        "hidden": true,
+        "description": "Move a card to any step of its board, also past a gate. Only the user.",
+        "details": "Moves the card to the step, also to a step that the board's moves do not allow. For each gate (a step with a decider or the final gate) between the card's step and the target on the board's main route that the card did not pass, the timeline gets an entry of kind mark, text \"skipped by hand\", step the gate, and the card gets the mark skippedByHand {by, at, gate} (the first gate). A card passed a gate when it moved forward out of it or was moved past it by hand, after its last move back to a step before the gate. A move to a step in the Done column sets the state done and publishes factory.card.done; a move to another step sets queued and clears ask. A move by hand does not count against a round cap. Each move publishes factory.card.moved, with back true when the target comes before the card's step on the main route. An agent session or a plugin gets \"only the user can move a card past the board's route\". Returns {card, entries}.",
+        "args": {
+          "properties": {
+            "card": {
+              "type": "string",
+              "description": "Card id, as in fc_…."
+            },
+            "step": {
+              "type": "string",
+              "description": "Step id of the card's board."
+            },
+            "why": {
+              "type": "string",
+              "description": "Why, for the timeline."
+            }
+          },
+          "required": [
+            "card",
+            "step"
+          ]
+        }
+      },
+      {
+        "id": "factory.review-open",
+        "title": "Open review",
+        "hidden": true,
+        "description": "Open a review in Neovim of the card's worktree against the board's base. Only the user.",
+        "details": "Opens the review of the card's worktree in that worktree's Neovim, against the board's base branch (main when the board has none), by calling editor-nvim.diffview as the user's action. It passes card as a JSON object, {id, board, backSteps: [{id, title}]}, which is not declared in the args of editor-nvim.diffview because a manifest arg cannot be an object: backSteps are the steps the board lets the card move back to from its current step, code steps first, then the newest step first. The review's Send then offers \"Send back to ‹step› with N comments\" for each back step and \"Post to the thread, wake nobody\", and never lists sessions; it calls factory.review-send. Only the local executor has a worktree: a card with none on this Mac, or whose worktree is gone, gets \"No worktree on this Mac\" and the card page hides the button. An agent session or a plugin gets \"only the user reviews a card\". Returns {}.",
+        "args": {
+          "properties": {
+            "card": {
+              "type": "string",
+              "description": "Card id, as in fc_…."
+            }
+          },
+          "required": [
+            "card"
+          ]
+        }
+      },
+      {
+        "id": "factory.review-send",
+        "title": "Send a review",
+        "hidden": true,
+        "description": "Send the comments of a review in Neovim to a card: back to a step, or into the thread. Only the user, or editor-nvim as the user's action.",
+        "details": "mode sendBack posts the comments as one thread entry (kind post, by user:local, the card's current step; \"Review: N comments\" and one line \"- file:line: text\" for each comment) and records the back move to step in the same write: the timeline gets the post, then the move (back true, why \"N review comments\"), the card goes to step with state queued, the loop count of the move grows and its round cap applies (a card past the cap gets the mark \"round cap reached\" and stays, moved false). The step must be a back move that the board allows from the card's current step, else \"the board has no back move qa → security\". A card that waits at a gate of the user is decided as factory.gate-answer with verdict sendBack does it, and the comments are the verdict's notes (the thread entry is then the verdict entry); a card that waits at a gate of a decider gets \"this card waits at its gate: the decider answers first\". mode post posts the comments as one entry and nothing else: it moves no card, changes no state, delivers nothing to a run and wakes nobody. comments is an array of {file, line, text}; each needs a file and a text, and together they take at most 20000 characters. An agent session, or a plugin other than editor-nvim, gets \"only the user reviews a card\". Returns {entry, moved}: entry is the first thread entry written, moved is true when the card changed step.",
+        "args": {
+          "properties": {
+            "card": {
+              "type": "string",
+              "description": "Card id, as in fc_…."
+            },
+            "mode": {
+              "type": "string",
+              "enum": [
+                "sendBack",
+                "post"
+              ],
+              "description": "sendBack records a back move with the comments; post only posts them."
+            },
+            "step": {
+              "type": "string",
+              "description": "Step id to send the card back to; required for sendBack."
+            },
+            "comments": {
+              "type": "array",
+              "description": "The review comments, at least one.",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "description": "Path of the file, relative to the worktree."
+                  },
+                  "line": {
+                    "type": "integer",
+                    "description": "Line of the comment; 0 for none."
+                  },
+                  "text": {
+                    "type": "string",
+                    "description": "The comment."
+                  }
+                }
+              }
+            }
+          },
+          "required": [
+            "card",
+            "mode",
+            "comments"
+          ]
+        }
+      },
+      {
+        "id": "factory.card-set",
+        "title": "Change a card",
+        "hidden": true,
+        "description": "Change a card's title, text or priority, or mark it won't do. Only the user.",
+        "details": "Changes the given fields: title (1 to 200 characters), text (20000 characters at most), priority (0 to 3). wontDo true sets the state wontDo (the Archive column), adds a timeline mark \"won't do\" and publishes factory.card.done with wontDo true; a done card refuses it with \"the card is done\". wontDo false on a won't-do card sets it queued again. An agent session or a plugin gets \"only the user can change a card\". Returns the card.",
+        "args": {
+          "properties": {
+            "card": {
+              "type": "string",
+              "description": "Card id, as in fc_…."
+            },
+            "title": {
+              "type": "string",
+              "description": "New title."
+            },
+            "text": {
+              "type": "string",
+              "description": "New text."
+            },
+            "priority": {
+              "type": "integer",
+              "description": "0 to 3."
+            },
+            "wontDo": {
+              "type": "boolean",
+              "description": "Won't do."
+            }
+          },
+          "required": [
+            "card"
+          ]
+        }
+      },
+      {
+        "id": "factory.board-write",
+        "title": "Write a board",
+        "hidden": true,
+        "agent": true,
+        "description": "Write a board's setup as the Board writer: steps, moves, roles, columns, sources, automationOn, perDay, outsideWakeCap. Each list you give replaces that whole list. A draft board changes at once; a live board keeps the change as pending until the user switches it on. Check it with factory_trial. Returns the board.",
+        "details": "Replaces each given list of the board: steps [{id, title, role, column, kind, code, gateDecider, gateWhen, gateAfter, gateTo, gateFinal}] (a gate field makes the step a gate: decider, the conditions it applies when, a fallback after a duration such as 60m to an address, the final gate), moves [{from, to, back, cap}], roles [{id, title, filler}], columns [{id, title, kind}], sources [{item, kind words|assumption, words}]; and sets automationOn, perDay and outsideWakeCap. A title is the id when empty. On a draft board the change is made in place; a draft refuses to remove a step that a card is on. On a live board the change goes to pending (a second write changes the pending board); the board does not change until the user switches it on. Checks, as invalid_params: ids are 1 to 40 of A-Z, a-z, 0-9, - and _, each id once; at most 64 steps and 256 moves; each step names a column of the board and a role of the board (a step in a Done or Archive column may have no role); a step kind is feature, fix, refactor, docs, test, ui-check, review or spike; each move names two different steps of the board, once; cap is 0 or 1 to 50; a filler, a decider and gateTo are user:…, agent:… or model:…; gateAfter is a duration above 0; column kinds are needsYou, backlog, progress, blocked, merge, done, archive, and the board has a needsYou, a blocked and an archive column; a source of kind words has the user's words; perDay is 1 to 1000; outsideWakeCap is 0 to 20. A plugin gets \"only the user and agent sessions write a board\". Returns the board with pending.",
+        "args": {
+          "properties": {
+            "board": {
+              "type": "string",
+              "description": "Board id, as in fb_… (factory_boards lists them)."
+            },
+            "steps": {
+              "type": "array",
+              "description": "All steps in order.",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "description": "Step id."
+                  },
+                  "title": {
+                    "type": "string",
+                    "description": "Title."
+                  },
+                  "role": {
+                    "type": "string",
+                    "description": "Role id."
+                  },
+                  "column": {
+                    "type": "string",
+                    "description": "Column id."
+                  },
+                  "kind": {
+                    "type": "string",
+                    "description": "Session kind."
+                  },
+                  "code": {
+                    "type": "boolean",
+                    "description": "Works on code."
+                  },
+                  "gateDecider": {
+                    "type": "string",
+                    "description": "Gate decider address."
+                  },
+                  "gateWhen": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "Gate conditions; empty = always."
+                  },
+                  "gateAfter": {
+                    "type": "string",
+                    "description": "Fallback after, as 60m."
+                  },
+                  "gateTo": {
+                    "type": "string",
+                    "description": "Fallback address."
+                  },
+                  "gateFinal": {
+                    "type": "boolean",
+                    "description": "The final gate."
+                  }
+                },
+                "required": [
+                  "id"
+                ]
+              }
+            },
+            "moves": {
+              "type": "array",
+              "description": "All moves. A back move needs a cap.",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "from": {
+                    "type": "string",
+                    "description": "Step id."
+                  },
+                  "to": {
+                    "type": "string",
+                    "description": "Step id."
+                  },
+                  "back": {
+                    "type": "boolean",
+                    "description": "A back move."
+                  },
+                  "cap": {
+                    "type": "integer",
+                    "description": "Round cap, 1 to 50."
+                  }
+                },
+                "required": [
+                  "from",
+                  "to"
+                ]
+              }
+            },
+            "roles": {
+              "type": "array",
+              "description": "All roles.",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "description": "Role id."
+                  },
+                  "title": {
+                    "type": "string",
+                    "description": "Title."
+                  },
+                  "filler": {
+                    "type": "string",
+                    "description": "user:…, agent:… or model:…"
+                  }
+                },
+                "required": [
+                  "id"
+                ]
+              }
+            },
+            "columns": {
+              "type": "array",
+              "description": "All columns.",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "description": "Column id."
+                  },
+                  "title": {
+                    "type": "string",
+                    "description": "Title."
+                  },
+                  "kind": {
+                    "type": "string",
+                    "description": "needsYou, backlog, progress, blocked, merge, done or archive."
+                  }
+                },
+                "required": [
+                  "id",
+                  "kind"
+                ]
+              }
+            },
+            "sources": {
+              "type": "array",
+              "description": "Where each item comes from.",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "item": {
+                    "type": "string",
+                    "description": "What the source is for: a step id (qa), a move as from>to (qa>dev) or a gate as gate:<step> (gate:architect)."
+                  },
+                  "kind": {
+                    "type": "string",
+                    "description": "words or assumption."
+                  },
+                  "words": {
+                    "type": "string",
+                    "description": "The user's words."
+                  }
+                },
+                "required": [
+                  "item",
+                  "kind"
+                ]
+              }
+            },
+            "automationOn": {
+              "type": "boolean",
+              "description": "Accept cards from automation."
+            },
+            "perDay": {
+              "type": "integer",
+              "description": "Automation cards a day."
+            },
+            "outsideWakeCap": {
+              "type": "integer",
+              "description": "0 to 20."
+            }
+          },
+          "required": [
+            "board"
+          ]
+        }
+      },
+      {
+        "id": "factory.board-on",
+        "title": "Switch a board on",
+        "hidden": true,
+        "description": "Switch a draft board on, or apply the pending change of a live board. Only the user.",
+        "details": "A draft board becomes live with version 1. A live board with a pending change takes it (version + 1). Returns {board, impact: [{card, number, now, after, kind}]} for each card that is not done or won't do: kind keeps (its step and its moves stay), nextMoveChanges (its step stays, the moves from it change) or stepRemoved (its step is gone; after is empty). A card with stepRemoved gets state asksYou and ask \"The board changed: where does this card go?\". A card ends its step under the old rules and keeps boardVersion until its next move, which uses the new moves. Publishes factory.board.changed. A live board with no pending change fails with \"this board is live and has no pending change\". An agent session or a plugin gets \"only the user can switch a board on\".",
+        "args": {
+          "properties": {
+            "board": {
+              "type": "string",
+              "description": "Board id, as in fb_… (factory_boards lists them)."
+            }
+          },
+          "required": [
+            "board"
+          ]
+        }
+      },
+      {
+        "id": "factory.trial",
+        "title": "Check a board",
+        "hidden": true,
+        "agent": true,
+        "readOnly": true,
+        "description": "Check a board's route before it goes live: returns {ok, pending, items: [{step, problem}]}. It checks the pending change when there is one. Call it after factory_board_write.",
+        "details": "Checks the pending board when there is one (pending true), else the board. Items: the board has no steps; no move goes to a step from the first step; no one fills the role of a step (no filler and no agent with the role); a gate (not the final gate) has no decider; a card on a step cannot get to Done; a back move has no cap; an agent that fills the role of a step runs on a runtime that is not usable for the board's repo (the item gives the runtime's reason). ok is true when there are no items. Read-only.",
+        "args": {
+          "properties": {
+            "board": {
+              "type": "string",
+              "description": "Board id, as in fb_… (factory_boards lists them)."
+            }
+          },
+          "required": [
+            "board"
+          ]
+        }
+      },
+      {
+        "id": "factory.export",
+        "title": "Export a board",
+        "hidden": true,
+        "agent": true,
+        "description": "Export a board's setup as JSON: {factory: 1, board: {title, columns, steps, moves, gates, roles, sources, automation, outsideWakeCap}}. With path it writes the file in a workspace folder. No cards.",
+        "details": "Returns the board's setup as {factory: 1, board: {title, columns, steps [{id, title, role, column, kind, code}], moves [{from, to, back, cap}], gates [{step, decider, when, fallback {after, to}, final}], roles [{id, title, filler}], sources [{item, kind, words}], automation {on, perDay}, outsideWakeCap}}. A live board exports its live setup, not its pending change. A filler, a decider and a fallback target are written as user, model:<runtime>/<model> (or the short model:<model>) or agent:<name> (the agent's name, not its id). The file holds no cards, threads or ids. With path the same JSON is written to that file, and the reply is {path, bytes}: the path must be inside a folder of the workspace (a relative path starts at the first folder), end with .json, and not be a link or a folder, or the call fails with \"the path is outside the workspace folders\". Without path nothing is written. An unknown board fails with \"board not found\".",
+        "args": {
+          "properties": {
+            "board": {
+              "type": "string",
+              "description": "Board id, as in fb_… (factory_boards lists them)."
+            },
+            "path": {
+              "type": "string",
+              "description": "Write the JSON to this file inside a workspace folder; omit it to get the JSON in the reply."
+            }
+          },
+          "required": [
+            "board"
+          ]
+        }
+      },
+      {
+        "id": "factory.import",
+        "title": "Import a board",
+        "hidden": true,
+        "agent": true,
+        "description": "Import a board's setup from a JSON file or text (made by factory_export). Without board it makes a draft board. With board it replaces that board's setup. The user, or an agent on a draft board only.",
+        "details": "Reads a board file ({factory: 1, board: {…}}, see factory_export) from path or from json (give one of them). It checks the setup with the rules of factory_board_write and the call fails with invalid_params if a rule breaks (for example a move to a step the board does not have); nothing is stored then. Without board it makes a new draft board (title from the file) and only the user can do it; an agent session gets \"an agent session imports only into a draft board: give the board id of a draft\". With board it replaces the steps, moves, roles, columns, sources, automation and outsideWakeCap of that board as factory_board_write does: a draft changes at once, a live board keeps the setup as pending until the user switches it on. An agent session can import only into a draft board, and a path it gives must be inside a workspace folder; for a live board it gets \"an agent session cannot import into a live board: only the user can\". An agent:<name> that names no agent of this workspace leaves that role, decider or fallback unfilled; the reply lists the names. Returns {board, unknownAgents}.",
+        "args": {
+          "properties": {
+            "path": {
+              "type": "string",
+              "description": "JSON file to read (an agent session: inside a workspace folder). A relative path starts at the first folder."
+            },
+            "json": {
+              "type": "string",
+              "description": "The JSON text, instead of path."
+            },
+            "board": {
+              "type": "string",
+              "description": "Board id of a draft or live board to replace the setup of; omit it to make a new draft board."
+            }
+          }
+        }
+      },
+      {
+        "id": "factory.gate-answer",
+        "title": "Answer a gate",
+        "hidden": true,
+        "description": "Answer the gate a card waits at: approve, revise, sendBack or ask. Only the user.",
+        "details": "Answers the card's open gate request (the one at the card's step first, else a gate given back). approve moves the card on along the step's main move. revise keeps the step and sets the card queued (the user's revise has no round cap); the notes go to the thread for the same step's agent. sendBack moves the card to step, which must be one of the board's back moves from the gate step (else \"the board has no back move ‹gate› → ‹step›\"); the move counts against its round cap. ask needs notes: it posts them in the thread and pauses the fallback timer (paused, pausedLeft). On a gate that was given back and whose card has moved on, approve only closes the request, and revise or sendBack move the card back. A verdict with notes puts them in the thread. A card with no open gate fails with \"this card does not wait at a gate\". An agent session or a plugin gets \"only the user answers a gate here; a decider run answers with factory_verdict\". Returns {card, request, entries}.",
+        "args": {
+          "properties": {
+            "card": {
+              "type": "string",
+              "description": "Card id, as in fc_…."
+            },
+            "verdict": {
+              "type": "string",
+              "description": "approve, revise, sendBack or ask.",
+              "enum": [
+                "approve",
+                "revise",
+                "sendBack",
+                "ask"
+              ]
+            },
+            "step": {
+              "type": "string",
+              "description": "For sendBack: the step to send the card back to."
+            },
+            "notes": {
+              "type": "string",
+              "description": "Notes for the thread; required for ask."
+            }
+          },
+          "required": [
+            "card",
+            "verdict"
+          ]
+        }
+      },
+      {
+        "id": "factory.verdict",
+        "title": "Give a verdict",
+        "hidden": true,
+        "agent": true,
+        "description": "Give your verdict on a Factory request that was sent to your run: approve, revise or sendBack for a gate, answer for a question. notes are required: they go to the card's thread with your reasoning. Call it once, at the end of a decider run.",
+        "details": "Answers the request with the given id. Only the run the request went to may answer (the gate's agent or model decider, or the fallback that took the request); another caller gets \"only the run this request went to can answer it\". A gate that the board gives to the user refuses every agent with \"only the user decides this gate\", unless its fallback moved the request to your run; such a verdict is marked byFallback and the card gets the mark decidedForYou. A request that has a verdict fails with \"this request is already decided\". The user or a plugin gets \"only a decider run answers with factory_verdict\". approve moves the card on along the gate step's main move; revise keeps the step and queues its agent again with your notes; sendBack needs step, one of the board's back moves from the gate step. A gate takes approve, revise or sendBack; a question takes answer. notes are required (20000 characters at most). A revise by a decider (an agent or a model, also a fallback) counts in the card's loops under \"<step>>revise\"; after 3 the card stays on the step with the state capReached and a mark \"round cap reached\", and the user decides. The answer to a question is first sent to the asking run (an answer on a form is the text), then stored; when the delivery fails the call fails and the question stays open. Returns {card, request, entries}.",
+        "args": {
+          "properties": {
+            "request": {
+              "type": "string",
+              "description": "Request id, as in fr_… (your prompt names it)."
+            },
+            "verdict": {
+              "type": "string",
+              "description": "approve, revise, sendBack or answer.",
+              "enum": [
+                "approve",
+                "revise",
+                "sendBack",
+                "answer"
+              ]
+            },
+            "step": {
+              "type": "string",
+              "description": "For sendBack: the step to send the card back to."
+            },
+            "notes": {
+              "type": "string",
+              "description": "Your reasoning or answer, for the card's thread."
+            }
+          },
+          "required": [
+            "request",
+            "verdict",
+            "notes"
+          ]
+        }
+      },
+      {
+        "id": "factory.give-back",
+        "title": "Give a gate back to me",
+        "hidden": true,
+        "description": "Open a gate that a fallback decided again for the user. Only the user.",
+        "details": "Takes the card's last gate verdict made by a fallback (not given back yet), marks it given back and read, and opens a new request at that gate to the user with givenBack true and no fallback (no deadline). The work built on the fallback's verdict goes on; it is redone only when the user then revises or sends back. The timeline gets a mark \"given back\" and factory.gate.waits goes on the bus. A card with no such verdict fails with \"no gate of this card was decided by a fallback\". An agent session or a plugin gets \"only the user can take a gate back\". Returns {card, request, entries}.",
+        "args": {
+          "properties": {
+            "card": {
+              "type": "string",
+              "description": "Card id, as in fc_…."
+            }
+          },
+          "required": [
+            "card"
+          ]
+        }
+      },
+      {
+        "id": "factory.mark-read",
+        "title": "Mark a verdict read",
+        "hidden": true,
+        "description": "Mark the last fallback verdict of a card read. Only the user.",
+        "details": "Sets read on the card's last gate verdict made by a fallback that is not read yet. A card with none, but with an unread landing that had no gate at the end, marks that landing read (the reply has an empty request). Any other card fails with \"no verdict of a fallback on this card waits to be read\". An agent session or a plugin gets \"only the user can mark a verdict read\". Returns {card, request, entries}.",
+        "args": {
+          "properties": {
+            "card": {
+              "type": "string",
+              "description": "Card id, as in fc_…."
+            }
+          },
+          "required": [
+            "card"
+          ]
+        }
+      },
+      {
+        "id": "factory.reveal",
+        "title": "Show a card or a page",
+        "hidden": true,
+        "description": "Show a Factory card or page on the user's Mac. Only the user, or a plugin that acts for the user's own click.",
+        "details": "Moves the Mac's focus to the page's view slot (factory.view/page/<id>): the card page card:<id> for card, or a page id for page (needs, morning, mine, idea, board:<id>, card:<id>, gate:<board>:<step>, team:<id>, agent:<id>, howto:<id>, journal:<id>; no ?query). Give exactly one of card and page. An unknown card fails with \"card not found\". An agent session gets \"only the user can reveal a page\". The agents plugin runs it for Back to the card on a card session and for a Needs you entry of a card. Returns nothing.",
+        "args": {
+          "properties": {
+            "card": {
+              "type": "string",
+              "description": "Card id, as in fc_…."
+            },
+            "page": {
+              "type": "string",
+              "description": "Page id, such as needs or board:fb_…."
+            }
+          }
+        }
+      },
+      {
+        "id": "factory.agents",
+        "title": "List the team's agents",
+        "hidden": true,
+        "agent": true,
+        "readOnly": true,
+        "description": "List the Factory agents of this workspace with their roles, runtime, model, steps, cards at once, knowledge pages and memory.",
+        "details": "Returns [{id, name, roles, runtime, model, effort, instructions, steps, cardsAtOnce, fallbacks, knowledge, memory: [{id, text, source, run, at, new, prev, prevSource, prevRun}]}], sorted by name. An agent fills a board role when the role's filler is agent:<its id>, or when the role has no filler or an agent filler and the agent's roles name the role's id or title (any case). steps, when not empty, limits the steps the agent takes. Read-only. A note's source is \"you\", \"own note\" or \"retro #<card number>\"; run is the run whose transcript wrote it; new marks a note a retro added, prev the text before a retro changed it. fallbacks may hold \"question\": the address that answers this agent's questions while the user is away.",
+        "args": {
+          "properties": {}
+        }
+      },
+      {
+        "id": "factory.agent-write",
+        "title": "Write an agent",
+        "hidden": true,
+        "agent": true,
+        "description": "Add a Factory agent, or change one with agent: its name, roles, runtime, model, effort, instructions, steps, cards at once, wiki knowledge pages and fallbacks. The runtime must be one this Mac lists. Returns the agent.",
+        "details": "Without agent it adds an agent (id fa_…, runtime claude and cardsAtOnce 1 by default); with agent it changes that agent and keeps the fields you leave out. name (1 to 80 characters) and roles (1 to 10 names of 1 to 40 characters) are required each time. runtime is an open string checked against the runtimes this Mac lists (claude, codex, …); model, when the runtime lists models, must be one of them. effort is at most 20 characters; instructions at most 20000. steps limits the steps the agent takes (at most 64 step ids). cardsAtOnce is 1 to 10. knowledge is at most 20 wiki page paths of 1 to 300 characters without ..: their text (4000 characters per page, 12000 in all) goes into each step prompt. fallbacks is a list of strings kind=address that replaces the agent's fallbacks (the kind is question: who answers this agent's questions while the user is away; the address is user:local, agent:<id> or model:<runtime>/<model>, each checked like a filler; kind= with an empty address clears the kind; an empty list clears all); leave it out to keep them. Only the user changes the fallbacks of an agent that fills a role of a live board. Memory is not changed here. Refusals: agent not found; an unknown runtime or model (invalid_params with the known ones); a bad fallback (invalid_params); fallbacks of an agent on a live board from an agent session: only the user changes the fallbacks of an agent that fills a role of a live board; a call from a plugin: only the user and agent sessions change the team.",
+        "args": {
+          "properties": {
+            "agent": {
+              "type": "string",
+              "description": "Agent id, as in fa_…, to change; leave out to add an agent."
+            },
+            "name": {
+              "type": "string",
+              "description": "The agent's name."
+            },
+            "roles": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Role ids or titles the agent fills, such as Developer."
+            },
+            "runtime": {
+              "type": "string",
+              "description": "Runtime, such as claude or codex; default claude."
+            },
+            "model": {
+              "type": "string",
+              "description": "Model of the runtime; empty for the runtime's default."
+            },
+            "effort": {
+              "type": "string",
+              "description": "Effort, such as high."
+            },
+            "instructions": {
+              "type": "string",
+              "description": "Standing instructions for each step prompt."
+            },
+            "steps": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Step ids the agent takes; empty for every step of its roles."
+            },
+            "cardsAtOnce": {
+              "type": "integer",
+              "description": "How many cards the agent works at once, 1 to 10."
+            },
+            "knowledge": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Wiki page paths whose text goes into each step prompt."
+            },
+            "fallbacks": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Fallbacks as strings kind=address, such as question=model:fable; replaces the agent's fallbacks."
+            }
+          },
+          "required": [
+            "name",
+            "roles"
+          ]
+        }
+      },
+      {
+        "id": "factory.fill",
+        "title": "Fill a board role",
+        "hidden": true,
+        "agent": true,
+        "description": "Set who fills a role of a board: user:local, agent:<id> or model:<runtime>/<model>. On a live board only the user may; an agent session may on a draft board. Returns the board.",
+        "details": "Sets the role's filler on the board and on its pending change. The filler is user:local, agent:<fa id> (the agent must exist) or model:<runtime>/<model> (the runtime and the model must be listed; model:fable means model:claude/fable). A live board refuses an agent session with \"only the user fills a role of a live board\"; a plugin gets \"only the user and agent sessions change the team\". Refusals: board not found; the board has no such role. A change wakes the pull loop.",
+        "args": {
+          "properties": {
+            "board": {
+              "type": "string",
+              "description": "Board id, as in fb_…."
+            },
+            "role": {
+              "type": "string",
+              "description": "Role id of the board."
+            },
+            "filler": {
+              "type": "string",
+              "description": "user:local, agent:<fa id> or model:<runtime>/<model>."
+            }
+          },
+          "required": [
+            "board",
+            "role",
+            "filler"
+          ]
+        }
+      },
+      {
+        "id": "factory.step-done",
+        "title": "End a card step",
+        "hidden": true,
+        "agent": true,
+        "description": "End your Factory step on a card: give the next step (one the board allows from your step) and notes on what you did and why. Call it once, as the last thing in your step. conditions marks what is true of the card, such as architecture.",
+        "details": "Only the run that took the card's current step may call it (your session maps to that run); another caller gets \"only the run of the card's current step can end the step\". next must be a move the board allows from the card's step, else \"the board does not allow this move\". conditions (at most 10 names of 1 to 40 characters) are added to the card's conditions before the move, so a gate that applies only with a condition sees them. The notes (20000 characters at most) go to the card's thread as your post. A gate at the end of your step opens (the card then waits for its decider) or, when its conditions are not on the card, is marked \"skipped by the Analyst\"; else the card moves to next and waits there for the agent of that step. A back move past its round cap leaves the card on your step with the state capReached. It frees your claim and posts no notification. Returns {card, entries}.",
+        "args": {
+          "properties": {
+            "card": {
+              "type": "string",
+              "description": "Card id, as in fc_… (your prompt names it)."
+            },
+            "next": {
+              "type": "string",
+              "description": "The next step id, one of the steps your prompt lists."
+            },
+            "notes": {
+              "type": "string",
+              "description": "What you did and why, for the card's thread."
+            },
+            "conditions": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Conditions that are true of the card, such as architecture."
+            }
+          },
+          "required": [
+            "card",
+            "next",
+            "notes"
+          ]
+        }
+      },
+      {
+        "id": "factory.memory-note",
+        "title": "Write a memory note",
+        "hidden": true,
+        "agent": true,
+        "description": "Add a note to your own Factory memory, so a later step prompt carries it. Pass your agent id and the text. The user also edits and removes notes with it.",
+        "details": "Without note it adds a note to the agent's memory (text 1 to 1000 characters, at most 200 notes per agent; the note's source is \"you\" for the user and \"own note\" for the agent, and an agent's note keeps the run that wrote it). An agent session may only add a note to its own memory (the agent whose step run it is); an edit or a remove, or a note for another agent, gets \"only the user edits or removes a memory note; an agent adds a note to its own memory\". With note and text the user replaces that note's text; the note then has source \"you\" and no Prev. With note and remove true the user deletes it. The newest 40 notes (6000 characters) go into the agent's step prompt. Returns {agent, note}.",
+        "args": {
+          "properties": {
+            "agent": {
+              "type": "string",
+              "description": "Agent id, as in fa_…."
+            },
+            "text": {
+              "type": "string",
+              "description": "The note, 1 to 1000 characters."
+            },
+            "note": {
+              "type": "string",
+              "description": "Note id, as in fn_…, to edit or remove (the user only); leave out to add a note.",
+              "agentHidden": true
+            },
+            "remove": {
+              "type": "boolean",
+              "description": "With note: delete the note (the user only).",
+              "agentHidden": true
+            }
+          },
+          "required": [
+            "agent"
+          ]
+        }
+      },
+      {
+        "id": "factory.retro",
+        "title": "Run a retro",
+        "hidden": true,
+        "description": "Start a retro run for an agent (or for the team) on a card. Only the user.",
+        "details": "A retro is a step run (step \"retro\", kind review, size S) that reads the card's history and verdicts and updates memory through factory_retro_apply. agent starts the retro of that agent (on its own runtime and model); card names the card, and when only agent is given the card is the last one that agent worked on (else \"this agent has not worked on a card yet: give card\"). card alone starts the team retro. A card that reaches Done also starts one retro for each agent that worked on it and one for the team, once. An agent session or a plugin gets \"only the user starts a retro\". Returns {run, card, agent}; the run starts within a pull tick.",
+        "args": {
+          "properties": {
+            "agent": {
+              "type": "string",
+              "description": "Agent id, as in fa_…; leave out for the team retro."
+            },
+            "card": {
+              "type": "string",
+              "description": "Card id, as in fc_…."
+            }
+          }
+        }
+      },
+      {
+        "id": "factory.retro-apply",
+        "title": "Apply a retro",
+        "hidden": true,
+        "agent": true,
+        "description": "End your retro run: add, change or remove memory notes with what the card taught. Call it once. The changes apply at once and the user can undo each one.",
+        "details": "Only the retro run (your session maps to its run) may call it, once: another caller gets \"only a retro run can apply a retro\", a second call \"this retro is already applied\". card must be the retro's card; agent or team, when given, must match the retro. In an agent retro each add is a text for that agent and only that agent's notes can change. In a team retro each add is \"<agent id or name>|<text>\" and any note id of the workspace's agents can change. Args are flat: change is a list of \"<note id>|<new text>\" strings, remove a list of note ids; each list has at most 20 items and a note is 1 to 1000 characters. An add whose text a note of that agent already has is skipped. A new note has new true and source \"retro #<card number>\"; a changed note keeps prev, prevSource and prevRun so the user can undo it; the note's run is this retro run, which opens its transcript. The timeline gets an entry of kind retro with the run (text \"changed N notes · <Role> N new\" or \"no changes\"; why lists the removed notes), and when N is above 0 one notification \"Retro on #<number> <title> changed N notes · <Role> N new\". Returns {changed, entry, agents}.",
+        "args": {
+          "properties": {
+            "card": {
+              "type": "string",
+              "description": "Card id of the retro, as in fc_…."
+            },
+            "agent": {
+              "type": "string",
+              "description": "Agent id of the retro (agent retro)."
+            },
+            "team": {
+              "type": "boolean",
+              "description": "true for the team retro."
+            },
+            "add": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "New notes: the text, or \"<agent id or name>|<text>\" in a team retro."
+            },
+            "change": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Changed notes as \"<note id>|<new text>\"."
+            },
+            "remove": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Ids of notes to remove."
+            }
+          },
+          "required": [
+            "card"
+          ]
+        }
+      },
+      {
+        "id": "factory.retro-undo",
+        "title": "Undo a retro note",
+        "hidden": true,
+        "description": "Undo one note that a retro added or changed. Only the user.",
+        "details": "A note with new true is removed; a changed note (prev set) gets its earlier text, source and run back. Another note fails with \"this note was not added or changed by a retro\". An agent session or a plugin gets \"only the user undoes a retro note\". Returns {agent, note}.",
+        "args": {
+          "properties": {
+            "agent": {
+              "type": "string",
+              "description": "Agent id, as in fa_…."
+            },
+            "note": {
+              "type": "string",
+              "description": "Note id, as in fn_…."
+            }
+          },
+          "required": [
+            "agent",
+            "note"
+          ]
+        }
+      },
+      {
+        "id": "factory.retro-accept",
+        "title": "Accept a retro note",
+        "hidden": true,
+        "description": "Accept one note that a retro added or changed: it stays and is no longer marked new. Only the user.",
+        "details": "Clears new and prev (prevSource, prevRun) on the note, so the note stays as the retro wrote it and Undo no longer applies. A note that is not new and has no prev fails with \"this note was not added or changed by a retro\". An agent session or a plugin gets \"only the user accepts a retro note\". Returns {agent, note}.",
+        "args": {
+          "properties": {
+            "agent": {
+              "type": "string",
+              "description": "Agent id, as in fa_…."
+            },
+            "note": {
+              "type": "string",
+              "description": "Note id, as in fn_…."
+            }
+          },
+          "required": [
+            "agent",
+            "note"
+          ]
+        }
+      },
+      {
+        "id": "factory.thread-post",
+        "title": "Post to a card thread",
+        "hidden": true,
+        "agent": true,
+        "description": "Post to a card's thread. An @-mention of a role or an agent of the card (@QA, @Developer, @<agent name>) wakes its run on the card; a post with no @ wakes nobody. From a session outside the card the wakes are capped per card. Returns {entry, woke, held, queued, capReached}.",
+        "details": "Appends a post to the card's thread (text 1 to 4000 characters). by is user:local for the user, agent:<id> when your session is a run of this card, else session:<your session> with from set to your session's title. Each @role (the role's id or title) or @<agent name> of the board, any case, wakes that filler: when it has a run open on the card the text goes to that run (woke); when it has none, the card is queued for that role's step, only when the card waits (state queued, no run on it) and the board allows the move (queued names the step); else the post stays and wakes nobody. A post with no @ wakes nobody. You never wake yourself. From a session outside the card each woken filler counts 1 against the board's outside wake cap per card (default 3): past it the post is stored and wakes nobody (capReached true). A filler whose runtime is at its usage limit, or that has no free slot, gets the wake later (held); the Factory delivers it when it is free. A woken run outside its own step answers in the thread only: factory_step_done and factory_card_write refuse it. A post by anyone but the user resumes a gate's fallback timer that the user's ask paused. Plugins other than editor-nvim are refused.",
+        "args": {
+          "properties": {
+            "card": {
+              "type": "string",
+              "description": "Card id, as in fc_…."
+            },
+            "text": {
+              "type": "string",
+              "description": "The post, 4000 characters at most. @Role or @Agent name wakes that filler."
+            },
+            "quiet": {
+              "type": "boolean",
+              "description": "Only the user and the editor-nvim plugin: store the post and wake nobody, also with @-mentions.",
+              "agentHidden": true
+            }
+          },
+          "required": [
+            "card",
+            "text"
+          ]
+        }
+      },
+      {
+        "id": "factory.thread",
+        "title": "Read a card thread",
+        "hidden": true,
+        "agent": true,
+        "readOnly": true,
+        "description": "Read a card's thread (posts, moves, verdicts, marks), oldest first. since gives only the entries after that entry id. Returns {entries, more}.",
+        "details": "Returns the card's timeline entries {id, at, by, kind, from, to, step, why, text, run, back}, oldest first, 200 at most (more is true when there are more: call again with since set to the last id). since must be an entry id of this card, else invalid_params. kind is move, post, verdict, mark or retro; by is an address (user:local, agent:<id>, model:<runtime>/<model>, session:<agent session>); from is the session's title for a post from outside the card.",
+        "args": {
+          "properties": {
+            "card": {
+              "type": "string",
+              "description": "Card id, as in fc_…."
+            },
+            "since": {
+              "type": "string",
+              "description": "An entry id (fe_…): give only the entries after it."
+            }
+          },
+          "required": [
+            "card"
+          ]
+        }
+      },
+      {
+        "id": "factory.idea",
+        "title": "New idea",
+        "hidden": true,
+        "description": "Bring a new idea to a board. talk true makes a draft card and starts the board's Analyst on it; talk false adds it as a card at the board's first step. Only the user.",
+        "details": "text is 1 to 20000 characters; the card's title is its first line (200 characters at most). board defaults to the first live board, else the first board. talk true: the card is a draft on the analyst step (Requester user:local) and the first free agent that fills the Analyst role starts a run with the idea (a spike, size S); its questions wait for you with no fallback. A board with no agent in the Analyst role refuses it. While no Analyst is free the draft waits for one, also on a board that is not live. talk false: the card is queued at the board's first step, as factory.card-add from the user. Returns the card.",
+        "args": {
+          "properties": {
+            "text": {
+              "type": "string",
+              "description": "The idea."
+            },
+            "board": {
+              "type": "string",
+              "description": "Board id, as in fb_…."
+            },
+            "talk": {
+              "type": "boolean",
+              "description": "True: talk it through with the Analyst."
+            }
+          },
+          "required": [
+            "text",
+            "talk"
+          ]
+        }
+      },
+      {
+        "id": "factory.card-write",
+        "title": "Write a draft card",
+        "hidden": true,
+        "agent": true,
+        "description": "As the card's Analyst, write the card while it is a draft or on its analyst step: title, text, acceptWhen, conditions, attachments, and board for a draft. Returns the card.",
+        "details": "Only the run that holds the card's current step may call it, and only while the card is a draft or on the board's analyst step; another caller gets \"only the card's Analyst run writes the card, while it is a draft or on its analyst step\". Fields you leave out stay. title is 1 to 200 characters, text and acceptWhen 20000 at most. conditions (at most 10 names of 1 to 40 characters) replace the card's conditions; a gate that applies only with a condition sees them. attachments replace the card's attachments: at most 20 strings kind|path|title, kind spec, prototype, image or doc, path in the card's branch or a workspace folder (no ..), title optional; the gate page shows them. board moves a draft card to another board's analyst step (your run stays on it); a card that is not a draft refuses it.",
+        "args": {
+          "properties": {
+            "card": {
+              "type": "string",
+              "description": "Card id, as in fc_…."
+            },
+            "title": {
+              "type": "string",
+              "description": "The card's title, one line."
+            },
+            "text": {
+              "type": "string",
+              "description": "What the card asks for."
+            },
+            "acceptWhen": {
+              "type": "string",
+              "description": "When the work is done."
+            },
+            "conditions": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Conditions that are true of the card, such as architecture; they replace the old ones."
+            },
+            "board": {
+              "type": "string",
+              "description": "Board id to move a draft card to."
+            },
+            "attachments": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Strings kind|path|title, kind spec, prototype, image or doc."
+            }
+          },
+          "required": [
+            "card"
+          ]
+        }
+      },
+      {
+        "id": "factory.board-talk",
+        "title": "Talk a board through",
+        "hidden": true,
+        "description": "Start or wake the Board writer: an agent session that sets up a board with you. Without board it makes a new board. Only the user.",
+        "details": "text (1 to 20000 characters) is what you say to the Board writer. The first call for a board (or with no board, for a new one) starts a run titled \"Board writer · ‹board›\" with no card (a spike, size S, the claude runtime) and a prompt that lists the templates and the board commands and asks it to record each step, move and gate with sources (words with your words, or assumption). A later call sends the text to that run while it is open. The run is stored in writer/<workspace>/<board or new>; when it makes a board with factory.board-new it becomes that board's writer. Returns {run, started}.",
+        "args": {
+          "properties": {
+            "board": {
+              "type": "string",
+              "description": "Board id; leave it out for a new board."
+            },
+            "text": {
+              "type": "string",
+              "description": "What you tell the Board writer."
+            }
+          },
+          "required": [
+            "text"
+          ]
+        }
+      },
+      {
+        "id": "factory.card-from-backlog",
+        "title": "Send a backlog task to a board",
+        "hidden": true,
+        "description": "Send a backlog task to a board as a card at its first step. Only the user, from the Backlog (F).",
+        "details": "Reads the task with backlog.get: the card takes its title and description and keeps backlog: N, from \"backlog #N\". The card is queued at the board's first step. A task that already is an open card refuses it (\"backlog task #N is already card #M\"). The task's note gets the line \"Sent to board ‹title› as card #M.\" after its old note. Only the user and the backlog plugin may call it. Returns the card.",
+        "args": {
+          "properties": {
+            "task": {
+              "type": "integer",
+              "description": "Backlog task number, as in #12."
+            },
+            "board": {
+              "type": "string",
+              "description": "Board id, as in fb_…."
+            }
+          },
+          "required": [
+            "task",
+            "board"
+          ]
+        }
+      },
+      {
+        "id": "factory.answer",
+        "title": "Answer a card's question",
+        "hidden": true,
+        "description": "Answer the question a card's step asks you, with your own text. Only the user.",
+        "details": "Sends text, unchanged, as the user's answer to the open question of the card's step (the card is asksYou). The executor delivers it to the step's run; the card goes back to working when the run reports the answer. A card that asks nothing now gets \"this card asks nothing now\". text is 1 to 20000 characters. An agent session or a plugin gets \"only the user answers a card's question\". Returns {request}: the id of the question.",
+        "args": {
+          "properties": {
+            "card": {
+              "type": "string",
+              "description": "Card id, as in fc_…."
+            },
+            "text": {
+              "type": "string",
+              "description": "Your answer."
+            }
+          },
+          "required": [
+            "card",
+            "text"
+          ]
+        }
+      },
+      {
+        "id": "factory.away",
+        "title": "I'm away",
+        "description": "Tell the Factory the user is away or back; without on it flips the state. Only the user.",
+        "details": "Without on, the call flips the state (the palette entry \"I'm away\" runs it so). on true stores away {on, since} for this workspace: every open gate request that waits for the user has its deadline now, so its fallback decides at the next pass (a limited runtime holds it, see the usage limit). on false stores until now and, when the away span settled or landed any card, posts one notification \"While you were away: N settled, N landed\" (kind info); a failed post is kept and retried on the next pass. No other Factory notification goes to the bell for these cards. Asking for the state it already has changes nothing. An agent session or a plugin gets \"only the user can say they are away\". Returns {on, since, until, pending}.",
+        "args": {
+          "properties": {
+            "on": {
+              "type": "boolean",
+              "description": "true when the user goes away, false when they are back; omit it to flip the state."
+            }
+          }
+        }
+      },
+      {
+        "id": "factory.morning",
+        "title": "Morning list",
+        "hidden": true,
+        "readOnly": true,
+        "description": "The morning list: what waits for the user, broken cards, gates settled by a fallback, cards landed while the user was away and cards that stood for a usage limit.",
+        "details": "Returns {away, waitsForYou, broken, settled, landed, limitStood}. away is {since, until} of the last away span (until is now while the user is away), null when the user was never away. Each card line is {card, number, board, title, step, state, text, since, commit?}. waitsForYou lists the cards of the Needs you list except the ones past a round cap, oldest first. broken lists blocked cards and cards past their round cap. settled lists the cards whose last gate was settled by a fallback in the away span and not marked read. landed lists the cards that landed in the away span with no gate at the end and not marked read. limitStood is [{runtime, count, from, to}], one per runtime, the cards that stood because of the usage limit in the span (to is empty while the limit lasts); without an away span it covers the last 24 hours."
+      },
+      {
+        "id": "factory.revert",
+        "title": "Revert a card",
+        "hidden": true,
+        "confirm": "Start a run that reverts this card's commit and lands the revert?",
+        "description": "Take back a card that landed: a run reverts its commit on a new branch and lands it. Only the user.",
+        "details": "Works only for a done card that landed and was not reverted. Starts the first code step's agent on a new branch factory/revert-<number>-<commit> from the board's base with the prompt to run git revert on the card's commit, run git_test and git_land; then asks the run to land into the base. The card's timeline gets \"reverted by you\". The land gates and the land queue run as for any landing. An agent session or a plugin gets \"only the user can revert a card\"; a card that did not land gets \"only a done card that landed can be reverted\"; a second call gets \"this card was reverted already\". Returns the card.",
+        "args": {
+          "properties": {
+            "card": {
+              "type": "string",
+              "description": "Card id, as in fc_…."
+            }
+          },
+          "required": [
+            "card"
+          ]
+        }
+      },
+      {
+        "id": "factory.broken",
+        "title": "Act on a broken card",
+        "hidden": true,
+        "description": "Act on a blocked card or a card past its round cap: moreRounds, byHand, toAnalyst or wontDo. Only the user.",
+        "details": "The card must be blocked or past its round cap, else \"only a blocked card or a card past its round cap has these actions\". act moreRounds gives the card rounds more (default 1, at most 10) on each back move of its step that reached its cap, clears the block and queues the step again; a blocked landing starts again with its refusal count at zero. act byHand opens the card's last run for the user, ends the step's claim and sets the state asksYou, which stays until the user moves the card. act toAnalyst moves the card to the board's analyst step. act wontDo sets the state wontDo, closes the card's Backlog task as won't do and publishes factory.card.done with wontDo true. An agent session or a plugin gets \"only the user can act on a broken card\". Returns the card (moreRounds, byHand), the move (toAnalyst) or the card (wontDo).",
+        "args": {
+          "properties": {
+            "card": {
+              "type": "string",
+              "description": "Card id, as in fc_…."
+            },
+            "act": {
+              "type": "string",
+              "enum": [
+                "moreRounds",
+                "byHand",
+                "toAnalyst",
+                "wontDo"
+              ],
+              "description": "What to do with the card."
+            },
+            "rounds": {
+              "type": "integer",
+              "description": "For moreRounds: how many rounds to give, 1 to 10; default 1."
+            }
+          },
+          "required": [
+            "card",
+            "act"
+          ]
+        }
+      },
+      {
+        "id": "factory.gate-apply",
+        "title": "Make this gate apply",
+        "hidden": true,
+        "description": "Make a gate that the Analyst skipped apply to a card. Only the user.",
+        "details": "The step must have a gate with a decider that applies only on a condition (gateWhen). Adds the gate's first condition to the card's conditions, so the gate opens each time the card next leaves that step; a card already past the gate does not go back. The timeline gets the mark \"you made this gate apply: <condition>\". A step with no such gate gets \"this step has no gate that applies only on a condition\"; a card that has the condition gets \"this gate applies to this card already\". An agent session or a plugin gets \"only the user can make a gate apply to a card\". Returns the card.",
+        "args": {
+          "properties": {
+            "card": {
+              "type": "string",
+              "description": "Card id, as in fc_…."
+            },
+            "step": {
+              "type": "string",
+              "description": "The id of the step that has the gate."
+            }
+          },
+          "required": [
+            "card",
+            "step"
+          ]
+        }
+      }
+    ]
+  }
+}

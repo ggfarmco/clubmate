@@ -65,6 +65,9 @@ func setGroups(infos []sessionInfo) {
 				continue
 			}
 			g := lift(k)
+			if g == groupNeedsYou && infos[k].underCard {
+				continue
+			}
 			if g == groupNeedsYou || (g == groupRunning || g == groupOpen || g == groupPaused) && own != groupService && !infos[k].record.isAside() {
 				best = min(best, slices.Index(groupOrder, g))
 			}

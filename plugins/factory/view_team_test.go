@@ -1,0 +1,47 @@
+package main
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func TestTeamRowsNameTheRoleTheAgentAndTheGates(t *testing.T) {
+	e := newScreenEnv(t)
+	b := e.board()
+	e.agent(agentWriteArgs{Name: "Dev", Roles: []string{"Developer"}})
+	e.agent(agentWriteArgs{Name: "Codex QA", Roles: []string{"QA"}, Runtime: new(runtimeCodex)})
+	id := kindTeam + ":" + b.ID
+
+	rows := listItems(t, e.a.pageTree(t.Context(), testWS, id), id+"/roles")
+
+	details := map[string]string{}
+	for _, r := range rows {
+		details[r.Label] = r.Detail
+	}
+	assert.Equal(t, "Dev · agent · Claude", details["Developer"])
+	assert.Equal(t, "Codex QA · agent · Codex", details["QA"])
+	assert.Equal(t, "empty · fill it", details["Analyst"])
+	assert.Equal(t, "you", details["Requester gate"])
+	assert.Contains(t, details["Architect gate"], "you · if you are away or silent 60 min")
+}
+
+func TestTeamFillsAnEmptyRole(t *testing.T) {
+	e := newScreenEnv(t)
+	b := e.board()
+	id := kindTeam + ":" + b.ID
+	e.show(id)
+
+	_, err := e.event(id, actionTeamRow, fillPrefix+"analyst")
+	require.NoError(t, err)
+	tree, _ := e.ui.tree(viewSlot(id))
+	assert.Contains(t, treeJSON(t, tree), "Fill Analyst with…")
+	_, err = e.event(id, actionFill, map[string]string{id + "/form/filler": string(userLocal)})
+	require.NoError(t, err)
+
+	got, _ := e.a.store.board(testWS, b.ID)
+	role, _ := roleOf(got, "analyst")
+	assert.Equal(t, userLocal, role.Filler)
+	assert.Equal(t, pageForm{}, e.a.form(testWS, id))
+}

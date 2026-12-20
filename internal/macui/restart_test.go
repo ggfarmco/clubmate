@@ -89,9 +89,9 @@ func TestRestartKeepsScreens(t *testing.T) {
 	side := in.worktree(in.repo, "side", "2026-11-03T10:00:00")
 	session := in.sessionIn("worktree=" + side)
 	in.openNvim(side)
-	in.cm("ui", "menu", "dock#backlog", "Move to More", "--context")
-	in.eventually("Backlog leaves the dock", func() bool { return !in.snapshot().main().has("dock#backlog") })
-	in.key("cmd+2")
+	in.cm("ui", "menu", "dock#terminals", "Move to More", "--context")
+	in.eventually("Terminals leaves the dock", func() bool { return !in.snapshot().main().has("dock#terminals") })
+	in.key("cmd+3")
 	in.eventually("nvim has the keys again", in.nvimHasKeys(side))
 	in.eventually("the screens are stored", func() bool { return strings.Contains(in.storedScreens(), "editor-nvim:") })
 
@@ -101,7 +101,7 @@ func TestRestartKeepsScreens(t *testing.T) {
 	in.eventually("Neovim is back in front with a started nvim, the keys and its chat", func() bool {
 		return in.nvimHasKeys(side)() && in.snapshot().main().has(session+"/composer/0")
 	})
-	assert.False(t, in.snapshot().main().has("dock#backlog"))
+	assert.False(t, in.snapshot().main().has("dock#terminals"))
 	in.key("cmd+1")
 	in.eventually("Agents is back with its session", func() bool { return in.shows("agents:session/" + session) })
 }

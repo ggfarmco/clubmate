@@ -180,7 +180,11 @@ struct ListNodeView: View {
         rowPicked != nil && rows.contains { $0.activity.map { ActivityID.kind(of: $0) != .page } == true }
     }
 
-    private var current: String? { rowPicked?.shown(in: node.items()) ?? node.string("selected") }
+    private var current: String? { rowPicked?.shown(in: node.items()) ?? (node.pickLocal ? nil : node.string("selected")) }
+
+    private func picksLocally(_ activity: String?) -> Bool {
+        node.pickLocal && !picking && popover == nil && rowPicked != nil && activity != nil
+    }
 
     private var filter: SDUIListFilter? {
         guard let filter = node.listFilter(), filter.shown(rows: node.items().filter { !$0.section }.count) else { return nil }
@@ -360,9 +364,10 @@ struct ListNodeView: View {
         if id == SDUIPopover.createCursor, let create {
             dispatch(node, .named(create.action, .object(["text": .string(query)])))
         } else {
+            let activity = rows.first { $0.id == id }?.activity
             selected = id
-            dispatch(node, .select(id))
-            if !picking, popover == nil { rowPicked?(id, rows.first { $0.id == id }?.activity) }
+            if !picksLocally(activity) { dispatch(node, .select(id)) }
+            if !picking, popover == nil { rowPicked?(id, activity) }
         }
         if popover?.held != true { popover?.dismiss() }
     }
@@ -478,6 +483,10 @@ struct TreeNodeView: View {
 
     private var dock: [SDUITreeDock] { node.treeDock() }
 
+    private var current: String? {
+        node.pickLocal ? rowPicked?.shown(in: node.treeItems().flatMap(\.visibleItems)) : node.string("selected")
+    }
+
     private var scroller: ScrollViewProxy? { scroll ?? ownScroll }
 
     var body: some View {
@@ -582,7 +591,7 @@ struct TreeNodeView: View {
         .onChange(of: rowNumbers.lands) {
             treeHold?.land()
         }
-        .onChange(of: node.string("selected"), initial: true) { _, value in
+        .onChange(of: current, initial: true) { _, value in
             guard value != selected else { return }
             selected = value
             if let value { scroller?.scrollTo(rowID(value), anchor: .center) }
@@ -638,7 +647,7 @@ struct TreeNodeView: View {
         let item = rows.first(where: { $0.id == id })?.item ?? dock.flatMap(\.rows).first(where: { $0.id == id })
         let target = item?.target ?? id
         if item?.action != true { selected = target; origin = id } else if item?.hasChildren == false { activated = id }
-        dispatch(node, .select(target))
+        if !(node.pickLocal && rowPicked != nil && item?.item.activity != nil) { dispatch(node, .select(target)) }
         if item?.action != true || item?.item.activity != nil { rowPicked?(target, item?.item.activity) }
         if let item, case .open(_, unfold: true) = item.tap { dispatch(node, .expand(id)) }
     }

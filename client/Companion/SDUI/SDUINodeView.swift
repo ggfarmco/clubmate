@@ -20,8 +20,15 @@ struct SDUIContext {
         await send(event.nodeId, event.action, event.value)
     }
 
-    func select(_ node: SDUINode, _ id: String) async {
-        if mainSlot != nil { open(id) }
+    func openPage(_ activity: String?) {
+        guard let section = PagePush.section(ofSlot: slot), let page = PagePush.page(of: activity, section: section) else { return }
+        open(page)
+    }
+
+    func select(_ node: SDUINode, _ id: String, activity: String? = nil) async {
+        if mainSlot != nil {
+            if PagePush.section(ofSlot: slot).flatMap({ PagePush.page(of: activity, section: $0) }) != nil { openPage(activity) } else { open(id) }
+        }
         await fire(node, .select(id))
     }
 
@@ -41,6 +48,7 @@ enum SDUIKind: String {
     case button, textField, toggle, select, form, surface, header, empty, card
     case transcript, message, plan, toolCard, permissionCard, composer, keys, offer
     case quiz = "request.quiz"
+    case board
 }
 
 struct SDUINodeView: View {
@@ -120,6 +128,7 @@ struct SDUINodeView: View {
         case .keys: KeysNode(node: node, context: context)
         case .offer: EmptyView()
         case .quiz: QuizNode(node: node, context: context)
+        case .board: BoardNode(node: node, context: context)
         }
     }
 }

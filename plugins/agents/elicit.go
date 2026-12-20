@@ -173,7 +173,7 @@ func (a *app) elicitationCommand(_ context.Context, cmd pluginsdk.CommandRun, ar
 	if err != nil {
 		return nil, err
 	}
-	if !asUser(cmd) && (cmd.Caller == "" || !a.descendantOf(args.Session, cmd.Caller)) {
+	if !asUser(cmd) && !a.factoryCard(cmd, s) && (cmd.Caller == "" || !a.descendantOf(args.Session, cmd.Caller)) {
 		return nil, errNotDescendant
 	}
 	el, ok := s.elicitation(args.Request)

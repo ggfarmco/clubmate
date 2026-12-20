@@ -102,6 +102,9 @@ public struct AgentSession: Codable, Sendable, Hashable, Identifiable {
     public var agentLabel: String?
     public var agentWords: String?
     public var docsWaiting: [DocCard] = []
+    public var home: String?
+    public var label: String?
+    public var card: SessionCard?
 
     public init(
         id: String, workspace: String = "", worktree: String = "", agent: String = "", agentSessionId: String = "",
@@ -214,7 +217,7 @@ public struct AgentSession: Codable, Sendable, Hashable, Identifiable {
         case pendingSummary, question, turnStartedAt, needsYou, needsYouSince, activity, failure, reopen, continued, handoffChain, modeLabel, autoClosed, review, asksParent, service, group, paused, pausedUntil, active, kind, run, reviewProgress, openCount, openDecisions, openOffers, openSince, mayAsk, repo, taskRows, taskBadge, archivable, taskFinished, requests, turns, rowDetail
         case limitShare, shareLabel, shareWords, shareDetail, listKey
         case hidden, rowUnder, gateRound, landing, ungated, turnHeld, heldRound
-        case aside, canAside, forkedFrom, composerDraft, suggestion, callHeld, slotWaits, rowGlyph, numbered, needsRank, agentLabel, agentWords, docsWaiting
+        case aside, canAside, forkedFrom, composerDraft, suggestion, callHeld, slotWaits, rowGlyph, numbered, needsRank, agentLabel, agentWords, docsWaiting, home, label, card
         case askDocs, askDocLine, askHoldUntil, askHoldWord, askHeaderWord
         case listGroupKey, listGroupLabel, rowWord, rowLine, rowTone, listOpen, inboxKey, older, inboxTarget, inboxWords
     }
@@ -329,6 +332,9 @@ public struct AgentSession: Codable, Sendable, Hashable, Identifiable {
         agentLabel = try optional(.agentLabel)
         agentWords = try optional(.agentWords)
         docsWaiting = DocCard.list(try? c.decodeIfPresent(JSONValue.self, forKey: .docsWaiting))
+        home = try optional(.home)
+        label = try optional(.label)
+        card = try? c.decodeIfPresent(SessionCard.self, forKey: .card)
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -433,6 +439,9 @@ public struct AgentSession: Codable, Sendable, Hashable, Identifiable {
         try c.encodeIfPresent(rowGlyph, forKey: .rowGlyph)
         try c.encodeIfPresent(agentLabel, forKey: .agentLabel)
         try c.encodeIfPresent(agentWords, forKey: .agentWords)
+        try c.encodeIfPresent(home, forKey: .home)
+        try c.encodeIfPresent(label, forKey: .label)
+        try c.encodeIfPresent(card, forKey: .card)
         if !docsWaiting.isEmpty { try c.encode(docsWaiting.map(WaitingDocJSON.init), forKey: .docsWaiting) }
         try c.encodeIfPresent(heldRound, forKey: .heldRound)
         if older { try c.encode(older, forKey: .older) }
@@ -789,8 +798,95 @@ extension Sequence where Element == AgentSession {
         reduce(0) { $0 + ($1.inNeedsYou ? 1 : 0) }
     }
 
+    public var needsYouCountOwn: Int {
+        reduce(0) { $0 + ($1.inNeedsYou && $1.home == nil ? 1 : 0) }
+    }
+
     public var listedOpen: Int {
         reduce(0) { $0 + $1.listOpen }
+    }
+}
+
+public struct SessionCard: Codable, Sendable, Hashable {
+    public let board: String
+    public let boardTitle: String?
+    public let id: String
+    public let number: Int?
+    public let title: String?
+    public let role: String?
+    public let step: String?
+    public let stepTitle: String?
+
+    public init(board: String, boardTitle: String? = nil, id: String, number: Int? = nil, title: String? = nil, role: String? = nil, step: String? = nil, stepTitle: String? = nil) {
+        self.board = board
+        self.boardTitle = boardTitle
+        self.id = id
+        self.number = number
+        self.title = title
+        self.role = role
+        self.step = step
+        self.stepTitle = stepTitle
+    }
+}
+
+extension SessionCard {
+    public func chip(title: String?) -> String? {
+        guard let stepTitle, !stepTitle.isEmpty else { return nil }
+        let step = stepTitle + " step"
+        guard let number, !Self.titled(title, number: number) else { return step }
+        return "#\(number) · " + step
+    }
+
+    private static func titled(_ title: String?, number: Int) -> Bool {
+        let lead = "#\(number)"
+        guard let title, title.hasPrefix(lead) else { return false }
+        return title.dropFirst(lead.count).first?.isNumber != true
+    }
+}
+
+public enum CardEntry {
+    public static let kind = "card"
+    public static let prefix = "fc_"
+    public static let page = "card:"
+    public static let storeLead = "Answer on the Mac · "
+
+    public static func matches(_ id: String) -> Bool {
+        id.hasPrefix(prefix)
+    }
+
+    public static func page(of id: String) -> String {
+        page + id
+    }
+}
+
+extension AgentSession {
+    public var isCardEntry: Bool {
+        kind == CardEntry.kind && home != nil
+    }
+
+    public var cardChip: String? {
+        isCardEntry ? nil : card?.chip(title: title)
+    }
+
+    public var cardEntryLine: String? {
+        guard isCardEntry else { return nil }
+        var text = pendingSummary?.text ?? ""
+        if text.hasPrefix(CardEntry.storeLead) { text.removeFirst(CardEntry.storeLead.count) }
+        guard let label, !label.isEmpty else { return text }
+        return text.isEmpty ? label : label + " · " + text
+    }
+}
+
+public enum PagePush {
+    public static func page(of activity: String?, section: String) -> String? {
+        guard let activity else { return nil }
+        let prefix = section + ":page/"
+        guard activity.hasPrefix(prefix), activity.count > prefix.count else { return nil }
+        return String(activity.dropFirst(prefix.count))
+    }
+
+    public static func section(ofSlot slot: String) -> String? {
+        slot.split(separator: ".", maxSplits: 1).first.map(String.init)
     }
 }
 

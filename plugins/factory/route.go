@@ -1,0 +1,354 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"slices"
+	"strings"
+
+	"clubmate/pkg/pluginsdk"
+)
+
+const (
+	markSkippedByHand = "skipped by hand"
+	markCapReached    = "round cap reached"
+	markWontDo        = "won't do"
+	markMovedByHand   = "moved by hand"
+
+	maxPriority = 3
+)
+
+var (
+	ErrNotAllowed = errors.New("the board does not allow this move")
+	ErrPastGate   = errors.New("only the user can move a card past the board's route")
+
+	errUserOnlyCardSet = errors.New("only the user can change a card")
+	errSameStep        = errors.New("the card is already on this step")
+	errCardDone        = errors.New("the card is done")
+)
+
+type moveArgs struct {
+	Card string `json:"card"`
+	Step string `json:"step"`
+	Why  string `json:"why"`
+}
+
+type cardSetArgs struct {
+	Card     string  `json:"card"`
+	Title    *string `json:"title"`
+	Text     *string `json:"text"`
+	Priority *int    `json:"priority"`
+	WontDo   *bool   `json:"wontDo"`
+}
+
+type moveReply struct {
+	Card    Card    `json:"card"`
+	Entries []Entry `json:"entries"`
+}
+
+func allowed(b Board, from, to string) (Move, bool) {
+	for _, m := range b.Moves {
+		if m.From == from && m.To == to {
+			return m, true
+		}
+	}
+	return Move{}, false
+}
+
+func moveCard(c *Card, b Board, to string, by Address, why string) (Entry, error) {
+	m, ok := allowed(b, c.Step, to)
+	if !ok {
+		return Entry{}, ErrNotAllowed
+	}
+	if c.State == stateWaitsForApproval && !m.Back {
+		return Entry{}, ErrPastGate
+	}
+	e := Entry{Kind: entryMove, By: by, From: c.Step, To: to, Why: why, Back: m.Back}
+	if m.Back {
+		key := c.Step + ">" + to
+		if c.Loops[key] >= m.Cap {
+			c.State = stateCapReached
+			e.Kind = entryMark
+			e.Step = c.Step
+			e.Text = markCapReached
+			return e, nil
+		}
+		if c.Loops == nil {
+			c.Loops = map[string]int{}
+		}
+		c.Loops[key]++
+	}
+	enter(c, b, to)
+	return e, nil
+}
+
+func cardColumn(c Card, b Board) string {
+	switch {
+	case c.State == stateWontDo:
+		return columnOf(b, columnArchive)
+	case needsYou(c.State):
+		return columnOf(b, columnNeedsYou)
+	case c.State == stateBlocked:
+		return columnOf(b, columnBlocked)
+	}
+	if s, ok := stepOf(b, c.Step); ok {
+		return s.Column
+	}
+	return columnOf(b, columnNeedsYou)
+}
+
+func moveCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args moveArgs) (any, error) {
+	if !isUser(cmd) {
+		return nil, ErrPastGate
+	}
+	if len([]rune(args.Why)) > maxText {
+		return nil, fmt.Errorf("invalid_params: why is longer than %d characters", maxText)
+	}
+	ws := cmd.WorkspaceID
+	if _, ok := a.store.card(ws, args.Card); !ok {
+		return nil, errCardNotFound
+	}
+	if err := a.tl.load(ctx, ws, args.Card); err != nil {
+		return nil, err
+	}
+	history := a.tl.list(ws, args.Card, 0, a.tl.count(ws, args.Card))
+	now := a.now()
+	var entries []Entry
+	c, _, err := a.store.mutateGate(ctx, ws, args.Card, func(c *Card, put func(Request) Request) error {
+		b, ok := a.store.board(ws, c.Board)
+		if !ok {
+			return errBoardNotFound
+		}
+		if _, ok := stepOf(b, args.Step); !ok {
+			return fmt.Errorf("invalid_params: the board has no step %q", args.Step)
+		}
+		if c.Step == args.Step {
+			return errSameStep
+		}
+		order := routeOrder(b)
+		move := Entry{
+			Kind: entryMove,
+			By:   userLocal,
+			From: c.Step,
+			To:   args.Step,
+			Why:  args.Why,
+			Back: slices.Index(order, args.Step) < slices.Index(order, c.Step),
+		}
+		entries = append(entries, move)
+		skipped := gatesPast(b, history, c.Step, args.Step)
+		for _, gate := range skipped {
+			entries = append(entries, Entry{Kind: entryMark, By: userLocal, Step: gate, Text: markSkippedByHand})
+		}
+		if len(skipped) > 0 {
+			c.Marks.SkippedByHand = &Skip{By: userLocal, At: now, Gate: skipped[0]}
+		}
+		a.dropGates(ws, *c, put, now, markMovedByHand)
+		enter(c, b, args.Step)
+		enterFinalByHand(c, b)
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	stored, err := a.record(ctx, ws, c, entries)
+	if err != nil {
+		return nil, err
+	}
+	if c.State == stateDone {
+		a.emit(ctx, topicCardDone, CardDone{Workspace: ws, Card: c.ID, Board: c.Board})
+		a.retrosLater(ws, c)
+	}
+	return moveReply{Card: a.withColumn(ws, c), Entries: stored}, nil
+}
+
+func cardSetCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args cardSetArgs) (any, error) {
+	if !isUser(cmd) {
+		return nil, errUserOnlyCardSet
+	}
+	var title string
+	if args.Title != nil {
+		title = strings.TrimSpace(*args.Title)
+		switch {
+		case title == "":
+			return nil, errTitleNeeded
+		case len([]rune(title)) > maxTitle:
+			return nil, errTitleLong
+		}
+	}
+	if args.Text != nil && len([]rune(*args.Text)) > maxText {
+		return nil, errTextLong
+	}
+	if args.Priority != nil && (*args.Priority < 0 || *args.Priority > maxPriority) {
+		return nil, fmt.Errorf("invalid_params: priority must be from 0 to %d", maxPriority)
+	}
+	ws := cmd.WorkspaceID
+	wontDo := false
+	c, _, err := a.store.mutateGate(ctx, ws, args.Card, func(c *Card, put func(Request) Request) error {
+		if args.WontDo != nil {
+			switch {
+			case *args.WontDo && c.State == stateDone:
+				return errCardDone
+			case *args.WontDo && c.State != stateWontDo:
+				c.State = stateWontDo
+				c.Ask = ""
+				wontDo = true
+				a.dropGates(ws, *c, put, a.now(), markWontDo)
+			case !*args.WontDo && c.State == stateWontDo:
+				c.State = stateQueued
+			}
+		}
+		if args.Title != nil {
+			c.Title = title
+		}
+		if args.Text != nil {
+			c.Text = *args.Text
+		}
+		if args.Priority != nil {
+			c.Priority = *args.Priority
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	if wontDo {
+		if _, err := a.record(ctx, ws, c, []Entry{{Kind: entryMark, By: userLocal, Step: c.Step, Text: markWontDo}}); err != nil {
+			return nil, err
+		}
+		a.emit(ctx, topicCardDone, CardDone{Workspace: ws, Card: c.ID, Board: c.Board, WontDo: true})
+		if err := a.closeTask(ctx, ws, c, "", true); err != nil {
+			fmt.Fprintf(os.Stderr, "factory: close the backlog task of card #%d: %v\n", c.Number, err)
+		}
+	}
+	return a.withColumn(ws, c), nil
+}
+
+func (a *app) record(ctx context.Context, ws string, c Card, entries []Entry) ([]Entry, error) {
+	stored := make([]Entry, 0, len(entries))
+	for _, e := range entries {
+		saved, err := a.tl.append(ctx, ws, c.ID, e)
+		if err != nil {
+			return stored, err
+		}
+		stored = append(stored, saved)
+		if e.Kind == entryMove {
+			a.emit(ctx, topicCardMoved, CardMoved{
+				Workspace: ws,
+				Card:      c.ID,
+				Number:    c.Number,
+				Board:     c.Board,
+				From:      e.From,
+				To:        e.To,
+				By:        string(e.By),
+				Back:      e.Back,
+			})
+		}
+	}
+	return stored, nil
+}
+
+func (a *app) withColumn(ws string, c Card) Card {
+	if b, ok := a.store.board(ws, c.Board); ok {
+		c.Column = cardColumn(c, b)
+	}
+	return c
+}
+
+func enter(c *Card, b Board, to string) {
+	c.Step = to
+	c.State = stateQueued
+	c.Ask = ""
+	c.Draft = false
+	c.BoardVersion = b.Version
+	if s, ok := stepOf(b, to); ok && columnKind(b, s.Column) == columnDone {
+		c.State = stateDone
+	}
+}
+
+func gatesPast(b Board, history []Entry, from, to string) []string {
+	order := routeOrder(b)
+	start, end := slices.Index(order, from), slices.Index(order, to)
+	if start < 0 || end <= start {
+		return nil
+	}
+	var out []string
+	for _, id := range order[start:end] {
+		if s, ok := stepOf(b, id); ok && isGate(s) && !gatePassed(order, history, id) {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
+func gatePassed(order []string, history []Entry, gate string) bool {
+	at := slices.Index(order, gate)
+	for _, e := range slices.Backward(history) {
+		switch {
+		case e.Kind == entryMark && e.Text == markSkippedByHand && e.Step == gate:
+			return true
+		case e.Kind == entryMove && !e.Back && e.From == gate:
+			return true
+		case e.Kind == entryMove && e.Back && slices.Index(order, e.To) <= at:
+			return false
+		}
+	}
+	return false
+}
+
+func isGate(s Step) bool {
+	return s.Gate != nil && (s.Gate.Decider != "" || s.Gate.Final)
+}
+
+func routeOrder(b Board) []string {
+	if len(b.Steps) == 0 {
+		return nil
+	}
+	seen := map[string]bool{}
+	out := make([]string, 0, len(b.Steps))
+	for step := b.Steps[0].ID; step != "" && !seen[step]; {
+		seen[step] = true
+		out = append(out, step)
+		next := ""
+		for _, m := range b.Moves {
+			if m.From == step && !m.Back {
+				next = m.To
+				break
+			}
+		}
+		step = next
+	}
+	for _, s := range b.Steps {
+		if !seen[s.ID] {
+			out = append(out, s.ID)
+		}
+	}
+	return out
+}
+
+func stepOf(b Board, id string) (Step, bool) {
+	i := slices.IndexFunc(b.Steps, func(s Step) bool { return s.ID == id })
+	if i < 0 {
+		return Step{}, false
+	}
+	return b.Steps[i], true
+}
+
+func columnOf(b Board, kind string) string {
+	for _, col := range b.Columns {
+		if col.Kind == kind {
+			return col.ID
+		}
+	}
+	return kind
+}
+
+func columnKind(b Board, id string) string {
+	for _, col := range b.Columns {
+		if col.ID == id {
+			return col.Kind
+		}
+	}
+	return ""
+}

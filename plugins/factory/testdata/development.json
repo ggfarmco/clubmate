@@ -1,0 +1,200 @@
+{
+  "factory": 1,
+  "board": {
+    "title": "Development",
+    "columns": [
+      {
+        "id": "needsYou",
+        "title": "Needs you",
+        "kind": "needsYou"
+      },
+      {
+        "id": "backlog",
+        "title": "Backlog",
+        "kind": "backlog"
+      },
+      {
+        "id": "progress",
+        "title": "In progress",
+        "kind": "progress"
+      },
+      {
+        "id": "blocked",
+        "title": "Blocked",
+        "kind": "blocked"
+      },
+      {
+        "id": "merge",
+        "title": "Waiting for merge",
+        "kind": "merge"
+      },
+      {
+        "id": "done",
+        "title": "Done",
+        "kind": "done"
+      },
+      {
+        "id": "archive",
+        "title": "Archive",
+        "kind": "archive"
+      }
+    ],
+    "steps": [
+      {
+        "id": "analyst",
+        "title": "Analyst",
+        "role": "analyst",
+        "column": "progress",
+        "kind": "spike"
+      },
+      {
+        "id": "architect",
+        "title": "Architect",
+        "role": "architect",
+        "column": "progress",
+        "kind": "spike"
+      },
+      {
+        "id": "dev",
+        "title": "Developer",
+        "role": "developer",
+        "column": "progress",
+        "kind": "feature",
+        "code": true
+      },
+      {
+        "id": "qa",
+        "title": "QA",
+        "role": "qa",
+        "column": "progress",
+        "kind": "review",
+        "code": true
+      },
+      {
+        "id": "security",
+        "title": "Security",
+        "role": "security",
+        "column": "progress",
+        "kind": "review",
+        "code": true
+      },
+      {
+        "id": "merge",
+        "title": "Merge",
+        "role": "requester",
+        "column": "merge"
+      },
+      {
+        "id": "done",
+        "title": "Done",
+        "column": "done"
+      }
+    ],
+    "moves": [
+      {
+        "from": "analyst",
+        "to": "architect"
+      },
+      {
+        "from": "architect",
+        "to": "dev"
+      },
+      {
+        "from": "dev",
+        "to": "qa"
+      },
+      {
+        "from": "qa",
+        "to": "security"
+      },
+      {
+        "from": "security",
+        "to": "merge"
+      },
+      {
+        "from": "merge",
+        "to": "done"
+      },
+      {
+        "from": "dev",
+        "to": "analyst",
+        "back": true,
+        "cap": 3
+      },
+      {
+        "from": "qa",
+        "to": "dev",
+        "back": true,
+        "cap": 3
+      },
+      {
+        "from": "qa",
+        "to": "analyst",
+        "back": true,
+        "cap": 2
+      },
+      {
+        "from": "security",
+        "to": "dev",
+        "back": true,
+        "cap": 3
+      },
+      {
+        "from": "architect",
+        "to": "analyst",
+        "back": true,
+        "cap": 3
+      }
+    ],
+    "gates": [
+      {
+        "step": "architect",
+        "decider": "user",
+        "when": [
+          "architecture"
+        ],
+        "fallback": {
+          "after": "1h0m0s",
+          "to": "model:fable"
+        }
+      },
+      {
+        "step": "merge",
+        "final": true
+      }
+    ],
+    "roles": [
+      {
+        "id": "requester",
+        "title": "Requester",
+        "filler": "user"
+      },
+      {
+        "id": "analyst",
+        "title": "Analyst"
+      },
+      {
+        "id": "architect",
+        "title": "Architect"
+      },
+      {
+        "id": "developer",
+        "title": "Developer"
+      },
+      {
+        "id": "qa",
+        "title": "QA"
+      },
+      {
+        "id": "security",
+        "title": "Security"
+      }
+    ],
+    "sources": [],
+    "automation": {
+      "on": true,
+      "perDay": 20
+    },
+    "outsideWakeCap": 3
+  }
+}

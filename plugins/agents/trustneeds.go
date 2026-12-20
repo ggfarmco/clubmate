@@ -159,7 +159,7 @@ func (a *app) trustSynced(workspace string) {
 			go func(n trustNeed) {
 				title, _ := a.trustGate(n.Gate)
 				still := func() bool { return a.trustNeeds.waiting(workspace, n.Gate) }
-				a.notes.cardedIf(notifyPost{WorkspaceID: workspace, Session: n.Gate, Collapse: n.Gate, Title: title, Message: trustWords(n.Waits), Kind: notifyAsks}, still)
+				a.notes.cardedIf(notifyPost{WorkspaceID: workspace, Session: n.Gate, Collapse: n.Gate, Title: title, Message: trustWords(n.Waits), Kind: notifyAsks, Request: trustRequest + n.Gate}, still)
 			}(n)
 		}
 	}

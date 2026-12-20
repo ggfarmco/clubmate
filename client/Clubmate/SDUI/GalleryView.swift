@@ -33,6 +33,18 @@ struct GalleryView: View {
         else {
             return SDUINode(type: "empty", props: ["text": .string("gallery fixture missing")])
         }
-        return node
+        guard let flag = CommandLine.arguments.firstIndex(of: "--sdui-gallery-only"), CommandLine.arguments.indices.contains(flag + 1) else { return node }
+        let id = CommandLine.arguments[flag + 1]
+        return node.first { $0.id == id } ?? node
+    }
+}
+
+private extension SDUINode {
+    func first(where match: (SDUINode) -> Bool) -> SDUINode? {
+        if match(self) { return self }
+        for child in children {
+            if let found = child.first(where: match) { return found }
+        }
+        return nil
     }
 }

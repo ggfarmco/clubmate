@@ -64,13 +64,17 @@ func TestCompanionFixtures(t *testing.T) {
 
 	var sessions, transcript json.RawMessage
 	require.NoError(t, f.run(t, workspace, "agents.sessions", map[string]any{}, &sessions))
+	entry := map[string]any{"id": "fc_00000000000000c1", "title": "#12 Add a login", "label": "Product", "text": "Answer on the Mac · Waits for your approval", "since": fixtureTime}
+	require.NoError(t, f.h.PluginCall(t, "factory", "command.run", map[string]any{"id": "agents.needs-set", "workspaceId": workspace, "args": map[string]any{"home": "factory", "entries": []map[string]any{entry}}}))
+	var withCard json.RawMessage
+	require.NoError(t, f.run(t, workspace, "agents.sessions", map[string]any{}, &withCard))
 	require.NoError(t, f.run(t, workspace, "agents.transcript", map[string]any{"session": waiting}, &transcript))
 	require.NoError(t, f.run(t, workspace, "agents.cancel", map[string]any{"session": waiting}, nil))
 
 	scrub := strings.NewReplacer(repo, fixtureWorktree, workspace, fixtureWorkspace)
 	normalized := normalize(t, scrub, sessions)
 	checkFixture(t, "agents-sessions.json", normalized)
-	storecontract.Check(t, "./plugins/agents -run Companion", "agents-sessions.json", normalized)
+	storecontract.Check(t, "./plugins/agents -run Companion", "agents-sessions.json", normalize(t, scrub, withCard))
 	checkFixture(t, "agents-transcript.json", normalize(t, scrub, transcript))
 }
 

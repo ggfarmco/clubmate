@@ -1,0 +1,869 @@
+package main
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"clubmate/pkg/id"
+	"clubmate/pkg/pluginsdk"
+	"clubmate/pkg/sdui"
+)
+
+const (
+	retroStep     = "retro"
+	retroKind     = "review"
+	retroSize     = "S"
+	retroEntries  = 60
+	retroChars    = 12000
+	retroOps      = 20
+	maxNoteChars  = 1000
+	maxMemory     = 200
+	notifyTitle   = "Factory"
+	notifyKind    = "info"
+	notifyTimeout = 5 * time.Second
+
+	sourceUser = "you"
+	sourceSelf = "own note"
+
+	transcriptGone = "transcript not available"
+
+	markRetroNoChange = "retro ended without changes"
+)
+
+var (
+	errUserOnlyMemory  = errors.New("only the user edits or removes a memory note; an agent adds a note to its own memory")
+	errUserOnlyRetro   = errors.New("only the user starts a retro")
+	errUserOnlyUndo    = errors.New("only the user undoes a retro note")
+	errNotRetroRun     = errors.New("only a retro run can apply a retro")
+	errRetroApplied    = errors.New("this retro is already applied")
+	errNoteNotFound    = errors.New("note not found")
+	errNoteNotUndoable = errors.New("this note was not added or changed by a retro")
+	errRetroTarget     = errors.New("invalid_params: give agent or card")
+	errNoCardOfAgent   = errors.New("this agent has not worked on a card yet: give card")
+	errNoteText        = fmt.Errorf("invalid_params: a note is 1 to %d characters", maxNoteChars)
+	errMemoryFull      = fmt.Errorf("memory is full (%d notes): remove a note first", maxMemory)
+	errRetroOps        = fmt.Errorf("invalid_params: at most %d items in each of add, change and remove", retroOps)
+	errRetroMismatch   = errors.New("invalid_params: agent, team and card must match the retro this run was started for")
+	errPairText        = errors.New(`invalid_params: write each item as "<id>|<text>"`)
+)
+
+type Retro struct {
+	Run     string    `json:"run"`
+	Card    string    `json:"card"`
+	Number  int       `json:"number"`
+	Agent   string    `json:"agent,omitempty"`
+	Team    bool      `json:"team,omitempty"`
+	Auto    bool      `json:"auto,omitempty"`
+	By      Address   `json:"by"`
+	At      time.Time `json:"at"`
+	Started bool      `json:"started,omitempty"`
+	Applied bool      `json:"applied,omitempty"`
+	Done    bool      `json:"done,omitempty"`
+}
+
+type memoryNoteArgs struct {
+	Agent  string `json:"agent"`
+	Text   string `json:"text"`
+	Note   string `json:"note"`
+	Remove bool   `json:"remove"`
+}
+
+type retroArgs struct {
+	Agent string `json:"agent"`
+	Card  string `json:"card"`
+}
+
+type retroApplyArgs struct {
+	Agent  string   `json:"agent"`
+	Team   bool     `json:"team"`
+	Card   string   `json:"card"`
+	Add    []string `json:"add"`
+	Change []string `json:"change"`
+	Remove []string `json:"remove"`
+}
+
+type retroUndoArgs struct {
+	Agent string `json:"agent"`
+	Note  string `json:"note"`
+}
+
+type retroReply struct {
+	Run   string `json:"run"`
+	Card  string `json:"card"`
+	Agent string `json:"agent,omitempty"`
+}
+
+type retroApplyReply struct {
+	Changed int     `json:"changed"`
+	Entry   Entry   `json:"entry"`
+	Agents  []Agent `json:"agents"`
+}
+
+type memoryReply struct {
+	Agent Agent `json:"agent"`
+	Note  Note  `json:"note,omitempty"`
+}
+
+func memoryNoteCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args memoryNoteArgs) (any, error) {
+	ws := cmd.WorkspaceID
+	user := isUser(cmd)
+	run := ""
+	if !user {
+		agent, r, ok := a.callerAgent(ws, cmd)
+		if !ok || agent != args.Agent || args.Note != "" || args.Remove {
+			return nil, errUserOnlyMemory
+		}
+		run = r
+	}
+	text := strings.TrimSpace(args.Text)
+	if !args.Remove && (text == "" || len([]rune(text)) > maxNoteChars) {
+		return nil, errNoteText
+	}
+	now := a.now()
+	var note Note
+	agents, err := a.store.mutateAgents(ctx, ws, []string{args.Agent}, "", func(m map[string]*Agent, _ *Retro) error {
+		ag := m[args.Agent]
+		switch {
+		case args.Note == "" && !args.Remove:
+			if len(ag.Memory) >= maxMemory {
+				return errMemoryFull
+			}
+			source := sourceUser
+			if !user {
+				source = sourceSelf
+			}
+			note = Note{ID: id.New("fn"), Text: text, Source: source, Run: run, At: now}
+			ag.Memory = append(ag.Memory, note)
+			return nil
+		case args.Note == "":
+			return errNoteNotFound
+		}
+		i := slices.IndexFunc(ag.Memory, func(n Note) bool { return n.ID == args.Note })
+		if i < 0 {
+			return errNoteNotFound
+		}
+		if args.Remove {
+			ag.Memory = slices.Delete(ag.Memory, i, i+1)
+			return nil
+		}
+		ag.Memory[i] = Note{ID: args.Note, Text: text, Source: sourceUser, At: now}
+		note = ag.Memory[i]
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return memoryReply{Agent: agents[0], Note: note}, nil
+}
+
+func retroCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args retroArgs) (any, error) {
+	if !isUser(cmd) {
+		return nil, errUserOnlyRetro
+	}
+	ws := cmd.WorkspaceID
+	if args.Agent == "" && args.Card == "" {
+		return nil, errRetroTarget
+	}
+	var ag *Agent
+	if args.Agent != "" {
+		found, ok := a.store.agent(ws, args.Agent)
+		if !ok {
+			return nil, errAgentNotFound
+		}
+		ag = &found
+	}
+	cardID := args.Card
+	if cardID == "" {
+		last, ok := a.lastCardOf(ws, agentAddress(ag.ID))
+		if !ok {
+			return nil, errNoCardOfAgent
+		}
+		cardID = last
+	}
+	c, ok := a.store.card(ws, cardID)
+	if !ok {
+		return nil, errCardNotFound
+	}
+	rec := a.newRetro(c, ag, false)
+	if _, err := a.store.addRetros(ctx, ws, c.ID, []Retro{rec}, false); err != nil {
+		return nil, err
+	}
+	a.poke(ws)
+	return retroReply{Run: rec.Run, Card: c.ID, Agent: rec.Agent}, nil
+}
+
+func (a *app) startRetros(ctx context.Context, ws string, c Card) error {
+	if err := a.tl.load(ctx, ws, c.ID); err != nil {
+		return err
+	}
+	var recs []Retro
+	for _, ag := range a.workedOn(ws, c) {
+		recs = append(recs, a.newRetro(c, &ag, true))
+	}
+	recs = append(recs, a.newRetro(c, nil, true))
+	added, err := a.store.addRetros(ctx, ws, c.ID, recs, true)
+	if err != nil {
+		return err
+	}
+	if added {
+		a.poke(ws)
+	}
+	return nil
+}
+
+func (a *app) retrosLater(ws string, c Card) {
+	pl := a.pl
+	if pl == nil || pl.bg.Err() != nil {
+		return
+	}
+	pl.wg.Add(1)
+	go func() {
+		defer pl.wg.Done()
+		ctx, cancel := context.WithTimeout(pl.bg, commandTimeout)
+		defer cancel()
+		if err := a.startRetros(ctx, ws, c); err != nil && pl.bg.Err() == nil {
+			fmt.Fprintf(os.Stderr, "factory: start the retros of card %s: %v\n", c.ID, err)
+		}
+	}()
+}
+
+func (a *app) newRetro(c Card, ag *Agent, auto bool) Retro {
+	rec := Retro{Run: id.New("fs"), Card: c.ID, Number: c.Number, Auto: auto, At: a.now()}
+	if ag == nil {
+		rec.Team, rec.By = true, Address(addrModel+":"+defaultRuntime)
+		return rec
+	}
+	rec.Agent, rec.By = ag.ID, agentAddress(ag.ID)
+	return rec
+}
+
+func (a *app) startRetroRun(ctx context.Context, ws string, rec Retro) error {
+	c, ok := a.store.card(ws, rec.Card)
+	if !ok {
+		return errCardNotFound
+	}
+	b, ok := a.store.board(ws, c.Board)
+	if !ok {
+		return errBoardNotFound
+	}
+	if err := a.tl.load(ctx, ws, c.ID); err != nil {
+		return err
+	}
+	start := StepStart{
+		Workspace: ws,
+		Card:      c.ID,
+		Ref:       cardRef(c, b, Step{ID: retroStep, Title: "Retro"}),
+		Step:      retroStep,
+		Kind:      retroKind,
+		Size:      retroSize,
+		Base:      b.Base,
+		Repo:      b.Repo,
+		Run:       rec.Run,
+		Runtime:   defaultRuntime,
+	}
+	var owners []Agent
+	if rec.Team {
+		owners = a.store.agents(ws)
+	} else if ag, ok := a.store.agent(ws, rec.Agent); ok {
+		owners = []Agent{ag}
+		start.Runtime, start.Model, start.Effort = cmp.Or(ag.Runtime, defaultRuntime), ag.Model, ag.Effort
+	}
+	start.Prompt = retroPrompt(rec, c, owners, a.tl.list(ws, c.ID, 0, retroEntries))
+	if _, err := a.exec.StartStep(ctx, start); err != nil {
+		return err
+	}
+	_, err := a.store.updateRetro(ctx, ws, rec.Run, func(r *Retro) { r.Started = true })
+	return err
+}
+
+func (a *app) giveUpRetro(ws, run string) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(a.pl.bg), commandTimeout)
+	defer cancel()
+	if _, err := a.store.updateRetro(ctx, ws, run, func(r *Retro) { r.Done = true }); err != nil {
+		fmt.Fprintf(os.Stderr, "factory: close retro %s: %v\n", run, err)
+	}
+}
+
+func (a *app) retroEnded(ctx context.Context, ev ExecEvent) {
+	rec, ok := a.store.retro(ev.Workspace, ev.Run)
+	if !ok || rec.Done {
+		return
+	}
+	if _, err := a.store.updateRetro(ctx, ev.Workspace, ev.Run, func(r *Retro) { r.Done = true }); err != nil {
+		fmt.Fprintf(os.Stderr, "factory: close retro %s: %v\n", ev.Run, err)
+		return
+	}
+	if rec.Applied {
+		return
+	}
+	c, ok := a.store.card(ev.Workspace, rec.Card)
+	if !ok {
+		return
+	}
+	entry := Entry{Kind: entryMark, By: rec.By, Step: retroStep, Run: ev.Run, Text: markRetroNoChange}
+	if _, err := a.record(ctx, ev.Workspace, c, []Entry{entry}); err != nil {
+		fmt.Fprintf(os.Stderr, "factory: mark retro %s: %v\n", ev.Run, err)
+	}
+}
+
+func retroApplyCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args retroApplyArgs) (any, error) {
+	if len(args.Add) > retroOps || len(args.Change) > retroOps || len(args.Remove) > retroOps {
+		return nil, errRetroOps
+	}
+	ws := cmd.WorkspaceID
+	run, ok := a.runOfCaller(cmd)
+	if !ok {
+		return nil, errNotRetroRun
+	}
+	rec, ok := a.store.retro(ws, run)
+	if !ok {
+		return nil, errNotRetroRun
+	}
+	switch {
+	case rec.Applied:
+		return nil, errRetroApplied
+	case args.Card != rec.Card, args.Agent != "" && args.Agent != rec.Agent, args.Team && !rec.Team:
+		return nil, errRetroMismatch
+	}
+	ops, err := a.parseOps(ws, rec, args)
+	if err != nil {
+		return nil, err
+	}
+	c, ok := a.store.card(ws, rec.Card)
+	if !ok {
+		return nil, errCardNotFound
+	}
+	owners := ops.owners()
+	if !rec.Team && slices.ContainsFunc(owners, func(owner string) bool { return owner != rec.Agent }) {
+		return nil, errRetroMismatch
+	}
+	now := a.now()
+	var res applied
+	agents, err := a.store.mutateAgents(ctx, ws, owners, run, func(m map[string]*Agent, r *Retro) error {
+		var err error
+		if res, err = ops.apply(m, rec, now); err != nil {
+			return err
+		}
+		r.Applied, r.Done = true, true
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	entry := Entry{Kind: entryRetro, By: rec.By, Step: retroStep, Run: run, Text: res.summary(agents), Why: res.removedText()}
+	stored, err := a.record(ctx, ws, c, []Entry{entry})
+	if err != nil {
+		return nil, err
+	}
+	if res.count() > 0 {
+		a.notifyRetro(ctx, ws, c, res.summary(agents))
+	}
+	return retroApplyReply{Changed: res.count(), Entry: stored[0], Agents: agents}, nil
+}
+
+func retroUndoCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args retroUndoArgs) (any, error) {
+	if !isUser(cmd) {
+		return nil, errUserOnlyUndo
+	}
+	var note Note
+	agents, err := a.store.mutateAgents(ctx, cmd.WorkspaceID, []string{args.Agent}, "", func(m map[string]*Agent, _ *Retro) error {
+		ag := m[args.Agent]
+		i := slices.IndexFunc(ag.Memory, func(n Note) bool { return n.ID == args.Note })
+		if i < 0 {
+			return errNoteNotFound
+		}
+		n := ag.Memory[i]
+		switch {
+		case n.New:
+			ag.Memory = slices.Delete(ag.Memory, i, i+1)
+		case n.Prev != "":
+			ag.Memory[i] = Note{ID: n.ID, Text: n.Prev, Source: n.PrevSource, Run: n.PrevRun, At: n.At}
+			note = ag.Memory[i]
+		default:
+			return errNoteNotUndoable
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return memoryReply{Agent: agents[0], Note: note}, nil
+}
+
+type retroOpsList struct {
+	adds    []retroAdd
+	changes []retroChange
+	removes []string
+	agents  []Agent
+}
+
+type retroAdd struct {
+	agent string
+	text  string
+}
+
+type retroChange struct {
+	note string
+	text string
+}
+
+type applied struct {
+	added    map[string]int
+	changed  int
+	removed  []Note
+	newTotal int
+}
+
+func (a *app) parseOps(ws string, rec Retro, args retroApplyArgs) (retroOpsList, error) {
+	ops := retroOpsList{agents: a.store.agents(ws)}
+	for _, item := range args.Add {
+		target, text := rec.Agent, item
+		if rec.Team {
+			ref, rest, ok := strings.Cut(item, "|")
+			if !ok {
+				return ops, fmt.Errorf(`invalid_params: in a team retro write each add as "<agent id or name>|<text>"`)
+			}
+			ag, ok := ops.find(ref)
+			if !ok {
+				return ops, fmt.Errorf("invalid_params: no agent %q", ref)
+			}
+			target, text = ag.ID, rest
+		}
+		if text = strings.TrimSpace(text); text == "" || len([]rune(text)) > maxNoteChars {
+			return ops, errNoteText
+		}
+		ops.adds = append(ops.adds, retroAdd{agent: target, text: text})
+	}
+	for _, item := range args.Change {
+		note, text, ok := strings.Cut(item, "|")
+		if !ok {
+			return ops, errPairText
+		}
+		if text = strings.TrimSpace(text); text == "" || len([]rune(text)) > maxNoteChars {
+			return ops, errNoteText
+		}
+		ops.changes = append(ops.changes, retroChange{note: strings.TrimSpace(note), text: text})
+	}
+	for _, note := range args.Remove {
+		ops.removes = append(ops.removes, strings.TrimSpace(note))
+	}
+	return ops, nil
+}
+
+func (o retroOpsList) find(ref string) (Agent, bool) {
+	i := slices.IndexFunc(o.agents, func(ag Agent) bool { return ag.ID == ref || strings.EqualFold(ag.Name, ref) })
+	if i < 0 {
+		return Agent{}, false
+	}
+	return o.agents[i], true
+}
+
+func (o retroOpsList) owners() []string {
+	var ids []string
+	for _, add := range o.adds {
+		ids = append(ids, add.agent)
+	}
+	for _, note := range o.notes() {
+		for _, ag := range o.agents {
+			if slices.ContainsFunc(ag.Memory, func(n Note) bool { return n.ID == note }) {
+				ids = append(ids, ag.ID)
+			}
+		}
+	}
+	slices.Sort(ids)
+	return slices.Compact(ids)
+}
+
+func (o retroOpsList) notes() []string {
+	notes := slices.Clone(o.removes)
+	for _, ch := range o.changes {
+		notes = append(notes, ch.note)
+	}
+	return notes
+}
+
+func (o retroOpsList) apply(m map[string]*Agent, rec Retro, now time.Time) (applied, error) {
+	res := applied{added: map[string]int{}}
+	source := "retro #" + strconv.Itoa(rec.Number)
+	owner := func(note string) (*Agent, int, bool) {
+		for _, ag := range m {
+			if i := slices.IndexFunc(ag.Memory, func(n Note) bool { return n.ID == note }); i >= 0 {
+				return ag, i, true
+			}
+		}
+		return nil, 0, false
+	}
+	for _, ch := range o.changes {
+		ag, i, ok := owner(ch.note)
+		if !ok {
+			return res, fmt.Errorf("%w: %s", errNoteNotFound, ch.note)
+		}
+		old := ag.Memory[i]
+		if old.Text == ch.text {
+			continue
+		}
+		ag.Memory[i] = Note{ID: old.ID, Text: ch.text, Source: source, Run: rec.Run, At: now, New: old.New, Prev: old.Text, PrevSource: old.Source, PrevRun: old.Run}
+		res.changed++
+	}
+	for _, note := range o.removes {
+		ag, i, ok := owner(note)
+		if !ok {
+			return res, fmt.Errorf("%w: %s", errNoteNotFound, note)
+		}
+		res.removed = append(res.removed, ag.Memory[i])
+		ag.Memory = slices.Delete(ag.Memory, i, i+1)
+	}
+	for _, add := range o.adds {
+		ag := m[add.agent]
+		if slices.ContainsFunc(ag.Memory, func(n Note) bool { return strings.EqualFold(n.Text, add.text) }) {
+			continue
+		}
+		ag.Memory = append(ag.Memory, Note{ID: id.New("fn"), Text: add.text, Source: source, Run: rec.Run, At: now, New: true})
+		res.added[add.agent]++
+		res.newTotal++
+	}
+	for _, ag := range m {
+		if len(ag.Memory) > maxMemory {
+			return res, errMemoryFull
+		}
+	}
+	return res, nil
+}
+
+func (r applied) count() int {
+	return r.changed + len(r.removed) + r.newTotal
+}
+
+func (r applied) summary(agents []Agent) string {
+	if r.count() == 0 {
+		return "no changes"
+	}
+	parts := []string{"changed " + strconv.Itoa(r.count()) + " notes"}
+	for _, ag := range agents {
+		if n := r.added[ag.ID]; n > 0 {
+			role := ag.Name
+			if len(ag.Roles) > 0 {
+				role = ag.Roles[0]
+			}
+			parts = append(parts, role+" "+strconv.Itoa(n)+" new")
+		}
+	}
+	return strings.Join(parts, " · ")
+}
+
+func (r applied) removedText() string {
+	texts := make([]string, 0, len(r.removed))
+	for _, n := range r.removed {
+		texts = append(texts, n.Text)
+	}
+	if len(texts) == 0 {
+		return ""
+	}
+	return "removed: " + strings.Join(texts, "; ")
+}
+
+func (a *app) notifyRetro(ctx context.Context, ws string, c Card, summary string) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), notifyTimeout)
+	defer cancel()
+	req := map[string]any{
+		"workspaceId": ws,
+		"title":       notifyTitle,
+		"kind":        notifyKind,
+		"message":     "Retro on " + cardTitle(c) + " " + summary,
+	}
+	if err := a.host.Call(ctx, "notify.post", req, nil); err != nil {
+		fmt.Fprintf(os.Stderr, "factory: notify retro on card %s: %v\n", c.ID, err)
+	}
+}
+
+func (a *app) transcriptAction(run string) (sdui.Action, string) {
+	return a.transcriptActionFor(run, false)
+}
+
+func (a *app) transcriptActionFor(run string, phone bool) (sdui.Action, string) {
+	link, ok := a.exec.TranscriptLink(run)
+	switch {
+	case !ok:
+		return sdui.Action{}, transcriptGone
+	case phone:
+		return link.Phone, ""
+	}
+	return link.Mac, ""
+}
+
+func (a *app) workedOn(ws string, c Card) []Agent {
+	seen := map[Address]bool{}
+	if cl, ok := a.store.claim(ws, c.ID); ok {
+		seen[cl.Agent] = true
+	}
+	for _, p := range a.store.pastOf(ws, c.ID) {
+		seen[p.Agent] = true
+	}
+	for _, e := range a.tl.list(ws, c.ID, 0, a.tl.count(ws, c.ID)) {
+		seen[e.By] = true
+	}
+	var out []Agent
+	for _, ag := range a.store.agents(ws) {
+		if seen[agentAddress(ag.ID)] {
+			out = append(out, ag)
+		}
+	}
+	return out
+}
+
+func (a *app) lastCardOf(ws string, agent Address) (string, bool) {
+	var best Card
+	for _, c := range a.store.cards(ws, "") {
+		worked := slices.ContainsFunc(a.store.pastOf(ws, c.ID), func(p pastRun) bool { return p.Agent == agent })
+		if cl, ok := a.store.claim(ws, c.ID); ok && cl.Agent == agent {
+			worked = true
+		}
+		if worked && (best.ID == "" || c.Updated.After(best.Updated)) {
+			best = c
+		}
+	}
+	return best.ID, best.ID != ""
+}
+
+func (a *app) callerAgent(ws string, cmd pluginsdk.CommandRun) (string, string, bool) {
+	run, ok := a.runOfCaller(cmd)
+	if !ok {
+		return "", "", false
+	}
+	by, ok := a.store.agentOfRun(ws, run)
+	if !ok {
+		return "", "", false
+	}
+	_, ref, err := ParseAddress(string(by))
+	return ref, run, err == nil
+}
+
+func retroPrompt(rec Retro, c Card, owners []Agent, thread []Entry) string {
+	var p strings.Builder
+	line := func(format string, args ...any) {
+		fmt.Fprintf(&p, format, args...)
+		p.WriteByte('\n')
+	}
+	line("%s", promptBlock)
+	if rec.Team {
+		line("You run a retro for the team on card #%d: %s. The card is done or its work is over.", c.Number, c.Title)
+	} else {
+		line("You run a retro for agent %s on card #%d: %s.", rec.Agent, c.Number, c.Title)
+	}
+	line("Read the card's history and the verdicts. Find what worked, what the user or a decider corrected, and decisions worth keeping. Keep a note short and about one fact.")
+	line("")
+	line("## Card #%d: %s", c.Number, c.Title)
+	if c.Text != "" {
+		line("%s", clip(c.Text, threadChars))
+	}
+	line("")
+	line("## History (oldest first)")
+	var total int
+	var lines []string
+	for i := len(thread) - 1; i >= 0; i-- {
+		text := entryLine(thread[i])
+		if total += len([]rune(text)); total > retroChars {
+			break
+		}
+		lines = append(lines, text)
+	}
+	slices.Reverse(lines)
+	for _, text := range lines {
+		line("- %s", text)
+	}
+	for _, ag := range owners {
+		line("")
+		line("## Memory of %s (%s), id %s", ag.Name, strings.Join(ag.Roles, ", "), ag.ID)
+		if len(ag.Memory) == 0 {
+			line("(no notes)")
+		}
+		for _, n := range ag.Memory {
+			line("- %s: %s", n.ID, n.Text)
+		}
+	}
+	line("")
+	if rec.Team {
+		line("Finish with factory_retro_apply {card: %q, team: true, add: [\"<agent id or name>|<text>\"], change: [\"<note id>|<new text>\"], remove: [\"<note id>\"]}.", c.ID)
+	} else {
+		line("Finish with factory_retro_apply {card: %q, agent: %q, add: [\"<text>\"], change: [\"<note id>|<new text>\"], remove: [\"<note id>\"]}.", c.ID, rec.Agent)
+	}
+	line("Call it once. The changes apply at once and the user can undo each one. Leave a list out when it has nothing.")
+	return p.String()
+}
+
+func (s *store) retro(ws, run string) (Retro, bool) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	st := s.state[ws]
+	if st == nil {
+		return Retro{}, false
+	}
+	r, ok := st.retros[run]
+	return r, ok
+}
+
+func (s *store) retroList(ws string) []Retro {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	st := s.state[ws]
+	if st == nil {
+		return nil
+	}
+	out := make([]Retro, 0, len(st.retros))
+	for _, r := range st.retros {
+		out = append(out, r)
+	}
+	slices.SortFunc(out, func(x, y Retro) int { return cmp.Or(x.At.Compare(y.At), strings.Compare(x.Run, y.Run)) })
+	return out
+}
+
+func (s *store) addRetros(ctx context.Context, ws, card string, recs []Retro, once bool) (bool, error) {
+	if err := s.ensure(ctx, ws); err != nil {
+		return false, err
+	}
+	defer s.lock(ws)()
+	if once && slices.ContainsFunc(s.retroList(ws), func(r Retro) bool { return r.Card == card && r.Auto }) {
+		return false, nil
+	}
+	for i, r := range recs {
+		if err := s.h.StorageSet(ctx, retroKey(ws, r.Run), r); err != nil {
+			for _, done := range recs[:i] {
+				_ = s.h.StorageDelete(ctx, retroKey(ws, done.Run))
+			}
+			return false, err
+		}
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, r := range recs {
+		s.state[ws].retros[r.Run] = r
+	}
+	return true, nil
+}
+
+func (s *store) updateRetro(ctx context.Context, ws, run string, fn func(*Retro)) (Retro, error) {
+	if err := s.ensure(ctx, ws); err != nil {
+		return Retro{}, err
+	}
+	defer s.lock(ws)()
+	r, ok := s.retro(ws, run)
+	if !ok {
+		return Retro{}, errNotRetroRun
+	}
+	fn(&r)
+	if err := s.h.StorageSet(ctx, retroKey(ws, run), r); err != nil {
+		return Retro{}, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.state[ws].retros[run] = r
+	return r, nil
+}
+
+func (s *store) mutateAgents(ctx context.Context, ws string, ids []string, retroRun string, fn func(map[string]*Agent, *Retro) error) ([]Agent, error) {
+	if err := s.ensure(ctx, ws); err != nil {
+		return nil, err
+	}
+	defer s.lock(ws)()
+	old := make(map[string]Agent, len(ids))
+	work := make(map[string]*Agent, len(ids))
+	for _, agentID := range ids {
+		ag, ok := s.agent(ws, agentID)
+		if !ok {
+			return nil, errAgentNotFound
+		}
+		old[agentID] = ag
+		next := ag.clone()
+		work[agentID] = &next
+	}
+	var rec *Retro
+	var oldRec Retro
+	if retroRun != "" {
+		r, ok := s.retro(ws, retroRun)
+		if !ok {
+			return nil, errNotRetroRun
+		}
+		oldRec, rec = r, &r
+	}
+	if err := fn(work, rec); err != nil {
+		return nil, err
+	}
+	restore := func(written []string) {
+		for _, agentID := range written {
+			_ = s.h.StorageSet(ctx, agentKey(ws, agentID), old[agentID])
+		}
+	}
+	var written []string
+	for _, agentID := range ids {
+		if err := s.h.StorageSet(ctx, agentKey(ws, agentID), work[agentID]); err != nil {
+			restore(written)
+			return nil, err
+		}
+		written = append(written, agentID)
+	}
+	if rec != nil {
+		if err := s.h.StorageSet(ctx, retroKey(ws, retroRun), *rec); err != nil {
+			restore(written)
+			_ = s.h.StorageSet(ctx, retroKey(ws, retroRun), oldRec)
+			return nil, err
+		}
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := make([]Agent, 0, len(ids))
+	for _, agentID := range ids {
+		s.state[ws].agents[agentID] = work[agentID].clone()
+		out = append(out, work[agentID].clone())
+	}
+	if rec != nil {
+		s.state[ws].retros[retroRun] = *rec
+	}
+	s.touched(ws, "", "")
+	return out, nil
+}
+
+func (s *store) pastOf(ws, card string) []pastRun {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	st := s.state[ws]
+	if st == nil {
+		return nil
+	}
+	return slices.Clone(st.past[card])
+}
+
+func (s *store) agentOfRun(ws, run string) (Address, bool) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	st := s.state[ws]
+	if st == nil {
+		return "", false
+	}
+	for _, cl := range st.claims {
+		if cl.Run == run {
+			return cl.Agent, true
+		}
+	}
+	for _, runs := range st.past {
+		for _, p := range runs {
+			if p.Run == run {
+				return p.Agent, true
+			}
+		}
+	}
+	if r, ok := st.retros[run]; ok && r.Agent != "" {
+		return agentAddress(r.Agent), true
+	}
+	return "", false
+}
+
+func retroKey(ws, run string) string {
+	return "retro/" + ws + "/" + run
+}

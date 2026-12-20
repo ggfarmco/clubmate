@@ -209,6 +209,9 @@ func (b *backlog) renderNow(ctx context.Context, workspaceID string) error {
 			if pickTask == current.ID {
 				d.pick = pick
 			}
+			if !closed(current.Status) {
+				d.boards = b.factoryBoards(ctx, workspaceID)
+			}
 		}
 		if !d.hasTasks {
 			if ws, err := b.h.GetWorkspace(ctx, workspaceID); err == nil {
@@ -528,6 +531,12 @@ func (b *backlog) act(ctx context.Context, ev pluginsdk.UIEvent) error {
 			w.editing = w.selected
 		}
 		return nil
+	case ev.Slot == mainSlot && ev.NodeID == boardNode:
+		var board string
+		if err := json.Unmarshal(ev.Value, &board); err != nil {
+			return fmt.Errorf("%s value: %w", ev.NodeID, err)
+		}
+		return b.sendToBoard(ctx, ev.WorkspaceID, w, b.selected(w), board)
 	case ev.Slot == mainSlot:
 		return b.taskAction(ctx, ev.WorkspaceID, w, ev.Action, b.selected(w))
 	case ev.NodeID != "tasks":
@@ -584,7 +593,7 @@ func (b *backlog) fromSession(ctx context.Context, workspaceID, caller string) b
 
 func changesTasks(ev pluginsdk.UIEvent, verb string) bool {
 	switch ev.NodeID {
-	case "new", "edit", linkField, attachField, reasonField:
+	case "new", "edit", linkField, attachField, reasonField, boardNode:
 		return true
 	}
 	return slices.Contains(taskVerbs, verb)

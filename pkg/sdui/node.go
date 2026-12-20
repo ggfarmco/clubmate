@@ -519,6 +519,11 @@ func WithTreeHold(n Node, key string) Node {
 	return n
 }
 
+func WithPickLocal(n Node) Node {
+	n.Props["pickLocal"] = true
+	return n
+}
+
 func WithInboxCap(n Node, cap int) Node {
 	n.Props["inboxCap"] = cap
 	return n
@@ -879,6 +884,77 @@ func Runstrip(id string, p RunstripProps) Node {
 		props["count"] = p.Count
 	}
 	return Node{Type: "runstrip", ID: id, Props: props}
+}
+
+type BoardFallback struct {
+	Who           string    `json:"who"`
+	Deadline      time.Time `json:"deadline,omitzero"`
+	Paused        bool      `json:"paused,omitempty"`
+	Left          int       `json:"left,omitempty"`
+	WaitsForLimit time.Time `json:"waitsForLimit,omitzero"`
+}
+
+type BoardCard struct {
+	ID       string         `json:"id"`
+	Number   int            `json:"number,omitempty"`
+	Title    string         `json:"title"`
+	State    string         `json:"state"`
+	Tone     string         `json:"tone,omitempty"`
+	Fallback *BoardFallback `json:"fallback,omitempty"`
+	Marks    []string       `json:"marks,omitempty"`
+	Dots     []string       `json:"dots,omitempty"`
+	Group    string         `json:"group,omitempty"`
+	Activity string         `json:"activity,omitempty"`
+	Note     string         `json:"note,omitempty"`
+}
+
+type BoardGroup struct {
+	ID     string `json:"id"`
+	Title  string `json:"title"`
+	Count  int    `json:"count,omitempty"`
+	Queued int    `json:"queued,omitempty"`
+}
+
+type BoardColumn struct {
+	ID     string
+	Title  string
+	Kind   string
+	Count  int
+	Rail   bool
+	More   int
+	Groups []BoardGroup
+	Cards  []BoardCard
+}
+
+func Board(id string, columns []BoardColumn) Node {
+	children := make([]Node, len(columns))
+	for i, c := range columns {
+		props := map[string]any{"title": c.Title, "kind": c.Kind, "count": c.Count}
+		if c.Rail {
+			props["rail"] = true
+		}
+		if c.More > 0 {
+			props["more"] = c.More
+		}
+		if len(c.Groups) > 0 {
+			props["groups"] = c.Groups
+		}
+		if len(c.Cards) > 0 {
+			props["cards"] = c.Cards
+		}
+		children[i] = Node{Type: "boardColumn", ID: c.ID, Props: props}
+	}
+	return Node{Type: "board", ID: id, Children: children}
+}
+
+func WithBoardStart(n Node, selected, focusColumn string) Node {
+	if selected != "" {
+		n = withProp(n, "selected", selected)
+	}
+	if focusColumn != "" {
+		n = withProp(n, "focusColumn", focusColumn)
+	}
+	return n
 }
 
 func Button(id, label, icon string) Node {

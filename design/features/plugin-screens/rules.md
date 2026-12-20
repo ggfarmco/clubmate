@@ -136,7 +136,7 @@ After `:qa` or Quit nvim the row is under Not started and the main area shows "n
 
 | Key | Today | New | Mark |
 |---|---|---|---|
-| ⌘1…⌘9 | Tab N | The Nth plugin in the dock order, More counted: Agents, Neovim, Terminals, Backlog by default | changed |
+| ⌘1…⌘9 | Tab N | The Nth plugin in the dock order, More counted: Agents, Factory, Neovim, Terminals, Backlog by default | changed |
 | ⌥⌘1…⌥⌘9 | The Nth plugin | Free | gone |
 | ⌘J | The tab's scratch pad | Session and its nvim | changed |
 | ⌘B | Wiki chat | Also the chat column on Neovim | changed |

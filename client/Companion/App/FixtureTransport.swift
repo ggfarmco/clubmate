@@ -216,6 +216,7 @@ actor FixtureServer {
     private var uiViews: [String: (rev: Int, tree: JSONValue)] = [:]
     private var wikiSelected = WikiFixture.pages[0].id
     private var wikiQuery = ""
+    private var factoryDrifted = false
     private var gateTrusted: [String: JSONValue] = [:]
     private var streams = 0
     private var seq = 100
@@ -509,6 +510,9 @@ actor FixtureServer {
             sessions += LandReviewFixture.sessions(template) { Self.stamp(ago: $0) }
             transcripts.merge(LandReviewFixture.transcripts { kind, id, text in Self.entry(kind, id, text: text) }) { $1 }
         }
+        if FactoryFixture.on, let template = sessions.first {
+            sessions += FactoryFixture.sessions(template) { Self.stamp(ago: $0) }
+        }
         self.sessions = sessions
         self.transcripts = transcripts
         tasks = (decode("backlog-tasks.json")["tasks"]?.arrayValue ?? []).enumerated().compactMap { index, value in
@@ -544,6 +548,11 @@ actor FixtureServer {
             for (slot, tree) in GateTrustFixture.on ? sdui[GateTrustFixture.trustKey]?.objectValue ?? [:] : [:] {
                 uiViews[slot] = (1, tree)
             }
+        }
+        if FactoryFixture.on {
+            uiSections = .array((uiSections.arrayValue ?? []) + [FactoryFixture.section])
+            uiViews[FactoryFixture.sidebar] = (1, FactoryFixture.sidebarTree(selected: FactoryFixture.needs))
+            uiViews[FactoryFixture.main] = (1, FactoryFixture.mainTree(FactoryFixture.needs))
         }
         if WikiFixture.on {
             uiSections = .array((uiSections.arrayValue ?? []) + [WikiFixture.section])
@@ -637,6 +646,21 @@ actor FixtureServer {
             return (200, Self.json(["result": .null]))
         case "uiEvent":
             if GateTrustFixture.on, params["action"]?.stringValue == "gateTrust" { trustGate() }
+            if FactoryFixture.on, params["slot"]?.stringValue == FactoryFixture.sidebar, params["action"]?.stringValue == "select", let page = FactoryFixture.page(params["value"]?.stringValue) {
+                replace(FactoryFixture.main, FactoryFixture.mainTree(page))
+                replace(FactoryFixture.sidebar, FactoryFixture.sidebarTree(selected: page))
+                if FactoryFixture.drift, page == FactoryFixture.card, !factoryDrifted {
+                    factoryDrifted = true
+                    Task {
+                        try? await Task.sleep(for: .seconds(1.5))
+                        replace(FactoryFixture.sidebar, FactoryFixture.sidebarTree(selected: FactoryFixture.needs))
+                        replace(FactoryFixture.main, FactoryFixture.mainTree(FactoryFixture.needs))
+                    }
+                }
+            }
+            if !FactoryFixture.on, !WikiFixture.on, params["action"]?.stringValue == "select", let slot = params["slot"]?.stringValue, slot.hasSuffix(".sidebar"), let value = params["value"]?.stringValue, let view = uiViews[slot] {
+                replace(slot, Self.selecting(value, in: view.tree))
+            }
             if WikiFixture.on, params["slot"]?.stringValue == WikiFixture.sidebar, params["action"]?.stringValue == "select", let page = WikiFixture.page(params["value"]?.stringValue), !WikiFixture.gone(page.id) {
                 wikiSelected = page.id
                 replace(WikiFixture.sidebar, WikiFixture.sidebarTree(selected: page.id, query: wikiQuery))
@@ -1869,6 +1893,17 @@ actor FixtureServer {
         }
     }
 
+    private static func selecting(_ item: String, in node: JSONValue) -> JSONValue {
+        guard case .object(var fields) = node else { return node }
+        let list = ["list", "tree"].contains(fields["type"]?.stringValue ?? "") && fields["id"] != nil
+        if list, case .object(var props)? = fields["props"] ?? .object([:]) {
+            props["selected"] = .string(item)
+            fields["props"] = .object(props)
+        }
+        if let children = fields["children"]?.arrayValue { fields["children"] = .array(children.map { selecting(item, in: $0) }) }
+        return .object(fields)
+    }
+
     private func replace(_ slot: String, _ tree: JSONValue) {
         let rev = (uiViews[slot]?.rev ?? 0) + 1
         uiViews[slot] = (rev, tree)
@@ -2313,6 +2348,7 @@ actor FixtureServer {
         let ids = Set(list.compactMap { $0["id"]?.stringValue })
         return list.map { fields in
             var fields = fields
+            if FactoryFixture.owns(fields["id"]?.stringValue) { return fields }
             for key in ["inboxKey", "inboxTarget", "inboxWords", "rowWord", "rowLine", "rowTone", "listOpen"] { fields[key] = nil }
             let worktree = fields["worktree"]?.stringValue ?? homeWorktree
             let home = worktree == homeWorktree

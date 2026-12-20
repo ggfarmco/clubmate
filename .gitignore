@@ -16,6 +16,7 @@ client/Clubmate/Resources/terminfo
 /plugins/agents/agents
 /agents
 /editor-nvim
+/factory
 /editor-vscode
 /lazygit
 /backlog
@@ -38,6 +39,7 @@ __pycache__/
 /plugins/docs/docs
 /plugins/editor-nvim/editor-nvim
 /plugins/editor-vscode/editor-vscode
+/plugins/factory/factory
 /plugins/lazygit/lazygit
 /plugins/git/git
 /plugins/processes/processes

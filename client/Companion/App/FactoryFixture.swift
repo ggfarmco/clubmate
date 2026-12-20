@@ -1,0 +1,94 @@
+import Foundation
+
+import CompanionKit
+
+enum FactoryFixture {
+    static let entry = "fc_00000000000000c1"
+    static let asking = "agt_00000000000000c2"
+    static let working = "agt_00000000000000c3"
+    static let sidebar = FactoryPluginInfo.id + ".sidebar"
+    static let main = FactoryPluginInfo.id + ".main"
+    static let board = "board:fb_1"
+    static let card = "card:" + entry
+    static let needs = "needs"
+
+    static var on: Bool {
+        FixtureFlags.bool(forKey: "factory")
+    }
+
+    static var drift: Bool {
+        FixtureFlags.bool(forKey: "factoryDrift")
+    }
+
+    static let section = JSONValue.object(["id": .string(FactoryPluginInfo.id), "title": .string("Factory"), "icon": .string("building.2"), "order": .number(36), "scope": .string("workspace"), "autoNew": .bool(false), "plugin": .string(FactoryPluginInfo.id)])
+
+    static func owns(_ id: String?) -> Bool {
+        id == entry || id == asking
+    }
+
+    static func page(_ id: String?) -> String? {
+        guard let id, [board, card, needs].contains(id) else { return nil }
+        return id
+    }
+
+    private static func node(_ type: String, _ id: String? = nil, _ props: [String: JSONValue] = [:], _ children: [JSONValue] = []) -> JSONValue {
+        var fields: [String: JSONValue] = ["type": .string(type)]
+        if let id { fields["id"] = .string(id) }
+        if !props.isEmpty { fields["props"] = .object(props) }
+        if !children.isEmpty { fields["children"] = .array(children) }
+        return .object(fields)
+    }
+
+    static func sidebarTree(selected: String) -> JSONValue {
+        func item(_ id: String, _ label: String) -> JSONValue {
+            .object(["id": .string(id), "label": .string(label), "activity": .string("factory:page/" + id)])
+        }
+        return node("tree", "pages", ["selected": .string(selected), "items": .array([item(needs, "Needs you"), item(board, "Product board")])])
+    }
+
+    static func mainTree(_ page: String) -> JSONValue {
+        switch page {
+        case board:
+            let cardRow = JSONValue.object(["id": .string(entry), "number": .number(12), "title": .string("Add a login"), "state": .string("Architect · waits for you"), "tone": .string("warning"), "activity": .string("factory:page/" + card)])
+            let column = node("boardColumn", "needsYou", ["title": .string("Needs you"), "kind": .string("needsYou"), "count": .number(1), "cards": .array([cardRow])])
+            return node("stack", nil, ["direction": .string("vertical")], [node("header", "header", ["title": .string("Product board")]), node("board", "board", [:], [column])])
+        case card:
+            return node("stack", nil, ["direction": .string("vertical")], [node("header", "header", ["title": .string("#12 Add a login")]), node("text", nil, ["text": .string("Card page")])])
+        default:
+            return node("stack", nil, ["direction": .string("vertical")], [node("header", "header", ["title": .string("Needs you")]), node("text", nil, ["text": .string("Needs you page")])])
+        }
+    }
+
+    static func sessions(_ template: [String: JSONValue], stamp: (TimeInterval) -> JSONValue) -> [[String: JSONValue]] {
+        func record(_ id: String, _ title: String, status: String, group: String, ago: TimeInterval, _ extra: [String: JSONValue]) -> [String: JSONValue] {
+            var fields = template
+            for key in ["pending", "pendingSummary", "question", "parentSession", "needsYou", "needsYouSince", "activity", "turnStartedAt", "inboxKey", "rowWord", "rowLine", "rowTone", "landing", "openCount"] { fields[key] = nil }
+            fields["id"] = .string(id)
+            fields["title"] = .string(title)
+            fields["status"] = .string(status)
+            fields["group"] = .string(group)
+            fields["asks"] = .bool(false)
+            fields["worktree"] = .string("/Users/me/src/clubmate/.worktrees/feat/login")
+            fields["createdAt"] = stamp(ago + 1_800)
+            fields["updatedAt"] = stamp(ago)
+            return fields.merging(extra) { $1 }
+        }
+        let since = stamp(600)
+        let cardField = JSONValue.object(["board": .string("fb_1"), "boardTitle": .string("Product"), "id": .string(entry), "number": .number(12), "title": .string("Add a login"), "role": .string("Developer"), "step": .string("develop"), "stepTitle": .string("Develop")])
+        return [
+            record(entry, "#12 Add a login", status: "waiting", group: "needsYou", ago: 600, [
+                "kind": .string("card"), "home": .string(FactoryPluginInfo.id), "label": .string("Product"), "needsYou": .bool(true), "needsYouSince": since,
+                "pendingSummary": .object(["kind": .string("question"), "text": .string("Answer on the Mac · Waits for your approval"), "at": since]),
+                "inboxKey": .string("0 " + (since.stringValue ?? "") + " " + entry), "card": cardField, "worktree": .string(""),
+            ]),
+            record(asking, "Develop: Add a login", status: "waiting", group: "needsYou", ago: 300, [
+                "rowUnder": .string(entry), "nestUnder": .string(entry), "rowWord": .string(AgentSession.asksWord), "rowLine": .string(AgentSession.asksWord),
+                "card": cardField, "needsYou": .bool(true), "needsYouSince": stamp(300),
+                "pendingSummary": .object(["kind": .string("question"), "text": .string("Which login provider?"), "at": stamp(300)]),
+            ]),
+            record(working, "Review: Add a login", status: "running", group: "running", ago: 20, [
+                "turnStartedAt": stamp(200), "card": cardField,
+            ]),
+        ]
+    }
+}

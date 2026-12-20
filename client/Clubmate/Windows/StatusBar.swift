@@ -162,7 +162,7 @@ struct StatusBar<Slot: View>: View {
         .help("Sessions that need you")
         .testNode("statusbar.needs", role: "button", label: "\(needsCount) need you")
         .popover(isPresented: $needsOpen, arrowEdge: .top) {
-            NeedsList(rows: needs) { row in
+            NeedsList(rows: needs, count: needsCount) { row in
                 needsOpen = false
                 showNeed(row)
             } close: {
@@ -283,6 +283,7 @@ private struct StatusAction: View {
 
 private struct NeedsList: View {
     let rows: [NeedsRow]
+    let count: Int
     let show: (NeedsRow) -> Void
     let close: () -> Void
 
@@ -298,7 +299,7 @@ private struct NeedsList: View {
                 Text("Needs you")
                     .foregroundStyle(theme.muted)
                 Spacer(minLength: 0)
-                Text("\(rows.count)")
+                Text("\(count)")
                     .foregroundStyle(theme.warningInk)
                     .monospacedDigit()
             }

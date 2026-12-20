@@ -19,6 +19,9 @@ const (
 	detailContext  = "Context"
 	detailHandoff  = "Handoff"
 	detailLimits   = "Limits"
+	detailCard     = "Card"
+	detailStep     = "Step"
+	detailBoard    = "Board"
 
 	noWorktree   = "no worktree"
 	sinceWord    = "since "
@@ -38,6 +41,11 @@ func headerDetails(sc screen) []sdui.HeaderDetail {
 	rec := sc.View.Session
 	row := sc.Row
 	row.Rec, row.Children, row.Review = &rec, sc.Children, sc.Review
+	if c := rec.Card; c != nil {
+		add(detailCard, cardFact(c))
+		add(detailStep, c.StepTitle)
+		add(detailBoard, c.BoardTitle)
+	}
 	add(detailActivity, activityFact(relativeActivity(row, sc.Now), rec.CreatedAt, sc.Now))
 	add(detailBranch, branchFact(sc.Branch, rec.Worktree, sc.Linked))
 	add(detailLanding, sc.QueueLine)

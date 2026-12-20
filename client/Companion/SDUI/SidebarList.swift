@@ -197,7 +197,7 @@ struct SidebarList: View {
                 Button {
                     if row.page {
                         selected = item.target
-                        context.run { await $0.select(tree, item.target) }
+                        context.run { await $0.select(tree, item.target, activity: item.item.activity) }
                     } else {
                         tap(item, tree: tree)
                     }
@@ -216,11 +216,11 @@ struct SidebarList: View {
         switch item.tap {
         case .select(let target):
             if !item.action { selected = target }
-            context.run { await $0.select(tree, target) }
+            context.run { await $0.select(tree, target, activity: item.item.activity) }
         case .open(let target, let unfold):
             selected = target
             context.run { context in
-                await context.select(tree, target)
+                await context.select(tree, target, activity: item.item.activity)
                 if unfold { await context.fire(tree, .expand(item.id)) }
             }
         case .fold(let expand):

@@ -41,6 +41,7 @@ type legacyHold struct {
 	key     ScreenKey
 	sub     *ScreenSub
 	written legacyStamp
+	shown   string
 }
 
 type legacyStamp struct {
@@ -169,17 +170,33 @@ func (a *Adapter) reconcileLocked(ctx context.Context, u *legacyUnit) {
 		h := a.holdLocked(u, list, nil)
 		selected := map[string]string{}
 		if paired {
-			if content, ok := a.screens.content(h.key); ok && content.tree != nil {
-				row := a.selectedLocked(ctx, u, list.Legacy.Slot, detail, content)
-				selected[detail.ID] = row
+			content, ok := a.screens.content(h.key)
+			listed := ok && content.tree != nil
+			row := ""
+			if listed {
+				row = a.selectedLocked(ctx, u, list.Legacy.Slot, detail, content)
 				a.holdLocked(u, detail, detail.legacyParams(row))
+			}
+			a.writeLocked(ctx, u, detail, nil)
+			if listed {
+				if !a.detailShownLocked(u, detail) {
+					row = h.shown
+				}
+				selected[detail.ID] = row
+				h.shown = row
 			}
 		}
 		a.writeLocked(ctx, u, list, selected)
-		if paired {
-			a.writeLocked(ctx, u, detail, nil)
-		}
 	}
+}
+
+func (a *Adapter) detailShownLocked(u *legacyUnit, detail ScreenRoute) bool {
+	h := u.holds[detail.Legacy.Slot]
+	if h == nil {
+		return true
+	}
+	content, ok := a.screens.content(h.key)
+	return !ok || content.tree != nil || content.failure != "" || content.stale
 }
 
 func (a *Adapter) holdLocked(u *legacyUnit, def ScreenRoute, params sdui.Params) *legacyHold {

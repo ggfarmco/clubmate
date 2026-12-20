@@ -24,6 +24,8 @@ func TestValidate(t *testing.T) {
 		ok   bool
 	}{
 		{"list ok", sdui.List("t", []sdui.Item{{ID: "a", Label: "A"}}, "a"), true},
+		{"list and tree pickLocal", sdui.VStack(sdui.WithPickLocal(sdui.List("l", []sdui.Item{{ID: "a", Label: "A"}}, "a")), sdui.WithPickLocal(sdui.Tree("t", nil, ""))), true},
+		{"pickLocal not bool", sdui.Node{Type: "tree", ID: "t", Props: map[string]any{"items": []any{}, "pickLocal": "yes"}}, false},
 		{"unknown type", sdui.Node{Type: "marquee"}, false},
 		{"interactive without id", sdui.Button("", "New", "plus"), false},
 		{"duplicate ids", sdui.VStack(sdui.Button("x", "A", ""), sdui.Button("x", "B", "")), false},

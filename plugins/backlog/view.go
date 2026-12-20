@@ -135,6 +135,7 @@ type detail struct {
 	rev      int
 	cat      agentpick.Catalog
 	pick     agentpick.Pick
+	boards   []boardRow
 }
 
 func ownerLabel(owner, title string, stale bool) string {
@@ -376,6 +377,9 @@ func mainView(t *Task, d detail) sdui.Node {
 		fields = append(fields, sdui.HStack(sdui.MutedText("Status"), sdui.WithShortcut(sdui.Select("status", options(statuses, statusLabels), t.Status), "s")))
 	}
 	fields = append(fields, sdui.HStack(sdui.MutedText("Priority"), sdui.WithShortcut(sdui.Select("priority", options(priorities, priorityText), t.Priority), "p")))
+	if picker, ok := boardPicker(t, d); ok {
+		fields = append(fields, picker)
+	}
 	tags := sdui.TextField(tagsField, strings.Join(t.Tags, ", "), "Tags — comma-separated words")
 	if errs[tagsField] != "" {
 		tags = sdui.WithError(tags, errs[tagsField])

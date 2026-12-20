@@ -36,8 +36,12 @@ struct StackNodeView: View {
         return first
     }
 
-    private static func filled(_ child: SDUINode) -> Bool {
-        child.type == "button" && ["primary", "secondary", "danger"].contains(child.string("variant") ?? "")
+    static func filled(_ child: SDUINode) -> Bool {
+        switch child.type {
+        case "button": ["primary", "secondary", "danger"].contains(child.string("variant") ?? "")
+        case "stack": child.string("direction") == "horizontal" && child.string("inset") == nil && child.children.contains(where: filled)
+        default: false
+        }
     }
 
     private static func priority(_ child: SDUINode) -> Double {
@@ -273,6 +277,8 @@ struct FormNodeView: View {
     @Environment(\.sduiDispatch) private var dispatch
     @Environment(\.theme) private var theme
     @Environment(\.sduiPopover) private var popover
+    @Environment(\.sduiGutter) private var gutter
+    @Environment(\.sduiInsetButtons) private var insetButtons
 
     @State private var width: CGFloat = 0
     @State private var mount = UUID()
@@ -285,7 +291,12 @@ struct FormNodeView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: theme.gutter) {
-            SDUIChildren(node: node)
+            ForEach(node.identifiedChildren) { child in
+                SDUINodeView(node: child.node)
+                    .equatable()
+                    .padding(.horizontal, gutter && insetButtons && StackNodeView.filled(child.node) ? theme.gutter : 0)
+                    .layoutPriority(child.node.bool("dock") == true ? 1 : 0)
+            }
         }
         .environment(\.formKeyWidth, theme.uiSize * (width < 480 ? 7.5 : 10) + theme.gutter * 2)
         .environment(\.formDocked, node.bool("dock") == true)

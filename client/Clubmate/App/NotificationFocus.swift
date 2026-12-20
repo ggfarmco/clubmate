@@ -25,14 +25,15 @@ struct NotificationFocus {
         )
     }
 
-    func reveal(_ workspace: String, session: String?, owner: String?, beside: Bool = false) {
+    func reveal(_ workspace: String, session: String?, owner: String?, open: NotifyOpen? = nil, beside: Bool = false) {
         windows.open(workspace)
+        if let open {
+            Task { [sessions] in await Self.connected(workspace, in: sessions)?.showPage(open) }
+            return
+        }
         guard let session, let target = NotificationHub.reveal(workspace: workspace, session: session, owner: owner) else { return }
         Task { [sessions] in
-            let connected = await Observed.first(within: Self.revealTimeout) {
-                sessions.existing(workspace)?.store.flatMap { $0.connected ? $0 : nil }
-            }
-            guard let store = connected else { return }
+            guard let store = await Self.connected(workspace, in: sessions) else { return }
             if store.revealTerminal(session: session) { return }
             if beside, target.section == AgentsSection.id, AgentsSection.isSession(session), store.showNeedBeside(session) { return }
             store.show(section: target.section)
@@ -41,6 +42,12 @@ struct NotificationFocus {
             }
             if target.section == AgentsSection.id, let row = target.event?.value.stringValue { store.showAgentsRow(row) }
             if target.focusMain { store.requestFocus(section: target.section, slot: "\(target.section).main") }
+        }
+    }
+
+    private static func connected(_ workspace: String, in sessions: SessionRegistry) async -> WorkspaceUIStore? {
+        await Observed.first(within: revealTimeout) {
+            sessions.existing(workspace)?.store.flatMap { $0.connected ? $0 : nil }
         }
     }
 }

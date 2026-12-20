@@ -35,10 +35,11 @@ type ScreenDef struct {
 }
 
 type LegacyDef struct {
-	Slot  string `json:"slot"`
-	Param string `json:"param,omitempty"`
-	From  string `json:"from,omitempty"`
-	Mode  string `json:"mode,omitempty"`
+	Slot   string `json:"slot"`
+	Param  string `json:"param,omitempty"`
+	From   string `json:"from,omitempty"`
+	Mode   string `json:"mode,omitempty"`
+	AnyRow bool   `json:"anyRow,omitempty"`
 }
 
 type ScreenRoute struct {

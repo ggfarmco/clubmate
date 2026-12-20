@@ -31,7 +31,7 @@ The keys in this file are the defaults. On the Mac you can rebind them in Settin
 | ⌘B | Toggle Chat, the chat column at the right, on Neovim (shown at first) and Wiki (per workspace). Showing it puts the keys in it, hiding it gives them back to the main area. On Neovim the column is beside the nvim while the nvim keeps 600 pt (from a 1280 pt window with the sidebar shown, 1016 pt with it hidden); in a narrower window it slides over the nvim, which keeps its size. Nothing on the other screens | `ClubmateApp.swift`, `ClubmateKit/WorkspaceUIStore.swift` (`toggleChat`), `ClubmateKit/ScreenRules.swift` (`column`) |
 | ⌃⌘S | Toggle Sidebar (the tree); a shown or hidden state per plugin: each screen comes back with its sidebar as it was left there (stored per workspace as `sidebarHidden`, a map of plugin id to hidden; the older one flag for the window is read once as the flag of the picked plugin); with the drawer open in a window of 1000 pt or more it docks the drawer; the same as the hide button at the end of the sidebar header and the show button at the start of the status line and in the top-left corner (the window buttons and this button show there while the pointer is in the corner); in a window narrower than 1000 pt (`SidebarDrawer.narrowBelow`) the tree is a drawer over the main area instead (closed at first, not stored; ⌃⌘S opens it and focuses the tree, ⌃⌘S, Esc from the tree or the empty search field, opening a row, + New and ⌘J close it; a dock click or ⌘1…⌘9 while it is open switches the screen and leaves it open with the new tree, on the plugin in front it closes it; ⌃⌘S and Esc give the keys back to the pane in front, and below 1000 pt opening a row gives them to the pane it shows; in a wider window with the sidebar hidden, going to the tree or its field by key opens it as a drawer, ⌃⌘S docks it, and a switch to a plugin whose sidebar is shown closes it); it never touches the chat panel (in Wiki it ends the one-time ⌘B hint), and VS Code and lazygit have no sidebar | `ClubmateApp.swift`, `WorkspaceUIStore.swift` |
 | ⌘= (⌘+), ⌘-, ⌘0 | Font size up, down, reset where focus is: in a terminal or nvim (or with nothing focused) the terminal font for all terminals; in the agent chat (composer) the chat font, shared by every chat; in another pane (e.g. the Backlog sidebar) that plugin's font, both its sidebar and its main pane. The terminal font is Settings → Terminals → Font size, the chat font Settings → Agents → Chat font size and a plugin's font its own Settings page → Font size; a plugin follows Settings → General → Font size until zoomed or set there, ⌘0 puts it back (General → Plugin fonts resets them all); sizes are kept across restarts. While the popup shows a doc and has focus it zooms the doc instead, see below | `ClubmateApp.swift`, `WorkspaceLayout.swift`, `WorkspacePanes.swift` (`ClubmateKit/PaneFocus.swift`, `AppSettings.swift`) |
-| ⌘1…⌘9 | Go to the Nth plugin in the dock order, the plugins in More counted too, so the key does not change with the sidebar's width (by default Agents, Neovim, Terminals, Backlog first; Dock menu; the order is the saved dock order, else the old section order read once from `sectionOrder`, `WorkspaceUIStore.dockPlugins`; `DockModel`). It switches the whole screen, the sidebar and the main area, and the screen comes back as you left it, with the keys where they were there; on the first visit they are in its tree. While the sidebar is hidden (⌃⌘S) it stays hidden and the keys go to the main area. A dock click does the same. Hold ⌘ for ½ s to see the digits on the dock slots; a slot's tooltip gives its key (`Windows/Dock.swift`, `Windows/Workspace/KeyHints.swift`). Graphs and Gates are not in the dock: they are docked at the bottom of the Agents sidebar (see § Trees) | `ClubmateApp.swift`, `ClubmateKit/ScreenRules.swift` (`pick`), `ClubmateKit/ShellRules.swift` |
+| ⌘1…⌘9 | Go to the Nth plugin in the dock order, the plugins in More counted too, so the key does not change with the sidebar's width (by default Agents ⌘1, Factory ⌘2, Neovim ⌘3, Terminals ⌘4, Backlog ⌘5 first; a dock order you saved keeps its keys and gets Factory at its end; Dock menu; the order is the saved dock order, else this default with the other plugins in the old `sectionOrder` order, `WorkspaceUIStore.dockPlugins`; `DockModel`). It switches the whole screen, the sidebar and the main area, and the screen comes back as you left it, with the keys where they were there; on the first visit they are in its tree. While the sidebar is hidden (⌃⌘S) it stays hidden and the keys go to the main area. A dock click does the same. Hold ⌘ for ½ s to see the digits on the dock slots; a slot's tooltip gives its key (`Windows/Dock.swift`, `Windows/Workspace/KeyHints.swift`). Graphs and Gates are not in the dock: they are docked at the bottom of the Agents sidebar (see § Trees) | `ClubmateApp.swift`, `ClubmateKit/ScreenRules.swift` (`pick`), `ClubmateKit/ShellRules.swift` |
 | ⇧⌘W | Close the window | `ClubmateApp.swift` |
 | ⌘J | Session and Its nvim. On Agents: the Neovim screen at the nvim of the session's worktree, started when it does not run, with that session in the chat column and the keys in the nvim; on a page with no worktree (a run, a gate) the status line says "No worktree for this page". On Neovim: Agents at the session of the chat column, the keys in its prompt (Agents as you left it when the column shows none). On Terminals: the nvim of the terminal's worktree. On any other screen: the nvim used last, else "No nvim yet". The nvim button in a session's open name tag and the Agents button in the chat column's do the same. A menu key, so it also works from a terminal or nvim (shadows any ⌘J mapping there) | `ClubmateApp.swift`, `ClubmateKit/WorkspaceUIStore.swift` (`toggleCode`), `ClubmateKit/ScreenRules.swift` (`code`) |
 | ⌥⌘T | The Terminals screen at the terminal of the worktree on screen (with no worktree there, the workspace's home folder), started when there is none; one that exited is restarted. On Terminals: back to the screen that was in front before. A menu key | `ClubmateApp.swift`, `App/WorkspaceSession.swift` (`toggleTerminal`), `ClubmateKit/ScreenRules.swift` (`terminal`), `ClubmateKit/TerminalInstances.swift` |
@@ -40,7 +40,7 @@ The keys in this file are the defaults. On the Mac you can rebind them in Settin
 | ⌃⌘↓, ⌃⌘↑ | On any screen: next, previous session, the row below or above the selected one among the rows the sidebar shows (search and folded groups apply), wrapping around; the plugin replies `{session}` and selects nothing (`agents.step`); the Mac opens it as a click on its row, on Agents with the keys in its prompt, and the step goes on from the session on screen there | `ClubmateApp.swift`, `ClubmateKit/CommandInvocation.swift` (`AgentsSection`), `plugins/agents/sidebar.go` (`stepSession`) |
 | ⌃⌘1…⌃⌘9 | On any screen: open the Nth numbered row of the sidebar: the first nine top-level sessions and graph runs it shows (search and folded groups apply), never asides, graph steps, reviewer rows or inbox copies; a session is opened as a click on its row (the plugin replies `{session}`), a run opens its page (`agents.jump`). Hold ⌃ for ½ s in Agents to see the digits on the rows (Window › Go to Session) | `ClubmateApp.swift`, `ClubmateKit/CommandInvocation.swift` (`AgentsSection`), `plugins/agents/jump.go`, `Windows/Workspace/AgentsSessionKeys.swift` |
 | ⌥O | On any screen: show or hide the open items queue in the main pane (`agents.open-toggle`, Window › Open Items Queue) | `ClubmateApp.swift`, `plugins/agents/open_actions.go` |
-| ⌃⌘J, ⌃⇧⌘J | On any screen: next, previous session that needs you, oldest first (asides, graph steps and runs included), wrapping around; the plugin replies `{session}` and the Mac opens it on Agents with the keys in its prompt. With Neovim in front, a session of the worktree on screen opens in the chat column instead (one that waits on an ask page still goes to Agents). A "Needs you" row, "N need you" in the status line and a notification open a session the same way; "nothing needs you" when none waits (`agents.needs`) | `ClubmateApp.swift`, `plugins/agents/jump.go` |
+| ⌃⌘J, ⌃⇧⌘J | On any screen: next, previous session that needs you, oldest first (asides, graph steps and runs included), wrapping around; the plugin replies `{session}` and the Mac opens it on Agents with the keys in its prompt. For a Factory card entry the reply is `{card, board}` and the Mac shows the card's page on the Factory screen (the activity `factory:page/card:<id>`, with the card's session in the column beside it). With Neovim in front, a session of the worktree on screen opens in the chat column instead (one that waits on an ask page still goes to Agents). A "Needs you" row, "N need you" in the status line and a notification open a session the same way; "nothing needs you" when none waits (`agents.needs`) | `ClubmateApp.swift`, `plugins/agents/jump.go` |
 | ⌃⇥ | In Agents, with focus in any Agents pane (the prompt too): the last session, and back with a second ⌃⇥; "no previous session" when it is closed or gone (`agents.last`). Not a menu key: in terminals, nvim and text fields of other sections ⌃⇥ keeps its own meaning | `Windows/Workspace/AgentsSessionKeys.swift`, `plugins/agents/jump.go` |
 | Esc, ⌃[ | In Agents (sessions tree, transcript, prompt, cards, aside): step out, prompt → transcript → tree → the prompt you left (an aside's transcript steps to its parent's transcript first; a session with no messages skips its transcript). The step to the tree happens only while the tree is on screen (shown, or the drawer open); with the tree hidden or a closed drawer Esc stays, and it never opens the drawer (⌃⌘S and ⌥⌘← do). In an nvim or a terminal Esc stays theirs. Open things close first (a menu, the palette, a sheet, the / command list, the Always allow confirm, text in the tree's search field). Agents always takes Esc, also where there is nothing to step out of (the status bar then says why, e.g. "No session open · ↩ open · ⌘N new"), so Esc never reaches the window and never ends full screen there; ⌃⌘F, Globe F or the green button do. Other sections keep their Esc | `SDUI/Agents/AgentsFocus.swift`, `SDUI/KeyMonitor.swift` (a fallback monitor that runs after all others), `ClubmateKit/AgentsKeys.swift` |
 | ⌥⌘←, ⌥⌘→ | Go to the pane at that side: the sidebar (the drawer while it is hidden or below 1000 pt), the main area, the chat column or the aside. Menu keys, so they work from a terminal and nvim too; in Agents the row below takes them first | `ClubmateApp.swift`, `ClubmateKit/WorkspaceUIStore.swift` (`walk`), `ClubmateKit/ScreenRules.swift` (`step`) |
@@ -95,7 +95,7 @@ A plugin button with a `shortcut` prints it (`⌘R`) and presses on it while the
 | ⌘R | Run the cron job or trigger now | cron, triggers |
 | P | Pause or resume the job or trigger | cron, triggers |
 | ⌘⌫ | Delete the job, trigger or task, or Remove run… on an ended run's page in Agents (confirmed) | cron, triggers, backlog, agents |
-| ⌘[ | Back from a run, graph or gate page in the Agents main pane to the session you came from; in an aside, back to its parent (see [Asides](#asides-agents-section)) | agents |
+| ⌘[ | Back from a run, graph or gate page in the Agents main pane to the session you came from; in an aside, back to its parent (see [Asides](#asides-agents-section)); in a card session, Back to the card (runs `factory.reveal {card}`, which shows the card page on the Factory screen; see [Card sessions](agents.md#card-sessions)) | agents |
 | ⌘↩ | Open the Start agent popover on the task while you own it (↩ in it starts, ⎋ cancels), else open the session or graph run that owns it; on a graph run held at a round cap Continue it, on a stopped graph run that can be continued Continue run, else open the session of the graph node that needs you, else a running step's output (Open ‹Step› output), else the running or start node's session; run the graph of a definition page with its input (↩ in the Input field too); on an untrusted graph Trust… (then Trust in its sheet, where Esc cancels) | backlog, agents |
 | ⌘↩ | Send review: opens the Send sheet for the review tab current in Neovim, also while Neovim has focus (status bar button "Send review") | editor-nvim |
 | ⌘↩ | Open new session, on a session that was handed off (Agents only) | agents |
@@ -124,6 +124,7 @@ A plugin button with a `shortcut` prints it (`⌘R`) and presses on it while the
 | W | Close the task as Won't do: opens the "Why it won't be done" field under the task form, ↩ in it closes the task with that reason | backlog |
 | E | Edit the task's description; again (Done editing) shows it as a page | backlog |
 | S / P | Open the task's Status / Priority menu (a `select` with `shortcut`; ↑↓ ↩ pick, ⎋ closes); no Status menu while the task is In progress | backlog |
+| F | Open the task's Board menu: pick a Factory board to send the task to as a card (`factory.card-from-backlog`); only while the Factory has a board and the task is open | backlog |
 | ⌘N | Ask an agent to add a cron job (How cron works; the app menu's ⌘N does the same while the Cron tree has the keys), ↩ on a schedule row asks for a job on that schedule | cron |
 | E | Edit the cron job; in the form, cancel the edit | cron |
 | ⌘S | Save the cron job's edit form | cron |
@@ -141,6 +142,41 @@ A plugin button with a `shortcut` prints it (`⌘R`) and presses on it while the
 | ⌘↩ | Save the hook's form; in the Turn off sheet, Turn off | hooks |
 | ⇧⌘R | Reveal the picked hook's file in Finder | hooks |
 | ⇧⌘R | Reveal the selected process's executable in Finder | processes |
+| ⌘N | New card or idea: opens the Factory page `idea` (on any Factory page that has the keys, also while the board has the cursor; a key that a Factory page lists in its `keys` node fires before the app menu's New, so ⌘N does not start an Agents session there) | factory |
+| [ / ] | Previous / next board, on a board page | factory |
+| I | Needs you · all boards, on a board page | factory |
+| ⇧H / ⇧T / ⇧J | How this board works / the board's team / the board's Journal, on a board page | factory |
+| T | Run a trial card along the route (How this board works page) | factory |
+| C | Ask the Board writer to change the board (How this board works page) | factory |
+| ⇧E | Export the board to `<title>.factory.json` in the workspace folder (How this board works page) | factory |
+| N | New agent (team page); add a note (profile page) | factory |
+| E / R | Edit the agent; run a retro now (profile page) | factory |
+| U | Undo the new retro note under the cursor (profile page) | factory |
+| Esc | On How this board works, the team, a profile, a gate, the Journal and New idea: close the open form, else go back (the board from How this board works, the team and the Journal, the team from a profile, Needs you from New idea, the page a gate page was opened from: Needs you or the board) | factory |
+| ↩ | Open the card of the Journal line the cursor is on; a retro line opens its transcript | factory |
+| Esc | Back from a card page to the page it was opened from (the board, Needs you, a gate or the Journal; the card's board when there is none) | factory |
+| F | Show only the moves in the card's timeline, or all of it again | factory |
+| T | Write to the card's thread (moves the focus to the post field) | factory |
+| ⇧@ | Mention a role or an agent in the card's thread (moves the focus to the post field) | factory |
+| D | Move the card to the step of the done column | factory |
+| E | Edit the card's title and text | factory |
+| S | Move the card to a step, also past a gate | factory |
+| P | Set the card's priority | factory |
+| W | Mark the card won't do | factory |
+| O | Open the card's session in Agents | factory |
+| Y | Make the gate that the Analyst skipped apply to the card (`factory.gate-apply`; card page, only while the route has such a gate): the gate opens each time the card next leaves that step | factory |
+| R | Open the card's review in Neovim (card or gate page, only while the card has a worktree) | factory |
+| A | Approve the card at the gate | factory |
+| Q | Ask or revise the card at the gate: opens the form | factory |
+| B | Send the card at the gate back to a step: opens the form with the step picker | factory |
+| ⌘↩ | Revise, send back, move or save in the open form of a Factory page (Cancel closes the form); on How this board works it switches the board on, in the New idea form it adds the card as it is | factory |
+| ⌥↩ | Ask in the thread, in the Ask or revise form of a gate page | factory |
+| G | Give the picked settled gate back to me (`factory.give-back`; morning list) | factory |
+| M | Mark the picked settled or landed card read (`factory.mark-read`; morning list) | factory |
+| ⌥1 / ⌥2 / ⌥3 | More rounds / take it by hand / to the Analyst for the picked broken card (`factory.broken`; morning list) | factory |
+| W | Won't do for the picked broken card (morning list) | factory |
+| ⇧A | I'm away, or back (`factory.away`; on a board page, Needs you and the morning list; the palette entry I'm away does the same on any screen) | factory |
+| Esc | On the morning list: from Broken or Decided for you · landed back to the whole list, from the whole list to Needs you | factory |
 
 ## Lists: palette, file picker, pickers, switcher
 
@@ -270,6 +306,18 @@ When a pane holds several of them (or a table or graph), focus moving to the pan
 | h | runstrip with a title | Open or close the axis (the Runs · N row with the counts stays; a click on it does the same) |
 
 Keys with ⌘, ⌃ or ⌥ pass through. Defined in `SDUI/GraphNodeView.swift` (`FlowNodeView`, `FlowKeys`), `SDUI/LanesView.swift` and `SDUI/RunstripNodeView.swift`.
+
+## Board columns (a `board` focused)
+
+The Factory's boards are a `board` node: columns side by side, cards in them. The cursor is local (no event per key); the pane header shows `j/k card · h/l column · ↩ open`. A Factory page puts one key line under its header (the page's four most used keys and `⌘/ all keys`); ⌘/ lists every key of the page, also while the board has the cursor (the board node takes the page's `keys` hints).
+
+| Keys | Where | Action |
+|---|---|---|
+| j / k | board | Move the cursor to the next / previous card of its column (in the order drawn: groups after each other) |
+| h / l | board | Move the cursor to the previous / next column, on the same row (the nearest card when the column is shorter); a rail opens while the cursor is on it |
+| ↩ | board | Open the cursor's card: its page at once, then the card's `open` event (a click does the same) |
+
+Keys with ⌘, ⌃, ⌥ or ⇧ pass through (⇧H, ⇧T and ⇧J of a Factory board page are its own). Defined in `SDUI/BoardNodeView.swift` (`ClubmateKit/SDUIBoardCursor.swift`).
 
 ## Agent composer (Agents section or Wiki chat panel, prompt focused)
 

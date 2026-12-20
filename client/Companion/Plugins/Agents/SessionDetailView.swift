@@ -644,6 +644,13 @@ struct SessionDetailView: View {
             }
             ToolbarItem(placement: .primaryAction) {
                 Menu("More", systemImage: "ellipsis") {
+                    if let card = session?.card, session?.isCardEntry != true, context.connection.workspaceUI(store.workspace).sections.contains { $0.id == FactoryPluginInfo.id } {
+                        Button("Back to the card", systemImage: "chevron.left") {
+                            navigation.openFactoryPage(CardEntry.page(of: card.id))
+                        }
+                        .accessibilityIdentifier("session.backToCard")
+                        Divider()
+                    }
                     if let chain = session?.handoffChain, !chain.isEmpty {
                         Menu("Handoff chain", systemImage: "clock.arrow.circlepath") {
                             ForEach(Array(chain.enumerated()), id: \.element.session) { index, entry in

@@ -1,6 +1,7 @@
 import XCTest
 
 import ClubmateKit
+import ClubmateProtocol
 
 final class NotificationInboxTests: XCTestCase {
     private let now = Date(timeIntervalSince1970: 1_000_000.25)
@@ -63,6 +64,38 @@ final class NotificationInboxTests: XCTestCase {
 
         XCTAssertEqual(Set(hub.handleTurnEnded(workspace: "w", session: "agt_a")), ["done", "stuck", "asks"])
         XCTAssertEqual(hub.inbox.unhandled, ["card", "info", "other", "agent"])
+    }
+
+    func testHistoryLeavesOutWhatIsPinnedAsWaitingForYou() {
+        var inbox = NotificationInbox()
+        inbox.add(note("waits", kind: .needsInput), at: now, handled: false, now: now)
+        inbox.add(note("answered", kind: .needsInput), at: now, handled: true, now: now)
+        inbox.add(note("done", kind: .done), at: now, handled: false, now: now)
+
+        XCTAssertEqual(inbox.pinned(waiting: []).map(\.id), ["waits"])
+        XCTAssertEqual(Set(inbox.history(nil).map(\.id)), ["answered", "done"])
+        XCTAssertEqual(inbox.history(.needsInput).map(\.id), ["answered"])
+    }
+
+    func testPostedNotificationShowsThePluginsWordsAndSource() throws {
+        let payload = JSONValue.object(["id": .string("n1"), "workspace": .string("w"), "session": .string("fc_0123456789abcdef"), "message": .string("Answer on the Mac · Waits"), "macMessage": .string("Waits"), "source": .string("Product"), "kind": .string("needs-input")])
+        let card = try XCTUnwrap(HubNotification.posted(payload))
+        let plain = try XCTUnwrap(HubNotification.posted(.object(["id": .string("n2"), "workspace": .string("w"), "session": .string("fc_0123456789abcdef"), "message": .string("Waits")])))
+
+        XCTAssertEqual(card.message, "Waits")
+        XCTAssertEqual(card.source(workspaceName: "scratch"), "scratch · Product")
+        XCTAssertEqual(plain.source(workspaceName: "scratch"), "scratch · Session")
+    }
+
+    func testPostedPageSurvivesARestart() throws {
+        let url = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString).appending(path: "notifications.json")
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        let payload = JSONValue.object(["id": .string("n1"), "workspace": .string("w"), "message": .string("While you were away: 1 landed"), "open": .object(["section": .string("factory"), "page": .string("morning")])])
+        var inbox = NotificationInbox()
+        inbox.add(try XCTUnwrap(HubNotification.posted(payload)), at: now, handled: false, now: now)
+        try inbox.save(to: url)
+
+        XCTAssertEqual(NotificationInbox.load(from: url).entries.first?.note.open?.activity, "factory:page/morning")
     }
 
     func testWriterKeepsTheNewestGeneration() {

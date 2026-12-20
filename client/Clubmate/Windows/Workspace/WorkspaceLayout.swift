@@ -314,7 +314,7 @@ private struct DockBand: View {
     }
 
     private var needYou: Int {
-        app.notifications.agents[store.workspaceID]?.needYou ?? 0
+        app.notifications.agents[store.workspaceID]?.needYouOwn ?? 0
     }
 }
 

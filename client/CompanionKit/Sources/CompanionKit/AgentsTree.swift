@@ -63,7 +63,10 @@ public struct ListSection: Sendable, Equatable, Identifiable {
     public func rows(expanded: Set<String>, folded: Set<String>, unfolded: Set<String>) -> [ListRow] {
         if folds, !unfolded.contains(id) { return [] }
         if mirrors {
-            return nodes.map { ListRow(section: id, item: SessionRowItem(node: $0, depth: 0, expanded: false, hidden: 0), place: $0.place) }
+            return nodes.flatMap { node in
+                [ListRow(section: id, item: SessionRowItem(node: node, depth: 0, expanded: false, hidden: 0), place: node.place)]
+                    + (node.session.isCardEntry ? node.children.map { ListRow(section: id, item: SessionRowItem(node: $0, depth: 1, expanded: false, hidden: 0), place: nil) } : [])
+            }
         }
         return nodes.flatMap { $0.rows(expanded: expanded, folded: folded) }.map { ListRow(section: id, item: $0, place: nil) }
     }
@@ -158,7 +161,7 @@ public enum AgentsTree {
 
 extension AgentSession {
     var inboxOnly: Bool {
-        kind == GateEntry.kind && inboxKey != nil && listGroupKey == nil
+        (kind == GateEntry.kind || kind == CardEntry.kind) && inboxKey != nil && listGroupKey == nil
     }
 }
 

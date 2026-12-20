@@ -299,6 +299,9 @@ func (a *app) act(ctx context.Context, ev pluginsdk.UIEvent) error {
 			return err
 		}
 		id = strings.TrimPrefix(id, mirrorPrefix)
+		if card, ok := strings.CutPrefix(id, cardItemPrefix); ok {
+			return a.revealCard(ctx, ev.WorkspaceID, card)
+		}
 		if id == moreID || id == olderMoreID {
 			p := a.workspaceState(ev.WorkspaceID)
 			a.uiMu.Lock()
@@ -353,6 +356,8 @@ func (a *app) act(ctx context.Context, ev pluginsdk.UIEvent) error {
 		return a.openKey(ctx, ev)
 	case actOpenSendAll:
 		return a.sendAllOpen(ctx, ev.WorkspaceID)
+	case actBackToCard:
+		return a.backToCard(ctx, ev)
 	case actBack:
 		p := a.workspaceState(ev.WorkspaceID)
 		a.uiMu.Lock()
