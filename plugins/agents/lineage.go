@@ -1,8 +1,10 @@
 package main
 
 import (
+	"cmp"
 	"iter"
 	"slices"
+	"strings"
 	"time"
 
 	"clubmate/plugins/internal/agentsapi"
@@ -226,4 +228,80 @@ func moreUrgent(a, b string) string {
 		return statusRunning
 	}
 	return ""
+}
+
+func (a *app) cardsBelow(rec record) []record {
+	if a.session(rec.ID) == nil || rec.closed() {
+		return nil
+	}
+	return cardsUnder(rec.ID, func(id string) []record {
+		kids := a.children(id)
+		out := make([]record, 0, len(kids))
+		for _, kid := range kids {
+			out = append(out, kid.snapshot())
+		}
+		return out
+	})
+}
+
+func cardsUnder(root string, kidsOf func(string) []record) []record {
+	var out []record
+	queue := []string{root}
+	seen := map[string]bool{root: true}
+	for len(queue) > 0 {
+		kids := kidsOf(queue[0])
+		queue = queue[1:]
+		slices.SortFunc(kids, func(x, y record) int { return cmp.Or(x.CreatedAt.Compare(y.CreatedAt), strings.Compare(x.ID, y.ID)) })
+		for _, kid := range kids {
+			if seen[kid.ID] {
+				continue
+			}
+			seen[kid.ID] = true
+			queue = append(queue, kid.ID)
+			if kid.closed() || kid.isAside() || kid.Night != "" || kid.GateFor != nil {
+				continue
+			}
+			if _, ok := ownRequestCard(screen{View: transcriptView{Session: kid}}); ok {
+				out = append(out, kid)
+			}
+		}
+	}
+	return out
+}
+
+func dockedBelow(rec record, kids map[string][]*record) string {
+	if rec.closed() {
+		return ""
+	}
+	if _, own := ownRequestCard(screen{View: transcriptView{Session: rec}}); own {
+		return ""
+	}
+	below := cardsUnder(rec.ID, func(id string) []record {
+		out := make([]record, 0, len(kids[id]))
+		for _, kid := range kids[id] {
+			out = append(out, *kid)
+		}
+		return out
+	})
+	if len(below) == 0 {
+		return ""
+	}
+	card, _ := ownRequestCard(screen{View: transcriptView{Session: below[0]}})
+	request, _ := card.Props["request"].(string)
+	return request
+}
+
+func (a *app) ancestors(s *session) []*session {
+	var out []*session
+	seen := map[string]bool{}
+	for rec := s.snapshot(); rec.ParentSession != "" && !seen[rec.ParentSession]; {
+		seen[rec.ParentSession] = true
+		up := a.session(rec.ParentSession)
+		if up == nil {
+			break
+		}
+		out = append(out, up)
+		rec = up.snapshot()
+	}
+	return out
 }

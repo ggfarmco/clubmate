@@ -48,7 +48,7 @@ type landCommitsResult struct {
 
 func (a *app) withTaskContent(v *transcriptView, w pluginsdk.Workspace) {
 	rec := v.Session
-	sc := screen{View: *v, Workspace: w.Name, Folders: w, Now: time.Now(), Repos: reposScreenData{Kids: a.repoKids(rec), Phone: true}}
+	sc := screen{View: *v, Workspace: w.Name, Folders: w, Now: time.Now(), Repos: reposScreenData{Kids: a.repoKids(rec), Phone: true}, Below: a.cardsBelow(rec)}
 	if card, ok := requestCard(sc); ok && !rec.closed() {
 		v.Request = &card
 	}

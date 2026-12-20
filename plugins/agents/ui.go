@@ -829,6 +829,7 @@ func (a *app) screen(ctx context.Context, workspaceID string, s *session, childr
 	queueLine := a.queueLine(sid)
 	linked := linkedWorktree(v.Session.Worktree)
 	defaults := a.defaultsOf(ctx, v)
+	below := a.cardsBelow(v.Session)
 	a.uiMu.Lock()
 	defer a.uiMu.Unlock()
 	st.open.prune(open.Items)
@@ -864,6 +865,7 @@ func (a *app) screen(ctx context.Context, workspaceID string, s *session, childr
 		Advisor:      advisor,
 		Branch:       row.Branch,
 		Parent:       parent,
+		Below:        below,
 		Children:     row.Children,
 		Row:          row,
 		Share:        share,

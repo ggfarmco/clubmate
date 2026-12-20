@@ -1,9 +1,11 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -61,6 +63,8 @@ const (
 	landLeaveShort    = "leave"
 	repoFolderIcon    = "folder"
 	landHeadNode      = "land"
+	belowFrom         = "%s · below"
+	belowFromOf       = "%s · below, %d of %d"
 	connectHeadNode   = "connect"
 )
 
@@ -85,6 +89,34 @@ type repoFacts struct {
 }
 
 func requestCard(sc screen) (sdui.Node, bool) {
+	if card, ok := ownRequestCard(sc); ok {
+		return card, true
+	}
+	for i, kid := range sc.Below {
+		below := sc
+		below.View, below.Below = transcriptView{Session: kid}, nil
+		if card, ok := ownRequestCard(below); ok {
+			return belowCard(card, kid, i, len(sc.Below)), true
+		}
+	}
+	return sdui.Node{}, false
+}
+
+func belowCard(card sdui.Node, kid record, i, n int) sdui.Node {
+	from := fmt.Sprintf(belowFrom, cmp.Or(kid.Title, "New session"))
+	if n > 1 {
+		from = fmt.Sprintf(belowFromOf, cmp.Or(kid.Title, "New session"), i+1, n)
+	}
+	props := maps.Clone(card.Props)
+	if caption, _ := props["caption"].(string); caption != "" {
+		from += " · " + caption
+	}
+	props["caption"] = from
+	card.Props = props
+	return card
+}
+
+func ownRequestCard(sc screen) (sdui.Node, bool) {
 	rec := sc.View.Session
 	if i := slices.IndexFunc(rec.ConnectRequests, connectRequest.waits); i >= 0 {
 		return connectCard(sc, rec.ConnectRequests[i]), true

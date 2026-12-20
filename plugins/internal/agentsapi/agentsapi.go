@@ -24,6 +24,7 @@ const (
 	ChangeReview   = "review"
 	ChangeUsage    = "usage"
 	ChangeLinks    = "links"
+	ChangeBelow    = "below"
 
 	RequestPermission = "permission"
 	RequestGate       = "gate"

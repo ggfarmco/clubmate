@@ -78,6 +78,7 @@ type notifier struct {
 	flushes   chan chan struct{}
 	hurry     chan struct{}
 	hurryOnce sync.Once
+	above     func(*session) []*session
 }
 
 type turnOut struct {
@@ -126,6 +127,29 @@ type change struct {
 	kind        string
 	request     string
 	requestKind string
+}
+
+func (n *notifier) ancestorsOf(order []change) []*session {
+	if n.above == nil {
+		return nil
+	}
+	sent := map[*session]bool{}
+	for _, c := range order {
+		sent[c.session] = true
+	}
+	var out []*session
+	for _, c := range order {
+		if c.kind != changeStatus && c.kind != changeResolved {
+			continue
+		}
+		for _, up := range n.above(c.session) {
+			if !sent[up] {
+				sent[up] = true
+				out = append(out, up)
+			}
+		}
+	}
+	return out
 }
 
 func newNotifier(h *pluginsdk.Host, stateDir string) *notifier {
@@ -276,6 +300,12 @@ func (n *notifier) batch() {
 	for _, c := range order {
 		rec := c.session.snapshot()
 		if _, err := n.host.Publish(ctx, agentsapi.TopicChanged, agentsapi.Changed{Workspace: rec.Workspace, Session: rec.ID, Kind: c.kind, Status: rec.Status, Request: c.request, RequestKind: c.requestKind}); err != nil {
+			fmt.Fprintln(os.Stderr, "agents: publish:", err)
+		}
+	}
+	for _, up := range n.ancestorsOf(order) {
+		rec := up.snapshot()
+		if _, err := n.host.Publish(ctx, agentsapi.TopicChanged, agentsapi.Changed{Workspace: rec.Workspace, Session: rec.ID, Kind: agentsapi.ChangeBelow, Status: rec.Status}); err != nil {
 			fmt.Fprintln(os.Stderr, "agents: publish:", err)
 		}
 	}

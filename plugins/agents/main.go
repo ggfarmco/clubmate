@@ -228,6 +228,7 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 	}
 	a.secureOutcomes()
 	a.notes = newNotifier(h, a.stateDir)
+	a.notes.above = a.ancestors
 	a.catalog = newCatalog(a.stateDir)
 	for _, id := range agent.IDs() {
 		if s, ok := agentByID(id).(agent.Starter); ok {
@@ -793,6 +794,9 @@ func (a *app) infosOf(workspaceID string, recs []record) []sessionInfo {
 			info.TaskSummary, _ = repoSummary(rec, kids[rec.ID])
 		}
 		info.withTask(kids[rec.ID])
+		if req := dockedBelow(rec, kids); req != "" {
+			info.Requests = append(info.Requests, req)
+		}
 		if info.PendingSummary == nil && info.Asks && rec.Question != "" {
 			info.PendingSummary = &pendingSummary{Kind: pendingQuestion, Text: rec.Question, At: rec.UpdatedAt}
 		}

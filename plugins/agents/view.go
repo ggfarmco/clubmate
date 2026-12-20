@@ -88,6 +88,7 @@ type screen struct {
 	Advisor      string
 	Branch       string
 	Parent       string
+	Below        []record
 	Crumb        *repoCrumb
 	Place        *sdui.HeaderBadge
 	Folders      pluginsdk.Workspace
