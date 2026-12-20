@@ -111,6 +111,7 @@ func (f *fakeAgentsHost) setRow(session string, row map[string]any) {
 func newTestExecutor(t *testing.T, h *fakeAgentsHost) *localExecutor {
 	t.Helper()
 	e := newLocalExecutor(h, time.Now)
+	e.refuseGrace = 0
 	t.Cleanup(e.close)
 	require.NoError(t, e.load(t.Context()))
 	return e

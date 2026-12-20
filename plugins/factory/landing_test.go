@@ -197,6 +197,13 @@ func TestSessionLandQueueBecomesLandEvents(t *testing.T) {
 	h.setRow(session, map[string]any{"status": "done", "landQueue": map[string]any{"state": "waiting", "why": "behind 1"}})
 	e.busEvent(t.Context(), changed(session))
 	assert.Equal(t, "waiting behind 1", nextEvent(t, e).Text)
+	e.refuseGrace = time.Hour
+	h.setRow(session, map[string]any{"status": "done", "landing": map[string]any{"verdict": "changes"}})
+	e.busEvent(t.Context(), changed(session))
+	h.setRow(session, map[string]any{"status": "done", "landQueue": map[string]any{"state": "waiting", "why": "behind 3"}})
+	e.busEvent(t.Context(), changed(session))
+	assert.Equal(t, "waiting behind 3", nextEvent(t, e).Text)
+	e.refuseGrace = 0
 	h.setRow(session, map[string]any{"status": "done", "landing": map[string]any{"verdict": "changes"}})
 	e.busEvent(t.Context(), changed(session))
 	assert.Equal(t, execLandRefused, nextEvent(t, e).Kind)

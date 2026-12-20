@@ -244,7 +244,7 @@ A card the user moves to the final-gate step by hand counts as approved and land
 |---|---|---|
 | `landWaits` | the session's queue place changed (`text` is `‹state› ‹why›`) | `landing.waits` shows why it waits; the card stays in Waiting for merge |
 | `landed` | `agents.landed` for the card | step `done`, state `done`, `landing {commit, at}`, a mark `landed ‹commit›` and the move on the timeline, `factory.card.done {commit}`, the retro starts, the Backlog task closes |
-| `landRefused` | the session ended its turn (`done` or `idle`) after it had run, with no queue place, no landing, and no land review that still runs or asks the user (`agents.sessions` `landing.verdict` `reviewing` or `landing.asking`) | `landing.refused` +1, the card is asked again; the second refusal sets the card `blocked` with `why` `the landing was refused twice: …` |
+| `landRefused` | the session ended its turn (`done` or `idle`) after it had run, with no queue place, no landing, and no land review that still runs or asks the user (`agents.sessions` `landing.verdict` `reviewing` or `landing.asking`), still so when the executor reads the session again 45 s after it first saw it (a land review verdict reaches the row before the lander is prompted to fix or land, so one look is not enough) | `landing.refused` +1, the card is asked again; the second refusal sets the card `blocked` with `why` `the landing was refused twice: …` |
 | `failed` | the session closed before it landed | the card is `blocked` with `why` `the landing failed: …` |
 
 `landed` is taken for a card on a final-gate step in any state except done and won't do, so a landing that the user did by hand finishes the card too.

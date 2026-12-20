@@ -51,6 +51,7 @@ const (
 	gateReviewing   = "reviewing"
 	landRefusedText = "the session ended its turn without landing"
 	landClosedText  = "the session closed before it landed"
+	landRefuseGrace = 45 * time.Second
 )
 
 var (
@@ -90,6 +91,7 @@ type runState struct {
 	asking string
 	limit  *time.Time
 	queued string
+	ended  time.Time
 }
 
 type cardRecord struct {
@@ -105,9 +107,10 @@ type modelsEntry struct {
 }
 
 type localExecutor struct {
-	h   localHost
-	now func() time.Time
-	git gitRunner
+	h           localHost
+	now         func() time.Time
+	git         gitRunner
+	refuseGrace time.Duration
 
 	mu         sync.Mutex
 	runs       map[string]*runState
@@ -135,19 +138,20 @@ var _ Executor = (*localExecutor)(nil)
 
 func newLocalExecutor(h localHost, now func() time.Time) *localExecutor {
 	e := &localExecutor{
-		h:          h,
-		now:        now,
-		git:        runGit,
-		runs:       map[string]*runState{},
-		bySession:  map[string]string{},
-		cards:      map[string]cardRecord{},
-		diffs:      map[string]DiffStat{},
-		refreshing: map[string]bool{},
-		again:      map[string]bool{},
-		models:     map[string]modelsEntry{},
-		wake:       make(chan struct{}, 1),
-		out:        make(chan ExecEvent),
-		stop:       make(chan struct{}),
+		h:           h,
+		now:         now,
+		git:         runGit,
+		refuseGrace: landRefuseGrace,
+		runs:        map[string]*runState{},
+		bySession:   map[string]string{},
+		cards:       map[string]cardRecord{},
+		diffs:       map[string]DiffStat{},
+		refreshing:  map[string]bool{},
+		again:       map[string]bool{},
+		models:      map[string]modelsEntry{},
+		wake:        make(chan struct{}, 1),
+		out:         make(chan ExecEvent),
+		stop:        make(chan struct{}),
 	}
 	e.ctx, e.cancel = context.WithCancel(context.Background())
 	e.wg.Add(1)
@@ -656,24 +660,35 @@ func (e *localExecutor) landEvents(ctx context.Context, run string, row sessionR
 	if row.LandQueue != nil {
 		key = strings.TrimSpace(row.LandQueue.State + " " + row.LandQueue.Why)
 	}
-	var landing, refused, dirty bool
+	var landing, refused, dirty, later bool
 	var prev string
+	grace := e.refuseGrace
 	rec := e.update(run, func(st *runState) {
 		landing = st.Landing
 		if !landing {
 			return
 		}
 		prev, st.queued = st.queued, key
+		ended := st.ended
+		st.ended = time.Time{}
 		switch {
 		case row.Status == statusRunning:
 			dirty, st.Busy = !st.Busy, true
-		case row.turnEnded() && st.Busy && key == "" && !row.gateWaits():
+		case !row.turnEnded() || !st.Busy || key != "" || row.gateWaits():
+		case ended.IsZero():
+			st.ended, later = e.now(), true
+		case e.now().Sub(ended) < grace:
+			st.ended = ended
+		default:
 			refused, dirty = true, true
 			st.Landing, st.Busy = false, false
 		}
 	})
 	if dirty {
 		e.saveRun(ctx, run, rec)
+	}
+	if later {
+		e.refreshAfter(row.ID, grace)
 	}
 	switch {
 	case !landing:
@@ -782,6 +797,18 @@ func (e *localExecutor) makeWorktree(ctx context.Context, s StepStart, from stri
 			return st.Path, nil
 		}
 	}
+}
+
+func (e *localExecutor) refreshAfter(session string, d time.Duration) {
+	e.wg.Add(1)
+	go func() {
+		defer e.wg.Done()
+		select {
+		case <-e.stop:
+		case <-time.After(d):
+			e.refresh(e.ctx, session)
+		}
+	}()
 }
 
 func (e *localExecutor) diffLater(card string) {
