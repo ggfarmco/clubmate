@@ -270,10 +270,12 @@ func (a *app) pickedRow(ws, id string, rows []morningRow) (morningRow, bool) {
 	return acts[0], true
 }
 
+const awayHint = "Press I'm away when you leave: each gate with a fallback starts its clock now, and this page lists what was decided while you were away."
+
 func awayLine(m Morning, on bool) string {
 	span := m.Away
 	if span == nil {
-		return "You were not away"
+		return awayHint
 	}
 	if on {
 		return "You are away since " + span.Since.In(time.Local).Format(clockLayout)
@@ -476,9 +478,9 @@ func (a *app) morningSideRows(ws string) []sdui.Item {
 
 func (a *app) awayRow(ws string) sdui.Item {
 	away := a.store.awayOf(ws)
-	item := sdui.Item{ID: pageMorning, Label: "You: I'm away", Detail: "starts the fallbacks now", Icon: "moon", Activity: pageActivity(pageMorning)}
+	item := sdui.Item{ID: pageMorning, Label: "I'm away…", Icon: "moon", Activity: pageActivity(pageMorning)}
 	if away.On {
-		item.Label, item.Detail, item.Tone = "You: away", "since "+away.Since.In(time.Local).Format(clockLayout), "accent"
+		item.Label, item.Detail, item.Tone = "Away", "since "+away.Since.In(time.Local).Format(clockLayout), "accent"
 	}
 	return item
 }

@@ -29,6 +29,7 @@ var (
 
 	errUserOnlyIdea    = errors.New("only the user brings an idea")
 	errIdeaText        = fmt.Errorf("invalid_params: text must be 1 to %d characters", maxText)
+	errTalkText        = fmt.Errorf("invalid_params: text must be at most %d characters", maxText)
 	errNoBoard         = errors.New("there is no board yet: make one first")
 	errNoAnalyst       = errors.New("no agent fills the Analyst role of this board: add one on the team page")
 	errNotAnalyst      = errors.New("only the card's Analyst run writes the card, while it is a draft or on its analyst step")
@@ -215,8 +216,8 @@ func boardTalkCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, arg
 	if !isUser(cmd) {
 		return nil, errUserOnlyTalk
 	}
-	if strings.TrimSpace(args.Text) == "" || len([]rune(args.Text)) > maxText {
-		return nil, errIdeaText
+	if len([]rune(args.Text)) > maxText {
+		return nil, errTalkText
 	}
 	ws := cmd.WorkspaceID
 	var b Board
@@ -232,6 +233,9 @@ func boardTalkCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, arg
 		return nil, err
 	}
 	if ok && !rec.Ended {
+		if strings.TrimSpace(args.Text) == "" {
+			return boardTalkReply{Run: rec.Run}, nil
+		}
 		if err := a.exec.Deliver(ctx, Delivery{Run: rec.Run, Text: args.Text, Wake: true}); err != nil {
 			return nil, err
 		}
@@ -497,7 +501,12 @@ func writerPrompt(b Board, text string) string {
 	line("Record where each step, move and gate comes from in sources: kind %q with the user's own words, or kind %q when you assumed it. The item is the step id for a step, <from>><to> for a move and gate:<step> for a gate; an item with no source reads as an assumption. The user reads them on How this board works, assumptions first. On a live board your changes wait as pending; only the user switches them on.", sourceWords, sourceAssumption)
 	line("")
 	line("## The user")
-	line("%s", text)
+	line("The user talks with you in this session and may paste screenshots, pictures or files; read them as part of what they say.")
+	if strings.TrimSpace(text) == "" {
+		line("The user opened this session from the Factory and has said nothing yet. Greet them in one line and ask your first question.")
+	} else {
+		line("%s", text)
+	}
 	return p.String()
 }
 

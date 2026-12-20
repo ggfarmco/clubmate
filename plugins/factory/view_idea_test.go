@@ -30,6 +30,25 @@ func TestNewIdeaTalkStartsTheAnalyst(t *testing.T) {
 		defer e.ui.mu.Unlock()
 		return len(e.ui.focused) > 0 && e.ui.focused[len(e.ui.focused)-1] == viewSlot(cardPage(cards[0].ID))
 	}, waitFor)
+	assert.Equal(t, []string{starts[0].Run}, e.fx.Opened())
+}
+
+func TestNewBoardOpensTheBoardWriterSessionWithOrWithoutWords(t *testing.T) {
+	e := newScreenEnv(t)
+	e.show(newBoardPage)
+
+	_, err := e.event(newBoardPage, actionChangeSend, map[string]string{newBoardPage + "/form/text": ""})
+	require.NoError(t, err)
+	starts := e.starts(1)
+	assert.Equal(t, writerTitle+newBoardTitle, starts[0].Title)
+	assert.Contains(t, starts[0].Prompt, "has said nothing yet")
+	assert.Equal(t, []string{starts[0].Run}, e.fx.Opened())
+
+	_, err = e.event(newBoardPage, actionChangeSend, map[string]string{newBoardPage + "/form/text": "We ship each Friday"})
+	require.NoError(t, err)
+	assert.Len(t, e.fx.Started(), 1)
+	assert.Equal(t, []Delivery{{Run: starts[0].Run, Text: "We ship each Friday", Wake: true}}, e.fx.Delivered())
+	assert.Equal(t, []string{starts[0].Run, starts[0].Run}, e.fx.Opened())
 }
 
 func TestNewIdeaAddsACardAsItIsAndMyIdeasListsIt(t *testing.T) {

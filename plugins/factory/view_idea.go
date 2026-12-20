@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"os"
 	"slices"
 	"strconv"
 
@@ -79,7 +80,20 @@ func (a *app) ideaAct(ctx context.Context, ev pluginsdk.UIEvent, id string, mac 
 		if !ok {
 			return nil, nil
 		}
-		return a.show(ctx, ws, a.cardTarget(ws, c.ID), mac)
+		shown, err := a.show(ctx, ws, a.cardTarget(ws, c.ID), mac)
+		if err != nil || action != actionTalk {
+			return shown, err
+		}
+		cl, ok := a.store.claim(ws, c.ID)
+		if !ok || cl.Run == "" {
+			return shown, nil
+		}
+		opened, err := a.exec.OpenSession(ctx, cl.Run, !mac)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "factory: open the Analyst of card %s: %v\n", c.ID, err)
+			return shown, nil
+		}
+		return opened, nil
 	}
 	return nil, fmt.Errorf("unknown action %q", ev.Action)
 }

@@ -127,9 +127,11 @@ func TestSidebarCountsMatchTheMorningList(t *testing.T) {
 	require.Len(t, m.LimitStood, 1)
 
 	rows := map[string]sdui.Item{}
-	for _, it := range a.homeTree(testWS).Props["items"].([]sdui.Item) {
-		rows[it.ID] = it
+	at := map[string]int{}
+	for i, it := range a.homeTree(testWS).Props["items"].([]sdui.Item) {
+		rows[it.ID], at[it.ID] = it, i
 	}
+	assert.Less(t, at[pageMorning], at["boards"], "the I'm away row is not a board")
 
 	assert.Equal(t, strconv.Itoa(len(m.Broken)), rows[morningPage(groupBroken)].Detail)
 	assert.Equal(t, strconv.Itoa(len(m.Settled)+len(m.Landed)), rows[morningPage(groupDecided)].Detail)

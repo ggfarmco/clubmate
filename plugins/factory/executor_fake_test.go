@@ -44,6 +44,12 @@ func (f *fakeExecutor) Push(ev ExecEvent) {
 	f.events <- ev
 }
 
+func (f *fakeExecutor) Opened() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]string(nil), f.Opens...)
+}
+
 func (f *fakeExecutor) Started() []StepStart {
 	f.mu.Lock()
 	defer f.mu.Unlock()

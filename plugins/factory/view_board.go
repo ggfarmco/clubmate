@@ -44,6 +44,7 @@ func (a *app) homeTree(ws string) sdui.Node {
 	}
 	items = append(items, a.needRows(ws, needs)...)
 	items = append(items, a.morningSideRows(ws)...)
+	items = append(items, a.awayRow(ws))
 	items = append(items, sdui.Item{ID: pageMine, Label: "My ideas", Detail: countText(len(a.myIdeas(ws))), Icon: "lightbulb", Activity: pageActivity(pageMine)})
 	items = append(items, sdui.Item{ID: "boards", Label: "Boards", Section: true})
 	cards := a.store.cards(ws, "")
@@ -52,7 +53,6 @@ func (a *app) homeTree(ws string) sdui.Node {
 		items = append(items, sdui.Item{ID: boardPage(b.ID), Label: b.Title, Detail: countText(n), Icon: "square.grid.3x2", Tone: needsTone(n), Activity: pageActivity(boardPage(b.ID))})
 	}
 	items = append(items, sdui.Item{ID: newBoardPage, Label: "New board… (talk it through)", Icon: "plus.bubble", Activity: pageActivity(newBoardPage)})
-	items = append(items, a.awayRow(ws))
 	list := sdui.WithPickLocal(sdui.List("pages", items, "").WithFilter("Filter cards", 0))
 	list.On = map[string]sdui.Action{sdui.OnSelect: sdui.Push(routePage, map[string]any{pageParam: sdui.X("item.id")}, nil)}
 	return list

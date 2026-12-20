@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"net/url"
+	"os"
 	"regexp"
 	"slices"
 	"strconv"
@@ -37,7 +38,8 @@ const (
 
 const (
 	howtoKeyLine    = "T trial card · C change · ⌘↩ switch it on · Esc back"
-	newBoardKeyLine = "⌘↩ talk it through · Esc back"
+	newBoardKeyLine = "⌘↩ open the Board writer · Esc back"
+	writerOpenLabel = "Open the Board writer"
 )
 
 var (
@@ -343,20 +345,20 @@ func impactText(b Board, i Impact) string {
 }
 
 func (a *app) changeForm(id string) sdui.Node {
-	field := sdui.WithLines(sdui.TextField(id+"/form/text", "", "What should change?"), 4)
-	send := sdui.WithForm(sdui.WithShortcut(sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/form/send", "Ask the Board writer", ""), actionChangeSend), sdui.VariantPrimary), "cmd+return"))
+	field := sdui.WithLines(sdui.TextField(id+"/form/text", "", "What should change? (optional)"), 4)
+	send := sdui.WithForm(sdui.WithShortcut(sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/form/send", writerOpenLabel, "bubble.left"), actionChangeSend), sdui.VariantPrimary), "cmd+return"))
 	cancel := sdui.WithAction(sdui.Button(id+"/form/cancel", "Cancel", ""), actionCloseForm)
-	return sdui.Form(id+"/form", sdui.StrongText("Change the board"), sdui.MutedText("The Board writer changes the board with you. On a live board its change waits for you to switch it on."), field, sdui.HStack(send, cancel))
+	return sdui.Form(id+"/form", sdui.StrongText("Change the board"), sdui.MutedText("The Board writer changes the board with you in its session, where you can paste screenshots and pictures. On a live board its change waits for you to switch it on."), field, sdui.HStack(send, cancel))
 }
 
 func (a *app) newBoardView(ws, id string) sdui.Node {
-	field := sdui.WithLines(sdui.TextField(id+"/form/text", "", "How does your work go?"), 5)
-	send := sdui.WithForm(sdui.WithShortcut(sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/form/send", "Talk it through", ""), actionChangeSend), sdui.VariantPrimary), "cmd+return"))
+	field := sdui.WithLines(sdui.TextField(id+"/form/text", "", "How does your work go? (optional)"), 5)
+	send := sdui.WithForm(sdui.WithShortcut(sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/form/send", writerOpenLabel, "bubble.left"), actionChangeSend), sdui.VariantPrimary), "cmd+return"))
 	body := []sdui.Node{sdui.Header("New board · talk it through", sdui.HeaderProps{Icon: "plus.bubble"})}
 	if f := a.form(ws, id); f.Kind == formResult {
 		body = append(body, resultNode(id, f))
 	}
-	body = append(body, sdui.Form(id+"/form", sdui.MutedText("The Board writer is a session. It asks how your work goes and writes the board as you answer."), field, send))
+	body = append(body, sdui.Form(id+"/form", sdui.MutedText("The Board writer is an agent session. Talk with it there: paste screenshots, pictures or files. It asks how your work goes and writes the board as you answer. Text here is optional: it goes in as your first message."), field, send))
 	return pageKeys(id, []string{"esc"}, newBoardKeyLine, sdui.VStack(body...))
 }
 
@@ -398,7 +400,7 @@ func (a *app) howtoAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref string
 		}
 	}
 	if base == boardNew {
-		return a.newBoardAct(ctx, ev, id, action, fields)
+		return a.newBoardAct(ctx, ev, id, action, fields, mac)
 	}
 	b, ok := a.store.board(ws, base)
 	if !ok {
@@ -423,7 +425,7 @@ func (a *app) howtoAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref string
 		if err != nil {
 			return nil, err
 		}
-		a.setForm(ws, id, talkResult(out))
+		return a.openWriter(ctx, ws, id, out, mac)
 	case actionTrial:
 		out, err := a.run(ctx, ev, cmdid.FactoryTrial, boardArgs{Board: b.ID})
 		if err != nil {
@@ -452,7 +454,7 @@ func (a *app) howtoAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref string
 	return nil, nil
 }
 
-func (a *app) newBoardAct(ctx context.Context, ev pluginsdk.UIEvent, id, action string, fields map[string]string) (any, error) {
+func (a *app) newBoardAct(ctx context.Context, ev pluginsdk.UIEvent, id, action string, fields map[string]string, mac bool) (any, error) {
 	ws := ev.WorkspaceID
 	switch action {
 	case actionCloseForm:
@@ -462,19 +464,31 @@ func (a *app) newBoardAct(ctx context.Context, ev pluginsdk.UIEvent, id, action 
 		if err != nil {
 			return nil, err
 		}
-		a.setForm(ws, id, talkResult(out))
+		return a.openWriter(ctx, ws, id, out, mac)
 	default:
 		return nil, fmt.Errorf("unknown action %q", ev.Action)
 	}
 	return nil, nil
 }
 
+func (a *app) openWriter(ctx context.Context, ws, id string, out any, mac bool) (any, error) {
+	a.setForm(ws, id, talkResult(out))
+	r, ok := out.(boardTalkReply)
+	if !ok {
+		return nil, nil
+	}
+	reply, err := a.exec.OpenSession(ctx, r.Run, !mac)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "factory: open the Board writer %s: %v\n", r.Run, err)
+		return nil, nil
+	}
+	return reply, nil
+}
+
 func talkResult(out any) pageForm {
-	line := "The Board writer has your words. Its session shows in Agents."
+	line := "The Board writer's session is open in Agents: talk with it there."
 	if r, ok := out.(boardTalkReply); ok && r.Started {
-		line = "The Board writer started. Its session shows in Agents."
-	} else if ok {
-		line = "The Board writer woke up with your words."
+		line = "The Board writer started. Its session is open in Agents: talk with it there."
 	}
 	return pageForm{Kind: formResult, Step: "Board writer", Lines: []string{line}}
 }

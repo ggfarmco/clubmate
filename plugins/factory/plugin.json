@@ -1357,7 +1357,7 @@
         "title": "Talk a board through",
         "hidden": true,
         "description": "Start or wake the Board writer: an agent session that sets up a board with you. Without board it makes a new board. Only the user.",
-        "details": "text (1 to 20000 characters) is what you say to the Board writer. The first call for a board (or with no board, for a new one) starts a run titled \"Board writer · ‹board›\" with no card (a spike, size S, the claude runtime) and a prompt that lists the templates and the board commands and asks it to record each step, move and gate with sources (words with your words, or assumption). A later call sends the text to that run while it is open. The run is stored in writer/<workspace>/<board or new>; when it makes a board with factory.board-new it becomes that board's writer. Returns {run, started}.",
+        "details": "text (at most 20000 characters, may be empty) is what you say to the Board writer; empty text starts the writer with no words (its prompt asks it to greet you and ask its first question) or leaves an open writer as it is. The Factory screen then opens the writer's session, where you talk and can paste screenshots and pictures. The first call for a board (or with no board, for a new one) starts a run titled \"Board writer · ‹board›\" with no card (a spike, size S, the claude runtime) and a prompt that lists the templates and the board commands and asks it to record each step, move and gate with sources (words with your words, or assumption). A later call sends the text to that run while it is open. The run is stored in writer/<workspace>/<board or new>; when it makes a board with factory.board-new it becomes that board's writer. Returns {run, started}.",
         "args": {
           "properties": {
             "board": {
@@ -1366,12 +1366,9 @@
             },
             "text": {
               "type": "string",
-              "description": "What you tell the Board writer."
+              "description": "What you tell the Board writer; may be empty."
             }
-          },
-          "required": [
-            "text"
-          ]
+          }
         }
       },
       {
