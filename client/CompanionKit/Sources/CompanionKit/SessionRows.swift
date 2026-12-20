@@ -114,6 +114,9 @@ extension AgentSession {
 
     public func listLine(now: Date, mirror: Bool, words: Bool = true, place: String? = nil, waitingChildren: Int = 0, waitingAsides: Int = 0) -> SessionStateLine? {
         if let hold = askHoldLine(now: now) { return hold }
+        if mirror, let inboxWords = inboxWords?.nilIfEmpty {
+            return SessionStateLine(text: inboxWords, tone: .needsYou, age: place)
+        }
         if !words || mirror || isAside || needsYou && !pointsToNeedsYou {
             var line = stateLine(now: now, waitingChildren: waitingChildren, waitingAsides: waitingAsides)
             line.age = words ? (mirror ? place : nil) : place ?? line.age

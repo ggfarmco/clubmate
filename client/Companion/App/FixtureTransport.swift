@@ -2313,7 +2313,7 @@ actor FixtureServer {
         let ids = Set(list.compactMap { $0["id"]?.stringValue })
         return list.map { fields in
             var fields = fields
-            for key in ["inboxKey", "rowWord", "rowLine", "rowTone", "listOpen"] { fields[key] = nil }
+            for key in ["inboxKey", "inboxTarget", "inboxWords", "rowWord", "rowLine", "rowTone", "listOpen"] { fields[key] = nil }
             let worktree = fields["worktree"]?.stringValue ?? homeWorktree
             let home = worktree == homeWorktree
             if fields["kind"] == .string("gate") {

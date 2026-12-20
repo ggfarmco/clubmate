@@ -224,6 +224,8 @@ type sessionInfo struct {
 	ListOpen        int                `json:"listOpen,omitempty"`
 	Older           bool               `json:"older,omitempty"`
 	InboxKey        string             `json:"inboxKey,omitempty"`
+	InboxTarget     string             `json:"inboxTarget,omitempty"`
+	InboxWords      string             `json:"inboxWords,omitempty"`
 	Overlaps        []overlapEntry     `json:"overlaps,omitempty"`
 	inbox           inboxEntry
 	gatePoint       string

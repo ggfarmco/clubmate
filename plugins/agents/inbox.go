@@ -28,19 +28,22 @@ const (
 	inboxNeeds     = "0"
 	inboxOpen      = "1"
 	mirrorWhere    = 8
+	belowWords     = "%d below · %s"
+	askerWords     = "%s: %s"
 )
 
 type inboxEntry struct {
-	ID    string
-	Run   bool
-	Gate  bool
-	Label string
-	Words string
-	Point string
-	Open  bool
-	Own   bool
-	Since time.Time
-	Key   string
+	ID     string
+	Run    bool
+	Gate   bool
+	Label  string
+	Words  string
+	Point  string
+	Open   bool
+	Own    bool
+	Target string
+	Since  time.Time
+	Key    string
 }
 
 type inboxMemo struct {
@@ -113,11 +116,53 @@ func inboxEntries(infos []sessionInfo) []inboxEntry {
 			entry.Words = handoffRowWord
 		case info.PendingSummary != nil:
 			entry.Words = info.PendingSummary.Text
+		case entry.Run:
+		default:
+			entry.Target, entry.Words = waitingBelow(infos, kids, i)
 		}
 		entry.Since = cmp.Or(entry.Since, info.UpdatedAt)
 		out = append(out, entry)
 	}
 	return out
+}
+
+func waitingBelow(infos []sessionInfo, kids map[string][]int, root int) (string, string) {
+	var first, count int
+	var at time.Time
+	seen := map[int]bool{root: true}
+	var walk func(i int)
+	walk = func(i int) {
+		for _, k := range kids[infos[i].ID] {
+			if seen[k] {
+				continue
+			}
+			seen[k] = true
+			if t := needSince(infos[k]); !t.IsZero() && askerBelow(infos[k]) {
+				count++
+				if at.IsZero() || t.Before(at) || t.Equal(at) && infos[k].ID < infos[first].ID {
+					first, at = k, t
+				}
+			}
+			walk(k)
+		}
+	}
+	walk(root)
+	if count == 0 {
+		return "", ""
+	}
+	asker := infos[first]
+	words := cmp.Or(asker.Title, "New session")
+	if asker.PendingSummary != nil && asker.PendingSummary.Text != "" {
+		words = fmt.Sprintf(askerWords, words, asker.PendingSummary.Text)
+	}
+	if count > 1 {
+		words = fmt.Sprintf(belowWords, count, words)
+	}
+	return asker.ID, words
+}
+
+func askerBelow(info sessionInfo) bool {
+	return !info.closed() && !info.Hidden && !info.isAside() && info.Night == "" && info.Kind == ""
 }
 
 func needSince(info sessionInfo) time.Time {
@@ -170,6 +215,9 @@ func (m *inboxMemo) apply(workspace string, infos []sessionInfo) {
 			continue
 		}
 		infos[i].InboxKey = entries[at].Key
+		if entries[at].Target != "" {
+			infos[i].InboxTarget, infos[i].InboxWords = entries[at].Target, entries[at].Words
+		}
 		infos[i].inbox = entries[at]
 	}
 }
@@ -244,7 +292,7 @@ func capInbox(key string, items []sdui.TreeItem, more map[string]bool) []sdui.Tr
 }
 
 func mirrorItem(item sdui.TreeItem, row sessionRow, entry inboxEntry, now time.Time) sdui.TreeItem {
-	item.MirrorOf = item.ID
+	item.MirrorOf = cmp.Or(entry.Target, item.ID)
 	item.ID = mirrorPrefix + item.ID
 	item.Children, item.HasChildren, item.Expanded, item.Pinned = nil, false, false, false
 	branch := row.Branch
@@ -255,6 +303,9 @@ func mirrorItem(item sdui.TreeItem, row sessionRow, entry inboxEntry, now time.T
 	where = clipRunes(where, mirrorWhere)
 	item.Help = strings.Join(nonEmpty(where, timeHelp(entry.Since, now)), " · ")
 	item.Caption = strings.Join(nonEmpty(branch, entry.Words), " · ")
+	if entry.Target != "" {
+		item.Caption = entry.Words
+	}
 	item.Detail, item.DetailFaint, item.DetailTone = "", false, ""
 	item.Tone = statusTones[statusWaiting]
 	return item

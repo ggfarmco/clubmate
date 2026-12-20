@@ -119,3 +119,66 @@ func kvHost(t *testing.T) *pluginsdk.Host {
 	require.NoError(t, core.Call(t.Context(), "plugin.initialize", map[string]any{"protocol": 1, "pluginId": "test"}, nil))
 	return <-ready
 }
+
+func TestFoldedParentKeepsOnlyThePathToAGrandchildThatNeedsYou(t *testing.T) {
+	t.Parallel()
+	at := time.Date(2026, 12, 20, 9, 0, 0, 0, time.UTC)
+	rows := []sessionRow{
+		{Rec: &record{ID: "r", Worktree: "/w", Status: statusDone, CreatedAt: at}},
+		{Rec: &record{ID: "o", Worktree: "/w", Status: statusDone, ParentSession: "r", CreatedAt: at.Add(time.Minute)}},
+	}
+	for i := range 5 {
+		rec := &record{ID: "k" + strconv.Itoa(i), Worktree: "/w", Status: statusDone, ParentSession: "o", CreatedAt: at.Add(time.Duration(2+i) * time.Minute)}
+		if i == 2 {
+			rec.Status, rec.UpdatedAt = statusWaiting, at.Add(time.Hour)
+		}
+		rows = append(rows, sessionRow{Rec: rec})
+	}
+	ids := func(items []sdui.TreeItem) []string {
+		out := make([]string, 0, len(items))
+		for _, it := range items {
+			out = append(out, it.ID)
+		}
+		return out
+	}
+
+	folded := treeItems(t, rows, nil)
+	root, orch := findItem(folded, "r"), findItem(folded, "o")
+	require.NotNil(t, root)
+	require.NotNil(t, orch)
+	assert.True(t, root.Fixed, "every row under the root is on the path, so it has nothing to fold")
+	assert.False(t, orch.Fixed || orch.Expanded)
+	assert.Equal(t, []string{"o"}, ids(root.Children))
+	assert.Equal(t, []string{"k2"}, ids(orch.Children))
+	assert.True(t, orch.Pinned && orch.Children[0].Pinned)
+
+	open := findItem(treeItems(t, rows, map[string]bool{expandPrefix + "r": false, expandPrefix + "o": false}), "o")
+	require.NotNil(t, open)
+	assert.Equal(t, []string{"k0", "k1", "k2", "k3", "k4"}, ids(open.Children))
+}
+
+func TestLiftedNeedNamesAndOpensTheOldestAskerBelow(t *testing.T) {
+	t.Parallel()
+	recs := []record{
+		{ID: "r", Worktree: orderHome, Title: "Board", Status: statusDone},
+		{ID: "o", Worktree: orderHome, Title: "Build", Status: statusDone, ParentSession: "r"},
+		{ID: "k1", Worktree: orderHome, Title: "T8", Status: statusWaiting, ParentSession: "o"},
+		{ID: "k2", Worktree: orderHome, Title: "Fix", Status: statusWaiting, ParentSession: "o"},
+	}
+	infos := []sessionInfo{inboxInfo(recs[0], 0), inboxInfo(recs[1], 0), inboxInfo(recs[2], 30), inboxInfo(recs[3], 20)}
+	infos[2].PendingSummary = &pendingSummary{Kind: "land", Text: "Land anyway?"}
+	infos[3].PendingSummary = &pendingSummary{Kind: "land", Text: "Review asks for changes"}
+	setGroups(infos)
+	var memo inboxMemo
+	memo.apply("ws", infos)
+	assert.Equal(t, "k2", infos[0].InboxTarget)
+	assert.Equal(t, "2 below · Fix: Review asks for changes", infos[0].InboxWords)
+
+	rows := []sessionRow{{Rec: infos[0].record}, {Rec: infos[1].record}, {Rec: infos[2].record}, {Rec: infos[3].record}}
+	tree := nodesOf(sidebarView(rows, "", nil, inboxAt(90), orderHome, map[string]string{orderHome: homeListGroup}, sidebarSearch{}, 0, sidebarPlus{}, inboxOf(infos)), "tree")[0]
+	needs := tree.Props["items"].([]sdui.TreeItem)[0]
+	require.Len(t, needs.Children, 1)
+	assert.Equal(t, mirrorPrefix+"r", needs.Children[0].ID)
+	assert.Equal(t, "k2", needs.Children[0].MirrorOf)
+	assert.Equal(t, "2 below · Fix: Review asks for changes", needs.Children[0].Caption)
+}

@@ -82,6 +82,9 @@ public struct ListRow: Sendable, Equatable, Identifiable {
 
     public var id: String { section + "|" + item.id }
     public var session: String { item.node.id }
+    public var selects: String {
+        section.hasPrefix(ListSection.inboxPrefix) ? item.node.session.inboxTarget ?? item.id : item.id
+    }
 }
 
 public struct LayoutEntry: Sendable, Hashable {

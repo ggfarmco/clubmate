@@ -771,13 +771,25 @@ func nestedItem(row sessionRow, kids map[string][]sessionRow, collapsed map[stri
 	}
 	item.HasChildren = true
 	folded, ok := collapsed[expandPrefix+row.Rec.ID]
-	item.Fixed = asks || anyNeeds(children, oldest) || anyNeeds(asides, oldest)
-	item.Expanded = ok && !folded || item.Fixed
-	if item.Expanded {
-		item.Children = append(runItems(children, row.Rec.ID, kids, collapsed, now, path, oldest), asideItems(row.Rec.ID, asides, kids, collapsed, now, path, oldest)...)
-		if asks {
-			item.Children = append([]sdui.TreeItem{ask}, item.Children...)
+	item.Expanded = ok && !folded
+	if !item.Expanded && !asks && !anyNeeds(children, oldest) && !anyNeeds(asides, oldest) {
+		return item
+	}
+	item.Children = append(runItems(children, row.Rec.ID, kids, collapsed, now, path, oldest), asideItems(row.Rec.ID, asides, kids, collapsed, now, path, oldest)...)
+	if asks {
+		ask.Pinned = true
+		item.Children = append([]sdui.TreeItem{ask}, item.Children...)
+	}
+	if !item.Expanded {
+		all := len(item.Children)
+		item.Children = slices.DeleteFunc(item.Children, func(kid sdui.TreeItem) bool {
+			return !kid.Pinned && !kid.Fixed && oldest[kid.ID].IsZero()
+		})
+		for i := range item.Children {
+			item.Children[i].Pinned = true
 		}
+		item.Fixed = len(item.Children) == all
+		item.Expanded = item.Fixed
 	}
 	return item
 }

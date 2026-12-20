@@ -35,4 +35,12 @@ final class SessionRowsTests: XCTestCase {
         ]).flatMap(\.sessions).first { $0.id == "p" }
         XCTAssertEqual(parent?.waitingDescendants, 1)
     }
+
+    func testAMirrorOfALiftedNeedShowsWhoAsksBelow() throws {
+        let json = #"{"id":"r","status":"done","group":"needsYou","inboxKey":"0 t r","inboxTarget":"k2","inboxWords":"2 below · Fix: Review asks for changes"}"#
+        let session = try JSONDecoder.clubmate.decode(AgentSession.self, from: Data(json.utf8))
+        XCTAssertEqual(session.inboxTarget, "k2")
+        XCTAssertEqual(session.listLine(now: now, mirror: true, place: "main")?.text, "2 below · Fix: Review asks for changes")
+        XCTAssertNotEqual(session.listLine(now: now, mirror: false)?.text, "2 below · Fix: Review asks for changes")
+    }
 }
