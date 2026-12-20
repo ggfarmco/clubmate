@@ -18,18 +18,24 @@ func TestBackgroundWork(t *testing.T) {
 		{PID: 3, PPID: 2, Comm: "npm exec chrome-devtools-mcp@latest", StartTime: up.Add(time.Second)},
 		{PID: 4, PPID: 3, Comm: "chrome-devtools-mcp", StartTime: up.Add(2 * time.Second)},
 	}
+	helper := append(mcp[:3:3],
+		proc.Process{PID: 7, PPID: 2, Comm: "sh", StartTime: up.Add(time.Hour)},
+		proc.Process{PID: 8, PPID: 7, Comm: "git", StartTime: up.Add(time.Hour)},
+		proc.Process{PID: 9, PPID: 7, Comm: "sh", StartTime: up.Add(time.Hour)},
+	)
 	tests := []struct {
 		name  string
 		procs []proc.Process
 		want  bool
 	}{
 		{"mcp servers at startup", mcp, false},
+		{"git fsmonitor daemon claude started", helper, false},
 		{"shell", append(mcp[:1:1], proc.Process{PID: 5, PPID: 2, Comm: "zsh", StartTime: up.Add(time.Second)}), true},
 		{"late descendant", append(mcp[:3:3], proc.Process{PID: 6, PPID: 4, Comm: "Google Chrome", StartTime: up.Add(time.Hour)}), true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.want, backgroundWork(1, tt.procs))
+			assert.Equal(t, tt.want, backgroundWork(1, tt.procs, fsmonitorArgs))
 		})
 	}
 }
@@ -43,9 +49,17 @@ func TestSessionBackground(t *testing.T) {
 		{PID: 4, PPID: 3, Comm: "zsh", StartTime: up.Add(time.Hour)},
 		{PID: 5, PPID: 2, Comm: "chrome-devtools-mcp", StartTime: up},
 		{PID: 6, PPID: 5, Comm: "Google Chrome", StartTime: up.Add(time.Hour)},
+		{PID: 7, PPID: 2, Comm: "sh", StartTime: up.Add(time.Hour)},
+		{PID: 8, PPID: 7, Comm: "git", StartTime: up.Add(time.Hour)},
 	}
 	args := func(pid int) []string {
-		return map[int][]string{2: {"claude", "--resume=a"}, 3: {"claude", "--session-id=b"}}[pid]
+		if pid == 2 {
+			return []string{"claude", "--resume=a"}
+		}
+		if pid == 3 {
+			return []string{"claude", "--session-id=b"}
+		}
+		return fsmonitorArgs(pid)
 	}
 	tests := []struct {
 		name         string
@@ -53,7 +67,7 @@ func TestSessionBackground(t *testing.T) {
 		alone        bool
 		alive, known bool
 	}{
-		{"own claude with a late non-shell descendant", "a", false, false, true},
+		{"own claude with a late non-shell descendant and its git fsmonitor daemon", "a", false, false, true},
 		{"own claude runs a shell", "b", false, true, true},
 		{"unknown session among others", "c", false, false, false},
 		{"unknown session alone", "c", true, true, true},
@@ -64,6 +78,17 @@ func TestSessionBackground(t *testing.T) {
 			assert.Equal(t, []bool{tt.alive, tt.known}, []bool{alive, known})
 		})
 	}
+}
+
+func fsmonitorArgs(pid int) []string {
+	run := []string{"/usr/bin/git", "-c", "core.quotePath=false", "fsmonitor--daemon", "run"}
+	switch pid {
+	case 7, 9:
+		return append([]string{"/bin/sh", "-c", `exec 3<&0; "$@" & watcher=$!; (read -r _ <&3; kill 0) & stopper=$!; wait $watcher; kill $stopper`, "sh"}, run...)
+	case 8:
+		return run
+	}
+	return nil
 }
 
 func TestHolderShellFindsAClippedCommand(t *testing.T) {

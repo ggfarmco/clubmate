@@ -19,6 +19,7 @@ const (
 	suspendTick     = time.Minute
 	suspendAfterEnv = "CLUBMATE_AGENTS_SUSPEND_AFTER"
 	startupGrace    = 30 * time.Second
+	fsmonitorDaemon = "fsmonitor--daemon"
 )
 
 var shells = []string{"sh", "bash", "zsh", "fish", "dash", "ksh", "tcsh", "csh"}
@@ -74,7 +75,7 @@ func (a *app) suspend(s *session, after time.Duration, table func() ([]proc.Proc
 	if p == nil || !idle || prompted && p.caps.SessionCapabilities.Resume == nil {
 		return
 	}
-	if procs, err := table(); err != nil || backgroundWork(p.pgid, procs) {
+	if procs, err := table(); err != nil || backgroundWork(p.pgid, procs, proc.ReadArgs) {
 		return
 	}
 	s.mu.Lock()
@@ -130,14 +131,14 @@ func (s *session) idleLocked(after time.Duration) bool {
 	return time.Since(s.rec.UpdatedAt) >= after
 }
 
-func backgroundWork(leader int, procs []proc.Process) bool {
-	kids := make(map[int][]proc.Process, len(procs))
-	for _, p := range procs {
-		kids[p.PPID] = append(kids[p.PPID], p)
-	}
+func backgroundWork(leader int, procs []proc.Process, args func(int) []string) bool {
+	kids := childrenOf(procs)
 	var late func(pid int, since time.Time) bool
 	late = func(pid int, since time.Time) bool {
 		for _, c := range kids[pid] {
+			if agentHelper(c, args) {
+				continue
+			}
 			if isShell(c.Comm) || c.StartTime.After(since) || late(c.PID, since) {
 				return true
 			}
@@ -145,11 +146,21 @@ func backgroundWork(leader int, procs []proc.Process) bool {
 		return false
 	}
 	for _, top := range kids[leader] {
+		if agentHelper(top, args) {
+			continue
+		}
 		if isShell(top.Comm) || late(top.PID, top.StartTime.Add(startupGrace)) {
 			return true
 		}
 	}
 	return false
+}
+
+func agentHelper(p proc.Process, args func(int) []string) bool {
+	if !isShell(p.Comm) && filepath.Base(p.Comm) != "git" {
+		return false
+	}
+	return slices.Contains(args(p.PID), fsmonitorDaemon)
 }
 
 func isShell(comm string) bool {

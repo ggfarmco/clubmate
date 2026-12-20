@@ -259,7 +259,7 @@ func plainCommand(text string) string {
 
 func sessionBackground(leader int, agentID string, alone bool, procs []proc.Process, args func(int) []string) (alive, known bool) {
 	root, known := sessionRoot(leader, agentID, alone, procs, args)
-	return known && len(shellsUnder(root, procs)) > 0, known
+	return known && len(shellsUnder(root, procs, args)) > 0, known
 }
 
 func sessionRoot(leader int, agentID string, alone bool, procs []proc.Process, args func(int) []string) (int, bool) {
@@ -275,12 +275,15 @@ func sessionRoot(leader int, agentID string, alone bool, procs []proc.Process, a
 	return leader, alone
 }
 
-func shellsUnder(root int, procs []proc.Process) []int {
+func shellsUnder(root int, procs []proc.Process, args func(int) []string) []int {
 	kids := childrenOf(procs)
 	var out []int
 	var walk func(pid int)
 	walk = func(pid int) {
 		for _, c := range kids[pid] {
+			if agentHelper(c, args) {
+				continue
+			}
 			if isShell(c.Comm) {
 				out = append(out, c.PID)
 			}

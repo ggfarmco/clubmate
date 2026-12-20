@@ -598,7 +598,7 @@ func (a *app) hookCycle(s *session) {
 	if p == nil || !ok {
 		return
 	}
-	if procs, err := proc.List(); err != nil || backgroundWork(p.pgid, procs) {
+	if procs, err := proc.List(); err != nil || backgroundWork(p.pgid, procs, proc.ReadArgs) {
 		return
 	}
 	s.mu.Lock()
@@ -689,7 +689,7 @@ func (a *app) detachForHook(s *session, starting bool, table func() ([]proc.Proc
 	case tracked:
 		return detachBusy, whyBackground
 	}
-	if procs, err := table(); err != nil || backgroundWork(p.pgid, procs) {
+	if procs, err := table(); err != nil || backgroundWork(p.pgid, procs, proc.ReadArgs) {
 		return detachBusy, whyBusy
 	}
 	s.mu.Lock()
@@ -826,7 +826,7 @@ func (a *app) refreshHookWhy(s *session) {
 
 func procBusy(pgid int) bool {
 	procs, err := proc.List()
-	return err != nil || backgroundWork(pgid, procs)
+	return err != nil || backgroundWork(pgid, procs, proc.ReadArgs)
 }
 
 func (s *session) noteBackgroundCallLocked(u backgroundUpdate, task string) {
