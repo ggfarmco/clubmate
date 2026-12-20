@@ -302,6 +302,7 @@ func sidebarView(rows []sessionRow, selected string, collapsed map[string]bool, 
 	type bucket struct {
 		label    string
 		detached bool
+		board    bool
 		open     []sessionRow
 	}
 	var order []string
@@ -329,10 +330,13 @@ func sidebarView(rows []sessionRow, selected string, collapsed map[string]bool, 
 			runRoots = append(runRoots, row)
 			continue
 		}
-		wt := row.Rec.Worktree
+		wt := groupOf(row.Rec)
 		b, ok := buckets[wt]
 		if !ok {
 			b = &bucket{label: label(wt, row.Branch), detached: row.Detached}
+			if boardGroup(row.Rec) != "" {
+				b = &bucket{label: boardTitle(row.Rec), board: true}
+			}
 			buckets[wt] = b
 			order = append(order, wt)
 		}
@@ -349,12 +353,16 @@ func sidebarView(rows []sessionRow, selected string, collapsed map[string]bool, 
 			break
 		}
 		needs := anyNeeds(b.open, oldest)
-		group := groupItem(wt, b.label, "arrow.triangle.branch", children, !collapsed[wt] || needs)
+		icon := "arrow.triangle.branch"
+		if b.board {
+			icon = boardIcon
+		}
+		group := groupItem(wt, b.label, icon, children, !collapsed[wt] || needs)
 		group.Fixed = needs
 		group.Truncate = "middle"
 		group.Faint = b.detached
 		group.Detail = strconv.Itoa(len(b.open))
-		if plus.tools != nil {
+		if plus.tools != nil && !b.board {
 			group.Marks, group.Menu = plus.tools.marks(wt), plus.tools.menu(wt)
 		}
 		groups = append(groups, group)

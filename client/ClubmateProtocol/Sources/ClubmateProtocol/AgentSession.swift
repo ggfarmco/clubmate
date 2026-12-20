@@ -89,6 +89,7 @@ public struct AgentSession: Codable, Sendable, Hashable, Identifiable {
     public var suggestion: String?
     public var inboxTarget: String?
     public var inboxWords: String?
+    public var listGroupBoard = false
     public var callHeld = false
     public var slotWaits = false
     public var rowGlyph: String?
@@ -219,7 +220,7 @@ public struct AgentSession: Codable, Sendable, Hashable, Identifiable {
         case hidden, rowUnder, gateRound, landing, ungated, turnHeld, heldRound
         case aside, canAside, forkedFrom, composerDraft, suggestion, callHeld, slotWaits, rowGlyph, numbered, needsRank, agentLabel, agentWords, docsWaiting, home, label, card
         case askDocs, askDocLine, askHoldUntil, askHoldWord, askHeaderWord
-        case listGroupKey, listGroupLabel, rowWord, rowLine, rowTone, listOpen, inboxKey, older, inboxTarget, inboxWords
+        case listGroupKey, listGroupLabel, rowWord, rowLine, rowTone, listOpen, inboxKey, older, inboxTarget, inboxWords, listGroupBoard
     }
 
     public init(from decoder: any Decoder) throws {
@@ -319,6 +320,7 @@ public struct AgentSession: Codable, Sendable, Hashable, Identifiable {
         suggestion = try optional(.suggestion)
         inboxTarget = try optional(.inboxTarget)
         inboxWords = try optional(.inboxWords)
+        listGroupBoard = try flag(.listGroupBoard)
         callHeld = try flag(.callHeld)
         slotWaits = try flag(.slotWaits)
         rowGlyph = try optional(.rowGlyph)
@@ -428,6 +430,7 @@ public struct AgentSession: Codable, Sendable, Hashable, Identifiable {
         try c.encodeIfPresent(inboxKey, forKey: .inboxKey)
         try c.encodeIfPresent(inboxTarget, forKey: .inboxTarget)
         try c.encodeIfPresent(inboxWords, forKey: .inboxWords)
+        if listGroupBoard { try c.encode(listGroupBoard, forKey: .listGroupBoard) }
         if hidden { try c.encode(hidden, forKey: .hidden) }
         try c.encodeIfPresent(rowUnder, forKey: .rowUnder)
         try c.encodeIfPresent(gateRound, forKey: .gateRound)

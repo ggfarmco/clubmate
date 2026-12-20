@@ -221,6 +221,7 @@ type sessionInfo struct {
 	ListKey         string             `json:"listKey,omitempty"`
 	ListGroupKey    string             `json:"listGroupKey,omitempty"`
 	ListGroupLabel  string             `json:"listGroupLabel,omitempty"`
+	ListGroupBoard  bool               `json:"listGroupBoard,omitempty"`
 	RowWord         string             `json:"rowWord,omitempty"`
 	RowLine         string             `json:"rowLine,omitempty"`
 	RowTone         string             `json:"rowTone,omitempty"`

@@ -30,6 +30,18 @@ final class AgentsTreeTests: XCTestCase {
         XCTAssertFalse(AgentsTree.supported(try sessions(#"[{"id":"a","status":"done","group":"done"}]"#)))
     }
 
+    func testABoardSectionHasNoWorktreeToStartASessionIn() throws {
+        let sections = AgentsTree.sections(try sessions(#"""
+        [
+          {"id":"m1","worktree":"/r/m","status":"done","group":"done","listKey":"t1 m1","listGroupKey":"0","listGroupLabel":"main"},
+          {"id":"c1","worktree":"/r/m","status":"running","group":"running","listKey":"t2 c1","listGroupKey":"1t2 board:fb_1","listGroupLabel":"Борда","listGroupBoard":true}
+        ]
+        """#))
+        XCTAssertEqual(sections.map(\.kind), [.worktree("0"), .worktree("1t2 board:fb_1")])
+        XCTAssertEqual(sections[0].worktree, "/r/m")
+        XCTAssertNil(sections[1].worktree)
+    }
+
     func testRunsGetTheirOwnSectionAfterTheWorktreesAndTheirCopyNamesTheWorktree() throws {
         let rows = try JSONDecoder.clubmate.decode([JSONValue].self, from: Data(#"""
         [

@@ -51,7 +51,7 @@ public struct ListSection: Sendable, Equatable, Identifiable {
     }
 
     public var worktree: String? {
-        guard case .worktree = kind else { return nil }
+        guard case .worktree = kind, nodes.first?.session.listGroupBoard != true else { return nil }
         return nodes.first?.session.worktree.nilIfEmpty
     }
 

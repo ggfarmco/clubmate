@@ -15,7 +15,25 @@ const (
 	startLayout    = "20060102T150405.000000000Z"
 	homeListGroup  = "0"
 	otherListGroup = "1"
+	boardGroupID   = "board:"
+	boardIcon      = "square.grid.3x2"
+	boardLabel     = "Board"
 )
+
+func boardGroup(rec *record) string {
+	if rec.Card == nil || rec.Card.Board == "" {
+		return ""
+	}
+	return boardGroupID + rec.Card.Board
+}
+
+func groupOf(rec *record) string {
+	return cmp.Or(boardGroup(rec), rec.Worktree)
+}
+
+func boardTitle(rec *record) string {
+	return cmp.Or(rec.Card.BoardTitle, boardLabel)
+}
 
 func startedFirst(x, y record) int {
 	return cmp.Or(x.CreatedAt.Compare(y.CreatedAt), strings.Compare(x.ID, y.ID))
@@ -32,6 +50,13 @@ func groupKeys(recs []record, home string) map[string]string {
 func groupKeysOf(recs []*record, home string) map[string]string {
 	keys := map[string]string{}
 	for _, rec := range recs {
+		if g := boardGroup(rec); g != "" {
+			key := otherListGroup + rec.CreatedAt.UTC().Format(startLayout) + " " + g
+			if old, ok := keys[g]; !ok || key < old {
+				keys[g] = key
+			}
+			continue
+		}
 		if _, ok := keys[rec.Worktree]; ok {
 			continue
 		}
@@ -59,7 +84,7 @@ func setOrder(infos []sessionInfo, home string) {
 		infos[i].ListKey = listKey(*infos[i].record)
 		switch first, ok := firstNode[infos[i].ID]; {
 		case infos[i].Kind == "":
-			infos[i].ListGroupKey = groups[infos[i].Worktree]
+			infos[i].ListGroupKey = groups[groupOf(infos[i].record)]
 		case infos[i].Kind == kindRun && ok:
 			infos[i].ListKey, infos[i].ListGroupKey, infos[i].Worktree = listKey(*first), groups[first.Worktree], first.Worktree
 		}
@@ -69,11 +94,18 @@ func setOrder(infos []sessionInfo, home string) {
 func setGroupLabels(infos []sessionInfo, label func(worktree string) string) {
 	labels := map[string]string{}
 	for _, info := range infos {
+		if info.Kind == "" && boardGroup(info.record) != "" {
+			continue
+		}
 		if _, ok := labels[info.Worktree]; !ok && info.ListGroupKey != "" && info.Night == "" {
 			labels[info.Worktree] = label(info.Worktree)
 		}
 	}
 	for i, info := range infos {
+		if info.Kind == "" && boardGroup(info.record) != "" {
+			infos[i].ListGroupLabel, infos[i].ListGroupBoard = boardTitle(info.record), true
+			continue
+		}
 		if info.ListGroupKey != "" {
 			infos[i].ListGroupLabel = cmp.Or(labels[info.Worktree], filepath.Base(info.Worktree))
 		}

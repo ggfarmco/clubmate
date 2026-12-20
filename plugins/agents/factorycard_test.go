@@ -148,13 +148,12 @@ func TestOnlyTheFactoryStartsACardSession(t *testing.T) {
 	require.NoError(t, err)
 
 	row, _ := c.row(t, session)
-	home, _ := c.row(t, other)
 	require.NotNil(t, row.Card)
 	assert.Equal(t, card, row.Card.ID)
 	assert.Equal(t, 12, row.Card.Number)
 	assert.Equal(t, "Plan", row.Card.StepTitle)
 	assert.Empty(t, row.ParentSession)
-	assert.Equal(t, home.ListGroupKey, row.ListGroupKey)
+	assert.True(t, strings.HasSuffix(row.ListGroupKey, " board:bd_1"), row.ListGroupKey)
 	testutil.Eventually(t, func() bool {
 		item, ok := c.item(t, session)
 		return ok && len(item.Badges) == 1 && item.Badges[0].Text == "#12 · Plan step"

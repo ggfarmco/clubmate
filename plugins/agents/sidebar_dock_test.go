@@ -3,6 +3,8 @@ package main
 import (
 	"encoding/json"
 	"slices"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -150,4 +152,39 @@ func TestRunsGroupFollowsTheWorktreesAndUnfoldsWhileANodeNeedsYou(t *testing.T) 
 	assert.False(t, items(folded)[1].Expanded)
 	rows[0].Rec.Status = statusWaiting
 	assert.True(t, items(folded)[1].Expanded)
+}
+
+func TestCardSessionsGroupByTheirBoardOnTheMacAndThePhone(t *testing.T) {
+	t.Parallel()
+	now := time.Now()
+	card := func(n int) *agentsapi.Card {
+		return &agentsapi.Card{Board: "fb_1", BoardTitle: "Борда", ID: "fc_" + strconv.Itoa(n), Number: n}
+	}
+	recs := []*record{
+		{ID: "agt_mine", Worktree: "/r/a", Title: "Mine", Status: statusDone, CreatedAt: now, UpdatedAt: now},
+		{ID: "agt_c1", Worktree: "/r/a", Title: "#1 Analyst", Card: card(1), Status: statusRunning, CreatedAt: now.Add(time.Second), UpdatedAt: now},
+		{ID: "agt_c2", Worktree: "/r/b", Title: "#2 Developer", Card: card(2), Status: statusRunning, CreatedAt: now.Add(2 * time.Second), UpdatedAt: now},
+	}
+	var rows []sessionRow
+	var infos []sessionInfo
+	for _, rec := range recs {
+		rows = append(rows, sessionRow{Rec: rec})
+		infos = append(infos, sessionInfo{record: rec})
+	}
+
+	tree := sidebarView(rows, "", map[string]bool{}, now, "/r/a", groupKeysOf(recs, "/r/a"), sidebarSearch{}, 0, sidebarPlus{}, nil)
+	require.NoError(t, internalsdui.Validate(tree))
+	items := nodesOf(tree, "tree")[0].Props["items"].([]sdui.TreeItem)
+	require.Len(t, items, 2)
+	board := items[1]
+	assert.Equal(t, []string{groupPrefix + "board:fb_1", "Борда", boardIcon, "2"}, []string{board.ID, board.Label, board.Icon, board.Detail})
+	assert.Equal(t, []string{"agt_c1", "agt_c2"}, shownSessions(board.Children))
+
+	setOrder(infos, "/r/a")
+	setGroupLabels(infos, func(worktree string) string { return "main" })
+	assert.Equal(t, homeListGroup, infos[0].ListGroupKey)
+	assert.Equal(t, infos[1].ListGroupKey, infos[2].ListGroupKey)
+	assert.True(t, strings.HasPrefix(infos[1].ListGroupKey, otherListGroup) && strings.HasSuffix(infos[1].ListGroupKey, " board:fb_1"))
+	assert.Equal(t, []string{"main", "Борда", "Борда"}, []string{infos[0].ListGroupLabel, infos[1].ListGroupLabel, infos[2].ListGroupLabel})
+	assert.Equal(t, []bool{false, true, true}, []bool{infos[0].ListGroupBoard, infos[1].ListGroupBoard, infos[2].ListGroupBoard})
 }
