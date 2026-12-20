@@ -18,6 +18,9 @@ const (
 	actionTeamRow     = "teamRow"
 	actionNewAgent    = "newAgent"
 	actionNewRole     = "newRole"
+	actionAgentFor    = "agentFor"
+	bareModelText     = "A model fills the role bare: no prompt, memory or knowledge. An agent has its own instructions (its prompt), memory notes that grow from retros, and wiki pages it knows."
+	agentHelpText     = "Instructions are the agent's prompt: who it is and how it works. Its memory grows from retros; add notes on its profile (N). Knowledge lists wiki pages it reads."
 	newRoleText       = "I want to add a role to this board. Ask me what the role does, which steps it works on and who fills it."
 	actionFill        = "fill"
 	actionMake        = "make"
@@ -254,16 +257,22 @@ func (a *app) teamForm(ws, id string, b Board, f pageForm) sdui.Node {
 		}
 		pick := labeled("Filled by", sdui.Select(id+"/form/filler", options, current))
 		fill := sdui.WithForm(sdui.WithShortcut(sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/form/fill", "Fill", ""), actionFill), sdui.VariantPrimary), "cmd+return"))
-		return sdui.Form(id+"/form", sdui.StrongText("Fill "+role.Title+" with…"), pick, sdui.HStack(fill, cancel))
+		agent := sdui.WithAction(sdui.Button(id+"/form/agent", "New agent for "+role.Title+"…", "person.badge.plus"), actionAgentFor)
+		return sdui.Form(id+"/form", sdui.StrongText("Fill "+role.Title+" with…"), pick, sdui.HStack(fill, agent, cancel), sdui.MutedText(bareModelText))
 	case formNewAgent:
+		title, roles := "New agent", ""
+		if role, ok := roleOf(b, f.Step); ok {
+			title, roles = "New agent for "+role.Title, role.Title
+		}
 		fields := []sdui.Node{
-			sdui.StrongText("New agent"),
+			sdui.StrongText(title),
+			sdui.MutedText(agentHelpText),
 			labeled("Name", sdui.TextField(id+"/form/name", "", "Product")),
-			labeled("Roles", sdui.TextField(id+"/form/roles", "", "Developer, QA")),
+			labeled("Roles", sdui.TextField(id+"/form/roles", roles, "Developer, QA")),
 		}
 		fields = append(fields, a.runtimeFields(ws, id+"/form", f.Runtime, "", "")...)
 		fields = append(fields,
-			labeled("Instructions", sdui.WithLines(sdui.TextField(id+"/form/instructions", "", "Read the card as the person who asked."), 4)),
+			labeled("Instructions", sdui.WithLines(sdui.TextField(id+"/form/instructions", "", "Its prompt: who it is and how it works. E.g. You are a careful analyst; read the card as the person who asked."), 6)),
 			labeled("Takes", sdui.TextField(id+"/form/steps", "", "Step ids, comma separated; empty: every step of its roles")),
 			labeled("Knowledge", sdui.TextField(id+"/form/knowledge", "", "Wiki pages, comma separated")),
 		)
@@ -420,6 +429,8 @@ func (a *app) teamAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref string,
 		return a.newRole(ctx, ev, id, b, mac)
 	case actionCloseForm:
 		a.setForm(ws, id, pageForm{})
+	case actionAgentFor:
+		a.setForm(ws, id, pageForm{Kind: formNewAgent, Step: a.form(ws, id).Step})
 	case actionTeamRow:
 		target, err := stringValue(ev.Value)
 		if err != nil {
@@ -459,11 +470,18 @@ func (a *app) teamAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref string,
 		if err != nil {
 			return nil, err
 		}
-		a.setForm(ws, id, pageForm{})
-		if ag, ok := out.(Agent); ok {
-			return a.show(ctx, ws, agentPage(ag.ID, b.ID), mac)
+		ag, ok := out.(Agent)
+		if !ok {
+			a.setForm(ws, id, pageForm{})
+			return nil, nil
 		}
-		return nil, nil
+		if _, isRole := roleOf(b, f.Step); isRole {
+			if _, err := a.run(ctx, ev, cmdid.FactoryFill, fillArgs{Board: b.ID, Role: f.Step, Filler: Address(addrAgent + ":" + ag.ID)}); err != nil {
+				return nil, err
+			}
+		}
+		a.setForm(ws, id, pageForm{})
+		return a.show(ctx, ws, agentPage(ag.ID, b.ID), mac)
 	default:
 		return nil, fmt.Errorf("unknown action %q", ev.Action)
 	}

@@ -60,3 +60,30 @@ func TestTeamNewRoleOpensTheBoardWriterOfTheBoard(t *testing.T) {
 	assert.Contains(t, starts[0].Prompt, newRoleText)
 	assert.Equal(t, []string{starts[0].Run}, e.fx.Opened())
 }
+
+func TestTeamMakesAnAgentWithAPromptForARole(t *testing.T) {
+	e := newScreenEnv(t)
+	b := e.board()
+	id := kindTeam + ":" + b.ID
+	e.show(id)
+	_, err := e.event(id, actionTeamRow, fillPrefix+"analyst")
+	require.NoError(t, err)
+	_, err = e.event(id, actionFill, map[string]string{id + "/form/filler": string(userLocal)})
+	require.NoError(t, err)
+	_, err = e.event(id, actionTeamRow, fillPrefix+"analyst")
+	require.NoError(t, err)
+
+	_, err = e.event(id, actionAgentFor, nil)
+	require.NoError(t, err)
+	tree, _ := e.ui.tree(viewSlot(id))
+	assert.Contains(t, treeJSON(t, tree), "New agent for Analyst")
+	_, err = e.event(id, actionMake, map[string]string{id + "/form/name": "Ana", id + "/form/roles": "Analyst", id + "/form/instructions": "You read each idea as the person who asked."})
+	require.NoError(t, err)
+
+	agents := e.a.store.agents(testWS)
+	require.Len(t, agents, 1)
+	assert.Equal(t, "You read each idea as the person who asked.", agents[0].Instructions)
+	got, _ := e.a.store.board(testWS, b.ID)
+	role, _ := roleOf(got, "analyst")
+	assert.Equal(t, Address(addrAgent+":"+agents[0].ID), role.Filler)
+}
