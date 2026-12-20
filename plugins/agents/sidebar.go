@@ -772,26 +772,39 @@ func nestedItem(row sessionRow, kids map[string][]sessionRow, collapsed map[stri
 	item.HasChildren = true
 	folded, ok := collapsed[expandPrefix+row.Rec.ID]
 	item.Expanded = ok && !folded
-	if !item.Expanded && !asks && !anyNeeds(children, oldest) && !anyNeeds(asides, oldest) {
+	if !item.Expanded {
+		if n := needsBelow(row.Rec.ID, kids, map[string]bool{}); n > 0 && !needsYou(*row.Rec) {
+			item.Detail, item.DetailTone, item.DetailFaint = foldedNeeds(n), statusTones[statusWaiting], false
+		}
 		return item
 	}
 	item.Children = append(runItems(children, row.Rec.ID, kids, collapsed, now, path, oldest), asideItems(row.Rec.ID, asides, kids, collapsed, now, path, oldest)...)
 	if asks {
-		ask.Pinned = true
 		item.Children = append([]sdui.TreeItem{ask}, item.Children...)
 	}
-	if !item.Expanded {
-		all := len(item.Children)
-		item.Children = slices.DeleteFunc(item.Children, func(kid sdui.TreeItem) bool {
-			return !kid.Pinned && !kid.Fixed && oldest[kid.ID].IsZero()
-		})
-		for i := range item.Children {
-			item.Children[i].Pinned = true
-		}
-		item.Fixed = len(item.Children) == all
-		item.Expanded = item.Fixed
-	}
 	return item
+}
+
+func needsBelow(id string, kids map[string][]sessionRow, seen map[string]bool) int {
+	seen[id] = true
+	n := 0
+	for _, kid := range kids[id] {
+		if seen[kid.Rec.ID] {
+			continue
+		}
+		if needsYou(*kid.Rec) || kid.RunNeed != nil || kid.GateAsk != nil {
+			n++
+		}
+		n += needsBelow(kid.Rec.ID, kids, seen)
+	}
+	return n
+}
+
+func foldedNeeds(n int) string {
+	if n == 1 {
+		return repoNeedsOne
+	}
+	return fmt.Sprintf(repoNeedsMany, n)
 }
 
 func gateAskItem(row sessionRow) (sdui.TreeItem, bool) {

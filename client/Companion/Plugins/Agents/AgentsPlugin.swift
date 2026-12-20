@@ -434,7 +434,7 @@ struct SessionListView: View {
                 if let repo = item.repo {
                     PendingRepoRow(row: repo)
                 } else {
-                    SessionRow(session: item.node.session, depth: item.depth, waitingChildren: item.node.waitingDescendants, waitingAsides: item.node.waitingAsides, chevron: item.toggleCount == nil, taskRow: item.taskRow, place: row.place, mirror: row.section.hasPrefix(ListSection.inboxPrefix), words: store.treeMode)
+                    SessionRow(session: item.node.session, depth: item.depth, waitingChildren: item.node.waitingDescendants, waitingAsides: item.node.waitingAsides, chevron: item.toggleCount == nil, taskRow: item.taskRow, place: row.place, mirror: row.section.hasPrefix(ListSection.inboxPrefix), words: store.treeMode, folded: item.toggleCount != nil && !item.expanded)
                 }
                 if let count = item.toggleCount {
                     SubagentToggle(count: count, expanded: item.expanded) {
@@ -580,6 +580,7 @@ struct SessionRow: View {
     var place: String?
     var mirror = false
     var words = true
+    var folded = false
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: session.askHoldUntil == nil ? 30 : 1)) { timeline in
@@ -612,7 +613,7 @@ struct SessionRow: View {
                             .font(.subheadline)
                             .foregroundStyle(Color.stateTone(taskRow?.tone) ?? Color.captionInk)
                             .lineLimit(1)
-                    } else if let line = session.listLine(now: timeline.date, mirror: mirror, words: words, place: place, waitingChildren: waitingChildren, waitingAsides: waitingAsides) {
+                    } else if let line = session.listLine(now: timeline.date, mirror: mirror, words: words, place: place, waitingChildren: waitingChildren, waitingAsides: waitingAsides, folded: folded) {
                         StateLineText(line: line)
                             .font(.subheadline)
                             .lineLimit(1)

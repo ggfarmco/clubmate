@@ -120,7 +120,7 @@ func kvHost(t *testing.T) *pluginsdk.Host {
 	return <-ready
 }
 
-func TestFoldedParentKeepsOnlyThePathToAGrandchildThatNeedsYou(t *testing.T) {
+func TestFoldedParentHidesItsRowsThatNeedYouAndCountsThem(t *testing.T) {
 	t.Parallel()
 	at := time.Date(2026, 12, 20, 9, 0, 0, 0, time.UTC)
 	rows := []sessionRow{
@@ -129,32 +129,28 @@ func TestFoldedParentKeepsOnlyThePathToAGrandchildThatNeedsYou(t *testing.T) {
 	}
 	for i := range 5 {
 		rec := &record{ID: "k" + strconv.Itoa(i), Worktree: "/w", Status: statusDone, ParentSession: "o", CreatedAt: at.Add(time.Duration(2+i) * time.Minute)}
-		if i == 2 {
+		if i == 2 || i == 4 {
 			rec.Status, rec.UpdatedAt = statusWaiting, at.Add(time.Hour)
 		}
 		rows = append(rows, sessionRow{Rec: rec})
 	}
-	ids := func(items []sdui.TreeItem) []string {
-		out := make([]string, 0, len(items))
-		for _, it := range items {
-			out = append(out, it.ID)
-		}
-		return out
-	}
 
-	folded := treeItems(t, rows, nil)
-	root, orch := findItem(folded, "r"), findItem(folded, "o")
+	root := findItem(treeItems(t, rows, nil), "r")
 	require.NotNil(t, root)
-	require.NotNil(t, orch)
-	assert.True(t, root.Fixed, "every row under the root is on the path, so it has nothing to fold")
-	assert.False(t, orch.Fixed || orch.Expanded)
-	assert.Equal(t, []string{"o"}, ids(root.Children))
-	assert.Equal(t, []string{"k2"}, ids(orch.Children))
-	assert.True(t, orch.Pinned && orch.Children[0].Pinned)
+	assert.False(t, root.Fixed || root.Expanded)
+	assert.Empty(t, root.Children)
+	assert.Equal(t, "2 need you", root.Detail)
+	assert.Equal(t, statusTones[statusWaiting], root.DetailTone)
 
-	open := findItem(treeItems(t, rows, map[string]bool{expandPrefix + "r": false, expandPrefix + "o": false}), "o")
-	require.NotNil(t, open)
-	assert.Equal(t, []string{"k0", "k1", "k2", "k3", "k4"}, ids(open.Children))
+	orch := findItem(treeItems(t, rows, map[string]bool{expandPrefix + "r": false}), "o")
+	require.NotNil(t, orch)
+	assert.Empty(t, orch.Children)
+	assert.Equal(t, "2 need you", orch.Detail)
+
+	rows[1].Rec.Status, rows[1].Rec.UpdatedAt = statusWaiting, at.Add(time.Hour)
+	asking := findItem(treeItems(t, rows, map[string]bool{expandPrefix + "r": false}), "o")
+	require.NotNil(t, asking)
+	assert.NotContains(t, asking.Detail, "need")
 }
 
 func TestLiftedNeedNamesAndOpensTheOldestAskerBelow(t *testing.T) {

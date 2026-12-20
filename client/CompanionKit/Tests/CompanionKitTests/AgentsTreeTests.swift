@@ -110,7 +110,7 @@ final class AgentsTreeTests: XCTestCase {
         }
     }
 
-    func testAFoldedParentShowsOnlyThePathToItsGrandchildrenThatNeedYou() throws {
+    func testAFoldedParentHidesItsRowsThatNeedYou() throws {
         var rows = [
             #"{"id":"r","status":"done","group":"needsYou","listKey":"t0 r","listGroupKey":"0","listGroupLabel":"main","inboxKey":"0 t0 r"}"#,
             #"{"id":"o","parentSession":"r","status":"done","group":"needsYou","listKey":"t1 o","listGroupKey":"0"}"#,
@@ -122,8 +122,10 @@ final class AgentsTreeTests: XCTestCase {
         let sessions = try JSONDecoder.clubmate.decode([AgentSession].self, from: Data(("[" + rows.joined(separator: ",") + "]").utf8))
         let home = try XCTUnwrap(AgentsTree.sections(sessions).first { $0.kind == .worktree("0") })
         let shown = { (expanded: Set<String>) in home.rows(expanded: expanded, folded: [], unfolded: []).map(\.item.id) }
-        XCTAssertEqual(shown([]), ["r", "o", "k7", "k20"])
-        XCTAssertEqual(shown(["r"]), ["r", "o", "k7", "k20"])
+        XCTAssertEqual(shown([]), ["r"])
+        XCTAssertEqual(shown(["r"]), ["r", "o"])
         XCTAssertEqual(shown(["r", "o"]).count, 31)
+        let orch = try XCTUnwrap(home.rows(expanded: ["r"], folded: [], unfolded: []).last?.item)
+        XCTAssertEqual(orch.node.session.listLine(now: Date(), mirror: false, waitingChildren: orch.node.waitingDescendants, folded: !orch.expanded)?.text, "2 need you")
     }
 }

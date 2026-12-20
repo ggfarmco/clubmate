@@ -112,8 +112,11 @@ extension AgentSession {
         return AskHold.word(askHeaderWord, until: askHoldUntil, now: now)
     }
 
-    public func listLine(now: Date, mirror: Bool, words: Bool = true, place: String? = nil, waitingChildren: Int = 0, waitingAsides: Int = 0) -> SessionStateLine? {
+    public func listLine(now: Date, mirror: Bool, words: Bool = true, place: String? = nil, waitingChildren: Int = 0, waitingAsides: Int = 0, folded: Bool = false) -> SessionStateLine? {
         if let hold = askHoldLine(now: now) { return hold }
+        if folded, words, !mirror, !needsYou, waitingChildren > 0 {
+            return SessionStateLine(text: waitingChildren == 1 ? "1 needs you" : "\(waitingChildren) need you", tone: .needsYou)
+        }
         if mirror, let inboxWords = inboxWords?.nilIfEmpty {
             return SessionStateLine(text: inboxWords, tone: .needsYou, age: place)
         }
@@ -258,7 +261,7 @@ extension SessionNode {
     private func rows(depth: Int, expanded: Set<String>, folded: Set<String>, row: RepoRow?) -> [SessionRowItem] {
         let open = expanded.contains(id) || openTask && !folded.contains(id)
         let repoRow = { (kid: SessionNode) in session.taskRows.first { $0.session == kid.id } }
-        let shown = open ? children : children.filter { $0.needsYouInTree || pinned(repoRow($0)) }
+        let shown = open ? children : children.filter { pinned(repoRow($0)) }
         let nested = shown.flatMap { kid in kid.rows(depth: depth + 1, expanded: expanded, folded: folded, row: repoRow(kid)) }
         let repos = unstarted.filter { open || pinned($0) }.map { SessionRowItem(node: self, depth: depth + 1, expanded: false, hidden: 0, repo: $0) }
         let total = descendants + unstarted.count
