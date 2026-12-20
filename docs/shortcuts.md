@@ -165,7 +165,7 @@ A plugin button with a `shortcut` prints it (`⌘R`) and presses on it while the
 | W | Mark the card won't do | factory |
 | O | Open the card's session in Agents | factory |
 | Y | Make the gate that the Analyst skipped apply to the card (`factory.gate-apply`; card page, only while the route has such a gate): the gate opens each time the card next leaves that step | factory |
-| R | Open the card's review in Neovim (card or gate page, only while the card has a worktree) | factory |
+| R | Open the card's review in Neovim (card or gate page, only while the card has a worktree); New role, which opens the Board writer's session to add a role (team page) | factory |
 | A | Approve the card at the gate | factory |
 | Q | Ask or revise the card at the gate: opens the form | factory |
 | B | Send the card at the gate back to a step: opens the form with the step picker | factory |

@@ -17,6 +17,8 @@ import (
 const (
 	actionTeamRow     = "teamRow"
 	actionNewAgent    = "newAgent"
+	actionNewRole     = "newRole"
+	newRoleText       = "I want to add a role to this board. Ask me what the role does, which steps it works on and who fills it."
 	actionFill        = "fill"
 	actionMake        = "make"
 	actionPickRuntime = "pickRuntime"
@@ -30,9 +32,9 @@ const (
 	runtimeTimeout = 3 * time.Second
 )
 
-const teamKeyLine = "j k role · ↩ open or fill · N new agent · Esc back"
+const teamKeyLine = "j k role · ↩ open or fill · N new agent · R new role · Esc back"
 
-var teamKeys = []string{"n", "esc", "cmd+n"}
+var teamKeys = []string{"n", "r", "esc", "cmd+n"}
 
 func (a *app) warmRuntimes(ctx context.Context, ws string) {
 	if a.exec == nil || a.ui == nil {
@@ -230,7 +232,8 @@ func (a *app) teamView(ws, id, ref string) sdui.Node {
 	}
 	back := sdui.WithAction(sdui.Button(id+"/up", b.Title, "chevron.left"), actionUp)
 	add := sdui.WithAction(sdui.Button(id+"/new", "New agent", "plus"), actionNewAgent)
-	header := sdui.Header("Team · "+b.Title, sdui.HeaderProps{Icon: "person.2", Meta: countNoun(len(agents), "agent") + " · who fills each role"}, back, add)
+	role := sdui.WithAction(sdui.Button(id+"/role", "New role…", "plus.bubble"), actionNewRole)
+	header := sdui.Header("Team · "+b.Title, sdui.HeaderProps{Icon: "person.2", Meta: countNoun(len(agents), "agent") + " · who fills each role"}, back, add, role)
 	body := []sdui.Node{header}
 	if f := a.form(ws, id); f.Kind != "" {
 		body = append(body, a.teamForm(ws, id, b, f))
@@ -372,6 +375,14 @@ func splitNames(s string) []string {
 	return out
 }
 
+func (a *app) newRole(ctx context.Context, ev pluginsdk.UIEvent, id string, b Board, mac bool) (any, error) {
+	out, err := a.run(ctx, ev, cmdid.FactoryBoardTalk, boardTalkArgs{Board: b.ID, Text: newRoleText})
+	if err != nil {
+		return nil, err
+	}
+	return a.openWriter(ctx, ev.WorkspaceID, id, out, mac)
+}
+
 func (a *app) teamAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref string, mac bool) (any, error) {
 	ws := ev.WorkspaceID
 	base, _ := pageQuery(ref)
@@ -389,6 +400,8 @@ func (a *app) teamAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref string,
 		switch combo {
 		case "n":
 			a.setForm(ws, id, pageForm{Kind: formNewAgent})
+		case "r":
+			return a.newRole(ctx, ev, id, b, mac)
 		case "esc":
 			if a.form(ws, id).Kind != "" {
 				a.setForm(ws, id, pageForm{})
@@ -403,6 +416,8 @@ func (a *app) teamAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref string,
 		return a.show(ctx, ws, boardPage(b.ID), mac)
 	case actionNewAgent:
 		a.setForm(ws, id, pageForm{Kind: formNewAgent})
+	case actionNewRole:
+		return a.newRole(ctx, ev, id, b, mac)
 	case actionCloseForm:
 		a.setForm(ws, id, pageForm{})
 	case actionTeamRow:

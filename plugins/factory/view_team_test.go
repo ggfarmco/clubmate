@@ -45,3 +45,18 @@ func TestTeamFillsAnEmptyRole(t *testing.T) {
 	assert.Equal(t, userLocal, role.Filler)
 	assert.Equal(t, pageForm{}, e.a.form(testWS, id))
 }
+
+func TestTeamNewRoleOpensTheBoardWriterOfTheBoard(t *testing.T) {
+	e := newScreenEnv(t)
+	b := e.board()
+	id := kindTeam + ":" + b.ID
+	e.show(id)
+
+	_, err := e.event(id, actionKey, "r")
+	require.NoError(t, err)
+
+	starts := e.starts(1)
+	assert.Equal(t, writerTitle+b.Title, starts[0].Title)
+	assert.Contains(t, starts[0].Prompt, newRoleText)
+	assert.Equal(t, []string{starts[0].Run}, e.fx.Opened())
+}

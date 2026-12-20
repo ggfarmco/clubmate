@@ -149,8 +149,8 @@
       },
       {
         "keys": "r",
-        "action": "Open the card's review in Neovim; on a profile page, run a retro now",
-        "when": "a card, gate or profile page has the keys"
+        "action": "Open the card's review in Neovim; on a profile page, run a retro now; on a team page, a new role (opens the Board writer)",
+        "when": "a card, gate, profile or team page has the keys"
       },
       {
         "keys": "a",
