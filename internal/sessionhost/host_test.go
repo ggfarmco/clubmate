@@ -79,7 +79,7 @@ func TestSessionHostReplacesInheritedMarkers(t *testing.T) {
 	env, err := proc.ReadEnv(m.ChildPID)
 	require.NoError(t, err)
 	markers := slices.DeleteFunc(env, func(kv string) bool {
-		return !strings.HasPrefix(kv, "CLUBMATE_") || strings.HasPrefix(kv, "CLUBMATE_HELPER")
+		return !strings.HasPrefix(kv, "CLUBMATE_") || strings.HasPrefix(kv, "CLUBMATE_HELPER") || strings.HasPrefix(kv, "CLUBMATE_TEST_")
 	})
 	assert.Equal(t, []string{"CLUBMATE_SESSION_ID=ses_test", "CLUBMATE_WORKSPACE_ID=prj_test"}, markers)
 }

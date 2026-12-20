@@ -148,6 +148,7 @@ A plugin button with a `shortcut` prints it (`⌘R`) and presses on it while the
 | ⇧H / ⇧T / ⇧J | How this board works / the board's team / the board's Journal, on a board page | factory |
 | T | Run a trial card along the route (How this board works page) | factory |
 | C | Ask the Board writer to change the board (How this board works page) | factory |
+| ↩ / click | On a step of the route graph (How this board works page): open the team page with the Fill form of the step's role | factory |
 | ⇧E | Export the board to `<title>.factory.json` in the workspace folder (How this board works page) | factory |
 | N | New agent (team page); add a note (profile page) | factory |
 | E / R | Edit the agent; run a retro now (profile page) | factory |

@@ -575,6 +575,9 @@ func (a *app) act(ctx context.Context, ev pluginsdk.UIEvent, id string, mac bool
 	case actionRevealSession, actionOpenSession:
 		return a.openSession(ctx, ev, mac)
 	case actionOpen:
+		if kind, _ := pageOf(id); kind == kindHowto {
+			break
+		}
 		target, err := stringValue(ev.Value)
 		if err != nil {
 			return nil, err

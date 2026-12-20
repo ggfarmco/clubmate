@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	internalsdui "clubmate/internal/sdui"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 )
@@ -20,72 +21,76 @@ func listItems(t *testing.T, tree sdui.Node, id string) []sdui.Item {
 	return items
 }
 
-func TestHowThisBoardWorksListsAssumptionsFirst(t *testing.T) {
+func routeNodes(t *testing.T, tree sdui.Node, id string) map[string]sdui.GraphNode {
+	t.Helper()
+	nodes, ok := nodeByID(t, tree, id+routeSuffix).Props["nodes"].([]sdui.GraphNode)
+	require.True(t, ok)
+	byID := map[string]sdui.GraphNode{}
+	for _, n := range nodes {
+		byID[n.ID] = n
+	}
+	return byID
+}
+
+func TestHowThisBoardWorksDrawsTheRoute(t *testing.T) {
+	e := newScreenEnv(t)
+	b := e.board()
+	id := howtoPage(b.ID)
+
+	nodes := routeNodes(t, e.a.pageTree(t.Context(), testWS, id), id)
+
+	assert.NotContains(t, nodes, "done")
+	assert.True(t, nodes["analyst"].Start)
+	assert.False(t, nodes["dev"].Start)
+	assert.Equal(t, []sdui.GraphOut{
+		{ID: "dev", Label: "↩ Developer · cap 3", State: sdui.EdgeNever},
+		{ID: "analyst", Label: "↩ Analyst · cap 2", State: sdui.EdgeNever},
+	}, nodes["qa"].Outs[1:])
+	merge := nodes["merge"]
+	assert.Equal(t, []string{sdui.KindCheck, "final gate", "you"}, []string{merge.Kind, merge.KindLabel, merge.Detail})
+	assert.Equal(t, []sdui.GraphOut{{ID: outDone, Label: "done", State: sdui.EdgePlain, End: true}}, merge.Outs)
+	assert.Equal(t, "gate", nodes["architect"].KindLabel)
+	assert.Equal(t, "nobody yet", nodes["analyst"].Detail)
+	for _, n := range nodes {
+		assert.False(t, n.Pending, n.ID)
+	}
+}
+
+func TestHowThisBoardWorksMarksAssumptionsAndNumbersRepeatedSteps(t *testing.T) {
 	e := newScreenEnv(t)
 	b := e.board()
 	_, err := e.a.store.mutateBoard(t.Context(), testWS, b.ID, func(b *Board) error {
 		b.Template = ""
-		b.Source = map[string]Source{
-			"analyst": {Kind: sourceWords, Words: "every idea is shaped first"},
-			"step:qa": {Kind: sourceWords, Words: "tests must pass"},
-		}
+		b.Steps[3].Title = "Developer"
+		b.Source = map[string]Source{"analyst": {Kind: sourceWords, Words: "every idea is shaped first"}}
 		return nil
 	})
 	require.NoError(t, err)
-	id := howtoPage(b.ID, nil)
+	id := howtoPage(b.ID)
 
-	steps := listItems(t, e.a.pageTree(t.Context(), testWS, id), id+"/steps")
+	tree := e.a.pageTree(t.Context(), testWS, id)
+	nodes := routeNodes(t, tree, id)
 
-	last := len(steps) - 2
-	for _, s := range steps[:last] {
-		assert.Equal(t, "my assumption", s.Caption)
-	}
-	assert.Equal(t, "from your words: every idea is shaped first", steps[last].Caption)
-	assert.Equal(t, "from your words: tests must pass", steps[last+1].Caption)
+	assert.False(t, nodes["analyst"].Pending)
+	assert.Contains(t, nodes["analyst"].Tooltip, "from your words: every idea is shaped first")
+	assert.True(t, nodes["qa"].Pending)
+	assert.Contains(t, nodes["qa"].Tooltip, "my assumption")
+	assert.Equal(t, []string{"Developer 1", "Developer 2"}, []string{nodes["dev"].Label, nodes["qa"].Label})
+	assert.Contains(t, treeJSON(t, tree), assumedHint)
 }
 
-func TestHowThisBoardWorksOfATemplateBoardHasNoAssumptionsAndNamesTheFinalDecider(t *testing.T) {
+func TestClickOnARouteStepOpensTheFillFormOfItsRole(t *testing.T) {
 	e := newScreenEnv(t)
 	b := e.board()
-	id := howtoPage(b.ID, nil)
-	tree := e.a.pageTree(t.Context(), testWS, id)
 
-	for _, key := range []string{listSteps, listGates, listMoves} {
-		for _, row := range listItems(t, tree, id+"/"+key) {
-			assert.NotContains(t, row.Caption, "assumption", row.Label)
-		}
-	}
-	gates := listItems(t, tree, id+"/"+listGates)
-	final := gates[len(gates)-1]
-	assert.Equal(t, "Requester gate", final.Label)
-	assert.Contains(t, final.Caption, "decides: you")
-	assert.Contains(t, final.Caption, "final gate")
-}
+	_, err := e.event(howtoPage(b.ID), actionOpen, "dev")
 
-func TestHowThisBoardWorksCutsAt50(t *testing.T) {
-	e := newScreenEnv(t)
-	board := developmentBoard()
-	board.Steps, board.Moves = nil, nil
-	for i := range 60 {
-		board.Steps = append(board.Steps, Step{ID: fmt.Sprintf("s%d", i), Title: fmt.Sprintf("Step %d", i), Column: "progress"})
-		if i > 0 {
-			board.Moves = append(board.Moves, Move{From: fmt.Sprintf("s%d", i-1), To: fmt.Sprintf("s%d", i)})
-		}
-	}
-	b, err := e.a.store.addBoard(t.Context(), testWS, board)
 	require.NoError(t, err)
-	id := howtoPage(b.ID, nil)
-
-	cut := listItems(t, e.a.pageTree(t.Context(), testWS, id), id+"/steps")
-	more := cut[len(cut)-1]
-
-	assert.Len(t, cut, 51)
-	assert.Equal(t, "Show earlier", more.Label)
-	assert.Equal(t, "10 more", more.Detail)
-	assert.Equal(t, pageActivity(howtoPage(b.ID, []string{"steps"})), more.Activity)
-	full := e.a.pageTree(t.Context(), testWS, more.ID)
-	assert.Len(t, listItems(t, full, more.ID+"/steps"), 60)
-	assert.Len(t, listItems(t, full, more.ID+"/moves"), 51)
+	team := kindTeam + ":" + b.ID
+	assert.Equal(t, pageForm{Kind: formFill, Step: "developer"}, e.a.form(testWS, team))
+	e.ui.mu.Lock()
+	defer e.ui.mu.Unlock()
+	assert.Equal(t, viewSlot(team), e.ui.focused[len(e.ui.focused)-1])
 }
 
 func TestHowThisBoardWorksShowsTheLiveChangeBeforeSwitchOn(t *testing.T) {
@@ -99,7 +104,7 @@ func TestHowThisBoardWorksShowsTheLiveChangeBeforeSwitchOn(t *testing.T) {
 		return nil
 	})
 	require.NoError(t, err)
-	id := howtoPage(b.ID, nil)
+	id := howtoPage(b.ID)
 
 	tree := e.a.pageTree(t.Context(), testWS, id)
 
@@ -117,8 +122,9 @@ func TestPageActionsRefuseAnAgent(t *testing.T) {
 		page, action string
 		value        any
 	}{
-		{howtoPage(b.ID, nil), actionSwitchOn, nil},
-		{howtoPage(b.ID, nil), actionChangeSend, map[string]string{howtoPage(b.ID, nil) + "/form/text": "change it"}},
+		{howtoPage(b.ID), actionSwitchOn, nil},
+		{howtoPage(b.ID), actionSwitchOff, nil},
+		{howtoPage(b.ID), actionChangeSend, map[string]string{howtoPage(b.ID) + "/form/text": "change it"}},
 		{pageIdea, actionAdd, map[string]string{pageIdea + "/form/text": "an idea"}},
 	}
 	for _, tc := range cases {
@@ -131,4 +137,46 @@ func TestPageActionsRefuseAnAgent(t *testing.T) {
 	assert.Empty(t, e.a.store.cards(testWS, ""))
 	got, _ := e.a.store.board(testWS, b.ID)
 	assert.True(t, got.Live)
+}
+
+func TestSwitchItOffMakesTheBoardOff(t *testing.T) {
+	e := newScreenEnv(t)
+	b := e.board()
+	id := howtoPage(b.ID)
+	assert.Contains(t, treeJSON(t, e.a.pageTree(t.Context(), testWS, id)), "Switch it off")
+
+	_, err := e.a.uiEvent(t.Context(), nil, pluginsdk.UIEvent{WorkspaceID: testWS, Slot: viewSlot(id), Action: actionSwitchOff})
+	require.NoError(t, err)
+
+	got, _ := e.a.store.board(testWS, b.ID)
+	assert.False(t, got.Live)
+	text := treeJSON(t, e.a.pageTree(t.Context(), testWS, id))
+	assert.Contains(t, text, "off · version 1 · no new step starts")
+	assert.Contains(t, text, "Switch it on")
+	assert.NotContains(t, text, "Switch it off")
+}
+
+func TestABigRouteShowsAsAListThatPassesTheCatalog(t *testing.T) {
+	e := newScreenEnv(t)
+	b := e.board()
+	_, err := e.a.store.mutateBoard(t.Context(), testWS, b.ID, func(b *Board) error {
+		from := "analyst"
+		for i := range 20 {
+			s := fmt.Sprintf("extra%d", i)
+			b.Steps = append(b.Steps, Step{ID: s, Title: s, Role: "developer", Column: columnProgress, Kind: "feature"})
+			b.Moves = append(b.Moves, Move{From: from, To: s})
+			from = s
+		}
+		return nil
+	})
+	require.NoError(t, err)
+	id := howtoPage(b.ID)
+
+	page := e.a.pageTree(t.Context(), testWS, id)
+
+	require.NoError(t, internalsdui.Validate(page))
+	lists := findNodes(page, func(n sdui.Node) bool { return n.ID == id+routeSuffix })
+	require.Len(t, lists, 1)
+	assert.Equal(t, "list", lists[0].Type)
+	assert.Contains(t, treeJSON(t, page), "extra19")
 }

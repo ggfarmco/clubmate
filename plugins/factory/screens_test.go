@@ -229,7 +229,7 @@ func (e *screenEnv) allPages() []sdui.Node {
 	card := cardPage(c.ID)
 	e.a.setForm(testWS, card, pageForm{Kind: formMove})
 	ag := e.agent(agentWriteArgs{Name: "Dev", Roles: []string{"Developer"}})
-	profile, team, howto := agentPage(ag.ID, b.ID), kindTeam+":"+b.ID, howtoPage(b.ID, nil)
+	profile, team, howto := agentPage(ag.ID, b.ID), kindTeam+":"+b.ID, howtoPage(b.ID)
 	e.a.setForm(testWS, profile, pageForm{Kind: formEdit})
 	e.a.setForm(testWS, team, pageForm{Kind: formNewAgent})
 	e.a.setForm(testWS, howto, pageForm{Kind: formChange})
@@ -360,7 +360,7 @@ func TestOnlyTheMacShowsAKeyLineAndTheBoardListsEveryKey(t *testing.T) {
 	ag := e.agent(agentWriteArgs{Name: "Dev", Roles: []string{"Developer"}})
 	ids := []string{
 		pageNeeds, boardPage(b.ID), cardPage(c.ID), gatePage(b.ID, c.Step, c.ID), journalPage(b.ID, journalFilter{}),
-		kindTeam + ":" + b.ID, agentPage(ag.ID, b.ID), howtoPage(b.ID, nil), pageIdea, pageMine,
+		kindTeam + ":" + b.ID, agentPage(ag.ID, b.ID), howtoPage(b.ID), pageIdea, pageMine,
 	}
 	e.show(ids...)
 	keyLines := func(n sdui.Node) []sdui.Node {

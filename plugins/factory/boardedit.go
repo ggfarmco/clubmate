@@ -28,6 +28,8 @@ const (
 
 var (
 	errUserOnlyBoardOn = errors.New("only the user can switch a board on")
+	errUserOnlyOff     = errors.New("only the user can switch a board off")
+	errBoardOff        = errors.New("this board is off already")
 	errPluginBoard     = errors.New("only the user and agent sessions write a board")
 	errNothingToWrite  = errors.New("invalid_params: give steps, moves, roles, columns, sources, automationOn, perDay or outsideWakeCap")
 	errNoPending       = errors.New("this board is live and has no pending change")
@@ -115,7 +117,7 @@ func (a *app) writeBoard(ctx context.Context, ws string, args boardWriteArgs, st
 			return errAgentImportLive
 		}
 		next := b.clone()
-		if b.Live && b.Pending != nil {
+		if b.Pending != nil {
 			next = b.Pending.clone()
 		}
 		next.Pending = nil
@@ -123,7 +125,7 @@ func (a *app) writeBoard(ctx context.Context, ws string, args boardWriteArgs, st
 		if err := checkBoard(next); err != nil {
 			return err
 		}
-		if b.Live {
+		if b.Live || b.Version > 0 {
 			next.ID, next.Live, next.Version = b.ID, false, b.Version
 			b.Pending = &next
 			return nil
@@ -143,14 +145,14 @@ func boardOnCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args 
 	ws := cmd.WorkspaceID
 	var changes []Impact
 	b, _, err := a.store.mutateBoardCards(ctx, ws, args.Board, func(b *Board, cards []Card) ([]Card, error) {
-		if !b.Live {
-			b.Live = true
-			b.Version = 1
+		if b.Pending == nil {
+			if b.Live {
+				return nil, errNoPending
+			}
+			b.Live, b.Version = true, max(b.Version, 1)
 			return nil, nil
 		}
-		if b.Pending == nil {
-			return nil, errNoPending
-		}
+		b.Live = true
 		next := b.Pending.clone()
 		changes = impact(*b, next, cards)
 		b.Columns, b.Steps, b.Moves, b.Roles = next.Columns, next.Steps, next.Moves, next.Roles
@@ -179,6 +181,24 @@ func boardOnCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args 
 		changes = []Impact{}
 	}
 	return boardOnReply{Board: b, Impact: changes}, nil
+}
+
+func boardOffCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args boardArgs) (any, error) {
+	if !isUser(cmd) {
+		return nil, errUserOnlyOff
+	}
+	b, err := a.store.mutateBoard(ctx, cmd.WorkspaceID, args.Board, func(b *Board) error {
+		if !b.Live {
+			return errBoardOff
+		}
+		b.Live = false
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	a.emit(ctx, topicBoardChanged, BoardChanged{Workspace: cmd.WorkspaceID, Board: b.ID, Version: b.Version, Live: false})
+	return b, nil
 }
 
 func trialCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args boardArgs) (any, error) {

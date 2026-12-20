@@ -4,11 +4,9 @@ import (
 	"cmp"
 	"context"
 	"fmt"
-	"net/url"
 	"os"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 
 	"clubmate/pkg/cmdid"
@@ -21,25 +19,29 @@ const (
 	actionChange     = "change"
 	actionChangeSend = "changeSend"
 	actionSwitchOn   = "switchOn"
+	actionSwitchOff  = "switchOff"
 	actionExport     = "export"
-	actionRule       = "rule"
 
 	formChange = "change"
 
-	maxRuleRows  = 50
-	listRoles    = "roles"
-	listSteps    = "steps"
-	listGates    = "gates"
-	listMoves    = "moves"
-	listBack     = "back"
 	boardNew     = "new"
 	exportSuffix = ".factory.json"
+	routeSuffix  = "/route"
+	outDone      = "done"
+
+	maxRouteNodes = 16
+	maxRouteEdges = 32
+	tagNew        = "new"
 )
 
 const (
 	howtoKeyLine    = "T trial card · C change · ⌘↩ switch it on · Esc back"
 	newBoardKeyLine = "⌘↩ open the Board writer · Esc back"
 	writerOpenLabel = "Open the Board writer"
+	routeHint       = "Click a step to fill its role · hover a step or an arrow for its rules"
+	assumedHint     = "A dashed step is my assumption, not from your words"
+	routeTooBigText = "This route is too big to draw: each step with who takes it and where it goes."
+	switchedOffText = "The board is off: no new step starts, and the steps that run now finish. The Board writer may change it; ⌘↩ switches it on again."
 )
 
 var (
@@ -50,16 +52,10 @@ var (
 type ruleRow struct {
 	item       sdui.Item
 	assumption bool
-	group      string
-	groupTitle string
 }
 
-func howtoPage(board string, all []string) string {
-	id := kindHowto + ":" + board
-	if len(all) > 0 {
-		id += "?" + url.Values{"all": {strings.Join(all, ",")}}.Encode()
-	}
-	return id
+func howtoPage(board string) string {
+	return kindHowto + ":" + board
 }
 
 func sourceLine(b Board, key string) (string, bool) {
@@ -76,10 +72,6 @@ func sourceLine(b Board, key string) (string, bool) {
 	return "my assumption", true
 }
 
-func joinParts(parts ...string) string {
-	return strings.Join(slices.DeleteFunc(slices.Clone(parts), func(s string) bool { return s == "" }), " · ")
-}
-
 func orderRules(rows []ruleRow) []ruleRow {
 	slices.SortStableFunc(rows, func(x, y ruleRow) int {
 		switch {
@@ -94,7 +86,7 @@ func orderRules(rows []ruleRow) []ruleRow {
 }
 
 func (a *app) howtoView(ws, id, ref string) sdui.Node {
-	base, q := pageQuery(ref)
+	base, _ := pageQuery(ref)
 	if base == boardNew {
 		return a.newBoardView(ws, id)
 	}
@@ -106,12 +98,6 @@ func (a *app) howtoView(ws, id, ref string) sdui.Node {
 	if b.Pending != nil {
 		rules = *b.Pending
 	}
-	var all []string
-	for part := range strings.SplitSeq(q.Get("all"), ",") {
-		if part != "" {
-			all = append(all, part)
-		}
-	}
 	f := a.form(ws, id)
 	meta := "draft · not switched on"
 	switch {
@@ -119,11 +105,18 @@ func (a *app) howtoView(ws, id, ref string) sdui.Node {
 		meta = fmt.Sprintf("live · version %d · a change waits for you", b.Version)
 	case b.Live:
 		meta = fmt.Sprintf("live · version %d", b.Version)
+	case b.Version > 0 && b.Pending != nil:
+		meta = fmt.Sprintf("off · version %d · a change waits for you", b.Version)
+	case b.Version > 0:
+		meta = fmt.Sprintf("off · version %d · no new step starts", b.Version)
 	}
 	trial := sdui.WithAction(sdui.Button(id+"/trial", "Trial card", "play"), actionTrial)
 	change := sdui.WithAction(sdui.Button(id+"/change", "Change…", "bubble.left"), actionChange)
 	export := sdui.WithAction(sdui.Button(id+"/export", "Export", "square.and.arrow.up"), actionExport)
 	actions := []sdui.Node{trial, change, export}
+	if b.Live {
+		actions = append(actions, sdui.WithAction(sdui.Button(id+"/off", "Switch it off", "pause.circle"), actionSwitchOff))
+	}
 	if !b.Live || b.Pending != nil {
 		label := "Switch it on"
 		if b.Live {
@@ -142,17 +135,15 @@ func (a *app) howtoView(ws, id, ref string) sdui.Node {
 	case formResult:
 		body = append(body, resultNode(id, f))
 	}
-	body = append(body, sdui.MutedText(a.automationLine(ws, rules)), sdui.MutedText(wakeCapLine(rules)))
+	route, assumed := a.routeGraph(ws, id, b, rules)
+	hint := routeHint
+	if assumed {
+		hint += " · " + assumedHint
+	}
+	body = append(body, route, sdui.MutedText(hint), sdui.MutedText(a.automationLine(ws, rules)+" · "+wakeCapLine(rules)))
 	if b.Pending != nil {
 		body = append(body, a.liveChangeNode(ws, b))
 	}
-	body = append(body,
-		a.ruleBlock(id, listRoles, "Who fills each role", a.fillerRows(ws, rules), all, b.ID),
-		a.ruleBlock(id, listSteps, "Steps", stepRows(rules), all, b.ID),
-		a.ruleBlock(id, listGates, "Gates", a.gateRows(ws, rules), all, b.ID),
-		a.ruleBlock(id, listMoves, "Moves", moveRows(rules, false), all, b.ID),
-		a.ruleBlock(id, listBack, "Back moves", moveRows(rules, true), all, b.ID),
-	)
 	return pageKeys(id, howtoKeys, howtoKeyLine+" · ⇧E export", sdui.VStack(sdui.Scroll(sdui.VStack(body...))))
 }
 
@@ -163,123 +154,144 @@ func wakeCapLine(b Board) string {
 	return fmt.Sprintf("an outside session wakes the agent of one card up to %d times", b.OutsideWakeCap)
 }
 
-func (a *app) fillerRows(ws string, b Board) []ruleRow {
-	rows := make([]ruleRow, 0, len(b.Roles))
-	for _, r := range b.Roles {
-		who, byAgent := a.fillerNames(ws, b, r)
-		item := sdui.Item{ID: "role:" + r.ID, Label: r.Title, Detail: strings.Join(who, ", "), Icon: "person"}
-		if byAgent {
-			item.Icon = "person.crop.circle"
-		}
-		if len(who) == 0 {
-			item.Detail, item.Tone = "nobody yet", "warning"
-		}
-		rows = append(rows, ruleRow{item: item})
+func endStep(b Board, s Step) bool {
+	if slices.ContainsFunc(b.Moves, func(m Move) bool { return m.From == s.ID }) {
+		return false
 	}
-	return rows
+	i := slices.IndexFunc(b.Columns, func(c Column) bool { return c.ID == s.Column })
+	return i >= 0 && b.Columns[i].Kind == columnDone
 }
 
-func stepRows(b Board) []ruleRow {
-	rows := make([]ruleRow, 0, len(b.Steps))
+func stepNames(b Board, order []string) map[string]string {
+	titles := map[string]int{}
+	for _, id := range order {
+		if s, ok := stepOf(b, id); ok {
+			titles[cmp.Or(s.Title, roleTitle(b, s))]++
+		}
+	}
+	seen := map[string]int{}
+	names := make(map[string]string, len(order))
+	for _, id := range order {
+		s, ok := stepOf(b, id)
+		if !ok {
+			continue
+		}
+		title := cmp.Or(s.Title, roleTitle(b, s))
+		names[id] = title
+		if titles[title] > 1 {
+			seen[title]++
+			names[id] = fmt.Sprintf("%s %d", title, seen[title])
+		}
+	}
+	return names
+}
+
+func (a *app) stepFiller(ws string, b Board, s Step) string {
+	r, ok := roleOf(b, s.Role)
+	if !ok {
+		return "no role"
+	}
+	who, _ := a.fillerNames(ws, b, r)
+	if len(who) == 0 {
+		return "nobody yet"
+	}
+	return strings.Join(who, ", ")
+}
+
+func (a *app) routeGraph(ws, id string, live, b Board) (sdui.Node, bool) {
+	order := routeOrder(b)
+	names := stepNames(b, order)
+	ends := map[string]bool{}
 	for _, s := range b.Steps {
+		if endStep(b, s) {
+			ends[s.ID] = true
+		}
+	}
+	var nodes []sdui.GraphNode
+	var edges []sdui.GraphEdge
+	anyAssumed := false
+	for i, sid := range order {
+		s, _ := stepOf(b, sid)
+		if ends[sid] {
+			continue
+		}
 		text, assumed := sourceLine(b, s.ID)
-		column := ""
-		if i := slices.IndexFunc(b.Columns, func(c Column) bool { return c.ID == s.Column }); i >= 0 {
-			column = b.Columns[i].Title
+		anyAssumed = anyAssumed || assumed
+		who := a.stepFiller(ws, b, s)
+		tips := []string{names[sid] + " · " + who}
+		node := sdui.GraphNode{ID: s.ID, Label: names[sid], Detail: who, Start: i == 0, Pending: assumed}
+		if isGate(s) {
+			node.Kind, node.KindLabel = sdui.KindCheck, "gate"
+			if s.Gate.Final {
+				node.KindLabel = "final gate"
+			}
+			gateText, gateAssumed := sourceLine(b, "gate:"+s.ID)
+			tips = append(tips, "gate · "+a.ruleLine(ws, b, s))
+			if gateText != "" && gateText != text {
+				tips = append(tips, "gate "+gateText)
+			}
+			anyAssumed = anyAssumed || gateAssumed
+			node.Pending = node.Pending || gateAssumed
 		}
-		rows = append(rows, ruleRow{item: sdui.Item{ID: "step:" + s.ID, Label: roleTitle(b, s), Detail: column, Caption: text, Icon: "square.stack"}, assumption: assumed})
+		if text != "" {
+			tips = append(tips, text)
+		}
+		if live.Pending != nil && !hasStep(live, s.ID) {
+			node.Tag = tagNew
+		}
+		for _, m := range b.Moves {
+			if m.From != s.ID {
+				continue
+			}
+			out := sdui.GraphOut{ID: m.To, Label: "→ " + names[m.To], State: sdui.EdgePlain}
+			if ends[m.To] {
+				out = sdui.GraphOut{ID: outDone, Label: strings.ToLower(names[m.To]), State: sdui.EdgePlain, End: true}
+				node.Outs = append(node.Outs, out)
+				continue
+			}
+			edge := sdui.GraphEdge{From: s.ID, Out: m.To, To: m.To, State: sdui.EdgePlain}
+			moveText, _ := sourceLine(b, m.From+">"+m.To)
+			tip := names[m.From] + " → " + names[m.To]
+			if m.Back {
+				out.Label = "↩ " + names[m.To]
+				out.State, edge.State = sdui.EdgeNever, sdui.EdgeNever
+				tip = names[m.From] + " sends back to " + names[m.To]
+				if m.Cap > 0 {
+					out.Label += fmt.Sprintf(" · cap %d", m.Cap)
+					edge.Label = fmt.Sprintf("cap %d", m.Cap)
+					tip += fmt.Sprintf(" · up to %d rounds", m.Cap)
+				}
+			}
+			if moveText != "" {
+				tip += " · " + moveText
+			}
+			edge.Tooltip = tip
+			node.Outs = append(node.Outs, out)
+			edges = append(edges, edge)
+		}
+		node.Tooltip = strings.Join(tips, "\n")
+		nodes = append(nodes, node)
 	}
-	return orderRules(rows)
+	if len(nodes) > maxRouteNodes || len(edges) > maxRouteEdges {
+		return routeList(id, nodes), anyAssumed
+	}
+	return sdui.Graph(id+routeSuffix, sdui.GraphProps{Nodes: nodes, Edges: edges}), anyAssumed
 }
 
-func (a *app) gateRows(ws string, b Board) []ruleRow {
-	var rows []ruleRow
-	for _, s := range b.Steps {
-		if s.Gate == nil {
-			continue
+func routeList(id string, nodes []sdui.GraphNode) sdui.Node {
+	items := make([]sdui.Item, 0, len(nodes))
+	for _, n := range nodes {
+		outs := make([]string, 0, len(n.Outs))
+		for _, o := range n.Outs {
+			outs = append(outs, o.Label)
 		}
-		text, assumed := sourceLine(b, "gate:"+s.ID)
-		rule := a.ruleLine(ws, b, s)
-		if s.Gate.Final {
-			rule += " · final gate"
+		label := n.Label
+		if n.KindLabel != "" {
+			label += " · " + n.KindLabel
 		}
-		rows = append(rows, ruleRow{item: sdui.Item{ID: "gate:" + s.ID, Label: roleTitle(b, s) + " gate", Caption: joinParts(rule, text), Icon: "checkmark.seal"}, assumption: assumed})
+		items = append(items, sdui.Item{ID: n.ID, Label: label, Caption: strings.Join(append([]string{n.Detail}, outs...), " · "), Icon: "arrow.right.circle"})
 	}
-	return orderRules(rows)
-}
-
-func moveRows(b Board, back bool) []ruleRow {
-	var rows []ruleRow
-	for _, m := range b.Moves {
-		if m.Back != back {
-			continue
-		}
-		from, to := m.From, m.To
-		if s, ok := stepOf(b, m.From); ok {
-			from = roleTitle(b, s)
-		}
-		group := m.To
-		if s, ok := stepOf(b, m.To); ok {
-			to = roleTitle(b, s)
-		}
-		text, assumed := sourceLine(b, m.From+">"+m.To)
-		if m.Cap > 0 {
-			text = joinParts(fmt.Sprintf("up to %d rounds", m.Cap), text)
-		}
-		row := ruleRow{item: sdui.Item{ID: "move:" + m.From + ">" + m.To, Label: from + " → " + to, Caption: text, Icon: "arrow.right"}, assumption: assumed}
-		if back {
-			row.item.Icon = "arrow.uturn.backward"
-			row.group, row.groupTitle = group, to
-		}
-		rows = append(rows, row)
-	}
-	if back {
-		order := routeOrder(b)
-		slices.SortStableFunc(rows, func(x, y ruleRow) int {
-			return cmp.Compare(slices.Index(order, x.group), slices.Index(order, y.group))
-		})
-	}
-	if !back {
-		return orderRules(rows)
-	}
-	for start := 0; start < len(rows); {
-		end := start
-		for end < len(rows) && rows[end].group == rows[start].group {
-			end++
-		}
-		orderRules(rows[start:end])
-		start = end
-	}
-	return rows
-}
-
-func (a *app) ruleBlock(id, key, title string, rows []ruleRow, all []string, board string) sdui.Node {
-	if len(rows) == 0 {
-		return sdui.VStack(sdui.MutedText(title), sdui.MutedText("none"))
-	}
-	listID := id + "/" + key
-	shown, more := rows, 0
-	if !slices.Contains(all, key) && len(rows) > maxRuleRows {
-		shown, more = rows[:maxRuleRows], len(rows)-maxRuleRows
-	}
-	counts := map[string]int{}
-	for _, r := range rows {
-		counts[r.group]++
-	}
-	var items []sdui.Item
-	last := ""
-	for _, r := range shown {
-		if r.group != "" && r.group != last {
-			last = r.group
-			items = append(items, sdui.Item{ID: "group:" + r.group, Label: "Back into " + r.groupTitle, Detail: strconv.Itoa(counts[r.group]), Section: true})
-		}
-		items = append(items, r.item)
-	}
-	if more > 0 {
-		earlier := howtoPage(board, append(slices.Clone(all), key))
-		items = append(items, sdui.Item{ID: earlier, Label: "Show earlier", Detail: strconv.Itoa(more) + " more", Icon: "arrow.up", Activity: pageActivity(earlier)})
-	}
-	return sdui.VStack(sdui.MutedText(title), sdui.WithPickLocal(sdui.WithAction(sdui.List(listID, items, ""), actionRule)))
+	return sdui.VStack(sdui.MutedText(routeTooBigText), sdui.WithAction(sdui.List(id+routeSuffix, items, ""), actionOpen))
 }
 
 func (a *app) liveChangeNode(ws string, b Board) sdui.Node {
@@ -407,15 +419,21 @@ func (a *app) howtoAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref string
 		return nil, errBoardNotFound
 	}
 	switch action {
-	case actionRule:
-		target, err := stringValue(ev.Value)
+	case actionOpen:
+		step, err := stringValue(ev.Value)
 		if err != nil {
 			return nil, err
 		}
-		if kind, _ := pageOf(target); kind != kindHowto {
+		s, ok := stepOf(b, step)
+		if !ok {
 			return nil, nil
 		}
-		return a.show(ctx, ws, target, mac)
+		if _, ok := roleOf(b, s.Role); !ok {
+			return nil, nil
+		}
+		team := kindTeam + ":" + b.ID
+		a.setForm(ws, team, pageForm{Kind: formFill, Step: s.Role})
+		return a.show(ctx, ws, team, mac)
 	case actionCloseForm:
 		a.setForm(ws, id, pageForm{})
 	case actionChange:
@@ -448,6 +466,11 @@ func (a *app) howtoAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref string
 			return nil, err
 		}
 		a.setForm(ws, id, pageForm{Kind: formResult, Step: "Switched on", Lines: switchOnLines(b, out)})
+	case actionSwitchOff:
+		if _, err := a.run(ctx, ev, cmdid.FactoryBoardOff, boardArgs{Board: b.ID}); err != nil {
+			return nil, err
+		}
+		a.setForm(ws, id, pageForm{Kind: formResult, Step: "Switched off", Lines: []string{switchedOffText}})
 	default:
 		return nil, fmt.Errorf("unknown action %q", ev.Action)
 	}

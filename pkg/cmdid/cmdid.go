@@ -79,6 +79,7 @@ const (
 	FactoryBoard         = "factory.board"
 	FactoryBoardNew      = "factory.board-new"
 	FactoryBoardOn       = "factory.board-on"
+	FactoryBoardOff      = "factory.board-off"
 	FactoryBoardTalk     = "factory.board-talk"
 	FactoryBoardWrite    = "factory.board-write"
 	FactoryBoards        = "factory.boards"

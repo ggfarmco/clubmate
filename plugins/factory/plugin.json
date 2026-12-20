@@ -717,7 +717,25 @@
         "title": "Switch a board on",
         "hidden": true,
         "description": "Switch a draft board on, or apply the pending change of a live board. Only the user.",
-        "details": "A draft board becomes live with version 1. A live board with a pending change takes it (version + 1). Returns {board, impact: [{card, number, now, after, kind}]} for each card that is not done or won't do: kind keeps (its step and its moves stay), nextMoveChanges (its step stays, the moves from it change) or stepRemoved (its step is gone; after is empty). A card with stepRemoved gets state asksYou and ask \"The board changed: where does this card go?\". A card ends its step under the old rules and keeps boardVersion until its next move, which uses the new moves. Publishes factory.board.changed. A live board with no pending change fails with \"this board is live and has no pending change\". An agent session or a plugin gets \"only the user can switch a board on\".",
+        "details": "A draft board becomes live with version 1. A board switched off with factory.board-off becomes live again with the same version, or takes its pending change as a live board does. A live board with a pending change takes it (version + 1). Returns {board, impact: [{card, number, now, after, kind}]} for each card that is not done or won't do: kind keeps (its step and its moves stay), nextMoveChanges (its step stays, the moves from it change) or stepRemoved (its step is gone; after is empty). A card with stepRemoved gets state asksYou and ask \"The board changed: where does this card go?\". A card ends its step under the old rules and keeps boardVersion until its next move, which uses the new moves. Publishes factory.board.changed. A live board with no pending change fails with \"this board is live and has no pending change\". An agent session or a plugin gets \"only the user can switch a board on\".",
+        "args": {
+          "properties": {
+            "board": {
+              "type": "string",
+              "description": "Board id, as in fb_… (factory_boards lists them)."
+            }
+          },
+          "required": [
+            "board"
+          ]
+        }
+      },
+      {
+        "id": "factory.board-off",
+        "title": "Switch a board off",
+        "hidden": true,
+        "description": "Switch a live board off: no new step starts until the user switches it on. Only the user.",
+        "details": "The board stops being live and keeps its version. Steps that run go on until they end; no queued card starts a step, and intake and automation stop. Agents may write the board and fill its roles again; a write goes to the pending change, as on a live board, so factory.board-on shows its impact. factory.board-on switches it on again. Returns the board. Publishes factory.board.changed with live false. A draft board fails with \"this board is off already\". An agent session or a plugin gets \"only the user can switch a board off\".",
         "args": {
           "properties": {
             "board": {
