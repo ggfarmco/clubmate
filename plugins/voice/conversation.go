@@ -208,6 +208,7 @@ func (v *voice) conversationInit(ctx context.Context) {
 	c.mu.Unlock()
 	go v.turnWorker(ctx)
 	go v.progressWorker(ctx)
+	v.convPublish()
 	if on {
 		go v.resumeConversation(ctx)
 	}

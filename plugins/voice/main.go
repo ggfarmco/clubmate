@@ -80,7 +80,7 @@ func scribeEndpoint() string {
 }
 
 func newVoice() *voice {
-	return &voice{keys: newKeyStore(), scribeURL: scribeEndpoint(), elevenURL: elevenEndpoint(), asr: asrCommand, cleaner: startCleaner, rec: offRecognizer{}, now: time.Now, after: afterFunc, utterances: map[string]*utterance{}, conv: &convState{turns: make(chan agentsapi.Turn, 64), progress: make(chan agentsapi.Progress, 64)}, summarizer: startSummarizer, progressor: startProgressor, acker: startAcker}
+	return &voice{keys: newKeyStore(), scribeURL: scribeEndpoint(), elevenURL: elevenEndpoint(), asr: asrCommand, cleaner: startCleaner, rec: offRecognizer{}, now: time.Now, after: afterFunc, utterances: map[string]*utterance{}, conv: &convState{state: ConversationState{Phase: convOff}, turns: make(chan agentsapi.Turn, 64), progress: make(chan agentsapi.Progress, 64)}, summarizer: startSummarizer, progressor: startProgressor, acker: startAcker}
 }
 
 func (v *voice) init(ctx context.Context, h *pluginsdk.Host) error {
@@ -89,8 +89,8 @@ func (v *voice) init(ctx context.Context, h *pluginsdk.Host) error {
 	s, key, err := v.loadSettings(ctx)
 	logError("load settings", err)
 	v.apply(s, key)
-	logError("render settings", v.renderSettings(ctx, s, key))
 	v.conversationInit(ctx)
+	logError("render settings", v.renderSettings(ctx, s, key))
 	ready, err := h.Publish(ctx, h.PluginID()+".ready", nil)
 	if err != nil {
 		return err

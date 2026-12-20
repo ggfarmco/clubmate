@@ -37,6 +37,7 @@ type fakeHost struct {
 	mu        sync.Mutex
 	storage   map[string]json.RawMessage
 	published []changedEvent
+	convTold  int
 	settings  []settingsResult
 	commands  map[string]func(args json.RawMessage) (any, error)
 	methods   map[string]func(params any) (any, error)
@@ -356,6 +357,11 @@ func (h *fakeHost) Publish(_ context.Context, topic string, payload any) (plugin
 	if ev, ok := payload.(changedEvent); ok && topic == changedTopic {
 		h.mu.Lock()
 		h.published = append(h.published, ev)
+		h.mu.Unlock()
+	}
+	if topic == conversationTopic {
+		h.mu.Lock()
+		h.convTold++
 		h.mu.Unlock()
 	}
 	if res, ok := payload.(settingsResult); ok && topic == settingsTopic {

@@ -271,6 +271,20 @@ func TestRepeatedTurnIsSpokenOnce(t *testing.T) {
 	assert.Equal(t, []string{"Готово."}, f.sp.spoken())
 }
 
+func TestModeReadDuringPluginStartIsOffAndClientsReadAgain(t *testing.T) {
+	f := newConv(t, nil)
+	v := newVoice()
+	assert.Equal(t, convOff, v.conversation().Phase)
+
+	f.h.mu.Lock()
+	before := f.h.convTold
+	f.h.mu.Unlock()
+	f.attach(t, v)
+	f.h.mu.Lock()
+	defer f.h.mu.Unlock()
+	assert.Greater(t, f.h.convTold, before)
+}
+
 func TestModeSurvivesARestartWithNoOpenMicrophone(t *testing.T) {
 	f := newConv(t, nil)
 	f.on(t)
