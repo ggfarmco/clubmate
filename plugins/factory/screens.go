@@ -199,7 +199,7 @@ func (a *app) pageTreeFor(ctx context.Context, ws, id string, mac bool) sdui.Nod
 	kind, ref := pageOf(id)
 	switch kind {
 	case pageNeeds:
-		return a.needsView(ws, mac)
+		return a.needsView(ctx, ws, mac)
 	case kindBoard:
 		return a.boardView(ws, ref, mac)
 	case kindCard:
@@ -409,7 +409,7 @@ func (a *app) renderView(ctx context.Context, ws, id string) {
 	a.prepare(ctx, ws, id)
 	node := a.pageTreeFor(ctx, ws, id, true)
 	node, _ = withViews(node)
-	if line := a.keyLine(ws, id); line != "" {
+	if line := docKeyLine(a.keyLine(ws, id), node, id); line != "" {
 		node, _ = withKeyLine(node, line)
 	}
 	if isDetail(id) && a.pageExists(ws, id) {
@@ -621,6 +621,12 @@ func (a *app) act(ctx context.Context, ev pluginsdk.UIEvent, id string, mac bool
 			return replacePage(target), nil
 		}
 		return a.show(ctx, ev.WorkspaceID, target, mac)
+	case actionOpenDoc:
+		path, err := stringValue(ev.Value)
+		if err != nil {
+			return nil, err
+		}
+		return nil, a.openDoc(ctx, ev, path, mac)
 	case actionOpenCard:
 		card, err := stringValue(ev.Value)
 		if err != nil {

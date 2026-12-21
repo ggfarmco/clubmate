@@ -172,6 +172,7 @@ A plugin button with a `shortcut` prints it (`⌘R`) and presses on it while the
 | A | Approve the card at the gate | factory |
 | Q | Ask or revise the card at the gate: opens the form | factory |
 | B | Send the card at the gate back to a step: opens the form with the step picker | factory |
+| V | Open the first document of the card at the gate (gate page, only when the page lists documents) | factory |
 | ⌘↩ | Revise, send back, move or save in the open form of a Factory page (Cancel closes the form); on Workflow it switches the board on, in the New idea form it adds the card as it is | factory |
 | ⌥↩ | Ask in the thread, in the Ask or revise form of a gate page | factory |
 | G | Give the picked settled gate back to me (`factory.give-back`; morning list) | factory |

@@ -111,14 +111,14 @@ func needsTone(n int) string {
 	return "warning"
 }
 
-func (a *app) needsView(ws string, mac bool) sdui.Node {
+func (a *app) needsView(ctx context.Context, ws string, mac bool) sdui.Node {
 	needs := a.needList(ws)
 	header := sdui.Header("Needs you · all boards", sdui.HeaderProps{Icon: "tray", Meta: countText(len(needs)), Large: true})
 	var body sdui.Node
 	if len(needs) == 0 {
 		body = sdui.Empty("Nothing waits for you")
 	} else {
-		body = a.needsBody(ws, needs, mac)
+		body = a.needsBody(ctx, ws, needs, mac)
 	}
 	return pageKeys(pageNeeds, []string{"cmd+n", "shift+a", sdui.KeyTab}, needsKeyHints, sdui.VStack(header, body))
 }

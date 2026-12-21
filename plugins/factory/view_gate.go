@@ -38,10 +38,10 @@ const (
 
 const (
 	gateKeyLine  = "A approve · Q ask or revise · B send back · Esc back"
-	gateKeyHints = gateKeyLine + " · R open review · ⌘N new card or idea"
+	gateKeyHints = gateKeyLine + " · V open the first document · R open review · ⌘N new card or idea"
 )
 
-var gateKeys = []string{"a", "q", "b", "r", "cmd+n", "cmd+[", "esc"}
+var gateKeys = []string{"a", "q", "b", keyOpenDoc, "r", "cmd+n", "cmd+[", "esc"}
 
 func (a *app) gateCards(ws string, b Board, step string) []Card {
 	var out []Card
@@ -218,7 +218,11 @@ func (a *app) gatePicked(ctx context.Context, ws, id string, b Board, s Step, pi
 	}
 	summary := a.summaryNodes(ws, b, picked, s.ID)
 	summary = append(summary, sdui.MutedText("Diff · "+a.diffLine(ctx, picked.ID)))
-	body := []sdui.Node{section(head...), sdui.Card("", "", summary...), a.threadTail(ws, id, b, picked)}
+	body := []sdui.Node{section(head...), sdui.Card("", "", summary...)}
+	if docs := a.stepDocs(ctx, ws, picked, s.ID); len(docs) > 0 {
+		body = append(body, docsNode(id, docs))
+	}
+	body = append(body, a.threadTail(ws, id, b, picked))
 	primary := sdui.WithGap(sdui.HStack(
 		sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/approve", "Approve #"+strconv.Itoa(picked.Number), "checkmark"), actionApprove), sdui.VariantPrimary),
 		sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/askOpen", "Ask or revise…", ""), actionAskOpen), sdui.VariantSecondary),
@@ -388,6 +392,15 @@ func (a *app) gateAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref string,
 			action = actionBackOpen
 		case "r":
 			action = actionReview
+		case keyOpenDoc:
+			if left {
+				return nil, errGateLeft
+			}
+			docs := a.stepDocs(ctx, ws, picked, s.ID)
+			if len(docs) == 0 {
+				return nil, nil
+			}
+			return nil, a.openDoc(ctx, ev, docs[0].Path, mac)
 		case "cmd+n":
 			return a.show(ctx, ws, pageIdea, mac)
 		case "esc", "cmd+[":

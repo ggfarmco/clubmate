@@ -20,7 +20,7 @@ const (
 	sidePreview = "preview"
 )
 
-func (a *app) needsBody(ws string, needs []Need, mac bool) sdui.Node {
+func (a *app) needsBody(ctx context.Context, ws string, needs []Need, mac bool) sdui.Node {
 	rows := a.needRows(ws, needs)
 	if len(rows) == 0 {
 		return sdui.Empty("Nothing waits for you")
@@ -35,7 +35,7 @@ func (a *app) needsBody(ws string, needs []Need, mac bool) sdui.Node {
 	}
 	picked := a.pickedNeed(ws, rows)
 	list := sdui.WithPickLocal(sdui.WithAction(sdui.List(needsPickList, pick, ""), actionPickNeed)).WithFocus(picked)
-	return sdui.Split("horizontal", sdui.Scroll(list), sdui.Scroll(a.needPreview(ws, needs, picked)))
+	return sdui.Split("horizontal", sdui.Scroll(list), sdui.Scroll(a.needPreview(ctx, ws, needs, picked)))
 }
 
 func (a *app) pickedNeed(ws string, rows []sdui.Item) string {
@@ -59,7 +59,7 @@ func (a *app) pickedNeedCard(ws string) string {
 	return needs[i].ID
 }
 
-func (a *app) needPreview(ws string, needs []Need, target string) sdui.Node {
+func (a *app) needPreview(ctx context.Context, ws string, needs []Need, target string) sdui.Node {
 	for _, n := range needs {
 		c, ok := a.store.card(ws, n.ID)
 		if !ok || a.cardTarget(ws, c.ID) != target {
@@ -80,6 +80,9 @@ func (a *app) needPreview(ws string, needs []Need, target string) sdui.Node {
 			body = append(body, sdui.Markdown(n.Text))
 		}
 		body = append(body, a.summaryNodes(ws, b, c, c.Step)...)
+		if docs := a.stepDocs(ctx, ws, c, c.Step); len(docs) > 0 {
+			body = append(body, docsNode(pageNeeds, docs))
+		}
 		word, icon := needAction(c)
 		open := sdui.WithVariant(sdui.WithAction(sdui.Button(needsOpenPrefix+target, word, icon), actionOpenNeed), sdui.VariantPrimary)
 		return sdui.WithInset(sdui.WithGap(sdui.VStack(append(body, sdui.HStack(open))...), 10), sdui.InsetPage)

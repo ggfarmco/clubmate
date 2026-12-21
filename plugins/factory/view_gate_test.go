@@ -1,6 +1,10 @@
 package main
 
 import (
+	"context"
+	"encoding/json"
+	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -12,7 +16,10 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"clubmate/internal/testutil"
+	"clubmate/pkg/cmdid"
+	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
+	"clubmate/plugins/internal/gitrepo"
 )
 
 func TestGateFormsSendTheGateCommands(t *testing.T) {
@@ -222,4 +229,58 @@ func TestSummaryOfAWaitingCardShowsAfterARestart(t *testing.T) {
 
 		assert.Contains(t, treeJSON(t, again.pageTreeFor(t.Context(), testWS, id, true)), "two tables, one index", id)
 	}
+}
+
+func TestGateListsTheDocumentsOfTheStepAndOpensThem(t *testing.T) {
+	e := newScreenEnv(t)
+	folder := gitrepo.Canonical(filepath.Join(t.TempDir(), "my shop"))
+	file := func(name, text string) string {
+		path := filepath.Join(folder, name)
+		require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o700))
+		require.NoError(t, os.WriteFile(path, []byte(text), 0o600))
+		return path
+	}
+	final := file("build/final.html", "<title>Final boards</title>")
+	plan, spec := file("docs/plan.md", "# The plan"), file("docs/spec.md", "# Spec")
+	file("docs/cited.md", "# Cited")
+	outside := filepath.Join(t.TempDir(), "secret.md")
+	require.NoError(t, os.WriteFile(outside, []byte("# Secret"), 0o600))
+	e.a.docDirs = func(context.Context, string) []string { return []string{folder} }
+	b := e.board()
+	c, _ := e.a.waitAtGate(t, b)
+	_, err := e.a.store.mutateCard(t.Context(), testWS, c.ID, func(c *Card) error {
+		c.Attachments = []Attachment{{Kind: "spec", Path: "docs/spec.md", Title: "The spec"}, {Kind: "image", Path: "shot.png"}}
+		return nil
+	})
+	require.NoError(t, err)
+	_, err = e.a.record(t.Context(), testWS, c, []Entry{
+		{Kind: entryPost, By: "agent:fa_1", Step: "architect", Text: "Ready: `" + final + "`, the plan is [here](" + plan + "). It follows docs/cited.md. Not " + folder + "/gone.md or " + outside},
+		{Kind: entryPost, By: userLocal, Step: "architect", Text: "why this one?"},
+	})
+	require.NoError(t, err)
+	id := gatePage(b.ID, "architect", c.ID)
+
+	list := nodeByID(t, e.a.pageTree(t.Context(), testWS, id), id+docsSuffix)
+	assert.Equal(t, actionOpenDoc, list.Props["action"])
+	assert.Equal(t, []sdui.Item{
+		{ID: final, Label: "Final boards", Caption: "build/final.html", Icon: "doc.richtext"},
+		{ID: plan, Label: "The plan", Caption: "docs/plan.md", Icon: "doc.richtext"},
+		{ID: spec, Label: "The spec", Caption: "docs/spec.md", Icon: "doc.richtext"},
+	}, list.Props["items"])
+	e.show(id)
+	shown, _ := e.ui.tree(viewSlot(id))
+	assert.Contains(t, treeJSON(t, shown), "V open document")
+
+	_, err = e.event(id, actionOpenDoc, plan)
+	require.NoError(t, err)
+	_, err = e.event(id, actionKey, keyOpenDoc)
+	require.NoError(t, err)
+	_, err = e.phoneEvent(id, actionOpenDoc, plan)
+	require.ErrorIs(t, err, errDocOnMac)
+	_, err = e.a.uiEvent(t.Context(), nil, pluginsdk.UIEvent{WorkspaceID: testWS, Slot: viewSlot(id), Action: actionOpenDoc, Value: json.RawMessage(strconv.Quote(plan)), Agent: true})
+	require.ErrorIs(t, err, errUserOnlyDoc)
+	assert.Equal(t, []hostCall{
+		{ID: cmdid.DocsOpen, Args: map[string]string{"path": plan}},
+		{ID: cmdid.DocsOpen, Args: map[string]string{"path": final}},
+	}, e.host.sentTo(cmdid.DocsOpen))
 }

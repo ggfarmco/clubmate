@@ -178,6 +178,11 @@
         "when": "a gate page has the keys"
       },
       {
+        "keys": "v",
+        "action": "Open the first document of the card at the gate",
+        "when": "a gate page that lists documents has the keys"
+      },
+      {
         "keys": "cmd+return",
         "action": "Revise, send back, move or save in the open form of a Factory page",
         "when": "a form is open on a Factory page"
@@ -1100,7 +1105,7 @@
         "hidden": true,
         "agent": true,
         "description": "End your Factory step on a card: give the next step (one the board allows from your step) and notes on what you did and why. Call it once, as the last thing in your step. conditions marks what is true of the card, such as architecture.",
-        "details": "Only the run that took the card's current step may call it (your session maps to that run); another caller gets \"only the run of the card's current step can end the step\". next must be a move the board allows from the card's step, else \"the board does not allow this move\". conditions (at most 10 names of 1 to 40 characters) are added to the card's conditions before the move, so a gate that applies only with a condition sees them. The notes (20000 characters at most) go to the card's thread as your post. A gate at the end of your step opens (the card then waits for its decider) or, when its conditions are not on the card, is marked \"skipped by the Analyst\"; else the card moves to next and waits there for the agent of that step. A back move past its round cap leaves the card on your step with the state capReached. It frees your claim and posts no notification. Returns {card, entries}.",
+        "details": "Only the run that took the card's current step may call it (your session maps to that run); another caller gets \"only the run of the card's current step can end the step\". next must be a move the board allows from the card's step, else \"the board does not allow this move\". conditions (at most 10 names of 1 to 40 characters) are added to the card's conditions before the move, so a gate that applies only with a condition sees them. The notes (20000 characters at most) go to the card's thread as your post. The gate page and the preview in Needs you list the documents (.html, .htm, .md, .markdown, .mmd) whose full paths the notes name (a relative path is only a mention): files that exist in the card's worktree or a workspace folder, at most 6; a click opens one. A gate at the end of your step opens (the card then waits for its decider) or, when its conditions are not on the card, is marked \"skipped by the Analyst\"; else the card moves to next and waits there for the agent of that step. A back move past its round cap leaves the card on your step with the state capReached. It frees your claim and posts no notification. Returns {card, entries}.",
         "args": {
           "properties": {
             "card": {
@@ -1113,7 +1118,7 @@
             },
             "notes": {
               "type": "string",
-              "description": "What you did and why, for the card's thread."
+              "description": "What you did and why, for the card's thread. Write the full path of each document (.html, .md, .mmd) the user should look at: the gate page shows it as a row that opens it."
             },
             "conditions": {
               "type": "array",
@@ -1365,7 +1370,7 @@
         "hidden": true,
         "agent": true,
         "description": "As the card's Analyst, write the card while it is a draft or on its analyst step: title, text, acceptWhen, conditions, attachments, and board for a draft. Returns the card.",
-        "details": "Only the run that holds the card's current step may call it, and only while the card is a draft or on the board's analyst step; another caller gets \"only the card's Analyst run writes the card, while it is a draft or on its analyst step\". Fields you leave out stay. title is 1 to 200 characters, text and acceptWhen 20000 at most. conditions (at most 10 names of 1 to 40 characters) replace the card's conditions; a gate that applies only with a condition sees them. attachments replace the card's attachments: at most 20 strings kind|path|title, kind spec, prototype, image or doc, path in the card's branch or a workspace folder (no ..), title optional; the gate page shows them. board moves a draft card to another board's analyst step (your run stays on it); a card that is not a draft refuses it.",
+        "details": "Only the run that holds the card's current step may call it, and only while the card is a draft or on the board's analyst step; another caller gets \"only the card's Analyst run writes the card, while it is a draft or on its analyst step\". Fields you leave out stay. title is 1 to 200 characters, text and acceptWhen 20000 at most. conditions (at most 10 names of 1 to 40 characters) replace the card's conditions; a gate that applies only with a condition sees them. attachments replace the card's attachments: at most 20 strings kind|path|title, kind spec, prototype, image or doc, path in the card's branch or a workspace folder (no ..), title optional; the gate page lists those that are HTML, Markdown or mermaid files, and a click opens one. board moves a draft card to another board's analyst step (your run stays on it); a card that is not a draft refuses it.",
         "args": {
           "properties": {
             "card": {

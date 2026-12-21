@@ -116,14 +116,14 @@ func TestMacNeedsYouPicksARowAndPreviewsItWhilePhoneOpensIt(t *testing.T) {
 		require.NoError(t, err)
 	}
 
-	mac := a.needsView(testWS, true)
+	mac := a.needsView(t.Context(), testWS, true)
 	require.NotEmpty(t, findNodes(mac, func(n sdui.Node) bool { return n.Type == "split" }))
 	assert.Contains(t, treeJSON(t, mac), needsOpenPrefix+a.cardTarget(testWS, first.ID))
 
 	pick(a.cardTarget(testWS, second.ID))
 
-	assert.Contains(t, treeJSON(t, a.needsView(testWS, true)), needsOpenPrefix+a.cardTarget(testWS, second.ID))
-	phone := a.needsView(testWS, false)
+	assert.Contains(t, treeJSON(t, a.needsView(t.Context(), testWS, true)), needsOpenPrefix+a.cardTarget(testWS, second.ID))
+	phone := a.needsView(t.Context(), testWS, false)
 	assert.Empty(t, findNodes(phone, func(n sdui.Node) bool { return n.Type == "split" }))
 	assert.Equal(t, actionOpen, nodeByID(t, phone, pageNeeds+"/cards").Props["action"])
 }

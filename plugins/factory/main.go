@@ -26,6 +26,7 @@ type app struct {
 	now     func() time.Time
 	runOf   func(ws, session string) (string, bool)
 	folders func(ctx context.Context, ws string) []string
+	docDirs func(ctx context.Context, ws string) []string
 	host    hostCalls
 	pl      *puller
 	notes   *noteCache
@@ -102,6 +103,7 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 	a.wire(a.local, h)
 	a.store = newStore(h, a.now)
 	a.folders = hostFolders(h)
+	a.docDirs = hostDocDirs(h)
 	a.tl = newTimeline(h, a.now, a.boardOf)
 	if err := a.local.load(ctx); err != nil {
 		return err

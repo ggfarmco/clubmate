@@ -226,6 +226,7 @@ func stepPrompt(c Card, b Board, step Step, ag Agent, notes []Note, entries []En
 	if userReadsNotes(b, step) {
 		line("The user decides the gate after this step and reads your notes there: write the notes of factory_step_done in the language of the card's text.")
 	}
+	line("When the user should look at a document (.html, .md or .mmd), write its full path in the notes: the gate page then shows it as a row that opens it.")
 	line("End your step with factory_step_done {card: %q, next: \"<one of the next steps>\", notes: \"<what you did and why>\"}.", c.ID)
 	return p.String()
 }
