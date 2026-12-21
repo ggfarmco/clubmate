@@ -40,7 +40,12 @@ final class AppStoreShotsUITests: XCTestCase {
         let session = app.staticTexts["Refactor the cart total into its own function"].firstMatch
         XCTAssertTrue(session.waitForExistence(timeout: 20))
         if pad {
-            app.staticTexts["Explain the checkout flow"].firstMatch.tap()
+            let unfold = app.buttons["Show 1 subagents"]
+            XCTAssertTrue(unfold.waitForExistence(timeout: 10))
+            unfold.tap()
+            let child = app.staticTexts["Explain the checkout flow"].firstMatch
+            XCTAssertTrue(child.waitForExistence(timeout: 5))
+            child.tap()
             XCTAssertTrue(app.staticTexts["Agent is asking"].firstMatch.waitForExistence(timeout: 20))
         }
         still(session)

@@ -36,7 +36,7 @@ final class IPadUITests: XCTestCase {
 
     func testAHeldChangeShowsItsPillBesideAnOpenSession() {
         let app = launch(open: "agents/agt_0000000000000001", ["-holdFixture", "8"])
-        XCTAssertTrue(shown(app.descendants(matching: .any)["row.agt_0000000000000001"]))
+        XCTAssertTrue(shown(app.staticTexts["row.agt_0000000000000001"]))
         let pill = app.descendants(matching: .any)["list.hold"]
         XCTAssertTrue(pill.waitForExistence(timeout: 25))
         XCTAssertTrue(shown(pill))
@@ -263,10 +263,13 @@ final class IPadUITests: XCTestCase {
     func testSessionHeaderKeepsItsTitleOnTheLeftAndItsStatusLine() {
         let app = launch(open: "agents/agt_0000000000000004", ["-longTranscript", "YES"])
         XCTAssertTrue(app.textViews["composer"].waitForExistence(timeout: 15))
+        let unfold = app.buttons["Show 1 subagents"]
+        XCTAssertTrue(shown(unfold))
+        unfold.tap()
         let sessions = ["agt_0000000000000004", "agt_0000000000000002", "agt_0000000000000001"]
         for round in 0..<3 {
             for id in sessions {
-                app.descendants(matching: .any)["row." + id].tap()
+                app.staticTexts["row." + id].tap()
                 XCTAssertTrue(wait(timeout: 10) { self.headerShown(app) }, "\(id) round \(round): no title on the left with its status line")
             }
             app.swipeDown()

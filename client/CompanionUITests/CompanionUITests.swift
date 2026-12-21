@@ -100,7 +100,7 @@ final class CompanionUITests: XCTestCase {
 
     func testAHeldChangeNeverMovesTheRowAboutToBeTappedAndLandsOnThePill() {
         let app = launch(open: "agents", ["-holdFixture", "12"])
-        let row = app.descendants(matching: .any)["row.agt_0000000000000001"]
+        let row = app.staticTexts["row.agt_0000000000000001"]
         XCTAssertTrue(row.waitForExistence(timeout: 10))
         let before = row.frame
         let pill = app.descendants(matching: .any)["list.hold"]
@@ -254,7 +254,7 @@ final class CompanionUITests: XCTestCase {
         app.buttons["Cancel"].tap()
         XCTAssertTrue(wait(for: confirm, "exists == false"))
         app.navigationBars.buttons.element(boundBy: 0).tap()
-        let row = app.descendants(matching: .any)["row.agt_0000000000000001"]
+        let row = app.staticTexts["row.agt_0000000000000001"]
         XCTAssertTrue(row.waitForExistence(timeout: 10))
         app.typeKey("1", modifierFlags: .option)
         row.tap()
@@ -305,8 +305,11 @@ final class CompanionUITests: XCTestCase {
 
     func testOpeningASessionFromTheListLeavesOnlyTheComposerMic() {
         let app = launch(open: "agents")
+        let unfold = app.buttons["Show 1 subagents"]
+        XCTAssertTrue(unfold.waitForExistence(timeout: 10))
+        unfold.tap()
         let row = app.staticTexts["Explain the checkout flow"]
-        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["Talk to Clubmate"].waitForExistence(timeout: 5))
         for _ in 0..<3 {
             row.tap()
