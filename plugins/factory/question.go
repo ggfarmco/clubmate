@@ -15,6 +15,8 @@ const (
 	questionChoice = "choice"
 	questionMulti  = "multi"
 	questionText   = "text"
+	sendKey        = "cmd+return"
+	maxOptionKeys  = 9
 	otherSuffix    = "_custom"
 
 	actionAnswerPick = "answerPick"
@@ -212,6 +214,7 @@ type questionView struct {
 	form   *Question
 	linked bool
 	mac    bool
+	keys   bool
 }
 
 func (v questionView) node() sdui.Node {
@@ -224,7 +227,11 @@ func (v questionView) node() sdui.Node {
 	children = append(children, fields...)
 	var buttons []sdui.Node
 	if len(ids) > 0 {
-		buttons = append(buttons, sdui.WithVariant(sdui.Button(v.id+"/send", v.form.labels().Send, "paperplane"), sdui.VariantPrimary))
+		send := sdui.WithVariant(sdui.Button(v.id+"/send", v.form.labels().Send, "paperplane"), sdui.VariantPrimary)
+		if v.keys {
+			send = sdui.WithShortcut(send, sendKey)
+		}
+		buttons = append(buttons, send)
 	}
 	if v.linked {
 		variant := sdui.VariantGhost
@@ -237,6 +244,9 @@ func (v questionView) node() sdui.Node {
 		children = append(children, sdui.HStack(buttons...))
 	}
 	node := sdui.WithAction(sdui.Form(v.id, sdui.Card("warning", "questionmark.bubble", children...)), actionAnswer)
+	if v.keys {
+		node = sdui.WithDock(node)
+	}
 	if len(ids) > 0 {
 		node = sdui.WithNeedsAny(node, ids)
 	}
@@ -294,16 +304,23 @@ func (v questionView) fields() ([]sdui.Node, []string) {
 		if len(v.form.Fields) > 1 {
 			p.Number, p.Open = i+1, i == 0
 		}
-		for _, o := range f.Options {
-			p.Options = append(p.Options, sdui.ChoiceOption{Value: o.Value, Label: o.Label, Description: o.Description})
+		for j, o := range f.Options {
+			p.Options = append(p.Options, sdui.ChoiceOption{Value: o.Value, Label: o.Label, Description: o.Description, Shortcut: v.optionKey(j)})
 		}
 		if f.Other != "" {
-			p.Other = &sdui.ChoiceOther{ID: otherField(v.id, i), Label: l.Other, Placeholder: l.Answer}
+			p.Other = &sdui.ChoiceOther{ID: otherField(v.id, i), Label: l.Other, Placeholder: l.Answer, Shortcut: v.optionKey(len(f.Options))}
 			ids = append(ids, p.Other.ID)
 		}
 		nodes = append(nodes, sdui.Choice(node, p))
 	}
 	return nodes, ids
+}
+
+func (v questionView) optionKey(i int) string {
+	if !v.keys || !v.tapped() || i >= maxOptionKeys {
+		return ""
+	}
+	return "opt+" + strconv.Itoa(i+1)
 }
 
 func (v questionView) tapRows(l QuestionLabels, text func(node, holder string) sdui.Node) ([]sdui.Node, []string) {
@@ -349,6 +366,10 @@ func (q *Question) formAnswers(form string, raw json.RawMessage) []FieldAnswer {
 		}
 	}
 	return out
+}
+
+func (r Request) onCard() bool {
+	return r.ExecRequest != "" && r.Form != nil && !r.Form.Elsewhere && len(r.Form.Fields) > 0
 }
 
 func (r Request) rowPrefix() string {

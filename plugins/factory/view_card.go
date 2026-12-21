@@ -152,7 +152,7 @@ func (a *app) cardView(ws, ref string, mac bool) sdui.Node {
 	f := a.form(ws, id)
 	holder := "Write to the thread; @ a role wakes it"
 	if c.State == stateAsksYou {
-		body = append(body, a.questionNode(ws, id, b, c, linked, mac))
+		body = append(body, a.questionNode(ws, id, b, c, linked, mac, f.Kind == ""))
 		holder = threadNoteHolder
 	}
 	if f.Kind != "" {
@@ -184,14 +184,14 @@ func (a *app) hasWorktree(card string) bool {
 	return ok
 }
 
-func (a *app) questionNode(ws, id string, b Board, c Card, linked, mac bool) sdui.Node {
+func (a *app) questionNode(ws, id string, b Board, c Card, linked, mac, free bool) sdui.Node {
 	q, ok := openQuestion(a.store.requestsOf(ws, c.ID), "")
 	if !ok {
 		move := sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/answer/move", "Move…", "arrow.right"), actionMoveOpen), sdui.VariantPrimary)
 		return sdui.Card("warning", "questionmark.bubble", sdui.Markdown(cmp.Or(c.Ask, "This step waits for you")), sdui.HStack(move))
 	}
 	step, _ := stepOf(b, c.Step)
-	v := questionView{id: answerForm(id, q.ID), rows: q.rowPrefix(), who: roleTitle(b, step), ask: cmp.Or(q.Ask, c.Ask), form: q.Form, linked: linked, mac: mac}
+	v := questionView{id: answerForm(id, q.ID), rows: q.rowPrefix(), who: roleTitle(b, step), ask: cmp.Or(q.Ask, c.Ask), form: q.Form, linked: linked, mac: mac, keys: mac && free && (q.ExecRequest == "" || q.onCard())}
 	if words := a.fallbackWords(ws, c, true); words != wordsNoFallback {
 		v.clock = words
 	}

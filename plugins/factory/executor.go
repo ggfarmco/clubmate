@@ -152,4 +152,6 @@ type Need struct {
 	Since time.Time
 	Run   string
 	Card  CardRef
+
+	Request string
 }

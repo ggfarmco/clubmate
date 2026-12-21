@@ -173,10 +173,11 @@ A plugin button with a `shortcut` prints it (`⌘R`) and presses on it while the
 | Q | Ask or revise the card at the gate: opens the form | factory |
 | B | Send the card at the gate back to a step: opens the form with the step picker | factory |
 | V | Open the first document of the card at the gate (gate page, only when the page lists documents) | factory |
-| ⌘↩ | Revise, send back, move or save in the open form of a Factory page (Cancel closes the form); on Workflow it switches the board on, in the New idea form it adds the card as it is | factory |
+| ⌘↩ | Revise, send back, move or save in the open form of a Factory page (Cancel closes the form); on a card page that asks you, with no form open, send your answer, also from an empty composer of the chat beside it; on Workflow it switches the board on, in the New idea form it adds the card as it is | factory |
 | ⌥↩ | Ask in the thread, in the Ask or revise form of a gate page | factory |
 | G | Give the picked settled gate back to me (`factory.give-back`; morning list) | factory |
 | M | Mark the picked settled or landed card read (`factory.mark-read`; morning list) | factory |
+| ⌥1–⌥9 | Pick that option of the question on a card page that asks you, when it has one list (the key after the last option opens Other…); ⌘↩ sends it | factory |
 | ⌥1 / ⌥2 / ⌥3 | More rounds / take it by hand / to the Analyst for the picked broken card (`factory.broken`; morning list) | factory |
 | W | Won't do for the picked broken card (morning list) | factory |
 | ⇧A | I'm away, or back (`factory.away`; on a board page, Needs you and the morning list; the palette entry I'm away does the same on any screen) | factory |

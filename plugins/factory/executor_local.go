@@ -447,7 +447,7 @@ func (e *localExecutor) SetNeeds(ctx context.Context, ws string, needs []Need) e
 		card := agentsapi.Card(n.Card)
 		entry := agentsapi.NeedEntry{ID: n.ID, Title: n.Title, Label: n.Label, Text: n.Text, Since: n.Since, Card: &card}
 		if rec, ok := e.recordOf(n.Run); ok && !rec.Gone {
-			entry.Session = rec.Session
+			entry.Session, entry.Request = rec.Session, n.Request
 		}
 		entries = append(entries, entry)
 	}

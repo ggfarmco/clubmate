@@ -85,6 +85,7 @@ type NeedEntry struct {
 	Text    string    `json:"text"`
 	Since   time.Time `json:"since"`
 	Session string    `json:"session,omitempty"`
+	Request string    `json:"request,omitempty"`
 	Card    *Card     `json:"card,omitempty"`
 }
 

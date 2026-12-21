@@ -223,6 +223,19 @@ func TestSessionQuestionBecomesAnAsksEvent(t *testing.T) {
 	assert.Equal(t, execAnswered, nextEvent(t, e).Kind)
 }
 
+func TestNeedsNameTheAskingSessionAndItsQuestion(t *testing.T) {
+	h := newFakeAgentsHost()
+	e := newTestExecutor(t, h)
+	_, err := e.StartStep(t.Context(), step("fs_a", "fc_1"))
+	require.NoError(t, err)
+
+	require.NoError(t, e.SetNeeds(t.Context(), execWS, []Need{{ID: "fc_1", Run: "fs_a", Request: "req_1"}}))
+
+	raw, err := json.Marshal(h.called(cmdid.AgentsNeedsSet))
+	require.NoError(t, err)
+	assert.Contains(t, string(raw), `"request":"req_1","session":"`+sessionOf("fs_a")+`"`)
+}
+
 func TestLimitWaitBecomesALimitEvent(t *testing.T) {
 	h := newFakeAgentsHost()
 	e := newTestExecutor(t, h)

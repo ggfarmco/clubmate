@@ -716,7 +716,7 @@
         "title": "Set a plugin's entries in the Needs you list",
         "hidden": true,
         "description": "Only the plugin named in home (cmd.Via must equal home): replaces the entries that plugin shows in the Needs you list of the workspace. Not for agents.",
-        "details": "Only the plugin named in home may call it (\"invalid_params: only the plugin named in home may set its needs entries\"). Replaces the whole list of that home in the call's workspace: entries [{id, title, label?, text, since?, session?, card?: {board, boardTitle?, id, number?, title?}}]. id is unique in the call; title is what the row says (\"#12 Add a login\"), label the group word (the board), text what waits, since when it began (kept from the earlier call when omitted), session the asking agent session, which then sits under the entry with the row word \"↑ asks\" and is not counted again. Every entry is a row of agents.sessions with kind \"card\", home, label, needsYou, needsYouSince, group \"needsYou\", pendingSummary {kind question, text} and card, in the status line count, in agents.needs, in the bell's Waiting for you pin and in the phone list; the Agents dot counts only rows without home. Each added entry posts one needs-input notification, held and escalated as for a session and withdrawn when the entry leaves. The list is kept in memory: the plugin sends it again on its start and on each agents.ready; the entries of a home go when that plugin stops (plugin.changed running false).",
+        "details": "Only the plugin named in home may call it (\"invalid_params: only the plugin named in home may set its needs entries\"). Replaces the whole list of that home in the call's workspace: entries [{id, title, label?, text, since?, session?, request?, card?: {board, boardTitle?, id, number?, title?}}]. id is unique in the call; title is what the row says (\"#12 Add a login\"), label the group word (the board), text what waits, since when it began (kept from the earlier call when omitted), session the asking agent session, which then sits under the entry with the row word \"↑ asks\" and is not counted again; request the id of that session's question when the home plugin's own page shows the whole question, so the chat beside that page does not repeat it. Every entry is a row of agents.sessions with kind \"card\", home, label, needsYou, needsYouSince, group \"needsYou\", pendingSummary {kind question, text} and card, in the status line count, in agents.needs, in the bell's Waiting for you pin and in the phone list; the Agents dot counts only rows without home. Each added entry posts one needs-input notification, held and escalated as for a session and withdrawn when the entry leaves. The list is kept in memory: the plugin sends it again on its start and on each agents.ready; the entries of a home go when that plugin stops (plugin.changed running false).",
         "args": {
           "properties": {
             "home": {"type": "string", "description": "The calling plugin's id."},
@@ -731,7 +731,8 @@
                   "label": {"type": "string", "description": "The group word, such as the board."},
                   "text": {"type": "string", "description": "What waits."},
                   "since": {"type": "string", "description": "When it began, RFC 3339."},
-                  "session": {"type": "string", "description": "The asking agent session."}
+                  "session": {"type": "string", "description": "The asking agent session."},
+                  "request": {"type": "string", "description": "The id of its question, when the page of the home plugin shows the whole question."}
                 },
                 "required": ["id", "title"]
               }

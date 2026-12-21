@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -27,6 +28,8 @@ const (
 	textLines         = 4
 	questionGap       = 10
 	elicitSendKey     = "cmd+return"
+	onCardEnglish     = "%s asks you: answer on the card"
+	onCardRussian     = "%s спрашивает: ответьте на карточке"
 )
 
 func elicitationCard(sc screen, en *entry) sdui.Node {
@@ -50,6 +53,9 @@ func elicitationCard(sc screen, en *entry) sdui.Node {
 		return sdui.Form(id, sdui.Card(cardTone, "person.badge.key.fill", sdui.Text(el.Message), sdui.MutedText(el.URL), sdui.HStack(open, decline)))
 	}
 	l := el.labels()
+	if sc.OnCard == en.ID {
+		return sdui.Card(cardTone, "questionmark.bubble.fill", sdui.Text(onCardText(l, agentLabel(sc.View.Session.Agent))))
+	}
 	children := []sdui.Node{sdui.Text(el.Message)}
 	if docs := askDocButtons(id, cmp.Or(l.Open, labelsEnglish.Open), en.AskDocs); len(docs) > 0 {
 		children = append(children, sdui.WithGap(sdui.VStack(docs...), questionGap/2))
@@ -69,6 +75,13 @@ func elicitationCard(sc screen, en *entry) sdui.Node {
 		form = sdui.WithHeaderAction(form, sdui.HeaderAction{ID: id + "/" + ad.ID, Label: ad.Label, Glyph: ad.Glyph, Key: ad.Key, Help: ad.Help, HelpAnswered: ad.HelpAnswered, HelpMany: ad.HelpMany, Action: actElicitAskDoc})
 	}
 	return sdui.WithDock(form)
+}
+
+func onCardText(l elicitLabels, agent string) string {
+	if l.Send == labelsRussian.Send {
+		return fmt.Sprintf(onCardRussian, agent)
+	}
+	return fmt.Sprintf(onCardEnglish, agent)
 }
 
 func asksWithDocs(en *entry) bool {

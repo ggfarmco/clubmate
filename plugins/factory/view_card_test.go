@@ -63,19 +63,14 @@ func TestCardPageSaysWhyItCameBackAboveTheRouteAndNamesTheTitleOnce(t *testing.T
 
 func TestPhoneAnswerPassesTheUsersText(t *testing.T) {
 	e := newScreenEnv(t)
-	c := e.card(e.board(), "dev", "Ask me", time.Now())
-	_, err := e.a.store.mutateCard(t.Context(), testWS, c.ID, func(c *Card) error {
-		c.State = stateWorking
-		return nil
-	})
-	require.NoError(t, err)
+	c := e.runningCard("fs_1")
 	require.NoError(t, e.a.asks(t.Context(), ExecEvent{Kind: execAsks, Workspace: testWS, Card: c.ID, Run: "fs_1", Request: "rq_1", Text: "Which provider?"}))
 	id := cardPage(c.ID)
 	text := "  GitHub, and keep\nthe old one "
 
 	page := e.a.pageTree(t.Context(), testWS, id)
 	assert.Contains(t, treeJSON(t, page), "Which provider?")
-	_, err = e.phoneEvent(id, actionAnswer, map[string]string{answerText(e.answerForm(c.ID)): text})
+	_, err := e.phoneEvent(id, actionAnswer, map[string]string{answerText(e.answerForm(c.ID)): text})
 	require.NoError(t, err)
 
 	e.fx.mu.Lock()
@@ -89,13 +84,18 @@ func (e *screenEnv) answerForm(card string) string {
 	return answerForm(cardPage(card), q.ID)
 }
 
-func (e *screenEnv) askWithOptions() Card {
+func (e *screenEnv) runningCard(run string) Card {
 	c := e.card(e.board(), "dev", "Ask me", time.Now())
-	_, err := e.a.store.mutateCard(e.t.Context(), testWS, c.ID, func(c *Card) error {
+	c, err := e.a.store.mutateCard(e.t.Context(), testWS, c.ID, func(c *Card) error {
 		c.State = stateWorking
-		return nil
+		return e.a.store.setClaimLocked(e.t.Context(), testWS, claim{Card: c.ID, Step: c.Step, Agent: devAgent, Run: run, Started: true})
 	})
 	require.NoError(e.t, err)
+	return c
+}
+
+func (e *screenEnv) askWithOptions() Card {
+	c := e.runningCard("fs_1")
 	ev := ExecEvent{Kind: execAsks, Workspace: testWS, Card: c.ID, Run: "fs_1", Request: "rq_1", Text: "Land it apart?…"}
 	require.NoError(e.t, e.a.asks(e.t.Context(), ev))
 	ev.Form = &Question{Text: "Land it apart? The week resets on 28 December.", Fields: []QuestionField{{
@@ -115,7 +115,7 @@ func TestCardQuestionShowsTheWholeTextAndItsOptionsAlsoAfterARestart(t *testing.
 	mac := e.a.pageTreeFor(t.Context(), testWS, cardPage(c.ID), true)
 	assert.Contains(t, treeJSON(t, mac), "The week resets on 28 December.")
 	choice := nodeByID(t, mac, answerField(form, 0))
-	assert.Equal(t, []sdui.ChoiceOption{{Value: "Yes, apart", Label: "Yes, apart", Description: "It lands first."}, {Value: "No", Label: "No"}}, choice.Props["options"])
+	assert.Equal(t, []sdui.ChoiceOption{{Value: "Yes, apart", Label: "Yes, apart", Description: "It lands first.", Shortcut: "opt+1"}, {Value: "No", Label: "No", Shortcut: "opt+2"}}, choice.Props["options"])
 	phone := e.a.pageTree(t.Context(), testWS, cardPage(c.ID))
 	assert.Empty(t, findNodes(phone, func(n sdui.Node) bool { return n.Type == "choice" }))
 	assert.Contains(t, treeJSON(t, phone), "It lands first.")
@@ -146,19 +146,28 @@ func TestCardQuestionSendsThePickedOptionOrTheOwnText(t *testing.T) {
 	}, e.fx.Answered())
 }
 
+func TestCardTakesTheKeysAndTheChatsQuestionOnlyWhenItShowsAllOfIt(t *testing.T) {
+	e := newScreenEnv(t)
+	c := e.askWithOptions()
+	form := e.answerForm(c.ID)
+	mac := e.a.pageTreeFor(t.Context(), testWS, cardPage(c.ID), true)
+	assert.Equal(t, sendKey, nodeByID(t, mac, form+"/send").Props["shortcut"])
+	assert.Equal(t, "rq_1", e.a.needList(testWS)[0].Request)
+
+	require.NoError(t, e.a.asks(t.Context(), ExecEvent{Kind: execAsks, Workspace: testWS, Card: c.ID, Run: "fs_1", Request: "rq_2", Text: "Sign in?"}))
+	mac = e.a.pageTreeFor(t.Context(), testWS, cardPage(c.ID), true)
+	assert.Nil(t, nodeByID(t, mac, form+"/send").Props["shortcut"])
+	assert.Empty(t, e.a.needList(testWS)[0].Request)
+}
+
 func TestCardAnswersAQuestionLeftAtTheEndOfTheTurn(t *testing.T) {
 	e := newScreenEnv(t)
-	c := e.card(e.board(), "dev", "Ask me", time.Now())
-	_, err := e.a.store.mutateCard(t.Context(), testWS, c.ID, func(c *Card) error {
-		c.State = stateWorking
-		return nil
-	})
-	require.NoError(t, err)
+	c := e.runningCard("fs_1")
 	ev := ExecEvent{Kind: execAsks, Workspace: testWS, Card: c.ID, Run: "fs_1", Text: "Which one?", Form: &Question{Text: "Two ways fit.\n\nWhich one?"}}
 	require.NoError(t, e.a.asks(t.Context(), ev))
 	id := cardPage(c.ID)
 
-	_, err = e.event(id, actionAnswer, map[string]string{answerText(e.answerForm(c.ID)): "The first"})
+	_, err := e.event(id, actionAnswer, map[string]string{answerText(e.answerForm(c.ID)): "The first"})
 	require.NoError(t, err)
 
 	assert.Equal(t, []fakeAnswer{{Run: "fs_1", Text: "The first"}}, e.fx.Answered())

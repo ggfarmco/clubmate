@@ -357,12 +357,24 @@ func cardOnScreen(screen contract.UIScreen) string {
 	return ""
 }
 
-func shownCardSession(recs []record, card string) (record, bool) {
+func (n *cardNeeds) asking(workspace, card string) needEntry {
+	for _, h := range n.list(workspace) {
+		if h.Entry.ID == card {
+			return h.Entry
+		}
+	}
+	return needEntry{}
+}
+
+func shownCardSession(recs []record, card, asking string) (record, bool) {
 	var shown record
 	found := false
 	for _, rec := range recs {
 		if rec.closed() || rec.isAside() || rec.Card == nil || rec.Card.ID != card {
 			continue
+		}
+		if rec.ID == asking {
+			return rec, true
 		}
 		asks, shownAsks := needsYou(rec), needsYou(shown)
 		if !found || asks && !shownAsks || asks == shownAsks && rec.UpdatedAt.After(shown.UpdatedAt) {
@@ -377,7 +389,8 @@ func (a *app) renderFactoryChat(ctx context.Context, p *workspaceUI, workspace p
 	if card == "" {
 		return "", a.push(ctx, p, workspace.ID, factoryChatSlot, sdui.Empty(""))
 	}
-	rec, ok := shownCardSession(all, card)
+	entry := a.cardNeeds.asking(workspace.ID, card)
+	rec, ok := shownCardSession(all, card, entry.Session)
 	var s *session
 	if ok {
 		s = a.session(rec.ID)
@@ -387,5 +400,8 @@ func (a *app) renderFactoryChat(ctx context.Context, p *workspaceUI, workspace p
 	}
 	sc := a.screen(ctx, workspace.ID, s, children[rec.ID])
 	sc.Workspace, sc.Folders = workspace.Name, workspace
+	if entry.Session == rec.ID {
+		sc.OnCard = entry.Request
+	}
 	return rec.ID, a.push(ctx, p, workspace.ID, factoryChatSlot, codeView(all, sc, codePanel{}))
 }

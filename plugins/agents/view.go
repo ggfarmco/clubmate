@@ -63,6 +63,7 @@ type screen struct {
 	HandoffLimit int
 	Workspace    string
 	Pending      map[string]bool
+	OnCard       string
 	WindowFirst  string
 	RestoreNote  string
 	Anchor       string

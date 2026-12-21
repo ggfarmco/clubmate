@@ -82,12 +82,15 @@ func (a *app) needOf(ws string, b Board, c Card) (Need, bool) {
 	stepTitle := cmp.Or(step.Title, c.Step)
 	reqs := a.store.requestsOf(ws, c.ID)
 	since := c.Updated
-	var what, run string
+	var what, run, request string
 	switch {
 	case c.State == stateAsksYou:
 		what = cmp.Or(c.Ask, "the "+stepTitle+" step asks you")
 		if q, ok := openQuestion(reqs, ""); ok {
 			run, since = q.Run, q.Created
+			if q.onCard() {
+				request = q.ExecRequest
+			}
 		}
 	case c.State == stateWaitsForApproval:
 		what = "the " + stepTitle + " gate waits for your verdict"
@@ -119,6 +122,8 @@ func (a *app) needOf(ws string, b Board, c Card) (Need, bool) {
 		Since: since,
 		Run:   run,
 		Card:  cardRef(c, b, step),
+
+		Request: request,
 	}, true
 }
 

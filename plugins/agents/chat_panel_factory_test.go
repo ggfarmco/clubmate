@@ -1,6 +1,7 @@
 package main_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -70,4 +71,26 @@ func TestFactoryChatShowsTheSessionThatAsksNotTheNewestOne(t *testing.T) {
 	c.onFactoryPage(t, "card:"+card)
 
 	c.f.h.WaitSlot(t, c.workspace, factoryChatSlot, chatting(asking))
+}
+
+func TestFactoryChatLeavesTheQuestionToItsCardOnlyWhenTheCardShowsIt(t *testing.T) {
+	t.Parallel()
+	c := startFactoryCards(t, map[string]any{"prompt": []map[string]any{{"match": "decide", "elicitation": askScript(false)}}})
+	asking, err := c.newCardSession(t, "")
+	require.NoError(t, err)
+	c.f.prompt(t, c.workspace, asking, "decide")
+	c.f.waitStatus(t, c.workspace, asking, "waiting")
+	c.onFactoryPage(t, "card:"+card)
+	form := func(n sdui.Node) bool { return len(cardsOf(n, "choice")) == 1 }
+	c.f.h.WaitSlot(t, c.workspace, factoryChatSlot, form)
+
+	entry := map[string]any{"id": card, "title": "#12 Add a login", "text": "Which store?", "session": asking, "request": "elicitation-1"}
+	c.setNeeds(t, entry)
+	c.f.h.WaitSlot(t, c.workspace, factoryChatSlot, func(n sdui.Node) bool {
+		return !form(n) && strings.Contains(sheetText(n), "Claude asks you: answer on the card")
+	})
+
+	delete(entry, "request")
+	c.setNeeds(t, entry)
+	c.f.h.WaitSlot(t, c.workspace, factoryChatSlot, form)
 }
