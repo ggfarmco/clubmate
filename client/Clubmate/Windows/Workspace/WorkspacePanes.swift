@@ -241,7 +241,7 @@ struct MainFocus: ViewModifier {
     }
 
     private func claim() {
-        guard store.hasSlot(slot), !store.hasComposer(slot), router?.take(slot) == true else { return }
+        guard store.hasSlot(slot), !store.hasComposer(slot), store.slot(slot)?.tree.hasAskDocument != true, router?.take(slot) == true else { return }
         if let surface { deck?.focus(surface) } else { focused = true }
     }
 }

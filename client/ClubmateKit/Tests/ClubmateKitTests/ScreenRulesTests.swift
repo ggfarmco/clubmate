@@ -172,6 +172,15 @@ final class ScreenRulesTests: XCTestCase {
         XCTAssertFalse(ScreenRules.chatFits(FactorySection.id, width: 600, gap: 8))
     }
 
+    func testAnAsideKeepsADocReadable() {
+        let fit = { (width: Double, dragged: Double?) in ScreenRules.column(AgentsSection.asideSlot, width: width, gap: 8, aside: dragged, doc: true) }
+
+        XCTAssertEqual(fit(980, nil), .below)
+        XCTAssertEqual(fit(1310, nil), .beside(400))
+        XCTAssertEqual(fit(1630, nil), .beside(440))
+        XCTAssertEqual(fit(1310, 900), .beside(1310 - 8 - 590))
+    }
+
     func testWikiColumnStaysTrailingWithItsOldWidth() {
         let slot = ChatColumn.slot(for: "wiki")
 

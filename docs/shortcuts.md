@@ -482,7 +482,7 @@ Defined by the `keys` scope in `plugins/agents/repos_view.go`, handled in `plugi
 
 ## Asides (Agents section)
 
-An aside opens beside its parent (at full width when the panes are too narrow for both) or on its own page. Its keys are the `shortcut`s of its header buttons, so they work while the aside is on screen.
+An aside opens beside its parent (at full width when the panes are too narrow for both; under an ask doc page, which stays on screen) or on its own page. Its keys are the `shortcut`s of its header buttons, so they work while the aside is on screen.
 
 | Keys | Action |
 |---|---|

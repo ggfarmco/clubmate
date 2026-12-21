@@ -17,6 +17,7 @@ public enum TerminalMove: Equatable, Sendable {
 
 public enum ColumnFit: Equatable, Sendable {
     case beside(Double)
+    case below
     case sheet(Double)
     case alone
 }
@@ -28,6 +29,11 @@ public enum ColumnEdge: Equatable, Sendable {
 
 public enum ScreenRules {
     public static let nvimMinWidth: Double = 600
+    public static let docMinWidth: Double = 590
+    public static let docAsideFrom: Double = 990
+    public static let docAsideWidth: Double = 400
+    public static let docAsideWideFrom: Double = 1430
+    public static let docAsideWideWidth: Double = 440
 
     public static func edge(of slot: String) -> ColumnEdge {
         slot == ChatColumn.slot(for: FactorySection.id) ? .leading : .trailing
@@ -112,7 +118,12 @@ public enum ScreenRules {
         }
     }
 
-    public static func column(_ slot: String, width: Double, gap: Double, aside: Double? = nil, chat: Double? = nil, card: Double? = nil) -> ColumnFit {
+    public static func column(_ slot: String, width: Double, gap: Double, aside: Double? = nil, chat: Double? = nil, card: Double? = nil, doc: Bool = false) -> ColumnFit {
+        if slot == AgentsSection.asideSlot, doc {
+            guard width >= docAsideFrom else { return .below }
+            let preferred = aside ?? (width >= docAsideWideFrom ? docAsideWideWidth : docAsideWidth)
+            return .beside(min(max(preferred, ChatColumn.minWidth), width - gap - docMinWidth))
+        }
         if slot == AgentsSection.asideSlot {
             let room = width - gap - ChatColumn.minWidth
             return room < ChatColumn.minWidth ? .alone : .beside(min(max(aside ?? ChatColumn.defaultWidth, ChatColumn.minWidth), room))

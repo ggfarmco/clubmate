@@ -20,10 +20,11 @@ struct ScreenView: View {
             let width = geo.size.width
             let voiceColumn = voiceShown(width)
             let column = voiceColumn ? nil : store.columnSlot
-            let fit = voiceColumn ? ColumnFit.beside(ScreenRules.voiceColumnWidth) : column.map { ScreenRules.column($0, width: Double(width), gap: Double(gap), aside: store.asideWidth, chat: store.chatWidth, card: store.factoryCardWidth) }
+            let fit = voiceColumn ? ColumnFit.beside(ScreenRules.voiceColumnWidth) : column.map { ScreenRules.column($0, width: Double(width), gap: Double(gap), aside: store.asideWidth, chat: store.chatWidth, card: store.factoryCardWidth, doc: store.askDocShown) }
             let leading = column.map { ScreenRules.edge(of: $0) == .leading } ?? false
+            let layout = fit == .below ? AnyLayout(VStackLayout(spacing: gap)) : AnyLayout(HStackLayout(spacing: 0))
             ZStack(alignment: .trailing) {
-                HStack(spacing: 0) {
+                layout {
                     if leading, let column, let fit, !sheet(fit) {
                         ColumnPane(store: store, slot: column, fit: fit, width: width, leading: true)
                             .id(column)
@@ -51,6 +52,9 @@ struct ScreenView: View {
             .animation(Motion.disclosure, value: store.sheetOpen)
             .coordinateSpace(.named(Self.space))
             .onChange(of: fits(width), initial: true) { [store] _, fits in store.columnFits = fits }
+            .onChange(of: store.asideShown) { [store] _, shown in
+                if !shown, store.askDocShown, store.screens.place == .column { store.focus(.main) }
+            }
             .onChange(of: voiceColumn, initial: true) { [store] _, shown in store.voiceColumnShown = shown }
         }
         .environment(\.sduiClientAction, ClientAction(key: "screen/\(store.workspaceID)/\(outer?.key ?? "")") { [store, outer] action in
@@ -271,7 +275,7 @@ private struct ColumnPane: View {
                 dragStart = start
                 let next = factory
                     ? ScreenRules.column(slot, width: Double(width), gap: Double(gap), card: Double(width - gap - start - drag.translation.width))
-                    : ScreenRules.column(slot, width: Double(width), gap: Double(gap), aside: Double(start - drag.translation.width))
+                    : ScreenRules.column(slot, width: Double(width), gap: Double(gap), aside: Double(start - drag.translation.width), doc: store.askDocShown)
                 guard case .beside(let column) = next else { return }
                 dragWidth = CGFloat(column)
             }

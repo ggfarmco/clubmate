@@ -350,3 +350,60 @@ func TestWideAsideStaysInsideTheWindowAndKeepsTheSidebar(t *testing.T) {
 	require.NotNil(t, card)
 	assert.LessOrEqual(t, card.Frame.X+card.Frame.Width, main.Frame.X+main.Frame.Width, "the open items card stays inside the main pane")
 }
+
+const askDocAsideScript = `{"fork": true, "resume": true,
+  "modes": {"currentModeId": "default", "availableModes": [{"id": "default", "name": "Default"}, {"id": "plan", "name": "Plan"}]},
+  "prompt": [{"match": "Post a doc", "run": "echo '<title>Pick</title><cm-ask id=pick header=Pick>Pick one?<cm-option label=A>a</cm-option><cm-option label=B>b</cm-option></cm-ask>' > ask.html && \"%s\" command run --agent agents.ask-doc path=ask.html"}, {"echo": true}]}`
+
+func TestAskAsideFromADocOpensBesideTheDoc(t *testing.T) {
+	cli := filepath.Join(appPath(t), "Contents", "Resources", "bin", "clubmate")
+	in := start(t, "macui-askdoc-aside", fmt.Sprintf(askDocAsideScript, cli))
+	in.focusPlugin("agents", "agents.sidebar")
+	var spawned struct {
+		Session string `json:"session"`
+	}
+	in.json(&spawned, "agent", "spawn", "Post a doc")
+	in.show(spawned.Session)
+	page := "ask:" + spawned.Session + "/ask-1"
+	in.eventually("the dock offers the ask doc", func() bool { return in.snapshot().main().has(page + "/bar") })
+	in.pointer("click", page+"/bar")
+	in.eventually("the ask page shows the document", func() bool { return in.snapshot().main().has(page) })
+
+	before := in.sessions()
+	in.snapshotAt("1280x800")
+	in.key("--focus", page, "n", "a")
+	aside := in.added(before).ID
+	in.eventually("the aside opens beside the doc and its composer has the keys", func() bool {
+		s := in.snapshot()
+		w := s.main()
+		column, doc := w.node("screen.column"), w.node(page)
+		return doc != nil && column != nil && column.Label == "agents.aside" && column.Frame.X >= doc.Frame.X+doc.Frame.Width &&
+			w.columnHasKeys() && focusedSession(s.key()) == aside
+	})
+	in.look("askdoc-aside-1280", "1280x800")
+	in.look("askdoc-aside-1600", "1600x900")
+
+	in.snapshotAt("1100x800")
+	in.eventually("in a narrow window the aside is under the doc", func() bool {
+		w := in.snapshot().main()
+		column, doc := w.node("screen.column"), w.node(page)
+		return doc != nil && column != nil && column.Frame.Y >= doc.Frame.Y+doc.Frame.Height
+	})
+	in.look("askdoc-aside-1100", "1100x800")
+
+	in.key("--focus", aside+"/composer/0", "cmd+w")
+	docHasKeys := func() bool {
+		s := in.snapshot()
+		w := s.main()
+		return !w.has("screen.column") && w.has(page) && w.mainHasKeys() && s.key() != nil && s.key().Focus == page
+	}
+	in.eventually("cmd+w hides the aside and the doc has the keys", docHasKeys)
+
+	in.key("--focus", page, "a")
+	in.eventually("a shows the same aside again", func() bool {
+		s := in.snapshot()
+		return s.main().columnHasKeys() && focusedSession(s.key()) == aside
+	})
+	in.key("opt+cmd+delete")
+	in.eventually("closing the aside gives the keys back to the doc", docHasKeys)
+}

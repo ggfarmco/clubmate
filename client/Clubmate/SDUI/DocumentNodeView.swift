@@ -19,6 +19,7 @@ struct DocumentNodeView: View {
     @Environment(\.documentZoom) private var zoom
     @Environment(\.documentFind) private var find
     @Environment(\.chatColumnShown) private var chatShown
+    @Environment(\.focusRouter) private var router
     @State private var ask = DocumentAsk()
 
     private var kind: DocumentKind {
@@ -63,6 +64,9 @@ struct DocumentNodeView: View {
             guard asks else { return }
             ask.takeFocus()
             moveToAnchor(key)
+        }
+        .onFocusPending(router, initial: true) {
+            if asks, router?.take(dispatch.slot) == true { ask.takeFocus() }
         }
         .onChange(of: AskAnchor(node)) {
             if asks { moveToAnchor(key) }

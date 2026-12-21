@@ -418,6 +418,15 @@ func (a *app) askAct(ctx context.Context, ev pluginsdk.UIEvent) error {
 		return err
 	}
 	switch ae.Op {
+	case opAside, opAsideOpen:
+		aside := a.besideOf(ev.WorkspaceID, session)
+		if _, _, view := parseViewSlot(ev.Slot); !view || aside == "" {
+			return nil
+		}
+		if err := a.render(ctx, ev.WorkspaceID); err != nil {
+			return err
+		}
+		return a.host.FocusNode(ctx, ev.WorkspaceID, sectionID, asideSlot, aside+"/composer")
 	case opSend, opReject, opCancelChange:
 		return a.reveal(ctx, ev.WorkspaceID, session)
 	case opBack, opNext:

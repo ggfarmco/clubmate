@@ -45,6 +45,7 @@ const (
 	asideNextLabel    = "Aside"
 	asidesNextLabel   = "Asides · %d"
 	forkedQuestion    = "Forked from the question · Claude read everything the session knew"
+	forkedAskDoc      = "Forked from the ask doc · Claude read everything the session knew"
 	forkedPassage     = "Forked from a passage · Claude read everything the session knew"
 	forkedFromLabel   = "forked from "
 	asideFullIcon     = "arrow.up.left.and.arrow.down.right"
@@ -360,6 +361,16 @@ func asideHeader(sc screen) sdui.Node {
 func forkedBlock(rec record) sdui.Node {
 	an := rec.Aside.Anchor
 	id := rec.ID + "/" + asideForkedNode
+	if an.AskDoc != "" {
+		rows := []sdui.Node{sdui.MutedText(forkedAskDoc), sdui.Text(an.Label)}
+		if an.Option != "" {
+			rows = append(rows, sdui.MutedText(asideOptionPrefix+an.Option))
+		}
+		if an.Quote != "" {
+			rows = append(rows, sdui.Markdown(an.Quote))
+		}
+		return sdui.WithID(sdui.Card("", asideIcon, rows...), id)
+	}
 	if an.Option == "" {
 		return sdui.WithID(sdui.Card("", asideIcon, sdui.MutedText(forkedPassage), sdui.Markdown(an.Quote)), id)
 	}

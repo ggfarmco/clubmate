@@ -83,6 +83,7 @@ public struct Activities: Codable, Sendable, Equatable {
 
 public enum ActivityID {
     public static let sessionPrefix = "agents:session/"
+    public static let askPrefix = "agents:page/ask:"
     public static let nvimPrefix = "editor-nvim:"
     public static let terminalPrefix = "terminals:"
 
@@ -106,6 +107,12 @@ public enum ActivityID {
 
     public static func sessionID(of activity: String) -> String? {
         activity.hasPrefix(sessionPrefix) ? String(activity.dropFirst(sessionPrefix.count)) : nil
+    }
+
+    public static func askSession(of activity: String) -> String? {
+        guard activity.hasPrefix(askPrefix) else { return nil }
+        let owner = activity.dropFirst(askPrefix.count).prefix { $0 != "/" }
+        return owner.isEmpty ? nil : String(owner)
     }
 
     public static func nvimRoot(of activity: String) -> String? {

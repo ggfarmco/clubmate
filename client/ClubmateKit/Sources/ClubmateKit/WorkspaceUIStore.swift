@@ -533,8 +533,12 @@ public final class WorkspaceUIStore {
     }
 
     public var asideShown: Bool {
-        guard front == AgentsSection.id, let activity, ActivityID.kind(of: activity) == .session else { return false }
+        guard front == AgentsSection.id, let activity, askDocShown || ActivityID.kind(of: activity) == .session else { return false }
         return AgentsSection.showsAside(slot(AgentsSection.asideSlot)?.tree)
+    }
+
+    public var askDocShown: Bool {
+        activity.flatMap(ActivityID.askSession(of:)) != nil
     }
 
     public func hideAside() {
@@ -1338,9 +1342,10 @@ public final class WorkspaceUIStore {
     }
 
     private var bound: [String] {
-        guard asideShown, let session = activity.flatMap(ActivityID.sessionID(of:)) else { return [] }
+        guard asideShown, let activity else { return [] }
+        if let owner = ActivityID.askSession(of: activity) { return ["ask:\(owner)"] }
+        guard let session = ActivityID.sessionID(of: activity) else { return [] }
         if GuideTour.isTour(slot(AgentsSection.asideSlot)?.tree) { return ["tour:\(session)"] }
-        if slot(AgentsSection.mainSlot)?.tree.hasAskDocument == true { return ["ask:\(session)"] }
         return ["aside:\(session)"]
     }
 
