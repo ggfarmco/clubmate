@@ -35,17 +35,21 @@ const (
 	sendDelay       = time.Second
 	sendAtLayout    = "2006-01-02T15:04:05.000Z07:00"
 	maxChunkBytes   = 64 << 10
+	noSoundAfter    = time.Second
+	silentPeak      = 2
 	finishedTTL     = 10 * time.Minute
 
 	msgRecognizerStopped = "recognizer stopped"
 	msgStillLoading      = "the recognizer is still loading"
 	msgNothingHeard      = "nothing heard"
+	msgNoSound           = "No sound from the microphone. Check that it works or choose another one."
 )
 
 var (
 	errUnknownUtterance  = errors.New("unknown utterance")
 	errRecognizerStopped = errors.New(msgRecognizerStopped)
 	errNothingHeard      = errors.New(msgNothingHeard)
+	errNoSound           = errors.New(msgNoSound)
 	errChunkTooLarge     = fmt.Errorf("audio chunk over %d bytes", maxChunkBytes)
 
 	languages = []string{"ru", "auto"}
@@ -110,6 +114,11 @@ type utteranceArgs struct {
 	Utterance string `json:"utterance"`
 }
 
+type endArgs struct {
+	Utterance string `json:"utterance"`
+	MicEnded  bool   `json:"micEnded"`
+}
+
 type startResult struct {
 	Utterance string `json:"utterance,omitempty"`
 	Format    string `json:"format,omitempty"`
@@ -137,6 +146,7 @@ type utterance struct {
 	peak       int
 	micLogged  bool
 	closing    bool
+	began      time.Time
 	ended      time.Time
 	done       chan struct{}
 	confirm    chan bool
@@ -179,7 +189,7 @@ func (v *voice) start(ctx context.Context, workspace string, args startArgs) (st
 	if err := v.recognizer().Start(uid, lang, hintWords(where)); err != nil {
 		return startResult{}, err
 	}
-	u := &utterance{workspace: workspace, where: where, decoder: decoder, done: make(chan struct{}), state: State{Utterance: uid, Mode: mode, Phase: phaseLoading, Rev: 1}}
+	u := &utterance{workspace: workspace, where: where, decoder: decoder, began: v.now(), done: make(chan struct{}), state: State{Utterance: uid, Mode: mode, Phase: phaseLoading, Rev: 1}}
 	if v.recognizer().Ready() {
 		u.state.Phase = phaseListening
 	}
@@ -261,12 +271,12 @@ func (v *voice) audio(workspace string, args audioArgs) (audioResult, error) {
 	return audioResult{Partial: partial}, nil
 }
 
-func (v *voice) end(ctx context.Context, workspace, uid string) (endResult, error) {
-	u := v.lookup(workspace, uid)
+func (v *voice) end(ctx context.Context, workspace string, args endArgs) (endResult, error) {
+	u := v.lookup(workspace, args.Utterance)
 	if u == nil {
 		return endResult{}, errUnknownUtterance
 	}
-	heard, err := v.finish(ctx, u)
+	heard, err := v.finish(ctx, u, args.MicEnded)
 	return endResult{Heard: heard}, err
 }
 
@@ -327,9 +337,9 @@ func (v *voice) lost(id string) {
 	}
 }
 
-func (v *voice) finish(ctx context.Context, u *utterance) (string, error) {
+func (v *voice) finish(ctx context.Context, u *utterance, micEnded bool) (string, error) {
 	if u.gate != nil {
-		return v.finishTurn(ctx, u)
+		return v.finishTurn(ctx, u, micEnded)
 	}
 	u.feed.Lock()
 	v.mu.Lock()
@@ -339,8 +349,14 @@ func (v *voice) finish(ctx context.Context, u *utterance) (string, error) {
 		return "", errUnknownUtterance
 	}
 	u.closing = true
+	short := u.audioBytes < minAudioBytes
 	v.mu.Unlock()
 	u.feed.Unlock()
+	if short {
+		v.logUtterance(u, "", 0)
+		v.fail(u, v.silenceError(u, micEnded))
+		return "", nil
+	}
 	began := v.now()
 	text, err := v.recognizer().Finish(ctx, u.state.Utterance)
 	if err != nil && !u.takesKeptText(err) {
@@ -349,11 +365,8 @@ func (v *voice) finish(ctx context.Context, u *utterance) (string, error) {
 	}
 	heard := v.loadDictionary(ctx).apply(text)
 	v.logUtterance(u, heard, v.now().Sub(began))
-	v.mu.Lock()
-	short := u.audioBytes < minAudioBytes
-	v.mu.Unlock()
-	if short || strings.IndexFunc(heard, isWordRune) < 0 {
-		v.fail(u, errNothingHeard)
+	if strings.IndexFunc(heard, isWordRune) < 0 {
+		v.fail(u, v.silenceError(u, micEnded))
 		return heard, nil
 	}
 	if u.state.Mode == modeDictation {
@@ -377,6 +390,19 @@ func (v *voice) finish(ctx context.Context, u *utterance) (string, error) {
 	return heard, nil
 }
 
+func (v *voice) silenceError(u *utterance, micEnded bool) error {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if u.audioBytes < minAudioBytes && micEnded {
+		return errNoSound
+	}
+	opened := u.audioBytes >= minAudioBytes || u.gate == nil && v.now().Sub(u.began) >= noSoundAfter
+	if opened && u.peak <= silentPeak {
+		return errNoSound
+	}
+	return errNothingHeard
+}
+
 func (v *voice) send(u *utterance) {
 	v.mu.Lock()
 	sending := u.state.Phase == phaseSending
@@ -390,8 +416,8 @@ func (v *voice) send(u *utterance) {
 func (v *voice) logUtterance(u *utterance, heard string, final time.Duration) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	logf("utterance %s device=%s format=%s audio=%dB/%.1fs wire=%dB peak=%.2f heard=%d final=%dms",
-		u.state.Utterance, u.where.Device, u.format(), u.audioBytes, float64(u.audioBytes)/bytesPerSecond, u.wireBytes, float64(u.peak)/32768, len([]rune(heard)), final.Milliseconds())
+	logf("utterance %s device=%s format=%s audio=%dB/%.1fs wire=%dB peak=%d/32768 heard=%d final=%dms",
+		u.state.Utterance, u.where.Device, u.format(), u.audioBytes, float64(u.audioBytes)/bytesPerSecond, u.wireBytes, u.peak, len([]rune(heard)), final.Milliseconds())
 }
 
 func (v *voice) fail(u *utterance, err error) bool {

@@ -37,6 +37,21 @@ final class VoiceFaceTests: XCTestCase {
         XCTAssertEqual(Set(cases.map(\.3)), Set(VoiceFace.allCases))
     }
 
+    func testAnOpeningMicrophoneShowsOnlyOverTheListeningFaces() throws {
+        let open = { (json: String, hearing: Bool) in
+            VoiceFace(try JSONDecoder().decode(VoiceConversation.self, from: Data(json.utf8)), hearing: hearing, opening: true)
+        }
+        XCTAssertEqual(try open(#"{"phase":"listening","mic":true}"#, false), .loading)
+        XCTAssertEqual(try open(#"{"phase":"waiting","mic":true}"#, true), .loading)
+        XCTAssertEqual(try open(#"{"phase":"waiting","working":true,"mic":true}"#, false), .working)
+        XCTAssertEqual(try open(#"{"phase":"speaking","speech":{"id":"s","text":"x"}}"#, false), .speaking)
+    }
+
+    func testADictationHidesTheErrorOfTheMode() throws {
+        let failed = try JSONDecoder().decode(VoiceConversation.self, from: Data(#"{"phase":"listening","error":"No sound"}"#.utf8))
+        XCTAssertEqual(VoiceFace(failed, dictating: true), .listening)
+    }
+
     func testColourTellsWhoseTurnItIs() {
         XCTAssertEqual([VoiceFace.listening, .hearing, .undo].map(\.tone), [.mine, .mine, .mine])
         XCTAssertEqual([VoiceFace.speaking, .interrupted].map(\.tone), [.voice, .voice])

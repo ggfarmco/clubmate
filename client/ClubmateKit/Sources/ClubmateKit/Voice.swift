@@ -6,7 +6,7 @@ public protocol VoiceAudioSource: AnyObject {
     var permissionPrompts: Bool { get }
     func permission() async -> Bool
     func select(_ microphone: String)
-    func start(onChunk: @escaping @MainActor (Data) -> Void, onEnd: @escaping @MainActor () -> Void) throws
+    func start(onChunk: @escaping @MainActor (Data) -> Void, onEnd: @escaping @MainActor (VoiceCaptureEnd) -> Void) throws
     func stop() async
     var echoActive: Bool { get }
     var echoReady: Bool { get }
@@ -31,6 +31,9 @@ public final class VoiceController {
     public static let sendGrace: TimeInterval = 1
     public static let undoGrace: TimeInterval = 1.5
     public static let confirmArmDelay: TimeInterval = 0.6
+    public static let openingAfter: TimeInterval = 1
+    public static let openingMessage = "Opening the microphone…"
+    static let openingCheck = Duration.milliseconds(250)
     static let meterBars = 16
     static let logLimit = 60
 
@@ -39,6 +42,7 @@ public final class VoiceController {
     public private(set) var active = false
     public private(set) var visible = false
     public private(set) var micDenied = false
+    public private(set) var micOpening = false
     public private(set) var holding = false
     public private(set) var target: String?
     public private(set) var levels: [Double] = Array(repeating: 0, count: VoiceController.meterBars)
@@ -75,6 +79,11 @@ public final class VoiceController {
     @ObservationIgnored private var busy = false
     @ObservationIgnored private var heldListening = false
     @ObservationIgnored private var startFailed = false
+    @ObservationIgnored private var ending: Int?
+    @ObservationIgnored private var gotChunk = false
+    @ObservationIgnored private var lastChunk: TimeInterval = 0
+    @ObservationIgnored private var openingWatch: Task<Void, Never>?
+    @ObservationIgnored private var openTarget: String?
     @ObservationIgnored private var heldSpeech: String?
     @ObservationIgnored private let devices: VoiceDevices?
     @ObservationIgnored private var watching = false
@@ -174,7 +183,7 @@ public final class VoiceController {
     }
 
     public var face: VoiceFace {
-        VoiceFace(conversation, hearing: active && !partial.isEmpty, failure: failure)
+        VoiceFace(conversation, hearing: active && !partial.isEmpty, dictating: active && dictating, opening: micOpening, failure: failure)
     }
 
     public var firstRunCard: Bool {
@@ -220,7 +229,7 @@ public final class VoiceController {
     public var status: String {
         switch phase {
         case .loading: "Loading the speech model…"
-        case .listening, nil: "Listening"
+        case .listening, nil: micOpening ? Self.openingMessage : "Listening"
         case .sending: "Sending"
         case .thinking: dictating ? "Cleaning up" : "Thinking"
         case .confirm: "Confirm"
@@ -310,8 +319,10 @@ public final class VoiceController {
         active = true
         let mode = mode ?? (composer == nil ? nil : Dictation.mode)
         self.mode = mode
+        if inConversation { startFailed = false }
         busy = false
         visible = mode != VoiceConversation.mode
+        openTarget = wantedMicrophone()
         let pointer = pointer()
         let generation = generation
         enqueue { await self.start(pointer, mode, generation) }
@@ -325,18 +336,51 @@ public final class VoiceController {
     }
 
     public func finish() {
+        finish(micEnded: false)
+    }
+
+    private func finish(micEnded: Bool) {
         guard active else { return }
-        if inConversation { heldListening = true }
-        active = false
         let generation = generation
+        if inConversation {
+            heldListening = true
+            ending = generation
+        }
+        active = false
         enqueue {
             await self.stopCapture()
-            self.enqueue { await self.end(generation) }
+            self.enqueue {
+                await self.end(generation, micEnded)
+                self.ended(generation)
+            }
+        }
+    }
+
+    private func ended(_ generation: Int) {
+        guard ending == generation else { return }
+        ending = nil
+        if ownsConversation, conversation?.listens == true, !(cancelEcho && playback != nil) { listen() }
+    }
+
+    private func captureEnded(_ end: VoiceCaptureEnd) {
+        guard active else { return }
+        switch end {
+        case .finished:
+            finish()
+        case .lost:
+            if inConversation, !gotChunk { startFailed = true }
+            finish(micEnded: true)
+        case .gone:
+            reportMicrophones()
+            if inConversation { return followMicrophone() }
+            guard !gotChunk, let target = wantedMicrophone(), target != openTarget else { return finish(micEnded: true) }
+            restartCapture()
         }
     }
 
     public func cancel() {
         if inConversation { heldListening = true }
+        ending = nil
         let id = utterance
         let pending = active || !(state?.phase.finished ?? true)
         generation += 1
@@ -419,12 +463,8 @@ public final class VoiceController {
             visible = false
             return
         }
-        source.select(microphone)
-        source.allowEchoCancellation(mode == VoiceConversation.mode && cancelEcho)
         do {
-            try source.start(onChunk: { [weak self] pcm in self?.send(pcm) }, onEnd: { [weak self] in self?.finish() })
-            capturing = true
-            reportDevices()
+            try openSource()
         } catch {
             await fail(error.localizedDescription)
             return
@@ -474,10 +514,12 @@ public final class VoiceController {
         }
     }
 
-    private func end(_ generation: Int) async {
+    private func end(_ generation: Int, _ micEnded: Bool) async {
         accepting = false
         guard generation == self.generation, !failed, let id = utterance else { return }
-        switch await run(CommandInvocation(id: "voice.end", args: .object(["utterance": .string(id)]))) {
+        var args: [String: JSONValue] = ["utterance": .string(id)]
+        if micEnded { args["micEnded"] = .bool(true) }
+        switch await run(CommandInvocation(id: "voice.end", args: .object(args))) {
         case .success:
             await refresh(id)
         case .failure(let error):
@@ -523,6 +565,9 @@ public final class VoiceController {
     private func stopCapture() async {
         guard capturing else { return }
         capturing = false
+        openingWatch?.cancel()
+        openingWatch = nil
+        if micOpening { micOpening = false }
         await source.stop()
         reportDevices()
     }
@@ -548,16 +593,33 @@ public final class VoiceController {
             devices.watchMicrophones { [weak self] in self?.reportMicrophones() }
         }
         let list = devices.microphones()
-        let before = reportedMicrophones
-        guard again || list != before, let value = try? JSONValue.encoding(list) else { return }
+        guard again || list != reportedMicrophones, let value = try? JSONValue.encoding(list) else { return }
         reportedMicrophones = list
         microphonesUnsent = false
         Task {
             if case .failure = await run(CommandInvocation(id: "voice.microphones", args: .object(["devices": value]))) { microphonesUnsent = true }
         }
-        guard before != nil, !microphone.isEmpty else { return }
-        let connected = { (list: [VoiceMicrophone]?) in list?.contains { $0.id == self.microphone } == true }
-        if connected(before) != connected(list), inConversation, active { restartCapture() }
+        followMicrophone()
+    }
+
+    private func wantedMicrophone() -> String? {
+        guard let list = reportedMicrophones ?? devices?.microphones() else { return nil }
+        return list.first { $0.id == microphone }?.id ?? list.first { $0.isDefault }?.id
+    }
+
+    private func followMicrophone() {
+        guard ownsConversation, inConversation || !active else { return }
+        guard let target = wantedMicrophone() else {
+            openTarget = nil
+            return
+        }
+        guard target != openTarget else { return }
+        if active { return restartCapture() }
+        openTarget = target
+        guard startFailed, conversation?.listens == true else { return }
+        startFailed = false
+        heldListening = false
+        listen()
     }
 
     public func toggleConversation(session: String?) async -> String? {
@@ -703,6 +765,10 @@ public final class VoiceController {
         case .waiting, .listening, .asleep:
             heldListening = false
             busy = false
+            if ending != nil {
+                startFailed = false
+                return
+            }
             begin(mode: VoiceConversation.mode)
         default:
             break
@@ -758,8 +824,14 @@ public final class VoiceController {
             reportDevices(again: true)
         }
         if microphoneChanged || next.cancelEcho != cancelEcho {
+            let echoChanged = next.cancelEcho != cancelEcho
             cancelEcho = next.cancelEcho
-            if inConversation, active { restartCapture() } else { reportDevices() }
+            if echoChanged, inConversation, active {
+                restartCapture()
+            } else {
+                if microphoneChanged { followMicrophone() }
+                reportDevices()
+            }
         }
         if let previous, previous.on, next.sent > previous.sent {
             record(.user, next.said ?? phrase)
@@ -815,22 +887,49 @@ public final class VoiceController {
     }
 
     private func listen() {
-        guard !heldListening, !busy, !active, !confirmPending, conversation?.paused != true else { return }
+        guard ending == nil, !heldListening, !busy, !active, !confirmPending, conversation?.paused != true else { return }
         if cancelEcho, playback != nil { stopSpeech() }
         begin(mode: VoiceConversation.mode)
     }
 
+    private func openSource() throws {
+        gotChunk = false
+        source.select(microphone)
+        source.allowEchoCancellation(inConversation && cancelEcho)
+        try source.start(onChunk: { [weak self] pcm in self?.captured(pcm) }, onEnd: { [weak self] end in self?.captureEnded(end) })
+        capturing = true
+        watchOpening()
+        reportDevices()
+    }
+
+    private func captured(_ pcm: Data) {
+        gotChunk = true
+        lastChunk = uptime()
+        if micOpening { micOpening = false }
+        send(pcm)
+    }
+
+    private func watchOpening() {
+        lastChunk = uptime()
+        openingWatch?.cancel()
+        openingWatch = Task { [weak self] in
+            while true {
+                try? await Task.sleep(for: Self.openingCheck)
+                guard !Task.isCancelled, let self else { return }
+                let opening = self.uptime() - self.lastChunk >= Self.openingAfter
+                if opening != self.micOpening { self.micOpening = opening }
+            }
+        }
+    }
+
     private func restartCapture() {
+        openTarget = wantedMicrophone()
         let generation = generation
         enqueue {
             guard generation == self.generation, self.capturing else { return }
             await self.stopCapture()
-            self.source.select(self.microphone)
-            self.source.allowEchoCancellation(self.cancelEcho)
             do {
-                try self.source.start(onChunk: { [weak self] pcm in self?.send(pcm) }, onEnd: { [weak self] in self?.finish() })
-                self.capturing = true
-                self.reportDevices()
+                try self.openSource()
             } catch {
                 await self.fail(error.localizedDescription)
             }

@@ -211,7 +211,7 @@ func routed(t *testing.T, v *voice, h *fakeHost) string {
 	prompts := len(h.calls("agents.prompt"))
 	uid := start(t, v)
 	feed(t, v, uid, minAudioBytes)
-	_, err := v.end(t.Context(), testWorkspace, uid)
+	_, err := v.end(t.Context(), testWorkspace, endArgs{Utterance: uid})
 	require.NoError(t, err)
 	h.clock.fire(sendDelay)
 	testutil.Eventually(t, func() bool { return len(h.calls("agents.prompt")) > prompts }, 5*time.Second)

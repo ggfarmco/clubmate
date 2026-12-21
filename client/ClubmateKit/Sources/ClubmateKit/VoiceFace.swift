@@ -9,14 +9,14 @@ public enum VoiceFace: String, CaseIterable, Sendable {
         case mine, voice, between, closed, broken
     }
 
-    public init(_ conversation: VoiceConversation?, hearing: Bool = false, failure: String? = nil, viewer: VoiceConversation.Owner = .mac) {
+    public init(_ conversation: VoiceConversation?, hearing: Bool = false, dictating: Bool = false, opening: Bool = false, failure: String? = nil, viewer: VoiceConversation.Owner = .mac) {
         guard let conversation, conversation.on else {
             self = .off
             return
         }
         if conversation.owner == .phone, viewer == .mac {
             self = .onPhone
-        } else if !(conversation.error ?? "").isEmpty || !(failure ?? "").isEmpty {
+        } else if !dictating, !(conversation.error ?? "").isEmpty || !(failure ?? "").isEmpty {
             self = .error
         } else if conversation.muted {
             self = .muted
@@ -32,6 +32,7 @@ public enum VoiceFace: String, CaseIterable, Sendable {
             case .listening: self = hearing ? .hearing : (conversation.working ? .working : .listening)
             case .waiting: self = conversation.working ? .working : (hearing ? .hearing : .listening)
             }
+            if opening, self == .listening || self == .hearing { self = .loading }
         }
     }
 

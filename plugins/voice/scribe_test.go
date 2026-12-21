@@ -1,13 +1,16 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -60,6 +63,43 @@ func scribeServer(t *testing.T, serve func(q url.Values, key string, c scribeCon
 	}))
 	t.Cleanup(srv.Close)
 	return "ws" + strings.TrimPrefix(srv.URL, "http")
+}
+
+type strictScribe struct {
+	url     string
+	commits atomic.Int32
+	refused atomic.Int32
+	closed  chan struct{}
+}
+
+func newStrictScribe(t *testing.T) *strictScribe {
+	const serverMinimum = bytesPerSecond * 3 / 10
+	s := &strictScribe{closed: make(chan struct{}, 8)}
+	s.url = scribeServer(t, func(_ url.Values, _ string, c scribeConn) {
+		defer func() { s.closed <- struct{}{} }()
+		uncommitted, part := 0, 0
+		for {
+			m := c.read()
+			if m.Type == "closed" {
+				return
+			}
+			audio, _ := base64.StdEncoding.DecodeString(m.Audio)
+			uncommitted += len(audio)
+			if !m.Commit {
+				continue
+			}
+			s.commits.Add(1)
+			if uncommitted < serverMinimum {
+				s.refused.Add(1)
+				c.send("commit_throttled", "")
+				return
+			}
+			uncommitted = 0
+			part++
+			c.send("committed_transcript", "часть "+strconv.Itoa(part))
+		}
+	})
+	return s
 }
 
 func TestScribeStreamsPartialsAndFinal(t *testing.T) {
@@ -153,14 +193,18 @@ func TestScribeMapsAuthAndQuotaErrors(t *testing.T) {
 		"commit_throttled": "ElevenLabs throttled the commit (too many commits in a short time): bad audio",
 	} {
 		u := scribeServer(t, func(_ url.Values, _ string, c scribeConn) {
+			for !c.read().Commit {
+			}
 			raw, _ := json.Marshal(map[string]string{"message_type": kind, "error": "bad audio"})
 			_ = c.conn.Write(context.Background(), websocket.MessageText, raw)
 			_, _, _ = c.conn.Read(context.Background())
 		})
 		r := newScribeRecognizer(u, "scribe_v2_realtime", "k", nil)
 		require.NoError(t, r.Start("u1", "ru", ""))
+		_, err := r.Feed("u1", []byte{1, 2})
+		require.NoError(t, err)
 
-		_, err := r.Finish(t.Context(), "u1")
+		_, err = r.Finish(t.Context(), "u1")
 
 		require.EqualError(t, err, want, kind)
 	}
@@ -214,7 +258,7 @@ func TestScribeDictationKeepsStreamingPastOneMinute(t *testing.T) {
 	for range (maxAudioBytes + 10*bytesPerSecond) / maxChunkBytes {
 		feed(t, v, uid, maxChunkBytes)
 	}
-	res, err := v.end(t.Context(), testWorkspace, uid)
+	res, err := v.end(t.Context(), testWorkspace, endArgs{Utterance: uid})
 
 	require.NoError(t, err)
 	assert.Equal(t, "часть 1 часть 2 часть 3", res.Heard)
@@ -248,8 +292,67 @@ func TestScribeDropKeepsTheTextOnlyForDictation(t *testing.T) {
 			continue
 		}
 		require.NoError(t, err)
-		end, err := v.end(t.Context(), testWorkspace, res.Utterance)
+		end, err := v.end(t.Context(), testWorkspace, endArgs{Utterance: res.Utterance})
 		require.NoError(t, err)
 		assert.Equal(t, "разреши нет", end.Heard)
+	}
+}
+
+func TestScribeKeepsAShortRestAfterACommit(t *testing.T) {
+	const first, rest = scribeCommitBytes, bytesPerSecond / 5
+	for _, mode := range []string{modeDictation, modeAssistant} {
+		srv := newStrictScribe(t)
+		v, _, _ := newTestVoice(t)
+		v.rec = newScribeRecognizer(srv.url, "scribe_v3_live", "k", nil)
+		res, err := v.start(t.Context(), testWorkspace, startArgs{Pointer: Pointer{Device: "mac"}, Mode: mode})
+		require.NoError(t, err)
+		for range first / scribeChunkBytes {
+			feed(t, v, res.Utterance, scribeChunkBytes)
+		}
+		feed(t, v, res.Utterance, rest)
+
+		end, err := v.end(t.Context(), testWorkspace, endArgs{Utterance: res.Utterance})
+
+		require.NoError(t, err, mode)
+		assert.Equal(t, "часть 1 часть 2", end.Heard, mode)
+		assert.Zero(t, srv.refused.Load(), mode)
+	}
+}
+
+func TestScribeKeepsAShortSegmentOfAVoiceModeTurn(t *testing.T) {
+	srv := newStrictScribe(t)
+	f := newConv(t, nil)
+	f.v.rec = newScribeRecognizer(srv.url, "scribe_v3_live", "k", nil)
+	f.on(t)
+	uid := f.listen(t)
+	f.say(t, uid, turnCommitEvery+turnChunk)
+	f.hush(t, uid, 1)
+	_, err := f.v.audio(testWorkspace, audioArgs{Utterance: uid, PCM: bytes.Repeat([]byte{0x10}, 6*turnFrameBytes)})
+	require.NoError(t, err)
+
+	res, err := f.v.end(t.Context(), testWorkspace, endArgs{Utterance: uid})
+
+	require.NoError(t, err)
+	assert.Equal(t, "часть 1 часть 2 часть 1", res.Heard)
+	assert.Zero(t, srv.refused.Load())
+}
+
+func TestScribeGetsNoCommitForTooLittleAudio(t *testing.T) {
+	for _, n := range []int{0, bytesPerSecond * 26 / 100} {
+		srv := newStrictScribe(t)
+		v, _, _ := newTestVoice(t)
+		v.rec = newScribeRecognizer(srv.url, "scribe_v3_live", "k", nil)
+		uid := start(t, v)
+		feed(t, v, uid, n)
+
+		_, err := v.end(t.Context(), testWorkspace, endArgs{Utterance: uid})
+
+		require.NoError(t, err)
+		st, err := v.state(testWorkspace, uid)
+		require.NoError(t, err)
+		assert.Equal(t, phaseError, st.Phase)
+		assert.Equal(t, msgNothingHeard, st.Error)
+		testutil.Eventually(t, func() bool { return len(srv.closed) == 1 }, 5*time.Second)
+		assert.Zero(t, srv.commits.Load())
 	}
 }

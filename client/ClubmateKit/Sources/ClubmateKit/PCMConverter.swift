@@ -8,12 +8,15 @@ public final class PCMConverter: @unchecked Sendable {
     private let chunk: Int
     private let lock = NSLock()
     private var pending = Data()
-    private var gotAudio = false
+    private var produced = 0
+    private var broken = false
 
-    public var received: Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        return gotAudio
+    public var frames: Int {
+        lock.withLock { produced }
+    }
+
+    public var failed: Bool {
+        lock.withLock { broken }
     }
 
     public init?(from input: AVAudioFormat, chunk: Int) {
@@ -42,8 +45,11 @@ public final class PCMConverter: @unchecked Sendable {
             status.pointee = .haveData
             return buffer
         }
-        guard error == nil, let samples = out.int16ChannelData else { return [] }
-        gotAudio = gotAudio || out.frameLength > 0
+        guard error == nil, let samples = out.int16ChannelData else {
+            broken = true
+            return []
+        }
+        produced += Int(out.frameLength)
         pending.append(Data(bytes: samples[0], count: Int(out.frameLength) * MemoryLayout<Int16>.size))
         var chunks: [Data] = []
         while pending.count >= chunk {

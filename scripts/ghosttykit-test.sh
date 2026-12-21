@@ -38,10 +38,15 @@ build() {
 repo staged
 cp "$TMP/a.tar.gz" "$ASSET"
 build || fail "a matching archive was not staged: $(cat "$TMP/out")"
-[[ "$(cat "$REPO/.ghostty-build-stamp")" == "$REV" ]] || fail "no stamp for $REV"
+[[ "$(cat "$REPO/.ghostty-build-stamp")" == "$REV $SHA" ]] || fail "no stamp for $REV $SHA"
 for f in client/GhosttyKit.xcframework/Info.plist client/Clubmate/Resources/ghostty/themes/Upstream client/Clubmate/Resources/ghostty/themes/Own client/Clubmate/Resources/terminfo/x; do
   [[ -f "$REPO/$f" ]] || fail "$f not staged"
 done
+
+printf '%s\n' "$REV 0000" >"$REPO/.ghostty-build-stamp"
+echo old >"$REPO/client/GhosttyKit.xcframework/Info.plist"
+build || fail "the archive of another sha256 was not staged: $(cat "$TMP/out")"
+[[ "$(cat "$REPO/client/GhosttyKit.xcframework/Info.plist")" == plist ]] || fail "the library of another archive of $REV was kept"
 
 repo changed
 echo more >>"$ASSET"

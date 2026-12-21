@@ -198,7 +198,7 @@ func TestKeySendsAtOnce(t *testing.T) {
 	uid := f.listen(t)
 	f.say(t, uid, time.Second)
 
-	res, err := f.v.end(t.Context(), testWorkspace, uid)
+	res, err := f.v.end(t.Context(), testWorkspace, endArgs{Utterance: uid})
 
 	require.NoError(t, err)
 	assert.Equal(t, "ответь да", res.Heard)

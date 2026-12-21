@@ -114,7 +114,7 @@ func TestScribeUtteranceEndToEndAndANewKeyRestartsIt(t *testing.T) {
 
 	uid := start(t, v)
 	feed(t, v, uid, 6400*4)
-	res, err := v.end(t.Context(), testWorkspace, uid)
+	res, err := v.end(t.Context(), testWorkspace, endArgs{Utterance: uid})
 
 	require.NoError(t, err)
 	assert.Equal(t, "открой worktree", res.Heard)

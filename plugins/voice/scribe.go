@@ -25,6 +25,7 @@ const (
 	maxKeyterms       = 100
 	scribeChunkBytes  = sampleRate
 	scribeCommitBytes = 25 * bytesPerSecond
+	scribeMinCommit   = minAudioBytes
 	scribeMaxAudio    = int(turnCap/time.Second) * bytesPerSecond
 )
 
@@ -140,12 +141,19 @@ func (r *scribeRecognizer) Finish(ctx context.Context, id string) (string, error
 	if err != nil {
 		return s.keep(err)
 	}
-	want := s.sent()
-	if s.unsent() {
-		if err := s.send(nil, true); err != nil {
+	pending, want := s.rest()
+	if pending == 0 && want == 0 {
+		return "", nil
+	}
+	if pending > 0 {
+		var silence []byte
+		if pending < scribeMinCommit {
+			silence = make([]byte, scribeMinCommit-pending)
+		}
+		if err := s.send(silence, true); err != nil {
 			return s.keep(err)
 		}
-		want = max(s.sent(), before+1)
+		want = max(want+1, before+1)
 	}
 	ctx, cancel := context.WithTimeout(ctx, scribeTimeout)
 	defer cancel()
@@ -206,16 +214,10 @@ func (s *scribeStream) due(n int) bool {
 	return true
 }
 
-func (s *scribeStream) unsent() bool {
+func (s *scribeStream) rest() (pending, commits int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.pending > 0 || s.commits == 0
-}
-
-func (s *scribeStream) sent() int {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.commits
+	return s.pending, s.commits
 }
 
 func (s *scribeStream) keep(err error) (string, error) {

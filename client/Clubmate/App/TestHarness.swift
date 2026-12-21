@@ -137,6 +137,11 @@ final class TestHarness {
             TestSurfaces.shared.sessions = request.shown ? request.target.dropFirst(TestSurfaces.target.count).split(separator: ",").map(String.init) : []
             return request.shown
         }
+        if request.target == "crash", TestMode.current {
+            guard request.shown else { return false }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { fatalError("crash requested by ui.present") }
+            return true
+        }
         guard let present = presenters[request.target] else {
             throw TestModeError("unknown target \(request.target); known: \(presenters.keys.sorted().joined(separator: ", "))")
         }

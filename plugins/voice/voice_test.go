@@ -104,7 +104,7 @@ func TestCancelWhileSendingSendsNothing(t *testing.T) {
 	v, h, _ := newTestVoice(t)
 	uid := start(t, v)
 	feed(t, v, uid, minAudioBytes)
-	_, err := v.end(t.Context(), testWorkspace, uid)
+	_, err := v.end(t.Context(), testWorkspace, endArgs{Utterance: uid})
 	require.NoError(t, err)
 
 	require.NoError(t, v.cancel(testWorkspace, uid))
@@ -130,7 +130,8 @@ func TestSeedDictionaryUntilUserSavesOwn(t *testing.T) {
 	v, _, rec := newTestVoice(t)
 	rec.final = "смержи ворк три в мсп"
 	uid := start(t, v)
-	res, err := v.end(t.Context(), testWorkspace, uid)
+	feed(t, v, uid, minAudioBytes)
+	res, err := v.end(t.Context(), testWorkspace, endArgs{Utterance: uid})
 	require.NoError(t, err)
 	assert.Equal(t, "смержи worktree в MCP", res.Heard)
 
@@ -145,7 +146,7 @@ func TestSeedDictionaryUntilUserSavesOwn(t *testing.T) {
 func TestAudioAfterEndFails(t *testing.T) {
 	v, _, rec := newTestVoice(t)
 	uid := start(t, v)
-	_, err := v.end(t.Context(), testWorkspace, uid)
+	_, err := v.end(t.Context(), testWorkspace, endArgs{Utterance: uid})
 	require.NoError(t, err)
 
 	_, err = v.audio(testWorkspace, audioArgs{Utterance: uid, PCM: make([]byte, 320)})
@@ -196,11 +197,10 @@ func TestRecognizerCrashEndsUtterance(t *testing.T) {
 		return err == nil && st.Phase == phaseError && st.Error == msgRecognizerStopped
 	}, 5*time.Second)
 	next := start(t, v)
-	_, err = v.audio(testWorkspace, audioArgs{Utterance: next, PCM: make([]byte, 320)})
+	feed(t, v, next, minAudioBytes)
+	res, err := v.end(t.Context(), testWorkspace, endArgs{Utterance: next})
 	require.NoError(t, err)
-	res, err := v.end(t.Context(), testWorkspace, next)
-	require.NoError(t, err)
-	assert.Equal(t, "fake 320", res.Heard)
+	assert.Equal(t, "fake 16000", res.Heard)
 }
 
 func TestIdleRecognizerUnloadsAndRespawnsOnNextUtterance(t *testing.T) {
@@ -229,10 +229,46 @@ func TestIdleRecognizerUnloadsAndRespawnsOnNextUtterance(t *testing.T) {
 	proc.idle = time.Hour
 	proc.mu.Unlock()
 	next := start(t, v)
-	feed(t, v, next, 320)
-	res, err := v.end(t.Context(), testWorkspace, next)
+	feed(t, v, next, minAudioBytes)
+	res, err := v.end(t.Context(), testWorkspace, endArgs{Utterance: next})
 	require.NoError(t, err)
-	assert.Equal(t, "fake 320", res.Heard)
+	assert.Equal(t, "fake 16000", res.Heard)
+}
+
+func TestAPhraseWithNoWordNamesASilentMicrophone(t *testing.T) {
+	const quiet, loud = silentPeak, silentPeak + 1
+	cases := []struct {
+		name     string
+		bytes    int
+		peak     int
+		open     time.Duration
+		gate     bool
+		micEnded bool
+		want     error
+	}{
+		{name: "capture ended with no audio", micEnded: true, want: errNoSound},
+		{name: "capture ended after a short sound", bytes: minAudioBytes - 2, peak: loud, micEnded: true, want: errNoSound},
+		{name: "digital silence", bytes: minAudioBytes, peak: quiet, want: errNoSound},
+		{name: "digital silence in the voice mode", bytes: minAudioBytes, peak: quiet, gate: true, want: errNoSound},
+		{name: "open a second with no audio", open: noSoundAfter, want: errNoSound},
+		{name: "a short press", open: noSoundAfter - time.Millisecond, want: errNothingHeard},
+		{name: "a short sound", bytes: minAudioBytes - 2, peak: loud, open: noSoundAfter, want: errNothingHeard},
+		{name: "a quiet room", bytes: minAudioBytes, peak: loud, open: time.Minute, want: errNothingHeard},
+		{name: "a phone gate that heard no speech", open: 5 * time.Minute, gate: true, want: errNothingHeard},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			v, _, _ := newTestVoice(t)
+			now := time.Now()
+			v.now = func() time.Time { return now }
+			u := &utterance{audioBytes: tc.bytes, peak: tc.peak, began: now.Add(-tc.open)}
+			if tc.gate {
+				u.gate = &turnGate{}
+			}
+
+			assert.Equal(t, tc.want, v.silenceError(u, tc.micEnded))
+		})
+	}
 }
 
 func newTestVoice(t *testing.T) (*voice, *fakeHost, *fakeRecognizer) {

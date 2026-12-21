@@ -820,6 +820,9 @@ func (v *voice) startConversation(ctx context.Context, workspace string, args st
 			return false
 		}
 		st.Utterance, st.SendAt, st.End, st.AsleepWhy = uid, "", "", ""
+		if st.Error == msgNoSound {
+			st.Error = ""
+		}
 		switch {
 		case st.Phase == convSpeaking && st.Barge, st.Phase == convLoading:
 		case st.Working:

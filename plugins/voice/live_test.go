@@ -27,7 +27,7 @@ func (f *convFixture) works(t *testing.T, turn int, text string) {
 
 func (f *convFixture) finish(t *testing.T, uid string) {
 	t.Helper()
-	_, err := f.v.end(t.Context(), testWorkspace, uid)
+	_, err := f.v.end(t.Context(), testWorkspace, endArgs{Utterance: uid})
 	require.NoError(t, err)
 }
 

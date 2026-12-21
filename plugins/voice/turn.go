@@ -488,7 +488,7 @@ func (v *voice) collect(u *utterance, gen int, segs []*segment) {
 	})
 }
 
-func (v *voice) finishTurn(ctx context.Context, u *utterance) (string, error) {
+func (v *voice) finishTurn(ctx context.Context, u *utterance, micEnded bool) (string, error) {
 	g := u.gate
 	u.feed.Lock()
 	v.mu.Lock()
@@ -521,7 +521,14 @@ func (v *voice) finishTurn(ctx context.Context, u *utterance) (string, error) {
 		return "", err
 	}
 	if strings.IndexFunc(heard, isWordRune) < 0 {
-		v.fail(u, errNothingHeard)
+		err := v.silenceError(u, micEnded)
+		if errors.Is(err, errNoSound) {
+			v.convUpdate(func(st *ConversationState) bool {
+				st.Error = msgNoSound
+				return true
+			})
+		}
+		v.fail(u, err)
 		return heard, nil
 	}
 	v.mu.Lock()

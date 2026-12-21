@@ -44,10 +44,11 @@
         "hidden": true,
         "remote": true,
         "timeout": 60,
-        "description": "Stop listening and return the final text with the user dictionary applied; the assistant then routes it in the background (follow voice.changed and voice.state). A conversation utterance is sent at once (end key), also from the undo window.",
+        "description": "Stop listening and return the final text with the user dictionary applied; the assistant then routes it in the background (follow voice.changed and voice.state). A conversation utterance is sent at once (end key), also from the undo window. With no word, or under 0.5 s of audio, nothing is sent and the utterance ends in error: \"nothing heard\", or \"No sound from the microphone. Check that it works or choose another one.\" when the audio was silent or none came.",
         "args": {
           "properties": {
-            "utterance": {"type": "string", "description": "Utterance id (vu_…)."}
+            "utterance": {"type": "string", "description": "Utterance id (vu_…)."},
+            "micEnded": {"type": "boolean", "description": "The client's capture ended by itself, not by the user."}
           },
           "required": ["utterance"]
         },

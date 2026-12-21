@@ -177,7 +177,7 @@ func TestTurnEndSpeaksThenListensThenPrompts(t *testing.T) {
 
 	uid := f.listen(t)
 	f.say(t, uid, time.Second)
-	_, err := f.v.end(t.Context(), testWorkspace, uid)
+	_, err := f.v.end(t.Context(), testWorkspace, endArgs{Utterance: uid})
 	require.NoError(t, err)
 
 	testutil.Eventually(t, func() bool { return f.phase() == convWaiting }, 5*time.Second)
@@ -192,7 +192,7 @@ func TestReplyToASpokenPhraseIsSpokenInTheAgentsOwnWords(t *testing.T) {
 		sent := len(f.prompts(t))
 		uid := f.listen(t)
 		f.say(t, uid, time.Second)
-		_, err := f.v.end(t.Context(), testWorkspace, uid)
+		_, err := f.v.end(t.Context(), testWorkspace, endArgs{Utterance: uid})
 		require.NoError(t, err)
 		testutil.Eventually(t, func() bool { return len(f.prompts(t)) == sent+1 && f.v.conversation().Working }, 5*time.Second)
 		f.v.onTurn(t.Context(), agentsapi.Turn{Workspace: testWorkspace, Session: turnSessionID, Turn: n, Status: statusDone, Finished: true, Reply: reply})
@@ -388,10 +388,28 @@ func TestPendingPermissionGoesThroughTheAssistant(t *testing.T) {
 	uid := f.listen(t)
 	f.say(t, uid, time.Second)
 
-	_, err := f.v.end(t.Context(), testWorkspace, uid)
+	_, err := f.v.end(t.Context(), testWorkspace, endArgs{Utterance: uid})
 	require.NoError(t, err)
 
 	testutil.Eventually(t, func() bool { return len(f.prompts(t)) == 1 }, 5*time.Second)
 	assert.Equal(t, voiceSession, f.prompts(t)[0].Session)
 	assert.Equal(t, convListening, f.phase())
+}
+
+func TestADeadMicrophoneShowsInTheVoiceModeUntilTheNextStart(t *testing.T) {
+	f := newConv(t, nil)
+	f.on(t)
+	uid := f.listen(t)
+
+	_, err := f.v.command(t.Context(), nil, pluginsdk.CommandRun{ID: "voice.end", WorkspaceID: testWorkspace, Args: raw(t, map[string]any{"utterance": uid, "micEnded": true})})
+
+	require.NoError(t, err)
+	assert.Equal(t, msgNoSound, f.v.conversation().Error)
+	uid = f.listen(t)
+	assert.Empty(t, f.v.conversation().Error)
+
+	require.NoError(t, f.v.cancel(testWorkspace, uid))
+	f.v.convError(uid, errScribeQuota)
+	f.listen(t)
+	assert.Equal(t, errScribeQuota.Error(), f.v.conversation().Error)
 }

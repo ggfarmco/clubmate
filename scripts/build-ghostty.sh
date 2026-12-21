@@ -4,7 +4,7 @@ cd "$(dirname "$0")/.."
 
 GHOSTTY_REPO="https://github.com/ghostty-org/ghostty"
 GHOSTTY_REV="83fb95624b0439ee660c2679b43b38c8b63769cd"
-GHOSTTY_PREBUILT_SHA256="d53a6142c274496c5e2c90a491519322b64c2af99cf0e49196517c9206f7e5f9"
+GHOSTTY_PREBUILT_SHA256="d5ecd9323657e767fdcf7b70944f323ee95522f21f4191dab922356c77e095c0"
 PREBUILT_URL="${GHOSTTYKIT_URL:-https://github.com/ggfarmco/clubmate/releases/download/ghosttykit}"
 ZIG_FORMULA="zig"
 ZIG_VERSION="0.17."
@@ -12,6 +12,7 @@ SRC_DIR="build/ghostty-src"
 XCFRAMEWORK_DIR="client/GhosttyKit.xcframework"
 RESOURCES_DIR="client/Clubmate/Resources"
 STAMP_FILE=".ghostty-build-stamp"
+STAMP="$GHOSTTY_REV $GHOSTTY_PREBUILT_SHA256"
 OWN_THEMES_DIR="client/ghostty-themes"
 
 stage_own_themes() {
@@ -47,7 +48,7 @@ prebuilt() {
   rm -rf "$tmp"
 }
 
-if [[ -z "${GHOSTTYKIT_SOURCE:-}" && -f "$STAMP_FILE" && "$(cat "$STAMP_FILE")" == "$GHOSTTY_REV" && -d "$XCFRAMEWORK_DIR" && -d "$RESOURCES_DIR/ghostty" && -d "$RESOURCES_DIR/terminfo" ]]; then
+if [[ -z "${GHOSTTYKIT_SOURCE:-}" && -f "$STAMP_FILE" && "$(cat "$STAMP_FILE")" == "$STAMP" && -d "$XCFRAMEWORK_DIR" && -d "$RESOURCES_DIR/ghostty" && -d "$RESOURCES_DIR/terminfo" ]]; then
   stage_own_themes
   echo "GhosttyKit $GHOSTTY_REV already built"
   exit 0
@@ -57,7 +58,7 @@ rm -f "$STAMP_FILE"
 
 if [[ -z "${GHOSTTYKIT_SOURCE:-}" ]] && prebuilt; then
   stage_own_themes
-  printf '%s\n' "$GHOSTTY_REV" > "$STAMP_FILE"
+  printf '%s\n' "$STAMP" > "$STAMP_FILE"
   echo "GhosttyKit $GHOSTTY_REV staged from the prebuilt archive"
   exit 0
 fi
@@ -94,7 +95,7 @@ echo "building GhosttyKit.xcframework with zig (a few minutes)..."
     export SSL_CERT_FILE="$CLUBMATE_CA_BUNDLE"
   fi
   "$ZIG" build -Doptimize=ReleaseFast -Demit-xcframework=true \
-    -Dxcframework-target=native -Demit-macos-app=false
+    -Dxcframework-target=native -Demit-macos-app=false -Dsentry=false
 )
 
 echo "staging GhosttyKit.xcframework and resources..."
@@ -105,5 +106,5 @@ cp -R "$SRC_DIR/zig-out/share/ghostty/shell-integration" "$RESOURCES_DIR/ghostty
 cp -R "$SRC_DIR/zig-out/share/ghostty/themes" "$RESOURCES_DIR/ghostty/"
 stage_own_themes
 cp -R "$SRC_DIR/zig-out/share/terminfo" "$RESOURCES_DIR/terminfo"
-printf '%s\n' "$GHOSTTY_REV" > "$STAMP_FILE"
+printf '%s\n' "$STAMP" > "$STAMP_FILE"
 echo "GhosttyKit $GHOSTTY_REV staged"

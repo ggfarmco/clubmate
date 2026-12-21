@@ -186,6 +186,7 @@ private struct VoiceStage: View {
         } else {
             switch face {
             case .off: line("Voice is off", ink: theme.muted)
+            case .loading where voice.micOpening && conversation.phase != .loading: line(VoiceController.openingMessage, ink: theme.muted)
             case .loading:
                 line(conversation.loading == nil ? "Starting the speech models" : "Downloading the voice, once", ink: theme.muted)
                 if let loading = conversation.loading { line(loading.line, ink: theme.text2) }

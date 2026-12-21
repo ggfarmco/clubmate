@@ -46,7 +46,11 @@ enum VoiceRoute {
     static func transport(_ device: AudioObjectID?) -> String {
         var transport: UInt32 = 0
         guard let device, read(device, kAudioDevicePropertyTransportType, kAudioObjectPropertyScopeGlobal, &transport) else { return "none" }
-        return String(decoding: [24, 16, 8, 0].map { UInt8(truncatingIfNeeded: transport >> $0) }, as: UTF8.self)
+        return name(transport: transport)
+    }
+
+    static func name(transport: UInt32) -> String {
+        String(decoding: [24, 16, 8, 0].map { UInt8(truncatingIfNeeded: transport >> $0) }, as: UTF8.self)
     }
 
     static func builtInInput() -> AudioObjectID? {

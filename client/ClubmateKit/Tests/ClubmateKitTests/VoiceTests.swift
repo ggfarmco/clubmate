@@ -430,12 +430,13 @@ final class VoiceTests: XCTestCase {
         let voice = core.controller()
         await voice.loadConversation(connect: true)
         try await waitUntil { core.source.started && voice.active }
+        try await waitUntil { core.calls.contains { $0.id == "voice.microphones" } }
         XCTAssertEqual(core.source.microphone, "usb")
         XCTAssertFalse(core.source.stopped)
 
         core.devices.plug(VoiceMicrophone(id: "usb", name: "USB", headset: false, isDefault: false))
 
-        try await waitUntil { core.source.stopped }
+        try await waitUntil { core.source.starts == 2 }
         let reports = core.calls.filter { $0.id == "voice.microphones" }.map { $0.args["devices"]?.arrayValue?.count }
         XCTAssertEqual(reports, [1, 2])
     }
@@ -684,6 +685,215 @@ final class VoiceTests: XCTestCase {
         try await waitUntil { core.source.started && core.source.stopped && !voice.active }
         XCTAssertNil(voice.failure)
     }
+
+    private static let listening = #"{"workspace":"ws","session":"agt_x","phase":"listening","mic":true,"chime":0,"rev":1}"#
+    private static let mac = VoiceMicrophone(id: "mac", name: "Mac", headset: false, isDefault: true)
+    private static let usb = VoiceMicrophone(id: "usb", name: "USB", headset: false, isDefault: true)
+
+    private func conversing(_ core: FakeVoiceCore) async throws -> VoiceController {
+        core.conversation = Self.listening
+        let voice = core.controller()
+        await voice.loadConversation(connect: true)
+        try await waitUntil { core.source.starts == 1 && voice.state?.phase == .listening }
+        return voice
+    }
+
+    private func settle(_ voice: VoiceController) async throws {
+        await voice.loadConversation()
+        try await Task.sleep(for: .milliseconds(100))
+    }
+
+    func testADeadMicrophoneOpensOnceAndAgainOnlyForAnotherMicrophone() async throws {
+        let core = FakeVoiceCore()
+        let voice = try await conversing(core)
+
+        core.source.end(.lost)
+        try await waitUntil { core.ends == [.bool(true)] }
+        try await settle(voice)
+        XCTAssertEqual(core.source.starts, 1)
+
+        core.devices.set([Self.usb])
+        try await waitUntil { core.source.starts == 2 }
+        core.source.end(.lost)
+        try await waitUntil { core.ends.count == 2 }
+        try await settle(voice)
+        XCTAssertEqual(core.source.starts, 2)
+
+        core.devices.set([])
+        core.devices.set([Self.usb])
+        try await waitUntil { core.source.starts == 3 }
+        try await settle(voice)
+        XCTAssertEqual(core.source.starts, 3)
+    }
+
+    func testAPressAfterADeadMicrophoneMakesTheModeListenAgain() async throws {
+        let core = FakeVoiceCore()
+        let voice = try await conversing(core)
+        core.source.end(.lost)
+        try await waitUntil { core.ends.count == 1 }
+        try await settle(voice)
+
+        voice.press(at: 1)
+        try await waitUntil { core.source.starts == 2 && voice.state?.phase == .listening }
+        core.source.emit(Data(count: 640))
+        try await settle(voice)
+        voice.press(at: 5)
+        try await waitUntil { core.ends.count == 2 }
+        try await settle(voice)
+        try await waitUntil { core.source.starts == 3 }
+    }
+
+    func testANewMicrophoneDoesNotOpenAMutedMode() async throws {
+        let core = FakeVoiceCore()
+        let voice = try await conversing(core)
+        core.source.end(.lost)
+        try await waitUntil { core.ends.count == 1 }
+        core.conversation = #"{"workspace":"ws","session":"agt_x","phase":"listening","mic":false,"muted":true,"chime":0,"rev":2}"#
+        await voice.loadConversation()
+
+        core.devices.set([Self.usb])
+
+        try await settle(voice)
+        XCTAssertEqual(core.source.starts, 1)
+    }
+
+    func testAMicrophoneThatGoesAwayMovesTheModeOnceInBothOrders() async throws {
+        for listFirst in [true, false] {
+            let core = FakeVoiceCore()
+            let voice = try await conversing(core)
+
+            if listFirst {
+                core.devices.set([Self.usb])
+                core.source.end(.gone)
+            } else {
+                core.devices.list = [Self.usb]
+                core.source.end(.gone)
+                core.devices.set([Self.usb])
+            }
+
+            try await waitUntil { core.source.starts == 2 }
+            try await settle(voice)
+            XCTAssertEqual(core.source.starts, 2)
+            XCTAssertTrue(voice.active)
+            XCTAssertEqual(core.ends, [])
+        }
+    }
+
+    func testTheOnlyMicrophoneGoingAwayEndsThePhraseOnceTheLimitPasses() async throws {
+        let core = FakeVoiceCore()
+        let voice = try await conversing(core)
+        core.devices.list = []
+
+        core.source.end(.gone)
+        try await settle(voice)
+        XCTAssertTrue(voice.active)
+        core.source.end(.lost)
+        core.source.end(.lost)
+
+        try await waitUntil { !core.ends.isEmpty }
+        try await settle(voice)
+        XCTAssertEqual(core.ends, [.bool(true)])
+        XCTAssertEqual(core.source.starts, 1)
+    }
+
+    func testACaptureThatDiesBeforeTheStartReplyStillEndsItsUtterance() async throws {
+        let core = FakeVoiceCore()
+        core.holdStart = true
+        core.conversation = #"{"workspace":"ws","session":"agt_x","phase":"waiting","mic":true,"chime":0,"rev":1}"#
+        let voice = core.controller()
+        await voice.loadConversation(connect: true)
+        try await waitUntil { core.calls.contains { $0.id == "voice.start" } }
+
+        core.source.end(.lost)
+        core.conversation = Self.listening
+        await voice.loadConversation()
+        core.releaseStart()
+
+        try await waitUntil { core.source.starts == 2 }
+        XCTAssertEqual(core.ends, [.bool(true)])
+        core.source.end(.lost)
+        try await waitUntil { core.ends.count == 2 }
+        try await settle(voice)
+        XCTAssertEqual(core.source.starts, 2)
+    }
+
+    func testAPhraseThatEndsHoldsTheNextOneUntilItIsSent() async throws {
+        let core = FakeVoiceCore()
+        let voice = try await conversing(core)
+        core.holdEnd = true
+        voice.press(at: 0)
+        try await waitUntil { core.ends.count == 1 }
+
+        voice.press(at: 1)
+        try await settle(voice)
+        XCTAssertEqual(core.source.starts, 1)
+        core.releaseEnd()
+
+        try await waitUntil { core.source.starts == 2 }
+        try await settle(voice)
+        XCTAssertEqual(core.source.starts, 2)
+    }
+
+    func testCancelWhileAPhraseEndsLetsTheNextOneOpen() async throws {
+        let core = FakeVoiceCore()
+        let voice = try await conversing(core)
+        core.holdEnd = true
+        voice.press(at: 0)
+        try await waitUntil { core.ends.count == 1 }
+
+        voice.cancel()
+        voice.press(at: 1)
+        core.releaseEnd()
+
+        try await waitUntil { core.source.starts == 2 }
+        XCTAssertTrue(voice.active)
+    }
+
+    func testDictationMovesToAnotherMicrophoneOnlyBeforeTheFirstSound() async throws {
+        let core = FakeVoiceCore()
+        core.composer = "agt_x/composer"
+        core.conversation = #"{"phase":"off","cancelEcho":true,"chime":0,"rev":1}"#
+        let voice = core.controller()
+        await voice.loadConversation(connect: true)
+        voice.press(at: 0)
+        try await waitUntil { voice.state?.phase == .listening }
+
+        core.devices.list = [Self.usb]
+        core.source.end(.gone)
+        try await waitUntil { core.source.starts == 2 }
+        XCTAssertTrue(voice.active)
+        XCTAssertFalse(core.source.echoAllowed)
+
+        core.source.emit(Data(count: 640))
+        core.devices.list = [Self.mac]
+        core.source.end(.gone)
+        core.source.end(.lost)
+
+        try await waitUntil { !core.ends.isEmpty }
+        XCTAssertEqual(core.ends, [.bool(true)])
+        XCTAssertEqual(core.source.starts, 2)
+    }
+
+    func testOpeningShowsWhileNoSoundComesAndGoesWithTheSound() async throws {
+        let core = FakeVoiceCore()
+        let voice = core.controller()
+        voice.begin()
+        try await waitUntil { voice.state?.phase == .listening }
+        XCTAssertEqual(voice.status, "Listening")
+
+        core.now = 1
+        try await waitUntil { voice.micOpening }
+        XCTAssertEqual(voice.status, VoiceController.openingMessage)
+        core.source.emit(Data(count: 640))
+        XCTAssertFalse(voice.micOpening)
+        core.now = 2
+        try await waitUntil { voice.micOpening }
+
+        voice.finish()
+        try await waitUntil { core.source.stopped }
+        XCTAssertFalse(voice.micOpening)
+        XCTAssertEqual(core.ends, [.null])
+    }
 }
 
 @MainActor
@@ -735,7 +945,11 @@ private final class FakeVoiceDevices: VoiceDevices {
     }
 
     func plug(_ microphone: VoiceMicrophone) {
-        list.append(microphone)
+        set(list + [microphone])
+    }
+
+    func set(_ next: [VoiceMicrophone]) {
+        list = next
         onList?()
     }
 
@@ -759,7 +973,9 @@ private final class FakeVoiceSource: VoiceAudioSource {
     var stopped = false
     var holdPermission = false
     var asked = false
+    var starts = 0
     private var onChunk: (@MainActor (Data) -> Void)?
+    private var onEnd: (@MainActor (VoiceCaptureEnd) -> Void)?
     private var permissionGate: CheckedContinuation<Void, Never>?
 
     var echoAllowed = false
@@ -790,8 +1006,10 @@ private final class FakeVoiceSource: VoiceAudioSource {
         permissionGate = nil
     }
 
-    func start(onChunk: @escaping @MainActor (Data) -> Void, onEnd: @escaping @MainActor () -> Void) throws {
+    func start(onChunk: @escaping @MainActor (Data) -> Void, onEnd: @escaping @MainActor (VoiceCaptureEnd) -> Void) throws {
         started = true
+        starts += 1
+        self.onEnd = onEnd
         echoActive = echoAllowed
         self.onChunk = onChunk
     }
@@ -804,6 +1022,10 @@ private final class FakeVoiceSource: VoiceAudioSource {
 
     func emit(_ pcm: Data) {
         onChunk?(pcm)
+    }
+
+    func end(_ how: VoiceCaptureEnd) {
+        onEnd?(how)
     }
 }
 
@@ -832,6 +1054,11 @@ private final class FakeVoiceCore {
     var states: [String] = [#"{"utterance":"vu_1","phase":"listening","rev":1}"#]
     var failing: Set<String> = []
     var holdStart = false
+    var holdEnd = false
+    private var endGate: CheckedContinuation<Void, Never>?
+    var ends: [JSONValue] {
+        calls.filter { $0.id == "voice.end" }.map { $0.args["micEnded"] ?? .null }
+    }
     var now: TimeInterval = 0
     var composer: String?
     var inserted: [(String, String, Bool)] = []
@@ -865,6 +1092,12 @@ private final class FakeVoiceCore {
         startGate = nil
     }
 
+    func releaseEnd() {
+        holdEnd = false
+        endGate?.resume()
+        endGate = nil
+    }
+
     private func run(_ invocation: CommandInvocation) async -> Result<JSONValue, ClubmateError> {
         calls.append(invocation)
         if failing.contains(invocation.id) { return .failure(.notRunning) }
@@ -880,6 +1113,7 @@ private final class FakeVoiceCore {
         case "voice.audio":
             return .success(.object(["partial": .string("при")]))
         case "voice.end":
+            if holdEnd { await withCheckedContinuation { endGate = $0 } }
             return .success(.object(["heard": .string("привет")]))
         case "voice.state":
             let raw = states.count > 1 ? states.removeFirst() : states[0]

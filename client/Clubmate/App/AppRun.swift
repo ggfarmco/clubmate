@@ -67,6 +67,11 @@ struct AppLogger: Sendable {
         AppRun.log.write(category, message)
     }
 
+    func step(_ message: String) {
+        system.notice("\(message, privacy: .public)")
+        AppRun.log.writeNow(category, message)
+    }
+
     func warning(_ message: String) {
         system.warning("\(message, privacy: .public)")
         AppRun.log.write(category, "warning: \(message)")

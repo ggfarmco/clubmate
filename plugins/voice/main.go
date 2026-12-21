@@ -146,11 +146,11 @@ func (v *voice) command(ctx context.Context, _ *pluginsdk.Host, cmd pluginsdk.Co
 		}
 		return v.audio(cmd.WorkspaceID, args)
 	case "voice.end":
-		var args utteranceArgs
+		var args endArgs
 		if err := decode(cmd.Args, &args); err != nil {
 			return nil, err
 		}
-		return v.end(ctx, cmd.WorkspaceID, args.Utterance)
+		return v.end(ctx, cmd.WorkspaceID, args)
 	case "voice.cancel":
 		var args utteranceArgs
 		if err := decode(cmd.Args, &args); err != nil {

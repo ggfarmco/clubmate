@@ -1,10 +1,9 @@
 import AVFoundation
 import Foundation
-import os
 
 import ClubmateKit
 
-private let captureLog = AppLogger("voice-capture")
+let captureLog = AppLogger("voice-capture")
 
 @MainActor
 final class VoiceEngine {
@@ -17,11 +16,13 @@ final class VoiceEngine {
 final class VoiceCapture: VoiceAudioSource {
     enum Failure: LocalizedError {
         case noInput
+        case unopenable
         case unreadable(String)
 
         var errorDescription: String? {
             switch self {
             case .noInput: "No microphone found"
+            case .unopenable: "The chosen microphone can't be opened"
             case .unreadable(let path): "Can't read \(path)"
             }
         }
@@ -29,7 +30,7 @@ final class VoiceCapture: VoiceAudioSource {
 
     static let chunkBytes = 10_240
     static let chunkInterval = Duration.milliseconds(320)
-    static let deviceRestarts = 3
+    static let silenceLimit = Duration.seconds(10)
     static let silentReopens = 5
 
     private var engine: AVAudioEngine?
@@ -37,7 +38,12 @@ final class VoiceCapture: VoiceAudioSource {
     private var streamer: Task<Void, Never>?
     private var onChunk: (@MainActor (Data) -> Void)?
     private var configChange: NSObjectProtocol?
+    private var session: MicrophoneSession?
+    private var restarts = VoiceRestarts()
+    private var heard = false
+    private var settle: Task<Void, Never>?
     private var watchdog: Task<Void, Never>?
+    private var silence: Task<Void, Never>?
     private var microphone = ""
     private var wantsEcho = false
     private var echoFailed = false
@@ -59,12 +65,14 @@ final class VoiceCapture: VoiceAudioSource {
         ProcessInfo.processInfo.environment["CLUBMATE_VOICE_FILE"].flatMap { $0.isEmpty ? nil : $0 }
     }
 
+    private let failsOnPurpose = TestMode.current && ProcessInfo.processInfo.environment["CLUBMATE_VOICE_FAIL"] == "start"
+
     var permissionPrompts: Bool {
-        file == nil && AVCaptureDevice.authorizationStatus(for: .audio) == .notDetermined
+        file == nil && !failsOnPurpose && AVCaptureDevice.authorizationStatus(for: .audio) == .notDetermined
     }
 
     func permission() async -> Bool {
-        if file != nil { return true }
+        if file != nil || failsOnPurpose { return true }
         switch AVCaptureDevice.authorizationStatus(for: .audio) {
         case .authorized: return true
         case .notDetermined: return await AVCaptureDevice.requestAccess(for: .audio)
@@ -76,7 +84,7 @@ final class VoiceCapture: VoiceAudioSource {
         self.microphone = microphone
     }
 
-    func start(onChunk: @escaping @MainActor (Data) -> Void, onEnd: @escaping @MainActor () -> Void) throws {
+    func start(onChunk: @escaping @MainActor (Data) -> Void, onEnd: @escaping @MainActor (VoiceCaptureEnd) -> Void) throws {
         AppRun.log.voice(true)
         do {
             try begin(onChunk: onChunk, onEnd: onEnd)
@@ -86,7 +94,7 @@ final class VoiceCapture: VoiceAudioSource {
         }
     }
 
-    private func begin(onChunk: @escaping @MainActor (Data) -> Void, onEnd: @escaping @MainActor () -> Void) throws {
+    private func begin(onChunk: @escaping @MainActor (Data) -> Void, onEnd: @escaping @MainActor (VoiceCaptureEnd) -> Void) throws {
         self.onChunk = onChunk
         if let file {
             guard let data = FileManager.default.contents(atPath: file) else { throw Failure.unreadable(file) }
@@ -98,119 +106,97 @@ final class VoiceCapture: VoiceAudioSource {
                     offset = end
                     try? await Task.sleep(for: Self.chunkInterval)
                 }
-                if !Task.isCancelled { onEnd() }
+                if !Task.isCancelled { onEnd(.finished) }
             }
             return
         }
-        if wantsEcho, VoiceRoute.echoCancellable(microphone: microphone), let converter = startEchoCancelled(onChunk, onEnd) {
+        if wantsEcho, !failsOnPurpose, VoiceRoute.echoCancellable(microphone: microphone), let converter = startEchoCancelled(onChunk, onEnd) {
             engine = shared.engine
             self.converter = converter
             return
         }
-        try open(onChunk, onEnd, reopens: Self.silentReopens)
+        let chosen = failsOnPurpose ? nil : AVCaptureDevice(uniqueID: microphone).flatMap { $0.isConnected ? $0 : nil }
+        let device = failsOnPurpose ? nil : chosen ?? AVCaptureDevice.default(for: .audio)
+        if !failsOnPurpose {
+            if chosen == nil, VoiceRoute.input(uid: microphone) != nil { throw Failure.unopenable }
+            guard device != nil else { throw Failure.noInput }
+        }
+        restarts = VoiceRestarts()
+        heard = false
+        open(device, chosen: chosen != nil, why: "open", reopens: Self.silentReopens, onChunk, onEnd)
     }
 
-    private func open(_ onChunk: @escaping @MainActor (Data) -> Void, _ onEnd: @escaping @MainActor () -> Void, reopens: Int) throws {
-        let wanted = VoiceRoute.input(uid: microphone)
-        let standard = VoiceRoute.defaultInput()
-        var picked = wanted == standard && wanted == VoiceRoute.builtInInput() ? nil : wanted
-        var engine = AVAudioEngine()
-        do {
-            converter = try record(engine, from: picked, why: "open", onChunk)
-        } catch {
-            guard picked == nil, let device = wanted ?? standard else { throw error }
-            picked = device
-            engine = AVAudioEngine()
-            converter = try record(engine, from: device, why: "open again", onChunk)
-        }
-        self.engine = engine
-        var restarts = Self.deviceRestarts
-        configChange = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { [weak self, engine] _ in
-            MainActor.assumeIsolated {
-                guard let self, self.engine === engine else { return }
-                let target = wanted == nil ? picked : VoiceRoute.input(uid: self.microphone)
-                let onTarget = target != nil && engine.isRunning && Self.device(of: engine) == target
-                switch VoiceDeviceChange.action(chosen: wanted != nil || picked != nil, connected: target != nil, recording: onTarget, heard: self.converter?.received == true, restarts: restarts) {
-                case .keep: return
-                case .end: return onEnd()
-                case .reopen: restarts -= 1
-                }
-                engine.inputNode.removeTap(onBus: 0)
-                engine.stop()
-                if let rest = self.converter?.flush(), !rest.isEmpty { onChunk(rest) }
-                do {
-                    self.converter = try self.record(engine, from: target, why: "device change", onChunk)
-                } catch {
-                    onEnd()
+    private func open(_ device: AVCaptureDevice?, chosen: Bool, why: String, reopens: Int, _ onChunk: @escaping @MainActor (Data) -> Void, _ onEnd: @escaping @MainActor (VoiceCaptureEnd) -> Void) {
+        let transport = device.map { UInt32(bitPattern: $0.transportType) }
+        captureLog.step("capture \(why): \(chosen ? "chosen" : "system default") microphone, \(transport.map(VoiceRoute.name) ?? "none"); output \(VoiceRoute.transport(VoiceRoute.defaultOutput()))")
+        let session = MicrophoneSession(device: device, chunk: Self.chunkBytes, onChunk: onChunk) { [weak self] session, _ in
+            guard let self, self.session === session else { return }
+            settle?.cancel()
+            settle = Task { [weak self] in
+                try? await Task.sleep(for: VoiceRestarts.settle)
+                guard !Task.isCancelled, let self, self.session === session else { return }
+                heard = heard || session.lastAudio != nil
+                switch restarts.next(chosen: chosen, connected: session.connected, heard: heard) {
+                case .gone: onEnd(.gone)
+                case .lost: onEnd(.lost)
+                case .reopen: await reopen(session, device, chosen: chosen, why: "restart", reopens: reopens, onChunk, onEnd)
                 }
             }
         }
-        guard let limit = VoiceSilentStart.limit(sinceEcho: VoiceEngine.echoStopped.map { .now - $0 }, builtIn: (picked ?? standard) == VoiceRoute.builtInInput()) else { return }
+        self.session = session
+        silence?.cancel()
+        silence = Task { [weak self] in
+            while true {
+                let limit = (session.lastAudio ?? session.opened) + Self.silenceLimit
+                if limit <= .now { break }
+                try? await Task.sleep(until: limit, clock: .suspending)
+                guard !Task.isCancelled else { return }
+            }
+            guard let self, self.session === session else { return }
+            captureLog.error("capture: no sound for \(Self.silenceLimit)")
+            onEnd(.lost)
+        }
+        session.start()
+        watchdog?.cancel()
+        watchdog = nil
+        guard let limit = VoiceSilentStart.limit(sinceEcho: VoiceEngine.echoStopped.map { .now - $0 }, builtIn: transport == kAudioDeviceTransportTypeBuiltIn) else { return }
         watchdog = Task { [weak self] in
             try? await Task.sleep(for: limit)
-            guard !Task.isCancelled, let self, self.engine === engine, self.converter?.received != true else { return }
-            guard reopens > 0 else { return onEnd() }
-            if let configChange = self.configChange { NotificationCenter.default.removeObserver(configChange) }
-            self.configChange = nil
-            engine.inputNode.removeTap(onBus: 0)
-            engine.stop()
-            do {
-                try self.open(onChunk, onEnd, reopens: reopens - 1)
-            } catch {
-                onEnd()
-            }
+            guard !Task.isCancelled, let self, self.session === session, session.lastAudio == nil else { return }
+            guard reopens > 0 else { return onEnd(.lost) }
+            await reopen(session, device, chosen: chosen, why: "open again", reopens: reopens - 1, onChunk, onEnd)
         }
     }
 
-    private static func device(of engine: AVAudioEngine) -> AudioObjectID? {
-        guard let unit = engine.inputNode.audioUnit else { return nil }
-        var device = AudioObjectID(kAudioObjectUnknown)
-        var size = UInt32(MemoryLayout<AudioObjectID>.size)
-        return AudioUnitGetProperty(unit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0, &device, &size) == noErr ? device : nil
+    private func reopen(_ old: MicrophoneSession, _ device: AVCaptureDevice?, chosen: Bool, why: String, reopens: Int, _ onChunk: @escaping @MainActor (Data) -> Void, _ onEnd: @escaping @MainActor (VoiceCaptureEnd) -> Void) async {
+        await old.stop()
+        guard !Task.isCancelled, session === old else { return }
+        open(device, chosen: chosen, why: why, reopens: reopens, onChunk, onEnd)
     }
 
-    private func record(_ engine: AVAudioEngine, from device: AudioObjectID?, why: String, _ onChunk: @escaping @MainActor (Data) -> Void) throws -> PCMConverter {
-        let input = engine.inputNode
-        if var device, device != Self.device(of: engine), let unit = input.audioUnit {
-            let status = AudioUnitSetProperty(unit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0, &device, UInt32(MemoryLayout<AudioObjectID>.size))
-            guard status == noErr else {
-                captureLog.error("capture \(why): the chosen microphone was refused, status \(status)")
-                throw Failure.noInput
-            }
-        }
-        captureLog.notice("capture \(why): \(device == nil ? "system default" : "chosen") microphone, \(VoiceRoute.transport(device ?? VoiceRoute.defaultInput())); output \(VoiceRoute.transport(VoiceRoute.defaultOutput()))")
-        let format = input.outputFormat(forBus: 0)
-        guard format.sampleRate > 0, format.channelCount > 0, let converter = PCMConverter(from: format, chunk: Self.chunkBytes) else { throw Failure.noInput }
-        input.installTap(onBus: 0, bufferSize: 4096, format: format, block: Self.tap(converter, onChunk))
-        engine.prepare()
-        do {
-            try engine.start()
-        } catch {
-            input.removeTap(onBus: 0)
-            throw error
-        }
-        return converter
-    }
-
-    private func startEchoCancelled(_ onChunk: @escaping @MainActor (Data) -> Void, _ onEnd: @escaping @MainActor () -> Void) -> PCMConverter? {
+    private func startEchoCancelled(_ onChunk: @escaping @MainActor (Data) -> Void, _ onEnd: @escaping @MainActor (VoiceCaptureEnd) -> Void) -> PCMConverter? {
         let engine = shared.engine
         let input = engine.inputNode
         do {
+            captureLog.step("echo: turn voice processing on; output \(VoiceRoute.transport(VoiceRoute.defaultOutput()))")
             try input.setVoiceProcessingEnabled(true)
             input.voiceProcessingOtherAudioDuckingConfiguration = AVAudioVoiceProcessingOtherAudioDuckingConfiguration(enableAdvancedDucking: false, duckingLevel: .min)
             let format = input.outputFormat(forBus: 0)
             guard format.sampleRate > 0, format.channelCount > 0, let converter = PCMConverter(from: format, chunk: Self.chunkBytes) else { throw Failure.noInput }
+            captureLog.step("echo: install the tap, \(Int(format.sampleRate)) Hz, \(format.channelCount) channels")
             input.installTap(onBus: 0, bufferSize: 4096, format: format, block: Self.tap(converter, onChunk))
             _ = engine.mainMixerNode
+            captureLog.step("echo: start the engine")
             engine.prepare()
             try engine.start()
             shared.echoCancelled = true
             echoFailed = false
             configChange = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { _ in
-                MainActor.assumeIsolated { onEnd() }
+                MainActor.assumeIsolated { onEnd(.finished) }
             }
             return converter
         } catch {
+            captureLog.step("echo: failed, \((error as NSError).domain) \((error as NSError).code); undo")
             input.removeTap(onBus: 0)
             engine.stop()
             try? input.setVoiceProcessingEnabled(false)
@@ -223,16 +209,23 @@ final class VoiceCapture: VoiceAudioSource {
 
     func stop() async {
         AppRun.log.voice(false)
-        streamer?.cancel()
+        for task in [streamer, settle, watchdog, silence] { task?.cancel() }
         streamer = nil
-        watchdog?.cancel()
+        settle = nil
         watchdog = nil
+        silence = nil
         if let configChange { NotificationCenter.default.removeObserver(configChange) }
         configChange = nil
+        if let session {
+            self.session = nil
+            await session.stop()
+            return
+        }
         guard let engine else {
             onChunk = nil
             return
         }
+        captureLog.step("echo: remove the tap and stop the engine")
         engine.inputNode.removeTap(onBus: 0)
         engine.stop()
         if shared.echoCancelled {
