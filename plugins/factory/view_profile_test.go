@@ -7,6 +7,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 )
 
@@ -62,22 +63,27 @@ func TestRetroNotesShowNewWithUndoAndTheirTranscript(t *testing.T) {
 	e.show(id)
 
 	tree, _ := e.ui.tree(viewSlot(id))
-	byText := map[string]sdui.Item{}
-	for _, it := range listItems(t, tree, id+"/notes") {
-		byText[it.Label] = it
+	page := treeJSON(t, tree)
+	assert.Contains(t, page, "from the retro on #1")
+	assert.Contains(t, page, "U undo the new note")
+	items := listItems(t, tree, id+"/notes")
+	require.Len(t, items, 1)
+	assert.Equal(t, "ask before deleting", items[0].Label)
+	noteID := map[string]string{}
+	for _, n := range e.memory(dev.ID) {
+		noteID[n.Text] = n.ID
 	}
-	linter := byText["run the linter first"]
-	assert.Equal(t, "new", linter.Detail)
-	assert.Contains(t, linter.Caption, "retro #1")
-	assert.Empty(t, byText["ask before deleting"].Detail)
+	press := func(suffix, action, text string) {
+		t.Helper()
+		_, err := e.a.uiEvent(t.Context(), nil, pluginsdk.UIEvent{WorkspaceID: testWS, Slot: viewSlot(id), NodeID: nodeByID(t, tree, id+suffix+noteID[text]).ID, Action: action})
+		require.NoError(t, err)
+	}
 
-	_, err = e.event(id, actionNoteTranscript, linter.ID)
-	require.NoError(t, err)
+	press(transcriptSuffix, actionNoteTranscript, "run the linter first")
 	assert.Equal(t, []string{run}, e.fx.Opens)
 
-	_, err = e.event(id, actionNoteUndo, map[string]string{"cursor": linter.ID})
-	require.NoError(t, err)
-	_, err = e.event(id, actionNoteAccept, byText["keep commits small"].ID)
+	press(keepSuffix, actionNoteAccept, "keep commits small")
+	_, err = e.event(id, actionKey, "u")
 	require.NoError(t, err)
 	var texts []string
 	for _, n := range e.memory(dev.ID) {
@@ -128,4 +134,10 @@ func TestAgentWriteFallbacksAreCheckedAndUserOnlyOnALiveBoard(t *testing.T) {
 	require.NoError(t, set(asUser, "question="))
 	got, _ = e.a.store.agent(testWS, dev.ID)
 	assert.Empty(t, got.Fallbacks)
+}
+
+func TestInstructionsMarkToolsAndMentionsAndKeepTheLines(t *testing.T) {
+	got := prose("Read factory_card first.\nAsk @Архитектор, not `factory_verdict @x` or docs/a_b.md")
+
+	assert.Equal(t, "Read `factory_card` first.\nAsk **@Архитектор**, not `factory_verdict @x` or docs/a_b.md", got)
 }

@@ -6,6 +6,19 @@ public enum SDUITruncate: String, Sendable {
     case head
 }
 
+public struct SDUIItemCell: Sendable, Equatable {
+    public let text: String
+    public let detail: String?
+    public let tone: String?
+
+    init?(_ value: JSONValue) {
+        guard let fields = value.objectValue, let text = fields["text"]?.stringValue else { return nil }
+        self.text = text
+        detail = fields["detail"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }
+        tone = fields["tone"]?.stringValue
+    }
+}
+
 public struct SDUIItem: Sendable, Equatable, Identifiable {
     public let id: String
     public let label: String
@@ -26,10 +39,12 @@ public struct SDUIItem: Sendable, Equatable, Identifiable {
     public let lead: String?
     public let excerpt: String?
     public let strong: Bool
+    public let cells: [SDUIItemCell]
+    public let under: Bool
 
     public static let separator = " · "
 
-    public var isEvent: Bool { lead != nil || excerpt != nil || strong }
+    public var isEvent: Bool { lead != nil || excerpt != nil || strong || under }
 
     public init?(_ value: JSONValue) {
         guard let fields = value.objectValue, let id = fields["id"]?.stringValue, let label = fields["label"]?.stringValue else { return nil }
@@ -38,6 +53,8 @@ public struct SDUIItem: Sendable, Equatable, Identifiable {
         lead = fields["lead"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }
         excerpt = fields["excerpt"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }
         strong = fields["strong"]?.boolValue ?? false
+        cells = fields["cells"]?.arrayValue?.compactMap(SDUIItemCell.init) ?? []
+        under = fields["under"]?.boolValue ?? false
         detail = Self.detail(fields["detail"]?.stringValue, after: lead)
         icon = fields["icon"]?.stringValue
         badge = fields["badge"]?.stringValue
@@ -1146,8 +1163,12 @@ extension SDUINode {
         identifiedChildren.first { $0.node.type == "textField" }
     }
 
+    public var headerTabs: SDUIChild? {
+        identifiedChildren.first { $0.node.type == "tabs" }
+    }
+
     public var headerButtons: [SDUIChild] {
-        identifiedChildren.filter { $0.node.type != "textField" && $0.node.type != "guide.strip" && $0.id != headerStop?.id && $0.node.bool("pill") != true && $0.node.bool("corner") != true }
+        identifiedChildren.filter { !["textField", "guide.strip", "tabs"].contains($0.node.type) && $0.id != headerStop?.id && $0.node.bool("pill") != true && $0.node.bool("corner") != true }
     }
 
     public var headerCorner: SDUIChild? {

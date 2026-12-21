@@ -32,9 +32,8 @@ const (
 	entryKey    = "/entry"
 	foldedLines = 4
 
-	threadLabelChars = 140
-
 	threadTailLines = 10
+	buttonGap       = 8
 )
 
 const (
@@ -63,7 +62,22 @@ func (a *app) gateHints(b Board, s Step) string {
 }
 
 func (a *app) gateLine(ws, ref string) string {
-	b, s, _, _, ok := a.gateOf(ws, ref)
+	id := kindGate + ":" + ref
+	b, s, _, picked, ok := a.gateOf(ws, ref)
+	_, q := pageQuery(ref)
+	want := cmp.Or(q.Get("card"), a.shownCard(ws, id))
+	switch {
+	case picked.ID == "":
+		return "Esc back"
+	case want != "" && want != picked.ID:
+		return "↩ open a card of the queue · Esc back"
+	}
+	switch a.form(ws, id).Kind {
+	case formAsk:
+		return "⌘↩ revise · ⌥↩ ask in the thread · Esc cancel"
+	case formBack:
+		return "⌘↩ send back · Esc cancel"
+	}
 	if !ok || len(backSteps(b, s.ID)) > 0 {
 		return gateKeyLine
 	}
@@ -117,78 +131,113 @@ func (a *app) shownCard(ws, page string) string {
 	return a.ui.pages(ws).shown[page]
 }
 
-func (a *app) gateView(ctx context.Context, ws, ref string) sdui.Node {
+func (a *app) gateSentence(ws string, b Board, s Step) string {
+	g := s.Gate
+	who := a.deciderName(ws, b, s)
+	line := who + " decides"
+	if who == "you" {
+		line = "You decide"
+	}
+	if len(g.When) > 0 {
+		line += " on " + strings.Join(g.When, " or ") + " changes"
+	}
+	line += "."
+	if g.Fallback != nil {
+		line += fmt.Sprintf(" If you are away or silent %d min, %s decides.", int(g.Fallback.After.Minutes()), a.whoName(ws, g.Fallback.To))
+	}
+	if g.Final {
+		line += " This is the final gate."
+	}
+	return line
+}
+
+func (a *app) gateView(ctx context.Context, ws, ref string, mac bool) sdui.Node {
 	b, s, cards, picked, ok := a.gateOf(ws, ref)
 	if !ok {
 		return sdui.Empty(textGone)
 	}
 	id := kindGate + ":" + ref
-	header := sdui.Header(roleTitle(b, s)+" gate", sdui.HeaderProps{Icon: "checkmark.seal", Meta: b.Title})
-	decision := []sdui.Node{sdui.MutedText(a.ruleLine(ws, b, s))}
+	meta := b.Title
+	if len(cards) > 0 {
+		meta += fmt.Sprintf(" · %d wait", len(cards))
+	}
+	header := sdui.WithInline(sdui.Header(roleTitle(b, s)+" gate", sdui.HeaderProps{Meta: meta, Large: true}))
+	rule := sdui.VStack(sdui.WithInset(sdui.VStack(sdui.Text(a.gateSentence(ws, b, s))), sdui.InsetPage), sdui.Divider())
 	_, q := pageQuery(ref)
+	var decision []sdui.Node
 	leftCard := ""
 	if want := cmp.Or(q.Get("card"), a.shownCard(ws, id)); want != "" && want != picked.ID {
 		leftCard = want
 		a.noteShown(ws, id, want)
 		decision = append(decision, a.leftNode(ws, id, b, want))
 	}
+	page := func(nodes ...sdui.Node) sdui.Node {
+		return pageKeys(id, gateKeys, a.gateHints(b, s), sdui.VStack(append([]sdui.Node{header, rule}, nodes...)...))
+	}
 	if len(cards) == 0 {
-		decision = append(decision, sdui.Empty("No card waits at this gate"))
-		return pageKeys(id, gateKeys, a.gateHints(b, s), sdui.VStack(header, sdui.VStack(decision...)))
+		return page(sdui.VStack(append(decision, sdui.Empty("No card waits at this gate"))...))
 	}
 	selected := gatePage(b.ID, s.ID, picked.ID)
-	left := sdui.Node{}
+	var actions []sdui.Node
 	if leftCard != "" {
 		selected = ""
-		left = sdui.VStack(sdui.Scroll(sdui.VStack(decision...)), sdui.MutedText("Open a card from the queue to decide it."))
+		decision = append(decision, sdui.MutedText("Open a card from the queue to decide it."))
 	} else {
 		a.noteShown(ws, id, picked.ID)
-		content, actions := a.gatePicked(ctx, ws, id, b, s, picked)
-		left = sdui.VStack(sdui.Scroll(sdui.VStack(append(decision, content...)...)), actions)
+		content, bar := a.gatePicked(ctx, ws, id, b, s, picked)
+		decision, actions = append(decision, content...), []sdui.Node{bar}
 	}
-	queue := sdui.VStack(sdui.MutedText("Next at this gate"), a.gateQueue(ws, id, b, s, cards, selected))
-	return pageKeys(id, gateKeys, a.gateHints(b, s), sdui.VStack(header, sdui.Split("horizontal", left, queue)))
+	body := sdui.WithInset(sdui.WithGap(sdui.VStack(decision...), sectionGap), sdui.InsetPage)
+	queue := sdui.WithInset(section(sdui.StrongText(fmt.Sprintf("%d at this gate", len(cards))), sdui.MutedText("oldest first"), a.gateQueue(ws, id, b, s, cards, selected)), sdui.InsetPage)
+	if !mac {
+		return page(append([]sdui.Node{sdui.Scroll(sdui.VStack(body, queue))}, actions...)...)
+	}
+	left := sdui.VStack(append([]sdui.Node{sdui.Scroll(body)}, actions...)...)
+	return page(sdui.WithAside(sdui.Split("horizontal", left, sdui.Scroll(queue))))
 }
 
 func (a *app) gateQueue(ws, id string, b Board, s Step, cards []Card, selected string) sdui.Node {
 	rows := make([]sdui.Item, 0, len(cards))
 	for _, c := range cards {
 		target := gatePage(b.ID, s.ID, c.ID)
-		rows = append(rows, sdui.Item{ID: target, Label: cardTitle(c), Caption: a.fallbackWords(ws, c, false), Icon: "rectangle.portrait", Activity: pageActivity(target)})
+		rows = append(rows, sdui.Item{ID: target, Label: cardTitle(c), Caption: a.fallbackWords(ws, c, false), Icon: "checkmark.shield", Tone: "warning", Activity: pageActivity(target)})
 	}
-	return sdui.WithPickLocal(sdui.WithAction(sdui.List(id+"/cards", rows, selected), actionOpen))
+	return sdui.WithPickLocal(sdui.WithAction(sdui.List(id+"/cards", rows, selected), actionOpen)).WithMarked(selected)
 }
 
 func (a *app) gatePicked(ctx context.Context, ws, id string, b Board, s Step, picked Card) ([]sdui.Node, sdui.Node) {
-	body := []sdui.Node{sdui.StrongText(cardTitle(picked)), sdui.MutedText(a.fallbackWords(ws, picked, true))}
+	head := []sdui.Node{
+		sdui.WithLines(sdui.TitleText(cardTitle(picked)), 3),
+		sdui.HStack(sdui.Badge(a.fallbackWords(ws, picked, true), "warning"), sdui.MutedText("since "+a.needSince(ws, picked).In(time.Local).Format(clockLayout))),
+	}
 	if line := a.substituteLine(ws, picked); line != "" {
-		body = append(body, sdui.MutedText(line))
+		head = append(head, sdui.MutedText(line))
 	}
 	if picked.Text != "" {
-		body = append(body, foldedText(picked))
+		head = append(head, foldedText(picked))
 	}
-	body = append(body, a.summaryNodes(ws, b, picked, s.ID)...)
-	body = append(body, property("Diff", a.diffLine(ctx, picked.ID)), a.threadTail(ws, id, b, picked))
-	primary := sdui.HStack(
+	summary := a.summaryNodes(ws, b, picked, s.ID)
+	summary = append(summary, sdui.MutedText("Diff · "+a.diffLine(ctx, picked.ID)))
+	body := []sdui.Node{section(head...), sdui.Card("", "", summary...), a.threadTail(ws, id, b, picked)}
+	primary := sdui.WithGap(sdui.HStack(
 		sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/approve", "Approve #"+strconv.Itoa(picked.Number), "checkmark"), actionApprove), sdui.VariantPrimary),
-		sdui.WithAction(sdui.Button(id+"/askOpen", "Ask or revise…", "questionmark.bubble"), actionAskOpen),
-	)
+		sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/askOpen", "Ask or revise…", ""), actionAskOpen), sdui.VariantSecondary),
+	), buttonGap)
 	var more []sdui.Node
 	if len(backSteps(b, s.ID)) > 0 {
-		more = append(more, sdui.WithAction(sdui.Button(id+"/backOpen", "Send back to…", "arrow.uturn.backward"), actionBackOpen))
+		more = append(more, sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/backOpen", "Send back to…", ""), actionBackOpen), sdui.VariantSecondary))
 	}
 	if a.hasWorktree(picked.ID) {
 		more = append(more, sdui.WithAction(sdui.Button(id+"/review", "Open review", "doc.text.magnifyingglass"), actionReview))
 	}
 	row := primary
 	if len(more) > 0 {
-		row = sdui.WithTwoRows(sdui.HStack(primary, sdui.HStack(more...)))
+		row = sdui.WithTwoRows(sdui.WithGap(sdui.HStack(primary, sdui.WithGap(sdui.HStack(more...), buttonGap)), buttonGap))
 	}
-	pinned := []sdui.Node{row}
 	if f := a.form(ws, id); f.Kind != "" {
-		pinned = append([]sdui.Node{sdui.FitScroll(a.gateForm(id, b, s, f))}, pinned...)
+		return body, sdui.VStack(sdui.Divider(), sdui.FitScroll(a.gateForm(id, b, s, f)))
 	}
-	return body, sdui.VStack(pinned...)
+	return body, sdui.VStack(sdui.Divider(), sdui.WithInset(sdui.VStack(row), sdui.InsetPage))
 }
 
 func foldedText(c Card) sdui.Node {
@@ -200,10 +249,11 @@ func (a *app) summaryNodes(ws string, b Board, c Card, step string) []sdui.Node 
 	if !ok {
 		return nil
 	}
-	title := "Summary"
+	title := "Step summary"
 	if s, found := stepOf(b, note.From); found && note.From != "" {
 		title += " · " + roleTitle(b, s)
 	}
+	title += " · the same text the decider reads"
 	return []sdui.Node{sdui.MutedText(title), sdui.Markdown(note.Text)}
 }
 
@@ -254,38 +304,38 @@ func (a *app) stepSummary(ws string, c Card, step string) (stepNote, bool) {
 
 func (a *app) diffLine(ctx context.Context, card string) string {
 	d, err := a.exec.Diff(ctx, card)
-	if err != nil {
-		return "diff not read yet"
+	switch {
+	case err != nil && !a.hasWorktree(card):
+		return "no branch yet"
+	case err != nil:
+		return "not read yet"
 	}
-	return fmt.Sprintf("%d files · +%d −%d", d.Files, d.Added, d.Removed)
+	return fmt.Sprintf("%s · +%d −%d", countNoun(d.Files, "file"), d.Added, d.Removed)
 }
 
 func (a *app) threadTail(ws, id string, b Board, c Card) sdui.Node {
 	entries := a.tl.list(ws, c.ID, 0, threadTailLines)
 	if len(entries) == 0 {
-		return sdui.MutedText("Nothing in the thread yet")
+		return section(sdui.StrongText("Thread"), sdui.MutedText("Nothing in the thread yet"))
 	}
 	opened := a.form(ws, id+entryKey).Step
 	items := make([]sdui.Item, 0, len(entries))
-	var whole sdui.Node
+	day := ""
 	for _, e := range entries {
-		item := sdui.Item{ID: e.ID, Label: clip(strings.Join(strings.Fields(a.entryText(ws, b, e)), " "), threadLabelChars), Detail: e.At.In(time.Local).Format(entryLayout), Icon: entryIcon(e)}
-		if e.Kind == entryRetro && e.Run != "" {
-			item.Caption = "transcript"
+		if s := a.daySection(e); s.Label != day {
+			day = s.Label
+			items = append(items, s)
 		}
-		if e.Kind != entryPost && !(e.Kind == entryRetro && e.Run != "") {
-			item.Disabled = true
+		row := a.eventRow(ws, b, e)
+		switch {
+		case e.Kind == entryPost && e.ID == opened:
+			row = wholePost(row, e.Text)
+		case e.Kind != entryPost && (e.Kind != entryRetro || e.Run == ""):
+			row.Disabled = true
 		}
-		if e.ID == opened && e.Kind == entryPost {
-			whole = sdui.VStack(sdui.MutedText(a.whoName(ws, e.By)), sdui.Markdown(e.Text))
-		}
-		items = append(items, item)
+		items = append(items, row)
 	}
-	list := sdui.WithAction(sdui.List(id+"/thread", items, ""), actionEntry)
-	if whole.Type == "" {
-		return sdui.VStack(sdui.MutedText("Thread"), list)
-	}
-	return sdui.VStack(sdui.MutedText("Thread"), list, whole)
+	return section(sdui.StrongText("Thread"), sdui.WithAction(sdui.List(id+"/thread", items, ""), actionEntry))
 }
 
 func (a *app) gateForm(id string, b Board, s Step, f pageForm) sdui.Node {

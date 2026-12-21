@@ -10,12 +10,13 @@ struct TabsNodeView: View {
 
     @State private var selected = ""
     @Environment(\.sduiDispatch) private var dispatch
+    @Environment(\.sduiGutter) private var gutter
     @Environment(\.theme) private var theme
 
     var body: some View {
         let items = node.items()
         Group {
-            if items.count > Self.wrapCount {
+            if items.count > Self.wrapCount, !segmented {
                 FlowLayout(spacing: theme.spacing.s) { chipButtons(items, compact: false) }
             } else {
                 ViewThatFits(in: .horizontal) {
@@ -34,7 +35,7 @@ struct TabsNodeView: View {
             }
         }
         .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
-        .padding(.vertical, theme.spacing.s)
+        .padding(.vertical, gutter ? theme.spacing.s : 0)
         .onChange(of: node, initial: true) { _, value in
             selected = value.string("selected") ?? ""
         }
@@ -249,7 +250,7 @@ struct ListNodeView: View {
                         SectionRow(item: item, first: index == 0)
                             .id(item.id)
                     } else {
-                        listRow(item, leadWidth: leadWidth)
+                        listRow(item, leadWidth: leadWidth, ruled: index > 0 && !drawn[index - 1].section)
                     }
                 }
             })
@@ -304,7 +305,7 @@ struct ListNodeView: View {
         popover.footer = rows.first { $0.id == cursor }?.footer
     }
 
-    private func listRow(_ item: SDUIItem, leadWidth: CGFloat?) -> some View {
+    private func listRow(_ item: SDUIItem, leadWidth: CGFloat?, ruled: Bool) -> some View {
         let current: Bool = picking ? item.id == cursor : item.id == selected || item.id == marked
         let outlined = starting && focused && item.id == cursor
         let cap: String? = picking && focused && item.id == cursor && !item.disabled ? "↩" : nil
@@ -314,7 +315,9 @@ struct ListNodeView: View {
             select(item.id)
         }
         return Group {
-            if item.isEvent {
+            if !item.cells.isEmpty {
+                CellsRow(item: item, ruled: ruled, selected: current, active: focused, cursor: outlined, keyCap: cap != nil, action: press)
+            } else if item.isEvent {
                 EventRow(item: item, leadWidth: leadWidth, selected: current, active: focused, cursor: outlined, keyCap: cap != nil, action: press)
             } else {
                 ItemRow(item: item, selected: current, active: focused, cursor: outlined, faint: item.faint, tone: item.tone, keyCap: cap, badgeTone: item.tone, action: press) {
@@ -416,7 +419,44 @@ private struct SectionRow: View {
 
     @Environment(\.theme) private var theme
 
-    var body: some View {
+    @ViewBuilder var body: some View {
+        if !item.cells.isEmpty {
+            CellColumns {
+                ForEach(Array(([item.label] + item.cells.map(\.text)).enumerated()), id: \.offset) { _, text in
+                    Text(text).lineLimit(1)
+                }
+            }
+            .font(theme.uiSmall)
+            .foregroundStyle(theme.muted)
+            .padding(.horizontal, theme.gutter)
+            .padding(.vertical, theme.spacing.m)
+            .overlay(alignment: .bottom) { theme.border.frame(height: 1).padding(.horizontal, theme.gutter) }
+            .accessibilityAddTraits(.isHeader)
+        } else if item.strong {
+            HStack(alignment: .firstTextBaseline, spacing: theme.spacing.m) {
+                Text(item.label)
+                    .font(theme.strong)
+                    .foregroundStyle(theme.foreground)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let detail = item.detail {
+                    Text(detail)
+                        .font(theme.uiSmall)
+                        .foregroundStyle(theme.muted)
+                        .lineLimit(1)
+                        .layoutPriority(1)
+                }
+            }
+            .padding(.horizontal, theme.gutter)
+            .padding(.top, first ? 0 : theme.spacing.xl)
+            .padding(.bottom, theme.spacing.s)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityAddTraits(.isHeader)
+        } else {
+            label
+        }
+    }
+
+    private var label: some View {
         HStack(spacing: theme.spacing.m) {
             Text(item.label)
                 .lineLimit(1)

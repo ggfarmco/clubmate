@@ -280,7 +280,7 @@ func TestFallbackModelMissingRunsTheDefaultAndSaysSo(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "Fable not available · Opus decided", e.a.substituteLine(testWS, e.cardNow(c.ID)))
 	entries := e.a.tl.list(testWS, c.ID, 0, 20)
-	assert.Contains(t, e.a.entryText(testWS, e.a.testBoard(t), entries[len(entries)-2]), "Fable not available · Opus decided")
+	assert.Equal(t, "Fable not available · Opus decided", e.a.eventRow(testWS, e.a.testBoard(t), entries[len(entries)-2]).Label)
 }
 
 func TestSubstituteThatGaveNoVerdictIsNotNamedOnTheUsersGate(t *testing.T) {

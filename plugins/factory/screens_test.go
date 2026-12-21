@@ -274,7 +274,7 @@ func TestFactoryShortcutsAreDeclared(t *testing.T) {
 func TestPagesPassTheCatalog(t *testing.T) {
 	e := newScreenEnv(t)
 	for _, page := range e.allPages() {
-		assert.NoError(t, internalsdui.Validate(page))
+		assert.NoError(t, internalsdui.Validate(page.ForSlot()))
 		assert.Empty(t, findNodes(page, func(n sdui.Node) bool { return n.Type == "sheet" }))
 	}
 	_, err := internalsdui.CompileScreen(sdui.Screen{Tree: e.a.homeTree(testWS)}, nil, nil)
@@ -343,7 +343,7 @@ func TestRenderCallsNoExecutor(t *testing.T) {
 	trees = append(trees, treeJSON(t, a.homeTree(testWS)))
 
 	assert.Empty(t, rec.calls)
-	assert.Contains(t, trees[3], "diff not read yet")
+	assert.Contains(t, trees[3], "Diff · no branch yet")
 	assert.True(t, strings.Contains(trees[0], "#1"))
 }
 
@@ -370,8 +370,8 @@ func TestOnlyTheMacShowsAKeyLineAndTheBoardListsEveryKey(t *testing.T) {
 	e.show(ids...)
 	keyLines := func(n sdui.Node) []sdui.Node {
 		return findNodes(n, func(n sdui.Node) bool {
-			text, _ := n.Props["text"].(string)
-			return n.Type == "text" && strings.HasSuffix(text, "⌘/ all keys")
+			text, _ := n.Props["keys"].(string)
+			return n.Type == "header" && strings.HasSuffix(text, "⌘/ all keys")
 		})
 	}
 

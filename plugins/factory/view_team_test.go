@@ -2,9 +2,12 @@ package main
 
 import (
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"clubmate/pkg/sdui"
 )
 
 func TestTeamRowsNameTheRoleTheAgentAndTheGates(t *testing.T) {
@@ -23,8 +26,8 @@ func TestTeamRowsNameTheRoleTheAgentAndTheGates(t *testing.T) {
 	assert.Equal(t, "Dev · agent · Claude", details["Developer"])
 	assert.Equal(t, "Codex QA · agent · Codex", details["QA"])
 	assert.Equal(t, "empty · fill it", details["Analyst"])
-	assert.Equal(t, "you", details["Requester gate"])
-	assert.Contains(t, details["Architect gate"], "you · if you are away or silent 60 min")
+	assert.Equal(t, "you decide · no fallback · final", details["Requester gate"])
+	assert.Equal(t, "you decide · if you are away or silent 60 min → Fable (model)", details["Architect gate"])
 }
 
 func TestTeamFillsAnEmptyRole(t *testing.T) {
@@ -36,7 +39,7 @@ func TestTeamFillsAnEmptyRole(t *testing.T) {
 	_, err := e.event(id, actionTeamRow, fillPrefix+"analyst")
 	require.NoError(t, err)
 	tree, _ := e.ui.tree(viewSlot(id))
-	assert.Contains(t, treeJSON(t, tree), "Fill Analyst with…")
+	assert.Contains(t, treeJSON(t, tree), "Fill Analyst")
 	_, err = e.event(id, actionFill, map[string]string{id + "/form/filler": string(userLocal)})
 	require.NoError(t, err)
 
@@ -104,4 +107,28 @@ func TestFillListsTheRolesAgentsFirstAndModelsByShortName(t *testing.T) {
 	}
 	require.GreaterOrEqual(t, len(labels), 3)
 	assert.Equal(t, []string{"You", "Ana · agent", "Dev · agent · Developer"}, labels[:3])
+}
+
+func TestTeamShowsTheBlockedCardsOfARole(t *testing.T) {
+	e := newScreenEnv(t)
+	b := e.board()
+	c := e.card(b, "merge", "Ship it", time.Now())
+	e.card(b, "merge", "Next", time.Now())
+	_, err := e.a.store.mutateCard(t.Context(), testWS, c.ID, func(c *Card) error { c.State = stateBlocked; return nil })
+	require.NoError(t, err)
+	id := kindTeam + ":" + b.ID
+
+	for _, r := range listItems(t, e.a.pageTree(t.Context(), testWS, id), id+"/roles") {
+		if r.ID == fillPrefix+"requester" {
+			assert.Equal(t, sdui.ItemCell{Text: "1 blocked", Detail: "#1 at Merge · 1 queued", Tone: "danger"}, r.Cells[1])
+			return
+		}
+	}
+	t.Fatal("no Requester row")
+}
+
+func TestFillFormNamesAModelByItsLabel(t *testing.T) {
+	e := newScreenEnv(t)
+	labels := e.a.fillerOptions(testWS, Role{ID: "qa", Title: "QA", Filler: "model:claude/opus"})
+	assert.Equal(t, "Opus (model) · not on this Mac now", labels[len(labels)-1].Label)
 }

@@ -40,6 +40,7 @@ const (
 	maxStripRuns   = 200
 
 	maxRouteSteps = 64
+	maxItemCells  = 4
 
 	maxBoardColumns = 16
 	maxBoardCards   = 100
@@ -81,7 +82,7 @@ var (
 	diffSigns         = []string{"-", "+", ""}
 	alignments        = []string{"leading", "center", "trailing"}
 	variants          = []string{"primary", "secondary", "ghost", "danger"}
-	insets            = []string{"bar", "foot"}
+	insets            = []string{"bar", "foot", "page"}
 	clientActions     = []string{"hideChat", "hideSplit", "pairDevice"}
 	buttonOpens       = []string{"session"}
 	menuClientActions = []string{"switchBranch", "newWorktree", "addFolder", "quitNvim"}
@@ -99,7 +100,8 @@ var (
 		"id": uniqueItemID, "label": isString, "detail": isString, "icon": isString, "badge": isString, "menu": listOf(menuEntryCheck),
 		"truncate": oneOf(truncates), "tone": oneOf(badgeTones), "shortcut": shortcutCheck, "caption": isString, "section": isBool,
 		"disabled": isBool, "faint": isBool, "footer": isString, "activity": isString, "dot": oneOf(badgeTones),
-		"lead": isString, "excerpt": isString, "strong": isBool,
+		"lead": isString, "excerpt": isString, "strong": isBool, "under": isBool,
+		"cells": maxLen(maxItemCells, listOf(objectCheck([]string{"text"}, map[string]propCheck{"text": isString, "detail": isString, "tone": oneOf(badgeTones)}))),
 	}
 	itemRequired = []string{"id", "label"}
 
@@ -215,7 +217,7 @@ var (
 
 	catalog = completeCatalog(map[string]spec{
 		"stack":   {required: []string{"direction"}, props: map[string]propCheck{"direction": oneOf(directions), "align": oneOf(alignments), "gap": nonNegative, "inset": oneOf(insets), "notes": isBool, "twoRows": isBool, "footer": isString}, children: anyChildren},
-		"split":   {required: []string{"direction"}, props: map[string]propCheck{"direction": oneOf(directions)}, children: childRule{min: 2, max: 4}},
+		"split":   {required: []string{"direction"}, props: map[string]propCheck{"direction": oneOf(directions), "aside": isBool}, children: childRule{min: 2, max: 4}},
 		"scroll":  {props: map[string]propCheck{"fit": isBool}, children: childRule{min: 1, max: 1}},
 		"spacer":  {children: noChildren},
 		"divider": {children: noChildren},
@@ -258,7 +260,7 @@ var (
 		"text":     {required: []string{"text"}, props: map[string]propCheck{"text": isString, "style": oneOf(textStyles), "lines": textLines, "tone": oneOf(badgeTones), "short": isString, "truncate": oneOf(truncates), "timer": timerCheck}, children: noChildren},
 		"badge":    {required: []string{"text"}, props: map[string]propCheck{"text": isString, "tone": oneOf(badgeTones), "outline": isBool}, children: noChildren},
 		"icon":     {required: []string{"name"}, props: map[string]propCheck{"name": isString, "tone": oneOf(badgeTones)}, children: noChildren},
-		"markdown": {required: []string{"text"}, props: map[string]propCheck{"text": isString}, children: noChildren},
+		"markdown": {required: []string{"text"}, props: map[string]propCheck{"text": isString, "lines": textLines}, children: noChildren},
 		"document": {
 			required:    []string{"html"},
 			props:       map[string]propCheck{"html": isString, "path": isString, "rev": countNumber, "size": oneOf(documentSizes), "anchor": isString, "anchorRev": countNumber, "kind": oneOf(documentKinds), "ask": isString, "action": actionCheck},
@@ -315,9 +317,9 @@ var (
 				}),
 				"context": objectCheck([]string{"fill"}, map[string]propCheck{"fill": countNumber, "tone": oneOf(badgeTones)}),
 				"back":    objectCheck([]string{"id", "label", "action"}, map[string]propCheck{"id": nonEmptyString, "label": nonEmptyString, "action": actionCheck}),
-				"large":   isBool,
+				"large":   isBool, "keys": isString, "keysShort": isString,
 			},
-			children: childRule{min: 0, max: 9, only: []string{"button", "textField", "guide.strip"}, once: []string{"textField", "guide.strip"}},
+			children: childRule{min: 0, max: 9, only: []string{"button", "textField", "guide.strip", "tabs"}, once: []string{"textField", "guide.strip", "tabs"}},
 		},
 		"empty": {
 			required: []string{"text"},
@@ -1043,6 +1045,9 @@ func itemCheck(c *validator, v any) error {
 	}
 	if excerpt != "" && caption == "" {
 		return errors.New("excerpt without caption, which a store phone reads; make the rows with sdui.List")
+	}
+	if cells, _ := obj["cells"].([]any); len(cells) > 0 && detail == "" && obj["section"] != true {
+		return errors.New("cells without detail, which a store phone reads; make the rows with sdui.List")
 	}
 	return nil
 }

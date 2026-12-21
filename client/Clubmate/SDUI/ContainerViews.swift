@@ -36,6 +36,10 @@ struct StackNodeView: View {
         return first
     }
 
+    static func buttons(_ node: SDUINode) -> Bool {
+        node.type == "button" || node.type == "stack" && !node.children.isEmpty && node.children.allSatisfy(buttons)
+    }
+
     static func filled(_ child: SDUINode) -> Bool {
         switch child.type {
         case "button": ["primary", "secondary", "danger"].contains(child.string("variant") ?? "")
@@ -61,6 +65,11 @@ struct StackNodeView: View {
     private var content: some View {
         switch node.string("inset") {
         case "bar": bar
+        case "page":
+            stack
+                .environment(\.sduiPage, true)
+                .padding(.vertical, theme.spacing.xl)
+                .frame(maxWidth: .infinity, alignment: .leading)
         case "foot":
             stack
                 .environment(\.sduiGutter, false)
@@ -132,7 +141,7 @@ struct StackNodeView: View {
                 ForEach(node.identifiedChildren) { child in
                     SDUINodeView(node: child.node)
                         .equatable()
-                        .padding(.horizontal, gutter && insetButtons && node.string("inset") == nil && Self.filled(child.node) ? theme.gutter : 0)
+                        .padding(.horizontal, gutter && insetButtons && [nil, "page"].contains(node.string("inset")) && Self.filled(child.node) ? theme.gutter : 0)
                         .layoutPriority(child.node.bool("dock") == true ? 1 : 0)
                 }
             }
@@ -149,12 +158,12 @@ struct StackNodeView: View {
                     .fixedSize()
                 SDUINodeView(node: second).equatable()
             }
-            VStack(alignment: .leading, spacing: theme.spacing.xs) {
+            VStack(alignment: .leading, spacing: Self.buttons(second) ? theme.spacing.m : theme.spacing.xs) {
                 SDUINodeView(node: first).equatable()
                     .lineLimit(1)
                     .truncationMode(.tail)
                 SDUINodeView(node: second).equatable()
-                    .padding(.leading, theme.indent)
+                    .padding(.leading, Self.buttons(second) ? 0 : theme.indent)
             }
         }
     }
@@ -183,8 +192,24 @@ private struct VerticalRule: View {
 struct SplitNodeView: View {
     let node: SDUINode
 
+    @Environment(\.theme) private var theme
+
     var body: some View {
-        if node.string("direction") == "vertical" {
+        if node.bool("aside") == true, node.string("direction") != "vertical" {
+            GeometryReader { geo in
+                let width = min(max(geo.size.width * 0.27, theme.uiSize * 18), theme.uiSize * 30)
+                let children = node.identifiedChildren
+                HStack(spacing: 0) {
+                    ForEach(Array(children.enumerated()), id: \.element.id) { index, child in
+                        if index > 0 { theme.border.frame(width: 1) }
+                        SDUINodeView(node: child.node)
+                            .equatable()
+                            .frame(maxWidth: index == children.count - 1 ? width : .infinity, maxHeight: .infinity, alignment: .topLeading)
+                            .clipped()
+                    }
+                }
+            }
+        } else if node.string("direction") == "vertical" {
             VSplitView { panes }
         } else {
             HSplitView { panes }

@@ -51,6 +51,7 @@ func (a *app) homeTree(ws string) sdui.Node {
 	}
 	items = append(items, sdui.Item{ID: newBoardPage, Label: "New board… (talk it through)", Icon: "plus.bubble", Activity: pageActivity(newBoardPage)})
 	list := sdui.WithPickLocal(sdui.List("pages", items, "").WithFilter("Filter cards", 0))
+	list = list.WithMarked(a.sidebarMark(ws))
 	list.On = map[string]sdui.Action{sdui.OnSelect: sdui.Push(routePage, map[string]any{pageParam: sdui.X("item.id")}, nil)}
 	return list
 }
@@ -109,7 +110,7 @@ func needsTone(n int) string {
 
 func (a *app) needsView(ws string, mac bool) sdui.Node {
 	needs := a.needList(ws)
-	header := sdui.Header("Needs you · all boards", sdui.HeaderProps{Icon: "tray", Meta: countText(len(needs))})
+	header := sdui.Header("Needs you · all boards", sdui.HeaderProps{Icon: "tray", Meta: countText(len(needs)), Large: true})
 	var body sdui.Node
 	if len(needs) == 0 {
 		body = sdui.Empty("Nothing waits for you")
@@ -155,10 +156,10 @@ func (a *app) boardView(ws, ref string) sdui.Node {
 	}
 	cards := a.store.cards(ws, b.ID)
 	id := boardPage(b.ID)
-	header := sdui.Header(b.Title, sdui.HeaderProps{Icon: "square.grid.3x2", Meta: a.boardMeta(ws, b, cards)})
+	header := boardHeader(b, a.boardMeta(ws, b, cards))
 	toggle := sdui.WithAction(sdui.Toggle(id+"/automation", b.Automation.On), actionAutomation)
 	row := sdui.HStack(sdui.Text("Accepts cards from automation"), sdui.MutedText(a.automationLimit(ws, b)), sdui.Spacer(), toggle)
-	return pageKeys(id, boardKeys, boardKeyHints, sdui.VStack(header, boardViews(b, id), row, a.boardNode(ws, b, cards)))
+	return pageKeys(id, boardKeys, boardKeyHints, sdui.VStack(header, boardViews(b, id), sdui.WithInset(sdui.VStack(row), sdui.InsetPage), a.boardNode(ws, b, cards)))
 }
 
 func (a *app) boardMeta(ws string, b Board, cards []Card) string {

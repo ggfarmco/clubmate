@@ -22,6 +22,15 @@ final class EventRowDecodeTests: XCTestCase {
         XCTAssertEqual(rows.map(\.isEvent), [true, true, false])
     }
 
+    func testARowKeepsItsColumns() throws {
+        let rows = try list("team").newest.items()
+
+        XCTAssertEqual(rows.map { $0.cells.map(\.text) }, [["Filled by", "Now"], ["Dev-1", "2 blocked"], []])
+        XCTAssertEqual(rows[1].cells.last?.detail, "#7, #6 at Merge")
+        XCTAssertEqual(rows[1].cells.last?.tone, "danger")
+        XCTAssertEqual(rows.map(\.under), [false, false, true])
+    }
+
     func testTheRouteReplacesItsOlderList() throws {
         let route = try list("route").newest
 

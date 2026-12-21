@@ -9,6 +9,8 @@ struct CardNodeView: View {
     @Environment(\.sheetInset) private var sheetInset
     @Environment(\.inTranscript) private var inTranscript
     @Environment(\.formHeader) private var header
+    @Environment(\.sduiPage) private var page
+    @Environment(\.sduiGutter) private var gutter
 
     var body: some View {
         if node.bool("rows") == true {
@@ -52,6 +54,7 @@ struct CardNodeView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .environment(\.formHeader, nil)
+            .environment(\.sduiGutter, gutter && !page)
             if let header {
                 FormHeaderActionView(header: header)
             }
@@ -61,7 +64,7 @@ struct CardNodeView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: theme.radius.l).fill(tone.map(theme.toneBg) ?? theme.surface2))
         .overlay(RoundedRectangle(cornerRadius: theme.radius.l).stroke(tone.map(theme.toneBorder) ?? theme.border, lineWidth: 1))
-        .padding(.horizontal, sheetInset ? theme.gutter : theme.gutter * 2)
+        .padding(.horizontal, sheetInset || page ? theme.gutter : theme.gutter * 2)
     }
 }
 

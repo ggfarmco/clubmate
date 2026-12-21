@@ -489,6 +489,8 @@
         "field",
         "icon",
         "inline",
+        "keys",
+        "keysShort",
         "large",
         "meta",
         "segments",
@@ -508,11 +510,13 @@
         "only": [
           "button",
           "textField",
-          "guide.strip"
+          "guide.strip",
+          "tabs"
         ],
         "once": [
           "textField",
-          "guide.strip"
+          "guide.strip",
+          "tabs"
         ]
       },
       "bind": {
@@ -626,6 +630,7 @@
     "markdown": {
       "version": 1,
       "props": [
+        "lines",
         "text"
       ],
       "required": [
@@ -1043,6 +1048,7 @@
     "split": {
       "version": 1,
       "props": [
+        "aside",
         "direction"
       ],
       "required": [

@@ -222,7 +222,7 @@ func TestIdeaGoesToMainThroughTheBoard(t *testing.T) {
 	assert.Equal(t, card, morning.Landed[0].Card)
 
 	f.waitPage("card:"+card, "↺ 1 of 3")
-	f.waitPage("journal:"+b.ID, "↺ sent it back to Developer")
+	f.waitPage("journal:"+b.ID, "sent it back")
 }
 
 func newFlow(t *testing.T) *flow {

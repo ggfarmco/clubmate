@@ -104,17 +104,17 @@
       },
       {
         "keys": "u",
-        "action": "Undo the new retro note under the cursor",
+        "action": "Undo the first new retro note",
         "when": "a profile page has the keys"
       },
       {
         "keys": "f",
-        "action": "Show only the moves in the timeline, or all of it again",
-        "when": "a card page has the keys"
+        "action": "Show only the moves in the timeline, or all of it again; on the Journal, show or hide the posts",
+        "when": "a card page or the Journal has the keys"
       },
       {
         "keys": "t",
-        "action": "Write to the card's thread; on How this board works, run a trial card",
+        "action": "Write to the card's thread; on How this board works, check the change",
         "when": "a card page or a How this board works page has the keys"
       },
       {

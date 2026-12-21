@@ -108,6 +108,50 @@
           }
         }
       }
+    },
+    {
+      "type": "list",
+      "id": "team",
+      "props": {
+        "items": [
+          {
+            "id": "columns",
+            "label": "Role",
+            "section": true,
+            "cells": [
+              {
+                "text": "Filled by"
+              },
+              {
+                "text": "Now"
+              }
+            ]
+          },
+          {
+            "id": "dev",
+            "label": "Developer",
+            "detail": "Dev-1 · agent · Claude Opus",
+            "caption": "2 blocked · #7, #6 at Merge",
+            "cells": [
+              {
+                "text": "Dev-1",
+                "detail": "agent · Claude Opus"
+              },
+              {
+                "text": "2 blocked",
+                "detail": "#7, #6 at Merge",
+                "tone": "danger"
+              }
+            ]
+          },
+          {
+            "id": "gate",
+            "label": "Developer gate",
+            "detail": "you decide",
+            "under": true
+          }
+        ]
+      }
     }
   ]
 }

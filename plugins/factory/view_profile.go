@@ -30,12 +30,21 @@ const (
 	formNote = "note"
 
 	noteLayout = "Jan 2"
+
+	keepSuffix        = "/keep/"
+	undoSuffix        = "/undo/"
+	transcriptSuffix  = "/transcript/"
+	instructionsLines = 12
+	noneYet           = "none yet"
 )
 
-const profileKeyLine = "E edit · N add a note · R run a retro · Esc back to the team"
+const (
+	profileKeyLine = "E edit · N add a note · R run a retro · Esc back"
+	undoKeyLine    = "E edit · U undo the new note · N add a note · R run a retro · Esc back"
+)
 
 var (
-	profileKeys = []string{"e", "n", "r", "esc", "cmd+[", "cmd+n"}
+	profileKeys = []string{"e", "n", "r", "u", "esc", "cmd+[", "cmd+n"}
 
 	errNoTranscript = errors.New("this note has no transcript")
 )
@@ -51,21 +60,74 @@ func (a *app) runtimeNote(ws, runtime string) string {
 	return ""
 }
 
-func (a *app) profileView(ws, id, ref string) sdui.Node {
+func (a *app) profileLine(ws, ref string) string {
 	base, _ := pageQuery(ref)
+	if ag, ok := a.store.agent(ws, base); ok {
+		if notes, _ := a.profileNotes(ag); slices.ContainsFunc(notes, freshNote) {
+			return undoKeyLine
+		}
+	}
+	return profileKeyLine
+}
+
+func (a *app) profileView(ws, id, ref string, mac bool) sdui.Node {
+	base, q := pageQuery(ref)
 	ag, ok := a.store.agent(ws, base)
 	if !ok {
 		return sdui.Empty(textGone)
 	}
+	cards := a.cardsOf(ws, ag)
 	edit := sdui.WithAction(sdui.Button(id+"/edit", "Edit", "pencil"), actionEditOpen)
 	note := sdui.WithAction(sdui.Button(id+"/note", "Add a note", "plus"), actionNoteOpen)
-	header := sdui.Header(ag.Name, sdui.HeaderProps{Icon: "person.crop.circle", Meta: "agent · " + runtimeModel(ag)}, edit, note)
-	body := []sdui.Node{header}
-	if f := a.form(ws, id); f.Kind != "" {
-		body = append(body, a.profileForm(ws, id, ag, f))
+	retro := sdui.WithAction(sdui.Button(id+"/retro", "Run a retro", "arrow.triangle.2.circlepath"), actionRetro)
+	meta := []string{cmp.Or(strings.Join(ag.Roles, ", "), "no role")}
+	if b, ok := a.store.board(ws, q.Get("board")); ok && slices.ContainsFunc(b.Roles, func(r Role) bool { return fills(ag, b, r) }) {
+		meta = append(meta, b.Title)
+	} else if boards := a.boardsOf(ws, ag); len(boards) > 0 {
+		meta = append(meta, strings.Join(boards, ", "))
 	}
-	body = append(body, a.profileFacts(ws, ag), a.nowNode(ws, id, ag), a.memoryNode(ws, id, ag), a.knowledgeNode(id, ag))
-	return pageKeys(id, profileKeys, profileKeyLine, sdui.VStack(sdui.Scroll(sdui.VStack(body...))))
+	meta = append(meta, "agent", fmt.Sprintf("%d / %s", len(cards), countNoun(max(1, ag.CardsAtOnce), "card")))
+	header := sdui.WithInline(sdui.Header(ag.Name, sdui.HeaderProps{Icon: "person.crop.circle", Meta: strings.Join(meta, keySeparator), Badges: []sdui.HeaderBadge{agentState(cards)}, Large: true}, edit, note, retro))
+
+	var left []sdui.Node
+	if f := a.form(ws, id); f.Kind != "" {
+		left = append(left, a.profileForm(ws, id, ag, f))
+	}
+	left = append(left, instructionsNode(ag), a.nowNode(ws, id, cards), a.memoryNode(ws, id, ag), a.knowledgeNode(id, ag))
+	main := sdui.WithInset(sdui.WithGap(sdui.VStack(left...), sectionGap), sdui.InsetPage)
+	facts := sdui.WithInset(a.profileFacts(ws, ag), sdui.InsetPage)
+	if !mac {
+		return pageKeys(id, profileKeys, a.profileLine(ws, ref), sdui.VStack(header, sdui.Scroll(sdui.VStack(main, facts))))
+	}
+	return pageKeys(id, profileKeys, a.profileLine(ws, ref), sdui.VStack(header, sdui.WithAside(sdui.Split("horizontal", sdui.Scroll(main), sdui.Scroll(facts)))))
+}
+
+func (a *app) cardsOf(ws string, ag Agent) []Card {
+	who := Address(addrAgent + ":" + ag.ID)
+	var out []Card
+	for _, c := range a.store.cards(ws, "") {
+		if cl, ok := a.store.claim(ws, c.ID); ok && cl.Agent == who {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+func agentState(cards []Card) sdui.HeaderBadge {
+	if slices.ContainsFunc(cards, func(c Card) bool { return needsYou(c.State) }) {
+		return sdui.HeaderBadge{Text: "Needs you", Tone: "warning"}
+	}
+	if slices.ContainsFunc(cards, func(c Card) bool { return c.State == stateWorking }) {
+		return sdui.HeaderBadge{Text: "Working", Tone: "success"}
+	}
+	return sdui.HeaderBadge{Text: "Idle"}
+}
+
+func instructionsNode(ag Agent) sdui.Node {
+	if ag.Instructions == "" {
+		return section(sdui.StrongText("Instructions"), sdui.MutedText(noneYet))
+	}
+	return section(sdui.StrongText("Instructions"), sdui.WithLines(sdui.Markdown(prose(ag.Instructions)), instructionsLines))
 }
 
 func (a *app) boardsOf(ws string, ag Agent) []string {
@@ -79,80 +141,70 @@ func (a *app) boardsOf(ws string, ag Agent) []string {
 }
 
 func (a *app) profileFacts(ws string, ag Agent) sdui.Node {
-	runtime := titleCase(cmp.Or(ag.Runtime, defaultRuntime))
-	if why := a.runtimeNote(ws, ag.Runtime); why != "" {
-		runtime += " · " + why
-	}
-	model := cmp.Or(ag.Model, "default")
-	if ag.Model == "" {
+	runtime := cmp.Or(ag.Runtime, defaultRuntime)
+	model := modelLabel(ag.Model)
+	if model == "" {
+		model = "default"
 		for _, r := range a.cachedRuntimes(ws) {
-			if r.Name == ag.Runtime && r.Default != "" {
-				model = "default (" + r.Default + ")"
+			if r.Name == runtime && r.Default != "" {
+				model = "default (" + modelLabel(r.Default) + ")"
 			}
 		}
+	}
+	runs := titleCase(runtime) + keySeparator + model
+	if why := a.runtimeNote(ws, ag.Runtime); why != "" {
+		runs += keySeparator + why
 	}
 	takes := "every step of its roles"
 	if len(ag.Steps) > 0 {
 		takes = strings.Join(ag.Steps, ", ")
 	}
-	takes += " · " + countNoun(ag.CardsAtOnce, "card") + " at once"
-	role := strings.Join(ag.Roles, ", ")
+	role := cmp.Or(strings.Join(ag.Roles, ", "), noneYet)
 	if boards := a.boardsOf(ws, ag); len(boards) > 0 {
-		role += " · on " + strings.Join(boards, " and ")
+		role += keySeparator + "on " + strings.Join(boards, " and ")
 	}
-	rows := []sdui.Node{
-		property("Role", role),
-		property("Runtime", runtime),
-		property("Model", model),
-		property("Effort", cmp.Or(ag.Effort, "default")),
-		property("Takes", takes),
-		property("Its fallbacks", a.fallbackText(ws, ag)),
-		sdui.MutedText("Instructions"),
-	}
-	if ag.Instructions == "" {
-		rows = append(rows, sdui.Text("none"))
-	} else {
-		rows = append(rows, sdui.Markdown(ag.Instructions))
-	}
-	return sdui.VStack(rows...)
+	return sdui.WithGap(sdui.VStack(
+		section(sdui.StrongText("Configuration"), fact("Runs on", runs), fact("Effort", cmp.Or(ag.Effort, "default"))),
+		section(sdui.StrongText("Assignment"), fact("Role", role), fact("Takes", takes), fact("At once", "up to "+countNoun(max(1, ag.CardsAtOnce), "card")), fact("Its fallbacks", a.fallbackText(ws, ag))),
+	), sectionGap)
 }
 
-func (a *app) nowNode(ws, id string, ag Agent) sdui.Node {
-	who := Address(addrAgent + ":" + ag.ID)
+func fact(label, value string) sdui.Node {
+	return sdui.WithGap(sdui.VStack(sdui.MutedText(label), sdui.Text(value)), 2)
+}
+
+func (a *app) nowNode(ws, id string, cards []Card) sdui.Node {
 	var items []sdui.Item
-	for _, c := range a.store.cards(ws, "") {
-		cl, ok := a.store.claim(ws, c.ID)
-		if !ok || cl.Agent != who {
-			continue
-		}
+	for _, c := range cards {
 		b, ok := a.store.board(ws, c.Board)
 		if !ok {
 			continue
 		}
 		state, tone := a.stateLine(b, c)
 		target := a.cardTarget(ws, c.ID)
-		items = append(items, sdui.Item{ID: target, Label: "#" + strconv.Itoa(c.Number) + " " + c.Title, Detail: b.Title, Caption: state, Tone: tone, Icon: "rectangle.portrait", Activity: pageActivity(target)})
+		items = append(items, sdui.Item{ID: target, Label: cardTitle(c), Detail: b.Title, Caption: state, Tone: tone, Icon: "rectangle.portrait", Activity: pageActivity(target)})
 	}
 	if len(items) == 0 {
-		return sdui.VStack(sdui.MutedText("Now"), sdui.MutedText("no card"))
+		return section(sdui.StrongText("Now"), sdui.MutedText("no card"))
 	}
-	return sdui.VStack(sdui.MutedText("Now · ↩ open the card"), sdui.WithPickLocal(sdui.WithAction(sdui.List(id+"/now", items, ""), actionOpen)))
+	return section(sdui.StrongText("Now"), sdui.WithPickLocal(sdui.WithAction(sdui.List(id+"/now", items, ""), actionOpen)))
 }
 
 func (a *app) knowledgeNode(id string, ag Agent) sdui.Node {
+	title := headingNote("Knowledge", "wiki pages it reads")
 	if len(ag.Knowledge) == 0 {
-		return sdui.VStack(sdui.MutedText("Knowledge · in the wiki"), sdui.MutedText("none"))
+		return section(title, sdui.MutedText(noneYet))
 	}
 	items := make([]sdui.Item, 0, len(ag.Knowledge))
 	for _, page := range ag.Knowledge {
 		items = append(items, sdui.Item{ID: page, Label: page, Icon: "doc.text", Disabled: true})
 	}
-	return sdui.VStack(sdui.MutedText("Knowledge · in the wiki"), sdui.List(id+"/knowledge", items, ""))
+	return section(title, sdui.List(id+"/knowledge", items, ""))
 }
 
 func (a *app) fallbackText(ws string, ag Agent) string {
 	if len(ag.Fallbacks) == 0 {
-		return "none"
+		return noneYet
 	}
 	var parts []string
 	for _, kind := range slices.Sorted(maps.Keys(ag.Fallbacks)) {
@@ -165,7 +217,7 @@ func (a *app) fallbackText(ws string, ag Agent) string {
 		}
 		parts = append(parts, name+" → "+a.whoName(ws, ag.Fallbacks[kind]))
 	}
-	return strings.Join(parts, " · ")
+	return strings.Join(parts, "\n")
 }
 
 func fallbackFields(ag Agent) string {
@@ -177,45 +229,78 @@ func fallbackFields(ag Agent) string {
 }
 
 func (a *app) memoryNode(ws, id string, ag Agent) sdui.Node {
+	title := headingNote("Memory", "grows from retros")
 	notes, ok := a.profileNotes(ag)
 	if !ok {
-		return sdui.VStack(sdui.MutedText("Memory"), sdui.Empty(notesNotLoaded))
+		return section(title, sdui.MutedText(notesNotLoaded))
 	}
 	if len(notes) == 0 {
-		return sdui.VStack(sdui.MutedText("Memory"), sdui.Empty("No notes yet"))
+		return section(title, sdui.MutedText(noneYet))
+	}
+	nodes := []sdui.Node{title}
+	if slices.ContainsFunc(notes, freshNote) {
+		nodes = append(nodes, sdui.MutedText("A new note applies at once; Undo takes it back."))
 	}
 	items := make([]sdui.Item, 0, len(notes))
-	undoable := false
 	for _, n := range slices.Backward(notes) {
-		caption := n.At.In(time.Local).Format(noteLayout)
-		if n.Source != "" {
-			caption += " · " + n.Source
+		if freshNote(n) {
+			nodes = append(nodes, noteCard(id, n))
+			continue
 		}
-		item := sdui.Item{ID: n.ID, Label: n.Text, Caption: caption, Icon: "note.text"}
 		menu := []sdui.MenuEntry{{Action: actionNoteEdit, Label: "Edit"}}
 		if n.Run != "" {
 			menu = append(menu, sdui.MenuEntry{Action: actionNoteTranscript, Label: "Open the transcript of " + n.Source})
 		}
-		if n.New || n.Prev != "" {
-			undoable = true
-			menu = append(menu, sdui.MenuEntry{Action: actionNoteAccept, Label: "Accept"}, sdui.MenuEntry{Action: actionNoteUndo, Label: "Undo"})
-		}
-		if n.New {
-			item.Detail = "new"
-			item.Tone = "success"
-		}
 		menu = append(menu, sdui.MenuEntry{Action: actionNoteRemove, Label: "Remove", Destructive: true, Confirm: "Remove this note?"})
-		item.Menu = menu
-		items = append(items, item)
+		items = append(items, sdui.Item{ID: n.ID, Label: n.Text, Caption: noteSource(n), Icon: "note.text", Menu: menu})
 	}
-	list := sdui.WithPickLocal(sdui.WithAction(sdui.List(id+"/notes", items, ""), actionNoteEdit))
-	nodes := []sdui.Node{sdui.MutedText("Memory · ↩ edit a note")}
-	if undoable {
-		undo := sdui.WithYieldsToText(sdui.WithShortcut(sdui.WithCursorOf(sdui.WithAction(sdui.Button(id+"/undo", "Undo a new note", "arrow.uturn.backward"), actionNoteUndo), id+"/notes"), "u"))
-		accept := sdui.WithAction(sdui.WithCursorOf(sdui.Button(id+"/accept", "Accept a new note", "checkmark"), id+"/notes"), actionNoteAccept)
-		nodes = append(nodes, sdui.HStack(accept, undo))
+	if len(items) > 0 {
+		nodes = append(nodes, sdui.WithPickLocal(sdui.WithAction(sdui.List(id+"/notes", items, ""), actionNoteEdit)))
 	}
-	return sdui.VStack(append(nodes, list)...)
+	return section(nodes...)
+}
+
+func noteSource(n Note) string {
+	line := n.At.In(time.Local).Format(noteLayout)
+	source, retro := strings.CutPrefix(n.Source, "retro ")
+	switch {
+	case retro:
+		line += " · from the retro on " + source
+	case n.Source != "":
+		line += keySeparator + n.Source
+	}
+	return line
+}
+
+func freshNote(n Note) bool {
+	return n.New || n.Prev != ""
+}
+
+func noteCard(id string, n Note) sdui.Node {
+	word := "new"
+	if !n.New {
+		word = "changed"
+	}
+	keep := sdui.WithVariant(sdui.WithAction(sdui.Button(id+keepSuffix+n.ID, "Keep", ""), actionNoteAccept), sdui.VariantSecondary)
+	undo := sdui.WithAction(sdui.Button(id+undoSuffix+n.ID, "Undo", ""), actionNoteUndo)
+	buttons := []sdui.Node{keep, undo}
+	if n.Run != "" {
+		buttons = append(buttons, sdui.WithAction(sdui.Button(id+transcriptSuffix+n.ID, "Transcript", ""), actionNoteTranscript))
+	}
+	return sdui.Card("", "",
+		sdui.WithGap(sdui.HStack(sdui.Badge(word, "success"), sdui.MutedText(noteSource(n))), buttonGap),
+		sdui.Markdown(prose(n.Text)),
+		sdui.HStack(buttons...),
+	)
+}
+
+func noteOf(ev pluginsdk.UIEvent) (string, error) {
+	for _, suffix := range []string{keepSuffix, undoSuffix, transcriptSuffix} {
+		if _, note, ok := strings.Cut(ev.NodeID, suffix); ok {
+			return note, nil
+		}
+	}
+	return noteTarget(ev.Value)
 }
 
 func (a *app) profileForm(ws, id string, ag Agent, f pageForm) sdui.Node {
@@ -321,14 +406,14 @@ func (a *app) profileAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref stri
 		_, err := a.run(ctx, ev, cmdid.FactoryMemoryNote, memoryNoteArgs{Agent: ag.ID, Text: fields[id+"/form/text"], Note: a.form(ws, id).Step})
 		return nil, a.closeAfter(ws, id, err)
 	case actionNoteUndo:
-		note, err := noteTarget(ev.Value)
+		note, err := noteOf(ev)
 		if err != nil {
 			return nil, err
 		}
 		_, err = a.run(ctx, ev, cmdid.FactoryRetroUndo, retroUndoArgs{Agent: ag.ID, Note: note})
 		return nil, err
 	case actionNoteAccept:
-		note, err := noteTarget(ev.Value)
+		note, err := noteOf(ev)
 		if err != nil {
 			return nil, err
 		}
@@ -342,7 +427,7 @@ func (a *app) profileAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref stri
 		_, err = a.run(ctx, ev, cmdid.FactoryMemoryNote, memoryNoteArgs{Agent: ag.ID, Note: note, Remove: true})
 		return nil, err
 	case actionNoteTranscript:
-		note, err := noteTarget(ev.Value)
+		note, err := noteOf(ev)
 		if err != nil {
 			return nil, err
 		}
@@ -367,6 +452,14 @@ func (a *app) profileKey(ctx context.Context, ev pluginsdk.UIEvent, id string, a
 		a.setForm(ws, id, pageForm{Kind: formNote})
 	case "r":
 		return a.startRetro(ctx, ev, id, ag)
+	case "u":
+		notes, _ := a.profileNotes(ag)
+		for _, n := range slices.Backward(notes) {
+			if freshNote(n) {
+				_, err := a.run(ctx, ev, cmdid.FactoryRetroUndo, retroUndoArgs{Agent: ag.ID, Note: n.ID})
+				return nil, err
+			}
+		}
 	case "esc", "cmd+[":
 		if combo == "esc" && a.form(ws, id).Kind != "" {
 			a.setForm(ws, id, pageForm{})

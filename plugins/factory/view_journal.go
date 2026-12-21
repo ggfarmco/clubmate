@@ -23,16 +23,19 @@ const (
 	maxPageIDBytes = 256
 	maxCardOptions = 200
 	filterAll      = "all"
+	filterMain     = "main"
 	agentUser      = "user"
 )
 
 var journalKinds = []sdui.Option{
+	{Value: filterAll, Label: "All kinds"},
 	{Value: entryPost, Label: "Posts"},
 	{Value: entryMove, Label: "Moves"},
 	{Value: "back", Label: "Back moves"},
 	{Value: entryVerdict, Label: "Verdicts"},
 	{Value: entryRetro, Label: "Retros"},
 	{Value: entryMark, Label: "Marks"},
+	{Value: entryQuestion, Label: "Questions"},
 }
 
 type journalFilter struct {
@@ -80,6 +83,10 @@ func (f journalFilter) matches(r journalRow) bool {
 	}
 	switch f.Kind {
 	case "":
+		if r.e.Kind == entryPost || r.e.Kind == entryRetro {
+			return false
+		}
+	case filterAll:
 	case "back":
 		if r.e.Kind != entryMove || !r.e.Back {
 			return false
@@ -100,7 +107,7 @@ func (f journalFilter) matches(r journalRow) bool {
 }
 
 func (f journalFilter) with(field, value string) journalFilter {
-	if value == filterAll {
+	if value == filterAll && field != actionJournalKind || value == filterMain {
 		value = ""
 	}
 	switch field {
@@ -135,49 +142,106 @@ func (a *app) journalView(ws, id, ref string) sdui.Node {
 	}
 	f := journalFilterOf(q)
 	rows := a.journalRows(ws, b)
+	since := a.journalSince(ws, f, rows)
 	var lines []journalRow
-	total := 0
+	total, posts, retros := 0, 0, 0
 	more := false
 	for _, r := range slices.Backward(rows) {
 		if !f.matches(r) {
+			if f.Kind == "" && f.with(actionJournalKind, filterAll).matches(r) {
+				if r.e.Kind == entryRetro {
+					retros++
+				} else {
+					posts++
+				}
+			}
 			continue
 		}
 		total++
 		switch {
 		case f.Before > 0 && r.pos >= f.Before:
-		case len(lines) < journalLines:
+		case len(lines) > 0 && r.pos == lines[len(lines)-1].pos, len(lines) < journalLines && !r.e.At.Before(since):
 			lines = append(lines, r)
 		default:
 			more = true
 		}
 	}
 	page := kindJournal + ":" + b.ID
-	items := make([]sdui.Item, 0, len(lines)+1)
-	if more {
-		earlier := journalPage(b.ID, journalFilter{Agent: f.Agent, Card: f.Card, Kind: f.Kind, Before: lines[len(lines)-1].pos})
-		items = append(items, sdui.Item{ID: earlier, Label: "Show earlier", Icon: "arrow.up", Activity: pageActivity(earlier)})
-	}
+	items := make([]sdui.Item, 0, 2*len(lines)+1)
+	day, card := "", ""
 	for _, r := range lines {
-		item := sdui.Item{ID: r.e.ID, Label: a.journalLine(ws, b, r), Caption: r.e.At.In(time.Local).Format(entryLayout), Icon: entryIcon(r.e)}
-		if r.e.Run != "" && r.e.Kind == entryRetro {
-			item.Detail = "transcript"
+		if s := a.daySection(r.e); s.Label != day {
+			day, card = s.Label, ""
+			items = append(items, s)
 		}
-		items = append(items, item)
+		if r.card.ID != card {
+			card = r.card.ID
+			items = append(items, cardHeading(r.e, r.card))
+		}
+		items = append(items, a.eventRow(ws, b, r.e))
 	}
-	header := sdui.Header("Journal · "+b.Title, sdui.HeaderProps{Icon: "book", Meta: entriesText(total)})
+	if more && len(lines) > 0 {
+		earlier := journalPage(b.ID, journalFilter{Agent: f.Agent, Card: f.Card, Kind: f.Kind, Before: lines[len(lines)-1].pos})
+		items = append(items, sdui.Item{ID: earlier, Label: "Show earlier", Icon: "arrow.down", Activity: pageActivity(earlier)})
+	}
+	meta := entriesText(total)
+	if all := total + posts + retros; len(lines) < all {
+		meta = fmt.Sprintf("%d of %s", len(lines), entriesText(all))
+	}
+	if !since.IsZero() {
+		meta += " · since you left " + since.In(time.Local).Format(entryLayout)
+	}
 	body := sdui.WithAction(sdui.List(page+"/lines", items, ""), actionEntry)
 	if len(lines) == 0 {
 		body = sdui.Empty("Nothing in the journal yet")
-		if f != (journalFilter{}) {
+		if posts+retros > 0 || f != (journalFilter{}) {
 			body = sdui.Empty("Nothing matches these filters")
 		}
 	}
-	return pageKeys(page, journalKeys, journalKeyLine, sdui.VStack(header, boardViews(b, page), a.journalControls(ws, b.ID, page, f, rows), body))
+	controls := []sdui.Node{a.journalControls(ws, b.ID, page, f, rows)}
+	if note := hiddenNote(f, posts, retros); note != "" {
+		controls = append(controls, sdui.MutedText(note))
+	}
+	return pageKeys(page, journalKeys, journalKeyLine(f), sdui.VStack(boardHeader(b, meta), boardViews(b, page), sdui.WithInset(sdui.WithGap(sdui.VStack(controls...), 6), sdui.InsetPage), sdui.Scroll(body)))
 }
 
-const journalKeyLine = "↩ open the card · ⇧B board · Esc board · ⌘N new card or idea"
+func (a *app) journalSince(ws string, f journalFilter, rows []journalRow) time.Time {
+	since := a.store.awayOf(ws).Since
+	if f.Agent != "" || f.Card != "" || f.Before > 0 || f.Kind != "" && f.Kind != filterAll {
+		return time.Time{}
+	}
+	if !slices.ContainsFunc(rows, func(r journalRow) bool { return f.matches(r) && !r.e.At.Before(since) }) {
+		return time.Time{}
+	}
+	return since
+}
 
-var journalKeys = []string{"shift+b", "shift+t", "shift+h", "shift+j", "cmd+n", "esc"}
+func hiddenNote(f journalFilter, posts, retros int) string {
+	switch {
+	case f.Kind == filterAll:
+		return "posts shown · F hides them"
+	case f.Kind != "" || posts+retros == 0:
+		return ""
+	}
+	var parts []string
+	if posts > 0 {
+		parts = append(parts, countNoun(posts, "post"))
+	}
+	if retros > 0 {
+		parts = append(parts, countNoun(retros, "retro"))
+	}
+	return strings.Join(parts, " and ") + " hidden · F shows them"
+}
+
+func journalKeyLine(f journalFilter) string {
+	toggle := "F show posts"
+	if f.Kind != "" {
+		toggle = "F hide posts"
+	}
+	return toggle + " · ↩ open the card · ⌘N new card or idea · Esc board"
+}
+
+var journalKeys = []string{"f", "shift+b", "shift+t", "shift+h", "shift+j", "cmd+n", "esc"}
 
 func entriesText(n int) string {
 	if n == 1 {
@@ -211,48 +275,32 @@ func (a *app) journalRows(ws string, b Board) []journalRow {
 			rows = append(rows, journalRow{pos: pos, card: c, e: e})
 		}
 	}
+	for _, r := range a.journalQuestions(ws, cards) {
+		at := len(rows)
+		for at > 0 && rows[at-1].e.At.After(r.e.At) {
+			at--
+		}
+		if at > 0 {
+			r.pos = rows[at-1].pos
+		}
+		rows = slices.Insert(rows, at, r)
+	}
 	return rows
 }
 
-func (a *app) journalLine(ws string, b Board, r journalRow) string {
-	who := a.whoName(ws, r.e.By)
-	if kind, _, _ := ParseAddress(string(r.e.By)); kind == addrSession && r.e.From != "" {
-		who = "from " + r.e.From
-	}
-	return fmt.Sprintf("#%d %s · %s · %s", r.card.Number, r.card.Title, who, journalWhat(b, r.e))
-}
-
-func journalWhat(b Board, e Entry) string {
-	step := func(id string) string {
-		s, ok := stepOf(b, id)
-		if !ok {
-			return id
+func (a *app) journalQuestions(ws string, cards map[string]Card) []journalRow {
+	var rows []journalRow
+	for id, c := range cards {
+		for _, r := range a.store.requestsOf(ws, id) {
+			if r.Kind == requestQuestion && r.Ask != "" {
+				rows = append(rows, journalRow{card: c, e: Entry{ID: r.ID, At: r.Created, By: r.From, Kind: entryQuestion, Step: r.Step, Text: r.Ask}})
+			}
 		}
-		return roleTitle(b, s)
 	}
-	var what string
-	switch e.Kind {
-	case entryMove:
-		what = "moved it to " + step(e.To)
-		if e.Back {
-			what = "↺ sent it back to " + step(e.To)
-		}
-	case entryVerdict:
-		what = e.Text + " at " + step(e.Step)
-		if e.To != "" {
-			what += " → " + step(e.To)
-		}
-	case entryMark:
-		what = step(e.Step) + " · " + e.Text
-	case entryRetro:
-		what = "retro · " + e.Text
-	default:
-		what = e.Text
-	}
-	if e.Why != "" {
-		what += " · " + e.Why
-	}
-	return what
+	slices.SortFunc(rows, func(x, y journalRow) int {
+		return cmp.Or(x.e.At.Compare(y.e.At), strings.Compare(x.e.ID, y.e.ID))
+	})
+	return rows
 }
 
 func (a *app) journalControls(ws, board, page string, f journalFilter, rows []journalRow) sdui.Node {
@@ -282,14 +330,14 @@ func (a *app) journalControls(ws, board, page string, f journalFilter, rows []jo
 		}
 	}
 
-	kinds := append([]sdui.Option{{Value: filterAll, Label: "All kinds"}}, journalKinds...)
+	kinds := append([]sdui.Option{{Value: filterMain, Label: "Moves, decisions, landings, questions"}}, journalKinds...)
 	pick := func(id string, options []sdui.Option, value, action string) sdui.Node {
-		return sdui.WithAction(sdui.Select(page+"/"+id, options, cmp.Or(value, filterAll)), action)
+		return sdui.WithAction(sdui.Select(page+"/"+id, options, value), action)
 	}
 	return sdui.HStack(
-		pick("agent", agents, f.Agent, actionJournalAgent),
-		pick("card", cards, f.Card, actionJournalCard),
-		pick("kind", kinds, f.Kind, actionJournalKind),
+		pick("agent", agents, cmp.Or(f.Agent, filterAll), actionJournalAgent),
+		pick("card", cards, cmp.Or(f.Card, filterAll), actionJournalCard),
+		pick("kind", kinds, cmp.Or(f.Kind, filterMain), actionJournalKind),
 	)
 }
 
@@ -300,6 +348,15 @@ func (a *app) journalAct(ctx context.Context, ev pluginsdk.UIEvent, ref string, 
 	case actionKey:
 		combo, _ := stringValue(ev.Value)
 		switch combo {
+		case "f":
+			f := journalFilterOf(q)
+			f.Before = 0
+			if f.Kind == "" {
+				f.Kind = filterAll
+			} else {
+				f.Kind = ""
+			}
+			return a.show(ctx, ws, journalPage(base, f), mac)
 		case "cmd+n":
 			return a.show(ctx, ws, pageIdea, mac)
 		case "esc":

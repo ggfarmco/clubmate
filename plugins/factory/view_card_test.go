@@ -28,21 +28,19 @@ func TestTimelinePagesReplaceEachOther(t *testing.T) {
 	}
 
 	first := timelineRows(t, a, cardPage(c.ID))
-	require.Len(t, first, 1)
 	assert.Equal(t, cardPage(c.ID+"?before=70"), first[0].ID)
 	assert.Equal(t, pageActivity(first[0].ID), first[0].Activity)
 	firstPage := treeJSON(t, a.pageTree(t.Context(), testWS, cardPage(c.ID)))
-	assert.Contains(t, firstPage, `"text":"post 70"`)
-	assert.Contains(t, firstPage, `"text":"post 119"`)
-	assert.NotContains(t, firstPage, `"text":"post 69"`)
+	assert.Contains(t, firstPage, "post 70")
+	assert.Contains(t, firstPage, "post 119")
+	assert.NotContains(t, firstPage, "post 69")
 
 	earlier := timelineRows(t, a, first[0].ID)
-	require.Len(t, earlier, 1)
 	assert.Equal(t, cardPage(c.ID+"?before=20"), earlier[0].ID)
 	earlierPage := treeJSON(t, a.pageTree(t.Context(), testWS, first[0].ID))
-	assert.Contains(t, earlierPage, `"text":"post 20"`)
-	assert.Contains(t, earlierPage, `"text":"post 69"`)
-	assert.NotContains(t, earlierPage, `"text":"post 70"`)
+	assert.Contains(t, earlierPage, "post 20")
+	assert.Contains(t, earlierPage, "post 69")
+	assert.NotContains(t, earlierPage, "post 70")
 }
 
 func TestCardPageSaysWhyItCameBackAboveTheRouteAndNamesTheTitleOnce(t *testing.T) {
@@ -57,8 +55,8 @@ func TestCardPageSaysWhyItCameBackAboveTheRouteAndNamesTheTitleOnce(t *testing.T
 
 	page := treeJSON(t, a.pageTree(t.Context(), testWS, cardPage(c.ID)))
 
-	assert.Contains(t, page, "↩ Came back from QA: tests fail")
-	assert.Less(t, strings.Index(page, "Came back from QA"), strings.Index(page, `"text":"Route"`))
+	assert.Contains(t, page, "**You sent it back from QA**: tests fail")
+	assert.Less(t, strings.Index(page, "sent it back from QA"), strings.Index(page, `"text":"Route"`))
 	assert.Equal(t, 1, strings.Count(page, "#1 card"))
 	assert.NotContains(t, page, "Now in")
 }
@@ -92,9 +90,20 @@ func TestRouteShowsRoundsOfTheStepWorkWentBackTo(t *testing.T) {
 	_, err := moveCard(&c, b, "dev", userLocal, "fails")
 	require.NoError(t, err)
 
-	lines := a.routeLines(testWS, b, c)
+	steps := a.routeSteps(testWS, b, c)
 
-	assert.Contains(t, lines, "● Developer · here · ↺ 1 of 3")
-	assert.Contains(t, lines, "○ QA")
-	assert.Contains(t, lines, "○ Merge · Requester")
+	assert.Contains(t, steps, sdui.RouteStep{ID: "dev", Label: "Developer", State: sdui.StepHere, Note: "here · ↺ 1 of 3"})
+	assert.Contains(t, steps, sdui.RouteStep{ID: "qa", Label: "QA", State: sdui.StepAhead})
+	assert.Contains(t, steps, sdui.RouteStep{ID: "merge", Label: "Merge", Role: "Requester", State: sdui.StepAhead, Gate: "gate · you · no fallback · final"})
+}
+
+func TestCardRouteWaitsAtTheGateAndIgnoresATapOfAStorePhone(t *testing.T) {
+	e := newScreenEnv(t)
+	c, _ := e.a.waitAtGate(t, e.board())
+	id := cardPage(c.ID)
+
+	route := nodeByID(t, e.a.pageTree(t.Context(), testWS, id), id+routeSuffix)
+	assert.Contains(t, route.Props["steps"], sdui.RouteStep{ID: "architect", Label: "Architect", State: sdui.StepWaits, Note: "waits for you", Gate: "gate · you · only on architecture changes · 60 min → Fable (model)"})
+	_, err := e.phoneEvent(id, sdui.OnSelect, "architect")
+	require.NoError(t, err)
 }

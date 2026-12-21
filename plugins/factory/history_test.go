@@ -34,7 +34,10 @@ func backLabel(t *testing.T, e *screenEnv, id string) string {
 	t.Helper()
 	tree, ok := e.ui.tree(viewSlot(id))
 	require.True(t, ok)
-	return nodeByID(t, tree, id+"/back").Props["label"].(string)
+	back, ok := findNodes(tree, func(n sdui.Node) bool { return n.Type == "header" })[0].Props["back"].(sdui.HeaderBack)
+	require.True(t, ok)
+	assert.Equal(t, id+backSuffix, back.ID)
+	return back.Label
 }
 
 func TestBackFollowsTheHistory(t *testing.T) {
@@ -116,7 +119,7 @@ func TestSidebarMarksTheBoardOnItsViewsAndCards(t *testing.T) {
 	e := newScreenEnv(t)
 	b := e.board()
 	c := e.card(b, "dev", "Busy", time.Now())
-	e.show(kindTeam + ":" + b.ID)
+	e.show(journalPage(b.ID, journalFilter{Kind: filterAll}))
 	assert.Equal(t, boardPage(b.ID), e.a.sidebarMark(testWS))
 
 	e.show(boardPage(b.ID))
@@ -126,6 +129,7 @@ func TestSidebarMarksTheBoardOnItsViewsAndCards(t *testing.T) {
 	e.show(pageNeeds)
 	e.openFrom(pageNeeds, cardPage(c.ID))
 	assert.Equal(t, pageNeeds, e.a.sidebarMark(testWS))
+	assert.Equal(t, pageNeeds, e.a.homeTree(testWS).Props["marked"])
 }
 
 func TestPhonePageLeavesTheMacHistoryAlone(t *testing.T) {
@@ -145,7 +149,7 @@ func TestPhonePageLeavesTheMacHistoryAlone(t *testing.T) {
 	assert.Empty(t, e.ui.focused)
 	phone, err := e.a.pageScreen(t.Context(), pluginsdkScreen(cardPage(c.ID)))
 	require.NoError(t, err)
-	assert.Empty(t, findNodes(phone.Tree, func(n sdui.Node) bool { return n.ID == cardPage(c.ID)+"/back" }))
+	assert.Empty(t, findNodes(phone.Tree, func(n sdui.Node) bool { return n.Props["back"] != nil }))
 }
 
 func TestGateActionRefusesACardThatLeft(t *testing.T) {
@@ -190,6 +194,8 @@ func TestGatePageOfACardThatLeftOffersOnlyTheQueue(t *testing.T) {
 	page := e.a.pageTree(t.Context(), testWS, gatePage(b.ID, "architect", left.ID))
 
 	assert.Contains(t, treeJSON(t, page), "left this gate · now at Developer")
+	_, ref := pageOf(gatePage(b.ID, "architect", left.ID))
+	assert.Equal(t, "↩ open a card of the queue · Esc back", e.a.gateLine(testWS, ref))
 	assert.Empty(t, findNodes(page, func(n sdui.Node) bool { return n.Type == "button" }))
 	assert.Contains(t, treeJSON(t, page), cardTitle(stays))
 }

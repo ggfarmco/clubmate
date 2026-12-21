@@ -37,7 +37,7 @@ func TestHowThisBoardWorksDrawsTheRoute(t *testing.T) {
 	b := e.board()
 	id := howtoPage(b.ID)
 
-	nodes := routeNodes(t, e.a.pageTree(t.Context(), testWS, id), id)
+	nodes := routeNodes(t, e.a.pageTreeFor(t.Context(), testWS, id, true), id)
 
 	assert.NotContains(t, nodes, "done")
 	assert.True(t, nodes["analyst"].Start)
@@ -47,7 +47,7 @@ func TestHowThisBoardWorksDrawsTheRoute(t *testing.T) {
 		{ID: "analyst", Label: "↩ Analyst · cap 2", State: sdui.EdgeNever},
 	}, nodes["qa"].Outs[1:])
 	merge := nodes["merge"]
-	assert.Equal(t, []string{sdui.KindCheck, "final gate", "you"}, []string{merge.Kind, merge.KindLabel, merge.Detail})
+	assert.Equal(t, []string{sdui.KindCheck, "final gate · no fallback", "you"}, []string{merge.Kind, merge.KindLabel, merge.Detail})
 	assert.Equal(t, []sdui.GraphOut{{ID: outDone, Label: "done", State: sdui.EdgePlain, End: true}}, merge.Outs)
 	assert.Equal(t, "gate", nodes["architect"].KindLabel)
 	assert.Equal(t, "nobody yet", nodes["analyst"].Detail)
@@ -68,7 +68,7 @@ func TestHowThisBoardWorksMarksAssumptionsAndNumbersRepeatedSteps(t *testing.T) 
 	require.NoError(t, err)
 	id := howtoPage(b.ID)
 
-	tree := e.a.pageTree(t.Context(), testWS, id)
+	tree := e.a.pageTreeFor(t.Context(), testWS, id, true)
 	nodes := routeNodes(t, tree, id)
 
 	assert.False(t, nodes["analyst"].Pending)
@@ -109,7 +109,7 @@ func TestHowThisBoardWorksShowsTheLiveChangeBeforeSwitchOn(t *testing.T) {
 	tree := e.a.pageTree(t.Context(), testWS, id)
 
 	text := treeJSON(t, tree)
-	assert.Contains(t, text, "Step removed: QA")
+	assert.Contains(t, text, `"label":"Step removed","detail":"QA"`)
 	assert.Contains(t, text, "its step is gone: it asks you where to go")
 	assert.Contains(t, text, "Switch the change on")
 }
@@ -172,11 +172,50 @@ func TestABigRouteShowsAsAListThatPassesTheCatalog(t *testing.T) {
 	require.NoError(t, err)
 	id := howtoPage(b.ID)
 
-	page := e.a.pageTree(t.Context(), testWS, id)
+	page := e.a.pageTreeFor(t.Context(), testWS, id, true)
 
 	require.NoError(t, internalsdui.Validate(page))
 	lists := findNodes(page, func(n sdui.Node) bool { return n.ID == id+routeSuffix })
 	require.Len(t, lists, 1)
 	assert.Equal(t, "list", lists[0].Type)
 	assert.Contains(t, treeJSON(t, page), "extra19")
+}
+
+func TestHowtoLiveBoardOffersNoCheckAndNoSwitchOnKey(t *testing.T) {
+	e := newScreenEnv(t)
+	b := e.board()
+	id := howtoPage(b.ID)
+	page := func() string {
+		e.a.renderView(t.Context(), testWS, id)
+		tree, _ := e.ui.tree(viewSlot(id))
+		return treeJSON(t, tree)
+	}
+
+	live := page()
+	assert.Contains(t, live, "C change · ⇧E export · ⇧Z full screen · Esc board")
+	assert.NotContains(t, live, checkLabel)
+	_, err := e.event(id, actionKey, "t")
+	require.NoError(t, err)
+	assert.Empty(t, e.a.form(testWS, id).Kind)
+
+	_, err = e.a.store.mutateBoard(t.Context(), testWS, b.ID, func(b *Board) error {
+		next := b.clone()
+		b.Pending = &next
+		return nil
+	})
+	require.NoError(t, err)
+	changed := page()
+	assert.Contains(t, changed, checkLabel)
+	assert.Contains(t, changed, "T check the change · C change · ⇧E export · ⌘↩ switch it on")
+}
+
+func TestHowtoOnThePhoneIsARouteWithTheWayBack(t *testing.T) {
+	e := newScreenEnv(t)
+	b := e.board()
+	id := howtoPage(b.ID)
+
+	route := nodeByID(t, e.a.pageTree(t.Context(), testWS, id), id+routeSuffix)
+
+	assert.Equal(t, "route", route.Type)
+	assert.Contains(t, route.Props["steps"], sdui.RouteStep{ID: "qa", Label: "QA", Note: "nobody yet", State: sdui.StepAhead, Back: "↩ back to Developer, cap 3 · ↩ back to Analyst, cap 2"})
 }

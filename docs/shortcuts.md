@@ -145,19 +145,19 @@ A plugin button with a `shortcut` prints it (`⌘R`) and presses on it while the
 | ⌘N | New card or idea: opens the Factory page `idea` (on any Factory page that has the keys, also while the board has the cursor; a key that a Factory page lists in its `keys` node fires before the app menu's New, so ⌘N does not start an Agents session there) | factory |
 | [ / ] | Previous / next board, on a board page | factory |
 | I | Needs you · all boards, on a board page | factory |
-| ⇧B / ⇧H / ⇧T / ⇧J | The board's Board view / How this board works / team / Journal, on every view of a board (the segmented control under the header does the same); Esc on a view other than Board goes to Board | factory |
+| ⇧B / ⇧H / ⇧T / ⇧J | The board's Board view / How this board works / team / Journal, on every view of a board (the segmented control in the header does the same); Esc on a view other than Board goes to Board | factory |
 | ⌘[ , Esc | Back on a card, gate, profile or morning group page: the page before it in this window's history (gate → card → Back is the gate); a page that is gone is skipped | factory |
-| T | Run a trial card along the route (How this board works page) | factory |
+| T | Check the change: run a trial card along the route (How this board works page, only for a draft or a pending change) | factory |
 | C | Ask the Board writer to change the board (How this board works page) | factory |
 | ↩ / click | On a step of the route graph (How this board works page): open the team page with the Fill form of the step's role | factory |
 | ⇧E | Export the board to `<title>.factory.json` in the workspace folder (How this board works page) | factory |
 | N | New agent (team page); add a note (profile page) | factory |
 | E / R | Edit the agent; run a retro now (profile page) | factory |
-| U | Undo the new retro note under the cursor (profile page) | factory |
+| U | Undo the first new or changed retro note (profile page) | factory |
 | Esc | On How this board works, the team, a profile, a gate, the Journal and New idea: close the open form, else go back (the board from How this board works, the team and the Journal, the team from a profile, Needs you from New idea, the page a gate page was opened from: Needs you or the board) | factory |
 | ↩ | Open the card of the Journal line the cursor is on; a retro line opens its transcript | factory |
 | Esc | Back from a card page to the page it was opened from (the board, Needs you, a gate or the Journal; the card's board when there is none) | factory |
-| F | Show only the moves in the card's timeline, or all of it again | factory |
+| F | Show only the moves in the card's timeline, or all of it again; on the Journal, show the posts and retros, or hide them again | factory |
 | T | Write to the card's thread (moves the focus to the post field) | factory |
 | ⇧@ | Mention a role or an agent in the card's thread (moves the focus to the post field) | factory |
 | D | Move the card to the step of the done column | factory |
@@ -313,7 +313,7 @@ Keys with ⌘, ⌃ or ⌥ pass through. Defined in `SDUI/GraphNodeView.swift` (`
 
 ## Board columns (a `board` focused)
 
-The Factory's boards are a `board` node: columns side by side, cards in them. The cursor is local (no event per key); the pane header shows `j/k card · h/l column · ↩ open`. A Factory page puts one key line under its header (the page's four most used keys and `⌘/ all keys`); ⌘/ lists every key of the page, also while the board has the cursor (the board node takes the page's `keys` hints).
+The Factory's boards are a `board` node: columns side by side, cards in them. The cursor is local (no event per key); the pane header shows `j/k card · h/l column · ↩ open`. A Factory page puts one key line in its header (the page's four most used keys and `⌘/ all keys`); ⌘/ lists every key of the page, also while the board has the cursor (the board node takes the page's `keys` hints).
 
 | Keys | Where | Action |
 |---|---|---|

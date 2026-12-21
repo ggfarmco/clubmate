@@ -19,7 +19,8 @@ const (
 	actionNewAgent    = "newAgent"
 	actionNewRole     = "newRole"
 	actionAgentFor    = "agentFor"
-	bareModelText     = "A model fills the role bare: no prompt, memory or knowledge. An agent has its own instructions (its prompt), memory notes that grow from retros, and wiki pages it knows."
+	bareModelText     = "A model fills the role bare: no instructions, memory or knowledge."
+	ownAgentText      = "An agent has its own instructions, memory from retros and wiki pages."
 	agentHelpText     = "Instructions are the agent's prompt: who it is and how it works. Its memory grows from retros; add notes on its profile (N). Knowledge lists wiki pages it reads."
 	newRoleText       = "I want to add a role to this board. Ask me what the role does, which steps it works on and who fills it."
 	actionFill        = "fill"
@@ -35,7 +36,17 @@ const (
 	runtimeTimeout = 3 * time.Second
 )
 
-const teamKeyLine = "j k role · ↩ open or fill · N new agent · R new role · ⇧B board · Esc board"
+func teamKeyLine(form string) string {
+	switch form {
+	case formFill:
+		return "⌘↩ fill · Esc cancel"
+	case formNewAgent:
+		return "⌘↩ make · Esc cancel"
+	case formResult:
+		return "Esc close"
+	}
+	return "j k role · ↩ open or fill · N new agent · R new role · Esc board"
+}
 
 var teamKeys = []string{"n", "r", "shift+b", "shift+t", "shift+h", "shift+j", "esc", "cmd+n"}
 
@@ -82,33 +93,59 @@ func runtimeSuffix(runtime string) string {
 	return " · " + titleCase(runtime)
 }
 
-type roleCounts struct {
-	working, queued, asks, waits int
-}
-
-func countRole(b Board, cards []Card, role string) roleCounts {
-	var n roleCounts
-	for _, s := range b.Steps {
-		if s.Role != role {
-			continue
-		}
-		for _, c := range cards {
-			if c.Step != s.ID {
+func roleNow(b Board, cards []Card, role string) sdui.ItemCell {
+	groups := []struct {
+		states     []string
+		word, tone string
+		numbered   bool
+	}{
+		{[]string{stateBlocked, stateCapReached}, "blocked", "danger", true},
+		{[]string{stateAsksYou}, "asks you", "warning", false},
+		{[]string{stateWaitsForApproval}, "waits for your approval", "warning", false},
+		{[]string{stateWorking}, "working", "", true},
+		{[]string{stateWaitsForLimit}, "waits for the limit", "", true},
+		{[]string{stateQueued}, "queued", "", true},
+	}
+	var cell sdui.ItemCell
+	var rest []string
+	for _, g := range groups {
+		var numbers, steps []string
+		for _, s := range b.Steps {
+			if s.Role != role {
 				continue
 			}
-			switch c.State {
-			case stateWorking:
-				n.working++
-			case stateQueued:
-				n.queued++
-			case stateAsksYou:
-				n.asks++
-			case stateWaitsForApproval:
-				n.waits++
+			found := false
+			for _, c := range cards {
+				if c.Step == s.ID && slices.Contains(g.states, c.State) {
+					numbers = append(numbers, "#"+strconv.Itoa(c.Number))
+					found = true
+				}
+			}
+			if found {
+				steps = append(steps, cmp.Or(s.Title, roleTitle(b, s)))
 			}
 		}
+		if len(numbers) == 0 {
+			continue
+		}
+		text := g.word
+		if g.numbered {
+			text = strconv.Itoa(len(numbers)) + " " + g.word
+		}
+		if cell.Text != "" {
+			rest = append(rest, text)
+			continue
+		}
+		cell.Text, cell.Tone = text, g.tone
+		if g.tone != "" {
+			rest = append(rest, strings.Join(numbers, ", ")+" at "+strings.Join(steps, ", "))
+		}
 	}
-	return n
+	if cell.Text == "" {
+		cell.Text = "—"
+	}
+	cell.Detail = strings.Join(rest, keySeparator)
+	return cell
 }
 
 func modelLabel(model string) string {
@@ -139,33 +176,28 @@ func (a *app) fillerNames(ws string, b Board, r Role) (who []string, byAgent boo
 	return who, byAgent
 }
 
-func (n roleCounts) text() string {
-	var parts []string
-	switch {
-	case n.asks > 0:
-		parts = append(parts, "asks you")
-	case n.waits > 0:
-		parts = append(parts, "waits for your approval")
-	}
-	if n.working > 0 {
-		parts = append(parts, strconv.Itoa(n.working)+" working")
-	}
-	if n.queued > 0 {
-		parts = append(parts, strconv.Itoa(n.queued)+" queued")
-	}
-	return strings.Join(parts, ", ")
-}
-
 func labeled(label string, n sdui.Node) sdui.Node {
 	return sdui.HStack(sdui.MutedText(label), n)
 }
 
-func (a *app) gateWho(ws string, b Board, s Step) string {
-	parts := []string{a.deciderName(ws, b, s)}
-	if fb := s.Gate.Fallback; fb != nil {
-		parts = append(parts, fmt.Sprintf("if you are away or silent %d min: %s", int(fb.After.Minutes()), a.whoName(ws, fb.To)))
+func (a *app) gateWho(ws string, b Board, s Step, cards []Card) string {
+	who := a.deciderName(ws, b, s)
+	parts := []string{who + " decides"}
+	if who == "you" {
+		parts[0] = "you decide"
 	}
-	return strings.Join(parts, " · ")
+	if n := gateWaits(cards, s); n > 0 {
+		parts = append(parts, strconv.Itoa(n)+" wait")
+	}
+	if fb := s.Gate.Fallback; fb != nil {
+		parts = append(parts, fmt.Sprintf("if you are away or silent %d min → %s", int(fb.After.Minutes()), a.whoName(ws, fb.To)))
+	} else {
+		parts = append(parts, "no fallback")
+	}
+	if s.Gate.Final {
+		parts = append(parts, "final")
+	}
+	return strings.Join(parts, keySeparator)
 }
 
 func countNoun(n int, noun string) string {
@@ -175,54 +207,80 @@ func countNoun(n int, noun string) string {
 	return strconv.Itoa(n) + " " + noun + "s"
 }
 
-func gateWaits(cards []Card, s Step) string {
+func gateWaits(cards []Card, s Step) int {
 	n := 0
 	for _, c := range cards {
 		if c.Step == s.ID && c.State == stateWaitsForApproval {
 			n++
 		}
 	}
-	if n == 0 {
-		return ""
-	}
-	return strconv.Itoa(n) + " waits"
+	return n
 }
 
-func (a *app) teamView(ws, id, ref string) sdui.Node {
+func (a *app) teamView(ws, id, ref string, mac bool) sdui.Node {
 	base, _ := pageQuery(ref)
 	b, ok := a.store.board(ws, base)
 	if !ok {
 		return sdui.Empty(textGone)
 	}
-	cards := a.store.cards(ws, b.ID)
 	agents := a.store.agents(ws)
-	var items []sdui.Item
+	add := sdui.WithAction(sdui.Button(id+"/new", "New agent", "plus"), actionNewAgent)
+	role := sdui.WithAction(sdui.Button(id+"/role", "New role…", "plus.bubble"), actionNewRole)
+	head := []sdui.Node{boardHeader(b, countNoun(len(agents), "agent"), add, role), boardViews(b, id)}
+	f := a.form(ws, id)
+	list := sdui.WithPickLocal(sdui.WithAction(sdui.List(id+"/roles", a.teamRows(ws, b, agents), ""), actionTeamRow))
+	if f.Kind == formFill {
+		list = list.WithMarked(fillPrefix + f.Step)
+	}
+	keys := teamKeyLine(f.Kind)
+	switch {
+	case f.Kind == "":
+		return pageKeys(id, teamKeys, keys, sdui.VStack(append(head, sdui.Scroll(list))...))
+	case !mac:
+		return pageKeys(id, teamKeys, keys, sdui.VStack(append(head, sdui.Scroll(sdui.VStack(a.teamForm(ws, id, b, f), list)))...))
+	}
+	split := sdui.Split("horizontal", sdui.Scroll(list), sdui.Scroll(a.teamForm(ws, id, b, f)))
+	if f.Kind != formNewAgent {
+		split = sdui.WithAside(split)
+	}
+	return pageKeys(id, teamKeys, keys, sdui.VStack(append(head, split)...))
+}
+
+func agentCell(ag Agent) sdui.ItemCell {
+	detail := "agent · " + runtimeModel(ag)
+	if ag.CardsAtOnce > 1 {
+		detail += " · " + strconv.Itoa(ag.CardsAtOnce) + " at once"
+	}
+	return sdui.ItemCell{Text: ag.Name, Detail: detail}
+}
+
+func (a *app) teamRows(ws string, b Board, agents []Agent) []sdui.Item {
+	cards := a.store.cards(ws, b.ID)
+	items := []sdui.Item{{ID: "columns", Label: "Role", Section: true, Cells: []sdui.ItemCell{{Text: "Filled by"}, {Text: "Now"}}}}
 	filling := map[string]bool{}
 	for _, r := range b.Roles {
-		state := countRole(b, cards, r.ID).text()
 		var rows []sdui.Item
 		if r.Filler != "" && !strings.HasPrefix(string(r.Filler), addrAgent+":") {
-			rows = append(rows, sdui.Item{ID: fillPrefix + r.ID, Label: r.Title, Detail: a.whoName(ws, r.Filler), Caption: state, Icon: "person"})
+			rows = append(rows, sdui.Item{ID: fillPrefix + r.ID, Label: r.Title, Icon: "person", Cells: []sdui.ItemCell{{Text: a.whoName(ws, r.Filler)}}})
 		}
 		for _, ag := range agents {
 			if !fills(ag, b, r) {
 				continue
 			}
 			filling[ag.ID] = true
-			page := agentPage(ag.ID, b.ID)
-			detail := agentLine(ag)
-			if ag.CardsAtOnce > 1 {
-				detail += " · " + strconv.Itoa(ag.CardsAtOnce) + " at once"
-			}
-			rows = append(rows, sdui.Item{ID: roleRowPrefix + r.ID + ":" + ag.ID, Label: r.Title, Detail: detail, Caption: state, Icon: "person.crop.circle", Activity: pageActivity(page)})
+			rows = append(rows, sdui.Item{ID: roleRowPrefix + r.ID + ":" + ag.ID, Label: r.Title, Icon: "person.crop.circle", Activity: pageActivity(agentPage(ag.ID, b.ID)), Cells: []sdui.ItemCell{agentCell(ag)}})
 		}
 		if len(rows) == 0 {
-			rows = append(rows, sdui.Item{ID: fillPrefix + r.ID, Label: r.Title, Detail: "empty · fill it", Icon: "person.badge.plus", Tone: "warning"})
+			rows = append(rows, sdui.Item{ID: fillPrefix + r.ID, Label: r.Title, Icon: "person.badge.plus", Tone: "warning", Cells: []sdui.ItemCell{{Text: "empty", Detail: "fill it", Tone: "warning"}}})
+		}
+		rows[0].Cells = append(rows[0].Cells, roleNow(b, cards, r.ID))
+		for i := range rows[1:] {
+			rows[i+1].Cells = append(rows[i+1].Cells, sdui.ItemCell{})
 		}
 		items = append(items, rows...)
 		for _, s := range b.Steps {
 			if s.Role == r.ID && s.Gate != nil {
-				items = append(items, sdui.Item{ID: "gate:" + s.ID, Label: r.Title + " gate", Detail: a.gateWho(ws, b, s), Caption: gateWaits(cards, s), Icon: "checkmark.seal"})
+				items = append(items, sdui.Item{ID: "gate:" + s.ID, Label: r.Title + " gate", Detail: a.gateWho(ws, b, s, cards), Icon: "checkmark.seal", Under: true, Disabled: true})
 			}
 		}
 	}
@@ -231,17 +289,9 @@ func (a *app) teamView(ws, id, ref string) sdui.Node {
 			continue
 		}
 		page := agentPage(ag.ID, b.ID)
-		items = append(items, sdui.Item{ID: page, Label: strings.Join(ag.Roles, ", "), Detail: agentLine(ag), Caption: "not on a role of this board", Icon: "person.crop.circle", Faint: true, Activity: pageActivity(page)})
+		items = append(items, sdui.Item{ID: page, Label: cmp.Or(strings.Join(ag.Roles, ", "), "No role"), Icon: "person.crop.circle", Faint: true, Activity: pageActivity(page), Cells: []sdui.ItemCell{agentCell(ag), {Text: "not on a role of this board"}}})
 	}
-	add := sdui.WithAction(sdui.Button(id+"/new", "New agent", "plus"), actionNewAgent)
-	role := sdui.WithAction(sdui.Button(id+"/role", "New role…", "plus.bubble"), actionNewRole)
-	header := sdui.Header("Team · "+b.Title, sdui.HeaderProps{Icon: "person.2", Meta: countNoun(len(agents), "agent") + " · who fills each role"}, add, role)
-	body := []sdui.Node{header, boardViews(b, id)}
-	if f := a.form(ws, id); f.Kind != "" {
-		body = append(body, a.teamForm(ws, id, b, f))
-	}
-	body = append(body, sdui.WithPickLocal(sdui.WithAction(sdui.List(id+"/roles", items, ""), actionTeamRow)))
-	return pageKeys(id, teamKeys, teamKeyLine, sdui.VStack(body...))
+	return items
 }
 
 func (a *app) teamForm(ws, id string, b Board, f pageForm) sdui.Node {
@@ -254,10 +304,10 @@ func (a *app) teamForm(ws, id string, b Board, f pageForm) sdui.Node {
 		if current == "" {
 			current = firstValue(options)
 		}
-		pick := labeled("Filled by", sdui.Select(id+"/form/filler", options, current))
+		pick := sdui.Select(id+"/form/filler", options, current)
 		fill := sdui.WithForm(sdui.WithShortcut(sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/form/fill", "Fill", ""), actionFill), sdui.VariantPrimary), "cmd+return"))
-		agent := sdui.WithAction(sdui.Button(id+"/form/agent", "New agent for "+role.Title+"…", "person.badge.plus"), actionAgentFor)
-		return sdui.Form(id+"/form", sdui.StrongText("Fill "+role.Title+" with…"), pick, sdui.HStack(fill, agent, cancel), sdui.MutedText(bareModelText))
+		agent := sdui.WithAction(sdui.Button(id+"/form/agent", "New agent for "+role.Title+"…", "plus"), actionAgentFor)
+		return sdui.Form(id+"/form", sdui.StrongText("Fill "+role.Title), sdui.MutedText("Filled by"), pick, sdui.MutedText(bareModelText), sdui.HStack(fill, cancel), sdui.Divider(), agent, sdui.MutedText(ownAgentText))
 	case formNewAgent:
 		title, roles := "New agent", ""
 		if role, ok := roleOf(b, f.Step); ok {
@@ -327,7 +377,11 @@ func (a *app) fillerOptions(ws string, role Role) []sdui.Option {
 			options = append(options, sdui.Option{Value: string(addr), Label: a.whoName(ws, addr) + runtimeSuffix(r.Name)})
 		}
 	}
-	return append(options, idle...)
+	options = append(options, idle...)
+	if current := string(role.Filler); current != "" && !slices.ContainsFunc(options, func(o sdui.Option) bool { return o.Value == current }) {
+		options = append(options, sdui.Option{Value: current, Label: a.whoName(ws, role.Filler) + " · not on this Mac now"})
+	}
+	return options
 }
 
 func hasRole(ag Agent, role Role) bool {

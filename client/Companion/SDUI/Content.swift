@@ -162,8 +162,40 @@ struct MarkdownNode: View {
     @Environment(\.sduiInset) private var inset
 
     var body: some View {
-        MarkdownView(text: node.string("text") ?? "")
-            .padding(.horizontal, inset)
+        Group {
+            if let lines = node.props["lines"]?.numberValue {
+                ClampedMarkdown(text: node.string("text") ?? "", lines: lines)
+            } else {
+                MarkdownView(text: node.string("text") ?? "")
+            }
+        }
+        .padding(.horizontal, inset)
+    }
+}
+
+private struct ClampedMarkdown: View {
+    let text: String
+    let lines: Double
+    @State private var expanded = false
+    @State private var full: CGFloat = 0
+    @ScaledMetric(relativeTo: .body) private var lineHeight: CGFloat = 22
+
+    private var limit: CGFloat { lineHeight * CGFloat(lines) }
+    private var long: Bool { full > limit + lineHeight }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            MarkdownView(text: text)
+                .fixedSize(horizontal: false, vertical: true)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { full = $0 }
+                .frame(height: long && !expanded ? limit : nil, alignment: .top)
+                .clipped()
+            if long {
+                Button(expanded ? "Show less" : "Show all") { Motion.disclose { expanded.toggle() } }
+                    .font(.footnote.weight(.semibold))
+                    .frame(minHeight: 32)
+            }
+        }
     }
 }
 

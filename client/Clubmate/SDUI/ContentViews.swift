@@ -38,8 +38,9 @@ struct TextNodeView: View {
             Text(text)
                 .font(theme.title)
                 .foregroundStyle(theme.foreground)
-                .lineLimit(1)
+                .lineLimit(lines ?? 1)
                 .truncationMode(.label)
+                .fixedSize(horizontal: false, vertical: (lines ?? 1) > 1)
                 .help(text)
                 .layoutPriority(1)
         } else if node.string("style") == "strong" {
@@ -67,7 +68,7 @@ struct TextNodeView: View {
                 .truncationMode(node.string("truncate") == "middle" ? .middle : node.string("truncate") == "head" ? .head : .tail)
                 .help(text)
         } else if let lines {
-            ClampedText(text: text, lines: lines, color: color)
+            ClampedText(text: Text(text), help: text, lines: lines, color: color)
         } else {
             Text(text)
                 .font(font)
@@ -86,7 +87,8 @@ struct TextNodeView: View {
 }
 
 private struct ClampedText: View {
-    let text: String
+    let text: Text
+    let help: String
     let lines: Int
     let color: Color
 
@@ -98,15 +100,15 @@ private struct ClampedText: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: theme.spacing.xs) {
-            Text(text)
+            text
                 .font(theme.ui)
                 .foregroundStyle(color)
                 .lineLimit(expanded ? nil : lines)
                 .fixedSize(horizontal: false, vertical: true)
-                .help(expanded ? "" : text)
+                .help(expanded ? "" : help)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { clamped = $0 }
                 .background(alignment: .topLeading) {
-                    Text(text)
+                    text
                         .font(theme.ui)
                         .fixedSize(horizontal: false, vertical: true)
                         .hidden()
@@ -381,12 +383,20 @@ struct MarkdownNodeView: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
-        Text(theme.inlineMarkdown(node.string("text") ?? ""))
-            .safeLinks()
-            .font(theme.ui)
-            .foregroundStyle(theme.foreground)
-            .tint(theme.accent)
-            .textSelection(.enabled)
+        let source = node.string("text") ?? ""
+        let text = Text(theme.inlineMarkdown(source))
+        Group {
+            if let lines = node.props["lines"]?.numberValue.flatMap({ Int(exactly: $0) }) {
+                ClampedText(text: text, help: source, lines: min(max(lines, 1), 50), color: theme.foreground)
+            } else {
+                text
+                    .font(theme.ui)
+                    .foregroundStyle(theme.foreground)
+            }
+        }
+        .safeLinks()
+        .tint(theme.accent)
+        .textSelection(.enabled)
     }
 }
 
@@ -466,11 +476,13 @@ struct HeaderNodeView: View {
     private var full: some View {
         let title = node.string("title") ?? ""
         let compact = node.bool("compact") == true
-        return HStack(alignment: compact ? .center : .top, spacing: theme.spacing.m) {
+        return VStack(alignment: .leading, spacing: theme.spacing.m) {
             Group {
                 if compact {
                     SessionHeaderRow(node: node)
                         .padding(.trailing, trailingInset)
+                } else if let tabs = node.headerTabs {
+                    tabbed(title, tabs.node)
                 } else if node.headerField != nil || node.bool("inline") == true {
                     ViewThatFits(in: .horizontal) {
                         oneLine(title)
@@ -480,6 +492,7 @@ struct HeaderNodeView: View {
                     stacked(title)
                 }
             }
+            keyLine
         }
         .padding(.horizontal, theme.gutter)
         .padding(.vertical, compact ? dragsWindow ? 0 : theme.spacing.xs : theme.spacing.l)
@@ -488,6 +501,80 @@ struct HeaderNodeView: View {
         .background(alignment: .topLeading) { metaProbe }
         .background { if dragsWindow { WindowDragArea() } }
         .overlay(alignment: .bottom) { theme.border.frame(height: 1) }
+    }
+
+    @ViewBuilder
+    private var keyLine: some View {
+        if let keys = node.string("keys") {
+            ViewThatFits(in: .horizontal) {
+                Text(keys).fixedSize()
+                Text(node.string("keysShort") ?? keys).fixedSize()
+                Text(node.string("keysShort") ?? keys)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            }
+            .font(theme.uiSmall)
+            .foregroundStyle(theme.muted)
+            .help(keys)
+        }
+    }
+
+    private func tabbed(_ title: String, _ tabs: SDUINode) -> some View {
+        let view = SDUINodeView(node: tabs).equatable().environment(\.sduiGutter, false)
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: theme.spacing.l) {
+                titleLine(title).fixedSize()
+                view.fixedSize()
+                lineMeta
+                Spacer(minLength: theme.spacing.m)
+                bar
+            }
+            VStack(alignment: .leading, spacing: theme.spacing.s) {
+                HStack(spacing: theme.spacing.l) {
+                    titleLine(title).fixedSize()
+                    view.fixedSize()
+                    Spacer(minLength: theme.spacing.m)
+                    bar
+                }
+                wrappedMeta
+            }
+            VStack(alignment: .leading, spacing: theme.spacing.m) {
+                HStack(spacing: theme.spacing.m) {
+                    titleLine(title).frame(idealWidth: theme.uiSize * 12, alignment: .leading)
+                    Spacer(minLength: theme.spacing.m)
+                    bar
+                }
+                view
+                wrappedMeta
+            }
+            VStack(alignment: .leading, spacing: theme.spacing.m) {
+                titleLine(title)
+                view
+                wrappedMeta
+                FlowLayout(spacing: theme.spacing.m) { bar }
+                    .padding(.leading, plainStart ? -theme.gutter : 0)
+            }
+        }
+        .padding(.trailing, trailingInset)
+    }
+
+    @ViewBuilder
+    private var wrappedMeta: some View {
+        if let meta = node.string("meta") {
+            Text(meta)
+                .font(theme.uiSmall)
+                .foregroundStyle(theme.muted)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(minWidth: 0, idealWidth: 0, maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    @ViewBuilder
+    private var bar: some View {
+        ForEach(node.headerBar) { child in
+            SDUINodeView(node: child.node).equatable()
+                .fixedSize()
+        }
     }
 
     private var metaInline: Bool {
@@ -511,6 +598,10 @@ struct HeaderNodeView: View {
 
     private var large: Bool { node.bool("large") == true }
 
+    private var plainStart: Bool {
+        large && node.headerField == nil && node.headerBar.first.map { !StackNodeView.filled($0.node) } == true
+    }
+
     private var titleFont: Font { large ? theme.page : theme.heading }
 
     @ViewBuilder
@@ -525,6 +616,7 @@ struct HeaderNodeView: View {
     private var back: some View {
         if let back = node.headerBack {
             HeaderBackChip(label: back.label, id: back.id) { dispatch(back.node, .click) }
+                .alignmentGuide(.firstTextBaseline) { $0[.firstTextBaseline] + (large ? theme.uiSize * 0.18 : 0) }
         }
     }
 
@@ -538,13 +630,8 @@ struct HeaderNodeView: View {
                     .foregroundStyle(theme.foreground)
                     .lineLimit(1)
                     .fixedSize()
-                if let meta = node.string("meta") {
-                    Text(meta)
-                        .font(theme.uiSmall)
-                        .foregroundStyle(theme.muted)
-                        .lineLimit(1)
-                        .fixedSize()
-                }
+                badges
+                lineMeta
             }
             Spacer(minLength: theme.spacing.xl)
             if let field = node.headerField {
@@ -602,31 +689,34 @@ struct HeaderNodeView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             if node.headerField != nil || !node.headerButtons.isEmpty {
-                if width > 0 && width < 480 {
-                    overflowRow
-                } else {
-                    ViewThatFits(in: .horizontal) {
-                        HStack(spacing: theme.spacing.m) {
-                            filter
-                            let bar = node.headerBar
-                            ForEach(bar.filter { $0.node.string("variant") != "danger" }) { child in
-                                SDUINodeView(node: child.node).equatable()
-                            }
-                            let danger = bar.filter { $0.node.string("variant") == "danger" }
-                            let menu = node.headerButtons.filter { $0.node.bool("overflow") == true }
-                            if !danger.isEmpty || !menu.isEmpty {
-                                Spacer(minLength: theme.spacing.m)
-                            }
-                            ForEach(danger) { child in
-                                SDUINodeView(node: child.node).equatable()
-                            }
-                            if !menu.isEmpty {
-                                HeaderMoreMenu(id: "\(node.id ?? "header").more", actions: menu.map(\.node))
-                            }
-                        }
+                Group {
+                    if width > 0 && width < 480 {
                         overflowRow
+                    } else {
+                        ViewThatFits(in: .horizontal) {
+                            HStack(spacing: theme.spacing.m) {
+                                filter
+                                let bar = node.headerBar
+                                ForEach(bar.filter { $0.node.string("variant") != "danger" }) { child in
+                                    SDUINodeView(node: child.node).equatable()
+                                }
+                                let danger = bar.filter { $0.node.string("variant") == "danger" }
+                                let menu = node.headerButtons.filter { $0.node.bool("overflow") == true }
+                                if !danger.isEmpty || !menu.isEmpty {
+                                    Spacer(minLength: theme.spacing.m)
+                                }
+                                ForEach(danger) { child in
+                                    SDUINodeView(node: child.node).equatable()
+                                }
+                                if !menu.isEmpty {
+                                    HeaderMoreMenu(id: "\(node.id ?? "header").more", actions: menu.map(\.node))
+                                }
+                            }
+                            overflowRow
+                        }
                     }
                 }
+                .padding(.leading, plainStart ? -theme.gutter : 0)
             }
         }
     }

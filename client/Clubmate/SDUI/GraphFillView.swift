@@ -432,6 +432,16 @@ private struct GraphFillCard: View {
                         .lineLimit(2)
                         .truncationMode(.tail)
                         .multilineTextAlignment(.leading)
+                    if let tag = card.tag {
+                        Spacer(minLength: 0)
+                        Text(tag)
+                            .font(theme.uiSmall)
+                            .foregroundStyle(theme.warningInk)
+                            .lineLimit(1)
+                            .fixedSize()
+                            .padding(.horizontal, 6 * k)
+                            .background(Capsule().fill(theme.toneBg(theme.warningInk)))
+                    }
                 }
                 .layoutPriority(2)
                 if !card.state.isEmpty {

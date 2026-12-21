@@ -35,12 +35,12 @@ const (
 )
 
 const (
-	howtoKeyLine    = "T trial card · C change · ⌘↩ switch it on · Esc board"
 	newBoardKeyLine = "⌘↩ open the Board writer · Esc back"
 	writerOpenLabel = "Open the Board writer"
-	routeHint       = "Click a step to fill its role · hover a step or an arrow for its rules"
+	routeHint       = "Click a step to fill its role · hover for its rules"
 	assumedHint     = "A dashed step is my assumption, not from your words"
 	routeTooBigText = "This route is too big to draw: each step with who takes it and where it goes."
+	checkLabel      = "Check the change"
 	switchedOffText = "The board is off: no new step starts, and the steps that run now finish. The Board writer may change it; ⌘↩ switches it on again."
 )
 
@@ -85,7 +85,33 @@ func orderRules(rows []ruleRow) []ruleRow {
 	return rows
 }
 
-func (a *app) howtoView(ws, id, ref string) sdui.Node {
+func checkable(b Board) bool {
+	return b.Version == 0 || b.Pending != nil
+}
+
+func switchable(b Board) bool {
+	return !b.Live || b.Pending != nil
+}
+
+func howtoKeyLine(b Board, form string) string {
+	switch form {
+	case formChange:
+		return "⌘↩ open the Board writer · Esc cancel"
+	case formResult:
+		return "Esc close"
+	}
+	var parts []string
+	if checkable(b) {
+		parts = append(parts, "T check the change")
+	}
+	parts = append(parts, "C change", "⇧E export")
+	if switchable(b) {
+		parts = append(parts, "⌘↩ switch it on")
+	}
+	return strings.Join(append(parts, "⇧Z full screen", "Esc board"), keySeparator)
+}
+
+func (a *app) howtoView(ws, id, ref string, mac bool) sdui.Node {
 	base, _ := pageQuery(ref)
 	if base == boardNew {
 		return a.newBoardView(ws, id)
@@ -110,14 +136,18 @@ func (a *app) howtoView(ws, id, ref string) sdui.Node {
 	case b.Version > 0:
 		meta = fmt.Sprintf("off · version %d · no new step starts", b.Version)
 	}
-	trial := sdui.WithAction(sdui.Button(id+"/trial", "Trial card", "play"), actionTrial)
-	change := sdui.WithAction(sdui.Button(id+"/change", "Change…", "bubble.left"), actionChange)
-	export := sdui.WithAction(sdui.Button(id+"/export", "Export", "square.and.arrow.up"), actionExport)
-	actions := []sdui.Node{trial, change, export}
+	var actions []sdui.Node
+	if checkable(b) {
+		actions = append(actions, sdui.WithAction(sdui.Button(id+"/trial", checkLabel, "checkmark.circle"), actionTrial))
+	}
+	actions = append(actions,
+		sdui.WithAction(sdui.Button(id+"/change", "Change…", "bubble.left"), actionChange),
+		sdui.WithAction(sdui.Button(id+"/export", "Export", "square.and.arrow.up"), actionExport),
+	)
 	if b.Live {
 		actions = append(actions, sdui.WithAction(sdui.Button(id+"/off", "Switch it off", "pause.circle"), actionSwitchOff))
 	}
-	if !b.Live || b.Pending != nil {
+	if switchable(b) {
 		label := "Switch it on"
 		if b.Live {
 			label = "Switch the change on"
@@ -128,23 +158,39 @@ func (a *app) howtoView(ws, id, ref string) sdui.Node {
 		}
 		actions = append(actions, on)
 	}
-	body := []sdui.Node{sdui.Header("How this board works · "+b.Title, sdui.HeaderProps{Icon: "questionmark.circle", Meta: meta}, actions...), boardViews(b, id)}
+	var above []sdui.Node
 	switch f.Kind {
 	case formChange:
-		body = append(body, a.changeForm(id))
+		above = append(above, a.changeForm(id))
 	case formResult:
-		body = append(body, resultNode(id, f))
+		above = append(above, resultNode(id, f))
 	}
-	route, assumed := a.routeGraph(ws, id, b, rules)
+	if b.Pending != nil {
+		above = append(above, a.liveChangeNode(ws, b))
+	}
+	route, assumed := a.routeGraph(ws, id, b, rules, mac)
 	hint := routeHint
 	if assumed {
 		hint += " · " + assumedHint
 	}
-	body = append(body, route, sdui.MutedText(hint), sdui.MutedText(a.automationLine(ws, rules)+" · "+wakeCapLine(rules)))
-	if b.Pending != nil {
-		body = append(body, a.liveChangeNode(ws, b))
+	notes := []sdui.Node{sdui.MutedText(a.automationLine(ws, rules) + " · " + wakeCapLine(rules))}
+	if mac {
+		notes = append([]sdui.Node{sdui.MutedText(hint)}, notes...)
 	}
-	return pageKeys(id, howtoKeys, howtoKeyLine+" · ⇧E export", sdui.VStack(sdui.Scroll(sdui.VStack(body...))))
+	foot := sdui.VStack(sdui.Divider(), sdui.WithInset(sdui.WithGap(sdui.VStack(notes...), 4), sdui.InsetPage))
+	head := []sdui.Node{boardHeader(b, meta, actions...), boardViews(b, id)}
+	hints := howtoKeyLine(b, f.Kind)
+	if !mac {
+		body := sdui.WithGap(sdui.VStack(append(above, route, foot)...), 12)
+		return pageKeys(id, howtoKeys, hints, sdui.VStack(append(head, sdui.Scroll(body))...))
+	}
+	if route.Type != "graph" {
+		route = sdui.Scroll(route)
+	}
+	if len(above) > 0 {
+		route = sdui.WithAside(sdui.Split("horizontal", route, sdui.Scroll(sdui.WithInset(sdui.WithGap(sdui.VStack(above...), 12), sdui.InsetPage))))
+	}
+	return pageKeys(id, howtoKeys, hints, sdui.VStack(append(head, route, foot)...))
 }
 
 func wakeCapLine(b Board) string {
@@ -198,7 +244,7 @@ func (a *app) stepFiller(ws string, b Board, s Step) string {
 	return strings.Join(who, ", ")
 }
 
-func (a *app) routeGraph(ws, id string, live, b Board) (sdui.Node, bool) {
+func (a *app) routeGraph(ws, id string, live, b Board, mac bool) (sdui.Node, bool) {
 	order := routeOrder(b)
 	names := stepNames(b, order)
 	ends := map[string]bool{}
@@ -224,6 +270,9 @@ func (a *app) routeGraph(ws, id string, live, b Board) (sdui.Node, bool) {
 			node.Kind, node.KindLabel = sdui.KindCheck, "gate"
 			if s.Gate.Final {
 				node.KindLabel = "final gate"
+			}
+			if s.Gate.Fallback == nil {
+				node.KindLabel += keySeparator + "no fallback"
 			}
 			gateText, gateAssumed := sourceLine(b, "gate:"+s.ID)
 			tips = append(tips, "gate · "+a.ruleLine(ws, b, s))
@@ -258,7 +307,7 @@ func (a *app) routeGraph(ws, id string, live, b Board) (sdui.Node, bool) {
 				tip = names[m.From] + " sends back to " + names[m.To]
 				if m.Cap > 0 {
 					out.Label += fmt.Sprintf(" · cap %d", m.Cap)
-					edge.Label = fmt.Sprintf("cap %d", m.Cap)
+					edge.Label = fmt.Sprintf("back · cap %d", m.Cap)
 					tip += fmt.Sprintf(" · up to %d rounds", m.Cap)
 				}
 			}
@@ -272,10 +321,54 @@ func (a *app) routeGraph(ws, id string, live, b Board) (sdui.Node, bool) {
 		node.Tooltip = strings.Join(tips, "\n")
 		nodes = append(nodes, node)
 	}
+	if !mac {
+		return a.routeWithBacks(ws, id, b, nodes), anyAssumed
+	}
 	if len(nodes) > maxRouteNodes || len(edges) > maxRouteEdges {
 		return routeList(id, nodes), anyAssumed
 	}
-	return sdui.Graph(id+routeSuffix, sdui.GraphProps{Nodes: nodes, Edges: edges}), anyAssumed
+	return sdui.Graph(id+routeSuffix, sdui.GraphProps{Nodes: nodes, Edges: edges, Fill: true, Full: true, FullBack: nameHowto}), anyAssumed
+}
+
+func (a *app) routeWithBacks(ws, id string, b Board, nodes []sdui.GraphNode) sdui.Node {
+	steps := make([]sdui.RouteStep, 0, len(nodes))
+	for _, n := range nodes {
+		s, _ := stepOf(b, n.ID)
+		step := sdui.RouteStep{ID: n.ID, Label: n.Label, Note: n.Detail, State: sdui.StepAhead}
+		if isGate(s) {
+			step.Gate = a.gateBrief(ws, b, s)
+		}
+		var backs []string
+		for _, m := range b.Moves {
+			if m.From != n.ID || !m.Back {
+				continue
+			}
+			back := "↩ back to " + stepName(b, m.To)
+			if m.Cap > 0 {
+				back += fmt.Sprintf(", cap %d", m.Cap)
+			}
+			backs = append(backs, back)
+		}
+		step.Back = strings.Join(backs, keySeparator)
+		steps = append(steps, step)
+	}
+	return sdui.Route(id+routeSuffix, steps)
+}
+
+func (a *app) gateBrief(ws string, b Board, s Step) string {
+	parts := []string{"gate", a.deciderName(ws, b, s)}
+	if len(s.Gate.When) > 0 {
+		parts = append(parts, "only on "+strings.Join(s.Gate.When, " or ")+" changes")
+	}
+	if fb := s.Gate.Fallback; fb != nil {
+		parts = append(parts, fmt.Sprintf("%d min → %s", int(fb.After.Minutes()), a.whoName(ws, fb.To)))
+	} else {
+		parts = append(parts, "no fallback")
+	}
+	if s.Gate.Final {
+		parts = append(parts, "final")
+	}
+	return strings.Join(parts, keySeparator)
 }
 
 func routeList(id string, nodes []sdui.GraphNode) sdui.Node {
@@ -296,35 +389,36 @@ func routeList(id string, nodes []sdui.GraphNode) sdui.Node {
 
 func (a *app) liveChangeNode(ws string, b Board) sdui.Node {
 	next := *b.Pending
+	before, after := stepNames(b, routeOrder(b)), stepNames(next, routeOrder(next))
 	var changes []ruleRow
 	for _, s := range next.Steps {
 		if !hasStep(b, s.ID) {
 			text, assumed := sourceLine(next, s.ID)
-			changes = append(changes, ruleRow{item: sdui.Item{ID: "add:" + s.ID, Label: "Step added: " + roleTitle(next, s), Caption: text, Icon: "plus"}, assumption: assumed})
+			changes = append(changes, ruleRow{item: sdui.Item{ID: "add:" + s.ID, Label: "Step added", Detail: after[s.ID], Caption: text, Icon: "plus"}, assumption: assumed})
 		}
 	}
 	for _, s := range b.Steps {
 		if !hasStep(next, s.ID) {
-			changes = append(changes, ruleRow{item: sdui.Item{ID: "drop:" + s.ID, Label: "Step removed: " + roleTitle(b, s), Icon: "minus"}, assumption: true})
+			changes = append(changes, ruleRow{item: sdui.Item{ID: "drop:" + s.ID, Label: "Step removed", Detail: before[s.ID], Icon: "minus"}, assumption: true})
 		}
 	}
 	for _, m := range next.Moves {
 		if !slices.Contains(b.Moves, m) {
 			text, assumed := sourceLine(next, m.From+">"+m.To)
-			changes = append(changes, ruleRow{item: sdui.Item{ID: "addmove:" + m.From + ">" + m.To, Label: "Move added: " + m.From + " → " + m.To, Caption: text, Icon: "plus"}, assumption: assumed})
+			changes = append(changes, ruleRow{item: sdui.Item{ID: "addmove:" + m.From + ">" + m.To, Label: "Move added", Detail: after[m.From] + " → " + after[m.To], Caption: text, Icon: "plus"}, assumption: assumed})
 		}
 	}
 	for _, m := range b.Moves {
 		if !slices.Contains(next.Moves, m) {
-			changes = append(changes, ruleRow{item: sdui.Item{ID: "dropmove:" + m.From + ">" + m.To, Label: "Move removed: " + m.From + " → " + m.To, Icon: "minus"}, assumption: true})
+			changes = append(changes, ruleRow{item: sdui.Item{ID: "dropmove:" + m.From + ">" + m.To, Label: "Move removed", Detail: before[m.From] + " → " + before[m.To], Icon: "minus"}, assumption: true})
 		}
 	}
 	items := make([]sdui.Item, 0, len(changes))
 	for _, r := range orderRules(changes) {
-		r.item.Disabled = true
+		r.item.Disabled, r.item.Strong = true, true
 		items = append(items, r.item)
 	}
-	nodes := []sdui.Node{sdui.StrongText("This change waits until you switch it on")}
+	nodes := []sdui.Node{sdui.Markdown("**This change waits until you switch it on**")}
 	if len(items) > 0 {
 		nodes = append(nodes, sdui.List(b.ID+"/changes", items, ""))
 	}
@@ -335,7 +429,7 @@ func (a *app) liveChangeNode(ws string, b Board) sdui.Node {
 		if !ok {
 			continue
 		}
-		cards = append(cards, sdui.Item{ID: i.Card, Label: fmt.Sprintf("#%d %s", i.Number, c.Title), Caption: impactText(b, i), Icon: "rectangle.portrait"})
+		cards = append(cards, sdui.Item{ID: i.Card, Label: fmt.Sprintf("#%d %s", i.Number, c.Title), Detail: impactText(b, i), Strong: true, Icon: "rectangle.portrait"})
 	}
 	if len(cards) > 0 {
 		nodes = append(nodes, sdui.MutedText("Cards on the board now"), sdui.WithAction(sdui.List(b.ID+"/impact", cards, ""), actionOpenCard))
@@ -392,6 +486,9 @@ func (a *app) howtoAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref string
 		}
 		switch combo {
 		case "t":
+			if b, ok := a.store.board(ws, base); !ok || !checkable(b) {
+				return nil, nil
+			}
 			action = actionTrial
 		case "c":
 			action = actionChange
@@ -420,6 +517,8 @@ func (a *app) howtoAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref string
 		return nil, errBoardNotFound
 	}
 	switch action {
+	case sdui.OnSelect:
+		return nil, nil
 	case actionOpen:
 		step, err := stringValue(ev.Value)
 		if err != nil {
@@ -450,7 +549,7 @@ func (a *app) howtoAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref string
 		if err != nil {
 			return nil, err
 		}
-		a.setForm(ws, id, pageForm{Kind: formResult, Step: "Trial card", Lines: trialLines(b, out)})
+		a.setForm(ws, id, pageForm{Kind: formResult, Step: checkLabel, Lines: trialLines(b, out)})
 	case actionExport:
 		out, err := a.run(ctx, ev, cmdid.FactoryExport, exportArgs{Board: b.ID, Path: exportName(b.Title)})
 		if err != nil {

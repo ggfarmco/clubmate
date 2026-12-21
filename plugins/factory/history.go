@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"maps"
 	"slices"
 	"strings"
 
@@ -20,6 +21,7 @@ const (
 	nameBoard   = "Board"
 
 	backTitleRunes = 28
+	backSuffix     = "/back"
 )
 
 var viewKeyKinds = map[string]string{
@@ -326,6 +328,9 @@ func shortTitle(s string) string {
 }
 
 func (a *app) sidebarMark(ws string) string {
+	if a.ui == nil {
+		return ""
+	}
 	a.ui.mu.Lock()
 	pages := a.ui.pages(ws).hist.pages
 	root := ""
@@ -340,7 +345,8 @@ func (a *app) sidebarMark(ws string) string {
 	case pageMorning:
 		return root
 	case kindBoard, kindTeam, kindJournal:
-		return boardPage(ref)
+		base, _ := pageQuery(ref)
+		return boardPage(base)
 	case kindHowto:
 		if base, _ := pageQuery(ref); base != boardNew {
 			return boardPage(base)
@@ -348,6 +354,10 @@ func (a *app) sidebarMark(ws string) string {
 		return newBoardPage
 	}
 	return ""
+}
+
+func boardHeader(b Board, meta string, actions ...sdui.Node) sdui.Node {
+	return sdui.WithInline(sdui.Header(b.Title, sdui.HeaderProps{Icon: "square.grid.3x2", Meta: meta, Large: true}, actions...))
 }
 
 func boardViews(b Board, page string) sdui.Node {
@@ -369,17 +379,16 @@ func viewKeyTarget(combo, board string) string {
 	return ""
 }
 
-func withBack(n sdui.Node, id, name string) (sdui.Node, bool) {
+func withHeader(n sdui.Node, edit func(children []sdui.Node, i int) []sdui.Node) (sdui.Node, bool) {
 	for i, c := range n.Children {
 		if c.Type == "header" {
-			back := sdui.WithAction(sdui.Button(id+"/back", name, "chevron.left"), actionBack)
-			c.Children = slices.Insert(slices.Clone(c.Children), 0, back)
+			c.Props = maps.Clone(c.Props)
 			children := slices.Clone(n.Children)
 			children[i] = c
-			n.Children = children
+			n.Children = edit(children, i)
 			return n, true
 		}
-		if child, ok := withBack(c, id, name); ok {
+		if child, ok := withHeader(c, edit); ok {
 			children := slices.Clone(n.Children)
 			children[i] = child
 			n.Children = children
@@ -387,4 +396,21 @@ func withBack(n sdui.Node, id, name string) (sdui.Node, bool) {
 		}
 	}
 	return n, false
+}
+
+func withBack(n sdui.Node, id, name string) (sdui.Node, bool) {
+	return withHeader(n, func(children []sdui.Node, i int) []sdui.Node {
+		children[i].Props["back"] = sdui.HeaderBack{ID: id + backSuffix, Label: name, Action: actionBack}
+		return children
+	})
+}
+
+func withViews(n sdui.Node) (sdui.Node, bool) {
+	return withHeader(n, func(children []sdui.Node, i int) []sdui.Node {
+		if i+1 >= len(children) || children[i+1].Type != "tabs" {
+			return children
+		}
+		children[i].Children = append(slices.Clone(children[i].Children), children[i+1])
+		return slices.Delete(children, i+1, i+2)
+	})
 }

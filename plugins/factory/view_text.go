@@ -1,0 +1,46 @@
+package main
+
+import (
+	"regexp"
+	"strings"
+
+	"clubmate/pkg/sdui"
+)
+
+const (
+	sectionGap = 20
+	headingGap = 6
+)
+
+var (
+	blockMark = regexp.MustCompile("(?m)^\\s*(?:[-*+] |[0-9]+[.)] |#{1,6} |>|```|\\|)")
+	codeSpan  = regexp.MustCompile("(?s)```.*?```|`[^`\\n]*`")
+	toolWord  = regexp.MustCompile(`(^|[\s(,;:"'])([a-z][a-z0-9]*(?:_[a-z0-9]+)+)\b`)
+	atMention = regexp.MustCompile(`(^|[\s(,;:"'])(@[\p{L}][\p{L}\p{N}-]*)`)
+)
+
+var plain = strings.NewReplacer("**", "", "`", "").Replace
+
+func section(nodes ...sdui.Node) sdui.Node {
+	return sdui.WithGap(sdui.VStack(nodes...), headingGap)
+}
+
+func headingNote(title, note string) sdui.Node {
+	return sdui.HStack(sdui.StrongText(title), sdui.MutedText(note))
+}
+
+func prose(text string) string {
+	var out strings.Builder
+	mark := func(s string) {
+		s = toolWord.ReplaceAllString(s, "$1`$2`")
+		out.WriteString(atMention.ReplaceAllString(s, "$1**$2**"))
+	}
+	from := 0
+	for _, at := range codeSpan.FindAllStringIndex(text, -1) {
+		mark(text[from:at[0]])
+		out.WriteString(text[at[0]:at[1]])
+		from = at[1]
+	}
+	mark(text[from:])
+	return out.String()
+}

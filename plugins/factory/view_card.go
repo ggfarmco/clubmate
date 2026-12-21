@@ -37,6 +37,9 @@ const (
 	formPriority = "priority"
 
 	entryLayout = "Jan 2 15:04"
+
+	cardTextLines = 6
+	postLines     = 12
 )
 
 var (
@@ -139,16 +142,18 @@ func (a *app) cardView(_ context.Context, ws, ref string) sdui.Node {
 		actions = append(actions, sdui.WithConfirm(sdui.WithAction(sdui.Button(id+"/revert", "Revert…", "arrow.uturn.backward.circle"), actionRevert), "Start a run that reverts this card's commit and lands the revert?"))
 	}
 	stateText, _ := a.stateLine(b, c)
-	header := sdui.Header(cardTitle(c), sdui.HeaderProps{Icon: "rectangle.portrait", Meta: b.Title + " · " + stateText}, actions...)
-	body := []sdui.Node{header}
+	header := sdui.WithInline(sdui.Header(cardTitle(c), sdui.HeaderProps{Meta: b.Title + " · " + stateText, Large: true}, actions...))
+	var body []sdui.Node
 	if c.State == stateAsksYou {
 		body = append(body, a.questionNode(id, c, run, linked))
 	}
 	if f := a.form(ws, id); f.Kind != "" {
 		body = append(body, a.cardForm(id, b, c, f))
 	}
-	body = append(body, a.sideColumn(ws, id, b, c), a.timelineNode(ws, id, b, c, before, moves), postForm(id))
-	return pageKeys(id, cardKeys, cardKeyHints, sdui.VStack(sdui.Scroll(sdui.VStack(body...))))
+	body = append(body, a.sideColumn(ws, id, b, c)...)
+	body = append(body, a.timelineNode(ws, id, b, c, before, moves))
+	content := sdui.WithInset(sdui.WithGap(sdui.VStack(body...), sectionGap), sdui.InsetPage)
+	return pageKeys(id, cardKeys, cardKeyHints, sdui.VStack(header, sdui.Scroll(content), sdui.VStack(sdui.Divider(), postForm(id))))
 }
 
 func (a *app) currentRun(ws string, c Card) (string, bool) {
@@ -192,95 +197,107 @@ func property(label, value string) sdui.Node {
 	return sdui.HStack(sdui.MutedText(label), sdui.Text(value))
 }
 
-func (a *app) sideColumn(ws, id string, b Board, c Card) sdui.Node {
+func (a *app) sideColumn(ws, id string, b Board, c Card) []sdui.Node {
 	var rows []sdui.Node
 	if c.Text != "" {
-		rows = append(rows, sdui.MutedText("Text"), sdui.Markdown(c.Text))
+		rows = append(rows, sdui.WithLines(sdui.Markdown(c.Text), cardTextLines))
 	}
 	if c.AcceptWhen != "" {
 		rows = append(rows, property("Accept when", c.AcceptWhen))
 	}
-	rows = append(rows, sdui.WithPickLocal(sdui.WithAction(sdui.List(id+"/board", []sdui.Item{
-		{ID: boardPage(b.ID), Label: b.Title, Detail: "Board", Icon: "square.grid.3x2", Activity: pageActivity(boardPage(b.ID))},
-	}, ""), actionOpen)))
-	if line := a.returnLine(ws, b, c); line != "" {
-		rows = append(rows, sdui.Text(line))
+	if n, ok := a.returnNode(ws, b, c); ok {
+		rows = append(rows, n)
 	}
-	rows = append(rows, sdui.MutedText("Route"))
-	for _, line := range a.routeLines(ws, b, c) {
-		rows = append(rows, sdui.Text(line))
-	}
+	route := []sdui.Node{sdui.StrongText("Route"), sdui.Route(id+routeSuffix, a.routeSteps(ws, b, c))}
 	if _, ok := a.skippedGate(ws, b, c); ok {
-		rows = append(rows, sdui.WithAction(sdui.Button(id+"/gateApply", "Make this gate apply", "checkmark.seal"), actionGateApply))
+		route = append(route, sdui.WithAction(sdui.Button(id+"/gateApply", "Make this gate apply", "checkmark.seal"), actionGateApply))
 	}
 	if note := a.cardNote(ws, c); note != "" {
-		rows = append(rows, sdui.MutedText(note))
+		route = append(route, sdui.MutedText(note))
 	}
-	return sdui.VStack(rows...)
+	return append(rows, section(route...))
 }
 
-func (a *app) routeLines(ws string, b Board, c Card) []string {
+func (a *app) routeSteps(ws string, b Board, c Card) []sdui.RouteStep {
 	order := routeOrder(b)
 	dots := routeDots(b, c)
 	skipped := a.skippedByAnalyst(ws, c)
-	lines := make([]string, 0, len(order))
+	steps := make([]sdui.RouteStep, 0, len(order))
 	for i, stepID := range order {
 		s, _ := stepOf(b, stepID)
-		line := stepLabel(b, s)
+		step := sdui.RouteStep{ID: stepID, State: sdui.StepAhead}
+		step.Label, step.Role = stepAndRole(b, s)
+		var notes []string
 		switch dots[i] {
 		case "done":
-			line = "✓ " + line
-		case "here":
-			line = "● " + line + " · here"
+			step.State = sdui.StepDone
 		case "skipped":
-			line = "✓ " + line
-		default:
-			line = "○ " + line
+			step.State = sdui.StepSkipped
+		case "here":
+			step.State = sdui.StepHere
+			notes = append(notes, "here")
+			switch {
+			case c.State == stateAsksYou || c.State == stateWaitsForApproval:
+				step.State, notes[0] = sdui.StepWaits, "waits for you"
+			case needsYou(c.State):
+				step.State, notes[0] = sdui.StepBlocked, "blocked"
+			}
 		}
 		if skip := c.Marks.SkippedByHand; skip != nil && skip.Gate == stepID {
-			line += " · skipped by hand · " + a.whoName(ws, skip.By) + ", " + skip.At.In(time.Local).Format(clockLayout)
+			notes = append(notes, "skipped by hand · "+a.whoName(ws, skip.By)+", "+skip.At.In(time.Local).Format(clockLayout))
 		} else if why, ok := skipped[stepID]; ok {
-			line += " · " + why
+			if step.State == sdui.StepDone {
+				step.State = sdui.StepSkipped
+			}
+			notes = append(notes, why)
 			if s.Gate != nil && gateApplies(*s.Gate, c) {
-				line += " · applies from the next pass"
+				notes = append(notes, "applies from the next pass")
 			}
 		}
 		if n, limit := roundsInto(b, c, stepID); n > 0 {
-			line += " · ↺ " + strconv.Itoa(n)
+			round := "↺ " + strconv.Itoa(n)
 			if limit > 0 {
-				line += " of " + strconv.Itoa(limit)
+				round += " of " + strconv.Itoa(limit)
 			}
+			notes = append(notes, round)
 		}
-		lines = append(lines, line)
+		step.Note = strings.Join(notes, keySeparator)
+		if isGate(s) {
+			step.Gate = a.gateBrief(ws, b, s)
+		}
+		steps = append(steps, step)
 	}
-	return lines
+	return steps
 }
 
-func stepLabel(b Board, s Step) string {
-	role := roleTitle(b, s)
+func stepAndRole(b Board, s Step) (step, role string) {
+	role = roleTitle(b, s)
 	if s.Title == "" || s.Title == role {
-		return role
+		return role, ""
 	}
-	return s.Title + " · " + role
+	return s.Title, role
 }
 
-func (a *app) returnLine(ws string, b Board, c Card) string {
+func (a *app) returnNode(ws string, b Board, c Card) (sdui.Node, bool) {
 	entries := a.tl.list(ws, c.ID, 0, a.tl.count(ws, c.ID))
-	for j := len(entries) - 1; j >= 0; j-- {
-		e := entries[j]
+	for _, e := range slices.Backward(entries) {
 		if e.Kind != entryMove || e.To != c.Step {
 			continue
 		}
 		if !e.Back {
-			return ""
+			return sdui.Node{}, false
 		}
-		from := e.From
-		if s, ok := stepOf(b, e.From); ok {
-			from = roleTitle(b, s)
+		head := "Why it is here · " + e.At.In(time.Local).Format(entryLayout)
+		if n, limit := roundsInto(b, c, c.Step); n > 0 && limit > 0 {
+			head += fmt.Sprintf(" · round %d of %d", n, limit)
 		}
-		return strings.TrimSuffix("↩ Came back from "+from+": "+e.Why, ": ")
+		line := fmt.Sprintf("**%s sent it back from %s**", a.entryWho(ws, e), stepName(b, e.From))
+		if e.Why != "" {
+			line += ": " + e.Why
+		}
+		return sdui.Card("", "", sdui.MutedText(head), sdui.Markdown(line)), true
 	}
-	return ""
+	return sdui.Node{}, false
 }
 
 func roundsInto(b Board, c Card, step string) (int, int) {
@@ -314,7 +331,7 @@ func (a *app) timelineNode(ws, id string, b Board, c Card, before int, moves boo
 	if moves {
 		title = "Timeline · moves only"
 	}
-	nodes := []sdui.Node{sdui.MutedText(title)}
+	nodes := []sdui.Node{sdui.StrongText(title)}
 	var items []sdui.Item
 	lists := 0
 	flush := func() {
@@ -333,81 +350,33 @@ func (a *app) timelineNode(ws, id string, b Board, c Card, before int, moves boo
 		earlier := cardPage(c.ID + "?before=" + strconv.Itoa(start))
 		items = append(items, sdui.Item{ID: earlier, Label: "Show earlier", Icon: "arrow.up", Activity: pageActivity(earlier)})
 	}
+	day := ""
 	for _, e := range entries {
 		if moves && e.Kind != entryMove {
 			continue
 		}
-		if e.Kind == entryPost {
-			flush()
-			who := a.whoName(ws, e.By)
-			nodes = append(nodes, sdui.VStack(sdui.MutedText(who+" · "+e.At.In(time.Local).Format(entryLayout)), sdui.Markdown(e.Text)))
+		if s := a.daySection(e); s.Label != day {
+			day = s.Label
+			items = append(items, s)
+		}
+		row := a.eventRow(ws, b, e)
+		if e.Kind != entryPost {
+			items = append(items, row)
 			continue
 		}
-		item := sdui.Item{ID: e.ID, Label: a.entryText(ws, b, e), Caption: e.At.In(time.Local).Format(entryLayout), Icon: entryIcon(e)}
-		if e.Run != "" && e.Kind == entryRetro {
-			item.Detail = "transcript"
+		if len([]rune(e.Text)) <= timelinePostLen && !blockMark.MatchString(e.Text) {
+			items = append(items, wholePost(row, e.Text))
+			continue
 		}
-		items = append(items, item)
+		items = append(items, wholePost(row, ""))
+		flush()
+		nodes = append(nodes, sdui.WithLines(sdui.Markdown(e.Text), postLines))
 	}
 	flush()
 	if len(nodes) == 1 {
-		return sdui.VStack(sdui.MutedText(title), sdui.Empty("Nothing in the thread yet"))
+		nodes = append(nodes, sdui.MutedText("Nothing in the thread yet"))
 	}
-	return sdui.VStack(nodes...)
-}
-
-func entryIcon(e Entry) string {
-	switch e.Kind {
-	case entryMove:
-		if e.Back {
-			return "arrow.uturn.backward"
-		}
-		return "arrow.right"
-	case entryVerdict:
-		return "checkmark.seal"
-	case entryMark:
-		return "flag"
-	case entryRetro:
-		return "arrow.triangle.2.circlepath"
-	}
-	return "text.bubble"
-}
-
-func (a *app) entryText(ws string, b Board, e Entry) string {
-	who := a.whoName(ws, e.By)
-	if kind, _, _ := ParseAddress(string(e.By)); kind == addrSession && e.From != "" {
-		who = "from " + e.From
-	}
-	stepName := func(id string) string {
-		s, ok := stepOf(b, id)
-		if !ok {
-			return id
-		}
-		return roleTitle(b, s)
-	}
-	var text string
-	switch e.Kind {
-	case entryMove:
-		text = who + " moved it to " + stepName(e.To)
-	case entryVerdict:
-		if e.ByFallback && e.Ran != "" {
-			who = shortWho(e.By, who) + " not available · " + titleCase(e.Ran) + " decided"
-		}
-		text = who + " · " + e.Text + " at " + stepName(e.Step)
-		if e.To != "" {
-			text += " → " + stepName(e.To)
-		}
-	case entryMark:
-		text = stepName(e.Step) + " · " + e.Text
-	case entryRetro:
-		text = "retro · " + e.Text
-	default:
-		text = who + ": " + e.Text
-	}
-	if e.Why != "" {
-		text += " · " + e.Why
-	}
-	return text
+	return section(nodes...)
 }
 
 func (a *app) cardForm(id string, b Board, c Card, f pageForm) sdui.Node {
@@ -456,6 +425,8 @@ func (a *app) cardAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref string,
 	}
 	fields := fieldsValue(ev.Value)
 	switch ev.Action {
+	case sdui.OnSelect:
+		return nil, nil
 	case actionKey:
 		combo, err := stringValue(ev.Value)
 		if err != nil {

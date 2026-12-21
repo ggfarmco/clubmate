@@ -69,7 +69,7 @@ func (s RouteStep) row() Item {
 }
 
 func storeRows(items []Item) []Item {
-	if !slices.ContainsFunc(items, func(i Item) bool { return i.Lead != "" || i.Excerpt != "" }) {
+	if !slices.ContainsFunc(items, func(i Item) bool { return i.Lead != "" || i.Excerpt != "" || len(i.Cells) > 0 }) {
 		return items
 	}
 	rows := slices.Clone(items)
@@ -79,6 +79,14 @@ func storeRows(items []Item) []Item {
 		}
 		if row.Excerpt != "" && row.Caption == "" {
 			rows[i].Caption = oneLine(row.Excerpt, storeExcerptLen)
+		}
+		if len(row.Cells) > 0 && !row.Section && row.Detail == "" {
+			rows[i].Detail = joinRow(row.Cells[0].Text, row.Cells[0].Detail)
+			var rest []string
+			for _, c := range row.Cells[1:] {
+				rest = append(rest, c.Text, c.Detail)
+			}
+			rows[i].Caption = joinRow(rest...)
 		}
 	}
 	return rows

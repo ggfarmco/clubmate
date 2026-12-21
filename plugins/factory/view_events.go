@@ -1,0 +1,150 @@
+package main
+
+import (
+	"cmp"
+	"strconv"
+	"strings"
+	"time"
+
+	"clubmate/pkg/sdui"
+)
+
+const (
+	entryQuestion = "question"
+
+	dayLayout        = "Jan 2"
+	transcriptBadge  = "transcript"
+	postedSuffix     = " · posted"
+	timelinePostLen  = 280
+	clippedPostChars = 200
+)
+
+func dayLabel(at, now time.Time) string {
+	at, now = at.In(time.Local), now.In(time.Local)
+	day := at.Format(dayLayout)
+	switch at.Format(time.DateOnly) {
+	case now.Format(time.DateOnly):
+		return "Today · " + day
+	case now.AddDate(0, 0, -1).Format(time.DateOnly):
+		return "Yesterday · " + day
+	}
+	return day
+}
+
+func (a *app) daySection(e Entry) sdui.Item {
+	return sdui.Item{ID: "day:" + e.ID, Label: dayLabel(e.At, a.now()), Section: true}
+}
+
+func stepName(b Board, id string) string {
+	if s, ok := stepOf(b, id); ok {
+		return roleTitle(b, s)
+	}
+	return id
+}
+
+func (a *app) entryWho(ws string, e Entry) string {
+	if kind, _, _ := ParseAddress(string(e.By)); kind == addrSession && e.From != "" {
+		return "from " + e.From
+	}
+	who := a.whoName(ws, e.By)
+	if who == "you" {
+		return "You"
+	}
+	return cmp.Or(who, "An agent")
+}
+
+func landingMark(text string) bool {
+	return strings.HasPrefix(text, markLanded) || strings.HasPrefix(text, markRefused) || strings.HasPrefix(text, markRevertLanded) || text == markReverted
+}
+
+func (a *app) eventRow(ws string, b Board, e Entry) sdui.Item {
+	who := a.entryWho(ws, e)
+	row := sdui.Item{ID: e.ID, Lead: e.At.In(time.Local).Format(clockLayout), Icon: entryIcon(e)}
+	why := func(text string) string {
+		if e.Why == "" {
+			return text
+		}
+		return strings.TrimPrefix(text+" · "+e.Why, " · ")
+	}
+	switch e.Kind {
+	case entryMove:
+		row.Label = who + " · moved it"
+		row.Detail = why(stepName(b, e.From) + " → " + stepName(b, e.To))
+		if e.Back {
+			row.Label, row.Strong, row.Tone = who+" · sent it back", true, "warning"
+		}
+	case entryVerdict:
+		row.Label, row.Strong = who+" · "+verdictWord(e.Text), true
+		text := "at " + stepName(b, e.Step)
+		if e.ByFallback {
+			row.Badge = "decided for you"
+			if e.Ran != "" {
+				row.Label = shortWho(e.By, who) + " not available · " + titleCase(e.Ran) + " decided"
+				text = verdictWord(e.Text) + " " + text
+			}
+		}
+		if e.To != "" {
+			text += " → " + stepName(b, e.To)
+		}
+		row.Detail = why(text)
+	case entryMark:
+		row.Label, row.Detail, row.Strong = stepName(b, e.Step)+" · "+e.Text, e.Why, landingMark(e.Text)
+	case entryRetro:
+		row.Label, row.Detail = who+" · retro", why(e.Text)
+		if e.Run != "" {
+			row.Badge = transcriptBadge
+		}
+	case entryQuestion:
+		row.Label, row.Detail, row.Strong, row.Tone = who+" · asks you", e.Text, true, "warning"
+	default:
+		row.Label, row.Excerpt = who+postedSuffix, clip(strings.Join(strings.Fields(plain(e.Text)), " "), clippedPostChars)
+	}
+	return row
+}
+
+func verdictWord(kind string) string {
+	switch kind {
+	case verdictApprove:
+		return "approved"
+	case verdictRevise:
+		return "asked to revise"
+	case verdictSendBack:
+		return "sent it back"
+	}
+	return kind
+}
+
+func cardHeading(e Entry, c Card) sdui.Item {
+	row := sdui.Item{ID: "run:" + e.ID, Label: "#" + strconv.Itoa(c.Number) + " " + c.Title, Section: true, Strong: true}
+	if c.Backlog > 0 {
+		row.Detail = "from backlog #" + strconv.Itoa(c.Backlog)
+	}
+	return row
+}
+
+func entryIcon(e Entry) string {
+	switch e.Kind {
+	case entryMove:
+		if e.Back {
+			return "arrow.uturn.backward"
+		}
+		return "arrow.right"
+	case entryVerdict:
+		return "checkmark.seal"
+	case entryMark:
+		return "flag"
+	case entryRetro:
+		return "arrow.triangle.2.circlepath"
+	case entryQuestion:
+		return "questionmark.bubble"
+	}
+	return "text.bubble"
+}
+
+func wholePost(row sdui.Item, text string) sdui.Item {
+	row.Label = strings.TrimSuffix(row.Label, postedSuffix)
+	row.Strong = true
+	row.Excerpt = ""
+	row.Detail = strings.TrimSpace(plain(text))
+	return row
+}

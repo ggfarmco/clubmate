@@ -82,7 +82,7 @@ func (a *app) needPreview(ws string, needs []Need, target string) sdui.Node {
 		body = append(body, a.summaryNodes(ws, b, c, c.Step)...)
 		word, icon := needAction(c)
 		open := sdui.WithVariant(sdui.WithAction(sdui.Button(needsOpenPrefix+target, word, icon), actionOpenNeed), sdui.VariantPrimary)
-		return sdui.VStack(append(body, open)...)
+		return sdui.WithInset(sdui.WithGap(sdui.VStack(append(body, sdui.HStack(open))...), 10), sdui.InsetPage)
 	}
 	return sdui.Empty("Nothing waits for you")
 }

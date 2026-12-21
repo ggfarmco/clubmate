@@ -90,7 +90,7 @@ func (a *app) morningView(ws, id, ref string) sdui.Node {
 	if awayOn {
 		awayLabel = "I'm back"
 	}
-	header := sdui.Header(title, sdui.HeaderProps{Icon: icon},
+	header := sdui.Header(title, sdui.HeaderProps{Icon: icon, Large: true},
 		sdui.WithAction(sdui.Button(id+"/away", awayLabel, "moon"), actionAway))
 	body := []sdui.Node{header, sdui.MutedText(awayLine(m, awayOn))}
 	rows := morningRows(m, group)

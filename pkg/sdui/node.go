@@ -39,6 +39,14 @@ type Item struct {
 	Lead     string      `json:"lead,omitempty"`
 	Excerpt  string      `json:"excerpt,omitempty"`
 	Strong   bool        `json:"strong,omitempty"`
+	Cells    []ItemCell  `json:"cells,omitempty"`
+	Under    bool        `json:"under,omitempty"`
+}
+
+type ItemCell struct {
+	Text   string `json:"text"`
+	Detail string `json:"detail,omitempty"`
+	Tone   string `json:"tone,omitempty"`
 }
 
 type ListCreate struct {
@@ -426,6 +434,7 @@ func WithGap(n Node, gap int) Node {
 const (
 	InsetBar  = "bar"
 	InsetFoot = "foot"
+	InsetPage = "page"
 )
 
 func WithInset(n Node, inset string) Node {
@@ -450,6 +459,10 @@ func Divider() Node {
 
 func Split(direction string, children ...Node) Node {
 	return Node{Type: "split", Props: map[string]any{"direction": direction}, Children: children}
+}
+
+func WithAside(n Node) Node {
+	return withProp(n, "aside", true)
 }
 
 func Scroll(child Node) Node {
@@ -586,6 +599,10 @@ func MutedText(text string) Node {
 
 func MonoText(text string) Node {
 	return Node{Type: "text", Props: map[string]any{"text": text, "style": "mono"}}
+}
+
+func TitleText(text string) Node {
+	return Node{Type: "text", Props: map[string]any{"text": text, "style": "title"}}
 }
 
 func StrongText(text string) Node {
@@ -1164,6 +1181,8 @@ type HeaderProps struct {
 	SessionsNew    string
 	Back           *HeaderBack
 	Large          bool
+	Keys           string
+	KeysShort      string
 }
 
 func Header(title string, p HeaderProps, actions ...Node) Node {
@@ -1198,6 +1217,7 @@ func Header(title string, p HeaderProps, actions ...Node) Node {
 	if p.Large {
 		props["large"] = true
 	}
+	props = withOptional(withOptional(props, "keys", p.Keys), "keysShort", p.KeysShort)
 	props = withOptional(props, "sessionsAction", p.SessionsAction)
 	props = withOptional(props, "sessionsNew", p.SessionsNew)
 	return Node{Type: "header", Props: props, Children: actions}

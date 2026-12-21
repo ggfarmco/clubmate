@@ -351,8 +351,8 @@ struct ListNode: View {
                         Spacer()
                         if let detail = heading.detail { Text(detail).monospacedDigit() }
                     }
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(Color.captionInk)
+                    .font(heading.strong ? .headline : .footnote.weight(.semibold))
+                    .foregroundStyle(heading.strong ? Color.text : Color.captionInk)
                 }
             } row: { id in
                 if let item = byID[id] {

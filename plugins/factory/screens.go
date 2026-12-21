@@ -201,7 +201,7 @@ func (a *app) pageTreeFor(ctx context.Context, ws, id string, mac bool) sdui.Nod
 	case kindCard:
 		return a.cardView(ctx, ws, ref)
 	case kindGate:
-		return a.gateView(ctx, ws, ref)
+		return a.gateView(ctx, ws, ref, mac)
 	case kindJournal:
 		return a.journalView(ws, id, ref)
 	case pageMine:
@@ -209,11 +209,11 @@ func (a *app) pageTreeFor(ctx context.Context, ws, id string, mac bool) sdui.Nod
 	case pageIdea:
 		return a.ideaView(ws, id)
 	case kindTeam:
-		return a.teamView(ws, id, ref)
+		return a.teamView(ws, id, ref, mac)
 	case kindAgent:
-		return a.profileView(ws, id, ref)
+		return a.profileView(ws, id, ref, mac)
 	case kindHowto:
-		return a.howtoView(ws, id, ref)
+		return a.howtoView(ws, id, ref, mac)
 	case pageMorning:
 		return a.morningView(ws, id, ref)
 	}
@@ -232,14 +232,26 @@ func (a *app) keyLine(ws, id string) string {
 	if kind == pageMorning {
 		return a.morningKeyLine(ws, id)
 	}
-	if kind == kindGate {
+	switch kind {
+	case kindGate:
 		return a.gateLine(ws, ref)
+	case kindJournal:
+		_, q := pageQuery(ref)
+		return journalKeyLine(journalFilterOf(q))
+	case kindHowto:
+		if b, ok := a.store.board(ws, viewBoard(id)); ok {
+			return howtoKeyLine(b, a.form(ws, id).Kind)
+		}
+	case kindAgent:
+		return a.profileLine(ws, ref)
+	case kindTeam:
+		return teamKeyLine(a.form(ws, id).Kind)
 	}
 	return macKeyLine(id)
 }
 
 func macKeyLine(id string) string {
-	kind, ref := pageOf(id)
+	kind, _ := pageOf(id)
 	switch kind {
 	case pageNeeds:
 		return needsKeyHints
@@ -249,17 +261,10 @@ func macKeyLine(id string) string {
 		return cardKeyLine
 	case kindGate:
 		return gateKeyLine
-	case kindJournal:
-		return journalKeyLine
-	case kindTeam:
-		return teamKeyLine
 	case kindAgent:
 		return profileKeyLine
 	case kindHowto:
-		if base, _ := pageQuery(ref); base == boardNew {
-			return newBoardKeyLine
-		}
-		return howtoKeyLine
+		return newBoardKeyLine
 	case pageIdea:
 		return ideaKeyLine
 	case pageMine:
@@ -278,20 +283,11 @@ func shortKeyLine(line string) string {
 }
 
 func withKeyLine(n sdui.Node, line string) (sdui.Node, bool) {
-	for i, c := range n.Children {
-		if c.Type == "header" {
-			children := slices.Clone(n.Children)
-			n.Children = slices.Insert(children, i+1, sdui.WithShort(sdui.MutedText(line+keysSuffix), shortKeyLine(line)))
-			return n, true
-		}
-		if child, ok := withKeyLine(c, line); ok {
-			children := slices.Clone(n.Children)
-			children[i] = child
-			n.Children = children
-			return n, true
-		}
-	}
-	return n, false
+	return withHeader(n, func(children []sdui.Node, i int) []sdui.Node {
+		children[i].Props["keys"] = line + keysSuffix
+		children[i].Props["keysShort"] = shortKeyLine(line)
+		return children
+	})
 }
 
 func (a *app) startScreens() {
@@ -408,6 +404,7 @@ func (s scope) covers(id string) bool {
 func (a *app) renderView(ctx context.Context, ws, id string) {
 	a.prepare(ctx, ws, id)
 	node := a.pageTreeFor(ctx, ws, id, true)
+	node, _ = withViews(node)
 	if line := a.keyLine(ws, id); line != "" {
 		node, _ = withKeyLine(node, line)
 	}
@@ -502,6 +499,7 @@ func (a *app) screenEvent(ctx context.Context, payload json.RawMessage) {
 	a.ui.mu.Unlock()
 	if len(front) > 0 {
 		a.arriveFront(s.Workspace, front[0])
+		a.renderHome(ctx, s.Workspace)
 	}
 	for _, id := range append(front, behind...) {
 		a.renderView(ctx, s.Workspace, id)
@@ -684,6 +682,7 @@ func (a *app) display(ctx context.Context, ws, target string) error {
 		return nil
 	}
 	a.renderView(ctx, ws, target)
+	a.renderHome(ctx, ws)
 	return a.uiHost.Focus(ctx, ws, factorySection, viewSlot(target))
 }
 

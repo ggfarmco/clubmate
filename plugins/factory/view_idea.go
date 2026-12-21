@@ -31,7 +31,7 @@ var (
 
 func (a *app) ideaView(ws, id string) sdui.Node {
 	boards := a.store.boards(ws)
-	header := sdui.Header("New card or idea", sdui.HeaderProps{Icon: "plus"})
+	header := sdui.Header("New card or idea", sdui.HeaderProps{Icon: "plus", Large: true})
 	if len(boards) == 0 {
 		return sdui.VStack(header, sdui.Empty("Make a board first: New board… (talk it through)"))
 	}
@@ -113,7 +113,7 @@ func (a *app) myIdeas(ws string) []Card {
 
 func (a *app) mineView(ws string) sdui.Node {
 	mine := a.myIdeas(ws)
-	header := sdui.Header("My ideas", sdui.HeaderProps{Icon: "lightbulb", Meta: countText(len(mine))})
+	header := sdui.Header("My ideas", sdui.HeaderProps{Icon: "lightbulb", Meta: countText(len(mine)), Large: true})
 	if len(mine) == 0 {
 		return pageKeys(pageMine, mineKeys, "⌘N new card or idea", sdui.VStack(header, sdui.Empty("You have not brought an idea yet")))
 	}

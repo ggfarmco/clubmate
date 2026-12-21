@@ -66,6 +66,7 @@ struct EventLabel: View {
                 RowChevron(always: true)
             }
         }
+        .padding(.leading, item.under ? 24 : 0)
         .padding(.vertical, padding)
         .frame(minHeight: 44)
         .contentShape(.rect)

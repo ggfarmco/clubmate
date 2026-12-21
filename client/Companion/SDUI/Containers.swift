@@ -41,6 +41,10 @@ struct StackNode: View {
         }
     }
 
+    private static func buttons(_ node: SDUINode) -> Bool {
+        node.type == "button" || node.type == "stack" && !node.children.isEmpty && node.children.allSatisfy(buttons)
+    }
+
     private var horizontal: some View {
         Group {
             if node.bool("twoRows") == true, node.children.count == 2 {
@@ -49,7 +53,7 @@ struct StackNode: View {
                     VStack(alignment: .leading, spacing: 4) {
                         SDUINodeView(node: node.children[0], context: context)
                         SDUINodeView(node: node.children[1], context: context)
-                            .padding(.leading, 16)
+                            .padding(.leading, Self.buttons(node.children[1]) ? 0 : 16)
                     }
                 }
             } else if node.children.contains(where: { $0.props["lines"]?.numberValue == 1 }) {
@@ -157,10 +161,12 @@ struct SplitNode: View {
 
     var body: some View {
         if size == .regular, node.string("direction") == "horizontal" {
+            let children = node.identifiedChildren
             HStack(alignment: .top, spacing: 0) {
-                ForEach(Array(node.identifiedChildren.enumerated()), id: \.element.id) { index, child in
+                ForEach(Array(children.enumerated()), id: \.element.id) { index, child in
                     if index > 0 { Divider() }
                     pane(child)
+                        .frame(maxWidth: node.bool("aside") == true && index == children.count - 1 ? 320 : .infinity)
                 }
             }
         } else {

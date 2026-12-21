@@ -82,7 +82,12 @@ func TestOldClientKeepsTheTimeAndTextOfARow(t *testing.T) {
 		{ID: "post", Label: "Arch-2 · posted", Lead: "23:48", Excerpt: "Проект для #2075:\nчасть 1"},
 		{ID: "plain", Label: "Plain", Detail: "d"},
 	}
-	slot, raw := slotTree(t, sdui.VStack(sdui.List("journal", items, ""), sdui.Route("route", routeSteps)))
+	team := []sdui.Item{
+		{ID: "columns", Label: "Role", Section: true, Cells: []sdui.ItemCell{{Text: "Filled by"}, {Text: "Now"}}},
+		{ID: "dev", Label: "Developer", Cells: []sdui.ItemCell{{Text: "Dev-1", Detail: "agent · Claude Opus"}, {Text: "2 blocked", Detail: "#7, #6 at Merge", Tone: "danger"}}},
+		{ID: "gate", Label: "Developer gate", Detail: "you decide", Under: true},
+	}
+	slot, raw := slotTree(t, sdui.VStack(sdui.List("journal", items, ""), sdui.Route("route", routeSteps), sdui.List("team", team, "")))
 
 	rows := rowsOf(t, slot.Children[0])
 	assert.Equal(t, "23:45 · Developer → QA", rows[0].Detail)
@@ -90,6 +95,9 @@ func TestOldClientKeepsTheTimeAndTextOfARow(t *testing.T) {
 	assert.Equal(t, "Проект для #2075: часть 1", rows[1].Caption)
 	assert.Equal(t, items[2], rows[2])
 	assert.Equal(t, "Developer → QA", items[0].Detail)
+	filled := rowsOf(t, slot.Children[2])[1]
+	assert.Equal(t, "Dev-1 · agent · Claude Opus", filled.Detail)
+	assert.Equal(t, "2 blocked · #7, #6 at Merge", filled.Caption)
 	storecontract.Check(t, "./internal/sdui", "sdui-rows.json", storecontract.Indent(t, raw))
 }
 

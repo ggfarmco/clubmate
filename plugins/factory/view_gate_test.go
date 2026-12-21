@@ -81,7 +81,7 @@ func TestGatePageKeepsTheDecisionLeftAndTheQueueRight(t *testing.T) {
 	e.a.waitAtGate(t, b)
 	queue := e.a.gateCards(testWS, b, "architect")
 
-	page := e.a.pageTree(t.Context(), testWS, gatePage(b.ID, "architect", queue[0].ID))
+	page := e.a.pageTreeFor(t.Context(), testWS, gatePage(b.ID, "architect", queue[0].ID), true)
 
 	split := findNodes(page, func(n sdui.Node) bool { return n.Type == "split" })
 	require.Len(t, split, 1)
@@ -92,7 +92,7 @@ func TestGatePageKeepsTheDecisionLeftAndTheQueueRight(t *testing.T) {
 	assert.NotContains(t, left, cardTitle(queue[1]))
 	assert.Contains(t, right, cardTitle(queue[1]))
 	assert.NotContains(t, right, " · at ")
-	assert.Equal(t, 1, strings.Count(left, "decides: "))
+	assert.Contains(t, treeJSON(t, page), "You decide on architecture changes. If you are away or silent 60 min, Fable (model) decides.")
 }
 
 func TestGatePageAndDeciderReadOneSummaryAndOnlyAnAskPauses(t *testing.T) {
