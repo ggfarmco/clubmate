@@ -170,7 +170,7 @@ func TestFoldedParentHidesItsRowsThatNeedYouAndCountsThem(t *testing.T) {
 	rows[1].Rec.Status, rows[1].Rec.UpdatedAt = statusWaiting, at.Add(time.Hour)
 	asking := findItem(treeItems(t, rows, map[string]bool{expandPrefix + "r": false}), "o")
 	require.NotNil(t, asking)
-	assert.NotContains(t, asking.Detail, "need")
+	assert.Equal(t, "↑ asks · 2 below", asking.Detail)
 }
 
 func TestFoldedParentLiftedIntoNeedsYouKeepsItsFoldedCount(t *testing.T) {
@@ -198,6 +198,48 @@ func TestFoldedParentLiftedIntoNeedsYouKeepsItsFoldedCount(t *testing.T) {
 	require.NotNil(t, parent)
 	assert.Equal(t, "2 need you", parent.Detail)
 	assert.Equal(t, statusTones[statusWaiting], parent.DetailTone)
+}
+
+func TestFoldedParentThatAsksAlsoCountsTheAskersBelow(t *testing.T) {
+	t.Parallel()
+	recs := []record{
+		{ID: "o", Worktree: orderHome, Title: "Build", Status: statusWaiting},
+		{ID: "k", Worktree: orderHome, Title: "Fix", Status: statusWaiting, ParentSession: "o"},
+		{ID: "p", Worktree: orderHome, Title: "Plan", Status: statusWaiting},
+		{ID: "d", Worktree: orderHome, Title: "Draft", Status: statusDone, ParentSession: "p"},
+	}
+	infos := make([]sessionInfo, 0, len(recs))
+	rows := make([]sessionRow, 0, len(recs))
+	for i, rec := range recs {
+		infos = append(infos, inboxInfo(rec, 10*i))
+		rows = append(rows, sessionRow{Rec: infos[i].record})
+	}
+	setGroups(infos)
+	var memo inboxMemo
+	memo.apply("ws", infos)
+	setListRows(infos, nil)
+	item := func(id string, collapsed map[string]bool) *sdui.TreeItem {
+		tree := nodesOf(sidebarView(rows, "", collapsed, inboxAt(90), orderHome, map[string]string{orderHome: homeListGroup}, sidebarSearch{}, 0, sidebarPlus{}, inboxOf(infos)), "tree")[0]
+		home := findItem(tree.Props["items"].([]sdui.TreeItem), groupPrefix+orderHome)
+		require.NotNil(t, home)
+		found := findItem(home.Children, id)
+		require.NotNil(t, found)
+		return found
+	}
+
+	folded := item("o", nil)
+	assert.Equal(t, "↑ asks · 1 below", folded.Detail)
+	assert.Equal(t, statusTones[statusWaiting], folded.DetailTone)
+	assert.Empty(t, folded.Tone)
+	assert.Equal(t, asksWord, item("o", map[string]bool{expandPrefix + "o": false}).Detail)
+	assert.Equal(t, asksWord, item("p", nil).Detail)
+
+	require.NotNil(t, infos[0].RowFolded)
+	assert.Equal(t, folded.Detail, *infos[0].RowFolded)
+	assert.Equal(t, asksWord, infos[0].RowLine)
+	assert.Nil(t, infos[1].RowFolded)
+	require.NotNil(t, infos[2].RowFolded)
+	assert.Empty(t, *infos[2].RowFolded)
 }
 
 func TestLiftedNeedNamesAndOpensTheOldestAskerBelow(t *testing.T) {

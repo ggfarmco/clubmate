@@ -2344,12 +2344,25 @@ actor FixtureServer {
         }
     }
 
+    private static func foldedWords(_ parent: [String: JSONValue], in list: [[String: JSONValue]]) -> JSONValue? {
+        func below(_ id: String) -> [[String: JSONValue]] {
+            let kids = list.filter { $0["parentSession"] == .string(id) && $0["id"] != .string(id) }
+            return kids + kids.flatMap { below($0["id"]?.stringValue ?? "") }
+        }
+        let rows = below(parent["id"]?.stringValue ?? "")
+        guard !rows.isEmpty else { return nil }
+        let count = rows.count { $0["needsYou"] == .bool(true) }
+        guard count > 0 else { return .string("") }
+        if parent["needsYou"] == .bool(true) { return .string("\(AgentSession.asksWord) · \(count) below") }
+        return .string(count == 1 ? "1 needs you" : "\(count) need you")
+    }
+
     private static func treeKeyed(_ list: [[String: JSONValue]]) -> [[String: JSONValue]] {
         let ids = Set(list.compactMap { $0["id"]?.stringValue })
         return list.map { fields in
             var fields = fields
             if FactoryFixture.owns(fields["id"]?.stringValue) { return fields }
-            for key in ["inboxKey", "inboxTarget", "inboxWords", "rowWord", "rowLine", "rowTone", "listOpen"] { fields[key] = nil }
+            for key in ["inboxKey", "inboxTarget", "inboxWords", "rowWord", "rowLine", "rowTone", "rowFolded", "listOpen"] { fields[key] = nil }
             let worktree = fields["worktree"]?.stringValue ?? homeWorktree
             let home = worktree == homeWorktree
             if fields["kind"] == .string("gate") {
@@ -2359,6 +2372,7 @@ actor FixtureServer {
                 fields["listGroupKey"] = .string(home ? "0" : "1 " + worktree)
                 fields["listGroupLabel"] = .string(home ? "main" : worktree.components(separatedBy: ".worktrees/").last ?? worktree)
             }
+            fields["rowFolded"] = foldedWords(fields, in: list)
             let root = !["nestUnder", "rowUnder", "parentSession"].contains { fields[$0]?.stringValue.map(ids.contains) == true } && fields["hidden"] != .bool(true)
             let status = fields["status"]?.stringValue ?? ""
             let group = fields["group"]?.stringValue ?? ""

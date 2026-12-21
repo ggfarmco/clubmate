@@ -158,6 +158,12 @@ func setListRows(infos []sessionInfo, needs map[string]runNeed) {
 		}
 	}
 	roots, kids := sidebarTree(rows)
+	for _, row := range rows {
+		if len(kids[row.Rec.ID]) > 0 {
+			words := foldedWords(row, kids)
+			infos[index[row.Rec.ID]].RowFolded = &words
+		}
+	}
 	for id := range numberedSet(roots) {
 		infos[index[id]].Numbered = true
 	}

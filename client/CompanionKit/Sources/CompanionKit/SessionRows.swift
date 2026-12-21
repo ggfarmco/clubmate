@@ -114,7 +114,10 @@ extension AgentSession {
 
     public func listLine(now: Date, mirror: Bool, words: Bool = true, place: String? = nil, waitingChildren: Int = 0, waitingAsides: Int = 0, folded: Bool = false) -> SessionStateLine? {
         if let hold = askHoldLine(now: now) { return hold }
-        if folded, words, !mirror, !needsYou, waitingChildren > 0 {
+        if folded, words, !mirror, let rowFolded = rowFolded?.nilIfEmpty {
+            return SessionStateLine(text: rowFolded, tone: .needsYou)
+        }
+        if folded, words, !mirror, rowFolded == nil, !needsYou, waitingChildren > 0 {
             return SessionStateLine(text: waitingChildren == 1 ? "1 needs you" : "\(waitingChildren) need you", tone: .needsYou)
         }
         if mirror, let inboxWords = inboxWords?.nilIfEmpty {

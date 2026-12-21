@@ -51,6 +51,7 @@ const (
 	noMatches  = "No sessions match “%s”"
 
 	asksWord    = "↑ asks"
+	foldedBelow = "%s · %d below"
 	failedWord  = "failed"
 	docWord     = "▤ doc"
 	docWaitLine = "▤ wants to show %s"
@@ -423,7 +424,13 @@ func asksHome(inbox []inboxEntry) map[string]bool {
 
 func pointHome(items []sdui.TreeItem, asks map[string]bool) {
 	for i := range items {
-		if asks[items[i].ID] && !foldsNeeds(items[i]) {
+		switch {
+		case !asks[items[i].ID]:
+		case foldsNeeds(items[i]):
+			if strings.HasPrefix(items[i].Detail, asksWord) {
+				items[i].Tone = ""
+			}
+		default:
 			items[i].Detail, items[i].DetailTone, items[i].DetailFaint, items[i].Tone = asksWord, "", false, ""
 		}
 		pointHome(items[i].Children, asks)
@@ -431,7 +438,7 @@ func pointHome(items []sdui.TreeItem, asks map[string]bool) {
 }
 
 func foldsNeeds(item sdui.TreeItem) bool {
-	return !item.Expanded && item.DetailTone == statusTones[statusWaiting] && (item.Detail == repoNeedsOne || strings.HasSuffix(item.Detail, " need you"))
+	return !item.Expanded && item.DetailTone == statusTones[statusWaiting] && (item.Detail == repoNeedsOne || strings.HasSuffix(item.Detail, " need you") || strings.HasPrefix(item.Detail, asksWord+" · "))
 }
 
 func (plus sidebarPlus) emptiedRuns() []sdui.TreeItem {
@@ -785,8 +792,8 @@ func nestedItem(row sessionRow, kids map[string][]sessionRow, collapsed map[stri
 	folded, ok := collapsed[expandPrefix+row.Rec.ID]
 	item.Expanded = ok && !folded
 	if !item.Expanded {
-		if n := needsBelow(row.Rec.ID, kids, map[string]bool{}); n > 0 && !needsYou(*row.Rec) {
-			item.Detail, item.DetailTone, item.DetailFaint = foldedNeeds(n), statusTones[statusWaiting], false
+		if words := foldedWords(row, kids); words != "" {
+			item.Detail, item.DetailTone, item.DetailFaint = words, statusTones[statusWaiting], false
 		}
 		return item
 	}
@@ -795,6 +802,35 @@ func nestedItem(row sessionRow, kids map[string][]sessionRow, collapsed map[stri
 		item.Children = append([]sdui.TreeItem{ask}, item.Children...)
 	}
 	return item
+}
+
+func foldedWords(row sessionRow, kids map[string][]sessionRow) string {
+	rec := *row.Rec
+	if len(rec.repoEntries()) > 0 {
+		if rec.closed() {
+			return ""
+		}
+		var recs []*record
+		for _, kid := range kids[rec.ID] {
+			if !kid.Rec.isAside() {
+				recs = append(recs, kid.Rec)
+			}
+		}
+		if summary, urgent := repoSummary(rec, recs); urgent {
+			return summary
+		}
+		return ""
+	}
+	n := needsBelow(rec.ID, kids, map[string]bool{})
+	switch {
+	case n == 0:
+		return ""
+	case !needsYou(rec):
+		return foldedNeeds(n)
+	case askHeaderWord(rec) == askHeaderWhy:
+		return fmt.Sprintf(foldedBelow, askWriteWhy, n)
+	}
+	return fmt.Sprintf(foldedBelow, asksWord, n)
 }
 
 func needsBelow(id string, kids map[string][]sessionRow, seen map[string]bool) int {

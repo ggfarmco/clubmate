@@ -43,4 +43,15 @@ final class SessionRowsTests: XCTestCase {
         XCTAssertEqual(session.listLine(now: now, mirror: true, place: "main")?.text, "2 below · Fix: Review asks for changes")
         XCTAssertNotEqual(session.listLine(now: now, mirror: false)?.text, "2 below · Fix: Review asks for changes")
     }
+
+    func testAFoldedParentShowsTheWordsOfTheMac() throws {
+        let line = { (folded: String, open: Bool) in
+            let json = #"{"id":"p","status":"done","rowWord":"↑ asks","rowLine":"↑ asks","rowFolded":"\#(folded)"}"#
+            let session = try JSONDecoder.clubmate.decode(AgentSession.self, from: Data(json.utf8))
+            return session.listLine(now: self.now, mirror: false, waitingChildren: 2, folded: !open)
+        }
+        XCTAssertEqual(try line("↑ asks · 1 below", false), SessionStateLine(text: "↑ asks · 1 below", tone: .needsYou))
+        XCTAssertEqual(try line("↑ asks · 1 below", true)?.text, "↑ asks")
+        XCTAssertEqual(try line("", false)?.text, "↑ asks")
+    }
 }
