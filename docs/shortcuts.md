@@ -154,6 +154,7 @@ A plugin button with a `shortcut` prints it (`⌘R`) and presses on it while the
 | N | New agent (team page); add a note (profile page) | factory |
 | E / R | Edit the agent; run a retro now (profile page) | factory |
 | U | Undo the first new or changed retro note (profile page) | factory |
+| M | Mark all new and changed retro notes read (profile page) | factory |
 | Esc | On How this board works, the team, a profile, a gate, the Journal and New idea: close the open form, else go back (the board from How this board works, the team and the Journal, the team from a profile, Needs you from New idea, the page a gate page was opened from: Needs you or the board) | factory |
 | ↩ | Open the card of the Journal line the cursor is on; a retro line opens its transcript | factory |
 | Esc | Back from a card page to the page it was opened from (the board, Needs you, a gate or the Journal; the card's board when there is none) | factory |

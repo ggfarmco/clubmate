@@ -93,6 +93,32 @@ func TestRetroNotesShowNewWithUndoAndTheirTranscript(t *testing.T) {
 	assert.ElementsMatch(t, []string{"keep commits small", "ask before deleting"}, texts)
 }
 
+func TestMarkAllReadKeepsEveryNoteAndClearsItsMark(t *testing.T) {
+	e := newScreenEnv(t)
+	b := e.board()
+	dev := e.developer("Dev")
+	c := e.card(b, "done", "Pick a store", time.Now())
+	old := e.addNote(dev.ID, "old fact")
+	run := e.startRetro(dev, c)
+	_, err := e.applyRetro(run, retroApplyArgs{Agent: dev.ID, Card: c.ID, Add: []string{"new fact"}, Change: []string{old.ID + "|updated fact"}})
+	require.NoError(t, err)
+	id := agentPage(dev.ID, b.ID)
+	e.show(id)
+	tree, _ := e.ui.tree(viewSlot(id))
+
+	_, err = e.a.uiEvent(t.Context(), nil, pluginsdk.UIEvent{WorkspaceID: testWS, Slot: viewSlot(id), NodeID: nodeByID(t, tree, id+"/read-all").ID, Action: actionNotesAccept})
+	require.NoError(t, err)
+
+	var texts []string
+	for _, n := range e.memory(dev.ID) {
+		assert.False(t, freshNote(n))
+		texts = append(texts, n.Text)
+	}
+	assert.ElementsMatch(t, []string{"updated fact", "new fact"}, texts)
+	_, err = e.event(id, actionKey, "m")
+	assert.NoError(t, err)
+}
+
 func TestAgentCannotMoveAnAgentWithFallbacksOntoALiveBoard(t *testing.T) {
 	e := newScreenEnv(t)
 	e.board()

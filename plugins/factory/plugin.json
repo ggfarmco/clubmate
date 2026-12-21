@@ -1255,10 +1255,10 @@
       },
       {
         "id": "factory.retro-accept",
-        "title": "Accept a retro note",
+        "title": "Mark retro notes read",
         "hidden": true,
-        "description": "Accept one note that a retro added or changed: it stays and is no longer marked new. Only the user.",
-        "details": "Clears new and prev (prevSource, prevRun) on the note, so the note stays as the retro wrote it and Undo no longer applies. A note that is not new and has no prev fails with \"this note was not added or changed by a retro\". An agent session or a plugin gets \"only the user accepts a retro note\". While the memory plugin does not answer it gets \"memory plugin not ready, try again\". Returns {agent, note}.",
+        "description": "Mark one note, or all notes, that a retro added or changed as read. The notes were already in use; they only lose the new mark. Only the user.",
+        "details": "Pass note for one note, or all: true for every note of the agent that is new or changed. Clears new and prev (prevSource, prevRun), so the note stays as the retro wrote it and Undo no longer applies. With both or none it fails with \"name a note or pass all, not both\"; all with nothing new changes nothing and returns count 0. A note that is not new and has no prev fails with \"this note was not added or changed by a retro\". An agent session or a plugin gets \"only the user accepts a retro note\". While the memory plugin does not answer it gets \"memory plugin not ready, try again\". Returns {agent, note, count}: count is how many notes were marked.",
         "args": {
           "properties": {
             "agent": {
@@ -1268,11 +1268,14 @@
             "note": {
               "type": "string",
               "description": "Note id, as in fn_…."
+            },
+            "all": {
+              "type": "boolean",
+              "description": "Mark every new or changed note of the agent."
             }
           },
           "required": [
-            "agent",
-            "note"
+            "agent"
           ]
         }
       },

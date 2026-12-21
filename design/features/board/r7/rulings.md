@@ -16,3 +16,5 @@ Answers to `ask-final.html`, word for word:
 - **Retro notes:** apply at once, with Keep and Undo; no Accept.
 - **Back:** a card opened from Agents or the bell goes back to its board in the Factory (to Needs you when it waits for the user).
 - **Graph zoom keys:** not ⌘= ⌘- ⌘0 (the app-wide font size, `docs/shortcuts.md`); the builder picks free keys.
+
+Later on 21 Dec, after the user saw it built ("do I have to press Keep myself?", "a button to accept all of them"): Keep is now Mark read, with no frame, and two or more new notes have one Mark all read. A note still applies at once; Undo stays.

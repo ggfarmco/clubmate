@@ -24,6 +24,7 @@ const (
 	actionNoteSave       = "noteSave"
 	actionNoteUndo       = "noteUndo"
 	actionNoteAccept     = "noteAccept"
+	actionNotesAccept    = "notesAccept"
 	actionNoteRemove     = "noteRemove"
 	actionNoteTranscript = "noteTranscript"
 	actionRetro          = "retro"
@@ -41,11 +42,11 @@ const (
 
 const (
 	profileKeyLine = "E edit · N add a note · R run a retro · Esc back"
-	undoKeyLine    = "E edit · U undo the new note · N add a note · R run a retro · Esc back"
+	undoKeyLine    = "E edit · U undo the new note · M mark all read · N add a note · R run a retro · Esc back"
 )
 
 var (
-	profileKeys = []string{"e", "n", "r", "u", "esc", "cmd+[", "cmd+n"}
+	profileKeys = []string{"e", "n", "r", "u", "m", "esc", "cmd+[", "cmd+n"}
 
 	errNoTranscript = errors.New("this note has no transcript")
 )
@@ -245,7 +246,7 @@ func fallbackFields(ag Agent) string {
 }
 
 func (a *app) memoryNode(ws, id string, ag Agent) sdui.Node {
-	title := headingNote("Memory", "grows from retros")
+	title, fresh := headingNote("Memory", "grows from retros"), 0
 	notes, ok := a.profileNotes(ag)
 	if !ok {
 		return section(title, sdui.MutedText(notesNotLoaded))
@@ -253,9 +254,18 @@ func (a *app) memoryNode(ws, id string, ag Agent) sdui.Node {
 	if len(notes) == 0 {
 		return section(title, sdui.MutedText(noneYet))
 	}
+	for _, n := range notes {
+		if freshNote(n) {
+			fresh++
+		}
+	}
+	if fresh > 1 {
+		all := sdui.WithAction(sdui.Button(id+"/read-all", "Mark all read", "checkmark"), actionNotesAccept)
+		title = sdui.HStack(sdui.StrongText("Memory"), sdui.Spacer(), all)
+	}
 	nodes := []sdui.Node{title}
-	if slices.ContainsFunc(notes, freshNote) {
-		nodes = append(nodes, sdui.MutedText("A new note applies at once; Undo takes it back."))
+	if fresh > 0 {
+		nodes = append(nodes, sdui.MutedText("New notes are saved and in use. Undo takes one back."))
 	}
 	items := make([]sdui.Item, 0, len(notes))
 	for _, n := range slices.Backward(notes) {
@@ -297,9 +307,9 @@ func noteCard(id string, n Note) sdui.Node {
 	if !n.New {
 		word = "changed"
 	}
-	keep := sdui.WithVariant(sdui.WithAction(sdui.Button(id+keepSuffix+n.ID, "Keep", ""), actionNoteAccept), sdui.VariantSecondary)
+	read := sdui.WithAction(sdui.Button(id+keepSuffix+n.ID, "Mark read", ""), actionNoteAccept)
 	undo := sdui.WithAction(sdui.Button(id+undoSuffix+n.ID, "Undo", ""), actionNoteUndo)
-	buttons := []sdui.Node{keep, undo}
+	buttons := []sdui.Node{read, undo}
 	if n.Run != "" {
 		buttons = append(buttons, sdui.WithAction(sdui.Button(id+transcriptSuffix+n.ID, "Transcript", ""), actionNoteTranscript))
 	}
@@ -435,6 +445,9 @@ func (a *app) profileAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref stri
 		}
 		_, err = a.run(ctx, ev, cmdid.FactoryRetroAccept, retroAcceptArgs{Agent: ag.ID, Note: note})
 		return nil, err
+	case actionNotesAccept:
+		_, err := a.run(ctx, ev, cmdid.FactoryRetroAccept, retroAcceptArgs{Agent: ag.ID, All: true})
+		return nil, err
 	case actionNoteRemove:
 		note, err := noteTarget(ev.Value)
 		if err != nil {
@@ -476,6 +489,9 @@ func (a *app) profileKey(ctx context.Context, ev pluginsdk.UIEvent, id string, a
 				return nil, err
 			}
 		}
+	case "m":
+		_, err := a.run(ctx, ev, cmdid.FactoryRetroAccept, retroAcceptArgs{Agent: ag.ID, All: true})
+		return nil, err
 	case "esc", "cmd+[":
 		if combo == "esc" && a.form(ws, id).Kind != "" {
 			a.setForm(ws, id, pageForm{})
