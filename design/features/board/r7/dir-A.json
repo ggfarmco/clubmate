@@ -1,0 +1,15 @@
+{
+ "title": "A · Same rooms, clearer (designer's pick)",
+ "fit": 1400,
+ "intro": [
+  "Today's screens with every verdict applied: a stronger title and one key line, an empty Backlog as a rail, Blocked opens as a column when it has cards, the gate puts the picked card, summary, diff and thread left and its queue right, Approve names the card, a skipped step is a dashed ring, the profile in two columns, recovery choices nested under the picked morning row, each agent beside its role. The route is a new SDUI node; a store-build phone shows one row per step."
+ ],
+ "boards": [
+  {
+   "file": "r7-A.dc.html",
+   "w": 6200,
+   "title": "A · Same rooms, clearer (designer's pick)",
+   "caption": "Today's screens with every verdict applied: a stronger title and one key line, an empty Backlog as a rail, Blocked opens as a column when it has cards, the gate puts the picked card, summary, diff and thread left and its queue right, Approve names the card, a skipped step is a dashed ring, the profile in two columns, recovery choices nested under the picked morning row, each agent beside its role. The route is a new SDUI node; a store-build phone shows one row per step."
+  }
+ ]
+}

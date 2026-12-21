@@ -1,0 +1,59 @@
+{
+ "title": "Factory · round 7: the next look, and the final (Claude Design, 20–21 Dec 2026)",
+ "fit": 1400,
+ "intro": [
+  "The Factory as built (15 real Mac screenshots, board Shop) and a Codex (gpt-6.3-astra) design review with its mockups went to Claude Design. The designer judged each Codex change and drew three directions for the next look. Same canvas, page r7 · the look.",
+  "Designer's pick: A. It fixes the problems without undoing an r5 or r6 ruling, and it is a pass over screens that exist. To rule: whether A also takes C's Route & team page (Team merged with the steps, gates and moves of How this board works). Card width beside the session chat: the designer takes Codex's 40% of the width after the sidebar, 320–540 pt.",
+  "Final (page r7 · final, after Codex's round 3 and the user's additions): the last four boards below; the same boards are in dir-final.html."
+ ],
+ "boards": [
+  {
+   "file": "r7-V.dc.html",
+   "w": 2560,
+   "title": "Verdicts on Codex's review",
+   "caption": "Take / change / reject for Codex's five changes (C1–C5), its round 2 (R1–R6) and the profile mockup, each checked against the r5 rules and the r6 ruling; the card width (R3) table; bugs in today's build that the review missed."
+  },
+  {
+   "file": "r7-A.dc.html",
+   "w": 6200,
+   "title": "A · Same rooms, clearer (designer's pick)",
+   "caption": "Today's screens with every verdict applied: a stronger title and one key line, an empty Backlog as a rail, Blocked opens as a column when it has cards, the gate puts the picked card, summary, diff and thread left and its queue right, Approve names the card, a skipped step is a dashed ring, the profile in two columns, recovery choices nested under the picked morning row, each agent beside its role. The route is a new SDUI node; a store-build phone shows one row per step."
+  },
+  {
+   "file": "r7-B.dc.html",
+   "w": 4700,
+   "title": "B · Decisions first",
+   "caption": "Needs you becomes a strip above the board's columns (breaks the r5 ruled Needs you column); a gate page shows one decision at a time; Needs you shows the picked item's decision beside the list; the morning is Needs you after you come back. On an old phone the strip falls back to a section of rows."
+  },
+  {
+   "file": "r7-C.dc.html",
+   "w": 4700,
+   "title": "C · The route is the spine",
+   "caption": "The board is drawn as lanes in route order (breaks the r5 Needs you column); Team and the steps, gates and moves of How this board works merge into one Route & team page."
+  },
+  {
+   "file": "r7F.dc.html",
+   "w": 6200,
+   "title": "Final · A: every screen",
+   "caption": "Board, card (return reason above the route, Merge · Requester), gate (decider named from its session, Approve #4), Needs you with a preview at 1440 pt, morning (Blocked or out of rounds, key line follows the focused row), team with the Fill form open, Arch-2's profile (‹ Team, Idle, 0 / 2 cards, readable instructions, Show all, Runs on: Claude · Fable, a retro note with Keep / Undo), the phone strip. Every page below a board starts with \"‹ Name\"; the board's views sit in one segmented control."
+  },
+  {
+   "file": "r7F-2.dc.html",
+   "w": 6200,
+   "title": "Final · Journal and How it works",
+   "caption": "Journal: grouped by day, then by runs of one card; one line \"time · who · verb · object\"; strong marks for decisions, gates, landings, back moves; posts quieter with a two-line excerpt; default \"while you were away\" with \"7 posts hidden\" (F shows them). How it works on the live board Борда: fits on open, two rows, two-line titles, hints in a quiet footer; a live board shows Change…, Export, Switch it off; \"Check the change\" only for a draft or pending change; full screen (⇧Z) with ‹ How it works. The first three steps are dashed: the designer's guess, the shot was cut."
+  },
+  {
+   "file": "r7F-N.dc.html",
+   "w": 3200,
+   "title": "Final · navigation map",
+   "caption": "Places (sidebar rows) → a board with four views (Board · Team · How it works · Journal) in one segmented control → details that push (card, gate, profile, full-screen graph). Back is a real history per window (gate → card → Back returns to the gate); the sidebar always marks where you are; landings and Back targets for the bell, ⌃⌘J, Back to the card from Agents and morning rows; the phone as a navigation stack."
+  },
+  {
+   "file": "r7F-R.dc.html",
+   "w": 2400,
+   "title": "Final · rules",
+   "caption": "What changed from A, the card width rule (40% of the main area, 320–540 pt; 320 below 800 pt; over the session below 640 pt; the divider is remembered), the route node and its old-phone fallback (one row per step, ↷ for a skipped step), the back rule, key changes."
+  }
+ ]
+}

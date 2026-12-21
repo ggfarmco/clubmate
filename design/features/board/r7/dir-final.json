@@ -1,0 +1,34 @@
+{
+ "title": "Factory · round 7 final (Claude Design, 21 Dec 2026)",
+ "fit": 1400,
+ "intro": [
+  "The final direction after Codex's round 3 review of r7 and the user's additions (agent profile, Journal, How this board works, one Back rule, navigation map). Claude Design, canvas page r7 · final, 21 Dec 2026.",
+  "Still for the user: (1) a gate's fallback model is not available: run the default model and say so, or wait for the user; (2) retro notes: applied at once with Keep / Undo (drawn), or Codex's Accept; (3) Back across sections: a card opened from Agents or the bell goes back to its board (drawn), or back to the other section."
+ ],
+ "boards": [
+  {
+   "file": "r7F.dc.html",
+   "w": 6200,
+   "title": "Final · A: every screen",
+   "caption": "Board, card (return reason above the route, Merge · Requester), gate (decider named from its session, Approve #4), Needs you with a preview at 1440 pt, morning (Blocked or out of rounds, key line follows the focused row), team with the Fill form open, Arch-2's profile (‹ Team, Idle, 0 / 2 cards, readable instructions, Show all, Runs on: Claude · Fable, a retro note with Keep / Undo), the phone strip. Every page below a board starts with \"‹ Name\"; the board's views sit in one segmented control."
+  },
+  {
+   "file": "r7F-2.dc.html",
+   "w": 6200,
+   "title": "Final · Journal and How it works",
+   "caption": "Journal: grouped by day, then by runs of one card; one line \"time · who · verb · object\"; strong marks for decisions, gates, landings, back moves; posts quieter with a two-line excerpt; default \"while you were away\" with \"7 posts hidden\" (F shows them). How it works on the live board Борда: fits on open, two rows, two-line titles, hints in a quiet footer; a live board shows Change…, Export, Switch it off; \"Check the change\" only for a draft or pending change; full screen (⇧Z) with ‹ How it works. The first three steps are dashed: the designer's guess, the shot was cut."
+  },
+  {
+   "file": "r7F-N.dc.html",
+   "w": 3200,
+   "title": "Final · navigation map",
+   "caption": "Places (sidebar rows) → a board with four views (Board · Team · How it works · Journal) in one segmented control → details that push (card, gate, profile, full-screen graph). Back is a real history per window (gate → card → Back returns to the gate); the sidebar always marks where you are; landings and Back targets for the bell, ⌃⌘J, Back to the card from Agents and morning rows; the phone as a navigation stack."
+  },
+  {
+   "file": "r7F-R.dc.html",
+   "w": 2400,
+   "title": "Final · rules",
+   "caption": "What changed from A, the card width rule (40% of the main area, 320–540 pt; 320 below 800 pt; over the session below 640 pt; the divider is remembered), the route node and its old-phone fallback (one row per step, ↷ for a skipped step), the back rule, key changes."
+  }
+ ]
+}

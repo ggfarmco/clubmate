@@ -1,0 +1,15 @@
+{
+ "title": "Final · rules",
+ "fit": 1400,
+ "intro": [
+  "What changed from A, the card width rule (40% of the main area, 320–540 pt; 320 below 800 pt; over the session below 640 pt; the divider is remembered), the route node and its old-phone fallback (one row per step, ↷ for a skipped step), the back rule, key changes."
+ ],
+ "boards": [
+  {
+   "file": "r7F-R.dc.html",
+   "w": 2400,
+   "title": "Final · rules",
+   "caption": "What changed from A, the card width rule (40% of the main area, 320–540 pt; 320 below 800 pt; over the session below 640 pt; the divider is remembered), the route node and its old-phone fallback (one row per step, ↷ for a skipped step), the back rule, key changes."
+  }
+ ]
+}

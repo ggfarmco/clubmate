@@ -1,0 +1,15 @@
+{
+ "title": "Final · navigation map",
+ "fit": 1400,
+ "intro": [
+  "Places (sidebar rows) → a board with four views (Board · Team · How it works · Journal) in one segmented control → details that push (card, gate, profile, full-screen graph). Back is a real history per window (gate → card → Back returns to the gate); the sidebar always marks where you are; landings and Back targets for the bell, ⌃⌘J, Back to the card from Agents and morning rows; the phone as a navigation stack."
+ ],
+ "boards": [
+  {
+   "file": "r7F-N.dc.html",
+   "w": 3200,
+   "title": "Final · navigation map",
+   "caption": "Places (sidebar rows) → a board with four views (Board · Team · How it works · Journal) in one segmented control → details that push (card, gate, profile, full-screen graph). Back is a real history per window (gate → card → Back returns to the gate); the sidebar always marks where you are; landings and Back targets for the bell, ⌃⌘J, Back to the card from Agents and morning rows; the phone as a navigation stack."
+  }
+ ]
+}
