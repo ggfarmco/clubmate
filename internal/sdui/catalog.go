@@ -39,7 +39,13 @@ const (
 	maxLaneActors  = 8
 	maxStripRuns   = 200
 
-	maxRouteSteps = 64
+	maxRouteSteps = 65
+	maxStepVisits = 101
+	maxTimeRows   = 8
+	maxTimeParts  = 1000
+	maxPathCards  = 8
+	maxPathVisits = 301
+	maxPathMarks  = 64
 	maxItemCells  = 4
 
 	maxBoardColumns = 16
@@ -195,6 +201,28 @@ var (
 	})
 	routeStep = objectCheck([]string{"id", "label", "state"}, map[string]propCheck{
 		"id": uniqueItemID, "label": nonEmptyString, "role": isString, "state": oneOf(sdui.StepStates), "note": isString, "back": isString, "gate": isString,
+		"time": isString, "count": isString, "split": isString, "fold": isString,
+		"parts":  maxLen(maxTimeRows, arrayOf(objectCheck([]string{"label"}, map[string]propCheck{"label": nonEmptyString, "value": isString}))),
+		"visits": maxLen(maxStepVisits, arrayOf(objectCheck([]string{"span"}, map[string]propCheck{"span": nonEmptyString, "value": isString, "split": isString}))),
+	})
+
+	share        = number(func(n float64) bool { return n >= 0 && n <= 1 }, "a number within 0…1")
+	timeSegments = maxLen(maxTimeParts, arrayOf(objectCheck([]string{"from", "to", "shape"}, map[string]propCheck{"from": share, "to": share, "shape": oneOf(sdui.TimeShapes)})))
+	timeRow      = objectCheck([]string{"shape", "label"}, map[string]propCheck{"shape": oneOf(sdui.TimeShapes), "label": nonEmptyString, "value": isString, "detail": isString})
+
+	pathRow   = objectCheck([]string{"id", "label"}, map[string]propCheck{"id": uniqueItemID, "label": nonEmptyString})
+	pathTick  = objectCheck([]string{"at", "label"}, map[string]propCheck{"at": share, "label": nonEmptyString, "main": isBool})
+	pathCut   = objectCheck([]string{"from", "to", "value"}, map[string]propCheck{"from": share, "to": share, "value": nonEmptyString, "span": isString, "note": isString})
+	pathKey   = objectCheck([]string{"shape", "label"}, map[string]propCheck{"shape": oneOf(sdui.LegendShapes), "label": nonEmptyString})
+	pathVisit = objectCheck([]string{"row", "from", "to", "title", "span", "value"}, map[string]propCheck{
+		"row": countNumber, "from": share, "to": share, "parts": timeSegments, "back": isBool, "open": isBool,
+		"title": nonEmptyString, "span": isString, "value": isString, "split": isString,
+	})
+	pathCard = objectCheck([]string{"id", "tag", "title", "total", "visits"}, map[string]propCheck{
+		"id": uniqueItemID, "tag": nonEmptyString, "title": isString, "total": isString, "detail": isString, "activity": isString,
+		"lane": countNumber, "lanes": countNumber, "visits": maxLen(maxPathVisits, arrayOf(pathVisit)),
+		"sums": maxLen(maxRouteSteps, arrayOf(objectCheck([]string{"row", "value"}, map[string]propCheck{"row": countNumber, "value": isString, "detail": isString}))),
+		"end":  objectCheck([]string{"row", "at"}, map[string]propCheck{"row": countNumber, "at": share}),
 	})
 	boardTones = []string{"neutral", "warning", "danger"}
 	boardDots  = []string{"done", "here", "ahead", "skipped"}
@@ -449,10 +477,31 @@ var (
 		},
 		"route": {
 			required:    []string{"steps"},
-			props:       map[string]propCheck{"steps": maxLen(maxRouteSteps, listOf(routeStep))},
+			props:       map[string]propCheck{"title": isString, "steps": maxLen(maxRouteSteps, listOf(routeStep))},
 			children:    noChildren,
 			interactive: true,
-			check:       routeCheck,
+			check:       swappedCheck,
+		},
+		"timebar": {
+			required:    []string{"title", "segments", "rows"},
+			props:       map[string]propCheck{"title": nonEmptyString, "span": isString, "segments": timeSegments, "rows": maxLen(maxTimeRows, arrayOf(timeRow))},
+			children:    noChildren,
+			interactive: true,
+			check:       swappedCheck,
+		},
+		"cardpaths": {
+			required: []string{"title", "steps", "cards"},
+			props: map[string]propCheck{
+				"title": nonEmptyString, "count": isString, "span": isString,
+				"steps":  maxLen(maxRouteSteps, listOf(pathRow)),
+				"ticks":  maxLen(maxPathMarks, arrayOf(pathTick)),
+				"cuts":   maxLen(maxPathMarks, arrayOf(pathCut)),
+				"legend": maxLen(maxTimeRows, arrayOf(pathKey)),
+				"cards":  maxLen(maxPathCards, listOf(pathCard)),
+			},
+			children:    noChildren,
+			interactive: true,
+			check:       swappedCheck,
 		},
 		"flow": {
 			required: []string{"cards", "edges"},
@@ -1052,9 +1101,12 @@ func itemCheck(c *validator, v any) error {
 	return nil
 }
 
-func routeCheck(_ *validator, n sdui.Node) error {
+func swappedCheck(_ *validator, n sdui.Node) error {
 	if n.Fallback == nil {
-		return errors.New("needs a fallback for a client that does not know it; make it with sdui.Route")
+		return errors.New("needs a fallback for a client that does not know it; make it with its constructor in pkg/sdui")
+	}
+	if len(n.On) > 0 || len(n.Bind) > 0 || n.When != nil || n.ShowIf != "" {
+		return errors.New("carries only props, so that a slot tree can swap it for its fallback")
 	}
 	return nil
 }

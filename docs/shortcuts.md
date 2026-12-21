@@ -158,6 +158,9 @@ A plugin button with a `shortcut` prints it (`⌘R`) and presses on it while the
 | Esc | On Workflow, the team, a profile, a gate, the Journal and New idea: close the open form, else go back (the board from Workflow, the team and the Journal, the team from a profile, Needs you from New idea, the page a gate page was opened from: Needs you or the board) | factory |
 | ↩ | Open the card of the Journal line the cursor is on; a retro line opens its transcript | factory |
 | Esc | Back from a card page to the page it was opened from (the board, Needs you, a gate or the Journal; the card's board when there is none) | factory |
+| H | Open or close History, the picture of how the cards went through the steps (Journal). The state stays until the app quits | factory |
+| ↑ ↓ or j k / ← → | In History: the visit in the step above or below / the card's visit before or after; the picked card is drawn in accent and the box names the visit, its hours and its time | client (`cardpaths` node) |
+| ↩ / Esc | In History: open the picked card / drop the pick (Esc without a pick goes back to the board) | client (`cardpaths` node) |
 | F | Show only the moves in the card's timeline, or all of it again; on the Journal, show the posts and retros, or hide them again | factory |
 | T | Write to the card's thread (moves the focus to the post field) | factory |
 | ⇧@ | Mention a role or an agent in the card's thread (moves the focus to the post field) | factory |

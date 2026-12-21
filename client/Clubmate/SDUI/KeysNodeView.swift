@@ -41,7 +41,11 @@ struct KeysNodeView: View {
     }
 
     private func handle(_ event: NSEvent) -> Bool {
-        guard let key = combos.first(where: { $0.combo.fires(on: event, overMenu: true) }) else { return false }
+        guard let key = combos.first(where: { $0.combo.fires(on: event, overMenu: true) }) else {
+            guard CardPathsKeys.folds(event, slot: dispatch.slot), let id = CardPathsKeys.id(in: node) else { return false }
+            Motion.disclose { SDUITimeViews.shared.toggle(id, default: true) }
+            return true
+        }
         if !event.isARepeat || Self.repeating.contains(key.name) {
             dispatch(node, .submit(.string(key.name)))
         }

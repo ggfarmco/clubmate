@@ -46,6 +46,7 @@ func (s *store) touched(ws, card, board string) {
 type workspaceState struct {
 	boards   map[string]Board
 	cards    map[string]Card
+	logs     map[string][]spell
 	requests map[string]Request
 	agents   map[string]Agent
 	claims   map[string]claim
@@ -179,13 +180,10 @@ func (s *store) mutateBoardCards(ctx context.Context, ws, id string, fn func(*Bo
 	stored := make([]Card, 0, len(changed))
 	for _, c := range changed {
 		c.Updated = s.now()
-		if err := s.h.StorageSet(ctx, cardKey(ws, c.ID), c); err != nil {
+		if err := s.putCardLocked(ctx, ws, c, c.Updated, nil); err != nil {
 			errs = append(errs, fmt.Errorf("card #%d: %w", c.Number, err))
 			continue
 		}
-		s.mu.Lock()
-		s.state[ws].cards[c.ID] = c.clone()
-		s.mu.Unlock()
 		s.touched(ws, c.ID, "")
 		stored = append(stored, c)
 	}
@@ -206,12 +204,9 @@ func (s *store) mutateCard(ctx context.Context, ws, id string, fn func(*Card) er
 	}
 	c.ID = id
 	c.Updated = s.now()
-	if err := s.h.StorageSet(ctx, cardKey(ws, id), c); err != nil {
+	if err := s.putCardLocked(ctx, ws, c, c.Updated, nil); err != nil {
 		return Card{}, err
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.state[ws].cards[id] = c.clone()
 	s.touched(ws, id, "")
 	return c, nil
 }
@@ -240,12 +235,9 @@ func (s *store) addCardLocked(ctx context.Context, ws string, c Card) (Card, err
 		c.Since = s.now()
 	}
 	c.Updated = c.Since
-	if err := s.h.StorageSet(ctx, cardKey(ws, c.ID), c); err != nil {
+	if err := s.putCardLocked(ctx, ws, c, c.Updated, nil); err != nil {
 		return Card{}, err
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.state[ws].cards[c.ID] = c.clone()
 	s.touched(ws, c.ID, "")
 	return c, nil
 }
@@ -278,6 +270,7 @@ func (s *store) load(ctx context.Context, ws string) (*workspaceState, error) {
 	st := &workspaceState{
 		boards:   map[string]Board{},
 		cards:    map[string]Card{},
+		logs:     map[string][]spell{},
 		requests: map[string]Request{},
 		agents:   map[string]Agent{},
 		claims:   map[string]claim{},
@@ -302,11 +295,14 @@ func (s *store) load(ctx context.Context, ws string) (*workspaceState, error) {
 		return nil, fmt.Errorf("list cards: %w", err)
 	}
 	for _, key := range cardKeys {
-		var c Card
+		var c storedCard
 		if ok, err := s.h.StorageGet(ctx, key, &c); err != nil || !ok {
 			return nil, fmt.Errorf("read %s: %w", key, err)
 		}
-		st.cards[c.ID] = c
+		st.cards[c.ID] = c.Card
+		if len(c.Log) > 0 {
+			st.logs[c.ID] = c.Log
+		}
 		st.seq = max(st.seq, c.Number)
 	}
 	reqKeys, err := s.h.StorageList(ctx, reqKey(ws, ""))

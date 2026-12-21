@@ -181,6 +181,9 @@ func (a *app) handOver(ctx context.Context, ws string, now time.Time, away bool,
 			due = append(due, r)
 		}
 	}
+	if err := a.store.logHandOverLocked(ctx, ws, changed, now); err != nil {
+		return nil, err
+	}
 	if err := a.store.writeRequests(ctx, ws, changed); err != nil {
 		return nil, err
 	}
@@ -294,14 +297,11 @@ func (s *store) mutateGate(ctx context.Context, ws, cardID string, fn func(c *Ca
 	}
 	c.ID = cardID
 	c.Updated = s.now()
-	if err := s.h.StorageSet(ctx, cardKey(ws, cardID), c); err != nil {
+	if err := s.putCardLocked(ctx, ws, c, c.Updated, puts); err != nil {
 		s.restoreRequests(ctx, ws, puts)
 		return Card{}, nil, err
 	}
 	s.keepRequests(ws, puts)
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.state[ws].cards[cardID] = c.clone()
 	s.touched(ws, cardID, "")
 	return c, puts, nil
 }

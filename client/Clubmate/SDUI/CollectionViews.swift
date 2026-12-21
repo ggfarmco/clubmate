@@ -164,6 +164,7 @@ struct ListNodeView: View {
     @FocusState private var filterFocused: Bool
     @Environment(\.sduiDispatch) private var dispatch
     @Environment(\.scrollProxy) private var scroll
+    @Environment(\.keysHandle) private var keysHandle
     @Environment(\.focusRouter) private var router
     @Environment(\.sidebarSide) private var side
     @Environment(\.sidebarSlot) private var sidebarSlot
@@ -407,7 +408,7 @@ struct ListNodeView: View {
         case .open, .focusMain, .escape:
             router?.requestMain(from: routedSlot ?? dispatch.slot)
         default:
-            return false
+            return keysHandle?(event) ?? false
         }
         return true
     }

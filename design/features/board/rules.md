@@ -145,6 +145,15 @@ Checked against `docs/shortcuts.md` (19 Dec 2026). Plain letters work only while
 
 Notes for the builder: D E S P W keep Backlog's meanings on a card. ⌥1–⌥3 on a Broken row follow the card-option pattern of Agents' cards. ⇧A is only in the Factory: elsewhere it would type "A". Every key goes into `docs/shortcuts.md` in the commit that binds it (a Factory section, the Backlog F row, the Agents ⌘[ row, the ⌃⌘J row).
 
+## Time (r8)
+
+- The card shows `Waited for you`, `Work`, `Other pauses` and `Not recorded separately`, in this order, with a glyph that is the bar's shape: outline, strong solid, thin line, muted solid. The kinds differ by shape, not only by colour. A total never stands without the wait for the user when it has one.
+- Time that was not recorded is never called work.
+- The route shows a step's time and visits; only the current step and the final gate show their parts at once, a closed step says them in one line when it has more than one kind or was only a wait for the user. Two or more steps in a row that the card did not visit fold into `4 steps not visited`.
+- The Journal's picture has one row per step and one line per card, all lines equal until the user picks one; the picked one takes the accent and the others fade. Quiet gaps are cut out of the axis and named under it. It folds with H and the list of lines stays.
+- The iPhone has the step names in a column of their own and no drag: a tap picks a step and the nearest card. The iPad has the Mac's picture, a tap picks a visit and a card's row opens the card.
+- Differs from the frames: the tab reads `Workflow` (renamed after the frames), and a closed step with more kinds has its one line, which the frames do not draw; the rows of a store-build phone say `Landing` with its time but without the hours (`10:51–11:44`) that the frame draws.
+
 ## Fields the plugin sends (each client renders them; none derives them)
 
 The Factory plugin decides every meaning below once (CLAUDE.md: needs you and grouping are decided in the Go plugin). Names are the builder's; these are the facts each client needs.

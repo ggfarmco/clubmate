@@ -589,6 +589,7 @@ func (a *app) tick(ctx context.Context, ws string) {
 	a.settleDue(ctx, ws)
 	a.pass(ctx, ws)
 	a.touchCountdowns(ws)
+	a.touchClock(ws)
 }
 
 func (a *app) touchCountdowns(ws string) {
@@ -602,6 +603,7 @@ func (a *app) touchCountdowns(ws string) {
 func (a *app) pass(ctx context.Context, ws string) {
 	if err := a.store.ensure(ctx, ws); err == nil {
 		a.moveNotes(ctx, ws)
+		a.startLogs(ctx, ws)
 	}
 	if err := a.pullOnce(ctx, ws); err != nil {
 		fmt.Fprintf(os.Stderr, "factory: pull %s: %v\n", ws, err)

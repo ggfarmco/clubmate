@@ -67,6 +67,34 @@ final class FactoryUITests: XCTestCase {
         }
     }
 
+    func testAStepInTheJournalPictureShowsItsVisits() {
+        let app = launch("push:section/factory", ["-factory", "YES"])
+        let journal = app.staticTexts["Journal"]
+        XCTAssertTrue(journal.waitForExistence(timeout: 30))
+        journal.tap()
+        let step = app.buttons["sdui.paths.row.dev"]
+        XCTAssertTrue(step.waitForExistence(timeout: 15))
+        let top = step.frame.minY
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.6)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.4)))
+        XCTAssertLessThan(step.frame.minY, top - 50, "a drag that starts on the picture scrolls the page")
+        step.tap()
+        let phone = UIDevice.current.userInterfaceIdiom == .phone
+        if phone {
+            let cards = app.segmentedControls["sdui.paths.card"]
+            for _ in 0..<4 where !cards.isHittable {
+                app.swipeUp(velocity: .slow)
+            }
+            cards.buttons["#2"].tap()
+            XCTAssertTrue(app.staticTexts["5 visits · sent back 4 times"].waitForExistence(timeout: 5))
+        }
+        let open = app.buttons["sdui.paths.open.card:card2"]
+        for _ in 0..<4 where !open.isHittable {
+            phone ? app.swipeUp(velocity: .slow) : app.swipeDown(velocity: .slow)
+        }
+        open.tap()
+        XCTAssertTrue(app.staticTexts["Card page"].waitForExistence(timeout: 15))
+    }
+
     private func launch(_ target: String, _ extra: [String]) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-fixtures", Self.fixtures, "-autoConfirmPairing", "YES", "-pair", Self.pairLink, "-open", target] + extra

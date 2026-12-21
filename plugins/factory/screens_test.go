@@ -216,8 +216,10 @@ func (e *screenEnv) allPages() []sdui.Node {
 	e.a.setForm(testWS, team, pageForm{Kind: formNewAgent})
 	e.a.setForm(testWS, howto, pageForm{Kind: formChange})
 	e.a.warmRuntimes(e.t.Context(), testWS)
+	journal := journalPage(b.ID, journalFilter{})
+	e.a.prepare(e.t.Context(), testWS, journal)
 	var out []sdui.Node
-	for _, id := range []string{pageNeeds, boardPage(b.ID), card, gate, profile, team, howto, pageIdea, pageMine, pageMorning} {
+	for _, id := range []string{pageNeeds, boardPage(b.ID), card, gate, profile, team, howto, journal, pageIdea, pageMine, pageMorning} {
 		out = append(out, e.a.pageTree(e.t.Context(), testWS, id))
 	}
 	return out

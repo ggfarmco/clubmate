@@ -1,0 +1,617 @@
+{
+ "now": "2026-12-21T18:04:30+01:00",
+ "board": {
+  "title": "Борда",
+  "template": "blank",
+  "columns": [
+   {
+    "id": "needsYou",
+    "title": "Needs you",
+    "kind": "needsYou"
+   },
+   {
+    "id": "todo",
+    "title": "Todo",
+    "kind": "backlog"
+   },
+   {
+    "id": "in-progress",
+    "title": "In progress",
+    "kind": "progress"
+   },
+   {
+    "id": "blocked",
+    "title": "Blocked",
+    "kind": "blocked"
+   },
+   {
+    "id": "merging",
+    "title": "Merging",
+    "kind": "merge"
+   },
+   {
+    "id": "done",
+    "title": "Done",
+    "kind": "done"
+   },
+   {
+    "id": "archive",
+    "title": "Archive",
+    "kind": "archive"
+   }
+  ],
+  "steps": [
+   {
+    "id": "analyst",
+    "title": "Analyst",
+    "role": "analyst",
+    "column": "in-progress",
+    "kind": "spike"
+   },
+   {
+    "id": "architect",
+    "title": "Architect: design",
+    "role": "architect",
+    "column": "in-progress",
+    "kind": "spike"
+   },
+   {
+    "id": "arch-challenge",
+    "title": "2nd Architect: challenge the design",
+    "role": "arch-challenger",
+    "column": "in-progress",
+    "kind": "review"
+   },
+   {
+    "id": "designer",
+    "title": "Designer",
+    "role": "designer",
+    "column": "in-progress",
+    "kind": "spike"
+   },
+   {
+    "id": "design-challenge",
+    "title": "2nd Designer: make it look human",
+    "role": "design-challenger",
+    "column": "in-progress",
+    "kind": "spike",
+    "gate": {
+     "decider": "user:local"
+    }
+   },
+   {
+    "id": "dev-plan",
+    "title": "Developer: plan",
+    "role": "developer",
+    "column": "in-progress",
+    "kind": "spike"
+   },
+   {
+    "id": "plan-challenge",
+    "title": "Challenger: argue the plan",
+    "role": "dev-challenger",
+    "column": "in-progress",
+    "kind": "review"
+   },
+   {
+    "id": "dev",
+    "title": "Developer: code",
+    "role": "developer",
+    "column": "in-progress",
+    "kind": "feature",
+    "code": true
+   },
+   {
+    "id": "code-challenge",
+    "title": "Challenger: argue the code",
+    "role": "dev-challenger",
+    "column": "in-progress",
+    "kind": "review",
+    "code": true
+   },
+   {
+    "id": "qa",
+    "title": "QA",
+    "role": "qa",
+    "column": "in-progress",
+    "kind": "review",
+    "code": true
+   },
+   {
+    "id": "arch-review",
+    "title": "2nd Architect: can it be simpler",
+    "role": "arch-challenger",
+    "column": "in-progress",
+    "kind": "review",
+    "code": true
+   },
+   {
+    "id": "accept",
+    "title": "Analyst check: done as expected",
+    "role": "analyst",
+    "column": "in-progress",
+    "kind": "review",
+    "code": true
+   },
+   {
+    "id": "merge",
+    "title": "Merge",
+    "role": "requester",
+    "column": "merging",
+    "gate": {
+     "decider": "user:local",
+     "final": true
+    }
+   },
+   {
+    "id": "done",
+    "title": "Done",
+    "role": "",
+    "column": "done"
+   }
+  ],
+  "moves": [
+   {
+    "from": "analyst",
+    "to": "architect"
+   },
+   {
+    "from": "analyst",
+    "to": "designer"
+   },
+   {
+    "from": "analyst",
+    "to": "dev-plan"
+   },
+   {
+    "from": "architect",
+    "to": "arch-challenge"
+   },
+   {
+    "from": "arch-challenge",
+    "to": "designer"
+   },
+   {
+    "from": "arch-challenge",
+    "to": "dev-plan"
+   },
+   {
+    "from": "designer",
+    "to": "design-challenge"
+   },
+   {
+    "from": "designer",
+    "to": "dev-plan"
+   },
+   {
+    "from": "design-challenge",
+    "to": "dev-plan"
+   },
+   {
+    "from": "dev-plan",
+    "to": "plan-challenge"
+   },
+   {
+    "from": "plan-challenge",
+    "to": "dev"
+   },
+   {
+    "from": "dev",
+    "to": "code-challenge"
+   },
+   {
+    "from": "code-challenge",
+    "to": "qa"
+   },
+   {
+    "from": "qa",
+    "to": "arch-review"
+   },
+   {
+    "from": "arch-review",
+    "to": "accept"
+   },
+   {
+    "from": "accept",
+    "to": "merge"
+   },
+   {
+    "from": "merge",
+    "to": "done"
+   },
+   {
+    "from": "arch-challenge",
+    "to": "architect",
+    "back": true,
+    "cap": 5
+   },
+   {
+    "from": "design-challenge",
+    "to": "designer",
+    "back": true,
+    "cap": 5
+   },
+   {
+    "from": "plan-challenge",
+    "to": "dev-plan",
+    "back": true,
+    "cap": 5
+   },
+   {
+    "from": "code-challenge",
+    "to": "dev",
+    "back": true,
+    "cap": 5
+   },
+   {
+    "from": "architect",
+    "to": "analyst",
+    "back": true,
+    "cap": 3
+   },
+   {
+    "from": "designer",
+    "to": "analyst",
+    "back": true,
+    "cap": 3
+   },
+   {
+    "from": "dev-plan",
+    "to": "analyst",
+    "back": true,
+    "cap": 3
+   },
+   {
+    "from": "qa",
+    "to": "dev",
+    "back": true,
+    "cap": 3
+   },
+   {
+    "from": "arch-review",
+    "to": "dev",
+    "back": true,
+    "cap": 3
+   },
+   {
+    "from": "accept",
+    "to": "dev",
+    "back": true,
+    "cap": 3
+   }
+  ],
+  "roles": [
+   {
+    "id": "requester",
+    "title": "Requester",
+    "filler": "user:local"
+   },
+   {
+    "id": "analyst",
+    "title": "Analyst"
+   },
+   {
+    "id": "architect",
+    "title": "Architect"
+   },
+   {
+    "id": "arch-challenger",
+    "title": "Arch challenger"
+   },
+   {
+    "id": "designer",
+    "title": "Designer"
+   },
+   {
+    "id": "design-challenger",
+    "title": "Design challenger"
+   },
+   {
+    "id": "developer",
+    "title": "Developer"
+   },
+   {
+    "id": "dev-challenger",
+    "title": "Dev challenger"
+   },
+   {
+    "id": "qa",
+    "title": "QA"
+   }
+  ],
+  "live": true,
+  "version": 3
+ },
+ "cards": [
+  {
+   "number": 1,
+   "title": "#2075 Factory: agent fallback model",
+   "since": "2026-12-20T22:34:45.959859+01:00",
+   "step": "done",
+   "state": "done",
+   "moves": [
+    {
+     "at": "2026-12-20T23:44:36.096003+01:00",
+     "kind": "move",
+     "from": "analyst",
+     "to": "architect"
+    },
+    {
+     "at": "2026-12-20T23:49:19.424491+01:00",
+     "kind": "move",
+     "from": "architect",
+     "to": "arch-challenge"
+    },
+    {
+     "at": "2026-12-20T23:54:04.607911+01:00",
+     "kind": "move",
+     "from": "arch-challenge",
+     "to": "dev-plan"
+    },
+    {
+     "at": "2026-12-20T23:58:16.105647+01:00",
+     "kind": "move",
+     "from": "dev-plan",
+     "to": "plan-challenge"
+    },
+    {
+     "at": "2026-12-21T00:04:26.489932+01:00",
+     "kind": "move",
+     "from": "plan-challenge",
+     "to": "dev"
+    },
+    {
+     "at": "2026-12-21T00:33:37.929666+01:00",
+     "kind": "move",
+     "from": "dev",
+     "to": "code-challenge"
+    },
+    {
+     "at": "2026-12-21T00:41:39.305951+01:00",
+     "kind": "move",
+     "from": "code-challenge",
+     "to": "dev",
+     "back": true
+    },
+    {
+     "at": "2026-12-21T00:43:58.343757+01:00",
+     "kind": "move",
+     "from": "dev",
+     "to": "code-challenge"
+    },
+    {
+     "at": "2026-12-21T00:44:38.69226+01:00",
+     "kind": "move",
+     "from": "code-challenge",
+     "to": "qa"
+    },
+    {
+     "at": "2026-12-21T00:49:20.794637+01:00",
+     "kind": "move",
+     "from": "qa",
+     "to": "arch-review"
+    },
+    {
+     "at": "2026-12-21T00:53:51.399477+01:00",
+     "kind": "move",
+     "from": "arch-review",
+     "to": "accept"
+    },
+    {
+     "at": "2026-12-21T00:55:06.812574+01:00",
+     "kind": "move",
+     "from": "accept",
+     "to": "merge"
+    },
+    {
+     "at": "2026-12-21T11:24:52.408022+01:00",
+     "kind": "move",
+     "from": "merge",
+     "to": "done"
+    }
+   ],
+   "requests": [
+    {
+     "step": "merge",
+     "kind": "gate",
+     "to": "user:local",
+     "decider": "user:local",
+     "created": "2026-12-21T00:55:06.810072+01:00",
+     "verdict": {
+      "kind": "approve",
+      "by": "user:local",
+      "at": "2026-12-21T10:51:21.967625+01:00"
+     }
+    }
+   ]
+  },
+  {
+   "number": 2,
+   "title": "Agent memory plugin on SQLite",
+   "since": "2026-12-20T22:35:27.937467+01:00",
+   "step": "done",
+   "state": "done",
+   "moves": [
+    {
+     "at": "2026-12-20T23:42:26.619381+01:00",
+     "kind": "move",
+     "from": "analyst",
+     "to": "dev-plan"
+    },
+    {
+     "at": "2026-12-20T23:45:45.743857+01:00",
+     "kind": "move",
+     "from": "dev-plan",
+     "to": "plan-challenge"
+    },
+    {
+     "at": "2026-12-20T23:52:07.080389+01:00",
+     "kind": "move",
+     "from": "plan-challenge",
+     "to": "dev"
+    },
+    {
+     "at": "2026-12-21T01:14:59.709025+01:00",
+     "kind": "move",
+     "from": "dev",
+     "to": "code-challenge"
+    },
+    {
+     "at": "2026-12-21T01:21:57.559352+01:00",
+     "kind": "move",
+     "from": "code-challenge",
+     "to": "dev",
+     "back": true
+    },
+    {
+     "at": "2026-12-21T01:45:40.229598+01:00",
+     "kind": "move",
+     "from": "dev",
+     "to": "code-challenge"
+    },
+    {
+     "at": "2026-12-21T01:46:29.110946+01:00",
+     "kind": "move",
+     "from": "code-challenge",
+     "to": "qa"
+    },
+    {
+     "at": "2026-12-21T01:52:05.405557+01:00",
+     "kind": "move",
+     "from": "qa",
+     "to": "dev",
+     "back": true
+    },
+    {
+     "at": "2026-12-21T01:56:06.843992+01:00",
+     "kind": "move",
+     "from": "dev",
+     "to": "code-challenge"
+    },
+    {
+     "at": "2026-12-21T01:56:31.394508+01:00",
+     "kind": "move",
+     "from": "code-challenge",
+     "to": "qa"
+    },
+    {
+     "at": "2026-12-21T02:02:51.941057+01:00",
+     "kind": "move",
+     "from": "qa",
+     "to": "dev",
+     "back": true
+    },
+    {
+     "at": "2026-12-21T02:04:43.171734+01:00",
+     "kind": "move",
+     "from": "dev",
+     "to": "code-challenge"
+    },
+    {
+     "at": "2026-12-21T02:05:11.207006+01:00",
+     "kind": "move",
+     "from": "code-challenge",
+     "to": "dev",
+     "back": true
+    },
+    {
+     "at": "2026-12-21T02:07:37.949569+01:00",
+     "kind": "move",
+     "from": "dev",
+     "to": "code-challenge"
+    },
+    {
+     "at": "2026-12-21T02:07:58.636764+01:00",
+     "kind": "move",
+     "from": "code-challenge",
+     "to": "qa"
+    },
+    {
+     "at": "2026-12-21T02:09:44.886761+01:00",
+     "kind": "move",
+     "from": "qa",
+     "to": "arch-review"
+    },
+    {
+     "at": "2026-12-21T02:13:41.028254+01:00",
+     "kind": "move",
+     "from": "arch-review",
+     "to": "accept"
+    },
+    {
+     "at": "2026-12-21T02:26:33.476185+01:00",
+     "kind": "move",
+     "from": "accept",
+     "to": "merge"
+    },
+    {
+     "at": "2026-12-21T11:44:08.768559+01:00",
+     "kind": "move",
+     "from": "merge",
+     "to": "done"
+    }
+   ],
+   "requests": [
+    {
+     "step": "merge",
+     "kind": "gate",
+     "to": "user:local",
+     "decider": "user:local",
+     "created": "2026-12-21T02:26:33.473871+01:00",
+     "verdict": {
+      "kind": "approve",
+      "by": "user:local",
+      "at": "2026-12-21T10:51:07.233431+01:00"
+     }
+    }
+   ]
+  },
+  {
+   "number": 3,
+   "title": "Agent secrets",
+   "since": "2026-12-21T11:10:16.259634+01:00",
+   "step": "dev",
+   "state": "working",
+   "moves": [
+    {
+     "at": "2026-12-21T11:17:10.449895+01:00",
+     "kind": "move",
+     "from": "analyst",
+     "to": "designer"
+    },
+    {
+     "at": "2026-12-21T11:35:32.836712+01:00",
+     "kind": "move",
+     "from": "designer",
+     "to": "dev-plan"
+    },
+    {
+     "at": "2026-12-21T11:45:31.7684+01:00",
+     "kind": "move",
+     "from": "dev-plan",
+     "to": "plan-challenge"
+    },
+    {
+     "at": "2026-12-21T11:58:14.770109+01:00",
+     "kind": "move",
+     "from": "plan-challenge",
+     "to": "dev-plan",
+     "back": true
+    },
+    {
+     "at": "2026-12-21T12:09:29.220031+01:00",
+     "kind": "move",
+     "from": "dev-plan",
+     "to": "plan-challenge"
+    },
+    {
+     "at": "2026-12-21T12:10:47.587748+01:00",
+     "kind": "move",
+     "from": "plan-challenge",
+     "to": "dev"
+    }
+   ],
+   "requests": []
+  }
+ ]
+}

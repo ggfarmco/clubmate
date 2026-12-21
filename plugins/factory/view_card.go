@@ -206,38 +206,52 @@ func postForm(id, holder string) sdui.Node {
 
 func (a *app) sideColumn(ws, id string, b Board, c Card) []sdui.Node {
 	var rows []sdui.Node
-	if c.Text != "" {
-		rows = append(rows, sdui.WithLines(sdui.Markdown(c.Text), cardTextLines))
-	}
-	if c.AcceptWhen != "" {
-		rows = append(rows, section(sdui.StrongText("Accept when"), sdui.WithLines(sdui.Markdown(c.AcceptWhen), cardTextLines)))
-	}
 	if n, ok := a.returnNode(ws, b, c); ok {
 		rows = append(rows, n)
 	}
-	route := []sdui.Node{sdui.StrongText("Route"), sdui.Route(id+routeSuffix, a.routeSteps(ws, b, c))}
+	tm := a.timesOf(ws, b, c)
+	if n, ok := timeBar(id, tm); ok {
+		rows = append(rows, n)
+	}
+	route := []sdui.Node{sdui.RouteTitled(id+routeSuffix, "Route", a.routeSteps(ws, b, c, tm))}
 	if _, ok := a.skippedGate(ws, b, c); ok {
 		route = append(route, sdui.WithAction(sdui.Button(id+"/gateApply", "Make this gate apply", "checkmark.seal"), actionGateApply))
 	}
 	if note := a.cardNote(ws, c); note != "" {
 		route = append(route, sdui.MutedText(note))
 	}
-	return append(rows, section(route...))
+	rows = append(rows, section(route...))
+	if c.Text != "" {
+		rows = append(rows, sdui.WithLines(sdui.Markdown(c.Text), cardTextLines))
+	}
+	if c.AcceptWhen != "" {
+		rows = append(rows, section(sdui.StrongText("Accept when"), sdui.WithLines(sdui.Markdown(c.AcceptWhen), cardTextLines)))
+	}
+	return rows
 }
 
-func (a *app) routeSteps(ws string, b Board, c Card) []sdui.RouteStep {
+func (a *app) routeSteps(ws string, b Board, c Card, tm cardTime) []sdui.RouteStep {
 	order := routeOrder(b)
 	dots := routeDots(b, c)
 	skipped := a.skippedByAnalyst(ws, c)
-	steps := make([]sdui.RouteStep, 0, len(order))
+	steps := make([]sdui.RouteStep, 0, len(order)+1)
 	for i, stepID := range order {
 		s, _ := stepOf(b, stepID)
 		step := sdui.RouteStep{ID: stepID, State: sdui.StepAhead}
-		step.Label, step.Role = stepAndRole(b, s)
+		label, role := stepAndRole(b, s)
+		step.Label = label
+		if r, ok := roleOf(b, s.Role); ok && isUserAddress(r.Filler) {
+			step.Role = role
+		}
+		visits := tm.of(stepID)
+		here := dots[i] == "here"
 		var notes []string
 		switch dots[i] {
 		case "done":
 			step.State = sdui.StepDone
+			if len(visits) == 0 && len(tm.Visits) > 0 && columnKind(b, s.Column) != columnDone {
+				step.State = sdui.StepUnvisited
+			}
 		case "skipped":
 			step.State = sdui.StepSkipped
 		case "here":
@@ -245,7 +259,7 @@ func (a *app) routeSteps(ws string, b Board, c Card) []sdui.RouteStep {
 			notes = append(notes, "here")
 			switch {
 			case c.State == stateAsksYou || c.State == stateWaitsForApproval:
-				step.State, notes[0] = sdui.StepWaits, "waits for you"
+				step.State, notes[0] = sdui.StepWaits, "waiting for you"
 			case needsYou(c.State):
 				step.State, notes[0] = sdui.StepBlocked, "blocked"
 			}
@@ -253,7 +267,7 @@ func (a *app) routeSteps(ws string, b Board, c Card) []sdui.RouteStep {
 		if skip := c.Marks.SkippedByHand; skip != nil && skip.Gate == stepID {
 			notes = append(notes, "skipped by hand · "+a.whoName(ws, skip.By)+", "+skip.At.In(time.Local).Format(clockLayout))
 		} else if why, ok := skipped[stepID]; ok {
-			if step.State == sdui.StepDone {
+			if step.State == sdui.StepDone || step.State == sdui.StepUnvisited {
 				step.State = sdui.StepSkipped
 			}
 			notes = append(notes, why)
@@ -261,7 +275,7 @@ func (a *app) routeSteps(ws string, b Board, c Card) []sdui.RouteStep {
 				notes = append(notes, "applies from the next pass")
 			}
 		}
-		if n, limit := roundsInto(b, c, stepID); n > 0 {
+		if n, limit := roundsInto(b, c, stepID); here && n > 0 {
 			round := "↺ " + strconv.Itoa(n)
 			if limit > 0 {
 				round += " of " + strconv.Itoa(limit)
@@ -269,11 +283,18 @@ func (a *app) routeSteps(ws string, b Board, c Card) []sdui.RouteStep {
 			notes = append(notes, round)
 		}
 		step.Note = strings.Join(notes, keySeparator)
-		if isGate(s) {
+		if isGate(s) && (here || dots[i] == "ahead") {
 			step.Gate = a.gateBrief(ws, b, s)
 		}
+		stepTime(tm, visits, &step, here && !closed(c.State) || s.Gate != nil && s.Gate.Final)
 		steps = append(steps, step)
 	}
+	if gone := tm.removed(b); len(gone) > 0 {
+		step := sdui.RouteStep{ID: removedSteps, Label: removedLabel, State: sdui.StepDone}
+		stepTime(tm, gone, &step, false)
+		steps = append(steps, step)
+	}
+	foldUnvisited(steps)
 	return steps
 }
 

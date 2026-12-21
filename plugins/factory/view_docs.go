@@ -88,7 +88,10 @@ func hostDocDirs(h *pluginsdk.Host) func(context.Context, string) []string {
 	}
 }
 
-func docKeyLine(line string, page sdui.Node, id string) string {
+func pageKeyLine(line string, page sdui.Node, id string) string {
+	if kind, _ := pageOf(id); kind == kindJournal && hasNode(page, pageKey(id)+pathsSuffix) {
+		return historyKeyLine(line)
+	}
 	if !hasNode(page, id+docsSuffix) {
 		return line
 	}

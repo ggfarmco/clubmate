@@ -36,9 +36,11 @@ func published(a *app, topic string) []json.RawMessage {
 }
 
 func (e *pullEnv) mergeCard(title string, fn func(*Card)) Card {
-	c := e.card(e.board0(), "merge", title, time.Now())
+	c, err := e.a.store.addCard(e.t.Context(), testWS, Card{Board: e.board0().ID, Title: title, Step: "merge", State: stateBlocked, Since: time.Now(), Requester: userLocal, BroughtBy: userLocal})
+	require.NoError(e.t, err)
 	require.NoError(e.t, e.a.rememberRun(e.t.Context(), testWS, c.ID, pastRun{Run: "fs_dev", Step: "dev", Agent: devAgent}))
-	c, err := e.a.store.mutateCard(e.t.Context(), testWS, c.ID, func(c *Card) error {
+	c, err = e.a.store.mutateCard(e.t.Context(), testWS, c.ID, func(c *Card) error {
+		c.State = stateQueued
 		fn(c)
 		return nil
 	})
@@ -235,10 +237,10 @@ func TestSessionLandQueueBecomesLandEvents(t *testing.T) {
 func TestNoOpenCodeRunStartsTheDevelopersRunAndAsksItToLand(t *testing.T) {
 	e := newPullEnv(t)
 	e.developer("Dev")
-	c := e.mergeCard("Ship", func(c *Card) { c.Branch = "factory/1-ship" })
+	c := e.mergeCard("Ship", func(c *Card) { c.Branch, c.State = "factory/1-ship", stateBlocked })
 	require.NoError(t, e.a.store.endPast(t.Context(), testWS, c.ID, "fs_dev"))
 	_, err := e.a.store.mutateCard(t.Context(), testWS, c.ID, func(c *Card) error {
-		c.Landing = &Landing{Go: true}
+		c.Landing, c.State = &Landing{Go: true}, stateQueued
 		return nil
 	})
 	require.NoError(t, err)

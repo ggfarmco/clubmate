@@ -113,6 +113,11 @@
         "when": "a card page or the Journal has the keys"
       },
       {
+        "keys": "h",
+        "action": "Open or close History, the picture of how the cards went through the steps",
+        "when": "the Journal has the keys"
+      },
+      {
         "keys": "t",
         "action": "Write to the card's thread; on Workflow, check the change",
         "when": "a card page or a Workflow page has the keys"

@@ -1,0 +1,166 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"slices"
+	"time"
+)
+
+const (
+	stateDraft = "draft"
+
+	maxSpells  = 500
+	dropSpells = 100
+)
+
+type spell struct {
+	At    time.Time `json:"at"`
+	Step  string    `json:"step"`
+	State string    `json:"state"`
+}
+
+type storedCard struct {
+	Card
+	Log []spell `json:"log,omitempty"`
+}
+
+func (s *store) log(ws, card string) []spell {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	st := s.state[ws]
+	if st == nil {
+		return nil
+	}
+	return slices.Clone(st.logs[card])
+}
+
+func (s *store) putCardLocked(ctx context.Context, ws string, c Card, at time.Time, puts []Request) error {
+	log := nextLog(s.log(ws, c.ID), c, s.requestsWith(ws, c.ID, puts), at)
+	if err := s.h.StorageSet(ctx, cardKey(ws, c.ID), storedCard{Card: c, Log: log}); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.state[ws].cards[c.ID] = c.clone()
+	s.state[ws].logs[c.ID] = log
+	return nil
+}
+
+func (s *store) logHandOverLocked(ctx context.Context, ws string, changed []Request, at time.Time) error {
+	seen := map[string]bool{}
+	for _, r := range changed {
+		c, ok := s.card(ws, r.Card)
+		if !ok || seen[r.Card] {
+			continue
+		}
+		seen[r.Card] = true
+		log := s.log(ws, c.ID)
+		if len(nextLog(log, c, s.requestsWith(ws, c.ID, changed), at)) == len(log) {
+			continue
+		}
+		if err := s.putCardLocked(ctx, ws, c, at, changed); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *store) startLogs(ctx context.Context, ws string) error {
+	var missing []string
+	for _, c := range s.cards(ws, "") {
+		if len(s.log(ws, c.ID)) == 0 && !closed(c.State) {
+			missing = append(missing, c.ID)
+		}
+	}
+	if len(missing) == 0 {
+		return nil
+	}
+	defer s.lock(ws)()
+	var errs []error
+	for _, card := range missing {
+		c, ok := s.card(ws, card)
+		if !ok || len(s.log(ws, card)) > 0 || closed(c.State) {
+			continue
+		}
+		if err := s.putCardLocked(ctx, ws, c, s.now(), nil); err != nil {
+			errs = append(errs, fmt.Errorf("card #%d: %w", c.Number, err))
+			continue
+		}
+		s.touched(ws, card, "")
+	}
+	return errors.Join(errs...)
+}
+
+func (a *app) startLogs(ctx context.Context, ws string) {
+	if err := a.store.startLogs(ctx, ws); err != nil {
+		fmt.Fprintf(os.Stderr, "factory: start the time log in %s: %v\n", ws, err)
+	}
+}
+
+func (s *store) requestsWith(ws, card string, puts []Request) []Request {
+	reqs := s.requestsOf(ws, card)
+	for _, p := range puts {
+		if p.Card != card {
+			continue
+		}
+		if i := slices.IndexFunc(reqs, func(r Request) bool { return r.ID == p.ID }); i >= 0 {
+			reqs[i] = p
+			continue
+		}
+		reqs = append(reqs, p)
+	}
+	return reqs
+}
+
+func nextLog(log []spell, c Card, reqs []Request, at time.Time) []spell {
+	next := spell{At: at, Step: c.Step, State: spellState(c, reqs)}
+	if len(log) > 0 {
+		last := log[len(log)-1]
+		if last.Step == next.Step && last.State == next.State {
+			return log
+		}
+		if next.At.Before(last.At) {
+			next.At = last.At
+		}
+	}
+	if len(log) >= maxSpells {
+		log = log[dropSpells:]
+	}
+	return append(slices.Clone(log), next)
+}
+
+func spellState(c Card, reqs []Request) string {
+	if c.Draft {
+		return stateDraft
+	}
+	var kind string
+	switch c.State {
+	case stateWaitsForApproval:
+		kind = requestGate
+	case stateAsksYou:
+		kind = requestQuestion
+	default:
+		return c.State
+	}
+	asked := false
+	for _, r := range reqs {
+		if r.Kind != kind || r.Step != c.Step || r.Verdict != nil || r.GivenBack {
+			continue
+		}
+		if isUserAddress(r.To) {
+			return c.State
+		}
+		asked = true
+	}
+	if asked {
+		return stateWorking
+	}
+	return c.State
+}
+
+func closed(state string) bool {
+	return state == stateDone || state == stateWontDo
+}

@@ -85,11 +85,28 @@ struct RouteNode: View {
     let node: SDUINode
     @Environment(\.sduiInset) private var inset
 
+    private var id: String { node.id ?? "" }
+    private var views: SDUITimeViews { .shared }
+
     var body: some View {
-        let steps = node.routeSteps()
+        let title = node.string("title")
+        let open = title == nil || views.isOpen(id, default: true)
+        let rows = open ? node.routeRows { views.isOpen($0) } : []
         VStack(alignment: .leading, spacing: 0) {
-            ForEach(Array(steps.enumerated()), id: \.element.id) { index, step in
-                RouteStepRow(step: step, first: index == 0, last: index == steps.count - 1)
+            if let title {
+                FoldTitle(title: title, open: open) { views.toggle(id, default: true) }
+                    .accessibilityIdentifier("sdui.route.fold")
+            }
+            ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
+                let first = index == 0, last = index == rows.count - 1
+                switch row {
+                case .step(let step):
+                    RouteStepRow(id: "\(id)/\(step.id)", step: step, first: first, last: last)
+                case .fold(let key, let label):
+                    RouteRow(state: .unvisited, first: first, last: last) {
+                        FoldLink(text: label, open: views.isOpen(key)) { views.toggle(key) }
+                    }
+                }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -99,21 +116,12 @@ struct RouteNode: View {
     }
 }
 
-private struct RouteStepRow: View {
-    let step: SDUIRouteStep
+private struct RouteRow<Content: View>: View {
+    let state: SDUIRouteStep.State
     let first: Bool
     let last: Bool
+    @ViewBuilder let content: Content
     @ScaledMetric(relativeTo: .subheadline) private var line: CGFloat = 20
-
-    private var current: Bool { [.here, .waits, .blocked].contains(step.state) }
-
-    private var ink: Color {
-        switch step.state {
-        case .here, .blocked, .done: .text
-        case .waits: .warningInk
-        case .skipped, .ahead: .captionInk
-        }
-    }
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
@@ -122,26 +130,105 @@ private struct RouteStepRow: View {
                     (first ? Color.clear : Color.border).frame(width: 1, height: line / 2)
                     (last ? Color.clear : Color.border).frame(width: 1).frame(maxHeight: .infinity)
                 }
-                RouteDot(state: step.state)
+                RouteDot(state: state)
                     .frame(height: line)
             }
             .frame(width: 20)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(step.name)
-                    .font(current ? .subheadline.weight(.semibold) : .subheadline)
-                    .foregroundStyle(ink)
-                    .frame(minHeight: line)
-                if let note = step.note { under(note) }
+            content
+                .frame(minHeight: line)
+                .padding(.bottom, 12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+private struct RouteStepRow: View {
+    let id: String
+    let step: SDUIRouteStep
+    let first: Bool
+    let last: Bool
+
+    private var views: SDUITimeViews { .shared }
+    private var visitsOpen: Bool { views.isOpen(id) }
+    private var current: Bool { [.here, .waits, .blocked].contains(step.state) }
+
+    private var ink: Color {
+        switch step.state {
+        case .here, .blocked, .done: .text
+        case .waits: .warningInk
+        case .skipped, .ahead, .unvisited: .captionInk
+        }
+    }
+
+    var body: some View {
+        RouteRow(state: step.state, first: first, last: last) {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    head
+                    if let time = step.time {
+                        Spacer(minLength: 0)
+                        Text(time)
+                            .font(.subheadline.weight(.semibold).monospacedDigit())
+                            .foregroundStyle(Color.text)
+                            .lineLimit(1)
+                            .fixedSize()
+                    }
+                }
+                if step.time == nil, let note = step.note { under(note) }
+                if visitsOpen { visits }
+                ForEach(Array(step.parts.enumerated()), id: \.offset) { _, part in
+                    TimePair(label: part.label, value: part.value)
+                }
+                if let split = step.split { under(split) }
                 if let gate = step.gate { under("◇ " + gate) }
                 if let back = step.back { under(back) }
             }
             .fixedSize(horizontal: false, vertical: true)
-            .padding(.bottom, 12)
-            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .fixedSize(horizontal: false, vertical: true)
-        .accessibilityElement(children: .ignore)
+        .accessibilityElement(children: step.count == nil ? .ignore : .contain)
         .accessibilityLabel(step.spoken)
+    }
+
+    @ViewBuilder
+    private var head: some View {
+        if let count = step.count {
+            let link = FoldLink(text: count, open: visitsOpen) { views.toggle(id) }
+                .accessibilityIdentifier("sdui.route.visits.\(step.id)")
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    name.fixedSize()
+                    link
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    name
+                    link
+                }
+            }
+        } else {
+            name
+        }
+    }
+
+    private var name: some View {
+        let note = step.time == nil ? nil : step.note
+        return Text([step.name, note].compactMap(\.self).joined(separator: SDUIItem.separator))
+            .font(current ? .subheadline.weight(.semibold) : .subheadline)
+            .foregroundStyle(ink)
+    }
+
+    private var visits: some View {
+        let limit = views.limit(id), left = step.visits.count - limit
+        return VStack(alignment: .leading, spacing: 4) {
+            ForEach(Array(step.visits.prefix(limit).enumerated()), id: \.offset) { _, visit in
+                TimePair(label: visit.span, value: visit.value)
+                if let split = visit.split { under(split).padding(.leading, 12) }
+            }
+            if left > 0 {
+                FoldLink(text: "Show \(min(left, SDUITimeViews.visitMore)) more visits", open: false) { views.showMore(id) }
+                    .padding(.vertical, 8)
+            }
+        }
     }
 
     private func under(_ text: String) -> some View {
@@ -169,7 +256,7 @@ private struct RouteDot: View {
                     .font(.system(size: 7, weight: .heavy))
                     .foregroundStyle(Color.ground)
             }
-        case .skipped:
+        case .skipped, .unvisited:
             Circle().strokeBorder(Color.captionInk, style: StrokeStyle(lineWidth: 1.5, dash: [2, 2]))
         case .here:
             Circle().fill(Color.text).background(Circle().fill(Color.surface2).padding(-4))

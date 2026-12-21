@@ -1,0 +1,302 @@
+{
+  "type": "stack",
+  "props": {
+    "direction": "vertical"
+  },
+  "children": [
+    {
+      "type": "list",
+      "id": "time",
+      "props": {
+        "items": [
+          {
+            "id": "total",
+            "label": "3 h 31 min so far",
+            "detail": "09:00 – now 12:31"
+          },
+          {
+            "id": "waited",
+            "label": "26 min waited for you"
+          },
+          {
+            "id": "pause",
+            "label": "46 min other pauses",
+            "detail": "46 min blocked"
+          }
+        ],
+        "newer": {
+          "type": "timebar",
+          "props": {
+            "rows": [
+              {
+                "shape": "waited",
+                "label": "Waited for you",
+                "value": "26 min"
+              },
+              {
+                "shape": "pause",
+                "label": "Other pauses",
+                "value": "46 min",
+                "detail": "46 min blocked"
+              }
+            ],
+            "segments": [
+              {
+                "from": 0,
+                "to": 0.1,
+                "shape": "waited"
+              },
+              {
+                "from": 0.1,
+                "to": 1,
+                "shape": "work"
+              }
+            ],
+            "span": "09:00 – now 12:31",
+            "title": "3 h 31 min so far"
+          }
+        }
+      }
+    },
+    {
+      "type": "list",
+      "id": "route",
+      "props": {
+        "items": [
+          {
+            "id": "title",
+            "label": "Route",
+            "section": true
+          },
+          {
+            "id": "analyst",
+            "label": "Analyst",
+            "detail": "14 min",
+            "icon": "checkmark.circle",
+            "caption": "12 min work · 2 min in line"
+          },
+          {
+            "id": "designer",
+            "label": "Designer",
+            "detail": "Not visited",
+            "icon": "circle.dashed",
+            "faint": true
+          },
+          {
+            "id": "plan",
+            "label": "Developer: plan",
+            "detail": "Not visited",
+            "icon": "circle.dashed",
+            "faint": true
+          },
+          {
+            "id": "dev",
+            "label": "Developer: code",
+            "detail": "1 h 24 min · 2 visits",
+            "icon": "checkmark.circle"
+          },
+          {
+            "id": "dev/visit/1",
+            "label": "Visit 1 · 10:18–11:31",
+            "detail": "1 h 13 min · 53 min work · 20 min waited for the limit"
+          },
+          {
+            "id": "dev/visit/2",
+            "label": "Visit 2 · 11:38–11:49",
+            "detail": "11 min · work"
+          },
+          {
+            "id": "qa",
+            "label": "QA",
+            "detail": "38 min · waiting for you",
+            "icon": "bubble.left",
+            "tone": "warning"
+          },
+          {
+            "id": "qa/part/1",
+            "label": "Since 12:25",
+            "detail": "6 min"
+          },
+          {
+            "id": "qa/part/2",
+            "label": "Work",
+            "detail": "32 min"
+          },
+          {
+            "id": "merge",
+            "label": "Merge · Requester",
+            "detail": "gate · you · no fallback · final",
+            "icon": "circle"
+          }
+        ],
+        "newer": {
+          "type": "route",
+          "props": {
+            "steps": [
+              {
+                "id": "analyst",
+                "label": "Analyst",
+                "state": "done",
+                "time": "14 min",
+                "split": "12 min work · 2 min in line"
+              },
+              {
+                "id": "designer",
+                "label": "Designer",
+                "state": "unvisited",
+                "fold": "2 steps not visited"
+              },
+              {
+                "id": "plan",
+                "label": "Developer: plan",
+                "state": "unvisited",
+                "fold": "2 steps not visited"
+              },
+              {
+                "id": "dev",
+                "label": "Developer: code",
+                "state": "done",
+                "time": "1 h 24 min",
+                "count": "2 visits",
+                "visits": [
+                  {
+                    "span": "10:18–11:31",
+                    "value": "1 h 13 min",
+                    "split": "53 min work · 20 min waited for the limit"
+                  },
+                  {
+                    "span": "11:38–11:49",
+                    "value": "11 min",
+                    "split": "work"
+                  }
+                ]
+              },
+              {
+                "id": "qa",
+                "label": "QA",
+                "state": "waits",
+                "note": "waiting for you",
+                "time": "38 min",
+                "parts": [
+                  {
+                    "label": "Since 12:25",
+                    "value": "6 min"
+                  },
+                  {
+                    "label": "Work",
+                    "value": "32 min"
+                  }
+                ]
+              },
+              {
+                "id": "merge",
+                "label": "Merge",
+                "role": "Requester",
+                "state": "ahead",
+                "gate": "gate · you · no fallback · final"
+              }
+            ],
+            "title": "Route"
+          }
+        }
+      }
+    },
+    {
+      "type": "list",
+      "id": "paths",
+      "props": {
+        "items": [
+          {
+            "id": "title",
+            "label": "History · 1 card · 21 Dec · as of 18:04",
+            "section": true
+          },
+          {
+            "id": "fc_1",
+            "label": "#1 Agent secrets",
+            "detail": "6 h 54 min in all · 1 h waited for you",
+            "caption": "Developer: code · 12:10–18:04 · 5 h 54 min",
+            "activity": "open"
+          }
+        ],
+        "newer": {
+          "type": "cardpaths",
+          "props": {
+            "cards": [
+              {
+                "id": "fc_1",
+                "tag": "#1",
+                "title": "Agent secrets",
+                "total": "6 h 54 min in all",
+                "detail": "1 h waited for you",
+                "activity": "open",
+                "visits": [
+                  {
+                    "row": 0,
+                    "from": 0,
+                    "to": 1,
+                    "parts": [
+                      {
+                        "from": 0,
+                        "to": 1,
+                        "shape": "unknown"
+                      }
+                    ],
+                    "title": "#1 Developer: code",
+                    "span": "12:10–18:04",
+                    "value": "5 h 54 min"
+                  }
+                ],
+                "sums": [
+                  {
+                    "row": 0,
+                    "value": "5 h 54 min"
+                  }
+                ],
+                "end": {
+                  "row": 1,
+                  "at": 1
+                }
+              }
+            ],
+            "count": "1 card",
+            "cuts": [
+              {
+                "from": 0.4,
+                "to": 0.6,
+                "value": "8 h 25 min",
+                "span": "02:26–10:51",
+                "note": "#1 at Developer: code"
+              }
+            ],
+            "legend": [
+              {
+                "shape": "back",
+                "label": "Sent back"
+              }
+            ],
+            "span": "21 Dec · as of 18:04",
+            "steps": [
+              {
+                "id": "dev",
+                "label": "Developer: code"
+              },
+              {
+                "id": "done",
+                "label": "Done"
+              }
+            ],
+            "ticks": [
+              {
+                "at": 0,
+                "label": "22:34",
+                "main": true
+              }
+            ],
+            "title": "History"
+          }
+        }
+      }
+    }
+  ]
+}

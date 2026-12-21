@@ -228,6 +228,9 @@ func cardSetCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args 
 func (a *app) record(ctx context.Context, ws string, c Card, entries []Entry) ([]Entry, error) {
 	stored := make([]Entry, 0, len(entries))
 	for _, e := range entries {
+		if e.Kind == entryMove && e.At.IsZero() {
+			e.At = c.Updated
+		}
 		saved, err := a.tl.append(ctx, ws, c.ID, e)
 		if err != nil {
 			return stored, err

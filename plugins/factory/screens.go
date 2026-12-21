@@ -81,6 +81,7 @@ type pagesUI struct {
 	dirty  scope
 	forms  map[string]pageForm
 	hist   history
+	minute time.Time
 	front  string
 	shown  map[string]string
 
@@ -91,6 +92,7 @@ type originKey struct{}
 
 type scope struct {
 	all    bool
+	clock  bool
 	cards  map[string]bool
 	boards map[string]bool
 }
@@ -318,6 +320,27 @@ func (a *app) touch(ws, card, board string) {
 		p.dirty.boards = addKey(p.dirty.boards, board)
 	}
 	u.mu.Unlock()
+	u.poke()
+}
+
+func (a *app) touchClock(ws string) {
+	u := a.ui
+	if u == nil || ws == "" {
+		return
+	}
+	minute := a.now().Truncate(time.Minute)
+	u.mu.Lock()
+	p := u.pages(ws)
+	if p.minute.Equal(minute) {
+		u.mu.Unlock()
+		return
+	}
+	p.minute, p.dirty.clock = minute, true
+	u.mu.Unlock()
+	u.poke()
+}
+
+func (u *screenUI) poke() {
 	select {
 	case u.wake <- struct{}{}:
 	default:
@@ -343,7 +366,7 @@ func (a *app) renderLoop() {
 		a.ui.mu.Lock()
 		var dirty []string
 		for ws, p := range a.ui.ws {
-			if p.dirty.all || len(p.dirty.cards) > 0 || len(p.dirty.boards) > 0 {
+			if p.dirty.all || p.dirty.clock || len(p.dirty.cards) > 0 || len(p.dirty.boards) > 0 {
 				dirty = append(dirty, ws)
 			}
 		}
@@ -371,18 +394,36 @@ func (a *app) flush(ctx context.Context, ws string) {
 			sc.boards = addKey(sc.boards, c.Board)
 		}
 	}
+	covers := func(id string) bool { return sc.covers(id) || sc.clock && a.showsClock(ws, id) }
 	for _, id := range shown {
-		if sc.covers(id) {
+		if covers(id) {
 			a.renderView(ctx, ws, id)
 		}
 	}
 	for _, id := range phone {
-		if sc.covers(id) {
+		if covers(id) {
 			logUI("render page "+id, a.uiHost.Invalidate(ctx, ws, routePage, sdui.Params{pageParam: id}))
 		}
 	}
+	if !sc.all && len(sc.cards) == 0 && len(sc.boards) == 0 {
+		return
+	}
 	a.renderHome(ctx, ws)
 	a.publishPages(ctx, ws)
+}
+
+func (a *app) showsClock(ws, id string) bool {
+	runs := func(c Card) bool { return !c.Draft && !closed(c.State) }
+	kind, ref := pageOf(id)
+	base, _ := pageQuery(ref)
+	switch kind {
+	case kindCard:
+		c, ok := a.store.card(ws, base)
+		return ok && runs(c)
+	case kindJournal:
+		return slices.ContainsFunc(a.store.cards(ws, base), runs)
+	}
+	return false
 }
 
 func (s scope) covers(id string) bool {
@@ -409,7 +450,7 @@ func (a *app) renderView(ctx context.Context, ws, id string) {
 	a.prepare(ctx, ws, id)
 	node := a.pageTreeFor(ctx, ws, id, true)
 	node, _ = withViews(node)
-	if line := docKeyLine(a.keyLine(ws, id), node, id); line != "" {
+	if line := pageKeyLine(a.keyLine(ws, id), node, id); line != "" {
 		node, _ = withKeyLine(node, line)
 	}
 	if isDetail(id) && a.pageExists(ws, id) {

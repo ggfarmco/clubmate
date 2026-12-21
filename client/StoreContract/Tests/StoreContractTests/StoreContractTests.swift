@@ -137,6 +137,20 @@ final class StoreContractTests: XCTestCase {
         XCTAssertEqual(route.items().map(\.label), ["Analyst", "Architect", "Developer", "QA", "Merge · Requester"])
     }
 
+    func testAnOldPhoneReadsTheTimesAsRows() throws {
+        let nodes = try JSONDecoder().decode(SDUINode.self, from: Fixture.data("sdui-times")).flattened
+        func rows(_ id: String) throws -> [SDUIItem] {
+            let node = try XCTUnwrap(nodes.first { $0.id == id })
+            XCTAssertEqual(node.type, "list")
+            return node.items()
+        }
+        XCTAssertEqual(try rows("time").map(\.label), ["3 h 31 min so far", "26 min waited for you", "46 min other pauses"])
+        let dev = try XCTUnwrap(rows("route").first { $0.id == "dev" })
+        XCTAssertEqual(dev.detail, "1 h 24 min · 2 visits")
+        let card = try XCTUnwrap(rows("paths").last)
+        XCTAssertEqual(card.detail, "6 h 54 min in all · 1 h waited for you")
+    }
+
     func testATranscriptWithAnOfferStillRenders() throws {
         let transcript = try Fixture.json("agents-transcript-offer").decode(AgentTranscript.self)
         XCTAssertEqual(transcript.entries.map(\.entryID), ["of-1", "prompt-1", "agent-1"])

@@ -81,7 +81,7 @@ public struct SDUIItem: Sendable, Equatable, Identifiable {
 
 public struct SDUIRouteStep: Sendable, Equatable, Identifiable {
     public enum State: String, Sendable {
-        case done, skipped, here, waits, blocked, ahead
+        case done, skipped, here, waits, blocked, ahead, unvisited
     }
 
     public let id: String
@@ -91,10 +91,16 @@ public struct SDUIRouteStep: Sendable, Equatable, Identifiable {
     public let note: String?
     public let back: String?
     public let gate: String?
+    public let time: String?
+    public let count: String?
+    public let split: String?
+    public let fold: String?
+    public let parts: [SDUITimeLine]
+    public let visits: [SDUITimeVisit]
 
     public init?(_ value: JSONValue) {
         guard let fields = value.objectValue, let id = fields["id"]?.stringValue, let label = fields["label"]?.stringValue else { return nil }
-        let text = { (key: String) in fields[key]?.stringValue.flatMap { $0.isEmpty ? nil : $0 } }
+        let text = fields.text
         self.id = id
         self.label = label
         role = text("role")
@@ -102,11 +108,17 @@ public struct SDUIRouteStep: Sendable, Equatable, Identifiable {
         note = text("note")
         back = text("back")
         gate = text("gate")
+        time = text("time")
+        count = text("count")
+        split = text("split")
+        fold = text("fold")
+        parts = fields["parts"]?.arrayValue?.compactMap(SDUITimeLine.init) ?? []
+        visits = fields["visits"]?.arrayValue?.compactMap(SDUITimeVisit.init) ?? []
     }
 
     public var name: String { [label, role].compactMap(\.self).joined(separator: SDUIItem.separator) }
 
-    public var spoken: String { [name, state.rawValue, note, back, gate].compactMap(\.self).joined(separator: ", ") }
+    public var spoken: String { ([name, state == .unvisited ? "not visited" : state.rawValue, time, count, note, split] + parts.map { [$0.label, $0.value].compactMap(\.self).joined(separator: " ") } + [back, gate]).compactMap(\.self).joined(separator: ", ") }
 }
 
 public struct SDUIHeaderBack: Sendable, Equatable {
@@ -1122,7 +1134,7 @@ extension SDUINode {
         props["dock"]?.arrayValue?.compactMap(SDUITreeDock.init) ?? []
     }
 
-    public static let newerTypes: Set<String> = ["route"]
+    public static let newerTypes: Set<String> = ["route", "timebar", "cardpaths"]
 
     public var newest: SDUINode {
         guard let newer = props["newer"]?.objectValue, let type = newer["type"]?.stringValue, Self.newerTypes.contains(type) else { return self }

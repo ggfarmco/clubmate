@@ -3,6 +3,7 @@ package sdui
 import (
 	"cmp"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -13,9 +14,11 @@ const (
 	StepWaits   = "waits"
 	StepBlocked = "blocked"
 	StepAhead   = "ahead"
+
+	StepUnvisited = "unvisited"
 )
 
-var StepStates = []string{StepDone, StepSkipped, StepHere, StepWaits, StepBlocked, StepAhead}
+var StepStates = []string{StepDone, StepSkipped, StepHere, StepWaits, StepBlocked, StepAhead, StepUnvisited}
 
 const (
 	RowSeparator    = " · "
@@ -30,15 +33,36 @@ type RouteStep struct {
 	Note  string `json:"note,omitempty"`
 	Back  string `json:"back,omitempty"`
 	Gate  string `json:"gate,omitempty"`
+
+	Time   string      `json:"time,omitempty"`
+	Count  string      `json:"count,omitempty"`
+	Split  string      `json:"split,omitempty"`
+	Fold   string      `json:"fold,omitempty"`
+	Parts  []TimeLine  `json:"parts,omitempty"`
+	Visits []TimeVisit `json:"visits,omitempty"`
 }
 
 func Route(id string, steps []RouteStep) Node {
-	rows := make([]Item, len(steps))
-	for i, s := range steps {
-		rows[i] = s.row()
+	return withRows("route", id, map[string]any{"steps": nonNil(steps)}, routeRows(steps))
+}
+
+func RouteTitled(id, title string, steps []RouteStep) Node {
+	rows := append([]Item{{ID: "title", Label: title, Section: true}}, routeRows(steps)...)
+	return withRows("route", id, map[string]any{"title": title, "steps": nonNil(steps)}, rows)
+}
+
+func routeRows(steps []RouteStep) []Item {
+	rows := make([]Item, 0, len(steps))
+	for _, s := range steps {
+		rows = append(rows, s.row())
+		for i, v := range s.Visits {
+			rows = append(rows, Item{ID: s.ID + "/visit/" + strconv.Itoa(i+1), Label: "Visit " + strconv.Itoa(i+1) + RowSeparator + v.Span, Detail: joinRow(v.Value, v.Split)})
+		}
+		for i, p := range s.Parts {
+			rows = append(rows, Item{ID: s.ID + "/part/" + strconv.Itoa(i+1), Label: p.Label, Detail: p.Value})
+		}
 	}
-	list := List(id+"/rows", rows, "")
-	return Node{Type: "route", ID: id, Props: map[string]any{"steps": nonNil(steps)}, Fallback: &list}
+	return rows
 }
 
 func (s RouteStep) row() Item {
@@ -58,8 +82,17 @@ func (s RouteStep) row() Item {
 		}
 	case StepBlocked:
 		row.Icon, row.Tone, word = "xmark.circle", "danger", "blocked"
+	case StepUnvisited:
+		row.Icon, row.Faint, word = "circle.dashed", true, "Not visited"
 	default:
 		row.Icon = "circle"
+	}
+	if s.Time != "" {
+		if s.State == StepDone {
+			word = ""
+		}
+		row.Detail, row.Caption = joinRow(s.Time, s.Count, cmp.Or(s.Note, word)), joinRow(s.Split, s.Back, s.Gate)
+		return row
 	}
 	lines := slices.DeleteFunc([]string{cmp.Or(s.Note, word), s.Back, s.Gate}, func(line string) bool { return line == "" })
 	if len(lines) > 0 {

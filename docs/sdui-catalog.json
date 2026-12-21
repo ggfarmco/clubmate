@@ -126,6 +126,29 @@
         "tone": "string"
       }
     },
+    "cardpaths": {
+      "version": 1,
+      "props": [
+        "cards",
+        "count",
+        "cuts",
+        "legend",
+        "span",
+        "steps",
+        "ticks",
+        "title"
+      ],
+      "required": [
+        "cards",
+        "steps",
+        "title"
+      ],
+      "children": {
+        "min": 0,
+        "max": 0
+      },
+      "interactive": true
+    },
     "choice": {
       "version": 1,
       "props": [
@@ -928,7 +951,8 @@
     "route": {
       "version": 1,
       "props": [
-        "steps"
+        "steps",
+        "title"
       ],
       "required": [
         "steps"
@@ -1185,6 +1209,25 @@
         "placeholder": "string",
         "value": "string"
       }
+    },
+    "timebar": {
+      "version": 1,
+      "props": [
+        "rows",
+        "segments",
+        "span",
+        "title"
+      ],
+      "required": [
+        "rows",
+        "segments",
+        "title"
+      ],
+      "children": {
+        "min": 0,
+        "max": 0
+      },
+      "interactive": true
     },
     "toggle": {
       "version": 1,

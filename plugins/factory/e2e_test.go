@@ -221,7 +221,7 @@ func TestIdeaGoesToMainThroughTheBoard(t *testing.T) {
 	require.Len(t, morning.Landed, 1)
 	assert.Equal(t, card, morning.Landed[0].Card)
 
-	f.waitPage("card:"+card, "↺ 1 of 3")
+	f.waitPage("card:"+card, "2 visits")
 	f.waitPage("journal:"+b.ID, "sent it back")
 }
 

@@ -56,7 +56,7 @@ func TestCardPageSaysWhyItCameBackAboveTheRouteAndNamesTheTitleOnce(t *testing.T
 	page := treeJSON(t, a.pageTree(t.Context(), testWS, cardPage(c.ID)))
 
 	assert.Contains(t, page, "**You sent it back from QA**: tests fail")
-	assert.Less(t, strings.Index(page, "sent it back from QA"), strings.Index(page, `"text":"Route"`))
+	assert.Less(t, strings.Index(page, "sent it back from QA"), strings.Index(page, `"title":"Route"`))
 	assert.Equal(t, 1, strings.Count(page, "#1 card"))
 	assert.NotContains(t, page, "Now in")
 }
@@ -195,7 +195,7 @@ func TestRouteShowsRoundsOfTheStepWorkWentBackTo(t *testing.T) {
 	_, err := moveCard(&c, b, "dev", userLocal, "fails")
 	require.NoError(t, err)
 
-	steps := a.routeSteps(testWS, b, c)
+	steps := a.routeSteps(testWS, b, c, cardTime{})
 
 	assert.Contains(t, steps, sdui.RouteStep{ID: "dev", Label: "Developer", State: sdui.StepHere, Note: "here · ↺ 1 of 3"})
 	assert.Contains(t, steps, sdui.RouteStep{ID: "qa", Label: "QA", State: sdui.StepAhead})
@@ -208,7 +208,8 @@ func TestCardRouteWaitsAtTheGateAndIgnoresATapOfAStorePhone(t *testing.T) {
 	id := cardPage(c.ID)
 
 	route := nodeByID(t, e.a.pageTree(t.Context(), testWS, id), id+routeSuffix)
-	assert.Contains(t, route.Props["steps"], sdui.RouteStep{ID: "architect", Label: "Architect", State: sdui.StepWaits, Note: "waits for you", Gate: "gate · you · only on architecture changes · 60 min → Fable (model)"})
+	at := route.Props["steps"].([]sdui.RouteStep)[1]
+	assert.Equal(t, sdui.RouteStep{ID: "architect", Label: "Architect", State: sdui.StepWaits, Note: "waiting for you", Gate: "gate · you · only on architecture changes · 60 min → Fable (model)"}, sdui.RouteStep{ID: at.ID, Label: at.Label, State: at.State, Note: at.Note, Gate: at.Gate})
 	_, err := e.phoneEvent(id, sdui.OnSelect, "architect")
 	require.NoError(t, err)
 }

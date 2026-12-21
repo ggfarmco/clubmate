@@ -52,6 +52,88 @@ var routeSteps = []sdui.RouteStep{
 	{ID: "merge", Label: "Merge", Role: "Requester", State: sdui.StepAhead, Gate: "gate · you · no fallback · final"},
 }
 
+var timedSteps = []sdui.RouteStep{
+	{ID: "analyst", Label: "Analyst", State: sdui.StepDone, Time: "14 min", Split: "12 min work · 2 min in line"},
+	{ID: "designer", Label: "Designer", State: sdui.StepUnvisited, Fold: "2 steps not visited"},
+	{ID: "plan", Label: "Developer: plan", State: sdui.StepUnvisited, Fold: "2 steps not visited"},
+	{
+		ID: "dev", Label: "Developer: code", State: sdui.StepDone, Time: "1 h 24 min", Count: "2 visits",
+		Visits: []sdui.TimeVisit{{Span: "10:18–11:31", Value: "1 h 13 min", Split: "53 min work · 20 min waited for the limit"}, {Span: "11:38–11:49", Value: "11 min", Split: "work"}},
+	},
+	{ID: "qa", Label: "QA", State: sdui.StepWaits, Note: "waiting for you", Time: "38 min", Parts: []sdui.TimeLine{{Label: "Since 12:25", Value: "6 min"}, {Label: "Work", Value: "32 min"}}},
+	{ID: "merge", Label: "Merge", Role: "Requester", State: sdui.StepAhead, Gate: "gate · you · no fallback · final"},
+}
+
+func timeNodes() sdui.Node {
+	return sdui.VStack(
+		sdui.Timebar("time", "3 h 31 min so far", "09:00 – now 12:31",
+			[]sdui.TimeSegment{{From: 0, To: 0.1, Shape: sdui.ShapeWaited}, {From: 0.1, To: 1, Shape: sdui.ShapeWork}},
+			[]sdui.TimeRow{{Shape: sdui.ShapeWaited, Label: "Waited for you", Value: "26 min"}, {Shape: sdui.ShapePause, Label: "Other pauses", Value: "46 min", Detail: "46 min blocked"}}),
+		sdui.RouteTitled("route", "Route", timedSteps),
+		sdui.CardPaths("paths", sdui.CardPathsProps{
+			Title: "History", Count: "1 card", Span: "21 Dec · as of 18:04",
+			Steps:  []sdui.PathStep{{ID: "dev", Label: "Developer: code"}, {ID: "done", Label: "Done"}},
+			Ticks:  []sdui.PathTick{{At: 0, Label: "22:34", Main: true}},
+			Cuts:   []sdui.PathCut{{From: 0.4, To: 0.6, Value: "8 h 25 min", Span: "02:26–10:51", Note: "#1 at Developer: code"}},
+			Legend: []sdui.PathKey{{Shape: sdui.ShapeBack, Label: "Sent back"}},
+			Cards: []sdui.PathCard{{
+				ID: "fc_1", Tag: "#1", Title: "Agent secrets", Total: "6 h 54 min in all", Detail: "1 h waited for you", Activity: "open", Longest: "Developer: code · 12:10–18:04 · 5 h 54 min",
+				Visits: []sdui.PathVisit{{Row: 0, From: 0, To: 1, Title: "#1 Developer: code", Span: "12:10–18:04", Value: "5 h 54 min", Parts: []sdui.TimeSegment{{From: 0, To: 1, Shape: sdui.ShapeUnknown}}}},
+				Sums:   []sdui.PathSum{{Row: 0, Value: "5 h 54 min"}},
+				End:    &sdui.PathEnd{Row: 1, At: 1},
+			}},
+		}),
+	)
+}
+
+func TestTimeNodesFallBackToRowsWithTheSameNumbers(t *testing.T) {
+	caps := &internalsdui.Caps{Nodes: map[string]int{"stack": 1, "list": 1}}
+	var old sdui.Node
+	require.NoError(t, json.Unmarshal(internalsdui.ForEnv(compiledTree(t, timeNodes()), sdui.Env{}, caps).JSONWithoutAutoIDs(), &old))
+	slot, raw := slotTree(t, timeNodes())
+
+	for name, tree := range map[string]sdui.Node{"client without the nodes": old, "slot": slot} {
+		assert.Equal(t, []sdui.Item{
+			{ID: "total", Label: "3 h 31 min so far", Detail: "09:00 – now 12:31"},
+			{ID: "waited", Label: "26 min waited for you"},
+			{ID: "pause", Label: "46 min other pauses", Detail: "46 min blocked"},
+		}, rowsOf(t, tree.Children[0]), name)
+		assert.Equal(t, []sdui.Item{
+			{ID: "title", Label: "Route", Section: true},
+			{ID: "analyst", Label: "Analyst", Detail: "14 min", Caption: "12 min work · 2 min in line", Icon: "checkmark.circle"},
+			{ID: "designer", Label: "Designer", Detail: "Not visited", Icon: "circle.dashed", Faint: true},
+			{ID: "plan", Label: "Developer: plan", Detail: "Not visited", Icon: "circle.dashed", Faint: true},
+			{ID: "dev", Label: "Developer: code", Detail: "1 h 24 min · 2 visits", Icon: "checkmark.circle"},
+			{ID: "dev/visit/1", Label: "Visit 1 · 10:18–11:31", Detail: "1 h 13 min · 53 min work · 20 min waited for the limit"},
+			{ID: "dev/visit/2", Label: "Visit 2 · 11:38–11:49", Detail: "11 min · work"},
+			{ID: "qa", Label: "QA", Detail: "38 min · waiting for you", Icon: "bubble.left", Tone: "warning"},
+			{ID: "qa/part/1", Label: "Since 12:25", Detail: "6 min"},
+			{ID: "qa/part/2", Label: "Work", Detail: "32 min"},
+			{ID: "merge", Label: "Merge · Requester", Detail: "gate · you · no fallback · final", Icon: "circle"},
+		}, rowsOf(t, tree.Children[1]), name)
+		assert.Equal(t, []sdui.Item{
+			{ID: "title", Label: "History · 1 card · 21 Dec · as of 18:04", Section: true},
+			{ID: "fc_1", Label: "#1 Agent secrets", Detail: "6 h 54 min in all · 1 h waited for you", Caption: "Developer: code · 12:10–18:04 · 5 h 54 min", Activity: "open"},
+		}, rowsOf(t, tree.Children[2]), name)
+	}
+	assert.Contains(t, slot.Children[2].Props, "newer")
+	storecontract.Check(t, "./internal/sdui", "sdui-times.json", storecontract.Indent(t, raw))
+}
+
+func TestANewerNodeCarriesOnlyProps(t *testing.T) {
+	for _, n := range timeNodes().Children {
+		require.NoError(t, internalsdui.Validate(sdui.VStack(n).ForSlot()), n.Type)
+		bare, acting, shown := n, n, n
+		bare.Fallback = nil
+		acting.On = map[string]sdui.Action{sdui.OnSelect: sdui.Push("x", nil, nil)}
+		shown.ShowIf = "true"
+		for name, bad := range map[string]sdui.Node{"no fallback": bare, "an action": acting, "a condition": shown} {
+			_, err := internalsdui.CompileScreen(sdui.Screen{Tree: bad}, nil, nil)
+			assert.ErrorIs(t, err, internalsdui.ErrInvalidTree, n.Type+" with "+name)
+		}
+	}
+}
+
 func TestRouteFallsBackToRows(t *testing.T) {
 	tree := sdui.VStack(sdui.Route("route", routeSteps))
 	caps := &internalsdui.Caps{Nodes: map[string]int{"stack": 1, "list": 1}}

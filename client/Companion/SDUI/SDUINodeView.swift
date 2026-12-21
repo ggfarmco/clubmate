@@ -48,7 +48,7 @@ enum SDUIKind: String {
     case button, textField, toggle, select, form, surface, header, empty, card
     case transcript, message, plan, toolCard, permissionCard, composer, keys, offer
     case quiz = "request.quiz"
-    case board, route
+    case board, route, timebar, cardpaths
 }
 
 struct SDUINodeView: View {
@@ -130,6 +130,8 @@ struct SDUINodeView: View {
         case .quiz: QuizNode(node: node, context: context)
         case .board: BoardNode(node: node, context: context)
         case .route: RouteNode(node: node)
+        case .timebar: TimebarNode(node: node)
+        case .cardpaths: CardPathsNode(node: node, context: context)
         }
     }
 }

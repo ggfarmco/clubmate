@@ -206,7 +206,13 @@ func (a *app) journalView(ws, id, ref string, mac bool) sdui.Node {
 			controls = append(controls, sdui.MutedText(note))
 		}
 	}
-	return pageKeys(page, journalKeys, journalKeyLine(f), sdui.VStack(boardHeader(b, meta), boardViews(b, page), sdui.WithInset(sdui.WithGap(sdui.VStack(controls...), 6), sdui.InsetPage), sdui.Scroll(body)))
+	paths, drawn := a.cardPaths(ws, page, b, f, rows)
+	line := journalKeyLine(f)
+	if drawn {
+		body = sdui.VStack(paths, body)
+		line = historyKeyLine(line)
+	}
+	return pageKeys(page, journalKeys, line, sdui.VStack(boardHeader(b, meta), boardViews(b, page), sdui.WithInset(sdui.WithGap(sdui.VStack(controls...), 6), sdui.InsetPage), sdui.Scroll(body)))
 }
 
 func (a *app) journalSince(ws string, f journalFilter, rows []journalRow) time.Time {
@@ -249,6 +255,10 @@ func journalKeyLine(f journalFilter) string {
 		toggle = "F hide posts"
 	}
 	return toggle + " · ↩ open the card · ⌘N new card or idea · Esc board"
+}
+
+func historyKeyLine(line string) string {
+	return strings.Replace(line, " posts", " posts · H history", 1)
 }
 
 var journalKeys = []string{"f", "shift+b", "shift+t", "shift+w", "shift+j", "cmd+n", "esc"}
