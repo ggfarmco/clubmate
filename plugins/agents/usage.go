@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -34,6 +35,9 @@ const (
 
 	contextWarnPercent = 80
 	costMarkTTL        = 8 * 24 * time.Hour
+
+	weekSeconds     = 7 * 24 * 60 * 60
+	closedWeeksKept = 8
 )
 
 var shareLabels = map[string]string{windowFiveHour: "5h", windowSevenDay: "7d"}
@@ -97,6 +101,7 @@ type rateLimitUpdate struct {
 }
 
 type shareWindow struct {
+	From     int64              `json:"from,omitempty"`
 	ResetsAt int64              `json:"resetsAt"`
 	Base     float64            `json:"base"`
 	Last     float64            `json:"last"`
@@ -109,9 +114,17 @@ type costMark struct {
 	At     int64   `json:"at"`
 }
 
+type usageWeek struct {
+	From     int64   `json:"from"`
+	To       int64   `json:"to"`
+	ResetsAt int64   `json:"resetsAt"`
+	Rate     float64 `json:"rate"`
+}
+
 type shareState struct {
 	Windows map[string]*shareWindow `json:"windows"`
 	Costs   map[string]costMark     `json:"costs"`
+	Weeks   []usageWeek             `json:"weeks,omitempty"`
 }
 
 type usageReport struct {
@@ -286,6 +299,7 @@ func (u *usageTracker) observe(agentSession, session string, update json.RawMess
 		if account, email := u.accountLocked(); account != "" {
 			if account != u.state.Account && u.state.Account != "" {
 				u.state.Windows = nil
+				u.share.closeWeek(now)
 				u.share.Windows = nil
 			}
 			u.state.Account, u.state.Email = account, email
@@ -393,14 +407,47 @@ func (s *shareState) see(windows map[string]rateLimitWindow, now time.Time) {
 		s.Windows = map[string]*shareWindow{}
 	}
 	for name, w := range windows {
+		if w.ResetsAt <= now.Unix() {
+			continue
+		}
 		cur := s.Windows[name]
 		if cur == nil || now.Unix() >= cur.ResetsAt || w.Utilization < cur.Base {
-			s.Windows[name] = &shareWindow{ResetsAt: w.ResetsAt, Base: w.Utilization, Last: w.Utilization, Sessions: map[string]float64{}}
-			continue
+			if name == windowSevenDay {
+				s.closeWeek(now)
+			}
+			cur = &shareWindow{Base: w.Utilization, Last: w.Utilization, Sessions: map[string]float64{}}
+			s.Windows[name] = cur
 		}
 		cur.ResetsAt = w.ResetsAt
 		cur.Last = max(cur.Last, w.Utilization)
+		if name == windowSevenDay && cur.From == 0 {
+			cur.From = s.weekStart(cur, now)
+		}
 	}
+}
+
+func (s *shareState) weekStart(w *shareWindow, now time.Time) int64 {
+	if w.Base > 0 {
+		return now.Unix()
+	}
+	from := w.ResetsAt - weekSeconds
+	if n := len(s.Weeks); n > 0 {
+		from = max(from, s.Weeks[n-1].To)
+	}
+	return min(from, now.Unix())
+}
+
+func (s *shareState) closeWeek(now time.Time) {
+	w := s.Windows[windowSevenDay]
+	if w == nil || w.Total <= 0 || w.Last <= w.Base {
+		return
+	}
+	from, to := cmp.Or(w.From, s.weekStart(w, now)), min(now.Unix(), w.ResetsAt)
+	if from >= to {
+		return
+	}
+	s.Weeks = append(s.Weeks, usageWeek{From: from, To: to, ResetsAt: w.ResetsAt, Rate: (w.Last - w.Base) / w.Total})
+	s.Weeks = slices.Clone(s.Weeks[max(len(s.Weeks)-closedWeeksKept, 0):])
 }
 
 func (s *shareState) spend(agentSession, session string, amount float64, now time.Time) {
