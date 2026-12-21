@@ -217,6 +217,7 @@ actor FixtureServer {
     private var wikiSelected = WikiFixture.pages[0].id
     private var wikiQuery = ""
     private var factoryDrifted = false
+    private var factoryWorker = "Dev-1"
     private var gateTrusted: [String: JSONValue] = [:]
     private var streams = 0
     private var seq = 100
@@ -647,7 +648,7 @@ actor FixtureServer {
         case "uiEvent":
             if GateTrustFixture.on, params["action"]?.stringValue == "gateTrust" { trustGate() }
             if FactoryFixture.on, params["slot"]?.stringValue == FactoryFixture.sidebar, params["action"]?.stringValue == "select", let page = FactoryFixture.page(params["value"]?.stringValue) {
-                replace(FactoryFixture.main, FactoryFixture.mainTree(page))
+                replace(FactoryFixture.main, FactoryFixture.mainTree(page, worker: factoryWorker))
                 replace(FactoryFixture.sidebar, FactoryFixture.sidebarTree(selected: page))
                 if FactoryFixture.drift, page == FactoryFixture.card, !factoryDrifted {
                     factoryDrifted = true
@@ -657,6 +658,10 @@ actor FixtureServer {
                         replace(FactoryFixture.main, FactoryFixture.mainTree(FactoryFixture.needs))
                     }
                 }
+            }
+            if FactoryFixture.on, let opens = FactoryFixture.opens(params) {
+                if params["action"]?.stringValue == "apply" { factoryWorker = "Dev-2" }
+                return (200, Self.json(["result": opens]))
             }
             if !FactoryFixture.on, !WikiFixture.on, params["action"]?.stringValue == "select", let slot = params["slot"]?.stringValue, slot.hasSuffix(".sidebar"), let value = params["value"]?.stringValue, let view = uiViews[slot] {
                 replace(slot, Self.selecting(value, in: view.tree))

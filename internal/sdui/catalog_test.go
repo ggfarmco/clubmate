@@ -277,6 +277,17 @@ func TestCatalogRejectsActionOnSectionItem(t *testing.T) {
 	}
 }
 
+func TestGridItemNeedsWhatOlderClientsRead(t *testing.T) {
+	now := []sdui.GridNow{{Text: "Working on #3"}}
+	for name, item := range map[string]sdui.Item{
+		"now without caption": {ID: "a", Label: "Dev-1", Grid: &sdui.ItemGrid{Column: 1, Now: now}},
+		"still with change":   {ID: "a", Label: "Developer", Grid: &sdui.ItemGrid{Change: "Change", Still: true}},
+		"fourth column":       {ID: "a", Label: "Dev-1", Grid: &sdui.ItemGrid{Column: 3}},
+	} {
+		assert.ErrorIs(t, internalsdui.Validate(sdui.List("l", []sdui.Item{item}, "")), internalsdui.ErrInvalidTree, name)
+	}
+}
+
 func BenchmarkValidate(b *testing.B) {
 	rows := make([]sdui.Node, 600)
 	for i := range rows {

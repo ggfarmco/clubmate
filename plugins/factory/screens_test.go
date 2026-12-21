@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/assert"
@@ -24,6 +25,7 @@ import (
 
 type fakeUI struct {
 	mu      sync.Mutex
+	gate    chan struct{}
 	renders []string
 	trees   map[string]sdui.Node
 	drops   []string
@@ -36,6 +38,11 @@ func (f *fakeUI) Render(_ context.Context, _, slot string, n sdui.Node) (int64, 
 	defer f.mu.Unlock()
 	f.renders = append(f.renders, slot)
 	f.trees[slot] = n
+	if gate := f.gate; gate != nil {
+		f.mu.Unlock()
+		<-gate
+		f.mu.Lock()
+	}
 	return 1, nil
 }
 
@@ -213,14 +220,19 @@ func (e *screenEnv) allPages() []sdui.Node {
 	ag := e.agent(agentWriteArgs{Name: "Dev", Roles: []string{"Developer", "QA"}})
 	profile, team, howto := agentPage(ag.ID, b.ID), kindTeam+":"+b.ID, howtoPage(b.ID)
 	e.a.setForm(testWS, profile, pageForm{Kind: formEdit})
-	e.a.setForm(testWS, team, pageForm{Kind: formNewAgent})
+	e.a.setForm(testWS, rolePage(b.ID, "qa"), pageForm{Kind: formFill, Step: "qa"})
 	e.a.setForm(testWS, howto, pageForm{Kind: formChange})
 	e.a.warmRuntimes(e.t.Context(), testWS)
 	journal := journalPage(b.ID, journalFilter{})
 	e.a.prepare(e.t.Context(), testWS, journal)
 	var out []sdui.Node
-	for _, id := range []string{pageNeeds, boardPage(b.ID), card, gate, profile, team, howto, journal, pageIdea, pageMine, pageMorning} {
+	for _, id := range []string{pageNeeds, boardPage(b.ID), card, gate, profile, team, newAgentPage(b.ID, "qa"), rolePage(b.ID, "qa"), howto, journal, pageIdea, pageMine, pageMorning} {
 		out = append(out, e.a.pageTree(e.t.Context(), testWS, id))
+	}
+	out = append(out, e.a.pageTreeFor(e.t.Context(), testWS, team, true))
+	for _, f := range []pageForm{{Kind: formNewAgent}, {Kind: formFill, Step: "qa"}} {
+		e.a.setForm(testWS, team, f)
+		out = append(out, e.a.pageTreeFor(e.t.Context(), testWS, team, true))
 	}
 	return out
 }
@@ -241,7 +253,7 @@ func TestFactoryShortcutsAreDeclared(t *testing.T) {
 	for _, page := range pages {
 		for _, n := range findNodes(page, func(n sdui.Node) bool { return n.Type == "keys" }) {
 			for _, k := range n.Props["keys"].([]string) {
-				if k == sdui.KeyEsc || k == sdui.KeyTab {
+				if k == sdui.KeyEsc || k == sdui.KeyTab || k == "return" {
 					continue
 				}
 				assert.Contains(t, declared, k, "key %q of %s", k, n.ID)
@@ -480,4 +492,46 @@ func TestEveryListWithClickableRowsHasAnAction(t *testing.T) {
 	}
 	assert.Contains(t, treeJSON(t, trees[howtoPage(b.ID)]), "waits until you switch it on")
 	assert.Contains(t, treeJSON(t, trees[agentPage(ag.ID, b.ID)]), "team/dev.md")
+}
+
+func TestACallDuringADrawGetsADrawOfItsOwn(t *testing.T) {
+	e := newScreenEnv(t)
+	b := e.quietBoard()
+	id := teamPage(b.ID)
+	slot, gate := viewSlot(id), make(chan struct{})
+	e.ui.mu.Lock()
+	e.ui.gate = gate
+	e.ui.mu.Unlock()
+	var first, second sync.WaitGroup
+	first.Go(func() { e.a.renderView(context.Background(), testWS, id) })
+	testutil.Eventually(t, func() bool { return slices.Contains(e.ui.rendered(), slot) }, waitFor)
+
+	gone, cancel := context.WithCancel(t.Context())
+	cancel()
+	e.a.renderView(gone, testWS, id)
+	e.a.setForm(testWS, id, pageForm{Kind: formNewAgent})
+	second.Go(func() { e.a.renderView(context.Background(), testWS, id) })
+	close(gate)
+	second.Wait()
+
+	tree, _ := e.ui.tree(slot)
+	assert.Contains(t, treeJSON(t, tree), "/form/name")
+	first.Wait()
+}
+
+func TestAReadThatHangsDoesNotKeepThePage(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		e := newScreenEnv(t)
+		b := e.quietBoard()
+		c := e.card(b, "dev", "Add a login", time.Now())
+		e.kv.hangLists()
+		e.a.tl.cards.Clear()
+		start := time.Now()
+
+		e.a.renderView(context.Background(), testWS, cardPage(c.ID))
+
+		assert.Equal(t, readTimeout, time.Since(start))
+		tree, _ := e.ui.tree(viewSlot(cardPage(c.ID)))
+		assert.Contains(t, treeJSON(t, tree), "Add a login")
+	})
 }

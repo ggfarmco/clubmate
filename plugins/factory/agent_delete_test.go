@@ -36,7 +36,7 @@ func TestDeletedAgentStaysGoneAndNoWriteCanPointAtIt(t *testing.T) {
 	_, err := e.a.store.putAgent(t.Context(), testWS, dev, false)
 	assert.ErrorIs(t, err, errAgentNotFound)
 	roles := slices.Clone(b.Roles)
-	setFiller(roles, "developer", addr)
+	setRole(roles, "developer", exactRole(addr))
 	write := boardWriteArgs{Board: b.ID, Roles: &roles}
 	_, err = boardWriteCommand(e.a, t.Context(), userCmd(write), write)
 	assert.ErrorIs(t, err, errAgentNotFound)

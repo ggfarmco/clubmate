@@ -44,6 +44,7 @@ const (
 	keysSuffix   = " · ⌘/ all keys"
 
 	renderTimeout = 5 * time.Second
+	readTimeout   = 4 * time.Second
 	keysNode      = "keys"
 	actionKey     = "key"
 	actionOpen    = "open"
@@ -84,8 +85,14 @@ type pagesUI struct {
 	minute time.Time
 	front  string
 	shown  map[string]string
+	cursor map[string]string
+	draws  map[string]*pageDraw
 
 	runtimes []RuntimeInfo
+}
+
+type pageDraw struct {
+	next chan struct{}
 }
 
 type originKey struct{}
@@ -103,6 +110,12 @@ type pageForm struct {
 	Runtime string
 	Lines   []string
 	Side    string
+	Cursor  string
+
+	Base       []Address
+	Draft      []Address
+	MoreAgents bool
+	MoreModels bool
 }
 
 func newScreenUI() *screenUI {
@@ -112,7 +125,7 @@ func newScreenUI() *screenUI {
 func (u *screenUI) pages(ws string) *pagesUI {
 	p := u.ws[ws]
 	if p == nil {
-		p = &pagesUI{phone: map[string]bool{}, sent: map[string][sha256.Size]byte{}, forms: map[string]pageForm{}, shown: map[string]string{}}
+		p = &pagesUI{phone: map[string]bool{}, sent: map[string][sha256.Size]byte{}, forms: map[string]pageForm{}, shown: map[string]string{}, cursor: map[string]string{}, draws: map[string]*pageDraw{}}
 		u.ws[ws] = p
 	}
 	return p
@@ -447,9 +460,43 @@ func (s scope) covers(id string) bool {
 }
 
 func (a *app) renderView(ctx context.Context, ws, id string) {
-	a.prepare(ctx, ws, id)
-	node := a.pageTreeFor(ctx, ws, id, true)
-	node, _ = withViews(node)
+	a.ui.mu.Lock()
+	draws := a.ui.pages(ws).draws
+	if d := draws[id]; d != nil {
+		if d.next == nil {
+			d.next = make(chan struct{})
+		}
+		drawn := d.next
+		a.ui.mu.Unlock()
+		select {
+		case <-drawn:
+		case <-ctx.Done():
+		}
+		return
+	}
+	d := &pageDraw{}
+	draws[id] = d
+	a.ui.mu.Unlock()
+	ctx = context.WithoutCancel(ctx)
+	var drawn chan struct{}
+	for {
+		a.drawView(ctx, ws, id)
+		a.ui.mu.Lock()
+		if drawn != nil {
+			close(drawn)
+		}
+		drawn, d.next = d.next, nil
+		if drawn == nil {
+			delete(draws, id)
+			a.ui.mu.Unlock()
+			return
+		}
+		a.ui.mu.Unlock()
+	}
+}
+
+func (a *app) drawView(ctx context.Context, ws, id string) {
+	node, _ := withViews(a.readPage(ctx, ws, id))
 	if line := pageKeyLine(a.keyLine(ws, id), node, id); line != "" {
 		node, _ = withKeyLine(node, line)
 	}
@@ -480,6 +527,13 @@ func (a *app) renderView(ctx context.Context, ws, id string) {
 	a.ui.mu.Lock()
 	a.ui.pages(ws).sent[slot] = sum
 	a.ui.mu.Unlock()
+}
+
+func (a *app) readPage(ctx context.Context, ws, id string) sdui.Node {
+	ctx, cancel := context.WithTimeout(ctx, readTimeout)
+	defer cancel()
+	a.prepare(ctx, ws, id)
+	return a.pageTreeFor(ctx, ws, id, true)
 }
 
 func (a *app) renderHome(ctx context.Context, ws string) {
@@ -594,7 +648,11 @@ func (a *app) pageScreen(ctx context.Context, r pluginsdk.ScreenRequest) (sdui.S
 func (a *app) pageClosed(_ context.Context, r pluginsdk.ScreenRequest) {
 	a.ui.mu.Lock()
 	defer a.ui.mu.Unlock()
-	delete(a.ui.pages(r.WorkspaceID).phone, r.Params[pageParam])
+	p, id := a.ui.pages(r.WorkspaceID), r.Params[pageParam]
+	delete(p.phone, id)
+	if kind, ref := pageOf(id); kind == kindTeam && strings.Contains(ref, "?") {
+		delete(p.forms, id)
+	}
 }
 
 func eventPage(ev pluginsdk.UIEvent) (id string, mac bool) {
@@ -766,6 +824,33 @@ func (a *app) form(ws, id string) pageForm {
 	a.ui.mu.Lock()
 	defer a.ui.mu.Unlock()
 	return a.ui.pages(ws).forms[id]
+}
+
+func (a *app) editForm(ws, id string, edit func(*pageForm)) {
+	a.ui.mu.Lock()
+	defer a.ui.mu.Unlock()
+	forms := a.ui.pages(ws).forms
+	f := forms[id]
+	edit(&f)
+	if f.Kind != "" {
+		forms[id] = f
+	}
+}
+
+func (a *app) cursor(ws, id string) string {
+	if a.ui == nil {
+		return ""
+	}
+	a.ui.mu.Lock()
+	defer a.ui.mu.Unlock()
+	return a.ui.pages(ws).cursor[id]
+}
+
+func (a *app) moveCursor(ws, id string, move func(at string) string) {
+	a.ui.mu.Lock()
+	defer a.ui.mu.Unlock()
+	p := a.ui.pages(ws)
+	p.cursor[id] = move(p.cursor[id])
 }
 
 func stringValue(raw json.RawMessage) (string, error) {

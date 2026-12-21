@@ -288,7 +288,7 @@ func (a *app) holdForLimit(ctx context.Context, ws, cardID, step, runtime string
 
 func (a *app) handToUser(ctx context.Context, ws, cardID string, step Step) error {
 	_, err := a.store.mutateCard(ctx, ws, cardID, func(c *Card) error {
-		if c.State != stateQueued || c.Step != step.ID || c.Landing != nil {
+		if c.State != stateQueued || c.Step != step.ID || c.Landing != nil || !a.stillFills(ws, c.Board, step.ID, userLocal) {
 			return errNoChange
 		}
 		if _, held := a.store.claim(ws, c.ID); held {
@@ -383,7 +383,7 @@ func (a *app) claimCard(ctx context.Context, ws string, b Board, cardID string, 
 			return errNoChange
 		}
 		ag, ok := a.fillerOf(ws, b, step, addr)
-		if !ok || a.store.openClaims(ws)[addr] >= max(1, ag.CardsAtOnce) {
+		if !ok || !a.stillFills(ws, c.Board, step.ID, addr) || a.store.openClaims(ws)[addr] >= max(1, ag.CardsAtOnce) {
 			return errNoChange
 		}
 		cl = claim{Card: c.ID, Step: step.ID, Agent: addr, Run: id.New("fs"), At: a.now(), Tries: 1, Runtime: r.Runtime, Model: r.Model, Effort: r.Effort}

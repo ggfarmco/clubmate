@@ -105,7 +105,7 @@ A board is set up by talking to the Board writer (a normal session, "New board�
 
 ## Team, agents, profile (e6, f1, f2)
 
-- **Team page (⇧T):** one row per role with the agent that fills it and its state. ↩ opens the agent's profile, or "Fill with…" on an empty role (an agent, you, or a model). N makes a new agent (form: Tab next field, ⌘↩ make, Esc cancel).
+- **Team page (⇧T):** by role: Board role, Assigned to, Current cards; each worker has its own line with its own cards beside it (design A of card #5, approved 21 Dec). The role opens the form that changes who has it, an agent opens its profile. A role without an agent shows the agents that fit it as `Available instead` with Assign agent. Agents without a role here come last and say why. The form is a draft with check boxes (agents) and radio marks (you, a model, nobody), a sentence that says what will happen, and Apply. N makes a new agent (form: Tab next field, ⌘↩ make, Esc cancel).
 - **Profile (f1):** `Team / Developer`; name, roles, agent and model, effort, standing instructions, steps it takes, cards at once, its fallbacks, knowledge links (wiki), memory notes with date and source (`retro #1407`). E edit, N add a note, ↩ edit a note, R run a retro now, Esc back to the team.
 - **Retro (f2):** one team retro when a card is done; an agent's own retro only with R (ruled 21 Dec). Applied at once. New notes are marked `new` with Undo (U) each; the team retro is on top; one notification: `Retro on Test reliability under load changed 3 notes · Developer 2 new · QA 1 new`; a line in the card's timeline. The retro runs as a step session: that line and each note's source (`retro #1407`) open its transcript (ask-6).
 - **Journal (ask-6, v1):** a read-only board page of all threads, moves, verdicts and retros, filtered by agent, card and kind (e.g. back moves only). It reads stored data; it adds no rule and no chat surface. Its key is left to the builder, checked against `docs/shortcuts.md`.
@@ -137,7 +137,7 @@ Checked against `docs/shortcuts.md` (19 Dec 2026). Plain letters work only while
 | Gate | A approve · Q ask or revise · B send back to… · sheets: ⌘↩ revise or send back, ⌥↩ ask in the thread, j k pick a step, Esc close |
 | Morning list | G give it back to me · M mark read · Blocked or out of rounds: ⌥1 more rounds, ⌥2 take it by hand, ⌥3 to the Analyst, W won't do |
 | Workflow | h l step · j k item · ↩ open a rule · T trial card · C change (asks the Board writer) · ⌘↩ switch it on · ⇧E export |
-| Team | j k role · ↩ open its agent or fill a role · N new agent; form: Tab, ⌘↩ make, Esc cancel |
+| Team | j k move · ↩ open the role's form or the agent, or assign · C change who has the role · N new agent; form of a role: j k, ↩ check, ⌘↩ apply, Esc cancel |
 | Profile | E edit · N add a note · ↩ edit a note · U undo a new note · R run a retro now · Esc back |
 | Backlog | F send the task to a board |
 | Agents | ⌘[ back to the card (on a card session's page; local executor only) |

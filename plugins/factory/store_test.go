@@ -20,14 +20,26 @@ type memKV struct {
 	mu         sync.Mutex
 	data       map[string][]byte
 	failPrefix string
+	hang       bool
 }
 
 func newMemKV() *memKV {
 	return &memKV{data: map[string][]byte{}}
 }
 
-func (k *memKV) StorageList(_ context.Context, prefix string) ([]string, error) {
+func (k *memKV) hangLists() {
 	k.mu.Lock()
+	defer k.mu.Unlock()
+	k.hang = true
+}
+
+func (k *memKV) StorageList(ctx context.Context, prefix string) ([]string, error) {
+	k.mu.Lock()
+	if k.hang {
+		k.mu.Unlock()
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
 	defer k.mu.Unlock()
 	var keys []string
 	for key := range k.data {

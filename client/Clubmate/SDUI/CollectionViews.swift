@@ -239,7 +239,15 @@ struct ListNodeView: View {
     private static let windowMargin: CGFloat = 80
     private static let chromeAllowance: CGFloat = 200
 
-    var body: some View {
+    @ViewBuilder var body: some View {
+        if node.items().contains(where: { $0.grid != nil }) {
+            GridRowsView(node: node)
+        } else {
+            rowsBody
+        }
+    }
+
+    @ViewBuilder private var rowsBody: some View {
         let leadWidth = EventRow.leadWidth(drawn, theme: theme)
         VStack(alignment: .leading, spacing: 0) {
             if let filter {
@@ -414,7 +422,7 @@ struct ListNodeView: View {
     }
 }
 
-private struct SectionRow: View {
+struct SectionRow: View {
     let item: SDUIItem
     let first: Bool
 
@@ -423,7 +431,7 @@ private struct SectionRow: View {
     @ViewBuilder var body: some View {
         if !item.cells.isEmpty {
             CellColumns {
-                ForEach(Array(([item.label] + item.cells.map(\.text)).enumerated()), id: \.offset) { _, text in
+                ForEach(Array(([item.grid?.label ?? item.label] + item.cells.map(\.text)).enumerated()), id: \.offset) { _, text in
                     Text(text).lineLimit(1)
                 }
             }

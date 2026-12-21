@@ -493,7 +493,7 @@ func writerPrompt(b Board, text string) string {
 	line("")
 	line("## Board commands")
 	line("- factory_board_write {board, steps, moves, roles, columns, sources, automationOn, perDay, outsideWakeCap}: each list you give replaces the old one. A step has id, title, role, column, kind, code and its gate (gateDecider, gateWhen, gateAfter, gateTo, gateFinal).")
-	line("- factory_fill {board, role, filler}: user:local, agent:<id> or model:<runtime>/<model>.")
+	line("- factory_fill {board, role, filler}: user:local, agent:<id> or model:<runtime>/<model>; it replaces who has the role. For several agents give agents, a list of ids, in place of filler.")
 	line("- factory_agents and factory_agent_write: the team.")
 	line("- factory_trial {board}: what is not ready yet.")
 	line("- factory_import {json, board}: a whole board file at once.")

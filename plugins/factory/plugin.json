@@ -94,8 +94,28 @@
       },
       {
         "keys": "c",
-        "action": "Ask the Board writer to change the board",
-        "when": "a Workflow page has the keys"
+        "action": "Ask the Board writer to change the board; on a team page, change who has the picked role",
+        "when": "a Workflow or team page has the keys"
+      },
+      {
+        "keys": "j",
+        "action": "Next role, agent or choice",
+        "when": "a team page has the keys"
+      },
+      {
+        "keys": "k",
+        "action": "Previous role, agent or choice",
+        "when": "a team page has the keys"
+      },
+      {
+        "keys": "down",
+        "action": "Next role, agent or choice",
+        "when": "a team page has the keys"
+      },
+      {
+        "keys": "up",
+        "action": "Previous role, agent or choice",
+        "when": "a team page has the keys"
       },
       {
         "keys": "shift+e",
@@ -545,7 +565,7 @@
         "hidden": true,
         "agent": true,
         "description": "Write a board's setup as the Board writer: steps, moves, roles, columns, sources, automationOn, perDay, outsideWakeCap. Each list you give replaces that whole list. A draft board changes at once; a live board keeps the change as pending until the user switches it on. Check it with factory_trial. Returns the board.",
-        "details": "Replaces each given list of the board: steps [{id, title, role, column, kind, code, gateDecider, gateWhen, gateAfter, gateTo, gateFinal, sameAgentAs}] (a gate field makes the step a gate: decider, the conditions it applies when, a fallback after a duration such as 60m to an address, the final gate; sameAgentAs names another step of the same role whose agent takes this step too, such as dev after dev-plan: the card waits while that agent is busy and goes to another agent when it is limited with no fallback, cannot run here, no longer fills the role or is deleted), moves [{from, to, back, cap}], roles [{id, title, filler}], columns [{id, title, kind}], sources [{item, kind words|assumption, words}]; and sets automationOn, perDay and outsideWakeCap. A title is the id when empty. On a draft board the change is made in place; a draft refuses to remove a step that a card is on. On a live board the change goes to pending (a second write changes the pending board); the board does not change until the user switches it on. Checks, as invalid_params: ids are 1 to 40 of A-Z, a-z, 0-9, - and _, each id once; at most 64 steps and 256 moves; each step names a column of the board and a role of the board (a step in a Done or Archive column may have no role); a step kind is feature, fix, refactor, docs, test, ui-check, review or spike; sameAgentAs names another step of the board with the same role; each move names two different steps of the board, once; cap is 0 or 1 to 50; a filler, a decider and gateTo are user:…, agent:… or model:…; gateAfter is a duration above 0; column kinds are needsYou, backlog, progress, blocked, merge, done, archive, and the board has a needsYou, a blocked and an archive column; a source of kind words has the user's words; perDay is 1 to 1000; outsideWakeCap is 0 to 20. A plugin gets \"only the user and agent sessions write a board\". Returns the board with pending.",
+        "details": "Replaces each given list of the board: steps [{id, title, role, column, kind, code, gateDecider, gateWhen, gateAfter, gateTo, gateFinal, sameAgentAs}] (a gate field makes the step a gate: decider, the conditions it applies when, a fallback after a duration such as 60m to an address, the final gate; sameAgentAs names another step of the same role whose agent takes this step too, such as dev after dev-plan: the card waits while that agent is busy and goes to another agent when it is limited with no fallback, cannot run here, no longer fills the role or is deleted), moves [{from, to, back, cap}], roles [{id, title, filler, agents}] (agents is the exact set of agent ids, [] for nobody; give filler or agents, not both; a role with neither keeps who has it now, matched by its id, and so does a role that repeats its stored filler; another filler agent:<id> puts only that agent on the role; a role whose id you change is a new role: it has no set, so the agents with that role in their profile have it, also one the user took off), columns [{id, title, kind}], sources [{item, kind words|assumption, words}]; and sets automationOn, perDay and outsideWakeCap. A title is the id when empty. On a draft board the change is made in place; a draft refuses to remove a step that a card is on. On a live board the change goes to pending (a second write changes the pending board); the board does not change until the user switches it on. Checks, as invalid_params: ids are 1 to 40 of A-Z, a-z, 0-9, - and _, each id once; at most 64 steps and 256 moves; each step names a column of the board and a role of the board (a step in a Done or Archive column may have no role); a step kind is feature, fix, refactor, docs, test, ui-check, review or spike; sameAgentAs names another step of the board with the same role; each move names two different steps of the board, once; cap is 0 or 1 to 50; a filler, a decider and gateTo are user:…, agent:… or model:…; gateAfter is a duration above 0; column kinds are needsYou, backlog, progress, blocked, merge, done, archive, and the board has a needsYou, a blocked and an archive column; a source of kind words has the user's words; perDay is 1 to 1000; outsideWakeCap is 0 to 20. A plugin gets \"only the user and agent sessions write a board\". Returns the board with pending.",
         "args": {
           "properties": {
             "board": {
@@ -660,7 +680,14 @@
                   },
                   "filler": {
                     "type": "string",
-                    "description": "user:…, agent:… or model:…"
+                    "description": "user:…, agent:… or model:…; with neither filler nor agents the role keeps who has it."
+                  },
+                  "agents": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "Agent ids: exactly these have the role; [] is nobody. Instead of filler."
                   }
                 },
                 "required": [
@@ -779,7 +806,7 @@
         "agent": true,
         "readOnly": true,
         "description": "Check a board's route before it goes live: returns {ok, pending, items: [{step, problem}]}. It checks the pending change when there is one. Call it after factory_board_write.",
-        "details": "Checks the pending board when there is one (pending true), else the board. Items: the board has no steps; no move goes to a step from the first step; no one fills the role of a step (no filler and no agent with the role); a gate (not the final gate) has no decider; a card on a step cannot get to Done; a back move has no cap; an agent or a model filler that takes a step runs on a runtime that is not usable for the board's repo (the item gives the runtime's reason); a model filler names a model that its runtime does not list. ok is true when there are no items. Read-only.",
+        "details": "Checks the pending board when there is one (pending true), else the board. Items: the board has no steps; no move goes to a step from the first step; no one fills the role of a step (no filler and no agent in its set or, with no set, no agent with the role in its profile); a gate (not the final gate) has no decider; a card on a step cannot get to Done; a back move has no cap; an agent or a model filler that takes a step runs on a runtime that is not usable for the board's repo (the item gives the runtime's reason); a model filler names a model that its runtime does not list. ok is true when there are no items. Read-only.",
         "args": {
           "properties": {
             "board": {
@@ -798,7 +825,7 @@
         "hidden": true,
         "agent": true,
         "description": "Export a board's setup as JSON: {factory: 1, board: {title, columns, steps, moves, gates, roles, sources, automation, outsideWakeCap}}. With path it writes the file in a workspace folder, and only over a new file or an earlier export. No cards.",
-        "details": "Returns the board's setup as {factory: 1, board: {title, columns, steps [{id, title, role, column, kind, code}], moves [{from, to, back, cap}], gates [{step, decider, when, fallback {after, to}, final}], roles [{id, title, filler}], sources [{item, kind, words}], automation {on, perDay}, outsideWakeCap}}. A live board exports its live setup, not its pending change. A filler, a decider and a fallback target are written as user, model:<runtime>/<model> (or the short model:<model>) or agent:<name> (the agent's name, not its id). The file holds no cards, threads or ids. With path the same JSON is written to that file, and the reply is {path, bytes}: the path must be inside a folder of the workspace (a relative path starts at the first folder), end with .json, and not be a link or a folder, or the call fails with \"the path is outside the workspace folders\". It replaces a file that exists only when that file is an earlier Factory export (JSON with \"factory\" set); any other file, such as settings.json or package.json, is never overwritten and the call fails with \"the file exists and is not a Factory board file\". Without path nothing is written. An unknown board fails with \"board not found\".",
+        "details": "Returns the board's setup as {factory: 1, board: {title, columns, steps [{id, title, role, column, kind, code}], moves [{from, to, back, cap}], gates [{step, decider, when, fallback {after, to}, final}], roles [{id, title, filler, agents}], sources [{item, kind, words}], automation {on, perDay}, outsideWakeCap}}. A live board exports its live setup, not its pending change. A filler, a decider and a fallback target are written as user, model:<runtime>/<model> (or the short model:<model>) or agent:<name> (the agent's name, not its id). A role has agents, a list of agent names, only when its set was given ([] is nobody); a role with neither filler nor agents takes the agents that name it in their profile. The file holds no cards, threads or ids. With path the same JSON is written to that file, and the reply is {path, bytes}: the path must be inside a folder of the workspace (a relative path starts at the first folder), end with .json, and not be a link or a folder, or the call fails with \"the path is outside the workspace folders\". It replaces a file that exists only when that file is an earlier Factory export (JSON with \"factory\" set); any other file, such as settings.json or package.json, is never overwritten and the call fails with \"the file exists and is not a Factory board file\". Without path nothing is written. An unknown board fails with \"board not found\".",
         "args": {
           "properties": {
             "board": {
@@ -821,7 +848,7 @@
         "hidden": true,
         "agent": true,
         "description": "Import a board's setup from a JSON file or text (made by factory_export). Without board it makes a draft board. With board it replaces that board's setup. The user, or an agent on a draft board only.",
-        "details": "Reads a board file ({factory: 1, board: {…}}, see factory_export) from path or from json (give one of them). It checks the setup with the rules of factory_board_write and the call fails with invalid_params if a rule breaks (for example a move to a step the board does not have); nothing is stored then. Without board it makes a new draft board (title from the file) and only the user can do it; an agent session gets \"an agent session imports only into a draft board: give the board id of a draft\". With board it replaces the steps, moves, roles, columns, sources, automation and outsideWakeCap of that board as factory_board_write does: a draft changes at once, a live board keeps the setup as pending until the user switches it on. An agent session can import only into a draft board, and a path it gives must be inside a workspace folder; for a live board it gets \"an agent session cannot import into a live board: only the user can\". An agent:<name> that names no agent of this workspace leaves that role, decider or fallback unfilled; the reply lists the names. Returns {board, unknownAgents}.",
+        "details": "Reads a board file ({factory: 1, board: {…}}, see factory_export) from path or from json (give one of them). It checks the setup with the rules of factory_board_write and the call fails with invalid_params if a rule breaks (for example a move to a step the board does not have); nothing is stored then. Without board it makes a new draft board (title from the file) and only the user can do it; an agent session gets \"an agent session imports only into a draft board: give the board id of a draft\". With board it replaces the steps, moves, roles, columns, sources, automation and outsideWakeCap of that board as factory_board_write does: a draft changes at once, a live board keeps the setup as pending until the user switches it on. An agent session can import only into a draft board, and a path it gives must be inside a workspace folder; for a live board it gets \"an agent session cannot import into a live board: only the user can\". An agent:<name> that names no agent of this workspace leaves that role, decider or fallback unfilled, and a name in agents that names none is left out of the set: when no agent of the set is known, nobody has the role. A role is stored as the file says it. The reply lists the unknown names. Returns {board, unknownAgents}.",
         "args": {
           "properties": {
             "path": {
@@ -1062,7 +1089,7 @@
         "destructive": true,
         "confirm": "Delete this Factory agent with its memory? Past runs and threads keep its entries as a deleted agent.",
         "description": "Delete a Factory agent and its memory. It is refused while the agent works on a card or anything points at it. Returns the deleted agent.",
-        "details": "The user may delete any agent; an agent session only an agent that fills no role of any board (\"only the user deletes an agent that fills a role of a board\"); a plugin gets \"only the user and agent sessions change the team\". The checks and the delete run under the workspace write lock, so no pass claims a card for the agent and no write adds a reference in between. Refused with \"the agent is still in use: …\", naming each use: it works on card #N (an open claim); it fills the role R of the board B (a role filler, also of a pending board); it decides the gate of the step S of the board B (a gate decider or gate fallback); it is the K fallback of A (another agent's fallbacks); it decides an open request on card #N. agent not found for an unknown id. The agent record (agent/<workspace>/<id>) is removed at once and its notes in the memory plugin right after, or as soon as that plugin answers; past runs, the timeline and threads keep the address and show it as \"a deleted agent\". A later factory_agent_write, factory_fill or factory_board_write that names the deleted agent fails with agent not found.",
+        "details": "The user may delete any agent; an agent session only an agent that fills no role of any board (\"only the user deletes an agent that fills a role of a board\"); a plugin gets \"only the user and agent sessions change the team\". The checks and the delete run under the workspace write lock, so no pass claims a card for the agent and no write adds a reference in between. Refused with \"the agent is still in use: …\", naming each use: it works on card #N (an open claim); it fills the role R of the board B (a filler or an agent in the set of a role, also of a pending board); it decides the gate of the step S of the board B (a gate decider or gate fallback); it is the K fallback of A (another agent's fallbacks); it decides an open request on card #N. agent not found for an unknown id. The agent record (agent/<workspace>/<id>) is removed at once and its notes in the memory plugin right after, or as soon as that plugin answers; past runs, the timeline and threads keep the address and show it as \"a deleted agent\". A later factory_agent_write, factory_fill or factory_board_write that names the deleted agent fails with agent not found.",
         "args": {
           "properties": {
             "agent": {
@@ -1080,8 +1107,8 @@
         "title": "Fill a board role",
         "hidden": true,
         "agent": true,
-        "description": "Set who fills a role of a board: user:local, agent:<id> or model:<runtime>/<model>. On a live board only the user may; an agent session may on a draft board. Returns the board.",
-        "details": "Sets the role's filler on the board and on its pending change. The filler is user:local, agent:<fa id> (the agent must exist) or model:<runtime>/<model> (the runtime and the model must be listed; model:fable means model:claude/fable). A live board refuses an agent session with \"only the user fills a role of a live board\"; a plugin gets \"only the user and agent sessions change the team\". A model filler takes the role's steps itself: a bare session on that runtime and model (no instructions, memory or retro), at most 3 cards at once. A user:local filler takes no step run: a queued card on its step gets asksYou (\"the <step> step is yours: do it, then move the card\") and shows in Needs you. Refusals: board not found; the board has no such role. A change wakes the pull loop.",
+        "description": "Set who has a role of a board; it replaces who has it now. filler gives it to one: user:local, agent:<id> or model:<runtime>/<model>. agents gives it to exactly these agents, [] to nobody. On a live board only the user may; an agent session may on a draft board. Returns the board.",
+        "details": "Sets who has the role on the board and on its pending change, and replaces who had it. Give filler or agents, not both. agents is the exact set of agent ids (fa_…); [] leaves the role unassigned, and its cards wait. filler agent:<id> is the same as agents [<id>]. After this the role holds exactly this set: an agent with the role in its profile is not on it unless the set names it, and no profile changes. When the role holds the same set already, nothing is written. A card in work stays with the worker that has it; the next card goes to the new one. The filler is user:local, agent:<fa id> (the agent must exist) or model:<runtime>/<model> (the runtime and the model must be listed; model:fable means model:claude/fable). A live board refuses an agent session with \"only the user fills a role of a live board\"; a plugin gets \"only the user and agent sessions change the team\". A model filler takes the role's steps itself: a bare session on that runtime and model (no instructions, memory or retro), at most 3 cards at once. A user:local filler takes no step run: a queued card on its step gets asksYou (\"the <step> step is yours: do it, then move the card\") and shows in Needs you. expect (the Team page passes it) is the list of addresses the caller saw on the role; when others have it now the call fails with \"the role changed in the meantime: now … has it\" and writes nothing. Refusals: board not found; the board has no such role; agent not found; an agent named twice. A change wakes the pull loop.",
         "args": {
           "properties": {
             "board": {
@@ -1094,13 +1121,27 @@
             },
             "filler": {
               "type": "string",
-              "description": "user:local, agent:<fa id> or model:<runtime>/<model>."
+              "description": "user:local, agent:<fa id> or model:<runtime>/<model>. This one replaces all who have the role."
+            },
+            "agents": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Agent ids (fa_…): exactly these agents have the role; [] is nobody. Instead of filler."
+            },
+            "expect": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "agentHidden": true,
+              "description": "Addresses of who the caller saw on the role; refused when it is not so any more."
             }
           },
           "required": [
             "board",
-            "role",
-            "filler"
+            "role"
           ]
         }
       },

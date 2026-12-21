@@ -225,7 +225,7 @@ func (a *app) teamLine(ws string, b Board, cards []Card) string {
 		fillers := 0
 		runtime := ""
 		for _, ag := range a.store.agents(ws) {
-			if fills(ag, b, r) {
+			if fills(ag, r) {
 				fillers++
 				if ag.Runtime != "" && ag.Runtime != defaultRuntime {
 					runtime = ag.Runtime

@@ -67,6 +67,29 @@ final class FactoryUITests: XCTestCase {
         }
     }
 
+    func testChangingARoleComesBackToTheTeam() {
+        let app = launch("push:section/factory", ["-factory", "YES"])
+        let board = app.staticTexts["Product board"]
+        XCTAssertTrue(board.waitForExistence(timeout: 30))
+        board.tap()
+        let team = app.buttons["Team"]
+        XCTAssertTrue(team.waitForExistence(timeout: 15))
+        team.tap()
+        let change = app.buttons["Change Developer"]
+        XCTAssertTrue(change.waitForExistence(timeout: 15))
+        change.tap()
+        let apply = app.buttons["Apply changes"]
+        XCTAssertTrue(apply.waitForExistence(timeout: 15))
+        apply.tap()
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Dev-2'")).firstMatch.waitForExistence(timeout: 15))
+        app.buttons["Workflow"].tap()
+        XCTAssertTrue(app.staticTexts["Workflow page"].waitForExistence(timeout: 15))
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(app.staticTexts["Needs you"].waitForExistence(timeout: 15))
+        XCTAssertFalse(change.exists)
+        XCTAssertFalse(apply.exists)
+    }
+
     func testAStepInTheJournalPictureShowsItsVisits() {
         let app = launch("push:section/factory", ["-factory", "YES"])
         let journal = app.staticTexts["Journal"]

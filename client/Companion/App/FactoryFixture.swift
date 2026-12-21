@@ -12,6 +12,9 @@ enum FactoryFixture {
     static let card = "card:" + entry
     static let journal = "journal:fb_1"
     static let needs = "needs"
+    static let team = "team:fb_1"
+    static let workflow = "howto:fb_1"
+    static let role = team + "?role=dev"
 
     static var on: Bool {
         FixtureFlags.bool(forKey: "factory")
@@ -28,7 +31,7 @@ enum FactoryFixture {
     }
 
     static func page(_ id: String?) -> String? {
-        guard let id, [board, card, journal, needs].contains(id) else { return nil }
+        guard let id, [board, card, journal, needs, team, workflow, role].contains(id) else { return nil }
         return id
     }
 
@@ -47,12 +50,59 @@ enum FactoryFixture {
         return node("tree", "pages", ["selected": .string(selected), "items": .array([item(needs, "Needs you"), item(board, "Product board"), item(journal, "Journal")])])
     }
 
-    static func mainTree(_ page: String) -> JSONValue {
+    static func opens(_ params: JSONValue) -> JSONValue? {
+        guard params["slot"]?.stringValue == main else { return nil }
+        let value = params["value"]?.stringValue ?? ""
+        switch params["action"]?.stringValue {
+        case "view": return open(value, replace: true)
+        case "teamRow" where value == "fill:dev": return open(role, replace: false)
+        case "apply": return open(team, replace: true)
+        default: return nil
+        }
+    }
+
+    private static func open(_ page: String, replace: Bool) -> JSONValue {
+        .object(["open": .object(["page": .string(page), "replace": .bool(replace)])])
+    }
+
+    private static func views(_ page: String) -> JSONValue {
+        let items = [(board, "Board"), (team, "Team"), (workflow, "Workflow")].map { JSONValue.object(["id": .string($0.0), "label": .string($0.1)]) }
+        return node("tabs", "views", ["segmented": .bool(true), "action": .string("view"), "selected": .string(page), "items": .array(items)])
+    }
+
+    private static func cell(_ id: String, _ label: String, detail: String? = nil, caption: String? = nil, icon: String, _ grid: [String: JSONValue]) -> JSONValue {
+        var fields: [String: JSONValue] = ["id": .string(id), "label": .string(label), "icon": .string(icon), "grid": .object(["column": .number(0), "label": .string(label)].merging(grid) { $1 })]
+        if let detail { fields["detail"] = .string(detail) }
+        if let caption { fields["caption"] = .string(caption) }
+        return .object(fields)
+    }
+
+    private static func page(_ title: String, _ children: [JSONValue]) -> JSONValue {
+        node("stack", nil, ["direction": .string("vertical")], [node("header", "header", ["title": .string(title)])] + children)
+    }
+
+    static func mainTree(_ page: String, worker: String = "Dev-1") -> JSONValue {
         switch page {
+        case team:
+            let working = JSONValue.object(["text": .string("Working on #12"), "detail": .string("Add a login"), "icon": .string("play.circle"), "tone": .string("accent")])
+            let rows: [JSONValue] = [
+                .object(["id": .string("columns"), "label": .string("Board roles"), "section": .bool(true), "cells": .array([.object(["text": .string("Assigned to")]), .object(["text": .string("Current cards")])]), "grid": .object(["column": .number(0), "label": .string("Board role")])]),
+                cell("fill:dev", "Developer", detail: "Change assignment", icon: "pencil", ["change": .string("Change")]),
+                cell("rolerow:dev:1", worker, detail: "Assigned to Developer · Agent", caption: "Working on #12 · Add a login", icon: "person.crop.circle", ["column": .number(1), "detail": .string("Agent · 15 memory notes"), "now": .array([working])]),
+            ]
+            return Self.page("Product board", [views(team), node("scroll", nil, [:], [node("list", "roles", ["action": .string("teamRow"), "items": .array(rows)])])])
+        case role:
+            let rows = [("agent:fa_1", "Dev-1", "square"), ("agent:fa_2", "Dev-2", "checkmark.square.fill")].map { cell($0.0, $0.1, icon: $0.2, ["wide": .bool(true)]) }
+            return Self.page("Developer", [
+                node("scroll", nil, [:], [node("list", "agents", ["action": .string("choose"), "items": .array(rows)])]),
+                node("button", "apply", ["label": .string("Apply changes"), "action": .string("apply"), "variant": .string("primary"), "fill": .bool(true)]),
+            ])
+        case workflow:
+            return Self.page("Product board", [views(workflow), node("text", nil, ["text": .string("Workflow page")])])
         case board:
             let cardRow = JSONValue.object(["id": .string(entry), "number": .number(12), "title": .string("Add a login"), "state": .string("Architect · waits for you"), "tone": .string("warning"), "activity": .string("factory:page/" + card)])
             let column = node("boardColumn", "needsYou", ["title": .string("Needs you"), "kind": .string("needsYou"), "count": .number(1), "cards": .array([cardRow])])
-            return node("stack", nil, ["direction": .string("vertical")], [node("header", "header", ["title": .string("Product board")]), node("board", "board", [:], [column])])
+            return node("stack", nil, ["direction": .string("vertical")], [node("header", "header", ["title": .string("Product board")]), views(board), node("board", "board", [:], [column])])
         case card:
             return node("stack", nil, ["direction": .string("vertical")], [node("header", "header", ["title": .string("#12 Add a login")]), node("text", nil, ["text": .string("Card page")])] + ["gallery-timebar", "gallery-route-times"].compactMap(drawn))
         case journal:

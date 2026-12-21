@@ -323,6 +323,14 @@ struct ListNode: View {
     }
 
     var body: some View {
+        if node.items().contains(where: { $0.grid != nil }) {
+            GridRows(node: node) { id in context.run { await $0.select(node, id) } }
+        } else {
+            rows
+        }
+    }
+
+    @ViewBuilder private var rows: some View {
         let items = node.items()
         let byID = Dictionary(items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let longestLead = EventLabel.longestLead(items)

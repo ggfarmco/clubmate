@@ -71,7 +71,9 @@ struct SectionScreen: View {
 
     private func replaced(_ id: String) {
         guard section != WikiPluginInfo.id else { return opened(id) }
-        navigation.replaceTop(Destination.section(id: section, item: id))
+        let destination = Destination.section(id: section, item: id)
+        guard navigation.path.dropLast().last?.destination == destination else { return navigation.replaceTop(destination) }
+        navigation.pop()
     }
 
     private func opened(_ id: String) {

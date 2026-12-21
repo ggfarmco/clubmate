@@ -19,6 +19,79 @@ public struct SDUIItemCell: Sendable, Equatable {
     }
 }
 
+public struct SDUIGridNow: Sendable, Equatable {
+    public let text: String
+    public let detail: String?
+    public let icon: String?
+    public let tone: String?
+
+    init?(_ value: JSONValue) {
+        guard let fields = value.objectValue, let text = fields["text"]?.stringValue else { return nil }
+        self.text = text
+        detail = fields["detail"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }
+        icon = fields["icon"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }
+        tone = fields["tone"]?.stringValue
+    }
+}
+
+public struct SDUIItemGrid: Sendable, Equatable {
+    public let column: Int
+    public let label: String?
+    public let detail: String?
+    public let lead: String?
+    public let change: String?
+    public let still: Bool
+    public let wide: Bool
+    public let now: [SDUIGridNow]
+
+    init?(_ value: JSONValue?) {
+        guard let fields = value?.objectValue else { return nil }
+        let text = { (key: String) in fields[key]?.stringValue.flatMap { $0.isEmpty ? nil : $0 } }
+        column = fields["column"]?.numberValue.map { Int($0) } ?? 0
+        label = text("label")
+        detail = text("detail")
+        lead = text("lead")
+        change = text("change")
+        still = fields["still"]?.boolValue ?? false
+        wide = fields["wide"]?.boolValue ?? false
+        now = fields["now"]?.arrayValue?.compactMap(SDUIGridNow.init) ?? []
+    }
+}
+
+public struct SDUIGridLine: Sendable, Equatable, Identifiable {
+    public let items: [SDUIItem]
+
+    public var id: String { items[0].id }
+
+    public subscript(column: Int) -> SDUIItem? { items.first { $0.grid?.column == column } }
+
+    public static func lines(_ items: [SDUIItem]) -> [SDUIGridLine] {
+        var lines: [[SDUIItem]] = []
+        for item in items {
+            if !item.section, let last = lines.last?.last, !last.section, let after = last.grid?.column, let column = item.grid?.column, column > after {
+                lines[lines.count - 1].append(item)
+            } else {
+                lines.append([item])
+            }
+        }
+        return lines.map(SDUIGridLine.init)
+    }
+
+    public static func blocks(_ lines: [SDUIGridLine]) -> [[SDUIGridLine]] {
+        var blocks: [[SDUIGridLine]] = []
+        for line in lines {
+            let first = line.items[0]
+            let continues = !first.section && (first.grid.map { $0.column > 0 || $0.still } ?? false)
+            if continues, let last = blocks.last, last[0].items[0].section == false {
+                blocks[blocks.count - 1].append(line)
+            } else {
+                blocks.append([line])
+            }
+        }
+        return blocks
+    }
+}
+
 public struct SDUIItem: Sendable, Equatable, Identifiable {
     public let id: String
     public let label: String
@@ -41,8 +114,11 @@ public struct SDUIItem: Sendable, Equatable, Identifiable {
     public let strong: Bool
     public let cells: [SDUIItemCell]
     public let under: Bool
+    public let grid: SDUIItemGrid?
 
     public static let separator = " · "
+
+    public var spoken: String { [label, detail, caption].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ") }
 
     public var isEvent: Bool { lead != nil || excerpt != nil || strong || under }
 
@@ -55,6 +131,7 @@ public struct SDUIItem: Sendable, Equatable, Identifiable {
         strong = fields["strong"]?.boolValue ?? false
         cells = fields["cells"]?.arrayValue?.compactMap(SDUIItemCell.init) ?? []
         under = fields["under"]?.boolValue ?? false
+        grid = SDUIItemGrid(fields["grid"])
         detail = Self.detail(fields["detail"]?.stringValue, after: lead)
         icon = fields["icon"]?.stringValue
         badge = fields["badge"]?.stringValue

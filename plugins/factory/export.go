@@ -103,9 +103,10 @@ type fileFallback struct {
 }
 
 type fileRole struct {
-	ID     string `json:"id"`
-	Title  string `json:"title"`
-	Filler string `json:"filler,omitempty"`
+	ID     string    `json:"id"`
+	Title  string    `json:"title"`
+	Filler string    `json:"filler,omitempty"`
+	Agents *[]string `json:"agents,omitempty"`
 }
 
 func exportCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args exportArgs) (any, error) {
@@ -210,13 +211,25 @@ func exportBoard(b Board, refs []Agent) boardFile {
 		}
 	}
 	for _, r := range b.Roles {
-		out.Roles = append(out.Roles, fileRole{ID: r.ID, Title: r.Title, Filler: encodeAddress(r.Filler, refs)})
+		out.Roles = append(out.Roles, fileRole{ID: r.ID, Title: r.Title, Filler: encodeAddress(r.Filler, refs), Agents: exportAgents(r, refs)})
 	}
 	for _, item := range slices.Sorted(maps.Keys(b.Source)) {
 		src := b.Source[item]
 		out.Sources = append(out.Sources, sourceArg{Item: item, Kind: src.Kind, Words: src.Words})
 	}
 	return boardFile{Factory: fileVersion, Board: out}
+}
+
+func exportAgents(r Role, refs []Agent) *[]string {
+	if r.Agents == nil {
+		return nil
+	}
+	names := make([]string, 0, len(*r.Agents))
+	for _, id := range *r.Agents {
+		name, _ := agentName(refs, id)
+		names = append(names, cmp.Or(name, id))
+	}
+	return &names
 }
 
 func exportGate(step string, g Gate, refs []Agent) fileGate {
@@ -255,7 +268,7 @@ func (r *resolver) write(b fileBoard) (boardWriteArgs, []Step, error) {
 	}
 	roles := make([]Role, 0, len(b.Roles))
 	for _, fr := range b.Roles {
-		roles = append(roles, Role{ID: fr.ID, Title: fr.Title, Filler: r.address(fr.Filler)})
+		roles = append(roles, Role{ID: fr.ID, Title: fr.Title, Filler: r.address(fr.Filler), Agents: r.agents(fr.Agents)})
 	}
 	columns, moves, sources := slices.Clone(b.Columns), slices.Clone(b.Moves), slices.Clone(b.Sources)
 	on, perDay, wakeCap := b.Automation.On, b.Automation.PerDay, b.OutsideWakeCap
@@ -268,6 +281,7 @@ func (r *resolver) write(b fileBoard) (boardWriteArgs, []Step, error) {
 		AutomationOn:   &on,
 		PerDay:         &perDay,
 		OutsideWakeCap: &wakeCap,
+		literalRoles:   true,
 	}, steps, nil
 }
 
@@ -326,13 +340,31 @@ func (r *resolver) address(s string) Address {
 	if kind != addrAgent {
 		return Address(s)
 	}
-	if id, ok := agentByName(r.refs, name); ok {
-		return Address(addrAgent + ":" + id)
-	}
-	if !slices.Contains(r.unknown, name) {
-		r.unknown = append(r.unknown, name)
+	if id, ok := r.agent(name); ok {
+		return agentAddress(id)
 	}
 	return ""
+}
+
+func (r *resolver) agents(names *[]string) *[]string {
+	if names == nil {
+		return nil
+	}
+	ids := make([]string, 0, len(*names))
+	for _, name := range *names {
+		if id, ok := r.agent(name); ok && !slices.Contains(ids, id) {
+			ids = append(ids, id)
+		}
+	}
+	return &ids
+}
+
+func (r *resolver) agent(name string) (string, bool) {
+	id, ok := agentByName(r.refs, name)
+	if !ok && !slices.Contains(r.unknown, name) {
+		r.unknown = append(r.unknown, name)
+	}
+	return id, ok
 }
 
 func (a *app) importDraft(ctx context.Context, ws string, args boardWriteArgs, steps []Step, title string) (Board, error) {

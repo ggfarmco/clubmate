@@ -49,7 +49,7 @@ func agentDeleteCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, a
 
 func (a *app) fillsAnyRole(ws string, ag Agent) bool {
 	for _, b := range a.store.boards(ws) {
-		if slices.ContainsFunc(boardRoles(b), func(r Role) bool { return fills(ag, b, r) }) {
+		if slices.ContainsFunc(boardRoles(b), func(r Role) bool { return fills(ag, r) }) {
 			return true
 		}
 	}
@@ -66,7 +66,7 @@ func (a *app) agentUses(ws string, ag Agent) []string {
 	}
 	for _, b := range a.store.boards(ws) {
 		for _, r := range boardRoles(b) {
-			if r.Filler == addr {
+			if r.Filler == addr || slices.Contains(r.agents(), ag.ID) {
 				uses = append(uses, fmt.Sprintf("it fills the role %s of the board %s", cmp.Or(r.Title, r.ID), b.Title))
 			}
 		}
@@ -123,6 +123,9 @@ func agentRefs(b Board) []Address {
 	}
 	for _, r := range boardRoles(b) {
 		add(r.Filler)
+		for _, id := range r.agents() {
+			add(agentAddress(id))
+		}
 	}
 	for _, s := range boardSteps(b) {
 		if s.Gate == nil {

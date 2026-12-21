@@ -83,7 +83,7 @@ func (a *app) profileView(ws, id, ref string, mac bool) sdui.Node {
 	note := sdui.WithAction(sdui.Button(id+"/note", "Add a note", "plus"), actionNoteOpen)
 	retro := sdui.WithAction(sdui.Button(id+"/retro", "Run a retro", "arrow.triangle.2.circlepath"), actionRetro)
 	meta := []string{cmp.Or(strings.Join(ag.Roles, ", "), "no role")}
-	if b, ok := a.store.board(ws, q.Get("board")); ok && slices.ContainsFunc(b.Roles, func(r Role) bool { return fills(ag, b, r) }) {
+	if b, ok := a.store.board(ws, q.Get("board")); ok && slices.ContainsFunc(b.Roles, func(r Role) bool { return fills(ag, r) }) {
 		meta = append(meta, b.Title)
 	} else if boards := a.boardsOf(ws, ag); len(boards) > 0 {
 		meta = append(meta, strings.Join(boards, ", "))
@@ -135,7 +135,7 @@ func instructionsNode(ag Agent) sdui.Node {
 func (a *app) boardsOf(ws string, ag Agent) []string {
 	var titles []string
 	for _, b := range a.store.boards(ws) {
-		if slices.ContainsFunc(b.Roles, func(r Role) bool { return fills(ag, b, r) }) {
+		if slices.ContainsFunc(b.Roles, func(r Role) bool { return fills(ag, r) }) {
 			titles = append(titles, b.Title)
 		}
 	}

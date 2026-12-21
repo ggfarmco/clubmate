@@ -149,13 +149,16 @@ A plugin button with a `shortcut` prints it (`⌘R`) and presses on it while the
 | ⌘[ , Esc | Back on a card, gate, profile or morning group page: the page before it in this window's history (gate → card → Back is the gate); a page that is gone is skipped | factory |
 | T | Check the change: run a trial card along the route (Workflow page, only for a draft or a pending change) | factory |
 | C | Ask the Board writer to change the board (Workflow page) | factory |
-| ↩ / click | On a step of the route graph (Workflow page): open the team page with the Fill form of the step's role | factory |
+| ↩ / click | On a step of the route graph (Workflow page): open the team page with the form of the step's role | factory |
+| J / K, ↓ / ↑ | Next / previous role, agent or Assign agent (team page); next / previous choice while the form of a role is open | factory |
+| ↩ | Open what the cursor is on (team page): a role opens its form, an agent its profile, Assign agent puts the agent on the role; in the form of a role: check or uncheck the choice | factory |
+| C | Change who has the role under the cursor, also from its agent (team page) | factory |
 | ⇧E | Export the board to `<title>.factory.json` in the workspace folder (Workflow page) | factory |
-| N | New agent (team page); add a note (profile page) | factory |
+| N | New agent (team page; for the role whose form is open); add a note (profile page) | factory |
 | E / R | Edit the agent; run a retro now (profile page) | factory |
 | U | Undo the first new or changed retro note (profile page) | factory |
 | M | Mark all new and changed retro notes read (profile page) | factory |
-| Esc | On Workflow, the team, a profile, a gate, the Journal and New idea: close the open form, else go back (the board from Workflow, the team and the Journal, the team from a profile, Needs you from New idea, the page a gate page was opened from: Needs you or the board) | factory |
+| Esc | On the New agent form of a role: back to the form of that role. On Workflow, the team, a profile, a gate, the Journal and New idea: close the open form, else go back (the board from Workflow, the team and the Journal, the team from a profile, Needs you from New idea, the page a gate page was opened from: Needs you or the board) | factory |
 | ↩ | Open the card of the Journal line the cursor is on; a retro line opens its transcript | factory |
 | Esc | Back from a card page to the page it was opened from (the board, Needs you, a gate or the Journal; the card's board when there is none) | factory |
 | H | Open or close History, the picture of how the cards went through the steps (Journal). The state stays until the app quits | factory |
@@ -176,7 +179,7 @@ A plugin button with a `shortcut` prints it (`⌘R`) and presses on it while the
 | Q | Ask or revise the card at the gate: opens the form | factory |
 | B | Send the card at the gate back to a step: opens the form with the step picker | factory |
 | V | Open the first document of the card at the gate (gate page, only when the page lists documents) | factory |
-| ⌘↩ | Revise, send back, move or save in the open form of a Factory page (Cancel closes the form); on a card page that asks you, with no form open, send your answer, also from an empty composer of the chat beside it; on Workflow it switches the board on, in the New idea form it adds the card as it is | factory |
+| ⌘↩ | Revise, send back, move or save in the open form of a Factory page (Cancel closes the form); on a card page that asks you, with no form open, send your answer, also from an empty composer of the chat beside it; on the team page it applies the form of a role; on Workflow it switches the board on, in the New idea form it adds the card as it is | factory |
 | ⌥↩ | Ask in the thread, in the Ask or revise form of a gate page | factory |
 | G | Give the picked settled gate back to me (`factory.give-back`; morning list) | factory |
 | M | Mark the picked settled or landed card read (`factory.mark-read`; morning list) | factory |

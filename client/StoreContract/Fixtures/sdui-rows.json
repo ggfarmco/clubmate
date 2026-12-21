@@ -152,6 +152,106 @@
           }
         ]
       }
+    },
+    {
+      "type": "list",
+      "id": "grid",
+      "props": {
+        "items": [
+          {
+            "id": "columns",
+            "label": "Board roles",
+            "section": true,
+            "cells": [
+              {
+                "text": "Assigned to"
+              },
+              {
+                "text": "Current cards"
+              }
+            ],
+            "grid": {
+              "column": 0,
+              "label": "Board role"
+            }
+          },
+          {
+            "id": "fill:dev",
+            "label": "Developer",
+            "detail": "Change assignment",
+            "icon": "pencil",
+            "grid": {
+              "column": 0,
+              "label": "Developer",
+              "detail": "Plan · Code",
+              "change": "Change"
+            }
+          },
+          {
+            "id": "rolerow:dev:1",
+            "label": "Dev-1",
+            "detail": "Assigned to Developer · Agent",
+            "icon": "person.crop.circle",
+            "caption": "Working on #3 · Agent secrets",
+            "grid": {
+              "column": 1,
+              "label": "Dev-1",
+              "detail": "Agent",
+              "now": [
+                {
+                  "text": "Working on #3",
+                  "detail": "Agent secrets",
+                  "icon": "play.circle",
+                  "tone": "accent"
+                }
+              ]
+            }
+          },
+          {
+            "id": "rolerow:dev:2",
+            "label": "Dev-2",
+            "detail": "Available for Developer · Agent",
+            "icon": "person.crop.circle",
+            "grid": {
+              "column": 1,
+              "label": "Dev-2",
+              "detail": "Agent",
+              "lead": "Available instead"
+            }
+          },
+          {
+            "id": "assign:dev:2",
+            "label": "Assign Dev-2",
+            "icon": "person.badge.plus",
+            "grid": {
+              "column": 2,
+              "label": "Assign agent"
+            }
+          },
+          {
+            "id": "gate:dev",
+            "label": "Developer gate",
+            "detail": "You approve each card",
+            "disabled": true,
+            "grid": {
+              "column": 0,
+              "label": "You approve each card",
+              "still": true
+            }
+          },
+          {
+            "id": "fill:qa",
+            "label": "QA",
+            "detail": "Change assignment",
+            "icon": "pencil",
+            "grid": {
+              "column": 0,
+              "label": "QA",
+              "change": "Assign"
+            }
+          }
+        ]
+      }
     }
   ]
 }

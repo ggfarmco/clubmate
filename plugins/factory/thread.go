@@ -275,7 +275,7 @@ func (a *app) mentions(ws string, c Card, b Board, text string, by Address) []wa
 			add(wakeTarget{agent: addr, run: runs[i].Run, step: runs[i].Step})
 			continue
 		}
-		if r := slices.IndexFunc(b.Roles, func(r Role) bool { return fills(ag, b, r) }); r >= 0 {
+		if r := slices.IndexFunc(b.Roles, func(r Role) bool { return fills(ag, r) }); r >= 0 {
 			queue(addr, roleStep(b, b.Roles[r].ID))
 		}
 	}

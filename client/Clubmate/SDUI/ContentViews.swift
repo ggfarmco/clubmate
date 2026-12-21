@@ -526,6 +526,7 @@ struct HeaderNodeView: View {
                 titleLine(title).fixedSize()
                 view.fixedSize()
                 lineMeta
+                badges
                 Spacer(minLength: theme.spacing.m)
                 bar
             }
@@ -536,7 +537,7 @@ struct HeaderNodeView: View {
                     Spacer(minLength: theme.spacing.m)
                     bar
                 }
-                wrappedMeta
+                metaRow
             }
             VStack(alignment: .leading, spacing: theme.spacing.m) {
                 HStack(spacing: theme.spacing.m) {
@@ -545,17 +546,29 @@ struct HeaderNodeView: View {
                     bar
                 }
                 view
-                wrappedMeta
+                metaRow
             }
             VStack(alignment: .leading, spacing: theme.spacing.m) {
                 titleLine(title)
                 view
-                wrappedMeta
+                metaRow
                 FlowLayout(spacing: theme.spacing.m) { bar }
                     .padding(.leading, plainStart ? -theme.gutter : 0)
             }
         }
         .padding(.trailing, trailingInset)
+    }
+
+    @ViewBuilder
+    private var metaRow: some View {
+        if node.headerBadges().isEmpty {
+            wrappedMeta
+        } else {
+            HStack(alignment: .firstTextBaseline, spacing: theme.spacing.m) {
+                badges
+                wrappedMeta
+            }
+        }
     }
 
     @ViewBuilder

@@ -131,7 +131,7 @@ func TestLimitedAgentTakesTheCardOnItsFallbackModelAlsoAfterARestart(t *testing.
 	s := e.starts(1)[0]
 	assert.Equal(t, []string{runtimeCodex, "gpt-5.5", ""}, []string{s.Runtime, s.Model, s.Effort})
 	assert.Contains(t, s.Prompt, "Write the test first.")
-	assert.Equal(t, []string{"Dev takes this step on Gpt-5.5 (model): claude is limited until " + until.Format(clockLayout)}, e.marks(c.ID))
+	assert.Equal(t, []string{"Dev takes this step on gpt-5.5 (model): claude is limited until " + until.Format(clockLayout)}, e.marks(c.ID))
 
 	e.fx.Set(func(f *fakeExecutor) { f.StartErr = nil })
 	e.restart()

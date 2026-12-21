@@ -156,9 +156,10 @@ type Move struct {
 }
 
 type Role struct {
-	ID     string  `json:"id"`
-	Title  string  `json:"title"`
-	Filler Address `json:"filler,omitempty"`
+	ID     string    `json:"id"`
+	Title  string    `json:"title"`
+	Filler Address   `json:"filler,omitempty"`
+	Agents *[]string `json:"agents,omitempty"`
 }
 
 type Source struct {
@@ -265,12 +266,30 @@ func (b Board) clone() Board {
 	}
 	b.Moves = slices.Clone(b.Moves)
 	b.Roles = slices.Clone(b.Roles)
+	for i := range b.Roles {
+		b.Roles[i] = b.Roles[i].clone()
+	}
 	b.Source = maps.Clone(b.Source)
 	if b.Pending != nil {
 		pending := b.Pending.clone()
 		b.Pending = &pending
 	}
 	return b
+}
+
+func (r Role) clone() Role {
+	if r.Agents != nil {
+		r.Agents = agentSet(*r.Agents)
+	}
+	return r
+}
+
+func agentSet(ids []string) *[]string {
+	out := make([]string, 0, len(ids))
+	for _, id := range ids {
+		out = append(out, strings.TrimPrefix(strings.TrimSpace(id), addrAgent+":"))
+	}
+	return &out
 }
 
 func (g *Gate) clone() *Gate {

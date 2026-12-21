@@ -31,6 +31,15 @@ final class EventRowDecodeTests: XCTestCase {
         XCTAssertEqual(rows.map(\.under), [false, false, true])
     }
 
+    func testAGridPutsTheCardBesideItsAgent() throws {
+        let lines = SDUIGridLine.lines(try list("grid").newest.items())
+
+        XCTAssertEqual(lines.map { $0.items.map(\.id) }, [["columns"], ["fill:dev", "rolerow:dev:1"], ["rolerow:dev:2", "assign:dev:2"], ["gate:dev"], ["fill:qa"]])
+        XCTAssertEqual(lines[1][1]?.grid?.now.map(\.text), ["Working on #3"])
+        XCTAssertEqual(lines[1][0]?.grid?.change, "Change")
+        XCTAssertEqual(SDUIGridLine.blocks(lines).map { $0.map(\.id) }, [["columns"], ["fill:dev", "rolerow:dev:2", "gate:dev"], ["fill:qa"]])
+    }
+
     func testTheRouteReplacesItsOlderList() throws {
         let route = try list("route").newest
 

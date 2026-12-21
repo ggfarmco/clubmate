@@ -62,6 +62,8 @@ type boardWriteArgs struct {
 	AutomationOn   *bool        `json:"automationOn"`
 	PerDay         *int         `json:"perDay"`
 	OutsideWakeCap *int         `json:"outsideWakeCap"`
+
+	literalRoles bool
 }
 
 type stepArg struct {
@@ -241,7 +243,7 @@ func impact(old, next Board, cards []Card) []Impact {
 }
 
 func (a *app) trialItems(ctx context.Context, ws string, b Board) []TrialItem {
-	items := routeTrial(b, func(r Role) bool { return a.roleFilled(ws, b, r) })
+	items := routeTrial(b, func(r Role) bool { return a.roleFilled(ws, r) })
 	return append(items, a.runtimeTrial(ctx, ws, b)...)
 }
 
@@ -316,6 +318,12 @@ func checkRoles(roles []Role) error {
 		}
 		if r.Filler != "" && !fillerKind(r.Filler) {
 			return fmt.Errorf("invalid_params: role %s: a filler is user:…, agent:… or model:…", r.ID)
+		}
+		if r.Filler != "" && r.Agents != nil {
+			return fmt.Errorf("invalid_params: role %s: give filler or agents, not both", r.ID)
+		}
+		if err := checkAgentSet(r); err != nil {
+			return fmt.Errorf("role %s: %w", r.ID, err)
 		}
 	}
 	return nil
@@ -463,10 +471,15 @@ func (args boardWriteArgs) apply(b *Board, steps []Step) {
 		b.Columns = slices.Clone(*args.Columns)
 	}
 	if args.Roles != nil {
-		b.Roles = slices.Clone(*args.Roles)
-		for i := range b.Roles {
-			b.Roles[i].Title = cmp.Or(strings.TrimSpace(b.Roles[i].Title), b.Roles[i].ID)
+		roles := make([]Role, 0, len(*args.Roles))
+		for _, r := range *args.Roles {
+			r.Title = cmp.Or(strings.TrimSpace(r.Title), r.ID)
+			if !args.literalRoles {
+				r = r.over(*b)
+			}
+			roles = append(roles, r.clone())
 		}
+		b.Roles = roles
 	}
 	if args.Steps != nil {
 		b.Steps = steps
@@ -489,6 +502,20 @@ func (args boardWriteArgs) apply(b *Board, steps []Step) {
 	if args.OutsideWakeCap != nil {
 		b.OutsideWakeCap = *args.OutsideWakeCap
 	}
+}
+
+func (r Role) over(b Board) Role {
+	if r.Agents != nil {
+		return r
+	}
+	old, ok := roleOf(b, r.ID)
+	if ok && (r.Filler == "" || r.Filler == old.Filler) {
+		r.Filler, r.Agents = old.Filler, old.Agents
+		return r
+	}
+	exact := exactRole(r.Filler)
+	r.Filler, r.Agents = exact.Filler, exact.Agents
+	return r
 }
 
 func movesFrom(b Board, step string) []Move {

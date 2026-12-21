@@ -41,6 +41,25 @@ type Item struct {
 	Strong   bool        `json:"strong,omitempty"`
 	Cells    []ItemCell  `json:"cells,omitempty"`
 	Under    bool        `json:"under,omitempty"`
+	Grid     *ItemGrid   `json:"grid,omitempty"`
+}
+
+type ItemGrid struct {
+	Column int       `json:"column"`
+	Label  string    `json:"label,omitempty"`
+	Detail string    `json:"detail,omitempty"`
+	Lead   string    `json:"lead,omitempty"`
+	Change string    `json:"change,omitempty"`
+	Still  bool      `json:"still,omitempty"`
+	Wide   bool      `json:"wide,omitempty"`
+	Now    []GridNow `json:"now,omitempty"`
+}
+
+type GridNow struct {
+	Text   string `json:"text"`
+	Detail string `json:"detail,omitempty"`
+	Icon   string `json:"icon,omitempty"`
+	Tone   string `json:"tone,omitempty"`
 }
 
 type ItemCell struct {

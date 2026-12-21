@@ -72,9 +72,17 @@ struct EventRow: View {
 }
 
 struct CellColumns: Layout {
+    var wideFirst = false
+
     private static let gap: CGFloat = 12
 
     private func widths(_ count: Int, _ total: CGFloat) -> [CGFloat] {
+        guard wideFirst else { return shares(count, total) }
+        let all = shares(count + 1, total)
+        return [all[0] + Self.gap + all[1]] + all.dropFirst(2)
+    }
+
+    private func shares(_ count: Int, _ total: CGFloat) -> [CGFloat] {
         let room = max(0, total - Self.gap * CGFloat(max(0, count - 1)))
         let share = room / CGFloat(max(1, count * 3 - 1))
         return (0 ..< count).map { share * ($0 == 0 ? 2 : 3) }

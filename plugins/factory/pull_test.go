@@ -268,11 +268,11 @@ func (e *pullEnv) stepDone(session, card, next string) (any, error) {
 func TestFreeAgentTakesTheOldestQueuedCardOfItsStep(t *testing.T) {
 	e := newPullEnv(t)
 	b := e.board()
-	e.developer("Dev")
 	now := time.Now()
 	newer := e.card(b, "dev", "Newer card", now)
 	older := e.card(b, "dev", "Add a login page!", now.Add(-time.Hour))
 	e.card(b, "qa", "Another step", now.Add(-2*time.Hour))
+	e.developer("Dev")
 
 	e.pull()
 
@@ -483,7 +483,7 @@ func TestFailedSessionBlocksTheCardWithTheReason(t *testing.T) {
 
 func (e *pullEnv) fill(b Board, role string, filler Address) {
 	_, err := e.a.store.mutateBoard(e.t.Context(), testWS, b.ID, func(b *Board) error {
-		setFiller(b.Roles, role, filler)
+		setRole(b.Roles, role, exactRole(filler))
 		return nil
 	})
 	require.NoError(e.t, err)
@@ -500,7 +500,7 @@ func TestModelFilledRoleStartsTheStepOnItsModelOnceAcrossARestart(t *testing.T) 
 
 	s := e.starts(1)[0]
 	assert.Equal(t, []string{runtimeCodex, "gpt-5.5", "analyst"}, []string{s.Runtime, s.Model, s.Step})
-	assert.Contains(t, s.Prompt, "You are Gpt-5.5 (model) (Analyst)")
+	assert.Contains(t, s.Prompt, "You are gpt-5.5 (model) (Analyst)")
 	cl := e.started(c.ID)
 	assert.Equal(t, addr, cl.Agent)
 

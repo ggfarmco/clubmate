@@ -531,8 +531,10 @@ func (a *app) howtoAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref string
 		if _, ok := roleOf(b, s.Role); !ok {
 			return nil, nil
 		}
-		team := kindTeam + ":" + b.ID
-		a.setForm(ws, team, pageForm{Kind: formFill, Step: s.Role})
+		team := teamPage(b.ID)
+		if out := a.openRole(ws, team, b, s.Role, mac); !mac {
+			return out, nil
+		}
 		return a.show(ctx, ws, team, mac)
 	case actionCloseForm:
 		a.setForm(ws, id, pageForm{})

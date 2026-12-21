@@ -36,7 +36,7 @@ func TestLimitedStepMovesToTheFallbackAndTheOldRunsEndChangesNothing(t *testing.
 	cl := e.started(c.ID)
 	assert.Equal(t, []any{s.Run, 1, false}, []any{cl.Run, cl.Tries, cl.Moving})
 	assert.Equal(t, stateWorking, e.cardNow(c.ID).State)
-	assert.Contains(t, e.marks(c.ID)[0], "moved to Gpt-5.5 (model): claude is limited until ")
+	assert.Contains(t, e.marks(c.ID)[0], "moved to gpt-5.5 (model): claude is limited until ")
 
 	e.fx.Push(ExecEvent{Kind: execEnded, Workspace: testWS, Card: c.ID, Run: old})
 

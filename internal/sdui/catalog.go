@@ -108,8 +108,13 @@ var (
 		"disabled": isBool, "faint": isBool, "footer": isString, "activity": isString, "dot": oneOf(badgeTones),
 		"lead": isString, "excerpt": isString, "strong": isBool, "under": isBool,
 		"cells": maxLen(maxItemCells, listOf(objectCheck([]string{"text"}, map[string]propCheck{"text": isString, "detail": isString, "tone": oneOf(badgeTones)}))),
+		"grid":  gridCheck,
 	}
 	itemRequired = []string{"id", "label"}
+	gridFields   = map[string]propCheck{
+		"column": number(func(n float64) bool { return n == 0 || n == 1 || n == 2 }, "0, 1 or 2"), "label": isString, "detail": isString, "lead": isString, "change": isString, "still": isBool, "wide": isBool,
+		"now": listOf(objectCheck([]string{"text"}, map[string]propCheck{"text": isString, "detail": isString, "icon": isString, "tone": oneOf(badgeTones)})),
+	}
 
 	messageRoles     = []string{"user", "agent", "thought"}
 	sessionStatuses  = []string{"running", "waiting", "asks", "asksParent", "review", "done", "idle", "error", "closed", "childrenRunning", "childrenWaiting"}
@@ -1097,6 +1102,21 @@ func itemCheck(c *validator, v any) error {
 	}
 	if cells, _ := obj["cells"].([]any); len(cells) > 0 && detail == "" && obj["section"] != true {
 		return errors.New("cells without detail, which a store phone reads; make the rows with sdui.List")
+	}
+	grid, _ := obj["grid"].(map[string]any)
+	if now, _ := grid["now"].([]any); len(now) > 0 && caption == "" {
+		return errors.New("grid now without caption, which a client that does not know grid reads")
+	}
+	return nil
+}
+
+func gridCheck(c *validator, v any) error {
+	if err := objectCheck([]string{"column"}, gridFields)(c, v); err != nil {
+		return err
+	}
+	grid, _ := v.(map[string]any)
+	if change, _ := grid["change"].(string); change != "" && grid["still"] == true {
+		return errors.New("a still grid item takes no change: it has no action")
 	}
 	return nil
 }

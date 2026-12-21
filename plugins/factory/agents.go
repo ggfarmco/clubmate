@@ -42,6 +42,8 @@ var (
 	errPluginTeam     = errors.New("only the user and agent sessions change the team")
 	errFillLiveBoard  = errors.New("only the user fills a role of a live board")
 	errRoleNotFound   = errors.New("the board has no such role")
+	errFillArgs       = errors.New("invalid_params: give filler or agents, not both and not neither")
+	errRoleChanged    = errors.New("the role changed in the meantime")
 	errFillerKind     = errors.New("invalid_params: filler must be user:local, agent:<id> or model:<runtime>/<model>")
 	errInstructionLen = fmt.Errorf("invalid_params: instructions are longer than %d characters", maxText)
 	errFallbacks      = errors.New(`invalid_params: fallbacks must be strings kind=address, each kind once; the kind is question or limit; the address is user:…, agent:<id> or model:<runtime>/<model> (limit: only model:<runtime>/<model>), or empty to clear the kind`)
@@ -97,9 +99,11 @@ type agentWriteArgs struct {
 }
 
 type fillArgs struct {
-	Board  string  `json:"board"`
-	Role   string  `json:"role"`
-	Filler Address `json:"filler"`
+	Board  string     `json:"board"`
+	Role   string     `json:"role"`
+	Filler Address    `json:"filler,omitempty"`
+	Agents *[]string  `json:"agents,omitempty"`
+	Expect *[]Address `json:"expect,omitempty"`
 }
 
 func agentsCommand(a *app, _ context.Context, cmd pluginsdk.CommandRun) (any, error) {
@@ -170,31 +174,64 @@ func fillCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args fil
 	if b.Live && !isUser(cmd) {
 		return nil, errFillLiveBoard
 	}
-	if err := a.checkFiller(ctx, ws, b.Repo, args.Filler); err != nil {
+	if (args.Filler == "") == (args.Agents == nil) {
+		return nil, errFillArgs
+	}
+	if args.Filler != "" {
+		if err := a.checkFiller(ctx, ws, b.Repo, args.Filler); err != nil {
+			return nil, err
+		}
+	}
+	want := args.role()
+	if err := checkAgentSet(want); err != nil {
 		return nil, err
 	}
-	b, err := a.store.mutateBoard(ctx, ws, args.Board, func(b *Board) error {
+	stored, err := a.store.mutateBoard(ctx, ws, args.Board, func(b *Board) error {
 		if b.Live && !isUser(cmd) {
 			return errFillLiveBoard
 		}
-		if kind, ref, _ := ParseAddress(string(args.Filler)); kind == addrAgent {
-			if _, ok := a.store.agent(ws, ref); !ok {
+		role, ok := roleOf(*b, args.Role)
+		if !ok {
+			return errRoleNotFound
+		}
+		for _, id := range want.agents() {
+			if _, ok := a.store.agent(ws, id); !ok {
 				return errAgentNotFound
 			}
 		}
-		if !setFiller(b.Roles, args.Role, args.Filler) {
-			return errRoleNotFound
-		}
+		same := role.filledLike(want)
 		if b.Pending != nil {
-			setFiller(b.Pending.Roles, args.Role, args.Filler)
+			pending, ok := roleOf(*b.Pending, args.Role)
+			same = same && (!ok || pending.filledLike(want))
+		}
+		if same {
+			return errNoChange
+		}
+		if now := a.workers(ws, role); args.Expect != nil && !sameMembers(now, *args.Expect) {
+			return fmt.Errorf("%w: now %s", errRoleChanged, a.workerNames(ws, now))
+		}
+		setRole(b.Roles, args.Role, want)
+		if b.Pending != nil {
+			setRole(b.Pending.Roles, args.Role, want)
 		}
 		return nil
 	})
+	if errors.Is(err, errNoChange) {
+		b, _ = a.store.board(ws, args.Board)
+		return b, nil
+	}
 	if err != nil {
 		return nil, err
 	}
 	a.poke(ws)
-	return b, nil
+	return stored, nil
+}
+
+func (args fillArgs) role() Role {
+	if args.Agents != nil {
+		return Role{Agents: agentSet(*args.Agents)}
+	}
+	return exactRole(args.Filler)
 }
 
 func (args agentWriteArgs) apply(ag *Agent) error {
@@ -295,7 +332,7 @@ func limitFallbackOK(ag Agent) bool {
 
 func (a *app) onLiveBoard(ws string, ag Agent) bool {
 	for _, b := range a.store.boards(ws) {
-		if b.Live && slices.ContainsFunc(b.Roles, func(r Role) bool { return fills(ag, b, r) }) {
+		if b.Live && slices.ContainsFunc(b.Roles, func(r Role) bool { return fills(ag, r) }) {
 			return true
 		}
 	}
@@ -359,12 +396,14 @@ func (a *app) runtimeTrial(ctx context.Context, ws string, b Board) []TrialItem 
 	return items
 }
 
-func (a *app) roleFilled(ws string, b Board, r Role) bool {
-	return r.Filler != "" || slices.ContainsFunc(a.store.agents(ws), func(ag Agent) bool { return fills(ag, b, r) })
+func (a *app) roleFilled(ws string, r Role) bool {
+	return r.Filler != "" || slices.ContainsFunc(a.store.agents(ws), func(ag Agent) bool { return fills(ag, r) })
 }
 
-func fills(ag Agent, b Board, r Role) bool {
+func fills(ag Agent, r Role) bool {
 	switch {
+	case r.Agents != nil:
+		return slices.Contains(*r.Agents, ag.ID)
 	case r.Filler == Address(addrAgent+":"+ag.ID):
 		return true
 	case r.Filler != "" && !strings.HasPrefix(string(r.Filler), addrAgent+":"):
@@ -373,6 +412,43 @@ func fills(ag Agent, b Board, r Role) bool {
 	return slices.ContainsFunc(ag.Roles, func(name string) bool {
 		return strings.EqualFold(name, r.ID) || strings.EqualFold(name, r.Title)
 	})
+}
+
+func (a *app) workers(ws string, r Role) []Address {
+	if r.Filler != "" && !strings.HasPrefix(string(r.Filler), addrAgent+":") {
+		return []Address{r.Filler}
+	}
+	var out []Address
+	for _, ag := range a.store.agents(ws) {
+		if fills(ag, r) {
+			out = append(out, ag.address())
+		}
+	}
+	return out
+}
+
+func (a *app) workerNames(ws string, addrs []Address) string {
+	if len(addrs) == 0 {
+		return "nobody has it"
+	}
+	names := make([]string, 0, len(addrs))
+	for _, addr := range addrs {
+		names = append(names, a.whoName(ws, addr))
+	}
+	return strings.Join(names, ", ") + " has it"
+}
+
+func (a *app) stillFills(ws, board, step string, addr Address) bool {
+	b, ok := a.store.board(ws, board)
+	if !ok {
+		return false
+	}
+	s, ok := stepOf(b, step)
+	if !ok {
+		return false
+	}
+	r, ok := roleOf(b, s.Role)
+	return ok && (isUserAddress(addr) && isUserAddress(r.Filler) || slices.ContainsFunc(a.fillers(ws, b, s, r), func(ag Agent) bool { return ag.address() == addr }))
 }
 
 func (ag Agent) address() Address {
@@ -388,11 +464,14 @@ func modelFiller(addr Address, r Role) Agent {
 }
 
 func modelName(addr Address) string {
-	_, model := modelOf(addr)
-	if model == "" {
+	runtime, model := modelOf(addr)
+	switch model {
+	case "":
 		return "a model"
+	case "default":
+		model = runtime
 	}
-	return strings.ToUpper(model[:1]) + model[1:] + " (model)"
+	return modelLabel(model) + " (model)"
 }
 
 func (a *app) fillers(ws string, b Board, step Step, r Role) []Agent {
@@ -401,7 +480,7 @@ func (a *app) fillers(ws string, b Board, step Step, r Role) []Agent {
 	}
 	var out []Agent
 	for _, ag := range a.store.agents(ws) {
-		if fills(ag, b, r) && (len(ag.Steps) == 0 || slices.Contains(ag.Steps, step.ID)) {
+		if fills(ag, r) && (len(ag.Steps) == 0 || slices.Contains(ag.Steps, step.ID)) {
 			out = append(out, ag)
 		}
 	}
@@ -441,13 +520,47 @@ func hasModel(infos []RuntimeInfo, ag Agent) (string, bool) {
 	return fmt.Sprintf("%s: %s has no model %q", ag.Name, ag.Runtime, ag.Model), false
 }
 
-func setFiller(roles []Role, role string, filler Address) bool {
-	i := slices.IndexFunc(roles, func(r Role) bool { return r.ID == role })
-	if i < 0 {
+func (r Role) agents() []string {
+	if r.Agents == nil {
+		return nil
+	}
+	return *r.Agents
+}
+
+func (r Role) filledLike(want Role) bool {
+	if (r.Agents == nil) != (want.Agents == nil) || r.Filler != want.Filler {
 		return false
 	}
-	roles[i].Filler = filler
-	return true
+	return sameMembers(r.agents(), want.agents())
+}
+
+func exactRole(filler Address) Role {
+	if kind, ref, err := ParseAddress(string(filler)); err == nil && kind == addrAgent {
+		return Role{Agents: agentSet([]string{ref})}
+	}
+	return Role{Filler: filler}
+}
+
+func setRole(roles []Role, id string, want Role) {
+	if i := slices.IndexFunc(roles, func(r Role) bool { return r.ID == id }); i >= 0 {
+		want = want.clone()
+		roles[i].Filler, roles[i].Agents = want.Filler, want.Agents
+	}
+}
+
+func checkAgentSet(r Role) error {
+	ids := slices.Sorted(slices.Values(r.agents()))
+	switch {
+	case slices.Contains(ids, ""):
+		return errors.New("invalid_params: agents must be agent ids, as in fa_…")
+	case len(slices.Compact(ids)) < len(r.agents()):
+		return errors.New("invalid_params: agents names an agent twice")
+	}
+	return nil
+}
+
+func sameMembers[T cmp.Ordered](x, y []T) bool {
+	return slices.Equal(slices.Sorted(slices.Values(x)), slices.Sorted(slices.Values(y)))
 }
 
 func teamCaller(cmd pluginsdk.CommandRun) bool {
