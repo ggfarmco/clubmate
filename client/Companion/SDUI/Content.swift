@@ -83,6 +83,7 @@ struct TextNode: View {
         switch node.string("style") {
         case "muted": .subheadline
         case "title": .title3.weight(.semibold)
+        case "strong": .body.weight(.semibold)
         case "mono", "block": .mono(.callout)
         default: .body
         }

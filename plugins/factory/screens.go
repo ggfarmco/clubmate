@@ -187,6 +187,10 @@ func openPage(id string) map[string]any {
 	return map[string]any{"open": map[string]string{"page": id}}
 }
 
+func replacePage(id string) map[string]any {
+	return map[string]any{"open": map[string]any{"page": id, "replace": true}}
+}
+
 func (a *app) pageTree(ctx context.Context, ws, id string) sdui.Node {
 	return a.pageTreeFor(ctx, ws, id, false)
 }
@@ -197,13 +201,13 @@ func (a *app) pageTreeFor(ctx context.Context, ws, id string, mac bool) sdui.Nod
 	case pageNeeds:
 		return a.needsView(ws, mac)
 	case kindBoard:
-		return a.boardView(ws, ref)
+		return a.boardView(ws, ref, mac)
 	case kindCard:
 		return a.cardView(ctx, ws, ref)
 	case kindGate:
 		return a.gateView(ctx, ws, ref, mac)
 	case kindJournal:
-		return a.journalView(ws, id, ref)
+		return a.journalView(ws, id, ref, mac)
 	case pageMine:
 		return a.mineView(ws)
 	case pageIdea:
@@ -611,6 +615,10 @@ func (a *app) act(ctx context.Context, ev pluginsdk.UIEvent, id string, mac bool
 		}
 		if !isView(target) {
 			return nil, nil
+		}
+		if !mac {
+			a.openAnew(ev.WorkspaceID, target)
+			return replacePage(target), nil
 		}
 		return a.show(ctx, ev.WorkspaceID, target, mac)
 	case actionOpenCard:

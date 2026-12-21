@@ -48,7 +48,7 @@ struct SectionScreen: View {
     private var content: some View {
         if let item {
             if section != FactoryPluginInfo.id || PhoneSections.pageReady(item, sidebar: ui.view(sidebar)) {
-                SectionSlot(ui: ui, slot: main, connection: connection, open: opened)
+                SectionSlot(ui: ui, slot: main, connection: connection, open: opened, replace: replaced)
             } else {
                 ProgressView()
                     .accessibilityIdentifier("section.page.loading")
@@ -61,12 +61,17 @@ struct SectionScreen: View {
                     }
                 }
         } else if let root = PhoneSections.root(section, sidebar: ui.view(sidebar), main: ui.view(main)) {
-            SectionSlot(ui: ui, slot: root, connection: connection, open: opened)
+            SectionSlot(ui: ui, slot: root, connection: connection, open: opened, replace: replaced)
         } else if let failure = ui.failure {
             ContentUnavailableView("Can't Load \(title)", systemImage: "exclamationmark.triangle", description: Text(failure))
         } else {
             ProgressView()
         }
+    }
+
+    private func replaced(_ id: String) {
+        guard section != WikiPluginInfo.id else { return opened(id) }
+        navigation.replaceTop(Destination.section(id: section, item: id))
     }
 
     private func opened(_ id: String) {
@@ -115,6 +120,7 @@ struct SectionSlot: View {
     var tree: SDUINode?
     let connection: ComputerConnection
     var open: (String) -> Void = { _ in }
+    var replace: ((String) -> Void)?
     var list = false
     var viewers = true
     @Environment(AppNavigation.self) private var navigation
@@ -154,7 +160,11 @@ struct SectionSlot: View {
                 if let session = result["open"]?["session"]?.stringValue {
                     navigation.push(.session(session), from: navigation.origin(), in: WorkspaceKey(computer: connection.computer.id, workspace: ui.workspace))
                 } else if let page = result["open"]?["page"]?.stringValue, !page.isEmpty {
-                    open(page)
+                    if result["open"]?["replace"]?.boolValue == true, let replace {
+                        replace(page)
+                    } else {
+                        open(page)
+                    }
                 }
             } catch {
                 self.error = (error as? RemoteError)?.message ?? error.localizedDescription

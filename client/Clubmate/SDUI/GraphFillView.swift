@@ -451,7 +451,7 @@ private struct GraphFillCard: View {
                     Text(detail)
                         .font(theme.uiSmall)
                         .foregroundStyle(theme.muted)
-                        .lineLimit(card.state.isEmpty && card.kindLabel == nil ? 2 : 1)
+                        .lineLimit(card.state.isEmpty ? 2 : 1)
                         .truncationMode(.tail)
                         .multilineTextAlignment(.leading)
                 }

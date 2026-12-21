@@ -249,7 +249,11 @@ func (a *app) settledLines(ws string, cards map[string]Card, line func(Card, str
 		if !ok {
 			continue
 		}
-		text := fmt.Sprintf("%s %s the %s gate", a.whoName(ws, r.Verdict.By), verdictVerb(r.Verdict.Kind), r.Step)
+		who := a.whoName(ws, r.Verdict.By)
+		if r.Verdict.Ran != "" {
+			who = shortWho(r.Verdict.By, who) + " not available · " + titleCase(r.Verdict.Ran)
+		}
+		text := fmt.Sprintf("%s %s the %s gate", who, verdictVerb(r.Verdict.Kind), r.Step)
 		out = append(out, line(c, text, r.Verdict.At))
 	}
 	return out

@@ -192,7 +192,7 @@ struct ItemLabel: View {
                     Text(caption)
                         .font(.footnote)
                         .foregroundStyle(Color.captionInk)
-                        .lineLimit(1)
+                        .lineLimit(rowHeight == nil ? 2 : 1)
                 }
             }
             Spacer(minLength: 8)
@@ -203,6 +203,7 @@ struct ItemLabel: View {
                 RowChevron(always: true)
             }
         }
+        .padding(.vertical, rowHeight == nil ? 8 : 0)
         .frame(minHeight: rowHeight ?? (item.caption == nil ? 52 : 56))
         .contentShape(.rect)
     }

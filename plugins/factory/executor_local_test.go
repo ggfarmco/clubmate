@@ -293,7 +293,13 @@ func TestDiffIsReadOffTheCallPath(t *testing.T) {
 	e := newTestExecutor(t, h)
 	var gitCalls []string
 	var mu sync.Mutex
-	e.git = func(_ context.Context, dir string, args ...string) ([]byte, error) {
+	release := make(chan struct{})
+	e.git = func(ctx context.Context, dir string, args ...string) ([]byte, error) {
+		select {
+		case <-release:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
 		mu.Lock()
 		defer mu.Unlock()
 		gitCalls = append(gitCalls, dir+" "+strings.Join(args, " "))
@@ -313,29 +319,26 @@ func TestDiffIsReadOffTheCallPath(t *testing.T) {
 
 	_, err = e.Diff(t.Context(), "fc_1")
 	require.ErrorIs(t, err, ErrNotReady)
-	mu.Lock()
-	assert.Empty(t, gitCalls)
-	mu.Unlock()
+	close(release)
 
 	e.busEvent(t.Context(), changed(sessionOf("fs_dev")))
-	var stat DiffStat
 	testutil.Eventually(t, func() bool {
-		var err error
-		stat, err = e.Diff(t.Context(), "fc_1")
-		return err == nil
+		e.mu.Lock()
+		defer e.mu.Unlock()
+		return e.diffs["fc_1"].Tip != ""
 	}, 5*time.Second)
+	stat, err := e.Diff(t.Context(), "fc_1")
+	require.NoError(t, err)
 	assert.Equal(t, DiffStat{Tip: "abc123", Files: 2, Added: 3, Removed: 1, Patch: "diff --git a/a.go b/a.go\n+x\n"}, stat)
 
-	mu.Lock()
-	n := len(gitCalls)
-	assert.Contains(t, gitCalls[1], "diff --numstat main...HEAD")
-	mu.Unlock()
 	for range 3 {
 		_, err = e.Diff(t.Context(), "fc_1")
 		require.NoError(t, err)
 	}
 	mu.Lock()
-	assert.Len(t, gitCalls, n)
+	diffs := slices.DeleteFunc(slices.Clone(gitCalls), func(call string) bool { return strings.Contains(call, "rev-parse") })
+	require.Len(t, diffs, 2)
+	assert.Contains(t, diffs[0], "diff --numstat main...HEAD")
 	mu.Unlock()
 }
 

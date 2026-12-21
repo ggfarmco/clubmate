@@ -2,6 +2,7 @@ package main
 
 import (
 	"cmp"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -88,7 +89,7 @@ func (a *app) eventRow(ws string, b Board, e Entry) sdui.Item {
 		}
 		row.Detail = why(text)
 	case entryMark:
-		row.Label, row.Detail, row.Strong = stepName(b, e.Step)+" · "+e.Text, e.Why, landingMark(e.Text)
+		row.Label, row.Detail, row.Strong = strings.TrimPrefix(stepName(b, e.Step)+" · "+e.Text, " · "), e.Why, landingMark(e.Text)
 	case entryRetro:
 		row.Label, row.Detail = who+" · retro", why(e.Text)
 		if e.Run != "" {
@@ -97,7 +98,7 @@ func (a *app) eventRow(ws string, b Board, e Entry) sdui.Item {
 	case entryQuestion:
 		row.Label, row.Detail, row.Strong, row.Tone = who+" · asks you", e.Text, true, "warning"
 	default:
-		row.Label, row.Excerpt = who+postedSuffix, clip(strings.Join(strings.Fields(plain(e.Text)), " "), clippedPostChars)
+		row.Label, row.Excerpt = who+postedSuffix, clip(excerptLines(plain(e.Text)), clippedPostChars)
 	}
 	return row
 }
@@ -147,4 +148,22 @@ func wholePost(row sdui.Item, text string) sdui.Item {
 	row.Excerpt = ""
 	row.Detail = strings.TrimSpace(plain(text))
 	return row
+}
+
+var listMarker = regexp.MustCompile(`^(\d+[.)]|[-*•])\s`)
+
+func excerptLines(text string) string {
+	lines := strings.Split(text, "\n")
+	kept := make([]string, 0, len(lines))
+	listed := false
+	for _, line := range lines {
+		if line = strings.TrimSpace(line); line != "" {
+			kept = append(kept, strings.Join(strings.Fields(line), " "))
+			listed = listed || listMarker.MatchString(line)
+		}
+	}
+	if listed {
+		return strings.Join(kept, "\n")
+	}
+	return strings.Join(strings.Fields(text), " ")
 }

@@ -5,15 +5,17 @@ public struct GraphFillMetrics: Sendable, Equatable {
     public var card: CGSize
     public var gap: ClosedRange<CGFloat>
     public var rowGap: ClosedRange<CGFloat>
+    public var rowStretch: CGFloat
     public var arc: CGFloat
     public var arcStep: CGFloat
     public var pad: CGFloat
     public var label: CGSize
 
-    public init(card: CGSize = CGSize(width: 188, height: 92), gap: ClosedRange<CGFloat> = 32...72, rowGap: ClosedRange<CGFloat> = 96...210, arc: CGFloat = 42, arcStep: CGFloat = 28, pad: CGFloat = 16, label: CGSize = CGSize(width: 104, height: 24)) {
+    public init(card: CGSize = CGSize(width: 188, height: 92), gap: ClosedRange<CGFloat> = 32...72, rowGap: ClosedRange<CGFloat> = 96...210, rowStretch: CGFloat = 36, arc: CGFloat = 42, arcStep: CGFloat = 34, pad: CGFloat = 16, label: CGSize = CGSize(width: 104, height: 24)) {
         self.card = card
         self.gap = gap
         self.rowGap = rowGap
+        self.rowStretch = rowStretch
         self.arc = arc
         self.arcStep = arcStep
         self.pad = pad
@@ -22,8 +24,9 @@ public struct GraphFillMetrics: Sendable, Equatable {
 }
 
 public struct GraphFillLayout: Sendable {
-    public static let scaleRange: ClosedRange<CGFloat> = 0.6...1.25
+    public static let scaleRange: ClosedRange<CGFloat> = 0.6...1.5
     private static let fewerRows: CGFloat = 0.95
+    private static let fillsMore: CGFloat = 1.3
 
     public let rows: [[String]]
     public let cards: [String: CGRect]
@@ -53,13 +56,14 @@ public struct GraphFillLayout: Sendable {
 
         let grids = stride(from: chain.count, to: 0, by: -1).map { Grid(count: chain.count, columns: $0, links: links, metrics: m) }
         let readable = min(1, grids.map { $0.scale(in: pane) }.max() ?? 1)
-        let grid = grids.first { $0.scale(in: pane) >= readable * Self.fewerRows } ?? grids[0]
+        let fewest = grids.first { $0.scale(in: pane) >= readable * Self.fewerRows } ?? grids[0]
+        let grid = grids.first { $0.rows > fewest.rows && $0.scale(in: pane) >= fewest.scale(in: pane) * Self.fillsMore } ?? fewest
         scale = max(grid.scale(in: pane), Self.scaleRange.lowerBound)
         let room = CGSize(width: pane.width / scale, height: pane.height / scale)
         let gap = grid.columns > 1 ? Self.stretch(m.gap, by: (room.width - grid.least.width) / CGFloat(grid.columns - 1)) : 0
         let gaps = grid.rowGaps
         let extra = gaps.isEmpty ? 0 : max(0, (room.height - grid.least.height) / CGFloat(gaps.count))
-        let rowGaps = gaps.map { max($0, min($0 + extra, m.rowGap.upperBound)) }
+        let rowGaps = gaps.map { max($0, min($0 + min(extra, m.rowStretch), m.rowGap.upperBound)) }
 
         var tops: [CGFloat] = [m.pad + grid.room[0]]
         for row in 1..<max(grid.rows, 1) {
@@ -139,7 +143,7 @@ public struct GraphFillLayout: Sendable {
     private static let spots: [CGFloat] = [0.5, 0.65, 0.35, 0.75, 0.25, 0.85, 0.15]
 
     private static func pill(_ center: CGPoint, _ m: GraphFillMetrics) -> CGRect {
-        CGRect(x: center.x - m.label.width / 2, y: center.y - m.label.height / 2, width: m.label.width, height: m.label.height)
+        CGRect(x: center.x - m.label.width / 2 - 4, y: center.y - m.label.height / 2 - 4, width: m.label.width + 8, height: m.label.height + 8)
     }
 
     private static func stretch(_ range: ClosedRange<CGFloat>, by extra: CGFloat) -> CGFloat {

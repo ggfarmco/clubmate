@@ -287,6 +287,7 @@ struct FormNode: View {
                 } else {
                     ForEach(chunk.rows) { row in
                         SDUINodeView(node: row.node, context: context)
+                            .padding(.horizontal, row.node.type == "button" ? inset : 0)
                     }
                 }
             }

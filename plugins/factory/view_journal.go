@@ -134,7 +134,7 @@ func (a *app) prepareJournal(ctx context.Context, ws, board string) {
 	logUI("load the journal of "+board, a.tl.loadJournal(ctx, ws, board, ids))
 }
 
-func (a *app) journalView(ws, id, ref string) sdui.Node {
+func (a *app) journalView(ws, id, ref string, mac bool) sdui.Node {
 	base, q := pageQuery(ref)
 	b, ok := a.store.board(ws, base)
 	if !ok || len(id) > maxPageIDBytes {
@@ -199,8 +199,12 @@ func (a *app) journalView(ws, id, ref string) sdui.Node {
 		}
 	}
 	controls := []sdui.Node{a.journalControls(ws, b.ID, page, f, rows)}
-	if note := hiddenNote(f, posts, retros); note != "" {
-		controls = append(controls, sdui.MutedText(note))
+	if note := hiddenNote(f, posts, retros, mac); note != "" {
+		if mac {
+			controls = []sdui.Node{sdui.HStack(controls[0], sdui.Spacer(), sdui.MutedText(note))}
+		} else {
+			controls = append(controls, sdui.MutedText(note))
+		}
 	}
 	return pageKeys(page, journalKeys, journalKeyLine(f), sdui.VStack(boardHeader(b, meta), boardViews(b, page), sdui.WithInset(sdui.WithGap(sdui.VStack(controls...), 6), sdui.InsetPage), sdui.Scroll(body)))
 }
@@ -216,10 +220,16 @@ func (a *app) journalSince(ws string, f journalFilter, rows []journalRow) time.T
 	return since
 }
 
-func hiddenNote(f journalFilter, posts, retros int) string {
+func hiddenNote(f journalFilter, posts, retros int, mac bool) string {
+	hint := func(text string) string {
+		if mac {
+			return " · " + text
+		}
+		return ""
+	}
 	switch {
 	case f.Kind == filterAll:
-		return "posts shown · F hides them"
+		return "posts shown" + hint("F hides them")
 	case f.Kind != "" || posts+retros == 0:
 		return ""
 	}
@@ -230,7 +240,7 @@ func hiddenNote(f journalFilter, posts, retros int) string {
 	if retros > 0 {
 		parts = append(parts, countNoun(retros, "retro"))
 	}
-	return strings.Join(parts, " and ") + " hidden · F shows them"
+	return strings.Join(parts, " and ") + " hidden" + hint("F shows them")
 }
 
 func journalKeyLine(f journalFilter) string {

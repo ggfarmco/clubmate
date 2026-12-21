@@ -266,3 +266,14 @@ func TestJournalHasNoComposer(t *testing.T) {
 
 	assert.Empty(t, findNodes(tree, func(n sdui.Node) bool { return n.Type == "textField" || n.Type == "composer" }))
 }
+
+func TestAPostKeepsTheLinesOfItsList(t *testing.T) {
+	assert.Equal(t, "Plan:\n1. add the route\n2. add the test", excerptLines("Plan:\n\n1. add the route\n2. add  the test\n"))
+	assert.Equal(t, "one two three", excerptLines("one\ntwo   three"))
+}
+
+func TestAMarkWithoutAStepHasNoLeadingDot(t *testing.T) {
+	j := newJournalEnv(t)
+	row := j.a.eventRow(testWS, j.board, Entry{Kind: entryMark, Text: markLanded + "9c1f2ab"})
+	assert.Equal(t, "landed 9c1f2ab", row.Label)
+}

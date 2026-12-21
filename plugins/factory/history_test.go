@@ -219,3 +219,11 @@ func TestLateScreenEventOfAnEarlierPageKeepsTheHistory(t *testing.T) {
 func pluginsdkScreen(id string) pluginsdk.ScreenRequest {
 	return pluginsdk.ScreenRequest{WorkspaceID: testWS, Route: routePage, Params: sdui.Params{pageParam: id}}
 }
+
+func TestPhoneViewSwitchReplacesThePage(t *testing.T) {
+	e := newScreenEnv(t)
+	b := e.board()
+	res, err := e.phoneEvent(boardPage(b.ID), actionView, kindTeam+":"+b.ID)
+	require.NoError(t, err)
+	assert.Equal(t, replacePage(kindTeam+":"+b.ID), res)
+}

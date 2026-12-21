@@ -65,6 +65,9 @@ func (a *app) needRows(ws string, needs []Need) []sdui.Item {
 		}
 		target := a.cardTarget(ws, c.ID)
 		word, icon := needAction(c)
+		if word == labelApprove {
+			word = labelApproveShort
+		}
 		rows = append(rows, sdui.Item{ID: target, Label: n.Title, Detail: word, Caption: a.needCaption(ws, c, n.Label), Icon: icon, Tone: "warning", Activity: pageActivity(target)})
 	}
 	return rows
@@ -149,7 +152,7 @@ func (a *app) cardTarget(ws, card string) string {
 	return cardPage(card)
 }
 
-func (a *app) boardView(ws, ref string) sdui.Node {
+func (a *app) boardView(ws, ref string, mac bool) sdui.Node {
 	b, ok := a.store.board(ws, ref)
 	if !ok {
 		return sdui.Empty(textGone)
@@ -159,6 +162,9 @@ func (a *app) boardView(ws, ref string) sdui.Node {
 	header := boardHeader(b, a.boardMeta(ws, b, cards))
 	toggle := sdui.WithAction(sdui.Toggle(id+"/automation", b.Automation.On), actionAutomation)
 	row := sdui.HStack(sdui.Text("Accepts cards from automation"), sdui.MutedText(a.automationLimit(ws, b)), sdui.Spacer(), toggle)
+	if limit := a.automationLimit(ws, b); !mac && limit != "" {
+		row = sdui.HStack(sdui.WithGap(sdui.VStack(sdui.Text("Accepts cards from automation"), sdui.MutedText(limit)), 2), sdui.Spacer(), toggle)
+	}
 	return pageKeys(id, boardKeys, boardKeyHints, sdui.VStack(header, boardViews(b, id), sdui.WithInset(sdui.VStack(row), sdui.InsetPage), a.boardNode(ws, b, cards)))
 }
 

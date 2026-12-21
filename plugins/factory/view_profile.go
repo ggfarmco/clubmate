@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"clubmate/pkg/cmdid"
 	"clubmate/pkg/pluginsdk"
@@ -95,7 +96,7 @@ func (a *app) profileView(ws, id, ref string, mac bool) sdui.Node {
 	}
 	left = append(left, instructionsNode(ag), a.nowNode(ws, id, cards), a.memoryNode(ws, id, ag), a.knowledgeNode(id, ag))
 	main := sdui.WithInset(sdui.WithGap(sdui.VStack(left...), sectionGap), sdui.InsetPage)
-	facts := sdui.WithInset(a.profileFacts(ws, ag), sdui.InsetPage)
+	facts := sdui.WithInset(a.profileFacts(ws, ag, mac), sdui.InsetPage)
 	if !mac {
 		return pageKeys(id, profileKeys, a.profileLine(ws, ref), sdui.VStack(header, sdui.Scroll(sdui.VStack(main, facts))))
 	}
@@ -140,7 +141,7 @@ func (a *app) boardsOf(ws string, ag Agent) []string {
 	return titles
 }
 
-func (a *app) profileFacts(ws string, ag Agent) sdui.Node {
+func (a *app) profileFacts(ws string, ag Agent, mac bool) sdui.Node {
 	runtime := cmp.Or(ag.Runtime, defaultRuntime)
 	model := modelLabel(ag.Model)
 	if model == "" {
@@ -163,14 +164,29 @@ func (a *app) profileFacts(ws string, ag Agent) sdui.Node {
 	if boards := a.boardsOf(ws, ag); len(boards) > 0 {
 		role += keySeparator + "on " + strings.Join(boards, " and ")
 	}
+	config := [][2]string{{"Runs on", runs}, {"Effort", cmp.Or(ag.Effort, "default")}}
+	assign := [][2]string{{"Role", role}, {"Takes", takes}, {"At once", "up to " + countNoun(max(1, ag.CardsAtOnce), "card")}, {"Its fallbacks", a.fallbackText(ws, ag)}}
+	width := 0
+	for _, f := range append(slices.Clone(config), assign...) {
+		width = max(width, utf8.RuneCountInString(f[0]))
+	}
 	return sdui.WithGap(sdui.VStack(
-		section(sdui.StrongText("Configuration"), fact("Runs on", runs), fact("Effort", cmp.Or(ag.Effort, "default"))),
-		section(sdui.StrongText("Assignment"), fact("Role", role), fact("Takes", takes), fact("At once", "up to "+countNoun(max(1, ag.CardsAtOnce), "card")), fact("Its fallbacks", a.fallbackText(ws, ag))),
+		section(append([]sdui.Node{sdui.StrongText("Configuration")}, factRows(config, width, mac)...)...),
+		section(append([]sdui.Node{sdui.StrongText("Assignment")}, factRows(assign, width, mac)...)...),
 	), sectionGap)
 }
 
-func fact(label, value string) sdui.Node {
-	return sdui.WithGap(sdui.VStack(sdui.MutedText(label), sdui.Text(value)), 2)
+func factRows(facts [][2]string, width int, mac bool) []sdui.Node {
+	rows := make([]sdui.Node, 0, len(facts))
+	for _, f := range facts {
+		if !mac {
+			rows = append(rows, sdui.WithGap(sdui.VStack(sdui.MutedText(f[0]), sdui.Text(f[1])), 2))
+			continue
+		}
+		pad := strings.Repeat("\u00a0", width-utf8.RuneCountInString(f[0])+2)
+		rows = append(rows, sdui.HStack(sdui.MutedText(f[0]+pad), sdui.Text(f[1])))
+	}
+	return rows
 }
 
 func (a *app) nowNode(ws, id string, cards []Card) sdui.Node {
@@ -182,7 +198,7 @@ func (a *app) nowNode(ws, id string, cards []Card) sdui.Node {
 		}
 		state, tone := a.stateLine(b, c)
 		target := a.cardTarget(ws, c.ID)
-		items = append(items, sdui.Item{ID: target, Label: cardTitle(c), Detail: b.Title, Caption: state, Tone: tone, Icon: "rectangle.portrait", Activity: pageActivity(target)})
+		items = append(items, sdui.Item{ID: target, Label: cardTitle(c), Detail: b.Title, Caption: pipLine(b, c) + state, Tone: tone, Icon: "rectangle.portrait", Activity: pageActivity(target)})
 	}
 	if len(items) == 0 {
 		return section(sdui.StrongText("Now"), sdui.MutedText("no card"))
@@ -511,4 +527,22 @@ func (a *app) openTranscript(ctx context.Context, ev pluginsdk.UIEvent, run stri
 	raw, _ := json.Marshal(run)
 	ev.Action, ev.Value = act.Action, raw
 	return a.openSession(ctx, ev, mac)
+}
+
+func pipLine(b Board, c Card) string {
+	var line strings.Builder
+	for _, dot := range routeDots(b, c) {
+		switch dot {
+		case "done", "here":
+			line.WriteString("●")
+		case "skipped":
+			line.WriteString("–")
+		default:
+			line.WriteString("○")
+		}
+	}
+	if line.Len() == 0 {
+		return ""
+	}
+	return line.String() + " "
 }

@@ -34,6 +34,26 @@ func (a *app) settledByFallback(t *testing.T, c Card, at time.Time) {
 	require.NoError(t, err)
 }
 
+func TestMorningNamesTheModelThatRanInPlaceOfTheUnavailableOne(t *testing.T) {
+	clk := newClock()
+	a, _ := newMorningApp(t, clk)
+	b := a.testBoard(t)
+	c, err := a.store.addCard(t.Context(), testWS, Card{Board: b.ID, Title: "settled", Step: "dev", State: stateQueued, Since: clk.at, Requester: userLocal, BroughtBy: userLocal})
+	require.NoError(t, err)
+	at := clk.at.Add(time.Hour)
+	_, _, err = a.store.mutateGate(t.Context(), testWS, c.ID, func(c *Card, put func(Request) Request) error {
+		put(Request{Step: "architect", Kind: requestGate, To: "model:fable", Decider: userLocal, Created: clk.at, Verdict: &Verdict{Kind: verdictApprove, By: "model:fable", At: at, ByFallback: true, Ran: "opus"}})
+		return nil
+	})
+	require.NoError(t, err)
+	clk.at = at.Add(time.Hour)
+
+	m := a.morning(testWS)
+
+	require.Len(t, m.Settled, 1)
+	assert.Equal(t, "Fable not available · Opus approved the architect gate", m.Settled[0].Text)
+}
+
 func (a *app) landedCard(t *testing.T, b Board, title string, at time.Time) Card {
 	c, err := a.store.addCard(t.Context(), testWS, Card{Board: b.ID, Title: title, Step: "done", State: stateDone, Requester: userLocal, BroughtBy: userLocal, Landing: &Landing{Gateless: true, Commit: "abc123def4567", At: at}})
 	require.NoError(t, err)

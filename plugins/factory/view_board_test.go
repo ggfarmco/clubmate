@@ -97,7 +97,7 @@ func TestNeedsYouRowsNameTheActionAndTellAQuestionFromAnApproval(t *testing.T) {
 
 	ask, approve := rows[a.cardTarget(testWS, asking.ID)], rows[a.cardTarget(testWS, gated.ID)]
 	assert.Equal(t, "Answer", ask.Detail)
-	assert.Equal(t, "Open to approve", approve.Detail)
+	assert.Equal(t, labelApproveShort, approve.Detail)
 	assert.NotEqual(t, ask.Icon, approve.Icon)
 	assert.Equal(t, "no fallback · waits for you · Shop", ask.Caption)
 	assert.Contains(t, approve.Caption, "Fable (model)")

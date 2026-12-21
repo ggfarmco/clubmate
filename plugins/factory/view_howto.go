@@ -197,7 +197,7 @@ func wakeCapLine(b Board) string {
 	if b.OutsideWakeCap == 0 {
 		return "an outside session cannot wake a card's agent"
 	}
-	return fmt.Sprintf("an outside session wakes the agent of one card up to %d times", b.OutsideWakeCap)
+	return fmt.Sprintf("an outside session wakes a card's agent up to %d times", b.OutsideWakeCap)
 }
 
 func endStep(b Board, s Step) bool {

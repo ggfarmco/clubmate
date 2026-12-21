@@ -43,9 +43,10 @@ const (
 	rowActionPrefix = "act/"
 	morningHintTail = " · ⇧A I'm away · ⌘N new card or idea · Esc back"
 
-	labelAnswer  = "Answer"
-	labelApprove = "Open to approve"
-	labelOpen    = "Open"
+	labelAnswer       = "Answer"
+	labelApprove      = "Open to approve"
+	labelApproveShort = "Approve"
+	labelOpen         = "Open"
 )
 
 var morningKeyLines = map[string][2]string{

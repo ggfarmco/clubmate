@@ -447,7 +447,7 @@ func TestBoardHeaderIsOneLineWithALabeledAutomationRow(t *testing.T) {
 	e := newScreenEnv(t)
 	b := e.board()
 	e.card(b, "analyst", "Idle", time.Now())
-	page := e.a.pageTree(t.Context(), testWS, boardPage(b.ID))
+	page := e.a.pageTreeFor(t.Context(), testWS, boardPage(b.ID), true)
 
 	header := findNodes(page, func(n sdui.Node) bool { return n.Type == "header" })[0]
 	rows := findNodes(page, func(n sdui.Node) bool {

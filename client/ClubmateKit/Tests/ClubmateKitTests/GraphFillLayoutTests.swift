@@ -25,6 +25,15 @@ final class GraphFillLayoutTests: XCTestCase {
         }
     }
 
+    func testATallPaneGetsTwoRowsAtALargerScaleInsteadOfOneSmallRow() {
+        let six = Array(ids.prefix(6))
+        let forward = zip(six, six.dropFirst()).map { SDUIFlow.Edge(from: $0, out: "next", to: $1, state: .plain) }
+        let cards = six.map { SDUIFlow.Card(id: $0, label: $0, state: "", start: false, outs: [SDUIFlow.Out(id: "next", label: "", state: .plain)]) }
+        let layout = GraphFillLayout(flow: SDUIFlow(cards: cards, edges: forward, reached: false), pane: CGSize(width: 1280, height: 700))
+        XCTAssertEqual(layout.rows.count, 2)
+        XCTAssertGreaterThan(layout.scale, 1.2)
+    }
+
     func testAShortRowStartsUnderTheEndOfTheRowAbove() throws {
         let layout = GraphFillLayout(flow: flow(back: [("qa", "developer")]), pane: CGSize(width: 1100, height: 640))
         let turn = try XCTUnwrap(layout.routes.first { $0.edge == 4 })
