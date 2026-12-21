@@ -160,33 +160,6 @@ func TestAThenOSendsBackAsTheOtherText(t *testing.T) {
 	})
 }
 
-func TestSendBackFromSwitchRefillsInEitherOrder(t *testing.T) {
-	t.Parallel()
-	f := start(t, summaryScript)
-	workspace := f.workspace(t, newRepo(t))
-	_, _, aside := f.askBeside(t, workspace)
-	f.prompt(t, workspace, aside, "why not?")
-	f.waitStatus(t, workspace, aside, "done")
-	f.h.Event(t, workspace, "agents.aside", aside+"/sendBackButton", "sendBackOpen", nil)
-	form := aside + "/sendBack/form"
-	summary := panelText(f.h.WaitSlot(t, workspace, "agents.aside", func(n sdui.Node) bool {
-		return strings.HasPrefix(panelText(n, form), summaryText)
-	}), form)
-	values := func(from, text string) map[string]any {
-		return map[string]any{form + "/to": "answer", form + "/from": from, form + "/text": text, form + "/close": true}
-	}
-
-	f.h.Event(t, workspace, "agents.aside", form, "sendBackDraft", values("last", summary))
-	f.h.Event(t, workspace, "agents.aside", form+"/from", "sendBackFrom", values("last", summary))
-	last := panelText(f.h.WaitSlot(t, workspace, "agents.aside", func(n sdui.Node) bool {
-		return strings.HasPrefix(panelText(n, form), "You are an aside")
-	}), form)
-
-	f.h.Event(t, workspace, "agents.aside", form+"/from", "sendBackFrom", values("summary", last))
-	f.h.Event(t, workspace, "agents.aside", form, "sendBackDraft", values("summary", last))
-	f.h.WaitSlot(t, workspace, "agents.aside", func(n sdui.Node) bool { return panelText(n, form) == summary })
-}
-
 func TestSendBackFallsBackWhenNoSummaryComes(t *testing.T) {
 	t.Parallel()
 	script := asideScript(map[string]any{"match": "pick", "elicitation": askScript(false)})

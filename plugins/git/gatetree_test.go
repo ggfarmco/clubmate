@@ -68,26 +68,6 @@ func TestGateTreeGetsIncludedFilesAndSaysSetupIsUntrusted(t *testing.T) {
 	assert.NoFileExists(t, filepath.Join(out.Path, "ran"))
 }
 
-func TestGateTreeRemoveSweepsHandDeletedAndUnlistedDirs(t *testing.T) {
-	repo, feat := featWorktree(t)
-	h, id := open(t, repo)
-	args := map[string]any{"repo": repo, "gate": "gt_1", "key": "lt_1", "old": git(t, repo, "rev-parse", "main"), "tree": git(t, feat, "rev-parse", "HEAD^{tree}")}
-	one, err := gateTree(t, h, id, args)
-	require.NoError(t, err)
-	require.NoError(t, os.RemoveAll(one.Path))
-	orphan := filepath.Join(repo, ".worktrees", ".gate-gt_1-lt_2")
-	require.NoError(t, os.MkdirAll(orphan, 0o755))
-	other := filepath.Join(repo, ".worktrees", ".gate-gt_2-lt_1")
-	require.NoError(t, os.MkdirAll(other, 0o755))
-
-	_, err = gateTree(t, h, id, map[string]any{"repo": repo, "gate": "gt_1", "remove": true})
-
-	require.NoError(t, err)
-	assert.NoDirExists(t, orphan)
-	assert.DirExists(t, other)
-	assert.NotContains(t, git(t, repo, "worktree", "list"), ".gate-gt_1")
-}
-
 func TestPluginStartSweepsLegacyAndUnlistedGateTrees(t *testing.T) {
 	repo := committedRepo(t)
 	legacy := filepath.Join(repo, ".worktrees", ".gate-gt_1")

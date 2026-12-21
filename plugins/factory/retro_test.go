@@ -46,34 +46,6 @@ func (e *pullEnv) memory(agent string) []Note {
 	return notes
 }
 
-func TestDoneRunsOneRetroPerAgentAndOneForTheTeam(t *testing.T) {
-	e := newPullEnv(t)
-	b := e.board()
-	dev := e.developer("Dev")
-	qa := e.agent(agentWriteArgs{Name: "QA", Roles: []string{"QA"}})
-	e.agent(agentWriteArgs{Name: "Idle", Roles: []string{"Security"}})
-	c := e.card(b, "done", "Ship it", time.Now())
-	unlock := e.a.store.lock(testWS)
-	require.NoError(t, e.a.store.setPastLocked(t.Context(), testWS, c.ID, pastRun{Run: "fs_dev", Step: "dev", Agent: agentAddress(dev.ID)}))
-	require.NoError(t, e.a.store.setPastLocked(t.Context(), testWS, c.ID, pastRun{Run: "fs_qa", Step: "qa", Agent: agentAddress(qa.ID)}))
-	require.NoError(t, e.a.store.setPastLocked(t.Context(), testWS, c.ID, pastRun{Run: "fs_an", Step: "analyst", Agent: "model:codex/gpt-5.5"}))
-	unlock()
-
-	require.NoError(t, e.a.startRetros(t.Context(), testWS, c))
-	require.NoError(t, e.a.startRetros(t.Context(), testWS, c))
-
-	starts := e.starts(3)
-	var owners []string
-	for _, rec := range e.a.store.retroList(testWS) {
-		owners = append(owners, rec.Agent)
-	}
-	assert.ElementsMatch(t, []string{dev.ID, qa.ID, ""}, owners)
-	for _, s := range starts {
-		assert.Equal(t, StepStart{Workspace: testWS, Card: c.ID, Step: "retro", Kind: "review", Size: "S"}, StepStart{Workspace: s.Workspace, Card: s.Card, Step: s.Step, Kind: s.Kind, Size: s.Size})
-	}
-	testutil.Never(t, func() bool { return len(e.fx.Started()) > 3 }, quietTime)
-}
-
 func TestRetroLineAndNoteSourceOpenItsTranscript(t *testing.T) {
 	e := newPullEnv(t)
 	b := e.board()

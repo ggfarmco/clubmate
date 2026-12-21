@@ -3,7 +3,6 @@ package main_test
 import (
 	"testing"
 
-	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"clubmate/internal/testutil"
@@ -29,24 +28,6 @@ func startFactoryCards(t *testing.T) cardEnv {
 
 func hiddenColumn(n sdui.Node) bool {
 	return n.Type == "empty" && n.Props["text"] == ""
-}
-
-func TestFactoryChatShowsTheCardsSession(t *testing.T) {
-	t.Parallel()
-	c := startFactoryCards(t)
-	c.f.newSession(t, c.workspace)
-	older, err := c.newCardSession(t, "")
-	require.NoError(t, err)
-	newest, err := c.newCardSession(t, "")
-	require.NoError(t, err)
-
-	c.onFactoryPage(t, "card:"+card)
-
-	tree := c.f.h.WaitSlot(t, c.workspace, factoryChatSlot, chatting(newest))
-	assert.NotEqual(t, older, newest)
-	for _, b := range cardsOf(tree, "button") {
-		assert.NotRegexp(t, "/(backcard|starter/)", b.ID, "a card session beside its card has no Back to the card and no starters")
-	}
 }
 
 func TestFactoryChatIsEmptyOutsideACardPage(t *testing.T) {

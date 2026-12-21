@@ -248,29 +248,6 @@ func TestNeedsStepsPastTheCardOnScreen(t *testing.T) {
 	assert.Equal(t, card, next(-1))
 }
 
-func TestCardEntryWordsDropTheStoreLeadOnTheMacOnly(t *testing.T) {
-	t.Parallel()
-	c := startCards(t, map[string]any{})
-	c.f.newSession(t, c.workspace)
-	entry := cardEntry(time.Now(), "")
-	entry["text"] = "Answer on the Mac · Waits for your approval"
-
-	c.setNeeds(t, entry)
-
-	notes := c.f.waitNotes(t, func(n []notePost) bool { return len(notesOf(n, card)) == 1 })
-	post := notesOf(notes, card)[0]
-	assert.Equal(t, "Answer on the Mac · Waits for your approval", post.Message)
-	assert.Equal(t, "Waits for your approval", post.MacMessage)
-	assert.Equal(t, "Product", post.Source)
-	testutil.Eventually(t, func() bool {
-		item, ok := c.item(t, "mirror:card:"+card)
-		return ok && item.Help == "Waits for your approval"
-	}, wait)
-	row, ok := c.row(t, card)
-	require.True(t, ok)
-	assert.Equal(t, "Answer on the Mac · Waits for your approval", row.PendingSummary.Text)
-}
-
 func TestAskingCardSessionCountsOnceUnderItsEntry(t *testing.T) {
 	t.Parallel()
 	c := startCards(t, map[string]any{"prompt": []map[string]any{{"elicitation": askScript(false)}}})

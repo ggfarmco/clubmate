@@ -106,6 +106,6 @@ A move adds a test: the old test goes only after the new one turns red on the sa
 | "The other file keeps a copy of this test." | Readers of two files each cut "because the other keeps it". Check that the cover is kept. |
 | "It never failed, so it is useless." | Most guards never fire. Judge the failure it names. |
 | "It is the only test that catches this mutation, so keep it." | `TestNoTriggersShowGhostFlow` (cut 11 Dec) was the only guard of the empty-page ghost flag, but that is a look, not a failure a user suffers. The rules decide. |
-| "It is flaky, so delete it." | Flakiness is a bug in the test or the product (`docs/testing.md`). Cut it only when it has no value by the rules; else "keep and fix the flake". |
+| "It is flaky, so run it again until it passes." | The user ruled on 21 Dec 2026: a test that passes and fails on the same code is deleted, not rerun (`docs/git.md` § git.test). Read the failure first: when the product is at fault, fix the product and keep the test. The commit names the last sha that holds a deleted test, and what stays unguarded goes to the backlog. |
 | "`alone_s` is what the cut saves." | A test run alone pays the plugin build; in the package run it costs 3–10× less. Use `seconds`. |
 | "`grep -c -- '--- FAIL'` over the logs counts failures." | Each record and replay repeats the output. Use `failures.py`. |

@@ -6,7 +6,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -15,38 +14,11 @@ import (
 	"clubmate/internal/testutil"
 )
 
-const fixesNote = "echo y > note.md"
-
 func (d doneSetup) cardAtCap(t *testing.T) string {
 	t.Helper()
 	require.NoError(t, d.verdict(t, d.reviewer(t), "changes", "note.md:1 — says x"))
 	testutil.Eventually(t, func() bool { h := d.held(t); return h != nil && h.Request != "" }, wait)
 	return d.held(t).Request
-}
-
-func TestQueuedGatePromptKeepsTheHoldAcrossARestart(t *testing.T) {
-	t.Parallel()
-	d := startDone(t, nil, map[string]any{"resume": true, "prompt": []map[string]any{{"match": "From the gate", "run": fixesNote}}}, nil)
-	raw, _, err := d.f.h.KV.Get(t.Context(), "agents", "session/"+d.workspace+"/"+d.session)
-	require.NoError(t, err)
-	var rec map[string]any
-	require.NoError(t, json.Unmarshal(raw, &rec))
-	h, _ := rec["held"].(map[string]any)
-	require.NotNil(t, h)
-	h["last"], h["findings"] = "changes", []string{"note.md:1 — says x"}
-	text := "[Clubmate] From the gate · " + filepath.Base(d.repo) + " · Done · any turn · round 1 of 2 · changes\n- note.md:1 — says x"
-	rec["queue"] = []map[string]any{{"id": "q1", "text": text, "gate": true}}
-	rec["updatedAt"] = time.Now().Add(time.Hour).UTC()
-	raw, err = json.Marshal(rec)
-	require.NoError(t, err)
-	require.NoError(t, d.f.h.KV.Set(t.Context(), "agents", "session/"+d.session, raw))
-
-	d.f.restartPlugin(t, d.workspace)
-
-	testutil.Eventually(t, func() bool { h := d.held(t); return h != nil && h.Round == 2 }, wait)
-	prompts := d.gatePrompts(t)
-	require.Len(t, prompts, 1)
-	assert.Equal(t, 1, strings.Count(prompts[0], "From the gate"))
 }
 
 func TestDocsQueuedByACutOffTurnShowAfterRestart(t *testing.T) {

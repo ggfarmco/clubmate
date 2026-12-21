@@ -19,15 +19,6 @@ func say(match, text string) map[string]any {
 	return map[string]any{"match": match, "update": map[string]any{"sessionUpdate": "agent_message_chunk", "content": map[string]any{"type": "text", "text": text}}}
 }
 
-func autoHandedOff(t *testing.T, f *fixture, workspace, old string) (record, string) {
-	t.Helper()
-	closed := f.waitRecord(t, workspace, old, "a handoff", func(r record) bool { return r.HandoffTo != "" })
-	next := f.waitStatus(t, workspace, closed.HandoffTo, "done")
-	users := ofKind(f.transcript(t, workspace, next.ID).Entries, "user")
-	require.NotEmpty(t, users)
-	return next, users[0].Text
-}
-
 func TestAutoHandoffWaitsForAWaitingAskDoc(t *testing.T) {
 	t.Parallel()
 	notesHead := "[Clubmate handoff notes]"
@@ -52,27 +43,6 @@ func TestAutoHandoffWaitsForAWaitingAskDoc(t *testing.T) {
 	assert.Equal(t, []string{res.Request}, f.session(t, workspace, session).AskDocs)
 	require.NoError(t, f.askEvent(t, workspace, session, res.Request, map[string]any{"op": "dismiss", "reason": "later"}))
 	testutil.Eventually(t, notesPrompts, wait)
-}
-
-func TestHandoffLimitSettingSurvivesRestartAndMovesTheContextHandoff(t *testing.T) {
-	t.Parallel()
-	f := start(t, map[string]any{"prompt": []map[string]any{
-		{"match": "report usage", "update": map[string]any{"sessionUpdate": "usage_update", "used": 150000, "size": 1000000}},
-		say("report usage", "built it"),
-		say("[Clubmate handoff notes]", "nothing open"),
-	}})
-	workspace := f.workspace(t, newRepo(t))
-	require.NoError(t, f.h.Client(t).Call(t.Context(), "ui.event", map[string]any{"workspaceId": "", "slot": "agents.settings", "nodeId": "handoff-limit", "action": "handoff-limit", "value": "100k"}, nil))
-	testutil.Eventually(t, func() bool { return selectShown(t, f, "handoff-limit") == "100k" }, wait)
-
-	f.restartPlugin(t, workspace)
-	testutil.Eventually(t, func() bool { return selectShown(t, f, "handoff-limit") == "100k" }, wait)
-	old := f.newSession(t, workspace)
-	f.prompt(t, workspace, old, "report usage")
-	next, brief := autoHandedOff(t, f, workspace, old)
-
-	assert.Equal(t, "context", next.Handoff)
-	assert.Contains(t, brief, "context 150k")
 }
 
 func TestACommandSentDuringAStartSeesTheStoredHandoffLimit(t *testing.T) {

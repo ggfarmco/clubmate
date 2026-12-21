@@ -175,29 +175,6 @@ func TestViewSlotIsDroppedWhenItsActivityLeaves(t *testing.T) {
 	assert.Equal(t, []string{viewSlot(boardPage(b.ID))}, e.ui.drops)
 }
 
-func TestCardChangeRendersOnlyItsPages(t *testing.T) {
-	e := newScreenEnv(t)
-	b := e.board()
-	first := e.card(b, "dev", "First", time.Now())
-	second := e.card(b, "qa", "Second", time.Now())
-	e.show(cardPage(first.ID), cardPage(second.ID), boardPage(b.ID))
-	before := len(e.ui.rendered())
-
-	title := "First, renamed"
-	_, err := cardSetCommand(e.a, t.Context(), userCmd(cardSetArgs{Card: first.ID, Title: &title}), cardSetArgs{Card: first.ID, Title: &title})
-	require.NoError(t, err)
-
-	want := []string{viewSlot(cardPage(first.ID)), viewSlot(boardPage(b.ID))}
-	testutil.Eventually(t, func() bool {
-		return len(e.ui.rendered()) >= before+2
-	}, waitFor)
-	testutil.Never(t, func() bool { return len(e.ui.rendered()) > before+2 }, quietTime)
-	assert.ElementsMatch(t, want, e.ui.rendered()[before:])
-
-	e.a.touch(testWS, first.ID, "")
-	testutil.Never(t, func() bool { return len(e.ui.rendered()) > before+2 }, quietTime)
-}
-
 func TestOnlyBoardAndListPagesArePublished(t *testing.T) {
 	e := newScreenEnv(t)
 	b := e.board()

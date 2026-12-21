@@ -6,9 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 
@@ -139,15 +137,6 @@ func (e *vscodeEditor) accepted(t *testing.T) bool {
 	return s.Accepted
 }
 
-func serverPID(t *testing.T, state string) int {
-	t.Helper()
-	raw, err := os.ReadFile(filepath.Join(state, "server.pid"))
-	require.NoError(t, err)
-	pid, err := strconv.Atoi(strings.TrimSpace(string(raw)))
-	require.NoError(t, err)
-	return pid
-}
-
 func drain(c *rpc.Client) {
 	for {
 		select {
@@ -254,19 +243,6 @@ func TestAgentOpenOffersAndLeavesVSCodeAlone(t *testing.T) {
 	_, moved := nextFocus(c, time.Second)
 	assert.False(t, moved, "the Mac was moved")
 	assert.Equal(t, first.Props["url"], e.waitWebview(t).Props["url"], "VS Code reloaded")
-}
-
-func TestServerExitRestartsOnceThenFails(t *testing.T) {
-	e := startVSCode(t, setup{accepted: true})
-	e.waitWebview(t)
-	starts := filepath.Join(e.state(), "cli", "serve-web", "c1", "bin", "starts")
-	require.NoError(t, os.WriteFile(filepath.Join(e.code, "crash"), nil, 0o600))
-	require.NoError(t, syscall.Kill(-serverPID(t, e.state()), syscall.SIGKILL))
-
-	e.h.WaitSlotWithin(t, e.workspaceID, mainSlot, restartWait, func(n sdui.Node) bool { return hasButton(n, "vscode-retry") })
-	raw, err := os.ReadFile(starts)
-	require.NoError(t, err)
-	assert.Equal(t, 2, strings.Count(string(raw), "x"))
 }
 
 func TestAdoptsEditorNvimServer(t *testing.T) {

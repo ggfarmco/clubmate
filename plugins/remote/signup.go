@@ -442,6 +442,9 @@ func (c *relayClient) fail(err error) {
 	}
 	c.mu.Lock()
 	c.blocked = c.blocked || blocked
+	if !c.access {
+		state, detail = "", ""
+	}
 	c.state, c.detail = state, detail
 	c.mu.Unlock()
 	logEvent("relay signup failed", "err", err.Error())
