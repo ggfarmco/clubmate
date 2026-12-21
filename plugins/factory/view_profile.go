@@ -35,7 +35,7 @@ const (
 const profileKeyLine = "E edit · N add a note · R run a retro · Esc back to the team"
 
 var (
-	profileKeys = []string{"e", "n", "r", "esc", "cmd+n"}
+	profileKeys = []string{"e", "n", "r", "esc", "cmd+[", "cmd+n"}
 
 	errNoTranscript = errors.New("this note has no transcript")
 )
@@ -52,19 +52,14 @@ func (a *app) runtimeNote(ws, runtime string) string {
 }
 
 func (a *app) profileView(ws, id, ref string) sdui.Node {
-	base, q := pageQuery(ref)
+	base, _ := pageQuery(ref)
 	ag, ok := a.store.agent(ws, base)
 	if !ok {
 		return sdui.Empty(textGone)
 	}
-	up := "Team"
-	if _, ok := a.store.board(ws, q.Get("board")); !ok {
-		up = "Needs you"
-	}
-	back := sdui.WithAction(sdui.Button(id+"/up", up, "chevron.left"), actionUp)
 	edit := sdui.WithAction(sdui.Button(id+"/edit", "Edit", "pencil"), actionEditOpen)
 	note := sdui.WithAction(sdui.Button(id+"/note", "Add a note", "plus"), actionNoteOpen)
-	header := sdui.Header(ag.Name, sdui.HeaderProps{Icon: "person.crop.circle", Meta: "agent · " + runtimeModel(ag)}, back, edit, note)
+	header := sdui.Header(ag.Name, sdui.HeaderProps{Icon: "person.crop.circle", Meta: "agent · " + runtimeModel(ag)}, edit, note)
 	body := []sdui.Node{header}
 	if f := a.form(ws, id); f.Kind != "" {
 		body = append(body, a.profileForm(ws, id, ag, f))
@@ -150,7 +145,7 @@ func (a *app) knowledgeNode(id string, ag Agent) sdui.Node {
 	}
 	items := make([]sdui.Item, 0, len(ag.Knowledge))
 	for _, page := range ag.Knowledge {
-		items = append(items, sdui.Item{ID: page, Label: page, Icon: "doc.text"})
+		items = append(items, sdui.Item{ID: page, Label: page, Icon: "doc.text", Disabled: true})
 	}
 	return sdui.VStack(sdui.MutedText("Knowledge · in the wiki"), sdui.List(id+"/knowledge", items, ""))
 }
@@ -269,7 +264,7 @@ func fieldOr(fields map[string]string, key, current string) string {
 
 func (a *app) profileAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref string, mac bool) (any, error) {
 	ws := ev.WorkspaceID
-	base, q := pageQuery(ref)
+	base, _ := pageQuery(ref)
 	ag, ok := a.store.agent(ws, base)
 	if !ok {
 		return nil, errAgentNotFound
@@ -281,9 +276,7 @@ func (a *app) profileAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref stri
 		if err != nil {
 			return nil, err
 		}
-		return a.profileKey(ctx, ev, id, ag, q.Get("board"), combo, mac)
-	case actionUp:
-		return a.profileBack(ctx, ws, q.Get("board"), mac)
+		return a.profileKey(ctx, ev, id, ag, combo, mac)
 	case actionEditOpen:
 		a.setForm(ws, id, pageForm{Kind: formEdit})
 	case actionNoteOpen:
@@ -365,7 +358,7 @@ func (a *app) profileAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref stri
 	return nil, nil
 }
 
-func (a *app) profileKey(ctx context.Context, ev pluginsdk.UIEvent, id string, ag Agent, board, combo string, mac bool) (any, error) {
+func (a *app) profileKey(ctx context.Context, ev pluginsdk.UIEvent, id string, ag Agent, combo string, mac bool) (any, error) {
 	ws := ev.WorkspaceID
 	switch combo {
 	case "e":
@@ -374,23 +367,19 @@ func (a *app) profileKey(ctx context.Context, ev pluginsdk.UIEvent, id string, a
 		a.setForm(ws, id, pageForm{Kind: formNote})
 	case "r":
 		return a.startRetro(ctx, ev, id, ag)
-	case "esc":
-		if a.form(ws, id).Kind != "" {
+	case "esc", "cmd+[":
+		if combo == "esc" && a.form(ws, id).Kind != "" {
 			a.setForm(ws, id, pageForm{})
 			return nil, nil
 		}
-		return a.profileBack(ctx, ws, board, mac)
+		if !mac {
+			return nil, nil
+		}
+		return a.goBack(ctx, ws, id)
 	case "cmd+n":
 		return a.show(ctx, ws, pageIdea, mac)
 	}
 	return nil, nil
-}
-
-func (a *app) profileBack(ctx context.Context, ws, board string, mac bool) (any, error) {
-	if _, ok := a.store.board(ws, board); ok {
-		return a.show(ctx, ws, kindTeam+":"+board, mac)
-	}
-	return a.show(ctx, ws, pageNeeds, mac)
 }
 
 func (a *app) startRetro(ctx context.Context, ev pluginsdk.UIEvent, id string, ag Agent) (any, error) {

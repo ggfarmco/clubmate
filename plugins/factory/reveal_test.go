@@ -48,3 +48,11 @@ func TestRevealTakesOneKnownTarget(t *testing.T) {
 	assert.ErrorContains(t, run(revealArgs{Page: "../x"}), "invalid_params")
 	assert.Empty(t, e.host.posted())
 }
+
+func TestRevealAcceptsPageIDsWithAQuery(t *testing.T) {
+	e := newPullEnv(t)
+	for _, page := range []string{"gate:fb_1:architect?card=fc_1", "morning?group=broken", "card:fc_1?moves=1"} {
+		_, err := revealCommand(e.a, t.Context(), userCmd(revealArgs{Page: page}), revealArgs{Page: page})
+		require.NoError(t, err, page)
+	}
+}

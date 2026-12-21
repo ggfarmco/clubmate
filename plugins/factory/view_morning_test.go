@@ -89,9 +89,12 @@ func TestMorningActionsSitUnderThePickedRow(t *testing.T) {
 	page := a.pageTree(t.Context(), testWS, pageMorning)
 
 	var ids []string
-	var waits sdui.Item
+	var waits, wont sdui.Item
 	for _, it := range nodeByID(t, page, pageMorning+"/cards").Props["items"].([]sdui.Item) {
 		ids = append(ids, it.ID)
+		if it.ID == "act/wontDo" {
+			wont = it
+		}
 		if strings.HasPrefix(it.ID, groupWaits+"/") {
 			waits = it
 		}
@@ -101,6 +104,10 @@ func TestMorningActionsSitUnderThePickedRow(t *testing.T) {
 	assert.Equal(t, []string{"act/moreRounds", "act/byHand", "act/toAnalyst", "act/wontDo"}, ids[i+1:i+5])
 	assert.Empty(t, findNodes(page, func(n sdui.Node) bool { return n.Type == "button" && n.ID != pageMorning+"/away" }))
 	assert.Equal(t, labelApprove, waits.Badge)
+	assert.Equal(t, "Archives the card", wont.Caption)
+	assert.True(t, wont.Faint)
+	assert.Empty(t, wont.Tone)
+	assert.Contains(t, ids, "section/"+groupBroken)
 }
 
 func TestMorningKeyLineListsOnlyTheKeysOfItsGroup(t *testing.T) {
@@ -118,7 +125,7 @@ func TestMorningKeyLineListsOnlyTheKeysOfItsGroup(t *testing.T) {
 func TestAwayLineReadsAsBoardD(t *testing.T) {
 	a := morningFixture(t)
 
-	assert.Equal(t, "You were away 3 h; fallbacks settled 1 and 1 change landed; 1 waits for you, 1 is broken; 1 stood because of the limit.", awayLine(a.morning(testWS), false))
+	assert.Equal(t, "You were away 3 h; fallbacks settled 1 and 1 change landed; 1 waits for you, 1 blocked or out of rounds; 1 stood because of the limit.", awayLine(a.morning(testWS), false))
 }
 
 func TestSidebarCountsMatchTheMorningList(t *testing.T) {

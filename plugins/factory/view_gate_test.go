@@ -1,11 +1,17 @@
 package main
 
 import (
+	"slices"
+	"strconv"
+	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"clubmate/internal/testutil"
 	"clubmate/pkg/sdui"
 )
 
@@ -66,4 +72,154 @@ func TestNeedsYouRowOpensTheGateOnThePhone(t *testing.T) {
 	assert.Contains(t, ids, gate)
 	assert.NotContains(t, ids, cardPage(c.ID))
 	assert.Equal(t, openPage(gate), res)
+}
+
+func TestGatePageKeepsTheDecisionLeftAndTheQueueRight(t *testing.T) {
+	e := newScreenEnv(t)
+	b := e.board()
+	e.a.waitAtGate(t, b)
+	e.a.waitAtGate(t, b)
+	queue := e.a.gateCards(testWS, b, "architect")
+
+	page := e.a.pageTree(t.Context(), testWS, gatePage(b.ID, "architect", queue[0].ID))
+
+	split := findNodes(page, func(n sdui.Node) bool { return n.Type == "split" })
+	require.Len(t, split, 1)
+	require.Len(t, split[0].Children, 2)
+	left, right := treeJSON(t, split[0].Children[0]), treeJSON(t, split[0].Children[1])
+	assert.Contains(t, left, "Approve #"+strconv.Itoa(queue[0].Number))
+	assert.Contains(t, left, " → Fable (model) · at ")
+	assert.NotContains(t, left, cardTitle(queue[1]))
+	assert.Contains(t, right, cardTitle(queue[1]))
+	assert.NotContains(t, right, " · at ")
+	assert.Equal(t, 1, strings.Count(left, "decides: "))
+}
+
+func TestGatePageAndDeciderReadOneSummaryAndOnlyAnAskPauses(t *testing.T) {
+	e := newScreenEnv(t)
+	b := e.board()
+	c, _ := e.a.waitAtGate(t, b)
+	_, err := e.a.record(t.Context(), testWS, c, []Entry{
+		{Kind: entryPost, By: "agent:fa_1", Step: "architect", Text: "one table, no migration"},
+		{Kind: entryPost, By: userLocal, Step: "architect", Text: "why not two tables?"},
+	})
+	require.NoError(t, err)
+	page := func() string {
+		return treeJSON(t, e.a.pageTree(t.Context(), testWS, gatePage(b.ID, "architect", c.ID)))
+	}
+
+	assert.Contains(t, page(), "why not two tables?")
+	assert.NotContains(t, page(), "paused")
+	_, err = e.a.answer(t, c.ID, answerAsk, "", "why not two tables?")
+	require.NoError(t, err)
+
+	assert.Contains(t, page(), "paused · your question is open, no answer yet")
+	note, _ := stepNoteOf(e.a.tl.list(testWS, c.ID, 0, 100), "architect")
+	got, _ := e.a.stepSummary(testWS, e.cardNow(c.ID), "architect")
+	assert.Equal(t, note, got)
+}
+
+func TestGateThreadClickOpensAPostWholeAndIgnoresAMove(t *testing.T) {
+	e := newScreenEnv(t)
+	b := e.board()
+	c, _ := e.a.waitAtGate(t, b)
+	long := strings.Repeat("a long line of the post ", 20) + "THE END"
+	for _, text := range []string{long, "short"} {
+		_, err := e.a.tl.append(t.Context(), testWS, c.ID, Entry{Kind: entryPost, By: userLocal, Step: "architect", Text: text})
+		require.NoError(t, err)
+	}
+	entries := e.a.tl.list(testWS, c.ID, 0, 100)
+	post := entries[len(entries)-2]
+	id := gatePage(b.ID, "architect", c.ID)
+	page := func() string { return treeJSON(t, e.a.pageTree(t.Context(), testWS, id)) }
+	e.show(id)
+
+	assert.NotContains(t, page(), "THE END")
+	_, err := e.event(id, actionEntry, post.ID)
+	require.NoError(t, err)
+	assert.Contains(t, page(), "THE END")
+	_, err = e.event(id, actionEntry, post.ID)
+	require.NoError(t, err)
+	assert.NotContains(t, page(), "THE END")
+
+	for _, en := range entries {
+		if en.Kind != entryPost {
+			_, err = e.event(id, actionEntry, en.ID)
+			require.NoError(t, err)
+		}
+	}
+}
+
+func TestGateWithNoPostOfItsOwnShowsTheSummaryTheCardArrivedWith(t *testing.T) {
+	entries := []Entry{
+		{Kind: entryPost, By: "agent:fa_1", Step: "analyst", Text: "accepted: the scope is clear"},
+		{Kind: entryPost, By: userLocal, Step: "analyst", Text: "ok"},
+		{Kind: entryMove, By: "agent:fa_1", From: "analyst", To: "requester"},
+	}
+
+	own, _ := stepNoteOf(entries, "analyst")
+	arrived, ok := stepNoteOf(entries, "requester")
+
+	require.True(t, ok)
+	assert.Equal(t, stepNote{Text: "ok"}, own)
+	assert.Equal(t, stepNote{Text: "accepted: the scope is clear", From: "analyst"}, arrived)
+	_, none := stepNoteOf(entries[:2], "requester")
+	assert.False(t, none)
+}
+
+func TestGateCountdownIsRenderedAgainOnTheTick(t *testing.T) {
+	var offset atomic.Int64
+	start := time.Now()
+	e := newScreenEnvAt(t, func() time.Time { return start.Add(time.Duration(offset.Load())) })
+	b := e.board()
+	c, _ := e.a.waitAtGate(t, b)
+	e.show(gatePage(b.ID, "architect", c.ID))
+	before := len(e.ui.rendered())
+
+	offset.Store(int64(2 * time.Minute))
+	e.a.touchCountdowns(testWS)
+
+	testutil.Eventually(t, func() bool { return len(e.ui.rendered()) > before }, waitFor)
+}
+
+func TestGateWithNoBackMoveOffersNoSendBackAndKeepsTheActionsInTwoRows(t *testing.T) {
+	e := newScreenEnv(t)
+	b := e.board()
+	c, _ := e.a.waitAtGate(t, b)
+	id := gatePage(b.ID, "architect", c.ID)
+	page := func() string { return treeJSON(t, e.a.pageTree(t.Context(), testWS, id)) }
+	assert.Contains(t, page(), "Send back to…")
+	assert.Contains(t, page(), "B send back")
+	assert.Contains(t, page(), `"twoRows":true`)
+	_, err := e.a.store.mutateBoard(t.Context(), testWS, b.ID, func(b *Board) error {
+		b.Moves = slices.DeleteFunc(b.Moves, func(m Move) bool { return m.Back })
+		return nil
+	})
+	require.NoError(t, err)
+
+	assert.NotContains(t, page(), "Send back to…")
+	assert.NotContains(t, page(), "B send back")
+	assert.NotContains(t, e.a.keyLine(testWS, id), "B send back")
+	_, err = e.event(id, actionBackOpen, nil)
+	require.NoError(t, err)
+	assert.Equal(t, "", e.a.form(testWS, id).Kind)
+}
+
+func TestSummaryOfAWaitingCardShowsAfterARestart(t *testing.T) {
+	kv := newMemKV()
+	a := newTestAppOn(t, kv, time.Now)
+	b := a.testBoard(t)
+	c, _ := a.waitAtGate(t, b)
+	_, err := a.record(t.Context(), testWS, c, []Entry{{Kind: entryPost, By: architect, Step: c.Step, Text: "two tables, one index"}})
+	require.NoError(t, err)
+
+	for _, id := range []string{pageNeeds, kindGate + ":" + b.ID + ":architect"} {
+		again := newTestAppOn(t, kv, time.Now)
+		again.exec = newFakeExecutor()
+		again.ui = newScreenUI()
+		require.NoError(t, again.store.ensure(t.Context(), testWS))
+		again.prepare(t.Context(), testWS, id)
+
+		assert.Contains(t, treeJSON(t, again.pageTreeFor(t.Context(), testWS, id, true)), "two tables, one index", id)
+	}
 }

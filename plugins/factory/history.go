@@ -1,0 +1,390 @@
+package main
+
+import (
+	"context"
+	"slices"
+	"strings"
+
+	"clubmate/pkg/sdui"
+)
+
+const (
+	actionBack = "back"
+	actionView = "view"
+
+	nameNeeds   = "Needs you"
+	nameMorning = "Morning"
+	nameTeam    = "Team"
+	nameHowto   = "How it works"
+	nameJournal = "Journal"
+	nameBoard   = "Board"
+
+	backTitleRunes = 28
+)
+
+var viewKeyKinds = map[string]string{
+	"shift+b": kindBoard,
+	"shift+t": kindTeam,
+	"shift+h": kindHowto,
+	"shift+j": kindJournal,
+}
+
+type history struct{ pages []string }
+
+func pageKey(id string) string {
+	kind, ref := pageOf(id)
+	switch {
+	case kind == "":
+		return id
+	case kind == pageMorning:
+		return id
+	case ref == "":
+		return kind
+	}
+	base, _ := pageQuery(ref)
+	return kind + ":" + base
+}
+
+func isView(id string) bool {
+	kind, ref := pageOf(id)
+	switch kind {
+	case kindBoard, kindTeam, kindJournal:
+		return true
+	case kindHowto:
+		base, _ := pageQuery(ref)
+		return base != boardNew
+	}
+	return false
+}
+
+func viewBoard(id string) string {
+	if !isView(id) {
+		return ""
+	}
+	_, ref := pageOf(id)
+	base, _ := pageQuery(ref)
+	return base
+}
+
+func isPlace(id string) bool {
+	kind, ref := pageOf(id)
+	switch kind {
+	case pageNeeds, pageMine, pageIdea:
+		return true
+	case pageMorning:
+		return ref == ""
+	case kindHowto:
+		base, _ := pageQuery(ref)
+		return base == boardNew
+	}
+	return false
+}
+
+func isDetail(id string) bool {
+	return id != "" && !isPlace(id) && !isView(id)
+}
+
+func (h *history) last() string {
+	if len(h.pages) == 0 {
+		return ""
+	}
+	return h.pages[len(h.pages)-1]
+}
+
+func (h *history) index(id string) int {
+	key := pageKey(id)
+	return slices.IndexFunc(h.pages, func(p string) bool { return pageKey(p) == key })
+}
+
+func (h *history) push(target string) {
+	last := h.last()
+	switch {
+	case isPlace(target):
+		h.pages = []string{target}
+	case isView(target):
+		if last != "" && isView(last) && viewBoard(last) == viewBoard(target) {
+			h.pages[len(h.pages)-1] = target
+			return
+		}
+		h.pages = []string{target}
+	default:
+		if i := h.index(target); i >= 0 {
+			h.pages = append(h.pages[:i], target)
+			return
+		}
+		h.pages = append(h.pages, target)
+	}
+}
+
+func (h *history) pop(target string) {
+	if i := h.index(target); i >= 0 {
+		h.pages = append(h.pages[:i], target)
+		return
+	}
+	h.pages = []string{target}
+}
+
+func (a *app) pageExists(ws, id string) bool {
+	kind, ref := pageOf(id)
+	base, q := pageQuery(ref)
+	switch kind {
+	case kindCard:
+		_, ok := a.store.card(ws, base)
+		return ok
+	case kindBoard, kindTeam, kindJournal:
+		_, ok := a.store.board(ws, base)
+		return ok
+	case kindHowto:
+		if base == boardNew {
+			return true
+		}
+		_, ok := a.store.board(ws, base)
+		return ok
+	case kindAgent:
+		_, ok := a.store.agent(ws, base)
+		return ok
+	case kindGate:
+		b, ok := a.store.board(ws, strings.SplitN(base, ":", 2)[0])
+		if !ok {
+			return false
+		}
+		_, step, _ := strings.Cut(base, ":")
+		s, ok := stepOf(b, step)
+		if !ok || s.Gate == nil {
+			return false
+		}
+		want := q.Get("card")
+		return want == "" || slices.ContainsFunc(a.gateCards(ws, b, step), func(c Card) bool { return c.ID == want })
+	case "":
+		return false
+	}
+	return true
+}
+
+func (a *app) defaultBack(ws, id string) string {
+	kind, ref := pageOf(id)
+	base, q := pageQuery(ref)
+	switch kind {
+	case kindCard:
+		if c, ok := a.store.card(ws, base); ok && !needsYou(c.State) {
+			return boardPage(c.Board)
+		}
+		return pageNeeds
+	case kindGate:
+		return pageNeeds
+	case kindAgent:
+		if _, ok := a.store.board(ws, q.Get("board")); ok {
+			return kindTeam + ":" + q.Get("board")
+		}
+		return pageNeeds
+	case pageMorning:
+		if ref != "" {
+			return pageMorning
+		}
+	case kindTeam, kindHowto, kindJournal:
+		if base != boardNew {
+			return boardPage(base)
+		}
+	}
+	return ""
+}
+
+func (a *app) entry(ws, id string) []string {
+	if !isDetail(id) {
+		return []string{id}
+	}
+	if kind, _ := pageOf(id); kind == pageMorning {
+		return []string{id}
+	}
+	if from := a.defaultBack(ws, id); from != "" {
+		return []string{from, id}
+	}
+	return []string{id}
+}
+
+func (a *app) push(ws, from, target string) {
+	var seed []string
+	if from != "" {
+		seed = a.entry(ws, from)
+	}
+	a.ui.mu.Lock()
+	defer a.ui.mu.Unlock()
+	h := &a.ui.pages(ws).hist
+	if from != "" {
+		if i := h.index(from); i >= 0 {
+			h.pages = h.pages[:i+1]
+		} else {
+			h.pages = seed
+		}
+	}
+	h.push(target)
+}
+
+func (a *app) arrive(ws, id string) {
+	pages := a.entry(ws, id)
+	a.ui.mu.Lock()
+	defer a.ui.mu.Unlock()
+	p := a.ui.pages(ws)
+	p.hist.pages = pages
+	p.front = id
+}
+
+func (a *app) arriveFront(ws, id string) {
+	pages := a.entry(ws, id)
+	a.ui.mu.Lock()
+	defer a.ui.mu.Unlock()
+	p := a.ui.pages(ws)
+	if p.front == id {
+		return
+	}
+	p.front = id
+	if p.hist.index(id) < 0 {
+		p.hist.pages = pages
+	}
+}
+
+func (a *app) back(ws, page string) (target, name string) {
+	a.ui.mu.Lock()
+	h := slices.Clone(a.ui.pages(ws).hist.pages)
+	a.ui.mu.Unlock()
+	hist := history{pages: h}
+	if i := hist.index(page); i > 0 {
+		for _, p := range slices.Backward(h[:i]) {
+			if a.pageExists(ws, p) {
+				target = p
+				break
+			}
+		}
+	}
+	if target == "" {
+		target = a.defaultBack(ws, page)
+		if target == "" || !a.pageExists(ws, target) {
+			target = pageNeeds
+		}
+	}
+	return target, a.pageName(ws, target)
+}
+
+func (a *app) goBack(ctx context.Context, ws, page string) (any, error) {
+	target, _ := a.back(ws, page)
+	a.ui.mu.Lock()
+	a.ui.pages(ws).hist.pop(target)
+	a.ui.mu.Unlock()
+	return nil, a.display(ctx, ws, target)
+}
+
+func (a *app) pageName(ws, id string) string {
+	kind, ref := pageOf(id)
+	base, _ := pageQuery(ref)
+	switch kind {
+	case pageNeeds:
+		return nameNeeds
+	case pageMorning:
+		return nameMorning
+	case pageMine:
+		return "My ideas"
+	case pageIdea:
+		return "New card"
+	case kindBoard:
+		if b, ok := a.store.board(ws, base); ok {
+			return b.Title
+		}
+	case kindTeam:
+		return nameTeam
+	case kindHowto:
+		if base == boardNew {
+			return "New board"
+		}
+		return nameHowto
+	case kindJournal:
+		return nameJournal
+	case kindAgent:
+		if ag, ok := a.store.agent(ws, base); ok {
+			return ag.Name
+		}
+	case kindCard:
+		if c, ok := a.store.card(ws, base); ok {
+			return shortTitle(cardTitle(c))
+		}
+	case kindGate:
+		boardID, step, _ := strings.Cut(base, ":")
+		if b, ok := a.store.board(ws, boardID); ok {
+			if s, ok := stepOf(b, step); ok {
+				return roleTitle(b, s) + " gate"
+			}
+		}
+	}
+	return nameNeeds
+}
+
+func shortTitle(s string) string {
+	r := []rune(s)
+	if len(r) <= backTitleRunes {
+		return s
+	}
+	return string(r[:backTitleRunes-1]) + "…"
+}
+
+func (a *app) sidebarMark(ws string) string {
+	a.ui.mu.Lock()
+	pages := a.ui.pages(ws).hist.pages
+	root := ""
+	if len(pages) > 0 {
+		root = pages[0]
+	}
+	a.ui.mu.Unlock()
+	kind, ref := pageOf(root)
+	switch kind {
+	case pageNeeds, pageMine, pageIdea:
+		return kind
+	case pageMorning:
+		return root
+	case kindBoard, kindTeam, kindJournal:
+		return boardPage(ref)
+	case kindHowto:
+		if base, _ := pageQuery(ref); base != boardNew {
+			return boardPage(base)
+		}
+		return newBoardPage
+	}
+	return ""
+}
+
+func boardViews(b Board, page string) sdui.Node {
+	kind, _ := pageOf(page)
+	items := []sdui.Item{
+		{ID: boardPage(b.ID), Label: nameBoard},
+		{ID: kindTeam + ":" + b.ID, Label: nameTeam},
+		{ID: kindHowto + ":" + b.ID, Label: nameHowto},
+		{ID: kindJournal + ":" + b.ID, Label: nameJournal},
+	}
+	tabs := sdui.WithSegmented(sdui.Tabs(boardPage(b.ID)+"/views", items, kind+":"+b.ID))
+	return sdui.WithAction(tabs, actionView)
+}
+
+func viewKeyTarget(combo, board string) string {
+	if kind, ok := viewKeyKinds[combo]; ok {
+		return kind + ":" + board
+	}
+	return ""
+}
+
+func withBack(n sdui.Node, id, name string) (sdui.Node, bool) {
+	for i, c := range n.Children {
+		if c.Type == "header" {
+			back := sdui.WithAction(sdui.Button(id+"/back", name, "chevron.left"), actionBack)
+			c.Children = slices.Insert(slices.Clone(c.Children), 0, back)
+			children := slices.Clone(n.Children)
+			children[i] = c
+			n.Children = children
+			return n, true
+		}
+		if child, ok := withBack(c, id, name); ok {
+			children := slices.Clone(n.Children)
+			children[i] = child
+			n.Children = children
+			return n, true
+		}
+	}
+	return n, false
+}

@@ -145,7 +145,8 @@ A plugin button with a `shortcut` prints it (`⌘R`) and presses on it while the
 | ⌘N | New card or idea: opens the Factory page `idea` (on any Factory page that has the keys, also while the board has the cursor; a key that a Factory page lists in its `keys` node fires before the app menu's New, so ⌘N does not start an Agents session there) | factory |
 | [ / ] | Previous / next board, on a board page | factory |
 | I | Needs you · all boards, on a board page | factory |
-| ⇧H / ⇧T / ⇧J | How this board works / the board's team / the board's Journal, on a board page | factory |
+| ⇧B / ⇧H / ⇧T / ⇧J | The board's Board view / How this board works / team / Journal, on every view of a board (the segmented control under the header does the same); Esc on a view other than Board goes to Board | factory |
+| ⌘[ , Esc | Back on a card, gate, profile or morning group page: the page before it in this window's history (gate → card → Back is the gate); a page that is gone is skipped | factory |
 | T | Run a trial card along the route (How this board works page) | factory |
 | C | Ask the Board writer to change the board (How this board works page) | factory |
 | ↩ / click | On a step of the route graph (How this board works page): open the team page with the Fill form of the step's role | factory |
@@ -177,7 +178,8 @@ A plugin button with a `shortcut` prints it (`⌘R`) and presses on it while the
 | ⌥1 / ⌥2 / ⌥3 | More rounds / take it by hand / to the Analyst for the picked broken card (`factory.broken`; morning list) | factory |
 | W | Won't do for the picked broken card (morning list) | factory |
 | ⇧A | I'm away, or back (`factory.away`; on a board page, Needs you and the morning list; the palette entry I'm away does the same on any screen) | factory |
-| Esc | On the morning list: from Broken or Decided for you · landed back to the whole list, from the whole list to Needs you | factory |
+| Tab | On Needs you (Mac): move between the list and the preview of the picked card; ↩ on a row picks it, ↩ on the preview's button opens it | factory |
+| Esc | On the morning list: from Blocked or out of rounds or Decided for you · landed back to the whole list, from the whole list to Needs you | factory |
 
 ## Lists: palette, file picker, pickers, switcher
 

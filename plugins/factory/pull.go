@@ -587,6 +587,15 @@ func (a *app) loop() {
 func (a *app) tick(ctx context.Context, ws string) {
 	a.settleDue(ctx, ws)
 	a.pass(ctx, ws)
+	a.touchCountdowns(ws)
+}
+
+func (a *app) touchCountdowns(ws string) {
+	for _, c := range a.store.cards(ws, "") {
+		if r, ok := a.openGateOf(ws, c); ok && r.Deadline != nil {
+			a.touch(ws, c.ID, c.Board)
+		}
+	}
 }
 
 func (a *app) pass(ctx context.Context, ws string) {
@@ -621,6 +630,12 @@ func (a *app) onEvent(ctx context.Context, ev ExecEvent) {
 	}
 	if err := a.store.ensure(ctx, ev.Workspace); err != nil {
 		fmt.Fprintf(os.Stderr, "factory: event %s: %v\n", ev.Kind, err)
+		return
+	}
+	if ev.Kind == execDiff {
+		if c, ok := a.store.card(ev.Workspace, ev.Card); ok {
+			a.touch(ev.Workspace, c.ID, c.Board)
+		}
 		return
 	}
 	var err error

@@ -188,6 +188,7 @@ func verdictCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args 
 			By:         r.To,
 			At:         a.now(),
 			ByFallback: r.Decider != "" && r.To != r.Decider,
+			Ran:        r.Ran,
 		}
 	}
 	if first.Kind == requestQuestion {
@@ -267,7 +268,7 @@ func (a *app) ask(ctx context.Context, ws, cardID string, pick func(Card) (Reque
 }
 
 func applyVerdict(c *Card, b Board, r *Request, v Verdict) ([]Entry, error) {
-	entries := []Entry{{Kind: entryVerdict, By: v.By, Step: r.Step, Text: v.Kind, To: v.To, Why: v.Notes, ByFallback: v.ByFallback}}
+	entries := []Entry{{Kind: entryVerdict, By: v.By, Step: r.Step, Text: v.Kind, To: v.To, Why: v.Notes, ByFallback: v.ByFallback, Ran: v.Ran}}
 	if r.Kind == requestQuestion {
 		if v.Kind != verdictAnswer {
 			return nil, errQuestionVerdict

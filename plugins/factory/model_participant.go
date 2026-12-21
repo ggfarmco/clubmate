@@ -23,6 +23,7 @@ const (
 	patchChars      = 8000
 	noDiffYet       = "diff not read yet"
 	markNoAnswer    = "the decider did not answer: "
+	markNoFallback  = "no fallback ran, it waits for you: "
 
 	whyDeciderEnded = "it ended without a verdict"
 )
@@ -59,11 +60,26 @@ func (a *app) startDecider(ctx context.Context, ws string, r Request) error {
 	if err != nil {
 		return err
 	}
+	rctx, cancel := context.WithTimeout(ctx, runtimeTimeout)
+	who, ran, err := a.availableDecider(rctx, ws, b.Repo, who)
+	cancel()
+	if err != nil {
+		if errors.Is(err, errNoRuntime) {
+			a.toUser(ws, r.Card, r.ID, markNoFallback+err.Error())
+			return nil
+		}
+		return err
+	}
 	if kind, ref, err := ParseAddress(string(r.To)); err == nil && kind == addrAgent {
 		who.Memory = a.promptNotes(ctx, ws, ref)
 	}
 	if err := a.tl.load(ctx, ws, c.ID); err != nil {
 		return err
+	}
+	if ran != "" {
+		if r, err = a.noteRan(ctx, ws, r, ran); err != nil {
+			return err
+		}
 	}
 	in := deciderInput{
 		Request: r,
@@ -97,6 +113,28 @@ func (a *app) startDecider(ctx context.Context, ws string, r Request) error {
 		return err
 	}
 	return a.markStarted(ctx, ws, r)
+}
+
+func (a *app) noteRan(ctx context.Context, ws string, r Request, ran string) (Request, error) {
+	var out Request
+	c, _, err := a.store.mutateGate(ctx, ws, r.Card, func(_ *Card, put func(Request) Request) error {
+		cur, ok := a.store.request(ws, r.ID)
+		if !ok || cur.Verdict != nil || cur.Ran == ran {
+			out = cur
+			return errNoChange
+		}
+		cur.Ran = ran
+		out = put(cur)
+		return nil
+	})
+	if errors.Is(err, errNoChange) {
+		return out, nil
+	}
+	if err != nil {
+		return r, err
+	}
+	_, err = a.record(ctx, ws, c, []Entry{{Kind: entryMark, By: r.To, Step: r.Step, Text: a.substituteWords(ws, out)}})
+	return out, err
 }
 
 func (a *app) startPending(ctx context.Context, ws string) {
@@ -255,7 +293,7 @@ func (a *app) toUser(ws, card, request, why string) {
 			return errNoChange
 		}
 		by = r.To
-		r.To, r.Fallback, r.Deadline, r.Paused, r.DeciderRun = userLocal, nil, nil, false, ""
+		r.To, r.Fallback, r.Deadline, r.Paused, r.DeciderRun, r.Ran = userLocal, nil, nil, false, "", ""
 		if r.Kind == requestGate {
 			r.Run = ""
 		}
@@ -492,10 +530,10 @@ func deciderPrompt(in deciderInput) string {
 		}
 	}
 	if in.Request.Kind == requestGate {
-		if summary, ok := lastPost(in.Thread, step.ID); ok {
+		if note, ok := stepNoteOf(in.Thread, step.ID); ok {
 			line("")
-			line("## Summary of the step")
-			line("%s", summary)
+			line("## %s", summaryTitle(in.Board, note))
+			line("%s", note.Text)
 		}
 		line("")
 		line("## Changes")
@@ -532,11 +570,39 @@ func backStepIDs(b Board, step string) []string {
 	return out
 }
 
-func lastPost(entries []Entry, step string) (string, bool) {
+type stepNote struct {
+	Text string
+	From string
+}
+
+func stepNoteOf(entries []Entry, step string) (stepNote, bool) {
 	for i := len(entries) - 1; i >= 0; i-- {
 		if e := entries[i]; e.Kind == entryPost && e.Step == step && e.Text != "" {
-			return clip(e.Text, threadChars), true
+			return stepNote{Text: clip(e.Text, threadChars)}, true
 		}
 	}
-	return "", false
+	arrived := -1
+	for i := len(entries) - 1; i >= 0; i-- {
+		if e := entries[i]; e.Kind == entryMove && e.To == step {
+			arrived = i
+			break
+		}
+	}
+	for i := arrived - 1; i >= 0; i-- {
+		e := entries[i]
+		if kind, _, _ := ParseAddress(string(e.By)); e.Kind == entryPost && e.Text != "" && kind != addrUser {
+			return stepNote{Text: clip(e.Text, threadChars), From: e.Step}, true
+		}
+	}
+	return stepNote{}, false
+}
+
+func summaryTitle(b Board, n stepNote) string {
+	if n.From == "" {
+		return "Summary of the step"
+	}
+	if s, ok := stepOf(b, n.From); ok {
+		return "Summary the card arrived with, by " + roleTitle(b, s)
+	}
+	return "Summary the card arrived with"
 }

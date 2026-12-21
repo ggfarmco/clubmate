@@ -18,9 +18,6 @@ import (
 const (
 	actionOpenCard   = "openCard"
 	actionAutomation = "automation"
-	actionHowto      = "howto"
-	actionTeam       = "team"
-	actionJournal    = "journal"
 	maxColumnCards   = 100
 	clockLayout      = "15:04"
 	newBoardPage     = kindHowto + ":new"
@@ -29,7 +26,7 @@ const (
 var errUserOnlyOpen = errors.New("only the user opens a session from the Factory")
 
 const (
-	needsKeyHints = "↩ open · ⌘N new card or idea · ⇧A I'm away"
+	needsKeyHints = "↩ pick · Tab preview · ⌘N new card or idea · ⇧A I'm away"
 	boardKeyLine  = "j k h l move · ↩ open · ⌘N new idea · I needs you"
 	boardKeyHints = "j/k card · h/l column · ↩ open · ⌘N new card or idea · I Needs you · [ previous board · ] next board · ⇧H how it works · ⇧T team · ⇧J journal · ⇧A I'm away"
 )
@@ -66,18 +63,24 @@ func (a *app) needRows(ws string, needs []Need) []sdui.Item {
 			continue
 		}
 		target := a.cardTarget(ws, c.ID)
-		rows = append(rows, sdui.Item{ID: target, Label: n.Title, Detail: n.Label, Caption: a.needCaption(ws, c), Icon: "exclamationmark.circle", Tone: "warning", Activity: pageActivity(target)})
+		word, icon := needAction(c)
+		rows = append(rows, sdui.Item{ID: target, Label: n.Title, Detail: word, Caption: a.needCaption(ws, c, n.Label), Icon: icon, Tone: "warning", Activity: pageActivity(target)})
 	}
 	return rows
 }
 
-func (a *app) needCaption(ws string, c Card) string {
-	b, _ := a.store.board(ws, c.Board)
-	text, _ := a.stateLine(b, c)
-	if clock := clockLine(a.fallbackOf(ws, c)); clock != "" {
-		text += " · " + clock
+func needAction(c Card) (word, icon string) {
+	switch c.State {
+	case stateAsksYou:
+		return labelAnswer, "questionmark.bubble"
+	case stateWaitsForApproval:
+		return labelApprove, "checkmark.seal"
 	}
-	return text
+	return labelOpen, "exclamationmark.circle"
+}
+
+func (a *app) needCaption(ws string, c Card, board string) string {
+	return strings.Join(slices.DeleteFunc([]string{a.fallbackWords(ws, c, false), board}, func(s string) bool { return s == "" }), " · ")
 }
 
 func boardNeeds(cards []Card, board string) int {
@@ -104,21 +107,29 @@ func needsTone(n int) string {
 	return "warning"
 }
 
-func (a *app) needsView(ws string) sdui.Node {
+func (a *app) needsView(ws string, mac bool) sdui.Node {
 	needs := a.needList(ws)
 	header := sdui.Header("Needs you · all boards", sdui.HeaderProps{Icon: "tray", Meta: countText(len(needs))})
 	var body sdui.Node
 	if len(needs) == 0 {
 		body = sdui.Empty("Nothing waits for you")
 	} else {
-		body = sdui.WithPickLocal(sdui.WithAction(sdui.List(pageNeeds+"/cards", a.needRows(ws, needs), ""), actionOpen))
+		body = a.needsBody(ws, needs, mac)
 	}
-	return pageKeys(pageNeeds, []string{"cmd+n", "shift+a"}, needsKeyHints, sdui.VStack(header, body))
+	return pageKeys(pageNeeds, []string{"cmd+n", "shift+a", sdui.KeyTab}, needsKeyHints, sdui.VStack(header, body))
 }
 
 func (a *app) needsAct(ctx context.Context, ev pluginsdk.UIEvent, mac bool) (any, error) {
+	switch ev.Action {
+	case actionPickNeed:
+		return nil, a.needsPick(ev.WorkspaceID, ev)
+	case actionOpenNeed:
+		return a.needsOpen(ctx, ev, mac)
+	}
 	if ev.Action == actionKey {
 		switch combo, _ := stringValue(ev.Value); combo {
+		case sdui.KeyTab:
+			return nil, a.needsTab(ctx, ev.WorkspaceID)
 		case "cmd+n":
 			return a.show(ctx, ev.WorkspaceID, pageIdea, mac)
 		case "shift+a":
@@ -144,18 +155,24 @@ func (a *app) boardView(ws, ref string) sdui.Node {
 	}
 	cards := a.store.cards(ws, b.ID)
 	id := boardPage(b.ID)
-	header := sdui.Header(b.Title, sdui.HeaderProps{Icon: "square.grid.3x2", Meta: a.boardMeta(ws, b, cards)},
-		sdui.WithAction(sdui.Button(id+"/howto", "How this board works", "questionmark.circle"), actionHowto),
-		sdui.WithAction(sdui.Button(id+"/team", "Team", "person.2"), actionTeam),
-		sdui.WithAction(sdui.Button(id+"/journal", "Journal", "book"), actionJournal),
-	)
+	header := sdui.Header(b.Title, sdui.HeaderProps{Icon: "square.grid.3x2", Meta: a.boardMeta(ws, b, cards)})
 	toggle := sdui.WithAction(sdui.Toggle(id+"/automation", b.Automation.On), actionAutomation)
-	row := sdui.HStack(sdui.Text("Accepts cards from automation"), sdui.Spacer(), toggle)
-	return pageKeys(id, boardKeys, boardKeyHints, sdui.VStack(header, row, a.boardNode(ws, b, cards)))
+	row := sdui.HStack(sdui.Text("Accepts cards from automation"), sdui.MutedText(a.automationLimit(ws, b)), sdui.Spacer(), toggle)
+	return pageKeys(id, boardKeys, boardKeyHints, sdui.VStack(header, boardViews(b, id), row, a.boardNode(ws, b, cards)))
 }
 
 func (a *app) boardMeta(ws string, b Board, cards []Card) string {
-	return strings.Join(slices.DeleteFunc([]string{a.teamLine(ws, b, cards), a.automationLine(ws, b)}, func(s string) bool { return s == "" }), " · ")
+	return a.teamLine(ws, b, cards)
+}
+
+func (a *app) automationLimit(ws string, b Board) string {
+	if !b.Automation.On {
+		return ""
+	}
+	if n, ok := a.store.autoSeen(ws, b.ID, a.now().Format(time.DateOnly)); ok {
+		return fmt.Sprintf("%d of %d today", n, b.Automation.PerDay)
+	}
+	return fmt.Sprintf("up to %d a day", b.Automation.PerDay)
 }
 
 func (a *app) automationLine(ws string, b Board) string {
@@ -264,8 +281,10 @@ func (a *app) boardNode(ws string, b Board, cards []Card) sdui.Node {
 		}
 		bc := sdui.BoardColumn{ID: col.ID, Title: col.Title, Kind: columnNodeKind(col.Kind), Count: len(in)}
 		switch col.Kind {
-		case columnBlocked, columnMerge, columnDone:
+		case columnMerge, columnDone:
 			bc.Rail = true
+		case columnBlocked, columnBacklog:
+			bc.Rail = len(in) == 0
 		case columnProgress:
 			bc.Groups = stepGroups(b, col.ID, in)
 		}
@@ -464,7 +483,9 @@ func (a *app) fallbackOf(ws string, c Card) *sdui.BoardFallback {
 	case ok && r.GivenBack:
 		return &sdui.BoardFallback{Who: "given back · no fallback · waits for you"}
 	case !ok || r.Fallback == nil:
-		return &sdui.BoardFallback{Who: "no fallback"}
+		return &sdui.BoardFallback{Who: wordsNoFallback}
+	case r.Verdict == nil && !isUserAddress(r.To):
+		return &sdui.BoardFallback{Who: wordsDeciding}
 	}
 	fb := &sdui.BoardFallback{Who: a.whoName(ws, r.Fallback.To)}
 	switch {
@@ -479,18 +500,41 @@ func (a *app) fallbackOf(ws string, c Card) *sdui.BoardFallback {
 	return fb
 }
 
-func clockLine(fb *sdui.BoardFallback) string {
+func (a *app) fallbackWords(ws string, c Card, picked bool) string {
+	return fallbackWords(a.fallbackOf(ws, c), a.now(), picked)
+}
+
+func fallbackWords(fb *sdui.BoardFallback, now time.Time, picked bool) string {
 	switch {
 	case fb == nil:
 		return ""
 	case fb.Paused:
-		return fmt.Sprintf("paused · %d min left", (fb.Left+59)/60)
+		left := fmt.Sprintf("%d min left", (fb.Left+59)/60)
+		if picked {
+			return "paused · your question is open, no answer yet · " + left
+		}
+		return "paused · " + left
 	case !fb.WaitsForLimit.IsZero():
 		return "fallback waits for the limit · from " + fb.WaitsForLimit.In(time.Local).Format(clockLayout)
 	case !fb.Deadline.IsZero():
-		return "→ " + fb.Who + " at " + fb.Deadline.In(time.Local).Format(clockLayout)
+		words := countdown(fb.Deadline.Sub(now)) + " → " + fb.Who
+		if picked {
+			words += " · at " + fb.Deadline.In(time.Local).Format(clockLayout)
+		}
+		return words
 	}
 	return fb.Who
+}
+
+func countdown(left time.Duration) string {
+	mins := int((left + time.Minute - 1) / time.Minute)
+	switch {
+	case mins <= 0:
+		return "due now"
+	case mins < 60:
+		return strconv.Itoa(mins) + " min"
+	}
+	return fmt.Sprintf("%d h %02d min", mins/60, mins%60)
 }
 
 func (a *app) boardAct(ctx context.Context, ev pluginsdk.UIEvent, board string, mac bool) (any, error) {
@@ -502,12 +546,6 @@ func (a *app) boardAct(ctx context.Context, ev pluginsdk.UIEvent, board string, 
 			return nil, err
 		}
 		return a.run(ctx, ev, cmdid.FactoryAutomation, automationArgs{Board: board, On: &on})
-	case actionHowto:
-		return a.show(ctx, ws, kindHowto+":"+board, mac)
-	case actionTeam:
-		return a.show(ctx, ws, kindTeam+":"+board, mac)
-	case actionJournal:
-		return a.show(ctx, ws, kindJournal+":"+board, mac)
 	case actionKey:
 		combo, err := stringValue(ev.Value)
 		if err != nil {
@@ -519,12 +557,6 @@ func (a *app) boardAct(ctx context.Context, ev pluginsdk.UIEvent, board string, 
 			target = a.nextBoard(ws, board, combo == "]")
 		case "i":
 			target = pageNeeds
-		case "shift+h":
-			target = kindHowto + ":" + board
-		case "shift+t":
-			target = kindTeam + ":" + board
-		case "shift+j":
-			target = kindJournal + ":" + board
 		case "cmd+n":
 			target = pageIdea
 		case "shift+a":

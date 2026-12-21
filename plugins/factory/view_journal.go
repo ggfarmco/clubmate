@@ -172,12 +172,12 @@ func (a *app) journalView(ws, id, ref string) sdui.Node {
 			body = sdui.Empty("Nothing matches these filters")
 		}
 	}
-	return pageKeys(page, journalKeys, journalKeyLine, sdui.VStack(header, a.journalControls(ws, b.ID, page, f, rows), body))
+	return pageKeys(page, journalKeys, journalKeyLine, sdui.VStack(header, boardViews(b, page), a.journalControls(ws, b.ID, page, f, rows), body))
 }
 
-const journalKeyLine = "↩ open the card · Esc back · ⌘N new card or idea"
+const journalKeyLine = "↩ open the card · ⇧B board · Esc board · ⌘N new card or idea"
 
-var journalKeys = []string{"cmd+n", "esc"}
+var journalKeys = []string{"shift+b", "shift+t", "shift+h", "shift+j", "cmd+n", "esc"}
 
 func entriesText(n int) string {
 	if n == 1 {

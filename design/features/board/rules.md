@@ -19,6 +19,21 @@ Checks: a UX critique by Fable on round 4 (`r4/fable-critique-pass1.md`), one P0
 
 Factory (the plugin and screen) · board (one process) · column · step (shown as the role's name and its state) · gate · fallback · team · agent (a member of the team) · session (the hands-on tool in Agents) · thread · route. Show "Fable (model)", never a bare model name for a participant. A PM never sees caps, rounds, effort or JSON by default.
 
+## r7 · the user's rulings of 21 Dec 2026 (r7 wins where the text below disagrees)
+
+Source: `r7/rulings.md`, `r7/designer-reply-final.md`. The built text is in `docs/factory.md`.
+
+- **Navigation.** One history per workspace. A place (Needs you, the morning list, My ideas, a board from the sidebar) starts it; the board's views (Board, Team, How it works, Journal) replace each other, with the control on the board page and ⇧B/⇧T/⇧H/⇧J; a card, a gate, a profile or a morning group push. Back (the Mac button `‹ Name`, Esc, ⌘[) goes to the page before; a page that no longer exists is skipped. A card opened from Agents or the bell goes back to its board (Needs you when it waits for the user).
+- **Board.** An empty Backlog is a rail; Blocked is a column when it has cards and a rail when empty. "Accepts cards from automation" shows its limit once (`3 of 5 today`, `up to 5 a day`) beside the toggle, not in the team line.
+- **Rows.** A sidebar or Needs you row has two lines: `#N title` with the action word at the right (`Answer`, `Open to approve`; a question and an approval have their own icons), then the clock words and the board.
+- **Fallback.** Every gate and gate card says whether it has a fallback and who it is: `59 min → Fable (model)`, `no fallback · waits for you`, `fallback deciding now`. When the fallback's model does not run here the runtime's default decides and the request, the gate, the card and the timeline say `Fable not available · Opus decided`; with no usable runtime the card waits for the user and says why. The names come from the run and are stored.
+- **Gate page.** The decision at the left (rule once, the card with its fallback and deadline, the task text folded with Show all, one summary that the decider reads too, the diff, the thread with posts that open whole, the actions pinned at the bottom), the queue at the right; the phone is one column. Only an open Ask shows `paused`; the user's own question reads `open, no answer yet`. A gate step with no post of its own shows the summary the card arrived with and who wrote it.
+- **Card page.** Title and state once (the header). The reason the card came back stands above the route. A step whose title differs from its role reads `Merge · Requester`. Posts wrap whole.
+- **Morning list.** The group is `Blocked or out of rounds`. Empty groups are not drawn. The four choices stand under the picked row, Won't do last, faint, with `Archives the card`, not danger. The key line follows the picked row.
+- **Needs you.** Oldest first. On the Mac the picked card's preview stands beside the list (Tab moves between them); the phone shows the list.
+- **Retro notes.** Applied at once with Keep and Undo; no Accept.
+- **Card width.** 40% of the main area, 320–540 pt; the divider is dragged and remembered per window.
+
 ## The Factory screen (Mac, its own dock slot)
 
 **Sidebar.** Filter cards (`/`) · New card or idea… (⌘N) · Needs you · all boards (count) · Boards (one row each, with its Needs you count) · New board… (talk it through) · You: "I'm away · starts the fallbacks now". No agents in the sidebar (user ruling: "very strange").
@@ -71,7 +86,7 @@ Opened with ↩. Left: the transcript (the card's session) or the thread; right:
 
 The away line, then four groups and one line:
 1. **Waits for you:** the Needs you cards of all boards, oldest first.
-2. **Broken:** blocked cards and cards past their round cap. Actions: More rounds (⌥1), Take it by hand (⌥2), To the Analyst (⌥3), Won't do (W).
+2. **Blocked or out of rounds** (was Broken): blocked cards and cards past their round cap. Actions: More rounds (⌥1), Take it by hand (⌥2), To the Analyst (⌥3), Won't do (W).
 3. **Settled by fallbacks:** Give it back to me (G), Mark read (M).
 4. **Landed while you were away** (a board whose last gate is none, e.g. `05:10 · final gate: none, checks passed`): Open to revert (the card, its diff, then Revert), Mark read; no one-key revert.
 5. One line: `Stood because of the limit · 2 cards · 01:40–04:00 · went on by themselves`.
@@ -120,7 +135,7 @@ Checked against `docs/shortcuts.md` (19 Dec 2026). Plain letters work only while
 | Board | j k card · h l column (rails open on focus) · ↩ open · Esc back · / filter · ⌘N new card or idea (⌘↩ adds it as it is) · ⇧H how this board works · ⇧T the team · I Needs you across boards · [ ] previous / next board · ⇧A I'm away |
 | Card | D done · E edit · S move to a step (past a gate too) · P priority · W won't do · T thread · F moves only · @ mention · Tab transcript ↔ side column · Y make a skipped gate apply, O open in Agents (side column only) |
 | Gate | A approve · Q ask or revise · B send back to… · sheets: ⌘↩ revise or send back, ⌥↩ ask in the thread, j k pick a step, Esc close |
-| Morning list | G give it back to me · M mark read · Broken: ⌥1 more rounds, ⌥2 take it by hand, ⌥3 to the Analyst, W won't do |
+| Morning list | G give it back to me · M mark read · Blocked or out of rounds: ⌥1 more rounds, ⌥2 take it by hand, ⌥3 to the Analyst, W won't do |
 | How this board works | h l step · j k item · ↩ open a rule · T trial card · C change (asks the Board writer) · ⌘↩ switch it on · ⇧E export |
 | Team | j k role · ↩ open its agent or fill a role · N new agent; form: Tab, ⌘↩ make, Esc cancel |
 | Profile | E edit · N add a note · ↩ edit a note · U undo a new note · R run a retro now · Esc back |

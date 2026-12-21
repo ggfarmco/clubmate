@@ -30,7 +30,8 @@ type Entry struct {
 	Run  string    `json:"run,omitempty"`
 	Back bool      `json:"back,omitempty"`
 
-	ByFallback bool `json:"byFallback,omitempty"`
+	ByFallback bool   `json:"byFallback,omitempty"`
+	Ran        string `json:"ran,omitempty"`
 }
 
 type JournalRef struct {

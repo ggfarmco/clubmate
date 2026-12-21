@@ -449,12 +449,17 @@ func (e *localExecutor) Capacity(runtime string) CapacityState {
 
 func (e *localExecutor) Diff(_ context.Context, card string) (DiffStat, error) {
 	e.mu.Lock()
-	defer e.mu.Unlock()
 	stat, ok := e.diffs[card]
-	if !ok {
-		return DiffStat{}, ErrNotReady
+	rec, known := e.cards[card]
+	read := !ok && known && rec.Worktree != "" && !e.refreshing[card]
+	e.mu.Unlock()
+	if ok {
+		return stat, nil
 	}
-	return stat, nil
+	if read {
+		e.diffLater(card)
+	}
+	return DiffStat{}, ErrNotReady
 }
 
 func (e *localExecutor) SetNeeds(ctx context.Context, ws string, needs []Need) error {
@@ -950,23 +955,23 @@ func (e *localExecutor) diffOnce(card string) {
 	if stat.Tip == cached.Tip && stat.Tip != "" {
 		return
 	}
-	if rec.Base != "" {
-		numstat, err := e.git(ctx, rec.Worktree, "diff", "--numstat", rec.Base+"...HEAD")
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "factory: diff of card %s: %v\n", card, err)
-			return
-		}
-		stat.Files, stat.Added, stat.Removed = parseNumstat(string(numstat))
-		patch, err := e.git(ctx, rec.Worktree, "diff", rec.Base+"...HEAD")
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "factory: patch of card %s: %v\n", card, err)
-			return
-		}
-		stat.Patch = firstLines(string(patch), patchLines)
+	base := cmp.Or(rec.Base, defaultBase)
+	numstat, err := e.git(ctx, rec.Worktree, "diff", "--numstat", base+"...HEAD")
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "factory: diff of card %s: %v\n", card, err)
+		return
 	}
+	stat.Files, stat.Added, stat.Removed = parseNumstat(string(numstat))
+	patch, err := e.git(ctx, rec.Worktree, "diff", base+"...HEAD")
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "factory: patch of card %s: %v\n", card, err)
+		return
+	}
+	stat.Patch = firstLines(string(patch), patchLines)
 	e.mu.Lock()
 	e.diffs[card] = stat
 	e.mu.Unlock()
+	e.emit(ExecEvent{Kind: execDiff, Workspace: rec.Workspace, Card: card})
 }
 
 func (e *localExecutor) sessionTitle(ctx context.Context, ws, session string) string {

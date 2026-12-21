@@ -33,6 +33,7 @@ type Request struct {
 	From          Address       `json:"from,omitempty"`
 	To            Address       `json:"to"`
 	Decider       Address       `json:"decider,omitempty"`
+	Ran           string        `json:"ran,omitempty"`
 	Fallback      *Fallback     `json:"fallback,omitempty"`
 	Created       time.Time     `json:"created"`
 	Deadline      *time.Time    `json:"deadline,omitempty"`
@@ -58,6 +59,7 @@ type Verdict struct {
 	By         Address   `json:"by"`
 	At         time.Time `json:"at"`
 	ByFallback bool      `json:"byFallback,omitempty"`
+	Ran        string    `json:"ran,omitempty"`
 }
 
 func (a *app) dueRequests(ctx context.Context, ws string, now time.Time, away, limited bool) ([]Request, error) {

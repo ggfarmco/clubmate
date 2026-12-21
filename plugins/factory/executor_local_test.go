@@ -339,6 +339,43 @@ func TestDiffIsReadOffTheCallPath(t *testing.T) {
 	mu.Unlock()
 }
 
+func TestDiffOfACardWithNoBaseIsReadAgainstMain(t *testing.T) {
+	h := newFakeAgentsHost()
+	e := newTestExecutor(t, h)
+	var mu sync.Mutex
+	var numstat string
+	e.git = func(_ context.Context, _ string, args ...string) ([]byte, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		switch {
+		case args[0] == "rev-parse":
+			return []byte("abc123\n"), nil
+		case args[1] == "--numstat":
+			numstat = strings.Join(args, " ")
+			return []byte("31\t4\ta.go\n"), nil
+		}
+		return []byte("diff\n"), nil
+	}
+	s := codeStep("fs_dev", "fc_1")
+	s.Base = ""
+	_, err := e.StartStep(t.Context(), s)
+	require.NoError(t, err)
+
+	e.busEvent(t.Context(), changed(sessionOf("fs_dev")))
+
+	var stat DiffStat
+	testutil.Eventually(t, func() bool {
+		var err error
+		stat, err = e.Diff(t.Context(), "fc_1")
+		return err == nil
+	}, 5*time.Second)
+	assert.Equal(t, 1, stat.Files)
+	assert.Equal(t, 31, stat.Added)
+	mu.Lock()
+	assert.Equal(t, "diff --numstat main...HEAD", numstat)
+	mu.Unlock()
+}
+
 func TestCodexStepReachesTheFactoryTools(t *testing.T) {
 	h := newFakeAgentsHost()
 	e := newTestExecutor(t, h)
@@ -498,4 +535,29 @@ func TestOnlyAnErrorTurnThatDoesNotContinueBecomesAFailedEvent(t *testing.T) {
 	e.busEvent(t.Context(), turn(false))
 	ev := nextEvent(t, e)
 	assert.Equal(t, ExecEvent{Kind: execFailed, Workspace: execWS, Card: "fc_1", Run: "fs_a", Text: "Claude exited with status 1.", At: ev.At}, ev)
+}
+
+func TestDiffThatWasNeverReadIsReadByTheFirstCallAndTellsThePages(t *testing.T) {
+	h := newFakeAgentsHost()
+	e := newTestExecutor(t, h)
+	e.git = func(_ context.Context, _ string, args ...string) ([]byte, error) {
+		switch {
+		case args[0] == "rev-parse":
+			return []byte("abc123\n"), nil
+		case args[1] == "--numstat":
+			return []byte("3\t1\ta.go\n"), nil
+		}
+		return []byte("diff\n"), nil
+	}
+	_, err := e.StartStep(t.Context(), codeStep("fs_dev", "fc_1"))
+	require.NoError(t, err)
+
+	_, err = e.Diff(t.Context(), "fc_1")
+	require.ErrorIs(t, err, ErrNotReady)
+
+	for ev := nextEvent(t, e); ev.Kind != execDiff; ev = nextEvent(t, e) {
+	}
+	stat, err := e.Diff(t.Context(), "fc_1")
+	require.NoError(t, err)
+	assert.Equal(t, 1, stat.Files)
 }

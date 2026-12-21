@@ -261,3 +261,88 @@ func TestDeciderPromptShowsTheQuestionOfItsOwnRequest(t *testing.T) {
 	assert.Contains(t, deciderPrompt(in), "Which database?")
 	assert.NotContains(t, deciderPrompt(in), "A newer question")
 }
+
+func TestFallbackModelMissingRunsTheDefaultAndSaysSo(t *testing.T) {
+	e, clk := newClockEnv(t)
+	c, r := e.a.waitAtGate(t, e.a.testBoard(t))
+	e.fx.Set(func(f *fakeExecutor) {
+		f.Rts = []RuntimeInfo{{Name: runtimeClaude, Models: []string{"opus", "sonnet"}, Default: "opus", Usable: true}}
+	})
+
+	clk.advance(61 * time.Minute)
+	e.tick()
+
+	s := e.starts(1)[0]
+	assert.Equal(t, "opus", s.Model)
+	assert.Equal(t, "Fable not available · Opus is deciding", e.a.substituteLine(testWS, e.cardNow(c.ID)))
+	assert.Equal(t, wordsDeciding, e.a.fallbackOf(testWS, e.cardNow(c.ID)).Who)
+	_, err := e.verdict(s.Run, r.ID, verdictApprove, "", "fine")
+	require.NoError(t, err)
+	assert.Equal(t, "Fable not available · Opus decided", e.a.substituteLine(testWS, e.cardNow(c.ID)))
+	entries := e.a.tl.list(testWS, c.ID, 0, 20)
+	assert.Contains(t, e.a.entryText(testWS, e.a.testBoard(t), entries[len(entries)-2]), "Fable not available · Opus decided")
+}
+
+func TestSubstituteThatGaveNoVerdictIsNotNamedOnTheUsersGate(t *testing.T) {
+	e, clk := newClockEnv(t)
+	c, _ := e.a.waitAtGate(t, e.a.testBoard(t))
+	e.fx.Set(func(f *fakeExecutor) {
+		f.Rts = []RuntimeInfo{{Name: runtimeClaude, Models: []string{"opus"}, Default: "opus", Usable: true}}
+	})
+	clk.advance(61 * time.Minute)
+	e.tick()
+
+	e.a.deciderEnded(ExecEvent{Workspace: testWS, Card: c.ID, Run: e.starts(1)[0].Run})
+
+	assert.Equal(t, wordsNoFallback, e.a.fallbackOf(testWS, e.cardNow(c.ID)).Who)
+	assert.Empty(t, e.a.substituteLine(testWS, e.cardNow(c.ID)))
+}
+
+func TestGateWithNoFallbackSaysItWaitsForTheUser(t *testing.T) {
+	e, clk := newClockEnv(t)
+	b := e.a.testBoard(t)
+	c, _ := e.a.waitAtGate(t, b)
+	e.fx.Set(func(f *fakeExecutor) {
+		f.Rts = []RuntimeInfo{{Name: runtimeClaude, Usable: false, State: runtimeSignIn, Why: "not signed in"}, {Name: runtimeCodex, Models: []string{"gpt"}, Default: "gpt", Usable: true, State: runtimeReady}}
+	})
+
+	clk.advance(61 * time.Minute)
+	e.tick()
+
+	testutil.Eventually(t, func() bool {
+		r, ok := e.a.waitingRequest(testWS, e.cardNow(c.ID))
+		return ok && isUserAddress(r.To)
+	}, waitFor)
+	assert.Empty(t, e.fx.Started())
+	assert.Equal(t, "no fallback · waits for you", e.a.fallbackOf(testWS, e.cardNow(c.ID)).Who)
+	assert.Contains(t, e.lastEntry(c.ID).Text, "not signed in")
+}
+
+func TestFallbackRunsOnAnInstallableRuntimeAndNeverOnAnotherOne(t *testing.T) {
+	e, clk := newClockEnv(t)
+	c, _ := e.a.waitAtGate(t, e.a.testBoard(t))
+	e.fx.Set(func(f *fakeExecutor) {
+		f.Rts = []RuntimeInfo{{Name: runtimeClaude, Models: []string{"fable"}, Default: "fable", State: runtimeInstall, Why: "install · M"}, {Name: runtimeCodex, Usable: true, State: runtimeReady}}
+	})
+
+	clk.advance(61 * time.Minute)
+	e.tick()
+
+	assert.Equal(t, runtimeClaude, e.starts(1)[0].Runtime)
+	assert.Empty(t, e.a.substituteLine(testWS, e.cardNow(c.ID)))
+}
+
+func TestDeciderNameSurvivesARestart(t *testing.T) {
+	e, clk := newClockEnv(t)
+	c, _ := e.a.waitAtGate(t, e.a.testBoard(t))
+	e.fx.Set(func(f *fakeExecutor) {
+		f.Rts = []RuntimeInfo{{Name: runtimeClaude, Models: []string{"opus"}, Default: "opus", Usable: true}}
+	})
+	clk.advance(61 * time.Minute)
+	e.tick()
+	e.starts(1)
+
+	again := newTestAppOn(t, e.kv, clk.now)
+
+	assert.Equal(t, "Fable not available · Opus is deciding", again.substituteLine(testWS, c))
+}

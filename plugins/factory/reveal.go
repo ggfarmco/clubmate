@@ -20,7 +20,7 @@ var (
 	errRevealTarget   = errors.New("invalid_params: give either card or page")
 	errRevealPage     = errors.New("invalid_params: page is not a Factory page id")
 
-	pageIDForm = regexp.MustCompile(`^(needs|morning|mine|idea|(board|card|gate|team|agent|howto|journal):[A-Za-z0-9_.:-]{1,120})$`)
+	pageIDForm = regexp.MustCompile(`^(needs|mine|idea|morning(\?[A-Za-z0-9_=&.-]{1,80})?|(board|card|gate|team|agent|howto|journal):[A-Za-z0-9_.:-]{1,120}(\?[A-Za-z0-9_=&.-]{1,120})?)$`)
 )
 
 type revealArgs struct {
@@ -41,10 +41,12 @@ func revealCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args r
 			return nil, errCardNotFound
 		}
 		page = cardPagePrefix + args.Card
-	case !pageIDForm.MatchString(page):
+	case !pageIDForm.MatchString(page) || len(page) > maxPageIDBytes:
 		return nil, errRevealPage
 	}
 	if a.ui != nil && a.uiHost != nil {
+		a.openAnew(cmd.WorkspaceID, page)
+		a.arrive(cmd.WorkspaceID, page)
 		a.renderView(ctx, cmd.WorkspaceID, page)
 	}
 	ctx, cancel := context.WithTimeout(ctx, focusTimeout)

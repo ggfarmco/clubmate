@@ -63,19 +63,29 @@
         "when": "a board page has the keys"
       },
       {
+        "keys": "shift+b",
+        "action": "The board's Board view",
+        "when": "a board view has the keys"
+      },
+      {
         "keys": "shift+h",
         "action": "How this board works",
-        "when": "a board page has the keys"
+        "when": "a board view has the keys"
       },
       {
         "keys": "shift+t",
         "action": "The board's team",
-        "when": "a board page has the keys"
+        "when": "a board view has the keys"
       },
       {
         "keys": "shift+j",
         "action": "The board's Journal",
-        "when": "a board page has the keys"
+        "when": "a board view has the keys"
+      },
+      {
+        "keys": "cmd+[",
+        "action": "Back",
+        "when": "a card, gate, profile or morning group page has the keys"
       },
       {
         "keys": "n",
@@ -936,7 +946,7 @@
         "title": "Show a card or a page",
         "hidden": true,
         "description": "Show a Factory card or page on the user's Mac. Only the user, or a plugin that acts for the user's own click.",
-        "details": "Moves the Mac's focus to the page's view slot (factory.view/page/<id>): the card page card:<id> for card, or a page id for page (needs, morning, mine, idea, board:<id>, card:<id>, gate:<board>:<step>, team:<id>, agent:<id>, howto:<id>, journal:<id>; no ?query). Give exactly one of card and page. An unknown card fails with \"card not found\". An agent session gets \"only the user can reveal a page\". The agents plugin runs it for Back to the card on a card session and for a Needs you entry of a card. Returns nothing.",
+        "details": "Moves the Mac's focus to the page's view slot (factory.view/page/<id>): the card page card:<id> for card, or a page id for page (needs, morning, mine, idea, board:<id>, card:<id>, gate:<board>:<step>, team:<id>, agent:<id>, howto:<id>, journal:<id>; a query as in the page ids, e.g. gate:<board>:<step>?card=<card> or morning?group=broken). Back on the card is Needs you when the card waits for the user, else its board. Give exactly one of card and page. An unknown card fails with \"card not found\". An agent session gets \"only the user can reveal a page\". The agents plugin runs it for Back to the card on a card session and for a Needs you entry of a card. Returns nothing.",
         "args": {
           "properties": {
             "card": {

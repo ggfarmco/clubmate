@@ -35,7 +35,7 @@ const (
 	groupDecided = "decided"
 	limitRowPage = pageMorning + "?row=limit"
 
-	titleBroken  = "Broken"
+	titleBroken  = "Blocked or out of rounds"
 	titleDecided = "Decided for you · landed"
 )
 
@@ -57,12 +57,13 @@ var morningKeyLines = map[string][2]string{
 }
 
 type rowAction struct {
-	action string
-	label  string
-	icon   string
+	action  string
+	label   string
+	icon    string
+	caption string
 }
 
-var morningKeys = []string{"g", "m", "opt+1", "opt+2", "opt+3", "w", "shift+a", "cmd+n", "esc"}
+var morningKeys = []string{"g", "m", "opt+1", "opt+2", "opt+3", "w", "shift+a", "cmd+n", "cmd+[", "esc"}
 
 type morningRow struct {
 	group string
@@ -171,8 +172,8 @@ func (a *app) morningItem(ws string, r morningRow) sdui.Item {
 		item.Icon, item.Tone = "exclamationmark.circle", "warning"
 		item.Caption, item.Badge = l.Text, labelOpen
 		if c, ok := a.store.card(ws, l.Card); ok {
-			item.Caption = a.needCaption(ws, c)
-			item.Badge = waitsLabel(c.State)
+			item.Caption = a.needCaption(ws, c, "")
+			item.Badge, item.Icon = needAction(c)
 		}
 	case groupBroken:
 		item.Icon, item.Tone = "exclamationmark.triangle", "danger"
@@ -187,35 +188,25 @@ func (a *app) morningItem(ws string, r morningRow) sdui.Item {
 	return item
 }
 
-func waitsLabel(state string) string {
-	switch state {
-	case stateAsksYou:
-		return labelAnswer
-	case stateWaitsForApproval:
-		return labelApprove
-	}
-	return labelOpen
-}
-
 func rowActions(r morningRow) []rowAction {
 	switch r.group {
 	case groupBroken:
 		return []rowAction{
-			{actionMoreRounds, "More rounds", "arrow.clockwise"},
-			{actionByHand, "Take it by hand", "hand.raised"},
-			{actionToAnalyst, "To the Analyst", "arrow.uturn.backward"},
-			{actionWontDo, "Won't do", "xmark"},
+			{actionMoreRounds, "More rounds", "arrow.clockwise", ""},
+			{actionByHand, "Take it by hand", "hand.raised", ""},
+			{actionToAnalyst, "To the Analyst", "arrow.uturn.backward", ""},
+			{actionWontDo, "Won't do", "xmark", "Archives the card"},
 		}
 	case groupSettled:
 		return []rowAction{
-			{actionGiveBack, "Give it back to me", "arrow.uturn.left"},
-			{actionMarkRead, "Mark read", "checkmark"},
-			{actionSeeDiff, "See the diff", "doc.text.magnifyingglass"},
+			{actionGiveBack, "Give it back to me", "arrow.uturn.left", ""},
+			{actionMarkRead, "Mark read", "checkmark", ""},
+			{actionSeeDiff, "See the diff", "doc.text.magnifyingglass", ""},
 		}
 	case groupLanded:
 		return []rowAction{
-			{actionOpenRevert, "Open to revert", "arrow.uturn.backward.circle"},
-			{actionMarkRead, "Mark read", "checkmark"},
+			{actionOpenRevert, "Open to revert", "arrow.uturn.backward.circle", ""},
+			{actionMarkRead, "Mark read", "checkmark", ""},
 		}
 	}
 	return nil
@@ -225,7 +216,7 @@ func actionItems(r morningRow) []sdui.Item {
 	acts := rowActions(r)
 	items := make([]sdui.Item, 0, len(acts))
 	for _, act := range acts {
-		items = append(items, sdui.Item{ID: rowActionPrefix + act.action, Label: act.label, Icon: act.icon})
+		items = append(items, sdui.Item{ID: rowActionPrefix + act.action, Label: act.label, Icon: act.icon, Caption: act.caption, Faint: act.action == actionWontDo})
 	}
 	return items
 }
@@ -297,7 +288,7 @@ func awayLine(m Morning, on bool) string {
 		open = append(open, strconv.Itoa(n)+" "+oneOrMany(n, "waits", "wait")+" for you")
 	}
 	if n := len(m.Broken); n > 0 {
-		open = append(open, strconv.Itoa(n)+" "+oneOrMany(n, "is", "are")+" broken")
+		open = append(open, strconv.Itoa(n)+" "+"blocked or out of rounds")
 	}
 	var parts []string
 	if len(done) > 0 {
@@ -386,12 +377,12 @@ func (a *app) morningAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref stri
 			action = actionAway
 		case "cmd+n":
 			return a.show(ctx, ws, pageIdea, mac)
-		case "esc":
+		case "esc", "cmd+[":
 			if !mac {
 				return nil, nil
 			}
 			if group != "" {
-				return a.show(ctx, ws, pageMorning, mac)
+				return a.goBack(ctx, ws, id)
 			}
 			return a.show(ctx, ws, pageNeeds, mac)
 		default:

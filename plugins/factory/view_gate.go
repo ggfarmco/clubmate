@@ -6,12 +6,16 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
+	"time"
 
 	"clubmate/pkg/cmdid"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 )
+
+var errGateLeft = errors.New("this card left the gate")
 
 const (
 	actionApprove  = "approve"
@@ -25,6 +29,11 @@ const (
 	formAsk  = "ask"
 	formBack = "back"
 
+	entryKey    = "/entry"
+	foldedLines = 4
+
+	threadLabelChars = 140
+
 	threadTailLines = 10
 )
 
@@ -33,7 +42,7 @@ const (
 	gateKeyHints = gateKeyLine + " · R open review · ⌘N new card or idea"
 )
 
-var gateKeys = []string{"a", "q", "b", "r", "cmd+n", "esc"}
+var gateKeys = []string{"a", "q", "b", "r", "cmd+n", "cmd+[", "esc"}
 
 func (a *app) gateCards(ws string, b Board, step string) []Card {
 	var out []Card
@@ -44,6 +53,21 @@ func (a *app) gateCards(ws string, b Board, step string) []Card {
 	}
 	slices.SortStableFunc(out, func(x, y Card) int { return a.needSince(ws, x).Compare(a.needSince(ws, y)) })
 	return out
+}
+
+func (a *app) gateHints(b Board, s Step) string {
+	if len(backSteps(b, s.ID)) == 0 {
+		return strings.Replace(gateKeyHints, " · B send back", "", 1)
+	}
+	return gateKeyHints
+}
+
+func (a *app) gateLine(ws, ref string) string {
+	b, s, _, _, ok := a.gateOf(ws, ref)
+	if !ok || len(backSteps(b, s.ID)) > 0 {
+		return gateKeyLine
+	}
+	return strings.Replace(gateKeyLine, " · B send back", "", 1)
 }
 
 func (a *app) gateOf(ws, ref string) (Board, Step, []Card, Card, bool) {
@@ -59,12 +83,38 @@ func (a *app) gateOf(ws, ref string) (Board, Step, []Card, Card, bool) {
 	}
 	cards := a.gateCards(ws, b, step)
 	var picked Card
-	if i := slices.IndexFunc(cards, func(c Card) bool { return c.ID == q.Get("card") }); i >= 0 {
+	want := cmp.Or(q.Get("card"), a.shownCard(ws, kindGate+":"+ref))
+	if i := slices.IndexFunc(cards, func(c Card) bool { return c.ID == want }); i >= 0 {
 		picked = cards[i]
 	} else if len(cards) > 0 {
 		picked = cards[0]
 	}
 	return b, s, cards, picked, true
+}
+
+func (a *app) noteShown(ws, page, card string) {
+	if a.ui == nil {
+		return
+	}
+	a.ui.mu.Lock()
+	a.ui.pages(ws).shown[page] = card
+	a.ui.mu.Unlock()
+}
+
+func (a *app) openAnew(ws, target string) {
+	kind, ref := pageOf(target)
+	if _, q := pageQuery(ref); kind == kindGate && q.Get("card") == "" {
+		a.noteShown(ws, target, "")
+	}
+}
+
+func (a *app) shownCard(ws, page string) string {
+	if a.ui == nil {
+		return ""
+	}
+	a.ui.mu.Lock()
+	defer a.ui.mu.Unlock()
+	return a.ui.pages(ws).shown[page]
 }
 
 func (a *app) gateView(ctx context.Context, ws, ref string) sdui.Node {
@@ -73,42 +123,103 @@ func (a *app) gateView(ctx context.Context, ws, ref string) sdui.Node {
 		return sdui.Empty(textGone)
 	}
 	id := kindGate + ":" + ref
-	title := roleTitle(b, s) + " gate"
-	header := sdui.Header(title, sdui.HeaderProps{Icon: "checkmark.seal", Meta: b.Title})
-	body := []sdui.Node{header, sdui.MutedText(a.ruleLine(ws, b, s))}
-	if len(cards) == 0 {
-		body = append(body, sdui.Empty("No card waits at this gate"))
-		return pageKeys(id, gateKeys, gateKeyHints, sdui.VStack(body...))
+	header := sdui.Header(roleTitle(b, s)+" gate", sdui.HeaderProps{Icon: "checkmark.seal", Meta: b.Title})
+	decision := []sdui.Node{sdui.MutedText(a.ruleLine(ws, b, s))}
+	_, q := pageQuery(ref)
+	leftCard := ""
+	if want := cmp.Or(q.Get("card"), a.shownCard(ws, id)); want != "" && want != picked.ID {
+		leftCard = want
+		a.noteShown(ws, id, want)
+		decision = append(decision, a.leftNode(ws, id, b, want))
 	}
-	var rows []sdui.Item
+	if len(cards) == 0 {
+		decision = append(decision, sdui.Empty("No card waits at this gate"))
+		return pageKeys(id, gateKeys, a.gateHints(b, s), sdui.VStack(header, sdui.VStack(decision...)))
+	}
+	selected := gatePage(b.ID, s.ID, picked.ID)
+	left := sdui.Node{}
+	if leftCard != "" {
+		selected = ""
+		left = sdui.VStack(sdui.Scroll(sdui.VStack(decision...)), sdui.MutedText("Open a card from the queue to decide it."))
+	} else {
+		a.noteShown(ws, id, picked.ID)
+		content, actions := a.gatePicked(ctx, ws, id, b, s, picked)
+		left = sdui.VStack(sdui.Scroll(sdui.VStack(append(decision, content...)...)), actions)
+	}
+	queue := sdui.VStack(sdui.MutedText("Next at this gate"), a.gateQueue(ws, id, b, s, cards, selected))
+	return pageKeys(id, gateKeys, a.gateHints(b, s), sdui.VStack(header, sdui.Split("horizontal", left, queue)))
+}
+
+func (a *app) gateQueue(ws, id string, b Board, s Step, cards []Card, selected string) sdui.Node {
+	rows := make([]sdui.Item, 0, len(cards))
 	for _, c := range cards {
 		target := gatePage(b.ID, s.ID, c.ID)
-		rows = append(rows, sdui.Item{ID: target, Label: cardTitle(c), Caption: clockLine(a.fallbackOf(ws, c)), Icon: "rectangle.portrait", Activity: pageActivity(target)})
+		rows = append(rows, sdui.Item{ID: target, Label: cardTitle(c), Caption: a.fallbackWords(ws, c, false), Icon: "rectangle.portrait", Activity: pageActivity(target)})
 	}
-	body = append(body, sdui.WithPickLocal(sdui.WithAction(sdui.List(id+"/cards", rows, gatePage(b.ID, s.ID, picked.ID)), actionOpen)))
-	body = append(body, sdui.StrongText(cardTitle(picked)))
+	return sdui.WithPickLocal(sdui.WithAction(sdui.List(id+"/cards", rows, selected), actionOpen))
+}
+
+func (a *app) gatePicked(ctx context.Context, ws, id string, b Board, s Step, picked Card) ([]sdui.Node, sdui.Node) {
+	body := []sdui.Node{sdui.StrongText(cardTitle(picked)), sdui.MutedText(a.fallbackWords(ws, picked, true))}
+	if line := a.substituteLine(ws, picked); line != "" {
+		body = append(body, sdui.MutedText(line))
+	}
 	if picked.Text != "" {
-		body = append(body, sdui.Markdown(picked.Text))
+		body = append(body, foldedText(picked))
 	}
-	if summary := a.stepSummary(ws, picked, s.ID); summary != "" {
-		body = append(body, sdui.MutedText("Summary"), sdui.Markdown(summary))
-	}
-	body = append(body, property("Diff", a.diffLine(ctx, picked.ID)))
-	actions := []sdui.Node{
-		sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/approve", "Approve", "checkmark"), actionApprove), sdui.VariantPrimary),
+	body = append(body, a.summaryNodes(ws, b, picked, s.ID)...)
+	body = append(body, property("Diff", a.diffLine(ctx, picked.ID)), a.threadTail(ws, id, b, picked))
+	primary := sdui.HStack(
+		sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/approve", "Approve #"+strconv.Itoa(picked.Number), "checkmark"), actionApprove), sdui.VariantPrimary),
 		sdui.WithAction(sdui.Button(id+"/askOpen", "Ask or revise…", "questionmark.bubble"), actionAskOpen),
-		sdui.WithAction(sdui.Button(id+"/backOpen", "Send back to…", "arrow.uturn.backward"), actionBackOpen),
+	)
+	var more []sdui.Node
+	if len(backSteps(b, s.ID)) > 0 {
+		more = append(more, sdui.WithAction(sdui.Button(id+"/backOpen", "Send back to…", "arrow.uturn.backward"), actionBackOpen))
 	}
 	if a.hasWorktree(picked.ID) {
-		actions = append(actions, sdui.WithAction(sdui.Button(id+"/review", "Open review", "doc.text.magnifyingglass"), actionReview))
+		more = append(more, sdui.WithAction(sdui.Button(id+"/review", "Open review", "doc.text.magnifyingglass"), actionReview))
 	}
-	body = append(body, sdui.HStack(actions...))
+	row := primary
+	if len(more) > 0 {
+		row = sdui.WithTwoRows(sdui.HStack(primary, sdui.HStack(more...)))
+	}
+	pinned := []sdui.Node{row}
 	if f := a.form(ws, id); f.Kind != "" {
-		body = append(body, a.gateForm(id, b, s, f))
+		pinned = append([]sdui.Node{sdui.FitScroll(a.gateForm(id, b, s, f))}, pinned...)
 	}
-	body = append(body, a.threadTail(ws, id, b, picked))
-	body = append(body, sdui.MutedText(gateFooter(a.fallbackOf(ws, picked))))
-	return pageKeys(id, gateKeys, gateKeyHints, sdui.VStack(sdui.Scroll(sdui.VStack(body...))))
+	return body, sdui.VStack(pinned...)
+}
+
+func foldedText(c Card) sdui.Node {
+	return sdui.WithLines(sdui.Text(c.Text), foldedLines)
+}
+
+func (a *app) summaryNodes(ws string, b Board, c Card, step string) []sdui.Node {
+	note, ok := a.stepSummary(ws, c, step)
+	if !ok {
+		return nil
+	}
+	title := "Summary"
+	if s, found := stepOf(b, note.From); found && note.From != "" {
+		title += " · " + roleTitle(b, s)
+	}
+	return []sdui.Node{sdui.MutedText(title), sdui.Markdown(note.Text)}
+}
+
+func (a *app) leftNode(ws, id string, b Board, card string) sdui.Node {
+	c, ok := a.store.card(ws, card)
+	if !ok {
+		return sdui.MutedText("This card is gone")
+	}
+	where := "now at " + c.Step
+	if s, ok := stepOf(b, c.Step); ok {
+		where = "now at " + s.Title
+	}
+	line := fmt.Sprintf("#%d left this gate · %s", c.Number, where)
+	target := a.cardTarget(ws, c.ID)
+	row := sdui.Item{ID: target, Label: line, Caption: "Open " + cardTitle(c), Icon: "arrow.right.circle", Activity: pageActivity(target)}
+	return sdui.WithPickLocal(sdui.WithAction(sdui.List(id+"/left", []sdui.Item{row}, ""), actionOpen))
 }
 
 func (a *app) deciderName(ws string, b Board, s Step) string {
@@ -132,29 +243,13 @@ func (a *app) ruleLine(ws string, b Board, s Step) string {
 	if g.Fallback != nil {
 		parts = append(parts, fmt.Sprintf("if you are away or silent %d min: %s", int(g.Fallback.After.Minutes()), a.whoName(ws, g.Fallback.To)))
 	} else {
-		parts = append(parts, "no fallback")
+		parts = append(parts, wordsNoFallback)
 	}
 	return strings.Join(parts, " · ")
 }
 
-func gateFooter(fb *sdui.BoardFallback) string {
-	switch {
-	case fb == nil:
-		return ""
-	case fb.Paused:
-		return fmt.Sprintf("%d min left, paused", (fb.Left+59)/60)
-	}
-	return clockLine(fb)
-}
-
-func (a *app) stepSummary(ws string, c Card, step string) string {
-	entries := a.tl.list(ws, c.ID, 0, a.tl.count(ws, c.ID))
-	for _, e := range slices.Backward(entries) {
-		if e.Kind == entryPost && e.Step == step && !isUserAddress(e.By) {
-			return e.Text
-		}
-	}
-	return ""
+func (a *app) stepSummary(ws string, c Card, step string) (stepNote, bool) {
+	return stepNoteOf(a.tl.list(ws, c.ID, 0, a.tl.count(ws, c.ID)), step)
 }
 
 func (a *app) diffLine(ctx context.Context, card string) string {
@@ -170,11 +265,27 @@ func (a *app) threadTail(ws, id string, b Board, c Card) sdui.Node {
 	if len(entries) == 0 {
 		return sdui.MutedText("Nothing in the thread yet")
 	}
+	opened := a.form(ws, id+entryKey).Step
 	items := make([]sdui.Item, 0, len(entries))
+	var whole sdui.Node
 	for _, e := range entries {
-		items = append(items, sdui.Item{ID: e.ID, Label: a.entryText(ws, b, e), Caption: e.At.Format(entryLayout), Icon: entryIcon(e)})
+		item := sdui.Item{ID: e.ID, Label: clip(strings.Join(strings.Fields(a.entryText(ws, b, e)), " "), threadLabelChars), Detail: e.At.In(time.Local).Format(entryLayout), Icon: entryIcon(e)}
+		if e.Kind == entryRetro && e.Run != "" {
+			item.Caption = "transcript"
+		}
+		if e.Kind != entryPost && !(e.Kind == entryRetro && e.Run != "") {
+			item.Disabled = true
+		}
+		if e.ID == opened && e.Kind == entryPost {
+			whole = sdui.VStack(sdui.MutedText(a.whoName(ws, e.By)), sdui.Markdown(e.Text))
+		}
+		items = append(items, item)
 	}
-	return sdui.VStack(sdui.MutedText("Thread"), sdui.List(id+"/thread", items, ""))
+	list := sdui.WithAction(sdui.List(id+"/thread", items, ""), actionEntry)
+	if whole.Type == "" {
+		return sdui.VStack(sdui.MutedText("Thread"), list)
+	}
+	return sdui.VStack(sdui.MutedText("Thread"), list, whole)
 }
 
 func (a *app) gateForm(id string, b Board, s Step, f pageForm) sdui.Node {
@@ -201,6 +312,17 @@ func (a *app) gateAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref string,
 	if !ok {
 		return nil, errNoOpenGate
 	}
+	_, q := pageQuery(ref)
+	want := cmp.Or(a.shownCard(ws, id), q.Get("card"))
+	left := false
+	if want != "" {
+		cards := a.gateCards(ws, b, s.ID)
+		if i := slices.IndexFunc(cards, func(c Card) bool { return c.ID == want }); i >= 0 {
+			picked = cards[i]
+		} else {
+			left = true
+		}
+	}
 	action := ev.Action
 	if action == actionKey {
 		combo, err := stringValue(ev.Value)
@@ -218,21 +340,24 @@ func (a *app) gateAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref string,
 			action = actionReview
 		case "cmd+n":
 			return a.show(ctx, ws, pageIdea, mac)
-		case "esc":
+		case "esc", "cmd+[":
 			if !mac {
 				return nil, nil
 			}
-			if a.form(ws, id).Kind != "" {
+			if combo == "esc" && a.form(ws, id).Kind != "" {
 				a.setForm(ws, id, pageForm{})
 				return nil, nil
 			}
-			return a.show(ctx, ws, a.origin(ws, id, boardPage(b.ID)), mac)
+			return a.goBack(ctx, ws, id)
 		default:
 			return nil, nil
 		}
 	}
 	notes := fieldsValue(ev.Value)[id+"/form/notes"]
 	answer := func(verdict, step string) (any, error) {
+		if left {
+			return nil, errGateLeft
+		}
 		if picked.ID == "" {
 			return nil, errNoOpenGate
 		}
@@ -257,6 +382,9 @@ func (a *app) gateAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref string,
 	case actionAskOpen:
 		a.setForm(ws, id, pageForm{Kind: formAsk})
 	case actionBackOpen:
+		if len(backSteps(b, s.ID)) == 0 {
+			return nil, nil
+		}
 		a.setForm(ws, id, pageForm{Kind: formBack})
 	case actionBackStep:
 		step, err := stringValue(ev.Value)
@@ -266,7 +394,19 @@ func (a *app) gateAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref string,
 		a.setForm(ws, id, pageForm{Kind: formBack, Step: step})
 	case actionCloseForm:
 		a.setForm(ws, id, pageForm{})
+	case actionEntry:
+		value, err := stringValue(ev.Value)
+		if err != nil {
+			return nil, err
+		}
+		if left || picked.ID == "" {
+			return nil, nil
+		}
+		return a.gateEntry(ctx, ev, id, picked, value, mac)
 	case actionReview:
+		if left {
+			return nil, errGateLeft
+		}
 		if picked.ID == "" {
 			return nil, errNoOpenGate
 		}
@@ -274,6 +414,26 @@ func (a *app) gateAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref string,
 		return nil, err
 	default:
 		return nil, errors.New("unknown action " + action)
+	}
+	return nil, nil
+}
+
+func (a *app) gateEntry(ctx context.Context, ev pluginsdk.UIEvent, id string, c Card, entry string, mac bool) (any, error) {
+	ws := ev.WorkspaceID
+	entries := a.tl.list(ws, c.ID, 0, a.tl.count(ws, c.ID))
+	i := slices.IndexFunc(entries, func(e Entry) bool { return e.ID == entry })
+	if i < 0 {
+		return nil, nil
+	}
+	switch e := entries[i]; {
+	case e.Kind == entryPost:
+		next := entry
+		if a.form(ws, id+entryKey).Step == entry {
+			next = ""
+		}
+		a.setForm(ws, id+entryKey, pageForm{Kind: formPick, Step: next})
+	case e.Kind == entryRetro && e.Run != "":
+		return a.openEntry(ctx, ev, c, entry, mac)
 	}
 	return nil, nil
 }

@@ -35,7 +35,7 @@ const (
 )
 
 const (
-	howtoKeyLine    = "T trial card · C change · ⌘↩ switch it on · Esc back"
+	howtoKeyLine    = "T trial card · C change · ⌘↩ switch it on · Esc board"
 	newBoardKeyLine = "⌘↩ open the Board writer · Esc back"
 	writerOpenLabel = "Open the Board writer"
 	routeHint       = "Click a step to fill its role · hover a step or an arrow for its rules"
@@ -45,7 +45,7 @@ const (
 )
 
 var (
-	howtoKeys    = []string{"t", "c", "shift+e", "esc", "cmd+n"}
+	howtoKeys    = []string{"t", "c", "shift+e", "shift+b", "shift+t", "shift+h", "shift+j", "esc", "cmd+n"}
 	slugReplacer = regexp.MustCompile(`[^a-z0-9]+`)
 )
 
@@ -128,7 +128,7 @@ func (a *app) howtoView(ws, id, ref string) sdui.Node {
 		}
 		actions = append(actions, on)
 	}
-	body := []sdui.Node{sdui.Header("How this board works · "+b.Title, sdui.HeaderProps{Icon: "questionmark.circle", Meta: meta}, actions...)}
+	body := []sdui.Node{sdui.Header("How this board works · "+b.Title, sdui.HeaderProps{Icon: "questionmark.circle", Meta: meta}, actions...), boardViews(b, id)}
 	switch f.Kind {
 	case formChange:
 		body = append(body, a.changeForm(id))
@@ -321,6 +321,7 @@ func (a *app) liveChangeNode(ws string, b Board) sdui.Node {
 	}
 	items := make([]sdui.Item, 0, len(changes))
 	for _, r := range orderRules(changes) {
+		r.item.Disabled = true
 		items = append(items, r.item)
 	}
 	nodes := []sdui.Node{sdui.StrongText("This change waits until you switch it on")}
@@ -334,10 +335,10 @@ func (a *app) liveChangeNode(ws string, b Board) sdui.Node {
 		if !ok {
 			continue
 		}
-		cards = append(cards, sdui.Item{ID: "impact:" + i.Card, Label: fmt.Sprintf("#%d %s", i.Number, c.Title), Caption: impactText(b, i), Icon: "rectangle.portrait"})
+		cards = append(cards, sdui.Item{ID: i.Card, Label: fmt.Sprintf("#%d %s", i.Number, c.Title), Caption: impactText(b, i), Icon: "rectangle.portrait"})
 	}
 	if len(cards) > 0 {
-		nodes = append(nodes, sdui.MutedText("Cards on the board now"), sdui.List(b.ID+"/impact", cards, ""))
+		nodes = append(nodes, sdui.MutedText("Cards on the board now"), sdui.WithAction(sdui.List(b.ID+"/impact", cards, ""), actionOpenCard))
 	}
 	return sdui.Card("warning", "exclamationmark.triangle", nodes...)
 }

@@ -2,6 +2,7 @@ package main
 
 import (
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -27,16 +28,39 @@ func TestTimelinePagesReplaceEachOther(t *testing.T) {
 	}
 
 	first := timelineRows(t, a, cardPage(c.ID))
-	require.Len(t, first, 51)
+	require.Len(t, first, 1)
 	assert.Equal(t, cardPage(c.ID+"?before=70"), first[0].ID)
 	assert.Equal(t, pageActivity(first[0].ID), first[0].Activity)
-	assert.Contains(t, first[1].Label, "post 70")
+	firstPage := treeJSON(t, a.pageTree(t.Context(), testWS, cardPage(c.ID)))
+	assert.Contains(t, firstPage, `"text":"post 70"`)
+	assert.Contains(t, firstPage, `"text":"post 119"`)
+	assert.NotContains(t, firstPage, `"text":"post 69"`)
 
 	earlier := timelineRows(t, a, first[0].ID)
-	require.Len(t, earlier, 51)
+	require.Len(t, earlier, 1)
 	assert.Equal(t, cardPage(c.ID+"?before=20"), earlier[0].ID)
-	assert.Contains(t, earlier[1].Label, "post 20")
-	assert.Contains(t, earlier[50].Label, "post 69")
+	earlierPage := treeJSON(t, a.pageTree(t.Context(), testWS, first[0].ID))
+	assert.Contains(t, earlierPage, `"text":"post 20"`)
+	assert.Contains(t, earlierPage, `"text":"post 69"`)
+	assert.NotContains(t, earlierPage, `"text":"post 70"`)
+}
+
+func TestCardPageSaysWhyItCameBackAboveTheRouteAndNamesTheTitleOnce(t *testing.T) {
+	a := newTestApp(t)
+	a.exec = newFakeExecutor()
+	b := a.testBoard(t)
+	c := a.testCard(t, b, "qa", stateWorking)
+	_, err := a.tl.append(t.Context(), testWS, c.ID, Entry{Kind: entryMove, By: userLocal, From: "qa", To: "dev", Back: true, Why: "tests fail"})
+	require.NoError(t, err)
+	_, err = a.store.mutateCard(t.Context(), testWS, c.ID, func(c *Card) error { c.Step = "dev"; return nil })
+	require.NoError(t, err)
+
+	page := treeJSON(t, a.pageTree(t.Context(), testWS, cardPage(c.ID)))
+
+	assert.Contains(t, page, "↩ Came back from QA: tests fail")
+	assert.Less(t, strings.Index(page, "Came back from QA"), strings.Index(page, `"text":"Route"`))
+	assert.Equal(t, 1, strings.Count(page, "#1 card"))
+	assert.NotContains(t, page, "Now in")
 }
 
 func TestPhoneAnswerPassesTheUsersText(t *testing.T) {
@@ -72,4 +96,5 @@ func TestRouteShowsRoundsOfTheStepWorkWentBackTo(t *testing.T) {
 
 	assert.Contains(t, lines, "● Developer · here · ↺ 1 of 3")
 	assert.Contains(t, lines, "○ QA")
+	assert.Contains(t, lines, "○ Merge · Requester")
 }

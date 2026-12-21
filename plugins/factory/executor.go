@@ -20,6 +20,7 @@ const (
 	execLandRefused = "landRefused"
 	execFailed      = "failed"
 	execReady       = "ready"
+	execDiff        = "diff"
 
 	runtimeClaude = "claude"
 	runtimeCodex  = "codex"

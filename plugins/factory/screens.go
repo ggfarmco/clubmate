@@ -1,7 +1,6 @@
 package main
 
 import (
-	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
@@ -81,7 +80,9 @@ type pagesUI struct {
 	home   [sha256.Size]byte
 	dirty  scope
 	forms  map[string]pageForm
-	backs  map[string]string
+	hist   history
+	front  string
+	shown  map[string]string
 
 	runtimes []RuntimeInfo
 }
@@ -99,6 +100,7 @@ type pageForm struct {
 	Step    string
 	Runtime string
 	Lines   []string
+	Side    string
 }
 
 func newScreenUI() *screenUI {
@@ -108,7 +110,7 @@ func newScreenUI() *screenUI {
 func (u *screenUI) pages(ws string) *pagesUI {
 	p := u.ws[ws]
 	if p == nil {
-		p = &pagesUI{phone: map[string]bool{}, sent: map[string][sha256.Size]byte{}, forms: map[string]pageForm{}, backs: map[string]string{}}
+		p = &pagesUI{phone: map[string]bool{}, sent: map[string][sha256.Size]byte{}, forms: map[string]pageForm{}, shown: map[string]string{}}
 		u.ws[ws] = p
 	}
 	return p
@@ -186,10 +188,14 @@ func openPage(id string) map[string]any {
 }
 
 func (a *app) pageTree(ctx context.Context, ws, id string) sdui.Node {
+	return a.pageTreeFor(ctx, ws, id, false)
+}
+
+func (a *app) pageTreeFor(ctx context.Context, ws, id string, mac bool) sdui.Node {
 	kind, ref := pageOf(id)
 	switch kind {
 	case pageNeeds:
-		return a.needsView(ws)
+		return a.needsView(ws, mac)
 	case kindBoard:
 		return a.boardView(ws, ref)
 	case kindCard:
@@ -222,8 +228,12 @@ func pageKeys(id string, keys []string, hints string, child sdui.Node) sdui.Node
 }
 
 func (a *app) keyLine(ws, id string) string {
-	if kind, _ := pageOf(id); kind == pageMorning {
+	kind, ref := pageOf(id)
+	if kind == pageMorning {
 		return a.morningKeyLine(ws, id)
+	}
+	if kind == kindGate {
+		return a.gateLine(ws, ref)
 	}
 	return macKeyLine(id)
 }
@@ -397,9 +407,14 @@ func (s scope) covers(id string) bool {
 
 func (a *app) renderView(ctx context.Context, ws, id string) {
 	a.prepare(ctx, ws, id)
-	node := a.pageTree(ctx, ws, id)
+	node := a.pageTreeFor(ctx, ws, id, true)
 	if line := a.keyLine(ws, id); line != "" {
 		node, _ = withKeyLine(node, line)
+	}
+	if isDetail(id) && a.pageExists(ws, id) {
+		if _, name := a.back(ws, id); name != "" {
+			node, _ = withBack(node, id, name)
+		}
 	}
 	raw, err := json.Marshal(node)
 	if err != nil {
@@ -485,6 +500,9 @@ func (a *app) screenEvent(ctx context.Context, payload json.RawMessage) {
 		}
 	}
 	a.ui.mu.Unlock()
+	if len(front) > 0 {
+		a.arriveFront(s.Workspace, front[0])
+	}
 	for _, id := range append(front, behind...) {
 		a.renderView(ctx, s.Workspace, id)
 	}
@@ -583,6 +601,20 @@ func (a *app) act(ctx context.Context, ev pluginsdk.UIEvent, id string, mac bool
 			return nil, err
 		}
 		return a.show(ctx, ev.WorkspaceID, target, mac)
+	case actionBack:
+		if !mac {
+			return nil, nil
+		}
+		return a.goBack(ctx, ev.WorkspaceID, id)
+	case actionView:
+		target, err := stringValue(ev.Value)
+		if err != nil {
+			return nil, err
+		}
+		if !isView(target) {
+			return nil, nil
+		}
+		return a.show(ctx, ev.WorkspaceID, target, mac)
 	case actionOpenCard:
 		card, err := stringValue(ev.Value)
 		if err != nil {
@@ -591,6 +623,11 @@ func (a *app) act(ctx context.Context, ev pluginsdk.UIEvent, id string, mac bool
 		return a.show(ctx, ev.WorkspaceID, a.cardTarget(ev.WorkspaceID, card), mac)
 	}
 	kind, ref := pageOf(id)
+	if board := viewBoard(id); board != "" && ev.Action == actionKey {
+		if combo, _ := stringValue(ev.Value); viewKeyTarget(combo, board) != "" {
+			return a.show(ctx, ev.WorkspaceID, viewKeyTarget(combo, board), mac)
+		}
+	}
 	switch kind {
 	case kindBoard:
 		return a.boardAct(ctx, ev, ref, mac)
@@ -630,47 +667,24 @@ func (a *app) openSession(ctx context.Context, ev pluginsdk.UIEvent, mac bool) (
 }
 
 func (a *app) show(ctx context.Context, ws, target string, mac bool) (any, error) {
+	a.openAnew(ws, target)
 	if !mac {
 		return openPage(target), nil
 	}
 	if a.uiHost == nil {
 		return nil, nil
 	}
-	a.rememberOrigin(ctx, ws, target)
-	a.renderView(ctx, ws, target)
-	return nil, a.uiHost.Focus(ctx, ws, factorySection, viewSlot(target))
-}
-
-func (a *app) rememberOrigin(ctx context.Context, ws, target string) {
 	from, _ := ctx.Value(originKey{}).(string)
-	if kind, _ := pageOf(from); kind == kindCard || kind == kindGate || kind == "" {
-		return
-	}
-	if key := backKey(target); key != "" {
-		a.ui.mu.Lock()
-		a.ui.pages(ws).backs[key] = from
-		a.ui.mu.Unlock()
-	}
+	a.push(ws, from, target)
+	return nil, a.display(ctx, ws, target)
 }
 
-func backKey(target string) string {
-	kind, ref := pageOf(target)
-	if kind != kindCard && kind != kindGate {
-		return ""
+func (a *app) display(ctx context.Context, ws, target string) error {
+	if a.uiHost == nil {
+		return nil
 	}
-	base, _ := pageQuery(ref)
-	return kind + ":" + base
-}
-
-func (a *app) cameFrom(ws string, c Card) string {
-	return a.origin(ws, cardPage(c.ID), boardPage(c.Board))
-}
-
-func (a *app) origin(ws, target, fallback string) string {
-	a.ui.mu.Lock()
-	from := a.ui.pages(ws).backs[backKey(target)]
-	a.ui.mu.Unlock()
-	return cmp.Or(from, fallback)
+	a.renderView(ctx, ws, target)
+	return a.uiHost.Focus(ctx, ws, factorySection, viewSlot(target))
 }
 
 func (a *app) run(ctx context.Context, ev pluginsdk.UIEvent, command string, args any) (any, error) {

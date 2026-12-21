@@ -25,19 +25,19 @@ const (
 	actionFill        = "fill"
 	actionMake        = "make"
 	actionPickRuntime = "pickRuntime"
-	actionUp          = "up"
 
 	formFill     = "fill"
 	formNewAgent = "newAgent"
 	formResult   = "result"
 
 	fillPrefix     = "fill:"
+	roleRowPrefix  = "rolerow:"
 	runtimeTimeout = 3 * time.Second
 )
 
-const teamKeyLine = "j k role · ↩ open or fill · N new agent · R new role · Esc back"
+const teamKeyLine = "j k role · ↩ open or fill · N new agent · R new role · ⇧B board · Esc board"
 
-var teamKeys = []string{"n", "r", "esc", "cmd+n"}
+var teamKeys = []string{"n", "r", "shift+b", "shift+t", "shift+h", "shift+j", "esc", "cmd+n"}
 
 func (a *app) warmRuntimes(ctx context.Context, ws string) {
 	if a.exec == nil || a.ui == nil {
@@ -214,7 +214,7 @@ func (a *app) teamView(ws, id, ref string) sdui.Node {
 			if ag.CardsAtOnce > 1 {
 				detail += " · " + strconv.Itoa(ag.CardsAtOnce) + " at once"
 			}
-			rows = append(rows, sdui.Item{ID: page, Label: r.Title, Detail: detail, Caption: state, Icon: "person.crop.circle", Activity: pageActivity(page)})
+			rows = append(rows, sdui.Item{ID: roleRowPrefix + r.ID + ":" + ag.ID, Label: r.Title, Detail: detail, Caption: state, Icon: "person.crop.circle", Activity: pageActivity(page)})
 		}
 		if len(rows) == 0 {
 			rows = append(rows, sdui.Item{ID: fillPrefix + r.ID, Label: r.Title, Detail: "empty · fill it", Icon: "person.badge.plus", Tone: "warning"})
@@ -233,11 +233,10 @@ func (a *app) teamView(ws, id, ref string) sdui.Node {
 		page := agentPage(ag.ID, b.ID)
 		items = append(items, sdui.Item{ID: page, Label: strings.Join(ag.Roles, ", "), Detail: agentLine(ag), Caption: "not on a role of this board", Icon: "person.crop.circle", Faint: true, Activity: pageActivity(page)})
 	}
-	back := sdui.WithAction(sdui.Button(id+"/up", b.Title, "chevron.left"), actionUp)
 	add := sdui.WithAction(sdui.Button(id+"/new", "New agent", "plus"), actionNewAgent)
 	role := sdui.WithAction(sdui.Button(id+"/role", "New role…", "plus.bubble"), actionNewRole)
-	header := sdui.Header("Team · "+b.Title, sdui.HeaderProps{Icon: "person.2", Meta: countNoun(len(agents), "agent") + " · who fills each role"}, back, add, role)
-	body := []sdui.Node{header}
+	header := sdui.Header("Team · "+b.Title, sdui.HeaderProps{Icon: "person.2", Meta: countNoun(len(agents), "agent") + " · who fills each role"}, add, role)
+	body := []sdui.Node{header, boardViews(b, id)}
 	if f := a.form(ws, id); f.Kind != "" {
 		body = append(body, a.teamForm(ws, id, b, f))
 	}
@@ -450,8 +449,6 @@ func (a *app) teamAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref string,
 			return a.show(ctx, ws, pageIdea, mac)
 		}
 		return nil, nil
-	case actionUp:
-		return a.show(ctx, ws, boardPage(b.ID), mac)
 	case actionNewAgent:
 		a.setForm(ws, id, pageForm{Kind: formNewAgent})
 	case actionNewRole:
@@ -468,6 +465,10 @@ func (a *app) teamAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref string,
 		if role, ok := strings.CutPrefix(target, fillPrefix); ok {
 			a.setForm(ws, id, pageForm{Kind: formFill, Step: role})
 			return nil, nil
+		}
+		if rest, ok := strings.CutPrefix(target, roleRowPrefix); ok {
+			_, agent, _ := strings.Cut(rest, ":")
+			return a.show(ctx, ws, agentPage(agent, b.ID), mac)
 		}
 		if kind, _ := pageOf(target); kind != kindAgent {
 			return nil, nil

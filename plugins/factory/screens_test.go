@@ -87,9 +87,13 @@ type screenEnv struct {
 }
 
 func newScreenEnv(t *testing.T) *screenEnv {
+	return newScreenEnvAt(t, time.Now)
+}
+
+func newScreenEnvAt(t *testing.T, now func() time.Time) *screenEnv {
 	e := &pullEnv{t: t, kv: newMemKV(), fx: newFakeExecutor(), host: &fakeHost{pages: map[string]string{}, dots: map[string]int{}}}
 	ui := &fakeUI{trees: map[string]sdui.Node{}}
-	a := newTestAppOn(t, e.kv, time.Now)
+	a := newTestAppOn(t, e.kv, now)
 	a.wire(e.fx, e.host)
 	a.uiHost = ui
 	t.Cleanup(a.stopWork)
@@ -156,6 +160,7 @@ func TestPageIsTheSameInTheViewSlotAndOnThePhone(t *testing.T) {
 	phone, err := e.a.pageScreen(t.Context(), pluginsdk.ScreenRequest{WorkspaceID: testWS, Route: routePage, Params: sdui.Params{pageParam: id}})
 	require.NoError(t, err)
 	withLine, _ := withKeyLine(phone.Tree, macKeyLine(id))
+	withLine, _ = withBack(withLine, id, "Dev")
 	assert.JSONEq(t, treeJSON(t, mac), treeJSON(t, withLine))
 	assert.Contains(t, treeJSON(t, mac), "Add a login")
 }
@@ -228,7 +233,7 @@ func (e *screenEnv) allPages() []sdui.Node {
 	e.a.setForm(testWS, gate, pageForm{Kind: formAsk})
 	card := cardPage(c.ID)
 	e.a.setForm(testWS, card, pageForm{Kind: formMove})
-	ag := e.agent(agentWriteArgs{Name: "Dev", Roles: []string{"Developer"}})
+	ag := e.agent(agentWriteArgs{Name: "Dev", Roles: []string{"Developer", "QA"}})
 	profile, team, howto := agentPage(ag.ID, b.ID), kindTeam+":"+b.ID, howtoPage(b.ID)
 	e.a.setForm(testWS, profile, pageForm{Kind: formEdit})
 	e.a.setForm(testWS, team, pageForm{Kind: formNewAgent})
@@ -257,7 +262,7 @@ func TestFactoryShortcutsAreDeclared(t *testing.T) {
 	for _, page := range pages {
 		for _, n := range findNodes(page, func(n sdui.Node) bool { return n.Type == "keys" }) {
 			for _, k := range n.Props["keys"].([]string) {
-				if k == sdui.KeyEsc {
+				if k == sdui.KeyEsc || k == sdui.KeyTab {
 					continue
 				}
 				assert.Contains(t, declared, k, "key %q of %s", k, n.ID)
@@ -446,16 +451,54 @@ func TestBoardHeaderIsOneLineWithALabeledAutomationRow(t *testing.T) {
 
 	header := findNodes(page, func(n sdui.Node) bool { return n.Type == "header" })[0]
 	rows := findNodes(page, func(n sdui.Node) bool {
-		return n.Type == "stack" && len(n.Children) == 3 && n.Children[2].Type == "toggle"
+		return n.Type == "stack" && len(n.Children) == 4 && n.Children[3].Type == "toggle"
 	})
-	_, err := e.event(boardPage(b.ID), actionTeam, nil)
+	_, err := e.event(boardPage(b.ID), actionView, kindTeam+":"+b.ID)
 
 	require.NoError(t, err)
 	assert.NotContains(t, header.Props["meta"], "Requester")
+	assert.NotContains(t, header.Props["meta"], "automation")
+	assert.Equal(t, "up to 20 a day", rows[0].Children[1].Props["text"])
 	assert.Empty(t, findNodes(page, func(n sdui.Node) bool { return n.Type == "list" && n.ID == boardPage(b.ID)+"/links" }))
 	require.Len(t, rows, 1)
 	assert.Equal(t, "Accepts cards from automation", rows[0].Children[0].Props["text"])
 	e.ui.mu.Lock()
 	defer e.ui.mu.Unlock()
 	assert.Equal(t, viewSlot(kindTeam+":"+b.ID), e.ui.focused[len(e.ui.focused)-1])
+}
+
+func TestEveryListWithClickableRowsHasAnAction(t *testing.T) {
+	e := newScreenEnv(t)
+	b := e.board()
+	c, _ := e.a.waitAtGate(t, b)
+	for i, text := range []string{"one", "two"} {
+		_, err := e.a.tl.append(t.Context(), testWS, c.ID, Entry{Kind: entryPost, By: userLocal, Step: "architect", Text: text, At: time.Now().Add(time.Duration(i) * time.Minute)})
+		require.NoError(t, err)
+	}
+	ag := e.agent(agentWriteArgs{Name: "Dev", Roles: []string{"Developer"}, Knowledge: &[]string{"team/dev.md"}})
+	_, err := e.a.store.mutateBoard(t.Context(), testWS, b.ID, func(b *Board) error {
+		next := *b
+		next.Steps = slices.Clone(b.Steps[:len(b.Steps)-1])
+		b.Pending = &next
+		return nil
+	})
+	require.NoError(t, err)
+	ids := []string{pageNeeds, boardPage(b.ID), cardPage(c.ID), gatePage(b.ID, c.Step, c.ID), agentPage(ag.ID, b.ID), kindTeam + ":" + b.ID, howtoPage(b.ID), journalPage(b.ID, journalFilter{}), pageIdea, pageMine, pageMorning}
+	trees := map[string]sdui.Node{"sidebar": e.a.homeTree(testWS)}
+	for _, id := range ids {
+		trees[id] = e.a.pageTreeFor(t.Context(), testWS, id, true)
+	}
+
+	for id, tree := range trees {
+		for _, list := range findNodes(tree, func(n sdui.Node) bool { return n.Type == "list" }) {
+			items, _ := list.Props["items"].([]sdui.Item)
+			clickable := slices.ContainsFunc(items, func(it sdui.Item) bool { return !it.Disabled && !it.Section })
+			action, _ := list.Props["action"].(string)
+			if clickable && action == "" && list.On[sdui.OnSelect].Do == "" {
+				t.Errorf("list %q of %s has rows that send select and no action", list.ID, id)
+			}
+		}
+	}
+	assert.Contains(t, treeJSON(t, trees[howtoPage(b.ID)]), "waits until you switch it on")
+	assert.Contains(t, treeJSON(t, trees[agentPage(ag.ID, b.ID)]), "team/dev.md")
 }
