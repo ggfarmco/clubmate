@@ -18,7 +18,7 @@ This replaces the parts of `design/features/plugin-screens/rules.md` § Sidebar 
 - **One place.** The show/hide-sidebar button is right after the traffic lights and keeps its pixel with the sidebar shown and hidden. It is not in the status line.
 - **Sidebar shown:** the header reads lights · button · title … bell. The drawer under 1000 pt has the same header; its button closes the drawer, as ⌃⌘S.
 - **Sidebar hidden:** no top row. While the pointer is in the top-left 120 × 48 pt, a glass tag shows the lights and the button, each on the pixel it has in the header.
-- **Status line, left:** "N need you", then the name of what is on screen.
+- **Status line:** the name of what is on screen, right after the dock; "N need you" is before the bell (21 Dec 2026, `design/features/dock-hidden/rules.md`).
 - **Full screen:** while the title bar is up (the pointer at the top edge), its glass capsule holds the lights and the button after them, as in a window; the button shows or hides the sidebar. While the title bar is away (no lights), the button is at the left edge of the header; with the sidebar hidden the corner tag holds the button alone. The title bar covers the corner tag, so without the button in the capsule full screen had no button in sight (the user, 11 Dec 2026).
 - **Sidebar on the right:** the hide button is at the right end of the sidebar header (glyph `sidebar.right`); the lights show only in the corner tag on hover. With the sidebar hidden the show button is in that top-left tag after the lights, not in a top-right tag as `R1-4-Edges` draws: the main pane's name tag sits in the top-right corner, and a second tag there would cover it.
 - Keys do not change: ⌃⌘S.

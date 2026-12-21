@@ -124,10 +124,11 @@ After `:qa` or Quit nvim the row is under Not started and the main area shows "n
 ## Sidebar hidden, and narrow windows
 
 - **No top row.** The traffic lights hide with the sidebar. They show with the show-sidebar button in a glass tag while the pointer is in the top-left 120 × 48 pt, each on the pixel it has in the sidebar header (`design/features/sidebar-button/rules.md`, 10 Dec 2026).
-- **Status line, left:** "N need you", then the name of what is on screen: the session on Agents, the worktree on Neovim. The window drags by the status line, as today.
+- **The dock stays** (the user, 21 Dec 2026, `design/features/dock-hidden/rules.md`): the dock row is in the bottom band with the sidebar shown, hidden or a drawer, its icons on the same pixels.
+- **Status line:** right after the dock the name of what is on screen, while no sidebar is on screen: the session on Agents, the worktree on Neovim. "N need you" is in the right group, before the bell. The window drags by the status line, as today.
 - **Hidden is per plugin** (the user, 18 Dec 2026): ⌃⌘S hides or shows the sidebar of the plugin in front only, and each screen comes back with its sidebar as it was left there. A plugin key opens no drawer: the picked plugin shows its sidebar as it was left.
 - **Chat column:** beside the nvim while the nvim keeps 600 pt: from a 1280 pt window with the sidebar shown, from 1016 pt with it hidden. Narrower, ⌘B slides it over the nvim from the right, and the nvim keeps its size.
-- **Under 1000 pt** the sidebar is a drawer (⌃⌘S). ⌃⌘S, ⎋ in its tree or a row pick closes it. A dock click in it switches the screen and leaves the drawer open with the new tree.
+- **Under 1000 pt** the sidebar is a drawer (⌃⌘S). ⌃⌘S, ⎋ in its tree or a row pick closes it. It has no dock of its own and ends above the band. A dock click while it is open switches the screen and leaves the drawer open with the new tree; a click on the picked plugin closes it.
 - ⎋ hides nothing else.
 
 ## Keys against today
@@ -192,3 +193,4 @@ The user approved the scheme and the build on 10 Dec 2026 (ask-2).
 | 22 | First visit of a screen; ⌥⌘T after ⌘3; a dock click in the drawer | As above | | designer |
 | 23 | N and ⌘N on Neovim | N in the column's list stays in the column; ⌘N goes to Agents | ⌘N into the column | N: as today; ⌘N: the user, 10 Dec, ask-2 |
 | 24 | The sidebar's hidden state | One per plugin, stored | One per window (tab-keys, 7 Dec, made for tabs) | the user, 18 Dec: «на агентах видеть, в nvim скрыть» |
+| 25 | The dock row while the sidebar is hidden or a drawer | Always on screen, the icons on the same pixels, as wide as the sidebar, at least 272 pt (`design/features/dock-hidden/`, A) | It goes with the sidebar (until then); B: the icons first, the workspace name after them | the user, 21 Dec 2026 |

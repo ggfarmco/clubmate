@@ -68,10 +68,12 @@ public struct LaunchRecord: Codable, Equatable, Sendable {
 
     public init() {}
 
-    public func dockSlots(from ordered: [LaunchSection], width: Double) -> [LaunchSection] {
-        let plugins = ordered.filter { $0.sidebar && $0.id != TerminalsSection.id }
-        let state = (dock ?? DockState()).resolved(plugins.map(\.id))
-        return DockModel.visible(order: state.order, more: state.more, width: width).compactMap { id in plugins.first { $0.id == id } }
+    public func launchDock(from ordered: [LaunchSection], width: Double, name: Double, fixed: Double) -> (slots: [LaunchSection], more: Bool) {
+        let plugins = ordered.filter(\.sidebar)
+        let state = (dock ?? DockState()).resolved(DockModel.order(plugins.map(\.id)))
+        let order = DockModel.sequence(state)
+        let slots = DockModel.visible(order: order, more: state.more, width: width, name: name, fixed: fixed)
+        return (slots.compactMap { id in plugins.first { $0.id == id } }, slots.count < order.count)
     }
 
     public func sidebarShown(_ section: String) -> Bool {

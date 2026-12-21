@@ -74,8 +74,7 @@ struct SidebarPane: View {
     var lights = false
     var sent: ((UIEvent) -> Void)?
     var hide: (() -> Void)?
-
-    static let defaultWidth: CGFloat = 256
+    var dragged: (CGFloat?) -> Void = { _ in }
 
     @State private var hold = TreeHold()
     @Environment(AppModel.self) private var app
@@ -90,7 +89,7 @@ struct SidebarPane: View {
     }
 
     var body: some View {
-        ResizablePane(id: slot + "/resize", side: side, saved: store.sidebarWidth.map { CGFloat($0) } ?? Self.defaultWidth, range: 200...320) { [store] width in
+        ResizablePane(id: slot + "/resize", side: side, saved: SidebarWidth.of(store.sidebarWidth), range: SidebarWidth.range, dragged: dragged) { [store] width in
             store.sidebarWidth = width
         } content: {
             VStack(spacing: 0) {
@@ -149,7 +148,8 @@ private struct ResizablePane<Content: View>: View {
     let id: String
     let side: SidebarSide
     let saved: CGFloat
-    let range: ClosedRange<CGFloat>
+    let range: ClosedRange<Double>
+    let dragged: (CGFloat?) -> Void
     let commit: (Double) -> Void
     @ViewBuilder let content: Content
 
@@ -195,11 +195,13 @@ private struct ResizablePane<Content: View>: View {
                 dragStart = start
                 let delta = side == .left ? drag.translation.width : -drag.translation.width
                 dragWidth = min(max(start + delta, range.lowerBound), range.upperBound)
+                dragged(dragWidth)
             }
             .onEnded { _ in
                 if let dragWidth { commit(Double(dragWidth)) }
                 dragStart = nil
                 dragWidth = nil
+                dragged(nil)
             }
     }
 

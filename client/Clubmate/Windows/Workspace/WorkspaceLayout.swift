@@ -9,7 +9,7 @@ struct WorkspaceLayout: View {
     let section: String
     @Binding var rowWidth: CGFloat
 
-    @State private var sidebarLive: CGFloat = 0
+    @State private var sidebarDrag: CGFloat?
     @State private var lightsShown = false
 
     @Environment(AppModel.self) private var app
@@ -65,29 +65,30 @@ struct WorkspaceLayout: View {
                             .padding(voice.dictating ? .top : .bottom, theme.spacing.xl)
                     }
                 }
-            BottomBand(store: store, sidebarWidth: sidebarWidth, gap: gap, voice: voice, showSidebar: showSidebar)
+            BottomBand(store: store, dockWidth: DockModel.width(sidebar: sidebarDrag.map(Double.init) ?? store.sidebarWidth, gap: gap), voice: voice, showSidebar: showSidebar)
         }
         .overlay(alignment: .topLeading) {
             if corner { CornerLights(shown: $lightsShown, lights: !fullScreen, showSidebar: showSidebar) }
         }
         .environment(\.paneGap, gap)
         .background(lightsAlign(inDrawer: drawer && sidebar != nil && side == .left, corner: corner, gap: gap))
-        .overlay(alignment: side == .left ? .leading : .trailing) {
-            if drawer, let sidebar {
-                VStack(spacing: 0) {
+        .overlay {
+            ZStack(alignment: side == .left ? .leading : .trailing) {
+                if drawer, let sidebar {
                     SidebarPane(store: store, slot: sidebar, side: side, lights: side == .left && !fullScreen, sent: { [store] event in
                         if SidebarDrawer.closes(event) { store.closeDrawer() }
-                    }, hide: { [store] in Motion.disclose { store.toggleSidebar() } })
-                    DockBand(store: store, width: sidebarWidth)
-                        .overlay(alignment: .top) { theme.border.frame(height: 1) }
-                        .background(theme.surface1, ignoresSafeAreaEdges: [])
+                    }, hide: { [store] in Motion.disclose { store.toggleSidebar() } }, dragged: { sidebarDrag = $0 })
+                    .overlay(alignment: .bottom) { theme.border.frame(height: 1) }
+                    .fixedSize(horizontal: true, vertical: false)
+                    .compositingGroup()
+                    .shadow(color: .black.opacity(0.35), radius: 16, y: 6)
+                    .testNode("sidebar.drawer", role: "drawer")
+                    .transition(.move(edge: side == .left ? .leading : .trailing))
                 }
-                .fixedSize(horizontal: true, vertical: false)
-                .compositingGroup()
-                .shadow(color: .black.opacity(0.35), radius: 16, y: 6)
-                .testNode("sidebar.drawer", role: "drawer")
-                .transition(.move(edge: side == .left ? .leading : .trailing))
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: side == .left ? .leading : .trailing)
+            .clipped()
+            .padding(.bottom, DockModel.height)
         }
         .animation(Motion.disclosure, value: store.drawerOpen)
         .environment(\.voice, voice)
@@ -112,6 +113,7 @@ struct WorkspaceLayout: View {
             }
         }
         .onChange(of: section) { mainFind?.hide() }
+        .onChange(of: store.sidebarSlot) { sidebarDrag = nil }
         .onChange(of: app.voiceSettings.isOn) { _, on in
             if !on { app.sessions.existing(store.workspaceID)?.voice.cancel() }
         }
@@ -120,8 +122,7 @@ struct WorkspaceLayout: View {
     private func panes(sidebar: String?, side: SidebarSide) -> some View {
         HStack(spacing: 0) {
             if let sidebar, side == .left {
-                SidebarPane(store: store, slot: sidebar, side: .left, lights: !fullScreen, hide: { [store] in Motion.disclose { store.toggleSidebar() } })
-                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { sidebarLive = $0 }
+                SidebarPane(store: store, slot: sidebar, side: .left, lights: !fullScreen, hide: { [store] in Motion.disclose { store.toggleSidebar() } }, dragged: { sidebarDrag = $0 })
                     .transition(.move(edge: .leading).combined(with: .opacity))
             }
             ScreenView(store: store)
@@ -132,8 +133,7 @@ struct WorkspaceLayout: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             if let sidebar, side == .right {
-                SidebarPane(store: store, slot: sidebar, side: .right, hide: { [store] in Motion.disclose { store.toggleSidebar() } })
-                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { sidebarLive = $0 }
+                SidebarPane(store: store, slot: sidebar, side: .right, hide: { [store] in Motion.disclose { store.toggleSidebar() } }, dragged: { sidebarDrag = $0 })
                     .transition(.move(edge: .trailing).combined(with: .opacity))
             }
         }
@@ -147,10 +147,6 @@ struct WorkspaceLayout: View {
     private var agentsFocus: AgentsFocus? {
         guard section == AgentsSection.id, let panes, let router else { return nil }
         return AgentsFocus(store: store, panes: panes, router: router, side: app.settings.sidebarSide, commands: app.commands)
-    }
-
-    private var sidebarWidth: CGFloat {
-        store.sidebarSlot != nil && !store.sidebarDrawer && sidebarLive > 0 ? sidebarLive : CGFloat(store.sidebarWidth ?? SidebarPane.defaultWidth)
     }
 
     private func lightsAlign(inDrawer: Bool, corner: Bool, gap: CGFloat) -> LightsAlign {
@@ -184,8 +180,7 @@ struct WorkspaceLayout: View {
 
 private struct BottomBand: View {
     let store: WorkspaceUIStore
-    let sidebarWidth: CGFloat
-    let gap: CGFloat
+    let dockWidth: CGFloat
     let voice: VoiceController?
     let showSidebar: (() -> Void)?
 
@@ -198,13 +193,11 @@ private struct BottomBand: View {
     var body: some View {
         let side = app.settings.sidebarSide
         HStack(spacing: 0) {
-            if dockInBand, side == .left {
-                DockBand(store: store, width: sidebarWidth + gap)
-            }
+            if side == .left { DockBand(store: store, width: dockWidth) }
             StatusBar(
                 voice: voice, connection: connection, usage: app.usage.usage, awake: app.awake,
                 whichKey: panes?.whichKey, note: panes?.note, mode: panes?.mode,
-                name: showSidebar == nil ? nil : name,
+                name: showSidebar == nil || store.sidebarSlot != nil ? nil : name,
                 bell: store.sidebarSlot == nil,
                 needs: needsShown ? StatusLine.needs(sidebar: store.slot(AgentsSection.sidebarSlot)?.tree) : [],
                 needsCount: needsShown ? needYou : 0,
@@ -228,15 +221,10 @@ private struct BottomBand: View {
                 SlotPane(store: store, slot: statusSlot, paneTheme: theme.scaled(theme.uiSize - 1))
             }
             .frame(maxWidth: .infinity)
-            if dockInBand, side == .right {
-                DockBand(store: store, width: sidebarWidth + gap)
-            }
+            if side == .right { DockBand(store: store, width: dockWidth) }
         }
         .frame(height: DockModel.height)
-        .background(alignment: side == .left ? .topLeading : .topTrailing) {
-            Color.clear.frame(width: DockModel.folders, height: 1)
-                .folderList(FolderList(store.slot(AgentsSection.foldersSlot)?.tree), store: store, here: store.sidebarDrawer && store.sidebarSlot == nil)
-        }
+        .transaction(value: store.sidebarSlot) { $0.animation = nil }
     }
 
     private var name: StatusName? {
@@ -252,10 +240,6 @@ private struct BottomBand: View {
     private var pairPhone: (() -> Void)? {
         guard app.remoteDevices.status?.companion?.state == .dismissed, let window = windows.window(holding: store.workspaceID) else { return nil }
         return { [app] in Task { await app.remoteDevices.pair(in: window) } }
-    }
-
-    private var dockInBand: Bool {
-        !store.sidebarDrawer
     }
 
     private var statusSlot: String {

@@ -1,0 +1,17 @@
+{
+ "title": "A · Fixed dock (designer's pick)",
+ "fit": 1440,
+ "intro": [
+  "Note after a check of the code: pair 4 says \"Changes today\", but the app already shows \"N need you\" with another plugin's sidebar open. Only its new place, at the right before the bell, is a change.",
+  "Note on A: with the name \"clubmate\", an unread badge from another workspace also takes room in the dock, sends Terminals into More and moves Agents from 128 to 156. The build draws the badge in place of the chevron, so it takes no room.",
+  "The build: the width is the saved sidebar's, at least 272 pt (rules.md, rule 2)."
+ ],
+ "boards": [
+  {
+   "file": "R1-A.dc.html",
+   "w": 1440,
+   "title": "A · Fixed dock (designer's pick)",
+   "caption": "The whole dock row stays, always 272 pt wide, on the same pixels with the sidebar shown, hidden or a drawer. Under 1000 pt there is one dock, and the drawer stops above the row. The name of what is on screen follows the dock; \"N need you\" sits at the right, before the bell. Cost: 272 pt of the status line, and a long workspace name still pushes the icons 28 pt."
+  }
+ ]
+}

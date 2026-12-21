@@ -26,6 +26,15 @@ public enum SectionSidebar {
     }
 }
 
+public enum SidebarWidth {
+    public static let standard: Double = 256
+    public static let range: ClosedRange<Double> = 200...320
+
+    public static func of(_ saved: Double?) -> Double {
+        min(max(saved ?? standard, range.lowerBound), range.upperBound)
+    }
+}
+
 public enum SidebarDrawer {
     public static let narrowBelow: Double = 1000
     static let groupPrefix = "wt:"

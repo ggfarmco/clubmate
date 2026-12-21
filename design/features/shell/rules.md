@@ -49,7 +49,7 @@ The SG boards are new. SF-1…SF-6 were edited in place on the same day: the old
 | Point | Ruling |
 |---|---|
 | Sections | Agents, Code, Backlog, Wiki, Graphs, Cron are no longer separate screens. |
-| Window | A sidebar (the picked plugin's tree, the dock at its foot) and the main area. No title bar; the traffic lights are in the first pane header or the sidebar header. |
+| Window | A sidebar (the picked plugin's tree), the main area and the bottom band with the dock. No title bar; the traffic lights are in the first pane header or the sidebar header. |
 | Main pane | The page of the row picked last in a sidebar: a transcript, a Backlog task, a wiki page, a run, a gate, the ask page, the open items queue. Each plugin keeps its own picked row. |
 | Selected session | The session picked last in Agents. It stays selected while the main pane shows another page. |
 | The split | One, vertical, at the right. **Free** content (a session, a terminal, an nvim, a plugin page) stays when another session is selected. **Bound** content (an aside, the Tour, the ask page, the ⌘I context) hides and comes back with its parent. The content gives the smallest width; a narrower split opens it at full width. |
@@ -100,13 +100,14 @@ The SG boards are new. SF-1…SF-6 were edited in place on the same day: the old
 
 ## Bottom band and status line (SG-2)
 
-- One band, 28 pt (32 pt until 7 Dec 2026; the user: «можно снизу чуть-чуть уменьшить высоту футера»), across the window: the dock row under the sidebar and the status line under the panes, one top edge, one baseline (12/20). Dock part: padding 0 6 pt, slots 26 × 28 pt, 2 pt apart, picked slot with a 2 pt accent line on the bottom edge. Status part: padding 0 12 pt, items 14 pt apart. At 1280 no stroke on the glass; under 1000 pt a 1 pt hairline on top.
-- **Right part, in order:** status slot of the pane with the keys (then a 1 pt rule), bell (only when the sidebar is hidden), mic, Pair iPhone, usage, Awake, ⌘/ keys, ⌘K.
+- One band, 28 pt (32 pt until 7 Dec 2026; the user: «можно снизу чуть-чуть уменьшить высоту футера»), across the window: the dock row, then the status line, one top edge, one baseline (12/20). Dock part: padding 0 6 pt, slots 26 × 28 pt, 2 pt apart, picked slot with a 2 pt accent line on the bottom edge. Status part: padding 0 12 pt, items 14 pt apart. No stroke on the glass; only an open drawer has a 1 pt line at its bottom edge.
+- **The dock is on screen in every state** (the user, 21 Dec 2026, `design/features/dock-hidden/rules.md`): sidebar shown, hidden or a drawer, one dock, the icons on the same pixels. The band takes no part in the slide of the sidebar.
+- **Right part, in order:** status slot of the pane with the keys (then a 1 pt rule), "N need you" (while the Agents tree is not on screen), bell (only when the sidebar is hidden), mic, Pair iPhone, usage, Awake, ⌘/ keys, ⌘K.
 - **Gone:** TREE / READ / TYPE, the core dot, the agent counts.
-- **Left part,** empty when all works. In order of priority: which-key line (until the next key); a note for 4 s ("Now: ‹title›", "No worktree for this page", "↓ 3 new · G", "Nothing runs here", "Copied as Markdown"); one problem with at most one action; "N need you" (only with the sidebar hidden or a drawer). A problem and "N need you" show side by side. A note covers both.
+- **Left part.** First the name of what is on screen, while no sidebar is on screen; else empty when all works. In order of priority: which-key line (until the next key); a note for 4 s ("Now: ‹title›", "No worktree for this page", "↓ 3 new · G", "Nothing runs here", "Copied as Markdown"); one problem with at most one action. A problem follows the name. A note covers both.
 - **Problems, worst first:** core stopped (Retry ⌘R); core reconnecting (Retry now) or still starting (Show log ⌘L); a plugin stopped (Restart, no key); disk nearly full (no action).
 - **"N need you":** a click or ⌘K opens a small list above it, plugin order, 40 pt rows; the keys go there; j k move, ↩ shows, ⎋ gives the keys back.
-- **No room:** in this order: usage keeps only "5h 42%"; Pair iPhone becomes an icon; "⌘/ keys" becomes "⌘/"; Awake becomes an icon; usage goes; Pair iPhone goes; "2 need you" becomes "2"; the left text ends with "…". The pane slot, bell, mic and ⌘K never go.
+- **No room:** in this order: usage keeps only "5h 42%"; Pair iPhone becomes an icon; Awake becomes an icon; usage goes; Pair iPhone goes; "⌘/ keys" becomes "⌘/"; the name is cut at its end, down to 96 pt; "2 need you" becomes "2"; the name goes (`StatusRoom` in ClubmateKit). The dock, pane slot, bell, mic, Awake and ⌘K never go.
 
 ## Scratch screen (SG-3, SF-2)
 
@@ -170,7 +171,7 @@ Not used by this model, left free: ⌥⌘1…⌥⌘9, ⌥⌘E, ⌥⇧⌘E, ⌥�
 
 ## Under 1000 pt (SF-4)
 
-The sidebar is a drawer (⌃⌘S) with the dock at its foot. The split takes the full width; ⌘W gives the main pane back. A pick of another session brings the main pane forward; ⌥⌘→ goes back to the split. The scratch screen puts the chat column under nvim (below 1100 pt). The accent edge is drawn inside the pane.
+The sidebar is a drawer (⌃⌘S); it ends above the band, and the dock stays in the band. The split takes the full width; ⌘W gives the main pane back. A pick of another session brings the main pane forward; ⌥⌘→ goes back to the split. The scratch screen puts the chat column under nvim (below 1100 pt). The accent edge is drawn inside the pane.
 
 ## Decided (the user, 5 Dec 2026: every drawn default stays)
 

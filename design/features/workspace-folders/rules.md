@@ -23,7 +23,7 @@ The group label is the plugin's, so the iPhone and the iPad show the same `shop 
 - **Nothing is current:** no row is selected and a click switches nothing. ↩ or a click puts the tree cursor on the folder's first group in Agents; a folder with no session opens its menu.
 - **Menu:** m or a right click, the menu of the folder's own row. A missing folder has only Remove from ‹workspace›…
 - **Seen:** only Seen in the status line clears "new". A click on the note's text opens the list.
-- **No dock on screen** (sidebar hidden, drawer closed): ⌘K "Folders of ‹workspace›" opens the list at the bottom of the window, at the sidebar's side. No key of its own.
+- **⌘K** "Folders of ‹workspace›" opens the same list above the icon, also with the sidebar hidden: the dock is always on screen (21 Dec 2026, `design/features/dock-hidden/rules.md`). No key of its own.
 - **Group label:** `shop · main` with 2 or more folders, the branch alone with 1.
 
 ## Where the app differs from the boards

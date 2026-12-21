@@ -9,6 +9,7 @@ public enum DockModel {
     public static let fewestSlots = 2
     public static let switcherFixed: Double = 37
     public static let folders: Double = 28
+    public static let fewestWidth: Double = 272
     public static let nameCells = 10
     public static let cellWidth: Double = 6.6
 
@@ -16,8 +17,15 @@ public enum DockModel {
 
     public static func plugins(_ sections: [SectionInfo]) -> [SectionInfo] {
         let shown = sections.filter(\.sidebar)
-        let first = defaultOrder.compactMap { id in shown.first { $0.id == id } }
-        return first + shown.filter { !defaultOrder.contains($0.id) }
+        return order(shown.map(\.id)).compactMap { id in shown.first { $0.id == id } }
+    }
+
+    static func order(_ ids: [String]) -> [String] {
+        defaultOrder.filter(ids.contains) + ids.filter { !defaultOrder.contains($0) }
+    }
+
+    public static func width(sidebar: Double?, gap: Double) -> Double {
+        max(fewestWidth, SidebarWidth.of(sidebar) + 2 * gap)
     }
 
     public static func keys(_ plugins: [String]) -> [String: String] {

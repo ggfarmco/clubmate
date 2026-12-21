@@ -26,6 +26,23 @@ final class DockModelTests: XCTestCase {
         XCTAssertEqual(DockModel.overflow(order: order, more: [], width: 256), ["backlog", "wiki"])
     }
 
+    func testWidthFollowsTheSavedSidebarAndNeverGoesUnder272() {
+        let widths = [nil, 200, 256, 300, 320, 900].map { DockModel.width(sidebar: $0, gap: 8) }
+
+        XCTAssertEqual(widths, [272, 272, 272, 316, 336, 336])
+        XCTAssertEqual([272, 336].map { DockModel.visible(order: DockModel.defaultOrder + ["wiki", "cron"], more: [], width: $0, name: 53, fixed: 54).contains("backlog") }, [false, true])
+    }
+
+    func testLaunchDockHasTheSlotsOfTheRunningOne() {
+        var record = LaunchRecord()
+        record.sections = ["wiki", "backlog", "terminals", "editor-nvim", "factory", "agents"].map { LaunchSection(id: $0, title: $0, icon: "square") }
+
+        let dock = record.launchDock(from: record.sections, width: 272, name: 53, fixed: 54)
+
+        XCTAssertEqual(dock.slots.map(\.id), ["agents", "factory", "editor-nvim", "terminals"])
+        XCTAssertTrue(dock.more)
+    }
+
     private func section(_ id: String) throws -> SectionInfo {
         let object: [String: JSONValue] = [
             "id": .string(id), "title": .string(id), "icon": .string("square"), "order": .number(1),

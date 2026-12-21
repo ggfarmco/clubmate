@@ -112,12 +112,11 @@ func TestFolderListOpensFromTheDock(t *testing.T) {
 	})
 
 	in.key("ctrl+cmd+s")
-	in.eventually("the dock goes with the sidebar", func() bool { return !in.snapshot().main().has("dock.folders") })
 	require.NoError(t, os.Rename(ext, ext+"-moved"))
 	in.key("cmd+k")
 	in.eventually("the palette has the keys", func() bool { return in.snapshot().key().Responder == "NSTextView" })
 	in.key(append(strings.Split("folders", ""), "return")...)
-	list("⌘K opens the list without the dock, and a folder gone from the disk is missing", labelled("ext · missing · 1"))
+	list("⌘K opens the list with the sidebar hidden, and a folder gone from the disk is missing", labelled("ext · missing · 1"))
 	_, _ = in.run("--json", "ui", "menu", item, "Remove from "+home+"…", "--context")
 	in.eventually("the folder's menu opens the Remove folder sheet", func() bool { return in.sheet() != nil })
 }

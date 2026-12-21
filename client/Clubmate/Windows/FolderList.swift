@@ -31,7 +31,7 @@ struct FolderButton: View {
         .help(help)
         .accessibilityLabel(help)
         .testNode("dock.folders", role: "button", label: help)
-        .folderList(list, store: store, here: true)
+        .modifier(FolderListPopover(list: list, store: store))
     }
 
     private var help: String {
@@ -55,16 +55,9 @@ struct FolderButton: View {
     }
 }
 
-extension View {
-    func folderList(_ list: FolderList?, store: WorkspaceUIStore, here: Bool) -> some View {
-        modifier(FolderListPopover(list: list, store: store, here: here))
-    }
-}
-
 private struct FolderListPopover: ViewModifier {
-    let list: FolderList?
+    let list: FolderList
     let store: WorkspaceUIStore
-    let here: Bool
 
     @Environment(\.theme) private var theme
     @Environment(\.paneFocus) private var panes
@@ -73,17 +66,15 @@ private struct FolderListPopover: ViewModifier {
 
     func body(content: Content) -> some View {
         content.popover(isPresented: shown, arrowEdge: .top) {
-            if let list {
-                FolderListView(list: list, show: show, choose: choose) { panes?.foldersShown = false }
-                    .environment(\.theme, theme)
-                    .onAppear { dispatch(list.tree, .named(FolderList.checkAction, .null)) }
-            }
+            FolderListView(list: list, show: show, choose: choose) { panes?.foldersShown = false }
+                .environment(\.theme, theme)
+                .onAppear { dispatch(list.tree, .named(FolderList.checkAction, .null)) }
         }
     }
 
     private var shown: Binding<Bool> {
-        Binding { here && list != nil && panes?.foldersShown == true } set: { open in
-            if !open, here { panes?.foldersShown = false }
+        Binding { panes?.foldersShown == true } set: { open in
+            if !open { panes?.foldersShown = false }
         }
     }
 
@@ -97,7 +88,6 @@ private struct FolderListPopover: ViewModifier {
     }
 
     private func choose(_ entry: SDUIMenuEntry, _ row: FolderList.Row) {
-        guard let list else { return }
         panes?.foldersShown = false
         if entry.action == FolderAction.newSession.rowAction {
             store.selectedSection = AgentsSection.id

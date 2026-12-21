@@ -59,13 +59,11 @@ struct StartupSkeleton: View {
             .frame(maxHeight: .infinity)
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
             HStack(spacing: 0) {
-                if sidebar, app.settings.sidebarSide == .left { dock }
+                if app.settings.sidebarSide == .left { dock }
                 SkeletonStatusBar(note: note, showsLog: showsLog, failed: failure != nil)
-                if sidebar, app.settings.sidebarSide == .right { dock }
+                if app.settings.sidebarSide == .right { dock }
             }
             .frame(height: DockModel.height)
-            .background(theme.surface1, ignoresSafeAreaEdges: [])
-            .overlay(alignment: .top) { theme.border.frame(height: 1) }
         }
         .background(theme.background, ignoresSafeAreaEdges: [])
         .accessibilityElement(children: failure == nil ? .ignore : .contain)
@@ -113,12 +111,13 @@ struct StartupSkeleton: View {
     }
 
     private var sidebar: Bool {
+        guard !SidebarDrawer.narrow(width: Double(width)) else { return false }
         guard let record, let section else { return true }
         return record.sidebarShown(section) && record.kinds["\(section).sidebar"] != nil
     }
 
     private var sidebarWidth: CGFloat {
-        min(max(CGFloat(record?.sidebarWidth ?? Double(SidebarPane.defaultWidth)), 200), 320)
+        SidebarWidth.of(record?.sidebarWidth)
     }
 
     private var sidebarPane: some View {
@@ -133,7 +132,7 @@ struct StartupSkeleton: View {
     }
 
     private var dock: some View {
-        SkeletonDock(sections: record.map { $0.dockSlots(from: app.settings.ordered($0.sections), width: Double(sidebarWidth)) }, selected: section, width: sidebarWidth, select: select)
+        SkeletonDock(record: record, selected: front, width: DockModel.width(sidebar: record?.sidebarWidth, gap: PaneGlass.gap), select: select)
     }
 
     private func kind(_ slot: String) -> PaneKind {
@@ -142,19 +141,31 @@ struct StartupSkeleton: View {
 }
 
 private struct SkeletonDock: View {
-    let sections: [LaunchSection]?
+    let record: LaunchRecord?
     let selected: String?
     let width: CGFloat
     let select: (String) -> Void
 
+    @Environment(AppModel.self) private var app
     @Environment(\.theme) private var theme
 
     var body: some View {
+        let name = DockSwitcher.text(record?.name ?? "", theme: theme)
+        let switcher = DockSwitcher.fixed(DockWorkspace(name: ""), theme: theme)
+        let fixed = switcher + DockModel.folders
+        let dock = record?.launchDock(from: app.settings.ordered(record?.sections ?? []), width: width, name: name, fixed: fixed)
+        let slots = dock?.slots ?? []
         HStack(spacing: 2) {
-            SkeletonBar(width: CGFloat(DockModel.switcher) - 14)
-                .padding(.horizontal, 6)
-            if let sections, !sections.isEmpty {
-                ForEach(sections, id: \.id) { section in
+            SkeletonBar(width: min(name > 0 ? name : DockModel.switcher - 14, DockModel.room(width: width, slots: slots.count, more: dock?.more == true, fixed: fixed)))
+                .padding(.leading, theme.spacing.m)
+                .padding(.trailing, switcher - theme.spacing.m)
+            RoundedRectangle(cornerRadius: theme.radius.s)
+                .strokeBorder(theme.pressed, lineWidth: 1)
+                .frame(width: 22, height: 22)
+                .frame(width: DockModel.folders - 2)
+            Spacer(minLength: 0)
+            if !slots.isEmpty {
+                ForEach(slots, id: \.id) { section in
                     Button { select(section.id) } label: {
                         Image(systemName: SymbolName.resolve(section.icon, fallback: "square.grid.2x2"))
                             .font(.system(size: 14))
@@ -169,7 +180,12 @@ private struct SkeletonDock: View {
                     .help(section.title)
                 }
             }
-            Spacer(minLength: 0)
+            if dock?.more == true {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 13))
+                    .foregroundStyle(theme.faint)
+                    .frame(width: 26, height: DockModel.height)
+            }
         }
         .padding(.horizontal, 6)
         .frame(width: width, height: DockModel.height)

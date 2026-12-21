@@ -104,7 +104,7 @@ extension DockModel {
     static let height: CGFloat = 28
 }
 
-private struct DockSwitcher: View {
+struct DockSwitcher: View {
     let workspace: DockWorkspace
     let room: CGFloat
     let action: () -> Void
@@ -112,14 +112,15 @@ private struct DockSwitcher: View {
     @State private var hovering = false
     @Environment(\.theme) private var theme
 
+    private static let chevron: CGFloat = 10
+
     static func text(_ s: String, theme: Theme) -> CGFloat {
         (s as NSString).size(withAttributes: [.font: theme.nsFont(size: theme.uiSize - 1, bold: false)]).width.rounded(.up)
     }
 
     static func fixed(_ workspace: DockWorkspace, theme: Theme) -> CGFloat {
-        var fixed = 2 * theme.spacing.m + theme.spacing.s + 10
+        var fixed = 2 * theme.spacing.m + theme.spacing.s + chevron
         if workspace.dot != nil { fixed += 8 + theme.spacing.s }
-        if workspace.unread > 0 { fixed += max(16, text("\(workspace.unread)", theme: theme) + 2 * theme.spacing.s) + theme.spacing.s }
         return fixed
     }
 
@@ -134,6 +135,17 @@ private struct DockSwitcher: View {
         return lines.joined(separator: "\n")
     }
 
+    private var badge: some View {
+        Text(workspace.unread > 99 ? "99+" : "\(workspace.unread)")
+            .font(theme.count.monospacedDigit())
+            .foregroundStyle(theme.text2)
+            .padding(.horizontal, workspace.unread > 9 ? theme.spacing.xs : theme.spacing.s)
+            .frame(minWidth: 16, minHeight: 16)
+            .background(Capsule().fill(theme.pressed))
+            .fixedSize()
+            .testNode("dock.unread", role: "text", label: "\(workspace.unread)")
+    }
+
     var body: some View {
         let label = label
         Button(action: action) {
@@ -143,17 +155,12 @@ private struct DockSwitcher: View {
                     .foregroundStyle(theme.foreground)
                     .lineLimit(1)
                     .fixedSize()
-                if workspace.unread > 0 {
-                    Text("\(workspace.unread)")
-                        .font(theme.count.monospacedDigit())
-                        .foregroundStyle(theme.text2)
-                        .padding(.horizontal, theme.spacing.s)
-                        .frame(minWidth: 16, minHeight: 16)
-                        .background(Capsule().fill(theme.pressed))
-                }
                 Image(systemName: "chevron.down")
                     .font(.system(size: 9, weight: .semibold))
                     .foregroundStyle(theme.muted)
+                    .opacity(workspace.unread > 0 ? 0 : 1)
+                    .frame(width: Self.chevron)
+                    .overlay { if workspace.unread > 0 { badge.offset(x: 1) } }
             }
             .font(theme.uiSmall)
             .foregroundStyle(theme.muted)

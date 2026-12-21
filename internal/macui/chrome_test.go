@@ -2,6 +2,7 @@ package macui_test
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -66,6 +67,59 @@ func TestDockPicksPluginTree(t *testing.T) {
 	})
 }
 
+func TestDockIconsKeepTheirPixels(t *testing.T) {
+	in := start(t, "macui-chrome-dock-stays", "")
+	in.focusPlugin("agents", "agents.sidebar")
+	dock := func(size string) (map[string]rect, *window) {
+		w := in.snapshotAt(size).main()
+		at := map[string]rect{}
+		for _, e := range w.elements {
+			if e.ID == "dock" || strings.HasPrefix(e.ID, "dock#") || e.ID == "dock.more" {
+				f := e.Frame
+				f.Y = 0
+				at[e.ID] = f
+			}
+		}
+		return at, w
+	}
+	stays := func(what, size string, want map[string]rect, ok func(w *window) bool) {
+		t.Helper()
+		in.eventually(what, func() bool {
+			at, w := dock(size)
+			return ok(w) && maps.Equal(at, want)
+		})
+	}
+	shown := func(w *window) bool { return w.has("sidebar.header") && !w.has("sidebar.drawer") }
+	hidden := func(w *window) bool { return !w.has("sidebar.header") }
+	var narrow map[string]rect
+	in.eventually("the dock is as wide as the default sidebar with its gaps", func() bool {
+		narrow, _ = dock("1280x800")
+		return len(narrow) > 2 && narrow["dock"].Width == 272
+	})
+
+	in.key("ctrl+cmd+s")
+	stays("the sidebar is hidden", "1280x800", narrow, hidden)
+	stays("the window is narrow, the drawer closed", "800x600", narrow, hidden)
+	in.key("ctrl+cmd+s")
+	stays("the drawer ends above the band", "800x600", narrow, func(w *window) bool {
+		d := w.node("sidebar.drawer")
+		return d != nil && d.Frame.Y+d.Frame.Height == w.node("statusbar").Frame.Y
+	})
+	in.key("ctrl+cmd+s")
+	in.snapshotAt("1280x800")
+	in.key("ctrl+cmd+s")
+	stays("the sidebar is back", "1280x800", narrow, shown)
+
+	in.pointer("drag", "agents.sidebar/resize", "statusbar.keys")
+	var wide map[string]rect
+	in.eventually("a 320 pt sidebar gives the dock room for one more icon", func() bool {
+		wide, _ = dock("1280x800")
+		return wide["dock"].Width == 336 && len(wide) > len(narrow)
+	})
+	in.key("ctrl+cmd+s")
+	stays("the wide dock keeps its icons with the sidebar hidden", "800x600", wide, hidden)
+}
+
 func TestMoreRowsCarryTheirDockKey(t *testing.T) {
 	in := start(t, "macui-chrome-more", "")
 	in.focusPlugin("agents", "agents.sidebar")
@@ -93,7 +147,7 @@ func TestMoreRowsCarryTheirDockKey(t *testing.T) {
 	}
 	in.key("ctrl+cmd+s")
 	shown := in.snapshot().main().screen()
-	assert.Equal(t, []string{"menu " + rows[0].Title}, in.key(fmt.Sprintf("cmd+%d", slots+1)))
+	in.key(fmt.Sprintf("cmd+%d", slots+1))
 	in.eventually("the More plugin's screen is in front", func() bool {
 		return in.snapshot().main().screen() != shown
 	})

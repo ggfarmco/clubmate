@@ -47,16 +47,15 @@ struct StatusBar<Slot: View>: View {
     private static var spacing: CGFloat { 14 }
 
     var body: some View {
-        HStack(spacing: Self.spacing) {
-            left
-                .layoutPriority(2)
-            Spacer(minLength: 0)
-            ViewThatFits(in: .horizontal) {
-                ForEach(StatusRoom.allCases, id: \.self) { room in
+        ViewThatFits(in: .horizontal) {
+            ForEach(StatusRoom.allCases, id: \.self) { room in
+                HStack(spacing: Self.spacing) {
+                    left(room)
+                    Spacer(minLength: 0)
                     right(room)
+                        .layoutPriority(3)
                 }
             }
-            .layoutPriority(1)
         }
         .font(theme.uiSmall)
         .lineLimit(1)
@@ -79,34 +78,40 @@ struct StatusBar<Slot: View>: View {
         }
     }
 
-    @ViewBuilder private var left: some View {
+    @ViewBuilder private func left(_ room: StatusRoom) -> some View {
         if let text = whichKey ?? note {
-            Text(text)
+            line(text, room)
                 .foregroundStyle(whichKey == nil ? theme.foreground : theme.text2)
-                .truncationMode(.tail)
                 .help(text)
                 .testNode("statusbar.hints", role: "text", label: text)
         } else {
-            HStack(spacing: Self.spacing) {
-                problem
-                folders
-                if !needs.isEmpty || needsCount > 0 {
-                    needsButton
+            if let name, let range = StatusLine.name(Double(textWidth(name.text)), room: room) {
+                HStack(spacing: theme.spacing.s) {
+                    Image(systemName: name.icon)
+                    Text(name.text)
+                        .truncationMode(.tail)
+                        .frame(minWidth: range.lowerBound, idealWidth: range.lowerBound, maxWidth: range.upperBound, alignment: .leading)
                 }
-                if let name {
-                    HStack(spacing: theme.spacing.s) {
-                        Image(systemName: name.icon)
-                        Text(name.text)
-                            .truncationMode(.tail)
-                            .frame(maxWidth: 320, alignment: .leading)
-                            .fixedSize(horizontal: width >= 720, vertical: false)
-                    }
-                    .foregroundStyle(theme.text2)
-                    .help(name.text)
-                    .testNode("statusbar.name", role: "text", label: name.text)
-                }
+                .foregroundStyle(theme.text2)
+                .help(name.text)
+                .testNode("statusbar.name", role: "text", label: name.text)
+                .layoutPriority(2)
             }
+            problem
+            folders(room)
+                .layoutPriority(1)
         }
+    }
+
+    private func line(_ text: String, _ room: StatusRoom) -> some View {
+        Text(text)
+            .truncationMode(.tail)
+            .frame(idealWidth: room < .nameCut ? nil : min(textWidth(text), StatusLine.shortestName))
+            .layoutPriority(1)
+    }
+
+    private func textWidth(_ text: String) -> CGFloat {
+        DockSwitcher.text(text, theme: theme)
     }
 
     @ViewBuilder private var problem: some View {
@@ -128,13 +133,12 @@ struct StatusBar<Slot: View>: View {
         }
     }
 
-    @ViewBuilder private var folders: some View {
+    @ViewBuilder private func folders(_ room: StatusRoom) -> some View {
         if let text = StatusLine.newFolders(newFolders) {
             HStack(spacing: theme.spacing.m) {
                 Button(action: showFolders) {
-                    Text(text)
+                    line(text, room)
                         .foregroundStyle(theme.foreground)
-                        .truncationMode(.tail)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -147,11 +151,11 @@ struct StatusBar<Slot: View>: View {
         }
     }
 
-    private var needsButton: some View {
+    private func needsButton(_ room: StatusRoom) -> some View {
         Button { needsOpen.toggle() } label: {
             HStack(spacing: theme.spacing.s) {
                 Image(systemName: "exclamationmark.circle")
-                Text(width < 520 ? "\(needsCount)" : "\(needsCount) need you")
+                Text(StatusLine.needs(needsCount, room: room))
                     .monospacedDigit()
             }
             .foregroundStyle(theme.warningInk)
@@ -160,7 +164,8 @@ struct StatusBar<Slot: View>: View {
         .buttonStyle(.plain)
         .fixedSize()
         .help("Sessions that need you")
-        .testNode("statusbar.needs", role: "button", label: "\(needsCount) need you")
+        .accessibilityLabel(StatusLine.needsLabel(needsCount))
+        .testNode("statusbar.needs", role: "button", label: StatusLine.needsLabel(needsCount))
         .popover(isPresented: $needsOpen, arrowEdge: .top) {
             NeedsList(rows: needs, count: needsCount) { row in
                 needsOpen = false
@@ -184,6 +189,9 @@ struct StatusBar<Slot: View>: View {
                     theme.border.frame(width: 1, height: 14)
                 }
                 .fixedSize()
+            }
+            if !needs.isEmpty || needsCount > 0 {
+                needsButton(room)
             }
             if bell {
                 BellButton(id: "statusbar.bell")
@@ -249,12 +257,6 @@ struct StatusBar<Slot: View>: View {
         if case .failed(let message) = connection { return message }
         return nil
     }
-}
-
-enum StatusRoom: Int, CaseIterable, Comparable {
-    case full, usageShort, pairIcon, keysShort, awakeIcon, noUsage, noPair
-
-    static func < (a: StatusRoom, b: StatusRoom) -> Bool { a.rawValue < b.rawValue }
 }
 
 private struct StatusAction: View {
