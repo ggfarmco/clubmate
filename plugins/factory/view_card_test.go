@@ -75,12 +75,108 @@ func TestPhoneAnswerPassesTheUsersText(t *testing.T) {
 
 	page := e.a.pageTree(t.Context(), testWS, id)
 	assert.Contains(t, treeJSON(t, page), "Which provider?")
-	_, err = e.phoneEvent(id, actionAnswer, map[string]string{id + "/answer/text": text})
+	_, err = e.phoneEvent(id, actionAnswer, map[string]string{answerText(e.answerForm(c.ID)): text})
 	require.NoError(t, err)
 
 	e.fx.mu.Lock()
 	defer e.fx.mu.Unlock()
 	assert.Equal(t, []fakeAnswer{{Run: "fs_1", Request: "rq_1", Text: text}}, e.fx.Answers)
+}
+
+func (e *screenEnv) answerForm(card string) string {
+	q, ok := openQuestion(e.a.store.requestsOf(testWS, card), "")
+	require.True(e.t, ok)
+	return answerForm(cardPage(card), q.ID)
+}
+
+func (e *screenEnv) askWithOptions() Card {
+	c := e.card(e.board(), "dev", "Ask me", time.Now())
+	_, err := e.a.store.mutateCard(e.t.Context(), testWS, c.ID, func(c *Card) error {
+		c.State = stateWorking
+		return nil
+	})
+	require.NoError(e.t, err)
+	ev := ExecEvent{Kind: execAsks, Workspace: testWS, Card: c.ID, Run: "fs_1", Request: "rq_1", Text: "Land it apart?…"}
+	require.NoError(e.t, e.a.asks(e.t.Context(), ev))
+	ev.Form = &Question{Text: "Land it apart? The week resets on 28 December.", Fields: []QuestionField{{
+		Key: "question_0", Kind: questionChoice, Title: "Before the 28th", Other: "question_0_custom",
+		Options: []QuestionOption{{Value: "Yes, apart", Label: "Yes, apart", Description: "It lands first."}, {Value: "No", Label: "No"}},
+	}}}
+	require.NoError(e.t, e.a.asks(e.t.Context(), ev))
+	return c
+}
+
+func TestCardQuestionShowsTheWholeTextAndItsOptionsAlsoAfterARestart(t *testing.T) {
+	e := newScreenEnv(t)
+	c := e.askWithOptions()
+	e.restart()
+
+	form := e.answerForm(c.ID)
+	mac := e.a.pageTreeFor(t.Context(), testWS, cardPage(c.ID), true)
+	assert.Contains(t, treeJSON(t, mac), "The week resets on 28 December.")
+	choice := nodeByID(t, mac, answerField(form, 0))
+	assert.Equal(t, []sdui.ChoiceOption{{Value: "Yes, apart", Label: "Yes, apart", Description: "It lands first."}, {Value: "No", Label: "No"}}, choice.Props["options"])
+	phone := e.a.pageTree(t.Context(), testWS, cardPage(c.ID))
+	assert.Empty(t, findNodes(phone, func(n sdui.Node) bool { return n.Type == "choice" }))
+	assert.Contains(t, treeJSON(t, phone), "It lands first.")
+}
+
+func TestCardQuestionSendsThePickedOptionOrTheOwnText(t *testing.T) {
+	e := newScreenEnv(t)
+	c := e.askWithOptions()
+	id, form := cardPage(c.ID), e.answerForm(c.ID)
+
+	_, err := e.event(id, actionAnswer, map[string]any{answerField(form, 0): "No"})
+	require.NoError(t, err)
+	_, err = e.event(id, actionAnswer, map[string]any{answerField(form, 0): "", otherField(form, 0): "yes, you may"})
+	require.NoError(t, err)
+	rows := nodeByID(t, e.a.pageTree(t.Context(), testWS, id), answerField(form, 0)+"/0").Props["items"].([]sdui.Item)
+	_, err = e.phoneEvent(id, actionAnswerPick, rows[0].ID)
+	require.NoError(t, err)
+
+	_, err = e.phoneEvent(id, actionAnswerPick, "fr_older/0")
+	require.ErrorIs(t, err, errNoCardQuestion)
+	_, err = e.event(id, actionAnswer, map[string]any{answerField(form, 0): "Maybe"})
+	require.ErrorIs(t, err, errAnswerFields)
+
+	assert.Equal(t, []fakeAnswer{
+		{Run: "fs_1", Request: "rq_1", Fields: []FieldAnswer{{Key: "question_0", Value: "No"}}},
+		{Run: "fs_1", Request: "rq_1", Fields: []FieldAnswer{{Key: "question_0_custom", Value: "yes, you may"}}},
+		{Run: "fs_1", Request: "rq_1", Fields: []FieldAnswer{{Key: "question_0", Value: "Yes, apart"}}},
+	}, e.fx.Answered())
+}
+
+func TestCardAnswersAQuestionLeftAtTheEndOfTheTurn(t *testing.T) {
+	e := newScreenEnv(t)
+	c := e.card(e.board(), "dev", "Ask me", time.Now())
+	_, err := e.a.store.mutateCard(t.Context(), testWS, c.ID, func(c *Card) error {
+		c.State = stateWorking
+		return nil
+	})
+	require.NoError(t, err)
+	ev := ExecEvent{Kind: execAsks, Workspace: testWS, Card: c.ID, Run: "fs_1", Text: "Which one?", Form: &Question{Text: "Two ways fit.\n\nWhich one?"}}
+	require.NoError(t, e.a.asks(t.Context(), ev))
+	id := cardPage(c.ID)
+
+	_, err = e.event(id, actionAnswer, map[string]string{answerText(e.answerForm(c.ID)): "The first"})
+	require.NoError(t, err)
+
+	assert.Equal(t, []fakeAnswer{{Run: "fs_1", Text: "The first"}}, e.fx.Answered())
+}
+
+func TestCardThatWaitsForTheUsersOwnStepOffersAMoveAndNoAnswerField(t *testing.T) {
+	e := newScreenEnv(t)
+	c := e.card(e.board(), "dev", "Mine", time.Now())
+	_, err := e.a.store.mutateCard(t.Context(), testWS, c.ID, func(c *Card) error {
+		c.State, c.Ask = stateAsksYou, askByHand
+		return nil
+	})
+	require.NoError(t, err)
+
+	page := e.a.pageTree(t.Context(), testWS, cardPage(c.ID))
+
+	assert.Equal(t, actionMoveOpen, nodeByID(t, page, cardPage(c.ID)+"/answer/move").Props["action"])
+	assert.NotContains(t, treeJSON(t, page), defaultAnswer)
 }
 
 func TestRouteShowsRoundsOfTheStepWorkWentBackTo(t *testing.T) {

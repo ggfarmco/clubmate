@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -676,7 +677,7 @@ func (a *app) asks(ctx context.Context, ev ExecEvent) error {
 		cl, held := a.store.claim(ev.Workspace, c.ID)
 		own := (c.State == stateWorking || c.State == stateWaitsForLimit || c.State == stateAsksYou) && (!held || cl.Run == ev.Run)
 		q, ok := openQuestion(a.store.requestsOf(ev.Workspace, c.ID), ev.Run)
-		if ok && q.ExecRequest == ev.Request && q.Ask == ev.Text && (!own || c.State == stateAsksYou && c.Ask == ev.Text) {
+		if ok && q.ExecRequest == ev.Request && q.Ask == ev.Text && (ev.Form == nil || reflect.DeepEqual(q.Form, ev.Form)) && (!own || c.State == stateAsksYou && c.Ask == ev.Text) {
 			return errNoChange
 		}
 		if !ok {
@@ -690,6 +691,9 @@ func (a *app) asks(ctx context.Context, ev ExecEvent) error {
 				deadline := q.Created.Add(fb.After)
 				q.Fallback, q.Deadline = fb, &deadline
 			}
+		}
+		if ev.Form != nil || q.ExecRequest != ev.Request || q.Ask != ev.Text {
+			q.Form = ev.Form
 		}
 		q.ExecRequest, q.Ask = ev.Request, ev.Text
 		put(q)

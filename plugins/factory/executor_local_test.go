@@ -468,32 +468,80 @@ func (noSubscriptions) Subscribe(context.Context, string, int64) (string, error)
 	return "", nil
 }
 
-func TestAnswerToAQuestionUsesTheFormFieldKey(t *testing.T) {
+func askedForm(id string, fields ...map[string]any) map[string]any {
+	return map[string]any{"kind": "elicitation", "id": id, "elicitation": map[string]any{"mode": "form", "message": "Land it apart?\n\nThe week resets on 28 December.", "fields": fields}}
+}
+
+func askedChoice(key string) []map[string]any {
+	return []map[string]any{
+		{"key": key, "type": "choice", "title": "Before the 28th", "options": []map[string]any{
+			{"value": "Yes, apart", "label": "Yes, apart", "description": "It lands first."},
+			{"value": "No, with the card", "label": "No, with the card"},
+		}},
+		{"key": key + "_custom", "type": "text", "title": "Other"},
+	}
+}
+
+func TestTextAnswerGoesToTheOptionItNamesElseToTheOtherField(t *testing.T) {
 	h := newFakeAgentsHost()
 	h.transcript = map[string]any{"entries": []map[string]any{
 		{"kind": "agent", "id": "a1"},
-		{"kind": "elicitation", "id": "req_1", "elicitation": map[string]any{"fields": []map[string]any{{"key": "question_0", "type": "choice"}}}},
-		{"kind": "elicitation", "id": "req_2", "elicitation": map[string]any{"fields": []map[string]any{
-			{"key": "q_a", "type": "text", "required": true}, {"key": "q_b", "type": "text", "required": true},
-		}}},
+		askedForm("req_1", askedChoice("question_0")...),
+		askedForm("req_2", map[string]any{"key": "sure", "type": "boolean"}),
 	}}
 	e := newTestExecutor(t, h)
 	_, err := e.StartStep(t.Context(), step("fs_a", "fc_1"))
 	require.NoError(t, err)
 
-	require.NoError(t, e.Answer(t.Context(), "fs_a", "req_1", "Postgres"))
+	require.NoError(t, e.Answer(t.Context(), "fs_a", "req_1", Reply{Text: "yes, you may"}))
+	require.NoError(t, e.Answer(t.Context(), "fs_a", "req_1", Reply{Text: "Yes, apart"}))
 	answers := h.called(cmdid.AgentsElicitation)
-	require.Len(t, answers, 1)
+	require.Len(t, answers, 2)
 	assert.Equal(t, "accept", answers[0].Args["action"])
 	assert.Equal(t, "req_1", answers[0].Args["request"])
-	assert.Equal(t, []any{map[string]any{"key": "question_0", "value": "Postgres"}}, answers[0].Args["answers"])
+	assert.Equal(t, []any{map[string]any{"key": "question_0_custom", "value": "yes, you may"}}, answers[0].Args["answers"])
+	assert.Equal(t, []any{map[string]any{"key": "question_0", "value": "Yes, apart"}}, answers[1].Args["answers"])
 
-	require.ErrorIs(t, e.Answer(t.Context(), "fs_a", "req_2", "x"), errManyFields)
-	require.ErrorIs(t, e.Answer(t.Context(), "fs_a", "req_9", "x"), errNoQuestion)
-	assert.Len(t, h.called(cmdid.AgentsElicitation), 1)
+	require.ErrorIs(t, e.Answer(t.Context(), "fs_a", "req_2", Reply{Text: "x"}), errNeedsForm)
+	require.ErrorIs(t, e.Answer(t.Context(), "fs_a", "req_9", Reply{Text: "x"}), errNoQuestion)
+	assert.Len(t, h.called(cmdid.AgentsElicitation), 2)
 
-	require.NoError(t, e.Answer(t.Context(), "fs_a", "", "plain reply"))
+	require.NoError(t, e.Answer(t.Context(), "fs_a", "", Reply{Text: "plain reply"}))
 	assert.Len(t, h.called(cmdid.AgentsAnswer), 1)
+}
+
+func TestAsksEventCarriesTheWholeQuestionAndAFailedReadIsTriedAgain(t *testing.T) {
+	h := newFakeAgentsHost()
+	h.transcript = map[string]any{"entries": []map[string]any{askedForm("req_1", askedChoice("question_0")...)}}
+	h.fails = map[string]error{cmdid.AgentsTranscript: errors.New("timeout")}
+	e := newTestExecutor(t, h)
+	_, err := e.StartStep(t.Context(), step("fs_a", "fc_1"))
+	require.NoError(t, err)
+	assert.Equal(t, execStarted, nextEvent(t, e).Kind)
+	session := sessionOf("fs_a")
+	h.setRow(session, map[string]any{
+		"status": "running", "pending": []string{"req_1"},
+		"pendingSummary": map[string]string{"kind": "question", "text": "Land it apart?"},
+	})
+
+	e.busEvent(t.Context(), changed(session))
+	assert.Nil(t, nextEvent(t, e).Form)
+	h.mu.Lock()
+	h.fails = nil
+	h.mu.Unlock()
+	e.busEvent(t.Context(), changed(session))
+
+	ev := nextEvent(t, e)
+	assert.Equal(t, "Land it apart?", ev.Text)
+	assert.Equal(t, &Question{
+		Text: "Land it apart?\n\nThe week resets on 28 December.",
+		Fields: []QuestionField{{
+			Key: "question_0", Kind: "choice", Title: "Before the 28th", Other: "question_0_custom",
+			Options: []QuestionOption{{Value: "Yes, apart", Label: "Yes, apart", Description: "It lands first."}, {Value: "No, with the card", Label: "No, with the card"}},
+		}},
+	}, ev.Form)
+	e.busEvent(t.Context(), changed(session))
+	assert.Len(t, h.called(cmdid.AgentsTranscript), 2)
 }
 
 func TestLimitOfTheRuntimeOutlivesItsRunAndARestart(t *testing.T) {

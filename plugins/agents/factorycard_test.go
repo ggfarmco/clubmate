@@ -243,7 +243,7 @@ func TestCardEntryIsInEveryNeedsYouReader(t *testing.T) {
 
 func TestNeedsStepsPastTheCardOnScreen(t *testing.T) {
 	t.Parallel()
-	c := startFactoryCards(t)
+	c := startFactoryCards(t, map[string]any{})
 	second := "fc_1123456789abcdef"
 	now := time.Now()
 	older := cardEntry(now.Add(-2*time.Minute), "")

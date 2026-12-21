@@ -57,7 +57,9 @@ const (
 
 type answerArgs struct {
 	Card string `json:"card"`
-	Text string `json:"text"`
+	Text string `json:"text,omitempty"`
+
+	Answers []FieldAnswer `json:"answers,omitempty"`
 }
 
 type answerReply struct {
@@ -68,7 +70,7 @@ func answerCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args a
 	if !isUser(cmd) {
 		return nil, errUserOnlyAnswerCard
 	}
-	if strings.TrimSpace(args.Text) == "" || len([]rune(args.Text)) > maxText {
+	if len(args.Answers) == 0 && strings.TrimSpace(args.Text) == "" || len([]rune(args.Text)) > maxText {
 		return nil, errAnswerText
 	}
 	ws := cmd.WorkspaceID
@@ -77,10 +79,13 @@ func answerCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args a
 		return nil, errCardNotFound
 	}
 	q, ok := openQuestion(a.store.requestsOf(ws, c.ID), "")
-	if !ok || c.State != stateAsksYou || q.Run == "" || q.ExecRequest == "" {
+	if !ok || c.State != stateAsksYou || q.Run == "" {
 		return nil, errNoCardQuestion
 	}
-	if err := a.exec.Answer(ctx, q.Run, q.ExecRequest, args.Text); err != nil {
+	if err := q.Form.accepts(args.Answers); err != nil {
+		return nil, err
+	}
+	if err := a.exec.Answer(ctx, q.Run, q.ExecRequest, Reply{Text: args.Text, Fields: args.Answers}); err != nil {
 		return nil, err
 	}
 	return answerReply{Request: q.ID}, nil
@@ -113,7 +118,7 @@ func (a *app) prepare(ctx context.Context, ws, id string) {
 	}
 }
 
-func (a *app) cardView(_ context.Context, ws, ref string) sdui.Node {
+func (a *app) cardView(ws, ref string, mac bool) sdui.Node {
 	base, q := pageQuery(ref)
 	c, ok := a.store.card(ws, base)
 	if !ok {
@@ -127,8 +132,8 @@ func (a *app) cardView(_ context.Context, ws, ref string) sdui.Node {
 	before, _ := strconv.Atoi(q.Get("before"))
 	moves := q.Get("moves") != ""
 	var actions []sdui.Node
-	run, linked := a.currentRun(ws, c)
-	if linked {
+	_, linked := a.currentRun(ws, c)
+	if linked && c.State != stateAsksYou {
 		actions = append(actions, sdui.WithAction(sdui.Button(id+"/agents", "Agents", "sparkles"), actionAgents))
 	}
 	if a.hasWorktree(c.ID) {
@@ -144,16 +149,19 @@ func (a *app) cardView(_ context.Context, ws, ref string) sdui.Node {
 	stateText, _ := a.stateLine(b, c)
 	header := sdui.WithInline(sdui.Header(cardTitle(c), sdui.HeaderProps{Meta: b.Title + " · " + stateText, Large: true}, actions...))
 	var body []sdui.Node
+	f := a.form(ws, id)
+	holder := "Write to the thread; @ a role wakes it"
 	if c.State == stateAsksYou {
-		body = append(body, a.questionNode(id, c, run, linked))
+		body = append(body, a.questionNode(ws, id, b, c, linked, mac))
+		holder = threadNoteHolder
 	}
-	if f := a.form(ws, id); f.Kind != "" {
+	if f.Kind != "" {
 		body = append(body, a.cardForm(id, b, c, f))
 	}
 	body = append(body, a.sideColumn(ws, id, b, c)...)
 	body = append(body, a.timelineNode(ws, id, b, c, before, moves))
 	content := sdui.WithInset(sdui.WithGap(sdui.VStack(body...), sectionGap), sdui.InsetPage)
-	return pageKeys(id, cardKeys, cardKeyHints, sdui.VStack(header, sdui.Scroll(content), sdui.VStack(sdui.Divider(), postForm(id))))
+	return pageKeys(id, cardKeys, cardKeyHints, sdui.VStack(header, sdui.Scroll(content), sdui.VStack(sdui.Divider(), postForm(id, holder))))
 }
 
 func (a *app) currentRun(ws string, c Card) (string, bool) {
@@ -176,25 +184,24 @@ func (a *app) hasWorktree(card string) bool {
 	return ok
 }
 
-func (a *app) questionNode(id string, c Card, run string, linked bool) sdui.Node {
-	children := []sdui.Node{sdui.StrongText(cmp.Or(c.Ask, "The step asks you"))}
-	field := sdui.WithLines(sdui.TextField(id+"/answer/text", "", "Your answer"), 3)
-	send := sdui.WithForm(sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/answer/send", "Send", "paperplane"), actionAnswer), sdui.VariantPrimary))
-	children = append(children, sdui.Form(id+"/answer", field, send))
-	if linked && run != "" {
-		children = append(children, sdui.WithAction(sdui.Button(id+"/answer/agents", "Open in Agents", "sparkles"), actionAgents))
+func (a *app) questionNode(ws, id string, b Board, c Card, linked, mac bool) sdui.Node {
+	q, ok := openQuestion(a.store.requestsOf(ws, c.ID), "")
+	if !ok {
+		move := sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/answer/move", "Move…", "arrow.right"), actionMoveOpen), sdui.VariantPrimary)
+		return sdui.Card("warning", "questionmark.bubble", sdui.Markdown(cmp.Or(c.Ask, "This step waits for you")), sdui.HStack(move))
 	}
-	return sdui.Card("warning", "questionmark.bubble", children...)
+	step, _ := stepOf(b, c.Step)
+	v := questionView{id: answerForm(id, q.ID), rows: q.rowPrefix(), who: roleTitle(b, step), ask: cmp.Or(q.Ask, c.Ask), form: q.Form, linked: linked, mac: mac}
+	if words := a.fallbackWords(ws, c, true); words != wordsNoFallback {
+		v.clock = words
+	}
+	return v.node()
 }
 
-func postForm(id string) sdui.Node {
-	field := sdui.WithLines(sdui.TextField(id+"/post/text", "", "Write to the thread; @ a role wakes it"), 2)
+func postForm(id, holder string) sdui.Node {
+	field := sdui.WithLines(sdui.TextField(id+"/post/text", "", holder), 2)
 	send := sdui.WithForm(sdui.WithAction(sdui.Button(id+"/post/send", "Post", "paperplane"), actionPost))
 	return sdui.Form(id+"/post", field, send)
-}
-
-func property(label, value string) sdui.Node {
-	return sdui.HStack(sdui.MutedText(label), sdui.Text(value))
 }
 
 func (a *app) sideColumn(ws, id string, b Board, c Card) []sdui.Node {
@@ -203,7 +210,7 @@ func (a *app) sideColumn(ws, id string, b Board, c Card) []sdui.Node {
 		rows = append(rows, sdui.WithLines(sdui.Markdown(c.Text), cardTextLines))
 	}
 	if c.AcceptWhen != "" {
-		rows = append(rows, property("Accept when", c.AcceptWhen))
+		rows = append(rows, section(sdui.StrongText("Accept when"), sdui.WithLines(sdui.Markdown(c.AcceptWhen), cardTextLines)))
 	}
 	if n, ok := a.returnNode(ws, b, c); ok {
 		rows = append(rows, n)
@@ -446,8 +453,20 @@ func (a *app) cardAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref string,
 		out, err := a.run(ctx, ev, cmdid.FactoryThreadPost, threadPostArgs{Card: c.ID, Text: fields[id+"/post/text"]})
 		return nil, discard(out, err)
 	case actionAnswer:
-		out, err := a.run(ctx, ev, cmdid.FactoryAnswer, answerArgs{Card: c.ID, Text: fields[id+"/answer/text"]})
-		return nil, discard(out, err)
+		q, _ := openQuestion(a.store.requestsOf(ws, c.ID), "")
+		form := answerForm(id, q.ID)
+		return nil, a.sendAnswer(ctx, ev, answerArgs{Card: c.ID, Text: fields[answerText(form)], Answers: q.Form.formAnswers(form, ev.Value)})
+	case actionAnswerPick:
+		row, err := stringValue(ev.Value)
+		if err != nil {
+			return nil, err
+		}
+		q, _ := openQuestion(a.store.requestsOf(ws, c.ID), "")
+		answers, err := q.pickAnswer(row)
+		if err != nil {
+			return nil, err
+		}
+		return nil, a.sendAnswer(ctx, ev, answerArgs{Card: c.ID, Answers: answers})
 	case actionAgents:
 		return a.openCardSession(ctx, ev, c, mac)
 	case actionReview:
@@ -496,6 +515,10 @@ func (a *app) cardAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref string,
 		return nil, a.closeAfter(ws, id, err)
 	}
 	return nil, fmt.Errorf("unknown action %q", ev.Action)
+}
+
+func (a *app) sendAnswer(ctx context.Context, ev pluginsdk.UIEvent, args answerArgs) error {
+	return discard(a.run(ctx, ev, cmdid.FactoryAnswer, args))
 }
 
 func firstOther(order []string, step string) string {

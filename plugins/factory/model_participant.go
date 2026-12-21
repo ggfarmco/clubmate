@@ -324,7 +324,7 @@ func (a *app) answerQuestion(ctx context.Context, ws string, first Request, pick
 	}
 	a.setAnswering(r.ID, true)
 	defer a.setAnswering(r.ID, false)
-	if err := a.exec.Answer(ctx, first.Run, r.ExecRequest, notes); err != nil {
+	if err := a.exec.Answer(ctx, first.Run, r.ExecRequest, Reply{Text: notes}); err != nil {
 		return gateReply{}, fmt.Errorf("deliver the answer: %w", err)
 	}
 	reply, err := a.settle(ctx, ws, first.Card, pick, verdict)
@@ -494,7 +494,11 @@ func deciderPrompt(in deciderInput) string {
 	line("")
 	if in.Request.Kind == requestQuestion {
 		line("## Question of the agent of step %q", cmp.Or(step.Title, step.ID))
-		line("%s", cmp.Or(in.Request.Ask, c.Ask, "(no text: read the thread)"))
+		question := cmp.Or(in.Request.Ask, c.Ask, "(no text: read the thread)")
+		if in.Request.Form != nil {
+			question = in.Request.Form.markdown()
+		}
+		line("%s", question)
 		line("")
 		line("Answer it as the user would. When your answer is a guess, say so in the answer.")
 	} else {

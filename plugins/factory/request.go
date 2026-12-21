@@ -49,6 +49,7 @@ type Request struct {
 	DeciderRun    string        `json:"deciderRun,omitempty"`
 	Started       bool          `json:"started,omitempty"`
 	Ask           string        `json:"ask,omitempty"`
+	Form          *Question     `json:"form,omitempty"`
 	StartFails    int           `json:"startFails,omitempty"`
 }
 

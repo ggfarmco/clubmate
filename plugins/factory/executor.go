@@ -42,7 +42,7 @@ var ErrNotReady = errors.New("not ready")
 type Executor interface {
 	StartStep(ctx context.Context, s StepStart) (Run, error)
 	Deliver(ctx context.Context, d Delivery) error
-	Answer(ctx context.Context, run, request, text string) error
+	Answer(ctx context.Context, run, request string, reply Reply) error
 	TranscriptLink(run string) (Link, bool)
 	OpenSession(ctx context.Context, run string, phone bool) (any, error)
 	Diff(ctx context.Context, card string) (DiffStat, error)
@@ -107,6 +107,7 @@ type ExecEvent struct {
 	Commit    string
 	At        time.Time
 	Until     *time.Time
+	Form      *Question
 }
 
 type Run struct {

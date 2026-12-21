@@ -27,6 +27,7 @@ type fakeExecutor struct {
 
 type fakeAnswer struct {
 	Run, Request, Text string
+	Fields             []FieldAnswer
 }
 
 var _ Executor = (*fakeExecutor)(nil)
@@ -94,10 +95,10 @@ func (f *fakeExecutor) Deliver(_ context.Context, d Delivery) error {
 	return nil
 }
 
-func (f *fakeExecutor) Answer(_ context.Context, run, request, text string) error {
+func (f *fakeExecutor) Answer(_ context.Context, run, request string, reply Reply) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.Answers = append(f.Answers, fakeAnswer{Run: run, Request: request, Text: text})
+	f.Answers = append(f.Answers, fakeAnswer{Run: run, Request: request, Text: reply.Text, Fields: reply.Fields})
 	return nil
 }
 

@@ -357,18 +357,19 @@ func cardOnScreen(screen contract.UIScreen) string {
 	return ""
 }
 
-func newestCardSession(recs []record, card string) (record, bool) {
-	var newest record
+func shownCardSession(recs []record, card string) (record, bool) {
+	var shown record
 	found := false
 	for _, rec := range recs {
 		if rec.closed() || rec.isAside() || rec.Card == nil || rec.Card.ID != card {
 			continue
 		}
-		if !found || rec.UpdatedAt.After(newest.UpdatedAt) {
-			newest, found = rec, true
+		asks, shownAsks := needsYou(rec), needsYou(shown)
+		if !found || asks && !shownAsks || asks == shownAsks && rec.UpdatedAt.After(shown.UpdatedAt) {
+			shown, found = rec, true
 		}
 	}
-	return newest, found
+	return shown, found
 }
 
 func (a *app) renderFactoryChat(ctx context.Context, p *workspaceUI, workspace pluginsdk.Workspace, all []record, children map[string]string) (string, error) {
@@ -376,7 +377,7 @@ func (a *app) renderFactoryChat(ctx context.Context, p *workspaceUI, workspace p
 	if card == "" {
 		return "", a.push(ctx, p, workspace.ID, factoryChatSlot, sdui.Empty(""))
 	}
-	rec, ok := newestCardSession(all, card)
+	rec, ok := shownCardSession(all, card)
 	var s *session
 	if ok {
 		s = a.session(rec.ID)

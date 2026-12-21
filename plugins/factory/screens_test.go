@@ -280,9 +280,9 @@ func (r *recordingExec) Deliver(ctx context.Context, d Delivery) error {
 	return r.fakeExecutor.Deliver(ctx, d)
 }
 
-func (r *recordingExec) Answer(ctx context.Context, run, request, text string) error {
+func (r *recordingExec) Answer(ctx context.Context, run, request string, reply Reply) error {
 	r.note("Answer")
-	return r.fakeExecutor.Answer(ctx, run, request, text)
+	return r.fakeExecutor.Answer(ctx, run, request, reply)
 }
 
 func (r *recordingExec) OpenSession(ctx context.Context, run string, phone bool) (any, error) {

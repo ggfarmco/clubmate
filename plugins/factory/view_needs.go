@@ -76,8 +76,12 @@ func (a *app) needPreview(ctx context.Context, ws string, needs []Need, target s
 		if sub := a.substituteLine(ws, c); sub != "" {
 			body = append(body, sdui.MutedText(sub))
 		}
-		if n.Text != "" {
-			body = append(body, sdui.Markdown(n.Text))
+		text := n.Text
+		if q, ok := openQuestion(a.store.requestsOf(ws, c.ID), ""); ok && q.Form != nil && c.State == stateAsksYou {
+			text = q.Form.markdown()
+		}
+		if text != "" {
+			body = append(body, sdui.Markdown(text))
 		}
 		body = append(body, a.summaryNodes(ws, b, c, c.Step)...)
 		if docs := a.stepDocs(ctx, ws, c, c.Step); len(docs) > 0 {

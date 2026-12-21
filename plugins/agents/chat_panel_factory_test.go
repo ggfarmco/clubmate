@@ -19,9 +19,9 @@ func (c cardEnv) onFactoryPage(t *testing.T, page string) {
 	require.NoError(t, c.f.h.Client(t).Call(t.Context(), "ui.screen.set", map[string]any{"workspaceId": c.workspace, "views": []string{"factory:page/" + page}, "viewsKeys": "factory:page/" + page}, nil))
 }
 
-func startFactoryCards(t *testing.T) cardEnv {
+func startFactoryCards(t *testing.T, script map[string]any) cardEnv {
 	t.Helper()
-	f := start(t, map[string]any{}, testutil.EchoPluginDirAs(t, factoryManifest))
+	f := start(t, script, testutil.EchoPluginDirAs(t, factoryManifest))
 	repo := newRepo(t)
 	return cardEnv{f: f, workspace: f.workspace(t, repo), repo: repo}
 }
@@ -32,7 +32,7 @@ func hiddenColumn(n sdui.Node) bool {
 
 func TestFactoryChatIsEmptyOutsideACardPage(t *testing.T) {
 	t.Parallel()
-	c := startFactoryCards(t)
+	c := startFactoryCards(t, map[string]any{})
 	session, err := c.newCardSession(t, "")
 	require.NoError(t, err)
 	c.onFactoryPage(t, "card:"+card)
@@ -45,7 +45,7 @@ func TestFactoryChatIsEmptyOutsideACardPage(t *testing.T) {
 
 func TestFactoryChatSaysWhenTheCardHasNoSession(t *testing.T) {
 	t.Parallel()
-	c := startFactoryCards(t)
+	c := startFactoryCards(t, map[string]any{})
 	c.f.newSession(t, c.workspace)
 
 	c.onFactoryPage(t, "card:fc_ffffffffffffffff")
@@ -53,4 +53,21 @@ func TestFactoryChatSaysWhenTheCardHasNoSession(t *testing.T) {
 	c.f.h.WaitSlot(t, c.workspace, factoryChatSlot, func(n sdui.Node) bool {
 		return n.Type == "empty" && n.Props["text"] == "No session on this card yet"
 	})
+}
+
+func TestFactoryChatShowsTheSessionThatAsksNotTheNewestOne(t *testing.T) {
+	t.Parallel()
+	c := startFactoryCards(t, map[string]any{"prompt": []map[string]any{{"match": "decide", "elicitation": askScript(false)}}})
+	asking, err := c.newCardSession(t, "")
+	require.NoError(t, err)
+	c.f.prompt(t, c.workspace, asking, "decide")
+	c.f.waitStatus(t, c.workspace, asking, "waiting")
+	other, err := c.newCardSession(t, "")
+	require.NoError(t, err)
+	c.f.prompt(t, c.workspace, other, "go")
+	c.f.waitStatus(t, c.workspace, other, "done")
+
+	c.onFactoryPage(t, "card:"+card)
+
+	c.f.h.WaitSlot(t, c.workspace, factoryChatSlot, chatting(asking))
 }

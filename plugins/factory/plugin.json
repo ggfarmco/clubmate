@@ -364,7 +364,7 @@
         "agent": true,
         "readOnly": true,
         "description": "Show one card with its timeline (posts, moves, verdicts, marks), oldest first, and its gate requests.",
-        "details": "Returns {card, timeline, total, requests}. timeline holds the last limit entries (default 50, at most 200) before entry number before (default the end), oldest first; total is the count of all entries. An entry is {id, at, by, kind (move|post|verdict|mark|retro), from, to, step, why, text, run, back}. An unknown id fails with \"card not found\". The card has column, the board column it shows in (state first: asksYou, waitsForApproval and capReached show in the Needs you column, blocked in Blocked, wontDo in Archive; else the column of its step). A queued card may have waits, why it is not taken yet, such as \"waits for Dev-1, who did Plan\" (a step with sameAgentAs whose agent is busy) or \"waits for a sign-in to codex\" (no agent of the role can run until a sign-in). requests are the card's gate and question requests, oldest first: {id, card, step, kind (gate|question), from, to, decider, fallback {after, to}, created, deadline, paused, pausedLeft (nanoseconds), waitsForLimit, limitBack, verdict {kind, to, notes, by, at, byFallback}, givenBack, read, run}; a request with no verdict is open.",
+        "details": "Returns {card, timeline, total, requests}. timeline holds the last limit entries (default 50, at most 200) before entry number before (default the end), oldest first; total is the count of all entries. An entry is {id, at, by, kind (move|post|verdict|mark|retro), from, to, step, why, text, run, back}. An unknown id fails with \"card not found\". The card has column, the board column it shows in (state first: asksYou, waitsForApproval and capReached show in the Needs you column, blocked in Blocked, wontDo in Archive; else the column of its step). A queued card may have waits, why it is not taken yet, such as \"waits for Dev-1, who did Plan\" (a step with sameAgentAs whose agent is busy) or \"waits for a sign-in to codex\" (no agent of the role can run until a sign-in). requests are the card's gate and question requests, oldest first: {id, card, step, kind (gate|question), ask (a question in one short line), form (the whole question when it was read: text, fields with key, kind choice|multi|text, title, text, options and other), from, to, decider, fallback {after, to}, created, deadline, paused, pausedLeft (nanoseconds), waitsForLimit, limitBack, verdict {kind, to, notes, by, at, byFallback}, givenBack, read, run}; a request with no verdict is open.",
         "args": {
           "properties": {
             "card": {
@@ -1460,7 +1460,7 @@
         "title": "Answer a card's question",
         "hidden": true,
         "description": "Answer the question a card's step asks you, with your own text. Only the user.",
-        "details": "Sends text, unchanged, as the user's answer to the open question of the card's step (the card is asksYou). The executor delivers it to the step's run; the card goes back to working when the run reports the answer. A card that asks nothing now gets \"this card asks nothing now\". text is 1 to 20000 characters. An agent session or a plugin gets \"only the user answers a card's question\". Returns {request}: the id of the question.",
+        "details": "Sends the user's answer to the open question of the card's step (the card is asksYou): text, unchanged, or answers for the fields of the question (form of the card's open request in factory.card). One of the two is needed. A text on a question with options picks the option it names word for word, else it is the Other text. The executor delivers it to the step's run; the card goes back to working when the run reports the answer. A card that asks nothing now gets \"this card asks nothing now\". text is 1 to 20000 characters. An answer that names no field or option of the question is refused, and a question that no text fits says to answer in its session. An agent session or a plugin gets \"only the user answers a card's question\". Returns {request}: the id of the question.",
         "args": {
           "properties": {
             "card": {
@@ -1470,11 +1470,31 @@
             "text": {
               "type": "string",
               "description": "Your answer."
+            },
+            "answers": {
+              "type": "array",
+              "description": "Answers by field, in place of text; a check list has one entry for each ticked option.",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "key": {
+                    "type": "string",
+                    "description": "The field's key, or its other key for your own text."
+                  },
+                  "value": {
+                    "type": "string",
+                    "description": "The option's value, or your own text."
+                  }
+                },
+                "required": [
+                  "key",
+                  "value"
+                ]
+              }
             }
           },
           "required": [
-            "card",
-            "text"
+            "card"
           ]
         }
       },

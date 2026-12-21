@@ -41,6 +41,7 @@ const (
 	landText         = "[Clubmate factory] The final gate passed: run git_test, then git_land into %s."
 	qwenWhy          = "only a child session may run Qwen today"
 	entryElicitation = "elicitation"
+	entryAgent       = "agent"
 	pendingQuestion  = "question"
 	turnAsk          = "turn"
 	statusError      = "error"
@@ -66,7 +67,7 @@ var (
 	errUnknownRun = errors.New("unknown run")
 	errNoBase     = errors.New("the base branch has no worktree")
 	errNoQuestion = errors.New("the session has no such question")
-	errManyFields = errors.New("the question is a form with several fields; answer it on the Mac")
+	errNeedsForm  = errors.New("one text can not answer this question; open its session in Agents and answer there")
 
 	noSessionText = "unknown agent session"
 )
@@ -108,6 +109,7 @@ type runRecord struct {
 type runState struct {
 	runRecord
 	asking string
+	read   bool
 	limit  *time.Time
 	queued string
 	ended  time.Time
@@ -301,68 +303,45 @@ func (e *localExecutor) Deliver(ctx context.Context, d Delivery) error {
 	return e.call(ctx, cmdid.AgentsPrompt, rec.Workspace, map[string]string{"session": rec.Session, "text": threadBlock + "\n" + d.Text}, nil)
 }
 
-func (e *localExecutor) Answer(ctx context.Context, run, request, text string) error {
+func (e *localExecutor) Answer(ctx context.Context, run, request string, reply Reply) error {
 	rec, ok := e.recordOf(run)
 	if !ok {
 		return errUnknownRun
 	}
 	if request == "" {
-		return e.call(ctx, cmdid.AgentsAnswer, rec.Workspace, map[string]string{"session": rec.Session, "text": text}, nil)
+		return e.call(ctx, cmdid.AgentsAnswer, rec.Workspace, map[string]string{"session": rec.Session, "text": reply.Text}, nil)
 	}
-	key, err := e.elicitationKey(ctx, rec, request)
-	if err != nil {
-		return err
+	answers := reply.Fields
+	if len(answers) == 0 {
+		q, err := e.question(ctx, rec, request)
+		if err != nil {
+			return err
+		}
+		if answers, err = q.textAnswers(reply.Text); err != nil {
+			return err
+		}
 	}
-	args := map[string]any{
-		"session": rec.Session,
-		"request": request,
-		"action":  acceptAction,
-		"answers": []map[string]string{{"key": key, "value": text}},
-	}
+	args := map[string]any{"session": rec.Session, "request": request, "action": acceptAction, "answers": answers}
 	return e.call(ctx, cmdid.AgentsElicitation, rec.Workspace, args, nil)
 }
 
-type elicitationEntry struct {
-	Kind        string `json:"kind"`
-	ID          string `json:"id"`
-	Elicitation *struct {
-		Fields []struct {
-			Key      string `json:"key"`
-			Required bool   `json:"required"`
-		} `json:"fields"`
-	} `json:"elicitation"`
-}
-
-func (e *localExecutor) elicitationKey(ctx context.Context, rec runRecord, request string) (string, error) {
+func (e *localExecutor) question(ctx context.Context, rec runRecord, request string) (*Question, error) {
 	var reply struct {
-		Entries []elicitationEntry `json:"entries"`
+		Entries []transcriptEntry `json:"entries"`
 	}
-	args := map[string]any{"session": rec.Session, "last": true}
-	if err := e.call(ctx, cmdid.AgentsTranscript, rec.Workspace, args, &reply); err != nil {
-		return "", fmt.Errorf("read the question: %w", err)
+	args := map[string]any{"session": rec.Session, "last": true, "slim": true, "compact": true}
+	if err := e.callWithin(ctx, sessionLookupTimeout, cmdid.AgentsTranscript, rec.Workspace, args, &reply); err != nil {
+		return nil, fmt.Errorf("read the question: %w", err)
 	}
-	i := slices.IndexFunc(reply.Entries, func(en elicitationEntry) bool {
-		return en.Kind == entryElicitation && en.ID == request && en.Elicitation != nil
-	})
-	if i < 0 {
-		return "", fmt.Errorf("%w: %s", errNoQuestion, request)
-	}
-	fields := reply.Entries[i].Elicitation.Fields
-	switch {
-	case len(fields) == 1:
-		return fields[0].Key, nil
-	case len(fields) > 1:
-		required := slices.DeleteFunc(slices.Clone(fields), func(f struct {
-			Key      string `json:"key"`
-			Required bool   `json:"required"`
-		}) bool {
-			return !f.Required
-		})
-		if len(required) == 1 {
-			return required[0].Key, nil
+	for _, en := range slices.Backward(reply.Entries) {
+		switch {
+		case request != "" && en.Kind == entryElicitation && en.ID == request && en.Elicitation != nil:
+			return en.Elicitation.question(), nil
+		case request == "" && en.Kind == entryAgent && strings.TrimSpace(en.Text) != "":
+			return &Question{Text: en.Text}, nil
 		}
 	}
-	return "", fmt.Errorf("%w: %s", errManyFields, request)
+	return nil, fmt.Errorf("%w: %s", errNoQuestion, request)
 }
 
 func (e *localExecutor) Land(ctx context.Context, run, into string) error {
@@ -648,7 +627,7 @@ func (e *localExecutor) refresh(ctx context.Context, session string) {
 		}
 		return
 	}
-	e.askEvents(run, row)
+	e.askEvents(ctx, run, row)
 	e.limitEvents(ctx, run, row)
 	e.landEvents(ctx, run, row)
 }
@@ -691,7 +670,7 @@ func (e *localExecutor) end(ctx context.Context, run string, gone bool) {
 	e.diffLater(rec.Card)
 }
 
-func (e *localExecutor) askEvents(run string, row sessionRow) {
+func (e *localExecutor) askEvents(ctx context.Context, run string, row sessionRow) {
 	var key, request, text string
 	switch {
 	case row.PendingSummary != nil && row.PendingSummary.Kind == pendingQuestion:
@@ -704,10 +683,24 @@ func (e *localExecutor) askEvents(run string, row sessionRow) {
 		key, text = turnAsk, row.Question
 	}
 	var prev string
-	rec := e.update(run, func(st *runState) { prev, st.asking = st.asking, key })
+	var read bool
+	rec := e.update(run, func(st *runState) {
+		prev, st.asking = st.asking, key
+		st.read = st.read && key == prev
+		read = st.read
+	})
+	var form *Question
+	if key != "" && !read {
+		var err error
+		if form, err = e.question(ctx, rec, request); err != nil {
+			fmt.Fprintf(os.Stderr, "factory: the question of run %s: %v\n", run, err)
+		} else {
+			e.update(run, func(st *runState) { st.read = true })
+		}
+	}
 	switch {
-	case key != "" && key != prev:
-		e.emit(ExecEvent{Kind: execAsks, Workspace: rec.Workspace, Card: rec.Card, Run: run, Request: request, Text: text})
+	case key != "" && (key != prev || form != nil):
+		e.emit(ExecEvent{Kind: execAsks, Workspace: rec.Workspace, Card: rec.Card, Run: run, Request: request, Text: text, Form: form})
 	case key == "" && prev != "":
 		e.emit(ExecEvent{Kind: execAnswered, Workspace: rec.Workspace, Card: rec.Card, Run: run})
 	}

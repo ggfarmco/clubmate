@@ -203,7 +203,7 @@ func (a *app) pageTreeFor(ctx context.Context, ws, id string, mac bool) sdui.Nod
 	case kindBoard:
 		return a.boardView(ws, ref, mac)
 	case kindCard:
-		return a.cardView(ctx, ws, ref)
+		return a.cardView(ws, ref, mac)
 	case kindGate:
 		return a.gateView(ctx, ws, ref, mac)
 	case kindJournal:
