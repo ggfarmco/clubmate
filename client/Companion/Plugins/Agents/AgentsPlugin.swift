@@ -561,7 +561,7 @@ struct SubagentToggle: View {
             }
             .font(.subheadline)
             .foregroundStyle(Color.captionInk)
-            .frame(minWidth: 44, minHeight: 44)
+            .frame(minWidth: 44, minHeight: 44, alignment: .trailing)
             .contentShape(.rect)
         }
         .buttonStyle(.borderless)
