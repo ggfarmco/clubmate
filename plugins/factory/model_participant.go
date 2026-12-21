@@ -453,7 +453,7 @@ func deciderPrompt(in deciderInput) string {
 	line("")
 	if in.Request.Kind == requestQuestion {
 		line("## Question of the agent of step %q", cmp.Or(step.Title, step.ID))
-		line("%s", cmp.Or(c.Ask, "(no text: read the thread)"))
+		line("%s", cmp.Or(in.Request.Ask, c.Ask, "(no text: read the thread)"))
 		line("")
 		line("Answer it as the user would. When your answer is a guess, say so in the answer.")
 	} else {

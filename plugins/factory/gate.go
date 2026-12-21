@@ -336,6 +336,7 @@ func backTo(c *Card, b Board, step string, by Address) []Entry {
 	if c.Step == step {
 		c.State = stateQueued
 		c.Ask = ""
+		dropUncommittedLanding(c)
 		return nil
 	}
 	e := Entry{Kind: entryMove, By: by, From: c.Step, To: step, Back: true}

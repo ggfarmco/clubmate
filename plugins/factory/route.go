@@ -261,6 +261,7 @@ func enter(c *Card, b Board, to string) {
 	c.State = stateQueued
 	c.Ask = ""
 	c.Draft = false
+	dropUncommittedLanding(c)
 	c.BoardVersion = b.Version
 	if s, ok := stepOf(b, to); ok && columnKind(b, s.Column) == columnDone {
 		c.State = stateDone

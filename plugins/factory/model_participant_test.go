@@ -248,3 +248,14 @@ func TestDeciderStartFailuresAreCountedAcrossARestart(t *testing.T) {
 	}, waitFor)
 	assert.Equal(t, stateWaitsForApproval, e.cardNow(c.ID).State)
 }
+
+func TestDeciderPromptShowsTheQuestionOfItsOwnRequest(t *testing.T) {
+	in := deciderInput{
+		Request: Request{Kind: requestQuestion, Ask: "Which database?"},
+		Card:    Card{Number: 3, Title: "Store it", Ask: "A newer question"},
+		Step:    Step{ID: "dev", Title: "Dev"},
+	}
+
+	assert.Contains(t, deciderPrompt(in), "Which database?")
+	assert.NotContains(t, deciderPrompt(in), "A newer question")
+}

@@ -243,6 +243,12 @@ func enterFinalByHand(c *Card, b Board) {
 	}
 }
 
+func dropUncommittedLanding(c *Card) {
+	if c.Landing != nil && c.Landing.Commit == "" {
+		c.Landing = nil
+	}
+}
+
 func approveFinal(c *Card, b Board, step string) bool {
 	s, ok := stepOf(b, step)
 	if !ok || s.Gate == nil || !s.Gate.Final {

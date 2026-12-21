@@ -169,6 +169,22 @@ func TestRevertStartsTheDevelopersRunOnANewBranchAndLands(t *testing.T) {
 	assert.Equal(t, markReverted, last[0].Text)
 }
 
+func TestMovingACardBackDropsItsLandingRequest(t *testing.T) {
+	e := newPullEnv(t)
+	e.developer("Dev")
+	c := e.mergeCard("Ship", func(c *Card) {
+		c.State = stateBlocked
+		c.Landing = &Landing{Go: true, Refused: maxLandRefusals}
+	})
+
+	args := moveArgs{Card: c.ID, Step: "dev"}
+	_, err := moveCommand(e.a, t.Context(), userCmd(args), args)
+	require.NoError(t, err)
+
+	assert.Nil(t, e.cardNow(c.ID).Landing)
+	testutil.Never(t, func() bool { return len(e.fx.landed()) > 0 }, quietTime)
+}
+
 func itoa(n int) string {
 	return strconv.Itoa(n)
 }

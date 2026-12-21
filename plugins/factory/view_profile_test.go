@@ -87,6 +87,22 @@ func TestRetroNotesShowNewWithUndoAndTheirTranscript(t *testing.T) {
 	assert.ElementsMatch(t, []string{"keep commits small", "ask before deleting"}, texts)
 }
 
+func TestAgentCannotMoveAnAgentWithFallbacksOntoALiveBoard(t *testing.T) {
+	e := newScreenEnv(t)
+	e.board()
+	fallbacks := []string{"question=user:local"}
+	made := e.agent(agentWriteArgs{Name: "Spare", Roles: []string{"Spare"}, Fallbacks: &fallbacks})
+
+	args := agentWriteArgs{Agent: made.ID, Name: "Spare", Roles: []string{"Developer"}}
+	_, err := agentWriteCommand(e.a, t.Context(), agentCmd(args), args)
+
+	assert.ErrorIs(t, err, errFallbackLive)
+	got, _ := e.a.store.agent(testWS, made.ID)
+	assert.Equal(t, []string{"Spare"}, got.Roles)
+	_, err = agentWriteCommand(e.a, t.Context(), userCmd(args), args)
+	assert.NoError(t, err)
+}
+
 func TestAgentWriteFallbacksAreCheckedAndUserOnlyOnALiveBoard(t *testing.T) {
 	e := newScreenEnv(t)
 	e.board()

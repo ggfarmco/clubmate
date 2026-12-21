@@ -136,6 +136,9 @@ func agentWriteCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, ar
 		}
 		ag.Fallbacks = fallbacks
 	}
+	if !isUser(cmd) && len(ag.Fallbacks) > 0 && a.onLiveBoard(ws, ag) && !a.onLiveBoard(ws, old) {
+		return nil, errFallbackLive
+	}
 	if ag.ID == "" {
 		ag.ID = id.New("fa")
 	}
