@@ -61,6 +61,13 @@ func TestMentionWakesOnlyTheMentionedRole(t *testing.T) {
 	testutil.Never(t, func() bool { return len(e.fx.Delivered()) > 1 }, quietTime)
 }
 
+func TestOnlyAUserPostAsksForAnAnswerInItsLanguage(t *testing.T) {
+	const want = "write it in the language of their message"
+
+	assert.Contains(t, wakeText(Card{}, poster{by: userLocal}, "@Developer почему так?"), want)
+	assert.NotContains(t, wakeText(Card{}, poster{by: "agent:fa_1"}, "@Developer why?"), want)
+}
+
 func TestPlainOrQuietPostWakesNobody(t *testing.T) {
 	e := newPullEnv(t)
 	b := e.board()

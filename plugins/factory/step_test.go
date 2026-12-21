@@ -1,6 +1,7 @@
 package main
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -41,6 +42,21 @@ func TestStepPromptCarriesTheKnowledgeText(t *testing.T) {
 	assert.Contains(t, s.Prompt, "Run make lint-tests before you land.")
 	assert.Contains(t, s.Prompt, "factory_step_done")
 	assert.Equal(t, []Page{{Path: "team/dev.md", Text: "Run make lint-tests before you land."}}, s.Knowledge)
+}
+
+func TestNotesAreForTheUserOnlyBeforeTheirGate(t *testing.T) {
+	b := developmentBoard()
+	merge := slices.IndexFunc(b.Steps, func(s Step) bool { return s.ID == "merge" })
+	b.Steps[merge].Gate.Decider = userLocal
+	want := map[string]bool{"architect": true, "security": true}
+
+	for _, s := range b.Steps[:merge] {
+		assert.Equal(t, want[s.ID], userReadsNotes(b, s), s.ID)
+	}
+
+	b.Steps[merge].Gate.Decider = "model:fable"
+	security, _ := stepOf(b, "security")
+	assert.False(t, userReadsNotes(b, security))
 }
 
 func TestStepEndPostsNothing(t *testing.T) {

@@ -223,8 +223,21 @@ func stepPrompt(c Card, b Board, step Step, ag Agent, notes []Note, entries []En
 		}
 	}
 	line("")
+	if userReadsNotes(b, step) {
+		line("The user decides the gate after this step and reads your notes there: write the notes of factory_step_done in the language of the card's text.")
+	}
 	line("End your step with factory_step_done {card: %q, next: \"<one of the next steps>\", notes: \"<what you did and why>\"}.", c.ID)
 	return p.String()
+}
+
+func userReadsNotes(b Board, step Step) bool {
+	if step.Gate != nil && isUserAddress(step.Gate.Decider) {
+		return true
+	}
+	return slices.ContainsFunc(b.Moves, func(m Move) bool {
+		next, ok := stepOf(b, m.To)
+		return ok && m.From == step.ID && !m.Back && next.Gate != nil && next.Gate.Final && isUserAddress(next.Gate.Decider)
+	})
 }
 
 func (a *app) readPages(ctx context.Context, ws string, paths []string) []Page {

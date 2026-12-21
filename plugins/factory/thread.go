@@ -398,7 +398,11 @@ func wakeText(c Card, p poster, text string) string {
 	if p.from != "" {
 		who += " (from " + p.from + ")"
 	}
-	return fmt.Sprintf("%s wrote in the thread of card #%d %s (%s):\n%s\n\nAnswer in the thread with factory_thread_post {card: %q, text}. Outside your own step you answer in the thread only: do not end a step or change the card's worktree.", who, c.Number, c.Title, c.ID, text, c.ID)
+	language := ""
+	if p.by == userLocal {
+		language = " The user reads your answer: write it in the language of their message."
+	}
+	return fmt.Sprintf("%s wrote in the thread of card #%d %s (%s):\n%s\n\nAnswer in the thread with factory_thread_post {card: %q, text}.%s Outside your own step you answer in the thread only: do not end a step or change the card's worktree.", who, c.Number, c.Title, c.ID, text, c.ID, language)
 }
 
 func changeSummary(b Board, i Impact) string {

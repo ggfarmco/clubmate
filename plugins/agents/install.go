@@ -120,6 +120,9 @@ func sessionInput(ag agent.Agent, rec record, advisor string, self selfParts, ch
 	case rec.ParentSession == "":
 		text = askUserFor(askTool(ag)) + openItemsText
 	}
+	if !rec.isAside() {
+		text += "\n\n" + languageRule
+	}
 	if plain {
 		text += "\n\n" + plainRule
 	}
